@@ -23,6 +23,7 @@ import { newId } from '@shared/model/ids'
 import { dayFileFrom, templateFrom, withTemplateVersion, type PlanBlock } from '@shared/model/plan'
 import { copyAttachments, removeAttachments } from '../../store/attachments'
 import { change, DAY_UNREADABLE, type CaseUndoFile } from '../../store/cases'
+import { UNDO_DONE, UNDO_KEPT } from '../../lib/undoStack'
 import { editOf, rawRecord, useData, type SendState } from '../../store/data'
 import { undoToast } from '../../store/ui'
 import { templateCopy, withTemplateChange, type TemplateDay } from '../templates/templatePush'
@@ -76,7 +77,7 @@ export const stands = (now: RawRecord | null, after: RawRecord | null): boolean 
  * (`COPY_CHANGED_TEXT`), the copy, its sprawy and the copies of its files stay. Taken back – the copies of the attachments to the
  * bin (D410: their files go after 30 days; the original's are never touched).
  */
-async function undoCopy(undo: readonly CaseUndoFile[], ownerRel: string, files: Promise<string[]>): Promise<void> {
+async function undoCopy(undo: readonly CaseUndoFile[], ownerRel: string, files: Promise<string[]>): Promise<typeof UNDO_KEPT | typeof UNDO_DONE | undefined> {
   const added = await files.catch((): string[] => [])
   let back = false
   const r = await change(async (put) => {
@@ -100,12 +101,16 @@ async function undoCopy(undo: readonly CaseUndoFile[], ownerRel: string, files: 
     back = true
     return null
   })
-  if (!r.saved || !back) return
+  // The day not readable now: the change stays on the window's stack for another try (N23).
+  if (r.error === DAY_UNREADABLE) return UNDO_KEPT
+  if (!r.saved || !back) return undefined
   const live = added.filter((id) => {
     const raw = rawRecord(attachmentRel(id))
     return raw != null && attachmentFrom(raw)?.removedAt == null
   })
   if (live.length) await removeAttachments(live)
+  // Written after waiting for the copies of the files: the stack says „Cofnięto” only by this word (T2826).
+  return UNDO_DONE
 }
 
 /**

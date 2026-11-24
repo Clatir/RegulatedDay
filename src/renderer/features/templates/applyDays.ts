@@ -373,7 +373,7 @@ export function nothingRevokedText(d: DaysDone): string {
  * waits for its answer (never sent twice – the answer decides), nothing was to be done, or the result is unknown after the send. False –
  * nothing was written for good (refused, a change not saved and taken back whole, or not sent): the window stays for another try.
  */
-export function tell(d: DaysDone | null, line: (d: DaysDone) => string, why: (d: DaysDone) => string, undo: (d: DaysDone) => Promise<string | void> = (x) => undoDayEdits(x.edits), view: GroupView = 'template'): boolean {
+export function tell(d: DaysDone | null, line: (d: DaysDone) => string, why: (d: DaysDone) => string, undo?: (d: DaysDone) => Promise<string | void>, view: GroupView = 'template'): boolean {
   if (!d) return false
   if (d.unknown) return true
   if (!d.days) {
@@ -381,7 +381,9 @@ export function tell(d: DaysDone | null, line: (d: DaysDone) => string, why: (d:
     toast(why(d), d.waiting || failed ? 'error' : 'info', 8000)
     return d.waiting > 0 || !failed
   }
-  showGroupLine(view, { text: line(d), undo: () => undo(d) })
+  // The days' edits taken back (`undoDayEdits` – edits of the window's queue alone) can be done again (Ctrl+Y, N23); an undo of its own (the
+  // facts of „Zastosuj” – the main process) cannot.
+  showGroupLine(view, { text: line(d), undo: () => (undo ? undo(d) : undoDayEdits(d.edits)), redo: undo == null })
   // A day not saved: the days' window stays with its choice for another „Zastosuj”.
   return !d.notSaved?.length
 }

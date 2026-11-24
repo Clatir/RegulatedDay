@@ -61,11 +61,11 @@ import { SessionFields } from './SessionFields'
 import { templateAdd, templateCopy, templateDrag, templateStartAt, withTemplateChange, type TemplateChange } from './templatePush'
 import { copyTemplateBlock } from '../plan/blockCopy'
 import { dragTemplateGroup, templateDragPreview } from '../plan/groupDrag'
-import { registerUndo } from '../../lib/undoStack'
+import { registerUndo, useUndoOff } from '../../lib/undoStack'
 import { runUndo } from '../../store/undo'
 import { COPY_SPAN_ID } from '../today/dayPush'
 import { losesText, winsText } from './clashText'
-import { freshAfter, removeTemplate, removeTemplateBlock, undoAddedBlock } from './templateActions'
+import { freshAfter, removeTemplate, removeTemplateBlock, undoAddedBlock, undoTemplatePush } from './templateActions'
 
 export function TemplatesPage() {
   const templates = useData((s) => s.templates)
@@ -299,11 +299,11 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
         text: p.text,
         at: p.at,
         redo: true,
-        // The line goes as after a click (whatever page is open: a page gone ignores it); the template as before the push – what changed since
-        // (here or on another computer) is a question, as the line's „Cofnij” always did.
+        // The line goes as after a click (whatever page is open: a page gone ignores it); the template as before the push only while it stands
+        // as the push left it – the line is shown just then, so its click is what it always was (D638).
         undo: () => {
           setPushed((cur) => (cur?.undoId === undoId ? null : cur))
-          return saveRecord(rel, p.after, p.before)
+          return undoTemplatePush(rel, p)
         }
       })
       setPushed({ ...p, undoId })
@@ -318,10 +318,11 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   /** „Cofnij”: by the window's stack (N23); a change the stack no longer has – the template as it was before the push (a question for what changed since). */
   const undoPushed = async () => {
     const p = pushed
-    if (!p || (await runUndo(p.undoId))) return
+    if (!p || runUndo(p.undoId)) return
     setPushed(null)
     await saveRecord(rel, p.after, p.before)
   }
+  const pushedOff = useUndoOff(pushed?.undoId)
 
   // The day this version would make: the first date from the chosen one with its weekday, counted by the engine.
   const sample = useMemo(() => sampleDay(template, from), [from, template])
@@ -501,7 +502,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
           {pushedShown && (
             <div className="flex items-center gap-2 self-start rounded border border-line bg-raised px-3 py-1.5 text-[12.5px]" role="status" data-testid="template-pushed">
               <span>{pushed.text}</span>
-              <button type="button" className="btn" onClick={() => void undoPushed()} data-testid="template-pushed-undo">
+              <button type="button" className="btn" disabled={pushedOff} onClick={() => void undoPushed()} data-testid="template-pushed-undo">
                 Cofnij
               </button>
             </div>

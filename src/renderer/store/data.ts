@@ -169,10 +169,10 @@ export interface WriteCapture {
   jobs: Array<Promise<unknown>>
   /** How many entries its saves sent. */
   sent: number
-  /** An edit of it was not sent or was refused (nothing written, nothing will be): the change stays to be tried again. */
+  /** A save of it never reached the queue (its turn threw – a file not readable, the main process refused it before its queue): the change stays to be tried again. */
+  notSent: boolean
+  /** An edit of it was refused, met a question, or its result is not known after the send: the change leaves the stack (T2827). */
   failed: boolean
-  /** An edit of it met a question (the banner asks – your answer decides it): the change leaves the stack. */
-  asked: boolean
 }
 
 let capture: WriteCapture | null = null
@@ -183,7 +183,7 @@ let capture: WriteCapture | null = null
  */
 export function captureWrites<T>(fn: () => T): { result: T; capture: WriteCapture } {
   const outer = capture
-  const own: WriteCapture = { sends: [], jobs: [], sent: 0, failed: false, asked: false }
+  const own: WriteCapture = { sends: [], jobs: [], sent: 0, notSent: false, failed: false }
   capture = own
   try {
     return { result: fn(), capture: own }
@@ -199,10 +199,12 @@ export function captureWrites<T>(fn: () => T): { result: T; capture: WriteCaptur
 export async function recordsNow(rels: readonly string[]): Promise<Map<string, RawRecord | null>> {
   const out = new Map<string, RawRecord | null>()
   const days = new Map<string, string>()
+  // A record the view has as not readable now (or broken) is not „no file” (rd.json then is null in the view, T2831).
+  const problems = useData.getState().view?.problems ?? []
   for (const rel of rels) {
     const c = classify(rel)
     if (c?.kind === 'day' && c.date) days.set(c.date, rel)
-    else out.set(rel, rawRecord(rel))
+    else if (!problems.some((p) => p.startsWith(`${rel}:`))) out.set(rel, rawRecord(rel))
   }
   if (days.size) {
     const files = await readDayFiles([...days.keys()])
@@ -312,18 +314,18 @@ async function send(
   via: EditSender = (list) => window.rd.edit(list),
   cap: WriteCapture | null = null
 ): Promise<EditOutcome[] | null> {
+  let taken = false
   try {
     const list = sentEntries(await make())
     if (!list.length) return []
     const out = await via(list)
+    taken = true
     // The queue took it: from now on a failure leaves the result unknown, never „not saved”.
     if (state) state.afterSend = true
     // A step of the stack of „Cofnij”: the entries it sent, as sent – only when every one of them is saved.
     if (cap) {
       cap.sent += list.length
-      const fates = list.map((_, i) => outcomeFate(out[i]))
-      if (fates.includes('refused')) cap.failed = true
-      else if (fates.includes('asked')) cap.asked = true
+      if (list.some((_, i) => outcomeFate(out[i]) !== 'saved')) cap.failed = true
       else cap.sends.push(list)
     }
     await reloadData()
@@ -333,7 +335,10 @@ async function send(
     if (list.some((e, i) => treeEdit(e) && outcomeSaved(out[i]))) noteTreeChange()
     return out
   } catch (e) {
-    if (cap) cap.failed = true
+    if (cap) {
+      if (taken) cap.failed = true
+      else cap.notSent = true
+    }
     toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000)
     return null
   }

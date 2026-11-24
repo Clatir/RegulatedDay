@@ -4,17 +4,19 @@
  * change back once and the line goes. The view says where it stands (`className`); the look is the one of `WeekPushLine`.
  */
 import { groupLineLeft, undoGroupLine, useGroupLine, type GroupLineState, type GroupView } from '../store/groupLine'
+import { useUndoOff } from '../lib/undoStack'
 import { runUndo } from '../store/undo'
 import { cx } from './ui'
 
 /** „Cofnij” of the line: by the window's stack (N23 – the step Ctrl+Z takes); a change the stack no longer has – the line's undo as it is. */
 async function press(view: GroupView, line: GroupLineState): Promise<void> {
-  if (line.undoId != null && (await runUndo(line.undoId))) return
+  if (line.undoId != null && runUndo(line.undoId)) return
   await undoGroupLine(view)
 }
 
 export function GroupLine({ view, className }: { view: GroupView; className?: string }) {
   const line = useGroupLine((s) => s.lines[view])
+  const off = useUndoOff(line?.undoId)
   // A line whose undo is running stays whatever the time (the store takes it away when the undo ends).
   if (!line || (groupLineLeft(line) <= 0 && !line.undoing)) return null
   return (
@@ -22,7 +24,7 @@ export function GroupLine({ view, className }: { view: GroupView; className?: st
     // (a menu, a new block's panel) like a press on any other button.
     <div className={cx('flex items-center gap-2 self-start rounded border border-line bg-raised px-3 py-1.5 text-[12.5px]', className)} data-testid={`group-line-${view}`}>
       <span role="status">{line.text}</span>
-      <button type="button" className="btn" disabled={line.undoing} onClick={() => void press(view, line)} data-testid={`group-line-${view}-undo`}>
+      <button type="button" className="btn" disabled={line.undoing || off} onClick={() => void press(view, line)} data-testid={`group-line-${view}-undo`}>
         Cofnij
       </button>
     </div>

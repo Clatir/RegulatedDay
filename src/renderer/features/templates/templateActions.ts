@@ -189,6 +189,25 @@ function needless(v: TemplateVersion, before: TemplateVersion | undefined): bool
  * template without a version makes no day). A version that did not lose the block is left as it is. A block gone already says there is nothing to
  * take back, a record that cannot be read – that; a question (the queue's notice) or a refusal that the save said itself – nothing more.
  */
+/** The words of a „Cofnij” of the line „Przesunięto N bloków” that came after the template changed (D638, N23). */
+export const TEMPLATE_CHANGED_TEXT = 'Szablon zmienił się od tej zmiany – zostaje tak, jak jest.'
+
+/**
+ * „Cofnij” of the template's line „Przesunięto N bloków” from the window's stack (D367, D372, D638): the template as before the push – written
+ * only while the template stands as the push left it (what the line itself is shown by: the same template from `after`); changed since –
+ * nothing written, the message says so. The line's own button (shown only then) does what it always did. The save starts at once (N23).
+ */
+export async function undoTemplatePush(rel: string, made: { before: RawRecord; after: RawRecord }): Promise<void> {
+  let changed = false
+  const out = await trySaveWith(() => {
+    const now = rawRecord(rel)
+    const t = now ? templateFrom(now) : null
+    changed = t == null || !deepEqual(t, templateFrom(made.after))
+    return changed ? [] : [editOf(rel, made.after, made.before)]
+  })
+  if (out && changed) toast(TEMPLATE_CHANGED_TEXT, 'info', 6000)
+}
+
 export async function undoAddedBlock(templateId: string, blockId: string, made: { before: RawRecord; after: RawRecord }): Promise<void> {
   const rel = paths.record('template', templateId)
   const state: SendState = { afterSend: false }

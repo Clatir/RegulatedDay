@@ -6,6 +6,7 @@
  */
 import { useBusy } from '../../lib/busy'
 import { linesOf, useAllDayLines, type AllDayLine, type AllDayLinePage } from '../../store/allDayLine'
+import { useUndoOff } from '../../lib/undoStack'
 import { runUndo } from '../../store/undo'
 import { allDayLineText, undoAllDayLine } from './allDayUndo'
 
@@ -24,16 +25,17 @@ export function AllDayLines({ page }: { page: AllDayLinePage }) {
 
 function LineView({ line }: { line: AllDayLine }) {
   const [busy, run] = useBusy()
+  const off = useUndoOff(line.undoId)
   // By the window's stack (N23 – the step Ctrl+Z takes); a change the stack no longer has – the line's undo as it is.
   const undo = () =>
     run(async () => {
-      if (line.undoId != null && (await runUndo(line.undoId))) return
+      if (line.undoId != null && runUndo(line.undoId)) return
       await undoAllDayLine(line.seq, line)
     })
   return (
     <div className="flex items-center gap-2 rounded border border-line bg-raised px-3 py-1.5 text-[12.5px]" role="status" data-testid={line.kind === 'removed' ? 'allday-removed' : 'allday-free-set'}>
       <span>{allDayLineText(line)}</span>
-      <button type="button" className="btn" disabled={busy} onClick={() => void undo()} data-testid="allday-line-undo">
+      <button type="button" className="btn" disabled={busy || off} onClick={() => void undo()} data-testid="allday-line-undo">
         Cofnij
       </button>
     </div>

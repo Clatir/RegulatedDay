@@ -5,13 +5,16 @@
  * „Ponów” of the message take back exactly the entries the undo sent (`stepBack`), only while each file still stands as the undo left it,
  * the logs of its days (up to today) are as they were and the logical day is the same; else nothing is written and the message says so (the
  * change leaves the stack). A change done again is on the stack again and is taken back over the entries of the redo the same way. One step
- * at a time: the first starts at once (a click does what it did before the stack), a key pressed while one runs waits for it and takes the
- * change the stack has then.
+ * at a time (T2825): while it runs the keys do nothing and the stack's buttons are off (`useUndoLock`); it starts at once, so a click does
+ * what it did before the stack.
  */
 import { classify } from '@shared/data/paths'
+import { isPassive } from '@shared/engine/facts'
+import type { AnyEvent } from '@shared/model/events'
 import {
   dropped,
   EMPTY_STACK,
+  nextUndoId,
   onUndoDropped,
   putDone,
   putRedone,
@@ -21,16 +24,21 @@ import {
   stepBack,
   takeDone,
   takeUndone,
+  UNDO_DONE,
   UNDO_KEPT,
   undoGeneration,
   undoId,
   undoLabel,
+  useUndoLock,
   useUndoStack,
   type UndoEntry,
   type UndoState
 } from '../lib/undoStack'
+import { useAllDayLines, dropAllDayLine } from './allDayLine'
 import { captureWrites, isSaved, recordsNow, trySaveWith, useData, writesStarted, type WriteCapture } from './data'
-import { closeToast, toast, UNDO_MS, type ToastAction } from './ui'
+import { clearGroupLine, useGroupLine, type GroupView } from './groupLine'
+import { closeToast, toast, UNDO_MS, useUi, type ToastAction } from './ui'
+import { clearWeekPush, useWeekPush } from './weekPush'
 
 /** A redo whose files, days or logs changed since the undo (here or on another computer): nothing is written. */
 export const REDO_CHANGED_TEXT = 'Nie ponowiono – od cofnięcia to się zmieniło; zostaje tak, jak jest teraz.'
@@ -46,34 +54,16 @@ type Fate = 'done' | 'changed' | 'unreadable' | 'failed'
 const todayNow = (): string => useData.getState().view?.today ?? ''
 
 /**
- * The events of a day's log a step must find as it left them: what the timer and the day do to blocks (a start, an end, a pause, a park…, the
- * day frozen or made again) – never the routine ones that come every minute (presence, foreground, notices).
+ * The events of a day's log a step must find as it left them: every kind the timer's facts are made of (not `isPassive`, T2828) but the
+ * foreground's minutes (`block.fg` – they come every minute while a block runs and change no plan).
  */
-const STEP_EVENTS: ReadonlySet<string> = new Set([
-  'block.start',
-  'block.end',
-  'block.pause',
-  'block.resume',
-  'block.restart',
-  'block.park',
-  'block.cancel',
-  'block.extend',
-  'block.shorten',
-  'block.fix',
-  'block.confirm',
-  'block.cost',
-  'work.end',
-  'day.create',
-  'day.snapshot',
-  'day.freeze'
-])
+const counts = (x: unknown): boolean => typeof x === 'object' && x != null && typeof (x as { k?: unknown }).k === 'string' && (x as { k: string }).k !== 'block.fg' && !isPassive(x as AnyEvent)
 
-/** A day's log as a sign: its events of `STEP_EVENTS` counted; null – not readable whole now. */
+/** A day's log as a sign: its events that count (`counts`); null – not readable whole now. */
 async function logSign(date: string): Promise<string | null> {
   try {
     const d = await window.rd.dayData(date)
-    if (!d.complete) return null
-    return String(d.events.filter((x) => typeof x === 'object' && x != null && STEP_EVENTS.has(String((x as { k?: unknown }).k))).length)
+    return d.complete ? String(d.events.filter(counts).length) : null
   } catch {
     return null
   }
@@ -81,9 +71,9 @@ async function logSign(date: string): Promise<string | null> {
 
 /**
  * The logs of the days the step wrote, up to today (a day to come has no log yet), as the step left them, and the day it ended in – what a
- * later step must find the same (T2821). Null – a log not readable now: the step cannot be gone back over exactly.
+ * later step must find the same (T2821); a log not readable now – `unknown`: a later step waits until it can read it (T2829).
  */
-async function stepLogs(sends: ReadonlyArray<readonly { rel: string }[]>): Promise<{ logs: Record<string, string>; today: string } | null> {
+async function stepLogs(sends: ReadonlyArray<readonly { rel: string }[]>): Promise<{ logs: Record<string, string>; unknown: string[]; today: string }> {
   const today = todayNow()
   const dates = new Set<string>()
   for (const e of sends.flat()) {
@@ -91,12 +81,13 @@ async function stepLogs(sends: ReadonlyArray<readonly { rel: string }[]>): Promi
     if (c?.kind === 'day' && c.date && today && c.date <= today) dates.add(c.date)
   }
   const logs: Record<string, string> = {}
+  const unknown: string[] = []
   for (const d of [...dates].sort()) {
     const sign = await logSign(d)
-    if (sign == null) return null
-    logs[d] = sign
+    if (sign == null) unknown.push(d)
+    else logs[d] = sign
   }
-  return { logs, today }
+  return { logs, unknown, today }
 }
 
 /**
@@ -111,6 +102,12 @@ function goBack(e: UndoEntry, redo: boolean): Promise<Fate> {
     if (todayNow() !== (e.today ?? '')) {
       fate = 'changed'
       return []
+    }
+    for (const d of e.unknown ?? []) {
+      if ((await logSign(d)) == null) {
+        fate = 'unreadable'
+        return []
+      }
     }
     for (const [d, sign] of Object.entries(e.logs ?? {})) {
       const now = await logSign(d)
@@ -132,18 +129,6 @@ function goBack(e: UndoEntry, redo: boolean): Promise<Fate> {
     else if (!isSaved(out)) return 'failed'
     return fate
   })
-}
-
-let tail: Promise<void> = Promise.resolve()
-let steps = 0
-
-/** One step of the stack at a time: the first at once (a click does what it did), the next after it. */
-function serial(job: () => Promise<void>): Promise<void> {
-  steps++
-  const run = steps === 1 ? job() : tail.then(job)
-  const done = run.catch(() => undefined).finally(() => void steps--)
-  tail = done
-  return run
 }
 
 /** Its message of the stack („Cofnięto · Ponów”, „Ponowiono · Cofnij”) goes when the change moves on. */
@@ -171,13 +156,26 @@ function setStack(fn: (s: UndoState) => UndoState): void {
   dropped(before, after)
 }
 
-/** The stack and its messages gone – another data folder is open: its changes are not the files of this one (T2822). */
+/** The data folder's epoch: another folder opened – a step of the one before writes nothing more on the stack (T2822). */
+let epoch = 0
+
+/**
+ * The stack gone – another data folder is open: its changes are not the files of this one (T2822). Their messages and the lines of the window
+ * go, their buttons are off for good (`useUndoLock.since`).
+ */
 export function clearUndo(): void {
+  epoch++
   const before = useUndoStack.getState()
   resetUndoStack()
   dropped(before, EMPTY_STACK)
   if (lastSaid != null) closeToast(lastSaid)
   lastSaid = null
+  useUndoLock.setState({ since: nextUndoId() })
+  for (const t of useUi.getState().toasts) if (t.undoId != null || t.action?.stack != null) closeToast(t.id)
+  for (const view of Object.keys(useGroupLine.getState().lines) as GroupView[]) clearGroupLine(view)
+  const push = useWeekPush.getState().line
+  if (push) clearWeekPush(push.seq)
+  for (const l of useAllDayLines.getState().lines) dropAllDayLine(l.seq)
 }
 
 let folder: string | undefined
@@ -188,150 +186,158 @@ useData.subscribe((s) => {
   folder = f
 })
 
-/** The changes whose step runs now (taken off the stack): their buttons do nothing meanwhile. */
+/** The change whose step runs now (taken off the stack): its button does nothing meanwhile. */
 const active = new Set<number>()
+let current: Promise<void> = Promise.resolve()
 
 /** The saves a step started, ended (whatever became of them). */
 const settled = (cap: WriteCapture) => Promise.allSettled(cap.jobs)
 
+/** The step of `e` (taken off the stack), at once: the stack locked until it ends (T2825). */
+function begin(e: UndoEntry, job: () => Promise<void>): void {
+  active.add(e.id)
+  useUndoLock.setState({ busy: true })
+  current = job()
+    .catch(() => undefined)
+    .finally(() => {
+      active.delete(e.id)
+      useUndoLock.setState({ busy: false })
+    })
+}
+
 /**
  * A change taken back: the place's undo (or, after a redo, the redo's entries gone back over), its writes watched. Not taken back – the undo
- * threw, says part of it is still to be done (`UNDO_KEPT`), an edit was not sent or was refused, a file not readable now – back on the stack
- * (not done again, when part of it was written); an edit met a question – off the stack (the banner asks); nothing written at all (the undo found the change changed since and said so) – off the stack;
- * written only by saves it started later (after an `await`) – taken back, not done again; else it can be done again when the undo wrote only
- * its own saved edits of the queue, no new change came meanwhile and the logs of its days can be read. `byKey` – the key, not the button: the
- * message „Cofnięto: … · Ponów” says what was taken back (its line may be gone).
+ * threw, says part of it is still to be done (`UNDO_KEPT`), a save of it never reached the queue, a file not readable now – back on the stack
+ * (not done again, when part of it was written); an edit refused, met a question or its result unknown – off the stack (T2827); taken back
+ * only when its own saves wrote it, all saved, or the place says so (`UNDO_DONE` – by writes of its own: then never done again, T2826);
+ * nothing of that – off the stack without a word of the stack (the place said why). It can be done again when the undo wrote only its own saved
+ * edits of the queue and no new change came meanwhile. `byKey` – the key, not the button: the message „Cofnięto: … · Ponów” says what was taken
+ * back (its line may be gone). A step of a folder that is no longer open writes nothing on the stack.
  */
 async function undoStep(e: UndoEntry, byKey: boolean): Promise<void> {
   closeOffer(e)
   const start = writesStarted()
   const gen = undoGeneration()
+  const ep = epoch
   let cap: WriteCapture | null = null
-  let kept = false
+  let answer: unknown
+  let threw = false
   setUndoRunning(e.id)
   try {
     const run = captureWrites(() => (e.undo ? e.undo() : goBack(e, false)))
     cap = run.capture
-    const answer = await run.result
-    kept = e.undo ? answer === UNDO_KEPT : answer === 'unreadable'
+    answer = await run.result
   } catch {
     // The place's undo threw (it said why, or `undoGroupLine` did): the change stays to be tried again.
-    kept = true
+    threw = true
   } finally {
     if (cap) await settled(cap)
     setUndoRunning(null)
   }
+  if (ep !== epoch) return
   const sent = cap?.sent ?? 0
-  if (kept || !cap || cap.failed) {
+  if (threw || !cap || cap.notSent || (e.undo ? answer === UNDO_KEPT : answer === 'unreadable')) {
     // Part of it written now: what a later undo writes is not all of the change – it is not done again.
     const redo = e.redo && sent === 0
     setStack((s) => putDone(s, { ...e, redo, toast: undefined }))
     return
   }
-  // A question about an edit of it: the banner asks, your answer decides it – the change leaves the stack.
-  if (cap.asked) return
-  const others = writesStarted() - start - cap.jobs.length
-  if (sent === 0 && others === 0) return
+  if (cap.failed) return
+  const own = sent > 0 && cap.sends.length > 0
+  if (!own && answer !== UNDO_DONE) return
   const label = `Cofnięto: ${undoLabel(e.text)}`
-  const fresh = () => gen === undoGeneration()
-  const again = (e.undo ? e.redo && others === 0 : true) && cap.sends.length > 0 && fresh()
-  const logs = again ? await stepLogs(cap.sends) : null
-  if (!logs || !fresh()) {
+  const others = writesStarted() - start - cap.jobs.length
+  const again = own && answer !== UNDO_DONE && (e.undo ? e.redo && others === 0 : true) && gen === undoGeneration()
+  if (!again) {
+    if (byKey) say(label, 6000)
+    return
+  }
+  const logs = await stepLogs(cap.sends)
+  if (ep !== epoch) return
+  if (gen !== undoGeneration()) {
     if (byKey) say(label, 6000)
     return
   }
   const id = e.id
   const sends = cap.sends
-  const offer = byKey ? say(label, UNDO_MS, { label: 'Ponów', run: () => void runRedo(id) }) : undefined
+  const offer = byKey ? say(label, UNDO_MS, { label: 'Ponów', run: () => void runRedo(id), stack: id }) : undefined
   setStack((s) => putUndone(s, { id, text: e.text, at: e.at, redo: true, sends, ...logs, toast: offer }))
 }
 
 /**
  * A change taken back done again: the undo's entries taken back while their files, days and logs stand as the undo left them. Done – on top
- * of the stack again (the message „Ponowiono: … · Cofnij” takes it back); changed since or refused – off the stack; a file not readable now –
- * it stays to be done again.
+ * of the stack again (the message „Ponowiono: … · Cofnij” takes it back); changed since, refused or met a question – off the stack; a file or a
+ * log not readable now – it stays to be done again.
  */
 async function redoStep(e: UndoEntry): Promise<void> {
   closeOffer(e)
+  const ep = epoch
   const run = captureWrites(() => goBack(e, true))
   const fate = await run.result
   await settled(run.capture)
-  if (fate === 'unreadable') {
+  if (ep !== epoch) return
+  const cap = run.capture
+  if (fate === 'unreadable' || cap.notSent) {
     setStack((s) => putUndone(s, { ...e, toast: undefined }))
     return
   }
-  const cap = run.capture
-  if (fate !== 'done' || cap.failed || cap.asked || !cap.sends.length) return
-  const label = `Ponowiono: ${undoLabel(e.text)}`
+  if (fate !== 'done' || cap.failed || !cap.sends.length) return
   const logs = await stepLogs(cap.sends)
-  // Done, but the logs of its days cannot be read now: it cannot be taken back exactly – said, not offered.
-  if (!logs) return void say(label, 6000)
+  if (ep !== epoch) return
   const id = undoId()
   const sends = cap.sends
-  const offer = say(label, UNDO_MS, { label: 'Cofnij', run: () => void runUndo(id), undoId: id })
+  const offer = say(`Ponowiono: ${undoLabel(e.text)}`, UNDO_MS, { label: 'Cofnij', run: () => void runUndo(id), undoId: id, stack: id })
   setStack((s) => putRedone(s, { id, text: e.text, at: Date.now(), redo: true, sends, ...logs, toast: offer }))
 }
 
-/** The step of the change `e` (taken off the stack), in its turn; its buttons know it runs (`active`). */
-async function stepOf(e: UndoEntry, job: () => Promise<void>): Promise<void> {
-  active.add(e.id)
-  try {
-    await job()
-  } finally {
-    active.delete(e.id)
-  }
-}
+const busy = (): boolean => useUndoLock.getState().busy
 
-/**
- * Ctrl+Z: the newest change not taken back, taken back – when its turn comes (a step running – after it, the change the stack has then, T2823);
- * false – nothing runs and the stack is empty (the key is left alone).
- */
+/** Ctrl+Z: the newest change not taken back, taken back. True – the key is the stack's (also while a step runs: then it does nothing). */
 export function undoLast(): boolean {
-  if (!canUndo()) return false
-  void serial(async () => {
-    const t = takeDone(useUndoStack.getState())
-    if (!t) return
-    useUndoStack.setState(t.state)
-    await stepOf(t.entry, () => undoStep(t.entry, true))
-  })
+  if (busy()) return true
+  const t = takeDone(useUndoStack.getState())
+  if (!t) return false
+  useUndoStack.setState(t.state)
+  begin(t.entry, () => undoStep(t.entry, true))
   return true
 }
 
-/** Ctrl+Y / Ctrl+Shift+Z: the change taken back last, done again – when its turn comes (a step running – the one it takes back, too); false – none. */
+/** Ctrl+Y / Ctrl+Shift+Z: the change taken back last, done again. True – the key is the stack's (a step running – nothing). */
 export function redoLast(): boolean {
-  if (!canRedo()) return false
-  void serial(async () => {
-    const t = takeUndone(useUndoStack.getState())
-    if (!t) return
-    useUndoStack.setState(t.state)
-    await stepOf(t.entry, () => redoStep(t.entry))
-  })
+  if (busy()) return true
+  const t = takeUndone(useUndoStack.getState())
+  if (!t) return false
+  useUndoStack.setState(t.state)
+  begin(t.entry, () => redoStep(t.entry))
   return true
 }
 
-/** Whether Ctrl+Z / Ctrl+Y has a change to take – or a step runs, after which it may (else the key is the browser's). */
-export const canUndo = (): boolean => steps > 0 || useUndoStack.getState().done.length > 0
-export const canRedo = (): boolean => steps > 0 || useUndoStack.getState().undone.length > 0
+/** Whether Ctrl+Z / Ctrl+Y is the stack's: a change to take, or a step running (the key is taken and does nothing). */
+export const canUndo = (): boolean => busy() || useUndoStack.getState().done.length > 0
+export const canRedo = (): boolean => busy() || useUndoStack.getState().undone.length > 0
 
 /**
  * The button „Cofnij” of the change `id` (its message, its line): the same step as Ctrl+Z, without its message (the button's line or message
- * is the answer). Its step running already (Ctrl+Z took it) or taken back – nothing. False – the stack no longer has it (past `UNDO_MAX`, another
- * folder): the caller runs the place's undo as it is.
+ * is the answer). True – the stack's: started, or nothing to do (a step runs, it is taken back already, it is of another folder). False – the
+ * stack no longer has it (past `UNDO_MAX`): the caller runs the place's undo as it is.
  */
-export function runUndo(id: number): Promise<boolean> {
+export function runUndo(id: number): boolean {
+  if (busy() || active.has(id) || id < useUndoLock.getState().since) return true
   const t = takeDone(useUndoStack.getState(), id)
-  if (!t) return Promise.resolve(active.has(id) || useUndoStack.getState().undone.some((e) => e.id === id))
+  if (!t) return useUndoStack.getState().undone.some((e) => e.id === id)
   useUndoStack.setState(t.state)
-  return serial(() => stepOf(t.entry, () => undoStep(t.entry, false))).then(() => true)
+  begin(t.entry, () => undoStep(t.entry, false))
+  return true
 }
 
-/** „Ponów” of the message „Cofnięto: …”: that change done again (nothing, when it can no longer be). */
-export function runRedo(id: number): Promise<void> {
+/** „Ponów” of the message „Cofnięto: …”: that change done again (nothing, when it can no longer be or a step runs). */
+export function runRedo(id: number): void {
+  if (busy()) return
   const t = takeUndone(useUndoStack.getState(), id)
-  if (!t) return Promise.resolve()
+  if (!t) return
   useUndoStack.setState(t.state)
-  return serial(() => stepOf(t.entry, () => redoStep(t.entry)))
+  begin(t.entry, () => redoStep(t.entry))
 }
 
-/** For the tests: the steps run so far ended. */
-export const undoSettled = (): Promise<void> => tail
+/** For the tests: the step running now ended. */
+export const undoSettled = (): Promise<void> => current

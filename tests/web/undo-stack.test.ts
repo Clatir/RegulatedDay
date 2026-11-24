@@ -111,4 +111,19 @@ describe('entryBack i stepBack – powrót po wysłanych wpisach, tylko gdy plik
     expect(stepBack(sends, new Map([[rel, day({ dayType: 'regeneracyjny' })]]))).toBe('unreadable')
     expect(stepBack(sends, new Map([...files, [rel, day({ dayType: 'zwykly' })]]))).toBe('changed')
   })
+
+  it('stepBack: dwa wpisy jednego pliku w jednym zapisie – od ostatniego do pierwszego (T2830), właściciel dalej pierwszy', () => {
+    const same: EditEntry[][] = [[set(rel, 'zwykly', 'wolne'), set(rel, 'wolne', 'regeneracyjny', 'dayType')]]
+    const back = stepBack(same, new Map([[rel, day({ dayType: 'regeneracyjny' })]])) as EditEntry[]
+    expect(back.map((e) => e.edits[0]!.value)).toEqual(['wolne', 'zwykly'])
+    const owned: EditEntry[][] = [[set(rel, 'zwykly', 'wolne'), { ...set(rel2, undefined, 'wolne'), after: [0] }]]
+    const files = new Map<string, RawRecord | null>([
+      [rel, day({ dayType: 'wolne' })],
+      [rel2, { schema: 1, date: '2026-11-25', dayType: 'wolne' }]
+    ])
+    expect((stepBack(owned, files) as EditEntry[]).map((e) => [e.rel, e.after])).toEqual([
+      [rel, undefined],
+      [rel2, [0]]
+    ])
+  })
 })

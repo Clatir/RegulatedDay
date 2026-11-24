@@ -1,25 +1,24 @@
 // adapted from FI src/renderer/components/Toasts.tsx @ de81f2b
+import { undoOff, useUndoLock } from '../lib/undoStack'
 import { closeToast, useUi, type Toast } from '../store/ui'
 import { runUndo } from '../store/undo'
 import { cx } from './ui'
 
 /**
  * A click of the message's button: a „Cofnij” of the window's stack goes by the stack (N23 – the same step as Ctrl+Z, so Ctrl+Y can do it
- * again); a change the stack no longer has, and any other action – as it always was: the message goes, the action runs.
+ * again) and the message goes – also a message of an error whose „Cofnij” is that change again (T2832); a change the stack no longer has, and
+ * any other action – as it always was: the message goes, the action runs.
  */
 function pressToast(t: Toast): void {
-  const plain = () => {
-    closeToast(t.id)
-    void t.action?.run()
-  }
-  if (t.undoId == null) return plain()
-  void runUndo(t.undoId).then((known) => {
-    if (!known) plain()
-  })
+  closeToast(t.id)
+  if (t.undoId != null && runUndo(t.undoId)) return
+  void t.action?.run()
 }
 
 export function Toasts() {
   const toasts = useUi((s) => s.toasts)
+  // The buttons of the stack's changes are off while a step runs and for a folder no longer open (T2825).
+  const lock = useUndoLock()
   return (
     <div className="pointer-events-none fixed right-3 bottom-3 z-[60] flex flex-col items-end gap-1.5" data-toast="">
       {toasts.map((t) => (
@@ -37,6 +36,7 @@ export function Toasts() {
           {t.action && (
             <button
               className="ml-3 font-medium text-lamp hover:underline"
+              disabled={undoOff(lock, t.undoId ?? t.action.stack)}
               onClick={() => pressToast(t)}
               data-testid="toast-action"
             >

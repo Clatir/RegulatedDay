@@ -9,7 +9,7 @@ import type { Answer } from '@shared/model/events'
 import type { PlanBlock } from '@shared/model/plan'
 import type { SearchKind, SearchRecord } from '@shared/search'
 import { commitActiveField } from '../lib/commit'
-import { registerUndo, UNDO_KEPT, undoRunning } from '../lib/undoStack'
+import { registerUndo, UNDO_DONE, UNDO_KEPT, undoRunning } from '../lib/undoStack'
 
 export type Page = 'today' | 'calendar' | 'week' | 'stats' | 'requests' | 'templates' | 'routines' | 'room' | 'history' | 'settings'
 
@@ -45,6 +45,8 @@ export interface ToastAction {
   run: () => unknown
   redo?: boolean
   undoId?: number
+  /** The change of the stack the button acts on („Ponów”, „Ponowiono · Cofnij”): off while a step runs (`useUndoOff`). */
+  stack?: number
 }
 
 export interface Toast {
@@ -311,7 +313,8 @@ export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, act
 
 /**
  * The change of the message `id` on the window's stack (N23): its undo – what a click did before the stack: the message goes, the place's
- * undo runs (its promise waited for; `UNDO_KEPT` – not taken back, the change stays; any other answer is the place's own).
+ * undo runs (its promise waited for; `UNDO_KEPT` – not taken back, the change stays; `UNDO_DONE` – taken back by writes of its own; any other
+ * answer is the place's own).
  */
 function undoOf(id: number, text: string, action: ToastAction): number {
   return registerUndo({
@@ -319,7 +322,8 @@ function undoOf(id: number, text: string, action: ToastAction): number {
     redo: action.redo,
     undo: async () => {
       closeToast(id)
-      return (await action.run()) === UNDO_KEPT ? UNDO_KEPT : undefined
+      const answer = await action.run()
+      return answer === UNDO_KEPT || answer === UNDO_DONE ? answer : undefined
     }
   })
 }

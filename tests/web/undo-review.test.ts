@@ -12,8 +12,8 @@ import type { DataView, EditEntry, EditOutcome, RawRecord } from '@shared/api'
 import { recordEdit, setAt } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
 import { undoKey } from '@renderer/lib/undoKey'
-import { resetUndoStack, UNDO_KEPT, useUndoStack } from '@renderer/lib/undoStack'
-import { trySaveEdits, useData, withOwner } from '@renderer/store/data'
+import { resetUndoStack, UNDO_DONE, UNDO_KEPT, useUndoLock, useUndoStack } from '@renderer/lib/undoStack'
+import { trySaveEdits, trySaveWith, useData, withOwner } from '@renderer/store/data'
 import { closeToast, toast, undoToast, useUi } from '@renderer/store/ui'
 import { REDO_CHANGED_TEXT, undoSettled } from '@renderer/store/undo'
 
@@ -177,17 +177,23 @@ describe('N23 – przegląd, runda 1', () => {
     expect((await undo()).defaultPrevented).toBe(false)
   })
 
-  it('F: cofnięcie odmówione albo z UNDO_KEPT zostaje na stosie (następne Ctrl+Z próbuje jeszcze raz); pytanie – schodzi', async () => {
+  it('F: cofnięcie niewysłane (odczyt w turze zapisu się nie udał) albo z UNDO_KEPT zostaje na stosie; odmowa (uszkodzony plik) i pytanie – schodzi', async () => {
     const before = day()
     applyEdit(edit(D, { dayType: 'wolne' }))
-    const refused = vi.fn(() => trySaveEdits([recordEdit(paths.day(D), day(), before)]))
-    undoToast('Typ dnia: Wolne', refused, { redo: true })
+    let fail = true
+    const notSent = vi.fn(() =>
+      trySaveWith(() => {
+        if (fail) throw new Error('folder')
+        return [recordEdit(paths.day(D), day(), before)]
+      })
+    )
+    undoToast('Typ dnia: Wolne', notSent, { redo: true })
     expire()
-    answerNext = 'broken'
     expect((await undo()).defaultPrevented).toBe(true)
     expect(day().dayType).toBe('wolne')
+    fail = false
     expect((await undo()).defaultPrevented).toBe(true)
-    expect(refused).toHaveBeenCalledTimes(2)
+    expect(notSent).toHaveBeenCalledTimes(2)
     expect(day().dayType).toBe('zwykly')
 
     const kept = vi.fn(() => UNDO_KEPT)
@@ -196,13 +202,15 @@ describe('N23 – przegląd, runda 1', () => {
     await undo()
     expect(kept).toHaveBeenCalledTimes(2)
 
-    resetUndoStack()
-    const asked = vi.fn(() => trySaveEdits([edit(D, { dayType: 'regeneracyjny' })]))
-    undoToast('Typ dnia: Regeneracyjny', asked, { redo: true })
-    answerNext = 'conflict'
-    await undo()
-    expect((await undo()).defaultPrevented).toBe(false)
-    expect(asked).toHaveBeenCalledTimes(1)
+    for (const status of ['broken', 'conflict'] as const) {
+      resetUndoStack()
+      const refused = vi.fn(() => trySaveEdits([edit(D, { dayType: 'regeneracyjny' })]))
+      undoToast('Typ dnia: Regeneracyjny', refused, { redo: true })
+      answerNext = status
+      await undo()
+      expect((await undo()).defaultPrevented).toBe(false)
+      expect(refused).toHaveBeenCalledTimes(1)
+    }
   })
 
   it('G: dymek błędu z „Cofnij” pokazany w cofnięciu to ta sama zmiana, nie nowa', async () => {
@@ -221,22 +229,28 @@ describe('N23 – przegląd, runda 1', () => {
     expect(retry).not.toHaveBeenCalled()
   })
 
-  it('H: cofnięcie, które zapisuje dopiero po await – dymek „Cofnięto”, bez „Ponów”', async () => {
-    change({ dayType: 'wolne' }, 'Typ dnia: Wolne', {
-      undo: async () => {
-        await Promise.resolve()
-        await trySaveEdits([recordEdit(paths.day(D), day(), { ...day(), dayType: 'zwykly' })])
-      }
-    })
+  it('H: cofnięcie, które zapisuje dopiero po await – bez znacznika nie mówi „Cofnięto”; z UNDO_DONE – „Cofnięto” bez „Ponów”', async () => {
+    const late = (marker: boolean) => async () => {
+      await Promise.resolve()
+      await trySaveEdits([recordEdit(paths.day(D), day(), { ...day(), dayType: 'zwykly' })])
+      return marker ? UNDO_DONE : undefined
+    }
+    change({ dayType: 'wolne' }, 'Typ dnia: Wolne', { undo: late(false) })
     expire()
     await undo()
     expect(day().dayType).toBe('zwykly')
+    expect(said()).toEqual([])
+    change({ dayType: 'wolne' }, 'Typ dnia: Wolne', { undo: late(true) })
+    expire()
+    await undo()
     expect(said()).toEqual(['Cofnięto: Typ dnia: Wolne'])
     expect((await redo()).defaultPrevented).toBe(false)
   })
 
-  it('I: Ctrl+Y w trakcie cofnięcia czeka na nie i ponawia właśnie tę zmianę', async () => {
+  it('I: w trakcie kroku Ctrl+Z i Ctrl+Y są połykane i nic nie robią; potem Ctrl+Z bierze następną zmianę', async () => {
     const g = gate()
+    const s0 = day()
+    change({ wakeMin: 480 }, 'Pobudka 8:00')
     const before = day()
     applyEdit(edit(D, { dayType: 'wolne' }))
     undoToast(
@@ -248,17 +262,23 @@ describe('N23 – przegląd, runda 1', () => {
       { redo: true }
     )
     expire()
-    const z = new KeyboardEvent('keydown', { ctrlKey: true, code: 'KeyZ', key: 'z', bubbles: true, cancelable: true })
-    act(() => void window.dispatchEvent(z))
-    const y = new KeyboardEvent('keydown', { ctrlKey: true, code: 'KeyY', key: 'y', bubbles: true, cancelable: true })
-    act(() => void window.dispatchEvent(y))
-    expect(y.defaultPrevented).toBe(true)
+    const key = (code: string, k: string) => {
+      const e = new KeyboardEvent('keydown', { ctrlKey: true, code, key: k, bubbles: true, cancelable: true })
+      act(() => void window.dispatchEvent(e))
+      return e
+    }
+    key('KeyZ', 'z')
+    expect(useUndoLock.getState().busy).toBe(true)
+    expect(key('KeyZ', 'z').defaultPrevented).toBe(true)
+    expect(key('KeyY', 'y').defaultPrevented).toBe(true)
     g.open()
     await act(async () => {
       await undoSettled()
-      await undoSettled()
     })
-    expect(day().dayType).toBe('wolne')
+    expect(useUndoLock.getState().busy).toBe(false)
+    expect(day()).toEqual(before)
+    await undo()
+    expect(day()).toEqual(s0)
   })
 
   it('J: nowa zmiana w trakcie cofnięcia – cofnięta zmiana nie ma „Ponów”', async () => {

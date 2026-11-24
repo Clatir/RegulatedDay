@@ -21,6 +21,13 @@ export const UNDO_MAX = 20
  */
 export const UNDO_KEPT = Symbol('undo kept')
 
+/**
+ * What a place's undo answers when it took its change back by writes the stack does not see as its own (after an `await`, by the main process):
+ * the change is taken back – the message „Cofnięto: …” may say so, nothing is offered again (T2826). Without it, an undo that sent nothing of its
+ * own did not take the change back.
+ */
+export const UNDO_DONE = Symbol('undo done')
+
 /** A change of the stack. */
 export interface UndoEntry {
   id: number
@@ -42,6 +49,8 @@ export interface UndoEntry {
   sends?: EditEntry[][]
   /** The logs of the step's days up to today as the step left them (their events counted) – a later step that finds one changed writes nothing. */
   logs?: Record<string, string>
+  /** The days whose log could not be read when the step ended: a later step writes nothing until it can read them (T2829). */
+  unknown?: string[]
   /** The logical day the step ended in: a later step on another day writes nothing (a date may have passed – a planned change in force, a day gone by). */
   today?: string
   /** The message of the stack that offers this change's next step (its „Ponów” / „Cofnij”): it goes when the change moves on. */
@@ -147,13 +156,19 @@ export function stepBack(sends: ReadonlyArray<readonly EditEntry[]>, files: Read
   const out: Array<EditEntry | null> = []
   for (const list of [...sends].reverse()) {
     const start = out.length
-    for (const e of list) {
+    // Within one save from its last entry to its first (two entries of one file go back in the opposite order, T2830), owners still first.
+    const owners = new Set(list.flatMap((e) => e.after ?? []))
+    const order = list.map((_, i) => i).reverse()
+    const ranked = [...order.filter((i) => owners.has(i)), ...order.filter((i) => !owners.has(i))]
+    const place = new Map(ranked.map((i, k) => [i, start + k]))
+    for (const i of ranked) {
+      const e = list[i]!
       if (!state.has(e.rel)) return 'unreadable'
       const now = state.get(e.rel) ?? null
       const back = entryBack(e, now)
       if (back === undefined) return 'changed'
       if (back) state.set(e.rel, laidOn(now, back))
-      out.push(back && e.after ? { ...back, after: e.after.map((i) => i + start) } : back)
+      out.push(back && e.after ? { ...back, after: e.after.map((x) => place.get(x)!) } : back)
     }
   }
   return out
@@ -163,6 +178,21 @@ export function stepBack(sends: ReadonlyArray<readonly EditEntry[]>, files: Read
 export const useUndoStack = create<UndoState>(() => EMPTY_STACK)
 
 let nextId = 1
+
+/**
+ * The lock of the stack (T2825): while a step runs (`busy`) the keys do nothing and the buttons of the stack's changes are off; a change made
+ * before another data folder was opened (`id < since`) is off for good.
+ */
+export const useUndoLock = create<{ busy: boolean; since: number }>(() => ({ busy: false, since: 0 }))
+
+/** Whether the button of the stack's change `id` is off now (a step runs, or the change is of another folder). */
+export const undoOff = (s: { busy: boolean; since: number }, id: number | undefined): boolean => id != null && (s.busy || id < s.since)
+
+/** Hook: the button of the change `id` off (`undoOff`). */
+export const useUndoOff = (id: number | undefined): boolean => useUndoLock((s) => undoOff(s, id))
+
+/** The id the next change gets (the first of a new folder). */
+export const nextUndoId = (): number => nextId
 
 /** Grows with every new change of the stack: a step during which one came does not offer its own change again (T2819). */
 let generation = 0

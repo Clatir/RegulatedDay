@@ -8,7 +8,7 @@
  */
 import { create } from 'zustand'
 import { UNDO_LINE_MS } from '@shared/widget'
-import { registerUndo, UNDO_KEPT } from '../lib/undoStack'
+import { registerUndo, UNDO_DONE, UNDO_KEPT } from '../lib/undoStack'
 import { toast } from './ui'
 
 /**
@@ -17,8 +17,11 @@ import { toast } from './ui'
  */
 export type GroupView = 'today' | 'template' | 'week' | 'cases' | 'calendar' | 'settings'
 
-/** Takes the change back; what it returns (if anything) is said in the window's corner – e.g. „2 bloki zmienione od tego czasu – zostały”. */
-export type GroupUndo = () => string | void | Promise<string | void>
+/**
+ * Takes the change back; what it returns (if anything) is said in the window's corner – e.g. „2 bloki zmienione od tego czasu – zostały”;
+ * `UNDO_DONE` – taken back by writes after an `await` (the stack's message „Cofnięto” may say so, N23).
+ */
+export type GroupUndo = () => string | void | typeof UNDO_DONE | Promise<string | void | typeof UNDO_DONE>
 
 export interface GroupLineState {
   /** Which line it is (a newer one is another). */
@@ -88,15 +91,19 @@ export function showGroupLine(view: GroupView, line: { text: string; undo: Group
  * The stack's undo of the line `which` of `view`: while it stands – what its button does (`undoGroupLine`); gone (its term over, a newer change
  * of the view in its place) – its undo, with the same messages. Not taken back – `UNDO_KEPT` (the line, if any, stays too).
  */
-async function undoGroupChange(view: GroupView, which: number, undo: GroupUndo): Promise<typeof UNDO_KEPT | undefined> {
-  if (useGroupLine.getState().lines[view]?.seq === which) return (await undoGroupLine(view)) ? undefined : UNDO_KEPT
-  let message: string | void
+async function undoGroupChange(view: GroupView, which: number, undo: GroupUndo): Promise<typeof UNDO_KEPT | typeof UNDO_DONE | undefined> {
+  if (useGroupLine.getState().lines[view]?.seq === which) {
+    const done = await undoGroupLine(view)
+    return done === false ? UNDO_KEPT : done === UNDO_DONE ? UNDO_DONE : undefined
+  }
+  let message: string | void | typeof UNDO_DONE
   try {
     message = await undo()
   } catch (e) {
     if (!(e instanceof UndoNotDone)) toast(UNDO_FAILED_TEXT, 'error')
     return UNDO_KEPT
   }
+  if (message === UNDO_DONE) return UNDO_DONE
   if (message) toast(message)
   return undefined
 }
@@ -131,13 +138,13 @@ export function clearGroupLine(view: GroupView, which?: number): void {
  * time. An undo that throws leaves the line and says so (one that threw `UndoNotDone` has said why itself): to the end of its own term, or – when that has passed meanwhile – for a new
  * `UNDO_LINE_MS` from the failure, so there is something to try again. True – taken back (false: no line, its undo running, or it threw).
  */
-export async function undoGroupLine(view: GroupView): Promise<boolean> {
+export async function undoGroupLine(view: GroupView): Promise<boolean | typeof UNDO_DONE> {
   const line = useGroupLine.getState().lines[view]
   if (!line || line.undoing) return false
   const set = (undoing: boolean) =>
     useGroupLine.setState((s) => (s.lines[view]?.seq === line.seq ? { lines: { ...s.lines, [view]: { ...s.lines[view]!, undoing } } } : s))
   set(true)
-  let message: string | void
+  let message: string | void | typeof UNDO_DONE
   try {
     message = await line.undo()
   } catch (e) {
@@ -152,6 +159,7 @@ export async function undoGroupLine(view: GroupView): Promise<boolean> {
     return false
   }
   clearGroupLine(view, line.seq)
+  if (message === UNDO_DONE) return UNDO_DONE
   if (message) toast(message)
   return true
 }
