@@ -94,6 +94,11 @@ export interface GroupDone {
   /** „Przesuń resztę dnia o” (N17): what it pushed past on each day written (D72 – a warning, the change is written). */
   over?: RestOver[]
   undo: ((at?: number) => Promise<GroupUndone>) | null
+  /**
+   * The undo writes only edits of the window's queue (no timer, no call of its own): once taken back, Ctrl+Y can do it again (N23). The stack
+   * tells by itself an undo that wrote the log as well (the cost of a begun block) – it is not done again.
+   */
+  redo?: boolean
 }
 
 /** A group's action that changed nothing (refused, not saved, or every block already so / left out): what it says, no „Cofnij”. */
@@ -357,6 +362,7 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
     written.map((w) => ({ date: w.p.date, undo: w.file ? w.p.undo : [], begun: w.begun })),
     costs
   )
+  done.redo = true
   return done
 }
 
@@ -606,6 +612,8 @@ async function removeDays(days: readonly DayIds[], at: number): Promise<GroupDon
     today,
     todayWritten ? ended : []
   )
+  // A block whose run the removal ended opens again by the timer: such an undo is not done again.
+  done.redo = !(todayWritten && ended.length)
   return done
 }
 
@@ -811,7 +819,8 @@ async function moveDays(days: readonly DayIds[], to: string, at: number): Promis
       undo: async () => {
         const r = await undoWeekPush(back)
         return { saved: r.saved && !r.unreadable.length, restored: 0, kept: 0 }
-      }
+      },
+      redo: true
     }
   }
   await tellBar(to, today, pushed, targetEntry, targetEntry?.create ? targetRaw : null)
@@ -836,6 +845,7 @@ async function moveDays(days: readonly DayIds[], to: string, at: number): Promis
       const all = r.undone.length === push.days.length
       return { saved: r.saved, restored: r.saved && all ? changed : 0, kept: r.changed.length ? changed : 0 }
     }
+    done.redo = true
   }
   return done
 }

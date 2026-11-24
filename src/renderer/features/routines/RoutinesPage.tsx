@@ -31,7 +31,7 @@ async function removeRoutine(routine: Routine): Promise<boolean> {
   const rel = paths.record('routine', routine.id)
   const { saved, before } = await tryRemoveRecord(rel)
   if (!saved) return false
-  undoToast(`Usunięta rutyna: ${routine.name}`, () => void saveRecord(rel, null, before))
+  undoToast(`Usunięta rutyna: ${routine.name}`, () => saveRecord(rel, null, before), { redo: true })
   return true
 }
 

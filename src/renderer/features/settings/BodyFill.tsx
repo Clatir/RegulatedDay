@@ -121,7 +121,7 @@ export function BodyFill({ s, rd }: { s: RulesSettings; rd: RdFile }) {
     run(async () => {
       const { out, entry } = await saveTree((raw) => ({ ...raw, bodyFillHidden: true }))
       if (!entry || saveAnswer(out) !== true) return
-      undoToast('Schowano „Uzupełnij ciało” – już nie wróci.', () => void undoHide(entry))
+      undoToast('Schowano „Uzupełnij ciało” – już nie wróci.', () => undoHide(entry), { redo: true })
     })
   return (
     <>

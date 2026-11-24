@@ -15,7 +15,7 @@ import { applyStepOp, moveStepOp, refusalFor, STEP_MIN_RANGE, stepsTime, type St
 /** What a change of steps became for a field: saved, refused (the text stays in the field – also a failed send), or asked (a question waits). */
 export function stepsAnswer(op: StepOp, r: StepsResult): SaveAnswer {
   // A removal is the one change that loses something (the step and its tick on the day): „Cofnij” for 10 s, as every removal.
-  if (r.saved && op.op === 'remove' && r.undo.length) undoToast('Krok usunięty', () => void undoSteps(r.undo))
+  if (r.saved && op.op === 'remove' && r.undo.length) undoToast('Krok usunięty', () => undoSteps(r.undo), { redo: true })
   // Not saved without a reason of ours: what the queue answered says it (a failed send or a broken file is a refusal – the field gets its text back).
   // Sent and no answer (a failure after the queue took it): not known – a question, never a refusal (a second Enter would add it twice).
   return caseAnswer(r)

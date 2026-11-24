@@ -364,7 +364,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   const set = (patch: Parameters<typeof changeCase>[1]) => void changeCase(r.id, patch)
   const remove = async () => {
     const res = await removeCase(r.id)
-    if (res.saved) undoToast(isTask ? 'Zadanie usunięte' : 'Prośba usunięta', () => void undoCase(res.undo))
+    if (res.saved) undoToast(isTask ? 'Zadanie usunięte' : 'Prośba usunięta', () => undoCase(res.undo), { redo: true })
   }
   // D462: Del on the selected row (a click on it) removes the case, as „Usuń” does; a row of a selection of two and more asks for the whole selection (D528).
   const selected = group.sel.isSelected(r.id)

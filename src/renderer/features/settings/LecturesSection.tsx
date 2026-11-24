@@ -48,7 +48,7 @@ function Lecture({ l, today }: { l: LectureSeries; today: string }) {
   const set = (patch: Partial<LectureSeries>) => void updateRecord(rel, (raw) => ({ ...raw, ...patch }))
   const remove = async () => {
     const { saved, before } = await tryRemoveRecord(rel)
-    if (saved) undoToast(`Usunięty wykład: ${l.name || 'bez nazwy'}`, () => void saveRecord(rel, null, before))
+    if (saved) undoToast(`Usunięty wykład: ${l.name || 'bez nazwy'}`, () => saveRecord(rel, null, before), { redo: true })
   }
   return (
     <div className="flex flex-col gap-2 rounded border border-line p-2.5" data-testid="lecture-row">

@@ -1,7 +1,22 @@
 // adapted from FI src/renderer/components/Toasts.tsx @ de81f2b
-import { closeToast, useUi } from '../store/ui'
-import { bornOf, undoMark } from '../lib/undoKey'
+import { closeToast, useUi, type Toast } from '../store/ui'
+import { runUndo } from '../store/undo'
 import { cx } from './ui'
+
+/**
+ * A click of the message's button: a „Cofnij” of the window's stack goes by the stack (N23 – the same step as Ctrl+Z, so Ctrl+Y can do it
+ * again); a change the stack no longer has, and any other action – as it always was: the message goes, the action runs.
+ */
+function pressToast(t: Toast): void {
+  const plain = () => {
+    closeToast(t.id)
+    void t.action?.run()
+  }
+  if (t.undoId == null) return plain()
+  void runUndo(t.undoId).then((known) => {
+    if (!known) plain()
+  })
+}
 
 export function Toasts() {
   const toasts = useUi((s) => s.toasts)
@@ -22,11 +37,7 @@ export function Toasts() {
           {t.action && (
             <button
               className="ml-3 font-medium text-lamp hover:underline"
-              onClick={() => {
-                closeToast(t.id)
-                t.action!.run()
-              }}
-              {...(t.action.label === 'Cofnij' ? undoMark(bornOf(t.id)) : {})}
+              onClick={() => pressToast(t)}
               data-testid="toast-action"
             >
               {t.action.label}

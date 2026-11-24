@@ -65,6 +65,8 @@ export interface WeekPushLine {
   push: WeekPush
   /** The instant it ends (ms, the window's clock). */
   until: number
+  /** Its change on the window's stack of „Cofnij” (N23, `showWeekLine`): the button runs it by the stack. */
+  undoId?: number
 }
 
 export const useWeekPush = create<{ line: WeekPushLine | null }>(() => ({ line: null }))
@@ -72,12 +74,13 @@ export const useWeekPush = create<{ line: WeekPushLine | null }>(() => ({ line: 
 let seq = 0
 let ending: ReturnType<typeof setTimeout> | null = null
 
-/** The line of a „Dodaj” that pushed blocks apart, from `now`; it ends by itself after `UNDO_LINE_MS`. */
-export function showWeekPush(push: WeekPush, now = Date.now()): void {
+/** The line of a „Dodaj” that pushed blocks apart, from `now`; it ends by itself after `UNDO_LINE_MS`. Returns which line it is. */
+export function showWeekPush(push: WeekPush, now = Date.now(), undoId?: number): number {
   const which = ++seq
   if (ending) clearTimeout(ending)
   ending = setTimeout(() => clearWeekPush(which), UNDO_LINE_MS)
-  useWeekPush.setState({ line: { seq: which, push, until: now + UNDO_LINE_MS } })
+  useWeekPush.setState({ line: { seq: which, push, until: now + UNDO_LINE_MS, ...(undoId != null ? { undoId } : {}) } })
+  return which
 }
 
 /** How long the line still stands (ms; 0 and less – it is over, or none). */

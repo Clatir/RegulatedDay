@@ -103,6 +103,7 @@ export function sayGroupDone(view: GroupView, a: GroupAction, d: GroupDone): voi
   if (undo && (d.changed > 0 || d.waitingDays || d.refusedDays)) {
     showGroupLine(view, {
       text: blockLineText(a, d),
+      redo: d.redo === true,
       undo: async () => {
         const r = await undo()
         if (!r.saved) throw new UndoNotDone()

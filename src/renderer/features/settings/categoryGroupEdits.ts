@@ -132,7 +132,7 @@ export async function changeTreeGroup(keys: readonly string[], a: TreeAction, f?
   // The snapshot of today only after a dated part was written.
   if (day.type && r.patch) await logEvents([{ k: 'day.snapshot', day: today, at: when.at!, dayType: day.type, reason: 'today' }])
   const undo = undoOf(when, a.kind, changes)
-  showGroupLine('settings', { text: treeLineText(a.kind, changes, skipped), undo })
+  showGroupLine('settings', { text: treeLineText(a.kind, changes, skipped), undo, redo: true })
   return { changes, skipped, undo }
 }
 

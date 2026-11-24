@@ -39,7 +39,7 @@ export const closedToastText = (date: string, how: CloseHow): string => `ZamkniÄ
  * (`written`, T1081) through `run`, which says a refusal and reads the day again. Nothing written â€“ no toast.
  */
 export function offerUndo(date: string, how: CloseHow, written: readonly string[], run: (what: () => Promise<{ ok: boolean; why: string | null }>) => unknown): void {
-  if (written.length) undoToast(closedToastText(date, how), () => void run(() => window.rd.undoClose(date, [...written])))
+  if (written.length) undoToast(closedToastText(date, how), () => run(() => window.rd.undoClose(date, [...written])))
 }
 
 export function UnclosedDays() {

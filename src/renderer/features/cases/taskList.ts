@@ -18,6 +18,6 @@ async function undoList(r: Pick<TasksResult, 'undo'>): Promise<void> {
 /** The answer in the sense of `caseAnswer` (saved – true; a refusal said by its own toast – false; sent and not known – 'asked'). */
 export async function addTaskList(lines: readonly string[]): Promise<SaveAnswer> {
   const r = await createTasks(lines)
-  if (r.saved) undoToast(quickListSavedText(r.ids.length, { notPlaced: r.notPlaced }), () => void undoList(r))
+  if (r.saved) undoToast(quickListSavedText(r.ids.length, { notPlaced: r.notPlaced }), () => undoList(r), { redo: true })
   return caseAnswer(r)
 }

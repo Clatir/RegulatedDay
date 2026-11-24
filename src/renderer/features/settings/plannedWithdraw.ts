@@ -89,7 +89,7 @@ export async function withdrawPlanned(id: string): Promise<WithdrawOutcome> {
   // A question (the banner asks, `send` said so), not known after the send, or refused (`send` said why): no „Wycofano”.
   const answer = saveAnswer(out, state)
   if (answer !== true) return answer === 'asked' ? 'asked' : 'failed'
-  undoToast(withdrawnText(c.from), () => void undoWithdraw(sent, c))
+  undoToast(withdrawnText(c.from), () => undoWithdraw(sent, c), { redo: true })
   return 'withdrawn'
 }
 
@@ -166,6 +166,6 @@ export async function removeSubcategory(id: string): Promise<SubcategoryRemoval>
   const a = added as SettingsChange | null
   const e = entry as EditEntry | null
   if (!a || !e) return 'archived'
-  undoToast(removedCategoryText(name, a.from), () => void undoWithdraw(e, a, REMOVAL_WORDS))
+  undoToast(removedCategoryText(name, a.from), () => undoWithdraw(e, a, REMOVAL_WORDS), { redo: true })
   return 'removed'
 }

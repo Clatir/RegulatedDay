@@ -33,7 +33,6 @@ import { useNewShortcut } from '../../lib/escape'
 import { useData, type SaveAnswer } from '../../store/data'
 import { useMachine } from '../../store/machine'
 import { openDay, openPick, setBlockDraft, toast } from '../../store/ui'
-import { showWeekPush } from '../../store/weekPush'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
 import { blockColor, blockKind, blockName, DECOMPRESS_COLOR, type Names } from '../plan/blockView'
 import { DecompressIcon } from '../plan/DecompressIcon'
@@ -54,6 +53,7 @@ import { saveTileCosts, type CostAsk } from '../plan/costSave'
 import { renameDayBlock } from '../plan/nameSave'
 import { onTileName, renameInfo, TileNameField, useOpenWait, useTileRename, type OpenWait, type RenameInfo, type TimelineRename } from '../plan/tileRename'
 import { copyDayBlock, moveWeekBlock } from './weekMove'
+import { showWeekLine } from './weekActions'
 import { blockDashed, blockRinged, blockStateText, boundaryLine, columnLabel, dayHeading, regenLine, WEEKDAY_FULL, type Tone } from './weekText'
 import { DENIED_TEXT, dropOn, dropStart, dropStays, sameDrop, weekOnto, type BlockDrop } from './weekViews'
 import { inParallelZone, tileAt } from '../plan/parallelDrag'
@@ -388,7 +388,7 @@ export function DayGrid({
       }
       const onto = at.onto ? { target: at.onto.target, max: latest.current.max } : undefined
       const res = await moveWeekBlock({ blockId: h.id, name: h.name, names: namesOf(h.date), from: h.date, to: latest.current.days[at.index]!.date, startMin: at.startMin, ...(onto ? { onto } : {}) })
-      if (res.push) showWeekPush(res.push)
+      if (res.push) showWeekLine(res.push)
       // D492: „Równolegle z …” – with „Cofnij” when no line above the columns takes it back.
       if (res.parallel) {
         const u = res.parallel.undo

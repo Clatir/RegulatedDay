@@ -58,7 +58,7 @@ async function restoreBlock(item: RemovedItem, name: string): Promise<boolean> {
   // The day's own entry says what became of it (T931): an attachment that met a question is not it.
   if (!made.edit || !isSaved(out ? out.slice(0, 1) : out)) return false
   undoToast(`Przywrócono: ${name}`, () =>
-    void trySaveWith(async () => {
+    trySaveWith(async () => {
       const files = await readDayFiles([date])
       const before = date in files ? (files[date] ?? null) : made.left
       return withAttachmentsGone(editOf(item.rel, before, removedAgain(dayRaw(before, date), item)), made.attachments)
@@ -85,6 +85,6 @@ async function restoreRecord(item: RemovedItem, name: string): Promise<boolean> 
   if (out && !made.edit) toast(ALREADY_BACK_TEXT, 'info', 6000)
   if (!made.edit || !isSaved(out ? out.slice(0, 1) : out)) return false
   const { before, after, attachments } = made
-  undoToast(`Przywrócono: ${name}`, () => void trySaveWith(() => withAttachmentsGone(editOf(item.rel, after, before), attachments)).finally(changed))
+  undoToast(`Przywrócono: ${name}`, () => trySaveWith(() => withAttachmentsGone(editOf(item.rel, after, before), attachments)).finally(changed))
   return true
 }

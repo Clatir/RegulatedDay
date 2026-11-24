@@ -18,6 +18,7 @@ import { settingsOn, type SettingsChange } from '@shared/model/settings'
 import { logicalDayOf } from '@shared/time/day'
 import { addDays, weekday } from '@shared/time/zone'
 import { deepEqual, sameContentAs } from '@shared/data/merge'
+import { snapBack } from '../../lib/undoStack'
 import { editNotice, editOf, isSaved, rawRecord, saveAnswer, tryUpdateRecord, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
 import { toast, undoToast } from '../../store/ui'
 
@@ -158,7 +159,7 @@ function done(made: Made, out: Awaited<ReturnType<typeof trySaveWith>>, rel: str
   }
   const { before, after, attachments } = made
   if (!before || !out || !isSaved(out.slice(0, 1))) return false
-  undoToast(text, () => void undoRemoval(rel, after, before, attachments))
+  undoToast(text, () => undoRemoval(rel, after, before, attachments), { redo: true })
   return true
 }
 
@@ -189,6 +190,24 @@ function needless(v: TemplateVersion, before: TemplateVersion | undefined): bool
  * template without a version makes no day). A version that did not lose the block is left as it is. A block gone already says there is nothing to
  * take back, a record that cannot be read – that; a question (the queue's notice) or a refusal that the save said itself – nothing more.
  */
+/** The words of a „Cofnij” of a push that came too late: the template changed since. */
+export const TEMPLATE_CHANGED_TEXT = 'Szablon zmienił się od tej zmiany – zostaje tak, jak jest teraz.'
+
+/**
+ * „Cofnij” of the line „Przesunięto N bloków” of a template (D367, D372): the template back to how it was before the push – only while it
+ * stands as the push left it (each field the push set still has its value; changed since – it stays, and the message says so). The save
+ * starts at once (the window's stack of „Cofnij” sees it, N23).
+ */
+export async function undoTemplatePush(rel: string, made: { before: RawRecord; after: RawRecord }): Promise<void> {
+  let changed = false
+  const out = await trySaveWith(() => {
+    const back = snapBack({ rel, before: made.before, after: made.after }, rawRecord(rel))
+    changed = back === undefined
+    return back ? [back] : []
+  })
+  if (out && changed) toast(TEMPLATE_CHANGED_TEXT, 'info', 6000)
+}
+
 export async function undoAddedBlock(templateId: string, blockId: string, made: { before: RawRecord; after: RawRecord }): Promise<void> {
   const rel = paths.record('template', templateId)
   const state: SendState = { afterSend: false }

@@ -367,7 +367,7 @@ async function changeRecord(id: string, fn: (raw: RawRecord, at: number) => { ra
     return null
   })
   const next = r.saved ? made.raw : null
-  if (next) undoToast(nextTaskText(next, logicalDayOf(Date.now())), () => void undoCase(r.undo))
+  if (next) undoToast(nextTaskText(next, logicalDayOf(Date.now())), () => undoCase(r.undo), { redo: true })
   return { ...r, next: next ? String(next.id) : null }
 }
 

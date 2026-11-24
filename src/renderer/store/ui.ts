@@ -9,6 +9,7 @@ import type { Answer } from '@shared/model/events'
 import type { PlanBlock } from '@shared/model/plan'
 import type { SearchKind, SearchRecord } from '@shared/search'
 import { commitActiveField } from '../lib/commit'
+import { registerUndo } from '../lib/undoStack'
 
 export type Page = 'today' | 'calendar' | 'week' | 'stats' | 'requests' | 'templates' | 'routines' | 'room' | 'history' | 'settings'
 
@@ -34,11 +35,25 @@ export const NO_MEMORY: ViewMemory = { week: null, anchor: null, agenda: null, m
 /** What Enter in the search (Ctrl K) selects on the screen it opens (T653): taken once by that screen; kind command: do it there. */
 export type SearchPick = { kind: Exclude<SearchKind, 'screen'> } & Pick<SearchRecord, 'id' | 'date' | 'parent'>
 
+/**
+ * The button of a message. „Cofnij” is a change of the window's stack (N23, `lib/undoStack`): the message registers it (`run` – the place's
+ * undo; `redo` – it writes only edits of the window's queue, so it can be done again), unless `undoId` says which change of the stack it is
+ * already (the stack's own message „Ponowiono: … · Cofnij”).
+ */
+export interface ToastAction {
+  label: string
+  run: () => unknown
+  redo?: boolean
+  undoId?: number
+}
+
 export interface Toast {
   id: number
   text: string
   kind: 'info' | 'error' | 'success'
-  action?: { label: string; run: () => void }
+  action?: ToastAction
+  /** The change of the window's stack its „Cofnij” is (the button runs it by the stack – `runUndo`). */
+  undoId?: number
   /** How long it stays (ms); 0 – until it is closed (an error, UX18). */
   ms: number
 }
@@ -275,13 +290,14 @@ export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, act
   timers.delete(id)
   if (same) useUi.setState((s) => ({ toasts: s.toasts.map((t) => (t.id === id ? { ...t, ms: time } : t)) }))
   else {
+    const undoId = action?.label === 'Cofnij' ? (action.undoId ?? undoOf(id, text, action)) : undefined
     const all = [...useUi.getState().toasts]
     for (let out = all.findIndex(droppable); all.length >= TOASTS_MAX && out >= 0; out = all.findIndex(droppable)) {
       const [gone] = all.splice(out, 1)
       clearTimeout(timers.get(gone!.id))
       timers.delete(gone!.id)
     }
-    useUi.setState({ toasts: [...all, { id, text, kind, ms: time, action }] })
+    useUi.setState({ toasts: [...all, { id, text, kind, ms: time, action, ...(undoId != null ? { undoId } : {}) }] })
   }
   if (!keeps)
     timers.set(
@@ -291,13 +307,31 @@ export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, act
   return id
 }
 
+/**
+ * The change of the message `id` on the window's stack (N23): its undo – what a click did before the stack: the message goes, the place's
+ * undo runs (its promise waited for, its answer not taken – only a line says `UNDO_KEPT`).
+ */
+function undoOf(id: number, text: string, action: ToastAction): number {
+  return registerUndo({
+    text,
+    redo: action.redo,
+    undo: async () => {
+      closeToast(id)
+      await action.run()
+    }
+  })
+}
+
 /** The refusal of a field (D347): an error that goes by itself – the same words stand under the field until it is put right. */
 export const refusalToast = (text: string, ms: number): number => toast(text, 'error', ms, undefined, true)
 
 /** How long a deletion can be undone (spec „Usuwanie”). */
 export const UNDO_MS = 10_000
 
-/** A deletion done: its message with „Cofnij” for 10 s. */
-export function undoToast(text: string, undo: () => void): number {
-  return toast(text, 'info', UNDO_MS, { label: 'Cofnij', run: undo })
+/**
+ * A deletion done: its message with „Cofnij” for 10 s – and the change on the window's stack (Ctrl+Z, N23). `redo` – its undo writes only edits
+ * of the window's queue, started at once (or returns its promise): once taken back, Ctrl+Y can do it again.
+ */
+export function undoToast(text: string, undo: () => unknown, opts: { redo?: boolean } = {}): number {
+  return toast(text, 'info', UNDO_MS, { label: 'Cofnij', run: undo, ...(opts.redo ? { redo: true } : {}) })
 }

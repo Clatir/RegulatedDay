@@ -102,6 +102,6 @@ export async function spreadInGaps(model: DayModel, items: readonly CaseItem[], 
   const r = await planInGaps(model, items)
   if (!r.saved) return r
   if (r.changed === 0) toast(nothingPlannedText(r, r.notFit.length))
-  else showGroupLine(view, { text: gapLineText(r, r.notFit.length, r.energy), undo: casesUndo(r.undo) })
+  else showGroupLine(view, { text: gapLineText(r, r.notFit.length, r.energy), undo: casesUndo(r.undo), redo: true })
   return r
 }

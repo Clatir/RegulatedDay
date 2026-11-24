@@ -36,7 +36,7 @@ export const casesUndo =
  */
 export function showCasesLine(view: GroupView, verb: string, r: Pick<GroupResult, 'saved' | 'changed' | 'skipped' | 'undo'>, energy?: EnergyChange | null): void {
   if (!r.saved) return
-  showGroupLine(view, { text: casesLineText(verb, r, energy), undo: casesUndo(r.undo) })
+  showGroupLine(view, { text: casesLineText(verb, r, energy), undo: casesUndo(r.undo), redo: true })
 }
 
 /** What the menu does: each callback is a change of the selected sprawy (the screen runs it and shows its line). */

@@ -124,7 +124,7 @@ function energyOf(days: ReadonlyMap<string, GroupDay>, d: GroupDragged, today: s
 /** The line of the view and what is said: something went – the line with „Cofnij”; nothing – a message only. */
 function tell(view: GroupView, done: GroupDragDone): GroupDragDone {
   if (done.status !== 'saved') return done
-  if (done.undo) showGroupLine(view, { text: done.text, undo: done.undo })
+  if (done.undo) showGroupLine(view, { text: done.text, undo: done.undo, redo: true })
   else if (done.stayed.length) toast(done.text, 'info')
   return done
 }

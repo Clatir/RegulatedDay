@@ -58,7 +58,7 @@ export function saveDay(date: string, seen: RawRecord | null, next: (raw: RawRec
 export function newBlocksToast(added: ReadonlyArray<{ date: string; id: string }>): void {
   const n = added.length
   if (!n) return
-  undoToast(n === 1 ? 'Dodano blok' : `Dodano ${n} ${plural(n, 'blok', 'bloki', 'bloków')}`, () => void Promise.all(added.map((a) => saveDay(a.date, null, (raw) => takeBlock(raw, a.id)))))
+  undoToast(n === 1 ? 'Dodano blok' : `Dodano ${n} ${plural(n, 'blok', 'bloki', 'bloków')}`, () => Promise.all(added.map((a) => saveDay(a.date, null, (raw) => takeBlock(raw, a.id)))), { redo: true })
 }
 
 // The block as the day's file holds it, and its fields changed over it – pure, in `dayEdits` (the group's changes use them too, D528).
@@ -181,7 +181,7 @@ export function undoEditToast(date: string, entry: EditEntry, made: RawRecord | 
       // `onUndone` – the edit taken back (the cheapest swap's proposal comes back at once, T2643).
       else if (isSaved(o)) onUndone?.()
     })
-  })
+  }, { redo: true })
 }
 
 /** The words of a „Cofnij” that came too late (the day's plan changed since the edit). */
@@ -489,7 +489,7 @@ export async function skipCheckinDay(date: string): Promise<boolean> {
   skipCheckin(date)
   const r = await timerClick({ a: 'mark', question: checkinSkipId(date), answer: 'skip', day: date })
   if (r.ok) {
-    undoToast(CHECKIN_SKIPPED_TEXT, () => void unskipCheckinDay(date))
+    undoToast(CHECKIN_SKIPPED_TEXT, () => unskipCheckinDay(date))
     return true
   }
   if (r.code === 'answered') return true
@@ -602,7 +602,8 @@ export async function removeDayBlock(date: string, seen: RawRecord | null, b: Pl
     await saveDay(date, left, (raw) => (inSnapshot ? setCancelled(raw, b.id, true) : takeBlock(raw, b.id)))
   }
   // A block that has begun is „usunięty” (its run stays), whatever it came from (D336).
-  undoToast(`${inSnapshot && begun === 'no' ? 'Odwołany' : 'Usunięty'}: ${name}`, () => void restore())
+  // Done again (Ctrl+Y, N23) only when its undo is edits alone: a block whose run the removal ended opens again by the timer.
+  undoToast(`${inSnapshot && begun === 'no' ? 'Odwołany' : 'Usunięty'}: ${name}`, () => restore(), { redo: !ends })
   return true
 }
 
@@ -691,7 +692,7 @@ export async function setDayWake(dates: readonly string[], seen: (date: string) 
     return true
   }
   const count = [...was.values()].reduce((n, w) => n + w.moved.length, 0)
-  if (count) undoToast(`Pobudka ${wakeMin != null ? logicalClock(wakeMin) : 'z typu dnia'}: przesunięto ${countLabel(count, 'blok', 'bloki', 'bloków')}`, () => void undoWake(was))
+  if (count) undoToast(`Pobudka ${wakeMin != null ? logicalClock(wakeMin) : 'z typu dnia'}: przesunięto ${countLabel(count, 'blok', 'bloki', 'bloków')}`, () => undoWake(was), { redo: true })
   return true
 }
 
@@ -801,7 +802,7 @@ export async function copyDayTo(source: { date: string; plan: readonly PlanBlock
     })
   })
   if (!isSaved(out)) return false
-  undoToast(`Plan skopiowany do: ${targets.map(plDate).join(', ')}`, () => void undoCopy(was))
+  undoToast(`Plan skopiowany do: ${targets.map(plDate).join(', ')}`, () => undoCopy(was), { redo: true })
   return true
 }
 

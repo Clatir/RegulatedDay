@@ -1,17 +1,13 @@
 /**
  * The lines of all-day events on top of „Dziś” and „Tydzień” (D406): „Usunięto „…” · Cofnij” and „Typ dnia „Wolne” na K
  * dniach · Cofnij”, 15 minutes (`store/allDayLine`). „Cofnij” of a removal brings the record back (only while none of its id
- * is there); of „Wolne” – the days that still stand as it left them (`undoFreeLine`: a day not readable now stays on the line).
+ * is there); of „Wolne” – the days that still stand as it left them (`undoAllDayLine`: a day not readable now stays on the line). Each line
+ * is a change of the window's stack of „Cofnij” (N23, `allDayUndo.ts`): the button runs it by the stack.
  */
-import { allDayRemovedText } from '@shared/model/allDay'
-import { UNDO_LINE_MS } from '@shared/widget'
 import { useBusy } from '../../lib/busy'
-import { undoMark } from '../../lib/undoKey'
-import { allDayRel, restoreAllDay } from '../../store/allDay'
-import { dropAllDayLine, linesOf, useAllDayLines, type AllDayLine, type AllDayLinePage } from '../../store/allDayLine'
-import { rawRecord } from '../../store/data'
-import { freeLineText } from './allDayView'
-import { undoFreeLine } from './freeDays'
+import { linesOf, useAllDayLines, type AllDayLine, type AllDayLinePage } from '../../store/allDayLine'
+import { runUndo } from '../../store/undo'
+import { allDayLineText, undoAllDayLine } from './allDayUndo'
 
 export function AllDayLines({ page }: { page: AllDayLinePage }) {
   const lines = useAllDayLines((s) => s.lines)
@@ -28,19 +24,16 @@ export function AllDayLines({ page }: { page: AllDayLinePage }) {
 
 function LineView({ line }: { line: AllDayLine }) {
   const [busy, run] = useBusy()
+  // By the window's stack (N23 – the step Ctrl+Z takes); a change the stack no longer has – the line's undo as it is.
   const undo = () =>
     run(async () => {
-      if (line.kind === 'removed') {
-        // A record of its id there already (brought back elsewhere): nothing more to take back.
-        if ((await restoreAllDay(line.raw)) || rawRecord(allDayRel(String(line.raw.id))) != null) dropAllDayLine(line.seq)
-        return
-      }
-      await undoFreeLine(line.seq)
+      if (line.undoId != null && (await runUndo(line.undoId))) return
+      await undoAllDayLine(line.seq, line)
     })
   return (
     <div className="flex items-center gap-2 rounded border border-line bg-raised px-3 py-1.5 text-[12.5px]" role="status" data-testid={line.kind === 'removed' ? 'allday-removed' : 'allday-free-set'}>
-      <span>{line.kind === 'removed' ? allDayRemovedText(line.title) : freeLineText(line.change.days.length)}</span>
-      <button type="button" className="btn" disabled={busy} onClick={() => void undo()} {...undoMark(line.until - UNDO_LINE_MS)} data-testid="allday-line-undo">
+      <span>{allDayLineText(line)}</span>
+      <button type="button" className="btn" disabled={busy} onClick={() => void undo()} data-testid="allday-line-undo">
         Cofnij
       </button>
     </div>

@@ -163,7 +163,7 @@ export async function saveAsTemplate(args: TemplateSaveArgs): Promise<TemplateSa
   const fate = fateOf(out, state)
   if (fate !== 'saved' || !made.before || !made.after) return { ...done, fate }
   const { before, after, attachments } = made
-  showGroupLine(a.view, { text: templateLineText({ ...made, from: a.from }), undo: () => undoTemplateSave(rel, a.from, before, after, attachments) })
+  showGroupLine(a.view, { text: templateLineText({ ...made, from: a.from }), undo: () => undoTemplateSave(rel, a.from, before, after, attachments), redo: true })
   return { ...done, saved: true, fate }
 }
 
@@ -216,7 +216,7 @@ export async function saveAsRoutine(o: { name: string; normal: readonly RoutineS
   const out = await trySaveWith(() => [editOf(rel, null, record)], state)
   const fate = out && !out.length ? 'refused' : fateOf(out, state)
   if (fate !== 'saved') return fate
-  showGroupLine(o.view, { text: `Zapisano rutynę „${name}” · ${countLabel(normal.length, 'krok', 'kroki', 'kroków')}`, undo: () => undoRoutineSave(rel, record) })
+  showGroupLine(o.view, { text: `Zapisano rutynę „${name}” · ${countLabel(normal.length, 'krok', 'kroki', 'kroków')}`, undo: () => undoRoutineSave(rel, record), redo: true })
   return 'saved'
 }
 

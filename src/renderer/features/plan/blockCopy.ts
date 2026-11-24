@@ -114,7 +114,7 @@ async function undoCopy(undo: readonly CaseUndoFile[], ownerRel: string, files: 
  */
 function afterCopy(text: string, undo: readonly CaseUndoFile[], ownerRel: string, owner: AttachmentOwner, ids: readonly string[]): Promise<string[]> {
   const files = ids.length ? copyAttachments(owner, ids).then((a) => a.added, (): string[] => []) : NO_FILES
-  undoToast(text, () => void undoCopy(undo, ownerRel, files))
+  undoToast(text, () => undoCopy(undo, ownerRel, files))
   return files
 }
 

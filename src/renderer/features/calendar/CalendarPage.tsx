@@ -281,10 +281,10 @@ export function CalendarPage() {
     // A type that is no „zjazd” takes a day's import away in the same edit (its classes, the commute it moved).
     const { out, days } = await saveDays(list, (r, d) => zjazdTypeRaw(r, d, t))
     // Two days or more changed: the line of the group with its „Cofnij” (D529) – the days left out counted with their reasons.
-    if (isSaved(out) && days.length >= 2) showGroupLine('calendar', { text: groupLineText({ n: days.length, kind: 'day', skipped: all.filter((d) => d <= today).map((d) => (d === today ? 'dzisiejszy' : 'miniony')) }), undo: () => undoDayEdits(days) })
+    if (isSaved(out) && days.length >= 2) showGroupLine('calendar', { text: groupLineText({ n: days.length, kind: 'day', skipped: all.filter((d) => d <= today).map((d) => (d === today ? 'dzisiejszy' : 'miniony')) }), undo: () => undoDayEdits(days), redo: true })
     else said()
     // One day: no line of a group, the toast with its „Cofnij” instead (D563 – the same `undoDayEdits`: the type back and the classes of a „zjazd” the change took away).
-    if (isSaved(out) && days.length === 1) undoToast(`Typ dnia ${plDate(days[0]!.date)}: ${t ? DAY_TYPE_NAMES[t] : 'z tygodnia'}`, () => void undoOneDay(days))
+    if (isSaved(out) && days.length === 1) undoToast(`Typ dnia ${plDate(days[0]!.date)}: ${t ? DAY_TYPE_NAMES[t] : 'z tygodnia'}`, () => undoOneDay(days), { redo: true })
     if (!isSaved(out)) return
     selection.clear()
   }
@@ -302,7 +302,7 @@ export function CalendarPage() {
   const setWakeOf = async (v: number | null, from: readonly string[] = selection.selected) => {
     // The blocks you placed move with the wake, once (D334); one „Cofnij” for all the days – the line of the group (D529) for two days or more.
     const past = from.filter((d) => d < today)
-    const group = ({ changed, undo }: { changed: number; undo: () => Promise<string | void> }) => showGroupLine('calendar', { text: groupLineText({ n: changed, kind: 'day', skipped: past.map(() => 'miniony') }), undo })
+    const group = ({ changed, undo }: { changed: number; undo: () => Promise<string | void> }) => showGroupLine('calendar', { text: groupLineText({ n: changed, kind: 'day', skipped: past.map(() => 'miniony') }), undo, redo: true })
     if (await run(() => setWakeOnDays(from.filter((d) => d >= today), today, (d) => files[d] ?? null, v, group))) selection.clear()
   }
 
@@ -358,7 +358,7 @@ export function CalendarPage() {
   /** „Zapisano N dni zjazdów · Cofnij”. */
   const savedToast = (out: ZjazdSaveResult) => {
     const text = savedText(out)
-    if (text) undoToast(text, () => void undoImport(out.undo))
+    if (text) undoToast(text, () => undoImport(out.undo))
   }
 
   /** The days of the import as the preview was corrected, saved in the turn of the window's saves (T517). */

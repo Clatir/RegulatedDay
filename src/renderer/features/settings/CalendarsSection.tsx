@@ -81,7 +81,7 @@ export function CalendarsSection() {
       })
       if (!entry || saveAnswer(out) !== true) return
       const events = useData.getState().allDay.filter((e) => e.calendarId === cal.id).length
-      undoToast(`Usunięto kalendarz „${cal.name}”${movedText(moved, events)}.`, () => void undoRemoval(entry))
+      undoToast(`Usunięto kalendarz „${cal.name}”${movedText(moved, events)}.`, () => undoRemoval(entry), { redo: true })
     })
 
   return (

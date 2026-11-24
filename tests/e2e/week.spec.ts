@@ -1237,7 +1237,8 @@ test('Panel „Sprawy” przy „Tygodniu” (UX19, P27, P29): zwinięty; sprawa
       await page.mouse.move(5, 5)
       await page.keyboard.press('Control+KeyZ')
       await expect.poll(() => planOf(dataDir, wed).some((b) => b.task === 'e2e-task'), { timeout: 15_000 }).toBe(false)
-      await expect(page.getByTestId('toast-action')).toHaveCount(0)
+      // N23: its message is gone; the stack says what it took back and offers „Ponów”.
+      await expect(page.getByTestId('toast-action')).toHaveText('Ponów')
     })
     expect(errors).toEqual([])
   } finally {

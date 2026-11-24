@@ -5,10 +5,9 @@
  * (`undoWeekLine`: what did not go through stays in the line).
  */
 import { useMemo } from 'react'
-import { UNDO_LINE_MS } from '@shared/widget'
 import { useBusy } from '../../lib/busy'
-import { undoMark } from '../../lib/undoKey'
 import { useDayFiles } from '../../store/day'
+import { runUndo } from '../../store/undo'
 import { useWeekPush, weekPushLeft, type WeekPushLine as Line } from '../../store/weekPush'
 import { undoWeekLine, weekPushStanding } from './weekActions'
 import { weekPushLineText } from './weekText'
@@ -17,6 +16,12 @@ export function WeekPushLine() {
   const line = useWeekPush((s) => s.line)
   // Without a line nothing is read: the days of a line are only asked for while it is there.
   return line && weekPushLeft(line) > 0 ? <WeekPushShown key={line.seq} line={line} /> : null
+}
+
+/** „Cofnij” of the line: by the window's stack (N23); a change the stack no longer has – the line's undo as it is. */
+async function press(line: Line): Promise<void> {
+  if (line.undoId != null && (await runUndo(line.undoId))) return
+  await undoWeekLine()
 }
 
 export function WeekPushShown({ line }: { line: Line }) {
@@ -28,7 +33,7 @@ export function WeekPushShown({ line }: { line: Line }) {
   return (
     <div className="flex items-center gap-2 self-start rounded border border-line bg-raised px-3 py-1.5 text-[12.5px]" role="status" data-testid="week-pushed">
       <span>{weekPushLineText(line.push)}</span>
-      <button type="button" className="btn" disabled={busy} onClick={() => void run(undoWeekLine)} {...undoMark(line.until - UNDO_LINE_MS)} data-testid="week-pushed-undo">
+      <button type="button" className="btn" disabled={busy} onClick={() => void run(() => press(line))} data-testid="week-pushed-undo">
         Cofnij
       </button>
     </div>

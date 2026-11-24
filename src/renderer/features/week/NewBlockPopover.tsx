@@ -26,9 +26,8 @@ import { onLeaveBlockDraft, toast } from '../../store/ui'
 import { blockName, categoryOptions, groupedCategoryOptions, type Names } from '../plan/blockView'
 import { lastNewBlockCategory, rememberNewBlockCategory, startCategory } from '../plan/lastCategory'
 import { ExchangeDialog } from '../today/ExchangeDialog'
-import { showWeekPush } from '../../store/weekPush'
 import { newBlocksToast } from '../today/dayActions'
-import { addWeekBlocks } from './weekActions'
+import { addWeekBlocks, showWeekLine } from './weekActions'
 import { NEW_BLOCK_WIDTH } from './weekLayout'
 import { daysLabel, pastWarning } from './weekText'
 
@@ -131,7 +130,7 @@ export function NewBlockPopover({
     const { saved, failed, push } = await addWeekBlocks(entries, today)
     if (saved.length) rememberNewBlockCategory(held.current.categoryId)
     // Blocks pushed apart in the days written (D400): the window's one line with its „Cofnij” for them all.
-    if (push) showWeekPush(push)
+    if (push) showWeekLine(push)
     // D461: saved by itself, it says so with „Cofnij” (a push has the line of the week).
     else newBlocksToast(saved.map((date) => ({ date, id: entries.find((e) => e.date === date)!.block.id })))
     // A click outside that began another window: this one is gone, what it asked is not asked again (the toast said what failed).

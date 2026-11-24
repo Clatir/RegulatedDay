@@ -61,10 +61,11 @@ import { SessionFields } from './SessionFields'
 import { templateAdd, templateCopy, templateDrag, templateStartAt, withTemplateChange, type TemplateChange } from './templatePush'
 import { copyTemplateBlock } from '../plan/blockCopy'
 import { dragTemplateGroup, templateDragPreview } from '../plan/groupDrag'
-import { undoMark } from '../../lib/undoKey'
+import { registerUndo } from '../../lib/undoStack'
+import { runUndo } from '../../store/undo'
 import { COPY_SPAN_ID } from '../today/dayPush'
 import { losesText, winsText } from './clashText'
-import { freshAfter, removeTemplate, removeTemplateBlock, undoAddedBlock } from './templateActions'
+import { freshAfter, removeTemplate, removeTemplateBlock, undoAddedBlock, undoTemplatePush } from './templateActions'
 
 export function TemplatesPage() {
   const templates = useData((s) => s.templates)
@@ -266,7 +267,8 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   const saveVersion = (patch: Partial<TemplateVersion> | ((v: TemplateVersion) => Partial<TemplateVersion>)) => change((t) => withVersion(t, patch))
 
   // D367, D372: the blocks a change of the axis pushed apart – the template before and after it, for „Cofnij”.
-  const [pushed, setPushed] = useState<{ text: string; before: RawRecord; after: RawRecord; at: number } | null>(null)
+  // Its change on the window's stack of „Cofnij” (N23, `undoId`): Ctrl+Z reaches it after the line is gone too.
+  const [pushed, setPushed] = useState<{ text: string; before: RawRecord; after: RawRecord; at: number; undoId: number } | null>(null)
   useEffect(() => {
     if (!pushed) return
     const t = setTimeout(() => setPushed(null), UNDO_LINE_MS)
@@ -291,19 +293,33 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
       return made.after
     })
     const saved = isSaved(out)
-    if (saved && c.pushed > 0 && made.before && made.after) setPushed({ text: pushedText(c.pushed), before: made.before, after: made.after, at: Date.now() })
+    if (saved && c.pushed > 0 && made.before && made.after) {
+      const p = { text: pushedText(c.pushed), before: made.before, after: made.after, at: Date.now() }
+      const undoId = registerUndo({
+        text: p.text,
+        at: p.at,
+        redo: true,
+        // The line goes as after a click (whatever page is open: a page gone ignores it); the template back while it stands as the push left it.
+        undo: () => {
+          setPushed((cur) => (cur?.undoId === undoId ? null : cur))
+          return undoTemplatePush(rel, p)
+        }
+      })
+      setPushed({ ...p, undoId })
+    }
     // Only when the add changed the template (`made`): a record gone or unreadable answers with nothing to write – nothing was added to take back.
     else if (saved && added && made.before && made.after) {
       const done = { before: made.before, after: made.after }
-      undoToast('Dodano blok', () => void undoAddedBlock(template.id, added, done))
+      undoToast('Dodano blok', () => undoAddedBlock(template.id, added, done), { redo: true })
     }
     return saved
   }
-  /** „Cofnij”: the template as it was before the push – what changed on another computer since stays a question. */
+  /** „Cofnij”: by the window's stack (N23); a change the stack no longer has – the template as it was before the push, while it stands so. */
   const undoPushed = async () => {
     const p = pushed
+    if (!p || (await runUndo(p.undoId))) return
     setPushed(null)
-    if (p) await saveRecord(rel, p.after, p.before)
+    await undoTemplatePush(rel, p)
   }
 
   // The day this version would make: the first date from the chosen one with its weekday, counted by the engine.
@@ -484,7 +500,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
           {pushedShown && (
             <div className="flex items-center gap-2 self-start rounded border border-line bg-raised px-3 py-1.5 text-[12.5px]" role="status" data-testid="template-pushed">
               <span>{pushed.text}</span>
-              <button type="button" className="btn" onClick={() => void undoPushed()} {...undoMark(pushed.at)} data-testid="template-pushed-undo">
+              <button type="button" className="btn" onClick={() => void undoPushed()} data-testid="template-pushed-undo">
                 Cofnij
               </button>
             </div>

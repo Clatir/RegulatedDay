@@ -20,6 +20,8 @@ export type AllDayLine = AllDayLineWhat & {
   page: AllDayLinePage
   /** The instant it ends (ms, the window's clock). */
   until: number
+  /** Its change on the window's stack of „Cofnij” (N23, `showAllDayChange`): the button runs it by the stack. */
+  undoId?: number
 }
 
 export const useAllDayLines = create<{ lines: AllDayLine[] }>(() => ({ lines: [] }))
@@ -28,13 +30,13 @@ let seq = 0
 const timers = new Map<number, ReturnType<typeof setTimeout>>()
 
 /** A line on top of `page` from `now`; it ends by itself after `UNDO_LINE_MS`. Returns which line it is. */
-export function showAllDayLine(page: AllDayLinePage, what: AllDayLineWhat, now = Date.now()): number {
+export function showAllDayLine(page: AllDayLinePage, what: AllDayLineWhat, now = Date.now(), undoId?: number): number {
   const which = ++seq
   timers.set(
     which,
     setTimeout(() => dropAllDayLine(which), UNDO_LINE_MS)
   )
-  useAllDayLines.setState((s) => ({ lines: [...s.lines, { ...what, seq: which, page, until: now + UNDO_LINE_MS }] }))
+  useAllDayLines.setState((s) => ({ lines: [...s.lines, { ...what, seq: which, page, until: now + UNDO_LINE_MS, ...(undoId != null ? { undoId } : {}) }] }))
   return which
 }
 

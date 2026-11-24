@@ -147,7 +147,7 @@ export function CategoriesSection() {
       if (!entry || saveAnswer(out) !== true) return true
       const to = 'to' in how ? (rd.categoryGroups.find((x) => x.id === how.to)?.name ?? 'Inne') : null
       const what = taken === 0 ? '' : to != null ? ` – przeniesiono ${subcategories(taken)} do „${to}”` : ` – usunięto też ${subcategories(taken)}`
-      undoToast(`Usunięto kategorię „${g.name}”${what}.`, () => void undoRemoval(entry))
+      undoToast(`Usunięto kategorię „${g.name}”${what}.`, () => undoRemoval(entry), { redo: true })
       return true
     })) === true
 

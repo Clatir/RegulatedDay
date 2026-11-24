@@ -6,12 +6,13 @@ import { putBlock } from '@shared/data/dayEdits'
 import { editStands } from '@shared/data/merge'
 import { plDateWithWeekday } from '@shared/format'
 import type { PlanBlock } from '@shared/model/plan'
+import { registerUndo, UNDO_KEPT } from '../../lib/undoStack'
 import { isSaved, readDayFiles, trySaveWith, useData, withOwner } from '../../store/data'
 import { takeBackDays } from '../../store/dayUndo'
 import { countedDay, type DayModel } from '../../store/day'
 import { toast, undoToast } from '../../store/ui'
 import { hiddenBlocksAmong } from '../calendars/calendarFilter'
-import { dropWeekPushDays, useWeekPush, type WeekPush, type WeekPushedDay } from '../../store/weekPush'
+import { dropWeekPushDays, showWeekPush, useWeekPush, type WeekPush, type WeekPushedDay } from '../../store/weekPush'
 import { dayFileEdit, tellTaken, withPushed, withTaken, type PushedStart } from '../today/dayActions'
 import { addChange, pushedStarts, withBufferPushes, type DayChange } from '../today/dayPush'
 import { weekPushLineText } from './weekText'
@@ -245,7 +246,7 @@ export async function undoWeekPush(push: WeekPush): Promise<WeekUndone> {
  * został – …”) in a toast with its „Cofnij” – both days back, or none (`undoWeekPush`).
  */
 export function tellMoved(push: WeekPush): void {
-  undoToast(weekPushLineText(push), () => void undoWeekPush(push))
+  undoToast(weekPushLineText(push), () => undoWeekPush(push), { redo: true })
 }
 
 /**
@@ -258,4 +259,34 @@ export async function undoWeekLine(): Promise<void> {
   if (!line) return
   const r = await undoWeekPush(line.push)
   dropWeekPushDays(line.seq, r.saved ? [...r.undone, ...r.changed] : r.undone)
+}
+
+/** The days of `push` still to take back after „Cofnij” answered `r`: those taken back and – when the write went through – changed since leave. */
+const daysLeft = (push: WeekPush, r: WeekUndone): WeekPush => {
+  const gone = r.saved ? [...r.undone, ...r.changed] : r.undone
+  return { ...push, days: push.days.filter((d) => !gone.includes(d.date)) }
+}
+
+/**
+ * The line „Przesunięto N bloków w K dniach · Cofnij” (D400) shown and its change on the window's stack (N23): its undo is the line's – while
+ * the line stands, over its days as they are left; after it, over the days the stack's own tries left. Days still to take back (not readable
+ * now, a question) – `UNDO_KEPT`, the change stays. It writes only edits of the queue: Ctrl+Y can do it again.
+ */
+export function showWeekLine(push: WeekPush, now = Date.now()): void {
+  let which = 0
+  let left = push
+  const undoId = registerUndo({
+    text: weekPushLineText(push),
+    at: now,
+    redo: true,
+    undo: async () => {
+      const line = useWeekPush.getState().line
+      const from = line?.seq === which ? line.push : left
+      const r = await undoWeekPush(from)
+      dropWeekPushDays(which, r.saved ? [...r.undone, ...r.changed] : r.undone)
+      left = daysLeft(from, r)
+      return left.days.length ? UNDO_KEPT : undefined
+    }
+  })
+  which = showWeekPush(push, now, undoId)
 }

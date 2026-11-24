@@ -8,6 +8,7 @@ import { create } from 'zustand'
 import type { DataView, EditEntry, EditOutcome, EventIn, RawRecord } from '@shared/api'
 import { marketDay } from '@shared/calendar/holidays'
 import { recordEdit } from '@shared/data/merge'
+import { classify } from '@shared/data/paths'
 import { allDayFrom, type AllDayEvent } from '@shared/model/allDay'
 import { attachmentFrom, type Attachment } from '@shared/model/attachment'
 import { treeEdit } from '@shared/model/categoryTree'
@@ -19,6 +20,7 @@ import { requestFrom, type RequestRecord } from '@shared/model/requests'
 import { routineFrom, type Routine } from '@shared/model/routines'
 import { seriesFrom, seriesPlans, typeOfDays, type Series, type SeriesPlan } from '@shared/model/series'
 import { isDayTypeId } from '@shared/model/settings'
+import type { FileSnap } from '../lib/undoStack'
 import { toast } from './ui'
 
 interface DataState {
@@ -137,15 +139,98 @@ export function editOf(rel: string, before: RawRecord | null, after: RawRecord |
 let turn: Promise<unknown> = Promise.resolve()
 
 /**
+ * Every write the window starts (a turn of `inTurn`, events of the log): a step of the stack of „Cofnij” (N23) tells by it whether
+ * anything but its own saves wrote while it ran – then it cannot be done again exactly (`WriteCapture`).
+ */
+let writes = 0
+export const writesStarted = (): number => writes
+
+/**
  * The window's edits go one at a time, each made when its turn comes from the records as they are then (the view is read
  * again after every edit): two quick changes of one block never meet as if the second came from another computer, and
  * the second never brings back what the first changed (A6-01). Exported for what the main process writes itself (the
  * import of „zjazdy”): it goes in its turn too, after the edits sent before it.
  */
 export function inTurn<T>(fn: () => Promise<T>): Promise<T> {
+  writes++
   const run = turn.then(fn)
   turn = run.catch(() => undefined)
   return run
+}
+
+/**
+ * What a step of the stack of „Cofnij” wrote (N23, T2810): the saves started while its code ran synchronously (`captureWrites`) – theirs
+ * for sure, never another's that happened to go at the same time – with each file as the first of them found it and the last left it.
+ */
+export interface WriteCapture {
+  /** The files its edits wrote, in the order first written. */
+  snaps: FileSnap[]
+  /** Its saves (to wait for). */
+  jobs: Array<Promise<unknown>>
+  /** How many entries its saves sent. */
+  sent: number
+  /** An edit of it did not simply go through: not sent, a question about it, refused. */
+  failed: boolean
+  /** A file of it could not be read before or after its edit: there is nothing to go back over. */
+  blind: boolean
+}
+
+let capture: WriteCapture | null = null
+
+/**
+ * Runs `fn` and gathers the saves it starts synchronously – the turn of a save is taken in the call (`trySaveWith`, `trySaveEdits` and
+ * all that go through them), so a save started after an `await` is not its own (`writesStarted` tells there was one).
+ */
+export function captureWrites<T>(fn: () => T): { result: T; capture: WriteCapture } {
+  const outer = capture
+  const own: WriteCapture = { snaps: [], jobs: [], sent: 0, failed: false, blind: false }
+  capture = own
+  try {
+    return { result: fn(), capture: own }
+  } finally {
+    capture = outer
+  }
+}
+
+/**
+ * The records of `rels` as the window has them now (the files with the queued edits over them): days from `dayFiles`, the rest from the
+ * view. A file missing from the answer cannot be read now (never „no file” – that is null).
+ */
+export async function recordsNow(rels: readonly string[]): Promise<Map<string, RawRecord | null>> {
+  const out = new Map<string, RawRecord | null>()
+  const days = new Map<string, string>()
+  for (const rel of rels) {
+    const c = classify(rel)
+    if (c?.kind === 'day' && c.date) days.set(c.date, rel)
+    else out.set(rel, rawRecord(rel))
+  }
+  if (days.size) {
+    const files = await readDayFiles([...days.keys()])
+    for (const [date, rel] of days) if (date in files) out.set(rel, files[date] ?? null)
+  }
+  return out
+}
+
+/** The files of `list` not yet in `cap`, as they are before its edit. */
+async function snapBefore(cap: WriteCapture, list: readonly EditEntry[]): Promise<void> {
+  const rels = [...new Set(list.map((e) => e.rel))].filter((rel) => !cap.snaps.some((s) => s.rel === rel))
+  if (!rels.length) return
+  const now = await recordsNow(rels)
+  for (const rel of rels) {
+    if (!now.has(rel)) cap.blind = true
+    cap.snaps.push({ rel, before: now.get(rel) ?? null, after: null })
+  }
+}
+
+/** The files of `list` as its edit left them. */
+async function snapAfter(cap: WriteCapture, list: readonly EditEntry[]): Promise<void> {
+  const rels = [...new Set(list.map((e) => e.rel))]
+  const now = await recordsNow(rels)
+  for (const rel of rels) {
+    if (!now.has(rel)) cap.blind = true
+    const s = cap.snaps.find((x) => x.rel === rel)
+    if (s) s.after = now.get(rel) ?? null
+  }
 }
 
 /** What a broken file is said with (never written over – restored from the history). */
@@ -243,23 +328,44 @@ function noteTreeChange(): void {
  * change of the tree of categories written (or waiting for the folder) writes `tree.change` here – whichever way it was made (`treeEdit`).
  * `via` – the call of the main process that writes them (`edit`; one that writes more with them in one step – `applyTemplateDays`).
  */
-async function send(make: () => Promise<ReadonlyArray<EditEntry | null>> | ReadonlyArray<EditEntry | null>, state?: SendState, via: EditSender = (list) => window.rd.edit(list)): Promise<EditOutcome[] | null> {
+async function send(
+  make: () => Promise<ReadonlyArray<EditEntry | null>> | ReadonlyArray<EditEntry | null>,
+  state?: SendState,
+  via: EditSender = (list) => window.rd.edit(list),
+  cap: WriteCapture | null = null
+): Promise<EditOutcome[] | null> {
   try {
     const list = sentEntries(await make())
     if (!list.length) return []
+    // A step of the stack of „Cofnij”: the files as they are before its edit (in this turn – nothing of the window writes in between).
+    if (cap) await snapBefore(cap, list)
     const out = await via(list)
     // The queue took it: from now on a failure leaves the result unknown, never „not saved”.
     if (state) state.afterSend = true
     await reloadData()
+    if (cap) {
+      cap.sent += list.length
+      if (out.length !== list.length || !out.every(outcomeSaved)) cap.failed = true
+      else await snapAfter(cap, list)
+    }
     const notice = editNotice(out)
     if (notice) toast(notice.text, notice.kind, 8000)
     // After the view is read again: the hint for an older version never holds the change back on the screen, nor the next edit.
     if (list.some((e, i) => treeEdit(e) && outcomeSaved(out[i]))) noteTreeChange()
     return out
   } catch (e) {
+    if (cap) cap.failed = true
     toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000)
     return null
   }
+}
+
+/** A save in its turn – one of the step of the stack that started it synchronously (`captureWrites`), if any. */
+function sendInTurn(make: () => Promise<ReadonlyArray<EditEntry | null>> | ReadonlyArray<EditEntry | null>, state?: SendState, via?: EditSender): Promise<EditOutcome[] | null> {
+  const cap = capture
+  const run = inTurn(() => send(make, state, via, cap))
+  cap?.jobs.push(run)
+  return run
 }
 
 /**
@@ -272,7 +378,7 @@ export async function saveEdits(entries: ReadonlyArray<EditEntry | null>): Promi
 
 /** As `saveEdits`, but null when nothing could be sent (the toast said why): for a caller that must know it saved. */
 export function trySaveEdits(entries: ReadonlyArray<EditEntry | null>): Promise<EditOutcome[] | null> {
-  return inTurn(() => send(() => entries))
+  return sendInTurn(() => entries)
 }
 
 /**
@@ -280,7 +386,7 @@ export function trySaveEdits(entries: ReadonlyArray<EditEntry | null>): Promise<
  * then – and saved; null when nothing could be sent.
  */
 export function trySaveWith(make: () => Promise<ReadonlyArray<EditEntry | null>> | ReadonlyArray<EditEntry | null>, state?: SendState, via?: EditSender): Promise<EditOutcome[] | null> {
-  return inTurn(() => send(make, state, via))
+  return sendInTurn(make, state, via)
 }
 
 /** The most days one `dayFiles` answers (the main process reads no more at once): a longer list goes in these portions. */
@@ -409,6 +515,7 @@ export function saveRecord(rel: string, before: RawRecord | null, after: RawReco
 
 /** Actions written to a day's log (approval of the boundary, an exception, a check-in …). */
 export async function logEvents(events: EventIn[]): Promise<boolean> {
+  writes++
   try {
     await window.rd.logEvents(events)
     await reloadData()

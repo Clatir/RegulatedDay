@@ -123,6 +123,7 @@ export async function changeTemplateGroup(t: TemplateGroupTarget, ids: readonly 
   const { removed, attachments } = m
   const items = fieldsUndoIn(m.before, m.after)
   done.undo = a.k === 'remove' ? () => undoRemoved(rel, t.from, removed, attachments) : () => undoFieldsOf(rel, t.from, items)
+  done.redo = true
   return done
 }
 

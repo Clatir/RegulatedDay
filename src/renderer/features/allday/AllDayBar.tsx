@@ -19,7 +19,8 @@ import { weekStart } from '@shared/time/day'
 import { cx } from '../../components/ui'
 import { useData } from '../../store/data'
 import { removeAllDay, saveAllDay } from '../../store/allDay'
-import { showAllDayLine, type AllDayLinePage } from '../../store/allDayLine'
+import { type AllDayLinePage } from '../../store/allDayLine'
+import { showAllDayChange } from './allDayUndo'
 import { undoToast } from '../../store/ui'
 import { copiedText } from '../plan/blockCopy'
 import { dragStarted } from '../plan/gridCreate'
@@ -237,12 +238,12 @@ export function AllDayBar({
   /** D513: the event copied `shift` days on (a new event; „Cofnij” in the toast removes it). */
   const copyEvent = async (ev: AllDayEvent, shift: number) => {
     const saved = await saveAllDay(copiedAllDay(ev, newId(), addDays(ev.startDate, shift)), null)
-    if (saved) undoToast(copiedText(saved.title), () => void removeAllDay(saved.id))
+    if (saved) undoToast(copiedText(saved.title), () => removeAllDay(saved.id), { redo: true })
   }
 
   const band = held ?? (card && !card.base ? { from: Math.max(0, dates.indexOf(card.event.startDate)), to: Math.max(0, dates.indexOf(card.event.endDate)) } : null)
   const onFree = (r: FreeDaysResult) => {
-    if (r.change) showAllDayLine(page, { kind: 'free', change: r.change })
+    if (r.change) showAllDayChange(page, { kind: 'free', change: r.change })
     // Today, the day made: its change of type is the one during the day, with its own proposals (D406).
     if (r.duringDay) setTypeToday(true)
   }
@@ -361,7 +362,7 @@ export function AllDayBar({
           brightness={brightness}
           // Only its own card: a late `onClose` of one that was replaced (a save that ends after the next card opened) leaves the new one.
           onClose={() => current.current === card.seq && put(null)}
-          onRemoved={(title, raw) => showAllDayLine(page, { kind: 'removed', title, raw })}
+          onRemoved={(title, raw) => showAllDayChange(page, { kind: 'removed', title, raw })}
           onFree={onFree}
         />
       )}
