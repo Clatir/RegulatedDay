@@ -225,7 +225,8 @@ export async function applyCostScale(f: ScaleFrom, opts: ScaleOptions, label: st
   if (type && r.saved.some((it) => relOf(it) === paths.settings)) await logEvents([{ k: 'day.snapshot', day: f.from, at: f.at!, dayType: type, reason: 'today' }])
   if (!r.saved.length) return { saved: [], unsaved: r.unsaved.length, undo: null }
   const undo = undoOf(f, r.saved)
-  showGroupLine('settings', { text: scaleLineText(r.saved.length, label, r.unsaved.length), undo, redo: true })
+  // Its „Cofnij” reads the day's snapshot before its save and may write the log: it is not done again (Ctrl+Y, N23).
+  showGroupLine('settings', { text: scaleLineText(r.saved.length, label, r.unsaved.length), undo })
   return { saved: r.saved, unsaved: r.unsaved.length, undo }
 }
 

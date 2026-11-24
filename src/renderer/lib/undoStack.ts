@@ -10,7 +10,7 @@
  */
 import { create } from 'zustand'
 import type { EditEntry, RawRecord } from '@shared/api'
-import { editStands, inverseEdit, recordEdit, sameContentAs } from '@shared/data/merge'
+import { editStands, inverseEdit, recordEdit, sameContentAs, setAt } from '@shared/data/merge'
 
 /** The most changes the stack keeps (the oldest go first). */
 export const UNDO_MAX = 20
@@ -20,16 +20,6 @@ export const UNDO_MAX = 20
  * now, a failure: the change stays on the stack (its line stays too) for another try.
  */
 export const UNDO_KEPT = Symbol('undo kept')
-
-/**
- * One file as a step of the stack found it and left it: an undo (or a redo) goes back over it from `after` to `before` – only while the
- * file still stands as `after` (`snapBack`). Null – no file.
- */
-export interface FileSnap {
-  rel: string
-  before: RawRecord | null
-  after: RawRecord | null
-}
 
 /** A change of the stack. */
 export interface UndoEntry {
@@ -45,8 +35,15 @@ export interface UndoEntry {
   undo?: () => unknown
   /** The place's „Cofnij” writes only edits of the window's queue (no timer, no call of its own): once taken back it can be done again. */
   redo: boolean
-  /** The files the last step of the change wrote, as it found and left them – what the next step goes back over. */
-  snaps?: FileSnap[]
+  /**
+   * The saves the last step of the change sent – each list as it was sent (its `after` places inside it): the next step takes back exactly
+   * these entries (T2818), never a whole file (a change of another computer meanwhile stays).
+   */
+  sends?: EditEntry[][]
+  /** The logs of the step's days up to today as the step left them (their events counted) – a later step that finds one changed writes nothing. */
+  logs?: Record<string, string>
+  /** The logical day the step ended in: a later step on another day writes nothing (a date may have passed – a planned change in force, a day gone by). */
+  today?: string
   /** The message of the stack that offers this change's next step (its „Ponów” / „Cofnij”): it goes when the change moves on. */
   toast?: number
 }
@@ -110,24 +107,73 @@ export function undoLabel(text: string): string {
   return head.length > 80 ? `${head.slice(0, 79).trimEnd()}…` : head
 }
 
+const isRecord = (v: unknown): v is RawRecord => typeof v === 'object' && v != null && !Array.isArray(v)
+
+/** The record an entry that makes one writes: its fields laid on nothing. */
+export function madeBy(e: EditEntry): RawRecord {
+  let rec: unknown = {}
+  for (const x of e.edits) rec = setAt(rec, x.path, x.value)
+  return isRecord(rec) ? rec : {}
+}
+
+/** The record `now` with the entry `e` laid on it, as the queue lays it (null – removed). */
+export function laidOn(now: RawRecord | null, e: EditEntry): RawRecord | null {
+  if (e.remove) return null
+  let rec: unknown = e.create ? {} : (now ?? {})
+  for (const x of e.edits) rec = setAt(rec, x.path, x.value)
+  return isRecord(rec) ? rec : {}
+}
+
 /**
- * The edit that takes the file of `s` back from `after` to `before`, from the file as it is now: null – nothing to write (the same
- * content); undefined – it does not stand as `after` any more (changed since, here or on another computer – it stays as it is). A field
- * edit carries its values after as the base (`inverseEdit`), so the queue still asks about a field changed in the meantime.
+ * The entry that takes `e` back, from its file as it is now: null – nothing to write; undefined – the file does not stand as `e` left it
+ * (changed since, here or on another computer – it stays as it is). Fields go back with their values after as the base (`inverseEdit` – the
+ * queue still asks about a field changed in the meantime); a file `e` made goes while it has the content `e` gave it; one `e` removed comes
+ * back as it was seen then (`base`) while there is none.
  */
-export function snapBack(s: FileSnap, now: RawRecord | null): EditEntry | null | undefined {
-  if (s.after == null) return now == null ? (s.before ? recordEdit(s.rel, null, s.before) : null) : undefined
-  if (now == null) return undefined
-  if (s.before == null) return sameContentAs(now, s.after) ? recordEdit(s.rel, now, null) : undefined
-  const e = recordEdit(s.rel, s.before, s.after)
-  if (!e) return null
+export function entryBack(e: EditEntry, now: RawRecord | null): EditEntry | null | undefined {
+  if (e.remove) return now == null ? (isRecord(e.base) ? recordEdit(e.rel, null, e.base) : null) : undefined
+  if (e.create) return now != null && sameContentAs(now, madeBy(e)) ? recordEdit(e.rel, now, null) : undefined
   return editStands(e, now, null) ? inverseEdit(e, now, null) : undefined
+}
+
+/**
+ * A step taken back: the saves of `sends` from the last to the first, the entries of each in their order with their places `after` (an owner
+ * first – a question about it holds the entries that go with it, as in the save itself: a move between days, attachments with their block –
+ * T923, T953); `files` – the step's files as they are now (absent – not readable now). Every entry stands or nothing is written: `changed`,
+ * `unreadable`; else the list to send (null – an entry with nothing to write; `sentEntries` drops it and follows the places).
+ */
+export function stepBack(sends: ReadonlyArray<readonly EditEntry[]>, files: ReadonlyMap<string, RawRecord | null>): Array<EditEntry | null> | 'changed' | 'unreadable' {
+  const state = new Map(files)
+  const out: Array<EditEntry | null> = []
+  for (const list of [...sends].reverse()) {
+    const start = out.length
+    for (const e of list) {
+      if (!state.has(e.rel)) return 'unreadable'
+      const now = state.get(e.rel) ?? null
+      const back = entryBack(e, now)
+      if (back === undefined) return 'changed'
+      if (back) state.set(e.rel, laidOn(now, back))
+      out.push(back && e.after ? { ...back, after: e.after.map((i) => i + start) } : back)
+    }
+  }
+  return out
 }
 
 /** The window's stack (the session of the window – nothing on the disk). */
 export const useUndoStack = create<UndoState>(() => EMPTY_STACK)
 
 let nextId = 1
+
+/** Grows with every new change of the stack: a step during which one came does not offer its own change again (T2819). */
+let generation = 0
+export const undoGeneration = (): number => generation
+
+/** The change whose step runs now (`store/undo.ts`): a message of an error with „Cofnij” it shows is that change, never a new one (T2820). */
+let running: number | null = null
+export const undoRunning = (): number | null => running
+export function setUndoRunning(id: number | null): void {
+  running = id
+}
 
 /** A new id of a change of the stack. */
 export const undoId = (): number => nextId++
@@ -139,6 +185,7 @@ export const undoId = (): number => nextId++
  */
 export function registerUndo(e: { text: string; at?: number; undo: () => unknown; redo?: boolean }): number {
   const id = undoId()
+  generation++
   const before = useUndoStack.getState()
   const next = pushChange(before, { id, text: e.text, at: e.at ?? Date.now(), undo: e.undo, redo: e.redo === true })
   useUndoStack.setState(next)

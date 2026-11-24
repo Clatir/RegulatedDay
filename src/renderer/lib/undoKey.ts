@@ -11,11 +11,16 @@ import { canRedo, canUndo, redoLast, undoLast } from '../store/undo'
 import { isEditable } from './deleteKey'
 import { modalOpen } from './escape'
 
-/** Which step of the stack the key asks for: Ctrl+Z – undo; Ctrl+Y, Ctrl+Shift+Z – redo (physical keys, any layout); null – none. */
-export function undoKeyOf(e: Pick<KeyboardEvent, 'ctrlKey' | 'altKey' | 'metaKey' | 'shiftKey' | 'code'>): 'undo' | 'redo' | null {
+/**
+ * Which step of the stack the key asks for: Ctrl+Z – undo; Ctrl+Y, Ctrl+Shift+Z – redo; null – none. The letter the layout gives (QWERTZ has Z
+ * where QWERTY has Y – T2824); a layout without Latin letters – the physical key.
+ */
+export function undoKeyOf(e: Pick<KeyboardEvent, 'ctrlKey' | 'altKey' | 'metaKey' | 'shiftKey' | 'code' | 'key'>): 'undo' | 'redo' | null {
   if (!e.ctrlKey || e.altKey || e.metaKey) return null
-  if (e.code === 'KeyZ') return e.shiftKey ? 'redo' : 'undo'
-  if (e.code === 'KeyY' && !e.shiftKey) return 'redo'
+  const latin = typeof e.key === 'string' && /^[a-z]$/i.test(e.key)
+  const letter = latin ? e.key.toLowerCase() : e.code === 'KeyZ' ? 'z' : e.code === 'KeyY' ? 'y' : null
+  if (letter === 'z') return e.shiftKey ? 'redo' : 'undo'
+  if (letter === 'y' && !e.shiftKey) return 'redo'
   return null
 }
 

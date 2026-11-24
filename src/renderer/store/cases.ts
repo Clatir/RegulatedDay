@@ -37,6 +37,7 @@ import { newRequest, newTask, requestFrom, type CaseList, type NewTask, type Req
 import { settingsOn } from '@shared/model/settings'
 import { logicalDayOf } from '@shared/time/day'
 import { useNow } from '../lib/clock'
+import { UNDO_KEPT } from '../lib/undoStack'
 import { editOf, isSaved, rawRecord, saveAnswer, trySaveWith, useData, type SaveAnswer, type SendState } from './data'
 import { toast, undoToast } from './ui'
 
@@ -367,7 +368,7 @@ async function changeRecord(id: string, fn: (raw: RawRecord, at: number) => { ra
     return null
   })
   const next = r.saved ? made.raw : null
-  if (next) undoToast(nextTaskText(next, logicalDayOf(Date.now())), () => undoCase(r.undo), { redo: true })
+  if (next) undoToast(nextTaskText(next, logicalDayOf(Date.now())), () => undoCaseStep(r.undo), { redo: true })
   return { ...r, next: next ? String(next.id) : null }
 }
 
@@ -569,6 +570,11 @@ export async function planMorning(date: string, seen: RawRecord | null, chosen: 
 /** „Cofnij” of one change: each file back as it was before it – only while it stands as the change left it. */
 export function undoCase(undo: readonly CaseUndoFile[]): Promise<CaseResult> {
   return undoFiles(undo, ['day', 'request'])
+}
+
+/** `undoCase` as a change of the window's stack (N23): a day not readable now (nothing written, said) – the change stays to be tried again. */
+export function undoCaseStep(undo: readonly CaseUndoFile[]): Promise<CaseResult | typeof UNDO_KEPT> {
+  return undoCase(undo).then((r) => (r.error === DAY_UNREADABLE ? UNDO_KEPT : r))
 }
 
 /** „Cofnij” of the files of one change of the kinds named (a day's file, a record of `kinds`) – each only while it stands as the change left it. */

@@ -11,7 +11,7 @@ import { computeDay } from '@shared/engine/day'
 import { logicalClock } from '@shared/format'
 import type { PlanBlock } from '@shared/model/plan'
 import type { RequestRecord } from '@shared/model/requests'
-import { planCase, undoCase, type CaseResult } from '../../store/cases'
+import { planCase, undoCaseStep, type CaseResult } from '../../store/cases'
 import { editOf } from '../../store/data'
 import type { DayModel } from '../../store/day'
 import { undoToast } from '../../store/ui'
@@ -74,6 +74,6 @@ export async function planOnAxis(model: DayModel, today: string, r: RequestRecor
     const made = entry?.create ? u!.after : null
     if (entry) await (copy ? window.rd.planPushed(model.date, res.moved, entry, made, false) : window.rd.planPushed(model.date, res.moved, entry, made)).catch(() => undefined)
   }
-  undoToast(copy ? copiedText(title, { pushed: res.moved }) : plannedText(title, res.block), () => undoCase(res.undo), { redo: true })
+  undoToast(copy ? copiedText(title, { pushed: res.moved }) : plannedText(title, res.block), () => undoCaseStep(res.undo), { redo: true })
   return res
 }

@@ -9,7 +9,7 @@ import type { Answer } from '@shared/model/events'
 import type { PlanBlock } from '@shared/model/plan'
 import type { SearchKind, SearchRecord } from '@shared/search'
 import { commitActiveField } from '../lib/commit'
-import { registerUndo } from '../lib/undoStack'
+import { registerUndo, UNDO_KEPT, undoRunning } from '../lib/undoStack'
 
 export type Page = 'today' | 'calendar' | 'week' | 'stats' | 'requests' | 'templates' | 'routines' | 'room' | 'history' | 'settings'
 
@@ -290,7 +290,9 @@ export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, act
   timers.delete(id)
   if (same) useUi.setState((s) => ({ toasts: s.toasts.map((t) => (t.id === id ? { ...t, ms: time } : t)) }))
   else {
-    const undoId = action?.label === 'Cofnij' ? (action.undoId ?? undoOf(id, text, action)) : undefined
+    // An error with „Cofnij” shown while a step of the stack runs (its undo could not read a file – „Spróbuj za chwilę”) is that change again,
+    // never a new one (T2820): its button runs the change the stack keeps.
+    const undoId = action?.label === 'Cofnij' ? (action.undoId ?? (kind === 'error' ? undoRunning() : null) ?? undoOf(id, text, action)) : undefined
     const all = [...useUi.getState().toasts]
     for (let out = all.findIndex(droppable); all.length >= TOASTS_MAX && out >= 0; out = all.findIndex(droppable)) {
       const [gone] = all.splice(out, 1)
@@ -309,7 +311,7 @@ export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, act
 
 /**
  * The change of the message `id` on the window's stack (N23): its undo – what a click did before the stack: the message goes, the place's
- * undo runs (its promise waited for, its answer not taken – only a line says `UNDO_KEPT`).
+ * undo runs (its promise waited for; `UNDO_KEPT` – not taken back, the change stays; any other answer is the place's own).
  */
 function undoOf(id: number, text: string, action: ToastAction): number {
   return registerUndo({
@@ -317,7 +319,7 @@ function undoOf(id: number, text: string, action: ToastAction): number {
     redo: action.redo,
     undo: async () => {
       closeToast(id)
-      await action.run()
+      return (await action.run()) === UNDO_KEPT ? UNDO_KEPT : undefined
     }
   })
 }

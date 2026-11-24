@@ -20,7 +20,6 @@ import { requestFrom, type RequestRecord } from '@shared/model/requests'
 import { routineFrom, type Routine } from '@shared/model/routines'
 import { seriesFrom, seriesPlans, typeOfDays, type Series, type SeriesPlan } from '@shared/model/series'
 import { isDayTypeId } from '@shared/model/settings'
-import type { FileSnap } from '../lib/undoStack'
 import { toast } from './ui'
 
 interface DataState {
@@ -159,20 +158,21 @@ export function inTurn<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /**
- * What a step of the stack of „Cofnij” wrote (N23, T2810): the saves started while its code ran synchronously (`captureWrites`) – theirs
- * for sure, never another's that happened to go at the same time – with each file as the first of them found it and the last left it.
+ * What a step of the stack of „Cofnij” wrote (N23, T2810, T2818): the saves started while its code ran synchronously (`captureWrites`) –
+ * theirs for sure, never another's that happened to go at the same time – each as the list of entries it sent (with their `after` places).
+ * Nothing is read for it: a later step takes back exactly these entries.
  */
 export interface WriteCapture {
-  /** The files its edits wrote, in the order first written. */
-  snaps: FileSnap[]
+  /** The lists its saves sent, all saved, in their order. */
+  sends: EditEntry[][]
   /** Its saves (to wait for). */
   jobs: Array<Promise<unknown>>
   /** How many entries its saves sent. */
   sent: number
-  /** An edit of it did not simply go through: not sent, a question about it, refused. */
+  /** An edit of it was not sent or was refused (nothing written, nothing will be): the change stays to be tried again. */
   failed: boolean
-  /** A file of it could not be read before or after its edit: there is nothing to go back over. */
-  blind: boolean
+  /** An edit of it met a question (the banner asks – your answer decides it): the change leaves the stack. */
+  asked: boolean
 }
 
 let capture: WriteCapture | null = null
@@ -183,7 +183,7 @@ let capture: WriteCapture | null = null
  */
 export function captureWrites<T>(fn: () => T): { result: T; capture: WriteCapture } {
   const outer = capture
-  const own: WriteCapture = { snaps: [], jobs: [], sent: 0, failed: false, blind: false }
+  const own: WriteCapture = { sends: [], jobs: [], sent: 0, failed: false, asked: false }
   capture = own
   try {
     return { result: fn(), capture: own }
@@ -209,28 +209,6 @@ export async function recordsNow(rels: readonly string[]): Promise<Map<string, R
     for (const [date, rel] of days) if (date in files) out.set(rel, files[date] ?? null)
   }
   return out
-}
-
-/** The files of `list` not yet in `cap`, as they are before its edit. */
-async function snapBefore(cap: WriteCapture, list: readonly EditEntry[]): Promise<void> {
-  const rels = [...new Set(list.map((e) => e.rel))].filter((rel) => !cap.snaps.some((s) => s.rel === rel))
-  if (!rels.length) return
-  const now = await recordsNow(rels)
-  for (const rel of rels) {
-    if (!now.has(rel)) cap.blind = true
-    cap.snaps.push({ rel, before: now.get(rel) ?? null, after: null })
-  }
-}
-
-/** The files of `list` as its edit left them. */
-async function snapAfter(cap: WriteCapture, list: readonly EditEntry[]): Promise<void> {
-  const rels = [...new Set(list.map((e) => e.rel))]
-  const now = await recordsNow(rels)
-  for (const rel of rels) {
-    if (!now.has(rel)) cap.blind = true
-    const s = cap.snaps.find((x) => x.rel === rel)
-    if (s) s.after = now.get(rel) ?? null
-  }
 }
 
 /** What a broken file is said with (never written over – restored from the history). */
@@ -337,17 +315,18 @@ async function send(
   try {
     const list = sentEntries(await make())
     if (!list.length) return []
-    // A step of the stack of „Cofnij”: the files as they are before its edit (in this turn – nothing of the window writes in between).
-    if (cap) await snapBefore(cap, list)
     const out = await via(list)
     // The queue took it: from now on a failure leaves the result unknown, never „not saved”.
     if (state) state.afterSend = true
-    await reloadData()
+    // A step of the stack of „Cofnij”: the entries it sent, as sent – only when every one of them is saved.
     if (cap) {
       cap.sent += list.length
-      if (out.length !== list.length || !out.every(outcomeSaved)) cap.failed = true
-      else await snapAfter(cap, list)
+      const fates = list.map((_, i) => outcomeFate(out[i]))
+      if (fates.includes('refused')) cap.failed = true
+      else if (fates.includes('asked')) cap.asked = true
+      else cap.sends.push(list)
     }
+    await reloadData()
     const notice = editNotice(out)
     if (notice) toast(notice.text, notice.kind, 8000)
     // After the view is read again: the hint for an older version never holds the change back on the screen, nor the next edit.

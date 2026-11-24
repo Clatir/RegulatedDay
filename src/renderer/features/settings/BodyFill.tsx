@@ -19,6 +19,7 @@ import type { RulesSettings } from '@shared/model/settings'
 import { Dialog } from '../../components/Dialog'
 import { useBusy } from '../../lib/busy'
 import { commitActiveField } from '../../lib/commit'
+import { UNDO_KEPT } from '../../lib/undoStack'
 import { saveAnswer } from '../../store/data'
 import { toast, undoToast } from '../../store/ui'
 import { WideCostWarning } from '../plan/CostInput'
@@ -28,12 +29,14 @@ import { saveTree, undoTree } from './categoryTreeEdits'
 import { PoolField } from './TreeCostDialog'
 
 /** „Cofnij” of the hiding: what it cannot do it says (the file is never overwritten); a question says nothing more – the banner asks. */
-async function undoHide(entry: EditEntry): Promise<void> {
+async function undoHide(entry: EditEntry): Promise<typeof UNDO_KEPT | undefined> {
   const r = await undoTree(entry)
   const again = { label: 'Cofnij', run: () => void undoHide(entry) }
   if (r === 'changed') toast('Ustawienie zmieniło się od schowania – zostaje, jak jest teraz.', 'info', 6000)
   else if (r === 'unreadable') toast('Nie da się teraz cofnąć schowania – ustawień nie można odczytać. Spróbuj za chwilę.', 'error', 10_000, again)
   else if (r === 'failed') toast('Nie cofnięto schowania – zapis się nie udał. Spróbuj jeszcze raz.', 'error', 10_000, again)
+  // To try again: the change stays on the window's stack (its message „Cofnij” is that change, N23).
+  return r === 'unreadable' || r === 'failed' ? UNDO_KEPT : undefined
 }
 
 /** The window: the elements as they were when it opened (a change from another computer meanwhile does not move its rows). */

@@ -33,7 +33,7 @@ import { useBusy } from '../../lib/busy'
 import { useNow } from '../../lib/clock'
 import { useNewShortcut } from '../../lib/escape'
 import { DEL_RING, deleteMark, removeTarget, useDeleteResolver, useDeleteSelected, type DeleteTarget } from '../../lib/deleteKey'
-import { caseAnswer, changeCase, createRequest, createTask, moveCase, removeCase, undoCase, useCases } from '../../store/cases'
+import { caseAnswer, changeCase, createRequest, createTask, moveCase, removeCase, undoCaseStep, useCases } from '../../store/cases'
 import { addPerson, saveRd, useData } from '../../store/data'
 import { useDay } from '../../store/day'
 import { changeTaskSteps } from '../../store/steps'
@@ -364,7 +364,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   const set = (patch: Parameters<typeof changeCase>[1]) => void changeCase(r.id, patch)
   const remove = async () => {
     const res = await removeCase(r.id)
-    if (res.saved) undoToast(isTask ? 'Zadanie usunięte' : 'Prośba usunięta', () => undoCase(res.undo), { redo: true })
+    if (res.saved) undoToast(isTask ? 'Zadanie usunięte' : 'Prośba usunięta', () => undoCaseStep(res.undo), { redo: true })
   }
   // D462: Del on the selected row (a click on it) removes the case, as „Usuń” does; a row of a selection of two and more asks for the whole selection (D528).
   const selected = group.sel.isSelected(r.id)

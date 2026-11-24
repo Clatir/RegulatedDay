@@ -121,10 +121,13 @@ function energyOf(days: ReadonlyMap<string, GroupDay>, d: GroupDragged, today: s
   return t && after ? groupEnergy(t, { plan: after.plan }, energyOptions()) : null
 }
 
-/** The line of the view and what is said: something went – the line with „Cofnij”; nothing – a message only. */
-function tell(view: GroupView, done: GroupDragDone): GroupDragDone {
+/**
+ * The line of the view and what is said: something went – the line with „Cofnij”; nothing – a message only. A copy's „Cofnij” waits for the
+ * copies of the files first: it is not done again (Ctrl+Y, N23).
+ */
+function tell(view: GroupView, done: GroupDragDone, copy: boolean): GroupDragDone {
   if (done.status !== 'saved') return done
-  if (done.undo) showGroupLine(view, { text: done.text, undo: done.undo, redo: true })
+  if (done.undo) showGroupLine(view, { text: done.text, undo: done.undo, redo: !copy })
   else if (done.stayed.length) toast(done.text, 'info')
   return done
 }
@@ -134,7 +137,7 @@ function tell(view: GroupView, done: GroupDragDone): GroupDragDone {
  * of `view` says it, with its one „Cofnij”.
  */
 export function dragDayGroup(o: DayGroupDrag): Promise<GroupDragDone> {
-  return (o.copy ? copyGroup(o) : moveGroup(o)).then((done) => tell(o.view, done))
+  return (o.copy ? copyGroup(o) : moveGroup(o)).then((done) => tell(o.view, done, o.copy))
 }
 
 /** What a move made in its turn. */
@@ -471,7 +474,7 @@ async function undoCopies(undo: readonly CaseUndoFile[], counts: ReadonlyMap<str
  */
 export async function dragTemplateGroup(t: TemplateGroupTarget, ids: readonly string[], minutes: number, copy: boolean): Promise<GroupDragDone> {
   const done = copy ? await copyTemplateGroup(t, ids, minutes) : await moveTemplateGroup(t, ids, minutes)
-  return tell('template', done)
+  return tell('template', done, copy)
 }
 
 async function moveTemplateGroup(t: TemplateGroupTarget, ids: readonly string[], minutes: number): Promise<GroupDragDone> {

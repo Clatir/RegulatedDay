@@ -65,7 +65,7 @@ import { registerUndo } from '../../lib/undoStack'
 import { runUndo } from '../../store/undo'
 import { COPY_SPAN_ID } from '../today/dayPush'
 import { losesText, winsText } from './clashText'
-import { freshAfter, removeTemplate, removeTemplateBlock, undoAddedBlock, undoTemplatePush } from './templateActions'
+import { freshAfter, removeTemplate, removeTemplateBlock, undoAddedBlock } from './templateActions'
 
 export function TemplatesPage() {
   const templates = useData((s) => s.templates)
@@ -299,10 +299,11 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
         text: p.text,
         at: p.at,
         redo: true,
-        // The line goes as after a click (whatever page is open: a page gone ignores it); the template back while it stands as the push left it.
+        // The line goes as after a click (whatever page is open: a page gone ignores it); the template as before the push – what changed since
+        // (here or on another computer) is a question, as the line's „Cofnij” always did.
         undo: () => {
           setPushed((cur) => (cur?.undoId === undoId ? null : cur))
-          return undoTemplatePush(rel, p)
+          return saveRecord(rel, p.after, p.before)
         }
       })
       setPushed({ ...p, undoId })
@@ -314,12 +315,12 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
     }
     return saved
   }
-  /** „Cofnij”: by the window's stack (N23); a change the stack no longer has – the template as it was before the push, while it stands so. */
+  /** „Cofnij”: by the window's stack (N23); a change the stack no longer has – the template as it was before the push (a question for what changed since). */
   const undoPushed = async () => {
     const p = pushed
     if (!p || (await runUndo(p.undoId))) return
     setPushed(null)
-    await undoTemplatePush(rel, p)
+    await saveRecord(rel, p.after, p.before)
   }
 
   // The day this version would make: the first date from the chosen one with its weekday, counted by the engine.

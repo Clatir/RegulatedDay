@@ -17,6 +17,7 @@ import { TextField } from '../../components/fields'
 import { Section, cx } from '../../components/ui'
 import { rawRecord, saveAnswer, storedAnswer, useData, type SendState } from '../../store/data'
 import { useBusy } from '../../lib/busy'
+import { UNDO_KEPT } from '../../lib/undoStack'
 import { takeFoundPick, takePick, toast, undoToast, useUi } from '../../store/ui'
 import { GroupLine } from '../../components/GroupLine'
 import { COST_SCALE_COMMAND, GROUP_PICK } from '../search/records'
@@ -34,12 +35,14 @@ import { useTreeSelection, type TreeRowsOf } from './useTreeSelection'
  * „Cofnij” of a removal of a category (`undoTree`): what it cannot do it says – the file is never overwritten. A question (`asked`, T1420)
  * says nothing more: the save said it, the banner asks, and a second „Cofnij” would only ask again.
  */
-async function undoRemoval(entry: EditEntry): Promise<void> {
+async function undoRemoval(entry: EditEntry): Promise<typeof UNDO_KEPT | undefined> {
   const r = await undoTree(entry)
   const again = { label: 'Cofnij', run: () => void undoRemoval(entry) }
   if (r === 'changed') toast('Kategorie zmieniły się od usunięcia – zostają tak, jak są teraz.', 'info', 6000)
   else if (r === 'unreadable') toast('Nie da się teraz cofnąć usunięcia – ustawień nie można odczytać. Spróbuj za chwilę.', 'error', 10_000, again)
   else if (r === 'failed') toast('Nie cofnięto usunięcia – zapis się nie udał. Spróbuj jeszcze raz.', 'error', 10_000, again)
+  // To try again: the change stays on the window's stack (its message „Cofnij” is that change, N23).
+  return r === 'unreadable' || r === 'failed' ? UNDO_KEPT : undefined
 }
 
 const subcategories = (n: number) => countLabel(n, 'podkategorię', 'podkategorie', 'podkategorii')

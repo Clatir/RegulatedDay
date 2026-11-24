@@ -1,11 +1,13 @@
 /**
  * N23 (D635–D639): the window's stack of „Cofnij” – its order (the newest change first), at most 20 changes (the oldest go), what can be done
  * again (the change taken back last first; a new change ends it, a redo does not), a change back in its place after a failed undo, the short
- * words of its messages, and the one rule of going back over a file (`snapBack`): only while the file stands as the step left it.
+ * words of its messages, and the one rule of going back over a step (`entryBack`, `stepBack`): exactly the entries it sent, only while each file
+ * stands as the step left it, with their owners.
  */
 import { describe, expect, it } from 'vitest'
-import type { RawRecord } from '@shared/api'
-import { EMPTY_STACK, pushChange, putDone, putRedone, putUndone, snapBack, takeDone, takeUndone, UNDO_MAX, undoLabel, type UndoEntry, type UndoState } from '@renderer/lib/undoStack'
+import type { EditEntry, RawRecord } from '@shared/api'
+import { recordEdit } from '@shared/data/merge'
+import { EMPTY_STACK, entryBack, pushChange, putDone, putRedone, putUndone, stepBack, takeDone, takeUndone, UNDO_MAX, undoLabel, type UndoEntry, type UndoState } from '@renderer/lib/undoStack'
 
 const entry = (id: number, at = id * 1000): UndoEntry => ({ id, text: `zmiana ${id}`, at, undo: () => undefined, redo: true })
 const stackOf = (...ids: number[]): UndoState => ids.reduce((s, id) => pushChange(s, entry(id)), EMPTY_STACK)
@@ -71,25 +73,42 @@ describe('stos „Cofnij” okna', () => {
   })
 })
 
-describe('snapBack – powrót po pliku tylko, gdy stoi jak go zostawiono', () => {
+describe('entryBack i stepBack – powrót po wysłanych wpisach, tylko gdy plik stoi jak go zostawiono', () => {
   const rel = 'days/2026/2026-11-24.json'
+  const rel2 = 'days/2026/2026-11-25.json'
   const day = (fields: Record<string, unknown>): RawRecord => ({ schema: 1, date: '2026-11-24', ...fields })
+  const set = (r: string, from: unknown, to: unknown, field = 'dayType'): EditEntry => ({ rel: r, edits: [{ path: [field], base: from, value: to }] })
 
-  it('plik stoi jak po kroku: odwrotna zmiana pól (wartości sprzed, baza – po)', () => {
-    const e = snapBack({ rel, before: day({ dayType: 'zwykly' }), after: day({ dayType: 'wolne' }) }, day({ dayType: 'wolne', wakeMin: 420 }))!
-    expect(e.edits).toEqual([{ path: ['dayType'], base: 'wolne', value: 'zwykly' }])
+  it('plik stoi jak po wpisie: odwrotny wpis (wartości sprzed, baza – po); inne pola pliku nie wchodzą', () => {
+    expect(entryBack(set(rel, 'zwykly', 'wolne'), day({ dayType: 'wolne', wakeMin: 999 }))!.edits).toEqual([{ path: ['dayType'], base: 'wolne', value: 'zwykly' }])
   })
 
-  it('pole zmienione od tego czasu (konflikt) – nic do zapisu: undefined', () => {
-    expect(snapBack({ rel, before: day({ dayType: 'zwykly' }), after: day({ dayType: 'wolne' }) }, day({ dayType: 'regeneracyjny' }))).toBeUndefined()
+  it('pole zmienione od tego czasu (konflikt) – undefined', () => {
+    expect(entryBack(set(rel, 'zwykly', 'wolne'), day({ dayType: 'regeneracyjny' }))).toBeUndefined()
   })
 
-  it('plik, który krok utworzył: znika tylko przy tej samej treści; plik, który krok usunął: wraca tylko, gdy go nie ma', () => {
-    const made = day({ dayType: 'wolne' })
-    expect(snapBack({ rel, before: null, after: made }, { ...made })!.remove).toBe(true)
-    expect(snapBack({ rel, before: null, after: made }, day({ dayType: 'zwykly' }))).toBeUndefined()
-    expect(snapBack({ rel, before: made, after: null }, null)!.create).toBe(true)
-    expect(snapBack({ rel, before: made, after: null }, made)).toBeUndefined()
-    expect(snapBack({ rel, before: made, after: made }, made)).toBeNull()
+  it('plik, który wpis utworzył, znika tylko przy tej samej treści; usunięty wraca tylko, gdy go nie ma', () => {
+    const made = recordEdit(rel, null, day({ dayType: 'wolne' }))!
+    expect(entryBack(made, day({ dayType: 'wolne' }))!.remove).toBe(true)
+    expect(entryBack(made, day({ dayType: 'zwykly' }))).toBeUndefined()
+    const removed = recordEdit(rel, day({ dayType: 'wolne' }), null)!
+    expect(entryBack(removed, null)!.create).toBe(true)
+    expect(entryBack(removed, day({}))).toBeUndefined()
+  })
+
+  it('stepBack: zapisy od ostatniego, w każdym wpisy w kolejności z właścicielem (`after`); dwa wpisy jednego pliku – po kolei', () => {
+    const sends: EditEntry[][] = [[set(rel, 'zwykly', 'wolne')], [set(rel, 'wolne', 'regeneracyjny'), { ...set(rel2, undefined, 'wolne'), after: [0] }]]
+    const files = new Map<string, RawRecord | null>([
+      [rel, day({ dayType: 'regeneracyjny' })],
+      [rel2, { schema: 1, date: '2026-11-25', dayType: 'wolne' }]
+    ])
+    const back = stepBack(sends, files) as EditEntry[]
+    expect(back.map((e) => [e.rel, e.edits[0]!.value, e.after])).toEqual([
+      [rel, 'wolne', undefined],
+      [rel2, undefined, [0]],
+      [rel, 'zwykly', undefined]
+    ])
+    expect(stepBack(sends, new Map([[rel, day({ dayType: 'regeneracyjny' })]]))).toBe('unreadable')
+    expect(stepBack(sends, new Map([...files, [rel, day({ dayType: 'zwykly' })]]))).toBe('changed')
   })
 })
