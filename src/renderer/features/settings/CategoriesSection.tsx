@@ -37,7 +37,7 @@ import { useTreeSelection, type TreeRowsOf } from './useTreeSelection'
  */
 async function undoRemoval(entry: EditEntry): Promise<typeof UNDO_KEPT | undefined> {
   const r = await undoTree(entry)
-  const again = { label: 'Cofnij', run: () => void undoRemoval(entry) }
+  const again = { label: 'Cofnij', run: () => undoRemoval(entry) }
   if (r === 'changed') toast('Kategorie zmieniły się od usunięcia – zostają tak, jak są teraz.', 'info', 6000)
   else if (r === 'unreadable') toast('Nie da się teraz cofnąć usunięcia – ustawień nie można odczytać. Spróbuj za chwilę.', 'error', 10_000, again)
   else if (r === 'failed') toast('Nie cofnięto usunięcia – zapis się nie udał. Spróbuj jeszcze raz.', 'error', 10_000, again)

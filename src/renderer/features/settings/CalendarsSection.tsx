@@ -37,7 +37,7 @@ async function undoRemoval(entry: EditEntry): Promise<typeof UNDO_KEPT | undefin
     return problem ? [] : [inverseEdit(entry, now, null)]
   })
   if (problem === 'limit') toast(`Nie cofnięto usunięcia – jest już ${MAX_CALENDARS} kalendarzy (najwięcej). Usuń któryś i spróbuj jeszcze raz.`, 'error', 6000)
-  else if (problem === 'unreadable') toast('Nie da się teraz cofnąć usunięcia – ustawień nie można odczytać. Spróbuj za chwilę.', 'error', 10_000, { label: 'Cofnij', run: () => void undoRemoval(entry) })
+  else if (problem === 'unreadable') toast('Nie da się teraz cofnąć usunięcia – ustawień nie można odczytać. Spróbuj za chwilę.', 'error', 10_000, { label: 'Cofnij', run: () => undoRemoval(entry) })
   else if (problem === 'changed') toast('Ustawienia kalendarzy zmieniły się od usunięcia – zostają tak, jak są teraz.', 'info', 6000)
   // To try again: the change stays on the window's stack (its message „Cofnij” is that change, N23).
   return problem === 'unreadable' ? UNDO_KEPT : undefined

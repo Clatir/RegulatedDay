@@ -21,7 +21,7 @@ import { keptText } from '@shared/groupText'
 import type { Template } from '@shared/model/plan'
 import { logicalDayOf, logicalMinuteOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
-import { BROKEN_FILE_TEXT, editOf, outcomeFate, readDayFiles, trySaveWith, useData, type EditSender, type SendState } from '../../store/data'
+import { BROKEN_FILE_TEXT, editOf, isSaved, outcomeFate, readDayFiles, trySaveWith, useData, type EditSender, type SendState } from '../../store/data'
 import { plannedDay } from '../../store/day'
 import type { DayEdit } from '../../store/dayUndo'
 import { showGroupLine, UndoNotDone, undoneWith, type GroupAnswer, type GroupView } from '../../store/groupLine'
@@ -418,6 +418,9 @@ export function keepBlocks(inverse: EditEntry, now: RawRecord | null, keep: read
  * a day whose change still waits for the folder – its entry taken out of the queue (D552). A day changed since stays as it is, blocks and
  * facts. A day whose inverse did not go in (`notUndone`) stays in the line for another „Cofnij”; what was taken back leaves it.
  */
+/** The days each „Zastosuj” took back by its earlier tries of „Cofnij” (the stack's „Cofnięto” counts them all, T2849). */
+const undoneDays = new WeakMap<DaysDone, number>()
+
 async function undoApplied(d: DaysDone): Promise<GroupAnswer> {
   if (!d.facts.length) return undoDayEdits(d.edits)
   const fail = (why: string): never => {
@@ -492,13 +495,16 @@ async function undoApplied(d: DaysDone): Promise<GroupAnswer> {
   const again = new Set(r?.ok ? r.notUndone : [])
   d.edits = d.edits.filter((e) => again.has(e.date))
   d.facts = d.facts.filter((f) => again.has(f.date))
+  // The days taken back – saved (every entry of the step; a question is not, T2848) – with those of earlier tries (T2849).
+  const undone = (undoneDays.get(d) ?? 0) + (r?.ok && isSaved(out) ? r.undone.length : 0)
+  undoneDays.set(d, undone)
   if (again.size) {
     toast([`${[...again].map(plDate).join(', ')}: nie cofnięto (plik zajęty albo zmieniony na innym komputerze) – „Cofnij” spróbuje jeszcze raz`, ...words].join(' · '), 'error', 10000)
     throw new UndoNotDone()
   }
   // Taken back by the main process (the facts with the files): the stack's „Cofnięto” only by this word (N23, T2839).
   const said = words.length ? words.join(' · ') : undefined
-  return r?.ok && r.undone.length ? undoneWith(said) : said
+  return undone > 0 && isSaved(out) ? undoneWith(said) : said
 }
 
 /** What the closed days' points became, when not „przeliczono” (T1961): counted at a later check, or not at all – said as it is. */

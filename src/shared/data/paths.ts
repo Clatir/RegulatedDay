@@ -103,6 +103,12 @@ const PATTERNS: Pattern[] = [
   { kind: 'grades', re: new RegExp(`^grades/(${YEAR})/(${ID})(.*)\\.jsonl$`), ext: '.jsonl', fields: (m) => ({ id: null, date: null, computer: m[2]! }) }
 ]
 
+/**
+ * The word a broken record's problem starts with in the window's view (`DataView.problems` – „<rel>: uszkodzony: …”; a record not readable now has
+ * another one): the window never writes over a broken one (N23, T2844).
+ */
+export const BROKEN_WHY = 'uszkodzony'
+
 /** What a file of the data folder is (null: not a file of this app). */
 export function classify(rel: string): Classified | null {
   const p = toPosix(rel)

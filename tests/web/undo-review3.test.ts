@@ -11,10 +11,10 @@ import { recordEdit, setAt } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
 import { undoKey } from '@renderer/lib/undoKey'
 import { resetUndoStack } from '@renderer/lib/undoStack'
-import { isSaved, recordsNow, trySaveEdits, useData } from '@renderer/store/data'
+import { BROKEN_FILE_TEXT, isSaved, recordsNow, trySaveEdits, useData } from '@renderer/store/data'
 import { clearGroupLine, showGroupLine, UndoNotDone, undoneWith } from '@renderer/store/groupLine'
 import { closeToast, undoToast, useUi } from '@renderer/store/ui'
-import { REDO_CHANGED_TEXT, undoSettled } from '@renderer/store/undo'
+import { undoSettled } from '@renderer/store/undo'
 
 const D = '2026-11-24'
 const REL = paths.day(D)
@@ -94,7 +94,8 @@ describe('N23 – przegląd, runda 3', () => {
     useData.setState({ view: { today: D, folder: 'A', problems: [`${REL}: uszkodzony`] } as unknown as DataView })
     await redo()
     expect(day().dayType).toBe('zwykly')
-    expect(said()).toContain(REDO_CHANGED_TEXT)
+    // A broken file is said so (T2844, earlier the words of a change since).
+    expect(said()).toContain(BROKEN_FILE_TEXT)
     expect((await redo()).defaultPrevented).toBe(false)
   })
 

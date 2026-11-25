@@ -292,9 +292,9 @@ export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, act
   timers.delete(id)
   if (same) useUi.setState((s) => ({ toasts: s.toasts.map((t) => (t.id === id ? { ...t, ms: time } : t)) }))
   else {
-    // An error with „Cofnij” shown while a step of the stack runs (its undo could not read a file – „Spróbuj za chwilę”) is that change again,
-    // never a new one (T2820): its button runs the change the stack keeps.
-    const undoId = action?.label === 'Cofnij' ? (action.undoId ?? (kind === 'error' ? undoRunning() : null) ?? undoOf(id, text, action)) : undefined
+    // An error with „Cofnij” (an undo that could not read a file – „Spróbuj za chwilę”) is the change of the step that shows it, never a new one –
+    // also outside a step (T2820, T2847): its button runs the change the stack keeps, or nothing.
+    const undoId = action?.label === 'Cofnij' ? (action.undoId ?? (kind === 'error' ? (undoRunning() ?? undefined) : undoOf(id, text, action))) : undefined
     const all = [...useUi.getState().toasts]
     for (let out = all.findIndex(droppable); all.length >= TOASTS_MAX && out >= 0; out = all.findIndex(droppable)) {
       const [gone] = all.splice(out, 1)

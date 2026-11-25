@@ -8,7 +8,7 @@ import { defaultTemplates, templateJson } from '@shared/model/defaults'
 import { paths } from '@shared/data/paths'
 import { TEMPLATE_CHANGED_TEXT, TEMPLATE_UNREADABLE_TEXT, undoTemplatePush } from '@renderer/features/templates/templateActions'
 import { UNDO_KEPT } from '@renderer/lib/undoStack'
-import { useData } from '@renderer/store/data'
+import { BROKEN_FILE_TEXT, useData } from '@renderer/store/data'
 import { useUi } from '@renderer/store/ui'
 
 let sent: EditEntry[][]
@@ -57,5 +57,12 @@ describe('linia szablonu ze stosu', () => {
     expect(sent).toHaveLength(0)
     const t = useUi.getState().toasts.at(-1)!
     expect([t.text, t.kind, t.action?.label]).toEqual([TEMPLATE_UNREADABLE_TEXT, 'error', 'Cofnij'])
+  })
+
+  it('szablon uszkodzony – nic nie zapisane, komunikat o uszkodzonym pliku, zmiana schodzi (bez UNDO_KEPT)', async () => {
+    view(after, [`${rel}: uszkodzony: zły JSON`])
+    expect(await undoTemplatePush(rel, { before, after })).toBeUndefined()
+    expect(sent).toHaveLength(0)
+    expect(useUi.getState().toasts.map((x) => x.text)).toEqual([BROKEN_FILE_TEXT])
   })
 })

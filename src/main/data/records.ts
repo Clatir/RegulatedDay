@@ -7,7 +7,7 @@
  * (E3 asks, „Przyjmij nowsze” answers many at once). Fields this version does not know stay in the file.
  */
 import { join } from 'node:path'
-import { classify, historyKey, paths } from '@shared/data/paths'
+import { BROKEN_WHY, classify, historyKey, paths } from '@shared/data/paths'
 import { deepEqual, merge3, type MergeConflict } from '@shared/data/merge'
 import { dayRemovals, type RemovalMarks } from '@shared/data/removed'
 import { earlierOnce } from '@shared/model/rd'
@@ -58,7 +58,7 @@ export class RecordStore {
       this.problems.delete(rel)
       return { status: 'ok', value }
     } catch (e) {
-      const why = `uszkodzony: ${e instanceof Error ? e.message : String(e)}`
+      const why = `${BROKEN_WHY}: ${e instanceof Error ? e.message : String(e)}`
       this.problems.set(rel, why)
       return { status: 'broken', why }
     }

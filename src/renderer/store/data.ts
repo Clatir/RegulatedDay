@@ -8,7 +8,7 @@ import { create } from 'zustand'
 import type { DataView, EditEntry, EditOutcome, EventIn, RawRecord } from '@shared/api'
 import { marketDay } from '@shared/calendar/holidays'
 import { recordEdit } from '@shared/data/merge'
-import { classify } from '@shared/data/paths'
+import { BROKEN_WHY, classify } from '@shared/data/paths'
 import { allDayFrom, type AllDayEvent } from '@shared/model/allDay'
 import { attachmentFrom, type Attachment } from '@shared/model/attachment'
 import { treeEdit } from '@shared/model/categoryTree'
@@ -192,10 +192,16 @@ export function captureWrites<T>(fn: () => T): { result: T; capture: WriteCaptur
   }
 }
 
-/** The records of `rels` the view has among its problems (broken, or not readable now): never written over by a step of the stack (T2837). */
+/** The records of `rels` the view has as broken (`BROKEN_WHY`): never written over by a step of the stack – it leaves the stack (T2837, T2844). */
 export function brokenRels(rels: readonly string[]): string[] {
   const problems = useData.getState().view?.problems ?? []
-  return rels.filter((rel) => problems.some((p) => p.startsWith(`${rel}:`)))
+  return rels.filter((rel) => problems.some((p) => p.startsWith(`${rel}: ${BROKEN_WHY}`)))
+}
+
+/** The records of `rels` the view cannot read now (a problem that is not `BROKEN_WHY`): a step waits for them – the change stays (T2844). */
+export function unreadableRels(rels: readonly string[]): string[] {
+  const problems = useData.getState().view?.problems ?? []
+  return rels.filter((rel) => problems.some((p) => p.startsWith(`${rel}:`) && !p.startsWith(`${rel}: ${BROKEN_WHY}`)))
 }
 
 /**
@@ -208,11 +214,11 @@ export async function recordsNow(rels: readonly string[]): Promise<Map<string, R
   // A record the view has as not readable now (or broken) is not „no file” (rd.json then is null in the view, T2831; `brokenRels`); nor is an
   // attachment while the list of attachments cannot be read (T2838).
   const view = useData.getState().view
-  const broken = new Set(brokenRels(rels))
+  const broken = new Set([...brokenRels(rels), ...unreadableRels(rels)])
   for (const rel of rels) {
     const c = classify(rel)
+    if (broken.has(rel) || (view?.attachmentsUnread && c?.kind === 'attachment')) continue
     if (c?.kind === 'day' && c.date) days.set(c.date, rel)
-    else if (broken.has(rel) || (view?.attachmentsUnread && c?.kind === 'attachment')) continue
     else out.set(rel, rawRecord(rel))
   }
   if (days.size) {
@@ -323,32 +329,43 @@ async function send(
   via: EditSender = (list) => window.rd.edit(list),
   cap: WriteCapture | null = null
 ): Promise<EditOutcome[] | null> {
-  let taken = false
+  let list: EditEntry[]
+  let out: EditOutcome[]
   try {
-    const list = sentEntries(await make())
+    list = sentEntries(await make())
     if (!list.length) return []
-    const out = await via(list)
-    taken = true
-    // The queue took it: from now on a failure leaves the result unknown, never „not saved”.
-    if (state) state.afterSend = true
-    // A step of the stack of „Cofnij”: the entries it sent, as sent – only when every one of them is saved.
-    if (cap) {
-      cap.sent += list.length
-      if (list.some((_, i) => outcomeFate(out[i]) !== 'saved')) cap.failed = true
-      else cap.sends.push(list)
-    }
+    out = await via(list)
+  } catch (e) {
+    // Never reached the queue (its turn threw – a file not readable, the main process refused it before its queue): nothing written.
+    if (cap) cap.notSent = true
+    toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000)
+    return null
+  }
+  // The queue took it: what it answered stands – for the place, the stack and its step alike (T2840, T2846).
+  if (state) state.afterSend = true
+  // An answer that is not an outcome of each entry: what became of them is not known (T670) – never „saved”, never „not sent”.
+  if (!Array.isArray(out) || out.length !== list.length) {
+    if (cap) cap.failed = true
+    toast('Nie zapisano: odpowiedź zapisu jest niepełna – sprawdź, czy zmiana jest na miejscu.', 'error', 8000)
+    return null
+  }
+  // A step of the stack of „Cofnij”: the entries it sent, as sent – only when every one of them is saved.
+  if (cap) {
+    cap.sent += list.length
+    if (list.some((_, i) => outcomeFate(out[i]) !== 'saved')) cap.failed = true
+    else cap.sends.push(list)
+  }
+  try {
     await reloadData()
     const notice = editNotice(out)
     if (notice) toast(notice.text, notice.kind, 8000)
     // After the view is read again: the hint for an older version never holds the change back on the screen, nor the next edit.
     if (list.some((e, i) => treeEdit(e) && outcomeSaved(out[i]))) noteTreeChange()
-    return out
   } catch (e) {
-    // After the queue answered, what it answered stands (an error of the read after it – the view, the notice – changes nothing, T2840).
-    if (cap && !taken) cap.notSent = true
-    toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000)
-    return null
+    // What comes after the answer (the view read again, its notice) never makes a saved edit „not saved”: only noted.
+    console.warn('po zapisie:', e)
   }
+  return out
 }
 
 /** A save in its turn – one of the step of the stack that started it synchronously (`captureWrites`), if any. */

@@ -239,6 +239,7 @@ export async function applyCostScale(f: ScaleFrom, opts: ScaleOptions, label: st
 function undoOf(f: ScaleFrom, items: readonly ScaleItem[]): () => Promise<GroupAnswer> {
   let pending = [...items]
   let kept = 0
+  let savedAll = 0
   return async () => {
     const type = await snapshotType(f)
     if (type === undefined) throw new UndoNotDone()
@@ -254,12 +255,14 @@ function undoOf(f: ScaleFrom, items: readonly ScaleItem[]): () => Promise<GroupA
     }, f)
     if (!r) throw new UndoNotDone()
     kept += stayed
+    savedAll += r.saved.length
     if (type && r.saved.some((it) => relOf(it) === paths.settings)) await logEvents([{ k: 'day.snapshot', day: f.from, at: f.at!, dayType: type, reason: 'today' }])
     pending = r.unsaved
     if (pending.length) throw new UndoNotDone()
     // Saved after reading the day's snapshot: the stack's „Cofnięto” only by this word (N23, T2839).
     const words = kept ? scaleKeptText(kept) : undefined
-    return r.saved.length ? undoneWith(words) : words
+    // Only what the queue saved counts (a question is unsaved – the line stays); any of its tries (T2849).
+    return savedAll > 0 ? undoneWith(words) : words
   }
 }
 

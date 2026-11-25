@@ -31,7 +31,7 @@ import { PoolField } from './TreeCostDialog'
 /** „Cofnij” of the hiding: what it cannot do it says (the file is never overwritten); a question says nothing more – the banner asks. */
 async function undoHide(entry: EditEntry): Promise<typeof UNDO_KEPT | undefined> {
   const r = await undoTree(entry)
-  const again = { label: 'Cofnij', run: () => void undoHide(entry) }
+  const again = { label: 'Cofnij', run: () => undoHide(entry) }
   if (r === 'changed') toast('Ustawienie zmieniło się od schowania – zostaje, jak jest teraz.', 'info', 6000)
   else if (r === 'unreadable') toast('Nie da się teraz cofnąć schowania – ustawień nie można odczytać. Spróbuj za chwilę.', 'error', 10_000, again)
   else if (r === 'failed') toast('Nie cofnięto schowania – zapis się nie udał. Spróbuj jeszcze raz.', 'error', 10_000, again)

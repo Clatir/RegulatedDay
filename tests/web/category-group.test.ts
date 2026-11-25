@@ -107,6 +107,13 @@ afterEach(() => {
 })
 
 describe('changeTreeGroup – zapis (jedna edycja rd.json)', () => {
+  it('N23: „Cofnij” linii, które spotkało pytanie (zmiana z innego komputera), nie mówi stosowi „Cofnięto” (T2848)', async () => {
+    const done = await changeTreeGroup(SIX.map(categoryKey), { kind: 'costs', costs: { body: 2 } })
+    fake.conflict = true
+    expect(typeof (await done!.undo!())).not.toBe('symbol')
+    fake.conflict = false
+  })
+
   it('sześć podkategorii dostaje ciało 2 od jutra jednym zapisem; dziś bez zmiany; linia i „Cofnij” przywraca', async () => {
     const done = await changeTreeGroup(SIX.map(categoryKey), { kind: 'costs', costs: { body: 2 } })
     expect(done?.changes).toHaveLength(6)

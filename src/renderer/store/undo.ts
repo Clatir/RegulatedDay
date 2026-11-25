@@ -35,7 +35,7 @@ import {
   type UndoState
 } from '../lib/undoStack'
 import { useAllDayLines, dropAllDayLine } from './allDayLine'
-import { brokenRels, captureWrites, isSaved, recordsNow, trySaveWith, useData, writesStarted, type WriteCapture } from './data'
+import { BROKEN_FILE_TEXT, brokenRels, captureWrites, isSaved, recordsNow, trySaveWith, useData, writesStarted, type WriteCapture } from './data'
 import { clearGroupLine, useGroupLine, type GroupView } from './groupLine'
 import { closeToast, toast, UNDO_MS, useUi, type ToastAction } from './ui'
 import { clearWeekPush, useWeekPush } from './weekPush'
@@ -47,8 +47,8 @@ export const UNDO_CHANGED_TEXT = 'Nie cofnięto – od ponowienia to się zmieni
 /** A file or a log of the step cannot be read now: nothing is written, the step stays to be tried again. */
 export const STEP_UNREADABLE_TEXT = 'plik tej zmiany jest teraz nieczytelny. Spróbuj za chwilę.'
 
-/** What going back over the entries came to. */
-type Fate = 'done' | 'changed' | 'unreadable' | 'failed'
+/** What going back over the entries came to (`broken` – a file of it is broken: never written over, the change leaves the stack). */
+type Fate = 'done' | 'changed' | 'broken' | 'unreadable' | 'failed'
 
 /** The logical day of the window (empty – no folder open). */
 const todayNow = (): string => useData.getState().view?.today ?? ''
@@ -110,9 +110,10 @@ function goBack(e: UndoEntry, redo: boolean): Promise<Fate> {
       }
     }
     const rels = [...new Set(sends.flat().map((x) => x.rel))]
-    // A file the view has as broken (or not readable) now: never written over – the step leaves the stack with the word (T2837).
+    // A file the view has as broken: never written over – the step leaves the stack with the word (T2837, T2844); one not readable now is left
+    // out by `recordsNow` – `unreadable`, the change stays.
     if (brokenRels(rels).length) {
-      fate = 'changed'
+      fate = 'broken'
       return []
     }
     const back = stepBack(sends, await recordsNow(rels))
@@ -124,6 +125,7 @@ function goBack(e: UndoEntry, redo: boolean): Promise<Fate> {
   })
   return saved.then((out) => {
     if (fate === 'changed') toast(redo ? REDO_CHANGED_TEXT : UNDO_CHANGED_TEXT, 'info', 6000)
+    else if (fate === 'broken') toast(BROKEN_FILE_TEXT, 'error', 8000)
     else if (fate === 'unreadable') toast(`${redo ? 'Nie ponowiono' : 'Nie cofnięto'} – ${STEP_UNREADABLE_TEXT}`, 'error', 6000)
     else if (!isSaved(out)) return 'failed'
     return fate
@@ -133,6 +135,11 @@ function goBack(e: UndoEntry, redo: boolean): Promise<Fate> {
 /** Its message of the stack („Cofnięto · Ponów”, „Ponowiono · Cofnij”) goes when the change moves on. */
 function closeOffer(e: UndoEntry): void {
   if (e.toast != null) closeToast(e.toast)
+}
+
+/** The messages of an error with „Cofnij” of the change `id` (a try that could not read a file): they go when it is tried again or leaves (T2845). */
+function closeRetries(id: number): void {
+  for (const t of useUi.getState().toasts) if (t.kind === 'error' && t.undoId === id) closeToast(t.id)
 }
 
 let lastSaid: number | null = null
@@ -215,6 +222,7 @@ function begin(e: UndoEntry, job: () => Promise<void>): void {
  */
 async function undoStep(e: UndoEntry, byKey: boolean): Promise<void> {
   closeOffer(e)
+  closeRetries(e.id)
   const start = writesStarted()
   const gen = undoGeneration()
   const ep = epoch
@@ -235,14 +243,17 @@ async function undoStep(e: UndoEntry, byKey: boolean): Promise<void> {
   }
   if (ep !== epoch) return
   const sent = cap?.sent ?? 0
-  // An edit refused, met a question or its result unknown: off the stack, whatever the place answered (the banner asks, T2841).
-  if (cap?.failed) return
-  if (threw || !cap || cap.notSent || (e.undo ? answer === UNDO_KEPT : answer === 'unreadable')) {
+  const kept = !cap?.failed && (threw || !cap || cap.notSent || (e.undo ? answer === UNDO_KEPT : answer === 'unreadable'))
+  if (kept) {
     // Part of it written now: what a later undo writes is not all of the change – it is not done again.
     const redo = e.redo && sent === 0
     setStack((s) => putDone(s, { ...e, redo, toast: undefined }))
     return
   }
+  // Off the stack from here on: its messages of an error with „Cofnij” go with it.
+  closeRetries(e.id)
+  // An edit refused, met a question or its result unknown: off the stack, whatever the place answered (the banner asks, T2841).
+  if (!cap || cap.failed) return
   const own = sent > 0 && cap.sends.length > 0
   if (!own && answer !== UNDO_DONE) return
   const label = `Cofnięto: ${undoLabel(e.text)}`
@@ -272,6 +283,7 @@ async function undoStep(e: UndoEntry, byKey: boolean): Promise<void> {
  */
 async function redoStep(e: UndoEntry): Promise<void> {
   closeOffer(e)
+  closeRetries(e.id)
   const ep = epoch
   const run = captureWrites(() => goBack(e, true))
   const fate = await run.result

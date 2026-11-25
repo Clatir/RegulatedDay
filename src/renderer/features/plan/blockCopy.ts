@@ -100,7 +100,7 @@ async function undoCopy(undo: readonly CaseUndoFile[], ownerRel: string, files: 
     }
     back = true
     return null
-  }, (error) => (error === DAY_UNREADABLE ? { label: 'Cofnij', run: () => void undoCopy(undo, ownerRel, files) } : undefined))
+  }, (error) => (error === DAY_UNREADABLE ? { label: 'Cofnij', run: () => undoCopy(undo, ownerRel, files) } : undefined))
   // The day not readable now (its error offers „Cofnij” – the same change of the stack): the change stays for another try (N23).
   if (r.error === DAY_UNREADABLE) return UNDO_KEPT
   if (!r.saved || !back) return undefined

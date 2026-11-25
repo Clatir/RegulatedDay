@@ -124,7 +124,7 @@ export async function undoWithdraw(entry: EditEntry, change: SettingsChange, wor
     return problem || !now ? [] : [inverseEdit(entry, now, null)]
   }, state)
   const p = problem as typeof problem
-  if (p === 'unreadable') toast(`Nie da się teraz cofnąć ${words.of} – ustawień nie można odczytać. Spróbuj za chwilę.`, 'error', 10_000, { label: 'Cofnij', run: () => void undoWithdraw(entry, change, words) })
+  if (p === 'unreadable') toast(`Nie da się teraz cofnąć ${words.of} – ustawień nie można odczytać. Spróbuj za chwilę.`, 'error', 10_000, { label: 'Cofnij', run: () => undoWithdraw(entry, change, words) })
   else if (p === 'inForce') toast(`Nie cofnięto – data zmiany (${plDate(change.from)}) już nadeszła. ${words.again}`, 'info', 8000)
   else if (p === 'changed') toast(`Ustawienia zmieniły się od ${words.of} – zostają tak, jak są teraz.`, 'info', 6000)
   if (p === 'again') return 'back'

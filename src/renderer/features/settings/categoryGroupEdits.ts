@@ -181,7 +181,8 @@ function undoOf(f: TreeFrom, kind: TreeAction['kind'], changes: readonly TreeCha
     }
     // Saved after reading today: the stack's „Cofnięto” only by this word (N23, T2839).
     const words = keptAll.length ? treeKeptText(keptAll, restoredAll) : undefined
-    return restored.length ? undoneWith(words) : words
+    // Saved (not a question, not unknown – T2848), something taken back by any of its tries (T2849): „Cofnięto” of the stack.
+    return r.answer === true && restoredAll > 0 ? undoneWith(words) : words
   }
   return undo
 }

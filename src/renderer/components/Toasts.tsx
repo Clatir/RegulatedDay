@@ -10,10 +10,12 @@ import { cx } from './ui'
  * any other action – as it always was: the message goes, the action runs.
  */
 function pressToast(t: Toast): void {
-  // A step of the stack running: nothing (the button is off anyway).
-  if (useUndoLock.getState().busy) return
+  // A button of the stack's change off (a step runs, another folder): nothing – any other button works whatever runs (T2843).
+  if (undoOff(useUndoLock.getState(), t.undoId ?? t.action?.stack)) return
   if (t.undoId != null && runUndo(t.undoId)) return closeToast(t.id)
   closeToast(t.id)
+  // An error's „Cofnij” whose change the stack no longer has: only closed – it never runs the place's undo outside the stack (T2845).
+  if (t.kind === 'error' && t.action?.label === 'Cofnij') return
   void t.action?.run()
 }
 
