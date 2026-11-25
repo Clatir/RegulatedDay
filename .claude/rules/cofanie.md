@@ -17,7 +17,7 @@ paths:
   - "tests/web/ux19-undo.test.ts"
   - "tests/e2e/undo-stack.spec.ts"
 ---
-# Stos „Cofnij”, Ctrl+Z i Ctrl+Y (N23, D635–D639, T2810–T2816, T2818–T2822, T2824–T2833)
+# Stos „Cofnij”, Ctrl+Z i Ctrl+Y (N23, D635–D639, T2810–T2816, T2818–T2822, T2824–T2828, T2830–T2842)
 
 Źródło prawdy: specyfikacja „Konwencje interfejsu” – punkt „Stos Ctrl+Z i Ctrl+Y (N23)” (zastępuje „ostatnie widoczne „Cofnij”” z UX19, D565 P29).
 
@@ -25,7 +25,7 @@ paths:
 - `lib/undoStack.ts` – czysty stos i store okna `useUndoStack` (`done` – do cofnięcia, `undone` – do ponowienia): `pushChange` (nowa zmiana
   czyści `undone`, `UNDO_MAX` 20), `takeDone` / `takeUndone`, `putDone` (po nieudanym – na miejsce po `at`), `putUndone`, `putRedone`, `undoLabel`
   (do pierwszego „ · ”), `entryBack` (odwrotność jednego wysłanego wpisu; undefined – konflikt), `stepBack` (zapisy kroku od ostatniego, w zapisie
-  wpisy od ostatniego, właściciele `after` pierwsi), `registerUndo` (podbija `undoGeneration`), `UNDO_KEPT`, `UNDO_DONE`, `undoRunning`;
+  wpisy od ostatniego, każdy po swoich właścicielach `after` – `backOrder`), `registerUndo` (podbija `undoGeneration`), `UNDO_KEPT`, `UNDO_DONE`, `undoRunning`;
   blokada `useUndoLock` (`busy` – krok trwa, `since` – pierwsze id otwartego folderu), `useUndoOff(id)` dla przycisków.
 - `store/undo.ts` – `undoLast` / `redoLast` (klawisze), `runUndo(id)` (przycisk; true – zrobione albo nic do zrobienia; false – stos go nie ma,
   przycisk robi swoje jak dawniej), `runRedo(id)`, `canUndo` / `canRedo`, `clearUndo` (inny `view.folder`: epoka +1, stos, dymki i linie okna
@@ -33,8 +33,9 @@ paths:
   krok startuje od razu (synchronicznie jak klik), bez kolejki.
 - `store/data.ts` – `captureWrites(fn)`: zapisy (`trySaveWith`, `trySaveEdits`) **rozpoczęte synchronicznie** w `fn` należą do kroku – `send`
   zapamiętuje ich listy wpisów tak, jak poszły (`sends`, z `after`), tylko gdy wszystkie zapisane; nic nie czyta. `notSent` (zapis nie doszedł do
-  kolejki – zostaje), `failed` (odmowa, pytanie, wynik nieznany – schodzi, T2827). `writesStarted()` liczy zapisy okna (`inTurn`, `logEvents`).
-  `recordsNow` (dni z `dayFiles`, reszta z widoku; rekord z `view.problems` – nieczytelny, nigdy „brak”) – pliki w turze ponowienia.
+  kolejki – zostaje), `failed` (odmowa, pytanie, wynik nieznany – schodzi zawsze, także gdy miejsce rzuciło, T2827, T2841; błąd po odpowiedzi
+  kolejki nic nie zmienia, T2840). `writesStarted()` liczy zapisy okna. `recordsNow` (dni z `dayFiles`, reszta z widoku; rekord z `view.problems`
+  i załącznik przy `attachmentsUnread` – nieczytelne, nigdy „brak”) – pliki w turze ponowienia; `brokenRels` – plik z problemem = konflikt (T2837).
 - `lib/undoKey.ts` – litera układu (`e.key`, QWERTZ), `code` tylko bez liter łacińskich; nie w polu (`isEditable`), nie przy `modalOpen()`;
   pusty stos – klawisz zostaje przeglądarce; przytrzymany – jeden krok.
 
@@ -44,11 +45,13 @@ paths:
   kroku to ta zmiana (`undoRunning`) – miejsce zwraca `UNDO_KEPT`; klik w niego zamyka go i zaczyna krok.
 - Linie: `showGroupLine(view, { text, undo, redo })` (po zniknięciu linii – jej `undo` z tymi samymi komunikatami), `showWeekLine`, `showAllDayChange`,
   linia szablonu – `registerUndo` w `TemplatesPage.saveChange` (ze stosu `undoTemplatePush`: tylko gdy szablon jak po zmianie, inaczej
-  `TEMPLATE_CHANGED_TEXT`, D638); „Skopiuj tydzień do…” (N16) – `tell(…, 'week')` z `redo` (`undoDayEdits`).
+  `TEMPLATE_CHANGED_TEXT`; szablon z problemem widoku – `TEMPLATE_UNREADABLE_TEXT` z „Cofnij” i `UNDO_KEPT`, D638, T2842); „Skopiuj tydzień do…”
+  (N16) – `tell(…, 'week')` z `redo` (`undoDayEdits`). Odpowiedź cofnięcia linii – `GroupAnswer` (słowa, `UNDO_DONE` albo `undoneWith(słowa)`).
 - Cofnięcie działa bez ekranu: zamknięcie trzyma dane zmiany, nie stan komponentu. Część na później (dni nieczytelne) – `UNDO_KEPT`: zostaje
-  (bez ponawiania, gdy coś już zapisano); tak samo `notSent` i dzień nieczytelny spraw (`undoCaseStep`, kopia bloku).
-- „Cofnięto” tylko przy znanym sukcesie (T2826): własne zapisy kroku, wszystkie zapisane, albo `UNDO_DONE` miejsca, które pisze po `await`
-  (kopia Ctrl bloku i grupy) – wtedy bez „Ponów”. Inaczej `sent === 0` = nie cofnięto (bez dymku stosu, miejsce mówi samo).
+  (bez ponawiania, gdy coś już zapisano); tak samo `notSent` i dzień nieczytelny spraw (`undoCaseStep`; kopia bloku – dymek błędu z „Cofnij”:
+  `change(make, retryOf)`).
+- „Cofnięto” tylko przy znanym sukcesie (T2826): własne zapisy kroku, wszystkie zapisane, albo `UNDO_DONE` miejsca, które pisze po `await` albo
+  przez proces główny (kopia Ctrl bloku i grupy – także częściowa, „Przelicz koszty”, drzewo kategorii, „Zastosuj” z faktami; T2839) – bez „Ponów”. Inaczej `sent === 0` = nie cofnięto (bez dymku stosu, miejsce mówi samo).
 - Przycisk „Cofnij” woła `runUndo(undoId)`, a gdy stos go nie ma – swój dawny kod. Klik nie pokazuje „Cofnięto” (widać zmianę), Ctrl+Z – tak.
 
 ## Ponawianie
@@ -57,7 +60,7 @@ paths:
   drzewo kategorii – nie). Krok i tak sprawdza: zapis spoza kroku (`writesStarted`), nowa zmiana w trakcie (`undoGeneration`). `GroupDone.redo` –
   zmiany grupowe (usunięcie z zakończonym biegiem, „Odwołaj”, „Zaparkuj” – nie).
 - Ponowienie i ponowne cofnięcie = `goBack(entry)`: ten sam dzień logiczny (`today`), te same logi dni kroku do dziś (`logs` – liczba zdarzeń
-  faktów timera: nie `isPassive` i nie `block.fg`, T2828; log nieczytelny po kroku – `unknown`, następny krok „nieczytelny”, aż się da, T2829),
+  faktów timera: nie `isPassive` i nie `block.fg`, T2828; log nieczytelny po kroku – bez „Ponów” i bez ponawiania, T2835),
   potem `stepBack` na `recordsNow` – jeden zapis albo nic (konflikt – `REDO_CHANGED_TEXT` / `UNDO_CHANGED_TEXT`, schodzi; nieczytelny – zostaje).
   Po kroku jego `sends` są drogą następnego. Krok z innej epoki folderu nic nie kładzie na stos.
 

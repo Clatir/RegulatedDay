@@ -192,6 +192,12 @@ export function captureWrites<T>(fn: () => T): { result: T; capture: WriteCaptur
   }
 }
 
+/** The records of `rels` the view has among its problems (broken, or not readable now): never written over by a step of the stack (T2837). */
+export function brokenRels(rels: readonly string[]): string[] {
+  const problems = useData.getState().view?.problems ?? []
+  return rels.filter((rel) => problems.some((p) => p.startsWith(`${rel}:`)))
+}
+
 /**
  * The records of `rels` as the window has them now (the files with the queued edits over them): days from `dayFiles`, the rest from the
  * view. A file missing from the answer cannot be read now (never „no file” – that is null).
@@ -199,12 +205,15 @@ export function captureWrites<T>(fn: () => T): { result: T; capture: WriteCaptur
 export async function recordsNow(rels: readonly string[]): Promise<Map<string, RawRecord | null>> {
   const out = new Map<string, RawRecord | null>()
   const days = new Map<string, string>()
-  // A record the view has as not readable now (or broken) is not „no file” (rd.json then is null in the view, T2831).
-  const problems = useData.getState().view?.problems ?? []
+  // A record the view has as not readable now (or broken) is not „no file” (rd.json then is null in the view, T2831; `brokenRels`); nor is an
+  // attachment while the list of attachments cannot be read (T2838).
+  const view = useData.getState().view
+  const broken = new Set(brokenRels(rels))
   for (const rel of rels) {
     const c = classify(rel)
     if (c?.kind === 'day' && c.date) days.set(c.date, rel)
-    else if (!problems.some((p) => p.startsWith(`${rel}:`))) out.set(rel, rawRecord(rel))
+    else if (broken.has(rel) || (view?.attachmentsUnread && c?.kind === 'attachment')) continue
+    else out.set(rel, rawRecord(rel))
   }
   if (days.size) {
     const files = await readDayFiles([...days.keys()])
@@ -335,10 +344,8 @@ async function send(
     if (list.some((e, i) => treeEdit(e) && outcomeSaved(out[i]))) noteTreeChange()
     return out
   } catch (e) {
-    if (cap) {
-      if (taken) cap.failed = true
-      else cap.notSent = true
-    }
+    // After the queue answered, what it answered stands (an error of the read after it – the view, the notice – changes nothing, T2840).
+    if (cap && !taken) cap.notSent = true
     toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000)
     return null
   }

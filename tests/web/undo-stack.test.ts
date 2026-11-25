@@ -112,6 +112,23 @@ describe('entryBack i stepBack – powrót po wysłanych wpisach, tylko gdy plik
     expect(stepBack(sends, new Map([...files, [rel, day({ dayType: 'zwykly' })]]))).toBe('changed')
   })
 
+  it('stepBack: łańcuch właścicieli (dzień → zadanie → następne zadanie) – każdy wpis po swoich właścicielach (T2836)', () => {
+    const task = 'requests/z1.json'
+    const next = 'requests/z2.json'
+    const chain: EditEntry[][] = [[set(rel, 'zwykly', 'wolne'), { ...set(task, 'a', 'b', 'title'), after: [0] }, { ...set(next, 'a', 'b', 'title'), after: [1] }]]
+    const files = new Map<string, RawRecord | null>([
+      [rel, day({ dayType: 'wolne' })],
+      [task, { id: 'z1', title: 'b' }],
+      [next, { id: 'z2', title: 'b' }]
+    ])
+    const back = stepBack(chain, files) as EditEntry[]
+    expect(back.map((e) => [e.rel, e.after])).toEqual([
+      [rel, undefined],
+      [task, [0]],
+      [next, [1]]
+    ])
+  })
+
   it('stepBack: dwa wpisy jednego pliku w jednym zapisie – od ostatniego do pierwszego (T2830), właściciel dalej pierwszy', () => {
     const same: EditEntry[][] = [[set(rel, 'zwykly', 'wolne'), set(rel, 'wolne', 'regeneracyjny', 'dayType')]]
     const back = stepBack(same, new Map([[rel, day({ dayType: 'regeneracyjny' })]])) as EditEntry[]

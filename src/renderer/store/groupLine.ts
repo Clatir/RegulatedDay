@@ -18,10 +18,23 @@ import { toast } from './ui'
 export type GroupView = 'today' | 'template' | 'week' | 'cases' | 'calendar' | 'settings'
 
 /**
- * Takes the change back; what it returns (if anything) is said in the window's corner – e.g. „2 bloki zmienione od tego czasu – zostały”;
- * `UNDO_DONE` – taken back by writes after an `await` (the stack's message „Cofnięto” may say so, N23).
+ * What an undo of a line answers: words to say in the window's corner (e.g. „2 bloki zmienione od tego czasu – zostały”); `UNDO_DONE` – taken
+ * back by writes after an `await` or of the main process (the stack's message „Cofnięto” may say so, N23, T2839); both – `{ text, done }`.
  */
-export type GroupUndo = () => string | void | typeof UNDO_DONE | Promise<string | void | typeof UNDO_DONE>
+export type GroupAnswer = string | void | typeof UNDO_DONE | { text: string; done: typeof UNDO_DONE }
+
+/** Takes the change back (`GroupAnswer`). */
+export type GroupUndo = () => GroupAnswer | Promise<GroupAnswer>
+
+/** The answer of an undo that took (some of) its change back by writes of its own: `UNDO_DONE`, with its words if any. */
+export const undoneWith = (text: string | undefined): GroupAnswer => (text ? { text, done: UNDO_DONE } : UNDO_DONE)
+
+/** The words of an answer to say, and whether it says `UNDO_DONE`. */
+function answerOf(a: GroupAnswer): { text: string | null; done: boolean } {
+  if (a === UNDO_DONE) return { text: null, done: true }
+  if (typeof a === 'object' && a) return { text: a.text, done: true }
+  return { text: a || null, done: false }
+}
 
 export interface GroupLineState {
   /** Which line it is (a newer one is another). */
@@ -96,16 +109,16 @@ async function undoGroupChange(view: GroupView, which: number, undo: GroupUndo):
     const done = await undoGroupLine(view)
     return done === false ? UNDO_KEPT : done === UNDO_DONE ? UNDO_DONE : undefined
   }
-  let message: string | void | typeof UNDO_DONE
+  let message: GroupAnswer
   try {
     message = await undo()
   } catch (e) {
     if (!(e instanceof UndoNotDone)) toast(UNDO_FAILED_TEXT, 'error')
     return UNDO_KEPT
   }
-  if (message === UNDO_DONE) return UNDO_DONE
-  if (message) toast(message)
-  return undefined
+  const a = answerOf(message)
+  if (a.text) toast(a.text)
+  return a.done ? UNDO_DONE : undefined
 }
 
 /**
@@ -144,7 +157,7 @@ export async function undoGroupLine(view: GroupView): Promise<boolean | typeof U
   const set = (undoing: boolean) =>
     useGroupLine.setState((s) => (s.lines[view]?.seq === line.seq ? { lines: { ...s.lines, [view]: { ...s.lines[view]!, undoing } } } : s))
   set(true)
-  let message: string | void | typeof UNDO_DONE
+  let message: GroupAnswer
   try {
     message = await line.undo()
   } catch (e) {
@@ -159,7 +172,7 @@ export async function undoGroupLine(view: GroupView): Promise<boolean | typeof U
     return false
   }
   clearGroupLine(view, line.seq)
-  if (message === UNDO_DONE) return UNDO_DONE
-  if (message) toast(message)
-  return true
+  const a = answerOf(message)
+  if (a.text) toast(a.text)
+  return a.done ? UNDO_DONE : true
 }

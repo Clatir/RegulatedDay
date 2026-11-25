@@ -95,7 +95,8 @@ describe('„Przelicz koszty ×2” na folderze danych (D566, D567)', () => {
     expect([tplCosts(first), tplCosts(tomorrow)]).toEqual([c(1, 1, 0, 0), c(2, 2, 0, 0)])
     expect(useGroupLine.getState().lines.settings?.text).toMatch(/^Przeliczono \d+ kosztów ×2$/)
 
-    expect(await done!.undo!()).toBeUndefined()
+    // Saved after reading the day's snapshot: `UNDO_DONE` – the stack's „Cofnięto” (N23, T2839).
+    expect(typeof (await done!.undo!())).toBe('symbol')
     expect(edits).toHaveLength(2)
     const back = lastChange()
     expect([back.from, back.at, back.patch.categories?.analiza?.costs]).toEqual([tomorrow, null, c(3, 1, 1, 0)])
@@ -123,7 +124,7 @@ describe('„Przelicz koszty ×2” na folderze danych (D566, D567)', () => {
     const done = await applyCostScale({ from: tomorrow, at: null }, { ...ALL, scope: ['routines', 'blocks'] }, '×2')
     expect(edits).toHaveLength(1)
     await updateRecord(paths.record('routine', 'r1'), (raw) => ({ ...raw, costs: c(-1, 0, 0, 0) }))
-    expect(await done!.undo!()).toBe('Cofnięto · 1 koszt zmieniony w międzyczasie – został')
+    expect(await done!.undo!()).toMatchObject({ text: 'Cofnięto · 1 koszt zmieniony w międzyczasie – został' })
     expect(read(paths.record('routine', 'r1')).costs).toEqual(c(-1, 0, 0, 0))
     expect(dayCosts(future, 'fut')).toEqual(c(60, 0, 0, 0))
   })

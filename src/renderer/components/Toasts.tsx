@@ -10,8 +10,10 @@ import { cx } from './ui'
  * any other action – as it always was: the message goes, the action runs.
  */
 function pressToast(t: Toast): void {
+  // A step of the stack running: nothing (the button is off anyway).
+  if (useUndoLock.getState().busy) return
+  if (t.undoId != null && runUndo(t.undoId)) return closeToast(t.id)
   closeToast(t.id)
-  if (t.undoId != null && runUndo(t.undoId)) return
   void t.action?.run()
 }
 

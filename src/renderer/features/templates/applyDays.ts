@@ -24,7 +24,7 @@ import { addDays } from '@shared/time/zone'
 import { BROKEN_FILE_TEXT, editOf, outcomeFate, readDayFiles, trySaveWith, useData, type EditSender, type SendState } from '../../store/data'
 import { plannedDay } from '../../store/day'
 import type { DayEdit } from '../../store/dayUndo'
-import { showGroupLine, UndoNotDone, type GroupView } from '../../store/groupLine'
+import { showGroupLine, UndoNotDone, undoneWith, type GroupAnswer, type GroupView } from '../../store/groupLine'
 import { toast } from '../../store/ui'
 import { undoDayEdits } from '../calendar/dayGroup'
 
@@ -373,7 +373,7 @@ export function nothingRevokedText(d: DaysDone): string {
  * waits for its answer (never sent twice – the answer decides), nothing was to be done, or the result is unknown after the send. False –
  * nothing was written for good (refused, a change not saved and taken back whole, or not sent): the window stays for another try.
  */
-export function tell(d: DaysDone | null, line: (d: DaysDone) => string, why: (d: DaysDone) => string, undo?: (d: DaysDone) => Promise<string | void>, view: GroupView = 'template'): boolean {
+export function tell(d: DaysDone | null, line: (d: DaysDone) => string, why: (d: DaysDone) => string, undo?: (d: DaysDone) => Promise<GroupAnswer>, view: GroupView = 'template'): boolean {
   if (!d) return false
   if (d.unknown) return true
   if (!d.days) {
@@ -418,7 +418,7 @@ export function keepBlocks(inverse: EditEntry, now: RawRecord | null, keep: read
  * a day whose change still waits for the folder – its entry taken out of the queue (D552). A day changed since stays as it is, blocks and
  * facts. A day whose inverse did not go in (`notUndone`) stays in the line for another „Cofnij”; what was taken back leaves it.
  */
-async function undoApplied(d: DaysDone): Promise<string | void> {
+async function undoApplied(d: DaysDone): Promise<GroupAnswer> {
   if (!d.facts.length) return undoDayEdits(d.edits)
   const fail = (why: string): never => {
     toast(`Nie cofnięto: ${why}`, 'error', 6000)
@@ -496,7 +496,9 @@ async function undoApplied(d: DaysDone): Promise<string | void> {
     toast([`${[...again].map(plDate).join(', ')}: nie cofnięto (plik zajęty albo zmieniony na innym komputerze) – „Cofnij” spróbuje jeszcze raz`, ...words].join(' · '), 'error', 10000)
     throw new UndoNotDone()
   }
-  return words.length ? words.join(' · ') : undefined
+  // Taken back by the main process (the facts with the files): the stack's „Cofnięto” only by this word (N23, T2839).
+  const said = words.length ? words.join(' · ') : undefined
+  return r?.ok && r.undone.length ? undoneWith(said) : said
 }
 
 /** What the closed days' points became, when not „przeliczono” (T1961): counted at a later check, or not at all – said as it is. */

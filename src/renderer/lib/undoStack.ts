@@ -49,8 +49,6 @@ export interface UndoEntry {
   sends?: EditEntry[][]
   /** The logs of the step's days up to today as the step left them (their events counted) – a later step that finds one changed writes nothing. */
   logs?: Record<string, string>
-  /** The days whose log could not be read when the step ended: a later step writes nothing until it can read them (T2829). */
-  unknown?: string[]
   /** The logical day the step ended in: a later step on another day writes nothing (a date may have passed – a planned change in force, a day gone by). */
   today?: string
   /** The message of the stack that offers this change's next step (its „Ponów” / „Cofnij”): it goes when the change moves on. */
@@ -146,6 +144,25 @@ export function entryBack(e: EditEntry, now: RawRecord | null): EditEntry | null
 }
 
 /**
+ * The order the entries of one save go back in: from the last to the first, but each never before the entries it goes with (`after`) –
+ * a topological order of the reversed list (an entry whose owners are not placed yet waits; a place outside the list does not hold it).
+ */
+export function backOrder(list: readonly EditEntry[]): number[] {
+  const left = list.map((_, i) => i).reverse()
+  const placed = new Set<number>()
+  const out: number[] = []
+  while (left.length) {
+    const k = left.findIndex((i) => (list[i]!.after ?? []).every((o) => placed.has(o) || o < 0 || o >= list.length || o === i))
+    // A cycle cannot be sent (`after` points only back); should one come, the rest go in the reversed order.
+    const at = k < 0 ? 0 : k
+    const [i] = left.splice(at, 1)
+    placed.add(i!)
+    out.push(i!)
+  }
+  return out
+}
+
+/**
  * A step taken back: the saves of `sends` from the last to the first, the entries of each in their order with their places `after` (an owner
  * first – a question about it holds the entries that go with it, as in the save itself: a move between days, attachments with their block –
  * T923, T953); `files` – the step's files as they are now (absent – not readable now). Every entry stands or nothing is written: `changed`,
@@ -156,10 +173,9 @@ export function stepBack(sends: ReadonlyArray<readonly EditEntry[]>, files: Read
   const out: Array<EditEntry | null> = []
   for (const list of [...sends].reverse()) {
     const start = out.length
-    // Within one save from its last entry to its first (two entries of one file go back in the opposite order, T2830), owners still first.
-    const owners = new Set(list.flatMap((e) => e.after ?? []))
-    const order = list.map((_, i) => i).reverse()
-    const ranked = [...order.filter((i) => owners.has(i)), ...order.filter((i) => !owners.has(i))]
+    // Within one save from its last entry to its first (two entries of one file go back in the opposite order, T2830), each after the entries it
+    // goes with (`after` – a chain: a day, its task, the task that follows it; T2836).
+    const ranked = backOrder(list)
     const place = new Map(ranked.map((i, k) => [i, start + k]))
     for (const i of ranked) {
       const e = list[i]!

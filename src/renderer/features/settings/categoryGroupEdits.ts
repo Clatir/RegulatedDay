@@ -10,7 +10,7 @@ import { treeGroupStep, treeGroupUndo, treeItemOf, treeKeptText, treeLineText, t
 import type { DayTypeId } from '@shared/model/settings'
 import { logicalDayOf } from '@shared/time/day'
 import { editOf, logEvents, rawRecord, saveAnswer, trySaveWith, useData, type SendState } from '../../store/data'
-import { retextGroupLine, showGroupLine, UndoNotDone } from '../../store/groupLine'
+import { retextGroupLine, showGroupLine, UndoNotDone, undoneWith, type GroupAnswer } from '../../store/groupLine'
 import { toast } from '../../store/ui'
 import { SETTINGS_UNREADABLE_TEXT } from './calendarEdits'
 import { changeFrom, TODAY_UNREAD_TEXT, todayTypeNow, withSettingsChange } from './settingsStore'
@@ -25,7 +25,7 @@ export interface TreeFrom {
 export interface TreeDone {
   changes: TreeChange[]
   skipped: string[]
-  undo: (() => Promise<string | void>) | null
+  undo: (() => Promise<GroupAnswer>) | null
 }
 
 /** Today for a subcategory whose addition is still to come: the later of the view's day and the logical day of the clock (as „Wycofaj”). */
@@ -143,11 +143,11 @@ export async function changeTreeGroup(keys: readonly string[], a: TreeAction, f?
  * unreadable now, the save refused or today unreadable for the dated part („od dziś”) – the line stays for another try with only what is left
  * (`UndoNotDone`); a question – the banner asks, the line goes.
  */
-function undoOf(f: TreeFrom, kind: TreeAction['kind'], changes: readonly TreeChange[]): () => Promise<string | void> {
+function undoOf(f: TreeFrom, kind: TreeAction['kind'], changes: readonly TreeChange[]): () => Promise<GroupAnswer> {
   let pending = [...changes]
   let keptAll: TreeChange[] = []
   let restoredAll = 0
-  const undo = async (): Promise<string | void> => {
+  const undo = async (): Promise<GroupAnswer> => {
     const day = await todayFor(f, pending.some((c) => c.dated))
     const now = day.blocked ? pending.filter((c) => !c.dated) : pending
     const waiting = day.blocked ? pending.filter((c) => c.dated) : []
@@ -179,7 +179,9 @@ function undoOf(f: TreeFrom, kind: TreeAction['kind'], changes: readonly TreeCha
       toast(TREE_UNDO_TODAY_TEXT, 'error', 10_000)
       throw new UndoNotDone()
     }
-    return keptAll.length ? treeKeptText(keptAll, restoredAll) : undefined
+    // Saved after reading today: the stack's „Cofnięto” only by this word (N23, T2839).
+    const words = keptAll.length ? treeKeptText(keptAll, restoredAll) : undefined
+    return restored.length ? undoneWith(words) : words
   }
   return undo
 }

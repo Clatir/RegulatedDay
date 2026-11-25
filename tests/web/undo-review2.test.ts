@@ -168,17 +168,16 @@ describe('N23 – przegląd, runda 2', () => {
     expect(said()).toContain(REDO_CHANGED_TEXT)
   })
 
-  it('log nieczytelny po cofnięciu: zmiana zostaje, Ctrl+Y mówi „nieczytelny”, dopóki logu nie da się odczytać', async () => {
+  it('log nieczytelny po cofnięciu: cofnięte, dymek „Cofnięto” bez „Ponów”, zmiana nie trafia do ponawiania (T2835)', async () => {
     change({ dayType: 'wolne' }, 'Typ dnia: Wolne')
+    expire()
     logsFail = true
     await undo()
     expect(day().dayType).toBe('zwykly')
-    expect((await redo()).defaultPrevented).toBe(true)
-    expect(day().dayType).toBe('zwykly')
-    expect(said().some((t) => t.includes('nieczytelny'))).toBe(true)
+    expect(said()).toEqual(['Cofnięto: Typ dnia: Wolne'])
     logsFail = false
-    await redo()
-    expect(day().dayType).toBe('wolne')
+    expect((await redo()).defaultPrevented).toBe(false)
+    expect(day().dayType).toBe('zwykly')
   })
 
   it('dymek błędu z „Cofnij” w trakcie kroku należy do tej zmiany i znika, gdy jego przycisk zaczyna krok', async () => {

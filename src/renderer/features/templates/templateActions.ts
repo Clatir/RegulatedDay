@@ -18,7 +18,8 @@ import { settingsOn, type SettingsChange } from '@shared/model/settings'
 import { logicalDayOf } from '@shared/time/day'
 import { addDays, weekday } from '@shared/time/zone'
 import { deepEqual, sameContentAs } from '@shared/data/merge'
-import { editNotice, editOf, isSaved, rawRecord, saveAnswer, tryUpdateRecord, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
+import { UNDO_KEPT } from '../../lib/undoStack'
+import { brokenRels, editNotice, editOf, isSaved, rawRecord, saveAnswer, tryUpdateRecord, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
 import { toast, undoToast } from '../../store/ui'
 
 /** The first day a template still makes (today is made from it already). */
@@ -179,6 +180,37 @@ function needless(v: TemplateVersion, before: TemplateVersion | undefined): bool
   return deepEqual(bodyOf(v), before ? bodyOf(before) : { blocks: [], budgetMin: null, maxMin: null, sessionsMoved: null })
 }
 
+/** The words of a „Cofnij” of the line „Przesunięto N bloków” that came after the template changed or went (D638, N23). */
+export const TEMPLATE_CHANGED_TEXT = 'Szablon zmienił się od tej zmiany – zostaje tak, jak jest.'
+/** The words of a „Cofnij” of that line while the template cannot be read now (broken, not readable): it is tried again (T2842). */
+export const TEMPLATE_UNREADABLE_TEXT = 'Nie cofnięto – szablonu nie da się teraz odczytać. Spróbuj za chwilę.'
+
+/**
+ * „Cofnij” of the template's line „Przesunięto N bloków” from the window's stack (D367, D372, D638): the template as before the push – written
+ * only while the template stands as the push left it (what the line itself is shown by: the same template from `after`); removed or changed
+ * since – nothing written, the message says so; not readable now (the view's problems) – nothing written, the error offers „Cofnij” again
+ * (the same change of the stack) and the change stays (`UNDO_KEPT`). The line's own button (shown only then) does what it always did. The save
+ * starts at once (N23).
+ */
+export async function undoTemplatePush(rel: string, made: { before: RawRecord; after: RawRecord }): Promise<typeof UNDO_KEPT | undefined> {
+  let fate: 'ok' | 'changed' | 'unreadable' = 'ok'
+  const out = await trySaveWith(() => {
+    const now = rawRecord(rel)
+    if (brokenRels([rel]).length) fate = 'unreadable'
+    else {
+      const t = now ? templateFrom(now) : null
+      fate = t == null || !deepEqual(t, templateFrom(made.after)) ? 'changed' : 'ok'
+    }
+    return fate === 'ok' ? [editOf(rel, made.after, made.before)] : []
+  })
+  if (!out) return undefined
+  const verdict = fate as 'ok' | 'changed' | 'unreadable'
+  if (verdict === 'changed') toast(TEMPLATE_CHANGED_TEXT, 'info', 6000)
+  if (verdict !== 'unreadable') return undefined
+  toast(TEMPLATE_UNREADABLE_TEXT, 'error', 10_000, { label: 'Cofnij', run: () => void undoTemplatePush(rel, made) })
+  return UNDO_KEPT
+}
+
 /**
  * „Cofnij” of „Dodano blok” (D563 P2) – the inverse of the add (`made`: the template's record before it and right after it, as the page made it).
  * The template as it still stands as the add left it (`sameContentAs`: the main process stamps `updatedAt` and `updatedBy` on what it writes):
@@ -189,25 +221,6 @@ function needless(v: TemplateVersion, before: TemplateVersion | undefined): bool
  * template without a version makes no day). A version that did not lose the block is left as it is. A block gone already says there is nothing to
  * take back, a record that cannot be read – that; a question (the queue's notice) or a refusal that the save said itself – nothing more.
  */
-/** The words of a „Cofnij” of the line „Przesunięto N bloków” that came after the template changed (D638, N23). */
-export const TEMPLATE_CHANGED_TEXT = 'Szablon zmienił się od tej zmiany – zostaje tak, jak jest.'
-
-/**
- * „Cofnij” of the template's line „Przesunięto N bloków” from the window's stack (D367, D372, D638): the template as before the push – written
- * only while the template stands as the push left it (what the line itself is shown by: the same template from `after`); changed since –
- * nothing written, the message says so. The line's own button (shown only then) does what it always did. The save starts at once (N23).
- */
-export async function undoTemplatePush(rel: string, made: { before: RawRecord; after: RawRecord }): Promise<void> {
-  let changed = false
-  const out = await trySaveWith(() => {
-    const now = rawRecord(rel)
-    const t = now ? templateFrom(now) : null
-    changed = t == null || !deepEqual(t, templateFrom(made.after))
-    return changed ? [] : [editOf(rel, made.after, made.before)]
-  })
-  if (out && changed) toast(TEMPLATE_CHANGED_TEXT, 'info', 6000)
-}
-
 export async function undoAddedBlock(templateId: string, blockId: string, made: { before: RawRecord; after: RawRecord }): Promise<void> {
   const rel = paths.record('template', templateId)
   const state: SendState = { afterSend: false }

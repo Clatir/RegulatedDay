@@ -43,31 +43,44 @@ test('Dziś (N23): trzy usunięcia cofnięte po kolei Ctrl+Z, dwa ponowione Ctrl
       await expect(page.getByTestId('block-k3')).toBeVisible({ timeout: 30_000 })
       // Three changes, each with its own „Cofnij”.
       const left = [['k2', 'k3'], ['k3'], []]
+      const names = ['Pierwszy', 'Drugi', 'Trzeci']
       for (const [i, id] of ['k1', 'k2', 'k3'].entries()) {
         await page.getByTestId(`block-${id}`).click()
         await page.getByTestId('block-remove').click()
         await expect.poll(file, { timeout: 15_000 }).toEqual(left[i])
+        // The change is on the stack once its message is shown (the file is written a moment before the window hears the answer).
+        await expect(page.locator('[role="status"]', { hasText: `Usunięty: ${names[i]}` })).toBeVisible({ timeout: 15_000 })
       }
-      // Back one after another: the newest first.
+      // Back one after another: the newest first. One step at a time – the next key only once the step said what it did (its message, its
+      // button no longer off): a key pressed while a step runs does nothing (T2825).
+      const said = async (text: string) => {
+        const msg = page.locator('[role="status"]', { hasText: text })
+        await expect(msg).toBeVisible({ timeout: 15_000 })
+        await expect(msg.getByTestId('toast-action')).toBeEnabled()
+      }
       await key('Control+KeyZ')
       await expect.poll(file, { timeout: 15_000 }).toEqual(['k3'])
-      await expect(page.getByText('Cofnięto: Usunięty: Trzeci')).toBeVisible()
+      await said('Cofnięto: Usunięty: Trzeci')
       await key('Control+KeyZ')
       await expect.poll(file, { timeout: 15_000 }).toEqual(['k2', 'k3'])
+      await said('Cofnięto: Usunięty: Drugi')
       await key('Control+KeyZ')
       await expect.poll(file, { timeout: 15_000 }).toEqual(['k1', 'k2', 'k3'])
+      await said('Cofnięto: Usunięty: Pierwszy')
       await expect(page.getByTestId('toast-action')).toHaveText('Ponów')
       // Done again: the one taken back last first.
       await key('Control+KeyY')
       await expect.poll(file, { timeout: 15_000 }).toEqual(['k2', 'k3'])
-      await expect(page.getByText('Ponowiono: Usunięty: Pierwszy')).toBeVisible()
+      await said('Ponowiono: Usunięty: Pierwszy')
       await key('Control+Shift+KeyZ')
       await expect.poll(file, { timeout: 15_000 }).toEqual(['k3'])
+      await said('Ponowiono: Usunięty: Drugi')
       await expect(page.getByTestId('block-k2')).toHaveCount(0)
 
       // The redo taken back again (Ctrl+Z), then the block changed in the panel: the next Ctrl+Y finds it changed and writes nothing.
       await key('Control+KeyZ')
       await expect.poll(file, { timeout: 15_000 }).toEqual(['k2', 'k3'])
+      await said('Cofnięto: Usunięty: Drugi')
       await page.getByTestId('block-k2').click()
       await page.getByTestId('block-name').fill('Drugi zmieniony')
       await page.getByTestId('block-name').press('Enter')

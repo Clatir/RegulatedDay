@@ -35,7 +35,7 @@ import {
   type UndoState
 } from '../lib/undoStack'
 import { useAllDayLines, dropAllDayLine } from './allDayLine'
-import { captureWrites, isSaved, recordsNow, trySaveWith, useData, writesStarted, type WriteCapture } from './data'
+import { brokenRels, captureWrites, isSaved, recordsNow, trySaveWith, useData, writesStarted, type WriteCapture } from './data'
 import { clearGroupLine, useGroupLine, type GroupView } from './groupLine'
 import { closeToast, toast, UNDO_MS, useUi, type ToastAction } from './ui'
 import { clearWeekPush, useWeekPush } from './weekPush'
@@ -71,9 +71,9 @@ async function logSign(date: string): Promise<string | null> {
 
 /**
  * The logs of the days the step wrote, up to today (a day to come has no log yet), as the step left them, and the day it ended in – what a
- * later step must find the same (T2821); a log not readable now – `unknown`: a later step waits until it can read it (T2829).
+ * later step must find the same (T2821). Null – a log not readable now: the step is not offered again (T2835, replaces T2829).
  */
-async function stepLogs(sends: ReadonlyArray<readonly { rel: string }[]>): Promise<{ logs: Record<string, string>; unknown: string[]; today: string }> {
+async function stepLogs(sends: ReadonlyArray<readonly { rel: string }[]>): Promise<{ logs: Record<string, string>; today: string } | null> {
   const today = todayNow()
   const dates = new Set<string>()
   for (const e of sends.flat()) {
@@ -81,13 +81,12 @@ async function stepLogs(sends: ReadonlyArray<readonly { rel: string }[]>): Promi
     if (c?.kind === 'day' && c.date && today && c.date <= today) dates.add(c.date)
   }
   const logs: Record<string, string> = {}
-  const unknown: string[] = []
   for (const d of [...dates].sort()) {
     const sign = await logSign(d)
-    if (sign == null) unknown.push(d)
-    else logs[d] = sign
+    if (sign == null) return null
+    logs[d] = sign
   }
-  return { logs, unknown, today }
+  return { logs, today }
 }
 
 /**
@@ -103,12 +102,6 @@ function goBack(e: UndoEntry, redo: boolean): Promise<Fate> {
       fate = 'changed'
       return []
     }
-    for (const d of e.unknown ?? []) {
-      if ((await logSign(d)) == null) {
-        fate = 'unreadable'
-        return []
-      }
-    }
     for (const [d, sign] of Object.entries(e.logs ?? {})) {
       const now = await logSign(d)
       if (now == null || now !== sign) {
@@ -116,7 +109,13 @@ function goBack(e: UndoEntry, redo: boolean): Promise<Fate> {
         return []
       }
     }
-    const back = stepBack(sends, await recordsNow([...new Set(sends.flat().map((x) => x.rel))]))
+    const rels = [...new Set(sends.flat().map((x) => x.rel))]
+    // A file the view has as broken (or not readable) now: never written over – the step leaves the stack with the word (T2837).
+    if (brokenRels(rels).length) {
+      fate = 'changed'
+      return []
+    }
+    const back = stepBack(sends, await recordsNow(rels))
     if (back === 'changed' || back === 'unreadable') {
       fate = back
       return []
@@ -236,13 +235,14 @@ async function undoStep(e: UndoEntry, byKey: boolean): Promise<void> {
   }
   if (ep !== epoch) return
   const sent = cap?.sent ?? 0
+  // An edit refused, met a question or its result unknown: off the stack, whatever the place answered (the banner asks, T2841).
+  if (cap?.failed) return
   if (threw || !cap || cap.notSent || (e.undo ? answer === UNDO_KEPT : answer === 'unreadable')) {
     // Part of it written now: what a later undo writes is not all of the change – it is not done again.
     const redo = e.redo && sent === 0
     setStack((s) => putDone(s, { ...e, redo, toast: undefined }))
     return
   }
-  if (cap.failed) return
   const own = sent > 0 && cap.sends.length > 0
   if (!own && answer !== UNDO_DONE) return
   const label = `Cofnięto: ${undoLabel(e.text)}`
@@ -254,7 +254,8 @@ async function undoStep(e: UndoEntry, byKey: boolean): Promise<void> {
   }
   const logs = await stepLogs(cap.sends)
   if (ep !== epoch) return
-  if (gen !== undoGeneration()) {
+  // A new change meanwhile, or a log of its days not readable now: taken back, not offered again (T2819, T2835).
+  if (gen !== undoGeneration() || !logs) {
     if (byKey) say(label, 6000)
     return
   }
@@ -284,9 +285,12 @@ async function redoStep(e: UndoEntry): Promise<void> {
   if (fate !== 'done' || cap.failed || !cap.sends.length) return
   const logs = await stepLogs(cap.sends)
   if (ep !== epoch) return
+  const label = `Ponowiono: ${undoLabel(e.text)}`
+  // A log of its days not readable now: done again, not offered to take back (T2835).
+  if (!logs) return void say(label, 6000)
   const id = undoId()
   const sends = cap.sends
-  const offer = say(`Ponowiono: ${undoLabel(e.text)}`, UNDO_MS, { label: 'Cofnij', run: () => void runUndo(id), undoId: id, stack: id })
+  const offer = say(label, UNDO_MS, { label: 'Cofnij', run: () => void runUndo(id), undoId: id, stack: id })
   setStack((s) => putRedone(s, { id, text: e.text, at: Date.now(), redo: true, sends, ...logs, toast: offer }))
 }
 

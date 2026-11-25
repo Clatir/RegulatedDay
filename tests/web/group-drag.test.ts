@@ -26,7 +26,9 @@ import { DayGrid } from '@renderer/features/week/DayGrid'
 import { WEEK_PPM } from '@renderer/features/week/weekLayout'
 import { installEscape } from '@renderer/lib/escape'
 import { inTurn, useData } from '@renderer/store/data'
-import { undoGroupLine, useGroupLine } from '@renderer/store/groupLine'
+import { clearGroupLine, undoGroupLine, useGroupLine } from '@renderer/store/groupLine'
+import { resetUndoStack, useUndoStack } from '@renderer/lib/undoStack'
+import { undoLast, undoSettled } from '@renderer/store/undo'
 import { useUi } from '@renderer/store/ui'
 import { block, lm, Scenario } from '../unit/engine/dsl'
 
@@ -176,6 +178,30 @@ describe('zapis przeciągnięcia grupy („Tydzień”): jedna zmiana wszystkich
     expect(lineOf('week')).toBe('Skopiowano 2 bloki')
     await act(() => undoGroupLine('week'))
     expect(startsOf(s.files[TUE], TUE)).toEqual({ x: lm('11:00'), y: lm('11:30'), n: lm('12:30') })
+  })
+
+  it('N23: Ctrl+Z kopii grupy po zniknięciu linii – dzień nieczytelny: zmiana zostaje; potem kopie zdjęte i „Cofnięto” bez „Ponów”', async () => {
+    resetUndoStack()
+    const tue = [flex('x', '11:00', 30), flex('y', '11:30', 30)]
+    const s = stub({ [TUE]: fileOf(TUE, tue) })
+    await dragDayGroup({ view: 'week', keys: [{ date: TUE, id: 'x' }, { date: TUE, id: 'y' }], delta: { days: 0, minutes: 60 }, copy: true })
+    act(() => clearGroupLine('week'))
+    s.dayFiles.mockImplementation(async () => ({}))
+    await act(async () => {
+      undoLast()
+      await undoSettled()
+    })
+    expect(dayFileFrom(s.files[TUE]!, TUE).blocks).toHaveLength(4)
+    expect(useUndoStack.getState().done).toHaveLength(1)
+    s.dayFiles.mockImplementation(async (dates: readonly string[]) => Object.fromEntries(dates.map((d) => [d, s.files[d] ?? null])))
+    await act(async () => {
+      undoLast()
+      await undoSettled()
+    })
+    expect(startsOf(s.files[TUE], TUE)).toEqual({ x: lm('11:00'), y: lm('11:30') })
+    const said = useUi.getState().toasts.map((t) => `${t.text}${t.action ? ` · ${t.action.label}` : ''}`)
+    expect(said).toContain('Cofnięto: Skopiowano 2 bloki')
+    expect(said.some((t) => t.endsWith('· Ponów'))).toBe(false)
   })
 
   it('„Cofnij” dwóch dni, z których jeden się nie zapisał: drugie „Cofnij” ponawia tylko ten dzień – cofnięty nie jest liczony jako zmieniony (T1772)', async () => {

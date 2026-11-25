@@ -21,7 +21,9 @@ import { shownSpan } from '@renderer/features/plan/Timeline'
 import { COPY_SPAN_ID, pushedSpans } from '@renderer/features/today/dayPush'
 import { templateCopy } from '@renderer/features/templates/templatePush'
 import { copyDayBlock as copyWeekBlock } from '@renderer/features/week/weekMove'
-import { planCase, undoCase } from '@renderer/store/cases'
+import { DAY_UNREADABLE, planCase, undoCase } from '@renderer/store/cases'
+import { resetUndoStack, useUndoStack } from '@renderer/lib/undoStack'
+import { undoLast, undoSettled } from '@renderer/store/undo'
 import { useData } from '@renderer/store/data'
 import { countDay } from '@renderer/store/day'
 import { useUi } from '@renderer/store/ui'
@@ -283,5 +285,28 @@ describe('D513 – lista „Sprawy” na oś z Ctrl', () => {
     expect(s.recs.has(paths.record('request', r.id!))).toBe(false)
     expect(s.recs.get(paths.record('request', 't1'))).toEqual(task)
     expect(blocksOf(s.files[D1], D1)).toEqual([])
+  })
+})
+
+describe('N23 – kopia na stosie „Cofnij” (Ctrl+Z)', () => {
+  it('Ctrl+Z kopii bloku: dzień nieczytelny – nic nie cofnięte, dymek błędu z „Cofnij” tej zmiany, zmiana zostaje; potem kopia zdjęta i „Cofnięto” bez „Ponów”', async () => {
+    resetUndoStack()
+    const s = stub({ [D1]: fileOf(D1, [flex('x', '11:00', 60)]), [D2]: fileOf(D2, []) })
+    expect(await copyWeekBlock(mv('x', D1, D2, '12:00', 'Raport'), AT)).toBe('saved')
+    const rd = (globalThis as unknown as { window: { rd: Partial<RdApi> } }).window.rd
+    const readable = rd.dayFiles!
+    rd.dayFiles = async (dates) => Object.fromEntries(dates.filter((d) => d !== D2).map((d) => [d, s.files[d] ?? null]))
+    expect(undoLast()).toBe(true)
+    await undoSettled()
+    expect(blocksOf(s.files[D2], D2)).toHaveLength(1)
+    const error = useUi.getState().toasts.find((t) => t.kind === 'error')!
+    expect([error.text, error.action?.label, error.undoId]).toEqual([DAY_UNREADABLE, 'Cofnij', useUndoStack.getState().done[0]!.id])
+    rd.dayFiles = readable
+    expect(undoLast()).toBe(true)
+    await undoSettled()
+    expect(blocksOf(s.files[D2], D2)).toHaveLength(0)
+    const said = useUi.getState().toasts.map((t) => `${t.text}${t.action ? ` · ${t.action.label}` : ''}`)
+    expect(said).toContain('Cofnięto: Skopiowano: Raport na wt 06.01')
+    expect(said.some((t) => t.endsWith('· Ponów'))).toBe(false)
   })
 })

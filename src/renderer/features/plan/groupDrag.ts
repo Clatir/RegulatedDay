@@ -28,7 +28,7 @@ import { UNDO_DONE } from '../../lib/undoStack'
 import { editOf, outcomeFate, rawRecord, readDayFiles, trySaveWith, useData, type SendState } from '../../store/data'
 import { countedDay, type DayModel } from '../../store/day'
 import { takeBackDays, type DayEdit } from '../../store/dayUndo'
-import { showGroupLine, UndoNotDone, type GroupView } from '../../store/groupLine'
+import { showGroupLine, UndoNotDone, undoneWith, type GroupAnswer, type GroupView } from '../../store/groupLine'
 import { toast } from '../../store/ui'
 import { dayPlace } from '../attachments/attachView'
 import { changeTemplateGroup, type TemplateGroupTarget } from '../templates/templateGroup'
@@ -51,7 +51,7 @@ export interface GroupDragDone {
   energy?: EnergyChange
   /** The words of the line (said by the line when something went, else by a message). */
   text: string
-  undo: (() => Promise<string | void | typeof UNDO_DONE>) | null
+  undo: (() => Promise<GroupAnswer>) | null
 }
 
 /** A drag of a group of blocks of days: the view whose line says it, the selected blocks, the difference, Ctrl held; the days the view shows. */
@@ -431,7 +431,7 @@ async function copyGroup(o: DayGroupDrag): Promise<GroupDragDone> {
  * with the new sprawy going with it (T923); a day changed since stays with its copies (counted – `keptText`). The copies of the attachments of
  * the copies taken back go to the bin (D410). A day that cannot be read now – nothing is taken back (throws: the line stays).
  */
-async function undoCopies(undo: readonly CaseUndoFile[], counts: ReadonlyMap<string, number>, files: Promise<string[]>): Promise<string | void | typeof UNDO_DONE> {
+async function undoCopies(undo: readonly CaseUndoFile[], counts: ReadonlyMap<string, number>, files: Promise<string[]>): Promise<GroupAnswer> {
   const added = await files.catch((): string[] => [])
   let kept = 0
   const back = new Set<string>()
@@ -464,8 +464,9 @@ async function undoCopies(undo: readonly CaseUndoFile[], counts: ReadonlyMap<str
     return a != null && a.removedAt == null && a.owner.scope === 'day' && back.has(paths.day(a.owner.date))
   })
   if (live.length) await removeAttachments(live)
-  // Written after waiting for the copies of the files: the stack says „Cofnięto” only by this word (N23, T2826).
-  return kept ? keptText(kept) : back.size ? UNDO_DONE : undefined
+  // Written after waiting for the copies of the files: the stack says „Cofnięto” only by this word (N23, T2826) – also when part stayed (T2839).
+  const words = kept ? keptText(kept) : undefined
+  return back.size ? undoneWith(words) : words
 }
 
 /**

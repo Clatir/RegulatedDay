@@ -39,7 +39,7 @@ import { logicalDayOf } from '@shared/time/day'
 import { useNow } from '../lib/clock'
 import { UNDO_KEPT } from '../lib/undoStack'
 import { editOf, isSaved, rawRecord, saveAnswer, trySaveWith, useData, type SaveAnswer, type SendState } from './data'
-import { toast, undoToast } from './ui'
+import { toast, undoToast, type ToastAction } from './ui'
 
 const relOf = (id: string): string => paths.record('request', id)
 
@@ -181,7 +181,10 @@ export function caseAnswer(r: Pick<CaseResult, 'saved' | 'error' | 'outcomes' | 
  * first before) or says why nothing is written; saved together – one edit of the queue. `owner` – the file put before
  * this one that it goes with (`CaseUndoFile.owner`, T923); not written by this change – this one goes on its own.
  */
-export async function change(make: (put: (rel: string, before: RawRecord | null, after: RawRecord | null, owner?: string) => void) => Promise<string | null> | string | null): Promise<CaseResult> {
+export async function change(
+  make: (put: (rel: string, before: RawRecord | null, after: RawRecord | null, owner?: string) => void) => Promise<string | null> | string | null,
+  retryOf?: (error: string) => ToastAction | undefined
+): Promise<CaseResult> {
   let error: string | null = null
   let undo: CaseUndoFile[] = []
   const sent: SendState = { afterSend: false }
@@ -202,7 +205,8 @@ export async function change(make: (put: (rel: string, before: RawRecord | null,
       return e && o != null && o < i ? { ...e, after: [o] } : e
     })
   }, sent)
-  if (error) toast(error, 'error', 6000)
+  // `retryOf` – the button the error offers (a „Cofnij” whose day cannot be read now – that change of the stack again, N23).
+  if (error) toast(error, 'error', 6000, retryOf?.(error))
   const saved = !error && isSaved(out)
   return { saved, error, outcomes: out, id: null, undo: saved ? undo : [], sent }
 }
