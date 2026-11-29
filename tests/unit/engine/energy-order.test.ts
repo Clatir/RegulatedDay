@@ -5,10 +5,10 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { computeDay, shownForecaster } from '@shared/engine/day'
-import { computeEnergy, shownOf } from '@shared/engine/energy'
-import { ENERGY_ORDER_BELOW, ENERGY_ORDER_GAIN, ORDER_COUNTS, energyOrderLabel, energyOrderVariant, lowestEnergy } from '@shared/engine/energyOrder'
+import { computeEnergy, shownOf, toUnits } from '@shared/engine/energy'
+import { ENERGY_ORDER_BELOW, ENERGY_ORDER_GAIN, ORDER_COUNTS, energyOrderLabel, energyOrderVariant, gapEstimates, lowestEnergy } from '@shared/engine/energyOrder'
 import { applyVariant, planWith } from '@shared/engine/variants'
-import type { Pool } from '@shared/model/categories'
+import { POOLS, type Pool } from '@shared/model/categories'
 import type { Answer } from '@shared/model/events'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { block, lm, Scenario } from './dsl'
@@ -430,5 +430,43 @@ describe('„Ułóż pod energię” (D369, D374, D377)', () => {
     expect(file.blocks.find((b) => b.id === 'c')!.startMin).toBe(lm('08:00'))
     expect(r.tomorrow).toBeNull()
     expect(r.start).toBeNull()
+  })
+})
+
+describe('szacunek „Ułóż” liczy jak energia (D648)', () => {
+  // A gap 12:00–15:00 between two fixed blocks („Analiza”): „Inne” 12:00–12:30 and 14:30–15:00, free time 12:30–14:30; a tired head (65 at the check-in).
+  const own = (id: string, cat: string, at: string, min: number, o: Partial<PlanBlock> = {}): PlanBlock => ({ ...block({ id, cat, at, min }), origin: 'user', ...o })
+  const gapDay = (o: { routine?: boolean; before?: boolean; first?: boolean; after?: boolean } = {}) => [
+    own('f1', 'analiza', '11:00', 60, { fixed: true, ...(o.before ? { noEnergy: true } : {}) }),
+    own('a', 'inne', '12:00', 30, o.first ? { noEnergy: true } : {}),
+    own('b', 'inne', '14:30', 30),
+    own('f2', 'analiza', '15:00', 60, { fixed: true, ...(o.after ? { noEnergy: true } : {}) }),
+    ...(o.routine ? [own('r', 'rutyny', '13:00', 60, { noEnergy: true })] : [])
+  ]
+  /** The estimate of the gap as it stands and the energy at its end (units). */
+  const both = (plan: PlanBlock[]) => {
+    const d = day(plan, { answers: { ...ZERO, head: [1, 1] }, settings: { categories: { rutyny: { startsInBackground: true } } } })
+    const [e] = gapEstimates(d.ctx, d.state, d.energy)
+    return { estimate: e!.end, energy: Object.fromEntries(POOLS.map((p) => [p, toUnits(d.energy.series[p][e!.to]!)])) }
+  }
+
+  it('rutyna w tle „nie licz” 13:00–14:00 w czasie wolnym 12:30–14:30: szacunek bez „gra” w jej minutach – jak silnik', () => {
+    const { estimate, energy } = both(gapDay({ routine: true }))
+    expect(estimate).toEqual(energy)
+    // Without the routine the free time gives „gra” all along – more.
+    expect(both(gapDay()).energy.head).toBeGreaterThan(energy.head!)
+  })
+
+  it('blok stały „nie licz” przed przerwą (i jej pierwszy blok „nie licz”): przełączenie w następny liczone od bloku, który się liczy (tu – żadnego) – jak silnik', () => {
+    const { estimate, energy } = both(gapDay({ before: true, first: true }))
+    expect(estimate).toEqual(energy)
+    // The fixed block before counts: the switch from it into „Inne” 14:30, as the energy has it.
+    expect(both(gapDay({ first: true })).estimate).toEqual(both(gapDay({ first: true })).energy)
+  })
+
+  it('blok stały „nie licz” za przerwą: bez przełączenia w niego – jak silnik', () => {
+    const { estimate, energy } = both(gapDay({ after: true }))
+    expect(estimate).toEqual(energy)
+    expect(both(gapDay()).estimate).toEqual(both(gapDay()).energy)
   })
 })

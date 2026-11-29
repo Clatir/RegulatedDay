@@ -22,6 +22,7 @@ import { plannedSpan, type BlockInfo } from './blocks'
 import { costChangesOf, ownAt, routineAt, startCostOf, type CostChange } from './costChange'
 import { REST_FREE, settingsAtMinute, type DayContext, type DayState } from './day'
 import { compareOrder, type EventOrder, OPEN } from './facts'
+import type { Placed } from './forecast'
 import { atOf, idxOf, type Grid } from './grid'
 import { liveEnergyEvent } from './clickUndo'
 
@@ -134,6 +135,7 @@ interface Kind {
   /**
    * D654: begun by a start of rules before 1.38.1 (`block.start` with `v` < `REGRADE_FROM_RULES`): in the background it costs as then – a flexible one
    * its share (`bgPct` ?? `backgroundCostPct` of the day), a session behind a block in front nothing (D202, T319) – so a day of 1.38.0 keeps its curve.
+   * A start of rules 22 is 1.38.1's own (its earlier compilations): the new rules count from the first run of 1.38.1 (D654) – whole cost.
    */
   legacy: boolean
   rules: CategoryRules
@@ -257,6 +259,31 @@ export function supposedOf(day: DayState): Map<string, SupposedBlock> {
  */
 export function backgroundAheadOf(day: DayState): Map<string, SupposedBlock> {
   return planBlocksOf(day, true)
+}
+
+/** D648: a place of the forecast whose block counts in no energy now – not begun (by the facts), not running, „Nie licz do energii”. */
+export const leftOutOf = (day: Pick<DayState, 'facts'>, p: Pick<Placed, 'block' | 'running'>): boolean =>
+  !p.running && p.block.noEnergy === true && day.facts.blocks.get(p.block.id)?.startedAt == null
+
+/**
+ * D648: the minutes, from now on, of the blocks left out of the energy (`leftOutOf` in the forecast – fixed, in front or behind –, and the
+ * flexible ones planned in the background, `planBlocksOf(…, true, true)`): with nothing in front such a minute changes nothing (no cost, no
+ * „gra, film”). One rule for the energy (`computeEnergy`) and the estimate of „Ułóż” (`energyOrder.ts`). Null – none.
+ */
+export function leftOutMinutes(day: DayState): Uint8Array | null {
+  const end = day.grid.length
+  const now = Math.min(day.now, end)
+  let at: Uint8Array | null = null
+  const mark = (a: number, z: number) => {
+    const from = Math.max(0, a)
+    const to = Math.max(0, Math.min(z, end))
+    if (to <= from) return
+    at ??= new Uint8Array(end)
+    at.fill(1, from, to)
+  }
+  for (const p of day.forecast) if (leftOutOf(day, p)) mark(Math.max(p.from, now), p.to)
+  for (const x of planBlocksOf(day, true, true).values()) for (const pc of x.pieces) mark(pc.from, pc.to)
+  return at
 }
 
 /**
@@ -465,15 +492,10 @@ export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOption
   const supposed = opts.assumePlan ? supposedOf(day) : null
   // D648: the minutes of a block not begun that counts in no energy („Nie licz do energii” – its own, its routine's, its subcategory's in the
   // background), from now on: left out, each such minute with nothing else in front changes nothing (no cost, no „gra, film”) – fixed or flexible,
-  // in front or behind (one rule: never more than the day without the block, whose free time is „gra” only as `REST_FREE`).
-  let skippedAt: Uint8Array | null = null
+  // in front or behind (one rule: never more than the day without the block, whose free time is „gra” only as `REST_FREE`; `leftOutMinutes`).
+  const skippedAt = leftOutMinutes(day)
   for (const p of day.forecast) {
-    if (supposed?.has(p.block.id)) continue
-    if (!p.running && p.block.noEnergy === true && day.facts.blocks.get(p.block.id)?.startedAt == null) {
-      skippedAt ??= new Uint8Array(end)
-      skippedAt.fill(1, Math.max(0, p.from, now), Math.max(0, Math.min(p.to, end)))
-      continue
-    }
+    if (supposed?.has(p.block.id) || leftOutOf(day, p)) continue
     const from = Math.max(p.from, now)
     const to = Math.min(p.to, end)
     if (to <= from) continue
@@ -486,13 +508,6 @@ export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOption
   }
   // Each in the minutes the log leaves it (`supposedOf`: facts win).
   for (const x of supposed?.values() ?? []) for (const pc of x.pieces) spans.push(span(x.b, pc.from, pc.to, x.bg, { why: x.why, planned: true, supposed: true, plan: { from: x.from, to: x.to }, groupId: x.groupId }))
-  // D648: a flexible block in the background left out – from now on, its minutes change nothing either (one rule with the fixed ones).
-  for (const x of planBlocksOf(day, true, true).values()) {
-    for (const pc of x.pieces) {
-      skippedAt ??= new Uint8Array(end)
-      skippedAt.fill(1, Math.max(0, pc.from), Math.max(0, Math.min(pc.to, end)))
-    }
-  }
   // D647, D652: the flexible blocks planned in the background not begun, from now on (a day to come – all of them): the forecast of the energy counts
   // them always (the day's forecast of time never runs them); a part before now only the drawing assumes (`supposed` – then never twice).
   for (const x of backgroundAheadOf(day).values()) {

@@ -865,6 +865,29 @@ describe('D648: „Nie licz do energii” – osobny wiersz okienka kosztu', () 
     expect((q('cost-pop-no-energy') as HTMLInputElement).checked).toBe(true)
   })
 
+  it('handler, który nic nie odpowiada (void), zapisał – pole trzyma wybór, dopóki kafelek go nie powie', async () => {
+    const onNoEnergy = vi.fn(() => undefined)
+    await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }, { noEnergy: false }))], { onNoEnergy })
+    click(q('block-a-cost')!)
+    await act(async () => void (q('cost-pop-no-energy') as HTMLInputElement).click())
+    expect((q('cost-pop-no-energy') as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('trzy kliknięcia, środkowe kończy się pytaniem („asked”) po trzecim: pole pokazuje ostatni wybór, nie stan kafelka', async () => {
+    const answers: Array<(v: 'asked' | true) => void> = []
+    const onNoEnergy = vi.fn(() => new Promise<'asked' | true>((done) => answers.push(done)))
+    await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }, { noEnergy: false }))], { onNoEnergy })
+    click(q('block-a-cost')!)
+    const box = () => q('cost-pop-no-energy') as HTMLInputElement
+    for (let i = 0; i < 3; i++) await act(async () => void box().click())
+    expect(onNoEnergy.mock.calls.map((c) => (c as unknown[])[1])).toEqual([true, false, true])
+    await act(async () => answers[1]!('asked'))
+    expect(box().checked).toBe(true)
+    await act(async () => answers[0]!(true))
+    await act(async () => answers[2]!(true))
+    expect(box().checked).toBe(true)
+  })
+
   it('blok zaczęty (bez `noEnergy` w koszcie) i oś bez zapisu – bez wiersza', async () => {
     await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }))], { onNoEnergy: vi.fn() })
     click(q('block-a-cost')!)

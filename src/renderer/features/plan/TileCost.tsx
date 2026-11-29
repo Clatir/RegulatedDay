@@ -227,6 +227,8 @@ export function TileCost({
   // the save ends otherwise than saved (refused, a question – 'asked') or the tile already says it, and when the window opens again.
   const [noEnergyWant, setNoEnergyWant] = useState<boolean | null>(null)
   const noEnergyBusy = useRef(0)
+  // The number of the latest click: only its own end clears the intent (an earlier click's answer never undoes a later one).
+  const noEnergySeq = useRef(0)
   useEffect(() => {
     if (!noEnergyBusy.current) setNoEnergyWant(null)
   }, [cost.noEnergy])
@@ -234,11 +236,13 @@ export function TileCost({
     if (!onNoEnergy) return
     setNoEnergyWant(next)
     noEnergyBusy.current++
+    const mine = ++noEnergySeq.current
     try {
-      const answer = await onNoEnergy(next, ask.current)
-      if (answer !== true || latest.current.noEnergy === next) setNoEnergyWant(null)
+      // A handler that answers nothing has saved (as `drain`).
+      const answer = (await onNoEnergy(next, ask.current)) ?? true
+      if (mine === noEnergySeq.current && (answer !== true || latest.current.noEnergy === next)) setNoEnergyWant(null)
     } catch {
-      setNoEnergyWant(null)
+      if (mine === noEnergySeq.current) setNoEnergyWant(null)
     } finally {
       noEnergyBusy.current--
     }

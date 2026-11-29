@@ -122,6 +122,20 @@ describe('D648 – podkategoria i rutyna: „Nie licz do energii, gdy niezaczęt
     expect(left.head('10:15')).toBe(left.head('10:00'))
   })
 
+  it('zaczęta i zapauzowana rutyna w tle z przełącznikiem rutyny liczy się z faktów – przełącznik tylko do „Zacznij”', () => {
+    const s = sc([own('r', 'rutyny', '09:00', 60, costs(10, 0, 0, 0), { routine: 'rt' }), LATER]).start('r', '09:00', { bg: true }).pause('r', '09:30')
+    const { day, head } = energyAt(s, '09:40', { routinesNoEnergy: ['rt'] })
+    expect(day.blocks.find((b) => b.id === 'r')!.noEnergy).toBeUndefined()
+    expect(head('09:40')).toBe(85)
+  })
+
+  it('zaczęty blok podkategorii „nie licz, gdy niezaczęta w tle” liczy się z faktów', () => {
+    const s = sc([own('r', 'rutyny', '09:00', 60, costs(10, 0, 0, 0)), LATER], { rutyny: { startsInBackground: true, noEnergyInBackground: true } }).start('r', '09:00', { bg: true })
+    const { day, head } = energyAt(s, '09:30')
+    expect(day.blocks.find((b) => b.id === 'r')!.noEnergy).toBeUndefined()
+    expect(head('09:30')).toBe(85)
+  })
+
   it('zaczęty blok „nie licz” (zapauzowany, reszta w prognozie) liczy się z faktów i dalej – przełącznik działa tylko do „Zacznij” (także w „Ułóż”)', () => {
     const s = sc([own('a', 'inne', '09:00', 60, costs(10, 0, 0, 0), { noEnergy: true }), LATER]).start('a', '09:00').pause('a', '09:30')
     const { day, head } = energyAt(s, '09:40')
@@ -199,6 +213,50 @@ describe('D654: krzywa dnia sprzed 1.38.1 – start bloku w tle starszej wersji 
     expect(ran(21)).toBe(55)
     expect(ran(22)).toBe(40)
     expect(ran(RULES_VERSION)).toBe(40)
+  })
+
+  /** The scenario with the starts of `ids` rewritten as written by rules `v` (and `group` – a start in a parallel group). */
+  const asOf = (s: Scenario, v: number, ids: string[], group?: string) => {
+    for (const e of s.events as unknown as Array<{ k: string; block?: string; v: number; group?: string }>) {
+      if (e.k !== 'block.start' || !ids.includes(e.block!)) continue
+      e.v = v
+      if (group) e.group = group
+    }
+    return s
+  }
+  const at10 = (s: Scenario) => energyAt(s, '10:30').head('10:00')!
+  const session = (o: Partial<PlanBlock> = {}) => own('s', 'sesja', '09:00', 60, costs(10, 0, 0, 0), { fixed: true, ...o })
+
+  it('start z regułami 21: sesja w tle za blokiem z przodu – 0; sesja w tle sama – pełny koszt; z 23 – zawsze pełny', () => {
+    const behind = (v: number) => at10(asOf(sc([own('a', 'inne', '09:00', 60, costs(10, 0, 0, 0)), session(), LATER]).ran('a', '09:00', '10:00').ran('s', '09:00', '10:00', { bg: true }), v, ['s']))
+    expect(behind(21)).toBe(70)
+    expect(behind(23)).toBe(40)
+    const alone = (v: number) => at10(asOf(sc([session(), LATER]).ran('s', '09:00', '10:00', { bg: true }), v, ['s']))
+    expect(alone(21)).toBe(70)
+    expect(alone(23)).toBe(70)
+  })
+
+  it('start z regułami 21: sesja z przodu za prośbą (blok stały „za”) – 0; z 23 – pełny koszt', () => {
+    const run = (v: number) => at10(asOf(sc([session(), LATER]).ran('s', '09:00', '10:00').request('q', '09:00', '10:00'), v, ['s']))
+    expect(run(21) - run(23)).toBe(30)
+  })
+
+  it('start z regułami 21: blok grupy w tle za blokiem spoza grupy – udział (elastyczny 50 %); za prośbą sesja grupy – 0; z 23 – pełny', () => {
+    const plan = [own('c', 'inne', '09:00', 60, costs(10, 0, 0, 0)), own('g', 'inne', '09:00', 60, costs(10, 0, 0, 0)), LATER]
+    const aside = (v: number) => at10(asOf(sc(plan).ran('c', '09:00', '10:00').ran('g', '09:00', '10:00', { bg: true }), v, ['g'], 'root'))
+    expect(aside(21)).toBe(55)
+    expect(aside(23)).toBe(40)
+    // A fixed block of the group (its category never runs behind a flexible one): sent behind – whole, as then.
+    const fixedPlan = [own('c', 'inne', '09:00', 60, costs(10, 0, 0, 0)), own('g', 'inne', '09:00', 60, costs(10, 0, 0, 0), { fixed: true }), LATER]
+    expect(at10(asOf(sc(fixedPlan).ran('c', '09:00', '10:00').ran('g', '09:00', '10:00', { bg: true }), 21, ['g'], 'root'))).toBe(40)
+    const req = (v: number) => at10(asOf(sc([session(), LATER]).ran('s', '09:00', '10:00', { bg: true }).request('q', '09:00', '10:00'), v, ['s'], 'root'))
+    expect(req(21) - req(23)).toBe(30)
+  })
+
+  it('start z regułami 21: stały blok odesłany w tło („forced”) – pełny koszt, jak wtedy', () => {
+    const run = (v: number) => at10(asOf(sc([own('a', 'inne', '09:00', 60, costs(10, 0, 0, 0)), own('f', 'inne', '09:00', 60, costs(10, 0, 0, 0), { fixed: true }), LATER]).ran('a', '09:00', '10:00').ran('f', '09:00', '10:00', { bg: true }), v, ['f']))
+    expect(run(21)).toBe(40)
+    expect(run(23)).toBe(40)
   })
 
   it('start z regułami 21: własny udział bloku (`planned.bgCostPct`) – jak wtedy', () => {
