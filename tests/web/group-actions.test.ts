@@ -371,6 +371,18 @@ describe('changeTemplateGroup – „Szablony”: jedna zmiana wersji', () => {
     expect(a).not.toHaveProperty('costsFrom')
   })
 
+  it('D649 (przegląd 2, uwagi 1 i 4): „Rutyna ▸” z minutami na bloku z progiem długości – zapis (jedna długość); „Cofnij” przywraca długość z progiem', async () => {
+    const durationFrom = { steps: [{ until: '2026-11-20', durationMin: 45 }], after: 60 }
+    const p = page([{ ...tb('a', '18:00', 60, { categoryId: 'rutyny', routine: 'r1' }), durationFrom }])
+    const r = await changeTemplateGroup(p.target, ['a'], { k: 'routine', routine: 'r1', minutes: 30 })
+    expect(r).toMatchObject({ status: 'saved', changed: 1 })
+    const a = p.version().find((b) => b.id === 'a')!
+    expect(a.durationMin).toBe(30)
+    expect(a).not.toHaveProperty('durationFrom')
+    expect(await r.undo!()).toEqual({ saved: true, restored: 1, kept: 0 })
+    expect(p.version().find((b) => b.id === 'a')).toMatchObject({ durationMin: 60, durationFrom })
+  })
+
   it('„Przesuń o +30” dwóch bloków: w godzinach szablonu, kolejny rozsunięty w tej samej zmianie', async () => {
     const p = page([tb('a', '18:00', 60), tb('b', '19:00', 60), tb('c', '20:00', 60)])
     const r = await changeTemplateGroup(p.target, ['a', 'b'], { k: 'shift', minutes: 30 })

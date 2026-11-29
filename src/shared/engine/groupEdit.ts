@@ -794,8 +794,9 @@ export interface FieldsUndo {
 }
 
 /** The fields a group's action may change (with a push and a group of parallel blocks left: the start, the anchor, `alongside`). */
-// `costsFrom` – a template's block's steps of cost from dates (D640): a group's cost drops them, its „Cofnij” brings them back with the cost.
-const UNDO_KEYS = ['categoryId', 'variantId', 'costs', 'costsFrom', 'routine', 'durationMin', 'startMin', 'anchor', 'alongside'] as const satisfies ReadonlyArray<keyof PlanBlock>
+// `costsFrom`, `durationFrom` – a template's block's steps of cost and of length from dates (D640, D649): a group's change drops them, its „Cofnij”
+// brings them back with the value.
+const UNDO_KEYS = ['categoryId', 'variantId', 'costs', 'costsFrom', 'routine', 'durationMin', 'durationFrom', 'startMin', 'anchor', 'alongside'] as const satisfies ReadonlyArray<keyof PlanBlock>
 
 /** What changed between a block before and after (null – nothing of `UNDO_KEYS`). */
 export function changedFields(was: PlanBlock, now: PlanBlock): FieldsUndo | null {

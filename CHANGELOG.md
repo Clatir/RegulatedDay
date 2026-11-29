@@ -1,10 +1,11 @@
 # Changelog
 
 ## 1.38.1
-Poprawka po „lżejszej obsłudze”: koszt zapisany także w szablonie i energia, która liczy bloki planu, których godzina minęła.
+Poprawka po „lżejszej obsłudze”: koszt i długość bloku zapisane na stałe tam, skąd blok pochodzi, i energia, która liczy bloki planu, których godzina minęła.
 
 **Plan dnia i energia**
-- Okienko „Koszt bloku” przy bloku z szablonu („Dziś”, „3 dni”, „Tydzień”) ma przycisk „Też w szablonie „<nazwa>””: koszt trafia do szablonu od dnia bloku, dni wcześniejsze zostają z kosztem, jaki miały; dymek z „Cofnij”.
+- Okienko „Koszt bloku” („Dziś”, „3 dni”, „Tydzień”) ma przycisk „Zapisz na stałe w <źródło>” – w szablonie, rutynie, wariancie albo podkategorii, skąd blok bierze koszt: zmiana od dziś (w szablonie od dnia bloku), dni wcześniejsze zostają, jakie były; dymek z „Cofnij”.
+- W panelu bloku z szablonu, gdy zmienisz jego długość, przycisk „Zapisz długość na stałe w szablonie „<nazwa>”” – ta sama zasada.
 - Energia w „Dziś”, „3 dniach” i „Tygodniu” liczy też bloki planu, których godzina minęła, a których nie zacząłeś – tak, jakby odbyły się według planu; ta część pasa jest przerywana i podpisana „zakładane”. Gdy blok zaczniesz, odwołasz albo poprawisz jego czas, liczy się to, co naprawdę było.
 - Taki blok stoi na swoim miejscu z planu (nie przy „teraz”), z przerywaną ramką „zakładany”; nadal możesz go zacząć albo odwołać.
 - „Najniższa energia X → Y” przy przeciąganiu, w okienku kosztu i po zmianach grupowych liczy tak samo jak pasy.

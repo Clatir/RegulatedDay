@@ -9,7 +9,7 @@
  * `tree.change` for an older version (T1313) is not written here: the window's one way of saving (`store/data.ts`) writes it, once a day,
  * after any save that wrote a change of the tree (T1391).
  */
-import type { EditEntry } from '@shared/api'
+import type { EditEntry, RawRecord } from '@shared/api'
 import { editStands, inverseEdit } from '@shared/data/merge'
 import type { Variant } from '@shared/model/categories'
 import { variantsPatch, type VariantEntry } from '@shared/model/categoryTree'
@@ -17,7 +17,7 @@ import { rdFrom } from '@shared/model/rd'
 import { settingsOn } from '@shared/model/settings'
 import { rawRecord, saveAnswer, trySaveWith, useData, type SendState } from '../../store/data'
 import { saveCalendars } from './calendarEdits'
-import { changeFrom, saveSettingsFrom } from './settingsStore'
+import { changeFrom, saveSettingsFrom, saveSettingsFromOutcome, type SettingsOutcome } from './settingsStore'
 
 /**
  * rd.json changed by a function of the tree, in its turn – the save of rd.json's own lists (`saveCalendars`: an unreadable rd.json sends
@@ -56,12 +56,23 @@ export async function undoTree(entry: EditEntry): Promise<TreeUndo> {
  * saved; „od dziś” writes the day's snapshot too (`saveSettingsFrom`).
  */
 export async function saveVariants(categoryId: string, change: (now: readonly Variant[]) => VariantEntry[] | null, f?: { from: string; at: number | null }): Promise<boolean> {
-  const today = useData.getState().view?.today
-  if (!today) return false
-  const when = f ?? changeFrom(today)
-  return saveSettingsFrom((raw) => {
+  const r = await saveVariantsOutcome(categoryId, change, f)
+  return r.saved && r.snapshot
+}
+
+/** The patch of a change of a subcategory's variants, made in the turn of the save from rd.json as it is then (null – nothing to change). */
+const variantsChange =
+  (categoryId: string, change: (now: readonly Variant[]) => VariantEntry[] | null, when: { from: string; at: number | null }) =>
+  (raw: RawRecord): Record<string, unknown> | null => {
     const rules = settingsOn(rdFrom(raw).settings, when.from, when.at).categories[categoryId]
     const list = rules ? change(rules.variants) : null
     return list ? variantsPatch(categoryId, list) : null
-  }, when)
+  }
+
+/** As `saveVariants`, the entry and today's snapshot told apart (`saveSettingsFromOutcome`, D649). */
+export async function saveVariantsOutcome(categoryId: string, change: (now: readonly Variant[]) => VariantEntry[] | null, f?: { from: string; at: number | null }): Promise<SettingsOutcome> {
+  const today = useData.getState().view?.today
+  if (!today) return { saved: false, snapshot: false }
+  const when = f ?? changeFrom(today)
+  return saveSettingsFromOutcome(variantsChange(categoryId, change, when), when)
 }

@@ -5,7 +5,7 @@
  * cost in today's begun blocks of the routine from that minute to their end, the minutes gone by by the old one; a block not begun takes the
  * routine's cost at its start anyway. The window neither reads the day nor writes events for it.
  */
-import type { EditOutcome } from '@shared/api'
+import type { EditOutcome, RawRecord } from '@shared/api'
 import { paths } from '@shared/data/paths'
 import type { TileCost as TileCostInfo } from '@shared/model/blockCosts'
 import type { CategoryRules, Costs } from '@shared/model/categories'
@@ -54,8 +54,18 @@ export type RoutinePatch = Partial<Pick<Routine, 'name' | 'normal' | 'worse' | '
  * question of a conflict, or once the folder is back). `out` – as `tryUpdateRecord`, `answer` – as `storedAnswer` (what a field of the cost
  * needs).
  */
-export async function saveRoutineRecord(id: string, patch: RoutinePatch): Promise<{ out: EditOutcome[] | null; answer: SaveAnswer }> {
+export async function saveRoutineRecord(id: string, patch: RoutinePatch, seen?: (before: RawRecord, after: RawRecord) => void): Promise<{ out: EditOutcome[] | null; answer: SaveAnswer }> {
   const state: SendState = { afterSend: false }
-  const out = await tryUpdateRecord(paths.record('routine', id), (raw) => (routineFrom(raw) ? { ...raw, ...patch } : raw), state)
+  const out = await tryUpdateRecord(
+    paths.record('routine', id),
+    (raw) => {
+      if (!routineFrom(raw)) return raw
+      const after = { ...raw, ...patch }
+      // `seen` – the record before and after the change in its turn (D649: „Cofnij” of „Zapisz na stałe w rutynie”).
+      seen?.(raw, after)
+      return after
+    },
+    state
+  )
   return { out, answer: storedAnswer(out, state) }
 }

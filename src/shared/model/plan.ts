@@ -192,6 +192,23 @@ export interface PlanBlock {
    * `templateDayBlocks` gives the cost of its date, `templateCostsOn`); none – `costs` on every day of the version.
    */
   costsFrom?: CostsFrom
+  /**
+   * The same for its length (D649, „Zapisz długość na stałe w szablonie” in the panel of a day's block): the days before each step's `until` last that
+   * step's `durationMin`, the days from the last one – `durationMin`. Only in templates (`templateDurationOn` in `templateDayBlocks`).
+   */
+  durationFrom?: DurationFrom
+}
+
+/** A step of a template block's length from dates (D649): the days before `until` – and from the step before it – last `durationMin`. */
+export interface DurationStep {
+  until: string
+  durationMin: number
+}
+
+/** The length of a template's block from dates (D649, T3024): as `CostsFrom` – sorted steps, `after` the `durationMin` it was written with. */
+export interface DurationFrom {
+  steps: DurationStep[]
+  after: number
 }
 
 /** A step of a template block's cost from dates (D640): the days before `until` – and from the step before it – cost `costs` (null – „jak podkategoria”). */
@@ -252,11 +269,68 @@ export function withCostSteps<B extends PlanBlock>(b: B, costs: Costs | null, st
 /** A template's block with one own cost on every day of its version (any change of its cost but D640's – the template's page, a group's, a copy): its steps go. */
 export const withOwnTemplateCosts = <B extends PlanBlock>(b: B, costs: Costs | null): B => withCostSteps(b, costs, [])
 
-/** A template's block as a copy of its version from `from` holds it (D640): the steps that end by `from` say nothing of its days – they go. */
+/** The steps of a block's length from dates that hold (D649; written with its present `durationMin`) and reach the days from `from` (left out – every one). */
+export function durationSteps(b: Pick<PlanBlock, 'durationMin' | 'durationFrom'>, from?: string): DurationStep[] {
+  const f = b.durationFrom
+  if (!f || f.after !== b.durationMin) return []
+  return from == null ? f.steps : f.steps.filter((s) => s.until > from)
+}
+
+/** The length a block of a template's version has on the day `date` (D649): the first step it is before, else `durationMin` – read in `templateDayBlocks`. */
+export function templateDurationOn(b: Pick<PlanBlock, 'durationMin' | 'durationFrom'>, date: string): number {
+  for (const s of durationSteps(b)) if (date < s.until) return s.durationMin
+  return b.durationMin
+}
+
+/** The block with its length `durationMin` and the steps before it (D649) – the rule of `withCostSteps`: sorted, joined, the last ones of the length dropped. */
+export function withDurationSteps<B extends PlanBlock>(b: B, durationMin: number, steps: readonly DurationStep[]): B {
+  const out: DurationStep[] = []
+  for (const s of [...steps].sort((x, y) => (x.until < y.until ? -1 : x.until > y.until ? 1 : 0))) {
+    const last = out.at(-1)
+    if (last && last.until === s.until) continue
+    if (last && last.durationMin === s.durationMin) out[out.length - 1] = { until: s.until, durationMin: s.durationMin }
+    else out.push({ until: s.until, durationMin: s.durationMin })
+  }
+  while (out.length && out.at(-1)!.durationMin === durationMin) out.pop()
+  const { durationFrom: _old, ...rest } = b
+  return (out.length ? { ...rest, durationMin, durationFrom: { steps: out, after: durationMin } } : { ...rest, durationMin }) as B
+}
+
+/** A template's block with one length on every day of its version (its page, a copy): its steps of length go. */
+export const withOwnTemplateDuration = <B extends PlanBlock>(b: B, durationMin: number): B => withDurationSteps(b, durationMin, [])
+
+/**
+ * A template's block as a copy of its version from `from` holds it (D640, D649): the steps of cost and of length that end by `from` say nothing of its
+ * days – they go (a dead split too).
+ */
 export function blockFromDate<B extends PlanBlock>(b: B, from: string): B {
-  if (!b.costsFrom) return b
-  const steps = costSteps(b, from)
-  return steps.length === b.costsFrom.steps.length && sameOwnCosts(b.costsFrom.after, b.costs) ? b : withCostSteps(b, b.costs, steps)
+  let out = b
+  if (out.costsFrom) {
+    const steps = costSteps(out, from)
+    if (steps.length !== out.costsFrom.steps.length || !sameOwnCosts(out.costsFrom.after, out.costs)) out = withCostSteps(out, out.costs, steps)
+  }
+  if (out.durationFrom) {
+    const steps = durationSteps(out, from)
+    if (steps.length !== out.durationFrom.steps.length || out.durationFrom.after !== out.durationMin) out = withDurationSteps(out, out.durationMin, steps)
+  }
+  return out
+}
+
+/**
+ * The block as this version writes it to its template's file (D640, D649, T3025): a split left dead (its `after` no longer the block's value – a change
+ * by another way, an older version) goes; a live one stays as it is.
+ */
+export function withoutDeadSplits<B extends PlanBlock>(b: B): B {
+  let out = b
+  if (out.costsFrom && !sameOwnCosts(out.costsFrom.after, out.costs)) {
+    const { costsFrom: _dead, ...rest } = out
+    out = rest as B
+  }
+  if (out.durationFrom && out.durationFrom.after !== out.durationMin) {
+    const { durationFrom: _dead, ...rest } = out
+    out = rest as B
+  }
+  return out
 }
 
 export interface TemplateVersion {
@@ -414,12 +488,29 @@ export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'):
     ...withSession(blockSessionFrom(v.session)),
     ...(isDayType(v.byType) ? { byType: v.byType } : {}),
     // Only a template's block has it (D640): a day's file is read without it.
-    ...(origin === 'template' ? withCostsFrom(costsFromOf(v.costsFrom, v.categoryId, variantId)) : {})
+    ...(origin === 'template' ? withCostsFrom(costsFromOf(v.costsFrom, v.categoryId, variantId)) : {}),
+    ...(origin === 'template' ? withDurationFrom(durationFromOf(v.durationFrom)) : {})
   }
 }
 
 const withSession = (session: BlockSession | null): { session?: BlockSession } => (session ? { session } : {})
 const withCostsFrom = (costsFrom: CostsFrom | null): { costsFrom?: CostsFrom } => (costsFrom ? { costsFrom } : {})
+const withDurationFrom = (durationFrom: DurationFrom | null): { durationFrom?: DurationFrom } => (durationFrom ? { durationFrom } : {})
+
+/** The length of a template's block from dates as its file holds it (D649); null – none, or one this version cannot read whole (it stays in the file). */
+export function durationFromOf(v: unknown): DurationFrom | null {
+  if (!isPlain(v) || !Array.isArray(v.steps) || !v.steps.length) return null
+  const after = intIn(v.after, 1, MAX_BLOCK_MIN)
+  if (after == null) return null
+  const steps: DurationStep[] = []
+  for (const x of v.steps) {
+    const durationMin = isPlain(x) ? intIn(x.durationMin, 1, MAX_BLOCK_MIN) : null
+    if (!isPlain(x) || !isIsoDate(x.until) || durationMin == null) return null
+    steps.push({ until: x.until, durationMin })
+  }
+  for (let i = 1; i < steps.length; i++) if (steps[i - 1]!.until >= steps[i]!.until) return null
+  return { steps, after }
+}
 
 /**
  * The cost of a template's block from dates as its file holds it (D640); null – none, or one this version cannot read whole (it stays in the file as

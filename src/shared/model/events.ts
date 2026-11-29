@@ -85,7 +85,8 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * the minutes of the period by the proposal of before – it gives way to this one as the leader. 22 – the own cost of a template's block from a
  * date inside its version (D640, T2978, `costsFrom`, `templateCostsOn`): a day before the date gets the cost before it in its snapshot
  * (`day.create`) – an older version reads the field as unknown and would write such a day's snapshot (today, before a date chosen in
- * „Tydzień”) with the new cost: it gives way to this one as the leader. 23 – the whole cost of the background and the blocks in the background in
+ * „Tydzień”) with the new cost: it gives way to this one as the leader. The length of a template's block from a date (D649, T3024, `durationFrom`, `templateDurationOn`) – the same
+ * release (1.38.1): 1.38.0 knows neither field, 22 is enough for both. 23 – the whole cost of the background and the blocks in the background in
  * the energy, „Nie licz do energii” (D647–D654): every block in the background at its whole cost (D650, D651), the flexible ones not begun counted at their plan's place (D647,
  * D652), a block not begun with „Nie licz do energii” in no energy (D648) – an older version counts the energy of the day otherwise: it gives
  * way to this one as the leader.

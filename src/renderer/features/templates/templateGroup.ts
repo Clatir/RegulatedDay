@@ -14,7 +14,7 @@ import { deepEqual } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
 import { ATTACHMENTS_UNREAD_TEXT, restoreEdits, type AttachmentUndo } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
-import { costSteps, templateFrom, withOwnTemplateCosts, withTemplateVersion, type PlanBlock, type Template } from '@shared/model/plan'
+import { costSteps, durationSteps, templateFrom, withOwnTemplateCosts, withOwnTemplateDuration, withTemplateVersion, type PlanBlock, type Template } from '@shared/model/plan'
 import { editOf, isSaved, rawRecord, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
 import { toast } from '../../store/ui'
 import { groupNone, type GroupDone, type GroupUndone } from '../today/groupActions'
@@ -86,6 +86,12 @@ export async function changeTemplateGroup(t: TemplateGroupTarget, ids: readonly 
       judged.take = [...judged.take, ...judged.same.filter((id) => split.has(id))]
       judged.same = judged.same.filter((id) => !split.has(id))
     }
+    // D649: the same of a routine with its minutes – a block with live steps of length from dates gets one length on all its days.
+    if (a.k === 'routine' && a.minutes > 0) {
+      const split = new Set(v0.blocks.filter((b) => durationSteps(b, t.from).length > 0).map((b) => b.id))
+      judged.take = [...judged.take, ...judged.same.filter((id) => split.has(id))]
+      judged.same = judged.same.filter((id) => !split.has(id))
+    }
     const take = new Set(judged.take)
     let change: (blocks: readonly PlanBlock[]) => PlanBlock[]
     let pushed = 0
@@ -93,7 +99,11 @@ export async function changeTemplateGroup(t: TemplateGroupTarget, ids: readonly 
     if (isFieldAction(a)) {
       const patch = fieldPatch(a)
       // D640: a cost of the group is the block's cost on every day of the version – its steps of cost from dates go (its „Cofnij” brings them back).
-      change = (blocks) => blocks.map((b) => (!take.has(b.id) ? b : 'costs' in patch ? withOwnTemplateCosts({ ...b, ...patch }, patch.costs ?? null) : { ...b, ...patch }))
+      const patched = (b: PlanBlock): PlanBlock => {
+        const y = 'costs' in patch ? withOwnTemplateCosts({ ...b, ...patch }, patch.costs ?? null) : { ...b, ...patch }
+        return patch.durationMin != null ? withOwnTemplateDuration(y, patch.durationMin) : y
+      }
+      change = (blocks) => blocks.map((b) => (take.has(b.id) ? patched(b) : b))
     } else if (a.k === 'shift') {
       const s = templateShift(day, j.take, a.minutes)
       pushed = s.pushed

@@ -41,7 +41,7 @@ import { NO_GRID, RangeBand, useGridCreate } from './gridDrag'
 import { ReserveCauseHint, ReserveRing, reserveTileProps, useReserveHint } from './ReserveCauseHint'
 import { inParallelZone, tileAt, tileLanes } from './parallelDrag'
 import type { CostAsk } from './costSave'
-import type { TileTemplate } from './templateCost'
+import type { TileSource } from './costSourceSave'
 import { costRoom, TileCost } from './TileCost'
 import { TrialCaption, trialText } from './TrialCaption'
 import { useTrialLowest, type Trial } from './trialEnergy'
@@ -361,7 +361,7 @@ export function Timeline({
   onAttachDrop,
   onCosts,
   onNoEnergy,
-  costTemplate,
+  costSource,
   energyTrial,
   reserveAction,
   rename,
@@ -454,8 +454,8 @@ export function Timeline({
   onCosts?: (id: string, costs: Costs | null, ask: CostAsk) => void | Promise<SaveAnswer>
   /** D648: „Nie licz do energii” of a tile's block not begun, in the window of its cost (left out – no row). */
   onNoEnergy?: (id: string, on: boolean, ask: CostAsk) => void | Promise<SaveAnswer>
-  /** D640: the template of a tile's block – „Też w szablonie „X”” in its window (undefined – a block of no template: no button). */
-  costTemplate?: (id: string) => TileTemplate | undefined
+  /** D640, D649: the source of a tile's block's cost – „Zapisz na stałe w <źródło>” in its window (undefined – none: no button). */
+  costSource?: (id: string) => TileSource | undefined
   /** N19: the lowest energy before and with the change a drag, an edge or the window of a tile's cost has not written yet – said beside it. */
   energyTrial?: TimelineTrial
   /** An action under the words of a tile's reserve hint (N20 – a slot; N3 puts „Wstaw regenerację tutaj” there); left out – the hint only tells. */
@@ -745,7 +745,7 @@ export function Timeline({
     const costAt = !i.cost ? null : !tiny && !narrow ? 'corner' : tiny && lane.lanes === 1 ? 'row' : 'hover'
     const costLabel = (className: string) =>
       i.cost && costAt && (
-        <TileCost cost={i.cost} id={`tile:${i.id}`} testId={`block-${i.id}-cost`} className={className} place={costAt} trial={energyTrial?.cost ? { day: () => energyTrial.day, change: (day, costs) => energyTrial.cost!(day, i.id, costs) } : undefined} template={onCosts ? costTemplate?.(i.id) : undefined} onNoEnergy={onCosts && onNoEnergy ? (on, ask) => onNoEnergy(i.id, on, ask) : undefined} onChange={onCosts ? (costs, ask) => onCosts(i.id, costs, ask) : undefined} />
+        <TileCost cost={i.cost} id={`tile:${i.id}`} testId={`block-${i.id}-cost`} className={className} place={costAt} trial={energyTrial?.cost ? { day: () => energyTrial.day, change: (day, costs) => energyTrial.cost!(day, i.id, costs) } : undefined} source={onCosts && costSource ? () => costSource(i.id) : undefined} onNoEnergy={onCosts && onNoEnergy ? (on, ask) => onNoEnergy(i.id, on, ask) : undefined} onChange={onCosts ? (costs, ask) => onCosts(i.id, costs, ask) : undefined} />
       )
     const menu = onContext ? menuBind((at) => onContext(i.id, at)) : undefined
     return (

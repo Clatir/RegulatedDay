@@ -12,7 +12,7 @@
  * in the plan and those anchored to it („bez godziny”, `TemplateSave.left`) – a routine takes them as steps after the others, in the plan's order.
  */
 import type { DaySnapshot } from '../model/events'
-import { BLOCK_NAME_MAX, isSessionEntry, planBlock, sessionIdOf, templateCostsOn, templateFor, templateVersionOn, versionCopy, withTemplateVersion, type DayFile, type PlanBlock, type SessionEntry, type Template, type TemplateVersion } from '../model/plan'
+import { BLOCK_NAME_MAX, isSessionEntry, planBlock, sessionIdOf, templateCostsOn, templateDurationOn, templateFor, templateVersionOn, versionCopy, withTemplateVersion, type DayFile, type PlanBlock, type SessionEntry, type Template, type TemplateVersion } from '../model/plan'
 import { MAX_STEPS, STEP_RANGE, type RoutineStep } from '../model/routines'
 import type { DayTypeId } from '../model/settings'
 import { freshSteps } from '../model/steps'
@@ -113,8 +113,8 @@ export function wakeFrameOf(snapshot: DaySnapshot, dayFile: DayFile | null, date
   for (const b of snapshot.blocks) {
     if (b.origin !== 'template' || b.startMin == null || b.anchor || changed.has(b.id)) continue
     const v = t && b.sourceId && b.id === templateBlockId(date, t.id, b.sourceId) ? own.get(b.sourceId) : undefined
-    // The version's block as it made the day: its own cost of that date (D640, `templateCostsOn` – the cost before a date inside the version).
-    const pushed = v?.startMin != null && deepEqual(shapeOf({ ...v, costs: templateCostsOn(v, date) }), shapeOf(b)) && (v.startMin === b.startMin || (series && b.startMin > v.startMin))
+    // The version's block as it made the day: its own cost and length of that date (D640, D649 – the ones before a date inside the version).
+    const pushed = v?.startMin != null && deepEqual(shapeOf({ ...v, costs: templateCostsOn(v, date), durationMin: templateDurationOn(v, date) }), shapeOf(b)) && (v.startMin === b.startMin || (series && b.startMin > v.startMin))
     asMade.set(b.id, pushed ? v.startMin! : b.startMin)
   }
   return { delta, asMade, holidays: snapshot.holidays ?? [] }

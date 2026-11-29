@@ -83,6 +83,7 @@ export function BlockEditor({
   onEscape,
   day,
   dayNotes,
+  lengthSource,
   historyOf,
   begun
 }: {
@@ -135,6 +136,8 @@ export function BlockEditor({
    * left out – nothing (templates, series).
    */
   dayNotes?: ReactNode
+  /** D649: under „Długość” – the button that writes the block's length to its source („Dziś”: a block of a template); left out – none. */
+  lengthSource?: ReactNode
   /** The file of the record „Historia” opens when the place does not say it (a series: the part edited – `series/<id>.json`, UX18); a day's block has its day's plan. */
   historyOf?: string
   /** The block has begun (a day's panel: running, paused or over) – its length is a measure now, no hint from the history (T2933). */
@@ -283,6 +286,8 @@ export function BlockEditor({
         <DurationField value={block.durationMin} onCommit={(durationMin) => set({ durationMin })} commitSame={commitSame} aria-label="Długość" errorPlacement="below" data-testid="block-duration" />
         {/* N6 (D625): how long the blocks of its subcategory really ran – „Przyjmij” is the change of the field. */}
         {durationHint && <DurationHintLine hint={durationHint} onAccept={(durationMin) => void set({ durationMin })} className="mt-1" />}
+        {/* D649: „Zapisz długość na stałe w szablonie” – the screen gives it when the block's length is not its template's. */}
+        {lengthSource}
       </Field>
       <Field label="Rodzaj" labelWidth={92} hint={block.fixed ? 'Stały: zaczyna się o swojej godzinie.' : 'Elastyczny: idzie za końcem poprzedniego bloku, nie wcześniej niż o swojej godzinie.'}>
         <Segmented

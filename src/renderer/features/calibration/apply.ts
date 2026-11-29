@@ -8,7 +8,7 @@
 import type { CostProposal, TimeProposal } from '@shared/engine/calibration'
 import { paths } from '@shared/data/paths'
 import { templateJson } from '@shared/model/defaults'
-import { templateFrom, templateVersionOn, type Template } from '@shared/model/plan'
+import { durationSteps, templateFrom, templateVersionOn, versionCopy, withDurationSteps, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
 import { calibrationReviewFrom, proposalKey } from '@shared/model/rd'
 import type { DayTypeId, RulesSettings } from '@shared/model/settings'
 import { editOf, isSaved, rawRecord, trySaveRd, trySaveWith } from '../../store/data'
@@ -22,10 +22,19 @@ export function templateWithTimes(t: Template, changes: ReadonlyArray<{ block: s
   const base = templateVersionOn(t, from)
   if (!base) return t
   const by = new Map(changes.map((c) => [c.block, c]))
-  const lengths = (v: (typeof t.versions)[number], all: boolean) => ({ ...v, blocks: v.blocks.map((b) => (by.has(b.id) && (all || b.durationMin === by.get(b.id)!.fromMin) ? { ...b, durationMin: by.get(b.id)!.toMin } : b)) })
+  // D649: a block with lengths from dates – each period of the proposal's length takes the new one, a period of another length stays.
+  const blockOf = (b: PlanBlock, v: TemplateVersion, all: boolean): PlanBlock => {
+    const c = by.get(b.id)
+    if (!c) return b
+    const steps = durationSteps(b, v.from)
+    if (!steps.length) return all || b.durationMin === c.fromMin ? { ...b, durationMin: c.toMin } : b
+    const swap = (d: number) => (d === c.fromMin ? c.toMin : d)
+    return withDurationSteps(b, swap(b.durationMin), steps.map((s) => ({ until: s.until, durationMin: swap(s.durationMin) })))
+  }
+  const lengths = (v: TemplateVersion, all: boolean): TemplateVersion => ({ ...v, blocks: v.blocks.map((b) => blockOf(b, v, all)) })
   const later = t.versions.filter((v) => v.from > from).map((v) => lengths(v, false))
   const earlier = t.versions.filter((v) => v.from < from)
-  return { ...t, versions: [...earlier, lengths({ ...base, from }, true), ...later] }
+  return { ...t, versions: [...earlier, lengths(versionCopy(base, from), true), ...later] }
 }
 
 /**
