@@ -36,5 +36,8 @@ E2E Linux, Node 26, pomocnik – zielone; Windows pominięty. Dwa testy jednostk
   ta linia pokazała, i tylko gdy oba bloki są w planie” (Node 24): `expected <li …(2)>…(2)</li> to be null` – ten sam rodzaj
   wyścigu co T2633/T2966; przejrzyj wszystkie testy pliku z odłożonym szukaniem.
   **Poprawione (B2):** wyścig potwierdzony – z `setTimeout(0)` wykonanym od razu (szybki bieg) stara wersja pada na T2639, nowa przechodzi. Wszystkie testy pliku, które sprawdzają okno przed odłożonym szukaniem po nowym renderze (T2633, T2638, T2639, T2643 krok zegara), idą przez `rerenderHeld` – render pod fałszywym `setTimeout`, sprawdzenie, potem szukanie; w T2639 szukanie planu bez „Analizy” w ogóle nie biegnie, bo zmieniłoby ostatnią zamianę dnia (T2990). `regen-here.test.ts` (N3) tą samą sondą zielony.
-- [ ] **A2 (N12)** – `tests/fs/hub.test.ts` › „„Koszt ▸” paska (D585, T2503): zapis przez hub – okno dostaje zmianę od razu; nic
+- [x] **A2 (N12)** – `tests/fs/hub.test.ts` › „„Koszt ▸” paska (D585, T2503): zapis przez hub – okno dostaje zmianę od razu; nic
   niezapisane – nic nie mówi” (Node 22.12): `expected 7 to be 6` – licznik zdarzeń/zapisów zależny od czasu.
+  Poprawione (T2995, tylko test): sprawdzenie folderu z otwarcia i z kliknięcia timera (`void tick()`, bez czekania) trwało jeszcze
+  po ustaleniu licznika i ogłaszało swoją zmianę później. Test czeka na nie (`await service.tick()`), dopiero potem podmienia
+  `tick` i liczy; wywołania `tick` liczone względem stanu sprzed kliknięcia. `src/` bez zmian.

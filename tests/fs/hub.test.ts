@@ -206,17 +206,20 @@ describe('folder danych okna głównego (DataHub)', () => {
       const now = hub.service!.folder.clock.now()
       const today = logicalDayOf(now)
       expect((await hub.timer({ a: 'startNew', block: 'x', categoryId: 'inne', durationMin: 60, day: today, confirm: true })).ok).toBe(true)
+      // The checks already going (the start's, the click's – not awaited by `timer`) end first: one still going after the count settled
+      // told the window later of its own changes (+1 in CI under load, T2995). From here the folder's checks only counted, never run –
+      // its own check would tell the window of its own changes, and the count is of the hub's.
+      await hub.service!.tick()
+      const tick = vi.spyOn(hub.service!, 'tick').mockResolvedValue(undefined)
       for (let before = -1; before !== o.changes; ) {
         before = o.changes
         await hub.changed()
       }
       const n = o.changes
-      // As a click of the timer: the leader's check at once (the ends a close interrupted, laid first by the write). Only asked for here –
-      // its own check would tell the window of its own changes, and the count is of the hub's.
-      const tick = vi.spyOn(hub.service!, 'tick').mockResolvedValue(undefined)
+      // As a click of the timer: the leader's check at once (the ends a close interrupted, laid first by the write).
+      const asked = tick.mock.calls.length
       expect(await hub.barCost({ day: today, block: 'x', op: { k: 'step', pool: 'head', by: 1 }, at: hub.service!.folder.clock.now() })).toEqual({ ok: true, wrote: true })
-      expect(tick).toHaveBeenCalledTimes(1)
-      await tick.mock.results[0]?.value
+      expect(tick).toHaveBeenCalledTimes(asked + 1)
       await vi.waitFor(() => expect(o.changes).toBe(n + 1))
       expect(await hub.barCost({ day: today, block: 'x', op: { k: 'set', pool: 'head', value: 200 }, at: hub.service!.folder.clock.now() })).toEqual({ ok: true, wrote: true })
       await vi.waitFor(() => expect(o.changes).toBe(n + 2))
