@@ -43,6 +43,19 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E5.1 Aktualizacja do 0.5.0
    - [ ] E6b.2 Kopia dzienna z procesu w tle
 2. Zwykły dzień pracy:
+   - [ ] 1.38.1-A.1 „Dziś”: „Też w szablonie” przy niezaczętym bloku szablonu (1.38.1)
+   - [ ] 1.38.1-A.2 „Cofnij” po „Też w szablonie” (1.38.1)
+   - [ ] 1.38.1-A.3 „Tydzień”: „Też w szablonie” za 3 dni (1.38.1)
+   - [ ] 1.38.1-A.4 Drugie „Też w szablonie” następnego dnia (1.38.1)
+   - [ ] 1.38.1-A.5 „Jak podkategoria”, potem „Też w szablonie” (1.38.1)
+   - [ ] 1.38.1-A.6 „Przelicz koszty ×2” na szablonie z progiem (1.38.1)
+   - [ ] 1.38.1-A.7 Zawijanie przycisków okienka kosztu (1.38.1)
+   - [ ] 1.38.1-B.1 „Dziś” bez check-inu: minione bloki liczą się z planu (1.38.1)
+   - [ ] 1.38.1-B.2 Zmiana kosztu minionego, niezaczętego bloku (1.38.1)
+   - [ ] 1.38.1-B.3 „Zacznij” albo odwołanie bloku zakładanego (1.38.1)
+   - [ ] 1.38.1-B.4 Ctrl+N w kolumnie dziś „Tygodnia” obok bloku zakładanego (1.38.1)
+   - [ ] 1.38.1-B.5 Przeciągnięcie zaznaczenia z blokiem zakładanym (1.38.1)
+   - [ ] 1.38.1-B.6 Kalendarz: kropka dziś bez zmian (1.38.1)
    - [ ] E4a.1 Start bloku elastycznego
    - [ ] E4a.2 Pauza, Wznów, Dalej
    - [ ] E4a.3 Koszt startu po granicy
@@ -3886,6 +3899,94 @@ Z plików strumieni; nie blokują odbioru.
 - **Stos Ctrl+Z (D):** zachowanie Ctrl+Z różni się od UX19 (po Ctrl+Z dymek z „Ponów”, `week.spec` poprawiony); D635–D639 poza pulą D610–D619 (koordynator); ponowienie N24 „Przywrócono” i zapomnianego komputera – gdy lista będzie się sama odświeżać; kopia Ctrl i miejsca cofane przez IPC – bez „Ponów”; suma prób „Cofnięto” bez osobnego testu.
 - **Przegląd PR końcowego (N3, low):** „Wstaw regenerację tutaj” – `planAfter` w `regenActions.ts` nie zdejmuje bufora `r.takes`; gdy bufor jest w planie bazowym, druga próba tej samej propozycji (drugi komputer, stary model) mówi „Plan zmienił się…” zamiast „już zrobione” – nic nie jest zapisywane. Poprawka: `planAfter(...).filter((b) => b.id !== r.takes?.id)` + test z buforem w planie bazowym.
 - **CI końcowe (N1, T2968):** „Bloki przy komputerze jednym ciągiem” pisze tylko prowadzący po ustaleniu (≥ 3 min od startu aplikacji) – blok, który kończy się w pierwszych ~3 min po starcie, dostaje zwykłe „Dalej?” zamiast ciągu. Zgodne z regułą prowadzącego; do decyzji, czy tak ma zostać.
+
+### 1.38.1 – „Też w szablonie” (A1, D640) i energia z minionych bloków (B1, D641–D646)
+
+Decyzje użytkownika z 29.11 (nie „przyjęte bez pytania”). Testy kolejności okien i paska – tylko CI na Windows.
+
+#### 1.38.1-A.1 „Dziś”: „Też w szablonie” przy niezaczętym bloku szablonu
+- [ ] Odebrane
+- **Jak sprawdzić:** okienko kosztu bloku z szablonu → „+” → „Też w szablonie „X””.
+- **Oczekiwany efekt:** dymek „Zapisano koszt w szablonie „X” od dziś · Cofnij”, przycisk wyłączony; jutro w „Tygodniu” nowy koszt, wczoraj bez zmian; w „Szablonach” bez nowej wersji.
+- **Nie przechodzi, gdy:** przycisk przy bloku własnym, serii albo sesji; zmiana dnia minionego; nowa wersja szablonu.
+
+#### 1.38.1-A.2 „Cofnij” po „Też w szablonie”
+- [ ] Odebrane
+- **Jak sprawdzić:** „Cofnij” w dymku albo Ctrl+Z.
+- **Oczekiwany efekt:** jutro wraca dawny koszt.
+- **Nie przechodzi, gdy:** brak powrotu.
+
+#### 1.38.1-A.3 „Tydzień”: „Też w szablonie” za 3 dni
+- [ ] Odebrane
+- **Jak sprawdzić:** blok szablonu za 3 dni w „Tygodniu” → zmiana kosztu → „Też w szablonie”.
+- **Oczekiwany efekt:** dymek „od DD.MM”, dni wcześniejsze bez zmian; w „Szablonach” notka „Koszt bloku – do DD.MM: …; od DD.MM: …”. Zmiana kosztu w „Szablonach” (okienko albo grupa „Koszt…”, też na tę samą liczbę) usuwa notkę.
+- **Nie przechodzi, gdy:** zmiana dni przed tym dniem; notka zostaje.
+
+#### 1.38.1-A.4 Drugie „Też w szablonie” następnego dnia
+- [ ] Odebrane
+- **Jak sprawdzić:** następnego dnia „Też w szablonie” z inną liczbą.
+- **Oczekiwany efekt:** dni od pierwszego kliknięcia do wczoraj z kosztem pierwszego, od dziś – nowy.
+- **Nie przechodzi, gdy:** zmiana tych dni.
+
+#### 1.38.1-A.5 „Jak podkategoria”, potem „Też w szablonie”
+- [ ] Odebrane
+- **Jak sprawdzić:** w okienku kosztu „Jak podkategoria”, potem „Też w szablonie”.
+- **Oczekiwany efekt:** blok w szablonie bez własnego kosztu.
+- **Nie przechodzi, gdy:** dawny koszt zostaje.
+
+#### 1.38.1-A.6 „Przelicz koszty ×2” na szablonie z progiem
+- [ ] Odebrane
+- **Jak sprawdzić:** „Przelicz koszty ×2” na szablonie z progiem kosztu; potem „Cofnij” przeliczenia; osobno „Też w szablonie” po przeliczeniu i „Cofnij”.
+- **Oczekiwany efekt:** oba koszty przeliczone; „Cofnij” przeliczenia wraca do obu. Po kliknięciu „Też w szablonie” po przeliczeniu „Cofnij” zostawia ten blok (komunikat o pominiętych).
+- **Nie przechodzi, gdy:** próg znika; „Cofnij” nadpisuje kliknięcie.
+
+#### 1.38.1-A.7 Zawijanie przycisków okienka kosztu
+- [ ] Odebrane
+- **Jak sprawdzić:** podkategoria z kosztem −100 i długa nazwa szablonu, okienko kosztu.
+- **Oczekiwany efekt:** „Jak podkategoria (−100·−100·−100·−100)” i długa nazwa szablonu zawinięte w ramce.
+- **Nie przechodzi, gdy:** tekst poza ramką.
+
+#### 1.38.1-B.1 „Dziś” bez check-inu: minione bloki liczą się z planu
+- [ ] Odebrane
+- **Jak sprawdzić:** „Dziś” bez check-inu, bloki od pobudki z kosztem, żadnego nie zaczynasz, teraz po kilku blokach.
+- **Oczekiwany efekt:** pasy spadają od pierwszego bloku, przerywane do „teraz”; najechanie „… · zakładane”; kafelki na miejscach z planu z przerywaną ramką, nieprzygaszone.
+- **Nie przechodzi, gdy:** 100 do „teraz”; kafelek przy „teraz”; przygaszony kafelek zakładany.
+
+#### 1.38.1-B.2 Zmiana kosztu minionego, niezaczętego bloku
+- [ ] Odebrane
+- **Jak sprawdzić:** zmień koszt takiego bloku (okienko kosztu albo kółko).
+- **Oczekiwany efekt:** krzywa przed „teraz” zmienia się od razu.
+- **Nie przechodzi, gdy:** krzywa bez zmian.
+
+#### 1.38.1-B.3 „Zacznij” albo odwołanie bloku zakładanego
+- [ ] Odebrane
+- **Jak sprawdzić:** „Zacznij” na takim bloku (albo odwołanie).
+- **Oczekiwany efekt:** kafelek idzie tam, gdzie biegnie, a ramka znika; energia od startu z faktów (odwołany – nic nie kosztuje).
+- **Nie przechodzi, gdy:** blok liczony dwa razy; ramka zostaje.
+
+#### 1.38.1-B.4 Ctrl+N w kolumnie dziś „Tygodnia” obok bloku zakładanego
+- [ ] Odebrane
+- **Jak sprawdzić:** Ctrl+N w kolumnie dziś „Tygodnia” obok bloku zakładanego.
+- **Oczekiwany efekt:** proponowana godzina nie nachodzi na miejsce, w którym blok jeszcze ma się odbyć (prognoza).
+- **Nie przechodzi, gdy:** propozycja w czasie bloku.
+
+#### 1.38.1-B.5 Przeciągnięcie zaznaczenia z blokiem zakładanym
+- [ ] Odebrane
+- **Jak sprawdzić:** przeciągnij zaznaczenie z blokiem zakładanym o 30 min.
+- **Oczekiwany efekt:** blok staje 30 min od swojego kafelka.
+- **Nie przechodzi, gdy:** skok w inne miejsce.
+
+#### 1.38.1-B.6 Kalendarz: kropka dziś bez zmian
+- [ ] Odebrane
+- **Jak sprawdzić:** obejrzyj w kalendarzu kropkę energii dziś.
+- **Oczekiwany efekt:** bez zmian (z faktów).
+- **Nie przechodzi, gdy:** kropka „poniżej rezerwy” tylko przez zakładane bloki.
+
+#### Uwagi na później (1.38.1)
+Nie blokują odbioru.
+- **A1:** pasek „⋯ → Koszt ▸” bez przycisku szablonu; kalibracja kopiuje wersję ręcznie (`{ ...base, from }`) – zakończone progi zostają w pliku bez wpływu na dni; `saveAs.wakeFrameOf` (koszt daty) bez osobnego testu; starsza wersja (≤ 1.38.0) liczy dni bez migawki przed progiem z nowym kosztem (T2976) i z `RULES_VERSION` 22 ustępuje prowadzenia.
+- **B1:** „Przesuń o” uruchomione z „Agendy” albo z paska miesiąca dziś liczy dla bloku zakładanego od miejsca planu, choć te widoki pokazują prognozę (`changeDaysGroup` nie zna widoku); podgląd rozsuwania (`pushPreview`) może pokazać przesunięcie zakładanego bloku z miejsca planu do miejsca z prognozy; kafelek zakładany częściowo „zjedzony” przez fakty może zachodzić na kafelek bloku z logu.
+- **Test zależny od godziny:** `screens.spec.ts:600` (trwający blok D365, `edge-hint`) zależy od godziny – pada też na `main` ok. 17:50, przyczyna niesprawdzona (podejrzenie: prognoza kładzie blok szablonu na kafelek trwającego).
 
 ### UX – ciąg poprawek użytkowych (1.34.0, D561–D565)
 

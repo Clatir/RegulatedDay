@@ -65,6 +65,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     lokalny instalator w Pobranych, po scaleniu sprawdzić wydanie `v1.38.0`. Decyzje D580–D639 przyjęte bez pytania (D573) – do przeglądu przez Ciebie; T koordynatora T2880–T2884.
     „Uwagi na później” i pytanie produktowe (napis kosztu niskiego kafelka w oknie ~860 px przykrywa środek, D501) – `docs/odbior.md` („Uwagi na później (ciąg N)”).
     Stan strumieni – `docs/ciag-n/<X>.md`; szczegóły przebiegu – `docs/archiwum/postep-1.31-1.36.md` (sekcja „Ciąg N”).
+    1.38.1 (D640–D646, `docs/ciag-n/1.38.1.md`): instalator w Pobranych 29.11 18:04; następny krok – PR `claude/1.38.1` po scaleniu PR #113 (1.38.0).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.38.1
+Poprawka po „lżejszej obsłudze”: koszt zapisany także w szablonie i energia, która liczy bloki planu, których godzina minęła.
+
+**Plan dnia i energia**
+- Okienko „Koszt bloku” przy bloku z szablonu („Dziś”, „3 dni”, „Tydzień”) ma przycisk „Też w szablonie „<nazwa>””: koszt trafia do szablonu od dnia bloku, dni wcześniejsze zostają z kosztem, jaki miały; dymek z „Cofnij”.
+- Energia w „Dziś”, „3 dniach” i „Tygodniu” liczy też bloki planu, których godzina minęła, a których nie zacząłeś – tak, jakby odbyły się według planu; ta część pasa jest przerywana i podpisana „zakładane”. Gdy blok zaczniesz, odwołasz albo poprawisz jego czas, liczy się to, co naprawdę było.
+- Taki blok stoi na swoim miejscu z planu (nie przy „teraz”), z przerywaną ramką „zakładany”; nadal możesz go zacząć albo odwołać.
+- „Najniższa energia X → Y” przy przeciąganiu, w okienku kosztu i po zmianach grupowych liczy tak samo jak pasy.
+
+**Poprawki**
+- Przyciski w okienku kosztu zawijają się – długie liczby i nazwy szablonów nie wychodzą już poza ramkę.
+
 ## 1.38.0
 Wersja „lżejsza obsługa”: aplikacja sama prowadzi więcej rachunków, Ty poprawiasz jednym ruchem tam, gdzie patrzysz, a wszystko się cofa.
 
