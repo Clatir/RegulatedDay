@@ -81,6 +81,7 @@ import { groupBlockMinutes } from '@shared/engine/casesGroup'
 import { GroupLine } from '../../components/GroupLine'
 import { caseTitle } from '../cases/casesLogic'
 import { nextFreeStart } from '../cases/casesUi'
+import { forecastEndOf, panelPlace } from './axisPlace'
 import { planOnAxis } from '../cases/planOnAxis'
 import { useCaseDrag } from '../cases/useCaseDrag'
 import { draftTile } from './blockDraft'
@@ -492,7 +493,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const ontoChange = (id: string, target: string) => {
     const item = axis.items.find((i) => i.id === target)
     if (!axis.items.find((i) => i.id === id)?.movable || !item || item.dim || !plan.some((b) => b.id === target)) return null
-    const endOf = (x: string) => axis.items.find((i) => i.id === x)?.endMin ?? null
+    // D642: a full group – the dragged block after its end where the forecast puts it (not where an assumed tile is drawn).
+    const endOf = (x: string) => forecastEndOf(axis.items, x)
     return parallelChange(model, id, target, rd.general.parallelMax, endOf, (b) => blockName(b, names), pushes)
   }
   /** D513: what a copy of the movable block `id` dropped at `startMin` pushes apart (the preview: as a new block, D367). */
@@ -908,8 +910,9 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             // throws away only an untouched one whose save has not started, any other it leaves as „Zamknij” does (T1080).
             onClose={closePanel}
             onEscape={draft ? () => (escapeDraft(firstSave.of(draft.id) != null, touchedNow(draft.id)) === 'discard' ? setDraft(null) : closePanel()) : undefined}
-            forecastEnd={axis.items.find((i) => i.id === block.id)?.endMin}
-            forecastStart={axis.items.find((i) => i.id === block.id)?.startMin}
+            // D642: its end where the forecast puts it („ok. HH:MM”); its start where the axis draws it (UX1 – the switch to „o godzinie” leaves it there).
+            forecastEnd={panelPlace(axis.items, block.id)?.end}
+            forecastStart={panelPlace(axis.items, block.id)?.start}
             inSeries={!draft && block.origin === 'series'}
             // D430, D431, D461: „+ Blok” (Ctrl+N, a range on the axis, „Więcej” of „Tydzień”) – the cursor in „Nazwa”, Enter there
             // saves the block with the name just typed (the draft of this render does not have it yet; a name that was changed

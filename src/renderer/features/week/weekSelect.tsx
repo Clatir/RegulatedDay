@@ -9,6 +9,7 @@
  */
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import type { MonthNamed } from '@shared/engine/calendarViews'
+import { forecastPlace } from '@shared/engine/energy'
 import type { HorizonBlock } from '@shared/engine/week'
 import { groupCount } from '@shared/groupText'
 import type { Costs } from '@shared/model/categories'
@@ -31,8 +32,9 @@ export function stateOfWeek(state: HorizonBlock['state']): MenuState {
  * the engine's rule, D367).
  */
 export function restLeftIn(day: { blocks: readonly GroupTile[] }, ids: readonly string[]): boolean {
-  const from = Math.min(...day.blocks.filter((b) => ids.includes(b.id)).map((b) => b.startMin))
-  return day.blocks.some((b) => b.startMin >= from && b.pushable === true)
+  // D642: where the forecast puts them – an assumed tile drawn at its plan's place is no earlier for the push.
+  const from = Math.min(...day.blocks.filter((b) => ids.includes(b.id)).map((b) => forecastPlace(b).startMin))
+  return day.blocks.some((b) => forecastPlace(b).startMin >= from && b.pushable === true)
 }
 
 /** The focus is on the columns, or on no element at all: the keys of the selection are heard there. */
@@ -62,6 +64,8 @@ export interface GroupTile {
   categoryId: string
   startMin: number
   endMin: number
+  /** D642: where the forecast puts it when it is drawn elsewhere (`HorizonBlock.forecastAt`). */
+  forecastAt?: { startMin: number; endMin: number } | undefined
   state: HorizonBlock['state']
   movable?: boolean | undefined
   /** The push apart moves it (`HorizonBlock.pushable`, N17); a bar of the month has none. */

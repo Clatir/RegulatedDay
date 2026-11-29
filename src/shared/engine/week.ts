@@ -19,6 +19,7 @@ import type { BoundaryOutcome } from './outcome'
 import { dayOutcome } from './outcome'
 import { blockInfos, movableBlock, plannedSpan, type BlockInfo } from './blocks'
 import { pushable } from './pushApart'
+import { supposedOf } from './energy'
 import { columnEnergy, type EnergyTrack } from './energyTrack'
 import { namingOf } from './context'
 import { snapshotEntries } from './createDay'
@@ -76,6 +77,13 @@ export interface HorizonBlock {
   alongside?: string
   /** The cost per hour on its tile (D501): what counts, the category's, own or not, and whether it may be changed there; absent – not told. */
   cost?: TileCost
+  /**
+   * D642, D644: today's column with its strip – a block of the plan not begun whose hour passed, drawn at its plan's place (`startMin` – `endMin`), where
+   * the energy counts it (`supposedOf`), with the dashed frame „zakładany”; absent – not.
+   */
+  supposed?: true
+  /** D642: where the forecast puts it when it is drawn elsewhere (`supposed`) – the place the logic reads (`forecastPlace`); absent – where it is drawn. */
+  forecastAt?: { startMin: number; endMin: number }
 }
 
 /** The day's work against its budget (minutes, spec „Budżet pracy”): run so far and forecast from now; a day gone by – as written. */
@@ -190,12 +198,15 @@ function begunState(f: BlockFact, when: HorizonWhen): HorizonBlockState {
  * it for the dot of its days – N21, T2601); `costs` – the cost on the blocks' tiles (D501, T1305: only the columns of „Tydzień” and
  * „3 dni” draw tiles; the month has the curve without them – T2608), as `curve` when not given; `moduleOn` – the energy module as
  * the settings have it now, for today and a day to come (a day gone by has its own – `gradeEnergy`, T950). `curve` and `moduleOn`
- * default to true.
+ * default to true. `assumePlan` – today's curve for the strip of a column (D641: the plan's blocks not begun before now as if they ran by the
+ * plan – `columnEnergy`) and its tiles at their plan's place (D642); with the curve and the module on only. The month's dot and its bars and „Agenda”
+ * count without it (the facts, the forecast's places); default false.
  */
 export interface HorizonEnergy {
   curve?: boolean
   costs?: boolean
   moduleOn?: boolean
+  assumePlan?: boolean
 }
 
 /**
@@ -215,12 +226,16 @@ const isSessionBlock = (b: BlockInfo): boolean => b.rules.kind === 'session'
  * to come today where the forecast puts it, otherwise at its planned time (an anchored one after its anchor); blocks
  * begun outside the plan where they ran.
  */
-function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCosts: boolean): HorizonBlock[] {
+function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCosts: boolean, assumePlan: boolean): HorizonBlock[] {
   const g = state.grid
   const lm = (idx: number) => logicalMinuteOf(ctx.date, atOf(g, idx))
   const byId = new Map(state.blocks.map((b) => [b.id, b]))
   const nowIdx = when === 'today' ? state.now : null
   const placed = new Map(state.forecast.map((p) => [p.block.id, p]))
+  // D642: today's column with its strip (`assumePlan` – the energy drawn with the plan's blocks assumed, the module on) – a block of the plan not begun whose
+  // hour passed stands at its plan's place, where the drawing of the energy counts it (D641, `supposedOf` – the same blocks); what it is and may do (its
+  // state, drag, cost) stays as where the forecast puts it. „Agenda” and the month – where the forecast puts it.
+  const supposed = assumePlan && when === 'today' ? supposedOf(state) : null
   // D478: a block a start swapped with waits, paused, where the forecast puts the rest of it – as „Dziś” draws it.
   const swapped = (f: BlockFact) => (nowIdx != null && pausedPlaceOf(f) != null ? placed.get(f.id) : undefined)
   const naming = namingOf(ctx, state.facts)
@@ -233,13 +248,15 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
     return { ...costs, edit: costEditable(f, when === 'past', st === 'missed') }
   }
   const out: HorizonBlock[] = []
-  const push = (info: BlockInfo, named: NamedBlock, from: number, to: number, st: HorizonBlockState, outsidePlan: boolean, steps?: Step[], movable = false, pushes = false) =>
+  const push = (info: BlockInfo, named: NamedBlock, from: number, to: number, st: HorizonBlockState, outsidePlan: boolean, steps?: Step[], movable = false, pushes = false, at = { from, to }) => {
+    const moved = at.from !== from || at.to !== to
     out.push({
       id: info.id,
       named,
       categoryId: info.categoryId,
-      startMin: lm(from),
-      endMin: lm(Math.max(to, from + 1)),
+      startMin: lm(at.from),
+      endMin: lm(Math.max(at.to, at.from + 1)),
+      ...(moved ? { forecastAt: { startMin: lm(from), endMin: lm(Math.max(to, from + 1)) } } : {}),
       state: st,
       outsidePlan,
       background: info.bg,
@@ -249,8 +266,10 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
       ...(info.fixed ? { fixed: true as const } : {}),
       ...(isSessionBlock(info) ? { session: true as const } : {}),
       ...(info.alongside != null ? { alongside: info.alongside } : {}),
-      ...(withCosts ? { cost: tileCost(info, st) } : {})
+      ...(withCosts ? { cost: tileCost(info, st) } : {}),
+      ...(supposed?.has(info.id) ? { supposed: true as const } : {})
     })
+  }
   for (const p of ctx.plan) {
     const info = byId.get(p.id)
     if (!info) continue
@@ -270,7 +289,8 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
     if (from == null || to == null) continue
     const st: HorizonBlockState = gone ?? (when === 'past' || (nowIdx != null && to <= nowIdx) ? 'missed' : 'planned')
     // D417: as „Dziś” drags it (`movableBlock`, where the axis shows its end); a day gone by stays as it was.
-    push(info, named, from, to, st, false, p.steps, when !== 'past' && movableBlock(info, f, to, nowIdx), when !== 'past' && pushable(info, state.facts))
+    const assumed = supposed?.get(p.id)
+    push(info, named, from, to, st, false, p.steps, when !== 'past' && movableBlock(info, f, to, nowIdx), when !== 'past' && pushable(info, state.facts), assumed ? { from: assumed.from, to: assumed.to } : { from, to })
   }
   for (const info of state.blocks) {
     if (info.inPlan) continue
@@ -344,6 +364,8 @@ export function horizonDay(ctx: DayContext, when: HorizonWhen, frozen: FrozenDay
   const costs = opts.costs ?? curve
   const moduleOn = opts.moduleOn !== false
   const past = when === 'past'
+  // D641, D642: today's strip of a column with the plan's blocks assumed, and its tiles where it counts them – only with the curve and the module on.
+  const assumePlan = opts.assumePlan === true && curve && moduleOn && when === 'today'
   if (past && !ctx.events.length && ctx.snapshot.dayType !== 'zjazd-stacjonarny') return quietDay(ctx)
   // A day gone by as its grade counts it (as written, to its end); a frozen one up to the events its freeze named.
   const counted: DayContext = past ? { ...ctx, events: frozen ? countedEvents(ctx.events, frozen.know) : ctx.events, now: Math.max(ctx.now, dayEnd(ctx.date)), asWritten: true } : ctx
@@ -375,6 +397,10 @@ export function horizonDay(ctx: DayContext, when: HorizonWhen, frozen: FrozenDay
   // The axis of a frozen day shows corrections made after its freeze too (as the day's own plan does); its measures do not.
   const late = frozen != null && ctx.events.some((e) => e.n > (frozen.know[e.c] ?? -1) && e.k !== 'day.freeze' && !isPassive(e))
   const axis = late ? { ctx: { ...counted, events: ctx.events }, state: computeDay({ ...counted, events: ctx.events }) } : { ctx: counted, state }
+  // Drawn with the axis it lies under (a frozen day's later corrections too); not counted when nobody draws it. A day gone
+  // by with its module of that day (T950): its grade's; not frozen – on (its check-in was given with the module on, and
+  // its own switches in its log decide the rest).
+  const energy = curve ? columnEnergy(axis.ctx, axis.state, when, past ? gradeEnergy(frozen) : moduleOn, assumePlan) : null
   return {
     date: ctx.date,
     when,
@@ -382,7 +408,8 @@ export function horizonDay(ctx: DayContext, when: HorizonWhen, frozen: FrozenDay
     dayType: state.dayType,
     templateId: ctx.snapshot.templateId,
     frozen: frozen != null,
-    blocks: axisBlocks(axis.ctx, axis.state, when, costs),
+    // D642: the tiles at their plan's place only beside the strip that counts them there – the day's module on as counted (its own switches too).
+    blocks: axisBlocks(axis.ctx, axis.state, when, costs, assumePlan && energy != null),
     wakeMin: lm(state.wake),
     bedtimeMin: lm(state.bedtime.forecast),
     boundary,
@@ -390,10 +417,7 @@ export function horizonDay(ctx: DayContext, when: HorizonWhen, frozen: FrozenDay
     regen,
     studyMin: when === 'future' ? 0 : studyMinutes(state, when),
     sessions: sessionsOf(counted, state, when),
-    // Drawn with the axis it lies under (a frozen day's later corrections too); not counted when nobody draws it. A day gone
-    // by with its module of that day (T950): its grade's; not frozen – on (its check-in was given with the module on, and
-    // its own switches in its log decide the rest).
-    energy: curve ? columnEnergy(axis.ctx, axis.state, when, past ? gradeEnergy(frozen) : moduleOn) : null,
+    energy,
     // A day gone by nobody used has no measure of its work (as its regeneration – T904).
     budget: past && !presence && state.dayType !== 'zjazd-stacjonarny' ? null : { workMin: state.budgetUsedMin + state.budget.forecastMin, limitMin: state.budget.limitMin }
   }
@@ -489,3 +513,18 @@ export const threeDays = (date: string): string[] => [addDays(date, -1), date, a
 
 /** The dates of „Agenda” (D418): seven days from `today`. */
 export const agendaDates = (today: string): string[] => Array.from({ length: 7 }, (_, i) => addDays(today, i))
+
+/**
+ * D642: a day counted for the strip of a column (its tiles of the plan's blocks assumed at their plan's place) as „Agenda” and the goals read it –
+ * every tile where the forecast puts it, none assumed, by its hour; the same object when there is nothing to put back.
+ */
+export function forecastTiles(day: HorizonDay): HorizonDay {
+  if (!day.blocks.some((b) => b.supposed || b.forecastAt)) return day
+  const blocks = day.blocks
+    .map((b) => {
+      const { supposed: _supposed, forecastAt, ...rest } = b
+      return forecastAt ? { ...rest, startMin: forecastAt.startMin, endMin: forecastAt.endMin } : rest
+    })
+    .sort((a, b) => a.startMin - b.startMin || (a.id < b.id ? -1 : 1))
+  return { ...day, blocks }
+}

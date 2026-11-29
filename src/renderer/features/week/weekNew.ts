@@ -2,6 +2,7 @@
  * Ctrl+N on „Tydzień”, „3 dni” and the calendar (D6, D563 P9): the small window of a new block today – or on the first day shown that is not
  * gone by – at the nearest free hour of that day. Pure: the screens only open the window with what these give.
  */
+import { forecastPlace } from '@shared/engine/energy'
 import type { DayTypeId } from '@shared/model/settings'
 import { weekday } from '@shared/time/zone'
 import { startSearchFrom } from '../cases/casesUi'
@@ -14,10 +15,11 @@ export function newBlockDay(dates: readonly string[], today: string): string | n
   return dates.find((d) => d >= today) ?? null
 }
 
-/** What a block of a day tells the search for a free hour. */
+/** What a block of a day tells the search for a free hour: where it stands – where the forecast puts it (`forecastAt`, D642: not where an assumed tile is drawn). */
 export interface BusySpan {
   startMin: number
   endMin: number
+  forecastAt?: { startMin: number; endMin: number } | undefined
   background?: boolean
   /** A block taken off the day (parked, cancelled) does not take the place – as in the forecast of „Dziś”. */
   state?: string
@@ -32,7 +34,8 @@ const DAY_END_MIN = 1680
  */
 export function freeHourStart(blocks: readonly BusySpan[], where: { isToday: boolean; nowMin: number; wakeMin: number }, lengthMin = 60): number {
   let at = startSearchFrom(where)
-  for (const b of [...blocks].filter((x) => !x.background && x.state !== 'parked' && x.state !== 'cancelled').sort((a, b) => a.startMin - b.startMin)) {
+  const busy = blocks.filter((x) => !x.background && x.state !== 'parked' && x.state !== 'cancelled').map(forecastPlace)
+  for (const b of busy.sort((a, b) => a.startMin - b.startMin)) {
     if (b.endMin <= at) continue
     if (b.startMin >= at + lengthMin) break
     at = Math.max(at, b.endMin)

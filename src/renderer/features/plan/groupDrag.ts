@@ -95,7 +95,8 @@ function datesOf(keys: readonly DragKey[], delta: DragDelta, today: string, inVi
 async function countedAll(dates: readonly string[], sources: ReadonlySet<string>, at: number): Promise<{ files: Record<string, RawRecord | null>; days: Map<string, DayModel> }> {
   const files = await readDayFiles(dates)
   for (const d of dates) if (!(d in files)) throw new Error(moveUnreadableText(d))
-  const counted = await Promise.all(dates.map((d) => countedDay(d, files[d] ?? null, at)))
+  // With the module (D642): the drag starts where today's tiles stand.
+  const counted = await Promise.all(dates.map((d) => countedDay(d, files[d] ?? null, at, true)))
   const days = new Map<string, DayModel>()
   dates.forEach((d, i) => {
     const c = counted[i]
@@ -612,7 +613,7 @@ export function templateDragPreview(day: TemplateDay, toVersion: ReadonlyMap<str
 export async function countDragDays(dates: readonly string[], at = Date.now()): Promise<Map<string, DayModel>> {
   const files = await readDayFiles(dates)
   const readable = dates.filter((d) => d in files)
-  const counted = await Promise.all(readable.map((d) => countedDay(d, files[d] ?? null, at)))
+  const counted = await Promise.all(readable.map((d) => countedDay(d, files[d] ?? null, at, true)))
   return new Map(readable.flatMap((d, i) => (counted[i] ? [[d, counted[i]!] as const] : [])))
 }
 

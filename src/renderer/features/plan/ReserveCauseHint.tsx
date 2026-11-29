@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { createPortal } from 'react-dom'
 import type { ReserveCause } from '@shared/engine/reserveCause'
 import { logicalClock } from '@shared/format'
-import { POOL_COLOR, POOL_NAME } from './energyDraw'
+import { POOL_COLOR, POOL_NAME, SUPPOSED_WORD } from './energyDraw'
 
 /**
  * The ring of a tile that is a cause (T2560): inside its edge, in the colour of the first pool that goes below the reserve there. A layer of its own
@@ -19,9 +19,17 @@ export function ReserveRing({ cause }: { cause: ReserveCause | undefined }) {
   return <span aria-hidden className="pointer-events-none absolute inset-0 z-10 rounded-[3px]" style={{ boxShadow: `inset 0 0 0 2px ${POOL_COLOR[cause.drops[0]!.pool]}` }} data-testid="reserve-ring" />
 }
 
-/** The words of the hint (T2565): „Tu głowa schodzi poniżej rezerwy (28 → 19)”; two pools – the second after „·”; a run away from the tile (T2573) – „ · w prognozie 17:00–18:30” (the forecast's) or „ · biegł 10:00–10:20” (the log's) at the end („bodźce schodzą poniżej rezerwy (35 → 29)”). */
+/**
+ * The words of the hint (T2565): „Tu głowa schodzi poniżej rezerwy (28 → 19)”; two pools – the second after „·”; a run away from the tile (T2573) – „ · w prognozie
+ * 17:00–18:30” (the forecast's) or „ · biegł 10:00–10:20” (the log's) at the end („bodźce schodzą poniżej rezerwy (35 → 29)”); a block assumed by its plan (D641)
+ * – „ · zakładane”, away from the tile with its plan's hours („ · zakładane 06:30–07:30”).
+ */
 export function reserveCauseText(cause: ReserveCause): string {
-  const where = cause.drops.map((d) => (d.runs ? `${d.runs.forecast ? 'w prognozie' : 'biegł'} ${logicalClock(d.runs.startMin)}–${logicalClock(d.runs.endMin)}` : null))
+  const where = cause.drops.map((d) => {
+    const hours = d.runs ? `${logicalClock(d.runs.startMin)}–${logicalClock(d.runs.endMin)}` : null
+    if (d.supposed) return hours ? `${SUPPOSED_WORD} ${hours}` : SUPPOSED_WORD
+    return hours ? `${d.runs!.forecast ? 'w prognozie' : 'biegł'} ${hours}` : null
+  })
   // The same place for every pool – said once, at the end (T2573); else beside each.
   const once = where[0] != null && where.every((w) => w === where[0])
   const parts = cause.drops.map((d, i) => `${POOL_NAME[d.pool]} ${d.pool === 'emotions' || d.pool === 'senses' ? 'schodzą' : 'schodzi'} poniżej rezerwy (${d.from} → ${d.to})${!once && where[i] ? ` · ${where[i]}` : ''}`)

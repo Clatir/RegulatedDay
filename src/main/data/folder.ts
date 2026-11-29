@@ -34,7 +34,7 @@ import { requestAction, type RequestAction } from '@shared/engine/requests'
 import { timerAction, timerNow, type ActionResult, type TimerAction, type TimerDraft, undoNeedsActivity } from '@shared/engine/timer'
 import { dayStart, weekStart } from '@shared/time/day'
 import { goalsDates, goalsProgress, type GoalsView } from '@shared/engine/goals'
-import { daysViewOf, unknownDay, weekDates, weekViewOf, whenOf, type DaysView, type HorizonDay, type WeekView } from '@shared/engine/week'
+import { daysViewOf, forecastTiles, unknownDay, weekDates, weekViewOf, whenOf, type DaysView, type HorizonDay, type WeekView } from '@shared/engine/week'
 import { monthDates, monthDayOf, type MonthView } from '@shared/engine/calendarViews'
 import { goalsEdits, NO_GOALS, previousMonth, type GoalsPatch } from '@shared/model/goals'
 import { computeEnergy, newDescents, type EnergyState } from '@shared/engine/energy'
@@ -160,9 +160,10 @@ const PEOPLE_RECOUNT_MS = 15 * 60_000
 const RITUAL_MEMO_DAYS = 4
 /**
  * What the curve of a counted day of the horizon was counted with (T966): none (null), its own module (a day gone by – T950),
- * or the module now, on or off (today, a day to come).
+ * or the module now, on or off (today, a day to come); today's for the strip of a column with the plan's blocks not begun assumed (D641,
+ * 'plan' – the week and „3 dni”; the month's dot without them – 'on').
  */
-type CurveKey = null | 'own' | 'on' | 'off'
+type CurveKey = null | 'own' | 'on' | 'off' | 'plan'
 
 /**
  * The days of the horizon remembered at most (the ones asked last): a month of goals, the month of „Kalendarz” (D418), the
@@ -503,7 +504,8 @@ export class DataFolder {
   /**
    * The days of the horizon (the week, the month's goals – D356, T553), each counted again only on a change of what it is
    * made of; the ones asked last stay (a hit goes to the end). Days being counted now: one count of a day for every ask.
-   * `curve` – what its curve was counted with (`CurveKey`; null: none counted – T914, T966); `costs` – with the cost on the tiles (T2608).
+   * `curve` – what its curve was counted with (`CurveKey`; null: none counted – T914, T966); `costs` – with the cost on the tiles (T2608). By the date;
+   * today's count for the strip of a column with the plan's blocks assumed (D641, 'plan') – by the date and „|plan”, beside the day's other count.
    */
   private readonly horizonMemo = new Map<string, { key: string; day: HorizonDay; seq: number; curve: CurveKey; costs: boolean }>()
   private readonly horizonRuns = new Map<string, { key: string; curve: CurveKey; costs: boolean; run: Promise<HorizonDay>; seq: number }>()
@@ -1927,9 +1929,17 @@ export class DataFolder {
     // without a curve (the goals, „Agenda”) is served by any; one with it (the week, „3 dni”, the month – N21, T2601) only by a count with the same.
     // The cost on the tiles (T2608): the week and „3 dni” ask for it, the month does not – a count with it serves the month, one without
     // it never the week.
-    const want: CurveKey = !curve ? null : when === 'past' ? 'own' : moduleOn ? 'on' : 'off'
+    // D641, D642: today's strip of a column (the tiles asked – the week, „3 dni”) assumes the plan's blocks not begun and draws their tiles at their
+    // plan's place ('plan'); the month (its dot, its bars) never takes such a count; „Agenda” and the goals (no curve) take it with every tile where
+    // the forecast puts it (`forecastTiles`). Today's 'plan' count is remembered in a place of its own (`date|plan`), beside the day's other one: the
+    // week and the month asked in the same minute do not push each other out.
+    const want: CurveKey = !curve ? null : when === 'past' ? 'own' : !moduleOn ? 'off' : when === 'today' && costs ? 'plan' : 'on'
     const wantCosts = want != null && costs
     const serves = (e: { curve: CurveKey; costs: boolean }) => want == null || (e.curve === want && (e.costs || !wantCosts))
+    const planSlot = `${date}|plan`
+    const slot = want === 'plan' ? planSlot : date
+    /** Where a count with the curve `c` is remembered. */
+    const slotOf = (c: CurveKey) => (c === 'plan' ? planSlot : date)
     try {
       const read = await this.log.readDay(date)
       const dayFile = await this.dayFile(date, true)
@@ -1938,26 +1948,35 @@ export class DataFolder {
       // A day made (its snapshot in the log) is counted from its files and the routines' costs (D512 – not in the snapshot).
       const records = made ? [this.recordSig(paths.day(date)), this.recordSig(paths.day(next)), nextWakeForBedtime(null, nextFile, inp.changes, next), this.routinesSig()] : this.contextSig(date)
       const key = JSON.stringify([when === 'today' ? Math.floor(at / 60_000) : when === 'future' ? today : null, read.lastByComputer, read.events.length, read.copies, records, this.queue.pending.length])
-      const was = this.horizonMemo.get(date)
+      // Without a curve: the day's own count, else today's count of the strip.
+      const memo = (at: string) => {
+        const e = this.horizonMemo.get(at)
+        return e?.key === key && serves(e) ? e : undefined
+      }
+      const was = memo(slot) ?? (want == null ? memo(planSlot) : undefined)
       let day: HorizonDay
       let seq: number
       let counted: CurveKey
       let countedCosts: boolean
       if (was?.key === key && serves(was)) ({ day, seq, curve: counted, costs: countedCosts } = was)
       else {
-        let job = this.horizonRuns.get(date)
-        if (job?.key !== key || !serves(job)) {
+        const running = (at: string) => {
+          const j = this.horizonRuns.get(at)
+          return j?.key === key && serves(j) ? j : undefined
+        }
+        let job = running(slot) ?? (want == null ? running(planSlot) : undefined)
+        if (!job) {
           const run = (async () => {
             const ctx = dayContextOf(inp, { date, events: read.events, dayFile, nextFile }, this.o.holidays, at)
             const frozen = when === 'past' ? foldFacts(gridOf(date), read.events).frozen : null
-            return (this.o.worker ?? inProcess).run({ kind: 'horizon', ctx, when, frozen: frozen ? { know: frozen.know, grade: frozen.grade } : null, curve, costs: wantCosts, moduleOn })
+            return (this.o.worker ?? inProcess).run({ kind: 'horizon', ctx, when, frozen: frozen ? { know: frozen.know, grade: frozen.grade } : null, curve, costs: wantCosts, moduleOn, assumePlan: want === 'plan' })
           })()
           const mine = { key, curve: want, costs: wantCosts, run, seq: ++this.horizonSeq }
           job = mine
-          this.horizonRuns.set(date, mine)
+          this.horizonRuns.set(slot, mine)
           void run.then(
-            () => this.horizonRuns.get(date) === mine && this.horizonRuns.delete(date),
-            () => this.horizonRuns.get(date) === mine && this.horizonRuns.delete(date)
+            () => this.horizonRuns.get(slot) === mine && this.horizonRuns.delete(slot),
+            () => this.horizonRuns.get(slot) === mine && this.horizonRuns.delete(slot)
           )
         }
         day = await job.run
@@ -1968,16 +1987,19 @@ export class DataFolder {
       // Remembered (the last asked at the end) – unless a count begun later has written the day already, or the same day is
       // remembered with more (a count without the curve never takes the place of one with it, nor one without the tiles' costs
       // the place of one with them – T2608).
-      const now = this.horizonMemo.get(date)
+      const into = slotOf(counted)
+      const now = this.horizonMemo.get(into)
       const richer = now != null && now.key === key && ((now.curve != null && counted == null) || (now.curve === counted && now.costs && !countedCosts))
       if (!now || (now.seq <= seq && !richer)) {
-        this.horizonMemo.delete(date)
-        this.horizonMemo.set(date, { key, day, seq, curve: counted, costs: countedCosts })
+        this.horizonMemo.delete(into)
+        this.horizonMemo.set(into, { key, day, seq, curve: counted, costs: countedCosts })
       } else if (richer) {
-        this.horizonMemo.delete(date)
-        this.horizonMemo.set(date, now)
+        this.horizonMemo.delete(into)
+        this.horizonMemo.set(into, now)
       }
-      return read.complete ? day : { ...day, read: 'partial' }
+      // D642: a count of the strip given to an ask without its curve – every tile where the forecast puts it.
+      const shown = counted === 'plan' && want !== 'plan' ? forecastTiles(day) : day
+      return read.complete ? shown : { ...shown, read: 'partial' }
     } catch (e) {
       const code = (e as { code?: unknown } | null)?.code
       const kind = `${(e as object | null)?.constructor?.name ?? typeof e}${typeof code === 'string' ? ` ${code}` : ''}`

@@ -4,6 +4,7 @@
  * apart from the storage – the screens only draw what these give.
  */
 import { mayMoveBetween } from '@shared/engine/calendarViews'
+import { forecastPlace } from '@shared/engine/energy'
 import { groupEndMin, groupRootOf, PARALLEL_SAME_TEXT, parallelDrop, parallelFullText, parallelJoinText } from '@shared/engine/parallel'
 import type { HorizonBlock } from '@shared/engine/week'
 import type { AgendaBlock } from '@shared/engine/calendarViews'
@@ -141,7 +142,8 @@ export function weekOnto(blocks: readonly HorizonBlock[], dragged: string, targe
   const plan = inPlan.map((b) => ({ id: b.id, alongside: b.alongside ?? null, anchor: null, startMin: b.startMin, durationMin: Math.max(1, b.endMin - b.startMin) }) as unknown as PlanBlock)
   // A block from another day comes into the column on its own (beside nobody).
   if (!plan.some((b) => b.id === dragged)) plan.push({ id: dragged, alongside: null, anchor: null, startMin: null, durationMin: 1 } as unknown as PlanBlock)
-  const ends = new Map(blocks.map((b) => [b.id, b.endMin]))
+  // A full group: the dragged block after its end where the forecast puts it (D642: not where an assumed tile is drawn).
+  const ends = new Map(blocks.map((b) => [b.id, forecastPlace(b).endMin]))
   const linked = inPlan.map((b) => ({ id: b.id, alongside: b.alongside ?? null }))
   const drop = parallelDrop(plan, dragged, target, max, (root) => groupEndMin(linked, root, (id) => ends.get(id) ?? null))
   if (!drop) return null

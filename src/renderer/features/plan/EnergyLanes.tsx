@@ -4,11 +4,37 @@
  * lane, the letters stay over the lanes while the axis scrolls, the four numbers of now stand at the line „teraz”, and the
  * pointer over the lanes shows the hour and the four values („10:30 · głowa 71 · emocje 66 · bodźce 41 · ciało 58”). Counted from the
  * assumed check-in (today before its own check-in, a day to come – T2430): the bars `ASSUMED_FACTOR` fainter, the numbers at „teraz”
- * at `ASSUMED_NOW_OPACITY`, the caption „przyjęte” under the letters.
+ * at `ASSUMED_NOW_OPACITY`, the caption „przyjęte” under the letters. Today's parts that stand on blocks of the plan not begun (D641, `track.supposed`):
+ * the bars `SUPPOSED_FACTOR` fainter with a dashed edge (`energy-supposed`), the hover „ · zakładane”, the numbers at „teraz” on such a part as fainter
+ * as from the assumed check-in.
  */
 import { useId, useMemo, useState, type MouseEvent } from 'react'
 import type { EnergyTrack } from '@shared/engine/energyTrack'
-import { ASSUMED_CAPTION, ASSUMED_FACTOR, ASSUMED_NOW_OPACITY, COST_SCALE_TEXT, ENERGY_SCALE, hoverText, laneAreaPath, nearestSample, poolCurves, POOL_COLOR, POOL_LETTER, POOL_NAME, POOLS, RESERVE_COLOR, spansAtLeast, valuesAt } from './energyDraw'
+import {
+  ASSUMED_CAPTION,
+  ASSUMED_FACTOR,
+  ASSUMED_NOW_OPACITY,
+  COST_SCALE_TEXT,
+  ENERGY_SCALE,
+  hoverText,
+  laneAreaPath,
+  laneEdgePath,
+  nearestSample,
+  poolCurves,
+  POOL_COLOR,
+  POOL_LETTER,
+  POOL_NAME,
+  POOLS,
+  RESERVE_COLOR,
+  spansAtLeast,
+  SUPPOSED_DASH,
+  SUPPOSED_FACTOR,
+  SUPPOSED_LEGEND,
+  SUPPOSED_WORD,
+  supposedAt,
+  supposedLabel,
+  valuesAt
+} from './energyDraw'
 
 /** The width of the column of lanes (the strip of all-day events leaves the same place free over it). */
 export const LANES_WIDTH = 63
@@ -33,7 +59,8 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track
     const yOf = (min: number) => (min - lo) * ppm
     return POOLS.map((p, i) => {
       const x0 = laneLeft(i)
-      return { pool: p, x0, d: laneAreaPath(curves[p], x0, (v) => x0 + (v / 100) * LANE_WIDTH, yOf), spans: spansAtLeast(curves[p], track.reserve) }
+      const x = (v: number) => x0 + (v / 100) * LANE_WIDTH
+      return { pool: p, x0, d: laneAreaPath(curves[p], x0, x, yOf), edge: laneEdgePath(curves[p], x, yOf), spans: spansAtLeast(curves[p], track.reserve) }
     })
   }, [curves, lo, ppm, track.reserve])
   const now = nowAt == null ? null : valuesAt(curves, nowAt)
@@ -49,9 +76,12 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track
   const reserveX = (i: number) => laneLeft(i) + (track.reserve / 100) * LANE_WIDTH
   const assumed = track.assumed === true
   const faint = assumed ? ASSUMED_FACTOR : 1
+  // D641: the assumed parts – the plain bars stand outside them, inside them fainter with a dashed edge; the numbers at „teraz” on one – fainter.
+  const supposed = track.supposed?.filter((x) => x.to > x.from) ?? []
+  const nowSupposed = nowAt != null && supposedAt(track, nowAt)
   return (
     <div className="relative shrink-0 border-l border-line" style={{ width: LANES_WIDTH, height }} onMouseMove={onMove} onMouseLeave={() => setHover(null)} data-testid="energy-track" data-assumed={assumed ? 'true' : undefined}>
-      <svg width={LANES_WIDTH} height={height} className="absolute top-0 left-0" role="img" aria-label={`${ENERGY_SCALE}: ${POOLS.map((p) => POOL_NAME[p]).join(', ')}; rezerwa ${track.reserve}${assumed ? ` – ${ASSUMED_CAPTION}` : ''}`}>
+      <svg width={LANES_WIDTH} height={height} className="absolute top-0 left-0" role="img" aria-label={`${ENERGY_SCALE}: ${POOLS.map((p) => POOL_NAME[p]).join(', ')}; rezerwa ${track.reserve}${assumed ? ` – ${ASSUMED_CAPTION}` : ''}${supposed.length ? `; ${supposedLabel(track)}` : ''}`}>
         <defs>
           {drawn.map(({ pool: p, spans }) => (
             <clipPath key={p} id={`${clip}-${p}`}>
@@ -60,17 +90,48 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track
               ))}
             </clipPath>
           ))}
+          {supposed.length > 0 && (
+            <>
+              <clipPath id={`${clip}-facts`}>
+                {/* Between the assumed parts: above the first, between each two, below the last. */}
+                {[{ to: lo }, ...supposed].map((x, i) => {
+                  const top = y(x.to)
+                  const next = supposed[i]
+                  const bottom = next ? y(next.from) : height
+                  return <rect key={i} x={0} width={LANES_WIDTH} y={top} height={Math.max(0, bottom - top)} />
+                })}
+              </clipPath>
+              <clipPath id={`${clip}-supposed`}>
+                {supposed.map((x) => (
+                  <rect key={x.from} x={0} width={LANES_WIDTH} y={y(x.from)} height={Math.max(0, y(x.to) - y(x.from))} data-from={x.from} data-to={x.to} />
+                ))}
+              </clipPath>
+            </>
+          )}
         </defs>
         {drawn.map(({ pool: p, x0, d }, i) => {
           return (
             <g key={p} data-testid={`energy-lane-${p}`}>
               <rect x={x0} width={LANE_WIDTH} y={0} height={height} fill={POOL_COLOR[p]} opacity={0.08} />
-              <path d={d} fill={POOL_COLOR[p]} opacity={BAR_BELOW_OPACITY * faint} data-testid={`energy-bar-${p}`} />
-              <path d={d} fill={POOL_COLOR[p]} opacity={BAR_OPACITY * faint} clipPath={`url(#${clip}-${p})`} data-testid={`energy-bar-full-${p}`} />
+              <g clipPath={supposed.length ? `url(#${clip}-facts)` : undefined}>
+                <path d={d} fill={POOL_COLOR[p]} opacity={BAR_BELOW_OPACITY * faint} data-testid={`energy-bar-${p}`} />
+                <path d={d} fill={POOL_COLOR[p]} opacity={BAR_OPACITY * faint} clipPath={`url(#${clip}-${p})`} data-testid={`energy-bar-full-${p}`} />
+              </g>
               <line x1={reserveX(i)} x2={reserveX(i)} y1={0} y2={height} stroke={RESERVE_COLOR} strokeDasharray="2 3" strokeWidth={1} data-testid={`energy-reserve-${p}`} />
             </g>
           )
         })}
+        {supposed.length > 0 && (
+          <g clipPath={`url(#${clip}-supposed)`} data-testid="energy-supposed">
+            {drawn.map(({ pool: p, d, edge }) => (
+              <g key={p}>
+                <path d={d} fill={POOL_COLOR[p]} opacity={BAR_BELOW_OPACITY * faint * SUPPOSED_FACTOR} />
+                <path d={d} fill={POOL_COLOR[p]} opacity={BAR_OPACITY * faint * SUPPOSED_FACTOR} clipPath={`url(#${clip}-${p})`} />
+                <path d={edge} fill="none" stroke={POOL_COLOR[p]} strokeWidth={1} strokeDasharray={SUPPOSED_DASH} opacity={faint} data-testid={`energy-supposed-edge-${p}`} />
+              </g>
+            ))}
+          </g>
+        )}
         {nowAt != null && <line x1={0} x2={LANES_WIDTH} y1={y(nowAt)} y2={y(nowAt)} stroke={nowColor} strokeWidth={1} data-testid="energy-now-line" />}
         {sample && <line x1={0} x2={LANES_WIDTH} y1={y(sample.at)} y2={y(sample.at)} stroke={nowColor} strokeOpacity={0.5} strokeWidth={1} />}
       </svg>
@@ -89,13 +150,13 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track
       </div>
       {nowAt != null && now && (
         // Each number centred on the line „teraz”: its top half its height above the line.
-        <div className="pointer-events-none absolute inset-0 z-10" style={assumed ? { opacity: ASSUMED_NOW_OPACITY } : undefined} data-testid="energy-now">
+        <div className="pointer-events-none absolute inset-0 z-10" style={assumed || nowSupposed ? { opacity: ASSUMED_NOW_OPACITY } : undefined} data-testid="energy-now" data-supposed={nowSupposed ? 'true' : undefined}>
           {POOLS.map((p, i) => (
             <span
               key={p}
               className="num absolute rounded-[2px] bg-bg/90 text-center text-[9px]"
               style={{ top: y(nowAt) - NOW_CHIP_HEIGHT / 2, height: NOW_CHIP_HEIGHT, lineHeight: `${NOW_CHIP_HEIGHT}px`, left: laneLeft(i) - 1, width: LANE_WIDTH + 2, color: POOL_COLOR[p] }}
-              aria-label={`${POOL_NAME[p]} ${now[p]}`}
+              aria-label={`${POOL_NAME[p]} ${now[p]}${nowSupposed ? ` – ${SUPPOSED_WORD}` : ''}`}
               data-testid={`energy-now-${p}`}
             >
               {now[p]}
@@ -105,7 +166,7 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track
       )}
       {sample && (
         <div className="num pointer-events-none absolute right-full z-30 mr-1 -translate-y-1/2 rounded-sm border border-line bg-bg/95 px-1.5 py-0.5 text-[11px] whitespace-nowrap text-fg" style={{ top: y(sample.at) }} data-testid="energy-hover">
-          {hoverText(sample.at, sample)}
+          {hoverText(sample.at, sample, supposedAt(track, sample.at))}
         </div>
       )}
     </div>
@@ -130,6 +191,11 @@ export function EnergyLegend({ reserve }: { reserve: number }) {
       <span className="inline-flex items-center gap-1">
         <span className="inline-block h-2.5 w-2.5 rounded-[2px]" style={{ background: POOL_COLOR.head, opacity: BAR_BELOW_OPACITY }} />
         jaśniej – poniżej rezerwy
+      </span>
+      {/* D641: today's part counted from blocks of the plan not begun. */}
+      <span className="inline-flex items-center gap-1" data-testid="energy-legend-supposed">
+        <span className="inline-block h-3 w-0 border-l border-dashed" style={{ borderColor: POOL_COLOR.head }} />
+        {SUPPOSED_LEGEND}
       </span>
       {/* D7: the unit and the range of the cost numbers on the tiles. */}
       <span data-testid="energy-legend-cost">liczby przy kafelku: {COST_SCALE_TEXT}</span>

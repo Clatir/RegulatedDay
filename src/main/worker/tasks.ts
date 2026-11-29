@@ -30,7 +30,7 @@ export type WorkerTask =
    * `curve` – the curve of its energy counted (D417; absent – not, T914); `costs` – the cost on the tiles (absent – as `curve`; the month
    * – without, T2608); `moduleOn` – the energy module now (T966).
    */
-  | { kind: 'horizon'; ctx: DayContext; when: HorizonWhen; frozen: FrozenDay | null; curve?: boolean; costs?: boolean; moduleOn?: boolean }
+  | { kind: 'horizon'; ctx: DayContext; when: HorizonWhen; frozen: FrozenDay | null; curve?: boolean; costs?: boolean; moduleOn?: boolean; assumePlan?: boolean }
 
 /** What each task gives back. */
 export interface WorkerResults {
@@ -74,7 +74,7 @@ export async function runTask<T extends WorkerTask>(t: T): Promise<WorkerResult<
       case 'ritual':
         return ritualView(t.ctx, t.at)
       case 'horizon':
-        return horizonDay(t.ctx, t.when, t.frozen, { curve: t.curve === true, costs: t.costs ?? t.curve === true, moduleOn: t.moduleOn !== false })
+        return horizonDay(t.ctx, t.when, t.frozen, { curve: t.curve === true, costs: t.costs ?? t.curve === true, moduleOn: t.moduleOn !== false, assumePlan: t.assumePlan === true })
     }
   })()
   return out as WorkerResult<T>

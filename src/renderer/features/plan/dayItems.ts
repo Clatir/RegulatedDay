@@ -3,7 +3,7 @@
  * to come where the forecast puts them today (other days: at their planned times, an anchored one after its anchor),
  * dimmed when passed, parked or cancelled; the lines of the wake, the boundary (approved – solid, a proposal – dashed),
  * the maximum, the hard end, the bedtime's forecast and now; the energy's forecast (after the check-in; today before it and a day
- * to come – from the assumed check-in, T2430).
+ * to come – from the assumed check-in, T2430; today the blocks of the plan not begun before now as if they ran by the plan, drawn as assumed – D641).
  */
 import { movableBlock, plannedSpan } from '@shared/engine/blocks'
 import { namedById } from '@shared/blockName'
@@ -11,6 +11,7 @@ import { namingOf } from '@shared/engine/context'
 import { dueBadge } from '@shared/engine/caseDates'
 import { isDone } from '@shared/engine/cases'
 import type { Priority, RequestRecord } from '@shared/model/requests'
+import { computeEnergy, supposedOf } from '@shared/engine/energy'
 import { assumedEnergy, energyTrack } from '@shared/engine/energyTrack'
 import { atOf, logicalSpan } from '@shared/engine/grid'
 import { reserveCauses } from '@shared/engine/reserveCause'
@@ -77,6 +78,10 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
   const placed = new Map(state.forecast.map((p) => [p.block.id, p]))
   // D501: the changes of begun blocks' costs, once for the day.
   const changes = costChangesOf(ctx, state.facts)
+  // D641, D642: today („Dziś” with its clock, the energy module on) the blocks of the plan not begun whose hour passed are drawn at their plan's place,
+  // where the energy counts them – one rule for both (`supposedOf`); without the module – where the forecast puts them.
+  const live = today != null && model.date === today && now != null && model.energy.enabled
+  const supposed = live ? supposedOf(state) : null
   for (const p of ctx.plan) {
     const info = byId.get(p.id)
     if (!info) continue
@@ -100,6 +105,11 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
       to = placed.get(p.id)!.to
     }
     if (from == null || to == null) continue
+    // D642: an assumed block stands at its plan's place; what it is and may do (passed, dragged, its cost changed, a target of a drop) stays as where
+    // the forecast puts it – only the place it is drawn at moves, and the logic reads the forecast's (`forecastAt`, `forecastPlace`).
+    const assumedAt = supposed?.get(p.id)
+    const at = assumedAt ? { from: assumedAt.from, to: assumedAt.to } : { from, to }
+    const moved = at.from !== from || at.to !== to
     // A day gone by shown with no clock (`now` null): what was not begun did not happen – as „Tydzień” has it (`missed`).
     const passed = f?.startedAt == null && ((nowIdx != null && to <= nowIdx) || (today != null && model.date < today))
     if (gone || passed) offCurve.add(p.id)
@@ -111,7 +121,10 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
     items.push({
       id: p.id,
       // As long as it lasts, also across the doubled hour of a 25-hour day (`logicalSpan` – the preview of a push the same).
-      ...logicalSpan(g, from, Math.max(to, from + 1)),
+      ...logicalSpan(g, at.from, Math.max(at.to, at.from + 1)),
+      ...(moved ? { forecastAt: logicalSpan(g, from, Math.max(to, from + 1)) } : {}),
+      // D644: drawn with the dashed frame „zakładany”, never dimmed (its `dim` stays for what reads it).
+      ...(assumedAt ? { supposed: true as const } : {}),
       title: gone ? `${blockName(p, names)} (${gone})` : blockName(p, names),
       // D430: its category beside its hours when its own name is in the category's place.
       ...(kind ? { kind } : {}),
@@ -189,10 +202,18 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
 
   // The one sampling of the curve (`energyTrack` – the columns of „Tydzień” and „3 dni” draw the same, D417). Today without its
   // check-in (none yet, skipped) and a day to come: from the assumed check-in, for the drawing only (T2430) – never in the log.
+  // D641: today the blocks of the plan not begun before now count as if they ran by the plan – counted once more for the drawing only
+  // (`assumePlan`; `model.energy` – the day's energy – stays without them).
   const assumed = today != null && model.date >= today && !model.energy.known && model.energy.enabled
-  const energy = assumed ? assumedEnergy(ctx, state, true) : energyTrack(model.date, g, model.energy)
-  // N20: the block at whose time a pool first goes below the reserve – counted once for the day, from the curve the lanes draw.
-  const causes = reserveCauses(energy, items.filter((i) => !offCurve.has(i.id)))
+  const energy = assumed
+    ? assumedEnergy(ctx, state, true, live)
+    : live && model.energy.known && model.energy.enabled
+      ? energyTrack(model.date, g, computeEnergy(ctx, state, { moduleOn: true, assumePlan: true }))
+      : energyTrack(model.date, g, model.energy)
+  // N20: the block at whose time a pool first goes below the reserve – counted once for the day, from the curve the lanes draw. A block the curve
+  // assumes ran by the plan (D641) is on it – passed or not.
+  const onCurve = new Set((energy?.runs ?? []).filter((r) => r.supposed).map((r) => r.id))
+  const causes = reserveCauses(energy, items.filter((i) => !offCurve.has(i.id) || onCurve.has(i.id)))
   for (const i of items) {
     const cause = causes.get(i.id)
     if (cause) i.reserve = cause

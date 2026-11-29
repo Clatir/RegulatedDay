@@ -43,10 +43,13 @@ async function make() {
   const asked: Array<[string, boolean | null]> = []
   /** Each count of a day: its date and whether it was asked with the cost on the tiles (T2608). */
   const costs: Array<[string, boolean]> = []
+  /** Each count of a day: its date and whether its curve assumes the plan's blocks not begun (D641 – today's strip). */
+  const plans: Array<[string, boolean]> = []
   const run = (t: Parameters<typeof inProcess.run>[0]) => {
     runs.push(t.kind === 'horizon' ? `${t.kind}:${t.ctx.date}` : t.kind)
     if (t.kind === 'horizon') asked.push([t.ctx.date, t.curve === true ? (t.moduleOn !== false) : null])
     if (t.kind === 'horizon') costs.push([t.ctx.date, t.costs ?? t.curve === true])
+    if (t.kind === 'horizon') plans.push([t.ctx.date, t.assumePlan === true])
     return inProcess.run(t)
   }
   const folder = await DataFolder.open({
@@ -62,7 +65,7 @@ async function make() {
     worker: { run: run as never },
     log: () => undefined
   })
-  return { folder, runs, asked, costs, clock }
+  return { folder, runs, asked, costs, plans, clock }
 }
 
 describe('„3 dni” i „Agenda” w folderze danych', () => {
@@ -156,6 +159,48 @@ describe('krzywa energii w folderze danych – moduł dnia i kto ją liczy (T914
     await folder.goalsView('2026-10')
     expect(asked.length).toBe(31)
     expect(asked.every(([, e]) => e === null)).toBe(true)
+  })
+
+  it('dziś (D641): „3 dni” liczy pasek z zakładanymi blokami planu, miesiąc – kropkę z faktów; liczenie jednego nie służy drugiemu', async () => {
+    day(WED, [{ id: 'm', categoryId: 'inne', startMin: 9 * 60, durationMin: 60, fixed: false, origin: 'user' }])
+    const { folder, plans } = await make()
+    folder.append({ day: WED, dom: 'energy', k: 'energy.checkin', at: placeLogical(WED, 7 * 60 + 30), answers: { head: [0, 0], emotions: [0, 0], senses: [0, 0], body: [0, 0] } })
+    const v = await folder.daysView([WED])
+    expect(plans).toEqual([[WED, true]])
+    expect(v.days[0]!.energy!.supposed?.length).toBeGreaterThan(0)
+    expect(v.days[0]!.energy!.runs!.find((r) => r.id === 'm')).toMatchObject({ startMin: 9 * 60, endMin: 10 * 60, supposed: true })
+    // D642: its tile at its plan's place.
+    expect(v.days[0]!.blocks.find((b) => b.id === 'm')).toMatchObject({ startMin: 9 * 60, endMin: 10 * 60 })
+    plans.length = 0
+    await folder.monthView('2026-11')
+    expect(plans).toContainEqual([WED, false])
+    expect(plans.every(([, p]) => !p)).toBe(true)
+    plans.length = 0
+    // The month's count never serves „3 dni” – nor the other way round; both stay remembered (a place each): „3 dni” again – from memory.
+    await folder.daysView([WED])
+    expect(plans).toEqual([])
+    await folder.monthView('2026-11')
+    expect(plans).toEqual([])
+    // „Agenda” (no curve) takes the count of the strip – with every tile where the forecast puts it (D642): m at noon, not assumed.
+    const agenda = await folder.daysView([WED], undefined, false)
+    expect(plans).toEqual([])
+    const m = agenda.days[0]!.blocks.find((b) => b.id === 'm')!
+    expect(m).toMatchObject({ startMin: 12 * 60, endMin: 13 * 60 })
+    expect(m.supposed).toBeUndefined()
+    expect(m.forecastAt).toBeUndefined()
+  })
+
+  it('dziś (D642): „Agenda” zaraz po „3 dni” bierze ich liczenie – z każdym kafelkiem tam, gdzie go stawia prognoza', async () => {
+    day(WED, [{ id: 'm', categoryId: 'inne', startMin: 9 * 60, durationMin: 60, fixed: false, origin: 'user' }])
+    const { folder, plans } = await make()
+    folder.append({ day: WED, dom: 'energy', k: 'energy.checkin', at: placeLogical(WED, 7 * 60 + 30), answers: { head: [0, 0], emotions: [0, 0], senses: [0, 0], body: [0, 0] } })
+    expect((await folder.daysView([WED])).days[0]!.blocks.find((b) => b.id === 'm')).toMatchObject({ startMin: 9 * 60, supposed: true })
+    plans.length = 0
+    const agenda = await folder.daysView([WED], undefined, false)
+    expect(plans).toEqual([])
+    const m = agenda.days[0]!.blocks.find((b) => b.id === 'm')!
+    expect(m).toMatchObject({ startMin: 12 * 60, endMin: 13 * 60 })
+    expect(m.supposed).toBeUndefined()
   })
 
   it('„Agenda” bez krzywych (T954): dni liczone bez nich; przez DataHub – opcja `energy: false`', async () => {

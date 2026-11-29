@@ -35,7 +35,7 @@ import { useMachine } from '../../store/machine'
 import { DueMark } from '../cases/DueMark'
 import { PriorityMark } from '../cases/PriorityMark'
 import { EnergyLanes } from './EnergyLanes'
-import { hasEnergy } from './energyDraw'
+import { hasEnergy, SUPPOSED_TILE_TEXT } from './energyDraw'
 import { DEFAULT_NEW_BLOCK_MIN, DRAG_FROM_PX } from './gridCreate'
 import { NO_GRID, RangeBand, useGridCreate } from './gridDrag'
 import { ReserveCauseHint, ReserveRing, reserveTileProps, useReserveHint } from './ReserveCauseHint'
@@ -50,8 +50,16 @@ import { COPY_SPAN_ID } from '../today/dayPush'
 
 export interface TimelineItem {
   id: string
+  /** Where it is drawn (logical minutes). */
   startMin: number
   endMin: number
+  /** D642: where the forecast puts it when it is drawn elsewhere (`supposed`) – the place the logic reads (`forecastPlace`); absent – where it is drawn. */
+  forecastAt?: { startMin: number; endMin: number }
+  /**
+   * D642, D644: a block of the plan not begun whose hour passed, drawn at its plan's place where the energy counts it (`supposedOf`) – the dashed
+   * frame „zakładany”, never dimmed (its `dim` still says it passed to what reads it); absent – not.
+   */
+  supposed?: true
   title: string
   /**
    * A block with its own name (D430): what it is besides the name (its category or variant – `blockKind`), said small beside
@@ -65,7 +73,7 @@ export interface TimelineItem {
   /** Drawn in spite of its calendar being unchecked (D427: the block whose panel is open): the calendar's name, said on the tile. */
   hiddenIn?: string
   background: boolean
-  /** Passed, parked or cancelled: shown dimmed. */
+  /** Passed, parked or cancelled: shown dimmed (an assumed block – `supposed` – never). */
   dim?: boolean
   /** Done (D477): ended and not left unfinished – ✓ before its name, no strike-through (its tile dimmed as every ended one). */
   finished?: boolean
@@ -896,21 +904,25 @@ export function Timeline({
           // Its lane across the column (D476): side by side with the tiles it overlaps, 2 px apart.
           left: `calc(${(lane.lane / lane.lanes) * 100}% + ${lane.lane ? 1 : 0}px)`,
           width: `calc(${100 / lane.lanes}% - ${lane.lanes > 1 ? 2 : 0}px)`,
-          background: i.dim ? blockFillDim(i.color, brightness) : blockFill(i.color, brightness),
-          borderLeftColor: i.dim ? blockEdgeDim(i.color) : i.color,
+          background: i.dim && !i.supposed ? blockFillDim(i.color, brightness) : blockFill(i.color, brightness),
+          borderLeftColor: i.dim && !i.supposed ? blockEdgeDim(i.color) : i.color,
+          // D644: assumed by its plan – a dashed frame in its own colour, as the dashed line of the energy (its left edge stays as it is).
+          ...(i.supposed ? { borderTop: `1px dashed ${i.color}`, borderRight: `1px dashed ${i.color}`, borderBottom: `1px dashed ${i.color}` } : {}),
           ...(waiting ? { borderBottom: `2px dashed ${i.color}` } : {}),
           // Pushed apart by the drag (D367): at its new place, dashed round – not written until the drop (its text never
           // dimmed, A8-05).
           ...(pushedTo ? { outline: `1px dashed ${i.color}`, outlineOffset: -1 } : {})
         }}
-        title={i.hiddenIn ? `${i.title} · z ukrytego kalendarza ${i.hiddenIn}` : i.decompress ? DECOMPRESS_HINT : undefined}
+        title={i.hiddenIn ? `${i.title} · z ukrytego kalendarza ${i.hiddenIn}` : i.decompress ? (i.supposed ? `${DECOMPRESS_HINT} · ${SUPPOSED_TILE_TEXT}` : DECOMPRESS_HINT) : i.supposed ? `${i.title} · ${SUPPOSED_TILE_TEXT}` : undefined}
+        aria-description={i.supposed ? SUPPOSED_TILE_TEXT : undefined}
+        data-supposed={i.supposed ? 'true' : undefined}
         data-hidden-calendar={i.hiddenIn}
         data-decompress={i.decompress ? 'true' : undefined}
         data-waiting={waiting ? 'true' : undefined}
         data-pushed={pushedTo ? 'true' : undefined}
         // D531: a block of the group dragged with the grabbed one, at its new place.
         data-group-moved={drag?.group && !drag.copy && drag.id !== i.id && groupShown?.moved.has(i.id) ? 'true' : undefined}
-        data-dim={i.dim ? 'on' : undefined}
+        data-dim={i.dim && !i.supposed ? 'on' : undefined}
         data-drop={dropOver === i.id ? 'on' : undefined}
         {...(onAttachDrop && i.attach !== undefined ? tileDrop(i.id, onAttachDrop, dropOver, setDropOver) : {})}
       >

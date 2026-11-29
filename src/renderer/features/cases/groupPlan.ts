@@ -10,10 +10,11 @@ import { dayPlan } from '@shared/engine/createDay'
 import { caseBlock, ownTakenBlock, type CaseItem } from '@shared/engine/cases'
 import { groupBlockMinutes, planSkip } from '@shared/engine/casesGroup'
 import { computeDay, type DayContext, type DayState } from '@shared/engine/day'
-import { shownOf } from '@shared/engine/energy'
+import { computeEnergy, shownOf } from '@shared/engine/energy'
 import { lowestEnergy } from '@shared/engine/energyOrder'
 import type { PlanBlock } from '@shared/model/plan'
 import type { RequestRecord } from '@shared/model/requests'
+import { logicalDayOf } from '@shared/time/day'
 import { planCases, type GroupPlanResult } from '../../store/casesGroup'
 import type { CasePushed } from '../../store/cases'
 import { useData } from '../../store/data'
@@ -98,9 +99,11 @@ export function lowestEnergyChange(model: DayModel, after: RawRecord | null | un
   if (after === undefined) return null
   const { rd, templates, lectures, seriesPlans, routines, view } = useData.getState()
   const inputs = { changes: rd.settings, templates, lectures, series: seriesPlans, routines }
+  // Today with the plan's blocks not begun before now assumed – as the caption of energy live and the lanes count it (D645, T2574).
+  const assumePlan = model.date === logicalDayOf(at)
   const lowest = (file: RawRecord | null): number | null => {
-    const e = countDay(model.date, { ...model.data, dayFile: file }, inputs, at, rd.general.modules.energy, view?.calibration === true).energy
-    const units = lowestEnergy(e)
+    const m = countDay(model.date, { ...model.data, dayFile: file }, inputs, at, rd.general.modules.energy, view?.calibration === true)
+    const units = lowestEnergy(assumePlan ? computeEnergy(m.ctx, m.state, { moduleOn: rd.general.modules.energy, calibration: view?.calibration === true, assumePlan }) : m.energy)
     return units == null ? null : shownOf(units)
   }
   const from = lowest(before === undefined ? model.data.dayFile : before)

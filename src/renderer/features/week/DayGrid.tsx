@@ -43,7 +43,7 @@ import { attachBadge, attachBadgeTitle, dayPlace } from '../attachments/attachVi
 import { EnergyStrip, STRIP_WIDTH } from './EnergyStrip'
 import { costRoom, TileCost, type CostTrial } from '../plan/TileCost'
 import { costTrial } from '@shared/engine/trialEnergy'
-import { hasEnergy } from '../plan/energyDraw'
+import { hasEnergy, SUPPOSED_TILE_TEXT } from '../plan/energyDraw'
 import { ReserveCauseHint, ReserveRing, reserveTileProps, useReserveHint } from '../plan/ReserveCauseHint'
 import { reserveCauses, type ReserveCause } from '@shared/engine/reserveCause'
 import { NewBlockPopover } from './NewBlockPopover'
@@ -816,7 +816,11 @@ function DayColumn({
   // Not at every move of a drag: once a day's energy (T1293).
   const stripped = useMemo(() => hasEnergy(day.energy), [day.energy])
   // N20: the block at whose time a pool first goes below the reserve – once a day's curve and blocks, not in the loop of the tiles; a block that is not on the curve (missed, parked, cancelled) is never one.
-  const causes = useMemo(() => reserveCauses(day.energy, (counted ?? day.blocks).filter((b) => b.state !== 'missed' && b.state !== 'parked' && b.state !== 'cancelled')), [day.energy, day.blocks, counted])
+  // D641: a missed block today's curve assumes ran by the plan is on it (its runs `supposed`).
+  const causes = useMemo(() => {
+    const onCurve = new Set((day.energy?.runs ?? []).filter((r) => r.supposed).map((r) => r.id))
+    return reserveCauses(day.energy, (counted ?? day.blocks).filter((b) => (b.state !== 'missed' || onCurve.has(b.id)) && b.state !== 'parked' && b.state !== 'cancelled'))
+  }, [day.energy, day.blocks, counted])
   return (
     <div
       className={cx('relative overflow-hidden rounded-sm border-x border-line', day.when === 'today' ? 'bg-panel' : 'bg-transparent')}
@@ -892,7 +896,8 @@ export function BlockBox({ block: b, reserve, reserveAction, lifted, lo, ppm = W
   // D386: a buffer of decompression in the sea green, with its cup.
   const buffer = b.named.origin === 'decompress'
   const color = buffer ? DECOMPRESS_COLOR : blockColor(b.categoryId, names)
-  const dim = b.state === 'missed' || b.state === 'parked' || b.state === 'cancelled'
+  // D644: a block assumed by its plan (today's column) is never dimmed – its dashed frame says it.
+  const dim = !b.supposed && (b.state === 'missed' || b.state === 'parked' || b.state === 'cancelled')
   const name = blockName(b.named, names)
   // D430: a block with its own name says its category beside its hours.
   const kind = blockKind(b.named, names)
@@ -902,7 +907,7 @@ export function BlockBox({ block: b, reserve, reserveAction, lifted, lo, ppm = W
   const costAt = !b.cost ? null : lanes > 1 ? 'hover' : height >= 30 ? 'corner' : 'row'
   // D526: a tile beside another has its label without spaces („1·1·1·1”) also in „3 dni”, so most of its top row still drags the block.
   const costLabel = (className: string) => b.cost && <TileCost cost={b.cost} id={`week:${date}:${b.id}`} testId={`week-block-${date}-${b.id}-cost`} tight={tight || costAt === 'hover'} className={className} place={costAt ?? undefined} trial={trial} onChange={onCosts} />
-  const title = `${name} · ${logicalClock(b.startMin)}–${logicalClock(b.endMin)} · ${blockStateText(b.state, b.outsidePlan)}${b.background ? ' · w tle' : ''}${attach ? ` · ${attachBadgeTitle(attach)}` : ''}`
+  const title = `${name} · ${logicalClock(b.startMin)}–${logicalClock(b.endMin)} · ${blockStateText(b.state, b.outsidePlan)}${b.supposed ? ` · ${SUPPOSED_TILE_TEXT}` : ''}${b.background ? ' · w tle' : ''}${attach ? ` · ${attachBadgeTitle(attach)}` : ''}`
   const nameContent = (
     <>
       {b.outsidePlan ? '+ ' : ''}
@@ -985,6 +990,8 @@ export function BlockBox({ block: b, reserve, reserveAction, lifted, lo, ppm = W
       data-open-wait={waiting ? 'true' : undefined}
       data-movable={grab ? 'true' : undefined}
       data-reserve-cause={reserve?.drops[0]?.pool}
+      data-supposed={b.supposed ? 'true' : undefined}
+      aria-description={b.supposed ? SUPPOSED_TILE_TEXT : undefined}
       className={cx('group absolute overflow-hidden rounded-[3px] border-l-[3px] px-1 text-left text-[11px] leading-tight', grab ? 'cursor-grab' : 'cursor-pointer', grab?.dragging && 'opacity-40', blockRinged(b.state) && 'ring-1 ring-lamp', marked && 'ring-2 ring-lamp', blockDashed(b.state) && 'border-dashed', b.state === 'cancelled' && 'line-through')}
       // Dimmed by its fill and edge, never its text (as on the day's axis, A8-05).
       style={{
@@ -993,7 +1000,9 @@ export function BlockBox({ block: b, reserve, reserveAction, lifted, lo, ppm = W
         left: `calc(${(lane / lanes) * 100}% + 1px)`,
         width: `calc(${100 / lanes}% - 2px)`,
         background: dim ? blockFillDim(color, brightness) : blockFill(color, brightness),
-        borderLeftColor: dim ? blockEdgeDim(color) : color
+        borderLeftColor: dim ? blockEdgeDim(color) : color,
+        // D644: assumed by its plan – a dashed frame in its own colour, as the dashed strip of the energy (its left edge stays as it is).
+        ...(b.supposed ? { borderTop: `1px dashed ${color}`, borderRight: `1px dashed ${color}`, borderBottom: `1px dashed ${color}` } : {})
       }}
     >
       {/* N20: the pool that first goes below the reserve in this block's time – a ring in its colour. */}

@@ -31,6 +31,22 @@ export const ASSUMED_FACTOR = 0.5
 export const STRIP_OPACITY: Record<EnergyShade, number> = { ok: 0.3, watch: 0.65, low: 1 }
 /** The numbers at „teraz” of the lanes counted from the assumed check-in (T2430). */
 export const ASSUMED_NOW_OPACITY = 0.6
+/** D641: the word of the part of today's curve that stands on blocks of the plan not begun (the hover, the hint of a cause). */
+export const SUPPOSED_WORD = 'zakładane'
+/** D641: what the dashed part of the lanes and the strip is – the legends. */
+export const SUPPOSED_LEGEND = 'przerywane – zakładane (blok planu niezaczęty)'
+/** D644: what the dashed frame of a tile at its plan's place says (its `title` and description) – „Dziś” and today's column. */
+export const SUPPOSED_TILE_TEXT = 'zakładany (blok planu niezaczęty)'
+/** D641: the assumed part is fainter (its opacity × this) and its edge dashed. */
+export const SUPPOSED_FACTOR = 0.5
+export const SUPPOSED_DASH = '3 2'
+
+/** D641: the minute `at` stands on an assumed part of the track – after its first minute (the state before it is the log's), up to its last. */
+export const supposedAt = (track: Pick<EnergyTrack, 'supposed'> | null | undefined, at: number): boolean => (track?.supposed ?? []).some((x) => at > x.from && at <= x.to)
+
+/** D641: the words of a drawing's assumed parts for its label – „zakładane 06:30–07:30, 08:00–08:20”; none – empty. */
+export const supposedLabel = (track: Pick<EnergyTrack, 'supposed'>): string =>
+  track.supposed?.length ? `${SUPPOSED_WORD} ${track.supposed.map((x) => `${logicalClock(x.from)}–${logicalClock(x.to)}`).join(', ')}` : ''
 /**
  * What the numbers beside a tile are (D7) – one text for the legend and the tile's window: a level of cost an hour, in `RANGES.cost` (−100…100, D568); a cost k
  * takes 3·k points of the pool's 0–100 an hour (spec „Koszt na godzinę”).
@@ -58,6 +74,19 @@ export function laneAreaPath(c: Curve, x0: number, x: (value: number) => number,
     out.push(`C${f(x(c.v[k]! + c.m[k]! * h))},${f(y(c.t[k]! + h))} ${f(x(c.v[k + 1]! - c.m[k + 1]! * h))},${f(y(c.t[k + 1]! - h))} ${f(x(c.v[k + 1]!))},${f(y(c.t[k + 1]!))}`)
   }
   out.push(`L${f(x0)},${f(y(c.t[n - 1]!))}`, 'Z')
+  return out.join(' ')
+}
+
+/** The edge of a pool's bar – the curve alone, without the lane's left edge (D641: dashed where the curve is assumed). */
+export function laneEdgePath(c: Curve, x: (value: number) => number, y: (at: number) => number): string {
+  const n = c.t.length
+  if (n === 0) return ''
+  const f = (a: number) => a.toFixed(1)
+  const out = [`M${f(x(c.v[0]!))},${f(y(c.t[0]!))}`]
+  for (let k = 0; k < n - 1; k++) {
+    const h = (c.t[k + 1]! - c.t[k]!) / 3
+    out.push(`C${f(x(c.v[k]! + c.m[k]! * h))},${f(y(c.t[k]! + h))} ${f(x(c.v[k + 1]! - c.m[k + 1]! * h))},${f(y(c.t[k + 1]! - h))} ${f(x(c.v[k + 1]!))},${f(y(c.t[k + 1]!))}`)
+  }
   return out.join(' ')
 }
 
@@ -108,9 +137,28 @@ export function nearestSample(track: Pick<EnergyTrack, 'samples'> | null | undef
   return best
 }
 
-/** The words of the hover (D500): „10:30 · głowa 71 · emocje 66 · bodźce 41 · ciało 58”. */
-export function hoverText(at: number, v: Record<Pool, number>): string {
-  return [logicalClock(at), ...POOLS.map((p) => `${POOL_NAME[p]} ${Math.round(v[p])}`)].join(' · ')
+/** The words of the hover (D500): „10:30 · głowa 71 · emocje 66 · bodźce 41 · ciało 58”; on the assumed part of today's curve (D641) „ · zakładane” after them. */
+export function hoverText(at: number, v: Record<Pool, number>, supposed = false): string {
+  return [logicalClock(at), ...POOLS.map((p) => `${POOL_NAME[p]} ${Math.round(v[p])}`), ...(supposed ? [SUPPOSED_WORD] : [])].join(' · ')
+}
+
+/**
+ * D641: the runs of the strip cut where each assumed part of the track begins and ends – `supposed` on those inside one (drawn fainter and dashed);
+ * no assumed part – the runs as they are.
+ */
+export function supposedRuns<R extends { from: number; to: number }>(runs: readonly R[], supposed: EnergyTrack['supposed']): Array<R & { supposed?: true }> {
+  if (!supposed?.length) return [...runs]
+  const edges = supposed.flatMap((x) => [x.from, x.to])
+  const inside = (a: number, z: number) => supposed.some((x) => a >= x.from && z <= x.to)
+  const out: Array<R & { supposed?: true }> = []
+  for (const r of runs) {
+    const cuts = [r.from, ...[...new Set(edges)].filter((c) => c > r.from && c < r.to).sort((a, b) => a - b), r.to]
+    for (let i = 0; i < cuts.length - 1; i++) {
+      const piece = { ...r, from: cuts[i]!, to: cuts[i + 1]! }
+      out.push(inside(piece.from, piece.to) ? { ...piece, supposed: true } : piece)
+    }
+  }
+  return out
 }
 
 /** The shades of the strip of a column (D500) – the shades of the weakest pool, shared with the dot of the month's day (N21, T2600). */

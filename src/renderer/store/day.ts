@@ -192,14 +192,15 @@ export async function plannedDay(date: string, at = Date.now()): Promise<Planned
 /**
  * A day as the engine has it now, counted on `base` – its file as the edit is made on it (its logs from `dayData`; the energy
  * not counted) – for an edit made in its turn („Dodaj” and a drag of „Tydzień”, „Przenieś na…”). Null: the day cannot be
- * counted now (its logs not read whole, the bridge fails).
+ * counted now (its logs not read whole, the bridge fails). `module` – its energy with the module as the settings have it: what a change of a
+ * group starts from (D642: today the axis draws the plan's assumed blocks at their plan's place only with the module on – `assumedDrawn`).
  */
-export async function countedDay(date: string, base: RawRecord | null, at = Date.now()): Promise<DayModel | null> {
+export async function countedDay(date: string, base: RawRecord | null, at = Date.now(), module = false): Promise<DayModel | null> {
   try {
     const data = await window.rd.dayData(date)
     if (!dayUsable(data)) return null
     const { rd, templates, lectures, seriesPlans, routines } = useData.getState()
-    return countDay(date, { ...data, dayFile: base }, { changes: rd.settings, templates, lectures, series: seriesPlans, routines }, at, false)
+    return countDay(date, { ...data, dayFile: base }, { changes: rd.settings, templates, lectures, series: seriesPlans, routines }, at, module && rd.general.modules.energy)
   } catch {
     return null
   }

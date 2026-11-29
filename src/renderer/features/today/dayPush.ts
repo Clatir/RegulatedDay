@@ -13,7 +13,8 @@ import { draggedBlock } from '@shared/engine/planEdit'
 import { plannedEndOf } from '@shared/engine/timer'
 import { logicalMinuteOf } from '@shared/time/day'
 import { groupEndMin, PARALLEL_SAME_TEXT, parallelDrop, parallelFullText, parallelJoinText, placePatch, type BlockPatch } from '@shared/engine/parallel'
-import { axisMoves, pushApart, withBlock, type PushedBlock } from '@shared/engine/pushApart'
+import { drawnMoves, pushApart, withBlock, type PushedBlock } from '@shared/engine/pushApart'
+import { assumedDrawn, type EnergyState } from '@shared/engine/energy'
 import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
 import type { BlockSpan, DragEdge, ParallelHint } from '../plan/Timeline'
 import { edgePatch } from '../plan/edgeEdit'
@@ -208,14 +209,19 @@ export function parallelChange(
   return { ...c, kind: drop.kind, root: drop.root, text, pushed: pushes ? pushApart(day.ctx, day.state, changedPlan(plan, c), id, { onUnsettled }) : [] }
 }
 
+/** D642: today's axis (the forecast's) draws the plan's assumed blocks at their plan's place – with the day's energy module on. */
+const drawsAssumed = (day: { ctx: DayContext; energy?: Pick<EnergyState, 'enabled'> | undefined }, axis: 'forecast' | 'plan'): boolean => axis === 'forecast' && assumedDrawn(day, day.ctx.date)
+
 /**
  * What the axis says and draws while a block is held over another one (D492): the words, where the dragged block will stand
- * (the day after the drop – today's axis its forecast, another day's its plan) and the blocks it pushes apart.
+ * (the day after the drop – today's axis its forecast – a block the drawing then assumes at its plan's place, D642 –, another day's its plan) and
+ * the blocks it pushes apart.
  */
-export function parallelHint(day: { ctx: DayContext; state: DayState }, c: ParallelChange | 'same' | null, shown: BlockSpan | null, axis: 'forecast' | 'plan'): ParallelHint | null {
+export function parallelHint(day: { ctx: DayContext; state: DayState; energy?: Pick<EnergyState, 'enabled'> | undefined }, c: ParallelChange | 'same' | null, shown: BlockSpan | null, axis: 'forecast' | 'plan'): ParallelHint | null {
   if (c === 'same') return shown ? { text: PARALLEL_SAME_TEXT, span: shown, pushed: null, same: true } : null
   if (!c) return null
-  const moves = new Map(axisMoves(day.ctx, day.state, planAfter(day.ctx.plan, c), axis))
+  // As the axis will draw the day (D642: today a block the drawing then assumes – the joined block too – at its plan's place).
+  const moves = new Map(drawnMoves(day.ctx, day.state, planAfter(day.ctx.plan, c), axis, drawsAssumed(day, axis)))
   const start = c.block.startMin ?? shown?.startMin ?? 0
   const span = moves.get(c.block.id) ?? { startMin: start, endMin: start + c.block.durationMin }
   moves.delete(c.block.id)
@@ -250,12 +256,12 @@ export function addChange(day: { ctx: DayContext; state: DayState }, block: Plan
 /**
  * Where the blocks a push moves stand (the preview on the axis, by id; the dragged one stays under the pointer): the
  * pushed ones and every other block whose place changes with them – one anchored to a pushed one, a protected one the
- * forecast lets through. Today's axis shows the forecast, another day's its plan (`dayAxis`) – the places the axis shows
- * after the save. Nothing pushed – no preview.
+ * forecast lets through. Today's axis shows the forecast (the blocks the drawing assumes – at their plan's place, D642), another day's its plan
+ * (`dayAxis`) – the places the axis shows after the save. Nothing pushed – no preview.
  */
-export function pushedSpans(day: { ctx: DayContext; state: DayState }, c: DayChange | null, axis: 'forecast' | 'plan'): ReadonlyMap<string, BlockSpan> | null {
+export function pushedSpans(day: { ctx: DayContext; state: DayState; energy?: Pick<EnergyState, 'enabled'> | undefined }, c: DayChange | null, axis: 'forecast' | 'plan'): ReadonlyMap<string, BlockSpan> | null {
   if (!c?.pushed.length) return null
-  const moves = axisMoves(day.ctx, day.state, planAfter(day.ctx.plan, c), axis)
+  const moves = drawnMoves(day.ctx, day.state, planAfter(day.ctx.plan, c), axis, drawsAssumed(day, axis))
   moves.delete(c.block.id)
   return moves.size ? moves : null
 }

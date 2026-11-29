@@ -29,9 +29,15 @@ export interface EnergyTrack {
   /**
    * The runs of blocks the curve was counted from, as the axis counts minutes (T2571: the cause of a pool going below the reserve is the block that
    * runs at that minute – where the log put it, or the forecast, which may run a block elsewhere than its plan: a block under a fixed session
-   * waits). `forecast` – a run still to come. Absent – the plan's hours stand in (`reserveCauses`).
+   * waits). `forecast` – a run still to come; `supposed` – a part of a block of the plan not begun counted at its plan's place (D641), `planStartMin`
+   * – `planEndMin` that place. Absent – the plan's hours stand in (`reserveCauses`).
    */
-  runs?: Array<{ id: string; startMin: number; endMin: number; background: boolean; forecast: boolean }>
+  runs?: Array<{ id: string; startMin: number; endMin: number; background: boolean; forecast: boolean; supposed?: true; planStartMin?: number; planEndMin?: number }>
+  /**
+   * D641: where the curve stands on blocks of the plan not begun counted as if they ran by the plan (today's drawing – `assumePlan`), in logical
+   * minutes, in time order and apart – drawn as assumed (dashed, „ · zakładane” in the hover). Absent – none.
+   */
+  supposed?: Array<{ from: number; to: number }>
 }
 
 /**
@@ -52,8 +58,16 @@ export function energyTrack(date: string, grid: Grid, e: EnergyState): EnergyTra
     const v = { head: e.series.head[k]!, emotions: e.series.emotions[k]!, senses: e.series.senses[k]!, body: e.series.body[k]! }
     if (Number.isFinite(v.head)) samples.push({ at: logicalMinuteOf(date, atOf(grid, k)), ...v })
   }
-  const runs = e.runs?.map((r) => ({ id: r.id, ...logicalSpan(grid, r.from, r.to), background: r.bg, forecast: r.forecast }))
-  return { samples, reserve: e.reserve, ...(runs ? { runs } : {}) }
+  const planOf = (plan: { from: number; to: number }) => {
+    const at = logicalSpan(grid, plan.from, plan.to)
+    return { planStartMin: at.startMin, planEndMin: at.endMin }
+  }
+  const runs = e.runs?.map((r) => ({ id: r.id, ...logicalSpan(grid, r.from, r.to), background: r.bg, forecast: r.forecast, ...(r.supposed ? { supposed: true as const, ...(r.plan ? planOf(r.plan) : {}) } : {}) }))
+  const supposed = e.supposed?.map((x) => {
+    const at = logicalSpan(grid, x.from, x.to)
+    return { from: at.startMin, to: at.endMin }
+  })
+  return { samples, reserve: e.reserve, ...(runs ? { runs } : {}), ...(supposed?.length ? { supposed } : {}) }
 }
 
 /** The answers of the assumed check-in of a day to come (T903): „nie” to every question – each pool at 100. */
@@ -68,24 +82,27 @@ export function assumedCheckin(ctx: DayContext, grid: Grid): AnyEvent {
 /**
  * The curve counted from the assumed check-in (T903, T2430): the day's events and the assumed check-in at its first minute, for
  * the energy only – the event is never logged nor written to a day's file, the day's state stays as counted without it (energy
- * events are passive for the day's engine). `moduleOn` – as in `computeEnergy`. Null: the module off.
+ * events are passive for the day's engine). `moduleOn` – as in `computeEnergy`; `assumePlan` – today's drawing (D641: the plan's blocks not begun
+ * before now as if they ran by the plan). Null: the module off.
  */
-export function assumedEnergy(ctx: DayContext, state: DayState, moduleOn: boolean): EnergyTrack | null {
-  const track = energyTrack(ctx.date, state.grid, computeEnergy({ ...ctx, events: [...ctx.events, assumedCheckin(ctx, state.grid)] }, state, { moduleOn }))
+export function assumedEnergy(ctx: DayContext, state: DayState, moduleOn: boolean, assumePlan = false): EnergyTrack | null {
+  const track = energyTrack(ctx.date, state.grid, computeEnergy({ ...ctx, events: [...ctx.events, assumedCheckin(ctx, state.grid)] }, state, { moduleOn, assumePlan }))
   return track && { ...track, assumed: true }
 }
 
 /**
  * The curve of a column (D417), counted by the same engine as „Dziś” (`computeEnergy` of the day as counted): a day gone by
  * from its log as its history, today live – before its own check-in (none yet, skipped) from the assumed one (T2430) –, a day
- * to come from its plan with the assumed check-in. `moduleOn` – the module as the settings have it (a day's own switches in
- * its log win, as in `computeEnergy`). Null: a day gone by without a check-in, or the module off.
+ * to come from its plan with the assumed check-in. `plan` – the strip of today's column (D641, the drawing only: today's blocks of the plan not
+ * begun before now as if they ran by the plan; the dot of the month and its title stay with the facts); another day – none. `moduleOn` – the module
+ * as the settings have it (a day's own switches in its log win, as in `computeEnergy`). Null: a day gone by without a check-in, or the module off.
  */
-export function columnEnergy(ctx: DayContext, state: DayState, when: HorizonWhen, moduleOn: boolean): EnergyTrack | null {
+export function columnEnergy(ctx: DayContext, state: DayState, when: HorizonWhen, moduleOn: boolean, plan = false): EnergyTrack | null {
   if (when === 'future') return assumedEnergy(ctx, state, moduleOn)
-  const e = computeEnergy(ctx, state, { moduleOn })
+  const assumePlan = plan && when === 'today'
+  const e = computeEnergy(ctx, state, { moduleOn, assumePlan })
   if (when === 'past' || e.known || !e.enabled) return energyTrack(ctx.date, state.grid, e)
-  return assumedEnergy(ctx, state, moduleOn)
+  return assumedEnergy(ctx, state, moduleOn, assumePlan)
 }
 
 /** What the dot of a day of the month and the strip share – the light module the window imports (`energyCurve.ts`, T2607). */

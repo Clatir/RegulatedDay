@@ -141,7 +141,8 @@ async function countedAll(dates: readonly string[], at: number, optional: readon
   const all = [...new Set([...dates, ...optional])]
   const files = await window.rd.dayFiles(all)
   for (const d of all) if (!(d in files)) throw new Error(moveUnreadableText(d))
-  const counted = await Promise.all(all.map((d) => countedDay(d, files[d] ?? null, at)))
+  // With the module (D642): a shift starts where today's tile stands.
+  const counted = await Promise.all(all.map((d) => countedDay(d, files[d] ?? null, at, true)))
   const days = new Map<string, Counted>()
   all.forEach((d, i) => {
     const day = counted[i]

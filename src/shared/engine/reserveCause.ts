@@ -17,6 +17,10 @@ export interface CauseBlock {
   background?: boolean
   /** A run still to come (the forecast's), not one of the log's (T2571). */
   forecast?: boolean
+  /** A block of the plan not begun the drawing counts at its plan's place (D641) – neither the log's nor the forecast's; `planStartMin` – `planEndMin` that place. */
+  supposed?: boolean
+  planStartMin?: number
+  planEndMin?: number
 }
 
 /** One pool's first descent below the reserve inside a block: the pool, its number at the block's start and its lowest number in the block. */
@@ -26,9 +30,12 @@ export interface ReserveDrop {
   to: number
   /**
    * Where the block that causes it ran or will run, when that is not where its tile stands – the run does not overlap the tile at all (a block under a fixed
-   * session waits and runs after it – `forecast`; a block begun by a swap ran at another hour – the log's; T2571, T2573); absent – the run is on the tile.
+   * session waits and runs after it – `forecast`; a block begun by a swap ran at another hour – the log's; T2571, T2573); a block assumed by its plan – its plan's
+   * hours (D641); absent – the run is on the tile.
    */
   runs?: { startMin: number; endMin: number; forecast: boolean }
+  /** The block that causes it is assumed to have run by its plan (D641: not begun, its planned start past) – the hint says „zakładane”. */
+  supposed?: true
 }
 
 /** The cause a block has: the pools that first go below the reserve in its time, earliest first (a tie – głowa, emocje, bodźce, ciało); the first one gives the ring its colour. */
@@ -99,6 +106,7 @@ function joined(runs: readonly CauseBlock[]): CauseBlock[] {
       if (r.startMin <= cur.endMin && !!r.background === !!cur.background) {
         cur.endMin = Math.max(cur.endMin, r.endMin)
         cur.forecast = cur.forecast === true && r.forecast === true
+        cur.supposed = cur.supposed === true && r.supposed === true
       } else {
         out.push(cur)
         cur = { ...r }
@@ -133,8 +141,10 @@ function ownerAt(blocks: readonly CauseBlock[], covers: (b: CauseBlock) => boole
  * after its last minute); a block that began below the reserve – the highest level it stood at before the descent (never „15 → 10” as „schodzi”).
  * T2572: the touching runs of a block are one (its start, its numbers and the tie do not follow `now`); the numbers are of the whole of them. T2571: the blocks that run are those the curve was counted from (`track.runs`: the log's runs, the forecast's from now – a block under a fixed session waits
  * and runs after it, so the tile drawn at its planned hours is the cause of a descent that happens later); a track without them (a test, an older one) –
- * the hours of `blocks`. The tile is always one of `blocks` (a block of an unchecked calendar has the cause, no tile shows it); the numbers are of the run.
- * `blocks` – the tiles: only those that count on the day's curve (not parked, cancelled nor missed). A day without the curve, or without a descent – an empty
+ * the hours of `blocks`. D641: a part of a block of the plan not begun the drawing counts at its plan's place (`supposed` runs) is the owner as any run – its
+ * drop says it is assumed (`supposed`), its place is its plan's (`planStartMin` – `planEndMin`). The tile is always one of `blocks` (a block of an unchecked
+ * calendar has the cause, no tile shows it); the numbers are of the run. `blocks` – the tiles: only those that count on the day's curve (not parked nor
+ * cancelled; not missed – unless today's curve assumes it ran by the plan, D641). A day without the curve, or without a descent – an empty
  * map. Counted for a track once a day's view (the levels are remembered by the track object – in „Dziś” the track is a new one at each recount, every
  * 30 s), never in the loop of the tiles.
  */
@@ -160,8 +170,16 @@ export function reserveCauses(track: Pick<EnergyTrack, 'samples' | 'reserve' | '
     const z = Math.min(owner.endMin, last - 1) - levels.from
     const from = v[a]! >= track.reserve ? v[a]! : Math.max(...v.slice(a, iat))
     // T2573: told only where the run stands away from the tile – a few minutes of buffer, a session shorter than typical, the end of the day cut off do not count.
-    const elsewhere = !(owner.startMin < tile.endMin && tile.startMin < owner.endMin)
-    const drop: ReserveDrop = { pool, from, to: Math.min(...v.slice(a, Math.max(z, iat) + 1)), ...(elsewhere ? { runs: { startMin: owner.startMin, endMin: owner.endMin, forecast: owner.forecast === true } } : {}) }
+    // D641: an assumed block by its plan's place (D642 draws its tile there).
+    const place = owner.supposed === true && owner.planStartMin != null && owner.planEndMin != null ? { startMin: owner.planStartMin, endMin: owner.planEndMin } : owner
+    const elsewhere = !(place.startMin < tile.endMin && tile.startMin < place.endMin)
+    const drop: ReserveDrop = {
+      pool,
+      from,
+      to: Math.min(...v.slice(a, Math.max(z, iat) + 1)),
+      ...(elsewhere ? { runs: { startMin: place.startMin, endMin: place.endMin, forecast: owner.forecast === true } } : {}),
+      ...(owner.supposed === true ? { supposed: true as const } : {})
+    }
     const cause = out.get(owner.id)
     if (cause) cause.drops.push(drop)
     else out.set(owner.id, { drops: [drop] })

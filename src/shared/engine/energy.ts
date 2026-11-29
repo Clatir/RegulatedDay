@@ -2,7 +2,8 @@
  * The energy of a day (spec „Model energii”): four pools 0–100 – head, emotions, senses, body (D520) – set by the check-in of
  * symptoms and moved by the costs of what runs, the switches between blocks, the contact of requests and the signals.
  * One function for the past and the forecast (spec „Prognoza korzysta z tej samej funkcji”): the past is what the log
- * says ran, from now on the day's forecast stands in, and the regeneration of every minute is the day engine's.
+ * says ran, from now on the day's forecast stands in, and the regeneration of every minute is the day engine's. The drawing of today alone may
+ * count the plan's blocks not begun before now as if they ran by the plan (D641, `assumePlan`).
  *
  * Exact: a state is kept in whole units of 1/2000, so a cost of k an hour (3·k a hour) takes 100·k a minute and a
  * comparison with the reserve never meets a rounding error; only the display rounds, halves up.
@@ -17,7 +18,7 @@ import { POOLS, REGEN_CATEGORY, REQUEST_CATEGORY, costsOf, type CategoryRules, t
 import { COST_MAX, baseCosts } from '../model/blockCosts'
 import { compareEvents, isKnown, type AnyEvent, type EnergyEvent } from '../model/events'
 import { DEFAULT_SETTINGS, type RulesSettings } from '../model/settings'
-import type { BlockInfo } from './blocks'
+import { plannedSpan, type BlockInfo } from './blocks'
 import { costChangesOf, ownAt, routineAt, startCostOf, type CostChange } from './costChange'
 import { REST_FREE, settingsAtMinute, type DayContext, type DayState } from './day'
 import { compareOrder, type EventOrder, OPEN } from './facts'
@@ -81,9 +82,16 @@ export interface EnergyState {
   series: Record<Pool, Float64Array>
   /**
    * What the curve was counted from: every run of a block – the log's up to now, the forecast's from now (a block paused under a fixed session runs
-   * in two) – in minutes of the grid, `bg` behind another block, `forecast` a run still to come (T2571: the cause of a descent is the block that runs).
+   * in two) – in minutes of the grid, `bg` behind another block, `forecast` a run still to come (T2571: the cause of a descent is the block that runs);
+   * `supposed` – a part of a block of the plan not begun counted at its plan's place (D641, only with `assumePlan`), `plan` – that place.
    */
-  runs?: Array<{ id: string; from: number; to: number; bg: boolean; forecast: boolean }>
+  runs?: Array<{ id: string; from: number; to: number; bg: boolean; forecast: boolean; supposed?: true; plan?: { from: number; to: number } }>
+  /**
+   * D641 (only with `assumePlan`): the minutes of the grid where the curve stands on blocks of the plan not begun – where one of them is in front
+   * (or behind its group with nothing else in front) and nothing of the log is, from the check-in up to now; in time order, apart. A block planned
+   * in the background marks none (its share runs behind what is in front). Absent – none.
+   */
+  supposed?: Array<{ from: number; to: number }>
   warnings: string[]
 }
 
@@ -92,6 +100,12 @@ export interface EnergyOptions {
   moduleOn?: boolean
   /** The calibration period: reactions only inform. */
   calibration?: boolean
+  /**
+   * D641 – the drawing of today's energy only (the lanes of „Dziś”, the strip of today's column): a block of the plan not begun whose planned start
+   * is before now counts as if it ran by its plan (`supposedOf`), and its part of the forecast goes. Its result is never the day's energy: the
+   * leader, the game, the grades, the statistics, the calibration, the warnings and the trials count without it.
+   */
+  assumePlan?: boolean
 }
 
 /**
@@ -125,8 +139,11 @@ interface Span extends Kind {
   why: BgWhy | null
   /** Back in the foreground from the background at `from`. */
   returned: boolean
-  /** Only in the forecast (not begun yet). */
+  /** Only in the forecast (not begun yet); a block assumed by its plan (`supposed`) too. */
   planned: boolean
+  /** A block of the plan not begun, at its plan's place before now (D641, `assumePlan`); `plan` – that place. */
+  supposed?: boolean
+  plan?: { from: number; to: number }
   /** Begun as a block of a parallel group (D476): the group's first block; in the forecast – the block it stands beside. */
   groupId?: string | null
   /** When its run began among the events (the order of the timer's foreground, T1191). */
@@ -188,6 +205,118 @@ export function anchorEffect(e: Extract<EnergyEvent, { k: 'energy.signal' | 'ene
   if (e.signal === 'rocking') return pools((p) => (p === 'body' ? 0 : -fx.rockingAll))
   if (e.signal === 'questions') return pools((p) => (p === 'emotions' ? -fx.questionsEmotions : 0))
   return pools((p) => (p === 'senses' ? -fx.glassesSenses : 0))
+}
+
+/** A block of the plan the drawing of today assumes ran by its plan (D641, D642): its plan's place in minutes of the grid and how it stands. */
+export interface SupposedBlock {
+  b: BlockInfo
+  from: number
+  to: number
+  bg: boolean
+  why: 'planned' | 'group' | null
+  groupId: string | null
+  /**
+   * The minutes it counts in: its plan's place without the minutes the log has in front (a block run there, a block running now on from now, a
+   * request, „Odcinam się”) – facts win; a block planned in the background runs behind them, its whole place. At least one before now.
+   */
+  pieces: Array<{ from: number; to: number }>
+}
+
+/**
+ * D641, D642 – the blocks of the plan the drawing of today counts as if they ran by the plan, and „Dziś” and today's column draw at that place: not
+ * begun, nor parked or cancelled before their start, whose planned start is before now, at their place in the plan (`plannedSpan` – where the axis
+ * puts a block of the plan: a fixed one at its hour, an anchored one after its anchor's planned end, one beside another at its group's start; a
+ * flexible one is never moved to now). In front or behind as the forecast has them: a block planned in the background behind ('planned'; a
+ * flexible one there the forecast never runs – none), a block beside the first of its group behind the one in front ('group', D476; its first in
+ * the background or gone – the first of the others in front, D497), a block anchored to one gone before its start – none (the forecast drops it).
+ * A buffer of decompression (D386) not begun only while the forecast has a place for it (its moment passed, no room, gone – it never happens, T2455),
+ * and a block after a buffer (D583) stands after it only then – else right after its anchor, as the forecast's `anchorOf` has it.
+ * A block the log took every minute of before now (another block run in its place, its anchor run longer than planned) is not assumed: it stays
+ * where the forecast puts it. By id, in the order of the day's blocks.
+ */
+export function supposedOf(day: DayState): Map<string, SupposedBlock> {
+  const out = new Map<string, SupposedBlock>()
+  const end = day.grid.length
+  const now = Math.min(day.now, end)
+  const byId = new Map(day.blocks.map((b) => [b.id, b]))
+  // A buffer has a place as the forecast gives it one (or it began): what a block after it follows (D583, `anchorOf` of the forecast).
+  const placed = new Set(day.forecast.map((p) => p.block.id))
+  const hasPlace = (id: string) => placed.has(id) || day.facts.blocks.get(id)?.startedAt != null
+  const isBuffer = (b: BlockInfo) => b.decompress?.source != null && b.anchor != null
+  const spans = new Map(
+    day.blocks.map((b) => {
+      if (b.after == null || hasPlace(b.after)) return [b.id, b] as const
+      const { after: _after, ...own } = b
+      return [b.id, own as BlockInfo] as const
+    })
+  )
+  const gone = (id: string) => {
+    const f = day.facts.blocks.get(id)
+    return f != null && f.startedAt == null && (f.parkedAt != null || f.cancelledAt != null)
+  }
+  const anchorGone = (b: BlockInfo, depth = 0): boolean => {
+    if (b.anchor == null || depth > 20) return false
+    const a = byId.get(b.anchor)
+    return gone(b.anchor) || (a != null && anchorGone(a, depth + 1))
+  }
+  // What the log has in front, minute by minute (as `computeEnergy` counts it): the runs up to now, a block running now on from now, the
+  // requests and „Odcinam się” up to now. Made once, when a block asks.
+  let fact: Uint8Array | null = null
+  const facts = (): Uint8Array => {
+    if (fact) return fact
+    const at = new Uint8Array(end)
+    const mark = (a: number, z: number) => {
+      const from = Math.max(0, a)
+      const to = Math.max(0, Math.min(z, end))
+      if (to > from) at.fill(1, from, to)
+    }
+    const upToNow = (to: number) => Math.min(to === OPEN ? now : to, now)
+    for (const b of day.blocks) for (const r of day.facts.blocks.get(b.id)?.runs ?? []) if (!r.bg && r.from <= now) mark(r.from, upToNow(r.to))
+    for (const p of day.forecast) if (p.running && !p.bg) mark(Math.max(p.from, now), p.to)
+    for (const r of day.facts.requests) mark(r.from, upToNow(r.to))
+    for (const d of day.facts.disconnect) mark(d.from, upToNow(d.to))
+    fact = at
+    return at
+  }
+  /** The groups whose front is taken: by the id of their first block. */
+  const fronts = new Set<string>()
+  for (const b of day.blocks) {
+    if (!b.inPlan || day.facts.blocks.get(b.id)?.startedAt != null || gone(b.id)) continue
+    if (b.bg && b.alongside == null && !((b.fixed || b.waits) && b.start != null)) continue
+    if (anchorGone(b) || (isBuffer(b) && !placed.has(b.id))) continue
+    const s = plannedSpan(spans.get(b.id)!, spans)
+    if (!s || s.start >= now || s.end <= s.start) continue
+    const from = Math.max(0, s.start)
+    const to = Math.min(s.end, end)
+    const pieces: Array<{ from: number; to: number }> = []
+    if (b.bg) {
+      if (to > from) pieces.push({ from, to })
+    } else {
+      const f = facts()
+      let open: number | null = null
+      for (let k = from; k <= to; k++) {
+        const free = k < to && !f[k]
+        if (free && open == null) open = k
+        else if (!free && open != null) {
+          pieces.push({ from: open, to: k })
+          open = null
+        }
+      }
+    }
+    if (!pieces.some((x) => x.from < now)) continue
+    let bg = b.bg
+    let why: SupposedBlock['why'] = b.bg ? 'planned' : null
+    if (b.alongside != null && !b.bg) {
+      const root = byId.get(b.alongside)
+      if (fronts.has(b.alongside) || (root != null && !root.bg && !gone(root.id))) {
+        bg = true
+        why = 'group'
+      }
+      fronts.add(b.alongside)
+    }
+    out.set(b.id, { b, from: s.start, to: s.end, bg, why, groupId: b.alongside, pieces })
+  }
+  return out
 }
 
 export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions = {}): EnergyState {
@@ -280,7 +409,10 @@ export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOption
       if (r.to === now) lastWhy.set(b.id, why)
     })
   }
+  // D641: the blocks of the plan the drawing assumes ran by the plan – counted at their place below, so never a second time from the forecast.
+  const supposed = opts.assumePlan ? supposedOf(day) : null
   for (const p of day.forecast) {
+    if (supposed?.has(p.block.id)) continue
     const from = Math.max(p.from, now)
     const to = Math.min(p.to, end)
     if (to <= from) continue
@@ -291,6 +423,8 @@ export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOption
     const order = p.running ? day.facts.blocks.get(p.block.id)?.runs.at(-1)?.begun : undefined
     spans.push(span(p.block, from, to, p.bg, { why, planned: !p.running, groupId, ...(order ? { order } : {}) }))
   }
+  // Each in the minutes the log leaves it (`supposedOf`: facts win).
+  for (const x of supposed?.values() ?? []) for (const pc of x.pieces) spans.push(span(x.b, pc.from, pc.to, x.bg, { why: x.why, planned: true, supposed: true, plan: { from: x.from, to: x.to }, groupId: x.groupId }))
   const upToNow = (to: number) => Math.min(to === OPEN ? now : to, now)
   const requests = day.facts.requests.map((r) => ({ id: r.id, from: r.from, to: upToNow(r.to) }))
   const disconnects = day.facts.disconnect.map((d) => ({ from: d.from, to: upToNow(d.to) }))
@@ -550,6 +684,22 @@ export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOption
     return out
   })
   const nowUnits = c0 != null ? pools((p) => vals[p][now]!) : null
+  // D641: where the curve stands on assumed blocks – their parts in front (or behind their group), from the check-in up to now, joined where they touch.
+  let assumedSpans: EnergyState['supposed']
+  if (c0 != null && supposed?.size) {
+    const parts = spans
+      .filter((x) => x.supposed && x.why !== 'planned')
+      .map((x) => ({ from: Math.max(x.from, c0), to: Math.min(x.to, now) }))
+      .filter((x) => x.to > x.from)
+      .sort((a, b) => a.from - b.from)
+    const joined: Array<{ from: number; to: number }> = []
+    for (const x of parts) {
+      const last = joined.at(-1)
+      if (last && x.from <= last.to) last.to = Math.max(last.to, x.to)
+      else joined.push({ ...x })
+    }
+    if (joined.length) assumedSpans = joined
+  }
   return {
     known: c0 != null,
     enabled,
@@ -567,7 +717,10 @@ export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOption
       .map(({ planned: _planned, ...ch }) => ch)
       .sort((a, b) => a.at - b.at),
     series,
-    runs: spans.filter((x) => x.to > x.from).map((x) => ({ id: x.block.id, from: x.from, to: x.to, bg: x.bg, forecast: x.planned })),
+    runs: spans
+      .filter((x) => x.to > x.from)
+      .map((x) => ({ id: x.block.id, from: x.from, to: x.to, bg: x.bg, forecast: x.planned && !x.supposed, ...(x.supposed ? { supposed: true as const, ...(x.plan ? { plan: x.plan } : {}) } : {}) })),
+    ...(assumedSpans ? { supposed: assumedSpans } : {}),
     warnings
   }
 }
@@ -576,3 +729,17 @@ export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOption
 export function newDescents(grid: Grid, energy: EnergyState): Array<{ pool: Pool; at: number; silent: boolean }> {
   return energy.descents.filter((d) => !d.recorded).map((d) => ({ pool: d.pool, at: atOf(grid, d.at), silent: d.silent }))
 }
+
+/**
+ * D642: where the forecast puts a tile's block – the place the day's logic reads (a free hour of Ctrl+N, the end „ok.” of the panel, the end of a
+ * full group of D492, the rest of the day); the tile may be drawn elsewhere (`forecastAt` – a block assumed at its plan's place, `supposedOf`).
+ */
+export const forecastPlace = (t: { startMin: number; endMin: number; forecastAt?: { startMin: number; endMin: number } | undefined }): { startMin: number; endMin: number } =>
+  t.forecastAt ?? { startMin: t.startMin, endMin: t.endMin }
+
+/**
+ * D642: whether the axis of „Dziś” and today's column draw the plan's assumed blocks at their plan's place (`supposedOf`): the day is `today` and
+ * its energy, as counted, has the module on. What reads a tile's place for a change of it (a shift, a drag of a group, where a drop shows a block)
+ * asks this too, so the change starts where the tile stands.
+ */
+export const assumedDrawn = (day: { ctx: Pick<DayContext, 'date'>; energy?: Pick<EnergyState, 'enabled'> | undefined }, today: string): boolean => day.ctx.date === today && day.energy?.enabled === true

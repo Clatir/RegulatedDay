@@ -5,7 +5,10 @@
  * pools from now to the bedtime's forecast – a day to come from its first minute –, as the screen shows it (`shownOf`), so the caption while
  * dragging and the line after the drop never say two numbers for one day (T2574). The day is counted again with the plan after the change
  * and the events it would write (`computeDay` + `computeEnergy` – the one engine of the day, T2575). A day without its own check-in (one to
- * come, today before it) – from the assumed check-in, as its curve beside the axis and in its column (T903, T2430; `assumed`, T2576).
+ * come, today before it) – from the assumed check-in, as its curve beside the axis and in its column (T903, T2430; `assumed`, T2576). Today the
+ * plan's blocks not begun before now count as if they ran by the plan, as the lanes and the strip draw them and the line after a change counts
+ * them (D645, D641 – `assumePlan`; `lowestShown`, `lowestEnergyChange`), before the change and with it, at one instant. „Ułóż pod energię” orders
+ * the day without them (its own count, `energyOrder.ts`).
  */
 import { POOLS, type Costs, type Pool } from '../model/categories'
 import type { AnyEvent } from '../model/events'
@@ -72,9 +75,13 @@ export function lowestOf(e: EnergyState): Lowest | null {
   return { value: shownOf(units), pool }
 }
 
-/** The day's energy counted with `ctx` and its state: from the assumed check-in when the day has it so (T2576), the module as it is now. */
+/**
+ * The day's energy counted with `ctx` and its state: from the assumed check-in when the day has it so (T2576), the module as it is now; today
+ * with the plan's blocks not begun before now assumed (D645 – as the lanes of „Dziś” and the strip of today's column draw it, D641).
+ */
 function energyOf(ctx: DayContext, state: DayState, assumed: boolean, moduleOn: boolean): EnergyState {
-  return computeEnergy(assumed ? { ...ctx, events: [...ctx.events, assumedCheckin(ctx, state.grid)] } : ctx, state, { moduleOn })
+  const assumePlan = ctx.date === logicalDayOf(ctx.now)
+  return computeEnergy(assumed ? { ...ctx, events: [...ctx.events, assumedCheckin(ctx, state.grid)] } : ctx, state, { moduleOn, assumePlan })
 }
 
 /** The lowest before a change, once a counted day (by its state – a day counted again is a new object). */
@@ -85,7 +92,9 @@ export function lowestBefore(day: TrialDay): Lowest | null {
   const known = beforeMemo.get(day.state)
   if (known !== undefined) return known
   const assumed = isAssumed(day)
-  const low = assumed ? lowestOf(energyOf(day.ctx, day.state, true, day.energy.enabled)) : lowestOf(day.energy)
+  // Today (D645): counted again with the plan's blocks assumed – the day's own energy (`day.energy`) has none; another day – as counted.
+  const today = day.ctx.date === logicalDayOf(day.ctx.now)
+  const low = assumed || today ? lowestOf(energyOf(day.ctx, day.state, assumed, day.energy.enabled)) : lowestOf(day.energy)
   beforeMemo.set(day.state, low)
   return low
 }

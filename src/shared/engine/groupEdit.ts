@@ -14,14 +14,14 @@ import type { Costs } from '../model/categories'
 import { compareEvents, isKnown, type AnyEvent } from '../model/events'
 import { dayFileFrom, PLAN_MAX, PLAN_MIN, type PlanBlock } from '../model/plan'
 import { settingsOn } from '../model/settings'
-import { logicalMinuteOf } from '../time/day'
+import { logicalDayOf, logicalMinuteOf } from '../time/day'
 import { movableBlock, plannedSpan, type BlockInfo } from './blocks'
 import { begunBasis, costChangesOf, windowPassed, type CostChange } from './costChange'
 import { computeDay, type DayContext, type DayState } from './day'
 import { freedByEdit, type Freed } from './gaps'
 import { foldFacts } from './facts'
 import { atOf, idxOfLogical } from './grid'
-import { computeEnergy, shownOf, type EnergyOptions } from './energy'
+import { assumedDrawn, computeEnergy, shownOf, supposedOf, type EnergyOptions, type EnergyState, type SupposedBlock } from './energy'
 import { lowestEnergy } from './energyOrder'
 import { groupOf, groupRootOf, placePatch, plannedStart, type BlockPatch } from './parallel'
 import { leavesByCancel, moveBetweenDays, moveGroup, moveRoots, stayRuleOf, type StayRule } from './planEdit'
@@ -93,6 +93,11 @@ export interface GroupJudged {
 export interface GroupDay {
   ctx: DayContext
   state: DayState
+  /**
+   * Its energy as counted (a `DayModel` has it): with the module on, today's blocks of the plan assumed by the drawing stand at their plan's place
+   * (D642, `assumedDrawn`) – a shift and a drag start there, where their tiles stand. Absent – where the forecast puts them.
+   */
+  energy?: Pick<EnergyState, 'enabled'> | undefined
 }
 
 const kindWhy = (b: Pick<BlockInfo, 'origin'>): SkipWhy | null => (b.origin === 'session' ? 'sesja' : b.origin === 'lecture' ? 'wykład' : b.origin === 'zjazd' ? 'zjazd' : null)
@@ -107,11 +112,15 @@ interface Lookup {
   infos: Map<string, BlockInfo>
   placed: ReadonlyMap<string, DayState['forecast'][number]>
   changes: () => ReadonlyMap<string, readonly CostChange[]>
+  /** D642: today's blocks the drawing assumes at their plan's place (`supposedOf`), when the axis draws them so (`assumedDrawn`) – counted when asked. */
+  assumed: (today: string) => ReadonlyMap<string, SupposedBlock>
 }
 
 function lookupOf(day: GroupDay): Lookup {
   let changes: ReadonlyMap<string, readonly CostChange[]> | null = null
+  let assumed: ReadonlyMap<string, SupposedBlock> | null = null
   return {
+    assumed: (today) => (assumed ??= assumedDrawn(day, today) ? supposedOf(day.state) : new Map()),
     day,
     plan: new Map(day.ctx.plan.map((b) => [b.id, b])),
     infos: new Map(day.state.blocks.map((b) => [b.id, b])),
@@ -124,9 +133,12 @@ function lookupOf(day: GroupDay): Lookup {
  * Where a block starts on its day's axis (a logical minute) – what „Przesuń o” moves it from, as its drag moves it from where its tile
  * stands: today where the forecast shows it (a flexible block whose hour passed – from now, one after a block that runs over – after it;
  * the minute with its own number on the clock; past the day's end – its minute there), another day (and a template) at its plan; beside
- * another block – where its group starts.
+ * another block – where its group starts. `drawn` – a shift or a drag of its tile (D642): a block the drawing of today assumes stands at its plan's
+ * place (`assumedDrawn`), so it starts there; without it (where the rest of the day starts, „Przesuń resztę dnia” – the forecast's axis) – the forecast.
  */
-function axisStart(l: Lookup, id: string, today: string): number | null {
+function axisStart(l: Lookup, id: string, today: string, drawn = false): number | null {
+  const s = drawn && l.day.ctx.date === today ? l.assumed(today).get(id) : undefined
+  if (s) return logicalMinuteOf(l.day.state.grid.date, atOf(l.day.state.grid, s.from))
   const p = l.day.ctx.date === today ? l.placed.get(id) : undefined
   if (!p) return plannedStartOf(l.plan, id)
   const g = l.day.state.grid
@@ -135,13 +147,13 @@ function axisStart(l: Lookup, id: string, today: string): number | null {
   return logicalMinuteOf(g.date, atOf(g, k))
 }
 
-/** `axisStart` for one block (a lookup of its own – for many blocks use `shiftedDay`, which makes one). */
-export const axisStartOf = (day: GroupDay, id: string, today: string): number | null => axisStart(lookupOf(day), id, today)
+/** `axisStart` for one block (a lookup of its own – for many blocks use `shiftedDay`, which makes one); `drawn` – from where its tile stands (D642). */
+export const axisStartOf = (day: GroupDay, id: string, today: string, drawn = false): number | null => axisStart(lookupOf(day), id, today, drawn)
 
-/** `axisStart` of many blocks of one day – one lookup for all of them (by id; null – no start on the axis). */
-export function axisStartsOf(day: GroupDay, ids: readonly string[], today: string): Map<string, number | null> {
+/** `axisStart` of many blocks of one day – one lookup for all of them (by id; null – no start on the axis); `drawn` – from where their tiles stand (D642). */
+export function axisStartsOf(day: GroupDay, ids: readonly string[], today: string, drawn = false): Map<string, number | null> {
   const l = lookupOf(day)
-  return new Map(ids.map((id) => [id, axisStart(l, id, today)]))
+  return new Map(ids.map((id) => [id, axisStart(l, id, today, drawn)]))
 }
 
 /** Where the axis shows a block's end (its index): today a block of the forecast where it puts it, else its plan. */
@@ -417,7 +429,7 @@ export function judgeGroup(day: GroupDay, ids: readonly string[], a: GroupAction
     if (why === 'zakotwiczony') anchored.push(b)
     else if (why) skip(b, why)
     else if (a.k === 'shift') {
-      const start = axisStart(l, b.id, today)
+      const start = axisStart(l, b.id, today, true)
       const to = start == null ? null : start + a.minutes
       if (to == null || to < PLAN_MIN || to > PLAN_MAX - 1) skip(b, 'poza dniem')
       else out.take.push(b.id)
@@ -617,7 +629,7 @@ export interface DayChanged {
 export function shiftedDay(day: GroupDay, raw: Raw | null, take: readonly string[], minutes: number, today: string, onUnsettled?: () => void): DayChanged {
   const date = day.ctx.date
   const l = lookupOf(day)
-  const patches = shiftPatches(day.ctx.plan, take, minutes, (id) => axisStart(l, id, today))
+  const patches = shiftPatches(day.ctx.plan, take, minutes, (id) => axisStart(l, id, today, true))
   const after = patchedPlan(day.ctx.plan, patches)
   const pushed = date >= today ? groupPush(day, after, new Set(take), { onUnsettled }) : []
   const done = withPushedStarts(patchedDay(raw, date, day.ctx.plan, patches), date, after, pushed)
@@ -856,9 +868,12 @@ export function undoFields(raw: Raw | null, date: string, items: readonly Fields
   return { raw: r, restored, kept }
 }
 
-/** The lowest energy of the day from now, as shown (D369: the lowest of the pools to the bedtime); null – unknown (no check-in, off). */
+/**
+ * The lowest energy of the day from now, as shown (D369: the lowest of the pools to the bedtime); null – unknown (no check-in, off). Today with the
+ * plan's blocks not begun before now assumed (D645, T2574 – as the caption of energy live and the lanes count it; `opts.assumePlan` says otherwise).
+ */
 export function lowestShown(ctx: DayContext, state: DayState, opts: EnergyOptions): number | null {
-  const low = lowestEnergy(computeEnergy(ctx, state, opts))
+  const low = lowestEnergy(computeEnergy(ctx, state, { ...opts, assumePlan: opts.assumePlan ?? ctx.date === logicalDayOf(ctx.now) }))
   return low == null ? null : shownOf(low)
 }
 
