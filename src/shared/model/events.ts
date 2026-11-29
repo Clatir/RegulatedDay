@@ -82,9 +82,12 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * N4 (the same release 1.38): „Gorszy dzień” (D570, D587, D588, T2530–T2548) – the day's file marks it (`worseDay`), and in each of its
  * periods (from an acceptance to its „Cofnij”) the proposal of the boundary is earlier by its minutes, never before the click
  * (`worseBoundary`). An older version knows no mark: it would approve the boundary by itself at the start of the first work block, and judge
- * the minutes of the period by the proposal of before – it gives way to this one as the leader.
+ * the minutes of the period by the proposal of before – it gives way to this one as the leader. 22 – the own cost of a template's block from a
+ * date inside its version (D640, T2978, `costsFrom`, `templateCostsOn`): a day before the date gets the cost before it in its snapshot
+ * (`day.create`) – an older version reads the field as unknown and would write such a day's snapshot (today, before a date chosen in
+ * „Tydzień”) with the new cost: it gives way to this one as the leader.
  */
-export const RULES_VERSION = 21
+export const RULES_VERSION = 22
 
 /** The rules since which a block's start writes the cost of its routine (D512, `planned.routineCosts`): an earlier start had none. */
 export const ROUTINE_COSTS_FROM = 14

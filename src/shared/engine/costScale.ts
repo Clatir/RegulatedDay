@@ -13,7 +13,10 @@ import { blockName, type Names } from '../blockName'
 import { COST_MAX, COST_MIN, sameCosts } from '../model/blockCosts'
 import { POOLS, type Costs, type Pool, type Variant } from '../model/categories'
 import { categoryName } from '../model/rd'
-import { templateVersionOn, type PlanBlock, type Template, type TemplateVersion } from '../model/plan'
+import { plDayMonth } from '../format'
+import { deepEqual } from '../data/merge'
+import { costSteps, templateCostsOn, templateVersionOn, versionCopy, withOwnTemplateCosts, type CostsFrom, type PlanBlock, type Template, type TemplateVersion } from '../model/plan'
+import { addDays } from '../time/zone'
 import type { Routine } from '../model/routines'
 import { seriesVersionOn, type Series, type SeriesPlan, type SeriesVersion } from '../model/series'
 import type { RulesSettings } from '../model/settings'
@@ -141,10 +144,23 @@ export interface ScaleItem {
   sub?: string
   date?: string
   name: string
+  /** A template's block: the step of its cost from dates (D640) before this day – its cost, not the block's own from the last step. */
+  until?: string
+  /**
+   * A template's block (D640): its own cost and steps of cost from dates before the change (`was`) and as the change wrote them (`wrote`) – „Cofnij”
+   * puts `was` back only while the block is exactly `wrote` (a later change of it, „Też w szablonie” too, keeps it whole); the same on every item of it.
+   */
+  block?: { was: BlockCost; wrote: BlockCost }
   before: Costs
   after: Costs
   pools: Pool[]
   clipped: Pool[]
+}
+
+/** A template's block's own cost and its steps of cost from dates (D640; none – no field). */
+export interface BlockCost {
+  costs: Costs | null
+  costsFrom?: CostsFrom
 }
 
 /** What to write: the patch of the dated settings (null – none), the routines' costs, the templates and series whole, the days' blocks. */
@@ -219,6 +235,10 @@ interface Versioned<V> {
   blocks: (v: V) => ReadonlyArray<{ id: string; costs: Costs | null }>
   withCosts: (v: V, by: ReadonlyMap<string, Costs>) => V
   item: (v: V, id: string, before: Costs) => ScaleItem | null
+  /** The version in force at the change's date as a new version from it (left out – the same with that date). */
+  copy?: (v: V, from: string) => V
+  /** A later version's entry: the cost the version in force at the change's date has there (undefined – none: new); left out – by the entry's id. */
+  baseCost?: (v: V, id: string) => Costs | null | undefined
 }
 
 /**
@@ -242,27 +262,84 @@ function versionsFrom<V extends { from: string }>(versions: readonly V[], base: 
     return how.withCosts(v, by)
   }
   const old = new Map(base ? how.blocks(base).map((b) => [b.id, b.costs]) : [])
-  const first = base ? scaled({ ...base, from }, () => true) : null
-  const later = versions.filter((v) => v.from > from).map((v) => scaled(v, (id, c) => !old.has(id) || (old.get(id) != null && sameCosts(old.get(id)!, c))))
+  const first = base ? scaled(how.copy ? how.copy(base, from) : { ...base, from }, () => true) : null
+  const was = (v: V, id: string): Costs | null | undefined => (how.baseCost ? how.baseCost(v, id) : old.has(id) ? old.get(id)! : undefined)
+  const later = versions.filter((v) => v.from > from).map((v) =>
+    scaled(v, (id, c) => {
+      const o = was(v, id)
+      return o === undefined || (o != null && sameCosts(o, c))
+    })
+  )
   if (!changed) return null
   return [...versions.filter((v) => v.from < from), ...(first ? [first] : []), ...later]
 }
 
+/** A step of a template block's cost from dates (D640) as an entry of `versionsFrom`: the block's id and the step's day. */
+const stepKey = (id: string, until: string): string => `${id}|${until}`
+
+/**
+ * The templates' blocks: each block's own cost and – D640 – the cost of each step of it from dates that reaches the version's days, scaled alike, so the
+ * steps stay as they were, only scaled (a block with no own cost but a step with one – that step).
+ */
 function templateOf(t: Template, i: ScaleInput, opts: ScaleOptions, items: ScaleItem[]): Template | null {
+  // The entries by their keys: a block's (its id) and its steps' (`stepKey`).
+  const of = new Map<string, { id: string; until?: string }>()
+  const entry = (id: string, until: string | null, costs: Costs | null) => {
+    const key = until ? stepKey(id, until) : id
+    of.set(key, until ? { id, until } : { id })
+    return { id: key, costs }
+  }
+  const base = templateVersionOn(t, i.from)
+  /** The first day of an entry's period in its version: of a step – the day the one before it ends (the version's start); of the block's own – the last step's. */
+  const periodStart = (b: PlanBlock, v: TemplateVersion, until?: string): string => {
+    const steps = costSteps(b, v.from)
+    const k = until ? steps.findIndex((s) => s.until === until) : steps.length
+    return k > 0 ? steps[k - 1]!.until : v.from
+  }
+  const start = items.length
   const versions = versionsFrom<TemplateVersion>(
     t.versions,
-    templateVersionOn(t, i.from),
+    base,
     i.from,
     {
-      blocks: (v) => v.blocks,
-      withCosts: (v, by) => ({ ...v, blocks: v.blocks.map((b) => (by.has(b.id) ? { ...b, costs: by.get(b.id)! } : b)) }),
-      item: (v, id, before) => {
+      blocks: (v) => v.blocks.flatMap((b) => [entry(b.id, null, b.costs), ...costSteps(b, v.from).map((s) => entry(b.id, s.until, s.costs))]),
+      // D640, `versionCopy`: a new version without the steps that end by its date.
+      copy: versionCopy,
+      // D567: an entry of a later version is scaled when its period still costs what the version in force at the date costs then (one by hand stays).
+      baseCost: (v, key) => {
+        const { id, until } = of.get(key) ?? { id: key }
+        const was = base?.blocks.find((x) => x.id === id)
+        const b = v.blocks.find((x) => x.id === id)
+        return was && b ? templateCostsOn(was, periodStart(b, v, until)) : undefined
+      },
+      // The steps as they are – scaled, never joined nor dropped (a rounding may make two alike): „Cofnij” puts the block's back whole (`split`).
+      withCosts: (v, by) => ({
+        ...v,
+        blocks: v.blocks.map((b) => {
+          const reach = new Set(costSteps(b, v.from).map((s) => s.until))
+          const scaled = (until: string) => (reach.has(until) ? by.get(stepKey(b.id, until)) : undefined)
+          const held = costSteps(b).length > 0
+          if (!by.has(b.id) && !(held && b.costsFrom!.steps.some((s) => scaled(s.until)))) return b
+          const costs = by.get(b.id) ?? b.costs
+          if (!held) return withOwnTemplateCosts(b, costs)
+          return { ...b, costs, costsFrom: { steps: b.costsFrom!.steps.map((s) => ({ until: s.until, costs: scaled(s.until) ?? s.costs })), after: costs } }
+        })
+      }),
+      item: (v, key, before) => {
+        const { id, until } = of.get(key) ?? { id: key }
         const b = v.blocks.find((x) => x.id === id)!
-        return itemOf({ kind: 'template', key: `template:${t.id}:${v.from}:${id}`, id: t.id, sub: id, date: v.from, name: `${t.name} · ${nameOf(b, i.names)}` }, before, opts)
+        const name = `${t.name} · ${nameOf(b, i.names)}${until ? ` (do ${plDayMonth(addDays(until, -1))})` : ''}`
+        const was: BlockCost = { costs: b.costs, ...(b.costsFrom ? { costsFrom: b.costsFrom } : {}) }
+        return itemOf({ kind: 'template', key: `template:${t.id}:${v.from}:${id}${until ? `:${until}` : ''}`, id: t.id, sub: id, ...(until ? { until } : {}), block: { was, wrote: was }, date: v.from, name }, before, opts)
       }
     },
     items
   )
+  // What the change wrote to each block it touched – „Cofnij” goes back only from exactly that.
+  for (const it of items.slice(start)) {
+    const b = versions?.find((v) => v.from === it.date)?.blocks.find((x) => x.id === it.sub)
+    if (it.block && b) it.block = { was: it.block.was, wrote: { costs: b.costs, ...(b.costsFrom ? { costsFrom: b.costsFrom } : {}) } }
+  }
   return versions ? { ...t, versions } : null
 }
 
@@ -349,6 +426,8 @@ export function costScaleUndo(now: UndoInput, items: readonly ScaleItem[]): Scal
   const series = new Map(now.series.map((s) => [s.id, s]))
   const touchedT = new Set<string>()
   const touchedS = new Set<string>()
+  // D640: a template's block – its items (its own cost and each step's) judged and put back together, once.
+  const blocksDone = new Set<string>()
   for (const it of items) {
     switch (it.kind) {
       case 'category':
@@ -367,11 +446,22 @@ export function costScaleUndo(now: UndoInput, items: readonly ScaleItem[]): Scal
         break
       }
       case 'template': {
+        const key = `${it.id}|${it.date}|${it.sub}`
+        if (blocksDone.has(key)) break
+        blocksDone.add(key)
+        const group = items.filter((x) => x.kind === 'template' && x.id === it.id && x.date === it.date && x.sub === it.sub)
         const t = templates.get(it.id)
         const v = t?.versions.find((x) => x.from === it.date)
-        if (!take(it, v?.blocks.find((b) => b.id === it.sub)?.costs) || !t || !v) break
-        templates.set(t.id, { ...t, versions: t.versions.map((x) => (x === v ? { ...v, blocks: v.blocks.map((b) => (b.id === it.sub ? { ...b, costs: it.before } : b)) } : x)) })
-        touchedT.add(t.id)
+        const b = v?.blocks.find((x) => x.id === it.sub)
+        // D640: the block back only while its own cost and all its steps are exactly what the change wrote – then both as before it, at once.
+        const w = it.block
+        const stands = !!t && !!v && !!b && !!w && deepEqual(b.costs, w.wrote.costs) && deepEqual(b.costsFrom ?? null, w.wrote.costsFrom ?? null)
+        ;(stands ? restored : kept).push(...group)
+        if (!stands) break
+        const { costsFrom: _scaled, ...rest } = b!
+        const back: PlanBlock = { ...rest, costs: w!.was.costs, ...(w!.was.costsFrom ? { costsFrom: w!.was.costsFrom } : {}) }
+        templates.set(t!.id, { ...t!, versions: t!.versions.map((x) => (x === v ? { ...v, blocks: v.blocks.map((y) => (y === b ? back : y)) } : x)) })
+        touchedT.add(t!.id)
         break
       }
       case 'series': {

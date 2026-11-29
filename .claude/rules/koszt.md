@@ -5,6 +5,8 @@ paths:
   - "src/renderer/features/plan/TileCost.tsx"
   - "src/renderer/features/plan/dayItems.ts"
   - "src/renderer/features/plan/costSave.ts"
+  - "src/shared/engine/templateCost.ts"
+  - "src/renderer/features/plan/templateCost.ts"
   - "src/renderer/features/series/seriesScope.ts"
   - "src/shared/model/routines.ts"
   - "src/renderer/features/routines/RoutinesPage.tsx"
@@ -108,6 +110,16 @@ T1360–T1374, T1395–T1399, T1430–T1437, T1440–T1447.
   (`ask.scope`); zaczęty blok serii – bez pytania, tylko on od teraz. W kolejce okna dzień czytany raz bez liczenia (`plannedDay`:
   `dayData` – plan, `foldFacts`, plik): niezaczęty → plik dnia (`patchedBlock` z `dayActions`), zaczęty → `logEvents` `block.cost`
   (chwila z zegara procesu głównego, `USER_EVENTS`); minięty zegarem (`windowPassed` – stały/czekający po końcu okna) – odmowa.
+- „Też w szablonie „X”” (D640, T2970–T2978): okienko bloku szablonu w „Dziś” (`Timeline.costTemplate`), „3 dni” i „Tygodniu” (`BlockBox.template`) –
+  `TileTemplate` z `plan/templateCost.ts` (`tileTemplate` → `engine/templateCost.ts` `tileTemplateOf`: `isOfTemplate` + `versionForDay`; bez przycisku poza
+  szablonem, w archiwum, przy bloku usuniętym z wersji; `holds` tylko przy otwartym). Klik = `Op template` z `target` w kolejce kliknięć: pisze `base`,
+  liczby kółka przed nim, tuż po pytaniu zapisu dnia – raz `TEMPLATE_WAITS_TEXT`; `saveTemplateCost(…, { today })` → `templateWithCost` (w miejscu; wersja zaczęta przed
+  dniem zmiany – progi `PlanBlock.costsFrom { steps: [{ until, costs }], after }`, żaden klik nie zmienia dni przed swoim `from`; wersje późniejsze z dawnym
+  kosztem dnia zmiany – nowy, okres po okresie), dymek z dniem `TemplateCostChange.from` i „Cofnij” = `saveRecord(rel, po, przed)`. Dzień czyta pole tylko przez `templateCostsOn` w
+  `templateDayBlocks` (`withCostSteps` – jedna reguła zapisu); inne zapisy kosztu zdejmują progi (`withOwnTemplateCosts`: edytor, grupa – `UNDO_KEYS` ma
+  `costsFrom`, kopia `asCopy` – koszt dnia próbki; kopia wersji `versionCopy`, porównania wersji też przez nią), „Przelicz koszty” je przelicza bez scalania
+  (`ScaleItem.until`; nowa wersja `versionCopy`, późniejsze – okres z kosztem bazowej; „Cofnij” – blok naraz, tylko dokładnie taki jak `ScaleItem.block.wrote`); `TileCost.mixed` i grupa – zapis mimo kosztu dnia próbki; strażnik `after` – tylko starsza wersja;
+  notka `template-cost-before` (`costsBeforeNote`, do następnej wersji). Przyciski okienka – `POP_BUTTON` (zawijają się w `POP_W`).
 - Pasek „⋯” → „Koszt ▸” (D585, reguły `widget.md`): trwający blok paska, ten sam zapis zaczętego – `block.cost` pisze proces główny
   (`DataFolder.barCost` w kolejce kliknięć, `barCostAfter` = `costSet` nad najnowszą zmianą w kolejności logu – `barCostBasis`, chwila nie przed
   `barCostBasis.after` – najpóźniejsza chwila startu i zmian; `after` > zegar folderu + `BAR_COST_AHEAD_MS` (60 s) – odmowa `BAR_COST_AHEAD_TEXT`);

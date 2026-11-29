@@ -348,6 +348,29 @@ describe('changeTemplateGroup – „Szablony”: jedna zmiana wersji', () => {
     expect(p.version().map((b) => b.categoryId)).toEqual(['inne', 'inne', 'inne'])
   })
 
+  it('D640 (uwaga 5): „Koszt…” grupy zdejmuje progi kosztu od dat bloku wersji; „Cofnij” przywraca koszt razem z progami', async () => {
+    const c = (head: number) => ({ head, emotions: 1, senses: 1, body: 0 })
+    const steps = [{ until: '2026-11-20', costs: c(3) }]
+    const p = page([{ ...tb('a', '18:00', 60, { costs: c(5) }), costsFrom: { steps, after: c(5) } }, tb('b', '19:00', 60)])
+    const r = await changeTemplateGroup(p.target, ['a'], { k: 'cost', costs: c(8) })
+    expect(r).toMatchObject({ status: 'saved', changed: 1 })
+    const a = p.version().find((b) => b.id === 'a')!
+    expect(a.costs).toEqual(c(8))
+    expect(a).not.toHaveProperty('costsFrom')
+    expect(await r.undo!()).toEqual({ saved: true, restored: 1, kept: 0 })
+    expect(p.version().find((b) => b.id === 'a')).toMatchObject({ costs: c(5), costsFrom: { steps, after: c(5) } })
+  })
+
+  it('D640 (runda 2, uwaga 3): „Koszt…” równy kosztowi dnia próbki, gdy blok wersji ma żywe progi – zapis (jeden koszt), nie „bez zmian”', async () => {
+    const c = (head: number) => ({ head, emotions: 1, senses: 1, body: 0 })
+    const p = page([{ ...tb('a', '18:00', 60, { costs: c(5) }), costsFrom: { steps: [{ until: '2026-11-20', costs: c(3) }], after: c(5) } }])
+    const r = await changeTemplateGroup(p.target, ['a'], { k: 'cost', costs: c(3) })
+    expect(r).toMatchObject({ status: 'saved', changed: 1 })
+    const a = p.version().find((b) => b.id === 'a')!
+    expect(a.costs).toEqual(c(3))
+    expect(a).not.toHaveProperty('costsFrom')
+  })
+
   it('„Przesuń o +30” dwóch bloków: w godzinach szablonu, kolejny rozsunięty w tej samej zmianie', async () => {
     const p = page([tb('a', '18:00', 60), tb('b', '19:00', 60), tb('c', '20:00', 60)])
     const r = await changeTemplateGroup(p.target, ['a', 'b'], { k: 'shift', minutes: 30 })

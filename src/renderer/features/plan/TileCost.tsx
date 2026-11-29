@@ -8,7 +8,9 @@
  * it steps aside (it would stand over the question) and comes back after it. Its clicks are saved one after another, each as what it
  * does (a step of a pool, a typed number, „Jak podkategoria”) over what is saved when its turn comes – a click is never lost, a save that did not surely
  * write (refused, a question, unknown) leaves the window at what is saved. A block of a series asks its scope once while the window is
- * open (`CostAsk`, D501): the next clicks use it.
+ * open (`CostAsk`, D501): the next clicks use it. A block of a template has „Też w szablonie „X”” (D640, `template`): one more click of the queue,
+ * which writes what the day has saved when its turn comes to the template's block (the wheel's numbers not sent yet go before it); the buttons of
+ * the window wrap inside it (`POP_BUTTON` – its width is fixed).
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -21,8 +23,10 @@ import { useEscapeLayer } from '../../lib/escape'
 import { useOutsidePointer } from '../../lib/outside'
 import type { SaveAnswer } from '../../store/data'
 import { useScopeAsked } from '../series/scopeAsk'
+import { toast } from '../../store/ui'
 import { CostInput, useWideCostWarning } from './CostInput'
 import type { CostAsk } from './costSave'
+import type { TileTemplate } from './templateCost'
 import { COST_SCALE_TEXT, POOL_COLOR, POOL_NAME } from './energyDraw'
 import { NO_GRID } from './gridDrag'
 import { TrialCaption, trialText } from './TrialCaption'
@@ -30,12 +34,13 @@ import { useTrialLowest } from './trialEnergy'
 import { useNow } from '../../lib/clock'
 import { useData } from '../../store/data'
 
-/** What the window shows: four costs and whether they are the block's own. */
+/** What the window shows: four costs and whether they are the block's own; `mixed` – saved, but not one cost on all the version's days (D640). */
 interface Shown {
   costs: Costs
   own: boolean
+  mixed?: boolean
 }
-const sameShown = (a: Shown, b: Shown): boolean => a.own === b.own && sameCosts(a.costs, b.costs)
+const sameShown = (a: Shown, b: Shown): boolean => !a.mixed && !b.mixed && a.own === b.own && sameCosts(a.costs, b.costs)
 /**
  * The energy on trial of a tile's window (N19): `day` – the day counted with its energy, asked when the window is open and again as the data change
  * („Dziś” has it at hand – a value; a column of „Tydzień” counts its own, once for the grid – a promise; null – nothing to say) and `change` – what the
@@ -81,12 +86,24 @@ function CostEnergy({ trial, id, costs }: { trial: CostTrial; id: string; costs:
   )
 }
 
-/** A click of the window: a step of a pool, or „Jak podkategoria” / „Jak wariant”; `ask` – the memory of the window it was made in. */
-type Op = ({ k: 'step'; pool: Pool; by: 1 | -1 } | { k: 'set'; pool: Pool; value: number } | { k: 'reset' }) & { ask: CostAsk }
+/**
+ * A click of the window: a step of a pool, a typed number, „Jak podkategoria” / „Jak wariant”, or „Też w szablonie” (D640 – the cost saved then, to the
+ * template the button had at the click, `target`; it changes nothing the window shows); `ask` – the memory of the window it was made in.
+ */
+type Op = ({ k: 'step'; pool: Pool; by: 1 | -1 } | { k: 'set'; pool: Pool; value: number } | { k: 'reset' } | { k: 'template'; target: TileTemplate }) & { ask: CostAsk }
 
 /** The size the window is first placed by: its width is fixed, its height is an estimate (the heading – the title and its sentence, which wraps to two lines –, four rows and the button); once drawn, it is placed again by the height it has. */
 const POP_W = 232
 const POP_H = 236
+/** D640: a click of „Też w szablonie” after a save of the day that became a question – not written. */
+export const TEMPLATE_WAITS_TEXT = 'Szablonu nie zmieniono – zapis kosztu dnia czeka na rozstrzygnięcie.'
+/** About the height „Też w szablonie „X”” adds (D640) to the first estimate. */
+const POP_TEMPLATE_H = 34
+/**
+ * The buttons of the window under the numbers (zadanie 2 of 1.38.1): they wrap inside its fixed width – `.btn` is one line of a fixed height, and
+ * „Jak podkategoria (20·−10·20·−10)” or a long name of a template stood past its right edge.
+ */
+const POP_BUTTON = 'btn mt-0.5 h-auto min-h-[28px] whitespace-normal py-1 text-left leading-tight [overflow-wrap:anywhere]'
 const GAP = 4
 const MARGIN = 8
 /** How long a press in the window keeps it over a question of the series' scope when no click follows its release (T2440). */
@@ -130,6 +147,7 @@ export function TileCost({
   className,
   place: at,
   trial,
+  template,
   onChange
 }: {
   cost: TileCostInfo
@@ -144,6 +162,8 @@ export function TileCost({
   place?: 'corner' | 'row' | 'hover'
   /** N19: the lowest energy before and with the cost the window shows but has not saved yet (left out – the window says nothing of energy). */
   trial?: CostTrial
+  /** D640: the block is a template's – „Też w szablonie „X”” writes the cost the day has to it (left out – no button). */
+  template?: TileTemplate
   /**
    * The block's own cost, or null – the category's again; `ask` – the memory of this open window (the scope of a series picked by its
    * first change). Left out: no window (the label only says).
@@ -163,9 +183,11 @@ export function TileCost({
   }
   // What is saved (`base`: the tile's, or what a save just wrote) and the clicks not saved yet (`ops`, the first one on its way); the
   // window shows the clicks over what is saved.
-  const saved = (c: TileCostInfo): Shown => ({ costs: c.costs, own: c.own })
+  const saved = (c: TileCostInfo): Shown => ({ costs: c.costs, own: c.own, ...(c.mixed ? { mixed: true } : {}) })
   const latest = useRef(cost)
   latest.current = cost
+  // D640: a save of the day before a click of the template that became a question – the template waits for the answer (said, not written).
+  const askedDay = useRef(false)
   const base = useRef<Shown>(saved(cost))
   const ops = useRef<Op[]>([])
   const running = useRef(false)
@@ -184,13 +206,15 @@ export function TileCost({
   // The warning about an older computer under the numbers (D568, T2440) – shown or not, also when the folder's computers change.
   const warned = useWideCostWarning([shown.costs])
   const apply = (v: Shown, op: Op): Shown =>
-    op.k === 'reset' ? { costs: latest.current.base, own: false } : { costs: op.k === 'set' ? costSet(v.costs, op.pool, op.value) : costStep(v.costs, op.pool, op.by), own: true }
+    op.k === 'template' ? v : op.k === 'reset' ? { costs: latest.current.base, own: false } : { costs: op.k === 'set' ? costSet(v.costs, op.pool, op.value) : costStep(v.costs, op.pool, op.by), own: true }
   const showNow = () => setShown(ops.current.reduce(apply, base.current))
   useEffect(() => {
     if (running.current) return
     base.current = saved(cost)
+    // D640: what the tile says now is saved – a question of an earlier save of the day was answered.
+    askedDay.current = false
     showNow()
-  }, [cost.costs.head, cost.costs.emotions, cost.costs.senses, cost.costs.body, cost.own])
+  }, [cost.costs.head, cost.costs.emotions, cost.costs.senses, cost.costs.body, cost.own, cost.mixed])
   // A question of a series' scope is open: the window steps aside for it (it would stand over the question) and comes back after it.
   const asked = useScopeAsked()
   // A press in the window that blurs a typed number (its save may ask the series' scope at once): the window stays until the press is
@@ -271,10 +295,11 @@ export function TileCost({
     if (!r) return
     // Opened again: a new memory of the scope, and what the tile says (unless clicks are still being saved – then them over it).
     ask.current = { scope: null }
+    if (!running.current) askedDay.current = false
     if (!running.current) base.current = saved(cost)
     showNow()
     const anchor = { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
-    setPlace({ ...popPlace(anchor, { width: window.innerWidth, height: window.innerHeight }), anchor })
+    setPlace({ ...popPlace(anchor, { width: window.innerWidth, height: window.innerHeight }, POP_H + (template ? POP_TEMPLATE_H : 0)), anchor })
   }
   /** The clicks one after another, each over what is saved when its turn comes; the first one is sent at once. */
   const drain = async () => {
@@ -282,7 +307,21 @@ export function TileCost({
     while (ops.current.length) {
       const op = ops.current[0]!
       const next = apply(base.current, op)
-      if (!sameShown(next, base.current) && onChange) {
+      if (op.k === 'template') {
+        // D640: what the day has saved now (a refused click before it left it as it was) – to the template; a failure is the save's own toast. A save of
+        // the day that became a question: the template is not changed until it is answered (what the day will have is not known yet).
+        const saving = base.current
+        // Once: the click right after such a save; every later one writes what is saved then.
+        if (askedDay.current) {
+          askedDay.current = false
+          toast(TEMPLATE_WAITS_TEXT, 'info', 8000)
+        } else
+          try {
+            await op.target.save(saving.own ? saving.costs : null)
+          } catch {
+            // Said by the save; the window stays as it is.
+          }
+      } else if (!sameShown(next, base.current) && onChange) {
         let answer: SaveAnswer
         try {
           // A save that answers nothing (`void`) is taken as written; one that throws – as refused.
@@ -291,6 +330,7 @@ export function TileCost({
           answer = false
         }
         if (answer === true) base.current = next
+        askedDay.current = answer === 'asked'
       }
       ops.current.shift()
       showNow()
@@ -299,7 +339,7 @@ export function TileCost({
   }
   const push = (op: Op) => {
     const now = ops.current.reduce(apply, base.current)
-    if (sameShown(apply(now, op), now)) return
+    if (op.k === 'template' ? ops.current.at(-1)?.k === 'template' : sameShown(apply(now, op), now)) return
     ops.current.push(op)
     showNow()
     if (!running.current) void drain()
@@ -307,6 +347,14 @@ export function TileCost({
   const step = (pool: Pool, by: 1 | -1) => push({ k: 'step', pool, by, ask: ask.current })
   // A typed number (D568): the field took it in the range – the window counts it like a step to it.
   const set = (pool: Pool, value: number) => push({ k: 'set', pool, value, ask: ask.current })
+  /** D640: the numbers the wheel turned and has not sent yet go first (as their gesture would), then the template's click. */
+  const toTemplate = () => {
+    if (!template) return
+    for (const p of POOL_ORDER) if (turn[p] != null) set(p, turn[p]!)
+    push({ k: 'template', target: template, ask: ask.current })
+  }
+  // The template gives what the window shows from the block's day on already: nothing to do (the button is off, it says why) – asked only while it is open.
+  const holds = open && template ? template.holds(intent.own ? intent.costs : null) : false
 
   const c = cost.costs
   const sep = tight ? '·' : ' · '
@@ -395,9 +443,21 @@ export function TileCost({
                 {warned}
               </p>
             )}
-            <button type="button" className="btn mt-0.5" aria-pressed={!shown.own} onClick={() => push({ k: 'reset', ask: ask.current })} data-testid="cost-pop-reset">
+            <button type="button" className={POP_BUTTON} aria-pressed={!shown.own} onClick={() => push({ k: 'reset', ask: ask.current })} data-testid="cost-pop-reset">
               {resetLabel(cost)}
             </button>
+            {template && (
+              <button
+                type="button"
+                className={POP_BUTTON}
+                disabled={holds}
+                title={holds ? `Szablon „${template.name}” ma już ten koszt` : `Zapisz ten koszt w bloku szablonu „${template.name}” – od dnia tego bloku (dni wcześniejsze bez zmian)`}
+                onClick={toTemplate}
+                data-testid="cost-pop-template"
+              >
+                {`Też w szablonie „${template.name}”`}
+              </button>
+            )}
           </div>,
           document.body
         )}

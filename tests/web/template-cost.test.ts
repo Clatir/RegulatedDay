@@ -14,6 +14,8 @@ import { rdFrom } from '@shared/model/rd'
 import type { Routine } from '@shared/model/routines'
 import { installEscape } from '@renderer/lib/escape'
 import { TemplatesPage } from '@renderer/features/templates/TemplatesPage'
+import { sampleDay, templateDayOf, versionFrom } from '@renderer/features/templates/templateDay'
+import { templateCopy } from '@renderer/features/templates/templatePush'
 import { tryUpdateRecord, useData } from '@renderer/store/data'
 
 const records = new Map<string, RawRecord>()
@@ -99,5 +101,70 @@ describe('koszt na kafelku „Szablonów” (D512)', () => {
     expect(q('cost-pop-reset')!.textContent).toContain('−1·2·0·0')
     await click(q('cost-pop-reset'))
     expect(templateFrom(records.get(REL))!.versions.find((v) => v.from === '2026-11-19')!.blocks[0]!.costs).toBeNull()
+  })
+
+  it('D640: blok z kosztem od daty („Też w szablonie”) – panel mówi koszt dni przed nią; zmiana kosztu w okienku zdejmuje podział (jeden koszt wersji)', async () => {
+    const t = template(null)
+    t.versions[0]!.blocks[0] = { ...t.versions[0]!.blocks[0]!, costs: { head: 5, emotions: 1, senses: 1, body: 0 }, costsFrom: { steps: [{ until: '2026-11-25', costs: { head: 3, emotions: 1, senses: 1, body: 0 } }], after: { head: 5, emotions: 1, senses: 1, body: 0 } } }
+    await open(t)
+    // „Zmiany od” – tomorrow (19.11): the version's days to 24.11 cost as before.
+    await click(q('block-b1'))
+    expect(q('template-cost-before')!.textContent).toBe('Koszt bloku – do 24.11: 3 · 1 · 1 · 0; od 25.11: 5 · 1 · 1 · 0.')
+    expect(q('block-b1-cost')!.textContent).toBe('3 · 1 · 1 · 0')
+    await click(q('block-b1-cost'))
+    await click(q('cost-pop-head-plus'))
+    const saved = templateFrom(records.get(REL))!
+    const b = saved.versions.find((v) => v.from === '2026-11-19')!.blocks[0]!
+    expect(b.costs).toEqual({ head: 4, emotions: 1, senses: 1, body: 0 })
+    expect(b).not.toHaveProperty('costsFrom')
+    expect(records.get(REL)!.versions).not.toHaveProperty(['2026-11-19', 'blocks', 0, 'costsFrom'])
+    // The version the days before come from keeps its split.
+    expect(saved.versions.find((v) => v.from === '2026-01-01')!.blocks[0]!.costsFrom).toEqual({ steps: [{ until: '2026-11-25', costs: { head: 3, emotions: 1, senses: 1, body: 0 } }], after: { head: 5, emotions: 1, senses: 1, body: 0 } })
+  })
+
+  it('D640: podział, który nie sięga dni wersji od „Zmiany od” – bez notki', async () => {
+    const t = template(null)
+    t.versions[0]!.blocks[0] = { ...t.versions[0]!.blocks[0]!, costs: { head: 5, emotions: 1, senses: 1, body: 0 }, costsFrom: { steps: [{ until: TODAY, costs: null }], after: { head: 5, emotions: 1, senses: 1, body: 0 } } }
+    await open(t)
+    await click(q('block-b1'))
+    expect(q('block-editor')).not.toBeNull()
+    expect(q('template-cost-before')).toBeNull()
+    expect(q('block-b1-cost')!.textContent).toBe('5 · 1 · 1 · 0')
+  })
+
+  it('D640 (uwaga 12): notka ucięta na początku następnej wersji – bez „od …”, gdy ta zaczyna się przed progiem', async () => {
+    const t = template(null)
+    const five = { head: 5, emotions: 1, senses: 1, body: 0 }
+    t.versions[0]!.blocks[0] = { ...t.versions[0]!.blocks[0]!, costs: five, costsFrom: { steps: [{ until: '2026-11-25', costs: { head: 3, emotions: 1, senses: 1, body: 0 } }], after: five } }
+    t.versions.push({ from: '2026-11-22', blocks: [{ ...planBlock({ id: 'b1', categoryId: 'analiza', startMin: 10 * 60, durationMin: 60, origin: 'template' }), costs: five }], budgetMin: null, maxMin: null })
+    await open(t)
+    await click(q('block-b1'))
+    expect(q('template-cost-before')!.textContent).toBe('Koszt bloku – do 21.11: 3 · 1 · 1 · 0.')
+  })
+})
+
+describe('D640 runda 2 – okienko i kopia w „Szablonach”', () => {
+  const five = { head: 5, emotions: 1, senses: 1, body: 0 }
+
+  it('uwaga 3: „Jak podkategoria”, gdy dzień próbki pokazuje już koszt podkategorii, a blok wersji ma żywe progi – zapis (zdjęte progi)', async () => {
+    const t = template(null)
+    t.versions[0]!.blocks[0] = { ...t.versions[0]!.blocks[0]!, costs: five, costsFrom: { steps: [{ until: '2026-11-25', costs: null }], after: five } }
+    await open(t)
+    expect(q('block-b1-cost')!.textContent).toBe('3 · 1 · 1 · 0')
+    await click(q('block-b1-cost'))
+    await click(q('cost-pop-reset'))
+    const b = templateFrom(records.get(REL))!.versions.find((v) => v.from === '2026-11-19')!.blocks[0]!
+    expect(b.costs).toBeNull()
+    expect(b).not.toHaveProperty('costsFrom')
+  })
+
+  it('uwaga 4: kopia Ctrl bloku z progami bierze koszt, który kafelek pokazuje (dzień próbki), bez progów', () => {
+    const t = template(null)
+    t.versions[0]!.blocks[0] = { ...t.versions[0]!.blocks[0]!, costs: five, costsFrom: { steps: [{ until: '2026-11-25', costs: { head: 3, emotions: 0, senses: 0, body: 0 } }], after: five } }
+    const sample = sampleDay(t, '2026-11-19')
+    const day = templateDayOf(t, versionFrom(t, '2026-11-19'), sample, { changes: rdFrom({}).settings, lectures: [], routines: [] })
+    const c = templateCopy(day, t.versions[0]!.blocks[0]!, 12 * 60, 'kopia')
+    expect(c.put!.costs).toEqual({ head: 3, emotions: 0, senses: 0, body: 0 })
+    expect(c.put).not.toHaveProperty('costsFrom')
   })
 })

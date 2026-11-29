@@ -18,7 +18,7 @@ import { groupRootOf, plannedStart } from '@shared/engine/parallel'
 import { copyHeads } from '@shared/engine/groupDrag'
 import { axisMoves, pushApart, withBlock, type PushHold } from '@shared/engine/pushApart'
 import type { DaySnapshot } from '@shared/model/events'
-import { DRAG_STEP_MIN, MAX_BLOCK_MIN, MIN_BLOCK_MIN, type PlanBlock, type TemplateVersion } from '@shared/model/plan'
+import { DRAG_STEP_MIN, MAX_BLOCK_MIN, MIN_BLOCK_MIN, templateCostsOn, type PlanBlock, type TemplateVersion } from '@shared/model/plan'
 import type { BlockSpan, DragEdge } from '../plan/Timeline'
 import { addChange, dragChange, onUnsettled } from '../today/dayPush'
 
@@ -155,7 +155,8 @@ export function templateAdd(day: TemplateDay, block: PlanBlock): TemplateChange 
  * the original held where it is (as a fixed block: a copy never changes it).
  */
 export function templateCopy(day: TemplateDay, block: PlanBlock, startMin: number, id: string): TemplateChange {
-  const copy = copiedBlock(block, startMin, { id, origin: 'template' })
+  // D640: the cost the tile shows – the sample day's (as a copy of a group takes it from the day); a copy has no steps of cost from dates.
+  const copy = copiedBlock({ ...block, costs: templateCostsOn(block, day.ctx.date) }, startMin, { id, origin: 'template' })
   const c = addChange(day, { ...copy, origin: 'template', sourceId: copy.id }, false)
   const stay = [...sources(day)].find(([, of]) => of === block.id)?.[0] ?? null
   return inTemplate(day, c.block, c.patch, null, 'new', undefined, undefined, stay)

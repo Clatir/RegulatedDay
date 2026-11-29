@@ -12,7 +12,7 @@
  * in the plan and those anchored to it („bez godziny”, `TemplateSave.left`) – a routine takes them as steps after the others, in the plan's order.
  */
 import type { DaySnapshot } from '../model/events'
-import { BLOCK_NAME_MAX, isSessionEntry, planBlock, sessionIdOf, templateFor, templateVersionOn, withTemplateVersion, type DayFile, type PlanBlock, type SessionEntry, type Template, type TemplateVersion } from '../model/plan'
+import { BLOCK_NAME_MAX, isSessionEntry, planBlock, sessionIdOf, templateCostsOn, templateFor, templateVersionOn, versionCopy, withTemplateVersion, type DayFile, type PlanBlock, type SessionEntry, type Template, type TemplateVersion } from '../model/plan'
 import { MAX_STEPS, STEP_RANGE, type RoutineStep } from '../model/routines'
 import type { DayTypeId } from '../model/settings'
 import { freshSteps } from '../model/steps'
@@ -113,7 +113,8 @@ export function wakeFrameOf(snapshot: DaySnapshot, dayFile: DayFile | null, date
   for (const b of snapshot.blocks) {
     if (b.origin !== 'template' || b.startMin == null || b.anchor || changed.has(b.id)) continue
     const v = t && b.sourceId && b.id === templateBlockId(date, t.id, b.sourceId) ? own.get(b.sourceId) : undefined
-    const pushed = v?.startMin != null && deepEqual(shapeOf(v), shapeOf(b)) && (v.startMin === b.startMin || (series && b.startMin > v.startMin))
+    // The version's block as it made the day: its own cost of that date (D640, `templateCostsOn` – the cost before a date inside the version).
+    const pushed = v?.startMin != null && deepEqual(shapeOf({ ...v, costs: templateCostsOn(v, date) }), shapeOf(b)) && (v.startMin === b.startMin || (series && b.startMin > v.startMin))
     asMade.set(b.id, pushed ? v.startMin! : b.startMin)
   }
   return { delta, asMade, holidays: snapshot.holidays ?? [] }
@@ -251,8 +252,11 @@ function bodyOf(v: TemplateVersion) {
   return { blocks: blocks.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), budgetMin: v.budgetMin, maxMin: v.maxMin, sessionsMoved: v.sessionsMoved ?? null }
 }
 
-/** Two versions make the same days (the save's version and the one in force before it): a save that changes nothing writes nothing – „bez zmian”. */
-export const sameVersionBody = (a: TemplateVersion, b: TemplateVersion): boolean => deepEqual(bodyOf(a), bodyOf(b))
+/**
+ * Two versions make the same days (the save's version and the one in force before it): a save that changes nothing writes nothing – „bez zmian”. Both
+ * as copies from `b`'s date (D640: the steps of cost from dates that end by then say nothing of its days – `versionCopy`).
+ */
+export const sameVersionBody = (a: TemplateVersion, b: TemplateVersion): boolean => deepEqual(bodyOf(versionCopy(a, b.from)), bodyOf(versionCopy(b, b.from)))
 
 /**
  * The day saved would have some block of the save twice (D616): one that stays in the day after the save – a block of its file (yours, or one it

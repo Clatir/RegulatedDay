@@ -78,7 +78,7 @@ describe('ustawienie „Bloki przy komputerze jednym ciągiem” (D570)', () => 
     expect(settingsFrom({ deskChain: 'tak' }).deskChain).toBe(false)
     expect(TOGGLE_FIELDS.find((f) => f.key === 'deskChain')).toMatchObject({ path: ['deskChain'], group: 'timer', label: 'Bloki przy komputerze jednym ciągiem' })
     // A rule an older version does not know: it gives way as the leader (T2860).
-    expect(RULES_VERSION).toBe(21)
+    expect(RULES_VERSION).toBeGreaterThanOrEqual(21)
   })
 })
 

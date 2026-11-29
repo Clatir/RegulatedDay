@@ -48,7 +48,14 @@ export function baseFromOf(categories: Readonly<Record<string, CategoryRules | u
  * The cost on a tile (D501): `edit` – its window may be opened (`costEditable`: a block not begun – into the plan; begun and not ended – from
  * now on, `block.cost`; never on a day gone by).
  */
-export type TileCost = BlockCosts & { edit: boolean }
+export type TileCost = BlockCosts & {
+  edit: boolean
+  /**
+   * D640: a block of a template's version with live steps of cost from dates – its days do not all cost this: a click of the window („Jak podkategoria”,
+   * the number it shows) writes one cost even when it is what the tile says.
+   */
+  mixed?: true
+}
 
 /**
  * A block's cost without its own (D512): its routine's (`routine` – the cost of the block's routine, null: none or the routine has none),

@@ -74,6 +74,23 @@ async function leaderSettled(dataDir: string): Promise<void> {
   await expect.poll(settled, { message: 'komputer nie ustalił się jako prowadzący', timeout: 11 * 60_000, intervals: [5_000] }).toBe(true)
 }
 
+/** The day's events of the kinds of input, observation, blocks and questions from every computer's log (what a failure shows). */
+function dayTrail(dataDir: string, day: string): string {
+  try {
+    const dir = join(dataDir, 'log', day.slice(0, 4), day)
+    const kinds = /^(gap|observe|block|question|day\.create)/
+    return readdirSync(dir)
+      .flatMap((name) => readFileSync(join(dir, name), 'utf8').split(/\r?\n/))
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((e) => typeof e.k === 'string' && kinds.test(e.k))
+      .map((e) => `${e.k} ${JSON.stringify({ at: e.at, from: e.from, to: e.to, block: e.block, gap: e.gap, rule: e.autoRule ?? e.rule, question: e.question })}`)
+      .join('\n')
+  } catch (e) {
+    return `(log dnia nieczytelny: ${String(e)})`
+  }
+}
+
 const logOf = (userData: string, name: 'main' | 'helper') => {
   try {
     return readFileSync(join(userData, 'logs', `${name}.log`), 'utf8')
@@ -737,7 +754,7 @@ test('ciąg przy komputerze na pasku pulpitu: „Dalej: Raport · Cofnij” o ko
   // The next block at the computer by its own hour 5 min from now – about when the block begun once settled ends; one due earlier (a
   // longer settling) begins by the chain as well (a project – no cost after the boundary); work an hour later, so the block begun is no
   // last work block (its „Dalej?” would have „Koniec pracy”).
-  seedAwake(
+  const { today } = seedAwake(
     dataDir,
     [
       { id: 'e2e-next', categoryId: 'projekty', name: 'Raport', startMin: nowMin + 5, durationMin: 30, fixed: false, origin: 'user' },
@@ -763,10 +780,26 @@ test('ciąg przy komputerze na pasku pulpitu: „Dalej: Raport · Cofnij” o ko
       await expect.poll(() => windowsAt([next]), { message: `pasek zasłonięty (${covers.join(', ') || 'nic nie zminimalizowano'})`, timeout: 10_000 }).toEqual([bar.hwnd])
       // Input: the real cursor over the bar, no click (the CI runner has no other input – idle 2 min would be „bezczynny”).
       hover([next, [next[0] + 12, next[1]]], 200)
+      // The app reads input from the system's idle time (GetLastInputInfo, T464). A runner may not count injected input there (round 3 of
+      // PR #113: the chain wanted input while the log had the gap open from the start – T2969): what the system says goes with the test,
+      // and only then does a user's input stand in for it – idle 0 from now on; the rest (the chain, its line, a real „Cofnij”) as it is.
+      const idleAfter = await app.evaluate(({ powerMonitor }) => powerMonitor.getSystemIdleTime())
+      const injected = idleAfter < 5
+      test.info().annotations.push({ type: 'wejście', description: `bezczynność systemu po SendInput: ${idleAfter} s (${injected ? 'liczy wejście' : 'nie liczy – podstawione wejście'})` })
+      console.log(`N1 E2E: bezczynność systemu po SendInput ${idleAfter} s`)
+      if (!injected)
+        await app.evaluate(({ powerMonitor }) => {
+          powerMonitor.getSystemIdleTime = () => 0
+        })
       const before = pidWindows(bar.pid)
       const orderBefore = topWindows()
       const line = page.locator('[data-testid^="bar-line-deskChain:"]')
-      await expect(line).toContainText('Dalej: Raport', { timeout: 90_000 })
+      await expect(line)
+        .toContainText('Dalej: Raport', { timeout: 90_000 })
+        .catch((e: unknown) => {
+          if (e instanceof Error) e.message += `\n--- bezczynność po SendInput: ${idleAfter} s; log dnia ---\n${dayTrail(dataDir, today)}`
+          throw e
+        })
       await expect.poll(() => main.evaluate(async () => (await window.rd.widget()).block?.name ?? null), { timeout: 5_000 }).toBe('Raport')
       // The bar grew by the line: its new place first, then the real click on „Cofnij” (within its 10 s).
       await settledBarBounds(app)
