@@ -12,3 +12,12 @@ Node 22.12 i 26, pomocnik C# – zielone; Windows pominięty (czeka na Linux). W
   miesiąca? kropka energii / zaznaczanie). Jeśli to nie Twoje – napisz koordynatorowi, czyje.
   **Poprawione (B2):** nie N21/N18 – błąd testu zależny od daty („element(s) not found”, nie tekst): gdy s1 i s2 leżą w ostatnim wierszu siatki miesiąca (dziś 5–6.12 w siatce listopada), `showMonthOf(s1)` zostaje na listopadzie, a s3 = 12.12 jest poza siatką. Test pokazuje miesiąc s3 przed jego sprawdzeniem (T2967); stara wersja pada dziś lokalnie, nowa przechodzi (zjazdy.spec 5/5).
 - [x] **D (N23)** – dwa testy z przeglądu poprawek r4 (26f2350b).
+
+## Runda 2 – bieg 46257517805 (34d44932)
+
+Linux (unit 22.12/24/26, E2E Xvfb), pomocnik – zielone. Windows – jeden czerwony (2 próby):
+
+- [ ] **A1 (N1)** – `tests/e2e/bar-windows.spec.ts:712` › „ciąg przy komputerze na pasku pulpitu: „Dalej: Raport · Cofnij”
+  o końcu bloku, prawdziwe „Cofnij” przywraca blok…” – l. 746: brak `[data-testid^="bar-line-deskChain:"]` (oczekiwany tekst
+  „Dalej: Raport”), main.log bez błędów (pomocnik wersja 1, pasek confirmed). Test nigdy nie biegł lokalnie (tylko Windows CI).
+  Ustal: błąd aplikacji (ciąg nie rusza z prawdziwym pomocnikiem – np. aktywność wejścia, zegar) czy założenie testu.
