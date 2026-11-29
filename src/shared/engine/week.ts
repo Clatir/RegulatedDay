@@ -15,6 +15,8 @@ import { blockCosts, type TileCost } from '../model/blockCosts'
 import { begunCosts, costChangesOf, costEditable } from './costChange'
 import { isKnown } from '../model/events'
 import type { Step } from '../model/steps'
+import type { PlanBlock } from '../model/plan'
+import type { Costs } from '../model/categories'
 import type { BoundaryOutcome } from './outcome'
 import { dayOutcome } from './outcome'
 import { blockInfos, movableBlock, plannedSpan, type BlockInfo } from './blocks'
@@ -84,6 +86,15 @@ export interface HorizonBlock {
   supposed?: true
   /** D642: where the forecast puts it when it is drawn elsewhere (`supposed`) – the place the logic reads (`forecastPlace`); absent – where it is drawn. */
   forecastAt?: { startMin: number; endMin: number }
+  /** The length of its block in the plan (`PlanBlock.durationMin`; the tile shows where it runs or the forecast puts it) – the mark of D656 compares it with its template's; absent – outside the plan. */
+  durationMin?: number
+  /** Its plan's length was set by a variant (D313, `PlanBlock.byVariant`) – no mark of the length (D656, as D649); absent – not. */
+  byVariant?: true
+  /**
+   * The block as its day got it – its snapshot's cost (null – none of its own) and length (a day to come: the snapshot counted from its templates now): a
+   * template's change after the day was made is not the day's (D656, D657); absent – not in the snapshot.
+   */
+  made?: { costs: Costs | null; durationMin: number }
 }
 
 /** The day's work against its budget (minutes, spec „Budżet pracy”): run so far and forecast from now; a day gone by – as written. */
@@ -249,7 +260,9 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
     return { ...costs, edit: costEditable(f, when === 'past', st === 'missed'), ...(info.inPlan && f?.startedAt == null ? { noEnergy: info.noEnergy === true } : {}) }
   }
   const out: HorizonBlock[] = []
-  const push = (info: BlockInfo, named: NamedBlock, from: number, to: number, st: HorizonBlockState, outsidePlan: boolean, steps?: Step[], movable = false, pushes = false, at = { from, to }) => {
+  const madeById = new Map(ctx.snapshot.blocks.map((b) => [b.id, b]))
+  const push = (info: BlockInfo, named: NamedBlock, from: number, to: number, st: HorizonBlockState, outsidePlan: boolean, steps?: Step[], movable = false, pushes = false, at = { from, to }, plan?: Pick<PlanBlock, 'durationMin' | 'byVariant'>) => {
+    const made = plan ? madeById.get(info.id) : undefined
     const moved = at.from !== from || at.to !== to
     out.push({
       id: info.id,
@@ -268,7 +281,9 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
       ...(isSessionBlock(info) ? { session: true as const } : {}),
       ...(info.alongside != null ? { alongside: info.alongside } : {}),
       ...(withCosts ? { cost: tileCost(info, st) } : {}),
-      ...(supposed?.has(info.id) ? { supposed: true as const } : {})
+      ...(supposed?.has(info.id) ? { supposed: true as const } : {}),
+      ...(plan ? { durationMin: plan.durationMin, ...(plan.byVariant ? { byVariant: true as const } : {}) } : {}),
+      ...(made ? { made: { costs: made.costs, durationMin: made.durationMin } } : {})
     })
   }
   for (const p of ctx.plan) {
@@ -279,7 +294,7 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
     const named = namedOfPlan(p)
     if (f?.startedAt != null) {
       const sw = swapped(f)
-      push(info, named, sw?.from ?? f.startedAt, sw?.to ?? begunEnd(state, info, f, nowIdx), begunState(f, when), false, p.steps)
+      push(info, named, sw?.from ?? f.startedAt, sw?.to ?? begunEnd(state, info, f, nowIdx), begunState(f, when), false, p.steps, false, false, undefined, p)
       continue
     }
     const gone: HorizonBlockState | null = f?.parkedAt != null ? 'parked' : f?.cancelledAt != null ? 'cancelled' : null
@@ -291,7 +306,7 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
     const st: HorizonBlockState = gone ?? (when === 'past' || (nowIdx != null && to <= nowIdx) ? 'missed' : 'planned')
     // D417: as „Dziś” drags it (`movableBlock`, where the axis shows its end); a day gone by stays as it was.
     const assumed = supposed?.get(p.id)
-    push(info, named, from, to, st, false, p.steps, when !== 'past' && movableBlock(info, f, to, nowIdx), when !== 'past' && pushable(info, state.facts), assumed ? { from: assumed.from, to: assumed.to } : { from, to })
+    push(info, named, from, to, st, false, p.steps, when !== 'past' && movableBlock(info, f, to, nowIdx), when !== 'past' && pushable(info, state.facts), assumed ? { from: assumed.from, to: assumed.to } : { from, to }, p)
   }
   for (const info of state.blocks) {
     if (info.inPlan) continue

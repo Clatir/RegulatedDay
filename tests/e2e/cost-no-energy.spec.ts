@@ -1,7 +1,8 @@
 /**
  * D648 in the app: the window of a tile's cost in „Dziś” has a row of its own „Nie licz do energii” under its numbers and buttons. A click writes the
  * block's own switch to the day's file (the rest of the block as it was), the toast „Blok nie liczy się do energii · Cofnij” puts it back. Runs at any
- * hour but 02:00–03:00 (the block at 02:00 of the night after, as `cost-template.spec.ts`).
+ * hour but 02:00–03:00 (the block at 02:00 of the night after, as `cost-template.spec.ts`). D661: while the switch is on, the label of the tile has the
+ * struck-through bolt „Nie liczy się do energii” (`block-ne-cost-no-energy`); „Cofnij” takes it away.
  */
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -31,10 +32,15 @@ test('„Nie licz do energii” (D648): przełącznik w okienku kosztu zapisuje 
       await page.getByTestId('cost-pop-no-energy').click()
       await expect.poll(blockOf, { timeout: 15_000 }).toMatchObject({ noEnergy: true, note: 'zostaje' })
       await expect(page.getByTestId('cost-pop-no-energy')).toBeChecked()
+      // D661: the bolt on the label, with its words.
+      const bolt = page.getByTestId('block-ne-cost-no-energy')
+      await expect(bolt).toBeVisible()
+      await expect(bolt).toHaveAttribute('title', 'Nie liczy się do energii')
       const toast = page.getByRole('status').filter({ hasText: 'Blok nie liczy się do energii' })
       await toast.getByTestId('toast-action').click()
       await expect.poll(() => blockOf().noEnergy ?? null, { timeout: 15_000 }).toBeNull()
       expect(blockOf().note).toBe('zostaje')
+      await expect(page.getByTestId('block-ne-cost-no-energy')).toHaveCount(0)
     })
     expect(errors).toEqual([])
   } finally {

@@ -615,6 +615,11 @@ test('trwający blok (D365): za granicą koszt i „Potwierdź · Anuluj” – 
       await openBlock(late)
       await page.getByTestId('block-timer-start').click()
       await expect(page.getByTestId('bar-block')).toContainText('Inne obowiązki')
+      // The axis shows it running: the bottom edge only (the bar can say so before the axis is counted again – the handle of
+      // the block not begun, at its plan's place, would resize its plan).
+      const edge = page.getByTestId('block-late-edge-end')
+      await expect(late).not.toHaveAttribute('data-movable', 'true')
+      await expect(page.getByTestId('block-late-edge-top')).toHaveCount(0)
       const logFile = async () => join(dataDir, 'log', logicalToday().slice(0, 4), logicalToday(), `${(await page.evaluate(() => window.rd.dataView())).computer}.jsonl`)
       const extends_ = async () =>
         readFileSync(await logFile(), 'utf8')
@@ -624,10 +629,14 @@ test('trwający blok (D365): za granicą koszt i „Potwierdź · Anuluj” – 
           .filter((e) => e.k === 'block.extend')
       const drag = async (dy: number) => {
         await late.evaluate((el) => el.scrollIntoView({ block: 'center' }))
-        const r = (await late.boundingBox())!
-        const x = r.x + 40
-        const y = r.y + r.height - 3
-        await page.mouse.move(x, y)
+        // The hold is taken on the handle once it stands still – `hover` waits for two frames with the same box and for the
+        // handle to be under the pointer. When the block starts (and when the end it asked for is drawn no more) the axis gets
+        // shorter; close to the axis' end the page is then scrolled back by as much one frame later, so a place measured in the
+        // frame before pressed the empty axis – late in the day only, where the block stands in the axis' last screen.
+        await edge.hover()
+        const r = (await edge.boundingBox())!
+        const x = r.x + r.width / 2
+        const y = r.y + r.height / 2
         await page.mouse.down()
         await page.mouse.move(x, y + dy / 2, { steps: 4 })
         await page.mouse.move(x, y + dy, { steps: 4 })

@@ -15,12 +15,12 @@
 import { dayRaw } from '@shared/data/dayEdits'
 import { paths } from '@shared/data/paths'
 import { blockInfos } from '@shared/engine/blocks'
-import { COST_DAY_GONE_TEXT, COST_ENDED_TEXT, COST_PASSED_TEXT, COST_TAKEN_OFF_TEXT, costEditable, windowPassed } from '@shared/engine/costChange'
+import { begunBasis, COST_DAY_GONE_TEXT, COST_ENDED_TEXT, COST_PASSED_TEXT, COST_TAKEN_OFF_TEXT, costChangesOf, costEditable, windowPassed } from '@shared/engine/costChange'
 import { routineCostsIn } from '@shared/engine/day'
 import { idxOf } from '@shared/engine/grid'
 import type { SeriesScope } from '@shared/api'
 import type { Costs } from '@shared/model/categories'
-import type { PlanBlock } from '@shared/model/plan'
+import { sameOwnCosts, type PlanBlock } from '@shared/model/plan'
 import { logicalDayOf } from '@shared/time/day'
 import type { RawRecord } from '@shared/api'
 import { editOf, logEvents, saveAnswer, trySaveWith, useData, type SaveAnswer, type SendState } from '../../store/data'
@@ -47,13 +47,22 @@ export interface CostTarget {
 /** What one open window of a tile remembers (D501): the scope of its series picked by its first change (null – not asked yet). */
 export interface CostAsk {
   scope: SeriesScope | null
+  /**
+   * D656 (przegląd 2, uwaga 2): the write only while the block's own cost is this one in the turn of the save (a „Cofnij” of „Przywróć z szablonu”) – another one
+   * (a change since, on any computer) stays, said (`COST_KEPT_TEXT`); left out – any.
+   */
+  expect?: Costs
 }
 
-/** The block as its day is now: in the plan (null – begun outside it), begun or not, and the day's file the edit is made on. */
+/** A write of a tile's cost that waited for its own cost to be one it no longer is: nothing written (D656). */
+export const COST_KEPT_TEXT = 'Koszt tego bloku zmienił się od tego czasu – został.'
+
+/** The block as its day is now: in the plan (null – begun outside it), begun or not, and the day's file the edit is made on; `own` – its own cost at `at`. */
 interface Now {
   block: PlanBlock | null
   begun: boolean
   file: RawRecord | null
+  own: () => Costs | null
 }
 
 /** A block of today not begun whose time passed by the clock (`windowPassed` – as the forecast drops it). */
@@ -78,16 +87,31 @@ async function blockNowOf(date: string, id: string, at = Date.now()): Promise<No
   if (!begun && !block) return MOVE_GONE_TEXT
   const passed = !begun && date === today && passedNow(day, id, at)
   if (!costEditable(f, false, passed)) return begun ? COST_ENDED_TEXT : passed ? COST_PASSED_TEXT : COST_TAKEN_OFF_TEXT
-  return { block, begun, file: day.file }
+  return { block, begun, file: day.file, own: () => ownNow(day, id, block, begun, at) }
+}
+
+/** The block's own cost now: one not begun – its plan's; a begun one – from its start and its changes at this minute (`begunBasis`, as its tile). */
+function ownNow(day: PlannedDay, id: string, block: PlanBlock | null, begun: boolean, at: number): Costs | null {
+  if (!begun) return block?.costs ?? null
+  const g = day.facts.grid
+  const info = blockInfos(g, day.ctx.plan, day.facts, day.ctx.snapshot.settings, routineCostsIn(day.ctx)).find((b) => b.id === id)
+  if (!info) return null
+  return begunBasis(info, day.facts.blocks.get(id)?.planned, costChangesOf(day.ctx, day.facts).get(id), idxOf(g, at)).own
 }
 
 /** In the turn: a begun block – the event; one not begun – its own cost in the plan. */
-async function writeCost(t: CostTarget, costs: Costs | null, at: number | undefined): Promise<SaveAnswer> {
+async function writeCost(t: CostTarget, costs: Costs | null, at: number | undefined, expect?: Costs): Promise<SaveAnswer> {
   const state: SendState = { afterSend: false }
   let logged: boolean | null = null
+  let kept = false
   const out = await trySaveWith(async () => {
     const now = await blockNowOf(t.date, t.blockId, at)
     if (typeof now === 'string') throw new Error(now)
+    // D656: the block no longer has the cost this write waits for – it stays.
+    if (expect && !sameOwnCosts(now.own(), expect)) {
+      kept = true
+      return []
+    }
     if (now.begun) {
       // D501: from this minute to the block's end – the main process stamps the instant (its clock, as every event of the window).
       logged = await logEvents([{ k: 'block.cost', day: t.date, block: t.blockId, costs }])
@@ -95,6 +119,10 @@ async function writeCost(t: CostTarget, costs: Costs | null, at: number | undefi
     }
     return [editOf(paths.day(t.date), now.file, patchedBlock(dayRaw(now.file, t.date), t.date, now.block!, { costs }))]
   }, state)
+  if (kept) {
+    toast(COST_KEPT_TEXT, 'info')
+    return false
+  }
   return logged ?? saveAnswer(out, state)
 }
 
@@ -178,5 +206,5 @@ export async function saveTileCosts(t: CostTarget, costs: Costs | null, o: { ask
       if (scope !== 'only') return changeInSeries(t.date, t.blockId, scope, patch)
     }
   }
-  return writeCost(t, costs, o.at)
+  return writeCost(t, costs, o.at, o.ask?.expect)
 }

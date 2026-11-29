@@ -177,6 +177,11 @@ export function themeVars(brightness: number): Record<string, string> {
   }
 }
 
+/** The name of the pair of the mark „zmieniony” on a tile's cost (D656) in `contrastPairs`. */
+export const CHANGED_MARK_PAIR = 'znak „zmieniony” na napisie kosztu'
+/** The name of the pair of the struck-through bolt „nie liczy się do energii” on a tile's cost (D661) in `contrastPairs`. */
+export const NO_ENERGY_MARK_PAIR = 'ikonka „nie liczy się do energii” na napisie kosztu'
+
 /**
  * Every pair of a text colour and a background the interface uses (the contrast test goes through each at each
  * brightness step). Text colours are never dimmed. Accent colours as text appear only on the window's backgrounds; on
@@ -224,6 +229,11 @@ export function contrastPairs(brightness: number): Array<{ name: string; text: s
     out.push({ name: `róż na bloku ${color}`, text: PALETTE.rose, bg: blockFill(color, brightness) })
     out.push({ name: `róż na przygaszonym bloku ${color}`, text: PALETTE.rose, bg: blockFillDim(color, brightness) })
   }
+  // D656 (T3084): the mark „zmieniony” of a tile's cost – the lamp on the label's own background (`bg-bg` of `TileCost`), never on the block's fill.
+  out.push({ name: CHANGED_MARK_PAIR, text: PALETTE.lamp, bg: v['--color-bg']! })
+  // D661: the struck-through bolt of a block that does not count to the energy – the muted text on the same label background (`bg-bg`), never on the block's fill.
+  // The colours are those of „tekst przygaszony na tło”: a named pair of its own, so a change of the bolt's colour or of the label's background is checked too.
+  out.push({ name: NO_ENERGY_MARK_PAIR, text: PALETTE.muted, bg: v['--color-bg']! })
   // The bars of all-day events (D405): the text and the muted text on the fill of every event colour.
   for (const [id, color] of Object.entries(ALL_DAY_COLOR_HEX))
     for (const [tn, text] of plainTexts) out.push({ name: `${tn} na wydarzeniu ${id}`, text, bg: blockFill(color, brightness) })

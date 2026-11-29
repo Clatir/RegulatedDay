@@ -55,7 +55,9 @@ test('koszt trwającego bloku z paska (D585): krok w pasku okna, Shift+[+] na pa
       await expect(main.getByTestId('bar-cost-title')).toHaveText('Koszt od teraz: Inne obowiązki')
       await expect(main.getByTestId('bar-cost-reset')).toHaveText('Jak podkategoria (1·1·1·1)')
       await main.getByTestId('bar-cost-head-plus').click()
-      await expect(tile).toHaveText('2 · 1 · 1 · 1', { timeout: 15_000 })
+      // D656: the block's own cost is not its subcategory's – the mark „zmieniony” before the numbers.
+      await expect(tile).toHaveText('*2 · 1 · 1 · 1', { timeout: 15_000 })
+      await expect(page.getByTestId('block-k-cost-changed')).toHaveText('*')
       await expect(main.getByTestId('bar-cost-head-value')).toHaveValue('2')
 
       // The desktop bar: no field; [+] with Shift – 10 at once.
@@ -65,15 +67,16 @@ test('koszt trwającego bloku z paska (D585): krok w pasku okna, Shift+[+] na pa
       await expect(bar.getByTestId('bar-cost-head-value')).toHaveText('2')
       await expect(bar.getByTestId('bar-cost').locator('input')).toHaveCount(0)
       await bar.getByTestId('bar-cost-senses-plus').click({ modifiers: ['Shift'] })
-      await expect(tile).toHaveText('2 · 1 · 11 · 1', { timeout: 15_000 })
+      await expect(tile).toHaveText('*2 · 1 · 11 · 1', { timeout: 15_000 })
       await expect(bar.getByTestId('bar-cost-senses-value')).toHaveText('11')
 
       // A number typed in the main window's bar; then „Jak podkategoria” – the category's cost again.
       await main.getByTestId('bar-cost-body-value').fill('5')
       await main.getByTestId('bar-cost-body-value').press('Enter')
-      await expect(tile).toHaveText('2 · 1 · 11 · 5', { timeout: 15_000 })
+      await expect(tile).toHaveText('*2 · 1 · 11 · 5', { timeout: 15_000 })
       await main.getByTestId('bar-cost-reset').click()
       await expect(tile).toHaveText('1 · 1 · 1 · 1', { timeout: 15_000 })
+      await expect(page.getByTestId('block-k-cost-changed')).toHaveCount(0)
       await expect(bar.getByTestId('bar-cost-head-value')).toHaveText('1')
       await bar.getByTestId('bar-cost-done').click()
       await expect(bar.getByTestId('bar-cost')).toHaveCount(0)

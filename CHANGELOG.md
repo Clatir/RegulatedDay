@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.38.2
+Kafelek mówi, że jego koszt różni się od źródła, i wraca do niego jednym kliknięciem; zmienione koszty kilku bloków zapiszesz na stałe naraz.
+
+**Plan dnia i energia**
+- Kafelek, którego koszt różni się od źródła (szablonu, rutyny, wariantu albo podkategorii), ma przed liczbami znak „*”; podpowiedź mówi, od czego się różni. Tak samo blok z szablonu, którego długość jest inna niż w szablonie („Dziś”, „3 dni”, „Tydzień”).
+- Okienko „Koszt bloku” bloku z szablonu ma „Przywróć z szablonu „<nazwa>”” – koszt szablonu wraca do dnia, z „Cofnij”. W panelu bloku „Przywróć długość z szablonu „<nazwa>”” robi to samo z długością.
+- Menu zaznaczonych bloków (prawy przycisk) w „Dziś”, „Tygodniu” i „3 dniach”: „Zapisz koszty na stałe w źródłach” – wszystkie zmienione koszty zaznaczenia idą naraz tam, skąd bloki je biorą; linia mówi ile i gdzie („Zapisano 3 koszty: 2 w szablonie „Dzień zwykły”, 1 w podkategorii „Analiza””), jedno „Cofnij”. Dwa bloki jednego źródła z różnymi kosztami zostają pominięte.
+
 ## 1.38.1
 Poprawka po „lżejszej obsłudze”: koszt i długość bloku zapisane na stałe tam, skąd blok pochodzi, i energia, która liczy bloki planu, których godzina minęła.
 
@@ -9,6 +17,10 @@ Poprawka po „lżejszej obsłudze”: koszt i długość bloku zapisane na sta�
 - Energia w „Dziś”, „3 dniach” i „Tygodniu” liczy też bloki planu, których godzina minęła, a których nie zacząłeś – tak, jakby odbyły się według planu; ta część pasa jest przerywana i podpisana „zakładane”. Gdy blok zaczniesz, odwołasz albo poprawisz jego czas, liczy się to, co naprawdę było.
 - Taki blok stoi na swoim miejscu z planu (nie przy „teraz”), z przerywaną ramką „zakładany”; nadal możesz go zacząć albo odwołać.
 - „Najniższa energia X → Y” przy przeciąganiu, w okienku kosztu i po zmianach grupowych liczy tak samo jak pasy.
+- Rutyny, regeneracja, posiłki i inne bloki „w tle” liczą się w energii w pełnym koszcie – także zanim je zaczniesz (na miejscu z planu), w prognozie, ostrzeżeniach i „Ułóż”; regeneracja w tle podnosi energię.
+- Okienko „Koszt bloku” ma „Nie licz do energii” dla jednego bloku; w Ustawieniach przy podkategorii i przy rutynie – „Nie licz do energii, gdy niezaczęta w tle”. Zaczęty blok liczy się zawsze.
+- Ustawienie „Koszt bloku w tle” zniknęło – bloki w tle kosztują tyle, ile mówi ich koszt.
+- Dni ocenione przed tą wersją zostają jak były.
 
 **Poprawki**
 - Przyciski w okienku kosztu zawijają się – długie liczby i nazwy szablonów nie wychodzą już poza ramkę.

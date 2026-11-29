@@ -109,7 +109,15 @@ export interface BlockMenuOn {
    * „Agenda”, the month); `why` – both off with that reason (blocks of several days).
    */
   saveAs?: { pick: (kind: 'template' | 'routine') => void; why?: string }
+  /**
+   * „Zapisz koszty na stałe w źródłach” (D657): the selection's manual costs to their sources at once; `why` – off with that reason (nothing to write). Left out
+   * – no entry (a template's version, „Agenda”, the month: no tile's cost there).
+   */
+  sources?: { run: () => void; why?: string }
 }
+
+/** The entry of D657 (T3094) – right after „Koszt…”. */
+export const SOURCES_LABEL = 'Zapisz koszty na stałe w źródłach'
 
 /** The title of the menu: „Zmień 4 bloki”. */
 export const blockMenuTitle = (n: number): string => `Zmień ${groupCount(n, 'block')}`
@@ -177,7 +185,8 @@ const checked = (values: boolean[]): { check?: 'all' | 'some' } => {
  * The entries of „Zmień N bloków” (D528) for the `blocks` selected: „Podkategoria” and „Wariant” (✓ for the value all of them have, „—” for some;
  * the variants of the one subcategory the blocks share), „Koszt…”, „Rutyna” (for the blocks of the kind „rutyna”), „Przesuń o…” (later / earlier
  * by 5, 15, 30, 60 min or a number of the hand), „Przesuń resztę dnia o…” (N17 – the same steps for the flexible blocks from the earliest selected one
- * on), „Przenieś na dzień…”, „Odwołaj”, „Zaparkuj”, „Skopiuj do tygodni…” (N16 – only with `on.copyWeeks`), „Zapisz jako szablon…” and „Zapisz jako rutynę…”
+ * on), „Przenieś na dzień…”, „Odwołaj”, „Zaparkuj”, „Skopiuj do tygodni…” (N16 – only with `on.copyWeeks`), „Zapisz koszty na stałe w źródłach” (D657 – right after
+ * „Koszt…”, only with `on.sources`), „Zapisz jako szablon…” and „Zapisz jako rutynę…”
  * (N15 – where the screen gives `on.saveAs`), „Usuń” – a template has no rest of the day, cancelling, parking nor move to a day. Nothing is forbidden (D72): the blocks a change does not concern are left by it and counted in the line.
  */
 export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockMenuOn): MenuEntry[] {
@@ -252,6 +261,7 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
           ...variants.map((v): MenuEntry => ({ label: v.name, ...checked(blocks.map((b) => b.variantId === v.id)), onPick: () => on.action({ kind: 'variant', variantId: v.id }), testId: `block-menu-variant-${v.id}` }))
         ]
       }
+  const sources = on.sources
   const routineDisabled = !routineBlocks.length ? ROUTINE_ONLY : routineWhy
   const routineEntry: MenuEntry = routineDisabled
     ? { label: 'Rutyna', disabled: routineDisabled, testId: 'block-menu-routine' }
@@ -267,6 +277,7 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
     categoryEntry,
     variantEntry,
     costWhy ? { label: 'Koszt…', disabled: costWhy, testId: 'block-menu-cost' } : { label: 'Koszt…', onPick: on.cost, testId: 'block-menu-cost' },
+    ...(sources ? [sources.why ? { label: SOURCES_LABEL, disabled: sources.why, testId: 'block-menu-cost-sources' } : { label: SOURCES_LABEL, onPick: sources.run, testId: 'block-menu-cost-sources' }] : []),
     routineEntry,
     { kind: 'separator' },
     moveWhy

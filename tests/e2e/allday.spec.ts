@@ -49,6 +49,24 @@ const weekDates = async (page: Page): Promise<string[]> => {
   return ids
 }
 
+/**
+ * The day's budget line unchanged by an event (T725) – read as its parts: the project pool shrinks with the clock (past planned blocks count
+ * as done, D641), so a minute that passes between two looks may take it down by one; everything else is the same text.
+ */
+const poolMin = (text: string): number => {
+  const m = /pula projektów (?:(d+) h)?s*(?:(d+) min)?/.exec(text)
+  return m ? Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0) : NaN
+}
+const withoutPool = (text: string): string => text.replace(/pula projektów[^·]*/, 'pula projektów')
+async function expectBudget(page: Page, summary: string): Promise<void> {
+  await expect
+    .poll(async () => {
+      const now = await page.getByTestId('day-summary').innerText()
+      return withoutPool(now) === withoutPool(summary) && poolMin(summary) - poolMin(now) >= 0 && poolMin(summary) - poolMin(now) <= 2
+    }, { timeout: 15_000 })
+    .toBe(true)
+}
+
 test('Dziś (D405): pas nad osią – klik otwiera kartę, „Zapisz” zapisuje wydarzenie z notatką Markdown, budżet dnia bez zmian; „Usuń” bez pytania, linia „Cofnij” przywraca', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-allday-'))
   const { today } = seedAwake(dataDir, [{ id: 'w1', categoryId: 'inne', startMin: 10 * 60, durationMin: 60, fixed: false }])
@@ -91,7 +109,7 @@ test('Dziś (D405): pas nad osią – klik otwiera kartę, „Zapisz” zapisuje
       await expect(bar).toHaveAttribute('title', /^Konferencja · \d+\.\d\d$/)
       await expect(bar).toContainText('Konferencja')
       // The event never changes the day's budget.
-      await expect(page.getByTestId('day-summary')).toHaveText(summary)
+      await expectBudget(page, summary)
 
       // Esc and „Anuluj” close the card with nothing saved.
       await bar.click()
@@ -109,7 +127,7 @@ test('Dziś (D405): pas nad osią – klik otwiera kartę, „Zapisz” zapisuje
       await expect(line).toHaveText(/Usunięto „Konferencja”/)
       await expect(bar).toHaveCount(0)
       await expect.poll(() => stored(dataDir), { timeout: 15_000 }).toEqual([])
-      await expect(page.getByTestId('day-summary')).toHaveText(summary)
+      await expectBudget(page, summary)
       // The line is the window's: it stands after another page too, but not on the other one's top.
       await page.getByTestId('nav-week').click()
       await expect(page.getByTestId('week')).toBeVisible()
