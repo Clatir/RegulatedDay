@@ -17,6 +17,10 @@ Poprawka po „lżejszej obsłudze”: koszt i długość bloku zapisane na sta�
 - Energia w „Dziś”, „3 dniach” i „Tygodniu” liczy też bloki planu, których godzina minęła, a których nie zacząłeś – tak, jakby odbyły się według planu; ta część pasa jest przerywana i podpisana „zakładane”. Gdy blok zaczniesz, odwołasz albo poprawisz jego czas, liczy się to, co naprawdę było.
 - Taki blok stoi na swoim miejscu z planu (nie przy „teraz”), z przerywaną ramką „zakładany”; nadal możesz go zacząć albo odwołać.
 - „Najniższa energia X → Y” przy przeciąganiu, w okienku kosztu i po zmianach grupowych liczy tak samo jak pasy.
+- Rutyny, regeneracja, posiłki i inne bloki „w tle” liczą się w energii w pełnym koszcie – także zanim je zaczniesz (na miejscu z planu), w prognozie, ostrzeżeniach i „Ułóż”; regeneracja w tle podnosi energię.
+- Okienko „Koszt bloku” ma „Nie licz do energii” dla jednego bloku; w Ustawieniach przy podkategorii i przy rutynie – „Nie licz do energii, gdy niezaczęta w tle”. Zaczęty blok liczy się zawsze.
+- Ustawienie „Koszt bloku w tle” zniknęło – bloki w tle kosztują tyle, ile mówi ich koszt.
+- Dni ocenione przed tą wersją zostają jak były.
 
 **Poprawki**
 - Przyciski w okienku kosztu zawijają się – długie liczby i nazwy szablonów nie wychodzą już poza ramkę.
