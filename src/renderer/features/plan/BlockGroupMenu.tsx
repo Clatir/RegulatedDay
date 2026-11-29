@@ -22,6 +22,9 @@ import { nextWeeks } from '../calendar/dayQuick'
 import { copyFromKeys, sourceWeekOf } from '../week/weekCopy'
 import { useWeekCopyFlow, WeeksDialog } from '../week/WeekCopyFlow'
 import { SaveAsWindow, type SaveAsOpen } from './SaveAsDialogs'
+import { planSourceSaves, type SourceBlock } from '@shared/engine/costSource'
+import { saveGroupSources, sourcesFrom, sourcesWhy } from './groupSources'
+import { useBusy } from '../../lib/busy'
 
 type Window = { kind: 'cost' | 'move' | 'weeks'; ids: string[] } | { kind: 'save'; open: SaveAsOpen }
 
@@ -49,7 +52,8 @@ export function BlockGroupMenu({
   moveFrom,
   where,
   saveAs,
-  copyWeeks
+  copyWeeks,
+  sources
 }: {
   view: GroupView
   menu: { ids: readonly string[]; at: { x: number; y: number } } | null
@@ -66,8 +70,12 @@ export function BlockGroupMenu({
   saveAs?: boolean
   /** „Skopiuj do tygodni…” (N16): the ids are keys of the columns (`blockKey`); left out – no such entry. */
   copyWeeks?: boolean
+  /** D657: the selected blocks as „Zapisz koszty na stałe w źródłach” reads them (their days, fields, tiles' costs); left out – no such entry. */
+  sources?: (ids: readonly string[]) => readonly SourceBlock[]
 }) {
   const [window, setWindow] = useState<Window | null>(null)
+  // D657 (przegląd 2, uwaga 3): one write of the sources at a time – the entry is off („Zapisuję…”) until it is over.
+  const [savingSources, runSources] = useBusy()
   const copy = useWeekCopyFlow()
   // The flow by a ref: the entries are counted once per menu opened (T1720) – a new function of the flow at a render must not count them again.
   const copyFlow = useRef(copy)
@@ -85,6 +93,7 @@ export function BlockGroupMenu({
             cost: () => setWindow({ kind: 'cost', ids: [...menu.ids] }),
             moveTo: () => setWindow({ kind: 'move', ids: [...menu.ids] }),
             ...(saveAs ? { saveAs: saveAsEntry(saveAsSource(view, menu.ids, where), (open) => setWindow({ kind: 'save', open })) } : {}),
+            ...(sources && (view === 'today' || view === 'week') ? { sources: sourcesEntry(view, sources(menu.ids), savingSources, runSources) } : {}),
             ...(copyWeeks
               ? {
                   copyWeeks: (n: number | 'pick') => {
@@ -97,7 +106,7 @@ export function BlockGroupMenu({
           })
         : [],
     // `where` by its value (`whereKey`): a screen may make the object anew at a render.
-    [menu, view, whereKey, ctx, blocksOf, saveAs, copyWeeks]
+    [menu, view, whereKey, ctx, blocksOf, saveAs, copyWeeks, sources, savingSources]
   )
   return (
     <>
@@ -150,6 +159,19 @@ export function BlockGroupMenu({
       {copy.dialogs}
     </>
   )
+}
+
+/** What the entry says while a write of the sources is on its way (D657). */
+export const SOURCES_SAVING_TEXT = 'Zapisuję…'
+
+/**
+ * D657 (T3094): the entry for the blocks picked – off with the reason when none of them has a cost to write (judged once, as the menu opens), or while a write
+ * of the sources is on its way (`busy`; `run` – the one write at a time).
+ */
+function sourcesEntry(view: 'today' | 'week', picks: readonly SourceBlock[], busy: boolean, run: (fn: () => Promise<unknown>) => Promise<unknown>): { run: () => void; why?: string } {
+  if (busy) return { run: () => undefined, why: SOURCES_SAVING_TEXT }
+  const plan = planSourceSaves(picks, sourcesFrom())
+  return plan.saves.length ? { run: () => void run(() => saveGroupSources(view, picks)) } : { run: () => undefined, why: sourcesWhy(plan.skipped) }
 }
 
 /** The menu's „Zapisz jako…” for a source: its windows, or both off with the reason. */

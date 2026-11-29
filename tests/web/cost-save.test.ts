@@ -19,7 +19,7 @@ import { dayFileFrom, templateFrom, type PlanBlock } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { placeLogical } from '@shared/time/day'
-import { COST_DAY_GONE_TEXT, COST_ENDED_TEXT, COST_PASSED_TEXT, saveTileCosts, type CostAsk, type CostTarget } from '@renderer/features/plan/costSave'
+import { COST_DAY_GONE_TEXT, COST_ENDED_TEXT, COST_KEPT_TEXT, COST_PASSED_TEXT, saveTileCosts, type CostAsk, type CostTarget } from '@renderer/features/plan/costSave'
 import { askScope } from '@renderer/features/series/scopeAsk'
 import { useData } from '@renderer/store/data'
 import { useUi } from '@renderer/store/ui'
@@ -146,6 +146,29 @@ describe('saveTileCosts – blok niezaczęty: własny koszt w planie (D501)', ()
     expect(s.sent).toEqual([])
     expect(await saveTileCosts(target(TODAY, 'x'), own, { at: AT })).toBe(true)
     expect(blockOf(s.files[TODAY], TODAY, 'x')!.costs).toEqual(own)
+  })
+})
+
+describe('saveTileCosts – zapis z warunkiem (D656, „Cofnij” po „Przywróć z szablonu”, przegląd 2, uwaga 2)', () => {
+  const two = { head: 2, emotions: 1, senses: 1, body: 0 }
+  it('blok niezaczęty: własny koszt w turze taki, jak warunek – zapis; inny (zmieniony od tego czasu) – nic, dymek', async () => {
+    const s = stub({ [D1]: fileOf(D1, [flex('x', '11:00', 60, { costs: two }), flex('y', '13:00', 60, { costs: own })]) })
+    expect(await saveTileCosts(target(D1, 'x'), null, { at: AT, ask: { scope: null, expect: two } })).toBe(true)
+    expect(blockOf(s.files[D1], D1, 'x')!.costs).toBeNull()
+    expect(await saveTileCosts(target(D1, 'y'), null, { at: AT, ask: { scope: null, expect: two } })).toBe(false)
+    expect(blockOf(s.files[D1], D1, 'y')!.costs).toEqual(own)
+    expect(useUi.getState().toasts.at(-1)?.text).toBe(COST_KEPT_TEXT)
+    expect(s.sent).toHaveLength(1)
+  })
+
+  it('blok zaczęty: własny koszt ze startu i zmian w tej minucie – warunek tak – zdarzenie; nie – nic', async () => {
+    const begun = (costs: PlanBlock['costs']) => ev('block.start', '04:30', { block: 'x', bg: false, planned: { categoryId: 'inne', variantId: null, durationMin: 60, fixed: false, costs, bgCostPct: null }, confirmUntil: null, how: 'click' })
+    const s = stub({ [TODAY]: fileOf(TODAY, [flex('x', '04:30', 60, { costs: two })]) }, { events: { [TODAY]: [begun(two)] } })
+    expect(await saveTileCosts(target(TODAY, 'x'), own, { at: AT, ask: { scope: null, expect: two } })).toBe(true)
+    expect(s.logged).toEqual([{ k: 'block.cost', day: TODAY, block: 'x', costs: own }])
+    const t = stub({ [TODAY]: fileOf(TODAY, [flex('x', '04:30', 60, { costs: own })]) }, { events: { [TODAY]: [begun(own)] } })
+    expect(await saveTileCosts(target(TODAY, 'x'), null, { at: AT, ask: { scope: null, expect: two } })).toBe(false)
+    expect(t.logged).toEqual([])
   })
 })
 

@@ -54,4 +54,19 @@ describe('koszt na kafelku widoków wielodniowych (D501)', () => {
     expect(by.missed!.cost).toMatchObject({ edit: false })
     expect(by.x).toMatchObject({ outsidePlan: true, cost: { edit: false, own: false } })
   })
+
+  it('D656 (T3083): długość bloku z planu i to, czy ustawił ją wariant – dla znaku „zmieniony” w oknie; blok poza planem bez nich', () => {
+    const s = new Scenario({ date: DATE, plan: [...plan.map((b) => ({ ...b })), { ...block({ id: 'short', cat: 'analiza', at: '16:00', min: 20 }), byVariant: true }] })
+    s.start('a', '08:00').start('x', '09:30', { cat: 'analiza', min: 20 })
+    const by = Object.fromEntries(horizonDay(s.contextAt(s.at('09:40')), 'today').blocks.map((b) => [b.id, b]))
+    expect(by.a).toMatchObject({ durationMin: 60 })
+    expect(by.missed).toMatchObject({ durationMin: 30 })
+    expect(by.missed).not.toHaveProperty('byVariant')
+    expect(by.short).toMatchObject({ durationMin: 20, byVariant: true })
+    expect(by.x).not.toHaveProperty('durationMin')
+    // D656 przegląd 1: the block as its day got it (the snapshot's cost and length) – a template's change after it is not the day's.
+    expect(by.own).toMatchObject({ made: { costs: { head: 5, emotions: 0, senses: -1, body: 2 }, durationMin: 60 } })
+    expect(by.a).toMatchObject({ made: { costs: null, durationMin: 60 } })
+    expect(by.x).not.toHaveProperty('made')
+  })
 })

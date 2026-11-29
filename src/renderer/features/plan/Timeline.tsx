@@ -361,6 +361,7 @@ export function Timeline({
   onAttachDrop,
   onCosts,
   costSource,
+  costChanged,
   energyTrial,
   reserveAction,
   rename,
@@ -453,6 +454,8 @@ export function Timeline({
   onCosts?: (id: string, costs: Costs | null, ask: CostAsk) => void | Promise<SaveAnswer>
   /** D640, D649: the source of a tile's block's cost – „Zapisz na stałe w <źródło>” in its window (undefined – none: no button). */
   costSource?: (id: string) => TileSource | undefined
+  /** D656: the words of the mark „zmieniony” of a tile (its cost or length is not its source's); undefined – no mark. Counted by the screen once per render of the day. */
+  costChanged?: (id: string) => string | undefined
   /** N19: the lowest energy before and with the change a drag, an edge or the window of a tile's cost has not written yet – said beside it. */
   energyTrial?: TimelineTrial
   /** An action under the words of a tile's reserve hint (N20 – a slot; N3 puts „Wstaw regenerację tutaj” there); left out – the hint only tells. */
@@ -740,9 +743,10 @@ export function Timeline({
     // D501: the cost stands in the tile's bottom right corner; a low tile has it at the end of the name's row, a low one beside another (or a
     // narrow one) shows it only while the pointer is over the tile.
     const costAt = !i.cost ? null : !tiny && !narrow ? 'corner' : tiny && lane.lanes === 1 ? 'row' : 'hover'
+    const changed = i.cost ? costChanged?.(i.id) : undefined
     const costLabel = (className: string) =>
       i.cost && costAt && (
-        <TileCost cost={i.cost} id={`tile:${i.id}`} testId={`block-${i.id}-cost`} className={className} place={costAt} trial={energyTrial?.cost ? { day: () => energyTrial.day, change: (day, costs) => energyTrial.cost!(day, i.id, costs) } : undefined} source={onCosts && costSource ? () => costSource(i.id) : undefined} onChange={onCosts ? (costs, ask) => onCosts(i.id, costs, ask) : undefined} />
+        <TileCost cost={i.cost} id={`tile:${i.id}`} testId={`block-${i.id}-cost`} className={className} place={costAt} changed={changed} trial={energyTrial?.cost ? { day: () => energyTrial.day, change: (day, costs) => energyTrial.cost!(day, i.id, costs) } : undefined} source={onCosts && costSource ? () => costSource(i.id) : undefined} onChange={onCosts ? (costs, ask) => onCosts(i.id, costs, ask) : undefined} />
       )
     const menu = onContext ? menuBind((at) => onContext(i.id, at)) : undefined
     return (
@@ -971,7 +975,7 @@ export function Timeline({
           {costAt === 'row' && costLabel('ml-auto shrink-0')}
         </div>
         {!tiny && !narrow && (
-          <div className="truncate text-[11px] text-muted" style={costAt === 'corner' && i.cost ? { paddingRight: costRoom(false, i.cost.costs) } : undefined}>
+          <div className="truncate text-[11px] text-muted" style={costAt === 'corner' && i.cost ? { paddingRight: costRoom(false, i.cost.costs, changed != null) } : undefined}>
             {logicalClock(start)}–{logicalClock(end)}
             {i.kind ? ` · ${i.kind}` : ''}
             {i.marks.length ? ` · ${i.marks.join(' · ')}` : ''}

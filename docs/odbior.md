@@ -43,6 +43,12 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E5.1 Aktualizacja do 0.5.0
    - [ ] E6b.2 Kopia dzienna z procesu w tle
 2. Zwykły dzień pracy:
+   - [ ] 1.38.2-A.1 Znak „*” na kafelku z kosztem innym niż źródło (1.38.2)
+   - [ ] 1.38.2-A.2 „Przywróć z szablonu” w okienku kosztu (1.38.2)
+   - [ ] 1.38.2-A.3 „Przywróć długość z szablonu” w panelu bloku (1.38.2)
+   - [ ] 1.38.2-A.4 „Zapisz koszty na stałe w źródłach” dla zaznaczonych bloków (1.38.2)
+   - [ ] 1.38.2-A.5 „Cofnij” zapisu kosztów w źródłach (1.38.2)
+   - [ ] 1.38.2-A.6 Dwa bloki jednego źródła z różnymi kosztami (1.38.2)
    - [ ] 1.38.1-A.1 „Dziś”: „Zapisz na stałe w szablonie” przy niezaczętym bloku szablonu (1.38.1)
    - [ ] 1.38.1-A.2 „Cofnij” po „Zapisz na stałe w szablonie” (1.38.1)
    - [ ] 1.38.1-A.3 „Tydzień”: „Zapisz na stałe w szablonie” za 3 dni (1.38.1)
@@ -3903,6 +3909,46 @@ Z plików strumieni; nie blokują odbioru.
 - **Stos Ctrl+Z (D):** zachowanie Ctrl+Z różni się od UX19 (po Ctrl+Z dymek z „Ponów”, `week.spec` poprawiony); D635–D639 poza pulą D610–D619 (koordynator); ponowienie N24 „Przywrócono” i zapomnianego komputera – gdy lista będzie się sama odświeżać; kopia Ctrl i miejsca cofane przez IPC – bez „Ponów”; suma prób „Cofnięto” bez osobnego testu.
 - **Przegląd PR końcowego (N3, low):** „Wstaw regenerację tutaj” – `planAfter` w `regenActions.ts` nie zdejmuje bufora `r.takes`; gdy bufor jest w planie bazowym, druga próba tej samej propozycji (drugi komputer, stary model) mówi „Plan zmienił się…” zamiast „już zrobione” – nic nie jest zapisywane. Poprawka: `planAfter(...).filter((b) => b.id !== r.takes?.id)` + test z buforem w planie bazowym.
 - **CI końcowe (N1, T2968):** „Bloki przy komputerze jednym ciągiem” pisze tylko prowadzący po ustaleniu (≥ 3 min od startu aplikacji) – blok, który kończy się w pierwszych ~3 min po starcie, dostaje zwykłe „Dalej?” zamiast ciągu. Zgodne z regułą prowadzącego; do decyzji, czy tak ma zostać.
+
+### 1.38.2 – znak „zmieniony”, „Przywróć z szablonu” i „Zapisz koszty na stałe w źródłach” (A1, D656, D657)
+
+Decyzje użytkownika z 29.11 (nie „przyjęte bez pytania”).
+
+#### 1.38.2-A.1 Znak „*” na kafelku z kosztem innym niż źródło
+- [ ] Odebrane
+- **Jak sprawdzić:** w „Dziś” zmień koszt bloku w okienku kosztu („+”); potem to samo w „Tygodniu” i „3 dniach”; najedź na znak. Osobno: blok z szablonu – zmień jego długość w panelu.
+- **Oczekiwany efekt:** przed liczbami kosztu „*” w kolorze lampki; podpowiedź „Zmieniony – koszt inny niż w podkategorii „X” (…)” (albo w szablonie / rutynie / wariancie); po zmianie długości bloku z szablonu – „Zmieniony – długość inna niż w szablonie „X” (…)”. „Jak podkategoria” zdejmuje znak. Godziny w wierszu kafelka nie wchodzą pod napis kosztu.
+- **Nie przechodzi, gdy:** znak na bloku bez zmiany; znak na bloku skończonym, z dnia minionego, wystąpieniu serii; brak znaku po zmianie; znak nieczytelny przy przyciemnionym oknie.
+
+#### 1.38.2-A.2 „Przywróć z szablonu” w okienku kosztu
+- [ ] Odebrane
+- **Jak sprawdzić:** blok z szablonu, który ma w szablonie własny koszt – okienko kosztu → „+” → „Przywróć z szablonu „X” (…)”; potem „Cofnij” w dymku (albo Ctrl+Z).
+- **Oczekiwany efekt:** koszt kafelka wraca do kosztu szablonu, znak „*” znika, dymek „Przywrócono koszt z szablonu „X” · Cofnij”; „Cofnij” przywraca koszt sprzed kliknięcia. Blok bez szablonu (podkategoria, wariant, rutyna) nie ma tego przycisku – wraca „Jak podkategoria / wariant / rutyna”.
+- **Nie przechodzi, gdy:** przycisk przy bloku spoza szablonu; koszt inny niż w szablonie po kliknięciu; „Cofnij” nic nie zmienia.
+
+#### 1.38.2-A.3 „Przywróć długość z szablonu” w panelu bloku
+- [ ] Odebrane
+- **Jak sprawdzić:** blok z szablonu w „Dziś”, panel → zmień „Długość” → „Przywróć długość z szablonu „X” (…)”; potem „Cofnij”.
+- **Oczekiwany efekt:** długość wraca do szablonu, przycisk znika, dymek „Przywrócono długość z szablonu „X” · Cofnij”; „Cofnij” przywraca długość sprzed.
+- **Nie przechodzi, gdy:** przycisk po skróceniu wariantem dnia albo bez zmiany długości; inna długość po kliknięciu.
+
+#### 1.38.2-A.4 „Zapisz koszty na stałe w źródłach” dla zaznaczonych bloków
+- [ ] Odebrane
+- **Jak sprawdzić:** zmień koszty kilku bloków (np. dwóch z szablonu i jednego własnego), Ctrl+klik je i jeszcze jeden bez zmiany → prawy przycisk → „Zapisz koszty na stałe w źródłach” (zaraz pod „Koszt…”); tak samo w „Tygodniu”.
+- **Oczekiwany efekt:** linia nad osią „Zapisano 3 koszty: 2 w szablonie „X”, 1 w podkategorii „Y” · pominięto 1: bez zmiany · Cofnij”; znaki „*” znikają; jutro w „Tygodniu” bloki z szablonu z nowym kosztem, w Ustawieniach → Kategorie nowy koszt od dziś; wczoraj bez zmian. Gdy żaden zaznaczony blok nie ma zmienionego kosztu – pozycja wyłączona, podpowiedź mówi dlaczego.
+- **Nie przechodzi, gdy:** zapis kosztu bloku bez zmiany; zmiana dni minionych; brak linii.
+
+#### 1.38.2-A.5 „Cofnij” zapisu kosztów w źródłach
+- [ ] Odebrane
+- **Jak sprawdzić:** „Cofnij” w linii po 1.38.2-A.4 (albo Ctrl+Z); osobno: przed „Cofnij” zmień koszt jednej z rutyn w „Rutynach”.
+- **Oczekiwany efekt:** szablon, rutyna, wariant i podkategoria wracają do kosztów sprzed; znaki „*” wracają. Rutyna zmieniona w międzyczasie zostaje, dymek „Cofnięto · 1 koszt zmieniony w międzyczasie – został”.
+- **Nie przechodzi, gdy:** coś zostaje zapisane; „Cofnij” nadpisuje zmianę zrobioną w międzyczasie.
+
+#### 1.38.2-A.6 Dwa bloki jednego źródła z różnymi kosztami
+- [ ] Odebrane
+- **Jak sprawdzić:** dwa bloki tej samej podkategorii (bez szablonu) z różnymi własnymi kosztami → zaznacz oba → prawy przycisk; potem dołóż do zaznaczenia blok innej podkategorii ze zmienionym kosztem i wybierz „Zapisz koszty na stałe w źródłach”.
+- **Oczekiwany efekt:** przy samych dwóch blokach pozycja „Zapisz koszty na stałe w źródłach” jest wyłączona, podpowiedź „Bloki jednego źródła mają różne koszty – zapisz je pojedynczo w okienku kosztu”. Z trzecim blokiem zapisuje się tylko jego koszt, linia „Zapisano 1 koszt: 1 w podkategorii „…” · pominięto 2: różne koszty · Cofnij”. Dymek „Bez zmian · …” pojawia się tylko wtedy, gdy widok był nieaktualny (koszty zmieniły się między otwarciem menu a zapisem).
+- **Nie przechodzi, gdy:** podkategoria dwóch bloków dostaje któryś z ich kosztów; pozycja czynna przy samych dwóch blokach.
 
 ### 1.38.1 – „Zapisz na stałe w <źródło>” (A1, D640, D649) i energia z minionych bloków (B1, D641–D646)
 

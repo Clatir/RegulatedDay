@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.38.2
+Kafelek mówi, że jego koszt różni się od źródła, i wraca do niego jednym kliknięciem; zmienione koszty kilku bloków zapiszesz na stałe naraz.
+
+**Plan dnia i energia**
+- Kafelek, którego koszt różni się od źródła (szablonu, rutyny, wariantu albo podkategorii), ma przed liczbami znak „*”; podpowiedź mówi, od czego się różni. Tak samo blok z szablonu, którego długość jest inna niż w szablonie („Dziś”, „3 dni”, „Tydzień”).
+- Okienko „Koszt bloku” bloku z szablonu ma „Przywróć z szablonu „<nazwa>”” – koszt szablonu wraca do dnia, z „Cofnij”. W panelu bloku „Przywróć długość z szablonu „<nazwa>”” robi to samo z długością.
+- Menu zaznaczonych bloków (prawy przycisk) w „Dziś”, „Tygodniu” i „3 dniach”: „Zapisz koszty na stałe w źródłach” – wszystkie zmienione koszty zaznaczenia idą naraz tam, skąd bloki je biorą; linia mówi ile i gdzie („Zapisano 3 koszty: 2 w szablonie „Dzień zwykły”, 1 w podkategorii „Analiza””), jedno „Cofnij”. Dwa bloki jednego źródła z różnymi kosztami zostają pominięte.
+
 ## 1.38.1
 Poprawka po „lżejszej obsłudze”: koszt i długość bloku zapisane na stałe tam, skąd blok pochodzi, i energia, która liczy bloki planu, których godzina minęła.
 

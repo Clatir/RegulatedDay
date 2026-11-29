@@ -10,11 +10,12 @@
  */
 import type { RawRecord } from '@shared/api'
 import { paths } from '@shared/data/paths'
-import { costSourceOf, sourceCosts, sourceLabel, type CostSourceKind } from '@shared/engine/costSource'
+import { costSourceOf, sourceCosts, sourceLabel, sourceReaches, type CostSourceKind, type SourceFields } from '@shared/engine/costSource'
+import type { HorizonBlock } from '@shared/engine/week'
 import { plDayMonth } from '@shared/format'
 import { sameCosts } from '@shared/model/blockCosts'
 import type { Costs, Variant } from '@shared/model/categories'
-import { changeVariant, variantsPatch } from '@shared/model/categoryTree'
+import { changeVariant } from '@shared/model/categoryTree'
 import { sameOwnCosts, type PlanBlock, type Template } from '@shared/model/plan'
 import { rdFrom, type RdFile } from '@shared/model/rd'
 import { deepEqual } from '@shared/data/merge'
@@ -26,6 +27,7 @@ import { toast, undoToast } from '../../store/ui'
 import { saveRoutineRecord } from '../routines/routineCost'
 import { saveVariants, saveVariantsOutcome } from '../settings/categoryTreeEdits'
 import { saveSettingsFrom, saveSettingsFromOutcome } from '../settings/settingsStore'
+import { restoreLabel } from './CostSourceButton'
 import { overriddenFrom } from './editScope'
 import { tileTemplate } from './templateCost'
 
@@ -39,7 +41,28 @@ export interface TileSource {
   /** A write of this cost reaches the block's day (a later dated entry does not write over it there); false – no button. Left out – always. */
   reaches?: (costs: Costs | null) => boolean
   save: (costs: Costs | null) => Promise<SaveAnswer>
+  /** D656 (T3085): „Przywróć z szablonu” – the cost the template's block has of its own on the block's day and the button's words; left out – no button. */
+  restore?: { costs: Costs; label: string }
 }
+
+/**
+ * A block of the plan of „Dziś” as its source sees it (D656, D657): its fields and how its day got it – its block in the day's snapshot (`made`: cost, length);
+ * the one way the mark of the axis and the menu's write read a block of „Dziś” (przegląd 2, uwaga 1).
+ */
+export const planSource = (b: PlanBlock, made: Pick<PlanBlock, 'costs' | 'durationMin'> | undefined): SourceFields => (made ? { ...b, made: { costs: made.costs, durationMin: made.durationMin } } : b)
+
+/** A block of the columns of „Tydzień” / „3 dni” as its source sees it (D649, D656): its fields of the plan by its name, the plan's length. */
+export const horizonSource = (b: HorizonBlock): SourceFields => ({
+  id: b.id,
+  origin: b.named.origin ?? 'user',
+  sourceId: b.named.sourceId ?? null,
+  categoryId: b.categoryId,
+  variantId: b.named.variantId,
+  routine: b.named.routine,
+  ...(b.durationMin != null ? { durationMin: b.durationMin } : {}),
+  ...(b.byVariant ? { byVariant: true } : {}),
+  ...(b.made ? { made: b.made } : {})
+})
 
 /**
  * The source of the block of the day `date` (none – no button). `today` – the logical day of the view (the day the change is from); the settings in force
@@ -60,7 +83,7 @@ export function tileSource(b: Pick<PlanBlock, 'id' | 'origin' | 'sourceId' | 'ca
   const label = sourceLabel(s.kind, s.name)
   if (s.kind === 'template') {
     const t = tileTemplate(o.templates, b, date, today)
-    return t ? { kind: 'template', name: s.name, label, holds: t.holds, save: t.save } : undefined
+    return t ? { kind: 'template', name: s.name, label, holds: t.holds, save: t.save, ...(t.restore ? { restore: { costs: t.restore, label: restoreLabel(s.name, t.restore) } } : {}) } : undefined
   }
   // A block without its own cost shows its source's – nothing to write (the button writes a cost, never „none” to a source).
   const holds = (costs: Costs | null) => {
@@ -70,16 +93,7 @@ export function tileSource(b: Pick<PlanBlock, 'id' | 'origin' | 'sourceId' | 'ca
   }
   // A later dated entry may write over some pools of the source before the block's day (przegląd 3): the write „od dziś”, laid on the settings, reaches
   // the block's day with this very cost – else no button (T3032).
-  const reaches = (costs: Costs | null) => {
-    if (costs == null || date === today) return true
-    const at = Date.now()
-    const rules = settingsOn(o.rd.settings, today, at).categories[s.categoryId]
-    const list = s.kind === 'variant' && rules ? changeVariant(rules.variants, s.variantId, { costs }) : null
-    const patch = s.kind === 'category' ? { categories: { [s.categoryId]: { costs } } } : s.kind === 'variant' ? (list ? variantsPatch(s.categoryId, list) : null) : null
-    if (!patch) return s.kind === 'routine'
-    const got = sourceCosts(s, settingsOn([...o.rd.settings, { id: 'zapis-na-stale', from: today, at, made: Number.MAX_SAFE_INTEGER, patch }], date).categories)
-    return got != null && sameCosts(got, costs)
-  }
+  const reaches = (costs: Costs | null) => costs == null || date === today || s.kind === 'routine' || sourceReaches(o.rd.settings, s, costs, date, today, Date.now())
   const save = (costs: Costs | null): Promise<SaveAnswer> => {
     if (costs == null) return Promise.resolve(true)
     if (s.kind === 'routine') return saveRoutineCosts(s.routine.id, s.name, costs)

@@ -113,25 +113,7 @@ T1360–T1374, T1395–T1399, T1430–T1437, T1440–T1447.
   (`ask.scope`); zaczęty blok serii – bez pytania, tylko on od teraz. W kolejce okna dzień czytany raz bez liczenia (`plannedDay`:
   `dayData` – plan, `foldFacts`, plik): niezaczęty → plik dnia (`patchedBlock` z `dayActions`), zaczęty → `logEvents` `block.cost`
   (chwila z zegara procesu głównego, `USER_EVENTS`); minięty zegarem (`windowPassed` – stały/czekający po końcu okna) – odmowa.
-- „Zapisz na stałe w szablonie „X”” (D640, T2970–T2978; ogólnie D649 niżej): źródło „szablon” okienka – `TileSource` z `tileTemplate` (`plan/templateCost.ts` →
-  `engine/templateCost.ts` `tileTemplateOf`: `isOfTemplate` + `versionForDay`; bez przycisku poza szablonem, w archiwum, przy bloku usuniętym z wersji). Klik = `Op source`
-  z `target` w kolejce kliknięć: pisze `base`, liczby kółka przed nim, tuż po pytaniu zapisu dnia – raz `sourceWaitsText`; `saveTemplateCost(…, { today })` →
-  `templateWithCost` (w miejscu; wersja zaczęta przed dniem zmiany – progi `PlanBlock.costsFrom { steps: [{ until, costs }], after }`, żaden klik nie zmienia dni
-  przed swoim `from`; wersje późniejsze z dawnym kosztem dnia zmiany – nowy, okres po okresie), dymek „Zapisano koszt na stałe w szablonie „X” od …” z dniem
-  `TemplateCostChange.from` i „Cofnij” = `saveRecord(rel, po, przed)`. Dzień czyta pole tylko przez `templateCostsOn` w `templateDayBlocks` (`withCostSteps` – jedna
-  reguła zapisu); inne zapisy kosztu zdejmują progi (`withOwnTemplateCosts`: edytor, grupa – `UNDO_KEYS` ma `costsFrom`, kopia `asCopy` – koszt dnia próbki; kopia
-  wersji `versionCopy`, porównania wersji też przez nią), „Przelicz koszty” je przelicza bez scalania (`ScaleItem.until`; nowa wersja `versionCopy`, późniejsze –
-  okres z kosztem bazowej; „Cofnij” – blok naraz, tylko dokładnie taki jak `ScaleItem.block.wrote`); `TileCost.mixed` i grupa – zapis mimo kosztu dnia próbki;
-  strażnik `after` – tylko starsza wersja; notka `template-cost-before` (`costsBeforeNote`, do następnej wersji). Przyciski okienka – `POP_BUTTON` (zawijają się w `POP_W`).
-- „Zapisz na stałe w <źródło>” (D649, T3020–T3032): `TileCost` prop `source` – funkcja wołana tylko przy otwartym okienku („Dziś” `Timeline.costSource`, „3 dni” /
-  „Tydzień” `BlockBox.source`; `TileSource` z `plan/costSourceSave.ts` `tileSource` → `engine/costSource.ts` `costSourceOf`: szablon → rutyna → wariant →
-  podkategoria, jeden przycisk; bez – seria, bufor, rzecz w archiwum dająca koszt), `Op source`, przycisk `CostSourceButton`; źródło i stan z ustawień dnia bloku,
-  przycisk tylko, gdy zapis „od dziś” daje dniu bloku ten koszt (`TileSource.reaches`, T3032). Zapisy: szablon – D640, podkategoria / wariant –
-  `saveSettingsFromOutcome` / `saveVariantsOutcome` od dziś i chwili (koszt sprzed czytany w turze; „Cofnij” podkategorii – tą samą chwilą, wariantu – nową chwilą
-  z listą z tury i tylko przy koszcie nadal zapisanym), rutyna – `saveRoutineRecord` (bez osi dat, T3023). Długość tylko szablonu: `durationFrom`
-  (`templateDurationOn` w `templateDayBlocks`, `templateWithDuration`, łatki osi `withTemplateChange` – jedna długość), przycisk `LengthSourceButton` w
-  `BlockEditor lengthSource` (`templateLengthOf` – długość zmienił dzień, nie wariant; `afterPanelSave` – zapis panelu tego bloku w toku); `templateJson` nie
-  zapisuje martwych podziałów (`withoutDeadSplits`).
+- Źródło kosztu – „Zapisz na stałe w <źródło>” (D640, D649), znak „zmieniony” i „Przywróć z szablonu” (D656), „Zapisz koszty na stałe w źródłach” (D657): reguły `koszt-zrodlo.md`.
 - Pasek „⋯” → „Koszt ▸” (D585, reguły `widget.md`): trwający blok paska, ten sam zapis zaczętego – `block.cost` pisze proces główny
   (`DataFolder.barCost` w kolejce kliknięć, `barCostAfter` = `costSet` nad najnowszą zmianą w kolejności logu – `barCostBasis`, chwila nie przed
   `barCostBasis.after` – najpóźniejsza chwila startu i zmian; `after` > zegar folderu + `BAR_COST_AHEAD_MS` (60 s) – odmowa `BAR_COST_AHEAD_TEXT`);

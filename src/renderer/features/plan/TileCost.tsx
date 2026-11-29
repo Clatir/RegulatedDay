@@ -10,7 +10,9 @@
  * write (refused, a question, unknown) leaves the window at what is saved. A block of a series asks its scope once while the window is
  * open (`CostAsk`, D501): the next clicks use it. „Zapisz na stałe w <źródło>” (D640, D649, `source` – `CostSourceButton`): one more click of the queue,
  * which writes what the day has saved when its turn comes to the source of the block's cost (the wheel's numbers not sent yet go before it); the buttons
- * of the window wrap inside it (`POP_BUTTON` – its width is fixed).
+ * of the window wrap inside it (`POP_BUTTON` – its width is fixed). D656: the label of a tile whose cost or length is not its source's has the mark
+ * `CHANGED_MARK` before the numbers (`changed` – its words); the window of a template's block whose template has a cost of its own that day – „Przywróć z
+ * szablonu „X” (…)” (`TileSource.restore`, one more click of the queue: that cost into the day, with „Cofnij”).
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -23,10 +25,10 @@ import { useEscapeLayer } from '../../lib/escape'
 import { useOutsidePointer } from '../../lib/outside'
 import type { SaveAnswer } from '../../store/data'
 import { useScopeAsked } from '../series/scopeAsk'
-import { toast } from '../../store/ui'
+import { toast, undoToast } from '../../store/ui'
 import { CostInput, useWideCostWarning } from './CostInput'
 import type { CostAsk } from './costSave'
-import { CostSourceButton, POP_BUTTON, sourceWaitsText } from './CostSourceButton'
+import { CostRestoreButton, CostSourceButton, POP_BUTTON, sourceWaitsText } from './CostSourceButton'
 import type { TileSource } from './costSourceSave'
 import { COST_SCALE_TEXT, POOL_COLOR, POOL_NAME } from './energyDraw'
 import { NO_GRID } from './gridDrag'
@@ -89,9 +91,25 @@ function CostEnergy({ trial, id, costs }: { trial: CostTrial; id: string; costs:
 
 /**
  * A click of the window: a step of a pool, a typed number, „Jak podkategoria” / „Jak wariant”, or „Też w szablonie” (D640 – the cost saved then, to the
- * source the button had at the click, `target`; it changes nothing the window shows); `ask` – the memory of the window it was made in.
+ * source the button had at the click, `target`; it changes nothing the window shows), or „Przywróć z szablonu” (D656 – the template's cost of the day as the
+ * block's own; `name` – the template's, for its toast); `ask` – the memory of the window it was made in.
  */
-type Op = ({ k: 'step'; pool: Pool; by: 1 | -1 } | { k: 'set'; pool: Pool; value: number } | { k: 'reset' } | { k: 'source'; target: TileSource }) & { ask: CostAsk }
+type Op = ({ k: 'step'; pool: Pool; by: 1 | -1 } | { k: 'set'; pool: Pool; value: number } | { k: 'reset' } | { k: 'source'; target: TileSource } | { k: 'restore'; costs: Costs; name: string }) & { ask: CostAsk }
+
+/**
+ * D656 (T3084): the mark of a tile whose cost (a template's block – also its length) is not its source's, before the numbers in the lamp's colour. Not ✎:
+ * that is the button of the panel beside the axis that edits the subcategory, the variant or the routine (D514) – a tile's ✎ would read as „edit”; „•” and
+ * „·” are the label's own separators. An asterisk – the plain „changed” of a title – takes one character.
+ */
+export const CHANGED_MARK = '*'
+/**
+ * D656: „Przywróć z szablonu” of the window – while the tile does not count the template's cost of its day (own or not, przegląd 2); one rule for the button and
+ * the window's first height (przegląd 3).
+ */
+export const shownRestore = (src: TileSource | undefined, cost: Pick<TileCostInfo, 'costs'>): TileSource['restore'] => (src?.restore && !sameCosts(cost.costs, src.restore.costs) ? src.restore : undefined)
+
+/** What „Przywróć z szablonu” said after its save (D656) – „Cofnij” writes the cost before it. */
+export const restoredText = (name: string): string => `Przywrócono koszt z szablonu „${name}”`
 
 /** The size the window is first placed by: its width is fixed, its height is an estimate (the heading – the title and its sentence, which wraps to two lines –, four rows and the button); once drawn, it is placed again by the height it has. */
 const POP_W = 232
@@ -110,12 +128,15 @@ const ROOM_PX = { spaced: 108, tight: 74 } as const
 /** About the width of one character of the label (11 px, tabular digits) and of the label's own frame (its padding, the corner's offset). */
 const ROOM_CHAR_PX = 6
 const ROOM_FRAME_PX = 6
+/** The mark „zmieniony” (D656): one character and its gap before the numbers. */
+const ROOM_MARK_PX = ROOM_CHAR_PX + 2
 
 /**
  * The room (px, the right padding) the label in the tile's corner takes from the row of the hours beside it (that row ends with an ellipsis
  * before it): the label with spaces („Dziś” and „3 dni”) is wider than the week's tight one; a cost of three digits (D568: −100…100) widens it.
  */
-export const costRoom = (tight: boolean, costs: Costs): number => Math.max(tight ? ROOM_PX.tight : ROOM_PX.spaced, costsText(costs, tight).length * ROOM_CHAR_PX + ROOM_FRAME_PX)
+export const costRoom = (tight: boolean, costs: Costs, changed = false): number =>
+  Math.max(tight ? ROOM_PX.tight : ROOM_PX.spaced, costsText(costs, tight).length * ROOM_CHAR_PX + ROOM_FRAME_PX) + (changed ? ROOM_MARK_PX : 0)
 
 /** The label's box the window is placed by. */
 type PopAnchor = { left: number; right: number; top: number; bottom: number }
@@ -144,6 +165,7 @@ export function TileCost({
   place: at,
   trial,
   source,
+  changed,
   onChange
 }: {
   cost: TileCostInfo
@@ -163,6 +185,8 @@ export function TileCost({
    * the window is open (a tile's render never counts it).
    */
   source?: () => TileSource | undefined
+  /** D656: the words of the mark „zmieniony” (`sourceDiffText` – what is not the source's); left out – no mark. */
+  changed?: string
   /**
    * The block's own cost, or null – the category's again; `ask` – the memory of this open window (the scope of a series picked by its
    * first change). Left out: no window (the label only says).
@@ -205,7 +229,13 @@ export function TileCost({
   // The warning about an older computer under the numbers (D568, T2440) – shown or not, also when the folder's computers change.
   const warned = useWideCostWarning([shown.costs])
   const apply = (v: Shown, op: Op): Shown =>
-    op.k === 'source' ? v : op.k === 'reset' ? { costs: latest.current.base, own: false } : { costs: op.k === 'set' ? costSet(v.costs, op.pool, op.value) : costStep(v.costs, op.pool, op.by), own: true }
+    op.k === 'source'
+      ? v
+      : op.k === 'reset'
+        ? { costs: latest.current.base, own: false }
+        : op.k === 'restore'
+          ? { costs: op.costs, own: true }
+          : { costs: op.k === 'set' ? costSet(v.costs, op.pool, op.value) : costStep(v.costs, op.pool, op.by), own: true }
   const showNow = () => setShown(ops.current.reduce(apply, base.current))
   useEffect(() => {
     if (running.current) return
@@ -298,7 +328,8 @@ export function TileCost({
     if (!running.current) base.current = saved(cost)
     showNow()
     const anchor = { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
-    setPlace({ ...popPlace(anchor, { width: window.innerWidth, height: window.innerHeight }, POP_H + (source?.() ? POP_SOURCE_H : 0)), anchor })
+    const src = source?.()
+    setPlace({ ...popPlace(anchor, { width: window.innerWidth, height: window.innerHeight }, POP_H + (src ? POP_SOURCE_H : 0) + (shownRestore(src, cost) ? POP_SOURCE_H : 0)), anchor })
   }
   /** The clicks one after another, each over what is saved when its turn comes; the first one is sent at once. */
   const drain = async () => {
@@ -321,6 +352,7 @@ export function TileCost({
             // Said by the save; the window stays as it is.
           }
       } else if (!sameShown(next, base.current) && onChange) {
+        const was = base.current
         let answer: SaveAnswer
         try {
           // A save that answers nothing (`void`) is taken as written; one that throws – as refused.
@@ -330,6 +362,14 @@ export function TileCost({
         }
         if (answer === true) base.current = next
         askedDay.current = answer === 'asked'
+        // D656 (T3085): „Przywróć z szablonu” written – „Cofnij” writes the cost the day had before it (its own, or none); no „Ponów” (a begun block's is an
+        // event of the timer, D639).
+        if (answer === true && op.k === 'restore') {
+          const change = onChange
+          // Only while the block still has the template's cost as its own – judged in the turn of the save (`CostAsk.expect`, przegląd 2): a change made
+          // since stays (`COST_KEPT_TEXT`).
+          undoToast(restoredText(op.name), () => change(was.own ? was.costs : null, { scope: null, expect: op.costs }))
+        }
       }
       ops.current.shift()
       showNow()
@@ -355,9 +395,14 @@ export function TileCost({
   }
   // The source gives what the window shows from the block's day on already: nothing to do (the button is off, it says why) – asked only while it is open.
   const holds = src ? src.holds(intent.own ? intent.costs : null) : false
+  // D656: „Przywróć z szablonu” while the tile does not count the template's cost of its day (own or not – przegląd 2); off while the window shows it already.
+  const restore = shownRestore(src, cost)
+  const restoring = restore != null && intent.own && sameCosts(intent.costs, restore.costs)
 
   const c = cost.costs
   const sep = tight ? '·' : ' · '
+  // D656: the mark's words after what the label says (its `title`, and what a reader of the screen hears).
+  const labelTitle = changed ? `${costTitle(cost, editable)} · ${changed}` : costTitle(cost, editable)
   return (
     <>
       <span
@@ -386,10 +431,16 @@ export function TileCost({
         data-place={at}
         data-own={cost.own ? 'true' : undefined}
         data-editable={editable ? 'true' : undefined}
-        title={costTitle(cost, editable)}
-        aria-label={editable ? costTitle(cost, editable) : undefined}
+        data-changed={changed ? 'true' : undefined}
+        title={labelTitle}
+        aria-label={editable || changed ? labelTitle : undefined}
         className={cx('num max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded-sm bg-bg px-1 text-[11px] leading-[14px]', editable ? 'cursor-pointer hover:ring-1 hover:ring-line-strong' : 'cursor-default', className)}
       >
+        {changed && (
+          <span className="mr-0.5 text-lamp" title={changed} data-testid={`${testId}-changed`}>
+            {CHANGED_MARK}
+          </span>
+        )}
         {POOL_ORDER.map((p, k) => (
           <span key={p}>
             {k > 0 && <span className="text-muted">{sep}</span>}
@@ -446,6 +497,7 @@ export function TileCost({
             <button type="button" className={POP_BUTTON} aria-pressed={!shown.own} onClick={() => push({ k: 'reset', ask: ask.current })} data-testid="cost-pop-reset">
               {resetLabel(cost)}
             </button>
+            {restore && src && <CostRestoreButton name={src.name} label={restore.label} done={restoring} onClick={() => push({ k: 'restore', costs: restore.costs, name: src.name, ask: ask.current })} />}
             {src && (src.reaches?.(intent.own ? intent.costs : null) ?? true) && <CostSourceButton kind={src.kind} name={src.name} label={src.label} holds={holds} onClick={toSource} />}
           </div>,
           document.body

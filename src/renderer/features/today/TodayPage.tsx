@@ -48,9 +48,10 @@ import { removeSeries } from '../series/seriesActions'
 import { seriesFirst } from '../series/seriesScope'
 import { occurrenceRuleText } from '../series/seriesForm'
 import { saveTileCosts } from '../plan/costSave'
-import { tileSource } from '../plan/costSourceSave'
-import { LengthSourceButton } from '../plan/CostSourceButton'
-import { afterPanelSave, notePanelSave, saveTemplateDuration, templateLengthOf, type PanelSave } from '../plan/templateCost'
+import { planSource, tileSource } from '../plan/costSourceSave'
+import { LengthRestoreButton, LengthSourceButton } from '../plan/CostSourceButton'
+import { afterPanelSave, notePanelSave, restoreTemplateLength, saveTemplateDuration, templateLengthBack, templateLengthOf, type PanelSave } from '../plan/templateCost'
+import { sourceDiff, sourceDiffText, templateIndexOn } from '@shared/engine/costSource'
 import { blockName, type Names } from '../plan/blockView'
 import { dayAxis } from '../plan/dayItems'
 import { menuCtxOf, type MenuState } from '../plan/groupMenu'
@@ -171,16 +172,33 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const plan = model.ctx.plan
   /** D649: the panel's last change of its block on its way – the length's button writes after it. */
   const panelSave = useRef<PanelSave | null>(null)
-  /** D649 (T3026): the button of the panel's length – a block of a template whose length on this day is not the template's then. */
+  /** The panel's change as it is now – what „Przywróć długość” and its „Cofnij” write with (a render later, D656). */
+  const changeNow = useRef<(b: PlanBlock, patch: Partial<PlanBlock>, isDraft: boolean) => Promise<SaveAnswer>>(() => Promise.resolve(false))
+  /**
+   * D649 (T3026): the button of the panel's length – a block of a template whose length on this day is not the template's then; D656 (T3086): „Przywróć
+   * długość z szablonu” – the template's length of this day into the day (the panel's own save, as the field), with „Cofnij” while the length stays so.
+   */
   const lengthSourceOf = (b: PlanBlock) => {
     const t = templateLengthOf(templates, b, date, model.snapshot.blocks.find((x) => x.id === b.id))
-    if (!t) return undefined
+    const back = templateLengthBack(templates, b, date)
+    if (!t && !back) return undefined
     // The field the click leaves saves first; the length is read in the turn of the template's save (D649 przegląd 1).
     const save = async () => {
       commitActiveField()
-      return afterPanelSave(panelSave, b.id, () => saveTemplateDuration(t, { today }))
+      return t ? afterPanelSave(panelSave, b.id, () => saveTemplateDuration(t, { today })) : false
     }
-    return <LengthSourceButton name={t.name} save={save} />
+    // The field the click leaves saves first; the length before is the day's after it (read in `restoreTemplateLength`, przegląd 1).
+    const restore = async () => {
+      if (!back) return
+      commitActiveField()
+      return restoreTemplateLength({ date, blockId: b.id, back, panel: panelSave, change: (x, patch) => changeNow.current(x, patch, false) })
+    }
+    return (
+      <>
+        {t && <LengthSourceButton name={t.name} save={save} />}
+        {back && <LengthRestoreButton name={back.name} minutes={back.durationMin} save={restore} />}
+      </>
+    )
   }
   // D461: the new block not saved yet lives in the window's state (it stays when the exchange for it is not answered, A6-17); one
   // whose block the plan already has is saved – the day shows it as the block it is.
@@ -315,6 +333,21 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // tile. Not counted as „ukryte”. The axis keeps the hours of all the blocks (`extent`), the pushing of blocks is counted from the day.
   const openId = block?.id ?? null
   const axisItems = useMemo(() => axisWithRevealed(items, seen.shown, openId, rd), [items, seen, openId, rd])
+  // D656 (T3082): the mark „zmieniony” of the tiles – once for the day's tiles and plan, the templates of the day in one index.
+  const changedOf = useMemo(() => {
+    const index = templateIndexOn(templates, date)
+    const byId = new Map(plan.map((b) => [b.id, b]))
+    // The block as the day got it (its snapshot): a template changed since says so (D656, przegląd 1).
+    const made = new Map(model.snapshot.blocks.map((b) => [b.id, b]))
+    const o = { templates, routines, categories: model.state.settings.categories, rd, index, today }
+    const out = new Map<string, string>()
+    for (const i of axisItems.items) {
+      const b = byId.get(i.id)
+      const d = sourceDiff(b ? planSource(b, made.get(i.id)) : b, i.cost, date, o)
+      if (d) out.set(i.id, sourceDiffText(d))
+    }
+    return out
+  }, [axisItems, plan, templates, routines, model.state.settings, model.snapshot, rd, date, today])
   // D527, D528: the selection of many blocks of the axis – Ctrl+click, Shift+click, Shift+arrows, Ctrl+A, the menu of the right button; scope: the day. It
   // selects what the axis draws (the checked calendars' blocks and the revealed one), in one list for the order, the line and the menu.
   const menuCtx = useMemo(() => menuCtxOf(names), [names])
@@ -339,7 +372,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     stateOf,
     where,
     judge,
-    saveAs: true
+    saveAs: true,
+    snapshot: model.snapshot.blocks
   })
   // N9: F2 on the one selected block or a double click on a tile's name – its name in place, saved as the panel's „Nazwa” saves it but for this day alone
   // (a block of a series asks no scope, D430); a block begun outside the plan, or one the axis does not draw, has no field.
@@ -631,6 +665,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       })
       .then((ok) => (ok ? true : 'asked'))
   }
+  changeNow.current = changeBlock
   /**
    * A tick of the panel (D440); the last step ticked off today saves the block's routine (its card closes, T1108) and ends the
    * block now, done (D474 – „Skończono: … · Cofnij”).
@@ -801,6 +836,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               onCosts={(id, costs, ask) => saveTileCosts({ date, blockId: id, names, ofSeries: plan.find((x) => x.id === id)?.origin === 'series' }, costs, { ask })}
               // D640, D649: the source of a block's cost – „Zapisz na stałe w <źródło>” in its window (the nearest by D512; a template – the version of this day, from it on).
               costSource={(id) => tileSource(plan.find((x) => x.id === id), date, today, { templates, routines, rd })}
+              // D656: the mark „zmieniony” – the tile's cost (a template's block: also its length) is not its source's.
+              costChanged={(id) => changedOf.get(id)}
               rename={rename}
               markers={axis.markers}
               energy={axis.energy}

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { BRIGHTNESS_STEPS } from '@shared/machine'
-import { BLOCK_COLORS, blockFill, blockFillDim, contrast, contrastPairs, iconColor, PALETTE, PRIORITY_COLORS, SEASON_COLORS, themeVars, toneColor, TONES, HIDDEN_ICON } from '@shared/theme'
+import { BLOCK_COLORS, blockFill, blockFillDim, CHANGED_MARK_PAIR, contrast, contrastPairs, iconColor, PALETTE, PRIORITY_COLORS, SEASON_COLORS, themeVars, toneColor, TONES, HIDDEN_ICON } from '@shared/theme'
 
 describe('kontrast (Wygląd i nazwy: co najmniej 4,5:1 przy każdej jasności)', () => {
   for (const step of BRIGHTNESS_STEPS) {
@@ -19,6 +19,14 @@ describe('kontrast (Wygląd i nazwy: co najmniej 4,5:1 przy każdej jasności)',
       const bg = themeVars(step)['--color-lamp-soft']!
       const texts = new Set(contrastPairs(step).filter((p) => p.bg === bg).map((p) => p.text))
       for (const t of [PALETTE.text, PALETTE.muted, PALETTE.lamp, PALETTE.rose, PALETTE.sea]) expect(texts.has(t), `${t} na ${bg} przy ${step}`).toBe(true)
+    }
+  })
+
+  it('znak „zmieniony” kosztu kafelka (D656, T3084): lampka na tle napisu kosztu – para sprawdzana przy każdej jasności', () => {
+    for (const step of BRIGHTNESS_STEPS) {
+      const pair = contrastPairs(step).find((p) => p.name === CHANGED_MARK_PAIR)
+      expect(pair, `przy ${step}`).toMatchObject({ text: PALETTE.lamp, bg: themeVars(step)['--color-bg'] })
+      expect(contrast(pair!.text, pair!.bg)).toBeGreaterThanOrEqual(4.5)
     }
   })
 
