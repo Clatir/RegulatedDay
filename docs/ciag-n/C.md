@@ -4,7 +4,7 @@ Plan i rytm – `docs/plan.md` „Ciąg N” (strumień C). Drzewo `.claude/work
 Numery: D600–D609, T2650–T2749; numery dodatkowe: D623–D629, T2900–T2919, T2930–T2939 (koordynator, 24–25.11). Po wznowieniu czytaj ten plik, potem `git -C .claude/worktrees/n-c log --oneline -5`.
 
 ## Stan
-- 25.11: wszystkie zadania (N10, N11, N13, N14, N5, N6) scalone do `claude/ciag-n`. Ostatnie testy przed scaleniem N5/N6 (T2881 – E2E tylko dotknięte specy): `npm test` 6164 ok, 4 fs padły pod obciążeniem (3× limit 30 s, `service.test` czasowy) – przy powtórce 63/63; E2E `cases`, `duration-hint`, `decompress`, `block-autosave` 26 ok. Czekam na wynik końcowego CI (T2852), cron :37 zostaje do „koniec” od koordynatora. Katalog `.claude/worktrees/n-c-check` (próbne drzewo, wyrejestrowane) do ręcznego usunięcia. Sesja regulatedday-87.
+- 25.11: wszystkie zadania (N10, N11, N13, N14, N5, N6) scalone do `claude/ciag-n`. Ostatnie testy przed scaleniem N5/N6 (T2881 – E2E tylko dotknięte specy): `npm test` 6164 ok, 4 fs padły pod obciążeniem (3× limit 30 s, `service.test` czasowy) – przy powtórce 63/63; E2E `cases`, `duration-hint`, `decompress`, `block-autosave` 26 ok. Czekam na wynik końcowego CI (T2852), cron :37 zostaje do „koniec” od koordynatora. Katalog `.claude/worktrees/n-c-check` (próbne drzewo, wyrejestrowane) do ręcznego usunięcia. Sesja regulatedday-d1 (od 29.11).
 
 ## Zadania (kolejność)
 - [x] N10
@@ -122,4 +122,4 @@ Numery: D600–D609, T2650–T2749; numery dodatkowe: D623–D629, T2900–T2919
 
 ## Koniec strumienia
 - [x] Strumień gotowy (wszystkie zadania scalone do `claude/ciag-n`, pełne testy zielone na `claude/ciag-n`) – potem czekaj na CI (T2852), cron zostaje
-- Sesja: regulatedday-87
+- Sesja: regulatedday-d1 (od 29.11; wcześniej regulatedday-87)
