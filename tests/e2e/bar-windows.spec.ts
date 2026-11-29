@@ -748,7 +748,9 @@ test('„Koszt ▸” paska pulpitu prawdziwym kliknięciem: rozwinięcie w pask
 test('ciąg przy komputerze na pasku pulpitu: „Dalej: Raport · Cofnij” o końcu bloku, prawdziwe „Cofnij” przywraca blok – bez nowego okna, pasek dalej pod oknami (N1, D620)', async () => {
   // The settling first (3–10 min), then the block of one minute and its chain.
   test.setTimeout(15 * 60_000)
-  const nowMin = logicalMinuteOf(logicalToday(), Date.now())
+  // A whole minute (T2979): a day's file with a fractional `startMin` has no such block – the plan was empty, the block begun now the
+  // day's last work („Dalej?” with „Koniec pracy”), no next one to chain to (rounds 2–5 of PR #113).
+  const nowMin = Math.floor(logicalMinuteOf(logicalToday(), Date.now()))
   test.skip(nowMin > 28 * 60 - 100, 'blok pracy godzinę później nie mieści się już w dobie logicznej (koniec o 04:00)')
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-desk-chain-'))
   // The next block at the computer by its own hour 5 min from now – about when the block begun once settled ends; one due earlier (a
@@ -773,6 +775,8 @@ test('ciąg przy komputerze na pasku pulpitu: „Dalej: Raport · Cofnij” o ko
       await main.evaluate(() => window.rd.timer({ a: 'startNew', block: 'e2e-chain', categoryId: 'inne', durationMin: 1 }))
       const page = await viewPage(app, 'bar')
       await expect(page.getByTestId('bar-next')).toBeVisible({ timeout: 30_000 })
+      // The plan as seeded: „Dalej” begins „Raport” (T2979 – a block the day's file did not have left nothing to chain to).
+      await expect.poll(() => main.evaluate(async () => (await window.rd.widget()).buttons.nextName ?? null), { timeout: 10_000 }).toBe('Raport')
       await settledBarBounds(app)
       const bar = await barInfo(app)
       const covers = uncover(bar.hwnd)
@@ -780,17 +784,10 @@ test('ciąg przy komputerze na pasku pulpitu: „Dalej: Raport · Cofnij” o ko
       await expect.poll(() => windowsAt([next]), { message: `pasek zasłonięty (${covers.join(', ') || 'nic nie zminimalizowano'})`, timeout: 10_000 }).toEqual([bar.hwnd])
       // Input: the real cursor over the bar, no click (the CI runner has no other input – idle 2 min would be „bezczynny”).
       hover([next, [next[0] + 12, next[1]]], 200)
-      // The app reads input from the system's idle time (GetLastInputInfo, T464). A runner may not count injected input there (round 3 of
-      // PR #113: the chain wanted input while the log had the gap open from the start – T2969): what the system says goes with the test,
-      // and only then does a user's input stand in for it – idle 0 from now on; the rest (the chain, its line, a real „Cofnij”) as it is.
+      // The app reads input from the system's idle time (GetLastInputInfo, T464): the cursor moved for real counts there (round 5 of PR #113:
+      // 0 s – T2979); more would leave the chain without input, so the test says it here.
       const idleAfter = await app.evaluate(({ powerMonitor }) => powerMonitor.getSystemIdleTime())
-      const injected = idleAfter < 5
-      test.info().annotations.push({ type: 'wejście', description: `bezczynność systemu po SendInput: ${idleAfter} s (${injected ? 'liczy wejście' : 'nie liczy – podstawione wejście'})` })
-      console.log(`N1 E2E: bezczynność systemu po SendInput ${idleAfter} s`)
-      if (!injected)
-        await app.evaluate(({ powerMonitor }) => {
-          powerMonitor.getSystemIdleTime = () => 0
-        })
+      expect(idleAfter, 'bezczynność systemu po SendInput – wejście niepoliczone').toBeLessThan(5)
       const before = pidWindows(bar.pid)
       const orderBefore = topWindows()
       const line = page.locator('[data-testid^="bar-line-deskChain:"]')

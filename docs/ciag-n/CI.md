@@ -41,3 +41,8 @@ E2E Linux, Node 26, pomocnik – zielone; Windows pominięty. Dwa testy jednostk
   Poprawione (T2995, tylko test): sprawdzenie folderu z otwarcia i z kliknięcia timera (`void tick()`, bez czekania) trwało jeszcze
   po ustaleniu licznika i ogłaszało swoją zmianę później. Test czeka na nie (`await service.tick()`), dopiero potem podmienia
   `tick` i liczy; wywołania `tick` liczone względem stanu sprzed kliknięcia. `src/` bez zmian.
+
+## Runda 5 – bieg 46279597762 (1bbefa2d)
+
+- [x] **A1 (N1)** – `tests/e2e/bar-windows.spec.ts:748` › „ciąg przy komputerze…” – brak linii „Dalej: Raport” (obie próby); sonda: bezczynność po SendInput 0 s, przerwa wejścia zamknięta.
+  **Poprawione (A1, T2979):** błąd testu od rundy 2 – ułamkowe `startMin` w pliku dnia (`logicalMinuteOf` z `Date.now()`), model takiego bloku nie czyta: plan pusty, „Dalej?” z „Koniec pracy”, nic do ciągu. Ślad warunków `deskChainOf` w lokalnym przebiegu prawdziwej aplikacji: `isLastWork`, prognoza tylko z blokiem zaczętym. `Math.floor` + sprawdzenie, że „Dalej” zaczyna „Raport”; podstawienie bezczynności z T2969 zdjęte (wejście liczone). Lokalnie ciąg powstaje. Przerwa „use” bez znaczenia (`deskChainOf` czyta tylko wejście). `src/` bez zmian.
