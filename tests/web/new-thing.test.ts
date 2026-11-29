@@ -20,7 +20,15 @@ import { saveRd, saveRecord, useData } from '@renderer/store/data'
 import { closeToast, useUi } from '@renderer/store/ui'
 
 vi.mock('@renderer/store/data', async (orig) => ({ ...(await orig<typeof import('@renderer/store/data')>()), saveRecord: vi.fn(async () => [{ status: 'applied' }]), saveRd: vi.fn(async () => []) }))
-vi.mock('@renderer/features/settings/settingsStore', async (orig) => ({ ...(await orig<typeof import('@renderer/features/settings/settingsStore')>()), saveSettingsFrom: vi.fn(async () => true) }))
+vi.mock('@renderer/features/settings/settingsStore', async (orig) => {
+  const saveSettingsFrom = vi.fn(async (..._a: unknown[]) => true)
+  // `saveVariants` writes through the outcome (D649): it answers what the mocked `saveSettingsFrom` does.
+  const saveSettingsFromOutcome = vi.fn(async (...a: unknown[]) => {
+    const ok = await saveSettingsFrom(...a)
+    return { saved: ok, snapshot: ok }
+  })
+  return { ...(await orig<typeof import('@renderer/features/settings/settingsStore')>()), saveSettingsFrom, saveSettingsFromOutcome }
+})
 
 const rd = rdFrom({})
 const names = { rd, settings: DEFAULT_SETTINGS, routines: [], requests: [] }

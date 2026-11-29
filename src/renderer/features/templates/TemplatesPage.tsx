@@ -19,7 +19,7 @@ import { durationLabel, logicalClock, plDate, WEEKDAY_SHORT } from '@shared/form
 import { ownerToAdd, type BlockPlace } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
 import { newId } from '@shared/model/ids'
-import { costSteps, freeWeekday, idAfter, planBlock, templateClashes, templateFrom, templateUnused, withOwnTemplateCosts, withTemplateVersion, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
+import { costSteps, freeWeekday, idAfter, planBlock, templateClashes, templateFrom, templateUnused, templateDurationOn, withOwnTemplateCosts, withOwnTemplateDuration, withTemplateVersion, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
 import { currentSeries } from '@shared/model/series'
 import { DAY_TYPES, DAY_TYPE_NAMES, RANGES, settingsOn } from '@shared/model/settings'
 import { SERIES_MARK, seriesText } from '@shared/seriesText'
@@ -47,7 +47,7 @@ import { blockName, type Names } from '../plan/blockView'
 import { dayAxis } from '../plan/dayItems'
 import { DEFAULT_NEW_BLOCK_MIN } from '../plan/gridCreate'
 import { Timeline } from '../plan/Timeline'
-import { costsBeforeNote } from '../plan/templateCost'
+import { costsBeforeNote, durationBeforeNote } from '../plan/templateCost'
 import { SeriesEditor, useSeriesNames } from '../series/SeriesEditor'
 import { UnsavedRuleDialog, type RuleGuard } from '../series/UnsavedRuleDialog'
 import { seriesBlockOf } from '../series/seriesForm'
@@ -352,7 +352,11 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   }, [axis, byPlanId, version.blocks, attachPlace, attachments, from])
   const block = version.blocks.find((b) => b.id === selected) ?? null
   // D640: the cost of the version's days before a date inside it – to the start of the next version (the shown version's days only).
-  const costNote = block ? costsBeforeNote(block, from, template.versions.find((v) => v.from > from)?.from ?? null) : null
+  const nextFrom = template.versions.find((v) => v.from > from)?.from ?? null
+  const costNote = block ? costsBeforeNote(block, from, nextFrom) : null
+  // D649: the same of its length.
+  const lengthNote = block ? durationBeforeNote(block, from, nextFrom) : null
+  const shownBlock = (b: PlanBlock): PlanBlock => (b.durationFrom ? { ...b, durationMin: templateDurationOn(b, sample) } : b)
   const shownStart = block ? items.find((i) => i.id === block.id)?.startMin : undefined
   const forecastStart = block && shownStart != null ? templateStartAt(model, block, shownStart) : undefined
   // D527, D528: the selection of many blocks of the version (Ctrl+click, Shift+click, Shift+arrows, Ctrl+A, the menu of the right button – without the
@@ -388,7 +392,11 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   const patchBlock = (id: string, patch: Partial<PlanBlock>): Promise<SaveAnswer> => {
     const state: SendState = { afterSend: false }
     // D640: the block's own cost changed here is its cost on every day of the version – its cost from a date („Też w szablonie”) goes.
-    const patched = (x: PlanBlock): PlanBlock => ('costs' in patch ? withOwnTemplateCosts({ ...x, ...patch }, patch.costs ?? null) : { ...x, ...patch })
+    const patched = (x: PlanBlock): PlanBlock => {
+      const y = 'costs' in patch ? withOwnTemplateCosts({ ...x, ...patch }, patch.costs ?? null) : { ...x, ...patch }
+      // D649: the same of its length – one length on every day of the version.
+      return patch.durationMin != null ? withOwnTemplateDuration(y, patch.durationMin) : y
+    }
     return tryUpdateRecord(rel, changed((t) => withVersion(t, (v) => ({ blocks: v.blocks.map((x) => (x.id === id ? patched(x) : x)) }))), state).then((out) => storedAnswer(out, state))
   }
   // N9: F2 on the one selected block or a double click on a tile's name – its name in place, the same save as the panel's „Nazwa” (the version from the date shown); only the template's own blocks.
@@ -598,19 +606,31 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
       {block && (
         <BlockEditor
           key={block.id}
-          block={block}
+          // D649: its length as the tile shows it – the sample day's (a value typed is one length on every day of the version, its steps go).
+          block={shownBlock(block)}
           plan={version.blocks}
           names={names}
           computers={view.computers}
           sessions={settings.sessions}
           place={attachPlace}
           focusName={fresh === block.id}
-          // D640: the cost of the version's days before a date inside it („Też w szablonie” in a day's window) – said, not edited here.
-          dayNotes={costNote && (
-            <p className="text-[12px] text-muted" data-testid="template-cost-before">
-              {costNote}
-            </p>
-          )}
+          // D640, D649: the cost and the length of the version's days before a date inside it („Zapisz na stałe w szablonie” of a day) – said, not edited here.
+          dayNotes={
+            (costNote || lengthNote) && (
+              <>
+                {costNote && (
+                  <p className="text-[12px] text-muted" data-testid="template-cost-before">
+                    {costNote}
+                  </p>
+                )}
+                {lengthNote && (
+                  <p className="text-[12px] text-muted" data-testid="template-length-before">
+                    {lengthNote}
+                  </p>
+                )}
+              </>
+            )
+          }
           // A2: „o godzinie” after „po bloku” starts where the axis of the sample day puts the block (its forecast) – in the template's
           // hours (`templateStartAt`: the axis keeps the day's wake of a week the sessions start earlier, UX1 T1979).
           forecastStart={forecastStart}
@@ -618,7 +638,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
           onChange={(patch) => patchBlock(block.id, templateBlockPatch(block, patch, settings.categories, version.blocks))}
           session={<SessionFields block={block} blocks={version.blocks} kind={settings.categories[block.categoryId]?.kind} weekdays={template.weekdays} onChange={(patch) => void patchBlock(block.id, patch)} />}
           // D440: the list without boxes – every day made from the template starts with none ticked.
-          steps={<StepsEditor steps={block.steps} lengthMin={block.durationMin} ticks={false} onOp={async (op) => stepsAnswer(op, await changeTemplateSteps(template.id, from, block.id, op))} />}
+          steps={<StepsEditor steps={block.steps} lengthMin={shownBlock(block).durationMin} ticks={false} onOp={async (op) => stepsAnswer(op, await changeTemplateSteps(template.id, from, block.id, op))} />}
           onClose={() => open(null)}
           actions={
             // D415: out of the version from the date shown, with its attachments when no later version keeps it; „Cofnij”.

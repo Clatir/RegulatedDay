@@ -119,3 +119,11 @@ describe('przegląd kalibracji w oknie', () => {
     expect(feltLine({}, 'analiza')).toBeNull()
   })
 })
+
+describe('D649 przegląd 1, uwaga 5: nowe długości a progi długości', () => {
+  it('okres z długością propozycji dostaje nową, okres z inną długością (po progu) zostaje', () => {
+    const t: Template = { id: 't1', name: 'Dzień zwykły', dayType: 'zwykly', weekdays: [], archived: false, versions: [{ from: '2026-09-01', blocks: [{ ...planBlock({ id: 'a', categoryId: 'analiza', startMin: 600, durationMin: 60 }), durationFrom: { steps: [{ until: '2026-12-05', durationMin: 45 }], after: 60 } }], budgetMin: null, maxMin: null }] }
+    const next = templateWithTimes(t, [{ block: 'a', fromMin: 45, toMin: 55 }], '2026-11-20')
+    expect(next.versions.find((v) => v.from === '2026-11-20')!.blocks[0]).toMatchObject({ durationMin: 60, durationFrom: { steps: [{ until: '2026-12-05', durationMin: 55 }], after: 60 } })
+  })
+})

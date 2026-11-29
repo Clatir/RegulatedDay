@@ -17,7 +17,9 @@ import { templateJson } from '@shared/model/defaults'
 import { planBlock, templateFrom, type Template } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
 import { Timeline, type TimelineItem } from '@renderer/features/plan/Timeline'
-import { costsBeforeNote, saveTemplateCost, tileTemplate, type TileTemplate } from '@renderer/features/plan/templateCost'
+import { costsBeforeNote, saveTemplateCost, tileTemplate } from '@renderer/features/plan/templateCost'
+import type { TileSource } from '@renderer/features/plan/costSourceSave'
+import { sourceLabel } from '@shared/engine/costSource'
 import { TEMPLATE_WAITS_TEXT } from '@renderer/features/plan/TileCost'
 import { WHEEL_COMMIT_MS } from '@renderer/features/settings/SettingNumber'
 import { DayGrid } from '@renderer/features/week/DayGrid'
@@ -92,35 +94,41 @@ const cost = (costs: Costs, o: Partial<TileCost> = {}): TileCost => ({ costs, ba
 const item = (c: TileCost): TimelineItem => ({ id: 'a', startMin: 600, endMin: 660, title: 'Blok a', marks: [], color: '#F2B66D', categoryId: 'analiza', background: false, movable: true, cost: c })
 const C = (head: number, emotions = 1, senses = 1, body = 0): Costs => ({ head, emotions, senses, body })
 
+/** The template's source of a tile (D640 as D649's source „szablon”): its name, the button's words, what it knows. */
+const tplSource = (o: Partial<TileSource> = {}): TileSource => {
+  const name = o.name ?? 'Dzień zwykły'
+  return { kind: 'template', name, label: sourceLabel('template', name), holds: () => false, save: vi.fn(async () => true as const), ...o }
+}
+
 /** „Dziś” with one tile of cost `c` and the template's button (`tpl` – what the template knows; left out – none). */
-async function today(c: TileCost, tpl?: Partial<TileTemplate>, onCosts = vi.fn(async (_id: string, _costs: Costs | null, _ask: unknown): Promise<boolean | 'asked'> => true)) {
+async function today(c: TileCost, tpl?: Partial<TileSource>, onCosts = vi.fn(async (_id: string, _costs: Costs | null, _ask: unknown): Promise<boolean | 'asked'> => true)) {
   const save = vi.fn(async (_costs: Costs | null) => true as const)
-  const t: TileTemplate | undefined = tpl ? { name: 'Dzień zwykły', holds: () => false, save, ...tpl } : undefined
-  await render(createElement(Timeline, { items: [item(c)], markers: [], selected: null, onSelect: vi.fn(), onMove: vi.fn(), onCosts, from: 6 * 60, to: 22 * 60, costTemplate: t ? () => t : undefined }))
+  const t: TileSource | undefined = tpl ? tplSource({ save, ...tpl }) : undefined
+  await render(createElement(Timeline, { items: [item(c)], markers: [], selected: null, onSelect: vi.fn(), onMove: vi.fn(), onCosts, from: 6 * 60, to: 22 * 60, costSource: t ? () => t : undefined }))
   await click(q('block-a-cost'))
   return { onCosts, save: (t?.save ?? save) as typeof save }
 }
 
 describe('„Też w szablonie” w okienku kosztu (D640)', () => {
-  it('blok spoza szablonu (bez `costTemplate`) – przycisku nie ma; blok szablonu – „Też w szablonie „Dzień zwykły””', async () => {
+  it('blok bez źródła (bez `costSource`) – przycisku nie ma; blok szablonu – „Zapisz na stałe w szablonie „Dzień zwykły””', async () => {
     await today(cost(C(3)))
     expect(q('cost-pop')).not.toBeNull()
-    expect(q('cost-pop-template')).toBeNull()
+    expect(q('cost-pop-source')).toBeNull()
     act(() => root!.unmount())
     host!.remove()
     await today(cost(C(3)), {})
-    expect(q('cost-pop-template')!.textContent).toBe('Też w szablonie „Dzień zwykły”')
-    expect((q('cost-pop-template') as HTMLButtonElement).disabled).toBe(false)
+    expect(q('cost-pop-source')!.textContent).toBe('Zapisz na stałe w szablonie „Dzień zwykły”')
+    expect((q('cost-pop-source') as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('szablon ma już ten koszt od dnia bloku – przycisk wyłączony z powodem; po zmianie liczby – czynny', async () => {
     const holds = vi.fn((c: Costs | null) => c != null && c.head === 3)
     await today(cost(C(3), { own: true }), { holds })
-    const btn = q('cost-pop-template') as HTMLButtonElement
+    const btn = q('cost-pop-source') as HTMLButtonElement
     expect(btn.disabled).toBe(true)
     expect(btn.title).toBe('Szablon „Dzień zwykły” ma już ten koszt')
     await click(q('cost-pop-head-plus'))
-    expect((q('cost-pop-template') as HTMLButtonElement).disabled).toBe(false)
+    expect((q('cost-pop-source') as HTMLButtonElement).disabled).toBe(false)
     expect(holds).toHaveBeenLastCalledWith(C(4))
   })
 
@@ -129,7 +137,7 @@ describe('„Też w szablonie” w okienku kosztu (D640)', () => {
     const onCosts = vi.fn((_id: string, _c: Costs | null, _ask: unknown) => new Promise<boolean>((r) => (release = r)))
     const { save } = await today(cost(C(3)), {}, onCosts)
     await click(q('cost-pop-head-plus'))
-    await click(q('cost-pop-template'))
+    await click(q('cost-pop-source'))
     expect(onCosts).toHaveBeenCalledTimes(1)
     expect(save).not.toHaveBeenCalled()
     await act(async () => release(true))
@@ -142,7 +150,7 @@ describe('„Też w szablonie” w okienku kosztu (D640)', () => {
   it('„Jak podkategoria”, potem szablon – w szablonie też brak własnego kosztu (null)', async () => {
     const { save } = await today(cost(C(5), { own: true }), {})
     await click(q('cost-pop-reset'))
-    await click(q('cost-pop-template'))
+    await click(q('cost-pop-source'))
     expect(save).toHaveBeenCalledWith(null)
   })
 
@@ -150,7 +158,7 @@ describe('„Też w szablonie” w okienku kosztu (D640)', () => {
     const onCosts = vi.fn(async (_id: string, _c: Costs | null, _ask: unknown) => false as const)
     const { save } = await today(cost(C(3), { own: true }), {}, onCosts)
     await click(q('cost-pop-head-plus'))
-    await click(q('cost-pop-template'))
+    await click(q('cost-pop-source'))
     expect(save).toHaveBeenCalledWith(C(3))
   })
 
@@ -159,8 +167,8 @@ describe('„Też w szablonie” w okienku kosztu (D640)', () => {
     const onCosts = vi.fn((_id: string, _c: Costs | null, _ask: unknown) => new Promise<boolean>((r) => (release = r)))
     const { save } = await today(cost(C(3)), {}, onCosts)
     await click(q('cost-pop-head-plus'))
-    await click(q('cost-pop-template'))
-    await click(q('cost-pop-template'))
+    await click(q('cost-pop-source'))
+    await click(q('cost-pop-source'))
     await act(async () => release(true))
     expect(save).toHaveBeenCalledTimes(1)
   })
@@ -173,7 +181,7 @@ describe('„Też w szablonie” w okienku kosztu (D640)', () => {
     Object.defineProperty(e, 'wheelDeltaY', { value: 120 })
     Object.defineProperty(e, 'wheelDelta', { value: 120 })
     act(() => void field.dispatchEvent(e))
-    await click(q('cost-pop-template'))
+    await click(q('cost-pop-source'))
     await act(async () => void vi.advanceTimersByTime(WHEEL_COMMIT_MS))
     expect(onCosts.mock.calls.map((c) => c[1])).toEqual([C(4)])
     expect(save).toHaveBeenCalledWith(C(4))
@@ -185,9 +193,9 @@ describe('kolejka okienka a szablon (D640, uwagi z przeglądu)', () => {
     let release: (v: true) => void = () => undefined
     const save = vi.fn((_c: Costs | null) => (save.mock.calls.length === 1 ? new Promise<true>((r) => (release = r)) : Promise.resolve(true as const)))
     await today(cost(C(3), { own: true }), { save })
-    await click(q('cost-pop-template'))
+    await click(q('cost-pop-source'))
     await click(q('cost-pop-head-plus'))
-    await click(q('cost-pop-template'))
+    await click(q('cost-pop-source'))
     await act(async () => release(true))
     expect(save.mock.calls.map((c) => c[0])).toEqual([C(3), C(4)])
   })
@@ -196,10 +204,10 @@ describe('kolejka okienka a szablon (D640, uwagi z przeglądu)', () => {
     const onCosts = vi.fn(async (_id: string, _c: Costs | null, _ask: unknown) => 'asked' as const)
     const { save } = await today(cost(C(3), { own: true }), {}, onCosts)
     await click(q('cost-pop-head-plus'))
-    await click(q('cost-pop-template'))
+    await click(q('cost-pop-source'))
     expect(save).not.toHaveBeenCalled()
     expect(useUi.getState().toasts.at(-1)!.text).toBe('Szablonu nie zmieniono – zapis kosztu dnia czeka na rozstrzygnięcie.')
-    await click(q('cost-pop-template'))
+    await click(q('cost-pop-source'))
     expect(save).toHaveBeenCalledWith(C(3))
   })
 
@@ -207,7 +215,7 @@ describe('kolejka okienka a szablon (D640, uwagi z przeglądu)', () => {
     const onCosts = vi.fn(async (_id: string, _c: Costs | null, _ask: unknown) => 'asked' as const)
     const { save } = await today(cost(C(3), { own: true }), {}, onCosts)
     await click(q('cost-pop-head-plus'))
-    await click(q('cost-pop-template'))
+    await click(q('cost-pop-source'))
     expect(save).not.toHaveBeenCalled()
     expect(useUi.getState().toasts.at(-1)!.text).toBe(TEMPLATE_WAITS_TEXT)
   })
@@ -215,27 +223,27 @@ describe('kolejka okienka a szablon (D640, uwagi z przeglądu)', () => {
   it('runda 2, uwaga 5: pytanie po zapisie dnia rozstrzygnięte (koszt kafelka zmienił się) – następny klik szablonu zapisuje', async () => {
     const onCosts = vi.fn(async (_id: string, _c: Costs | null, _ask: unknown) => 'asked' as const)
     const save = vi.fn(async (_c: Costs | null) => true as const)
-    const t: TileTemplate = { name: 'Dzień zwykły', holds: () => false, save }
-    const props = (c: TileCost) => ({ items: [item(c)], markers: [], selected: null, onSelect: vi.fn(), onMove: vi.fn(), onCosts, from: 6 * 60, to: 22 * 60, costTemplate: () => t })
+    const t = tplSource({ save })
+    const props = (c: TileCost) => ({ items: [item(c)], markers: [], selected: null, onSelect: vi.fn(), onMove: vi.fn(), onCosts, from: 6 * 60, to: 22 * 60, costSource: () => t })
     await render(createElement(Timeline, props(cost(C(3), { own: true }))))
     await click(q('block-a-cost'))
     await click(q('cost-pop-head-plus'))
     // The answer wrote 4 – the tile says it.
     await act(async () => root!.render(createElement(Timeline, props(cost(C(4), { own: true })))))
-    await click(q('cost-pop-template'))
+    await click(q('cost-pop-source'))
     expect(save).toHaveBeenCalledWith(C(4))
   })
 
   it('uwaga 7: zlecenie pamięta szablon z chwili kliknięcia (przycisk zmieniony, zanim przyszła jego kolej)', async () => {
     let release: (v: boolean) => void = () => undefined
     const onCosts = vi.fn((_id: string, _c: Costs | null, _ask: unknown) => new Promise<boolean>((r) => (release = r)))
-    const first: TileTemplate = { name: 'Dzień zwykły', holds: () => false, save: vi.fn(async () => true as const) }
-    const other: TileTemplate = { name: 'Inny', holds: () => false, save: vi.fn(async () => true as const) }
-    const props = (t: TileTemplate) => ({ items: [item(cost(C(3)))], markers: [], selected: null, onSelect: vi.fn(), onMove: vi.fn(), onCosts, from: 6 * 60, to: 22 * 60, costTemplate: () => t })
+    const first = tplSource()
+    const other = tplSource({ name: 'Inny' })
+    const props = (t: TileSource) => ({ items: [item(cost(C(3)))], markers: [], selected: null, onSelect: vi.fn(), onMove: vi.fn(), onCosts, from: 6 * 60, to: 22 * 60, costSource: () => t })
     await render(createElement(Timeline, props(first)))
     await click(q('block-a-cost'))
     await click(q('cost-pop-head-plus'))
-    await click(q('cost-pop-template'))
+    await click(q('cost-pop-source'))
     await act(async () => root!.render(createElement(Timeline, props(other))))
     await act(async () => release(true))
     expect(first.save).toHaveBeenCalledWith(C(4))
@@ -244,8 +252,8 @@ describe('kolejka okienka a szablon (D640, uwagi z przeglądu)', () => {
 
   it('uwaga 10: stan przycisku liczony tylko przy otwartym okienku', async () => {
     const holds = vi.fn(() => false)
-    const t: TileTemplate = { name: 'Dzień zwykły', holds, save: vi.fn(async () => true as const) }
-    await render(createElement(Timeline, { items: [item(cost(C(3)))], markers: [], selected: null, onSelect: vi.fn(), onMove: vi.fn(), onCosts: vi.fn(async () => true), from: 6 * 60, to: 22 * 60, costTemplate: () => t }))
+    const t = tplSource({ holds })
+    await render(createElement(Timeline, { items: [item(cost(C(3)))], markers: [], selected: null, onSelect: vi.fn(), onMove: vi.fn(), onCosts: vi.fn(async () => true), from: 6 * 60, to: 22 * 60, costSource: () => t }))
     expect(holds).not.toHaveBeenCalled()
     await click(q('block-a-cost'))
     expect(holds).toHaveBeenCalled()
@@ -255,7 +263,7 @@ describe('kolejka okienka a szablon (D640, uwagi z przeglądu)', () => {
 describe('przyciski okienka mieszczą się w nim (zadanie 2)', () => {
   it('„Jak podkategoria (…)” i „Też w szablonie „…”” zawijają się w ramce okienka (bez stałej wysokości i `nowrap` przycisku)', async () => {
     await today(cost(C(20, -10, 20, -10), { base: C(20, -10, 20, -10) }), { name: 'Bardzo długa nazwa szablonu dnia z zajęciami na uczelni' })
-    for (const id of ['cost-pop-reset', 'cost-pop-template']) {
+    for (const id of ['cost-pop-reset', 'cost-pop-source']) {
       const cls = q(id)!.className.split(/\s+/)
       expect(cls).toEqual(expect.arrayContaining(['whitespace-normal', 'h-auto', '[overflow-wrap:anywhere]']))
     }
@@ -275,22 +283,23 @@ const template = (costs: Costs | null, o: Partial<Template> = {}): Template => (
 })
 const ofTemplate = (date: string) => ({ id: templateBlockId(date, 'zwykly', 'b1'), origin: 'template' as const, sourceId: 'b1' })
 
-describe('„Tydzień”: kafelek bloku szablonu ma przycisk, własny – nie (D640)', () => {
+describe('„Tydzień”: kafelek bloku szablonu – szablon, własny – podkategoria (D640, D649)', () => {
   const named = { categoryId: 'analiza', variantId: null, routine: null, requests: [], note: '' }
   const day = (date: string, blocks: HorizonBlock[]): HorizonDay => ({ date, when: date === TODAY ? 'today' : 'future', read: 'full', dayType: 'zwykly', templateId: 'zwykly', frozen: false, blocks, wakeMin: null, bedtimeMin: null, boundary: null, extensionMin: 0, regen: null, studyMin: 0, sessions: { clean: 0, extended: 0, outsidePlan: 0 }, energy: null, budget: null })
   const box = (id: string, n: HorizonBlock['named']): HorizonBlock => ({ id, named: n, categoryId: 'analiza', startMin: 600, endMin: 660, state: 'planned', outsidePlan: false, background: false, cost: cost(C(3)) })
 
-  it('jutro: blok szablonu – „Też w szablonie „Dzień zwykły””; blok własny – bez przycisku', async () => {
+  it('jutro: blok szablonu – „Zapisz na stałe w szablonie „Dzień zwykły””; blok własny – jego podkategoria (D649)', async () => {
     const t = template(null)
     useData.setState({ templates: [t] })
     const tpl = ofTemplate(TOMORROW)
     await render(createElement(DayGrid, { days: [day(TODAY, []), day(TOMORROW, [box(tpl.id, { ...named, origin: 'template', sourceId: 'b1' }), { ...box('own', { ...named, origin: 'user', sourceId: null }), startMin: 700, endMin: 760 }])], from: 360, to: 1320, ppm: WEEK_PPM, mode: 'week', openCard: null, onCardOpened: () => undefined }))
     await click(q(`week-block-${TOMORROW}-${tpl.id}-cost`))
-    expect(q('cost-pop-template')!.textContent).toBe('Też w szablonie „Dzień zwykły”')
+    expect(q('cost-pop-source')!.textContent).toBe('Zapisz na stałe w szablonie „Dzień zwykły”')
+    expect(q('cost-pop-source')!.getAttribute('data-source')).toBe('template')
     await click(q(`week-block-${TOMORROW}-${tpl.id}-cost`))
     await click(q(`week-block-${TOMORROW}-own-cost`))
     expect(q('cost-pop')).not.toBeNull()
-    expect(q('cost-pop-template')).toBeNull()
+    expect(q('cost-pop-source')!.getAttribute('data-source')).toBe('category')
   })
 })
 
@@ -324,7 +333,7 @@ describe('`tileTemplate` i `saveTemplateCost` (D640)', () => {
     expect(after.versions[0]!.blocks[0]!.costs).toEqual(C(5))
     expect(after.versions[0]!.blocks[0]!.costsFrom).toEqual({ steps: [{ until: TODAY, costs: C(3) }], after: C(5) })
     const t = useUi.getState().toasts.at(-1)!
-    expect(t.text).toBe('Zapisano koszt w szablonie „Dzień zwykły” od dziś')
+    expect(t.text).toBe('Zapisano koszt na stałe w szablonie „Dzień zwykły” od dziś')
     expect(t.action?.label).toBe('Cofnij')
     await act(async () => void (await t.action!.run()))
     expect(saveRecord).toHaveBeenCalledWith('templates/zwykly.json', sent[0]!.after, raw)
@@ -333,7 +342,7 @@ describe('`tileTemplate` i `saveTemplateCost` (D640)', () => {
   it('blok jutra – „od 19.11”; szablon ma już ten koszt – bez zapisu i bez dymka', async () => {
     inView(template(C(3)))
     await saveTemplateCost({ templateId: 'zwykly', date: TOMORROW, blockId: 'b1' }, C(6), { today: TODAY })
-    expect(useUi.getState().toasts.at(-1)!.text).toBe('Zapisano koszt w szablonie „Dzień zwykły” od 19.11')
+    expect(useUi.getState().toasts.at(-1)!.text).toBe('Zapisano koszt na stałe w szablonie „Dzień zwykły” od 19.11')
     sent = []
     useUi.setState({ toasts: [] })
     inView(template(C(3)))
@@ -352,7 +361,7 @@ describe('`tileTemplate` i `saveTemplateCost` (D640)', () => {
   it('uwaga 9: dymek podaje dzień, od którego zmiana naprawdę wchodzi (wersja zaczyna się później – jej początek)', async () => {
     inView({ ...template(C(3)), versions: [{ from: '2026-12-01', blocks: [planBlock({ id: 'b1', categoryId: 'analiza', startMin: 600, durationMin: 60, origin: 'template', costs: C(3) })], budgetMin: null, maxMin: null }] })
     await saveTemplateCost({ templateId: 'zwykly', date: TODAY, blockId: 'b1' }, C(5), { today: TODAY })
-    expect(useUi.getState().toasts.at(-1)!.text).toBe('Zapisano koszt w szablonie „Dzień zwykły” od 01.12')
+    expect(useUi.getState().toasts.at(-1)!.text).toBe('Zapisano koszt na stałe w szablonie „Dzień zwykły” od 01.12')
   })
 
   it('uwaga 12: notka „Szablonów” – okresy wersji pokazanej, ucięte na początku następnej wersji', () => {

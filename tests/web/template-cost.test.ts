@@ -15,7 +15,7 @@ import type { Routine } from '@shared/model/routines'
 import { installEscape } from '@renderer/lib/escape'
 import { TemplatesPage } from '@renderer/features/templates/TemplatesPage'
 import { sampleDay, templateDayOf, versionFrom } from '@renderer/features/templates/templateDay'
-import { templateCopy } from '@renderer/features/templates/templatePush'
+import { templateCopy, withTemplateChange } from '@renderer/features/templates/templatePush'
 import { tryUpdateRecord, useData } from '@renderer/store/data'
 
 const records = new Map<string, RawRecord>()
@@ -160,11 +160,52 @@ describe('D640 runda 2 – okienko i kopia w „Szablonach”', () => {
 
   it('uwaga 4: kopia Ctrl bloku z progami bierze koszt, który kafelek pokazuje (dzień próbki), bez progów', () => {
     const t = template(null)
-    t.versions[0]!.blocks[0] = { ...t.versions[0]!.blocks[0]!, costs: five, costsFrom: { steps: [{ until: '2026-11-25', costs: { head: 3, emotions: 0, senses: 0, body: 0 } }], after: five } }
+    t.versions[0]!.blocks[0] = { ...t.versions[0]!.blocks[0]!, costs: five, costsFrom: { steps: [{ until: '2026-11-25', costs: { head: 3, emotions: 0, senses: 0, body: 0 } }], after: five }, durationFrom: { steps: [{ until: '2026-11-25', durationMin: 45 }], after: 60 } }
     const sample = sampleDay(t, '2026-11-19')
     const day = templateDayOf(t, versionFrom(t, '2026-11-19'), sample, { changes: rdFrom({}).settings, lectures: [], routines: [] })
     const c = templateCopy(day, t.versions[0]!.blocks[0]!, 12 * 60, 'kopia')
     expect(c.put!.costs).toEqual({ head: 3, emotions: 0, senses: 0, body: 0 })
     expect(c.put).not.toHaveProperty('costsFrom')
+    // D649 (przegląd 1, uwaga 4): the length the tile shows too.
+    expect(c.put!.durationMin).toBe(45)
+    expect(c.put).not.toHaveProperty('durationFrom')
+  })
+})
+
+describe('D649 przegląd 2, uwaga 7: „Długość” w panelu „Szablonów”', () => {
+  it('pole pokazuje długość dnia próbki; wpisana – jedna długość na wszystkie dni wersji (także liczba równa końcowej)', async () => {
+    const t = template(null)
+    t.versions[0]!.blocks[0] = { ...t.versions[0]!.blocks[0]!, durationMin: 60, durationFrom: { steps: [{ until: '2026-11-25', durationMin: 45 }], after: 60 } }
+    await open(t)
+    await click(q('block-b1'))
+    const field = q('block-duration') as HTMLInputElement
+    expect(field.value).toBe('45 min')
+    act(() => {
+      field.focus()
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '60')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+      field.blur()
+    })
+    await act(async () => undefined)
+    const b = templateFrom(records.get(REL))!.versions.find((v) => v.from === '2026-11-19')!.blocks[0]!
+    expect(b.durationMin).toBe(60)
+    expect(b).not.toHaveProperty('durationFrom')
+  })
+})
+
+describe('D649 przegląd 3 – „Szablony”', () => {
+  it('uwaga 1: krawędź z powrotem na długość końcową (60) zdejmuje progi długości – każda łatka osi z długością to jedna długość wersji', () => {
+    const v = { from: '2026-01-01', budgetMin: null, maxMin: null, blocks: [{ ...planBlock({ id: 'b1', categoryId: 'analiza', startMin: 600, durationMin: 60, origin: 'template' }), durationFrom: { steps: [{ until: '2026-11-25', durationMin: 45 }], after: 60 } }] }
+    const blocks = withTemplateChange(v, { put: null, patches: [{ id: 'b1', patch: { durationMin: 60 } }], span: { startMin: 600, endMin: 660 }, durationMin: 60, preview: new Map(), pushed: 0 })
+    expect(blocks[0]!.durationMin).toBe(60)
+    expect(blocks[0]).not.toHaveProperty('durationFrom')
+  })
+
+  it('uwaga 8: linia kroków panelu liczy z długością dnia próbki', async () => {
+    const t = template(null)
+    t.versions[0]!.blocks[0] = { ...t.versions[0]!.blocks[0]!, durationMin: 60, steps: [{ id: 's1', title: 'Krok', order: 0, done: false, min: 10 }], durationFrom: { steps: [{ until: '2026-11-25', durationMin: 45 }], after: 60 } }
+    await open(t)
+    await click(q('block-b1'))
+    expect(q('steps-time')!.textContent).toBe('kroki: 10 min z 45 min')
   })
 })

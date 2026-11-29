@@ -85,7 +85,8 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * the minutes of the period by the proposal of before – it gives way to this one as the leader. 22 – the own cost of a template's block from a
  * date inside its version (D640, T2978, `costsFrom`, `templateCostsOn`): a day before the date gets the cost before it in its snapshot
  * (`day.create`) – an older version reads the field as unknown and would write such a day's snapshot (today, before a date chosen in
- * „Tydzień”) with the new cost: it gives way to this one as the leader.
+ * „Tydzień”) with the new cost: it gives way to this one as the leader. The length of a template's block from a date (D649, T3024, `durationFrom`, `templateDurationOn`) – the same
+ * release (1.38.1): 1.38.0 knows neither field, 22 is enough for both.
  */
 export const RULES_VERSION = 22
 

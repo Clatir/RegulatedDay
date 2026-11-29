@@ -43,13 +43,17 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E5.1 Aktualizacja do 0.5.0
    - [ ] E6b.2 Kopia dzienna z procesu w tle
 2. Zwykły dzień pracy:
-   - [ ] 1.38.1-A.1 „Dziś”: „Też w szablonie” przy niezaczętym bloku szablonu (1.38.1)
-   - [ ] 1.38.1-A.2 „Cofnij” po „Też w szablonie” (1.38.1)
-   - [ ] 1.38.1-A.3 „Tydzień”: „Też w szablonie” za 3 dni (1.38.1)
-   - [ ] 1.38.1-A.4 Drugie „Też w szablonie” następnego dnia (1.38.1)
-   - [ ] 1.38.1-A.5 „Jak podkategoria”, potem „Też w szablonie” (1.38.1)
+   - [ ] 1.38.1-A.1 „Dziś”: „Zapisz na stałe w szablonie” przy niezaczętym bloku szablonu (1.38.1)
+   - [ ] 1.38.1-A.2 „Cofnij” po „Zapisz na stałe w szablonie” (1.38.1)
+   - [ ] 1.38.1-A.3 „Tydzień”: „Zapisz na stałe w szablonie” za 3 dni (1.38.1)
+   - [ ] 1.38.1-A.4 Drugie „Zapisz na stałe w szablonie” następnego dnia (1.38.1)
+   - [ ] 1.38.1-A.5 „Jak podkategoria”, potem „Zapisz na stałe w szablonie” (1.38.1)
    - [ ] 1.38.1-A.6 „Przelicz koszty ×2” na szablonie z progiem (1.38.1)
    - [ ] 1.38.1-A.7 Zawijanie przycisków okienka kosztu (1.38.1)
+   - [ ] 1.38.1-A.8 „Zapisz na stałe w podkategorii / wariancie” (1.38.1)
+   - [ ] 1.38.1-A.9 „Zapisz na stałe w rutynie” (1.38.1)
+   - [ ] 1.38.1-A.10 „Zapisz długość na stałe w szablonie” (1.38.1)
+   - [ ] 1.38.1-A.11 Wystąpienie serii bez przycisku źródła (1.38.1)
    - [ ] 1.38.1-B.1 „Dziś” bez check-inu: minione bloki liczą się z planu (1.38.1)
    - [ ] 1.38.1-B.2 Zmiana kosztu minionego, niezaczętego bloku (1.38.1)
    - [ ] 1.38.1-B.3 „Zacznij” albo odwołanie bloku zakładanego (1.38.1)
@@ -3900,44 +3904,44 @@ Z plików strumieni; nie blokują odbioru.
 - **Przegląd PR końcowego (N3, low):** „Wstaw regenerację tutaj” – `planAfter` w `regenActions.ts` nie zdejmuje bufora `r.takes`; gdy bufor jest w planie bazowym, druga próba tej samej propozycji (drugi komputer, stary model) mówi „Plan zmienił się…” zamiast „już zrobione” – nic nie jest zapisywane. Poprawka: `planAfter(...).filter((b) => b.id !== r.takes?.id)` + test z buforem w planie bazowym.
 - **CI końcowe (N1, T2968):** „Bloki przy komputerze jednym ciągiem” pisze tylko prowadzący po ustaleniu (≥ 3 min od startu aplikacji) – blok, który kończy się w pierwszych ~3 min po starcie, dostaje zwykłe „Dalej?” zamiast ciągu. Zgodne z regułą prowadzącego; do decyzji, czy tak ma zostać.
 
-### 1.38.1 – „Też w szablonie” (A1, D640) i energia z minionych bloków (B1, D641–D646)
+### 1.38.1 – „Zapisz na stałe w <źródło>” (A1, D640, D649) i energia z minionych bloków (B1, D641–D646)
 
 Decyzje użytkownika z 29.11 (nie „przyjęte bez pytania”). Testy kolejności okien i paska – tylko CI na Windows.
 
-#### 1.38.1-A.1 „Dziś”: „Też w szablonie” przy niezaczętym bloku szablonu
+#### 1.38.1-A.1 „Dziś”: „Zapisz na stałe w szablonie” przy niezaczętym bloku szablonu
 - [ ] Odebrane
-- **Jak sprawdzić:** okienko kosztu bloku z szablonu → „+” → „Też w szablonie „X””.
-- **Oczekiwany efekt:** dymek „Zapisano koszt w szablonie „X” od dziś · Cofnij”, przycisk wyłączony; jutro w „Tygodniu” nowy koszt, wczoraj bez zmian; w „Szablonach” bez nowej wersji.
-- **Nie przechodzi, gdy:** przycisk przy bloku własnym, serii albo sesji; zmiana dnia minionego; nowa wersja szablonu.
+- **Jak sprawdzić:** okienko kosztu bloku z szablonu → „+” → „Zapisz na stałe w szablonie „X””.
+- **Oczekiwany efekt:** dymek „Zapisano koszt na stałe w szablonie „X” od dziś · Cofnij”, przycisk wyłączony; jutro w „Tygodniu” nowy koszt, wczoraj bez zmian; w „Szablonach” bez nowej wersji.
+- **Nie przechodzi, gdy:** przycisk szablonu przy bloku własnym, serii albo sesji; zmiana dnia minionego; nowa wersja szablonu.
 
-#### 1.38.1-A.2 „Cofnij” po „Też w szablonie”
+#### 1.38.1-A.2 „Cofnij” po „Zapisz na stałe w szablonie”
 - [ ] Odebrane
 - **Jak sprawdzić:** „Cofnij” w dymku albo Ctrl+Z.
 - **Oczekiwany efekt:** jutro wraca dawny koszt.
 - **Nie przechodzi, gdy:** brak powrotu.
 
-#### 1.38.1-A.3 „Tydzień”: „Też w szablonie” za 3 dni
+#### 1.38.1-A.3 „Tydzień”: „Zapisz na stałe w szablonie” za 3 dni
 - [ ] Odebrane
-- **Jak sprawdzić:** blok szablonu za 3 dni w „Tygodniu” → zmiana kosztu → „Też w szablonie”.
+- **Jak sprawdzić:** blok szablonu za 3 dni w „Tygodniu” → zmiana kosztu → „Zapisz na stałe w szablonie”.
 - **Oczekiwany efekt:** dymek „od DD.MM”, dni wcześniejsze bez zmian; w „Szablonach” notka „Koszt bloku – do DD.MM: …; od DD.MM: …”. Zmiana kosztu w „Szablonach” (okienko albo grupa „Koszt…”, też na tę samą liczbę) usuwa notkę.
 - **Nie przechodzi, gdy:** zmiana dni przed tym dniem; notka zostaje.
 
-#### 1.38.1-A.4 Drugie „Też w szablonie” następnego dnia
+#### 1.38.1-A.4 Drugie „Zapisz na stałe w szablonie” następnego dnia
 - [ ] Odebrane
-- **Jak sprawdzić:** następnego dnia „Też w szablonie” z inną liczbą.
+- **Jak sprawdzić:** następnego dnia „Zapisz na stałe w szablonie” z inną liczbą.
 - **Oczekiwany efekt:** dni od pierwszego kliknięcia do wczoraj z kosztem pierwszego, od dziś – nowy.
 - **Nie przechodzi, gdy:** zmiana tych dni.
 
-#### 1.38.1-A.5 „Jak podkategoria”, potem „Też w szablonie”
+#### 1.38.1-A.5 „Jak podkategoria”, potem „Zapisz na stałe w szablonie”
 - [ ] Odebrane
-- **Jak sprawdzić:** w okienku kosztu „Jak podkategoria”, potem „Też w szablonie”.
+- **Jak sprawdzić:** w okienku kosztu „Jak podkategoria”, potem „Zapisz na stałe w szablonie”.
 - **Oczekiwany efekt:** blok w szablonie bez własnego kosztu.
 - **Nie przechodzi, gdy:** dawny koszt zostaje.
 
 #### 1.38.1-A.6 „Przelicz koszty ×2” na szablonie z progiem
 - [ ] Odebrane
-- **Jak sprawdzić:** „Przelicz koszty ×2” na szablonie z progiem kosztu; potem „Cofnij” przeliczenia; osobno „Też w szablonie” po przeliczeniu i „Cofnij”.
-- **Oczekiwany efekt:** oba koszty przeliczone; „Cofnij” przeliczenia wraca do obu. Po kliknięciu „Też w szablonie” po przeliczeniu „Cofnij” zostawia ten blok (komunikat o pominiętych).
+- **Jak sprawdzić:** „Przelicz koszty ×2” na szablonie z progiem kosztu; potem „Cofnij” przeliczenia; osobno „Zapisz na stałe w szablonie” po przeliczeniu i „Cofnij”.
+- **Oczekiwany efekt:** oba koszty przeliczone; „Cofnij” przeliczenia wraca do obu. Po kliknięciu „Zapisz na stałe w szablonie” po przeliczeniu „Cofnij” zostawia ten blok (komunikat o pominiętych).
 - **Nie przechodzi, gdy:** próg znika; „Cofnij” nadpisuje kliknięcie.
 
 #### 1.38.1-A.7 Zawijanie przycisków okienka kosztu
@@ -3945,6 +3949,30 @@ Decyzje użytkownika z 29.11 (nie „przyjęte bez pytania”). Testy kolejnośc
 - **Jak sprawdzić:** podkategoria z kosztem −100 i długa nazwa szablonu, okienko kosztu.
 - **Oczekiwany efekt:** „Jak podkategoria (−100·−100·−100·−100)” i długa nazwa szablonu zawinięte w ramce.
 - **Nie przechodzi, gdy:** tekst poza ramką.
+
+#### 1.38.1-A.8 „Zapisz na stałe w podkategorii / wariancie”
+- [ ] Odebrane
+- **Jak sprawdzić:** blok własny (bez szablonu) z własnym kosztem – okienko kosztu → „Zapisz na stałe w podkategorii „X””; osobno blok z wariantem → „… w wariancie „X””.
+- **Oczekiwany efekt:** dymek „Zapisano na stałe w podkategorii „X” od dziś · Cofnij”; w Ustawieniach → Kategorie nowy koszt od dziś; inne bloki tej podkategorii od teraz z nim, wczoraj bez zmian; „Cofnij” przywraca.
+- **Nie przechodzi, gdy:** zmiana dni minionych; zapis do podkategorii przy bloku z wariantem; brak „Cofnij”.
+
+#### 1.38.1-A.9 „Zapisz na stałe w rutynie”
+- [ ] Odebrane
+- **Jak sprawdzić:** blok rodzaju „rutyna” z rutyną – okienko kosztu → zmiana → „Zapisz na stałe w rutynie „X””.
+- **Oczekiwany efekt:** w „Rutynach” nowy koszt rutyny; zaczęty blok liczy go od teraz; energia wczoraj bez zmian; „Cofnij” przywraca.
+- **Nie przechodzi, gdy:** zmiana energii albo przebiegów dni minionych.
+
+#### 1.38.1-A.10 „Zapisz długość na stałe w szablonie”
+- [ ] Odebrane
+- **Jak sprawdzić:** blok szablonu w „Dziś”, panel → zmień „Długość” (albo krawędź na osi) → pod „Długość” „Zapisz długość na stałe w szablonie „X””; drugi raz: wpisz liczbę i kliknij przycisk bez Enter.
+- **Oczekiwany efekt:** dymek „Zapisano długość na stałe w szablonie „X” od dziś · Cofnij”, przycisk znika; jutro w „Tygodniu” nowa długość, wczoraj bez zmian; zapisana jest liczba wpisana przed kliknięciem; w „Szablonach” notka „Długość bloku – do DD.MM: …”; „Cofnij” przywraca.
+- **Nie przechodzi, gdy:** przycisk bez zmiany długości albo po skróceniu wariantem dnia; w szablonie poprzednia liczba; zmiana dni minionych.
+
+#### 1.38.1-A.11 Wystąpienie serii bez przycisku źródła
+- [ ] Odebrane
+- **Jak sprawdzić:** okienko kosztu wystąpienia serii.
+- **Oczekiwany efekt:** bez przycisku „Zapisz na stałe…” (seria ma swoje pytanie o zakres).
+- **Nie przechodzi, gdy:** przycisk źródła.
 
 #### 1.38.1-B.1 „Dziś” bez check-inu: minione bloki liczą się z planu
 - [ ] Odebrane

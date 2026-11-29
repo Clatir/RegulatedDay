@@ -8,7 +8,7 @@
 import type { RawRecord } from '../api'
 import { paths } from '../data/paths'
 import { ANALYSIS_CATEGORY } from './categories'
-import { costsFromOf, planBlock, sourceVersionKey, templateFrom, type LectureSeries, type PlanBlock, type Template, type TemplateVersion } from './plan'
+import { costsFromOf, durationFromOf, planBlock, sourceVersionKey, templateFrom, withoutDeadSplits, type LectureSeries, type PlanBlock, type Template, type TemplateVersion } from './plan'
 import { RD_SCHEMA, type CategoryMeta, type GeneralSettings, type Person } from './rd'
 import { moveSessions, movedTemplates } from './sessionMigration'
 import { DEFAULT_SETTINGS, type DayTypeId, type RulesSettings, type SettingsChange } from './settings'
@@ -80,9 +80,12 @@ export function templateJson(t: Template, before?: RawRecord | null): RawRecord 
     const blocks = [
       ...v.blocks.map((b) => {
         const raw = rawBlocks.find((x) => x.id === b.id)
-        const out = { ...(raw ?? {}), ...b } as Record<string, unknown>
-        // D640: the cost from a date this version read and the model no longer has (given up, or one cost again) goes; one it cannot read stays.
-        if (!b.costsFrom && costsFromOf(out.costsFrom, b.categoryId, b.variantId)) delete out.costsFrom
+        // D640, D649 (T3025): a split left dead (changed by another way) is never written; a live one stays as it is.
+        const live = withoutDeadSplits(b)
+        const out = { ...(raw ?? {}), ...live } as Record<string, unknown>
+        // The cost or length from a date this version read and the model no longer has (given up, one value again, dead) goes; one it cannot read stays.
+        if (!live.costsFrom && costsFromOf(out.costsFrom, b.categoryId, b.variantId)) delete out.costsFrom
+        if (!live.durationFrom && durationFromOf(out.durationFrom)) delete out.durationFrom
         return withStepsJson(out, b.steps, raw?.steps)
       }),
       ...unreadable

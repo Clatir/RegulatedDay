@@ -48,7 +48,9 @@ import { removeSeries } from '../series/seriesActions'
 import { seriesFirst } from '../series/seriesScope'
 import { occurrenceRuleText } from '../series/seriesForm'
 import { saveTileCosts } from '../plan/costSave'
-import { tileTemplate } from '../plan/templateCost'
+import { tileSource } from '../plan/costSourceSave'
+import { LengthSourceButton } from '../plan/CostSourceButton'
+import { afterPanelSave, notePanelSave, saveTemplateDuration, templateLengthOf, type PanelSave } from '../plan/templateCost'
 import { blockName, type Names } from '../plan/blockView'
 import { dayAxis } from '../plan/dayItems'
 import { menuCtxOf, type MenuState } from '../plan/groupMenu'
@@ -167,6 +169,19 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     else group.release()
   }
   const plan = model.ctx.plan
+  /** D649: the panel's last change of its block on its way – the length's button writes after it. */
+  const panelSave = useRef<PanelSave | null>(null)
+  /** D649 (T3026): the button of the panel's length – a block of a template whose length on this day is not the template's then. */
+  const lengthSourceOf = (b: PlanBlock) => {
+    const t = templateLengthOf(templates, b, date, model.snapshot.blocks.find((x) => x.id === b.id))
+    if (!t) return undefined
+    // The field the click leaves saves first; the length is read in the turn of the template's save (D649 przegląd 1).
+    const save = async () => {
+      commitActiveField()
+      return afterPanelSave(panelSave, b.id, () => saveTemplateDuration(t, { today }))
+    }
+    return <LengthSourceButton name={t.name} save={save} />
+  }
   // D461: the new block not saved yet lives in the window's state (it stays when the exchange for it is not answered, A6-17); one
   // whose block the plan already has is saved – the day shows it as the block it is.
   const stored = useUi((s) => s.blockDraft)
@@ -784,8 +799,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               // N20's hint of the tile at the cause, N3's proposal in it (T2961): the same proposal and action as the side panel's line.
               reserveAction={(id, cause) => <RegenHereHint model={model} names={names} past={date < today} dayKey={dayKey} id={id} cause={cause} />}
               onCosts={(id, costs, ask) => saveTileCosts({ date, blockId: id, names, ofSeries: plan.find((x) => x.id === id)?.origin === 'series' }, costs, { ask })}
-              // D640: a block of a template – „Też w szablonie „X”” in its window (the version that makes this day, from this day on).
-              costTemplate={(id) => tileTemplate(templates, plan.find((x) => x.id === id), date, today)}
+              // D640, D649: the source of a block's cost – „Zapisz na stałe w <źródło>” in its window (the nearest by D512; a template – the version of this day, from it on).
+              costSource={(id) => tileSource(plan.find((x) => x.id === id), date, today, { templates, routines, rd })}
               rename={rename}
               markers={axis.markers}
               energy={axis.energy}
@@ -904,11 +919,13 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             plan={plan}
             names={names}
             computers={view.computers}
-            onChange={(patch) => changeBlock(block, patch, draft != null)}
+            onChange={(patch) => notePanelSave(panelSave, block.id, changeBlock(block, patch, draft != null)) as Promise<SaveAnswer>}
             // N6 (T2933): a block begun (running, paused, over) has no hint of its length from the history.
             begun={started}
             // D3, D8, D563 P10: what the side panel says of the day stands in the panel of the block, which replaces it – the warnings and a routine waiting.
             dayNotes={<BlockDayNotes model={model} names={names} today={today} onShow={closePanel} openId={block.id} />}
+            // D649: a block of a template whose length on this day is not the template's – „Zapisz długość na stałe w szablonie „X””.
+            lengthSource={draft || date < today ? undefined : lengthSourceOf(block)}
             // „Zamknij” leaves a new block – saved as it stands, a bare click of the axis untouched thrown away (D461, T1045); Esc
             // throws away only an untouched one whose save has not started, any other it leaves as „Zamknij” does (T1080).
             onClose={closePanel}

@@ -203,3 +203,12 @@ describe('próbki czasu – koniec podany przez Ciebie', () => {
     expect(timeSamples({ ...s.contextAt(at), now: at, asWritten: true }, s.stateAt(at, { asWritten: true }))).toEqual([])
   })
 })
+
+describe('D649 przegląd 1, uwaga 5: długość bloku szablonu od daty', () => {
+  it('propozycja czasu z długości bloku w dniu przeglądu (45 do 05.12, 60 potem – z 45)', () => {
+    const t: Template = { id: 't', name: 'Zwykły', dayType: 'zwykly', weekdays: [], archived: false, versions: [{ from: '2026-01-01', budgetMin: null, maxMin: null, blocks: [{ ...planBlock({ id: 'x', categoryId: 'analiza', startMin: 480, durationMin: 60 }), durationFrom: { steps: [{ until: '2026-12-05', durationMin: 45 }], after: 60 } }] }] }
+    const s = (realMin: number) => ({ category: 'analiza', plannedMin: 60, realMin })
+    const [p] = timeProposals([s(72), s(72), s(72), s(72), s(72)], [t], '2026-11-20')
+    expect(p!.blocks).toEqual([{ template: 't', block: 'x', fromMin: 45, toMin: 55 }])
+  })
+})

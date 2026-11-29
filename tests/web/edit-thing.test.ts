@@ -32,7 +32,15 @@ vi.mock('@renderer/features/plan/editScope', async (orig) => {
   const m = await orig<typeof import('@renderer/features/plan/editScope')>()
   return { ...m, begunToday: vi.fn(m.begunToday) }
 })
-vi.mock('@renderer/features/settings/settingsStore', async (orig) => ({ ...(await orig<typeof import('@renderer/features/settings/settingsStore')>()), saveSettingsFrom: vi.fn(async () => true) }))
+vi.mock('@renderer/features/settings/settingsStore', async (orig) => {
+  const saveSettingsFrom = vi.fn(async (..._a: unknown[]) => true)
+  // `saveVariants` writes through the outcome (D649): it answers what the mocked `saveSettingsFrom` does.
+  const saveSettingsFromOutcome = vi.fn(async (...a: unknown[]) => {
+    const ok = await saveSettingsFrom(...a)
+    return { saved: ok, snapshot: ok }
+  })
+  return { ...(await orig<typeof import('@renderer/features/settings/settingsStore')>()), saveSettingsFrom, saveSettingsFromOutcome }
+})
 vi.mock('@renderer/features/settings/calendarEdits', async (orig) => ({ ...(await orig<typeof import('@renderer/features/settings/calendarEdits')>()), saveCalendars: vi.fn(async () => ({ out: [{ status: 'applied' }], entry: null })) }))
 
 const TODAY = '2026-11-18'
