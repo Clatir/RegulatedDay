@@ -120,6 +120,19 @@ describe('„Zastosuj” dziś – plik i fakty jednym krokiem (D547)', () => {
     expect(useUi.getState().toasts.map((t) => t.text).join(' ')).toContain('nie wszystkie logi dnia')
   })
 
+  it('N23 (T2849): „Cofnij” w dwóch próbach – pierwsza cofa dzień, ale proces główny mówi „nie cofnięto” (`notUndone`), druga nic nie zapisuje – „Cofnięto” stosu z obu', async () => {
+    const s = stub()
+    await applyToDays(training, [THU], 'fill', { hours: 'plan', past: 'done' }, AT)
+    const orig = s.rd.undoTemplateDays!
+    s.rd.undoTemplateDays = vi.fn(async (...a: Parameters<NonNullable<RdApi['undoTemplateDays']>>) => ({ ...(await orig(...a)), notUndone: [THU] })) as RdApi['undoTemplateDays']
+    await expect(line().undo()).rejects.toBeInstanceOf(UndoNotDone)
+    s.rd.undoTemplateDays = orig
+    // The day stands as the first try left it (taken back): nothing to write – „changed since”, said; the first try took a day back.
+    const second = (await line().undo()) as { text?: string; done?: unknown }
+    expect(second.text).toBe('1 dzień zmieniony od tego czasu – został')
+    expect(typeof second.done).toBe('symbol')
+  })
+
   it('„Cofnij” odmówione przy ocenie – nic nie cofnięte, linia zostaje', async () => {
     const s = stub({ judged: { ok: false, why: 'tych zdarzeń nie ma już w logu dnia' } })
     await applyToDays(training, [THU], 'fill', { hours: 'plan', past: 'done' }, AT)

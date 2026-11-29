@@ -14,7 +14,7 @@ import { paths } from '@shared/data/paths'
 import { Toasts } from '@renderer/components/Toasts'
 import { undoKey } from '@renderer/lib/undoKey'
 import { resetUndoStack, UNDO_KEPT, useUndoStack } from '@renderer/lib/undoStack'
-import { BROKEN_FILE_TEXT, trySaveEdits, useData } from '@renderer/store/data'
+import { BROKEN_FILE_TEXT, saveAnswer, trySaveEdits, trySaveWith, useData, type SendState } from '@renderer/store/data'
 import { closeToast, toast, undoToast, useUi } from '@renderer/store/ui'
 import { undoSettled } from '@renderer/store/undo'
 
@@ -160,5 +160,19 @@ describe('N23 – przegląd, runda 4', () => {
     warn.mockRestore()
     expect(out?.map((o) => o.status)).toEqual(['applied'])
     expect(said().some((t) => t.startsWith('Nie zapisano'))).toBe(false)
+  })
+
+  it('odpowiedź kolejki niepełna (bez wyniku każdego wpisu): null, wynik nieznany („asked”, T670); krok stosu schodzi bez „Cofnięto”', async () => {
+    answer = (list) => list.slice(1).map(() => ({ status: 'applied' }))
+    const state: SendState = { afterSend: false }
+    const out = await trySaveWith(() => [recordEdit(REL, day(), { ...day(), wakeMin: 480 })], state)
+    expect(out).toBeNull()
+    expect(saveAnswer(out, state)).toBe('asked')
+    change({ dayType: 'wolne' }, 'Typ dnia: Wolne')
+    expire()
+    answer = (list) => list.slice(1).map(() => ({ status: 'applied' }))
+    await undo()
+    expect(said().some((t) => t.startsWith('Cofnięto'))).toBe(false)
+    expect(useUndoStack.getState()).toMatchObject({ done: [], undone: [] })
   })
 })
