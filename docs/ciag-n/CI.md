@@ -22,3 +22,8 @@ Linux (unit 22.12/24/26, E2E Xvfb), pomocnik – zielone. Windows – jeden czer
   „Dalej: Raport”), main.log bez błędów (pomocnik wersja 1, pasek confirmed). Test nigdy nie biegł lokalnie (tylko Windows CI).
   Ustal: błąd aplikacji (ciąg nie rusza z prawdziwym pomocnikiem – np. aktywność wejścia, zegar) czy założenie testu.
   **Poprawione (A1, T2968):** założenie testu – ciąg pisze tylko prowadzący, a ten po starcie jest „nieustalony” ≥ 3 min (`Settle`, `folder.check`: `iLead && settled`); blok 1 min kończył się ~1 min po starcie, okno ciągu to 60 s po końcu (T2863) – potem „Dalej?” (zrzut: „Dalej? · Dalej · Przedłuż”). Test czeka na `settled` w obecności (`leaderSettled`), potem zaczyna blok; sprawdzenie bez zmian, `src/` bez zmian.
+
+## Runda 3 – bieg 46265493295 (9b9c4dc2)
+
+- [x] **A1 (N1)** – `tests/e2e/bar-windows.spec.ts:731` › „ciąg przy komputerze…” – l. 769: brak linii „Dalej: Raport” (obie próby), prowadzący już ustalony (13:21:39 → „utworzony dzień” 13:24:42).
+  **Poprawione (A1, T2969):** w odtworzeniu na `DataFolder` ciąg powstaje tylko, gdy wejście z `hover` zamknie przerwę wejścia otwartą po 2 min bez wejścia; bez niego – objaw z CI. Wejście aplikacja czyta z bezczynności systemu (GetLastInputInfo) – na runnerze `SendInput` najpewniej się tam nie liczy. Test mierzy bezczynność po `hover` (adnotacja „wejście” i linia „N1 E2E: bezczynność systemu po SendInput …” w logu CI); gdy system wejścia nie policzył – podstawia bezczynność 0; porażka dokleja log dnia. `src/` bez zmian.
