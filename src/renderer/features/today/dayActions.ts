@@ -261,6 +261,8 @@ export function energyOrderKey(m: EnergyOrderDay): string {
     JSON.stringify(m.ctx.snapshot),
     // The costs of the routines (D512): a cost changed in „Rutyny” changes the blocks' costs, not the plan nor the log.
     JSON.stringify(m.ctx.routineCosts ?? null),
+    // D648: the routines counted in no energy while not begun in the background – a switch in „Rutyny” changes neither the plan nor the log.
+    JSON.stringify(m.ctx.routinesNoEnergy ?? null),
     m.ctx.wakeMin,
     m.ctx.nextWakeMin,
     m.state.bedtime.forecast,

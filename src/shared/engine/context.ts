@@ -7,7 +7,7 @@
 import type { NamingDay } from '../blockName'
 import { daySnapshotOf, isKnown, type AnyEvent, type DaySnapshot } from '../model/events'
 import type { DayFile, LectureSeries, PlanBlock, Template } from '../model/plan'
-import { routineCostsOf, type Routine } from '../model/routines'
+import { routineCostsOf, routinesNoEnergyOf, type Routine } from '../model/routines'
 import { seriesOfBlock, seriesVersionOn, type SeriesPlan } from '../model/series'
 import { settingsLackBody, settingsOn, type SettingsChange } from '../model/settings'
 import { freshSteps } from '../model/steps'
@@ -91,6 +91,8 @@ export function dayContextOf(inp: PlanInputs, src: DaySource, holidays: HolidayL
     events: src.events,
     now: at,
     routineCosts,
+    // D648: the routines not counted in the energy while their blocks are not begun in the background.
+    ...(routinesNoEnergyOf(inp.routines).length ? { routinesNoEnergy: routinesNoEnergyOf(inp.routines) } : {}),
     // Only for a change of the day's settings an older version wrote without the body (T1532): the context goes to the helper process
     // as a copy, and the list of changes is no part of a day otherwise.
     ...(src.events.some(lacksBody) ? { changes: inp.changes } : {}),

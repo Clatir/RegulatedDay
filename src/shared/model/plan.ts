@@ -111,8 +111,17 @@ export interface PlanBlock {
   background: boolean | null
   /** Its own costs instead of the category's (four pools – D520; a file of an older version without the body: T1520). */
   costs: Costs | null
-  /** Its own share of the cost in the background, 0–100 % (null: the setting, 50 % at the start). */
+  /**
+   * Its own share of the cost in the background, 0–100 % (null: the setting) – counted only for a block begun before 1.38.1 (D654); since D650, D651
+   * every block in the background costs whole.
+   */
   bgCostPct: number | null
+  /**
+   * D648: its own „Nie licz do energii” (the window of its tile's cost) – true: not counted in the energy while not begun, in the background or
+   * not; false: counted whatever its routine and subcategory say. Absent / null – as its routine, then its subcategory (only in the background).
+   * Begun, it counts from the facts as any. A version without the field keeps it in the file and counts the block.
+   */
+  noEnergy?: boolean | null
   note: string
   /**
    * Its own name instead of its variant's or category's (a class imported from the PDF of „zjazdy”: „<przedmiot> ·
@@ -474,6 +483,7 @@ export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'):
     movedFrom: isIsoDate(v.movedFrom) ? v.movedFrom : null,
     byVariant: v.byVariant === true,
     alongside: typeof v.alongside === 'string' && v.alongside && v.alongside !== v.id ? v.alongside : null,
+    ...(typeof v.noEnergy === 'boolean' ? { noEnergy: v.noEnergy } : {}),
     // Only a template's session has the field (D511): no block else gets a new field in its file.
     ...withSession(blockSessionFrom(v.session)),
     ...(isDayType(v.byType) ? { byType: v.byType } : {}),

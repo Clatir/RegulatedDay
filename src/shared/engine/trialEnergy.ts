@@ -7,7 +7,8 @@
  * and the events it would write (`computeDay` + `computeEnergy` – the one engine of the day, T2575). A day without its own check-in (one to
  * come, today before it) – from the assumed check-in, as its curve beside the axis and in its column (T903, T2430; `assumed`, T2576). Today the
  * plan's blocks not begun before now count as if they ran by the plan, as the lanes and the strip draw them and the line after a change counts
- * them (D645, D641 – `assumePlan`; `lowestShown`, `lowestEnergyChange`), before the change and with it, at one instant. „Ułóż pod energię” orders
+ * them (D645, D641 – `assumePlan`; `lowestShown`, `lowestEnergyChange`), before the change and with it, at one instant (the flexible blocks planned
+ * in the background at their whole cost on every day – D647, D652). „Ułóż pod energię” orders
  * the day without them (its own count, `energyOrder.ts`).
  */
 import { POOLS, type Costs, type Pool } from '../model/categories'
@@ -80,6 +81,7 @@ export function lowestOf(e: EnergyState): Lowest | null {
  * with the plan's blocks not begun before now assumed (D645 – as the lanes of „Dziś” and the strip of today's column draw it, D641).
  */
 function energyOf(ctx: DayContext, state: DayState, assumed: boolean, moduleOn: boolean): EnergyState {
+  // Today (D645); a day to come counts its blocks planned in the background in the day's energy anyway (D652).
   const assumePlan = ctx.date === logicalDayOf(ctx.now)
   return computeEnergy(assumed ? { ...ctx, events: [...ctx.events, assumedCheckin(ctx, state.grid)] } : ctx, state, { moduleOn, assumePlan })
 }

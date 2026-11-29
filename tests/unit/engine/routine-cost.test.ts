@@ -175,8 +175,8 @@ describe('kopie reguły kosztu z rutyną (D512)', () => {
   it('„Tydzień” i „3 dni”: kafelek bloku z rutyną mówi koszt rutyny, „Jak kategoria” wraca do niego', () => {
     const s = new Scenario({ date: DATE, plan: [withRoutine(m(), 'poranna'), m({ id: 'own', startMin: 11 * 60, costs: ZERO_COSTS, routine: 'poranna' })], routineCosts: { poranna: R } })
     const by = Object.fromEntries(horizonDay(s.contextAt(s.at('04:00')), 'future').blocks.map((b) => [b.id, b.cost]))
-    expect(by.m).toEqual({ costs: R, base: R, baseFrom: 'routine', own: false, edit: true })
-    expect(by.own).toEqual({ costs: ZERO_COSTS, base: R, baseFrom: 'routine', own: true, edit: true })
+    expect(by.m).toEqual({ costs: R, base: R, baseFrom: 'routine', own: false, edit: true, noEnergy: false })
+    expect(by.own).toEqual({ costs: ZERO_COSTS, base: R, baseFrom: 'routine', own: true, edit: true, noEnergy: false })
   })
 
   it('wariant przy rezerwie: najdroższy blok puli liczy koszt rutyny', () => {

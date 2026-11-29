@@ -139,15 +139,16 @@ describe('D641 – minione niezaczęte bloki planu w rysunku energii', () => {
     expect(gone.energy('07:50', { assumePlan: true }).supposed).toBeUndefined()
   })
 
-  it('tło planu jak w prognozie: stały w tle – udział tła (50%), elastyczny w tle – wcale (prognoza go nie stawia); blok obok w grupie – 0', () => {
+  it('tło planu: stały w tle i elastyczny w tle – pełny koszt (D651, D647); blok obok w grupie – 0', () => {
     const W: PlanBlock = { ...block({ id: 'w', cat: 'inne', at: '06:30', min: 60, fixed: true, bg: true, origin: 'user' }), costs: costs(20, 0, 0, 0) }
-    // a −15, w in the background 50% of 60 an hour: −30.
-    expect(headAt(sc([A, W, LATER]).checkin('06:30', FULL), '07:50', '07:30')).toBe(55)
+    // a −15, w in the background whole: −60 (D651).
+    expect(headAt(sc([A, W, LATER]).checkin('06:30', FULL), '07:50', '07:30')).toBe(25)
     const V: PlanBlock = { ...block({ id: 'v', cat: 'inne', at: '06:30', min: 60, bg: true, origin: 'user' }), costs: costs(20, 0, 0, 0) }
-    expect(headAt(sc([A, V, LATER]).checkin('06:30', FULL), '07:50', '07:30')).toBe(85)
-    // The background alone counts its share, but marks nothing as assumed (its front is nothing – the log's free time).
+    // D647: a −15, v whole beside it: 20 an hour × 3 = −60.
+    expect(headAt(sc([A, V, LATER]).checkin('06:30', FULL), '07:50', '07:30')).toBe(25)
+    // The fixed background alone counts whole (D651), but marks nothing as assumed (its front is nothing – the log's free time).
     const alone = sc([W, LATER]).checkin('06:30', FULL)
-    expect(headAt(alone, '07:50', '07:30')).toBe(70)
+    expect(headAt(alone, '07:50', '07:30')).toBe(40)
     expect(alone.energy('07:50', { assumePlan: true }).supposed).toBeUndefined()
     // A group of two: g beside a – behind it, no cost (D476); in front a.
     const G: PlanBlock = { ...block({ id: 'g', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), alongside: 'a', costs: costs(10, 0, 0, 0) }
@@ -172,7 +173,10 @@ describe('D641 – krzywa kolumny i przyjęty check-in', () => {
     // The month's dot (no strip): from the facts.
     expect(columnEnergy(ctx, state, 'today', true)!.supposed).toBeUndefined()
     expect(columnEnergy(ctx, state, 'past', true, true)!.supposed).toBeUndefined()
-    expect(columnEnergy(ctx, state, 'future', true, true)!.supposed).toBeUndefined()
+    // A day to come (seen today at 07:50): nothing of it is past – nothing assumed.
+    const fut = new Scenario({ date: '2026-11-26', plan: [A, B, LATER], wake: '06:30', settings: { transitionBufferMin: 0 } })
+    const futCtx = fut.contextAt(s.at('07:50'))
+    expect(columnEnergy(futCtx, computeDay(futCtx), 'future', true, true)!.supposed).toBeUndefined()
     // Before the check-in: from the assumed one (T2430) – the plan's past too.
     const before = ctxAt(sc(), '07:50')
     const assumed = columnEnergy(before.ctx, before.state, 'today', true, true)!

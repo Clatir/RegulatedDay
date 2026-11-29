@@ -203,6 +203,17 @@ describe('krzywa energii w folderze danych – moduł dnia i kto ją liczy (T914
     expect(m.supposed).toBeUndefined()
   })
 
+  it('dzień przyszły (D647, D652): „3 dni” i miesiąc – jedno liczenie (bloki w tle są w energii dnia), pasek liczy blok w tle', async () => {
+    day(THU, [{ id: 'g', categoryId: 'regeneracja', startMin: 10 * 60, durationMin: 60, fixed: false, origin: 'user', background: true }])
+    const { folder, plans } = await make()
+    const v = await folder.daysView([THU])
+    expect(plans).toEqual([[THU, false]])
+    expect(v.days[0]!.energy!.runs!.find((r) => r.id === 'g')).toMatchObject({ startMin: 10 * 60, endMin: 11 * 60 })
+    plans.length = 0
+    await folder.monthView('2026-11')
+    expect(plans.some(([d]) => d === THU)).toBe(false)
+  })
+
   it('„Agenda” bez krzywych (T954): dni liczone bez nich; przez DataHub – opcja `energy: false`', async () => {
     const { folder, asked } = await make()
     const v = await folder.daysView([THU], undefined, false)

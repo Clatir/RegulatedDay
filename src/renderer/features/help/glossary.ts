@@ -72,7 +72,7 @@ export const GLOSSARY: readonly Term[] = [
   {
     id: 'background',
     title: 'Koszt bloku w tle',
-    text: 'Blok, który biegnie obok innego (w tle), kosztuje energię tylko w części kosztu z pierwszego planu – domyślnie 50%. Każdy blok można ustawić inaczej. Sesja w tle za innym blokiem nic nie kosztuje.',
+    text: 'Blok, który biegnie obok innego (w tle), kosztuje pełny koszt – tak jak na pierwszym planie; koszty bloków biegnących razem się sumują. Blok grupy równoległej za blokiem swojej grupy nic nie kosztuje.',
     keys: 'energia równolegle pierwszy plan'
   },
   {
@@ -107,7 +107,6 @@ export const FIELD_TERMS: Readonly<Record<string, string>> = {
   'field-boundaryBufferMin': 'boundaryBuffer',
   'field-exceptionMaxMin': 'exception',
   'field-exceptionWarnFrom': 'exception',
-  'field-backgroundCostPct': 'background',
   'field-idleThresholdMin': 'idle',
   'field-daytype-maxMin': 'maximum',
   'field-daytype-minRegenMin': 'minRegen',

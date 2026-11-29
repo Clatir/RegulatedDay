@@ -52,10 +52,12 @@ export interface SeriesBlock {
   routine: string | null
   /** Its list „Kroki” (D440): every occurrence starts with none ticked – a tick is its day's (T786). */
   steps: Step[]
+  /** D648: its occurrences' own „Nie licz do energii” (`PlanBlock.noEnergy`); absent / null – as their routine and subcategory. */
+  noEnergy?: boolean | null
 }
 
 /** The fields of `SeriesBlock`: what a change of the series writes and what tells an occurrence changed on its own day. */
-export const SERIES_BLOCK_FIELDS = ['categoryId', 'variantId', 'startMin', 'durationMin', 'fixed', 'background', 'costs', 'bgCostPct', 'note', 'name', 'routine', 'steps'] as const satisfies ReadonlyArray<keyof SeriesBlock>
+export const SERIES_BLOCK_FIELDS = ['categoryId', 'variantId', 'startMin', 'durationMin', 'fixed', 'background', 'costs', 'bgCostPct', 'note', 'name', 'routine', 'steps', 'noEnergy'] as const satisfies ReadonlyArray<keyof SeriesBlock>
 
 export interface SeriesVersion {
   /** The version applies from this date (the first one: the series' start). */
@@ -149,7 +151,8 @@ export function seriesBlockOf(b: Pick<PlanBlock, keyof SeriesBlock> & { startMin
     note: b.note,
     name: b.name,
     routine: b.routine,
-    steps: freshSteps(b.steps)
+    steps: freshSteps(b.steps),
+    ...(typeof b.noEnergy === 'boolean' ? { noEnergy: b.noEnergy } : {})
   }
 }
 

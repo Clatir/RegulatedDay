@@ -51,6 +51,11 @@ export function baseFromOf(categories: Readonly<Record<string, CategoryRules | u
 export type TileCost = BlockCosts & {
   edit: boolean
   /**
+   * D648: a block of the plan not begun – whether it counts in no energy now (its own switch, else its routine's and subcategory's: what the
+   * window's switch shows); absent – no switch (a begun block counts from the facts).
+   */
+  noEnergy?: boolean
+  /**
    * D640: a block of a template's version with live steps of cost from dates – its days do not all cost this: a click of the window („Jak podkategoria”,
    * the number it shows) writes one cost even when it is what the tile says.
    */

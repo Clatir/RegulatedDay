@@ -110,7 +110,7 @@ export function CategoryRow({
           </div>
           <div className="grid grid-cols-2 gap-1.5">
             {FLAGS.map(([k, label]) => (
-              <Toggle key={k} checked={c[k] as boolean} onChange={(v) => save({ categories: { [id]: { [k]: v } } })} label={label} />
+              <Toggle key={k} checked={c[k] === true} onChange={(v) => save({ categories: { [id]: { [k]: v } } })} label={label} />
             ))}
           </div>
           <VariantRows categoryId={id} rules={c} showArchived={showArchived} rows={rows} />

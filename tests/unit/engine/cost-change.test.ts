@@ -85,12 +85,12 @@ describe('zmiana kosztu zaczętego bloku (D501, block.cost)', () => {
     expect(now(s, '10:00')).toEqual({ head: 65 - 4.5, emotions: 65 - 1.5, senses: 65 - 1.5, body: 65 + 3 })
   })
 
-  it('blok w tle: nowy koszt razy jego udział tła (D38 – 50%)', () => {
+  it('blok w tle: nowy koszt w pełni (D650 – udział tła już nie działa)', () => {
     const lecture = block({ id: 'w', cat: 'wyklad', at: '09:00', min: 60, fixed: true, origin: 'lecture' })
     const s = sc([A(), lecture]).checkin('08:00', MID).start('a', '09:00').start('w', '09:00', { bg: true })
     change(s, 'w', '09:30', { head: 4, emotions: 2, senses: 0, body: 1 }).end('a', '10:00').end('w', '10:00')
-    // a 3·1·1·0 an hour in front; w 1·0·1·0 for 30 min, then 4·2·0·1, each at 50%.
-    expect(now(s, '10:00')).toEqual({ head: 65 - 9 - 0.75 - 3, emotions: 65 - 3 - 0 - 1.5, senses: 65 - 3 - 0.75 - 0, body: 65 - 0 - 0 - 0.75 })
+    // a 3·1·1·0 an hour in front; w 1·0·1·0 for 30 min, then 4·2·0·1, each whole.
+    expect(now(s, '10:00')).toEqual({ head: 65 - 9 - 1.5 - 6, emotions: 65 - 3 - 0 - 3, senses: 65 - 3 - 1.5 - 0, body: 65 - 0 - 0 - 1.5 })
   })
 
   it('grupa równoległa: blok w tle grupy nic nie kosztuje także po zmianie, a po przejęciu przodu – nowy koszt (D476)', () => {
