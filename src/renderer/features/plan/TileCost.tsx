@@ -224,7 +224,7 @@ export function TileCost({
   }, [cost.costs.head, cost.costs.emotions, cost.costs.senses, cost.costs.body, cost.own, cost.mixed])
   // D648: „Nie licz do energii” as the window shows it – the intent of a change on its way (null: none) over what the tile says; kept here, not in
   // the row, so the window back after a series' question shows it. Cleared when the tile says something new (unless a save is on its way), when
-  // it is refused, and when the window opens again.
+  // the save ends otherwise than saved (refused, a question – 'asked') or the tile already says it, and when the window opens again.
   const [noEnergyWant, setNoEnergyWant] = useState<boolean | null>(null)
   const noEnergyBusy = useRef(0)
   useEffect(() => {
@@ -235,7 +235,8 @@ export function TileCost({
     setNoEnergyWant(next)
     noEnergyBusy.current++
     try {
-      if ((await onNoEnergy(next, ask.current)) === false) setNoEnergyWant(null)
+      const answer = await onNoEnergy(next, ask.current)
+      if (answer !== true || latest.current.noEnergy === next) setNoEnergyWant(null)
     } catch {
       setNoEnergyWant(null)
     } finally {

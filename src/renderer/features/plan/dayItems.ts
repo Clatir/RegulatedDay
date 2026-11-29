@@ -79,7 +79,8 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
   // D501: the changes of begun blocks' costs, once for the day.
   const changes = costChangesOf(ctx, state.facts)
   // D641, D642: today („Dziś” with its clock, the energy module on) the blocks of the plan not begun whose hour passed are drawn at their plan's place,
-  // where the energy counts them – one rule for both (`supposedOf`); without the module – where the forecast puts them.
+  // where the energy counts them – one rule for both (`supposedOf`); without the module – where the forecast puts them. A day to come needs no option:
+  // its blocks planned in the background count in the day's energy (D652) and none of it is before now.
   const live = today != null && model.date === today && now != null && model.energy.enabled
   const supposed = live ? supposedOf(state) : null
   for (const p of ctx.plan) {
@@ -207,11 +208,9 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
   // D641: today the blocks of the plan not begun before now count as if they ran by the plan – counted once more for the drawing only
   // (`assumePlan`; `model.energy` – the day's energy – stays without them).
   const assumed = today != null && model.date >= today && !model.energy.known && model.energy.enabled
-  // A day to come needs no option: its blocks planned in the background count in the day's energy (D652) and none of it is before now.
-  const drawn = live
   const energy = assumed
-    ? assumedEnergy(ctx, state, true, drawn)
-    : drawn && model.energy.known && model.energy.enabled
+    ? assumedEnergy(ctx, state, true, live)
+    : live && model.energy.known && model.energy.enabled
       ? energyTrack(model.date, g, computeEnergy(ctx, state, { moduleOn: true, assumePlan: true }))
       : energyTrack(model.date, g, model.energy)
   // N20: the block at whose time a pool first goes below the reserve – counted once for the day, from the curve the lanes draw. A block the curve

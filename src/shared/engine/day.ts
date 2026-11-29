@@ -624,7 +624,7 @@ export function computeDay(ctx: DayContext): DayState {
   const settingsAt = (k: number) => settingsAtMinute(snapshot, facts, k)
   const blocks = blockInfos(g, ctx.plan, facts, snapshot.settings, routineCostsIn(ctx), (k) => settingsAt(k).dayType)
   // D648: the routines counted in no energy while not begun in the background (the energy reads it; the day's time does not).
-  markRoutinesNoEnergy(blocks, ctx.routinesNoEnergy)
+  markRoutinesNoEnergy(blocks, ctx.routinesNoEnergy, facts)
   const byId = new Map(blocks.map((b) => [b.id, b]))
   const c: Ctx = {
     g,

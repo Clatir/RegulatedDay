@@ -295,7 +295,7 @@ describe('„Ułóż pod energię” (D369, D374, D377)', () => {
     ])
   })
 
-  it('D648: blok „Nie licz do energii” w przerwie – szacunek kolejności go nie liczy (ani kosztu, ani przełączenia): „Analiza” przed drzemkę, 50 → 59', () => {
+  it('D648: blok „Nie licz do energii” w przerwie – szacunek kolejności go nie liczy (ani kosztu, ani przełączenia, jego minuty nic nie zmieniają): „Analiza” przed drzemkę, 50 → 56', () => {
     // „Inne” 08:00, „Inne” not counted (its own cost 10 an hour) 09:00, a nap 10:00, „Analiza” 11:00 before the class. An estimate that counted the
     // left-out block would see no gain in the order the day really gets.
     const d = day([
@@ -305,12 +305,13 @@ describe('„Ułóż pod energię” (D369, D374, D377)', () => {
       block({ id: 'e', cat: 'analiza', at: '11:00', min: 60 }),
       block({ id: 'w', cat: 'zajecia-zdalne', at: '12:00', min: 370, fixed: true })
     ])
-    expect(d.v?.energy).toEqual({ before: 50, after: 59 })
+    expect(d.v?.energy).toEqual({ before: 50, after: 56 })
     expect(d.v!.changes).toEqual([
       { k: 'start', block: 'e', startMin: lm('10:00') },
       { k: 'start', block: 'r', startMin: lm('11:00') }
     ])
-    expect(lowestWith(d)).toBe(59)
+    // The estimate and the day counted again agree: what the label says is what the day then shows.
+    expect(lowestWith(d)).toBe(56)
   })
 
   it('T609: najlepsze kolejności szacunku liczone ponownie – wygrywa prawdziwie najlepsza (bez przełączenia na stały blok tej samej kategorii)', () => {

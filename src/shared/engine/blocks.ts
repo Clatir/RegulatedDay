@@ -144,7 +144,8 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
       routineCosts: routineCostApplies(settings.categories, p.categoryId) ? routineCostOf(routines, p.routine) : null,
       bgCostPct: p.bgCostPct,
       ...(typeof p.noEnergy === 'boolean' ? { noEnergyOwn: p.noEnergy } : {}),
-      ...((typeof p.noEnergy === 'boolean' ? p.noEnergy : bg && rules.noEnergyInBackground === true) ? { noEnergy: true } : {}),
+      // Only while not begun (by the facts): a begun block counts from them as any – one rule for every reader (energy, „Ułóż”, the swap, variants).
+      ...(facts.blocks.get(p.id)?.startedAt == null && (typeof p.noEnergy === 'boolean' ? p.noEnergy : bg && rules.noEnergyInBackground === true) ? { noEnergy: true } : {}),
       ...(p.routine ? { routine: p.routine } : {}),
       ...(p.origin === 'decompress' ? { decompress: { source: p.sourceId, cost: p.decompress?.cost ?? null, until: p.decompress ? idxOfLogical(grid, p.decompress.untilMin) : null } } : {})
     }
@@ -224,9 +225,9 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
  * D648: the blocks in the background of a routine counted in no energy while not begun (`DayContext.routinesNoEnergy`) – only in a category of
  * the kind „rutyna”, as the routine's cost (`routineCostApplies`). In place.
  */
-export function markRoutinesNoEnergy(blocks: readonly BlockInfo[], ids: readonly string[] | undefined): void {
+export function markRoutinesNoEnergy(blocks: readonly BlockInfo[], ids: readonly string[] | undefined, facts: Pick<DayFacts, 'blocks'>): void {
   if (!ids?.length) return
-  for (const b of blocks) if (b.noEnergyOwn === undefined && b.bg && b.routine != null && b.rules.kind === 'routine' && ids.includes(b.routine)) b.noEnergy = true
+  for (const b of blocks) if (b.noEnergyOwn === undefined && b.bg && b.routine != null && b.rules.kind === 'routine' && ids.includes(b.routine) && facts.blocks.get(b.id)?.startedAt == null) b.noEnergy = true
 }
 
 /** Planned end by the plan's own times (anchors follow their anchor's planned end). */

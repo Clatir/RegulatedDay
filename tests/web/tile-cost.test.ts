@@ -853,6 +853,18 @@ describe('D648: „Nie licz do energii” – osobny wiersz okienka kosztu', () 
     expect(onNoEnergy).toHaveBeenCalledWith('a', true, { scope: 'following' })
   })
 
+  it('zapis zakończony pytaniem (konflikt – „asked”): pole wraca do tego, co mówi kafelek; następny stan kafelka wygrywa', async () => {
+    const onNoEnergy = vi.fn(async () => 'asked' as const)
+    const items = [item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }, { noEnergy: false }))]
+    await mount(items, { onNoEnergy })
+    click(q('block-a-cost')!)
+    await act(async () => void (q('cost-pop-no-energy') as HTMLInputElement).click())
+    expect((q('cost-pop-no-energy') as HTMLInputElement).checked).toBe(false)
+    // The answer of the question came (another computer's state): the tile says it, the window shows it.
+    await act(async () => root!.render(createElement(Timeline, { items: [item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }, { noEnergy: true }))], markers: [], selected: null, onSelect: vi.fn(), onMove: vi.fn(), onCosts: vi.fn(), onNoEnergy, from: 6 * 60, to: 22 * 60 })))
+    expect((q('cost-pop-no-energy') as HTMLInputElement).checked).toBe(true)
+  })
+
   it('blok zaczęty (bez `noEnergy` w koszcie) i oś bez zapisu – bez wiersza', async () => {
     await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }))], { onNoEnergy: vi.fn() })
     click(q('block-a-cost')!)

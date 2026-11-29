@@ -221,9 +221,14 @@ function orderSearch(ctx: DayContext, state: DayState, energy: EnergyState): Ord
     let t = r0
     let cat = gap.before?.block.categoryId ?? null
     for (const p of list) {
-      // D648: a block not begun that counts in no energy – no cost, no switch: its minutes as without it.
-      if (p.block.noEnergy === true) continue
       const a = Math.max(p.from, t)
+      // D648: a block not begun that counts in no energy (`noEnergy` – never on a begun one) – no cost, no switch, its minutes change nothing
+      // (as in the energy): the time before it as free time, then on after it.
+      if (p.block.noEnergy === true) {
+        idle(t, a)
+        t = Math.max(t, Math.min(p.to, r1))
+        continue
+      }
       const b = Math.min(p.to, r1)
       idle(t, a)
       const ch = charge(p.block, cat)

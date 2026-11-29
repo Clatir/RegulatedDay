@@ -293,7 +293,7 @@ export function drawnMoves(ctx: DayContext, state: DayState, plan: readonly Plan
   const g = state.grid
   const typeAt = (k: number) => settingsAtMinute(ctx.snapshot, state.facts, k).dayType
   const blocks = blockInfos(g, plan, state.facts, ctx.snapshot.settings, routineCostsIn(ctx), typeAt)
-  markRoutinesNoEnergy(blocks, ctx.routinesNoEnergy)
+  markRoutinesNoEnergy(blocks, ctx.routinesNoEnergy, state.facts)
   const forecast = shownForecaster(ctx, state)(blocks)
   const placesOf = (s: DayState) => {
     const out = new Map(s.forecast.map((p) => [p.block.id, logicalSpan(g, p.from, p.to)]))

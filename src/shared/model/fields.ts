@@ -28,7 +28,7 @@ export interface NumberField {
   hint?: string
   group: FieldGroup
   /**
-   * D653: a setting nothing reads any more – not on the page, in its index or in the search (Ctrl K); its name stays for the words of the
+   * D653: a setting you no longer change – not on the page, in its index or in the search (Ctrl K); its name stays for the words of the
    * history and of a change planned before (`settingLabelOf`, `plannedChanges`), its value in the file and the schema.
    */
   retired?: true
@@ -146,7 +146,8 @@ export const NUMBER_FIELDS: readonly NumberField[] = [
   { key: 'exceptionMaxMin', scope: 'dated', path: ['exceptionMaxMin'], label: 'Wyjątek granicy – najwięcej', kind: 'duration', range: RANGES.exceptionMaxMin, group: 'boundary' },
   { key: 'exceptionWarnFrom', scope: 'dated', path: ['exceptionWarnFrom'], label: 'Ostrzeżenie od wyjątku nr', kind: 'integer', range: RANGES.exceptionWarnFrom, group: 'boundary', hint: 'Który wyjątek w miesiącu daje ostrzeżenie (jest dalej możliwy).' },
   { key: 'reserve', scope: 'dated', path: ['reserve'], label: 'Rezerwa energii', kind: 'integer', range: RANGES.reserve, group: 'energy' },
-  // D650, D651: every block in the background costs its whole cost – the share is read by nothing (D653: off the page, kept in the file).
+  // D650, D651: every block in the background costs its whole cost – the share is read only for a block begun before 1.38.1 (D654); D653: off the
+  // page, kept in the file.
   { key: 'backgroundCostPct', scope: 'dated', path: ['backgroundCostPct'], label: 'Koszt bloku w tle', kind: 'integer', range: RANGES.backgroundCostPct, unit: '%', group: 'energy', retired: true },
   { key: 'signalEffects.glassesSenses', scope: 'dated', path: ['signalEffects', 'glassesSenses'], label: 'Okulary i zatyczki: bodźce −', kind: 'integer', range: RANGES.signalEffect, group: 'energy' },
   { key: 'signalEffects.rockingAll', scope: 'dated', path: ['signalEffects', 'rockingAll'], label: 'Więcej bujania: głowa, emocje, bodźce −', kind: 'integer', range: RANGES.signalEffect, group: 'energy' },

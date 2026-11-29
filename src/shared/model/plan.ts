@@ -111,7 +111,10 @@ export interface PlanBlock {
   background: boolean | null
   /** Its own costs instead of the category's (four pools – D520; a file of an older version without the body: T1520). */
   costs: Costs | null
-  /** Its own share of the cost in the background, 0–100 % (null: the setting) – no longer counted (D650, D651: every block in the background whole). */
+  /**
+   * Its own share of the cost in the background, 0–100 % (null: the setting) – counted only for a block begun before 1.38.1 (D654); since D650, D651
+   * every block in the background costs whole.
+   */
   bgCostPct: number | null
   /**
    * D648: its own „Nie licz do energii” (the window of its tile's cost) – true: not counted in the energy while not begun, in the background or
