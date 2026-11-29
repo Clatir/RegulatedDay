@@ -66,6 +66,27 @@ describe('undoAddedBlock – odwrotność dodania', () => {
     expect(toasts()).toEqual([])
   })
 
+  it('D640 (runda 2, uwaga 7): kopia bez progów, które kończą się przed nią (`versionCopy`), jest wciąż kopią obowiązującej – znika', async () => {
+    const c5 = { head: 5, emotions: 1, senses: 1, body: 0 }
+    const old = { ...blk('old', { costs: c5 }), costsFrom: { steps: [{ until: '2026-11-10', costs: null }], after: c5 } }
+    const copied = blk('old', { costs: c5 })
+    const before = template([version('2026-01-01', [old])])
+    const after = template([version('2026-01-01', [old]), version(FROM, [copied, blk('new')])])
+    records.set(REL, raw(template([version('2026-01-01', [old]), version(FROM, [copied, blk('new', { name: 'X' })])])))
+    await undoAddedBlock('t1', 'new', added(before, after))
+    expect(stored().versions.map((v) => v.from)).toEqual(['2026-01-01'])
+  })
+
+  it('D640 (runda 3, uwaga 6): wersja niosąca progi, które kończą się przed nią, i tak jest kopią obowiązującej – znika', async () => {
+    const c5 = { head: 5, emotions: 1, senses: 1, body: 0 }
+    const old = { ...blk('old', { costs: c5 }), costsFrom: { steps: [{ until: '2026-11-10', costs: null }], after: c5 } }
+    const before = template([version('2026-01-01', [blk('old', { costs: c5 })])])
+    const after = template([version('2026-01-01', [blk('old', { costs: c5 })]), version(FROM, [old, blk('new')])])
+    records.set(REL, raw(template([version('2026-01-01', [blk('old', { costs: c5 })]), version(FROM, [old, blk('new', { name: 'X' })])])))
+    await undoAddedBlock('t1', 'new', added(before, after))
+    expect(stored().versions.map((v) => v.from)).toEqual(['2026-01-01'])
+  })
+
   it('wersja od FROM była skopiowana z obowiązującej: po zdjęciu bloku jest jej kopią – znika; zmiana innego pola wersji ją zostawia', async () => {
     const before = template([version('2026-01-01', [blk('old')])])
     const after = template([version('2026-01-01', [blk('old')]), version(FROM, [blk('old'), blk('new')])])

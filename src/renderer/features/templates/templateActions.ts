@@ -13,7 +13,7 @@ import { paths } from '@shared/data/paths'
 import { defaultDayType } from '@shared/engine/createDay'
 import { ATTACHMENTS_UNREAD_TEXT, attachmentUndoOf, removalEdits, restoreEdits, sessionAttachmentDates, templateRemovalIds, type AttachmentUndo } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
-import { dayFileFrom, templateFor, templateFrom, withTemplateVersion, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
+import { dayFileFrom, templateFor, templateFrom, versionCopy, withTemplateVersion, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
 import { settingsOn, type SettingsChange } from '@shared/model/settings'
 import { logicalDayOf } from '@shared/time/day'
 import { addDays, weekday } from '@shared/time/zone'
@@ -177,7 +177,8 @@ const bodyOf = (v: TemplateVersion) => ({ blocks: v.blocks, budgetMin: v.budgetM
 
 /** A version nothing needs: empty with nothing in force before it (`before` – the version before it, none), or what the one in force before it is. */
 function needless(v: TemplateVersion, before: TemplateVersion | undefined): boolean {
-  return deepEqual(bodyOf(v), before ? bodyOf(before) : { blocks: [], budgetMin: null, maxMin: null, sessionsMoved: null })
+  // The one before as a copy of it from this date would be (D640: without the steps of cost that end by then – `versionCopy`).
+  return deepEqual(bodyOf(versionCopy(v, v.from)), before ? bodyOf(versionCopy(before, v.from)) : { blocks: [], budgetMin: null, maxMin: null, sessionsMoved: null })
 }
 
 /** The words of a „Cofnij” of the line „Przesunięto N bloków” that came after the template changed or went (D638, N23). */

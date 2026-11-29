@@ -301,7 +301,8 @@ export function moveBetweenDays(fromRaw: Raw | null, toRaw: Raw | null, b: PlanB
  * – `BlockSession.id` – not taken, T1461), a session's place set by a change of type – not its (`byType`).
  */
 function asCopy(b: PlanBlock, id: string): PlanBlock {
-  const { byType: _t, session, ...rest } = b
+  // A copy is a new block: one own cost on all its days (a template's block's steps of cost from dates, D640, stay the original's).
+  const { byType: _t, session, costsFrom: _steps, ...rest } = b
   const own = session ? (({ id: _id, ...field }) => ({ session: field }))(session) : {}
   return { ...rest, ...own, id, origin: 'user', sourceId: null, moves: 0, movedFrom: null, steps: freshSteps(b.steps), byVariant: false }
 }

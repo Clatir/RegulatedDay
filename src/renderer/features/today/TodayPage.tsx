@@ -48,6 +48,7 @@ import { removeSeries } from '../series/seriesActions'
 import { seriesFirst } from '../series/seriesScope'
 import { occurrenceRuleText } from '../series/seriesForm'
 import { saveTileCosts } from '../plan/costSave'
+import { tileTemplate } from '../plan/templateCost'
 import { blockName, type Names } from '../plan/blockView'
 import { dayAxis } from '../plan/dayItems'
 import { menuCtxOf, type MenuState } from '../plan/groupMenu'
@@ -781,6 +782,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               // N20's hint of the tile at the cause, N3's proposal in it (T2961): the same proposal and action as the side panel's line.
               reserveAction={(id, cause) => <RegenHereHint model={model} names={names} past={date < today} dayKey={dayKey} id={id} cause={cause} />}
               onCosts={(id, costs, ask) => saveTileCosts({ date, blockId: id, names, ofSeries: plan.find((x) => x.id === id)?.origin === 'series' }, costs, { ask })}
+              // D640: a block of a template – „Też w szablonie „X”” in its window (the version that makes this day, from this day on).
+              costTemplate={(id) => tileTemplate(templates, plan.find((x) => x.id === id), date, today)}
               rename={rename}
               markers={axis.markers}
               energy={axis.energy}

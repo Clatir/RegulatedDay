@@ -346,6 +346,15 @@ describe('„bez zmian” i bloki, które dzień ma już z szablonu', () => {
     expect(sameVersionBody(byEntry, bySession)).toBe(true)
   })
 
+  it('D640 (runda 2, uwaga 7): wersja i jej kopia od daty – progi kosztu kończące się przed tą datą nie robią różnicy', () => {
+    const c5 = { head: 5, emotions: 1, senses: 1, body: 0 }
+    const withSteps = { ...blk('x', h(9), { origin: 'template', costs: c5 }), costsFrom: { steps: [{ until: '2026-11-10', costs: null }], after: c5 } }
+    const v = { from: '2026-01-01', blocks: [withSteps], budgetMin: null, maxMin: null }
+    expect(sameVersionBody(v, { ...v, from: '2026-11-25', blocks: [blk('x', h(9), { origin: 'template', costs: c5 })] })).toBe(true)
+    // A step that still reaches the copy's days is part of it.
+    expect(sameVersionBody({ ...v, blocks: [{ ...withSteps, costsFrom: { steps: [{ until: '2026-12-01', costs: null }], after: c5 } }] }, { ...v, from: '2026-11-25', blocks: [blk('x', h(9), { origin: 'template', costs: c5 })] })).toBe(false)
+  })
+
   it('dzień dostałby drugi raz tylko bloki, które zostają w nim po zapisie: własne bloki pliku dnia, nie jego bloki tego szablonu ani migawki innego', () => {
     const plan = [ofTpl('x', h(9)), blk('own', h(10)), blk(templateBlockId(DATE, 'inny', 'y'), h(11), { origin: 'template', sourceId: 'y' })]
     const save = (ids: string[]) => templateBlocksOf(blocksToSave(plan, ids, NONE).take, plan, { date: DATE, templateId: TPL, version: null, mode: 'replace', newId: seq })

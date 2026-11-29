@@ -61,3 +61,29 @@ describe('zapis szablonu na jego pliku (A3-04)', () => {
     expect(after.versions['2026-01-01'].blocks.map((b) => b.id).sort()).toEqual(['a', 'x'])
   })
 })
+
+describe('koszt bloku od daty (D640, `costsFrom`)', () => {
+  const C = (head: number) => ({ head, emotions: 1, senses: 1, body: 0 })
+  const raw = (block: Record<string, unknown>) => ({ schema: 1, id: 't', name: 'T', dayType: 'zwykly', weekdays: [], archived: false, versions: { '2026-01-01': { budgetMin: null, maxMin: null, blocks: [{ id: 'a', categoryId: 'inne', startMin: 540, durationMin: 60, fixed: false, origin: 'template', ...block }] } } })
+  const blockOf = (r: unknown) => (r as { versions: Record<string, { blocks: Array<Record<string, unknown>> }> }).versions['2026-01-01']!.blocks[0]!
+
+  it('odczyt i zapis w obie strony: pole zostaje takie samo', () => {
+    const r = raw({ costs: C(5), costsFrom: { steps: [{ until: '2026-11-18', costs: C(3) }], after: C(5) } })
+    const t = templateFrom(r)!
+    expect(t.versions[0]!.blocks[0]!.costsFrom).toEqual({ steps: [{ until: '2026-11-18', costs: C(3) }], after: C(5) })
+    expect(blockOf(templateJson(t, r)).costsFrom).toEqual({ steps: [{ until: '2026-11-18', costs: C(3) }], after: C(5) })
+    expect(templateFrom(templateJson(t, r))).toEqual(t)
+  })
+
+  it('model bez pola (podział zdjęty, jeden koszt) – pole znika z pliku; pole, którego ta wersja nie czyta – zostaje', () => {
+    const r = raw({ costs: C(5), costsFrom: { steps: [{ until: '2026-11-18', costs: C(3) }], after: C(5) } })
+    const t = templateFrom(r)!
+    const { costsFrom: _c, ...plain } = t.versions[0]!.blocks[0]!
+    expect(blockOf(templateJson({ ...t, versions: [{ ...t.versions[0]!, blocks: [plain] }] }, r))).not.toHaveProperty('costsFrom')
+    const odd = raw({ costs: C(5), costsFrom: { since: 'jutro' } })
+    const u = templateFrom(odd)!
+    expect(u.versions[0]!.blocks[0]).not.toHaveProperty('costsFrom')
+    expect(blockOf(templateJson(u, odd)).costsFrom).toEqual({ since: 'jutro' })
+  })
+})
+

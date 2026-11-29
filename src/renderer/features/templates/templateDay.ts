@@ -3,7 +3,7 @@
  * change counted in the turn of its write (a group's change, D528: A6-01 – from the template as it is then, never the render's day).
  */
 import type { PlanInputs } from '@shared/engine/context'
-import { templateVersionOn, type Template, type TemplateVersion } from '@shared/model/plan'
+import { templateVersionOn, versionCopy, type Template, type TemplateVersion } from '@shared/model/plan'
 import { placeLogical } from '@shared/time/day'
 import { addDays, weekday } from '@shared/time/zone'
 import { countDay, type DayModel } from '../../store/day'
@@ -12,7 +12,7 @@ import { axisVersion, previewChanges } from './sessionChoices'
 /** The version of `t` from `from` as it is, or as it would be made (a copy of the one in force then; none – an empty one). */
 export function versionFrom(t: Template, from: string): TemplateVersion {
   const inForce = templateVersionOn(t, from)
-  return t.versions.find((v) => v.from === from) ?? (inForce ? { ...inForce, from } : { from, blocks: [], budgetMin: null, maxMin: null })
+  return t.versions.find((v) => v.from === from) ?? (inForce ? versionCopy(inForce, from) : { from, blocks: [], budgetMin: null, maxMin: null })
 }
 
 /** The day the version is counted on: the first date from `from` with one of the template's weekdays (none – `from`). */

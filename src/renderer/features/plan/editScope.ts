@@ -28,7 +28,7 @@ import { idxOf } from '@shared/engine/grid'
 import type { CategoryRules, Costs } from '@shared/model/categories'
 import { variantHasCosts } from '@shared/model/categories'
 import { countLabel, plDate } from '@shared/format'
-import { dayFileFrom, layerKept, templateVersionOn, type DayFile, type PlanBlock, type Template } from '@shared/model/plan'
+import { costSteps, dayFileFrom, layerKept, templateVersionOn, type DayFile, type PlanBlock, type Template } from '@shared/model/plan'
 import { NO_ROUTINE_COSTS, routineCostApplies, routineCostOf, type RoutineCosts } from '@shared/model/routines'
 import { seriesVersionOn, type SeriesPlan } from '@shared/model/series'
 import type { SettingsChange } from '@shared/model/settings'
@@ -107,13 +107,29 @@ export function countScope(o: {
 }): ScopeCount {
   const until = o.until ?? null
   const hit = (b: Counted) => reaches(b, o.target, o.what, o.categories, o.routineCosts)
+  /** D640: a template's block with steps of cost from dates is reached when the edit reaches any period of it from today to the next version. */
+  const templateHit = (t: Template, v: Template['versions'][number], b: PlanBlock): boolean => {
+    const start = v.from > o.today ? v.from : o.today
+    // To the next version or a later entry of the settings (`until`), whichever comes first.
+    const nextFrom = t.versions.find((x) => x.from > v.from)?.from ?? null
+    const next = nextFrom == null ? until : until == null || nextFrom < until ? nextFrom : until
+    const periods: Array<Costs | null> = []
+    let at = start
+    for (const s of costSteps(b, start)) {
+      if (next != null && at >= next) break
+      periods.push(s.costs)
+      at = s.until
+    }
+    if (next == null || at < next) periods.push(b.costs)
+    return periods.some((costs) => hit({ ...b, costs }))
+  }
   // The templates and the series first: a block of theirs changed for a day is counted with them, once.
   const ofTemplates = new Set<string>()
   let templates = 0
   for (const t of o.templates) {
     if (t.archived) continue
     const ids = new Set<string>()
-    for (const v of versionsInScope(t.versions, templateVersionOn(t, o.today), o.today, until)) for (const b of v.blocks) if (hit(b)) ids.add(b.id)
+    for (const v of versionsInScope(t.versions, templateVersionOn(t, o.today), o.today, until)) for (const b of v.blocks) if (templateHit(t, v, b)) ids.add(b.id)
     templates += ids.size
     for (const id of ids) ofTemplates.add(id)
   }

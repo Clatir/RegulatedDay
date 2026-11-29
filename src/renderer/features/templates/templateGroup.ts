@@ -14,7 +14,7 @@ import { deepEqual } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
 import { ATTACHMENTS_UNREAD_TEXT, restoreEdits, type AttachmentUndo } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
-import { templateFrom, withTemplateVersion, type PlanBlock, type Template } from '@shared/model/plan'
+import { costSteps, templateFrom, withOwnTemplateCosts, withTemplateVersion, type PlanBlock, type Template } from '@shared/model/plan'
 import { editOf, isSaved, rawRecord, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
 import { toast } from '../../store/ui'
 import { groupNone, type GroupDone, type GroupUndone } from '../today/groupActions'
@@ -80,13 +80,20 @@ export async function changeTemplateGroup(t: TemplateGroupTarget, ids: readonly 
     const j = judgeGroup(day, ids.map((id) => toDay.get(id) ?? id), a, '')
     const back = (id: string) => toVersion.get(id) ?? id
     const judged: GroupJudged = { take: j.take.map(back), along: j.along.map(back), same: j.same.map(back), skipped: j.skipped.map((s) => ({ ...s, id: back(s.id) })) }
+    // D640: a cost the sample day shows already is still a change of a block of the version with live steps of cost from dates (one cost on all its days).
+    if (a.k === 'cost') {
+      const split = new Set(v0.blocks.filter((b) => costSteps(b, t.from).length > 0).map((b) => b.id))
+      judged.take = [...judged.take, ...judged.same.filter((id) => split.has(id))]
+      judged.same = judged.same.filter((id) => !split.has(id))
+    }
     const take = new Set(judged.take)
     let change: (blocks: readonly PlanBlock[]) => PlanBlock[]
     let pushed = 0
     let removed: Removed[] = []
     if (isFieldAction(a)) {
       const patch = fieldPatch(a)
-      change = (blocks) => blocks.map((b) => (take.has(b.id) ? { ...b, ...patch } : b))
+      // D640: a cost of the group is the block's cost on every day of the version – its steps of cost from dates go (its „Cofnij” brings them back).
+      change = (blocks) => blocks.map((b) => (!take.has(b.id) ? b : 'costs' in patch ? withOwnTemplateCosts({ ...b, ...patch }, patch.costs ?? null) : { ...b, ...patch }))
     } else if (a.k === 'shift') {
       const s = templateShift(day, j.take, a.minutes)
       pushed = s.pushed

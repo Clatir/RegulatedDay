@@ -5,6 +5,7 @@
  * nadal stoi jak po przeliczeniu.
  */
 import { describe, expect, it } from 'vitest'
+import { templateWithCost } from '@shared/engine/templateCost'
 import { COST_SCALE_FACTORS, costScalePlan, costScaleUndo, parseScaleFactor, roundHalfAway, scaleCost, scaleCosts, scaleLabel, type ScaleInput, type ScaleOptions } from '@shared/engine/costScale'
 import type { Costs } from '@shared/model/categories'
 import { planBlock, type Template } from '@shared/model/plan'
@@ -228,3 +229,99 @@ describe('„Cofnij” (D567 p.4)', () => {
   })
 })
 
+describe('progi kosztu od dat bloku szablonu (D640, uwaga 4)', () => {
+  const steps = (until: string, costs: Costs | null) => [{ until, costs }]
+  const withSteps = (b: ReturnType<typeof tplBlock>, until: string, costs: Costs | null) => ({ ...b, costsFrom: { steps: steps(until, costs), after: b.costs } })
+
+  it('przelicza koszt bloku razem z progami (zostają żywe); blok bez własnego kosztu z progiem – sam próg; podgląd ma pozycję progu; „Cofnij” – oba z progami', () => {
+    const t = template([{ from: '2026-11-01', blocks: [withSteps(tplBlock('a', c(2, 1, 0, 0)), '2026-11-25', c(1, 0, 0, 0)), withSteps(tplBlock('b', null), '2026-11-25', c(1, 1, 0, 0))], budgetMin: null, maxMin: null }])
+    const p = costScalePlan(input({ templates: [t] }), { ...ALL, scope: ['templates'] })
+    const v = p.write.templates[0]!.versions.find((x) => x.from === FROM)!
+    expect(v.blocks[0]).toMatchObject({ costs: c(4, 2, 0, 0), costsFrom: { steps: steps('2026-11-25', c(2, 0, 0, 0)), after: c(4, 2, 0, 0) } })
+    expect(v.blocks[1]).toMatchObject({ costs: null, costsFrom: { steps: steps('2026-11-25', c(2, 2, 0, 0)), after: null } })
+    expect(p.items.map((i) => [i.sub, i.until ?? null, i.before, i.after])).toEqual([
+      ['a', null, c(2, 1, 0, 0), c(4, 2, 0, 0)],
+      ['a', '2026-11-25', c(1, 0, 0, 0), c(2, 0, 0, 0)],
+      ['b', '2026-11-25', c(1, 1, 0, 0), c(2, 2, 0, 0)]
+    ])
+    expect(p.items[1]!.name).toContain('(do 24.11)')
+    const r = costScaleUndo({ settings: settings(), routines: [], templates: p.write.templates, series: [], days: [] }, p.items)
+    expect(r.kept).toEqual([])
+    const back = r.write.templates[0]!.versions.find((x) => x.from === FROM)!
+    expect(back.blocks[0]).toMatchObject({ costs: c(2, 1, 0, 0), costsFrom: { steps: steps('2026-11-25', c(1, 0, 0, 0)), after: c(2, 1, 0, 0) } })
+    expect(back.blocks[1]).toMatchObject({ costs: null, costsFrom: { steps: steps('2026-11-25', c(1, 1, 0, 0)), after: null } })
+  })
+
+  it('próg kończący się przed datą przeliczenia nie sięga nowej wersji – bez pozycji; nowa wersja to `versionCopy` (runda 3, uwaga 6) – bez tego progu', () => {
+    const t = template([{ from: '2026-11-01', blocks: [withSteps(tplBlock('a', c(2, 1, 0, 0)), '2026-11-20', c(1, 0, 0, 0))], budgetMin: null, maxMin: null }])
+    const p = costScalePlan(input({ templates: [t] }), { ...ALL, scope: ['templates'] })
+    expect(p.items.map((i) => i.until ?? null)).toEqual([null])
+    const b = p.write.templates[0]!.versions.find((x) => x.from === FROM)!.blocks[0]!
+    expect(b.costs).toEqual(c(4, 2, 0, 0))
+    expect(b).not.toHaveProperty('costsFrom')
+  })
+})
+
+describe('progi a „Cofnij” przeliczenia (D640, runda 2)', () => {
+  const withSteps = (b: ReturnType<typeof tplBlock>, until: string, costs: Costs | null) => ({ ...b, costsFrom: { steps: [{ until, costs }], after: b.costs } })
+  const plan = (b: ReturnType<typeof tplBlock>, opts: ScaleOptions) => costScalePlan(input({ templates: [template([{ from: '2026-11-01', blocks: [b], budgetMin: null, maxMin: null }])] }), { ...opts, scope: ['templates'] })
+  const blockAt = (ts: readonly Template[]) => ts[0]!.versions.find((x) => x.from === FROM)!.blocks[0]!
+  const undoOf = (p: ReturnType<typeof costScalePlan>, templates = p.write.templates) => costScaleUndo({ settings: settings(), routines: [], templates, series: [], days: [] }, p.items)
+
+  it('uwaga 1: „Cofnij” przywraca koszt i progi bloku naraz – próg równy kosztowi po cofnięciu nie znika (4 z progiem 2: ×2 i z powrotem)', () => {
+    const p = plan(withSteps(tplBlock('a', c(4, 0, 0, 0)), '2026-11-25', c(2, 0, 0, 0)), ALL)
+    expect(blockAt(p.write.templates)).toMatchObject({ costs: c(8, 0, 0, 0), costsFrom: { steps: [{ until: '2026-11-25', costs: c(4, 0, 0, 0) }] } })
+    const r = undoOf(p)
+    expect(r.kept).toEqual([])
+    expect(blockAt(r.write.templates)).toMatchObject({ costs: c(4, 0, 0, 0), costsFrom: { steps: [{ until: '2026-11-25', costs: c(2, 0, 0, 0) }], after: c(4, 0, 0, 0) } })
+  })
+
+  it('uwaga 2: zaokrąglenie nie scala ani nie zdejmuje progów (×0,5: 4 i 3 → 2 i 2), „Cofnij” wraca do 4 z progiem 3', () => {
+    const p = plan(withSteps(tplBlock('a', c(4, 0, 0, 0)), '2026-11-25', c(3, 0, 0, 0)), { ...ALL, n: 0.5 })
+    expect(blockAt(p.write.templates)).toMatchObject({ costs: c(2, 0, 0, 0), costsFrom: { steps: [{ until: '2026-11-25', costs: c(2, 0, 0, 0) }], after: c(2, 0, 0, 0) } })
+    expect(blockAt(undoOf(p).write.templates)).toMatchObject({ costs: c(4, 0, 0, 0), costsFrom: { steps: [{ until: '2026-11-25', costs: c(3, 0, 0, 0) }], after: c(4, 0, 0, 0) } })
+  })
+
+  it('koszt bloku zmieniony od przeliczenia – blok zostaje cały (koszt i progi), pozycje w `kept`', () => {
+    const p = plan(withSteps(tplBlock('a', c(4, 0, 0, 0)), '2026-11-25', c(2, 0, 0, 0)), ALL)
+    const t = p.write.templates[0]!
+    const changed = { ...t, versions: t.versions.map((v) => (v.from === FROM ? { ...v, blocks: v.blocks.map((b) => ({ ...b, costs: c(9, 0, 0, 0), costsFrom: { ...b.costsFrom!, after: c(9, 0, 0, 0) } })) } : v)) }
+    const r = undoOf(p, [changed])
+    expect(r.kept).toHaveLength(2)
+    expect(r.write.templates).toEqual([])
+  })
+})
+
+describe('przeliczenie a progi – runda 3 (D640)', () => {
+  const withSteps = (b: ReturnType<typeof tplBlock>, steps: Array<{ until: string; costs: Costs | null }>) => ({ ...b, costsFrom: { steps, after: b.costs } })
+  const version = (from: string, blocks: ReturnType<typeof tplBlock>[]) => ({ from, blocks, budgetMin: null, maxMin: null })
+
+  it('uwaga 1: przeliczenie, potem klik „Też w szablonie” – „Cofnij” zostawia blok cały (`kept`), klik zostaje', () => {
+    const t = template([version('2026-11-01', [withSteps(tplBlock('b', null), [{ until: '2026-11-25', costs: c(1, 1, 0, 0) }])])])
+    const p = costScalePlan(input({ templates: [t] }), { ...ALL, scope: ['templates'] })
+    const clicked = templateWithCost(p.write.templates[0]!, { date: '2026-11-27', blockId: 'b', today: TODAY }, c(9, 0, 0, 0))
+    if (typeof clicked === 'string') throw new Error(clicked)
+    const after = clicked.template.versions.find((x) => x.from === FROM)!.blocks[0]!
+    const r = costScaleUndo({ settings: settings(), routines: [], templates: [clicked.template], series: [], days: [] }, p.items)
+    expect(r.kept.map((i) => i.sub)).toEqual(['b'])
+    expect(r.write.templates).toEqual([])
+    expect(after.costs).toEqual(c(9, 0, 0, 0))
+  })
+
+  it('uwaga 3: próg wersji późniejszej przelicza się tylko, gdy jego okres ma koszt wersji bazowej z tego okresu (ręczny zostaje)', () => {
+    const base = version('2026-11-01', [tplBlock('a', c(2, 0, 0, 0))])
+    const later = version('2026-11-28', [withSteps(tplBlock('a', c(2, 0, 0, 0)), [{ until: '2026-11-30', costs: c(7, 0, 0, 0) }])])
+    const p = costScalePlan(input({ templates: [template([base, later])] }), { ...ALL, scope: ['templates'] })
+    const b = p.write.templates[0]!.versions.find((x) => x.from === '2026-11-28')!.blocks[0]!
+    expect(b.costs).toEqual(c(4, 0, 0, 0))
+    expect(b.costsFrom).toEqual({ steps: [{ until: '2026-11-30', costs: c(7, 0, 0, 0) }], after: c(4, 0, 0, 0) })
+    expect(p.items.filter((i) => i.date === '2026-11-28').map((i) => i.until ?? null)).toEqual([null])
+  })
+
+  it('uwaga 3: próg wersji późniejszej z kosztem bazowej w tym okresie – przeliczony', () => {
+    const base = version('2026-11-01', [withSteps(tplBlock('a', c(2, 0, 0, 0)), [{ until: '2026-11-30', costs: c(1, 0, 0, 0) }])])
+    const later = version('2026-11-28', [withSteps(tplBlock('a', c(2, 0, 0, 0)), [{ until: '2026-11-30', costs: c(1, 0, 0, 0) }])])
+    const p = costScalePlan(input({ templates: [template([base, later])] }), { ...ALL, scope: ['templates'] })
+    expect(p.write.templates[0]!.versions.find((x) => x.from === '2026-11-28')!.blocks[0]!.costsFrom).toEqual({ steps: [{ until: '2026-11-30', costs: c(2, 0, 0, 0) }], after: c(4, 0, 0, 0) })
+  })
+})

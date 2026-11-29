@@ -8,7 +8,7 @@
 import type { RawRecord } from '../api'
 import { paths } from '../data/paths'
 import { ANALYSIS_CATEGORY } from './categories'
-import { planBlock, sourceVersionKey, templateFrom, type LectureSeries, type PlanBlock, type Template, type TemplateVersion } from './plan'
+import { costsFromOf, planBlock, sourceVersionKey, templateFrom, type LectureSeries, type PlanBlock, type Template, type TemplateVersion } from './plan'
 import { RD_SCHEMA, type CategoryMeta, type GeneralSettings, type Person } from './rd'
 import { moveSessions, movedTemplates } from './sessionMigration'
 import { DEFAULT_SETTINGS, type DayTypeId, type RulesSettings, type SettingsChange } from './settings'
@@ -80,7 +80,10 @@ export function templateJson(t: Template, before?: RawRecord | null): RawRecord 
     const blocks = [
       ...v.blocks.map((b) => {
         const raw = rawBlocks.find((x) => x.id === b.id)
-        return withStepsJson({ ...(raw ?? {}), ...b } as Record<string, unknown>, b.steps, raw?.steps)
+        const out = { ...(raw ?? {}), ...b } as Record<string, unknown>
+        // D640: the cost from a date this version read and the model no longer has (given up, or one cost again) goes; one it cannot read stays.
+        if (!b.costsFrom && costsFromOf(out.costsFrom, b.categoryId, b.variantId)) delete out.costsFrom
+        return withStepsJson(out, b.steps, raw?.steps)
       }),
       ...unreadable
     ]

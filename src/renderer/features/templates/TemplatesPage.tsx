@@ -19,7 +19,7 @@ import { durationLabel, logicalClock, plDate, WEEKDAY_SHORT } from '@shared/form
 import { ownerToAdd, type BlockPlace } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
 import { newId } from '@shared/model/ids'
-import { freeWeekday, idAfter, planBlock, templateClashes, templateFrom, templateUnused, withTemplateVersion, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
+import { costSteps, freeWeekday, idAfter, planBlock, templateClashes, templateFrom, templateUnused, withOwnTemplateCosts, withTemplateVersion, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
 import { currentSeries } from '@shared/model/series'
 import { DAY_TYPES, DAY_TYPE_NAMES, RANGES, settingsOn } from '@shared/model/settings'
 import { SERIES_MARK, seriesText } from '@shared/seriesText'
@@ -47,6 +47,7 @@ import { blockName, type Names } from '../plan/blockView'
 import { dayAxis } from '../plan/dayItems'
 import { DEFAULT_NEW_BLOCK_MIN } from '../plan/gridCreate'
 import { Timeline } from '../plan/Timeline'
+import { costsBeforeNote } from '../plan/templateCost'
 import { SeriesEditor, useSeriesNames } from '../series/SeriesEditor'
 import { UnsavedRuleDialog, type RuleGuard } from '../series/UnsavedRuleDialog'
 import { seriesBlockOf } from '../series/seriesForm'
@@ -340,11 +341,18 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   const attachPlace = useMemo<BlockPlace>(() => ({ scope: 'template', templateId: template.id }), [template.id])
   const items = useMemo(() => {
     // A template's list has no ticks: no counter „✓ n/m” on its tiles (D443).
-    const own = axis.items.map((i) => ({ ...i, id: byPlanId.get(i.id) ?? i.id, dim: !byPlanId.has(i.id), steps: undefined, movable: i.movable === true && byPlanId.has(i.id), cost: i.cost && { ...i.cost, edit: byPlanId.has(i.id) } }))
     const blocks = new Map(version.blocks.map((b) => [b.id, b]))
+    // D640: a block with live steps of cost from dates – its days do not all cost what the tile says (`mixed`: a click of the window writes one cost).
+    const mixed = (dayId: string) => {
+      const b = blocks.get(byPlanId.get(dayId) ?? '')
+      return b != null && costSteps(b, from).length > 0
+    }
+    const own = axis.items.map((i) => ({ ...i, id: byPlanId.get(i.id) ?? i.id, dim: !byPlanId.has(i.id), steps: undefined, movable: i.movable === true && byPlanId.has(i.id), cost: i.cost && { ...i.cost, edit: byPlanId.has(i.id), ...(mixed(i.id) ? { mixed: true as const } : {}) } }))
     return withAttachCounts(own, (id) => blocks.get(id) ?? null, attachPlace, attachments)
-  }, [axis, byPlanId, version.blocks, attachPlace, attachments])
+  }, [axis, byPlanId, version.blocks, attachPlace, attachments, from])
   const block = version.blocks.find((b) => b.id === selected) ?? null
+  // D640: the cost of the version's days before a date inside it – to the start of the next version (the shown version's days only).
+  const costNote = block ? costsBeforeNote(block, from, template.versions.find((v) => v.from > from)?.from ?? null) : null
   const shownStart = block ? items.find((i) => i.id === block.id)?.startMin : undefined
   const forecastStart = block && shownStart != null ? templateStartAt(model, block, shownStart) : undefined
   // D527, D528: the selection of many blocks of the version (Ctrl+click, Shift+click, Shift+arrows, Ctrl+A, the menu of the right button – without the
@@ -379,7 +387,9 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   /** A block of the version changed; answers what became of the save (the panel's note puts back what it shows only when it was refused – also when the template is gone: nothing was written; a question keeps it). */
   const patchBlock = (id: string, patch: Partial<PlanBlock>): Promise<SaveAnswer> => {
     const state: SendState = { afterSend: false }
-    return tryUpdateRecord(rel, changed((t) => withVersion(t, (v) => ({ blocks: v.blocks.map((x) => (x.id === id ? { ...x, ...patch } : x)) }))), state).then((out) => storedAnswer(out, state))
+    // D640: the block's own cost changed here is its cost on every day of the version – its cost from a date („Też w szablonie”) goes.
+    const patched = (x: PlanBlock): PlanBlock => ('costs' in patch ? withOwnTemplateCosts({ ...x, ...patch }, patch.costs ?? null) : { ...x, ...patch })
+    return tryUpdateRecord(rel, changed((t) => withVersion(t, (v) => ({ blocks: v.blocks.map((x) => (x.id === id ? patched(x) : x)) }))), state).then((out) => storedAnswer(out, state))
   }
   // N9: F2 on the one selected block or a double click on a tile's name – its name in place, the same save as the panel's „Nazwa” (the version from the date shown); only the template's own blocks.
   const rename = useTileRename({
@@ -595,6 +605,12 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
           sessions={settings.sessions}
           place={attachPlace}
           focusName={fresh === block.id}
+          // D640: the cost of the version's days before a date inside it („Też w szablonie” in a day's window) – said, not edited here.
+          dayNotes={costNote && (
+            <p className="text-[12px] text-muted" data-testid="template-cost-before">
+              {costNote}
+            </p>
+          )}
           // A2: „o godzinie” after „po bloku” starts where the axis of the sample day puts the block (its forecast) – in the template's
           // hours (`templateStartAt`: the axis keeps the day's wake of a week the sessions start earlier, UX1 T1979).
           forecastStart={forecastStart}
