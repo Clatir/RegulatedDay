@@ -130,6 +130,8 @@ test('zjazdy z PDF: podgląd z poprawkami, zapis wybranych dni, pytanie o analiz
       await showMonthOf(page, s1)
       await expect(page.getByTestId(`day-${s1}`)).toContainText('zjazd stacjonarny')
       await expect(page.getByTestId(`day-${s2}`)).toContainText('zjazd zdalny')
+      // A week later may be past the grid of the month shown (s1 and s2 in its last row, e.g. 5–6.12 in November's): its month.
+      await showMonthOf(page, s3)
       await expect(page.getByTestId(`day-${s3}`)).not.toContainText('zjazd')
       await shot(page, 'zjazdy-03-kalendarz')
       await expect

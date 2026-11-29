@@ -302,10 +302,18 @@ describe('„Najtańsza zamiana” w oknie (N22)', () => {
     expect(q('cheapest-swap-text')!.textContent).toBe(LINE)
     expect((q('cheapest-swap-apply') as HTMLButtonElement).disabled).toBe(false)
     // Five minutes on (another step of the clock – another key): before the search, the day's last swap, „Zamień” waiting.
+    // The put-off search (T2635) held by a fake timer: on a slow runner a real setTimeout(0) may fire inside the act, before
+    // the check of the waiting „Zamień” (CI PR #113, Node 24).
     const later = model({ at: '07:35' })
-    await act(async () => root!.render(createElement(SidePanel, sideProps(later))))
-    expect(q('cheapest-swap-text')!.textContent).toBe(LINE)
-    expect((q('cheapest-swap-apply') as HTMLButtonElement).disabled).toBe(true)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await act(async () => root!.render(createElement(SidePanel, sideProps(later))))
+      expect(q('cheapest-swap-text')!.textContent).toBe(LINE)
+      expect((q('cheapest-swap-apply') as HTMLButtonElement).disabled).toBe(true)
+      await act(async () => void vi.runAllTimers())
+    } finally {
+      vi.useRealTimers()
+    }
     await settle(later)
     expect((q('cheapest-swap-apply') as HTMLButtonElement).disabled).toBe(false)
     // Another day: nothing of this one's.
