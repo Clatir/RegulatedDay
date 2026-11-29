@@ -6,7 +6,7 @@
  * („3.01” – the nearest such date) are parsed by @shared/format.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { clock, durationLabel, logicalClock, parseDate, parseDuration, parseInteger, parseLogicalTime, plDate, type Parsed } from '@shared/format'
+import { clock, durationLabel, logicalClock, DATE_EXAMPLES, parseDate, parseDuration, parseInteger, parseLogicalTime, plDate, type Parsed } from '@shared/format'
 import { parseField } from '@shared/model/fields'
 import { nextDayNote, parseEnd } from '@shared/blockEnd'
 import { refusalToast } from '../store/ui'
@@ -293,8 +293,9 @@ export function ClockField(p: Omit<CommitFieldProps<number>, 'parse' | 'format'>
 }
 
 /** A date: „21.10.2026”, or „3.01” – the nearest such date from `today` on. */
-export function DateField({ today, past, ...p }: Omit<CommitFieldProps<string>, 'parse' | 'format'> & { today: string; past?: boolean }) {
-  return <CommitField {...p} parse={(t) => parseDate(t, today, { past })} format={plDate} placeholder={p.placeholder ?? 'np. 21.10.2026 albo 3.01'} />
+/** `past` – a date without its year goes back from today; `back` – a weekday word too (the export of past days; D660, T3045). */
+export function DateField({ today, past, back, ...p }: Omit<CommitFieldProps<string>, 'parse' | 'format'> & { today: string; past?: boolean; back?: boolean }) {
+  return <CommitField {...p} parse={(t) => parseDate(t, today, { past, back })} format={plDate} placeholder={p.placeholder ?? DATE_EXAMPLES} />
 }
 
 /** A text (a name, a note): saved on leaving the field or Enter, Esc throws the edit away; trimmed, at most `max` characters. */

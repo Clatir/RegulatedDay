@@ -6,7 +6,8 @@
  * tests share it.
  */
 import { MAX_BLOCK_MIN } from './model/plan'
-import { PL_ZONE, weekday } from './time/zone'
+import { PL_ZONE, addDays, isIsoDate, weekday } from './time/zone'
+import { WEEKDAY_WORDS } from './weekdayWords'
 
 /** No-break space: a number never breaks between its thousands. */
 export const NBSP = ' '
@@ -144,31 +145,71 @@ export function isoDay(y: number, mo: number, d: number): string | null {
 /** A year outside 1000–9999 is no year of a date (four digits were typed or not): the message says it, not „Nie ma takiego dnia.”. */
 const yearRefusal = (y: number): Parsed<never> | null => (y < 1000 || y > 9999 ? refuse('Rok musi być między 1000 a 9999.') : null)
 
+/** The examples every refusal of a date gives (D660): the forms are listed in one place. */
+export const DATE_EXAMPLES = 'np. 21.10.2026, 2110, jutro, pt albo +3'
+
+/** What a date counted from today answers while there is no today yet (the view has not loaded). */
+const NO_TODAY = 'Dzisiejsza data nie jest jeszcze znana.'
+
+/** The most days „+N” / „-N” may count (D660). */
+const MAX_DAYS_OFFSET = 999
+
 /**
- * A date typed (spec „Czas i długość”, D565 P24 – the same in every field of a date): „21.10.2026”, with dots, dashes, slashes or
+ * A date typed (spec „Czas i długość”, D565 P24, D660 – the same in every field of a date): „21.10.2026”, with dots, dashes, slashes or
  * spaces (`21-10-2026`, `21/10/2026`), one-digit day or month, eight digits `21102026`, `2026-10-21`, or without its year – „3.01”
  * is the nearest such date from `today` on (today included: a plan for today is typed as today), 29.02 the nearest leap year's (T392);
- * with `past` the nearest one up to today (a range of past days, e.g. the CSV export).
+ * with `past` the nearest one up to today (a range of past days, e.g. the CSV export). Digits only are always a date (never an hour):
+ * four „2111” = 21.11 (DDMM, as „21.11”), three „311” = 3.11 (D + MM only, „131” is no day – no guessing 13.1), six „211126” =
+ * 21.11.2026 (DDMMRR, the year 20RR). Words: „dziś”, „jutro”, „pojutrze”, a weekday („pt” – the nearest from tomorrow on, with
+ * `back` the last one before today – only the export asks for it, a card of an event wants „pt” ahead even with `past`), „+3” – in three days, „-3” – three days ago, „+0” today, up to 999 days.
  */
-export function parseDate(text: string, today: string, o: { past?: boolean } = {}): Parsed<string> {
+export function parseDate(text: string, today: string, o: { past?: boolean; back?: boolean } = {}): Parsed<string> {
   const t = text.trim()
-  if (!t) return refuse('Wpisz datę, np. 21.10.2026 albo 3.01.')
-  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t)
+  if (!t) return refuse(`Wpisz datę, ${DATE_EXAMPLES}.`)
+  const word = t.toLowerCase()
+  const wd = WEEKDAY_WORDS.get(word)
+  const counted = /^[-+−]\d+$/.test(t)
+  // The words of days and „+N” count from today: no (ISO) today yet – the view has not loaded – is no answer, not a wrong date.
+  if ((wd != null || counted || ['dziś', 'dzis', 'jutro', 'pojutrze'].includes(word)) && !isIsoDate(today)) return refuse(NO_TODAY)
+  if (word === 'dziś' || word === 'dzis') return ok(today)
+  if (word === 'jutro') return ok(addDays(today, 1))
+  if (word === 'pojutrze') return ok(addDays(today, 2))
+  if (wd != null) {
+    // From tomorrow on – or, with `back`, the last such day before today: today itself is neither (T856).
+    const diff = (wd - weekday(today) + 7) % 7
+    return ok(addDays(today, o.back ? (diff ? diff - 7 : -7) : diff || 7))
+  }
+  let m: (string | undefined)[] | null = /^([-+−])(\d+)$/.exec(t)
+  if (m) {
+    const n = Number(m[2])
+    if (n > MAX_DAYS_OFFSET) return refuse(`Najwyżej ${MAX_DAYS_OFFSET} dni od dziś.`)
+    return ok(addDays(today, m[1] === '+' ? n : -n))
+  }
+  m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t)
   if (m) return yearRefusal(Number(m[1])) ?? (isoDay(Number(m[1]), Number(m[2]), Number(m[3])) ? ok(isoDay(Number(m[1]), Number(m[2]), Number(m[3]))!) : refuse('Nie ma takiego dnia.'))
-  m = /^(\d{2})(\d{2})(\d{4})$/.exec(t) ?? /^(\d{1,2})[./ -](\d{1,2})(?:[./ -](\d{4}))?\.?$/.exec(t)
-  if (!m) return refuse('Nie rozumiem tej daty – wpisz np. 21.10.2026 albo 3.01.')
+  // Digits only: 8 = DDMMRRRR, 6 = DDMMRR (year 20RR), 4 = DDMM, 3 = D + MM (the only split of three, D660).
+  const six = /^(\d{2})(\d{2})(\d{2})$/.exec(t)
+  m =
+    /^(\d{2})(\d{2})(\d{4})$/.exec(t) ??
+    (six ? [six[0], six[1], six[2], `20${six[3]}`] : null) ??
+    /^(\d{2})(\d{2})$/.exec(t) ??
+    /^(\d)(\d{2})$/.exec(t) ??
+    /^(\d{1,2})[./ -](\d{1,2})(?:[./ -](\d{4}))?\.?$/.exec(t)
+  if (!m) return refuse(`Nie rozumiem tej daty – wpisz ${DATE_EXAMPLES}.`)
   const d = Number(m[1])
   const mo = Number(m[2])
-  if (m[3]) {
-    const bad = yearRefusal(Number(m[3]))
+  const year = m[3]
+  if (year) {
+    const bad = yearRefusal(Number(year))
     if (bad) return bad
-    const day = isoDay(Number(m[3]), mo, d)
+    const day = isoDay(Number(year), mo, d)
     return day ? ok(day) : refuse('Nie ma takiego dnia.')
   }
   // Without the year: the nearest such day from today on – or, for a date of the past (an export), back from today.
-  const year = Number(today.slice(0, 4))
+  if (!isIsoDate(today)) return refuse(NO_TODAY)
+  const thisYear = Number(today.slice(0, 4))
   for (let i = 0; i <= 8; i++) {
-    const day = isoDay(o.past ? year - i : year + i, mo, d)
+    const day = isoDay(o.past ? thisYear - i : thisYear + i, mo, d)
     if (day && (o.past ? day <= today : day >= today)) return ok(day)
   }
   return refuse('Nie ma takiego dnia.')

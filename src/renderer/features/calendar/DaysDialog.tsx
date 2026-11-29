@@ -16,9 +16,15 @@ import { MONTH_NAMES, MonthGrid, monthOf, shiftMonth } from './MonthGrid'
 /** The most days a range typed may have when the caller gives no `max`: a range of centuries is never built (ten years). */
 const TYPED_MAX = 3660
 
-/** A field of a date: eight digits become the date (DD.MM.RRRR) as soon as they are typed; a text that is no date is marked. */
-function DmyField({ label, value, today, onChange, testId }: { label: string; value: string; today: string; onChange: (v: string) => void; testId: string }) {
-  const bad = isBadDmy(value, today)
+/** Digits only and fewer than eight: on the way to eight while typing, so no date yet – the date they mean (D660: 3, 4, 6 digits) comes when the field is left. */
+const isPendingDigits = (s: string): boolean => /^\d{1,7}$/.test(s.trim())
+
+/**
+ * A field of a date: eight digits become the date (DD.MM.RRRR) as soon as they are typed; a text that is no date is marked – also digits
+ * typed so far (the same for every prefix, no blinking); leaving the field (or Enter) takes 3, 4 and 6 digits as the date they name.
+ */
+function DmyField({ label, value, today, onChange, onDone, testId }: { label: string; value: string; today: string; onChange: (v: string) => void; onDone: (enter: boolean) => void; testId: string }) {
+  const bad = isPendingDigits(value) || isBadDmy(value, today)
   return (
     <label className="flex items-center gap-2 text-[12.5px]">
       <span className="text-muted">{label}</span>
@@ -27,10 +33,13 @@ function DmyField({ label, value, today, onChange, testId }: { label: string; va
         value={value}
         placeholder="DD.MM.RRRR"
         inputMode="numeric"
-        maxLength={10}
+        // „poniedziałek” (12) is the longest word of a day the field takes (D660).
+        maxLength={12}
         aria-label={label}
         aria-invalid={bad}
         onChange={(e) => onChange(typedDmy(e.target.value))}
+        onBlur={() => onDone(false)}
+        onKeyDown={(e) => e.key === 'Enter' && onDone(true)}
         data-testid={testId}
       />
     </label>
@@ -106,34 +115,45 @@ export function DaysDialog({
     setSel(new Set(days))
     onChange?.(listOf(days))
   }
-  /** The fields typed: both dates – the range, only „Od” – that day; the month shows the first one. */
-  const typed = (f: string, t: string) => {
-    setFrom(f)
-    setTo(t)
-    const a = parseDmy(f, today)
-    const b = parseDmy(t, today)
-    setTooLong(false)
+  /** The date that a field of digits only names (3, 4 or 6 digits, D660) as DD.MM.RRRR; any other text as it stands. */
+  const settled = (s: string) => {
+    const d = isPendingDigits(s) ? parseDmy(s, today) : null
+    return d ? dmy(d) : s
+  }
+  const notYet = (s: string) => isPendingDigits(s) || isBadDmy(s, today)
+  /**
+   * The days the fields name: both dates – the range, only „Od” – that day; none for an empty „Od” or a field that is no date (digits typed
+   * so far included, D660), and `tooLong` for a range over the limit. Pure – the button reads it for digits that wait, `typed` for what it chooses.
+   */
+  const rangeOf = (f: string, t: string): { days: string[]; tooLong: boolean } => {
     // Nothing in „Od”, or a field that is no date: nothing chosen – the old selection would stay behind fields that do not show it (the grid, the
     // count and the caller's own state – the copy's warning – would go on with days no field names).
-    if (!f.trim() || isBadDmy(f, today) || isBadDmy(t, today)) return chosen([])
-    if (!a) return
+    if (!f.trim() || notYet(f) || notYet(t)) return { days: [], tooLong: false }
+    const a = parseDmy(f, today)!
+    const b = parseDmy(t, today)
     // Counted before the days are listed (without the day `skip`): a range of centuries is never built.
     const limit = max ?? TYPED_MAX
     const span = Math.abs(Date.parse(b ?? a) - Date.parse(a)) / 86_400_000 + 1
     const [x, y] = a <= (b ?? a) ? [a, b ?? a] : [b ?? a, a]
-    if (span - [...skipped].filter((d) => d >= x && d <= y).length > limit) {
-      setTooLong(true)
-      return chosen([])
-    }
+    if (span - [...skipped].filter((d) => d >= x && d <= y).length > limit) return { days: [], tooLong: true }
     const range = daysFromTo(a, b ?? a)
     // Whole weeks (N16): the range grows to its Mondays and Sundays – the longest it may be is counted again then, in weeks (T2955).
     const days = weeks ? listOf(wholeWeeks(range)) : range
-    if (weeks && new Set(days.map((d) => wholeWeeks([d])[0]!)).size > Math.floor(limit / 7)) {
-      setTooLong(true)
-      return chosen([])
-    }
-    chosen(days)
-    if (days.length) setMonth(monthOf(days[0]!))
+    if (weeks && new Set(days.map((d) => wholeWeeks([d])[0]!)).size > Math.floor(limit / 7)) return { days: [], tooLong: true }
+    return { days, tooLong: false }
+  }
+  /** The fields typed: what they name is chosen; the month shows the first day (not when `moveMonth` is off – a field left by a press on the grid must not turn the month under it). */
+  const typed = (f: string, t: string, moveMonth = true) => {
+    setFrom(f)
+    setTo(t)
+    const r = rangeOf(f, t)
+    setTooLong(r.tooLong)
+    chosen(r.days)
+    if (moveMonth && r.days.length) setMonth(monthOf(r.days[0]!))
+  }
+  /** A field left or Enter with digits that wait: they become DD.MM.RRRR and the selection follows – only then, so a grid pick (not a range) stays when nothing waits. */
+  const leave = (moveMonth: boolean) => {
+    if ([from, to].some(isPendingDigits)) typed(settled(from), settled(to), moveMonth)
   }
   /** The grid picked: the fields show the first and the last day. */
   const picked = (got: Set<string>, ctrl = false) => {
@@ -146,6 +166,10 @@ export function DaysDialog({
     setTo(list.length > 1 ? dmy(list[list.length - 1]!) : '')
   }
   const list = listOf(sel)
+  // Digits that wait in a field (D660) already count for the button: it takes what they name and settles the fields when pressed (the first press is not lost).
+  const waiting = [from, to].some(isPendingDigits)
+  const settledRange = waiting ? rangeOf(settled(from), settled(to)) : null
+  const toPick = settledRange ? listOf(settledRange.days) : list
   const past = list.filter(isPast ?? ((d) => d < today)).length
   const weekCount = new Set(list.map((d) => wholeWeeks([d])[0]!)).size
   const chosenText = weeks
@@ -168,17 +192,17 @@ export function DaysDialog({
             <button type="button" className="btn" onClick={onClose}>
               Anuluj
             </button>
-            <button type="button" className="btn btn-accent" disabled={!list.length || busy || tooLong || isBadDmy(from, today) || isBadDmy(to, today)} onClick={() => onPick(list)} data-testid={okTestId ?? `${testId}-ok`}>
+            <button type="button" className="btn btn-accent" disabled={!toPick.length || busy || (settledRange ? settledRange.tooLong : tooLong) || isBadDmy(settled(from), today) || isBadDmy(settled(to), today)} onClick={() => (leave(false), onPick(toPick))} data-testid={okTestId ?? `${testId}-ok`}>
               {verb}
-              {list.length ? ` (${list.length})` : ''}
+              {toPick.length ? ` (${toPick.length})` : ''}
             </button>
           </>
         )
       }
     >
       <div className="flex flex-wrap items-center gap-3">
-        <DmyField label="Od" value={from} today={today} onChange={(v) => typed(v, to)} testId={`${testId}-from`} />
-        <DmyField label="Do" value={to} today={today} onChange={(v) => typed(from, v)} testId={`${testId}-to`} />
+        <DmyField label="Od" value={from} today={today} onChange={(v) => typed(v, to)} onDone={leave} testId={`${testId}-from`} />
+        <DmyField label="Do" value={to} today={today} onChange={(v) => typed(from, v)} onDone={leave} testId={`${testId}-to`} />
         <span className="flex-1" />
         <button type="button" className="btn" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Poprzedni miesiąc">
           ‹

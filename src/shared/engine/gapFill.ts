@@ -14,7 +14,7 @@ import { logicalMinuteOf } from '../time/day'
 import { blockInfos } from './blocks'
 import { replanned } from './context'
 import { routineCostsIn, settingsAtMinute, shownWholeForecaster, type DayContext, type DayState } from './day'
-import type { Placed } from './forecast'
+import type { Forecast, Placed } from './forecast'
 import { atOf, idxOfLogical } from './grid'
 import { ownMinuteIdx } from './pushApart'
 
@@ -166,6 +166,31 @@ export interface GapLaying {
 }
 
 /**
+ * The day's plan with `more` put in, as a try of the gaps has it: `laying` given – the day's plan without its buffers and `more`, with the
+ * buffers laid again (`replanned`); else the day's plan and `more`.
+ */
+export function planWithPut(ctx: DayContext, more: readonly PlanBlock[], laying?: GapLaying): readonly PlanBlock[] {
+  return laying ? replanned(ctx, [...(ctx.basePlan ?? ctx.plan), ...more], laying.changes, laying.file) : [...ctx.plan, ...more]
+}
+
+/** The forecast the gaps are looked for in (`shownWholeForecaster`) of a plan of the day – its foreground and background placed. */
+function shownOfPlan(ctx: DayContext, state: DayState): (plan: readonly PlanBlock[]) => Forecast {
+  const g = state.grid
+  const typeAt = (k: number) => settingsAtMinute(ctx.snapshot, state.facts, k).dayType
+  const forecastOf = shownWholeForecaster(ctx, state)
+  return (plan) => forecastOf(blockInfos(g, plan, state.facts, ctx.snapshot.settings, routineCostsIn(ctx), typeAt))
+}
+
+/**
+ * The free gaps of the day as „Rozłóż w luki” looks through them (D624: `gapBounds`, `dayGaps` of the forecast of the plan as `laying` lays
+ * it), in order – D659 tries each of them on its own (`fillDayGaps` with `within`).
+ */
+export function freeGaps(ctx: DayContext, state: DayState, laying?: GapLaying): Gap[] {
+  const bounds = gapBounds(ctx, state)
+  return dayGaps(shownOfPlan(ctx, state)(planWithPut(ctx, [], laying)).placed, bounds.from, bounds.to)
+}
+
+/**
  * „Rozłóż w luki” on the day of `ctx` / `state` (D624): `cases` in their order into the gaps of the day's forecast (`gapBounds`,
  * `dayGaps`), first-fit (`fillGaps`). A sprawa stands at a start only where the forecast with it (and with the ones put before it) shows
  * it at that start and shows every other block where it was – a later start the forecast gives it (the transition buffer) is tried
@@ -173,21 +198,22 @@ export interface GapLaying {
  * (the forecast would order the two by their ids – the result must not depend on a random one), the next point of the grid is. `laying`
  * given: each plan tried is the day's plan without its buffers, the sprawy put and the one tried, with the buffers laid again (`replanned`)
  * – a sprawa whose buffer would move a block does not stand there, and its buffer takes the gap with it. Nothing is pushed apart; the
- * caller writes the blocks returned, as they are.
+ * caller writes the blocks returned, as they are. `within` (D659 – the places of „Zaplanuj…”): only the gaps inside these indices of the
+ * day's grid are looked through (and only inside its bounds).
  */
-export function fillDayGaps(ctx: DayContext, state: DayState, cases: readonly GapCase[], laying?: GapLaying): DayGapFill {
+export function fillDayGaps(ctx: DayContext, state: DayState, cases: readonly GapCase[], laying?: GapLaying, within?: Gap): DayGapFill {
   if (!cases.length) return { placed: [], skipped: [] }
   const g = state.grid
   const lm = (idx: number) => logicalMinuteOf(g.date, atOf(g, idx))
   const typeAt = (k: number) => settingsAtMinute(ctx.snapshot, state.facts, k).dayType
   const infosOf = (plan: readonly PlanBlock[]) => blockInfos(g, plan, state.facts, ctx.snapshot.settings, routineCostsIn(ctx), typeAt)
   const forecastOf = shownWholeForecaster(ctx, state)
-  const base = ctx.basePlan ?? ctx.plan
   const put: PlanBlock[] = []
-  const planWith = (more: readonly PlanBlock[]): readonly PlanBlock[] => (laying ? replanned(ctx, [...base, ...put, ...more], laying.changes, laying.file) : [...ctx.plan, ...put, ...more])
+  const planWith = (more: readonly PlanBlock[]): readonly PlanBlock[] => planWithPut(ctx, [...put, ...more], laying)
   let plan = planWith([])
   let shown = forecastOf(infosOf(plan)).placed
-  const bounds = gapBounds(ctx, state)
+  const all = gapBounds(ctx, state)
+  const bounds = within ? { from: Math.max(all.from, within.from), to: Math.min(all.to, within.to) } : all
   const byId = new Map(cases.map((c) => [c.id, c]))
   const taken = new Map<string, PlanBlock>()
   const items = cases.map((c) => ({ id: c.id, lengthMin: c.block(PLAN_MIN).durationMin }))
