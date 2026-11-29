@@ -84,6 +84,7 @@ import { groupBlockMinutes } from '@shared/engine/casesGroup'
 import { GroupLine } from '../../components/GroupLine'
 import { caseTitle } from '../cases/casesLogic'
 import { nextFreeStart } from '../cases/casesUi'
+import { caseFreeStart } from '../cases/gapSlots'
 import { forecastEndOf, panelPlace } from './axisPlace'
 import { planOnAxis } from '../cases/planOnAxis'
 import { useCaseDrag } from '../cases/useCaseDrag'
@@ -279,7 +280,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     if (group) void planGroupDrop(model, today, group, minute, copy)
     else planCaseOne(id, minute, copy)
   }
-  const planCaseNext = (x: CaseItem) => planCaseOne(x.record.id, nextPlace(x.estimateMin))
+  // T3079: the nearest free place on the day without the sprawa's own block of before (as „Zaplanuj…” proposes it).
+  const planCaseNext = (x: CaseItem) => {
+    const start = caseFreeStart(model, today, [x.record], { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, x.estimateMin)
+    // No place counted (T3079): nothing is put on the axis.
+    if (start != null) planCaseOne(x.record.id, start)
+  }
   const { drag: caseDrag, grab: grabCase, started: caseDragStarted } = useCaseDrag(planCaseAt)
   const draggedCase = caseDrag?.target != null ? requests.find((x) => x.id === caseDrag.id) : undefined
   const draggedGroup = caseDrag ? carriedBy(panelSelected.current, caseDrag.id) : null

@@ -19,6 +19,7 @@ import { plDate } from '../../src/shared/format'
 import { paths } from '../../src/shared/data/paths'
 import { dayFileFrom } from '../../src/shared/model/plan'
 import { newRequest, newTask } from '../../src/shared/model/requests'
+import { DEFAULT_SESSIONS } from '../../src/shared/model/settings'
 import { logicalMinuteOf } from '../../src/shared/time/day'
 import { addDays } from '../../src/shared/time/zone'
 import { dataOpen, launch, logicalToday, withMainLog } from './app'
@@ -145,6 +146,65 @@ test('Sprawy: Ctrl+N dodaje zadanie do Skrzynki, lista „Dziś” z sumą; prze
       await page.getByTestId(`block-${again.id}`).click()
       await expect(page.getByTestId('series-unavailable')).toContainText('Blok zadania należy do jednego dnia')
       await expect(page.getByTestId('block-series')).toHaveCount(0)
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('Sprawy: „Zaplanuj…” – oś dnia pod polami (D658): klik w lukę wpisuje godzinę, cień sprawy i rozsunięte bloki; „Postaw na osi” zapisuje to, co oś pokazała', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-cases-axis-'))
+  const { today } = seedAwake(dataDir, [])
+  const tomorrow = addDays(today, 1)
+  const own = (id: string, startMin: number, durationMin: number) => ({ id, categoryId: 'inne', startMin, durationMin, fixed: false, origin: 'user' })
+  // Tomorrow from 6:00: x to 9:00, a gap 9:00–9:30, y 9:30–10:30 and z 10:30–11:30 (flexible – pushed apart), free from 11:30.
+  writeFileSync(
+    join(dataDir, paths.day(tomorrow)),
+    JSON.stringify({ schema: 1, date: tomorrow, dayType: 'zwykly', wakeMin: 6 * 60, sessions: Object.fromEntries(DEFAULT_SESSIONS.map((s) => [s.id, 'no'])), blocks: [own('x', 360, 180), own('y', 570, 60), own('z', 630, 60)] })
+  )
+  putRecord(dataDir, newTask('t1', Date.now(), today, { title: 'Raport', list: 'today', estimateMin: 30 })!)
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await page.setViewportSize({ width: 1400, height: 900 }).catch(() => undefined)
+      await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
+      await page.getByTestId('nav-requests').click()
+      const row = page.getByTestId('cases-today-list').getByTestId('case-row')
+      await expect(row).toHaveCount(1)
+      await row.getByTestId('case-plan-open').click()
+      // Today's axis first, then tomorrow's once the day is typed.
+      await expect(row.getByTestId('plan-axis')).toHaveAttribute('data-date', today, { timeout: 15_000 })
+      await row.getByTestId('case-plan-date').fill(plDate(tomorrow))
+      await row.getByTestId('case-plan-date').press('Enter')
+      const axis = row.getByTestId('plan-axis')
+      await expect(axis).toHaveAttribute('data-date', tomorrow, { timeout: 15_000 })
+      // A click at the gap's left edge: its start goes into the field, the shadow stands there, nothing is pushed.
+      const gap = row.locator('[data-testid="plan-axis-gap"][data-start="540"]')
+      await expect(gap).toHaveAttribute('data-end', '570')
+      await gap.click({ position: { x: 1, y: 6 } })
+      await expect(row.getByTestId('case-plan-start')).toHaveValue('09:00')
+      await expect(row.getByTestId('plan-axis-shadow')).toHaveAttribute('data-start', '540')
+      await expect(row.getByTestId('plan-axis-text')).toHaveText('Stanie 09:00–09:30')
+      // 9:15 typed: y and z are drawn pushed apart, their old places dashed.
+      await row.getByTestId('case-plan-start').fill('9:15')
+      await row.getByTestId('case-plan-start').press('Enter')
+      await expect(row.getByTestId('plan-axis-shadow')).toHaveAttribute('data-start', '555')
+      await expect(row.locator('[data-testid="plan-axis-block"][data-id="y"]')).toHaveAttribute('data-start', '585')
+      await expect(row.locator('[data-testid="plan-axis-block"][data-id="z"]')).toHaveAttribute('data-start', '645')
+      await expect(row.getByTestId('plan-axis-was')).toHaveCount(2)
+      await expect(row.getByTestId('plan-axis-text')).toHaveText('Stanie 09:15–09:45 · przesunie 2 bloki')
+      // „Postaw na osi” writes what the axis showed.
+      await row.getByTestId('case-plan-save').click()
+      const saved = () => blocksOf(dataDir, tomorrow)
+        .map((b) => [b.task ?? b.id, b.startMin])
+        .sort((a, b) => Number(a[1]) - Number(b[1]))
+      await expect.poll(saved, { timeout: 15_000 }).toEqual([
+        ['x', 360],
+        ['t1', 555],
+        ['y', 585],
+        ['z', 645]
+      ])
     })
     expect(errors).toEqual([])
   } finally {
