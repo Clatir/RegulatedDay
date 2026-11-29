@@ -6,6 +6,7 @@ import type { CalibrationPeriod, CostProposal, FeltCounts, ReviewPrompt, TimePro
 import type { Celebration, GameView } from './engine/progress'
 import type { SideB } from './engine/sideB'
 import type { StatsPeriod, StatsResult } from './engine/stats'
+import type { DurationHistory } from './engine/durationHistory'
 import type { GoalsView } from './engine/goals'
 import type { DaysView, WeekView } from './engine/week'
 import type { MonthView } from './engine/calendarViews'
@@ -111,6 +112,7 @@ export const CH = {
   goals: 'rd:goals',
   setGoals: 'rd:setGoals',
   stats: 'rd:stats',
+  durationHistory: 'rd:durationHistory',
   planPushed: 'rd:planPushed',
   planArranged: 'rd:planArranged',
   searchDays: 'rd:searchDays',
@@ -1000,7 +1002,8 @@ export interface RdApi {
    * file (`made` – the file it created, else null): the bar keeps „Przestawiono: <label> · Cofnij” as after a variant (D313).
    */
   planArranged(day: string, label: string, entry: EditEntry, made: RawRecord | null): Promise<void>
-  logEvents(events: EventIn[]): Promise<void>
+  /** The window's events written to the day's log: the ids of those written, in their order (none – a bridge that does not say, as stubs). */
+  logEvents(events: EventIn[]): Promise<string[] | void>
   resolve(id: string, choice: 'mine' | 'theirs'): Promise<void>
   /** The events of every day of a month (kinds asked) – e.g. the exceptions of the boundary this month. */
   monthEvents(month: string, kinds: string[]): Promise<unknown[]>
@@ -1079,6 +1082,8 @@ export interface RdApi {
   calibration(): Promise<CalibrationScreen>
   /** The statistics of the frozen days of a period (D358): energy, estimates, requests by person, boundaries. */
   stats(period: StatsPeriod): Promise<StatsResult>
+  /** „Długość z historii” (N6, D625): the minutes the blocks finished in the last 90 days before today ran, by subcategory. */
+  durationHistory(): Promise<DurationHistory>
   /** The blocks of all days with files, past and coming, for the global search (Ctrl K); read when the palette opens. */
   searchDays(): Promise<SearchCorpus>
   /**

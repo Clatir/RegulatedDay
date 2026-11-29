@@ -53,6 +53,7 @@ import { dayAxis } from '../plan/dayItems'
 import { menuCtxOf, type MenuState } from '../plan/groupMenu'
 import { DEFAULT_NEW_BLOCK_MIN } from '../plan/gridCreate'
 import { useAxisGroup, type AxisTile } from '../plan/useAxisGroup'
+import { SaveAsWindow, type SaveAsOpen } from '../plan/SaveAsDialogs'
 import { renameInfo, useTileRename } from '../plan/tileRename'
 import { judgeBlocks } from '../plan/groupRun'
 import { rememberNewBlockCategory } from '../plan/lastCategory'
@@ -89,6 +90,8 @@ import { DayNumbers, DaySummary } from './DayNumbers'
 import { BlockDayNotes } from './DayNotes'
 import { DayWarnings, dayWarningTexts } from './DayWarnings'
 import { CheapestSwapLine } from './CheapestSwap'
+import { RegenHereHint, RegenHereLine } from './RegenHere'
+import { useReserveKey } from './useProposal'
 import { ExchangeDialog } from './ExchangeDialog'
 import { LateWakeCard } from './LateWakeCard'
 import { MorningPlan } from './MorningPlan'
@@ -134,6 +137,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const date = model.date
   const isToday = date === today
   const names: Names = useMemo(() => ({ rd, settings: model.state.settings, routines, requests }), [rd, model.state.settings, routines, requests])
+  // N3 by N20 (T2961, T2964): the day's key of the proposals once per count – the side panel and the hints of the axis share it.
+  const dayKey = useReserveKey(model, date < today)
   const axis = useMemo(() => dayAxis(model, names, isToday ? now : null, today), [model, names, isToday, now, today])
   // D410: the attachments of the day's blocks – the 📎 on a tile, a drop of files on it, the panel's section.
   const attachments = useData((s) => s.attachments)
@@ -171,7 +176,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const [exchange, setExchange] = useState<{ block: PlanBlock; proposal: ExchangeProposal } | null>(null)
   // The exchange asked for a block of another day is no longer asked.
   useEffect(() => setExchange(null), [date])
-  const [dialog, setDialog] = useState<null | 'type' | 'copy' | { move: PlanBlock } | 'addType'>(null)
+  const [dialog, setDialog] = useState<null | 'type' | 'copy' | { move: PlanBlock } | 'addType' | { save: SaveAsOpen }>(null)
   // D365: the bottom edge of a running block dropped past the boundary – its cost waits for „Potwierdź” or „Anuluj” for 10 s,
   // nothing is written meanwhile; the confirmation is the same click again (`confirm`) to the same instant.
   const [pending, setPending] = useState<{ id: string; to: number; endMin: number; text: string; seq: number } | null>(null)
@@ -316,7 +321,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     ctx: menuCtx,
     stateOf,
     where,
-    judge
+    judge,
+    saveAs: true
   })
   // N9: F2 on the one selected block or a double click on a tile's name – its name in place, saved as the panel's „Nazwa” saves it but for this day alone
   // (a block of a series asks no scope, D430); a block begun outside the plan, or one the axis does not draw, has no field.
@@ -725,6 +731,9 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
         <DayMenu
           items={[
             { label: 'Skopiuj ten dzień do…', onPick: () => setDialog('copy'), testId: 'day-copy' },
+            // N15 (D615): the whole plan of the day as a template's version from a date, or as a new routine.
+            { label: 'Zapisz jako szablon…', onPick: () => setDialog({ save: { kind: 'template', date, ids: null } }), testId: 'day-save-template' },
+            { label: 'Zapisz jako rutynę…', onPick: () => setDialog({ save: { kind: 'routine', date, ids: null } }), testId: 'day-save-routine' },
             ...(isToday && model.state.facts.snapshots.some((s) => s.reason === 'type')
               ? [{ label: `Dodaj bloki typu ${DAY_TYPE_NAMES[currentType].toLowerCase()}…`, onPick: () => setDialog('addType'), testId: 'day-add-type' }]
               : [])
@@ -769,6 +778,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               // D501: the window of the cost on a tile – one path with „3 dni” and „Tydzień” (a block of a series not begun asks its scope as
               // the panel does, once a window; a begun block costs so from now on).
               energyTrial={energyTrial}
+              // N20's hint of the tile at the cause, N3's proposal in it (T2961): the same proposal and action as the side panel's line.
+              reserveAction={(id, cause) => <RegenHereHint model={model} names={names} past={date < today} dayKey={dayKey} id={id} cause={cause} />}
               onCosts={(id, costs, ask) => saveTileCosts({ date, blockId: id, names, ofSeries: plan.find((x) => x.id === id)?.origin === 'series' }, costs, { ask })}
               rename={rename}
               markers={axis.markers}
@@ -889,6 +900,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             names={names}
             computers={view.computers}
             onChange={(patch) => changeBlock(block, patch, draft != null)}
+            // N6 (T2933): a block begun (running, paused, over) has no hint of its length from the history.
+            begun={started}
             // D3, D8, D563 P10: what the side panel says of the day stands in the panel of the block, which replaces it – the warnings and a routine waiting.
             dayNotes={<BlockDayNotes model={model} names={names} today={today} onShow={closePanel} openId={block.id} />}
             // „Zamknij” leaves a new block – saved as it stands, a bare click of the axis untouched thrown away (D461, T1045); Esc
@@ -969,6 +982,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       {dialog === 'type' && <TypeChangeDialog model={model} names={names} isToday={isToday} onClose={() => setDialog(null)} />}
       {dialog === 'addType' && <TypeChangeDialog model={model} names={names} isToday onlyAdd onClose={() => setDialog(null)} />}
       {dialog === 'copy' && <CopyDayDialog model={model} today={today} onClose={() => setDialog(null)} />}
+      {dialog && typeof dialog === 'object' && 'save' in dialog && <SaveAsWindow open={dialog.save} view="today" onClose={() => setDialog(null)} />}
       {dialog && typeof dialog === 'object' && 'move' in dialog && <MoveDialog model={model} block={dialog.move} names={names} today={today} onClose={() => setDialog(null)} />}
       {group.overlay}
     </div>
@@ -981,6 +995,8 @@ export const AXIS_HINT = 'Przeciągnij po osi, żeby dodać blok w tych godzinac
 /** Beside the plan when no block is selected: the warnings, the parked blocks, what the engine says of the day. */
 export function SidePanel({ model, names, routines, past, onSelect, onMove, cases }: { model: DayModel; names: Names; routines: boolean; past: boolean; onSelect: (id: string) => void; onMove: (b: PlanBlock) => void; cases?: ReactNode }) {
   const s = model.state
+  // The day's key once for both proposals by the warning (T2636).
+  const dayKey = useReserveKey(model, past)
   const parked = model.ctx.plan.filter((b) => s.facts.blocks.get(b.id)?.parkedAt != null)
   return (
     <aside className={cx('flex shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-panel p-3 text-[12.5px]', SIDE_PANEL_WIDTH)} data-testid="day-side">
@@ -988,7 +1004,7 @@ export function SidePanel({ model, names, routines, past, onSelect, onMove, case
       {routines && <RoutineCards model={model} names={names} />}
       {cases}
       <DayNumbers model={model} />
-      <DayWarnings warnings={dayWarningTexts(model, past)} swap={<CheapestSwapLine model={model} names={names} past={past} />} />
+      <DayWarnings warnings={dayWarningTexts(model, past)} swap={<CheapestSwapLine model={model} names={names} past={past} dayKey={dayKey} />} regen={<RegenHereLine model={model} names={names} past={past} dayKey={dayKey} />} />
       {parked.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <h4 className="text-[12px] text-muted">Zaparkowane</h4>
