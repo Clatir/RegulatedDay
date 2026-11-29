@@ -76,7 +76,8 @@ test('Tydzień (D356): siedem kolumn, strzałki tygodni, cel miesięczny z post�
       await expect(page.getByTestId(`week-regen-${today}`)).toContainText('min')
       // D563 (P6): the page opens with the current hour on the axis in view, under the sticky heading.
       const hourNow = Math.floor(logicalMinuteOf(today, Date.now()) / 60) * 60
-      if ((await page.getByTestId(`week-hour-${hourNow}`).count()) > 0) {
+      // Only while „teraz” is on the axis: past its last hour (late evening, the axis ends at the latest plan) the page opens at the wake (D563).
+      if ((await page.getByTestId(`week-hour-${hourNow}`).count()) > 0 && (await page.getByTestId(`week-hour-${hourNow + 60}`).count()) > 0) {
         await expect
           .poll(async () => {
             const head = await page.getByTestId('week-head').boundingBox()

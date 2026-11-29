@@ -4060,6 +4060,7 @@ Decyzje użytkownika z 29.11 (nie „przyjęte bez pytania”). Testy kolejnośc
 - **Nie przechodzi, gdy:** zmieniona ocena albo krzywa.
 
 #### Uwagi na później (1.38.1)
+- **„Tydzień” późnym wieczorem (T2886):** gdy „teraz” jest już za ostatnią godziną osi, strona otwiera się przy pobudce, nie przy końcu osi – do decyzji, czy przewijać do końca.
 Nie blokują odbioru.
 - **A1:** pasek „⋯ → Koszt ▸” bez przycisku szablonu; kalibracja kopiuje wersję ręcznie (`{ ...base, from }`) – zakończone progi zostają w pliku bez wpływu na dni; `saveAs.wakeFrameOf` (koszt daty) bez osobnego testu; starsza wersja (≤ 1.38.0) liczy dni bez migawki przed progiem z nowym kosztem (T2976) i z `RULES_VERSION` 22 ustępuje prowadzenia.
 - **B1:** „Przesuń o” uruchomione z „Agendy” albo z paska miesiąca dziś liczy dla bloku zakładanego od miejsca planu, choć te widoki pokazują prognozę (`changeDaysGroup` nie zna widoku); podgląd rozsuwania (`pushPreview`) może pokazać przesunięcie zakładanego bloku z miejsca planu do miejsca z prognozy; kafelek zakładany częściowo „zjedzony” przez fakty może zachodzić na kafelek bloku z logu.
