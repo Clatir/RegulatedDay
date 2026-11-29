@@ -14,7 +14,7 @@
  * real clicks of „⋯”, „Koszt ▸” and its [+] (D585) – the cost unfolds inside the bar, which stays under the other windows; a chain at the
  * computer (N1, D620) – its line „Dalej: … · Cofnij” and a real „Cofnij” – opens none either.
  */
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication } from '@playwright/test'
@@ -53,6 +53,25 @@ function desktopIndex(list: TopWindow[], barHwnd: string): number {
   const overlaps = (x: TopWindow['rect']) => x[0] < r && l < x[2] && x[1] < b && t < x[3]
   const shows = (w: TopWindow) => w.visible && !w.cloaked && w.rect[2] > w.rect[0] && w.rect[3] > w.rect[1]
   return list.findIndex((w) => w.hwnd !== barHwnd && (w.cls === 'Progman' || (w.cls === 'WorkerW' && (w.defView || (shows(w) && overlaps(w.rect))))))
+}
+
+/**
+ * This computer leads and is settled (its presence says so): the leader's tasks – the automatic actions – wait for a settled computer,
+ * at least 3 min after the start and at most 10 min (spec „Kilka komputerów”, `Settle`); the presence is written within 15 s of it.
+ */
+async function leaderSettled(dataDir: string): Promise<void> {
+  const settled = () => {
+    try {
+      const dir = join(dataDir, '.presence')
+      return readdirSync(dir).some((name) => {
+        const p = JSON.parse(readFileSync(join(dir, name), 'utf8')) as { computer?: unknown; seenLeader?: unknown; settled?: unknown }
+        return p.settled === true && typeof p.computer === 'string' && p.seenLeader === p.computer
+      })
+    } catch {
+      return false
+    }
+  }
+  await expect.poll(settled, { message: 'komputer nie ustalił się jako prowadzący', timeout: 11 * 60_000, intervals: [5_000] }).toBe(true)
 }
 
 const logOf = (userData: string, name: 'main' | 'helper') => {
@@ -707,19 +726,21 @@ test('„Koszt ▸” paska pulpitu prawdziwym kliknięciem: rozwinięcie w pask
  * „Bloki przy komputerze jednym ciągiem” (N1, D620): a block at the computer reaching its end while the real cursor moved over the bar
  * (SendInput – input in the last 2 min, no click) ends there and the next one begins by itself; the desktop bar says „Dalej: <nazwa> ·
  * Cofnij” for 10 s, and its „Cofnij” clicked for real brings the first block back – no new window, the bar still under the other windows
- * (D229).
+ * (D229). Only the leader writes the chain, once settled (at least 3 min after the start): the block begins after that.
  */
 test('ciąg przy komputerze na pasku pulpitu: „Dalej: Raport · Cofnij” o końcu bloku, prawdziwe „Cofnij” przywraca blok – bez nowego okna, pasek dalej pod oknami (N1, D620)', async () => {
-  test.setTimeout(180_000)
+  // The settling first (3–10 min), then the block of one minute and its chain.
+  test.setTimeout(15 * 60_000)
   const nowMin = logicalMinuteOf(logicalToday(), Date.now())
   test.skip(nowMin > 28 * 60 - 100, 'blok pracy godzinę później nie mieści się już w dobie logicznej (koniec o 04:00)')
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-desk-chain-'))
-  // The next block at the computer by its own hour a minute from now (a project – no cost after the boundary); work an hour later, so
-  // the block begun now is no last work block (its „Dalej?” would have „Koniec pracy”).
+  // The next block at the computer by its own hour 5 min from now – about when the block begun once settled ends; one due earlier (a
+  // longer settling) begins by the chain as well (a project – no cost after the boundary); work an hour later, so the block begun is no
+  // last work block (its „Dalej?” would have „Koniec pracy”).
   seedAwake(
     dataDir,
     [
-      { id: 'e2e-next', categoryId: 'projekty', name: 'Raport', startMin: nowMin + 1, durationMin: 30, fixed: false, origin: 'user' },
+      { id: 'e2e-next', categoryId: 'projekty', name: 'Raport', startMin: nowMin + 5, durationMin: 30, fixed: false, origin: 'user' },
       { id: 'e2e-later', categoryId: 'inne', startMin: nowMin + 60, durationMin: 30, fixed: false, origin: 'user' }
     ],
     { deskChain: true }
@@ -729,6 +750,8 @@ test('ciąg przy komputerze na pasku pulpitu: „Dalej: Raport · Cofnij” o ko
     await withMainLog(userData, async () => {
       await expect.poll(async () => (await barInfo(app)).visible, { timeout: 30_000 }).toBe(true)
       await expect.poll(() => main.evaluate(async () => (await window.rd.widget()).day), { timeout: 30_000 }).not.toBeNull()
+      // The leader settled (a block ending sooner has its chain's minute over before anyone writes it – „Dalej?” as before, T2863).
+      await leaderSettled(dataDir)
       // A block of one minute begun now: its end comes within the test.
       await main.evaluate(() => window.rd.timer({ a: 'startNew', block: 'e2e-chain', categoryId: 'inne', durationMin: 1 }))
       const page = await viewPage(app, 'bar')

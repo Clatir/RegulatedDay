@@ -17,7 +17,8 @@ Node 22.12 i 26, pomocnik C# – zielone; Windows pominięty (czeka na Linux). W
 
 Linux (unit 22.12/24/26, E2E Xvfb), pomocnik – zielone. Windows – jeden czerwony (2 próby):
 
-- [ ] **A1 (N1)** – `tests/e2e/bar-windows.spec.ts:712` › „ciąg przy komputerze na pasku pulpitu: „Dalej: Raport · Cofnij”
+- [x] **A1 (N1)** – `tests/e2e/bar-windows.spec.ts:712` › „ciąg przy komputerze na pasku pulpitu: „Dalej: Raport · Cofnij”
   o końcu bloku, prawdziwe „Cofnij” przywraca blok…” – l. 746: brak `[data-testid^="bar-line-deskChain:"]` (oczekiwany tekst
   „Dalej: Raport”), main.log bez błędów (pomocnik wersja 1, pasek confirmed). Test nigdy nie biegł lokalnie (tylko Windows CI).
   Ustal: błąd aplikacji (ciąg nie rusza z prawdziwym pomocnikiem – np. aktywność wejścia, zegar) czy założenie testu.
+  **Poprawione (A1, T2968):** założenie testu – ciąg pisze tylko prowadzący, a ten po starcie jest „nieustalony” ≥ 3 min (`Settle`, `folder.check`: `iLead && settled`); blok 1 min kończył się ~1 min po starcie, okno ciągu to 60 s po końcu (T2863) – potem „Dalej?” (zrzut: „Dalej? · Dalej · Przedłuż”). Test czeka na `settled` w obecności (`leaderSettled`), potem zaczyna blok; sprawdzenie bez zmian, `src/` bez zmian.
