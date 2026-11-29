@@ -870,8 +870,9 @@ export function undoFields(raw: Raw | null, date: string, items: readonly Fields
 }
 
 /**
- * The lowest energy of the day from now, as shown (D369: the lowest of the pools to the bedtime); null – unknown (no check-in, off). Today with the
- * plan's blocks not begun before now assumed (D645, T2574 – as the caption of energy live and the lanes count it; `opts.assumePlan` says otherwise).
+ * The lowest energy of the day from now, as shown (D369: the lowest of the pools to the bedtime); null – unknown (no check-in, off). Today as the
+ * drawing counts it – the plan's blocks not begun before now assumed, the flexible ones planned in the background at their whole cost (D645, D647,
+ * T2574 – as the caption of energy live and the lanes count it; `opts.assumePlan` says otherwise).
  */
 export function lowestShown(ctx: DayContext, state: DayState, opts: EnergyOptions): number | null {
   const low = lowestEnergy(computeEnergy(ctx, state, { ...opts, assumePlan: opts.assumePlan ?? ctx.date === logicalDayOf(ctx.now) }))

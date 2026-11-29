@@ -460,3 +460,15 @@ describe('D642 po przeglądzie 3 – upuszczenie, reszta dnia, bufor, D646, pasm
     expect(bands.map((b) => [b.key, b.startMin])).toEqual([[`${TODAY}|s`, lm('08:30')]])
   })
 })
+
+describe('D647 – „Dziś”: rutyna w tle przed check-inem', () => {
+  it('pobudka 06:30, rutyna w tle 06:35–07:30 (5·0·5·5), teraz 07:35: pas głowy 86,25 (nie 100), kafelek na miejscu planu z ramką „zakładany”', () => {
+    const r: PlanBlock = { ...block({ id: 'r', cat: 'rutyny', at: '06:35', min: 55, origin: 'user' }), costs: costs(5, 0, 5, 5) }
+    const s = new Scenario({ date: TODAY, plan: [r, LATER], wake: '06:30', settings: { transitionBufferMin: 0, categories: { rutyny: { startsInBackground: true } } } })
+    const { axis } = axisAt(s, '07:35')
+    expect(axis.energy!.assumed).toBe(true)
+    expect(at(axis.energy!, lm('07:30')).head).toBe(86.25)
+    expect(at(axis.energy!, lm('07:40')).head).toBe(86.25)
+    expect(axis.items.find((i) => i.id === 'r')).toMatchObject({ startMin: lm('06:35'), endMin: lm('07:30'), supposed: true, background: true })
+  })
+})

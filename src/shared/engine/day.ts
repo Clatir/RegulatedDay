@@ -19,7 +19,7 @@ import { worseBoundary, worseFloorOf, type WorsePeriod } from '../model/worseDay
 import { placeLogical } from '../time/day'
 import { addDays, weekday } from '../time/zone'
 import { activityOf, type Activity } from './activity'
-import { blockInfos, isBoundaryWork, plannedSpan, setsWorkEndBlock, type BlockInfo } from './blocks'
+import { blockInfos, isBoundaryWork, markRoutinesNoEnergy, plannedSpan, setsWorkEndBlock, type BlockInfo } from './blocks'
 import { EXPLAIN_END_RULES, explainMinutes, explainsOf, type Explain } from './explain'
 import { OPEN, compareOrder, foldFacts, isPassive, isRunning, orderOf, ranMinutes, sameClick, viewAt, workSince, type DayFacts, type EventOrder, type Segment } from './facts'
 import { forecast, type Forecast, type Placed } from './forecast'
@@ -94,6 +94,8 @@ export interface DayContext {
    * of a routine not begun costs its routine's before its variant's and category's; a begun one – what its start wrote. None – none.
    */
   routineCosts?: RoutineCosts
+  /** D648: the routines whose blocks not begun in the background count in no energy (`routinesNoEnergyOf`); none – none. */
+  routinesNoEnergy?: readonly string[]
   /**
    * Your dated settings' changes (rd.json; `dayContextOf` gives them from `PlanInputs.changes` only to a day that needs them): a change of the
    * day's settings an older version wrote without the body (`day.snapshot`, ≤ 1.26) takes the body from your settings at its instant (T1532).
@@ -621,6 +623,8 @@ export function computeDay(ctx: DayContext): DayState {
   const snapshot = ctx.snapshot
   const settingsAt = (k: number) => settingsAtMinute(snapshot, facts, k)
   const blocks = blockInfos(g, ctx.plan, facts, snapshot.settings, routineCostsIn(ctx), (k) => settingsAt(k).dayType)
+  // D648: the routines counted in no energy while not begun in the background (the energy reads it; the day's time does not).
+  markRoutinesNoEnergy(blocks, ctx.routinesNoEnergy)
   const byId = new Map(blocks.map((b) => [b.id, b]))
   const c: Ctx = {
     g,

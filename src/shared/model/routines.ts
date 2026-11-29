@@ -32,6 +32,8 @@ export interface Routine {
    * routine (the editor writes over the raw record) and counts without it. Absent (a routine made in code) – none.
    */
   costs?: Costs | null
+  /** D648: its blocks not begun in the background count in no energy (until begun); absent – counted. */
+  noEnergy?: boolean
 }
 
 /** A step's time: 1–240 min; a routine has at most 40 steps. */
@@ -61,9 +63,13 @@ export function routineFrom(v: unknown): Routine | null {
     worse: stepsFrom(v.worse),
     archived: v.archived === true,
     // Written before the body (D520, ≤ 1.26): the body of the starting „Rutyny i opieka nad zwierzętami” (T1520).
-    costs: poolCostsFrom(v.costs, startingBody(ROUTINE_CATEGORY))
+    costs: poolCostsFrom(v.costs, startingBody(ROUTINE_CATEGORY)),
+    ...(v.noEnergy === true ? { noEnergy: true } : {})
   }
 }
+
+/** D648: the routines whose blocks not begun in the background count in no energy, by id (`DayContext.routinesNoEnergy`). */
+export const routinesNoEnergyOf = (routines: readonly Routine[]): string[] => routines.filter((r) => r.noEnergy === true).map((r) => r.id)
 
 /**
  * The costs of the routines that have their own (D512), by id – what a block of a routine costs without its own (`DayContext.routineCosts`,

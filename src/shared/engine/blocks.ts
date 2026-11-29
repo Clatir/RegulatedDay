@@ -59,6 +59,14 @@ export interface BlockInfo {
   routineCosts: Costs | null | undefined
   bgCostPct: number | null
   /**
+   * D648: counted in no energy while not begun – its own „Nie licz do energii” (`PlanBlock.noEnergy`, any block: `noEnergyOwn`), else, in the
+   * background, its routine's (`markRoutinesNoEnergy`) or its subcategory's (`noEnergyInBackground`); absent – counted.
+   */
+  noEnergy?: boolean
+  /** D648: its own switch, when the block has one (true / false) – it wins over its routine's and subcategory's. */
+  noEnergyOwn?: boolean
+  routine?: string | null
+  /**
    * A buffer of decompression (D386, T2450): the block it follows (null – begun outside the plan), the cost an hour its length is counted
    * by again after that block's „Przedłuż” and the latest minute (index) it ends by – both null for a buffer you changed (D582: as it is).
    * None – no buffer. Its minutes count to no minimum of regeneration nor reward (T2452).
@@ -105,6 +113,7 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
   const make = (p: PlanBlock, inPlan: boolean): BlockInfo => {
     const rules = rulesOf(p.categoryId)
     const start = p.anchor ? null : p.startMin != null ? idxOfLogical(grid, p.startMin) : null
+    const bg = p.background ?? rules.startsInBackground
     return {
       id: p.id,
       categoryId: p.categoryId,
@@ -112,7 +121,7 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
       rules,
       inPlan,
       fixed: p.fixed,
-      bg: p.background ?? rules.startsInBackground,
+      bg,
       start,
       anchor: p.anchor,
       alongside: null,
@@ -134,6 +143,9 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
       costs: p.costs,
       routineCosts: routineCostApplies(settings.categories, p.categoryId) ? routineCostOf(routines, p.routine) : null,
       bgCostPct: p.bgCostPct,
+      ...(typeof p.noEnergy === 'boolean' ? { noEnergyOwn: p.noEnergy } : {}),
+      ...((typeof p.noEnergy === 'boolean' ? p.noEnergy : bg && rules.noEnergyInBackground === true) ? { noEnergy: true } : {}),
+      ...(p.routine ? { routine: p.routine } : {}),
       ...(p.origin === 'decompress' ? { decompress: { source: p.sourceId, cost: p.decompress?.cost ?? null, until: p.decompress ? idxOfLogical(grid, p.decompress.untilMin) : null } } : {})
     }
   }
@@ -206,6 +218,15 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
   const inForce = last && last.undoneAt == null ? last : null
   markAfterWork(out, byId, inForce?.plan ? new Set(inForce.plan) : null)
   return out
+}
+
+/**
+ * D648: the blocks in the background of a routine counted in no energy while not begun (`DayContext.routinesNoEnergy`) – only in a category of
+ * the kind „rutyna”, as the routine's cost (`routineCostApplies`). In place.
+ */
+export function markRoutinesNoEnergy(blocks: readonly BlockInfo[], ids: readonly string[] | undefined): void {
+  if (!ids?.length) return
+  for (const b of blocks) if (b.noEnergyOwn === undefined && b.bg && b.routine != null && b.rules.kind === 'routine' && ids.includes(b.routine)) b.noEnergy = true
 }
 
 /** Planned end by the plan's own times (anchors follow their anchor's planned end). */

@@ -94,7 +94,7 @@ export interface WakeFrame {
 }
 
 /** What a block of a template is besides its place: the fields a version's block and the snapshot's copy of it share. */
-const shapeOf = (b: PlanBlock) => ({ categoryId: b.categoryId, variantId: b.variantId, durationMin: b.durationMin, fixed: b.fixed, background: b.background, costs: b.costs, bgCostPct: b.bgCostPct, note: b.note, name: b.name, routine: b.routine, anchored: b.anchor != null })
+const shapeOf = (b: PlanBlock) => ({ categoryId: b.categoryId, variantId: b.variantId, durationMin: b.durationMin, fixed: b.fixed, background: b.background, costs: b.costs, bgCostPct: b.bgCostPct, noEnergy: b.noEnergy ?? null, note: b.note, name: b.name, routine: b.routine, anchored: b.anchor != null })
 
 /**
  * The frame of the day `date`: `dayPlan`'s own difference of wakes and, for the template's blocks of the snapshot the day did not change, their hour
@@ -235,7 +235,9 @@ export function templateBlocksOf(
         name: b.name ?? (title?.trim().slice(0, BLOCK_NAME_MAX) || null),
         origin: 'template',
         routine: b.routine,
-        steps: freshSteps(b.steps)
+        steps: freshSteps(b.steps),
+        // D648: its own „Nie licz do energii” goes with it (none – as its routine and subcategory).
+        ...(typeof b.noEnergy === 'boolean' ? { noEnergy: b.noEnergy } : {})
       })
     )
   }

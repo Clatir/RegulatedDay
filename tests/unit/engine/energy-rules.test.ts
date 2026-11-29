@@ -102,31 +102,32 @@ describe('koszty', () => {
     expect(now(s, '09:30')).toEqual({ head: 60.5, emotions: 63.5, senses: 63.5, body: 65 })
   })
 
-  it('blok w tle kosztuje 50% (ustawienie, każdy blok może mieć własny udział)', () => {
+  it('blok w tle kosztuje pełny koszt (D650, D651) – udział tła z ustawienia i z bloku już nie działa', () => {
     const run = (s: Scenario) => s.checkin('08:00', MID).start('a', '09:00').start('w', '09:00', { bg: true }).end('a', '10:00').end('w', '10:00')
     const plan = (w: PlanBlock) => [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 }), w, LATER]
     const lecture = block({ id: 'w', cat: 'wyklad', at: '09:00', min: 60, fixed: true, origin: 'lecture' })
-    expect(now(run(sc(plan(lecture))), '10:00')).toEqual({ head: 54.5, emotions: 62, senses: 60.5, body: 65 })
-    expect(now(run(sc(plan({ ...lecture, bgCostPct: 100 }))), '10:00')).toEqual({ head: 53, emotions: 62, senses: 59, body: 65 })
-    expect(now(run(sc(plan(lecture), { backgroundCostPct: 0 })), '10:00')).toEqual({ head: 56, emotions: 62, senses: 62, body: 65 })
+    const whole = { head: 53, emotions: 62, senses: 59, body: 65 }
+    expect(now(run(sc(plan(lecture))), '10:00')).toEqual(whole)
+    expect(now(run(sc(plan({ ...lecture, bgCostPct: 30 }))), '10:00')).toEqual(whole)
+    expect(now(run(sc(plan(lecture), { backgroundCostPct: 0 })), '10:00')).toEqual(whole)
   })
 
-  it('sesja w tle za innym blokiem nic nie kosztuje (D202), sama w tle – pełny koszt; powrót z tła bez przełączenia', () => {
+  it('sesja w tle za innym blokiem w pełnym koszcie (D651 zamiast D202), sama w tle – też; powrót z tła bez przełączenia', () => {
     const plan = [block({ id: 'ny', cat: 'sesja', at: '14:00', min: 180, fixed: true, origin: 'session', source: 'ny' }), LATER]
     const day = (back: boolean) => {
       const s = sc(plan).checkin('13:00', MID).start('ny', '14:00').start('a', '14:30', { cat: 'analiza', min: 30 }).fg('ny', true, '14:30').end('a', '15:00')
       return (back ? s.fg('ny', false, '15:00') : s).end('ny', '15:30')
     }
-    // 14:00–14:30 sesja 3 / 3 / 3, 14:30–15:00 analiza 4,5 / 1,5 / 1,5 i przełączenie 2, 15:00–15:30 sesja 3 / 3 / 3.
-    expect(now(day(true), '15:30')).toEqual({ head: 52.5, emotions: 57.5, senses: 57.5, body: 65 })
-    expect(now(day(false), '15:30')).toEqual({ head: 52.5, emotions: 57.5, senses: 57.5, body: 65 })
+    // 14:00–14:30 sesja 3 / 3 / 3, 14:30–15:00 analiza 4,5 / 1,5 / 1,5 i sesja w tle 3 / 3 / 3, przełączenie 2, 15:00–15:30 sesja 3 / 3 / 3.
+    expect(now(day(true), '15:30')).toEqual({ head: 49.5, emotions: 54.5, senses: 54.5, body: 65 })
+    expect(now(day(false), '15:30')).toEqual({ head: 49.5, emotions: 54.5, senses: 54.5, body: 65 })
     expect(charges(day(true), '15:30', 'switch')).toEqual(['14:30'])
   })
 
-  it('blok stały odsunięty w tło blokiem elastycznym – koszt tła; zaczęty w tle za chronionym blokiem życia albo odsunięty blokiem stałym – pełny', () => {
+  it('blok stały odsunięty w tło blokiem elastycznym, zaczęty w tle za chronionym blokiem życia albo odsunięty blokiem stałym – pełny koszt (D651)', () => {
     const w = block({ id: 'w', cat: 'wyklad', at: '10:00', min: 60, fixed: true, bg: false })
     const aside = sc([w, LATER]).checkin('08:00', MID).start('w', '10:00').start('a', '10:30', { cat: 'analiza', min: 30 }).fg('w', true, '10:30').end('a', '11:00').end('w', '11:00')
-    expect(now(aside, '11:00')).toEqual({ head: 56.25, emotions: 63.5, senses: 61.25, body: 65 })
+    expect(now(aside, '11:00')).toEqual({ head: 55.5, emotions: 63.5, senses: 60.5, body: 65 })
     const meal = sc([block({ id: 'obiad', cat: 'posilek', at: '10:00', min: 60 }), w, LATER])
       .checkin('08:00', MID)
       .start('obiad', '10:00')
@@ -199,9 +200,9 @@ describe('koszty', () => {
     expect(charges(s, '11:00', 'switch')).toEqual(['10:30'])
   })
 
-  it('sesja za prośbą nic nie kosztuje (T319); powrót do sesji po prośbie kosztuje przełączenie', () => {
+  it('sesja za prośbą w pełnym koszcie (D651 zamiast T319); powrót do sesji po prośbie kosztuje przełączenie', () => {
     const s = sc([block({ id: 'ny', cat: 'sesja', at: '14:00', min: 180, fixed: true, origin: 'session', source: 'ny' }), LATER]).checkin('13:00', MID).start('ny', '14:00').request('q', '14:30', '14:40').end('ny', '15:00')
-    expect(now(s, '15:00')).toEqual({ head: 57.5, emotions: 56.5, senses: 59, body: 64.5 })
+    expect(now(s, '15:00')).toEqual({ head: 56.5, emotions: 55.5, senses: 58, body: 64.5 })
     expect(charges(s, '15:00', 'switch')).toEqual(['14:40'])
   })
 
@@ -280,7 +281,8 @@ describe('czas bez bloku i „Odcinam się”', () => {
       .ran('a', '09:00', '09:30')
       .disconnect('09:30', '10:30')
       .ran('w', '09:30', '10:30', { bg: true })
-    expect(now(rec, '10:30')).toEqual({ head: 62, emotions: 69.5, senses: 71, body: 68 })
+    // The recording runs on at its whole cost (D651).
+    expect(now(rec, '10:30')).toEqual({ head: 60.5, emotions: 69.5, senses: 69.5, body: 68 })
   })
 })
 
@@ -406,10 +408,10 @@ describe('po przeglądzie kodu (E2)', () => {
     expect(now(s, '10:00')).toEqual(before)
   })
 
-  it('blok elastyczny w tle kosztuje udział tła, także zaczęty w tle bez planu tła', () => {
+  it('blok elastyczny zaczęty w tle – pełny koszt (D650), także bez planu tła', () => {
     const plan = [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 }), block({ id: 'n', cat: 'nauka', variant: 'sluchanie', at: '09:00', min: 60 }), LATER]
     const s = sc(plan).checkin('08:00', MID).start('a', '09:00').start('n', '09:00', { bg: true }).end('a', '10:00').end('n', '10:00')
-    expect(now(s, '10:00').head).toBe(53)
+    expect(now(s, '10:00').head).toBe(50)
   })
 
   it('powtórzone „włączone” przy włączonym module nie robi z dnia dnia wyłączenia; starszy zapis bez stanu sprzed – tak', () => {

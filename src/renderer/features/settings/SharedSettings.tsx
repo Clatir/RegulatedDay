@@ -7,7 +7,7 @@
  * (the same function as the hard end) is a warning – saving is still possible.
  */
 import { useMemo } from 'react'
-import { DAY_TYPE_FIELDS, FIELD_GROUP_NAMES, NUMBER_FIELDS, TOGGLE_FIELDS, type FieldGroup } from '@shared/model/fields'
+import { DAY_TYPE_FIELDS, FIELD_GROUP_NAMES, NUMBER_FIELDS, TOGGLE_FIELDS, shownField, type FieldGroup } from '@shared/model/fields'
 import { newId } from '@shared/model/ids'
 import { MODULES, MODULE_NAMES } from '@shared/model/rd'
 import { DAY_TYPES, DAY_TYPE_NAMES, RANGES, settingsOn, type DayTypeId, type RulesSettings } from '@shared/model/settings'
@@ -155,7 +155,7 @@ export function DayTypesSection() {
 export function FieldsSection({ group }: { group: FieldGroup }) {
   const { s, save } = useShared()
   const general = useData((x) => x.rd.general)
-  const fields = NUMBER_FIELDS.filter((f) => f.group === group)
+  const fields = NUMBER_FIELDS.filter((f) => f.group === group && shownField(f))
   return (
     <Section title={FIELD_GROUP_NAMES[group]} tag={fieldGroupWhen(group) === 'now' ? <NowTag /> : undefined} data-testid={`settings-${group}`}>
       {fields.map((f) => {

@@ -285,7 +285,8 @@ function blockPatched(s: Series, patch: SeriesPatch, from: string): SeriesPatch 
   const full = seriesBlockFrom({ ...(seriesVersionOn(s, from) ?? s.versions[0]!).block, ...patch.block })
   if (!full) return null
   const block: Record<string, unknown> = {}
-  for (const k of SERIES_BLOCK_FIELDS) if (k in patch.block) block[k] = full[k]
+  // D648: „Nie licz do energii” taken back is written as null (a version's block without it – as its routine and subcategory).
+  for (const k of SERIES_BLOCK_FIELDS) if (k in patch.block) block[k] = full[k] ?? null
   return { ...patch, block: block as Partial<SeriesBlock> }
 }
 

@@ -28,7 +28,7 @@ import { PLAN_MAX } from '../model/plan'
 import { logicalMinuteOf } from '../time/day'
 import { ownHourBlock, type BlockInfo } from './blocks'
 import { settingsAtMinute, shownForecaster, type DayContext, type DayState } from './day'
-import { computeEnergy, regenVariant, shownOf, toUnits, type EnergyState } from './energy'
+import { backgroundAheadOf, computeEnergy, regenVariant, shownOf, toUnits, type EnergyState } from './energy'
 import type { DayFacts } from './facts'
 import type { Placed } from './forecast'
 import { atOf, idxOfLogical } from './grid'
@@ -181,6 +181,15 @@ function orderSearch(ctx: DayContext, state: DayState, energy: EnergyState): Ord
   // The one rule of a block's cost (D501, D512: own, routine, variant, category – `blockCosts`).
   const costs = (b: BlockInfo): Costs => blockCosts(b, settings.categories, b.rules).costs
   const free = regenVariant(settings, 'gra')
+  // D647, D652: the minutes a flexible block planned in the background counts in at its plan's place (`full` in the energy) – no „gra, film” in
+  // them; how many of them come before a minute (prefix sums: the estimate is counted for many orders).
+  const fullBefore = new Int32Array(g.length + 1)
+  {
+    const fullAt = new Uint8Array(g.length)
+    for (const x of backgroundAheadOf(state).values()) for (const pc of x.pieces) fullAt.fill(1, Math.max(0, pc.from), Math.max(0, Math.min(pc.to, g.length)))
+    for (let k = 0; k < g.length; k++) fullBefore[k + 1] = fullBefore[k]! + fullAt[k]!
+  }
+  const fullIn = (from: number, to: number) => fullBefore[Math.max(0, Math.min(to, g.length))]! - fullBefore[Math.max(0, Math.min(from, g.length))]!
   const workEnd = state.lastWorkForecast
   const charge = (b: BlockInfo, prevCat: string | null): PoolUnits => ({
     head: prevCat != null && prevCat !== b.categoryId && b.rules.kind !== 'request' && (b.rules.cls === 'work' || b.rules.kind === 'project') ? SWITCH : 0,
@@ -207,11 +216,13 @@ function orderSearch(ctx: DayContext, state: DayState, energy: EnergyState): Ord
       }
     }
     const idle = (from: number, to: number) => {
-      if (to > from && (to - from >= FREE_REST_MIN || (workEnd != null && from >= workEnd))) step(free, to - from)
+      if (to > from && (to - from >= FREE_REST_MIN || (workEnd != null && from >= workEnd))) step(free, to - from - fullIn(from, to))
     }
     let t = r0
     let cat = gap.before?.block.categoryId ?? null
     for (const p of list) {
+      // D648: a block not begun that counts in no energy – no cost, no switch: its minutes as without it.
+      if (p.block.noEnergy === true) continue
       const a = Math.max(p.from, t)
       const b = Math.min(p.to, r1)
       idle(t, a)
@@ -493,8 +504,11 @@ export function cheapestSwap(ctx: DayContext, state: DayState, energy: EnergySta
     const sc = search.scorer(gap)
     if (!sc) continue
     const n = gap.slots.length
+    // D648: a block that counts in no energy is never one of the swap (its place costs nothing either way).
+    const counted = (k: number) => gap.items[gap.slots[k]!]!.block.noEnergy !== true
     for (let i = 0; i < n; i++)
       for (let j = i + 1; j < n; j++) {
+        if (!counted(i) || !counted(j)) continue
         const { laid } = sc.lay(Array.from({ length: n }, (_, k) => (k === i ? j : k === j ? i : k)))
         if (laid && laid.score > sc.base) swaps.push({ pick: { gap, ...laid, base: sc.base }, i, j })
       }

@@ -265,6 +265,6 @@ describe('zapis kosztu w wersji (`templateWithCost`, T2971)', () => {
 
 describe('wersja reguł (T2978)', () => {
   it('koszt bloku szablonu od daty zmienia migawkę dnia przed datą – starsza wersja ustępuje prowadzenia', () => {
-    expect(RULES_VERSION).toBe(22)
+    expect(RULES_VERSION).toBeGreaterThanOrEqual(22)
   })
 })

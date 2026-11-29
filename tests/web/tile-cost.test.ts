@@ -44,8 +44,8 @@ describe('koszt na kafelku osi (D501)', () => {
 
   it('koszt kategorii, własny koszt bloku wygrywa, regeneracja ma wartości ujemne (wariant przed kategorią)', () => {
     const m = axis(new Scenario({ date: DATE, plan }), null)
-    expect(m.get('a')!.cost).toEqual({ costs: { head: 3, emotions: 1, senses: 1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: false, edit: true })
-    expect(m.get('own')!.cost).toEqual({ costs: { head: 5, emotions: 0, senses: -1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: true, edit: true })
+    expect(m.get('a')!.cost).toEqual({ costs: { head: 3, emotions: 1, senses: 1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: false, edit: true, noEnergy: false })
+    expect(m.get('own')!.cost).toEqual({ costs: { head: 5, emotions: 0, senses: -1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: true, edit: true, noEnergy: false })
     expect(m.get('reg')!.cost!.costs).toEqual({ head: -1, emotions: -2, senses: -3, body: -1 })
     expect(m.get('sleep')!.cost!.costs).toEqual({ head: -3, emotions: -1, senses: -2, body: -3 })
   })
@@ -801,5 +801,67 @@ describe('okienko kosztu bloku', () => {
     await open()
     expect(q('block-a')!.contains(q('cost-pop'))).toBe(false)
     expect(q('cost-pop')!.className).toContain('fixed')
+  })
+})
+
+describe('D648: „Nie licz do energii” – osobny wiersz okienka kosztu', () => {
+  const change = (el: HTMLInputElement) => act(() => void el.click())
+
+  it('blok niezaczęty: wiersz pod liczbami pokazuje, czy blok się liczy; klik zapisuje (z pamięcią zakresu okienka); odmowa wraca', async () => {
+    const onNoEnergy = vi.fn(async () => false as const)
+    await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }, { noEnergy: false }))], { onNoEnergy })
+    click(q('block-a-cost')!)
+    const box = q('cost-pop-no-energy') as HTMLInputElement
+    expect(q('cost-pop-no-energy-row')!.textContent).toBe('Nie licz do energii')
+    expect(box.checked).toBe(false)
+    // Under the numbers, apart from them.
+    expect(q('cost-pop')!.lastElementChild).toBe(q('cost-pop-no-energy-row'))
+    await act(async () => void box.click())
+    expect(onNoEnergy).toHaveBeenCalledWith('a', true, { scope: null })
+    // Refused – the switch as it was.
+    expect((q('cost-pop-no-energy') as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('zapisane – zostaje; blok, który już się nie liczy (podkategoria, rutyna, własny), ma przełącznik włączony', async () => {
+    const onNoEnergy = vi.fn(async () => true as const)
+    await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }, { noEnergy: true }))], { onNoEnergy })
+    click(q('block-a-cost')!)
+    const box = q('cost-pop-no-energy') as HTMLInputElement
+    expect(box.checked).toBe(true)
+    change(box)
+    await act(async () => {})
+    expect(onNoEnergy).toHaveBeenCalledWith('a', false, { scope: null })
+    expect((q('cost-pop-no-energy') as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('pytanie o zakres serii: okienko wraca po nim z wybranym stanem (zamiar trzyma `TileCost`), zanim kafelek go powie', async () => {
+    const onNoEnergy = vi.fn(async (_id: string, _on: boolean, ask: { scope: string | null }) => {
+      ask.scope ??= await askScope('change', 'Blok a', 'codziennie')
+      return ask.scope != null
+    })
+    const items = [item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }, { noEnergy: false }))]
+    await mount(items, { onNoEnergy })
+    act(() => root!.render(createElement('div', null, createElement(Timeline, { items, markers: [], selected: null, onSelect: vi.fn(), onMove: vi.fn(), onCosts: vi.fn(), onNoEnergy, from: 6 * 60, to: 22 * 60 }), createElement(SeriesScopeDialog))))
+    click(q('block-a-cost')!)
+    await act(async () => void (q('cost-pop-no-energy') as HTMLInputElement).click())
+    expect(q('series-scope')).not.toBeNull()
+    expect(q('cost-pop')).toBeNull()
+    await act(async () => click(q('series-scope-following')!))
+    await act(async () => undefined)
+    expect(q('cost-pop')).not.toBeNull()
+    expect((q('cost-pop-no-energy') as HTMLInputElement).checked).toBe(true)
+    expect(onNoEnergy).toHaveBeenCalledWith('a', true, { scope: 'following' })
+  })
+
+  it('blok zaczęty (bez `noEnergy` w koszcie) i oś bez zapisu – bez wiersza', async () => {
+    await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }))], { onNoEnergy: vi.fn() })
+    click(q('block-a-cost')!)
+    expect(q('cost-pop')).not.toBeNull()
+    expect(q('cost-pop-no-energy-row')).toBeNull()
+    act(() => root?.unmount())
+    root = null
+    await mount([item('b', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }, { noEnergy: false }))])
+    click(q('block-b-cost')!)
+    expect(q('cost-pop-no-energy-row')).toBeNull()
   })
 })

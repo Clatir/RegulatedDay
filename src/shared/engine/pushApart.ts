@@ -13,7 +13,7 @@ import { countLabel } from '../format'
 import type { PlanBlock } from '../model/plan'
 import { PLAN_MAX } from '../model/plan'
 import { logicalMinuteOf } from '../time/day'
-import { blockInfos, ownHourBlock, plannedSpan, type BlockInfo } from './blocks'
+import { blockInfos, markRoutinesNoEnergy, ownHourBlock, plannedSpan, type BlockInfo } from './blocks'
 import { routineCostsIn, settingsAtMinute, shownForecaster, type DayContext, type DayState } from './day'
 import { supposedOf } from './energy'
 import type { DayFacts } from './facts'
@@ -293,6 +293,7 @@ export function drawnMoves(ctx: DayContext, state: DayState, plan: readonly Plan
   const g = state.grid
   const typeAt = (k: number) => settingsAtMinute(ctx.snapshot, state.facts, k).dayType
   const blocks = blockInfos(g, plan, state.facts, ctx.snapshot.settings, routineCostsIn(ctx), typeAt)
+  markRoutinesNoEnergy(blocks, ctx.routinesNoEnergy)
   const forecast = shownForecaster(ctx, state)(blocks)
   const placesOf = (s: DayState) => {
     const out = new Map(s.forecast.map((p) => [p.block.id, logicalSpan(g, p.from, p.to)]))
