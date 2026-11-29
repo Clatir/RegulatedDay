@@ -105,6 +105,21 @@ async function render(node: Parameters<Root['render']>[0], m?: DayModel): Promis
   await act(async () => root!.render(node))
   if (m) await settle(m)
 }
+/**
+ * `node` rendered again into the same root with the put-off searches (T2635) held by a fake timer: `before` sees the window
+ * as it is before they run – on a slow runner a real setTimeout(0) may fire inside the act (CI PR #113, T2966, T2990) – then
+ * they run, inside an act; with `run` false they never run (the fake timers go with the fake clock).
+ */
+async function rerenderHeld(node: Parameters<Root['render']>[0], before: () => void, run = true): Promise<void> {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    await act(async () => root!.render(node))
+    before()
+    if (run) await act(async () => void vi.runAllTimers())
+  } finally {
+    vi.useRealTimers()
+  }
+}
 const sideProps = (m: DayModel, past = false) => ({ model: m, names: NAMES, routines: false, past, onSelect: () => undefined, onMove: () => undefined })
 const q = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`)
 const side = (m: DayModel, past = false) => render(createElement(SidePanel, sideProps(m, past)), past ? undefined : m)
@@ -302,18 +317,11 @@ describe('„Najtańsza zamiana” w oknie (N22)', () => {
     expect(q('cheapest-swap-text')!.textContent).toBe(LINE)
     expect((q('cheapest-swap-apply') as HTMLButtonElement).disabled).toBe(false)
     // Five minutes on (another step of the clock – another key): before the search, the day's last swap, „Zamień” waiting.
-    // The put-off search (T2635) held by a fake timer: on a slow runner a real setTimeout(0) may fire inside the act, before
-    // the check of the waiting „Zamień” (CI PR #113, Node 24).
     const later = model({ at: '07:35' })
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      await act(async () => root!.render(createElement(SidePanel, sideProps(later))))
+    await rerenderHeld(createElement(SidePanel, sideProps(later)), () => {
       expect(q('cheapest-swap-text')!.textContent).toBe(LINE)
       expect((q('cheapest-swap-apply') as HTMLButtonElement).disabled).toBe(true)
-      await act(async () => void vi.runAllTimers())
-    } finally {
-      vi.useRealTimers()
-    }
+    })
     await settle(later)
     expect((q('cheapest-swap-apply') as HTMLButtonElement).disabled).toBe(false)
     // Another day: nothing of this one's.
@@ -374,9 +382,8 @@ describe('„Najtańsza zamiana” w oknie (N22)', () => {
     // The plan as saved, counted at once (another key): while it is counted the swap just made is not held.
     const swapped = { ...m, ctx: { ...m.ctx, plan: m.ctx.plan.map((b) => ({ ...b, startMin: ({ r: lm('11:00'), c: lm('10:00'), e: lm('08:00') } as Record<string, number>)[b.id] ?? b.startMin })) } } as DayModel
     expect(cheapestSwapPeek(swapped, cheapestSwapKeyOf(swapped), cheapestSwapKeyOf(m)).swap).toBeNull()
-    await act(async () => root!.render(createElement(SidePanel, sideProps(swapped))))
-    // Before the new plan is counted no line; once counted (the search after the paint may run under load at once) never the swap just made.
-    expect(q('cheapest-swap-text')?.textContent ?? null).not.toBe(LINE)
+    // Before the new plan is counted no line; once counted never the swap just made.
+    await rerenderHeld(createElement(SidePanel, sideProps(swapped)), () => expect(q('cheapest-swap')).toBeNull())
     await settle(swapped)
     expect(q('cheapest-swap-text')?.textContent ?? null).not.toBe(LINE)
   })
@@ -389,12 +396,19 @@ describe('„Najtańsza zamiana” w oknie (N22)', () => {
     // „Analiza” gone from the plan (another key): the held swap would name a block that is not there – none.
     const without = { ...m, ctx: { ...m.ctx, plan: m.ctx.plan.filter((b) => b.id !== 'e') } } as DayModel
     expect(cheapestSwapPeek(without, cheapestSwapKeyOf(without), shown)).toEqual({ swap: null, fresh: false, due: true })
-    await act(async () => root!.render(createElement(SidePanel, sideProps(without))))
-    expect(q('cheapest-swap')).toBeNull()
-    // Both blocks there – held only for the line that showed it.
-    const later = model({ at: '07:35' })
-    expect(cheapestSwapPeek(later, cheapestSwapKeyOf(later), shown).swap).toMatchObject({ a: 'r', b: 'e' })
-    expect(cheapestSwapPeek(later, cheapestSwapKeyOf(later), null).swap).toBeNull()
+    // Before its search: no line. The search never runs here – counting the plan without „Analiza” would make its swap
+    // the day's last, and the checks below are of the swap the line showed.
+    await rerenderHeld(
+      createElement(SidePanel, sideProps(without)),
+      () => {
+        expect(q('cheapest-swap')).toBeNull()
+        // Both blocks there – held only for the line that showed it.
+        const later = model({ at: '07:35' })
+        expect(cheapestSwapPeek(later, cheapestSwapKeyOf(later), shown).swap).toMatchObject({ a: 'r', b: 'e' })
+        expect(cheapestSwapPeek(later, cheapestSwapKeyOf(later), null).swap).toBeNull()
+      },
+      false
+    )
   })
 
   it(`T2640: zrobione zamiany po dniu (najwyżej ${GONE_DAYS} dni) – drugi dzień nie przywraca linii pierwszego`, () => {
@@ -475,8 +489,7 @@ describe('„Najtańsza zamiana” w oknie (N22)', () => {
     await act(async () => void q('cheapest-swap-apply')!.click())
     await vi.waitFor(() => expect(sent).toHaveLength(1))
     const later = model({ at: '07:35' })
-    await act(async () => root!.render(createElement(SidePanel, sideProps(later))))
-    expect(q('cheapest-swap')).toBeNull()
+    await rerenderHeld(createElement(SidePanel, sideProps(later)), () => expect(q('cheapest-swap')).toBeNull())
     await settle(later)
     expect(q('cheapest-swap')).toBeNull()
     await act(async () => gate.release())
