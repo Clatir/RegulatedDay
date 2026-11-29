@@ -39,7 +39,9 @@ Wersja „lżejsza obsługa”: aplikacja sama prowadzi więcej rachunków, Ty p
 **Poprawki**
 - „Cofnij” zmiany grupowej spraw nie zostawia już bloku sprawy, która się nie cofnęła.
 - „Zastosuj szablon”: bloki równoległe szablonu stoją w dniu razem.
-<!-- N23 – do dopisania -->
+
+**Cofnij i Ponów**
+- Ctrl+Z cofa po kolei ostatnie zmiany z „Cofnij” w tym oknie (do 20, także gdy dymek albo linia już zniknęły), a Ctrl+Y i Ctrl+Shift+Z je ponawiają – dymek „Cofnięto: … · Ponów”; gdy coś zmieniło się w międzyczasie, aplikacja mówi to i niczego nie nadpisuje.
 
 ## 1.37.0
 - Koszt na godzinę bloku, zajęcia, rutyny, wariantu i podkategorii może mieć teraz od −100 do 100 w każdej puli (dotąd od −5 do 5). Jednostka się nie zmienia: 1 = 3 punkty energii na godzinę, więc koszt 100 opróżnia pełną pulę w 20 minut. Regeneracja działa tak samo w drugą stronę.

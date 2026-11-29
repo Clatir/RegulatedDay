@@ -460,6 +460,10 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] N16.6 „Wybierz tygodnie…” (1.38.0)
    - [ ] N16.7 Kopia na bieżący tydzień (1.38.0)
    - [ ] N16.8 Bloki równoległe szablonu (1.38.0)
+   - [ ] N23.1 Ctrl+Z po kolei (1.38.0)
+   - [ ] N23.2 Ctrl+Y i Ctrl+Shift+Z (1.38.0)
+   - [ ] N23.3 Zmiana w międzyczasie i pole tekstowe (1.38.0)
+   - [ ] N23.4 Cofnięcie i ponowienie kopii tygodnia (1.38.0)
    - [ ] 1.22-B.1 Zamiana przy „Zacznij” – przerwany blok czeka na miejscu klikniętego (1.22.0)
    - [ ] I3 Szybki zapis „+” – „Dodano do Skrzynki: …”, także skrótem globalnym (1.21.0)
    - [ ] I2 „Szukaj · Ctrl K” u dołu menu bocznego (1.21.0)
@@ -3846,6 +3850,30 @@ Zachowanie z rekomendacji bez pytania (D573) – do przejrzenia po powrocie; zmi
 - **Oczekiwany efekt:** bloki razem w czasie pierwszego; gdy pierwszy wypada – drugi też („obok pominiętego”), chyba że grupa jest już w planie.
 - **Nie przechodzi, gdy:** blok obok w innej godzinie albo sam.
 
+#### N23.1 Ctrl+Z po kolei
+- [ ] Odebrane
+- **Jak sprawdzić:** w „Dziś” usuń trzy bloki (każdy „Usuń”), poczekaj, aż dymki znikną, naciśnij Ctrl+Z trzy razy.
+- **Oczekiwany efekt:** bloki wracają po kolei, od ostatnio usuniętego, każdy z dymkiem „Cofnięto: Usunięty: … · Ponów”.
+- **Nie przechodzi, gdy:** po zniknięciu dymków Ctrl+Z nic nie robi, cofa w złej kolejności albo dymków stosu jest kilka naraz.
+
+#### N23.2 Ctrl+Y i Ctrl+Shift+Z
+- [ ] Odebrane
+- **Jak sprawdzić:** po N23.1 naciśnij Ctrl+Y, a następnie Ctrl+Shift+Z.
+- **Oczekiwany efekt:** znikają dwa bloki przywrócone ostatnio, dymek „Ponowiono: … · Cofnij”, jego „Cofnij” znów przywraca blok.
+- **Nie przechodzi, gdy:** ponowienie dotyka innego bloku albo nic nie robi.
+
+#### N23.3 Zmiana w międzyczasie i pole tekstowe
+- [ ] Odebrane
+- **Jak sprawdzić:** Ctrl+Z, zmień nazwę przywróconego bloku w panelu, kliknij obok, Ctrl+Y; potem kliknij w pole nazwy i naciśnij Ctrl+Z.
+- **Oczekiwany efekt:** przy Ctrl+Y blok zostaje z nową nazwą i pojawia się „Nie ponowiono – od cofnięcia to się zmieniło…”; w polu Ctrl+Z cofa tylko wpis w polu.
+- **Nie przechodzi, gdy:** blok znika albo Ctrl+Z w polu cofa zmianę planu.
+
+#### N23.4 Cofnięcie i ponowienie kopii tygodnia
+- [ ] Odebrane
+- **Jak sprawdzić:** w „Tygodniu” „Skopiuj tydzień do…” na następny tydzień, poczekaj, aż linia zniknie, Ctrl+Z, potem Ctrl+Y.
+- **Oczekiwany efekt:** kopia znika z następnego tygodnia, potem wraca; dymki „Cofnięto” / „Ponowiono”.
+- **Nie przechodzi, gdy:** Ctrl+Z nic nie robi albo kopia zostaje częściowo.
+
 #### Uwagi na później (ciąg N)
 Z plików strumieni; nie blokują odbioru.
 - **Silnik i plan (A1):** bufory N7 – `planOnAxis`/`groupPlan`/`groupDrag` licząc przesunięcia nie widzą przyszłych przesunięć buforów do następnego przeliczenia; przeniesienie bufora na inny dzień – tam znika; blok zakotwiczony do zmienionego bufora znika po wyłączeniu ustawienia; wyliczony start bloku przesuniętego przez bufor utrwala się przy edycji tego bloku; `passedToday` liczy miejsce od teraz bez kursora prognozy; sekcja „Plan dnia” jest teraz `mixed`; `planWithBuffers` składa fakty dziś przy każdym `dayContextOf` (~1–2 ms). N17 – linia w „Tygodniu” nie mówi „w K dniach” i nie liczy ukrytych; „Cofnij” przywraca pola bloków, nie surowy JSON; pozycja w „Szablonach” – do decyzji; przy braku minut za 03:59 ostatnie bloki dzielą 03:59. N1 – `hub.answer` nie przekazuje `code`/`front` (odpowiedź z okna głównego dostaje ogólny tekst); czekające „Przedłuż” na komputerze, który nie prowadzi, nie wstrzymuje ciągu (chroni odmowa D621); `bar-windows.spec.ts` – pierwszy przebieg dopiero w CI. N16 – blok szablonu usunięty w celu przez plik kopia przywraca jako Twój; kopia bloku sprawy bez sprawy nazywa się jak podkategoria (propozycja: nazwa z tytułu sprawy); propozycje: „Skopiuj ten dzień do…”, kopia tygodni w „Agendzie” i paskach miesiąca; okno tygodni bez testu Shift+klik/przeciągania.
@@ -3855,7 +3883,7 @@ Z plików strumieni; nie blokują odbioru.
 - **Sprawy, Ustawienia, podpowiedzi (C):** N10 – `#…` szuka nazw z dzisiejszych ustawień, a blok bierze reguły dnia wykonania; brak testu, że okienko zostaje otwarte przy `asked`; `#domowe` nie znajduje „Prośby domowe”; w nocy podgląd mówi „jutro 15:00”. N11 – „Cofnij” listy z linii paska nie przeżywa restartu aplikacji; zapis listy kończący się pytaniem kolejki nie ma „Cofnij”. N13 – wiersze drzewa nie mają roli ARIA ani przystanku Tab; Del na zaznaczeniu drzewa – poza zakresem; przy niepustym zaznaczeniu Ctrl+A z fokusem w pasku „od jutra” zaznacza drzewo. N14 – wariant, który w czasie otwartego okna przeszedł na „jak podkategoria”, jest pomijany z powodem „ciało już ustawione”; ostrzeżenie o starszej wersji w oknie liczy też wiersze zostawione na 0; zapis nie pomija podkategorii zarchiwizowanej w czasie otwartego okna; pole liczbowe w oknie pokazuje ASCII „-1”. N5 – „Zaplanuj…” grupy liczy energię „przed” z pliku okna (istniejące); start grupy przycięty przez `inDay` daje nakładające się bloki (istniejące); brak biernika w `groupCount`; luki kończą się na maksimum granicy także dla spraw, które nie są pracą. N6 – „Nowy blok” w „Tygodniu” i grupowy „Szacunek” bez podpowiedzi; przekazanie `begun` z `TodayPage` bez testu web; czas liczenia 90 dni logu na prawdziwych danych niezmierzony; przycięty koniec stałego bloku rozpoznawany po opóźnieniu zapisu ≥ 1 min.
 - **Dane hurtem i cofanie (D):** N24 – bloki usunięte przed 1.38.0 nie są na liście (brak notatek); „Przywróć” bloku zaczętego (D336) nie otwiera przebiegu; edycje systemowe (`dropChanged`, Cofnij importu zjazdów i „Zastosuj szablon”) dają pozycje na liście; `seriesAnswer` „nie” w dniu specjalnym liczy się jak „Odwołaj na ten dzień”; załączniki szablonu/serii usuniętych offline zależą od `taken` z kolejki; sprzątanie notatek przy każdym usunięciu (można raz na godzinę). N15 – brak pozycji w miesiącu i „Agendzie”; okno bez „Nowy szablon”; „Zastąp” przy częściowym zaznaczeniu zdejmuje z wersji wszystkie inne bloki; własne załączniki bloków dnia nie przechodzą do szablonu; reguła A bierze za przesunięcie serią także wersję zmienioną po utworzeniu dnia; granica poranka nie wie o wykładach ani odpowiedziach „nie” sesji w przyszłych dniach; `NewThingDialogs.NewRoutineDialog` – `isSaved([])` daje true przy niewysłaniu; „Cofnij” idzie przez `showGroupLine` – N23 podepnie stos tam.
 - **Koordynator:** (a) świętowanie może mignąć w trybie ciszy albo przy starcie w zasobniku, gdy gra przyjdzie przed widokiem dnia (niesprawdzone, do sprawdzenia na Windows); (b) ok. 55 kliknięć w środek kafelka w innych E2E – przejść na `openBlock` (T2882); (c) pytanie produktowe: przy oknie ~860 px napis kosztu niskiego kafelka zajmuje ponad połowę kafelka, nazwa skraca się do „I…”, klik w środek otwiera koszt; (d) `stateDirFor` do małego modułu dla E2E; (e) przegląd PR końcowego obejmie N3 T2927 (jedna reguła zapisu propozycji, bez rundy przeglądu) i podpięcie N20 (c88c5380: `RegenHere.tsx`, `TodayPage.tsx`, `WeekPage.tsx`, `useProposal.ts`).
-<!-- N23 – do dopisania -->
+- **Stos Ctrl+Z (D):** zachowanie Ctrl+Z różni się od UX19 (po Ctrl+Z dymek z „Ponów”, `week.spec` poprawiony); D635–D639 poza pulą D610–D619 (koordynator); ponowienie N24 „Przywrócono” i zapomnianego komputera – gdy lista będzie się sama odświeżać; kopia Ctrl i miejsca cofane przez IPC – bez „Ponów”; suma prób „Cofnięto” bez osobnego testu.
 
 ### UX – ciąg poprawek użytkowych (1.34.0, D561–D565)
 
