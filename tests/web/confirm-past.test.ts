@@ -1,0 +1,100 @@
+// @vitest-environment jsdom
+/**
+ * D655 „Potwierdź minione wg planu” at the line „teraz” of „Dziś” (`ConfirmPast`): there only with today's blocks assumed before now whose end
+ * passed, the module of energy on; „▸” lists them with boxes – one unchecked is not confirmed; one click writes the rest (one call of the main
+ * process), the toast „Potwierdzono wg planu: N bloków · Cofnij” takes them back in one.
+ */
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RdApi } from '@shared/api'
+import { computeDay } from '@shared/engine/day'
+import { computeEnergy } from '@shared/engine/energy'
+import { rdFrom } from '@shared/model/rd'
+import type { PlanBlock } from '@shared/model/plan'
+import { CONFIRM_PAST_KEPT_TEXT, CONFIRM_PAST_TEXT, ConfirmPast } from '@renderer/features/today/ConfirmPast'
+import type { DayModel } from '@renderer/store/day'
+import { useUi } from '@renderer/store/ui'
+import { block, Scenario } from '../unit/engine/dsl'
+
+const DATE = '2026-11-25'
+const LATER = block({ id: 'later', cat: 'analiza', at: '20:00', min: 30, fixed: true })
+const plan: PlanBlock[] = [{ ...block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), origin: 'user' }, { ...block({ id: 'b', cat: 'inne', at: '09:00', min: 60 }), origin: 'user' }, LATER]
+
+function model(now: string, o: { plan?: PlanBlock[]; energy?: boolean } = {}): DayModel {
+  const s = new Scenario({ date: DATE, plan: o.plan ?? plan, wake: '06:30', settings: { transitionBufferMin: 0 } })
+  const ctx = s.contextAt(s.at(now))
+  const state = computeDay(ctx)
+  const energy = computeEnergy(ctx, state, { moduleOn: o.energy !== false })
+  return { date: DATE, ctx, state, energy } as unknown as DayModel
+}
+const names = { rd: rdFrom({}), settings: computeDay(new Scenario({ date: DATE, plan }).contextAt(0)).settings, routines: [], requests: [] }
+
+let root: Root | null = null
+let host: HTMLElement | null = null
+beforeAll(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+})
+const rd = {
+  confirmPast: vi.fn(async (_day: string, ids: string[]) => ({ ok: true, why: null, confirm: null, written: ids.flatMap((id) => [`${id}-s`, `${id}-e`]), taken: ids, skipped: [] })),
+  undoConfirmPast: vi.fn(async () => ({ ok: true, why: null, confirm: null, restored: ['a'], kept: [] as string[] }))
+}
+beforeEach(() => {
+  rd.confirmPast.mockClear()
+  rd.undoConfirmPast.mockClear()
+  ;(window as unknown as { rd: Partial<RdApi> }).rd = rd as unknown as Partial<RdApi>
+  useUi.setState({ toasts: [] })
+})
+afterEach(() => {
+  act(() => root?.unmount())
+  host?.remove()
+  root = null
+  host = null
+})
+async function mount(m: DayModel, today = DATE) {
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  await act(async () => root!.render(createElement(ConfirmPast, { model: m, names, today })))
+}
+const q = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+const click = (el: HTMLElement) => act(async () => void el.click())
+
+describe('„Potwierdź minione wg planu” (D655)', () => {
+  it('tylko z minionymi zakładanymi blokami dziś, z modułem energii; inny dzień, przed nimi, bez modułu – nic', async () => {
+    await mount(model('12:00'))
+    expect(q('confirm-past')!.textContent).toBe(CONFIRM_PAST_TEXT)
+    act(() => root!.unmount())
+    for (const [m, today] of [[model('07:30'), DATE], [model('12:00'), '2026-11-26'], [model('12:00', { energy: false }), DATE]] as const) {
+      host!.remove()
+      await mount(m, today)
+      expect(q('confirm-past-box')).toBeNull()
+      act(() => root!.unmount())
+    }
+    root = null
+  })
+
+  it('jedno kliknięcie – wszystkie; „▸” – lista z polami, odznaczony nie idzie; dymek z jednym „Cofnij” dla całej partii', async () => {
+    await mount(model('12:00'))
+    await click(q('confirm-past-more')!)
+    expect([...q('confirm-past-list')!.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Inne obowiązki08:00–09:00', 'Inne obowiązki09:00–10:00'])
+    await click(q('confirm-past-item-a')!)
+    expect(q('confirm-past')!.textContent).toBe(`${CONFIRM_PAST_TEXT} (1)`)
+    await click(q('confirm-past')!)
+    expect(rd.confirmPast).toHaveBeenCalledWith(DATE, ['b'])
+    const t = useUi.getState().toasts.at(-1)!
+    expect(t.text).toBe('Potwierdzono wg planu: 1 blok')
+    expect(t.action?.label).toBe('Cofnij')
+    await act(async () => void (await t.action!.run()))
+    expect(rd.undoConfirmPast).toHaveBeenCalledWith(DATE, ['b-s', 'b-e'])
+  })
+
+  it('„Cofnij”, które zastało blok zmieniony od potwierdzenia – mówi, że zostaje', async () => {
+    rd.undoConfirmPast.mockResolvedValueOnce({ ok: true, why: null, confirm: null, restored: ['a'], kept: ['b'] })
+    await mount(model('12:00'))
+    await click(q('confirm-past')!)
+    expect(rd.confirmPast).toHaveBeenCalledWith(DATE, ['a', 'b'])
+    await act(async () => void (await useUi.getState().toasts.at(-1)!.action!.run()))
+    expect(useUi.getState().toasts.at(-1)!.text).toBe(CONFIRM_PAST_KEPT_TEXT)
+  })
+})

@@ -145,7 +145,8 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
       bgCostPct: p.bgCostPct,
       ...(typeof p.noEnergy === 'boolean' ? { noEnergyOwn: p.noEnergy } : {}),
       // Only while not begun (by the facts): a begun block counts from them as any – one rule for every reader (energy, „Ułóż”, the swap, variants).
-      ...(facts.blocks.get(p.id)?.startedAt == null && (typeof p.noEnergy === 'boolean' ? p.noEnergy : bg && rules.noEnergyInBackground === true) ? { noEnergy: true } : {}),
+      // D655: one taken as done by its plan („odbył się” – `how: 'plan'`, no time given by you) stays out of the energy.
+      ...(byPlanOnly(facts.blocks.get(p.id)) && (typeof p.noEnergy === 'boolean' ? p.noEnergy : bg && rules.noEnergyInBackground === true) ? { noEnergy: true } : {}),
       ...(p.routine ? { routine: p.routine } : {}),
       ...(p.origin === 'decompress' ? { decompress: { source: p.sourceId, cost: p.decompress?.cost ?? null, until: p.decompress ? idxOfLogical(grid, p.decompress.untilMin) : null } } : {})
     }
@@ -222,12 +223,18 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
 }
 
 /**
+ * D648, D655: a block whose facts leave „Nie licz do energii” in force – not begun, or begun only „według planu” (`how: 'plan'`: the ritual's
+ * „odbył się”, „Potwierdź minione wg planu” – the plan said it, not you).
+ */
+export const byPlanOnly = (f: Pick<BlockFact, 'startedAt' | 'startHow'> | undefined): boolean => f?.startedAt == null || f.startHow === 'plan'
+
+/**
  * D648: the blocks in the background of a routine counted in no energy while not begun (`DayContext.routinesNoEnergy`) – only in a category of
  * the kind „rutyna”, as the routine's cost (`routineCostApplies`). In place.
  */
 export function markRoutinesNoEnergy(blocks: readonly BlockInfo[], ids: readonly string[] | undefined, facts: Pick<DayFacts, 'blocks'>): void {
   if (!ids?.length) return
-  for (const b of blocks) if (b.noEnergyOwn === undefined && b.bg && b.routine != null && b.rules.kind === 'routine' && ids.includes(b.routine) && facts.blocks.get(b.id)?.startedAt == null) b.noEnergy = true
+  for (const b of blocks) if (b.noEnergyOwn === undefined && b.bg && b.routine != null && b.rules.kind === 'routine' && ids.includes(b.routine) && byPlanOnly(facts.blocks.get(b.id))) b.noEnergy = true
 }
 
 /** Planned end by the plan's own times (anchors follow their anchor's planned end). */

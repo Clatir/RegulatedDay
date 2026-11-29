@@ -1007,6 +1007,9 @@ function registerIpc(): void {
     kind === 'park' || kind === 'cancel' ? needHub().groupLog(String(day), kind, strings(ids)) : { ok: false, why: 'nieznana zmiana', confirm: null, written: [], taken: [], skipped: [] }
   )
   handle(CH.undoGroupLog, (_e, day: unknown, ids: unknown) => needHub().undoGroupLog(String(day), strings(ids)))
+  // D655: „Potwierdź minione wg planu” and its „Cofnij”.
+  handle(CH.confirmPast, (_e, day: unknown, ids: unknown) => needHub().confirmPast(String(day), strings(ids)))
+  handle(CH.undoConfirmPast, (_e, day: unknown, ids: unknown) => needHub().undoConfirmPast(String(day), strings(ids)))
   // D547, D550: „Zastosuj szablon” – the days' files and the facts of its blocks gone by in one step, and its „Cofnij”.
   const plain = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : [])
   const entryAt = (v: unknown): number | null => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : null)

@@ -280,3 +280,39 @@ describe('pierwszy dzień gry (T509)', () => {
     expect(await a.folder.gameState()).toBeNull()
   })
 })
+
+describe('„Potwierdź minione wg planu” w folderze danych (D655)', () => {
+  it('jedno zapisanie: bloki minione „odbyły się” wg planu (jak „odbył się” rytuału) – rytuał ich już nie pyta; „Cofnij” je oddaje', async () => {
+    const { folder } = await make(placeLogical(DAY, 14 * 60))
+    const r = await folder.confirmPast(DAY, ['a', 'b'])
+    expect(r).toMatchObject({ ok: true, taken: ['a', 'b'], skipped: [] })
+    const events = (await folder.readDay(DAY)).events.filter((e) => e.dom === 'timer') as unknown as Array<{ id: string; k: string; block: string; how?: string; at: number; done?: boolean }>
+    expect(events.map((e) => [e.k, e.block, e.how ?? null])).toEqual([
+      ['block.start', 'a', 'plan'],
+      ['block.end', 'a', null],
+      ['block.start', 'b', 'plan'],
+      ['block.end', 'b', null]
+    ])
+    expect(events.map((e) => e.at)).toEqual([placeLogical(DAY, 10 * 60), placeLogical(DAY, 11 * 60), placeLogical(DAY, 12 * 60), placeLogical(DAY, 13 * 60)])
+    // The leader and the bar read the same log: the ritual asks no more of them (the day's session, not asked, stays skipped).
+    const skipped = async () => (await folder.ritual(DAY)).rows.flatMap((x) => (x.kind === 'skipped' ? [x.block] : []))
+    expect(await skipped()).not.toContain('a')
+    expect(await skipped()).not.toContain('b')
+    // Nothing left to confirm: refused, nothing written.
+    expect(await folder.confirmPast(DAY, ['a'])).toMatchObject({ ok: false })
+    if (!r.ok) return
+    const u = await folder.undoConfirmPast(DAY, r.written)
+    expect(u).toMatchObject({ ok: true, restored: ['a', 'b'], kept: [] })
+    expect(await skipped()).toEqual(expect.arrayContaining(['a', 'b']))
+  })
+
+  it('tylko dziś; blok, którego nie ma do potwierdzenia, pomija (z nazwą w `skipped`)', async () => {
+    const { folder } = await make(placeLogical(DAY, 10 * 60 + 30))
+    expect(await folder.confirmPast(DAY, ['a', 'b'])).toMatchObject({ ok: false })
+    const next = await make(placeLogical(addDays(DAY, 1), 9 * 60))
+    expect(await next.folder.confirmPast(DAY, ['a'])).toMatchObject({ ok: false, why: 'potwierdzić wg planu można tylko dzisiejsze bloki' })
+    const late = await make(placeLogical(DAY, 11 * 60 + 30))
+    expect(await late.folder.confirmPast(DAY, ['a', 'b'])).toMatchObject({ ok: true, taken: ['a'], skipped: ['b'] })
+  })
+})
+

@@ -132,6 +132,8 @@ export interface BlockFact {
   startOrder: EventOrder | null
   /** D654: the rules of the version that wrote its start (`block.start` `v`); none – not begun. */
   startV?: number
+  /** D655: how its start was given (`block.start` `how`: 'plan' – „odbył się”, by its plan; none – not begun). */
+  startHow?: string
 }
 
 /** An action the app did itself (spec „Działania automatyczne”): on the list „zrobione automatycznie” with „Cofnij”. */
@@ -395,6 +397,7 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         b.group = typeof e.group === 'string' && e.group.length > 0 ? e.group : null
         b.startOrder = orderOf(e)
         b.startV = e.v
+        b.startHow = typeof e.how === 'string' ? e.how : undefined
         // `tag` of a start an older version wrote (D467) is never read – it may ride along in the spread, unused.
         const { name, task, routine, requests, routineCosts, costs, ...planned } = e.planned
         // A start before the body (D520, ≤ 1.26) wrote three pools (T1520): its own cost – the body of its subcategory and variant's

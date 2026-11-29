@@ -261,14 +261,22 @@ export function backgroundAheadOf(day: DayState): Map<string, SupposedBlock> {
   return planBlocksOf(day, true)
 }
 
+/**
+ * D655: the blocks of the plan the drawing assumes before now by one rule (`planBlocksOf` – `supposedOf`), those it counts and those left out of
+ * the energy (D648) alike: what „Potwierdź minione wg planu” offers.
+ */
+export function pastPlanBlocksOf(day: DayState): Map<string, SupposedBlock> {
+  return new Map([...planBlocksOf(day, false), ...planBlocksOf(day, false, true)])
+}
+
 /** D648: a place of the forecast whose block counts in no energy now – not begun (by the facts), not running, „Nie licz do energii”. */
 export const leftOutOf = (day: Pick<DayState, 'facts'>, p: Pick<Placed, 'block' | 'running'>): boolean =>
   !p.running && p.block.noEnergy === true && day.facts.blocks.get(p.block.id)?.startedAt == null
 
 /**
  * D648: the minutes, from now on, of the blocks left out of the energy (`leftOutOf` in the forecast – fixed, in front or behind –, and the
- * flexible ones planned in the background, `planBlocksOf(…, true, true)`): with nothing in front such a minute changes nothing (no cost, no
- * „gra, film”). One rule for the energy (`computeEnergy`) and the estimate of „Ułóż” (`energyOrder.ts`). Null – none.
+ * flexible ones planned in the background, `planBlocksOf(…, true, true)`), and the runs of one taken as done by its plan (D655): with nothing in
+ * front such a minute changes nothing (no cost, no „gra, film”). One rule for the energy (`computeEnergy`) and the estimate of „Ułóż” (`energyOrder.ts`). Null – none.
  */
 export function leftOutMinutes(day: DayState): Uint8Array | null {
   const end = day.grid.length
@@ -283,6 +291,11 @@ export function leftOutMinutes(day: DayState): Uint8Array | null {
   }
   for (const p of day.forecast) if (leftOutOf(day, p)) mark(Math.max(p.from, now), p.to)
   for (const x of planBlocksOf(day, true, true).values()) for (const pc of x.pieces) mark(pc.from, pc.to)
+  // D655: a block left out taken as done by its plan („odbył się”) – its runs too (they count in no energy).
+  for (const b of day.blocks) {
+    const f = b.noEnergy === true ? day.facts.blocks.get(b.id) : undefined
+    if (f?.startedAt != null) for (const r of f.runs) mark(r.from, Math.min(r.to === OPEN ? now : r.to, now))
+  }
   return at
 }
 
@@ -457,7 +470,8 @@ export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOption
   const actual: Array<{ b: BlockInfo; group: string | null; runs: Array<{ from: number; to: number; bg: boolean; order: EventOrder }> }> = []
   for (const b of day.blocks) {
     const f = day.facts.blocks.get(b.id)
-    if (!f) continue
+    // D655: a block left out of the energy taken as done by its plan („odbył się”, `byPlanOnly`) – its runs count in none (D648 stays).
+    if (!f || b.noEnergy === true) continue
     const runs = f.runs
       .filter((r) => r.from <= now)
       .map((r) => ({ from: Math.max(0, r.from), to: Math.max(0, r.from, Math.min(r.to === OPEN ? now : r.to, now, end)), bg: r.bg, order: r.begun }))

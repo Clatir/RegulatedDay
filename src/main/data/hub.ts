@@ -11,7 +11,7 @@ import { execFile } from 'node:child_process'
 import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { BarCostClick, BarCostResult } from '@shared/widget'
-import type { QuickClock, AddLinkResult, AttachPrepared, AttachResult, AttachmentOpen, CaseDays, CloseResult, GroupLogResult, GroupLogUndone, QuickAddManyResult, QuickAddResult, QuickUndoResult, TemplateApplyResult, TemplateDoneAsk, TemplateUndoAsk, TemplateUndoJudged, TemplateUndoResult, BackupRecord, CalibrationScreen, SeriesResult, ComputerRow, DataView, SearchCorpus, DayData, EditEntry, EditOutcome, EditQuestion, EventIn, FolderProbe, GameScreen, HistoryRecord, HistoryVersion, MovedTo, RawRecord, RemovedList, RequestCounters, RestoreOutcome, TimerIn, TimerResult, UnclosedDay, ZjazdPreview, ZjazdSaveResult, ZjazdSkipReason, ZjazdUndoDay } from '@shared/api'
+import type { QuickClock, AddLinkResult, AttachPrepared, AttachResult, AttachmentOpen, CaseDays, CloseResult, ConfirmPastResult, GroupLogResult, GroupLogUndone, QuickAddManyResult, QuickAddResult, QuickUndoResult, TemplateApplyResult, TemplateDoneAsk, TemplateUndoAsk, TemplateUndoJudged, TemplateUndoResult, BackupRecord, CalibrationScreen, SeriesResult, ComputerRow, DataView, SearchCorpus, DayData, EditEntry, EditOutcome, EditQuestion, EventIn, FolderProbe, GameScreen, HistoryRecord, HistoryVersion, MovedTo, RawRecord, RemovedList, RequestCounters, RestoreOutcome, TimerIn, TimerResult, UnclosedDay, ZjazdPreview, ZjazdSaveResult, ZjazdSkipReason, ZjazdUndoDay } from '@shared/api'
 import type { RitualValue, RitualView } from '@shared/engine/ritual'
 import { blockFactsOf, casePlan, type CasesRitual } from '@shared/engine/cases'
 import { newId } from '@shared/model/ids'
@@ -1383,6 +1383,22 @@ export class DataHub {
     this.changed()
     if (r.ok) void this.service?.tick()
     return r.ok ? { ok: true, why: null, confirm: null, written: r.written, taken: r.taken, skipped: r.skipped } : { ok: false, why: r.why, confirm: null, written: [], taken: [], skipped: [] }
+  }
+
+  /** D655 „Potwierdź minione wg planu”: today's blocks assumed before now taken as done by their plan, with the ids of its facts for „Cofnij”. */
+  async confirmPast(day: string, ids: string[]): Promise<ConfirmPastResult> {
+    const r = await this.need().confirmPast(day, ids)
+    this.changed()
+    if (r.ok) void this.service?.tick()
+    return r.ok ? { ok: true, why: null, confirm: null, written: r.written, taken: r.taken, skipped: r.skipped } : { ok: false, why: r.why, confirm: null, written: [], taken: [], skipped: [] }
+  }
+
+  /** „Cofnij” of „Potwierdź minione wg planu” (D655): its facts undone; a block changed since stays (`kept`). */
+  async undoConfirmPast(day: string, ids: string[]): Promise<GroupLogUndone> {
+    const r = await this.need().undoConfirmPast(day, ids)
+    this.changed()
+    if (r.ok) void this.service?.tick()
+    return r.ok ? { ok: true, why: null, confirm: null, restored: r.restored, kept: r.kept } : { ok: false, why: r.why, confirm: null, restored: [], kept: [] }
   }
 
   /** „Cofnij” of a group's „Odwołaj” / „Zaparkuj” (D529): its events undone; a block begun since stays (`kept`). */

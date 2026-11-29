@@ -34,6 +34,7 @@ import { dayPlan, sessionBlock, sessionBlockId, templateBlockId, templateDayBloc
 import type { DayContext, DayState } from './day'
 import { OPEN, type DayFacts } from './facts'
 import { gridOf, logicalSpan } from './grid'
+import { happenedDrafts } from './happened'
 import { groupRootOf } from './parallel'
 import { DEFAULT_GENERAL } from '../model/rd'
 import type { TimerDraft } from './timer'
@@ -588,10 +589,7 @@ export function templateDoneDrafts(
   for (const id of t.taken) {
     const info = infos.get(id)!
     const s = spans.get(id)!
-    drafts.push(
-      { k: 'block.start', block: id, at: placeLogical(date, s.start), bg: info.bg, planned: startPlanned(info, ctx.plan), confirmUntil: null, how: 'plan' },
-      { k: 'block.end', block: id, at: placeLogical(date, s.end), done: true, rule: null }
-    )
+    drafts.push(...happenedDrafts(info, ctx.plan, placeLogical(date, s.start), placeLogical(date, s.end)))
   }
   return { drafts, taken: t.taken, skipped }
 }

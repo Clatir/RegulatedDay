@@ -361,6 +361,7 @@ export function Timeline({
   onAttachDrop,
   onCosts,
   onNoEnergy,
+  nowAction,
   costSource,
   costChanged,
   energyTrial,
@@ -453,6 +454,8 @@ export function Timeline({
   onAttachDrop?: (id: string, dt: DataTransfer) => void
   /** The block's own cost set in the window of its tile (D501), or null – the category's again; left out – the cost is only told. */
   onCosts?: (id: string, costs: Costs | null, ask: CostAsk) => void | Promise<SaveAnswer>
+  /** D655: what stands at the line „teraz” (left of it) – „Potwierdź minione wg planu” in „Dziś”; left out – nothing. */
+  nowAction?: ReactNode
   /** D648: „Nie licz do energii” of a tile's block not begun, in the window of its cost (left out – no row). */
   onNoEnergy?: (id: string, on: boolean, ask: CostAsk) => void | Promise<SaveAnswer>
   /** D640, D649: the source of a tile's block's cost – „Zapisz na stałe w <źródło>” in its window (undefined – none: no button). */
@@ -1122,6 +1125,12 @@ export function Timeline({
             </span>
           </div>
         ))}
+        {/* D655: at the line „teraz” – its own clicks (no new block from the axis there). */}
+        {nowMarker && nowAction && (
+          <div className="absolute left-1 z-30 -translate-y-full pb-0.5" style={{ top: y(nowMarker.at) }} onClick={(e) => e.stopPropagation()} {...NO_GRID} data-testid="now-action">
+            {nowAction}
+          </div>
+        )}
       </div>
       {/* N20: the hint of the tile that is a cause. */}
       {reserveHint.open && (() => {

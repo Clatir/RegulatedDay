@@ -24,6 +24,7 @@ import { activityOf, type Activity } from '@shared/engine/activity'
 import { answerEvents, autoActions, closedSince, fixedStartPausesClosed, nextCheckAt, nextDeadline, questionsOf, runFromOf, shutdownActions, type AutoEvent, type Question } from '@shared/engine/auto'
 import { simEvents } from '@shared/engine/sim'
 import { groupLogDrafts, groupLogUndo, type GroupSkip } from '@shared/engine/groupEdit'
+import { confirmPastDrafts } from '@shared/engine/confirmPast'
 import { foregroundRuns, templateDoneDrafts, templateDoneUndo, type DayRun, type DoneSkipWhy } from '@shared/engine/templateApply'
 import { createDay, nextWakeForBedtime, snapshotEntries, type HolidayLookup } from '@shared/engine/createDay'
 import { dayContextOf } from '@shared/engine/context'
@@ -3016,6 +3017,37 @@ export class DataFolder {
       const g = groupLogDrafts(ctx, state, kind, ids, now)
       Object.assign(made, { taken: g.taken, skipped: g.skipped })
       return g.drafts
+    })
+    return { ...r, ...made }
+  }
+
+  /**
+   * D655 „Potwierdź minione wg planu”: today's blocks of the plan assumed before now (`ids` – those you left checked) taken as done by their plan –
+   * judged on the day as you see it now (`dayAction`, `confirmPastDrafts`: only blocks offered now), written at once; `written` – the ids for its
+   * „Cofnij”, `taken` / `skipped` – the blocks written and those not offered any more. Only today.
+   */
+  async confirmPast(day: string, ids: readonly string[]): Promise<DayActionResult & { taken: string[]; skipped: string[] }> {
+    const made: { taken: string[]; skipped: string[] } = { taken: [], skipped: [] }
+    const r = await this.dayAction(day, (state, now, ctx) => {
+      if (day !== logicalDayOf(now)) return 'potwierdzić wg planu można tylko dzisiejsze bloki'
+      const d = confirmPastDrafts(ctx, state, ids)
+      Object.assign(made, { taken: d.taken, skipped: d.skipped })
+      return d.drafts.length ? d.drafts : 'tych bloków nie ma już do potwierdzenia'
+    })
+    return { ...r, ...made }
+  }
+
+  /**
+   * „Cofnij” of `confirmPast` (D655): an `undo` of each of its facts (`templateDoneUndo` – the pairs „odbył się” wrote, of this computer); a block
+   * with another event since stays (`kept`), `restored` – the blocks taken back.
+   */
+  async undoConfirmPast(day: string, ids: readonly string[]): Promise<DayActionResult & { restored: string[]; kept: string[] }> {
+    const made: { restored: string[]; kept: string[] } = { restored: [], kept: [] }
+    const r = await this.dayAction(day, (state, now, ctx) => {
+      const u = templateDoneUndo(state.facts, ctx.events, ids, this.o.computer, now)
+      if (typeof u === 'string') return u
+      Object.assign(made, { restored: u.undone, kept: u.kept })
+      return u.drafts.length ? u.drafts : 'te bloki zmieniły się od potwierdzenia – zostają, jak są'
     })
     return { ...r, ...made }
   }

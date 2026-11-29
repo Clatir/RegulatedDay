@@ -1,0 +1,98 @@
+/**
+ * D655 „Potwierdź minione wg planu” at the line „teraz” of „Dziś”: today's blocks of the plan assumed before now whose planned end passed
+ * (`pastToConfirm` – the one rule of the drawing, D641, D644, D647; those not counted in the energy, D648, too) taken as done by their plan in
+ * one click, as the ritual's „odbył się” writes it. „▸” opens the list of them – each with its box, checked; one left unchecked stays assumed.
+ * One „Cofnij” for all of them (the toast, Ctrl+Z). Only today, with the energy module on (where the tiles are drawn assumed); never on the bar.
+ */
+import { useMemo, useState } from 'react'
+import { pastToConfirm } from '@shared/engine/confirmPast'
+import { countLabel, logicalClock } from '@shared/format'
+import { logicalMinuteOf } from '@shared/time/day'
+import { atOf } from '@shared/engine/grid'
+import { useBusy } from '../../lib/busy'
+import type { DayModel } from '../../store/day'
+import { toast, undoToast } from '../../store/ui'
+import { blockName, type Names } from '../plan/blockView'
+
+export const CONFIRM_PAST_TEXT = 'Potwierdź minione wg planu'
+/** „Cofnij” met a block changed since (a start, a correction): it stays as it is. */
+export const CONFIRM_PAST_KEPT_TEXT = 'Część bloków zmieniła się od potwierdzenia – zostaje tak, jak jest teraz.'
+
+/** The toast of a confirmation: „Potwierdzono wg planu: 3 bloki”. */
+export const confirmedText = (n: number): string => `Potwierdzono wg planu: ${countLabel(n, 'blok', 'bloki', 'bloków')}`
+
+/** The blocks of `ids` taken as done by their plan (one write of the main process) – with one „Cofnij” in the toast. False – nothing written. */
+export async function confirmPast(date: string, ids: readonly string[]): Promise<boolean> {
+  const r = await window.rd.confirmPast(date, [...ids])
+  if (!r.ok) {
+    toast(`Nie potwierdzono: ${r.why ?? 'nie udało się zapisać'}`, 'error')
+    return false
+  }
+  const written = [...r.written]
+  undoToast(confirmedText(r.taken.length), () => undoConfirmPast(date, written))
+  return true
+}
+
+/** „Cofnij” of a confirmation: its facts undone; a block changed since stays (said). */
+export async function undoConfirmPast(date: string, written: readonly string[]): Promise<boolean> {
+  const r = await window.rd.undoConfirmPast(date, [...written])
+  if (!r.ok) {
+    toast(`Nie cofnięto: ${r.why ?? 'nie udało się zapisać'}`, 'error', 8000)
+    return false
+  }
+  if (r.kept.length) toast(CONFIRM_PAST_KEPT_TEXT, 'info', 6000)
+  return true
+}
+
+export function ConfirmPast({ model, names, today }: { model: DayModel; names: Names; today: string }) {
+  const offered = useMemo(() => (model.date === today && model.energy.enabled ? pastToConfirm(model.state) : []), [model, today])
+  const [open, setOpen] = useState(false)
+  const [off, setOff] = useState<ReadonlySet<string>>(() => new Set())
+  const [busy, run] = useBusy()
+  if (!offered.length) return null
+  const ids = offered.map((x) => x.id).filter((id) => !off.has(id))
+  const plan = new Map(model.ctx.plan.map((b) => [b.id, b]))
+  const hours = (x: { from: number; to: number }) => {
+    const at = (k: number) => logicalClock(logicalMinuteOf(model.date, atOf(model.state.grid, k)))
+    return `${at(x.from)}–${at(x.to)}`
+  }
+  const toggle = (id: string, on: boolean) =>
+    setOff((was) => {
+      const next = new Set(was)
+      if (on) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  return (
+    <div className="flex flex-col items-start gap-1" data-testid="confirm-past-box">
+      <div className="flex items-center gap-1">
+        <button type="button" className="btn px-2 py-0 text-[11.5px]" disabled={busy || !ids.length} onClick={() => void run(() => confirmPast(model.date, ids))} data-testid="confirm-past">
+          {CONFIRM_PAST_TEXT}
+          {ids.length !== offered.length ? ` (${ids.length})` : ''}
+        </button>
+        <button type="button" className="btn px-1.5 py-0 text-[11.5px]" aria-expanded={open} aria-label="Lista bloków do potwierdzenia" onClick={() => setOpen((o) => !o)} data-testid="confirm-past-more">
+          {open ? '▾' : '▸'}
+        </button>
+      </div>
+      {open && (
+        <ul className="flex flex-col gap-0.5 rounded-sm border border-line bg-bg px-2 py-1 text-[12px]" data-testid="confirm-past-list">
+          {offered.map((x) => {
+            const b = plan.get(x.id)
+            return (
+              <li key={x.id}>
+                <label className="flex items-center gap-1.5">
+                  <input type="checkbox" checked={!off.has(x.id)} onChange={(e) => toggle(x.id, e.currentTarget.checked)} data-testid={`confirm-past-item-${x.id}`} />
+                  <span>{b ? blockName(b, names) : x.id}</span>
+                  <span className="num text-muted">
+                    {hours(x)}
+                    {x.bg ? ' · w tle' : ''}
+                  </span>
+                </label>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
+  )
+}
