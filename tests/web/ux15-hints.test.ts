@@ -12,7 +12,9 @@ import { DEFAULT_MACHINE_PREFS } from '@shared/machine'
 import { rdFrom } from '@shared/model/rd'
 import { FIELD_TERMS, GLOSSARY } from '@renderer/features/help/glossary'
 import { SettingsPage } from '@renderer/features/settings/SettingsPage'
-import { SETTING_FIELDS } from '@renderer/features/settings/settingsIndex'
+import { SETTING_FIELDS, settingRecords } from '@renderer/features/settings/settingsIndex'
+import { settingLabelOf } from '@shared/model/fields'
+import { settingsFrom } from '@shared/model/settings'
 import { useData } from '@renderer/store/data'
 import { useHelp } from '@renderer/store/help'
 import { useMachine } from '@renderer/store/machine'
@@ -112,10 +114,20 @@ describe('E3: każde pole Ustawień ma opis', () => {
     expect(q('module-energy')!.getAttribute('aria-label')).toBe('Energia i sygnały')
   })
 
-  it('pojęcia z przeglądu (rezerwa, bufor propozycji granicy, wyjątek granicy, koszt w tle, próg bezczynności) mają „?” w Ustawieniach', async () => {
+  it('pojęcia z przeglądu (rezerwa, bufor propozycji granicy, wyjątek granicy, próg bezczynności) mają „?” w Ustawieniach', async () => {
     await mount()
-    for (const id of ['field-reserve', 'field-boundaryBufferMin', 'field-exceptionMaxMin', 'field-backgroundCostPct', 'field-idleThresholdMin']) {
+    for (const id of ['field-reserve', 'field-boundaryBufferMin', 'field-exceptionMaxMin', 'field-idleThresholdMin']) {
       expect(q(id)!.querySelector('[data-testid^="help-"]'), id).not.toBeNull()
     }
+  })
+
+  it('D653: „Koszt bloku w tle” – nie ma go na stronie Ustawień, w spisie ani w wyszukiwaniu (wartość zostaje w pliku)', async () => {
+    await mount()
+    expect(q('field-backgroundCostPct')).toBeNull()
+    expect(settingRecords(true).some((r) => r.id === 'field-backgroundCostPct' || r.title === 'Koszt bloku w tle')).toBe(false)
+    expect(SETTING_FIELDS.some((f) => f.id === 'field-backgroundCostPct')).toBe(false)
+    // The name stays for the history and a change planned before.
+    expect(settingLabelOf('backgroundCostPct')).toBe('Koszt bloku w tle')
+    expect(settingsFrom({ backgroundCostPct: 30 }).backgroundCostPct).toBe(30)
   })
 })

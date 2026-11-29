@@ -13,8 +13,8 @@ import { ROUTINE_SCHEMA, routineFrom, routineMinutes, type Routine, type Routine
 import { settingsOn } from '@shared/model/settings'
 import { TextField } from '../../components/fields'
 import { HistoryButton } from '../../components/HistoryButton'
-import { EmptyState, cx } from '../../components/ui'
-import { RoutineCostField, saveRoutineRecord } from './routineCost'
+import { EmptyState, Toggle, cx } from '../../components/ui'
+import { ROUTINE_NO_ENERGY_TEXT, RoutineCostField, saveRoutineRecord } from './routineCost'
 import { RoutineSteps } from './RoutineSteps'
 import { routineUses, usesText } from './routineUses'
 import { THING_KINDS_HINT } from '../../lib/thingKinds'
@@ -140,6 +140,8 @@ function Editor({ routine, onRemoved }: { routine: Routine; onRemoved: () => voi
       </div>
       {/* D512: the routine's own cost (null – „jak podkategoria”) over the record as it is when the change's turn comes; what became of it. */}
       <RoutineCostField id={`routine:${routine.id}`} costs={routine.costs ?? null} categories={categories} onChange={async (costs) => (await saveRoutineRecord(routine.id, { costs })).answer} />
+      {/* D648: its blocks not begun in the background count in no energy (the record at once – a routine has no dates). */}
+      <Toggle checked={routine.noEnergy === true} onChange={(v) => void saveRoutineRecord(routine.id, { noEnergy: v })} label={ROUTINE_NO_ENERGY_TEXT} data-testid="routine-no-energy" />
       <div className="grid grid-cols-2 gap-4">
         {(['normal', 'worse'] as RoutineVersion[]).map((v) => (
           <RoutineSteps key={v} version={v} steps={routine[v]} onChange={(fn) => change((r) => ({ [v]: fn(r[v]) }))} />

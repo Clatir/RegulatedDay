@@ -99,7 +99,8 @@ export function lowestEnergyChange(model: DayModel, after: RawRecord | null | un
   if (after === undefined) return null
   const { rd, templates, lectures, seriesPlans, routines, view } = useData.getState()
   const inputs = { changes: rd.settings, templates, lectures, series: seriesPlans, routines }
-  // Today with the plan's blocks not begun before now assumed – as the caption of energy live and the lanes count it (D645, T2574).
+  // Today as the drawing counts it – the plan's blocks not begun before now assumed, the flexible ones planned in the background at their whole
+  // cost – as the caption of energy live and the lanes count it (D645, D647, T2574).
   const assumePlan = model.date === logicalDayOf(at)
   const lowest = (file: RawRecord | null): number | null => {
     const m = countDay(model.date, { ...model.data, dayFile: file }, inputs, at, rd.general.modules.energy, view?.calibration === true)

@@ -43,7 +43,10 @@ export function RoutineCostField({ id, costs, categories, onChange }: { id: stri
   )
 }
 
-export type RoutinePatch = Partial<Pick<Routine, 'name' | 'normal' | 'worse' | 'costs'>>
+/** D648: the routine's switch – its blocks not begun in the background count in no energy. */
+export const ROUTINE_NO_ENERGY_TEXT = 'Nie licz do energii, gdy niezaczęta w tle'
+
+export type RoutinePatch = Partial<Pick<Routine, 'name' | 'normal' | 'worse' | 'costs' | 'noEnergy'>>
 
 /**
  * The routine changed by `patch` over its record as it is when the change's turn comes (other fields of the file stay, T1368). A change of

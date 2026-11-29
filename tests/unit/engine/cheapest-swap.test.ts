@@ -65,6 +65,18 @@ const dipDay = (classMin = 600) => [
 ]
 
 describe('„Najtańsza zamiana” (N22)', () => {
+  it('D648: blok „Nie licz do energii” nie wchodzi do zamiany – „Inne”, które się nie liczy, nie zamienia się z Analizą przy dołku', () => {
+    // „Inne” not counted 08:00, a nap 09:00, „Analiza” 2 h before the class: the swap „Inne” ↔ „Analiza” would raise the dip, but its block is left out.
+    const d = day([
+      { ...block({ id: 'c', cat: 'inne', at: '08:00', min: 60 }), noEnergy: true },
+      block({ id: 'r', cat: 'regeneracja', variant: 'drzemka', at: '09:00', min: 60 }),
+      block({ id: 'e', cat: 'analiza', at: '10:00', min: 120 }),
+      block({ id: 'w', cat: 'zajecia-zdalne', at: '12:00', min: 600, fixed: true })
+    ])
+    expect(reserveWarned(d.energy)).toBe(true)
+    expect([d.swap?.a, d.swap?.b]).not.toContain('c')
+  })
+
   it('drogi blok przy dołku: drzemka ↔ Analiza – najniższa energia dnia 13 → 24 (poprawa ≥ progu)', () => {
     const d = day(dipDay())
     expect(reserveWarned(d.energy)).toBe(true)

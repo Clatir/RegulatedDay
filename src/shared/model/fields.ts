@@ -27,7 +27,15 @@ export interface NumberField {
   unitForms?: readonly [string, string, string]
   hint?: string
   group: FieldGroup
+  /**
+   * D653: a setting you no longer change – not on the page, in its index or in the search (Ctrl K); its name stays for the words of the
+   * history and of a change planned before (`settingLabelOf`, `plannedChanges`), its value in the file and the schema.
+   */
+  retired?: true
 }
+
+/** The fields the page of the settings shows (D653: without the retired ones). */
+export const shownField = (f: Pick<NumberField, 'retired'>): boolean => f.retired !== true
 
 /**
  * A setting that is on or off, drawn in its group after the fields with a number: dated (rd.json „settings”) or – `scope: 'general'` –
@@ -138,7 +146,9 @@ export const NUMBER_FIELDS: readonly NumberField[] = [
   { key: 'exceptionMaxMin', scope: 'dated', path: ['exceptionMaxMin'], label: 'Wyjątek granicy – najwięcej', kind: 'duration', range: RANGES.exceptionMaxMin, group: 'boundary' },
   { key: 'exceptionWarnFrom', scope: 'dated', path: ['exceptionWarnFrom'], label: 'Ostrzeżenie od wyjątku nr', kind: 'integer', range: RANGES.exceptionWarnFrom, group: 'boundary', hint: 'Który wyjątek w miesiącu daje ostrzeżenie (jest dalej możliwy).' },
   { key: 'reserve', scope: 'dated', path: ['reserve'], label: 'Rezerwa energii', kind: 'integer', range: RANGES.reserve, group: 'energy' },
-  { key: 'backgroundCostPct', scope: 'dated', path: ['backgroundCostPct'], label: 'Koszt bloku w tle', kind: 'integer', range: RANGES.backgroundCostPct, unit: '%', group: 'energy' },
+  // D650, D651: every block in the background costs its whole cost – the share is read only for a block begun before 1.38.1 (D654); D653: off the
+  // page, kept in the file.
+  { key: 'backgroundCostPct', scope: 'dated', path: ['backgroundCostPct'], label: 'Koszt bloku w tle', kind: 'integer', range: RANGES.backgroundCostPct, unit: '%', group: 'energy', retired: true },
   { key: 'signalEffects.glassesSenses', scope: 'dated', path: ['signalEffects', 'glassesSenses'], label: 'Okulary i zatyczki: bodźce −', kind: 'integer', range: RANGES.signalEffect, group: 'energy' },
   { key: 'signalEffects.rockingAll', scope: 'dated', path: ['signalEffects', 'rockingAll'], label: 'Więcej bujania: głowa, emocje, bodźce −', kind: 'integer', range: RANGES.signalEffect, group: 'energy' },
   { key: 'signalEffects.questionsEmotions', scope: 'dated', path: ['signalEffects', 'questionsEmotions'], label: 'Drażnią pytania: emocje −', kind: 'integer', range: RANGES.signalEffect, group: 'energy' },

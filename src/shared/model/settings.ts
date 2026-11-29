@@ -327,6 +327,8 @@ function categoryFrom(id: string, v: unknown, fallback: CategoryRules | undefine
     place: PLACES.has(v.place as string) ? (v.place as CategoryRules['place']) : f.place,
     background: bool('background'),
     startsInBackground: bool('startsInBackground'),
+    // D648: only when on – a category without it (an older version's) counts its blocks.
+    ...((typeof v.noEnergyInBackground === 'boolean' ? v.noEnergyInBackground : f.noEnergyInBackground === true) ? { noEnergyInBackground: true } : {}),
     protected: bool('protected'),
     noMoveTomorrow: bool('noMoveTomorrow'),
     noSleep: bool('noSleep'),

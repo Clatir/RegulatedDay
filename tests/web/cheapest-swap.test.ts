@@ -251,6 +251,13 @@ describe('„Najtańsza zamiana” w oknie (N22)', () => {
     expect(search).toHaveBeenCalledTimes(1)
   })
 
+  it('D648: przełącznik rutyny „Nie licz do energii, gdy niezaczęta w tle” zmienia klucz (ani planu, ani logu)', () => {
+    const m = model()
+    const off = { ...m, ctx: { ...m.ctx, routinesNoEnergy: ['poranna'] } } as DayModel
+    expect(energyOrderKey(off)).not.toBe(energyOrderKey(m))
+    expect(energyOrderKey({ ...m, ctx: { ...m.ctx, routinesNoEnergy: ['poranna'] } } as DayModel)).toBe(energyOrderKey(off))
+  })
+
   it('T2627: zmiana kosztu rutyny (D512) zmienia klucz – zamiana i „Ułóż pod energię” liczą od nowa', () => {
     const m = model()
     // The same day with a cost of a routine changed in „Rutyny”: neither the plan nor the log changes.

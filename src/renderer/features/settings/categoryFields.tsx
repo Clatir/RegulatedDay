@@ -17,6 +17,8 @@ import { SettingNumber, type WheelMode } from './SettingNumber'
 export const FLAGS: Array<[keyof CategoryRules, string]> = [
   ['background', 'może biec w tle'],
   ['startsInBackground', 'zaczyna się w tle'],
+  // D648: its blocks not begun in the background count in no energy.
+  ['noEnergyInBackground', 'nie licz do energii, gdy niezaczęta w tle'],
   ['protected', 'chroniony (warianty go nie skracają)'],
   ['noMoveTomorrow', 'nie przenosić na jutro'],
   ['noSleep', 'nie usypiaj komputera'],

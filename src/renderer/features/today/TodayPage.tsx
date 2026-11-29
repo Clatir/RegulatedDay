@@ -47,7 +47,7 @@ import { routineStepsOf } from '@shared/model/routineSteps'
 import { removeSeries } from '../series/seriesActions'
 import { seriesFirst } from '../series/seriesScope'
 import { occurrenceRuleText } from '../series/seriesForm'
-import { saveTileCosts } from '../plan/costSave'
+import { saveTileCosts, saveTileNoEnergy } from '../plan/costSave'
 import { tileSource } from '../plan/costSourceSave'
 import { LengthSourceButton } from '../plan/CostSourceButton'
 import { afterPanelSave, notePanelSave, saveTemplateDuration, templateLengthOf, type PanelSave } from '../plan/templateCost'
@@ -799,6 +799,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               // N20's hint of the tile at the cause, N3's proposal in it (T2961): the same proposal and action as the side panel's line.
               reserveAction={(id, cause) => <RegenHereHint model={model} names={names} past={date < today} dayKey={dayKey} id={id} cause={cause} />}
               onCosts={(id, costs, ask) => saveTileCosts({ date, blockId: id, names, ofSeries: plan.find((x) => x.id === id)?.origin === 'series' }, costs, { ask })}
+              onNoEnergy={(id, on, ask) => saveTileNoEnergy({ date, blockId: id, names, ofSeries: plan.find((x) => x.id === id)?.origin === 'series' }, on, { ask })}
               // D640, D649: the source of a block's cost – „Zapisz na stałe w <źródło>” in its window (the nearest by D512; a template – the version of this day, from it on).
               costSource={(id) => tileSource(plan.find((x) => x.id === id), date, today, { templates, routines, rd })}
               rename={rename}

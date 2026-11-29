@@ -53,7 +53,7 @@ import { casesFrom, casesRitual, dayFactsOf, taskQuestions, type CasesRitual } f
 import { CLOSE_WINDOW_H, closeEvents, closeRefusal, closeUndoEvents, ritualActivity, ritualAnswer, ritualRows, unclosedDays, type DayLog, type RitualValue, type RitualView } from '@shared/engine/ritual'
 import { atOf, gridOf, idxOf } from '@shared/engine/grid'
 import { derivedId } from '@shared/model/ids'
-import { CLOSE_HOWS, compareEvents, daySnapshotOf, isKnown, parseEvent, RULES_VERSION, type AnyEvent, type CloseHow, type Domain, type FeltCost, type Signal } from '@shared/model/events'
+import { CLOSE_HOWS, compareEvents, daySnapshotOf, isKnown, parseEvent, REGRADE_FROM_RULES, RULES_VERSION, type AnyEvent, type CloseHow, type Domain, type FeltCost, type Signal } from '@shared/model/events'
 import { sameCosts } from '@shared/model/blockCosts'
 import { placeOf, type Pool } from '@shared/model/categories'
 import { dayFileFrom, lectureFrom, templateFrom, type DayFile, type LectureSeries, type PlanBlock, type Template } from '@shared/model/plan'
@@ -161,7 +161,7 @@ const RITUAL_MEMO_DAYS = 4
 /**
  * What the curve of a counted day of the horizon was counted with (T966): none (null), its own module (a day gone by – T950),
  * or the module now, on or off (today, a day to come); today's for the strip of a column with the plan's blocks not begun assumed (D641,
- * 'plan' – the week and „3 dni”; the month's dot without them – 'on').
+ * 'plan' – the week and „3 dni”; the month's dot without them – 'on'). A day to come has one count for both (D652).
  */
 type CurveKey = null | 'own' | 'on' | 'off' | 'plan'
 
@@ -1604,6 +1604,11 @@ export class DataFolder {
           this.frozenDays.add(day)
           continue
         }
+        // D654: frozen by rules before 1.38.1 (`REGRADE_FROM_RULES`) – the day stays as it was graded then.
+        if (freezes.length && !freezes.some((e) => e.v >= REGRADE_FROM_RULES)) {
+          this.frozenDays.add(day)
+          continue
+        }
         if (freezes.length) {
           // Frozen by an older version (rules before this one – e.g. while this computer was closed): a day of the game is
           // graded again by these rules up to the events that freeze counted, and the newer grade wins (spec „zostaje
@@ -1932,7 +1937,8 @@ export class DataFolder {
     // D641, D642: today's strip of a column (the tiles asked – the week, „3 dni”) assumes the plan's blocks not begun and draws their tiles at their
     // plan's place ('plan'); the month (its dot, its bars) never takes such a count; „Agenda” and the goals (no curve) take it with every tile where
     // the forecast puts it (`forecastTiles`). Today's 'plan' count is remembered in a place of its own (`date|plan`), beside the day's other one: the
-    // week and the month asked in the same minute do not push each other out.
+    // week and the month asked in the same minute do not push each other out. A day to come – one count (its slot `date`) for the week, „3 dni” and
+    // the month: its blocks planned in the background are in the day's energy (D652), nothing of it is before now.
     const want: CurveKey = !curve ? null : when === 'past' ? 'own' : !moduleOn ? 'off' : when === 'today' && costs ? 'plan' : 'on'
     const wantCosts = want != null && costs
     const serves = (e: { curve: CurveKey; costs: boolean }) => want == null || (e.curve === want && (e.costs || !wantCosts))
@@ -2262,7 +2268,8 @@ export class DataFolder {
       if (r) routines.push(r)
       else if (!c && !this.absent.has(rel)) unknown.push(rel)
     }
-    return JSON.stringify([routineCostsOf(routines), unknown])
+    // D648: and which of them count in no energy while their blocks are not begun in the background.
+    return JSON.stringify([routineCostsOf(routines), unknown, routines.filter((r) => r.noEnergy === true).map((r) => r.id)])
   }
 
   /** A record as last read: by size and time of modification ('-': not read, or not there). */

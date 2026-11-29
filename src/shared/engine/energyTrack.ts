@@ -93,8 +93,10 @@ export function assumedEnergy(ctx: DayContext, state: DayState, moduleOn: boolea
 /**
  * The curve of a column (D417), counted by the same engine as „Dziś” (`computeEnergy` of the day as counted): a day gone by
  * from its log as its history, today live – before its own check-in (none yet, skipped) from the assumed one (T2430) –, a day
- * to come from its plan with the assumed check-in. `plan` – the strip of today's column (D641, the drawing only: today's blocks of the plan not
- * begun before now as if they ran by the plan; the dot of the month and its title stay with the facts); another day – none. `moduleOn` – the module
+ * to come from its plan with the assumed check-in. `plan` – the strip of today's column (D641, D647, the drawing only: today's blocks of the plan not
+ * begun before now as if they ran by the plan, the flexible ones planned in the background before now at their whole cost; the dot of the month and
+ * its title stay with the facts); another day – none: a day to come counts its blocks planned in the background in the day's energy anyway (D652),
+ * the dot of its month too. `moduleOn` – the module
  * as the settings have it (a day's own switches in its log win, as in `computeEnergy`). Null: a day gone by without a check-in, or the module off.
  */
 export function columnEnergy(ctx: DayContext, state: DayState, when: HorizonWhen, moduleOn: boolean, plan = false): EnergyTrack | null {
