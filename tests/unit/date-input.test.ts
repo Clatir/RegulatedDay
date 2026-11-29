@@ -33,7 +33,9 @@ describe('DD.MM.RRRR w oknie dni', () => {
     expect(parseDmy('29022028', TODAY)).toBe('2028-02-29')
     expect(typedDmy('31112026')).toBe('31112026')
     expect(parseDmy('', TODAY)).toBeNull()
-    expect(parseDmy('jutro', TODAY)).toBeNull()
+    expect(parseDmy('jutro?', TODAY)).toBeNull()
+    expect(parseDmy('131', TODAY)).toBeNull()
+    expect(parseDmy('+1000', TODAY)).toBeNull()
   })
 
   it('zapis i zakres dni', () => {

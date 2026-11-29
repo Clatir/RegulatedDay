@@ -126,6 +126,66 @@ async function writeCost(t: CostTarget, costs: Costs | null, at: number | undefi
   return logged ?? saveAnswer(out, state)
 }
 
+/** D648: why „Nie licz do energii” is not changed – a begun block counts from the facts. */
+export const NO_ENERGY_BEGUN_TEXT = 'blok już się zaczął – liczy się z faktów'
+/** D648: the toasts of the switch (with „Cofnij”). */
+export const NO_ENERGY_ON_TEXT = 'Blok nie liczy się do energii'
+export const NO_ENERGY_OFF_TEXT = 'Blok liczy się do energii'
+/** D648: „Cofnij” of the switch that met another change of it since (another window, another computer): nothing changes. */
+export const NO_ENERGY_CHANGED_TEXT = 'Nie cofnięto: „Nie licz do energii” zmieniono w międzyczasie – zostaje, jak jest.'
+
+/**
+ * D648: „Nie licz do energii” of a block not begun, in the window of its tile's cost – its own switch (`on`: true – not counted, false – counted
+ * whatever its routine and subcategory say, null – as they say: what „Cofnij” puts back), the same way as its cost (`saveTileCosts`): a block of a
+ * series asks the scope once per window (`ask`; „To i następne”, „Cała seria” – the series' change with its own „Cofnij”), the day's file in the
+ * turn of the window's saves (the block as the file holds it then, `patchedBlock`) after the same checks (`blockNowOf`). Saved in the day – a
+ * toast with „Cofnij” (the block's switch as it was, this block alone – only while the block still has the switch this change gave it, `undo`).
+ * `at` – the instant the day is judged at (tests).
+ */
+export async function saveTileNoEnergy(t: CostTarget, on: boolean | null, o: { ask?: CostAsk; at?: number; undo?: { was: boolean | null } } = {}): Promise<SaveAnswer> {
+  const patch = { noEnergy: on }
+  if (t.ofSeries && !o.undo) {
+    const seen = await blockNowOf(t.date, t.blockId, o.at)
+    if (typeof seen === 'string') {
+      toast(`Nie zapisano: ${seen}`, 'error', 8000)
+      return false
+    }
+    if (seen.begun || !seen.block) {
+      toast(`Nie zapisano: ${NO_ENERGY_BEGUN_TEXT}`, 'error', 8000)
+      return false
+    }
+    const scope = await changeScope({ series: useData.getState().series, block: seen.block, date: t.date, today: logicalDayOf(o.at ?? Date.now()), name: blockName(seen.block, t.names), patch, picked: o.ask?.scope ?? null })
+    if (!scope) return false
+    if (o.ask) o.ask.scope = scope
+    if (scope !== 'only') return changeInSeries(t.date, t.blockId, scope, patch)
+  }
+  const state: SendState = { afterSend: false }
+  let was: boolean | null = null
+  let changed = false
+  const out = await trySaveWith(async () => {
+    const now = await blockNowOf(t.date, t.blockId, o.at)
+    if (typeof now === 'string') throw new Error(now)
+    if (now.begun || !now.block) throw new Error(NO_ENERGY_BEGUN_TEXT)
+    was = now.block.noEnergy ?? null
+    // „Cofnij”: only over the switch the change gave (`undo.was` – what the change wrote); changed since – nothing.
+    if (o.undo && was !== o.undo.was) {
+      changed = true
+      return []
+    }
+    return [editOf(paths.day(t.date), now.file, patchedBlock(dayRaw(now.file, t.date), t.date, now.block, patch))]
+  }, state)
+  if (changed) {
+    toast(NO_ENERGY_CHANGED_TEXT, 'info', 8000)
+    return false
+  }
+  const answer = saveAnswer(out, state)
+  if (answer === true && !o.undo) {
+    const back = was
+    toast(on ? NO_ENERGY_ON_TEXT : NO_ENERGY_OFF_TEXT, 'info', 8000, { label: 'Cofnij', run: () => saveTileNoEnergy(t, back, { at: o.at, undo: { was: on } }) })
+  }
+  return answer
+}
+
 /**
  * `ask` – the window's memory of the scope (one object for as long as the window is open); `at` – the instant the day is judged at
  * (tests); left out – the clock at each read (the question may take its time).

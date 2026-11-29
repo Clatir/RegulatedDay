@@ -5,6 +5,8 @@
  * „Zaplanowano 3 · najniższa energia 52 → 44 · Cofnij”; Esc closes. The fields are those of „Zaplanuj” of one sprawa (`DateField`, `TimeField`):
  * a text typed is taken when the field is left – by Enter or by the press on „Zaplanuj” – and the plan waits for the day it names (read when
  * the day is taken), never lost and never on the day before; an hour typed stays when the day changes (only the proposal follows the day).
+ * Under the fields (D659) up to three places of the next 7 days where the whole group fits one after another (`useGapSlots`) – a click puts
+ * the day and the hour into the fields, as typed.
  */
 import { useEffect, useRef, useState } from 'react'
 import type { CaseItem } from '@shared/engine/cases'
@@ -17,6 +19,8 @@ import { useNow } from '../../lib/clock'
 import { useDay } from '../../store/day'
 import type { GroupView } from '../../store/groupLine'
 import { CASE_VERB, showCasesLine } from './groupActions'
+import { GapSlotButtons } from './GapSlotButtons'
+import { useGapSlots } from './gapSlots'
 import { groupFreeStart, planGroupOnAxis, plannableOf } from './groupPlan'
 
 export function PlanGroupDialog({ items, today, view, onClose }: { items: readonly CaseItem[]; today: string; view: GroupView; onClose: () => void }) {
@@ -29,6 +33,7 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
   const [busy, run] = useBusy()
   const model = useDay(date)
   const plan = plannableOf(items)
+  const slots = useGapSlots(plan.map((x) => x.record), today)
   const proposed = model && model.date === date ? groupFreeStart(model, { isToday: date === today, nowMin: logicalMinuteOf(date, now), wakeMin: model.ctx.wakeMin }, items) : null
   const at = start ?? proposed
   // The hour field refused its text on this Enter: the plan is not asked for.
@@ -81,6 +86,15 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
           <TimeField value={at} onCommit={setStart} onReject={() => void (refused.current = true)} shellClassName="w-[76px]" aria-label="Początek" data-testid="plan-group-start" />
         </span>
       </div>
+      <GapSlotButtons
+        found={slots}
+        today={today}
+        chosen={{ date, startMin: start }}
+        onPick={(s) => {
+          setDate(s.date)
+          setStart(s.startMin)
+        }}
+      />
     </Dialog>
   )
 }

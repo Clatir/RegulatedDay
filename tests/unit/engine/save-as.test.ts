@@ -89,6 +89,16 @@ describe('bloki szablonu z bloków dnia', () => {
     )
   })
 
+  it('D648: własny „Nie licz do energii” bloku idzie do szablonu (true i false); bez własnego – bez pola', () => {
+    const on = blk('a', h(9), { noEnergy: true })
+    const off = blk('b', h(10), { noEnergy: false })
+    const none = blk('c', h(11))
+    let k = 0
+    const { blocks } = templateBlocksOf([on, off, none], [on, off, none], { date: DATE, templateId: TPL, version: null, mode: 'replace', newId: () => `new${++k}` })
+    expect(blocks.map((b) => b.noEnergy)).toEqual([true, false, undefined])
+    expect(blocks.map((b) => 'noEnergy' in b)).toEqual([true, true, false])
+  })
+
   it('blok tego szablonu zostaje sobą (id w szablonie = źródło), inne dostają nowe id; blok zadania – nazwa z tytułu sprawy', () => {
     const plan = [ofTpl('x', h(9)), blk('own', h(10), { task: 't1' }), ofTpl('y', h(11)), blk('other', h(12), { origin: 'template', sourceId: 'x' })]
     const { blocks } = templateBlocksOf(plan, plan, { date: DATE, templateId: TPL, version: template([blk('x', h(8)), blk('y', h(11))]).versions[0]!, mode: 'replace', newId: seq, taskTitle: (t) => (t === 't1' ? 'Raport kwartalny' : null) })

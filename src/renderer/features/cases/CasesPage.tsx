@@ -53,6 +53,8 @@ import { caseRowMenu } from './rowMenu'
 import { nextFreeStart, submitTitle } from './casesUi'
 import { useCasesGroup, type CasesGroup } from './useCasesGroup'
 import { planOnAxis } from './planOnAxis'
+import { GapSlotButtons } from './GapSlotButtons'
+import { useGapSlots } from './gapSlots'
 import { SeriesFields } from '../series/SeriesFields'
 import { UnsavedRuleDialog, type RuleGuard } from '../series/UnsavedRuleDialog'
 import { draftProblem, repeatChanged, repeatDraft, repeatInputOf, type SeriesDraft } from '../series/seriesForm'
@@ -628,7 +630,8 @@ function DateRow({ label, id, value, today, note, onSet }: { label: string; id: 
 
 /**
  * „Zaplanuj” on the page (D384): a day and a start – the block of the sprawa stands there (a day gone by or a start taken:
- * as on the axis); proposed – the nearest free place of the day from now.
+ * as on the axis); proposed – the nearest free place of the day from now. Under the fields (D659) up to three places of the next 7 days
+ * where it fits (`useGapSlots`, for the length typed too) – a click puts the day and the hour into the fields, as typed.
  */
 function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; title: string; onDone: () => void }) {
   const now = useNow(60_000)
@@ -639,6 +642,7 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
   const [length, setLength] = useState<number | null>(null)
   const long = length ?? estimateOf(x.record)
   const model = useDay(date)
+  const slots = useGapSlots([x.record], today, length ?? undefined)
   const proposed = model ? nextFreeStart(model.state, { isToday: date === today, nowMin: logicalMinuteOf(date, now), wakeMin: model.ctx.wakeMin }, long) : null
   const at = start ?? proposed
   const [busy, setBusy] = useState(false)
@@ -669,6 +673,16 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
       <button type="button" className="text-muted hover:text-fg" onClick={onDone}>
         anuluj
       </button>
+      <GapSlotButtons
+        found={slots}
+        today={today}
+        chosen={{ date, startMin: start }}
+        onPick={(s) => {
+          setDate(s.date)
+          setStart(s.startMin)
+        }}
+        className="basis-full"
+      />
     </div>
   )
 }

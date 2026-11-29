@@ -173,9 +173,9 @@ function ExportAndBackups() {
     <>
       <Field label="Eksport CSV" data-testid="field-csv" hint="Bloki, prośby i check-iny za zakres dat – trzy pliki (średnik, polskie daty).">
         <div className="flex flex-wrap items-center gap-2">
-          <DateField today={today} past value={from} onCommit={setFrom} shellClassName="w-[120px]" aria-label="Od" data-testid="csv-from" />
+          <DateField today={today} past back value={from} placeholder="np. 21.10.2026, -7" onCommit={setFrom} shellClassName="w-[120px]" aria-label="Od" data-testid="csv-from" />
           –
-          <DateField today={today} past value={to} onCommit={setTo} shellClassName="w-[120px]" aria-label="Do" data-testid="csv-to" />
+          <DateField today={today} past back value={to} placeholder="np. 21.10.2026, -7" onCommit={setTo} shellClassName="w-[120px]" aria-label="Do" data-testid="csv-to" />
           <button type="button" className="btn" onClick={() => void exportCsv()} data-testid="csv-export">
             Eksportuj…
           </button>

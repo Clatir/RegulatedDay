@@ -45,7 +45,8 @@ pomocniczy), „Kilka komputerów” (przeniesienie folderu); D300, T117, T190. 
 - Proces pomocniczy liczy też rytuał (`ritualView` – wiele przeliczeń dnia); zawieszone zadanie zabija proces, ale
   pozostałe czekające idą do nowego, a po awarii odpadają wszystkie (nie wiadomo, które ją wywołało).
 - Zamrażanie: reguły tylko aktywnych komputerów (zamknięty z nowszymi nie blokuje), 60 dni wstecz z pamięcią dni
-  zamrożonych, najpierw linia ocen, potem `day.freeze` (T491).
+  zamrożonych, najpierw linia ocen, potem `day.freeze` (T491). Ocena od nowa dnia zamrożonego starszymi regułami (T509) – tylko od
+  `REGRADE_FROM_RULES` (22, D654): dzień zamrożony regułami < 22 zostaje (`frozenDays`, bez `grade`); `regrade` po Twojej zmianie (D550) – zawsze.
 - Lokalne E2E po przerwanym przebiegu zostawiają procesy `node_modules\electron` – zatrzymaj je przed kolejnym
   przebiegiem, inaczej losowe testy nie widzą okna w 30 s.
 - Zmiana folderu nigdy przez samo `open` (zamyka stary przed otwarciem nowego) – przez `switchTo`: sprawdzenie danych

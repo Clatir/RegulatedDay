@@ -86,9 +86,20 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * date inside its version (D640, T2978, `costsFrom`, `templateCostsOn`): a day before the date gets the cost before it in its snapshot
  * (`day.create`) – an older version reads the field as unknown and would write such a day's snapshot (today, before a date chosen in
  * „Tydzień”) with the new cost: it gives way to this one as the leader. The length of a template's block from a date (D649, T3024, `durationFrom`, `templateDurationOn`) – the same
- * release (1.38.1): 1.38.0 knows neither field, 22 is enough for both.
+ * release (1.38.1): 1.38.0 knows neither field, 22 is enough for both. 23 – the whole cost of the background and the blocks in the background in
+ * the energy, „Nie licz do energii” (D647–D654): every block in the background at its whole cost (D650, D651), the flexible ones not begun counted at their plan's place (D647,
+ * D652), a block not begun with „Nie licz do energii” in no energy (D648) – an older version counts the energy of the day otherwise: it gives
+ * way to this one as the leader. 1.38.2 (D656, D657 – the mark „zmieniony”, „Przywróć z szablonu”, „Zapisz koszty na stałe w źródłach”) – no new version:
+ * a mark of the window and writes of the records an older version already reads (a block's own cost, `costsFrom`, the dated settings, a routine's cost).
  */
-export const RULES_VERSION = 22
+export const RULES_VERSION = 23
+
+/**
+ * D654: a day frozen by rules before these is never graded again by newer ones (T509 – the energy, the game and the grade of a day closed
+ * before 1.38.1 stay as they were); one frozen by these or later and before `RULES_VERSION` – graded again as before. A change of yours on a
+ * frozen day (D550, `regrade`) grades it by the rules in force.
+ */
+export const REGRADE_FROM_RULES = 22
 
 /** The rules since which a block's start writes the cost of its routine (D512, `planned.routineCosts`): an earlier start had none. */
 export const ROUTINE_COSTS_FROM = 14

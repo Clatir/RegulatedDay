@@ -128,3 +128,23 @@ describe('koszt rutyny w „Rutynach” (D512)', () => {
     expect((q('cost-pop-head-minus') as HTMLButtonElement).disabled).toBe(true)
   })
 })
+
+describe('D648: rutyna – „Nie licz do energii, gdy niezaczęta w tle”', () => {
+  it('przełącznik zapisuje sam rekord rutyny (od razu, bez dat), inne pola pliku zostają; wyłączenie zapisuje false', async () => {
+    await open({ ...routine(null), future: { kept: true } })
+    const sw = q('routine-no-energy')!
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+    expect(sw.closest('label')!.textContent).toContain('Nie licz do energii, gdy niezaczęta w tle')
+    await click(sw)
+    expect(vi.mocked(tryUpdateRecord).mock.calls[0]![0]).toBe('routines/r1.json')
+    expect(records.get('routines/r1.json')).toMatchObject({ noEnergy: true, future: { kept: true }, name: 'Poranna' })
+    expect(window.rd.logEvents).not.toHaveBeenCalled()
+  })
+
+  it('rutyna z przełącznikiem: włączony; klik – false', async () => {
+    await open({ ...routine(null), noEnergy: true })
+    expect(q('routine-no-energy')!.getAttribute('aria-checked')).toBe('true')
+    await click(q('routine-no-energy'))
+    expect(records.get('routines/r1.json')).toMatchObject({ noEnergy: false })
+  })
+})

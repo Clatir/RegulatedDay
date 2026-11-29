@@ -15,6 +15,7 @@
  * szablonu „X” (…)” (`TileSource.restore`, one more click of the queue: that cost into the day, with „Cofnij”).
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
+import { NoEnergyRow } from './NoEnergyRow'
 import { createPortal } from 'react-dom'
 import type { TrialChange, TrialDay } from '@shared/engine/trialEnergy'
 import { COST_MAX, COST_MIN, costNumber, costSet, costStep, costsText, resetLabel, sameCosts, type TileCost as TileCostInfo } from '@shared/model/blockCosts'
@@ -118,6 +119,8 @@ const POP_H = 236
 export const TEMPLATE_WAITS_TEXT = sourceWaitsText('template')
 /** About the height „Zapisz na stałe w …” adds (D640, D649) to the first estimate. */
 const POP_SOURCE_H = 34
+/** About the height the row „Nie licz do energii” (D648) adds to the first estimate – under the buttons of the source. */
+const POP_NO_ENERGY_H = 22
 const GAP = 4
 const MARGIN = 8
 /** How long a press in the window keeps it over a question of the series' scope when no click follows its release (T2440). */
@@ -166,6 +169,7 @@ export function TileCost({
   trial,
   source,
   changed,
+  onNoEnergy,
   onChange
 }: {
   cost: TileCostInfo
@@ -187,6 +191,11 @@ export function TileCost({
   source?: () => TileSource | undefined
   /** D656: the words of the mark „zmieniony” (`sourceDiffText` – what is not the source's); left out – no mark. */
   changed?: string
+  /**
+   * D648: „Nie licz do energii” of a block not begun (`cost.noEnergy` given) – a row of its own; `ask` – the same memory of the window as the
+   * cost's (a series asked once). Left out – no row.
+   */
+  onNoEnergy?: (on: boolean, ask: CostAsk) => void | Promise<SaveAnswer>
   /**
    * The block's own cost, or null – the category's again; `ask` – the memory of this open window (the scope of a series picked by its
    * first change). Left out: no window (the label only says).
@@ -244,6 +253,31 @@ export function TileCost({
     askedDay.current = false
     showNow()
   }, [cost.costs.head, cost.costs.emotions, cost.costs.senses, cost.costs.body, cost.own, cost.mixed])
+  // D648: „Nie licz do energii” as the window shows it – the intent of a change on its way (null: none) over what the tile says; kept here, not in
+  // the row, so the window back after a series' question shows it. Cleared when the tile says something new (unless a save is on its way), when
+  // the save ends otherwise than saved (refused, a question – 'asked') or the tile already says it, and when the window opens again.
+  const [noEnergyWant, setNoEnergyWant] = useState<boolean | null>(null)
+  const noEnergyBusy = useRef(0)
+  // The number of the latest click: only its own end clears the intent (an earlier click's answer never undoes a later one).
+  const noEnergySeq = useRef(0)
+  useEffect(() => {
+    if (!noEnergyBusy.current) setNoEnergyWant(null)
+  }, [cost.noEnergy])
+  const changeNoEnergy = async (next: boolean) => {
+    if (!onNoEnergy) return
+    setNoEnergyWant(next)
+    noEnergyBusy.current++
+    const mine = ++noEnergySeq.current
+    try {
+      // A handler that answers nothing has saved (as `drain`).
+      const answer = (await onNoEnergy(next, ask.current)) ?? true
+      if (mine === noEnergySeq.current && (answer !== true || latest.current.noEnergy === next)) setNoEnergyWant(null)
+    } catch {
+      if (mine === noEnergySeq.current) setNoEnergyWant(null)
+    } finally {
+      noEnergyBusy.current--
+    }
+  }
   // A question of a series' scope is open: the window steps aside for it (it would stand over the question) and comes back after it.
   const asked = useScopeAsked()
   // A press in the window that blurs a typed number (its save may ask the series' scope at once): the window stays until the press is
@@ -324,12 +358,13 @@ export function TileCost({
     if (!r) return
     // Opened again: a new memory of the scope, and what the tile says (unless clicks are still being saved – then them over it).
     ask.current = { scope: null }
+    if (!noEnergyBusy.current) setNoEnergyWant(null)
     if (!running.current) askedDay.current = false
     if (!running.current) base.current = saved(cost)
     showNow()
     const anchor = { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
     const src = source?.()
-    setPlace({ ...popPlace(anchor, { width: window.innerWidth, height: window.innerHeight }, POP_H + (src ? POP_SOURCE_H : 0) + (shownRestore(src, cost) ? POP_SOURCE_H : 0)), anchor })
+    setPlace({ ...popPlace(anchor, { width: window.innerWidth, height: window.innerHeight }, POP_H + (src ? POP_SOURCE_H : 0) + (shownRestore(src, cost) ? POP_SOURCE_H : 0) + (onNoEnergy && cost.noEnergy !== undefined ? POP_NO_ENERGY_H : 0)), anchor })
   }
   /** The clicks one after another, each over what is saved when its turn comes; the first one is sent at once. */
   const drain = async () => {
@@ -499,6 +534,8 @@ export function TileCost({
             </button>
             {restore && src && <CostRestoreButton name={src.name} label={restore.label} done={restoring} onClick={() => push({ k: 'restore', costs: restore.costs, name: src.name, ask: ask.current })} />}
             {src && (src.reaches?.(intent.own ? intent.costs : null) ?? true) && <CostSourceButton kind={src.kind} name={src.name} label={src.label} holds={holds} onClick={toSource} />}
+            {/* D648: a row of its own. */}
+            {onNoEnergy && cost.noEnergy !== undefined && <NoEnergyRow on={noEnergyWant ?? cost.noEnergy} onChange={(on) => void changeNoEnergy(on)} />}
           </div>,
           document.body
         )}

@@ -58,6 +58,8 @@ export interface CategoryRules {
   background: boolean
   /** Starts in the background unless placed otherwise (the lecture recording). */
   startsInBackground: boolean
+  /** D648: its blocks not begun in the background count in no energy (until begun); absent – counted. */
+  noEnergyInBackground?: boolean
   /** Variants never shorten nor move it. */
   protected: boolean
   noMoveTomorrow: boolean

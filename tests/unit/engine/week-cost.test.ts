@@ -20,8 +20,8 @@ describe('koszt na kafelku widoków wielodniowych (D501)', () => {
     const s = new Scenario({ date: DATE, plan })
     const d = horizonDay(s.contextAt(s.at('04:00')), 'future')
     const by = Object.fromEntries(d.blocks.map((b) => [b.id, b.cost]))
-    expect(by.a).toEqual({ costs: { head: 3, emotions: 1, senses: 1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: false, edit: true })
-    expect(by.own).toEqual({ costs: { head: 5, emotions: 0, senses: -1, body: 2 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: true, edit: true })
+    expect(by.a).toEqual({ costs: { head: 3, emotions: 1, senses: 1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: false, edit: true, noEnergy: false })
+    expect(by.own).toEqual({ costs: { head: 5, emotions: 0, senses: -1, body: 2 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: true, edit: true, noEnergy: false })
     expect(by.reg).toMatchObject({ costs: { head: -1, emotions: -2, senses: -3, body: -1 }, own: false, edit: true })
   })
 

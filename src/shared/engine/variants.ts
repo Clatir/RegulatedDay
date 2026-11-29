@@ -413,7 +413,8 @@ export function variantsFor(ctx: DayContext, state: DayState, cause: VariantCaus
   const regen: VariantChange = { k: 'regen', startMin: nowMin, durationMin: REGEN_VARIANT_MIN, variantId: way }
   // The one rule of a block's cost (D501, D512: own, routine, variant, category) on the rules the block is counted with (`b.rules`).
   const costOf = (b: BlockInfo) => blockCosts(b, NO_CATEGORIES, b.rules).costs[cause.pool]
-  const costly = candidates(state, (b) => costOf(b) > 0).sort((a, b) => costOf(b.info) - costOf(a.info) || a.from - b.from)[0]
+  // D648: a block that counts in no energy („Nie licz do energii”) costs the pool nothing – never the dearest.
+  const costly = candidates(state, (b) => b.noEnergy !== true && costOf(b) > 0).sort((a, b) => costOf(b.info) - costOf(a.info) || a.from - b.from)[0]
   // A category „nie przenosić na jutro” may be shortened, never moved (spec „Kategorie”).
   const movable = costly != null && !costly.info.rules.noMoveTomorrow
   const shortenable = costly != null && costly.info.durationMin >= 2 * VARIANT_MIN_BLOCK_MIN

@@ -209,9 +209,10 @@ function begunState(f: BlockFact, when: HorizonWhen): HorizonBlockState {
  * it for the dot of its days – N21, T2601); `costs` – the cost on the blocks' tiles (D501, T1305: only the columns of „Tydzień” and
  * „3 dni” draw tiles; the month has the curve without them – T2608), as `curve` when not given; `moduleOn` – the energy module as
  * the settings have it now, for today and a day to come (a day gone by has its own – `gradeEnergy`, T950). `curve` and `moduleOn`
- * default to true. `assumePlan` – today's curve for the strip of a column (D641: the plan's blocks not begun before now as if they ran by the
- * plan – `columnEnergy`) and its tiles at their plan's place (D642); with the curve and the module on only. The month's dot and its bars and „Agenda”
- * count without it (the facts, the forecast's places); default false.
+ * default to true. `assumePlan` – the curve for the strip of today's column (D641: the plan's blocks not begun before now as if they ran by the plan;
+ * D647: the flexible ones planned in the background before now at their whole cost – `columnEnergy`) and today's tiles at their plan's place (D642);
+ * with the curve and the module on only. The month's dot and its bars and „Agenda” count without it (the facts, the forecast's places); a day to
+ * come needs none (D652: its blocks planned in the background are in the day's energy). Default false.
  */
 export interface HorizonEnergy {
   curve?: boolean
@@ -256,7 +257,7 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
   const tileCost = (info: BlockInfo, st: HorizonBlockState): TileCost => {
     const f = state.facts.blocks.get(info.id)
     const costs = f?.startedAt != null ? begunCosts(ctx, state, info, changes) : blockCosts(info, state.settings.categories, info.rules)
-    return { ...costs, edit: costEditable(f, when === 'past', st === 'missed') }
+    return { ...costs, edit: costEditable(f, when === 'past', st === 'missed'), ...(info.inPlan && f?.startedAt == null ? { noEnergy: info.noEnergy === true } : {}) }
   }
   const out: HorizonBlock[] = []
   const madeById = new Map(ctx.snapshot.blocks.map((b) => [b.id, b]))

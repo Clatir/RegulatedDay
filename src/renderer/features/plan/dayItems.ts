@@ -79,7 +79,8 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
   // D501: the changes of begun blocks' costs, once for the day.
   const changes = costChangesOf(ctx, state.facts)
   // D641, D642: today („Dziś” with its clock, the energy module on) the blocks of the plan not begun whose hour passed are drawn at their plan's place,
-  // where the energy counts them – one rule for both (`supposedOf`); without the module – where the forecast puts them.
+  // where the energy counts them – one rule for both (`supposedOf`); without the module – where the forecast puts them. A day to come needs no option:
+  // its blocks planned in the background count in the day's energy (D652) and none of it is before now.
   const live = today != null && model.date === today && now != null && model.energy.enabled
   const supposed = live ? supposedOf(state) : null
   for (const p of ctx.plan) {
@@ -150,7 +151,9 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
         ? {
             cost: {
               ...(f?.startedAt != null ? begunCosts(ctx, state, info, changes) : blockCosts(info, state.settings.categories, info.rules)),
-              edit: costEditable(f, model.date < today, f?.startedAt == null && nowIdx != null && to <= nowIdx)
+              edit: costEditable(f, model.date < today, f?.startedAt == null && nowIdx != null && to <= nowIdx),
+              // D648: „Nie licz do energii” as the energy reads it – a block not begun only.
+              ...(f?.startedAt == null ? { noEnergy: info.noEnergy === true } : {})
             }
           }
         : planCosts

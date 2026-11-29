@@ -289,6 +289,16 @@ describe('warianty przy rezerwie energii', () => {
     expect(planWith(s.contextAt(s.at('12:00')), v[0]!.changes).some((p) => p.categoryId === 'regeneracja')).toBe(true)
   })
 
+  it('D648: blok „Nie licz do energii” nie jest najdroższym blokiem puli – na jutro idzie następny', () => {
+    const plan = [block({ id: 'a', cat: 'inne', at: '13:00', min: 60 }), { ...block({ id: 'b', cat: 'analiza', at: '14:00', min: 90 }), noEnergy: true }]
+    const s = new Scenario({ date: DATE, plan }).observe('07:00', null)
+    const st = s.state('12:00')
+    const energy = { known: true, enabled: true, variants: true, atReserve: { head: true, emotions: false, senses: false }, descents: [{ pool: 'head', at: st.now, silent: false }] } as unknown as EnergyState
+    const cause = variantCauses(st, energy).find((c) => c.kind === 'energy')!
+    const v = variantsFor(s.contextAt(s.at('12:00')), st, cause, names)
+    expect(v[0]!.changes).toEqual([expect.objectContaining({ k: 'regen' }), { k: 'tomorrow', block: 'a' }])
+  })
+
   it('„Przestaw plan” bez znacznika: przyczyna z chwili – pula w rezerwie, ale nie w okresie kalibracji (reakcje tylko informują)', () => {
     const plan = [block({ id: 'a', cat: 'inne', at: '13:00', min: 60 })]
     const s = new Scenario({ date: DATE, plan }).observe('07:00', null)
