@@ -27,3 +27,13 @@ Linux (unit 22.12/24/26, E2E Xvfb), pomocnik – zielone. Windows – jeden czer
 
 - [x] **A1 (N1)** – `tests/e2e/bar-windows.spec.ts:731` › „ciąg przy komputerze…” – l. 769: brak linii „Dalej: Raport” (obie próby), prowadzący już ustalony (13:21:39 → „utworzony dzień” 13:24:42).
   **Poprawione (A1, T2969):** w odtworzeniu na `DataFolder` ciąg powstaje tylko, gdy wejście z `hover` zamknie przerwę wejścia otwartą po 2 min bez wejścia; bez niego – objaw z CI. Wejście aplikacja czyta z bezczynności systemu (GetLastInputInfo) – na runnerze `SendInput` najpewniej się tam nie liczy. Test mierzy bezczynność po `hover` (adnotacja „wejście” i linia „N1 E2E: bezczynność systemu po SendInput …” w logu CI); gdy system wejścia nie policzył – podstawia bezczynność 0; porażka dokleja log dnia. `src/` bez zmian.
+
+## Runda 4 – bieg 46276234070 (4c8262b4)
+
+E2E Linux, Node 26, pomocnik – zielone; Windows pominięty. Dwa testy jednostkowe, w rundach 2–3 zielone (niestabilne):
+
+- [ ] **B2 (N22)** – `tests/web/cheapest-swap.test.ts` › „T2639: przed policzeniem nowego klucza trzymana tylko zamiana, którą
+  ta linia pokazała, i tylko gdy oba bloki są w planie” (Node 24): `expected <li …(2)>…(2)</li> to be null` – ten sam rodzaj
+  wyścigu co T2633/T2966; przejrzyj wszystkie testy pliku z odłożonym szukaniem.
+- [ ] **A2 (N12)** – `tests/fs/hub.test.ts` › „„Koszt ▸” paska (D585, T2503): zapis przez hub – okno dostaje zmianę od razu; nic
+  niezapisane – nic nie mówi” (Node 22.12): `expected 7 to be 6` – licznik zdarzeń/zapisów zależny od czasu.
