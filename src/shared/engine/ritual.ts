@@ -230,7 +230,9 @@ export function ritualRows(state: DayState, activity: Activity | null): RitualRo
   for (const info of state.blocks) {
     const b = f.blocks.get(info.id)
     const span = plannedSpan(info, byId)
-    if (info.inPlan && span && span.end <= state.now && b?.startedAt == null && b?.parkedAt == null && b?.cancelledAt == null) {
+    // A buffer of decompression with no room before its latest minute (D655, `happenedEnd`) never happened – no row.
+    const room = span != null && happenedEnd(info, span.start, span.end, info.decompress?.until ?? null) > span.start
+    if (info.inPlan && span && room && span.end <= state.now && b?.startedAt == null && b?.parkedAt == null && b?.cancelledAt == null) {
       const used = info.rules.kind === 'session' ? useOf(span.start, span.end) : null
       out.push({ id: ritualRowId(date, 'skipped', info.id), kind: 'skipped', block: info.id, fixed: info.fixed, from: span.start, to: span.end, used, afterClose: after(span.end) })
     }

@@ -230,7 +230,8 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
  * D648, D655: a block whose facts leave „Nie licz do energii” in force – not begun, or begun only „według planu” (`how: 'plan'`: the ritual's
  * „odbył się”, „Potwierdź minione wg planu” – the plan said it, not you).
  */
-export const byPlanOnly = (f: Pick<BlockFact, 'startedAt' | 'runs'> | undefined): boolean => f?.startedAt == null || f.runs.every((r) => r.byPlan === 'plan')
+export const byPlanOnly = (f: Pick<BlockFact, 'startedAt' | 'runs'> | undefined): boolean =>
+  f?.startedAt == null || (f.runs.length > 0 && f.runs.every((r) => r.byPlan === 'plan'))
 
 /** D655: a run that counts in no energy – one „odbył się” gave (`Run.byPlan` 'plan') of a block „Nie licz do energii” (`BlockInfo.noEnergyRuns`). */
 export const leftOutRun = (b: Pick<BlockInfo, 'noEnergyRuns'>, r: Pick<Run, 'byPlan'>): boolean => b.noEnergyRuns === true && r.byPlan === 'plan'

@@ -322,6 +322,12 @@ function planBlocksOf(day: DayState, ahead: boolean, which: 'counted' | 'leftOut
       return [b.id, own as BlockInfo] as const
     })
   )
+  // A buffer of decompression as long as it stands (`happenedEnd` – its room before its latest minute): what is anchored after it starts at its end.
+  for (const b of [...spans.values()]) {
+    if (b.decompress?.cost == null || b.decompress.until == null) continue
+    const s = plannedSpan(b, spans)
+    if (s) spans.set(b.id, { ...b, durationMin: Math.max(0, happenedEnd(b, s.start, s.end, b.decompress.until) - s.start) })
+  }
   const gone = (id: string) => {
     const f = day.facts.blocks.get(id)
     return f != null && f.startedAt == null && (f.parkedAt != null || f.cancelledAt != null)
@@ -377,9 +383,8 @@ function planBlocksOf(day: DayState, ahead: boolean, which: 'counted' | 'leftOut
     const flexibleBg = b.bg && b.alongside == null && !b.fixed && !b.waits
     if (ahead ? !flexibleBg : b.bg && b.alongside == null && !flexibleBg && !((b.fixed || b.waits) && b.start != null)) continue
     if (anchorGone(b) || (isBuffer(b) && !placed.has(b.id))) continue
-    const planned = plannedSpan(spans.get(b.id)!, spans)
-    // A buffer of decompression as long as it stands (`happenedEnd` – its room before its latest minute, as the forecast and „odbył się” lay it).
-    const s = planned && { start: planned.start, end: happenedEnd(b, planned.start, planned.end, b.decompress?.until ?? null) }
+    // A buffer of decompression as long as it stands (`spans` – its room before its latest minute, as the forecast and „odbył się” lay it).
+    const s = plannedSpan(spans.get(b.id)!, spans)
     if (!s || s.end <= s.start || (ahead ? s.end <= now : s.start >= now)) continue
     const from = Math.max(0, s.start)
     const to = Math.min(s.end, end)

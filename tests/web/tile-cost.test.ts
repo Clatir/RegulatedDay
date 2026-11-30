@@ -950,6 +950,12 @@ describe('D655: znacznik „nie licz” na bloku potwierdzonym wg planu i przyci
     await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }))], { markers: [{ at: 668, label: 'teraz 11:08', tone: 'fg', now: true }], nowAction: button })
     expect(label(660)!.getAttribute('data-covered')).toBe('true')
     expect(label(600)!.getAttribute('data-covered')).toBeNull()
+    // No button at the line (nothing to confirm – `TodayPage` gives none): the label of 11:00 stays at 11:08.
+    act(() => root?.unmount())
+    root = null
+    await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }))], { markers: [{ at: 668, label: 'teraz 11:08', tone: 'fg', now: true }] })
+    expect(label(660)!.getAttribute('data-covered')).toBeNull()
+    expect(label(660)!.className).not.toContain('invisible')
     act(() => root?.unmount())
     root = null
     // „teraz” at the axis' top (06:00 – its first minute): below the line.

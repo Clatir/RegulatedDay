@@ -4,8 +4,8 @@
  * one click, as the ritual's „odbył się” writes it. „▸” opens the list of them – each with its box, checked; one left unchecked stays assumed.
  * One „Cofnij” for all of them (the toast, Ctrl+Z). Only today, with the energy module on (where the tiles are drawn assumed); never on the bar.
  */
-import { useMemo, useRef, useState } from 'react'
-import { pastToConfirm } from '@shared/engine/confirmPast'
+import { useEffect, useRef, useState } from 'react'
+import { pastToConfirm, type PastToConfirm } from '@shared/engine/confirmPast'
 import { countLabel, logicalClock } from '@shared/format'
 import { logicalMinuteOf } from '@shared/time/day'
 import { atOf } from '@shared/engine/grid'
@@ -47,16 +47,25 @@ export async function undoConfirmPast(date: string, written: readonly string[]):
   return true
 }
 
-export function ConfirmPast({ model, names, today }: { model: DayModel; names: Names; today: string }) {
-  const offered = useMemo(() => (model.date === today && model.energy.enabled ? pastToConfirm(model.state) : []), [model, today])
+/** What the button offers on the day shown (one rule for whether it stands – `TodayPage` – and for its list): only today, the energy module on. */
+export const pastOffered = (model: DayModel, today: string): PastToConfirm[] => (model.date === today && model.energy.enabled ? pastToConfirm(model.state) : [])
+
+export function ConfirmPast({ model, names, offered }: { model: DayModel; names: Names; offered: readonly PastToConfirm[] }) {
   const [open, setOpen] = useState(false)
   const [off, setOff] = useState<ReadonlySet<string>>(() => new Set())
   const [busy, run] = useBusy()
-  // The list is a layer: Esc and a press beside it close it (as the other windows of the axis).
+  const shown = offered.length > 0
+  // Nothing left to confirm: the list and its unchecked boxes go – a new candidate never opens it by itself.
+  useEffect(() => {
+    if (shown) return
+    setOpen(false)
+    setOff(new Set())
+  }, [shown])
+  // The list is a layer while it is open with something in it: Esc and a press beside it close it (as the other windows of the axis).
   const box = useRef<HTMLDivElement>(null)
-  useEscapeLayer(open, () => setOpen(false))
-  useOutsidePointer(open, box, () => setOpen(false))
-  if (!offered.length) return null
+  useEscapeLayer(open && shown, () => setOpen(false))
+  useOutsidePointer(open && shown, box, () => setOpen(false))
+  if (!shown) return null
   const ids = offered.map((x) => x.id).filter((id) => !off.has(id))
   const plan = new Map(model.ctx.plan.map((b) => [b.id, b]))
   const hours = (x: { from: number; to: number }) => {

@@ -314,7 +314,7 @@ export function groupParts(d: Partial<Pick<DaysDone, 'beside' | 'full'>>): strin
 /** Why template blocks were left out, in the words of the line (D541, D547–D549). */
 const LEFT_WORD: Record<keyof LeftCount, string> = { past: 'minione', ran: 'w tym czasie coś trwało', outOfDay: 'poza dobą' }
 /** Why a block asked to be done was not (D547): in the plan, „bez zaliczenia”. */
-const UNSCORED_WORD: Record<DoneSkipWhy, string> = { ran: 'w tym czasie coś trwało', begun: 'już się zaczął', notPast: 'jeszcze trwa', notInPlan: 'nie ma go w planie' }
+const UNSCORED_WORD: Record<DoneSkipWhy, string> = { ran: 'w tym czasie coś trwało', begun: 'już się zaczął', notPast: 'jeszcze trwa', notInPlan: 'nie ma go w planie', noRoom: 'bufor nie miał miejsca' }
 
 /** „N bez zaliczenia (why, why)” – the reasons once each, in the order they came. */
 function unscoredText(list: readonly DoneSkipWhy[]): string {

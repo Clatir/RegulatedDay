@@ -48,7 +48,7 @@ import { removeSeries } from '../series/seriesActions'
 import { seriesFirst } from '../series/seriesScope'
 import { occurrenceRuleText } from '../series/seriesForm'
 import { saveTileCosts, saveTileNoEnergy } from '../plan/costSave'
-import { ConfirmPast } from './ConfirmPast'
+import { ConfirmPast, pastOffered } from './ConfirmPast'
 import { planSource, tileSource } from '../plan/costSourceSave'
 import { LengthRestoreButton, LengthSourceButton } from '../plan/CostSourceButton'
 import { afterPanelSave, notePanelSave, restoreTemplateLength, saveTemplateDuration, templateLengthBack, templateLengthOf, type PanelSave } from '../plan/templateCost'
@@ -146,6 +146,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // N3 by N20 (T2961, T2964): the day's key of the proposals once per count – the side panel and the hints of the axis share it.
   const dayKey = useReserveKey(model, date < today)
   const axis = useMemo(() => dayAxis(model, names, isToday ? now : null, today), [model, names, isToday, now, today])
+  // D655: the blocks „Potwierdź minione wg planu” offers – the button stands at the line „teraz” only with some (one rule with its list).
+  const confirmable = useMemo(() => pastOffered(model, today), [model, today])
   // D410: the attachments of the day's blocks – the 📎 on a tile, a drop of files on it, the panel's section.
   const attachments = useData((s) => s.attachments)
   const templates = useData((s) => s.templates)
@@ -837,7 +839,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               onCosts={(id, costs, ask) => saveTileCosts({ date, blockId: id, names, ofSeries: plan.find((x) => x.id === id)?.origin === 'series' }, costs, { ask })}
               onNoEnergy={(id, on, ask) => saveTileNoEnergy({ date, blockId: id, names, ofSeries: plan.find((x) => x.id === id)?.origin === 'series' }, on, { ask })}
               // D655: „Potwierdź minione wg planu” at the line „teraz” (today, the blocks assumed before now).
-              nowAction={isToday ? <ConfirmPast model={model} names={names} today={today} /> : undefined}
+              nowAction={confirmable.length ? <ConfirmPast model={model} names={names} offered={confirmable} /> : undefined}
               // D640, D649: the source of a block's cost – „Zapisz na stałe w <źródło>” in its window (the nearest by D512; a template – the version of this day, from it on).
               costSource={(id) => tileSource(plan.find((x) => x.id === id), date, today, { templates, routines, rd })}
               // D656: the mark „zmieniony” – the tile's cost (a template's block: also its length) is not its source's.

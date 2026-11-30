@@ -8,14 +8,14 @@ import { describe, expect, it } from 'vitest'
 import { blockEvidence } from '@shared/engine/game'
 import { costEvidence, timeSamples } from '@shared/engine/calibration'
 import { blockInfos } from '@shared/engine/blocks'
-import { foldFacts } from '@shared/engine/facts'
+import { foldFacts, viewAt } from '@shared/engine/facts'
 import { happenedDrafts } from '@shared/engine/happened'
 import { horizonDay } from '@shared/engine/week'
 import { foregroundRuns, templateDoneDrafts } from '@shared/engine/templateApply'
 import { POOLS } from '@shared/model/categories'
 import { confirmPastDrafts, pastToConfirm } from '@shared/engine/confirmPast'
 import { computeDay } from '@shared/engine/day'
-import { computeEnergy } from '@shared/engine/energy'
+import { computeEnergy, supposedOf } from '@shared/engine/energy'
 import { idxOf } from '@shared/engine/grid'
 import { ritualActivity, ritualAnswer, ritualRows } from '@shared/engine/ritual'
 import { simEvents } from '@shared/engine/sim'
@@ -330,14 +330,84 @@ describe('D655 – runda 2: przebiegi wg planu, blok zdjęty z planu, fakt z prz
     expect(templateDoneDrafts(x, st, ['x'], ctx.now).taken).toEqual(['x'])
   })
 
-  it('dowody kosztów: start automatyczny „wg planu” (posiłek po nieobecności, reguła) też nie jest dowodem – jak `timeSamples`', () => {
+  it('dowody kosztów: start automatyczny „wg planu” (posiłek po nieobecności, reguła, prawdziwe czasy) zostaje dowodem – inaczej niż `timeSamples`', () => {
     const base = scf([own('m', 'posilek', '08:00', 60), LATER]).signal('glasses', '09:30')
     const s = base
       .raw({ k: 'block.start', block: 'm', at: base.at('08:00'), bg: false, planned: { categoryId: 'posilek', variantId: null, durationMin: 60, fixed: false }, confirmUntil: null, how: 'plan', autoRule: 'absenceMeal' }, '09:00')
       .raw({ k: 'block.end', block: 'm', at: base.at('09:00'), done: true, rule: null }, '09:00')
     const { ctx, state } = dayAt(s, '12:00')
     const ev = costEvidence(ctx, state, true)
-    expect(Object.keys(ev?.minutes ?? {}).some((k) => k.includes('posilek'))).toBe(false)
+    expect(Object.keys(ev?.minutes ?? {}).some((k) => k.includes('posilek'))).toBe(true)
+    expect(timeSamples(ctx, state).some((x) => x.category === 'posilek')).toBe(false)
+  })
+})
+
+describe('D655 – runda 3: brzegi', () => {
+  /** A day with a buffer of decompression after „a” (08:00–09:00): planned 30 min, its latest minute 09:20; „c” anchored after the buffer. */
+  const bufferPlan = (aRan: boolean) => [
+    own('a', 'inne', '08:00', 60),
+    { ...own('buf', 'regeneracja', '09:00', 30), origin: 'decompress' as const, sourceId: 'a', anchor: 'a', startMin: null, decompress: { cost: 2, untilMin: 9 * 60 + 20 } },
+    { ...own('c', 'inne', '09:30', 30), startMin: null, anchor: 'a' },
+    LATER,
+    ...(aRan ? [] : [])
+  ]
+
+  it('blok kliknięty, cały przebieg zabrany prośbą po fakcie: bez „nie licz” (pusty przebieg to nie „wg planu”)', () => {
+    const base = sc([own('a', 'inne', '08:00', 60, { costs: costs(10), noEnergy: true }), LATER]).ran('a', '08:00', '09:00')
+    const s = base
+      .raw({ k: 'request.start', request: 'q', at: base.at('08:00'), mode: 'now', person: null, estimateMin: null, hardEndAt: null, splits: ['a'] }, '09:30')
+      .raw({ k: 'request.end', request: 'q', at: base.at('09:00') }, '09:30')
+    const { state } = dayAt(s, '12:00')
+    expect(state.facts.blocks.get('a')!.runs).toEqual([])
+    expect(state.blocks.find((b) => b.id === 'a')!.noEnergy).toBeUndefined()
+  })
+
+  it('rysunek: bufor przycięty do ostatniej minuty (09:00–09:20), blok zakotwiczony za nim od 09:20 (nie 09:30)', () => {
+    const s = scf(bufferPlan(true)).ran('a', '08:00', '09:00')
+    const { state } = dayAt(s, '09:10')
+    const sup = supposedOf(state)
+    const at = (h: string) => idxOf(state.grid, s.at(h))
+    expect(sup.get('buf') && [sup.get('buf')!.from, sup.get('buf')!.to]).toEqual([at('09:00'), at('09:20')])
+  })
+
+  it('blok zakotwiczony za buforem, który biegł (ma miejsce): od końca bufora przyciętego do ostatniej minuty – 09:20, nie 09:30', () => {
+    const s = scf(bufferPlan(true)).ran('a', '08:00', '09:00').ran('buf', '09:00', '09:20')
+    const { state } = dayAt(s, '10:00')
+    const at = (h: string) => idxOf(state.grid, s.at(h))
+    const c = supposedOf(state).get('c')!
+    expect([c.from, c.to]).toEqual([at('09:20'), at('09:50')])
+  })
+
+  it('„Dodaj jako zrealizowane” (D547): bufor do ostatniej minuty; bez miejsca – pominięty z powodem, nie w `taken`', () => {
+    const s = scf(bufferPlan(false))
+    const { ctx, state } = dayAt(s, '12:00')
+    const d = templateDoneDrafts(ctx, state, ['a', 'buf'], ctx.now)
+    expect(d.taken).toEqual(['a', 'buf'])
+    expect(d.drafts.filter((e) => e.k === 'block.end' && e.block === 'buf').map((e) => e.at)).toEqual([s.at('09:20')])
+    const tight = [own('a', 'inne', '08:00', 60), { ...own('buf', 'regeneracja', '09:00', 30), origin: 'decompress' as const, sourceId: 'a', anchor: 'a', startMin: null, decompress: { cost: 2, untilMin: 9 * 60 + 3 } }, LATER]
+    const t = scf(tight)
+    const day = dayAt(t, '12:00')
+    const e = templateDoneDrafts(day.ctx, day.state, ['a', 'buf'], day.ctx.now)
+    expect(e.taken).toEqual(['a'])
+    expect(e.skipped).toEqual([{ id: 'buf', why: 'noRoom' }])
+  })
+
+  it('rytuał: bufor bez miejsca nie ma wiersza pominiętego (nie „odbył się”)', () => {
+    const tight = [own('a', 'inne', '08:00', 60), { ...own('buf', 'regeneracja', '09:00', 30), origin: 'decompress' as const, sourceId: 'a', anchor: 'a', startMin: null, decompress: { cost: 2, untilMin: 9 * 60 + 3 } }, LATER]
+    const { ctx, state } = dayAt(scf(tight), '12:00')
+    const skipped = ritualRows(state, ritualActivity(ctx, state)).flatMap((r) => (r.kind === 'skipped' ? [r.block] : []))
+    expect(skipped).toContain('a')
+    expect(skipped).not.toContain('buf')
+  })
+
+  it('`viewAt`: przebieg otwarty w minucie widoku zachowuje znacznik „wg planu”', () => {
+    const plan = [own('a', 'inne', '08:00', 60, { noEnergy: true }), LATER]
+    const s = sc(plan)
+    const { ctx, state } = dayAt(s, '12:00')
+    const events = [...ctx.events, ...simEvents(ctx, confirmPastDrafts(ctx, state, ['a']).drafts, ctx.now, { c: 'pca', n: 1000 })]
+    const facts = foldFacts(state.grid, events)
+    const mid = viewAt(facts, idxOf(state.grid, s.at('08:30')))
+    expect(mid.blocks.get('a')!.runs.map((r) => r.byPlan ?? null)).toEqual(['plan'])
   })
 })
 

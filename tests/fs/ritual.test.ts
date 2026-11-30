@@ -316,3 +316,22 @@ describe('„Potwierdź minione wg planu” w folderze danych (D655)', () => {
   })
 })
 
+describe('„Dodaj jako zrealizowane” w oknie: przebiegi z przodu procesu głównego (D655)', () => {
+  it('`dayRuns`: przebieg „odbył się” bloku „Nie licz do energii” nie jest faktem z przodu (bloki dnia z `barDay`)', async () => {
+    writeFileSync(
+      join(dataDir, paths.day(DAY)),
+      JSON.stringify({
+        schema: 1,
+        date: DAY,
+        blocks: [
+          { id: 'a', categoryId: 'inne', startMin: 10 * 60, durationMin: 60, fixed: false, origin: 'user', noEnergy: true },
+          { id: 'b', categoryId: 'inne', startMin: 12 * 60, durationMin: 60, fixed: false, origin: 'user' }
+        ]
+      })
+    )
+    const { folder } = await make(placeLogical(DAY, 14 * 60))
+    expect(await folder.confirmPast(DAY, ['a', 'b'])).toMatchObject({ ok: true, taken: ['a', 'b'] })
+    expect(((await folder.dayRuns(DAY)) ?? []).map((r) => r.block)).toEqual(['b'])
+  })
+})
+

@@ -715,7 +715,7 @@ export function blockAt(b: BlockFact, m: number): BlockFact {
     return { ...newBlock(b.id), parkedAt, cancelledAt, goneRule: gone ? b.goneRule : null, gone: b.gone && b.gone.at < m ? b.gone : null, addConfirmedAt }
   }
   // A run paused at m or later is open then – and the place its pause gave (D478) not there yet.
-  const runs = b.runs.filter((r) => r.from < m).map((r) => (r.to >= m ? { from: r.from, to: OPEN, bg: r.bg, begun: r.begun } : r))
+  const runs = b.runs.filter((r) => r.from < m).map((r) => (r.to >= m ? { from: r.from, to: OPEN, bg: r.bg, begun: r.begun, ...(r.byPlan ? { byPlan: r.byPlan } : {}) } : r))
   const ended = b.endedAt != null && b.endedAt < m
   return {
     ...b,

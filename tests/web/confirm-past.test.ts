@@ -12,7 +12,8 @@ import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
 import { rdFrom } from '@shared/model/rd'
 import type { PlanBlock } from '@shared/model/plan'
-import { CONFIRM_PAST_KEPT_TEXT, CONFIRM_PAST_TEXT, ConfirmPast } from '@renderer/features/today/ConfirmPast'
+import { CONFIRM_PAST_KEPT_TEXT, CONFIRM_PAST_TEXT, ConfirmPast, pastOffered } from '@renderer/features/today/ConfirmPast'
+import { useEscapeLayer } from '@renderer/lib/escape'
 import type { DayModel } from '@renderer/store/day'
 import { useUi } from '@renderer/store/ui'
 import { installEscape } from '@renderer/lib/escape'
@@ -59,8 +60,10 @@ async function mount(m: DayModel, today = DATE) {
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
-  await act(async () => root!.render(createElement(ConfirmPast, { model: m, names, today })))
+  await act(async () => root!.render(createElement(ConfirmPast, { model: m, names, offered: pastOffered(m, today) })))
 }
+/** The same mounted button given what the day offers now (a re-render, as `TodayPage` after a count of the day). */
+const rerender = (m: DayModel, offered: ReturnType<typeof pastOffered>) => act(async () => root!.render(createElement(ConfirmPast, { model: m, names, offered })))
 const q = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`)
 const click = (el: HTMLElement) => act(async () => void el.click())
 
@@ -99,6 +102,38 @@ describe('„Potwierdź minione wg planu” (D655)', () => {
     await mount(model('12:00'))
     await click(q('confirm-past')!)
     expect(useUi.getState().toasts.at(-1)!.text).toBe('Potwierdzono wg planu: 1 blok · 1 bloku nie było już do potwierdzenia')
+  })
+
+  it('jedna reguła obecności: `pastOffered` – dziś, z modułem energii, z kandydatami (bez nich `TodayPage` nie podaje przycisku)', () => {
+    expect(pastOffered(model('12:00'), DATE).map((x) => x.id)).toEqual(['a', 'b'])
+    expect(pastOffered(model('07:30'), DATE)).toEqual([])
+    expect(pastOffered(model('12:00', { energy: false }), DATE)).toEqual([])
+    expect(pastOffered(model('12:00'), '2026-11-26')).toEqual([])
+  })
+
+  it('kandydaci zniknęli przy otwartej liście: warstwa znika – Esc trafia do warstwy pod nią za pierwszym razem; nowy kandydat nie otwiera listy sam', async () => {
+    const under = vi.fn()
+    function Under() {
+      useEscapeLayer(true, under)
+      return null
+    }
+    const holder = document.createElement('div')
+    document.body.append(holder)
+    const below = createRoot(holder)
+    await act(async () => below.render(createElement(Under)))
+    const m = model('12:00')
+    await mount(m)
+    await click(q('confirm-past-more')!)
+    expect(q('confirm-past-list')).not.toBeNull()
+    await rerender(m, [])
+    expect(q('confirm-past-box')).toBeNull()
+    await act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(under).toHaveBeenCalledTimes(1)
+    await rerender(m, pastOffered(m, DATE))
+    expect(q('confirm-past-box')).not.toBeNull()
+    expect(q('confirm-past-list')).toBeNull()
+    act(() => below.unmount())
+    holder.remove()
   })
 
   it('lista to warstwa: Esc i klik obok ją zamykają', async () => {

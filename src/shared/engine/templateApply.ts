@@ -550,8 +550,8 @@ export function applyJudged(day: ApplyDay, mode: ApplyMode, judged: ApplyJudged)
   }
 }
 
-/** Why a block asked to be done was not (D547): over a run, begun or taken off, not gone by now, not in the plan. */
-export type DoneSkipWhy = 'ran' | 'begun' | 'notPast' | 'notInPlan'
+/** Why a block asked to be done was not (D547): over a run, begun or taken off, not gone by now, not in the plan, a buffer with no room (D655). */
+export type DoneSkipWhy = 'ran' | 'begun' | 'notPast' | 'notInPlan' | 'noRoom'
 
 /** Why the facts of „Dodaj jako zrealizowane” or their „Cofnij” are refused (the day's log said otherwise). */
 export const DONE_TEXT = {
@@ -591,14 +591,20 @@ export function templateDoneDrafts(
   const t = takeGoneBy(cands, foregroundRuns(state.facts, date, state.blocks))
   for (const id of t.ran) skipped.push({ id, why: 'ran' })
   const drafts: TimerDraft[] = []
+  const written: string[] = []
   for (const id of t.taken) {
     const info = infos.get(id)!
     const s = spans.get(id)!
     // A buffer of decompression as long as it stands (`happenedEnd`, its latest minute from the plan); one with no room – nothing.
     const end = happenedEnd(info, s.start, s.end, plan.get(id)?.decompress?.untilMin ?? null)
-    if (end > s.start) drafts.push(...happenedDrafts(info, ctx.plan, placeLogical(date, s.start), placeLogical(date, end)))
+    if (end <= s.start) {
+      skipped.push({ id, why: 'noRoom' })
+      continue
+    }
+    drafts.push(...happenedDrafts(info, ctx.plan, placeLogical(date, s.start), placeLogical(date, end)))
+    written.push(id)
   }
-  return { drafts, taken: t.taken, skipped }
+  return { drafts, taken: written, skipped }
 }
 
 type Logged = AnyEvent & { block?: unknown; how?: unknown; done?: unknown; rule?: unknown }

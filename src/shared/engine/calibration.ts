@@ -165,9 +165,10 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
       held = c.routine ? { ...held, routineCosts: c.costs } : { ...held, costs: c.costs }
       keys.push({ from: c.at, key: keyOf(held) })
     }
-    // A run begun by the plan, not by you (`Run.byPlan`: „odbył się” – the ritual, D547, D655 – and an automatic start „według planu”, the meal after
-    // an absence): its minutes are no evidence (as `timeSamples` and `blockEvidence` take no sample of them); a run since („Zacznij jeszcze raz”) is.
-    for (const r of f.runs) if (!r.bg && !r.byPlan) runs.push({ from: r.from, to: r.to === OPEN ? now : r.to, keys })
+    // A run „odbył się” (`Run.byPlan` 'plan' – the ritual, D547, D655): the plan's minutes, no evidence; a run since („Zacznij jeszcze raz”) is. A meal
+    // or a regeneration after an absence (`'auto'`, real times) stays evidence (the spec) – unlike `timeSamples`, which skips them: a sample of time
+    // needs a time you gave.
+    for (const r of f.runs) if (!r.bg && r.byPlan !== 'plan') runs.push({ from: r.from, to: r.to === OPEN ? now : r.to, keys })
   }
   for (const r of runs.sort((a, b) => a.from - b.from)) {
     r.keys.forEach((s, i) => {
