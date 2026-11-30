@@ -268,6 +268,13 @@ describe('„Tydzień”: kilka dni jedną zmianą, jedno „Cofnij”', () => {
       'Przesunięto 4 bloki · praca kończy się po maksimum (19:00) · najniższa energia 52 → 44'
     )
     expect(blockLineText({ kind: 'shiftRest', minutes: -15 }, { changed: 1, skipped: [], pushed: 0, seriesOnly: 1, refusedDays: 1 })).toBe('Przesunięto 1 blok · bloki serii – tylko te dni · 1 dzień niezapisany')
+    // D677, D678: „wcześniej” warns too; several days – „ostrzeżenia w 2 dniach”.
+    expect(blockLineText({ kind: 'shiftRest', minutes: -30 }, { changed: 2, skipped: [], pushed: 0, seriesOnly: 0, over: [{ kind: 'protected', n: 1, atMins: [lm('13:00')] }] })).toBe(
+      'Przesunięto 2 bloki · 1 blok nakłada się na chroniony (13:00)'
+    )
+    expect(blockLineText({ kind: 'shiftRest', minutes: 30 }, { changed: 5, skipped: [], pushed: 0, seriesOnly: 0, over: [{ kind: 'fixed', n: 1, atMins: [lm('12:30')] }, { kind: 'max', atMin: lm('19:00') }] })).toBe(
+      'Przesunięto 5 bloków · ostrzeżenia w 2 dniach'
+    )
     expect(nothingText({ skipped: [], same: 0 }, { kind: 'shiftRest', minutes: 15 })).toBe('Bez zmian – nie ma czego przesunąć')
   })
 

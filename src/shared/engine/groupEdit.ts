@@ -264,10 +264,10 @@ function plannedStartOf(plan: ReadonlyMap<string, PlanBlock>, id: string): numbe
 }
 
 /**
- * „Przesuń resztę dnia o…” (N17, D584, D672): where the rest of the day starts (`atMin` – the earliest of the selected blocks on the axis,
+ * „Przesuń resztę dnia o…” (N17, D584, D672, D677): where the rest of the day starts (`atMin` – the earliest of the selected blocks on the axis,
  * `axisStart`: a block of any kind, a begun or a fixed one only says where; one begun outside the plan – where the day shows it, else where it
  * began) and the blocks it moves (`take`, in the order of the axis): those the push apart moves (`pushable`, D367 – flexible, of their own hour,
- * in the foreground, not protected nor begun) and the same without an hour of their own (`restMovable`, D672 – „po bloku”; `loose`) from there
+ * in the foreground, not protected nor begun) and the same without an hour of their own (`restMovable`, D672, D677 – „po bloku”) from there
  * on – today where the forecast shows them, a day to come by their planned starts (its axis is the plan, T2491) – past fixed blocks too, each
  * with the blocks beside it that may move by themselves (a group goes whole; one begun, parked or cancelled beside it stays, T2468). A day gone
  * by – none (its history stays).
@@ -278,16 +278,11 @@ export interface RestPick {
   /** Where the rest starts on the day's grid: that block's index on the axis (today the forecast's, a 25-hour day's doubled hour as it is). */
   atIdx: number | null
   take: string[]
-  /**
-   * The blocks of `take` without an hour of their own (D672: one that follows another, and the blocks beside it) – a shift later gives them
-   * one, a shift earlier leaves them to their anchor (D584).
-   */
-  loose: string[]
 }
 
 function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
   const { day } = l
-  const none: RestPick = { atMin: null, atIdx: null, take: [], loose: [] }
+  const none: RestPick = { atMin: null, atIdx: null, take: [] }
   if (day.ctx.date < today) return none
   const g = day.state.grid
   const isToday = day.ctx.date === today
@@ -327,7 +322,6 @@ function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
   })
   heads.sort((p, q) => p.k - q.k || (l.placed.get(p.b.id)?.from ?? 0) - (l.placed.get(q.b.id)?.from ?? 0) || (p.b.id < q.b.id ? -1 : 1))
   const take: string[] = []
-  const loose: string[] = []
   const seen = new Set<string>()
   for (const { b } of heads) {
     const own = b.anchor == null
@@ -338,10 +332,9 @@ function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
       if (seen.has(id) || (why != null && (own || why !== 'bez godziny'))) continue
       seen.add(id)
       take.push(id)
-      if (!own) loose.push(id)
     }
   }
-  return { atMin, atIdx, take, loose }
+  return { atMin, atIdx, take }
 }
 
 /** `restIn` for one day (a lookup of its own). */
