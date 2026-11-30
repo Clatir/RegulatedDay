@@ -1,13 +1,12 @@
 # Changelog
 
 ## 1.39.0
-Blok kończysz jednym kliknięciem „Skończyłem: <nazwa>” – w pasku, w panelu bloku i w menu kafelka – a odkładasz na później tak samo łatwo przez „Zaparkuj”. Miniony blok, którego nie zacząłeś, potwierdzisz „Odbył się wg planu”, regeneracja przy komputerze kończy się sama o planowanym końcu, a „Przesuń resztę dnia o…” przesuwa każdy blok dokładnie o tyle, ile wybierzesz.
+Blok kończysz jednym kliknięciem „Skończyłem: <nazwa>” – w pasku, w panelu bloku i w menu kafelka – a odkładasz na później tak samo łatwo przez „Zaparkuj”. Miniony blok, którego nie zacząłeś, potwierdzisz „Odbył się wg planu”, a „Przesuń resztę dnia o…” przesuwa każdy blok dokładnie o tyle, ile wybierzesz.
 
 **Pasek i timer**
 - Każdy trwający blok na pierwszym planie ma w wierszu paska „Skończyłem: <nazwa>” (zamiast dawnego „Skończyłem” sesji): kończy blok jako zrobiony, przed planowanym końcem i po nim, bez zaczynania następnego; pasek pokazuje „Skończono: <nazwa> · Cofnij”. Gdy w wierszu stoją naraz „Dalej: <nazwa>” i „Skończyłem: <nazwa>”, wiersz może przejść do drugiej linii, żeby obie nazwy były czytelne.
 - Blok w tle ma w „⋯” paska „Skończyłem: <nazwa>” (zamiast „Zakończ teraz”).
 - 15 min po planowanym końcu bloku na pierwszym planie pasek pokazuje cichą linię „<nazwa> trwa dłużej niż plan” (bez kropki; nie wtedy, gdy pasek pyta „Dalej?”).
-- Regeneracja przy komputerze kończy się sama o planowanym końcu (z przedłużeniami) jako zrobiona, z linią „Skończono: <nazwa> · Cofnij”; nie biegnie dalej, dopóki nie zacznie się inny blok. Regeneracja „pasywnie przy komputerze” – jak dotąd.
 - „Zaparkuj” działa od razu na biegnącym bloku (panel bloku, menu kafelka): blok staje, przebiegnięty czas zostaje, reszta niezrobiona idzie do rytuału; pasek pokazuje „Zaparkowano: <nazwa> · Cofnij”. Blok stały i sesja się nie parkują – kończy je „Skończyłem”.
 
 **Plan dnia**

@@ -49,7 +49,6 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.39.0-A.4 Panel bloku i menu kafelka: „Skończyłem” (także blok w tle, „⋯” paska) (1.39.0)
    - [ ] 1.39.0-A.5 „Zaparkuj” biegnącego bloku jednym kliknięciem; stały i sesja – odmowa (1.39.0)
    - [ ] 1.39.0-A.6 „Odbył się wg planu” w panelu i menu (także kilka, bez modułu energii) (1.39.0)
-   - [ ] 1.39.0-B.1 Regeneracja przy komputerze kończy się sama o zerze odliczania (1.39.0)
    - [ ] 1.39.0-B.2 Kafelek i panel bloku prośby: „Prośba: <osoba> – <notatka>”, lista próśb (1.39.0)
    - [ ] 1.39.0-C.1 „Przesuń resztę dnia o…” później – każdy blok dokładnie +X (1.39.0)
    - [ ] 1.39.0-C.2 „Przesuń resztę dnia o…” wcześniej – sztywno do „teraz” (1.39.0)
@@ -4002,7 +4001,7 @@ Decyzje użytkownika z 30.11 (D666–D685; D676 odłożone – D683).
 - **Nie przechodzi, gdy:** pozycja przy bloku przyszłym albo zaczętym; brak przy wyłączonym module energii; krzywa energii skacze po kliknięciu; „Cofnij” nie działa.
 
 #### 1.39.0-B.1 Regeneracja przy komputerze kończy się sama o zerze odliczania
-- [ ] Odebrane
+- **Odłożone (D693):** w 1.39.0 wyłączone – regeneracja pyta „Dalej?” jak dotąd; punkt wraca w 1.40.0.
 - **Automatycznie:** `tests/unit/engine/regen-desk-end.test.ts`, `tests/fs/widget.test.ts` – Ty: rzut oka.
 - **Jak sprawdzić:** zacznij regenerację „przy komputerze” (np. gra) na kilka minut; poczekaj do 0:00 w pasku. Drugi raz: „Cofnij” w linii.
 - **Oczekiwany efekt:** przy 0:00 blok kończy się jako zrobiony, pasek „Skończono: <nazwa> · Cofnij”, bez „Dalej?”; nic nowego się nie zaczyna. Po „Cofnij” regeneracja biegnie dalej i pyta „Dalej?” jak dotąd. Regeneracja „pasywnie przy komputerze” – jak dotąd („Dalej?”).
