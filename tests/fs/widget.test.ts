@@ -3216,18 +3216,26 @@ describe('„<akcja> · Cofnij” po kliknięciu paska (D564 P18, UX12)', () => 
 
   it('„Skończyłem” / „Zaparkuj” z okna, gdy pasek nie ma policzonego dnia: nic nie zapisane, pasek mówi dlaczego (T3198)', async () => {
     twoBlocks()
-    const { w, folder, closeFolder, clock } = await make()
+    const { w, folder, closeFolder, openFolder, clock } = await make()
     await w.refresh()
     await w.act('start', undefined, 'bar')
-    closeFolder()
+    // The folder open, the day not readable now: „spróbuj za chwilę”.
+    const model = folder.widgetModel.bind(folder)
+    folder.widgetModel = async () => {
+      throw new Error('plik dnia nieczytelny')
+    }
     await w.refresh()
     expect(w.current().day).toBeNull()
     await w.act('finished', 'a', 'main')
     expect(NO_DAY_CLICK_TEXT).toBe('Dnia nie da się teraz policzyć – nic nie zapisano, spróbuj za chwilę')
-    expect(w.current().note?.text).toBe('Dnia nie da się teraz policzyć – nic nie zapisano, spróbuj za chwilę')
+    expect(w.current().note?.text).toBe(NO_DAY_CLICK_TEXT)
+    // No data folder open (T3241): another word – waiting does not help.
+    folder.widgetModel = model
+    closeFolder()
     clock.now += 1_000
     await w.act('park', 'a', 'main')
-    expect(w.current().note?.text).toBe(NO_DAY_CLICK_TEXT)
+    expect(w.current().note?.text).toBe('Folder danych nie jest otwarty – nic nie zapisano')
+    openFolder()
     expect((await folder.timer(DAY)).fg?.info.id).toBe('a')
   })
 

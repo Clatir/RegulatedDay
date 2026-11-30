@@ -1152,8 +1152,9 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening }: BarProps) {
               <span className="text-[12px] text-muted">
                 W tle: {b.name} do {clockOf(b.endsAt)}
               </span>
-              {/* D680: the one name of the action – „Skończyłem: <nazwa>” (it was „Zakończ teraz”); the name is cut to the row (T3196). */}
-              <BarButton mode={mode} testId={`bar-bg-finish-${b.id}`} fit onAct={() => act('bgEnd', b.id)}>
+              {/* D680: the one name of the action – „Skończyłem: <nazwa>” (it was „Zakończ teraz”); as long as its label – a new line rather than a
+                  cut, cut only to the line's width (T3196, T3199). */}
+              <BarButton mode={mode} testId={`bar-bg-finish-${b.id}`} fit="wrap" onAct={() => act('bgEnd', b.id)}>
                 {finishedLabel(b.name)}
               </BarButton>
               {own(`bgExtend:${b.id}`, 'Przedłuż +15', 'bgExtend', `bar-bg-extend-${b.id}`, `${b.id}|15`)}

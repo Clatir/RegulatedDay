@@ -19,9 +19,9 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
 - Pasek: `buttons.finished` = blok na pierwszym planie i nie noc; w wierszu po „Koniec pracy”, napis `finishedLabel(view.block.name)`
   (`shared/widget.ts`). Z „Dalej: <nazwa>” w wierszu oba `fit="wrap"` (D673, T3182: podstawa = szerokość napisu, `max-w-full`, bez rośnięcia – wiersz
   łamie się po napisach, nazwy całe; wysokość paska pulpitu z treści – `useReportLayout` → `barLayout` → `layoutBar`, T3183); sam – `fit` jak „Dalej”.
-  Blok w tle w „⋯”: `bar-bg-finish-<id>` „Skończyłem: <nazwa>” (D680; `fit` – nazwa się tnie, T3196; akcja `bgEnd`, linia „Skończono: …”). E2E `bar-windows.spec.ts` – tylko CI Windows.
+  Blok w tle w „⋯”: `bar-bg-finish-<id>` „Skończyłem: <nazwa>” (D680; `fit="wrap"` – raczej nowa linia niż cięcie obok „W tle: …”, cięcie tylko do szerokości linii, T3196, T3199; akcja `bgEnd`, linia „Skończono: …”). E2E `bar-windows.spec.ts` – tylko CI Windows.
 - Kliknięcie: akcja `finished` – `arg` = id bloku (panel, menu kafelka), bez `arg` – `shownFront` (jak D621) → timer `finish` z `block` (`timer.md`); bez
-  policzonego dnia `finished`/`park` z `arg` – notka `NO_DAY_CLICK_TEXT` (T3198: `current()` daje notkę też widokom zastępczym, `Bar` bez dnia ją rysuje). Linia
+  policzonego dnia `finished`/`park` z `arg` – notka `NO_DAY_CLICK_TEXT`, bez folderu – `NO_FOLDER_CLICK_TEXT[folderStatus]` (T3198, T3241: `current()` daje notkę też widokom zastępczym, `Bar` bez dnia ją rysuje). Linia
   `clickUndo:finished:<n>` – `finishedLineText` (jeden format „Skończono: <nazwa>”: kliknięcia, kroki D474, toast `finishedText`, `autoText` `regenPlan`);
   `endingName` bierze `block`. Zwolniony czas – zwykła linia luki (`logGapTriggers`). Akcja `park` (D682, panel) – `parkedLineText` „Zaparkowano: <nazwa>”.
 - D668, D681: cicha linia `overrun:<blok>` (`engineView`, po pytaniach, `now ≥ endsAt + OVERRUN_LINE_MIN`, `overrunText`) bez akcji – kończy ją
