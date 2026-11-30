@@ -159,7 +159,7 @@ describe('D531 – kilka dni naraz, jedna zmiana', () => {
 })
 
 describe('D531 – Ctrl: kopia całej grupy (D513 dla każdego)', () => {
-  it('oryginały zostają, kopie o tę samą różnicę, kolejne elastyczne rozsunięte (oryginał nigdy nie jest przesuwany)', () => {
+  it('oryginały zostają, kopie o tę samą różnicę, kolejne elastyczne stoją (D708 – jak wklejanie D707, ostrzeżenie o nakładaniu)', () => {
     const tue = [flex('x', '10:00', 60), flex('y', '11:00', 60), flex('n', '12:00', 30)]
     const days = new Map([[TUE, dayOf(scenario(tue, TUE), '08:00')]])
     const raws = new Map<string, Raw | null>([[TUE, fileOf(TUE, tue)]])
@@ -170,7 +170,9 @@ describe('D531 – Ctrl: kopia całej grupy (D513 dla każdego)', () => {
       ['x', 'c1', lm('12:00')],
       ['y', 'c2', lm('13:00')]
     ])
-    expect(startsOf(d.days[0]!.after, TUE)).toEqual({ x: lm('10:00'), y: lm('11:00'), n: lm('14:00'), c1: lm('12:00'), c2: lm('13:00') })
+    // Before 1.42: n pushed behind the copies (14:00).
+    expect(startsOf(d.days[0]!.after, TUE)).toEqual({ x: lm('10:00'), y: lm('11:00'), n: lm('12:00'), c1: lm('12:00'), c2: lm('13:00') })
+    expect(d.days[0]!.overlap).toEqual({ blocks: ['n'], fixedAt: null })
   })
 
   it('kopie zaznaczonej grupy równoległej (D492) zostają grupą: obok kopii jej pierwszego bloku (T1766)', () => {

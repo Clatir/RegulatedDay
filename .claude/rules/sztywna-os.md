@@ -16,6 +16,8 @@ paths:
 przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstawianie buforów (T2450).
 
 ## Prognoza (`forecast.ts`)
+- „Przedłuż” jak dotąd (D708 p. 4): biegnący z przodu z `endShiftOf > 0` – `ext`: blok o własnej godzinie, na który jego koniec (z buforem przejścia;
+  bufor dekompresji po nim przedłuża `ext`) nachodzi, idzie za nim łańcuchem (`pushedByExt`, przeskok stałego), kolejny też; pierwszy wolny kończy `ext`.
 - Domyślnie sztywna: elastyczny niezaczęty z własną godziną (`own`: bez kotwicy, bez miejsca zamiany D478) – `from = max(start, m)`, `due = start`,
   bez kursora, bez bufora przejścia, bez przeskoku za stały (D701 – obok). „Po bloku” – za kotwicą, też bez przeskoku. Bufor dekompresji – zaraz po
   końcu źródła (`max(moment, m)`). Łańcuch zostaje dla bloków bez własnej godziny i zapauzowanych (kursor, bufor przejścia, przeskok).
@@ -32,7 +34,10 @@ przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstaw
   `overrunText` / `overrunAction`, `bufferProposalText`, `SPREAD_LABEL`, `BUFFER_INSERT_LABEL`.
 - `groupEdit.ts`: `shiftedPlan` (łaty: `shiftPatches` + `anchorsToHours` dla `take ∪ along`), `shiftedDay` → `pushed: []`, `spread` (= `groupPush`
   sprzed 1.42, na dniu przed zmianą), `overlap`. `groupDrag.ts`: w dniu – `shiftedDay` z `along`; na inny dzień – bez rozsuwania celu, `DraggedDay.spread`
-  i `overlap`; `dragPreview` – `shiftedPlan` (nic nie przesunięte). „Przenieś na…” (`movedDays`) – bez zmian (T-s).
+  i `overlap`; `dragPreview` – `shiftedPlan` (nic nie przesunięte). „Przenieś na…” (`movedDays`, okno `moveDays`) – bez rozsuwania celu (`spreadInto`:
+  `plan`, `spread`, `overlap`), linia z „Rozsuń”. Na inny dzień (przeciągnięcie, „Przenieś na…”, panel, „Tydzień”) – `planEdit.ts` `onlySelected(stay,
+  plan, wybrane)`: niewybrany „po bloku” zostaje w swoim dniu z godziną (`stayerStart`), bufor N7 idzie ze źródłem; `judgeGroup` 'moveTo' sam to stosuje.
+- Kopia z Ctrl (D513, D707): `copyChange` – `pushed: []`; `copiedPlan` (grupa) – bez `groupPush`, `overlap`; dymek / linia – `overlapWords`, bez „Rozsuń”.
 - „Dziś” pojedynczo (`dayPush.ts`): `dragChange` (ciało, krawędzie) i `parallelChange` – `pushed: []`, `anchorsToHours` w `others`; `moveSpread` /
   `moveOverlap` liczone przed zapisem (`TodayPage` `liesOf` → `showMoveLine`: „Nakłada się… · Rozsuń · Cofnij”, `undoEditAnswer`). Wstawianie
   (`addChange`, `copyChange`, sprawy, regeneracja, „Rozłóż w luki”) – jak dotąd.
@@ -49,5 +54,7 @@ przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstaw
 ## Timer (D701)
 - `auto.ts` `fixedStartLists`: elastyczny z przodu → `block.fg` bg (reguła `fixedStart`), grupa biegnie dalej; `besideFixed` + `FIXED_BESIDE_RULE`
   ('fixedBeside') – koniec o planowanym końcu, `done`, `fin`. `timer.ts` `fixedStartPair` – para `block.fg` ↔ start (żywa, póki elastyczny biegnie w
-  tle od tej chwili). Start stałego kliknięciem („Zacznij”) – jak dotąd (pauza). `engineView` – wiersz „X w tle od HH:MM (obok bloku stałego)”.
-  `RULES_VERSION` 27.
+  tle od tej chwili). Start stałego kliknięciem („Zacznij”) – `startEvents` `beside`: `block.fg` w tło, grupa biegnie; `besideFixed` rozpoznaje też
+  taki start (stały zaczęty z przodu w tej samej chwili). `engineView` – wiersz „X w tle od HH:MM (obok bloku stałego)”. `RULES_VERSION` 27.
+- „Wstałeś później?” (`lateWake.ts`): „Tak” przesuwa sztywno o opóźnienie także elastyczne bloki pracy poranka (`restMovable`) przed pierwszym stałym,
+  potem skraca do granicy jak dotąd.

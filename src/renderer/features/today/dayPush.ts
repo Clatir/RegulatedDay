@@ -278,16 +278,13 @@ export function parallelHint(day: { ctx: DayContext; state: DayState; energy?: P
 export const COPY_SPAN_ID = '__copy__'
 
 /**
- * D513: the copy `copy` of block `originalId` put into the day (`pushes` – a day to come) and what it pushes apart, as a new block
- * (D367) – the original held where it is, as a fixed block: a copy never changes it (it is neither pushed nor written), the
- * flexible blocks that would meet it go past it. An original of another day – not in this plan – changes nothing of the rule.
+ * D513: the copy `copy` of block `originalId` put into the day (`pushes` – a day to come) – D708, as the paste of D707: it stands at its hour, nothing
+ * pushed apart (what it lies on – `moveOverlap`, a warning); the original never changes. An original of another day changes nothing of the rule.
  */
-export function copyChange(day: { ctx: DayContext; state: DayState }, copy: PlanBlock, originalId: string, pushes: boolean): DayChange {
-  const held = day.ctx.plan.map((b) => (b.id === originalId ? { ...b, fixed: true } : b))
+export function copyChange(day: { ctx: DayContext; state: DayState }, copy: PlanBlock, _originalId: string, pushes: boolean): DayChange {
   // D582: a copy laid on a buffer of decompression takes its place as any block.
   const takes = pushes && copy.startMin != null ? bufferTakenBy(day, copy, { startMin: copy.startMin, endMin: copy.startMin + copy.durationMin }) : null
-  const pushed = pushes ? pushApart(day.ctx, day.state, without(withBlock(held, copy), takes), copy.id, { onUnsettled }).filter((p) => p.id !== originalId) : []
-  return { was: null, block: copy, patch: copy, others: [], takes, pushed }
+  return { was: null, block: copy, patch: copy, others: [], takes, pushed: [] }
 }
 
 /**

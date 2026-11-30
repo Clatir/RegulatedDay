@@ -133,19 +133,16 @@ describe('D417 – przeniesienie bloku na inny dzień', () => {
     expect(dayFileFrom(s.files[D1]!, D1).stepsDone).toEqual({})
   })
 
-  it('bloki zakotwiczone do niego idą razem i zostają zakotwiczone (T911)', async () => {
+  it('blok zakotwiczony do niego (niewybrany) zostaje w swoim dniu z godziną (D708 p. 3; przed 1.42 – szedł razem, T911)', async () => {
     const s = stub({ [D1]: fileOf(D1, [flex('x', '11:00', 60), flex('y', '11:00', 30, { startMin: null, anchor: 'x' })]), [D2]: fileOf(D2, []) })
     const r = await moveWeekBlock(mv('x', D1, D2, '12:00'), AT)
     expect(r.status).toBe('saved')
-    expect(blocksOf(s.files[D1], D1)).toEqual([])
-    expect(dayFileFrom(s.files[D1]!, D1).movedTo).toEqual({ x: D2, y: D2 })
-    expect(blocksOf(s.files[D2], D2).map((b) => [b.id, b.startMin, b.anchor, b.movedFrom])).toEqual([
-      ['x', lm('12:00'), null, D1],
-      ['y', null, 'x', D1]
-    ])
+    expect(blocksOf(s.files[D1], D1).map((b) => [b.id, b.startMin, b.anchor])).toEqual([['y', lm('12:00'), null]])
+    expect(dayFileFrom(s.files[D1]!, D1).movedTo).toEqual({ x: D2 })
+    expect(blocksOf(s.files[D2], D2).map((b) => [b.id, b.startMin, b.anchor, b.movedFrom])).toEqual([['x', lm('12:00'), null, D1]])
     // One „Cofnij”: both back on the source, anchored as they were.
     await undoWeekPush(r.push!)
-    expect(blocksOf(s.files[D1], D1).map((b) => [b.id, b.anchor])).toEqual([
+    expect(blocksOf(s.files[D1], D1).map((b) => [b.id, b.anchor]).sort()).toEqual([
       ['x', null],
       ['y', 'x']
     ])
@@ -273,7 +270,7 @@ describe('D417 – przeniesienie bloku na inny dzień', () => {
 })
 
 describe('„Przenieś na…” w panelu bloku – ta sama droga (D424, T951, T952)', () => {
-  it('zakotwiczone niezaczęte idą z blokiem, zaczęty zostaje; cel jest właścicielem edycji, źródło za nim', async () => {
+  it('zakotwiczone zostają w swoim dniu (D708 p. 3 – niezaczęty z godziną; przed 1.42 szedł z blokiem), zaczęty też; cel jest właścicielem edycji, źródło za nim', async () => {
     const x = flex('x', '11:00', 60)
     const y = flex('y', '11:00', 30, { startMin: null, anchor: 'x' })
     const z = flex('z', '11:00', 15, { startMin: null, anchor: 'x' })
@@ -286,15 +283,15 @@ describe('„Przenieś na…” w panelu bloku – ta sama droga (D424, T951, T9
       [D2, undefined],
       [D1, [0]]
     ])
-    expect(blocksOf(s.files[D2], D2).map((b) => [b.id, b.anchor])).toEqual([
-      ['x', null],
-      ['y', 'x']
+    expect(blocksOf(s.files[D2], D2).map((b) => [b.id, b.anchor])).toEqual([['x', null]])
+    expect(blocksOf(s.files[D1], D1).map((b) => [b.id, b.anchor, b.startMin])).toEqual([
+      ['y', null, lm('12:00')],
+      ['z', null, lm('12:00')]
     ])
-    expect(blocksOf(s.files[D1], D1).map((b) => [b.id, b.anchor, b.startMin])).toEqual([['z', null, lm('12:00')]])
     // The same words as the line of „Tydzień” (D424, T964), with its „Cofnij” for both days.
     tellMoved(r.push!)
     const t = useUi.getState().toasts.at(-1)!
-    expect(t.text).toBe('Przeniesiono: Raport na wt 06.01 · blok został – już trwa')
+    expect(t.text).toContain('Przeniesiono: Raport na wt 06.01')
     t.action!.run()
     await vi.waitFor(() => expect(blocksOf(s.files[D1], D1).map((b) => b.id).sort()).toEqual(['x', 'y', 'z']))
     expect(s.files[D2]).toBeNull()

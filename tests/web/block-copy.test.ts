@@ -126,14 +126,15 @@ describe('D513 – „Tydzień” i „3 dni”: kopia Ctrl + przeciągnięciem'
     expect(toast().text).toBe('Skopiowano: Raport na wt 06.01')
   })
 
-  it('na zajętym miejscu rozsuwa kolejne elastyczne dnia docelowego w tym samym wpisie; jedno „Cofnij” zdejmuje kopię i przywraca godziny', async () => {
+  it('na zajętym miejscu dnia docelowego (D708, jak wklejanie D707): jego bloki stoją, dymek ostrzega o nakładaniu; jedno „Cofnij” zdejmuje kopię', async () => {
     // The evening: the default day's sessions (08:00–11:00, 14:00–17:00) are over.
     const s = stub({ [D1]: fileOf(D1, [flex('x', '11:00', 60)]), [D2]: fileOf(D2, [flex('a', '18:00', 60), flex('b', '19:00', 60)]) })
     expect(await copyWeekBlock(mv('x', D1, D2, '18:00', 'Raport'), AT)).toBe('saved')
     expect(s.sent).toHaveLength(1)
-    expect(startOf(s.files[D2], D2, 'a')).toBe(lm('19:00'))
-    expect(startOf(s.files[D2], D2, 'b')).toBe(lm('20:00'))
-    expect(toast().text).toBe('Skopiowano: Raport na wt 06.01 · przesunięto 2 bloki')
+    // Before 1.42: a and b pushed to 19:00 and 20:00.
+    expect(startOf(s.files[D2], D2, 'a')).toBe(lm('18:00'))
+    expect(startOf(s.files[D2], D2, 'b')).toBe(lm('19:00'))
+    expect(toast().text).toBe('Skopiowano: Raport na wt 06.01 · Nakłada się na 1 blok')
     // A day not today: no word to the bar.
     expect(s.told).toEqual([])
     await undo(s)
@@ -198,33 +199,33 @@ describe('D513 – „Tydzień” i „3 dni”: kopia Ctrl + przeciągnięciem'
 })
 
 describe('D513 – „Dziś”: kopia na osi dnia', () => {
-  it('kopia na zajęte miejsce dziś: kopia i przesunięcia jednym wpisem, pasek słyszy tylko o przesunięciu (bez własnej linii)', async () => {
+  it('kopia na zajęte miejsce dziś (D708, jak wklejanie D707): sama kopia, kolejny stoi, dymek ostrzega o nakładaniu; pasek nic nie słyszy', async () => {
     const plan = [flex('a', '18:00', 60), flex('b', '19:00', 60)]
     const s = stub({ [TODAY]: fileOf(TODAY, plan) })
     const day = countDay(TODAY, { date: TODAY, dayFile: s.files[TODAY]!, nextFile: null, prevFile: null, events: [], complete: true, unknown: false, away: false }, { changes: rdFrom(undefined).settings, templates: [], lectures: [], series: [], routines: [] }, AT, false)
     // „a” copied onto 19:00: „b” goes on; „a” itself stays (a copy never changes it).
     const r = await copyBlockTo({ to: TODAY, today: TODAY, startMin: lm('19:00'), name: 'Inne', at: AT, read: async () => ({ block: plan[0]!, place: { scope: 'day', date: TODAY, templateId: null }, day, file: s.files[TODAY]! }) })
-    expect(r).toMatchObject({ saved: true, pushed: 1 })
+    expect(r).toMatchObject({ saved: true, pushed: 0 })
     expect(s.sent).toHaveLength(1)
     expect(startOf(s.files[TODAY], TODAY, 'a')).toBe(lm('18:00'))
-    expect(startOf(s.files[TODAY], TODAY, 'b')).toBe(lm('20:00'))
+    expect(startOf(s.files[TODAY], TODAY, 'b')).toBe(lm('19:00'))
     expect(startOf(s.files[TODAY], TODAY, r.block!.id)).toBe(lm('19:00'))
-    expect(s.told.map((t) => [t[0], t[1], t[4]])).toEqual([[TODAY, 1, false]])
-    expect(toast().text).toBe(copiedText('Inne', { pushed: 1 }))
+    expect(s.told).toEqual([])
+    expect(toast().text).toBe(copiedText('Inne', { lies: 'Nakłada się na 1 blok' }))
   })
 })
 
 describe('D513 – podgląd kopii w trakcie przeciągania', () => {
-  it('kopia przed oryginałem: oryginał stoi (jak blok stały), inne elastyczne przeskakują go; miejsce kopii nigdy pod id oryginału (`COPY_SPAN_ID`)', () => {
+  it('kopia przed oryginałem: nic nie przesunięte (D708, jak wklejanie D707) – oryginał i inne stoją; miejsce kopii nigdy pod id oryginału (`COPY_SPAN_ID`)', () => {
     const plan = [flex('a', '18:00', 60), flex('b', '19:00', 60)]
     const day = countDay(D1, { date: D1, dayFile: fileOf(D1, plan), nextFile: null, prevFile: null, events: [], complete: true, unknown: false, away: false }, { changes: rdFrom(undefined).settings, templates: [], lectures: [], series: [], routines: [] }, AT, false)
-    // „b” copied to 18:00: „a” goes past „b”, which stays where it is.
+    // „b” copied to 18:00: before 1.42 „a” went past „b”; now nothing moves.
     const c = copyPreview(day, plan[1]!, lm('18:00'), true)
-    expect(c.pushed.map((p) => p.id)).toEqual(['a'])
-    const shown = pushedSpans(day, c, 'plan')!
-    expect(shown.has('b')).toBe(false)
-    expect(shown.get('a')!.startMin).toBeGreaterThanOrEqual(lm('20:00'))
-    expect(shown.has(COPY_SPAN_ID)).toBe(false)
+    expect(c.pushed).toEqual([])
+    const shown = pushedSpans(day, c, 'plan')
+    expect(shown?.has('a') ?? false).toBe(false)
+    expect(shown?.has('b') ?? false).toBe(false)
+    expect(shown?.has(COPY_SPAN_ID) ?? false).toBe(false)
   })
 
   it('oś: duch kopii stoi pod wskaźnikiem albo tam, gdzie podgląd stawia kopię – nigdy na miejscu przesuniętego oryginału', () => {

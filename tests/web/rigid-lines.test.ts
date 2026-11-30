@@ -51,10 +51,10 @@ function model(plan: PlanBlock[], now: string, s: Scenario): DayModel {
 }
 
 describe('D708 – linie nad osią „Dziś”', () => {
-  it('blok przedłużony nachodzi na następny: „Nachodzi na „Raport” · Przesuń resztę o 20 min”; bufor po spotkaniu – „Bufor po „Spotkanie” · Wstaw”', () => {
+  it('blok zaczęty później nachodzi na następny: „Nachodzi na „Raport” · Przesuń resztę o 20 min”; bufor po spotkaniu – „Bufor po „Spotkanie” · Wstaw”', () => {
     const meeting: PlanBlock = { ...flex('meet', '09:00', 90, 'Spotkanie'), costs: { head: 0, emotions: 18, senses: 0, body: 0 } }
     const plan = [meeting, flex('r', '10:30', 30, 'Raport')]
-    const s = new Scenario({ date: SAT, dayType: 'weekend', plan }).observe('07:00', null).start('meet', '09:00').extend('meet', 20, '10:00')
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan }).observe('07:00', null).start('meet', '09:20')
     useData.setState({ rd: { ...rdFrom({}), settings: [ON] } })
     const m = model(plan, '10:05', s)
     act(() => root.render(createElement(RigidLines, { model: m, seen: null, isToday: true, ahead: true, nameOf: (b: PlanBlock) => b.name ?? b.id })))

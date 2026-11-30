@@ -803,11 +803,13 @@ function startEvents(ctx: DayContext, state: DayState, t: TimerNow, info: BlockI
   const clickedGroup = sameGroup ? fgGroup : groupRootIn(ctx.plan, info.id)
   const groupMates = fg && fgGroup != null && !sameGroup && !toBg ? runningOfGroup(t, fgGroup).filter((x) => x !== fg && groupMate(x)) : []
   let matePlace: number | null = null
+  // D701: a fixed (or waiting) block begun by a click sends the flexible one in front behind – it runs on beside it to its own end, its group too.
+  const beside = !toBg && fg != null && fg.info.id !== info.id && !sameGroup && !(fg.info.fixed || fg.info.waits) && (info.waits || info.fixed) && !fg.info.isRegen
   if (!toBg && fg && fg.info.id !== info.id && sameGroup) {
     out.push({ k: 'block.fg', block: fg.info.id, at, bg: true })
   } else if (!toBg && fg && fg.info.id !== info.id) {
-    if (fg.info.fixed || fg.info.waits) {
-      // A fixed block is never paused: it goes on in the background (spec „Przerwania”).
+    if (fg.info.fixed || fg.info.waits || beside) {
+      // A fixed block is never paused: it goes on in the background (spec „Przerwania”); a flexible one beside a fixed start too (D701).
       out.push({ k: 'block.fg', block: fg.info.id, at, bg: true })
     } else if (((info.waits || info.fixed) && !fg.info.isRegen) || (info.isRegen && !fg.info.isRegen) || (info.isLife && fg.info.isWork)) {
       // A waiting or fixed block pauses the running flexible one; it waits as the next in the plan (spec „Bloki”) – so
@@ -831,7 +833,7 @@ function startEvents(ctx: DayContext, state: DayState, t: TimerNow, info: BlockI
   }
   // The rest of the group in front pauses with it, whatever happened to the block in front (D499, T1195): sent behind
   // (fixed), paused, swapped (at the clicked one's place) or ended; a fixed block of it is never paused.
-  for (const x of groupMates) out.push({ k: 'block.pause', block: x.info.id, at, ...(matePlace != null ? { place: atOf(state.grid, matePlace) } : {}) })
+  for (const x of beside ? [] : groupMates) out.push({ k: 'block.pause', block: x.info.id, at, ...(matePlace != null ? { place: atOf(state.grid, matePlace) } : {}) })
   const left = leftOf(state, info, idxOf(state.grid, at))
   const confirmUntil = confirmed ? at + left * 60_000 : null
   // A block of a group paused behind resumes in front – the clicked one is in front (T1201).

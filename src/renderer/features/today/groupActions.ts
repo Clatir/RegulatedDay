@@ -28,7 +28,7 @@ import {
   lowestShown,
   judgeGroup,
   movedDays,
-  pushedInto,
+  spreadInto,
   removedDay,
   shiftedDay,
   undoFields,
@@ -42,7 +42,7 @@ import {
   type GroupSkip,
   type RemovalUndo
 } from '@shared/engine/groupEdit'
-import { stayRuleOf } from '@shared/engine/planEdit'
+import { onlySelected, stayRuleOf } from '@shared/engine/planEdit'
 import { pushedText, type PushedBlock } from '@shared/engine/pushApart'
 import type { Overlap } from '@shared/engine/rigid'
 import { shiftedRestDay, type RestOver } from '@shared/engine/shiftRest'
@@ -813,7 +813,7 @@ interface MoveMade {
   same: number
   sources: MoveSource[]
   /** The target: its file before, with the blocks brought, with the push (none – counted not, `there` null). */
-  to: { file: RawRecord | null; bring: RawRecord; pushedRaw: RawRecord; pushed: number; day: DayModel | null } | null
+  to: { file: RawRecord | null; bring: RawRecord; pushedRaw: RawRecord; pushed: number; day: DayModel | null; spread?: DaySpread; overlap?: Overlap } | null
   /** The places of the entries sent: the target's that brings the blocks (the owner), each source's, the target's push. */
   at: { bring?: number; source: Map<string, number>; push?: number }
 }
@@ -850,7 +850,8 @@ async function moveDays(days: readonly DayIds[], to: string, at: number): Promis
     const moved: string[] = []
     for (const { date, ids } of sources) {
       const { file, day } = read.days.get(date)!
-      const stay = stayRuleOf(day.state.facts, day.ctx.snapshot.settings)
+      // D708 p. 3: only the selected ones go with a moved block – any other anchored to it stays on its day with its hour.
+      const stay = onlySelected(stayRuleOf(day.state.facts, day.ctx.snapshot.settings), day.ctx.plan, new Set(ids))
       const judged = judgeGroup(day, ids, { k: 'moveTo', date: to }, today, { stay })
       m.skipped.push(...judged.skipped)
       m.same += judged.same.length
@@ -872,15 +873,14 @@ async function moveDays(days: readonly DayIds[], to: string, at: number): Promis
     }
     made = m
     if (!moved.length || bring == null) return []
-    const p = there ? pushedInto(there.day, bring, to, moved, onUnsettled) : { target: bring, pushed: [] }
-    m.to = { file: toFile, bring, pushedRaw: p.target, pushed: p.pushed.length, day: there?.day ?? null }
+    // D708 p. 2: the target's blocks stay – what „Rozsuń” would write and what the moved blocks lie on there.
+    const p = there ? spreadInto(there.day, bring, to, moved, today, onUnsettled) : null
+    m.to = { file: toFile, bring, pushedRaw: bring, pushed: 0, day: there?.day ?? null, ...(p ? { spread: { date: to, plan: p.plan, pushed: p.spread }, overlap: p.overlap } : {}) }
     const bringEntry = editOf(paths.day(to), toFile, bring)
-    const push = editOf(paths.day(to), bring, p.target)
     const deps: EditEntry[] = []
     const place = (e: EditEntry) => (bringEntry ? 1 : 0) + deps.push(e) - 1
     if (bringEntry) m.at.bring = 0
     for (const s of m.sources) if (s.entry) m.at.source.set(s.date, place(s.entry))
-    if (push) m.at.push = place(push)
     return withOwner(bringEntry, deps)
   }, state)
   const m = made as MoveMade | null
@@ -919,6 +919,9 @@ async function moveDays(days: readonly DayIds[], to: string, at: number): Promis
   const stayed = saved.flatMap((s) => s.stayed)
   const done: GroupDone = { status: 'saved', changed, skipped: m.skipped, same: m.same, seriesOnly: sum(saved, (s) => s.seriesOnly), pushed, ...asked, undo: null }
   if (stayed.length) done.stayed = stayed
+  // D708: what the moved blocks lie on there, „Rozsuń” on a click.
+  if (target.overlap && (target.overlap.blocks.length || target.overlap.fixedAt != null)) done.overlap = target.overlap
+  if (target.spread?.pushed.length && target.overlap?.blocks.length) done.spread = [target.spread]
   // The energy of the day changed: today, when a source written or the target is today; else the only source written (a day to come – with a forecast).
   const litDate = litDay([...saved, { date: to }], today)?.date ?? (saved.length === 1 ? saved[0]!.date : undefined)
   const lit = litDate === to ? (target.day ? { day: target.day, raw: targetRaw } : null) : saved.find((s) => s.date === litDate) ?? null

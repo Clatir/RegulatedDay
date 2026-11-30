@@ -341,13 +341,20 @@ export const GROUP_PLAN_RULE = 'groupPlan'
 export const FIXED_BESIDE_RULE = 'fixedBeside'
 
 /**
- * D701: block `id` runs behind since a fixed start sent it there (the rule `fixedStart`'s `block.fg`, its run behind begun at that instant and still
- * open) – beside the fixed block to its own end.
+ * D701: block `id` runs behind since a fixed start sent it there (the rule `fixedStart`'s `block.fg`, or a click on „Zacznij” of a fixed or waiting
+ * block at that instant; its run behind begun then and still open) – beside the fixed block to its own end.
  */
 export function besideFixed(state: DayState, id: string): boolean {
   const run = state.facts.blocks.get(id)?.runs.at(-1)
   if (!run || !run.bg || run.to !== OPEN) return false
-  return state.facts.autos.some((a) => a.rule === 'fixedStart' && a.k === 'block.fg' && a.block === id && a.at === run.from)
+  if (state.facts.autos.some((a) => a.rule === 'fixedStart' && a.k === 'block.fg' && a.block === id && a.at === run.from)) return true
+  // Sent behind by a click on „Zacznij” of a fixed (or waiting) block (D701): that block began in front at the same instant.
+  const infos = new Map(state.blocks.map((b) => [b.id, b]))
+  for (const [x, f] of state.facts.blocks) {
+    const info = x === id ? undefined : infos.get(x)
+    if (info && (info.fixed || info.waits) && f.runs.some((r) => !r.bg && r.from === run.from)) return true
+  }
+  return false
 }
 
 /** The end of a commute begun by itself at its planned end (D486): „według planu”, on its own row with „Cofnij”. */

@@ -165,17 +165,18 @@ describe('zapis przeciągnięcia grupy („Tydzień”): jedna zmiana wszystkich
     expect(startsOf(s.files[TUE], TUE)).toEqual({ y: lm('11:30') })
   })
 
-  it('Ctrl – kopia grupy: oryginały zostają, kopie o tę samą różnicę z rozsunięciem (kopia na samym starcie „n” – „n” za nią, T1750); „Cofnij” zdejmuje kopie', async () => {
+  it('Ctrl – kopia grupy: oryginały zostają, kopie o tę samą różnicę, bez rozsuwania (D708, jak wklejanie D707 – ostrzeżenie o nakładaniu); „Cofnij” zdejmuje kopie', async () => {
     const tue = [flex('x', '11:00', 30), flex('y', '11:30', 30), flex('n', '12:30', 30)]
     const s = stub({ [TUE]: fileOf(TUE, tue) })
     const r = await dragDayGroup({ view: 'week', keys: [{ date: TUE, id: 'x' }, { date: TUE, id: 'y' }], delta: { days: 0, minutes: 60 }, copy: true })
-    expect(r).toMatchObject({ status: 'saved', moved: 2, pushed: 1 })
+    expect(r).toMatchObject({ status: 'saved', moved: 2, pushed: 0 })
     const after = dayFileFrom(s.files[TUE]!, TUE).blocks
     expect(after.filter((b) => b.id === 'x' || b.id === 'y').map((b) => b.startMin)).toEqual([lm('11:00'), lm('11:30')])
     const copies = after.filter((b) => !['x', 'y', 'n'].includes(b.id))
     expect(copies.map((b) => b.startMin).sort()).toEqual([lm('12:00'), lm('12:30')])
-    expect(startsOf(s.files[TUE], TUE).n).toBe(lm('13:00'))
-    expect(lineOf('week')).toBe('Skopiowano 2 bloki')
+    // Before 1.42: n pushed behind the copies (13:00).
+    expect(startsOf(s.files[TUE], TUE).n).toBe(lm('12:30'))
+    expect(lineOf('week')).toBe('Skopiowano 2 bloki · Nakłada się na 1 blok')
     await act(() => undoGroupLine('week'))
     expect(startsOf(s.files[TUE], TUE)).toEqual({ x: lm('11:00'), y: lm('11:30'), n: lm('12:30') })
   })

@@ -453,13 +453,14 @@ describe('D490: dojazd przed pierwszym użyciem i granica; „Tak” cofa starty
     const moved = plan.map((b) => (b.id === 'ru' ? { ...b, startMin: lm('09:30') } : b))
     const ctx = s.contextAt(s.at('09:30'), { plan: moved })
     const lw = detectLateWake(ctx, computeDay(ctx), null)!
+    // D708: the duties of the morning move rigidly by the delay too (no start of theirs to take back).
     expect(lw.shifts.map((x) => [x.block.id, x.undo != null])).toEqual([
       ['po', true],
-      ['dj', true]
+      ['dj', true],
+      ['na', false]
     ])
-    // The meal and the commute come again at their new hours; D708: the duties stay at their hour (11:00–15:00, nothing pushes them) – they
-    // still fit before 15:15 (before 1.42 the chain pushed them past it: shortened or parked).
-    expect(lw.shortens.map((x) => x.block.id).concat(lw.parks.map((b) => b.id))).not.toContain('na')
+    // The meal and the commute come again at their new hours: the duties no longer fit before 15:15.
+    expect(lw.shortens.map((x) => x.block.id).concat(lw.parks.map((b) => b.id))).toContain('na')
     // The day's first block cancelled for the day: the next one is the first.
     const noRu = s.contextAt(s.at('09:30'), { plan: moved.filter((b) => b.id !== 'ru').map((b) => (b.id === 'po' ? { ...b, startMin: lm('09:30') } : b)) })
     expect(detectLateWake(noRu, computeDay(noRu), null)?.first.id).toBe('po')

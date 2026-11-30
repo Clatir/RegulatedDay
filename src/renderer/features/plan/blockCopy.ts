@@ -28,7 +28,8 @@ import { editOf, rawRecord, useData, type SendState } from '../../store/data'
 import { undoToast } from '../../store/ui'
 import { templateCopy, withTemplateChange, type TemplateDay } from '../templates/templatePush'
 import { tellTaken, withPushed, withTaken } from '../today/dayActions'
-import { copyChange, COPY_SPAN_ID, pushedStarts, withBufferPushes, type DayChange } from '../today/dayPush'
+import { copyChange, COPY_SPAN_ID, moveOverlap, pushedStarts, withBufferPushes, type DayChange } from '../today/dayPush'
+import { overlapWords } from '@shared/engine/rigid'
 
 /**
  * What a copy of `block` dropped at `startMin` of a day to come (`pushes`) pushes apart – for the preview while it is held (the copy
@@ -41,9 +42,12 @@ export function copyPreview(day: { ctx: DayContext; state: DayState }, block: Pl
 /** Said when „Cofnij” of a copy finds the plan changed since the copy: nothing is taken back (the copy stays as it is). */
 export const COPY_CHANGED_TEXT = 'Kopii nie cofnięto – plan zmienił się po niej (zostaje tak, jak jest teraz).'
 
-/** What the toast says of a copy: „Skopiowano: <nazwa>”, the day of another one („na wt 6.01”), the blocks it pushed apart. */
-export function copiedText(name: string, o: { day?: string; pushed?: number } = {}): string {
-  return [`Skopiowano: ${name}${o.day ? ` na ${o.day}` : ''}`, ...(o.pushed ? [pushedText(o.pushed).toLowerCase()] : [])].join(' · ')
+/**
+ * What the toast says of a copy: „Skopiowano: <nazwa>”, the day of another one („na wt 6.01”), the blocks it pushed apart (none since D708), what it
+ * lies on (D708, as a paste of D707: „Nakłada się na 2 bloki”).
+ */
+export function copiedText(name: string, o: { day?: string; pushed?: number; lies?: string | null } = {}): string {
+  return [`Skopiowano: ${name}${o.day ? ` na ${o.day}` : ''}`, ...(o.pushed ? [pushedText(o.pushed).toLowerCase()] : []), ...(o.lies ? [o.lies] : [])].join(' · ')
 }
 
 /** What the copy needs, read in the turn of its write: the block as its day's file holds it, where it is shown (the attachments it sees), the day it goes to – counted – and that day's file now. */
@@ -131,6 +135,7 @@ function afterCopy(text: string, undo: readonly CaseUndoFile[], ownerRel: string
 export async function copyBlockTo(o: { to: string; today: string; startMin: number; name: string; dayText?: string; at?: number; read: () => Promise<CopyRead> }): Promise<CopyDone> {
   let made: { block: PlanBlock; pushed: number; attachments: string[] } | null = null
   let taken: { day: CopyRead['day']; c: DayChange } | null = null
+  let lies: string | null = null
   const r = await change(async (put) => {
     made = null
     taken = null
@@ -141,6 +146,8 @@ export async function copyBlockTo(o: { to: string; today: string; startMin: numb
     // D367: on a taken place the flexible blocks after it are pushed apart, as for a new block (a day gone is history) – the
     // original held where it is (a copy never changes it).
     const c = copyChange(day, copy.block, block.id, o.to >= o.today)
+    // D708: the copy stands at its hour – what it lies on said in the toast.
+    lies = o.to >= o.today ? overlapWords(moveOverlap(day, c)) : null
     // D583 (T2485): with the blocks the buffers of the day after the copy push – as in „Dziś”.
     const pushed = pushedStarts(day.ctx.plan, { pushed: withBufferPushes(day, c, useData.getState().rd.settings, file ? dayFileFrom(file, o.to) : null, o.to >= o.today) })
     taken = c.takes ? { day, c } : null
@@ -159,7 +166,7 @@ export async function copyBlockTo(o: { to: string; today: string; startMin: numb
   const u = r.undo.find((x) => x.rel === rel)
   const entry = u ? editOf(u.rel, u.before, u.after) : null
   if (o.to === o.today && m.pushed > 0 && entry) await window.rd.planPushed(o.to, m.pushed, entry, entry.create ? u!.after : null, false).catch(() => undefined)
-  const files = afterCopy(copiedText(o.name, { day: o.dayText, pushed: m.pushed }), r.undo, rel, { scope: 'day', date: o.to, blockId: m.block.id }, m.attachments)
+  const files = afterCopy(copiedText(o.name, { day: o.dayText, pushed: m.pushed, lies }), r.undo, rel, { scope: 'day', date: o.to, blockId: m.block.id }, m.attachments)
   const t = taken as { day: CopyRead['day']; c: DayChange } | null
   if (t) tellTaken(t.day, t.c)
   return { saved: true, block: m.block, pushed: m.pushed, files, ...base }

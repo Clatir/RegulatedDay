@@ -432,7 +432,10 @@ async function copyGroup(o: DayGroupDrag): Promise<GroupDragDone> {
   const pushed = d.days.reduce((n, x) => n + x.pushed.length, 0)
   const counts = new Map<string, number>()
   for (const c of d.copies) counts.set(paths.day(c.date), (counts.get(paths.day(c.date)) ?? 0) + 1)
-  const done: GroupDragDone = { status: 'saved', moved, stayed, pushed, text: dragLineText({ copy: true, moved, stayed: stayed.map((s) => s.why), energy: m.energy }), undo: () => undoCopies(r.undo, counts, copies) }
+  // D708 (as the paste of D707): the copies stand at their hours – what they lie on is said, no „Rozsuń”.
+  const lies = overlapWords(joinedOverlap(d.days.map((x) => x.overlap)))
+  const text = dragLineText({ copy: true, moved, stayed: stayed.map((s) => s.why), energy: m.energy })
+  const done: GroupDragDone = { status: 'saved', moved, stayed, pushed, text: lies ? `${text} · ${lies}` : text, undo: () => undoCopies(r.undo, counts, copies) }
   if (m.energy) done.energy = m.energy
   return done
 }

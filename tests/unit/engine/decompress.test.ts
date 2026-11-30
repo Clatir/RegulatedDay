@@ -198,8 +198,8 @@ describe('the real end and „Przedłuż” (D403)', () => {
     d.s.start('meet', '10:00').extend('meet', 30, '11:20')
     const state = d.stateAt('11:25')
     expect(placed(state, bufferId(state))).toBe('12:00–12:15')
-    // D708: x stays at its hour (11:45 – where the buffer's insertion wrote it); the meeting running over moves nothing (before 1.42: 12:15).
-    expect(placed(state, 'x')).toBe('11:45–12:15')
+    // D708 p. 4: „Przedłuż” works as before – x after the buffer.
+    expect(placed(state, 'x')).toBe('12:15–12:45')
   })
 
   it('a block of 40 min made 60 by „Przedłuż” gets a buffer (D580: its length with „Przedłuż”)', () => {

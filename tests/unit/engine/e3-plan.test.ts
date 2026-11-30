@@ -310,16 +310,21 @@ describe('późne wstanie (D488: pierwszy blok dnia przesunięty na później)',
     const lw = lwAt(s, '07:00', { plan: moved('07:45') })!
     expect(lw).not.toBeNull()
     expect([lw.first.id, lw.plannedMin, lw.movedMin, lw.delayMin]).toEqual(['ru', lm('06:00'), lm('07:45'), 105])
-    // The meal planned 06:45 goes 105 min later; the routine itself stays where you put it.
-    expect(lw.shifts.map((x) => [x.block.id, x.toStartMin])).toEqual([['po', lm('08:30')]])
-    // D708: the work stays at its hour (10:00–14:00) – nothing pushes it past the boundary, nothing to shorten (before 1.42 the chain did).
-    expect(lw.shortens.map((x) => x.block.id)).toEqual([])
+    // The meal planned 06:45 goes 105 min later; the routine itself stays where you put it. D708: the work of the morning too – rigidly by the
+    // delay, as „Przesuń resztę dnia o…” (before 1.42 the chain pushed it).
+    expect(lw.shifts.map((x) => [x.block.id, x.toStartMin])).toEqual([
+      ['po', lm('08:30')],
+      ['an', lm('09:15')],
+      ['na', lm('11:45')]
+    ])
+    expect(lw.shortens.map((x) => x.block.id)).toEqual(['na'])
+    expect(lw.shortens[0]!.toMin).toBeLessThan(240)
   })
 
   it('blok już przesunięty dalej przez rozsuwanie zostaje, gdy opóźnienie stawia go wcześniej', () => {
     const s = new Scenario({ date: '2026-10-21', plan, settings: { transitionBufferMin: 0 } })
     const pushed = moved('07:45').map((b) => (b.id === 'po' ? { ...b, startMin: lm('09:00') } : b))
-    expect(lwAt(s, '07:00', { plan: pushed })!.shifts).toEqual([])
+    expect(lwAt(s, '07:00', { plan: pushed })!.shifts.map((x) => x.block.id)).not.toContain('po')
   })
 
   it('nie pyta: przesunięcie poniżej 20 min, rutyna na swoim miejscu (także zaczęta sama), w zjazd stacjonarny, po odpowiedzi; pierwsze użycie nic nie znaczy', () => {

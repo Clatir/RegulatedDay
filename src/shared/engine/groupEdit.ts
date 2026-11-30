@@ -25,7 +25,7 @@ import { assumedDrawn, computeEnergy, shownOf, supposedOf, type EnergyOptions, t
 import { lowestEnergy } from './energyOrder'
 import { groupOf, groupRootOf, placePatch, plannedStart, type BlockPatch } from './parallel'
 import { anchorsToHours, overlapAfter, type Overlap } from './rigid'
-import { leavesByCancel, moveBetweenDays, moveGroup, moveRoots, stayRuleOf, type StayRule } from './planEdit'
+import { leavesByCancel, moveBetweenDays, moveGroup, moveRoots, onlySelected, stayRuleOf, type StayRule } from './planEdit'
 import { ownMinuteIdx, pushApart, restMovable, withBlock, type PushedBlock, type PushHold } from './pushApart'
 import { simEvents } from './sim'
 import { ALREADY_OVER, PARK_FIXED, timerAction, type ActionResult, type TimerDraft } from './timer'
@@ -449,7 +449,8 @@ export function judgeGroup(day: GroupDay, ids: readonly string[], a: GroupAction
       else skip(b, 'zakotwiczony')
     }
   } else {
-    const stay = o.stay ?? stayRuleOf(state.facts, ctx.snapshot.settings)
+    // D708 p. 3: only the selected ones go with a moved block – any other anchored to it stays with its hour.
+    const stay = onlySelected(o.stay ?? stayRuleOf(state.facts, ctx.snapshot.settings), ctx.plan, wanted)
     const groups = moveRoots(ctx.plan, out.take, stay).map((id) => moveGroup(ctx.plan, id, stay))
     const followers = new Set(groups.flatMap((g) => g.followers.map((f) => f.id)))
     const stayers = new Set(groups.flatMap((g) => g.stayers.map((s) => s.id)))
@@ -763,17 +764,24 @@ export function undoRemoval(raw: Raw | null, date: string, items: readonly Remov
   return { raw: r, restored, kept }
 }
 
-/** What a group move to another day writes (D528): both files, the blocks that went, those that stayed (D424) and the pushed ones. */
+/**
+ * What a group move to another day writes (D528): both files, the blocks that went, those that stayed (D424) and the pushed ones (none – D708: a
+ * move pushes nothing); what „Rozsuń” would write on the target (`spread`) and what the moved blocks lie on there (`overlap`).
+ */
 export interface GroupMove {
   source: Raw
   /** The target with the blocks brought (the owner of the edit, T952). */
   bring: Raw
-  /** The target with the pushed starts too (D367). */
+  /** The target as written (D708: the same as `bring`). */
   target: Raw
   /** The blocks that went: the ones taken and their followers. */
   moved: string[]
   stayers: PlanBlock[]
   pushed: PushedBlock[]
+  spread?: PushedBlock[]
+  overlap?: Overlap
+  /** The target's plan after the move (what `spread` was counted on). */
+  plan?: PlanBlock[]
 }
 
 /**
@@ -782,7 +790,7 @@ export interface GroupMove {
  * group stays beside it when that one goes too. The target's flexible blocks on the places taken are pushed apart (D367, `to` – the target
  * as counted; none – no push, as „Przenieś na…” on a day that cannot be counted).
  */
-export function movedDays(o: { from: GroupDay; to: GroupDay | null; fromRaw: Raw | null; toRaw: Raw | null; take: readonly string[]; toDate: string; stay: StayRule; onUnsettled?: () => void }): GroupMove {
+export function movedDays(o: { from: GroupDay; to: GroupDay | null; fromRaw: Raw | null; toRaw: Raw | null; take: readonly string[]; toDate: string; stay: StayRule; onUnsettled?: () => void; today?: string }): GroupMove {
   const fromDate = o.from.ctx.date
   const plan = o.from.ctx.plan
   const map = new Map(plan.map((b) => [b.id, b]))
@@ -804,8 +812,20 @@ export function movedDays(o: { from: GroupDay; to: GroupDay | null; fromRaw: Raw
   const src = dayRaw(source, fromDate)
   const brought = dayRaw(bring, o.toDate)
   if (!o.to) return { source: src, bring: brought, target: brought, moved, stayers, pushed: [] }
-  const p = pushedInto(o.to, brought, o.toDate, moved, o.onUnsettled)
-  return { source: src, bring: brought, target: p.target, moved, stayers, pushed: p.pushed }
+  // D708 p. 2: the target's blocks on the places taken stay – „Rozsuń” on a click.
+  const p = spreadInto(o.to, brought, o.toDate, moved, o.today ?? o.toDate, o.onUnsettled)
+  return { source: src, bring: brought, target: brought, moved, stayers, pushed: [], spread: p.spread, overlap: p.overlap, plan: p.plan }
+}
+
+/**
+ * D708 p. 2: the target of a move with the blocks `moved` brought (`brought`) – nothing pushed: its plan then, what „Rozsuń” would write there (the
+ * push apart of before, D367 – `groupPush`, the moved ones holding their hours) and what the moved blocks lie on (`today` – the logical day now).
+ */
+export function spreadInto(to: GroupDay, brought: Raw, toDate: string, moved: readonly string[], today: string, onUnsettled?: () => void): { plan: PlanBlock[]; spread: PushedBlock[]; overlap: Overlap } {
+  const ids = new Set(moved)
+  const there = dayFileFrom(brought, toDate).blocks.filter((b) => ids.has(b.id))
+  const plan = there.reduce((p, b) => withBlock(p, b), [...to.ctx.plan])
+  return { plan, spread: groupPush(to, plan, ids, { onUnsettled }), overlap: overlapAfter(to.ctx, to.state, plan, ids, toDate === today ? 'forecast' : 'plan') }
 }
 
 /**

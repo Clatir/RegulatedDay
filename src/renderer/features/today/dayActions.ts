@@ -20,7 +20,7 @@ import type { Freed } from '@shared/engine/gaps'
 import { gridOf } from '@shared/engine/grid'
 import type { AnyEvent } from '@shared/model/events'
 import { createDay, dayPlan } from '@shared/engine/createDay'
-import { copiedDay, moveBetweenDays, stayRuleOf, wakeChange } from '@shared/engine/planEdit'
+import { copiedDay, moveBetweenDays, NO_STAY, onlySelected, stayRuleOf, wakeChange } from '@shared/engine/planEdit'
 import type { DayContext, DayState } from '@shared/engine/day'
 import type { EnergyState } from '@shared/engine/energy'
 import { cheapestSwap, energyOrderVariant, lowestEnergy, reserveWarned, type CheapestSwap } from '@shared/engine/energyOrder'
@@ -824,7 +824,8 @@ export async function moveDayBlock(fromDate: string, fromRaw: RawRecord | null, 
     if (counted && !was) throw new Error(MOVE_GONE_TEXT)
     const block = blockNow(dayRaw(from, fromDate), fromDate, was ?? b)
     const settings = day?.ctx.snapshot.settings ?? opts.names?.settings
-    const two = moveBetweenDays(from, to, block, dayPlan, fromDate, toDate, byYou, { stay: settings ? stayRuleOf(day?.state.facts, settings) : undefined })
+    // D708 p. 3: what is anchored to it stays on its day with its hour (only the block moves).
+    const two = moveBetweenDays(from, to, block, dayPlan, fromDate, toDate, byYou, { stay: onlySelected(settings ? stayRuleOf(day?.state.facts, settings) : NO_STAY, dayPlan, new Set([block.id])) })
     stayed = stayedOf(two.stayers, day ? { ctx: day.ctx, facts: day.state.facts } : null, opts.names)
     const bring = editOf(paths.day(toDate), to, two.target)
     const leave = editOf(paths.day(fromDate), from, two.source)

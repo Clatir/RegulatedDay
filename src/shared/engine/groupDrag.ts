@@ -17,7 +17,7 @@ import type { BlockFact } from './facts'
 import { axisStartsOf, followsMoving, groupPush, judgeGroup, pushedPlan, shiftedDay, shiftedPlan, withPushedStarts, type GroupDay, type GroupSkip } from './groupEdit'
 import { groupRootOf } from './parallel'
 import { overlapAfter, type Overlap } from './rigid'
-import { moveGroup, moveSource, moveTarget, stayRuleOf, type StayRule } from './planEdit'
+import { moveGroup, moveSource, moveTarget, onlySelected, stayRuleOf, type StayRule } from './planEdit'
 import { drawnMoves, withBlock, type PushedBlock } from './pushApart'
 import { assumedDrawn } from './energy'
 
@@ -262,7 +262,9 @@ export function draggedDays(f: DragFiles, judged: DragJudged, today: string, o: 
     const day = f.days.get(from)!
     const plan = day.ctx.plan
     const map = new Map(plan.map((b) => [b.id, b]))
-    const stay: StayRule = stayRuleOf(day.state.facts, day.ctx.snapshot.settings)
+    // D708 p. 3: only the selected ones go with a moved block – any other anchored to it stays on its day with its hour.
+    const selected = new Set([...judged.take, ...judged.along].filter((k) => k.date === from).map((k) => k.id))
+    const stay: StayRule = onlySelected(stayRuleOf(day.state.facts, day.ctx.snapshot.settings), plan, selected)
     const take = judged.take.filter((m) => m.date === from)
     const going = new Set(take.map((m) => m.id))
     const file = dayFileFrom(base.get(from) ?? {}, from)
@@ -332,21 +334,21 @@ interface CopiedPlan {
   copies: PlanBlock[]
   plan: PlanBlock[]
   pushed: PushedBlock[]
+  overlap?: Overlap
 }
 
 /**
  * The copies of the selection put into day `t` (`made` – each copy and its original of day `date`; `plans` – the source days' plans by id): the
- * groups kept (`copyHeads`), the selected originals of `t` held as fixed blocks (never pushed nor written), the flexible blocks after the copies
- * pushed apart (D367, the copies holding their starts). The plan is the day's (`day`; not counted – none, nothing pushed).
+ * groups kept (`copyHeads`); D708, as the paste of D707 – nothing pushed apart, the originals untouched; what the copies lie on (`overlap`, a day
+ * counted, today or later). The plan is the day's (`day`; not counted – none).
  */
-function copiedPlan(day: GroupDay | undefined, t: string, made: ReadonlyArray<{ date: string; copy: PlanBlock; of: PlanBlock }>, plans: ReadonlyMap<string, ReadonlyMap<string, PlanBlock>>, originals: ReadonlySet<string>, today: string, onUnsettled?: () => void): CopiedPlan {
+function copiedPlan(day: GroupDay | undefined, t: string, made: ReadonlyArray<{ date: string; copy: PlanBlock; of: PlanBlock }>, plans: ReadonlyMap<string, ReadonlyMap<string, PlanBlock>>, _originals: ReadonlySet<string>, today: string, _onUnsettled?: () => void): CopiedPlan {
   const heads = copyHeads(made.map((c) => ({ key: `${c.date}|${groupRootOf(plans.get(c.date)!, c.of.id) ?? c.of.id}`, of: `${c.date}|${c.of.id}`, copy: c.copy.id })))
   const copies = made.map((c) => (heads.has(c.copy.id) ? { ...c.copy, alongside: heads.get(c.copy.id)! } : c.copy))
   const plan = copies.reduce((p, c) => withBlock(p, c), [...(day?.ctx.plan ?? [])])
-  // The originals of the selection on this day stand as fixed blocks: a copy never changes them.
-  const held = plan.map((b) => (originals.has(`${t}|${b.id}`) ? { ...b, fixed: true } : b))
-  const pushed = day && t >= today ? groupPush(day, held, new Set(copies.map((c) => c.id)), { onUnsettled }).filter((p) => !originals.has(`${t}|${p.id}`)) : []
-  return { copies, plan, pushed }
+  // D708, as the paste of D707: the copies stand at their hours – nothing pushed apart (what they lie on is said).
+  const overlap = day && t >= today ? overlapAfter(day.ctx, day.state, plan, new Set(copies.map((c) => c.id)), t === today ? 'forecast' : 'plan') : undefined
+  return { copies, plan, pushed: [], ...(overlap ? { overlap } : {}) }
 }
 
 /** The copies of the selection made for day `t` (`copyOf`), each with its original as the source day's file holds it. */
@@ -380,7 +382,7 @@ function copiedDays(f: DragFiles, judged: DragJudged, today: string, copyOf: (b:
     out.copies.push(...c.copies.map((block, i) => ({ date: t, block, of: made[i]!.of })))
     const plan = f.days.get(t) ? c.plan : dayFileFrom(raw, t).blocks
     const after = withPushedStarts(raw, t, plan, c.pushed)
-    out.days.push({ date: t, before, after: after.raw, pushed: c.pushed, plan: after.plan })
+    out.days.push({ date: t, before, after: after.raw, pushed: c.pushed, plan: after.plan, ...(c.overlap ? { overlap: c.overlap } : {}) })
     out.stages.push({ date: t, before, after: after.raw, owner: false })
     out.links.push([t])
   }

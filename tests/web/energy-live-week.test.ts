@@ -222,8 +222,8 @@ describe('N19 – podpis pod pasmem bloku trzymanego nad kolumną', () => {
     // (The day's own sessions stand in its plan too – the three blocks of the test are compared.)
     const mine = (plan: ReadonlyArray<{ id: string; startMin: number | null; anchor: string | null }>) => plan.filter((b) => ['t', 'x', 'y'].includes(b.id))
     const shapeOf = (plan: ReadonlyArray<{ id: string; startMin: number | null; anchor: string | null }>) => mine(plan).map((b) => ({ id: b.id, startMin: b.startMin, anchor: b.anchor })).sort((a, b) => a.id.localeCompare(b.id))
-    // The block and the one anchored to it both stand on Tuesday; the third is pushed after them.
-    expect(mine(trial.plan!).map((b) => b.id).sort()).toEqual(['t', 'x', 'y'])
+    // D708: the block alone on Tuesday (the one anchored to it, not selected, stays on Monday with its hour); the third stays where it is.
+    expect(mine(trial.plan!).map((b) => b.id).sort()).toEqual(['t', 'x'])
     const written = await moveWeekBlock({ blockId: 'x', name: 'x', from: MON, to: TUE, startMin: drop.startMin })
     expect(written.status).toBe('saved')
     const after = await readDay(TUE)

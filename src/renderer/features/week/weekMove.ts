@@ -13,7 +13,7 @@ import { paths } from '@shared/data/paths'
 import { movableBlock, plannedSpan } from '@shared/engine/blocks'
 import { mayMoveBetween } from '@shared/engine/calendarViews'
 import { dayPlan } from '@shared/engine/createDay'
-import { moveBetweenDays, movedBlock, stayRuleOf } from '@shared/engine/planEdit'
+import { moveBetweenDays, movedBlock, onlySelected, stayRuleOf } from '@shared/engine/planEdit'
 import { pushApart, withBlock } from '@shared/engine/pushApart'
 import { plDateWithWeekday } from '@shared/format'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
@@ -260,7 +260,8 @@ function liesOf(l: { text: string; spread?: DaySpread }): Pick<WeekPush, 'lies' 
  * trial (`movedDayPlan`). `there` – the target day counted (null: not counted – nothing is pushed).
  */
 function movedAcross(source: DayModel, there: DayModel | null, fromFile: RawRecord | null, toFile: RawRecord | null, b: PlanBlock, m: Pick<WeekMove, 'from' | 'to'>, startMin: number, alongside: string | null) {
-  const two = moveBetweenDays(fromFile, toFile, b, source.ctx.plan, m.from, m.to, true, { startMin, alongside, stay: stayRuleOf(source.state.facts, source.ctx.snapshot.settings) })
+  // D708 p. 3: what is anchored to it stays on its day with its hour (only the block dragged moves).
+  const two = moveBetweenDays(fromFile, toFile, b, source.ctx.plan, m.from, m.to, true, { startMin, alongside, stay: onlySelected(stayRuleOf(source.state.facts, source.ctx.snapshot.settings), source.ctx.plan, new Set([b.id])) })
   // D708 p. 2: the target's blocks on the place taken stay – nothing pushed apart by a move.
   const starts: PushedStart[] = []
   return { two, starts, toAll: withPushed(two.target, m.to, (r) => r, starts) }
