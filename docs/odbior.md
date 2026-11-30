@@ -53,6 +53,29 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.38.2-A.8 Zmiana podkategorii bloku z długością domyślną (1.38.2)
    - [ ] 1.38.2-A.9 „Zapisz długość na stałe w podkategorii / wariancie” (1.38.2)
    - [ ] 1.38.2-A.10 „Zapisz długość na stałe w rutynie” – kroki proporcjonalnie (1.38.2)
+   - [ ] 1.38.2-B.1 „Dziś”: „✓ Potwierdź minione wg planu” (1.38.2)
+   - [ ] 1.38.2-B.2 „▸”: odznacz jeden i „✓” (1.38.2)
+   - [ ] 1.38.2-B.3 „Cofnij” potwierdzenia wg planu (1.38.2)
+   - [ ] 1.38.2-B.4 Blok „Nie licz do energii” wśród potwierdzanych (1.38.2)
+   - [ ] 1.38.2-B.5 Rytuał wieczorem po „✓” (1.38.2)
+   - [ ] 1.38.2-B2.1 Ikonka „nie liczy się do energii” po przełączniku (1.38.2)
+   - [ ] 1.38.2-B2.2 Podkategoria „nie licz, gdy niezaczęta w tle” – ikonka w „Tygodniu” i „3 dniach” (1.38.2)
+   - [ ] 1.38.2-C.1 Sprawy → „Zaplanuj…” przy dniu z lukami (1.38.2)
+   - [ ] 1.38.2-C.2 Zaznaczone 2–3 sprawy → „Zaplanuj…” („Od której?”) (1.38.2)
+   - [ ] 1.38.2-C.3 Okienko „Zaplanuj…” otwarte przez kilka minut (1.38.2)
+   - [ ] 1.38.2-C.4 Tydzień bez wolnego miejsca (1.38.2)
+   - [ ] 1.38.2-C.5 Skrócone daty w polu daty (1.38.2)
+   - [ ] 1.38.2-C.6 Okno dni („Skopiuj ten dzień do…”) (1.38.2)
+   - [ ] 1.38.2-C.7 „pt” w polu „Od”: wydarzenie całodniowe i eksport CSV (1.38.2)
+   - [ ] 1.38.2-C.8 Szybki zapis „Do skrzynki”: „kup 2111 śrub” (1.38.2)
+   - [ ] 1.38.2-D.1 Sprawy → „Zaplanuj…” (dziś): oś pod przyciskami (1.38.2)
+   - [ ] 1.38.2-D.2 Klik w środek luki na osi (1.38.2)
+   - [ ] 1.38.2-D.3 Jutro, godzina na blok elastyczny (1.38.2)
+   - [ ] 1.38.2-D.4 Godzina na blok stały albo sesję (1.38.2)
+   - [ ] 1.38.2-D.5 Przycisk miejsca („jutro 09:00”) przesuwa oś (1.38.2)
+   - [ ] 1.38.2-D.6 Ctrl+klik 3 spraw → „Zaplanuj…” (także z panelu „Sprawy” przy „Dziś”) (1.38.2)
+   - [ ] 1.38.2-D.7 Sprawa zaplanowana jutro 09:00 → „Zaplanuj…” na jutro (1.38.2)
+   - [ ] 1.38.2-D.8 Zaczęty blok „po:” starym blokiem sprawy zostaje (1.38.2)
    - [ ] 1.38.1-A.1 „Dziś”: „Zapisz na stałe w szablonie” przy niezaczętym bloku szablonu (1.38.1)
    - [ ] 1.38.1-A.2 „Cofnij” po „Zapisz na stałe w szablonie” (1.38.1)
    - [ ] 1.38.1-A.3 „Tydzień”: „Zapisz na stałe w szablonie” za 3 dni (1.38.1)
@@ -3921,9 +3944,9 @@ Z plików strumieni; nie blokują odbioru.
 - **Przegląd PR końcowego (N3, low):** „Wstaw regenerację tutaj” – `planAfter` w `regenActions.ts` nie zdejmuje bufora `r.takes`; gdy bufor jest w planie bazowym, druga próba tej samej propozycji (drugi komputer, stary model) mówi „Plan zmienił się…” zamiast „już zrobione” – nic nie jest zapisywane. Poprawka: `planAfter(...).filter((b) => b.id !== r.takes?.id)` + test z buforem w planie bazowym.
 - **CI końcowe (N1, T2968):** „Bloki przy komputerze jednym ciągiem” pisze tylko prowadzący po ustaleniu (≥ 3 min od startu aplikacji) – blok, który kończy się w pierwszych ~3 min po starcie, dostaje zwykłe „Dalej?” zamiast ciągu. Zgodne z regułą prowadzącego; do decyzji, czy tak ma zostać.
 
-### 1.38.2 – znak „zmieniony”, „Przywróć z szablonu”, „Zapisz koszty na stałe w źródłach” i długość domyślna (A1, D656, D657, D662, D663)
+### 1.38.2 – znak „zmieniony”, koszty i długości na stałe (A1), „Potwierdź minione” (B1), ikonka „nie liczy się” (B2), miejsca, krótkie daty (C), oś pod „Zaplanuj…” (D) (D655–D663)
 
-Decyzje użytkownika z 29.11 (nie „przyjęte bez pytania”).
+Decyzje użytkownika z 29–30.11 (nie „przyjęte bez pytania”; szczegóły przyjęte w ich ramach – w D658–D661 i „Uwagach na później”).
 
 #### 1.38.2-A.1 Znak „*” na kafelku z kosztem innym niż źródło
 - [ ] Odebrane
@@ -3985,6 +4008,155 @@ Decyzje użytkownika z 29.11 (nie „przyjęte bez pytania”).
 - **Jak sprawdzić:** blok rodzaju „rutyna” z rutyną 10 + 20 min, panel → „Długość” 45 → „Zapisz długość na stałe w rutynie „X””; potem „Cofnij”; osobno długość 1 min przy rutynie z 2 krokami.
 - **Oczekiwany efekt:** w „Rutynach” kroki 15 + 30 min (pełne minuty, suma 45); „Cofnij” – 10 + 20; przy 1 min dymek „Nie zapisano: rutyna ma 2 kroki – najkrócej 2 min.”, kroki bez zmian.
 - **Nie przechodzi, gdy:** suma kroków inna niż długość; zmieniona kolejność albo nazwy kroków; zapis przy za krótkiej długości.
+
+#### 1.38.2-B.1 „Dziś”: „✓ Potwierdź minione wg planu”
+- [ ] Odebrane
+- **Jak sprawdzić:** „Dziś” z minionymi, niezaczętymi blokami planu (zakładane, przerywana ramka); kliknij „✓” przy linii „teraz” w kolumnie godzin.
+- **Oczekiwany efekt:** „✓ ▸” przy linii „teraz”; „✓” zapisuje wszystkie, ramki znikają, kafelki przygaszone (odbyły się), dymek „Potwierdzono wg planu: N bloków · Cofnij”.
+- **Nie przechodzi, gdy:** przycisk jest bez zakładanych bloków; kafelki dalej zakładane; brak „Cofnij”.
+
+#### 1.38.2-B.2 „▸”: odznacz jeden i „✓”
+- [ ] Odebrane
+- **Jak sprawdzić:** „▸” → odznacz jeden blok → „✓”.
+- **Oczekiwany efekt:** odznaczony zostaje zakładany, reszta odbyta.
+- **Nie przechodzi, gdy:** odznaczony blok zapisany mimo odznaczenia.
+
+#### 1.38.2-B.3 „Cofnij” potwierdzenia wg planu
+- [ ] Odebrane
+- **Jak sprawdzić:** „Cofnij” w dymku (albo Ctrl+Z) po „✓”.
+- **Oczekiwany efekt:** wszystkie bloki wracają do zakładanych.
+- **Nie przechodzi, gdy:** część bloków zostaje odbyta.
+
+#### 1.38.2-B.4 Blok „Nie licz do energii” wśród potwierdzanych
+- [ ] Odebrane
+- **Jak sprawdzić:** miniony niezaczęty blok z „Nie licz do energii” obok innych → „✓”.
+- **Oczekiwany efekt:** blok odbył się (rytuał o niego nie pyta), pasy bez jego kosztu, na kafelku ikonka „nie liczy się”.
+- **Nie przechodzi, gdy:** pasy liczą jego koszt.
+
+#### 1.38.2-B.5 Rytuał wieczorem po „✓”
+- [ ] Odebrane
+- **Jak sprawdzić:** po „✓” w ciągu dnia otwórz wieczorem rytuał.
+- **Oczekiwany efekt:** potwierdzone bloki nie są „pominięte”.
+- **Nie przechodzi, gdy:** rytuał pyta o potwierdzone bloki.
+
+#### 1.38.2-B2.1 Ikonka „nie liczy się do energii” po przełączniku
+- [ ] Odebrane
+- **Jak sprawdzić:** „Dziś” → kafelek niezaczętego bloku → okienko kosztu → „Nie licz do energii”; potem „Cofnij”.
+- **Oczekiwany efekt:** przed liczbami kosztu mała przekreślona błyskawica, podpowiedź „Nie liczy się do energii”; „Cofnij” – znika.
+- **Nie przechodzi, gdy:** brak ikonki; ikonka zasłania godziny albo znak „*”.
+
+#### 1.38.2-B2.2 Podkategoria „nie licz, gdy niezaczęta w tle” – ikonka w „Tygodniu” i „3 dniach”
+- [ ] Odebrane
+- **Jak sprawdzić:** podkategoria z „Nie licz do energii, gdy niezaczęta w tle” → blok w tle tej podkategorii w „Tygodniu” i „3 dniach”; „Zacznij”.
+- **Oczekiwany efekt:** ta sama ikonka na kafelku w obu widokach; po „Zacznij” ikonka znika (zaczęty liczy się).
+- **Nie przechodzi, gdy:** ikonka przy zaczętym bloku albo brak w którymś widoku.
+
+#### 1.38.2-C.1 Sprawy → „Zaplanuj…” przy dniu z lukami
+- [ ] Odebrane
+- **Jak sprawdzić:** Sprawy → „Zaplanuj…” sprawy; najedź na przycisk i kliknij jeden.
+- **Oczekiwany efekt:** pod polami do 3 przycisków („dziś HH:MM”, „jutro HH:MM”, „cz HH:MM”), podpowiedź z pełną datą i „najniższa energia X → Y”; klik ustawia dzień i godzinę; zapis dopiero „Postaw na osi”.
+- **Nie przechodzi, gdy:** miejsce, w którym sprawa się nie mieści albo które już minęło; zapis po samym kliknięciu.
+
+#### 1.38.2-C.2 Zaznaczone 2–3 sprawy → „Zaplanuj…” („Od której?”)
+- [ ] Odebrane
+- **Jak sprawdzić:** Ctrl+klik 2–3 spraw → „Zaplanuj…”.
+- **Oczekiwany efekt:** tylko miejsca, w których mieści się cała grupa; „Zaplanuj” stawia je jedna za drugą od wybranej godziny.
+- **Nie przechodzi, gdy:** grupa nachodzi na inny blok bez rozsuwania.
+
+#### 1.38.2-C.3 Okienko „Zaplanuj…” otwarte przez kilka minut
+- [ ] Odebrane
+- **Jak sprawdzić:** zostaw okienko otwarte, aż minie godzina z przycisku „dziś HH:MM”.
+- **Oczekiwany efekt:** przycisk znika, gdy ta godzina mija, pojawia się następne miejsce.
+- **Nie przechodzi, gdy:** klik wpisuje godzinę miniętą.
+
+#### 1.38.2-C.4 Tydzień bez wolnego miejsca
+- [ ] Odebrane
+- **Jak sprawdzić:** „Zaplanuj…” sprawy, gdy 7 najbliższych dni jest zajętych.
+- **Oczekiwany efekt:** szary napis „Brak wolnych miejsc w 7 dniach”.
+- **Nie przechodzi, gdy:** brak napisu albo przyciski w zajętych miejscach.
+
+#### 1.38.2-C.5 Skrócone daty w polu daty
+- [ ] Odebrane
+- **Jak sprawdzić:** w polu daty (np. „Terminy” sprawy, „Przenieś na…”) wpisz „2111”, „311”, „211126”, „jutro”, „pt”, „+3”, „-3”, „131”, „3102”, „abc”.
+- **Oczekiwany efekt:** 21.11 (najbliższy), 3.11, 21.11.2026, jutro, najbliższy piątek od jutra, za 3 dni, 3 dni temu; „131” i „3102” – „Nie ma takiego dnia.”, „abc” – komunikat z przykładami.
+- **Nie przechodzi, gdy:** inna data niż oczekiwana.
+
+#### 1.38.2-C.6 Okno dni („Skopiuj ten dzień do…”)
+- [ ] Odebrane
+- **Jak sprawdzić:** wpisz „2511” w „Od” i „2711” w „Do”, kliknij „Skopiuj”.
+- **Oczekiwany efekt:** przy pisaniu bez skoków miesiąca i zaznaczenia; po opuszczeniu pola 25.11.2026 i 27.11.2026, kopia na 3 dni jednym kliknięciem.
+- **Nie przechodzi, gdy:** skok do innego roku przy pisaniu 8 cyfr; zgubiony klik.
+
+#### 1.38.2-C.7 „pt” w polu „Od”: wydarzenie całodniowe i eksport CSV
+- [ ] Odebrane
+- **Jak sprawdzić:** wydarzenie całodniowe, „Od” = „pt”; potem Ustawienia → Dane → Eksport CSV, „Od” = „pt”.
+- **Oczekiwany efekt:** w wydarzeniu najbliższy piątek od jutra; w eksporcie CSV ostatni piątek przed dziś.
+- **Nie przechodzi, gdy:** kierunek odwrotny.
+
+#### 1.38.2-C.8 Szybki zapis „Do skrzynki”: „kup 2111 śrub”
+- [ ] Odebrane
+- **Jak sprawdzić:** wpisz w „Do skrzynki” „kup 2111 śrub” i zatwierdź.
+- **Oczekiwany efekt:** tytuł „kup 2111 śrub”, bez daty.
+- **Nie przechodzi, gdy:** data 21.11.
+
+#### 1.38.2-D.1 Sprawy → „Zaplanuj…” (dziś): oś pod przyciskami
+- [ ] Odebrane
+- **Jak sprawdzić:** Sprawy → zadanie → „Zaplanuj…” (dziś).
+- **Oczekiwany efekt:** pod przyciskami pasek z blokami dnia, morskie wolne miejsca tylko od teraz, przyciemniona przeszłość z linią „teraz”, cień w godzinie z pola „od”, podpis „Stanie HH:MM–HH:MM”.
+- **Nie przechodzi, gdy:** brak osi; luki w minionej części; cień w innej godzinie niż pole; okienko poza ekranem.
+
+#### 1.38.2-D.2 Klik w środek luki na osi
+- [ ] Odebrane
+- **Jak sprawdzić:** w okienku „Zaplanuj…” kliknij środek wolnej luki.
+- **Oczekiwany efekt:** „od” = kliknięty punkt (co 5 min), cień tam; nic nie zapisane przed „Postaw na osi”.
+- **Nie przechodzi, gdy:** zapis od razu; klik w blok (także przesunięty) albo w minione miejsce zmienia godzinę.
+
+#### 1.38.2-D.3 Jutro, godzina na blok elastyczny
+- [ ] Odebrane
+- **Jak sprawdzić:** „Zaplanuj…” na jutro z godziną w miejscu bloku elastycznego → „Postaw na osi” → „Dziś” jutra i „Tydzień”.
+- **Oczekiwany efekt:** kolejne bloki na nowych miejscach, stare przerywane, „przesunie N bloków”; po zapisie stoją dokładnie tam, pasek „Przesunięto N”.
+- **Nie przechodzi, gdy:** po zapisie inne miejsca albo inna liczba niż na podglądzie.
+
+#### 1.38.2-D.4 Godzina na blok stały albo sesję
+- [ ] Odebrane
+- **Jak sprawdzić:** „Zaplanuj…” z godziną nachodzącą na blok stały albo sesję.
+- **Oczekiwany efekt:** różowy cień z „nachodzi na „…””, „Postaw na osi” działa.
+- **Nie przechodzi, gdy:** przycisk zablokowany albo brak ostrzeżenia.
+
+#### 1.38.2-D.5 Przycisk miejsca („jutro 09:00”) przesuwa oś
+- [ ] Odebrane
+- **Jak sprawdzić:** w „Zaplanuj…” kliknij przycisk „jutro 09:00”.
+- **Oczekiwany efekt:** oś przechodzi na ten dzień, cień na tę godzinę, miejsca z przycisków zaznaczone kreską.
+- **Nie przechodzi, gdy:** oś zostaje na poprzednim dniu.
+
+#### 1.38.2-D.6 Ctrl+klik 3 spraw → „Zaplanuj…” (także z panelu „Sprawy” przy „Dziś”)
+- [ ] Odebrane
+- **Jak sprawdzić:** zaznacz 3 sprawy Ctrl+klik → „Zaplanuj…”; to samo z panelu „Sprawy” przy „Dziś”; okno 1366×768.
+- **Oczekiwany efekt:** trzy cienie jeden za drugim, „Staną …”, okienko mieści się na ekranie.
+- **Nie przechodzi, gdy:** jeden cień; okienko poza ekranem.
+
+#### 1.38.2-D.7 Sprawa zaplanowana jutro 09:00 → „Zaplanuj…” na jutro
+- [ ] Odebrane
+- **Jak sprawdzić:** sprawa z blokiem jutro 09:00 → „Zaplanuj…” na jutro; „Zaplanuj” w panelu przy „Dziś”.
+- **Oczekiwany efekt:** stary blok przerywany („zejdzie”), propozycja godziny może wypaść w jego miejscu; panel proponuje to samo miejsce co formularz.
+- **Nie przechodzi, gdy:** propozycja omija zwalniane miejsce.
+
+#### 1.38.2-D.8 Zaczęty blok „po:” starym blokiem sprawy zostaje
+- [ ] Odebrane
+- **Jak sprawdzić:** „Dziś”: sprawa z blokiem 9:00, drugi blok „po:” nim – zacznij go; Sprawy → „Zaplanuj…” tej sprawy na 15:00 → „Postaw na osi” → „Cofnij”.
+- **Oczekiwany efekt:** na osi zaczęty blok nie jest przerywany; po zapisie stoi dalej w „Dziś”, biegnie z timerem, w panelu własna godzina zamiast „po:”; „Cofnij” przywraca stary blok i „po:”.
+- **Nie przechodzi, gdy:** zaczęty blok znika z osi albo z planu; timer traci blok; dwa bloki sprawy na 9:00; „Cofnij” bez „po:”.
+
+#### Uwagi na później (1.38.2)
+Nie blokują odbioru.
+- **B1 (D655):** dokładne „krzywa przed = po” – czas wolny między potwierdzonymi blokami (regeneracja przerw ≥ 30 min) liczy się z faktów, więc po „✓” może się nieco różnić; naprawa: rysunek z dniem liczonym jak po potwierdzeniu (decyzja użytkownika). Blok częściowo zajęty przez fakt nie jest proponowany (czeka w rytuale). „✓” bez pełnego napisu na osi (miejsce w kolumnie godzin) – do potwierdzenia.
+- **B2 (D661):** kafelek obok innego (`place="hover"`) pokazuje napis kosztu tylko pod wskaźnikiem – ikonka razem z nim.
+- **C (D659, D660):** „jutro” / „pojutrze” / „+N” w eksporcie CSV dają datę przyszłą bez odmowy (jak dotąd każda data po dziś); szukanie miejsc przy energii obniżanej w każdej luce przelicza wszystkie luki 7 dni (`computeDay` + `computeEnergy` na próbę) – w tle z przerwami, do ~1 s.
+- **A1 (D656, D657, D662, D663):** „Cofnij” „Przelicz koszty” zostaje przy dacie i chwili zmiany (D567) – po 04:00 pisze w dniu poprzednim; „Szablony” i edytor serii oceniają `chosenLength` na ustawieniach z dziś (bez jednego dnia bloku); wariant dodany z późniejszą datą – bez przycisku długości; starsza wersja zapisująca listę wariantów gubi `defaultMin` wariantu.
+- **D (D658):** kaskada kotwic przy ponownym planowaniu sprawy – inne zdejmowania bloków („Usuń” sprawy, odwołanie bloku) nie idą przez `anchorCascade` (niesprawdzone pod kątem tej kaskady); dzień starego bloku inny niż dzień osi – start bez migawki tamtego dnia (T3149), może różnić się od podglądu, gdy łańcuch idzie przez blok szablonu; dzień miniony: `nextFreeStart` nie widzi bloków, propozycja może wypaść na zajęte miejsce (sprzed D658); przeciąganie sprawy z panelu na oś „Dziś” pokazuje tylko ducha bez rozsunięć (mogłoby użyć `plannedOf` / `drawnAfter`); `catch` w `caseFreeStart` i `safely` ostrzega tylko w DEV; luki osi liczone z dnia sprzed zmiany – luka zwolniona przez przesunięcie nie jest klikalna, zakryta przesuniętym blokiem; test okablowania planu porannego sprawdza tekst `MorningPlan.tsx`.
+- **Testy:** `tests/fs/horizon.test.ts` („każdy dzień liczony raz”), `tests/fs/window-edits.test.ts` i `screens.spec.ts:600` padały pod obciążeniem (osobno zielone); `week.spec.ts:54` i część E2E zależą od pory dnia (pomijane wieczorem).
+
+<!-- D664–D665 – do dopisania -->
 
 ### 1.38.1 – „Zapisz na stałe w <źródło>” (A1, D640, D649) i energia z minionych bloków i bloków w tle (B1, D641–D648, D650–D654)
 
