@@ -7,6 +7,7 @@
  * 52 → 44”, D529, N19; harm = before − after, never below 0: a place that does not lower it harms nothing), then the nearest. A day that
  * cannot be read is left out. No DOM and no reads: the window gives the days (`findGapSlots`) and shows the places.
  */
+import { filePlanOf, runsOf, withoutAnchored } from './anchorCascade'
 import { computeDay } from './day'
 import { computeEnergy } from './energy'
 import { replanned } from './context'
@@ -56,26 +57,17 @@ export const slotDates = (today: string, days = SLOT_DAYS): string[] => Array.fr
 
 /**
  * `day` without the blocks `ids` (the sprawy's own blocks of before that planning them again takes out – `ownTakenBlock`), counted again,
- * as the day whose file has them no more: the blocks anchored to them go too (as `dayPlan` drops them, one after another), and with
+ * as the day whose file has them no more: the blocks anchored to them go too (as `dayPlan` drops them, one after another; a begun one stays
+ * with its own start – `withoutAnchored`, T3140), and with
  * `laying` the buffers of decompression are laid again without them (`replanned` – an old block's buffer goes with it). The day as it is
  * stays in `asIs` (the energy „before” of the line after „Zaplanuj”). None of them in its plan – the day as it is.
  */
 export function withoutBlocks(day: SlotDay, ids: ReadonlySet<string>): SlotDay {
   if (!ids.size || !day.ctx.plan.some((b) => ids.has(b.id))) return day
-  const keep = (plan: readonly PlanBlock[]): PlanBlock[] => {
-    const gone = new Set(ids)
-    let out = plan.filter((b) => !gone.has(b.id))
-    for (let more = true; more; ) {
-      more = false
-      out = out.filter((b) => {
-        if (b.anchor == null || !gone.has(b.anchor)) return true
-        gone.add(b.id)
-        more = true
-        return false
-      })
-    }
-    return out
-  }
+  // T3140: a begun block anchored to one of them stays, with its own start (`withoutAnchored` – the rule of the write).
+  const runs = runsOf(day.state, day.laying?.file)
+  // The start of a kept one on the day's plan without the buffers (T3145) – the plan the write counts on.
+  const keep = (plan: readonly PlanBlock[]): PlanBlock[] => withoutAnchored(plan, ids, runs, filePlanOf(day.ctx))
   const base = keep(day.ctx.basePlan ?? day.ctx.plan)
   const plan = day.laying ? replanned(day.ctx, base, day.laying.changes, day.laying.file) : keep(day.ctx.plan)
   const { basePlan: _was, ...rest } = day.ctx

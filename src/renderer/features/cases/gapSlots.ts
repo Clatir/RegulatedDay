@@ -6,7 +6,7 @@
  * blocks of before (not begun) are out of their days for the search, as planning them again takes them out (`ownTakenBlock`). Without a DOM.
  */
 import { useEffect, useRef, useState } from 'react'
-import { caseBlock, ownTakenBlock } from '@shared/engine/cases'
+import { caseBlock, oldBlockTakeable, ownTakenBlock } from '@shared/engine/cases'
 import { GAP_STEP_MIN, type GapCase } from '@shared/engine/gapFill'
 import { findGapSlots, slotDates, SLOT_DAYS, withoutBlocks, type GapSlot, type SlotDay, type SlotsFound } from '@shared/engine/gapSlots'
 import { logicalClock, plDateWithWeekday } from '@shared/format'
@@ -18,6 +18,7 @@ import { useNow } from '../../lib/clock'
 import { useData } from '../../store/data'
 import { readDay, type DayModel } from '../../store/day'
 import { ASSUMED_CAPTION } from '../plan/energyDraw'
+import { nextFreeStart, type StartWhere } from './casesUi'
 
 /** Said when none of the 7 days has a place (every day read – a day that could not be read says nothing of its places). */
 export const NO_SLOTS_TEXT = `Brak wolnych miejsc w ${SLOT_DAYS} dniach`
@@ -38,12 +39,16 @@ export function slotTitle(s: GapSlot): string {
 export const slotCasesOf = (day: SlotDay, records: readonly RequestRecord[], lengthMin?: number): GapCase[] =>
   records.map((r) => ({ id: r.id, block: (startMin: number) => caseBlock(r, startMin, day.state.settings.categories, records.length === 1 ? lengthMin : undefined) }))
 
-/** The blocks of `records` on `model`'s day that planning them again takes out: their own (`ownTakenBlock`), not begun. */
-export function ownBlocksOf(model: Pick<DayModel, 'ctx' | 'state'>, records: readonly RequestRecord[]): Set<string> {
+/**
+ * The blocks of `records` on `model`'s day that planning them again takes out – the write's own rule (`casePlan`, T3079): their own
+ * (`ownTakenBlock`), on a day `today` or later and not begun (`oldBlockTakeable` – a day gone by keeps its old blocks: history). The one
+ * rule of the window for „Postaw na osi”, „Zaplanuj…”, the places of D659, the axis of D658 and the proposed hours.
+ */
+export function ownBlocksOf(model: Pick<DayModel, 'date' | 'ctx' | 'state'>, records: readonly RequestRecord[], today: string): Set<string> {
   const out = new Set<string>()
   for (const r of records) {
     const b = r.block ? model.ctx.plan.find((x) => x.id === r.block) : undefined
-    if (b && model.state.facts.blocks.get(b.id)?.startedAt == null && ownTakenBlock(b, r)) out.add(b.id)
+    if (b && ownTakenBlock(b, r) && oldBlockTakeable(model.date, today, model.state.facts.blocks.get(b.id)?.startedAt != null)) out.add(b.id)
   }
   return out
 }
@@ -52,14 +57,48 @@ export function ownBlocksOf(model: Pick<DayModel, 'ctx' | 'state'>, records: rea
 export const minuteUp = (today: string, at: number): number => Math.round(logicalMinuteOf(today, Math.ceil(at / 60_000) * 60_000))
 
 /**
- * `date` for the search at the instant `at`: read and counted then (`readDay`), without the sprawy's own blocks, laid with the settings
- * (decompression); today no place before the minute rounded up (`minuteUp`). Null – unreadable.
+ * `model`'s day without the sprawy's own blocks of before (as planning them again takes them out, with what is anchored to them), laid with
+ * the settings (decompression): the day the places of D659, the gaps of the axis (D658) and the proposed hour of „Zaplanuj…” (T3077) are
+ * all counted on.
  */
+export function ownlessDay(model: DayModel, records: readonly RequestRecord[], today: string): SlotDay {
+  return withoutBlocks({ ctx: model.ctx, state: model.state, energy: model.energy, laying: { changes: useData.getState().rd.settings, file: model.dayFile } }, ownBlocksOf(model, records, today))
+}
+
+/**
+ * The nearest free place for `records` (`lengthMin` – one after another) on `model`'s day from `where` – today from the next quarter after
+ * now, another day an hour after the wake (`nextFreeStart`) – on the day without their own blocks of before (`ownlessDay`, T3077, T3079):
+ * the proposed hour of „Zaplanuj…” and the „Zaplanuj” of a row of the panels beside „Dziś” and in „Tydzień”. Never the end of a click: a
+ * count of that day that failed gives the place on the day as it is (the proposal of before), said in the console of a development build;
+ * that one failing too – null (no proposal, nothing put on the axis).
+ */
+export function caseFreeStart(model: DayModel, today: string, records: readonly RequestRecord[], where: StartWhere, lengthMin: number): number | null {
+  try {
+    return nextFreeStart(ownlessDay(model, records, today).state, where, lengthMin)
+  } catch (e) {
+    if (import.meta.env?.DEV) console.warn('„Zaplanuj”: liczenie dnia bez starego bloku sprawy nie powiodło się – miejsce z dnia, jaki jest', e)
+  }
+  try {
+    return nextFreeStart(model.state, where, lengthMin)
+  } catch (e) {
+    if (import.meta.env?.DEV) console.warn('„Zaplanuj”: liczenie najbliższego wolnego miejsca nie powiodło się – bez propozycji', e)
+    return null
+  }
+}
+
+/**
+ * `model`'s day as the search looks at it at the instant `at` (`ownlessDay`); today no place before the minute rounded up (`minuteUp`). The
+ * axis under the fields (D658) finds its gaps on the very same day (T3062).
+ */
+export function slotDayOf(model: DayModel, records: readonly RequestRecord[], today: string, at: number): SlotDay {
+  const day = ownlessDay(model, records, today)
+  return model.date === today ? { ...day, fromMin: minuteUp(today, at) } : day
+}
+
+/** `date` for the search at the instant `at`: read and counted then (`readDay`), as `slotDayOf` has it. Null – unreadable. */
 export async function readSlotDay(date: string, records: readonly RequestRecord[], today: string, at: number): Promise<SlotDay | null> {
   const model = await readDay(date, at)
-  if (!model) return null
-  const day: SlotDay = { ctx: model.ctx, state: model.state, energy: model.energy, laying: { changes: useData.getState().rd.settings, file: model.dayFile }, ...(date === today ? { fromMin: minuteUp(today, at) } : {}) }
-  return withoutBlocks(day, ownBlocksOf(model, records))
+  return model ? slotDayOf(model, records, today, at) : null
 }
 
 /** A turn of the window between two counts. */

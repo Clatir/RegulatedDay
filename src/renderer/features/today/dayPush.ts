@@ -213,6 +213,14 @@ export function parallelChange(
 const drawsAssumed = (day: { ctx: DayContext; energy?: Pick<EnergyState, 'enabled'> | undefined }, axis: 'forecast' | 'plan'): boolean => axis === 'forecast' && assumedDrawn(day, day.ctx.date)
 
 /**
+ * Every block whose place on the day's axis changes when its plan becomes `plan` (by id; a new block – where it will stand), as the axis
+ * draws the day (D642) – the one comparison of the previews of a push: the drag's (`pushedSpans`, `parallelHint`) and the axis under the
+ * fields of „Zaplanuj…” (D658, `cases/planPreview.ts`).
+ */
+export const drawnAfter = (day: { ctx: DayContext; state: DayState; energy?: Pick<EnergyState, 'enabled'> | undefined }, plan: readonly PlanBlock[], axis: 'forecast' | 'plan'): Map<string, BlockSpan> =>
+  drawnMoves(day.ctx, day.state, plan, axis, drawsAssumed(day, axis))
+
+/**
  * What the axis says and draws while a block is held over another one (D492): the words, where the dragged block will stand
  * (the day after the drop – today's axis its forecast – a block the drawing then assumes at its plan's place, D642 –, another day's its plan) and
  * the blocks it pushes apart.
@@ -221,7 +229,7 @@ export function parallelHint(day: { ctx: DayContext; state: DayState; energy?: P
   if (c === 'same') return shown ? { text: PARALLEL_SAME_TEXT, span: shown, pushed: null, same: true } : null
   if (!c) return null
   // As the axis will draw the day (D642: today a block the drawing then assumes – the joined block too – at its plan's place).
-  const moves = new Map(drawnMoves(day.ctx, day.state, planAfter(day.ctx.plan, c), axis, drawsAssumed(day, axis)))
+  const moves = drawnAfter(day, planAfter(day.ctx.plan, c), axis)
   const start = c.block.startMin ?? shown?.startMin ?? 0
   const span = moves.get(c.block.id) ?? { startMin: start, endMin: start + c.block.durationMin }
   moves.delete(c.block.id)
@@ -247,10 +255,13 @@ export function copyChange(day: { ctx: DayContext; state: DayState }, copy: Plan
   return { was: null, block: copy, patch: copy, others: [], takes, pushed }
 }
 
-/** A new block added to a day to come (`pushes`) and what it pushes apart (D367: „Dodaj” in the panel of „Dziś”). */
-export function addChange(day: { ctx: DayContext; state: DayState }, block: PlanBlock, pushes: boolean): DayChange {
+/**
+ * A new block added to a day to come (`pushes`) and what it pushes apart (D367: „Dodaj” in the panel of „Dziś”). `placed` – the other new
+ * blocks the same change put (a group of sprawy, D530): they hold their starts, never pushed (`pushApart` `placed`, T3071).
+ */
+export function addChange(day: { ctx: DayContext; state: DayState }, block: PlanBlock, pushes: boolean, placed?: ReadonlySet<string>): DayChange {
   const takes = pushes && block.startMin != null ? bufferTakenBy(day, block, { startMin: block.startMin, endMin: block.startMin + block.durationMin }) : null
-  return { was: null, block, patch: block, others: [], takes, pushed: pushes ? pushApart(day.ctx, day.state, without(withBlock(day.ctx.plan, block), takes), block.id, { onUnsettled }) : [] }
+  return { was: null, block, patch: block, others: [], takes, pushed: pushes ? pushApart(day.ctx, day.state, without(withBlock(day.ctx.plan, block), takes), block.id, { onUnsettled, ...(placed?.size ? { placed } : {}) }) : [] }
 }
 
 /**
@@ -261,7 +272,7 @@ export function addChange(day: { ctx: DayContext; state: DayState }, block: Plan
  */
 export function pushedSpans(day: { ctx: DayContext; state: DayState; energy?: Pick<EnergyState, 'enabled'> | undefined }, c: DayChange | null, axis: 'forecast' | 'plan'): ReadonlyMap<string, BlockSpan> | null {
   if (!c?.pushed.length) return null
-  const moves = drawnMoves(day.ctx, day.state, planAfter(day.ctx.plan, c), axis, drawsAssumed(day, axis))
+  const moves = drawnAfter(day, planAfter(day.ctx.plan, c), axis)
   moves.delete(c.block.id)
   return moves.size ? moves : null
 }

@@ -41,6 +41,7 @@ import type { DayContext, DayState } from './day'
 import { compareEvents, type AnyEvent } from '../model/events'
 import { foldFacts, type DayFacts } from './facts'
 import { atOf, gridOf } from './grid'
+import { anchoredOut, runsOf, type BlockRuns } from './anchorCascade'
 import { newUserBlock, requestsBlock } from './planEdit'
 
 /** Done: the versions before „Sprawy” say it with `state` – their „Zrobiona” and „Do kolejki” keep working (T750). */
@@ -169,12 +170,19 @@ export function goneBlocks(date: string, events: readonly AnyEvent[]): Set<strin
   return new Set(blockFactsOf(date, events).gone)
 }
 
-/** The blocks of a day by its log (T768): `begun` – they ran; `gone` – parked or cancelled before they began. */
-export function blockFactsOf(date: string, events: readonly AnyEvent[]): { gone: string[]; begun: string[] } {
-  const out = { gone: [] as string[], begun: [] as string[] }
-  for (const [id, f] of dayFactsOf(date, events).facts.blocks) {
-    if (f.startedAt != null) out.begun.push(id)
-    else if (f.parkedAt != null || f.cancelledAt != null) out.gone.push(id)
+/**
+ * The blocks of a day by its log (T768): `begun` – they ran; `gone` – parked or cancelled before they began; `started` – the logical
+ * minute each begun one began at (T3146: the start a begun block „po:” an old block taken out keeps when its plan gives none).
+ */
+export function blockFactsOf(date: string, events: readonly AnyEvent[]): { gone: string[]; begun: string[]; started: Record<string, number> } {
+  const out = { gone: [] as string[], begun: [] as string[], started: {} as Record<string, number> }
+  const day = dayFactsOf(date, events)
+  const runs = runsOf(day)
+  for (const [id, f] of day.facts.blocks) {
+    if (f.startedAt != null) {
+      out.begun.push(id)
+      out.started[id] = runs.startedAt!(id)!
+    } else if (f.parkedAt != null || f.cancelledAt != null) out.gone.push(id)
   }
   return out
 }
@@ -478,6 +486,13 @@ export interface CasePlanInput {
    * known (the log not read in full): it stays too (`oldBlockTakeable`).
    */
   begun: (date: string, block: string) => boolean | undefined
+  /** The logical minute a begun block began at by its day's log (`blockFactsOf`; undefined – not known) – T3146. */
+  started?: (date: string, block: string) => number | undefined
+  /**
+   * The day's whole plan with this file (`dayPlan` – its snapshot's blocks too; undefined – not known): the start a begun block „po:” the old
+   * block keeps is counted on it, as the axis has it (T3145); without it – on the file's own blocks.
+   */
+  planOf?: (date: string, file: DayFile) => readonly PlanBlock[] | undefined
 }
 
 export interface CasePlan {
@@ -509,12 +524,27 @@ export function oldBlockTakeable(day: string, today: string, begun: boolean | un
 
 /**
  * The day's file without the sprawa's old block `id` (begun – never asked for): taken out whole (`ownTakenBlock`), a block
- * of several requests without this one; anything else – as it was.
+ * of several requests without this one; anything else – as it was. A block taken out whole: the blocks set „po:” it (one after another)
+ * that have begun (`runs` – by the day's log) stay with their own start, their anchor taken off (`anchoredOut`, T3140) – counted on the
+ * day's whole plan when known (`plan` – T3145), else on the file's blocks; the ones not begun stay in the file anchored to it – the day's
+ * plan drops them, as always.
  */
-function withoutOld(raw: Raw, date: string, id: string, r: RequestRecord): Raw {
-  const old = dayFileFrom(raw, date).blocks.find((b) => b.id === id)
+function withoutOld(raw: Raw, date: string, id: string, r: RequestRecord, runs: BlockRuns = { begun: () => false }, planOf?: (file: DayFile) => readonly PlanBlock[] | undefined): Raw {
+  const file = dayFileFrom(raw, date)
+  const old = file.blocks.find((b) => b.id === id)
   if (!old) return raw
-  if (ownTakenBlock(old, r)) return takeBlock(raw, old.id)
+  if (ownTakenBlock(old, r)) {
+    let out = takeBlock(raw, old.id)
+    const own = new Map(file.blocks.map((b) => [b.id, b]))
+    // T3148: only a block of the file stays (a block of the snapshot alone is not written – none is anchored to a block of yours; a copy of
+    // the plan's would put the day's ticks into the file); the axis's preview keeps the same ones (`runsOf(state, file)`).
+    for (const b of anchoredOut(planOf?.(file) ?? file.blocks, new Set([old.id]), { ...runs, inFile: (b) => own.has(b) }).kept.values()) {
+      // The file's own block (as the file has it – never the plan's copy with the day's ticks), at its new place.
+      const mine = own.get(b.id)
+      if (mine) out = putBlock(out, { ...mine, anchor: null, startMin: b.startMin })
+    }
+    return out
+  }
   return old.origin === 'user' && old.requests.includes(r.id) ? putBlock(raw, { ...old, requests: old.requests.filter((x) => x !== r.id) }) : raw
 }
 
@@ -561,7 +591,9 @@ export function casePlan(i: CasePlanInput): CasePlan | CasePlanRefusal | null {
   const was = scheduledOf(r, (d) => (d in i.files || d in days ? dayFileFrom(fileOf(d), d) : undefined))
   if (was?.known && was.day >= today) {
     const raw = fileOf(was.day)
-    const next = withoutOld(raw, was.day, was.block, r)
+    // T3140: a block anchored to the old one whose begin is not known stays too (never a run taken out of the plan).
+    const runs: BlockRuns = { begun: (b) => i.begun(was.day, b) !== false, startedAt: (b) => i.started?.(was.day, b) }
+    const next = withoutOld(raw, was.day, was.block, r, runs, i.planOf ? (file) => i.planOf!(was.day, file) : undefined)
     const begun = i.begun(was.day, was.block)
     // Only what would change the day matters: a block of someone else's under that id, or none – nothing to ask.
     if (next !== raw && begun === undefined) return { refused: 'begunUnknown' }
@@ -624,6 +656,11 @@ export interface MorningPlanInput {
   files?: Readonly<Record<string, Raw | null>>
   /** The blocks parked or cancelled before their start in the days' logs (`goneBlocks`). */
   goneOf?: GoneOf
+  /** Whether a block has begun by its day's log (undefined – not known); a begun block „po:” an old block taken out stays (T3140). */
+  begun?: (date: string, block: string) => boolean | undefined
+  /** When it began (`CasePlanInput.started`, T3146) and the day's whole plan (`CasePlanInput.planOf`, T3145). */
+  started?: (date: string, block: string) => number | undefined
+  planOf?: (date: string, file: DayFile) => readonly PlanBlock[] | undefined
 }
 
 /** The morning's step done: the days after, the records after, the blocks made, the chosen ones left out (their ids). */
@@ -668,7 +705,8 @@ export function morningPlan(i: MorningPlanInput): MorningPlan {
     const where = scheduledOf(r, fileOf)
     if (!where?.known || !oldBlockTakeable(where.day, today, false)) continue
     const before = rawOf(where.day)!
-    const after = withoutOld(before, where.day, where.block, r)
+    const runs: BlockRuns = { begun: (b) => (i.begun ? i.begun(where.day, b) !== false : false), startedAt: (b) => i.started?.(where.day, b) }
+    const after = withoutOld(before, where.day, where.block, r, runs, i.planOf ? (file) => i.planOf!(where.day, file) : undefined)
     if (after !== before) days[where.day] = after
   }
   let day = rawOf(i.date)!

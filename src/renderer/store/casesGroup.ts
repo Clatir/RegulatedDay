@@ -14,7 +14,7 @@ import { categoryStep, doneStep, estimateRefusal, estimateStep, movedStep, resto
 import { copiedCase } from '@shared/engine/copy'
 import { newId } from '@shared/model/ids'
 import type { CategoryRules } from '@shared/model/categories'
-import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
+import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
 import { requestFrom, type CaseList, type RequestRecord } from '@shared/model/requests'
 import { settingsOn } from '@shared/model/settings'
 import { logicalDayOf } from '@shared/time/day'
@@ -131,7 +131,16 @@ export interface GroupPlanResult extends GroupResult {
  * still to plan (not done, not planned – in their order), with the categories the write uses – the block of each one that stands (by the
  * sprawa's id; the very block tried on the day, written as it is) and those that fit nowhere; null – the day cannot be counted now.
  */
-export type CaseFit = (file: RawRecord | null, records: readonly RequestRecord[], rules: Readonly<Record<string, CategoryRules>>, at: number) => Promise<{ blocks: ReadonlyMap<string, PlanBlock>; notFit: readonly string[] } | null>
+/**
+ * Where the sprawy stand on the day (D624): the blocks tried there, the ones that fit nowhere, and the plan of the day the fit counted
+ * (`planOf` – its snapshot with a file, T3145: the start a begun block „po:” an old block keeps is counted on it).
+ */
+export type CaseFit = (
+  file: RawRecord | null,
+  records: readonly RequestRecord[],
+  rules: Readonly<Record<string, CategoryRules>>,
+  at: number
+) => Promise<{ blocks: ReadonlyMap<string, PlanBlock>; notFit: readonly string[]; planOf?: (file: DayFile) => readonly PlanBlock[] } | null>
 
 /**
  * The sprawy `ids` put on the axis of `date`, one after another from `startMin` – the first there, each next right after the end of
@@ -183,7 +192,11 @@ export async function planCases(ids: readonly string[], date: string, startMin: 
       o.fit != null
     )
     if (!read) return DAY_UNREADABLE
-    const { days, begunOf } = read
+    const { days, begunOf, startedOf } = read
+    // T3145: the day of the axis's whole plan (`push.planOf`, or the one the fit counted – „Rozłóż w luki”) for the start a begun block „po:”
+    // an old block keeps.
+    let fitPlanOf: ((file: DayFile) => readonly PlanBlock[]) | undefined
+    const planOf = (d: string, file: DayFile) => (d !== date ? undefined : o.push ? o.push.planOf(file) : fitPlanOf?.(file))
     const rules = settingsOn(useData.getState().rd.settings, date).categories
     let todo = subjects
     let fitted: ReadonlyMap<string, PlanBlock> | null = null
@@ -198,6 +211,7 @@ export async function planCases(ids: readonly string[], date: string, startMin: 
       if (!fit) return DAY_UNREADABLE
       notFit = [...fit.notFit]
       fitted = fit.blocks
+      if ('planOf' in fit) fitPlanOf = fit.planOf
       todo = open.filter((s) => fit.blocks.has(s.id))
     }
     // Now – in the turn of the write; each sprawa after the one before it: the files after it are the next one's.
@@ -207,7 +221,7 @@ export async function planCases(ids: readonly string[], date: string, startMin: 
     let from = startMin
     for (const s of todo) {
       const given = fitted?.get(s.id)
-      const p = casePlan({ record: s.before, date, startMin: given?.startMin ?? from, files, rules, at, begun: begunOf, ...(given ? { block: given } : {}) })
+      const p = casePlan({ record: s.before, date, startMin: given?.startMin ?? from, files, rules, at, begun: begunOf, started: startedOf, planOf, ...(given ? { block: given } : {}) })
       if (!p) {
         skipped.push({ id: s.id, reason: SKIP.gone })
         continue

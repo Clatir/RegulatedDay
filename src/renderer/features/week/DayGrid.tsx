@@ -1061,7 +1061,7 @@ export function BlockBox({ block: b, reserve, reserveAction, lifted, lo, ppm = W
         </span>
       )}
       {height >= 30 && (
-        <span className="num block truncate text-muted" style={costAt === 'corner' && b.cost ? { paddingRight: costRoom(tight, b.cost.costs, changed != null) } : undefined} data-testid={`week-hours-${date}-${b.id}`}>
+        <span className="num block truncate text-muted" style={costAt === 'corner' && b.cost ? { paddingRight: costRoom(tight, b.cost.costs, changed != null, b.cost.noEnergy === true) } : undefined} data-testid={`week-hours-${date}-${b.id}`}>
           {logicalClock(b.startMin)}–{logicalClock(b.endMin)}
           {kind ? ` · ${kind}` : ''}
           {attach > 0 && (

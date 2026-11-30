@@ -459,9 +459,9 @@ describe('„Zaplanuj…” grupy i upuszczenie na oś (D530)', () => {
     const model = dayOf(TODAY, [block({ id: 'a', cat: 'inne', at: '10:00', min: 60, origin: 'user' })])
     const items = caseItems([task('a', { estimateMin: 30 }), task('b', { estimateMin: 90 })].map((x) => requestFrom(x)!), TODAY, () => undefined)
     // Today from 09:00: the group takes 2 h – the gap 09:00–10:00 is too short, the place is after the block at 10:00.
-    expect(groupFreeStart(model, { isToday: true, nowMin: lm('09:00'), wakeMin: model.ctx.wakeMin }, items)).toBe(lm('11:00'))
+    expect(groupFreeStart(model, TODAY, { isToday: true, nowMin: lm('09:00'), wakeMin: model.ctx.wakeMin }, items)).toBe(lm('11:00'))
     // A gap that holds it: from 11:00 on.
-    expect(groupFreeStart(model, { isToday: true, nowMin: lm('11:00'), wakeMin: model.ctx.wakeMin }, items)).toBe(lm('11:00'))
-    expect(groupFreeStart(model, { isToday: false, nowMin: 0, wakeMin: model.ctx.wakeMin }, items)).toBe(model.ctx.wakeMin + 60)
+    expect(groupFreeStart(model, TODAY, { isToday: true, nowMin: lm('11:00'), wakeMin: model.ctx.wakeMin }, items)).toBe(lm('11:00'))
+    expect(groupFreeStart(model, TODAY, { isToday: false, nowMin: 0, wakeMin: model.ctx.wakeMin }, items)).toBe(model.ctx.wakeMin + 60)
   })
 })

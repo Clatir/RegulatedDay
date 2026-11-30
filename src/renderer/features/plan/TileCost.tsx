@@ -13,8 +13,10 @@
  * of the window wrap inside it (`POP_BUTTON` – its width is fixed). D656: the label of a tile whose cost or length is not its source's has the mark
  * `CHANGED_MARK` before the numbers (`changed` – its words); the window of a template's block whose template has a cost of its own that day – „Przywróć z
  * szablonu „X” (…)” (`TileSource.restore`, one more click of the queue: that cost into the day, with „Cofnij”).
+ * D661: a block that does not count to the energy (`TileCost.noEnergy`, D648) has a small struck-through bolt (`NoEnergyIcon`) first on the label, with the words `NO_ENERGY_TEXT`.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
+import { NoEnergyIcon } from './NoEnergyIcon'
 import { NoEnergyRow } from './NoEnergyRow'
 import { createPortal } from 'react-dom'
 import type { TrialChange, TrialDay } from '@shared/engine/trialEnergy'
@@ -103,6 +105,8 @@ type Op = ({ k: 'step'; pool: Pool; by: 1 | -1 } | { k: 'set'; pool: Pool; value
  * „·” are the label's own separators. An asterisk – the plain „changed” of a title – takes one character.
  */
 export const CHANGED_MARK = '*'
+/** D661: the words of the struck-through bolt on the label of a block that does not count to the energy (its `title`, and what a reader of the screen hears). */
+export const NO_ENERGY_TEXT = 'Nie liczy się do energii'
 /**
  * D656: „Przywróć z szablonu” of the window – while the tile does not count the template's cost of its day (own or not, przegląd 2); one rule for the button and
  * the window's first height (przegląd 3).
@@ -133,13 +137,15 @@ const ROOM_CHAR_PX = 6
 const ROOM_FRAME_PX = 6
 /** The mark „zmieniony” (D656): one character and its gap before the numbers. */
 const ROOM_MARK_PX = ROOM_CHAR_PX + 2
+/** The struck-through bolt (D661): its 10 px and the gap after it. */
+export const ROOM_NO_ENERGY_PX = 10 + 2
 
 /**
  * The room (px, the right padding) the label in the tile's corner takes from the row of the hours beside it (that row ends with an ellipsis
  * before it): the label with spaces („Dziś” and „3 dni”) is wider than the week's tight one; a cost of three digits (D568: −100…100) widens it.
  */
-export const costRoom = (tight: boolean, costs: Costs, changed = false): number =>
-  Math.max(tight ? ROOM_PX.tight : ROOM_PX.spaced, costsText(costs, tight).length * ROOM_CHAR_PX + ROOM_FRAME_PX) + (changed ? ROOM_MARK_PX : 0)
+export const costRoom = (tight: boolean, costs: Costs, changed = false, noEnergy = false): number =>
+  Math.max(tight ? ROOM_PX.tight : ROOM_PX.spaced, costsText(costs, tight).length * ROOM_CHAR_PX + ROOM_FRAME_PX) + (changed ? ROOM_MARK_PX : 0) + (noEnergy ? ROOM_NO_ENERGY_PX : 0)
 
 /** The label's box the window is placed by. */
 type PopAnchor = { left: number; right: number; top: number; bottom: number }
@@ -437,7 +443,9 @@ export function TileCost({
   const c = cost.costs
   const sep = tight ? '·' : ' · '
   // D656: the mark's words after what the label says (its `title`, and what a reader of the screen hears).
-  const labelTitle = changed ? `${costTitle(cost, editable)} · ${changed}` : costTitle(cost, editable)
+  // D661: and the bolt's words after them.
+  const noEnergy = cost.noEnergy === true
+  const labelTitle = [costTitle(cost, editable), ...(changed ? [changed] : []), ...(noEnergy ? [NO_ENERGY_TEXT] : [])].join(' · ')
   return (
     <>
       <span
@@ -459,7 +467,11 @@ export function TileCost({
                 toggle()
               }
             }
-          : {})}
+          : // D661 (review 1): a label that only says, with words of its own (the bolt, the mark „zmieniony”) – an image of them, so a reader of the
+            // screen reads its `aria-label` (a generic span's is not read).
+            changed || noEnergy
+            ? { role: 'img' }
+            : {})}
         {...NO_GRID}
         data-cost-of={id}
         data-testid={testId}
@@ -467,10 +479,16 @@ export function TileCost({
         data-own={cost.own ? 'true' : undefined}
         data-editable={editable ? 'true' : undefined}
         data-changed={changed ? 'true' : undefined}
+        data-no-energy={noEnergy ? 'true' : undefined}
         title={labelTitle}
-        aria-label={editable || changed ? labelTitle : undefined}
+        aria-label={editable || changed || noEnergy ? labelTitle : undefined}
         className={cx('num max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded-sm bg-bg px-1 text-[11px] leading-[14px]', editable ? 'cursor-pointer hover:ring-1 hover:ring-line-strong' : 'cursor-default', className)}
       >
+        {noEnergy && (
+          <span className="mr-0.5 inline-block align-[-1px] text-muted" title={NO_ENERGY_TEXT} data-testid={`${testId}-no-energy`}>
+            <NoEnergyIcon />
+          </span>
+        )}
         {changed && (
           <span className="mr-0.5 text-lamp" title={changed} data-testid={`${testId}-changed`}>
             {CHANGED_MARK}

@@ -15,6 +15,7 @@ import { checkinSkipId } from '@shared/engine/reminders'
 import { atOf } from '@shared/engine/grid'
 import { fromYesterday, holidayQuestions, lighterDay, sessionQuestions, shiftNotice, type MorningInputs } from '@shared/engine/morning'
 import { morningCases, morningMinutes } from '@shared/engine/cases'
+import { dayPlan } from '@shared/engine/createDay'
 import { freeStart } from '@shared/engine/planEdit'
 import { seriesQuestions } from '@shared/engine/series'
 import { durationLabel, logicalClock, plDate } from '@shared/format'
@@ -330,7 +331,8 @@ function Plan({ model, names, busy: approving }: { model: DayModel; names: Names
       const reqs = queued.filter((x) => chosen.requests.includes(x.record.id))
       const tasks = dayTasks.filter((x) => chosen.tasks.includes(x.record.id))
       const start = freeStart(s, s.now, morningMinutes(reqs.map((x) => x.record), tasks.map((x) => x.record)))
-      const r = await planMorning(date, raw, { requests: reqs.map((x) => x.record.id), tasks: tasks.map((x) => x.record.id) }, start)
+      // T3149: the day's whole plan (its snapshot with the file) for the start a begun block „po:” an old block taken out keeps.
+      const r = await planMorning(date, raw, { requests: reqs.map((x) => x.record.id), tasks: tasks.map((x) => x.record.id) }, start, (d, file) => (d === date ? dayPlan(model.ctx.snapshot, file) : undefined))
       const offeredNow = [...queued, ...dayTasks]
       const out = morningOutcome(r, (id) => {
         const x = offeredNow.find((o) => o.record.id === id)
