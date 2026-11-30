@@ -26,7 +26,7 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   `endingName` bierze `block`. Zwolniony czas – zwykła linia luki (`logGapTriggers`). Akcja `park` (D682, panel) – `parkedLineText` „Zaparkowano: <nazwa>”.
 - D668, D681: cicha linia `overrun:<blok>` (`engineView`, po pytaniach, `now ≥ endsAt + OVERRUN_LINE_MIN`, `overrunText`) bez akcji – kończy ją
   „Skończyłem” wiersza; nie przy `question`, nie w nocy ani „Odcinam się”.
-- D667: `WidgetEngine.regenPlanView` – linia `regenPlan:<id końca>` „Skończono: <nazwa> · Cofnij” pierwsza, `autoLineUntil` (wspólne z `deskChainView`:
+- D667 (w 1.39.0 wyłączone – D693, `REGEN_AUTO_END`; linia pojawi się tylko przy zdarzeniu `regenPlan`): `WidgetEngine.regenPlanView` – linia `regenPlan:<id końca>` „Skończono: <nazwa> · Cofnij” pierwsza, `autoLineUntil` (wspólne z `deskChainView`:
   10 s od pierwszego zobaczenia, zobaczona > `DESK_LINE_LATE_MS` po końcu – brak), tylko póki `regenPlanUndoable`; „Cofnij” – `undoAutoLine` (`undo` końca).
 - Okno: `today/blockNow.tsx` – `blockNowOf` (dziś: `front`, `behind`, `parkable` – biegnące poza stałym i sesją, `past` = `pastHappened`), `BlockNowActions`
   w panelu (`block-finish` tylko z przodu → `widgetAction('finished', id)`; `block-park` → `widgetAction('park', id)`; `block-happened` → `confirmPast`,

@@ -4002,7 +4002,7 @@ Decyzje użytkownika z 30.11 (D666–D685; D676 odłożone – D683).
 
 #### 1.39.0-B.1 Regeneracja przy komputerze kończy się sama o zerze odliczania
 - **Odłożone (D693):** w 1.39.0 wyłączone – regeneracja pyta „Dalej?” jak dotąd; punkt wraca w 1.40.0.
-- **Automatycznie:** `tests/unit/engine/regen-desk-end.test.ts`, `tests/fs/widget.test.ts` – Ty: rzut oka.
+- **Automatycznie:** `tests/unit/engine/regen-desk-end.test.ts`, `tests/fs/regen-line.test.ts` (przełącznik włączony przez `vi.mock`) – Ty: rzut oka.
 - **Jak sprawdzić:** zacznij regenerację „przy komputerze” (np. gra) na kilka minut; poczekaj do 0:00 w pasku. Drugi raz: „Cofnij” w linii.
 - **Oczekiwany efekt:** przy 0:00 blok kończy się jako zrobiony, pasek „Skończono: <nazwa> · Cofnij”, bez „Dalej?”; nic nowego się nie zaczyna. Po „Cofnij” regeneracja biegnie dalej i pyta „Dalej?” jak dotąd. Regeneracja „pasywnie przy komputerze” – jak dotąd („Dalej?”).
 - **Nie przechodzi, gdy:** koniec przed 0:00 albo wyraźnie po; pyta „Dalej?” zamiast skończyć; kończy się regeneracja pasywna; brak „Cofnij”.
