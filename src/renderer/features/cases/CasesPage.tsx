@@ -20,7 +20,9 @@ import { personName } from '@shared/model/rd'
 import { stepsProgress } from '@shared/model/steps'
 import { CASE_LIST_NAMES, CASE_LISTS, ESTIMATE_RANGE, PRIORITY_NAMES, priorityFrom, TITLE_MAX, CASE_NOTE_MAX, DEFAULT_ESTIMATE_MIN, DEFAULT_TASK_CATEGORY, type CaseList } from '@shared/model/requests'
 import { settingsOn } from '@shared/model/settings'
-import { parseQuickDates } from '@shared/quickDates'
+import { quickPreview } from '@shared/quickDates'
+import { quickCategories } from '@shared/quickCategories'
+import { quickNowMin } from '@shared/quickSaid'
 import { logicalDayOf, logicalMinuteOf } from '@shared/time/day'
 import { FilterBar, useFilters } from '../../components/FilterBar'
 import { GroupLine } from '../../components/GroupLine'
@@ -31,13 +33,16 @@ import { useBusy } from '../../lib/busy'
 import { useNow } from '../../lib/clock'
 import { useNewShortcut } from '../../lib/escape'
 import { DEL_RING, deleteMark, removeTarget, useDeleteResolver, useDeleteSelected, type DeleteTarget } from '../../lib/deleteKey'
-import { caseAnswer, changeCase, createRequest, createTask, moveCase, removeCase, undoCase, useCases } from '../../store/cases'
+import { caseAnswer, changeCase, createRequest, createTask, moveCase, removeCase, undoCaseStep, useCases } from '../../store/cases'
 import { addPerson, saveRd, useData } from '../../store/data'
 import { useDay } from '../../store/day'
 import { changeTaskSteps } from '../../store/steps'
 import { tickCaseStep } from '../steps/stepsFinish'
 import { openHistoryOf, takeFoundPick, takePick, undoToast, useUi } from '../../store/ui'
 import { groupedCategoryOptions } from '../plan/blockView'
+import { DurationHintLine } from '../plan/DurationHint'
+import { useDurationHint } from '../../store/durationHistory'
+import { caseSamples } from '@shared/durationHint'
 import { caseTitle, DATE_PRESETS, afterRequestAdded, doDateNote, filterOf, PRIORITY_CHOICES, presetDate, sectionsOf, statusParts, type PriorityChoice } from './casesLogic'
 import { CasesMatrix } from './CasesMatrix'
 import { readCasesView, rememberCasesView, type CasesView } from './casesView'
@@ -52,6 +57,8 @@ import { SeriesFields } from '../series/SeriesFields'
 import { UnsavedRuleDialog, type RuleGuard } from '../series/UnsavedRuleDialog'
 import { draftProblem, repeatChanged, repeatDraft, repeatInputOf, type SeriesDraft } from '../series/seriesForm'
 import { StepsEditor } from '../steps/StepsEditor'
+import { usePasteList } from '../../widget/usePasteList'
+import { addTaskList } from './taskList'
 import { stepsAnswer } from '../steps/stepsUi'
 
 export function CasesPage() {
@@ -243,19 +250,58 @@ function ViewSwitch({ view, onChange }: { view: CasesView; onChange: (v: CasesVi
   )
 }
 
-/** A new task (D384): its title – Enter adds it to „Skrzynka” (30 min, „Inne”; the rest is edited in its row), Esc closes. */
-function NewTask({ onClose }: { onClose: () => void }) {
+/**
+ * A new task (D384): its title – Enter adds it to „Skrzynka” (30 min, „Inne”; the rest is edited in its row), Esc closes. A list of lines pasted into it
+ * (N11, D605) is asked about under the field first („Dodać 5 spraw? · Enter · Esc – jeden tytuł”): Enter adds them all (a toast with „Cofnij”), Esc pastes one title.
+ */
+export function NewTask({ onClose }: { onClose: () => void }) {
   const [title, setTitle] = useState('')
   const [busy, run] = useBusy()
-  // D409: the words of dates at the end of the title – what they set, said under the field before Enter.
-  const today = logicalDayOf(useNow(60_000))
-  const preview = parseQuickDates(title, today).preview
+  // D409, D600–D602: the words at the end of the title (dates, length, subcategory, hour) – what they set, said under the field before Enter.
+  const now = useNow(60_000)
+  const today = logicalDayOf(now)
+  const rd = useData((s) => s.rd)
+  const categories = useMemo(() => quickCategories(rd, today), [rd, today])
+  const preview = quickPreview(title, today, categories, quickNowMin(today, now))
   // Once: the field is cleared at once and a second Enter (or „Dodaj”) while it saves does nothing; a save that did not happen gives the title back.
   const add = () => submitTitle(run, title, { set: setTitle, save: async (t) => caseAnswer(await createTask({ title: t })), done: onClose })
+  const input = useRef<HTMLInputElement>(null)
+  // D607: what was typed before the paste stays – the form stays open with it; an empty field closes, as after a title – while it is still empty.
+  // One save at a time (a ref: a second Enter before the next render must meet it).
+  const listing = useRef(false)
+  const titleNow = useRef(title)
+  titleNow.current = title
+  // The form that saved may be gone when the answer comes (Esc closed it, Ctrl+N opened it again): its answer then closes nothing.
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+  const addList = (lines: string[]): boolean => {
+    if (listing.current) return false
+    listing.current = true
+    const at = title
+    let ran = false
+    // `run` calls the action at once when no other save runs (a title being saved); when it did not, the list was not taken.
+    void run(async () => {
+      ran = true
+      try {
+        if ((await addTaskList(lines)) === true && alive.current && at.trim() === '' && titleNow.current === at) onClose()
+      } finally {
+        listing.current = false
+      }
+    })
+    if (!ran) listing.current = false
+    return ran
+  }
+  const paste = usePasteList({ value: title, setValue: setTitle, input, save: addList })
   return (
     <div className="flex flex-col gap-1" data-testid="case-add">
       <div className="flex items-center gap-2">
         <input
+          ref={input}
           autoFocus
           className="input min-w-0 flex-1"
           value={title}
@@ -264,7 +310,9 @@ function NewTask({ onClose }: { onClose: () => void }) {
           placeholder="Tytuł zadania – Enter dodaje do Skrzynki"
           aria-label="Tytuł zadania"
           onChange={(e) => setTitle(e.currentTarget.value)}
+          onPaste={paste.onPaste}
           onKeyDown={(e) => {
+            if (paste.onKeyDown(e)) return
             if (e.key === 'Enter') void add()
             if (e.key === 'Escape') {
               e.stopPropagation()
@@ -280,10 +328,16 @@ function NewTask({ onClose }: { onClose: () => void }) {
           Anuluj
         </button>
       </div>
-      {preview && (
-        <span className="text-[12px] text-muted" data-testid="case-add-preview">
-          {preview}
+      {paste.question ? (
+        <span className="text-[12px] text-muted" data-testid="case-add-paste">
+          {paste.question}
         </span>
+      ) : (
+        preview && (
+          <span className="text-[12px] text-muted" data-testid="case-add-preview">
+            {preview}
+          </span>
+        )
       )}
     </div>
   )
@@ -310,7 +364,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   const set = (patch: Parameters<typeof changeCase>[1]) => void changeCase(r.id, patch)
   const remove = async () => {
     const res = await removeCase(r.id)
-    if (res.saved) undoToast(isTask ? 'Zadanie usunięte' : 'Prośba usunięta', () => void undoCase(res.undo))
+    if (res.saved) undoToast(isTask ? 'Zadanie usunięte' : 'Prośba usunięta', () => undoCaseStep(res.undo), { redo: true })
   }
   // D462: Del on the selected row (a click on it) removes the case, as „Usuń” does; a row of a selection of two and more asks for the whole selection (D528).
   const selected = group.sel.isSelected(r.id)
@@ -319,6 +373,10 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   const parts = statusParts(x, today)
   const badge = dueBadge(r, today)
   const done = x.list === 'done'
+  // N6 (D625): „Szacunek” against the blocks of the subcategory it would be planned in – the value the field shows (a request without one: none,
+  // T2912); not for one done, nor beyond the field's range.
+  const hinted = useDurationHint((h) => caseSamples(h, r, names.settings.categories), isTask ? x.estimateMin : r.estimateMin, !done)
+  const estimateHint = hinted && hinted.minutes <= ESTIMATE_RANGE[1] ? hinted : null
   // P25: the row is one line (title / person and note, estimate, the badges of the due date and the priority, „Zaplanuj…”, „…”); the rest – the note and
   // the subcategory of a task, the list, the priority, „Zrobione”, „Terminy”, „Kroki”, „Powtarzaj”, „Usuń” – under „▸” and in the menu „…” (the same states).
   const toggleRepeat = () => (repeating && rule.current?.unsaved() ? (setMoveAfter(null), setAsking(true)) : setRepeating(!repeating))
@@ -387,6 +445,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
         )}
         <CaseMenuButton items={menu} />
       </div>
+      {estimateHint && <DurationHintLine hint={estimateHint} onAccept={(estimateMin) => set({ estimateMin })} className="pl-[30px]" data-testid="case-estimate-hint" />}
       {expanded && (
         <div className="flex flex-col gap-1.5 border-t border-line pt-1.5" data-testid="case-more">
           {isTask && (

@@ -26,12 +26,15 @@ describe('spis pól Ustawień', () => {
     }
   })
 
-  it('każde pole liczbowe i przełącznik z datą (poza tabelą typów dni) ma wpis o swojej etykiecie w swojej sekcji', () => {
-    for (const f of [...NUMBER_FIELDS.filter((x) => x.group !== 'dayTypes'), ...TOGGLE_FIELDS]) {
+  it('każde pole liczbowe i przełącznik z datą (poza tabelą typów dni) ma wpis o swojej etykiecie w swojej sekcji; pole wycofane (D653) – żadnego', () => {
+    for (const f of [...NUMBER_FIELDS.filter((x) => x.group !== 'dayTypes' && x.retired !== true), ...TOGGLE_FIELDS]) {
       const e = SETTING_FIELDS.find((x) => x.id === `field-${f.key}`)
       expect(e?.title, f.key).toBe(f.label)
       expect(e?.section).toBe(`settings-${f.group}`)
     }
+    const retired = NUMBER_FIELDS.filter((x) => x.retired === true)
+    expect(retired.map((f) => f.key)).toEqual(['backgroundCostPct'])
+    for (const f of retired) expect(SETTING_FIELDS.some((x) => x.id === `field-${f.key}`)).toBe(false)
   })
 
   it('pola paska, kopii i wersji są w swoich sekcjach', () => {

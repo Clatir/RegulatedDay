@@ -199,6 +199,44 @@ describe('folder danych okna głównego (DataHub)', () => {
     expect(existsSync(join(other, paths.settings))).toBe(false)
   })
 
+  it('„Koszt ▸” paska (D585, T2503): zapis przez hub – okno dostaje zmianę od razu; nic niezapisane – nic nie mówi', async () => {
+    const { hub, o } = hubWith()
+    expect(await hub.open(dirA)).toBe(true)
+    try {
+      const now = hub.service!.folder.clock.now()
+      const today = logicalDayOf(now)
+      expect((await hub.timer({ a: 'startNew', block: 'x', categoryId: 'inne', durationMin: 60, day: today, confirm: true })).ok).toBe(true)
+      // The checks already going (the start's, the click's – not awaited by `timer`) end first: one still going after the count settled
+      // told the window later of its own changes (+1 in CI under load, T2995). From here the folder's checks only counted, never run –
+      // its own check would tell the window of its own changes, and the count is of the hub's.
+      await hub.service!.tick()
+      const tick = vi.spyOn(hub.service!, 'tick').mockResolvedValue(undefined)
+      for (let before = -1; before !== o.changes; ) {
+        before = o.changes
+        await hub.changed()
+      }
+      const n = o.changes
+      // As a click of the timer: the leader's check at once (the ends a close interrupted, laid first by the write).
+      const asked = tick.mock.calls.length
+      expect(await hub.barCost({ day: today, block: 'x', op: { k: 'step', pool: 'head', by: 1 }, at: hub.service!.folder.clock.now() })).toEqual({ ok: true, wrote: true })
+      expect(tick).toHaveBeenCalledTimes(asked + 1)
+      await vi.waitFor(() => expect(o.changes).toBe(n + 1))
+      expect(await hub.barCost({ day: today, block: 'x', op: { k: 'set', pool: 'head', value: 200 }, at: hub.service!.folder.clock.now() })).toEqual({ ok: true, wrote: true })
+      await vi.waitFor(() => expect(o.changes).toBe(n + 2))
+      // At the end of the range: nothing written, the window told nothing.
+      expect(await hub.barCost({ day: today, block: 'x', op: { k: 'step', pool: 'head', by: 1 }, at: hub.service!.folder.clock.now() })).toEqual({ ok: true, wrote: false })
+      await hub.changed()
+      expect(o.changes).toBe(n + 2)
+    } finally {
+      await hub.close('quit')
+    }
+  })
+
+  it('„Koszt ▸” przy zamkniętym folderze: odmowa z powodem, bez wyjątku', async () => {
+    const { hub } = hubWith()
+    expect(await hub.barCost({ day: '2026-11-24', block: 'x', op: { k: 'reset' }, at: Date.now() })).toEqual({ ok: false, why: 'folder danych nie jest otwarty' })
+  })
+
   it('plik dzisiejszego dnia zmieniony na innym komputerze: okno dostaje zmianę', async () => {
     const { hub, o } = hubWith()
     expect(await hub.open(dirA)).toBe(true)
@@ -274,3 +312,17 @@ describe('pytanie „usunąłeś tutaj, zmieniono tam” pokazuje zmiany (A3-09,
     ])
   })
 })
+
+describe('kliknięcie timera przez hub (N1, D621, T2862)', () => {
+  it('odmowa „moved” – także próby (koszt kroku „Przedłuż”) – niesie kod i blok z przodu', async () => {
+    const refusal = { ok: false, why: 'w międzyczasie zaczął się inny blok', confirm: null, code: 'moved', front: 'b' }
+    const folder = { timerClick: async () => refusal }
+    const service = { folder, stop: async () => undefined, refreshGuardPlan: async () => undefined, hint: () => undefined, tick: async () => undefined } as unknown as DataService
+    const { hub } = hubWith({ start: async () => service })
+    writeFileSync(join(dirA, paths.settings), '{"schema":1}')
+    expect(await hub.open(dirA)).toBe(true)
+    expect(await hub.timer({ a: 'extend', minutes: 30, probe: true })).toMatchObject({ ok: false, code: 'moved', front: 'b' })
+    expect(await hub.timer({ a: 'next' })).toMatchObject({ ok: false, code: 'moved', front: 'b' })
+  })
+})
+

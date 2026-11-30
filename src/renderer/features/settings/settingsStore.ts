@@ -62,19 +62,31 @@ export const TODAY_UNREAD_TEXT = 'Nie da się teraz odczytać dzisiejszego dnia 
 
 /** As `saveSettings`, from a date (and instant) chosen before – e.g. the „Cofnij” of a change made from that date. */
 export async function saveSettingsFrom(patch: SettingsPatch, f: { from: string; at: number | null }): Promise<boolean> {
+  const r = await saveSettingsFromOutcome(patch, f)
+  return r.saved && r.snapshot
+}
+
+/** What became of a dated change: `saved` – its entry of rd.json; `snapshot` – today's snapshot of a change „od dziś” (true without one). */
+export interface SettingsOutcome {
+  saved: boolean
+  snapshot: boolean
+}
+
+/** As `saveSettingsFrom`, the entry and today's snapshot told apart (D649: a „Cofnij” stands whenever the entry was written). */
+export async function saveSettingsFromOutcome(patch: SettingsPatch, f: { from: string; at: number | null }): Promise<SettingsOutcome> {
   const today = useData.getState().view?.today
-  if (!today) return false
+  if (!today) return { saved: false, snapshot: false }
   const { from, at } = f
   let todayType: DayTypeId = 'zwykly'
   if (at != null) {
     const type = await todayTypeNow(today)
     if (!type) {
       toast(TODAY_UNREAD_TEXT, 'error', 8000)
-      return false
+      return { saved: false, snapshot: false }
     }
     todayType = type
   }
-  return saveSettingsChange(patch, todayType, today, from, at)
+  return saveSettingsChangeOutcome(patch, todayType, today, from, at)
 }
 
 /** Today's type now (its last snapshot's, or the day's own); null when the day cannot be read now. */
@@ -94,6 +106,12 @@ export async function todayTypeNow(today: string): Promise<DayTypeId | null> {
  * dziś” also writes today's snapshot – only after the change itself was saved.
  */
 export async function saveSettingsChange(patch: SettingsPatch, todayType: DayTypeId, today: string, from: string, at: number | null): Promise<boolean> {
+  const r = await saveSettingsChangeOutcome(patch, todayType, today, from, at)
+  return r.saved && r.snapshot
+}
+
+/** As `saveSettingsChange`, the entry and today's snapshot told apart. */
+export async function saveSettingsChangeOutcome(patch: SettingsPatch, todayType: DayTypeId, today: string, from: string, at: number | null): Promise<SettingsOutcome> {
   const made = Date.now()
   let changed = false
   const out = await trySaveRd((raw) => {
@@ -102,9 +120,9 @@ export async function saveSettingsChange(patch: SettingsPatch, todayType: DayTyp
     changed = true
     return withSettingsChange(raw, p, from, at, made)
   })
-  if (!changed || !isSaved(out)) return false
+  if (!changed || !isSaved(out)) return { saved: false, snapshot: false }
   // „Od dziś”: the rest of today counts by the new settings (the main process fills them in at the instant).
-  return at == null || (await logEvents([{ k: 'day.snapshot', day: today, at, dayType: todayType, reason: 'today' }]))
+  return { saved: true, snapshot: at == null || (await logEvents([{ k: 'day.snapshot', day: today, at, dayType: todayType, reason: 'today' }])) }
 }
 
 /** rd.json with one more dated change of the settings (the one way a change is written – also a save of several records, D567). */

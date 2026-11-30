@@ -48,7 +48,7 @@ paths:
   zmianie z pierwszym stałym planu po zmianie (bloki, które przez to zmieniają miejsce, są w podglądzie). `TemplateChange.span` – gdzie
   stanie przeciągany: `onMove`/`onResize` go zwracają (trzymanie), podgląd ma go pod jego id (`Timeline` rysuje go tam i tak podpowiada),
   podpowiedź = długość miejsca z podglądu (bez `resizeNote`); podgląd = `axisMoves` dnia po zmianie (z przeciąganym). Jeden `tryUpdateRecord`; linia `template-pushed` (`UNDO_LINE_MS`, widoczna póki szablon jak po
-  zmianie – `deepEqual`), „Cofnij” = `saveRecord(rel, po, przed)`. Bez `planPushed` i znacznika; dane osi w `useMemo` (memo podglądu).
+  zmianie – `deepEqual`), „Cofnij” = `saveRecord(rel, po, przed)`; ze stosu po zniknięciu linii – `undoTemplatePush` (pisze tylko przy szablonie jak po zmianie, D638; `cofanie.md`). Bez `planPushed` i znacznika; dane osi w `useMemo` (memo podglądu).
   Testy okna bez DOM: `tests/web/` (projekt `tsconfig.web.json`).
 - `today/` – „Dziś”: menu „⋯” = `DayMenu` (`ContextMenu` pod przyciskiem: Esc, klik obok, strzałki/Enter, fokus wraca; `keep` – przycisk nie jest „obok”; zjechanie myszą go nie zamyka); „Przenieś na…” – skróty `moveShortcuts` liczone od dziś, z datą w podpisie; szerokość paneli po prawej osi – jedna `SIDE_PANEL_WIDTH` (`components/ui.tsx`); UX9: `dzis-lzej.md`; `MorningPlan`, `LateWakeCard`, `TypeChangeDialog` (`initialTo` – typ już wybrany), `ExchangeDialog`, `MoveDialogs`, `dayActions`, pas wydarzeń nad osią.
   Plan poranny – karta `EnergyOrder` (D369, D377, `energy-order`): `energyOrderCached` (T616 – `energyOrderFor` od nowa tylko przy
@@ -58,6 +58,7 @@ paths:
   null po „Zostaw” – `asked.energyOrder` w pliku dnia, `leaveEnergyOrder` przez `saveDay`, jak inne pytania planu porannego),
   „Ułóż” = `arrangeDayBlocks` (`variantStarts` → `withPushed`, jeden wpis `trySaveWith`; po `isSaved` – `window.rd.planArranged`,
   linia paska „Przestawiono: … · Cofnij”); tylko dziś (`MorningPlan` stoi tylko w dniu bieżącym).
+  „Najtańsza zamiana” (N22) i „Wstaw regenerację tutaj” (N3) przy ostrzeżeniu o rezerwie, `proposalMemory`, `countedPlan` (też „Ułóż”) – reguły `propozycje-energii.md`.
   Pobudka dnia (`TodayPage`, `CalendarPage`) = `setDayWake`: zapis pobudki i jednorazowe przesunięcie własnych bloków
   elastycznych dnia przed pierwszym stałym (`wakeChange`/`wakeShifted`, D334) – liczone z migawki dnia silnika i planu pokazywanego
   (`WakeDay`: w „Dziś” z `model`, dla dziś w Kalendarzu `wakeDayOf`; zaczęte zostają), jeden „Cofnij” (pobudka i bloki tylko, gdy
@@ -71,7 +72,7 @@ paths:
   (T517), toast „Cofnij” = `zjazdyUndo` (sobota zjazdu o nic nie pyta – analizy tygodniowej nie ma, D467); w tożsamości testowej
   plik z `RD_E2E_PDF` zamiast dialogu), `templates/`, `requests/`, `routines/`, `history/`,
   `settings/` (`SharedSettings`, `CategoriesSection`, `LecturesSection`, `settingsStore` – od jutra / dziś / daty). Strona ze spisem (UX14) – `ustawienia.md`.
-- `week/` – „Tydzień” (D356, D360): reguły w `widoki.md` (sekcja „Strona „Tydzień””).
+- `week/` – „Tydzień” (D356, D360): reguły w `tydzien.md`.
 - `allday/` – wydarzenia całodniowe i wielodniowe (D405, D406): pas, karta, linie „Cofnij”; reguły w `allday.md`.
 - `stats/` (E12, D358, 1.3.0) – `StatsPage` (okres 4 tygodnie / 3 miesiące / od początku; cztery sekcje, każda z wykresem SVG i tabelą),
   `Charts` (ręczne słupki i słupki ułożone, bez zależności), `statsView` (skale, miejsca słupków, teksty – testy `tests/web/stats-view.test.ts`).
@@ -107,6 +108,7 @@ paths:
   Limit i ostrzeżenie o starszym komputerze: `shared/model/note.ts` (`LONG_NOTE_FROM`), wersje z `DataView.computers[].appVersion`.
 - Testy E2E: `launch({ data: true })` daje pusty folder (`RD_DATA_DIR`) – bez niego okno pokazuje kreator. Wartości
   pól sprawdzaj `toHaveValue` (tekst strony ich nie zawiera). `RD_E2E_SHOTS=<folder>` zapisuje zrzuty w testach E3.
+  Blok na osi otwieraj `openBlock(kafelek)` (`app.ts`, klik w godzinę z lewej) – środek niskiego kafelka w wąskim oknie to napis kosztu (D501), który otwiera okienko kosztu, nie panel.
 - Kolory nowych tła tekstu dopisz do `contrastPairs` (`shared/theme.ts`) – test kontrastu przy każdej jasności.
 - Podpis widoku (`hub.signature`) obejmuje pliki dni wczoraj–jutro; inne dni okno czyta ponownie co 30 s
   (`useDayData`, `useDayFiles`). Pole, którego wartość schemat odrzuca po cichu (pobudka dnia 04:00–12:00), dostaje

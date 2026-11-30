@@ -81,36 +81,36 @@ describe('Model energii – przykład', () => {
     expect(shown(day(5), '13:00')).toEqual([46, 44, 65, 81])
   })
 
-  it('13:00–14:00 nauka i wykład w tle (50% kosztu), jedno przełączenie −2 → 34 / 44 / 60 / 81', () => {
+  it('13:00–14:00 nauka i wykład w tle (pełny koszt, D651), jedno przełączenie −2 → 32 / 44 / 59 / 81', () => {
     const s = day(6)
-    expect(shown(s, '14:00')).toEqual([34, 44, 60, 81])
+    expect(shown(s, '14:00')).toEqual([32, 44, 59, 81])
     const st = s.state('14:00')
     expect(s.energy('14:00').charges.filter((c) => c.kind === 'switch').map((c) => hhmm(st, c.at))).toEqual(['13:00'])
   })
 
-  it('14:00–16:45 sesja NY, przełączenie −2; o 16:45 głowa schodzi do rezerwy i pasek zmienia kolor → 15 / 28 / 44 / 81', () => {
+  it('14:00–16:30 sesja NY, przełączenie −2; o 16:30 głowa schodzi do rezerwy i pasek zmienia kolor → 15 / 29 / 44 / 81', () => {
     const s = day(7)
-    const e = s.energy('16:45')
-    expect(shown(s, '16:45')).toEqual([15, 28, 44, 81])
+    const e = s.energy('16:30')
+    expect(shown(s, '16:30')).toEqual([15, 29, 44, 81])
     expect(e.now!.head).toBe(15)
     expect(e.atReserve).toEqual({ head: true, emotions: false, senses: false, body: false })
-    const st = s.state('16:45')
+    const st = s.state('16:30')
     expect(e.charges.filter((c) => c.kind === 'switch').map((c) => hhmm(st, c.at))).toEqual(['13:00', '14:00'])
-    expect(e.descents.map((d) => [d.pool, hhmm(st, d.at), d.message, d.recorded])).toEqual([['head', '16:45', true, false]])
+    expect(e.descents.map((d) => [d.pool, hhmm(st, d.at), d.message, d.recorded])).toEqual([['head', '16:30', true, false]])
     // Minutę wcześniej głowa jest jeszcze nad rezerwą.
-    expect(s.energy('16:44').descents).toEqual([])
-    expect(s.energy('16:44').atReserve.head).toBe(false)
+    expect(s.energy('16:29').descents).toEqual([])
+    expect(s.energy('16:29').atReserve.head).toBe(false)
   })
 
-  it('17:00 koniec sesji NY: komunikat proponuje leżenie, bo wyczerpana jest pula poznawcza → 14 / 26 / 42 / 81', () => {
+  it('17:00 koniec sesji NY: komunikat proponuje leżenie, bo wyczerpana jest pula poznawcza → 12 / 26 / 41 / 81', () => {
     const s = day(8)
-    expect(shown(s, '17:00')).toEqual([14, 26, 42, 81])
+    expect(shown(s, '17:00')).toEqual([12, 26, 41, 81])
     expect(suggestRegen(s.settings, 'head')).toBe('drzemka')
   })
 
-  it('17:00–17:30 leżenie bez kosztu przełączenia; nagroda zostaje (start po zejściu, w 60 min od zobaczenia o 17:00) → 18 / 28 / 45 / 85', () => {
+  it('17:00–17:30 leżenie bez kosztu przełączenia; nagroda zostaje (start po zejściu, w 60 min od zobaczenia o 17:00) → 17 / 28 / 44 / 85', () => {
     const s = day(9)
-    expect(shown(s, '17:30')).toEqual([18, 28, 45, 85])
+    expect(shown(s, '17:30')).toEqual([17, 28, 44, 85])
     const { day: st, energy } = s.energyWithDay('17:30')
     expect(energy.charges.filter((c) => c.kind === 'switch')).toHaveLength(2)
     // Komunikat czekał w trybie sesji do jej końca: zobaczony o 17:00.
@@ -121,11 +121,11 @@ describe('Model energii – przykład', () => {
     expect(reaction.verdict).toBe('reward')
   })
 
-  it('17:30–17:35 czas bez bloku po końcu pracy (+0,25 / +0,25 / 0 / 0); 17:35 sygnał „Zatyczki”: bodźce −10 → 18 / 28 / 35 / 85', () => {
+  it('17:30–17:35 czas bez bloku po końcu pracy (+0,25 / +0,25 / 0 / 0); 17:35 sygnał „Zatyczki”: bodźce −10 → 17 / 28 / 34 / 85', () => {
     const s = day(9)
-    expect(s.energy('17:35').now).toEqual({ head: 18.25, emotions: 28, senses: 45.25, body: 85 })
+    expect(s.energy('17:35').now).toEqual({ head: 16.75, emotions: 28, senses: 43.75, body: 85 })
     s.signal('earplugs', '17:35')
-    expect(shown(s, '17:35')).toEqual([18, 28, 35, 85])
-    expect(s.energy('17:35').now!.senses).toBe(35.25)
+    expect(shown(s, '17:35')).toEqual([17, 28, 34, 85])
+    expect(s.energy('17:35').now!.senses).toBe(33.75)
   })
 })

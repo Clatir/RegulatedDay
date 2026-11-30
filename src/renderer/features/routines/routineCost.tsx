@@ -5,7 +5,7 @@
  * cost in today's begun blocks of the routine from that minute to their end, the minutes gone by by the old one; a block not begun takes the
  * routine's cost at its start anyway. The window neither reads the day nor writes events for it.
  */
-import type { EditOutcome } from '@shared/api'
+import type { EditOutcome, RawRecord } from '@shared/api'
 import { paths } from '@shared/data/paths'
 import type { TileCost as TileCostInfo } from '@shared/model/blockCosts'
 import type { CategoryRules, Costs } from '@shared/model/categories'
@@ -43,7 +43,10 @@ export function RoutineCostField({ id, costs, categories, onChange }: { id: stri
   )
 }
 
-export type RoutinePatch = Partial<Pick<Routine, 'name' | 'normal' | 'worse' | 'costs'>>
+/** D648: the routine's switch – its blocks not begun in the background count in no energy. */
+export const ROUTINE_NO_ENERGY_TEXT = 'Nie licz do energii, gdy niezaczęta w tle'
+
+export type RoutinePatch = Partial<Pick<Routine, 'name' | 'normal' | 'worse' | 'costs' | 'noEnergy'>>
 
 /**
  * The routine changed by `patch` over its record as it is when the change's turn comes (other fields of the file stay, T1368). A change of
@@ -51,8 +54,18 @@ export type RoutinePatch = Partial<Pick<Routine, 'name' | 'normal' | 'worse' | '
  * question of a conflict, or once the folder is back). `out` – as `tryUpdateRecord`, `answer` – as `storedAnswer` (what a field of the cost
  * needs).
  */
-export async function saveRoutineRecord(id: string, patch: RoutinePatch): Promise<{ out: EditOutcome[] | null; answer: SaveAnswer }> {
+export async function saveRoutineRecord(id: string, patch: RoutinePatch, seen?: (before: RawRecord, after: RawRecord) => void): Promise<{ out: EditOutcome[] | null; answer: SaveAnswer }> {
   const state: SendState = { afterSend: false }
-  const out = await tryUpdateRecord(paths.record('routine', id), (raw) => (routineFrom(raw) ? { ...raw, ...patch } : raw), state)
+  const out = await tryUpdateRecord(
+    paths.record('routine', id),
+    (raw) => {
+      if (!routineFrom(raw)) return raw
+      const after = { ...raw, ...patch }
+      // `seen` – the record before and after the change in its turn (D649: „Cofnij” of „Zapisz na stałe w rutynie”).
+      seen?.(raw, after)
+      return after
+    },
+    state
+  )
   return { out, answer: storedAnswer(out, state) }
 }

@@ -18,7 +18,7 @@ import { groupRootOf, plannedStart } from '@shared/engine/parallel'
 import { copyHeads } from '@shared/engine/groupDrag'
 import { axisMoves, pushApart, withBlock, type PushHold } from '@shared/engine/pushApart'
 import type { DaySnapshot } from '@shared/model/events'
-import { DRAG_STEP_MIN, MAX_BLOCK_MIN, MIN_BLOCK_MIN, type PlanBlock, type TemplateVersion } from '@shared/model/plan'
+import { DRAG_STEP_MIN, MAX_BLOCK_MIN, MIN_BLOCK_MIN, templateCostsOn, templateDurationOn, withOwnTemplateDuration, type PlanBlock, type TemplateVersion } from '@shared/model/plan'
 import type { BlockSpan, DragEdge } from '../plan/Timeline'
 import { addChange, dragChange, onUnsettled } from '../today/dayPush'
 
@@ -155,7 +155,8 @@ export function templateAdd(day: TemplateDay, block: PlanBlock): TemplateChange 
  * the original held where it is (as a fixed block: a copy never changes it).
  */
 export function templateCopy(day: TemplateDay, block: PlanBlock, startMin: number, id: string): TemplateChange {
-  const copy = copiedBlock(block, startMin, { id, origin: 'template' })
+  // D640, D649: the cost and the length the tile shows – the sample day's (as a copy of a group takes them from the day); a copy has no steps from dates.
+  const copy = copiedBlock({ ...block, costs: templateCostsOn(block, day.ctx.date), durationMin: templateDurationOn(block, day.ctx.date) }, startMin, { id, origin: 'template' })
   const c = addChange(day, { ...copy, origin: 'template', sourceId: copy.id }, false)
   const stay = [...sources(day)].find(([, of]) => of === block.id)?.[0] ?? null
   return inTemplate(day, c.block, c.patch, null, 'new', undefined, undefined, stay)
@@ -274,6 +275,8 @@ export function templateGroupCopy(day: TemplateDay, ids: readonly string[], minu
 /** The version's blocks with the change laid on (each patch over the block as the version holds it then). */
 export function withTemplateChange(v: TemplateVersion, c: TemplateChange): PlanBlock[] {
   const patches = new Map(c.patches.map((p) => [p.id, p.patch]))
-  const blocks = v.blocks.map((b) => (patches.has(b.id) ? { ...b, ...patches.get(b.id) } : b))
+  // D649: a length the axis gives (an edge, a drag of a group's member) is the block's on every day of the version – its steps of length go.
+  const patched = (b: PlanBlock, p: Partial<PlanBlock>): PlanBlock => (p.durationMin != null ? withOwnTemplateDuration({ ...b, ...p }, p.durationMin) : { ...b, ...p })
+  const blocks = v.blocks.map((b) => (patches.has(b.id) ? patched(b, patches.get(b.id)!) : b))
   return c.put ? [...blocks.filter((b) => b.id !== c.put!.id), { ...c.put, origin: 'template', sourceId: null }] : blocks
 }

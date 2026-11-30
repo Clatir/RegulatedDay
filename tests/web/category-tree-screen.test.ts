@@ -403,6 +403,17 @@ describe('nazwy pul przy polach kosztu (D525, D520)', () => {
     expect(settingsFrom(TOMORROW).categories.analiza!.costs).toEqual({ ...before, body: 2 })
     expect(settingsFrom(TODAY).categories.analiza!.costs).toEqual(before)
   })
+
+  it('D648: „nie licz do energii, gdy niezaczęta w tle” – przełącznik w „więcej” podkategorii, zapis z datą (od jutra), dziś bez zmian', async () => {
+    await show()
+    await click(q('category-more', category('rutyny')))
+    const sw = [...category('rutyny').querySelectorAll<HTMLElement>('[role="switch"]')].find((x) => x.closest('label')!.textContent!.includes('nie licz do energii, gdy niezaczęta w tle'))!
+    expect(sw.getAttribute('aria-checked')).toBe('false')
+    await click(sw)
+    await act(async () => undefined)
+    expect(settingsFrom(TOMORROW).categories.rutyny!.noEnergyInBackground).toBe(true)
+    expect(settingsFrom(TODAY).categories.rutyny!.noEnergyInBackground).toBeUndefined()
+  })
 })
 
 describe('ostrzeżenie o starszym komputerze w „Kategoriach” (D568, T2440)', () => {

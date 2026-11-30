@@ -88,7 +88,7 @@ export function ComputersSection() {
     run(async () => {
       const out = await saveRd((raw) => withForgotten(raw, c.id, forget ? { lastPresence: c.lastPresence, at: Date.now() } : null))
       if (!isSaved(out)) return
-      if (forget) undoToast(`Zapomniany komputer: ${c.name}`, () => void saveRd((raw) => withForgotten(raw, c.id, null)).then(load))
+      if (forget) undoToast(`Zapomniany komputer: ${c.name}`, () => saveRd((raw) => withForgotten(raw, c.id, null)).then(load))
       load()
     })
   return (

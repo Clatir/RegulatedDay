@@ -71,9 +71,34 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * older version reads a cost past ±5 as none – a category's, variant's or routine's in the settings as the default's (`costsFrom`), a block's
  * own in a day's file as its category's (`poolCostsFrom`), a block's start as by its plan (`planned.costs`); `block.cost`, `routine.cost`,
  * `energy.cost` with one – a broken line to it, skipped and listed (the line stays in its writer's log). It would count other energy (other
- * descents, the reward „Reakcja na rezerwę”): it gives way to this one as the leader.
+ * descents, the reward „Reakcja na rezerwę”): it gives way to this one as the leader. 20 – the buffers of decompression (D386, D403, N7,
+ * T2450–T2458): with the setting on, the day's plan has a block „Dekompresja” after a block long and costly enough, the leader begins it
+ * by itself at that block's end (`decompress`) and ends it after its length; its minutes count to no minimum of regeneration nor reward
+ * (`planned.decompress`). An older version knows none of it (it would count such a begun block as a regeneration toward the minimum,
+ * end it at the return to a computer and never begin it): it gives way to this one as the leader. 21 – blocks at the computer in one
+ * chain (D570, D620, T2860): with the setting on, a block at the computer ends at its planned end while you are active (`deskChain`) and the
+ * next one begins at once – an older version knows neither (it would ask „Dalej?”, end such a block by the idle threshold or two questions
+ * and read the setting as off): it gives way to this one as the leader. 21 also –
+ * N4 (the same release 1.38): „Gorszy dzień” (D570, D587, D588, T2530–T2548) – the day's file marks it (`worseDay`), and in each of its
+ * periods (from an acceptance to its „Cofnij”) the proposal of the boundary is earlier by its minutes, never before the click
+ * (`worseBoundary`). An older version knows no mark: it would approve the boundary by itself at the start of the first work block, and judge
+ * the minutes of the period by the proposal of before – it gives way to this one as the leader. 22 – the own cost of a template's block from a
+ * date inside its version (D640, T2978, `costsFrom`, `templateCostsOn`): a day before the date gets the cost before it in its snapshot
+ * (`day.create`) – an older version reads the field as unknown and would write such a day's snapshot (today, before a date chosen in
+ * „Tydzień”) with the new cost: it gives way to this one as the leader. The length of a template's block from a date (D649, T3024, `durationFrom`, `templateDurationOn`) – the same
+ * release (1.38.1): 1.38.0 knows neither field, 22 is enough for both. 23 – the whole cost of the background and the blocks in the background in
+ * the energy, „Nie licz do energii” (D647–D654): every block in the background at its whole cost (D650, D651), the flexible ones not begun counted at their plan's place (D647,
+ * D652), a block not begun with „Nie licz do energii” in no energy (D648) – an older version counts the energy of the day otherwise: it gives
+ * way to this one as the leader.
  */
-export const RULES_VERSION = 19
+export const RULES_VERSION = 23
+
+/**
+ * D654: a day frozen by rules before these is never graded again by newer ones (T509 – the energy, the game and the grade of a day closed
+ * before 1.38.1 stay as they were); one frozen by these or later and before `RULES_VERSION` – graded again as before. A change of yours on a
+ * frozen day (D550, `regrade`) grades it by the rules in force.
+ */
+export const REGRADE_FROM_RULES = 22
 
 /** The rules since which a block's start writes the cost of its routine (D512, `planned.routineCosts`): an earlier start had none. */
 export const ROUTINE_COSTS_FROM = 14
@@ -96,6 +121,8 @@ export interface StartPlanned {
   task?: string | null
   routine?: string | null
   requests?: string[]
+  /** A buffer of decompression (D386, T2452): its minutes count to no minimum of regeneration nor reward – also once out of the plan. */
+  decompress?: true
 }
 
 /**

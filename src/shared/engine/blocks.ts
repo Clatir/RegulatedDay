@@ -58,6 +58,25 @@ export interface BlockInfo {
    */
   routineCosts: Costs | null | undefined
   bgCostPct: number | null
+  /**
+   * D648: counted in no energy while not begun – its own „Nie licz do energii” (`PlanBlock.noEnergy`, any block: `noEnergyOwn`), else, in the
+   * background, its routine's (`markRoutinesNoEnergy`) or its subcategory's (`noEnergyInBackground`); absent – counted.
+   */
+  noEnergy?: boolean
+  /** D648: its own switch, when the block has one (true / false) – it wins over its routine's and subcategory's. */
+  noEnergyOwn?: boolean
+  routine?: string | null
+  /**
+   * A buffer of decompression (D386, T2450): the block it follows (null – begun outside the plan), the cost an hour its length is counted
+   * by again after that block's „Przedłuż” and the latest minute (index) it ends by – both null for a buffer you changed (D582: as it is).
+   * None – no buffer. Its minutes count to no minimum of regeneration nor reward (T2452).
+   */
+  decompress?: { source: string | null; cost: number | null; until: number | null }
+  /**
+   * D583 (T2461): the buffer of decompression of the block this one is anchored to – it stands after that buffer on the axis (`plannedSpan`,
+   * the forecast) while the buffer has a place; the anchor (`anchor`) stays the block, for every other rule (`Dalej`, the bar, „Koniec pracy”).
+   */
+  after?: string
 }
 
 const CAT_FALLBACK: CategoryRules = {
@@ -94,6 +113,7 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
   const make = (p: PlanBlock, inPlan: boolean): BlockInfo => {
     const rules = rulesOf(p.categoryId)
     const start = p.anchor ? null : p.startMin != null ? idxOfLogical(grid, p.startMin) : null
+    const bg = p.background ?? rules.startsInBackground
     return {
       id: p.id,
       categoryId: p.categoryId,
@@ -101,7 +121,7 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
       rules,
       inPlan,
       fixed: p.fixed,
-      bg: p.background ?? rules.startsInBackground,
+      bg,
       start,
       anchor: p.anchor,
       alongside: null,
@@ -122,7 +142,12 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
       protectedLife: rules.cls === 'life' && rules.protected,
       costs: p.costs,
       routineCosts: routineCostApplies(settings.categories, p.categoryId) ? routineCostOf(routines, p.routine) : null,
-      bgCostPct: p.bgCostPct
+      bgCostPct: p.bgCostPct,
+      ...(typeof p.noEnergy === 'boolean' ? { noEnergyOwn: p.noEnergy } : {}),
+      // Only while not begun (by the facts): a begun block counts from them as any – one rule for every reader (energy, „Ułóż”, the swap, variants).
+      ...(facts.blocks.get(p.id)?.startedAt == null && (typeof p.noEnergy === 'boolean' ? p.noEnergy : bg && rules.noEnergyInBackground === true) ? { noEnergy: true } : {}),
+      ...(p.routine ? { routine: p.routine } : {}),
+      ...(p.origin === 'decompress' ? { decompress: { source: p.sourceId, cost: p.decompress?.cost ?? null, until: p.decompress ? idxOfLogical(grid, p.decompress.untilMin) : null } } : {})
     }
   }
   const ids = new Set<string>()
@@ -132,7 +157,7 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
   }
   for (const [id, f] of facts.blocks) {
     if (ids.has(id) || !f.planned) continue
-    out.push(
+    const begun = out.push(
       make(
         {
           id,
@@ -162,8 +187,15 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
         false
       )
     )
+    // A buffer taken out of the plan after it began (T2452): still no minimum of regeneration.
+    if (f.planned.decompress === true) out[begun - 1]!.decompress = { source: null, cost: null, until: null }
   }
   const byId = new Map(out.map((b) => [b.id, b]))
+  // D583: a block anchored to a block with a buffer of decompression stands after the buffer (`after`; `forecast.ts` – back to the block
+  // when the buffer has no place); its anchor stays the block.
+  const bufferOf = new Map<string, string>()
+  for (const b of out) if (b.inPlan && b.decompress?.source != null && b.anchor != null) bufferOf.set(b.anchor, b.id)
+  if (bufferOf.size) for (const b of out) if (b.inPlan && !b.decompress && b.anchor != null && bufferOf.has(b.anchor)) b.after = bufferOf.get(b.anchor)!
   // D492 (T1161): a block beside another block of the plan starts with the first block of its group.
   const planned = new Map(plan.map((p) => [p.id, p]))
   for (const b of out) {
@@ -189,6 +221,15 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
   return out
 }
 
+/**
+ * D648: the blocks in the background of a routine counted in no energy while not begun (`DayContext.routinesNoEnergy`) – only in a category of
+ * the kind „rutyna”, as the routine's cost (`routineCostApplies`). In place.
+ */
+export function markRoutinesNoEnergy(blocks: readonly BlockInfo[], ids: readonly string[] | undefined, facts: Pick<DayFacts, 'blocks'>): void {
+  if (!ids?.length) return
+  for (const b of blocks) if (b.noEnergyOwn === undefined && b.bg && b.routine != null && b.rules.kind === 'routine' && ids.includes(b.routine) && facts.blocks.get(b.id)?.startedAt == null) b.noEnergy = true
+}
+
 /** Planned end by the plan's own times (anchors follow their anchor's planned end). */
 export function plannedSpan(b: BlockInfo, byId: Map<string, BlockInfo>, depth = 0): { start: number; end: number } | null {
   // A block beside another (D492): from the start of its group's block (an anchored one too), as long as itself.
@@ -197,7 +238,8 @@ export function plannedSpan(b: BlockInfo, byId: Map<string, BlockInfo>, depth = 
   if (along) return { start: along.start, end: along.start + b.durationMin }
   if (b.start != null) return { start: b.start, end: b.start + b.durationMin }
   if (!b.anchor || depth > 20) return null
-  const a = byId.get(b.anchor)
+  // D583: after the buffer of its anchor, when the plan has it.
+  const a = (b.after != null ? byId.get(b.after) : undefined) ?? byId.get(b.anchor)
   const s = a ? plannedSpan(a, byId, depth + 1) : null
   return s ? { start: s.end, end: s.end + b.durationMin } : null
 }
@@ -220,7 +262,9 @@ export function startPlanned(info: BlockInfo, plan: readonly PlanBlock[] = []): 
     // D512: the cost of its routine now – a later change of the routine never changes what the block began with; not known now (the
     // routine's file cannot be read, T1372) – no field: the block counts the routine's cost as known later, never an empty one for good.
     ...(info.routineCosts !== undefined ? { routineCosts: info.routineCosts } : {}),
-    bgCostPct: info.bgCostPct
+    bgCostPct: info.bgCostPct,
+    // T2452: a buffer of decompression stays one once out of the plan (no minimum of regeneration nor reward).
+    ...(info.decompress ? { decompress: true } : {})
   }
 }
 

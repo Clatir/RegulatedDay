@@ -48,7 +48,19 @@ export function baseFromOf(categories: Readonly<Record<string, CategoryRules | u
  * The cost on a tile (D501): `edit` – its window may be opened (`costEditable`: a block not begun – into the plan; begun and not ended – from
  * now on, `block.cost`; never on a day gone by).
  */
-export type TileCost = BlockCosts & { edit: boolean }
+export type TileCost = BlockCosts & {
+  edit: boolean
+  /**
+   * D648: a block of the plan not begun – whether it counts in no energy now (its own switch, else its routine's and subcategory's: what the
+   * window's switch shows); absent – no switch (a begun block counts from the facts).
+   */
+  noEnergy?: boolean
+  /**
+   * D640: a block of a template's version with live steps of cost from dates – its days do not all cost this: a click of the window („Jak podkategoria”,
+   * the number it shows) writes one cost even when it is what the tile says.
+   */
+  mixed?: true
+}
 
 /**
  * A block's cost without its own (D512): its routine's (`routine` – the cost of the block's routine, null: none or the routine has none),
@@ -90,6 +102,15 @@ export const costStep = (c: Costs, pool: Pool, by: 1 | -1): Costs => ({ ...c, [p
 export const costSet = (c: Costs, pool: Pool, value: number): Costs => (Number.isFinite(value) ? { ...c, [pool]: inCostRange(value) } : c)
 
 export const sameCosts = (a: Costs, b: Costs): boolean => a.head === b.head && a.emotions === b.emotions && a.senses === b.senses && a.body === b.body
+
+/**
+ * The button that gives the block's own cost up (D510, D512): back to its routine's, its variant's own cost, else to its subcategory's –
+ * with the numbers („Jak podkategoria (3·1·1·0)”). One label for the tile's window (`TileCost`) and the bar's „Koszt ▸” (D585).
+ */
+export function resetLabel(cost: Pick<BlockCosts, 'base' | 'baseFrom'>): string {
+  const from = cost.baseFrom === 'routine' ? 'Jak rutyna' : cost.baseFrom === 'variant' ? 'Jak wariant' : 'Jak podkategoria'
+  return `${from} (${costsText(cost.base, true)})`
+}
 
 /** The range of a cost a version before `WIDE_COST_FROM` takes (D568: it reads one past it as none and may write the default over it). */
 export const OLD_COST_MAX = 5

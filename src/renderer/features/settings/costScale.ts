@@ -24,7 +24,7 @@ import { seriesJson } from '@shared/model/series'
 import { settingsOn, type DayTypeId } from '@shared/model/settings'
 import { editOf, logEvents, outcomeFate, rawRecord, readDayFiles, trySaveWith, useData } from '../../store/data'
 import { plannedDay } from '../../store/day'
-import { showGroupLine, UndoNotDone } from '../../store/groupLine'
+import { showGroupLine, UndoNotDone, undoneWith, type GroupAnswer } from '../../store/groupLine'
 import { toast } from '../../store/ui'
 import { moveUncountedText, moveUnreadableText } from '../week/weekMove'
 import { TODAY_UNREAD_TEXT, todayTypeNow, withSettingsChange } from './settingsStore'
@@ -177,7 +177,7 @@ export function scaleKeptText(n: number): string {
 export interface ScaleDone {
   saved: ScaleItem[]
   unsaved: number
-  undo: (() => Promise<string | void>) | null
+  undo: (() => Promise<GroupAnswer>) | null
 }
 
 /** Today's type for the snapshot of a change „od dziś” (null – not „od dziś”); undefined – today cannot be read now (said). */
@@ -225,6 +225,7 @@ export async function applyCostScale(f: ScaleFrom, opts: ScaleOptions, label: st
   if (type && r.saved.some((it) => relOf(it) === paths.settings)) await logEvents([{ k: 'day.snapshot', day: f.from, at: f.at!, dayType: type, reason: 'today' }])
   if (!r.saved.length) return { saved: [], unsaved: r.unsaved.length, undo: null }
   const undo = undoOf(f, r.saved)
+  // Its „Cofnij” reads the day's snapshot before its save and may write the log: it is not done again (Ctrl+Y, N23).
   showGroupLine('settings', { text: scaleLineText(r.saved.length, label, r.unsaved.length), undo })
   return { saved: r.saved, unsaved: r.unsaved.length, undo }
 }
@@ -235,9 +236,10 @@ export async function applyCostScale(f: ScaleFrom, opts: ScaleOptions, label: st
  * since – stay. What stayed is said (`scaleKeptText`). A part not saved now (a question, a refusal) – the line stays for another try, with
  * only those costs (`UndoNotDone`; the save said why).
  */
-function undoOf(f: ScaleFrom, items: readonly ScaleItem[]): () => Promise<string | void> {
+function undoOf(f: ScaleFrom, items: readonly ScaleItem[]): () => Promise<GroupAnswer> {
   let pending = [...items]
   let kept = 0
+  let savedAll = 0
   return async () => {
     const type = await snapshotType(f)
     if (type === undefined) throw new UndoNotDone()
@@ -253,10 +255,14 @@ function undoOf(f: ScaleFrom, items: readonly ScaleItem[]): () => Promise<string
     }, f)
     if (!r) throw new UndoNotDone()
     kept += stayed
+    savedAll += r.saved.length
     if (type && r.saved.some((it) => relOf(it) === paths.settings)) await logEvents([{ k: 'day.snapshot', day: f.from, at: f.at!, dayType: type, reason: 'today' }])
     pending = r.unsaved
     if (pending.length) throw new UndoNotDone()
-    return kept ? scaleKeptText(kept) : undefined
+    // Saved after reading the day's snapshot: the stack's „Cofnięto” only by this word (N23, T2839).
+    const words = kept ? scaleKeptText(kept) : undefined
+    // Only what the queue saved counts (a question is unsaved – the line stays); any of its tries (T2849).
+    return savedAll > 0 ? undoneWith(words) : words
   }
 }
 

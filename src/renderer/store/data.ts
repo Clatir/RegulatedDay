@@ -8,6 +8,7 @@ import { create } from 'zustand'
 import type { DataView, EditEntry, EditOutcome, EventIn, RawRecord } from '@shared/api'
 import { marketDay } from '@shared/calendar/holidays'
 import { recordEdit } from '@shared/data/merge'
+import { BROKEN_WHY, classify } from '@shared/data/paths'
 import { allDayFrom, type AllDayEvent } from '@shared/model/allDay'
 import { attachmentFrom, type Attachment } from '@shared/model/attachment'
 import { treeEdit } from '@shared/model/categoryTree'
@@ -137,15 +138,94 @@ export function editOf(rel: string, before: RawRecord | null, after: RawRecord |
 let turn: Promise<unknown> = Promise.resolve()
 
 /**
+ * Every write the window starts (a turn of `inTurn`, events of the log): a step of the stack of „Cofnij” (N23) tells by it whether
+ * anything but its own saves wrote while it ran – then it cannot be done again exactly (`WriteCapture`).
+ */
+let writes = 0
+export const writesStarted = (): number => writes
+
+/**
  * The window's edits go one at a time, each made when its turn comes from the records as they are then (the view is read
  * again after every edit): two quick changes of one block never meet as if the second came from another computer, and
  * the second never brings back what the first changed (A6-01). Exported for what the main process writes itself (the
  * import of „zjazdy”): it goes in its turn too, after the edits sent before it.
  */
 export function inTurn<T>(fn: () => Promise<T>): Promise<T> {
+  writes++
   const run = turn.then(fn)
   turn = run.catch(() => undefined)
   return run
+}
+
+/**
+ * What a step of the stack of „Cofnij” wrote (N23, T2810, T2818): the saves started while its code ran synchronously (`captureWrites`) –
+ * theirs for sure, never another's that happened to go at the same time – each as the list of entries it sent (with their `after` places).
+ * Nothing is read for it: a later step takes back exactly these entries.
+ */
+export interface WriteCapture {
+  /** The lists its saves sent, all saved, in their order. */
+  sends: EditEntry[][]
+  /** Its saves (to wait for). */
+  jobs: Array<Promise<unknown>>
+  /** How many entries its saves sent. */
+  sent: number
+  /** A save of it never reached the queue (its turn threw – a file not readable, the main process refused it before its queue): the change stays to be tried again. */
+  notSent: boolean
+  /** An edit of it was refused, met a question, or its result is not known after the send: the change leaves the stack (T2827). */
+  failed: boolean
+}
+
+let capture: WriteCapture | null = null
+
+/**
+ * Runs `fn` and gathers the saves it starts synchronously – the turn of a save is taken in the call (`trySaveWith`, `trySaveEdits` and
+ * all that go through them), so a save started after an `await` is not its own (`writesStarted` tells there was one).
+ */
+export function captureWrites<T>(fn: () => T): { result: T; capture: WriteCapture } {
+  const outer = capture
+  const own: WriteCapture = { sends: [], jobs: [], sent: 0, notSent: false, failed: false }
+  capture = own
+  try {
+    return { result: fn(), capture: own }
+  } finally {
+    capture = outer
+  }
+}
+
+/** The records of `rels` the view has as broken (`BROKEN_WHY`): never written over by a step of the stack – it leaves the stack (T2837, T2844). */
+export function brokenRels(rels: readonly string[]): string[] {
+  const problems = useData.getState().view?.problems ?? []
+  return rels.filter((rel) => problems.some((p) => p.startsWith(`${rel}: ${BROKEN_WHY}`)))
+}
+
+/** The records of `rels` the view cannot read now (a problem that is not `BROKEN_WHY`): a step waits for them – the change stays (T2844). */
+export function unreadableRels(rels: readonly string[]): string[] {
+  const problems = useData.getState().view?.problems ?? []
+  return rels.filter((rel) => problems.some((p) => p.startsWith(`${rel}:`) && !p.startsWith(`${rel}: ${BROKEN_WHY}`)))
+}
+
+/**
+ * The records of `rels` as the window has them now (the files with the queued edits over them): days from `dayFiles`, the rest from the
+ * view. A file missing from the answer cannot be read now (never „no file” – that is null).
+ */
+export async function recordsNow(rels: readonly string[]): Promise<Map<string, RawRecord | null>> {
+  const out = new Map<string, RawRecord | null>()
+  const days = new Map<string, string>()
+  // A record the view has as not readable now (or broken) is not „no file” (rd.json then is null in the view, T2831; `brokenRels`); nor is an
+  // attachment while the list of attachments cannot be read (T2838).
+  const view = useData.getState().view
+  const broken = new Set([...brokenRels(rels), ...unreadableRels(rels)])
+  for (const rel of rels) {
+    const c = classify(rel)
+    if (broken.has(rel) || (view?.attachmentsUnread && c?.kind === 'attachment')) continue
+    if (c?.kind === 'day' && c.date) days.set(c.date, rel)
+    else out.set(rel, rawRecord(rel))
+  }
+  if (days.size) {
+    const files = await readDayFiles([...days.keys()])
+    for (const [date, rel] of days) if (date in files) out.set(rel, files[date] ?? null)
+  }
+  return out
 }
 
 /** What a broken file is said with (never written over – restored from the history). */
@@ -243,23 +323,57 @@ function noteTreeChange(): void {
  * change of the tree of categories written (or waiting for the folder) writes `tree.change` here – whichever way it was made (`treeEdit`).
  * `via` – the call of the main process that writes them (`edit`; one that writes more with them in one step – `applyTemplateDays`).
  */
-async function send(make: () => Promise<ReadonlyArray<EditEntry | null>> | ReadonlyArray<EditEntry | null>, state?: SendState, via: EditSender = (list) => window.rd.edit(list)): Promise<EditOutcome[] | null> {
+async function send(
+  make: () => Promise<ReadonlyArray<EditEntry | null>> | ReadonlyArray<EditEntry | null>,
+  state?: SendState,
+  via: EditSender = (list) => window.rd.edit(list),
+  cap: WriteCapture | null = null
+): Promise<EditOutcome[] | null> {
+  let list: EditEntry[]
+  let out: EditOutcome[]
   try {
-    const list = sentEntries(await make())
+    list = sentEntries(await make())
     if (!list.length) return []
-    const out = await via(list)
-    // The queue took it: from now on a failure leaves the result unknown, never „not saved”.
-    if (state) state.afterSend = true
+    out = await via(list)
+  } catch (e) {
+    // Never reached the queue (its turn threw – a file not readable, the main process refused it before its queue): nothing written.
+    if (cap) cap.notSent = true
+    toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000)
+    return null
+  }
+  // The queue took it: what it answered stands – for the place, the stack and its step alike (T2840, T2846).
+  if (state) state.afterSend = true
+  // An answer that is not an outcome of each entry: what became of them is not known (T670) – never „saved”, never „not sent”.
+  if (!Array.isArray(out) || out.length !== list.length) {
+    if (cap) cap.failed = true
+    toast('Nie zapisano: odpowiedź zapisu jest niepełna – sprawdź, czy zmiana jest na miejscu.', 'error', 8000)
+    return null
+  }
+  // A step of the stack of „Cofnij”: the entries it sent, as sent – only when every one of them is saved.
+  if (cap) {
+    cap.sent += list.length
+    if (list.some((_, i) => outcomeFate(out[i]) !== 'saved')) cap.failed = true
+    else cap.sends.push(list)
+  }
+  try {
     await reloadData()
     const notice = editNotice(out)
     if (notice) toast(notice.text, notice.kind, 8000)
     // After the view is read again: the hint for an older version never holds the change back on the screen, nor the next edit.
     if (list.some((e, i) => treeEdit(e) && outcomeSaved(out[i]))) noteTreeChange()
-    return out
   } catch (e) {
-    toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000)
-    return null
+    // What comes after the answer (the view read again, its notice) never makes a saved edit „not saved”: only noted.
+    console.warn('po zapisie:', e)
   }
+  return out
+}
+
+/** A save in its turn – one of the step of the stack that started it synchronously (`captureWrites`), if any. */
+function sendInTurn(make: () => Promise<ReadonlyArray<EditEntry | null>> | ReadonlyArray<EditEntry | null>, state?: SendState, via?: EditSender): Promise<EditOutcome[] | null> {
+  const cap = capture
+  const run = inTurn(() => send(make, state, via, cap))
+  cap?.jobs.push(run)
+  return run
 }
 
 /**
@@ -272,7 +386,7 @@ export async function saveEdits(entries: ReadonlyArray<EditEntry | null>): Promi
 
 /** As `saveEdits`, but null when nothing could be sent (the toast said why): for a caller that must know it saved. */
 export function trySaveEdits(entries: ReadonlyArray<EditEntry | null>): Promise<EditOutcome[] | null> {
-  return inTurn(() => send(() => entries))
+  return sendInTurn(() => entries)
 }
 
 /**
@@ -280,7 +394,7 @@ export function trySaveEdits(entries: ReadonlyArray<EditEntry | null>): Promise<
  * then – and saved; null when nothing could be sent.
  */
 export function trySaveWith(make: () => Promise<ReadonlyArray<EditEntry | null>> | ReadonlyArray<EditEntry | null>, state?: SendState, via?: EditSender): Promise<EditOutcome[] | null> {
-  return inTurn(() => send(make, state, via))
+  return sendInTurn(make, state, via)
 }
 
 /** The most days one `dayFiles` answers (the main process reads no more at once): a longer list goes in these portions. */
@@ -409,6 +523,7 @@ export function saveRecord(rel: string, before: RawRecord | null, after: RawReco
 
 /** Actions written to a day's log (approval of the boundary, an exception, a check-in …). */
 export async function logEvents(events: EventIn[]): Promise<boolean> {
+  writes++
   try {
     await window.rd.logEvents(events)
     await reloadData()

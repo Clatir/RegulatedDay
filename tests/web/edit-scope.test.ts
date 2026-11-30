@@ -91,6 +91,22 @@ describe('countScope', () => {
     expect(countScope({ ...base, what: 'costs' })).toMatchObject({ days: 2, templates: 1, series: 1, total: 4, unread: 0 })
   })
 
+  it('D640 (runda 2, uwaga 6): blok szablonu z własnym kosztem, ale z okresem od dziś bez niego (próg) – zmiana kosztu podkategorii go sięga', () => {
+    const t = templateFrom({ schema: 1, id: 't2', name: 'Z progiem', dayType: 'zwykly', weekdays: [], versions: { '2026-10-01': { blocks: [{ ...b({ id: 'p', costs }), costsFrom: { steps: [{ until: '2026-11-25', costs: null }], after: costs } }] } } })!
+    const c = countScope({ today, files: nulls(), templates: [t], series: [], target: { kind: 'category', id: 'projekty' }, what: 'costs', categories })
+    expect(c.templates).toBe(1)
+    // A step that ended before today says nothing of the days from today.
+    const ended = templateFrom({ schema: 1, id: 't3', name: 'Stary próg', dayType: 'zwykly', weekdays: [], versions: { '2026-10-01': { blocks: [{ ...b({ id: 'p', costs }), costsFrom: { steps: [{ until: '2026-11-10', costs: null }], after: costs } }] } } })!
+    expect(countScope({ today, files: nulls(), templates: [ended], series: [], target: { kind: 'category', id: 'projekty' }, what: 'costs', categories }).templates).toBe(0)
+  })
+
+  it('D640 (runda 3, uwaga 5): okresy bloku z progami liczone tylko do daty późniejszego wpisu ustawień (`until`)', () => {
+    const t = templateFrom({ schema: 1, id: 't4', name: 'Próg do', dayType: 'zwykly', weekdays: [], versions: { '2026-10-01': { blocks: [{ ...b({ id: 'p', costs: null }), costsFrom: { steps: [{ until: '2026-11-25', costs }], after: null } }] } } })!
+    const base = { today, files: nulls(), templates: [t], series: [], target: { kind: 'category', id: 'projekty' } as const, what: 'costs' as const, categories }
+    expect(countScope(base).templates).toBe(1)
+    expect(countScope({ ...base, until: '2026-11-22' }).templates).toBe(0)
+  })
+
   it('dzień, którego nie ma w odpowiedzi, to dzień nieczytelny – nie „brak”', () => {
     const files = nulls()
     delete files['2026-11-19']

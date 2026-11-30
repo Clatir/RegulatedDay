@@ -19,7 +19,7 @@ import { durationLabel, logicalClock, plDate, WEEKDAY_SHORT } from '@shared/form
 import { ownerToAdd, type BlockPlace } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
 import { newId } from '@shared/model/ids'
-import { freeWeekday, idAfter, planBlock, templateClashes, templateFrom, templateUnused, withTemplateVersion, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
+import { costSteps, freeWeekday, idAfter, planBlock, templateClashes, templateFrom, templateUnused, templateDurationOn, withOwnTemplateCosts, withOwnTemplateDuration, withTemplateVersion, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
 import { currentSeries } from '@shared/model/series'
 import { DAY_TYPES, DAY_TYPE_NAMES, RANGES, settingsOn } from '@shared/model/settings'
 import { SERIES_MARK, seriesText } from '@shared/seriesText'
@@ -41,11 +41,13 @@ import { TemplateDaysButton } from './ApplyTemplate'
 import { BlockEditor } from '../plan/BlockEditor'
 import { menuCtxOf } from '../plan/groupMenu'
 import { useAxisGroup } from '../plan/useAxisGroup'
+import { renameInfo, useTileRename } from '../plan/tileRename'
 import { judgeBlocks } from '../plan/groupRun'
 import { blockName, type Names } from '../plan/blockView'
 import { dayAxis } from '../plan/dayItems'
 import { DEFAULT_NEW_BLOCK_MIN } from '../plan/gridCreate'
 import { Timeline } from '../plan/Timeline'
+import { costsBeforeNote, durationBeforeNote } from '../plan/templateCost'
 import { SeriesEditor, useSeriesNames } from '../series/SeriesEditor'
 import { UnsavedRuleDialog, type RuleGuard } from '../series/UnsavedRuleDialog'
 import { seriesBlockOf } from '../series/seriesForm'
@@ -60,10 +62,11 @@ import { SessionFields } from './SessionFields'
 import { templateAdd, templateCopy, templateDrag, templateStartAt, withTemplateChange, type TemplateChange } from './templatePush'
 import { copyTemplateBlock } from '../plan/blockCopy'
 import { dragTemplateGroup, templateDragPreview } from '../plan/groupDrag'
-import { undoMark } from '../../lib/undoKey'
+import { registerUndo, useUndoOff } from '../../lib/undoStack'
+import { runUndo } from '../../store/undo'
 import { COPY_SPAN_ID } from '../today/dayPush'
 import { losesText, winsText } from './clashText'
-import { freshAfter, removeTemplate, removeTemplateBlock, undoAddedBlock } from './templateActions'
+import { freshAfter, removeTemplate, removeTemplateBlock, undoAddedBlock, undoTemplatePush } from './templateActions'
 
 export function TemplatesPage() {
   const templates = useData((s) => s.templates)
@@ -265,7 +268,8 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   const saveVersion = (patch: Partial<TemplateVersion> | ((v: TemplateVersion) => Partial<TemplateVersion>)) => change((t) => withVersion(t, patch))
 
   // D367, D372: the blocks a change of the axis pushed apart – the template before and after it, for „Cofnij”.
-  const [pushed, setPushed] = useState<{ text: string; before: RawRecord; after: RawRecord; at: number } | null>(null)
+  // Its change on the window's stack of „Cofnij” (N23, `undoId`): Ctrl+Z reaches it after the line is gone too.
+  const [pushed, setPushed] = useState<{ text: string; before: RawRecord; after: RawRecord; at: number; undoId: number } | null>(null)
   useEffect(() => {
     if (!pushed) return
     const t = setTimeout(() => setPushed(null), UNDO_LINE_MS)
@@ -290,20 +294,36 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
       return made.after
     })
     const saved = isSaved(out)
-    if (saved && c.pushed > 0 && made.before && made.after) setPushed({ text: pushedText(c.pushed), before: made.before, after: made.after, at: Date.now() })
+    if (saved && c.pushed > 0 && made.before && made.after) {
+      const p = { text: pushedText(c.pushed), before: made.before, after: made.after, at: Date.now() }
+      const undoId = registerUndo({
+        text: p.text,
+        at: p.at,
+        redo: true,
+        // The line goes as after a click (whatever page is open: a page gone ignores it); the template as before the push only while it stands
+        // as the push left it – the line is shown just then, so its click is what it always was (D638).
+        undo: () => {
+          setPushed((cur) => (cur?.undoId === undoId ? null : cur))
+          return undoTemplatePush(rel, p)
+        }
+      })
+      setPushed({ ...p, undoId })
+    }
     // Only when the add changed the template (`made`): a record gone or unreadable answers with nothing to write – nothing was added to take back.
     else if (saved && added && made.before && made.after) {
       const done = { before: made.before, after: made.after }
-      undoToast('Dodano blok', () => void undoAddedBlock(template.id, added, done))
+      undoToast('Dodano blok', () => undoAddedBlock(template.id, added, done), { redo: true })
     }
     return saved
   }
-  /** „Cofnij”: the template as it was before the push – what changed on another computer since stays a question. */
+  /** „Cofnij”: by the window's stack (N23); a change the stack no longer has – the template as it was before the push (a question for what changed since). */
   const undoPushed = async () => {
     const p = pushed
+    if (!p || runUndo(p.undoId)) return
     setPushed(null)
-    if (p) await saveRecord(rel, p.after, p.before)
+    await saveRecord(rel, p.after, p.before)
   }
+  const pushedOff = useUndoOff(pushed?.undoId)
 
   // The day this version would make: the first date from the chosen one with its weekday, counted by the engine.
   const sample = useMemo(() => sampleDay(template, from), [from, template])
@@ -321,11 +341,22 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   const attachPlace = useMemo<BlockPlace>(() => ({ scope: 'template', templateId: template.id }), [template.id])
   const items = useMemo(() => {
     // A template's list has no ticks: no counter „✓ n/m” on its tiles (D443).
-    const own = axis.items.map((i) => ({ ...i, id: byPlanId.get(i.id) ?? i.id, dim: !byPlanId.has(i.id), steps: undefined, movable: i.movable === true && byPlanId.has(i.id), cost: i.cost && { ...i.cost, edit: byPlanId.has(i.id) } }))
     const blocks = new Map(version.blocks.map((b) => [b.id, b]))
+    // D640: a block with live steps of cost from dates – its days do not all cost what the tile says (`mixed`: a click of the window writes one cost).
+    const mixed = (dayId: string) => {
+      const b = blocks.get(byPlanId.get(dayId) ?? '')
+      return b != null && costSteps(b, from).length > 0
+    }
+    const own = axis.items.map((i) => ({ ...i, id: byPlanId.get(i.id) ?? i.id, dim: !byPlanId.has(i.id), steps: undefined, movable: i.movable === true && byPlanId.has(i.id), cost: i.cost && { ...i.cost, edit: byPlanId.has(i.id), ...(mixed(i.id) ? { mixed: true as const } : {}) } }))
     return withAttachCounts(own, (id) => blocks.get(id) ?? null, attachPlace, attachments)
-  }, [axis, byPlanId, version.blocks, attachPlace, attachments])
+  }, [axis, byPlanId, version.blocks, attachPlace, attachments, from])
   const block = version.blocks.find((b) => b.id === selected) ?? null
+  // D640: the cost of the version's days before a date inside it – to the start of the next version (the shown version's days only).
+  const nextFrom = template.versions.find((v) => v.from > from)?.from ?? null
+  const costNote = block ? costsBeforeNote(block, from, nextFrom) : null
+  // D649: the same of its length.
+  const lengthNote = block ? durationBeforeNote(block, from, nextFrom) : null
+  const shownBlock = (b: PlanBlock): PlanBlock => (b.durationFrom ? { ...b, durationMin: templateDurationOn(b, sample) } : b)
   const shownStart = block ? items.find((i) => i.id === block.id)?.startMin : undefined
   const forecastStart = block && shownStart != null ? templateStartAt(model, block, shownStart) : undefined
   // D527, D528: the selection of many blocks of the version (Ctrl+click, Shift+click, Shift+arrows, Ctrl+A, the menu of the right button – without the
@@ -360,8 +391,25 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   /** A block of the version changed; answers what became of the save (the panel's note puts back what it shows only when it was refused – also when the template is gone: nothing was written; a question keeps it). */
   const patchBlock = (id: string, patch: Partial<PlanBlock>): Promise<SaveAnswer> => {
     const state: SendState = { afterSend: false }
-    return tryUpdateRecord(rel, changed((t) => withVersion(t, (v) => ({ blocks: v.blocks.map((x) => (x.id === id ? { ...x, ...patch } : x)) }))), state).then((out) => storedAnswer(out, state))
+    // D640: the block's own cost changed here is its cost on every day of the version – its cost from a date („Też w szablonie”) goes.
+    const patched = (x: PlanBlock): PlanBlock => {
+      const y = 'costs' in patch ? withOwnTemplateCosts({ ...x, ...patch }, patch.costs ?? null) : { ...x, ...patch }
+      // D649: the same of its length – one length on every day of the version.
+      return patch.durationMin != null ? withOwnTemplateDuration(y, patch.durationMin) : y
+    }
+    return tryUpdateRecord(rel, changed((t) => withVersion(t, (v) => ({ blocks: v.blocks.map((x) => (x.id === id ? patched(x) : x)) }))), state).then((out) => storedAnswer(out, state))
   }
+  // N9: F2 on the one selected block or a double click on a tile's name – its name in place, the same save as the panel's „Nazwa” (the version from the date shown); only the template's own blocks.
+  const rename = useTileRename({
+    target: () => (group.sel.count === 1 ? (group.sel.selected[0] ?? null) : null),
+    info: (id) => {
+      const b = version.blocks.find((x) => x.id === id)
+      // Only a block the axis draws (the version's own blocks are all drawn unless the day cannot show them).
+      return renameInfo(b, items.some((i) => i.id === id), () => blockName({ ...b!, name: null }, names))
+    },
+    save: (id, name) => patchBlock(id, { name }),
+    scope: `${template.id}|${from}`
+  })
 
   const copy = async () => {
     // As a new template: its id is never smaller than an older one's, so the copy never takes its days quietly (D563 P3).
@@ -472,7 +520,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
           {pushedShown && (
             <div className="flex items-center gap-2 self-start rounded border border-line bg-raised px-3 py-1.5 text-[12.5px]" role="status" data-testid="template-pushed">
               <span>{pushed.text}</span>
-              <button type="button" className="btn" onClick={() => void undoPushed()} {...undoMark(pushed.at)} data-testid="template-pushed-undo">
+              <button type="button" className="btn" disabled={pushedOff} onClick={() => void undoPushed()} data-testid="template-pushed-undo">
                 Cofnij
               </button>
             </div>
@@ -498,6 +546,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
             }}
             // D512: the window of a tile's cost – the template block's own cost, in the version from the date shown (no series).
             onCosts={(id, costs) => patchBlock(id, { costs })}
+            rename={rename}
             onMove={(id, startMin) => {
               // D305: the template's block with its own start, moved in steps of 5 min (in the template's hours); D367: with
               // the blocks it pushes apart.
@@ -557,13 +606,31 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
       {block && (
         <BlockEditor
           key={block.id}
-          block={block}
+          // D649: its length as the tile shows it – the sample day's (a value typed is one length on every day of the version, its steps go).
+          block={shownBlock(block)}
           plan={version.blocks}
           names={names}
           computers={view.computers}
           sessions={settings.sessions}
           place={attachPlace}
           focusName={fresh === block.id}
+          // D640, D649: the cost and the length of the version's days before a date inside it („Zapisz na stałe w szablonie” of a day) – said, not edited here.
+          dayNotes={
+            (costNote || lengthNote) && (
+              <>
+                {costNote && (
+                  <p className="text-[12px] text-muted" data-testid="template-cost-before">
+                    {costNote}
+                  </p>
+                )}
+                {lengthNote && (
+                  <p className="text-[12px] text-muted" data-testid="template-length-before">
+                    {lengthNote}
+                  </p>
+                )}
+              </>
+            )
+          }
           // A2: „o godzinie” after „po bloku” starts where the axis of the sample day puts the block (its forecast) – in the template's
           // hours (`templateStartAt`: the axis keeps the day's wake of a week the sessions start earlier, UX1 T1979).
           forecastStart={forecastStart}
@@ -571,7 +638,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
           onChange={(patch) => patchBlock(block.id, templateBlockPatch(block, patch, settings.categories, version.blocks))}
           session={<SessionFields block={block} blocks={version.blocks} kind={settings.categories[block.categoryId]?.kind} weekdays={template.weekdays} onChange={(patch) => void patchBlock(block.id, patch)} />}
           // D440: the list without boxes – every day made from the template starts with none ticked.
-          steps={<StepsEditor steps={block.steps} lengthMin={block.durationMin} ticks={false} onOp={async (op) => stepsAnswer(op, await changeTemplateSteps(template.id, from, block.id, op))} />}
+          steps={<StepsEditor steps={block.steps} lengthMin={shownBlock(block).durationMin} ticks={false} onOp={async (op) => stepsAnswer(op, await changeTemplateSteps(template.id, from, block.id, op))} />}
           onClose={() => open(null)}
           actions={
             // D415: out of the version from the date shown, with its attachments when no later version keeps it; „Cofnij”.

@@ -13,12 +13,13 @@ import { paths } from '@shared/data/paths'
 import { defaultDayType } from '@shared/engine/createDay'
 import { ATTACHMENTS_UNREAD_TEXT, attachmentUndoOf, removalEdits, restoreEdits, sessionAttachmentDates, templateRemovalIds, type AttachmentUndo } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
-import { dayFileFrom, templateFor, templateFrom, withTemplateVersion, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
+import { dayFileFrom, templateFor, templateFrom, versionCopy, withTemplateVersion, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
 import { settingsOn, type SettingsChange } from '@shared/model/settings'
 import { logicalDayOf } from '@shared/time/day'
 import { addDays, weekday } from '@shared/time/zone'
 import { deepEqual, sameContentAs } from '@shared/data/merge'
-import { editNotice, editOf, isSaved, rawRecord, saveAnswer, tryUpdateRecord, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
+import { UNDO_KEPT } from '../../lib/undoStack'
+import { BROKEN_FILE_TEXT, brokenRels, editNotice, editOf, isSaved, rawRecord, saveAnswer, tryUpdateRecord, trySaveWith, unreadableRels, useData, withOwner, type SendState } from '../../store/data'
 import { toast, undoToast } from '../../store/ui'
 
 /** The first day a template still makes (today is made from it already). */
@@ -158,7 +159,7 @@ function done(made: Made, out: Awaited<ReturnType<typeof trySaveWith>>, rel: str
   }
   const { before, after, attachments } = made
   if (!before || !out || !isSaved(out.slice(0, 1))) return false
-  undoToast(text, () => void undoRemoval(rel, after, before, attachments))
+  undoToast(text, () => undoRemoval(rel, after, before, attachments), { redo: true })
   return true
 }
 
@@ -176,7 +177,42 @@ const bodyOf = (v: TemplateVersion) => ({ blocks: v.blocks, budgetMin: v.budgetM
 
 /** A version nothing needs: empty with nothing in force before it (`before` – the version before it, none), or what the one in force before it is. */
 function needless(v: TemplateVersion, before: TemplateVersion | undefined): boolean {
-  return deepEqual(bodyOf(v), before ? bodyOf(before) : { blocks: [], budgetMin: null, maxMin: null, sessionsMoved: null })
+  // The one before as a copy of it from this date would be (D640: without the steps of cost that end by then – `versionCopy`).
+  return deepEqual(bodyOf(versionCopy(v, v.from)), before ? bodyOf(versionCopy(before, v.from)) : { blocks: [], budgetMin: null, maxMin: null, sessionsMoved: null })
+}
+
+/** The words of a „Cofnij” of the line „Przesunięto N bloków” that came after the template changed or went (D638, N23). */
+export const TEMPLATE_CHANGED_TEXT = 'Szablon zmienił się od tej zmiany – zostaje tak, jak jest.'
+/** The words of a „Cofnij” of that line while the template cannot be read now (not broken): it is tried again (T2842, T2844). */
+export const TEMPLATE_UNREADABLE_TEXT = 'Nie cofnięto – szablonu nie da się teraz odczytać. Spróbuj za chwilę.'
+
+/**
+ * „Cofnij” of the template's line „Przesunięto N bloków” from the window's stack (D367, D372, D638): the template as before the push – written
+ * only while the template stands as the push left it (what the line itself is shown by: the same template from `after`); removed or changed
+ * since – nothing written, the message says so; not readable now (the view's problems) – nothing written, the error offers „Cofnij” again
+ * (the same change of the stack) and the change stays (`UNDO_KEPT`). The line's own button (shown only then) does what it always did. The save
+ * starts at once (N23).
+ */
+export async function undoTemplatePush(rel: string, made: { before: RawRecord; after: RawRecord }): Promise<typeof UNDO_KEPT | undefined> {
+  let fate: 'ok' | 'changed' | 'broken' | 'unreadable' = 'ok'
+  const out = await trySaveWith(() => {
+    const now = rawRecord(rel)
+    if (brokenRels([rel]).length) fate = 'broken'
+    else if (unreadableRels([rel]).length) fate = 'unreadable'
+    else {
+      const t = now ? templateFrom(now) : null
+      fate = t == null || !deepEqual(t, templateFrom(made.after)) ? 'changed' : 'ok'
+    }
+    return fate === 'ok' ? [editOf(rel, made.after, made.before)] : []
+  })
+  if (!out) return undefined
+  const verdict = fate as 'ok' | 'changed' | 'broken' | 'unreadable'
+  if (verdict === 'changed') toast(TEMPLATE_CHANGED_TEXT, 'info', 6000)
+  // Broken: never written over – the change leaves the stack with the word (T2844).
+  if (verdict === 'broken') toast(BROKEN_FILE_TEXT, 'error', 8000)
+  if (verdict !== 'unreadable') return undefined
+  toast(TEMPLATE_UNREADABLE_TEXT, 'error', 10_000, { label: 'Cofnij', run: () => undoTemplatePush(rel, made) })
+  return UNDO_KEPT
 }
 
 /**

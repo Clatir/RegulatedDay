@@ -12,6 +12,7 @@ import { isPlain, type SettingsChange } from '@shared/model/settings'
 import { isPlannedChange, withdrawnRd, withoutPlannedCategory, type WithdrawRefusal, type WithdrawRefused } from '@shared/model/settingsWithdraw'
 import { logicalDayOf } from '@shared/time/day'
 import { editOf, rawRecord, saveAnswer, trySaveWith, useData, type SendState } from '../../store/data'
+import { UNDO_KEPT } from '../../lib/undoStack'
 import { toast, undoToast } from '../../store/ui'
 
 /** How a „Wycofaj” went: done; refused before anything was sent (said by a toast); a question or not known after the send; not saved. */
@@ -89,7 +90,7 @@ export async function withdrawPlanned(id: string): Promise<WithdrawOutcome> {
   // A question (the banner asks, `send` said so), not known after the send, or refused (`send` said why): no „Wycofano”.
   const answer = saveAnswer(out, state)
   if (answer !== true) return answer === 'asked' ? 'asked' : 'failed'
-  undoToast(withdrawnText(c.from), () => void undoWithdraw(sent, c))
+  undoToast(withdrawnText(c.from), () => undoWithdraw(sent, c).then(keptOnRetry), { redo: true })
   return 'withdrawn'
 }
 
@@ -103,6 +104,9 @@ interface UndoWords {
 }
 const WITHDRAW_WORDS: UndoWords = { of: 'wycofania', again: 'Ustaw ją jeszcze raz od jutra.' }
 const REMOVAL_WORDS: UndoWords = { of: 'usunięcia', again: 'Dodaj podkategorię jeszcze raz.' }
+
+/** A „Cofnij” that could not read the settings (its message offers to try again): the change stays on the window's stack (N23). */
+const keptOnRetry = (o: UndoWithdrawOutcome): UndoWithdrawOutcome | typeof UNDO_KEPT => (o === 'unreadable' ? UNDO_KEPT : o)
 
 /**
  * „Cofnij” of a withdrawal (or of the removal of a subcategory whose addition was planned – `words`): the edit sent turned over
@@ -120,7 +124,7 @@ export async function undoWithdraw(entry: EditEntry, change: SettingsChange, wor
     return problem || !now ? [] : [inverseEdit(entry, now, null)]
   }, state)
   const p = problem as typeof problem
-  if (p === 'unreadable') toast(`Nie da się teraz cofnąć ${words.of} – ustawień nie można odczytać. Spróbuj za chwilę.`, 'error', 10_000, { label: 'Cofnij', run: () => void undoWithdraw(entry, change, words) })
+  if (p === 'unreadable') toast(`Nie da się teraz cofnąć ${words.of} – ustawień nie można odczytać. Spróbuj za chwilę.`, 'error', 10_000, { label: 'Cofnij', run: () => undoWithdraw(entry, change, words) })
   else if (p === 'inForce') toast(`Nie cofnięto – data zmiany (${plDate(change.from)}) już nadeszła. ${words.again}`, 'info', 8000)
   else if (p === 'changed') toast(`Ustawienia zmieniły się od ${words.of} – zostają tak, jak są teraz.`, 'info', 6000)
   if (p === 'again') return 'back'
@@ -166,6 +170,6 @@ export async function removeSubcategory(id: string): Promise<SubcategoryRemoval>
   const a = added as SettingsChange | null
   const e = entry as EditEntry | null
   if (!a || !e) return 'archived'
-  undoToast(removedCategoryText(name, a.from), () => void undoWithdraw(e, a, REMOVAL_WORDS))
+  undoToast(removedCategoryText(name, a.from), () => undoWithdraw(e, a, REMOVAL_WORDS).then(keptOnRetry), { redo: true })
   return 'removed'
 }

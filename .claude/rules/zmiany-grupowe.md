@@ -15,6 +15,15 @@ paths:
   - "src/renderer/features/plan/groupDrag.ts"
   - "tests/unit/engine/group-drag.test.ts"
   - "tests/web/group-drag.test.ts"
+  - "src/shared/engine/saveAs.ts"
+  - "src/renderer/features/plan/saveAs.ts"
+  - "src/renderer/features/plan/SaveAsDialogs.tsx"
+  - "tests/unit/engine/save-as.test.ts"
+  - "tests/fs/save-as.test.ts"
+  - "tests/web/save-as.test.ts"
+  - "tests/e2e/save-as.spec.ts"
+  - "src/shared/engine/shiftRest.ts"
+  - "tests/unit/engine/shift-rest.test.ts"
 ---
 
 # Zmiany grupowe bloków (D527–D531, ciąg Z – logika i zapis)
@@ -63,6 +72,32 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
   z widoku i dzień wersji (`templateDay.ts` `templateDayOf` – ta sama reguła co strona), jedna zmiana wersji od `from` (bez zmiany – bez wersji
   i „Cofnij”); usuń – odmowa przy `attachmentsUnread`; przesunięcie – `templateShift` (`frameOf`, `reshown` – wspólne z `inTemplate`; `preview` – podgląd przeciągania).
 
+## Reszta dnia – „Przesuń resztę dnia o…” (N17, D584, T2465–T2475, T2490–T2494)
+- `GroupAction` `shiftRest` (±min). `restOf(day, ids, today)` (`restIn` na jednym `lookupOf`) → `atMin`, `atIdx` (najwcześniejszy zaznaczony: `axisStart`,
+  każdego rodzaju; trwający dziś = teraz; zaczęty poza planem albo już skończony – miejsce z prognozy albo `startedAt`), `take` = `pushable` (zbiór D367) od `atIdx` – dziś
+  po `from` prognozy, dzień przyszły po planowanym starcie (T2491) –, także za stałymi, z blokami obok w grupie, które same mogą się ruszyć (`placeWhy`
+  null – zaczęty, zaparkowany, odwołany obok zostaje); dzień miniony – nic. `judgeGroup` 'shiftRest' – przed „nie ma” (zaczęty poza planem to
+  początek, nie pominięty); `ruleVerdicts.rest`.
+- `engine/shiftRest.ts` `shiftedRestDay(day, raw, ids, minutes, today, onUnsettled, changes)` → `DayChanged` + `moved` (start zmieniony – liczba linii)
+  + `over`. Później (T2465): `shiftPatches` +N od `axisStart`, pierwszy (`groupRootOf` null) tam, gdzie pokaże go jedno liczenie prognozy (przeskok
+  stałego), potem `pushApart(…, lead, { only: take })`, potem każdy z reszty, którego prognoza pokazuje później niż nowy plan, zapisany tam
+  (zapis = prognoza); za 03:59 (T2492) `laidBack`: tylko ogon reszty, który rozsuwanie położyło na 03:59 (albo własnym przejściem końca doby przed start
+  sprzed zmiany) – najpóźniejsze starty po minucie w kolejności reszty, nad podłogą (blok reszty przed ogonem; pokazany przed nim blok, który zostaje –
+  stały / chroniony według planu, trwający według miejsca, zakotwiczony do głowy przed ogonem według klucza kotwicy z `after`; dziś – teraz), nigdy po
+  03:59 (`dayFileFrom` zgubiłby blok) ani przed startem sprzed zmiany; za mało minut – od podłogi w przód, ostatnie na 03:59 i `onUnsettled`. Nic nie przesunięte – plik bez zmian (bez wpisu bloku szablonu). Wcześniej (T2466): `gaps.ts` `earlierRest(…, { onUnsettled,
+  maxRounds })` = `closing` z `rest` (do końca dnia, `REST_ROUNDS` 40, `onUnsettled`; stały zostaje i nie jest przeskakiwany wstecz; próba od min(plan,
+  prognoza) − N, nigdy start późniejszy niż plan – taki blok nie rusza i się nie liczy; podłoga `floorOf`, T2490: teraz, 04:00, bloki przed łańcuchem i te, które
+  zostają – trwający (najpierw), inny zaczęty i blok obok według `p.from`, reszta według planu; zakotwiczony do ruszanego albo obok niego (też bufor N7, zapauzowany) – według nowego startu
+  kotwicy (albo jej bufora – `BlockInfo.after`, jak `plannedKey`) + jej długość, `keyOf`); grupa jak `shiftPatches` (zostający obok – poza grupą na starej godzinie); `closeGap` bez zmian.
+- Bufory N7 (T2493, T2475): bufory i zakotwiczone nigdy w `take` ani w zapisie; z `changes` (rd.json) `withBuffersLaid` liczy plik po zmianie od nowa
+  (`dayPlan` + `replanned` z `context.ts`) – blok, który bufor (dłuższy po przesunięciu, nowy) przesuwa dalej niż zapis i niż dzień pokazywał,
+  zapisany tam i policzony (D583); zwracany plan – ze świeżymi buforami.
+- `over` (T2470, tylko później i tylko pogorszenie): `dayEnd`, `max`, `boundary` (zatwierdzona), `bedtime`; `restOverText`, `restOversText` („za granicą w K dniach”).
+- Okno: `editDays` – gałąź `shiftRest` (`changed` = `moved`, `pushed` 0, pasek `told` = `moved`, `GroupDone.over`, `changes` = `rd.settings`); „Cofnij” jak
+  „Przesuń o” (`fieldsUndoOf`). `templateGroup` odmawia. Kolumny bez `judge` (T2494): `weekSelect` `restLeftIn` → `MenuBlock.restNone` (od najwcześniejszego
+  zaznaczonego dnia blok z `HorizonBlock.pushable` – `pushable` silnika w `horizonDay`). `editDays`: nic nie przesunięte – bez wpisu dnia. Linia: `blockLineText` („Przesunięto N bloków” + `warning`), `nothingText(d, a)`.
+  Testy: `shift-rest.test.ts` (też „przegląd r1”), web `group-menu`/`group-run`/`group-actions`, E2E `group-select.spec.ts`.
+
 ## Przeciąganie grupy (D531, Z6)
 - Czyste – `engine/groupDrag.ts`: `judgeDrag(dni, klucze {date,id}, {days, minutes}, today, { inView, copy })` → `take` (`DragMove`: dzień, cel, nowy start =
   `axisStartsOf` + minuty – jeden lookup na wywołanie), `along`, `stayed` (`DragStayWhy` – słowa „1 został – już trwa”: `stayWordOf` z `SkipWhy`). W dniu –
@@ -83,3 +118,22 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
   trzymanie z podglądu miejsca upuszczenia – `groupPreviewAt`, T1776; chwycony, który zostaje – bez trzymania, T1767). `DayGrid`: `Lift.members`, dni grupy
   liczone przy pierwszym ruchu ponad próg (`countDragDays`, T1774), pasma `week-group-drop[data-of]` i przyciemnienie z oceny upuszczenia (`dragGoing` →
   `groupBands`, T1765) tylko przy zmianie kolumny, startu, Ctrl (`placedFor`, T1775); Esc grupy także przed progiem (T1771).
+
+## „Zapisz jako szablon / rutynę…” (N15, D615–D619)
+- Czyste – `engine/saveAs.ts`: `blocksToSave(plan, ids|null, { off, ofSeries })` → `take` (po planowanym starcie) i `skipped` (`seria`, `sesja`, `wykład`, `zjazd`,
+  `zdjęty` – zaparkowany / odwołany bez startu); `templateBlocksOf(take, plan, { date, templateId, version, mode, newId, taskTitle })` – pola bloku przez `planBlock`
+  (bez faktów, `task`, `requests`, `recorder`, historii; kroki `freshSteps`), blok tego szablonu (`isOfTemplate`) zachowuje id = `sourceId`, „Dołóż” – taki, który wersja ma, pomija
+  (`inTemplate`), nowe id nigdy z `allIds` (wszystkie wersje); kotwica → id w wersji / `session:<id>` sesji wersji / godzina z planu (`plannedStartMin`); blok bez miejsca
+  i zakotwiczone do niego – `left` („bez godziny”, do punktu stałego; rutyna bierze je jako kroki na końcu); godziny szablonu – `wake` = `wakeFrameOf(snapshot, dayFile, date,
+  templates)`: A – blok szablonu migawki bez nadpisania w pliku zawsze `asMade` (godzina z wersji `templateFrom` po `sourceId`, gdy blok wersji = blok migawki poza godziną
+  przesuniętą przez serię – `shapeOf`; inaczej surowe `startMin` migawki; nigdy `templateVersionOn(date)`); B – każdy inny `unshiftedStart` (`dayWakeMin` − `templateWakeMin`, granica
+  = pierwszy stały wersji po zapisie, wpis sesji w godzinie na `date` z samego wpisu – `entryDef` → `sessionBlock`; nie wie o wykładach przyszłych dni); `alongside` zawsze null. `savedTemplate` = `withTemplateVersion` od `from` („Zastąp” zostawia `isSessionEntry`);
+  `sameVersionBody` (bloki po id, kotwica do wpisu sesji jako `session:<id>`) – „bez zmian”. `saveAsFrom` (D616), `savedDayTwice(date, from, szablon dnia po zapisie, next)` – też
+  wersja obowiązująca w dniu = ta od `from`; z `dayTemplateAfter` i `bringsNewBlocks(save, dayFile)` (`TemplateSave.sources`: blok z pliku dnia, nie blok tego szablonu dnia);
+  `routineStepsOf` (1–240 min, ≤ 40).
+- Okno – `plan/saveAs.ts`: `saveAsTemplate` – `from` ≥ `firstFrom()` (jutro teraz), dzień czytany i liczony w turze (`countedDay`), jedna edycja szablonu przez `withAttachments`
+  (`templateActions.ts`); „Zastąp”, które zdejmuje z wersji jakikolwiek blok (nie wpis sesji), przy `attachmentsUnread` – odmowa (T848); los `SaveFate` (`saved` / `unchanged` /
+  `asked` – pytanie albo wynik nieznany po wysłaniu, `SendState` / `refused`; okna – szablonu i rutyny – zostają tylko przy `refused`); linia `showGroupLine(view)` tylko przy `saved`; „Cofnij” `undoTemplateSave` – rekord jak po zapisie → przed; inaczej tylko wersja `from`
+  (przywrócona albo usunięta), gdy stoi jak zapisana, zmieniona – zostaje z komunikatem. `saveAsRoutine` / `undoRoutineSave` (rekord jak „Rutyny”, „Cofnij” – usunięcie, gdy bez zmian).
+  `SaveAsDialogs.tsx`: `SaveAsWindow` (`useDay(date)` – podgląd; zapis liczy od nowa; okno rutyny liczy początek raz – `useState`), menu: `BlockGroupMenu saveAs` (`saveAsSource` – bloki jednego dnia, inaczej `SAVE_AS_DAYS_WHY`),
+  `useAxisGroup` / `useWeekGroup` `saveAs: true` tylko „Dziś” i `DayGrid` (nie szablon, „Agenda”, miesiąc); menu dnia – `DayMenu` w „Dziś”, `week-day-menu` w `DayGrid`.

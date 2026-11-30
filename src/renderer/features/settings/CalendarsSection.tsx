@@ -17,6 +17,7 @@ import { NowTag, Section, cx } from '../../components/ui'
 import { rawRecord, saveAnswer, storedAnswer, trySaveWith, useData, type SendState } from '../../store/data'
 import { useMachine } from '../../store/machine'
 import { useBusy } from '../../lib/busy'
+import { UNDO_KEPT } from '../../lib/undoStack'
 import { toast, undoToast } from '../../store/ui'
 import '../calendars/calendarFilter' // loads the memory of the hidden calendars, which forgets them while there is one calendar (T972)
 import { saveCalendars } from './calendarEdits'
@@ -25,7 +26,7 @@ import { saveCalendars } from './calendarEdits'
  * „Cofnij” of a removal: the edit turned over (`inverseEdit`), only while rd.json still stands as the removal left it; the limit is
  * checked on the record in the turn of the save (T517, T995). An rd.json that cannot be read now is said so, with „Cofnij” again.
  */
-async function undoRemoval(entry: EditEntry): Promise<void> {
+async function undoRemoval(entry: EditEntry): Promise<typeof UNDO_KEPT | undefined> {
   let problem: 'limit' | 'unreadable' | 'changed' | null = null
   await trySaveWith(() => {
     const now = rawRecord('rd.json')
@@ -36,8 +37,10 @@ async function undoRemoval(entry: EditEntry): Promise<void> {
     return problem ? [] : [inverseEdit(entry, now, null)]
   })
   if (problem === 'limit') toast(`Nie cofnięto usunięcia – jest już ${MAX_CALENDARS} kalendarzy (najwięcej). Usuń któryś i spróbuj jeszcze raz.`, 'error', 6000)
-  else if (problem === 'unreadable') toast('Nie da się teraz cofnąć usunięcia – ustawień nie można odczytać. Spróbuj za chwilę.', 'error', 10_000, { label: 'Cofnij', run: () => void undoRemoval(entry) })
+  else if (problem === 'unreadable') toast('Nie da się teraz cofnąć usunięcia – ustawień nie można odczytać. Spróbuj za chwilę.', 'error', 10_000, { label: 'Cofnij', run: () => undoRemoval(entry) })
   else if (problem === 'changed') toast('Ustawienia kalendarzy zmieniły się od usunięcia – zostają tak, jak są teraz.', 'info', 6000)
+  // To try again: the change stays on the window's stack (its message „Cofnij” is that change, N23).
+  return problem === 'unreadable' ? UNDO_KEPT : undefined
 }
 
 /** What the removal gives back to „Moje”, for its toast: „2 kategorie i 1 wydarzenie”. */
@@ -81,7 +84,7 @@ export function CalendarsSection() {
       })
       if (!entry || saveAnswer(out) !== true) return
       const events = useData.getState().allDay.filter((e) => e.calendarId === cal.id).length
-      undoToast(`Usunięto kalendarz „${cal.name}”${movedText(moved, events)}.`, () => void undoRemoval(entry))
+      undoToast(`Usunięto kalendarz „${cal.name}”${movedText(moved, events)}.`, () => undoRemoval(entry), { redo: true })
     })
 
   return (

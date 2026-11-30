@@ -8,7 +8,7 @@
 import type { EditEntry, EditOutcome, RawRecord, TimerIn, TimerResult } from '@shared/api'
 import { blockJson, blockNow, dayRaw, patchedBlock, putBlock, setAsked, setCancelled, setDayField, takeBlock } from '@shared/data/dayEdits'
 import { editStands, inverseEdit } from '@shared/data/merge'
-import { pushedStarts, type ParallelChange } from './dayPush'
+import { pushedStarts, takenNotice, type DayChange, type ParallelChange } from './dayPush'
 import { pushedText } from '@shared/engine/pushApart'
 import { hiddenBlocksAmong } from '../calendars/calendarFilter'
 import { paths } from '@shared/data/paths'
@@ -19,13 +19,13 @@ import { begunIds, foldFacts } from '@shared/engine/facts'
 import type { Freed } from '@shared/engine/gaps'
 import { gridOf } from '@shared/engine/grid'
 import type { AnyEvent } from '@shared/model/events'
-import { createDay } from '@shared/engine/createDay'
+import { createDay, dayPlan } from '@shared/engine/createDay'
 import { copiedDay, moveBetweenDays, stayRuleOf, wakeChange } from '@shared/engine/planEdit'
 import type { DayContext, DayState } from '@shared/engine/day'
 import type { EnergyState } from '@shared/engine/energy'
-import { energyOrderVariant, lowestEnergy } from '@shared/engine/energyOrder'
+import { cheapestSwap, energyOrderVariant, lowestEnergy, reserveWarned, type CheapestSwap } from '@shared/engine/energyOrder'
 import type { Variant } from '@shared/engine/variants'
-import { nameById, type Names } from '@shared/blockName'
+import { blockName, nameById, type Names } from '@shared/blockName'
 import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
 import { countLabel, logicalClock, plDate, plural } from '@shared/format'
 import { keptText } from '@shared/groupText'
@@ -36,6 +36,7 @@ import { countedDay, dayUsable, type DayModel } from '../../store/day'
 import { skipCheckin, toast, undoToast, useUi } from '../../store/ui'
 import { checkinSkipId } from '@shared/engine/reminders'
 import { MOVE_GONE_TEXT, movedDay, stayedOf, type Stayed, type WeekPush, type WeekPushedDay } from '../../store/weekPush'
+import { GONE_DAYS, proposalMemory, type ProposalDay } from './proposalMemory'
 
 /** The edit of a day's file `before` (null: none yet, it is made) by `next` – null when it changes nothing. */
 export function dayFileEdit(date: string, before: RawRecord | null, next: (raw: RawRecord) => RawRecord): EditEntry | null {
@@ -58,7 +59,7 @@ export function saveDay(date: string, seen: RawRecord | null, next: (raw: RawRec
 export function newBlocksToast(added: ReadonlyArray<{ date: string; id: string }>): void {
   const n = added.length
   if (!n) return
-  undoToast(n === 1 ? 'Dodano blok' : `Dodano ${n} ${plural(n, 'blok', 'bloki', 'bloków')}`, () => void Promise.all(added.map((a) => saveDay(a.date, null, (raw) => takeBlock(raw, a.id)))))
+  undoToast(n === 1 ? 'Dodano blok' : `Dodano ${n} ${plural(n, 'blok', 'bloki', 'bloków')}`, () => Promise.all(added.map((a) => saveDay(a.date, null, (raw) => takeBlock(raw, a.id)))), { redo: true })
 }
 
 // The block as the day's file holds it, and its fields changed over it – pure, in `dayEdits` (the group's changes use them too, D528).
@@ -86,6 +87,20 @@ export function putChange(raw: RawRecord, date: string, plan: readonly PlanBlock
   return c.was ? patchedBlock(r, date, c.was, c.patch) : putBlock(r, c.block)
 }
 
+/**
+ * After a saved change that took a buffer of decompression (D386, D582): a block of work – the toast „Na miejscu dekompresji po <blok>”
+ * (the names of the window now); another block, or none taken – nothing.
+ */
+export function tellTaken(day: { ctx: DayContext; state: DayState }, c: Pick<DayChange, 'block' | 'takes'>): void {
+  const { rd, routines, requests } = useData.getState()
+  const names: Names = { rd, settings: day.ctx.snapshot.settings, routines, requests }
+  const notice = takenNotice(day, c, (b) => blockName(b, names))
+  if (notice) toast(notice, 'info')
+}
+
+/** The day's file with the buffer of decompression a block of work took (D386, D582) cancelled for the day – nothing taken: as it is. */
+export const withTaken = (raw: RawRecord, taken: PlanBlock | null | undefined): RawRecord => (taken ? setCancelled(raw, taken.id, true) : raw)
+
 /** A block the change pushes apart (D367): the block as the window knows it, and its new planned start. */
 export interface PushedStart {
   block: PlanBlock
@@ -102,21 +117,60 @@ export function withPushed(raw: RawRecord, date: string, change: (raw: RawRecord
   return after
 }
 
+/** The fields of a block the day's forecast lays it by (T2927): what two plans must agree on to be one plan. */
+const PLAN_FIELDS = ['startMin', 'durationMin', 'anchor', 'fixed', 'categoryId', 'variantId', 'background', 'alongside'] as const
+
+/** A plan by what the forecast lays it by – every block's id and `PLAN_FIELDS`, in the order of the ids (T2927). */
+const planKey = (plan: readonly PlanBlock[]): string =>
+  JSON.stringify([...plan].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map((b) => [b.id, ...PLAN_FIELDS.map((k) => b[k] ?? null)]))
+
+/** What a save counted on the window's plan finds in the day's file in its turn (T2927). */
+export type PlanStanding = 'stands' | 'already' | 'changed'
+
+/** The day the window counted a change on: its snapshot and the plan of its file (`basePlan ?? plan` – without the buffers). */
+export type CountedDay = Pick<DayContext, 'plan' | 'basePlan' | 'snapshot'>
+
+/** The plan the change was counted on (`basePlan ?? plan`) with `starts` (by id) laid on and the blocks it puts in (`added`). */
+export function planAfter(ctx: CountedDay, starts: readonly PushedStart[], added: readonly PlanBlock[] = []): PlanBlock[] {
+  const at = new Map(starts.map((p) => [p.block.id, p.startMin]))
+  return [...(ctx.basePlan ?? ctx.plan).map((b) => (at.has(b.id) ? { ...b, startMin: at.get(b.id)! } : b)), ...added]
+}
+
+/**
+ * The one rule of a save counted on the window's plan („Ułóż”, „Zamień”, „Wstaw regenerację tutaj” – T2927, replaces T2870, T2878,
+ * T2920–T2924): the day's plan counted from the file as it is in the turn of the save, by the very function the window's plan was
+ * counted with (`dayPlan` of the model's snapshot – the template, the series, the sessions' answers, cancelled and moved blocks, anchors),
+ * compared with the window's plan by what the forecast lays the blocks by (`PLAN_FIELDS`, the order of the ids aside): the same –
+ * `stands` (it may be written); the plan after the change (`after`) – `already` („Plan już jest tak ułożony.”: another computer, an earlier
+ * click, T622); anything else – `changed` (nothing written: „Plan zmienił się…”).
+ */
+export function countedPlan(raw: RawRecord, date: string, ctx: CountedDay, after: readonly PlanBlock[]): PlanStanding {
+  const now = planKey(dayPlan(ctx.snapshot, dayFileFrom(raw, date)))
+  if (now === planKey(ctx.basePlan ?? ctx.plan)) return 'stands'
+  return now === planKey(after) ? 'already' : 'changed'
+}
+
 /**
  * A change of the plan that pushes blocks apart (D367, rozsuwanie): the change and the pushed blocks' new starts as one
  * edit of the day's file, in its turn. Saved – the bar keeps „Przesunięto N bloków · Cofnij” (the main process, as after
  * a variant, D313): its „Cofnij” takes this one edit back, the day's file as it was before it. Nothing pushed – the change
- * alone, as before.
+ * alone, as before. `line` false – the window says it with its own „Cofnij” (N3 „Wstaw regenerację tutaj”, as „Dodaj” of the week,
+ * D400): the bar gets the marker's trigger only, no second „Cofnij”. `stands` – what the file in its turn says of the plan the change was
+ * counted on (`countedPlan`, T2927): anything but `stands` – nothing is written, `sent.standing` says why.
  */
 export async function pushDayBlocks(
   date: string,
   seen: RawRecord | null,
   change: (raw: RawRecord) => RawRecord,
   pushed: readonly PushedStart[],
-  sent: { entry: EditEntry | null; made: RawRecord | null } = { entry: null, made: null }
+  sent: { entry: EditEntry | null; made: RawRecord | null; standing?: PlanStanding } = { entry: null, made: null },
+  line = true,
+  stands?: (raw: RawRecord) => PlanStanding
 ): Promise<EditOutcome[] | null> {
   const out = await trySaveWith(async () => {
     const before = (await dayFilesNow([date], () => seen))[date] ?? null
+    sent.standing = stands?.(dayRaw(before, date)) ?? 'stands'
+    if (sent.standing !== 'stands') return []
     const after = withPushed(dayRaw(before, date), date, change, pushed)
     sent.entry = editOf(paths.day(date), before, after)
     sent.made = sent.entry?.create ? after : null
@@ -124,7 +178,7 @@ export async function pushDayBlocks(
   })
   if (isSaved(out) && sent.entry && pushed.length) {
     try {
-      await window.rd.planPushed(date, pushed.length, sent.entry, sent.made)
+      await (line ? window.rd.planPushed(date, pushed.length, sent.entry, sent.made) : window.rd.planPushed(date, pushed.length, sent.entry, sent.made, false))
     } catch {
       // The plan is saved; only the bar's „Cofnij” of it is missing (the main process is closing).
     }
@@ -155,7 +209,7 @@ export async function saveParallel(date: string, seen: RawRecord | null, plan: r
  * A saved edit of a day said for 10 s with „Cofnij” (D492): the edit taken back in its turn while the file stands as it left it
  * (`editStands`, `inverseEdit` – a field changed since is a question); changed since – it stays, and the toast says so.
  */
-export function undoEditToast(date: string, entry: EditEntry, made: RawRecord | null, text: string): void {
+export function undoEditToast(date: string, entry: EditEntry, made: RawRecord | null, text: string, onUndone?: () => void): void {
   undoToast(text, () => {
     let stood = true
     void trySaveWith(async () => {
@@ -164,8 +218,10 @@ export function undoEditToast(date: string, entry: EditEntry, made: RawRecord | 
       return [stood ? inverseEdit(entry, now, made) : null]
     }).then((o) => {
       if (isSaved(o) && !stood) toast(PLAN_CHANGED_TEXT, 'info', 6000)
+      // `onUndone` – the edit taken back (the cheapest swap's proposal comes back at once, T2643).
+      else if (isSaved(o)) onUndone?.()
     })
-  })
+  }, { redo: true })
 }
 
 /** The words of a „Cofnij” that came too late (the day's plan changed since the edit). */
@@ -191,8 +247,8 @@ type EnergyOrderDay = { ctx: DayContext; state: DayState; energy: EnergyState; d
 export const ENERGY_ORDER_HOLD_MIN = 5
 
 /**
- * What „Ułóż pod energię” depends on in the day counted at a minute (T616): the plan and the snapshot, the wake of the day
- * and of the next one and the bedtime's forecast (where the lowest energy is looked for), the log, the energy module and
+ * What „Ułóż pod energię” depends on in the day counted at a minute (T616): the plan and the snapshot, the routines' costs (D512,
+ * T2627), the wake of the day and of the next one and the bedtime's forecast (where the lowest energy is looked for), the log, the energy module and
  * the calibration, the lowest energy from now, the answer „Zostaw”, where the forecast places the blocks (a running one by
  * its end – its start is now) and the clock in steps of `ENERGY_ORDER_HOLD_MIN` (the lowest from now moves with the time).
  * The window's count every 30 s changes it at most every 5 min, a block due now (placed at now) – each minute.
@@ -203,6 +259,10 @@ export function energyOrderKey(m: EnergyOrderDay): string {
   return [
     JSON.stringify(m.ctx.plan),
     JSON.stringify(m.ctx.snapshot),
+    // The costs of the routines (D512): a cost changed in „Rutyny” changes the blocks' costs, not the plan nor the log.
+    JSON.stringify(m.ctx.routineCosts ?? null),
+    // D648: the routines counted in no energy while not begun in the background – a switch in „Rutyny” changes neither the plan nor the log.
+    JSON.stringify(m.ctx.routinesNoEnergy ?? null),
     m.ctx.wakeMin,
     m.ctx.nextWakeMin,
     m.state.bedtime.forecast,
@@ -269,21 +329,9 @@ export function variantStarts(plan: readonly PlanBlock[], v: Pick<Variant, 'chan
  * the block as the file holds it then. Saved – the bar keeps „Przestawiono: <label> · Cofnij” (the main process, as after
  * a variant picked in the bar, D313): its „Cofnij” takes this one edit back.
  */
-export async function arrangeDayBlocks(date: string, seen: RawRecord | null, starts: readonly PushedStart[], label: string): Promise<{ out: EditOutcome[] | null; already: boolean }> {
-  const sent: { made: boolean; entry: EditEntry | null; after: RawRecord | null } = { made: false, entry: null, after: null }
-  const out = await trySaveWith(async () => {
-    const before = (await dayFilesNow([date], () => seen))[date] ?? null
-    const after = withPushed(dayRaw(before, date), date, (r) => r, starts)
-    sent.made = true
-    sent.entry = editOf(paths.day(date), before, after)
-    sent.after = sent.entry?.create ? after : null
-    return [sent.entry]
-  })
-  // The file in its turn already so (another computer, an earlier click): nothing written – the note (D379, T622).
-  if (sent.made && !sent.entry) {
-    toast(PLAN_ALREADY_TEXT, 'info')
-    return { out, already: true }
-  }
+export async function arrangeDayBlocks(date: string, seen: RawRecord | null, starts: readonly PushedStart[], label: string, ctx?: CountedDay): Promise<{ out: EditOutcome[] | null; already: boolean }> {
+  const { out, sent } = await saveStarts(date, seen, starts, ctx)
+  if (sent.already) return { out, already: true }
   if (isSaved(out) && sent.entry) {
     try {
       await window.rd.planArranged(date, label, sent.entry, sent.after)
@@ -292,6 +340,150 @@ export async function arrangeDayBlocks(date: string, seen: RawRecord | null, sta
     }
   }
   return { out, already: false }
+}
+
+/**
+ * New starts of blocks as one edit of the day's file, in its turn, each over the block as the file holds it then („Ułóż”, „Zamień”).
+ * `sent.already` – the file in its turn already so (another computer, an earlier click): nothing written, the note said (D379, T622);
+ * `sent.changed` – the plan the starts were counted on is no more in the file (a block moved meanwhile – an earlier click, another
+ * computer, `countedPlan` on the model's day `ctx`, T2927): nothing written, the window says `PLAN_CHANGED_TEXT`; `sent.entry` – the edit sent,
+ * `sent.after` – the file it made when it had none.
+ */
+async function saveStarts(date: string, seen: RawRecord | null, starts: readonly PushedStart[], ctx?: CountedDay): Promise<{ out: EditOutcome[] | null; sent: { already: boolean; changed: boolean; entry: EditEntry | null; after: RawRecord | null } }> {
+  const sent: { made: boolean; already: boolean; changed: boolean; entry: EditEntry | null; after: RawRecord | null } = { made: false, already: false, changed: false, entry: null, after: null }
+  const out = await trySaveWith(async () => {
+    const before = (await dayFilesNow([date], () => seen))[date] ?? null
+    const raw = dayRaw(before, date)
+    // T2927: the file in its turn counted to the plan the starts were counted on (`ctx` – the model's day; none – as before T2870).
+    const standing: PlanStanding = ctx ? countedPlan(raw, date, ctx, planAfter(ctx, starts)) : 'stands'
+    sent.changed = standing === 'changed'
+    if (sent.changed) return []
+    // Already so (another computer, an earlier click): as an edit that changes nothing – „Plan już jest tak ułożony.”.
+    sent.made = true
+    if (standing === 'already') return []
+    const after = withPushed(raw, date, (r) => r, starts)
+    sent.entry = editOf(paths.day(date), before, after)
+    sent.after = sent.entry?.create ? after : null
+    return [sent.entry]
+  })
+  if (sent.changed) toast(PLAN_CHANGED_TEXT, 'info', 6000)
+  else if (sent.made && !sent.entry) {
+    sent.already = true
+    toast(PLAN_ALREADY_TEXT, 'info')
+  }
+  return { out, sent }
+}
+
+/** The words of „Najtańsza zamiana” (N22, T2624): the line by the warning of energy and the toast after „Zamień”. */
+export const swapLineText = (a: string, b: string, s: Pick<CheapestSwap, 'before' | 'after'>): string => `Najtańsza zamiana: ${a} ↔ ${b} – najniższa energia dnia ${s.before} → ${s.after}`
+export const swappedText = (a: string, b: string): string => `Zamieniono: ${a} ↔ ${b}`
+
+/**
+ * „Zamień” of the cheapest swap (N22, D598, T2625): its new starts as one edit of the day's file, the way of „Ułóż” (`saveStarts`) –
+ * but no line in the bar (D229: the bar stays as it is): the window says „Zamieniono: A ↔ B” for 10 s with „Cofnij” (the edit taken
+ * back while the file stands as it left it, `undoEditToast`; a block changed since – it stays, and the toast says so) – with the
+ * blocks of an unchecked calendar it moves said (`swapToastText`, D428, T2630, T2637); `openId` – the block whose panel is open (shown
+ * in spite of its calendar, D427). The swap is done (`swapGone`, T2643) before the save starts – no line shows it while the save
+ * runs, nor after (a new file or a new key on the way) – and not done again when the save fails, or when its „Cofnij” takes it back
+ * (the proposal comes back at once).
+ */
+export async function swapDayBlocks(date: string, seen: RawRecord | null, starts: readonly PushedStart[], swap: Pick<CheapestSwap, 'a' | 'b' | 'changes'>, text: string, openId: string | null = null, ctx?: CountedDay): Promise<{ out: EditOutcome[] | null; already: boolean; saved: boolean }> {
+  swapGone(date, swap)
+  const { out, sent } = await saveStarts(date, seen, starts, ctx)
+  if (sent.already) return { out, already: true, saved: false }
+  const saved = isSaved(out) && sent.entry != null
+  if (saved) undoEditToast(date, sent.entry!, sent.after, swapToastText(text, starts, [swap.a, swap.b], openId), () => swapBack(date, swap))
+  else swapBack(date, swap)
+  return { out, already: false, saved }
+}
+
+/**
+ * The toast of „Zamień” with what an unchecked calendar hides among the blocks it moves (D428, T2637), as the window's other lines
+ * say it: one of the pair hidden – at the pair, „Zamieniono: A ↔ B (1 ukryty)”; hidden among the other blocks it moves (those after
+ * `a` laid out anew, T2631) – „· Przesunięto 2 bloki (w tym 1 ukryty)”, counting only those other blocks. Nothing hidden – the words.
+ */
+export function swapToastText(text: string, starts: readonly PushedStart[], pair: readonly [string, string], openId: string | null = null): string {
+  const inPair = starts.filter((p) => pair.includes(p.block.id)).map((p) => p.block)
+  const others = starts.filter((p) => !pair.includes(p.block.id)).map((p) => p.block)
+  const pairHidden = hiddenBlocksAmong(inPair, openId)
+  const othersHidden = hiddenBlocksAmong(others, openId)
+  const atPair = pairHidden ? ` (${countLabel(pairHidden, 'ukryty', 'ukryte', 'ukrytych')})` : ''
+  return `${text}${atPair}${othersHidden ? ` · ${pushedText(others.length, othersHidden)}` : ''}`
+}
+
+/** What the cheapest swap is counted on: the day as counted (`DayModel`). */
+type SwapDay = ProposalDay
+
+/** The days the swaps done are kept for (T2640). */
+export { GONE_DAYS }
+
+/** A swap by what it does (T2643): its two blocks and the new starts it writes. */
+export const swapSignature = (s: Pick<CheapestSwap, 'a' | 'b' | 'changes'>): string =>
+  `${s.a}|${s.b}|${s.changes.map((c) => (c.k === 'start' ? `${c.block}@${c.startMin}` : c.k)).join(',')}`
+
+/**
+ * The memory of the cheapest swap (N22, `proposalMemory`): the last swap counted (T2624) by the day's key – as „Ułóż pod energię”
+ * (T616) – and its date (T2633); the swaps done by date and their own words (`swapSignature`, T2628, T2634, T2638, T2640, T2643) –
+ * „Zamień” saving it, saved, or finding the plan already so; no line of that day shows that swap, whatever key it is counted for. Held
+ * while a new key is counted only with both its blocks in the plan (T2639).
+ */
+export const swapMemory = proposalMemory<CheapestSwap>({
+  what: 'Najtańsza zamiana',
+  search: (m) => cheapestSwap(m.ctx, m.state, m.energy),
+  signature: swapSignature,
+  holds: (m, s) => m.ctx.plan.some((b) => b.id === s.a) && m.ctx.plan.some((b) => b.id === s.b)
+})
+
+/**
+ * What the cheapest swap of a day depends on (T2624, T2636): its date and what „Ułóż pod energię” depends on (`energyOrderKey`);
+ * null – no warning of energy at the reserve, nothing to count (the side panel renders at every count of the day). Once per day
+ * counted – the window passes it on to `cheapestSwapPeek` and `cheapestSwapCached`.
+ */
+export const cheapestSwapKeyOf = (m: SwapDay): string | null => (reserveWarned(m.energy) ? `${m.date}|${energyOrderKey(m)}` : null)
+
+/**
+ * The cheapest swap of a day (N22) counted again only when the day changes (`cheapestSwapKeyOf`, T616): the search runs in the
+ * window's thread – not for a count of the day that only moved the clock within its step. Null – none (the engine says why). A
+ * search that throws (T2641) is said in the console and remembered as none for its key – the line never waits on it again.
+ */
+export function cheapestSwapCached(m: SwapDay, key: string | null = cheapestSwapKeyOf(m)): CheapestSwap | null {
+  return swapMemory.cached(m, key)
+}
+
+/** What the line of the cheapest swap shows without the search (T2632, T2633): `fresh` – counted for this key, `due` – to count. */
+export interface SwapSeen {
+  swap: CheapestSwap | null
+  fresh: boolean
+  due: boolean
+}
+
+/**
+ * The cheapest swap as far as it is known without the search (T2632): counted for the day's key – that one; not yet – the swap
+ * this line showed last (`shownKey`, T2639), while it is still the last counted, of the same day and both its blocks still in the
+ * plan – not fresh (T2633: the line stays while the new key is counted, „Zamień” waits); anything else – none. A swap done that day
+ * (`swapGone`, by its words – T2643) – none, fresh or held. `key` null – nothing (no warning).
+ */
+export function cheapestSwapPeek(m: SwapDay, key: string | null, shownKey: string | null = null): SwapSeen {
+  const { value, fresh, due } = swapMemory.peek(m, key, shownKey)
+  return { swap: value, fresh, due }
+}
+
+/**
+ * The swap is done on its day (T2628, T2634, T2638, T2643): „Zamień” saving it (marked before the save), saved, or the plan already
+ * so – no line of the day shows it, in any panel, for any key (another day's stays as it was – T2640).
+ */
+export function swapGone(date: string, swap: Pick<CheapestSwap, 'a' | 'b' | 'changes'>): void {
+  swapMemory.done(date, swapSignature(swap))
+}
+
+/** The swap is not done after all (T2643): its save failed, or its „Cofnij” took it back – shown again (while it is the one marked). */
+export function swapBack(date: string, swap: Pick<CheapestSwap, 'a' | 'b' | 'changes'>): void {
+  swapMemory.back(date, swapSignature(swap))
+}
+
+/** The memory of `cheapestSwapCached` and of `swapGone` emptied (tests: one file's day never answers for another's). */
+export function resetSwapCache(): void {
+  swapMemory.reset()
 }
 
 /**
@@ -326,7 +518,7 @@ export async function skipCheckinDay(date: string): Promise<boolean> {
   skipCheckin(date)
   const r = await timerClick({ a: 'mark', question: checkinSkipId(date), answer: 'skip', day: date })
   if (r.ok) {
-    undoToast(CHECKIN_SKIPPED_TEXT, () => void unskipCheckinDay(date))
+    undoToast(CHECKIN_SKIPPED_TEXT, () => unskipCheckinDay(date))
     return true
   }
   if (r.code === 'answered') return true
@@ -439,7 +631,8 @@ export async function removeDayBlock(date: string, seen: RawRecord | null, b: Pl
     await saveDay(date, left, (raw) => (inSnapshot ? setCancelled(raw, b.id, true) : takeBlock(raw, b.id)))
   }
   // A block that has begun is „usunięty” (its run stays), whatever it came from (D336).
-  undoToast(`${inSnapshot && begun === 'no' ? 'Odwołany' : 'Usunięty'}: ${name}`, () => void restore())
+  // Done again (Ctrl+Y, N23) only when its undo is edits alone: a block whose run the removal ended opens again by the timer.
+  undoToast(`${inSnapshot && begun === 'no' ? 'Odwołany' : 'Usunięty'}: ${name}`, () => restore(), { redo: !ends })
   return true
 }
 
@@ -528,7 +721,7 @@ export async function setDayWake(dates: readonly string[], seen: (date: string) 
     return true
   }
   const count = [...was.values()].reduce((n, w) => n + w.moved.length, 0)
-  if (count) undoToast(`Pobudka ${wakeMin != null ? logicalClock(wakeMin) : 'z typu dnia'}: przesunięto ${countLabel(count, 'blok', 'bloki', 'bloków')}`, () => void undoWake(was))
+  if (count) undoToast(`Pobudka ${wakeMin != null ? logicalClock(wakeMin) : 'z typu dnia'}: przesunięto ${countLabel(count, 'blok', 'bloki', 'bloków')}`, () => undoWake(was), { redo: true })
   return true
 }
 
@@ -638,7 +831,7 @@ export async function copyDayTo(source: { date: string; plan: readonly PlanBlock
     })
   })
   if (!isSaved(out)) return false
-  undoToast(`Plan skopiowany do: ${targets.map(plDate).join(', ')}`, () => void undoCopy(was))
+  undoToast(`Plan skopiowany do: ${targets.map(plDate).join(', ')}`, () => undoCopy(was), { redo: true })
   return true
 }
 

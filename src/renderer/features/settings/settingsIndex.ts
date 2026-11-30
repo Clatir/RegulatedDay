@@ -4,7 +4,7 @@
  * from `NUMBER_FIELDS` and `TOGGLE_FIELDS` come from there (one label, one place); the rest of the page is listed here. The
  * test of the page (`tests/web/settings-page.test.ts`) checks that every id here is on the page.
  */
-import { DAY_TYPE_FIELDS, NUMBER_FIELDS, TOGGLE_FIELDS } from '@shared/model/fields'
+import { DAY_TYPE_FIELDS, NUMBER_FIELDS, TOGGLE_FIELDS, shownField } from '@shared/model/fields'
 import { MODULES, MODULE_NAMES } from '@shared/model/rd'
 import type { SearchRecord } from '@shared/search'
 import { SETTINGS_SECTIONS, sectionOf } from './settingsLayout'
@@ -67,7 +67,7 @@ const LISTED: readonly SettingField[] = [
 
 export const SETTING_FIELDS: readonly SettingField[] = [
   ...LISTED,
-  ...NUMBER_FIELDS.filter((f) => f.group !== 'dayTypes').map((f): SettingField => ({ id: `field-${f.key}`, title: f.label, section: `settings-${f.group}` })),
+  ...NUMBER_FIELDS.filter((f) => f.group !== 'dayTypes' && shownField(f)).map((f): SettingField => ({ id: `field-${f.key}`, title: f.label, section: `settings-${f.group}` })),
   ...TOGGLE_FIELDS.map((f): SettingField => ({ id: `field-${f.key}`, title: f.label, section: `settings-${f.group}` }))
 ]
 

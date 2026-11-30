@@ -117,7 +117,35 @@ export interface RulesSettings {
    * planned end – done, without a question – and the next one begins by itself at once (`auto.ts`). Off by default.
    */
   awayChain: boolean
+  /**
+   * „Bloki przy komputerze jednym ciągiem” (D570, D620): a block at the computer that reaches its planned end while you are active ends
+   * there, done, and the next flexible block at the computer within 5 min begins by itself (`deskChainOf` in `auto.ts`). Off by default.
+   */
+  deskChain: boolean
+  /** „Bufory dekompresji” (D386, D403, D569): after a block long and costly enough the plan has a block „Dekompresja” (`engine/decompress.ts`). Off by default. */
+  decompress: DecompressRules
+  /** „Gorszy dzień” (D570, D587): its proposal after a check-in worse in two pools or more (off by default) and how much earlier work ends. */
+  worseDay: WorseDayRules
   signalEffects: { glassesSenses: number; rockingAll: number; questionsEmotions: number }
+}
+
+/**
+ * „Gorszy dzień” (D570, D587, N4): `propose` – after the day's check-in worse in two pools or more the morning plan proposes it (the
+ * button „Gorszy dzień” is there always); `earlierMin` – how much earlier its acceptance puts the boundary (`engine/worseDay.ts`).
+ */
+export interface WorseDayRules {
+  propose: boolean
+  earlierMin: number
+}
+
+/**
+ * The buffers of decompression (D386, D403, D569, D580): on – after a block of at least `minLengthMin` (its plan with „Przedłuż”)
+ * whose cost of the head, the emotions or the senses is at least `minCost` an hour (D568: 1 = 3 points an hour) stands a buffer.
+ */
+export interface DecompressRules {
+  on: boolean
+  minLengthMin: number
+  minCost: number
 }
 
 const H = 60
@@ -164,6 +192,9 @@ export const DEFAULT_SETTINGS: RulesSettings = {
   idleThresholdMin: 10,
   absenceQuestionMin: 30,
   awayChain: false,
+  deskChain: false,
+  decompress: { on: false, minLengthMin: 45, minCost: 3 },
+  worseDay: { propose: false, earlierMin: 60 },
   signalEffects: { glassesSenses: 10, rockingAll: 5, questionsEmotions: 10 }
 }
 
@@ -188,7 +219,10 @@ export const RANGES = {
   idleThresholdMin: [5, 60],
   absenceQuestionMin: [10, 120],
   signalEffect: [0, 30],
-  cost: [-100, 100]
+  cost: [-100, 100],
+  decompressLengthMin: [15, 4 * H],
+  decompressCost: [1, 100],
+  worseDayEarlierMin: [0, 4 * H]
 } as const
 
 /** One change of the shared settings (rd.json „settings”), applying from `from` (and, for „od dziś”, from `at`). */
@@ -293,6 +327,8 @@ function categoryFrom(id: string, v: unknown, fallback: CategoryRules | undefine
     place: PLACES.has(v.place as string) ? (v.place as CategoryRules['place']) : f.place,
     background: bool('background'),
     startsInBackground: bool('startsInBackground'),
+    // D648: only when on – a category without it (an older version's) counts its blocks.
+    ...((typeof v.noEnergyInBackground === 'boolean' ? v.noEnergyInBackground : f.noEnergyInBackground === true) ? { noEnergyInBackground: true } : {}),
     protected: bool('protected'),
     noMoveTomorrow: bool('noMoveTomorrow'),
     noSleep: bool('noSleep'),
@@ -433,6 +469,8 @@ export function settingsFrom(raw: unknown, fallback: RulesSettings = DEFAULT_SET
   }
   const rem = isPlain(r.reminders) ? r.reminders : {}
   const sig = isPlain(r.signalEffects) ? r.signalEffects : {}
+  const dec = isPlain(r.decompress) ? r.decompress : {}
+  const worse = isPlain(r.worseDay) ? r.worseDay : {}
   return {
     dayTypes: Object.fromEntries(DAY_TYPES.map((t) => [t, dayTypeFrom(dt[t], fallback.dayTypes[t])])) as Record<DayTypeId, DayTypeParams>,
     weekTypes: weekTypesFrom(r.weekTypes, fallback.weekTypes),
@@ -457,12 +495,45 @@ export function settingsFrom(raw: unknown, fallback: RulesSettings = DEFAULT_SET
     idleThresholdMin: int(r.idleThresholdMin, RANGES.idleThresholdMin, fallback.idleThresholdMin),
     absenceQuestionMin: int(r.absenceQuestionMin, RANGES.absenceQuestionMin, fallback.absenceQuestionMin),
     awayChain: typeof r.awayChain === 'boolean' ? r.awayChain : fallback.awayChain,
+    deskChain: typeof r.deskChain === 'boolean' ? r.deskChain : fallback.deskChain,
+    decompress: decompressFrom(dec, fallback.decompress),
+    worseDay: {
+      propose: typeof worse.propose === 'boolean' ? worse.propose : fallback.worseDay.propose,
+      earlierMin: int(worse.earlierMin, RANGES.worseDayEarlierMin, fallback.worseDay.earlierMin)
+    },
     signalEffects: {
       glassesSenses: int(sig.glassesSenses, RANGES.signalEffect, fallback.signalEffects.glassesSenses),
       rockingAll: int(sig.rockingAll, RANGES.signalEffect, fallback.signalEffects.rockingAll),
       questionsEmotions: int(sig.questionsEmotions, RANGES.signalEffect, fallback.signalEffects.questionsEmotions)
     }
   }
+}
+
+/** The buffers' settings read field by field (a wrong value – `fallback`'s). */
+function decompressFrom(raw: unknown, fallback: DecompressRules): DecompressRules {
+  const d = isPlain(raw) ? raw : {}
+  return {
+    on: typeof d.on === 'boolean' ? d.on : fallback.on,
+    minLengthMin: int(d.minLengthMin, RANGES.decompressLengthMin, fallback.minLengthMin),
+    minCost: int(d.minCost, RANGES.decompressCost, fallback.minCost)
+  }
+}
+
+/** Some change of the settings ever sets the buffers (T2454): without one they are off on every day – nothing to count. */
+export const setsDecompress = (changes: readonly SettingsChange[]): boolean => changes.some((c) => isPlain(c.patch) && c.patch.decompress !== undefined)
+
+/**
+ * The buffers' settings in force on `date` at the instant `at` (ms; null – the start of the day), as `settingsOn` lays the changes – only
+ * their part of the buffers (T2454: the plan judges a block by the settings at its planned end, cheaply, without the whole settings).
+ */
+export function decompressOn(changes: readonly SettingsChange[], date: string, at: number | null = null): DecompressRules {
+  let d = DEFAULT_SETTINGS.decompress
+  for (const ch of [...changes].sort(order)) {
+    if (ch.from > date) break
+    if (ch.from === date && ch.at != null && (at == null || ch.at > at)) continue
+    if (isPlain(ch.patch) && ch.patch.decompress !== undefined) d = decompressFrom(deepMerge<unknown>(d, ch.patch.decompress), d)
+  }
+  return d
 }
 
 export function changeFrom(v: unknown): SettingsChange | null {

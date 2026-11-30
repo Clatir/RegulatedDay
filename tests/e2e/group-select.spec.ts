@@ -7,6 +7,8 @@
  * Przeciąganie grupy (D531): na osi jutra dwa zaznaczone o godzinę później (w trakcie drugi na nowym miejscu, kolejny rozsunięty), linia
  * „Przeniesiono 2 bloki · Cofnij”, „Cofnij” przywraca; w „Tygodniu” dwa bloki wtorku na czwartek – miejsce drugiego widać w trakcie, oba dni jedną
  * zmianą, „Cofnij” przywraca oba.
+ * „Przesuń resztę dnia o…” (N17, D584): z menu jednego bloku na osi jutra i w „Tygodniu” +30 min – 4 elastyczne przesunięte (jeden przeskakuje
+ * stały), stały na miejscu, linia „Przesunięto 4 bloki” z ostrzeżeniem maksimum (D72), „Cofnij” przywraca plik dnia.
  */
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -15,7 +17,7 @@ import { expect, test } from '@playwright/test'
 import { paths } from '../../src/shared/data/paths'
 import { dayFileFrom } from '../../src/shared/model/plan'
 import { addDays } from '../../src/shared/time/zone'
-import { launch, withMainLog } from './app'
+import { launch, withMainLog, DAY_NUMBER } from './app'
 import { seedAwake } from './seedAwake'
 
 type Json = Record<string, unknown>
@@ -177,8 +179,8 @@ test('Kalendarz: Ctrl+klik pierwszego dnia, Shift+klik siódmego, prawy przycisk
       await page.getByTestId('month-next').click()
       await expect(page.getByTestId('calendar')).toHaveAttribute('data-counted', 'true', { timeout: 30_000 })
       const cell = (d: string) => page.getByTestId(`day-${d}`)
-      await cell(days[0]!).click({ modifiers: ['Control'] })
-      await cell(days[6]!).click({ modifiers: ['Shift'] })
+      await cell(days[0]!).click({ modifiers: ['Control'], position: DAY_NUMBER })
+      await cell(days[6]!).click({ modifiers: ['Shift'], position: DAY_NUMBER })
       for (const d of days) await expect(cell(d)).toHaveAttribute('aria-pressed', 'true')
       await expect(page.getByTestId('calendar-selection')).toContainText('Zaznaczone dni: 7')
       await cell(days[6]!).click({ button: 'right' })
@@ -272,6 +274,93 @@ test('Tydzień: dwa bloki z różnych dni → menu „Koszt…” → głowa +1,
       await expect(page.getByTestId('group-line-week')).toContainText('Zmieniono 2 bloki')
       await page.getByTestId('group-line-week-undo').click()
       await expect.poll(costs, { timeout: 15_000 }).toEqual([null, null])
+      await expect(page.getByTestId('group-line-week')).toHaveCount(0)
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+/** The evening of N17's examples: b would end on the fixed F once 30 min later – it jumps behind it; c follows b; d has room (after the sessions of a weekday). */
+const restDay = (date: string) => ({
+  schema: 1,
+  date,
+  wakeMin: 12 * 60,
+  blocks: [
+    { id: 'a', categoryId: 'inne', startMin: 18 * 60, durationMin: 60, fixed: false, name: 'A' },
+    { id: 'b', categoryId: 'inne', startMin: 19 * 60, durationMin: 75, fixed: false, name: 'B' },
+    { id: 'f', categoryId: 'inne', startMin: 20 * 60 + 30, durationMin: 60, fixed: true, name: 'F' },
+    { id: 'c', categoryId: 'inne', startMin: 21 * 60 + 30, durationMin: 30, fixed: false, name: 'C' },
+    { id: 'd', categoryId: 'inne', startMin: 23 * 60, durationMin: 30, fixed: false, name: 'D' }
+  ]
+})
+const REST_BEFORE = { a: 18 * 60, b: 19 * 60, f: 20 * 60 + 30, c: 21 * 60 + 30, d: 23 * 60 }
+const REST_AFTER = { a: 18 * 60 + 30, b: 21 * 60 + 30, f: 20 * 60 + 30, c: 22 * 60 + 45, d: 23 * 60 + 30 }
+
+test('„Przesuń resztę dnia o…” (N17): oś jutra – menu jednego bloku „Później o… → 30 min”: 4 elastyczne, stały na miejscu, linia z ostrzeżeniem; „Cofnij” przywraca plik dnia', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-group-rest-'))
+  const { today } = seedAwake(dataDir, [])
+  const tomorrow = addDays(today, 1)
+  write(dataDir, paths.day(tomorrow), restDay(tomorrow))
+  // The plan of the day's file as read (its blocks with every field): what „Cofnij” brings back.
+  const before = blocksOf(dataDir, tomorrow)
+  const starts = () => Object.fromEntries(blocksOf(dataDir, tomorrow).map((b) => [b.id, b.startMin]))
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await page.setViewportSize({ width: 1400, height: 1000 }).catch(() => undefined)
+      await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
+      await page.getByTestId('day-next').click()
+      const tile = page.getByTestId('block-a')
+      await expect(tile).toBeVisible({ timeout: 30_000 })
+      await tile.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await tile.click({ button: 'right' })
+      await expect(page.getByTestId('block-menu')).toHaveAttribute('aria-label', 'Zmień 1 blok')
+      await page.getByTestId('block-menu-rest').click()
+      await page.getByTestId('block-menu-rest-later').click()
+      await page.getByTestId('block-menu-rest-later-30').click()
+      await expect.poll(starts, { timeout: 15_000 }).toEqual(REST_AFTER)
+      await expect(page.getByTestId('group-line-today')).toContainText('Przesunięto 4 bloki')
+      // The work of the evening ends later past the day's maximum: said, written all the same (D72).
+      await expect(page.getByTestId('group-line-today')).toContainText('praca kończy się po maksimum')
+      await page.getByTestId('group-line-today-undo').click()
+      await expect.poll(starts, { timeout: 15_000 }).toEqual(REST_BEFORE)
+      expect(blocksOf(dataDir, tomorrow)).toEqual(before)
+      await expect(page.getByTestId('group-line-today')).toHaveCount(0)
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('„Przesuń resztę dnia o…” (N17): „Tydzień” – prawy przycisk na bloku wtorku „Później o… → 30 min”: ten sam wynik, linia „Przesunięto 4 bloki”, „Cofnij” przywraca', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-group-rest-week-'))
+  const { today } = seedAwake(dataDir, [])
+  const tue = addDays(mondayOf(today), 8)
+  write(dataDir, paths.day(tue), restDay(tue))
+  const starts = () => Object.fromEntries(blocksOf(dataDir, tue).map((b) => [b.id, b.startMin]))
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)
+      await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
+      await page.getByTestId('nav-week').click()
+      await page.getByTestId('week-mode-week').click()
+      await page.getByTestId('week-next').click()
+      const box = page.getByTestId(`week-block-${tue}-a`)
+      await expect(box).toBeVisible({ timeout: 30_000 })
+      await box.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      await box.click({ button: 'right' })
+      await expect(page.getByTestId('block-menu')).toHaveAttribute('aria-label', 'Zmień 1 blok')
+      await page.getByTestId('block-menu-rest').click()
+      await page.getByTestId('block-menu-rest-later').click()
+      await page.getByTestId('block-menu-rest-later-30').click()
+      await expect.poll(starts, { timeout: 15_000 }).toEqual(REST_AFTER)
+      await expect(page.getByTestId('group-line-week')).toContainText('Przesunięto 4 bloki')
+      await page.getByTestId('group-line-week-undo').click()
+      await expect.poll(starts, { timeout: 15_000 }).toEqual(REST_BEFORE)
       await expect(page.getByTestId('group-line-week')).toHaveCount(0)
     })
     expect(errors).toEqual([])
@@ -380,6 +469,104 @@ test('przeciąganie grupy (D531): „Tydzień” – dwa bloki wtorku na czwarte
       await expect.poll(() => startsOn(tue), { timeout: 15_000 }).toEqual({ w1: 19 * 60, w2: 20 * 60 + 30 })
       // The two files of one „Cofnij” are written one after the other: Thursday waited for too (T1972).
       await expect.poll(() => startsOn(thu), { timeout: 15_000 }).toEqual({ t1: 19 * 60 + 30 })
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+/** The submenu „Podkategoria” of the open menu of blocks: the group that holds `id` is opened, then the subcategory is picked. */
+async function pickCategory(page: import('@playwright/test').Page, id: string): Promise<void> {
+  await page.getByTestId('block-menu-category').click()
+  const groups = await page.locator('[data-testid^="block-menu-group-"]').all()
+  for (const g of groups) {
+    await g.click()
+    if ((await page.getByTestId(`block-menu-category-${id}`).count()) > 0) break
+  }
+  await page.getByTestId(`block-menu-category-${id}`).click()
+}
+
+test('Agenda (N18, D596): trzy bloki Ctrl+klik → prawy przycisk → podkategoria „Analiza”: linia „Zmieniono 3 bloki”, „Cofnij” przywraca', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-select-agenda-'))
+  const { today } = seedAwake(dataDir, [])
+  // Three days to come inside the seven of the list (from today): tomorrow, in two and in three days, one block each.
+  const dates = [1, 2, 3].map((n) => addDays(today, n))
+  dates.forEach((d, i) => write(dataDir, paths.day(d), { schema: 1, date: d, blocks: [{ id: `g${i + 1}`, categoryId: 'inne', startMin: 19 * 60, durationMin: 60, fixed: false, name: `G${i + 1}` }] }))
+  const categories = () => dates.flatMap((d) => blocksOf(dataDir, d).map((b) => b.categoryId))
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await page.setViewportSize({ width: 1400, height: 1000 }).catch(() => undefined)
+      await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
+      await page.getByTestId('nav-week').click()
+      await page.getByTestId('week-mode-agenda').click()
+      const row = (i: number) => page.getByTestId(`agenda-block-${dates[i]}-g${i + 1}`)
+      await expect(row(2)).toBeVisible({ timeout: 30_000 })
+      for (let i = 0; i < 3; i++) await row(i).click({ modifiers: ['Control'] })
+      for (let i = 0; i < 3; i++) await expect(row(i)).toHaveAttribute('data-marked', 'true')
+      await expect(page.getByTestId('agenda-selection')).toContainText('Zaznaczone: 3')
+      // The days stayed closed: still the list.
+      await expect(page.getByTestId('agenda')).toBeVisible()
+      await expect(page.getByTestId('today')).toHaveCount(0)
+      await row(2).click({ button: 'right' })
+      await expect(page.getByTestId('block-menu')).toHaveAttribute('aria-label', 'Zmień 3 bloki')
+      await pickCategory(page, 'analiza')
+      await expect.poll(categories, { timeout: 15_000 }).toEqual(['analiza', 'analiza', 'analiza'])
+      await expect(page.getByTestId('group-line-week')).toContainText('Zmieniono 3 bloki')
+      await page.getByTestId('group-line-week-undo').click()
+      await expect.poll(categories, { timeout: 15_000 }).toEqual(['inne', 'inne', 'inne'])
+      await expect(page.getByTestId('group-line-week')).toHaveCount(0)
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('Kalendarz – paski miesiąca (N18, D597): dwa paski Ctrl+klik zaznaczają bloki, nie dni; menu „Zmień 2 bloki”, podkategoria – linia „calendar”, „Cofnij”; Esc czyści', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-select-month-bars-'))
+  const { today } = seedAwake(dataDir, [])
+  // The first two Sundays of the next month (all to come; a Sunday has no template – its cell holds only the block put there).
+  const next = addDays(`${today.slice(0, 7)}-01`, 32).slice(0, 7)
+  const first = `${next}-01`
+  const sunday = addDays(first, (7 - new Date(`${first}T12:00:00Z`).getUTCDay()) % 7)
+  const sundays = [sunday, addDays(sunday, 7)]
+  sundays.forEach((d, i) => write(dataDir, paths.day(d), { schema: 1, date: d, blocks: [{ id: `m${i + 1}`, categoryId: 'inne', startMin: 19 * 60, durationMin: 60, fixed: false, name: `M${i + 1}` }] }))
+  const categories = () => sundays.flatMap((d) => blocksOf(dataDir, d).map((b) => b.categoryId))
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await page.setViewportSize({ width: 1400, height: 1000 }).catch(() => undefined)
+      await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
+      await page.getByTestId('nav-calendar').click()
+      await expect(page.getByTestId('calendar')).toBeVisible()
+      await page.getByTestId('month-next').click()
+      await expect(page.getByTestId('calendar')).toHaveAttribute('data-counted', 'true', { timeout: 30_000 })
+      const bar = (i: number) => page.locator(`[data-testid="month-bar-${sundays[i]}"][data-block-id="m${i + 1}"]`)
+      await expect(bar(1)).toBeVisible({ timeout: 30_000 })
+      await bar(0).click({ modifiers: ['Control'] })
+      await bar(1).click({ modifiers: ['Control'] })
+      await expect(bar(0)).toHaveAttribute('data-marked', 'true')
+      await expect(bar(1)).toHaveAttribute('data-marked', 'true')
+      await expect(page.getByTestId('calendar-block-selection')).toContainText('Zaznaczone: 2 bloki')
+      // No day is selected and none was opened.
+      await expect(page.locator('[data-testid^="day-"][aria-pressed="true"]')).toHaveCount(0)
+      await expect(page.getByTestId('calendar')).toBeVisible()
+      await bar(1).click({ button: 'right' })
+      await expect(page.getByTestId('block-menu')).toHaveAttribute('aria-label', 'Zmień 2 bloki')
+      await pickCategory(page, 'analiza')
+      await expect.poll(categories, { timeout: 15_000 }).toEqual(['analiza', 'analiza'])
+      await expect(page.getByTestId('group-line-calendar')).toContainText('Zmieniono 2 bloki')
+      await page.getByTestId('group-line-calendar-undo').click()
+      await expect.poll(categories, { timeout: 15_000 }).toEqual(['inne', 'inne'])
+      // Esc clears the blocks.
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('calendar-block-selection')).toHaveCount(0)
+      await expect(bar(0)).not.toHaveAttribute('data-marked', 'true')
+      // A cell is a day again: Ctrl+click selects the day, as before.
+      await page.getByTestId(`day-${sundays[0]}`).click({ modifiers: ['Control'], position: DAY_NUMBER })
+      await expect(page.getByTestId(`day-${sundays[0]}`)).toHaveAttribute('aria-pressed', 'true')
     })
     expect(errors).toEqual([])
   } finally {

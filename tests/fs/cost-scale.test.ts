@@ -20,7 +20,7 @@ import { DataHub } from '../../src/main/data/hub'
 const load = <T,>(rel: string): Promise<T> => import(/* @vite-ignore */ rel) as Promise<T>
 type Costs = { head: number; emotions: number; senses: number; body: number }
 type Opts = { n: number; pools: string[]; scope: string[] }
-type Done = { saved: unknown[]; undo: (() => Promise<string | void>) | null } | null
+type Done = { saved: unknown[]; undo: (() => Promise<unknown>) | null } | null
 const { reloadData, updateRecord } = await load<{ reloadData: () => Promise<void>; updateRecord: (rel: string, fn: (raw: Record<string, unknown>) => Record<string, unknown>) => Promise<unknown> }>('../../src/renderer/store/data')
 const { applyCostScale } = await load<{ applyCostScale: (f: { from: string; at: number | null }, o: Opts, label: string) => Promise<Done> }>('../../src/renderer/features/settings/costScale')
 const { useGroupLine } = await load<{ useGroupLine: { getState: () => { lines: Record<string, { text: string } | undefined> } } }>('../../src/renderer/store/groupLine')
@@ -95,7 +95,8 @@ describe('„Przelicz koszty ×2” na folderze danych (D566, D567)', () => {
     expect([tplCosts(first), tplCosts(tomorrow)]).toEqual([c(1, 1, 0, 0), c(2, 2, 0, 0)])
     expect(useGroupLine.getState().lines.settings?.text).toMatch(/^Przeliczono \d+ kosztów ×2$/)
 
-    expect(await done!.undo!()).toBeUndefined()
+    // Saved after reading the day's snapshot: `UNDO_DONE` – the stack's „Cofnięto” (N23, T2839).
+    expect(typeof (await done!.undo!())).toBe('symbol')
     expect(edits).toHaveLength(2)
     const back = lastChange()
     expect([back.from, back.at, back.patch.categories?.analiza?.costs]).toEqual([tomorrow, null, c(3, 1, 1, 0)])
@@ -123,9 +124,27 @@ describe('„Przelicz koszty ×2” na folderze danych (D566, D567)', () => {
     const done = await applyCostScale({ from: tomorrow, at: null }, { ...ALL, scope: ['routines', 'blocks'] }, '×2')
     expect(edits).toHaveLength(1)
     await updateRecord(paths.record('routine', 'r1'), (raw) => ({ ...raw, costs: c(-1, 0, 0, 0) }))
-    expect(await done!.undo!()).toBe('Cofnięto · 1 koszt zmieniony w międzyczasie – został')
+    expect(await done!.undo!()).toMatchObject({ text: 'Cofnięto · 1 koszt zmieniony w międzyczasie – został' })
     expect(read(paths.record('routine', 'r1')).costs).toEqual(c(-1, 0, 0, 0))
     expect(dayCosts(future, 'fut')).toEqual(c(60, 0, 0, 0))
   })
-})
 
+  it('N23 (T2849): „Cofnij” w dwóch próbach – pierwsza cofa część (rutyna – pytanie), druga nic nie zapisuje, a „Cofnięto” stosu liczy się z obu', async () => {
+    const done = await applyCostScale({ from: tomorrow, at: null }, ALL, '×2')
+    const routine = paths.record('routine', 'r1')
+    const rd = (globalThis as unknown as { window: { rd: Partial<RdApi> } }).window.rd
+    const plain = rd.edit!
+    // The first try: the queue writes all, but answers a question for the routine – it stays to take back.
+    rd.edit = async (entries) => {
+      const out = await plain(entries)
+      return entries.map((e, i) => (e.rel === routine ? { status: 'conflict' as const } : out[i]!))
+    }
+    await expect(done!.undo!()).rejects.toThrow()
+    rd.edit = plain
+    // The second try finds the routine changed since (as it is before the change): nothing to write – it stays, said; something was taken back
+    // by the first try – „Cofnięto” of the stack (`UNDO_DONE` with the words).
+    const second = (await done!.undo!()) as { text?: string; done?: unknown }
+    expect(second.text).toMatch(/zmieniony w międzyczasie/)
+    expect(typeof second.done).toBe('symbol')
+  })
+})

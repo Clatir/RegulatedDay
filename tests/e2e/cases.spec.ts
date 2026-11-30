@@ -19,8 +19,9 @@ import { plDate } from '../../src/shared/format'
 import { paths } from '../../src/shared/data/paths'
 import { dayFileFrom } from '../../src/shared/model/plan'
 import { newRequest, newTask } from '../../src/shared/model/requests'
+import { logicalMinuteOf } from '../../src/shared/time/day'
 import { addDays } from '../../src/shared/time/zone'
-import { dataOpen, launch, withMainLog } from './app'
+import { dataOpen, launch, logicalToday, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
 type Json = Record<string, unknown>
@@ -187,6 +188,48 @@ test('plan poranny: krok próśb obejmuje zadania z „Dziś” – wybrane zada
   }
 })
 
+test('plan poranny: „Rozłóż w luki” (D624) – trzy sprawy „Dziś” w dwóch lukach: dwie stoją, trzecia policzona; „Cofnij” z linii zdejmuje bloki', async () => {
+  const nowMin = logicalMinuteOf(logicalToday(), Date.now())
+  // The gaps stand from a quarter after now; the maximum is set to 23:59 – later in the logical day they do not fit before it.
+  test.skip(nowMin > 1439 - 170, 'luki nie mieszczą się już przed maksimum 23:59')
+  const gap = Math.ceil(nowMin / 5) * 5 + 15
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-cases-gaps-'))
+  const own = (id: string, startMin: number, durationMin: number, fixed = false) => ({ id, categoryId: 'inne', startMin, durationMin, fixed, origin: 'user' })
+  // Now to the first gap – a fixed block; then gaps of 30 min (gap … +30) and 45 min (+90 … +135), the rest to the maximum taken.
+  const start = Math.max(240, Math.floor(nowMin / 5) * 5 - 30)
+  const { today } = seedAwake(dataDir, [own('p', start, gap - start, true), own('a', gap + 30, 60), own('b', gap + 135, Math.max(5, 1440 - (gap + 135)))], { maxMin: 1439 })
+  putRecord(dataDir, newTask('t1', Date.now(), today, { title: 'Pierwsza', list: 'today', estimateMin: 30 })!)
+  putRecord(dataDir, newTask('t2', Date.now() - 1000, today, { title: 'Druga', list: 'today', estimateMin: 45 })!)
+  putRecord(dataDir, newTask('t3', Date.now() - 2000, today, { title: 'Trzecia', list: 'today', estimateMin: 30 })!)
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
+      if (await page.getByTestId('side-b').isVisible()) await page.getByTestId('side-b-done').click()
+      await page.getByTestId('goals-skip').click()
+      await page.getByTestId('checkin-skip').click()
+      const pick = page.getByTestId('queue-pick')
+      await pick.getByTestId('queue-gaps').click()
+      // One edit: the two blocks in the gaps, the blocks of the day where they were, the third sprawa without a block.
+      await expect.poll(() => blocksOf(dataDir, today).filter((b) => b.task).map((b) => [b.task, b.startMin, b.durationMin]), { timeout: 15_000 }).toEqual([
+        ['t1', gap, 30],
+        ['t2', gap + 90, 45]
+      ])
+      expect(blocksOf(dataDir, today).filter((b) => !b.task).map((b) => [b.id, b.startMin])).toEqual([['p', start], ['a', gap + 30], ['b', gap + 135]])
+      expect(records(dataDir).find((r) => r.id === 't3')!.block).toBeNull()
+      await expect(page.getByTestId('group-line-today')).toContainText('Zaplanowano 2 sprawy w lukach · 1 się nie zmieściła')
+      // „Cofnij”: the blocks go, the sprawy are on „Dziś” again without a block – the button stays for them.
+      await page.getByTestId('group-line-today-undo').click()
+      await expect.poll(() => blocksOf(dataDir, today).filter((b) => b.task).length, { timeout: 15_000 }).toBe(0)
+      await expect.poll(() => records(dataDir).filter((r) => r.block != null).length).toBe(0)
+      await expect(pick.getByTestId('queue-gaps')).toBeVisible()
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 /** This computer's prefs as the main process holds them. */
 const prefs = (page: Page) => page.evaluate(() => window.rd.prefs())
 
@@ -326,6 +369,56 @@ test('Sprawy: szybki zapis „!jutro” – podgląd pod polem przed Enter, zada
       await expect(row).toHaveCount(1)
       await expect(row.getByTestId('case-title')).toHaveValue('Napisać raport')
       await expect(row.getByTestId('case-due')).toHaveText('Termin jutro')
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+/** A list as an editor puts it on the clipboard: markers of three kinds, a checkbox, an empty line, CRLF. */
+const LIST = '- Kup mleko\r\n\r\n- [ ] Raport @jutro 15:00 1h #anal\n1. Telefon do mamy\n* Oddać książki !jutro'
+
+test('Sprawy: wklejona lista (N11) – pytanie pod polem, Enter dodaje 4 sprawy (godzina – blok na jutrze), dymek „Cofnij” zdejmuje wszystkie; Esc – jeden tytuł', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-cases-paste-'))
+  const { today } = seedAwake(dataDir, [])
+  const tomorrow = addDays(today, 1)
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
+      await dataOpen(page)
+      await page.getByTestId('nav-requests').click()
+      await expect(page.getByTestId('requests')).toBeVisible()
+      await page.keyboard.press('Control+KeyN')
+      const field = page.getByTestId('case-add-title')
+      await expect(field).toBeFocused()
+      const paste = (text: string) =>
+        field.evaluate((el, t) => {
+          const data = new DataTransfer()
+          data.setData('text/plain', t)
+          el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+        }, text)
+      await paste(LIST)
+      await expect(field).toHaveValue('')
+      await expect(page.getByTestId('case-add-paste')).toHaveText('Dodać 4 sprawy? · Enter · Esc – jeden tytuł')
+      // The first Esc only answers the question: one title in the field, the field stays.
+      await field.press('Escape')
+      await expect(field).toHaveValue('- Kup mleko - [ ] Raport @jutro 15:00 1h #anal 1. Telefon do mamy * Oddać książki !jutro')
+      await expect(page.getByTestId('case-add-paste')).toHaveCount(0)
+      await field.fill('')
+      await paste(LIST)
+      await field.press('Enter')
+      await expect.poll(() => records(dataDir).map((r) => r.title).sort()).toEqual(['Kup mleko', 'Oddać książki', 'Raport', 'Telefon do mamy'])
+      expect(records(dataDir).find((r) => r.title === 'Raport')).toMatchObject({ estimateMin: 60, categoryId: 'analiza', doDate: tomorrow, day: tomorrow })
+      expect(records(dataDir).find((r) => r.title === 'Oddać książki')).toMatchObject({ dueDate: tomorrow })
+      await expect.poll(() => blocksOf(dataDir, tomorrow).map((b) => b.startMin)).toEqual([900])
+      await expect(field).toHaveCount(0)
+      await expect(page.getByRole('status').filter({ hasText: 'Dodano 4 sprawy' })).toBeVisible()
+      // „Cofnij” of the toast: all four and the block gone.
+      await page.getByTestId('toast-action').click()
+      await expect.poll(() => records(dataDir)).toEqual([])
+      await expect.poll(() => blocksOf(dataDir, tomorrow)).toEqual([])
     })
     expect(errors).toEqual([])
   } finally {

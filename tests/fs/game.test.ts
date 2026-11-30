@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { marketDay } from '@shared/calendar/holidays'
 import { paths } from '@shared/data/paths'
 import type { GameView } from '@shared/engine/progress'
-import { isKnown, RULES_VERSION } from '@shared/model/events'
+import { isKnown, REGRADE_FROM_RULES, RULES_VERSION } from '@shared/model/events'
 import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { DataFolder } from '../../src/main/data/folder'
@@ -95,9 +95,9 @@ describe('gra przy zamrożeniu', () => {
     expect(game).toMatchObject({ status: 'out', out: 'beforeGame', earned: { boundary: true }, notes: { boundary: 0 } })
   })
 
-  it('dzień gry zamrożony przez starszą wersję reguł jako „przed grą”: wersja z grą ocenia go ponownie do tych samych zdarzeń, nowsza ocena wygrywa (z przeglądu)', async () => {
-    // A computer still on the version before the game (rules 1) froze the day while this one was closed.
-    const old = await workedDay(null, 1)
+  it('dzień gry zamrożony przez starszą wersję reguł (od 22 – D654) jako „przed grą”: wersja z grą ocenia go ponownie do tych samych zdarzeń, nowsza ocena wygrywa (z przeglądu)', async () => {
+    // A computer still on an older version (rules 22 – an earlier compilation of 1.38.1, before the game here) froze the day while this one was closed.
+    const old = await workedDay(null, REGRADE_FROM_RULES)
     expect(await freeze(old)).toMatchObject({ status: 'out', out: 'beforeGame' })
     const at = old.clock.now
     await old.folder.close('quit')
@@ -108,7 +108,7 @@ describe('gra przy zamrożeniu', () => {
     }
     const freezes = (await m.folder.readDay(DAY)).events.filter((e) => isKnown(e) && e.k === 'day.freeze') as unknown as Array<{ v: number; know: Record<string, number>; grade: { game: { status: string } } }>
     expect(freezes.map((f) => [f.v, f.grade.game.status])).toEqual([
-      [1, 'out'],
+      [REGRADE_FROM_RULES, 'out'],
       [RULES_VERSION, 'kept']
     ])
     expect(freezes[1]!.know).toEqual(freezes[0]!.know)
@@ -117,9 +117,33 @@ describe('gra przy zamrożeniu', () => {
     expect(game.steps.find((s) => s.date === DAY)?.move).toBe('up')
   })
 
-  it('dzień zamrożony przez 1.0.0 (reguły 3) ocenia się od nowa według reguł końca pracy z 1.0.1 (G1): granica „bez danych”, nie „dotrzymana”', async () => {
-    // „Koniec pracy” at 11:00:10 and another block begun at 11:00:20 – 1.0.0 took the click as confirming the later end.
-    const old = await make('2026-10-01', DAY, undefined, 3)
+  it('D654: dzień zamrożony regułami sprzed 1.38.1 (21) zostaje jak był – bez ponownej oceny (energia, gra, ocena)', async () => {
+    const old = await workedDay(null, REGRADE_FROM_RULES - 1)
+    expect(await freeze(old)).toMatchObject({ status: 'out', out: 'beforeGame' })
+    const at = old.clock.now
+    await old.folder.close('quit')
+    // No grade of the day counted by the helper process (the energy, the game and the grade stay as frozen).
+    const graded: string[] = []
+    const counting: Worker = {
+      run: (task) => {
+        if (task.kind === 'grade') graded.push(task.ctx.date)
+        return inProcess.run(task)
+      }
+    }
+    const m = await make('2026-10-01', DAY, counting)
+    for (let i = 1; i <= 12; i++) {
+      m.clock.now = at + i * 60_000
+      await m.folder.check()
+    }
+    const freezes = (await m.folder.readDay(DAY)).events.filter((e) => isKnown(e) && e.k === 'day.freeze') as unknown as Array<{ v: number; grade: { game: { status: string } } }>
+    expect(freezes.map((f) => [f.v, f.grade.game.status])).toEqual([[REGRADE_FROM_RULES - 1, 'out']])
+    expect(graded).not.toContain(DAY)
+    expect((await m.folder.gameState())!.steps.find((s) => s.date === DAY)?.move).not.toBe('up')
+  })
+
+  it('dzień zamrożony starszymi regułami od 22 (D654) ocenia się od nowa według bieżących: granica „bez danych”, nie „dotrzymana” jak w starej ocenie (G1)', async () => {
+    // „Koniec pracy” at 11:00:10 and another block begun at 11:00:20 – the old grade took the click as confirming the later end (as 1.0.0 did).
+    const old = await make('2026-10-01', DAY, undefined, REGRADE_FROM_RULES)
     old.folder.noteInput(old.clock.now, true)
     await old.folder.check()
     await old.folder.timerClick({ a: 'start', block: 'a' })
@@ -144,7 +168,7 @@ describe('gra przy zamrożeniu', () => {
     }
     const freezes = (await m.folder.readDay(DAY)).events.filter((e) => isKnown(e) && e.k === 'day.freeze') as unknown as Array<{ v: number; grade: { boundary: string } }>
     expect(freezes.map((f) => [f.v, f.grade.boundary])).toEqual([
-      [3, 'kept'],
+      [REGRADE_FROM_RULES, 'kept'],
       [RULES_VERSION, 'noData']
     ])
   })

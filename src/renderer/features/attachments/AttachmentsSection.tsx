@@ -73,7 +73,7 @@ function AttachmentRow({ a, place }: { a: Attachment; place: BlockPlace }) {
   const remove = () =>
     run(async () => {
       const undo = await removeAttachments([a.id])
-      if (undo) undoToast(`Usunięto załącznik „${a.name}”`, () => void restoreAttachments(undo))
+      if (undo) undoToast(`Usunięto załącznik „${a.name}”`, () => restoreAttachments(undo), { redo: true })
     })
   // D462: Del on the selected attachment (a click on its row) removes it, as „Usuń” does.
   useDeleteResolver('attachment', (id) => (id === a.id ? removeTarget(a.name, () => remove()) : null))

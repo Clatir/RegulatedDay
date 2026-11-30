@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * UX19 (D565 P29): Ctrl+Z in the main window takes back the last „Cofnij” that is visible – a message of the corner or a line of a page (the
- * newest by its time; one without a time – the line of a template, the card of the boundary – after them). Not in a text field (its own undo),
- * not under a dialog, and nothing when no „Cofnij” is shown.
+ * UX19 (D565 P29), N23 (D635–D639): Ctrl+Z in the main window takes back the newest change of the window's stack – a message of the corner or a
+ * line of a page (the newest by its time of change). Not in a text field (its own undo), not under a dialog, and nothing when the stack is empty.
+ * The stack itself (order, 20, redo) – `undo-stack.test.ts`, `undo-redo.test.ts`.
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -10,10 +10,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { GroupLine } from '@renderer/components/GroupLine'
 import { Toasts } from '@renderer/components/Toasts'
 import { onModal } from '@renderer/lib/escape'
-import { latestUndoButton, useUndoKey } from '@renderer/lib/undoKey'
+import { useUndoKey } from '@renderer/lib/undoKey'
+import { resetUndoStack } from '@renderer/lib/undoStack'
 import { SHORTCUTS } from '@renderer/lib/shortcuts'
 import { clearGroupLine, showGroupLine, useGroupLine } from '@renderer/store/groupLine'
 import { toast, undoToast, useUi } from '@renderer/store/ui'
+import { undoSettled } from '@renderer/store/undo'
 
 let root: Root | null = null
 let host: HTMLElement | null = null
@@ -23,6 +25,7 @@ beforeAll(() => {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-11-21T10:00:00Z'))
+  resetUndoStack()
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -49,8 +52,10 @@ const press = (target: EventTarget = window, init: KeyboardEventInit = {}): Keyb
   act(() => void target.dispatchEvent(e))
   return e
 }
+/** The step of the stack the key started, ended. */
+const settle = () => act(async () => void (await undoSettled()))
 
-describe('Ctrl+Z = ostatnie widoczne „Cofnij”', () => {
+describe('Ctrl+Z = najnowsza zmiana stosu „Cofnij”', () => {
   it('dymek z „Cofnij”: Ctrl+Z uruchamia jego akcję i zamyka dymek', async () => {
     const undo = vi.fn()
     await mount()
@@ -95,11 +100,12 @@ describe('Ctrl+Z = ostatnie widoczne „Cofnij”', () => {
     vi.setSystemTime(new Date('2026-11-21T10:00:05Z'))
     act(() => void showGroupLine('week', { text: 'Zmieniono 3 bloki', undo: lineUndo }))
     press()
-    await act(async () => undefined)
+    await settle()
     expect(lineUndo).toHaveBeenCalledTimes(1)
     expect(toastUndo).not.toHaveBeenCalled()
     // The line is gone; the older message is the last one left.
     press()
+    await settle()
     expect(toastUndo).toHaveBeenCalledTimes(1)
   })
 
@@ -162,31 +168,8 @@ describe('Ctrl+Z = ostatnie widoczne „Cofnij”', () => {
   })
 })
 
-describe('latestUndoButton', () => {
-  const button = (attrs: Record<string, string>, disabled = false) => {
-    const b = document.createElement('button')
-    for (const [k, v] of Object.entries(attrs)) b.setAttribute(k, v)
-    b.disabled = disabled
-    document.body.append(b)
-    return b
-  }
-  it('najnowszy czas; bez czasu po tych z czasem; przy remisie – późniejszy w dokumencie; wyłączony pomijany', () => {
-    const old = button({ 'data-undo': '100' })
-    const fresh = button({ 'data-undo': '300' })
-    button({ 'data-undo': '900' }, true)
-    button({ 'data-undo': '' })
-    expect(latestUndoButton()).toBe(fresh)
-    fresh.remove()
-    expect(latestUndoButton()).toBe(old)
-    old.remove()
-    const a = button({ 'data-undo': '' })
-    const b = button({ 'data-undo': '' })
-    expect(latestUndoButton()).toBe(b)
-    expect(a).not.toBe(b)
-  })
-})
-
-it('lista skrótów (F1) ma Ctrl+Z', () => {
+it('lista skrótów (F1) ma Ctrl+Z i Ctrl+Y', () => {
   const row = SHORTCUTS.find(([k]) => k === 'Ctrl+Z')
   expect(row?.[1]).toContain('Cofnij')
+  expect(SHORTCUTS.find(([k]) => k.startsWith('Ctrl+Y'))?.[1]).toContain('ponawia')
 })

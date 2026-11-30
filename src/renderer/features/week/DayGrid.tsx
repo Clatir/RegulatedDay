@@ -9,7 +9,7 @@
  * of two and more drags the whole group (D531): every selected block by the same difference of days and minutes, each shown at its new place
  * while it is held (`week-group-drop`), Esc ends it, the drop is `dragDayGroup` (with Ctrl – the group's copy).
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent, type ReactNode } from 'react'
 import type { HorizonBlock, HorizonDay } from '@shared/engine/week'
 import type { Costs } from '@shared/model/categories'
 import { logicalClock, plDate } from '@shared/format'
@@ -33,31 +33,43 @@ import { useNewShortcut } from '../../lib/escape'
 import { useData, type SaveAnswer } from '../../store/data'
 import { useMachine } from '../../store/machine'
 import { openDay, openPick, setBlockDraft, toast } from '../../store/ui'
-import { showWeekPush } from '../../store/weekPush'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
-import { blockColor, blockKind, blockName, type Names } from '../plan/blockView'
+import { blockColor, blockKind, blockName, DECOMPRESS_COLOR, type Names } from '../plan/blockView'
+import { DecompressIcon } from '../plan/DecompressIcon'
 import { DEFAULT_NEW_BLOCK_MIN, dragStarted, snapMinute, type GridRange } from '../plan/gridCreate'
 import { NO_GRID, RangeBand, useGridCreate } from '../plan/gridDrag'
 import { AllDayBar } from '../allday/AllDayBar'
 import { attachBadge, attachBadgeTitle, dayPlace } from '../attachments/attachView'
 import { EnergyStrip, STRIP_WIDTH } from './EnergyStrip'
-import { costRoom, TileCost } from '../plan/TileCost'
-import { hasEnergy } from '../plan/energyDraw'
+import { costRoom, TileCost, type CostTrial } from '../plan/TileCost'
+import { costTrial } from '@shared/engine/trialEnergy'
+import { hasEnergy, SUPPOSED_TILE_TEXT } from '../plan/energyDraw'
+import { ReserveCauseHint, ReserveRing, reserveTileProps, useReserveHint } from '../plan/ReserveCauseHint'
+import { reserveCauses, type ReserveCause } from '@shared/engine/reserveCause'
 import { NewBlockPopover } from './NewBlockPopover'
 import { freeHourStart, newBlockDay, NO_NEW_DAY_TEXT, dayWakeMin } from './weekNew'
 import { axisHeight, axisRange, axisY, blockSpan, columnAt, dayIndexes, hourMarks, laneLayout, NEW_BLOCK_WIDTH, popoverPlace, sameDrag, WEEK_PPM } from './weekLayout'
-import { saveTileCosts, type CostAsk } from '../plan/costSave'
+import { saveTileCosts, saveTileNoEnergy, type CostAsk } from '../plan/costSave'
+import { tileSource, type TileSource } from '../plan/costSourceSave'
+import { renameDayBlock } from '../plan/nameSave'
+import { onTileName, renameInfo, TileNameField, useOpenWait, useTileRename, type OpenWait, type RenameInfo, type TimelineRename } from '../plan/tileRename'
 import { copyDayBlock, moveWeekBlock } from './weekMove'
+import { showWeekLine } from './weekActions'
 import { blockDashed, blockRinged, blockStateText, boundaryLine, columnLabel, dayHeading, regenLine, WEEKDAY_FULL, type Tone } from './weekText'
 import { DENIED_TEXT, dropOn, dropStart, dropStays, sameDrop, weekOnto, type BlockDrop } from './weekViews'
 import { inParallelZone, tileAt } from '../plan/parallelDrag'
 import { undoEditToast } from '../today/dayActions'
 import { useWeekGroup, type WeekGroup } from './weekSelect'
+import { SaveAsWindow, type SaveAsOpen } from '../plan/SaveAsDialogs'
 import { blockKey, parseBlockKey } from '../plan/groupMenu'
+import { WeekDays, WeekTrial, type WeekTrialDrop } from './WeekTrial'
 import { countDragDays, dragDayGroup, dragGoing } from '../plan/groupDrag'
 
 const AXIS_PX = 48
 const TONE_CLASS: Record<Tone, string> = { ok: 'text-sea', bad: 'text-rose', muted: 'text-muted', plain: 'text-fg' }
+
+/** N19: the window of a tile's cost in a column says the lowest energy of that day before and with the cost – the day counted by the grid when the window is open (`WeekDays`). */
+const weekCostTrial = (days: WeekDays, date: string, id: string): CostTrial => ({ day: () => days.of(date), change: (day, costs) => costTrial(day, id, costs) })
 
 /** The drop of a block into a day gone by changes nothing (D417) – said when the save is refused after all (the day turned over). */
 export const PAST_DROP_TEXT = 'Dni minionych nie zmieniasz przeciąganiem.'
@@ -157,7 +169,8 @@ export function DayGrid({
   onCardOpened,
   opened,
   onPicking,
-  allDays
+  allDays,
+  reserveAction
 }: {
   days: HorizonDay[]
   from: number
@@ -176,10 +189,14 @@ export function DayGrid({
   onPicking?: (open: boolean) => void
   /** The days as counted, with the blocks of the unchecked calendars too (`days` has them taken out): the free hour of Ctrl+N is looked for among all. */
   allDays?: readonly HorizonDay[]
+  /** An action under the words of a tile's reserve hint (N20 – a slot for the page; N3 puts „Wstaw regenerację tutaj” there); `date` – the column's day. Left out – the hint only tells. */
+  reserveAction?: (id: string, cause: ReserveCause, date: string) => ReactNode
 }) {
   const { rd, routines, requests, templates } = useData()
   // UX19 (P28): the right button on a day's heading – „Zastosuj szablon ▸” for that day, through the flow of „Zastosuj do…”.
   const [dayMenu, setDayMenu] = useState<{ date: string; at: { x: number; y: number } } | null>(null)
+  // N15 (D615): „Zapisz jako szablon / rutynę…” of the day's heading – the whole plan of that day.
+  const [saving, setSaving] = useState<SaveAsOpen | null>(null)
   const apply = useApplyFlow()
   const today = useData((s) => s.view?.today ?? '')
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -227,8 +244,31 @@ export function DayGrid({
   const cols = { gridTemplateColumns: `${AXIS_PX}px repeat(${days.length}, minmax(0, 1fr))` }
   const dates = useMemo(() => days.map((d) => d.date), [days])
   // D527, D528: the selection of many blocks over the days (Ctrl+click, Shift+click, Shift+arrows, Ctrl+A, Esc, the menu of the right button); Del asks once for all.
-  const group = useWeekGroup({ days, scope: `${mode}|${dates[0]}`, today, energy: rd.general.modules.energy, namesOf })
+  // N16 (D634): „Skopiuj do tygodni…” in the menu of the selection of the columns.
+  const group = useWeekGroup({ days, scope: `${mode}|${dates[0]}`, today, energy: rd.general.modules.energy, namesOf, saveAs: true, copyWeeks: true })
   useDeleteSelected(group.removeTarget)
+  // N9: F2 on the one selected block (Ctrl+click) or a double click on a block's name – its name in place; the key of a block is `blockKey(date, id)`.
+  const byKey = useMemo(() => new Map(days.flatMap((d) => d.blocks.map((b): [string, HorizonBlock] => [blockKey(d.date, b.id), b]))), [days])
+  const rename = useTileRename({
+    target: () => (group.sel.count === 1 ? (group.sel.selected[0] ?? null) : null),
+    info: (key) => {
+      const b = byKey.get(key)
+      // A block begun outside the plan has no plan block to carry a name.
+      return renameInfo(b?.named, b != null && !b.outsidePlan, () => blockName({ ...b!.named, name: null }, namesOf(parseBlockKey(key).date)))
+    },
+    save: (key, name) => {
+      const { date, id } = parseBlockKey(key)
+      return renameDayBlock(date, id, name)
+    },
+    scope: `${mode}|${dates[0]}`
+  })
+  // The one wait for a second click on a block's name (see `BlockBox`): ended by another week or view, by the block going away (undone, changed from outside), by F2, Esc and any press.
+  const openWait = useOpenWait()
+  const waitScope = `${mode}|${dates[0]}`
+  useEffect(() => openWait.cancel(), [waitScope])
+  useEffect(() => {
+    if (openWait.waiting != null && !byKey.has(openWait.waiting)) openWait.cancel()
+  }, [byKey, openWait.waiting])
   /** The rectangle a column has on the screen; null when it is not there. */
   const columnRect = (i: number): DOMRect | null => bodyRef.current?.querySelector(`[data-testid="week-col-${days[i]?.date}"]`)?.getBoundingClientRect() ?? null
   // The columns do not move while a drag goes on: their rectangles are read once, when the pointer first asks – with the
@@ -292,7 +332,9 @@ export function DayGrid({
   const muted = useRef(false)
   const [flight, setFlight] = useState<string | null>(null)
   /** The block held, where it would land and how long it is (the band of its drop – kept from the lift, the view may change meanwhile). */
-  const [drop, setDrop] = useState<{ blockId: string; at: BlockDrop; durationMin: number } | null>(null)
+  // N19: the days counted for the energy on trial – one memory for the whole grid (the drag over the columns, the windows of the tiles' costs).
+  const [trialDays] = useState(() => new WeekDays())
+  const [drop, setDrop] = useState<{ blockId: string; at: BlockDrop; durationMin: number; from: string; fromStart: number; copy: boolean; group: boolean } | null>(null)
   // D513: Ctrl held while a block is held – its drop is a copy (the cursor with „+”, the band at its hour).
   const [copying, setCopying] = useState(false)
   const copyingRef = useRef(false)
@@ -348,7 +390,7 @@ export function DayGrid({
       }
       const onto = at.onto ? { target: at.onto.target, max: latest.current.max } : undefined
       const res = await moveWeekBlock({ blockId: h.id, name: h.name, names: namesOf(h.date), from: h.date, to: latest.current.days[at.index]!.date, startMin: at.startMin, ...(onto ? { onto } : {}) })
-      if (res.push) showWeekPush(res.push)
+      if (res.push) showWeekLine(res.push)
       // D492: „Równolegle z …” – with „Cofnij” when no line above the columns takes it back.
       if (res.parallel) {
         const u = res.parallel.undo
@@ -469,7 +511,7 @@ export function DayGrid({
       copyingRef.current = ev.ctrlKey
       placeGroup(plain, ev.ctrlKey)
       const band = shown(ev.ctrlKey)!
-      setDrop((was) => (was && sameDrop(was.at, band) ? was : { blockId: h.id, at: band, durationMin: h.durationMin }))
+      setDrop((was) => (was && sameDrop(was.at, band) && was.copy === ev.ctrlKey ? was : { blockId: h.id, at: band, durationMin: h.durationMin, from: h.date, fromStart: h.startMin, copy: ev.ctrlKey, group: h.members != null }))
     }
     const up = (ev: globalThis.PointerEvent) => {
       if (ev.pointerId !== h.pointer) return
@@ -502,7 +544,7 @@ export function DayGrid({
         // A copy takes no anchored block (T1756): the places of the group change with Ctrl.
         placeGroup(h.plain, ev.ctrlKey)
         const band = shown(ev.ctrlKey)
-        if (band) setDrop((was) => (was && sameDrop(was.at, band) ? was : { blockId: h.id, at: band, durationMin: h.durationMin }))
+        if (band) setDrop((was) => (was && sameDrop(was.at, band) && was.copy === ev.ctrlKey ? was : { blockId: h.id, at: band, durationMin: h.durationMin, from: h.date, fromStart: h.startMin, copy: ev.ctrlKey, group: h.members != null }))
         return
       }
       // Esc only when pressed: letting it go (keyup, heard for Ctrl) changes nothing. A group's (T1771, as T1764 on the axis): also before the
@@ -586,9 +628,17 @@ export function DayGrid({
             waiting={pick?.dates.includes(d.date) ? pick : null}
             grab={(b) => ({ down: grab(b, d.date, i), consumed: () => muted.current, dragging: (flight === b.id || flightKeys.has(blockKey(d.date, b.id))) && !copying })}
             drop={drop && drop.at.index === i ? { ...drop.at, durationMin: drop.durationMin } : null}
+            // N19: only while the block is held (the drop lives on until the write is done – the day then has the change already) and only a drop that writes something.
+            trial={flight != null && drop && drop.at.index === i && !drop.group && !drop.at.denied && !drop.at.onto && !dropStays(drop.from, d.date, drop.fromStart, drop.at.startMin) ? { id: drop.blockId, from: drop.from, to: d.date, startMin: drop.at.startMin, copy: drop.copy } : null}
+            trialDays={rd.general.modules.energy ? trialDays : null}
             bands={bands.filter((x) => x.index === i)}
             tight={mode === 'week'}
             group={group}
+            rename={rename}
+            openWait={openWait}
+            reserveAction={reserveAction}
+            counted={allDays?.find((x) => x.date === d.date)?.blocks}
+            lifted={() => lift.current != null || flight != null}
           />
         ))}
         {pick && (
@@ -619,9 +669,15 @@ export function DayGrid({
           at={dayMenu.at}
           onClose={() => setDayMenu(null)}
           testId="week-day-menu"
-          items={[applyTemplateEntry(templates, apply.busy, (t) => void apply.start(t, [dayMenu.date]), 'week-day-menu-apply')]}
+          items={[
+            applyTemplateEntry(templates, apply.busy, (t) => void apply.start(t, [dayMenu.date]), 'week-day-menu-apply'),
+            { kind: 'separator' },
+            { label: 'Zapisz jako szablon…', onPick: () => setSaving({ kind: 'template', date: dayMenu.date, ids: null }), testId: 'week-day-menu-save-template' },
+            { label: 'Zapisz jako rutynę…', onPick: () => setSaving({ kind: 'routine', date: dayMenu.date, ids: null }), testId: 'week-day-menu-save-routine' }
+          ]}
         />
       )}
+      {saving && <SaveAsWindow open={saving} view="week" onClose={() => setSaving(null)} />}
       {apply.dialogs}
     </div>
   )
@@ -639,7 +695,7 @@ function ColumnHeading({ day, brightness, onContext }: { day: HorizonDay; bright
       type="button"
       onClick={() => openDay(day.date)}
       {...menuBind(onContext)}
-      title={`${WEEKDAY_FULL[index]} – otwórz plan dnia (prawy przycisk – szablon na ten dzień)`}
+      title={`${WEEKDAY_FULL[index]} – otwórz plan dnia (prawy przycisk – zastosuj szablon albo zapisz dzień jako szablon czy rutynę)`}
       data-testid={`week-day-${day.date}`}
       data-when={day.when}
       aria-current={today ? 'date' : undefined}
@@ -691,9 +747,16 @@ function DayColumn({
   waiting,
   grab,
   drop,
+  trial,
+  trialDays,
   bands,
   tight,
-  group
+  group,
+  rename,
+  openWait,
+  reserveAction,
+  lifted,
+  counted
 }: {
   day: HorizonDay
   index: number
@@ -711,17 +774,31 @@ function DayColumn({
   waiting: NewPick | null
   grab: (b: HorizonBlock) => BlockGrab
   drop: (BlockDrop & { durationMin: number }) | null
+  /** N19: the block held over this column as the energy on trial sees it – the caption stands under its band (none: a group, a day gone by, a drop onto a block, one that writes nothing). */
+  trial: WeekTrialDrop | null
+  /** N19: the grid's days counted for the energy on trial (the caption of a drop, the window of a tile's cost); null – the energy module is off: nothing is said of it. */
+  trialDays: WeekDays | null
   /** D531: where the other selected blocks of a group being dragged would land in this day. */
   bands: readonly GroupBand[]
   /** The cost on a tile without spaces („3·1·1·0” – the week, D501, D524). */
   tight: boolean
   /** The selection of many blocks (D527): the ring, Ctrl / Shift on a block, the menu. */
   group: WeekGroup
+  /** N9: the name of a block in place (the keys of its blocks are `blockKey(date, id)`). */
+  rename: TimelineRename
+  /** N9: the grid's one wait for a second click on a name. */
+  openWait: OpenWait
+  reserveAction?: (id: string, cause: ReserveCause, date: string) => ReactNode
+  /** The day's blocks before the filter of the calendars (`allDays`): a block of an unchecked calendar is still a cause – no visible tile has its ring then. Left out – `day.blocks`. */
+  counted?: readonly HorizonBlock[]
+  /** Whether any block of the grid is held (a drag, a copy with Ctrl): no tile opens its hint then. */
+  lifted?: () => boolean
 }) {
   const lanes = useMemo(() => laneLayout(day.blocks), [day.blocks])
   // D410: the attachments of each block (its own, the template's, the series') – 📎N on its tile.
   const attachments = useData((s) => s.attachments)
   const templates = useData((s) => s.templates)
+  const today = useData((s) => s.view?.today ?? '')
   const place = useMemo<BlockPlace>(() => dayPlace(day.date, day.templateId, templates, day.dayType), [day.date, day.templateId, templates, day.dayType])
   const attachCount = (b: HorizonBlock): number => (b.outsidePlan ? 0 : attachmentsOfBlock(attachments, { id: b.id, origin: b.named.origin ?? 'user', sourceId: b.named.sourceId ?? null }, place).length)
   const grid = useGridCreate({
@@ -740,6 +817,12 @@ function DayColumn({
   const shown = held ?? (waiting ? { startMin: waiting.startMin, endMin: waiting.startMin + waiting.durationMin } : null)
   // Not at every move of a drag: once a day's energy (T1293).
   const stripped = useMemo(() => hasEnergy(day.energy), [day.energy])
+  // N20: the block at whose time a pool first goes below the reserve – once a day's curve and blocks, not in the loop of the tiles; a block that is not on the curve (missed, parked, cancelled) is never one.
+  // D641: a missed block today's curve assumes ran by the plan is on it (its runs `supposed`).
+  const causes = useMemo(() => {
+    const onCurve = new Set((day.energy?.runs ?? []).filter((r) => r.supposed).map((r) => r.id))
+    return reserveCauses(day.energy, (counted ?? day.blocks).filter((b) => (b.state !== 'missed' || onCurve.has(b.id)) && b.state !== 'parked' && b.state !== 'cancelled'))
+  }, [day.energy, day.blocks, counted])
   return (
     <div
       className={cx('relative overflow-hidden rounded-sm border-x border-line', day.when === 'today' ? 'bg-panel' : 'bg-transparent')}
@@ -760,17 +843,30 @@ function DayColumn({
       <EnergyStrip date={day.date} track={day.energy} lo={lo} ppm={ppm} height={height} />
       <div className="absolute inset-y-0 right-0" style={{ left: stripped ? STRIP_WIDTH + 1 : 0 }} data-testid={`week-blocks-${day.date}`}>
         {lanes.map(({ item, lane, lanes: n }) => (
-          <BlockBox key={item.id} block={item} lo={lo} ppm={ppm} lane={lane} lanes={n} names={names} brightness={brightness} date={day.date} attach={attachCount(item)} grab={item.movable ? grab(item) : undefined} tight={tight} marked={group.isMarked(day.date, item.id)} onPick={(e) => group.mark(day.date, item.id, e)} onContext={(at) => group.context(day.date, item.id, at)} onCosts={(costs, ask) => saveTileCosts({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, costs, { ask })} />
+          <BlockBox key={item.id} block={item} reserve={causes.get(item.id)} reserveAction={reserveAction} lifted={lifted} lo={lo} ppm={ppm} lane={lane} lanes={n} names={names} brightness={brightness} date={day.date} attach={attachCount(item)} grab={item.movable ? grab(item) : undefined} tight={tight} marked={group.isMarked(day.date, item.id)} onPick={(e) => group.mark(day.date, item.id, e)} onContext={(at) => group.context(day.date, item.id, at)} rename={renameOf(rename, day.date, item.id)} openWait={openWait} trial={trialDays ? weekCostTrial(trialDays, day.date, item.id) : undefined} source={item.outsidePlan ? undefined : () => tileSource({ id: item.id, origin: item.named.origin ?? 'user', sourceId: item.named.sourceId ?? null, categoryId: item.categoryId, variantId: item.named.variantId, routine: item.named.routine }, day.date, today, { templates, routines: names.routines, rd: names.rd })} onCosts={(costs, ask) => saveTileCosts({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, costs, { ask })} onNoEnergy={(on, ask) => saveTileNoEnergy({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, on, { ask })} />
         ))}
         {/* The place a new or a dragged block would take – where the blocks stand, right of the strip (T1288). */}
         {shown && <RangeBand range={shown} lo={lo} ppm={ppm} testId={held ? 'week-range' : 'week-range-waiting'} />}
         {drop && <DropBand range={{ startMin: drop.startMin, endMin: drop.startMin + drop.durationMin }} lo={lo} ppm={ppm} denied={drop.denied} note={drop.onto?.text} />}
+        {drop && trialDays && <WeekTrial want={trial} days={trialDays} top={(drop.startMin + drop.durationMin - lo) * ppm + 2} />}
         {bands.map((x) => (
           <DropBand key={x.key} range={{ startMin: x.startMin, endMin: x.startMin + x.durationMin }} lo={lo} ppm={ppm} denied={false} testId="week-group-drop" of={x.key} />
         ))}
       </div>
     </div>
   )
+}
+
+/** N9: what a block's tile of the columns has of the name in place – `rename` of `useTileRename` for that one block; `info` null – its name cannot be changed. */
+export interface BlockRename {
+  info: RenameInfo | null
+  active: boolean
+  start: () => void
+  finish: (text: string | null) => void
+}
+function renameOf(r: TimelineRename, date: string, id: string): BlockRename {
+  const key = blockKey(date, id)
+  return { info: r.info(key), active: r.active === key, start: () => r.start(key), finish: (text) => r.finish(key, text) }
 }
 
 /** The place a block being dragged would take (D417): its hours; over a day gone by – refused, said in words. */
@@ -795,10 +891,15 @@ function DropBand({ range, lo, ppm, denied, note, testId = 'week-drop', of }: { 
 }
 
 /** A block on the axis: its colour as on the day's axis; not begun on a day gone by – dimmed; taken off – dimmed too. A click opens its day (D366). */
-export function BlockBox({ block: b, lo, ppm = WEEK_PPM, lane, lanes, names, brightness, date, attach, grab, tight = false, marked = false, onPick, onContext, onCosts }: { block: HorizonBlock; lo: number; ppm?: number; lane: number; lanes: number; names: Names; brightness: number; date: string; attach: number; grab?: BlockGrab; tight?: boolean; marked?: boolean; onPick?: (e: { ctrlKey: boolean; shiftKey: boolean }) => void; onContext?: (at: { x: number; y: number }) => void; onCosts?: (costs: Costs | null, ask: CostAsk) => void | Promise<SaveAnswer> }) {
+export function BlockBox({ block: b, reserve, reserveAction, lifted, lo, ppm = WEEK_PPM, lane, lanes, names, brightness, date, attach, grab, tight = false, marked = false, onPick, onContext, onCosts, onNoEnergy, rename, openWait, trial, source }: { block: HorizonBlock; reserve?: ReserveCause; reserveAction?: (id: string, cause: ReserveCause, date: string) => ReactNode; lifted?: () => boolean; lo: number; ppm?: number; lane: number; lanes: number; names: Names; brightness: number; date: string; attach: number; grab?: BlockGrab; tight?: boolean; marked?: boolean; onPick?: (e: { ctrlKey: boolean; shiftKey: boolean }) => void; onContext?: (at: { x: number; y: number }) => void; onCosts?: (costs: Costs | null, ask: CostAsk) => void | Promise<SaveAnswer>; onNoEnergy?: (on: boolean, ask: CostAsk) => void | Promise<SaveAnswer>; rename?: BlockRename; openWait?: OpenWait; trial?: CostTrial; source?: () => TileSource | undefined }) {
   const { top, height } = blockSpan(b, lo, ppm)
-  const color = blockColor(b.categoryId, names)
-  const dim = b.state === 'missed' || b.state === 'parked' || b.state === 'cancelled'
+  // N20: the hint of a block that is a cause (its ring is in the tile's style).
+  const reserveHint = useReserveHint(() => reserve != null)
+  // D386: a buffer of decompression in the sea green, with its cup.
+  const buffer = b.named.origin === 'decompress'
+  const color = buffer ? DECOMPRESS_COLOR : blockColor(b.categoryId, names)
+  // D644: a block assumed by its plan (today's column) is never dimmed – its dashed frame says it.
+  const dim = !b.supposed && (b.state === 'missed' || b.state === 'parked' || b.state === 'cancelled')
   const name = blockName(b.named, names)
   // D430: a block with its own name says its category beside its hours.
   const kind = blockKind(b.named, names)
@@ -807,11 +908,12 @@ export function BlockBox({ block: b, lo, ppm = WEEK_PPM, lane, lanes, names, bri
   // D501: the cost in the tile's bottom right; a low tile has it at the end of the name's row, one beside another shows it only while the pointer is over it.
   const costAt = !b.cost ? null : lanes > 1 ? 'hover' : height >= 30 ? 'corner' : 'row'
   // D526: a tile beside another has its label without spaces („1·1·1·1”) also in „3 dni”, so most of its top row still drags the block.
-  const costLabel = (className: string) => b.cost && <TileCost cost={b.cost} id={`week:${date}:${b.id}`} testId={`week-block-${date}-${b.id}-cost`} tight={tight || costAt === 'hover'} className={className} place={costAt ?? undefined} onChange={onCosts} />
-  const title = `${name} · ${logicalClock(b.startMin)}–${logicalClock(b.endMin)} · ${blockStateText(b.state, b.outsidePlan)}${b.background ? ' · w tle' : ''}${attach ? ` · ${attachBadgeTitle(attach)}` : ''}`
+  const costLabel = (className: string) => b.cost && <TileCost cost={b.cost} id={`week:${date}:${b.id}`} testId={`week-block-${date}-${b.id}-cost`} tight={tight || costAt === 'hover'} className={className} place={costAt ?? undefined} trial={trial} source={onCosts ? source : undefined} onNoEnergy={onCosts ? onNoEnergy : undefined} onChange={onCosts} />
+  const title = `${name} · ${logicalClock(b.startMin)}–${logicalClock(b.endMin)} · ${blockStateText(b.state, b.outsidePlan)}${b.supposed ? ` · ${SUPPOSED_TILE_TEXT}` : ''}${b.background ? ' · w tle' : ''}${attach ? ` · ${attachBadgeTitle(attach)}` : ''}`
   const nameContent = (
     <>
       {b.outsidePlan ? '+ ' : ''}
+      {buffer && <DecompressIcon className="mr-0.5 inline-block align-[-1px]" />}
       {name}
       {b.named.origin === 'series' && (
         <span className="ml-1 text-muted" title="Z serii" aria-label="z serii" data-testid="series-mark">
@@ -830,29 +932,68 @@ export function BlockBox({ block: b, lo, ppm = WEEK_PPM, lane, lanes, names, bri
       )}
     </>
   )
-  return (
+  // N9: a click on the name waits for a second one before the day opens (a double click renames – the first click would take you away); a click anywhere else, with
+  // Ctrl or Shift, or of the keyboard (no pointer) acts at once. The wait is the grid's one (`openWait`): any press or click on any tile ends it – a Ctrl / Shift click or a drag
+  // of another block too – and so do F2, Esc and another week; a block alone (tests) has a wait of its own.
+  const own = useOpenWait()
+  const wait = openWait ?? own
+  const key = blockKey(date, b.id)
+  const waiting = wait.waiting === key
+  // The field opens (F2): the wait ends – the day never opens afterwards.
+  const fieldOpen = rename?.active === true
+  useEffect(() => {
+    if (fieldOpen) wait.cancel()
+  }, [fieldOpen])
+  const open = () => {
+    wait.cancel()
+    // D462: the click selects the block – its day opens with it selected (as in „Agenda”); Del there removes it. A block outside the plan only opens the day.
+    if (b.outsidePlan) openDay(date)
+    else openPick({ page: 'today', day: date }, { kind: 'block', id: b.id, date })
+  }
+  const renamable = rename?.info != null
+  const menu = onContext ? menuBind(onContext) : undefined
+  const tile = (
     <button
       type="button"
       onClick={(e) => {
+        wait.cancel()
         if (grab?.consumed()) return
         // D527: Ctrl and Shift select the block – the day stays closed (the selection is of the columns).
         if (onPick && (e.ctrlKey || e.shiftKey)) return onPick(e)
-        // D462: the click selects the block – its day opens with it selected (as in „Agenda”); Del there removes it. A block outside the plan only opens the day.
-        if (b.outsidePlan) openDay(date)
-        else openPick({ page: 'today', day: date }, { kind: 'block', id: b.id, date })
+        if (renamable && e.detail > 0 && onTileName(e, e.currentTarget)) {
+          if (e.detail === 1) wait.begin(key, open)
+          return
+        }
+        open()
+      }}
+      onDoubleClick={(e) => {
+        if (!rename || !renamable || e.ctrlKey || e.shiftKey || !onTileName(e, e.currentTarget)) return
+        wait.cancel()
+        rename.start()
       }}
       // D528: the right button and the menu key – the menu of the selection (this block is put into it first).
-      {...(onContext ? menuBind(onContext) : {})}
-      onPointerDown={grab?.down}
+      {...(menu ? { onContextMenu: menu.onContextMenu } : {})}
+      // N20: the hint of a tile that is a cause (its pointer, focus and Tab) – the key handler of the menu goes on through it. Not while any block of the grid is held.
+      {...reserveTileProps(reserveHint, b.id, reserve, () => lifted?.() === true, menu?.onKeyDown)}
+      onPointerDown={(e) => {
+        wait.cancel()
+        if (reserve) reserveHint.hide(true)
+        grab?.down(e)
+      }}
       {...NO_GRID}
       title={title}
       data-testid={`week-block-${date}-${b.id}`}
       data-tile-id={b.id}
       data-tile-date={date}
       data-state={b.state}
+      data-decompress={buffer ? 'true' : undefined}
       data-outside={b.outsidePlan ? 'true' : undefined}
       data-marked={marked ? 'true' : undefined}
+      data-open-wait={waiting ? 'true' : undefined}
       data-movable={grab ? 'true' : undefined}
+      data-reserve-cause={reserve?.drops[0]?.pool}
+      data-supposed={b.supposed ? 'true' : undefined}
+      aria-description={b.supposed ? SUPPOSED_TILE_TEXT : undefined}
       className={cx('group absolute overflow-hidden rounded-[3px] border-l-[3px] px-1 text-left text-[11px] leading-tight', grab ? 'cursor-grab' : 'cursor-pointer', grab?.dragging && 'opacity-40', blockRinged(b.state) && 'ring-1 ring-lamp', marked && 'ring-2 ring-lamp', blockDashed(b.state) && 'border-dashed', b.state === 'cancelled' && 'line-through')}
       // Dimmed by its fill and edge, never its text (as on the day's axis, A8-05).
       style={{
@@ -861,16 +1002,24 @@ export function BlockBox({ block: b, lo, ppm = WEEK_PPM, lane, lanes, names, bri
         left: `calc(${(lane / lanes) * 100}% + 1px)`,
         width: `calc(${100 / lanes}% - 2px)`,
         background: dim ? blockFillDim(color, brightness) : blockFill(color, brightness),
-        borderLeftColor: dim ? blockEdgeDim(color) : color
+        borderLeftColor: dim ? blockEdgeDim(color) : color,
+        // D644: assumed by its plan – a dashed frame in its own colour, as the dashed strip of the energy (its left edge stays as it is).
+        ...(b.supposed ? { borderTop: `1px dashed ${color}`, borderRight: `1px dashed ${color}`, borderBottom: `1px dashed ${color}` } : {})
       }}
     >
+      {/* N20: the pool that first goes below the reserve in this block's time – a ring in its colour. */}
+      <ReserveRing cause={reserve} />
       {costAt === 'row' ? (
         <span className="flex items-baseline gap-1 pt-px text-fg">
-          <span className="min-w-0 flex-1 truncate">{nameContent}</span>
+          <span className="min-w-0 flex-1 truncate" data-tile-name="">
+            {nameContent}
+          </span>
           {costLabel('shrink-0')}
         </span>
       ) : (
-        <span className="block truncate pt-px text-fg">{nameContent}</span>
+        <span className="block truncate pt-px text-fg" data-tile-name="">
+          {nameContent}
+        </span>
       )}
       {height >= 30 && (
         <span className="num block truncate text-muted" style={costAt === 'corner' && b.cost ? { paddingRight: costRoom(tight, b.cost.costs) } : undefined} data-testid={`week-hours-${date}-${b.id}`}>
@@ -886,5 +1035,25 @@ export function BlockBox({ block: b, lo, ppm = WEEK_PPM, lane, lanes, names, bri
       {costAt === 'corner' && costLabel('absolute right-px bottom-px z-20')}
       {costAt === 'hover' && costLabel('absolute top-px right-px z-20 hidden group-hover:inline-block')}
     </button>
+  )
+  // N9: the name in place – a field over the tile's name row, in the tile's lane. Always a fragment: the tile's button is never mounted anew when the field comes or goes.
+  return (
+    <>
+      {tile}
+      {reserve && reserveHint.open?.key === b.id && (
+        <ReserveCauseHint id={b.id} cause={reserve} anchor={reserveHint.open.anchor} hint={reserveHint}>
+          {reserveAction?.(b.id, reserve, date)}
+        </ReserveCauseHint>
+      )}
+      {rename?.active && rename.info && (
+        <TileNameField
+          text={rename.info.text}
+          hint={rename.info.hint}
+          compact
+          style={{ top, height: Math.min(height, 22), left: `calc(${(lane / lanes) * 100}% + 1px)`, width: `calc(${100 / lanes}% - 2px)` }}
+          onDone={rename.finish}
+        />
+      )}
+    </>
   )
 }

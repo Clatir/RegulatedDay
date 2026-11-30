@@ -15,14 +15,15 @@ import type { PlanBlock } from '../model/plan'
 import { NO_ROUTINE_COSTS, type RoutineCosts } from '../model/routines'
 import { placeOf } from '../model/categories'
 import { settingsOn, type DayTypeParams, type RulesSettings, type SettingsChange } from '../model/settings'
+import { worseBoundary, worseFloorOf, type WorsePeriod } from '../model/worseDay'
 import { placeLogical } from '../time/day'
 import { addDays, weekday } from '../time/zone'
 import { activityOf, type Activity } from './activity'
-import { blockInfos, isBoundaryWork, plannedSpan, setsWorkEndBlock, type BlockInfo } from './blocks'
+import { blockInfos, isBoundaryWork, markRoutinesNoEnergy, plannedSpan, setsWorkEndBlock, type BlockInfo } from './blocks'
 import { EXPLAIN_END_RULES, explainMinutes, explainsOf, type Explain } from './explain'
 import { OPEN, compareOrder, foldFacts, isPassive, isRunning, orderOf, ranMinutes, sameClick, viewAt, workSince, type DayFacts, type EventOrder, type Segment } from './facts'
 import { forecast, type Forecast, type Placed } from './forecast'
-import { atOf, gridOf, idxOf, idxOfLogical, type Grid } from './grid'
+import { atOf, gridOf, idxCeilOf, idxOf, idxOfLogical, type Grid } from './grid'
 
 /** How far past the day's end a block that runs through 04:00 may still be followed (it belongs to the day it began). */
 const SPILL_MIN = 12 * 60
@@ -42,8 +43,15 @@ const F_FORECAST = 4096
 const F_EXPLAIN = 8192 // time to explain (answered or not): the energy does not change in it
 const F_TENT_REST = 16384 // time to explain after a work block without an answer: rest for the hard end and the pool (D262)
 const F_FREE_REST = 32768 // a break of 10–30 min inside the time to explain after a project: rest (D281)
+// A buffer of decompression (D386, T2452): a regeneration (F_REGEN) for everything but the minimum and the reward; for the gap of
+// 30 min between blocks no block (the gap is counted through it, its own minutes are no regeneration).
+const F_DECOMP = 65536
 /** The flags that tell whether the day went as its forecast said. */
-const SAME_MASK = 0xffff & ~F_FORECAST
+const SAME_MASK = (F_DECOMP * 2 - 1) & ~F_FORECAST
+/** The flags of a minute that hold more than a buffer of decompression (work, life, a project, a request, „Odcinam się”). */
+const F_NOT_ONLY_BUFFER = F_END | F_EXT | F_BUDGET | F_PROJECT | F_LIFE | F_REQUEST | F_DISC
+/** A minute of a buffer of decompression and nothing else that counts (T2452). */
+const onlyBuffer = (f: number): boolean => (f & F_DECOMP) !== 0 && (f & F_NOT_ONLY_BUFFER) === 0
 
 /** What a minute of regeneration is (DayState.rest): a regeneration block, „Odcinam się”, time without a block; 0 none. */
 export const REST_BLOCK = 1
@@ -62,8 +70,13 @@ export function settingsAtMinute(snapshot: DaySnapshot, facts: DayFacts, k: numb
 export interface DayContext {
   date: string
   snapshot: DaySnapshot
-  /** The plan: the snapshot with your edits (dayPlan). */
+  /** The plan: the snapshot with your edits (dayPlan) – and the buffers of decompression the day has (`planWithBuffers`, T2450). */
   plan: readonly PlanBlock[]
+  /**
+   * The plan of the day's file without the buffers of decompression (`dayPlan`; T2457) – only when the buffers changed the plan: an
+   * edit counts its change on it and lays the buffers again (`planWithBuffers`). None – `plan` is it.
+   */
+  basePlan?: readonly PlanBlock[]
   /** Today's wake time and tomorrow's (for the bedtime), logical minutes. */
   wakeMin: number
   nextWakeMin: number
@@ -81,12 +94,52 @@ export interface DayContext {
    * of a routine not begun costs its routine's before its variant's and category's; a begun one – what its start wrote. None – none.
    */
   routineCosts?: RoutineCosts
+  /** D648: the routines whose blocks not begun in the background count in no energy (`routinesNoEnergyOf`); none – none. */
+  routinesNoEnergy?: readonly string[]
   /**
    * Your dated settings' changes (rd.json; `dayContextOf` gives them from `PlanInputs.changes` only to a day that needs them): a change of the
    * day's settings an older version wrote without the body (`day.snapshot`, ≤ 1.26) takes the body from your settings at its instant (T1532).
    * None – from the day's snapshot.
    */
   changes?: readonly SettingsChange[]
+  /**
+   * „Gorszy dzień” (D570, D587; the periods of the mark of the day's file – `dayContextOf`, `worsePeriodsOf`): in the minutes from an
+   * acceptance's `at` to its „Cofnij” (`until`) the proposal of the boundary is earlier by `earlierMin`, never before the click rounded up
+   * to a whole minute and to 5 min (`worseBoundary`). None – none.
+   */
+  worseDays?: readonly WorsePeriod[]
+}
+
+/** A period of „Gorszy dzień” on the day's grid: its minutes [from, until), the boundary's floor and how much earlier. */
+interface WorseSpan {
+  from: number
+  until: number
+  floor: number
+  earlierMin: number
+}
+
+/** The periods of „Gorszy dzień” of a day's context on its grid (D587, T2543) – minutes of the clock, as `now` is (rounded). */
+function worseOf(g: Grid, list: DayContext['worseDays']): WorseSpan[] {
+  return (list ?? []).map((w) => ({
+    from: Math.max(0, idxOf(g, w.at)),
+    until: w.until == null ? Number.POSITIVE_INFINITY : idxOf(g, w.until),
+    floor: worseFloorOf(Math.max(0, idxCeilOf(g, w.at))),
+    earlierMin: w.earlierMin
+  }))
+}
+
+/** A proposal of the boundary at minute m on a worse day (the period in force then); outside one – as it is. */
+const worseAt = (spans: readonly WorseSpan[], p: number, m: number): number => {
+  const w = spans.find((x) => x.from <= m && m < x.until)
+  return w ? worseBoundary(p, w.earlierMin, w.floor) : p
+}
+
+/**
+ * A proposal of the boundary counted at another minute (`computeDay` at the day's start – „Wstałeś później?”) as the day has it at
+ * minute `m` of the grid: earlier when „Gorszy dzień” is in force then (D587, T2544).
+ */
+export function worseProposalAt(ctx: Pick<DayContext, 'date' | 'worseDays'>, p: number | null, m: number): number | null {
+  return p == null ? null : worseAt(worseOf(gridOf(ctx.date), ctx.worseDays), p, m)
 }
 
 /** The routines' costs of a day's context (none given – none). */
@@ -104,11 +157,17 @@ export const typicalOf =
  * the state's own forecast. The view, the buffer and the typical lengths are taken once, for every try.
  */
 export function shownForecaster(ctx: DayContext, state: DayState): (blocks: readonly BlockInfo[]) => Placed[] {
+  const whole = shownWholeForecaster(ctx, state)
+  return (blocks) => whole(blocks).placed
+}
+
+/** `shownForecaster` with the whole forecast (also the order of its chain – `Forecast.chainOrder`, D624). */
+export function shownWholeForecaster(ctx: DayContext, state: DayState): (blocks: readonly BlockInfo[]) => Forecast {
   const m = state.now
   const view = viewAt(state.facts, m + 1)
   const { transitionBufferMin } = settingsAtMinute(ctx.snapshot, state.facts, m + 1).settings
   const typicalMin = typicalOf(ctx)
-  return (blocks) => forecast({ blocks, view, m, mode: 'typical', transitionBufferMin, typicalMin }).placed
+  return (blocks) => forecast({ blocks, view, m, mode: 'typical', transitionBufferMin, typicalMin })
 }
 
 /** `shownForecaster` for one set of blocks. */
@@ -148,7 +207,8 @@ export interface DayState {
   dayType: string
   wake: number
   firstWorkStart: number | null
-  boundary: { proposal: number | null; approved: number | null; approvedAt: number | null; auto: boolean; max: number }
+  /** `worseMin` – on a worse day (D587) how much earlier the proposal is now than it would be (absent – not earlier). */
+  boundary: { proposal: number | null; approved: number | null; approvedAt: number | null; auto: boolean; max: number; worseMin?: number }
   ends: WorkEnd[]
   firstEnd: number | null
   /** The end of work now in force (null while work is open); in a day without work: the wake time. */
@@ -212,6 +272,8 @@ interface Ctx {
   asWritten: boolean
   /** A third of the minimum of regeneration in force at each minute (the limit before the end of work, D208, D218). */
   regenThird: Uint16Array
+  /** „Gorszy dzień” (D587): its periods on the grid (`worseOf`). */
+  worse: readonly WorseSpan[]
 }
 
 /** The planned end of a started block: fixed ones end at their window (as the timer ends them), others after their length and pauses. */
@@ -260,7 +322,7 @@ function blockFlags(b: BlockInfo, asProject: boolean): number {
     return F_BLOCK | F_BUDGET | F_END | (b.lectureOrCommute ? 0 : F_EXT)
   }
   if (b.isProject) return F_BLOCK | F_PROJECT
-  if (b.isRegen) return F_BLOCK | F_REGEN
+  if (b.isRegen) return F_BLOCK | F_REGEN | (b.decompress ? F_DECOMP : 0)
   return F_BLOCK | F_LIFE
 }
 
@@ -276,7 +338,7 @@ interface Span {
  * counts only while nothing runs in the foreground (D191, D202: rest begun during a session is rest; another block
  * begun during it counts once, as that block); other work in the background breaks a regeneration block.
  */
-function paint(flags: Uint16Array, from: number, to: number, spans: readonly Span[], projects: ReadonlySet<string>, extra = 0): void {
+function paint(flags: Uint32Array, from: number, to: number, spans: readonly Span[], projects: ReadonlySet<string>, extra = 0): void {
   const fg = new Uint8Array(Math.max(0, to - from))
   for (const s of spans) {
     if (s.bg) continue
@@ -331,7 +393,7 @@ function actualSpans(c: Ctx, facts: DayFacts, until: number): Span[] {
 }
 
 /** Requests and „Odcinam się” of the facts, cut at `until`. */
-function paintRequests(c: Ctx, flags: Uint16Array, facts: DayFacts, until: number): void {
+function paintRequests(c: Ctx, flags: Uint32Array, facts: DayFacts, until: number): void {
   for (const r of facts.requests) {
     const to = Math.min(r.to === OPEN ? until : r.to, until, c.cap)
     for (let k = Math.max(0, r.from); k < to; k++) flags[k]! |= F_REQUEST | F_BLOCK
@@ -348,7 +410,7 @@ function paintRequests(c: Ctx, flags: Uint16Array, facts: DayFacts, until: numbe
  * run („praca”, „projekt”, up to „… do”) or as time without a block („odpoczynek”); the energy never changes in it.
  * Breaks of 10–30 min inside it after a project are rest (D281).
  */
-function paintExplain(c: Ctx, arr: Uint16Array, plain: Uint16Array, x: Explain, now: number, answered: boolean): void {
+function paintExplain(c: Ctx, arr: Uint32Array, plain: Uint32Array, x: Explain, now: number, answered: boolean): void {
   const to = Math.min(x.to, now, c.cap)
   const info = c.byId.get(x.block)
   const a = answered ? x.answer : null
@@ -364,12 +426,12 @@ function paintExplain(c: Ctx, arr: Uint16Array, plain: Uint16Array, x: Explain, 
 }
 
 /** Every time to explain, with the answers given before `answeredBefore` (index). */
-function paintExplains(c: Ctx, arr: Uint16Array, plain: Uint16Array, list: readonly Explain[], now: number, answeredBefore: number): void {
+function paintExplains(c: Ctx, arr: Uint32Array, plain: Uint32Array, list: readonly Explain[], now: number, answeredBefore: number): void {
   for (const x of list) paintExplain(c, arr, plain, x, now, x.answer != null && x.answer.at < answeredBefore)
 }
 
 /** Minutes confirmed in advance, while a work block runs in them. */
-function paintUpfront(c: Ctx, flags: Uint16Array, facts: DayFacts, spans: readonly Span[], from: number, to: number): void {
+function paintUpfront(c: Ctx, flags: Uint32Array, facts: DayFacts, spans: readonly Span[], from: number, to: number): void {
   for (const b of c.blocks) {
     if (!b.isWork) continue
     const wins = confirmWindows(c, b, facts)
@@ -409,7 +471,7 @@ function expiredWaitEnd(c: Ctx, view: DayFacts, m: number): number | null {
 }
 
 /** Maximal stretches of minutes with `flag` set, within [0, until). */
-function stretches(flags: Uint16Array, flag: number, until: number): Array<{ from: number; to: number }> {
+function stretches(flags: Uint32Array, flag: number, until: number): Array<{ from: number; to: number }> {
   const out: Array<{ from: number; to: number }> = []
   let start = -1
   for (let k = 0; k <= until; k++) {
@@ -435,7 +497,7 @@ function stretches(flags: Uint16Array, flag: number, until: number): Array<{ fro
  * block starting at m, not yet in the view (whether it counts as a project is being decided); `boundaryAt`: the boundary
  * approved at an instant (OPEN: none).
  */
-function workEnds(c: Ctx, view: DayFacts, flags: Uint16Array, m: number, fcWindow: Forecast, projects: ReadonlySet<string>, starting: string | null = null, boundaryAt: (t: number) => number = writtenBoundary(view)): WorkEnd[] {
+function workEnds(c: Ctx, view: DayFacts, flags: Uint32Array, m: number, fcWindow: Forecast, projects: ReadonlySet<string>, starting: string | null = null, boundaryAt: (t: number) => number = writtenBoundary(view)): WorkEnd[] {
   const isWorkHere = (id: string) => setsWorkEndBlock(c.byId.get(id), projects)
   const runningWork = c.blocks.some((b) => {
     const f = view.blocks.get(b.id)
@@ -561,6 +623,8 @@ export function computeDay(ctx: DayContext): DayState {
   const snapshot = ctx.snapshot
   const settingsAt = (k: number) => settingsAtMinute(snapshot, facts, k)
   const blocks = blockInfos(g, ctx.plan, facts, snapshot.settings, routineCostsIn(ctx), (k) => settingsAt(k).dayType)
+  // D648: the routines counted in no energy while not begun in the background (the energy reads it; the day's time does not).
+  markRoutinesNoEnergy(blocks, ctx.routinesNoEnergy, facts)
   const byId = new Map(blocks.map((b) => [b.id, b]))
   const c: Ctx = {
     g,
@@ -579,7 +643,8 @@ export function computeDay(ctx: DayContext): DayState {
     }),
     events,
     asWritten: ctx.asWritten === true,
-    regenThird: new Uint16Array(cap)
+    regenThird: new Uint16Array(cap),
+    worse: worseOf(g, ctx.worseDays)
   }
   // The minimum in force at k: the one a change of type fixed (as `required` reads it), else its settings' (T514).
   // It changes only in the minute after a snapshot.
@@ -594,9 +659,9 @@ export function computeDay(ctx: DayContext): DayState {
   // The actual flags of the past, with the blocks counted as projects (D195) decided at their start.
   const projects = new Set<string>()
   for (const b of blocks) if (b.isWork && b.afterWorkMark) projects.add(b.id)
-  let actual = new Uint16Array(cap)
+  let actual = new Uint32Array(cap)
   const paintActual = () => {
-    actual = new Uint16Array(cap)
+    actual = new Uint32Array(cap)
     const spans = actualSpans(c, facts, now)
     paint(actual, 0, now, spans, projects)
     paintRequests(c, actual, facts, now)
@@ -642,7 +707,7 @@ export function computeDay(ctx: DayContext): DayState {
     let changed = false
     for (const { id, at, view, fc } of startViews) {
       if (projects.has(id)) continue
-      const before = new Uint16Array(actual)
+      const before = new Uint32Array(actual)
       for (let k = at; k < cap; k++) before[k] = 0
       if (workEnds(c, view, before, at, fc, projects, id).length) {
         projects.add(id)
@@ -691,7 +756,7 @@ export function computeDay(ctx: DayContext): DayState {
     return max
   }
   /** The end of the last work block, by the window forecast and the past (index). */
-  const lastWorkEnd = (m: number, flags: Uint16Array, fc: Forecast): number | null => {
+  const lastWorkEnd = (m: number, flags: Uint32Array, fc: Forecast): number | null => {
     let last: number | null = null
     for (let k = 0; k < m; k++) if (flags[k]! & F_END) last = k + 1
     for (const p of fc.placed) {
@@ -700,13 +765,20 @@ export function computeDay(ctx: DayContext): DayState {
     }
     return last
   }
-  const proposalAt = (m: number, view: DayFacts, flags: Uint16Array, fcW: Forecast): number | null => {
+  /** How much earlier the proposal is now (D587 – the boundary's card says it): set by the count of minute `now`. */
+  let worseNow = 0
+  const proposalAt = (m: number, view: DayFacts, flags: Uint32Array, fcW: Forecast): number | null => {
     // Waiting blocks that expired unstarted keep their place in the proposal (they do not change the boundary).
     const worked = lastWorkEnd(m, flags, fcW)
     const waited = expiredWaitEnd(c, view, m)
     const end = worked == null ? waited : waited == null ? worked : Math.max(worked, waited)
     if (end == null) return null
-    return Math.min(maxAt(m, view, fcW), end + settingsAt(m).settings.boundaryBufferMin)
+    const p = Math.min(maxAt(m, view, fcW), end + settingsAt(m).settings.boundaryBufferMin)
+    // „Gorszy dzień” (D587): in its period earlier – never before its click (a minute before it, or after its „Cofnij”, keeps its own).
+    if (!c.worse.length) return p
+    const shifted = worseAt(c.worse, p, m)
+    if (m === now) worseNow = p - shifted
+    return shifted
   }
   // The approval: the last one written (not undone after it), else on its own at the start of the first work block (D490,
   // T1149): a minute whose work is only a block away from the computer the app began by itself (a commute while you slept)
@@ -809,7 +881,7 @@ export function computeDay(ctx: DayContext): DayState {
   const hadInput = (k: number): boolean => !activity || !activity.idle.some((i) => i.from <= atOf(g, k) && i.to >= atOf(g, k + 1))
 
   // State of the day at the start of minute m (what the leader would have shown then).
-  const evaluate = (m: number, bedtimeShift: number, simulateShifts: boolean, inclusive = false, flags: Uint16Array = actual) =>
+  const evaluate = (m: number, bedtimeShift: number, simulateShifts: boolean, inclusive = false, flags: Uint32Array = actual) =>
     evaluateAt(
       c,
       m,
@@ -946,7 +1018,10 @@ export function computeDay(ctx: DayContext): DayState {
     }
   }
 
+  worseNow = 0
   const fin = evaluate(now, shift, true, true)
+  // The proposal of now as `fin` counted it: how much earlier it is on a worse day (0 – not at all).
+  const worseMin = fin.proposal == null ? 0 : worseNow
   let explainMin = 0
   for (const x of explains) if (!x.answer) explainMin += explainMinutes(x, now)
   let budget = 0
@@ -973,7 +1048,7 @@ export function computeDay(ctx: DayContext): DayState {
     dayType,
     wake: c.wake,
     firstWorkStart,
-    boundary: { proposal: fin.proposal, approved: fin.approved?.boundary ?? null, approvedAt: fin.approved?.at ?? null, auto: fin.approved?.auto ?? false, max: fin.max },
+    boundary: { proposal: fin.proposal, approved: fin.approved?.boundary ?? null, approvedAt: fin.approved?.at ?? null, auto: fin.approved?.auto ?? false, max: fin.max, ...(worseMin > 0 ? { worseMin } : {}) },
     ends: fin.ends,
     firstEnd: fin.ends[0]?.at ?? (fin.noWork ? c.wake : null),
     workEnd: fin.workEnd,
@@ -1048,7 +1123,7 @@ function recordedSegments(c: Ctx, facts: DayFacts): (k: number) => Segment | nul
 
 interface EvalDeps {
   approvedAt: (m: number) => { boundary: number; at: number; auto: boolean } | null
-  proposalAt: (m: number, view: DayFacts, flags: Uint16Array, fcW: Forecast) => number | null
+  proposalAt: (m: number, view: DayFacts, flags: Uint32Array, fcW: Forecast) => number | null
   maxAt: (m: number, view: DayFacts, fc: Forecast) => number
   baseBedtime: (m: number) => number
   shiftLimit: (m: number) => number
@@ -1082,7 +1157,7 @@ interface Evaluation {
   budgetMin: number
   forecastBudgetMin: number
   /** The minutes as evaluated: the past before m, the forecast from m. */
-  flags: Uint16Array
+  flags: Uint32Array
   /** Regeneration per minute (REST_*). */
   rest: Uint8Array
   rewardRest: Uint8Array
@@ -1092,7 +1167,7 @@ interface Evaluation {
  * The day at the start of minute m: the past before m with the forecast from m. `inclusive`: with the events of minute m
  * itself (the state shown now, right after a click).
  */
-function evaluateAt(c: Ctx, m: number, now: number, actual: Uint16Array, projects: ReadonlySet<string>, d: EvalDeps, inclusive = false): Evaluation {
+function evaluateAt(c: Ctx, m: number, now: number, actual: Uint32Array, projects: ReadonlySet<string>, d: EvalDeps, inclusive = false): Evaluation {
   const { g, cap } = c
   const { settings, params } = c.settingsAt(inclusive ? m + 1 : m)
   const view = viewAt(c.facts, inclusive ? m + 1 : m)
@@ -1100,7 +1175,7 @@ function evaluateAt(c: Ctx, m: number, now: number, actual: Uint16Array, project
   const fcT = forecast({ blocks: c.blocks, view, m, mode: 'typical', transitionBufferMin: settings.transitionBufferMin, typicalMin: c.typical })
 
   // The combined minutes: the past as it happened, the forecast from m.
-  const flags = new Uint16Array(cap)
+  const flags = new Uint32Array(cap)
   flags.set(actual.subarray(0, Math.min(m, now)))
   const spans: Span[] = fcT.placed.map((p) => ({ block: p.block, from: Math.max(p.from, m), to: Math.min(p.to, cap), bg: p.bg }))
   // In the forecast a block of „po końcu pracy jak projekt” is work unless it has the mark „po pracy” (D209) – the marked
@@ -1170,20 +1245,22 @@ function evaluateAt(c: Ctx, m: number, now: number, actual: Uint16Array, project
   {
     let k = 0
     let seenBlock = false
+    // A buffer of decompression (T2452) is time without a block for the gap of 30 min, its own minutes no regeneration.
+    const free = (f: number) => !(f & (F_BLOCK | F_DISC)) || onlyBuffer(f)
     while (k < cap) {
       const f = flags[k]!
-      if (f & F_BLOCK || f & F_DISC) {
+      if (!free(f)) {
         if (f & F_BLOCK) seenBlock = true
-        if (!(f & F_REQUEST) && (f & F_DISC || f & F_REGEN)) regen[k] = f & F_DISC ? REST_DISCONNECT : REST_BLOCK
+        if (!(f & F_REQUEST) && (f & F_DISC || f & F_REGEN) && !(f & F_DECOMP)) regen[k] = f & F_DISC ? REST_DISCONNECT : REST_BLOCK
         k++
         continue
       }
       // A stretch of time without a block.
       let z = k
-      while (z < cap && !(flags[z]! & (F_BLOCK | F_DISC))) z++
+      while (z < cap && free(flags[z]!)) z++
       const between = seenBlock && z < cap
       for (let j = k; j < z; j++) {
-        if (j < c.wake) continue
+        if (j < c.wake || flags[j]! & F_DECOMP) continue
         if (after[j] || (between && z - k >= 30) || flags[j]! & F_FREE_REST) regen[j] = REST_FREE
       }
       k = z
@@ -1199,7 +1276,9 @@ function evaluateAt(c: Ctx, m: number, now: number, actual: Uint16Array, project
     const he = r.hardEndAt != null ? idxOf(g, r.hardEndAt) : null
     for (let k = r.from; k < to; k++) {
       const f = flags[k]!
-      const broke = (f & F_DISC) !== 0 || (r.from > 0 && (flags[r.from - 1]! & F_REGEN) !== 0 && !(f & (F_END | F_PROJECT)))
+      // A buffer of decompression broken is no regeneration broken (T2452: it counts to no minimum).
+      const before = r.from > 0 ? flags[r.from - 1]! : 0
+      const broke = (f & F_DISC) !== 0 || ((before & F_REGEN) !== 0 && !(before & F_DECOMP) && !(f & (F_END | F_PROJECT)))
       const wouldRest = after[k] === 1 && !(f & (F_END | F_PROJECT | F_LIFE))
       if (broke || (he != null && k >= he && wouldRest)) {
         justified++

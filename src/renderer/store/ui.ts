@@ -4,10 +4,12 @@
  */
 import { create } from 'zustand'
 import { classify, historyKey } from '@shared/data/paths'
+import type { ShortNight } from '@shared/engine/shortNight'
 import type { Answer } from '@shared/model/events'
 import type { PlanBlock } from '@shared/model/plan'
 import type { SearchKind, SearchRecord } from '@shared/search'
 import { commitActiveField } from '../lib/commit'
+import { registerUndo, UNDO_DONE, UNDO_KEPT, undoRunning } from '../lib/undoStack'
 
 export type Page = 'today' | 'calendar' | 'week' | 'stats' | 'requests' | 'templates' | 'routines' | 'room' | 'history' | 'settings'
 
@@ -33,11 +35,27 @@ export const NO_MEMORY: ViewMemory = { week: null, anchor: null, agenda: null, m
 /** What Enter in the search (Ctrl K) selects on the screen it opens (T653): taken once by that screen; kind command: do it there. */
 export type SearchPick = { kind: Exclude<SearchKind, 'screen'> } & Pick<SearchRecord, 'id' | 'date' | 'parent'>
 
+/**
+ * The button of a message. „Cofnij” is a change of the window's stack (N23, `lib/undoStack`): the message registers it (`run` – the place's
+ * undo; `redo` – it writes only edits of the window's queue, so it can be done again), unless `undoId` says which change of the stack it is
+ * already (the stack's own message „Ponowiono: … · Cofnij”).
+ */
+export interface ToastAction {
+  label: string
+  run: () => unknown
+  redo?: boolean
+  undoId?: number
+  /** The change of the stack the button acts on („Ponów”, „Ponowiono · Cofnij”): off while a step runs (`useUndoOff`). */
+  stack?: number
+}
+
 export interface Toast {
   id: number
   text: string
   kind: 'info' | 'error' | 'success'
-  action?: { label: string; run: () => void }
+  action?: ToastAction
+  /** The change of the window's stack its „Cofnij” is (the button runs it by the stack – `runUndo`). */
+  undoId?: number
   /** How long it stays (ms); 0 – until it is closed (an error, UX18). */
   ms: number
 }
@@ -57,8 +75,16 @@ interface UiState {
   goalsClosed: string | null
   /** The day whose first check-in „Pomiń” skipped here (B5, D563): until the day changes – it does not come back with a change of screen. */
   checkinSkipped: string | null
-  /** The check-in's answers not saved yet, with their day (B5, D563): they survive another screen; another day starts clean, a save clears them. */
-  checkinAnswers: { date: string; answers: Answer[] } | null
+  /**
+   * The check-in's answers not saved yet, with their day (B5, D563): they survive another screen; another day starts clean, a save clears them.
+   * Null at a question you have not answered (D571: the form shows its answer beforehand there – „tak” after a short night).
+   */
+  checkinAnswers: { date: string; answers: ReadonlyArray<Answer | null> } | null
+  /**
+   * The check-in of the day saved here, as it was saved (T2526): the form stays so – a fold of the card or another screen and back
+   * too – until the day has its check-in (`checkinAt`), and a second „Zapisz” writes nothing.
+   */
+  checkinSaved: { date: string; answers: readonly Answer[]; hint: ShortNight | null } | null
   /** The day whose morning list of days not closed „Pomiń” hid here (B5, D563): until the day changes. */
   unclosedSkipped: string | null
   /** The new block not saved yet, with its day (D461: saved at its first committed field or when you leave it; Esc throws it away while untouched – `touched`: a field or a step changed, T1080) – it also survives going to another screen when the exchange for it is not answered (spec „Szkice”, A6-17). */
@@ -71,7 +97,7 @@ interface UiState {
   memory: ViewMemory
 }
 
-export const useUi = create<UiState>(() => ({ page: 'today', toasts: [], day: null, focus: null, movedLater: null, sideBClosed: null, goalsClosed: null, checkinSkipped: null, checkinAnswers: null, unclosedSkipped: null, blockDraft: null, pick: null, from: null, memory: NO_MEMORY }))
+export const useUi = create<UiState>(() => ({ page: 'today', toasts: [], day: null, focus: null, movedLater: null, sideBClosed: null, goalsClosed: null, checkinSkipped: null, checkinAnswers: null, checkinSaved: null, unclosedSkipped: null, blockDraft: null, pick: null, from: null, memory: NO_MEMORY }))
 
 export function closeSideB(date: string): void {
   useUi.setState({ sideBClosed: date })
@@ -87,9 +113,15 @@ export function skipCheckin(date: string): void {
 }
 
 /** The check-in's answers of `date` as they stand (null: nothing to keep – a save, or the draft of another day is replaced at the first answer). */
-export function setCheckinAnswers(date: string, answers: Answer[] | null): void {
+export function setCheckinAnswers(date: string, answers: ReadonlyArray<Answer | null> | null): void {
   if (answers) useUi.setState({ checkinAnswers: { date, answers } })
   else if (useUi.getState().checkinAnswers?.date === date) useUi.setState({ checkinAnswers: null })
+}
+
+/** The check-in of `date` saved, as saved (null: the day has its check-in now – the form is gone, or comes clean if it ever comes back). */
+export function setCheckinSaved(date: string, saved: { answers: readonly Answer[]; hint: ShortNight | null } | null): void {
+  if (saved) useUi.setState({ checkinSaved: { date, ...saved } })
+  else if (useUi.getState().checkinSaved?.date === date) useUi.setState({ checkinSaved: null })
 }
 
 /** „Pomiń” of the morning list of days not closed, on `date` – the logical day it is today (B5, D563). */
@@ -260,13 +292,16 @@ export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, act
   timers.delete(id)
   if (same) useUi.setState((s) => ({ toasts: s.toasts.map((t) => (t.id === id ? { ...t, ms: time } : t)) }))
   else {
+    // An error with „Cofnij” (an undo that could not read a file – „Spróbuj za chwilę”) is the change of the step that shows it, never a new one –
+    // also outside a step (T2820, T2847): its button runs the change the stack keeps, or nothing.
+    const undoId = action?.label === 'Cofnij' ? (action.undoId ?? (kind === 'error' ? (undoRunning() ?? undefined) : undoOf(id, text, action))) : undefined
     const all = [...useUi.getState().toasts]
     for (let out = all.findIndex(droppable); all.length >= TOASTS_MAX && out >= 0; out = all.findIndex(droppable)) {
       const [gone] = all.splice(out, 1)
       clearTimeout(timers.get(gone!.id))
       timers.delete(gone!.id)
     }
-    useUi.setState({ toasts: [...all, { id, text, kind, ms: time, action }] })
+    useUi.setState({ toasts: [...all, { id, text, kind, ms: time, action, ...(undoId != null ? { undoId } : {}) }] })
   }
   if (!keeps)
     timers.set(
@@ -276,13 +311,33 @@ export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, act
   return id
 }
 
+/**
+ * The change of the message `id` on the window's stack (N23): its undo – what a click did before the stack: the message goes, the place's
+ * undo runs (its promise waited for; `UNDO_KEPT` – not taken back, the change stays; `UNDO_DONE` – taken back by writes of its own; any other
+ * answer is the place's own).
+ */
+function undoOf(id: number, text: string, action: ToastAction): number {
+  return registerUndo({
+    text,
+    redo: action.redo,
+    undo: async () => {
+      closeToast(id)
+      const answer = await action.run()
+      return answer === UNDO_KEPT || answer === UNDO_DONE ? answer : undefined
+    }
+  })
+}
+
 /** The refusal of a field (D347): an error that goes by itself – the same words stand under the field until it is put right. */
 export const refusalToast = (text: string, ms: number): number => toast(text, 'error', ms, undefined, true)
 
 /** How long a deletion can be undone (spec „Usuwanie”). */
 export const UNDO_MS = 10_000
 
-/** A deletion done: its message with „Cofnij” for 10 s. */
-export function undoToast(text: string, undo: () => void): number {
-  return toast(text, 'info', UNDO_MS, { label: 'Cofnij', run: undo })
+/**
+ * A deletion done: its message with „Cofnij” for 10 s – and the change on the window's stack (Ctrl+Z, N23). `redo` – its undo writes only edits
+ * of the window's queue, started at once (or returns its promise): once taken back, Ctrl+Y can do it again.
+ */
+export function undoToast(text: string, undo: () => unknown, opts: { redo?: boolean } = {}): number {
+  return toast(text, 'info', UNDO_MS, { label: 'Cofnij', run: undo, ...(opts.redo ? { redo: true } : {}) })
 }

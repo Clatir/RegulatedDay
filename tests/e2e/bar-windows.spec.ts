@@ -10,9 +10,11 @@
  * window, the bar staying where it lay in the order. The bar's „↗” clicked for real brings the main window to the foreground
  * with one click (D564 P12), its „+ Skrzynka” the window „Do skrzynki” on top with the focus (P15) – the bar stays under the
  * other windows. Hidden by its „×” and shown again by the settings (P16), it lies under them too. The row of a block of work stands in
- * one line at 100% and 125% (C4, P17 – with a shot of the bar), and a real „Dalej” with its „Cofnij” (P18) opens no window.
+ * one line at 100% and 125% (C4, P17 – with a shot of the bar), and a real „Dalej” with its „Cofnij” (P18) opens no window, nor do the
+ * real clicks of „⋯”, „Koszt ▸” and its [+] (D585) – the cost unfolds inside the bar, which stays under the other windows; a chain at the
+ * computer (N1, D620) – its line „Dalej: … · Cofnij” and a real „Cofnij” – opens none either.
  */
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication } from '@playwright/test'
@@ -51,6 +53,42 @@ function desktopIndex(list: TopWindow[], barHwnd: string): number {
   const overlaps = (x: TopWindow['rect']) => x[0] < r && l < x[2] && x[1] < b && t < x[3]
   const shows = (w: TopWindow) => w.visible && !w.cloaked && w.rect[2] > w.rect[0] && w.rect[3] > w.rect[1]
   return list.findIndex((w) => w.hwnd !== barHwnd && (w.cls === 'Progman' || (w.cls === 'WorkerW' && (w.defView || (shows(w) && overlaps(w.rect))))))
+}
+
+/**
+ * This computer leads and is settled (its presence says so): the leader's tasks – the automatic actions – wait for a settled computer,
+ * at least 3 min after the start and at most 10 min (spec „Kilka komputerów”, `Settle`); the presence is written within 15 s of it.
+ */
+async function leaderSettled(dataDir: string): Promise<void> {
+  const settled = () => {
+    try {
+      const dir = join(dataDir, '.presence')
+      return readdirSync(dir).some((name) => {
+        const p = JSON.parse(readFileSync(join(dir, name), 'utf8')) as { computer?: unknown; seenLeader?: unknown; settled?: unknown }
+        return p.settled === true && typeof p.computer === 'string' && p.seenLeader === p.computer
+      })
+    } catch {
+      return false
+    }
+  }
+  await expect.poll(settled, { message: 'komputer nie ustalił się jako prowadzący', timeout: 11 * 60_000, intervals: [5_000] }).toBe(true)
+}
+
+/** The day's events of the kinds of input, observation, blocks and questions from every computer's log (what a failure shows). */
+function dayTrail(dataDir: string, day: string): string {
+  try {
+    const dir = join(dataDir, 'log', day.slice(0, 4), day)
+    const kinds = /^(gap|observe|block|question|day\.create)/
+    return readdirSync(dir)
+      .flatMap((name) => readFileSync(join(dir, name), 'utf8').split(/\r?\n/))
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((e) => typeof e.k === 'string' && kinds.test(e.k))
+      .map((e) => `${e.k} ${JSON.stringify({ at: e.at, from: e.from, to: e.to, block: e.block, gap: e.gap, rule: e.autoRule ?? e.rule, question: e.question })}`)
+      .join('\n')
+  } catch (e) {
+    return `(log dnia nieczytelny: ${String(e)})`
+  }
 }
 
 const logOf = (userData: string, name: 'main' | 'helper') => {
@@ -631,6 +669,144 @@ test('„Dalej” i „Cofnij” paska pulpitu prawdziwym kliknięciem: linia �
       click(...undo)
       await expect.poll(() => main.evaluate(async () => (await window.rd.widget()).block?.name ?? null), { timeout: 5_000 }).toBe('Inne obowiązki')
       await expect(page.locator('[data-testid^="bar-line-clickUndo:next:"]')).toHaveCount(0)
+      expect(pidWindows(bar.pid)).toEqual(before)
+      const orderAfter = topWindows()
+      expect(movedAcross(orderBefore, orderAfter, bar.hwnd)).toEqual([])
+      expect(zIndex(orderAfter, bar.hwnd)).toBeLessThan(desktopIndex(orderAfter, bar.hwnd))
+    })
+  } finally {
+    await app.close()
+  }
+})
+
+/**
+ * „Koszt ▸” of the desktop bar (D585, N12) clicked for real: „⋯”, „Koszt ▸” and [+] of the head – the unfolded cost stays inside the bar
+ * (no new window, nothing takes the focus), the bar under the window that overlaps it and right above the desktop (D229); the click is a
+ * `block.cost` – the view's cost of the head one more.
+ */
+test('„Koszt ▸” paska pulpitu prawdziwym kliknięciem: rozwinięcie w pasku, [+] zapisuje koszt od teraz – bez nowego okna, pasek dalej pod oknami (D585)', async () => {
+  test.setTimeout(120_000)
+  // The cost of a block of a day gone by is never changed (T2509): not in the last 20 min of the logical day (its end at 04:00).
+  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 20, 'doba logiczna kończy się o 04:00 – blok byłby z dnia minionego')
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-bar-cost-real-'))
+  seedAwake(dataDir, [])
+  const { app, page: main, userData } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await expect.poll(async () => (await barInfo(app)).visible, { timeout: 30_000 }).toBe(true)
+      await expect.poll(() => main.evaluate(async () => (await window.rd.widget()).day), { timeout: 30_000 }).not.toBeNull()
+      await main.evaluate(() => window.rd.timer({ a: 'startNew', block: 'e2e-cost', categoryId: 'inne', durationMin: 60 }))
+      const head = () => main.evaluate(async () => (await window.rd.widget()).cost?.costs.head ?? null)
+      await expect.poll(head, { timeout: 30_000 }).toBe(1)
+      const page = await viewPage(app, 'bar')
+      await expect(page.getByTestId('bar-group-more')).toBeVisible({ timeout: 30_000 })
+      await settledBarBounds(app)
+      const bar = await barInfo(app)
+      const covers = uncover(bar.hwnd)
+      const before = pidWindows(bar.pid)
+      const orderBefore = topWindows()
+      const more = await barPoint(app, 'bar-group-more')
+      await expect.poll(() => windowsAt([more]), { message: `„⋯” zasłonięte (${covers.join(', ') || 'nic nie zminimalizowano'})`, timeout: 10_000 }).toEqual([bar.hwnd])
+      click(...more)
+      await expect(page.getByTestId('bar-group-cost')).toBeVisible({ timeout: 5_000 })
+      // The bar grew by the unfold: its new place first, then each real click.
+      await settledBarBounds(app)
+      const open = await barPoint(app, 'bar-group-cost')
+      await expect.poll(() => windowsAt([open]), { timeout: 5_000 }).toEqual([bar.hwnd])
+      click(...open)
+      await expect(page.getByTestId('bar-cost-title')).toHaveText('Koszt od teraz: Inne obowiązki', { timeout: 5_000 })
+      await settledBarBounds(app)
+      const plus = await barPoint(app, 'bar-cost-head-plus')
+      await expect.poll(() => windowsAt([plus]), { timeout: 5_000 }).toEqual([bar.hwnd])
+      click(...plus)
+      await expect.poll(head, { timeout: 10_000 }).toBe(2)
+      await expect(page.getByTestId('bar-cost-head-value')).toHaveText('2')
+      expect(pidWindows(bar.pid)).toEqual(before)
+      const orderAfter = topWindows()
+      expect(movedAcross(orderBefore, orderAfter, bar.hwnd)).toEqual([])
+      expect(zIndex(orderAfter, bar.hwnd)).toBeLessThan(desktopIndex(orderAfter, bar.hwnd))
+      // A window over the unfolded bar lies above it (the bar never comes up over it).
+      const cover = await windowOverBar(app, 'RD-CI-okno-koszt', true)
+      await expect
+        .poll(() => {
+          const l = topWindows()
+          return zIndex(l, cover) < zIndex(l, bar.hwnd) && zIndex(l, bar.hwnd) < desktopIndex(l, bar.hwnd)
+        }, { timeout: 10_000 })
+        .toBe(true)
+    })
+  } finally {
+    await app.close()
+  }
+})
+
+/**
+ * „Bloki przy komputerze jednym ciągiem” (N1, D620): a block at the computer reaching its end while the real cursor moved over the bar
+ * (SendInput – input in the last 2 min, no click) ends there and the next one begins by itself; the desktop bar says „Dalej: <nazwa> ·
+ * Cofnij” for 10 s, and its „Cofnij” clicked for real brings the first block back – no new window, the bar still under the other windows
+ * (D229). Only the leader writes the chain, once settled (at least 3 min after the start): the block begins after that.
+ */
+test('ciąg przy komputerze na pasku pulpitu: „Dalej: Raport · Cofnij” o końcu bloku, prawdziwe „Cofnij” przywraca blok – bez nowego okna, pasek dalej pod oknami (N1, D620)', async () => {
+  // The settling first (3–10 min), then the block of one minute and its chain.
+  test.setTimeout(15 * 60_000)
+  // A whole minute (T2979): a day's file with a fractional `startMin` has no such block – the plan was empty, the block begun now the
+  // day's last work („Dalej?” with „Koniec pracy”), no next one to chain to (rounds 2–5 of PR #113).
+  const nowMin = Math.floor(logicalMinuteOf(logicalToday(), Date.now()))
+  test.skip(nowMin > 28 * 60 - 100, 'blok pracy godzinę później nie mieści się już w dobie logicznej (koniec o 04:00)')
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-desk-chain-'))
+  // The next block at the computer by its own hour 5 min from now – about when the block begun once settled ends; one due earlier (a
+  // longer settling) begins by the chain as well (a project – no cost after the boundary); work an hour later, so the block begun is no
+  // last work block (its „Dalej?” would have „Koniec pracy”).
+  const { today } = seedAwake(
+    dataDir,
+    [
+      { id: 'e2e-next', categoryId: 'projekty', name: 'Raport', startMin: nowMin + 5, durationMin: 30, fixed: false, origin: 'user' },
+      { id: 'e2e-later', categoryId: 'inne', startMin: nowMin + 60, durationMin: 30, fixed: false, origin: 'user' }
+    ],
+    { deskChain: true }
+  )
+  const { app, page: main, userData } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await expect.poll(async () => (await barInfo(app)).visible, { timeout: 30_000 }).toBe(true)
+      await expect.poll(() => main.evaluate(async () => (await window.rd.widget()).day), { timeout: 30_000 }).not.toBeNull()
+      // The leader settled (a block ending sooner has its chain's minute over before anyone writes it – „Dalej?” as before, T2863).
+      await leaderSettled(dataDir)
+      // A block of one minute begun now: its end comes within the test.
+      await main.evaluate(() => window.rd.timer({ a: 'startNew', block: 'e2e-chain', categoryId: 'inne', durationMin: 1 }))
+      const page = await viewPage(app, 'bar')
+      await expect(page.getByTestId('bar-next')).toBeVisible({ timeout: 30_000 })
+      // The plan as seeded: „Dalej” begins „Raport” (T2979 – a block the day's file did not have left nothing to chain to).
+      await expect.poll(() => main.evaluate(async () => (await window.rd.widget()).buttons.nextName ?? null), { timeout: 10_000 }).toBe('Raport')
+      await settledBarBounds(app)
+      const bar = await barInfo(app)
+      const covers = uncover(bar.hwnd)
+      const next = await barPoint(app, 'bar-next')
+      await expect.poll(() => windowsAt([next]), { message: `pasek zasłonięty (${covers.join(', ') || 'nic nie zminimalizowano'})`, timeout: 10_000 }).toEqual([bar.hwnd])
+      // Input: the real cursor over the bar, no click (the CI runner has no other input – idle 2 min would be „bezczynny”).
+      hover([next, [next[0] + 12, next[1]]], 200)
+      // The app reads input from the system's idle time (GetLastInputInfo, T464): the cursor moved for real counts there (round 5 of PR #113:
+      // 0 s – T2979); more would leave the chain without input, so the test says it here.
+      const idleAfter = await app.evaluate(({ powerMonitor }) => powerMonitor.getSystemIdleTime())
+      expect(idleAfter, 'bezczynność systemu po SendInput – wejście niepoliczone').toBeLessThan(5)
+      const before = pidWindows(bar.pid)
+      const orderBefore = topWindows()
+      const line = page.locator('[data-testid^="bar-line-deskChain:"]')
+      await expect(line)
+        .toContainText('Dalej: Raport', { timeout: 90_000 })
+        .catch((e: unknown) => {
+          if (e instanceof Error) e.message += `\n--- bezczynność po SendInput: ${idleAfter} s; log dnia ---\n${dayTrail(dataDir, today)}`
+          throw e
+        })
+      await expect.poll(() => main.evaluate(async () => (await window.rd.widget()).block?.name ?? null), { timeout: 5_000 }).toBe('Raport')
+      // The bar grew by the line: its new place first, then the real click on „Cofnij” (within its 10 s).
+      await settledBarBounds(app)
+      const undo = await barPoint(app, 'bar-act-deskChain-undo')
+      await expect.poll(() => windowsAt([undo]), { timeout: 5_000 }).toEqual([bar.hwnd])
+      click(...undo)
+      await expect.poll(() => main.evaluate(async () => (await window.rd.widget()).block?.name ?? null), { timeout: 5_000 }).toBe('Inne obowiązki')
+      await expect(line).toHaveCount(0)
+      // „Raport” never began: the next is it again, not begun.
+      await expect.poll(() => main.evaluate(async () => (await window.rd.widget()).buttons.nextName ?? null), { timeout: 5_000 }).toBe('Raport')
       expect(pidWindows(bar.pid)).toEqual(before)
       const orderAfter = topWindows()
       expect(movedAcross(orderBefore, orderAfter, bar.hwnd)).toEqual([])

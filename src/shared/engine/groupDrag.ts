@@ -17,7 +17,8 @@ import type { BlockFact } from './facts'
 import { axisStartsOf, followsMoving, groupPush, judgeGroup, patchedPlan, pushedPlan, shiftedDay, shiftPatches, withPushedStarts, type GroupDay, type GroupSkip } from './groupEdit'
 import { groupRootOf } from './parallel'
 import { moveGroup, moveSource, moveTarget, stayRuleOf, type StayRule } from './planEdit'
-import { axisMoves, withBlock, type PushedBlock } from './pushApart'
+import { drawnMoves, withBlock, type PushedBlock } from './pushApart'
+import { assumedDrawn } from './energy'
 
 /** A block of the selection: its day and its id. */
 export interface DragKey {
@@ -131,8 +132,9 @@ export function judgeDrag(days: ReadonlyMap<string, GroupDay>, keys: readonly Dr
     const stay = (s: GroupSkip) => out.stayed.push({ date, id: s.id, why: stayWhy(day, s, today) })
     // Each block by the rule of its drag: its start plus the minutes within the logical day.
     const own = judgeGroup(day, ids, { k: 'shift', minutes: delta.minutes }, today)
-    // Where the axis shows each block – one lookup of the day for all of them (the preview counts this at every step of the drag).
-    const starts = axisStartsOf(day, ids, today)
+    // Where the axis shows each block – one lookup of the day for all of them (the preview counts this at every step of the drag); an assumed one where
+    // its tile stands (D642).
+    const starts = axisStartsOf(day, ids, today, true)
     const startOf = (id: string) => starts.get(id)! + delta.minutes
     let take = own.take
     let along = own.along
@@ -392,6 +394,8 @@ export interface DragPreview {
   moved: Map<string, DragSpan>
   pushed: Map<string, DragSpan>
   copies: Map<string, DragSpan>
+  /** The day's plan after the drop (a day's preview – `dragPreview`; a template's has none): what the energy on trial counts (N19, `trialEnergy.ts`). */
+  plan?: readonly PlanBlock[]
 }
 
 /** The id a copy of block `id` has in a preview (one rule for every preview: never a block's own id, never written). */
@@ -419,15 +423,16 @@ export function dragPreview(day: GroupDay, ids: readonly string[], minutes: numb
     plan = pushedPlan(c.plan, c.pushed)
   } else {
     // As `shiftedDay` counts it: each from where the axis shows it, the pushed by `groupPush` (a day gone by pushes nothing).
-    const starts = axisStartsOf(day, take, today)
+    const starts = axisStartsOf(day, take, today, true)
     const after = patchedPlan(day.ctx.plan, shiftPatches(day.ctx.plan, take, minutes, (id) => starts.get(id) ?? null))
     plan = pushedPlan(after, date >= today ? groupPush(day, after, new Set(take)) : [])
   }
-  const shown = axisMoves(day.ctx, day.state, plan, o.axis)
+  // As the axis will draw the day (D642: today's assumed blocks at their plan's place – the ghosts under the pointer).
+  const shown = drawnMoves(day.ctx, day.state, plan, o.axis, assumedDrawn(day, today))
   const taken = new Set(take)
   const anchored = new Set(judged.along.map((a) => a.id))
   const map = new Map(plan.map((b) => [b.id, b]))
-  const out: DragPreview = { moved: new Map(), pushed: new Map(), copies: new Map() }
+  const out: DragPreview = { moved: new Map(), pushed: new Map(), copies: new Map(), plan }
   for (const [id, span] of shown) {
     if (copies.has(id)) out.copies.set(copies.get(id)!, span)
     else if (!o.copy && (taken.has(id) || anchored.has(id) || followsMoving(map, id, taken))) out.moved.set(id, span)

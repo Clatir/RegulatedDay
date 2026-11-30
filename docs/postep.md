@@ -60,10 +60,13 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 
 14. **1.37.0 – koszt na godzinę −100…100 (D568, T2440, T2441):** wydane 23.11 (PR #112, `main` dedfae2, `v1.37.0` 03:00 UTC); wpis, przeglądy r1–r3 i uwagi na później – `docs/archiwum/postep-1.31-1.36.md`; odbiór KZ1.1–KZ1.2 w `docs/odbior.md`.
 
-15. **Ciąg N – lżejsza obsługa, 1.38.0 (D569–D573, T2450–T2899):** zlecenie użytkownika 23.11 (N1–N24 z analizy idei, bez importu kalendarza), użytkownik nieobecny > 12 h – rekomendacje bez pytania (D573).
-    Plan, strumienie, numery i rytm – `docs/plan.md` „Ciąg N”. Gałąź `claude/ciag-n` (od `main` 167b5a8); sześć sesji-strumieni (≤ 4 zadania na sesję, T2851) w drzewach `.claude/worktrees/n-a1`, `n-a2`, `n-b1`, `n-b2`, `n-c`, `n-d`
-    (gałęzie `claude/n-<x>`); stan każdego strumienia – `docs/ciag-n/<X>.md` (tam czytaj po wznowieniu strumienia). Koordynator (sesja planu)
-    – koniec: `version` 1.38.0, `CHANGELOG.md`, rejestry, odbiór, PR z pełnym CI, wydanie, lokalny Setup.exe w Downloads.
+15. **Ciąg N – lżejsza obsługa, 1.38.0 (D569–D639, T2450–T2899):** wszystkie 24 zadania (N1–N24) scalone do `claude/ciag-n` przez 6 strumieni (N16 przejęte przez A1 od D);
+    `package.json` 1.38.0. Następny krok: PR `claude/1.38.0` → `main` z pełnym CI (T2852 – czerwone testy wracają do właściciela, lista w `docs/ciag-n/CI.md`),
+    lokalny instalator w Pobranych, po scaleniu sprawdzić wydanie `v1.38.0`. Decyzje D580–D639 przyjęte bez pytania (D573) – do przeglądu przez Ciebie; T koordynatora T2880–T2884.
+    „Uwagi na później” i pytanie produktowe (napis kosztu niskiego kafelka w oknie ~860 px przykrywa środek, D501) – `docs/odbior.md` („Uwagi na później (ciąg N)”).
+    Stan strumieni – `docs/ciag-n/<X>.md`; szczegóły przebiegu – `docs/archiwum/postep-1.31-1.36.md` (sekcja „Ciąg N”).
+    1.38.1 (D640–D654, `docs/ciag-n/1.38.1.md`): ostateczny instalator w Pobranych 29.11 22:42 (`1fbb7d7d`); PR #113 (1.38.0) zastąpiony jednym PR z `claude/1.38.1` (wydanie 1.38.1 obejmuje 1.38.0);
+    następny krok – ten PR z pełnym CI. Trwa 1.38.2 (D655–D663) na `claude/1.38.2`.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

@@ -13,8 +13,9 @@ import { countLabel } from '../format'
 import type { PlanBlock } from '../model/plan'
 import { PLAN_MAX } from '../model/plan'
 import { logicalMinuteOf } from '../time/day'
-import { blockInfos, ownHourBlock, plannedSpan, type BlockInfo } from './blocks'
+import { blockInfos, markRoutinesNoEnergy, ownHourBlock, plannedSpan, type BlockInfo } from './blocks'
 import { routineCostsIn, settingsAtMinute, shownForecaster, type DayContext, type DayState } from './day'
+import { supposedOf } from './energy'
 import type { DayFacts } from './facts'
 import type { Placed } from './forecast'
 import { atOf, idxOfLogical, logicalSpan, type Grid } from './grid'
@@ -40,6 +41,11 @@ export type PushHold = (b: BlockInfo, startMin: number) => number
 export interface PushOptions {
   /** Where the block stands on the axis after the change when that is not its planned start (its bottom edge). */
   atMin?: number
+  /**
+   * The blocks after the block put, when the change says which (N17, T2465 – the rest of the day, `restOf`: its own rule of „after”, also a
+   * 25-hour day's doubled hour and a day to come by its plan) instead of those shown from its place; still only the ones that may be pushed.
+   */
+  only?: ReadonlySet<string>
   hold?: PushHold
   /** The rounds ran out before nothing moved (the result is still what the day shows with the starts written). */
   onUnsettled?: () => void
@@ -113,8 +119,9 @@ export function pushApart(ctx: DayContext, state: DayState, plan: readonly PlanB
   // what comes after its group when it is not „w tle” by its kind (the forecast lets the group hold the foreground to its end).
   if (!x || x.start == null || x.bg) return []
   const at = opts.atMin != null ? idxOfLogical(g, opts.atMin) : x.start
+  const isAfter = (b: BlockInfo) => (opts.only ? opts.only.has(b.id) : before.get(b.id)!.from >= at)
   // The block's own group stays where the block joined it (D492): only what comes after the group makes room.
-  const following = after.filter((b) => b.id !== id && b.id !== x.alongside && !opts.placed?.has(b.id) && pushable(b, state.facts) && before.has(b.id) && before.get(b.id)!.from >= at)
+  const following = after.filter((b) => b.id !== id && b.id !== x.alongside && !opts.placed?.has(b.id) && pushable(b, state.facts) && before.has(b.id) && isAfter(b))
   if (!following.length) return []
   const forecastOf = shownForecaster(ctx, state)
   const lm = (idx: number) => logicalMinuteOf(g.date, atOf(g, idx))
@@ -272,6 +279,32 @@ export function axisMoves(ctx: DayContext, state: DayState, plan: readonly PlanB
   for (const [id, s] of spans(plan)) {
     const was = now.get(id)
     if (!was || was.start !== s.start || was.end !== s.end) out.set(id, logicalSpan(g, s.start, s.end))
+  }
+  return out
+}
+
+/**
+ * `axisMoves` as the axis draws the day (D642): today, with the plan's assumed blocks drawn at their plan's place (`drawn` – `assumedDrawn`), a block the
+ * drawing assumes after the change (`supposedOf` on the forecast of `plan`) at its plan's place, before the change as now – each block whose drawn
+ * place changes. Without `drawn` (another day, the module off) – `axisMoves` itself.
+ */
+export function drawnMoves(ctx: DayContext, state: DayState, plan: readonly PlanBlock[], axis: 'forecast' | 'plan', drawn: boolean): Map<string, { startMin: number; endMin: number }> {
+  if (axis !== 'forecast' || !drawn) return axisMoves(ctx, state, plan, axis)
+  const g = state.grid
+  const typeAt = (k: number) => settingsAtMinute(ctx.snapshot, state.facts, k).dayType
+  const blocks = blockInfos(g, plan, state.facts, ctx.snapshot.settings, routineCostsIn(ctx), typeAt)
+  markRoutinesNoEnergy(blocks, ctx.routinesNoEnergy, state.facts)
+  const forecast = shownForecaster(ctx, state)(blocks)
+  const placesOf = (s: DayState) => {
+    const out = new Map(s.forecast.map((p) => [p.block.id, logicalSpan(g, p.from, p.to)]))
+    for (const [id, x] of supposedOf(s)) out.set(id, logicalSpan(g, x.from, x.to))
+    return out
+  }
+  const was = placesOf(state)
+  const out = new Map<string, { startMin: number; endMin: number }>()
+  for (const [id, s] of placesOf({ ...state, blocks, forecast })) {
+    const w = was.get(id)
+    if (!w || w.startMin !== s.startMin || w.endMin !== s.endMin) out.set(id, s)
   }
   return out
 }

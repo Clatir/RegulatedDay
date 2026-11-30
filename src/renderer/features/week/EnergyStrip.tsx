@@ -4,19 +4,41 @@
  * (`stripRuns`, T1281); the blocks stand right of it, nothing lies under them. A day to come is counted from the check-in
  * assumed for it (all pools 100 at 04:00, D422), and so is today before its own check-in (none yet, skipped – T2430) – its strip is
  * fainter, with the caption „przyjęte”. The pointer over the strip
- * shows the hour and the four values („10:30 · głowa 71 · emocje 66 · bodźce 41 · ciało 58”).
+ * shows the hour and the four values („10:30 · głowa 71 · emocje 66 · bodźce 41 · ciało 58”). Today's part that stands on blocks of the plan not
+ * begun (D641, `track.supposed`) is fainter and dashed (`data-supposed`), its hover „ · zakładane”.
  */
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { EnergyTrack } from '@shared/engine/energyTrack'
-import { ASSUMED_CAPTION, ASSUMED_FACTOR, ENERGY_SCALE, hoverText, nearestSample, POOL_COLOR, POOL_LETTER, POOL_NAME, POOLS, STRIP_STATE_NAME, stripRuns, WATCH_ABOVE_RESERVE, type StripState } from '../plan/energyDraw'
+import {
+  ASSUMED_CAPTION,
+  ASSUMED_FACTOR,
+  ENERGY_SCALE,
+  hoverText,
+  nearestSample,
+  POOL_COLOR,
+  POOL_LETTER,
+  POOL_NAME,
+  POOLS,
+  STRIP_OPACITY,
+  STRIP_STATE_NAME,
+  stripRuns,
+  SUPPOSED_DASH,
+  SUPPOSED_FACTOR,
+  SUPPOSED_LEGEND,
+  supposedAt,
+  supposedLabel,
+  supposedRuns,
+  WATCH_ABOVE_RESERVE,
+  type StripState
+} from '../plan/energyDraw'
 import { axisY } from './weekLayout'
 
 export { ASSUMED_CAPTION, ASSUMED_FACTOR }
 /** The strip's width; the blocks of the column start one pixel right of it (D500: nothing under them). */
 export const STRIP_WIDTH = 5
-/** The opacity of each shade (dobrze faint, poniżej rezerwy full); counted from the assumed check-in – `ASSUMED_FACTOR` of it. */
-export const STRIP_OPACITY: Record<StripState, number> = { ok: 0.3, watch: 0.65, low: 1 }
+/** The opacity of each shade – `plan/energyDraw.ts` (shared with the dot of the month, N21). */
+export { STRIP_OPACITY }
 const STATES: readonly StripState[] = ['ok', 'watch', 'low']
 /** The room the hover takes beside the strip (its words are about 230 px); past the window's right edge it stands left. */
 export const HOVER_ROOM = 260
@@ -42,7 +64,8 @@ export function hoverPlace(strip: { left: number; right: number }, y: number, wi
 const placeOf = (strip: DOMRect, at: number, lo: number, ppm: number): Place => hoverPlace(strip, strip.top + axisY(at, lo, ppm), document.documentElement.clientWidth)
 
 export function EnergyStrip({ date, track, lo, ppm, height }: { date: string; track: EnergyTrack | null; lo: number; ppm: number; height: number }) {
-  const runs = useMemo(() => stripRuns(track), [track])
+  // D641: cut where today's assumed part begins and ends.
+  const runs = useMemo(() => supposedRuns(stripRuns(track), track?.supposed), [track])
   // No runs – nothing is drawn (the strip and the lanes read one span, T1286, T1290).
   const drawn = track != null && runs.length > 0
   const hitRef = useRef<HTMLDivElement>(null)
@@ -86,25 +109,36 @@ export function EnergyStrip({ date, track, lo, ppm, height }: { date: string; tr
           width={STRIP_WIDTH}
           height={height}
           role="img"
-          aria-label={`Energia (${ENERGY_SCALE}) – najsłabsza pula${assumed ? ` – ${ASSUMED_CAPTION}` : ''}`}
+          aria-label={`Energia (${ENERGY_SCALE}) – najsłabsza pula${assumed ? ` – ${ASSUMED_CAPTION}` : ''}${track.supposed?.length ? `; ${supposedLabel(track)}` : ''}`}
           data-testid={`week-energy-${date}`}
           data-assumed={assumed ? 'true' : undefined}
         >
-          {runs.map((r) => (
-            <rect
-              key={r.from}
-              x={0}
-              width={STRIP_WIDTH}
-              y={axisY(r.from, lo, ppm)}
-              height={Math.max(0, (r.to - r.from) * ppm)}
-              fill={POOL_COLOR[r.pool]}
-              opacity={STRIP_OPACITY[r.state] * (assumed ? ASSUMED_FACTOR : 1)}
-              data-pool={r.pool}
-              data-state={r.state}
-              data-from={r.from}
-              data-to={r.to}
-            />
-          ))}
+          {runs.map((r) => {
+            const opacity = STRIP_OPACITY[r.state] * (assumed ? ASSUMED_FACTOR : 1)
+            const top = axisY(r.from, lo, ppm)
+            const h = Math.max(0, (r.to - r.from) * ppm)
+            return (
+              <g key={r.from}>
+                <rect
+                  x={0}
+                  width={STRIP_WIDTH}
+                  y={top}
+                  height={h}
+                  fill={POOL_COLOR[r.pool]}
+                  opacity={r.supposed ? opacity * SUPPOSED_FACTOR : opacity}
+                  data-pool={r.pool}
+                  data-state={r.state}
+                  data-from={r.from}
+                  data-to={r.to}
+                  data-supposed={r.supposed ? 'true' : undefined}
+                />
+                {/* D641: the assumed part dashed – dashes as faint as the run under them (together never darker than a run of the log). */}
+                {r.supposed && (
+                  <line x1={STRIP_WIDTH / 2} x2={STRIP_WIDTH / 2} y1={top} y2={top + h} stroke={POOL_COLOR[r.pool]} strokeWidth={STRIP_WIDTH} strokeDasharray={SUPPOSED_DASH} opacity={opacity * SUPPOSED_FACTOR} data-testid="week-energy-supposed-dash" />
+                )}
+              </g>
+            )
+          })}
         </svg>
       </div>
       {/* Out of the column (it clips what leaves it, T1287): on the page, at the strip's sample. */}
@@ -115,7 +149,7 @@ export function EnergyStrip({ date, track, lo, ppm, height }: { date: string; tr
             style={hover.place}
             data-testid={`week-energy-hover-${date}`}
           >
-            {hoverText(sample.at, sample)}
+            {hoverText(sample.at, sample, supposedAt(track, sample.at))}
           </div>,
           document.body
         )}
@@ -145,6 +179,11 @@ export function EnergyStripLegend() {
           {s === 'watch' ? `${STRIP_STATE_NAME[s]} (mniej niż ${WATCH_ABOVE_RESERVE} nad rezerwą)` : STRIP_STATE_NAME[s]}
         </span>
       ))}
+      {/* D641: today's part counted from blocks of the plan not begun. */}
+      <span className="inline-flex items-center gap-1" data-testid="week-energy-legend-supposed">
+        <span className="inline-block h-2.5 w-0 border-l-[3px] border-dashed" style={{ borderColor: POOL_COLOR.head }} />
+        {SUPPOSED_LEGEND}
+      </span>
     </div>
   )
 }

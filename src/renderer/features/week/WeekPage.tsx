@@ -4,7 +4,7 @@
  * the blocks as planned, on days gone by as it was (`DayGrid`). A click on the heading of a day or on a block opens its plan, as
  * in the calendar (D295); a click on an empty place of a column (or a drag over it) opens the small window of a new block
  * there (D366); a block that may be moved is dragged to another hour or day (D417). The arrows move by a week; the goals shown
- * are the month of the week (`goalsMonthOfWeek`).
+ * are the month of the week (`goalsMonthOfWeek`); „Skopiuj tydzień do…” copies the week shown to the same days of other weeks (N16, `WeekCopyFlow`).
  *
  * The heading of the page switches the view (SNT1, T936; remembered by this computer): „Tydzień”, „3 dni” (D417 – yesterday,
  * today and tomorrow in a larger scale, the arrows move by a day) and „Agenda” (D418 – seven days from today as a list).
@@ -12,14 +12,16 @@
  * all-day events of the checked calendars only (`useVisibleDays` for the days' blocks, `useVisibleAllDayIn` for the events and their
  * count – it also keeps the event Ctrl K opened, `revealedId`, D427).
  */
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { agendaOf } from '@shared/engine/calendarViews'
 import { eventsOn } from '@shared/model/allDay'
+import { settingsOn } from '@shared/model/settings'
 import { threeDays, agendaDates, type DaysView } from '@shared/engine/week'
 import { weekStart } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { useData } from '../../store/data'
 import { useDaysView, useWeekView } from '../../store/horizon'
+import { useDeleteSelected } from '../../lib/deleteKey'
 import { usePeriodKeys } from '../../lib/periodKeys'
 import { setMemory, takeFoundPick, useUi } from '../../store/ui'
 import { pendingCard } from '../allday/allDayView'
@@ -30,14 +32,19 @@ import { AgendaView } from './AgendaView'
 import { DayGrid } from './DayGrid'
 import { EnergyStripLegend } from './EnergyStrip'
 import { hasEnergy } from '../plan/energyDraw'
+import type { Names } from '../plan/blockView'
 import { GoalsPanel } from './GoalsPanel'
 import { THREE_DAYS_PPM, goalsMonthOfWeek } from './weekLayout'
 import { weekTitle } from './weekText'
+import { inAgenda, useWeekGroup } from './weekSelect'
 import { WeekPushLine } from './WeekPushLine'
 import { GroupLine } from '../../components/GroupLine'
 import { WeekCasesPanel } from './WeekCasesPanel'
+import { WeekCopyButton } from './WeekCopyFlow'
 import { casesOpen, lastWeekMode, rememberCasesOpen, rememberWeekMode, shiftDay, threeDaysTitle, WEEK_MODES, type WeekMode } from './weekViews'
 import { agendaTitle, AGENDA_STEP } from './weekPeriod'
+import { RegenHereDayHint } from '../today/RegenHere'
+import type { ReserveCause } from '@shared/engine/reserveCause'
 
 export function WeekPage() {
   const today = useData((s) => s.view?.today ?? '')
@@ -121,6 +128,8 @@ export function WeekPage() {
             <button type="button" className="btn" disabled={week === thisWeek} onClick={() => setWeek(thisWeek)} data-testid="week-today">
               Ten tydzień
             </button>
+            {/* N16 (D634): the week shown copied to the same days of other weeks. */}
+            <WeekCopyButton week={week} today={today} />
           </>
         )}
         {mode === '3days' && (
@@ -183,6 +192,12 @@ export function WeekPage() {
   )
 }
 
+/**
+ * N3 in N20's hint of a column's tile (T2963): today's proposal „Wstaw regenerację tutaj” – the day counted when the hint opens; a day to come
+ * or gone by – nothing (`RegenHereDayHint`).
+ */
+const regenDayAction = (id: string, cause: ReserveCause, date: string) => <RegenHereDayHint date={date} id={id} cause={cause} />
+
 /** „Tydzień”: the month's goals, then the seven columns. */
 function WeekBody({ week, today, openCard, onCardOpened, opened, onPicking }: { week: string; today: string; openCard: string | null; onCardOpened: () => void; opened: MutableRefObject<string | null>; onPicking: (open: boolean) => void }) {
   const { view, failed } = useWeekView(week)
@@ -197,7 +212,7 @@ function WeekBody({ week, today, openCard, onCardOpened, opened, onPicking }: { 
         <>
           {/* Some column shows the strip of energy (D500) – the legend of its shades stands over the columns. */}
           {view.days.some((d) => hasEnergy(d.energy)) && <EnergyStripLegend />}
-          <DayGrid key={view.days[0]?.date} days={seen.days} from={view.from} to={view.to} openCard={openCard} onCardOpened={onCardOpened} opened={opened} onPicking={onPicking} allDays={view.days} />
+          <DayGrid key={view.days[0]?.date} days={seen.days} from={view.from} to={view.to} openCard={openCard} onCardOpened={onCardOpened} opened={opened} onPicking={onPicking} allDays={view.days} reserveAction={regenDayAction} />
         </>
       ) : (
         <span className="text-[12.5px] text-muted" data-testid="week-loading">
@@ -229,7 +244,7 @@ function ThreeDaysBody({ middle, opened, onPicking }: { middle: string; opened: 
         <>
           {/* Some column shows the strip of energy (D500) – the legend of its shades stands over the columns. */}
           {view.days.some((d) => hasEnergy(d.energy)) && <EnergyStripLegend />}
-          <DayGrid key={view.days[0]?.date} days={seen.days} from={view.from} to={view.to} ppm={THREE_DAYS_PPM} mode="3days" openCard={null} onCardOpened={() => undefined} opened={opened} onPicking={onPicking} allDays={view.days} />
+          <DayGrid key={view.days[0]?.date} days={seen.days} from={view.from} to={view.to} ppm={THREE_DAYS_PPM} mode="3days" openCard={null} onCardOpened={() => undefined} opened={opened} onPicking={onPicking} allDays={view.days} reserveAction={regenDayAction} />
         </>
       ) : (
         <span className="text-[12.5px] text-muted" data-testid="three-loading">
@@ -260,11 +275,30 @@ function AgendaBody({ from, today, opened }: { from: string; today: string; open
     for (const [i, d] of (listed ?? []).entries()) out[d.date] = (seen.hiddenByDay[i] ?? 0) + eventsOn(allDay, d.date).length - eventsOn(events.shown, d.date).length
     return out
   }, [listed, seen.hiddenByDay, allDay, events.shown])
+  // N18, D596: the blocks of the list are selected as those of the columns (Ctrl+click, Shift+click, Ctrl+A, Esc, the menu of the right button, Del) – the energy
+  // is not counted here (T954). The selection is of these seven days: another period starts without it.
+  const horizon = view?.days
+  const listedDays = useMemo(() => {
+    const byDay = new Map((horizon ?? []).map((d) => [d.date, new Map(d.blocks.map((b) => [b.id, b]))]))
+    return seen.days.map((d) => ({ date: d.date, blocks: d.blocks.flatMap((a) => byDay.get(d.date)?.get(a.id) ?? []) }))
+  }, [seen.days, horizon])
+  const { rd, routines, requests } = useData()
+  const namesOf = useCallback((date: string): Names => ({ rd, settings: settingsOn(rd.settings, date), routines, requests }), [rd, routines, requests])
+  const group = useWeekGroup({ days: listedDays, scope: `agenda|${dates[0]}`, today, energy: false, namesOf, when: inAgenda, costsKnown: false })
+  useDeleteSelected(group.removeTarget)
   return (
     <>
       <CalendarChips hiddenCount={seen.hiddenCount + events.hiddenInRange} />
       {view ? (
-        <AgendaView agenda={seen.days} hiddenByDate={hiddenByDate} today={today} />
+        <>
+          {group.summary && (
+            <div className="text-[12px] text-muted" data-testid="agenda-selection">
+              {group.summary}
+            </div>
+          )}
+          <AgendaView agenda={seen.days} hiddenByDate={hiddenByDate} today={today} group={group} />
+          {group.overlay}
+        </>
       ) : (
         <span className="text-[12.5px] text-muted" data-testid="agenda-loading">
           {failed ? 'Nie da się teraz policzyć tych dni.' : 'Liczę dni…'}

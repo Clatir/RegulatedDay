@@ -32,17 +32,22 @@ const REREAD_MS = 30_000
  */
 export const dayUsable = (d: Pick<DayData, 'complete' | 'unknown' | 'away'>): boolean => !d.unknown && (d.complete || d.away)
 
-/** The day's data, read again when the data change (the last one read is shown meanwhile – no flash of an empty day). */
-export function useDayData(date: string): DayData | null {
+/**
+ * The day's data, read again when the data change (the last one read is shown meanwhile – no flash of an empty day). `on` false –
+ * nothing is read (what was read before is still given). `fresh` – only what this very hook read while `on` (null till then and
+ * while `on` is false): never the window's memory of an earlier read, which may be hours old (the short night, T2526).
+ */
+export function useDayData(date: string, on = true, fresh = false): DayData | null {
   const stamp = useData((s) => s.stamp)
   const open = useData((s) => s.view?.status === 'open')
   const reread = useNow(REREAD_MS)
-  const [data, setData] = useState<DayData | null>(() => cache.get(date) ?? null)
+  const [data, setData] = useState<DayData | null>(() => (fresh ? null : (cache.get(date) ?? null)))
   useEffect(() => {
-    setData(cache.get(date) ?? null)
-  }, [date])
+    setData(fresh ? null : (cache.get(date) ?? null))
+  }, [date, fresh])
   useEffect(() => {
-    if (!open) return
+    if (fresh && !on) setData(null)
+    if (!open || !on) return
     let alive = true
     window.rd
       .dayData(date)
@@ -54,7 +59,7 @@ export function useDayData(date: string): DayData | null {
     return () => {
       alive = false
     }
-  }, [date, stamp, open, reread])
+  }, [date, stamp, open, reread, on])
   return data
 }
 
@@ -126,6 +131,21 @@ export function useDay(date: string): DayModel | null {
 }
 
 /**
+ * A day read (its files and logs) and counted now, as `useDay` has it – for what is not on the screen as a day (the energy on trial of a column of
+ * „Tydzień” – N19): one read and one count, only when asked. Null – its data cannot be read now.
+ */
+export async function readDay(date: string, at = Date.now()): Promise<DayModel | null> {
+  try {
+    const data = await window.rd.dayData(date)
+    if (!dayUsable(data)) return null
+    const { rd, templates, lectures, seriesPlans, routines, view } = useData.getState()
+    return countDay(date, data, { changes: rd.settings, templates, lectures, series: seriesPlans, routines }, at, rd.general.modules.energy, view?.calibration === true)
+  } catch {
+    return null
+  }
+}
+
+/**
  * The day from its data and the plan's inputs at `at` (also for previews: the wizard counts a day it has not written);
  * `calibration` – the calibration period (reactions of energy only inform).
  */
@@ -172,14 +192,15 @@ export async function plannedDay(date: string, at = Date.now()): Promise<Planned
 /**
  * A day as the engine has it now, counted on `base` – its file as the edit is made on it (its logs from `dayData`; the energy
  * not counted) – for an edit made in its turn („Dodaj” and a drag of „Tydzień”, „Przenieś na…”). Null: the day cannot be
- * counted now (its logs not read whole, the bridge fails).
+ * counted now (its logs not read whole, the bridge fails). `module` – its energy with the module as the settings have it: what a change of a
+ * group starts from (D642: today the axis draws the plan's assumed blocks at their plan's place only with the module on – `assumedDrawn`).
  */
-export async function countedDay(date: string, base: RawRecord | null, at = Date.now()): Promise<DayModel | null> {
+export async function countedDay(date: string, base: RawRecord | null, at = Date.now(), module = false): Promise<DayModel | null> {
   try {
     const data = await window.rd.dayData(date)
     if (!dayUsable(data)) return null
     const { rd, templates, lectures, seriesPlans, routines } = useData.getState()
-    return countDay(date, { ...data, dayFile: base }, { changes: rd.settings, templates, lectures, series: seriesPlans, routines }, at, false)
+    return countDay(date, { ...data, dayFile: base }, { changes: rd.settings, templates, lectures, series: seriesPlans, routines }, at, module && rd.general.modules.energy)
   } catch {
     return null
   }

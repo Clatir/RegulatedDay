@@ -8,9 +8,10 @@
  * logical day, always still to come) proposes the boundary; yesterday has a block of its own from `seed` (a Sunday has
  * none from a template).
  */
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { DEFAULT_GENERAL, rdFrom } from '../../src/shared/model/rd'
 import { DEFAULT_SESSIONS, DEFAULT_SETTINGS } from '../../src/shared/model/settings'
@@ -18,9 +19,12 @@ import { defaultTemplates, firstComputerRecords, SETUP_FROM, templateJson } from
 import { planBlock } from '../../src/shared/model/plan'
 import { paths } from '../../src/shared/data/paths'
 import { createDailyBackup } from '../../src/main/data/backup'
-import { logicalMinuteOf } from '../../src/shared/time/day'
+import { RULES_VERSION } from '../../src/shared/model/events'
+import { logicalMinuteOf, placeLogical } from '../../src/shared/time/day'
+import { durationLabel, logicalClock } from '../../src/shared/format'
+import { worseBoundary } from '../../src/shared/model/worseDay'
 import { addDays } from '../../src/shared/time/zone'
-import { launch, logicalToday, viewPage, withMainLog } from './app'
+import { launch, logicalToday, openBlock, viewPage, withMainLog, DAY_NUMBER } from './app'
 import { seedAwake } from './seedAwake'
 
 const shots = process.env.RD_E2E_SHOTS
@@ -149,7 +153,7 @@ test('ekrany E3: plan poranny, wymiana, kalendarz, prośby, rutyny, szablony, hi
       await expect.poll(() => (JSON.parse(readFileSync(dayPath, 'utf8')) as { blocks: Array<{ id: string; startMin: number }> }).blocks.find((b) => b.id === 'late')?.startMin).toBe(Math.round((before - 60) / 5) * 5)
       // The drop selected nothing; a click right after it still does.
       await expect(late).not.toHaveAttribute('data-selected', 'true')
-      await late.click()
+      await openBlock(late)
       await expect(late).toHaveAttribute('data-selected', 'true')
       // The edges need the block ahead of now: at night (from 30 min before its new start) a not started block whose
       // start has passed stands at the current minute (the forecast), so the drags would start from there.
@@ -282,15 +286,15 @@ test('ekrany E3: plan poranny, wymiana, kalendarz, prośby, rutyny, szablony, hi
       await expect(todayCell).toContainText('zwykły')
       await expect(page.getByTestId('calendar')).toHaveAttribute('data-counted', 'true', { timeout: 30_000 })
       const todayText = (await todayCell.textContent()) ?? ''
-      await todayCell.click({ modifiers: ['Control'] })
+      await todayCell.click({ modifiers: ['Control'], position: DAY_NUMBER })
       await page.getByTestId('calendar-type-zjazd-zdalny').click()
       await expect(page.getByText('Typ dzisiejszego dnia zmienisz w „Dziś”', { exact: false })).toBeVisible()
       await expect(todayCell).toHaveText(todayText)
       // Two dates of the next month (days to come) marked as a remote „zjazd”.
       await page.getByTestId('month-next').click()
       const cells = page.locator('[data-testid^="day-"]')
-      await cells.nth(10).click({ modifiers: ['Control'] })
-      await cells.nth(11).click({ modifiers: ['Control'] })
+      await cells.nth(10).click({ modifiers: ['Control'], position: DAY_NUMBER })
+      await cells.nth(11).click({ modifiers: ['Control'], position: DAY_NUMBER })
       await page.getByTestId('calendar-type-zjazd-zdalny').click()
       await expect(cells.nth(10)).toContainText('zjazd zdalny')
       await expect(cells.nth(11)).toContainText('zjazd zdalny')
@@ -484,7 +488,7 @@ test('timer E4a/E4b: Start, Pauza, Wznów i Dalej w pasku u góry okna, blok na 
     await withMainLog(userData, async () => {
       // „Start” from the block's panel (it works at any hour – at night the bar shows only the running block).
       await expect(page.getByTestId('block-late')).toBeVisible({ timeout: 30_000 })
-      await page.getByTestId('block-late').click()
+      await openBlock(page.getByTestId('block-late'))
       await page.getByTestId('block-timer-start').click()
       await expect(page.getByTestId('bar-block')).toContainText('Inne obowiązki')
       await expect(page.getByTestId('bar-main')).toHaveAttribute('data-tone', 'praca')
@@ -541,7 +545,7 @@ test('trwający blok (D365): dolna krawędź na osi przedłuża i skraca przez t
       const late = page.getByTestId('block-late')
       await expect(late).toBeVisible({ timeout: 30_000 })
       await page.evaluate((a) => window.rd.logEvents([{ k: 'boundary.approve', day: a.day, boundary: a.boundary, auto: false }]), { day: logicalToday(), boundary: Math.round((Date.now() + (28 * 60 - nowMin - 1) * 60_000) / 60_000) * 60_000 })
-      await late.click()
+      await openBlock(late)
       await page.getByTestId('block-timer-start').click()
       await expect(page.getByTestId('bar-block')).toContainText('Inne obowiązki')
       // A running block has the bottom edge only (its start is no longer its plan's to move).
@@ -608,9 +612,14 @@ test('trwający blok (D365): za granicą koszt i „Potwierdź · Anuluj” – 
       const late = page.getByTestId('block-late')
       await expect(late).toBeVisible({ timeout: 30_000 })
       await page.evaluate((a) => window.rd.logEvents([{ k: 'boundary.approve', day: a.day, boundary: a.boundary, auto: false }]), { day: logicalToday(), boundary: Math.round((Date.now() + 45 * 60_000) / 60_000) * 60_000 })
-      await late.click()
+      await openBlock(late)
       await page.getByTestId('block-timer-start').click()
       await expect(page.getByTestId('bar-block')).toContainText('Inne obowiązki')
+      // The axis shows it running: the bottom edge only (the bar can say so before the axis is counted again – the handle of
+      // the block not begun, at its plan's place, would resize its plan).
+      const edge = page.getByTestId('block-late-edge-end')
+      await expect(late).not.toHaveAttribute('data-movable', 'true')
+      await expect(page.getByTestId('block-late-edge-top')).toHaveCount(0)
       const logFile = async () => join(dataDir, 'log', logicalToday().slice(0, 4), logicalToday(), `${(await page.evaluate(() => window.rd.dataView())).computer}.jsonl`)
       const extends_ = async () =>
         readFileSync(await logFile(), 'utf8')
@@ -620,10 +629,14 @@ test('trwający blok (D365): za granicą koszt i „Potwierdź · Anuluj” – 
           .filter((e) => e.k === 'block.extend')
       const drag = async (dy: number) => {
         await late.evaluate((el) => el.scrollIntoView({ block: 'center' }))
-        const r = (await late.boundingBox())!
-        const x = r.x + 40
-        const y = r.y + r.height - 3
-        await page.mouse.move(x, y)
+        // The hold is taken on the handle once it stands still – `hover` waits for two frames with the same box and for the
+        // handle to be under the pointer. When the block starts (and when the end it asked for is drawn no more) the axis gets
+        // shorter; close to the axis' end the page is then scrolled back by as much one frame later, so a place measured in the
+        // frame before pressed the empty axis – late in the day only, where the block stands in the axis' last screen.
+        await edge.hover()
+        const r = (await edge.boundingBox())!
+        const x = r.x + r.width / 2
+        const y = r.y + r.height / 2
         await page.mouse.down()
         await page.mouse.move(x, y + dy / 2, { steps: 4 })
         await page.mouse.move(x, y + dy, { steps: 4 })
@@ -894,8 +907,6 @@ test('rozsuwanie w „Szablonach” (D367, D372): blok przeciągnięty na zajęt
       await expect.poll(() => startsFrom(tomorrow)).toEqual({ a: 19 * 60, b: 20 * 60, c: 21 * 60 })
       expect(startsFrom(SETUP_FROM)).toEqual({ a: 18 * 60, b: 19 * 60, c: 20 * 60 })
       const line = page.getByTestId('template-pushed')
-      // UX19 (P29): Ctrl+Z may press its „Cofnij” – the button carries the instant of the change.
-      await expect(page.getByTestId('template-pushed-undo')).toHaveAttribute('data-undo', /^[0-9]+$/)
       await expect(line).toContainText('Przesunięto 2 bloki')
       await page.getByTestId('template-pushed-undo').click()
       // The template as before the push: no version from tomorrow.
@@ -975,7 +986,7 @@ test('rytuał zamknięcia (D318): po „Koniec pracy” karta w „Dziś” i �
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('block-late')).toBeVisible({ timeout: 30_000 })
       await expect(page.getByTestId('ritual')).toHaveCount(0)
-      await page.getByTestId('block-late').click()
+      await openBlock(page.getByTestId('block-late'))
       await page.getByTestId('block-timer-start').click()
       await expect(page.getByTestId('bar-block')).toContainText('Inne obowiązki')
       await page.evaluate(() => window.rd.widgetAction('endWork'))
@@ -1069,10 +1080,22 @@ test('gra (D322): „Passa · nuty” w nagłówku „Dziś”, świętowanie pa
     mkdirSync(join(dataDir, 'grades', y), { recursive: true })
     writeFileSync(join(dataDir, 'grades', y, 'seed.jsonl'), `${lines.filter((l) => l.includes(`"day":"${y}`)).join('\n')}\n`)
   }
-  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  // The memory of celebrations on this computer (T510) damaged at the start: nothing to celebrate rather than every
+  // celebration again. The celebration lasts at most 5 s from the first count of the game, which on a busy computer comes
+  // seconds before `launch` returns (the window shows at its first paint) – so the test lets it come when it looks.
+  const userData = join(mkdtempSync(join(tmpdir(), 'rd-e2e-')), 'userData')
+  // The folder's state as `stateDirFor` (main/data/service.ts – outside the e2e project) names it; the journal the app
+  // writes there says it is the one.
+  const stateDir = join(userData, 'folders', createHash('sha1').update(resolve(dataDir).toLowerCase()).digest('hex').slice(0, 16))
+  const memory = join(stateDir, 'celebrated.json')
+  mkdirSync(stateDir, { recursive: true })
+  writeFileSync(memory, '{')
+  const { app, page, errors } = await launch({ userData, env: { RD_DATA_DIR: dataDir } })
   try {
     await withMainLog(userData, async () => {
       await expect(page.getByTestId('game-line')).toContainText('Passa 7 · 56 nut', { timeout: 30_000 })
+      await expect.poll(() => existsSync(join(stateDir, 'journal.v1.jsonl')), { timeout: 15_000 }).toBe(true)
+      await expect(page.getByTestId('celebration')).toHaveCount(0)
       // The streak of 7 reached yesterday: celebrated full-screen – not in a quiet mode, the night or „Odcinam się”, and
       // only with the main window in front (a runner may leave a new window without the focus).
       await page.bringToFront()
@@ -1080,8 +1103,13 @@ test('gra (D322): „Passa · nuty” w nagłówku „Dziś”, świętowanie pa
         const v = await window.rd.widget()
         return !v.quiet && !v.hidden && !v.night && document.hasFocus()
       })
+      // The memory gone – the first time on this computer, the streak of yesterday is news – and a change of the data (the
+      // goals of the month skipped, as „Pomiń” in the morning plan does): the game is counted again at once, at the latest
+      // at its next minute.
+      rmSync(memory)
+      await page.evaluate((month) => window.rd.setGoals(month, { skipped: true }), today.slice(0, 7))
       if (calm) {
-        await expect(page.getByTestId('celebration')).toContainText('Passa 7 dni')
+        await expect(page.getByTestId('celebration')).toContainText('Passa 7 dni', { timeout: 70_000 })
         await shot(page, 'e7-02-celebration')
         await page.keyboard.press('Space')
         await expect(page.getByTestId('celebration')).toHaveCount(0)
@@ -1142,6 +1170,63 @@ test('kalibracja (D119): po okresie karta w planie porannym – „Nie teraz” 
   }
 })
 
+test('krótka noc (D571): wczoraj pisanie na drugim komputerze do 01:40 – dopisek i wstępne „tak”; „nie” wygrywa, nic w logu przed „Zapisz”', async () => {
+  // The check-in and its log are today's: not in the last 20 min of the logical day, where „today” would turn during the test.
+  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 20, 'doba logiczna kończy się w trakcie testu (04:00)')
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-short-night-'))
+  seed(dataDir)
+  const today = logicalToday()
+  const yesterday = addDays(today, -1)
+  // Yesterday an ordinary day (its bedtime 22:00, 21:00 in a week of the session shift – the line says which).
+  writeFileSync(join(dataDir, 'days', yesterday.slice(0, 4), `${yesterday}.json`), JSON.stringify({ schema: 1, date: yesterday, dayType: 'zwykly', blocks: [] }))
+  // Another computer's log of yesterday: observed 21:00–02:00, input until 01:40 (its gap in input and in use from then).
+  const at = (min: number) => placeLogical(yesterday, min)
+  const lines: string[] = []
+  let n = 0
+  const ev = (k: string, t: number, extra: Record<string, unknown>) => lines.push(JSON.stringify({ id: `seed-${n}`, c: 'seed', n: n++, t, l: t, v: RULES_VERSION, day: yesterday, dom: 'meta', k, ...extra }))
+  ev('observe.from', at(21 * 60), { at: at(21 * 60), why: 'start' })
+  for (let m = 21 * 60 + 5; m < 26 * 60; m += 5) ev('observe.alive', at(m), { at: at(m) })
+  for (const kind of ['input', 'use']) ev('gap.open', at(25 * 60 + 42), { gap: `seed-${kind}`, kind, from: at(25 * 60 + 40), lastOutside: at(25 * 60 + 40) })
+  ev('observe.to', at(26 * 60), { at: at(26 * 60), why: 'quit' })
+  mkdirSync(join(dataDir, 'log', yesterday.slice(0, 4), yesterday), { recursive: true })
+  writeFileSync(join(dataDir, 'log', yesterday.slice(0, 4), yesterday, 'seed.jsonl'), `${lines.join('\n')}\n`)
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
+      if (new Date(`${today}T12:00:00Z`).getUTCDay() === 1) await page.getByTestId('side-b-done').click()
+      await page.getByTestId('goals-skip').click()
+      await expect(page.getByTestId('checkin-short-night')).toHaveText(/^Wczoraj przy komputerze do 01:40 \(pora snu (22|21):00\)$/, { timeout: 30_000 })
+      const answer = (i: number, label: string) => page.getByTestId(`checkin-${i}`).getByRole('radio', { name: label })
+      await expect(answer(1, 'tak')).toHaveAttribute('aria-checked', 'true')
+      await expect(answer(0, 'nie')).toHaveAttribute('aria-checked', 'true')
+      await shot(page, 'n2-short-night')
+      await answer(1, 'nie').click()
+      await expect(answer(1, 'nie')).toHaveAttribute('aria-checked', 'true')
+      // Nothing written before „Zapisz”: the day's logs have no check-in.
+      const computer = (await page.evaluate(() => window.rd.dataView())).computer
+      const ownLog = () => readFileSync(join(dataDir, 'log', today.slice(0, 4), today, `${computer}.jsonl`), 'utf8')
+      const checkins = () => {
+        try {
+          return ownLog()
+            .split('\n')
+            .filter((l) => l.includes('"k":"energy.checkin"'))
+            .map((l) => (JSON.parse(l) as { answers: { head: number[] } }).answers.head)
+        } catch {
+          return []
+        }
+      }
+      expect(checkins()).toEqual([])
+      await page.getByTestId('checkin-save').click()
+      await expect.poll(checkins, { timeout: 15_000 }).toEqual([[0, 0]])
+      await expect(page.getByTestId('checkin-short-night')).toHaveCount(0)
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
 test('prośby w pasku (D311, D312, D564 P17, P20): „⋯” – „Prośba ▸” – „Zrobione teraz” z osobą, „Prośba: Mama · 0:0x · Koniec”; „Pilne” z szacunkiem', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-requests-'))
   // Without today's sessions: in a session (a quiet mode) „Pilne” starts with 15 min without asking (D311).
@@ -1186,6 +1271,72 @@ test('prośby w pasku (D311, D312, D564 P17, P20): „⋯” – „Prośba ▸�
 
 /** The logical minute now (04:00 = 240, after midnight + 1440). */
 const logicalMinuteNow = (): number => Math.floor(logicalMinuteOf(logicalToday(), Date.now()))
+
+test('gorszy dzień (D587): przycisk w planie porannym – rutyna na gorsze dni i granica wcześniej; „Cofnij” przy znaku przywraca obie', async () => {
+  // The routine to come (in 15 min) and the day's file are today's: not in the last 40 min of the logical day (04:00).
+  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 40, 'doba logiczna kończy się w trakcie testu (04:00)')
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-worse-day-'))
+  seed(dataDir, { sessions: false })
+  const today = logicalToday()
+  const start = logicalMinuteNow() + 15
+  mkdirSync(join(dataDir, 'routines'), { recursive: true })
+  writeFileSync(join(dataDir, 'routines', 'r.json'), JSON.stringify({ schema: 1, id: 'r', name: 'Poranna', normal: [{ id: 'woda', name: 'woda', min: 2 }, { id: 'kot', name: 'kot', min: 8 }], worse: [{ id: 'woda', name: 'woda', min: 2 }], archived: false }))
+  const dayFile = join(dataDir, 'days', today.slice(0, 4), `${today}.json`)
+  const day = JSON.parse(readFileSync(dayFile, 'utf8'))
+  day.blocks.push({ id: 'rut', categoryId: 'rutyny', startMin: start, durationMin: 10, fixed: false, routine: 'r' })
+  writeFileSync(dayFile, JSON.stringify(day))
+  const file = () => JSON.parse(readFileSync(dayFile, 'utf8')) as { routineSteps?: Record<string, { version: string }>; worseDay?: { earlierMin: number; undoneAt?: number }; asked?: Record<string, string> }
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await expect(page.getByTestId('morning-plan')).toBeVisible({ timeout: 30_000 })
+      if (new Date(`${today}T12:00:00Z`).getUTCDay() === 1) await page.getByTestId('side-b-done').click()
+      await page.getByTestId('goals-skip').click()
+      await page.getByTestId('checkin-skip').click()
+      // The work block at 03:00 of the night after: the proposal is the maximum of an ordinary day (19:00).
+      await expect(page.getByTestId('boundary')).toContainText('Propozycja granicy: 19:00')
+      // D570: without the setting no proposal after the check-in – the button is there anyway.
+      await expect(page.getByTestId('worse-day-proposal')).toHaveCount(0)
+      // 60 min earlier, never before the click rounded up to a whole minute and to 5 min (after 18:00 the floor is now, after 19:00
+      // it stays): the click lies between these two readings of the clock.
+      const ceil5 = (m: number) => Math.ceil(m / 5) * 5
+      const minuteUp = (t: number) => Math.floor(logicalMinuteOf(today, t)) + (t % 60_000 ? 1 : 0)
+      const expected = (t: number) => worseBoundary(19 * 60, 60, ceil5(minuteUp(t)))
+      const before = expected(Date.now())
+      await page.getByTestId('worse-day').click()
+      const after = expected(Date.now())
+      await expect.poll(() => file().routineSteps?.rut?.version, { timeout: 15_000 }).toBe('worse')
+      expect(file().worseDay?.earlierMin).toBe(60)
+      const line = page.getByRole('status').filter({ hasText: 'Gorszy dzień: 1 rutyna na gorsze dni, granica 19:00' })
+      await expect(line).toBeVisible()
+      await expect(line.getByTestId('toast-action')).toHaveText('Cofnij')
+      const words = (m: number) => (m === 19 * 60 ? 'granica 19:00 bez zmian' : `granica 19:00 → ${logicalClock(m)}`)
+      const said = (await line.textContent()) ?? ''
+      expect([words(before), words(after)].some((w) => said.includes(w))).toBe(true)
+      const to = said.includes(words(before)) ? before : after
+      await expect(page.getByTestId('boundary')).toContainText(`Propozycja granicy: ${logicalClock(to)}`)
+      // The card says how much earlier the proposal really is (none when it stays).
+      if (to < 19 * 60) await expect(page.getByTestId('boundary-worse')).toHaveText(`; gorszy dzień – ${durationLabel(19 * 60 - to)} wcześniej`)
+      else await expect(page.getByTestId('boundary-worse')).toHaveCount(0)
+      await expect(page.getByTestId('worse-day-mark')).toContainText('Gorszy dzień')
+      await expect(page.getByTestId('worse-day')).toHaveCount(0)
+      await shot(page, 'n4-worse-day')
+      // „Cofnij” at the mark (as the line's): the routine's version and the boundary back; the mark's period ends (it stays in the
+      // file for the minutes it was in force), and the proposal is not asked again today.
+      await page.getByTestId('worse-day-undo').click()
+      await expect.poll(() => file().worseDay?.undoneAt, { timeout: 15_000 }).toBeGreaterThan(0)
+      expect(file().routineSteps?.rut).toBeUndefined()
+      expect(file().asked?.worseDay).toBe('no')
+      await expect(page.getByTestId('boundary')).toContainText('Propozycja granicy: 19:00')
+      await expect(page.getByTestId('boundary-worse')).toHaveCount(0)
+      await expect(page.getByTestId('worse-day')).toBeVisible()
+      await expect(page.getByRole('status').filter({ hasText: 'Cofnięto gorszy dzień.' })).toBeVisible()
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
 
 test('rutyny (D328): karta w „Dziś” z wersją i krokami; „Kroki ▸” w pasku – zapis w jednym miejscu zamyka oba', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-routines-'))

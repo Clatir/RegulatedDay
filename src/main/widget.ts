@@ -23,7 +23,9 @@ import { hardEndCurrent, hardEndMessage, type HardEndNow } from '@shared/engine/
 import { classModeEnd, fewerAt, modesOf, type ModePrefs, type Modes } from '@shared/engine/modes'
 import { REMINDER_NOTICE_MIN, reminderWords, remindersDue } from '@shared/engine/reminders'
 import { suggestRegen } from '@shared/engine/reserve'
-import { timerNow, type TimerNow } from '@shared/engine/timer'
+import { DESK_CHAIN_RULE, deskChainPair, MOVED_ON, timerNow, type TimerNow } from '@shared/engine/timer'
+import { WIDE_COST_FROM } from '@shared/model/blockCosts'
+import { olderComputers } from '@shared/model/note'
 import { pushedText } from '@shared/engine/pushApart'
 import { energyOrderVariant } from '@shared/engine/energyOrder'
 import { casesFrom, isDone, taskAnswerRaw } from '@shared/engine/cases'
@@ -45,17 +47,19 @@ import { logicalDayOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { answered } from '@shared/engine/care'
 import { batteryLine, NO_SYNC, syncLines } from '@shared/sync/syncLines'
-import { ASSESS_TEXT, CLICK_UNDO_MS, noFolderView, SEEN_LINE, shortTitle, SIGNAL_TEXT, UNDO_LINE_MS, type BarPending, type BarRoutine, type WidgetView } from '@shared/widget'
+import { QUICK_UNDO_ASKED, quickUndoText } from '@shared/quickList'
+import { quickSavedText } from '@shared/quickSaid'
+import { ASSESS_TEXT, barCostOp, CLICK_UNDO_MS, noFolderView, SEEN_LINE, SIGNAL_TEXT, UNDO_LINE_MS, type BarCostClick, type BarCostResult, type BarPending, type BarRoutine, type WidgetView } from '@shared/widget'
 import type { DataFolder } from './data/folder'
 
 const CONFIRM_MS = 10_000
+/** A chain at the computer this bar first sees later than this after it gets no line „Dalej: … · Cofnij” – the list only (D620, T2499). */
+export const DESK_LINE_LATE_MS = 60_000
 /** Two clicks within this count as one (spec „Potwierdzenie przedłużenia”). */
 export const DOUBLE_MS = 500
 const REFRESH_MS = 15_000
 /** A refused or failed click says why in the bar this long. */
 const NOTE_MS = 6_000
-/** The longest title the bar repeats after a quick capture (D470): the bar has a line, not a field. */
-const QUICK_SAID_MAX = 40
 const MIN = 60_000
 /** The questions of the engine (their ids: rule:day:block:threshold) – only they are marked seen. */
 const QUESTION_ID = SEEN_LINE
@@ -77,7 +81,14 @@ export interface WidgetDeps {
   timer: (click: TimerIn) => Promise<TimerResult>
   /** Edits of records as the window writes them (the hub tells the windows at once). */
   edit: (entries: EditEntry[]) => Promise<EditOutcome[]>
+  /**
+   * A click of „Koszt ▸” judged and written by the folder (`hub.barCost` – the windows hear it at once: the block's tile, D585, T2503);
+   * undefined – the folder's own `barCost`.
+   */
+  cost?: (click: BarCostClick) => Promise<BarCostResult>
   answer: (id: string, answer: string, value: number | null) => Promise<TimerResult>
+  /** A check of the folder now (the leader's pass, as after a click): after „Anuluj” of a waiting „Przedłuż” (T2868). */
+  check?: () => void
   seen: (ids: string[], how: 'panel' | 'main' | 'notification' | 'bar') => Promise<unknown>
   clickedApp: () => void
   modePrefs: () => ModePrefs
@@ -100,7 +111,9 @@ export interface WidgetDeps {
   /** The backups as the data service knows them (its last daily backup failed – A3-06). */
   backup?: () => { failed: { error: string } | null } | null
   /** The quick capture (D385, D402): a task of your own into „Skrzynka” – the field of the bar; why, when not saved. */
-  quickAdd?: (title: string) => Promise<{ ok: boolean; error: string | null; title: string | null }>
+  quickAdd?: (title: string) => Promise<{ ok: boolean; error: string | null; title: string | null; placed?: string; notPlaced?: string; asked?: boolean }>
+  /** „Cofnij” of a pasted list (N11, D606): its sprawy and blocks taken away, the count of what went and what stayed. */
+  quickUndo?: (batch: string) => Promise<{ ok: boolean; error: string | null; undone: number; kept: number; asked?: boolean; again?: boolean }>
   /** „+ Skrzynka” of the desktop bar (D564 P15): it takes no keys – the window „Do skrzynki” opens as by its shortcut. */
   openQuick?: () => void
 }
@@ -143,6 +156,8 @@ interface Pending extends Omit<BarPending, 'left'> {
   /** „Przedłuż”: the length waiting for the second click (changed in steps of 15 min – T289), and its block (none: the one in front). */
   minutes?: number
   block?: string
+  /** „Przedłuż” of the block in front: the block the bar showed in front at the first click (D621, T2862) – its confirmation carries it. */
+  shown?: string | null
 }
 
 /** The longest extension of „Przedłuż” by its steps. */
@@ -229,13 +244,10 @@ export function planPushedIpc(w: Pick<WidgetEngine, 'pushed'>, log: WidgetDeps['
   if (p) void w.pushed(p.day, p.count, p.edit, line !== false).catch((e) => log('warn', 'pasek nie przeliczył się po przesunięciu bloków', e))
 }
 
+export { quickSavedText }
+
 /** The bar's note when a variant picked finds the plan as it would make it (D378). */
 export const PLAN_ALREADY = 'Plan już jest tak ułożony.'
-
-/** What the bar says after a quick capture (D470): the title as the folder saved it (the capture returns it), cut when long. */
-export function quickSavedText(saved: string): string {
-  return `Dodano do Skrzynki: ${shortTitle(saved, QUICK_SAID_MAX)}`
-}
 
 /** The longest label of a variant the window may give the bar (its line „Przestawiono: …”). */
 const ARRANGED_LABEL_MAX = 200
@@ -321,7 +333,14 @@ export class WidgetEngine {
   private stepsUndo: StepsUndo | null = null
   /** „<akcja> · Cofnij” of the bar's last click it can take back (D564 P18): one at a time – a newer click replaces it. */
   private clickUndo: ClickUndo | null = null
+  /** „Dodano 5 spraw · Cofnij” after a list pasted into the field of the window or the panel (N11, D606): one at a time, for `UNDO_LINE_MS`. */
+  private quickLine: { batch: string; text: string; until: number; seq: number; undoing: boolean } | null = null
   private clickSeq = 0
+  /** Chains at the computer this bar saw (D620): the start's id → until when its line „Dalej: … · Cofnij” stands (mono; 0 – none). */
+  private deskSeen = new Map<string, number>()
+  private deskDay: string | null = null
+  /** The block in front in the view last emitted (D621, T2862): what the bar showed, not the day being counted (undefined – no day). */
+  private shownFg: string | null | undefined = undefined
 
   constructor(private readonly d: WidgetDeps) {}
 
@@ -401,9 +420,11 @@ export class WidgetEngine {
     if (!folder) {
       this.view = null
       this.stepAt([], 0)
+      this.shownFg = undefined
       this.d.emit(this.current())
       return
     }
+    let front: string | null | undefined
     const now = this.now
     const mono = this.mono
     let notices: (() => Promise<void>) | null = null
@@ -417,9 +438,10 @@ export class WidgetEngine {
       // A collection not readable now leaves the bar without the label, never without the bar (D405).
       const allDay = (await folder.collection('allDay').catch(() => [])).map(allDayFrom).filter((x): x is AllDayEvent => !!x)
       const names = { rd, settings: m.state.settings, routines, requests }
-      if (this.pending && this.pending.until <= mono) this.pending = null
+      if (this.pending && this.pending.until <= mono) this.setPending(null)
       if (this.note && this.note.until <= mono) this.note = null
       const timer = timerNow(m.state)
+      front = timer.fg?.info.id ?? null
       const modePrefs = this.d.modePrefs()
       const modes = modesOf(m.state, timer, m.ctx.events, now, modePrefs)
       const hardEnd = hardEndCurrent(m.state, timer)
@@ -449,7 +471,9 @@ export class WidgetEngine {
           // The day's file the model was counted from (D473: the routine's list it keeps, its ticks – read once, T1115).
           dayFile: m.dayFile,
           cases: requests,
-          allDay
+          allDay,
+          // „Koszt ▸” warns as the tile's window (D568): the folder's computers, the list the window's view has.
+          olderComputers: olderComputers(folder.computers, WIDE_COST_FROM)
         }),
         note: this.note ? { text: this.note.text, left: this.note.until - mono, ...(this.note.ok ? { ok: true as const } : {}) } : null
       }
@@ -457,6 +481,7 @@ export class WidgetEngine {
       this.gapView(m, now, modes)
       this.variantsView(m, now, mono, modes)
       this.clickUndoView(mono)
+      this.deskChainView(m, now, mono)
       this.syncView(folder, now)
       this.linesLast()
       if (this.failing) this.d.log('info', 'widget: dzień znów policzony')
@@ -470,12 +495,14 @@ export class WidgetEngine {
       if (!this.failing) this.d.log('warn', 'widok widgetu nie policzył się', e)
       this.failing = true
       this.model = null
+      front = undefined
       this.view = this.withPanelBy(unknownView())
       this.awayView(folder)
     }
     // The warning steps of the view's own day (none while the widget is hidden or the day not counted).
     const v = this.current()
     this.stepAt(this.model && !v.hidden ? warnDeadlines(this.model.state, v.block?.endsAt ?? null, now) : [], now)
+    this.shownFg = front
     this.d.emit(v)
     if (notices) await notices().catch((e) => this.d.log('warn', 'powiadomienia nie policzyły się', e))
   }
@@ -623,8 +650,16 @@ export class WidgetEngine {
     for (const [kind, mv] of [...this.moved]) if (mv.until <= mono) this.moved.delete(kind)
     // The newest first; after every line of the day (`linesLast`): the bar shows one of them at most, the other waits in
     // „⋯” with its „Cofnij” (`barLines`).
-    const movedLines = [...this.moved].sort((a, b) => b[1].seq - a[1].seq).map(([kind, mv]) => ({ id: `moved:${kind}`, text: mv.text, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }))
-    if (movedLines.length && !v.hidden) v.lines = [...v.lines, ...movedLines]
+    // A list pasted into the field (N11) is such a line too (`quick:<batch>`): in the order of the newest first with the plan's changes.
+    const q = this.quickLine
+    if (q && q.until <= mono) this.quickLine = null
+    const changeLines = [
+      ...[...this.moved].map(([kind, mv]) => ({ seq: mv.seq, line: { id: `moved:${kind}`, text: mv.text, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false } })),
+      ...(this.quickLine ? [{ seq: this.quickLine.seq, line: { id: `quick:${this.quickLine.batch}`, text: this.quickLine.text, actions: [{ id: 'undo', label: this.quickLine.undoing ? 'Cofam…' : 'Cofnij' }], dot: false } }] : [])
+    ]
+      .sort((a, b) => b.seq - a.seq)
+      .map((x) => x.line)
+    if (changeLines.length && !v.hidden) v.lines = [...v.lines, ...changeLines]
     // A routine saved from the bar (D328) or a block ended by its last step (D474): its „Cofnij” for a while, in place of its line.
     const u = this.stepsUndo
     if (u && (u.until <= mono || u.day !== date)) this.stepsUndo = null
@@ -669,7 +704,7 @@ export class WidgetEngine {
    */
   private linesLast(): void {
     const v = this.view!
-    const moved = (l: { id: string }) => l.id.startsWith('moved:')
+    const moved = (l: { id: string }) => l.id.startsWith('moved:') || l.id.startsWith('quick:')
     const hard = (l: { id: string }) => l.id.startsWith('hardEnd:')
     // The reminders (UX13) after all: they never push a line of the day – nor a change's „Cofnij” – into „⋯”.
     const remind = (l: { id: string }) => l.id.startsWith('remind:')
@@ -991,13 +1026,16 @@ export class WidgetEngine {
     // Two clicks within 0.5 s are one – also the second click of a cost that comes too soon after its first. On the
     // monotonic clock: a wall clock set back or forward meanwhile (time sync) neither drops a click nor lets a double one through.
     const at = this.mono
-    if ((this.lastClick.key === key && at - this.lastClick.at < DOUBLE_MS) || (action === 'confirm' && this.pending && at - (this.pending.until - CONFIRM_MS) < DOUBLE_MS)) return
+    // A step of „Koszt ▸” (D585) is an intent of its own, as a step of ±5 min: quick clicks of it all count (the bar's button drops the
+    // second click of a double click on anything else, C8).
+    const steps = action === 'cost'
+    if (!steps && ((this.lastClick.key === key && at - this.lastClick.at < DOUBLE_MS) || (action === 'confirm' && this.pending && at - (this.pending.until - CONFIRM_MS) < DOUBLE_MS))) return
     // A click of the bar itself (the desktop bar's background) is no action: it never parts the two clicks of one (A7-01).
-    if (action !== 'barClick') this.lastClick = { key, at }
+    if (action !== 'barClick' && !steps) this.lastClick = { key, at }
     try {
       await this.actNow(action, arg, from)
     } catch (e) {
-      this.pending = null
+      this.setPending(null)
       this.say(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`)
       this.d.log('warn', `pasek: ${action}`, e)
       await this.refresh()
@@ -1007,6 +1045,38 @@ export class WidgetEngine {
   private say(text: string, ok = false): void {
     this.note = { text, until: this.mono + NOTE_MS, ...(ok ? { ok: true as const } : {}) }
     setTimeout(() => void this.refresh(), NOTE_MS + 50).unref?.()
+  }
+
+  /** A refresh begun after this call has ended (one running now read the folder before it): its view has what was just written. */
+  private async refreshed(): Promise<void> {
+    await this.refresh()
+    if (this.running) await this.running
+  }
+
+  /**
+   * A click of „Koszt ▸” (D585, N12) – `<block>|<pool>|<±n>`, `<block>|<pool>|=<n>`, `<block>|reset` (`barCostArg`) on the bar's day: an intent
+   * the folder judges in its turn with the other clicks (`DataFolder.barCost` – `barDay`, `serial`, `writeOn`) over the block's newest change
+   * in the log's order, and writes as `block.cost` (as a begun block's tile, `plan/costSave.ts`) at the earlier of the bar's clock (its views
+   * are counted at it) and the folder's, never before the latest instant of the block's start and changes (T2513; one from a clock more
+   * than a minute ahead – refused); the engine counts the new cost from that minute to the block's end, the minutes gone by stay. A block of
+   * a series changes alone, that day only (the event is of the day's block). Refused (the block no longer the bar's, a day gone by, the
+   * day's logs not readable) or failed – only the bar's note says why: a cost waiting for its „Potwierdź” stays (T2511).
+   */
+  private async costNow(day: string | undefined, arg: string | undefined): Promise<void> {
+    const click = barCostOp(arg ?? '')
+    if (!click || !day) return
+    try {
+      const c = { day, block: click.block, op: click.op, at: this.now }
+      // The hub's way when given (the windows hear the change); else the folder's own – without one, nothing to write to.
+      const folder = this.d.cost ? null : this.d.folder()
+      const r: BarCostResult = this.d.cost ? await this.d.cost(c) : folder ? await folder.barCost(c) : { ok: false, why: 'folder danych nie jest otwarty' }
+      if (!r.ok) this.say(`Nie zapisano: ${r.why}`)
+    } catch (e) {
+      this.say(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`)
+      this.d.log('warn', 'pasek: koszt bloku', e)
+    }
+    // The view counted after the write (a refresh running now read the folder before it): its numbers are what was written.
+    await this.refreshed()
   }
 
   private async actNow(action: string, arg: string | undefined, from: ViewKind): Promise<void> {
@@ -1039,13 +1109,13 @@ export class WidgetEngine {
     const num = (s: string | undefined) => (s != null && /^-?\d+$/.test(s) ? Number(s) : null)
     switch (action) {
       case 'next':
-        click = { a: 'next' }
+        click = { a: 'next', shown: this.shownFront() }
         break
       case 'pause':
         click = { a: 'pause' }
         break
       case 'extend':
-        click = { a: 'extend', minutes: num(arg) ?? 15 }
+        click = { a: 'extend', minutes: num(arg) ?? 15, shown: this.shownFront() }
         label = `Przedłuż +${num(arg) ?? 15}`
         break
       case 'endWork':
@@ -1102,8 +1172,17 @@ export class WidgetEngine {
       }
       case 'confirm': {
         const p = this.pending
-        this.pending = null
-        if (p && p.until > this.mono) r = await p.redo()
+        // Its hold stays – fresh, for the whole write (T2868): the leader writes no chain over the extension meanwhile; its end moves then.
+        this.setPending(null, true)
+        if (p?.minutes != null) this.d.folder()?.holdDeskChain(p.block ?? p.shown ?? null, CONFIRM_MS)
+        try {
+          if (p && p.until > this.mono) r = await p.redo()
+        } finally {
+          this.releaseHold(p)
+          // Refused (or not written): the chain may go now – the leader's pass at once (an extension written – the click's own pass).
+          if (p?.minutes != null && !r?.ok) this.d.check?.()
+        }
+        if (r && !r.ok && r.code === 'moved') return this.sayMoved(r)
         if (r && !r.ok && r.why) this.say(r.why)
         // The start after „Dalej” that waited for its cost: the same click – its „Cofnij” takes both back (D564 P18).
         const u = p?.undoOf
@@ -1112,8 +1191,9 @@ export class WidgetEngine {
         return this.refresh()
       }
       case 'cancelPending':
-        // „Anuluj” of a cost waiting for its second click (C6): nothing more is done – what its first click did stays.
-        this.pending = null
+        // „Anuluj” of a cost waiting for its second click (C6): nothing more is done – what its first click did stays; a waiting chain
+        // at the computer goes on at once (T2867).
+        this.setPending(null)
         return this.refresh()
       case 'openMain':
         // „+ Prośba do kolejki” and another person outside the quiet modes (D311): the screen of requests; „Rytuał” (D318).
@@ -1156,6 +1236,9 @@ export class WidgetEngine {
         if (!block || !(ROUTINE_VERSIONS as readonly string[]).includes(version ?? '')) return
         return this.pickRoutineVersion(day, block, version as RoutineVersion)
       }
+      case 'cost':
+        // „Koszt ▸” (D585): the cost of the bar's block from now on.
+        return this.costNow(day, arg)
       case 'step': {
         // The tick of the step line (D440): `<block>|<step>` – the bar's day; no sound, no window.
         const [block, step] = (arg ?? '').split('|')
@@ -1177,9 +1260,13 @@ export class WidgetEngine {
         if (!line || !act) return
         const [kind, id] = [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1)]
         button = `line:${line}|${act}`
+        // „Dodano 5 spraw · Cofnij” of a pasted list (N11, D606).
+        if (kind === 'quick') return act === 'undo' ? this.undoQuickList(id) : undefined
         if (kind === 'moved') return act === 'undo' ? this.undoMoved(id === 'push' ? 'push' : 'variant') : undefined
         // „<akcja> · Cofnij” of the bar's last click (D564 P18).
         if (kind === 'clickUndo') return act === 'undo' ? this.undoClickLine(id) : undefined
+        // „Dalej: <nazwa> · Cofnij” after a chain at the computer (D620).
+        if (kind === 'deskChain') return act === 'undo' ? this.undoDeskChain(id, day) : undefined
         // „Zadanie zrobione? · Tak · Wraca na listę” (D384): the answer is the task's record.
         if (kind === 'task') return act === 'done' || act === 'back' ? this.answerTask(line, act) : undefined
         // A reminder (UX13, D565 P21): „Otwórz” / „Rytuał” – the main window on „Dziś” (the morning plan) or the ritual, by your
@@ -1227,9 +1314,9 @@ export class WidgetEngine {
           // A break pauses the running work (it waits as the next in the plan), never ends it.
           if (act === 'break' || act === 'solitude') return this.startFromLine(line, day, { a: 'startNew', block: line.replace(/[^a-z0-9]/gi, '').slice(0, 40), categoryId: 'regeneracja', variantId: act === 'solitude' ? 'cisza' : this.breakWay(), durationMin: 15 }, act, false)
           await this.d.timer({ a: 'mark', question: line, answer: act, day })
-        } else if (act === 'extend') click = { a: 'extend', minutes: num(value) ?? 15 }
+        } else if (act === 'extend') click = { a: 'extend', minutes: num(value) ?? 15, shown: this.askedOf(kind, line) }
         else if (act === 'next') {
-          click = { a: 'next' }
+          click = { a: 'next', shown: this.askedOf(kind, line) }
           action = 'next'
         } else if (act === 'workEnd') click = { a: 'workEnd' }
         else if (act === 'endedAt' && value == null) {
@@ -1258,7 +1345,11 @@ export class WidgetEngine {
     const aimed = undoKind === 'next' ? (this.nextBlock ?? undefined) : undefined
     r = await this.d.timer(c)
     // The block „Dalej” began: the one it was clicked toward, when its click wrote its start – else the first it wrote (the plan changed).
-    const undo = r.ok && undoKind ? this.clickDone(undoKind, undoKind === 'workEnd' ? 'Koniec pracy' : `Skończono: ${ended}`, r.wrote, undoKind === 'next' && !r.confirm ? begunOf(aimed, r.wrote?.begun) : undefined, aimed) : null
+    const begun = undoKind === 'next' && !r.confirm ? begunOf(aimed, r.wrote?.begun) : undefined
+    // „Dalej” after the shown block ended elsewhere (T2869): it wrote only the start – „Zaczęto: <nazwa>”, no „Skończono”.
+    const onlyStart = undoKind === 'next' && r.ok && !!r.wrote && r.wrote.ids.length === (r.wrote.begun?.length ?? 0) && begun != null
+    const text = undoKind === 'workEnd' ? 'Koniec pracy' : onlyStart ? `Zaczęto: ${this.blockNameOf(begun!) ?? 'blok'}` : `Skończono: ${ended}`
+    const undo = r.ok && undoKind ? this.clickDone(undoKind, text, r.wrote, onlyStart ? undefined : begun, aimed) : null
     if (r.confirm) {
       const cost = r.confirm
       // „Dalej”: its first click ended the running block; the cost belongs to starting the next one – shown at „Start”.
@@ -1268,9 +1359,10 @@ export class WidgetEngine {
         if (undo && this.pending) this.pending.undoOf = undo
       }
       // „Przedłuż” – of the block in front, in the background or from a line – keeps its length's steps (T289).
-      else this.wait(button, label || 'Start', cost, () => this.d.timer({ ...c, confirm: true }), c.a === 'extend' ? c.minutes : undefined, c.a === 'extend' ? c.block : undefined)
+      else this.wait(button, label || 'Start', cost, () => this.d.timer({ ...c, confirm: true }), c.a === 'extend' ? c.minutes : undefined, c.a === 'extend' ? c.block : undefined, c.a === 'extend' ? c.shown : undefined)
     } else {
-      this.pending = null
+      this.setPending(null)
+      if (!r.ok && r.code === 'moved') return this.sayMoved(r)
       if (!r.ok && r.why) this.say(r.why)
     }
     await this.refresh()
@@ -1279,14 +1371,52 @@ export class WidgetEngine {
   /** A title from the bar's field into „Skrzynka” (D385): saved – the bar says what was added (D470); refused – why. */
   private async quickAdd(title: string): Promise<void> {
     const r = this.d.quickAdd ? await this.d.quickAdd(title) : { ok: false, error: 'Szybki zapis nie działa teraz.', title: null }
-    if (r.ok) this.say(quickSavedText(r.title ?? ''), true)
+    if (r.ok) this.say(quickSavedText(r.title ?? '', r), true)
     else if (r.error) this.say(r.error)
     return this.refresh()
   }
 
   /** The quick capture saved by the global shortcut (the window „Do skrzynki”, D470): the bar says it as it does for its own field. */
-  quickSaid(title: string): Promise<void> {
-    this.say(quickSavedText(title), true)
+  quickSaid(title: string, o: { placed?: string; notPlaced?: string; asked?: boolean } = {}): Promise<void> {
+    this.say(quickSavedText(title, o), true)
+    return this.refresh()
+  }
+
+  /**
+   * A list pasted into the quick capture saved (N11, D606): the window „Do skrzynki” (`batch` null) – the bar says it as it says one title; the
+   * window's bar and the panel – a line „Dodano 5 spraw · Cofnij” for `UNDO_LINE_MS` (one list at a time; a newer one takes its place).
+   */
+  quickListSaid(text: string, batch: string | null): Promise<void> {
+    if (batch) this.quickLine = { batch, text, until: this.mono + UNDO_LINE_MS, seq: ++this.movedSeq, undoing: false }
+    else this.say(text, true)
+    return this.refresh()
+  }
+
+  /** „Cofnij” on the line of a pasted list: all its sprawy and blocks taken away but what changed since – the bar says what went and what stayed. */
+  private async undoQuickList(batch: string): Promise<void> {
+    const q = this.quickLine
+    if (!q || q.batch !== batch || q.undoing) return
+    q.undoing = true
+    let r: Awaited<ReturnType<NonNullable<WidgetDeps['quickUndo']>>> | null = null
+    let failed: string | null = null
+    try {
+      await this.refresh()
+      r = this.d.quickUndo ? await this.d.quickUndo(batch) : null
+    } catch (e) {
+      failed = `Nie cofnięto: ${e instanceof Error ? e.message : String(e)}`
+    } finally {
+      q.undoing = false
+    }
+    // The list given back (nothing of the undo was written – `again`) or the call failed: the line stays with its „Cofnij”; else it is spent.
+    const again = failed != null || (r != null && !r.ok && r.again === true)
+    if (!again && this.quickLine === q) this.quickLine = null
+    // The line ran out while the undo ran (its 15 minutes) and no newer list took its place: it comes back for a minute to try again.
+    else if (again && this.quickLine == null) {
+      q.until = this.mono + 60_000
+      this.quickLine = q
+    }
+    if (r?.ok) this.say(r.asked ? QUICK_UNDO_ASKED : quickUndoText(r.undone, r.kept), true)
+    else this.say(failed ?? r?.error ?? 'Cofnięcie nie działa teraz.')
     return this.refresh()
   }
 
@@ -1534,7 +1664,7 @@ export class WidgetEngine {
     if (u.undoing) return
     u.undoing = true
     const held = this.pending?.undoOf === u
-    if (held) this.pending = null
+    if (held) this.setPending(null)
     this.markUndoing(u, held)
     try {
       const r = await this.d.timer({ a: 'undoClick', ids: u.ids, day: u.day })
@@ -1558,9 +1688,90 @@ export class WidgetEngine {
     this.d.emit(this.current())
   }
 
+  /** The block the bar shows in front now (D621: „Dalej” and „Przedłuż” carry it), null – none; undefined – no day counted yet. */
+  private shownFront(): string | null | undefined {
+    return this.shownFg
+  }
+
+  /**
+   * The block an answer of a line is about (D621, T2862): „Dalej?” – the block in its id (`next:<dzień>:<blok>:<próg>`, the one it asked of,
+   * whatever view the click came from); another line – the block in front of the view last emitted.
+   */
+  private askedOf(kind: string, line: string): string | null | undefined {
+    return kind === 'next' || kind === 'next2' ? line.split(':').slice(2, -1).join(':') : this.shownFront()
+  }
+
+  /** A click refused because another block is in front now (D621, T2862): the bar names the one the refusal saw there (`front`). */
+  private sayMoved(r: TimerResult): Promise<void> {
+    this.say(r.front ? `Już biegnie: ${this.blockNameOf(r.front) ?? 'blok'}` : (r.why ?? MOVED_ON))
+    return this.refresh()
+  }
+
+  /** A „Przedłuż” waiting for its second click holds the leader's chain at the computer as long as it waits (T2861, T2867; monotonic). */
+  private holdPending(): void {
+    const p = this.pending
+    if (p?.minutes != null) this.d.folder()?.holdDeskChain(p.block ?? p.shown ?? null, Math.max(0, p.until - this.mono))
+  }
+
+  /** … and lets it go at once when it is cancelled or confirmed (T2867). */
+  private releaseHold(p: Pending | null): void {
+    if (p?.minutes != null) this.d.folder()?.holdDeskChain(p.block ?? p.shown ?? null, 0)
+  }
+
+  /**
+   * The one way the waiting cost changes (T2868): the one before (cancelled, replaced, refused, expired) lets the leader's chain go at
+   * once, a new „Przedłuż” holds it as long as it waits; `keep` – „Potwierdź”, whose hold goes once its extension is written.
+   */
+  private setPending(next: Pending | null, keep = false): void {
+    const was = this.pending
+    this.pending = next
+    const freed = !!was && was !== next && !keep && was.minutes != null
+    if (freed) this.releaseHold(was)
+    this.holdPending()
+    // The hold went (cancelled, expired, refused, replaced by another cost): the leader's pass at once – after the new hold, if any.
+    if (freed && next?.minutes == null) this.d.check?.()
+  }
+
+  /**
+   * „Dalej: <nazwa> · Cofnij” (D620, T2499) after a chain at the computer: the first of the lines for `CLICK_UNDO_MS` from when this bar
+   * first saw its start – only one seen at most `DESK_LINE_LATE_MS` after it (late by sync or a restart – the list only); every computer's
+   * bar the same way, never while hidden. Its „Cofnij” takes back both blocks (`deskChainPair`).
+   */
+  private deskChainView(m: NonNullable<WidgetEngine['model']>, now: number, mono: number): void {
+    const v = this.view!
+    if (v.day !== this.deskDay) {
+      this.deskSeen.clear()
+      this.deskDay = v.day
+    }
+    if (v.day == null) return
+    const at = new Map<string, number>()
+    for (const e of m.ctx.events) if ((e as { autoRule?: unknown }).autoRule === DESK_CHAIN_RULE && e.k === 'block.start') at.set(e.id, (e as { at: number }).at)
+    let line: { id: string; until: number; block: string } | null = null
+    for (const a of m.state.facts.autos) {
+      if (a.rule !== DESK_CHAIN_RULE || a.k !== 'block.start' || !a.block) continue
+      if (!this.deskSeen.has(a.id)) {
+        const fresh = now - (at.get(a.id) ?? Number.NEGATIVE_INFINITY) <= DESK_LINE_LATE_MS
+        this.deskSeen.set(a.id, fresh ? mono + CLICK_UNDO_MS : 0)
+        if (fresh) setTimeout(() => void this.refresh(), CLICK_UNDO_MS + 50).unref?.()
+      }
+      const until = this.deskSeen.get(a.id)!
+      if (until > mono && deskChainPair(m.state, a)?.alive && (!line || until > line.until)) line = { id: a.id, until, block: a.block }
+    }
+    if (line && !v.hidden) v.lines = [{ id: `deskChain:${line.id}`, text: `Dalej: ${this.blockNameOf(line.block) ?? 'blok'}`, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }, ...v.lines]
+  }
+
+  /** „Cofnij” of the line „Dalej: …” (D620): an `undo` of the chain's start – the engine takes back its end too; the line goes either way. */
+  private async undoDeskChain(start: string, day: string | undefined): Promise<void> {
+    this.deskSeen.set(start, 0)
+    const r = await this.d.timer({ a: 'undo', target: start, day })
+    if (!r.ok && r.why) this.say(r.why)
+    return this.refresh()
+  }
+
   /** A cost waits for its second click within 10 s, in place of its button. */
-  private wait(button: string, label: string, cost: NonNullable<TimerResult['confirm']>, redo: () => Promise<TimerResult>, minutes?: number, block?: string): void {
-    this.pending = { button, text: costText(label, cost), until: this.mono + CONFIRM_MS, redo, ...(minutes != null ? { minutes } : {}), ...(block ? { block } : {}) }
+  private wait(button: string, label: string, cost: NonNullable<TimerResult['confirm']>, redo: () => Promise<TimerResult>, minutes?: number, block?: string, shown?: string | null): void {
+    // „Przedłuż” waiting: no chain at the computer ends its block meanwhile (T2861) – `setPending` holds it.
+    this.setPending({ button, text: costText(label, cost), until: this.mono + CONFIRM_MS, redo, ...(minutes != null ? { minutes } : {}), ...(block ? { block } : {}), ...(shown !== undefined ? { shown } : {}) })
     setTimeout(() => void this.refresh(), CONFIRM_MS + 50).unref?.()
   }
 
@@ -1575,14 +1786,18 @@ export class WidgetEngine {
     const minutes = Math.min(EXTEND_MAX_MIN, Math.max(15, p.minutes + delta))
     if (minutes === p.minutes) return
     const day = this.current().day ?? undefined
-    const c: TimerIn = { a: 'extend', minutes, day, ...(p.block ? { block: p.block } : {}) }
+    // The block shown at the first click goes with every step (D621, T2862).
+    const c: TimerIn = { a: 'extend', minutes, day, ...(p.block ? { block: p.block } : {}), ...(p.shown !== undefined ? { shown: p.shown } : {}) }
     const r = await this.d.timer({ ...c, probe: true })
-    if (r.confirm) this.wait(p.button, `Przedłuż +${minutes}`, r.confirm, () => this.d.timer({ ...c, confirm: true }), minutes, p.block)
+    // Cancelled, confirmed or replaced while the step was judged (T2868): the step brings nothing back.
+    if (this.pending !== p) return this.refresh()
+    if (r.confirm) this.wait(p.button, `Przedłuż +${minutes}`, r.confirm, () => this.d.timer({ ...c, confirm: true }), minutes, p.block, p.shown)
     else if (r.ok) {
-      this.pending = { button: p.button, text: `Przedłuż +${minutes}: bez kosztu`, until: this.mono + CONFIRM_MS, redo: () => this.d.timer(c), minutes, ...(p.block ? { block: p.block } : {}) }
+      this.setPending({ button: p.button, text: `Przedłuż +${minutes}: bez kosztu`, until: this.mono + CONFIRM_MS, redo: () => this.d.timer(c), minutes, ...(p.block ? { block: p.block } : {}), ...(p.shown !== undefined ? { shown: p.shown } : {}) })
       setTimeout(() => void this.refresh(), CONFIRM_MS + 50).unref?.()
     } else {
-      this.pending = null
+      this.setPending(null)
+      if (r.code === 'moved') return this.sayMoved(r)
       if (r.why) this.say(r.why)
     }
     await this.refresh()

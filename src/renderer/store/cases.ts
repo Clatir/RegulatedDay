@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { CaseDays, EditOutcome, QuickShortcut, RawRecord } from '@shared/api'
 import { marketDay } from '@shared/calendar/holidays'
-import { isRaw, putBlock } from '@shared/data/dayEdits'
+import { isRaw, putBlock, setCancelled } from '@shared/data/dayEdits'
 import { nextTaskRaw } from '@shared/engine/caseRepeat'
 import { copiedCase } from '@shared/engine/copy'
 import { sameContentAs } from '@shared/data/merge'
@@ -27,15 +27,19 @@ import {
   type CasePatch,
   type GoneOf
 } from '@shared/engine/cases'
-import { dayWord, parseQuickDates } from '@shared/quickDates'
+import { dayWord, parseQuickWords } from '@shared/quickDates'
+import { quickCategories } from '@shared/quickCategories'
+import { LIST_MAX } from '@shared/quickList'
+import { NOT_PLACED, notPlacedBefore, quickNowMin, quickSavedText } from '@shared/quickSaid'
 import { newId } from '@shared/model/ids'
 import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
 import { newRequest, newTask, requestFrom, type CaseList, type NewTask, type RequestRecord } from '@shared/model/requests'
 import { settingsOn } from '@shared/model/settings'
 import { logicalDayOf } from '@shared/time/day'
 import { useNow } from '../lib/clock'
+import { UNDO_KEPT } from '../lib/undoStack'
 import { editOf, isSaved, rawRecord, saveAnswer, trySaveWith, useData, type SaveAnswer, type SendState } from './data'
-import { toast, undoToast } from './ui'
+import { toast, undoToast, type ToastAction } from './ui'
 
 const relOf = (id: string): string => paths.record('request', id)
 
@@ -177,7 +181,10 @@ export function caseAnswer(r: Pick<CaseResult, 'saved' | 'error' | 'outcomes' | 
  * first before) or says why nothing is written; saved together – one edit of the queue. `owner` – the file put before
  * this one that it goes with (`CaseUndoFile.owner`, T923); not written by this change – this one goes on its own.
  */
-export async function change(make: (put: (rel: string, before: RawRecord | null, after: RawRecord | null, owner?: string) => void) => Promise<string | null> | string | null): Promise<CaseResult> {
+export async function change(
+  make: (put: (rel: string, before: RawRecord | null, after: RawRecord | null, owner?: string) => void) => Promise<string | null> | string | null,
+  retryOf?: (error: string) => ToastAction | undefined
+): Promise<CaseResult> {
   let error: string | null = null
   let undo: CaseUndoFile[] = []
   const sent: SendState = { afterSend: false }
@@ -198,28 +205,109 @@ export async function change(make: (put: (rel: string, before: RawRecord | null,
       return e && o != null && o < i ? { ...e, after: [o] } : e
     })
   }, sent)
-  if (error) toast(error, 'error', 6000)
+  // `retryOf` – the button the error offers (a „Cofnij” whose day cannot be read now – that change of the stack again, N23).
+  if (error) toast(error, 'error', 6000, retryOf?.(error))
   const saved = !error && isSaved(out)
   return { saved, error, outcomes: out, id: null, undo: saved ? undo : [], sent }
 }
 
+/** What `putTask` leaves of one line: its title as saved, and why its hour is not on the axis (D601) – none when it is, or none was asked for. */
+interface TaskPut {
+  title: string
+  notPlaced?: string
+}
+
 /**
- * A new task (D384: title required; 30 min, „Inne” by default; „Skrzynka” unless said). The words of dates at the title's
- * end („!jutro”, „@pt” – D409, `parseQuickDates`; the field shows its `preview` before Enter) set the due date and the date
- * of doing and leave the title – a date given in `p` wins over its word.
+ * One new task put into the edit `put` belongs to (the one way `createTask` and `createTasks` go): the words at the title's end
+ * (`parseQuickWords`) set the due date, the date of doing, the estimate and the subcategory and leave the title – a value given in `p`
+ * wins over its word; the title left empty – `error`. „@jutro 15:00” (D601): the task is put on that day's axis in the same edit
+ * (`casePlan`, as „Zaplanuj” of one sprawa, nothing pushed apart); `days` – the days' files as the lines before this one left them (a day
+ * is read once for a list – the blocks of one day are one edit of its file): a day gone by or a file of the day that cannot be read
+ * now – saved without a block, `notPlaced` says why (the hour of today already gone – D603; a date of doing given in `p`).
  */
-export async function createTask(p: NewTask): Promise<CaseResult> {
+async function putTask(put: PutFile, id: string, p: NewTask, at: number, days: Record<string, RawRecord | null>): Promise<{ error: string } | TaskPut> {
+  const today = logicalDayOf(at)
+  const rd = useData.getState().rd
+  const q = parseQuickWords(p.title, today, quickCategories(rd, today), quickNowMin(today, at))
+  // A date of doing given in `p` wins over its word; none (null, undefined) – the word's.
+  const task = { ...p, title: q.title, dueDate: p.dueDate !== undefined ? p.dueDate : q.dueDate, doDate: p.doDate ?? q.doDate, estimateMin: p.estimateMin !== undefined ? p.estimateMin : q.estimateMin, categoryId: p.categoryId !== undefined ? p.categoryId : q.categoryId }
+  const raw = newTask(id, at, today, task)
+  if (!raw) return { error: 'Zadanie potrzebuje tytułu.' }
+  const title = String(raw.title)
+  if (q.startMin == null || !q.doDate) {
+    put(relOf(id), null, raw)
+    return { title }
+  }
+  // The hour belongs to the date of its word – another date given in `p` takes the place away with it, and the toast says so (D601); the same
+  // date (or none) – the block stands as always.
+  const date = q.doDate
+  const gone = p.doDate != null && p.doDate !== date ? NOT_PLACED.dayGivenApart : notPlacedBefore(date, q.startMin, at)
+  const r0 = requestFrom(raw)
+  // The day of the axis cannot be read now (a failing call too) – nothing is read that the new sprawa has no part in: it has no old block.
+  const read = !gone && r0 && !(date in days) ? await readPlanDays([r0], date).catch(() => null) : null
+  const files = date in days ? days : (read?.days ?? null)
+  const planned = !gone && r0 && files ? casePlan({ record: raw, date, startMin: q.startMin, files, rules: settingsOn(rd.settings, date).categories, at, begun: read?.begunOf ?? (() => undefined) }) : null
+  if (planned && !('refused' in planned)) {
+    put(paths.day(date), files![date] ?? null, planned.days[date]!)
+    days[date] = planned.days[date]!
+    put(relOf(id), null, planned.record, paths.day(date))
+    return { title }
+  }
+  put(relOf(id), null, raw)
+  return { title, notPlaced: gone ?? (!r0 || files ? NOT_PLACED.refused : NOT_PLACED.dayUnreadable) }
+}
+
+/**
+ * A new task (D384: title required; 30 min, „Inne” by default; „Skrzynka” unless said). The words at the title's end („!jutro”,
+ * „@pt” – D409; „1h30” – the estimate, „#anal” – the subcategory, D600, D602 – `parseQuickWords`; the field shows its `preview`
+ * before Enter) set the due date, the date of doing, the estimate and the subcategory and leave the title – a value given in `p` wins over
+ * its word. „@jutro 15:00” (D601): the task is put on that day's axis in the same edit (`putTask`; one „Cofnij” takes both); a day gone by or
+ * a file of the day that cannot be read now – saved without a block, a toast says why (`notPlaced` of the result).
+ */
+export async function createTask(p: NewTask): Promise<CaseResult & { notPlaced?: string }> {
   const id = newId()
   const at = Date.now()
-  const r = await change((put) => {
-    const today = logicalDayOf(at)
-    const q = parseQuickDates(p.title, today)
-    const raw = newTask(id, at, today, { ...p, title: q.title, dueDate: p.dueDate !== undefined ? p.dueDate : q.dueDate, doDate: p.doDate !== undefined ? p.doDate : q.doDate })
-    if (!raw) return 'Zadanie potrzebuje tytułu.'
-    put(relOf(id), null, raw)
+  const out: { put?: TaskPut } = {}
+  const r = await change(async (add) => {
+    const o = await putTask(add, id, p, at, {})
+    if ('error' in o) return o.error
+    out.put = o
     return null
   })
-  return { ...r, id: r.saved ? id : null }
+  const note = out.put
+  if (r.saved && note?.notPlaced) toast(quickSavedText(note.title, { notPlaced: note.notPlaced }), 'info', 6000)
+  return { ...r, id: r.saved ? id : null, ...(r.saved && note?.notPlaced ? { notPlaced: note.notPlaced } : {}) }
+}
+
+/** What a pasted list made (N11, D605, D606): the ids of its sprawy in the order of the lines, how many of them could not be put on the axis. */
+export interface TasksResult extends CaseResult {
+  ids: string[]
+  /** The sprawy that asked for an hour on the axis and were saved without a block. */
+  notPlaced: number
+}
+
+/**
+ * A pasted list (N11, D605, D606): each line as `createTask` takes a title, at most `LIST_MAX` (the lines left without a title – only words –
+ * are left out), all of it one edit: the records and the days' files of their blocks (each day once – the blocks of one day are one edit of its
+ * file). One `change`, so one „Cofnij” (`undoGroup(result.undo)`: a sprawa changed since stays, a day's file changed since stays with its sprawy);
+ * nothing saved (no title in any line, a refusal) – `saved` false, a toast says why.
+ */
+export async function createTasks(lines: readonly string[]): Promise<TasksResult> {
+  const titles = lines.filter((l) => l.trim() !== '').slice(0, LIST_MAX)
+  // The ids are made before the turn – a turn that runs again (a change in between) makes the same sprawy.
+  const ids = titles.map(() => newId())
+  const at = Date.now()
+  let made: Array<{ id: string; notPlaced: boolean }> = []
+  const r = await change(async (add) => {
+    made = []
+    const days: Record<string, RawRecord | null> = {}
+    for (const [i, title] of titles.entries()) {
+      const o = await putTask(add, ids[i]!, { title }, at, days)
+      if (!('error' in o)) made.push({ id: ids[i]!, notPlaced: !!o.notPlaced })
+    }
+    return made.length ? null : 'Zadanie potrzebuje tytułu.'
+  })
+  return { ...r, ids: r.saved ? made.map((m) => m.id) : [], notPlaced: r.saved ? made.filter((m) => m.notPlaced).length : 0 }
 }
 
 /** A new request (a person, an estimate, a note – as before; „Skrzynka”). */
@@ -284,7 +372,7 @@ async function changeRecord(id: string, fn: (raw: RawRecord, at: number) => { ra
     return null
   })
   const next = r.saved ? made.raw : null
-  if (next) undoToast(nextTaskText(next, logicalDayOf(Date.now())), () => void undoCase(r.undo))
+  if (next) undoToast(nextTaskText(next, logicalDayOf(Date.now())), () => undoCaseStep(r.undo), { redo: true })
   return { ...r, next: next ? String(next.id) : null }
 }
 
@@ -320,9 +408,11 @@ export function removeCase(id: string): Promise<CaseResult> {
  * block gone from the day (the sprawa's old one, one removed on another computer, one the day no longer makes) is never
  * written back. The file after and how many starts changed.
  */
-export function pushedInto(after: RawRecord, date: string, push: CasePush): { next: RawRecord; moved: number } {
-  const plan = new Map(push.planOf(dayFileFrom(after, date)).map((b) => [b.id, b]))
-  let next = after
+export function pushedInto(after: RawRecord, date: string, push: CasePush, made?: ReadonlySet<string>): { next: RawRecord; moved: number } {
+  // D582: the buffers the new blocks of the sprawy written take – out of the day first, so the plan after the change has none of them.
+  const freed = (push.taken ?? []).filter((t) => !made || made.has(t.caseId)).reduce((r, t) => setCancelled(r, t.id, true), after)
+  const plan = new Map(push.planOf(dayFileFrom(freed, date)).map((b) => [b.id, b]))
+  let next = freed
   let moved = 0
   for (const x of push.blocks) {
     const inDay = plan.get(x.block.id)
@@ -337,6 +427,8 @@ export function pushedInto(after: RawRecord, date: string, push: CasePush): { ne
 export interface CasePush {
   blocks: readonly CasePushed[]
   planOf: (file: DayFile) => readonly PlanBlock[]
+  /** The buffers of decompression the new blocks are laid on (D582), each with its sprawa: cancelled for the day in the same edit – only those of the sprawy written (T2484). */
+  taken?: ReadonlyArray<{ id: string; caseId: string }>
 }
 
 /** A block the drop pushes apart (D367, `dayPush.ts`): the block as the window knows it and its new start. */
@@ -349,12 +441,16 @@ export interface CasePushed {
  * The files of the days a planning of `rs` on `date` reads, with the logs' `begunOf` (T769): the day of the axis (the window's
  * `seen` when it cannot be read now) and each sprawa's day of before, followed through `movedTo` to where its block stands
  * (`caseDayToRead`). Null – a day it needs cannot be read now: nothing is written (`DAY_UNREADABLE`, never a second block in silence).
- * One read for `planCase` and for a group (`planCases`).
+ * One read for `planCase` and for a group (`planCases`); `goneOf` – the blocks gone in the logs read (`scheduledOf`, D624). `lenient` (D624,
+ * „Rozłóż w luki”): a sprawa's day that cannot be read now is left out of `days` (the sprawa reads as planned there), the read goes on.
  */
-export async function readPlanDays(rs: readonly RequestRecord[], date: string, seen?: (date: string) => RawRecord | null | undefined): Promise<{ days: Record<string, RawRecord | null>; begunOf: (date: string, block: string) => boolean | undefined } | null> {
+export async function readPlanDays(rs: readonly RequestRecord[], date: string, seen?: (date: string) => RawRecord | null | undefined, lenient = false): Promise<{ days: Record<string, RawRecord | null>; begunOf: (date: string, block: string) => boolean | undefined; goneOf: GoneOf } | null> {
   const read = await window.rd.caseDays([...new Set([date, ...rs.flatMap((r) => (r.day && r.day !== date ? [r.day] : []))])])
   const days: Record<string, RawRecord | null> = { ...read.files }
   const begunIn: Record<string, string[]> = { ...read.begun }
+  const goneIn: Record<string, string[]> = { ...read.gone }
+  // `lenient`: the days that cannot be read now, asked once for all the sprawy.
+  const unread = new Set<string>()
   if (!(date in days)) {
     const known = seen?.(date)
     if (known === undefined) return null
@@ -362,15 +458,22 @@ export async function readPlanDays(rs: readonly RequestRecord[], date: string, s
   }
   for (const r of rs) {
     for (let more = caseDayToRead(r, days); more && !(more in days); more = caseDayToRead(r, days)) {
+      if (unread.has(more)) break
       const next = await window.rd.caseDays([more])
       // The day its old block stands on cannot be read now: it could stay beside the new one – nothing written (T769).
-      if (!(more in next.files)) return null
+      if (!(more in next.files)) {
+        if (!lenient) return null
+        unread.add(more)
+        break
+      }
       days[more] = next.files[more] ?? null
       const begunHere = next.begun[more]
       if (begunHere) begunIn[more] = begunHere
+      const goneHere = next.gone[more]
+      if (goneHere) goneIn[more] = goneHere
     }
   }
-  return { days, begunOf: (d, b) => (begunIn[d] ? begunIn[d].includes(b) : undefined) }
+  return { days, begunOf: (d, b) => (begunIn[d] ? begunIn[d].includes(b) : undefined), goneOf: (d) => (goneIn[d] ? new Set(goneIn[d]) : undefined) }
 }
 
 /**
@@ -471,6 +574,11 @@ export async function planMorning(date: string, seen: RawRecord | null, chosen: 
 /** „Cofnij” of one change: each file back as it was before it – only while it stands as the change left it. */
 export function undoCase(undo: readonly CaseUndoFile[]): Promise<CaseResult> {
   return undoFiles(undo, ['day', 'request'])
+}
+
+/** `undoCase` as a change of the window's stack (N23): a day not readable now (nothing written, said) – the change stays to be tried again. */
+export function undoCaseStep(undo: readonly CaseUndoFile[]): Promise<CaseResult | typeof UNDO_KEPT> {
+  return undoCase(undo).then((r) => (r.error === DAY_UNREADABLE ? UNDO_KEPT : r))
 }
 
 /** „Cofnij” of the files of one change of the kinds named (a day's file, a record of `kinds`) – each only while it stands as the change left it. */

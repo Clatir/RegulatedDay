@@ -135,4 +135,25 @@ describe('koszt rutyny u prowadzącego (D512)', () => {
     await folder.weekView(DAY)
     expect(runs).toContain(`horizon:${DAY}`)
   })
+
+  it('D648: rutyna z „Nie licz do energii, gdy niezaczęta w tle” – jej blok w tle nie liczy się u prowadzącego; zmiana przełącznika liczy dni widoków od nowa', async () => {
+    const costs = { head: 5, emotions: 5, senses: 5, body: 3 }
+    const bg = (blocks: boolean) => write(paths.day(DAY), { schema: 1, date: DAY, dayType: 'zwykly', blocks: blocks ? [{ id: 'm', categoryId: 'rutyny', startMin: 10 * 60, durationMin: 120, origin: 'user', routine: 'poranek', background: true }] : [] })
+    write(ROUTINE, routine(costs))
+    bg(true)
+    const { folder, runs } = await make()
+    const counted = curve((await folder.energyState(DAY)).energy)
+    bg(false)
+    const none = curve((await folder.energyState(DAY)).energy)
+    expect(counted).not.toEqual(none)
+    bg(true)
+    write(ROUTINE, { ...routine(costs), noEnergy: true })
+    expect(curve((await folder.energyState(DAY)).energy)).toEqual(none)
+    // The days kept for the views: counted again when the switch changes.
+    await folder.weekView(DAY)
+    runs.length = 0
+    write(ROUTINE, routine(costs))
+    await folder.weekView(DAY)
+    expect(runs).toContain(`horizon:${DAY}`)
+  })
 })

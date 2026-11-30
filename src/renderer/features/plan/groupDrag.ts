@@ -24,10 +24,11 @@ import { logicalDayOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { copyAttachments, removeAttachments } from '../../store/attachments'
 import { change, DAY_UNREADABLE, type CaseUndoFile } from '../../store/cases'
+import { UNDO_DONE } from '../../lib/undoStack'
 import { editOf, outcomeFate, rawRecord, readDayFiles, trySaveWith, useData, type SendState } from '../../store/data'
 import { countedDay, type DayModel } from '../../store/day'
 import { takeBackDays, type DayEdit } from '../../store/dayUndo'
-import { showGroupLine, UndoNotDone, type GroupView } from '../../store/groupLine'
+import { showGroupLine, UndoNotDone, undoneWith, type GroupAnswer, type GroupView } from '../../store/groupLine'
 import { toast } from '../../store/ui'
 import { dayPlace } from '../attachments/attachView'
 import { changeTemplateGroup, type TemplateGroupTarget } from '../templates/templateGroup'
@@ -50,7 +51,7 @@ export interface GroupDragDone {
   energy?: EnergyChange
   /** The words of the line (said by the line when something went, else by a message). */
   text: string
-  undo: (() => Promise<string | void>) | null
+  undo: (() => Promise<GroupAnswer>) | null
 }
 
 /** A drag of a group of blocks of days: the view whose line says it, the selected blocks, the difference, Ctrl held; the days the view shows. */
@@ -94,7 +95,8 @@ function datesOf(keys: readonly DragKey[], delta: DragDelta, today: string, inVi
 async function countedAll(dates: readonly string[], sources: ReadonlySet<string>, at: number): Promise<{ files: Record<string, RawRecord | null>; days: Map<string, DayModel> }> {
   const files = await readDayFiles(dates)
   for (const d of dates) if (!(d in files)) throw new Error(moveUnreadableText(d))
-  const counted = await Promise.all(dates.map((d) => countedDay(d, files[d] ?? null, at)))
+  // With the module (D642): the drag starts where today's tiles stand.
+  const counted = await Promise.all(dates.map((d) => countedDay(d, files[d] ?? null, at, true)))
   const days = new Map<string, DayModel>()
   dates.forEach((d, i) => {
     const c = counted[i]
@@ -121,10 +123,13 @@ function energyOf(days: ReadonlyMap<string, GroupDay>, d: GroupDragged, today: s
   return t && after ? groupEnergy(t, { plan: after.plan }, energyOptions()) : null
 }
 
-/** The line of the view and what is said: something went – the line with „Cofnij”; nothing – a message only. */
-function tell(view: GroupView, done: GroupDragDone): GroupDragDone {
+/**
+ * The line of the view and what is said: something went – the line with „Cofnij”; nothing – a message only. A copy's „Cofnij” waits for the
+ * copies of the files first: it is not done again (Ctrl+Y, N23).
+ */
+function tell(view: GroupView, done: GroupDragDone, copy: boolean): GroupDragDone {
   if (done.status !== 'saved') return done
-  if (done.undo) showGroupLine(view, { text: done.text, undo: done.undo })
+  if (done.undo) showGroupLine(view, { text: done.text, undo: done.undo, redo: !copy })
   else if (done.stayed.length) toast(done.text, 'info')
   return done
 }
@@ -134,7 +139,7 @@ function tell(view: GroupView, done: GroupDragDone): GroupDragDone {
  * of `view` says it, with its one „Cofnij”.
  */
 export function dragDayGroup(o: DayGroupDrag): Promise<GroupDragDone> {
-  return (o.copy ? copyGroup(o) : moveGroup(o)).then((done) => tell(o.view, done))
+  return (o.copy ? copyGroup(o) : moveGroup(o)).then((done) => tell(o.view, done, o.copy))
 }
 
 /** What a move made in its turn. */
@@ -427,7 +432,7 @@ async function copyGroup(o: DayGroupDrag): Promise<GroupDragDone> {
  * with the new sprawy going with it (T923); a day changed since stays with its copies (counted – `keptText`). The copies of the attachments of
  * the copies taken back go to the bin (D410). A day that cannot be read now – nothing is taken back (throws: the line stays).
  */
-async function undoCopies(undo: readonly CaseUndoFile[], counts: ReadonlyMap<string, number>, files: Promise<string[]>): Promise<string | void> {
+async function undoCopies(undo: readonly CaseUndoFile[], counts: ReadonlyMap<string, number>, files: Promise<string[]>): Promise<GroupAnswer> {
   const added = await files.catch((): string[] => [])
   let kept = 0
   const back = new Set<string>()
@@ -460,7 +465,9 @@ async function undoCopies(undo: readonly CaseUndoFile[], counts: ReadonlyMap<str
     return a != null && a.removedAt == null && a.owner.scope === 'day' && back.has(paths.day(a.owner.date))
   })
   if (live.length) await removeAttachments(live)
-  return kept ? keptText(kept) : undefined
+  // Written after waiting for the copies of the files: the stack says „Cofnięto” only by this word (N23, T2826) – also when part stayed (T2839).
+  const words = kept ? keptText(kept) : undefined
+  return back.size ? undoneWith(words) : words
 }
 
 /**
@@ -471,7 +478,7 @@ async function undoCopies(undo: readonly CaseUndoFile[], counts: ReadonlyMap<str
  */
 export async function dragTemplateGroup(t: TemplateGroupTarget, ids: readonly string[], minutes: number, copy: boolean): Promise<GroupDragDone> {
   const done = copy ? await copyTemplateGroup(t, ids, minutes) : await moveTemplateGroup(t, ids, minutes)
-  return tell('template', done)
+  return tell('template', done, copy)
 }
 
 async function moveTemplateGroup(t: TemplateGroupTarget, ids: readonly string[], minutes: number): Promise<GroupDragDone> {
@@ -606,7 +613,7 @@ export function templateDragPreview(day: TemplateDay, toVersion: ReadonlyMap<str
 export async function countDragDays(dates: readonly string[], at = Date.now()): Promise<Map<string, DayModel>> {
   const files = await readDayFiles(dates)
   const readable = dates.filter((d) => d in files)
-  const counted = await Promise.all(readable.map((d) => countedDay(d, files[d] ?? null, at)))
+  const counted = await Promise.all(readable.map((d) => countedDay(d, files[d] ?? null, at, true)))
   return new Map(readable.flatMap((d, i) => (counted[i] ? [[d, counted[i]!] as const] : [])))
 }
 

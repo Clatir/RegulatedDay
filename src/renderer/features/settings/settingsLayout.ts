@@ -4,7 +4,7 @@
  * the „od jutra / od dziś / od daty” bar stands (over the run of sections from the first dated one to the last, nowhere else).
  * The search of the settings and Ctrl K take the titles and the ids from here.
  */
-import { FIELD_GROUP_NAMES, NUMBER_FIELDS, TOGGLE_FIELDS, type FieldGroup } from '@shared/model/fields'
+import { FIELD_GROUP_NAMES, NUMBER_FIELDS, TOGGLE_FIELDS, shownField, type FieldGroup } from '@shared/model/fields'
 
 /**
  * How a section's changes apply: `dated` – from the chosen date (the bar), `now` – at once, without a date, `mixed` – some from
@@ -30,7 +30,7 @@ export interface SettingsGroupInfo {
 
 /** A group of number and switch fields: with a date, at once, or both (the fields of a group are all of one kind now). */
 export function fieldGroupWhen(group: FieldGroup): 'dated' | 'now' | 'mixed' {
-  const dated = [...NUMBER_FIELDS.filter((f) => f.group === group).map((f) => f.scope === 'dated'), ...TOGGLE_FIELDS.filter((f) => f.group === group).map(() => true)]
+  const dated = [...NUMBER_FIELDS.filter((f) => f.group === group && shownField(f)).map((f) => f.scope === 'dated'), ...TOGGLE_FIELDS.filter((f) => f.group === group).map((f) => f.scope !== 'general')]
   if (dated.every(Boolean)) return 'dated'
   return dated.some(Boolean) ? 'mixed' : 'now'
 }

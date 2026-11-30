@@ -1,10 +1,28 @@
 // adapted from FI src/renderer/components/Toasts.tsx @ de81f2b
-import { closeToast, useUi } from '../store/ui'
-import { bornOf, undoMark } from '../lib/undoKey'
+import { undoOff, useUndoLock } from '../lib/undoStack'
+import { closeToast, useUi, type Toast } from '../store/ui'
+import { runUndo } from '../store/undo'
 import { cx } from './ui'
+
+/**
+ * A click of the message's button: a „Cofnij” of the window's stack goes by the stack (N23 – the same step as Ctrl+Z, so Ctrl+Y can do it
+ * again) and the message goes – also a message of an error whose „Cofnij” is that change again (T2832); a change the stack no longer has, and
+ * any other action – as it always was: the message goes, the action runs.
+ */
+function pressToast(t: Toast): void {
+  // A button of the stack's change off (a step runs, another folder): nothing – any other button works whatever runs (T2843).
+  if (undoOff(useUndoLock.getState(), t.undoId ?? t.action?.stack)) return
+  if (t.undoId != null && runUndo(t.undoId)) return closeToast(t.id)
+  closeToast(t.id)
+  // An error's „Cofnij” whose change the stack no longer has: only closed – it never runs the place's undo outside the stack (T2845).
+  if (t.kind === 'error' && t.action?.label === 'Cofnij') return
+  void t.action?.run()
+}
 
 export function Toasts() {
   const toasts = useUi((s) => s.toasts)
+  // The buttons of the stack's changes are off while a step runs and for a folder no longer open (T2825).
+  const lock = useUndoLock()
   return (
     <div className="pointer-events-none fixed right-3 bottom-3 z-[60] flex flex-col items-end gap-1.5" data-toast="">
       {toasts.map((t) => (
@@ -22,11 +40,8 @@ export function Toasts() {
           {t.action && (
             <button
               className="ml-3 font-medium text-lamp hover:underline"
-              onClick={() => {
-                closeToast(t.id)
-                t.action!.run()
-              }}
-              {...(t.action.label === 'Cofnij' ? undoMark(bornOf(t.id)) : {})}
+              disabled={undoOff(lock, t.undoId ?? t.action.stack)}
+              onClick={() => pressToast(t)}
               data-testid="toast-action"
             >
               {t.action.label}

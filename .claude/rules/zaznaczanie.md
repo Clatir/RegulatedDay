@@ -23,6 +23,9 @@ paths:
   - "tests/web/group-menu.test.ts"
   - "tests/e2e/group-select.spec.ts"
   - "tests/web/calendar-selection.test.ts"
+  - "tests/web/agenda-select.test.ts"
+  - "tests/web/month-block-select.test.ts"
+  - "src/renderer/features/week/AgendaView.tsx"
   - "tests/unit/selection.test.ts"
   - "tests/unit/group-summary.test.ts"
   - "tests/unit/group-text.test.ts"
@@ -70,9 +73,9 @@ paths:
   to ona sama. `onPointerEnter` w React to `pointerover` (w testach).
 
 ## Linia zmian grupowych (`store/groupLine.ts`, `components/GroupLine.tsx`, T1541)
-- W oknie, **nie w pasku pulpitu** (`widget.ts` i pasek nietknięte): osobna linia na widok (`today`, `template`, `week`, `cases`, `calendar`),
+- W oknie, **nie w pasku pulpitu** (`widget.ts` i pasek nietknięte): osobna linia na widok (`today`, `template`, `week`, `cases`, `calendar`, `settings` – „Kategorie”: zaznaczanie drzewa D608 i „Przelicz koszty ×N”, reguły `kategorie.md`),
   `UNDO_LINE_MS` od zmiany (liczy store, nie ekran; timer = `until` − teraz), następna zmiana widoku ją zastępuje, przeżywa zmianę strony (jak `weekPush`).
-- `undoGroupLine`: cofanie raz (flaga `undoing` w stanie linii), po nim linia znika, o ile jej nie zastąpiono; w trakcie cofania linia nie znika
+- `retextGroupLine(view, undo, tekst)` – nowe słowa linii tej zmiany (cofnięta w części, T2720). `undoGroupLine`: cofanie raz (flaga `undoing` w stanie linii), po nim linia znika, o ile jej nie zastąpiono; w trakcie cofania linia nie znika
   (mimo upływu czasu); zwrócony napis → `toast` (D313); wyjątek – linia zostaje (do końca terminu albo nowe 15 min) i `UNDO_FAILED_TEXT`.
   Tylko tekst linii ma `role="status"` – „Cofnij” liczy się jako klik poza dla menu i okienek (`outside.ts` pomija `[role=status]`). Zmiana grupowa pisze jeden zapis na plik dnia, a cofnięcie przywraca tylko zmienione pola
   – to robi ekran (Z2–Z6), nie podstawa.
@@ -105,7 +108,8 @@ paths:
 - „Tydzień” / „3 dni”: `week/weekSelect.tsx` `useWeekGroup` w `DayGrid` (klucz bloku `blockKey(date, id)`; order `weekOrder` – dzień, potem start; `BlockBox`: `marked`, `onPick` – Ctrl/Shift
   zaznacza bez otwierania dnia, zwykły klik otwiera jak dotąd; `DayGrid` ma klucz pierwszego dnia, więc inny tydzień, zakres 3 dni i tryb zaczynają bez zaznaczenia); napis `week-selection`. Del na kolumnach: ≥ 2 – `removeBlocksTarget`, jeden blok zaznaczony Ctrl+klikiem – `removeTarget` z nazwą bloku (UX17, F8; `useWeekGroup.removeTarget`, wcześniej jeden blok nie był celem Del).
 - Menu „Zmień N bloków” (`groupMenu.ts` – `blockMenu`, czyste: podkategoria i wariant z ✓/„—”, „Koszt…” → okno `GroupCostDialog`, rutyna tylko dla rodzaju „rutyna”, „Przesuń o…” → później /
-  wcześniej o 5, 15, 30, 60 i pole, „Przenieś na dzień…” → `GroupMoveDialog`, „Odwołaj”, „Zaparkuj”, „Usuń”; szablon bez trzech działań dnia; wyłączone z powodem wg `MenuBlock.state` (`open` / `begun` / `past` / `off`): wszystkie zaczęte –
+  wcześniej o 5, 15, 30, 60 i pole, „Przesuń resztę dnia o…” (N17 – te same kroki, `shiftRest`, `block-menu-rest-*`; nie w szablonie; wyłączona: `ruleVerdicts.rest`
+  0 albo – kolumny – wszystkie `MenuBlock.pastDay` / `restNone`, T2494), „Przenieś na dzień…” → `GroupMoveDialog`, „Odwołaj”, „Zaparkuj”, „Skopiuj do tygodni…” (N16, tylko kolumny – `kopia-tygodnia.md`), „Zapisz jako szablon / rutynę…” (N15, `on.saveAs` – reguły `zmiany-grupowe.md`), „Usuń”; szablon bez trzech działań dnia; wyłączone z powodem wg `MenuBlock.state` (`open` / `begun` / `past` / `off`): wszystkie zaczęte –
   „Żaden blok nie jest niezaczęty”, wszystkie minione, wszystkie zdjęte z planu (zaparkowane, odwołane), żaden nie ma godziny do przesunięcia, różne podkategorie dla wariantu; okno kosztu zaczyna od kosztu
   pierwszego zaznaczonego). `BlockGroupMenu` składa menu i dwa okna dla ekranów. Prawy przycisk i klawisz menu na elemencie: `menuBind(open)` w `ContextMenu.tsx` (kafelek osi, `BlockBox`, wiersz Spraw, dzień Kalendarza).
 - **Działania (Z4-B, Z5):** każda zmiana idzie przez `runBlockGroup(view, ids, akcja, where)` z `plan/groupRun.ts` (importują go wprost `BlockGroupMenu`, `useAxisGroup`, `weekSelect`):
@@ -114,4 +118,7 @@ paths:
   tekst w rogu; nic nie zmieniono – toast `nothingText`; „Cofnij” niepełne – `UndoNotDone` (linia zostaje, bez drugiego komunikatu). Pozycje menu: `MenuCtx.judge` =
   `judgeBlocks` → `ruleVerdicts` silnika (jeden przebieg na otwarcie menu – `useMemo` po `menu`, `view`, wartości `where`, `ctx` i `blocksOf`; ekrany trzymają `judge`, `stateOf`, `where` i `blocksOf` stałe między rysowaniami; „Dziś”, szablon); bez niego (kolumny) stany
   `MenuBlock` i `notToday` (odwołaj / zaparkuj tylko dziś, T1720).
+- **N18 – „Agenda” i paski miesiąca (D596, D597, T2610–T2619):** ten sam `useWeekGroup` (uogólniony: `days` = to, co ekran rysuje – `GroupTile`, `view` `week`/`calendar`, `when`, `arrows`, `enabled`); `runBlockGroup` zna `calendar` jak `week` (klucze `blockKey`, `changeDaysGroup`, linia widoku).
+  „Agenda” (`AgendaBody` w `WeekPage`): `when: inAgenda` (fokus w `[data-testid="agenda"]` albo na body), `scope` `agenda|<pierwszy dzień>`, lista = bloki z `seen.days` (bez zdjętych i ukrytych kalendarzy) podmienione na `HorizonBlock`; Ctrl/Shift w wierszu zaznacza, zwykły klik otwiera; `energy: false`, napis `agenda-selection`, linia `week`.
+  Miesiąc (`CalendarPage`): `monthCellView` daje `MonthBar.block`, `barDays` = paski bloków komórek (to, co widać, po filtrze kalendarzy; "+N" i wydarzenia poza), `MonthBlock.movable` (bez kosztu – T2608; `useWeekGroup({ costsKnown: false })` → `MenuCtx.costsKnown` false → `blockMenu` wyłącza „Koszt…” z powodem, T2614 – Agenda też; w „Tygodniu” bez zmian); `MonthGrid` `bars` (`BarPicking`): `mousedown` z Ctrl/Shift na pasku `stopPropagation` (komórka nie zaznacza dnia), `contextmenu` tylko na pasku zaznaczonego bloku (inaczej bąbelkuje do menu dnia); pasek nie jest fokusowalny – Shift+F10 działa na komórce. Dwa zaznaczenia na stronie: `blocksOn` (ref) – klawisze dni (`when`) milkną, gdy zaznaczony jest blok, a klawisze bloków (`when`) odpowiadają tylko wtedy; wykluczanie: `mark` czyści dni przed zaznaczeniem bloku, efekt na `selection.state` czyści bloki po zaznaczeniu dnia; `arrows: false` dla bloków; `scope` = miesiąc. Napis `calendar-block-selection` (`blocksLine`) obok `calendar-selection`; Del – `useDeleteSelected(blocks.removeTarget)` (≥ 2 – "Usunąć N bloków?", jeden – z nazwą, jak „Tydzień”). Testy `agenda-select`, `month-block-select`, E2E `group-select.spec.ts`.
 - E2E ciągu Z: `tests/e2e/group-select.spec.ts` (oś jutra: Ctrl/Shift/klik/Esc/kopia Ctrl/menu; „Tydzień”: Ctrl+klik dwóch dni; Kalendarz: 7 dni → „Wolne” → linia → „Cofnij”) – dni z przyszłości liczone od `logicalToday()`, nic nie zależy od godziny testu.

@@ -4,6 +4,7 @@
  * apart from the storage – the screens only draw what these give.
  */
 import { mayMoveBetween } from '@shared/engine/calendarViews'
+import { forecastPlace } from '@shared/engine/energy'
 import { groupEndMin, groupRootOf, PARALLEL_SAME_TEXT, parallelDrop, parallelFullText, parallelJoinText } from '@shared/engine/parallel'
 import type { HorizonBlock } from '@shared/engine/week'
 import type { AgendaBlock } from '@shared/engine/calendarViews'
@@ -134,13 +135,15 @@ const NO_ONTO: ReadonlySet<HorizonBlock['state']> = new Set(['ran', 'missed', 'p
  */
 export function weekOnto(blocks: readonly HorizonBlock[], dragged: string, target: string, max: number, nameOf: (b: HorizonBlock) => string): WeekOnto | null {
   const t = blocks.find((b) => b.id === target)
-  if (!t || t.id === dragged || t.outsidePlan || NO_ONTO.has(t.state)) return null
+  // A buffer of decompression is no group's block (T2482).
+  if (!t || t.id === dragged || t.outsidePlan || NO_ONTO.has(t.state) || t.named.origin === 'decompress') return null
   // The rules of the drop are `parallelDrop`'s (T1263): the column's blocks as a plan – where each stands, beside whom.
   const inPlan = blocks.filter((b) => !b.outsidePlan)
   const plan = inPlan.map((b) => ({ id: b.id, alongside: b.alongside ?? null, anchor: null, startMin: b.startMin, durationMin: Math.max(1, b.endMin - b.startMin) }) as unknown as PlanBlock)
   // A block from another day comes into the column on its own (beside nobody).
   if (!plan.some((b) => b.id === dragged)) plan.push({ id: dragged, alongside: null, anchor: null, startMin: null, durationMin: 1 } as unknown as PlanBlock)
-  const ends = new Map(blocks.map((b) => [b.id, b.endMin]))
+  // A full group: the dragged block after its end where the forecast puts it (D642: not where an assumed tile is drawn).
+  const ends = new Map(blocks.map((b) => [b.id, forecastPlace(b).endMin]))
   const linked = inPlan.map((b) => ({ id: b.id, alongside: b.alongside ?? null }))
   const drop = parallelDrop(plan, dragged, target, max, (root) => groupEndMin(linked, root, (id) => ends.get(id) ?? null))
   if (!drop) return null

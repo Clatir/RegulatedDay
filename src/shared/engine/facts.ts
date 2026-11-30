@@ -130,6 +130,8 @@ export interface BlockFact {
    * it – a change of a start taken back („Cofnij”) never reaches a later start of the block.
    */
   startOrder: EventOrder | null
+  /** D654: the rules of the version that wrote its start (`block.start` `v`); none – not begun. */
+  startV?: number
 }
 
 /** An action the app did itself (spec „Działania automatyczne”): on the list „zrobione automatycznie” with „Cofnij”. */
@@ -198,9 +200,9 @@ export interface DayFacts {
   /**
    * `plan`: the blocks of the plan when it was approved (null: an approval that does not say); `undoneAt` – the minute of
    * the first „Cofnij” written after it (by the order of the log, so an approval, its „Cofnij” and a new approval in one
-   * minute keep the new one).
+   * minute keep the new one). In the order of the log; `id` – its event's (D587: „Gorszy dzień” knows the approval it wrote, T2533).
    */
-  approvals: Array<{ at: number; boundary: number; auto: boolean; plan: string[] | null; undoneAt: number | null }>
+  approvals: Array<{ id: string; at: number; boundary: number; auto: boolean; plan: string[] | null; undoneAt: number | null }>
   undos: number[]
   exceptions: Array<{ at: number; minutes: number }>
   /** „Koniec pracy” and what writes it: the click (index, and its place in the log) and the end it confirms (index). */
@@ -392,6 +394,7 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         b.startedAt = at
         b.group = typeof e.group === 'string' && e.group.length > 0 ? e.group : null
         b.startOrder = orderOf(e)
+        b.startV = e.v
         // `tag` of a start an older version wrote (D467) is never read – it may ride along in the spread, unused.
         const { name, task, routine, requests, routineCosts, costs, ...planned } = e.planned
         // A start before the body (D520, ≤ 1.26) wrote three pools (T1520): its own cost – the body of its subcategory and variant's
@@ -515,7 +518,7 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         break
       }
       case 'boundary.approve':
-        f.approvals.push({ at: idx(e.at), boundary: idx(e.boundary), auto: e.auto === true, plan: Array.isArray(e.plan) ? e.plan : null, undoneAt: null })
+        f.approvals.push({ id: e.id, at: idx(e.at), boundary: idx(e.boundary), auto: e.auto === true, plan: Array.isArray(e.plan) ? e.plan : null, undoneAt: null })
         break
       case 'boundary.undo':
         f.undos.push(idx(e.at))

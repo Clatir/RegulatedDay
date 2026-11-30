@@ -6,8 +6,14 @@ paths:
   - "src/shared/engine/casePriority.ts"
   - "src/shared/engine/caseRepeat.ts"
   - "src/shared/engine/casesGroup.ts"
+  - "src/shared/engine/gapFill.ts"
   - "src/shared/model/taskRepeat.ts"
   - "src/shared/quickDates.ts"
+  - "src/shared/quickCategories.ts"
+  - "src/shared/quickSaid.ts"
+  - "src/shared/quickList.ts"
+  - "src/renderer/widget/usePasteList.ts"
+  - "src/renderer/features/cases/taskList.ts"
   - "src/renderer/store/cases.ts"
   - "src/renderer/store/casesGroup.ts"
   - "src/main/windows/quickWindow.ts"
@@ -24,6 +30,9 @@ paths:
   - "tests/web/cases-*.test.ts"
   - "tests/unit/theme.test.ts"
   - "tests/e2e/quick*.spec.ts"
+  - "tests/unit/quick-words.test.ts"
+  - "tests/unit/quick-list.test.ts"
+  - "tests/web/bar-quick.test.ts"
 ---
 
 # Sprawy, Skrzynka, szybki zapis (OPS2, L2)
@@ -51,7 +60,8 @@ paths:
 - HKU2 (terminy): pola `dueDate`, `doDate`, `listSetDay` (dzień ręcznego przeniesienia, T851); `listOf` liczy datę wykonania
   (T852), `caseCompare` – kolejność list (termin, potem P1–P4, potem reszta – `caseGroupOf` 0 / 1–4 / 9, w grupie `caseOrder`);
   `engine/caseDates.ts` – `dueBadge`, `doText`, `deadlineCases` + „Pomiń” w `asked` dnia (`deadline:<id>`); `shared/quickDates.ts`
-  (lekki – okienko „Do skrzynki”) – `parseQuickDates` (`hub.quickAdd`, `createTask`; słowa: dzień, `d.mm[.rrrr]`, `rrrr-mm-dd`, nie z ukośnikiem – D455), `shortDay`, `dayWord`; próg `general.deadlineDays`.
+  (lekki – okienko „Do skrzynki”) – `parseQuickWords(text, today, categories)` (`hub.quickAdd`, `createTask`, `quickPreview`; słowa: `!`/`@` dzień, `d.mm[.rrrr]`, `rrrr-mm-dd`, nie z ukośnikiem – D455; N10: długość `1h30`, `#nazwa` – `categoryOfWord`, `@dzień HH:MM` / `@HH:MM` → `startMin` – blok od razu na osi przez `casePlan`, bez rozsuwania; nierozpoznane zostaje w tytule, D600–D602), `parseQuickDates` (same daty), `shortDay`, `dayWord`; lista `{ id, name }` w kolejności drzewa – `shared/quickCategories.ts`, dla okienka i paska IPC `quickCategories` (`useQuickToday` → `categories`); wynik `QuickAddResult.placed` / `notPlaced`; powody i zdanie paska i dymka – jedno miejsce `shared/quickSaid.ts` (`NOT_PLACED`, `notPlacedBefore` – dzień minął / dziś godzina przed bieżącą minutą, D603, `quickSavedText`, `quickNowMin`); `hub.quickAdd`: `ok` także przy pytaniu kolejki (`conflict`, `changedElsewhere`, `removedElsewhere`) – jak `isSaved` okna, ponowny Enter nie dubluje; pytanie o wpis dnia = `asked` (nie `placed`; okienko zostaje i mówi to pod polem, `quick-asked`); `parseQuickWords(…, nowMin)` – w nocy bare `@HH:MM` od 04:00 to następny dzień logiczny (D604); próg `general.deadlineDays`.
+- Wklejenie listy (N11, D605, D606): `shared/quickList.ts` (`pastedLines` – bez znaczników, ≤ 50, null przy < 2 liniach; `pastedOneTitle`; zdania pól i „Cofnij”), hook `widget/usePasteList.ts` (trzy pola; jedna `useEscapeLayer` – pierwszy Esc tylko odpowiada). Zapis `hub.quickAddMany` (`quickDraft`: plik dnia raz, bloki dnia w jednej edycji; wynik z `batch`), „Cofnij” `hub.quickUndo(batch)` (rekord tylko gdy `editStands`, dzień zmieniony – jego sprawy zostają, `kept`); okno `createTasks` + `features/cases/taskList.ts` (dymek, `undoGroup`); pasek okna/panelu – linia `quick:<batch>` (`WidgetEngine.quickListSaid`).
 - Proces główny: `windows/quickWindow.ts` (okienko „Do skrzynki”, skrót globalny), `hub.quickAdd`, `hub.casesRitual` →
   `folder.casesRitual`; pasek: `engineView` (linie `task:`), `WidgetEngine` (akcje `quickAdd`, `quickOpen`, linia `task`).
 
@@ -59,6 +69,7 @@ paths:
   `statusParts`, `caseTitle`, teksty rytuału), `CasesPanel` + `useCaseDrag` + `planOnAxis` (panel przy osi „Dziś”, T781; oś mówi skalę w
   `data-lo/hi/ppm`, `plan/axisDrop.ts`), `CasesRitual` (rytuał, T783); ustawienia – `settings/QuickKeyField` i `quickKey.ts` (T784);
   plan poranny – `MorningPlan` przez `morningCases` / `planMorning` (T782). Testy ekranów bez DOM: `tests/web/cases-screens.test.ts`.
+- „Rozłóż w luki” (D624): `cases/gapFill.ts` (`gapCases`, `planInGaps` → `planCases(…, { fit: gapFit })` – w turze zapisu, `countedDay`, zaplanowana – `SKIP.planned`, `SKIP.notToday`, `spreadInGaps`, `gapLineText`), `GapFillButton` w `MorningPlan`; umieszczanie – `engine/gapFill.ts` (`silnik.md`). Testy `tests/web/cases-gaps.test.ts`.
 - HKU2 B (ekrany terminów, T860–T866): wiersz strony – przycisk „Terminy” → `DatesForm` (`DateField` + `DATE_PRESETS` / `presetDate`), `DueMark` (znaczek, `dueTone`), `statusParts(x, today)` z `doText`; kafelek na osi – `TimelineItem.badge` z `dayAxis(…, today)` (`taskBadge`); karta „Terminy” planu porannego – `morningDeadlines`; podgląd szybkiego zapisu (`preview`) w `QuickApp`, `QuickField` paska i `NewTask`; sekcja „Sprawy” ustawień (`FieldsSection group="cases"`). Testy: `tests/web/cases-dates-view.test.ts`, E2E w `cases.spec.ts` i `quick.spec.ts`.
 - Wiersz w jednym wierszu (UX17, D565 P25, F8): `CaseRow` – linia `case-line` (▸ `case-expand`, tytuł zadania albo osoba i notatka prośby, szacunek, `DueMark`, chip priorytetu `case-priority-chip` z `PRIORITY_NAMES[p].short`, `case-status`, „Zaplanuj…”, `CaseMenuButton` „…”); rozwinięcie `case-more` (notatka i podkategoria zadania, lista, „Kroki”, priorytet, „Zrobione”, „Terminy”, „Powtarzaj”, „Usuń” – te same testid i stany co dawniej) i menu „…” (`rowMenu.ts` – czyste `caseRowMenu`, `priorityEntries`; „Terminy…”, „Kroki…”, „Powtarzaj…” przełączają te same formularze pod wierszem co przyciski, bez rozwijania). Macierz: `CasesMatrix` `onOpen` (klik bez ruchu > 4 px, Enter / spacja → `openRow` strony: „Listy”, filtry zdjęte gdy kryją, fokus na tytule – ta sama droga co Ctrl K), karty z fokusem (jeden przystanek Tab, `matrixMove` w `engine/casePriority.ts`), prawy przycisk / Shift+F10 → „Priorytet ▸” i „Otwórz w Listach”. Testy: `tests/web/cases-ux17.test.ts`, `matrixMove` w `tests/unit/engine/cases-priority.test.ts`, E2E `cases.spec.ts`.
 - HKU3 (priorytety, D450, T870–T884): `priority` rekordu (`'p1'`–`'p4'` | null, `PRIORITY_NAMES` – jedno miejsce nazw), `CasePatch.priority`; `engine/casePriority.ts` –
@@ -100,6 +111,7 @@ paths:
   za plikiem dnia – T923), oryginał nietknięty; kopia bloku zadania/próśb na osi – nowe sprawy w tej samej edycji (`blockCopy`).
 - Pamięć i szkice (UX6, D563 P5, B5): „Pomiń” pierwszego check-inu (od UX13 także w logu dnia – `skipCheckinDay`, `checkinSkipId`, „Cofnij” = `unmark`) i jego niezapisane odpowiedzi żyją w `useUi` na dzień (`checkinSkipped`, `checkinAnswers`
   – `skipCheckin`, `setCheckinAnswers`; `checkinLogic.ts`: `checkinOpen`, `checkinAnswersOf`): zmiana ekranu ich nie gubi, inny dzień zaczyna od zer, zapis czyści odpowiedzi.
+  Odpowiedź `null` = jeszcze nie Twoja (krótka noc D571 – `energia.md`).
   Niezapisana reguła: pole „Powtarzaj” zamykane przyciskiem z kompletną regułą różną od zapisanej (`repeatChanged`, bez `draftProblem`) pyta „Zapisać zmianę powtarzania?
   · Zapisz · Odrzuć” (`features/series/UnsavedRuleDialog.tsx`, `Dialog` aplikacji; forma wystawia `RuleGuard { unsaved, save }` przez ref, wiersz trzyma okno w `data-row-form`,
   żeby klik w nie nie zaznaczał wiersza); Esc zostaje. To samo dla serii w „Szablonach”: `SeriesEditor` wystawia `RuleGuard` (reguła kompletna i inna niż zapisana), `TemplatesPage`

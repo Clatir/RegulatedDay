@@ -42,8 +42,8 @@ async function undoWith(u: StepsUndoOf): Promise<void> {
 export async function finishBySteps(date: string, block: Pick<PlanBlock, 'id' | 'routine'>, name: string, routine: RoutineSave | null): Promise<void> {
   const r = await listWhole(timerClick, date, block.id, routine && block.routine ? routine : null)
   for (const why of r.said) toast(why, 'info')
-  if (r.ended) undoToast(finishedText(name), () => void undoWith({ day: date, block: block.id, end: true, routine: false }))
-  else if (r.saved && routine) undoToast(routineSavedText(name, routine.version, routine.steps.length, routine.steps.length), () => void undoWith({ day: date, block: block.id, end: false, routine: true }))
+  if (r.ended) undoToast(finishedText(name), () => undoWith({ day: date, block: block.id, end: true, routine: false }))
+  else if (r.saved && routine) undoToast(routineSavedText(name, routine.version, routine.steps.length, routine.steps.length), () => undoWith({ day: date, block: block.id, end: false, routine: true }))
 }
 
 /**
@@ -73,14 +73,14 @@ export async function saveRoutine(date: string, block: PlanBlock, name: string, 
     )
   } catch (e) {
     toast(`Nie zapisano odhaczeń: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000)
-    if (routineWritten) undoToast(routineSavedText(name, version, done.length, total), () => void undoWith({ day: date, block: block.id, end: false, routine: true }))
+    if (routineWritten) undoToast(routineSavedText(name, version, done.length, total), () => undoWith({ day: date, block: block.id, end: false, routine: true }))
     return
   }
   for (const why of r.said) toast(why, 'info')
   if (!r.saved) return
   const ticks = undo
   undoToast(r.ended ? finishedText(name) : routineSavedText(name, version, after.done, after.of), () =>
-    void undoWith({ day: date, block: block.id, end: r.ended, routine: true, ticks: ticks.length ? () => undoSteps(ticks).then(() => undefined) : null })
+    undoWith({ day: date, block: block.id, end: r.ended, routine: true, ticks: ticks.length ? () => undoSteps(ticks).then(() => undefined) : null })
   )
 }
 
