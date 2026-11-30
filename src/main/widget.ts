@@ -126,6 +126,8 @@ export const begunOf = (aimed: string | undefined, begun: readonly string[] | un
 
 /** What the bar says of a click of a block from the window (D666, D682) while it has no day counted: nothing written (T3198). */
 export const NO_DAY_CLICK_TEXT = 'Dnia nie da się teraz policzyć – nic nie zapisano, spróbuj za chwilę'
+/** … by the state of the data folder when none is open (T3241): not chosen / not open – waiting does not help; opening, unavailable – it does. */
+export const NO_FOLDER_CLICK_TEXT = { none: 'Folder danych nie jest otwarty – nic nie zapisano', opening: 'Folder danych jeszcze się otwiera – nic nie zapisano, spróbuj za chwilę', failed: 'Folder danych jest teraz niedostępny – nic nie zapisano, spróbuj za chwilę' } as const
 
 /** What the bar says of „Cofnij” on a line no longer in force (a newer click replaced it): nothing is taken back. */
 export const CLICK_LINE_GONE = 'Ta linia jest już nieaktualna – nic nie cofnięto.'
@@ -1112,7 +1114,7 @@ export class WidgetEngine {
       // „Skończyłem” / „Zaparkuj” of a block named by the window's panel or menu (D666, D682): nothing written – the bar says why (T3198; the
       // window hears no answer).
       if ((action === 'finished' || action === 'park') && arg) {
-        this.say(NO_DAY_CLICK_TEXT)
+        this.say(this.d.folder() ? NO_DAY_CLICK_TEXT : NO_FOLDER_CLICK_TEXT[this.d.folderStatus?.() ?? 'none'])
         return this.refresh()
       }
       return

@@ -133,7 +133,10 @@ describe('wiersz bloku pracy (D564 P17, C4)', () => {
     const finish = q('bar-bg-finish-tlo')!
     expect(finish.textContent).toBe('Skończyłem: Pranie')
     expect(q('bar-bg-tlo')!.textContent).not.toContain('Zakończ teraz')
-    // A long name (a request's whole note, D671) is cut: the button takes the room the row has, „Przedłuż +15” stays (T3196).
+    // As long as its label (T3199): a new line rather than a cut beside „W tle: …”; a name longer than the bar (a request's whole note, D671) is cut
+    // to the line – never past the bar (T3196).
+    expect(finish.className).toContain('flex-[0_1_auto]')
+    expect(finish.className).toContain('max-w-full')
     expect(finish.className).toContain('min-w-[4.5rem]')
     expect(finish.className).not.toContain('shrink-0')
     expect(finish.querySelector('span')!.className).toContain('truncate')

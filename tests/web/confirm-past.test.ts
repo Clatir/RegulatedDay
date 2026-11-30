@@ -12,7 +12,7 @@ import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
 import { rdFrom } from '@shared/model/rd'
 import type { PlanBlock } from '@shared/model/plan'
-import { CONFIRM_PAST_KEPT_TEXT, CONFIRM_PAST_TEXT, ConfirmPast, confirmPast, pastOffered, undoConfirmPast } from '@renderer/features/today/ConfirmPast'
+import { CONFIRM_PAST_FAILED_TEXT, CONFIRM_PAST_KEPT_TEXT, CONFIRM_PAST_TEXT, ConfirmPast, confirmPast, pastOffered, UNDO_CONFIRM_PAST_FAILED_TEXT, undoConfirmPast } from '@renderer/features/today/ConfirmPast'
 import { useEscapeLayer } from '@renderer/lib/escape'
 import type { DayModel } from '@renderer/store/day'
 import { useUi } from '@renderer/store/ui'
@@ -166,12 +166,19 @@ describe('„Potwierdź minione wg planu” (D655)', () => {
     expect(useUi.getState().toasts.at(-1)!.text).toBe(CONFIRM_PAST_KEPT_TEXT)
   })
 
-  it('błąd wywołania (IPC) – dymek „Nie potwierdzono: …” / „Nie cofnięto: …”, nic nie zostaje odrzucone bez obsługi (T3197)', async () => {
-    rd.confirmPast.mockRejectedValueOnce(new Error('folder zamknięty'))
+  it('błąd wywołania (IPC) – dymek naszymi słowami „Nie potwierdzono …” / „Nie cofnięto …”, nic nie zostaje odrzucone bez obsługi (T3197, T3240)', async () => {
+    // Electron's own words before the error (T3240): never in the toast – our words only, the error to the console.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    rd.confirmPast.mockRejectedValueOnce(new Error("Error invoking remote method 'rd:confirmPast': Error: folder danych nie jest otwarty"))
     await expect(confirmPast(DATE, ['a'])).resolves.toBe(false)
-    expect(useUi.getState().toasts.at(-1)!.text).toBe('Nie potwierdzono: folder zamknięty')
-    rd.undoConfirmPast.mockRejectedValueOnce(new Error('folder zamknięty'))
+    expect(useUi.getState().toasts.at(-1)!.text).toBe(CONFIRM_PAST_FAILED_TEXT)
+    expect(CONFIRM_PAST_FAILED_TEXT).toBe('Nie potwierdzono – zapis się nie udał, spróbuj za chwilę.')
+    rd.undoConfirmPast.mockRejectedValueOnce(new Error("Error invoking remote method 'rd:undoConfirmPast': Error: folder danych nie jest otwarty"))
     await expect(undoConfirmPast(DATE, ['a-s', 'a-e'])).resolves.toBe(false)
-    expect(useUi.getState().toasts.at(-1)!.text).toBe('Nie cofnięto: folder zamknięty')
+    expect(useUi.getState().toasts.at(-1)!.text).toBe(UNDO_CONFIRM_PAST_FAILED_TEXT)
+    expect(UNDO_CONFIRM_PAST_FAILED_TEXT).toBe('Nie cofnięto – zapis się nie udał, spróbuj za chwilę.')
+    expect(useUi.getState().toasts.some((t) => t.text.includes('Error invoking'))).toBe(false)
+    expect(warn).toHaveBeenCalledTimes(2)
+    warn.mockRestore()
   })
 })
