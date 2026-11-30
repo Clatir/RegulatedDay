@@ -112,12 +112,21 @@ export { questionId }
 export { REGEN_PLAN_RULE }
 
 /**
- * D667 (T3201): a regeneration at the computer in front (`regenAtDesk`) whose end by its plan – at the instant its countdown reaches 0:00
- * (`endsAtOf`, T3209) – you did not take back by „Cofnij”: it ends by itself there (`regenPlan`), no „Dalej?” about it; taken back –
- * „Dalej?” as before.
+ * The id of a regeneration's end by its plan (T3210): from the minute of its planned end – not from the instant it is written at
+ * (`endsAtOf`, with the seconds of the event that opened its run): a pause and a resume within one minute move that instant, never the
+ * planned end, so an end you took back stays back. „Przedłuż” (another planned end) – another id.
+ */
+const regenEndId = (state: DayState, tb: NonNullable<TimerNow['fg']>): string => autoEndId(state.grid.date, REGEN_PLAN_RULE, tb.info.id, atOf(state.grid, tb.plannedEnd))
+
+/**
+ * D667 (T3201): a regeneration at the computer in front (`regenAtDesk`) that ends by itself at its planned end (`regenPlan`, at the instant
+ * its countdown reaches 0:00 – `endsAtOf`, T3209), so no „Dalej?” about it: one whose planned end is after the start of its open run
+ * (T3211 – after your „Cofnij” a pause moves the planned end by the pause only, maybe to before the resume: an end there would come before
+ * the run it closes) and whose end you did not take back (`regenEndId`). Otherwise „Dalej?” as before – until a new planned end after the
+ * run's start („Przedłuż”).
  */
 const regenEndsByPlan = (state: DayState, tb: NonNullable<TimerNow['fg']>): boolean =>
-  regenAtDesk(tb.info) && !state.facts.undone.has(autoEndId(state.grid.date, REGEN_PLAN_RULE, tb.info.id, endsAtOf(state, tb)))
+  regenAtDesk(tb.info) && tb.plannedEnd > (tb.fact.runs.at(-1)?.from ?? Number.POSITIVE_INFINITY) && !state.facts.undone.has(regenEndId(state, tb))
 
 /** The two asks of „Dalej?” of the foreground block now, with when each was asked and seen (ms), or null. */
 export function nextQuestions(state: DayState, t: TimerNow): { block: BlockInfo; plannedEnd: number; q1: { id: string; at: number; seen: number | null }; q2: { id: string; at: number; seen: number | null } | null; passive: boolean } | null {
@@ -810,10 +819,11 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
     // D667: a regeneration at the computer ends by itself at its planned end (with „Przedłuż”, pauses), done – after a chain at the
     // computer (it begins the next block too) and not while a „Przedłuż” of it waits for its second click here (`hold`); taken back by
     // „Cofnij” – the rules below judge it as before („Dalej?”, the idle threshold).
-    // Its instant is the one the bar's countdown reaches 0:00 (`endsAtOf`, with the seconds of the click – T412, T3209), as a chain's.
-    const regenEnd = regenAtDesk(b) ? endsAtOf(state, tb, byId) : null
+    // Its instant is the one the bar's countdown reaches 0:00 (`endsAtOf`, with the seconds of the click – T412, T3209), as a chain's; its
+    // id – from the minute of the planned end (`regenEndId`, T3210); none before the open run's start (`regenEndsByPlan`, T3211).
+    const regenEnd = regenEndsByPlan(state, tb) ? endsAtOf(state, tb, byId) : null
     if (regenEnd != null && due(regenEnd) && !inp.hold?.has(b.id)) {
-      if (take([auto(date, REGEN_PLAN_RULE, { k: 'block.end', block: b.id, at: regenEnd, done: true, rule: REGEN_PLAN_RULE, fin: true })])) continue
+      if (take([{ ...auto(date, REGEN_PLAN_RULE, { k: 'block.end', block: b.id, at: regenEnd, done: true, rule: REGEN_PLAN_RULE, fin: true }), id: regenEndId(state, tb) }])) continue
     }
     // Away from the computer: the first use after at least 2 min without input, a limit, the bedtime.
     const away = awayEnd(c, b, f)

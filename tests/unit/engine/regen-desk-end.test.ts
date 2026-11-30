@@ -121,10 +121,11 @@ describe('regeneracja przy komputerze kończy się sama o planowanym końcu (D66
     // The leader's exact timer reaches the zero (after the minute of the planned end, when that comes first).
     const first = nextDeadline(state0, t0)!
     expect(first < zero ? nextDeadline(s.stateAt(first), first) : first).toBe(zero)
-    // Not a second before the zero (the bar still counts down), at the zero – with it as its instant and its id.
+    // Not a second before the zero (the bar still counts down), at the zero – with it as its instant; its id from the minute of the planned
+    // end (T3210: 14:30 for :20, 14:31 for :45).
     for (const t of [s.at('14:30'), zero - 1_000]) expect(regenEnds(leaderAt(s, t))).toEqual([])
     const out = regenEnds(leaderAt(s, zero))
-    expect(out).toMatchObject([{ id: derivedId(DATE, 'auto', REGEN_PLAN_RULE, 'block.end', 'r', zero), block: 'r', at: zero, done: true, fin: true }])
+    expect(out).toMatchObject([{ id: derivedId(DATE, 'auto', REGEN_PLAN_RULE, 'block.end', 'r', s.at(sec < 30 ? '14:30' : '14:31')), block: 'r', at: zero, done: true, fin: true }])
     expect(timerNow(s.stateAt(zero + 1_000)).fg).toBeNull()
     expect(regenEnds(leaderAt(s, s.at('14:31') + 5_000))).toEqual([])
     // No „Dalej?” in the minute after the zero either; „Cofnij” of that end – the block runs on and the end never comes back (its id taken).
@@ -203,6 +204,43 @@ describe('„Cofnij” końca (D667)', () => {
     // The planned end with the extension (14:45): its own id – it ends by itself there.
     expect(regenEnds(leader(s, '14:44'))).toEqual([])
     expect(regenEnds(leader(s, '14:45'))).toMatchObject([{ id: endId(s, '14:45'), block: 'r', at: s.at('14:45') }])
+  })
+
+  it('po „Cofnij” Pauza i Wznów w jednej minucie (inne sekundy przebiegu) nie przywracają cofniętego końca (T3210)', () => {
+    const s = new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '15:00')] }).observe('07:00', null)
+    const ms = (time: string, sec: number) => s.at(time) + sec * 1000
+    s.write([{ k: 'block.start', block: 'r', at: ms('14:00', 20), bg: false, planned: { categoryId: 'regeneracja', variantId: 'gra', durationMin: 30, fixed: false, costs: null, bgCostPct: null }, confirmUntil: null, how: 'click' }], ms('14:00', 20))
+    const [end] = regenEnds(leaderAt(s, ms('14:30', 20)))
+    expect(end).toMatchObject({ block: 'r', at: ms('14:30', 20) })
+    const undoAt = ms('14:30', 40)
+    const ctx = s.contextAt(undoAt)
+    const r = timerAction(ctx, computeDay(ctx), { a: 'undo', target: end!.id }, undoAt, activityAt(ctx, undoAt))
+    if (!r.ok) throw new Error(r.why)
+    s.write(r.events, undoAt)
+    // 0 min of pause: the planned end stays 14:30, the open run now begun at 14:40:25.
+    s.write([{ k: 'block.pause', block: 'r', at: ms('14:40', 10) }], ms('14:40', 10))
+    s.write([{ k: 'block.resume', block: 'r', at: ms('14:40', 25), confirmUntil: null }], ms('14:40', 25))
+    expect(regenEnds(leaderAt(s, ms('14:40', 30)))).toEqual([])
+    expect(timerNow(s.stateAt(ms('14:40', 40))).fg?.info.id).toBe('r')
+    expect(asksNext(s, '14:41')).toBe(true)
+  })
+
+  it('po „Cofnij” pauza po planowanym końcu: koniec przed otwartym przebiegiem nie zapisuje się – „Dalej?” jak dotąd; „Przedłuż” za teraz – znów sam (T3211)', () => {
+    const s = day()
+    leader(s, '14:30')
+    expect(click(s, '14:32', { a: 'undo', target: endId(s, '14:30') }).ok).toBe(true)
+    // Pause 14:50–14:52: the planned end moves by 2 min to 14:32 – before the resume.
+    s.pause('r', '14:50').resume('r', '14:52')
+    expect(regenEnds(leader(s, '14:53'))).toEqual([])
+    expect(fgAt(s, '14:54')).toBe('r')
+    expect(asksNext(s, '14:54')).toBe(true)
+    // „Przedłuż” 15 min – the planned end 14:47, still before the run: „Dalej?” as before; 30 more – 15:17, it ends by itself there.
+    expect(click(s, '14:55', { a: 'extend', minutes: 15 }).ok).toBe(true)
+    expect(regenEnds(leader(s, '14:56'))).toEqual([])
+    expect(click(s, '14:57', { a: 'extend', minutes: 30 }).ok).toBe(true)
+    expect(asksNext(s, '14:58')).toBe(false)
+    expect(regenEnds(leader(s, '15:16'))).toEqual([])
+    expect(regenEnds(leader(s, '15:17'))).toMatchObject([{ block: 'r', at: s.at('15:17') }])
   })
 
   it('po starcie innego bloku „Cofnij” odmawia, a lista nie ma przy nim „Cofnij”', () => {
