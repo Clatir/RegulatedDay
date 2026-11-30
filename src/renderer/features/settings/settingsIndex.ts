@@ -39,6 +39,8 @@ const LISTED: readonly SettingField[] = [
   { id: 'field-week', title: 'Typy dni tygodnia', section: 'settings-daytypes', keys: 'tydzień poniedziałek wtorek środa czwartek piątek sobota niedziela' },
   ...MODULES.map((m): SettingField => ({ id: `field-module-${m}`, title: MODULE_NAMES[m], section: 'settings-modules', keys: 'moduł' })),
   { id: 'field-cost-scale', title: 'Przelicz koszty ×N', section: 'settings-categories', keys: 'mnożnik skala pomnóż koszt kosztów' },
+  // D662 (T3133): the field of the rows of subcategories (the first one is found).
+  { id: 'field-default-length', title: 'Długość domyślna', section: 'settings-categories', keys: 'długość nowego bloku minut podkategoria wariant' },
   { id: 'field-bar', title: 'Pasek pulpitu', section: 'settings-bar', keys: 'widget włącz wyłącz' },
   { id: 'field-bar-back', title: 'Pasek wraca z oknem głównym', section: 'settings-bar', keys: 'schowany ×' },
   { id: 'field-bar-place', title: 'Miejsce paska', section: 'settings-bar', keys: 'monitor róg położenie' },

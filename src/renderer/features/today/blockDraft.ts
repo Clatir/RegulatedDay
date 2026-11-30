@@ -3,8 +3,29 @@
  * `TodayPage`, its first save and what follows it – `draftSave`).
  */
 import type { PlanBlock } from '@shared/model/plan'
+import type { CategoryRules } from '@shared/model/categories'
+import type { DayState } from '@shared/engine/day'
+import { newBlockMin } from '@shared/engine/planEdit'
+import { nextFreeStart, type StartWhere } from '../cases/casesUi'
 import { blockColor, blockKind, blockName, type Names } from '../plan/blockView'
 import type { DraftTile } from '../plan/Timeline'
+
+/**
+ * D662 (T3099, przegląd 2): where Ctrl+N and „+ Blok” of „Dziś” put a new block – a free place as long as the block will be (the default length of
+ * „Inne obowiązki”, 60 min without one).
+ */
+export function freshPlace(state: DayState, where: StartWhere, categories: Readonly<Record<string, CategoryRules | undefined>>): { startMin: number; durationMin: number } {
+  const durationMin = newBlockMin(categories, 'inne')
+  return { startMin: nextFreeStart(state, where, durationMin), durationMin }
+}
+
+/**
+ * D662 (T3098): whether the panel's block follows the default length of a choice – a new block not made from a range dragged (that length is yours), a
+ * block of your own; never one of a template, a series or a layer (their length is theirs). `rangedId` – the block made from a range dragged whose first
+ * save has run: its length stays yours while the panel shows it (przegląd 3).
+ */
+export const lengthByChoiceOf = (block: Pick<PlanBlock, 'id' | 'origin'>, draft: { ranged?: true } | null, rangedId: string | null = null): boolean =>
+  draft ? draft.ranged !== true : block.origin === 'user' && block.id !== rangedId
 
 /** The draft as a tile of the axis: where its start and length put it; none for a block without an hour of its own (after another). */
 export function draftTile(b: PlanBlock | null, names: Names): DraftTile | null {

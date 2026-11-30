@@ -13,6 +13,32 @@ import { cx } from '../../components/ui'
 import { saveRd } from '../../store/data'
 import { useMachine } from '../../store/machine'
 import { SettingNumber, type WheelMode } from './SettingNumber'
+import { CommitField, durationParser } from '../../components/fields'
+import { durationLabel } from '@shared/format'
+import type { Parsed } from '@shared/format'
+
+/** D662 (T3132): what the field of a default length says beside it – the change is from today, as ✎ (whatever the bar of the settings says). */
+export const DEFAULT_LENGTH_NOTE = 'od dziś'
+
+/**
+ * D662 (T3132): „Długość domyślna” of a subcategory or a variant – a length (5 min to a day, `RANGES.defaultMin`), empty – none (`onCommit(null)`); the
+ * field of the rows of „Kategorie” and of the windows ✎ / „+ Nowa…”.
+ */
+export function DefaultLengthField({ value, onCommit, label, testId, className }: { value: number | null | undefined; onCommit: (minutes: number | null) => void; label: string; testId: string; className?: string }) {
+  const parse = (t: string): Parsed<number> => (t.trim() === '' ? { ok: true, value: 0 } : durationParser(RANGES.defaultMin)(t))
+  return (
+    <CommitField<number>
+      value={value ?? 0}
+      parse={parse}
+      format={(n) => (n ? durationLabel(n) : '')}
+      onCommit={(n) => onCommit(n || null)}
+      placeholder="długość domyślna"
+      shellClassName={className ?? 'w-[140px]'}
+      aria-label={label}
+      data-testid={testId}
+    />
+  )
+}
 
 export const FLAGS: Array<[keyof CategoryRules, string]> = [
   ['background', 'może biec w tle'],

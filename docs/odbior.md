@@ -49,6 +49,10 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.38.2-A.4 „Zapisz koszty na stałe w źródłach” dla zaznaczonych bloków (1.38.2)
    - [ ] 1.38.2-A.5 „Cofnij” zapisu kosztów w źródłach (1.38.2)
    - [ ] 1.38.2-A.6 Dwa bloki jednego źródła z różnymi kosztami (1.38.2)
+   - [ ] 1.38.2-A.7 „Długość domyślna” podkategorii i nowy blok (1.38.2)
+   - [ ] 1.38.2-A.8 Zmiana podkategorii bloku z długością domyślną (1.38.2)
+   - [ ] 1.38.2-A.9 „Zapisz długość na stałe w podkategorii / wariancie” (1.38.2)
+   - [ ] 1.38.2-A.10 „Zapisz długość na stałe w rutynie” – kroki proporcjonalnie (1.38.2)
    - [ ] 1.38.1-A.1 „Dziś”: „Zapisz na stałe w szablonie” przy niezaczętym bloku szablonu (1.38.1)
    - [ ] 1.38.1-A.2 „Cofnij” po „Zapisz na stałe w szablonie” (1.38.1)
    - [ ] 1.38.1-A.3 „Tydzień”: „Zapisz na stałe w szablonie” za 3 dni (1.38.1)
@@ -3917,7 +3921,7 @@ Z plików strumieni; nie blokują odbioru.
 - **Przegląd PR końcowego (N3, low):** „Wstaw regenerację tutaj” – `planAfter` w `regenActions.ts` nie zdejmuje bufora `r.takes`; gdy bufor jest w planie bazowym, druga próba tej samej propozycji (drugi komputer, stary model) mówi „Plan zmienił się…” zamiast „już zrobione” – nic nie jest zapisywane. Poprawka: `planAfter(...).filter((b) => b.id !== r.takes?.id)` + test z buforem w planie bazowym.
 - **CI końcowe (N1, T2968):** „Bloki przy komputerze jednym ciągiem” pisze tylko prowadzący po ustaleniu (≥ 3 min od startu aplikacji) – blok, który kończy się w pierwszych ~3 min po starcie, dostaje zwykłe „Dalej?” zamiast ciągu. Zgodne z regułą prowadzącego; do decyzji, czy tak ma zostać.
 
-### 1.38.2 – znak „zmieniony”, „Przywróć z szablonu” i „Zapisz koszty na stałe w źródłach” (A1, D656, D657)
+### 1.38.2 – znak „zmieniony”, „Przywróć z szablonu”, „Zapisz koszty na stałe w źródłach” i długość domyślna (A1, D656, D657, D662, D663)
 
 Decyzje użytkownika z 29.11 (nie „przyjęte bez pytania”).
 
@@ -3956,6 +3960,31 @@ Decyzje użytkownika z 29.11 (nie „przyjęte bez pytania”).
 - **Jak sprawdzić:** dwa bloki tej samej podkategorii (bez szablonu) z różnymi własnymi kosztami → zaznacz oba → prawy przycisk; potem dołóż do zaznaczenia blok innej podkategorii ze zmienionym kosztem i wybierz „Zapisz koszty na stałe w źródłach”.
 - **Oczekiwany efekt:** przy samych dwóch blokach pozycja „Zapisz koszty na stałe w źródłach” jest wyłączona, podpowiedź „Bloki jednego źródła mają różne koszty – zapisz je pojedynczo w okienku kosztu”. Z trzecim blokiem zapisuje się tylko jego koszt, linia „Zapisano 1 koszt: 1 w podkategorii „…” · pominięto 2: różne koszty · Cofnij”. Dymek „Bez zmian · …” pojawia się tylko wtedy, gdy widok był nieaktualny (koszty zmieniły się między otwarciem menu a zapisem).
 - **Nie przechodzi, gdy:** podkategoria dwóch bloków dostaje któryś z ich kosztów; pozycja czynna przy samych dwóch blokach.
+
+
+#### 1.38.2-A.7 „Długość domyślna” podkategorii i nowy blok
+- [ ] Odebrane
+- **Jak sprawdzić:** Ustawienia → Kategorie → w wierszu „Analiza” pole długości (obok kosztów) 90; „Dziś” → Ctrl+N, w panelu podkategoria „Analiza”. Osobno: okienko nowego bloku w „Tygodniu” (klik w pustą kolumnę) – zmień podkategorię na „Analiza”.
+- **Oczekiwany efekt:** przy polu „od dziś”; nowy blok ma najpierw 1 h, po wyborze „Analiza” – 1 h 30 min; w okienku „Tygodnia” długość zmienia się na 1 h 30 min. Wyczyszczone pole – znów bez długości domyślnej.
+- **Nie przechodzi, gdy:** długość nie zmienia się po wyborze; zmiana dopiero od jutra; pole przyjmuje 2 min.
+
+#### 1.38.2-A.8 Zmiana podkategorii bloku z długością domyślną
+- [ ] Odebrane
+- **Jak sprawdzić:** Twój blok w „Dziś” z długością 1 h zmień na „Analiza” (90); potem blok, któremu sam ustawiłeś 45 min, zmień na „Analiza”; osobno blok z szablonu dnia. Osobno: przeciągnij na osi „Dziś” zakres 1 h, wpisz nazwę + Enter, zmień na „Analiza”.
+- **Oczekiwany efekt:** pierwszy dostaje 1 h 30 min; blok z 45 min, blok z szablonu dnia i blok z przeciągniętego zakresu (także po zapisie nazwy) zostają przy swojej długości. Zmiana grupowa (prawy przycisk → „Podkategoria”) długości nie zmienia.
+- **Nie przechodzi, gdy:** zmienia się długość ustawiona ręcznie albo blok z szablonu dnia.
+
+#### 1.38.2-A.9 „Zapisz długość na stałe w podkategorii / wariancie”
+- [ ] Odebrane
+- **Jak sprawdzić:** Twój blok bez szablonu, panel → zmień „Długość” na 45 → pod nią „Zapisz długość na stałe w podkategorii „X””; osobno blok z wariantem → „… w wariancie „X””; potem „Cofnij”.
+- **Oczekiwany efekt:** dymek „Zapisano długość 45 min na stałe w podkategorii „X” od dziś · Cofnij”, przycisk znika; w Ustawieniach → Kategorie pole ma 45 min; nowy blok tej podkategorii ma 45 min; „Cofnij” przywraca poprzednią długość domyślną (albo jej brak).
+- **Nie przechodzi, gdy:** przycisk przy serii, sesji, wykładzie albo po wariancie dnia; zmiana od jutra; brak „Cofnij”.
+
+#### 1.38.2-A.10 „Zapisz długość na stałe w rutynie” – kroki proporcjonalnie
+- [ ] Odebrane
+- **Jak sprawdzić:** blok rodzaju „rutyna” z rutyną 10 + 20 min, panel → „Długość” 45 → „Zapisz długość na stałe w rutynie „X””; potem „Cofnij”; osobno długość 1 min przy rutynie z 2 krokami.
+- **Oczekiwany efekt:** w „Rutynach” kroki 15 + 30 min (pełne minuty, suma 45); „Cofnij” – 10 + 20; przy 1 min dymek „Nie zapisano: rutyna ma 2 kroki – najkrócej 2 min.”, kroki bez zmian.
+- **Nie przechodzi, gdy:** suma kroków inna niż długość; zmieniona kolejność albo nazwy kroków; zapis przy za krótkiej długości.
 
 ### 1.38.1 – „Zapisz na stałe w <źródło>” (A1, D640, D649) i energia z minionych bloków i bloków w tle (B1, D641–D648, D650–D654)
 

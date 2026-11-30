@@ -19,7 +19,8 @@ import { useData } from '../../store/data'
 import { useMachine } from '../../store/machine'
 import { CLASS_NAMES, blockColor } from '../plan/blockView'
 import { saveCalendars } from './calendarEdits'
-import { ColorSwatches, CostNumbers, FLAGS, PLACE_OPTIONS, setMeta } from './categoryFields'
+import { ColorSwatches, CostNumbers, DEFAULT_LENGTH_NOTE, DefaultLengthField, FLAGS, PLACE_OPTIONS, setMeta } from './categoryFields'
+import { saveSettingsFrom } from './settingsStore'
 import { saveTree } from './categoryTreeEdits'
 import { categoryKey } from '@shared/model/categoryGroup'
 import { removeSubcategory } from './plannedWithdraw'
@@ -75,6 +76,18 @@ export function CategoryRow({
         <TextField value={meta?.name ?? ''} onCommit={(n) => void setMeta(id, { name: n })} required max={60} shellClassName="w-[200px]" aria-label="Nazwa podkategorii" />
         <Choice value={c.cls} options={(['work', 'life', 'free'] as const).map((v) => ({ value: v, label: CLASS_NAMES[v] }))} onChange={(cls) => save({ categories: { [id]: { cls } } })} className="w-[130px]" aria-label="Klasa" />
         <CostNumbers wheel="gesture" costs={c.costs} named label={(pool) => `${meta?.name}: ${pool}`} onCommit={(p, v) => void save({ categories: { [id]: { costs: { [p]: v } } } })} />
+        {/* D662 (T3132): from today, as ✎ – whatever the bar says (the engine counts it nowhere; a new block and a change of the choice take it). */}
+        <span className="flex items-center gap-1" data-testid="field-default-length" data-hint="Długość domyślna – nowy blok tej podkategorii (i blok, któremu ją wybierzesz) ma tyle minut; puste – brak. Zmiana od dziś.">
+          <DefaultLengthField
+            value={c.defaultMin}
+            label={`${meta?.name ?? ''}: długość domyślna`}
+            testId="category-default-length"
+            onCommit={(defaultMin) => void (today && saveSettingsFrom({ categories: { [id]: { defaultMin } } }, { from: today, at: Date.now() }))}
+          />
+          <span className="text-[11px] text-muted" title="Długość nowego bloku tej podkategorii – zmiana od dziś">
+            {DEFAULT_LENGTH_NOTE}
+          </span>
+        </span>
         <span className="flex-1" />
         <button type="button" className="text-[12px] text-muted hover:text-fg" onClick={onToggle} data-testid="category-more">
           {open ? 'mniej' : 'więcej'}

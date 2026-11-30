@@ -5,7 +5,7 @@
  * (`CostRestoreButton`) and „Przywróć długość z szablonu „X” (…)” in the panel (`LengthRestoreButton`).
  */
 import { useBusy } from '../../lib/busy'
-import type { CostSourceKind } from '@shared/engine/costSource'
+import { lengthSourceLabel, type CostSourceKind } from '@shared/engine/costSource'
 import { durationLabel } from '@shared/format'
 import { costsText } from '@shared/model/blockCosts'
 import type { Costs } from '@shared/model/categories'
@@ -86,18 +86,26 @@ export function CostSourceButton({ kind, name, label, holds, onClick }: { kind: 
   )
 }
 
+/** What the length's button writes and from when (its `title`, D649, D662, D663). */
+function lengthTitle(kind: CostSourceKind, name: string): string {
+  if (kind === 'template') return `Zapisz tę długość w bloku szablonu „${name}” – od dnia tego bloku (dni wcześniejsze bez zmian)`
+  if (kind === 'routine') return `Rozłóż tę długość na kroki rutyny „${name}” proporcjonalnie (pełne minuty, suma – ta długość)`
+  return `Zapisz tę długość jako długość domyślną ${kind === 'variant' ? 'wariantu' : 'podkategorii'} „${name}” od dziś – dla nowych bloków i przy zmianie wyboru`
+}
+
 /**
  * D649 (T3026): „Zapisz długość na stałe w szablonie „X”” under „Długość” – shown only while the block's length on its day is not the template's (whatever
- * changed it: the field, „Koniec”, an edge on the axis, a routine picked); one save at a time.
+ * changed it: the field, „Koniec”, an edge on the axis, a routine picked); D662, D663 (T3097): the same button for a routine, a variant or a subcategory
+ * (`kind`) while the block's length is not what that source gives; one save at a time.
  */
-export function LengthSourceButton({ name, save }: { name: string; save: () => Promise<SaveAnswer> }) {
+export function LengthSourceButton({ name, save, kind = 'template' }: { name: string; save: () => Promise<SaveAnswer>; kind?: CostSourceKind }) {
   const [busy, run] = useBusy()
   return (
     <button
       type="button"
       className="btn mt-1 h-auto min-h-[28px] whitespace-normal py-1 text-left leading-tight [overflow-wrap:anywhere]"
       disabled={busy}
-      title={`Zapisz tę długość w bloku szablonu „${name}” – od dnia tego bloku (dni wcześniejsze bez zmian)`}
+      title={lengthTitle(kind, name)}
       onClick={() =>
         void run(async () => {
           try {
@@ -108,8 +116,9 @@ export function LengthSourceButton({ name, save }: { name: string; save: () => P
         })
       }
       data-testid="block-length-source"
+      data-source={kind}
     >
-      {`Zapisz długość na stałe w szablonie „${name}”`}
+      {lengthSourceLabel(kind, name)}
     </button>
   )
 }

@@ -222,7 +222,9 @@ export const RANGES = {
   cost: [-100, 100],
   decompressLengthMin: [15, 4 * H],
   decompressCost: [1, 100],
-  worseDayEarlierMin: [0, 4 * H]
+  worseDayEarlierMin: [0, 4 * H],
+  /** D662: the default length of a subcategory or a variant (a block lasts 5 min to a day). */
+  defaultMin: [5, 24 * H]
 } as const
 
 /** One change of the shared settings (rd.json „settings”), applying from `from` (and, for „od dziś”, from `at`). */
@@ -337,6 +339,8 @@ function categoryFrom(id: string, v: unknown, fallback: CategoryRules | undefine
     keepsRegen: bool('keepsRegen'),
     afterWorkAsProject: bool('afterWorkAsProject'),
     costs,
+    // D662: null – none again; out of range or left out – the one before.
+    ...(v.defaultMin === null ? {} : inRange(v.defaultMin, RANGES.defaultMin) ? { defaultMin: v.defaultMin } : f.defaultMin != null ? { defaultMin: f.defaultMin } : {}),
     variants: Array.isArray(v.variants)
       ? v.variants.filter(isPlain).flatMap((x) => {
           if (typeof x.id !== 'string' || typeof x.name !== 'string') return []
@@ -357,6 +361,8 @@ function categoryFrom(id: string, v: unknown, fallback: CategoryRules | undefine
                   : !whole && fv?.costs
                     ? { costs: fv.costs }
                     : {}),
+              // D662: as the place – null „jak podkategoria”, left out – the one before (never in whole settings).
+              ...(x.defaultMin === null ? {} : inRange(x.defaultMin, RANGES.defaultMin) ? { defaultMin: x.defaultMin } : !whole && fv?.defaultMin != null ? { defaultMin: fv.defaultMin } : {}),
               ...(x.archived === true ? { archived: true } : {})
             }
           ]

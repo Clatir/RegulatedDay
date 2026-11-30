@@ -4,7 +4,7 @@
  * when you move it yourself), a day copied to other dates, a template copied. Pure: they answer the new blocks; the
  * window writes them as edits of the files.
  */
-import { REQUEST_CATEGORY, type CategoryRules } from '../model/categories'
+import { defaultMinOf, REQUEST_CATEGORY, type CategoryRules } from '../model/categories'
 import { newId } from '../model/ids'
 import { blockJson, dayBlocks, dayRaw, isRaw, moveRoutineSteps, putBlock, putRawBlock, setMovedTo, setRoutineSteps, setStepsDone, stepsDoneIn, takeBlock, type Raw } from '../data/dayEdits'
 import type { DaySnapshot } from '../model/events'
@@ -21,6 +21,24 @@ import { plannedStart } from './parallel'
 
 /** A start kept in the logical day (04:00–03:59). */
 const inDay = (startMin: number): number => Math.max(PLAN_MIN, Math.min(PLAN_MAX - 1, startMin))
+
+/** The length of a new block of no default length (D366, D461 – 60 min; the window's `DEFAULT_NEW_BLOCK_MIN`). */
+export const NEW_BLOCK_MIN = 60
+
+/** D662 (T3099): the length of a new block of a choice – its default (the variant's, else its subcategory's), else `NEW_BLOCK_MIN`. */
+export const newBlockMin = (categories: Readonly<Record<string, CategoryRules | undefined>>, categoryId: string, variantId: string | null = null): number =>
+  defaultMinOf(categories[categoryId], variantId) ?? NEW_BLOCK_MIN
+
+/**
+ * D662 (T3098): the length a block gets when its subcategory or variant changes (the panel, a window of a new block): the new choice's default while the
+ * block's length is still the one its choice before gave it (that one's default, else `NEW_BLOCK_MIN` of a new block) – one set by hand stays; undefined –
+ * the length stays (the new choice has no default, the same length).
+ */
+export function chosenLength(b: Pick<PlanBlock, 'categoryId' | 'variantId' | 'durationMin'>, next: { categoryId: string; variantId: string | null }, categories: Readonly<Record<string, CategoryRules | undefined>>): number | undefined {
+  const target = defaultMinOf(categories[next.categoryId], next.variantId)
+  if (target == null || target === b.durationMin) return undefined
+  return b.durationMin === newBlockMin(categories, b.categoryId, b.variantId ?? null) ? target : undefined
+}
 
 /** A new block of yours: flexible, in the place its category starts in, its id random. */
 export function newUserBlock(categoryId: string, startMin: number, durationMin: number, rules: CategoryRules | undefined, p: Partial<PlanBlock> = {}): PlanBlock {

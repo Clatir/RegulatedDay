@@ -11,12 +11,12 @@
 import { durationLabel } from '../format'
 import { costsText, sameCosts, type BlockCosts, type TileCost } from '../model/blockCosts'
 import type { CategoryRules, Costs } from '../model/categories'
-import { costsOf } from '../model/categories'
+import { costsOf, defaultMinOf } from '../model/categories'
 import { changeVariant, variantsPatch } from '../model/categoryTree'
 import { isSessionEntry, templateCostsOn, templateDurationOn, type PlanBlock, type Template, type TemplateVersion } from '../model/plan'
 import type { RdFile } from '../model/rd'
 import { categoryName } from '../model/rd'
-import { routineCostApplies, type Routine } from '../model/routines'
+import { routineCostApplies, routineSteps, type Routine, type RoutineVersion } from '../model/routines'
 import { settingsOn, type SettingsChange } from '../model/settings'
 import { templateBlockId } from './createDay'
 import { versionForDay } from './templateApply'
@@ -358,3 +358,56 @@ export function planSourceSaves(blocks: readonly SourceBlock[], o: SourceSavesFr
   }
   return { saves, skipped }
 }
+
+/**
+ * D662, D663 (T3097): where a day's block's length goes „na stałe” – the nearest source by the order of D512: a template's block (D649 – its block of the
+ * version of the day, `tileTemplateOf`), a block of the kind „rutyna” with its routine and no steps of its own (D663 – the routine's steps, scaled), a
+ * variant (its default length, D662), the subcategory. None: a series, a buffer, a layer's block (a session, a lecture, a class of a „zjazd” – their length
+ * is the layer's), a thing in the archive (as T3021); a block of a routine with steps of its own, or a routine with no steps in the day's version
+ * (`version`, the usual one left out) – the next source (its steps are its own, D473; no steps – nothing to spread the length on, przegląd 3).
+ */
+export function lengthSourceOf(
+  b: (Pick<PlanBlock, 'id' | 'origin' | 'sourceId' | 'categoryId' | 'variantId' | 'routine'> & { steps?: readonly unknown[]; task?: string | null }) | null | undefined,
+  date: string,
+  o: { templates: readonly Template[]; routines: readonly Routine[]; categories: Readonly<Record<string, CategoryRules | undefined>>; rd: Pick<RdFile, 'categories'>; version?: RoutineVersion }
+): CostSourceOf | null {
+  if (!b || b.origin === 'series' || b.origin === 'decompress' || b.origin === 'lecture' || b.origin === 'zjazd' || b.origin === 'session') return null
+  if (b.origin === 'template') {
+    const t = tileTemplateOf(o.templates, b, date)
+    if (t) return { kind: 'template', name: t.template.name, ...t }
+  }
+  const rules = Object.hasOwn(o.categories, b.categoryId) ? o.categories[b.categoryId] : undefined
+  // A session (also one of a template's entries) lasts its window.
+  if (!rules || o.rd.categories[b.categoryId]?.archived || rules.kind === 'session') return null
+  // A routine's steps are the block's only when it has none of its own and is no task's (`routineStepsOf`, przegląd 2).
+  if (b.routine && routineCostApplies(o.categories, b.categoryId) && !b.steps?.length && !b.task) {
+    const routine = o.routines.find((r) => r.id === b.routine)
+    if (routine?.archived) return null
+    if (routine && routineSteps(routine, o.version ?? 'normal').length) return { kind: 'routine', name: routine.name, routine, categoryId: b.categoryId, variantId: b.variantId }
+  }
+  if (b.variantId) {
+    const v = rules.variants.find((x) => x.id === b.variantId)
+    // In the archive: one with its own length gives it still – no button (as T3021); one without – the subcategory (przegląd 2, as `costSourceOf`).
+    if (v?.archived && v.defaultMin != null) return null
+    if (v && !v.archived) return { kind: 'variant', name: v.name, categoryId: b.categoryId, variantId: v.id }
+  }
+  return { kind: 'category', name: categoryName(o.rd, b.categoryId), categoryId: b.categoryId }
+}
+
+/**
+ * D662 (przegląd 3, the mirror of `sourceReaches`, T3032): a write „od dziś” of the default length `minutes` to a subcategory or a variant reaches the block's day
+ * `date` – laid on the dated settings as an entry from `today` at `at`, the source gives that day this very length; a later dated entry that writes over it
+ * before that day makes it false. Today and the days before it – always (the write is from now on).
+ */
+export function lengthReaches(settings: readonly SettingsChange[], s: Extract<CostSourceOf, { kind: 'category' | 'variant' }>, minutes: number, date: string, today: string, at: number): boolean {
+  if (date <= today) return true
+  const rules = settingsOn(settings, today, at).categories[s.categoryId]
+  const list = s.kind === 'variant' && rules ? changeVariant(rules.variants, s.variantId, { defaultMin: minutes }) : null
+  const patch = s.kind === 'category' ? { categories: { [s.categoryId]: { defaultMin: minutes } } } : list ? variantsPatch(s.categoryId, list) : null
+  if (!patch) return false
+  const day = settingsOn([...settings, { id: 'zapis-na-stale', from: today, at, made: Number.MAX_SAFE_INTEGER, patch }], date).categories[s.categoryId]
+  return defaultMinOf(day, s.kind === 'variant' ? s.variantId : null) === minutes
+}
+
+/** The words of the length's button (D649, D662): „Zapisz długość na stałe w szablonie / rutynie / wariancie / podkategorii „X””. */
+export const lengthSourceLabel = (kind: CostSourceKind, name: string): string => `Zapisz długość na stałe w ${SOURCE_WHERE[kind]} „${name}”`

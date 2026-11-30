@@ -10,7 +10,7 @@ import { durationLabel, plDate } from '@shared/format'
 import { proposeExchange, type ExchangeProposal } from '@shared/engine/exchange'
 import { freedByEdit } from '@shared/engine/gaps'
 import { detectLateWake, lateWakeSeenId } from '@shared/engine/lateWake'
-import { leavesByCancel, newUserBlock } from '@shared/engine/planEdit'
+import { leavesByCancel, newBlockMin, newUserBlock } from '@shared/engine/planEdit'
 import { seriesBlockId } from '@shared/engine/series'
 import type { SeriesScope } from '@shared/api'
 import { ownerToAdd, type BlockPlace } from '@shared/model/attachment'
@@ -49,13 +49,13 @@ import { seriesFirst } from '../series/seriesScope'
 import { occurrenceRuleText } from '../series/seriesForm'
 import { saveTileCosts, saveTileNoEnergy } from '../plan/costSave'
 import { planSource, tileSource } from '../plan/costSourceSave'
+import { blockLengthSource } from '../plan/lengthSourceSave'
 import { LengthRestoreButton, LengthSourceButton } from '../plan/CostSourceButton'
 import { afterPanelSave, notePanelSave, restoreTemplateLength, saveTemplateDuration, templateLengthBack, templateLengthOf, type PanelSave } from '../plan/templateCost'
 import { sourceDiff, sourceDiffText, templateIndexOn } from '@shared/engine/costSource'
 import { blockName, type Names } from '../plan/blockView'
 import { dayAxis } from '../plan/dayItems'
 import { menuCtxOf, type MenuState } from '../plan/groupMenu'
-import { DEFAULT_NEW_BLOCK_MIN } from '../plan/gridCreate'
 import { useAxisGroup, type AxisTile } from '../plan/useAxisGroup'
 import { SaveAsWindow, type SaveAsOpen } from '../plan/SaveAsDialogs'
 import { renameInfo, useTileRename } from '../plan/tileRename'
@@ -88,7 +88,7 @@ import { nextFreeStart } from '../cases/casesUi'
 import { forecastEndOf, panelPlace } from './axisPlace'
 import { planOnAxis } from '../cases/planOnAxis'
 import { useCaseDrag } from '../cases/useCaseDrag'
-import { draftTile } from './blockDraft'
+import { draftTile, freshPlace, lengthByChoiceOf } from './blockDraft'
 import { escapeDraft, firstSave } from './draftSave'
 import { DayMenu } from './DayMenu'
 import { DayNumbers, DaySummary } from './DayNumbers'
@@ -161,8 +161,14 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // The selection as last set (not as last drawn): the end of a first save that ran on selects its block only if nothing else was
   // selected meanwhile (T1079).
   const selectedNow = useRef<string | null>(null)
+  /**
+   * D662 (T3098, przegląd 3): the block made from a range dragged (also „Więcej” of „Tydzień”) whose first save has run – its length stays yours until the
+   * panel leaves it (another block, „Zamknij”, a new draft, another day).
+   */
+  const rangedId = useRef<string | null>(null)
   const setSelected = (id: string | null) => {
     selectedNow.current = id
+    if (id !== rangedId.current) rangedId.current = null
     setSelectedState(id)
     // D527: the block opened is the one selected (a plain click, a new block, Ctrl K); the panel closed (a new draft, a removal) takes a selection of one
     // with it, as the open block always was – a group of two or more stays.
@@ -181,7 +187,10 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const lengthSourceOf = (b: PlanBlock) => {
     const t = templateLengthOf(templates, b, date, model.snapshot.blocks.find((x) => x.id === b.id))
     const back = templateLengthBack(templates, b, date)
-    if (!t && !back) return undefined
+    // D662, D663 (T3097): a source other than a template – a routine (its steps of the day's version), a variant, the subcategory (their default length).
+    const version = routineStepsOf(b, routines, model.dayFile?.routineSteps)?.version ?? 'normal'
+    const other = t || back ? null : blockLengthSource(b, date, today, { templates, routines, categories: model.state.settings.categories, rd, version })
+    if (!t && !back && !other) return undefined
     // The field the click leaves saves first; the length is read in the turn of the template's save (D649 przegląd 1).
     const save = async () => {
       commitActiveField()
@@ -197,6 +206,16 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       <>
         {t && <LengthSourceButton name={t.name} save={save} />}
         {back && <LengthRestoreButton name={back.name} minutes={back.durationMin} save={restore} />}
+        {other && (
+          <LengthSourceButton
+            kind={other.kind}
+            name={other.name}
+            save={async () => {
+              commitActiveField()
+              return afterPanelSave(panelSave, b.id, other.save)
+            }}
+          />
+        )}
       </>
     )
   }
@@ -204,9 +223,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // whose block the plan already has is saved – the day shows it as the block it is.
   const stored = useUi((s) => s.blockDraft)
   const draft = stored?.date === date && !plan.some((b) => b.id === stored.block.id) ? stored.block : null
-  const setDraft = (b: PlanBlock | null, intended = false) => setBlockDraft(date, b, intended)
+  const setDraft = (b: PlanBlock | null, intended = false, ranged = false) => setBlockDraft(date, b, intended, ranged)
   useEffect(() => {
-    if (stored?.date === date && plan.some((b) => b.id === stored.block.id)) dropSavedDraft(date, stored.block.id)
+    if (stored?.date !== date || !plan.some((b) => b.id === stored.block.id)) return
+    // D662 (przegląd 3): saved, a draft made from a range keeps its length yours (`rangedId`).
+    if (stored.ranged) rangedId.current = stored.block.id
+    dropSavedDraft(date, stored.block.id)
   }, [stored, plan, date])
   const [exchange, setExchange] = useState<{ block: PlanBlock; proposal: ExchangeProposal } | null>(null)
   // The exchange asked for a block of another day is no longer asked.
@@ -276,7 +298,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // Ctrl+N: a new block in the nearest free place (spec „Tworzenie”) – today from the next quarter, another day an hour
   // after the wake (A6-24).
   const nextPlace = (lengthMin?: number) => nextFreeStart(model.state, { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, lengthMin)
-  const newHere = () => create(nextPlace(), undefined, true)
+  // D662 (T3099): a free place as long as the new block will be.
+  const newHere = () => create(freshPlace(model.state, { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, model.state.settings.categories).startMin, undefined, true)
   useNewShortcut(newHere)
   // PgUp / PgDn / Home (D6, P8): the day before, the day after, today – as the arrows and „Dziś” of the heading.
   usePeriodKeys({ prev: () => openDay(addDays(date, -1)), next: () => openDay(addDays(date, 1)), today: () => (isToday ? undefined : openDay(null)) })
@@ -602,9 +625,11 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    */
   const create = async (startMin: number, durationMin?: number, intended = durationMin != null) => {
     if (!(await leaveDraft())) return
-    const b = newUserBlock('inne', startMin, durationMin ?? DEFAULT_NEW_BLOCK_MIN, model.state.settings.categories.inne)
+    // D662 (T3099): without a range dragged – the default length of its subcategory (60 min without one).
+    const b = newUserBlock('inne', startMin, durationMin ?? newBlockMin(model.state.settings.categories, 'inne'), model.state.settings.categories.inne)
     setSelected(null)
-    setDraft(b, intended)
+    // D662 (T3098): a range dragged – its length is yours.
+    setDraft(b, intended, durationMin != null)
   }
   /** Puts `b` into the day: a work block added today after the approval gets the exchange first (spec „Wymiana”); `quiet` – no dialog now. */
   const add = async (b: PlanBlock, quiet: boolean): Promise<'saved' | 'pushed' | 'asked' | 'failed'> => {
@@ -955,6 +980,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             day={date}
             block={block}
             plan={plan}
+            // D662 (T3098): a new block and a block of your own are defined here – one of a template, a series or a layer has its length from there.
+            lengthByChoice={lengthByChoiceOf(block, draft ? (stored ?? {}) : null, rangedId.current ?? (stored?.date === date && stored.ranged ? stored.block.id : null))}
             names={names}
             computers={view.computers}
             onChange={(patch) => notePanelSave(panelSave, block.id, changeBlock(block, patch, draft != null)) as Promise<SaveAnswer>}

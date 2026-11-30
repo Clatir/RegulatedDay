@@ -39,8 +39,11 @@ export const SCOPE_DAYS = 62
 
 export type EditTarget = { kind: 'category'; id: string } | { kind: 'variant'; categoryId: string; id: string } | { kind: 'routine'; id: string }
 
-/** What the edit changes: `costs` only the cost (blocks without their own), `all` anything else (every block of the thing). */
-export type EditWhat = 'costs' | 'all'
+/**
+ * What the edit changes: `costs` only the cost (blocks without their own), `all` anything else (every block of the thing), `length` – the default length
+ * alone (D662): no block changes, nothing counted.
+ */
+export type EditWhat = 'costs' | 'all' | 'length'
 
 /**
  * A block as the count looks at it: as planned, or – one begun today, for a change of the cost only (T1443) – as the engine counts it now
