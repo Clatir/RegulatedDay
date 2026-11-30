@@ -40,6 +40,17 @@ Następna paczka: „Zakończ o…” – koniec bloku z godziną wcześniejszą
 
 Do 1.39.0 doszły w trakcie (30.11): A – D673–D675, D680–D682, D685, linia paska D667; C – D677, D678, D684; B – D679.
 
+## Paczka 1.41.0 – „Zaplanuj…” z mini-„Dziś” (D694)
+
+Uwaga użytkownika 30.11 (druga sesja, gdy 1.39.0 czekała na CI); makiety: artefakt „Zaplanuj – podgląd dnia”. Gałąź `claude/1.41-zaplanuj`
+(drzewo `E:\CC-Projekty\RD-141a`, od `claude/1.39.0` 6c0307c6 – przed PR przenieść na `main` po 1.39.0 i 1.40.0). Numer D694 sprawdzić przy scaleniu
+(sesja 1.40.0 może dopisać własne D).
+
+| Zadanie | Decyzje | Co | Wykonawca | Gotowe, gdy |
+|---|---|---|---|---|
+| Z1 | D694 | zapis „obok” sprawy: `casePlan` / `planCase` / `planCases` z celem `alongside` (reguła `parallelDrop`: `join` / `full` – po grupie, `same`), podgląd `planningOf` / `planningOfGroup` tą samą drogą (oś = zapis); cel zaczęty – obok od teraz, bez startu; nie bufor ani blok miniony; grupa spraw do `parallelMax`, reszta po grupie | `wykonawca-opus` | unit/web: zapis = podgląd dla jednej sprawy i grupy (join, full, zaczęty, same), typecheck |
+| Z2 | D694 | mini-„Dziś” zamiast `PlanAxis` pod polami (pionowo, ok. 3 h wokół „od”, przewijane; pasy grup jak `tileLanes`; cień, przesunięte, stare miejsca, miejsca D659, linia „teraz”); klik w lukę – godzina; klik w blok – menu „Godzina tutaj · Równolegle z „…”” (`ContextMenu`, klawiatura); `PlanForm` i `PlanGroupDialog` | `wykonawca-sonnet` | web `cases-plan-axis` przepisane na mini-„Dziś”, E2E `cases.spec.ts` (klik w blok → „Równolegle” → zapis w grupie), pełne testy, lint |
+
 ## Ciąg N – zakończony z wydaniem 1.38.0 (D569–D639)
 
 Zrobione – 1.38.0 (N1–N24, 24.–29.11.2026); szczegóły w `CHANGELOG.md` i `docs/odbior.md` (punkty N1…N24 do odbioru), stan strumieni – `docs/ciag-n/<X>.md`. Niezrobione, poza ciągiem: N25 – import kalendarza (pozycja 25 analizy).
