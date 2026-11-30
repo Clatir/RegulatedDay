@@ -9,13 +9,15 @@ import { groupOf, parallelMostText } from '@shared/engine/parallel'
 import type { PlanBlock } from '@shared/model/plan'
 
 /**
- * The name of the block a sprawa stands beside, as „Dziś” says it: the first block of the group `root`; when that one is the sprawa's own old block (`own` – it
- * stayed in its group with a new length, D694), its partner – the block chosen (`target`), else the next block of the group. Null – none, or no names.
+ * The name of the block a sprawa stands beside, as „Dziś” says it: the first block of the group `root`; when that one is the sprawa's own old block (`own` – the
+ * write's rule, `ownBlocksOf`: one it takes out, so it stayed in its group with a new length, D694), its partner – the block chosen (`target`), else the next block of
+ * the group; the first of them that is not `own` and is in `plan`, else the name of `root` itself. Null – none in the plan, or no names.
  */
 export function partnerNameOf(plan: readonly PlanBlock[], names: Names | null, o: { root: string | null | undefined; target: string | null | undefined; own: ReadonlySet<string> }): string | null {
   if (!o.root || !names) return null
-  const id = [o.root, ...(o.target ? [o.target] : []), ...groupOf(plan, o.root)].find((x) => !o.own.has(x))
-  const b = id ? plan.find((x) => x.id === id) : undefined
+  const inPlan = (id: string) => plan.find((x) => x.id === id)
+  const id = [o.root, ...(o.target ? [o.target] : []), ...groupOf(plan, o.root)].find((x) => !o.own.has(x) && inPlan(x))
+  const b = inPlan(id ?? o.root)
   return b ? blockName(b, names) : null
 }
 

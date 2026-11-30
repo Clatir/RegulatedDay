@@ -30,7 +30,7 @@ import { PlanAxis } from './PlanAxis'
 import { besideGroupSuffix, partnerNameOf } from './besideText'
 import { usePlanAxis } from './usePlanAxis'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT } from './planPreview'
-import { useGapSlots } from './gapSlots'
+import { ownBlocksOf, useGapSlots } from './gapSlots'
 import { groupFreeStart, planGroupOnAxis, plannableOf } from './groupPlan'
 
 export function PlanGroupDialog({ items, today, view, onClose }: { items: readonly CaseItem[]; today: string; view: GroupView; onClose: () => void }) {
@@ -72,7 +72,8 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
       // already (nothing written, and no other reason to leave any out): „Już razem – bez zmian”.
       if (res.saved && axis.ask && !res.beside && res.skipped.length > 0 && res.skipped.every((s) => s.reason === SKIP.same)) toast(PARALLEL_SAME_TEXT)
       else {
-        const own = new Set(items.flatMap((x) => (x.record.block ? [x.record.block] : [])))
+        // The write's own rule, for the sprawy it plans (the ones left out – done – take nothing out).
+        const own = ownBlocksOf(model, plannableOf(items).map((x) => x.record), today)
         showCasesLine(view, CASE_VERB.planned, res, res.energy, besideGroupSuffix(res.beside, partnerNameOf(model.ctx.plan, axis.names, { root: res.beside?.root, target: axis.ask?.target, own }), axis.max))
       }
       if (res.saved) onClose()

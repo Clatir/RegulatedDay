@@ -16,10 +16,10 @@ import { caseItems } from '@shared/engine/cases'
 import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
 import { plDate } from '@shared/format'
-import { dayFileFrom } from '@shared/model/plan'
+import { dayFileFrom, planBlock, type PlanBlock } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
-import { newTask, requestFrom } from '@shared/model/requests'
-import { DEFAULT_SESSIONS } from '@shared/model/settings'
+import { newRequest, newTask, requestFrom } from '@shared/model/requests'
+import { DEFAULT_SESSIONS, settingsOn } from '@shared/model/settings'
 import { logicalDayOf, placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { CasesPage } from '@renderer/features/cases/CasesPage'
@@ -27,7 +27,7 @@ import { caseFreeStart } from '@renderer/features/cases/gapSlots'
 import { planningOfGroup } from '@renderer/features/cases/groupPlan'
 import { PlanGroupDialog } from '@renderer/features/cases/PlanGroupDialog'
 import { NO_BESIDE_TEXT } from '@renderer/features/cases/PlanAxis'
-import { besideGroupSuffix, besideSingleText } from '@renderer/features/cases/besideText'
+import { besideGroupSuffix, besideSingleText, partnerNameOf } from '@renderer/features/cases/besideText'
 import { besideNotes, dayText } from '@renderer/features/cases/planBeside'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT, gapStartAt, previewText } from '@renderer/features/cases/planPreview'
 import { useData } from '@renderer/store/data'
@@ -1248,7 +1248,7 @@ describe('D698 – przegląd', () => {
     // The preview names the partner too, never the sprawa itself.
     expect(q('plan-axis-text', row)!.textContent).not.toContain('Równolegle z zadanie t1')
     await act(async () => q('case-plan-save', row)!.click())
-    await until(() => s.sent.length > 0)
+    await until(() => toasts().length > 0)
     expect(toasts()).toHaveLength(1)
     expect(toasts()[0]).toMatch(/^Zaplanowano „zadanie t1” równolegle z „.+”$/)
     expect(toasts()[0]).not.toContain('równolegle z „zadanie t1”')
@@ -1264,9 +1264,65 @@ describe('D698 – przegląd', () => {
     await until(() => /Równolegle z/.test(q('plan-axis-text')?.textContent ?? ''))
     expect(q('plan-axis-text')!.textContent).not.toContain('Równolegle z zadanie t1')
     await act(async () => q('plan-group-save')!.click())
-    await until(() => s.sent.length > 0)
+    await until(() => useGroupLine.getState().lines.cases != null)
     const text = useGroupLine.getState().lines.cases!.text
     expect(text).toMatch(/^Zaplanowano 1 sprawa równolegle z „.+”$/)
     expect(text).not.toContain('„zadanie t1”')
+  })
+
+  /** A block of two requests (the write leaves it – only takes this one out of it), the first of its group with 'b' beside it; r1 is planned in it. */
+  const sharedRoot = () => {
+    const shared = { ...own('req', '10:30', 30), requests: ['r1', 'r2'] } as unknown as ReturnType<typeof own>
+    const b = { ...own('b', '10:30', 90), alongside: 'req' } as unknown as ReturnType<typeof own>
+    const r1 = { ...newRequest('r1', Date.now() - 1000, { person: null, estimateMin: 15, note: 'zakupy' }), list: 'today', day: TODAY, block: 'req', state: 'planned' } as RawRecord
+    const r2 = { ...newRequest('r2', Date.now() - 2000, { person: null, estimateMin: 15, note: 'poczta' }), list: 'today', day: TODAY, block: 'req', state: 'planned' } as RawRecord
+    return { records: [r1, r2], file: fileOf(TODAY, [own('a', '08:00', 120), shared, b]) }
+  }
+
+  it('blok wspólny kilku próśb zostaje po zapisie: nie jest „własnym” – dymek i podgląd nazywają pierwszy blok grupy, nie cel', async () => {
+    const { records, file } = sharedRoot()
+    const s = stub(records, week({ [TODAY]: file }))
+    await render(createElement(CasesPage))
+    const row = await openRow('r1')
+    await chooseBeside(row, 'b')
+    await until(() => /Równolegle z/.test(q('plan-axis-text', row)?.textContent ?? ''))
+    expect(q('plan-axis-text', row)!.textContent).not.toContain('Inne obowiązki')
+    await act(async () => q('case-plan-save', row)!.click())
+    await until(() => toasts().length > 0)
+    expect(toasts()).toHaveLength(1)
+    expect(toasts()[0]).toMatch(/^Zaplanowano „.+” równolegle z „.+”$/)
+    expect(toasts()[0]).not.toContain('Inne obowiązki')
+    expect(s.sent.length).toBeGreaterThan(0)
+  })
+
+  it('grupa: ta sama reguła co zapis – blok wspólny kilku próśb nie jest własnym, linia nie nazywa celu', async () => {
+    const { records, file } = sharedRoot()
+    const s = stub(records, week({ [TODAY]: file }))
+    const items = caseItems([requestFrom(records[0]!)!], TODAY, () => null)
+    await render(createElement(PlanGroupDialog, { items, today: TODAY, view: 'cases', onClose: () => undefined }))
+    await until(() => all('plan-axis-block').length === 3)
+    await chooseBeside(document, 'b')
+    await until(() => /Równolegle z/.test(q('plan-axis-text')?.textContent ?? ''))
+    expect(q('plan-axis-text')!.textContent).not.toContain('Inne obowiązki')
+    await act(async () => q('plan-group-save')!.click())
+    await until(() => useGroupLine.getState().lines.cases != null)
+    expect(useGroupLine.getState().lines.cases!.text).not.toContain('Inne obowiązki')
+    expect(s.sent.length).toBeGreaterThan(0)
+  })
+
+  it('partnerNameOf: pierwszy kandydat spoza „własnych” i z planu; gdy takiego nie ma – nazwa samego roota, dopiero potem null', () => {
+    const rd = rdFrom({})
+    const names = { rd, settings: settingsOn(rd.settings, TODAY), routines: [], requests: [] }
+    const blk = (id: string, cat: string): PlanBlock => planBlock({ ...block({ id, cat, at: '10:00', min: 30, origin: 'user' }) })
+    const plan = [blk('root', 'inne'), { ...blk('x', 'posilek'), alongside: 'root' }]
+    const inne = partnerNameOf([blk('root', 'inne')], names, { root: 'root', target: null, own: new Set() })
+    expect(inne).toBeTruthy()
+    // The root is its own: the target, and when the target is not in the plan – the next block of the group.
+    const target = partnerNameOf(plan, names, { root: 'root', target: 'x', own: new Set(['root']) })
+    expect(target).not.toBe(inne)
+    expect(partnerNameOf(plan, names, { root: 'root', target: 'gone', own: new Set(['root']) })).toBe(target)
+    // Nobody else to name – the root itself, never nothing.
+    expect(partnerNameOf([blk('root', 'inne')], names, { root: 'root', target: 'gone', own: new Set(['root']) })).toBe(inne)
+    expect(partnerNameOf([], names, { root: 'root', target: null, own: new Set() })).toBeNull()
   })
 })
