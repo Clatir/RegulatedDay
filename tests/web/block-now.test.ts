@@ -26,9 +26,11 @@ const plan: PlanBlock[] = [
   { ...block({ id: 'c', cat: 'inne', at: '13:00', min: 60 }), origin: 'user' }
 ]
 
-function model(now: string, o: { energy?: boolean; started?: string } = {}): DayModel {
+function model(now: string, o: { energy?: boolean; started?: string; behind?: string; parked?: string } = {}): DayModel {
   const s = new Scenario({ date: DATE, plan, wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null)
+  if (o.parked) s.raw({ k: 'block.park', block: 'a', at: s.at(o.parked), rule: 'user' }, o.parked)
   if (o.started) s.start('b', o.started)
+  if (o.behind) s.start('c', o.behind, { bg: true })
   const ctx = s.contextAt(s.at(now))
   const state = computeDay(ctx)
   const energy = computeEnergy(ctx, state, { moduleOn: o.energy !== false })
@@ -69,9 +71,11 @@ const q = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid
 describe('panel bloku „Dziś” (D666, D670)', () => {
   it('blockNowOf: blok z przodu; minione niezaczęte – także w tle i bez modułu energii; inny dzień – nic', () => {
     const m = model('10:30', { started: '10:00' })
-    expect(blockNowOf(m, DATE)).toEqual({ front: 'b', past: new Set(['a', 'w']) })
-    expect(blockNowOf(model('10:30', { started: '10:00', energy: false }), DATE)).toEqual({ front: 'b', past: new Set(['a', 'w']) })
-    expect(blockNowOf(m, '2026-12-01')).toEqual({ front: null, past: new Set() })
+    expect(blockNowOf(m, DATE)).toEqual({ front: 'b', behind: new Set(), parkable: new Set(['b']), past: new Set(['a', 'w']) })
+    expect(blockNowOf(model('10:30', { started: '10:00', energy: false }), DATE)).toEqual({ front: 'b', behind: new Set(), parkable: new Set(['b']), past: new Set(['a', 'w']) })
+    expect(blockNowOf(m, '2026-12-01')).toEqual({ front: null, behind: new Set(), parkable: new Set(), past: new Set() })
+    // D675: a block running behind; a block parked before its hour gets no „Odbył się wg planu”.
+    expect(blockNowOf(model('10:30', { started: '10:00', behind: '10:10', parked: '07:00' }), DATE)).toEqual({ front: 'b', behind: new Set(['c']), parkable: new Set(['b', 'c']), past: new Set(['w']) })
   })
 
   it('„Skończyłem: <nazwa>” bloku z przodu – akcja paska z id bloku', async () => {
@@ -81,12 +85,17 @@ describe('panel bloku „Dziś” (D666, D670)', () => {
     expect(q('block-happened')).toBeNull()
     await act(async () => void q('block-finish')!.click())
     expect(rd.widgetAction).toHaveBeenCalledWith('finished', 'b')
+    // D682: „Zaparkuj” of the running block – the bar's action with its id („Zaparkowano: … · Cofnij” in the bar).
+    expect(q('block-park')!.textContent).toBe('Zaparkuj')
+    await act(async () => void q('block-park')!.click())
+    expect(rd.widgetAction).toHaveBeenLastCalledWith('park', 'b')
   })
 
   it('„Odbył się wg planu” minionego niezaczętego – zapis jak „Potwierdź minione wg planu”, dymek z „Cofnij”', async () => {
     const now = blockNowOf(model('10:30', { started: '10:00' }), DATE)
     await mount({ now, id: 'w', name: 'W tle', date: DATE })
     expect(q('block-finish')).toBeNull()
+    expect(q('block-park')).toBeNull()
     expect(q('block-happened')!.textContent).toBe(HAPPENED_LABEL)
     await act(async () => void q('block-happened')!.click())
     expect(rd.confirmPast).toHaveBeenCalledWith(DATE, ['w'])

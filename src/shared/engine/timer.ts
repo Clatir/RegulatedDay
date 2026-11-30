@@ -1,7 +1,7 @@
 /**
  * The timer (spec „Timer”, „Bloki”, „Przedłużenie i przekroczenie”): what runs now in the foreground and in the
  * background, what „Dalej” would start, which blocks wait for „Zacznij”, and every click of the widget as the events it
- * writes – Start (also „Zacznij” and „Wznów”), Pauza, Dalej, Przedłuż, Koniec pracy, Skończyłem, „Zakończ teraz”,
+ * writes – Start (also „Zacznij” and „Wznów”), Pauza, Dalej, Przedłuż, Koniec pracy, „Skończyłem: <nazwa>” (in front or behind),
  * Odwołaj, Zaparkuj, Potwierdź, the end of a running block dragged on the axis (D365). Pure: the main process validates a click against the day as it knows it and writes the
  * events; the main window shows the same view from the same day.
  *
@@ -84,7 +84,7 @@ export type TimerAction =
    */
   | { a: 'resize'; block: string; to: number; confirm?: boolean }
   | { a: 'workEnd' }
-  /** „Skończyłem: <nazwa>” (D666 – `block` the one it names) and „Zakończ teraz” of a block behind; without `block` – the running session. */
+  /** „Skończyłem: <nazwa>” (D666, D680 – `block` the one it names, in front or behind); without `block` – the running session (an older click). */
   | { a: 'finish'; block?: string }
   | { a: 'cancel'; block: string }
   | { a: 'park'; block: string }
@@ -667,6 +667,8 @@ export const SHOWN_PAUSED = 'ten blok jest teraz zapauzowany'
 export const DESK_CHAIN_GONE = 'tego już nie cofniesz – następny blok zmienił się po starcie'
 /** The refusal of „Cofnij” of a regeneration's end by its plan once something else took the front after it (D667, T3202). */
 export const REGEN_PLAN_GONE = 'tego już nie cofniesz – po tym końcu zaczęło się coś innego'
+/** „Zaparkuj” of a running fixed block or session (D682 – a flexible one stops at once): „Skończyłem” ends it. */
+export const PARK_FIXED = 'blok stały się nie parkuje – „Skończyłem” go kończy'
 /** The refusal of a click on a block that is over (with the code `alreadyOver`: „Usuń” then only takes it out of the plan). */
 export const ALREADY_OVER = 'ten blok już się skończył'
 /** … and one whose start was taken back meanwhile (`notBegun`: it leaves the plan as one that never began). */
@@ -1007,7 +1009,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       return yes(events)
     }
     case 'finish': {
-      // „Skończyłem: <nazwa>” (D666) names its block – in front or behind („Zakończ teraz”) –, an older click a session's; it ends now, done,
+      // „Skończyłem: <nazwa>” (D666, D680) names its block – in front or behind –, an older click a session's; it ends now, done,
       // beginning and parking nothing (a fixed block past its window – in its window).
       const target = act.block ? [t.fg, ...t.bg].find((x) => x?.info.id === act.block) ?? null : t.fg?.info.rules.kind === 'session' ? t.fg : (t.bg.find((x) => x.info.rules.kind === 'session') ?? null)
       if (!target) {
@@ -1035,8 +1037,9 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       const f = state.facts.blocks.get(act.block)
       if (!info) return no('nie ma takiego bloku w planie dnia')
       if (f?.endedAt != null) return no(ALREADY_OVER)
-      // A paused block parked: what ran of it stays, the rest is not done (its continuation goes to the ritual).
-      if (f?.startedAt != null) return isRunning(f) ? no('ten blok biegnie – najpierw „Dalej” albo „Pauza”') : yes([{ k: 'block.end', block: info.id, at, done: false, rule: 'park' }])
+      // A paused block parked – and, D682, a running one, in front or behind (it stops now): what ran of it stays, the rest is not done (its
+      // continuation goes to the ritual); beginning nothing. A fixed block or a session is never parked running – „Skończyłem” ends it.
+      if (f?.startedAt != null) return isRunning(f) && isFixedLike(info) ? no(PARK_FIXED) : yes([{ k: 'block.end', block: info.id, at, done: false, rule: 'park' }])
       return yes([{ k: 'block.park', block: info.id, at, rule: 'user' }])
     }
     case 'confirm': {

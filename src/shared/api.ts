@@ -351,6 +351,8 @@ export type WidgetAction =
   | 'cutOff'
   | 'back'
   | 'finished'
+  /** „Zaparkuj” of a running block from the block's panel (D682): `arg` – its id; the bar says „Zaparkowano: <nazwa> · Cofnij”. */
+  | 'park'
   | 'water'
   | 'fewer'
   | 'better'

@@ -135,7 +135,7 @@ export interface WidgetView {
   barClosed: boolean
   /** The bar's own buttons now. */
   buttons: BarButtons
-  /** Blocks in the background with „Zakończ teraz” and „Przedłuż” (in „⋯”). */
+  /** Blocks in the background with „Skończyłem: <nazwa>” (D680 – it was „Zakończ teraz”) and „Przedłuż” (in „⋯”). */
   /** `group` – behind as a block of a parallel group (D476, D494): „+K w tle” counts it and „Na pierwszy plan” brings it in front. */
   background: Array<{ id: string; name: string; endsAt: number; group?: boolean }>
   /**
@@ -327,9 +327,12 @@ export const finishedLabel = (name: string | null): string => (name ? `Skończy�
 
 /**
  * The words of the bar's line after a block ended as done – „Skończono: <nazwa>” (its „· Cofnij” is the line's action): a click of the bar
- * („Dalej”, „Skończyłem”, „Zakończ teraz”, D564 P18, D666), its last step ticked off (D474), an end by itself the line names (D667).
+ * („Dalej”, „Skończyłem” – of a block in front or behind, D564 P18, D666, D680), its last step ticked off (D474), an end by itself the line names (D667).
  */
 export const finishedLineText = (name: string): string => `Skończono: ${name}`
+
+/** The words of the bar's line after a running block parked from the window (D682): „Zaparkowano: <nazwa>” (with „· Cofnij”). */
+export const parkedLineText = (name: string): string => `Zaparkowano: ${name}`
 
 /** The signals of „Sygnały ▸” as the bar names them (its buttons and the line „Sygnał: … · Cofnij”, D564 P18). */
 export const SIGNAL_TEXT = { glasses: 'okulary', earplugs: 'zatyczki', rocking: 'więcej bujania', questions: 'drażnią pytania' } as const

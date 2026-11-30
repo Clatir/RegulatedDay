@@ -386,10 +386,14 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   }, [axisItems, plan, templates, routines, model.state.settings, model.snapshot, rd, date, today])
   // D527, D528: the selection of many blocks of the axis – Ctrl+click, Shift+click, Shift+arrows, Ctrl+A, the menu of the right button; scope: the day. It
   // selects what the axis draws (the checked calendars' blocks and the revealed one), in one list for the order, the line and the menu.
-  // D669, D670: today the menu also knows the block running in front (with its name) and the blocks gone by not begun (`blockNow`).
+  // D669, D670, D675: today the menu also knows the blocks running – in front and behind, with their names – and the blocks gone by not begun (`blockNow`).
   const menuCtx = useMemo(() => {
-    const front = blockNow.front != null ? plan.find((b) => b.id === blockNow.front) : undefined
-    return { ...menuCtxOf(names), now: { front: front ? { id: front.id, name: blockName(front, names) } : null, past: blockNow.past } }
+    const running = new Map<string, string>()
+    for (const id of [blockNow.front, ...blockNow.behind]) {
+      const b = id != null ? plan.find((x) => x.id === id) : undefined
+      if (b) running.set(b.id, blockName(b, names))
+    }
+    return { ...menuCtxOf(names), now: { running, past: blockNow.past } }
   }, [names, blockNow, plan])
   // Stable while the day's model is: the menu opened counts its entries again when the day or its data change (T1720), not at every render.
   const stateOf = useCallback((id: string, tile: AxisTile): MenuState => {

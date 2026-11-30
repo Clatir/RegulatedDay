@@ -70,8 +70,9 @@ describe('„Koszt…” w widoku bez kosztów (N18, T2614)', () => {
   })
 })
 
-describe('„Dziś”: „Skończyłem: <nazwa>” i „Odbył się wg planu” (D669, D670)', () => {
-  const NOW = { front: { id: 'a', name: 'Pisanie' }, past: new Set(['p1', 'p2']) }
+describe('„Dziś”: „Skończyłem: <nazwa>” i „Odbył się wg planu” (D669, D670, D675)', () => {
+  // „a” runs in front, „t” behind (D675 – its tile has the entry too).
+  const NOW = { running: new Map([['a', 'Pisanie'], ['t', 'Pranie']]), past: new Set(['p1', 'p2']) }
   const labels = (entries: readonly MenuEntry[]) => entries.map((e) => (e.kind === 'separator' ? '—' : e.label))
 
   it('trwający kafelek z przodu (sam): „Skończyłem: <nazwa>” na początku menu – woła `finish` z jego id', () => {
@@ -85,6 +86,14 @@ describe('„Dziś”: „Skończyłem: <nazwa>” i „Odbył się wg planu” 
     expect(find(blockMenu([b('x')], { ...CTX, now: NOW }, { ...ON, finish: () => undefined }), 'block-menu-finish')).toBeUndefined()
   })
 
+  it('D675: kafelek bloku biegnącego w tle – też „Skończyłem: <nazwa>” (kończy ten blok)', () => {
+    const finished: string[] = []
+    const entries = blockMenu([b('t', { state: 'begun' })], { ...CTX, now: NOW }, { ...ON, finish: (id) => void finished.push(id) })
+    expect(labels(entries)[0]).toBe('Skończyłem: Pranie')
+    item(entries, 'block-menu-finish').onPick!()
+    expect(finished).toEqual(['t'])
+  })
+
   it('minione niezaczęte (też kilka zaznaczonych): „Odbył się wg planu” bierze tylko je; bez żadnego – brak pozycji', () => {
     const asked: string[][] = []
     const on = { ...ON, happened: (ids: string[]) => void asked.push(ids) }
@@ -93,6 +102,18 @@ describe('„Dziś”: „Skończyłem: <nazwa>” i „Odbył się wg planu” 
     item(entries, 'block-menu-happened').onPick!()
     expect(asked).toEqual([['p1', 'p2']])
     expect(find(blockMenu([b('x')], { ...CTX, now: NOW }, on), 'block-menu-happened')).toBeUndefined()
+  })
+
+  it('D682: „Zaparkuj” według własnego werdyktu – biegnący blok parkuje się, choć „Odwołaj” go nie bierze', () => {
+    const judge = () => ({ day: { take: 0, skipped: ['zaczęty' as const] }, park: { take: 1, skipped: [] } })
+    const entries = blockMenu([b('a', { state: 'begun' })], { ...CTX, judge }, ON)
+    expect(item(entries, 'block-menu-cancel').disabled).toBe('Żaden blok nie jest niezaczęty')
+    expect(item(entries, 'block-menu-park').disabled).toBeUndefined()
+    item(entries, 'block-menu-park').onPick!()
+    expect(picked).toEqual([{ kind: 'park' }])
+    // A running fixed block alone: off with its reason.
+    const fixedOnly = blockMenu([b('f', { state: 'begun' })], { ...CTX, judge: () => ({ day: { take: 0, skipped: ['zaczęty' as const] }, park: { take: 0, skipped: ['stały' as const] } }) }, ON)
+    expect(item(fixedOnly, 'block-menu-park').disabled).toBe('Blok stały się nie parkuje – „Skończyłem” go kończy')
   })
 
   it('bez `now` (szablon, „Tydzień”, inny dzień niż dziś) albo bez działań – żadnej z tych pozycji', () => {

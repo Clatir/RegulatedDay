@@ -596,11 +596,12 @@ test('pasek schowany „×” pokazany z ustawień (przełącznik, miejsce paska
 })
 
 /**
- * The row of a block of work on the desktop bar (C4, D564 P17): „Dalej: <nazwa>” (a long name of the next block – cut), Pauza,
- * Przedłuż, Koniec pracy, „Skończyłem: <nazwa>” (D666 – the two names share the row, T3177), „+ Skrzynka” and „⋯” stand in one line at
- * 100% and at 125% (a scale forced on the app – the text is drawn at it as on such a screen); the shot of the bar is attached to the report of the run.
+ * The row of the desktop bar at 100% and at 125% (a scale forced on the app – the text is drawn at it as on such a screen): with one name
+ * („Start: <nazwa>”, nothing in front) one line (C4, D564 P17); a block of work – „Dalej: <nazwa>”, Pauza, Przedłuż, Koniec pracy,
+ * „Skończyłem: <nazwa>” (D666), „+ Skrzynka” and „⋯” – may go on in a second line, both names whole (D673, it replaces that part of P17), and the
+ * bar grows to it (its height from the content – nothing cut). The shot of the bar is attached to the report of the run.
  */
-test('wiersz bloku pracy na pasku pulpitu mieści się w jednym wierszu przy 100 % i 125 % – zrzut paska (C4, D564 P17)', async () => {
+test('wiersz paska pulpitu przy 100 % i 125 %: jedna nazwa – jedna linia; „Dalej: <nazwa>” i „Skończyłem: <nazwa>” – najwyżej dwie, nazwy całe – zrzut paska (C4, D564 P17, D673)', async () => {
   test.setTimeout(180_000)
   const nowMin = logicalMinuteOf(logicalToday(), Date.now())
   test.skip(nowMin > 28 * 60 - 150, 'następny blok za godzinę nie mieści się już w dobie logicznej (koniec o 04:00)')
@@ -613,22 +614,39 @@ test('wiersz bloku pracy na pasku pulpitu mieści się w jednym wierszu przy 100
       await withMainLog(userData, async () => {
         await expect.poll(async () => (await barInfo(app)).visible, { timeout: 30_000 }).toBe(true)
         await expect.poll(() => main.evaluate(async () => (await window.rd.widget()).day), { timeout: 30_000 }).not.toBeNull()
-        await main.evaluate(() => window.rd.timer({ a: 'startNew', block: 'e2e-row', categoryId: 'inne', durationMin: 30 }))
         const page = await viewPage(app, 'bar')
+        const rowOf = () =>
+          page.getByTestId('bar-buttons').evaluate((el) =>
+            [...el.querySelectorAll('button')].map((b) => ({ id: b.getAttribute('data-testid'), top: Math.round(b.getBoundingClientRect().top), right: Math.round(b.getBoundingClientRect().right) }))
+          )
+        // One name in the row (nothing in front): one line.
+        await expect(page.getByTestId('bar-start')).toContainText('Start: Przegląd', { timeout: 30_000 })
+        await settledBarBounds(app)
+        const one = await rowOf()
+        expect(new Set(one.map((b) => b.top)).size, `wiersz w kilku liniach: ${JSON.stringify(one)}`).toBe(1)
+        await main.evaluate(() => window.rd.timer({ a: 'startNew', block: 'e2e-row', categoryId: 'inne', durationMin: 30 }))
         await expect(page.getByTestId('bar-next')).toContainText('Dalej: Przegląd', { timeout: 30_000 })
+        await expect(page.getByTestId('bar-finished')).toContainText('Skończyłem: Inne obowiązki', { timeout: 30_000 })
         await settledBarBounds(app)
         expect((await barInfo(app)).scale).toBeCloseTo(scale, 2)
-        const row = await page.getByTestId('bar-buttons').evaluate((el) =>
-          [...el.querySelectorAll('button')].map((b) => ({ id: b.getAttribute('data-testid'), top: Math.round(b.getBoundingClientRect().top), right: Math.round(b.getBoundingClientRect().right) }))
-        )
+        const row = await rowOf()
         const shot = await page.screenshot()
         await test.info().attach(`pasek-pulpitu-${scale * 100}.png`, { body: shot, contentType: 'image/png' })
         if (process.env.RD_E2E_SHOTS) writeFileSync(join(process.env.RD_E2E_SHOTS, `ux12-pasek-${scale * 100}.png`), shot)
         expect(row.map((b) => b.id)).toEqual(['bar-next', 'bar-pause', 'bar-extend', 'bar-end-work', 'bar-finished', 'bar-quick', 'bar-group-more'])
-        expect(new Set(row.map((b) => b.top)).size, `wiersz w kilku liniach: ${JSON.stringify(row)}`).toBe(1)
-        // Within the content (the strip of „↗” and „×” stays free): the last button ends left of it.
+        // D673: at most two lines, both names whole (not cut), the bar's window as high as its content (the second line not cut off).
+        expect(new Set(row.map((b) => b.top)).size, `wiersz w więcej niż dwóch liniach: ${JSON.stringify(row)}`).toBeLessThanOrEqual(2)
+        for (const id of ['bar-next', 'bar-finished']) {
+          const whole = await page.getByTestId(id).evaluate((b) => {
+            const s = b.querySelector('span')!
+            return s.scrollWidth <= s.clientWidth + 1
+          })
+          expect(whole, id).toBe(true)
+        }
+        expect(await page.getByTestId('bar-buttons').evaluate((el) => el.getBoundingClientRect().bottom <= window.innerHeight + 1)).toBe(true)
+        // Within the content (the strip of „↗” and „×” stays free): every button ends left of it.
         const corner = await page.getByTestId('bar-corner').evaluate((el) => el.getBoundingClientRect().left)
-        expect(row.at(-1)!.right).toBeLessThanOrEqual(Math.round(corner))
+        for (const b of row) expect(b.right, b.id ?? '').toBeLessThanOrEqual(Math.round(corner))
       })
     } finally {
       await app.close()

@@ -94,15 +94,15 @@ export interface MenuCtx {
   judge?: MenuJudge
   /** The view counted no costs of its blocks („Agenda”, the month – N18, T2614): their `costs` are unknown, not none – „Koszt…” is off (the window would show a false 0 and save over the real cost). Default: known. */
   costsKnown?: boolean
-  /** „Dziś” of today (D669, D670): the block running in front and today's blocks gone by not begun (`blockNowOf`); left out – neither entry. */
+  /** „Dziś” of today (D669, D670, D675): the blocks running and today's blocks gone by not begun (`blockNowOf`); left out – neither entry. */
   now?: MenuNow
 }
 
-/** What the menu of „Dziś” knows of today now (D669, D670). */
+/** What the menu of „Dziś” knows of today now (D669, D670, D674, D675). */
 export interface MenuNow {
-  /** The block running in front with its name: „Skończyłem: <nazwa>” on the menu of its tile alone. Null – none. */
-  front: { id: string; name: string } | null
-  /** Today's blocks gone by not begun „Odbył się wg planu” takes (`pastToConfirm` – the one rule of D655). */
+  /** The blocks running – in front and behind (D675) – by id with their names: „Skończyłem: <nazwa>” on the menu of such a tile alone. */
+  running: ReadonlyMap<string, string>
+  /** Today's blocks gone by not begun „Odbył się wg planu” takes (`pastHappened` – D655's and, D674, those another block overlapped as planned). */
   past: ReadonlySet<string>
 }
 
@@ -130,7 +130,7 @@ export interface BlockMenuOn {
    * – no entry (a template's version, „Agenda”, the month: no tile's cost there).
    */
   sources?: { run: () => void; why?: string }
-  /** „Skończyłem: <nazwa>” of the block running in front (D669, with `MenuCtx.now`): the bar's action – its „Cofnij” in the bar. */
+  /** „Skończyłem: <nazwa>” of a running block (D669, D675, with `MenuCtx.now`): the bar's action – its „Cofnij” in the bar. */
   finish?: (id: string) => void
   /** „Odbył się wg planu” of the selected blocks gone by not begun (D670, with `MenuCtx.now`): one write, one „Cofnij”. */
   happened?: (ids: string[]) => void
@@ -173,6 +173,7 @@ const WHY_TEXT: Readonly<Record<string, string>> = {
   'nie dziś': NOT_TODAY,
   skończony: 'Wszystkie wybrane bloki już się skończyły',
   'nie rutyna': ROUTINE_ONLY,
+  stały: 'Blok stały się nie parkuje – „Skończyłem” go kończy',
   'nie ma': 'Tych bloków nie ma już w planie dnia'
 }
 
@@ -208,8 +209,8 @@ const checked = (values: boolean[]): { check?: 'all' | 'some' } => {
  * on), „Przenieś na dzień…”, „Odwołaj”, „Zaparkuj”, „Skopiuj do tygodni…” (N16 – only with `on.copyWeeks`), „Zapisz koszty na stałe w źródłach” (D657 – right after
  * „Koszt…”, only with `on.sources`), „Zapisz jako szablon…” and „Zapisz jako rutynę…”
  * (N15 – where the screen gives `on.saveAs`), „Usuń” – a template has no rest of the day, cancelling, parking nor move to a day. Nothing is forbidden (D72): the blocks a change does not concern are left by it and counted in the line.
- * Today's „Dziś” (`ctx.now` with `on.finish` / `on.happened`, 1.39.0) begins it with what the moment asks: „Skończyłem: <nazwa>” on the tile running in front
- * alone (D669) and „Odbył się wg planu” for the selected blocks gone by not begun (D670).
+ * Today's „Dziś” (`ctx.now` with `on.finish` / `on.happened`, 1.39.0) begins it with what the moment asks: „Skończyłem: <nazwa>” on a running tile
+ * alone – in front or behind (D669, D675) – and „Odbył się wg planu” for the selected blocks gone by not begun (D670, D674).
  */
 export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockMenuOn): MenuEntry[] {
   const categories = [...new Set(blocks.map((b) => b.categoryId))]
@@ -224,6 +225,8 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
   const v = ctx.judge?.(ids)
   const moveWhy = v ? verdictWhy(v.place, true) : statesMove
   const dayWhy = v ? verdictWhy(v.day) : statesDay
+  // D682: „Zaparkuj” by its own verdict – it takes a running (not fixed) and a paused block too; without the engine's verdicts as „Odwołaj”.
+  const parkWhy = v ? verdictWhy(v.park ?? v.day) : statesDay
   const fieldWhy = verdictWhy(v?.fields)
   const costWhy = ctx.costsKnown === false ? COSTS_UNKNOWN : verdictWhy(v?.cost)
   const routineWhy = verdictWhy(v?.routine)
@@ -314,7 +317,7 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
         : { label: 'Przesuń resztę dnia o…', testId: 'block-menu-rest', submenu: [shiftBy('shiftRest', 1, 'Później o…', 'block-menu-rest-later'), shiftBy('shiftRest', -1, 'Wcześniej o…', 'block-menu-rest-earlier')] },
       moveWhy ? { label: 'Przenieś na dzień…', disabled: moveWhy, testId: 'block-menu-moveto' } : { label: 'Przenieś na dzień…', onPick: on.moveTo, testId: 'block-menu-moveto' },
       dayWhy ? { label: 'Odwołaj', disabled: dayWhy, testId: 'block-menu-cancel' } : { label: 'Odwołaj', onPick: () => on.action({ kind: 'cancel' }), testId: 'block-menu-cancel' },
-      dayWhy ? { label: 'Zaparkuj', disabled: dayWhy, testId: 'block-menu-park' } : { label: 'Zaparkuj', onPick: () => on.action({ kind: 'park' }), testId: 'block-menu-park' }
+      parkWhy ? { label: 'Zaparkuj', disabled: parkWhy, testId: 'block-menu-park' } : { label: 'Zaparkuj', onPick: () => on.action({ kind: 'park' }), testId: 'block-menu-park' }
     )
   }
   // N16 (D634): the copy of the selected blocks to other weeks – only where the screen gives it (the columns of „Tydzień” and „3 dni”); never disabled (D72), the line says what was not copied.
@@ -326,13 +329,14 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
     entries.push({ kind: 'separator' }, entry('template', 'Zapisz jako szablon…', 'block-menu-save-template'), entry('routine', 'Zapisz jako rutynę…', 'block-menu-save-routine'))
   }
   entries.push({ kind: 'separator' }, { label: 'Usuń', onPick: () => on.action({ kind: 'remove' }), testId: 'block-menu-remove' })
-  // D669, D670 – first: what today's block is for now. „Skończyłem: <nazwa>” on the tile running in front alone; „Odbył się wg planu” for those of the
+  // D669, D670, D675 – first: what today's block is for now. „Skończyłem: <nazwa>” on a running tile alone (in front or behind); „Odbył się wg planu” for those of the
   // selected gone by not begun (the others are left – never off with a reason: an entry of today's moment, not of every block).
   const now = ctx.now
   const first: MenuEntry[] = []
-  const front = now?.front
+  const one = blocks.length === 1 ? blocks[0]!.id : null
+  const running = one != null ? now?.running.get(one) : undefined
   const finish = on.finish
-  if (front && finish && blocks.length === 1 && blocks[0]!.id === front.id) first.push({ label: finishedLabel(shortTitle(front.name, FINISH_NAME_CHARS)), onPick: () => finish(front.id), testId: 'block-menu-finish' })
+  if (one != null && running != null && finish) first.push({ label: finishedLabel(shortTitle(running, FINISH_NAME_CHARS)), onPick: () => finish(one), testId: 'block-menu-finish' })
   const past = now ? ids.filter((id) => now.past.has(id)) : []
   const happened = on.happened
   if (past.length && happened) first.push({ label: HAPPENED_LABEL, onPick: () => happened(past), testId: 'block-menu-happened' })

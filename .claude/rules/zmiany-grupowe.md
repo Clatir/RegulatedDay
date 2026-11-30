@@ -49,8 +49,8 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
 - „Cofnij”: `fieldsUndoOf` / `fieldsUndoIn` (tylko `UNDO_KEYS`, PRZED i PO), `undoFields` / `undoFieldsIn` – blok wraca, gdy każde jego pole
   ma nadal wartość PO, inaczej `kept`; blok migawki, którego wpis zmiana dopisała (`added`), wychodzi z pliku, póki wpis stoi jak po niej;
   `undoRemoval`; `groupFreed` (D368 – zakotwiczony w czasie kotwicy, gdy ta coś zwalnia); `groupLogDrafts` (bloki według godzin z prognozy, remis – kolejność planu; każdy
-  raz – powtórki odrzuca silnik, IPC nie; zdarzenia wcześniejszych dołożone raz do faktów – `foldFacts`) / `groupLogUndo` – `undo` zdarzeń grupy (`rule` 'user') i zapisanych z nimi (ten
-  sam komputer i chwila, `workEnd`: park, koniec zapauzowanej – zawsze); `restored` – bloki grupy znów w planie po cofnięciu, `kept` – reszta grupy.
+  raz – powtórki odrzuca silnik, IPC nie; zdarzenia wcześniejszych dołożone raz do faktów – `foldFacts`) / `groupLogUndo` – `undo` zdarzeń grupy (`rule` 'user'; D682 – też `block.end` `rule: 'park'` zaczętego, cofany tylko bez późniejszego startu, prośby, „Odcinam się” – inaczej `kept`) i zapisanych z nimi (ten
+  sam komputer i chwila, `workEnd`: park, koniec zapauzowanej – zawsze); „Zaparkuj” (D682, T3191): `groupLogDrafts`, `judgeGroup` i `ruleVerdicts.park` (`dayActionWhy(…, 'park')`) biorą też zaczęty nieskończony (biegnący stały / sesja – `stały`, skończony – `skończony`); `restored` – bloki grupy znów w planie po cofnięciu, `kept` – reszta grupy.
   `groupEnergy` – `lowestEnergy` przed i po (null: brak prognozy albo bez zmiany).
 
 ## Zapis w oknie

@@ -109,19 +109,32 @@ describe('wiersz bloku pracy (D564 P17, C4)', () => {
     const finished = q('bar-finished')!
     expect(finished.textContent).toBe('Skończyłem: Bardzo długa nazwa bloku, który biegnie teraz z przodu')
     expect(finished.querySelector('span')!.className).toContain('truncate')
-    // Two names share the row: each at least 3rem – the row of a block of work stays one line at 100% (T3177).
+    // D673: two names in the row – each as long as its label (the row may go to a second line), cut only to the line's width.
     for (const id of ['bar-next', 'bar-finished']) {
-      expect(q(id)!.className, id).toContain('min-w-[3rem]')
-      expect(q(id)!.className, id).not.toContain('shrink-0')
+      expect(q(id)!.className, id).toContain('flex-[0_1_auto]')
+      expect(q(id)!.className, id).toContain('max-w-full')
+      expect(q(id)!.className, id).toContain('min-w-[4.5rem]')
+      expect(q(id)!.className, id).not.toContain('min-w-[3rem]')
     }
     click(finished)
     expect(acts()).toEqual(['finished'])
     act(() => root?.unmount())
     host?.remove()
-    // Under „Dalej?” (its „Dalej” not in the row) the name has the room „Dalej: <nazwa>” had.
+    // Under „Dalej?” (its „Dalej” not in the row) the name takes the room the row has left, as „Dalej: <nazwa>” alone does.
     await bar(work({ buttons: { ...ALL_BUTTONS, nextName: 'Nauka', finished: true }, question: { id: 'next:2026-11-21:a:0', text: 'Dalej?', dot: true, actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż' }] } }))
     expect(rowIds()).toEqual(['bar-pause', 'bar-end-work', 'bar-finished', 'bar-quick', 'bar-group-more'])
+    expect(q('bar-finished')!.className).toContain('flex-[1_1_0%]')
     expect(q('bar-finished')!.className).toContain('min-w-[4.5rem]')
+  })
+
+  it('D680: blok w tle w „⋯” – „Skończyłem: <nazwa>” (dawniej „Zakończ teraz”), klik wysyła „bgEnd” z jego id', async () => {
+    await bar(work({ background: [{ id: 'tlo', name: 'Pranie', endsAt: Date.UTC(2026, 10, 21, 11, 0) }] }))
+    click(q('bar-group-more')!)
+    const finish = q('bar-bg-finish-tlo')!
+    expect(finish.textContent).toBe('Skończyłem: Pranie')
+    expect(q('bar-bg-tlo')!.textContent).not.toContain('Zakończ teraz')
+    click(finish)
+    expect(acts()).toEqual(['bgEnd|tlo'])
   })
 
   it('w ciszy nocnej (bez „⋯”) „Prośba ▸” stoi w wierszu (D346)', async () => {

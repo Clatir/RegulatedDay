@@ -11,19 +11,22 @@ paths:
   - "tests/web/block-now.test.ts"
 ---
 
-# „Skończyłem: <nazwa>” i „Odbył się wg planu” (1.39.0: D666, D668, D669, D670; T3173–T3181)
+# „Skończyłem: <nazwa>”, „Zaparkuj” biegnącego, „Odbył się wg planu” (1.39.0: D666–D670, D673–D675, D680–D682; T3173–T3194)
 
-Źródło prawdy: specyfikacja „Timer” (punkt „Skończyłem: <nazwa>”), „Rytuał zamknięcia” (potwierdzenie pominiętych), „Zaznaczanie wielu” (menu).
+Źródło prawdy: specyfikacja „Timer” (punkty „Skończyłem: <nazwa>” i „Zaparkuj” biegnącego), „Regeneracja przy komputerze (D667)”, „Rytuał
+zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), „Zaznaczanie wielu” (menu).
 
-- Pasek: `buttons.finished` = blok na pierwszym planie i nie noc (dawniej każda sesja, także w tle – sesja w tle ma „Zakończ teraz” w „⋯”); w wierszu
-  po „Koniec pracy”, napis `finishedLabel(view.block.name)` (`shared/widget.ts`), `BarButton fit`; z „Dalej: <nazwa>” w wierszu oba `fit="narrow"`
-  (min 3rem – wiersz bloku pracy w jednej linii przy 100 %, T3177; E2E `bar-windows.spec.ts` tylko w CI Windows), sam – 4.5rem.
-- Kliknięcie: akcja `finished` – `arg` = id bloku (panel bloku i menu kafelka okna głównego), bez `arg` – `shownFront` (blok, który pasek pokazał
-  z przodu, jak D621) → timer `finish` z `block` (reguły `timer.md`). Linia `clickUndo:finished:<n>` „Skończono: <nazwa> · Cofnij”: `finishedLineText` –
-  jeden format „Skończono: <nazwa>” (kliknięcia paska, koniec krokami D474, toast okna `finishedText`); `endingName` bierze `block` kliknięcia.
-  Zwolniony czas – zwykła linia luki (`gapView`; koniec z regułą `endNow` / `finished` to wyzwalacz `logGapTriggers`).
-- D668: cicha linia `overrun:<blok>` w `engineView` (po pytaniach): `now ≥ endsAt + OVERRUN_LINE_MIN` (15), tekst `overrunText`, akcja `finish` →
-  `WidgetEngine` jak `finished` z id; bez kropki; nie przy `question` („Dalej?” już pyta), nie w nocy ani w „Odcinam się”.
-- Okno: `today/blockNow.tsx` – `blockNowOf(model, today)` (dziś: `timerNow(…).fg` i minione niezaczęte = `pastToConfirm`, bez warunku modułu
-  energii), `BlockNowActions` w akcjach panelu (`block-finish` → `finishBlock` = `widgetAction('finished', id)`; `block-happened` →
-  `happenedByPlan` = `confirmPast` z dymkiem „Cofnij”, reguły `potwierdz-minione.md`). Menu: `MenuCtx.now` + `on.finish` / `on.happened` (`zaznaczanie.md`).
+- Pasek: `buttons.finished` = blok na pierwszym planie i nie noc; w wierszu po „Koniec pracy”, napis `finishedLabel(view.block.name)`
+  (`shared/widget.ts`). Z „Dalej: <nazwa>” w wierszu oba `fit="wrap"` (D673, T3182: podstawa = szerokość napisu, `max-w-full`, bez rośnięcia – wiersz
+  łamie się po napisach, nazwy całe; wysokość paska pulpitu z treści – `useReportLayout` → `barLayout` → `layoutBar`, T3183); sam – `fit` jak „Dalej”.
+  Blok w tle w „⋯”: `bar-bg-finish-<id>` „Skończyłem: <nazwa>” (D680; akcja `bgEnd`, linia „Skończono: …”). E2E `bar-windows.spec.ts` – tylko CI Windows.
+- Kliknięcie: akcja `finished` – `arg` = id bloku (panel, menu kafelka), bez `arg` – `shownFront` (jak D621) → timer `finish` z `block` (`timer.md`). Linia
+  `clickUndo:finished:<n>` – `finishedLineText` (jeden format „Skończono: <nazwa>”: kliknięcia, kroki D474, toast `finishedText`, `autoText` `regenPlan`);
+  `endingName` bierze `block`. Zwolniony czas – zwykła linia luki (`logGapTriggers`). Akcja `park` (D682, panel) – `parkedLineText` „Zaparkowano: <nazwa>”.
+- D668, D681: cicha linia `overrun:<blok>` (`engineView`, po pytaniach, `now ≥ endsAt + OVERRUN_LINE_MIN`, `overrunText`) bez akcji – kończy ją
+  „Skończyłem” wiersza; nie przy `question`, nie w nocy ani „Odcinam się”.
+- D667: `WidgetEngine.regenPlanView` – linia `regenPlan:<id końca>` „Skończono: <nazwa> · Cofnij” pierwsza, `autoLineUntil` (wspólne z `deskChainView`:
+  10 s od pierwszego zobaczenia, zobaczona > `DESK_LINE_LATE_MS` po końcu – brak), tylko póki `regenPlanUndoable`; „Cofnij” – `undoAutoLine` (`undo` końca).
+- Okno: `today/blockNow.tsx` – `blockNowOf` (dziś: `front`, `behind`, `parkable` – biegnące poza stałym i sesją, `past` = `pastHappened`), `BlockNowActions`
+  w panelu (`block-finish` tylko z przodu → `widgetAction('finished', id)`; `block-park` → `widgetAction('park', id)`; `block-happened` → `confirmPast`,
+  `potwierdz-minione.md`). Menu: `MenuCtx.now` (`running` – z przodu i w tle z nazwami, D675; `past`) + `on.finish` / `on.happened` (`zaznaczanie.md`).
