@@ -65,11 +65,13 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     **Do Ciebie:** odbiór na Windows – `docs/odbior.md` (sekcje N, 1.38.1, 1.38.2) i przegląd decyzji przyjętych bez pytania D580–D639 (D573); „Uwagi na później” (ciąg N, 1.38.1, 1.38.2) i pytania produktowe
     (napis kosztu niskiego kafelka w oknie ~860 px – D501; „Tydzień” późnym wieczorem otwiera się przy pobudce – T2886; ciąg N1 dopiero po ustaleniu prowadzącego – T2968) – w `docs/odbior.md`.
     Stan strumieni i przebieg – `docs/ciag-n/*.md`, `docs/archiwum/postep-1.31-1.36.md` („Ciąg N”). Następny ciąg – do ustalenia z Tobą.
-16. **Paczka 1.39.0 – uwagi użytkownika 30.11 (D666–D672): W TOKU.** Gałąź `claude/1.39.0` (decyzje wypchnięte), plan i podział – `docs/plan.md`
-    („Paczka 1.39.0”). Wykonawcy (`wykonawca-opus`) z sesji koordynującej w drzewach `E:\CC-Projekty\RD-139a|b|c` (gałęzie `claude/1.39-a|b|c`, bez commitów
-    wykonawców): A – D666, D668, D669, D670 (T3173–T3199); B – D667, D671 (T3200–T3219); C – D672 (T3220–T3239). Dalej: raporty → przegląd →
-    commit w drzewie → scalenie do `claude/1.39.0` → T-decyzje do `docs/decyzje-techniczne.md` → `/code-review` xhigh → CHANGELOG 1.39.0 → PR z pełnym CI → wydanie.
-    Kod wykonawców nie jest wypchnięty, dopóki koordynator nie zrobi commitu w drzewie; na innym urządzeniu zadanie bez commitu zaczyna się od nowa według `docs/plan.md`.
+16. **Paczka 1.39.0 – uwagi użytkownika 30.11 (D666–D685): W TOKU.** Gałąź `claude/1.39.0` – A, B, C scalone, wersja 1.39.0 i CHANGELOG, wszystko wypchnięte
+    (drzewa `E:\CC-Projekty\RD-139a|b|c`, gałęzie `claude/1.39-a|b|c`). W trakcie doszły odpowiedzi D673–D685 (kolizje „Skończyłem”/„Zaparkuj”/„Zakończ teraz”,
+    sztywne „wcześniej”, ostrzeżenia tylko stały/chroniony); D676 (prognoza „obok stałego”) odłożone (D683) – następna paczka, szkic `docs/archiwum/1.39/d676-forecast.patch`.
+    T: A T3173–T3198, B T3200–T3209, C T3220–T3238 w `docs/decyzje-techniczne.md`. `/code-review` xhigh r1: 4 important + 3 nit – wszystkie poprawione z testami
+    (T3195–T3198, T3209, T3237–T3238); testy lokalne 7035 zielone. Lokalny instalator po r0 w `release\` (przed poprawkami r1). Dalej: r2 przeglądu (tylko diff
+    `9153369d..`) → instalator → PR z pełnym CI → scalenie → wydanie → odbiór (`docs/odbior.md`). Uwagi na później: tekst odmowy „Odwołaj”/„Zaparkuj” po „Odbył się wg
+    planu” („ten blok już się zaczął”); opcja `only` w `pushApart` bez użytkownika; „Zaparkuj” z menu daje linię w oknie, nie w pasku.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

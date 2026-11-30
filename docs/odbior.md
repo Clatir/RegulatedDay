@@ -43,6 +43,16 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E5.1 Aktualizacja do 0.5.0
    - [ ] E6b.2 Kopia dzienna z procesu w tle
 2. Zwykły dzień pracy:
+   - [ ] 1.39.0-A.1 Pasek: „Skończyłem: <nazwa>” przed i po planowanym końcu (1.39.0)
+   - [ ] 1.39.0-A.2 Pasek przy 100 %: „Dalej: <nazwa>” i „Skończyłem: <nazwa>” w dwóch liniach (1.39.0)
+   - [ ] 1.39.0-A.3 Linia „<nazwa> trwa dłużej niż plan” po 15 min (1.39.0)
+   - [ ] 1.39.0-A.4 Panel bloku i menu kafelka: „Skończyłem” (także blok w tle, „⋯” paska) (1.39.0)
+   - [ ] 1.39.0-A.5 „Zaparkuj” biegnącego bloku jednym kliknięciem; stały i sesja – odmowa (1.39.0)
+   - [ ] 1.39.0-A.6 „Odbył się wg planu” w panelu i menu (także kilka, bez modułu energii) (1.39.0)
+   - [ ] 1.39.0-B.1 Regeneracja przy komputerze kończy się sama o zerze odliczania (1.39.0)
+   - [ ] 1.39.0-B.2 Kafelek i panel bloku prośby: „Prośba: <osoba> – <notatka>”, lista próśb (1.39.0)
+   - [ ] 1.39.0-C.1 „Przesuń resztę dnia o…” później – każdy blok dokładnie +X (1.39.0)
+   - [ ] 1.39.0-C.2 „Przesuń resztę dnia o…” wcześniej – sztywno do „teraz” (1.39.0)
    - [ ] 1.38.2-A.1 Znak „*” na kafelku z kosztem innym niż źródło (1.38.2)
    - [ ] 1.38.2-A.2 „Przywróć z szablonu” w okienku kosztu (1.38.2)
    - [ ] 1.38.2-A.3 „Przywróć długość z szablonu” w panelu bloku (1.38.2)
@@ -3944,6 +3954,80 @@ Z plików strumieni; nie blokują odbioru.
 - **Stos Ctrl+Z (D):** zachowanie Ctrl+Z różni się od UX19 (po Ctrl+Z dymek z „Ponów”, `week.spec` poprawiony); D635–D639 poza pulą D610–D619 (koordynator); ponowienie N24 „Przywrócono” i zapomnianego komputera – gdy lista będzie się sama odświeżać; kopia Ctrl i miejsca cofane przez IPC – bez „Ponów”; suma prób „Cofnięto” bez osobnego testu.
 - **Przegląd PR końcowego (N3, low):** „Wstaw regenerację tutaj” – `planAfter` w `regenActions.ts` nie zdejmuje bufora `r.takes`; gdy bufor jest w planie bazowym, druga próba tej samej propozycji (drugi komputer, stary model) mówi „Plan zmienił się…” zamiast „już zrobione” – nic nie jest zapisywane. Poprawka: `planAfter(...).filter((b) => b.id !== r.takes?.id)` + test z buforem w planie bazowym.
 - **CI końcowe (N1, T2968):** „Bloki przy komputerze jednym ciągiem” pisze tylko prowadzący po ustaleniu (≥ 3 min od startu aplikacji) – blok, który kończy się w pierwszych ~3 min po starcie, dostaje zwykłe „Dalej?” zamiast ciągu. Zgodne z regułą prowadzącego; do decyzji, czy tak ma zostać.
+
+### 1.39.0 – „Skończyłem: <nazwa>” i „Zaparkuj” biegnącego (A), regeneracja i prośby (B), sztywne „Przesuń resztę dnia” (C) (D666–D685)
+
+Decyzje użytkownika z 30.11 (D666–D685; D676 odłożone – D683).
+
+#### 1.39.0-A.1 Pasek: „Skończyłem: <nazwa>” przed i po planowanym końcu
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/finished-now.test.ts`, `tests/fs/widget.test.ts`, `tests/web/bar-row.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** zacznij blok elastyczny (np. praca 30 min); po kilku minutach kliknij w pasku „Skończyłem: <nazwa>”. Drugi raz: poczekaj na koniec planu i kliknij po nim.
+- **Oczekiwany efekt:** blok kończy się jako zrobiony, następny się nie zaczyna, pasek pokazuje „Skończono: <nazwa> · Cofnij”, zwolniony czas jest luką; „Cofnij” przywraca biegnący blok.
+- **Nie przechodzi, gdy:** zaczyna się następny blok; blok liczy się jako niezrobiony; brak „Cofnij”; przycisk bez nazwy albo tylko przy sesji.
+
+#### 1.39.0-A.2 Pasek przy 100 %: „Dalej: <nazwa>” i „Skończyłem: <nazwa>” w dwóch liniach
+- [ ] Odebrane
+- **Tylko Ty:** wygląd paska pulpitu przy Twoim skalowaniu (E2E `tests/e2e/bar-windows.spec.ts` w CI sprawdza 100 % i 125 %).
+- **Jak sprawdzić:** skalowanie 100 %, blok pracy z następnym blokiem w planie – spójrz na wiersz paska.
+- **Oczekiwany efekt:** obie nazwy czytelne; wiersz może zająć dwie linie, pasek jest wtedy wyższy, nic nie jest ucięte ani nie wchodzi pod „↗/×”.
+- **Nie przechodzi, gdy:** druga linia ucięta; przycisk wychodzi poza pasek; pasek przykrywa inne okna (D229).
+
+#### 1.39.0-A.3 Linia „<nazwa> trwa dłużej niż plan” po 15 min
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/finished-now.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** blok z przodu bez „Dalej?” (np. poza komputerem albo sesja) – zostaw go 15 min po planowanym końcu.
+- **Oczekiwany efekt:** cicha linia „<nazwa> trwa dłużej niż plan” bez kropki i dźwięku, bez własnego przycisku; kończysz „Skończyłem” w wierszu. Gdy pasek pyta „Dalej?”, tej linii nie ma.
+- **Nie przechodzi, gdy:** linia przed 15 min; kropka albo dźwięk; linia obok „Dalej?”; linia w nocy.
+
+#### 1.39.0-A.4 Panel bloku i menu kafelka: „Skończyłem” (także blok w tle, „⋯” paska)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/block-now.test.ts`, `tests/web/group-menu.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** w „Dziś” otwórz panel trwającego bloku; prawy przycisk na jego kafelku; potem to samo dla bloku biegnącego w tle; w pasku „⋯” przy bloku w tle.
+- **Oczekiwany efekt:** panel – „Skończyłem: <nazwa>”; menu – na górze „Skończyłem: <nazwa>”; w „⋯” zamiast „Zakończ teraz” – „Skończyłem: <nazwa>” (długa nazwa ucięta); po kliknięciu pasek „Skończono: <nazwa> · Cofnij”.
+- **Nie przechodzi, gdy:** pozycja przy bloku, który nie biegnie; kończy się inny blok niż wskazany; „Zakończ teraz” dalej w „⋯”; przycisk szerszy niż pasek.
+
+#### 1.39.0-A.5 „Zaparkuj” biegnącego bloku jednym kliknięciem; stały i sesja – odmowa
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/finished-now.test.ts`, `tests/fs/widget.test.ts`, `tests/fs/group-edit.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** biegnący blok elastyczny → panel bloku „Zaparkuj” (albo menu kafelka); potem to samo przy bloku stałym albo sesji.
+- **Oczekiwany efekt:** blok staje od razu (bez „Pauza”), przebiegnięty czas zostaje, reszta niezrobiona trafia do rytuału, pasek „Zaparkowano: <nazwa> · Cofnij”; przy stałym i sesji – „blok stały się nie parkuje – „Skończyłem” go kończy”.
+- **Nie przechodzi, gdy:** wymaga najpierw „Pauza”; blok liczy się jako zrobiony; stały daje się zaparkować; brak „Cofnij”.
+
+#### 1.39.0-A.6 „Odbył się wg planu” w panelu i menu (także kilka, bez modułu energii)
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/happened-planned.test.ts`, `tests/web/block-now.test.ts`, `tests/web/confirm-past.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** dziś blok, którego godzina minęła, a nie zacząłeś go → panel bloku „Odbył się wg planu”; zaznacz dwa takie → prawy przycisk → „Odbył się wg planu”; „Cofnij”. Osobno: z wyłączonym modułem energii.
+- **Oczekiwany efekt:** bloki zapisane jak „odbył się” w rytuale, dymek „Potwierdzono wg planu: N bloków · Cofnij”; „Cofnij” przywraca je do niezaczętych; po potwierdzeniu „Odwołaj” i „Zaparkuj” odmawiają. Blok zaparkowany albo odwołany nie ma tej pozycji.
+- **Nie przechodzi, gdy:** pozycja przy bloku przyszłym albo zaczętym; brak przy wyłączonym module energii; krzywa energii skacze po kliknięciu; „Cofnij” nie działa.
+
+#### 1.39.0-B.1 Regeneracja przy komputerze kończy się sama o zerze odliczania
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/regen-desk-end.test.ts`, `tests/fs/widget.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** zacznij regenerację „przy komputerze” (np. gra) na kilka minut; poczekaj do 0:00 w pasku. Drugi raz: „Cofnij” w linii.
+- **Oczekiwany efekt:** przy 0:00 blok kończy się jako zrobiony, pasek „Skończono: <nazwa> · Cofnij”, bez „Dalej?”; nic nowego się nie zaczyna. Po „Cofnij” regeneracja biegnie dalej i pyta „Dalej?” jak dotąd. Regeneracja „pasywnie przy komputerze” – jak dotąd („Dalej?”).
+- **Nie przechodzi, gdy:** koniec przed 0:00 albo wyraźnie po; pyta „Dalej?” zamiast skończyć; kończy się regeneracja pasywna; brak „Cofnij”.
+
+#### 1.39.0-B.2 Kafelek i panel bloku prośby: „Prośba: <osoba> – <notatka>”, lista próśb
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/block-name.test.ts`, `tests/web/request-block.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** przyjmij prośbę z notatką do bloku; spójrz na kafelek i otwórz panel bloku. Osobno blok z dwiema prośbami.
+- **Oczekiwany efekt:** kafelek „Prośba: <osoba> – <notatka>” ucięty do szerokości; dwie prośby – „Prośby: <osoby>”; panel – lista: osoba, pełna notatka, szacunek (albo „bez szacunku”).
+- **Nie przechodzi, gdy:** kafelek bez notatki; tekst wychodzi poza kafelek; panel bez listy albo z obciętą notatką.
+
+#### 1.39.0-C.1 „Przesuń resztę dnia o…” później – każdy blok dokładnie +X
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/shift-rest.test.ts`, `tests/web/group-run.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** jutro (w „Tygodniu” albo „3 dniach”) kilka bloków elastycznych z przerwami, blok „po bloku” i blok stały w środku → prawy przycisk na pierwszym → „Przesuń resztę dnia o…” → „Później o…” 45 min.
+- **Oczekiwany efekt:** każdy elastyczny dokładnie +45 min, przerwy te same, blok „po bloku” ma własną godzinę, stały bez zmian; nakładanie na stały albo chroniony dozwolone, linia „Przesunięto N bloków · 1 blok nakłada się na stały (HH:MM)”. W „Dziś” oś pokazuje blok nachodzący na stały na razie za nim (D683).
+- **Nie przechodzi, gdy:** bloki przesunięte inaczej niż o 45 min; stały przesunięty; brak ostrzeżenia przy nakładaniu; ostrzeżenie bez nakładania.
+
+#### 1.39.0-C.2 „Przesuń resztę dnia o…” wcześniej – sztywno do „teraz”
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/shift-rest.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** to samo, „Wcześniej o…” 45 min; dziś – tak, żeby pierwszy blok wypadł przed „teraz”.
+- **Oczekiwany efekt:** każdy elastyczny dokładnie −45 min; blok, który wypadłby przed „teraz” (w inny dzień przed 04:00), staje na granicy, kolejne tuż za nim; ostrzeżenie tylko o stałym i chronionym; „Cofnij” przywraca plan.
+- **Nie przechodzi, gdy:** blok przed „teraz”; stały przesunięty; ostrzeżenie o bloku zaczętym albo poprzednim; „Cofnij” nie przywraca.
 
 ### 1.38.2 – znak „zmieniony”, koszty i długości na stałe (A1), „Potwierdź minione” (B1), ikonka „nie liczy się” (B2), miejsca, krótkie daty (C), oś pod „Zaplanuj…” (D) (D655–D663)
 
