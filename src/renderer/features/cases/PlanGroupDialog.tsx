@@ -27,10 +27,10 @@ import type { GroupView } from '../../store/groupLine'
 import { CASE_VERB, showCasesLine } from './groupActions'
 import { GapSlotButtons } from './GapSlotButtons'
 import { PlanAxis } from './PlanAxis'
-import { besideGroupSuffix, partnerNameOf } from './besideText'
+import { besideGroupSuffix, ownBlockIds, partnerNameOf } from './besideText'
 import { usePlanAxis } from './usePlanAxis'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT } from './planPreview'
-import { ownBlocksOf, useGapSlots } from './gapSlots'
+import { useGapSlots } from './gapSlots'
 import { groupFreeStart, planGroupOnAxis, plannableOf } from './groupPlan'
 
 export function PlanGroupDialog({ items, today, view, onClose }: { items: readonly CaseItem[]; today: string; view: GroupView; onClose: () => void }) {
@@ -59,6 +59,9 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
   // The hour field refused its text on this Enter: the plan is not asked for.
   const refused = useRef(false)
   const canPlan = plan.length > 0 && !busy
+  // What the plan asked for is read at the moment it is done (the day may be read later than the click – the sprawy and the block chosen change meanwhile).
+  const latest = useRef({ items, records, axis, view, today, onClose })
+  latest.current = { items, records, axis, view, today, onClose }
   useEffect(() => {
     if (!asked) return
     if (!canPlan) return setAsked(false)
@@ -67,18 +70,19 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
     if (!model || model.date !== date || (at == null && !beside)) return
     setAsked(false)
     void run(async () => {
+      const { items, records, axis, view, today, onClose } = latest.current
       const res = await planGroupOnAxis(model, today, items, at ?? 0, false, axis.ask ?? undefined)
       // D698: beside a block the count line says where they stand – „Zaplanowano 3 sprawy: 2 równolegle z „Y”, 1 po „Y” – Najwyżej 2 bloki naraz · Cofnij”; every one of them beside it
       // already (nothing written, and no other reason to leave any out): „Już razem – bez zmian”.
       if (res.saved && axis.ask && !res.beside && res.skipped.length > 0 && res.skipped.every((s) => s.reason === SKIP.same)) toast(PARALLEL_SAME_TEXT)
       else {
-        // The write's own rule, for the sprawy it plans (the ones left out – done – take nothing out).
-        const own = ownBlocksOf(model, plannableOf(items).map((x) => x.record), today)
+        // Never the sprawa itself is named: its own blocks (the ones it plans – done ones are left out) are not partners.
+        const own = ownBlockIds(model.ctx.plan, records)
         showCasesLine(view, CASE_VERB.planned, res, res.energy, besideGroupSuffix(res.beside, partnerNameOf(model.ctx.plan, axis.names, { root: res.beside?.root, target: axis.ask?.target, own }), axis.max))
       }
       if (res.saved) onClose()
     })
-  }, [asked, canPlan, failed, model, date, at])
+  }, [asked, canPlan, failed, model, date, at, beside])
   return (
     <Dialog
       title="Od której?"

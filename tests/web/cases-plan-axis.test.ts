@@ -84,7 +84,7 @@ const task = (id: string, estimateMin: number, age = 1) => newTask(id, Date.now(
  * The folder behind the window: the days' files (`unread` – a read that fails now, `unknown` – a day whose log is not known, `pending` – a read
  * that does not answer), the edits collected, the counts of the bar's line „Przesunięto N”.
  */
-function stub(records: RawRecord[], days: Record<string, RawRecord | null>, o: { unread?: string[]; unknown?: string[]; pending?: string[]; max?: number; changes?: unknown[] } = {}) {
+function stub(records: RawRecord[], days: Record<string, RawRecord | null>, o: { unread?: string[]; unknown?: string[]; pending?: string[]; max?: number; changes?: unknown[]; events?: unknown[]; begun?: string[] } = {}) {
   const sent: EditEntry[][] = []
   const pushedLines: number[] = []
   const state = { records: [...records], days: { ...days } }
@@ -93,13 +93,13 @@ function stub(records: RawRecord[], days: Record<string, RawRecord | null>, o: {
     dayFiles: async (dates) => Object.fromEntries(dates.filter((d) => d in state.days).map((d) => [d, state.days[d] ?? null])),
     caseDays: async (dates) => {
       const known = dates.filter((d) => d in state.days)
-      return { files: Object.fromEntries(known.map((d) => [d, state.days[d] ?? null])), gone: Object.fromEntries(known.map((d) => [d, []])), begun: Object.fromEntries(known.map((d) => [d, []])) }
+      return { files: Object.fromEntries(known.map((d) => [d, state.days[d] ?? null])), gone: Object.fromEntries(known.map((d) => [d, []])), begun: Object.fromEntries(known.map((d) => [d, o.begun ?? []])) }
     },
     dayData: async (date) => {
       if (o.pending?.includes(date)) return new Promise<never>(() => undefined)
       if (o.unread?.includes(date)) throw new Error('away')
       const unknown = o.unknown?.includes(date) ?? false
-      return { date, dayFile: state.days[date] ?? null, nextFile: null, prevFile: null, events: [], complete: !unknown, unknown, away: false }
+      return { date, dayFile: state.days[date] ?? null, nextFile: null, prevFile: null, events: o.events ?? [], complete: !unknown, unknown, away: false }
     },
     edit: async (entries) => (sent.push(entries), entries.map(() => ({ status: 'applied' as const }))),
     // The bar's line „Przesunięto N bloków · Cofnij” after a push.
@@ -1248,7 +1248,9 @@ describe('D698 – przegląd', () => {
     // The preview names the partner too, never the sprawa itself.
     expect(q('plan-axis-text', row)!.textContent).not.toContain('Równolegle z zadanie t1')
     await act(async () => q('case-plan-save', row)!.click())
-    await until(() => toasts().length > 0)
+    // After the write ended: the final toast with „Cofnij”, the form closed – then there is exactly one.
+    await until(() => q('case-plan-form', row) == null && toasts().some((t) => t.startsWith('Zaplanowano ')))
+    expect(s.sent.length).toBeGreaterThan(0)
     expect(toasts()).toHaveLength(1)
     expect(toasts()[0]).toMatch(/^Zaplanowano „zadanie t1” równolegle z „.+”$/)
     expect(toasts()[0]).not.toContain('równolegle z „zadanie t1”')
@@ -1288,7 +1290,7 @@ describe('D698 – przegląd', () => {
     await until(() => /Równolegle z/.test(q('plan-axis-text', row)?.textContent ?? ''))
     expect(q('plan-axis-text', row)!.textContent).not.toContain('Inne obowiązki')
     await act(async () => q('case-plan-save', row)!.click())
-    await until(() => toasts().length > 0)
+    await until(() => q('case-plan-form', row) == null && toasts().some((t) => t.startsWith('Zaplanowano ')))
     expect(toasts()).toHaveLength(1)
     expect(toasts()[0]).toMatch(/^Zaplanowano „.+” równolegle z „.+”$/)
     expect(toasts()[0]).not.toContain('Inne obowiązki')
@@ -1310,7 +1312,7 @@ describe('D698 – przegląd', () => {
     expect(s.sent.length).toBeGreaterThan(0)
   })
 
-  it('partnerNameOf: pierwszy kandydat spoza „własnych” i z planu; gdy takiego nie ma – nazwa samego roota, dopiero potem null', () => {
+  it('partnerNameOf: pierwszy kandydat spoza „własnych” i z planu; gdy takiego nie ma – bez nazwy (null), własny blok sprawy nigdy nie jest partnerem', () => {
     const rd = rdFrom({})
     const names = { rd, settings: settingsOn(rd.settings, TODAY), routines: [], requests: [] }
     const blk = (id: string, cat: string): PlanBlock => planBlock({ ...block({ id, cat, at: '10:00', min: 30, origin: 'user' }) })
@@ -1321,8 +1323,29 @@ describe('D698 – przegląd', () => {
     const target = partnerNameOf(plan, names, { root: 'root', target: 'x', own: new Set(['root']) })
     expect(target).not.toBe(inne)
     expect(partnerNameOf(plan, names, { root: 'root', target: 'gone', own: new Set(['root']) })).toBe(target)
-    // Nobody else to name – the root itself, never nothing.
-    expect(partnerNameOf([blk('root', 'inne')], names, { root: 'root', target: 'gone', own: new Set(['root']) })).toBe(inne)
+    // Nobody else to name: none is said (the sprawa's own block is never the partner); a root that is not its own and in the plan is named.
+    expect(partnerNameOf([blk('root', 'inne')], names, { root: 'root', target: 'gone', own: new Set(['root']) })).toBeNull()
+    expect(partnerNameOf([blk('root', 'inne')], names, { root: 'root', target: 'gone', own: new Set() })).toBe(inne)
     expect(partnerNameOf([], names, { root: 'root', target: null, own: new Set() })).toBeNull()
+  })
+
+  it('zaczęty własny blok sprawy jest pierwszym w grupie celu: zapis go zostawia, ale nazwa partnera to cel – nie „zadanie t1” (podgląd, dymek, linia grupy)', async () => {
+    const old = { ...own('old', '07:30', 60), task: 't1' } as unknown as ReturnType<typeof own>
+    const b = { ...own('b', '07:30', 120), alongside: 'old' } as unknown as ReturnType<typeof own>
+    const planned = { ...task('t1', 30), day: TODAY, block: 'old', state: 'planned' }
+    const sc = new Scenario({ date: TODAY, plan: [block({ id: 'old', cat: 'inne', at: '07:30', min: 60, origin: 'user' })] }).observe('07:00', null).start('old', '07:30')
+    const file = fileOf(TODAY, [old, b])
+    const s = stub([planned], week({ [TODAY]: file }), { events: sc.events.filter((e) => e.t <= Date.now()), begun: ['old'] })
+    await render(createElement(CasesPage))
+    const row = await openRow('t1')
+    await chooseBeside(row, 'b')
+    await until(() => /Równolegle z/.test(q('plan-axis-text', row)?.textContent ?? ''))
+    expect(q('plan-axis-text', row)!.textContent).not.toContain('Równolegle z zadanie t1')
+    await act(async () => q('case-plan-save', row)!.click())
+    await until(() => q('case-plan-form', row) == null && toasts().some((t) => t.startsWith('Zaplanowano ')))
+    expect(s.sent.length).toBeGreaterThan(0)
+    expect(toasts()).toHaveLength(1)
+    expect(toasts()[0]).toMatch(/^Zaplanowano „zadanie t1” równolegle z „.+”$/)
+    expect(toasts()[0]).not.toContain('równolegle z „zadanie t1”')
   })
 })
