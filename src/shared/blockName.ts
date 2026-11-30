@@ -1,7 +1,7 @@
 /**
- * How a block is named (spec „W interfejsie tylko prawdziwe nazwy”): its task's title (D384), its routine, the people of
- * its requests, its variant or its category – never an id. The main window and the widget (the main process) name it the
- * same way. `Names.requests` are the records of „Sprawy” – the tasks and the requests.
+ * How a block is named (spec „W interfejsie tylko prawdziwe nazwy”): its task's title (D384), its routine, its request (its person and
+ * note, D671) or the people of its requests, its variant or its category – never an id. The main window and the widget (the main
+ * process) name it the same way. `Names.requests` are the records of „Sprawy” – the tasks and the requests.
  */
 import { categoryName, personName, type RdFile } from './model/rd'
 import type { PlanBlock } from './model/plan'
@@ -108,6 +108,12 @@ export function blockName(b: NamedBlock, n: Names): string {
     if (r) return r.name
   }
   if (b.requests.length) {
+    // D671: one request – its person and its note in one line („Prośba: Mama – kupić mleko”; the tile cuts it to its width); more – the people.
+    if (b.requests.length === 1) {
+      const r = n.requests.find((x) => x.id === b.requests[0])
+      const note = (r?.note ?? '').replace(/\s+/g, ' ').trim()
+      return `Prośba: ${personName(n.rd, r?.person ?? null)}${note ? ` – ${note}` : ''}`
+    }
     const people = b.requests.map((id) => personName(n.rd, n.requests.find((r) => r.id === id)?.person ?? null))
     return `Prośby: ${[...new Set(people)].join(', ')}`
   }

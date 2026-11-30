@@ -24,13 +24,46 @@ import { horizonDay } from '@shared/engine/week'
 import { engineView } from '@shared/engineView'
 import { BLOCK_NAME_MAX, dayFileFrom, planBlock, type DayFile, type PlanBlock, type Template } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
-import { newTask, requestFrom, type RequestRecord } from '@shared/model/requests'
+import { newRequest, newTask, requestFrom, type RequestRecord } from '@shared/model/requests'
 import { seriesPlans, typeOfDays, type SeriesBlock } from '@shared/model/series'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { block, lm, Scenario } from './dsl'
 
 const names = { rd: rdFrom({}), settings: DEFAULT_SETTINGS, routines: [], requests: [] }
 const named = (o: Partial<Parameters<typeof blockName>[0]> = {}) => ({ categoryId: 'analiza', variantId: null, routine: null, requests: [], note: '', ...o })
+
+describe('blok próśb pokazuje treść prośby (D671)', () => {
+  const rd = rdFrom({ people: [{ id: 'p1', name: 'Mama' }, { id: 'p2', name: 'Tata' }] })
+  const req = (id: string, person: string | null, note: string, estimateMin: number | null = 15) => requestFrom(newRequest(id, 1, { person, estimateMin, note }))!
+  const withRequests = { ...names, rd, requests: [req('r1', 'p1', 'kupić mleko i chleb'), req('r2', 'p2', ''), req('r3', 'p1', '  zadzwonić\n do   lekarza \n'), req('r4', null, 'cokolwiek')] }
+  const requestBlock = (ids: string[]) => named({ categoryId: 'prosby', requests: ids })
+
+  it('jedna prośba: „Prośba: <osoba> – <notatka>”; bez notatki – „Prośba: <osoba>”', () => {
+    expect(blockName(requestBlock(['r1']), withRequests)).toBe('Prośba: Mama – kupić mleko i chleb')
+    expect(blockName(requestBlock(['r2']), withRequests)).toBe('Prośba: Tata')
+  })
+
+  it('notatka w jednym wierszu (odstępy i nowe wiersze jako spacja); tnie ją szerokość kafelka, nie nazwa', () => {
+    expect(blockName(requestBlock(['r3']), withRequests)).toBe('Prośba: Mama – zadzwonić do lekarza')
+    const long = { ...withRequests, requests: [req('r5', 'p1', 'x'.repeat(300))] }
+    expect(blockName(requestBlock(['r5']), long)).toBe(`Prośba: Mama – ${'x'.repeat(300)}`)
+  })
+
+  it('bez osoby – „osoba: ?”; prośby już nie ma – sama osoba nieznana', () => {
+    expect(blockName(requestBlock(['r4']), withRequests)).toBe('Prośba: osoba: ? – cokolwiek')
+    expect(blockName(requestBlock(['gone']), withRequests)).toBe('Prośba: osoba: ?')
+  })
+
+  it('kilka próśb: „Prośby: <osoby>” (każda osoba raz)', () => {
+    expect(blockName(requestBlock(['r1', 'r2']), withRequests)).toBe('Prośby: Mama, Tata')
+    expect(blockName(requestBlock(['r1', 'r3']), withRequests)).toBe('Prośby: Mama')
+  })
+
+  it('własna nazwa bloku wygrywa, a przy godzinach – treść prośby', () => {
+    expect(blockName({ ...requestBlock(['r1']), name: 'Zakupy' }, withRequests)).toBe('Zakupy')
+    expect(blockKind({ ...requestBlock(['r1']), name: 'Zakupy' }, withRequests)).toBe('Prośba: Mama – kupić mleko i chleb')
+  })
+})
 
 describe('co kafelek mówi przy godzinach (`blockKind`)', () => {
   it('blok z nazwą: nazwa, jaką miałby bez niej – kategoria, wariant; bez nazwy albo te same słowa – nic', () => {

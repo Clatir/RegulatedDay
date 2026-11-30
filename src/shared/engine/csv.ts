@@ -53,7 +53,8 @@ const END_RULE: Record<string, string> = {
   awayPlan: 'koniec według planu',
   awayChain: 'koniec według planu (jednym ciągiem)',
   deskChain: 'koniec według planu (jednym ciągiem przy komputerze)',
-  groupPlan: 'koniec według planu'
+  groupPlan: 'koniec według planu',
+  regenPlan: 'koniec według planu'
 }
 const EXPLAIN: Record<string, string> = { work: 'praca', project: 'projekt', rest: 'odpoczynek' }
 
