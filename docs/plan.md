@@ -13,6 +13,20 @@ według kolumny „Wykonawca” (D349).
 - **Ciągi** (D317): pozycje jednego ciągu idą bez pauzy do „dalej”; każdy PR kończy się jak zwykle (testy,
   `/code-review`, commit, `docs/postep.md`, `docs/odbior.md`). Poprawki z odbioru wchodzą między PR-y bieżącego ciągu.
 
+## Paczka 1.39.0 – uwagi użytkownika 30.11 (D666–D672)
+
+Gałąź `claude/1.39.0`; każde zadanie we własnym drzewie i gałęzi `claude/1.39-<x>`, wykonawca bez commitów, koordynator (Opus 5.5 · high) sprawdza,
+commituje, scala do `claude/1.39.0`, przegląd `/code-review` xhigh (silnik dnia, pasek), jeden PR z pełnym CI (D413). Decyzje techniczne wykonawcy
+podają w raporcie (zakres numerów niżej), wpisuje je koordynator.
+
+| Zadanie | Decyzje | Co | Wykonawca | T | Gotowe, gdy |
+|---|---|---|---|---|---|
+| A | D666, D668, D669, D670 | „Skończyłem: <nazwa>” – pasek (`engineView` `buttons.finished`, `Bar.tsx`, `widget.ts` `finished`/`endingName`, `timer.ts` `finish` z jawnym blokiem), panel bloku (`TodayPage` akcje, przez `widgetAction` – „Cofnij” w pasku), menu kafelka (`groupMenu.ts`); przypomnienie po 15 min przekroczenia (cicho; przy otwartym „Dalej?” bez dublowania); „Odbył się wg planu” dla minionego niezaczętego bloku dziś (też tło, bez modułu energii) w panelu i menu – `happenedDrafts`, `confirmPast`, „Cofnij” | `wykonawca-opus` | T3173–T3199 | testy unit/web zielone, typecheck, build, lint |
+| B | D667, D671 | Regeneracja przy komputerze kończy się sama o planowanym końcu (`auto.ts` pętla biegnących, wzór `DECOMPRESS_RULE`, `nextDeadline`, `autoText`, decyzja o `RULES_VERSION`); treść prośby: `blockName.ts` „Prośba: <osoba> – <początek notatki>”, lista próśb w `BlockEditor` | `wykonawca-opus` | T3200–T3219 | jak wyżej |
+| C | D672 | „Przesuń resztę dnia o X” sztywno: `shiftRest.ts` `later()` – każdy elastyczny reszty o X od miejsca na osi, bez własnej godziny – dostaje godzinę, nakładanie na stały dozwolone z ostrzeżeniem (`RestOver`, `groupActions.ts`); „wcześniej” sztywno z granicą teraz/04:00 albo bez zmian (uzasadnić) | `wykonawca-opus` | T3220–T3239 | jak wyżej + test scenariusza użytkownika |
+
+Następna paczka: „Zakończ o…” – koniec bloku z godziną wcześniejszą niż teraz (D669).
+
 ## Ciąg N – zakończony z wydaniem 1.38.0 (D569–D639)
 
 Zrobione – 1.38.0 (N1–N24, 24.–29.11.2026); szczegóły w `CHANGELOG.md` i `docs/odbior.md` (punkty N1…N24 do odbioru), stan strumieni – `docs/ciag-n/<X>.md`. Niezrobione, poza ciągiem: N25 – import kalendarza (pozycja 25 analizy).
