@@ -25,7 +25,9 @@ podają w raporcie (zakres numerów niżej), wpisuje je koordynator.
 | B | D667, D671 | Regeneracja przy komputerze kończy się sama o planowanym końcu (`auto.ts` pętla biegnących, wzór `DECOMPRESS_RULE`, `nextDeadline`, `autoText`, decyzja o `RULES_VERSION`); treść prośby: `blockName.ts` „Prośba: <osoba> – <początek notatki>”, lista próśb w `BlockEditor` | `wykonawca-opus` | T3200–T3219 | jak wyżej |
 | C | D672 | „Przesuń resztę dnia o X” sztywno: `shiftRest.ts` `later()` – każdy elastyczny reszty o X od miejsca na osi, bez własnej godziny – dostaje godzinę, nakładanie na stały dozwolone z ostrzeżeniem (`RestOver`, `groupActions.ts`); „wcześniej” sztywno z granicą teraz/04:00 albo bez zmian (uzasadnić) | `wykonawca-opus` | T3220–T3239 | jak wyżej + test scenariusza użytkownika |
 
-Następna paczka: „Zakończ o…” – koniec bloku z godziną wcześniejszą niż teraz (D669).
+Następna paczka: „Zakończ o…” – koniec bloku z godziną wcześniejszą niż teraz (D669); prognoza „obok stałego” (D676, odłożona D683) – najpierw pytania o timer przy starcie stałego, energię i rozsuwanie (D367, D373, D488, D587), szkic `docs/archiwum/1.39/d676-forecast.patch`.
+
+Do 1.39.0 doszły w trakcie (30.11): A – D673–D675, D680–D682, D685, linia paska D667; C – D677, D678, D684; B – D679.
 
 ## Ciąg N – zakończony z wydaniem 1.38.0 (D569–D639)
 
