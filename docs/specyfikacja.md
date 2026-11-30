@@ -1153,14 +1153,14 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   „Skończyłem” go kończy”).
 - Pytania i ostrzeżenia dotyczą tylko bloku na pierwszym planie; bloki stałe w tle mają tylko swoje przyciski.
 - Na koniec elastycznego bloku widget pyta „Dalej?”; przy ostatnim zaplanowanym bloku pracy (poza blokiem liczonym jak projekt, D195, D209, który ma zwykłe odpowiedzi) pytanie ma odpowiedzi „Dalej” i „Koniec pracy”. Bez reakcji blok trwa wstępnie jako nadgodzina (Model dnia). Aplikacja nigdy sama nie przechodzi do następnego bloku planu.
-- **Regeneracja przy komputerze (D667):** elastyczna regeneracja na pierwszym planie z miejscem „przy komputerze” (wariantu, inaczej
+- **Regeneracja przy komputerze (D667, D686):** elastyczna regeneracja na pierwszym planie z miejscem „przy komputerze” (wariantu, inaczej
   kategorii – np. „Gra, film”; nie „pasywnie przy komputerze” ani bufor dekompresji) kończy się sama o planowanym końcu (z „Przedłuż”
-  i pauzami; w chwili, gdy odliczanie paska dochodzi do 0:00, z sekundami kliknięcia startu, a po wznowieniu nigdy przed nim) jako zrobiona – bez pytania „Dalej?” i nie biegnie dalej; nic się po niej samo nie zaczyna (blok stały, który na nią czekał,
+  i pauzami; w chwili, gdy odliczanie paska dochodzi do 0:00, z sekundami kliknięcia startu) jako zrobiona – bez pytania „Dalej?” i nie biegnie dalej; nic się po niej samo nie zaczyna (blok stały, który na nią czekał,
   zaczyna się jak dotąd w chwili jej końca, a „jednym ciągiem przy komputerze” wygrywa – kończy ją i zaczyna następny). Lista
-  „zrobione automatycznie” ma wiersz „Skończono: <nazwa>” z „Cofnij”: blok biegnie dalej, ten koniec nie wraca, „Dalej?” jak dotąd,
-  a „Przedłuż” daje nowy planowany koniec, o którym kończy się znów sama. Tylko po takim „Cofnij” koniec musi wypaść po Twojej ostatniej
-  reakcji na blok (wznowienie, „Przedłuż”, „Potwierdź”) – planowany koniec, który już wtedy minął (pauza po „Cofnij”, spóźnione „Przedłuż”),
-  zostawia „Dalej?” zamiast końca wstecz; po starcie innego bloku, prośbie albo „Odcinam się” po tym
+  „zrobione automatycznie” ma wiersz „Skończono: <nazwa>” z „Cofnij”: blok biegnie dalej i do swojego końca już sam się nie kończy –
+  pyta „Dalej?” jak przed 1.39.0, także po „Przedłuż”, korekcie startu i pauzach (D686). Tak samo wznowienie regeneracji, której planowany
+  koniec już minął (pauza tuż przed zerem – bez pełnej minuty do przebiegnięcia – i „Wznów” później): biegnie dalej i pyta „Dalej?”, nic nie
+  kończy się w chwili kliknięcia; wznowienie z czasem w zapasie kończy się samo o nowym zerze. Po starcie innego bloku, prośbie albo „Odcinam się” po tym
   końcu „Cofnij” odmawia. Pasek ma przez 10 s jako pierwszą linię „Skończono: <nazwa> · Cofnij” (to samo „Cofnij”; zobaczony ponad
   minutę po końcu – tylko na liście). „Przedłuż” czekające na drugie kliknięcie wstrzymuje koniec na komputerze, który prowadzi.
 - Gdy po „Dalej?” przez 30 min od chwili, gdy je zobaczysz (zobaczone według powiadomień niżej, D231), nie ma
