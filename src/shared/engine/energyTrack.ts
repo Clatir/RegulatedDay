@@ -38,6 +38,11 @@ export interface EnergyTrack {
    * minutes, in time order and apart – drawn as assumed (dashed, „ · zakładane” in the hover). Absent – none.
    */
   supposed?: Array<{ from: number; to: number }>
+  /**
+   * D690, D691: the first descent of each pool after now (`EnergyState.drops`) at its logical minute and the block that costs the most in that pool in
+   * the minute before it – the ring of the cause (`reserveCauses`). Absent – a track without them (built by hand): the descents read from the samples.
+   */
+  drops?: Array<{ pool: Pool; at: number; id: string | null }>
 }
 
 /**
@@ -67,7 +72,8 @@ export function energyTrack(date: string, grid: Grid, e: EnergyState): EnergyTra
     const at = logicalSpan(grid, x.from, x.to)
     return { from: at.startMin, to: at.endMin }
   })
-  return { samples, reserve: e.reserve, ...(runs ? { runs } : {}), ...(supposed?.length ? { supposed } : {}) }
+  const drops = e.drops?.map((d) => ({ pool: d.pool, at: logicalMinuteOf(date, atOf(grid, d.at)), id: d.id }))
+  return { samples, reserve: e.reserve, ...(runs ? { runs } : {}), ...(supposed?.length ? { supposed } : {}), ...(drops ? { drops } : {}) }
 }
 
 /** The answers of the assumed check-in of a day to come (T903): „nie” to every question – each pool at 100. */

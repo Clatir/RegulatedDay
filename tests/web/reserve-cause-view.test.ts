@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * N20 (T2560–T2573): the tile of the block at whose time a pool first goes below the reserve has a ring in the pool's colour and the hint
- * „Tu głowa schodzi poniżej rezerwy (28 → 19)” – on the axis of „Dziś” (`dayAxis` + `Timeline`) and in the columns of „3 dni” and „Tydzień”
+ * „Tu głowa schodzi do rezerwy (28 → 19)” – on the axis of „Dziś” (`dayAxis` + `Timeline`) and in the columns of „3 dni” and „Tydzień”
  * (`DayGrid`). Only that tile; a day without a descent – none. The hint has a slot for an action (N3).
  */
 import { act, createElement } from 'react'
@@ -115,7 +115,7 @@ describe('oś „Dziś” – dayAxis i Timeline', () => {
     over(q('block-a')!)
     expect(q('reserve-cause-a')).toBeNull()
     over(q('block-b')!)
-    expect(q('reserve-cause-b')!.querySelector('[data-testid="reserve-cause-text"]')!.textContent).toBe(`Tu głowa schodzi poniżej rezerwy (${cause.drops[0]!.from} → ${cause.drops[0]!.to})`)
+    expect(q('reserve-cause-b')!.querySelector('[data-testid="reserve-cause-text"]')!.textContent).toBe(`Tu głowa schodzi do rezerwy (${cause.drops[0]!.from} → ${cause.drops[0]!.to})`)
     expect(q('reserve-cause-b')!.getAttribute('data-pool')).toBe('head')
   })
 
@@ -163,7 +163,7 @@ describe('Timeline – podpowiedź i miejsce na akcję', () => {
     expect(ring(tile)!.style.boxShadow).toBe(probe.style.boxShadow)
     over(tile)
     expect(q('reserve-cause-x')!.getAttribute('data-pool')).toBe('emotions')
-    expect(q('reserve-cause-text')!.textContent).toBe('Tu emocje schodzą poniżej rezerwy (40 → 18) · bodźce schodzą poniżej rezerwy (35 → 29)')
+    expect(q('reserve-cause-text')!.textContent).toBe('Tu emocje schodzą do rezerwy (40 → 18) · bodźce schodzą do rezerwy (35 → 29)')
     expect(q('act-x')!.closest('[role="tooltip"]')).toBe(q('reserve-cause-x'))
   })
 
@@ -311,16 +311,16 @@ describe('Timeline – podpowiedź i miejsce na akcję', () => {
   })
 
   it('słowa: jedna pula, liczba mnoga dla emocji i bodźców', () => {
-    expect(reserveCauseText({ drops: [{ pool: 'head', from: 28, to: 19 }] })).toBe('Tu głowa schodzi poniżej rezerwy (28 → 19)')
-    expect(reserveCauseText({ drops: [{ pool: 'body', from: 30, to: 10 }] })).toBe('Tu ciało schodzi poniżej rezerwy (30 → 10)')
-    expect(reserveCauseText({ drops: [{ pool: 'senses', from: 30, to: 10 }] })).toBe('Tu bodźce schodzą poniżej rezerwy (30 → 10)')
+    expect(reserveCauseText({ drops: [{ pool: 'head', from: 28, to: 19 }] })).toBe('Tu głowa schodzi do rezerwy (28 → 19)')
+    expect(reserveCauseText({ drops: [{ pool: 'body', from: 30, to: 10 }] })).toBe('Tu ciało schodzi do rezerwy (30 → 10)')
+    expect(reserveCauseText({ drops: [{ pool: 'senses', from: 30, to: 10 }] })).toBe('Tu bodźce schodzą do rezerwy (30 → 10)')
     // T2571: the forecast runs the block elsewhere than its tile stands.
-    expect(reserveCauseText({ drops: [{ pool: 'head', from: 28, to: 19, runs: { startMin: h(17), endMin: h(18, 30), forecast: true } }] })).toBe('Tu głowa schodzi poniżej rezerwy (28 → 19) · w prognozie 17:00–18:30')
+    expect(reserveCauseText({ drops: [{ pool: 'head', from: 28, to: 19, runs: { startMin: h(17), endMin: h(18, 30), forecast: true } }] })).toBe('Tu głowa schodzi do rezerwy (28 → 19) · w prognozie 17:00–18:30')
     // T2573: a run of the log away from the tile (a swap that began the block at another hour); two pools of one run – the place once, at the end.
-    expect(reserveCauseText({ drops: [{ pool: 'head', from: 28, to: 19, runs: { startMin: h(10), endMin: h(10, 20), forecast: false } }] })).toBe('Tu głowa schodzi poniżej rezerwy (28 → 19) · biegł 10:00–10:20')
+    expect(reserveCauseText({ drops: [{ pool: 'head', from: 28, to: 19, runs: { startMin: h(10), endMin: h(10, 20), forecast: false } }] })).toBe('Tu głowa schodzi do rezerwy (28 → 19) · biegł 10:00–10:20')
     const run = { startMin: h(17), endMin: h(18, 30), forecast: true }
-    expect(reserveCauseText({ drops: [{ pool: 'head', from: 28, to: 19, runs: run }, { pool: 'senses', from: 35, to: 29, runs: run }] })).toBe('Tu głowa schodzi poniżej rezerwy (28 → 19) · bodźce schodzą poniżej rezerwy (35 → 29) · w prognozie 17:00–18:30')
-    expect(reserveCauseText({ drops: [{ pool: 'head', from: 28, to: 19, runs: run }, { pool: 'senses', from: 35, to: 29 }] })).toBe('Tu głowa schodzi poniżej rezerwy (28 → 19) · w prognozie 17:00–18:30 · bodźce schodzą poniżej rezerwy (35 → 29)')
+    expect(reserveCauseText({ drops: [{ pool: 'head', from: 28, to: 19, runs: run }, { pool: 'senses', from: 35, to: 29, runs: run }] })).toBe('Tu głowa schodzi do rezerwy (28 → 19) · bodźce schodzą do rezerwy (35 → 29) · w prognozie 17:00–18:30')
+    expect(reserveCauseText({ drops: [{ pool: 'head', from: 28, to: 19, runs: run }, { pool: 'senses', from: 35, to: 29 }] })).toBe('Tu głowa schodzi do rezerwy (28 → 19) · w prognozie 17:00–18:30 · bodźce schodzą do rezerwy (35 → 29)')
   })
 })
 
@@ -363,7 +363,7 @@ describe('„Tydzień” i „3 dni” – DayGrid', () => {
       expect(q(`week-block-${d1}-c`)!.getAttribute('data-reserve-cause')).toBeNull()
       expect(host!.querySelectorAll(`[data-testid^="week-block-${d2}-"][data-reserve-cause]`)).toHaveLength(0)
       over(q(`week-block-${d1}-b`)!)
-      expect(q('reserve-cause-b')!.querySelector('[data-testid="reserve-cause-text"]')!.textContent).toMatch(/^Tu głowa schodzi poniżej rezerwy \(28 → \d+\)$/)
+      expect(q('reserve-cause-b')!.querySelector('[data-testid="reserve-cause-text"]')!.textContent).toMatch(/^Tu głowa schodzi do rezerwy \(28 → \d+\)$/)
       over(q(`week-block-${d1}-a`)!)
       expect(q('reserve-cause-a')).toBeNull()
     })
@@ -434,7 +434,7 @@ describe('„Tydzień” i „3 dni” – DayGrid', () => {
     expect(q(`week-block-${d1}-h2`)!.getAttribute('data-reserve-cause')).toBe('head')
     expect(q(`week-block-${d1}-a`)!.getAttribute('data-reserve-cause')).toBeNull()
     over(q(`week-block-${d1}-h2`)!)
-    expect(q('reserve-cause-text')!.textContent).toMatch(/^Tu głowa schodzi poniżej rezerwy \(\d+ → \d+\) · w prognozie 17:00–18:30$/)
+    expect(q('reserve-cause-text')!.textContent).toMatch(/^Tu głowa schodzi do rezerwy \(\d+ → \d+\) · w prognozie 17:00–18:30$/)
     act(() => root?.unmount())
     host?.remove()
     await mount(grid(list(late), WEEK_PPM))

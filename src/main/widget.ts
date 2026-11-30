@@ -22,6 +22,7 @@ import { atOf, idxOf } from '@shared/engine/grid'
 import { hardEndCurrent, hardEndMessage, type HardEndNow } from '@shared/engine/hardEnd'
 import { classModeEnd, fewerAt, modesOf, type ModePrefs, type Modes } from '@shared/engine/modes'
 import { REMINDER_NOTICE_MIN, reminderWords, remindersDue } from '@shared/engine/reminders'
+import { energyNow } from '@shared/engine/energy'
 import { suggestRegen } from '@shared/engine/reserve'
 import { DESK_CHAIN_RULE, deskChainPair, MOVED_ON, REGEN_PLAN_RULE, regenPlanUndoable, timerNow, type TimerNow } from '@shared/engine/timer'
 import { WIDE_COST_FROM } from '@shared/model/blockCosts'
@@ -929,11 +930,13 @@ export class WidgetEngine {
     }
     // In a session or a class the reserve shows only in the colour, with „mniej pytań” its message is a quiet line – no
     // notification in any quiet mode (spec „Model energii”, D326).
-    if (on.reserve && m.energy.enabled && !view.quiet) {
-      for (const d of m.energy.descents) {
+    // D688: as the bar's line of the reserve – today from now on as the lanes count it (`energyNow`).
+    const bar = energyNow(m.ctx, m.state, m.energy)
+    if (on.reserve && bar.enabled && !view.quiet) {
+      for (const d of bar.descents) {
         const line = reserveMessageId(date, d.pool, d.at)
         // Not once the pool is above the reserve again or its line was answered („Zacznij”, „nie dziś” – here or elsewhere).
-        if (!d.message || atOf(state.grid, d.at) < now - 60 * MIN || !m.energy.atReserve[d.pool] || answered(m.ctx.events, line)) continue
+        if (!d.message || atOf(state.grid, d.at) < now - 60 * MIN || !bar.atReserve[d.pool] || answered(m.ctx.events, line)) continue
         // Its click opens the panel on the reserve's line – the sighting that counts (D241, A4-04).
         out.push({ id: `notice:${date}:reserve:${d.pool}:${d.at}`, title: 'Energia na poziomie rezerwy', body: `${POOL_TEXT[d.pool]} – czas na regenerację.`, line, day: date })
       }

@@ -31,9 +31,11 @@ import { costChangesOf, ownAt, routineAt, startCostOf, type CostChange } from '.
 import { REST_FREE, computeDay, settingsAtMinute, type DayContext, type DayState } from './day'
 import { compareOrder, endShiftOf, type BlockFact, type EventOrder, OPEN } from './facts'
 import type { Placed } from './forecast'
+import { atOrBelowReserve } from './energyCurve'
 import { atOf, idxOf, type Grid } from './grid'
 import { liveEnergyEvent } from './clickUndo'
 import { simEvents } from './sim'
+import { logicalDayOf } from '../time/day'
 import type { TimerDraft } from './timer'
 
 const UNIT = 2000
@@ -87,8 +89,19 @@ export interface EnergyState {
   atReserve: Record<Pool, boolean>
   /** Descents up to now, in time order. */
   descents: Descent[]
-  /** From now to the bedtime's forecast: the lowest state and the first minute at the reserve (only a warning). */
+  /**
+   * From now on: the lowest state up to the bedtime's forecast and the first minute at the reserve or below it (D689 – `atOrBelowReserve`) up to the
+   * end of the axis, after the bedtime too (D690) – only a warning.
+   */
   forecast: { min: PoolValues; reserveAt: Record<Pool, number | null> } | null
+  /**
+   * D690, D691: the first descent of each pool after now – the first minute k > now whose state is at the reserve or below it while the state before it
+   * (k − 1) is above it (a descent gone by before now never counts again; a pool at the reserve now has none until it rises above it and falls again),
+   * up to the end of the axis – and the block that costs the most in that pool in the minute k − 1 (in front or behind; a block of the whole cost – its
+   * share of that minute, D696): the ring of the cause (N20) and the place of „Wstaw regenerację tutaj” (N3). `id` null – nothing there costs in it.
+   * In time order (a tie – the order of the pools). Counted with the forecast (absent with it).
+   */
+  drops?: Array<{ pool: Pool; at: number; id: string | null }>
   /** Reactions offer variants – not in the calibration period (spec). */
   variants: boolean
   /** One-off costs so far (the forecast's are only in `series`) – only in the minutes of the old rules (D696 p. 6). */
@@ -119,9 +132,10 @@ export interface EnergyOptions {
   /**
    * D641 – the drawing of the energy only (the lanes of „Dziś”, the strip of today's column, energy live, the lines after a change): a block of the
    * plan not begun whose planned start is before now counts as if it ran by its plan (`supposedOf`), and its part of the forecast goes. Its result is
-   * never the day's energy: the leader, the game, the grades, the statistics, the calibration and the warnings count without it. (A flexible block
-   * planned in the background from now on counts always – D652, `backgroundAheadOf`.) D665: on the day as if the blocks „Potwierdź minione wg planu”
-   * offers now were confirmed (`drawnEnergy`) – the curve before the click is the curve after it.
+   * never the day's energy: the leader, the game, the grades, the statistics and the calibration count without it; today from now on (the warning,
+   * N3, N22, „Ułóż”, the bar's reserve – D688) with it, through `energyNow`. (A flexible block planned in the background from now on counts always –
+   * D652, `backgroundAheadOf`.) D665: on the day as if the blocks „Potwierdź minione wg planu” offers now were confirmed (`drawnEnergy`) – the curve
+   * before the click is the curve after it.
    */
   assumePlan?: boolean
 }
@@ -608,64 +622,111 @@ function spentWhole(
   counted: ReadonlyMap<string, Counted>,
   settingsBy: readonly RulesSettings[],
   now: number
-): Record<Pool, Int32Array> {
+): { out: Record<Pool, Int32Array>; of: (id: string, m: number) => Record<Pool, number> } {
   const end = day.grid.length
   const out = pools(() => new Int32Array(end))
-  if (!counted.size) return out
+  const none = () => pools(() => 0)
+  if (!counted.size) return { out, of: none }
   const byId = new Map(day.blocks.map((b) => [b.id, b]))
   const spansOf = new Map<string, Span[]>()
   for (const x of spans) if (counted.has(x.block.id) && x.to > x.from) spansOf.set(x.block.id, [...(spansOf.get(x.block.id) ?? []), x])
   const put = (k: number, p: Pool, v: number) => {
     if (k >= 0 && k < end && v) out[p][k] = out[p][k]! + v
   }
-  for (const [id, c] of counted) {
-    const f = day.facts.blocks.get(id)
-    const begun = f?.startedAt != null
-    const own = spansOf.get(id) ?? []
-    const left = (k: number): number => {
-      if (begun && k < now) return leftOf(c.x.block, f!, k, byId)
-      let n = 0
-      for (const x of own) if (x.to > k) n += x.to - Math.max(x.from, k)
-      return n
-    }
-    const spent = pools(() => 0)
-    let last: Costs | null = null
-    for (const i of c.at.map((_, i) => i).sort((a, b) => c.at[a]! - c.at[b]!)) {
-      const k = c.at[i]!
-      const cost = c.cost[i]!
-      // A new whole below what is spent (above, for a regeneration): the difference at once, in the state of this minute.
-      if (last && !sameCosts(last, cost))
-        for (const p of POOLS) {
-          const want = cost[p] * UNIT
-          if ((spent[p] > 0 && want < spent[p]) || (spent[p] < 0 && want > spent[p])) {
-            put(k - 1, p, want - spent[p])
-            spent[p] = want
-          }
-        }
-      const n = left(k)
-      for (const p of POOLS) {
-        const rest = cost[p] * UNIT - spent[p]
-        let d = n <= 1 ? rest : Math.round(rest / n)
-        // D702: a minute of „Odcinam się” – a positive cost stops (its share stays for the rest), a regeneration's goes on.
-        if (c.cut[i] && d > 0) d = 0
-        put(k, p, d)
-        spent[p] += d
-      }
-      last = cost
-    }
-    // Its end: ended (by the log) – that minute; else the end of its last run of the count from now on (a block not begun – its last run).
-    const ahead = own.filter((x) => !begun || x.from >= now)
-    const close = begun && f!.endedAt != null && f!.endedAt <= now ? f!.endedAt : ahead.length ? Math.max(...ahead.map((x) => x.to)) : null
-    if (close == null || close < 1 || close > end) continue
-    // The whole in force at its end (D696 p. 2): a cost changed in minutes it did not count in (behind a block in front to its end) is its whole too.
-    const cost = costOf(c.x, settingsBy[close - 1]!, close - 1)
-    for (const p of POOLS) put(close - 1, p, cost[p] * UNIT - spent[p])
+  for (const [id, c] of counted) oneWhole(day, id, c, spansOf.get(id) ?? [], settingsBy, now, byId, put)
+  // D691: what one block spends in the minute m (its share, a difference given back, the rest at its end) – counted again for that block alone.
+  const of = (id: string, m: number): Record<Pool, number> => {
+    const r = none()
+    const c = counted.get(id)
+    if (c) oneWhole(day, id, c, spansOf.get(id) ?? [], settingsBy, now, byId, (k, p, v) => {
+      if (k === m) r[p] += v
+    })
+    return r
   }
-  return out
+  return { out, of }
+}
+
+/** One block of the whole cost in `spentWhole`: what it spends, minute by minute, given to `put`. */
+function oneWhole(
+  day: DayState,
+  id: string,
+  c: Counted,
+  own: readonly Span[],
+  settingsBy: readonly RulesSettings[],
+  now: number,
+  byId: Map<string, BlockInfo>,
+  put: (k: number, p: Pool, v: number) => void
+): void {
+  const end = day.grid.length
+  const f = day.facts.blocks.get(id)
+  const begun = f?.startedAt != null
+  const left = (k: number): number => {
+    if (begun && k < now) return leftOf(c.x.block, f!, k, byId)
+    let n = 0
+    for (const x of own) if (x.to > k) n += x.to - Math.max(x.from, k)
+    return n
+  }
+  const spent = pools(() => 0)
+  let last: Costs | null = null
+  for (const i of c.at.map((_, i) => i).sort((a, b) => c.at[a]! - c.at[b]!)) {
+    const k = c.at[i]!
+    const cost = c.cost[i]!
+    // A new whole below what is spent (above, for a regeneration): the difference at once, in the state of this minute.
+    if (last && !sameCosts(last, cost))
+      for (const p of POOLS) {
+        const want = cost[p] * UNIT
+        if ((spent[p] > 0 && want < spent[p]) || (spent[p] < 0 && want > spent[p])) {
+          put(k - 1, p, want - spent[p])
+          spent[p] = want
+        }
+      }
+    const n = left(k)
+    for (const p of POOLS) {
+      const rest = cost[p] * UNIT - spent[p]
+      let d = n <= 1 ? rest : Math.round(rest / n)
+      // D702: a minute of „Odcinam się” – a positive cost stops (its share stays for the rest), a regeneration's goes on.
+      if (c.cut[i] && d > 0) d = 0
+      put(k, p, d)
+      spent[p] += d
+    }
+    last = cost
+  }
+  // Its end: ended (by the log) – that minute; else the end of its last run of the count from now on (a block not begun – its last run).
+  const ahead = own.filter((x) => !begun || x.from >= now)
+  const close = begun && f!.endedAt != null && f!.endedAt <= now ? f!.endedAt : ahead.length ? Math.max(...ahead.map((x) => x.to)) : null
+  if (close == null || close < 1 || close > end) return
+  // The whole in force at its end (D696 p. 2): a cost changed in minutes it did not count in (behind a block in front to its end) is its whole too.
+  const cost = costOf(c.x, settingsBy[close - 1]!, close - 1)
+  for (const p of POOLS) put(close - 1, p, cost[p] * UNIT - spent[p])
 }
 
 export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions = {}): EnergyState {
-  return opts.assumePlan ? drawnEnergy(ctx, day, opts) : countEnergy(ctx, day, opts).energy
+  const e = opts.assumePlan ? drawnEnergy(ctx, day, opts) : countEnergy(ctx, day, opts).energy
+  counted.add(e)
+  return e
+}
+
+/** The energies `computeEnergy` gave (`energyNow` counts today's again only from one of them). */
+const counted = new WeakSet<EnergyState>()
+const nowMemo = new WeakMap<EnergyState, EnergyState>()
+
+/**
+ * D688: today from now on one energy – the warning of the day, „Wstaw regenerację tutaj” (N3), the cheapest swap (N22), „Ułóż pod energię” and
+ * their numbers „X → Y”, the colour and the line of the reserve of the bar (and its notification) count as the lanes beside the axis do: the
+ * blocks of the plan not begun before now as if they ran by the plan (`assumePlan` – D641, D665). `energy` – the day's energy as counted
+ * (`computeEnergy` without the option): the leader's descents, the reward, the game, the grades, the freezing, the statistics and the calibration
+ * stay with it. A day other than today, or an energy `computeEnergy` did not give (built by hand – tests) – that energy itself. Counted once for an
+ * energy object (`nowMemo`); an energy this gave is its own.
+ */
+export function energyNow(ctx: DayContext, day: DayState, energy: EnergyState): EnergyState {
+  if (!counted.has(energy) || ctx.date !== logicalDayOf(ctx.now)) return energy
+  let e = nowMemo.get(energy)
+  if (!e) {
+    e = computeEnergy(ctx, day, { moduleOn: energy.enabled, calibration: !energy.variants, assumePlan: true })
+    nowMemo.set(energy, e)
+    nowMemo.set(e, e)
+  }
+  return e
 }
 
 /**
@@ -866,9 +927,20 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
    * A block counts at minute k: `pct` of its cost an hour (`hourly`), else – any share – a minute of its whole cost. D697 p. 1, D702: in „Odcinam
    * się” since the whole cost only the positive costs stop (`cut` – their share goes to the rest of the block, T3272); the regeneration's go on.
    */
+  // D691: what a block counted an hour (`hourly`) spends in a minute from now on (the owner of a descent – `drops`), by block.
+  const hourlyAt = new Map<number, Map<string, Costs>>()
   const spend = (k: number, x: Span, s: RulesSettings, pct: number) => {
     const cut = k >= wholeFrom && discAt[k] === 1
-    if (x.hourly) add(k, cut ? gainsOf(costOf(x, s, k)) : costOf(x, s, k), pct)
+    if (x.hourly) {
+      const c = cut ? gainsOf(costOf(x, s, k)) : costOf(x, s, k)
+      add(k, c, pct)
+      if (k >= now) {
+        const at = hourlyAt.get(k) ?? new Map<string, Costs>()
+        const was = at.get(x.block.id)
+        at.set(x.block.id, pools((p) => (was?.[p] ?? 0) + c[p] * pct))
+        hourlyAt.set(k, at)
+      }
+    }
     else if (pct > 0) {
       const c = countedOf(x)
       c.at.push(k)
@@ -951,7 +1023,8 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
       spend(k, x, s, 100)
     }
   }
-  const whole = spentWhole(day, spans, counted, settingsBy, now)
+  const spent = spentWhole(day, spans, counted, settingsBy, now)
+  const whole = spent.out
   // A minute of the old rules cuts what counts an hour at `SUM_CAP` (D568); D696 p. 7 – since, no cut.
   const perMin = pools((p) => raw[p].map((v, k) => (k < wholeFrom ? Math.max(-SUM_CAP, Math.min(SUM_CAP, v)) : v) + whole[p][k]!))
   if (before) for (const p of POOLS) perMin[p].set(before.perMin[p].subarray(0, now))
@@ -1070,7 +1143,7 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
       for (let k = c0; k <= now; k++) {
         const v = vals[p][k]!
         const r = reserveAt(k)
-        if (!at && v <= r) {
+        if (!at && atOrBelowReserve(v, r)) {
           at = true
           computed.push(k)
         } else if (at && v > r + HYSTERESIS * UNIT) {
@@ -1098,22 +1171,48 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
     if (first) first.message = true
   }
 
-  // The forecast to the bedtime's forecast: only a warning in the plan (spec).
+  // The forecast: only a warning in the plan (spec) – the lowest state to the bedtime's forecast; the reserve (D689, D690) to the end of the axis.
   let forecast: EnergyState['forecast'] = null
+  let drops: EnergyState['drops']
   const warnings: string[] = []
   if (c0 != null && enabled) {
     const until = Math.min(end, Math.max(now, day.bedtime.forecast))
     const min = pools(() => Number.POSITIVE_INFINITY)
     const at = pools<number | null>(() => null)
     for (const p of POOLS) {
-      for (let k = now; k <= until; k++) {
+      for (let k = now; k <= end; k++) {
         const v = vals[p][k]!
-        min[p] = Math.min(min[p], v)
-        if (at[p] == null && v <= reserveAt(k)) at[p] = k
+        if (k <= until) min[p] = Math.min(min[p], v)
+        if (at[p] == null && atOrBelowReserve(v, reserveAt(k))) at[p] = k
       }
     }
     forecast = { min: pools((p) => min[p] / UNIT), reserveAt: at }
     if (POOLS.some((p) => at[p] != null)) warnings.push('prognoza energii na poziomie rezerwy')
+    // D690, D691: the first descent of each pool after now and the block that costs the most in it in the minute before.
+    const ownerOf = (p: Pool, m: number): string | null => {
+      let best: { id: string; units: number; bg: boolean; from: number } | null = null
+      const seen = new Set<string>()
+      for (const x of spans) {
+        const id = x.block.id
+        if (x.from > m || m >= x.to || seen.has(id)) continue
+        seen.add(id)
+        const units = x.hourly ? (hourlyAt.get(m)?.get(id)?.[p] ?? 0) : spent.of(id, m)[p]
+        if (units <= 0) continue
+        // Of equal costs: in front before behind, the later begun, the smaller id (as the tile of every axis – T2567).
+        const better = !best || units > best.units || (units === best.units && ((!x.bg && best.bg) || (x.bg === best.bg && (x.from > best.from || (x.from === best.from && id < best.id)))))
+        if (better) best = { id, units, bg: x.bg, from: x.from }
+      }
+      return best?.id ?? null
+    }
+    drops = []
+    for (const p of POOLS) {
+      for (let k = Math.max(now, c0) + 1; k <= end; k++) {
+        if (!atOrBelowReserve(vals[p][k]!, reserveAt(k)) || atOrBelowReserve(vals[p][k - 1]!, reserveAt(k - 1))) continue
+        drops.push({ pool: p, at: k, id: ownerOf(p, k - 1) })
+        break
+      }
+    }
+    drops.sort((a, b) => a.at - b.at || POOLS.indexOf(a.pool) - POOLS.indexOf(b.pool))
   }
 
   const series = pools((p) => {
@@ -1149,6 +1248,7 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
     atReserve,
     descents,
     forecast,
+    ...(drops ? { drops } : {}),
     variants: opts.calibration !== true,
     charges: costs.charges
       .filter((ch) => !ch.planned)

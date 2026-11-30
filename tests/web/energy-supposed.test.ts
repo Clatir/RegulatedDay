@@ -102,19 +102,20 @@ describe('oś „Dziś” (dayAxis) – minione niezaczęte bloki planu według 
   })
   it('przyczyna zejścia w zakładanym odcinku: obwódka na kafelku bloku na miejscu planu, podpowiedź „ · zakładane”', () => {
     const heavy: PlanBlock = hourlyToWhole({ ...block({ id: 'h', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), costs: costs(30, 0, 0, 0) })
-    const { axis } = axisAt(sc([heavy, LATER]).checkin('06:30', FULL), '07:50')
+    // D690: the descent (about 07:27) after now – a block assumed by its plan through now has the ring.
+    const { axis } = axisAt(sc([heavy, LATER]).checkin('06:30', FULL), '07:00')
     const tile = axis.items.find((i) => i.id === 'h')!
     expect(tile.startMin).toBe(lm('06:30'))
     expect(tile.reserve!.drops[0]).toMatchObject({ pool: 'head', supposed: true })
     expect(tile.reserve!.drops[0]!.runs).toBeUndefined()
-    expect(reserveCauseText(tile.reserve!)).toBe('Tu głowa schodzi poniżej rezerwy (100 → 10) · zakładane')
+    expect(reserveCauseText(tile.reserve!)).toBe('Tu głowa schodzi do rezerwy (100 → 10) · zakładane')
   })
-  it('obwódka na minionym stałym zakładanym bloku, nie na późniejszym (pierwsze zejście ma kafelek)', () => {
+  it('D690: zejście, które już minęło (w minionym stałym zakładanym bloku), nie daje obwódki – ani temu blokowi, ani późniejszemu', () => {
     const F: PlanBlock = hourlyToWhole({ ...block({ id: 'f', cat: 'inne', at: '06:30', min: 60, fixed: true, origin: 'user' }), costs: costs(30, 0, 0, 0) })
     const H: PlanBlock = hourlyToWhole({ ...block({ id: 'h', cat: 'inne', at: '15:00', min: 120, fixed: true, origin: 'user' }), costs: costs(30, 0, 0, 0) })
     const { axis } = axisAt(sc([F, H, LATER]).checkin('06:30', FULL), '09:00')
     expect(axis.items.find((i) => i.id === 'f')!.dim).toBe(true)
-    expect(axis.items.find((i) => i.id === 'f')!.reserve?.drops[0]).toMatchObject({ pool: 'head', supposed: true })
+    expect(axis.items.find((i) => i.id === 'f')!.reserve).toBeUndefined()
     expect(axis.items.find((i) => i.id === 'h')!.reserve).toBeUndefined()
   })
   it('zmiana kosztu minionego niezaczętego bloku zmienia krzywę przed „teraz”', () => {
@@ -147,8 +148,8 @@ describe('rysunek zakładanego (D641)', () => {
     expect(supposedRuns(runs, undefined)).toEqual(runs)
   })
   it('słowa przyczyny: zakładany blok na swoim kafelku – „ · zakładane”, gdzie indziej – z godzinami planu', () => {
-    expect(reserveCauseText({ drops: [{ pool: 'head', from: 28, to: 19, supposed: true }] })).toBe('Tu głowa schodzi poniżej rezerwy (28 → 19) · zakładane')
-    expect(reserveCauseText({ drops: [{ pool: 'senses', from: 30, to: 10, supposed: true, runs: { startMin: lm('06:30'), endMin: lm('07:30'), forecast: false } }] })).toBe('Tu bodźce schodzą poniżej rezerwy (30 → 10) · zakładane 06:30–07:30')
+    expect(reserveCauseText({ drops: [{ pool: 'head', from: 28, to: 19, supposed: true }] })).toBe('Tu głowa schodzi do rezerwy (28 → 19) · zakładane')
+    expect(reserveCauseText({ drops: [{ pool: 'senses', from: 30, to: 10, supposed: true, runs: { startMin: lm('06:30'), endMin: lm('07:30'), forecast: false } }] })).toBe('Tu bodźce schodzą do rezerwy (30 → 10) · zakładane 06:30–07:30')
   })
 })
 

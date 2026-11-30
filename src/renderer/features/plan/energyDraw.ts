@@ -5,7 +5,7 @@
  * reserve; the state of the strip (the weakest pool: dobrze · uwaga · poniżej rezerwy, T1281); the words of the hover. The curve and
  * what is read from it every minute live in `@shared/engine/energyCurve` – the dot of a day of the month reads the same (N21, T2607).
  */
-import { curveAt, energySpan, WATCH_ABOVE_RESERVE, type Curve, type EnergyShade } from '@shared/engine/energyCurve'
+import { atOrBelowReserve, curveAt, energySpan, WATCH_ABOVE_RESERVE, type Curve, type EnergyShade } from '@shared/engine/energyCurve'
 import type { EnergyTrack } from '@shared/engine/energyTrack'
 import { logicalClock } from '@shared/format'
 import { COST_MAX, COST_MIN, costNumber } from '@shared/model/blockCosts'
@@ -92,29 +92,29 @@ export function laneEdgePath(c: Curve, x: (value: number) => number, y: (at: num
 
 /** The minute in `[a, b]` (one segment) where its monotone cubic meets `level` – bisection, its ends lie on both sides. */
 function meet(c: Curve, a: number, b: number, level: number): number {
-  const below = (curveAt(c, a) ?? level) < level
+  const low = atOrBelowReserve(curveAt(c, a) ?? level, level)
   let lo = a
   let hi = b
   for (let i = 0; i < 30; i++) {
     const mid = (lo + hi) / 2
-    if ((curveAt(c, mid)! < level) === below) lo = mid
+    if (atOrBelowReserve(curveAt(c, mid)!, level) === low) lo = mid
     else hi = mid
   }
   return (lo + hi) / 2
 }
 
 /**
- * The spans of minutes where the smoothed curve stands at `level` or above it (the bar drawn full there, lighter elsewhere –
- * D500). Each segment is monotone, so it crosses the level at most once.
+ * The spans of minutes where the smoothed curve stands above the reserve `level` (the bar drawn full there, lighter at the reserve and below it –
+ * D500; D689: the one threshold `atOrBelowReserve`, on the curve's value). Each segment is monotone, so it crosses the level at most once.
  */
-export function spansAtLeast(c: Curve, level: number): Array<[number, number]> {
+export function spansAbove(c: Curve, level: number): Array<[number, number]> {
   const n = c.t.length
   const out: Array<[number, number]> = []
   if (n === 0) return out
-  let start: number | null = c.v[0]! >= level ? c.t[0]! : null
+  let start: number | null = !atOrBelowReserve(c.v[0]!, level) ? c.t[0]! : null
   for (let k = 0; k < n - 1; k++) {
-    const a = c.v[k]! >= level
-    const b = c.v[k + 1]! >= level
+    const a = !atOrBelowReserve(c.v[k]!, level)
+    const b = !atOrBelowReserve(c.v[k + 1]!, level)
     if (a === b) continue
     const at = meet(c, c.t[k]!, c.t[k + 1]!, level)
     if (b) start = at

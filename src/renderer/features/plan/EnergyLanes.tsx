@@ -26,7 +26,7 @@ import {
   POOL_NAME,
   POOLS,
   RESERVE_COLOR,
-  spansAtLeast,
+  spansAbove,
   SUPPOSED_DASH,
   SUPPOSED_FACTOR,
   SUPPOSED_LEGEND,
@@ -43,7 +43,7 @@ export const LANE_WIDTH = 12
 const LANE_GAP = 3
 /** The left edge of a pool's lane. */
 export const laneLeft = (i: number): number => LANE_GAP + i * (LANE_WIDTH + LANE_GAP)
-/** The opacity of the bar at or above the reserve, and below it (D500: lighter). */
+/** The opacity of the bar above the reserve, and at it or below it (D500: lighter; D689 – the one threshold). */
 export const BAR_OPACITY = 0.85
 export const BAR_BELOW_OPACITY = 0.3
 /** The height of a number at „teraz”: it stands centred on the line (half above, half below). */
@@ -54,13 +54,13 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track
   const clip = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const curves = useMemo(() => poolCurves(track), [track])
   const y = (min: number) => (min - lo) * ppm
-  // The bars and their spans at or above the reserve: counted once a track and a scale, not at every move of the pointer.
+  // The bars and their spans above the reserve (D689): counted once a track and a scale, not at every move of the pointer.
   const drawn = useMemo(() => {
     const yOf = (min: number) => (min - lo) * ppm
     return POOLS.map((p, i) => {
       const x0 = laneLeft(i)
       const x = (v: number) => x0 + (v / 100) * LANE_WIDTH
-      return { pool: p, x0, d: laneAreaPath(curves[p], x0, x, yOf), edge: laneEdgePath(curves[p], x, yOf), spans: spansAtLeast(curves[p], track.reserve) }
+      return { pool: p, x0, d: laneAreaPath(curves[p], x0, x, yOf), edge: laneEdgePath(curves[p], x, yOf), spans: spansAbove(curves[p], track.reserve) }
     })
   }, [curves, lo, ppm, track.reserve])
   const now = nowAt == null ? null : valuesAt(curves, nowAt)

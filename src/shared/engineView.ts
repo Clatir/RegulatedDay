@@ -14,7 +14,7 @@ import type { Activity } from './engine/activity'
 import { plannedSpan, type BlockInfo } from './engine/blocks'
 import { answered, contactEnded, waterDue, workRunStart, type CareSettings } from './engine/care'
 import type { DayContext, DayState } from './engine/day'
-import type { EnergyState } from './engine/energy'
+import { energyNow, type EnergyState } from './engine/energy'
 import { reserveMessageId } from './engine/game'
 import { hardEndCurrent, type HardEndNow } from './engine/hardEnd'
 import { suggestRegen } from './engine/reserve'
@@ -52,6 +52,7 @@ export const overrunText = (name: string): string => `${name} trwa dłużej niż
 export interface EngineInput {
   ctx: DayContext
   state: DayState
+  /** The day's energy as counted (`computeEnergy`); the colour and the line of the reserve read today's from now on (`energyNow`, D688). */
   energy: EnergyState | null
   activity: Activity
   now: number
@@ -225,7 +226,8 @@ export const RESERVE_REGEN_MIN = 15
  * In a session or a class it waits for their end; with „mniej pytań” it is quiet (no dot).
  */
 function reserveLines(i: EngineInput, modes: Modes): BarLine[] {
-  const e = i.energy
+  // D688: today from now on as the lanes count it – the line goes with the colour (the descents of the leader stay with the facts).
+  const e = i.energy && energyNow(i.ctx, i.state, i.energy)
   if (!e?.known || !e.enabled || modes.session || modes.classMode) return []
   const out: BarLine[] = []
   for (const d of e.descents) {
@@ -337,7 +339,9 @@ export function engineView(i: EngineInput): WidgetView {
   const endsAt = front?.endsAt ?? null
   const early = (q: Question) => (q.kind === 'next' || q.kind === 'next2') && endsAt != null && now < endsAt
   const questions = hidden ? [] : questionsOf({ ctx: i.ctx, state, activity: i.activity, now, setsWorkEnd: isWork }).filter((q) => !early(q))
-  const reserve = !!i.energy && i.energy.known && i.energy.enabled && Object.values(i.energy.atReserve).some(Boolean)
+  // D688: the colour of the reserve – today from now on as the lanes count it (`energyNow`).
+  const barEnergy = i.energy && energyNow(i.ctx, i.state, i.energy)
+  const reserve = !!barEnergy && barEnergy.known && barEnergy.enabled && Object.values(barEnergy.atReserve).some(Boolean)
   const tone: Tone = reserve ? 'rezerwa' : fg ? (CLASS_TONE[fg.info.rules.cls] ?? 'brak') : 'brak'
   const warn = hidden ? 'none' : warnOf(state, endsAt, now, byId)
 

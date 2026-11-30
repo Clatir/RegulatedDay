@@ -22,7 +22,7 @@ import type { AnyEvent } from '@shared/model/events'
 import { createDay, dayPlan } from '@shared/engine/createDay'
 import { copiedDay, moveBetweenDays, stayRuleOf, wakeChange } from '@shared/engine/planEdit'
 import type { DayContext, DayState } from '@shared/engine/day'
-import type { EnergyState } from '@shared/engine/energy'
+import { energyNow, type EnergyState } from '@shared/engine/energy'
 import { cheapestSwap, energyOrderVariant, lowestEnergy, reserveWarned, type CheapestSwap } from '@shared/engine/energyOrder'
 import type { Variant } from '@shared/engine/variants'
 import { blockName, nameById, type Names } from '@shared/blockName'
@@ -271,7 +271,8 @@ export function energyOrderKey(m: EnergyOrderDay): string {
     String(last?.id ?? ''),
     m.energy.enabled,
     m.energy.variants,
-    lowestEnergy(m.energy) ?? '',
+    // D688: today from now on as the lanes count it (what the search counts).
+    lowestEnergy(energyNow(m.ctx, m.state, m.energy)) ?? '',
     m.dayFile?.asked[ENERGY_ORDER_ASKED] ?? '',
     places
   ].join('|')
@@ -439,7 +440,7 @@ export const swapMemory = proposalMemory<CheapestSwap>({
  * null – no warning of energy at the reserve, nothing to count (the side panel renders at every count of the day). Once per day
  * counted – the window passes it on to `cheapestSwapPeek` and `cheapestSwapCached`.
  */
-export const cheapestSwapKeyOf = (m: SwapDay): string | null => (reserveWarned(m.energy) ? `${m.date}|${energyOrderKey(m)}` : null)
+export const cheapestSwapKeyOf = (m: SwapDay): string | null => (reserveWarned(energyNow(m.ctx, m.state, m.energy)) ? `${m.date}|${energyOrderKey(m)}` : null)
 
 /**
  * The cheapest swap of a day (N22) counted again only when the day changes (`cheapestSwapKeyOf`, T616): the search runs in the

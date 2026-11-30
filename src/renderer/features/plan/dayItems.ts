@@ -11,7 +11,7 @@ import { namingOf } from '@shared/engine/context'
 import { dueBadge } from '@shared/engine/caseDates'
 import { isDone } from '@shared/engine/cases'
 import type { Priority, RequestRecord } from '@shared/model/requests'
-import { computeEnergy, supposedOf } from '@shared/engine/energy'
+import { energyNow, supposedOf } from '@shared/engine/energy'
 import { assumedEnergy, energyTrack } from '@shared/engine/energyTrack'
 import { atOf, logicalSpan } from '@shared/engine/grid'
 import { reserveCauses } from '@shared/engine/reserveCause'
@@ -206,12 +206,13 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
   // The one sampling of the curve (`energyTrack` – the columns of „Tydzień” and „3 dni” draw the same, D417). Today without its
   // check-in (none yet, skipped) and a day to come: from the assumed check-in, for the drawing only (T2430) – never in the log.
   // D641: today the blocks of the plan not begun before now count as if they ran by the plan – counted once more for the drawing only
-  // (`assumePlan`; `model.energy` – the day's energy – stays without them).
+  // (`assumePlan`; `model.energy` – the day's energy – stays without them). D688: the one energy of today from now on (`energyNow` – the warning,
+  // N3, N22, „Ułóż” and the bar's reserve count it too), counted once for the day's energy.
   const assumed = today != null && model.date >= today && !model.energy.known && model.energy.enabled
   const energy = assumed
     ? assumedEnergy(ctx, state, true, live)
     : live && model.energy.known && model.energy.enabled
-      ? energyTrack(model.date, g, computeEnergy(ctx, state, { moduleOn: true, assumePlan: true }))
+      ? energyTrack(model.date, g, energyNow(ctx, state, model.energy))
       : energyTrack(model.date, g, model.energy)
   // N20: the block at whose time a pool first goes below the reserve – counted once for the day, from the curve the lanes draw. A block the curve
   // assumes ran by the plan (D641) is on it – passed or not.

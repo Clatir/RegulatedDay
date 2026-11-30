@@ -25,10 +25,10 @@ import { logicalClock } from '../format'
 import { blockCosts } from '../model/blockCosts'
 import { POOLS, type Costs, type Pool } from '../model/categories'
 import { PLAN_MAX } from '../model/plan'
-import { logicalMinuteOf } from '../time/day'
+import { logicalDayOf, logicalMinuteOf } from '../time/day'
 import { ownHourBlock, type BlockInfo } from './blocks'
 import { settingsAtMinute, shownForecaster, type DayContext, type DayState } from './day'
-import { computeEnergy, shownOf, toUnits, type EnergyState } from './energy'
+import { computeEnergy, energyNow, shownOf, toUnits, type EnergyState } from './energy'
 import type { DayFacts } from './facts'
 import type { Placed } from './forecast'
 import { atOf, idxOfLogical } from './grid'
@@ -147,7 +147,10 @@ interface OrderSearch {
   estimate(gap: Gap): { from: number; to: number; end: PoolUnits } | null
 }
 
-/** The search of orders of the day (null: the energy is unknown or off, or no gap has two blocks that may move). */
+/**
+ * The search of orders of the day (null: the energy is unknown or off, or no gap has two blocks that may move). `energy` – today's energy from now
+ * on (`energyNow`, D688): the day counted again with an order counts it the same way (`assumePlan` today).
+ */
 function orderSearch(ctx: DayContext, state: DayState, energy: EnergyState): OrderSearch | null {
   const low0 = lowestEnergy(energy)
   if (low0 == null) return null
@@ -299,7 +302,7 @@ function orderSearch(ctx: DayContext, state: DayState, energy: EnergyState): Ord
 
   const before = judgeDay(ctx, state, []).effect
   const planned = new Map(ctx.plan.map((b) => [b.id, b.startMin]))
-  const opts = { moduleOn: energy.enabled, calibration: !energy.variants }
+  const opts = { moduleOn: energy.enabled, calibration: !energy.variants, assumePlan: ctx.date === logicalDayOf(ctx.now) }
   let counts = 0
   const judge = (t: readonly GapPick[]): Counted | null => {
     const starts = new Map(t.flatMap((x) => [...x.starts]))
@@ -337,9 +340,11 @@ function orderSearch(ctx: DayContext, state: DayState, energy: EnergyState): Ord
  * move, or no order raises the lowest energy clearly). `names` – the blocks' names for the list of changes; `limits` –
  * `ORDER_TOP` and `ORDER_COUNTS` other than the rules' (tests).
  */
-export function energyOrderVariant(ctx: DayContext, state: DayState, energy: EnergyState | null, names: (b: BlockInfo) => string, limits: { top?: number; counts?: number } = {}): Variant | null {
+export function energyOrderVariant(ctx: DayContext, state: DayState, dayEnergy: EnergyState | null, names: (b: BlockInfo) => string, limits: { top?: number; counts?: number } = {}): Variant | null {
   const topMax = limits.top ?? ORDER_TOP
   const countsMax = limits.counts ?? ORDER_COUNTS
+  // D688: today from now on as the lanes count it (the blocks of the plan not begun before now as if they ran by the plan).
+  const energy = dayEnergy && energyNow(ctx, state, dayEnergy)
   const lowest = lowestEnergy(energy)
   if (lowest == null || !energy || shownOf(lowest) >= ENERGY_ORDER_BELOW) return null
   const search = orderSearch(ctx, state, energy)
@@ -427,9 +432,9 @@ export function energyOrderVariant(ctx: DayContext, state: DayState, energy: Ene
     .filter((p) => !p.bg && after.has(p.block.id) && after.get(p.block.id)!.from !== p.from)
     .sort((a, b) => after.get(a.block.id)!.from - after.get(b.block.id)!.from)
     .map((p) => `${names(p.block)} ${logicalClock(lm(p.from))} → ${logicalClock(lm(after.get(p.block.id)!.from))}`)
-  const energyNow = { before: shownOf(low0), after: shownOf(found.low) }
+  const numbers = { before: shownOf(low0), after: shownOf(found.low) }
   // It mends no cause of the marker (D379): picking it never closes them.
-  return { id: ENERGY_ORDER_ID, label: energyOrderLabel(energyNow), changes: found.changes, effect: found.effect, details, energy: energyNow, mends: false }
+  return { id: ENERGY_ORDER_ID, label: energyOrderLabel(numbers), changes: found.changes, effect: found.effect, details, energy: numbers, mends: false }
 }
 
 /** The cheapest swap (N22): two flexible blocks of one gap that change places, and the lowest energy of the day before and with it. */
@@ -457,8 +462,10 @@ export interface CheapestSwap {
  * gap, then the earlier first block, then the earlier second. Null: a day gone by, no warning, or no swap that raises it
  * enough. `limits` – tests.
  */
-export function cheapestSwap(ctx: DayContext, state: DayState, energy: EnergyState | null, limits: { counts?: number } = {}): CheapestSwap | null {
+export function cheapestSwap(ctx: DayContext, state: DayState, dayEnergy: EnergyState | null, limits: { counts?: number } = {}): CheapestSwap | null {
   const countsMax = limits.counts ?? SWAP_COUNTS
+  // D688: today from now on as the lanes count it.
+  const energy = dayEnergy && energyNow(ctx, state, dayEnergy)
   // A day gone by (now past its last minute) has nothing left to swap.
   if (!energy || state.now >= state.grid.length || !reserveWarned(energy)) return null
   const search = orderSearch(ctx, state, energy)
@@ -500,7 +507,7 @@ export function cheapestSwap(ctx: DayContext, state: DayState, energy: EnergySta
  * (indexes) and the state at its end (units, 1/2000). Empty – no search (the energy unknown or off, no gap).
  */
 export function gapEstimates(ctx: DayContext, state: DayState, energy: EnergyState): Array<{ from: number; to: number; end: PoolUnits }> {
-  const search = orderSearch(ctx, state, energy)
+  const search = orderSearch(ctx, state, energyNow(ctx, state, energy))
   return search ? search.gaps.flatMap((g) => search.estimate(g) ?? []) : []
 }
 

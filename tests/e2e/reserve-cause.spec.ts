@@ -1,6 +1,6 @@
 /**
  * The cause of a pool going below the reserve (N20, T2560–T2573): on the axis of „Dziś” the tile of the block at whose time the head
- * first goes below the reserve has a ring in the head's colour and the hint „Tu głowa schodzi poniżej rezerwy (28 → 19)”; the other tile
+ * first goes below the reserve has a ring in the head's colour and the hint „Tu głowa schodzi do rezerwy (28 → 19)”; the other tile
  * has none. Tomorrow (the wake at 12:00 in `seedAwake`, the energy counted from the assumed check-in – everything at 100): two blocks
  * after the wake, the first one heavy on the head – the time of the test run decides nothing. Both stand clear of the sessions the day's template may have (08:00–11:00, 14:00–17:00):
  * a day to come draws its tiles at their planned hours, but the forecast of the energy runs a block that overlaps a fixed session after it – the descent would fall in a gap.
@@ -14,11 +14,12 @@ import { addDays } from '../../src/shared/time/zone'
 import { launch, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
-test('obwódka przy przyczynie (N20): blok, w którym głowa schodzi poniżej rezerwy, ma obwódkę i podpowiedź; inny blok – żadnej', async () => {
+test('obwódka przy przyczynie (N20): blok, w którym głowa schodzi do rezerwy, ma obwódkę i podpowiedź; inny blok – żadnej', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-reserve-cause-'))
   const { today } = seedAwake(dataDir, [])
   const tomorrow = addDays(today, 1)
-  const heavy = { head: 60, emotions: 0, senses: 0, body: 0 }
+  // D695: the cost of the whole block – 95 takes the head from 100 to 5 over its 90 min (below the reserve within it).
+  const heavy = { head: 95, emotions: 0, senses: 0, body: 0 }
   const blocks = [
     { id: 'heavy', categoryId: 'inne', startMin: 12 * 60 + 15, durationMin: 90, fixed: false, name: 'Ciężki', costs: heavy },
     { id: 'light', categoryId: 'inne', startMin: 17 * 60 + 30, durationMin: 60, fixed: false, name: 'Lekki' }
@@ -36,7 +37,7 @@ test('obwódka przy przyczynie (N20): blok, w którym głowa schodzi poniżej re
       await expect(heavyTile).toHaveAttribute('data-reserve-cause', 'head')
       await expect(page.getByTestId('block-light')).not.toHaveAttribute('data-reserve-cause', /.+/)
       await heavyTile.hover()
-      await expect(page.getByTestId('reserve-cause-heavy').getByTestId('reserve-cause-text')).toHaveText(/^Tu głowa schodzi poniżej rezerwy \(\d+ → \d+\)$/)
+      await expect(page.getByTestId('reserve-cause-heavy').getByTestId('reserve-cause-text')).toHaveText(/^Tu głowa schodzi do rezerwy \(\d+ → \d+\)$/)
       await page.getByTestId('block-light').hover()
       await expect(page.getByTestId('reserve-cause-heavy')).toHaveCount(0)
     })
@@ -69,7 +70,7 @@ test('obwódka przy przyczynie (N20, T2571): blok pod stałym blokiem biegnie w 
       await expect(heavyTile).toHaveAttribute('data-reserve-cause', 'head')
       await expect(page.getByTestId('block-stala')).not.toHaveAttribute('data-reserve-cause', /.+/)
       await heavyTile.hover()
-      await expect(page.getByTestId('reserve-cause-heavy').getByTestId('reserve-cause-text')).toHaveText(/^Tu głowa schodzi poniżej rezerwy \(\d+ → \d+\) · w prognozie \d\d:\d\d–\d\d:\d\d$/)
+      await expect(page.getByTestId('reserve-cause-heavy').getByTestId('reserve-cause-text')).toHaveText(/^Tu głowa schodzi do rezerwy \(\d+ → \d+\) · w prognozie \d\d:\d\d–\d\d:\d\d$/)
     })
   } finally {
     await app.close()

@@ -109,7 +109,7 @@ export interface TimelineItem {
   cost?: TileCostInfo
   /**
    * The pools that first go below the reserve in this block's time (N20): the tile has a ring in the first one's colour and the hint
-   * „Tu głowa schodzi poniżej rezerwy (28 → 19)” (`dayAxis`, `reserveCauses`); absent – not a cause.
+   * „Tu głowa schodzi do rezerwy (28 → 19)” (`dayAxis`, `reserveCauses`); absent – not a cause.
    */
   reserve?: ReserveCause
 }

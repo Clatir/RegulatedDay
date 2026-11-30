@@ -14,9 +14,9 @@
 import { POOLS, REGEN_CATEGORY, type Pool } from '../model/categories'
 import { PLAN_MAX, type PlanBlock } from '../model/plan'
 import type { RulesSettings } from '../model/settings'
-import { logicalMinuteOf } from '../time/day'
+import { logicalDayOf, logicalMinuteOf } from '../time/day'
 import { computeDay, type DayContext, type DayState } from './day'
-import { computeEnergy, shownOf, toUnits, type EnergyState } from './energy'
+import { computeEnergy, energyNow, shownOf, toUnits, type EnergyState } from './energy'
 import { onScreen, shadeOf } from './energyCurve'
 import { reserveWarned } from './energyOrder'
 import type { Placed } from './forecast'
@@ -81,24 +81,22 @@ export interface DescentPlace {
 }
 
 /**
- * Where the forecast of energy reaches the reserve (the warning „prognoza energii na poziomie rezerwy”, T2644), pool by pool – the
- * earliest `reserveAt` first (on the same minute – the order of `POOLS`), only after `after` (an index; a pool at the reserve now
- * has the reserve's message) – each with the block of the foreground in whose time it falls: the one running through that minute
- * (the series at minute k is the state after minute k − 1 and the one-off costs at k), else the one that starts there (its switch),
- * else the one that ends there. A descent in free time (no block there) is left out.
+ * Where the forecast of energy comes down to the reserve (the warning „prognoza energii na poziomie rezerwy”, T2644), pool by pool – the
+ * engine's descents after now (`EnergyState.drops`, D690: the earliest first, on the same minute the order of `POOLS`), only after `after` (an
+ * index) – each with the block the ring of the cause has (D691: the one that costs the most in that pool in the minute before the descent, in
+ * front or behind), at its place in the forecast (its run through that minute, else its first). A descent no block costs in, or one whose block
+ * the forecast does not run, is left out.
  */
 export function descentPlaces(state: DayState, energy: EnergyState | null, after = Number.NEGATIVE_INFINITY): DescentPlace[] {
   if (!energy || !reserveWarned(energy)) return []
-  const fg = state.forecast.filter((p) => !p.bg)
   const out: DescentPlace[] = []
-  for (const pool of POOLS) {
-    const at = energy.forecast!.reserveAt[pool]
-    if (at == null || at <= after) continue
-    const placed = fg.find((p) => p.from < at && at < p.to) ?? fg.find((p) => p.from === at) ?? fg.find((p) => p.to === at)
-    if (placed) out.push({ pool, at, placed })
+  for (const d of energy.drops ?? []) {
+    if (d.at <= after || d.id == null) continue
+    const mine = state.forecast.filter((p) => p.block.id === d.id)
+    const placed = mine.find((p) => p.from <= d.at - 1 && d.at - 1 < p.to) ?? mine[0]
+    if (placed) out.push({ pool: d.pool, at: d.at, placed })
   }
-  // A stable sort: on the same minute the order of `POOLS` stays.
-  return out.sort((a, b) => a.at - b.at)
+  return out
 }
 
 /** The first descent of the forecast (`descentPlaces`) – one rule for the proposal and for the hint of the tile at the cause (N20). */
@@ -117,9 +115,11 @@ export const descentPlace = (state: DayState, energy: EnergyState | null): Desce
  * due) – the next full 5 minutes after now, at the latest the minute of the descent (a regeneration there still takes the switch
  * into the block off it). `opts` – the id of the block and the buffers of decompression (`RegenOptions`, T2872, T2877).
  */
-export function regenHere(ctx: DayContext, state: DayState, energy: EnergyState | null, opts: RegenOptions = {}): RegenHere | null {
+export function regenHere(ctx: DayContext, state: DayState, dayEnergy: EnergyState | null, opts: RegenOptions = {}): RegenHere | null {
   // A day gone by (now past its last minute) has nothing left to put in.
-  if (!energy || state.now >= state.grid.length) return null
+  if (!dayEnergy || state.now >= state.grid.length) return null
+  // D688: today from now on as the lanes count it (the blocks of the plan not begun before now as if they ran by the plan).
+  const energy = energyNow(ctx, state, dayEnergy)
   const g = state.grid
   const lm = (idx: number) => logicalMinuteOf(g.date, atOf(g, idx))
   const step = nextStep(state, lm)
@@ -172,7 +172,7 @@ function tryDescent(
   const placed = day.forecast.find((p) => p.block.id === block.id)
   if (!placed || placed.bg || placed.from !== start) return { value: null, counted: true }
   const was = energy.forecast!
-  const now = computeEnergy(counted, day, { moduleOn: energy.enabled, calibration: !energy.variants }).forecast
+  const now = computeEnergy(counted, day, { moduleOn: energy.enabled, calibration: !energy.variants, assumePlan: ctx.date === logicalDayOf(ctx.now) }).forecast
   if (!now) return { value: null, counted: true }
   const shown = (f: typeof was, p: Pool) => shownOf(toUnits(f.min[p]))
   const before = shown(was, pool)

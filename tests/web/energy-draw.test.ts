@@ -29,7 +29,7 @@ import {
   POOL_LETTER,
   POOL_NAME,
   POOLS,
-  spansAtLeast,
+  spansAbove,
   stripRuns,
   stripState,
   valuesAt,
@@ -108,7 +108,7 @@ describe('wygładzenie bez przestrzelenia (T1280)', () => {
 describe('jaśniej poniżej rezerwy (D500)', () => {
   it('przedziały na rezerwie i nad nią: krzywa schodzi pod rezerwę i wraca – dwa przedziały, granice tam, gdzie krzywa = rezerwa', () => {
     const c = poolCurve(track([sample(600, 60, 0, 0), sample(610, 20, 0, 0), sample(620, 60, 0, 0)]), 'head')
-    const spans = spansAtLeast(c, 30)
+    const spans = spansAbove(c, 30)
     expect(spans).toHaveLength(2)
     expect(spans[0]![0]).toBe(600)
     expect(spans[1]![1]).toBe(620)
@@ -119,20 +119,30 @@ describe('jaśniej poniżej rezerwy (D500)', () => {
   })
   it('cały dzień nad rezerwą – jeden przedział; cały pod nią – żaden', () => {
     const above = poolCurve(track([sample(0, 50, 0, 0), sample(10, 40, 0, 0)]), 'head')
-    expect(spansAtLeast(above, 30)).toEqual([[0, 10]])
+    expect(spansAbove(above, 30)).toEqual([[0, 10]])
     const below = poolCurve(track([sample(0, 20, 0, 0), sample(10, 10, 0, 0)]), 'head')
-    expect(spansAtLeast(below, 30)).toEqual([])
+    expect(spansAbove(below, 30)).toEqual([])
+  })
+  it('D689: pula stojąca dokładnie na rezerwie jest jaśniejsza (próg „równy rezerwie albo niższy”), nad nią – pełna', () => {
+    const c = poolCurve(track([sample(600, 60, 0, 0), sample(610, 30, 0, 0), sample(620, 30, 0, 0), sample(630, 60, 0, 0)]), 'head')
+    const spans = spansAbove(c, 30)
+    expect(spans).toHaveLength(2)
+    expect(spans[0]![0]).toBe(600)
+    expect(spans[0]![1]).toBeCloseTo(610, 6)
+    expect(spans[1]![0]).toBeCloseTo(620, 6)
+    expect(spans[1]![1]).toBe(630)
   })
 })
 
 describe('pasek kolumny: najsłabsza pula i jej odcień (D500, T1281)', () => {
-  it('przy rezerwie 30: poniżej 30 – poniżej rezerwy, 30–44 – uwaga, od 45 – dobrze', () => {
+  it('przy rezerwie 30: 30 i mniej – poniżej rezerwy (D689), ponad 30 do 44 – uwaga, od 45 – dobrze', () => {
     expect(stripState(shown(29, 80, 80), 30)).toEqual({ pool: 'head', state: 'low' })
-    expect(stripState(shown(80, 30, 80), 30)).toEqual({ pool: 'emotions', state: 'watch' })
+    expect(stripState(shown(80, 30, 80), 30)).toEqual({ pool: 'emotions', state: 'low' })
+    expect(stripState(shown(80, 31, 80), 30)).toEqual({ pool: 'emotions', state: 'watch' })
     expect(stripState(shown(80, 80, 44), 30)).toEqual({ pool: 'senses', state: 'watch' })
     expect(stripState(shown(80, 80, 45), 30)).toEqual({ pool: 'senses', state: 'ok' })
   })
-  it('liczy na liczbach z ekranu (zaokrąglonych raz, w `valuesAt`): 44,6 to 45 – dobrze; remis – pierwsza pula', () => {
+  it('„uwaga” liczy na liczbie z ekranu (zaokrąglonej raz): 44,6 to 45 – dobrze; remis – pierwsza pula', () => {
     const runs = stripRuns(track([sample(600, 80, 44.6, 80), sample(610, 80, 44.6, 80)]))
     expect(runs).toEqual([{ from: 600, to: 610, pool: 'emotions', state: 'ok' }])
     expect(stripState(shown(50, 50, 50, 50), 30).pool).toBe('head')
@@ -140,10 +150,13 @@ describe('pasek kolumny: najsłabsza pula i jej odcień (D500, T1281)', () => {
     expect(stripState(shown(80, 80, 80, 20), 30)).toEqual({ pool: 'body', state: 'low' })
     expect(stripState(shown(80, 80, 80, 44), 30)).toEqual({ pool: 'body', state: 'watch' })
   })
-  it('stripState przyjmuje tylko liczby z ekranu: surowa wartość nie przechodzi kontroli typów (T1290)', () => {
-    // @ts-expect-error – 44.6 is not rounded by `onScreen`; the strip's one rounding is `valuesAt`.
-    stripState({ head: 44.6, emotions: 80, senses: 80, body: 80 }, 30)
-    expect(onScreen(44.6)).toBe(45)
+  it('D689: próg rezerwy na dokładnej wartości, nie na liczbie z ekranu – 30,4 (na ekranie 30) nad rezerwą, 29,6 (na ekranie 30) na niej', () => {
+    expect(stripState({ head: 30.4, emotions: 80, senses: 80, body: 80 }, 30)).toEqual({ pool: 'head', state: 'watch' })
+    expect(stripState({ head: 29.6, emotions: 80, senses: 80, body: 80 }, 30)).toEqual({ pool: 'head', state: 'low' })
+    expect(onScreen(30.4)).toBe(30)
+    // The strip and the dot read the curve's value: a pool standing at 30,4 is „uwaga”, one at 30 exactly – „poniżej rezerwy”.
+    expect(stripRuns(track([sample(600, 30.4, 80, 80), sample(610, 30.4, 80, 80)]))).toEqual([{ from: 600, to: 610, pool: 'head', state: 'watch' }])
+    expect(stripRuns(track([sample(600, 30, 80, 80), sample(610, 30, 80, 80)]))).toEqual([{ from: 600, to: 610, pool: 'head', state: 'low' }])
   })
   it('próbki w złej kolejności albo o jednym czasie – brak energii: odcinek z krzywych, nie z surowych próbek (T1290)', () => {
     // `poolCurve` keeps only rising times: a track read backwards has one point per pool, so no span.

@@ -34,16 +34,18 @@ describe('N21 – energia dnia z krzywej (`dayEnergy`)', () => {
     expect(dayEnergy(track([at('07:00', 90, 90, 44), at('12:00', 90, 90, 60)]))).toMatchObject({ pool: 'senses', value: 44, state: 'watch' })
   })
 
-  it('wartość jak na ekranie (jedno zaokrąglenie, T1290): 29,6 przy rezerwie 30 to 30 – „uwaga”, jak pasek; 44,6 – 45, „dobrze”', () => {
-    expect(dayEnergy(track([at('07:00', 29.6), at('12:00', 50)]))).toMatchObject({ pool: 'head', value: 30, state: 'watch' })
+  it('wartość jak na ekranie (jedno zaokrąglenie, T1290), próg rezerwy na dokładnej (D689): 29,6 przy rezerwie 30 to 30 – „poniżej rezerwy”, 30,4 – „uwaga”; 44,6 – 45, „dobrze”', () => {
+    expect(dayEnergy(track([at('07:00', 29.6), at('12:00', 50)]))).toMatchObject({ pool: 'head', value: 30, state: 'low' })
+    expect(dayEnergy(track([at('07:00', 30.4), at('12:00', 50)]))).toMatchObject({ pool: 'head', value: 30, state: 'watch' })
+    expect(dayEnergy(track([at('07:00', 30), at('12:00', 50)]))).toMatchObject({ pool: 'head', value: 30, state: 'low' })
     expect(dayEnergy(track([at('07:00', 44.6), at('12:00', 50)]))).toMatchObject({ value: 45, state: 'ok' })
     expect(dayEnergy(track([at('07:00', 29.4), at('12:00', 50)]))).toMatchObject({ value: 29, state: 'low' })
   })
 
-  it('remis – pierwsza pula w kolejności głowa, emocje, bodźce, ciało (także remis liczb na ekranie)', () => {
+  it('remis – pierwsza pula w kolejności głowa, emocje, bodźce, ciało; remis liczb na ekranie – niższa dokładna wartość (D689)', () => {
     expect(dayEnergy(track([at('07:00', 90, 40, 90, 40), at('12:00', 90, 60, 90, 60)]))!.pool).toBe('emotions')
-    // 40,2 and 39,6 are both 40 on the screen.
-    expect(dayEnergy(track([at('07:00', 90, 90, 40.2, 39.6), at('12:00', 90, 90, 60, 60)]))).toMatchObject({ pool: 'senses', value: 40 })
+    // 40,2 and 39,6 are both 40 on the screen: the lower exact value is the darkest.
+    expect(dayEnergy(track([at('07:00', 90, 90, 40.2, 39.6), at('12:00', 90, 90, 60, 60)]))).toMatchObject({ pool: 'body', value: 40 })
     // Lows at different hours: the lowest of the lows wins, whenever it is.
     expect(dayEnergy(track([at('07:00', 35, 90), at('12:00', 60, 34), at('18:00', 36, 60)]))).toMatchObject({ pool: 'emotions', value: 34 })
   })
@@ -72,8 +74,8 @@ describe('N21 – energia dnia z krzywej (`dayEnergy`)', () => {
     expect(dayEnergy(track([at('04:00', 100, 100, 100, 100), at('20:00', 50)], 20, true))).toEqual({ pool: 'head', value: 50, state: 'ok', reserve: 20, assumed: true })
   })
 
-  it('jedna reguła odcienia (T2600): `shadeOf` – poniżej rezerwy, mniej niż 15 nad nią, reszta', () => {
-    expect([shadeOf(onScreen(14), 15), shadeOf(onScreen(15), 15), shadeOf(onScreen(29), 15), shadeOf(onScreen(30), 15)]).toEqual(['low', 'watch', 'watch', 'ok'])
+  it('jedna reguła odcienia (T2600): `shadeOf` – na rezerwie albo poniżej (D689), mniej niż 15 nad nią, reszta', () => {
+    expect([shadeOf(onScreen(14), 15), shadeOf(onScreen(15), 15), shadeOf(15.4, 15), shadeOf(onScreen(29), 15), shadeOf(onScreen(30), 15)]).toEqual(['low', 'low', 'watch', 'watch', 'ok'])
   })
 })
 
