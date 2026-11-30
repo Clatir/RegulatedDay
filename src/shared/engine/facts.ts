@@ -11,7 +11,7 @@
 import { poolCostsFrom } from '../model/blockCosts'
 import { ROUTINE_CATEGORY, startingBody, type Costs } from '../model/categories'
 import { compareEvents, eventAt, isKnown, ROUTINE_COSTS_FROM, type AnyEvent, type CloseHow, type EventBase, type LogEvent, type MinuteClass, type StartPlanned } from '../model/events'
-import { DEFAULT_SETTINGS, settingsFrom, settingsLackBody, type DayTypeId, type RulesSettings } from '../model/settings'
+import { HOURLY_SETTINGS, settingsFrom, settingsLackBody, type DayTypeId, type RulesSettings } from '../model/settings'
 import { blockNameFrom, requestIdsFrom, type PlanBlock } from '../model/plan'
 import type { RoutineVersion } from '../model/routines'
 import { atOf, idxOf, type Grid } from './grid'
@@ -578,7 +578,7 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         f.snapshots.push({
           at: idx(e.at),
           dayType: e.dayType,
-          settings: settingsFrom(e.settings, DEFAULT_SETTINGS, { bodies: bodiesAt && settingsLackBody(e.settings) ? bodiesAt(e.at) : undefined, whole: true }),
+          settings: settingsFrom(e.settings, HOURLY_SETTINGS, { bodies: bodiesAt && settingsLackBody(e.settings) ? bodiesAt(e.at) : undefined, whole: true }),
           reason: e.reason,
           max: e.max != null ? idx(e.max) : null,
           minRegen: e.minRegen ?? null

@@ -42,7 +42,7 @@ import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
 import { checkinSkipId } from '@shared/engine/reminders'
 import { rdFrom } from '@shared/model/rd'
-import { block, Scenario } from '../unit/engine/dsl'
+import { block, hourlyToWhole, Scenario } from '../unit/engine/dsl'
 
 /** The body (D520) stands high unless a test says otherwise, so it is never the weakest pool by accident. */
 const sample = (at: number, head: number, emotions: number, senses: number, body = 100) => ({ at, head, emotions, senses, body })
@@ -408,10 +408,11 @@ describe('oś „Dziś” bez check-inu – energia od przyjętego check-inu, ty
 
 describe('pasek „poniżej rezerwy” widzi dołek krótkiego bloku o koszcie 100 (T2440, D568)', () => {
   it('blok 12 min z kosztem głowy 100 i po nim 12 min z −100 (rezerwa 15): dołek między próbkami co 10 min jest w odcinkach paska jako „low”', () => {
+    // The same curve as 100 an hour (D695: as the whole cost – `hourlyToWhole`, 60 points in 12 min).
     const plan = [
       planBlock({ id: 'h', categoryId: 'inne', startMin: 601, durationMin: 12, costs: { head: 100, emotions: 0, senses: 0, body: 0 } }),
       planBlock({ id: 'r', categoryId: 'inne', startMin: 613, durationMin: 12, costs: { head: -100, emotions: 0, senses: 0, body: 0 } })
-    ]
+    ].map(hourlyToWhole)
     const DAY = '2026-10-28'
     const s = new Scenario({ date: DAY, plan, settings: { transitionBufferMin: 0 } })
       .checkin('08:00', { head: [1, 1], emotions: [0, 0], senses: [0, 0], body: [0, 0] })
@@ -431,10 +432,11 @@ describe('pasek „poniżej rezerwy” widzi dołek krótkiego bloku o koszcie 1
 
   it('próbka także tam, gdzie pula nadal spada, ale wolniej (−5 → −0,05 na minutę): krzywa nie ma ~12 punktów za dużo w zgięciu', () => {
     const DAY = '2026-10-28'
+    // The same curve as 100 and 1 an hour (D695: as the whole cost – `hourlyToWhole`: 25 points in 5 min, then 2 in 30 min).
     const plan = [
       planBlock({ id: 'h', categoryId: 'inne', startMin: 600, durationMin: 5, costs: { head: 100, emotions: 0, senses: 0, body: 0 } }),
       planBlock({ id: 'l', categoryId: 'inne', startMin: 605, durationMin: 30, costs: { head: 1, emotions: 0, senses: 0, body: 0 } })
-    ]
+    ].map(hourlyToWhole)
     const s = new Scenario({ date: DAY, plan, settings: { transitionBufferMin: 0 } })
       .checkin('08:00', { head: [1, 1], emotions: [0, 0], senses: [0, 0], body: [0, 0] })
       .ran('h', '10:00', '10:05')

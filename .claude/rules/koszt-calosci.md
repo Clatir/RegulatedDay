@@ -1,6 +1,7 @@
 ---
 paths:
   - "src/shared/engine/energy.ts"
+  - "src/shared/model/categories.ts"
   - "src/shared/engine/energyOrder.ts"
   - "src/shared/engine/bufferLength.ts"
   - "src/shared/engine/calibration.ts"
@@ -10,9 +11,9 @@ paths:
   - "tests/unit/engine/dsl.ts"
 ---
 
-# Koszt całego bloku (D695, D696, 1.40.0)
+# Koszt całego bloku (D695, D696, D697, D702, 1.40.0)
 
-Źródło prawdy: specyfikacja „Model energii” → **Koszty** (pierwszy punkt), decyzje D695, D696; przykład sprzed 1.40.0 –
+Źródło prawdy: specyfikacja „Model energii” → **Koszty** (pierwszy punkt), decyzje D695, D696, D697, D702; przykład sprzed 1.40.0 –
 `docs/archiwum/model-energii-1-39.md`.
 
 ## Reguła
@@ -20,12 +21,23 @@ paths:
   rozkłada swój koszt na minuty, w których się liczy (`spend` zbiera je w `counted`), po równo – w każdej minucie to, czego jeszcze nie zużył,
   przez minuty, które mu zostały (`leftOf` – zaczęty przed „teraz”: `runEnd` z „Przedłuż”/skróceniami klikniętymi do tej minuty, bez przebiegów
   poza energią; po „teraz” i niezaczęty – minuty jego odcinków liczenia), `Math.round`, ostatnia minuta bierze resztę (suma dokładna).
-- Koniec bloku (`endedAt` do teraz; inaczej koniec ostatniego odcinka od teraz) – niezużyta reszta schodkiem w minucie końca (`perMin[koniec − 1]`).
+- Koniec bloku (`endedAt` do teraz; inaczej koniec ostatniego odcinka od teraz) – niezużyta reszta schodkiem w minucie końca (`perMin[koniec − 1]`),
+  do całości z minuty `koniec − 1` (`costOf` – także zmiana kosztu w minutach, w których blok się nie liczył, np. za blokiem z przodu do końca).
   Blok zarejestrowany w `counted` także bez żadnej liczonej minuty – zapłaci całość na końcu.
 - Zmiana kosztu w trakcie (`block.cost`, `routine.cost`, ustawienia dnia): nowa liczba to nowa całość; zużyte ponad nią (regeneracja: oddane
   ponad nią) wraca od razu – `perMin[k − 1]`, więc stan minuty zmiany już ją ma (pasek „teraz”).
 - Bez `SWITCH_COST`/`CONTACT_COST`, bez „gra” w czasie bez bloku (`REST_FREE`), bez `SUM_CAP`; każdy blok grupy (także za blokiem swojej grupy) – pełny
-  koszt. Prośba z paska i „Odcinam się” – dalej na godzinę (`add`, `raw`) – pytanie do użytkownika.
+  koszt.
+- Energia tylko z bloków (D697 p. 1): prośba z paska (`reqAt`) od `wholeFrom` nic nie kosztuje (blok próśb na osi – zwykły blok). „Odcinam się”
+  (`discAt`) od `wholeFrom` nie ma własnego kosztu (bez „ciszy”); bloki liczą się dalej zwykłą drogą, ale `spend` znaczy minutę `cut` – w `spentWhole`
+  dodatnia część minuty (`d > 0`) wtedy 0 (zostaje na resztę bloku, T3272), ujemna (odzysk regeneracji) biegnie (D702); blok `hourly` – `gainsOf`.
+- Koszty startowe (D697 p. 3): `DEFAULT_CATEGORIES` = koszt na godzinę z 1.39 × 3 × typowa długość (sesja 3 h, wykład 90 min, regeneracja 20 min –
+  × 1, liczby jak w 1.39, także sposób w kreatorze i bufory dekompresji – reszta 60 min);
+  stara tabela zamrożona w `HOURLY_COSTS` / `HOURLY_CATEGORIES` / `HOURLY_SETTINGS` – tylko dla danych dni minionych: `startingBody` (T1520),
+  migawka dnia i `day.snapshot` czytane na `HOURLY_SETTINGS` (`daySnapshotOf`, `foldFacts`), ciała z ustawień datowanych (`bodiesAt`) na
+  `settingsOn(…, HOURLY_SETTINGS)`, zapasowe `regenVariant` i prośba starych reguł. Ustawienia użytkownika to łatki nad `DEFAULT_SETTINGS`
+  (kreator zapisuje tylko różnice – `settingsPatch`): nietknięte koszty startowe idą za nową tabelą, zapisane zostają.
+- Propozycja „<blok> krócej o połowę” przy rezerwie zdjęta (D697 p. 2, `variants.ts`): najdroższy blok na jutro albo sama regeneracja.
 
 ## Dni minione (wersja reguł)
 - `WHOLE_COST_FROM` = 26 (`model/events.ts`, `RULES_VERSION` 26). `countEnergy`: `wholeFrom` – dzień, w którym pisała starsza wersja (zdarzenie
@@ -41,6 +53,6 @@ paths:
 - Bufor dekompresji (`bufferLength.ts` `bufferMinutes(cost)`): 5 min na każde 6 punktów kosztu całości (`BUFFER_POINTS`), 5–20 min, próg
   `minCost` – ta sama liczba (D696 p. 9).
 - „Zaznaczone: … energia” (`groupSummary.ts` `poolPoints`) – suma kosztów całości.
-- Testy: `koszt-calosci.test.ts` (przykład 1.12, przedłużenie, wcześniejszy koniec, zmiana kosztu, grupa, luka, przełączenia, suma, granica wersji);
-  DSL – `ScenarioOptions.v` (wersja reguł zdarzeń; `v: 25` – dzień sprzed 1.40.0), `hourlyToWhole` (blok scenariusza „na godzinę” z kosztem
-  całości tego samego spadku – testy „Ułóż”, N22, N3).
+- Testy: `koszt-calosci.test.ts` (przykład 1.12, przedłużenie, wcześniejszy koniec, zmiana kosztu, grupa, luka, przełączenia, suma, prośba bez bloku,
+  „Odcinam się” z D702, granica wersji); DSL – `ScenarioOptions.v` (wersja reguł zdarzeń; `v: 25` – dzień sprzed 1.40.0, migawka na
+  `HOURLY_SETTINGS`), `hourlyToWhole` (blok scenariusza „na godzinę” z tabeli 1.39 z kosztem całości tego samego spadku – testy „Ułóż”, N22, N3).

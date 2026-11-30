@@ -2511,7 +2511,9 @@ describe('domykanie luk w pasku (D368, D373)', () => {
 describe('„Ułóż pod energię” w pasku i z planu porannego (D369, D374, D377)', () => {
   // Before the fixed class (11:30, over 6 h – the head after it is the lowest of the day, below 60): „Inne” 08:00, a nap 09:00
   // (+5 min buffer), „Analiza” 10:05 – the nap after „Inne” fills the head back to 100 and wastes most of it; with „Analiza”
-  // before the nap (protected – it may move in its gap, D377) the lowest energy of the day rises.
+  // before the nap (protected – it may move in its gap, D377) the lowest energy of the day rises. D695: the class and the nap with their costs of
+  // the whole block as they spent an hour (37 · 37 · 37 · 0, −9 · −3 · −6 · −9); „Inne” and „Analiza” – their starting costs of the whole block,
+  // the same (D697 p. 3).
   beforeEach(() =>
     writeFileSync(
       join(dataDir, paths.day(DAY)),
@@ -2521,9 +2523,9 @@ describe('„Ułóż pod energię” w pasku i z planu porannego (D369, D374, D3
         sessions: { londyn: 'no', ny: 'no' },
         blocks: [
           { id: 'c', categoryId: 'inne', startMin: 8 * 60, durationMin: 60, fixed: false, origin: 'user' },
-          { id: 'r', categoryId: 'regeneracja', variantId: 'drzemka', startMin: 9 * 60, durationMin: 60, fixed: false, origin: 'user' },
+          { id: 'r', categoryId: 'regeneracja', variantId: 'drzemka', startMin: 9 * 60, durationMin: 60, fixed: false, origin: 'user', costs: { head: -9, emotions: -3, senses: -6, body: -9 } },
           { id: 'e', categoryId: 'analiza', startMin: 10 * 60 + 5, durationMin: 60, fixed: false, origin: 'user' },
-          { id: 'w', categoryId: 'zajecia-zdalne', startMin: 11 * 60 + 30, durationMin: 370, fixed: true, origin: 'user' }
+          { id: 'w', categoryId: 'zajecia-zdalne', startMin: 11 * 60 + 30, durationMin: 370, fixed: true, origin: 'user', costs: { head: 37, emotions: 37, senses: 37, body: 0 } }
         ]
       })
     )

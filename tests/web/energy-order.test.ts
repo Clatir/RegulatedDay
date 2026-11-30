@@ -112,7 +112,7 @@ describe('karta „Ułóż pod energię” w planie porannym: „Zostaw” chowa
     resetEnergyOrderCache()
   })
 
-  /** The day of the engine's test (the nap after „Inne”, a long class – the lowest energy 50) with the day's file `asked`. */
+  /** The day of the engine's test (the nap after „Inne”, a long class – the lowest energy 54, no switches – D696 p. 6) with the day's file `asked`. */
   const NAMES = { rd: rdFrom({}), settings: new Scenario({ date: DATE, plan: [] }).settings, routines: [], requests: [] }
   function model(asked: Record<string, string> = {}, at = '07:30', classMin = 370, nextWake = '06:00') {
     const plan = [
@@ -160,7 +160,7 @@ describe('karta „Ułóż pod energię” w planie porannym: „Zostaw” chowa
 
   it('karta ma wariant dnia; po „Zostaw” (odpowiedź w pliku dnia) – nie', () => {
     const m = model()
-    expect(energyOrderFor(m, m.names)?.label).toBe('Ułóż pod energię – najniższa energia dnia 50 → 56')
+    expect(energyOrderFor(m, m.names)?.label).toBe('Ułóż pod energię – najniższa energia dnia 54 → 60')
     const left = model({ [ENERGY_ORDER_ASKED]: 'leave' })
     expect(energyOrderFor(left, left.names)).toBeNull()
   })

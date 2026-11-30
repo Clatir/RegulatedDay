@@ -326,11 +326,11 @@ describe('D645 – energia na żywo (N19) dziś liczy jak pasy', () => {
     const ctx = s.contextAt(s.at('07:50'))
     const state = computeDay(ctx)
     const day = { ctx, state, energy: computeEnergy(ctx, state, { moduleOn: true }) }
-    // As the lanes draw it: r ran by its plan (45 → 100), h takes 90 – 10, the block at 20:00 („Analiza”, 3 – D695) – the lowest from now is 7.
+    // As the lanes draw it: r ran by its plan (45 → 100), h takes 90 – 10, the block at 20:00 („Analiza”, 9 – D695, D697 p. 3) – the lowest from now is 1.
     // (The forecast alone puts r after h: 0.)
-    expect(trialLowest(day, {})).toMatchObject({ before: 7, after: 7, pool: 'head', assumed: false })
+    expect(trialLowest(day, {})).toMatchObject({ before: 1, after: 1, pool: 'head', assumed: false })
     // r's cost changed in its tile's window: −30 for the block – 45 → 75 by 07:30, h takes it to 0.
-    expect(trialLowest(day, costTrial(day, 'r', costs(-30, 0, 0, 0))!)).toMatchObject({ before: 7, after: 0 })
+    expect(trialLowest(day, costTrial(day, 'r', costs(-30, 0, 0, 0))!)).toMatchObject({ before: 1, after: 0 })
   })
 })
 
@@ -379,7 +379,7 @@ describe('D642 po przeglądzie 3 – przesunięcie i przeciąganie zaznaczenia o
     // r's cost −90 → −30 (assumed at 06:30–07:30: 45 → 75 instead of 100; h takes it to 0). Without the plan assumed both would say 0 – no line.
     const plan = ctx.plan.map((b) => (b.id === 'r' ? { ...b, costs: costs(-30, 0, 0, 0) } : b))
     const t = trialLowest(day, { plan })!
-    expect(t).toMatchObject({ before: 7, after: 0 })
+    expect(t).toMatchObject({ before: 1, after: 0 })
     expect(groupEnergy(day, { plan }, { moduleOn: true })).toEqual({ before: t.before, after: t.after })
   })
 

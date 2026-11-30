@@ -133,16 +133,16 @@ describe('propozycje przeglądu', () => {
 
   it('koszty: z co najmniej 5 dni z kategorią – zmiana kosztu bloku (całości, D695), która przewidziałaby sygnały, w zakresie −100…100 (D568)', () => {
     const day = (residualSenses: number, key = 'analiza'): CostEvidence => ({ minutes: { [key]: 120 }, blocks: { [key]: 2 }, residual: { [key]: { head: 0, emotions: 0, senses: residualSenses, body: 0 } } })
-    // 10 blocks of analysis (3 / 1 / 1), −10 units of senses the model did not foresee: +1 a block.
+    // 10 blocks of analysis (9 / 3 / 3 – the starting cost of the whole block, D697 p. 3), −10 units of senses the model did not foresee: +1 a block.
     const [p] = costProposals([day(-2), day(-2), day(-2), day(-2), day(-2)], DEFAULT_SETTINGS)
-    expect(p).toEqual({ category: 'analiza', variant: null, days: 5, hours: 10, from: { head: 3, emotions: 1, senses: 1, body: 0 }, to: { head: 3, emotions: 1, senses: 2, body: 0 } })
+    expect(p).toEqual({ category: 'analiza', variant: null, days: 5, hours: 10, from: { head: 9, emotions: 3, senses: 3, body: 0 }, to: { head: 9, emotions: 3, senses: 4, body: 0 } })
     expect(costProposals([day(-2), day(-2), day(-2), day(-2)], DEFAULT_SETTINGS)).toEqual([])
     // Nothing to change: no proposal; never beyond 100 (D568; was 5).
     expect(costProposals([day(0), day(0), day(0), day(0), day(0)], DEFAULT_SETTINGS)).toEqual([])
     // −300 units over 10 blocks: +30 a block – one review moves a cost by at most 5 (T2440: with ±100 the range no longer keeps it near).
-    expect(costProposals([day(-60), day(-60), day(-60), day(-60), day(-60)], DEFAULT_SETTINGS)[0]!.to.senses).toBe(6)
-    expect(costProposals([day(-9000), day(-9000), day(-9000), day(-9000), day(-9000)], DEFAULT_SETTINGS)[0]!.to.senses).toBe(6)
-    expect(costProposals([day(9000), day(9000), day(9000), day(9000), day(9000)], DEFAULT_SETTINGS)[0]!.to.senses).toBe(-4)
+    expect(costProposals([day(-60), day(-60), day(-60), day(-60), day(-60)], DEFAULT_SETTINGS)[0]!.to.senses).toBe(8)
+    expect(costProposals([day(-9000), day(-9000), day(-9000), day(-9000), day(-9000)], DEFAULT_SETTINGS)[0]!.to.senses).toBe(8)
+    expect(costProposals([day(9000), day(9000), day(9000), day(9000), day(9000)], DEFAULT_SETTINGS)[0]!.to.senses).toBe(-2)
     // A cost near the end of the range: the step stops at 100 / −100 (D568).
     const near = (senses: number): RulesSettings => ({ ...DEFAULT_SETTINGS, categories: { ...DEFAULT_SETTINGS.categories, analiza: { ...DEFAULT_SETTINGS.categories.analiza!, costs: { ...DEFAULT_SETTINGS.categories.analiza!.costs, senses } } } })
     expect(costProposals([day(-9000), day(-9000), day(-9000), day(-9000), day(-9000)], near(98))[0]!.to.senses).toBe(100)

@@ -13,7 +13,7 @@ import { isPoolCost } from './blockCosts'
 import { POOLS, type Costs, type LoggedPools, type Pool } from './categories'
 import { MAX_BLOCK_MIN, ownCostsFrom, type PlanBlock } from './plan'
 import { MAX_STEPS, ROUTINE_VERSIONS, type RoutineVersion } from './routines'
-import { DEFAULT_SETTINGS, settingsFrom, settingsLackBody, type DayTypeId, type RulesSettings } from './settings'
+import { HOURLY_SETTINGS, settingsFrom, settingsLackBody, type DayTypeId, type RulesSettings } from './settings'
 
 export type Domain = 'timer' | 'energy' | 'game' | 'meta'
 
@@ -549,7 +549,8 @@ export function daySnapshotOf(events: readonly AnyEvent[], bodiesAt?: (at: numbe
   // body – your settings' body of the day at the instant it was made (T1532), its blocks' own costs – the starting body (T1520, T1527).
   const raw = found.s.settings
   const bodies = bodiesAt && settingsLackBody(raw) ? bodiesAt(found.e.t) : undefined
-  return { ...found.s, settings: settingsFrom(raw, DEFAULT_SETTINGS, { bodies, whole: true }), blocks: withBodies(found.s.blocks) }
+  // D697 p. 3: what it lacks – the starting settings of then (costs an hour, `HOURLY_SETTINGS`); a snapshot of this version lacks nothing.
+  return { ...found.s, settings: settingsFrom(raw, HOURLY_SETTINGS, { bodies, whole: true }), blocks: withBodies(found.s.blocks) }
 }
 
 /**

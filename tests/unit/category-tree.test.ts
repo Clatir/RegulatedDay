@@ -298,7 +298,7 @@ describe('warianty dowolnej podkategorii (ustawienia z datą)', () => {
 
   it('koszt null – „jak podkategoria” (wariant z kosztem traci go), miejsce null – jak podkategoria; zmiana nazwy', () => {
     const nauka = RULES.nauka!
-    expect(costsOf(nauka, 'sluchanie')).toEqual({ head: 2, emotions: 0, senses: 0, body: 0 })
+    expect(costsOf(nauka, 'sluchanie')).toEqual({ head: 6, emotions: 0, senses: 0, body: 0 })
     const list = changeVariant(nauka.variants, 'sluchanie', { costs: null, place: null, name: 'Słuchanie' })!
     expect(list).toEqual([{ id: 'sluchanie', name: 'Słuchanie', place: null, costs: null }])
     const s = on(variantsPatch('nauka', list))
@@ -314,7 +314,7 @@ describe('warianty dowolnej podkategorii (ustawienia z datą)', () => {
 
   it('stara lista bez pola kosztu (zapis sprzed D510) – koszt sprzed zmiany zostaje, jak dotąd', () => {
     const s = on({ categories: { nauka: { variants: [{ id: 'sluchanie', name: 'Słuchanie' }] } } })
-    expect(costsOf(s.categories.nauka!, 'sluchanie')).toEqual({ head: 2, emotions: 0, senses: 0, body: 0 })
+    expect(costsOf(s.categories.nauka!, 'sluchanie')).toEqual({ head: 6, emotions: 0, senses: 0, body: 0 })
   })
 
   it('zmiana bez skutku, nieznany wariant, zły koszt – nic; archiwizacja i przywrócenie', () => {

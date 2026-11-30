@@ -38,7 +38,8 @@ test('koszt trwającego bloku z paska (D585): krok w pasku okna, Shift+[+] na pa
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)
       const tile = page.getByTestId('block-k-cost')
-      await expect(tile).toHaveText('1 · 1 · 1 · 1', { timeout: 30_000 })
+      // „Inne obowiązki” – the starting cost of the whole block 3 · 3 · 3 · 3 (D697 p. 3).
+      await expect(tile).toHaveText('3 · 3 · 3 · 3', { timeout: 30_000 })
       const main = page.getByTestId('bar-main')
       // Nothing begun: no „Koszt ▸” in „⋯”.
       await main.getByTestId('bar-group-more').click()
@@ -53,39 +54,39 @@ test('koszt trwającego bloku z paska (D585): krok w pasku okna, Shift+[+] na pa
       await main.getByTestId('bar-group-more').click()
       await main.getByTestId('bar-group-cost').click()
       await expect(main.getByTestId('bar-cost-title')).toHaveText('Koszt bloku: Inne obowiązki')
-      await expect(main.getByTestId('bar-cost-reset')).toHaveText('Jak podkategoria (1·1·1·1)')
+      await expect(main.getByTestId('bar-cost-reset')).toHaveText('Jak podkategoria (3·3·3·3)')
       await main.getByTestId('bar-cost-head-plus').click()
       // D656: the block's own cost is not its subcategory's – the mark „zmieniony” before the numbers.
-      await expect(tile).toHaveText('*2 · 1 · 1 · 1', { timeout: 15_000 })
+      await expect(tile).toHaveText('*4 · 3 · 3 · 3', { timeout: 15_000 })
       await expect(page.getByTestId('block-k-cost-changed')).toHaveText('*')
-      await expect(main.getByTestId('bar-cost-head-value')).toHaveValue('2')
+      await expect(main.getByTestId('bar-cost-head-value')).toHaveValue('4')
 
       // The desktop bar: no field; [+] with Shift – 10 at once.
       const bar = await viewPage(app, 'bar')
       await bar.getByTestId('bar-group-more').click()
       await bar.getByTestId('bar-group-cost').click()
-      await expect(bar.getByTestId('bar-cost-head-value')).toHaveText('2')
+      await expect(bar.getByTestId('bar-cost-head-value')).toHaveText('4')
       await expect(bar.getByTestId('bar-cost').locator('input')).toHaveCount(0)
       await bar.getByTestId('bar-cost-senses-plus').click({ modifiers: ['Shift'] })
-      await expect(tile).toHaveText('*2 · 1 · 11 · 1', { timeout: 15_000 })
-      await expect(bar.getByTestId('bar-cost-senses-value')).toHaveText('11')
+      await expect(tile).toHaveText('*4 · 3 · 13 · 3', { timeout: 15_000 })
+      await expect(bar.getByTestId('bar-cost-senses-value')).toHaveText('13')
 
       // A number typed in the main window's bar; then „Jak podkategoria” – the category's cost again.
       await main.getByTestId('bar-cost-body-value').fill('5')
       await main.getByTestId('bar-cost-body-value').press('Enter')
-      await expect(tile).toHaveText('*2 · 1 · 11 · 5', { timeout: 15_000 })
+      await expect(tile).toHaveText('*4 · 3 · 13 · 5', { timeout: 15_000 })
       await main.getByTestId('bar-cost-reset').click()
-      await expect(tile).toHaveText('1 · 1 · 1 · 1', { timeout: 15_000 })
+      await expect(tile).toHaveText('3 · 3 · 3 · 3', { timeout: 15_000 })
       await expect(page.getByTestId('block-k-cost-changed')).toHaveCount(0)
-      await expect(bar.getByTestId('bar-cost-head-value')).toHaveText('1')
+      await expect(bar.getByTestId('bar-cost-head-value')).toHaveText('3')
       await bar.getByTestId('bar-cost-done').click()
       await expect(bar.getByTestId('bar-cost')).toHaveCount(0)
       await expect
         .poll(logged, { timeout: 40_000 })
         .toEqual([
-          { head: 2, emotions: 1, senses: 1, body: 1 },
-          { head: 2, emotions: 1, senses: 11, body: 1 },
-          { head: 2, emotions: 1, senses: 11, body: 5 },
+          { head: 4, emotions: 3, senses: 3, body: 3 },
+          { head: 4, emotions: 3, senses: 13, body: 3 },
+          { head: 4, emotions: 3, senses: 13, body: 5 },
           null
         ])
     })

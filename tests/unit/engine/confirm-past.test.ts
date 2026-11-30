@@ -174,8 +174,9 @@ describe('D655 – potwierdzenie wg planu nie zmienia krzywej energii (strażnic
     const r = beforeAfter(scf(plan), '12:00')
     expect([...r.taken].sort()).toEqual(['g', 'm'])
     expect(r.done.ctx.events.filter((e) => e.k === 'block.start' && (e as unknown as { block: string }).block !== 'early').map((e) => (e as unknown as { group?: string }).group)).toEqual(['g', 'g'])
-    // g in front (−30), m behind its group's first – its whole cost too (D696 p. 3; before 1.40.0 nothing, D476), the early block −1: 9 at 09:00.
-    expect(r.head(r.after, '09:00')).toBe(9)
+    // g in front (−30), m behind its group's first – its whole cost too (D696 p. 3; before 1.40.0 nothing, D476), the early block −3 (the starting
+    // cost of „Inne”, D697 p. 3): 7 at 09:00.
+    expect(r.head(r.after, '09:00')).toBe(7)
     expect(r.head(r.after, '09:30')).toBe(r.head(r.before, '09:30'))
     expect(firstDiff(r.after, r.before, r.done.state.now)).toBeNull()
   })
@@ -314,8 +315,8 @@ describe('D655 – runda 2: przebiegi wg planu, blok zdjęty z planu, fakt z prz
     const info = state.blocks.find((b) => b.id === 'a')!
     expect(info.inPlan).toBe(false)
     expect(info.noEnergy).toBe(true)
-    // 100 less the early block's 1 (free time after it costs nothing, D696 p. 5).
-    expect(computeEnergy(out, state, { moduleOn: true }).series.head[idxOf(state.grid, s.at('09:00'))]).toBe(99)
+    // 100 less the early block's 3 (the starting cost of „Inne”, D697 p. 3; free time after it costs nothing, D696 p. 5).
+    expect(computeEnergy(out, state, { moduleOn: true }).series.head[idxOf(state.grid, s.at('09:00'))]).toBe(97)
   })
 
   it('jedna reguła faktu z przodu: przebieg „odbył się” bloku „nie licz” nie jest przebiegiem z przodu „Dodaj jako zrealizowane” (D547 `foregroundRuns`)', () => {

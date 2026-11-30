@@ -36,13 +36,14 @@ import { installEscape } from '@renderer/lib/escape'
 import { useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
 import { useUi } from '@renderer/store/ui'
-import { block, lm, Scenario } from '../unit/engine/dsl'
+import { block, hourlyToWhole, lm, Scenario } from '../unit/engine/dsl'
 
 const TODAY = '2026-11-25'
 const FULL: Record<Pool, [Answer, Answer]> = { head: [0, 0], emotions: [0, 0], senses: [0, 0], body: [0, 0] }
 const costs = (head: number, emotions: number, senses: number, body: number) => ({ head, emotions, senses, body })
-const A: PlanBlock = { ...block({ id: 'a', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), costs: costs(5, 0, 5, 5) }
-const B: PlanBlock = { ...block({ id: 'b', cat: 'inne', at: '07:30', min: 60, origin: 'user' }), costs: costs(10, 25, 0, -10) }
+// D695: the costs of the whole block that spend as these an hour did (`hourlyToWhole`: a 15 · 0 · 15 · 15, b 30 · 75 · 0 · −30) – the same curve.
+const A: PlanBlock = hourlyToWhole({ ...block({ id: 'a', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), costs: costs(5, 0, 5, 5) })
+const B: PlanBlock = hourlyToWhole({ ...block({ id: 'b', cat: 'inne', at: '07:30', min: 60, origin: 'user' }), costs: costs(10, 25, 0, -10) })
 const LATER = block({ id: 'later', cat: 'analiza', at: '20:00', min: 30, fixed: true })
 const sc = (plan: PlanBlock[] = [A, B, LATER]) => new Scenario({ date: TODAY, plan, wake: '06:30', settings: { transitionBufferMin: 0 } })
 const names = { rd: rdFrom({}), settings: undefined, routines: [], requests: [] } as unknown as Parameters<typeof dayAxis>[1]
@@ -100,7 +101,7 @@ describe('oś „Dziś” (dayAxis) – minione niezaczęte bloki planu według 
     expect(next.energy!.supposed).toBeUndefined()
   })
   it('przyczyna zejścia w zakładanym odcinku: obwódka na kafelku bloku na miejscu planu, podpowiedź „ · zakładane”', () => {
-    const heavy: PlanBlock = { ...block({ id: 'h', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), costs: costs(30, 0, 0, 0) }
+    const heavy: PlanBlock = hourlyToWhole({ ...block({ id: 'h', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), costs: costs(30, 0, 0, 0) })
     const { axis } = axisAt(sc([heavy, LATER]).checkin('06:30', FULL), '07:50')
     const tile = axis.items.find((i) => i.id === 'h')!
     expect(tile.startMin).toBe(lm('06:30'))
@@ -109,8 +110,8 @@ describe('oś „Dziś” (dayAxis) – minione niezaczęte bloki planu według 
     expect(reserveCauseText(tile.reserve!)).toBe('Tu głowa schodzi poniżej rezerwy (100 → 10) · zakładane')
   })
   it('obwódka na minionym stałym zakładanym bloku, nie na późniejszym (pierwsze zejście ma kafelek)', () => {
-    const F: PlanBlock = { ...block({ id: 'f', cat: 'inne', at: '06:30', min: 60, fixed: true, origin: 'user' }), costs: costs(30, 0, 0, 0) }
-    const H: PlanBlock = { ...block({ id: 'h', cat: 'inne', at: '15:00', min: 120, fixed: true, origin: 'user' }), costs: costs(30, 0, 0, 0) }
+    const F: PlanBlock = hourlyToWhole({ ...block({ id: 'f', cat: 'inne', at: '06:30', min: 60, fixed: true, origin: 'user' }), costs: costs(30, 0, 0, 0) })
+    const H: PlanBlock = hourlyToWhole({ ...block({ id: 'h', cat: 'inne', at: '15:00', min: 120, fixed: true, origin: 'user' }), costs: costs(30, 0, 0, 0) })
     const { axis } = axisAt(sc([F, H, LATER]).checkin('06:30', FULL), '09:00')
     expect(axis.items.find((i) => i.id === 'f')!.dim).toBe(true)
     expect(axis.items.find((i) => i.id === 'f')!.reserve?.drops[0]).toMatchObject({ pool: 'head', supposed: true })
@@ -118,7 +119,7 @@ describe('oś „Dziś” (dayAxis) – minione niezaczęte bloki planu według 
   })
   it('zmiana kosztu minionego niezaczętego bloku zmienia krzywę przed „teraz”', () => {
     const cheap = axisAt(sc().checkin('06:30', FULL), '07:50').axis.energy!
-    const dear = axisAt(sc([{ ...A, costs: costs(20, 0, 5, 5) }, B, LATER]).checkin('06:30', FULL), '07:50').axis.energy!
+    const dear = axisAt(sc([hourlyToWhole({ ...A, costs: costs(20, 0, 5, 5) }), B, LATER]).checkin('06:30', FULL), '07:50').axis.energy!
     expect(at(cheap, lm('07:30')).head).toBe(85)
     expect(at(dear, lm('07:30')).head).toBe(40)
   })
@@ -462,16 +463,14 @@ describe('D642 po przeglądzie 3 – upuszczenie, reszta dnia, bufor, D646, pasm
 })
 
 describe('D647 – „Dziś”: rutyna w tle przed check-inem', () => {
-  it('pobudka 06:30, rutyna w tle 06:35–07:30 (5·0·5·5), teraz 07:35: pas głowy 86,25 (nie 100), kafelek na miejscu planu z ramką „zakładany”', () => {
+  it('pobudka 06:30, rutyna w tle 06:35–07:30 (5·0·5·5 za cały blok), teraz 07:35: pas głowy 95 (nie 100), kafelek na miejscu planu z ramką „zakładany”', () => {
     const r: PlanBlock = { ...block({ id: 'r', cat: 'rutyny', at: '06:35', min: 55, origin: 'user' }), costs: costs(5, 0, 5, 5) }
     const s = new Scenario({ date: TODAY, plan: [r, LATER], wake: '06:30', settings: { transitionBufferMin: 0, categories: { rutyny: { startsInBackground: true } } } })
     const { axis } = axisAt(s, '07:35')
     expect(axis.energy!.assumed).toBe(true)
-    expect(at(axis.energy!, lm('07:30')).head).toBe(86.25)
-    // D665: up to now as after „Potwierdź minione wg planu” – free time after a block that ran (`rest`): „gra” +0,05 a minute; from now on the day's
-    // real forecast (its time no regeneration before the click).
-    expect(at(axis.energy!, lm('07:35')).head).toBe(86.5)
-    expect(at(axis.energy!, lm('07:40')).head).toBe(86.5)
+    expect(at(axis.energy!, lm('07:30')).head).toBe(95)
+    // D665: up to now as after „Potwierdź minione wg planu”; free time after it costs nothing (D696 p. 5 – no „gra” any more).
+    expect(axis.energy!.samples.filter((x) => x.at > lm('07:30') && x.at <= lm('07:40')).every((x) => x.head === 95)).toBe(true)
     expect(axis.items.find((i) => i.id === 'r')).toMatchObject({ startMin: lm('06:35'), endMin: lm('07:30'), supposed: true, background: true })
   })
 })

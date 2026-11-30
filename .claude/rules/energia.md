@@ -63,7 +63,7 @@ nagroda „Reakcja na rezerwę” w tabeli „Grywalizacja”. Decyzje T436–T4
 ## Jak liczy `computeEnergy`
 - Odcinki bloków: przebiegi z logu przed teraz + prognoza dnia (`DayState.forecast`) od teraz; prośby i „Odcinam się”
   tylko do teraz (biegnąca prośba kończy się teraz w prognozie, jak w E1).
-- Każda minuta: kto się liczy (pierwszy plan, tło zawsze w pełnym koszcie – D650, D651; `bgCostPct`/`backgroundCostPct` tylko start sprzed 1.38.1 – `Kind.legacy`, D654) – `spend`: blok kosztu całości (D695, D696 – `koszt-calosci.md`) zbiera minuty, blok `hourly` (start `v` < 26) i prośba, „Odcinam się” („cisza”) – koszt na godzinę w setnych (`raw`); w minutach starych reguł (< `wholeFrom`) też „gra” (`REST_FREE`), D476 (0 za blokiem swojej grupy – tylko `hourly`), `SUM_CAP`.
+- Każda minuta: kto się liczy (pierwszy plan, tło zawsze w pełnym koszcie – D650, D651; `bgCostPct`/`backgroundCostPct` tylko start sprzed 1.38.1 – `Kind.legacy`, D654) – `spend`: blok kosztu całości (D695, D696 – `koszt-calosci.md`) zbiera minuty, blok `hourly` (start `v` < 26) – koszt na godzinę w setnych (`raw`); w minutach starych reguł (< `wholeFrom`) też prośba z paska, „Odcinam się” („cisza”) i „gra” (`REST_FREE`) – od `wholeFrom` prośba bez bloku nic, „Odcinam się” zatrzymuje dodatnie (D697, D702), D476 (0 za blokiem swojej grupy – tylko `hourly`), `SUM_CAP`.
 - Stan w jednostkach 1/2000 (`Int32Array`): w minucie k najpierw koszt minuty k−1, potem jednorazowe koszty z k,
   potem kotwice z k; obcięcie 0–100 po każdym kroku. `series[k]` = stan na początku minuty k.
 - Zejścia tylko do teraz; prognoza (ostrzeżenie) od teraz do `bedtime.forecast`.
@@ -100,8 +100,8 @@ nagroda „Reakcja na rezerwę” w tabeli „Grywalizacja”. Decyzje T436–T4
   bez ciała (`anchorEffect`, D522); ocena względna – każda pula. Check-in bez `answers.body` (starsza wersja) – ciało 100 (`checkinStates`),
   w statystykach i CSV tylko zadane pule (T1522); `before` kotwicy bez ciała – ciało ze swojego stanu (T1523). Zdarzenia logu mają
   `LoggedPools` (ciało opcjonalne): koszt bez ciała czytają `foldFacts` (`planned.costs`, `planned.routineCosts`), `costChangesOf`
-  (`routine.cost`; `block.cost` – ciało kosztu sprzed zmiany, T1534) i `daySnapshotOf` (bloki migawki) z `startingBody` (T1520, T1527);
-  ustawienia migawki i `day.snapshot` starszej wersji – ciało z Twoich ustawień datowanych (T1532, reguły `koszt.md`); walidatory zdarzeń –
+  (`routine.cost`; `block.cost` – ciało kosztu sprzed zmiany, T1534) i `daySnapshotOf` (bloki migawki) z `startingBody` (T1520, T1527; tabela 1.39 – `HOURLY_COSTS`, D697);
+  ustawienia migawki i `day.snapshot` starszej wersji – ciało z Twoich ustawień datowanych na `HOURLY_SETTINGS` (T1532, reguły `koszt.md`, `koszt-calosci.md`); walidatory zdarzeń –
   ciało może nie być, jest – sprawdzane (T1528). `RULES_VERSION` 16 (T1524).
 - Krótka noc (D571, N2, T2515–T2529): `engine/shortNight.ts` `shortNightOf(dzień, zdarzenia)` – ostatnie wejście (wszystkie komputery z logu dnia)
   w [`bedtime.effective`, 04:00), ≥ `SHORT_NIGHT_MIN` (30, stałe) po porze snu; wejście po 04:00 (log dnia następnego) się nie liczy. Odcinki

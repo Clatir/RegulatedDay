@@ -117,17 +117,23 @@ const cat = (id: string, name: string, rules: Partial<CategoryRules> & Pick<Cate
   ...rules
 })
 
-/** The starting categories (spec tables „Kategorie startowe” and „Koszty startowe kategorii”). */
+/**
+ * The starting categories (spec tables „Kategorie startowe” and „Koszty startowe kategorii”). D697 p. 3: their costs – of the whole block since
+ * 1.40.0 – are the costs an hour of 1.39 (`HOURLY_COSTS`) × 3 × the typical length of the block (h), rounded – a typical block spends as it did:
+ * a session 3 h (the starting sessions), a lecture 90 min (a new lecture of the plan), a regeneration 20 min (N3 15, the variant at the reserve 20,
+ * the bar's break 15, a buffer 5–20 – × 1: its numbers as in 1.39), the rest 60 min (no default length, none in the starting templates but
+ * Saturday's analysis of 60 min).
+ */
 export const DEFAULT_CATEGORIES: readonly Category[] = [
-  cat('sesja', 'Sesja tradingowa', { cls: 'work', kind: 'session', place: 'computer', background: true, noSleep: true, costs: c(2, 2, 2, 0) }),
-  cat('analiza', 'Analiza', { cls: 'work', kind: 'other', place: 'computer', costs: c(3, 1, 1, 0) }),
+  cat('sesja', 'Sesja tradingowa', { cls: 'work', kind: 'session', place: 'computer', background: true, noSleep: true, costs: c(18, 18, 18, 0) }),
+  cat('analiza', 'Analiza', { cls: 'work', kind: 'other', place: 'computer', costs: c(9, 3, 3, 0) }),
   cat('nauka', 'Nauka (NotebookLM)', {
     cls: 'work',
     kind: 'other',
     place: 'computer',
     afterWorkAsProject: true,
-    costs: c(3, 0, 1, 0),
-    variants: [{ id: 'sluchanie', name: 'Nauka — słuchanie', place: 'passive', costs: c(2, 0, 0, 0) }]
+    costs: c(9, 0, 3, 0),
+    variants: [{ id: 'sluchanie', name: 'Nauka — słuchanie', place: 'passive', costs: c(6, 0, 0, 0) }]
   }),
   cat('wyklad', 'Wykład online (nagrywanie)', {
     cls: 'work',
@@ -137,23 +143,23 @@ export const DEFAULT_CATEGORIES: readonly Category[] = [
     startsInBackground: true,
     noSleep: true,
     keepsRegen: true,
-    costs: c(1, 0, 1, 0)
+    costs: c(5, 0, 5, 0)
   }),
-  cat('ogladanie', 'Oglądanie wykładu', { cls: 'work', kind: 'other', place: 'passive', afterWorkAsProject: true, costs: c(2, 0, 1, 0) }),
-  cat('zajecia-zdalne', 'Zajęcia zdalne', { cls: 'work', kind: 'remoteClass', place: 'passive', contact: true, classMode: true, costs: c(2, 2, 2, 0) }),
-  cat('inne', 'Inne obowiązki', { cls: 'work', kind: 'other', place: 'computer', costs: c(1, 1, 1, 1) }),
-  cat('posilek', 'Posiłek', { cls: 'life', kind: 'meal', place: 'away', protected: true, costs: c(0, 1, 1, 0) }),
-  cat('rutyny', 'Rutyny i opieka nad zwierzętami', { cls: 'life', kind: 'routine', place: 'away', protected: true, noMoveTomorrow: true, costs: c(1, 0, 1, 1) }),
-  cat('prosby', 'Prośby domowe', { cls: 'life', kind: 'request', place: 'away', contact: true, costs: c(1, 3, 2, 1) }),
+  cat('ogladanie', 'Oglądanie wykładu', { cls: 'work', kind: 'other', place: 'passive', afterWorkAsProject: true, costs: c(6, 0, 3, 0) }),
+  cat('zajecia-zdalne', 'Zajęcia zdalne', { cls: 'work', kind: 'remoteClass', place: 'passive', contact: true, classMode: true, costs: c(6, 6, 6, 0) }),
+  cat('inne', 'Inne obowiązki', { cls: 'work', kind: 'other', place: 'computer', costs: c(3, 3, 3, 3) }),
+  cat('posilek', 'Posiłek', { cls: 'life', kind: 'meal', place: 'away', protected: true, costs: c(0, 3, 3, 0) }),
+  cat('rutyny', 'Rutyny i opieka nad zwierzętami', { cls: 'life', kind: 'routine', place: 'away', protected: true, noMoveTomorrow: true, costs: c(3, 0, 3, 3) }),
+  cat('prosby', 'Prośby domowe', { cls: 'life', kind: 'request', place: 'away', contact: true, costs: c(3, 9, 6, 3) }),
   cat('dojazd', 'Dojazd, zajęcia stacjonarne', {
     cls: 'work',
     kind: 'commute',
     place: 'away',
     contact: true,
-    costs: c(2, 4, 4, 1),
+    costs: c(6, 12, 12, 3),
     variants: [
-      { id: 'dojazd', name: 'Dojazd', costs: c(1, 2, 4, 1) },
-      { id: 'zajecia', name: 'Zajęcia', costs: c(2, 4, 4, 1) }
+      { id: 'dojazd', name: 'Dojazd', costs: c(3, 6, 12, 3) },
+      { id: 'zajecia', name: 'Zajęcia', costs: c(6, 12, 12, 3) }
     ]
   }),
   cat('regeneracja', 'Regeneracja', {
@@ -171,13 +177,13 @@ export const DEFAULT_CATEGORIES: readonly Category[] = [
       { id: 'gra', name: 'Gra, film', place: 'computer', costs: c(-1, -1, 0, 0) }
     ]
   }),
-  cat('projekty', 'Projekty', { cls: 'free', kind: 'project', place: 'computer', costs: c(3, 0, 1, 0) }),
-  cat('journaling', 'Journaling', { cls: 'work', kind: 'other', place: 'computer', afterWorkAsProject: true, costs: c(3, 1, 1, 0) }),
+  cat('projekty', 'Projekty', { cls: 'free', kind: 'project', place: 'computer', costs: c(9, 0, 3, 0) }),
+  cat('journaling', 'Journaling', { cls: 'work', kind: 'other', place: 'computer', afterWorkAsProject: true, costs: c(9, 3, 3, 0) }),
   cat('sprawy', 'Sprawy domowe', {
     cls: 'life',
     kind: 'other',
     place: 'away',
-    costs: c(1, 1, 1, 1),
+    costs: c(3, 3, 3, 3),
     variants: [{ id: 'przy-komputerze', name: 'Opłaty, zamówienia, wizyty', place: 'computer' }]
   })
 ]
@@ -220,6 +226,44 @@ export function variantHasCosts(rules: CategoryRules, variantId?: string | null)
 
 const STARTING = new Map(DEFAULT_CATEGORIES.map((c) => [c.id, c]))
 
+/**
+ * The starting costs as 1.39 had them – an hour (D568), before the cost of the whole block (D695) and its starting costs × the typical length
+ * (D697 p. 3). What a day gone by counts with where nothing of yours stands for them: a cost written before the body (`startingBody`, T1520),
+ * the settings an older version's snapshot lacks (`HOURLY_SETTINGS`). Frozen – never the starting costs of today.
+ */
+export const HOURLY_COSTS: ReadonlyMap<string, { costs: Costs; variants: ReadonlyMap<string, Costs> }> = new Map(
+  (
+    [
+      ['sesja', c(2, 2, 2, 0)],
+      ['analiza', c(3, 1, 1, 0)],
+      ['nauka', c(3, 0, 1, 0), { sluchanie: c(2, 0, 0, 0) }],
+      ['wyklad', c(1, 0, 1, 0)],
+      ['ogladanie', c(2, 0, 1, 0)],
+      ['zajecia-zdalne', c(2, 2, 2, 0)],
+      ['inne', c(1, 1, 1, 1)],
+      ['posilek', c(0, 1, 1, 0)],
+      ['rutyny', c(1, 0, 1, 1)],
+      ['prosby', c(1, 3, 2, 1)],
+      ['dojazd', c(2, 4, 4, 1), { dojazd: c(1, 2, 4, 1), zajecia: c(2, 4, 4, 1) }],
+      [
+        'regeneracja',
+        c(-1, -2, -3, -1),
+        { cisza: c(-1, -2, -3, -1), spacer: c(-1, -3, -2, 1), prysznic: c(0, -1, -3, -2), drzemka: c(-3, -1, -2, -3), 'przerwa-od-ekranu': c(-1, 0, -2, 0), gra: c(-1, -1, 0, 0) }
+      ],
+      ['projekty', c(3, 0, 1, 0)],
+      ['journaling', c(3, 1, 1, 0)],
+      ['sprawy', c(1, 1, 1, 1)]
+    ] as Array<[string, Costs, Record<string, Costs>?]>
+  ).map(([id, costs, variants]) => [id, { costs, variants: new Map(Object.entries(variants ?? {})) }])
+)
+
+/** The starting categories with their costs of 1.39 (`HOURLY_COSTS`) – the rules a day gone by takes where nothing of yours stands for them. */
+export const HOURLY_CATEGORIES: readonly Category[] = DEFAULT_CATEGORIES.map((cat) => {
+  const h = HOURLY_COSTS.get(cat.id)
+  if (!h) return cat
+  return { ...cat, costs: h.costs, variants: cat.variants.map((v) => (v.costs && h.variants.has(v.id) ? { ...v, costs: h.variants.get(v.id)! } : v)) }
+})
+
 /** Whether the subcategory is one of the starting ones (D523 gave each its starting body cost – a 0 there is a value, not a gap; „Uzupełnij ciało”, D623). */
 export const isStartingCategory = (categoryId: string): boolean => STARTING.has(categoryId)
 
@@ -236,5 +280,7 @@ export const isStartingVariant = (categoryId: string, variantId: string): boolea
 export function startingBody(categoryId: string | null | undefined, variantId?: string | null): number {
   const c = categoryId != null ? STARTING.get(categoryId) : undefined
   if (!c || (variantId && !isStartingVariant(c.id, variantId))) return 0
-  return costsOf(c, variantId).body
+  // D697 p. 3: a cost written before the body is of a day gone by (an hour) – the body of the starting costs of then (`HOURLY_COSTS`).
+  const h = HOURLY_COSTS.get(c.id)!
+  return ((variantId && h.variants.get(variantId)) || h.costs).body
 }

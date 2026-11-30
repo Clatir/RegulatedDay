@@ -6,9 +6,9 @@ import { computeDay, type DayContext, type DayState } from '@shared/engine/day'
 import { computeEnergy, type EnergyOptions, type EnergyState } from '@shared/engine/energy'
 import { costsOf, type Costs, type LoggedPools, type Pool } from '@shared/model/categories'
 import type { AnyEvent, Answer, DaySnapshot, Domain, Signal, TimerEvent } from '@shared/model/events'
-import { RULES_VERSION } from '@shared/model/events'
+import { RULES_VERSION, WHOLE_COST_FROM } from '@shared/model/events'
 import { planBlock, type PlanBlock } from '@shared/model/plan'
-import { DEFAULT_SETTINGS, deepMerge, settingsFrom, type DayTypeId, type RulesSettings } from '@shared/model/settings'
+import { DEFAULT_SETTINGS, deepMerge, HOURLY_SETTINGS, settingsFrom, type DayTypeId, type RulesSettings } from '@shared/model/settings'
 import { placeLogical } from '@shared/time/day'
 import { MINUTE } from '@shared/time/zone'
 
@@ -63,7 +63,8 @@ export interface ScenarioOptions {
   routineCosts?: Record<string, Costs>
   /**
    * The rules version every event is written with (`v`); left out – `RULES_VERSION`. A day of an older version (D695, D696: before the whole cost
-   * of a block, `WHOLE_COST_FROM`) counts its energy by the rules of then.
+   * of a block, `WHOLE_COST_FROM`) counts its energy by the rules of then – its snapshot with the starting costs of then (an hour,
+   * `HOURLY_SETTINGS`, D697 p. 3), as that version made it.
    */
   v?: number
 }
@@ -80,7 +81,8 @@ export class Scenario {
     computer = 'pca'
   ) {
     this.computer = computer
-    this.settings = settingsFrom(deepMerge<unknown>(DEFAULT_SETTINGS, opts.settings ?? {}))
+    const base = opts.v != null && opts.v > 0 && opts.v < WHOLE_COST_FROM ? HOURLY_SETTINGS : DEFAULT_SETTINGS
+    this.settings = settingsFrom(deepMerge<unknown>(base, opts.settings ?? {}), base)
     const type = opts.dayType ?? 'zwykly'
     const params = this.settings.dayTypes[type]
     this.snapshot = {
@@ -309,10 +311,11 @@ export class Scenario {
 
 /**
  * D695: a block of a scenario written with costs an hour, with its own cost of the whole block that spends as much over its planned length (k an
- * hour × 3 × its hours, rounded, within ±100) – from its own cost, else its variant's or category's of the starting settings.
+ * hour × 3 × its hours, rounded, within ±100) – from its own cost, else its variant's or category's of the starting settings of 1.39 (an hour,
+ * `HOURLY_SETTINGS` – D697 p. 3).
  */
 export function hourlyToWhole(b: PlanBlock): PlanBlock {
-  const rules = DEFAULT_SETTINGS.categories[b.categoryId]
+  const rules = HOURLY_SETTINGS.categories[b.categoryId]
   const base = b.costs ?? (rules ? costsOf(rules, b.variantId) : null)
   if (!base) return b
   const t = (x: number) => Math.max(-100, Math.min(100, Math.round((x * 3 * b.durationMin) / 60))) + 0

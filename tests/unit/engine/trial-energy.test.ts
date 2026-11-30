@@ -114,8 +114,8 @@ describe('N19 – próbne policzenie dnia: przeciągnięcie, krawędź, grupa', 
 describe('N19 – okienko kosztu przed zapisem (`costTrial`, D501)', () => {
   it('niezaczęty: własny koszt w planie – droższy niżej, „Jak podkategoria” (null) wraca do before', () => {
     const day = dayOf(scenario().checkin('07:00', ZERO), '07:30')
-    const dearer = costTrial(day, 'praca', { head: 9, emotions: 1, senses: 1, body: 0 })!
-    expect(dearer.plan?.find((b) => b.id === 'praca')?.costs).toEqual({ head: 9, emotions: 1, senses: 1, body: 0 })
+    const dearer = costTrial(day, 'praca', { head: 15, emotions: 1, senses: 1, body: 0 })!
+    expect(dearer.plan?.find((b) => b.id === 'praca')?.costs).toEqual({ head: 15, emotions: 1, senses: 1, body: 0 })
     expect(dearer.events).toBeUndefined()
     const t = trialLowest(day, dearer)!
     expect(t.after).toBeLessThan(t.before)
@@ -125,8 +125,8 @@ describe('N19 – okienko kosztu przed zapisem (`costTrial`, D501)', () => {
   it('zaczęty i trwający: `block.cost` – nowy koszt całości (D696 p. 2): zużyte zostaje, reszta w prognozie – niżej', () => {
     const s = scenario().checkin('07:00', ZERO).start('drogi', '08:00')
     const day = dayOf(s, '09:00')
-    // No pool below what it spent (half of 3 · 1 · 1): nothing comes back at once.
-    const c = costTrial(day, 'drogi', { head: 12, emotions: 1, senses: 1, body: 0 }, day.ctx.now)!
+    // No pool below what it spent (half of 9 · 3 · 3 – the starting cost of the whole block, D697 p. 3): nothing comes back at once.
+    const c = costTrial(day, 'drogi', { head: 12, emotions: 3, senses: 3, body: 0 }, day.ctx.now)!
     expect(c.plan).toBeUndefined()
     expect(c.events?.map((e) => [e.k, (e as { at?: number }).at])).toEqual([['block.cost', day.ctx.now]])
     const t = trialLowest(day, c)!

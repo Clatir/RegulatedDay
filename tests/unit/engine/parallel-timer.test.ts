@@ -229,8 +229,8 @@ describe('prognoza energii grupy, która się jeszcze nie zaczęła (D476, T1199
     const solo = mk([a])
     // 11:00 – after the group (index from 04:00).
     const at11 = (s: Scenario) => { const e = s.energy('08:00').series; return [e.head[7 * 60], e.emotions[7 * 60], e.senses[7 * 60]] }
-    // b („Nauka”, 3 · 0 · 1 for the whole block) beside a: the solo day less b's cost.
-    expect(at11(grouped)).toEqual(at11(solo).map((v, i) => v! - [3, 0, 1][i]!))
+    // b („Nauka”, 9 · 0 · 3 for the whole block – the starting cost, D697 p. 3) beside a: the solo day less b's cost.
+    expect(at11(grouped)).toEqual(at11(solo).map((v, i) => v! - [9, 0, 3][i]!))
   })
 })
 
@@ -631,8 +631,8 @@ describe('1.23 – ostatnia runda poprawek grupy (T1250–T1263)', () => {
     const a = block({ id: 'a', cat: 'analiza', at: '10:00', min: 30 })
     const b = beside(block({ id: 'b', cat: 'nauka', at: '10:00', min: 60 }), 'a')
     const c = beside(block({ id: 'c', cat: 'inne', at: '10:00', min: 60 }), 'a')
-    // b („Nauka”, 3 for its hour) beside c: 0,5 of the head more in those 10 min.
-    expect(run([a, b, c])).toBeCloseTo(run([a, c]) - 0.5, 2)
+    // b („Nauka”, 9 for its hour – the starting cost, D697 p. 3) beside c: 1,5 of the head more in those 10 min.
+    expect(run([a, b, c])).toBeCloseTo(run([a, c]) - 1.5, 2)
   })
 
   it('„Wznów” bloku, który dołącza do grupy z przodu, nie pyta o koszt reszty grupy (T1253)', () => {

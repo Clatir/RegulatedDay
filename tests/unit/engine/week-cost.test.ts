@@ -20,8 +20,9 @@ describe('koszt na kafelku widoków wielodniowych (D501)', () => {
     const s = new Scenario({ date: DATE, plan })
     const d = horizonDay(s.contextAt(s.at('04:00')), 'future')
     const by = Object.fromEntries(d.blocks.map((b) => [b.id, b.cost]))
-    expect(by.a).toEqual({ costs: { head: 3, emotions: 1, senses: 1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: false, edit: true, noEnergy: false })
-    expect(by.own).toEqual({ costs: { head: 5, emotions: 0, senses: -1, body: 2 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: true, edit: true, noEnergy: false })
+    // The starting costs of the whole block (D697 p. 3; a regeneration × 1 – its numbers as in 1.39).
+    expect(by.a).toEqual({ costs: { head: 9, emotions: 3, senses: 3, body: 0 }, base: { head: 9, emotions: 3, senses: 3, body: 0 }, own: false, edit: true, noEnergy: false })
+    expect(by.own).toEqual({ costs: { head: 5, emotions: 0, senses: -1, body: 2 }, base: { head: 9, emotions: 3, senses: 3, body: 0 }, own: true, edit: true, noEnergy: false })
     expect(by.reg).toMatchObject({ costs: { head: -1, emotions: -2, senses: -3, body: -1 }, own: false, edit: true })
   })
 
@@ -50,7 +51,7 @@ describe('koszt na kafelku widoków wielodniowych (D501)', () => {
     s.ran('x', '13:00', '13:20', { cat: 'analiza', min: 20 })
     const d = horizonDay(s.contextAt(dayEnd(DATE) + 3_600_000), 'past')
     const by = Object.fromEntries(d.blocks.map((b) => [b.id, b]))
-    expect(by.a!.cost).toMatchObject({ costs: { head: 3, emotions: 1, senses: 1, body: 0 }, edit: false })
+    expect(by.a!.cost).toMatchObject({ costs: { head: 9, emotions: 3, senses: 3, body: 0 }, edit: false })
     expect(by.missed!.cost).toMatchObject({ edit: false })
     expect(by.x).toMatchObject({ outsidePlan: true, cost: { edit: false, own: false } })
   })

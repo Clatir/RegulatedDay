@@ -252,7 +252,7 @@ describe('„+ Nowa…” → wariant i kategoria', () => {
     expect(saveSettingsFrom).toHaveBeenCalledTimes(1)
     const [patch] = vi.mocked(saveSettingsFrom).mock.calls[0]!
     const [id, rules] = Object.entries((patch as { categories: Record<string, Record<string, unknown>> }).categories)[0]!
-    expect(rules).toMatchObject({ cls: 'life', kind: 'other', place: 'computer', costs: { head: 1, emotions: 1, senses: 1, body: 0 }, background: false })
+    expect(rules).toMatchObject({ cls: 'life', kind: 'other', place: 'computer', costs: { head: 3, emotions: 3, senses: 3, body: 0 }, background: false })
     // The name and colour after the rules (as „Kategorie”).
     expect(saveRd).toHaveBeenCalledTimes(1)
     // Przegląd 2: not the code of the render of the click (its data have no rules of the new category – no exchange in „Dziś”),

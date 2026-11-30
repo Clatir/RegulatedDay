@@ -180,10 +180,11 @@ describe('kopie reguły kosztu z rutyną (D512)', () => {
   })
 
   it('wariant przy rezerwie: najdroższy blok puli liczy koszt rutyny', () => {
-    // „Rutyny” (head 1; here neither protected nor kept from tomorrow) with a routine of head 5 – dearer than „Analiza” (head 3): it goes.
+    // „Rutyny” (head 3; here neither protected nor kept from tomorrow) with a routine of head 12 – dearer than „Analiza” (head 9, the starting costs
+    // of the whole block, D697 p. 3): it goes.
     const plan = [withRoutine(block({ id: 'a', cat: 'rutyny', at: '13:00', min: 60 }), 'poranna'), block({ id: 'b', cat: 'analiza', at: '14:00', min: 90 })]
     const settings = { categories: { rutyny: { protected: false, noMoveTomorrow: false } } }
-    const s = new Scenario({ date: DATE, plan, settings, routineCosts: { poranna: R } }).observe('07:00', null)
+    const s = new Scenario({ date: DATE, plan, settings, routineCosts: { poranna: { ...R, head: 12 } } }).observe('07:00', null)
     const st = s.state('12:00')
     const energy = { known: true, enabled: true, variants: true, atReserve: { head: true, emotions: false, senses: false, body: false }, descents: [{ pool: 'head', at: st.now, silent: false }] } as unknown as EnergyState
     const cause = variantCauses(st, energy).find((c) => c.kind === 'energy')!

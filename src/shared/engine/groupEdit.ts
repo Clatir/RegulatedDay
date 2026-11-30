@@ -13,7 +13,7 @@ import { deepEqual } from '../data/merge'
 import type { Costs } from '../model/categories'
 import { compareEvents, isKnown, type AnyEvent } from '../model/events'
 import { dayFileFrom, PLAN_MAX, PLAN_MIN, type PlanBlock } from '../model/plan'
-import { settingsOn } from '../model/settings'
+import { HOURLY_SETTINGS, settingsOn } from '../model/settings'
 import { logicalDayOf, logicalMinuteOf } from '../time/day'
 import { movableBlock, plannedSpan, type BlockInfo } from './blocks'
 import { begunBasis, costChangesOf, windowPassed, type CostChange } from './costChange'
@@ -946,7 +946,7 @@ export function groupLogDrafts(ctx: DayContext, state: DayState, kind: 'cancel' 
   const drafts: TimerDraft[] = []
   const taken: string[] = []
   const skipped: GroupSkip[] = [...wanted].filter((id) => !known.has(id)).map((id) => ({ id, why: 'nie ma' as const }))
-  const bodiesAt = (t: number) => (ctx.changes ? settingsOn(ctx.changes, ctx.date, t) : ctx.snapshot.settings)
+  const bodiesAt = (t: number) => (ctx.changes ? settingsOn(ctx.changes, ctx.date, t, HOURLY_SETTINGS) : ctx.snapshot.settings)
   let cx = ctx
   let st = state
   for (const id of inPlan) {

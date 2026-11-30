@@ -11,7 +11,7 @@ const analiza = cats.analiza!
 describe('blockCosts (D501)', () => {
   it('a block without costs of its own has its category’s', () => {
     const r = blockCosts({ costs: null, categoryId: 'analiza', variantId: null, routineCosts: null }, cats, analiza)
-    expect(r).toEqual({ costs: { head: 3, emotions: 1, senses: 1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: false })
+    expect(r).toEqual({ costs: { head: 9, emotions: 3, senses: 3, body: 0 }, base: { head: 9, emotions: 3, senses: 3, body: 0 }, own: false })
   })
 
   it('the variant’s costs go before the category’s', () => {
@@ -23,7 +23,7 @@ describe('blockCosts (D501)', () => {
   it('its own costs win, the base stays what the category says', () => {
     const r = blockCosts({ costs: { head: 5, emotions: 0, senses: -1, body: 2 }, categoryId: 'analiza', variantId: null, routineCosts: null }, cats, analiza)
     expect(r.costs).toEqual({ head: 5, emotions: 0, senses: -1, body: 2 })
-    expect(r.base).toEqual({ head: 3, emotions: 1, senses: 1, body: 0 })
+    expect(r.base).toEqual({ head: 9, emotions: 3, senses: 3, body: 0 })
     expect(r.own).toBe(true)
   })
 

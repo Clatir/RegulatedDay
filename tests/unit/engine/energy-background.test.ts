@@ -118,8 +118,8 @@ describe('D647 – bloki w tle w rysunku energii', () => {
     const i = (hhmm: string) => idxOf(day.grid, s.at(hhmm))
     expect(energy.runs!.filter((r) => r.id === 'g')).toEqual([{ id: 'g', from: i('07:40'), to: i('08:00'), bg: true, forecast: true }])
     expect(energy.supposed).toBeUndefined()
-    // The request's 40 min at 1 an hour (−2), then g +10.
-    expect(energy.series.head[i('08:00')]).toBe(73)
+    // The request without a block costs nothing (D697 p. 1), then g +10.
+    expect(energy.series.head[i('08:00')]).toBe(75)
   })
 
   it('blok z przodu biegnący teraz nie kasuje bloku w tle po „teraz” – pełny koszt sumuje się (a 09:00–11:00 zaczęty, g w tle 10:00–11:00)', () => {
@@ -171,8 +171,8 @@ describe('D650–D652 – jedna zasada dla bloków w tle', () => {
     const e = helped.energy('08:00')
     expect(e.warnings).toEqual([])
     expect(reserveWarned(e)).toBe(false)
-    // The lowest: after the block at 20:00 („Analiza”, 3 for the whole block – D695).
-    expect(lowestEnergy(e)).toBe(62 * 2000)
+    // The lowest: after the block at 20:00 („Analiza”, 9 for the whole block – D695, the starting cost D697 p. 3).
+    expect(lowestEnergy(e)).toBe(56 * 2000)
   })
 
   it('D650: start bloku w tle według planu nie zmienia krzywej – zakładany i zaczęty liczą się tak samo (pełny koszt)', () => {

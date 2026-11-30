@@ -131,6 +131,16 @@ describe('D696 (2) – „Koszt bloku” zaczętego bloku: nowa liczba to koszt 
     expect(poolsAt(s, '09:31', '10:00')).toEqual([61, 65, 65, 65])
   })
 
+  it('blok za innym z przodu (elastyczny pod stałym) do końca: nowa całość schodzi w jego końcu, nie stara', () => {
+    const a = own('a', 'inne', '10:00', 60, c(3, 0, 0, 0))
+    const f = own('f', 'analiza', '10:20', 60, c(30, 0, 0, 0), { fixed: true })
+    const s = sc([a, f]).checkin('08:00', MID).start('a', '10:00')
+    change(s, 'a', '10:20', c(13, 0, 0, 0))
+    // a: 1 by 10:20, then behind f to its end – the rest of its new whole (12) at 11:00; f: 20 of its 30 by 11:00.
+    expect(poolsAt(s, '10:20', '10:20')).toEqual([64, 65, 65, 65])
+    expect(poolsAt(s, '10:20', '11:00')).toEqual([32, 65, 65, 65])
+  })
+
   it('regeneracja: mniej regeneracji niż już oddała – różnica schodzi w chwili zmiany', () => {
     const s = sc([own('r', 'regeneracja', '09:00', 60, c(-12, 0, 0, 0))]).checkin('08:00', MID).start('r', '09:00')
     change(s, 'r', '09:30', c(-4, 0, 0, 0))
@@ -149,21 +159,51 @@ describe('D696 (3), (5)–(7) – grupa, luka, przełączenia, suma', () => {
 
   it('(5) luka bez bloku nic nie kosztuje – także przerwa od 30 min (było jak „gra, film”)', () => {
     const s = sc([block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })]).checkin('08:00', MID).ran('a', '09:00', '10:00')
-    expect(poolsAt(s, '12:00', '10:00')).toEqual([62, 64, 64, 65])
-    expect(poolsAt(s, '12:00', '12:00')).toEqual([62, 64, 64, 65])
+    // Analiza of the starting costs: 9 · 3 · 3 · 0 for the whole block (D697 p. 3).
+    expect(poolsAt(s, '12:00', '10:00')).toEqual([56, 62, 62, 65])
+    expect(poolsAt(s, '12:00', '12:00')).toEqual([56, 62, 62, 65])
   })
 
   it('(6) bez −2 głowy za przełączenie kategorii pracy i −2 emocji za kontakt prośby', () => {
     const plan = [own('a', 'analiza', '09:00', 60, c(6, 0, 0, 0)), own('n', 'nauka', '10:00', 60, c(6, 0, 0, 0))]
     const s = sc(plan).checkin('08:00', MID).ran('a', '09:00', '10:00').ran('n', '10:00', '11:00').request('q', '11:00', '11:30')
     expect(poolsAt(s, '12:00', '11:00')).toEqual([53, 65, 65, 65])
-    // The request's own cost (its category, an hour – Q to the user) stays; its contact −2 is gone: 3 an hour × 3 points × ½ h = 4,5.
-    expect(poolsAt(s, '12:00', '11:30')[1]).toBe(60.5)
+    // No contact −2 and (D697 p. 1) no cost of the request without a block either.
+    expect(poolsAt(s, '12:00', '11:30')).toEqual([53, 65, 65, 65])
   })
 
   it('(7) bez obcięcia sumy: 80 punktów w 10 min schodzi całe (z obcięciem ±100/h zeszłoby 50)', () => {
     const s = sc([own('a', 'analiza', '09:00', 10, c(80, 0, 0, 0))]).checkin('08:00', FULL).ran('a', '09:00', '09:10')
     expect(poolsAt(s, '09:30', '09:10')).toEqual([20, 100, 100, 100])
+  })
+})
+
+describe('D697 (1) – energia tylko z bloków: prośba bez bloku i „Odcinam się”', () => {
+  it('prośba z paska (bez bloku) nic nie kosztuje – stan w jej trakcie stoi', () => {
+    const s = sc([own('a', 'analiza', '09:00', 60, c(6, 0, 0, 0))]).checkin('08:00', MID).ran('a', '09:00', '10:00').request('q', '10:30', '11:00')
+    expect(poolsAt(s, '11:30', '10:30')).toEqual([59, 65, 65, 65])
+    expect(poolsAt(s, '11:30', '11:00')).toEqual([59, 65, 65, 65])
+  })
+
+  it('blok próśb na osi liczy się jak każdy blok: swój koszt całości', () => {
+    const s = sc([own('p', 'prosby', '09:00', 30, c(0, 6, 0, 0))]).checkin('08:00', MID).ran('p', '09:00', '09:30')
+    expect(poolsAt(s, '10:00', '09:15')).toEqual([65, 62, 65, 65])
+    expect(poolsAt(s, '10:00', '09:30')).toEqual([65, 59, 65, 65])
+  })
+
+  it('„Odcinam się” zatrzymuje koszty dodatnie (bez własnej „ciszy”), także bloku w tle; ich część przechodzi na resztę bloku (T3272, D702)', () => {
+    const w = own('w', 'wyklad', '09:00', 60, c(6, 0, 0, 0), { fixed: true, background: true })
+    const s = sc([w]).checkin('08:00', MID).start('w', '09:00', { bg: true }).disconnect('09:00', '09:30')
+    expect(poolsAt(s, '09:31', '09:30')).toEqual([65, 65, 65, 65])
+    expect(poolsAt(s, '09:31', '09:45')).toEqual([62, 65, 65, 65])
+    expect(poolsAt(s, '09:31', '10:00')).toEqual([59, 65, 65, 65])
+  })
+
+  it('D702: w „Odcinam się” odzysk regeneracji (koszt ujemny) biegnie dalej, jej koszt dodatni (ciało) stoi do końca odcięcia', () => {
+    const r = own('r', 'regeneracja', '09:00', 60, c(-6, 0, 0, 6), { background: true })
+    const s = sc([r]).checkin('08:00', MID).start('r', '09:00', { bg: true }).disconnect('09:00', '09:30')
+    expect(poolsAt(s, '09:31', '09:30')).toEqual([68, 65, 65, 65])
+    expect(poolsAt(s, '09:31', '10:00')).toEqual([71, 65, 65, 59])
   })
 })
 
@@ -184,11 +224,12 @@ describe('D695 – dni minione po staremu (reguły < 26), granica w dniu aktuali
     expect(pastPoolsAt(s, '12:30')).toEqual([46.5, 58.5, 56, 63.5])
   })
 
-  it('ten sam dzień zapisany regułami 26: koszt całości, bez przełączeń, kontaktu i „gry” w luce', () => {
+  it('ten sam dzień zapisany regułami 26: koszt całości, bez przełączeń, kontaktu, „gry” w luce i kosztu prośby bez bloku (D697)', () => {
     const s = lived()
-    expect(pastPoolsAt(s, '10:00')).toEqual([62, 64, 64, 65])
-    expect(pastPoolsAt(s, '11:00')).toEqual([59, 64, 63, 65])
-    expect(pastPoolsAt(s, '12:30')).toEqual([57.5, 59.5, 60, 63.5])
+    // Starting costs of the whole block (D697 p. 3): analiza 9 · 3 · 3 · 0, nauka 9 · 0 · 3 · 0.
+    expect(pastPoolsAt(s, '10:00')).toEqual([56, 62, 62, 65])
+    expect(pastPoolsAt(s, '11:00')).toEqual([47, 62, 59, 65])
+    expect(pastPoolsAt(s, '12:30')).toEqual([47, 62, 59, 65])
   })
 
   it('dzień aktualizacji: przed pierwszym zdarzeniem reguł 26 – po staremu, od niego – koszt całości; blok zaczęty przez starszą wersję – na godzinę do końca', () => {

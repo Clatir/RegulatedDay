@@ -85,7 +85,7 @@ describe('Koszt… (D609)', () => {
   })
 
   it('pula nietknięta zostaje każdemu; już takie – bez zmiany (same), nic się nie zmienia – bez wpisu', () => {
-    const { step, raw } = apply({ schema: 1 }, [categoryKey('analiza'), categoryKey('projekty')], { kind: 'costs', costs: { head: 3 } })
+    const { step, raw } = apply({ schema: 1 }, [categoryKey('analiza'), categoryKey('projekty')], { kind: 'costs', costs: { head: 9 } })
     expect(step.changes).toHaveLength(0)
     expect(step.same).toBe(2)
     expect(step.patch).toBeNull()
@@ -94,10 +94,10 @@ describe('Koszt… (D609)', () => {
 
   it('wariant bez własnego kosztu dostaje własny (z kosztu podkategorii, zmieniona pula – nowa)', () => {
     const { step, raw } = apply({ schema: 1 }, [variantKey('sprawy', 'przy-komputerze'), variantKey('nauka', 'sluchanie')], { kind: 'costs', costs: { senses: 4 } })
-    expect(step.changes.map((c) => c.before)).toEqual([null, { head: 2, emotions: 0, senses: 0, body: 0 }])
+    expect(step.changes.map((c) => c.before)).toEqual([null, { head: 6, emotions: 0, senses: 0, body: 0 }])
     const s = on(raw, TOMORROW)
-    expect(s.categories.sprawy!.variants.find((v) => v.id === 'przy-komputerze')!.costs).toEqual({ head: 1, emotions: 1, senses: 4, body: 1 })
-    expect(costsOf(s.categories.nauka!, 'sluchanie')).toEqual({ head: 2, emotions: 0, senses: 4, body: 0 })
+    expect(s.categories.sprawy!.variants.find((v) => v.id === 'przy-komputerze')!.costs).toEqual({ head: 3, emotions: 3, senses: 4, body: 3 })
+    expect(costsOf(s.categories.nauka!, 'sluchanie')).toEqual({ head: 6, emotions: 0, senses: 4, body: 0 })
     // The rest of the lists stays as it was (name, place).
     expect(s.categories.nauka!.variants[0]!.place).toBe('passive')
     expect(treeLineText('costs', step.changes, step.skipped)).toBe('Zmieniono 2 warianty')
@@ -106,8 +106,8 @@ describe('Koszt… (D609)', () => {
   it('✓ / „—”: wspólna wartość puli albo null (różne); koszt wariantu bez własnego – podkategorii', () => {
     const s = on({ schema: 1 }, TOMORROW)
     const list = [categoryKey('analiza'), categoryKey('journaling'), categoryKey('projekty')].map((k) => treeValues(s, treeItemOf(k)!)!.costs)
-    expect(commonPools(list)).toEqual({ head: 3, emotions: null, senses: 1, body: 0 })
-    expect(treeValues(s, treeItemOf(variantKey('sprawy', 'przy-komputerze'))!)).toEqual({ costs: { head: 1, emotions: 1, senses: 1, body: 1 }, place: 'computer' })
+    expect(commonPools(list)).toEqual({ head: 9, emotions: null, senses: 3, body: 0 })
+    expect(treeValues(s, treeItemOf(variantKey('sprawy', 'przy-komputerze'))!)).toEqual({ costs: { head: 3, emotions: 3, senses: 3, body: 3 }, place: 'computer' })
     expect(commonPools([])).toEqual({ head: null, emotions: null, senses: null, body: null })
   })
 })
@@ -209,7 +209,7 @@ describe('runda 1 przeglądu (T2704–T2706)', () => {
     expect(step.patch).toEqual({ categories: { analiza: { costs: { body: 2 } } } })
     // „Od dziś” in the row afterwards: the head 5 from today's instant.
     const today = written(raw, { categories: { analiza: { costs: { head: 5 } } } }, { from: TODAY, at: Date.parse('2026-11-24T12:00:00Z') })
-    expect(on(today, TOMORROW).categories.analiza!.costs).toEqual({ head: 5, emotions: 1, senses: 1, body: 2 })
+    expect(on(today, TOMORROW).categories.analiza!.costs).toEqual({ head: 5, emotions: 3, senses: 3, body: 2 })
   })
 
   it('„Cofnij” cofa tylko ruszone pule, póki one stoją jak po zmianie (inna pula zmieniona od tego czasu – bez znaczenia)', () => {
@@ -221,7 +221,7 @@ describe('runda 1 przeglądu (T2704–T2706)', () => {
     expect(u.kept).toEqual([])
     expect(u.patch).toMatchObject({ categories: { analiza: { costs: { body: 0 } } } })
     const back = written(u.raw, u.patch)
-    expect(on(back, TOMORROW).categories.analiza!.costs).toEqual({ head: 9, emotions: 1, senses: 1, body: 0 })
+    expect(on(back, TOMORROW).categories.analiza!.costs).toEqual({ head: 9, emotions: 3, senses: 3, body: 0 })
     expect(costsOf(on(back, TOMORROW).categories.nauka!, 'sluchanie')).toEqual({ head: 7, emotions: 0, senses: 0, body: 0 })
     // The pool touched changed since: it stays.
     const changed = written(raw, { categories: { analiza: { costs: { body: 4 } } } })

@@ -87,7 +87,7 @@ describe('„Przelicz koszty ×2” na folderze danych (D566, D567)', () => {
     expect(edits).toHaveLength(1)
     expect(edits[0]!.map((e) => e.rel).sort()).toEqual([paths.day(future), paths.record('routine', 'r1'), paths.record('template', 't1'), paths.settings].sort())
     const ch = lastChange()
-    expect([ch.from, ch.at, ch.patch.categories?.analiza?.costs]).toEqual([tomorrow, null, c(6, 2, 2, 0)])
+    expect([ch.from, ch.at, ch.patch.categories?.analiza?.costs]).toEqual([tomorrow, null, c(18, 6, 6, 0)])
     expect(read(paths.record('routine', 'r1'))).toMatchObject({ costs: c(4, 2, 0, 0), extra: 'zostaje' })
     // 60 × 2 would be 120: clipped to the range of a cost, 100 (D568).
     expect(dayCosts(future, 'fut')).toEqual(c(100, 0, 0, 0))
@@ -99,7 +99,7 @@ describe('„Przelicz koszty ×2” na folderze danych (D566, D567)', () => {
     expect(typeof (await done!.undo!())).toBe('symbol')
     expect(edits).toHaveLength(2)
     const back = lastChange()
-    expect([back.from, back.at, back.patch.categories?.analiza?.costs]).toEqual([tomorrow, null, c(3, 1, 1, 0)])
+    expect([back.from, back.at, back.patch.categories?.analiza?.costs]).toEqual([tomorrow, null, c(9, 3, 3, 0)])
     expect(read(paths.record('routine', 'r1'))).toMatchObject({ costs: c(2, 1, 0, 0), extra: 'zostaje' })
     expect(dayCosts(future, 'fut')).toEqual(c(60, 0, 0, 0))
     expect(tplCosts(tomorrow)).toEqual(c(1, 1, 0, 0))

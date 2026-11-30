@@ -231,7 +231,8 @@ describe('fillDayGaps – bufory dekompresji (N7)', () => {
   function bufferDay(plan: PlanBlock[]) {
     const date = '2026-10-31'
     const s = new Scenario({ date, dayType: 'weekend', plan })
-    const changes: SettingsChange[] = [{ id: 'c1', from: date, at: null, made: 1, patch: { decompress: { on: true }, transitionBufferMin: 0 } }]
+    // The threshold 4: „Analiza” (9 · 3 · 3) heavy, „Inne” (3 · 3 · 3 – the starting costs of the whole block, D697 p. 3) light, as before them.
+    const changes: SettingsChange[] = [{ id: 'c1', from: date, at: null, made: 1, patch: { decompress: { on: true, minCost: 4 }, transitionBufferMin: 0 } }]
     const inputs: PlanInputs = { changes, templates: [], lectures: [], series: [], routines: [] }
     const fileOf = (blocks: PlanBlock[]): DayFile => ({ ...dayFileFrom({}, date), dayType: 'weekend', blocks })
     const dayWith = (blocks: PlanBlock[]) => {

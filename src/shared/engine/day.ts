@@ -14,7 +14,7 @@ import { compareEvents, eventAt, isKnown, type AnyEvent, type DaySnapshot, type 
 import type { PlanBlock } from '../model/plan'
 import { NO_ROUTINE_COSTS, type RoutineCosts } from '../model/routines'
 import { placeOf } from '../model/categories'
-import { settingsOn, type DayTypeParams, type RulesSettings, type SettingsChange } from '../model/settings'
+import { HOURLY_SETTINGS, settingsOn, type DayTypeParams, type RulesSettings, type SettingsChange } from '../model/settings'
 import { worseBoundary, worseFloorOf, type WorsePeriod } from '../model/worseDay'
 import { placeLogical } from '../time/day'
 import { addDays, weekday } from '../time/zone'
@@ -618,7 +618,7 @@ export function computeDay(ctx: DayContext): DayState {
   const cap = g.length + SPILL_MIN
   const events = [...ctx.events].sort(compareEvents)
   // A change of the day's settings written without the body (≤ 1.26, T1532): the body of your settings at its instant, else of the day's.
-  const facts = foldFacts(g, events, (at) => (ctx.changes ? settingsOn(ctx.changes, ctx.date, at) : ctx.snapshot.settings))
+  const facts = foldFacts(g, events, (at) => (ctx.changes ? settingsOn(ctx.changes, ctx.date, at, HOURLY_SETTINGS) : ctx.snapshot.settings))
   const now = Math.max(0, Math.min(cap, idxOf(g, ctx.now)))
   const snapshot = ctx.snapshot
   const settingsAt = (k: number) => settingsAtMinute(snapshot, facts, k)

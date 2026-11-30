@@ -4,7 +4,7 @@
  * day, spec „Model dnia”). The settings of a date are the defaults with every change from that date or earlier laid over
  * them in order. A value outside its range is dropped back to the value before it – the schema refuses only that field.
  */
-import { DEFAULT_CATEGORIES, isStartingVariant, rulesOf, type CategoryRules } from './categories'
+import { DEFAULT_CATEGORIES, HOURLY_CATEGORIES, isStartingVariant, rulesOf, type CategoryRules } from './categories'
 import { isIsoDate } from '../time/zone'
 
 export type DayTypeId = 'zwykly' | 'weekend' | 'zjazd-stacjonarny' | 'zjazd-zdalny' | 'regeneracyjny' | 'wolne'
@@ -198,6 +198,12 @@ export const DEFAULT_SETTINGS: RulesSettings = {
   worseDay: { propose: false, earlierMin: 60 },
   signalEffects: { glassesSenses: 10, rockingAll: 5, questionsEmotions: 10 }
 }
+
+/**
+ * The starting settings with the starting costs of 1.39 – an hour (`HOURLY_CATEGORIES`, D697 p. 3): what a snapshot of an older version takes for
+ * what it lacks (a cost without the body – T1532 – read on your dated settings laid over these), so a day gone by counts as it did.
+ */
+export const HOURLY_SETTINGS: RulesSettings = { ...DEFAULT_SETTINGS, categories: Object.fromEntries(HOURLY_CATEGORIES.map((c) => [c.id, rulesOf(c)])) }
 
 /** The ranges of the schema (spec „Macierz ustawień”); the fields of editing use the same limits. */
 export const RANGES = {
@@ -557,10 +563,11 @@ const order = changeOrder
 
 /**
  * The settings in force on `date` – at its start, or at `at` within it (the „od dziś” changes of that day up to `at`
- * included). Each change is checked as it is laid on: a wrong value keeps the one before it.
+ * included). Each change is checked as it is laid on: a wrong value keeps the one before it. `base` – what the changes are laid on (the
+ * bodies of an older version's snapshot: `HOURLY_SETTINGS`, D697 p. 3).
  */
-export function settingsOn(changes: readonly SettingsChange[], date: string, at: number | null = null): RulesSettings {
-  let s = DEFAULT_SETTINGS
+export function settingsOn(changes: readonly SettingsChange[], date: string, at: number | null = null, base: RulesSettings = DEFAULT_SETTINGS): RulesSettings {
+  let s = base
   for (const ch of [...changes].sort(order)) {
     if (ch.from > date) break
     if (ch.from === date && ch.at != null && (at == null || ch.at > at)) continue
