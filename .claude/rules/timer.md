@@ -95,13 +95,13 @@ paths:
   `planned.durationMin` z prognozy, `planned.decompress`; id z końca źródła – „Cofnij” nie wraca); koniec po długości (`decompress`, `fin`) –
   bez `firstUse`, nieobecności i pytań („Dalej?” go nie ma – miejsce „away”); „Dalej” na źródle startuje go (`nextBlock`, długość z prognozy),
   „Dalej” na nim kończy wcześniej. Pasek: `soundOk` false (bez dźwięku 5 i 0), bez linii kotwicy „Zacznij · Zaparkuj”, `autoText`.
-- Regeneracja przy komputerze (D667, T3200–T3204): `regenAtDesk` (`timer.ts`: regeneracja elastyczna, nie bufor, miejsce `computer` – nie
-  `passive`) z przodu kończy się w chwili `regenEndAt` = max(`endsAtOf` – zero odliczania z sekundami, T3209 – i początek otwartego przebiegu,
-  T3212) regułą `REGEN_PLAN_RULE` `regenPlan` (`done: true`, `fin`; id z bloku i minuty `plannedEnd` – `regenEndId`, T3210: stałe, póki ta minuta
-  stoi, np. korekta startu w jej obrębie) – w pętli biegnących po `deskChain` (ciąg wygrywa), nie przy `hold`; `nextQuestions(state, t, events)` i
-  `nextDeadline(state, now, events)` nie pytają „Dalej?”, póki ten koniec nie jest cofnięty. Tylko po „Cofnij” końca `regenPlan` tego bloku
-  (`regenTakenBack`, `facts.undone`) koniec wymaga `plannedEnd` po ostatniej reakcji (`lastAnswerAt`: start, wznowienie, „Przedłuż”, „Potwierdź”;
-  `regenEndsByPlan`, T3212) – inaczej „Dalej?”, próg bezczynności jak dotąd; „Przedłuż” na czas – nowy koniec, nowy id. „Cofnij” – `regenPlanUndoable`
+- Regeneracja przy komputerze (D667, D686, T3200–T3204, T3209–T3210, T3213–T3214): `regenAtDesk` (`timer.ts`: regeneracja elastyczna, nie bufor,
+  miejsce `computer` – nie `passive`) z przodu kończy się w chwili `endsAtOf` (zero odliczania z sekundami, T3209) regułą `REGEN_PLAN_RULE` `regenPlan`
+  (`done: true`, `fin`; id z bloku i minuty `plannedEnd` – `regenEndId`) – w pętli biegnących po `deskChain` (ciąg wygrywa), nie przy `hold`. Warunek
+  `regenEndsByPlan` (ten sam w pętli, `nextQuestions(state, t, events)` i `nextDeadline(state, now, events)` – `folder.ts` podaje zdarzenia dnia):
+  żaden koniec `regenPlan` bloku nie był cofnięty (`regenTakenBack`, `facts.undone` – po „Cofnij” blok już nigdy sam, także po „Przedłuż”, korekcie,
+  pauzach) i `endsAtOf` > początek otwartego przebiegu w ms (`openRunStart`: chwila zdarzenia, gdy w minucie przebiegu, inaczej minuta – wznowienie
+  bez pełnej minuty do przebiegnięcia, np. pauza w ostatnich ~30 s, daje zero w chwili kliknięcia). Inaczej „Dalej?”, próg bezczynności jak dotąd. „Cofnij” – `regenPlanUndoable`
   (odmowa `REGEN_PLAN_GONE` po przebiegu innego bloku z przodu, prośbie, „Odcinam się” od końca); `autoText` „Skończono: <nazwa>”. `RULES_VERSION` 25.
 - Grupa równoległa (D476, D493, D494, D499, T1190–T1199): `block.start.group` (`BlockFact.group`) – start grupy
   `groupStarts` (`groupOf` z `parallel.ts`, 1.23-A), z przodu `groupFront` (to samo w `energy.ts`), `front` (pasek „+K w
