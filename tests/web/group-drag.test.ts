@@ -26,7 +26,7 @@ import { DayGrid } from '@renderer/features/week/DayGrid'
 import { WEEK_PPM } from '@renderer/features/week/weekLayout'
 import { installEscape } from '@renderer/lib/escape'
 import { inTurn, useData } from '@renderer/store/data'
-import { clearGroupLine, undoGroupLine, useGroupLine } from '@renderer/store/groupLine'
+import { actGroupLine, clearGroupLine, undoGroupLine, useGroupLine } from '@renderer/store/groupLine'
 import { resetUndoStack, useUndoStack } from '@renderer/lib/undoStack'
 import { undoLast, undoSettled } from '@renderer/store/undo'
 import { useUi } from '@renderer/store/ui'
@@ -102,22 +102,22 @@ function stub(start: Record<string, RawRecord | null>, o: { events?: Record<stri
 const lineOf = (view: 'today' | 'week' | 'template') => useGroupLine.getState().lines[view]?.text
 
 describe('zapis przeciągnięcia grupy („Tydzień”): jedna zmiana wszystkich dni, jedno „Cofnij”', () => {
-  it('bloki poniedziałku 11:00 i 11:30 na środę o godzinę później: 12:00 i 12:30, kolejny środy rozsunięty; „Cofnij” – oba dni jak przed', async () => {
+  it('bloki poniedziałku 11:00 i 11:30 na środę o godzinę później: 12:00 i 12:30, kolejny środy stoi (D708 – „Nakłada się… · Rozsuń”); „Cofnij” – oba dni jak przed', async () => {
     const mon = [flex('x', '11:00', 30), flex('y', '11:30', 30)]
     const wed = [flex('w', '12:15', 30)]
     const s = stub({ [MON]: fileOf(MON, mon), [WED]: fileOf(WED, wed) })
     const r = await dragDayGroup({ view: 'week', keys: [{ date: MON, id: 'x' }, { date: MON, id: 'y' }], delta: { days: 2, minutes: 60 }, copy: false })
-    expect(r).toMatchObject({ status: 'saved', moved: 2, stayed: [], pushed: 1 })
-    // ONE edit: Wednesday brings the blocks (the owner), Monday lets them go after it, then Wednesday's pushed start.
+    expect(r).toMatchObject({ status: 'saved', moved: 2, stayed: [], pushed: 0 })
+    // ONE edit: Wednesday brings the blocks (the owner), Monday lets them go after it (before 1.42 – then Wednesday's pushed start).
     expect(s.sent).toHaveLength(1)
     expect(s.sent[0]!.map((e) => [dateOf(e.rel), e.after])).toEqual([
       [WED, undefined],
-      [MON, [0]],
-      [WED, [0]]
+      [MON, [0]]
     ])
-    expect(startsOf(s.files[WED], WED)).toEqual({ w: lm('13:00'), x: lm('12:00'), y: lm('12:30') })
+    expect(startsOf(s.files[WED], WED)).toEqual({ w: lm('12:15'), x: lm('12:00'), y: lm('12:30') })
     expect(dayFileFrom(s.files[MON]!, MON).movedTo).toEqual({ x: WED, y: WED })
-    expect(lineOf('week')).toBe('Przeniesiono 2 bloki')
+    expect(lineOf('week')).toBe('Przeniesiono 2 bloki · Nakłada się na 1 blok')
+    expect(useGroupLine.getState().lines.week?.act?.label).toBe('Rozsuń')
     await act(() => undoGroupLine('week'))
     expect(startsOf(s.files[MON], MON)).toEqual({ x: lm('11:00'), y: lm('11:30') })
     expect(startsOf(s.files[WED], WED)).toEqual({ w: lm('12:15') })
@@ -245,12 +245,20 @@ describe('zapis przeciągnięcia grupy („Tydzień”): jedna zmiana wszystkich
     const tue = [flex('a', '11:00', 30), flex('b', '11:30', 30), flex('c', '12:00', 30)]
     const s = stub({ [TUE]: fileOf(TUE, tue) })
     await dragDayGroup({ view: 'week', keys: [{ date: TUE, id: 'a' }, { date: TUE, id: 'b' }], delta: { days: 0, minutes: 30 }, copy: false })
+    // D708: c stays under b (12:00); „Rozsuń” puts it behind – its own entry.
+    expect(startsOf(s.files[TUE], TUE)).toEqual({ a: lm('11:30'), b: lm('12:00'), c: lm('12:00') })
+    await act(() => actGroupLine('week'))
     expect(startsOf(s.files[TUE], TUE)).toEqual({ a: lm('11:30'), b: lm('12:00'), c: lm('12:30') })
-    // „c” (pushed apart by the drag) moved by hand since: it stays, „a” and „b” go back.
-    const file = s.files[TUE]!
-    s.files[TUE] = { ...file, blocks: (file.blocks as RawRecord[]).map((b) => (b.id === 'c' ? { ...b, startMin: lm('13:00') } : b)) }
+    // „Cofnij” of „Rozsuń” – c back under b.
     await act(() => undoGroupLine('week'))
-    expect(startsOf(s.files[TUE], TUE)).toEqual({ a: lm('11:00'), b: lm('11:30'), c: lm('13:00') })
+    expect(startsOf(s.files[TUE], TUE)).toEqual({ a: lm('11:30'), b: lm('12:00'), c: lm('12:00') })
+    // A drag again from the start; „b” moved by hand since: it stays, „a” goes back (c – never touched by the drag).
+    s.files[TUE] = fileOf(TUE, tue)
+    await dragDayGroup({ view: 'week', keys: [{ date: TUE, id: 'a' }, { date: TUE, id: 'b' }], delta: { days: 0, minutes: 30 }, copy: false })
+    const file = s.files[TUE]!
+    s.files[TUE] = { ...file, blocks: (file.blocks as RawRecord[]).map((b) => (b.id === 'b' ? { ...b, startMin: lm('13:00') } : b)) }
+    await act(() => undoGroupLine('week'))
+    expect(startsOf(s.files[TUE], TUE)).toEqual({ a: lm('11:00'), b: lm('13:00'), c: lm('12:00') })
     expect(useUi.getState().toasts.map((t) => t.text)).toContain('1 blok zmieniony od tego czasu – został')
   })
 
@@ -607,8 +615,9 @@ describe('gest w „Tygodniu”: miejsca wszystkich zaznaczonych, zapis i „Cof
     pointer(x(), 'pointerdown', colLeft(0) + 20, COL_TOP + (660 - 360) * WEEK_PPM + 8)
     pointer(window, 'pointermove', colLeft(2) + 20, COL_TOP + (720 - 360) * WEEK_PPM + 8)
     pointer(window, 'pointerup', colLeft(2) + 20, COL_TOP + (720 - 360) * WEEK_PPM + 8, { buttons: 0 })
-    await act(async () => void (await vi.waitFor(() => expect(lineOf('week')).toBe('Przeniesiono 2 bloki'))))
-    expect(startsOf(s.files[WED], WED)).toEqual({ w: lm('13:00'), x: lm('12:00'), y: lm('12:30') })
+    // D708: Wednesday's block stays under them – said, „Rozsuń” on a click.
+    await act(async () => void (await vi.waitFor(() => expect(lineOf('week')).toBe('Przeniesiono 2 bloki · Nakłada się na 1 blok'))))
+    expect(startsOf(s.files[WED], WED)).toEqual({ w: lm('12:15'), x: lm('12:00'), y: lm('12:30') })
     expect(s.sent).toHaveLength(1)
     await act(() => undoGroupLine('week'))
     expect(startsOf(s.files[MON], MON)).toEqual({ x: lm('11:00'), y: lm('11:30') })

@@ -40,6 +40,7 @@ paths:
   innego bloku, ostatnim kroku, bloku stałym o planowanym końcu (`plan`, `fixedNoReaction`) i dojeździe według planu (`awayPlan`); nowy
   koniec z kliknięcia albo reguły „według planu” musi je ustawić. Fakty: `BlockFact.finished` (`finishedEnd` – bez `fin` zgodność ze
   starymi logami po `done` i regule); oś czyta tylko je. `RULES_VERSION` bez zmian.
+- D701: start stałego według planu nie pauzuje elastycznego z przodu – `block.fg` w tło, koniec sam o planowanym końcu (`fixedBeside`); reguły `sztywna-os.md`.
 - „Cofnij” = `undo` z celem; fakty (`foldFacts`) pomijają cofnięte zdarzenia. Cofnięty identyfikator nie wraca –
   reguła, która ma zadziałać ponownie, musi dać inny `at` (np. nowy planowany koniec po „Przedłuż”).
 - Pytanie ma id `reguła:dzień:blok:próg`; zobaczone = `question.seen` (pierwsze w logu); dzień pytania z jego id.

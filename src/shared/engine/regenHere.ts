@@ -170,7 +170,11 @@ function tryDescent(
   // The one count of the day again (and of its energy) for this descent.
   const day = computeDay(counted)
   const placed = day.forecast.find((p) => p.block.id === block.id)
-  if (!placed || placed.bg || placed.from !== start) return { value: null, counted: true }
+  // D708: the rigid axis keeps it at its hour – on a block that stays there (a fixed one – D340, a protected or running one, one the push could not
+  // move) it would only lie beside it: no place for it.
+  const end = start + REGEN_HERE_MIN
+  const onOther = day.forecast.some((p) => p.block.id !== block.id && !p.bg && p.from < end && p.to > start)
+  if (!placed || placed.bg || placed.from !== start || onOther) return { value: null, counted: true }
   const was = energy.forecast!
   const now = computeEnergy(counted, day, { moduleOn: energy.enabled, calibration: !energy.variants }).forecast
   if (!now) return { value: null, counted: true }

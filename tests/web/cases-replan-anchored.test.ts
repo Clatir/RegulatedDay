@@ -12,6 +12,7 @@ import { blockFactsOf, caseBlock, caseItems, casePlan, morningPlan } from '@shar
 import { marketDay } from '@shared/calendar/holidays'
 import { dayContextOf, type PlanInputs } from '@shared/engine/context'
 import { dayPlan } from '@shared/engine/createDay'
+import { decompressBlockId } from '@shared/engine/decompress'
 import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
 import { withoutBlocks } from '@shared/engine/gapSlots'
@@ -286,8 +287,8 @@ describe('przegląd r2 (T3145, T3146, T3148, T3149): jeden plan – bez buforów
   it('bufory dekompresji włączone: podgląd (`after`) i plik (`casePlan` z prawdziwym `dayPlan`) dają „B” ten sam start – z planu bez buforów (T3145)', () => {
     const blocksOf = [meeting, own('old', '11:30', 30, { task: 't1' }), own('B', null, 45, { after: 'old' })]
     const { model, at } = modelOf(SAT, blocksOf, true, { id: 'B', at: '12:20' }, '12:30')
-    // The buffers are laid (the plan of the axis is not the file's).
-    expect(model.ctx.basePlan).toBeDefined()
+    // D708 p. 5: no buffer lays itself – the plan of the axis is the file's (before 1.42 the buffers were laid over it).
+    expect(model.ctx.basePlan).toBeUndefined()
     const preview = byId(planningOf(model, SAT, requestFrom(satTask())!, lm('15:00')).after).B
     const p = casePlan({
       record: satTask() as RawRecord,
@@ -386,7 +387,9 @@ describe('przegląd r3 (T3140, T3145, T3148): podgląd jak zapis, „Rozłóż w
   it('zaczęty bufor dekompresji starego bloku sprawy – schodzi z nim w podglądzie, jak w zapisie (bufor ułożony od nowa bez starego) (T3140)', () => {
     const SAT = '2026-10-31'
     const old: PlanBlock = { ...own('old', '10:00', 90, { task: 't1' }), costs: { head: 0, emotions: 4, senses: 0, body: 0 } }
-    const file = dayFileFrom({ schema: 1, date: SAT, dayType: 'weekend', blocks: [{ ...old }] }, SAT)
+    // D708 p. 5: the buffer is in the day once put in („Wstaw” – written in the day's file, yours).
+    const put = { ...block({ id: decompressBlockId(SAT, 'old'), cat: 'regeneracja', after: 'old', min: 15, origin: 'decompress' as PlanBlock['origin'] }), sourceId: 'old', name: 'Dekompresja' }
+    const file = dayFileFrom({ schema: 1, date: SAT, dayType: 'weekend', blocks: [{ ...old }, { ...put }] }, SAT)
     const inputs: PlanInputs = { changes: [{ id: 'c1', from: '2026-10-01', at: null, made: 1, patch: { decompress: { on: true } } }], templates: [], lectures: [], series: [], routines: [] }
     const probe = dayContextOf(inputs, { date: SAT, events: [], dayFile: file, nextFile: null }, marketDay, placeLogical(SAT, lm('11:00')))
     const buffer = probe.plan.find((b) => b.origin === 'decompress')!

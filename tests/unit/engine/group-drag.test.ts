@@ -11,7 +11,7 @@ import { computeDay } from '@shared/engine/day'
 import { idxOfLogical } from '@shared/engine/grid'
 import { dayPlan } from '@shared/engine/createDay'
 import { draggedDays, dragPreview, judgeDrag, type DragKey } from '@shared/engine/groupDrag'
-import type { GroupDay } from '@shared/engine/groupEdit'
+import { pushedPlan, type GroupDay } from '@shared/engine/groupEdit'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { block, lm, Scenario } from './dsl'
 
@@ -33,7 +33,7 @@ const keys = (date: string, ...ids: string[]): DragKey[] => ids.map((id) => ({ d
 const whyOf = (j: { stayed: Array<{ id: string; why: string }> }) => Object.fromEntries(j.stayed.map((s) => [s.id, s.why]))
 
 describe('D531 – przykład specyfikacji: bloki poniedziałku 9:00 i 10:00 przeciągnięte na środę 10:00', () => {
-  it('środa 10:00 i 11:00, kolejne bloki środy rozsunięte; oba dni jedną zmianą – środa najpierw (T952)', () => {
+  it('środa 10:00 i 11:00, bloki środy zostają (D708 – „Rozsuń” na kliknięcie); oba dni jedną zmianą – środa najpierw (T952)', () => {
     const mon = [flex('x', '09:00', 60), flex('y', '10:00', 60), flex('m', '13:00', 30)]
     const wed = [flex('w1', '10:30', 60), flex('w2', '11:30', 30), flex('w3', '15:00', 30)]
     const days = new Map([
@@ -54,14 +54,19 @@ describe('D531 – przykład specyfikacji: bloki poniedziałku 9:00 i 10:00 prze
     const d = draggedDays({ days, raws }, j, BEFORE)
     expect(d.moved).toEqual(['x', 'y'])
     const after = new Map(d.days.map((x) => [x.date, x]))
-    expect(startsOf(after.get(WED)!.after, WED)).toEqual({ w1: lm('12:00'), w2: lm('13:00'), w3: lm('15:00'), x: lm('10:00'), y: lm('11:00') })
+    // D708 p. 2: Wednesday's blocks stay (before 1.42: w1 12:00, w2 13:00); „Rozsuń” – the push of before.
+    expect(startsOf(after.get(WED)!.after, WED)).toEqual({ w1: lm('10:30'), w2: lm('11:30'), w3: lm('15:00'), x: lm('10:00'), y: lm('11:00') })
+    expect(after.get(WED)!.overlap).toEqual({ blocks: ['w1', 'w2'], fixedAt: null })
+    expect(after.get(WED)!.spread?.map((p) => [p.id, p.startMin])).toEqual([
+      ['w1', lm('12:00')],
+      ['w2', lm('13:00')]
+    ])
     expect(dayFileFrom(after.get(MON)!.after, MON).blocks.map((b) => b.id)).toEqual(['m'])
     expect(dayFileFrom(after.get(MON)!.after, MON).movedTo).toEqual({ x: WED, y: WED })
-    // The target that takes the blocks is the owner; Monday lets them go after it, then Wednesday's pushed starts.
+    // The target that takes the blocks is the owner; Monday lets them go after it (nothing pushed – D708).
     expect(d.stages.map((s) => [s.date, s.owner])).toEqual([
       [WED, true],
-      [MON, false],
-      [WED, false]
+      [MON, false]
     ])
     expect(d.links).toEqual([[MON, WED]])
   })
@@ -141,7 +146,8 @@ describe('D531 – kilka dni naraz, jedna zmiana', () => {
     const after = new Map(d.days.map((x) => [x.date, startsOf(x.after, x.date)]))
     expect(after.get(MON)).toEqual({})
     expect(after.get(TUE)).toEqual({ a: lm('10:00'), t: lm('11:30') })
-    expect(after.get(WED)).toEqual({ b: lm('10:00'), w: lm('11:00') })
+    // D708: w stays under b (before 1.42: 11:00).
+    expect(after.get(WED)).toEqual({ b: lm('10:00'), w: lm('10:30') })
     // The owners (the halves that bring) first – no block ever on neither day.
     expect(d.stages.slice(0, 2).map((s) => [s.date, s.owner])).toEqual([
       [TUE, true],
@@ -213,7 +219,8 @@ describe('D531 – podgląd: każdy na swoim nowym miejscu, to samo, co zapis', 
     const day = dayOf(scenario(tue, TUE), '08:00')
     const p = dragPreview(day, ['a', 'b'], 30, MON, { axis: 'plan' })!
     expect(Object.fromEntries([...p.moved].map(([id, s]) => [id, s.startMin]))).toEqual({ a: lm('10:30'), b: lm('11:30') })
-    expect(Object.fromEntries([...p.pushed].map(([id, s]) => [id, s.startMin]))).toEqual({ c: lm('12:00') })
+    // D708: nothing pushed while dragging – c stays (before 1.42: at 12:00).
+    expect(Object.fromEntries([...p.pushed].map(([id, s]) => [id, s.startMin]))).toEqual({})
     expect(p.copies.size).toBe(0)
     const c = dragPreview(day, ['a', 'b'], 120, MON, { axis: 'plan', copy: true })!
     expect(Object.fromEntries([...c.copies].map(([id, s]) => [id, s.startMin]))).toEqual({ a: lm('12:00'), b: lm('13:00') })
@@ -265,16 +272,20 @@ describe('D367 – zawsze: zapisany start = pokazany start (ustalone ziarno)', (
         const starts = startsOf(day.after, to)
         for (const m of j.take) expect(starts[m.id], `${seed} ${delta.days}: ${m.id}`).toBe(mon.find((b) => b.id === m.id)!.startMin! + delta.minutes)
         const there = days.get(to)!
-        const shown = computeDay({ ...there.ctx, plan: dayPlan(there.ctx.snapshot, dayFileFrom(day.after, to)) })
-        for (const p of day.pushed) expect(shown.forecast.find((x) => x.block.id === p.id)!.from, `${seed} ${delta.days}: ${p.id}`).toBe(idxOfLogical(shown.grid, p.startMin))
-        // Every flexible block of the target shown later than before is written (none left at a place the forecast does not show).
+        // D708: the move pushes nothing; „Rozsuń” (`spread`) writes each block where the day then shows it.
+        expect(day.pushed).toEqual([])
+        const spread = day.spread ?? []
+        const shown = computeDay({ ...there.ctx, plan: pushedPlan(dayPlan(there.ctx.snapshot, dayFileFrom(day.after, to)), spread) })
+        for (const p of spread) expect(shown.forecast.find((x) => x.block.id === p.id)!.from, `${seed} ${delta.days}: ${p.id}`).toBe(idxOfLogical(shown.grid, p.startMin))
+        // Nothing of the target not moved is shown later than before.
         const taken = new Set(j.take.map((m) => m.id))
+        const still = computeDay({ ...there.ctx, plan: dayPlan(there.ctx.snapshot, dayFileFrom(day.after, to)) })
         for (const b of delta.days ? tue : mon.filter((x) => !taken.has(x.id))) {
           const was = there.state.forecast.find((x) => x.block.id === b.id)
-          const now = shown.forecast.find((x) => x.block.id === b.id)
-          if (was && now && now.from > was.from) expect(day.pushed.some((p) => p.id === b.id), `${seed} ${delta.days}: ${b.id} pokazany później, niezapisany`).toBe(true)
+          const now = still.forecast.find((x) => x.block.id === b.id)
+          if (was && now) expect(now.from, `${seed} ${delta.days}: ${b.id} przesunięty sam`).toBe(was.from)
         }
-        pushed += day.pushed.length
+        pushed += spread.length
       }
     }
     expect(pushed).toBeGreaterThan(40)

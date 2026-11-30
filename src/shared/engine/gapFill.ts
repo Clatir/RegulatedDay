@@ -173,11 +173,14 @@ export function planWithPut(ctx: DayContext, more: readonly PlanBlock[], laying?
   return laying ? replanned(ctx, [...(ctx.basePlan ?? ctx.plan), ...more], laying.changes, laying.file) : [...ctx.plan, ...more]
 }
 
-/** The forecast the gaps are looked for in (`shownWholeForecaster`) of a plan of the day – its foreground and background placed. */
+/**
+ * The forecast the gaps are looked for in (`shownWholeForecaster`, by the push apart's chain – „Rozłóż w luki” lays as before the rigid axis,
+ * D708 p. 4) of a plan of the day – its foreground and background placed.
+ */
 function shownOfPlan(ctx: DayContext, state: DayState): (plan: readonly PlanBlock[]) => Forecast {
   const g = state.grid
   const typeAt = (k: number) => settingsAtMinute(ctx.snapshot, state.facts, k).dayType
-  const forecastOf = shownWholeForecaster(ctx, state)
+  const forecastOf = shownWholeForecaster(ctx, state, true)
   return (plan) => forecastOf(blockInfos(g, plan, state.facts, ctx.snapshot.settings, routineCostsIn(ctx), typeAt))
 }
 
@@ -207,7 +210,7 @@ export function fillDayGaps(ctx: DayContext, state: DayState, cases: readonly Ga
   const lm = (idx: number) => logicalMinuteOf(g.date, atOf(g, idx))
   const typeAt = (k: number) => settingsAtMinute(ctx.snapshot, state.facts, k).dayType
   const infosOf = (plan: readonly PlanBlock[]) => blockInfos(g, plan, state.facts, ctx.snapshot.settings, routineCostsIn(ctx), typeAt)
-  const forecastOf = shownWholeForecaster(ctx, state)
+  const forecastOf = shownWholeForecaster(ctx, state, true)
   const put: PlanBlock[] = []
   const planWith = (more: readonly PlanBlock[]): readonly PlanBlock[] => planWithPut(ctx, [...put, ...more], laying)
   let plan = planWith([])

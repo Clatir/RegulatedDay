@@ -102,8 +102,11 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * length; time without a block costs nothing, no one-off cost of a switch or a request's contact, no cut of the sum of costs running together. An
  * older version counts a cost an hour (1 = 3 points an hour) – other energy, other descents and rewards: it gives way to this one as the leader.
  * The minutes before the day's first event of 26 (a day gone by – all of it) and a block begun by a start of an older version count as then.
+ * 27 – „Sztywna oś” (D708, D701): a fixed start sends the flexible block in front behind (`block.fg`, rule `fixedStart`) instead of pausing it,
+ * and it ends by itself at its planned end (`fixedBeside`); the forecast keeps every block of its own hour at it (the boundary, the hard end,
+ * the energy from it) – an older version would pause the block and lay the day by its chain: it gives way to this one as the leader.
  */
-export const RULES_VERSION = 26
+export const RULES_VERSION = 27
 
 /**
  * D695, D696: the rules of the whole cost of a block. A day counts its energy by them from the minute of its first event written by them (by the

@@ -293,8 +293,9 @@ function closing(ctx: DayContext, state: DayState, block: string, tryMin: number
   }
   const movable = new Set(chain.filter((p) => !p.running && pushable(p.block, state.facts)).map((p) => p.block.id))
   if (!movable.has(block)) return { out: [], from: null }
-  const before = new Map(state.forecast.map((p) => [p.block.id, p]))
-  const forecastOf = shownForecaster(ctx, state)
+  // D708: counted by the push apart's chain, as before the rigid axis – a block moved earlier never lands on one that stays (it goes behind it).
+  const forecastOf = shownForecaster(ctx, state, true)
+  const before = new Map(forecastOf(state.blocks).map((p) => [p.block.id, p]))
   const count = (starts: ReadonlyMap<string, number>) => new Map(forecastOf(state.blocks.map((b) => (starts.has(b.id) ? { ...b, start: starts.get(b.id)! } : b))).map((p) => [p.block.id, p]))
   const lm = (idx: number) => logicalMinuteOf(g.date, atOf(g, idx))
   // A start the plan can hold: a minute with a number of its own (a 25-hour day's doubled hour – the next one after it).

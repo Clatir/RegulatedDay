@@ -123,20 +123,13 @@ describe('„Wstaw regenerację tutaj” (N3)', () => {
     expect(d.regen).toMatchObject({ pool: 'senses', beforeId: 'w', startMin: lm('20:45'), variantId: 'cisza', before: 17, after: 20 })
   })
 
-  it('T2872: remis startów rozstrzygają id – propozycja liczona z id, które się zapisze; inne id daje inny układ', () => {
-    // A meal planned at 14:00 beside „Analiza” 14:00 (shown after it): the regeneration at 14:00 meets it on the same start.
+  it('T2872 → D708: posiłek o 14:00 obok „Analizy” 14:00 zostaje o swojej godzinie – regeneracja nie staje na nim (żadne id nie rozstrzyga miejsca)', () => {
+    // Before 1.42 the chain ordered the regeneration and the meal on the same start by their ids (T2872); on the rigid axis the meal stays at 14:00.
     const plan = workDay({ extra: [block({ id: 'q', cat: 'posilek', at: '14:00', min: 30 })] })
-    const first = day(plan, { id: '0aaa' })
-    expect(first.regen).toMatchObject({ id: '0aaa', beforeId: 'e', startMin: lm('14:00') })
-    // Written with its own id the day is the one counted: the regeneration at 14:00, the pool as said.
-    const same = written(first, first.regen!)
-    expect(placeIn(same, '0aaa')).toEqual(['14:00', '14:15'])
-    expect(lowestShown(same.energy, 'head')).toBe(first.regen!.after)
-    // The same proposal written with an id after the meal's – the meal goes first, the regeneration is not where it was said.
-    const other = written(first, { ...first.regen!, id: 'zzzz' })
-    expect(placeIn(other, 'zzzz')).not.toEqual(['14:00', '14:15'])
-    // Counted with that id, there is no proposal at all.
-    expect(day(plan, { id: 'zzzz' }).regen).toBeNull()
+    for (const id of ['0aaa', 'zzzz']) {
+      const r = day(plan, { id }).regen
+      expect(r == null || r.startMin !== lm('14:00')).toBe(true)
+    }
   })
 
   it('T2873: start nigdy przed końcem bieżącego kroku 5 min – stały 14:02: o 13:43 regeneracja 13:47, o 13:46 już nie', () => {

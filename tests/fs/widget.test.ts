@@ -647,9 +647,9 @@ describe('widget w procesie głównym', () => {
     expect(w.current().block?.name).toBe('Inne obowiązki')
     expect(w.current().lines.some((l) => l.id.startsWith('shutdown:'))).toBe(false)
     await settle()
-    // The leader in one pass: the fixed block from 10:22 pauses „a” there, the close ends it – „a” to 10:22.
+    // The leader in one pass: the fixed block from 10:22 sends „a” behind there (D701 – before 1.42 a pause), the close ends it – „a” to the close, 10:25.
     const st = await folder.dayState(DAY)
-    expect(st.facts.blocks.get('a')).toMatchObject({ endRule: 'shutdown', endedAt: st.facts.blocks.get('a')!.startedAt! + 22 })
+    expect(st.facts.blocks.get('a')).toMatchObject({ endRule: 'shutdown', endedAt: st.facts.blocks.get('a')!.startedAt! + 25 })
     expect(st.facts.blocks.get('f')!.startedAt).toBe(st.facts.blocks.get('a')!.startedAt! + 22)
   })
 
@@ -1763,7 +1763,8 @@ describe('warianty w pasku (D313)', () => {
         sessions: { londyn: 'no', ny: 'no' },
         blocks: [
           { id: 'a', categoryId: 'inne', startMin: 10 * 60, durationMin: 60, fixed: false, origin: 'user' },
-          { id: 'b', categoryId: 'inne', startMin: 11 * 60, durationMin: 60, fixed: false, origin: 'user' }
+          // D708: „b” after „a” („po bloku”) – it follows the real end of „a” (a block of its own hour would stay at it under the request).
+          { id: 'b', categoryId: 'inne', startMin: null, anchor: 'a', durationMin: 60, fixed: false, origin: 'user' }
         ]
       })
     )
@@ -1990,7 +1991,8 @@ describe('warianty w pasku (D313)', () => {
     expect(movedIds(w)).toEqual(['moved:push', 'moved:variant'])
     expect(w.current().lines[0]).toMatchObject({ text: 'Przesunięto 1 blok', actions: [{ id: 'undo', label: 'Cofnij' }] })
     await w.act('line', 'moved:push|undo', 'bar')
-    expect(await startOfB(folder)).toBe(11 * 60)
+    // „b” follows „a” (no hour of its own, D708 fixture): back to none.
+    expect(await startOfB(folder)).toBeNull()
     expect(await blockB(folder)).toMatchObject({ durationMin: 15, byVariant: true })
     expect(movedIds(w)).toEqual(['moved:variant'])
     await w.act('line', 'moved:variant|undo', 'bar')

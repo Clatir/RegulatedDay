@@ -337,6 +337,18 @@ export const GROUP_FRONT_RULE = 'groupFront'
 export const GROUP_START_RULE = 'groupStart'
 /** The end of a block of a parallel group behind at its planned end (D499), done – on its own row with „Cofnij”. */
 export const GROUP_PLAN_RULE = 'groupPlan'
+/** D701: the end of a flexible block a fixed start sent behind – at its planned end, done. */
+export const FIXED_BESIDE_RULE = 'fixedBeside'
+
+/**
+ * D701: block `id` runs behind since a fixed start sent it there (the rule `fixedStart`'s `block.fg`, its run behind begun at that instant and still
+ * open) – beside the fixed block to its own end.
+ */
+export function besideFixed(state: DayState, id: string): boolean {
+  const run = state.facts.blocks.get(id)?.runs.at(-1)
+  if (!run || !run.bg || run.to !== OPEN) return false
+  return state.facts.autos.some((a) => a.rule === 'fixedStart' && a.k === 'block.fg' && a.block === id && a.at === run.from)
+}
 
 /** The end of a commute begun by itself at its planned end (D486): „według planu”, on its own row with „Cofnij”. */
 export const AWAY_PLAN_RULE = 'awayPlan'
@@ -754,12 +766,9 @@ function fixedStartLists(inp: AutoInput, t: TimerNow, shutdowns: Map<string, Shu
     if (!bg && front && root != null && inGroupOf(inp.ctx.plan, front, b.id)) bg = true
     else if (!bg && front) {
       if (front.info.protectedLife || isFixedLike(front.info)) bg = true
-      else {
-        list.push(auto(date, 'fixedStart', { k: 'block.pause', block: front.info.id, at: from }))
-        // The rest of its parallel group pauses with it (D499, T1195).
-        if (front.fact.group != null)
-          for (const x of t.bg) if (x.fact.group === front.fact.group && groupMate(x)) list.push(auto(date, 'fixedStart', { k: 'block.pause', block: x.info.id, at: from }))
-      }
+      // D701 (replaces the pause of D350): the flexible block in front goes on behind, beside the fixed one, to its own end – nothing pauses
+      // (the rest of its parallel group runs on behind as it did).
+      else list.push(auto(date, 'fixedStart', { k: 'block.fg', block: front.info.id, at: from, bg: true }))
     }
     list.push(
       auto(date, 'fixedStart', {
@@ -788,7 +797,7 @@ function fixedStartLists(inp: AutoInput, t: TimerNow, shutdowns: Map<string, Shu
  */
 export function fixedStartPausesClosed(inp: AutoInput, t: TimerNow, shutdowns: Map<string, ShutdownEnd>): boolean {
   const undone = inp.state.facts.undone
-  return fixedStartLists(inp, t, shutdowns).some((list) => !list.some((e) => undone.has(e.id)) && list.some((e) => e.k === 'block.pause' && typeof e.block === 'string' && shutdowns.has(e.block)))
+  return fixedStartLists(inp, t, shutdowns).some((list) => !list.some((e) => undone.has(e.id)) && list.some((e) => (e.k === 'block.pause' || e.k === 'block.fg') && typeof e.block === 'string' && shutdowns.has(e.block)))
 }
 
 /** The automatic actions due now (each written once – derived ids – and only up to the gate). */
@@ -879,6 +888,11 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
     // A block of a parallel group behind ends by itself at its planned end, done; the one in front goes on (D499, T1198).
     if (tb !== fg && f.group != null && !b.bg) {
       if (due(endAt) && nowIdx >= tb.plannedEnd) take([auto(date, GROUP_PLAN_RULE, { k: 'block.end', block: b.id, at: endAt, done: true, rule: GROUP_PLAN_RULE, fin: true })])
+      continue
+    }
+    // D701: a flexible block a fixed start sent behind runs beside it to its own planned end – there it ends by itself, done.
+    if (tb !== fg && !b.bg && besideFixed(state, b.id)) {
+      if (due(endAt) && nowIdx >= tb.plannedEnd) take([auto(date, FIXED_BESIDE_RULE, { k: 'block.end', block: b.id, at: endAt, done: true, rule: FIXED_BESIDE_RULE, fin: true })])
       continue
     }
     if (tb !== fg) continue

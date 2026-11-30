@@ -293,18 +293,40 @@ export function workEndOpen(state: DayState, t: TimerNow = timerNow(state), isWo
 }
 
 /**
- * The pair a fixed start made (rule `fixedStart`): the pause of the flexible block in front and the start of the fixed one,
- * written together (the same instant). `null`: the action is no part of one (a fixed start with nothing in front, other
+ * The pair a fixed start made (rule `fixedStart`): the flexible block in front sent behind (D701; before 1.42 – its pause) and the start of
+ * the fixed one, written together (the same instant). `null`: the action is no part of one (a fixed start with nothing in front, other
  * rules). `alive`: while the fixed block still runs as it began and the flexible one stands in that pause – no later click
  * of the user on either – a „Cofnij” of either takes both back; after it the two rows are only information.
  */
 export function fixedStartPair(state: DayState, a: AutoAction): { ids: string[]; alive: boolean } | null {
   if (a.rule !== 'fixedStart') return null
   const autos = state.facts.autos.filter((x) => x.rule === 'fixedStart' && x.at === a.at)
+  // D701: the flexible block sent behind (no pause): it goes back in front with the start taken back, while it runs behind as it went there.
+  const sent = autos.find((x) => x.k === 'block.fg')
+  const begun = autos.find((x) => x.k === 'block.start' && state.facts.blocks.get(x.block ?? '')?.runs[0]?.bg === false)
+  if (sent && begun && (a.id === sent.id || a.id === begun.id)) {
+    const fixed = state.facts.blocks.get(begun.block ?? '')
+    const flexible = state.facts.blocks.get(sent.block ?? '')
+    const run = flexible?.runs.at(-1)
+    const alive =
+      fixed != null &&
+      fixed.startedAt != null &&
+      fixed.endedAt == null &&
+      fixed.runs.length === 1 &&
+      fixed.runs[0]!.to === OPEN &&
+      fixed.endChanges.length === 0 &&
+      flexible != null &&
+      flexible.endedAt == null &&
+      run != null &&
+      run.bg &&
+      run.from === sent.at &&
+      run.to === OPEN
+    return { ids: [sent.id, begun.id], alive }
+  }
   // The pauses of that start – of the block in front and of its parallel group (T1195, T1209): they go back together.
   const pauses = autos.filter((x) => x.k === 'block.pause')
   const pause = pauses[0]
-  const start = autos.find((x) => x.k === 'block.start' && state.facts.blocks.get(x.block ?? '')?.runs[0]?.bg === false)
+  const start = begun
   if (!pause || !start || (a.id !== start.id && !pauses.some((p) => p.id === a.id))) return null
   const fixed = state.facts.blocks.get(start.block ?? '')
   const flexible = state.facts.blocks.get(pause.block ?? '')

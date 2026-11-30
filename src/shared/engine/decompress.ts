@@ -1,13 +1,14 @@
 /**
  * Bufory dekompresji (D386, D403, D569, D580–D583; T2450–T2458): after a block of the plan long and costly enough – at least
  * `minLengthMin` (its plan with „Przedłuż”) and a cost of the head, the emotions or the senses of at least `minCost` (the whole block's, D696 p. 9) – the day's
- * plan has a block „Dekompresja” (a regeneration) anchored to it. It is counted, never written (T2450): `dayContextOf` lays the buffers
- * over the plan of the day's file (`planWithBuffers`), each by the settings in force at its block's planned end (T2454) – off, the plan
- * is the very same list. Its place and length on the plan's axis are the forecast's from the day's start (one rule with today's
- * forecast, `forecast.ts`): right after its block, as long as `bufferMinutes`, cut to the room before a fixed block and the bedtime
- * (every 5 min, at least 5); the flexible blocks of their own hour the buffers move later stand where that forecast puts them (T2455,
- * D367 – as `pushApart` writes them), fixed, protected, begun and anchored ones stay. Cancelled in the day's file (`cancelled`) – gone,
- * „Cofnij” brings it back; changed by you – written to the file whole without `decompress` (D582: yours, not counted again).
+ * app proposes a block „Dekompresja” (a regeneration) anchored to it. D708 p. 5: a buffer never puts itself in – the day's plan has only the
+ * buffers written in its file (`planWithBuffers`: put in by „Wstaw”, changed by you, begun); the proposals („Bufor po „X” · Wstaw”) are
+ * the buffers the plan would have had before (`plannedBuffers`: each by the settings in force at its block's planned end, T2454 – off,
+ * none). Their place and length on the plan's axis are the forecast's from the day's start (one rule with today's forecast, `forecast.ts`,
+ * by the push apart's chain): right after its block, as long as `bufferMinutes`, cut to the room before a fixed block and the bedtime
+ * (every 5 min, at least 5); the flexible blocks of their own hour the buffer moves later get the starts that forecast gives them (T2455,
+ * D367 – written with the buffer by „Wstaw”, as an insertion), fixed, protected, begun and anchored ones stay. A buffer written is yours
+ * (D582: its length as written, not counted again); cancelled in the day's file (`cancelled`) – gone, „Cofnij” brings it back.
  */
 import { REGEN_CATEGORY, type Costs } from '../model/categories'
 import { blockCosts } from '../model/blockCosts'
@@ -97,11 +98,37 @@ function bedtimeMinOf(d: BufferDay, grid: Grid): number {
 }
 
 /**
- * The day's plan with its buffers of decompression (T2450): `d.plan` itself when no block calls for one (always with the setting
- * off – D569: then nothing of the plan changes), else a new list – each buffer right after its block, the blocks it moves with
- * their new starts.
+ * The day's plan with its buffers of decompression (D708 p. 5): only the buffers written in the day's file – none laid by itself; a buffer
+ * written and not begun leaves with the setting switched off for its block's end (D582). `d.plan` itself when nothing leaves.
  */
 export function planWithBuffers(d: BufferDay): readonly PlanBlock[] {
+  if (!setsDecompress(d.changes) || !d.plan.length) return d.plan
+  const grid = gridOf(d.date)
+  const facts = d.events.length ? foldFacts(grid, d.events) : noFacts(grid)
+  const off = offBuffers(d, grid, facts, blockInfos(grid, d.plan, facts, d.snapshot.settings, d.routineCosts ?? {}))
+  return off.size ? d.plan.filter((p) => !off.has(p.id)) : d.plan
+}
+
+/** The buffers written and not begun whose setting is off at their block's end (D582): they leave the plan. */
+function offBuffers(d: BufferDay, grid: Grid, facts: DayFacts, infos: readonly BlockInfo[]): Set<string> {
+  const byId = new Map(infos.map((b) => [b.id, b]))
+  const off = new Set<string>()
+  for (const p of d.plan) {
+    if (!isBuffer(p) || facts.blocks.get(p.id)?.startedAt != null) continue
+    const src = p.sourceId ? byId.get(p.sourceId) : undefined
+    const own = byId.get(p.id)
+    const at = (src && plannedSpan(src, byId)?.end) ?? (own && plannedSpan(own, byId)?.start) ?? null
+    if (at != null && !decompressOn(d.changes, d.date, atOf(grid, at)).on) off.add(p.id)
+  }
+  return off
+}
+
+/**
+ * The plan the buffers of decompression would make (the proposals, D708 p. 5 – before 1.42 the day's plan, T2450): `d.plan` itself when no
+ * block calls for one (always with the setting off – D569), else a new list – each buffer right after its block, the blocks it moves with
+ * their new starts. `only` – the buffer of that block alone (what its „Wstaw” writes).
+ */
+export function plannedBuffers(d: BufferDay, only?: string): readonly PlanBlock[] {
   if (!setsDecompress(d.changes) || !d.plan.length) return d.plan
   const grid = gridOf(d.date)
   const settings = d.snapshot.settings
@@ -111,14 +138,7 @@ export function planWithBuffers(d: BufferDay): readonly PlanBlock[] {
   const infos = blockInfos(grid, d.plan, facts, settings, routines)
   const byId = new Map(infos.map((b) => [b.id, b]))
   // D582: a buffer you changed (in the day's file) not begun leaves with the setting switched off for its block's end, as every buffer.
-  const off = new Set<string>()
-  for (const p of d.plan) {
-    if (!isBuffer(p) || facts.blocks.get(p.id)?.startedAt != null) continue
-    const src = p.sourceId ? byId.get(p.sourceId) : undefined
-    const own = byId.get(p.id)
-    const at = (src && plannedSpan(src, byId)?.end) ?? (own && plannedSpan(own, byId)?.start) ?? null
-    if (at != null && !decompressOn(d.changes, d.date, atOf(grid, at)).on) off.add(p.id)
-  }
+  const off = offBuffers(d, grid, facts, infos)
   const plan = off.size ? d.plan.filter((p) => !off.has(p.id)) : d.plan
   const candidates: Candidate[] = []
   for (const p of plan) {
@@ -139,7 +159,7 @@ export function planWithBuffers(d: BufferDay): readonly PlanBlock[] {
     if (!rulesOf) continue
     const routineCosts = routineCostApplies(settings.categories, p.categoryId) ? routineCostOf(routines, p.routine) : null
     const cost = psychicCost(blockCosts({ costs: p.costs, categoryId: p.categoryId, variantId: p.variantId, routineCosts }, settings.categories, rulesOf).costs)
-    if (cost < rules.minCost) continue
+    if (cost < rules.minCost || (only != null && p.id !== only)) continue
     candidates.push({ block: p, cost, lengthMin })
   }
   if (!candidates.length) return plan
@@ -275,7 +295,8 @@ function placementOf(
   const view = noFacts(grid)
   const run = (list: readonly PlanBlock[]) => {
     const blocks = blockInfos(grid, list, view, settings, routines)
-    return { blocks, placed: new Map(forecast({ blocks, view, m: 0, mode: 'window', transitionBufferMin: settings.transitionBufferMin, typicalMin: () => null }).placed.map((p) => [p.block.id, p])) }
+    // The push apart's chain (D708): the blocks a buffer puts in moves later – as an insertion writes them.
+    return { blocks, placed: new Map(forecast({ blocks, view, m: 0, mode: 'window', transitionBufferMin: settings.transitionBufferMin, typicalMin: () => null, chain: true }).placed.map((p) => [p.block.id, p])) }
   }
   const before = run(plan)
   // A buffer without a place moves nothing (T2479): counted again without it – until every buffer left has one.

@@ -153,16 +153,19 @@ describe('wymiana (zasada 2)', () => {
     const s = scenario()
     const ctx = s.contextAt(s.at('07:45'))
     const state = computeDay(ctx)
-    const extra = newUserBlock('inne', lm('11:00'), 60, undefined)
+    // D708: the new block stands at its hour – right after the duties (10:30–12:30), 12:30–13:30: 45 min beyond 12:45 (before 1.42 the same
+    // came of 11:00 – the chain put it after them).
+    const extra = newUserBlock('inne', lm('12:30'), 60, undefined)
     const p = proposeExchange(ctx, state, extra)
     expect(p.needed).toBe(true)
-    // Flexible blocks keep their order: the duties 10:30–12:30, then the new block 12:30–13:30 – 45 min beyond 12:45.
     expect(p.beyondMin).toBe(45)
     expect(p.overrun).toBe(false)
     expect(p.candidates.map((c) => c.block.id)).toEqual(['na', 'an'])
     expect(p.preselected).toEqual(['na'])
     expect(isFullExchange(extra, p.candidates.filter((c) => p.preselected.includes(c.block.id)))).toBe(true)
-    expect(exchangeCost(ctx, state, extra, ['na']).beyondMin).toBe(0)
+    // D708: the duties giving way pull nothing earlier – the new block stays at its hour (before 1.42 the chain put it in their place: 0).
+    expect(exchangeCost(ctx, state, extra, ['na']).beyondMin).toBe(45)
+    expect(exchangeCost(ctx, state, newUserBlock('inne', lm('11:00'), 60, undefined), ['na']).beyondMin).toBe(0)
   })
 
   it('poza maksimum: przekroczenie (drugie potwierdzenie); sam budżet: tylko ostrzeżenie', () => {
@@ -309,8 +312,8 @@ describe('późne wstanie (D488: pierwszy blok dnia przesunięty na później)',
     expect([lw.first.id, lw.plannedMin, lw.movedMin, lw.delayMin]).toEqual(['ru', lm('06:00'), lm('07:45'), 105])
     // The meal planned 06:45 goes 105 min later; the routine itself stays where you put it.
     expect(lw.shifts.map((x) => [x.block.id, x.toStartMin])).toEqual([['po', lm('08:30')]])
-    expect(lw.shortens.map((x) => x.block.id)).toEqual(['na'])
-    expect(lw.shortens[0]!.toMin).toBeLessThan(240)
+    // D708: the work stays at its hour (10:00–14:00) – nothing pushes it past the boundary, nothing to shorten (before 1.42 the chain did).
+    expect(lw.shortens.map((x) => x.block.id)).toEqual([])
   })
 
   it('blok już przesunięty dalej przez rozsuwanie zostaje, gdy opóźnienie stawia go wcześniej', () => {

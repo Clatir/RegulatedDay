@@ -30,6 +30,8 @@ const ON: SettingsChange = { id: 'dek', from: '2099-01-01', at: null, made: 1, p
 const meeting: PlanBlock = { ...block({ id: 'meet', cat: 'inne', at: '10:00', min: 90, origin: 'user' }), costs: { head: 0, emotions: 18, senses: 0, body: 0 }, name: 'Spotkanie' }
 const work = block({ id: 'w', cat: 'inne', at: '14:00', min: 30, origin: 'user' })
 const BUFFER = decompressBlockId(DAY, 'meet')
+/** D708 p. 5: the buffer after the meeting is in the day once put in („Wstaw” – written in the day's file, yours, 11:30–11:45). */
+const put: PlanBlock = { ...block({ id: BUFFER, cat: 'regeneracja', after: 'meet', min: 15, origin: 'decompress' as PlanBlock['origin'] }), sourceId: 'meet', name: 'Dekompresja' }
 
 const data = useData.getState()
 afterEach(() => {
@@ -76,7 +78,7 @@ const toasts = () => useUi.getState().toasts.map((t) => t.text)
 
 describe('D582 – zapis na buforze zabiera go tą samą edycją', () => {
   it('przeniesienie w obrębie dnia w „Tygodniu” – bufor odwołany, dymek dla bloku pracy', async () => {
-    const s = stub([meeting, work])
+    const s = stub([meeting, put, work])
     const r = await moveWeekBlock({ blockId: 'w', name: 'Inne', from: DAY, to: DAY, startMin: lm('11:30') }, AT)
     expect(r.status).toBe('saved')
     expect(cancelled(s.files[DAY])).toContain(BUFFER)
@@ -84,14 +86,14 @@ describe('D582 – zapis na buforze zabiera go tą samą edycją', () => {
   })
 
   it('kopia (Ctrl) w „Tygodniu” – bufor odwołany, dymek dla bloku pracy', async () => {
-    const s = stub([meeting, work])
+    const s = stub([meeting, put, work])
     expect(await copyDayBlock({ blockId: 'w', name: 'Inne', from: DAY, to: DAY, startMin: lm('11:30') }, AT)).toBe('saved')
     expect(cancelled(s.files[DAY])).toContain(BUFFER)
     expect(toasts()).toContain('Na miejscu dekompresji po Spotkanie')
   })
 
   it('„Dodaj” w „Tygodniu” – bufor odwołany, dymek dla bloku pracy', async () => {
-    const s = stub([meeting])
+    const s = stub([meeting, put])
     const r = await addWeekBlocks([{ date: DAY, block: { ...work, id: 'n1', startMin: lm('11:30') } }], '2099-01-02')
     expect(r.saved).toContain(DAY)
     expect(cancelled(s.files[DAY])).toContain(BUFFER)
@@ -107,7 +109,7 @@ const startIn = (raw: RawRecord | null | undefined, id: string) => dayFileFrom(r
 
 describe('D582, D583 – Sprawy na osi i przesunięcia bufora w „Tygodniu” (przegląd r3)', () => {
   it('10: sprawa postawiona na buforze (`planOnAxis`) – bufor odwołany, dymek dla bloku pracy', async () => {
-    const s = stub([meeting], [task('t1')])
+    const s = stub([meeting, put], [task('t1')])
     const r = await planOnAxis(modelOf(s), TODAY, requestFrom(task('t1'))!, 'Zadanie t1', lm('11:30'))
     expect(r.saved).toBe(true)
     expect(cancelled(s.files[DAY])).toContain(BUFFER)
@@ -115,7 +117,7 @@ describe('D582, D583 – Sprawy na osi i przesunięcia bufora w „Tygodniu” (
   })
 
   it('10: grupa spraw na buforze (`planGroupOnAxis`) – bufor odwołany raz, jeden dymek', async () => {
-    const s = stub([meeting], [task('t1'), task('t2')])
+    const s = stub([meeting, put], [task('t1'), task('t2')])
     const items = caseItems([requestFrom(task('t1'))!, requestFrom(task('t2'))!], TODAY, () => undefined)
     const r = await planGroupOnAxis(modelOf(s), TODAY, items, lm('11:30'))
     expect(r.saved).toBe(true)
@@ -124,7 +126,7 @@ describe('D582, D583 – Sprawy na osi i przesunięcia bufora w „Tygodniu” (
   })
 
   it('7: sprawa pominięta przy zapisie (usunięta w międzyczasie) – jej bufora nie odwołuje i nie ogłasza', async () => {
-    const s = stub([meeting], [task('t2')])
+    const s = stub([meeting, put], [task('t2')])
     // „t1” – the window still has it, the folder no longer: skipped at the write; it would have laid on the buffer.
     const items = caseItems([requestFrom(task('t1'))!, requestFrom(task('t2'))!], TODAY, () => undefined)
     const r = await planGroupOnAxis(modelOf(s), TODAY, items, lm('11:30'))
@@ -133,30 +135,31 @@ describe('D582, D583 – Sprawy na osi i przesunięcia bufora w „Tygodniu” (
     expect(toasts()).not.toContain('Na miejscu dekompresji po Spotkanie')
   })
 
-  it('9: „Dodaj” w „Tygodniu” kosztownego bloku – blok po nim przesunięty przez jego bufor zapisany i policzony', async () => {
+  it('9: „Dodaj” w „Tygodniu” kosztownego bloku – bufor nie wstawia się sam (D708 p. 5): blok po nim zostaje', async () => {
     const x = block({ id: 'x', cat: 'inne', at: '11:30', min: 30, origin: 'user' })
     const s = stub([x])
     const r = await addWeekBlocks([{ date: DAY, block: { ...meeting, id: 'n1' } }], TODAY)
     expect(r.saved).toContain(DAY)
-    expect(startIn(s.files[DAY], 'x')).toBe(lm('11:45'))
-    expect(r.push?.days[0]?.moved).toBe(1)
+    // Before 1.42: its buffer pushed x to 11:45.
+    expect(startIn(s.files[DAY], 'x')).toBe(lm('11:30'))
   })
 
-  it('9: przeniesienie kosztownego bloku w obrębie dnia w „Tygodniu” – przesunięcie przez jego nowy bufor zapisane', async () => {
+  it('9: przeniesienie kosztownego bloku w obrębie dnia w „Tygodniu” – bufor nie wstawia się sam, nic nie przesunięte (D708)', async () => {
     const x = block({ id: 'x', cat: 'inne', at: '11:30', min: 30, origin: 'user' })
     // At 14:00 no room for its buffer (a fixed block 2 min after it); at 10:00 the buffer comes and pushes „x”.
     const f = block({ id: 'f', cat: 'inne', at: '15:32', min: 30, fixed: true, origin: 'user' })
     const s = stub([{ ...meeting, startMin: lm('14:00') }, x, f])
     const r = await moveWeekBlock({ blockId: 'meet', name: 'Spotkanie', from: DAY, to: DAY, startMin: lm('10:00') }, AT)
     expect(r.status).toBe('saved')
-    expect(startIn(s.files[DAY], 'x')).toBe(lm('11:45'))
+    // D708: no buffer lays itself and the move pushes nothing – x stays (before 1.42: 11:45).
+    expect(startIn(s.files[DAY], 'x')).toBe(lm('11:30'))
   })
 })
 
 describe('D582 – sprawa pominięta przy zapisie oddaje bufor następnej (przegląd r4)', () => {
   it('5: A (usunięta w międzyczasie) zabrała bufor w oknie, B też go przykrywa – zapis B odwołuje bufor i mówi o nim raz', async () => {
     const t = (id: string, min: number) => newTask(id, AT, TODAY, { title: `Zadanie ${id}`, estimateMin: min })!
-    const s = stub([meeting], [t('t2', 30)])
+    const s = stub([meeting, put], [t('t2', 30)])
     // „t1” 11:20–11:35 covers the buffer's start, „t2” 11:35–12:05 the rest; the folder no longer has „t1”.
     const items = caseItems([requestFrom(t('t1', 15))!, requestFrom(t('t2', 30))!], TODAY, () => undefined)
     const r = await planGroupOnAxis(modelOf(s), TODAY, items, lm('11:20'))

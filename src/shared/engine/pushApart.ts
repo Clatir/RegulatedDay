@@ -107,7 +107,7 @@ const MAX_ROUNDS = 40
  * The blocks pushed when the block `id` stands as `plan` (the day's plan after the change: the block moved, lengthened
  * or added) holds it, in the order of the day.
  *
- * The blocks after it are those shown at or after its place before the change (`state.forecast`; the bottom edge –
+ * The blocks after it are those shown at or after its place before the change (the chain's forecast, D708; the bottom edge –
  * `atMin`). Each one planned no later than the block goes behind it, in the order the axis showed them (fractional starts
  * just after the block's: the forecast keeps the planned order). Then the changed day is counted until nothing moves: a
  * block is written where the forecast now shows it when it moved later, when it had to go behind the block, once written,
@@ -123,7 +123,9 @@ const MAX_ROUNDS = 40
  */
 export function pushApart(ctx: DayContext, state: DayState, plan: readonly PlanBlock[], id: string, opts: PushOptions = {}): PushedBlock[] {
   const g = state.grid
-  const before = byId(state.forecast)
+  // D708: counted by the chain (`ForecastInput.chain`) – before the change as after it, as every push was counted before the rigid axis.
+  const forecastOf = shownForecaster(ctx, state, true)
+  const before = byId(forecastOf(state.blocks))
   const typeAt = (k: number) => settingsAtMinute(ctx.snapshot, state.facts, k).dayType
   const after = blockInfos(g, plan, state.facts, ctx.snapshot.settings, routineCostsIn(ctx), typeAt)
   const x = after.find((b) => b.id === id)
@@ -135,7 +137,6 @@ export function pushApart(ctx: DayContext, state: DayState, plan: readonly PlanB
   // The block's own group stays where the block joined it (D492): only what comes after the group makes room.
   const following = after.filter((b) => b.id !== id && b.id !== x.alongside && !opts.placed?.has(b.id) && pushable(b, state.facts) && before.has(b.id) && isAfter(b))
   if (!following.length) return []
-  const forecastOf = shownForecaster(ctx, state)
   const lm = (idx: number) => logicalMinuteOf(g.date, atOf(g, idx))
   const lastIdx = idxOfLogical(g, PLAN_MAX)
   /** The start the plan can hold for `b` at `idx` or after it (see above). */
@@ -253,10 +254,12 @@ export function pushApart(ctx: DayContext, state: DayState, plan: readonly PlanB
   if (!settled || overflow || holding) opts.onUnsettled?.()
   if (!fresh) placed = count()
   const planned = new Map(plan.map((b) => [b.id, b.startMin]))
+  // D708: where the day shows them after the write – the rigid axis (a block written at 03:59 stands there, not where the chain goes on).
+  const shownAfter = byId(shownForecaster(ctx, state)(after.map((b) => (start.has(b.id) ? { ...b, start: start.get(b.id)! } : b))))
   return order
     .filter((b) => written.has(b.id) && start.get(b.id) !== b.start && placed.has(b.id))
     .map((b) => {
-      const p = placed.get(b.id)!
+      const p = shownAfter.get(b.id) ?? placed.get(b.id)!
       const s = start.get(b.id)!
       return { id: b.id, fromMin: planned.get(b.id) ?? lm(b.start!), startMin: lm(s), shown: logicalSpan(g, p.from, p.to), planned: logicalSpan(g, s, s + b.durationMin) }
     })

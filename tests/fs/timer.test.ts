@@ -62,7 +62,7 @@ describe('timer w folderze danych', () => {
     expect((await kinds(folder)).filter((k) => k === 'block.start:a')).toHaveLength(1)
   })
 
-  it('prowadzący zaczyna blok stały według planu i pauzuje biegnący; „Cofnij” to cofa', async () => {
+  it('prowadzący zaczyna blok stały według planu, biegnący idzie w tło (D701, przed 1.42 – pauza); „Cofnij” to cofa', async () => {
     const { folder, at } = await make()
     await folder.timerClick({ a: 'start', block: 'a' })
     // Settled: a check, then 60 s without changes.
@@ -74,7 +74,7 @@ describe('timer w folderze danych', () => {
     expect(r.leader.iLead).toBe(true)
     expect(r.autos).toBeGreaterThanOrEqual(2)
     const k = await kinds(folder)
-    expect(k).toContain('block.pause:a')
+    expect(k).toContain('block.fg:a')
     expect(k).toContain('block.start:w')
     // Written once: the next check adds nothing for them.
     at(10 * 60 + 32)

@@ -186,18 +186,19 @@ describe('D417 – przeniesienie bloku na inny dzień', () => {
     expect(dayFileFrom(s.files[D1]!, D1).movedTo).toEqual({ x: D2 })
   })
 
-  it('na zajętym miejscu rozsuwa kolejne elastyczne dnia docelowego – w tym samym wpisie tego dnia', async () => {
+  it('na zajętym miejscu dnia docelowego (D708): jego bloki stoją – „Nakłada się na 2 bloki · Rozsuń”; „Rozsuń” – rozsunięcie sprzed 1.42', async () => {
     const s = stub({ [D1]: fileOf(D1, [flex('x', '11:00', 60)]), [D2]: fileOf(D2, [flex('a', '11:00', 30), flex('b', '11:30', 30)]) })
     const r = await moveWeekBlock(mv('x', D1, D2, '11:00', 'Raport'), AT)
     expect(r.status).toBe('saved')
+    // Before 1.42: a and b pushed behind x in the same entry.
+    expect(startOf(s.files[D2], D2, 'a')).toBe(lm('11:00'))
+    expect(startOf(s.files[D2], D2, 'b')).toBe(lm('11:30'))
+    expect(r.pushed).toBe(0)
+    expect(weekPushLineText(r.push!)).toBe('Przeniesiono: Raport na wt 06.01 · Nakłada się na 2 bloki')
+    expect(r.push?.act?.label).toBe('Rozsuń')
+    await r.push!.act!.run()
     expect(startOf(s.files[D2], D2, 'a')).toBeGreaterThanOrEqual(lm('12:00'))
     expect(startOf(s.files[D2], D2, 'b')).toBeGreaterThan(startOf(s.files[D2], D2, 'a')!)
-    expect(r.pushed).toBe(2)
-    expect(r.push?.days.map((d) => [d.date, d.moved])).toEqual([
-      [D1, 0],
-      [D2, 2]
-    ])
-    expect(weekPushLineText(r.push!)).toBe('Przeniesiono: Raport na wt 06.01 · przesunięto 2 bloki')
     // Not today: the bar is not told.
     expect(s.told).toEqual([])
   })
@@ -323,13 +324,13 @@ describe('T965 – dlaczego zakotwiczony został', () => {
 })
 
 describe('T968 – cała zmiana celu z treści pliku', () => {
-  it('cel bez listy bloków, rozsunięty blok szablonu: linia stoi, „Cofnij” przywraca oba dni', async () => {
+  it('cel bez listy bloków, blok szablonu pod przeniesionym (D708 – zostaje): linia stoi, „Cofnij” przywraca oba dni', async () => {
     const tpl = templateFrom({ id: 't', dayType: 'zwykly', versions: [{ from: '2020-01-01', blocks: [{ id: 'an', categoryId: 'analiza', startMin: lm('12:00'), durationMin: 30 }] }] })!
     // The template's block on Wednesday comes from the snapshot: the file has no list of blocks at all.
     const s = stub({ [D1]: fileOf(D1, [flex('x', '11:00', 60)]), [D2]: { schema: 1, date: D2 } })
     useData.setState({ templates: [tpl] })
     const r = await moveWeekBlock(mv('x', D1, D2, '12:00'), AT)
-    expect(r).toMatchObject({ status: 'saved', pushed: 1 })
+    expect(r).toMatchObject({ status: 'saved', pushed: 0, lies: 'Nakłada się na 1 blok' })
     // Blocks added to a file without a list (its whole list) and the pushed one over it: one change of the day's content.
     expect(weekPushStanding(r.push!, { ...s.files })).toBe(true)
     await undoWeekPush(r.push!)
@@ -406,16 +407,14 @@ describe('T952 – jedna edycja z zależnością: blok nigdy w żadnym dniu', ()
     expect(blocksOf(s.files[D2], D2).map((b) => b.id)).toContain('x')
   })
 
-  it('rozsunięcie celu za blokiem – osobny wpis za właścicielem; jego pytanie nie zatrzymuje przeniesienia', async () => {
+  it('bez rozsunięcia celu (D708): właściciel i źródło – dwa wpisy; przeniesienie zapisane', async () => {
     const s = stub(files())
-    s.answer = (e) => (dateOf(e.rel) === D2 && e.after && e.edits.every((f) => f.path.at(-1) === 'startMin') ? 'conflict' : null)
     const r = await moveWeekBlock(mv('x', D1, D2, '12:00'), AT)
     expect(s.sent[0]!.map((e) => [dateOf(e.rel), e.after])).toEqual([
       [D2, undefined],
-      [D1, [0]],
-      [D2, [0]]
+      [D1, [0]]
     ])
-    expect(r.status).toBe('pending')
+    expect(r.status).toBe('saved')
     expect(blocksOf(s.files[D2], D2).map((b) => b.id)).toContain('x')
     expect(dayFileFrom(s.files[D1]!, D1).movedTo).toEqual({ x: D2 })
   })
@@ -490,27 +489,27 @@ describe('D417 – co wolno przeciągnąć', () => {
 })
 
 describe('D417, D422 – dzisiaj i ten sam dzień', () => {
-  it('cel dziś z rozsunięciem: pasek dostaje tylko wyzwalacz znacznika wariantów (bez własnej linii)', async () => {
+  it('cel dziś: przeniesienie bez rozsunięcia – pasek nic nie dostaje; „Rozsuń” przesuwa blok dnia', async () => {
     const s = stub({ [D1]: fileOf(D1, [flex('x', '11:00', 60)]), [TODAY]: fileOf(TODAY, [flex('a', '11:00', 30)]) })
     const r = await moveWeekBlock(mv('x', D1, TODAY, '11:00'), AT)
     expect(r.status).toBe('saved')
-    expect(s.told).toHaveLength(1)
-    const [day, count, entry, made, line] = s.told[0]!
-    expect([day, count, made, line]).toEqual([TODAY, 1, null, false])
-    // The day's whole change (the block and the pushed one) – the one the window's „Cofnij” takes back too.
-    expect(entry).toBe(r.push!.days.find((d) => d.date === TODAY)!.entry)
+    expect(s.told).toHaveLength(0)
+    await r.push!.act!.run()
+    expect(startOf(s.files[TODAY], TODAY, 'a')).toBeGreaterThanOrEqual(lm('12:00'))
   })
 
-  it('w obrębie dnia z rozsunięciem: nowa godzina i przesunięte w jednym wpisie, linia jak „Dodaj” (bez przeniesienia); „Cofnij” wraca', async () => {
+  it('w obrębie dnia na zajęte miejsce (D708): tylko nowa godzina – linia „Nakłada się na 1 blok · Rozsuń · Cofnij”; „Cofnij” wraca', async () => {
     const s = stub({ [D1]: fileOf(D1, [flex('x', '12:00', 60), flex('a', '11:00', 30)]) })
     const r = await moveWeekBlock(mv('x', D1, D1, '11:00'), AT)
-    expect(r).toMatchObject({ status: 'saved', pushed: 1 })
+    expect(r).toMatchObject({ status: 'saved', pushed: 0, lies: 'Nakłada się na 1 blok' })
     expect(rels(s)).toEqual([[D1]])
     expect(blocksOf(s.files[D1], D1).find((b) => b.id === 'x')).toMatchObject({ startMin: lm('11:00'), moves: 0 })
-    expect(startOf(s.files[D1], D1, 'a')).toBeGreaterThanOrEqual(lm('12:00'))
+    // Before 1.42: a pushed behind x (12:00) in the same entry.
+    expect(startOf(s.files[D1], D1, 'a')).toBe(lm('11:00'))
     expect(dayFileFrom(s.files[D1]!, D1).movedTo).toEqual({})
     expect(r.push?.move).toBeUndefined()
-    expect(weekPushLineText(r.push!)).toBe('Przesunięto 1 blok w 1 dniu')
+    expect(weekPushLineText(r.push!)).toBe('Nakłada się na 1 blok')
+    expect(r.push?.act?.label).toBe('Rozsuń')
     await undoWeekPush(r.push!)
     expect(blocksOf(s.files[D1], D1).map((b) => [b.id, b.startMin])).toEqual([
       ['x', lm('12:00')],

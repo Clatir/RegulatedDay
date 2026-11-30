@@ -23,7 +23,9 @@ import { editOf, isSaved, trySaveWith, useData, withOwner, type SendState, outco
 import { hiddenBlocksAmong } from '../calendars/calendarFilter'
 import { MOVE_GONE_TEXT, movedDay, stayedOf, type Stayed, type WeekPush, type WeekPushedDay } from '../../store/weekPush'
 import { blockNow, putChange, tellTaken, withPushed, withTaken, type PushedStart } from '../today/dayActions'
-import { axisEndOf, dragChange, onUnsettled, parallelChange, pushedStarts, withBufferPushes, type DayChange } from '../today/dayPush'
+import { axisEndOf, dragChange, moveOverlap, moveSpread, onUnsettled, parallelChange, planAfter, pushedStarts, withBufferPushes, type DayChange } from '../today/dayPush'
+import { overlapAfter, overlapWords, SPREAD_LABEL } from '@shared/engine/rigid'
+import { spreadDays, type DaySpread } from '../today/groupActions'
 import { blockName } from '../plan/blockView'
 import { copyBlockTo } from '../plan/blockCopy'
 import { dayPlace } from '../attachments/attachView'
@@ -66,6 +68,8 @@ export interface WeekMoved {
   push: WeekPush | null
   /** The blocks the move pushed apart on the target day. */
   pushed: number
+  /** D708: the moved block lies on others (said in the line – `WeekPush.lies`, with „Rozsuń”). */
+  lies?: string
   /**
    * A drop onto a block (D492): what to say („Równolegle z …”, the note of a full group) and – nothing pushed within the day, so
    * no line – the edit its „Cofnij” takes back; null – the line takes it back.
@@ -125,6 +129,7 @@ export function statusOf(out: readonly EditOutcome[] | null, state: SendState): 
  */
 async function moveWithinDay(m: WeekMove, today: string, at: number): Promise<WeekMoved> {
   let day: WeekPushedDay | null = null
+  let lies: { text: string; spread?: DaySpread } | null = null
   let taken: { source: DayModel; c: DayChange } | null = null
   let text: string | null = null
   let same = false
@@ -146,6 +151,10 @@ async function moveWithinDay(m: WeekMove, today: string, at: number): Promise<We
     }
     if (onto) text = onto.text
     const c = onto ?? dragChange(source, m.blockId, span, null, span, true)!
+    // D708: what it lies on there and what „Rozsuń” writes – counted on the day before the move.
+    const overlap = moveOverlap(source, c)
+    const words = overlapWords(overlap)
+    if (words) lies = { text: words, ...(overlap.blocks.length ? { spread: { date: m.from, plan: planAfter(source.ctx.plan, c), pushed: moveSpread(source, c) } } : {}) }
     // D583 (T2485): with the blocks the buffers of the day after the move push – as in „Dziś”.
     const starts = pushedStarts(source.ctx.plan, { pushed: withBufferPushes(source, c, useData.getState().rd.settings, file ? dayFileFrom(file, m.from) : null, m.from >= today) })
     taken = c.takes ? { source, c } : null
@@ -163,7 +172,10 @@ async function moveWithinDay(m: WeekMove, today: string, at: number): Promise<We
   if (status === 'saved' && t) tellTaken(t.source, t.c)
   const d = day as WeekPushedDay | null
   const said = text
-  const parallel = status === 'saved' && d && said != null ? { parallel: { text: said, undo: d.moved === 0 ? { date: d.date, entry: d.entry, made: d.made } : null } } : {}
+  const l = lies as { text: string; spread?: DaySpread } | null
+  const parallel = status === 'saved' && d && said != null ? { parallel: { text: said, undo: d.moved === 0 && !l ? { date: d.date, entry: d.entry, made: d.made } : null } } : {}
+  // D708: nothing pushed, but it lies on others – the line with „Rozsuń” and the move's „Cofnij”.
+  if (status === 'saved' && d && d.moved === 0 && l) return { status, push: { days: [d], ...liesOf(l) }, pushed: 0, lies: l.text, ...parallel }
   if (status !== 'saved' || !d || d.moved === 0) return { status, push: null, pushed: 0, ...parallel }
   await tellBar(d, today)
   return { status, push: { days: [d] }, pushed: d.moved, ...parallel }
@@ -180,6 +192,7 @@ async function moveWithinDay(m: WeekMove, today: string, at: number): Promise<We
  */
 async function moveToDay(m: WeekMove, today: string, at: number): Promise<WeekMoved> {
   const days: WeekPushedDay[] = []
+  let lies: { text: string; spread?: DaySpread } | null = null
   let stayed: Stayed[] = []
   let pushed = 0
   let text: string | null = null
@@ -200,6 +213,14 @@ async function moveToDay(m: WeekMove, today: string, at: number): Promise<WeekMo
     const alongside = onto?.alongside ?? null
     if (onto) text = onto.text
     const { two, starts, toAll } = movedAcross(source, there, fromFile, toFile, b, m, startMin, alongside)
+    // D708: what the block (and what goes with it) lies on there – said, „Rozsuń” on a click (the push apart of before, D367).
+    if (there) {
+      const plan = dayPlan(there.ctx.snapshot, dayFileFrom(toAll, m.to))
+      const moved = new Set([b.id, ...two.followers.map((f) => f.id)])
+      const overlap = overlapAfter(there.ctx, there.state, plan, moved, m.to === today ? 'forecast' : 'plan')
+      const words = overlapWords(overlap)
+      if (words) lies = { text: words, ...(overlap.blocks.length ? { spread: { date: m.to, plan, pushed: pushApart(there.ctx, there.state, plan, b.id, { onUnsettled }) } } : {}) }
+    }
     stayed = stayedOf(two.stayers, { ctx: source.ctx, facts: source.state.facts }, m.names)
     // The target in two entries: the block with its followers (the owner), then the pushed starts over it.
     const bring = editOf(paths.day(m.to), toFile, two.target)
@@ -217,12 +238,20 @@ async function moveToDay(m: WeekMove, today: string, at: number): Promise<WeekMo
   const target = days.find((d) => d.date === m.to)
   if (target) await tellBar(target, today)
   const said = text
+  const l = lies as { text: string; spread?: DaySpread } | null
   return {
     status,
-    push: days.length ? { days, move: { blockId: m.blockId, name: m.name, from: m.from, to: m.to, ...(stayed.length ? { stayed } : {}) } } : null,
+    push: days.length ? { days, move: { blockId: m.blockId, name: m.name, from: m.from, to: m.to, ...(stayed.length ? { stayed } : {}) }, ...(l ? liesOf(l) : {}) } : null,
     pushed,
+    ...(l ? { lies: l.text } : {}),
     ...(said != null ? { parallel: { text: said, undo: null } } : {})
   }
+}
+
+/** The words of the line and its „Rozsuń” (D708) for a week's line. */
+function liesOf(l: { text: string; spread?: DaySpread }): Pick<WeekPush, 'lies' | 'act'> {
+  const spread = l.spread
+  return { lies: l.text, ...(spread?.pushed.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays('week', [spread]) } } : {}) }
 }
 
 /**
@@ -232,7 +261,8 @@ async function moveToDay(m: WeekMove, today: string, at: number): Promise<WeekMo
  */
 function movedAcross(source: DayModel, there: DayModel | null, fromFile: RawRecord | null, toFile: RawRecord | null, b: PlanBlock, m: Pick<WeekMove, 'from' | 'to'>, startMin: number, alongside: string | null) {
   const two = moveBetweenDays(fromFile, toFile, b, source.ctx.plan, m.from, m.to, true, { startMin, alongside, stay: stayRuleOf(source.state.facts, source.ctx.snapshot.settings) })
-  const starts = there ? pushedOn(there, { ...movedBlock(b, source.ctx.plan, m.from, true, startMin), alongside }, two.followers) : []
+  // D708 p. 2: the target's blocks on the place taken stay – nothing pushed apart by a move.
+  const starts: PushedStart[] = []
   return { two, starts, toAll: withPushed(two.target, m.to, (r) => r, starts) }
 }
 
@@ -268,16 +298,6 @@ function ontoOtherDay(there: DayModel, moved: PlanBlock, onto: { target: string;
   const root = there.ctx.plan.find((x) => x.id === drop.root)
   const text = drop.kind === 'join' ? parallelJoinText(root && names ? blockName(root, names) : 'blok') : parallelFullText(onto.max)
   return { startMin: drop.patch.startMin, alongside: drop.patch.alongside ?? null, text }
-}
-
-/**
- * The starts the block (and its followers, still anchored to it) pushes apart on the target day (D367): the day's plan with
- * them in it, counted as „Dodaj” counts a new block (`addChange`).
- */
-function pushedOn(day: DayModel, block: PlanBlock, followers: readonly PlanBlock[]): PushedStart[] {
-  const plan = followers.reduce((p, f) => withBlock(p, f), withBlock(day.ctx.plan, block))
-  const pushed = pushApart(day.ctx, day.state, plan, block.id, { onUnsettled })
-  return pushedStarts(day.ctx.plan, { pushed })
 }
 
 /**

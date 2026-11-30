@@ -102,7 +102,8 @@ describe('propozycja granicy w gorszy dzień (D587)', () => {
   })
 
   it('„Wstałeś później?” liczy pracę do granicy gorszego dnia (skraca o tyle więcej)', () => {
-    const plan = [block({ id: 'ru', cat: 'rutyny', at: '06:00', min: 45 }), block({ id: 'po', cat: 'posilek', at: '06:45', min: 30 }), block({ id: 'an', cat: 'analiza', at: '07:30', min: 120 }), block({ id: 'na', cat: 'inne', at: '10:00', min: 240 })]
+    // D708: a block of its own hour stays at it (the late morning pushes nothing) – the work here has none: it follows the morning.
+    const plan = [block({ id: 'ru', cat: 'rutyny', at: '06:00', min: 45 }), block({ id: 'po', cat: 'posilek', at: '06:45', min: 30 }), { ...block({ id: 'an', cat: 'analiza', at: '07:30', min: 120 }), startMin: null }, { ...block({ id: 'na', cat: 'inne', at: '10:00', min: 240 }), startMin: null }]
     const moved = plan.map((b) => (b.id === 'ru' ? { ...b, startMin: lm('07:45') } : b))
     const s = new Scenario({ date: DATE, plan, settings: { transitionBufferMin: 0 } })
     const lw = (extra = {}) => {

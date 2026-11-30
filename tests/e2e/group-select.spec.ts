@@ -4,7 +4,7 @@
  * kopiuje (D513); prawy przycisk na zaznaczonym – menu „Zmień N bloków”, Esc je zamyka. „Tydzień”: Ctrl+klik dwóch bloków z różnych dni nie otwiera dnia.
  * Kalendarz: Ctrl+klik pierwszego dnia, Shift+klik siódmego, prawy przycisk → „Wolne”: linia „Zmieniono 7 dni · Cofnij”, „Cofnij” przywraca.
  * Działania menu bloków: na osi jutra „Przesuń o… → później 15 min” i w „Tygodniu” „Koszt…” dwóch dni – linia i „Cofnij” (Z4-B, Z5).
- * Przeciąganie grupy (D531): na osi jutra dwa zaznaczone o godzinę później (w trakcie drugi na nowym miejscu, kolejny rozsunięty), linia
+ * Przeciąganie grupy (D531, D708): na osi jutra dwa zaznaczone o godzinę później (w trakcie drugi na nowym miejscu, kolejny stoi – „Rozsuń” na kliknięcie), linia
  * „Przeniesiono 2 bloki · Cofnij”, „Cofnij” przywraca; w „Tygodniu” dwa bloki wtorku na czwartek – miejsce drugiego widać w trakcie, oba dni jedną
  * zmianą, „Cofnij” przywraca oba.
  * „Przesuń resztę dnia o…” (N17, D584, D672): z menu jednego bloku na osi jutra i w „Tygodniu” +30 min – 4 elastyczne dokładnie o 30 min (jeden
@@ -369,7 +369,7 @@ test('„Przesuń resztę dnia o…” (N17): „Tydzień” – prawy przycisk 
   }
 })
 
-test('przeciąganie grupy (D531): oś jutra – dwa zaznaczone o godzinę później, kolejny rozsunięty; „Cofnij” przywraca', async () => {
+test('przeciąganie grupy (D531, D708): oś jutra – dwa zaznaczone o godzinę później o tyle samo, sąsiad nieruszony, „Nakłada się na 1 blok · Rozsuń”; „Rozsuń” i „Cofnij”', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-group-drag-day-'))
   const { today } = seedAwake(dataDir, [])
   // Tomorrow evening (after any session of its template): A 18:00, B 19:00, C 20:15 – half an hour each.
@@ -394,7 +394,7 @@ test('przeciąganie grupy (D531): oś jutra – dwa zaznaczone o godzinę późn
       await tile('b').click({ modifiers: ['Control'] })
       await expect(page.getByTestId('axis-selection')).toContainText('Zaznaczone: 2')
 
-      // A held an hour lower (1.1 px a minute): B stands at its new place dashed, C pushed on.
+      // A held an hour lower (1.1 px a minute): B stands at its new place dashed, C stays where it is (D708 – nothing pushed by itself).
       const box = (await tile('a').boundingBox())!
       const x = box.x + box.width / 2
       const y = box.y + 10
@@ -403,13 +403,20 @@ test('przeciąganie grupy (D531): oś jutra – dwa zaznaczone o godzinę późn
       await page.mouse.move(x, y + 12, { steps: 3 })
       await page.mouse.move(x, y + 66, { steps: 6 })
       await expect(tile('b')).toHaveAttribute('data-group-moved', 'true')
-      await expect(tile('c')).toHaveAttribute('data-pushed', 'true')
+      await expect(tile('c')).not.toHaveAttribute('data-pushed', 'true')
       await page.mouse.up()
+      // Both by the same hour; the neighbour untouched, B lies on it – said in the line with „Rozsuń”.
       await expect.poll(() => [startOf('a'), startOf('b')], { timeout: 15_000 }).toEqual([19 * 60, 20 * 60])
-      expect(startOf('c')!).toBeGreaterThanOrEqual(20 * 60 + 30)
-      await expect(page.getByTestId('group-line-today')).toContainText('Przeniesiono 2 bloki')
+      expect(startOf('c')).toBe(20 * 60 + 15)
+      const line = page.getByTestId('group-line-today')
+      await expect(line).toContainText('Przeniesiono 2 bloki · Nakłada się na 1 blok')
+      await expect(page.getByTestId('group-line-today-act')).toHaveText('Rozsuń')
+      // „Rozsuń” – the push apart of before on a click: C behind B; its own line with „Cofnij”.
+      await page.getByTestId('group-line-today-act').click()
+      await expect.poll(() => startOf('c')!, { timeout: 15_000 }).toBeGreaterThanOrEqual(20 * 60 + 30)
+      await expect(line).toContainText('Przesunięto 1 blok')
       await page.getByTestId('group-line-today-undo').click()
-      await expect.poll(() => [startOf('a'), startOf('b'), startOf('c')], { timeout: 15_000 }).toEqual([18 * 60, 19 * 60, 20 * 60 + 15])
+      await expect.poll(() => [startOf('a'), startOf('b'), startOf('c')], { timeout: 15_000 }).toEqual([19 * 60, 20 * 60, 20 * 60 + 15])
       await expect(page.getByTestId('group-line-today')).toHaveCount(0)
     })
     expect(errors).toEqual([])
@@ -418,7 +425,7 @@ test('przeciąganie grupy (D531): oś jutra – dwa zaznaczone o godzinę późn
   }
 })
 
-test('przeciąganie grupy (D531): „Tydzień” – dwa bloki wtorku na czwartek, miejsce drugiego widać w trakcie; „Cofnij” przywraca oba dni', async () => {
+test('przeciąganie grupy (D531, D708): „Tydzień” – dwa bloki wtorku na czwartek, miejsce drugiego widać w trakcie, blok czwartku stoi; „Cofnij” przywraca oba dni', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-group-drag-week-'))
   const { today } = seedAwake(dataDir, [])
   // The next week: none of its days gone, none today.
@@ -462,9 +469,10 @@ test('przeciąganie grupy (D531): „Tydzień” – dwa bloki wtorku na czwarte
       await expect(band).toHaveAttribute('data-of', `${tue}|w2`)
       await expect(band).toHaveAttribute('data-start', String(20 * 60 + 30))
       await page.mouse.up()
-      await expect.poll(() => startsOn(thu), { timeout: 15_000 }).toEqual({ t1: 20 * 60, w1: 19 * 60, w2: 20 * 60 + 30 })
+      // D708: Thursday's block stays under W1 (before 1.42 pushed to 20:00) – said in the line, „Rozsuń” on a click.
+      await expect.poll(() => startsOn(thu), { timeout: 15_000 }).toEqual({ t1: 19 * 60 + 30, w1: 19 * 60, w2: 20 * 60 + 30 })
       expect(startsOn(tue)).toEqual({})
-      await expect(page.getByTestId('group-line-week')).toContainText('Przeniesiono 2 bloki')
+      await expect(page.getByTestId('group-line-week')).toContainText('Przeniesiono 2 bloki · Nakłada się na 1 blok')
       await page.getByTestId('group-line-week-undo').click()
       await expect.poll(() => startsOn(tue), { timeout: 15_000 }).toEqual({ w1: 19 * 60, w2: 20 * 60 + 30 })
       // The two files of one „Cofnij” are written one after the other: Thursday waited for too (T1972).

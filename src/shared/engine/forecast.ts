@@ -1,9 +1,12 @@
 /**
  * The forecast of a day from minute m (spec „Bloki”, „Sesje tradingowe”, D219): where every block not yet over will be.
- * Fixed blocks keep their planned start; flexible ones keep their order, follow the real end of the one before (never
- * earlier than planned, never before now) and jump behind a fixed block they would hit (a protected life block stays
- * before it); a block anchored to another starts at its end, without a buffer; a transition buffer sits between blocks
- * of different categories in the foreground. A block waiting for „Zacznij” stands at its planned start, and once that
+ * „Sztywna oś” (D708, D701): fixed blocks keep their planned start; a flexible block not begun of its own hour stands at it (now at the
+ * earliest) – the block before it running over or ending early moves nothing, nor does a fixed or protected block it lies on (it stands
+ * beside it, both in the foreground); a block anchored to another starts at its end, without a buffer, and stands beside a fixed block
+ * it meets too. Only the blocks of no hour of their own (and the paused ones) follow the real end of the one before (never earlier than
+ * planned, never before now), with a transition buffer between blocks of different categories in the foreground, and jump behind a fixed
+ * block they would hit (a protected life block stays before it). `chain` – the old chain for every flexible block (the push apart's count,
+ * D367: where an insertion writes the blocks after it). A block waiting for „Zacznij” stands at its planned start, and once that
  * has passed, at now at the earliest (until its window ends); a session counts with its typical length.
  *
  * A group of parallel blocks (D476, D492, T1162) takes its time once: a block beside another one not begun yet stands where
@@ -47,6 +50,12 @@ export interface ForecastInput {
   transitionBufferMin: number
   /** Typical length of each session of the layer (median of the last 4 weeks, ≥ 5 sessions), else null = its window. */
   typicalMin: (b: BlockInfo) => number | null
+  /**
+   * D708: the chain of the push apart (D367) – a flexible block of its own hour follows the real end of the one before it (with the
+   * transition buffer) and jumps behind a fixed block it would hit, as every forecast laid it before 1.42: where an insertion („Dodaj”,
+   * „Wstaw regenerację tutaj”, „Rozłóż w luki”, a buffer's „Wstaw”) and „Rozsuń” write the blocks after it. Absent – the rigid axis.
+   */
+  chain?: boolean
 }
 
 export interface Forecast {
@@ -305,6 +314,8 @@ export function forecast(inp: ForecastInput): Forecast {
     let from: number
     let due: number
     const place = placeOf(b)
+    /** D708: a flexible block not begun of its own hour on the rigid axis – it stands at that hour. */
+    const own = !inp.chain && place == null && b.anchor == null && b.start != null && f?.startedAt == null
     if (b.decompress?.source != null && b.anchor != null && place == null && f?.startedAt == null) {
       // A buffer of decompression not begun (T2455). Without a place: the blocks beside it counted each by itself (T2486).
       const drop = () => {
@@ -341,7 +352,8 @@ export function forecast(inp: ForecastInput): Forecast {
         drop()
         continue
       }
-      const start = Math.max(moment, m, cursor)
+      // D708: right after its block's end – what else runs then stands beside it; the chain – after it.
+      const start = inp.chain ? Math.max(moment, m, cursor) : Math.max(moment, m)
       const room = Math.min(b.decompress.until ?? Number.POSITIVE_INFINITY, fixedFrom(start)) - start
       // A buffer you changed (D582, T2477: no cost of the plan's) is as long as you set it – never cut.
       const len = b.decompress.cost == null ? length : bufferRoom(length, room)
@@ -384,13 +396,18 @@ export function forecast(inp: ForecastInput): Forecast {
       // (D583, T2461): sorted after the buffer, it never goes over what the chain put there meanwhile.
       due = anchorEnd
       from = Math.max(anchorEnd, m, b.after != null && anchor !== b.after ? cursor : Number.NEGATIVE_INFINITY)
+    } else if (own) {
+      // D708: at its own hour – never later for the blocks before it, never behind a fixed block (D701: beside it).
+      due = b.start!
+      from = Math.max(b.start!, m)
     } else {
       const planned = place ?? b.start ?? m
       due = Math.max(planned, cursorDue + buffer(b.categoryId))
       from = Math.max(planned, cursor + buffer(b.categoryId), m)
     }
-    // Jump behind a fixed foreground block it would hit (a protected life block stays before it).
-    if (!b.protectedLife) {
+    // Jump behind a fixed foreground block it would hit (a protected life block stays before it) – not a block of its own hour nor one
+    // after its anchor on the rigid axis (D708, D701: it stands beside the fixed one).
+    if (!b.protectedLife && !own && (inp.chain || !b.anchor || place != null)) {
       for (const fx of fixedFg) {
         if (from < fx.to && from + left > fx.from) {
           const jump = fx.to + (fx.block.categoryId !== b.categoryId ? inp.transitionBufferMin : 0)

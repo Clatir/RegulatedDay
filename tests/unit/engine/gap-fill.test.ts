@@ -243,26 +243,26 @@ describe('fillDayGaps – bufory dekompresji (N7)', () => {
   const heavy = (id: string, min: number): GapCase => ({ id, block: (startMin) => newUserBlock('analiza', startMin, min, undefined, { task: id }) })
   const shownOf = (d: { state: { forecast: ReadonlyArray<{ block: { id: string }; from: number; to: number }> } }, ids: string[]) => d.state.forecast.filter((p) => ids.includes(p.block.id)).map((p) => [p.block.id, p.from, p.to])
 
-  it('ciężka sprawa 60 min w luce 60 min przed elastycznym X – jej bufor przesunąłby X: pominięta; lekka staje; po zapisie X stoi', () => {
+  it('ciężka sprawa 60 min w luce 60 min przed elastycznym X: bufor nie wstawia się sam (D708 p. 5) – staje jak lekka; po zapisie X stoi', () => {
     const plan = [own('a', '08:00', 120), own('x', '11:00', 300)]
     const d = bufferDay(plan)
-    expect(fillDayGaps(d.ctx, d.state, [heavy('h', 60)], d.laying)).toMatchObject({ placed: [], skipped: ['h'] })
+    // Before 1.42: its buffer would have moved X – left out.
+    expect(starts(fillDayGaps(d.ctx, d.state, [heavy('h', 60)], d.laying))).toEqual([['h', lm('10:00')]])
     const r = fillDayGaps(d.ctx, d.state, [task('l', 60)], d.laying)
     expect(starts(r)).toEqual([['l', lm('10:00')]])
     expect(shownOf(d.dayWith([...plan, r.placed[0]!.block]), ['a', 'x'])).toEqual(shownOf(d, ['a', 'x']))
   })
 
-  it('bufor sprawy zabiera lukę razem z nią: ciężka 45 min o 10:00, lekka 30 min dopiero za jej buforem; po zapisie nic się nie rusza', () => {
+  it('bez bufora sprawy (D708 p. 5 – tylko propozycja): ciężka 45 min o 10:00, lekka 30 min zaraz za nią; po zapisie nic się nie rusza', () => {
     const plan = [own('a', '08:00', 120), own('x', '11:30', 270)]
     const d = bufferDay(plan)
     const r = fillDayGaps(d.ctx, d.state, [heavy('h', 45), task('l', 30)], d.laying)
     expect(r.placed.map((x) => x.id)).toEqual(['h', 'l'])
     expect(r.placed[0]!.startMin).toBe(lm('10:00'))
     const after = d.dayWith([...plan, ...r.placed.map((x) => x.block)])
-    const buffer = after.ctx.plan.find((b) => b.origin === ('decompress' as PlanBlock['origin']) && b.sourceId === r.placed[0]!.block.id)!
-    expect(buffer.durationMin).toBeGreaterThan(0)
-    // The light one right after the buffer (not at 10:45, where the buffer stands), as the day written lays it.
-    expect(r.placed[1]!.startMin).toBe(lm('10:45') + buffer.durationMin)
+    // Before 1.42: the light one after the heavy one's buffer.
+    expect(after.ctx.plan.some((b) => b.origin === ('decompress' as PlanBlock['origin']))).toBe(false)
+    expect(r.placed[1]!.startMin).toBe(lm('10:45'))
     expect(after.ctx.plan.find((b) => b.id === r.placed[1]!.block.id)?.startMin).toBe(r.placed[1]!.startMin)
     expect(shownOf(after, ['a', 'x'])).toEqual(shownOf(d, ['a', 'x']))
   })

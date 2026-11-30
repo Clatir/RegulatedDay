@@ -1,7 +1,10 @@
 /**
  * Rozsuwanie in „Dziś” (D367): what a block dragged by its body or an edge, or a new one added, changes in the plan and
  * which blocks it pushes apart – one count for the preview while dragging and for the edit of the drop (`pushApart`).
- * Only a day still to come (today and later): a day gone is history. Without a DOM (tests in `tests/web`).
+ * Only a day still to come (today and later): a day gone is history. „Sztywna oś” (D708): a block moved (by its body, an
+ * edge, onto another one) pushes nothing – only it moves, the blocks after it („po bloku”) not moved stay at their hour
+ * (`anchorsToHours`); what it lies on is said after the drop with „Rozsuń” (`moveSpread`, `moveOverlap`). A block put
+ * in (a new one, a copy) pushes apart as before. Without a DOM (tests in `tests/web`).
  */
 import type { DayContext, DayState } from '@shared/engine/day'
 import { plannedSpan } from '@shared/engine/blocks'
@@ -14,6 +17,7 @@ import { plannedEndOf } from '@shared/engine/timer'
 import { logicalMinuteOf } from '@shared/time/day'
 import { groupEndMin, PARALLEL_SAME_TEXT, parallelDrop, parallelFullText, parallelJoinText, placePatch, type BlockPatch } from '@shared/engine/parallel'
 import { drawnMoves, pushApart, withBlock, type PushedBlock } from '@shared/engine/pushApart'
+import { anchorsToHours, overlapAfter, type Overlap } from '@shared/engine/rigid'
 import { assumedDrawn, type EnergyState } from '@shared/engine/energy'
 import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
 import type { BlockSpan, DragEdge, ParallelHint } from '../plan/Timeline'
@@ -35,6 +39,8 @@ export interface DayChange {
    * cancels it in the same edit (one „Cofnij”); none – none taken.
    */
   takes?: PlanBlock | null
+  /** A drag by the bottom edge: where the block stands on the axis (the push apart of „Rozsuń” counts from there, D708). */
+  atMin?: number
 }
 
 /** The plan after a change: its block, and the others of its group it writes (`others`). */
@@ -72,8 +78,35 @@ export function dragChange(day: { ctx: DayContext; state: DayState }, id: string
   const c = { was, block, patch, others: placed.others }
   // The block's place after the change: a drag by its body gives only its start (`onMove`) – its whole length from there.
   const takes = pushes ? bufferTakenBy(day, block, edge ? span : { startMin: block.startMin ?? span.startMin, endMin: (block.startMin ?? span.startMin) + block.durationMin }, { was: id }) : null
-  return { ...c, takes, pushed: pushes ? pushApart(day.ctx, day.state, without(changedPlan(plan, c), takes), id, { atMin: edge === 'end' ? shown.startMin : undefined, onUnsettled }) : [] }
+  // D708 p. 2, 3: nothing pushed; a block after it („po bloku”) stays where it stands – with its hour (a change of its place only).
+  const held = 'startMin' in patch || 'durationMin' in patch ? anchorsToHours(plan, new Set([id]), axisMinuteOf(day), day.state.facts) : []
+  return { ...c, others: [...c.others, ...held], takes, pushed: [], ...(edge === 'end' ? { atMin: shown.startMin } : {}) }
 }
+
+/** Where a block stands on the day's axis now (a logical minute – the forecast; none – its plan): where a block „po bloku” keeps its place (D708). */
+export function axisMinuteOf(day: { ctx: DayContext; state: DayState }): (id: string) => number | null {
+  const g = day.state.grid
+  const placed = new Map(day.state.forecast.map((p) => [p.block.id, p]))
+  const byId = new Map(day.state.blocks.map((b) => [b.id, b]))
+  return (id) => {
+    const p = placed.get(id)
+    if (p) return logicalMinuteOf(g.date, atOf(g, Math.ceil(p.from)))
+    const info = byId.get(id)
+    const span = info ? plannedSpan(info, byId) : null
+    return span ? logicalMinuteOf(g.date, atOf(g, span.start)) : null
+  }
+}
+
+/**
+ * D708 p. 2: what „Rozsuń” writes after a move of one block (`dragChange`, `parallelChange`): the push apart of before (D367), counted on the
+ * day before the save – the flexible blocks after the moved one at the places the push gives them. A day gone by – nothing.
+ */
+export function moveSpread(day: { ctx: DayContext; state: DayState }, c: DayChange & { atMin?: number }): PushedBlock[] {
+  return pushApart(day.ctx, day.state, planAfter(day.ctx.plan, c), c.block.id, { ...(c.atMin != null ? { atMin: c.atMin } : {}), onUnsettled })
+}
+
+/** D708 p. 2, D701: what the moved block lies on after the change (the axis the day shows – the forecast). */
+export const moveOverlap = (day: { ctx: DayContext; state: DayState }, c: DayChange): Overlap => overlapAfter(day.ctx, day.state, planAfter(day.ctx.plan, c), new Set([c.block.id]), 'forecast')
 
 /** The plan without the buffer a change takes (D582). */
 const without = (plan: readonly PlanBlock[], taken: PlanBlock | null): PlanBlock[] => (taken ? plan.filter((b) => b.id !== taken.id) : [...plan])
@@ -203,10 +236,12 @@ export function parallelChange(
   if (drop.kind === 'same') return 'same'
   if (drop.kind === 'full' && !Number.isFinite(drop.patch.startMin ?? Number.NaN)) return null
   const block = { ...was, ...drop.patch }
-  const c = { was, block, patch: drop.patch, others: drop.others }
+  // D708 p. 2, 3: nothing pushed (`moveSpread` – „Rozsuń” on a click); a block after it („po bloku”) stays at its place with its hour.
+  const held = pushes ? anchorsToHours(plan, new Set([id]), axisMinuteOf(day), day.state.facts) : []
+  const c = { was, block, patch: drop.patch, others: [...drop.others, ...held] }
   const rootBlock = plan.find((b) => b.id === drop.root)!
   const text = drop.kind === 'join' ? parallelJoinText(nameOf(rootBlock)) : parallelFullText(max)
-  return { ...c, kind: drop.kind, root: drop.root, text, pushed: pushes ? pushApart(day.ctx, day.state, changedPlan(plan, c), id, { onUnsettled }) : [] }
+  return { ...c, kind: drop.kind, root: drop.root, text, pushed: [] }
 }
 
 /** D642: today's axis (the forecast's) draws the plan's assumed blocks at their plan's place – with the day's energy module on. */

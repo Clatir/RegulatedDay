@@ -34,6 +34,7 @@ import { attachmentUndoOf, ownAttachmentIds, removalEdits, restoreEdits, type At
 import { dayFilesNow, editOf, isSaved, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
 import { countedDay, dayUsable, type DayModel } from '../../store/day'
 import { skipCheckin, toast, undoToast, useUi } from '../../store/ui'
+import { showGroupLine, UndoNotDone, type GroupAct } from '../../store/groupLine'
 import { checkinSkipId } from '@shared/engine/reminders'
 import { MOVE_GONE_TEXT, movedDay, stayedOf, type Stayed, type WeekPush, type WeekPushedDay } from '../../store/weekPush'
 import { GONE_DAYS, proposalMemory, type ProposalDay } from './proposalMemory'
@@ -192,7 +193,7 @@ export async function pushDayBlocks(
  * while the file stands as it left it); pushed – the bar's line „Przesunięto N bloków · Cofnij” takes it back, the window only
  * says it (as a new block, `newBlocksToast`).
  */
-export async function saveParallel(date: string, seen: RawRecord | null, plan: readonly PlanBlock[], c: ParallelChange, openId: string | null): Promise<EditOutcome[] | null> {
+export async function saveParallel(date: string, seen: RawRecord | null, plan: readonly PlanBlock[], c: ParallelChange, openId: string | null, lies?: MoveLies): Promise<EditOutcome[] | null> {
   const sent: { entry: EditEntry | null; made: RawRecord | null } = { entry: null, made: null }
   const pushed = pushedStarts(plan, c)
   // D428: blocks of an unchecked calendar pushed too – the window says so (the bar's line never does), as after a drag.
@@ -200,9 +201,40 @@ export async function saveParallel(date: string, seen: RawRecord | null, plan: r
   const text = hidden ? `${c.text} · ${pushedText(pushed.length, hidden)}` : c.text
   const out = await pushDayBlocks(date, seen, (r) => putChange(r, date, plan, c), pushed, sent)
   if (!isSaved(out) || !sent.entry) return out
-  if (pushed.length) toast(text, 'info')
+  // D708: it lies on other blocks – the line of „Dziś” with „Rozsuń” and „Cofnij”.
+  if (lies?.text) showMoveLine(date, sent.entry, sent.made, `${text} · ${lies.text}`, lies.act)
+  else if (pushed.length) toast(text, 'info')
   else undoEditToast(date, sent.entry, sent.made, text)
   return out
+}
+
+/** What a moved block lies on (D708): the words of the line and „Rozsuń” (none – no button). */
+export interface MoveLies {
+  text: string | null
+  act?: GroupAct
+}
+
+/**
+ * The line of „Dziś” after a move of one block that left it on others (D708 p. 2): `text` („Nakłada się na 2 bloki”), „Rozsuń” (`act`) and
+ * „Cofnij” – the move taken back while the file stands as it left it (`undoEditAnswer`).
+ */
+export function showMoveLine(date: string, entry: EditEntry, made: RawRecord | null, text: string, act?: GroupAct): void {
+  showGroupLine('today', { text, undo: () => undoEditAnswer(date, entry, made), redo: true, ...(act ? { act } : {}) })
+}
+
+/**
+ * A saved edit of a day taken back for a line's „Cofnij” (D708; the rule of `undoEditToast`): in its turn, while the file stands as it left it;
+ * changed since – it stays, and the answer says so; not saved – `UndoNotDone` (the save said why: the line stays).
+ */
+export async function undoEditAnswer(date: string, entry: EditEntry, made: RawRecord | null): Promise<string | void> {
+  let stood = true
+  const o = await trySaveWith(async () => {
+    const now = (await dayFilesNow([date], () => null))[date] ?? null
+    stood = editStands(entry, now, made)
+    return [stood ? inverseEdit(entry, now, made) : null]
+  })
+  if (!isSaved(o)) throw new UndoNotDone()
+  return stood ? undefined : PLAN_CHANGED_TEXT
 }
 
 /**

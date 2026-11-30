@@ -158,8 +158,8 @@ describe('widok paska z silnika', () => {
     expect(groups[0]!.text).toBe('bloki stałe według planu: 3')
     expect(groups[0]!.items.map((i) => i.text)).toEqual(['Zajęcia zdalne skończony o 09:30 (według planu)', 'Zajęcia zdalne zaczęty o 09:00 (blok stały według planu)', 'Zajęcia zdalne zaczęty o 08:30 (blok stały według planu)'])
     expect(groups[0]!.items.every((i) => i.undo)).toBe(true)
-    // The flexible block's pause at that start changes the counting of time: its own row, not in the group.
-    const pause = items.find((i) => i.text === 'Inne obowiązki – pauza o 09:00 (blok stały według planu)')
+    // The flexible block sent behind at that start (D701 – before 1.42 its pause) changes the counting of time: its own row, not in the group.
+    const pause = items.find((i) => i.text === 'Inne obowiązki w tle od 09:00 (obok bloku stałego)')
     expect(pause).toMatchObject({ undo: true })
     expect(groups[0]!.items.map((i) => i.id)).not.toContain(pause!.id)
     // Every one of them can be taken back (the pause and the start of „w2” together, one `undo` for both).
@@ -179,7 +179,7 @@ describe('widok paska z silnika', () => {
     leader(s, '09:00')
     const rows = (time: string) => {
       const { groups, items } = view(s, time).autos
-      return [...groups[0]!.items, ...items].filter((i) => i.text.includes('blok stały według planu')).map((i) => i.undo)
+      return [...groups[0]!.items, ...items].filter((i) => i.text.includes('blok stały według planu') || i.text.includes('obok bloku stałego')).map((i) => i.undo)
     }
     expect(rows('09:30')).toEqual([true, true])
     click(s, '10:00', { a: 'next' })

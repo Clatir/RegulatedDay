@@ -457,9 +457,8 @@ describe('D665 – linia zakładana liczy dzień tak, jakby minione bloki były 
     const runOf = (e: typeof r.before, id: string) => e.runs!.filter((x) => x.id === id && x.forecast).map((x) => [x.from, x.to])
     // Up to now the curve after the click.
     expect(firstDiff(r.after, r.before, r.done.state.now)).toBeNull()
-    // From now on where the tiles stand: c 08:15–09:15 (60 off the head) – after the click 08:00–09:00, curve and tile together.
-    expect(runOf(r.before, 'c')).toEqual([[at('08:15'), at('09:15')]])
-    expect(r.head(r.before, '08:15')! - r.head(r.before, '09:15')!).toBe(60)
+    // From now on where the tiles stand: D708 – c at its hour 08:00–09:00 before the click too (before 1.42 the chain put it after a, 08:15–09:15).
+    expect(runOf(r.before, 'c')).toEqual([[at('08:00'), at('09:00')]])
     expect(runOf(r.after, 'c')).toEqual([[at('08:00'), at('09:00')]])
     expect(r.head(r.after, '08:00')! - r.head(r.after, '09:00')!).toBe(60)
   })

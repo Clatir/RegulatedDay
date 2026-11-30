@@ -41,6 +41,8 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
   odwołaj / zaparkuj – tylko dziś, bez zaczętych i zdjętych (reszta – `timerAction`); usuń – każdy (zaczęty – D336).
 - Ocena jednym `lookupOf` na wywołanie (mapy, `costChangesOf` raz). Start przesunięcia – `axisStart` (dziś z prognozy, minuta z własnym
   numerem – doba 25 h: druga 02:xx → 03:00).
+- D708 (reguły `sztywna-os.md`): „Przesuń o” i przeciąganie ruszają tylko wybrane – `shiftedDay` / `shiftedPlan` bez rozsuwania (`spread`, `overlap`,
+  „po bloku” → godzina), „Rozsuń” = `spreadDays`. Opis `groupPush` niżej – to, co liczy `spread` (i kopia, „Przenieś na…”).
 - Zapis: `fieldDay`, `shiftedDay` (`shiftPatches`: zaznaczone jednej grupy równoległej jadą razem i zostają grupą, reszta zostaje), `removedDay`
   (Twój – z pliku, migawki – `cancelled`), `movedDays` (kolejno `moveBetweenDays`, blok obok pierwszego zostaje obok, gdy ten też jedzie).
   Rozsuwanie `groupPush`: jedno `pushApart` od pierwszego ruszonego z pierwszego planu, pozostałe ruszone jako `placed` (trzymają godziny,
