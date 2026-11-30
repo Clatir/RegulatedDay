@@ -247,8 +247,8 @@ export const PARALLEL_SAME_TEXT = 'Już razem – bez zmian'
 /** What a drop beside a group says (D492): „Równolegle z <the name of its first block>”. */
 export const parallelJoinText = (name: string): string => `Równolegle z ${name}`
 
-/** The note of a full group (D492): „Najwyżej 3 bloki naraz – zmienisz w Ustawieniach”. */
 /** „Najwyżej 3 bloki naraz” – the limit alone (D698: the toast after planning a sprawa after a full group). */
 export const parallelMostText = (max: number): string => `Najwyżej ${max} ${max === 1 ? 'blok' : max >= 2 && max <= 4 ? 'bloki' : 'bloków'} naraz`
 
+/** The note of a full group (D492): „Najwyżej 3 bloki naraz – zmienisz w Ustawieniach”. */
 export const parallelFullText = (max: number): string => `${parallelMostText(max)} – zmienisz w Ustawieniach`

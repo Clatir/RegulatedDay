@@ -15,6 +15,7 @@ paths:
   - "tests/web/cases-beside.test.ts"
   - "src/renderer/features/cases/PlanAxis.tsx"
   - "src/renderer/features/cases/planBeside.ts"
+  - "src/renderer/features/cases/besideText.ts"
 ---
 
 # Bloki równoległe – plan i widoki (1.23-A)
@@ -61,6 +62,7 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
 - Ekran (Z2): mini-„Dziś” pod polami `PlanForm` / `PlanGroupDialog` (`PlanAxis`, `usePlanAxis` – reguły `luki-planowania.md`): klik w blok → menu „Godzina tutaj” / „Równolegle z „…””
   (`canBeside` = `plannedOf(…, beside)` bez odmowy – bufor i blok miniony wyłączone z `NO_BESIDE_TEXT`); wybór `beside` (id bloku) czyści: godzina wpisana w „od”
   (`commitSame`), klik w lukę, zmiana dnia, przycisk miejsca D659; w „od” godzina z `Planned.blocks[0]` (`besideStart`); zapis = `planOnAxis` / `planGroupOnAxis` z tym
-  samym `BesideAsk` (`axis.ask`), dymek po zapisie `besideToast` / `besideGroupToast` (join – `parallelJoinText`, full – `parallelFullText`, same – `PARALLEL_SAME_TEXT`;
-  odmowę mówi sam zapis – `BESIDE_REFUSED`). Cień sprawy w grupie bloku ma pas obok, bez „nachodzi na” (`withBesideShadows`); sprawa już w grupie z inną
+  samym `BesideAsk` (`axis.ask`), jeden dymek z „Cofnij” (D698, `besideText.ts`): jedna sprawa – `planOnAxis` (`besideSingleText`: „Zaplanowano „X” równolegle z „Y”” / „… po „Y” – Najwyżej N bloki naraz”, `partnerNameOf` – gdy
+  pierwszy blok grupy to własny stary blok sprawy, nazwany jest cel), grupa – linia okienka (`besideGroupSuffix` w `casesLineText`); wszystkie już obok – dymek `PARALLEL_SAME_TEXT` (tylko gdy każde
+  pominięcie to `SKIP.same`); odmowę mówi sam zapis – `BESIDE_REFUSED`. Cień sprawy w grupie bloku ma pas obok, bez „nachodzi na” (`withBesideShadows`); sprawa już w grupie z inną
   długością to ten sam blok (id) – kafelek przerywany, cień z nową długością. Testy: `tests/web/cases-plan-axis.test.ts` (D694), E2E `cases.spec.ts`.

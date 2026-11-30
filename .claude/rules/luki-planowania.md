@@ -9,6 +9,7 @@ paths:
   - "src/renderer/features/cases/PlanAxis.tsx"
   - "src/renderer/features/cases/usePlanAxis.ts"
   - "src/renderer/features/cases/planBeside.ts"
+  - "src/renderer/features/cases/besideText.ts"
   - "src/renderer/features/cases/gapFill.ts"
   - "src/renderer/features/cases/PlanGroupDialog.tsx"
   - "src/renderer/features/cases/CasesPage.tsx"
@@ -52,7 +53,7 @@ paths:
   `plan-axis-slot`, `plan-axis-shadow[data-clash][data-beside][data-lane]`, `plan-axis-now`, `plan-axis-text`, `plan-axis-note`); klik w blok –
   `ContextMenu` `plan-axis-menu` (`plan-axis-menu-here`, `plan-axis-menu-beside`, wyłączone z `NO_BESIDE_TEXT`, gdy `canBeside` mówi odmowę).
   `usePlanAxis.ts` – liczenie wspólne dla formularza i osi (`planned`, `preview`, `ask`, `besideStart`, `canBeside`; `safely`/T3075 tu); `planBeside.ts`
-  (czyste) – słowa „obok” (`besideWords`, `besideToast`, `besideGroupToast`, `dayText`), `withBesideShadows` (bez „nachodzi na”, ten sam id = kafelek
+  (czyste) – słowa „obok” podglądu (`besideWords`, `besideNotes`, `dayText`; dymki po zapisie – `besideText.ts`, `rownolegle.md`), `withBesideShadows` (bez „nachodzi na”, ten sam id = kafelek
   przerywany + cień), `besideBlockIds` (cień w pasie obok pierwszego bloku grupy).
 
 ## Pułapki

@@ -9,9 +9,8 @@ import { caseBlock, estimateOf } from '@shared/engine/cases'
 import { dayPlan } from '@shared/engine/createDay'
 import { filePlanOf, runsOf, withoutAnchored } from '@shared/engine/anchorCascade'
 import { computeDay } from '@shared/engine/day'
-import { besideLength, besideOpen, besidePlace, besideSame, groupOf, type BesideSpec } from '@shared/engine/parallel'
+import { besideLength, besideOpen, besidePlace, besideSame, groupOf, PARALLEL_SAME_TEXT, type BesideSpec } from '@shared/engine/parallel'
 import { logicalClock } from '@shared/format'
-import { PARALLEL_SAME_TEXT } from '@shared/engine/parallel'
 import type { PlanBlock } from '@shared/model/plan'
 import type { RequestRecord } from '@shared/model/requests'
 import { planCase, undoCaseStep, type CaseBeside, type CasePushed, type CaseResult } from '../../store/cases'
@@ -22,7 +21,7 @@ import { addChange, besideChange, planAfter, pushedStarts, type DayChange } from
 import { tellTaken } from '../today/dayActions'
 import { copiedText } from '../plan/blockCopy'
 import { besideNowMin, besideSpecOf, type BesideAsk, type BesideOutcome } from './besidePlan'
-import { besideSingleText, rootNameOf } from './besideText'
+import { besideSingleText, partnerNameOf } from './besideText'
 import { ownBlocksOf } from './gapSlots'
 
 /**
@@ -143,7 +142,7 @@ export async function planOnAxis(
   }
   // D698: planned beside a block – one toast: „Zaplanowano „X” równolegle z „Y”” (its group), „… po „Y” – Najwyżej 3 bloki naraz” (a full group).
   const where = res.beside && res.beside.kind !== 'same' ? res.beside : null
-  const text = where && beside ? besideSingleText(title, where.kind, rootNameOf(model.ctx.plan, namesOf(model), where.root), beside.max) : plannedText(title, res.block)
+  const text = where && beside ? besideSingleText(title, where.kind, partnerNameOf(model.ctx.plan, namesOf(model), { root: where.root, target: beside.target, own: new Set(r.block && !copy ? [r.block] : []) }), beside.max) : plannedText(title, res.block)
   undoToast(copy ? copiedText(title, { pushed: res.moved }) : text, () => undoCaseStep(res.undo), { redo: true })
   return res
 }

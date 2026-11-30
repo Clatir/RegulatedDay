@@ -1201,3 +1201,72 @@ describe('D694 – przegląd r1 mini-„Dziś”', () => {
     expect(dayText({ shadows: [], pushed: 0 }, { blocks: [], after: [], pushed: 0, beside: refused }, null, 3)).not.toMatch(/nic nie zapisano/)
   })
 })
+
+describe('D698 – przegląd', () => {
+  const shadows = (row: ParentNode) => all('plan-axis-shadow', row)
+  const toasts = () => useUi.getState().toasts.map((t) => t.text)
+  async function chooseBeside(row: ParentNode, id: string) {
+    await until(() => all('plan-axis-block', row).some((b) => b.getAttribute('data-id') === id))
+    await act(async () => all('plan-axis-block', row).find((b) => b.getAttribute('data-id') === id)!.click())
+    await act(async () => q('plan-axis-menu-beside')!.click())
+  }
+  /** `b` – 10:30 (90 min) beside the first block `old` of its group: the sprawa t1's own block planned there (15 min – its estimate is 30). */
+  const ownRoot = () => {
+    const old = { ...own('old', '10:30', 15), task: 't1' } as unknown as ReturnType<typeof own>
+    const b = { ...own('b', '10:30', 90), alongside: 'old' } as unknown as ReturnType<typeof own>
+    return { planned: { ...task('t1', 30), day: TODAY, block: 'old', state: 'planned' }, file: fileOf(TODAY, [own('a', '08:00', 120), old, b]) }
+  }
+
+  it('grupa: sprawa, której już nie ma (pominięta z innego powodu niż „bez zmiany”) – zwykła linia z powodem, nie „Już razem – bez zmian”', async () => {
+    const records = [task('ra', 30)]
+    const s = stub(records, week({ [TODAY]: todayTwoGaps() }))
+    const items = caseItems(
+      records.map((r) => requestFrom(r)!),
+      TODAY,
+      () => null
+    )
+    await render(createElement(PlanGroupDialog, { items, today: TODAY, view: 'cases', onClose: () => undefined }))
+    await until(() => all('plan-axis-block').length === 3)
+    await chooseBeside(document, 'b')
+    await until(() => all('plan-axis-shadow').some((x) => x.hasAttribute('data-beside')))
+    // It was removed on another computer meanwhile.
+    act(() => useData.setState((st) => ({ view: { ...st.view!, requests: [] } as DataView })))
+    await act(async () => q('plan-group-save')!.click())
+    await until(() => useGroupLine.getState().lines.cases != null)
+    expect(toasts()).not.toContain('Już razem – bez zmian')
+    expect(useGroupLine.getState().lines.cases!.text).toMatch(/nie ma jej/)
+    expect(s.sent).toEqual([])
+  })
+
+  it('jedna sprawa, której własny stary blok jest pierwszym w grupie celu: dymek nazywa cel, nie samą sprawę', async () => {
+    const { planned, file } = ownRoot()
+    const s = stub([planned], week({ [TODAY]: file }))
+    await render(createElement(CasesPage))
+    const row = await openRow('t1')
+    await chooseBeside(row, 'b')
+    await until(() => /Równolegle z/.test(q('plan-axis-text', row)?.textContent ?? ''))
+    // The preview names the partner too, never the sprawa itself.
+    expect(q('plan-axis-text', row)!.textContent).not.toContain('Równolegle z zadanie t1')
+    await act(async () => q('case-plan-save', row)!.click())
+    await until(() => s.sent.length > 0)
+    expect(toasts()).toHaveLength(1)
+    expect(toasts()[0]).toMatch(/^Zaplanowano „zadanie t1” równolegle z „.+”$/)
+    expect(toasts()[0]).not.toContain('równolegle z „zadanie t1”')
+  })
+
+  it('grupa: tak samo – linia nazywa cel, nie własny stary blok sprawy', async () => {
+    const { planned, file } = ownRoot()
+    const s = stub([planned], week({ [TODAY]: file }))
+    const items = caseItems([requestFrom(planned)!], TODAY, () => null)
+    await render(createElement(PlanGroupDialog, { items, today: TODAY, view: 'cases', onClose: () => undefined }))
+    await until(() => all('plan-axis-block').length === 3)
+    await chooseBeside(document, 'b')
+    await until(() => /Równolegle z/.test(q('plan-axis-text')?.textContent ?? ''))
+    expect(q('plan-axis-text')!.textContent).not.toContain('Równolegle z zadanie t1')
+    await act(async () => q('plan-group-save')!.click())
+    await until(() => s.sent.length > 0)
+    const text = useGroupLine.getState().lines.cases!.text
+    expect(text).toMatch(/^Zaplanowano 1 sprawa równolegle z „.+”$/)
+    expect(text).not.toContain('„zadanie t1”')
+  })
+})

@@ -5,13 +5,18 @@
  * Najwyżej 2 bloki naraz”). Without a DOM, and without `planPreview.ts` (`planOnAxis.ts` uses it – no cycle).
  */
 import { blockName, type Names } from '@shared/blockName'
-import { parallelMostText } from '@shared/engine/parallel'
+import { groupOf, parallelMostText } from '@shared/engine/parallel'
 import type { PlanBlock } from '@shared/model/plan'
 
-/** The name of the first block of the group `root` in `plan`, as „Dziś” says it; null – not in the plan or no names. */
-export function rootNameOf(plan: readonly PlanBlock[], names: Names | null, root: string | null | undefined): string | null {
-  const b = root ? plan.find((x) => x.id === root) : undefined
-  return b && names ? blockName(b, names) : null
+/**
+ * The name of the block a sprawa stands beside, as „Dziś” says it: the first block of the group `root`; when that one is the sprawa's own old block (`own` – it
+ * stayed in its group with a new length, D694), its partner – the block chosen (`target`), else the next block of the group. Null – none, or no names.
+ */
+export function partnerNameOf(plan: readonly PlanBlock[], names: Names | null, o: { root: string | null | undefined; target: string | null | undefined; own: ReadonlySet<string> }): string | null {
+  if (!o.root || !names) return null
+  const id = [o.root, ...(o.target ? [o.target] : []), ...groupOf(plan, o.root)].find((x) => !o.own.has(x))
+  const b = id ? plan.find((x) => x.id === id) : undefined
+  return b ? blockName(b, names) : null
 }
 
 const quoted = (name: string | null): string => `„${name ?? 'blok'}”`
