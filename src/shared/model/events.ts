@@ -93,9 +93,12 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * a mark of the window and writes of the records an older version already reads (a block's own cost, `costsFrom`, the dated settings, a routine's cost).
  * 24 – D655: a block „Nie licz do energii” taken as done by its plan („odbył się” – `how: 'plan'`) stays out of the energy, a block „nie licz”
  * not begun – its minutes neutral also in the facts (the energy of every day, its game and grade too), and the evidence of costs takes no facts by
- * the plan – an older version counts all of it otherwise: it gives way to this one as the leader.
+ * the plan – an older version counts all of it otherwise: it gives way to this one as the leader. 25 – D667: a regeneration at the computer
+ * in front ends by itself at its planned end, done (`regenPlan`), without „Dalej?” – an older version knows no such rule (it would ask
+ * „Dalej?” and end the block by the idle threshold or two questions, the regeneration running on meanwhile): it gives way to this one as the
+ * leader; the end it reads as a known `block.end`.
  */
-export const RULES_VERSION = 24
+export const RULES_VERSION = 25
 
 /**
  * D654: a day frozen by rules before these is never graded again by newer ones (T509 – the energy, the game and the grade of a day closed

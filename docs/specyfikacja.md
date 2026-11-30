@@ -904,6 +904,10 @@ Wszystko w aplikacji jest blokiem. Nie ma osobnej listy zadań, więc aplikacja 
     znosi limit, i „skończył się o…” (D263); w „Odcinam się” zamiast pytania jest „Koniec prośby” w zasobniku (D245);
   - **pilne:** przerwanie z szacunkiem czasu, więc prognoza i ewentualny znacznik wariantów są znane od razu.
 - Prośbę można też dopisać po fakcie, w tym z pytania o bezczynność. Prośby nie dostają propozycji wymiany.
+- **Blok próśb pokazuje treść prośby (D671):** blok z jedną prośbą nazywa się „Prośba: <osoba> – <notatka>” (notatka w jednym
+  wierszu; kafelek tnie ją do swojej szerokości; bez notatki – „Prośba: <osoba>”, bez osoby – „osoba: ?”), z kilkoma – „Prośby:
+  <osoby>” (każda raz); tak samo w pasku, rytuale i CSV. Panel bloku ma listę jego próśb: osoba, szacunek („bez szacunku”, gdy go nie
+  ma) i pełna notatka z jej wierszami.
 - **Przeniesienie** bloku na inny dzień zachowuje jego identyfikator. Licznik przeniesień rośnie tylko przy przeniesieniach, które robisz sam (także przez wymianę); parkowanie z wariantów, zmiany typu, późnego wstania i „Koniec pracy” się nie liczy.
 - Licznik przeniesień jest widoczny przy bloku („przeniesiony 3×”); aplikacja o niego nie pyta (D201) i go nie zeruje.
 - Jeśli po synchronizacji ten sam blok jest w dwóch dniach, zostaje jedna kopia o tym identyfikatorze: z dnia zamrożonego, a gdy żaden nie jest zamrożony, ta zapisana później.
@@ -1120,7 +1124,7 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   sesje, zaczynają się tylko po nim), odwołanie bloków
   zakotwiczonych razem z blokiem stałym, wznowienie przerwanego bloku, koniec sesji przy ostatnim wejściu (D193, D210),
   pauza bloku przez „Odcinam się” i koniec tego trybu o 04:00, koniec bloku po dwóch pytaniach bez odpowiedzi albo
-  progiem bezczynności (D231), parkowanie bloków przez „Koniec pracy”, ponowne wydanie migawki dnia, przesunięcie
+  progiem bezczynności (D231), koniec regeneracji przy komputerze o planowanym końcu (D667), parkowanie bloków przez „Koniec pracy”, ponowne wydanie migawki dnia, przesunięcie
   pobudki w tygodniu przesunięcia sesji, usunięcie duplikatu po synchronizacji, zamrożenie dnia i automatyczna
   instalacja aktualizacji.
 
@@ -1141,6 +1145,13 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   (D668) – bez kropki i dźwięku; nie przy otwartym „Dalej?” (ono już pyta o ten blok), nie w ciszy nocnej ani w „Odcinam się”.
 - Pytania i ostrzeżenia dotyczą tylko bloku na pierwszym planie; bloki stałe w tle mają tylko swoje przyciski.
 - Na koniec elastycznego bloku widget pyta „Dalej?”; przy ostatnim zaplanowanym bloku pracy (poza blokiem liczonym jak projekt, D195, D209, który ma zwykłe odpowiedzi) pytanie ma odpowiedzi „Dalej” i „Koniec pracy”. Bez reakcji blok trwa wstępnie jako nadgodzina (Model dnia). Aplikacja nigdy sama nie przechodzi do następnego bloku planu.
+- **Regeneracja przy komputerze (D667):** elastyczna regeneracja na pierwszym planie z miejscem „przy komputerze” (wariantu, inaczej
+  kategorii – np. „Gra, film”; nie „pasywnie przy komputerze” ani bufor dekompresji) kończy się sama o planowanym końcu (z „Przedłuż”
+  i pauzami) jako zrobiona – bez pytania „Dalej?” i nie biegnie dalej; nic się po niej samo nie zaczyna (blok stały, który na nią czekał,
+  zaczyna się jak dotąd w chwili jej końca, a „jednym ciągiem przy komputerze” wygrywa – kończy ją i zaczyna następny). Lista
+  „zrobione automatycznie” ma wiersz „Skończono: <nazwa>” z „Cofnij”: blok biegnie dalej, ten koniec nie wraca, „Dalej?” jak dotąd,
+  a „Przedłuż” daje nowy planowany koniec, o którym kończy się znów sama; po starcie innego bloku, prośbie albo „Odcinam się” po tym
+  końcu „Cofnij” odmawia. „Przedłuż” czekające na drugie kliknięcie wstrzymuje koniec na komputerze, który prowadzi.
 - Gdy po „Dalej?” przez 30 min od chwili, gdy je zobaczysz (zobaczone według powiadomień niżej, D231), nie ma
   odpowiedzi, pasek cicho pyta drugi raz. Gdy i po nim przez 30 min nie ma odpowiedzi, blok kończy się w chwili
   ostatniej odpowiedzi, ale nie wcześniej niż o planowanym końcu (razem z potwierdzonym „Przedłuż” o podaną liczbę

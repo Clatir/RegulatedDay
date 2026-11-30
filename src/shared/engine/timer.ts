@@ -496,6 +496,27 @@ export function deskChainPair(state: DayState, a: AutoAction): { ids: string[]; 
   return { ids: [end.id, start.id], alive }
 }
 
+/** The rule of a regeneration at the computer ended by itself at its planned end (D667, `auto.ts`). */
+export const REGEN_PLAN_RULE = 'regenPlan'
+
+/**
+ * A regeneration at the computer (D667): flexible, of the place „przy komputerze” (its variant's, else its category's – not „pasywnie”),
+ * not a buffer of decompression – in front it ends by itself at its planned end (with „Przedłuż”), done, without „Dalej?”.
+ */
+export const regenAtDesk = (b: BlockInfo): boolean => b.isRegen && !b.decompress && !isFixedLike(b) && placeOf(b.rules, b.variantId) === 'computer'
+
+/**
+ * „Cofnij” of a regeneration's end by `regenPlan` (D667, T3202): only while that end stands and nothing else took the front since – no
+ * run of another block in front, no request, no „Odcinam się” from it on (the block opened again would run beside it); afterwards the
+ * row is information. Any other automatic action – true.
+ */
+export function regenPlanUndoable(state: DayState, a: AutoAction): boolean {
+  if (a.rule !== REGEN_PLAN_RULE || a.k !== 'block.end' || !a.block) return true
+  if (state.facts.blocks.get(a.block)?.endId !== a.id) return false
+  for (const [id, f] of state.facts.blocks) if (id !== a.block && f.runs.some((r) => !r.bg && r.from >= a.at)) return false
+  return !state.facts.requests.some((r) => r.from >= a.at) && !state.facts.disconnect.some((d) => d.from >= a.at)
+}
+
 /**
  * The block of a parallel group that takes the foreground when nothing else is in front (D493, T1191): of the blocks running
  * in the background as blocks of a group (begun with `group`, not planned in the background), the one whose last run began
@@ -644,6 +665,8 @@ const movedOn = (t: TimerNow): ActionResult => ({ ok: false, why: MOVED_ON, conf
 export const SHOWN_PAUSED = 'ten blok jest teraz zapauzowany'
 /** The refusal of „Cofnij” of a chain at the computer whose next block changed since (T2498). */
 export const DESK_CHAIN_GONE = 'tego już nie cofniesz – następny blok zmienił się po starcie'
+/** The refusal of „Cofnij” of a regeneration's end by its plan once something else took the front after it (D667, T3202). */
+export const REGEN_PLAN_GONE = 'tego już nie cofniesz – po tym końcu zaczęło się coś innego'
 /** The refusal of a click on a block that is over (with the code `alreadyOver`: „Usuń” then only takes it out of the plan). */
 export const ALREADY_OVER = 'ten blok już się skończył'
 /** … and one whose start was taken back meanwhile (`notBegun`: it leaves the plan as one that never began). */
@@ -1051,6 +1074,8 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
         if (!desk.alive) return no(DESK_CHAIN_GONE)
         pair = state.facts.autos.filter((x) => desk.ids.includes(x.id) && x.id !== a.id)
       }
+      // A regeneration at the computer ended by its plan (D667): not once something else took the front after it.
+      if (!regenPlanUndoable(state, a)) return no(REGEN_PLAN_GONE)
       // A fixed start's pause and that start go back together, either way, while the fixed block runs and the flexible one
       // stands in that pause (the flexible block goes on as before, the fixed one stays unstarted – it can be started by
       // hand); afterwards the two are only information (D350).
