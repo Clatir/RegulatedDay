@@ -1158,7 +1158,8 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   i pauzami; w chwili, gdy odliczanie paska dochodzi do 0:00, z sekundami kliknięcia startu) jako zrobiona – bez pytania „Dalej?” i nie biegnie dalej; nic się po niej samo nie zaczyna (blok stały, który na nią czekał,
   zaczyna się jak dotąd w chwili jej końca, a „jednym ciągiem przy komputerze” wygrywa – kończy ją i zaczyna następny). Lista
   „zrobione automatycznie” ma wiersz „Skończono: <nazwa>” z „Cofnij”: blok biegnie dalej, ten koniec nie wraca, „Dalej?” jak dotąd,
-  a „Przedłuż” daje nowy planowany koniec, o którym kończy się znów sama; po starcie innego bloku, prośbie albo „Odcinam się” po tym
+  a „Przedłuż” daje nowy planowany koniec, o którym kończy się znów sama (gdy wypada po ostatnim wznowieniu – inaczej, np. po pauzie
+  dłuższego biegu po „Cofnij”, zostaje „Dalej?”); po starcie innego bloku, prośbie albo „Odcinam się” po tym
   końcu „Cofnij” odmawia. Pasek ma przez 10 s jako pierwszą linię „Skończono: <nazwa> · Cofnij” (to samo „Cofnij”; zobaczony ponad
   minutę po końcu – tylko na liście). „Przedłuż” czekające na drugie kliknięcie wstrzymuje koniec na komputerze, który prowadzi.
 - Gdy po „Dalej?” przez 30 min od chwili, gdy je zobaczysz (zobaczone według powiadomień niżej, D231), nie ma
