@@ -1,0 +1,164 @@
+diff --git a/src/shared/engine/day.ts b/src/shared/engine/day.ts
+index b2a0fad6..a2fcdc06 100644
+--- a/src/shared/engine/day.ts
++++ b/src/shared/engine/day.ts
+@@ -154,20 +154,21 @@ export const typicalOf =
+ /**
+  * The forecast the day's state shows from now (`DayState.forecast`: the mode 'typical' with the events of the minute now
+  * in view) for blocks of the same day – changes of the plan tried before one is made (D367); `state.blocks` give back
+- * the state's own forecast. The view, the buffer and the typical lengths are taken once, for every try.
++ * the state's own forecast. The view, the buffer and the typical lengths are taken once, for every try. `strict` – the blocks that never
++ * stand beside a fixed or protected block (D676; the push apart's, D367).
+  */
+-export function shownForecaster(ctx: DayContext, state: DayState): (blocks: readonly BlockInfo[]) => Placed[] {
++export function shownForecaster(ctx: DayContext, state: DayState): (blocks: readonly BlockInfo[], strict?: ReadonlySet<string>) => Placed[] {
+   const whole = shownWholeForecaster(ctx, state)
+-  return (blocks) => whole(blocks).placed
++  return (blocks, strict) => whole(blocks, strict).placed
+ }
+ 
+ /** `shownForecaster` with the whole forecast (also the order of its chain – `Forecast.chainOrder`, D624). */
+-export function shownWholeForecaster(ctx: DayContext, state: DayState): (blocks: readonly BlockInfo[]) => Forecast {
++export function shownWholeForecaster(ctx: DayContext, state: DayState): (blocks: readonly BlockInfo[], strict?: ReadonlySet<string>) => Forecast {
+   const m = state.now
+   const view = viewAt(state.facts, m + 1)
+   const { transitionBufferMin } = settingsAtMinute(ctx.snapshot, state.facts, m + 1).settings
+   const typicalMin = typicalOf(ctx)
+-  return (blocks) => forecast({ blocks, view, m, mode: 'typical', transitionBufferMin, typicalMin })
++  return (blocks, strict) => forecast({ blocks, view, m, mode: 'typical', transitionBufferMin, typicalMin, strict })
+ }
+ 
+ /** `shownForecaster` for one set of blocks. */
+diff --git a/src/shared/engine/forecast.ts b/src/shared/engine/forecast.ts
+index 0bf494ef..e8261def 100644
+--- a/src/shared/engine/forecast.ts
++++ b/src/shared/engine/forecast.ts
+@@ -2,7 +2,9 @@
+  * The forecast of a day from minute m (spec „Bloki”, „Sesje tradingowe”, D219): where every block not yet over will be.
+  * Fixed blocks keep their planned start; flexible ones keep their order, follow the real end of the one before (never
+  * earlier than planned, never before now) and jump behind a fixed block they would hit (a protected life block stays
+- * before it); a block anchored to another starts at its end, without a buffer; a transition buffer sits between blocks
++ * before it) – but one not begun whose own written hour lies on a fixed or a protected block stands beside it there (D676: no jump, and
++ * neither waits for the other; one the push apart moves – `strict` – jumps as before, D367); a block anchored to another starts at its
++ * end, without a buffer; a transition buffer sits between blocks
+  * of different categories in the foreground. A block waiting for „Zacznij” stands at its planned start, and once that
+  * has passed, at now at the earliest (until its window ends); a session counts with its typical length.
+  *
+@@ -47,6 +49,11 @@ export interface ForecastInput {
+   transitionBufferMin: number
+   /** Typical length of each session of the layer (median of the last 4 weeks, ≥ 5 sessions), else null = its window. */
+   typicalMin: (b: BlockInfo) => number | null
++  /**
++   * Blocks that never stand beside a fixed or protected block (D676) – they jump behind it as before: the blocks the push apart moves (D367,
++   * `pushApart` – a block pushed onto a fixed one goes behind it). Absent – none.
++   */
++  strict?: ReadonlySet<string> | undefined
+ }
+ 
+ export interface Forecast {
+@@ -271,7 +278,53 @@ export function forecast(inp: ForecastInput): Forecast {
+     cursorDue = lastEnd
+   }
+   let prevCat: string | null = runningFg[0]?.block.categoryId ?? null
+-  const buffer = (cat: string) => (prevCat && prevCat !== cat ? inp.transitionBufferMin : 0)
++  const bufferAfter = (prev: string | null, cat: string) => (prev && prev !== cat ? inp.transitionBufferMin : 0)
++
++  // D676: a flexible block not begun whose own written hour lies on a fixed or a protected block stands there beside it – it does not jump
++  // behind the fixed one (`besideFixed`), and neither it nor the protected one waits for the other in the chain (`besideOf`: the cursor of
++  // the blocks before it without the other). Only by its written hour: one pushed onto a fixed block from elsewhere jumps behind it.
++  const startedOf = (b: BlockInfo) => fact(b.id)?.startedAt != null
++  const writtenSpan = (b: BlockInfo): { from: number; to: number } | null =>
++    b.start != null && b.anchor == null && !startedOf(b) && !paused.includes(b) ? { from: b.start, to: b.start + b.durationMin } : null
++  const isProtected = (b: BlockInfo) => b.protectedLife || b.rules.protected
++  const meets = (a: { from: number; to: number }, c: { from: number; to: number }) => a.from < c.to && a.to > c.from
++  /** The block may stand beside another (D676): flexible, of its own written hour, not protected, not of the push (`strict`). */
++  const besideMay = (b: BlockInfo) => !isProtected(b) && !b.fixed && !b.waits && !inp.strict?.has(b.id) && writtenSpan(b) != null
++  const besideFixed = (b: BlockInfo): ReadonlySet<Placed> => {
++    const own = besideMay(b) ? writtenSpan(b) : null
++    return new Set(own ? fixedFg.filter((p) => p.block.id !== b.id && meets(own, p)) : [])
++  }
++  const besideOf = new Map<string, Set<string>>()
++  {
++    const fixedFree = inp.blocks.filter((b) => !b.bg && !grouped.has(b.id) && status(b) === 'open' && !b.fixed && !b.waits)
++    const prot = fixedFree.filter((b) => isProtected(b) && writtenSpan(b) != null)
++    if (prot.length)
++      for (const b of fixedFree) {
++        const own = besideMay(b) ? writtenSpan(b) : null
++        if (!own) continue
++        for (const q of prot) {
++          if (q.id === b.id || !meets(own, writtenSpan(q)!)) continue
++          besideOf.set(b.id, (besideOf.get(b.id) ?? new Set()).add(q.id))
++          besideOf.set(q.id, (besideOf.get(q.id) ?? new Set()).add(b.id))
++        }
++      }
++  }
++  /** The chain's blocks that moved the cursor, in order (D676: the cursor without a block beside the one placed). */
++  const trail: Array<{ id: string; to: number; due: number; cat: string | null }> = []
++  const base = { cursor, cursorDue, prevCat }
++  /** The cursor, its due and the category before `b` – without the blocks it stands beside (D676). */
++  const cursorFor = (b: BlockInfo): { cursor: number; cursorDue: number; prevCat: string | null } => {
++    const ex = besideOf.get(b.id)
++    if (!ex || !trail.some((t) => ex.has(t.id))) return { cursor, cursorDue, prevCat }
++    const out = { ...base }
++    for (const t of trail) {
++      if (ex.has(t.id)) continue
++      out.cursor = Math.max(out.cursor, t.to)
++      out.cursorDue = Math.max(out.cursorDue, t.due)
++      out.prevCat = t.cat
++    }
++    return out
++  }
+ 
+   /**
+    * The end of the session or the class mode `t` falls in (D583: a buffer begins after it): a block of a session or with the class mode
+@@ -356,6 +409,7 @@ export function forecast(inp: ForecastInput): Forecast {
+       cursorDue = Math.max(cursorDue, srcEnd + (groupTo - start))
+       // The buffer is the break: no transition buffer after it.
+       prevCat = null
++      trail.push({ id: b.id, to: groupTo, due: srcEnd + (groupTo - start), cat: null })
+       continue
+     }
+     if (b.anchor && place == null) {
+@@ -385,13 +439,16 @@ export function forecast(inp: ForecastInput): Forecast {
+       from = Math.max(anchorEnd, m, b.after != null && anchor !== b.after ? cursor : Number.NEGATIVE_INFINITY)
+     } else {
+       const planned = place ?? b.start ?? m
+-      due = Math.max(planned, cursorDue + buffer(b.categoryId))
+-      from = Math.max(planned, cursor + buffer(b.categoryId), m)
++      // D676: without the blocks it stands beside (a protected one and it do not wait for each other).
++      const c = cursorFor(b)
++      due = Math.max(planned, c.cursorDue + bufferAfter(c.prevCat, b.categoryId))
++      from = Math.max(planned, c.cursor + bufferAfter(c.prevCat, b.categoryId), m)
+     }
+-    // Jump behind a fixed foreground block it would hit (a protected life block stays before it).
++    // Jump behind a fixed foreground block it would hit (a protected life block stays before it) – not one its written hour lies on (D676).
+     if (!b.protectedLife) {
++      const stay = besideFixed(b)
+       for (const fx of fixedFg) {
+-        if (from < fx.to && from + left > fx.from) {
++        if (!stay.has(fx) && from < fx.to && from + left > fx.from) {
+           const jump = fx.to + (fx.block.categoryId !== b.categoryId ? inp.transitionBufferMin : 0)
+           from = Math.max(from, jump)
+           due = Math.max(due, jump)
+@@ -415,6 +472,7 @@ export function forecast(inp: ForecastInput): Forecast {
+       cursor = Math.max(cursor, groupTo)
+       cursorDue = Math.max(cursorDue, due + (groupTo - from))
+       prevCat = b.categoryId
++      trail.push({ id: b.id, to: groupTo, due: due + (groupTo - from), cat: b.categoryId })
+     }
+   }
+   placed.sort((a, b) => a.from - b.from || (a.block.id < b.block.id ? -1 : 1))
+diff --git a/src/shared/engine/pushApart.ts b/src/shared/engine/pushApart.ts
+index 25dd3b5a..775a7382 100644
+--- a/src/shared/engine/pushApart.ts
++++ b/src/shared/engine/pushApart.ts
+@@ -149,7 +149,8 @@ export function pushApart(ctx: DayContext, state: DayState, plan: readonly PlanB
+   behind.forEach((b, k) => start.set(b.id, x.start! + (k + 1) / (behind.length + 1)))
+   const lifted = new Set(behind.map((b) => b.id))
+   const written = new Set<string>()
+-  const count = () => byId(forecastOf(after.map((b) => (start.has(b.id) ? { ...b, start: start.get(b.id)! } : b))))
++  // D676 – D367: a block the push lifts or writes jumps behind a fixed block it is pushed onto (it never stands beside one by its new hour).
++  const count = () => byId(forecastOf(after.map((b) => (start.has(b.id) ? { ...b, start: start.get(b.id)! } : b)), new Set([...lifted, ...written])))
+   // The other blocks the change put (`placed`): each holds its start – a block of the push (one lifted or written already, or shown
+   // later than before the change: the change moved it there) shown right before it while it stands later than its start goes behind it
+   // (fractional starts just after its start: the latest lifted nearest behind it, so the order the axis showed them stays). A block the

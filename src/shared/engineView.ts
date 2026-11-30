@@ -27,7 +27,7 @@ import { ROUTINE_LINE_MIN, routinesDue } from './engine/routineCheck'
 import { TASK_ANSWERS, TASK_LINE_MIN, taskLineText, taskQuestions } from './engine/cases'
 import { logicalDayOf } from './time/day'
 import { modesOf, type ModePrefs, type Modes } from './engine/modes'
-import { awayEndUndo, awayStartUndoable, deskChainPair, endsAtOf, fixedStartPair, laterWork, plannedEndOf, runningOfGroup, setsWorkEnd, timerNow, workEndOpen, type TimerNow } from './engine/timer'
+import { awayEndUndo, awayStartUndoable, deskChainPair, endsAtOf, fixedStartPair, laterWork, plannedEndOf, regenPlanUndoable, runningOfGroup, setsWorkEnd, timerNow, workEndOpen, type TimerNow } from './engine/timer'
 import { workedUntilOf } from './engine/explain'
 import { namedById, type NamedBlock } from './blockName'
 import { namingOf } from './engine/context'
@@ -40,9 +40,14 @@ import { ENGINE_TONE_SET, iconColor, toneColor, type Tone, type WarnStep } from 
 import { firstOpen } from './model/steps'
 import { barCostOf } from './engine/costChange'
 import { wideCostWarning } from './model/blockCosts'
-import { barAllDay, nextLabel, NO_VARIANTS, type BarCost, type BarLine, type BarPending, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView } from './widget'
+import { barAllDay, finishedLineText, nextLabel, NO_VARIANTS, type BarCost, type BarLine, type BarPending, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView } from './widget'
 
 const MIN = 60_000
+
+/** D668: the block in front this long past its planned end (its countdown's 0:00, `endsAt`) has the quiet line of `overrunText`. */
+export const OVERRUN_LINE_MIN = 15
+/** The words of that line (D668): „<nazwa> trwa dłużej niż plan” – no button of its own, the row's „Skończyłem: <nazwa>” ends it (D681). */
+export const overrunText = (name: string): string => `${name} trwa dłużej niż plan`
 
 export interface EngineInput {
   ctx: DayContext
@@ -125,6 +130,9 @@ export function autoText(a: AutoAction, blockName: string, clock: string): strin
       return `${name} na pierwszym planie od ${clock} (po końcu bloku z grupy)`
     case 'groupPlan':
       return `${name} skończony o ${clock} (według planu, w tle grupy)`
+    // A regeneration at the computer at its planned end (D667): the words of the bar's „Skończono: <nazwa> · Cofnij” (D666).
+    case 'regenPlan':
+      return finishedLineText(name)
     case 'plan':
       return `${name} skończony o ${clock} (według planu)`
     case 'fixedNoReaction':
@@ -372,6 +380,9 @@ export function engineView(i: EngineInput): WidgetView {
         lines.push({ id: `paused:${p.info.id}`, text: nameOf(p.info.id), actions: [{ id: 'start', label: 'Wznów' }, { id: 'park', label: 'Zaparkuj' }], dot: place == null || state.now >= place })
       }
     for (const q of questions) if (q !== next) lines.push(questionLine(q, q.block && q.kind !== 'request' ? nameOf(q.block) : '', clockOf))
+    // D668: the block in front 15 min past its planned end – a quiet line (no dot, no sound) without a button of its own: the row's
+    // „Skończyłem: <nazwa>” ends it (D681); never beside an open „Dalej?” (it asks of that block already – no double).
+    if (front && !question && now >= front.endsAt + OVERRUN_LINE_MIN * MIN) lines.push({ id: `overrun:${front.fg.info.id}`, text: overrunText(nameOf(front.fg.info.id)), actions: [], dot: false })
     // The break after 90 min of continuous work (D234: a dot, no notification); in a session or a class it waits.
     const run = i.care.breakAfterMin > 0 ? workRunStart(state, now) : null
     if (run != null && now - run >= i.care.breakAfterMin * MIN && !modes.session && !modes.classMode) {
@@ -441,7 +452,7 @@ export function engineView(i: EngineInput): WidgetView {
   // „Zrobione automatycznie” (D350): the actions as the plan said them (a fixed block's start, an end by the plan) in one
   // row that unfolds into them, each with „Cofnij”; what changes the counting of time – a flexible block's pause at a fixed
   // start too – and the rest each in a row of its own.
-  const autoItem = (a: (typeof state.facts.autos)[number]) => ({ id: a.id, text: autoText(a, a.block ? nameOf(a.block) : '', clockOf(at(a.at))), undo: !INFO_RULES.has(a.rule) && (fixedStartPair(state, a)?.alive ?? true) && (deskChainPair(state, a)?.alive ?? true) && awayStartUndoable(state, a) && awayEndUndo(i.ctx, state, i.activity, a, (idx) => chainOn(i.ctx, state, idx)) != null })
+  const autoItem = (a: (typeof state.facts.autos)[number]) => ({ id: a.id, text: autoText(a, a.block ? nameOf(a.block) : '', clockOf(at(a.at))), undo: !INFO_RULES.has(a.rule) && (fixedStartPair(state, a)?.alive ?? true) && (deskChainPair(state, a)?.alive ?? true) && awayStartUndoable(state, a) && regenPlanUndoable(state, a) && awayEndUndo(i.ctx, state, i.activity, a, (idx) => chainOn(i.ctx, state, idx)) != null })
   const asPlanned = (a: (typeof state.facts.autos)[number]) => (a.rule === 'fixedStart' && a.k !== 'block.pause') || a.rule === 'plan'
   const planned = state.facts.autos.filter(asPlanned)
   const groups = planned.length ? [{ id: 'plan', text: `bloki stałe według planu: ${planned.length}`, items: planned.map(autoItem).reverse() }] : []
@@ -508,7 +519,8 @@ export function engineView(i: EngineInput): WidgetView {
       pause: !!fg && !fixedFg && !modes.night,
       extend: !!fg,
       workEnd: (!!fg && fg.info.isWork) || (!fg && workEndOpen(state, t, isWork)),
-      finished: sessionAny && !modes.night,
+      // D666: „Skończyłem: <nazwa>” for every block in front (it took the session's „Skończyłem”; a block behind – its own in „⋯”, D680).
+      finished: !!fg && !modes.night,
       cutOff: !hidden && !modes.night,
       start: modes.night ? null : start
     },

@@ -20,6 +20,7 @@
  * while it is open (another computer) closes it (T1332).
  * N6 (D625): under „Długość” – „zwykle trwa 45 min · Przyjmij” when the blocks of its subcategory finished in 90 days ran otherwise
  * (`useDurationHint`); „Przyjmij” is the change of the field. Also in „Szablony” and a series – the same panel.
+ * D671: a block of requests lists its requests (`RequestsList`): the person, the estimate, the whole note.
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import { durationLabel, logicalClock } from '@shared/format'
@@ -31,6 +32,7 @@ import { chosenLength } from '@shared/engine/planEdit'
 import type { SessionDef } from '@shared/model/settings'
 import { SESSION_ANCHOR } from '@shared/engine/createDay'
 import { olderComputers } from '@shared/model/note'
+import { personName } from '@shared/model/rd'
 import { ownerToAdd, type BlockPlace } from '@shared/model/attachment'
 import { forecastEndText } from '@shared/blockEnd'
 import { blockSamples } from '@shared/durationHint'
@@ -59,6 +61,40 @@ function EditButton({ label, testId, onClick }: { label: string; testId: string;
     <button type="button" className="shrink-0 rounded border border-line px-1.5 py-1 text-[12px] leading-none text-muted hover:bg-hover hover:text-fg" aria-label={label} title={label} onClick={onClick} data-testid={testId}>
       ✎
     </button>
+  )
+}
+
+/**
+ * D671: the requests of a block of requests – each with its person, its estimate and its whole note (its lines kept; the tile has its
+ * beginning in one line). Read only: a request is changed in „Sprawy”. One no longer there – an unknown person, no note.
+ */
+function RequestsList({ ids, names }: { ids: readonly string[]; names: Names }) {
+  return (
+    <section className="flex flex-col gap-1.5" data-testid="block-requests" aria-label="Prośby">
+      <h4 className="text-[12.5px] font-medium">{ids.length > 1 ? 'Prośby' : 'Prośba'}</h4>
+      <ul className="flex flex-col gap-1.5">
+        {ids.map((id) => {
+          const r = names.requests.find((x) => x.id === id)
+          return (
+            <li key={id} className="flex flex-col gap-0.5 rounded border border-line bg-bg px-2 py-1.5" data-testid="block-request" data-request={id}>
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-[12.5px]" data-testid="block-request-person">
+                  {personName(names.rd, r?.person ?? null)}
+                </span>
+                <span className="num shrink-0 text-[11.5px] text-muted" data-testid="block-request-estimate">
+                  {r?.estimateMin != null ? durationLabel(r.estimateMin) : 'bez szacunku'}
+                </span>
+              </div>
+              {r?.note && (
+                <p className="whitespace-pre-wrap break-words text-[12px] text-fg" data-testid="block-request-note">
+                  {r.note}
+                </p>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 
@@ -347,6 +383,7 @@ export function BlockEditor({
           <Choice value={block.recorder ?? '-'} options={[{ value: '-', label: 'nie wskazano' }, ...computers.map((c) => ({ value: c.id, label: c.name }))]} onChange={(v) => set({ recorder: v === '-' ? null : v })} aria-label="Komputer nagrywający" />
         </Field>
       )}
+      {block.requests.length > 0 && <RequestsList ids={block.requests} names={names} />}
       {session}
       {repeat}
       {steps}

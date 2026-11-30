@@ -23,7 +23,7 @@ import { hardEndCurrent, hardEndMessage, type HardEndNow } from '@shared/engine/
 import { classModeEnd, fewerAt, modesOf, type ModePrefs, type Modes } from '@shared/engine/modes'
 import { REMINDER_NOTICE_MIN, reminderWords, remindersDue } from '@shared/engine/reminders'
 import { suggestRegen } from '@shared/engine/reserve'
-import { DESK_CHAIN_RULE, deskChainPair, MOVED_ON, timerNow, type TimerNow } from '@shared/engine/timer'
+import { DESK_CHAIN_RULE, deskChainPair, MOVED_ON, REGEN_PLAN_RULE, regenPlanUndoable, timerNow, type TimerNow } from '@shared/engine/timer'
 import { WIDE_COST_FROM } from '@shared/model/blockCosts'
 import { olderComputers } from '@shared/model/note'
 import { pushedText } from '@shared/engine/pushApart'
@@ -49,7 +49,7 @@ import { answered } from '@shared/engine/care'
 import { batteryLine, NO_SYNC, syncLines } from '@shared/sync/syncLines'
 import { QUICK_UNDO_ASKED, quickUndoText } from '@shared/quickList'
 import { quickSavedText } from '@shared/quickSaid'
-import { ASSESS_TEXT, barCostOp, CLICK_UNDO_MS, noFolderView, SEEN_LINE, SIGNAL_TEXT, UNDO_LINE_MS, type BarCostClick, type BarCostResult, type BarPending, type BarRoutine, type WidgetView } from '@shared/widget'
+import { ASSESS_TEXT, barCostOp, CLICK_UNDO_MS, finishedLineText, noFolderView, parkedLineText, SEEN_LINE, SIGNAL_TEXT, UNDO_LINE_MS, type BarCostClick, type BarCostResult, type BarPending, type BarRoutine, type WidgetView } from '@shared/widget'
 import type { DataFolder } from './data/folder'
 
 const CONFIRM_MS = 10_000
@@ -124,15 +124,20 @@ export interface WidgetDeps {
  */
 export const begunOf = (aimed: string | undefined, begun: readonly string[] | undefined): string | undefined => (aimed && begun?.includes(aimed) ? aimed : begun?.[0])
 
+/** What the bar says of a click of a block from the window (D666, D682) while it has no day counted: nothing written (T3198). */
+export const NO_DAY_CLICK_TEXT = 'Dnia nie da się teraz policzyć – nic nie zapisano, spróbuj za chwilę'
+/** … by the state of the data folder when none is open (T3241): not chosen / not open – waiting does not help; opening, unavailable – it does. */
+export const NO_FOLDER_CLICK_TEXT = { none: 'Folder danych nie jest otwarty – nic nie zapisano', opening: 'Folder danych jeszcze się otwiera – nic nie zapisano, spróbuj za chwilę', failed: 'Folder danych jest teraz niedostępny – nic nie zapisano, spróbuj za chwilę' } as const
+
 /** What the bar says of „Cofnij” on a line no longer in force (a newer click replaced it): nothing is taken back. */
 export const CLICK_LINE_GONE = 'Ta linia jest już nieaktualna – nic nie cofnięto.'
 
 /**
- * The bar's line after a click it can take back (D564 P18, B7): „Dalej”, „Skończyłem”, „Koniec pracy”, „Zakończ teraz”, a signal or a
+ * The bar's line after a click it can take back (D564 P18, B7): „Dalej”, „Skończyłem” (also of a block behind, D680), „Koniec pracy”, a signal or a
  * pool's assessment of „Sygnały ▸” – its words, the day it wrote to and the events its „Cofnij” takes back (`undoClick`).
  */
 interface ClickUndo {
-  kind: 'next' | 'finished' | 'workEnd' | 'bgEnd' | 'signal'
+  kind: 'next' | 'finished' | 'park' | 'workEnd' | 'bgEnd' | 'signal'
   /** Its token in the line's id (`clickUndo:<kind>:<seq>`): „Cofnij” on an older line is no „Cofnij” of this one. */
   seq: number
   text: string
@@ -355,11 +360,16 @@ export class WidgetEngine {
   /** The view now (the neutral bar until the engine has one). */
   current(): WidgetView {
     const v = this.view
-    if (!v) return this.withPanelBy(noFolderView(this.d.folderStatus?.() ?? 'none'))
+    const mono = this.mono
+    // A stand-in view (no folder, a day not counted now) carries the note of a click it refused too (T3198 – „Skończyłem” from the window).
+    if (!v || v.day == null) {
+      const base = v ?? this.withPanelBy(noFolderView(this.d.folderStatus?.() ?? 'none'))
+      const n = this.note && this.note.until > mono ? this.note : null
+      return n ? { ...base, note: { text: n.text, left: n.until - mono, ...(n.ok ? { ok: true as const } : {}) } } : base
+    }
     if (!v.pending && !v.note) return v
     // The terms (the cost waiting, the note) say what is left of them when the view is sent – each time, also for the view
     // sent again to a window that opens (the window counts them from the moment it receives it).
-    const mono = this.mono
     const pending = v.pending && this.pending && this.pending.until > mono ? { ...v.pending, left: this.pending.until - mono } : null
     const note = v.note && this.note && this.note.until > mono ? { ...v.note, left: this.note.until - mono } : null
     return { ...v, pending, note }
@@ -482,6 +492,7 @@ export class WidgetEngine {
       this.variantsView(m, now, mono, modes)
       this.clickUndoView(mono)
       this.deskChainView(m, now, mono)
+      this.regenPlanView(m, now, mono)
       this.syncView(folder, now)
       this.linesLast()
       if (this.failing) this.d.log('info', 'widget: dzień znów policzony')
@@ -1099,7 +1110,15 @@ export class WidgetEngine {
     }
     // Without a day counted now only the way to the window – and the closing of the panel of variants (the icon's panel folds
     // its own at its next opening, C8; kept, it would come back with the day).
-    if (v.day == null && action !== 'openMain' && !(action === 'variants' && arg === 'close')) return
+    if (v.day == null && action !== 'openMain' && !(action === 'variants' && arg === 'close')) {
+      // „Skończyłem” / „Zaparkuj” of a block named by the window's panel or menu (D666, D682): nothing written – the bar says why (T3198; the
+      // window hears no answer).
+      if ((action === 'finished' || action === 'park') && arg) {
+        this.say(this.d.folder() ? NO_DAY_CLICK_TEXT : NO_FOLDER_CLICK_TEXT[this.d.folderStatus?.() ?? 'none'])
+        return this.refresh()
+      }
+      return
+    }
     const day = v.day ?? undefined
     let r: TimerResult | null = null
     let label = ''
@@ -1121,8 +1140,15 @@ export class WidgetEngine {
       case 'endWork':
         click = { a: 'workEnd' }
         break
-      case 'finished':
-        click = { a: 'finish' }
+      case 'finished': {
+        // „Skończyłem: <nazwa>” (D666): the block the window's panel or the menu of its tile names (`arg`), else the one the bar showed in front.
+        const block = arg ?? this.shownFront() ?? undefined
+        click = block ? { a: 'finish', block } : { a: 'finish' }
+        break
+      }
+      case 'park':
+        // „Zaparkuj” of a running block from the block's panel (D682): it stops now, not done – „Zaparkowano: <nazwa> · Cofnij”.
+        if (arg) click = { a: 'park', block: arg }
         break
       case 'cutOff':
         click = { a: 'cutOff' }
@@ -1267,6 +1293,8 @@ export class WidgetEngine {
         if (kind === 'clickUndo') return act === 'undo' ? this.undoClickLine(id) : undefined
         // „Dalej: <nazwa> · Cofnij” after a chain at the computer (D620).
         if (kind === 'deskChain') return act === 'undo' ? this.undoDeskChain(id, day) : undefined
+        // „Skończono: <nazwa> · Cofnij” after a regeneration at the computer ended by itself (D667).
+        if (kind === 'regenPlan') return act === 'undo' ? this.undoAutoLine(id, day) : undefined
         // „Zadanie zrobione? · Tak · Wraca na listę” (D384): the answer is the task's record.
         if (kind === 'task') return act === 'done' || act === 'back' ? this.answerTask(line, act) : undefined
         // A reminder (UX13, D565 P21): „Otwórz” / „Rytuał” – the main window on „Dziś” (the morning plan) or the ritual, by your
@@ -1340,15 +1368,15 @@ export class WidgetEngine {
     if (!click) return this.refresh()
     const c = { ...click, day }
     // A click the bar can take back (D564 P18): what it ends is named before it – its line „Skończono: …” (or „Koniec pracy”).
-    const undoKind = action === 'next' ? 'next' : action === 'finished' ? 'finished' : action === 'bgEnd' ? 'bgEnd' : c.a === 'workEnd' ? 'workEnd' : null
-    const ended = undoKind && undoKind !== 'workEnd' ? (this.endingName(undoKind, arg) ?? 'blok') : null
+    const undoKind = action === 'next' ? 'next' : action === 'finished' ? 'finished' : action === 'park' ? 'park' : action === 'bgEnd' ? 'bgEnd' : c.a === 'workEnd' ? 'workEnd' : null
+    const ended = undoKind && undoKind !== 'workEnd' ? (this.endingName(undoKind, c.a === 'finish' || c.a === 'park' ? c.block : undefined) ?? 'blok') : null
     const aimed = undoKind === 'next' ? (this.nextBlock ?? undefined) : undefined
     r = await this.d.timer(c)
     // The block „Dalej” began: the one it was clicked toward, when its click wrote its start – else the first it wrote (the plan changed).
     const begun = undoKind === 'next' && !r.confirm ? begunOf(aimed, r.wrote?.begun) : undefined
     // „Dalej” after the shown block ended elsewhere (T2869): it wrote only the start – „Zaczęto: <nazwa>”, no „Skończono”.
     const onlyStart = undoKind === 'next' && r.ok && !!r.wrote && r.wrote.ids.length === (r.wrote.begun?.length ?? 0) && begun != null
-    const text = undoKind === 'workEnd' ? 'Koniec pracy' : onlyStart ? `Zaczęto: ${this.blockNameOf(begun!) ?? 'blok'}` : `Skończono: ${ended}`
+    const text = undoKind === 'workEnd' ? 'Koniec pracy' : onlyStart ? `Zaczęto: ${this.blockNameOf(begun!) ?? 'blok'}` : undoKind === 'park' ? parkedLineText(ended ?? 'blok') : finishedLineText(ended ?? 'blok')
     const undo = r.ok && undoKind ? this.clickDone(undoKind, text, r.wrote, onlyStart ? undefined : begun, aimed) : null
     if (r.confirm) {
       const cost = r.confirm
@@ -1540,7 +1568,7 @@ export class WidgetEngine {
     const r = await listWhole(this.d.timer, at.day, at.block.id, at.block.routine ? { version, steps: ids } : null)
     for (const why of r.said) this.say(why)
     const until = this.mono + ROUTINE_UNDO_MS
-    if (r.ended) this.stepsUndo = { kind: 'stepsFinished', block: at.block.id, day: at.day, text: `Skończono: ${name}`, until, end: true, routine: false, edits: [] }
+    if (r.ended) this.stepsUndo = { kind: 'stepsFinished', block: at.block.id, day: at.day, text: finishedLineText(name), until, end: true, routine: false, edits: [] }
     else if (r.saved) this.stepsUndo = { kind: 'routineSaved', block: at.block.id, day: at.day, text: `Zapisano: ${name} (${ROUTINE_VERSION_NAMES[version]}) – ${ids.length} z ${ids.length}`, until, end: false, routine: true, edits: [] }
   }
 
@@ -1585,7 +1613,7 @@ export class WidgetEngine {
         () => (this.stepsUndo = { ...base, kind: 'routineSaved', text: savedText(), until: this.mono + ROUTINE_UNDO_MS, end: false, edits: [], pending: true })
       )
       for (const why of r.said) this.say(why)
-      if (r.saved) this.stepsUndo = { ...base, kind: r.ended ? 'stepsFinished' : 'routineSaved', text: r.ended ? `Skończono: ${routine.name}` : savedText(), until: this.mono + ROUTINE_UNDO_MS, end: r.ended, edits: made }
+      if (r.saved) this.stepsUndo = { ...base, kind: r.ended ? 'stepsFinished' : 'routineSaved', text: r.ended ? finishedLineText(routine.name) : savedText(), until: this.mono + ROUTINE_UNDO_MS, end: r.ended, edits: made }
     } finally {
       // A write that threw: the routine stays saved – its „Cofnij” alone, now.
       if (this.stepsUndo?.pending) this.stepsUndo = { ...this.stepsUndo, pending: false }
@@ -1631,13 +1659,16 @@ export class WidgetEngine {
     return u
   }
 
-  /** The name of the block a click of the bar ends, as the bar knows the day now (its line „Skończono: …”, D564 P18). */
-  private endingName(kind: 'next' | 'finished' | 'bgEnd', arg: string | undefined): string | null {
+  /**
+   * The name of the block a click of the bar ends, as the bar knows the day now (its line „Skończono: …”, D564 P18): the one it names (`block` –
+   * „Skończyłem: <nazwa>” in front or behind, D666, D680), else „Dalej” – the block in front, an older „Skończyłem” – the running session.
+   */
+  private endingName(kind: 'next' | 'finished' | 'park' | 'bgEnd', block: string | undefined): string | null {
     const m = this.model
     if (!m) return null
     const t = timerNow(m.state)
     const session = t.fg?.info.rules.kind === 'session' ? t.fg : t.bg.find((x) => x.info.rules.kind === 'session')
-    const id = kind === 'bgEnd' ? (arg ?? null) : kind === 'finished' ? (session?.info.id ?? null) : (t.fg?.info.id ?? null)
+    const id = kind !== 'next' && block ? block : kind === 'bgEnd' ? null : kind === 'finished' ? (session?.info.id ?? null) : (t.fg?.info.id ?? null)
     return id ? this.blockNameOf(id) : null
   }
 
@@ -1749,21 +1780,52 @@ export class WidgetEngine {
     let line: { id: string; until: number; block: string } | null = null
     for (const a of m.state.facts.autos) {
       if (a.rule !== DESK_CHAIN_RULE || a.k !== 'block.start' || !a.block) continue
-      if (!this.deskSeen.has(a.id)) {
-        const fresh = now - (at.get(a.id) ?? Number.NEGATIVE_INFINITY) <= DESK_LINE_LATE_MS
-        this.deskSeen.set(a.id, fresh ? mono + CLICK_UNDO_MS : 0)
-        if (fresh) setTimeout(() => void this.refresh(), CLICK_UNDO_MS + 50).unref?.()
-      }
-      const until = this.deskSeen.get(a.id)!
+      const until = this.autoLineUntil(a.id, at.get(a.id), now, mono)
       if (until > mono && deskChainPair(m.state, a)?.alive && (!line || until > line.until)) line = { id: a.id, until, block: a.block }
     }
     if (line && !v.hidden) v.lines = [{ id: `deskChain:${line.id}`, text: `Dalej: ${this.blockNameOf(line.block) ?? 'blok'}`, actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }, ...v.lines]
   }
 
+  /**
+   * Until when (mono) the bar's line of an automatic action stands (D620, D667): `CLICK_UNDO_MS` from when this bar first saw it – none for one first
+   * seen over `DESK_LINE_LATE_MS` after its instant `at` (ms; late by sync or a restart – the list only). The sightings are the day's (`deskSeen`).
+   */
+  private autoLineUntil(id: string, at: number | undefined, now: number, mono: number): number {
+    if (!this.deskSeen.has(id)) {
+      const fresh = now - (at ?? Number.NEGATIVE_INFINITY) <= DESK_LINE_LATE_MS
+      this.deskSeen.set(id, fresh ? mono + CLICK_UNDO_MS : 0)
+      if (fresh) setTimeout(() => void this.refresh(), CLICK_UNDO_MS + 50).unref?.()
+    }
+    return this.deskSeen.get(id)!
+  }
+
+  /**
+   * „Skończono: <nazwa> · Cofnij” (D667) after a regeneration at the computer ended by itself at its planned end (`regenPlan`): the first of the lines,
+   * as the chain's (`autoLineUntil` – 10 s from its first sight, none when seen late), while its „Cofnij” still holds (`regenPlanUndoable` – nothing else
+   * took the front since); never while hidden. Its „Cofnij” – an `undo` of that end (`undoAutoLine`). After `deskChainView` (the day's sightings).
+   */
+  private regenPlanView(m: NonNullable<WidgetEngine['model']>, now: number, mono: number): void {
+    const v = this.view!
+    if (v.day == null) return
+    let line: { id: string; until: number; block: string } | null = null
+    for (const a of m.state.facts.autos) {
+      if (a.rule !== REGEN_PLAN_RULE || a.k !== 'block.end' || !a.block) continue
+      const e = m.ctx.events.find((x) => x.id === a.id) as { at?: unknown } | undefined
+      const until = this.autoLineUntil(a.id, typeof e?.at === 'number' ? e.at : undefined, now, mono)
+      if (until > mono && regenPlanUndoable(m.state, a) && (!line || until > line.until)) line = { id: a.id, until, block: a.block }
+    }
+    if (line && !v.hidden) v.lines = [{ id: `regenPlan:${line.id}`, text: finishedLineText(this.blockNameOf(line.block) ?? 'blok'), actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }, ...v.lines]
+  }
+
   /** „Cofnij” of the line „Dalej: …” (D620): an `undo` of the chain's start – the engine takes back its end too; the line goes either way. */
-  private async undoDeskChain(start: string, day: string | undefined): Promise<void> {
-    this.deskSeen.set(start, 0)
-    const r = await this.d.timer({ a: 'undo', target: start, day })
+  private undoDeskChain(start: string, day: string | undefined): Promise<void> {
+    return this.undoAutoLine(start, day)
+  }
+
+  /** „Cofnij” of a line of an automatic action (D620, D667): an `undo` of it; the line goes either way (a refusal says why in the bar). */
+  private async undoAutoLine(id: string, day: string | undefined): Promise<void> {
+    this.deskSeen.set(id, 0)
+    const r = await this.d.timer({ a: 'undo', target: id, day })
     if (!r.ok && r.why) this.say(r.why)
     return this.refresh()
   }

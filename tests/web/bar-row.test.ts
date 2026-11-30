@@ -103,6 +103,47 @@ describe('wiersz bloku pracy (D564 P17, C4)', () => {
     expect(q('bar-pause')!.className).toContain('shrink-0')
   })
 
+  it('D666: „Skończyłem: <nazwa>” bloku z przodu – po „Koniec pracy”, nazwa tnie się jak w „Dalej: <nazwa>”; klik wysyła „finished”', async () => {
+    await bar(work({ block: { name: 'Bardzo długa nazwa bloku, który biegnie teraz z przodu', className: 'praca', endsAt: Date.UTC(2026, 10, 21, 11, 0) }, buttons: { ...ALL_BUTTONS, nextName: 'Nauka', finished: true } }))
+    expect(rowIds()).toEqual(['bar-next', 'bar-pause', 'bar-extend', 'bar-end-work', 'bar-finished', 'bar-quick', 'bar-group-more'])
+    const finished = q('bar-finished')!
+    expect(finished.textContent).toBe('Skończyłem: Bardzo długa nazwa bloku, który biegnie teraz z przodu')
+    expect(finished.querySelector('span')!.className).toContain('truncate')
+    // D673: two names in the row – each as long as its label (the row may go to a second line), cut only to the line's width.
+    for (const id of ['bar-next', 'bar-finished']) {
+      expect(q(id)!.className, id).toContain('flex-[0_1_auto]')
+      expect(q(id)!.className, id).toContain('max-w-full')
+      expect(q(id)!.className, id).toContain('min-w-[4.5rem]')
+      expect(q(id)!.className, id).not.toContain('min-w-[3rem]')
+    }
+    click(finished)
+    expect(acts()).toEqual(['finished'])
+    act(() => root?.unmount())
+    host?.remove()
+    // Under „Dalej?” (its „Dalej” not in the row) the name takes the room the row has left, as „Dalej: <nazwa>” alone does.
+    await bar(work({ buttons: { ...ALL_BUTTONS, nextName: 'Nauka', finished: true }, question: { id: 'next:2026-11-21:a:0', text: 'Dalej?', dot: true, actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż' }] } }))
+    expect(rowIds()).toEqual(['bar-pause', 'bar-end-work', 'bar-finished', 'bar-quick', 'bar-group-more'])
+    expect(q('bar-finished')!.className).toContain('flex-[1_1_0%]')
+    expect(q('bar-finished')!.className).toContain('min-w-[4.5rem]')
+  })
+
+  it('D680: blok w tle w „⋯” – „Skończyłem: <nazwa>” (dawniej „Zakończ teraz”), klik wysyła „bgEnd” z jego id', async () => {
+    await bar(work({ background: [{ id: 'tlo', name: 'Pranie', endsAt: Date.UTC(2026, 10, 21, 11, 0) }] }))
+    click(q('bar-group-more')!)
+    const finish = q('bar-bg-finish-tlo')!
+    expect(finish.textContent).toBe('Skończyłem: Pranie')
+    expect(q('bar-bg-tlo')!.textContent).not.toContain('Zakończ teraz')
+    // As long as its label (T3199): a new line rather than a cut beside „W tle: …”; a name longer than the bar (a request's whole note, D671) is cut
+    // to the line – never past the bar (T3196).
+    expect(finish.className).toContain('flex-[0_1_auto]')
+    expect(finish.className).toContain('max-w-full')
+    expect(finish.className).toContain('min-w-[4.5rem]')
+    expect(finish.className).not.toContain('shrink-0')
+    expect(finish.querySelector('span')!.className).toContain('truncate')
+    click(finish)
+    expect(acts()).toEqual(['bgEnd|tlo'])
+  })
+
   it('w ciszy nocnej (bez „⋯”) „Prośba ▸” stoi w wierszu (D346)', async () => {
     await bar(work({ night: true, buttons: { ...ALL_BUTTONS, pause: false, cutOff: false, nextName: null } }))
     expect(rowIds()).toEqual(['bar-next', 'bar-extend', 'bar-end-work', 'bar-group-request', 'bar-quick'])
@@ -197,6 +238,13 @@ describe('podpowiedź Shift+× w pasku (C6)', () => {
       act(() => void end())
       expect(q('bar-close-hint')).toBeNull()
     }
+  })
+})
+
+describe('pasek bez dnia (T3198)', () => {
+  it('notka kliknięcia (np. „Skończyłem” z okna, gdy dnia nie da się policzyć) stoi także w pasku bez dnia', async () => {
+    await bar({ ...noFolderView('failed'), note: { text: 'Dnia nie da się teraz policzyć – nic nie zapisano, spróbuj za chwilę', left: 5_000 } })
+    expect(q('bar-note-click')!.textContent).toBe('Dnia nie da się teraz policzyć – nic nie zapisano, spróbuj za chwilę')
   })
 })
 

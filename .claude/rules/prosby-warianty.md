@@ -7,6 +7,8 @@ paths:
   - "tests/unit/engine/variants.test.ts"
   - "tests/unit/engine/energy-order.test.ts"
   - "tests/unit/engine/cheapest-swap.test.ts"
+  - "src/shared/blockName.ts"
+  - "tests/web/request-block.test.ts"
 ---
 
 # Prośby w dniu i warianty zmiany planu (logika E5)
@@ -60,6 +62,11 @@ D247, D263, D296, T202, T372. Decyzje T478–T481, T502, T503. Elementy w pasku 
   z paska) przy spełnionym warunku teraz (`lastWorkForecast` po
   granicy); nowy znacznik tylko do 5 min po wyzwalaczu (albo po końcu trybu sesji i zajęć, w którym wypadł);
   pokazany zostaje, póki warunek trwa, także po sesji, która go schowała.
+
+- Nazwa bloku próśb (D671, `blockName`): jedna prośba – „Prośba: <osoba> – <notatka>” (notatka w jednym wierszu: odstępy i nowe wiersze
+  jako spacja; szerokość tnie CSS kafelka, nazwa nie ma limitu znaków), kilka – „Prośby: <osoby>” (każda raz). Ta sama nazwa wszędzie
+  (oś, pasek, rytuał, CSV). Panel bloku – `BlockEditor` `RequestsList` (`block-requests`): osoba, szacunek albo „bez szacunku”, pełna
+  notatka (`whitespace-pre-wrap`); tylko do odczytu – prośbę zmienia się w „Sprawach”.
 
 ## Pułapki
 - Bez zatwierdzenia granica zatwierdza się sama przy starcie pierwszego bloku pracy (koniec pracy + bufor 15 min) –

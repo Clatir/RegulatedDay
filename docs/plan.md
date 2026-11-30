@@ -13,6 +13,33 @@ według kolumny „Wykonawca” (D349).
 - **Ciągi** (D317): pozycje jednego ciągu idą bez pauzy do „dalej”; każdy PR kończy się jak zwykle (testy,
   `/code-review`, commit, `docs/postep.md`, `docs/odbior.md`). Poprawki z odbioru wchodzą między PR-y bieżącego ciągu.
 
+## Paczka 1.39.0 – uwagi użytkownika 30.11 (D666–D672)
+
+Gałąź `claude/1.39.0`; każde zadanie we własnym drzewie i gałęzi `claude/1.39-<x>`, wykonawca bez commitów, koordynator (Opus 5.5 · high) sprawdza,
+commituje, scala do `claude/1.39.0`, przegląd `/code-review` xhigh (silnik dnia, pasek), jeden PR z pełnym CI (D413). Decyzje techniczne wykonawcy
+podają w raporcie (zakres numerów niżej), wpisuje je koordynator.
+
+| Zadanie | Decyzje | Co | Wykonawca | T | Gotowe, gdy |
+|---|---|---|---|---|---|
+| A | D666, D668, D669, D670 | „Skończyłem: <nazwa>” – pasek (`engineView` `buttons.finished`, `Bar.tsx`, `widget.ts` `finished`/`endingName`, `timer.ts` `finish` z jawnym blokiem), panel bloku (`TodayPage` akcje, przez `widgetAction` – „Cofnij” w pasku), menu kafelka (`groupMenu.ts`); przypomnienie po 15 min przekroczenia (cicho; przy otwartym „Dalej?” bez dublowania); „Odbył się wg planu” dla minionego niezaczętego bloku dziś (też tło, bez modułu energii) w panelu i menu – `happenedDrafts`, `confirmPast`, „Cofnij” | `wykonawca-opus` | T3173–T3199 | testy unit/web zielone, typecheck, build, lint |
+| B | D667, D671 | Regeneracja przy komputerze kończy się sama o planowanym końcu (`auto.ts` pętla biegnących, wzór `DECOMPRESS_RULE`, `nextDeadline`, `autoText`, decyzja o `RULES_VERSION`); treść prośby: `blockName.ts` „Prośba: <osoba> – <początek notatki>”, lista próśb w `BlockEditor` | `wykonawca-opus` | T3200–T3219 | jak wyżej |
+| C | D672 | „Przesuń resztę dnia o X” sztywno: `shiftRest.ts` `later()` – każdy elastyczny reszty o X od miejsca na osi, bez własnej godziny – dostaje godzinę, nakładanie na stały dozwolone z ostrzeżeniem (`RestOver`, `groupActions.ts`); „wcześniej” sztywno z granicą teraz/04:00 albo bez zmian (uzasadnić) | `wykonawca-opus` | T3220–T3239 | jak wyżej + test scenariusza użytkownika |
+
+## Paczka 1.40.0 – jedna energia dziś (D688–D691)
+
+Śledztwo 30.11 (raport w `docs/postep.md`, poz. 16): dziś energia liczy się dwoma modelami – „energia dnia” (`computeEnergy` bez `assumePlan`: pasek pulpitu `folder.ts` `widgetModel`, `engineView.ts` `reserveLines`, ostrzeżenie `energy.ts` ~940, N3 `regenHere.ts`, N22 `dayActions.ts`, „Ułóż” `energyOrder.ts`) i „rysunek” (`drawnEnergy`/`assumePlan`, D641/D665: pasy `EnergyLanes.tsx`, obwódka `reserveCause.ts`, `week.ts`, N19, D529); trzy progi rezerwy (`energy.ts:908,947` ≤, `reserveCause.ts:85`/`energyCurve.ts` <, `EnergyLanes.tsx:63` wygładzone <); różny zakres (do pory snu vs cała doba); obwódka na bloku z przodu (T2562). Testy odtworzenia – gałąź `claude/1.40-energia` (`tests/unit/engine/energy-two-models.test.ts`, padają).
+
+| Zadanie | Decyzje | Co | Wykonawca | Gotowe, gdy |
+|---|---|---|---|---|
+| E1 | D688 | jedno źródło „energii dziś od teraz” z `assumePlan` dla ostrzeżenia, N3, N22, „Ułóż”, ich „X → Y”, koloru i linii rezerwy paska pulpitu; zejścia, nagrody, gra, oceny, zamrażanie, statystyki z faktów; spec. :2403 (D641) i `energy-supposed.test.ts` | `wykonawca-opus` | testy `energy-two-models` zielone, unit/web, typecheck, build, lint |
+| E2 | D689, D690 | jeden predykat progu (≤, dokładna wartość) w `energyCurve.ts` dla 5 miejsc; ostrzeżenie i obwódka od teraz do końca osi | `wykonawca-opus` | jak wyżej |
+| R1 | D667, D686, D687, D692, D693 | samoczynny koniec regeneracji przy komputerze – nowy mechanizm (w 1.39.0 wyłączony przełącznikiem `REGEN_AUTO_END`): koniec pisze komputer z wejściem użytkownika / pasek wie, czy prowadzący może pisać; bez końca wstecz po uśpieniu, bez 15 min ciszy paska, linia „Skończono · Cofnij” mierzona od zapisu; najpierw pytania do użytkownika (raporty rund 1–8 w `docs/decyzje-techniczne.md` T3200–T3249) | `wykonawca-opus` | testy `regen-desk-end` z włączonym przełącznikiem zielone + nowe przypadki rundy 8 |
+| E3 | D691 | obwódka na bloku o największym koszcie puli w minucie zejścia (z przodu albo w tle), zastępuje T2562; N3 w podpowiedzi z tego samego modelu | `wykonawca-opus` | jak wyżej |
+
+Następna paczka: „Zakończ o…” – koniec bloku z godziną wcześniejszą niż teraz (D669); prognoza „obok stałego” (D676, odłożona D683) – najpierw pytania o timer przy starcie stałego, energię i rozsuwanie (D367, D373, D488, D587), szkic `docs/archiwum/1.39/d676-forecast.patch`.
+
+Do 1.39.0 doszły w trakcie (30.11): A – D673–D675, D680–D682, D685, linia paska D667; C – D677, D678, D684; B – D679.
+
 ## Ciąg N – zakończony z wydaniem 1.38.0 (D569–D639)
 
 Zrobione – 1.38.0 (N1–N24, 24.–29.11.2026); szczegóły w `CHANGELOG.md` i `docs/odbior.md` (punkty N1…N24 do odbioru), stan strumieni – `docs/ciag-n/<X>.md`. Niezrobione, poza ciągiem: N25 – import kalendarza (pozycja 25 analizy).

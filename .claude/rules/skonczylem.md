@@ -1,0 +1,33 @@
+---
+paths:
+  - "src/shared/engineView.ts"
+  - "src/shared/widget.ts"
+  - "src/main/widget.ts"
+  - "src/renderer/widget/Bar.tsx"
+  - "src/renderer/features/today/blockNow.tsx"
+  - "src/renderer/features/plan/groupMenu.ts"
+  - "src/renderer/features/plan/BlockGroupMenu.tsx"
+  - "tests/unit/engine/finished-now.test.ts"
+  - "tests/web/block-now.test.ts"
+---
+
+# „Skończyłem: <nazwa>”, „Zaparkuj” biegnącego, „Odbył się wg planu” (1.39.0: D666–D670, D673–D675, D680–D682; T3173–T3194)
+
+Źródło prawdy: specyfikacja „Timer” (punkty „Skończyłem: <nazwa>” i „Zaparkuj” biegnącego), „Regeneracja przy komputerze (D667)”, „Rytuał
+zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), „Zaznaczanie wielu” (menu).
+
+- Pasek: `buttons.finished` = blok na pierwszym planie i nie noc; w wierszu po „Koniec pracy”, napis `finishedLabel(view.block.name)`
+  (`shared/widget.ts`). Z „Dalej: <nazwa>” w wierszu oba `fit="wrap"` (D673, T3182: podstawa = szerokość napisu, `max-w-full`, bez rośnięcia – wiersz
+  łamie się po napisach, nazwy całe; wysokość paska pulpitu z treści – `useReportLayout` → `barLayout` → `layoutBar`, T3183); sam – `fit` jak „Dalej”.
+  Blok w tle w „⋯”: `bar-bg-finish-<id>` „Skończyłem: <nazwa>” (D680; `fit="wrap"` – raczej nowa linia niż cięcie obok „W tle: …”, cięcie tylko do szerokości linii, T3196, T3199; akcja `bgEnd`, linia „Skończono: …”). E2E `bar-windows.spec.ts` – tylko CI Windows.
+- Kliknięcie: akcja `finished` – `arg` = id bloku (panel, menu kafelka), bez `arg` – `shownFront` (jak D621) → timer `finish` z `block` (`timer.md`); bez
+  policzonego dnia `finished`/`park` z `arg` – notka `NO_DAY_CLICK_TEXT`, bez folderu – `NO_FOLDER_CLICK_TEXT[folderStatus]` (T3198, T3241: `current()` daje notkę też widokom zastępczym, `Bar` bez dnia ją rysuje). Linia
+  `clickUndo:finished:<n>` – `finishedLineText` (jeden format „Skończono: <nazwa>”: kliknięcia, kroki D474, toast `finishedText`, `autoText` `regenPlan`);
+  `endingName` bierze `block`. Zwolniony czas – zwykła linia luki (`logGapTriggers`). Akcja `park` (D682, panel) – `parkedLineText` „Zaparkowano: <nazwa>”.
+- D668, D681: cicha linia `overrun:<blok>` (`engineView`, po pytaniach, `now ≥ endsAt + OVERRUN_LINE_MIN`, `overrunText`) bez akcji – kończy ją
+  „Skończyłem” wiersza; nie przy `question`, nie w nocy ani „Odcinam się”.
+- D667 (w 1.39.0 wyłączone – D693, `REGEN_AUTO_END`; linia pojawi się tylko przy zdarzeniu `regenPlan`): `WidgetEngine.regenPlanView` – linia `regenPlan:<id końca>` „Skończono: <nazwa> · Cofnij” pierwsza, `autoLineUntil` (wspólne z `deskChainView`:
+  10 s od pierwszego zobaczenia, zobaczona > `DESK_LINE_LATE_MS` po końcu – brak), tylko póki `regenPlanUndoable`; „Cofnij” – `undoAutoLine` (`undo` końca).
+- Okno: `today/blockNow.tsx` – `blockNowOf` (dziś: `front`, `behind`, `parkable` – biegnące poza stałym i sesją, `past` = `pastHappened`), `BlockNowActions`
+  w panelu (`block-finish` tylko z przodu → `widgetAction('finished', id)`; `block-park` → `widgetAction('park', id)`; `block-happened` → `confirmPast`,
+  `potwierdz-minione.md`). Menu: `MenuCtx.now` (`running` – z przodu i w tle z nazwami, D675; `past`) + `on.finish` / `on.happened` (`zaznaczanie.md`).

@@ -49,8 +49,8 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
 - „Cofnij”: `fieldsUndoOf` / `fieldsUndoIn` (tylko `UNDO_KEYS`, PRZED i PO), `undoFields` / `undoFieldsIn` – blok wraca, gdy każde jego pole
   ma nadal wartość PO, inaczej `kept`; blok migawki, którego wpis zmiana dopisała (`added`), wychodzi z pliku, póki wpis stoi jak po niej;
   `undoRemoval`; `groupFreed` (D368 – zakotwiczony w czasie kotwicy, gdy ta coś zwalnia); `groupLogDrafts` (bloki według godzin z prognozy, remis – kolejność planu; każdy
-  raz – powtórki odrzuca silnik, IPC nie; zdarzenia wcześniejszych dołożone raz do faktów – `foldFacts`) / `groupLogUndo` – `undo` zdarzeń grupy (`rule` 'user') i zapisanych z nimi (ten
-  sam komputer i chwila, `workEnd`: park, koniec zapauzowanej – zawsze); `restored` – bloki grupy znów w planie po cofnięciu, `kept` – reszta grupy.
+  raz – powtórki odrzuca silnik, IPC nie; zdarzenia wcześniejszych dołożone raz do faktów – `foldFacts`) / `groupLogUndo` – `undo` zdarzeń grupy (`rule` 'user'; D682 – też `block.end` `rule: 'park'` zaczętego, cofany tylko bez późniejszego startu, prośby, „Odcinam się” – inaczej `kept`) i zapisanych z nimi (ten
+  sam komputer i chwila, `workEnd`: park, koniec zapauzowanej – zawsze); „Zaparkuj” (D682, T3191): `groupLogDrafts`, `judgeGroup` i `ruleVerdicts.park` (`dayActionWhy(…, 'park')`) biorą też zaczęty nieskończony (biegnący stały / sesja – `stały`, skończony – `skończony`); `restored` – bloki grupy znów w planie po cofnięciu, `kept` – reszta grupy.
   `groupEnergy` – `lowestEnergy` przed i po (null: brak prognozy albo bez zmiany).
 
 ## Zapis w oknie
@@ -72,30 +72,35 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
   z widoku i dzień wersji (`templateDay.ts` `templateDayOf` – ta sama reguła co strona), jedna zmiana wersji od `from` (bez zmiany – bez wersji
   i „Cofnij”); usuń – odmowa przy `attachmentsUnread`; przesunięcie – `templateShift` (`frameOf`, `reshown` – wspólne z `inTemplate`; `preview` – podgląd przeciągania).
 
-## Reszta dnia – „Przesuń resztę dnia o…” (N17, D584, T2465–T2475, T2490–T2494)
+## Reszta dnia – „Przesuń resztę dnia o…” (N17, D584, D672, D677, D678, T2465–T2475, T2490–T2494)
 - `GroupAction` `shiftRest` (±min). `restOf(day, ids, today)` (`restIn` na jednym `lookupOf`) → `atMin`, `atIdx` (najwcześniejszy zaznaczony: `axisStart`,
-  każdego rodzaju; trwający dziś = teraz; zaczęty poza planem albo już skończony – miejsce z prognozy albo `startedAt`), `take` = `pushable` (zbiór D367) od `atIdx` – dziś
+  każdego rodzaju; trwający dziś = teraz; zaczęty poza planem albo już skończony – miejsce z prognozy albo `startedAt`), `take` = `restMovable` (`pushApart.ts`:
+  `pushable` – zbiór D367 – albo to samo bez własnej godziny, „po bloku”, bez buforów N7; D672, D677) od `atIdx` – dziś
   po `from` prognozy, dzień przyszły po planowanym starcie (T2491) –, także za stałymi, z blokami obok w grupie, które same mogą się ruszyć (`placeWhy`
-  null – zaczęty, zaparkowany, odwołany obok zostaje); dzień miniony – nic. `judgeGroup` 'shiftRest' – przed „nie ma” (zaczęty poza planem to
-  początek, nie pominięty); `ruleVerdicts.rest`.
-- `engine/shiftRest.ts` `shiftedRestDay(day, raw, ids, minutes, today, onUnsettled, changes)` → `DayChanged` + `moved` (start zmieniony – liczba linii)
-  + `over`. Później (T2465): `shiftPatches` +N od `axisStart`, pierwszy (`groupRootOf` null) tam, gdzie pokaże go jedno liczenie prognozy (przeskok
-  stałego), potem `pushApart(…, lead, { only: take })`, potem każdy z reszty, którego prognoza pokazuje później niż nowy plan, zapisany tam
-  (zapis = prognoza); za 03:59 (T2492) `laidBack`: tylko ogon reszty, który rozsuwanie położyło na 03:59 (albo własnym przejściem końca doby przed start
-  sprzed zmiany) – najpóźniejsze starty po minucie w kolejności reszty, nad podłogą (blok reszty przed ogonem; pokazany przed nim blok, który zostaje –
+  null – zaczęty, zaparkowany, odwołany obok zostaje; obok pierwszego bez godziny – „bez godziny” też jedzie); dzień miniony – nic. `judgeGroup` 'shiftRest' –
+  przed „nie ma” (zaczęty poza planem to początek, nie pominięty); `ruleVerdicts.rest`.
+- `engine/shiftRest.ts` `shiftedRestDay(day, raw, ids, minutes, today, onUnsettled, changes)` → `DayChanged` + `moved` (start zmieniony albo kotwica zdjęta –
+  liczba linii) + `over`. `shifted` – sztywno w obie strony (D672, D677; zastępuje T2465, T2466): cel pierwszego bloku każdej grupy = `axisStart` (prognoza bez
+  `drawn`) ± N, `shiftPatches(…, 0, cel)`, blok z kotwicą dostaje `anchor: null` (chyba że stoi obok), start najwyżej 03:59; bez `pushApart` i bez przeskoku stałego
+  (zapis ≠ prognoza – dziś prognoza kładzie blok za stałym / za blokiem przed nim; prognoza bez zmian, D683). Wcześniej: granica = dziś `max(04:00, teraz)`, inny dzień 04:00; `edge` – cel
+  mniejszy niż `edge` staje na `edge` (przycięty), a `edge` = jego koniec (najdłuższy z grupy), nieprzycięty – `edge` = granica; cel ≥ `plannedStart` – grupa
+  zostaje (z kotwicą), przycięta trzyma `edge` za swoim miejscem na osi. Później: za 03:59 (T2492) `laidBack`: ogon reszty od pierwszej głowy na 03:59 – najpóźniejsze
+  starty po minucie w kolejności reszty, nad podłogą (blok reszty przed ogonem; pokazany przed nim blok, który zostaje –
   stały / chroniony według planu, trwający według miejsca, zakotwiczony do głowy przed ogonem według klucza kotwicy z `after`; dziś – teraz), nigdy po
-  03:59 (`dayFileFrom` zgubiłby blok) ani przed startem sprzed zmiany; za mało minut – od podłogi w przód, ostatnie na 03:59 i `onUnsettled`. Nic nie przesunięte – plik bez zmian (bez wpisu bloku szablonu). Wcześniej (T2466): `gaps.ts` `earlierRest(…, { onUnsettled,
-  maxRounds })` = `closing` z `rest` (do końca dnia, `REST_ROUNDS` 40, `onUnsettled`; stały zostaje i nie jest przeskakiwany wstecz; próba od min(plan,
-  prognoza) − N, nigdy start późniejszy niż plan – taki blok nie rusza i się nie liczy; podłoga `floorOf`, T2490: teraz, 04:00, bloki przed łańcuchem i te, które
-  zostają – trwający (najpierw), inny zaczęty i blok obok według `p.from`, reszta według planu; zakotwiczony do ruszanego albo obok niego (też bufor N7, zapauzowany) – według nowego startu
-  kotwicy (albo jej bufora – `BlockInfo.after`, jak `plannedKey`) + jej długość, `keyOf`); grupa jak `shiftPatches` (zostający obok – poza grupą na starej godzinie); `closeGap` bez zmian.
-- Bufory N7 (T2493, T2475): bufory i zakotwiczone nigdy w `take` ani w zapisie; z `changes` (rd.json) `withBuffersLaid` liczy plik po zmianie od nowa
+  03:59 (`dayFileFrom` zgubiłby blok) ani przed startem sprzed zmiany; za mało minut – od podłogi w przód, ostatnie na 03:59 i `onUnsettled`. Nic nie przesunięte –
+  plik bez zmian (bez wpisu bloku szablonu). Dawne „wcześniej” (`gaps.ts` `earlierRest`, gałąź `rest` w `closing`) usunięte – `closing` to tylko luka (D373).
+- Bufory N7 (T2493, T2475): bufory nigdy w `take` ani w zapisie; z `changes` (rd.json) `withBuffersLaid` liczy plik po zmianie od nowa
   (`dayPlan` + `replanned` z `context.ts`) – blok, który bufor (dłuższy po przesunięciu, nowy) przesuwa dalej niż zapis i niż dzień pokazywał,
   zapisany tam i policzony (D583); zwracany plan – ze świeżymi buforami.
-- `over` (T2470, tylko później i tylko pogorszenie): `dayEnd`, `max`, `boundary` (zatwierdzona), `bedtime`; `restOverText`, `restOversText` („za granicą w K dniach”).
+- `over` (T2470, tylko pogorszenie): `dayEnd` (później), potem nakładanie w obie strony tylko na stały i chroniony (D672, D677, D678, D684) w kolejności `RestOnto` –
+  `fixed`, `protected` (`ontoOf` w dniu przed i po zmianie: pary blok reszty × stały / chroniony z przodu spoza reszty, `plannedSpan` reszty zachodzi na jego
+  zakres w tym dniu – zaczęty: gdzie biegnie, inny: jego plan, chroniony „po bloku” reszty jedzie z kotwicą; ostrzega nowa para (T3237, T3238), `n` i `atMins` – z nowych
+  par, start zaczętego – `startedAt`; nakładanie na zaczęty i blok przed resztą – bez ostrzeżenia), potem (później) `max`, `boundary`
+  (zatwierdzona), `bedtime`; `restOverText` („1 blok nakłada się na stały (12:30)” / „… na chroniony (13:00)”, liczba mnoga „na stałe (…)”), `restOversText`
+  („ostrzeżenia w K dniach”).
 - Okno: `editDays` – gałąź `shiftRest` (`changed` = `moved`, `pushed` 0, pasek `told` = `moved`, `GroupDone.over`, `changes` = `rd.settings`); „Cofnij” jak
   „Przesuń o” (`fieldsUndoOf`). `templateGroup` odmawia. Kolumny bez `judge` (T2494): `weekSelect` `restLeftIn` → `MenuBlock.restNone` (od najwcześniejszego
-  zaznaczonego dnia blok z `HorizonBlock.pushable` – `pushable` silnika w `horizonDay`). `editDays`: nic nie przesunięte – bez wpisu dnia. Linia: `blockLineText` („Przesunięto N bloków” + `warning`), `nothingText(d, a)`.
+  zaznaczonego dnia blok z `HorizonBlock.pushable` – `restMovable` silnika w `horizonDay`). `editDays`: nic nie przesunięte – bez wpisu dnia. Linia: `blockLineText` („Przesunięto N bloków” + `warning`), `nothingText(d, a)`.
   Testy: `shift-rest.test.ts` (też „przegląd r1”), web `group-menu`/`group-run`/`group-actions`, E2E `group-select.spec.ts`.
 
 ## Przeciąganie grupy (D531, Z6)

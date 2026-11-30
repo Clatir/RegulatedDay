@@ -2,7 +2,7 @@
  * The bar (spec „Widget”, „Cisza”): the same content at the top of the main window, in the icon's panel and on the
  * desktop bar – the engine's view from the main process (one neutral line without a data folder, D327). „Dalej?” has its fixed
  * place at the start, and the row under it never repeats its answers (C5); the row of a block of work is „Dalej: <nazwa>”, Pauza,
- * Przedłuż, Koniec pracy, „+ Skrzynka” and „⋯” (D564 P17 – one line of the desktop bar at 100%; in a session also Skończyłem),
+ * Przedłuż, Koniec pracy, „Skończyłem: <nazwa>” (D666), „+ Skrzynka” and „⋯” (D564 P17 – one line of the desktop bar at 100%),
  * and „⋯” holds Odcinam się, „Prośba ▸”, „Sygnały ▸” and – with a block in front begun – „Koszt ▸” first (D585; in the night's quiet,
  * without „⋯”, „Prośba ▸” stands in the row, D346); the other questions and lines at the end, and what does not fit gathers in „⋯” with a count. Everything is chosen by a
  * click inside the bar – groups, the lengths of „Przedłuż”, the steps of „Skończył się o …” unfold within the bar itself,
@@ -22,7 +22,7 @@ import { TITLE_MAX } from '@shared/model/requests'
 import { RANGES } from '@shared/model/settings'
 import { quickPreview } from '@shared/quickDates'
 import { barBackground, TONE_SETS } from '@shared/theme'
-import { ALL_STEPS_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, barCostArg, barStepText, nextLabel, OPEN_MAIN_TEXT, SIGNAL_TEXT, SEEN_LINE, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView } from '@shared/widget'
+import { ALL_STEPS_TEXT, ASSESS_TEXT, BAR_CLOSED_TEXT, barCostArg, barStepText, finishedLabel, nextLabel, OPEN_MAIN_TEXT, SIGNAL_TEXT, SEEN_LINE, SHOW_BAR_AFTER_BACK_TEXT, SHOW_BAR_TEXT, type AutoItem, type BarAllDay, type BarCost, type BarCostOp, type BarLine, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView } from '@shared/widget'
 import { countdown, useNow } from '../lib/clock'
 import { useMachine } from '../store/machine'
 import { CommitField } from '../components/fields'
@@ -75,10 +75,11 @@ const ButtonClicks = createContext<{ current: LastClick } | null>(null)
  * clicks of one spot; a key gives 0), on the desktop bar the releases do (its window often never hears the press, T1500).
  * `repeat`: a step (±5 min) – a quick click counts too, when the click before it was on this very step. `fit`: a label with a name
  * („Dalej: <nazwa>”, „Start: <nazwa>”) – it takes the room the row has left, at least „Dalej: X…”, and its name is cut (C4): the
- * row of a block of work stays one line of the desktop bar. `onAct` hears whether Shift was held (the click's own state of the key – also on
+ * row of a block of work stays one line of the desktop bar. `fit="wrap"` – two such labels in the row („Dalej: <nazwa>” and „Skończyłem:
+ * <nazwa>”, D666, D673): each as long as its label (cut only to the line's width) – the row may go on in a second line, the names readable. `onAct` hears whether Shift was held (the click's own state of the key – also on
  * the desktop bar, which never has the focus: „Koszt ▸” steps by 10 with it, D585). `disabled`: it does nothing (the end of a cost's range).
  */
-function BarButton({ mode, onAct, children, testId, pressed, accent, label, repeat, fit, disabled }: { mode: BarMode; onAct: (how: { shift: boolean }) => void; children: ReactNode; testId?: string; pressed?: boolean; accent?: boolean; label?: string; repeat?: boolean; fit?: boolean; disabled?: boolean }) {
+function BarButton({ mode, onAct, children, testId, pressed, accent, label, repeat, fit, disabled }: { mode: BarMode; onAct: (how: { shift: boolean }) => void; children: ReactNode; testId?: string; pressed?: boolean; accent?: boolean; label?: string; repeat?: boolean; fit?: boolean | 'wrap'; disabled?: boolean }) {
   const last = useContext(ButtonClicks)
   /** This click again on the button clicked just before (a step clicked quickly once more). */
   const again = (button: EventTarget) => !last || last.current.button === button
@@ -112,8 +113,9 @@ function BarButton({ mode, onAct, children, testId, pressed, accent, label, repe
       disabled={disabled}
       className={cx(
         'inline-flex h-[24px] items-center rounded border px-2 text-[12px] leading-none whitespace-nowrap',
-        // Its basis 0 and least width break the row's lines; it grows to its whole label where the row has room.
-        fit ? 'max-w-max min-w-[4.5rem] flex-[1_1_0%] overflow-hidden' : 'shrink-0',
+        // Its basis 0 and least width break the row's lines; it grows to its whole label where the row has room. „wrap” (D673): its label's
+        // width breaks them – a line of its own at most, cut only there.
+        fit === 'wrap' ? 'max-w-full min-w-[4.5rem] flex-[0_1_auto] overflow-hidden' : fit ? 'max-w-max min-w-[4.5rem] flex-[1_1_0%] overflow-hidden' : 'shrink-0',
         accent ? 'border-lamp/60 text-fg' : 'border-line-strong text-fg',
         disabled ? 'bg-transparent opacity-40' : pressed ? 'bg-raised' : 'bg-transparent hover:bg-hover'
       )}
@@ -1042,7 +1044,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening }: BarProps) {
   }, [unfold, costOpen])
 
   /** A button of the bar's own, or its cost waiting for the second click in its place – with „Anuluj” (C6). `fit`: a label with a name. */
-  const own = (id: string, label: string, action: WidgetAction, testId: string, arg?: string, fit?: boolean) =>
+  const own = (id: string, label: string, action: WidgetAction, testId: string, arg?: string, fit?: boolean | 'wrap') =>
     pending?.button === id ? (
       <Fragment key={id}>
         <BarButton mode={mode} testId={`${testId}-confirm`} accent onAct={() => act('confirm')}>
@@ -1150,8 +1152,10 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening }: BarProps) {
               <span className="text-[12px] text-muted">
                 W tle: {b.name} do {clockOf(b.endsAt)}
               </span>
-              <BarButton mode={mode} onAct={() => act('bgEnd', b.id)}>
-                Zakończ teraz
+              {/* D680: the one name of the action – „Skończyłem: <nazwa>” (it was „Zakończ teraz”); as long as its label – a new line rather than a
+                  cut, cut only to the line's width (T3196, T3199). */}
+              <BarButton mode={mode} testId={`bar-bg-finish-${b.id}`} fit="wrap" onAct={() => act('bgEnd', b.id)}>
+                {finishedLabel(b.name)}
               </BarButton>
               {own(`bgExtend:${b.id}`, 'Przedłuż +15', 'bgExtend', `bar-bg-extend-${b.id}`, `${b.id}|15`)}
             </div>
@@ -1253,6 +1257,12 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening }: BarProps) {
             </div>
           ))}
           <BarNote view={view} mode={mode} />
+          {/* Why a click did nothing (T3198 – „Skończyłem” from the window while no day is counted), as in the bar with a day. */}
+          {view.note && holds(view.note.left) && (
+            <div className={cx('text-[12px]', view.note.ok ? 'text-fg' : 'text-rose')} data-testid="bar-note-click">
+              {view.note.text}
+            </div>
+          )}
           {/* D402: „+” always – also without a day (the main process says why when nothing could be saved). */}
           <div className="flex flex-wrap items-center gap-1.5">
             <QuickButton mode={mode} open={unfold === 'quick'} toggle={() => toggle('quick')} />
@@ -1361,7 +1371,7 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening }: BarProps) {
           </div>
         )}
         <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="bar-buttons">
-          {rowNext && own('next', nextLabel(view.buttons.nextName), 'next', 'bar-next', undefined, true)}
+          {rowNext && own('next', nextLabel(view.buttons.nextName), 'next', 'bar-next', undefined, view.buttons.finished ? 'wrap' : true)}
           {view.buttons.pause && (
             <BarButton mode={mode} testId="bar-pause" onAct={() => act('pause')}>
               Pauza
@@ -1389,9 +1399,10 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening }: BarProps) {
               Koniec pracy
             </BarButton>
           )}
+          {/* D666: „Skończyłem: <nazwa>” of the block in front – the main process ends the one it showed (`shownFront`); the name is cut. */}
           {view.buttons.finished && (
-            <BarButton mode={mode} testId="bar-finished" onAct={() => act('finished')}>
-              Skończyłem
+            <BarButton mode={mode} testId="bar-finished" fit={rowNext ? 'wrap' : true} onAct={() => act('finished')}>
+              {finishedLabel(view.block?.name ?? null)}
             </BarButton>
           )}
           {view.buttons.start && own('start', view.buttons.start, 'start', 'bar-start', undefined, true)}

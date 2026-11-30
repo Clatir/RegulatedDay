@@ -47,7 +47,7 @@ const events = async (f: DataFolder): Promise<AnyEvent[]> => (await f.readDay(DA
 const kinds = async (f: DataFolder, k: string) => (await events(f)).filter((e) => e.k === k) as unknown as Array<{ id: string; block: string; target: string }>
 
 describe('D528 – „Zaparkuj” / „Odwołaj” grupy w logu dnia', () => {
-  it('zaparkuj trzy bloki, jeden już biegnie: dwa `block.park`, zaczęty pominięty; „Cofnij” – undo obu', async () => {
+  it('zaparkuj trzy bloki, jeden już biegnie (D682): biegnący staje niezrobiony (`block.end` „park”), dwa `block.park`; „Cofnij” – undo wszystkich, biegnący biegnie dalej', async () => {
     const { folder, at } = await make()
     at(10 * 60)
     await folder.timerClick({ a: 'start', block: 'a' })
@@ -55,18 +55,37 @@ describe('D528 – „Zaparkuj” / „Odwołaj” grupy w logu dnia', () => {
     const r = await folder.groupLog(DAY, 'park', ['a', 'b', 'c'])
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect([r.taken, r.skipped]).toEqual([['b', 'c'], [{ id: 'a', why: 'zaczęty' }]])
+    expect([r.taken, r.skipped]).toEqual([['a', 'b', 'c'], []])
     const parks = await kinds(folder, 'block.park')
     expect(parks.map((e) => e.block)).toEqual(['b', 'c'])
-    expect(r.written).toEqual(parks.map((e) => e.id))
+    const end = (await kinds(folder, 'block.end')) as unknown as Array<{ id: string; block: string; rule: string; done: boolean }>
+    expect(end).toMatchObject([{ block: 'a', rule: 'park', done: false }])
+    expect([...r.written].sort()).toEqual([end[0]!.id, ...parks.map((e) => e.id)].sort())
+    expect((await folder.timer(DAY)).fg).toBeNull()
     at(10 * 60 + 20)
     const u = await folder.undoGroupLog(DAY, r.written)
-    expect(u.ok && [u.restored, u.kept]).toEqual([['b', 'c'], []])
-    expect((await kinds(folder, 'undo')).map((e) => e.target)).toEqual(r.written)
+    expect(u.ok && [[...u.restored].sort(), u.kept]).toEqual([['a', 'b', 'c'], []])
+    expect([...(await kinds(folder, 'undo')).map((e) => e.target)].sort()).toEqual([...r.written].sort())
+    expect((await folder.timer(DAY)).fg?.info.id).toBe('a')
     // Undone already: a second „Cofnij” writes nothing more.
     const again = await folder.undoGroupLog(DAY, r.written)
     expect(again.ok && again.restored).toEqual([])
-    expect(await kinds(folder, 'undo')).toHaveLength(2)
+    expect(await kinds(folder, 'undo')).toHaveLength(3)
+  })
+
+  it('D682: biegnący zaparkowany, potem zaczął się inny blok – „Cofnij” go nie wznawia (zostaje), reszta wraca', async () => {
+    const { folder, at } = await make()
+    at(10 * 60)
+    await folder.timerClick({ a: 'start', block: 'a' })
+    at(10 * 60 + 10)
+    const r = await folder.groupLog(DAY, 'park', ['a', 'c'])
+    if (!r.ok) throw new Error(r.why ?? '')
+    at(10 * 60 + 15)
+    await folder.timerClick({ a: 'start', block: 'b' })
+    at(10 * 60 + 20)
+    const u = await folder.undoGroupLog(DAY, r.written)
+    expect(u.ok && [u.restored, u.kept]).toEqual([['c'], ['a']])
+    expect((await folder.timer(DAY)).fg?.info.id).toBe('b')
   })
 
   it('blok zaczęty po odwołaniu (z innego miejsca) zostaje, jaki jest; reszta wraca', async () => {

@@ -18,7 +18,7 @@ import { checkinSkipId } from '@shared/engine/reminders'
 import { NO_FOLDER_LINE, noFolderView, type BarCostClick, type BarCostResult, type WidgetView } from '@shared/widget'
 import { DataFolder } from '../../src/main/data/folder'
 import { nodeFs, type DataFs } from '../../src/main/data/fsio'
-import { arrangedIn, begunOf, planArrangedIpc, planPushedIpc, pushedIn, WidgetEngine, type NotifyIn } from '../../src/main/widget'
+import { arrangedIn, begunOf, NO_DAY_CLICK_TEXT, planArrangedIpc, planPushedIpc, pushedIn, WidgetEngine, type NotifyIn } from '../../src/main/widget'
 import { recordEdit } from '@shared/data/merge'
 import { putBlock } from '@shared/data/dayEdits'
 import { dayFileFrom } from '@shared/model/plan'
@@ -2943,7 +2943,7 @@ describe('„<akcja> · Cofnij” po kliknięciu paska (D564 P18, UX12)', () => 
     expect(t.bg).toEqual([])
   })
 
-  it('„Koniec pracy”, „Skończyłem” i „Zakończ teraz” mają swoją linię z „Cofnij”; nowe kliknięcie zastępuje poprzednią', async () => {
+  it('„Koniec pracy”, „Skończyłem” i „Skończyłem” bloku w tle (dawniej „Zakończ teraz”, D680) mają swoją linię z „Cofnij”; nowe kliknięcie zastępuje poprzednią', async () => {
     twoBlocks([
       { id: 'ny', categoryId: 'sesja', startMin: 15 * 60 + 30, durationMin: 60, fixed: true, background: false, origin: 'user' },
       { id: 'tlo', categoryId: 'inne', name: 'Pranie', startMin: 15 * 60 + 30, durationMin: 60, fixed: false, background: true, origin: 'user' }
@@ -3176,6 +3176,101 @@ describe('„<akcja> · Cofnij” po kliknięciu paska (D564 P18, UX12)', () => 
     expect(undoLine(w)?.text).toBe('Skończono: Pisanie, zaczęto: Raport')
     // The block clicked toward, wherever its start stands among the ones the click wrote; else the first of them.
     expect([begunOf('g', ['b', 'g']), begunOf('x', ['b', 'g']), begunOf(undefined, ['b']), begunOf('b', undefined)]).toEqual(['g', 'b', 'b', undefined])
+  })
+
+  it('D666: „Skończyłem” paska kończy blok, który pasek pokazał z przodu (nie tylko sesję) – „Skończono: Pisanie · Cofnij”, nic się nie zaczyna, luka w pasku', async () => {
+    // Without the day's sessions (their mode keeps the gap's question back).
+    writeFileSync(join(dataDir, paths.day(DAY)), JSON.stringify({ schema: 1, date: DAY, sessions: { londyn: 'no', ny: 'no' }, blocks: [{ id: 'a', categoryId: 'inne', name: 'Pisanie', startMin: 10 * 60, durationMin: 60, fixed: false, origin: 'user' }, { id: 'b', categoryId: 'inne', name: 'Raport', startMin: 11 * 60, durationMin: 60, fixed: false, origin: 'user' }] }))
+    const { w, folder, at, clock } = await make()
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    at(10 * 60 + 30)
+    await w.refresh()
+    expect(w.current().buttons).toMatchObject({ finished: true })
+    await w.act('finished', undefined, 'bar')
+    let t = await folder.timer(DAY)
+    expect(t.fg).toBeNull()
+    expect((await folder.readDay(DAY)).events.some((e) => e.k === 'block.start' && (e as unknown as { block: string }).block === 'b')).toBe(false)
+    expect(undoLine(w)).toMatchObject({ id: expect.stringMatching(/^clickUndo:finished:\d+$/), text: 'Skończono: Pisanie', actions: [{ id: 'undo', label: 'Cofnij' }] })
+    // The time freed: the known gap's line before „Raport” (D368).
+    expect(w.current().lines.find((l) => l.id.startsWith('gap:'))?.text).toBe('Luka 30 min')
+    clock.now += 1_000
+    await w.act('line', `${undoLine(w)!.id}|undo`, 'bar')
+    t = await folder.timer(DAY)
+    expect(t.fg?.info.id).toBe('a')
+  })
+
+  it('D666: „Skończyłem: <nazwa>” z panelu bloku okna (akcja z id bloku) – ta sama linia „Skończono: … · Cofnij” w pasku; blok już skończony – powód', async () => {
+    twoBlocks()
+    const { w, folder, at, clock } = await make()
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    at(10 * 60 + 20)
+    await w.act('finished', 'a', 'main')
+    expect((await folder.timer(DAY)).fg).toBeNull()
+    expect(undoLine(w)).toMatchObject({ id: expect.stringMatching(/^clickUndo:finished:\d+$/), text: 'Skończono: Pisanie' })
+    clock.now += 1_000
+    await w.act('finished', 'a', 'main')
+    expect(w.current().note?.text).toBe('ten blok już się skończył')
+  })
+
+  it('„Skończyłem” / „Zaparkuj” z okna, gdy pasek nie ma policzonego dnia: nic nie zapisane, pasek mówi dlaczego (T3198)', async () => {
+    twoBlocks()
+    const { w, folder, closeFolder, openFolder, clock } = await make()
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    // The folder open, the day not readable now: „spróbuj za chwilę”.
+    const model = folder.widgetModel.bind(folder)
+    folder.widgetModel = async () => {
+      throw new Error('plik dnia nieczytelny')
+    }
+    await w.refresh()
+    expect(w.current().day).toBeNull()
+    await w.act('finished', 'a', 'main')
+    expect(NO_DAY_CLICK_TEXT).toBe('Dnia nie da się teraz policzyć – nic nie zapisano, spróbuj za chwilę')
+    expect(w.current().note?.text).toBe(NO_DAY_CLICK_TEXT)
+    // No data folder open (T3241): another word – waiting does not help.
+    folder.widgetModel = model
+    closeFolder()
+    clock.now += 1_000
+    await w.act('park', 'a', 'main')
+    expect(w.current().note?.text).toBe('Folder danych nie jest otwarty – nic nie zapisano')
+    openFolder()
+    expect((await folder.timer(DAY)).fg?.info.id).toBe('a')
+  })
+
+  it('D682: „Zaparkuj” biegnącego bloku z panelu okna (akcja z id bloku) – blok staje niezrobiony, pasek „Zaparkowano: Pisanie · Cofnij”; „Cofnij” – biegnie dalej', async () => {
+    twoBlocks()
+    const { w, folder, at, clock } = await make()
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    at(10 * 60 + 20)
+    await w.act('park', 'a', 'main')
+    expect((await folder.timer(DAY)).fg).toBeNull()
+    const end = (await folder.readDay(DAY)).events.find((e) => e.k === 'block.end') as unknown as { done: boolean; rule: string }
+    expect(end).toMatchObject({ done: false, rule: 'park' })
+    expect(undoLine(w)).toMatchObject({ id: expect.stringMatching(/^clickUndo:park:\d+$/), text: 'Zaparkowano: Pisanie', actions: [{ id: 'undo', label: 'Cofnij' }] })
+    clock.now += 1_000
+    await w.act('line', `${undoLine(w)!.id}|undo`, 'bar')
+    expect((await folder.timer(DAY)).fg?.info.id).toBe('a')
+  })
+
+  it('D668, D681: linia „<nazwa> trwa dłużej niż plan” bez własnego przycisku – kończy ją „Skończyłem: <nazwa>” wiersza, z „Cofnij” w pasku', async () => {
+    writeFileSync(join(dataDir, paths.day(DAY)), JSON.stringify({ schema: 1, date: DAY, blocks: [{ id: 'm', categoryId: 'posilek', name: 'Obiad', startMin: 12 * 60, durationMin: 30, fixed: false, origin: 'user' }] }))
+    const { w, folder, at } = await make({ from: placeLogical(DAY, 12 * 60) })
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    at(12 * 60 + 46)
+    await w.refresh()
+    const line = w.current().lines.find((l) => l.id === 'overrun:m')
+    expect(line).toEqual({ id: 'overrun:m', text: 'Obiad trwa dłużej niż plan', actions: [], dot: false })
+    // An old bar's answer of that line (it had „Skończyłem” of its own before D681) does nothing.
+    await w.act('line', 'overrun:m|finish', 'bar')
+    expect((await folder.timer(DAY)).fg?.info.id).toBe('m')
+    await w.act('finished', undefined, 'bar')
+    expect((await folder.timer(DAY)).fg).toBeNull()
+    expect(undoLine(w)).toMatchObject({ id: expect.stringMatching(/^clickUndo:finished:\d+$/), text: 'Skończono: Obiad' })
+    expect(w.current().lines.some((l) => l.id === 'overrun:m')).toBe(false)
   })
 })
 
@@ -3558,6 +3653,8 @@ describe('„Koszt ▸” z paska (D585, N12)', () => {
     expect(after[end]!).toBeLessThan(before[end]!)
   })
 })
+
+// „Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji (D667) – `regen-line.test.ts` (D693: za przełącznikiem `REGEN_AUTO_END`).
 
 describe('„Dalej: <nazwa> · Cofnij” po ciągu przy komputerze (N1, D620, D621, T2499)', () => {
   /** Pisanie 10:00–11:00, Raport at 11:00 (a project – no cost after the boundary), work after it (Pisanie is no last work); the setting on. */

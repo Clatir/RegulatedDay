@@ -49,6 +49,7 @@ import { seriesFirst } from '../series/seriesScope'
 import { occurrenceRuleText } from '../series/seriesForm'
 import { saveTileCosts, saveTileNoEnergy } from '../plan/costSave'
 import { ConfirmPast, pastOffered } from './ConfirmPast'
+import { BlockNowActions, blockNowOf } from './blockNow'
 import { planSource, tileSource } from '../plan/costSourceSave'
 import { blockLengthSource } from '../plan/lengthSourceSave'
 import { LengthRestoreButton, LengthSourceButton } from '../plan/CostSourceButton'
@@ -149,6 +150,9 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const axis = useMemo(() => dayAxis(model, names, isToday ? now : null, today), [model, names, isToday, now, today])
   // D655: the blocks „Potwierdź minione wg planu” offers – the button stands at the line „teraz” only with some (one rule with its list).
   const confirmable = useMemo(() => pastOffered(model, today), [model, today])
+  // D666, D669, D670: the block running in front („Skończyłem: <nazwa>”) and today's blocks gone by not begun („Odbył się wg planu”) – the block's
+  // panel and the menu of its tile.
+  const blockNow = useMemo(() => blockNowOf(model, today), [model, today])
   // D410: the attachments of the day's blocks – the 📎 on a tile, a drop of files on it, the panel's section.
   const attachments = useData((s) => s.attachments)
   const templates = useData((s) => s.templates)
@@ -382,7 +386,15 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   }, [axisItems, plan, templates, routines, model.state.settings, model.snapshot, rd, date, today])
   // D527, D528: the selection of many blocks of the axis – Ctrl+click, Shift+click, Shift+arrows, Ctrl+A, the menu of the right button; scope: the day. It
   // selects what the axis draws (the checked calendars' blocks and the revealed one), in one list for the order, the line and the menu.
-  const menuCtx = useMemo(() => menuCtxOf(names), [names])
+  // D669, D670, D675: today the menu also knows the blocks running – in front and behind, with their names – and the blocks gone by not begun (`blockNow`).
+  const menuCtx = useMemo(() => {
+    const running = new Map<string, string>()
+    for (const id of [blockNow.front, ...blockNow.behind]) {
+      const b = id != null ? plan.find((x) => x.id === id) : undefined
+      if (b) running.set(b.id, blockName(b, names))
+    }
+    return { ...menuCtxOf(names), now: { running, past: blockNow.past } }
+  }, [names, blockNow, plan])
   // Stable while the day's model is: the menu opened counts its entries again when the day or its data change (T1720), not at every render.
   const stateOf = useCallback((id: string, tile: AxisTile): MenuState => {
     const f = model.state.facts.blocks.get(id)
@@ -1043,6 +1055,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             actions={
               draft ? undefined : (
                 <>
+                  {/* D666, D670: „Skończyłem: <nazwa>” of the block in front, „Odbył się wg planu” of one gone by not begun (today only). */}
+                  <BlockNowActions now={blockNow} id={block.id} name={blockName(block, names)} date={date} />
                   {isToday && canStart(model, block.id) && (
                     <button type="button" className="btn btn-accent" onClick={() => void startBlock(model, block)} data-testid="block-timer-start">
                       {started ? 'Wznów' : 'Start'}

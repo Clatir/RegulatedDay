@@ -28,9 +28,23 @@ export const confirmPastLabel = (taken: number, offered: number): string => `${C
 export const confirmedText = (n: number, skipped = 0): string =>
   `Potwierdzono wg planu: ${countLabel(n, 'blok', 'bloki', 'bloków')}${skipped > 0 ? ` · ${countLabel(skipped, 'bloku', 'bloków', 'bloków')} nie było już do potwierdzenia` : ''}`
 
+/** A call of the main process that failed (IPC – no data folder open, a write failed): said in our words, never Electron's (T3197, T3240). */
+// Neutral words: no promise of a retry – the call fails as well with no data folder open, where waiting does not help (T3242, as the bar's
+// T3241) – and no claim that nothing was written – the log's write takes each event on its own, a part may stand (T3244).
+export const CONFIRM_PAST_FAILED_TEXT = 'Nie potwierdzono – sprawdź oś.'
+export const UNDO_CONFIRM_PAST_FAILED_TEXT = 'Nie cofnięto – sprawdź oś.'
+
 /** The blocks of `ids` taken as done by their plan (one write of the main process) – with one „Cofnij” in the toast. False – nothing written. */
 export async function confirmPast(date: string, ids: readonly string[]): Promise<boolean> {
-  const r = await window.rd.confirmPast(date, [...ids])
+  let r: Awaited<ReturnType<typeof window.rd.confirmPast>>
+  try {
+    r = await window.rd.confirmPast(date, [...ids])
+  } catch (e) {
+    // Never an unhandled rejection, never Electron's „Error invoking remote method …” in the toast: the error to the console.
+    console.warn('„Odbył się wg planu”: zapis nie powiódł się', e)
+    toast(CONFIRM_PAST_FAILED_TEXT, 'error')
+    return false
+  }
   if (!r.ok) {
     toast(`Nie potwierdzono: ${r.why ?? 'nie udało się zapisać'}`, 'error')
     return false
@@ -42,7 +56,14 @@ export async function confirmPast(date: string, ids: readonly string[]): Promise
 
 /** „Cofnij” of a confirmation: its facts undone; a block changed since stays (said). */
 export async function undoConfirmPast(date: string, written: readonly string[]): Promise<boolean> {
-  const r = await window.rd.undoConfirmPast(date, [...written])
+  let r: Awaited<ReturnType<typeof window.rd.undoConfirmPast>>
+  try {
+    r = await window.rd.undoConfirmPast(date, [...written])
+  } catch (e) {
+    console.warn('„Odbył się wg planu”: cofnięcie nie powiodło się', e)
+    toast(UNDO_CONFIRM_PAST_FAILED_TEXT, 'error', 8000)
+    return false
+  }
   if (!r.ok) {
     toast(`Nie cofnięto: ${r.why ?? 'nie udało się zapisać'}`, 'error', 8000)
     return false

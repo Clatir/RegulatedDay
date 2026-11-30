@@ -139,8 +139,9 @@ D291, D298, D311–D314. Decyzje T472–T476, T502, T503.
 - Dwuklik paska pulpitu (D560, T1976): `barDouble.ts` – dwa puszczenia (nie `dblclick`: wciśnięcie często nie dochodzi, T1500) ≤ 500 ms i ≤ 4 px na `freeSpot` → `showMain`. Powrót paska: `barBackWithMain` przy `minimize`/`hide` okna głównego, pref `barBackWithMain` (domyślnie true).
 - Wiersz przycisków (UX12, D564 P17–P20): `bar-buttons` – „Dalej: <nazwa>” (`buttons.nextName`, `nextLabel`; też odpowiedź „Dalej?”), Pauza,
   Przedłuż, Koniec pracy, „+ Skrzynka”, „⋯”; Odcinam się, „Prośba ▸”, „Sygnały ▸” – `bar-more-actions` w „⋯” (noc: „Prośba ▸” w wierszu); przy
-  „Dalej?” wiersz bez jego odpowiedzi (C5); `BarButton fit` – nazwa się tnie (jeden wiersz przy 100 %); koszt z „Anuluj” (`cancelPending`);
+  „Dalej?” wiersz bez jego odpowiedzi (C5); `BarButton fit` – nazwa się tnie (jeden wiersz przy 100 %; z dwiema nazwami `fit="wrap"` – może być druga linia, D673); koszt z „Anuluj” (`cancelPending`);
   linia `clickUndo:<rodzaj>:<n>` „<akcja> · Cofnij” – pierwsza, `CLICK_UNDO_MS` 10 s; znika po udanym albo `clickGone` (`undoClick` – `timer.md`).
+- „Skończyłem: <nazwa>” w wierszu i cicha linia `overrun:` (D666, D668) – reguły `skonczylem.md`.
 - Ciąg przy komputerze (N1, D620, D621): linia „Dalej: … · Cofnij”, `shown`, czekające „Przedłuż” – reguły `ciag-przy-komputerze.md`.
 - „Koszt ▸” (D585, N12, T2500–T2514): `WidgetView.cost` (`BarCost` z `barCostOf` w `engine/costChange.ts` – blok na pierwszym planie, bez niego
   zapauzowany, który wznowi „Wznów”; nigdy w tle ani z dnia minionego – `costEditable`, jak kafelek; `begunCosts`; `warning` – `wideCostWarning` z
