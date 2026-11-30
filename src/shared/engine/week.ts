@@ -20,7 +20,7 @@ import type { Costs } from '../model/categories'
 import type { BoundaryOutcome } from './outcome'
 import { dayOutcome } from './outcome'
 import { blockInfos, movableBlock, plannedSpan, type BlockInfo } from './blocks'
-import { pushable } from './pushApart'
+import { restMovable } from './pushApart'
 import { supposedOf } from './energy'
 import { columnEnergy, type EnergyTrack } from './energyTrack'
 import { namingOf } from './context'
@@ -69,8 +69,8 @@ export interface HorizonBlock {
   /** Fixed in the plan (its hour is fixed: a meeting, a lecture, a class of a „zjazd”, a session); absent – flexible. */
   fixed?: true
   /**
-   * The push apart moves it (D367 – `pushable`: flexible, of its own hour, in the foreground, not protected nor begun; never on a day gone by) –
-   * what „Przesuń resztę dnia o…” of the columns moves (N17, T2494); absent – not.
+   * What „Przesuń resztę dnia o…” of the columns moves (N17, T2494; never on a day gone by): a block the push apart moves (D367 – `pushable`:
+   * flexible, of its own hour, in the foreground, not protected nor begun) or the same without an hour of its own (D672 – `restMovable`); absent – not.
    */
   pushable?: true
   /** A trading session (a category of the kind „sesja”, D192); absent – not. */
@@ -306,7 +306,7 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
     const st: HorizonBlockState = gone ?? (when === 'past' || (nowIdx != null && to <= nowIdx) ? 'missed' : 'planned')
     // D417: as „Dziś” drags it (`movableBlock`, where the axis shows its end); a day gone by stays as it was.
     const assumed = supposed?.get(p.id)
-    push(info, named, from, to, st, false, p.steps, when !== 'past' && movableBlock(info, f, to, nowIdx), when !== 'past' && pushable(info, state.facts), assumed ? { from: assumed.from, to: assumed.to } : { from, to }, p)
+    push(info, named, from, to, st, false, p.steps, when !== 'past' && movableBlock(info, f, to, nowIdx), when !== 'past' && restMovable(info, state.facts), assumed ? { from: assumed.from, to: assumed.to } : { from, to }, p)
   }
   for (const info of state.blocks) {
     if (info.inPlan) continue

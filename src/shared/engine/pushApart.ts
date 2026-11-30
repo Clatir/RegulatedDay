@@ -13,7 +13,7 @@ import { countLabel } from '../format'
 import type { PlanBlock } from '../model/plan'
 import { PLAN_MAX } from '../model/plan'
 import { logicalMinuteOf } from '../time/day'
-import { blockInfos, markRoutinesNoEnergy, ownHourBlock, plannedSpan, type BlockInfo } from './blocks'
+import { blockInfos, draggableKind, markRoutinesNoEnergy, ownHourBlock, plannedSpan, type BlockInfo } from './blocks'
 import { routineCostsIn, settingsAtMinute, shownForecaster, type DayContext, type DayState } from './day'
 import { supposedOf } from './energy'
 import type { DayFacts } from './facts'
@@ -68,6 +68,18 @@ export interface PushOptions {
 export function pushable(b: BlockInfo, facts: DayFacts): boolean {
   // A block beside another one (D492, T1163) goes with its group's first block, never by itself.
   if (b.fixed || b.waits || b.bg || b.alongside != null || b.protectedLife || b.rules.protected || !ownHourBlock(b)) return false
+  const f = facts.blocks.get(b.id)
+  return !f || (f.startedAt == null && f.parkedAt == null && f.cancelledAt == null)
+}
+
+/**
+ * A block „Przesuń resztę dnia o” moves later (D672): one the push apart moves (`pushable`), or – the same but without an hour of its own –
+ * one that follows another („po bloku”: flexible, of the plan, of a kind the axis drags, in the foreground, not waiting, not protected,
+ * not begun, parked or cancelled). A buffer of decompression never (it follows its block, N7); a block beside another goes with its group.
+ */
+export function restMovable(b: BlockInfo, facts: DayFacts): boolean {
+  if (b.anchor == null) return pushable(b, facts)
+  if (b.decompress != null || b.fixed || b.waits || b.bg || b.alongside != null || b.protectedLife || b.rules.protected || !draggableKind(b)) return false
   const f = facts.blocks.get(b.id)
   return !f || (f.startedAt == null && f.parkedAt == null && f.cancelledAt == null)
 }
