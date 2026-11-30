@@ -114,68 +114,96 @@ export { REGEN_PLAN_RULE }
 type RunningBlock = NonNullable<TimerNow['fg']>
 
 /**
- * The id of a regeneration's end by its plan (T3210): from the minute of its planned end, not from the instant it is written at (`endsAtOf`,
- * with the seconds of the event that opened its run) – one end a planned end. Whether the block may end by itself again is the block's
- * (`blockStretch`, D686).
+ * How long after the zero of its countdown a regeneration at the computer may still end by itself (D692, T3245): the leader checks every
+ * 15 s and at the zero itself (`nextDeadline`), a gate behind by a short sync waits – 2 min holds them; a later pass (the computer asleep,
+ * the app closed through the zero, a gate behind for longer) writes nothing – „Dalej?” as before 1.39.0.
  */
+export const REGEN_LIVE_MS = 2 * MIN
+
+/** The id of a regeneration's end by its plan (T3210): from the minute of its planned end, not from the instant it is written at (`endsAtOf`). */
 const regenEndId = (state: DayState, tb: RunningBlock): string => autoEndId(state.grid.date, REGEN_PLAN_RULE, tb.info.id, atOf(state.grid, tb.plannedEnd))
 
-/** The events of a block that are your (or the app's) reaction to it while it runs (T3216): its start, resumes, „Przedłuż”, „Potwierdź”, a correction. */
-const TOUCH_KINDS: ReadonlySet<string> = new Set(['block.start', 'block.restart', 'block.resume', 'block.fg', 'block.extend', 'block.shorten', 'block.confirm', 'block.fix'])
+/**
+ * Every id an end `regenPlan` of a block may have this day – one a minute of the grid, through a day after it (`regenEndId`): an `undo` of
+ * one is known as this block's before the end itself reaches this computer (T3247). By day and block, once.
+ */
+const regenIdsCache = new Map<string, ReadonlySet<string>>()
+function regenEndIdsOf(grid: Grid, block: string): ReadonlySet<string> {
+  const key = `${grid.date}|${block}`
+  const known = regenIdsCache.get(key)
+  if (known) return known
+  if (regenIdsCache.size >= 64) regenIdsCache.clear()
+  const ids = new Set<string>()
+  for (let i = 0; i <= grid.length + 24 * 60; i++) ids.add(autoEndId(grid.date, REGEN_PLAN_RULE, block, atOf(grid, i)))
+  regenIdsCache.set(key, ids)
+  return ids
+}
 
 /**
- * A block's current stretch by the day's events (T3216–T3218): `from` – its start or last „Zacznij jeszcze raz” (`block.restart`), ms; `last` –
- * the instant (ms, of the click – not its minute) of the last event about it in the stretch: `TOUCH_KINDS` and an `undo` of any end of it (an
- * automatic one too); `takenBack` – an end `regenPlan` of it in the stretch was taken back (`state.facts.undone`, D686). Events undone count not.
+ * What the day's log says of a regeneration's own end by itself (D686, D692, T3246, T3247): `reacted` – the latest instant (ms) an event about
+ * the block or its runs was WRITTEN (`max(at, t)` – an answer, an „after the fact” event written later counts when it was written): every
+ * event of the block but its ends (start, resume, pause, `block.fg`, „Przedłuż”, skrócenie, „Potwierdź”, a correction …), the start and end
+ * of a request that interrupted or split it, an answer to a question about it, an `undo` of an event of it or of one of its ends – not a
+ * leader's check (`autoRule: 'revalidate'`); without events – its open run's start. `takenBack` – an end of it by itself (`regenPlan` of any
+ * minute, `deskChain`) undone by anything but a leader's check, that day: it never ends by itself again (the block never begins again).
  */
-function blockStretch(state: DayState, events: DayContext['events'], block: string): { from: number; last: number; takenBack: boolean } {
-  const undone = state.facts.undone
-  type Raw = { id: string; k?: unknown; block?: unknown; at?: unknown; autoRule?: unknown; target?: unknown }
-  const at = (x: Raw) => (typeof x.at === 'number' ? x.at : Number.NEGATIVE_INFINITY)
-  let from = Number.NEGATIVE_INFINITY
-  const ends = new Set<string>()
+function regenLog(state: DayState, tb: RunningBlock, events: DayContext['events']): { reacted: number; takenBack: boolean } {
+  type Raw = { id: string; k?: unknown; block?: unknown; at?: unknown; t?: unknown; autoRule?: unknown; target?: unknown; request?: unknown; interrupts?: unknown; splits?: unknown; question?: unknown }
+  const block = tb.info.id
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : Number.NEGATIVE_INFINITY)
+  const written = (x: Raw) => Math.max(num(x.at), num(x.t))
+  const own = new Set<string>()
+  const chainEnds = new Set<string>()
+  const requests = new Set<string>()
   for (const e of events) {
     const x = e as Raw
-    if (x.block !== block) continue
-    if (x.k === 'block.end') ends.add(x.id)
-    else if ((x.k === 'block.start' || x.k === 'block.restart') && !undone.has(x.id)) from = Math.max(from, at(x))
+    if (x.block === block) {
+      own.add(x.id)
+      if (x.k === 'block.end' && x.autoRule === DESK_CHAIN_RULE) chainEnds.add(x.id)
+    } else if (x.k === 'request.start' && typeof x.request === 'string' && (x.interrupts === block || (Array.isArray(x.splits) && x.splits.includes(block)))) requests.add(x.request)
   }
-  let last = from
+  const regenIds = regenEndIdsOf(state.grid, block)
+  let reacted = tb.fact.runs.at(-1)?.begun.at ?? Number.NEGATIVE_INFINITY
   let takenBack = false
   for (const e of events) {
     const x = e as Raw
-    if (at(x) < from) continue
-    if (undone.has(x.id)) {
-      if (x.block === block && x.k === 'block.end' && x.autoRule === REGEN_PLAN_RULE) takenBack = true
-      continue
-    }
-    if ((x.k === 'undo' && typeof x.target === 'string' && ends.has(x.target)) || (x.block === block && typeof x.k === 'string' && TOUCH_KINDS.has(x.k))) last = Math.max(last, at(x))
+    if (x.k === 'undo') {
+      if (x.autoRule === 'revalidate' || typeof x.target !== 'string') continue
+      const end = regenIds.has(x.target) || chainEnds.has(x.target)
+      if (end) takenBack = true
+      if (end || own.has(x.target)) reacted = Math.max(reacted, written(x))
+    } else if (x.block === block) {
+      if (x.k !== 'block.end') reacted = Math.max(reacted, written(x))
+    } else if ((x.k === 'request.start' || x.k === 'request.end') && typeof x.request === 'string' && requests.has(x.request)) reacted = Math.max(reacted, written(x))
+    else if (x.k === 'question.answer' && typeof x.question === 'string' && x.question.split(':')[2] === block) reacted = Math.max(reacted, written(x))
   }
-  return { from, last, takenBack }
+  return { reacted, takenBack }
 }
 
 /**
- * D667, D686, D687 (T3201, T3213, T3216–T3218): a regeneration at the computer in front (`regenAtDesk`) that ends by itself at its planned end
- * (`regenPlan`, or the chain at the computer – `deskChainOf`), when its countdown reaches 0:00 (`endsAtOf`, T3209), so no „Dalej?” about it.
- * One rule (T3216 – nothing ends at a click nor back in time): its zero comes after the last event about the block in its stretch
- * (`blockStretch` – a resume, a „Przedłuż” at the click's instant, a correction, a „Cofnij” of an end; the open run's start without the
- * events). Not once you took back an end `regenPlan` of it in this stretch (D686, to the stretch's end – a „Zacznij jeszcze raz” begins
- * another, T3218), nor this very end (its id in `facts.undone` – another computer may see the `undo` before the end, T3217). Otherwise
- * „Dalej?” as before 1.39.0. `events` – the day's (none given: only the open run's start and the end's id).
+ * D667, D686, D687, D692 (T3219): a regeneration at the computer in front (`regenAtDesk`) ends by itself only „live” – at the zero of its
+ * countdown (`endsAtOf`, T3209) as it passes: no more than `REGEN_LIVE_MS` before `now`, after every event about the block was written
+ * (`regenLog` – nothing ends at a click nor back in time: a resume after the planned end, a late „Przedłuż”, an answer or a request written in
+ * later) and none of its ends by itself taken back that day (`regenLog`). While that holds (up to the zero's window) no „Dalej?” about it; the
+ * leader writes the end at the zero once it has come (not while a „Przedłuż” waits – `hold`). Otherwise „Dalej?” as before 1.39.0 – also once
+ * the window passed with no end written. `events` – the day's (none given: only the open run's start counts).
  */
-function regenEndsByPlan(state: DayState, tb: RunningBlock, events: DayContext['events'] = []): boolean {
-  if (!regenAtDesk(tb.info) || state.facts.undone.has(regenEndId(state, tb))) return false
-  const stretch = blockStretch(state, events, tb.info.id)
-  if (stretch.takenBack) return false
-  const begun = tb.fact.runs.at(-1)?.begun.at ?? Number.NEGATIVE_INFINITY
-  return endsAtOf(state, tb) > Math.max(stretch.last, begun)
+function regenEndsByPlan(state: DayState, tb: RunningBlock, events: DayContext['events'] = [], now: number = atOf(state.grid, state.now)): boolean {
+  if (!regenAtDesk(tb.info)) return false
+  const zero = endsAtOf(state, tb)
+  if (now - zero > REGEN_LIVE_MS) return false
+  const log = regenLog(state, tb, events)
+  return !log.takenBack && zero > log.reacted
 }
 
-/** The two asks of „Dalej?” of the foreground block now, with when each was asked and seen (ms), or null. `events` – the day's (`regenEndsByPlan`). */
-export function nextQuestions(state: DayState, t: TimerNow, events?: DayContext['events']): { block: BlockInfo; plannedEnd: number; q1: { id: string; at: number; seen: number | null }; q2: { id: string; at: number; seen: number | null } | null; passive: boolean } | null {
+/**
+ * The two asks of „Dalej?” of the foreground block now, with when each was asked and seen (ms), or null. `events` – the day's, `now` – ms
+ * (`regenEndsByPlan`; left out – the state's minute).
+ */
+export function nextQuestions(state: DayState, t: TimerNow, events?: DayContext['events'], now?: number): { block: BlockInfo; plannedEnd: number; q1: { id: string; at: number; seen: number | null }; q2: { id: string; at: number; seen: number | null } | null; passive: boolean } | null {
   const fg = t.fg
   if (!fg || isFixedLike(fg.info) || placeOf(fg.info) === 'away') return null
-  if (state.now < fg.plannedEnd || regenEndsByPlan(state, fg, events)) return null
+  if (state.now < fg.plannedEnd || regenEndsByPlan(state, fg, events, now)) return null
   const date = state.grid.date
   const endAt = atOf(state.grid, fg.plannedEnd)
   const id1 = questionId(date, 'next', fg.info.id, fg.plannedEnd)
@@ -542,9 +570,9 @@ export function deskChainOf(inp: Omit<AutoInput, 'gate'>, t: TimerNow = timerNow
   const at = endsAtOf(state, fg)
   // Only within `DESK_HOLD_MS` of the end (T2863): a leader later than that leaves „Dalej?” as before – never a chain minutes after it.
   if (inp.now < at || inp.now >= at + DESK_HOLD_MS) return null
-  // A regeneration at the computer by the rule of its own end (D686, T3216): never at a resume after its planned end, back in time, nor once
-  // you took one of its ends back – „Dalej?” then.
-  if (regenAtDesk(fg.info) && !regenEndsByPlan(state, fg, ctx.events)) return null
+  // A regeneration at the computer by the rule of its own end (D686, D692, T3219): only live – never at a click, back in time, after the zero's
+  // window, nor once you took one of its ends back – „Dalej?” then.
+  if (regenAtDesk(fg.info) && !regenEndsByPlan(state, fg, ctx.events, inp.now)) return null
   const atIdx = idxOf(grid, at)
   if (!settingsAtMinute(ctx.snapshot, state.facts, atIdx).settings.deskChain || inp.hold?.has(fg.info.id)) return null
   if (state.facts.disconnect.some((d) => d.to === OPEN) || state.facts.requests.some((r) => r.to === OPEN)) return null
@@ -862,14 +890,14 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
       const absenceDue = absencesOf(state, activity, b, f).some((x) => x.back != null && x.back <= desk.at && !written.has(auto(date, 'absence', { k: 'block.pause', block: b.id, at: x.away }).id))
       if (!absenceDue && take(desk.events)) continue
     }
-    // D667: a regeneration at the computer ends by itself at its planned end (with „Przedłuż”, pauses), done – after a chain at the
-    // computer (it begins the next block too) and not while a „Przedłuż” of it waits for its second click here (`hold`); one you took an end
-    // of back by „Cofnij”, or resumed after its planned end – the rules below judge it as before („Dalej?”, the idle threshold).
-    // Its instant is the one the bar's countdown reaches 0:00 (`endsAtOf`, with the seconds of the click – T412, T3209), as a chain's – only
-    // after the last event about the block, never once you took one of its ends back in this stretch (`regenEndsByPlan`, D686, T3216–T3218);
-    // its id – from the minute of the planned end (`regenEndId`, T3210).
-    const regenEnd = regenEndsByPlan(state, tb, ctx.events) ? endsAtOf(state, tb, byId) : null
-    if (regenEnd != null && due(regenEnd) && !inp.hold?.has(b.id)) {
+    // D667, D692: a regeneration at the computer ends by itself at its planned end (with „Przedłuż”, pauses), done, only live (`regenEndsByPlan`,
+    // T3219): at the zero of its countdown (`endsAtOf`, with the seconds of the click – T412, T3209), as a chain's, at most `REGEN_LIVE_MS` after
+    // it, after everything written about the block, none of its ends taken back; after a chain at the computer (it begins the next block too)
+    // and not while a „Przedłuż” of it waits for its second click here (`hold`). Otherwise the rules below judge it as before („Dalej?”, the idle
+    // threshold). Its id – from the minute of the planned end (`regenEndId`, T3210).
+    // The zero first (cheap): the log is read only once it has come.
+    const regenEnd = regenAtDesk(b) ? endsAtOf(state, tb, byId) : null
+    if (regenEnd != null && due(regenEnd) && !inp.hold?.has(b.id) && regenEndsByPlan(state, tb, ctx.events, inp.now)) {
       if (take([{ ...auto(date, REGEN_PLAN_RULE, { k: 'block.end', block: b.id, at: regenEnd, done: true, rule: REGEN_PLAN_RULE, fin: true }), id: regenEndId(state, tb) }])) continue
     }
     // Away from the computer: the first use after at least 2 min without input, a limit, the bedtime.
@@ -901,7 +929,7 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
       }
     }
     if (decided) continue
-    const q = nextQuestions(state, t, ctx.events)
+    const q = nextQuestions(state, t, ctx.events, inp.now)
     if (q && q.block.id === b.id) {
       // Two asks without an answer: an hour after the first was seen (D238; the second ask 30 min after it, the end 30
       // min after that), at the last answer, not before the planned end and – an active block – not before the first ask
@@ -1027,7 +1055,7 @@ export function questionsOf(inp: Omit<AutoInput, 'gate'> & { setsWorkEnd?: (id: 
   const at = (idx: number) => atOf(state.grid, idx)
   const clock = (ms: number) => new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms)
 
-  const q = nextQuestions(state, t, inp.ctx.events)
+  const q = nextQuestions(state, t, inp.ctx.events, inp.now)
   // A chain at the computer that holds (T2499): no „Dalej?” while the leader writes it – at most `DESK_HOLD_MS` after the end.
   const desk = q ? deskChainOf(inp, t) : null
   if (q && !(desk && inp.now < desk.at + DESK_HOLD_MS)) {
@@ -1239,8 +1267,9 @@ export function answerEvents(state: DayState, q: Question, answer: string, at: n
  * The next instant (ms) the timer has something due: a fixed block's planned start, a waiting block's window, a running
  * block's planned end (a fixed one in the foreground also 10 min after it), the second ask of „Dalej?” and the end after
  * it. The main process sets its exact timer on it; everything else waits for the 15-second check. `events` – the day's: „Dalej?” of a
- * regeneration at the computer that does not end by itself (`regenEndsByPlan`, D686, T3213, T3216) – an end of it taken back in its stretch, a
- * zero not after the last event about it; none given – only the open run's start and the end's id count.
+ * regeneration at the computer that does not end by itself (`regenEndsByPlan`, D686, D692, T3219) – an end of it taken back, a zero not after
+ * everything written about it, its window passed; none given – only the open run's start counts. Such a regeneration's zero is a deadline
+ * (`endsAtOf` of the block in front).
  */
 export function nextDeadline(state: DayState, nowMs?: number, events?: DayContext['events']): number | null {
   // Now in ms (the caller's clock): a deadline within the minute already passed is no deadline (the scheduler would fire at once).
@@ -1261,7 +1290,7 @@ export function nextDeadline(state: DayState, nowMs?: number, events?: DayContex
   }
   // The instant the countdown in front reaches 0:00 (with its seconds): a chain at the computer is written then (T2499).
   if (t.fg) out.push(endsAtOf(state, t.fg, byId))
-  const q = nextQuestions(state, t, events)
+  const q = nextQuestions(state, t, events, now)
   if (q) {
     const from1 = q.passive ? q.q1.at : q.q1.seen
     if (from1 != null) out.push(from1 + QUESTION_GAP_MIN * MIN)
