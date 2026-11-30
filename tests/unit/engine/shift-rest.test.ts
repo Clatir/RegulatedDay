@@ -706,6 +706,35 @@ describe('D672, D677 – sztywno: każdy elastyczny reszty dokładnie o X od swo
   })
 })
 
+describe('przegląd 1.39.0 r1 (D678): ostrzeżenie o nakładaniu', () => {
+  const future = (p: PlanBlock[]): GroupDay => {
+    const s = scenario(p)
+    const ctx = s.contextAt(placeLogical(BEFORE, lm('12:00')), { snapshot: { ...s.snapshot, blocks: [] } })
+    return { ctx, state: computeDay(ctx) }
+  }
+
+  it('1. chroniony „po bloku” reszty jedzie z kotwicą – liczy się tam, gdzie stoi po przesunięciu (bez fałszywego ostrzeżenia)', () => {
+    // A 10:00–11:00, the meal P after A (11:00–11:30, protected – it stays out of the rest, goes with its anchor), B 11:30.
+    const p = [flex('A', '10:00', 60), flex('P', '10:00', 30, { categoryId: 'posilek', startMin: null, anchor: 'A' }), flex('B', '11:30', 30)]
+    const d = future(p)
+    expect(restOf(d, ['A'], BEFORE).take).toEqual(['A', 'B'])
+    const l = shiftedRestDay(d, fileOf(DATE, p), ['A'], 30, BEFORE)
+    expect(startsOf(l.raw)).toEqual({ A: lm('10:30'), P: null, B: lm('12:00') })
+    expect(l.over).toBeNull()
+    const e = shiftedRestDay(d, fileOf(DATE, p), ['A'], -30, BEFORE)
+    expect(startsOf(e.raw)).toEqual({ A: lm('09:30'), P: null, B: lm('11:00') })
+    expect(e.over).toBeNull()
+  })
+
+  it('2. nowe nakładanie przy zdjętym innym (ta sama liczba) – ostrzeżenie o nowym: liczba i godzina z nowych par', () => {
+    // a 09:45 lies on F (10:00–10:30); −30: a 09:15 leaves F, c 11:20 → 10:50 lies on G (10:45–11:00).
+    const p = [flex('a', '09:45', 30), fixed('F', '10:00', 30), fixed('G', '10:45', 15), flex('c', '11:20', 30)]
+    const c = shiftedRestDay(future(p), fileOf(DATE, p), ['a'], -30, BEFORE)
+    expect(startsOf(c.raw)).toEqual({ a: lm('09:15'), F: lm('10:00'), G: lm('10:45'), c: lm('10:50') })
+    expect(c.over).toEqual({ kind: 'fixed', n: 1, atMins: [lm('10:45')] })
+  })
+})
+
 describe('T1720 – pozycja „Przesuń resztę dnia o…” według silnika (`ruleVerdicts`)', () => {
   it('ile bloków przesunie z zaznaczonych; nic – 0; dzień miniony – „miniony”', () => {
     const p = [flex('a', '10:00', 60), flex('b', '11:00', 60), fixed('F', '12:00', 60)]
