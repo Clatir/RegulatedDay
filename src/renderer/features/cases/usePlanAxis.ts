@@ -13,6 +13,7 @@ import { dayUsable, type DayModel } from '../../store/day'
 import type { Names } from '../plan/blockView'
 import type { BlockSpan } from '../plan/Timeline'
 import type { BesideAsk } from './besidePlan'
+import { ownBlockIds } from './besideText'
 import { searchStep } from './gapSlots'
 import { withBesideShadows } from './planBeside'
 import { axisGaps, axisPreview, plannedOf, type AxisPreview, type Planned } from './planPreview'
@@ -69,7 +70,7 @@ export interface PlanAxisState extends Required<Pick<PlanAxisInput, 'failed' | '
   now: number
   /** D694: where the first block of the planning stands beside the block chosen (the group's start, a begun group – now); null – not beside, no place, nothing new. */
   besideStart: number | null
-  /** D694: whether a place beside block `id` exists as the day is now (the menu offers „Równolegle” only then – a buffer of decompression, a block past: no). */
+  /** D694: whether a place beside block `id` exists as the day is now (the menu offers „Równolegle” only then – a buffer of decompression, a block past, a block of the sprawa itself: no). */
   canBeside: (id: string) => boolean
 }
 
@@ -121,6 +122,8 @@ export function usePlanAxis(o: PlanAxisInput): PlanAxisState {
   const besideStart = ask && planned?.beside && !planned.beside.refused ? (planned.blocks[0]?.startMin ?? null) : null
   const canBeside = (id: string): boolean => {
     if (!ready) return false
+    // D694: never beside a block of the sprawa itself (its task's, a block of requests with this one only – begun or not).
+    if (ownBlockIds(ready.ctx.plan, latest.current).has(id)) return false
     try {
       return plannedOf(ready, today, latest.current, startMin ?? 0, { group, ...(lengthMin != null ? { lengthMin } : {}), beside: { target: id, max } })?.beside?.refused === false
     } catch {

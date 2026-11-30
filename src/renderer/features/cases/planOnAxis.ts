@@ -21,7 +21,7 @@ import { addChange, besideChange, planAfter, pushedStarts, type DayChange } from
 import { tellTaken } from '../today/dayActions'
 import { copiedText } from '../plan/blockCopy'
 import { besideNowMin, besideSpecOf, type BesideAsk, type BesideOutcome } from './besidePlan'
-import { besideSingleText, ownBlockIds, partnerNameOf } from './besideText'
+import { besideSingleText, targetNameOf } from './besideText'
 import { ownBlocksOf } from './gapSlots'
 
 /**
@@ -142,7 +142,8 @@ export async function planOnAxis(
   }
   // D698: planned beside a block – one toast: „Zaplanowano „X” równolegle z „Y”” (its group), „… po „Y” – Najwyżej 3 bloki naraz” (a full group).
   const where = res.beside && res.beside.kind !== 'same' ? res.beside : null
-  const text = where && beside ? besideSingleText(title, where.kind, partnerNameOf(model.ctx.plan, namesOf(model), { root: where.root, target: beside.target, own: copy ? new Set() : ownBlockIds(model.ctx.plan, [r]) }), beside.max) : plannedText(title, res.block)
+  const name = where && beside ? targetNameOf(model.ctx.plan, namesOf(model), beside.target) : null
+  const text = where && beside && name ? besideSingleText(title, where.kind, name, beside.max) : plannedText(title, res.block)
   undoToast(copy ? copiedText(title, { pushed: res.moved }) : text, () => undoCaseStep(res.undo), { redo: true })
   return res
 }

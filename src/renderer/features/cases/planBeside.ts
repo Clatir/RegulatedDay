@@ -22,13 +22,13 @@ export interface BesideKinds {
  * The words of a planning beside a block, in order: „Równolegle z <name>”, the note of a full group („Najwyżej 3 bloki naraz – zmienisz w
  * Ustawieniach”), „Już razem – bez zmian”. Empty when nothing of it applies.
  */
-export function besideWords(k: BesideKinds, rootName: string | null, max: number): string[] {
-  return [...(k.join ? [parallelJoinText(rootName ?? 'blok')] : []), ...(k.full ? [parallelFullText(max)] : []), ...(k.same ? [PARALLEL_SAME_TEXT] : [])]
+export function besideWords(k: BesideKinds, name: string | null, max: number): string[] {
+  return [...(k.join && name ? [parallelJoinText(name)] : []), ...(k.full ? [parallelFullText(max)] : []), ...(k.same ? [PARALLEL_SAME_TEXT] : [])]
 }
 
 /** The words of a preview that was asked beside a block (`Planned.beside`): its words, or `NO_BESIDE_TEXT` when no place beside it (the preview writes nothing – never „nic nie zapisano”). */
-export const besideNotes = (b: GroupBeside | null, rootName: string | null, max: number): string[] =>
-  !b ? [] : b.refused ? [NO_BESIDE_TEXT] : besideWords({ join: b.join.length > 0, full: b.full.length > 0, same: b.same.length > 0 }, rootName, max)
+export const besideNotes = (b: GroupBeside | null, name: string | null, max: number): string[] =>
+  !b ? [] : b.refused ? [NO_BESIDE_TEXT] : besideWords({ join: b.join.length > 0, full: b.full.length > 0, same: b.same.length > 0 }, name, max)
 
 /** The ids of the new blocks that stand in the group of the block chosen (`alongside`): they are drawn in a lane beside its first block, never over it. */
 export const besideBlockIds = (planned: Planned | null): Set<string> => new Set(planned?.beside && !planned.beside.refused ? planned.blocks.filter((b) => b.alongside != null).map((b) => b.id) : [])
@@ -56,8 +56,8 @@ export function withBesideShadows(preview: AxisPreview, planned: Planned | null)
 
 /**
  * The line under the mini-„Dziś”: „Stanie 10:00–10:30 · przesunie 2 bloki · nachodzi na „Sesja NY”” (`previewText`) and, asked beside a block,
- * its words after it – „Równolegle z <name>”, the note of a full group, „Już razem – bez zmian”, `NO_BESIDE_TEXT`; `rootName` – the first block of the group.
+ * its words after it – „Równolegle z <name>”, the note of a full group, „Już razem – bez zmian”, `NO_BESIDE_TEXT`; `name` – the block clicked.
  */
-export function dayText(preview: Pick<AxisPreview, 'shadows' | 'pushed'>, planned: Planned | null, rootName: string | null, max: number): string {
-  return [previewText(preview), ...besideNotes(planned?.beside ?? null, rootName, max)].filter(Boolean).join(' · ')
+export function dayText(preview: Pick<AxisPreview, 'shadows' | 'pushed'>, planned: Planned | null, name: string | null, max: number): string {
+  return [previewText(preview), ...besideNotes(planned?.beside ?? null, name, max)].filter(Boolean).join(' · ')
 }

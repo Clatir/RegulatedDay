@@ -27,7 +27,7 @@ import { caseFreeStart } from '@renderer/features/cases/gapSlots'
 import { planningOfGroup } from '@renderer/features/cases/groupPlan'
 import { PlanGroupDialog } from '@renderer/features/cases/PlanGroupDialog'
 import { NO_BESIDE_TEXT } from '@renderer/features/cases/PlanAxis'
-import { besideGroupSuffix, besideSingleText, partnerNameOf } from '@renderer/features/cases/besideText'
+import { besideGroupSuffix, besideSingleText, ownBlockIds, targetNameOf } from '@renderer/features/cases/besideText'
 import { besideNotes, dayText } from '@renderer/features/cases/planBeside'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT, gapStartAt, previewText } from '@renderer/features/cases/planPreview'
 import { useData } from '@renderer/store/data'
@@ -1197,6 +1197,9 @@ describe('D694 – przegląd r1 mini-„Dziś”', () => {
   it('podgląd bez miejsca obok mówi NO_BESIDE_TEXT, nie „nic nie zapisano” (nic jeszcze nie próbowano zapisać)', () => {
     const refused = { refused: true, root: null, join: [], full: [], same: [] }
     expect(besideNotes(refused, null, 3)).toEqual([NO_BESIDE_TEXT])
+    // Never „blok” in place of a name: no name – no „Równolegle z …”.
+    expect(besideNotes({ refused: false, root: 'b', join: ['a'], full: [], same: [] }, null, 3)).toEqual([])
+    expect(besideNotes({ refused: false, root: 'b', join: ['a'], full: [], same: [] }, 'Y', 3)).toEqual(['Równolegle z Y'])
     expect(dayText({ shadows: [], pushed: 0 }, { blocks: [], after: [], pushed: 0, beside: refused }, null, 3)).toBe(NO_BESIDE_TEXT)
     expect(dayText({ shadows: [], pushed: 0 }, { blocks: [], after: [], pushed: 0, beside: refused }, null, 3)).not.toMatch(/nic nie zapisano/)
   })
@@ -1238,25 +1241,24 @@ describe('D698 – przegląd', () => {
     expect(s.sent).toEqual([])
   })
 
-  it('jedna sprawa, której własny stary blok jest pierwszym w grupie celu: dymek nazywa cel, nie samą sprawę', async () => {
+  it('jedna sprawa, której własny stary blok jest pierwszym w grupie celu: podgląd i dymek nazywają kliknięty blok', async () => {
     const { planned, file } = ownRoot()
     const s = stub([planned], week({ [TODAY]: file }))
     await render(createElement(CasesPage))
     const row = await openRow('t1')
     await chooseBeside(row, 'b')
     await until(() => /Równolegle z/.test(q('plan-axis-text', row)?.textContent ?? ''))
-    // The preview names the partner too, never the sprawa itself.
-    expect(q('plan-axis-text', row)!.textContent).not.toContain('Równolegle z zadanie t1')
+    // The preview names the block clicked – the one of the menu's „Równolegle z „Y””.
+    expect(q('plan-axis-text', row)!.textContent).toContain('Równolegle z Inne obowiązki')
     await act(async () => q('case-plan-save', row)!.click())
     // After the write ended: the final toast with „Cofnij”, the form closed – then there is exactly one.
     await until(() => q('case-plan-form', row) == null && toasts().some((t) => t.startsWith('Zaplanowano ')))
     expect(s.sent.length).toBeGreaterThan(0)
     expect(toasts()).toHaveLength(1)
-    expect(toasts()[0]).toMatch(/^Zaplanowano „zadanie t1” równolegle z „.+”$/)
-    expect(toasts()[0]).not.toContain('równolegle z „zadanie t1”')
+    expect(toasts()[0]).toBe('Zaplanowano „zadanie t1” równolegle z „Inne obowiązki”')
   })
 
-  it('grupa: tak samo – linia nazywa cel, nie własny stary blok sprawy', async () => {
+  it('grupa: tak samo – linia nazywa kliknięty blok', async () => {
     const { planned, file } = ownRoot()
     const s = stub([planned], week({ [TODAY]: file }))
     const items = caseItems([requestFrom(planned)!], TODAY, () => null)
@@ -1264,12 +1266,10 @@ describe('D698 – przegląd', () => {
     await until(() => all('plan-axis-block').length === 3)
     await chooseBeside(document, 'b')
     await until(() => /Równolegle z/.test(q('plan-axis-text')?.textContent ?? ''))
-    expect(q('plan-axis-text')!.textContent).not.toContain('Równolegle z zadanie t1')
+    expect(q('plan-axis-text')!.textContent).toContain('Równolegle z Inne obowiązki')
     await act(async () => q('plan-group-save')!.click())
     await until(() => useGroupLine.getState().lines.cases != null)
-    const text = useGroupLine.getState().lines.cases!.text
-    expect(text).toMatch(/^Zaplanowano 1 sprawa równolegle z „.+”$/)
-    expect(text).not.toContain('„zadanie t1”')
+    expect(useGroupLine.getState().lines.cases!.text).toBe('Zaplanowano 1 sprawa równolegle z „Inne obowiązki”')
   })
 
   /** A block of two requests (the write leaves it – only takes this one out of it), the first of its group with 'b' beside it; r1 is planned in it. */
@@ -1281,23 +1281,22 @@ describe('D698 – przegląd', () => {
     return { records: [r1, r2], file: fileOf(TODAY, [own('a', '08:00', 120), shared, b]) }
   }
 
-  it('blok wspólny kilku próśb zostaje po zapisie: nie jest „własnym” – dymek i podgląd nazywają pierwszy blok grupy, nie cel', async () => {
+  it('root grupy celu to blok wspólny kilku próśb: podgląd i dymek nazywają kliknięty blok (cel), nie root', async () => {
     const { records, file } = sharedRoot()
     const s = stub(records, week({ [TODAY]: file }))
     await render(createElement(CasesPage))
     const row = await openRow('r1')
     await chooseBeside(row, 'b')
     await until(() => /Równolegle z/.test(q('plan-axis-text', row)?.textContent ?? ''))
-    expect(q('plan-axis-text', row)!.textContent).not.toContain('Inne obowiązki')
+    expect(q('plan-axis-text', row)!.textContent).toContain('Równolegle z Inne obowiązki')
     await act(async () => q('case-plan-save', row)!.click())
     await until(() => q('case-plan-form', row) == null && toasts().some((t) => t.startsWith('Zaplanowano ')))
     expect(toasts()).toHaveLength(1)
-    expect(toasts()[0]).toMatch(/^Zaplanowano „.+” równolegle z „.+”$/)
-    expect(toasts()[0]).not.toContain('Inne obowiązki')
+    expect(toasts()[0]).toMatch(/^Zaplanowano „.+” równolegle z „Inne obowiązki”$/)
     expect(s.sent.length).toBeGreaterThan(0)
   })
 
-  it('grupa: ta sama reguła co zapis – blok wspólny kilku próśb nie jest własnym, linia nie nazywa celu', async () => {
+  it('grupa: root to blok wspólny kilku próśb – podgląd i linia nazywają kliknięty blok', async () => {
     const { records, file } = sharedRoot()
     const s = stub(records, week({ [TODAY]: file }))
     const items = caseItems([requestFrom(records[0]!)!], TODAY, () => null)
@@ -1305,31 +1304,29 @@ describe('D698 – przegląd', () => {
     await until(() => all('plan-axis-block').length === 3)
     await chooseBeside(document, 'b')
     await until(() => /Równolegle z/.test(q('plan-axis-text')?.textContent ?? ''))
-    expect(q('plan-axis-text')!.textContent).not.toContain('Inne obowiązki')
+    expect(q('plan-axis-text')!.textContent).toContain('Równolegle z Inne obowiązki')
     await act(async () => q('plan-group-save')!.click())
     await until(() => useGroupLine.getState().lines.cases != null)
-    expect(useGroupLine.getState().lines.cases!.text).not.toContain('Inne obowiązki')
+    expect(useGroupLine.getState().lines.cases!.text).toBe('Zaplanowano 1 sprawa równolegle z „Inne obowiązki”')
     expect(s.sent.length).toBeGreaterThan(0)
   })
 
-  it('partnerNameOf: pierwszy kandydat spoza „własnych” i z planu; gdy takiego nie ma – bez nazwy (null), własny blok sprawy nigdy nie jest partnerem', () => {
+  it('targetNameOf: nazwa klikniętego bloku z planu; ownBlockIds: blok zadania i blok próśb tylko z tą prośbą (zaczęty też), nie wspólny', () => {
     const rd = rdFrom({})
     const names = { rd, settings: settingsOn(rd.settings, TODAY), routines: [], requests: [] }
-    const blk = (id: string, cat: string): PlanBlock => planBlock({ ...block({ id, cat, at: '10:00', min: 30, origin: 'user' }) })
-    const plan = [blk('root', 'inne'), { ...blk('x', 'posilek'), alongside: 'root' }]
-    const inne = partnerNameOf([blk('root', 'inne')], names, { root: 'root', target: null, own: new Set() })
-    expect(inne).toBeTruthy()
-    // The root is its own: the target, and when the target is not in the plan – the next block of the group.
-    const target = partnerNameOf(plan, names, { root: 'root', target: 'x', own: new Set(['root']) })
-    expect(target).not.toBe(inne)
-    expect(partnerNameOf(plan, names, { root: 'root', target: 'gone', own: new Set(['root']) })).toBe(target)
-    // Nobody else to name: none is said (the sprawa's own block is never the partner); a root that is not its own and in the plan is named.
-    expect(partnerNameOf([blk('root', 'inne')], names, { root: 'root', target: 'gone', own: new Set(['root']) })).toBeNull()
-    expect(partnerNameOf([blk('root', 'inne')], names, { root: 'root', target: 'gone', own: new Set() })).toBe(inne)
-    expect(partnerNameOf([], names, { root: 'root', target: null, own: new Set() })).toBeNull()
+    const blk = (id: string, extra: Partial<PlanBlock> = {}): PlanBlock => planBlock({ ...block({ id, cat: 'inne', at: '10:00', min: 30, origin: 'user' }), ...extra })
+    const plan = [blk('a'), blk('b', { alongside: 'a' })]
+    expect(targetNameOf(plan, names, 'b')).toBeTruthy()
+    expect(targetNameOf(plan, names, 'gone')).toBeNull()
+    expect(targetNameOf(plan, null, 'b')).toBeNull()
+    const task1 = requestFrom({ ...task('t1', 30), block: 'mine', day: TODAY })!
+    const req1 = requestFrom({ ...newRequest('r1', Date.now(), { person: null, estimateMin: 15, note: 'x' }), block: 'one', day: TODAY })!
+    const req2 = requestFrom({ ...newRequest('r2', Date.now(), { person: null, estimateMin: 15, note: 'y' }), block: 'shared', day: TODAY })!
+    const own1 = [blk('mine', { task: 't1' }), blk('one', { requests: ['r1'] }), blk('shared', { requests: ['r2', 'r3'] }), blk('other')]
+    expect([...ownBlockIds(own1, [task1, req1, req2])].sort()).toEqual(['mine', 'one'])
   })
 
-  it('zaczęty własny blok sprawy jest pierwszym w grupie celu: zapis go zostawia, ale nazwa partnera to cel – nie „zadanie t1” (podgląd, dymek, linia grupy)', async () => {
+  it('zaczęty własny blok sprawy jest pierwszym w grupie celu: podgląd i dymek nazywają kliknięty blok; na samym własnym bloku „Równolegle z „…”” jest nieaktywne', async () => {
     const old = { ...own('old', '07:30', 60), task: 't1' } as unknown as ReturnType<typeof own>
     const b = { ...own('b', '07:30', 120), alongside: 'old' } as unknown as ReturnType<typeof own>
     const planned = { ...task('t1', 30), day: TODAY, block: 'old', state: 'planned' }
@@ -1338,14 +1335,20 @@ describe('D698 – przegląd', () => {
     const s = stub([planned], week({ [TODAY]: file }), { events: sc.events.filter((e) => e.t <= Date.now()), begun: ['old'] })
     await render(createElement(CasesPage))
     const row = await openRow('t1')
+    // The sprawa's own block (begun – the write keeps it): no „Równolegle z „…”” on it – the item is inactive with its reason.
+    await until(() => all('plan-axis-block', row).length === 2)
+    const mine = all('plan-axis-block', row).find((x) => x.getAttribute('data-id') === 'old')!
+    await act(async () => mine.click())
+    expect(q('plan-axis-menu-beside')!.getAttribute('aria-disabled')).toBe('true')
+    expect(q('plan-axis-menu-beside')!.getAttribute('title')).toBe(NO_BESIDE_TEXT)
+    key(q('plan-axis-menu')!, 'Escape')
     await chooseBeside(row, 'b')
     await until(() => /Równolegle z/.test(q('plan-axis-text', row)?.textContent ?? ''))
-    expect(q('plan-axis-text', row)!.textContent).not.toContain('Równolegle z zadanie t1')
+    expect(q('plan-axis-text', row)!.textContent).toContain('Równolegle z Inne obowiązki')
     await act(async () => q('case-plan-save', row)!.click())
     await until(() => q('case-plan-form', row) == null && toasts().some((t) => t.startsWith('Zaplanowano ')))
     expect(s.sent.length).toBeGreaterThan(0)
     expect(toasts()).toHaveLength(1)
-    expect(toasts()[0]).toMatch(/^Zaplanowano „zadanie t1” równolegle z „.+”$/)
-    expect(toasts()[0]).not.toContain('równolegle z „zadanie t1”')
+    expect(toasts()[0]).toBe('Zaplanowano „zadanie t1” równolegle z „Inne obowiązki”')
   })
 })

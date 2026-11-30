@@ -27,7 +27,7 @@ import type { GroupView } from '../../store/groupLine'
 import { CASE_VERB, showCasesLine } from './groupActions'
 import { GapSlotButtons } from './GapSlotButtons'
 import { PlanAxis } from './PlanAxis'
-import { besideGroupSuffix, ownBlockIds, partnerNameOf } from './besideText'
+import { besideGroupSuffix, targetNameOf } from './besideText'
 import { usePlanAxis } from './usePlanAxis'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT } from './planPreview'
 import { useGapSlots } from './gapSlots'
@@ -60,8 +60,8 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
   const refused = useRef(false)
   const canPlan = plan.length > 0 && !busy
   // What the plan asked for is read at the moment it is done (the day may be read later than the click – the sprawy and the block chosen change meanwhile).
-  const latest = useRef({ items, records, axis, view, today, onClose })
-  latest.current = { items, records, axis, view, today, onClose }
+  const latest = useRef({ items, axis, view, today, onClose })
+  latest.current = { items, axis, view, today, onClose }
   useEffect(() => {
     if (!asked) return
     if (!canPlan) return setAsked(false)
@@ -70,15 +70,15 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
     if (!model || model.date !== date || (at == null && !beside)) return
     setAsked(false)
     void run(async () => {
-      const { items, records, axis, view, today, onClose } = latest.current
+      const { items, axis, view, today, onClose } = latest.current
       const res = await planGroupOnAxis(model, today, items, at ?? 0, false, axis.ask ?? undefined)
       // D698: beside a block the count line says where they stand – „Zaplanowano 3 sprawy: 2 równolegle z „Y”, 1 po „Y” – Najwyżej 2 bloki naraz · Cofnij”; every one of them beside it
       // already (nothing written, and no other reason to leave any out): „Już razem – bez zmian”.
       if (res.saved && axis.ask && !res.beside && res.skipped.length > 0 && res.skipped.every((s) => s.reason === SKIP.same)) toast(PARALLEL_SAME_TEXT)
       else {
-        // Never the sprawa itself is named: its own blocks (the ones it plans – done ones are left out) are not partners.
-        const own = ownBlockIds(model.ctx.plan, records)
-        showCasesLine(view, CASE_VERB.planned, res, res.energy, besideGroupSuffix(res.beside, partnerNameOf(model.ctx.plan, axis.names, { root: res.beside?.root, target: axis.ask?.target, own }), axis.max))
+        // The block named is the one clicked.
+        const name = targetNameOf(model.ctx.plan, axis.names, axis.ask?.target)
+        showCasesLine(view, CASE_VERB.planned, res, res.energy, name ? besideGroupSuffix(res.beside, name, axis.max) : undefined)
       }
       if (res.saved) onClose()
     })

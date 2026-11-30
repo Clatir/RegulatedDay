@@ -25,7 +25,7 @@ import { useMachine } from '../../store/machine'
 import { tileLanes } from '../plan/parallelDrag'
 import { PPM, type BlockSpan } from '../plan/Timeline'
 import { minuteUp, slotGone } from './gapSlots'
-import { ownBlockIds, partnerNameOf } from './besideText'
+import { targetNameOf } from './besideText'
 import { besideBlockIds, dayText, NO_BESIDE_TEXT } from './planBeside'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT, coveredAt, gapStartAt, type AxisTile } from './planPreview'
 import type { PlanAxisState } from './usePlanAxis'
@@ -190,9 +190,8 @@ export function PlanAxis({
       </button>
     )
   }
-  // The block named is the sprawa's partner – never a block of the sprawa itself (its task's, a block of requests with this one only – begun or not) when that one is the first of the group (`partnerNameOf`).
-  const partner = ask ? partnerNameOf(state.ready.ctx.plan, state.names, { root: planned?.beside?.root, target: ask.target, own: ownBlockIds(state.ready.ctx.plan, records) }) : null
-  const text = dayText(preview, planned, partner, max)
+  // The block named is the one clicked (the same as the menu's „Równolegle z „Y””, the toast and the line after the write).
+  const text = dayText(preview, planned, ask ? targetNameOf(state.ready.ctx.plan, state.names, ask.target) : null, max)
   return (
     <div className={cx('flex min-w-0 flex-col gap-0.5', className)} data-testid="plan-axis" data-date={preview.date} data-from={preview.from} data-to={preview.to} data-group={group ? 'true' : undefined}>
       <div ref={scroller} className="relative overflow-y-auto rounded-[3px] border border-line bg-bg" style={{ height: Math.min(content, WINDOW_MIN * PPM) }} aria-label={`Oś dnia ${logicalClock(preview.from)}–${logicalClock(preview.to)}`} data-testid="plan-axis-scroll">
