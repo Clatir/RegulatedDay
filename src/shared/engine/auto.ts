@@ -112,17 +112,18 @@ export { questionId }
 export { REGEN_PLAN_RULE }
 
 /**
- * D667 (T3201): a regeneration at the computer in front (`regenAtDesk`) whose end by its plan at `plannedEnd` (index) you did not take
- * back by „Cofnij” – it ends by itself there (`regenPlan`), no „Dalej?” about it; taken back – „Dalej?” as before.
+ * D667 (T3201): a regeneration at the computer in front (`regenAtDesk`) whose end by its plan – at the instant its countdown reaches 0:00
+ * (`endsAtOf`, T3209) – you did not take back by „Cofnij”: it ends by itself there (`regenPlan`), no „Dalej?” about it; taken back –
+ * „Dalej?” as before.
  */
-const regenEndsByPlan = (state: DayState, b: BlockInfo, plannedEnd: number): boolean =>
-  regenAtDesk(b) && !state.facts.undone.has(autoEndId(state.grid.date, REGEN_PLAN_RULE, b.id, atOf(state.grid, plannedEnd)))
+const regenEndsByPlan = (state: DayState, tb: NonNullable<TimerNow['fg']>): boolean =>
+  regenAtDesk(tb.info) && !state.facts.undone.has(autoEndId(state.grid.date, REGEN_PLAN_RULE, tb.info.id, endsAtOf(state, tb)))
 
 /** The two asks of „Dalej?” of the foreground block now, with when each was asked and seen (ms), or null. */
 export function nextQuestions(state: DayState, t: TimerNow): { block: BlockInfo; plannedEnd: number; q1: { id: string; at: number; seen: number | null }; q2: { id: string; at: number; seen: number | null } | null; passive: boolean } | null {
   const fg = t.fg
   if (!fg || isFixedLike(fg.info) || placeOf(fg.info) === 'away') return null
-  if (state.now < fg.plannedEnd || regenEndsByPlan(state, fg.info, fg.plannedEnd)) return null
+  if (state.now < fg.plannedEnd || regenEndsByPlan(state, fg)) return null
   const date = state.grid.date
   const endAt = atOf(state.grid, fg.plannedEnd)
   const id1 = questionId(date, 'next', fg.info.id, fg.plannedEnd)
@@ -809,8 +810,10 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
     // D667: a regeneration at the computer ends by itself at its planned end (with „Przedłuż”, pauses), done – after a chain at the
     // computer (it begins the next block too) and not while a „Przedłuż” of it waits for its second click here (`hold`); taken back by
     // „Cofnij” – the rules below judge it as before („Dalej?”, the idle threshold).
-    if (regenAtDesk(b) && due(endAt) && nowIdx >= tb.plannedEnd && !inp.hold?.has(b.id)) {
-      if (take([auto(date, REGEN_PLAN_RULE, { k: 'block.end', block: b.id, at: endAt, done: true, rule: REGEN_PLAN_RULE, fin: true })])) continue
+    // Its instant is the one the bar's countdown reaches 0:00 (`endsAtOf`, with the seconds of the click – T412, T3209), as a chain's.
+    const regenEnd = regenAtDesk(b) ? endsAtOf(state, tb, byId) : null
+    if (regenEnd != null && due(regenEnd) && !inp.hold?.has(b.id)) {
+      if (take([auto(date, REGEN_PLAN_RULE, { k: 'block.end', block: b.id, at: regenEnd, done: true, rule: REGEN_PLAN_RULE, fin: true })])) continue
     }
     // Away from the computer: the first use after at least 2 min without input, a limit, the bedtime.
     const away = awayEnd(c, b, f)

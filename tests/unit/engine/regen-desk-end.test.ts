@@ -106,6 +106,38 @@ describe('regeneracja przy komputerze kończy się sama o planowanym końcu (D66
     expect(regenEnds(leader(s, '14:40'))).toMatchObject([{ block: 'r', at: s.at('14:40') }])
   })
 
+  it.each([20, 45])('start w środku minuty (14:00:%i): koniec w chwili zera odliczania paska (z sekundami), nie w minucie planowanego końca – także termin i id (T3209)', (sec) => {
+    const s = new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '15:00')] }).observe('07:00', null)
+    // :20 – the day counts the block from 14:00 (its minute's end 14:30:00 came 20 s before the zero); :45 – from 14:01 (14:31:00, 15 s after it).
+    const from = s.at('14:00') + sec * 1000
+    s.write([{ k: 'block.start', block: 'r', at: from, bg: false, planned: { categoryId: 'regeneracja', variantId: 'gra', durationMin: 30, fixed: false, costs: null, bgCostPct: null }, confirmUntil: null, how: 'click' }], from)
+    // The bar counts down to the instant its countdown reaches 0:00 (`block.endsAt`, E4a.1, T412): 30 min after the click.
+    const t0 = s.at('14:10')
+    const ctx0 = s.contextAt(t0)
+    const state0 = computeDay(ctx0)
+    const care = { waterOn: false, waterEveryMin: 45, breakAfterMin: 90, solitudeAfterMin: 30 }
+    const zero = engineView({ ctx: ctx0, state: state0, energy: null, activity: activityAt(ctx0, t0), now: t0, name: () => 'Gra, film', care, modePrefs: { sessionMode: true, classMode: true }, pending: null }).block!.endsAt!
+    expect(zero).toBe(from + 30 * 60_000)
+    // The leader's exact timer reaches the zero (after the minute of the planned end, when that comes first).
+    const first = nextDeadline(state0, t0)!
+    expect(first < zero ? nextDeadline(s.stateAt(first), first) : first).toBe(zero)
+    // Not a second before the zero (the bar still counts down), at the zero – with it as its instant and its id.
+    for (const t of [s.at('14:30'), zero - 1_000]) expect(regenEnds(leaderAt(s, t))).toEqual([])
+    const out = regenEnds(leaderAt(s, zero))
+    expect(out).toMatchObject([{ id: derivedId(DATE, 'auto', REGEN_PLAN_RULE, 'block.end', 'r', zero), block: 'r', at: zero, done: true, fin: true }])
+    expect(timerNow(s.stateAt(zero + 1_000)).fg).toBeNull()
+    expect(regenEnds(leaderAt(s, s.at('14:31') + 5_000))).toEqual([])
+    // No „Dalej?” in the minute after the zero either; „Cofnij” of that end – the block runs on and the end never comes back (its id taken).
+    expect(asksNext(s, '14:31')).toBe(false)
+    const ctx = s.contextAt(zero + 20_000)
+    const r = timerAction(ctx, computeDay(ctx), { a: 'undo', target: out[0]!.id }, zero + 20_000, activityAt(ctx, zero + 20_000))
+    expect(r.ok).toBe(true)
+    if (r.ok) s.write(r.events, zero + 20_000)
+    expect(regenEnds(leaderAt(s, zero + 30_000))).toEqual([])
+    expect(timerNow(s.stateAt(zero + 30_000)).fg?.info.id).toBe('r')
+    expect(asksNext(s, '14:32')).toBe(true)
+  })
+
   it('termin prowadzącego: planowany koniec regeneracji', () => {
     const s = day()
     const t = s.at('14:10')
