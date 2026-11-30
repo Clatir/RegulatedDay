@@ -27,6 +27,7 @@ import {
   type CasePatch,
   type GoneOf
 } from '@shared/engine/cases'
+import type { BesideSpec } from '@shared/engine/parallel'
 import { dayWord, parseQuickWords } from '@shared/quickDates'
 import { quickCategories } from '@shared/quickCategories'
 import { LIST_MAX } from '@shared/quickList'
@@ -45,6 +46,15 @@ const relOf = (id: string): string => paths.record('request', id)
 
 /** Why nothing is written when a day's file cannot be read now (never taken for a day without a file). */
 export const DAY_UNREADABLE = 'Pliku dnia nie da się teraz odczytać – nic nie zapisano, spróbuj za chwilę.'
+
+/**
+ * Why nothing is written when the block chosen for „Równolegle z „…”” (D694) has no place beside it in the turn of the write: it left the
+ * plan, passed, or the group's start is not known any more (the window offers it only while it has one – this is a change in between).
+ */
+export const BESIDE_REFUSED = 'Obok tego bloku nie da się już postawić – nic nie zapisano.'
+
+/** What a planning beside a block did (D694): joined the group of `root`, stood right after it (the group full), or nothing – beside it already. */
+export type CaseBeside = { kind: 'join' | 'full'; root: string } | { kind: 'same' }
 
 /**
  * The days' files as this computer sees them now; a file not readable now – the one the window saw (`seen`), else
@@ -493,14 +503,24 @@ export async function readPlanDays(
  * not read in full – nothing is written (`DAY_UNREADABLE`: never a second block in silence). `pushed` – the blocks the
  * drop pushes apart (D367), in the same edit of the day, written while the day's plan after the change has them
  * (`push.planOf`, T770); `seen` – the day's file as the window knows it, for one not readable now. Its „Cofnij” –
- * `undoCase(result.undo)`; `moved` – the starts that changed.
+ * `undoCase(result.undo)`; `moved` – the starts that changed. `beside` (D694, „Równolegle z „…””): the block stands beside that block of
+ * the day as the window counted it (`besideSpecOf`, the plan of the day – `push.planOf`), `startMin` not used: `beside` of the result –
+ * `join` / `full` (`root` – the group's first block), `same` – the sprawa is beside it already, nothing written; no place beside it now –
+ * nothing written (`BESIDE_REFUSED`).
  */
-export async function planCase(id: string, date: string, startMin: number, o: { push?: CasePush; seen?: (date: string) => RawRecord | null | undefined; durationMin?: number; copy?: boolean } = {}): Promise<CaseResult & { block: PlanBlock | null; moved: number }> {
+export async function planCase(
+  id: string,
+  date: string,
+  startMin: number,
+  o: { push?: CasePush; seen?: (date: string) => RawRecord | null | undefined; durationMin?: number; copy?: boolean; beside?: BesideSpec } = {}
+): Promise<CaseResult & { block: PlanBlock | null; moved: number; beside?: CaseBeside }> {
   let block: PlanBlock | null = null
   let moved = 0
+  let beside: CaseBeside | undefined
   // D513: dropped with Ctrl held – a new sprawa of the same content is planned (`copiedCase`), the original stays as it is.
   const copyId = o.copy ? newId() : null
   const r = await change(async (put) => {
+    beside = undefined
     const original = rawRecord(relOf(id))
     if (!original) return 'Tej sprawy już nie ma.'
     const rel = relOf(copyId ?? id)
@@ -514,10 +534,29 @@ export async function planCase(id: string, date: string, startMin: number, o: { 
     // Now – in the turn of the write (a turn waiting over 04:00 counts with the day it runs in). T3145: the day of the axis's whole plan
     // (its snapshot's blocks – `push.planOf`) for the start a begun block „po:” the old block keeps.
     const planOf = (d: string, file: DayFile) => (d === date && o.push ? o.push.planOf(file) : undefined)
-    const p = casePlan({ record: before, date, startMin, ...(o.durationMin != null ? { durationMin: o.durationMin } : {}), files: days, rules: settingsOn(useData.getState().rd.settings, date).categories, at: Date.now(), begun: begunOf, started: startedOf, planOf })
+    const p = casePlan({
+      record: before,
+      date,
+      startMin,
+      ...(o.durationMin != null ? { durationMin: o.durationMin } : {}),
+      files: days,
+      rules: settingsOn(useData.getState().rd.settings, date).categories,
+      at: Date.now(),
+      begun: begunOf,
+      started: startedOf,
+      planOf,
+      ...(o.beside ? { beside: o.beside } : {})
+    })
     if (!p) return 'Tej sprawy już nie ma.'
+    // D694: beside the target already – nothing to write (said by the window).
+    if ('refused' in p && p.refused === 'same') {
+      beside = { kind: 'same' }
+      return null
+    }
+    if ('refused' in p && p.refused === 'beside') return BESIDE_REFUSED
     // Its old block today or later, its log not known: whether it began is not known – no write (T774).
     if ('refused' in p) return DAY_UNREADABLE
+    if (p.beside) beside = p.beside
     moved = 0
     for (const [d, after] of Object.entries(p.days)) {
       let next = after
@@ -534,7 +573,7 @@ export async function planCase(id: string, date: string, startMin: number, o: { 
     block = p.block
     return null
   })
-  return { ...r, block: r.saved ? block : null, moved: r.saved ? moved : 0, ...(copyId ? { id: r.saved ? copyId : null } : {}) }
+  return { ...r, block: r.saved ? block : null, moved: r.saved ? moved : 0, ...(copyId ? { id: r.saved ? copyId : null } : {}), ...(r.saved && beside ? { beside } : {}) }
 }
 
 /** What the morning's step did: `made` – the blocks it put into the plan, `skipped` – the chosen sprawy it left out. */

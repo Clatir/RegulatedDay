@@ -265,6 +265,15 @@ export function addChange(day: { ctx: DayContext; state: DayState }, block: Plan
 }
 
 /**
+ * D694: a new block planned beside a block („Równolegle z „…”” of „Zaplanuj…”: in its group, or right after it when it is full) and what it
+ * pushes apart on a day to come (`pushes`) – as a block dropped onto another one (`parallelChange`): it takes no buffer of decompression.
+ * `placed` – the other new blocks the same change put (a group of sprawy): they hold their starts (T3071).
+ */
+export function besideChange(day: { ctx: DayContext; state: DayState }, block: PlanBlock, pushes: boolean, placed?: ReadonlySet<string>): DayChange {
+  return { was: null, block, patch: block, others: [], takes: null, pushed: pushes ? pushApart(day.ctx, day.state, withBlock(day.ctx.plan, block), block.id, { onUnsettled, ...(placed?.size ? { placed } : {}) }) : [] }
+}
+
+/**
  * Where the blocks a push moves stand (the preview on the axis, by id; the dragged one stays under the pointer): the
  * pushed ones and every other block whose place changes with them – one anchored to a pushed one, a protected one the
  * forecast lets through. Today's axis shows the forecast (the blocks the drawing assumes – at their plan's place, D642), another day's its plan

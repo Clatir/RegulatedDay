@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 /**
- * The axis of the day under the fields of „Zaplanuj…” (D658): the day of the field „Dzień” drawn small and only to look at – its blocks,
+ * The mini-„Dziś” under the fields of „Zaplanuj…” (D658, D694): the day of the field „Dzień” drawn small, vertically – its blocks,
  * its free gaps (D624, the ones the places of D659 are looked for in), and the shadow of the sprawa (of a group – each one after another)
  * where it would stand at the day and the hour of the fields, the blocks it pushes apart (D367) at their new places. The count is the
  * write's own (`plannedOf` = `planningOf` / `planningOfGroup`): what the axis shows is what „Postaw na osi” / „Zaplanuj” writes. A click
- * on a gap puts the hour into the field (as typed); on a block or a place gone by – nothing.
+ * on a gap puts the hour into the field (as typed); on a place gone by – nothing; on a block (D694) – its menu: „Godzina tutaj” and „Równolegle z „…””.
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -26,6 +26,8 @@ import { CasesPage } from '@renderer/features/cases/CasesPage'
 import { caseFreeStart } from '@renderer/features/cases/gapSlots'
 import { planningOfGroup } from '@renderer/features/cases/groupPlan'
 import { PlanGroupDialog } from '@renderer/features/cases/PlanGroupDialog'
+import { NO_BESIDE_TEXT } from '@renderer/features/cases/PlanAxis'
+import { besideGroupToast, besideToast } from '@renderer/features/cases/planBeside'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT, gapStartAt, previewText } from '@renderer/features/cases/planPreview'
 import { useData } from '@renderer/store/data'
 import { clearDayReads, useDay, type DayModel } from '@renderer/store/day'
@@ -81,7 +83,7 @@ const task = (id: string, estimateMin: number, age = 1) => newTask(id, Date.now(
  * The folder behind the window: the days' files (`unread` – a read that fails now, `unknown` – a day whose log is not known, `pending` – a read
  * that does not answer), the edits collected, the counts of the bar's line „Przesunięto N”.
  */
-function stub(records: RawRecord[], days: Record<string, RawRecord | null>, o: { unread?: string[]; unknown?: string[]; pending?: string[] } = {}) {
+function stub(records: RawRecord[], days: Record<string, RawRecord | null>, o: { unread?: string[]; unknown?: string[]; pending?: string[]; max?: number; changes?: unknown[] } = {}) {
   const sent: EditEntry[][] = []
   const pushedLines: number[] = []
   const state = { records: [...records], days: { ...days } }
@@ -106,7 +108,7 @@ function stub(records: RawRecord[], days: Record<string, RawRecord | null>, o: {
   }
   ;(window as unknown as { rd: Partial<RdApi> }).rd = rd
   // The energy off (the order of the places by the hour – `cases-gap-slots.test.ts`).
-  useData.setState({ view: view(), rd: rdFrom({ general: { modules: { energy: false } } }), requests: state.records.map((r) => requestFrom(r)!) })
+  useData.setState({ view: view(), rd: rdFrom({ general: { modules: { energy: false }, ...(o.max != null ? { parallelMax: o.max } : {}) }, ...(o.changes ? { settings: o.changes } : {}) }), requests: state.records.map((r) => requestFrom(r)!) })
   return { sent, days: state.days, pushedLines }
 }
 
@@ -134,10 +136,10 @@ async function typeIn(el: HTMLInputElement, text: string) {
   })
   await act(async () => el.blur())
 }
-/** A click at `clientX` on `el` (laid at 100…`100 + width` px) – with the mouse (`detail` 1), as a hand clicks a place of the axis. */
-async function clickAt(el: HTMLElement, clientX: number, width: number) {
-  Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => ({ left: 100, right: 100 + width, width, top: 0, bottom: 20, height: 20, x: 100, y: 0, toJSON: () => ({}) }) })
-  await act(async () => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX, detail: 1 })))
+/** A click at `clientY` on `el` (laid at 100…`100 + height` px – the axis is vertical, D694) – with the mouse (`detail` 1), as a hand clicks a place of the axis. */
+async function clickAt(el: HTMLElement, clientY: number, height: number) {
+  Object.defineProperty(el, 'getBoundingClientRect', { configurable: true, value: () => ({ left: 0, right: 300, width: 300, top: 100, bottom: 100 + height, height, x: 0, y: 100, toJSON: () => ({}) }) })
+  await act(async () => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY, detail: 1 })))
 }
 /** The day's file after the edit `entries` laid on `base` (what the folder would hold). */
 function laid(base: RawRecord | null, entries: EditEntry[] | undefined, date: string) {
@@ -201,15 +203,13 @@ describe('D658 – oś pod polami „Zaplanuj” jednej sprawy', () => {
     expect(s.sent).toEqual([])
   })
 
-  it('klik w blok (poza luką) – nic; luka dziś, której czas minął (teraz–10:30 o 10:28), nieklikalna – godzina zostaje', async () => {
+  it('luka dziś, której czas minął (teraz–10:30 o 10:28), nieklikalna – godzina zostaje', async () => {
     vi.setSystemTime(placeLogical(TODAY, lm('10:10')))
     stub([task('t1', 15)], week({ [TODAY]: fileOf(TODAY, [own('b', '10:30', 510)]) }))
     await render(createElement(CasesPage))
     const row = await openRow('t1')
     await until(() => axis(row).gaps.some((g) => g[0] === lm('10:10')))
     const before = q<HTMLInputElement>('case-plan-start', row)!.value
-    await clickAt(all('plan-axis-block', row).find((b) => b.getAttribute('data-id') === 'b')!, 300, 400)
-    expect(q<HTMLInputElement>('case-plan-start', row)!.value).toBe(before)
     vi.setSystemTime(placeLogical(TODAY, lm('10:28')))
     await act(async () => all('plan-axis-gap', row).find((g) => num(g, 'data-start') === lm('10:10'))!.click())
     expect(q<HTMLInputElement>('case-plan-start', row)!.value).toBe(before)
@@ -858,5 +858,249 @@ describe('D658 – przegląd r3', () => {
     } finally {
       warn.mockRestore()
     }
+  })
+})
+
+const key = (target: Element, k: string) => {
+  const ev = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })
+  act(() => void target.dispatchEvent(ev))
+  return ev
+}
+
+describe('D694 – mini-„Dziś”: klik w blok, „Równolegle z „…””', () => {
+  const menu = () => q('plan-axis-menu')
+  const item = (id: 'here' | 'beside') => q(`plan-axis-menu-${id}`)
+  const tileOf = (row: ParentNode, id: string) => all('plan-axis-block', row).find((b) => b.getAttribute('data-id') === id)!
+  const shadows = (row: ParentNode) => all('plan-axis-shadow', row)
+  const toasts = () => useUi.getState().toasts.map((t) => t.text)
+  /** Opens the menu of block `id` (a click without a point – the keyboard's) and waits for the axis to draw it first. */
+  async function openMenu(row: ParentNode, id: string) {
+    await until(() => all('plan-axis-block', row).some((b) => b.getAttribute('data-id') === id))
+    await act(async () => tileOf(row, id).click())
+    expect(menu()).not.toBeNull()
+  }
+  /** Chooses „Równolegle z „…”” of block `id`. */
+  async function chooseBeside(row: ParentNode, id: string) {
+    await openMenu(row, id)
+    await act(async () => item('beside')!.click())
+    expect(menu()).toBeNull()
+  }
+  const startField = (row: ParentNode) => q<HTMLInputElement>('case-plan-start', row)!
+
+  it('klik w blok otwiera menu „Godzina tutaj · Równolegle z „…””; „Godzina tutaj” wpisuje start bloku do „od”, nic nie zapisane', async () => {
+    const s = stub([task('t1', 30)], week({ [TODAY]: todayTwoGaps() }))
+    await render(createElement(CasesPage))
+    const row = await openRow('t1')
+    await openMenu(row, 'b')
+    const labels = [...document.querySelectorAll('[data-testid="plan-axis-menu"] [role="menuitem"]')].map((e) => e.textContent)
+    expect(labels[0]).toBe('Godzina tutaj')
+    expect(labels[1]).toMatch(/^Równolegle z „.+”$/)
+    expect(item('beside')!.getAttribute('aria-disabled')).toBeNull()
+    await act(async () => item('here')!.click())
+    expect(menu()).toBeNull()
+    expect(startField(row).value).toBe('10:30')
+    await until(() => shadows(row)[0]?.getAttribute('data-start') === String(lm('10:30')))
+    // Not beside it: the shadow lies over the block (as before) – no lane of its own.
+    expect(shadows(row)[0]!.hasAttribute('data-beside')).toBe(false)
+    expect(s.sent).toEqual([])
+  })
+
+  it('„Równolegle z „…””: podgląd od razu obok bloku (pas obok, bez „nachodzi na”, godzina grupy w „od”), nic nie zapisane; „Postaw na osi” zapisuje sprawę w grupie bloku (`alongside`) i mówi „Równolegle z …”', async () => {
+    const file = todayTwoGaps()
+    const s = stub([task('t1', 30)], week({ [TODAY]: file }))
+    await render(createElement(CasesPage))
+    const row = await openRow('t1')
+    await until(() => axis(row).blocks.length === 3 && axis(row).shadows.length === 1)
+    expect(startField(row).value).toBe('10:00')
+    await chooseBeside(row, 'b')
+    await until(() => shadows(row)[0]?.hasAttribute('data-beside') === true)
+    const shadow = shadows(row)[0]!
+    expect([num(shadow, 'data-start'), num(shadow, 'data-end'), shadow.getAttribute('data-clash')]).toEqual([lm('10:30'), lm('11:00'), 'false'])
+    // Side by side: the block and the shadow in the two lanes of one cluster.
+    expect([shadow.getAttribute('data-lane'), tileOf(row, 'b').getAttribute('data-lane')].sort()).toEqual(['0/2', '1/2'])
+    expect(tileOf(row, 'b').hasAttribute('data-beside-target')).toBe(true)
+    // The block stays where it is, nothing is pushed.
+    expect(axis(row).blocks.filter((b) => b.was != null)).toEqual([])
+    expect(startField(row).value).toBe('10:30')
+    expect(q('plan-axis-text', row)!.textContent).toMatch(/^Stanie 10:30–11:00 · Równolegle z .+$/)
+    expect(s.sent).toEqual([])
+    await act(async () => q('case-plan-save', row)!.click())
+    await until(() => s.sent.length > 0)
+    const written = laid(file, s.sent[0], TODAY).find((b) => b.task === 't1')!
+    expect([written.startMin, written.durationMin, written.alongside]).toEqual([lm('10:30'), 30, 'b'])
+    expect(toasts().some((t) => /^Równolegle z .+$/.test(t))).toBe(true)
+    // The form is closed with the write.
+    await until(() => q('case-plan-form', row) == null)
+  })
+
+  it('wybór „obok” czyści się: klik w lukę, godzina wpisana w „od” i zmiana dnia puszczają blok – podgląd wraca do godziny z pól', async () => {
+    stub([task('t1', 30)], week({ [TODAY]: todayTwoGaps(), [day(1)]: tomorrowGap() }))
+    await render(createElement(CasesPage))
+    const row = await openRow('t1')
+    const beside = () => shadows(row).some((x) => x.hasAttribute('data-beside'))
+    await chooseBeside(row, 'b')
+    await until(beside)
+    // A click on a gap (its beginning – the keyboard's click).
+    await act(async () => all('plan-axis-gap', row).find((g) => num(g, 'data-start') === lm('10:00'))!.click())
+    await until(() => !beside() && shadows(row)[0]?.getAttribute('data-start') === String(lm('10:00')))
+    expect(startField(row).value).toBe('10:00')
+    expect(q('plan-axis-text', row)!.textContent).toBe('Stanie 10:00–10:30')
+    // An hour typed by hand.
+    await chooseBeside(row, 'b')
+    await until(beside)
+    await typeIn(startField(row), '12:10')
+    await until(() => !beside() && shadows(row)[0]?.getAttribute('data-start') === String(lm('12:10')))
+    // Another day: the block belonged to the first one.
+    await chooseBeside(row, 'b')
+    await until(beside)
+    await typeIn(q<HTMLInputElement>('case-plan-date', row)!, plDate(day(1)))
+    await until(() => axis(row).date === day(1) && shadows(row).length === 1)
+    expect(beside()).toBe(false)
+    expect(q('plan-axis-text', row)!.textContent).not.toMatch(/Równolegle/)
+  })
+
+  it('grupa już pełna („Najwięcej bloków naraz” 2): sprawa staje zaraz po grupie, podgląd i dymek mówią „Najwyżej 2 bloki naraz – zmienisz w Ustawieniach”', async () => {
+    const g2 = { ...own('g2', '10:30', 30), alongside: 'g1' } as ReturnType<typeof own>
+    const file = fileOf(TODAY, [own('g1', '10:30', 60), g2])
+    const s = stub([task('t1', 30)], week({ [TODAY]: file }), { max: 2 })
+    await render(createElement(CasesPage))
+    const row = await openRow('t1')
+    await chooseBeside(row, 'g1')
+    await until(() => shadows(row).length === 1 && shadows(row)[0]!.getAttribute('data-start') === String(lm('11:30')))
+    expect(q('plan-axis-text', row)!.textContent).toBe('Stanie 11:30–12:00 · Najwyżej 2 bloki naraz – zmienisz w Ustawieniach')
+    expect(startField(row).value).toBe('11:30')
+    await act(async () => q('case-plan-save', row)!.click())
+    await until(() => s.sent.length > 0)
+    const written = laid(file, s.sent[0], TODAY).find((b) => b.task === 't1')!
+    expect([written.startMin, written.alongside ?? null]).toEqual([lm('11:30'), null])
+    expect(toasts()).toContain('Najwyżej 2 bloki naraz – zmienisz w Ustawieniach')
+  })
+
+  it('sprawa już w grupie bloku, w polu inna długość: ten sam blok dostaje nową długość – kafelek rysowany raz (przerywany), cień z nową długością, „Równolegle z …”', async () => {
+    const old = { ...own('old', '10:30', 15), task: 't1', alongside: 'b' } as unknown as ReturnType<typeof own>
+    const planned = { ...task('t1', 30), day: TODAY, block: 'old', state: 'planned' }
+    const file = fileOf(TODAY, [own('a', '08:00', 120), own('b', '10:30', 90), old])
+    const s = stub([planned], week({ [TODAY]: file }))
+    await render(createElement(CasesPage))
+    const row = await openRow('t1')
+    await chooseBeside(row, 'b')
+    await until(() => shadows(row).length === 1 && shadows(row)[0]!.hasAttribute('data-beside'))
+    expect(all('plan-axis-block', row).filter((b) => b.getAttribute('data-id') === 'old')).toHaveLength(1)
+    expect(tileOf(row, 'old').hasAttribute('data-gone')).toBe(true)
+    expect([num(shadows(row)[0]!, 'data-start'), num(shadows(row)[0]!, 'data-end')]).toEqual([lm('10:30'), lm('11:00')])
+    expect(q('plan-axis-text', row)!.textContent).toMatch(/Równolegle z/)
+    await act(async () => q('case-plan-save', row)!.click())
+    await until(() => s.sent.length > 0)
+    const after = laid(file, s.sent[0], TODAY).filter((b) => b.task === 't1')
+    expect(after.map((b) => [b.id, b.durationMin, b.alongside])).toEqual([['old', 30, 'b']])
+    expect(toasts().some((t) => /^Równolegle z /.test(t))).toBe(true)
+  })
+
+  it('blok miniony: „Równolegle z „…”” wyłączone z powodem (nic nie wybiera), „Godzina tutaj” zostaje', async () => {
+    vi.setSystemTime(placeLogical(TODAY, lm('11:30')))
+    const file = fileOf(TODAY, [own('p', '08:00', 60, true), own('c', '12:45', 120)])
+    stub([task('t1', 30)], week({ [TODAY]: file }))
+    await render(createElement(CasesPage))
+    const row = await openRow('t1')
+    await openMenu(row, 'p')
+    expect(item('here')).not.toBeNull()
+    expect(item('beside')!.getAttribute('aria-disabled')).toBe('true')
+    expect(item('beside')!.getAttribute('title')).toBe(NO_BESIDE_TEXT)
+    await act(async () => item('beside')!.click())
+    // Disabled: the menu stays, nothing is chosen.
+    expect(menu()).not.toBeNull()
+    expect(shadows(row).some((x) => x.hasAttribute('data-beside'))).toBe(false)
+    key(menu()!, 'Escape')
+    await openMenu(row, 'c')
+    expect(item('beside')!.getAttribute('aria-disabled')).toBeNull()
+  })
+
+  it('bufor dekompresji: „Równolegle z „…”” wyłączone z powodem; blok obok niego – dostępne', async () => {
+    const meet = { ...own('meet', '10:00', 90), costs: { head: 0, emotions: 4, senses: 0, body: 0 } } as unknown as ReturnType<typeof own>
+    const file = { ...fileOf(day(1), [meet]), dayType: 'weekend' }
+    stub([task('t1', 30)], week({ [day(1)]: file }), { changes: [{ id: 'c1', from: '2026-10-01', at: null, made: 1, patch: { decompress: { on: true } } }] })
+    await render(createElement(CasesPage))
+    const row = await openRow('t1')
+    await typeIn(q<HTMLInputElement>('case-plan-date', row)!, plDate(day(1)))
+    await until(() => axis(row).date === day(1) && axis(row).blocks.some((b) => b.id === 'meet'))
+    const buffer = axis(row).blocks.find((b) => b.id !== 'meet')
+    expect(buffer).toBeDefined()
+    await openMenu(row, buffer!.id!)
+    expect(item('beside')!.getAttribute('aria-disabled')).toBe('true')
+    expect(item('beside')!.getAttribute('title')).toBe(NO_BESIDE_TEXT)
+    key(menu()!, 'Escape')
+    await openMenu(row, 'meet')
+    expect(item('beside')!.getAttribute('aria-disabled')).toBeNull()
+  })
+
+  it('klawiatura: Shift+F10 i Enter na bloku otwierają menu z fokusem na pierwszej pozycji, ↓ i Enter wybierają „Równolegle”, Esc zamyka i oddaje fokus blokowi', async () => {
+    stub([task('t1', 30)], week({ [TODAY]: todayTwoGaps() }))
+    await render(createElement(CasesPage))
+    const row = await openRow('t1')
+    await until(() => all('plan-axis-block', row).length === 3)
+    const b = tileOf(row, 'b')
+    act(() => b.focus())
+    const f10 = new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true })
+    act(() => void b.dispatchEvent(f10))
+    expect(menu()).not.toBeNull()
+    expect(document.activeElement).toBe(item('here'))
+    key(document.activeElement!, 'Escape')
+    expect(menu()).toBeNull()
+    expect(document.activeElement).toBe(b)
+    // The button's own click (Enter / space): the same menu.
+    await act(async () => b.click())
+    expect(document.activeElement).toBe(item('here'))
+    key(document.activeElement!, 'ArrowDown')
+    expect(document.activeElement).toBe(item('beside'))
+    key(document.activeElement!, 'Enter')
+    expect(menu()).toBeNull()
+    await until(() => shadows(row)[0]?.hasAttribute('data-beside') === true)
+    expect(startField(row).value).toBe('10:30')
+  })
+
+  it('„Od której?” grupy: klik w blok → „Równolegle” – sprawy obok bloku do limitu, reszta za grupą z notą; „Zaplanuj” zapisuje to, co podgląd, i mówi „Równolegle z … · Najwyżej 2 bloki…”', async () => {
+    const records = [task('ra', 30, 1), task('rb', 15, 2)]
+    const file = todayTwoGaps()
+    const s = stub(records, week({ [TODAY]: file }), { max: 2 })
+    const items = caseItems(
+      records.map((r) => requestFrom(r)!),
+      TODAY,
+      () => null
+    )
+    await render(createElement(PlanGroupDialog, { items, today: TODAY, view: 'cases', onClose: () => undefined }))
+    await until(() => all('plan-axis-block').length === 3)
+    await chooseBeside(document, 'b')
+    // b is alone in its group: one sprawa joins it (2 together), the other stands right after the group (b to 12:00).
+    await until(() => shadows(document).length === 2 && shadows(document)[0]!.hasAttribute('data-beside'))
+    expect(shadows(document).map((x) => [num(x, 'data-start'), num(x, 'data-end')])).toEqual([
+      [lm('10:30'), lm('11:00')],
+      [lm('12:00'), lm('12:15')]
+    ])
+    expect(q('plan-axis-text')!.textContent).toMatch(/^Staną 10:30–12:15 · Równolegle z .+ · Najwyżej 2 bloki naraz – zmienisz w Ustawieniach$/)
+    expect(q<HTMLInputElement>('plan-group-start')!.value).toBe('10:30')
+    expect(s.sent).toEqual([])
+    await act(async () => q('plan-group-save')!.click())
+    await until(() => s.sent.length > 0)
+    const after = laid(file, s.sent[0], TODAY).filter((x) => x.task)
+    expect(after.map((x) => [x.task, x.startMin, x.alongside ?? null])).toEqual([
+      ['ra', lm('10:30'), 'b'],
+      ['rb', lm('12:00'), null]
+    ])
+    expect(toasts().some((t) => /^Równolegle z .+ · Najwyżej 2 bloki naraz – zmienisz w Ustawieniach$/.test(t))).toBe(true)
+  })
+})
+
+describe('D694 – słowa „obok” (czyste)', () => {
+  it('dymek po zapisie: join „Równolegle z …”, full – nota grupy, same „Już razem – bez zmian”; bez „obok” – nic', () => {
+    expect(besideToast({ kind: 'join', root: 'b' }, 'Spotkanie', 3)).toBe('Równolegle z Spotkanie')
+    expect(besideToast({ kind: 'full', root: 'b' }, 'Spotkanie', 3)).toBe('Najwyżej 3 bloki naraz – zmienisz w Ustawieniach')
+    expect(besideToast({ kind: 'same' }, null, 3)).toBe('Już razem – bez zmian')
+    expect(besideToast(undefined, null, 3)).toBeNull()
+  })
+
+  it('grupa: do limitu obok i reszta po grupie – oba zdania; same z `skipped` „bez zmiany”; nie pytana „obok” – nic', () => {
+    expect(besideGroupToast({ beside: { root: 'b', join: ['a'], full: ['c'] }, skipped: [] }, true, 'Spotkanie', 2)).toBe('Równolegle z Spotkanie · Najwyżej 2 bloki naraz – zmienisz w Ustawieniach')
+    expect(besideGroupToast({ skipped: [{ reason: 'bez zmiany' }] }, true, null, 2)).toBe('Już razem – bez zmian')
+    expect(besideGroupToast({ beside: { root: 'b', join: ['a'], full: [] }, skipped: [] }, false, 'Spotkanie', 2)).toBeNull()
   })
 })

@@ -6,8 +6,10 @@
  * a text typed is taken when the field is left – by Enter or by the press on „Zaplanuj” – and the plan waits for the day it names (read when
  * the day is taken), never lost and never on the day before; an hour typed stays when the day changes (only the proposal follows the day).
  * Under the fields (D659) up to three places of the next 7 days where the whole group fits one after another (`useGapSlots`) – a click puts
- * the day and the hour into the fields, as typed; under them (D658) the axis of the day (`PlanAxis`): the shadows of the sprawy one after
- * another from the hour, the blocks they push apart moved – the count of „Zaplanuj” (`planningOfGroup`); a click on a gap puts its hour in.
+ * the day and the hour into the fields, as typed; under them (D658, D694) the mini-„Dziś” of the day (`PlanAxis`): the shadows of the sprawy one after
+ * another from the hour, the blocks they push apart moved – the count of „Zaplanuj” (`planningOfGroup`); a click on a gap puts its hour in, a click
+ * on a block opens its menu – „Godzina tutaj” or „Równolegle z „…”” (`beside`: the sprawy beside that block as blocks dropped onto it – D492: up to
+ * „Najwięcej bloków naraz” together, the rest one after another right after the group with the note; typing an hour, a day or a click on a gap lets the block go).
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CaseItem } from '@shared/engine/cases'
@@ -17,11 +19,14 @@ import { DateField, TimeField } from '../../components/fields'
 import { Dialog } from '../../components/Dialog'
 import { useBusy } from '../../lib/busy'
 import { useNow } from '../../lib/clock'
+import { toast } from '../../store/ui'
 import { useDayCount } from '../../store/day'
 import type { GroupView } from '../../store/groupLine'
 import { CASE_VERB, showCasesLine } from './groupActions'
 import { GapSlotButtons } from './GapSlotButtons'
 import { PlanAxis } from './PlanAxis'
+import { besideGroupToast, rootNameOf } from './planBeside'
+import { usePlanAxis } from './usePlanAxis'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT } from './planPreview'
 import { useGapSlots } from './gapSlots'
 import { groupFreeStart, planGroupOnAxis, plannableOf } from './groupPlan'
@@ -42,7 +47,13 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
   const what = records.map((r) => [r.id, r.kind, r.estimateMin, r.day, r.block].join(':')).join('|')
   // T3078: no proposal on a day that cannot be read now, nor on the memory of an earlier read (`useDayCount` gives no model then).
   const proposed = useMemo(() => (model && model.date === date && !failed ? groupFreeStart(model, today, { isToday: date === today, nowMin: logicalMinuteOf(date, now), wakeMin: model.ctx.wakeMin }, items) : null), [model, failed, date, today, now, what])
-  const at = start ?? proposed
+  // D694: the block chosen for „Równolegle z „…””; null – none (the hour of the fields counts).
+  const [beside, setBeside] = useState<string | null>(null)
+  const planAt = start ?? proposed
+  const axis = usePlanAxis({ model, failed, date, today, records, startMin: planAt, group: true, beside })
+  // Beside a block the field shows where the first of the sprawy stands there.
+  const at = axis.besideStart ?? planAt
+  const pickStart = (m: number) => (setBeside(null), setStart(m))
   // The hour field refused its text on this Enter: the plan is not asked for.
   const refused = useRef(false)
   const canPlan = plan.length > 0 && !busy
@@ -51,11 +62,14 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
     if (!canPlan) return setAsked(false)
     // T3078: a day that cannot be read now – the click waits for nothing (the axis says why); a later read never plans by itself.
     if (failed) return setAsked(false)
-    if (!model || model.date !== date || at == null) return
+    if (!model || model.date !== date || (at == null && !beside)) return
     setAsked(false)
     void run(async () => {
-      const res = await planGroupOnAxis(model, today, items, at)
+      const res = await planGroupOnAxis(model, today, items, at ?? 0, false, axis.ask ?? undefined)
       showCasesLine(view, CASE_VERB.planned, res, res.energy)
+      // D694: the words of what it came to beside the block – „Równolegle z …”, the note of a full group, „Już razem – bez zmian”.
+      const said = res.saved ? besideGroupToast(res, axis.ask != null, rootNameOf(model.ctx.plan, axis.names, res.beside?.root), axis.max) : null
+      if (said) toast(said)
       if (res.saved) onClose()
     })
   }, [asked, canPlan, failed, model, date, at])
@@ -89,7 +103,7 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
       </p>
       <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
         <span className="text-muted">Dzień</span>
-        <DateField value={date} today={today} onCommit={setDate} shellClassName="w-[130px]" aria-label="Dzień" data-testid="plan-group-date" />
+        <DateField value={date} today={today} onCommit={(d) => (setDate(d), setBeside(null))} shellClassName="w-[130px]" aria-label="Dzień" data-testid="plan-group-date" />
         <span className="text-muted">od</span>
         {/* Enter leaves the field (taking the hour) and asks for the plan – on the same conditions as the button, and not after a refusal. */}
         <span
@@ -100,7 +114,7 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
             if (e.key === 'Enter' && !refused.current && canPlan && !failed) setAsked(true)
           }}
         >
-          <TimeField value={at} onCommit={setStart} onReject={() => void (refused.current = true)} shellClassName="w-[76px]" aria-label="Początek" data-testid="plan-group-start" />
+          <TimeField value={at} onCommit={pickStart} commitSame onReject={() => void (refused.current = true)} shellClassName="w-[76px]" aria-label="Początek" data-testid="plan-group-start" />
         </span>
       </div>
       <GapSlotButtons
@@ -110,9 +124,10 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
         onPick={(s) => {
           setDate(s.date)
           setStart(s.startMin)
+          setBeside(null)
         }}
       />
-      <PlanAxis model={model} failed={failed} date={date} today={today} records={records} startMin={at} group slots={slots} onPick={setStart} />
+      <PlanAxis state={axis} slots={slots} onPick={pickStart} onBeside={setBeside} />
     </Dialog>
   )
 }

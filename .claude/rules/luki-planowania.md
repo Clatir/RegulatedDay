@@ -7,6 +7,8 @@ paths:
   - "src/renderer/features/cases/GapSlotButtons.tsx"
   - "src/renderer/features/cases/planPreview.ts"
   - "src/renderer/features/cases/PlanAxis.tsx"
+  - "src/renderer/features/cases/usePlanAxis.ts"
+  - "src/renderer/features/cases/planBeside.ts"
   - "src/renderer/features/cases/gapFill.ts"
   - "src/renderer/features/cases/PlanGroupDialog.tsx"
   - "src/renderer/features/cases/CasesPage.tsx"
@@ -45,8 +47,13 @@ paths:
 - Oś pod polami (D658): `features/cases/planPreview.ts` (bez DOM) – `plannedOf` = `planningOf` / `planningOfGroup` (te same co zapis;
   zwracają `after` – plan dnia po zmianie), `axisPreview` (`dayAxis` + `drawnAfter` z `dayPush.ts` – to samo porównanie co podgląd
   przeciągania; `was` – przesunięty, `gone` – schodzi z osi, cień z `clash`), `axisGaps` (`freeGaps` na `slotDayOf` – dzień wyszukiwania
-  D659), `gapStartAt` (klik → start), `previewText`. `PlanAxis.tsx` – pasek `plan-axis` (`plan-axis-block[data-id][data-start][data-was-start]
-  [data-gone]`, `plan-axis-was`, `plan-axis-gap`, `plan-axis-slot`, `plan-axis-shadow[data-clash]`, `plan-axis-text`, `plan-axis-note`).
+  D659), `gapStartAt` (klik → start), `previewText`. `PlanAxis.tsx` – mini-„Dziś” (D694: pionowa, `PPM` z `Timeline`, okno 3 h = `WINDOW_MIN`, przewijane, pasy `tileLanes`) `plan-axis`
+  (`plan-axis-scroll`, `plan-axis-block[data-id][data-start][data-was-start][data-gone][data-lane][data-beside-target]` – przycisk, `plan-axis-was`, `plan-axis-gap`,
+  `plan-axis-slot`, `plan-axis-shadow[data-clash][data-beside][data-lane]`, `plan-axis-now`, `plan-axis-text`, `plan-axis-note`); klik w blok –
+  `ContextMenu` `plan-axis-menu` (`plan-axis-menu-here`, `plan-axis-menu-beside`, wyłączone z `NO_BESIDE_TEXT`, gdy `canBeside` mówi odmowę).
+  `usePlanAxis.ts` – liczenie wspólne dla formularza i osi (`planned`, `preview`, `ask`, `besideStart`, `canBeside`; `safely`/T3075 tu); `planBeside.ts`
+  (czyste) – słowa „obok” (`besideWords`, `besideToast`, `besideGroupToast`, `dayText`), `withBesideShadows` (bez „nachodzi na”, ten sam id = kafelek
+  przerywany + cień), `besideBlockIds` (cień w pasie obok pierwszego bloku grupy).
 
 ## Pułapki
 - Pliki `gapSlots.ts` i komponent mają różne nazwy (`GapSlotButtons.tsx`) – na Windows `./GapSlots` trafiłoby w `gapSlots.ts`.

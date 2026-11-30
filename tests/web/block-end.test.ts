@@ -366,6 +366,6 @@ describe('„Koniec” wszędzie, gdzie jest godzina początku (D464)', () => {
     expect(readFileSync('src/renderer/features/wizard/Wizard.tsx', 'utf8')).toMatch(/<EndField startMin=\{l\.startMin\} durationMin=\{l\.durationMin\}/)
     const cases = readFileSync('src/renderer/features/cases/CasesPage.tsx', 'utf8')
     expect(cases).toMatch(/<EndField startMin=\{at\} durationMin=\{long\}/)
-    expect(cases).toContain('planOnAxis(model, today, x.record, title, at, length ?? undefined)')
+    expect(cases).toContain('planOnAxis(model, today, x.record, title, at ?? 0, length ?? undefined, false, axis.ask ?? undefined)')
   })
 })

@@ -18,7 +18,8 @@ import { dayAxis } from '../plan/dayItems'
 import type { BlockSpan } from '../plan/Timeline'
 import { drawnAfter } from '../today/dayPush'
 import { slotDayOf } from './gapSlots'
-import { planningOfGroup } from './groupPlan'
+import type { BesideAsk } from './besidePlan'
+import { planningOfGroup, type GroupBeside } from './groupPlan'
 import { planningOf } from './planOnAxis'
 
 /** Said in the axis's place while the day of the field is not read yet. */
@@ -38,21 +39,30 @@ export interface Planned {
   blocks: readonly PlanBlock[]
   after: readonly PlanBlock[]
   pushed: number
+  /** D694 – planned beside a block (`beside` asked): what it came to, one sprawa as a group of one; null – not asked. */
+  beside: GroupBeside | null
 }
 
 /**
  * The sprawy `records` on `model`'s day from `startMin` as the write counts them (T3060): one sprawa of the page (`group` false) as
  * „Postaw na osi” – `planningOf` with the length typed (`lengthMin`, D464); a group as „Zaplanuj” of „Od której?” – `planningOfGroup`.
- * Null – nothing to plan.
+ * `beside` (D694, „Równolegle z „…””): beside that block, `startMin` not used – a sprawa beside it already, or no place beside it, has no new
+ * block (`blocks` empty, the day as it is). Null – nothing to plan.
  */
-export function plannedOf(model: DayModel, today: string, records: readonly RequestRecord[], startMin: number, o: { group: boolean; lengthMin?: number }): Planned | null {
+export function plannedOf(model: DayModel, today: string, records: readonly RequestRecord[], startMin: number, o: { group: boolean; lengthMin?: number; beside?: BesideAsk }): Planned | null {
   if (!records.length) return null
   if (!o.group) {
-    const p = planningOf(model, today, records[0]!, startMin, o.lengthMin)
-    return { blocks: [p.block], after: p.after, pushed: p.pushed.length }
+    const r = records[0]!
+    const p = planningOf(model, today, r, startMin, o.lengthMin, o.beside)
+    const b = p.beside
+    if (!b) return { blocks: [p.block], after: p.after, pushed: p.pushed.length, beside: null }
+    const none: GroupBeside = { refused: false, root: null, join: [], full: [], same: [] }
+    const beside: GroupBeside =
+      b.kind === 'refused' ? { ...none, refused: true } : b.kind === 'same' ? { ...none, same: [r.id] } : b.kind === 'join' ? { ...none, root: b.root, join: [r.id] } : { ...none, root: b.root, full: [r.id] }
+    return { blocks: b.kind === 'join' || b.kind === 'full' ? [p.block] : [], after: p.after, pushed: p.pushed.length, beside }
   }
-  const p = planningOfGroup(model, today, records, startMin)
-  return { blocks: p.blocks, after: p.after, pushed: p.pushed.length }
+  const p = planningOfGroup(model, today, records, startMin, false, o.beside)
+  return { blocks: p.blocks, after: p.after, pushed: p.pushed.length, beside: p.beside }
 }
 
 /** A block of the day on the axis: where it is drawn; `was` – it moves (D367), drawn at its new place, `was` its place now; `gone` – the change takes it out. */

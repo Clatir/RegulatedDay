@@ -75,7 +75,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     → „dalej” na 1.40.0. Uwagi na później: tekst odmowy „Odwołaj”/„Zaparkuj” po „Odbył się wg planu” („ten blok już się zaczął”); opcja `only` w `pushApart` bez
     użytkownika; „Zaparkuj” z menu daje linię w oknie, nie w pasku; test `regen-auto-end-off` „jednym ciągiem” nie odróżnia przełącznika (dodać przypadek z
     `regenEndsByPlan` false); ciąg przy komputerze innego bloku niż regeneracja kończy się w chwili wznowienia po czasie (stare, D570).
-17. **Paczka 1.41.0 – „Zaplanuj…” z mini-„Dziś” (D694): przed etapem, czeka na „dalej”.** Druga sesja 30.11 (pierwsza czekała na CI 1.39.0). Makiety
+17. **Paczka 1.41.0 – „Zaplanuj…” z mini-„Dziś” (D694): w toku od 30.11 (Z1 i Z2 jednym ciągiem).** Druga sesja 30.11 (pierwsza czekała na CI 1.39.0). Makiety
     (artefakt „Zaplanuj – podgląd dnia”), odpowiedzi: wariant A z menu z B; blok z przodu, sprawa w tle; także obok zaczętego (stoi od teraz, czeka na
     „Zacznij”); jedna sprawa i grupa, okno ok. 3 h; grupa do limitu obok, reszta po grupie. Plan Z1 (zapis, Opus) → Z2 (ekran, Sonnet) w `docs/plan.md`.
     Gałąź `claude/1.41-zaplanuj`, drzewo `E:\CC-Projekty\RD-141a` od `claude/1.39.0`; do `main` po 1.39.0 i 1.40.0 (przenieść gałąź, sprawdzić numer D694).

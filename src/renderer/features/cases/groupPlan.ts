@@ -7,12 +7,13 @@
 import type { RawRecord } from '@shared/api'
 import { paths } from '@shared/data/paths'
 import { dayPlan } from '@shared/engine/createDay'
-import { caseBlock, type CaseItem } from '@shared/engine/cases'
+import { caseBlock, estimateOf, type CaseItem } from '@shared/engine/cases'
 import { groupBlockMinutes, planSkip } from '@shared/engine/casesGroup'
 import { filePlanOf, runsOf, withoutAnchored } from '@shared/engine/anchorCascade'
 import { computeDay, type DayContext, type DayState } from '@shared/engine/day'
 import { computeEnergy, shownOf } from '@shared/engine/energy'
 import { lowestEnergy } from '@shared/engine/energyOrder'
+import { besideLength, besidePlace, besideSame, groupOf, type BesideSpec } from '@shared/engine/parallel'
 import type { PlanBlock } from '@shared/model/plan'
 import type { RequestRecord } from '@shared/model/requests'
 import { logicalDayOf } from '@shared/time/day'
@@ -20,8 +21,9 @@ import { planCases, type GroupPlanResult } from '../../store/casesGroup'
 import type { CasePushed } from '../../store/cases'
 import { useData } from '../../store/data'
 import { countDay, type DayModel } from '../../store/day'
-import { addChange, axisSpanOf, changedPlan, type DayChange } from '../today/dayPush'
+import { addChange, axisSpanOf, besideChange, changedPlan, type DayChange } from '../today/dayPush'
 import { tellTaken } from '../today/dayActions'
+import { besideNowMin, besideSpecOf, type BesideAsk } from './besidePlan'
 import type { StartWhere } from './casesUi'
 import { caseFreeStart, ownBlocksOf } from './gapSlots'
 
@@ -36,16 +38,41 @@ export const plannableOf = (items: readonly CaseItem[], copy = false): CaseItem[
  * Returns the new blocks and the pushed ones with their last starts, and `after` – the day's plan as the write leaves it (every new
  * block at its start, the pushed ones at their last starts, without the old blocks, the buffers taken and what is anchored to them): the
  * axis of „Od której?” draws it (D658, T3060) – one count for the preview and the write (`planGroupOnAxis`).
+ * `beside` (D694, „Równolegle z „…””, `startMin` not used): each beside that block by the rule of the write (`besidePlace`, as `casePlan` in
+ * `planCases` – on the day's plan without the buffers of decompression, with the new blocks before it): into its group up to „Najwięcej
+ * bloków naraz” together, the rest one after another right after the group; a sprawa whose own block taken out stands in the target's group
+ * already stays there – with its estimate as that block's length as it is (`same` – the write leaves it out as „bez zmiany”), with another its
+ * block gets it (`join`, the block of `blocks` is its own); no place beside it – nothing planned (`refused`, `after` – the day as it is). `spec` – the facts the write gets the same (`planCases` `beside`). Without `beside` – `beside` and `spec` null.
  */
 export function planningOfGroup(
   model: DayModel,
   today: string,
   rs: readonly RequestRecord[],
   startMin: number,
-  copy = false
-): { blocks: PlanBlock[]; pushed: CasePushed[]; taken: Array<{ id: string; caseId: string }>; changes: Array<{ caseId: string; change: Pick<DayChange, 'block' | 'takes'> }>; after: PlanBlock[] } {
-  // The rule of the write (`ownBlocksOf`): a day gone by keeps the old blocks (T3079); a copy has none of before.
-  const own = copy ? new Set<string>() : ownBlocksOf(model, rs, today)
+  copy = false,
+  beside?: BesideAsk
+): {
+  blocks: PlanBlock[]
+  pushed: CasePushed[]
+  taken: Array<{ id: string; caseId: string }>
+  changes: Array<{ caseId: string; change: Pick<DayChange, 'block' | 'takes'> }>
+  after: PlanBlock[]
+  beside: GroupBeside | null
+  spec: BesideSpec | null
+} {
+  // D694: the sprawy beside the target already (their own block taken out stands in its group) stay there: with their estimate as their
+  // block's length – left as they are, out of the count (`same`); with another – their block gets it (`besideLength`), in its turn.
+  const beside0 = new Map<string, PlanBlock | null>()
+  if (beside && !copy)
+    for (const r of rs) {
+      const own1 = ownBlocksOf(model, [r], today)
+      const old = besideSame(filePlanOf(model.ctx), beside.target, own1) ? model.ctx.plan.find((b) => own1.has(b.id)) : undefined
+      if (old) beside0.set(r.id, besideLength(old, estimateOf(r)))
+    }
+  const same = new Set([...beside0].filter(([, b]) => b == null).map(([id]) => id))
+  const todo = same.size ? rs.filter((r) => !same.has(r.id)) : rs
+  // The rule of the write (`ownBlocksOf`): a day gone by keeps the old blocks (T3079); a copy has none of before; one beside the target stays.
+  const own = copy ? new Set<string>() : ownBlocksOf(model, todo.filter((r) => !beside0.has(r.id)), today)
   // T3140: a begun block anchored to an old one stays with its own start (the rule of the write, `casePlan`).
   const runs = runsOf(model.state, model.dayFile)
   const without = own.size ? { ...model.ctx, plan: withoutAnchored(model.ctx.plan, own, runs, filePlanOf(model.ctx)) } : null
@@ -58,11 +85,38 @@ export function planningOfGroup(
   const taken: Array<{ id: string; caseId: string }> = []
   const spans: Array<{ buffer: PlanBlock; span: { startMin: number; endMin: number } }> = []
   const changes: Array<{ caseId: string; change: Pick<DayChange, 'block' | 'takes'> }> = []
+  // D694: the facts of the day for the rule (counted once, on the day without the old blocks – the write gets the same), the plan the write
+  // counts on (`dayPlan` – no buffers of decompression; T3145) without the old blocks, and what came of each sprawa.
+  const spec = beside ? besideSpecOf(model, day, today, beside) : null
+  const base = own.size ? withoutAnchored(filePlanOf(model.ctx), own, runs, filePlanOf(model.ctx)) : filePlanOf(model.ctx)
+  const nowMin = besideNowMin(model.date, model.ctx.now)
+  const outcome: GroupBeside | null = beside ? { refused: false, root: null, join: [], full: [], same: rs.filter((r) => same.has(r.id)).map((r) => r.id) } : null
   let at = startMin
-  for (const r of rs) {
+  for (const r of todo) {
     // D513: a copy is a new sprawa – it has no block of before.
-    const block = caseBlock(copy ? { ...r, day: null, block: null } : r, at, model.state.settings.categories)
-    const change = addChange(day, block, pushes, new Set(blocks.map((b) => b.id)))
+    const made = caseBlock(copy ? { ...r, day: null, block: null } : r, at, model.state.settings.categories)
+    let block = made
+    let change: DayChange
+    const longer = beside0.get(r.id)
+    if (spec && outcome && longer) {
+      // Beside the target already, another length: its own block stays in the group with it (`casePlan` – the same).
+      block = longer
+      outcome.root = groupOf(filePlanOf(model.ctx), spec.target)[0] ?? spec.target
+      outcome.join.push(r.id)
+      change = besideChange(day, block, pushes, new Set(blocks.map((b) => b.id)))
+    } else if (spec && outcome) {
+      // The plan of the write so far: the blocks this planning put (new, or its own given another length) over the day's.
+      const put = new Map(blocks.map((b) => [b.id, b]))
+      const plan = [...base.map((b) => put.get(b.id) ?? b), ...blocks.filter((b) => !base.some((x) => x.id === b.id))]
+      const place = besidePlace(plan, spec, nowMin, blocks.map((b) => b.id))
+      // No place beside it: nothing of the group is planned (the write refuses the whole change).
+      if (!place) return { blocks: [], pushed: [], taken: [], changes: [], after: [...model.ctx.plan], beside: { refused: true, root: null, join: [], full: [], same: [] }, spec }
+      block = { ...made, startMin: place.startMin, anchor: null, alongside: place.alongside }
+      outcome.root = place.root
+      outcome[place.kind].push(r.id)
+      // As a block dropped onto another one (D492): no buffer taken.
+      change = besideChange(day, block, pushes, new Set(blocks.map((b) => b.id)))
+    } else change = addChange(day, block, pushes, new Set(blocks.map((b) => b.id)))
     for (const p of change.pushed) starts.set(p.id, p.startMin)
     if (change.takes) {
       const span = axisSpanOf(day, change.takes.id)
@@ -86,7 +140,20 @@ export function planningOfGroup(
     const block = model.ctx.plan.find((b) => b.id === id)
     return block ? [{ block, startMin }] : []
   })
-  return { blocks, pushed, taken, changes, after: [...day.ctx.plan] }
+  return { blocks, pushed, taken, changes, after: [...day.ctx.plan], beside: outcome, spec }
+}
+
+/**
+ * What a planning of a group beside a block comes to (D694, `planningOfGroup`): the sprawy (ids, in order) in the group of `root` (`join`),
+ * right after it one after another (`full` – the note `parallelFullText`), and the ones beside it already (`same` – left as they are);
+ * `refused` – no place beside it, nothing planned.
+ */
+export interface GroupBeside {
+  refused: boolean
+  root: string | null
+  join: string[]
+  full: string[]
+  same: string[]
 }
 
 /** The lowest energy of the day before and after a change (D529), as shown – only for a day with a forecast of energy. */
@@ -126,15 +193,22 @@ export interface GroupAxisResult extends GroupPlanResult {
 /**
  * The sprawy `items` (in the order of the list) put on the axis of `model`'s day from `startMin`, one after another – a drop of the
  * group (`copy`: Ctrl) or „Zaplanuj…” (D530). The done ones are named in `skipped` by the write (a copy leaves nothing out); the pushed
- * blocks are counted without them and written while the day's plan after the change has them (`planCases`).
+ * blocks are counted without them and written while the day's plan after the change has them (`planCases`). `beside` (D694, „Równolegle z
+ * „…””, `startMin` not used): beside that block – the window's count (`planningOfGroup`) gives the write its facts; `beside` of the result
+ * says which sprawy joined the group and which stand after it (the ones beside it already – `skipped` „bez zmiany”).
  */
-export async function planGroupOnAxis(model: DayModel, today: string, items: readonly CaseItem[], startMin: number, copy = false): Promise<GroupAxisResult> {
-  const { pushed, taken, changes } = planningOfGroup(model, today, plannableOf(items, copy).map((x) => x.record), startMin, copy)
+export async function planGroupOnAxis(model: DayModel, today: string, items: readonly CaseItem[], startMin: number, copy = false, beside?: BesideAsk): Promise<GroupAxisResult> {
+  const { pushed, taken, changes, spec } = planningOfGroup(model, today, plannableOf(items, copy).map((x) => x.record), startMin, copy, beside)
   const r = await planCases(
     items.map((x) => x.record.id),
     model.date,
     startMin,
-    { copy, push: { blocks: pushed, planOf: (file) => dayPlan(model.ctx.snapshot, file), taken }, seen: (date) => (date === model.date ? model.data.dayFile : undefined) }
+    {
+      copy,
+      push: { blocks: pushed, planOf: (file) => dayPlan(model.ctx.snapshot, file), taken },
+      seen: (date) => (date === model.date ? model.data.dayFile : undefined),
+      ...(spec ? { beside: spec } : {})
+    }
   )
   // D582: the blocks of work of the sprawy written laid on buffers of decompression – told so (T2484).
   const written = new Set(r.saved ? r.blocks.map((b) => b.id) : [])

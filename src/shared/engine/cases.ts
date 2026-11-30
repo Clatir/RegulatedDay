@@ -34,7 +34,7 @@ import {
   type RequestRecord
 } from '../model/requests'
 import { repeatPatched, REPEAT_ONLY_TASK, taskRepeatJson, type TaskRepeatInput } from '../model/taskRepeat'
-import { logicalDayOf, weekStart } from '../time/day'
+import { logicalDayOf, logicalMinuteOf, weekStart } from '../time/day'
 import { addDays, isIsoDate, weekday } from '../time/zone'
 import { durationLabel } from '../format'
 import type { DayContext, DayState } from './day'
@@ -43,6 +43,7 @@ import { foldFacts, type DayFacts } from './facts'
 import { atOf, gridOf } from './grid'
 import { anchoredOut, runsOf, type BlockRuns } from './anchorCascade'
 import { newUserBlock, requestsBlock } from './planEdit'
+import { besideLength, besidePlace, besideSame, groupOf, type BesideSpec } from './parallel'
 
 /** Done: the versions before „Sprawy” say it with `state` – their „Zrobiona” and „Do kolejki” keep working (T750). */
 export const isDone = (r: Pick<RequestRecord, 'state'>): boolean => r.state === 'done' || r.state === 'dropped'
@@ -493,6 +494,12 @@ export interface CasePlanInput {
    * block keeps is counted on it, as the axis has it (T3145); without it – on the file's own blocks.
    */
   planOf?: (date: string, file: DayFile) => readonly PlanBlock[] | undefined
+  /**
+   * D694 („Równolegle z „…”” of „Zaplanuj…”): the block stands beside this block of `date` – the rule of a block dropped onto it
+   * (`besidePlace`, D492), `startMin` not used; counted on the day's whole plan (`planOf`; without it – on the file's own blocks) as this
+   * change leaves it. `made` – the new blocks of the same planning before this one (a group of sprawy, `planCases`), in order.
+   */
+  beside?: BesideSpec & { made?: readonly string[] }
 }
 
 export interface CasePlan {
@@ -502,6 +509,8 @@ export interface CasePlan {
   record: Raw
   /** The days' files after (the new block's day; the old block's day, when it was taken out of it). */
   days: Record<string, Raw>
+  /** With `beside` (D694): it joined the group of `root`, or stands right after it (the group full). */
+  beside?: { kind: 'join' | 'full'; root: string }
 }
 
 /**
@@ -576,10 +585,13 @@ export function withTaskBlock(raw: Raw, b: PlanBlock): Raw {
  */
 /**
  * Why `casePlan` changes nothing (T774): `begunUnknown` – the sprawa's old block stands on a day today or later and that
- * day's log does not say whether it began: taking it out could undo a run, leaving it – a second block of the sprawa.
+ * day's log does not say whether it began: taking it out could undo a run, leaving it – a second block of the sprawa. With `beside`
+ * (D694): `same` – the sprawa's block the planning would take out is the target or in its group already (`besideSame`) with the length asked
+ * for (another length – the block stays there with it, `besideLength`: a `CasePlan` with that block, the record as it is);
+ * `beside` – no place beside the target (`besidePlace`: gone from the plan, a buffer of decompression, past, its group's start not known).
  */
 export interface CasePlanRefusal {
-  refused: 'begunUnknown'
+  refused: 'begunUnknown' | 'same' | 'beside'
 }
 
 export function casePlan(i: CasePlanInput): CasePlan | CasePlanRefusal | null {
@@ -587,6 +599,11 @@ export function casePlan(i: CasePlanInput): CasePlan | CasePlanRefusal | null {
   if (!r) return null
   const days: Record<string, Raw> = {}
   const fileOf = (date: string): Raw => days[date] ?? dayRaw(i.files[date] ?? null, date)
+  /** D694: the day's plan with its file as `raw` (its snapshot's blocks too, when known). */
+  const planWith = (raw: Raw): readonly PlanBlock[] => {
+    const file = dayFileFrom(raw, i.date)
+    return i.planOf?.(i.date, file) ?? file.blocks
+  }
   const today = logicalDayOf(i.at)
   const was = scheduledOf(r, (d) => (d in i.files || d in days ? dayFileFrom(fileOf(d), d) : undefined))
   if (was?.known && was.day >= today) {
@@ -597,11 +614,30 @@ export function casePlan(i: CasePlanInput): CasePlan | CasePlanRefusal | null {
     const begun = i.begun(was.day, was.block)
     // Only what would change the day matters: a block of someone else's under that id, or none – nothing to ask.
     if (next !== raw && begun === undefined) return { refused: 'begunUnknown' }
-    if (next !== raw && oldBlockTakeable(was.day, today, begun)) days[was.day] = next
+    if (next !== raw && oldBlockTakeable(was.day, today, begun)) {
+      // D694: the old block taken out whole, the target in its group (or itself) – they are together already: it stays there, with the length
+      // asked for (typed, else the estimate – `caseBlock`'s); the same length – nothing changes.
+      const old = dayFileFrom(raw, was.day).blocks.find((b) => b.id === was.block)
+      if (i.beside && was.day === i.date && old && ownTakenBlock(old, r) && besideSame(planWith(raw), i.beside.target, new Set([old.id]))) {
+        const block = besideLength(old, i.block?.durationMin ?? i.durationMin ?? estimateOf(r))
+        if (!block) return { refused: 'same' }
+        const root = groupOf(planWith(raw), i.beside.target)[0] ?? i.beside.target
+        return { block, record: i.record, days: { [i.date]: putBlock(raw, block) }, beside: { kind: 'join', root } }
+      }
+      days[was.day] = next
+    }
   }
-  const block = i.block ?? caseBlock(r, i.startMin, i.rules, i.durationMin)
+  let block: PlanBlock
+  let beside: CasePlan['beside']
+  if (i.beside) {
+    // D694: on the day as this change leaves it so far – without the old block, with the new blocks of the planning before this one.
+    const place = besidePlace(planWith(fileOf(i.date)), i.beside, Math.floor(logicalMinuteOf(i.date, i.at)), i.beside.made)
+    if (!place) return { refused: 'beside' }
+    block = { ...(i.block ?? caseBlock(r, place.startMin, i.rules, i.durationMin)), startMin: place.startMin, anchor: null, alongside: place.alongside }
+    beside = { kind: place.kind, root: place.root }
+  } else block = i.block ?? caseBlock(r, i.startMin, i.rules, i.durationMin)
   days[i.date] = withTaskBlock(fileOf(i.date), block)
-  return { block, record: scheduledRaw(i.record, i.date, block.id, i.at), days }
+  return { block, record: scheduledRaw(i.record, i.date, block.id, i.at), days, ...(beside ? { beside } : {}) }
 }
 
 /**
