@@ -32,12 +32,14 @@ function day(plan: PlanBlock[] = [gra('r', '14:00'), inne('w', '15:00')], settin
 }
 
 const activityAt = (ctx: DayContext, t: number) => activityOf(ctx.events, computeDay(ctx).grid.start, t, 'pca')
+/** pca's last input at `t` (R1, T3290 – the system's, read live) as the test's log tells it: an open gap through `t` – its beginning, else `t`. */
+const inputAt = (ctx: DayContext, t: number) => activityAt(ctx, t).computers.find((c) => c.c === 'pca')?.noInput.find((g) => g.from <= t && g.to >= t)?.from ?? t
 
 function leaderAt(s: Scenario, t: number, o: { hold?: ReadonlySet<string>; gate?: number } = {}): AutoEvent[] {
   const ctx = s.contextAt(t)
   const state = computeDay(ctx)
   // The leader is the computer at which you are (`self` – input on it all day): it writes the regeneration's end itself.
-  const out = autoActions({ ctx, state, activity: activityAt(ctx, t), now: t, gate: o.gate ?? t, self: 'pca', ...(o.hold ? { hold: o.hold } : {}) })
+  const out = autoActions({ ctx, state, activity: activityAt(ctx, t), now: t, gate: o.gate ?? t, lastInput: inputAt(ctx, t), ...(o.hold ? { hold: o.hold } : {}) })
   s.write(out, t)
   return out.filter((e) => e.autoRule !== 'boundary')
 }
@@ -56,12 +58,12 @@ const asksNext = (s: Scenario, time: string) => {
   const t = s.at(time)
   const ctx = s.contextAt(t)
   const state = computeDay(ctx)
-  return questionsOf({ ctx, state, activity: activityAt(ctx, t), now: t, self: 'pca' }).some((q) => q.kind === 'next' || q.kind === 'next2')
+  return questionsOf({ ctx, state, activity: activityAt(ctx, t), now: t, lastInput: inputAt(ctx, t) }).some((q) => q.kind === 'next' || q.kind === 'next2')
 }
 const asksNextAt = (s: Scenario, t: number) => {
   const ctx = s.contextAt(t)
   const state = computeDay(ctx)
-  return questionsOf({ ctx, state, activity: activityAt(ctx, t), now: t, self: 'pca' }).some((q) => q.kind === 'next' || q.kind === 'next2')
+  return questionsOf({ ctx, state, activity: activityAt(ctx, t), now: t, lastInput: inputAt(ctx, t) }).some((q) => q.kind === 'next' || q.kind === 'next2')
 }
 const fgAt = (s: Scenario, time: string) => timerNow(s.state(time)).fg?.info.id ?? null
 

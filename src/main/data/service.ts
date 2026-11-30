@@ -187,6 +187,7 @@ export class DataService {
       clock,
       holidays: o.holidays,
       oneDriveRunning: o.oneDriveRunning ?? (() => true),
+      idleSeconds: o.idleSeconds,
       oneDriveProcess: o.oneDriveProcess,
       previousRun,
       worker: o.worker,

@@ -68,10 +68,10 @@ export interface EngineInput {
   /** This computer (the recording computer of a lecture plays no sound and shows no notification then). */
   computer?: string
   /**
-   * This computer when it writes a regeneration's end itself (R1, T3292 – `DataFolder.regenWriter`): its bar asks no „Dalej?” while it may;
-   * null – it would not (another computer's clock far ahead, no folder): „Dalej?” from the zero. Left out – `computer`.
+   * This computer's last input now when it writes a regeneration's end itself (R1, T3290, T3292 – `DataFolder.regenInput`, ms): its bar asks no
+   * „Dalej?” while it may; null or left out – it would not: „Dalej?” from the zero.
    */
-  writer?: string | null
+  writerInput?: number | null
   /** „Prośba ▸”: the 3 people asked most often (D311). */
   people?: Array<{ id: string; name: string }>
   /** A person's name by id (null: „osoba: ?”). */
@@ -342,7 +342,7 @@ export function engineView(i: EngineInput): WidgetView {
   const endsAt = front?.endsAt ?? null
   const early = (q: Question) => (q.kind === 'next' || q.kind === 'next2') && endsAt != null && now < endsAt
   // „Dalej?” of a regeneration whose end this computer writes itself (R1, D699) – none while it may (`nextQuestions`, `self`).
-  const questions = hidden ? [] : questionsOf({ ctx: i.ctx, state, activity: i.activity, now, setsWorkEnd: isWork, self: i.writer !== undefined ? i.writer : (i.computer ?? null) }).filter((q) => !early(q))
+  const questions = hidden ? [] : questionsOf({ ctx: i.ctx, state, activity: i.activity, now, setsWorkEnd: isWork, lastInput: i.writerInput ?? null }).filter((q) => !early(q))
   const reserve = !!i.energy && i.energy.known && i.energy.enabled && Object.values(i.energy.atReserve).some(Boolean)
   const tone: Tone = reserve ? 'rezerwa' : fg ? (CLASS_TONE[fg.info.rules.cls] ?? 'brak') : 'brak'
   const warn = hidden ? 'none' : warnOf(state, endsAt, now, byId)

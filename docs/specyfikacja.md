@@ -1158,10 +1158,10 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   planie z miejscem „przy komputerze” (wariantu, inaczej kategorii – np. „Gra, film”; nie „pasywnie przy komputerze” ani bufor dekompresji)
   kończy się sama o planowanym końcu (z „Przedłuż” i pauzami; w chwili, gdy odliczanie paska dochodzi do 0:00, z sekundami kliknięcia startu)
   jako zrobiona – bez pytania „Dalej?” i nie biegnie dalej. Koniec zapisuje komputer, przy którym jesteś (D699): ten, na którym w 5 min przed
-  zerem był ruch myszy albo klawiatury (D705; liczy się jego własne wejście, nie innego komputera, i tylko pewne: przez pierwsze 2 min po
-  uruchomieniu aplikacji albo wybudzeniu bez śladu wejścia go nie ma, a przerwa w wejściu sprzed uśpienia trwa po wybudzeniu), i tylko „na żywo”
-  – w chwili zera, najpóźniej minutę po nim według zegara w chwili zapisu, prowadzący czy nie, bez czekania na inne komputery. Jego pasek nie pyta wtedy „Dalej?”; drugi komputer tylko pokazuje: bez
-  wejścia pyta „Dalej?” od zera, dopóki koniec do niego nie dojdzie. Gdy w chwili zera komputer spał (także przez samo zero), aplikacja była
+  zerem był ruch myszy albo klawiatury (D705; liczy się jego własne ostatnie wejście według systemu, sprawdzane w chwili zapisu, nie innego
+  komputera), i tylko „na żywo” – w chwili zera, najpóźniej minutę po nim według zegara w chwili zapisu, przez działającą aplikację, prowadzący
+  czy nie, bez czekania na inne komputery. Jego pasek nie pyta wtedy „Dalej?”; drugi komputer tylko pokazuje: bez
+  wejścia pyta „Dalej?” od zera, dopóki koniec do niego nie dojdzie. Gdy w chwili zera komputer spał (dłużej niż minutę po zerze), aplikacja była
   zamknięta albo stała, albo nikogo przy nim nie było (np. film bez dotykania myszy) – nic nie kończy się samo ani wstecz: „Dalej?” jak przed
   1.39.0, z progiem bezczynności i drugim pytaniem jak dla każdego bloku przy komputerze (prowadzący czeka z nimi minutę po zerze na koniec
   z komputera, przy którym jesteś). Koniec sam wymaga też, żeby po nim nic w bloku się nie zmieniło: zero wypada później niż zapis

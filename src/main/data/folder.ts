@@ -200,13 +200,13 @@ interface BarDay {
 /** `BarDay` with the activity always counted. */
 type BarDayWith = BarDay & { activity: Activity }
 
+/** R1: how near the zero of a regeneration's estimate (`regenZerosOf`) a computer counts the day to write its end (either way, review r1). */
+const REGEN_NEAR_MS = 60_000
+
 /**
  * A block of the day runs now (started, not ended, not paused – „Cofnij” counted): one running through 04:00 keeps its
  * day (spec „Timer”); a block left paused is no reason to stay on the day before.
  */
-/** R1: how near the zero of a regeneration's estimate (`regenZerosOf`) a computer counts the day to write its end (either way, review r1). */
-const REGEN_NEAR_MS = 60_000
-
 function hasRunning(day: string, events: readonly AnyEvent[]): boolean {
   return runningFacts(day, events).length > 0
 }
@@ -287,6 +287,11 @@ export interface FolderOptions {
   log?: (level: 'info' | 'warn' | 'error', msg: string) => void
   /** The files of attachments (D410; tests: a faulty one) – the leader deletes them 30 days after a removal (T806). */
   attachmentFiles?: AttachmentFiles
+  /**
+   * Seconds since the last input on this computer (powerMonitor.getSystemIdleTime – GetLastInputInfo, the input tracker's source, T464): read
+   * live when this computer judges whether you are at it for a regeneration's end (R1, T3290 after review r2). None – unknown: it writes none.
+   */
+  idleSeconds?: () => number
 }
 
 export interface CheckResult {
@@ -2435,8 +2440,8 @@ export class DataFolder {
     if (stale()) return { written: 0, nextAt: nextDeadline(state, now, ctx.events) }
     let written = 0
     // A „Przedłuż” waiting on this computer's bar (`hold`, from the pass's start): no chain at the computer ends its block meanwhile (T2861).
-    // `self` – the leader writes a regeneration's end itself when you are at it (R1, `regenEndOf`).
-    for (const e of autoActions({ ctx, state, activity, now, gate: Math.min(gate, now), hold, self: this.regenWriter })) {
+    // `lastInput` – the leader writes a regeneration's end itself when you are at it (R1, `regenEndOf`).
+    for (const e of autoActions({ ctx, state, activity, now, gate: Math.min(gate, now), hold, lastInput: this.regenInput() })) {
       // A regeneration's end only live (T3291): a pass that took longer writes none – the next judges the block.
       if (!this.regenLive(e)) continue
       this.append({ ...e, day, dom: 'timer' })
@@ -2446,11 +2451,14 @@ export class DataFolder {
   }
 
   /**
-   * This computer as the one that writes a regeneration's end itself when you are at it (R1, T3292) – null while it would not: the day's logs
-   * with another computer's clock far ahead (`dayAhead`) or the folder not there. Its bar and questions judge „Dalej?” by the same (`self`).
+   * This computer's last input now as the one that writes a regeneration's end itself when you are at it (R1, T3290, T3292 – ms: now − the
+   * system's idle time, read live; review r2) – null while it would write none: not observing (asleep, ending), the day's logs with another
+   * computer's clock far ahead (`dayAhead`), the folder not there, the idle time unknown. Its bar and questions judge „Dalej?” by the same.
    */
-  get regenWriter(): string | null {
-    return this.dayAhead || this.rootGone ? null : this.o.computer
+  regenInput(): number | null {
+    if (!this.observing || this.dayAhead || this.rootGone || !this.o.idleSeconds) return null
+    const idle = this.o.idleSeconds()
+    return Number.isFinite(idle) ? this.clock.now() - Math.max(0, idle) * 1000 : null
   }
 
   /** A regeneration's end is written only live (T3291, review r1): by the clock now, not the pass's start – later than `REGEN_WRITE_MS` after its zero, none. */
@@ -2490,7 +2498,7 @@ export class DataFolder {
         // A step of „Zastosuj szablon” went on meanwhile (`planWrite`): the next pass (T1923).
         if (stale()) continue
         // Judged by the clock now (T3291): a slow pass past the zero's window writes nothing.
-        const e = regenEndOf({ ctx, state, activity, now: this.clock.now(), self: this.regenWriter, hold })
+        const e = regenEndOf({ ctx, state, activity, now: this.clock.now(), lastInput: this.regenInput(), hold })
         if (e && this.regenLive(e)) {
           this.append({ ...e, day, dom: 'timer' })
           written++
@@ -2779,7 +2787,7 @@ export class DataFolder {
   async questions(day: string, at = this.clock.now()): Promise<Question[]> {
     const read = await this.log.readDay(day)
     const { ctx, state, activity } = await this.barDay(day, read, at, true)
-    return questionsOf({ ctx, state, activity, now: at, self: this.regenWriter })
+    return questionsOf({ ctx, state, activity, now: at, lastInput: this.regenInput() })
   }
 
   /**
@@ -2793,7 +2801,7 @@ export class DataFolder {
       const now = this.clock.now()
       const read = await this.log.readDay(day)
       const { ctx, state, activity, laid } = await this.barDay(day, read, now, true)
-      const q = questionsOf({ ctx, state, activity, now, self: this.regenWriter }).find((x) => x.id === id)
+      const q = questionsOf({ ctx, state, activity, now, lastInput: this.regenInput() }).find((x) => x.id === id)
       if (!q) return { ok: false, why: 'to pytanie już nie czeka', confirm: null }
       const drafts = answerEvents(state, q, answer, now, value, ctx.plan)
       if (drafts) {

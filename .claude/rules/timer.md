@@ -99,21 +99,22 @@ paths:
   (`timer.ts`: regeneracja elastyczna, nie bufor, miejsce `computer` – nie `passive`) z przodu może skończyć się sama w zerze `regenZero` – `endsAtOf`
   (z sekundami, T3209), gdy zero jest później niż chwila ZAPISU (`max(at, t)`) każdego zdarzenia o bloku (`regenLog`: zdarzenia bloku poza końcami,
   `request.start`/`end` prośby, która go przerwała albo podzieliła, `question.answer` pytań o blok, `undo` jego zdarzeń i końców – nie
-  `autoRule: 'revalidate'`) i żaden jego samoczynny koniec (`regenPlan` – `regenEndIdsOf`, każde id każdej minuty; `deskChain` sprzed R1) nie był
-  cofnięty. Jedna reguła „koniec czeka” `regenPending` (biegnie z przodu, nie grupa przejmująca przód, `regenZero`, wolne id) – dla piszącego, jego
+  `autoRule: 'revalidate'`) i żaden jego samoczynny koniec (`regenPlan` – `isRegenEndId`, id minut od startu bloku do minuty `undo`, pamięć po dniu
+  i bloku; `deskChain` sprzed R1) nie był cofnięty. Jedna reguła „koniec czeka” `regenPending` (biegnie z przodu, nie grupa przejmująca przód, `regenZero`, wolne id) – dla piszącego, jego
   paska i prowadzącego. Id (`regenEndId`): pierwsze z `autoEndIds` minuty `plannedEnd` nie cofnięte (po `revalidate` – następne, najwyżej 4 razy).
-  Koniec (`REGEN_PLAN_RULE` `regenPlan`, `done: true`, `fin`) pisze KOMPUTER, PRZY KTÓRYM JESTEŚ: `regenEndOf(inp)` z `inp.self` –
-  `presentAt(activity, self, zero, now)` (własny log, `ComputerActivity.starts`/`inputGaps`: obserwacja w chwili zera i dowód wejścia w 5 min przed
-  nim – zamknięta luka w tym czasie, luka przez zero zaczęta w nim (nie od świeżego startu), albo brak luki przy odcinku starszym niż 2 min 10 s;
-  otwarta luka trwa przez uśpienie do następnego `start`; wejście innego komputera się nie liczy), przebieg najwyżej `REGEN_WRITE_MS` = 60 s po zerze
-  (`folder.ts` `regenLive` – zegar w chwili zapisu), nie przy `hold`, bez bramki. Prowadzący – w `autoActions` (`AutoInput.self`, `autoTasks`), inny
-  komputer albo nieustalony – `folder.ts` `regenTasks` (najpierw tanio `regenZerosOf` z faktów – dzień liczony tylko ±1 min od zera; termin
-  `regenDeadline` → dokładny timer). `self` = `DataFolder.regenWriter` (null przy `dayAhead` / bez folderu). Reguły prowadzącego bez odpowiedzi czekają
-  do `due(zero + REGEN_WRITE_MS)`, póki `regenPending`; `nextDeadline` ma ten termin. „Dalej?”: `nextQuestions(…, who)` – bez pytania tylko na
-  komputerze, który sam pisze; `questionsOf` bierze `inp.self` (pasek – `engineView` `writer`, `folder.ts` `questions`/`answer`), bez `self` pyta
-  zawsze. `deskChainOf` – nigdy dla `regenAtDesk` (D705; poza komputerem – `awayStarts`, D475). Sprawdzenie prowadzącego (`regenEndEarly`, T3297,
-  pamięć po id końca i zdarzeniach bloku/próśb): koniec bez zdarzenia innego komputera sprzed niego w kolejności logu (fakty sprzed końca: blok nie
-  biegł albo zero później) albo z `RUNNING_ONLY` (extend, shorten, pause, fg, confirm; prośba przerywająca) innego komputera po nim – `revalidate`
+  Koniec (`REGEN_PLAN_RULE` `regenPlan`, `done: true`, `fin`) pisze KOMPUTER, PRZY KTÓRYM JESTEŚ: `regenEndOf(inp)` z `inp.lastInput` – ostatnie
+  wejście systemowe czytane NA ŻYWO przez piszącego (`DataFolder.regenInput()` = teraz − `idleSeconds()`, to samo źródło co `InputTracker`:
+  powerMonitor.getSystemIdleTime – GetLastInputInfo; null, gdy nie obserwuje, `dayAhead`, bez folderu, bez `idleSeconds`), `present`: ostatnie wejście
+  ≥ zero − `REGEN_PRESENT_MIN` (5 min; T3290 po przeglądzie r2 – bez odtwarzania obecności z luk logu); wejście innego komputera się nie liczy;
+  przebieg najwyżej `REGEN_WRITE_MS` = 60 s po zerze (`folder.ts` `regenLive` – zegar w chwili zapisu), nie przy `hold`, bez bramki. Prowadzący –
+  w `autoActions` (`AutoInput.lastInput`, `autoTasks`), inny komputer albo nieustalony – `folder.ts` `regenTasks` (najpierw tanio `regenZerosOf`
+  z faktów – dzień liczony tylko ±1 min od zera; termin `regenDeadline` → dokładny timer). Reguły prowadzącego bez odpowiedzi czekają do
+  `due(zero + REGEN_WRITE_MS)`, póki `regenPending`; `nextDeadline` ma ten termin. „Dalej?”: `nextQuestions(…, who)` – bez pytania tylko na
+  komputerze, który sam pisze; `questionsOf` bierze `inp.lastInput` (pasek – `engineView` `writerInput`, `folder.ts` `questions`/`answer`), bez
+  niego pyta zawsze. `deskChainOf` – nigdy dla `regenAtDesk` (D705; poza komputerem – `awayStarts`, D475). Sprawdzenie prowadzącego (`regenEndEarly`, T3297,
+  pamięć po id końca i zdarzeniach bloku, próśb i każdym `undo`): koniec bez zdarzenia innego komputera sprzed niego w kolejności logu (fakty sprzed
+  końca: blok nie biegł albo zero później) albo z `RUNNING_ONLY` (extend, shorten, pause, fg, confirm; prośba przerywająca) innego komputera po nim,
+  nie cofniętym ani odrzuconym w foldzie, gdy fakty wszystkich zdarzeń bez końca dają blok zatrzymany albo zero późniejsze – `revalidate`
   (nie `takenBack`), póki `regenPlanUndoable`. Regeneracja nie zaczyna się jeszcze raz (`restart` tylko dla `waits`). „Cofnij” – `regenPlanUndoable`
   (odmowa `REGEN_PLAN_GONE` po przebiegu innego bloku z przodu, prośbie, „Odcinam się” od końca); `autoText` „Skończono: <nazwa>”; linia paska –
   spóźnienie od `t` zdarzenia (`widget.ts` `regenPlanView`). `RULES_VERSION` 26 (z K1, T3295). Przełącznik `REGEN_AUTO_END` i `REGEN_LIVE_MS`

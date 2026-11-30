@@ -26,7 +26,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 /** The bar of computer „pca” over the data folder, with a wall clock the test sets (the monotonic one goes with it). */
-async function make(o: { from?: number; fs?: (clock: { now: number }) => DataFs } = {}) {
+async function make(o: { from?: number; fs?: (clock: { now: number }) => DataFs; idle?: { s: number } } = {}) {
   const clock = {
     wall: o.from ?? placeLogical(DAY, 10 * 60),
     mono: 0,
@@ -38,7 +38,8 @@ async function make(o: { from?: number; fs?: (clock: { now: number }) => DataFs 
       this.wall = v
     }
   }
-  const folder = await DataFolder.open({ fs: o.fs ? o.fs(clock) : nodeFs, dataDir, stateDir: join(root, 'state'), computer: 'pca', computerName: 'PC A', appVersion: '0.4.0', clock: { wall: () => clock.now, mono: () => clock.mono }, holidays: marketDay, oneDriveRunning: () => true })
+  const idle = o.idle ?? { s: 0 }
+  const folder = await DataFolder.open({ idleSeconds: () => idle.s, fs: o.fs ? o.fs(clock) : nodeFs, dataDir, stateDir: join(root, 'state'), computer: 'pca', computerName: 'PC A', appVersion: '0.4.0', clock: { wall: () => clock.now, mono: () => clock.mono }, holidays: marketDay, oneDriveRunning: () => true })
   const w = new WidgetEngine({
     folder: () => folder,
     timer: async (c) => {
@@ -63,7 +64,7 @@ async function make(o: { from?: number; fs?: (clock: { now: number }) => DataFs 
     batterySaver: () => false,
     backup: () => null
   })
-  return { folder, clock, w, at: (min: number) => (clock.now = placeLogical(DAY, min)) }
+  return { folder, clock, w, idle, at: (min: number) => (clock.now = placeLogical(DAY, min)) }
 }
 
 describe('„Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji przy komputerze (D667)', () => {
@@ -238,5 +239,60 @@ describe('„Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji 
     ;(folder as unknown as { dayAhead: boolean }).dayAhead = false
     await w.refresh()
     expect(w.current().question?.text ?? null).toBeNull()
+  })
+
+  describe('„przy komputerze” – wejście systemowe w chwili zapisu (review r2, T3290)', () => {
+    const ends = async (folder: DataFolder) => (await folder.readDay(DAY)).events.filter((e) => e.k === 'block.end' && (e as { autoRule?: string }).autoRule === 'regenPlan').length
+
+    it('ostatnie wejście 4 min przed zerem: koniec', async () => {
+      regenDay()
+      const { folder, at, clock, idle } = await make({ from: placeLogical(DAY, 14 * 60) })
+      await folder.timerClick({ a: 'start', block: 'r' })
+      at(14 * 60 + 30)
+      clock.now += 1_000
+      idle.s = 4 * 60 + 1
+      await folder.check()
+      expect(await ends(folder)).toBe(1)
+    })
+
+    it('bez wejścia od 6 min (log bez luk): nic – pasek pyta „Dalej?”', async () => {
+      regenDay()
+      const { folder, w, at, clock, idle } = await make({ from: placeLogical(DAY, 14 * 60) })
+      await folder.timerClick({ a: 'start', block: 'r' })
+      at(14 * 60 + 30)
+      clock.now += 1_000
+      idle.s = 6 * 60 + 1
+      await folder.check()
+      expect(await ends(folder)).toBe(0)
+      clock.now += 4_000
+      await w.refresh()
+      expect(w.current().question?.text ?? null).toBe('Dalej?')
+    })
+
+    it('aplikacja uruchomiona 14:20 przy systemie bez wejścia od 14:10 (idle 20 min o zerze): nic', async () => {
+      regenDay()
+      const first = await make({ from: placeLogical(DAY, 14 * 60) })
+      await first.folder.timerClick({ a: 'start', block: 'r' })
+      const idle = { s: 0 }
+      const { folder, at, clock } = await make({ from: placeLogical(DAY, 14 * 60 + 20), idle })
+      at(14 * 60 + 30)
+      clock.now += 1_000
+      idle.s = 20 * 60 + 1
+      await folder.check()
+      expect(await ends(folder)).toBe(0)
+    })
+
+    it('wybudzony klawiszem 14:29 (uśpiony od 14:10) i praca: koniec o 14:30', async () => {
+      regenDay()
+      const { folder, at, clock, idle } = await make({ from: placeLogical(DAY, 14 * 60) })
+      await folder.timerClick({ a: 'start', block: 'r' })
+      at(14 * 60 + 29)
+      folder.unsettle('wake', placeLogical(DAY, 14 * 60 + 10))
+      at(14 * 60 + 30)
+      clock.now += 1_000
+      idle.s = 2
+      await folder.check()
+      expect(await ends(folder)).toBe(1)
+    })
   })
 })
