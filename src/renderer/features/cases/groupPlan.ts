@@ -9,7 +9,7 @@ import { paths } from '@shared/data/paths'
 import { dayPlan } from '@shared/engine/createDay'
 import { caseBlock, type CaseItem } from '@shared/engine/cases'
 import { groupBlockMinutes, planSkip } from '@shared/engine/casesGroup'
-import { withoutAnchored } from '@shared/engine/gapSlots'
+import { filePlanOf, runsOf, withoutAnchored } from '@shared/engine/anchorCascade'
 import { computeDay, type DayContext, type DayState } from '@shared/engine/day'
 import { computeEnergy, shownOf } from '@shared/engine/energy'
 import { lowestEnergy } from '@shared/engine/energyOrder'
@@ -46,7 +46,9 @@ export function planningOfGroup(
 ): { blocks: PlanBlock[]; pushed: CasePushed[]; taken: Array<{ id: string; caseId: string }>; changes: Array<{ caseId: string; change: Pick<DayChange, 'block' | 'takes'> }>; after: PlanBlock[] } {
   // The rule of the write (`ownBlocksOf`): a day gone by keeps the old blocks (T3079); a copy has none of before.
   const own = copy ? new Set<string>() : ownBlocksOf(model, rs, today)
-  const without = own.size ? { ...model.ctx, plan: withoutAnchored(model.ctx.plan, own) } : null
+  // T3140: a begun block anchored to an old one stays with its own start (the rule of the write, `casePlan`).
+  const runs = runsOf(model.state, model.dayFile)
+  const without = own.size ? { ...model.ctx, plan: withoutAnchored(model.ctx.plan, own, runs, filePlanOf(model.ctx)) } : null
   let day: { ctx: DayContext; state: DayState } = without ? { ctx: without, state: computeDay(without) } : model
   const pushes = model.date >= today
   const starts = new Map<string, number>()
@@ -74,7 +76,7 @@ export function planningOfGroup(
       changes.push({ caseId: r.id, change: { block, takes: t.buffer } })
     }
     const gone = new Set(taken.map((t) => t.id))
-    const plan = withoutAnchored(changedPlan(day.ctx.plan, change), gone).map((b) => (starts.has(b.id) ? { ...b, startMin: starts.get(b.id)! } : b))
+    const plan = withoutAnchored(changedPlan(day.ctx.plan, change), gone, runs, filePlanOf(model.ctx)).map((b) => (starts.has(b.id) ? { ...b, startMin: starts.get(b.id)! } : b))
     const ctx = { ...day.ctx, plan }
     day = { ctx, state: computeDay(ctx) }
     blocks.push(block)

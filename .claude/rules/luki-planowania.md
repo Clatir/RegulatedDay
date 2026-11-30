@@ -2,6 +2,7 @@
 paths:
   - "src/shared/engine/gapFill.ts"
   - "src/shared/engine/gapSlots.ts"
+  - "src/shared/engine/anchorCascade.ts"
   - "src/renderer/features/cases/gapSlots.ts"
   - "src/renderer/features/cases/GapSlotButtons.tsx"
   - "src/renderer/features/cases/planPreview.ts"
@@ -53,8 +54,14 @@ paths:
   albo „teraz” przed pobudką (dni przyszłe liczone są z `now` = 04:00).
 - Napis „Brak wolnych miejsc w 7 dniach” tylko, gdy wszystkie dni przeczytane (`unread` 0) – inaczej nic.
 - Energia wyłączona albo nieznana (`trialLowest` null) – `drop` 0, kolejność po godzinie; testy web wyłączają moduł energii.
+- Kaskada kotwic przy zdjęciu starego bloku sprawy (T3140): jedna reguła `shared/engine/anchorCascade.ts` (`anchoredOut`, `withoutAnchored`) dla
+  zapisu (`withoutOld` w `casePlan`, `morningPlan`), podglądu (`planningOf`, `planningOfGroup`) i D659 (`withoutBlocks`): zaczęty („zaczęty” = `startedAt`) blok „po:” zostaje z własnym startem
+  (`keptStart`: łańcuch kotwic w planie dnia bez buforów – `filePlanOf(ctx)` = `basePlan ?? plan` w oknie, `planOf` = `dayPlan(migawka, plik)` w zapisie
+  (`push.planOf`, „Rozłóż w luki” – `CaseFit.planOf` z `gapFit`, plan poranny – migawka „Dziś”); bez `planOf` (dzień starego bloku ≠ dzień osi) –
+  łańcuch na blokach pliku; potem start z logu – `caseDays.started`/`runsOf`, potem `PLAN_MAX`; zawsze `PLAN_MIN…PLAN_MAX`). Nie zostają: bufor
+  dekompresji (`isBuffer`) ani blok spoza pliku (`BlockRuns.inFile`; okno – `runsOf(state, dayFile)`) – w zapisie i w podglądzie tak samo.
 - Podgląd osi nigdy nie liczy rozsuwania sam – tylko z `after`; nowa reguła zapisu idzie przez `planningOf` / `planningOfGroup`, inaczej oś skłamie.
-  `after` = plik po zapisie: kaskada kotwic `withoutAnchored` (`shared/engine/gapSlots.ts`, ta sama co `withoutBlocks`), nowe bloki grupy
+  `after` = plik po zapisie: kaskada kotwic `withoutAnchored` (`shared/engine/anchorCascade.ts`, ta sama co `withoutBlocks`), nowe bloki grupy
   na swoich startach (`addChange(…, placed)`); „przesunie N” = `Planned.pushed` (jak „Przesunięto N”); klik pod przesuniętym/cieniem –
   `coveredAt`; odczyt nieudany – `useDayCount`/`useDayRead` (model jak `useDay` – kopia z pamięci w trakcie odczytu; `failed` = ostatni odczyt
   tego dnia od jego wzięcia zawiódł: komunikat, przyciski wyłączone z powodem, bez propozycji, `asked` czyszczone; `useDay`/`useDayData` bez

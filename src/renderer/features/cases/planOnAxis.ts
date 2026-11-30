@@ -7,7 +7,7 @@
 import { paths } from '@shared/data/paths'
 import { caseBlock } from '@shared/engine/cases'
 import { dayPlan } from '@shared/engine/createDay'
-import { withoutAnchored } from '@shared/engine/gapSlots'
+import { filePlanOf, runsOf, withoutAnchored } from '@shared/engine/anchorCascade'
 import { computeDay } from '@shared/engine/day'
 import { logicalClock } from '@shared/format'
 import type { PlanBlock } from '@shared/model/plan'
@@ -24,7 +24,8 @@ import { ownBlocksOf } from './gapSlots'
 /**
  * What puts a sprawa on the axis: the block it would make (for the preview and the push) and the pushed blocks – counted
  * on the day without the sprawa's own block of before, which the drop takes out (T761): it is neither pushed nor pushes; the blocks
- * anchored to it leave with it, as the day's plan drops them once its file has it no more (`withoutAnchored`, T3070).
+ * anchored to it leave with it, as the day's plan drops them once its file has it no more (`withoutAnchored`, T3070) – a begun one stays,
+ * with its own start (T3140).
  * `after` – the day's plan as the write leaves it (the new block, the pushed ones at their new starts, without the old block, the
  * buffer it takes and what is anchored to them): the axis under the fields of „Zaplanuj…” draws it (D658, T3060) – one count for the
  * preview and the write.
@@ -34,13 +35,15 @@ export function planningOf(model: DayModel, today: string, r: RequestRecord, sta
   // The rule of the write (`casePlan`, `ownBlocksOf`): the window counts the push as the edit will leave the day (T764) – a day gone by
   // keeps the old block (T3079).
   const own = ownBlocksOf(model, [r], today)
-  const ctx = own.size ? { ...model.ctx, plan: withoutAnchored(model.ctx.plan, own) } : model.ctx
+  // T3140: a begun block anchored to the old one stays with its own start (the rule of the write, `casePlan`).
+  const runs = runsOf(model.state, model.dayFile)
+  const ctx = own.size ? { ...model.ctx, plan: withoutAnchored(model.ctx.plan, own, runs, filePlanOf(model.ctx)) } : model.ctx
   const day = own.size ? { ctx, state: computeDay(ctx) } : model
   // D367: a day to come pushes the flexible blocks after the new one apart (a day gone is history).
   const change = addChange(day, block, model.date >= today)
   // D582: the buffer of decompression it is laid on – taken in the same edit (`CasePush.taken`).
   const taken = change.takes ? [{ id: change.takes.id, caseId: r.id }] : []
-  return { block, pushed: pushedStarts(day.ctx.plan, change), taken, change, after: withoutAnchored(planAfter(day.ctx.plan, change), new Set(taken.map((t) => t.id))) }
+  return { block, pushed: pushedStarts(day.ctx.plan, change), taken, change, after: withoutAnchored(planAfter(day.ctx.plan, change), new Set(taken.map((t) => t.id)), runs, filePlanOf(model.ctx)) }
 }
 
 /** What the toast says after the sprawa was put on the axis. */
