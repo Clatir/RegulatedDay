@@ -1,39 +1,47 @@
 /**
- * „Przesuń resztę dnia o…” (N17, D584, T2465–T2475, T2490–T2494): from the earliest of the selected blocks of a day the flexible blocks after it
- * (`restOf` – the blocks the push apart moves, D367, past fixed blocks too) shift by ±N minutes on the day's file, as one change. Later (T2465):
- * every one N later than the axis shows it (`shiftPatches`); the first of them stands where the forecast then puts it (one that would hit a fixed
- * block jumps behind it), the others are the push apart's blocks after it (`pushApart` with `only` – the rest: written where the forecast then
- * shows them, a 25-hour day's doubled hour as there); past the day's last start the rest is laid back from 03:59 a minute apart, in its order
- * (T2492). Earlier (T2466): the chain of „Przesuń resztę wcześniej” through the whole rest of the day (`earlierRest` – never before now, 04:00
- * nor a block that stays before it). Fixed, protected, waiting, begun, session, lecture and background blocks stay; anchored ones and the
- * buffers of decompression (N7, T2475) follow their anchor and are never written; a group of parallel blocks goes whole. With the settings'
- * changes (`changes`) the buffers are laid again on the file after the change (`replanned`, T2493): a block a buffer that grew or appeared now
- * pushes is written where the day will show it, and counted (D583). Pure: what the window writes and says (`groupActions.ts`).
+ * „Przesuń resztę dnia o…” (N17, D584, D672, D677, D684, T2465–T2475, T2490–T2494): from the earliest of the selected blocks of a day the flexible blocks
+ * after it (`restOf` – the blocks the push apart moves, D367, past fixed blocks too, and those without an hour of their own) shift by ±N minutes
+ * on the day's file, as one change – rigid both ways (D672 later, D677 earlier; replacing D584's way): every one exactly N from where the axis
+ * shows it (`shiftPatches` from `axisStart` – today the forecast's place, a day to come its plan, a 25-hour day's doubled hour as there), so the
+ * breaks between them stay; one without an hour of its own („po bloku”) gets one there (its anchor dropped); nothing else moves – a fixed,
+ * protected or begun block stays and one of the rest may lie on it, or on a block before the rest (said on a fixed or a protected one only,
+ * D72, D684) – the day's forecast lays it as for any plan (today one on a fixed block behind it, D683). Later: past the day's last start the rest is laid back from 03:59 a minute apart, in its order (T2492). Earlier: never before
+ * now (today) nor 04:00 – a block that would be stands there and the next ones that would be follow it one after another, in their order; never
+ * later than its plan (such a block keeps its place, its anchor too). Waiting, session, lecture and background blocks stay; the buffers of
+ * decompression (N7, T2475) follow their block and are never written; a group of parallel blocks goes whole. With the settings' changes
+ * (`changes`) the buffers are laid again on the file after the change (`replanned`, T2493): a block a buffer that grew or appeared now pushes is
+ * written where the day will show it, and counted (D583). Pure: what the window writes and says (`groupActions.ts`).
  *
- * What is said beside (D72 – a warning, the change is written, T2470): the first of – blocks past the day's end, work past the maximum, work past
- * the approved boundary, the rest past the bedtime – that the shift made worse (later only; earlier – never).
+ * What is said beside (D72 – a warning, the change is written, T2470, D678, D684): the first of – blocks past the day's end (later), blocks of the
+ * rest on a fixed block, on a protected one (both ways), work past the maximum, work past the approved boundary, the rest past the bedtime (later)
+ * – that the shift made worse.
  */
 import { dayRaw, type Raw } from '../data/dayEdits'
-import { countLabel, logicalClock } from '../format'
-import { dayFileFrom, PLAN_MAX, type PlanBlock } from '../model/plan'
+import { countLabel, logicalClock, plural } from '../format'
+import { dayFileFrom, PLAN_MAX, PLAN_MIN, type PlanBlock } from '../model/plan'
 import { setsDecompress, type SettingsChange } from '../model/settings'
 import { logicalMinuteOf } from '../time/day'
-import { blockInfos, type BlockInfo } from './blocks'
+import { plannedSpan, type BlockInfo } from './blocks'
 import { replanned } from './context'
 import { dayPlan } from './createDay'
-import { computeDay, routineCostsIn, settingsAtMinute, shownForecaster, type DayState } from './day'
+import { computeDay, type DayState } from './day'
 import { isBuffer } from './decompress'
-import { earlierRest } from './gaps'
 import { atOf } from './grid'
-import { axisStartsOf, patchedDay, patchedPlan, restOf, shiftPatches, withPushedStarts, type DayChanged, type GroupDay } from './groupEdit'
+import { axisStartsOf, patchedDay, patchedPlan, restOf, shiftPatches, type DayChanged, type GroupDay } from './groupEdit'
 import type { Placed } from './forecast'
 import { groupOf, groupRootOf, plannedStart, type BlockPatch } from './parallel'
-import { ownMinuteIdx, pushApart } from './pushApart'
+import { ownMinuteIdx } from './pushApart'
 
-/** What a shift of the rest of the day pushed past a limit (logical minutes): the first that applies of the four, in this order. */
+/** What a block of the rest lying on another is said for (D678, D684), in the order said: a fixed block, a protected one. */
+export type RestOnto = 'fixed' | 'protected'
+const ONTO: readonly RestOnto[] = ['fixed', 'protected']
+
+/** What a shift of the rest of the day pushed past a limit (logical minutes): the first that applies, in this order. */
 export type RestOver =
   /** Blocks of the rest that end after 04:00 of the next morning. */
   | { kind: 'dayEnd'; n: number }
+  /** Blocks of the rest whose place in the plan lies on a block of the kind in the foreground, where the axis showed it (`atMins` – those blocks' starts, in order). */
+  | { kind: RestOnto; n: number; atMins: number[] }
   /** The forecast end of work after the day type's maximum. */
   | { kind: 'max'; atMin: number }
   /** The forecast end of work (`endMin`) after the approved boundary (today). */
@@ -56,77 +64,96 @@ export function shiftedRestDay(day: GroupDay, raw: Raw | null, ids: readonly str
   const { ctx } = day
   const date = ctx.date
   const rest = restOf(day, ids, today)
-  if (!rest.take.length || rest.atIdx == null || minutes === 0) return { raw: dayRaw(raw, date), plan: [...ctx.plan], pushed: [], moved: [], over: null }
-  const done = minutes > 0 ? later(day, raw, rest.take, minutes, today, onUnsettled) : earlier(day, raw, rest.take, -minutes, onUnsettled)
+  const take = rest.take
+  if (!take.length || rest.atIdx == null || minutes === 0) return { raw: dayRaw(raw, date), plan: [...ctx.plan], pushed: [], moved: [], over: null }
+  const done = shifted(day, raw, take, minutes, today, onUnsettled)
   const laid = withBuffersLaid(day, done, changes)
   const was = new Map(ctx.plan.map((b) => [b.id, b]))
   const now = new Map(laid.plan.map((b) => [b.id, b]))
-  const moved = [...rest.take, ...laid.extra.filter((id) => !rest.take.includes(id))].filter((id) => {
+  // Moved: a new start, or an hour of its own where it followed another (D672 – written even where its start stays).
+  const moved = [...take, ...laid.extra.filter((id) => !take.includes(id))].filter((id) => {
     const a = was.get(id)
     const b = now.get(id)
-    return a != null && b != null && plannedStart(a, was) !== plannedStart(b, now)
+    return a != null && b != null && (plannedStart(a, was) !== plannedStart(b, now) || a.anchor !== b.anchor)
   })
   // Nothing moved (all at the day's last start, all at their floor): the file as it is – no entry for a block of a template, no group left (T2492).
   if (!moved.length) return { raw: dayRaw(raw, date), plan: [...ctx.plan], pushed: [], moved: [], over: null }
-  return { raw: laid.raw, plan: laid.plan, pushed: done.pushed, moved, over: minutes > 0 ? overOf(day, laid.plan, rest.take) : null }
+  return { raw: laid.raw, plan: laid.plan, pushed: done.pushed, moved, over: overOf(day, laid.plan, take, minutes > 0) }
 }
 
-/** Later (T2465): N later each, the first where the forecast then shows it, the push apart for the others (written where they are shown). */
-function later(day: GroupDay, raw: Raw | null, take: readonly string[], minutes: number, today: string, onUnsettled?: () => void): DayChanged {
+/**
+ * Rigid (D672, D677): every block of the rest exactly N from where the axis shows it (`axisStart` – the breaks between them stay), one without an
+ * hour of its own with one there (its anchor dropped); nothing else moves – no push apart, the day's forecast lays the plan. Later: past the
+ * day's last start (03:59, T2492) the tail is laid back in the rest's order. Earlier: never before now (today) nor 04:00 – a group of the rest
+ * that would be stands there, the next ones that would be one after another behind it (its length), in their order; never later than its
+ * plan (it keeps its place).
+ */
+function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minutes: number, today: string, onUnsettled?: () => void): DayChanged {
   const { ctx, state } = day
   const date = ctx.date
   const g = state.grid
-  const starts = axisStartsOf(day, take, today)
-  let patches = shiftPatches(ctx.plan, take, minutes, (id) => starts.get(id) ?? null)
-  let plan = patchedPlan(ctx.plan, patches)
-  // The first of the rest in the foreground (a group's first block): it holds where the forecast shows it once shifted – a fixed block on its
-  // new place makes it jump behind (the blocks after it are later in the forecast's order: they do not move it).
-  const map = new Map(plan.map((b) => [b.id, b]))
-  const lead = take.find((id) => groupRootOf(map, id) == null)
-  if (lead == null) return { ...withPushedStarts(patchedDay(raw, date, ctx.plan, patches), date, plan, []), pushed: [] }
-  const typeAt = (k: number) => settingsAtMinute(ctx.snapshot, state.facts, k).dayType
-  const shownOf = (p: readonly PlanBlock[]) => new Map(shownForecaster(ctx, state)(blockInfos(g, p, state.facts, ctx.snapshot.settings, routineCostsIn(ctx), typeAt)).map((x) => [x.block.id, x]))
   const lm = (idx: number) => logicalMinuteOf(g.date, atOf(g, idx))
-  const shown = shownOf(plan).get(lead)
-  if (shown) {
-    const at = lm(ownMinuteIdx(g, shown.from))
-    if (at !== map.get(lead)!.startMin) {
-      patches = [...patches, { id: lead, patch: { startMin: at } }]
-      plan = patchedPlan(ctx.plan, patches)
+  const starts = axisStartsOf(day, take, today)
+  const was = new Map(ctx.plan.map((b) => [b.id, b]))
+  // The first block of each group of the rest, in its order: where the group goes (`shiftPatches` moves the others with it).
+  const roots: string[] = []
+  for (const id of take) {
+    const r = groupOf(ctx.plan, id)[0]
+    if (r != null && !roots.includes(r)) roots.push(r)
+  }
+  const target = new Map<string, number>()
+  const floor = date === today ? Math.max(PLAN_MIN, lm(ownMinuteIdx(g, state.now))) : PLAN_MIN
+  let edge = floor
+  for (const r of roots) {
+    const at = starts.get(r)
+    if (at == null) continue
+    // Never past 03:59 (a later start is no start of the day: the block would leave the file) – a later shift's tail is laid back below.
+    let t = Math.min(at + minutes, PLAN_MAX)
+    if (minutes > 0) {
+      target.set(r, t)
+      continue
     }
+    const clamped = t < edge
+    if (clamped) t = edge
+    const length = Math.max(...take.filter((id) => groupOf(ctx.plan, id)[0] === r).map((id) => was.get(id)?.durationMin ?? 0))
+    const b = was.get(r)
+    const planned = b ? plannedStart(b, was) : null
+    // Never later than its plan: it keeps its place (and its anchor) – stood at the floor, it holds the next ones behind it as well.
+    if (planned != null && t >= planned) {
+      edge = clamped ? Math.max(edge, at + length) : floor
+      continue
+    }
+    target.set(r, t)
+    edge = clamped ? t + length : floor
   }
-  // The blocks after it are the rest itself (its own rule of „after”, `restOf`), not those shown from its place.
-  const pushed = pushApart(ctx, state, plan, lead, { only: new Set(take), onUnsettled })
-  let done = withPushedStarts(patchedDay(raw, date, ctx.plan, patches), date, plan, pushed)
-  const heads = take.filter((id) => groupRootOf(new Map(done.plan.map((b) => [b.id, b])), id) == null)
-  const apply = (fix: readonly BlockPatch[]) => {
-    if (fix.length) done = { raw: patchedDay(done.raw, date, done.plan, fix), plan: patchedPlan(done.plan, fix) }
-  }
-  // Written = shown (D367, T2465): a block of the rest the forecast puts later than its new plan – one that stood later than its plan already,
-  // more than N (on a fixed block in the plan of a day to come) – is written where it is shown, as the push writes the others.
-  const synced = shownOf(done.plan)
+  const patches = shiftPatches(ctx.plan, take, 0, (id) => target.get(id) ?? null).map(({ id, patch }): BlockPatch => {
+    const b = was.get(id)
+    if (patch.startMin == null || !b) return { id, patch }
+    // A block that followed another (D672, D677): an hour of its own – unless it stands beside a group's first block.
+    const beside = 'alongside' in patch ? patch.alongside : b.alongside
+    return b.anchor != null && !('anchor' in patch) && beside == null ? { id, patch: { ...patch, anchor: null } } : { id, patch }
+  })
+  let done = { raw: patchedDay(raw, date, ctx.plan, patches), plan: patchedPlan(ctx.plan, patches) }
+  if (minutes < 0) return { ...done, pushed: [] }
   const startOf = (id: string) => {
     const m = new Map(done.plan.map((b) => [b.id, b]))
     const b = m.get(id)
     return b ? plannedStart(b, m) : null
   }
-  apply(
-    heads.flatMap((id): BlockPatch[] => {
-      const p = synced.get(id)
-      const s = startOf(id)
-      const at = p ? lm(ownMinuteIdx(g, p.from)) : null
-      return at != null && s != null && at > s ? [{ id, patch: { startMin: at } }] : []
-    })
-  )
-  // Past the day's last start (03:59, T2492) the plan holds no later one: the blocks the push laid there are laid again in the rest's order (they
-  // meet in the plan; the day shows them one after another past 04:00, said as „za końcem doby”) – never past 03:59.
-  apply(laidBack(day, shownOf(done.plan), heads, startOf, lm, onUnsettled))
-  return { ...done, pushed }
+  const heads = take.filter((id) => groupRootOf(new Map(done.plan.map((b) => [b.id, b])), id) == null)
+  // Past the day's last start (03:59, T2492) the plan holds no later one: the blocks there are laid again in the rest's order (they meet in the
+  // plan; the day shows them one after another past 04:00, said as „za końcem doby”) – never past 03:59.
+  if (heads.some((id) => (startOf(id) ?? Number.NEGATIVE_INFINITY) >= PLAN_MAX)) {
+    const shown = new Map(computeDay({ ...ctx, plan: done.plan }).forecast.map((p) => [p.block.id, p]))
+    const fix = laidBack(day, shown, heads, startOf, lm, onUnsettled)
+    if (fix.length) done = { raw: patchedDay(done.raw, date, done.plan, fix), plan: patchedPlan(done.plan, fix) }
+  }
+  return { ...done, pushed: [] }
 }
 
 /**
- * The tail of the rest at the day's last start (T2492): the heads from the first one (in the rest's order) the push laid at 03:59 (`PLAN_MAX`) or,
- * by its own pass at the day's end, before where it started – the others stay as the forecast shows them. They get the latest starts that keep their order one minute apart, above the floor: the head
+ * The tail of the rest at the day's last start (T2492): the heads from the first one (in the rest's order) the shift put at 03:59 (`PLAN_MAX`) or
+ * past it – the others stay. They get the latest starts that keep their order one minute apart, above the floor: the head
  * before them, every block shown before them that stays (fixed, protected – by its plan; begun or running – by where it runs; one anchored to
  * or beside a head before the tail, its buffer too – by its key, its anchor's start and length as `plannedKey`) and, today, now; never past 03:59
  * (a later start is no start of the day: the block would leave the file) and never earlier than it started before the change (a later shift).
@@ -138,11 +165,8 @@ function laidBack(day: GroupDay, shown: ReadonlyMap<string, Placed>, heads: read
     const b = wasPlan.get(id)
     return b ? plannedStart(b, wasPlan) : null
   }
-  // From the first head the push laid at 03:59 – or laid back by its own pass at the day's end before where it started (a later shift).
-  const at = heads.findIndex((id) => {
-    const s = startOf(id) ?? Number.NEGATIVE_INFINITY
-    return s >= PLAN_MAX || s < (wasOf(id) ?? Number.NEGATIVE_INFINITY)
-  })
+  // From the first head the shift put at 03:59 (its start past it is no start of the day).
+  const at = heads.findIndex((id) => (startOf(id) ?? Number.NEGATIVE_INFINITY) >= PLAN_MAX)
   if (at < 0) return []
   const tail = heads.slice(at)
   const isHead = new Set(heads)
@@ -222,26 +246,11 @@ function withBuffersLaid(day: GroupDay, done: DayChanged, changes?: readonly Set
 }
 
 /**
- * Earlier (T2466): the chain through the rest of the day – nothing but the blocks it writes changes. A group of parallel blocks whose first
- * block moves goes as „Przesuń o” moves it (`shiftPatches`, T2468): the blocks of the rest beside it with it, one that stays (begun, parked,
- * cancelled) out of the group at the old hour.
+ * What the shift pushed past (T2470): counted on the day after it against the day before it – only what it made worse. A block lying on a fixed
+ * or a protected one (D672, D677, D678, D684) both ways, the limits of the day (the day's end, the maximum, the approved boundary, the bedtime)
+ * only later.
  */
-function earlier(day: GroupDay, raw: Raw | null, take: readonly string[], minutes: number, onUnsettled?: () => void): DayChanged {
-  const { ctx } = day
-  const pushed = earlierRest(ctx, day.state, take, minutes, { onUnsettled })
-  const plan = new Map(ctx.plan.map((b) => [b.id, b]))
-  const patches = pushed.flatMap((p) => {
-    const b = plan.get(p.id)
-    const was = b ? plannedStart(b, plan) : null
-    if (was == null) return []
-    const members = groupOf(ctx.plan, p.id).filter((id) => id === p.id || take.includes(id))
-    return shiftPatches(ctx.plan, members, p.startMin - was)
-  })
-  return { raw: patchedDay(raw, ctx.date, ctx.plan, patches), plan: patchedPlan(ctx.plan, patches), pushed }
-}
-
-/** What the later shift pushed past (T2470): counted on the day after it against the day before it – only what it made worse. */
-function overOf(day: GroupDay, plan: readonly PlanBlock[], take: readonly string[]): RestOver | null {
+function overOf(day: GroupDay, plan: readonly PlanBlock[], take: readonly string[], later: boolean): RestOver | null {
   const before = day.state
   const after = computeDay({ ...day.ctx, plan: [...plan] })
   const g = after.grid
@@ -250,7 +259,16 @@ function overOf(day: GroupDay, plan: readonly PlanBlock[], take: readonly string
   const ofRest = (s: DayState) => s.forecast.filter((p) => ids.has(p.block.id) && !p.bg)
   const pastDay = (s: DayState) => ofRest(s).filter((p) => p.to > g.length).length
   const n = pastDay(after)
-  if (n > pastDay(before)) return { kind: 'dayEnd', n }
+  if (later && n > pastDay(before)) return { kind: 'dayEnd', n }
+  // On a block that stays – more blocks of the rest lie on one of the kind in the plan than before.
+  const stays = staysOf(before, ids)
+  const was = ontoOf(before, ids, stays)
+  const now = ontoOf(after, ids, stays)
+  for (const kind of ONTO) {
+    const hit = now.get(kind)!
+    if (hit.n > was.get(kind)!.n) return { kind, n: hit.n, atMins: hit.at.map(lm) }
+  }
+  if (!later) return null
   const end = after.forecastWorkEnd
   const worse = end != null && (before.forecastWorkEnd == null || end > before.forecastWorkEnd)
   if (worse && end > after.boundary.max) return { kind: 'max', atMin: lm(after.boundary.max) }
@@ -262,11 +280,59 @@ function overOf(day: GroupDay, plan: readonly PlanBlock[], take: readonly string
   return null
 }
 
-/** The words of what a shift of the rest pushed past (D72): „praca kończy się po maksimum (19:00)”. */
+/** A fixed or protected block in the foreground a block of the rest may lie on (D678): its kind, where the axis showed it, the start said. */
+interface Stay {
+  kind: RestOnto
+  from: number
+  to: number
+  at: number
+}
+
+/**
+ * The fixed and protected blocks in the foreground of the day before the shift (not of the rest `ids`, still on the axis), each where the axis
+ * showed it; the start said – its plan's, a begun one's where it began.
+ */
+function staysOf(s: DayState, ids: ReadonlySet<string>): Stay[] {
+  const out: Stay[] = []
+  for (const p of s.forecast) {
+    const b = p.block
+    if (p.bg || b.bg || ids.has(b.id)) continue
+    const kind: RestOnto | null = b.fixed ? 'fixed' : b.protectedLife || b.rules.protected ? 'protected' : null
+    if (kind) out.push({ kind, from: p.from, to: p.to, at: s.facts.blocks.get(b.id)?.startedAt ?? b.start ?? p.from })
+  }
+  return out
+}
+
+/** The blocks of the rest `ids` whose place in the plan (`plannedSpan`) meets a block that stays, by its kind (`n`), and those blocks' starts (`at`). */
+function ontoOf(s: DayState, ids: ReadonlySet<string>, stays: readonly Stay[]): Map<RestOnto, { n: number; at: number[] }> {
+  const byId = new Map(s.blocks.map((b) => [b.id, b]))
+  const out = new Map(ONTO.map((k) => [k, { n: 0, at: new Set<number>() }]))
+  for (const b of s.blocks) {
+    if (!ids.has(b.id) || b.bg) continue
+    const span = plannedSpan(b, byId)
+    if (!span) continue
+    for (const kind of ONTO) {
+      const on = stays.filter((x) => x.kind === kind && span.start < x.to && span.end > x.from)
+      if (!on.length) continue
+      const o = out.get(kind)!
+      o.n++
+      for (const x of on) o.at.add(x.at)
+    }
+  }
+  return new Map([...out].map(([k, o]) => [k, { n: o.n, at: [...o.at].sort((x, y) => x - y) }]))
+}
+
+/** What a block of the rest lies on (D678): one of them, several. */
+const ONTO_WORDS: Record<RestOnto, readonly [string, string]> = { fixed: ['stały', 'stałe'], protected: ['chroniony', 'chronione'] }
+
+/** The words of what a shift of the rest pushed past (D72): „praca kończy się po maksimum (19:00)”, „1 blok nakłada się na stały (12:30)”. */
 export function restOverText(o: RestOver): string {
   switch (o.kind) {
     case 'dayEnd':
       return `${countLabel(o.n, 'blok', 'bloki', 'bloków')} za końcem doby (04:00)`
+    case 'fixed':
+    case 'protected':
+      return `${countLabel(o.n, 'blok', 'bloki', 'bloków')} ${plural(o.n, 'nakłada', 'nakładają', 'nakłada')} się na ${ONTO_WORDS[o.kind][o.atMins.length > 1 ? 1 : 0]} (${o.atMins.map(logicalClock).join(', ')})`
     case 'max':
       return `praca kończy się po maksimum (${logicalClock(o.atMin)})`
     case 'boundary':
@@ -276,5 +342,5 @@ export function restOverText(o: RestOver): string {
   }
 }
 
-/** One day's words, or – several days with a warning – „za granicą w 2 dniach”. */
-export const restOversText = (overs: readonly RestOver[]): string => (overs.length === 1 ? restOverText(overs[0]!) : `za granicą w ${countLabel(overs.length, 'dniu', 'dniach', 'dniach')}`)
+/** One day's words, or – several days with a warning – „ostrzeżenia w 2 dniach”. */
+export const restOversText = (overs: readonly RestOver[]): string => (overs.length === 1 ? restOverText(overs[0]!) : `ostrzeżenia w ${countLabel(overs.length, 'dniu', 'dniach', 'dniach')}`)

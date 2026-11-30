@@ -296,7 +296,7 @@ export function startPlanned(info: BlockInfo, plan: readonly PlanBlock[] = []): 
 export const ownHourBlock = (b: BlockInfo): boolean => b.anchor == null && b.start != null && draggableKind(b)
 
 /** A block of the plan of a kind the axis drags (D305): not a session, a lecture nor a class of a „zjazd”. */
-const draggableKind = (b: BlockInfo): boolean => b.inPlan && b.origin !== 'session' && b.origin !== 'lecture' && b.origin !== 'zjazd'
+export const draggableKind = (b: BlockInfo): boolean => b.inPlan && b.origin !== 'session' && b.origin !== 'lecture' && b.origin !== 'zjazd'
 
 /**
  * A block of the plan the axis lets you drag to another place (D305; between the days of „Tydzień” and „3 dni” the same –

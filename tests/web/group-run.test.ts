@@ -121,7 +121,7 @@ describe('„Dziś”: menu → zmiana → linia → „Cofnij”', () => {
     expect(starts()).toEqual({ a: lm('10:00'), b: lm('11:00'), c: lm('15:00') })
   })
 
-  it('„Gotowe, gdy” (N17): menu „Przesuń resztę dnia o… → Później o… → 30 min” na pierwszym bloku – 4 elastyczne przesunięte, stały na miejscu; „Cofnij” przywraca plik dnia', async () => {
+  it('„Gotowe, gdy” (N17, D672): menu „Przesuń resztę dnia o… → Później o… → 30 min” na pierwszym bloku – 4 elastyczne o 30 min, stały na miejscu, linia ostrzega o nakładaniu; „Cofnij” przywraca plik dnia', async () => {
     const plan = [flex('a', '09:00', 60), flex('b', '10:00', 75), flex('F', '11:30', 60, { fixed: true }), flex('c', '12:30', 30), flex('d', '14:00', 30)]
     const file = fileOf(SUN2, plan)
     const s = stub({ [SUN2]: file })
@@ -130,9 +130,9 @@ describe('„Dziś”: menu → zmiana → linia → „Cofnij”', () => {
     picked(entry(entries, 'block-menu-rest', 'block-menu-rest-later', 'block-menu-rest-later-30'))
     await run
     const starts = () => Object.fromEntries(blocksOf(s.files[SUN2], SUN2).map((b) => [b.id, b.startMin]))
-    // b would end 11:45 – on F: it jumps behind it; c follows b; d has room at 14:30.
-    expect(starts()).toEqual({ a: lm('09:30'), b: lm('12:30'), F: lm('11:30'), c: lm('13:45'), d: lm('14:30') })
-    expect(line('today')).toBe('Przesunięto 4 bloki')
+    // Each exactly 30 later (D672): b ends 11:45 – on F, which stays; said, written all the same (D72).
+    expect(starts()).toEqual({ a: lm('09:30'), b: lm('10:30'), F: lm('11:30'), c: lm('13:00'), d: lm('14:30') })
+    expect(line('today')).toBe('Przesunięto 4 bloki · 1 blok nakłada się na stały (11:30)')
     await undoGroupLine('today')
     expect(s.files[SUN2]).toEqual(file)
   })
@@ -268,6 +268,13 @@ describe('„Tydzień”: kilka dni jedną zmianą, jedno „Cofnij”', () => {
       'Przesunięto 4 bloki · praca kończy się po maksimum (19:00) · najniższa energia 52 → 44'
     )
     expect(blockLineText({ kind: 'shiftRest', minutes: -15 }, { changed: 1, skipped: [], pushed: 0, seriesOnly: 1, refusedDays: 1 })).toBe('Przesunięto 1 blok · bloki serii – tylko te dni · 1 dzień niezapisany')
+    // D677, D678: „wcześniej” warns too; several days – „ostrzeżenia w 2 dniach”.
+    expect(blockLineText({ kind: 'shiftRest', minutes: -30 }, { changed: 2, skipped: [], pushed: 0, seriesOnly: 0, over: [{ kind: 'protected', n: 1, atMins: [lm('13:00')] }] })).toBe(
+      'Przesunięto 2 bloki · 1 blok nakłada się na chroniony (13:00)'
+    )
+    expect(blockLineText({ kind: 'shiftRest', minutes: 30 }, { changed: 5, skipped: [], pushed: 0, seriesOnly: 0, over: [{ kind: 'fixed', n: 1, atMins: [lm('12:30')] }, { kind: 'max', atMin: lm('19:00') }] })).toBe(
+      'Przesunięto 5 bloków · ostrzeżenia w 2 dniach'
+    )
     expect(nothingText({ skipped: [], same: 0 }, { kind: 'shiftRest', minutes: 15 })).toBe('Bez zmian – nie ma czego przesunąć')
   })
 

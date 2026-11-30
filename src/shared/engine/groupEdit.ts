@@ -25,7 +25,7 @@ import { assumedDrawn, computeEnergy, shownOf, supposedOf, type EnergyOptions, t
 import { lowestEnergy } from './energyOrder'
 import { groupOf, groupRootOf, placePatch, plannedStart, type BlockPatch } from './parallel'
 import { leavesByCancel, moveBetweenDays, moveGroup, moveRoots, stayRuleOf, type StayRule } from './planEdit'
-import { ownMinuteIdx, pushable, pushApart, withBlock, type PushedBlock, type PushHold } from './pushApart'
+import { ownMinuteIdx, pushApart, restMovable, withBlock, type PushedBlock, type PushHold } from './pushApart'
 import { simEvents } from './sim'
 import { ALREADY_OVER, PARK_FIXED, timerAction, type ActionResult, type TimerDraft } from './timer'
 
@@ -266,12 +266,13 @@ function plannedStartOf(plan: ReadonlyMap<string, PlanBlock>, id: string): numbe
 }
 
 /**
- * „Przesuń resztę dnia o…” (N17, D584): where the rest of the day starts (`atMin` – the earliest of the selected blocks on the axis, `axisStart`:
- * a block of any kind, a begun or a fixed one only says where; one begun outside the plan – where the day shows it, else where it began) and the
- * blocks it moves (`take`, in the order of the axis): those the push apart moves (`pushable`, D367 – flexible, of their own hour, in the
- * foreground, not protected nor begun) from there on – today where the forecast shows them, a day to come by their planned starts (its axis is
- * the plan, T2491) – past fixed blocks too, each with the blocks beside it that may move by themselves (a group goes whole; one begun, parked or
- * cancelled beside it stays, T2468). A day gone by – none (its history stays).
+ * „Przesuń resztę dnia o…” (N17, D584, D672, D677): where the rest of the day starts (`atMin` – the earliest of the selected blocks on the axis,
+ * `axisStart`: a block of any kind, a begun or a fixed one only says where; one begun outside the plan – where the day shows it, else where it
+ * began) and the blocks it moves (`take`, in the order of the axis): those the push apart moves (`pushable`, D367 – flexible, of their own hour,
+ * in the foreground, not protected nor begun) and the same without an hour of their own (`restMovable`, D672, D677 – „po bloku”) from there
+ * on – today where the forecast shows them, a day to come by their planned starts (its axis is the plan, T2491) – past fixed blocks too, each
+ * with the blocks beside it that may move by themselves (a group goes whole; one begun, parked or cancelled beside it stays, T2468). A day gone
+ * by – none (its history stays).
  */
 export interface RestPick {
   /** The earliest selected block's `axisStart` (null – none on the axis). */
@@ -318,16 +319,19 @@ function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
     return p == null ? null : idxOfLogical(g, p)
   }
   const heads = day.state.blocks.flatMap((b) => {
-    const k = pushable(b, day.state.facts) ? placeOf(b.id) : null
+    const k = restMovable(b, day.state.facts) ? placeOf(b.id) : null
     return k != null && k >= at ? [{ b, k }] : []
   })
   heads.sort((p, q) => p.k - q.k || (l.placed.get(p.b.id)?.from ?? 0) - (l.placed.get(q.b.id)?.from ?? 0) || (p.b.id < q.b.id ? -1 : 1))
   const take: string[] = []
   const seen = new Set<string>()
   for (const { b } of heads) {
+    const own = b.anchor == null
     for (const id of groupOf(day.ctx.plan, b.id)) {
-      // The blocks beside it go with it – but one begun, parked or cancelled stays where it is (the rule of „Przesuń o” for each).
-      if (seen.has(id) || (id !== b.id && placeWhy(l, id, today) != null)) continue
+      // The blocks beside it go with it – but one begun, parked or cancelled stays where it is (the rule of „Przesuń o” for each); beside a
+      // block without an hour of its own they have none either (D672: they go with it all the same).
+      const why = id === b.id ? null : placeWhy(l, id, today)
+      if (seen.has(id) || (why != null && (own || why !== 'bez godziny'))) continue
       seen.add(id)
       take.push(id)
     }
