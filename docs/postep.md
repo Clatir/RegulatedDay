@@ -75,10 +75,14 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     → „dalej” na 1.40.0. Uwagi na później: tekst odmowy „Odwołaj”/„Zaparkuj” po „Odbył się wg planu” („ten blok już się zaczął”); opcja `only` w `pushApart` bez
     użytkownika; „Zaparkuj” z menu daje linię w oknie, nie w pasku; test `regen-auto-end-off` „jednym ciągiem” nie odróżnia przełącznika (dodać przypadek z
     `regenEndsByPlan` false); ciąg przy komputerze innego bloku niż regeneracja kończy się w chwili wznowienia po czasie (stare, D570).
-17. **Paczka 1.41.0 – „Zaplanuj…” z mini-„Dziś” (D694): w toku od 30.11 (Z1 i Z2 jednym ciągiem).** Druga sesja 30.11 (pierwsza czekała na CI 1.39.0). Makiety
-    (artefakt „Zaplanuj – podgląd dnia”), odpowiedzi: wariant A z menu z B; blok z przodu, sprawa w tle; także obok zaczętego (stoi od teraz, czeka na
-    „Zacznij”); jedna sprawa i grupa, okno ok. 3 h; grupa do limitu obok, reszta po grupie. Plan Z1 (zapis, Opus) → Z2 (ekran, Sonnet) w `docs/plan.md`.
-    Gałąź `claude/1.41-zaplanuj`, drzewo `E:\CC-Projekty\RD-141a` od `claude/1.39.0`; do `main` po 1.39.0 i 1.40.0 (przenieść gałąź, sprawdzić numer D694).
+17. **Paczka 1.41.0 – „Zaplanuj…” z mini-„Dziś” (D694): Z1, Z2 i przegląd high r1 gotowe 30.11; PR do `main` po wydaniu 1.39.0.** Gałąź `claude/1.41-zaplanuj`
+    (drzewo `E:\CC-Projekty\RD-141a`). Z1 – zapis „obok” (`besidePlace`, T3253–T3261; odpowiedzi użytkownika: inna długość w tej samej grupie – nowa długość, pierwszy plan jak dziś,
+    tekst `BESIDE_REFUSED`); Z2 – mini-„Dziś” w `PlanAxis` (T3262–T3266); przegląd r1: 1 ważne + 6 poprawionych z testami (T3267–T3268). Testy: unit/web 7112 (jeden niestabilny
+    `installer-close` – sam przechodzi; w PATH musi być WindowsPowerShell), E2E `cases.spec.ts` 21/21. Wydanie przed energią („co gotowe, to pierwsze”, użytkownik 30.11) – T3269.
+    Odbiór 1.41.0-Z.1–Z.3. Pytania do użytkownika: „Równolegle” przy minionym bloku – szare z podpowiedzią (dziś) czy ukryte; dymek po zapisie „obok” – osobny (dziś) czy jeden
+    z „Zaplanowano…”. Uwagi na później: „teraz” zapisu vs podglądu przy celu zaczętym (minuta różnicy); „od” przy zmianie długości czyta `startMin` starego bloku.
+    **Energia (paczka „1.40.0”, wyjdzie jako 1.42.0 – T3269):** diagnoza Fable 30.11 – pas = silnik co do punktu, rozbieżność z jednostki „na godzinę ×3”, podłogi 0–100 i −2
+    przełączeń; decyzje D695–D696 (koszt całości), K1 w toku (`claude/1.40-energia`, drzewo `RD-139c`), potem E1–E3; R1 czeka na pytania.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

@@ -43,6 +43,9 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E5.1 Aktualizacja do 0.5.0
    - [ ] E6b.2 Kopia dzienna z procesu w tle
 2. Zwykły dzień pracy:
+   - [ ] 1.41.0-Z.1 „Zaplanuj…”: mini-„Dziś” pod polami, klik w lukę – godzina (1.41.0)
+   - [ ] 1.41.0-Z.2 Klik w blok – „Równolegle z „…”” – sprawa w grupie bloku (1.41.0)
+   - [ ] 1.41.0-Z.3 Grupa spraw obok bloku – limit i reszta po grupie (1.41.0)
    - [ ] 1.39.0-A.1 Pasek: „Skończyłem: <nazwa>” przed i po planowanym końcu (1.39.0)
    - [ ] 1.39.0-A.2 Pasek przy 100 %: „Dalej: <nazwa>” i „Skończyłem: <nazwa>” w dwóch liniach (1.39.0)
    - [ ] 1.39.0-A.3 Linia „<nazwa> trwa dłużej niż plan” po 15 min (1.39.0)
@@ -3953,6 +3956,29 @@ Z plików strumieni; nie blokują odbioru.
 - **Stos Ctrl+Z (D):** zachowanie Ctrl+Z różni się od UX19 (po Ctrl+Z dymek z „Ponów”, `week.spec` poprawiony); D635–D639 poza pulą D610–D619 (koordynator); ponowienie N24 „Przywrócono” i zapomnianego komputera – gdy lista będzie się sama odświeżać; kopia Ctrl i miejsca cofane przez IPC – bez „Ponów”; suma prób „Cofnięto” bez osobnego testu.
 - **Przegląd PR końcowego (N3, low):** „Wstaw regenerację tutaj” – `planAfter` w `regenActions.ts` nie zdejmuje bufora `r.takes`; gdy bufor jest w planie bazowym, druga próba tej samej propozycji (drugi komputer, stary model) mówi „Plan zmienił się…” zamiast „już zrobione” – nic nie jest zapisywane. Poprawka: `planAfter(...).filter((b) => b.id !== r.takes?.id)` + test z buforem w planie bazowym.
 - **CI końcowe (N1, T2968):** „Bloki przy komputerze jednym ciągiem” pisze tylko prowadzący po ustaleniu (≥ 3 min od startu aplikacji) – blok, który kończy się w pierwszych ~3 min po starcie, dostaje zwykłe „Dalej?” zamiast ciągu. Zgodne z regułą prowadzącego; do decyzji, czy tak ma zostać.
+
+### 1.41.0 – „Zaplanuj…” z mini-„Dziś” i „Równolegle z „…”” (D694)
+
+#### 1.41.0-Z.1 „Zaplanuj…”: mini-„Dziś” pod polami, klik w lukę – godzina
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/cases-plan-axis.test.ts`, E2E `cases.spec.ts` („Zaplanuj…” – oś dnia) – Ty: rzut oka.
+- **Jak sprawdzić:** „Sprawy” → sprawa → „Zaplanuj…” na dziś z kilkoma blokami; przewiń oś pod polami, kliknij wolne miejsce.
+- **Oczekiwany efekt:** pod polami pionowa oś ok. 3 h wokół „od” z nazwami, godzinami i kolorami bloków, lukami i linią „teraz”; przewija się; cień sprawy stoi tam, gdzie stanie, przesuwane bloki widać na nowym miejscu; klik w lukę wpisuje godzinę; nic nie zapisane przed „Postaw na osi”.
+- **Nie przechodzi, gdy:** zostaje stary poziomy pasek; klik w lukę (także pod blokiem w tle albo tuż za krótkim blokiem) otwiera menu zamiast wpisać godzinę; coś zapisuje się przed „Postaw na osi”.
+
+#### 1.41.0-Z.2 Klik w blok – „Równolegle z „…”” – sprawa w grupie bloku
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/cases-plan-axis.test.ts`, `tests/web/cases-beside.test.ts`, E2E `cases.spec.ts` („Równolegle” → zapis w grupie) – Ty: rzut oka.
+- **Jak sprawdzić:** w „Zaplanuj…” kliknij blok na mini-„Dziś” → „Równolegle z „<nazwa>”” → „Postaw na osi”; drugi raz przy bloku, który już biegnie; trzeci – przy bloku minionym; „Godzina tutaj” na bloku, który już się zaczął.
+- **Oczekiwany efekt:** sprawa staje w grupie bloku, z jego startem i własną długością, blok z przodu, nic nie startuje samo; przy biegnącym – sprawa obok od teraz, czeka na „Zacznij”; przy minionym – „Równolegle” nieaktywne; „Godzina tutaj” nie wpisuje godziny z przeszłości.
+- **Nie przechodzi, gdy:** sprawa staje po bloku zamiast obok; blok celu przesuwa się; sprawa sama się zaczyna; „Równolegle” działa przy minionym bloku.
+
+#### 1.41.0-Z.3 Grupa spraw obok bloku – limit i reszta po grupie
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/cases-beside.test.ts`, `tests/web/cases-plan-axis.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** zaznacz 3 sprawy → „Zaplanuj…” (okienko grupy) → klik w blok → „Równolegle”, przy „Najwięcej bloków naraz” 2.
+- **Oczekiwany efekt:** jedna sprawa staje obok bloku (do limitu), pozostałe jedna po drugiej zaraz po grupie; nota „Najwyżej 2 bloki naraz – zmienisz w Ustawieniach”; jedno „Cofnij” zdejmuje wszystkie.
+- **Nie przechodzi, gdy:** obok staje więcej bloków niż limit; reszta ląduje gdzie indziej niż zaraz po grupie; brak noty.
 
 ### 1.39.0 – „Skończyłem: <nazwa>” i „Zaparkuj” biegnącego (A), regeneracja i prośby (B), sztywne „Przesuń resztę dnia” (C) (D666–D685)
 

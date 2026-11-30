@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.41.0
+„Zaplanuj…” pokazuje pod polami wycinek dnia jak w „Dziś” – pionowo, z nazwami i godzinami bloków – a sprawę postawisz równolegle z wybranym blokiem jednym kliknięciem.
+
+**Sprawy i planowanie**
+- Pod polami „Zaplanuj…” sprawy i okienka grupy (strona „Sprawy”, panel przy osi, „Tydzień”) jest mini-„Dziś”: pionowa oś około 3 godzin wokół „od”, przewijana, z nazwami, godzinami i kolorami bloków, lukami, linią „teraz” i cieniem sprawy tam, gdzie stanie (razem z blokami, które przesunie). Zastępuje dawny poziomy pasek dnia.
+- Klik w wolne miejsce wpisuje godzinę jak dotąd. Klik w blok otwiera menu: „Godzina tutaj” (start bloku, dziś najwcześniej od teraz) albo „Równolegle z „<nazwa>”” – sprawa staje w grupie bloku, zaczyna razem z nim i ma własną długość; blok zostaje z przodu. Menu działa też z klawiatury (Shift+F10).
+- Równolegle wolno także przy bloku, który już biegnie – sprawa stoi wtedy obok od teraz i czeka na „Zacznij”. Przy buforze dekompresji i bloku minionym pozycja jest nieaktywna.
+- Grupa spraw: do limitu „Najwięcej bloków naraz” stają obok, reszta jedna po drugiej zaraz po grupie, z notą „Najwyżej N bloki naraz – zmienisz w Ustawieniach”. Sprawa, która już stoi przy tym bloku, dostaje wpisaną długość.
+- Nic nie zapisuje się przed „Postaw na osi” / „Zaplanuj”.
+
 ## 1.39.0
 Blok kończysz jednym kliknięciem „Skończyłem: <nazwa>” – w pasku, w panelu bloku i w menu kafelka – a odkładasz na później tak samo łatwo przez „Zaparkuj”. Miniony blok, którego nie zacząłeś, potwierdzisz „Odbył się wg planu”, a „Przesuń resztę dnia o…” przesuwa każdy blok dokładnie o tyle, ile wybierzesz.
 
