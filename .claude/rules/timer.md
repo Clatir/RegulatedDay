@@ -95,11 +95,11 @@ paths:
   `planned.durationMin` z prognozy, `planned.decompress`; id z końca źródła – „Cofnij” nie wraca); koniec po długości (`decompress`, `fin`) –
   bez `firstUse`, nieobecności i pytań („Dalej?” go nie ma – miejsce „away”); „Dalej” na źródle startuje go (`nextBlock`, długość z prognozy),
   „Dalej” na nim kończy wcześniej. Pasek: `soundOk` false (bez dźwięku 5 i 0), bez linii kotwicy „Zacznij · Zaparkuj”, `autoText`.
-- Regeneracja przy komputerze (D667, D686, D687, D692, T3200–T3204, T3209–T3210, T3219, T3245–T3248): `regenAtDesk` (`timer.ts`: regeneracja
+- Regeneracja przy komputerze (D667, D686, D687, D692, T3200–T3204, T3209–T3210, T3219, T3245–T3249): `regenAtDesk` (`timer.ts`: regeneracja
   elastyczna, nie bufor, miejsce `computer` – nie `passive`) z przodu kończy się tylko NA ŻYWO: w chwili `endsAtOf` (zero odliczania z sekundami,
   T3209), regułą `REGEN_PLAN_RULE` `regenPlan` (`done: true`, `fin`; id z bloku i minuty `plannedEnd` – `regenEndId`) – w pętli biegnących po
   `deskChain`, nie przy `hold`. Jeden warunek `regenEndsByPlan(state, tb, events, now)` (pętla, `deskChainOf` dla `regenAtDesk`, `nextQuestions`,
-  `nextDeadline` – `folder.ts` podaje zdarzenia dnia): `now − zero ≤ REGEN_LIVE_MS` (2 min; później – nic, „Dalej?”), zero później niż chwila
+  `nextDeadline` – `folder.ts` podaje zdarzenia dnia): `now − zero ≤ REGEN_LIVE_MS` (okno opóźnień synchronizacji: `max(SILENT_MS, FRESH_MS) + PRESENCE_IDLE_EVERY_MS` z `sync/leader.ts` i `sync/presence.ts`, dziś 15 min, T3249; później – nic, „Dalej?”), zero później niż chwila
   ZAPISU (`max(at, t)`) każdego zdarzenia o bloku (`regenLog`: zdarzenia bloku poza końcami, `request.start`/`end` prośby, która go przerwała albo
   podzieliła, `question.answer` pytań o blok, `undo` jego zdarzeń i końców – nie `autoRule: 'revalidate'`) i żaden jego samoczynny koniec
   (`regenPlan` dowolnej minuty – `regenEndIdsOf`, także gdy samego końca jeszcze nie ma; `deskChain`) nie cofnięty poza sprawdzaniem

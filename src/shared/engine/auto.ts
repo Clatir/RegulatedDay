@@ -19,6 +19,8 @@ import { DECOMPRESS_RULE } from './decompress'
 import { blockAt, endShiftOf, isRunning, OPEN, resumedWith, type BlockFact } from './facts'
 import { atOf, idxOf, type Grid } from './grid'
 import { requestAction, requestAutoEnds, requestEndOf, requestLimit, requestQuestionId } from './requests'
+import { SILENT_MS } from '../sync/leader'
+import { FRESH_MS, PRESENCE_IDLE_EVERY_MS } from '../sync/presence'
 import { awayEndUndo, endTakenByYou, autoEndId, autoEndIds, userUndone, liveReturn, awayStartOf, awayStartUndoable, DESK_CHAIN_RULE, deskChainPair, endsAtOf, fixedWorkLeft, groupMate, groupRootIn, groupStarts, groupStartsWith, inGroupOf, lastWorkOf, plannedEndOf, REGEN_PLAN_RULE, regenAtDesk, requestHoldsWork, setsWorkEnd, startCost, timerAction, timerNow, workEndParking, type TimerDraft, type TimerNow } from './timer'
 
 const MIN = 60_000
@@ -114,11 +116,13 @@ export { REGEN_PLAN_RULE }
 type RunningBlock = NonNullable<TimerNow['fg']>
 
 /**
- * How long after the zero of its countdown a regeneration at the computer may still end by itself (D692, T3245): the leader checks every
- * 15 s and at the zero itself (`nextDeadline`), a gate behind by a short sync waits – 2 min holds them; a later pass (the computer asleep,
- * the app closed through the zero, a gate behind for longer) writes nothing – „Dalej?” as before 1.39.0.
+ * How long after the zero of its countdown a regeneration at the computer may still end by itself (D692, T3249, replaces the 2 min of T3245):
+ * as long as the sync may keep the leader from writing it – the gate stands on another computer's presence (an idle one writes it every
+ * `PRESENCE_IDLE_EVERY_MS`, one asleep holds the gate up to `FRESH_MS`), a leader asleep is taken over after `SILENT_MS` – so an end the gate
+ * held back is written at the zero once it comes, and a computer that does not lead shows no „Dalej?” meanwhile (the leader's end comes
+ * first). Later (the computer asleep, the app closed for longer than that) – nothing, „Dalej?” as before 1.39.0. 15 min today.
  */
-export const REGEN_LIVE_MS = 2 * MIN
+export const REGEN_LIVE_MS = Math.max(SILENT_MS, FRESH_MS) + PRESENCE_IDLE_EVERY_MS
 
 /** The id of a regeneration's end by its plan (T3210): from the minute of its planned end, not from the instant it is written at (`endsAtOf`). */
 const regenEndId = (state: DayState, tb: RunningBlock): string => autoEndId(state.grid.date, REGEN_PLAN_RULE, tb.info.id, atOf(state.grid, tb.plannedEnd))

@@ -1157,8 +1157,10 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   inaczej kategorii – np. „Gra, film”; nie „pasywnie przy komputerze” ani bufor dekompresji) kończy się sama o planowanym końcu (z „Przedłuż”
   i pauzami; w chwili, gdy odliczanie paska dochodzi do 0:00, z sekundami kliknięcia startu) jako zrobiona – bez pytania „Dalej?” i nie biegnie
   dalej; nic się po niej samo nie zaczyna (blok stały, który na nią czekał, zaczyna się jak dotąd w chwili jej końca, a „jednym ciągiem przy
-  komputerze” wygrywa – kończy ją i zaczyna następny). Koniec sam jest tylko „na żywo” (D692): gdy zero mija – najpóźniej 2 min po nim (komputer
-  uśpiony albo aplikacja zamknięta przez zero – po powrocie „Dalej?”) – i po nim nic w bloku się nie zmieniło: zero wypada później niż zapis
+  komputerze” wygrywa – kończy ją i zaczyna następny). Koniec sam jest tylko „na żywo” (D692): gdy zero mija – w oknie opóźnień synchronizacji,
+  ok. 15 min po nim (tyle prowadzący może czekać na bramkę albo przejęcie prowadzenia; prowadzący spóźniony w tym oknie zapisuje koniec
+  o zerze, a komputer, który nie prowadzi, nie pyta wtedy „Dalej?”; komputer uśpiony albo aplikacja zamknięta przez zero dłużej – po powrocie
+  „Dalej?”) – i po nim nic w bloku się nie zmieniło: zero wypada później niż zapis
   wszystkiego, co dotyczy bloku (start, wznowienie, pauza, „Przedłuż”, skrócenie, „Potwierdź”, korekta startu, prośba, która go przerwała albo
   podzieliła – też dopisana po fakcie – odpowiedź o nim, „Cofnij” jego zdarzenia; sprawdzenie prowadzącego, które cofa jego koniec ciągiem, się nie
   liczy). Nic więc nie kończy się w chwili kliknięcia ani wstecz: wznowienie regeneracji, której planowany koniec już minął (pauza tuż przed
