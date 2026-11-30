@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.39.0
+Blok kończysz jednym kliknięciem „Skończyłem: <nazwa>” – w pasku, w panelu bloku i w menu kafelka – a odkładasz na później tak samo łatwo przez „Zaparkuj”. Miniony blok, którego nie zacząłeś, potwierdzisz „Odbył się wg planu”, regeneracja przy komputerze kończy się sama o planowanym końcu, a „Przesuń resztę dnia o…” przesuwa każdy blok dokładnie o tyle, ile wybierzesz.
+
+**Pasek i timer**
+- Każdy trwający blok na pierwszym planie ma w wierszu paska „Skończyłem: <nazwa>” (zamiast dawnego „Skończyłem” sesji): kończy blok jako zrobiony, przed planowanym końcem i po nim, bez zaczynania następnego; pasek pokazuje „Skończono: <nazwa> · Cofnij”. Gdy w wierszu stoją naraz „Dalej: <nazwa>” i „Skończyłem: <nazwa>”, wiersz może przejść do drugiej linii, żeby obie nazwy były czytelne.
+- Blok w tle ma w „⋯” paska „Skończyłem: <nazwa>” (zamiast „Zakończ teraz”).
+- 15 min po planowanym końcu bloku na pierwszym planie pasek pokazuje cichą linię „<nazwa> trwa dłużej niż plan” (bez kropki; nie wtedy, gdy pasek pyta „Dalej?”).
+- Regeneracja przy komputerze kończy się sama o planowanym końcu (z przedłużeniami) jako zrobiona, z linią „Skończono: <nazwa> · Cofnij”; nie biegnie dalej, dopóki nie zacznie się inny blok. Regeneracja „pasywnie przy komputerze” – jak dotąd.
+- „Zaparkuj” działa od razu na biegnącym bloku (panel bloku, menu kafelka): blok staje, przebiegnięty czas zostaje, reszta niezrobiona idzie do rytuału; pasek pokazuje „Zaparkowano: <nazwa> · Cofnij”. Blok stały i sesja się nie parkują – kończy je „Skończyłem”.
+
+**Plan dnia**
+- Panel bloku okna głównego ma przy trwającym bloku „Skończyłem: <nazwa>” (obok „Wznów”) i „Zaparkuj”; menu kafelka osi „Dziś” – „Skończyłem: <nazwa>” dla bloku z przodu i w tle.
+- Miniony, niezaczęty blok dnia bieżącego (także w tle, także gdy aplikacja była wtedy wyłączona) ma w panelu bloku i w menu kafelka (także dla kilku zaznaczonych) „Odbył się wg planu” – zapis jak „odbył się” w rytuale, z „Cofnij”; działa też bez modułu energii. Dotyczy też bloku, którego czas częściowo zajął inny blok zaplanowany na ten sam czas.
+- Blok jednej prośby nazywa się „Prośba: <osoba> – <notatka>” (kafelek tnie tekst do swojej szerokości); kilka próśb – „Prośby: <osoby>”. Panel bloku pokazuje listę próśb: osobę, pełną notatkę i szacunek.
+- „Przesuń resztę dnia o…” przesuwa sztywno, w obie strony: każdy blok elastyczny od zaznaczonego dalej o dokładnie tyle, ile wybierzesz, przerwy zostają, blok „po bloku” dostaje własną godzinę. Bloki stałe zostają; nakładanie na stały albo chroniony jest dozwolone, linia ostrzega („1 blok nakłada się na stały (12:30)”). „Wcześniej” zatrzymuje się na „teraz” (w inne dni na 04:00). Oś „Dziś” pokazuje taki blok na razie za stałym.
+
 ## 1.38.2
 Kafelek mówi, że jego koszt różni się od źródła, i wraca do niego jednym kliknięciem; zmienione koszty kilku bloków zapiszesz na stałe naraz. Okienko „Zaplanuj…” podpowiada wolne miejsca i pokazuje oś dnia, pola dat rozumieją skróty, a minione bloki planu potwierdzisz jednym kliknięciem.
 
