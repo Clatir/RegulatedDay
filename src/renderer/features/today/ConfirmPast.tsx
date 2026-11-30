@@ -29,8 +29,9 @@ export const confirmedText = (n: number, skipped = 0): string =>
   `Potwierdzono wg planu: ${countLabel(n, 'blok', 'bloki', 'bloków')}${skipped > 0 ? ` · ${countLabel(skipped, 'bloku', 'bloków', 'bloków')} nie było już do potwierdzenia` : ''}`
 
 /** A call of the main process that failed (IPC – no data folder open, a write failed): said in our words, never Electron's (T3197, T3240). */
-export const CONFIRM_PAST_FAILED_TEXT = 'Nie potwierdzono – zapis się nie udał, spróbuj za chwilę.'
-export const UNDO_CONFIRM_PAST_FAILED_TEXT = 'Nie cofnięto – zapis się nie udał, spróbuj za chwilę.'
+// No promise of a retry: the call fails as well with no data folder open, where waiting does not help (T3242, as the bar's T3241).
+export const CONFIRM_PAST_FAILED_TEXT = 'Nie potwierdzono – nic nie zapisano.'
+export const UNDO_CONFIRM_PAST_FAILED_TEXT = 'Nie cofnięto – nic nie zapisano.'
 
 /** The blocks of `ids` taken as done by their plan (one write of the main process) – with one „Cofnij” in the toast. False – nothing written. */
 export async function confirmPast(date: string, ids: readonly string[]): Promise<boolean> {
