@@ -81,21 +81,21 @@ describe('N19 – próbne policzenie dnia: przeciągnięcie, krawędź, grupa', 
     expect(t.after).toBeLessThan(t.before)
   })
 
-  it('krawędź: dłuższy blok (dolna krawędź) – niżej; krótszy – wyżej', () => {
+  it('krawędź: dłuższy albo krótszy blok – ten sam koszt całości (D695), najniższa energia bez zmian (bez podpisu)', () => {
     const day = dayOf(scenario().checkin('07:00', ZERO), '07:30')
     const longer = trialLowest(day, { plan: day.ctx.plan.map((b) => (b.id === 'praca' ? { ...b, durationMin: 240 } : b)) })!
     const shorter = trialLowest(day, { plan: day.ctx.plan.map((b) => (b.id === 'praca' ? { ...b, durationMin: 30 } : b)) })!
-    expect(longer.after).toBeLessThan(longer.before)
-    expect(shorter.after).toBeGreaterThan(shorter.before)
+    expect(longer.after).toBe(longer.before)
+    expect(shorter.after).toBe(shorter.before)
   })
 
-  it('krawędź trwającego bloku (`resizeTrial`, kliknięcie `resize` timera) – dłuższy niżej; bez zmiany – brak próby', () => {
+  it('krawędź trwającego bloku (`resizeTrial`, kliknięcie `resize` timera) – dłuższy: ten sam koszt całości (D696 p. 1); bez zmiany – brak próby', () => {
     const s = scenario([flex('a', '08:00', 60, { categoryId: 'analiza', costs: HEAVY })]).checkin('07:00', ZERO).start('a', '08:00')
     const day = dayOf(s, '08:30')
     const longer = resizeTrial(day, 'a', s.at('11:00'), day.ctx.now)
     expect(longer?.events?.map((e) => e.k)).toEqual(['block.extend'])
     const t = trialLowest(day, longer!)!
-    expect(t.after).toBeLessThan(t.before)
+    expect(t.after).toBe(t.before)
     expect(resizeTrial(day, 'a', s.at('09:00'), day.ctx.now)).toBeNull()
     expect(resizeTrial(day, 'nic', s.at('11:00'), day.ctx.now)).toBeNull()
   })
@@ -122,10 +122,11 @@ describe('N19 – okienko kosztu przed zapisem (`costTrial`, D501)', () => {
     expect(trialLowest(day, costTrial(day, 'praca', null)!)!.after).toBe(t.before)
   })
 
-  it('zaczęty i trwający: `block.cost` od teraz – minuty minione po staremu, prognoza niżej', () => {
+  it('zaczęty i trwający: `block.cost` – nowy koszt całości (D696 p. 2): zużyte zostaje, reszta w prognozie – niżej', () => {
     const s = scenario().checkin('07:00', ZERO).start('drogi', '08:00')
     const day = dayOf(s, '09:00')
-    const c = costTrial(day, 'drogi', { head: 12, emotions: 0, senses: 0, body: 0 }, day.ctx.now)!
+    // No pool below what it spent (half of 3 · 1 · 1): nothing comes back at once.
+    const c = costTrial(day, 'drogi', { head: 12, emotions: 1, senses: 1, body: 0 }, day.ctx.now)!
     expect(c.plan).toBeUndefined()
     expect(c.events?.map((e) => [e.k, (e as { at?: number }).at])).toEqual([['block.cost', day.ctx.now]])
     const t = trialLowest(day, c)!
@@ -145,9 +146,9 @@ describe('N19 – okienko kosztu przed zapisem (`costTrial`, D501)', () => {
     const late = trialLowest(old, costTrial(old, 'drogi', dear, at)!)!
     expect(late).toEqual(trialLowest(fresh, costTrial(fresh, 'drogi', dear, at)!))
     expect(costTrial(old, 'drogi', dear, at)?.at).toBe(at)
-    // At the instant the day was counted at, the same cost would have begun 5 min earlier: another number.
+    // At the instant the day was counted at, the same cost 5 min earlier: the same whole (D696 p. 2) – the same lowest at the day's end.
     const early = trialLowest(old, costTrial(old, 'drogi', dear, old.ctx.now)!)!
-    expect(early.after).not.toBe(late.after)
+    expect(early.after).toBe(late.after)
   })
 
   it('„przed” w późniejszej chwili liczone raz na stan dnia i minutę: kolejna próba w tej samej minucie liczy już tylko „po”', () => {

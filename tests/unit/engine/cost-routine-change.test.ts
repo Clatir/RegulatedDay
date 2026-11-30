@@ -34,9 +34,12 @@ const at = (e: EnergyState, time: string) => {
 }
 /** A block of „Rutyny” with the routine „poranna”, 08:00–09:30. */
 const m = (o: Partial<PlanBlock> = {}): PlanBlock => ({ ...block({ id: 'm', cat: 'rutyny', at: '08:00', min: 90 }), routine: 'poranna', ...o })
-/** A day with a check-in at 07:00; `routineCosts` – the routines' costs known at a start (none – a start without the field). */
-const day = (plan: PlanBlock[], routineCosts: Record<string, Costs> | null = { poranna: R }) =>
-  new Scenario({ date: DATE, plan, wake: '06:30', ...(routineCosts ? { routineCosts } : {}) }).observe('06:30', null).checkin('07:00', ANSWERS)
+/**
+ * A day with a check-in at 07:00; `routineCosts` – the routines' costs known at a start (none – a start without the field). `v` – the rules it is
+ * written by: 25 (before 1.40.0, a cost an hour – these rules of D514 were written so, D695) unless said; 26 – the whole cost (the calibration).
+ */
+const day = (plan: PlanBlock[], routineCosts: Record<string, Costs> | null = { poranna: R }, v = 25) =>
+  new Scenario({ date: DATE, plan, wake: '06:30', v, ...(routineCosts ? { routineCosts } : {}) }).observe('06:30', null).checkin('07:00', ANSWERS)
 /** The routine's record written with another cost at `time` (`routine.cost` of the main process, the timer's domain). */
 const routineCost = (s: Scenario, time: string, costs: Costs | null, was: Costs | null = R, computer?: string, routine = 'poranna') =>
   s.write([{ k: 'routine.cost', routine, at: s.at(time), costs, was }], s.at(time), computer)
@@ -190,14 +193,14 @@ describe('zmiana kosztu rutyny przy zaczętym bloku (D514, T1430)', () => {
   })
 
   it('kalibracja: minuty z kosztem rutyny nie są dowodem; po zmianie rutyny na „jak podkategoria” – znów są', () => {
-    const s = day([m()]).start('m', '08:00')
+    const s = day([m()], { poranna: R }, 26).start('m', '08:00')
     routineCost(s, '08:40', null).end('m', '09:30')
     const ctx = s.contextAt(s.at('10:00'))
     expect(costEvidence(ctx, computeDay(ctx), true)!.minutes).toEqual({ rutyny: 50 })
   })
 
   it('kalibracja bierze koszt tak jak energia (startCostOf): start bez kosztu rutyny w zdarzeniu, bez zmiany tego dnia – koszt rutyny teraz, więc bez dowodu', () => {
-    const s = day([m()], null).ran('m', '08:00', '09:30')
+    const s = day([m()], null, 26).ran('m', '08:00', '09:30')
     const evidence = (routineCosts: Record<string, Costs>) => {
       const ctx = s.contextAt(s.at('10:00'), { routineCosts })
       return costEvidence(ctx, computeDay(ctx), true)!.minutes

@@ -1,6 +1,6 @@
 /**
  * Block categories (spec „Kategorie”, „Koszty startowe kategorii”): every block has a category with a class (work, life
- * and care, free), costs per hour for the four pools and the properties the engine reads. Ids are stable; removing a
+ * and care, free), costs of the whole block for the four pools (D695; before it an hour) and the properties the engine reads. Ids are stable; removing a
  * category archives it. The values are shared settings with a date they apply from (rd.json, spec „Macierz ustawień”).
  */
 
@@ -16,7 +16,7 @@ export type Place = 'computer' | 'passive' | 'away'
  */
 export type CategoryKind = 'session' | 'lecture' | 'remoteClass' | 'commute' | 'meal' | 'routine' | 'request' | 'regen' | 'project' | 'other'
 
-/** Cost per hour for the cognitive, emotional, sensory and physical pool, −100…100 (D568; spec „Model energii”; `body` – D520). */
+/** Cost of the whole block for the cognitive, emotional, sensory and physical pool, −100…100 (D568, D695 – 1 = 1 point; spec „Model energii”; `body` – D520). */
 export interface Costs {
   head: number
   emotions: number

@@ -71,22 +71,23 @@ describe('grupa równoległa w timerze (D476, D493)', () => {
     expect(t.fg?.info.id ?? null).toBe('b')
   })
 
-  it('energię kosztuje tylko blok z pierwszego planu; blok grupy w tle – nic (D476)', () => {
-    const alone = new Scenario({ date: DATE, plan: plan() }).observe('07:00', null).checkin('07:30', { head: [2, 2], emotions: [2, 2], senses: [2, 2] })
+  it('dzień sprzed 1.40.0: energię kosztuje tylko blok z pierwszego planu; blok grupy w tle – nic (D476; od 1.40.0 – pełny koszt, D696 p. 3)', () => {
+    // Rules 25 (a cost an hour): a group begun so counts as then (D695).
+    const alone = new Scenario({ date: DATE, plan: plan(), v: 25 }).observe('07:00', null).checkin('07:30', { head: [2, 2], emotions: [2, 2], senses: [2, 2] })
     alone.start('a', '08:00')
-    const grouped = new Scenario({ date: DATE, plan: plan() }).observe('07:00', null).checkin('07:30', { head: [2, 2], emotions: [2, 2], senses: [2, 2] })
+    const grouped = new Scenario({ date: DATE, plan: plan(), v: 25 }).observe('07:00', null).checkin('07:30', { head: [2, 2], emotions: [2, 2], senses: [2, 2] })
     startGroup(grouped, '08:00', 'a', ['b'])
-    const aside = new Scenario({ date: DATE, plan: plan() }).observe('07:00', null).checkin('07:30', { head: [2, 2], emotions: [2, 2], senses: [2, 2] })
+    const aside = new Scenario({ date: DATE, plan: plan(), v: 25 }).observe('07:00', null).checkin('07:30', { head: [2, 2], emotions: [2, 2], senses: [2, 2] })
     aside.start('a', '08:00').start('b', '08:00', { bg: true })
     expect(energyAt(grouped, '08:40')).toEqual(energyAt(alone, '08:40'))
     expect(energyAt(aside, '08:40')).not.toEqual(energyAt(alone, '08:40'))
   })
 
-  it('po końcu pierwszego planu blok, który przejął, kosztuje jak na pierwszym planie (D493)', () => {
-    const grouped = new Scenario({ date: DATE, plan: plan() }).observe('07:00', null).checkin('07:30', { head: [2, 2], emotions: [2, 2], senses: [2, 2] })
+  it('dzień sprzed 1.40.0: po końcu pierwszego planu blok, który przejął, kosztuje jak na pierwszym planie (D493)', () => {
+    const grouped = new Scenario({ date: DATE, plan: plan(), v: 25 }).observe('07:00', null).checkin('07:30', { head: [2, 2], emotions: [2, 2], senses: [2, 2] })
     startGroup(grouped, '08:00', 'a', ['b'])
     grouped.end('a', '08:30')
-    const handed = new Scenario({ date: DATE, plan: plan() }).observe('07:00', null).checkin('07:30', { head: [2, 2], emotions: [2, 2], senses: [2, 2] })
+    const handed = new Scenario({ date: DATE, plan: plan(), v: 25 }).observe('07:00', null).checkin('07:30', { head: [2, 2], emotions: [2, 2], senses: [2, 2] })
     handed.start('a', '08:00').end('a', '08:30').start('b', '08:30')
     expect(energyAt(grouped, '09:10')).toEqual(energyAt(handed, '09:10'))
   })
@@ -220,7 +221,7 @@ describe('start i koniec grupy z planu (D493, D499)', () => {
 })
 
 describe('prognoza energii grupy, która się jeszcze nie zaczęła (D476, T1199)', () => {
-  it('bloki grupy w tle prognozy nic nie kosztują – jak sam blok z pierwszego planu', () => {
+  it('bloki grupy w tle prognozy kosztują swój pełny koszt (D696 p. 3; przed 1.40.0 nic – D476)', () => {
     const checkin: Parameters<Scenario['checkin']>[1] = { head: [2, 2], emotions: [2, 2], senses: [2, 2] }
     const mk = (plan: ReturnType<typeof block>[]) => new Scenario({ date: DATE, plan }).observe('07:00', null).checkin('07:30', checkin)
     const a = block({ id: 'a', cat: 'analiza', at: '10:00', min: 60 })
@@ -228,7 +229,8 @@ describe('prognoza energii grupy, która się jeszcze nie zaczęła (D476, T1199
     const solo = mk([a])
     // 11:00 – after the group (index from 04:00).
     const at11 = (s: Scenario) => { const e = s.energy('08:00').series; return [e.head[7 * 60], e.emotions[7 * 60], e.senses[7 * 60]] }
-    expect(at11(grouped)).toEqual(at11(solo))
+    // b („Nauka”, 3 · 0 · 1 for the whole block) beside a: the solo day less b's cost.
+    expect(at11(grouped)).toEqual(at11(solo).map((v, i) => v! - [3, 0, 1][i]!))
   })
 })
 
@@ -240,7 +242,7 @@ describe('grupa – poprawki po przeglądzie (T1195, T1200–T1207)', () => {
     beside(block({ id: 'c', cat: 'inne', at: '08:00', min: 120 }), 'a'),
     block({ id: 'd', cat: 'inne', at: '10:30', min: 30 })
   ]
-  const day = (plan = groupPlan()) => new Scenario({ date: DATE, plan }).observe('07:00', null)
+  const day = (plan = groupPlan(), v?: number) => new Scenario({ date: DATE, plan, ...(v != null ? { v } : {}) }).observe('07:00', null)
 
   it('prośba: z przodu nikt nie przejmuje, a po niej wraca przerwany blok (T1200)', () => {
     const s = day()
@@ -364,13 +366,14 @@ describe('grupa – poprawki po przeglądzie (T1195, T1200–T1207)', () => {
     expect(d.from).toBeGreaterThanOrEqual(st.forecast.find((p) => p.block.id === 'b')!.to)
   })
 
-  it('energia: z przodu ten sam blok co w timerze (ta sama kolejność startu, T1191)', () => {
+  it('energia dnia sprzed 1.40.0: z przodu ten sam blok co w timerze (ta sama kolejność startu, T1191)', () => {
+    // Rules 25 – only the block in front costs (D476); since 1.40.0 every block of the group costs whole (D696 p. 3) and the front no longer matters.
     const checkin: Parameters<Scenario['checkin']>[1] = { head: [2, 2], emotions: [2, 2], senses: [2, 2] }
-    const s = day().checkin('07:30', checkin)
+    const s = day(groupPlan(), 25).checkin('07:30', checkin)
     click(s, '08:00', { a: 'start', block: 'b' })
     s.end('b', '08:20')
     expect(fgOf(s, '08:21')).toBe('c')
-    const front = (id: string) => new Scenario({ date: DATE, plan: groupPlan() }).observe('07:00', null).checkin('07:30', checkin).start('b', '08:00').end('b', '08:20').start(id, '08:20')
+    const front = (id: string) => new Scenario({ date: DATE, plan: groupPlan(), v: 25 }).observe('07:00', null).checkin('07:30', checkin).start('b', '08:00').end('b', '08:20').start(id, '08:20')
     // The cost a minute after the hand-over: c's (inne), not a's (analiza) – the one-off switch aside.
     const slope = (x: Scenario) => x.energy('08:40').now!.head - x.energy('08:30').now!.head
     expect(slope(s)).toBe(slope(front('c')))
@@ -392,7 +395,7 @@ describe('grupa z blokiem stałym albo sesją (T1208)', () => {
 describe('grupa – poprawki po drugim przeglądzie (T1206, T1209)', () => {
   const beside = (b: ReturnType<typeof block>, root: string) => ({ ...b, alongside: root })
   const checkin: Parameters<Scenario['checkin']>[1] = { head: [2, 2], emotions: [2, 2], senses: [2, 2] }
-  const day = (plan: ReturnType<typeof block>[]) => new Scenario({ date: DATE, plan }).observe('07:00', null)
+  const day = (plan: ReturnType<typeof block>[], v?: number) => new Scenario({ date: DATE, plan, ...(v != null ? { v } : {}) }).observe('07:00', null)
   const groupABC = () => [block({ id: 'a', cat: 'analiza', at: '08:00', min: 60 }), beside(block({ id: 'b', cat: 'nauka', at: '08:00', min: 120 }), 'a'), beside(block({ id: 'c', cat: 'inne', at: '08:00', min: 120 }), 'a')]
   const fixedGroup = () => [block({ id: 'f', cat: 'zajecia-zdalne', at: '09:00', min: 60, fixed: true }), beside(block({ id: 'n', cat: 'nauka', at: '09:00', min: 60 }), 'f')]
 
@@ -426,11 +429,11 @@ describe('grupa – poprawki po drugim przeglądzie (T1206, T1209)', () => {
     expect(bgOf(s, '08:36')).toEqual(['b', 'c'])
   })
 
-  it('prognoza energii po przejęciu: z przodu ten sam blok co timer', () => {
-    const s = day(groupABC()).checkin('07:30', checkin)
+  it('prognoza energii po przejęciu (grupa zaczęta przed 1.40.0 – koszt na godzinę, D476): z przodu ten sam blok co timer', () => {
+    const s = day(groupABC(), 25).checkin('07:30', checkin)
     click(s, '08:00', { a: 'start', block: 'b' })
     s.end('b', '08:20')
-    const cFront = day(groupABC()).checkin('07:30', checkin).start('b', '08:00').end('b', '08:20').start('c', '08:20')
+    const cFront = day(groupABC(), 25).checkin('07:30', checkin).start('b', '08:00').end('b', '08:20').start('c', '08:20')
     const slope = (x: Scenario) => {
       const e = x.energy('08:25').series.head
       return e[(8 - 4) * 60 + 50]! - e[(8 - 4) * 60 + 30]!
@@ -620,7 +623,7 @@ describe('1.23 – ostatnia runda poprawek grupy (T1250–T1263)', () => {
     expect(s.state('13:15').boundary.approvedAt).toBeNull()
   })
 
-  it('prognoza energii grupy przed startem: po końcu pierwszego z przodu ostatni blok grupy w planie, jak zacznie się w timerze (T1262)', () => {
+  it('prognoza energii grupy przed startem: po końcu pierwszego każdy blok grupy kosztuje swój pełny koszt (D696 p. 3; przed 1.40.0 – tylko ostatni w planie, T1262)', () => {
     const run = (plan: ReturnType<typeof block>[]) => {
       const e = day(plan).checkin('07:30', checkin).energy('08:00').series.head
       return e[(10 - 4) * 60 + 50]! - e[(10 - 4) * 60 + 40]!
@@ -628,7 +631,8 @@ describe('1.23 – ostatnia runda poprawek grupy (T1250–T1263)', () => {
     const a = block({ id: 'a', cat: 'analiza', at: '10:00', min: 30 })
     const b = beside(block({ id: 'b', cat: 'nauka', at: '10:00', min: 60 }), 'a')
     const c = beside(block({ id: 'c', cat: 'inne', at: '10:00', min: 60 }), 'a')
-    expect(run([a, b, c])).toBe(run([a, c]))
+    // b („Nauka”, 3 for its hour) beside c: 0,5 of the head more in those 10 min.
+    expect(run([a, b, c])).toBeCloseTo(run([a, c]) - 0.5, 2)
   })
 
   it('„Wznów” bloku, który dołącza do grupy z przodu, nie pyta o koszt reszty grupy (T1253)', () => {

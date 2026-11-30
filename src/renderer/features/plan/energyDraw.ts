@@ -48,10 +48,10 @@ export const supposedAt = (track: Pick<EnergyTrack, 'supposed'> | null | undefin
 export const supposedLabel = (track: Pick<EnergyTrack, 'supposed'>): string =>
   track.supposed?.length ? `${SUPPOSED_WORD} ${track.supposed.map((x) => `${logicalClock(x.from)}–${logicalClock(x.to)}`).join(', ')}` : ''
 /**
- * What the numbers beside a tile are (D7) – one text for the legend and the tile's window: a level of cost an hour, in `RANGES.cost` (−100…100, D568); a cost k
- * takes 3·k points of the pool's 0–100 an hour (spec „Koszt na godzinę”).
+ * What the numbers beside a tile are (D7) – one text for the legend and the tile's window: the cost of the whole block, in `RANGES.cost` (−100…100, D568);
+ * a cost k takes k points of the pool's 0–100 over the whole block, whatever its length (D695, D696; spec „Koszty”).
  */
-export const COST_SCALE_TEXT = `koszt na godzinę, od ${costNumber(COST_MIN)} do ${COST_MAX}; 1 = 3 punkty energii`
+export const COST_SCALE_TEXT = `koszt całego bloku, od ${costNumber(COST_MIN)} do ${COST_MAX}; 1 = 1 punkt energii`
 
 /**
  * The smoothed curve (T1280), the numbers on the screen (T1290), the weakest pool of a minute and the strip's runs (T1281) – shared

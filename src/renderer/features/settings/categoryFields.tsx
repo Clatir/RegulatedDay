@@ -71,7 +71,7 @@ export const VARIANT_PLACE_SAME = '-'
 /** The list of a variant's place: „miejsce jak podkategoria”, then the three places. */
 export const VARIANT_PLACE_OPTIONS = [{ value: VARIANT_PLACE_SAME, label: 'miejsce jak podkategoria' }, ...PLACE_OPTIONS] as const
 
-/** The costs of a category made new (the head, emotions and senses 1 an hour, the body 0 – D523: your own subcategories start with no body cost). */
+/** The costs of a category made new (the head, emotions and senses 1 – of the whole block, D695 –, the body 0 – D523: your own subcategories start with no body cost). */
 export const NEW_CATEGORY_COSTS: Costs = { head: 1, emotions: 1, senses: 1, body: 0 }
 
 /** The name, colour and archive of a category (rd.json – at once, not dated). */
@@ -114,7 +114,7 @@ export function ColorSwatches({ value, onPick }: { value: string | null; onPick:
 }
 
 /**
- * The cost of each pool an hour (`RANGES.cost`, −100…100 – D568): `label` names a field for the reader, `named` puts the pool's name before it (a form);
+ * The cost of each pool – of the whole block, D695 (`RANGES.cost`, −100…100 – D568): `label` names a field for the reader, `named` puts the pool's name before it (a form);
  * `testId` – each field's; `wheel` – how the mouse wheel saves (T2551): `'step'` every turn at once (a form with its own state, `CostFields`), `'gesture'` once per gesture (Settings).
  */
 export function CostNumbers({ costs, onCommit, label, named, testId, wheel }: { wheel: WheelMode; costs: Costs; onCommit: (pool: keyof Costs, v: number) => void; label: (pool: string) => string; named?: boolean; testId?: (pool: keyof Costs) => string }) {

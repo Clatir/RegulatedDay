@@ -29,8 +29,9 @@ import { block, Scenario } from './dsl'
 const DATE = '2026-10-28'
 const none = (): { head: [0, 0]; emotions: [0, 0]; senses: [0, 0] } => ({ head: [0, 0], emotions: [0, 0], senses: [0, 0] })
 
+/** A day before 1.40.0 (rules 25, D695): the body's costs an hour, as its rules were written (the whole cost: `koszt-calosci.test.ts`). */
 const sc = (plan = [block({ id: 'a', cat: 'inne', at: '09:00', min: 120 })], settings: Record<string, unknown> = {}) =>
-  new Scenario({ date: DATE, plan, settings: { transitionBufferMin: 0, ...settings } })
+  new Scenario({ date: DATE, plan, settings: { transitionBufferMin: 0, ...settings }, v: 25 })
 
 describe('ciało – check-in (D521)', () => {
   it('dwa pytania o ciało ustawiają pulę jak w innych: suma 0–4 → 100 / 85 / 65 / 45 / 25', () => {
@@ -98,7 +99,9 @@ describe('ciało – rezerwa (D520)', () => {
   })
 
   it('prognoza ostrzega o rezerwie ciała', () => {
-    const s = sc(heavy()).checkin('08:00', { ...none(), body: [2, 2] })
+    // The forecast from now counts the whole cost (D695): the body 20 for the whole block takes 25 below the reserve.
+    const whole = [planBlock({ id: 'a', categoryId: 'inne', startMin: 540, durationMin: 120, costs: { head: 0, emotions: 0, senses: 0, body: 20 } })]
+    const s = sc(whole).checkin('08:00', { ...none(), body: [2, 2] })
     const e = s.energy('08:30')
     expect(e.forecast!.reserveAt.body).not.toBeNull()
     expect(e.warnings).toContain('prognoza energii na poziomie rezerwy')
@@ -188,7 +191,11 @@ describe('ciało – krzywa, statystyki, CSV, kalibracja', () => {
 
   it('kalibracja: ocena względna ciała to dowód kosztu ciała kategorii przed nią', () => {
     const at = dayEnd(DATE)
-    const s = sc().checkin('08:00', { ...none(), body: [1, 1] }).ran('a', '09:00', '11:00').relative('body', -10, '11:00')
+    // A day of the whole cost (D695: a day before it gives no evidence).
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'inne', at: '09:00', min: 120 })], settings: { transitionBufferMin: 0 } })
+      .checkin('08:00', { ...none(), body: [1, 1] })
+      .ran('a', '09:00', '11:00')
+      .relative('body', -10, '11:00')
     const e = costEvidence({ ...s.contextAt(at), now: at, asWritten: true }, s.stateAt(at, { asWritten: true }), true)!
     expect(e.residual.inne).toEqual({ head: 0, emotions: 0, senses: 0, body: -10 })
   })

@@ -268,7 +268,7 @@ describe('kropka energii w miesiącu (N21, D595, T2600–T2602)', () => {
     folder.append({ day: date, dom: 'energy', k: 'energy.checkin', at: placeLogical(date, 7 * 60 + 30), answers: { head, emotions: [0, 0], senses: [0, 0], body: [0, 0] } })
 
   it('dzień przyszły z długą analizą schodzi pod rezerwę – „poniżej”, z przyjętego check-inu; dziś bez check-inu – przyjęte', async () => {
-    day(THU, [{ id: 'a', categoryId: 'analiza', startMin: 7 * 60, durationMin: 720, fixed: false, origin: 'user' }])
+    day(THU, [{ id: 'a', categoryId: 'analiza', startMin: 7 * 60, durationMin: 720, fixed: false, origin: 'user', costs: { head: 100, emotions: 0, senses: 0, body: 0 } }])
     const { folder } = await make()
     const m = await folder.monthView('2026-11')
     const thu = m.days.find((d) => d.date === THU)!

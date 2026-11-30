@@ -88,7 +88,8 @@ describe('N21 – `MonthDay.energy` z dnia horyzontu', () => {
   })
 
   it('silnikiem dnia: przyszły – z przyjętego check-inu (`assumed`), długa analiza schodzi pod rezerwę – „poniżej”, pula głowa', () => {
-    const s = new Scenario({ date: FUT, plan: [block({ id: 'a', cat: 'analiza', at: '07:00', min: 720, origin: 'user' })], settings: { transitionBufferMin: 0 } })
+    // The cost of the whole block (D695): 100 of the head over its 12 h.
+    const s = new Scenario({ date: FUT, plan: [{ ...block({ id: 'a', cat: 'analiza', at: '07:00', min: 720, origin: 'user' }), costs: { head: 100, emotions: 0, senses: 0, body: 0 } }], settings: { transitionBufferMin: 0 } })
     const m = monthDayOf(horizonDay(s.contextAt(NOW), 'future'))
     expect(m.energy).toMatchObject({ pool: 'head', state: 'low', reserve: DEFAULT_SETTINGS.reserve, assumed: true })
     expect(m.energy!.value).toBeLessThan(DEFAULT_SETTINGS.reserve)

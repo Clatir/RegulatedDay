@@ -28,7 +28,7 @@ paths:
 nagroda „Reakcja na rezerwę” w tabeli „Grywalizacja”. Decyzje T436–T443 (wcześniejsze: D205, D241, D244; D202 i T319 zastąpione przez D650, D651).
 
 ## Pliki
-- `engine/energy.ts` – `computeEnergy(ctx, day, opts)`: pule, koszty minut, przełączenia i kontakt, kotwice, zejścia,
+- `engine/energy.ts` – `computeEnergy(ctx, day, opts)`: pule, koszty minut (koszt całego bloku – `koszt-calosci.md`), kotwice, zejścia,
   kolor rezerwy, prognoza; `newDescents` (zejścia do zapisu przez prowadzącego), `checkinStates`, `shownOf`.
 - `engine/reserve.ts` – `suggestRegen` (sposób o najniższym koszcie w puli, remis: pierwszy z listy wariantów),
   `reserveReaction` (nagroda: stany zejść i werdykt).
@@ -63,7 +63,7 @@ nagroda „Reakcja na rezerwę” w tabeli „Grywalizacja”. Decyzje T436–T4
 ## Jak liczy `computeEnergy`
 - Odcinki bloków: przebiegi z logu przed teraz + prognoza dnia (`DayState.forecast`) od teraz; prośby i „Odcinam się”
   tylko do teraz (biegnąca prośba kończy się teraz w prognozie, jak w E1).
-- Każda minuta: suma kosztów na godzinę w setnych (pierwszy plan, tło zawsze w pełnym koszcie – D650, D651 zamiast udziału tła 50% i D202; `bgCostPct`/`backgroundCostPct` czyta tylko start sprzed 1.38.1 – `Kind.legacy` (`BlockFact.startV` < `REGRADE_FROM_RULES`, D654: udział elastycznego, sesja za przodem 0, jak przed D650); tylko blok grupy za blokiem swojej grupy 0, D476; czas bez bloku `REST_FREE` jak „gra, film”, „Odcinam się” jak „cisza”), obcięta do ±`SUM_CAP` (`COST_MAX` × 100 = ±10000, D568; było ±500).
+- Każda minuta: kto się liczy (pierwszy plan, tło zawsze w pełnym koszcie – D650, D651; `bgCostPct`/`backgroundCostPct` tylko start sprzed 1.38.1 – `Kind.legacy`, D654) – `spend`: blok kosztu całości (D695, D696 – `koszt-calosci.md`) zbiera minuty, blok `hourly` (start `v` < 26) i prośba, „Odcinam się” („cisza”) – koszt na godzinę w setnych (`raw`); w minutach starych reguł (< `wholeFrom`) też „gra” (`REST_FREE`), D476 (0 za blokiem swojej grupy – tylko `hourly`), `SUM_CAP`.
 - Stan w jednostkach 1/2000 (`Int32Array`): w minucie k najpierw koszt minuty k−1, potem jednorazowe koszty z k,
   potem kotwice z k; obcięcie 0–100 po każdym kroku. `series[k]` = stan na początku minuty k.
 - Zejścia tylko do teraz; prognoza (ostrzeżenie) od teraz do `bedtime.forecast`.
@@ -80,12 +80,12 @@ nagroda „Reakcja na rezerwę” w tabeli „Grywalizacja”. Decyzje T436–T4
   `costChange.ts`, `costOf(x, s, k)`; reguły `koszt.md`). Kalibracja (`costEvidence`) bierze koszt startu tym samym `startCostOf` (T1442).
 - Bufor dekompresji (D386, T2452): energia z kosztu kategorii „regeneracja” (blok), nie z `rest` – jego minuty mają `rest`/`rewardRest` 0
   (bez minimum i nagrody „Reakcja na rezerwę”); `regenWaysOf` go pomija (`planned.decompress`).
-- Grupa równoległa (D476, T1191, T1199): blok grupy w tle (`why: 'group'`) – 0, także w prognozie (`alongside`); nic z przodu –
-  z przodu ostatnio zaczęty blok grupy (`groupAt`), pełny koszt.
-- Kilka bloków na pierwszym planie (`pickFront`): elastyczny pod innym pauzuje (bez kosztu, powrót = przełączenie),
+- Grupa równoległa (D476, T1191, T1199): blok grupy w tle (`why: 'group'`) – pełny koszt (D696; 0 tylko `hourly`); nic z przodu –
+  z przodu ostatnio zaczęty blok grupy (`groupAt`).
+- Kilka bloków na pierwszym planie (`pickFront`): elastyczny pod innym pauzuje (bez kosztu w tej minucie – reszta później),
   stały jest „za” (pełny koszt, także sesja – D651) i wraca bez przełączenia; prośba przerywa regenerację.
-- Stan „teraz” nie zawiera kosztu przełączenia bloku, który jest tylko w prognozie (przesunięty na teraz+1); wiersz
-  tabeli przykładu to stan przed startem kolejnego kroku – test buduje log krok po kroku (`day(n)`).
+- Przełączenia i kontakt – tylko minuty starych reguł (D696); wiersz tabeli przykładu to stan przed startem kolejnego kroku – test buduje log
+  krok po kroku (`whole(n)`, dzień sprzed 1.40.0 – `day(n)`, `v: 25`).
 - Kotwica: sygnał zapisuje `before` (stan jego komputera); stan po nim nie zależy od późniejszych poprawek wcześniejszych
   czasów. DSL testów liczy `before` sam (`signal`, `relative`), `null` – jak komputer bez check-inu.
   Sygnał i ocena cofnięte „Cofnij” paska (D564 P18, `undo` w logu) nie są kotwicą: `liveEnergyEvent` (`engine/clickUndo.ts`) w
@@ -120,5 +120,3 @@ nagroda „Reakcja na rezerwę” w tabeli „Grywalizacja”. Decyzje T436–T4
   odpowiedzi. `Checkin` (`hint`): od „Zapisz” `useUi.checkinSaved` (per data, przeżywa zwinięcie i zmianę ekranu; ustawione przed zapisem, cofane przy odmowie; `MorningPlan` czyści je przy `checkinAt`) zamraża formularz (odpowiedzi, podpowiedź, przyciski); `Checkin key={model.date}`.
   Odpowiedzi w `useUi` z `null` = jeszcze nie Twoja (`OwnAnswers`), pokazane = `shownAnswers(own, preset)`; dopisek `checkin-short-night` (`shortNightNote`).
 - Moduł energii: przełącznik w ustawieniach (E3) zapisuje `rd.general.modules.energy` i `energy.module` w logu dnia.
-- Jeszcze nie: zobaczenie komunikatu i tryby ciszy (E4b), warianty przy rezerwie i przesunięcie granicy po regeneracji
-  z komunikatu (E5), wyjątki typów dni w nagrodzie i nuty (E7), okres kalibracji (E6).

@@ -14,7 +14,7 @@ import { suggestRegen } from '@shared/engine/reserve'
 import type { Costs, Pool } from '@shared/model/categories'
 import type { Answer } from '@shared/model/events'
 import type { PlanBlock } from '@shared/model/plan'
-import { block, hhmm, lm, Scenario } from './dsl'
+import { block, hhmm, hourlyToWhole, lm, Scenario } from './dsl'
 
 // A pass-through spy: how many times the proposal counts the day again.
 vi.mock('@shared/engine/day', async (orig) => {
@@ -31,7 +31,8 @@ const ZERO: Costs = { head: 0, emotions: 0, senses: 0, body: 0 }
  * and its proposal.
  */
 function day(plan: PlanBlock[], o: { now?: string; events?: (s: Scenario) => void; checkin?: false; moduleOn?: boolean; settings?: Record<string, unknown>; id?: string } = {}) {
-  const s = new Scenario({ date: DATE, plan, wake: '06:30', settings: { transitionBufferMin: 0, reserve: 20, ...o.settings } }).observe('06:30', null)
+  // D695: each block with its own cost of the whole block spending what its cost an hour spent over its length (`hourlyToWhole`).
+  const s = new Scenario({ date: DATE, plan: plan.map(hourlyToWhole), wake: '06:30', settings: { transitionBufferMin: 0, reserve: 20, ...o.settings } }).observe('06:30', null)
   if (o.checkin !== false) s.checkin('07:00', FULL)
   o.events?.(s)
   const ctx = s.contextAt(s.at(o.now ?? '07:30'))
@@ -42,8 +43,9 @@ function day(plan: PlanBlock[], o: { now?: string; events?: (s: Scenario) => voi
 type Day = ReturnType<typeof day>
 
 /**
- * „Analiza” from 07:30 to 13:30, a meal, „Analiza” 14:00–17:00 – the head reaches the reserve at 16:40, in its time –, „Inne”
- * 17:00 and a fixed class at `w` (21:00).
+ * „Analiza” from 07:30 to 13:30, a meal, „Analiza” 14:00–17:00 – the head reaches the reserve at 16:54, in its time (D695: the costs of the
+ * whole block as they spent an hour – `hourlyToWhole`; no switch into it any more, D696 p. 6 – 14 min later than the 16:40 of before) –,
+ * „Inne” 17:00 and a fixed class at `w` (21:00).
  */
 const workDay = (o: { w?: string; e?: Partial<PlanBlock>; mealMin?: number; extra?: PlanBlock[] } = {}): PlanBlock[] =>
   [
@@ -74,15 +76,16 @@ describe('„Wstaw regenerację tutaj” (N3)', () => {
   it('zejście głowy w bloku 14:00: drzemka 15 min staje na jego starcie, blok i kolejne elastyczne przesunięte o 15 min, minimum rośnie', () => {
     const d = day(workDay())
     expect(reserveWarned(d.energy)).toBe(true)
-    expect(hhmm(d.state, d.energy.forecast!.reserveAt.head)).toBe('16:40')
-    expect(d.regen).toMatchObject({ pool: 'head', beforeId: 'e', startMin: lm('14:00'), durationMin: REGEN_HERE_MIN, variantId: 'drzemka', before: 12, after: 14 })
+    expect(hhmm(d.state, d.energy.forecast!.reserveAt.head)).toBe('16:54')
+    // The nap's whole −3 of the head (D695) raises the lowest 10 → 13.
+    expect(d.regen).toMatchObject({ pool: 'head', beforeId: 'e', startMin: lm('14:00'), durationMin: REGEN_HERE_MIN, variantId: 'drzemka', before: 10, after: 13 })
     expect(d.regen!.pushed.map((p) => [p.id, p.fromMin, p.startMin])).toEqual([
       ['e', lm('14:00'), lm('14:15')],
       ['c', lm('17:00'), lm('17:15')]
     ])
     // What it says is what the day shows once written (with the window's own id): the regeneration at 14:00, the class stays.
     const w = written(d, d.regen!)
-    expect(lowestShown(w.energy, 'head')).toBe(14)
+    expect(lowestShown(w.energy, 'head')).toBe(13)
     expect(placeIn(w, REGEN_HERE_ID)).toEqual(['14:00', '14:15'])
     expect(placeIn(w, 'e')).toEqual(['14:15', '17:15'])
     expect(placeIn(w, 'w')).toEqual(placeIn(d, 'w'))
@@ -91,33 +94,33 @@ describe('„Wstaw regenerację tutaj” (N3)', () => {
   it('T2644: miejsce zejścia (jedna reguła z podpowiedzią N20) – pula pierwsza w czasie, blok, przez który biegnie ta minuta', () => {
     const d = day(workDay())
     expect(descentPlace(d.state, d.energy)).toMatchObject({ pool: 'head', at: d.energy.forecast!.reserveAt.head, placed: { block: { id: 'e' } } })
-    // No warning – no place.
-    const calm = day(workDay({ e: { durationMin: 120 } }))
+    // No warning – no place (an hour of „Analiza” – the class at 21:00 counts its whole 6, free time nothing: the head stays above).
+    const calm = day(workDay({ e: { durationMin: 60 } }))
     expect(descentPlace(calm.state, calm.energy)).toBeNull()
   })
 
-  it('T2644: zejście przełączeniem na starcie bloku (16:47) – to ten blok; regeneracja w minucie zejścia zdejmuje z niego przełączenie', () => {
-    // „Analiza” 527 min leaves the head at 20,95; the switch into „Analiza” after the meal takes it to 18,95 at 16:47.
+  it('T2644: zejście w bloku zaraz po posiłku (16:54) – to ten blok; regeneracja staje na jego starcie (D696 p. 6: przełączenia nie ma – zejście nie w minucie startu)', () => {
+    // „Analiza” 527 min leaves the head at 21 (79 for the whole block); „Analiza” after the meal (9 for its hour) takes it to the reserve at 16:54.
     const d = day([
       block({ id: 'a', cat: 'analiza', at: '07:30', min: 527 }),
       block({ id: 'p', cat: 'posilek', at: '16:17', min: 30 }),
       block({ id: 'e', cat: 'analiza', at: '16:47', min: 60 })
     ])
-    expect(hhmm(d.state, d.energy.forecast!.reserveAt.head)).toBe('16:47')
+    expect(hhmm(d.state, d.energy.forecast!.reserveAt.head)).toBe('16:54')
     expect(descentPlace(d.state, d.energy)!.placed.block.id).toBe('e')
     expect(d.regen).toMatchObject({ pool: 'head', beforeId: 'e', startMin: lm('16:47') })
     expect(d.regen!.after).toBeGreaterThan(d.regen!.before)
   })
 
-  it('T2871: pula już na rezerwie teraz (głowa 16:45) nie zabiera propozycji – bodźce schodzą w zajęciach 21:00, cisza przed nimi', () => {
-    // „Inne” 18:00–19:30 dear in the senses (its own costs); now 16:45, „Analiza” running, the head at the reserve since 16:40.
+  it('T2871: pula już na rezerwie teraz (głowa 16:58) nie zabiera propozycji – bodźce schodzą w zajęciach 21:00, cisza przed nimi', () => {
+    // „Inne” 18:00–19:30 dear in the senses (its own costs); now 16:58, „Analiza” running, the head at the reserve since 16:54 (no switch, D696).
     const d = day(workDay({ extra: [{ ...block({ id: 'x', cat: 'inne', at: '18:00', min: 90 }), costs: { ...ZERO, senses: 10 } }] }), {
-      now: '16:45',
+      now: '16:58',
       events: (s) => s.ran('a', '07:30', '11:30').ran('b', '11:30', '13:30').ran('p', '13:30', '14:00').start('e', '14:00')
     })
     expect(d.energy.forecast!.reserveAt.head).toBe(d.state.now)
-    expect(hhmm(d.state, d.energy.forecast!.reserveAt.senses)).toBe('21:35')
-    expect(d.regen).toMatchObject({ pool: 'senses', beforeId: 'w', startMin: lm('20:45'), variantId: 'cisza', before: 18, after: 20 })
+    expect(hhmm(d.state, d.energy.forecast!.reserveAt.senses)).toBe('21:30')
+    expect(d.regen).toMatchObject({ pool: 'senses', beforeId: 'w', startMin: lm('20:45'), variantId: 'cisza', before: 17, after: 20 })
   })
 
   it('T2872: remis startów rozstrzygają id – propozycja liczona z id, które się zapisze; inne id daje inny układ', () => {
@@ -153,17 +156,17 @@ describe('„Wstaw regenerację tutaj” (N3)', () => {
     return [lowestShown(d.energy, p), lowestShown(w.energy, p)]
   }
 
-  it('T2874, T2876: inna pula daleko nad rezerwą może stracić punkt – głowa 85 → 84 (przełączenie po regeneracji), propozycja zostaje', () => {
-    // „Inne”, the regeneration, „Inne”: the switch back costs the head 2, the quiet gives it 0,75.
+  it('T2874, T2876: inna pula daleko nad rezerwą – regeneracja jej nie zabiera (bez przełączenia po niej, D696 p. 6: głowa 85 → 86), propozycja zostaje', () => {
+    // „Inne”, the regeneration, „Inne”: no switch back any more – the quiet gives the head its whole 1 (D695).
     const d = sensesDay('inne', { senses: 6 }, 60)
-    expect(byHand(d, 'cisza', 'head')).toEqual([85, 84])
-    expect(d.regen).toMatchObject({ pool: 'senses', beforeId: 'd', variantId: 'cisza', before: 13, after: 15 })
+    expect(byHand(d, 'cisza', 'head')).toEqual([85, 86])
+    expect(d.regen).toMatchObject({ pool: 'senses', beforeId: 'd', variantId: 'cisza', before: 13, after: 16 })
   })
 
-  it('T2874, T2876: inna pula spada w strefę „uwaga” paska (rezerwa 20 + 15) – głowa 36 → 33: bez propozycji', () => {
-    // The only way: −10 senses, +4 head an hour; „Inne” 11:30 dear in the head too: the head's lowest 36 falls to 33 < 35.
+  it('T2874, T2876: inna pula spada w strefę „uwaga” paska (rezerwa 20 + 15) – głowa 38 → 34: bez propozycji', () => {
+    // The only way: −10 senses, +4 head (its whole 15 min); „Inne” 11:30 dear in the head too: the head's lowest 38 falls to 34 < 35.
     const d = sensesDay('sprawy', { head: 4, senses: 6 }, 40, { head: 4, emotions: 0, senses: -10, body: 0 })
-    expect(byHand(d, 'x', 'head')).toEqual([36, 33])
+    expect(byHand(d, 'x', 'head')).toEqual([38, 34])
     expect(byHand(d, 'x', 'senses')[1]).toBeGreaterThan(byHand(d, 'x', 'senses')[0]!)
     expect(d.regen).toBeNull()
   })
@@ -198,7 +201,8 @@ describe('„Wstaw regenerację tutaj” (N3)', () => {
 
   it('stały za blokiem nie przesuwa się: „Inne”, które trafiłoby na zajęcia 18:00, przeskakuje je (D367)', () => {
     const d = day(workDay({ w: '18:00' }))
-    expect(d.regen).toMatchObject({ beforeId: 'e', startMin: lm('14:00'), before: 4, after: 9 })
+    // D696 p. 6: no switch into „Analiza” – the lowest 10 (was 4), the nap's whole −3 and the push past the class: 13.
+    expect(d.regen).toMatchObject({ beforeId: 'e', startMin: lm('14:00'), before: 10, after: 13 })
     expect(d.regen!.pushed.map((p) => [p.id, p.startMin])).toEqual([
       ['e', lm('14:15')],
       ['c', lm('19:00')]
@@ -254,28 +258,24 @@ describe('„Wstaw regenerację tutaj” (N3)', () => {
   })
 
   it('brak ostrzeżenia – nic', () => {
-    // „Analiza” 14:00 for 2 h only: the head stays above the reserve.
-    const d = day(workDay({ e: { durationMin: 120 } }))
+    // „Analiza” 14:00 for an hour only: the head stays above the reserve (the class at 21:00 counts its whole 6, free time nothing – D696).
+    const d = day(workDay({ e: { durationMin: 60 } }))
     expect(reserveWarned(d.energy)).toBe(false)
     expect(d.regen).toBeNull()
   })
 
-  it('brak poprawy – nic: „Analiza” po „Analizie” – przełączenie po regeneracji zjada jej zysk', () => {
-    const d = day([
-      block({ id: 'a', cat: 'analiza', at: '07:30', min: 240 }),
-      block({ id: 'b', cat: 'analiza', at: '11:30', min: 180 }),
-      block({ id: 'e', cat: 'analiza', at: '14:30', min: 120 }),
-      block({ id: 'c', cat: 'inne', at: '16:30', min: 60 })
-    ])
+  it('brak poprawy – nic: pula pełna przed blokiem z zejściem – regeneracja przed nim przepada na 100 (bez przełączeń to ona nie daje zysku, D696 p. 6)', () => {
+    // „Analiza” 10 h from 08:00 (90 for the whole block) takes the head to 10; the nap before it meets the head at 100 – its −3 is lost.
+    const d = day([block({ id: 'a', cat: 'analiza', at: '08:00', min: 600 })])
     expect(reserveWarned(d.energy)).toBe(true)
     expect(d.regen).toBeNull()
     // The same regeneration written by hand: the lowest head as shown stays.
-    const by = written(d, { id: REGEN_HERE_ID, pool: 'head', beforeId: 'e', startMin: lm('14:30'), durationMin: 15, variantId: 'drzemka', before: 0, after: 0, pushed: [{ id: 'e', startMin: lm('14:45') }, { id: 'c', startMin: lm('16:45') }] as RegenHere['pushed'] })
+    const by = written(d, { id: REGEN_HERE_ID, pool: 'head', beforeId: 'a', startMin: lm('07:45'), durationMin: 15, variantId: 'drzemka', before: 0, after: 0, pushed: [] as RegenHere['pushed'] })
     expect(lowestShown(by.energy, 'head')).toBe(lowestShown(d.energy, 'head'))
   })
 
   it('dzień przyszły – liczony przed swoją pierwszą minutą, z check-inem o 04:00 (jak przyjęty, T903) – też ma propozycję', () => {
-    const s = new Scenario({ date: DATE, plan: workDay(), wake: '06:30', settings: { transitionBufferMin: 0, reserve: 20 } }).checkin('04:00', FULL)
+    const s = new Scenario({ date: DATE, plan: workDay().map(hourlyToWhole), wake: '06:30', settings: { transitionBufferMin: 0, reserve: 20 } }).checkin('04:00', FULL)
     const ctx = { ...s.contextAt(s.at('04:00') - 86_400_000), events: s.contextAt(s.at('04:00')).events }
     const state = computeDay(ctx)
     expect(state.now).toBe(0)

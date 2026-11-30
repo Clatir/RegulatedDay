@@ -206,10 +206,10 @@ describe('N19 – zmiana przeciągnięcia jako próba: ten sam plan co podgląd 
     expect(t.after).toBeLessThan(t.before)
   })
 
-  it('dolna krawędź (D365): dłuższy blok – niżej', () => {
+  it('dolna krawędź (D365): dłuższy blok – ten sam koszt całości (D695), najniższa bez zmian', () => {
     const day = counted()
     const c = dragChange(day, 'praca', span('14:00', '18:00'), 'end', span('14:00', '16:00'), true)!
     const t = trialLowest(day, changeTrial(day, c))!
-    expect(t.after).toBeLessThan(t.before)
+    expect(t.after).toBe(t.before)
   })
 })

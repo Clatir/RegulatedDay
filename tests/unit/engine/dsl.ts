@@ -4,7 +4,7 @@
  */
 import { computeDay, type DayContext, type DayState } from '@shared/engine/day'
 import { computeEnergy, type EnergyOptions, type EnergyState } from '@shared/engine/energy'
-import type { Costs, LoggedPools, Pool } from '@shared/model/categories'
+import { costsOf, type Costs, type LoggedPools, type Pool } from '@shared/model/categories'
 import type { AnyEvent, Answer, DaySnapshot, Domain, Signal, TimerEvent } from '@shared/model/events'
 import { RULES_VERSION } from '@shared/model/events'
 import { planBlock, type PlanBlock } from '@shared/model/plan'
@@ -61,6 +61,11 @@ export interface ScenarioOptions {
    * cannot be read; a start of an older version – `v` 13 by `write`).
    */
   routineCosts?: Record<string, Costs>
+  /**
+   * The rules version every event is written with (`v`); left out – `RULES_VERSION`. A day of an older version (D695, D696: before the whole cost
+   * of a block, `WHOLE_COST_FROM`) counts its energy by the rules of then.
+   */
+  v?: number
 }
 
 export class Scenario {
@@ -101,7 +106,7 @@ export class Scenario {
   private push(e: Record<string, unknown>, at: string, computer = this.computer, dom: Domain = 'timer'): this {
     const t = this.at(at)
     const n = this.n++
-    this.events.push({ id: `${computer}-${n}`, c: computer, n, t, l: t + n, v: RULES_VERSION, day: this.opts.date, dom, ...e } as unknown as TimerEvent)
+    this.events.push({ id: `${computer}-${n}`, c: computer, n, t, l: t + n, v: this.opts.v ?? RULES_VERSION, day: this.opts.date, dom, ...e } as unknown as TimerEvent)
     return this
   }
 
@@ -185,7 +190,7 @@ export class Scenario {
     for (const d of drafts) {
       const n = this.n++
       const { id, ...rest } = d as { id?: string }
-      this.events.push({ id: id ?? `${computer}-${n}`, c: computer, n, t, l: t + n, v: RULES_VERSION, day: this.opts.date, dom: 'timer', ...rest } as unknown as TimerEvent)
+      this.events.push({ id: id ?? `${computer}-${n}`, c: computer, n, t, l: t + n, v: this.opts.v ?? RULES_VERSION, day: this.opts.date, dom: 'timer', ...rest } as unknown as TimerEvent)
     }
     return this
   }
@@ -206,7 +211,7 @@ export class Scenario {
     this.observe(from, null, computer)
     for (let t = this.at(from) + 5 * MINUTE; t <= this.at(to); t += 5 * MINUTE) {
       const n = this.n++
-      this.events.push({ id: `${computer}-${n}`, c: computer, n, t, l: t + n, v: RULES_VERSION, day: this.opts.date, dom: 'meta', k: 'observe.alive', at: t } as unknown as TimerEvent)
+      this.events.push({ id: `${computer}-${n}`, c: computer, n, t, l: t + n, v: this.opts.v ?? RULES_VERSION, day: this.opts.date, dom: 'meta', k: 'observe.alive', at: t } as unknown as TimerEvent)
     }
     return this
   }
@@ -300,6 +305,18 @@ export class Scenario {
   energy(now: string, opts: EnergyOptions = {}): EnergyState {
     return this.energyWithDay(now, opts).energy
   }
+}
+
+/**
+ * D695: a block of a scenario written with costs an hour, with its own cost of the whole block that spends as much over its planned length (k an
+ * hour × 3 × its hours, rounded, within ±100) – from its own cost, else its variant's or category's of the starting settings.
+ */
+export function hourlyToWhole(b: PlanBlock): PlanBlock {
+  const rules = DEFAULT_SETTINGS.categories[b.categoryId]
+  const base = b.costs ?? (rules ? costsOf(rules, b.variantId) : null)
+  if (!base) return b
+  const t = (x: number) => Math.max(-100, Math.min(100, Math.round((x * 3 * b.durationMin) / 60))) + 0
+  return { ...b, costs: { head: t(base.head), emotions: t(base.emotions), senses: t(base.senses), body: t(base.body) } }
 }
 
 /** A grid index as „HH:MM” (for readable expectations). */

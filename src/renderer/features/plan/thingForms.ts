@@ -6,7 +6,7 @@
 import type { Costs } from '@shared/model/categories'
 import type { RoutineStep } from '@shared/model/routines'
 
-/** `costs` (D512, D514): the routine's own cost per hour, null – „jak podkategoria”; left out – not in the form (the window of a new routine). */
+/** `costs` (D512, D514): the routine's own cost (of the whole block, D695), null – „jak podkategoria”; left out – not in the form (the window of a new routine). */
 export type RoutineForm = { name: string; normal: RoutineStep[]; worse: RoutineStep[]; costs?: Costs | null }
 
 /** The place: one of the three, or `VARIANT_PLACE_SAME` (`settings/categoryFields`) – „miejsce jak podkategoria”. */

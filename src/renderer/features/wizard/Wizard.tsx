@@ -566,7 +566,7 @@ function StepCosts() {
   const meal = s.categories.posilek!
   return (
     <div className="flex flex-col gap-4">
-      <Lead>Koszt na godzinę dla każdej puli, od {costNumber(COST_MIN)} do {COST_MAX} (koszt 3 zjada 9 jednostek na godzinę; ujemny oddaje). To wartości startowe – przegląd kalibracji je poprawi.</Lead>
+      <Lead>Koszt całego bloku dla każdej puli, od {costNumber(COST_MIN)} do {COST_MAX} (koszt 3 zjada 3 punkty energii, bez względu na długość bloku; ujemny oddaje). To wartości startowe – przegląd kalibracji je poprawi.</Lead>
       <div className="flex flex-col gap-2 rounded border border-line bg-panel p-3">
         <Field label="Zajęcia zdalne to kontakt z ludźmi?" labelWidth={300}>
           <Segmented value={remote.contact ? 'yes' : 'no'} options={[{ value: 'yes', label: 'tak' }, { value: 'no', label: 'nie' }]} onChange={(v) => patchSettings({ categories: { 'zajecia-zdalne': { contact: v === 'yes' } } })} data-testid="wizard-remote-contact" />

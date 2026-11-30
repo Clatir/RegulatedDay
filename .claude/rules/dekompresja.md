@@ -19,7 +19,7 @@ paths:
   planie, nie regeneracja, nie obok innego, długość z planu i „Przedłuż” (`foldFacts` zdarzeń dnia) ≥ próg, max(głowa, emocje, bodźce) z `blockCosts` ≥ próg.
   Bufor: `origin: 'decompress'`, kategoria `regeneracja`, nazwa „Dekompresja”, kotwica = źródło, id `decompressBlockId`, `PlanBlock.decompress`
   (koszt, pora snu z planu; plik go nie pisze – `blockJson`). Miejsce i rozsuwanie na osi planu – różnica dwóch prognoz od początku dnia
-  (`placementOf`, pamięć po kluczu – `bufferRuns`); długość `bufferLength.ts` (`bufferMinutes`, `bufferRoom` – liść, bez cyklu z `forecast.ts`).
+  (`placementOf`, pamięć po kluczu – `bufferRuns`); długość `bufferLength.ts` (`bufferMinutes(koszt)` – 5 min na 6 punktów kosztu całości, D696 p. 9, długość bloku bez znaczenia; `bufferRoom` – liść, bez cyklu z `forecast.ts`).
   `forecast.ts`: bufor zaraz po faktycznym końcu źródła (ranga przed blokami o tym samym kluczu), długość od nowa po „Przedłuż”, przycięty do
   stałego i pory snu, po trybie sesji i zajęć (`afterModes`), bez bufora przejścia po nim; minął (start innego bloku po końcu źródła albo
   cały jego czas) – odpada; zakotwiczone do źródła stoją po buforze (`BlockInfo.after` – `plannedSpan` i prognoza; bez miejsca bufora – za źródłem;

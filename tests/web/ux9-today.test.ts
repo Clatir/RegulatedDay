@@ -38,7 +38,7 @@ import { logEvents, useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
 import { useDaysView, useWeekView } from '@renderer/store/horizon'
 import { NO_MEMORY, useUi } from '@renderer/store/ui'
-import { block as dslBlock, Scenario } from '../unit/engine/dsl'
+import { block as dslBlock, hourlyToWhole, Scenario } from '../unit/engine/dsl'
 
 vi.mock('@renderer/store/horizon', () => ({ useWeekView: vi.fn(), useDaysView: vi.fn(), useGoalsView: vi.fn(() => ({ view: null, failed: false })), useMonthView: vi.fn() }))
 vi.mock('@renderer/store/data', async (orig) => ({ ...(await orig<typeof import('@renderer/store/data')>()), logEvents: vi.fn(async () => true) }))
@@ -87,7 +87,7 @@ const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('c
 
 /** A day with a work block that outruns the budget, the maximum and the minimum of regeneration (the engine warns). */
 function overloaded() {
-  const s = new Scenario({ date: DATE, plan: [dslBlock({ id: 'a', cat: 'analiza', at: '08:00', min: 13 * 60 }), dslBlock({ id: 'dz', cat: 'sesja', at: '21:30', min: 60, fixed: true })] })
+  const s = new Scenario({ date: DATE, plan: [hourlyToWhole(dslBlock({ id: 'a', cat: 'analiza', at: '08:00', min: 13 * 60 })), dslBlock({ id: 'dz', cat: 'sesja', at: '21:30', min: 60, fixed: true })] })
   const state = s.state('07:00')
   return { s, state, model: { date: DATE, state, energy: { warnings: [] }, ctx: s.contextAt(s.at('07:00')), dayFile: null, data: { dayFile: null } } as unknown as DayModel }
 }

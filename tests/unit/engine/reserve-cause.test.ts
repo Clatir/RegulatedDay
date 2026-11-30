@@ -182,7 +182,7 @@ describe('reserveCauses (N20)', () => {
 describe('przyczyna z miejsca, w którym blok biegnie w prognozie (T2571)', () => {
   /** The day to come: an elastic block of 13:00–14:30 heavy on the head and a fixed session of 14:00–17:00 – the forecast runs the session first and the block after it. */
   function day() {
-    const heavy = { ...block({ id: 'heavy', cat: 'inne', at: '13:00', min: 90, origin: 'user' }), costs: { head: 60, emotions: 0, senses: 0, body: 0 } }
+    const heavy = { ...block({ id: 'heavy', cat: 'inne', at: '13:00', min: 90, origin: 'user' }), costs: { head: 100, emotions: 0, senses: 0, body: 0 } }
     const ny = block({ id: 'ny', cat: 'sesje', at: '14:00', min: 180, fixed: true })
     const s = new Scenario({ date: '2026-11-25', plan: [heavy, ny], settings: { transitionBufferMin: 0 } })
     s.checkin('07:30', { head: [0, 0], emotions: [0, 0], senses: [0, 0], body: [0, 0] })

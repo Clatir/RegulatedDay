@@ -140,7 +140,8 @@ export interface WorseDayRules {
 
 /**
  * The buffers of decompression (D386, D403, D569, D580): on – after a block of at least `minLengthMin` (its plan with „Przedłuż”)
- * whose cost of the head, the emotions or the senses is at least `minCost` an hour (D568: 1 = 3 points an hour) stands a buffer.
+ * whose cost of the head, the emotions or the senses is at least `minCost` stands a buffer – the cost of the whole block (D695, D696 p. 9: 1 = 1
+ * point; the number as it was).
  */
 export interface DecompressRules {
   on: boolean

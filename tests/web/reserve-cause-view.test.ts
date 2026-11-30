@@ -23,7 +23,7 @@ import { installEscape } from '@renderer/lib/escape'
 import { useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
 import { useUi } from '@renderer/store/ui'
-import { block, Scenario } from '../unit/engine/dsl'
+import { block, hourlyToWhole, Scenario } from '../unit/engine/dsl'
 
 const TODAY = '2026-11-18'
 let root: Root | null = null
@@ -84,7 +84,8 @@ describe('oś „Dziś” – dayAxis i Timeline', () => {
   function axisOf(heavy: number, o: { noClock?: boolean; today?: string } = {}) {
     const heavyB = { ...block({ id: 'b', cat: 'analiza', at: '14:00', min: 120, origin: 'user' }), costs: { head: heavy, emotions: 0, senses: 0, body: 0 } }
     const plan = [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60, origin: 'user' }), heavyB]
-    const s = new Scenario({ date: TODAY, plan, settings: { transitionBufferMin: 0 } })
+    // D695: the costs of the whole block as they spent an hour (`hourlyToWhole`).
+    const s = new Scenario({ date: TODAY, plan: plan.map(hourlyToWhole), settings: { transitionBufferMin: 0 } })
     s.checkin('07:30', { head: [0, 0], emotions: [0, 0], senses: [0, 0], body: [0, 0] })
     const ctx = s.contextAt(s.at('08:00'))
     const state = computeDay(ctx)

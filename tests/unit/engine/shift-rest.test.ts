@@ -290,7 +290,8 @@ describe('bufory dekompresji (N7): idą za źródłem, nigdy nie są zapisywane 
     const ctx = ctxOf(plan)
     return { day: { ctx, state: computeDay(ctx) } as GroupDay, ctxOf, changes }
   }
-  const meeting = (o: Partial<PlanBlock> = {}): PlanBlock => ({ ...flex('meet', '10:00', 90), costs: { head: 0, emotions: 4, senses: 0, body: 0 }, ...o })
+  /** 18 of the emotions for the whole block (D695, D696 p. 9 – a buffer of 15 min, as 4 an hour over 90 min before). */
+  const meeting = (o: Partial<PlanBlock> = {}): PlanBlock => ({ ...flex('meet', '10:00', 90), costs: { head: 0, emotions: 18, senses: 0, body: 0 }, ...o })
   const isBuffer = (b: PlanBlock) => b.origin === ('decompress' as PlanBlock['origin'])
 
   it('+30 od spotkania: bufor za nowym końcem, w pliku go nie ma; kolejny za buforem', () => {
@@ -310,8 +311,9 @@ describe('bufory dekompresji (N7): idą za źródłem, nigdy nie są zapisywane 
   })
 
   it('7. wcześniej z buforem przyciętym do pory snu: po zapisie bufor rośnie – kolejny zapisany tam, gdzie go pokaże dzień (D583)', () => {
-    // 110 min at 4 – a buffer of 20 min, at 23:50 only 10 before the bedtime (24:00); 30 min earlier it has its 20 and n goes behind it.
-    const plan = [meeting({ startMin: lm('22:00'), durationMin: 110 }), flex('n', '00:00', 30)]
+    // 110 min at 24 for the whole block – a buffer of 20 min (D696 p. 9), at 23:50 only 10 before the bedtime (24:00); 30 min earlier it has its 20
+    // and n goes behind it.
+    const plan = [meeting({ startMin: lm('22:00'), durationMin: 110, costs: { head: 0, emotions: 24, senses: 0, body: 0 } }), flex('n', '00:00', 30)]
     const { day, ctxOf, changes } = bufferDay(plan)
     const c = shiftedRestDay(day, fileOf(SAT, plan), ['meet'], -30, '2026-10-30', undefined, changes)
     const blocks = dayFileFrom(c.raw, SAT).blocks
@@ -325,7 +327,7 @@ describe('bufory dekompresji (N7): idą za źródłem, nigdy nie są zapisywane 
   })
 
   it('r3-2. wcześniej o 09:50: blok zakotwiczony za buforem spotkania trzyma się końca bufora – kolejny za nim (11:50)', () => {
-    // meet 10:00–11:30 (90 min at 4 – a buffer of 15), A anchored to meet stands after the buffer (11:45–12:00), M 12:00. −40 at 09:50: meet from now.
+    // meet 10:00–11:30 (18 for the whole block – a buffer of 15), A anchored to meet stands after the buffer (11:45–12:00), M 12:00. −40 at 09:50: meet from now.
     const plan = [meeting(), flex('A', '10:00', 15, { startMin: null, anchor: 'meet' }), flex('M', '12:00', 30)]
     const { day, changes } = bufferDay(plan, placeLogical(SAT, lm('09:50')))
     const c = shiftedRestDay(day, fileOf(SAT, plan), ['meet'], -40, SAT, undefined, changes)

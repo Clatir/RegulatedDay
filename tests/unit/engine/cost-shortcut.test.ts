@@ -24,6 +24,7 @@ describe('koszt minuty: skrót własnego kosztu', () => {
     spy.mockClear()
     const e = computeEnergy(ctx, day)
     expect(spy).not.toHaveBeenCalled()
-    expect(e.now).toEqual({ head: 65 - 6, emotions: 65 - 6, senses: 65 - 6, body: 65 - 6 })
+    // D695: 2 for the whole block of 2 h – after 1 h, 1.
+    expect(e.shown).toEqual({ head: 64, emotions: 64, senses: 64, body: 64 })
   })
 })

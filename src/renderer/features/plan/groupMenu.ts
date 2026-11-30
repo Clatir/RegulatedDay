@@ -25,7 +25,7 @@ export type GroupAction =
   | { kind: 'category'; categoryId: string; variantId: string | null }
   /** A variant of the (common) subcategory; null – none. */
   | { kind: 'variant'; variantId: string | null }
-  /** The cost per hour of each block (null – the category's again, „Jak podkategoria”). */
+  /** The cost (of the whole block, D695) of each block (null – the category's again, „Jak podkategoria”). */
   | { kind: 'cost'; costs: Costs | null }
   /** A routine (null – none) with its length (null – the length stays). */
   | { kind: 'routine'; routine: string | null; minutes: number | null }
@@ -58,7 +58,7 @@ export interface MenuBlock {
   categoryId: string
   variantId: string | null
   routine: string | null
-  /** The cost per hour it has now (null – not known). */
+  /** The cost (of the whole block) it has now (null – not known). */
   costs: Costs | null
   /** Where the block is in its day: still to come (`open`), begun (running, ran – D305, D336: not moved, cancelled nor parked), past without a start, or taken off the plan (parked, cancelled). */
   state: MenuState

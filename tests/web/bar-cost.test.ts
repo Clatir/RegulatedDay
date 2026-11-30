@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * „Koszt ▸” of the bar's „⋯” (D585, N12): the cost per hour of the block in front, begun and not ended, from now on – only while the view
- * has one (`WidgetView.cost`); „Koszt od teraz: <nazwa>”, four pools each [−] number [+] (±1, with Shift ±10 – the key's state comes with
+ * has one (`WidgetView.cost`); „Koszt bloku: <nazwa>”, four pools each [−] number [+] (±1, with Shift ±10 – the key's state comes with
  * the click, also on the desktop bar that takes no keys), „Jak podkategoria (…)” / „Jak wariant (…)” and „Gotowe”. Every click is an intent
  * sent to the main process at once (`cost` – `<block>|<pool>|<±n>`, `<block>|<pool>|=<n>`, `<block>|reset`); the desktop bar has no field
  * (it never takes the focus, D229), the window's bar and the icon's panel have one between [−] and [+] (a number out of −100…100 refused
@@ -105,7 +105,7 @@ describe('„Koszt ▸” w „⋯” paska (D585)', () => {
 
   it('rozwinięcie: nagłówek z nazwą bloku, cztery pule G · E · B · C, „Jak podkategoria (…)” i „Gotowe” zwija; „⋯” wciśnięte', async () => {
     await openCost(work({ cost: cost({ costs: { head: 3, emotions: -2, senses: 0, body: 1 }, own: true }) }), 'desktop')
-    expect(q('bar-cost-title')!.textContent).toBe('Koszt od teraz: Pisanie')
+    expect(q('bar-cost-title')!.textContent).toBe('Koszt bloku: Pisanie')
     expect(['head', 'emotions', 'senses', 'body'].map((p) => q(`bar-cost-${p}-value`)!.textContent)).toEqual(['3', '−2', '0', '1'])
     expect(q('bar-cost-reset')!.textContent).toBe('Jak podkategoria (1·1·1·1)')
     expect(q('bar-cost-reset')!.getAttribute('aria-pressed')).toBe('false')
@@ -198,7 +198,7 @@ describe('„Koszt ▸” w „⋯” paska (D585)', () => {
     expect(q('bar-cost')).toBeNull()
     press(q('bar-group-more')!, 'panel')
     press(q('bar-group-cost')!, 'panel')
-    expect(q('bar-cost-title')!.textContent).toBe('Koszt od teraz: Raport')
+    expect(q('bar-cost-title')!.textContent).toBe('Koszt bloku: Raport')
     await render(work({ cost: null }), 'panel')
     expect(q('bar-cost')).toBeNull()
   })

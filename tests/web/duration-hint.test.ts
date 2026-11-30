@@ -434,11 +434,11 @@ describe('runda 3 przeglądu (N6)', () => {
     expect(useDurationHistoryStore.getState().history).toBe(FIVE)
   })
 
-  it('wartości ustawień w pytaniach i historii: „1 dzień / 2 dni”, pole po pełnej ścieżce („3 /h”)', () => {
+  it('wartości ustawień w pytaniach i historii: „1 dzień / 2 dni”, pole po pełnej ścieżce („3” – koszt całego bloku, bez jednostki, D695)', () => {
     const n = { rd: rdFrom({}) }
     expect(valueText('deadlineDays', 1, n)).toBe('1 dzień')
     expect(valueText('deadlineDays', 2, n, ['general', 'deadlineDays'])).toBe('2 dni')
-    expect(valueText('minCost', 3, n, ['settings', '#zmiana', 'patch', 'decompress', 'minCost'])).toBe('3 /h')
+    expect(valueText('minCost', 3, n, ['settings', '#zmiana', 'patch', 'decompress', 'minCost'])).toBe('3')
     expect(valueText('durationHintPct', 20, n, ['general', 'durationHintPct'])).toBe('20 %')
     // Another record's field of the same last name: no unit.
     expect(valueText('minCost', 3, n, ['blocks', '#b1', 'minCost'])).toBe('3')

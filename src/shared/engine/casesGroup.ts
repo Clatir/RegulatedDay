@@ -111,7 +111,7 @@ export const blockMinutes = (r: Pick<RequestRecord, 'kind' | 'estimateMin'>): nu
 export const groupBlockMinutes = (rs: readonly Pick<RequestRecord, 'kind' | 'estimateMin'>[]): number => rs.reduce((s, r) => s + blockMinutes(r), 0)
 
 /**
- * One sprawa of the line over a selection (D527): its estimate and its cost per hour in the pools (null – none known: it adds
+ * One sprawa of the line over a selection (D527): its estimate and its cost in the pools – of its whole block (D695) (null – none known: it adds
  * nothing to the energy). A task – the cost of its category (one gone: „Inne”), a request – the cost of contact (`REQUEST_CATEGORY`,
  * as the energy counts it), else „Inne”. Same shape as the line's items (`SummaryItem`).
  */

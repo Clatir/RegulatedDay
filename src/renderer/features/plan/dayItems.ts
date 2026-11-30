@@ -144,7 +144,7 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
       ...taskPriority(sprawa),
       // D440: the counter of its steps on the tile (none – nothing).
       ...(counter ? { steps: counter } : {}),
-      // D501: the cost per hour on the tile – for a day's window (`today` given) and the templates' axis (`planCosts`, D512), not the wizard's;
+      // D501: the cost (of the whole block, D695) on the tile – for a day's window (`today` given) and the templates' axis (`planCosts`, D512), not the wizard's;
       // a begun block's as the engine counts it now (its start, its changes from a minute on), another's as planned (own, routine, variant,
       // category – `blockCosts`); `costEditable` – whether it may be changed.
       ...(today != null

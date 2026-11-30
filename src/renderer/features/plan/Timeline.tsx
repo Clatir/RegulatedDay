@@ -103,7 +103,7 @@ export interface TimelineItem {
    */
   attach?: number
   /**
-   * The cost per hour on the tile's bottom right (D501, D524: four numbers in the colours of the pools); absent – none (a template's, the wizard's axis).
+   * The cost (of the whole block, D695) on the tile's bottom right (D501, D524: four numbers in the colours of the pools); absent – none (a template's, the wizard's axis).
    * `edit` – a click on it opens the window that changes it (`Timeline.onCosts`).
    */
   cost?: TileCostInfo

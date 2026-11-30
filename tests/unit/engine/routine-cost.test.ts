@@ -36,7 +36,7 @@ const curve = (e: EnergyState) => (['head', 'emotions', 'senses', 'body'] as con
  * `settings` – over the defaults.
  */
 function day(plan: PlanBlock[], routineCosts?: Record<string, Costs>, settings?: Record<string, unknown>): Scenario {
-  return new Scenario({ date: DATE, plan, wake: '06:30', ...(routineCosts ? { routineCosts } : {}), ...(settings ? { settings } : {}) }).observe('06:30', null).checkin('07:00', ANSWERS)
+  return new Scenario({ date: DATE, plan, wake: '06:30', v: 25, ...(routineCosts ? { routineCosts } : {}), ...(settings ? { settings } : {}) }).observe('06:30', null).checkin('07:00', ANSWERS)
 }
 /** A block of „Rutyny” (the kind „rutyna”, 1 · 0 · 1). */
 const m = (o: Partial<PlanBlock> = {}) => ({ ...block({ id: 'm', cat: 'rutyny', at: '08:00', min: 90 }), ...o })
@@ -192,12 +192,13 @@ describe('kopie reguły kosztu z rutyną (D512)', () => {
   })
 
   it('„Ułóż pod energię”: koszt z rutyny układa dzień tak samo jak ten sam koszt własny bloku', () => {
-    const DEAR: Costs = { head: 5, emotions: 2, senses: 1, body: 1 }
+    // D695 (the whole cost): the regeneration before the dear block is lost at the top (100) – after it, it carries the day through w.
+    const DEAR: Costs = { head: 50, emotions: 2, senses: 1, body: 1 }
     const plan = (e: Partial<PlanBlock>) => [
       block({ id: 'c', cat: 'inne', at: '08:00', min: 60 }),
-      block({ id: 'r', cat: 'regeneracja', variant: 'drzemka', at: '09:00', min: 60 }),
+      { ...block({ id: 'r', cat: 'regeneracja', variant: 'drzemka', at: '09:00', min: 60 }), costs: { head: -10, emotions: 0, senses: 0, body: 0 } },
       { ...block({ id: 'e', cat: 'rutyny', at: '10:00', min: 60 }), ...e },
-      block({ id: 'w', cat: 'zajecia-zdalne', at: '11:00', min: 370, fixed: true })
+      { ...block({ id: 'w', cat: 'zajecia-zdalne', at: '11:00', min: 370, fixed: true }), costs: { head: 30, emotions: 0, senses: 0, body: 0 } }
     ]
     const variant = (s: Scenario) => {
       const ctx = s.contextAt(s.at('07:30'))

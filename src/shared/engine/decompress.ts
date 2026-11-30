@@ -1,6 +1,6 @@
 /**
  * Bufory dekompresji (D386, D403, D569, D580–D583; T2450–T2458): after a block of the plan long and costly enough – at least
- * `minLengthMin` (its plan with „Przedłuż”) and a cost of the head, the emotions or the senses of at least `minCost` an hour – the day's
+ * `minLengthMin` (its plan with „Przedłuż”) and a cost of the head, the emotions or the senses of at least `minCost` (the whole block's, D696 p. 9) – the day's
  * plan has a block „Dekompresja” (a regeneration) anchored to it. It is counted, never written (T2450): `dayContextOf` lays the buffers
  * over the plan of the day's file (`planWithBuffers`), each by the settings in force at its block's planned end (T2454) – off, the plan
  * is the very same list. Its place and length on the plan's axis are the forecast's from the day's start (one rule with today's
@@ -38,7 +38,7 @@ export const decompressBlockId = (date: string, sourceId: string): string => der
 /** A buffer of decompression: one the plan counts, one you changed (in the day's file) or begun (`planned.decompress`). */
 export const isBuffer = (b: Pick<PlanBlock, 'origin'>): boolean => b.origin === 'decompress'
 
-/** The cost that decides (D386): the highest of the head's, the emotions' and the senses' an hour – never the body's. */
+/** The cost that decides (D386): the highest of the head's, the emotions' and the senses' – of the whole block (D696 p. 9), never the body's. */
 export const psychicCost = (c: Costs): number => Math.max(c.head, c.emotions, c.senses)
 
 /** The warning of a work block laid on a buffer (D386, D582) – in the drag's hint and the edit panel. */
@@ -168,7 +168,7 @@ const bufferOf = (d: BufferDay, c: Candidate, untilMin: number): PlanBlock =>
     id: decompressBlockId(d.date, c.block.id),
     categoryId: REGEN_CATEGORY,
     anchor: c.block.id,
-    durationMin: bufferMinutes(c.lengthMin, c.cost),
+    durationMin: bufferMinutes(c.cost),
     origin: 'decompress',
     sourceId: c.block.id,
     name: DECOMPRESS_NAME,
@@ -227,7 +227,7 @@ function passedToday(d: BufferDay, grid: Grid, facts: DayFacts, byId: Map<string
     if (span) spans.push({ from: span.start, to: span.end })
   }
   const moment = afterSpans(end, spans)
-  const length = c.cost != null && sf.endChanges.length ? bufferMinutes(c.lengthMin, c.cost) : planned
+  const length = c.cost != null && sf.endChanges.length ? bufferMinutes(c.cost) : planned
   if (sf.endedAt != null) {
     const ended = sf.endedAt
     if ([...facts.blocks].some(([x, f]) => x !== src && x !== id && !mode(byId.get(x)) && f.runs.some((r) => !r.bg && r.from >= ended))) return true

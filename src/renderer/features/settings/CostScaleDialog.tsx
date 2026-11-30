@@ -139,7 +139,7 @@ export function CostScaleDialog({ onClose }: { onClose: () => void }) {
       }
     >
       <p className="text-[12.5px] text-muted">
-        Każdy zapisany koszt wybranych pul mnoży się przez N, zaokrągla do całości (połówki od zera) i przycina do {costNumber(COST_MIN)}…{COST_MAX}. Podkategorie, warianty i szablony – {fromText(from, today)} (pasek nad ustawieniami); bloki – w dniach od tej daty, dni minione i bloki już zaczęte zostają; rutyny – od razu.
+        Każdy zapisany koszt wybranych pul (koszt całego bloku) mnoży się przez N, zaokrągla do całości (połówki od zera) i przycina do {costNumber(COST_MIN)}…{COST_MAX}. Podkategorie, warianty i szablony – {fromText(from, today)} (pasek nad ustawieniami); bloki – w dniach od tej daty, dni minione i bloki już zaczęte zostają; rutyny – od razu.
       </p>
       <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
         <label className="flex items-center gap-2">

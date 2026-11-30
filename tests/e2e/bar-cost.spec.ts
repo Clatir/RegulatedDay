@@ -52,7 +52,7 @@ test('koszt trwającego bloku z paska (D585): krok w pasku okna, Shift+[+] na pa
       // The main window's bar: „⋯” → „Koszt ▸” → [+] of the head.
       await main.getByTestId('bar-group-more').click()
       await main.getByTestId('bar-group-cost').click()
-      await expect(main.getByTestId('bar-cost-title')).toHaveText('Koszt od teraz: Inne obowiązki')
+      await expect(main.getByTestId('bar-cost-title')).toHaveText('Koszt bloku: Inne obowiązki')
       await expect(main.getByTestId('bar-cost-reset')).toHaveText('Jak podkategoria (1·1·1·1)')
       await main.getByTestId('bar-cost-head-plus').click()
       // D656: the block's own cost is not its subcategory's – the mark „zmieniony” before the numbers.

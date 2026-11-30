@@ -747,7 +747,7 @@ test('„Koszt ▸” paska pulpitu prawdziwym kliknięciem: rozwinięcie w pask
       const open = await barPoint(app, 'bar-group-cost')
       await expect.poll(() => windowsAt([open]), { timeout: 5_000 }).toEqual([bar.hwnd])
       click(...open)
-      await expect(page.getByTestId('bar-cost-title')).toHaveText('Koszt od teraz: Inne obowiązki', { timeout: 5_000 })
+      await expect(page.getByTestId('bar-cost-title')).toHaveText('Koszt bloku: Inne obowiązki', { timeout: 5_000 })
       await settledBarBounds(app)
       const plus = await barPoint(app, 'bar-cost-head-plus')
       await expect.poll(() => windowsAt([plus]), { timeout: 5_000 }).toEqual([bar.hwnd])

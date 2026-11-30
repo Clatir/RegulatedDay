@@ -17,7 +17,11 @@ const FULL: Record<Pool, [Answer, Answer]> = { head: [0, 0], emotions: [0, 0], s
 /** A work block late in the day: the morning is not a day without work (where time without a block is regeneration). */
 const LATER = block({ id: 'later', cat: 'analiza', at: '20:00', min: 30, fixed: true })
 
-const sc = (plan: PlanBlock[], settings: Record<string, unknown> = {}) => new Scenario({ date: '2026-10-21', plan, settings: { transitionBufferMin: 0, ...settings } })
+/**
+ * D695, D696: these rules are those of a day before 1.40.0 (rules 25 – a cost an hour, the switches and the contact, time without a block as
+ * „gra, film”, the sum cut at ±100 an hour) – a day gone by still counts so; the whole cost – `koszt-calosci.test.ts`, the spec's example.
+ */
+const sc = (plan: PlanBlock[], settings: Record<string, unknown> = {}) => new Scenario({ date: '2026-10-21', plan, settings: { transitionBufferMin: 0, ...settings }, v: 25 })
 const now = (s: Scenario, at: string) => s.energy(at).now!
 const charges = (s: Scenario, at: string, kind: 'switch' | 'contact') => {
   const st = s.state(at)
@@ -251,11 +255,11 @@ describe('przełączenia', () => {
     const started = sc(plan).checkin('08:00', MID).ran('j', '08:30', '09:00').start('a', '09:00')
     expect(charges(started, '09:00', 'switch')).toEqual(['09:00'])
     expect(now(started, '09:00').head).toBe(now(waiting, '09:00').head - 2)
-    // Prognoza liczy przełączenie zaplanowanego bloku zaraz po teraz (z kosztem jego pierwszej minuty, 3 / 20).
+    // Prognoza od teraz liczy koszt całości (D695, D696 – także w dniu zapisanym przez 1.39): bez przełączenia, 3 za 30 min – 0,1 na minutę.
     const e = waiting.energy('09:00')
     const k = waiting.state('09:00').now
     expect(e.series.head[k]).toBe(60.5)
-    expect(e.series.head[k + 1]).toBe(58.35)
+    expect(e.series.head[k + 1]).toBe(60.4)
   })
 })
 
@@ -378,7 +382,8 @@ describe('rezerwa', () => {
 
 describe('prognoza', () => {
   it('prognoza na poziomie rezerwy daje ostrzeżenie: pierwsza minuta i najniższy stan do pory snu', () => {
-    const s = sc([own(block({ id: 'h', cat: 'inne', at: '10:00', min: 240 }), { head: 5, emotions: 5, senses: 5, body: 5 })]).checkin('08:00', MID)
+    // The forecast from now counts by the whole cost (D695, also on a day written by 1.39): 60 over 4 h – the reserve 15 after 50, at 13:20.
+    const s = sc([own(block({ id: 'h', cat: 'inne', at: '10:00', min: 240 }), { head: 60, emotions: 60, senses: 60, body: 60 })]).checkin('08:00', MID)
     const e = s.energy('09:00')
     const st = s.state('09:00')
     expect(e.now).toEqual({ head: 65, emotions: 65, senses: 65, body: 65 })

@@ -324,12 +324,12 @@ describe('tytuł, Del, klucze, napis', () => {
     expect(byStart([{ id: 'x', startMin: 10 }, { id: 'y', startMin: 5 }]).map((t) => t.id)).toEqual(['y', 'x'])
   })
 
-  it('napis nad zaznaczeniem: minuty i koszt/h bloku; jeden – nic; bez energii – bez części „energia”', () => {
+  it('napis nad zaznaczeniem: minuty i koszt całego bloku (D695); jeden – nic; bez energii – bez części „energia”', () => {
     const tiles = [
       { startMin: 540, endMin: 600, cost: { costs: { head: 3, emotions: 1, senses: 1, body: 0 } } },
       { startMin: 600, endMin: 630, cost: { costs: { head: -2, emotions: 0, senses: 0, body: 0 } } }
     ]
-    expect(blockSummary(tiles, true)).toBe('Zaznaczone: 2 · 1 h 30 min · energia −2 G · −1 E · −1 B · 0 C')
+    expect(blockSummary(tiles, true)).toBe('Zaznaczone: 2 · 1 h 30 min · energia −1 G · −1 E · −1 B · 0 C')
     expect(blockSummary(tiles, false)).toBe('Zaznaczone: 2 · 1 h 30 min')
     expect(blockSummary(tiles.slice(0, 1), true)).toBeNull()
   })

@@ -9,14 +9,14 @@
  */
 import { COST_MAX, COST_MIN } from '../model/blockCosts'
 import { POOLS, type Costs, type Pool } from '../model/categories'
-import { compareEvents, isKnown, type AnyEvent, type CloseHow, type EnergyEvent, type FeltCost } from '../model/events'
+import { compareEvents, isKnown, WHOLE_COST_FROM, type AnyEvent, type CloseHow, type EnergyEvent, type FeltCost } from '../model/events'
 import { templateDurationOn, templateVersionOn, type Template } from '../model/plan'
 import type { RulesSettings } from '../model/settings'
 import { addDays } from '../time/zone'
 import { settingsAtMinute, type DayContext, type DayState } from './day'
 import { costChangesOf, startCostOf } from './costChange'
 import { anchorEffect } from './energy'
-import { OPEN, ranMinutes } from './facts'
+import { endShiftOf, OPEN, ranMinutes } from './facts'
 import { blockEvidence } from './game'
 import { idxOf } from './grid'
 import { liveEnergyEvent } from './clickUndo'
@@ -101,11 +101,12 @@ export function timeSamples(ctx: DayContext, state: DayState): TimeSample[] {
 }
 
 /**
- * A day's evidence of costs, by the costs a block ran with (`costKey`): the minutes in the foreground, and what the
- * anchors put on them (units).
+ * A day's evidence of costs, by the costs a block ran with (`costKey`): the minutes in the foreground, the blocks they make (each minute
+ * a share of its block – 1 / its planned length with „Przedłuż”: a whole block run is 1, D695), and what the anchors put on them (units).
  */
 export interface CostEvidence {
   minutes: Record<string, number>
+  blocks: Record<string, number>
   residual: Record<string, Costs>
 }
 
@@ -134,7 +135,8 @@ export function costsOfKey(settings: RulesSettings, key: string): Costs | null {
  * blocks in the foreground in the time before it – since the anchor or check-in before (anchors of the same minute share
  * it), at most 3 h – in proportion to their minutes, with the effect it had then: a signal the model did not foresee
  * says their costs were too low. A shared minute is the block's begun last. Null without a check-in or with the energy
- * module off at any moment of the day (`energyOn` – on all day).
+ * module off at any moment of the day (`energyOn` – on all day). D695, D696: only blocks of the whole cost are evidence – one begun by a start
+ * of rules before it (`WHOLE_COST_FROM`, a cost an hour) is none, so a day gone by gives none and the proposals stay in one unit.
  */
 export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean): CostEvidence | null {
   if (!energyOn) return null
@@ -152,9 +154,9 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
   // without the routine's cost (T1372) up to the routine's first change its cost before it (T1432), with no change its cost now.
   const changes = costChangesOf(ctx, state.facts)
   const infos = new Map(state.blocks.map((b) => [b.id, b]))
-  const runs: Array<{ from: number; to: number; keys: Array<{ from: number; key: string | null }> }> = []
+  const runs: Array<{ from: number; to: number; share: number; keys: Array<{ from: number; key: string | null }> }> = []
   for (const f of state.facts.blocks.values()) {
-    if (!f.planned) continue
+    if (!f.planned || (f.startV ?? WHOLE_COST_FROM) < WHOLE_COST_FROM) continue
     const planned = f.planned
     const ofBlock = changes.get(f.id) ?? []
     const start = startCostOf(infos.get(f.id) ?? { categoryId: planned.categoryId, variantId: planned.variantId, costs: null, routineCosts: null }, planned, ofBlock)
@@ -168,16 +170,27 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
     // A run „odbył się” (`Run.byPlan` 'plan' – the ritual, D547, D655): the plan's minutes, no evidence; a run since („Zacznij jeszcze raz”) is. A meal
     // or a regeneration after an absence (`'auto'`, real times) stays evidence (the spec) – unlike `timeSamples`, which skips them: a sample of time
     // needs a time you gave.
-    for (const r of f.runs) if (!r.bg && r.byPlan !== 'plan') runs.push({ from: r.from, to: r.to === OPEN ? now : r.to, keys })
+    // A minute is this share of its block (D695: the cost is the whole block's) – its planned length with „Przedłuż” and the shortenings.
+    const share = 1 / Math.max(1, planned.durationMin + endShiftOf(f))
+    for (const r of f.runs) if (!r.bg && r.byPlan !== 'plan') runs.push({ from: r.from, to: r.to === OPEN ? now : r.to, share, keys })
   }
+  const shareAt = new Float64Array(Math.max(0, now))
   for (const r of runs.sort((a, b) => a.from - b.from)) {
     r.keys.forEach((s, i) => {
       const until = Math.min(r.to, now, r.keys[i + 1]?.from ?? Number.POSITIVE_INFINITY)
-      for (let k = Math.max(r.from, from, s.from); k < until; k++) fg[k] = s.key
+      for (let k = Math.max(r.from, from, s.from); k < until; k++) {
+        fg[k] = s.key
+        shareAt[k] = r.share
+      }
     })
   }
   const minutes: Record<string, number> = {}
-  for (let k = from; k < now; k++) if (fg[k]) minutes[fg[k]!] = (minutes[fg[k]!] ?? 0) + 1
+  const blocks: Record<string, number> = {}
+  for (let k = from; k < now; k++) {
+    if (!fg[k]) continue
+    minutes[fg[k]!] = (minutes[fg[k]!] ?? 0) + 1
+    blocks[fg[k]!] = (blocks[fg[k]!] ?? 0) + shareAt[k]!
+  }
   const residual: Record<string, Costs> = {}
   let since = from
   let last: { at: number; since: number } | null = null
@@ -207,7 +220,7 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
       for (const p of POOLS) r[p] += (effect[p] * min) / total
     }
   }
-  return { minutes, residual }
+  return { minutes, blocks, residual }
 }
 
 export interface TimeProposal {
@@ -264,8 +277,9 @@ export const COST_STEP_MAX = 5
 
 /**
  * The proposals for costs: the costs a block ran with (a category's, or a variant's own), in the foreground on at least
- * 5 days of the period, get the change per hour that would have foreseen what their anchors said (a cost k takes 3·k
- * units an hour), rounded, at most `COST_STEP_MAX` from the cost now and within `COST_MIN`…`COST_MAX` (−100…100, D568) – against the costs in
+ * 5 days of the period, get the change of the whole block's cost that would have foreseen what their anchors said (D695: a cost k takes k
+ * units over the whole block – the residual over the blocks the evidence makes, `CostEvidence.blocks`; before it a cost k took 3·k units an
+ * hour), rounded, at most `COST_STEP_MAX` from the cost now and within `COST_MIN`…`COST_MAX` (−100…100, D568) – against the costs in
  * force now. The step: with the range of ±5 the range itself kept a proposal near the cost; with ±100 a few minutes of evidence before
  * strong signals would propose a jump of tens (T2440) – one review moves a cost by at most 5, the next ones go on if the evidence stays.
  */
@@ -278,10 +292,12 @@ export function costProposals(days: readonly CostEvidence[], settings: RulesSett
     const withIt = days.filter((d) => (d.minutes[key] ?? 0) > 0)
     if (withIt.length < MIN_COST_DAYS) continue
     const hours = withIt.reduce((s, d) => s + d.minutes[key]!, 0) / 60
+    const blocks = withIt.reduce((s, d) => s + (d.blocks[key] ?? 0), 0)
+    if (!(blocks > 0)) continue
     const to = { ...from }
     for (const p of POOLS as readonly Pool[]) {
       const r = withIt.reduce((s, d) => s + (d.residual[key]?.[p] ?? 0), 0)
-      const want = Math.round(from[p] - r / (3 * hours))
+      const want = Math.round(from[p] - r / blocks)
       const stepped = Math.max(from[p] - COST_STEP_MAX, Math.min(from[p] + COST_STEP_MAX, want))
       to[p] = Math.max(COST_MIN, Math.min(COST_MAX, stepped))
     }

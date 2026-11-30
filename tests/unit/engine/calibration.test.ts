@@ -73,8 +73,8 @@ describe('próbki czasu', () => {
 
 describe('dowody kosztów', () => {
   const at = dayEnd(DATE)
-  function day(): Scenario {
-    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 }), block({ id: 'b', cat: 'inne', at: '10:00', min: 60 })], settings: { transitionBufferMin: 0 } })
+  function day(v?: number): Scenario {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 }), block({ id: 'b', cat: 'inne', at: '10:00', min: 60 })], settings: { transitionBufferMin: 0 }, ...(v != null ? { v } : {}) })
     return s.checkin('08:00', MID).ran('a', '09:00', '10:00').ran('b', '10:00', '11:00')
   }
   const evidence = (s: Scenario, energyOn = true) => costEvidence({ ...s.contextAt(at), now: at, asWritten: true }, s.stateAt(at, { asWritten: true }), energyOn)
@@ -83,11 +83,21 @@ describe('dowody kosztów', () => {
     const s = day().signal('glasses', '11:00')
     const e = evidence(s)!
     expect(e.minutes).toEqual({ analiza: 60, inne: 60 })
+    // D695: each minute a share of its block – a whole block of 60 min is 1.
+    expect(e.blocks.analiza).toBeCloseTo(1, 10)
+    expect(e.blocks.inne).toBeCloseTo(1, 10)
     expect(e.residual.analiza).toEqual({ head: 0, emotions: 0, senses: -5, body: 0 })
     expect(e.residual.inne).toEqual({ head: 0, emotions: 0, senses: -5, body: 0 })
     // A later anchor counts only the time since the one before (11:00–11:30: no block).
     s.relative('head', -10, '11:30')
     expect(evidence(s)!.residual.analiza!.head).toBe(0)
+  })
+
+  it('D695: dzień sprzed kosztu całości (bloki zaczęte regułami < 26, koszt na godzinę) nie jest dowodem – propozycje w jednej jednostce', () => {
+    const e = evidence(day(25).signal('glasses', '11:00'))!
+    expect(e.minutes).toEqual({})
+    expect(e.blocks).toEqual({})
+    expect(e.residual).toEqual({})
   })
 
   it('bez check-inu albo z modułem energii wyłączonym choćby na chwilę – brak dowodów', () => {
@@ -121,15 +131,15 @@ describe('propozycje przeglądu', () => {
     expect(timeProposals([s(80), s(85), s(84), s(90)], [template], '2026-11-20')).toEqual([])
   })
 
-  it('koszty: z co najmniej 5 dni z kategorią – zmiana kosztu na godzinę, która przewidziałaby sygnały, w zakresie −100…100 (D568)', () => {
-    const day = (residualSenses: number, key = 'analiza'): CostEvidence => ({ minutes: { [key]: 120 }, residual: { [key]: { head: 0, emotions: 0, senses: residualSenses, body: 0 } } })
-    // 10 h of analysis (3 / 1 / 1), −30 units of senses the model did not foresee: +1 an hour.
-    const [p] = costProposals([day(-6), day(-6), day(-6), day(-6), day(-6)], DEFAULT_SETTINGS)
+  it('koszty: z co najmniej 5 dni z kategorią – zmiana kosztu bloku (całości, D695), która przewidziałaby sygnały, w zakresie −100…100 (D568)', () => {
+    const day = (residualSenses: number, key = 'analiza'): CostEvidence => ({ minutes: { [key]: 120 }, blocks: { [key]: 2 }, residual: { [key]: { head: 0, emotions: 0, senses: residualSenses, body: 0 } } })
+    // 10 blocks of analysis (3 / 1 / 1), −10 units of senses the model did not foresee: +1 a block.
+    const [p] = costProposals([day(-2), day(-2), day(-2), day(-2), day(-2)], DEFAULT_SETTINGS)
     expect(p).toEqual({ category: 'analiza', variant: null, days: 5, hours: 10, from: { head: 3, emotions: 1, senses: 1, body: 0 }, to: { head: 3, emotions: 1, senses: 2, body: 0 } })
-    expect(costProposals([day(-6), day(-6), day(-6), day(-6)], DEFAULT_SETTINGS)).toEqual([])
+    expect(costProposals([day(-2), day(-2), day(-2), day(-2)], DEFAULT_SETTINGS)).toEqual([])
     // Nothing to change: no proposal; never beyond 100 (D568; was 5).
     expect(costProposals([day(0), day(0), day(0), day(0), day(0)], DEFAULT_SETTINGS)).toEqual([])
-    // −300 units over 10 h: +10 an hour – one review moves a cost by at most 5 (T2440: with ±100 the range no longer keeps it near).
+    // −300 units over 10 blocks: +30 a block – one review moves a cost by at most 5 (T2440: with ±100 the range no longer keeps it near).
     expect(costProposals([day(-60), day(-60), day(-60), day(-60), day(-60)], DEFAULT_SETTINGS)[0]!.to.senses).toBe(6)
     expect(costProposals([day(-9000), day(-9000), day(-9000), day(-9000), day(-9000)], DEFAULT_SETTINGS)[0]!.to.senses).toBe(6)
     expect(costProposals([day(9000), day(9000), day(9000), day(9000), day(9000)], DEFAULT_SETTINGS)[0]!.to.senses).toBe(-4)
@@ -138,7 +148,7 @@ describe('propozycje przeglądu', () => {
     expect(costProposals([day(-9000), day(-9000), day(-9000), day(-9000), day(-9000)], near(98))[0]!.to.senses).toBe(100)
     expect(costProposals([day(9000), day(9000), day(9000), day(9000), day(9000)], near(-97))[0]!.to.senses).toBe(-100)
     // A variant with its own costs: its costs change, not the category's (drzemka −3 / −1 / −2).
-    const [v] = costProposals([0, 1, 2, 3, 4].map(() => day(-6, 'regeneracja:drzemka')), DEFAULT_SETTINGS)
+    const [v] = costProposals([0, 1, 2, 3, 4].map(() => day(-2, 'regeneracja:drzemka')), DEFAULT_SETTINGS)
     expect(v).toMatchObject({ category: 'regeneracja', variant: 'drzemka', from: { head: -3, emotions: -1, senses: -2, body: -3 }, to: { senses: -1, body: -3 } })
   })
 })

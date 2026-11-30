@@ -97,9 +97,20 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * in front ends by itself at its planned end, done (`regenPlan`), without „Dalej?” – an older version knows no such rule (it would ask
  * „Dalej?” and end the block by the idle threshold or two questions, the regeneration running on meanwhile): it gives way to this one as the
  * leader; the end it reads as a known `block.end`. Off in 1.39.0 (D693, `REGEN_AUTO_END`) – 25 stays (T3251): an older version only gives way as
- * the leader, which harms nothing; the new mechanism of 1.40.0 gets a number of its own.
+ * the leader, which harms nothing; the new mechanism of 1.40.0 gets a number of its own. 26 – the whole cost of a block (D695, D696,
+ * `WHOLE_COST_FROM`): a block's cost in every pool is the cost of the whole block (1 = 1 point), spent evenly over its minutes, whatever its
+ * length; time without a block costs nothing, no one-off cost of a switch or a request's contact, no cut of the sum of costs running together. An
+ * older version counts a cost an hour (1 = 3 points an hour) – other energy, other descents and rewards: it gives way to this one as the leader.
+ * The minutes before the day's first event of 26 (a day gone by – all of it) and a block begun by a start of an older version count as then.
  */
-export const RULES_VERSION = 25
+export const RULES_VERSION = 26
+
+/**
+ * D695, D696: the rules of the whole cost of a block. A day counts its energy by them from the minute of its first event written by them (by the
+ * clock of its writing, `t`; none – from now: a day to come all of it, a day gone by none), a block begun by a start of an older version (`v`
+ * below) by the cost an hour to its end, as then – so the days gone by keep their energy, their grade and their evidence of the calibration.
+ */
+export const WHOLE_COST_FROM = 26
 
 /**
  * D654: a day frozen by rules before these is never graded again by newer ones (T509 – the energy, the game and the grade of a day closed
@@ -223,8 +234,10 @@ export type TimerEvent =
       group?: string
     })
   /**
-   * The cost per hour of a begun block changed in the window of its tile (D501): from the minute of `at` to the block's end it costs
-   * `costs` (null – its variant's or category's again) instead of what its start wrote (`block.start.planned`); the minutes before
+   * The cost of a begun block changed in the window of its tile (D501) or by the bar's „Koszt bloku” (D585): from the minute of `at` the
+   * block's cost is `costs` (null – its variant's or category's again) instead of what its start wrote (`block.start.planned`) – the cost of
+   * the whole block (D696 p. 2, `WHOLE_COST_FROM`): what it has not spent yet spreads over the rest of it, and what it spent beyond the new
+   * cost comes back at that minute; a block begun by an older version – its cost an hour from that minute on, as then. The minutes before
    * stay as they were counted, and only a change after the block's start (in the log's order) counts – the last of a minute wins
    * (`costChange.ts`). Passive for the day engine (`PASSIVE`). The timer's domain on purpose (T1300): an older version keeps it as
    * an unknown event of the timer, counts the block by its start and installs the new version without the 24 h.

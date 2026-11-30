@@ -106,7 +106,7 @@ describe('przegląd kalibracji w oknie', () => {
 
   it('propozycja kosztu: zmiana kategorii albo jej wariantu (lista w całości), odczuwany koszt obok', () => {
     const p = { category: 'analiza', variant: null, days: 6, hours: 9, from: { head: 2, emotions: 1, senses: 0, body: 0 }, to: { head: 3, emotions: 1, senses: 1, body: 0 } }
-    expect(costTitle(p, rd, DEFAULT_SETTINGS)).toBe('Analiza: koszt na godzinę (6 dni, 9 h)')
+    expect(costTitle(p, rd, DEFAULT_SETTINGS)).toBe('Analiza: koszt bloku (6 dni, 9 h)')
     expect(costLine(p)).toBe('głowa 2 → 3 · emocje 1 · bodźce 0 → 1 · ciało 0')
     expect(costPatch(DEFAULT_SETTINGS, p)).toEqual({ categories: { analiza: { costs: { head: 3, emotions: 1, senses: 1, body: 0 } } } })
     const regen = DEFAULT_SETTINGS.categories.regeneracja!

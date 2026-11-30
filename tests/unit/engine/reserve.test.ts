@@ -16,7 +16,8 @@ const MID: Record<Pool, [Answer, Answer]> = { head: [1, 1], emotions: [1, 1], se
 const LATER = block({ id: 'later', cat: 'analiza', at: '20:00', min: 30, fixed: true })
 /** Head only, 15 an hour: from 65 at 09:00 to the reserve (15) at 12:20. */
 const heavy = (min: number): PlanBlock => ({ ...block({ id: 'h', cat: 'inne', at: '09:00', min }), costs: { head: 5, emotions: 0, senses: 0, body: 0 } })
-const sc = (plan: PlanBlock[], settings: Record<string, unknown> = {}) => new Scenario({ date: '2026-10-21', plan, settings: { transitionBufferMin: 0, ...settings } })
+/** A day before 1.40.0 (rules 25 – a cost an hour, D695): the reactions do not depend on the unit of the costs; the levels below are of then. */
+const sc = (plan: PlanBlock[], settings: Record<string, unknown> = {}) => new Scenario({ date: '2026-10-21', plan, settings: { transitionBufferMin: 0, ...settings }, v: 25 })
 
 function react(s: Scenario, now: string, seen: string | null, o: { iconOnly?: boolean; over?: boolean } = {}) {
   const { day, energy } = s.energyWithDay(now)
