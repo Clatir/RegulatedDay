@@ -2419,14 +2419,14 @@ export class DataFolder {
   private async autoTasks(day: string, read: DayRead, ctx: DayContext, state: DayState, now: number, gate: number, hold: ReadonlySet<string>, stale: () => boolean = () => false): Promise<{ written: number; nextAt: number | null }> {
     const activity = await this.activityFor(day, read, now)
     // A step of „Zastosuj szablon” went on meanwhile (`planWrite`): the next pass, with both its plan and its facts.
-    if (stale()) return { written: 0, nextAt: nextDeadline(state, now) }
+    if (stale()) return { written: 0, nextAt: nextDeadline(state, now, ctx.events) }
     let written = 0
     // A „Przedłuż” waiting on this computer's bar (`hold`, from the pass's start): no chain at the computer ends its block meanwhile (T2861).
     for (const e of autoActions({ ctx, state, activity, now, gate: Math.min(gate, now), hold })) {
       this.append({ ...e, day, dom: 'timer' })
       written++
     }
-    return { written, nextAt: nextCheckAt(written, now, nextDeadline(state, now)) }
+    return { written, nextAt: nextCheckAt(written, now, nextDeadline(state, now, ctx.events)) }
   }
 
   /**

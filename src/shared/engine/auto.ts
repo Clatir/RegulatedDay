@@ -111,28 +111,50 @@ export { questionId }
 
 export { REGEN_PLAN_RULE }
 
-/**
- * The id of a regeneration's end by its plan (T3210): from the minute of its planned end – not from the instant it is written at
- * (`endsAtOf`, with the seconds of the event that opened its run): a pause and a resume within one minute move that instant, never the
- * planned end, so an end you took back stays back. „Przedłuż” (another planned end) – another id.
- */
-const regenEndId = (state: DayState, tb: NonNullable<TimerNow['fg']>): string => autoEndId(state.grid.date, REGEN_PLAN_RULE, tb.info.id, atOf(state.grid, tb.plannedEnd))
+type RunningBlock = NonNullable<TimerNow['fg']>
 
 /**
- * D667 (T3201): a regeneration at the computer in front (`regenAtDesk`) that ends by itself at its planned end (`regenPlan`, at the instant
- * its countdown reaches 0:00 – `endsAtOf`, T3209), so no „Dalej?” about it: one whose planned end is after the start of its open run
- * (T3211 – after your „Cofnij” a pause moves the planned end by the pause only, maybe to before the resume: an end there would come before
- * the run it closes) and whose end you did not take back (`regenEndId`). Otherwise „Dalej?” as before – until a new planned end after the
- * run's start („Przedłuż”).
+ * The id of a regeneration's end by its plan (T3210): from the minute of its planned end, not from the instant it is written at
+ * (`endsAtOf`, with the seconds of the event that opened its run) – it holds while that minute holds: a correction of the start within its
+ * minute, a resume that leaves the planned end where it was, move the instant, not the id, so an end you took back stays back. A pause and
+ * a resume in one minute of the clock may still move the planned end by a minute (each rounded to its nearest minute, T447); „Przedłuż” –
+ * another planned end, another id.
  */
-const regenEndsByPlan = (state: DayState, tb: NonNullable<TimerNow['fg']>): boolean =>
-  regenAtDesk(tb.info) && tb.plannedEnd > (tb.fact.runs.at(-1)?.from ?? Number.POSITIVE_INFINITY) && !state.facts.undone.has(regenEndId(state, tb))
+const regenEndId = (state: DayState, tb: RunningBlock): string => autoEndId(state.grid.date, REGEN_PLAN_RULE, tb.info.id, atOf(state.grid, tb.plannedEnd))
 
-/** The two asks of „Dalej?” of the foreground block now, with when each was asked and seen (ms), or null. */
-export function nextQuestions(state: DayState, t: TimerNow): { block: BlockInfo; plannedEnd: number; q1: { id: string; at: number; seen: number | null }; q2: { id: string; at: number; seen: number | null } | null; passive: boolean } | null {
+/** An end `regenPlan` of this block was taken back (`state.facts.undone`; by the events of the day, T3212). */
+const regenTakenBack = (state: DayState, events: DayContext['events'], block: string): boolean =>
+  events.some((e) => {
+    const x = e as { id: string; k?: unknown; autoRule?: unknown; block?: unknown }
+    return x.autoRule === REGEN_PLAN_RULE && x.k === 'block.end' && x.block === block && state.facts.undone.has(x.id)
+  })
+
+/**
+ * D667 (T3201, T3212): a regeneration at the computer in front (`regenAtDesk`) that ends by itself at its planned end (`regenPlan`, when its
+ * countdown reaches 0:00 – `endsAtOf`, T3209, never before its open run's start – `regenEndAt`), so no „Dalej?” about it – unless you took
+ * this end back (`regenEndId`). After your „Cofnij” of one of its ends (`events` – the day's; none given: none taken back) only a planned end
+ * after your last reaction to it (`lastAnswerAt` – a start, a resume, „Przedłuż”, „Potwierdź”) ends it by itself: one already past then (a
+ * pause moved it by its minutes only, a late „Przedłuż” added to it) would end it back in time, before what you did since – „Dalej?” as before.
+ */
+function regenEndsByPlan(state: DayState, tb: RunningBlock, events: DayContext['events'] = []): boolean {
+  if (!regenAtDesk(tb.info) || state.facts.undone.has(regenEndId(state, tb))) return false
+  return !regenTakenBack(state, events, tb.info.id) || atOf(state.grid, tb.plannedEnd) > lastAnswerAt(state, tb.fact)
+}
+
+/**
+ * The instant of a regeneration's end by its plan (T3209, T3212): when its countdown reaches 0:00 (`endsAtOf`), never before the start of its
+ * open run (a pause in the last seconds of the countdown, a resume in the minute of the planned end – the end at the resume, not before it).
+ */
+function regenEndAt(state: DayState, tb: RunningBlock, byId: Map<string, BlockInfo>): number {
+  const run = tb.fact.runs.at(-1)
+  return Math.max(endsAtOf(state, tb, byId), run ? Math.max(atOf(state.grid, run.from), run.begun.at) : Number.NEGATIVE_INFINITY)
+}
+
+/** The two asks of „Dalej?” of the foreground block now, with when each was asked and seen (ms), or null. `events` – the day's (`regenEndsByPlan`). */
+export function nextQuestions(state: DayState, t: TimerNow, events?: DayContext['events']): { block: BlockInfo; plannedEnd: number; q1: { id: string; at: number; seen: number | null }; q2: { id: string; at: number; seen: number | null } | null; passive: boolean } | null {
   const fg = t.fg
   if (!fg || isFixedLike(fg.info) || placeOf(fg.info) === 'away') return null
-  if (state.now < fg.plannedEnd || regenEndsByPlan(state, fg)) return null
+  if (state.now < fg.plannedEnd || regenEndsByPlan(state, fg, events)) return null
   const date = state.grid.date
   const endAt = atOf(state.grid, fg.plannedEnd)
   const id1 = questionId(date, 'next', fg.info.id, fg.plannedEnd)
@@ -819,9 +841,10 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
     // D667: a regeneration at the computer ends by itself at its planned end (with „Przedłuż”, pauses), done – after a chain at the
     // computer (it begins the next block too) and not while a „Przedłuż” of it waits for its second click here (`hold`); taken back by
     // „Cofnij” – the rules below judge it as before („Dalej?”, the idle threshold).
-    // Its instant is the one the bar's countdown reaches 0:00 (`endsAtOf`, with the seconds of the click – T412, T3209), as a chain's; its
-    // id – from the minute of the planned end (`regenEndId`, T3210); none before the open run's start (`regenEndsByPlan`, T3211).
-    const regenEnd = regenEndsByPlan(state, tb) ? endsAtOf(state, tb, byId) : null
+    // Its instant is the one the bar's countdown reaches 0:00 (`endsAtOf`, with the seconds of the click – T412, T3209), as a chain's, never
+    // before the open run's start (`regenEndAt`, T3212); its id – from the minute of the planned end (`regenEndId`, T3210); after your
+    // „Cofnij” of its end only a planned end after your last reaction (`regenEndsByPlan`, T3212).
+    const regenEnd = regenEndsByPlan(state, tb, ctx.events) ? regenEndAt(state, tb, byId) : null
     if (regenEnd != null && due(regenEnd) && !inp.hold?.has(b.id)) {
       if (take([{ ...auto(date, REGEN_PLAN_RULE, { k: 'block.end', block: b.id, at: regenEnd, done: true, rule: REGEN_PLAN_RULE, fin: true }), id: regenEndId(state, tb) }])) continue
     }
@@ -854,7 +877,7 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
       }
     }
     if (decided) continue
-    const q = nextQuestions(state, t)
+    const q = nextQuestions(state, t, ctx.events)
     if (q && q.block.id === b.id) {
       // Two asks without an answer: an hour after the first was seen (D238; the second ask 30 min after it, the end 30
       // min after that), at the last answer, not before the planned end and – an active block – not before the first ask
@@ -980,7 +1003,7 @@ export function questionsOf(inp: Omit<AutoInput, 'gate'> & { setsWorkEnd?: (id: 
   const at = (idx: number) => atOf(state.grid, idx)
   const clock = (ms: number) => new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms)
 
-  const q = nextQuestions(state, t)
+  const q = nextQuestions(state, t, inp.ctx.events)
   // A chain at the computer that holds (T2499): no „Dalej?” while the leader writes it – at most `DESK_HOLD_MS` after the end.
   const desk = q ? deskChainOf(inp, t) : null
   if (q && !(desk && inp.now < desk.at + DESK_HOLD_MS)) {
@@ -1191,9 +1214,10 @@ export function answerEvents(state: DayState, q: Question, answer: string, at: n
 /**
  * The next instant (ms) the timer has something due: a fixed block's planned start, a waiting block's window, a running
  * block's planned end (a fixed one in the foreground also 10 min after it), the second ask of „Dalej?” and the end after
- * it. The main process sets its exact timer on it; everything else waits for the 15-second check.
+ * it. The main process sets its exact timer on it; everything else waits for the 15-second check. `events` – the day's: „Dalej?” of a
+ * regeneration at the computer whose end you took back (`regenEndsByPlan`, T3212); none given – as if none was.
  */
-export function nextDeadline(state: DayState, nowMs?: number): number | null {
+export function nextDeadline(state: DayState, nowMs?: number, events?: DayContext['events']): number | null {
   // Now in ms (the caller's clock): a deadline within the minute already passed is no deadline (the scheduler would fire at once).
   const now = nowMs ?? atOf(state.grid, state.now)
   const byId = new Map(state.blocks.map((b) => [b.id, b]))
@@ -1212,7 +1236,7 @@ export function nextDeadline(state: DayState, nowMs?: number): number | null {
   }
   // The instant the countdown in front reaches 0:00 (with its seconds): a chain at the computer is written then (T2499).
   if (t.fg) out.push(endsAtOf(state, t.fg, byId))
-  const q = nextQuestions(state, t)
+  const q = nextQuestions(state, t, events)
   if (q) {
     const from1 = q.passive ? q.q1.at : q.q1.seen
     if (from1 != null) out.push(from1 + QUESTION_GAP_MIN * MIN)

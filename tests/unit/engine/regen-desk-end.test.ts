@@ -9,7 +9,7 @@ import { activityOf } from '@shared/engine/activity'
 import { autoActions, nextDeadline, questionsOf, REGEN_PLAN_RULE, type AutoEvent } from '@shared/engine/auto'
 import { computeDay, type DayContext } from '@shared/engine/day'
 import { csvOf } from '@shared/engine/csv'
-import { timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
+import { endsAtOf, timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
 import { autoText, engineView } from '@shared/engineView'
 import { RULES_VERSION } from '@shared/model/events'
 import { derivedId } from '@shared/model/ids'
@@ -151,6 +151,19 @@ describe('regeneracja przy komputerze kończy się sama o planowanym końcu (D66
     expect(regenEnds(leader(s, '14:31'))).toMatchObject([{ block: 'r', at: s.at('14:30') }])
   })
 
+  it('bez „Cofnij”: Pauza w ostatnich sekundach odliczania i Wznów później – koniec sam w chwili wznowienia, nie przed nim i bez „Dalej?” (T3212)', () => {
+    const s = new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '15:00')] }).observe('07:00', null)
+    const ms = (time: string, sec: number) => s.at(time) + sec * 1000
+    s.write([{ k: 'block.start', block: 'r', at: ms('14:00', 20), bg: false, planned: { categoryId: 'regeneracja', variantId: 'gra', durationMin: 30, fixed: false, costs: null, bgCostPct: null }, confirmUntil: null, how: 'click' }], ms('14:00', 20))
+    // Paused 15 s before its zero (14:30:20): 30 min ran by the minutes; resumed at 14:45:10 – its planned end the minute of the resume (14:45).
+    s.write([{ k: 'block.pause', block: 'r', at: ms('14:30', 5) }], ms('14:30', 5))
+    expect(regenEnds(leaderAt(s, ms('14:30', 30)))).toEqual([])
+    s.write([{ k: 'block.resume', block: 'r', at: ms('14:45', 10), confirmUntil: null }], ms('14:45', 10))
+    expect(regenEnds(leaderAt(s, ms('14:45', 15)))).toMatchObject([{ block: 'r', at: ms('14:45', 10), done: true, fin: true }])
+    expect(asksNext(s, '14:46')).toBe(false)
+    expect(timerNow(s.state('14:46')).fg).toBeNull()
+  })
+
   it('wersja reguł: starsza wersja ustępuje prowadzenia (nie zna końca `regenPlan`)', () => {
     expect(RULES_VERSION).toBeGreaterThanOrEqual(25)
   })
@@ -241,6 +254,38 @@ describe('„Cofnij” końca (D667)', () => {
     expect(asksNext(s, '14:58')).toBe(false)
     expect(regenEnds(leader(s, '15:16'))).toEqual([])
     expect(regenEnds(leader(s, '15:17'))).toMatchObject([{ block: 'r', at: s.at('15:17') }])
+  })
+
+  it('po „Cofnij” spóźnione „Przedłuż” (planowany koniec już minął): bez końca wstecz – „Dalej?” jak dotąd (T3212)', () => {
+    const s = day()
+    leader(s, '14:30')
+    expect(click(s, '14:32', { a: 'undo', target: endId(s, '14:30') }).ok).toBe(true)
+    // +15 at 14:50: the planned end 14:45 – before the click.
+    expect(click(s, '14:50', { a: 'extend', minutes: 15 }).ok).toBe(true)
+    expect(regenEnds(leaderAt(s, s.at('14:50') + 5_000))).toEqual([])
+    expect(fgAt(s, '14:51')).toBe('r')
+    expect(asksNext(s, '14:51')).toBe(true)
+  })
+
+  it('po „Cofnij” korekta sekund startu (ten sam przebieg, inne zero odliczania): cofnięty koniec nie wraca – id z minuty planowanego końca (T3210)', () => {
+    const s = new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '15:00')] }).observe('07:00', null)
+    const ms = (time: string, sec: number) => s.at(time) + sec * 1000
+    s.write([{ k: 'block.start', block: 'r', at: ms('14:00', 20), bg: false, planned: { categoryId: 'regeneracja', variantId: 'gra', durationMin: 30, fixed: false, costs: null, bgCostPct: null }, confirmUntil: null, how: 'click' }], ms('14:00', 20))
+    const [end] = regenEnds(leaderAt(s, ms('14:30', 20)))
+    const undoAt = ms('14:30', 40)
+    const ctx = s.contextAt(undoAt)
+    const r = timerAction(ctx, computeDay(ctx), { a: 'undo', target: end!.id }, undoAt, activityAt(ctx, undoAt))
+    if (!r.ok) throw new Error(r.why)
+    s.write(r.events, undoAt)
+    // The start corrected to 14:00:10 – the same minute: the planned end stays 14:30, the countdown's zero is 14:30:10 now.
+    s.write([{ k: 'block.fix', block: 'r', at: ms('14:31', 0), start: ms('14:00', 10), end: null }], ms('14:31', 0))
+    const st = s.stateAt(ms('14:31', 5))
+    const fg = timerNow(st).fg!
+    // The open run began before the planned end (no reaction since the end you took back), its zero moved by the correction.
+    expect(fg.fact.runs.at(-1)!.from).toBeLessThan(fg.plannedEnd)
+    expect(endsAtOf(st, fg)).toBe(ms('14:30', 10))
+    expect(regenEnds(leaderAt(s, ms('14:31', 5)))).toEqual([])
+    expect(fgAt(s, '14:32')).toBe('r')
   })
 
   it('po starcie innego bloku „Cofnij” odmawia, a lista nie ma przy nim „Cofnij”', () => {
