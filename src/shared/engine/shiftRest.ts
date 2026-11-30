@@ -260,13 +260,12 @@ function overOf(day: GroupDay, plan: readonly PlanBlock[], take: readonly string
   const pastDay = (s: DayState) => ofRest(s).filter((p) => p.to > g.length).length
   const n = pastDay(after)
   if (later && n > pastDay(before)) return { kind: 'dayEnd', n }
-  // On a block that stays – more blocks of the rest lie on one of the kind in the plan than before.
-  const stays = staysOf(before, ids)
-  const was = ontoOf(before, ids, stays)
-  const now = ontoOf(after, ids, stays)
+  // On a block that stays – a block of the rest lies on one of the kind it did not lie on before (each day where its blocks stand then).
+  const was = ontoOf(before, ids)
+  const fresh = [...ontoOf(after, ids).values()].filter((x) => !was.has(x.key))
   for (const kind of ONTO) {
-    const hit = now.get(kind)!
-    if (hit.n > was.get(kind)!.n) return { kind, n: hit.n, atMins: hit.at.map(lm) }
+    const hit = fresh.filter((x) => x.kind === kind)
+    if (hit.length) return { kind, n: new Set(hit.map((x) => x.rest)).size, atMins: [...new Set(hit.map((x) => x.at))].sort((x, y) => x - y).map(lm) }
   }
   if (!later) return null
   const end = after.forecastWorkEnd
@@ -280,46 +279,43 @@ function overOf(day: GroupDay, plan: readonly PlanBlock[], take: readonly string
   return null
 }
 
-/** A fixed or protected block in the foreground a block of the rest may lie on (D678): its kind, where the axis showed it, the start said. */
-interface Stay {
+/** A block of the rest lying on a fixed or protected one (D678): the pair (`key`), the kind of the other, the start said (index). */
+interface Onto {
+  key: string
   kind: RestOnto
-  from: number
-  to: number
+  rest: string
   at: number
 }
 
 /**
- * The fixed and protected blocks in the foreground of the day before the shift (not of the rest `ids`, still on the axis), each where the axis
- * showed it; the start said – its plan's, a begun one's where it began.
+ * The blocks of the rest `ids` whose place in the plan (`plannedSpan`) meets a fixed or protected block in the foreground of the day `s` (not of
+ * the rest, still on the axis) – each pair once. The other block where the day `s` has it: begun – where it runs, else its plan (a protected one
+ * „po bloku” of the rest goes with its anchor; one the forecast shows pushed by the rest – at its own hour still); the start said – where it
+ * began, else its plan's.
  */
-function staysOf(s: DayState, ids: ReadonlySet<string>): Stay[] {
-  const out: Stay[] = []
+function ontoOf(s: DayState, ids: ReadonlySet<string>): Map<string, Onto> {
+  const byId = new Map(s.blocks.map((b) => [b.id, b]))
+  const stays: Array<{ id: string; kind: RestOnto; from: number; to: number; at: number }> = []
   for (const p of s.forecast) {
     const b = p.block
     if (p.bg || b.bg || ids.has(b.id)) continue
     const kind: RestOnto | null = b.fixed ? 'fixed' : b.protectedLife || b.rules.protected ? 'protected' : null
-    if (kind) out.push({ kind, from: p.from, to: p.to, at: s.facts.blocks.get(b.id)?.startedAt ?? b.start ?? p.from })
+    const startedAt = s.facts.blocks.get(b.id)?.startedAt ?? null
+    const span = startedAt != null ? { start: p.from, end: p.to } : plannedSpan(b, byId)
+    if (kind && span) stays.push({ id: b.id, kind, from: span.start, to: span.end, at: startedAt ?? span.start })
   }
-  return out
-}
-
-/** The blocks of the rest `ids` whose place in the plan (`plannedSpan`) meets a block that stays, by its kind (`n`), and those blocks' starts (`at`). */
-function ontoOf(s: DayState, ids: ReadonlySet<string>, stays: readonly Stay[]): Map<RestOnto, { n: number; at: number[] }> {
-  const byId = new Map(s.blocks.map((b) => [b.id, b]))
-  const out = new Map(ONTO.map((k) => [k, { n: 0, at: new Set<number>() }]))
+  const out = new Map<string, Onto>()
   for (const b of s.blocks) {
     if (!ids.has(b.id) || b.bg) continue
     const span = plannedSpan(b, byId)
     if (!span) continue
-    for (const kind of ONTO) {
-      const on = stays.filter((x) => x.kind === kind && span.start < x.to && span.end > x.from)
-      if (!on.length) continue
-      const o = out.get(kind)!
-      o.n++
-      for (const x of on) o.at.add(x.at)
+    for (const x of stays) {
+      if (span.start >= x.to || span.end <= x.from) continue
+      const key = `${b.id}\n${x.id}`
+      out.set(key, { key, kind: x.kind, rest: b.id, at: x.at })
     }
   }
-  return new Map([...out].map(([k, o]) => [k, { n: o.n, at: [...o.at].sort((x, y) => x - y) }]))
+  return out
 }
 
 /** What a block of the rest lies on (D678): one of them, several. */

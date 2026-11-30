@@ -93,8 +93,9 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
   (`dayPlan` + `replanned` z `context.ts`) – blok, który bufor (dłuższy po przesunięciu, nowy) przesuwa dalej niż zapis i niż dzień pokazywał,
   zapisany tam i policzony (D583); zwracany plan – ze świeżymi buforami.
 - `over` (T2470, tylko pogorszenie): `dayEnd` (później), potem nakładanie w obie strony tylko na stały i chroniony (D672, D677, D678, D684) w kolejności `RestOnto` –
-  `fixed`, `protected` (`staysOf` z dnia przed zmianą: stały / chroniony z przodu spoza reszty, zakres = miejsce na osi; `ontoOf` – bloki reszty, których `plannedSpan`
-  zachodzi; `atMins` – ich starty, zaczętego `startedAt`; nakładanie na zaczęty i blok przed resztą – bez ostrzeżenia), potem (później) `max`, `boundary`
+  `fixed`, `protected` (`ontoOf` w dniu przed i po zmianie: pary blok reszty × stały / chroniony z przodu spoza reszty, `plannedSpan` reszty zachodzi na jego
+  zakres w tym dniu – zaczęty: gdzie biegnie, inny: jego plan, chroniony „po bloku” reszty jedzie z kotwicą; ostrzega nowa para (T3237, T3238), `n` i `atMins` – z nowych
+  par, start zaczętego – `startedAt`; nakładanie na zaczęty i blok przed resztą – bez ostrzeżenia), potem (później) `max`, `boundary`
   (zatwierdzona), `bedtime`; `restOverText` („1 blok nakłada się na stały (12:30)” / „… na chroniony (13:00)”, liczba mnoga „na stałe (…)”), `restOversText`
   („ostrzeżenia w K dniach”).
 - Okno: `editDays` – gałąź `shiftRest` (`changed` = `moved`, `pushed` 0, pasek `told` = `moved`, `GroupDone.over`, `changes` = `rd.settings`); „Cofnij” jak
