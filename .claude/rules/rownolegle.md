@@ -47,8 +47,9 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
 
 ## Sprawa obok bloku – „Zaplanuj…” (D694, 1.41.0)
 - Reguła: `besidePlace(plan, spec, nowMin, made)` – `parallelDrop` dla nowego bloku (sonda bez grupy): `join` (start grupy, a przy
-  zaczętej grupie – `nowMin`), `full` (koniec grupy `groupEndMin` i za blokami `made` spoza grupy – jedna po drugiej), null (cel spoza
-  planu, bufor, `past`, start nieznany). `besideSame(planPrzed, target, taken)` – stary blok sprawy zabierany przez zapis jest w grupie
+  zaczętej grupie – którykolwiek jej blok zaczęty – `nowMin`), `full` (koniec grupy `groupEndMin` i za blokami `made` spoza grupy – jedna po drugiej), null (cel spoza
+  planu, bufor, `past`, start nieznany). `besideOpen` (w planie, nie bufor, nie `past`) – przed każdą ścieżką, także `same` i zmianą
+  długości (podgląd i `casePlan` → odmowa). `besideSame(planPrzed, target, taken)` – stary blok sprawy zabierany przez zapis jest w grupie
   celu: zostaje w niej; `besideLength(old, długość)` – inna długość (wpisana, bez niej szacunek) daje ten sam blok z nią (`join`, rekord bez
   zmian), ta sama – null (`same`: nic; grupa – `skipped` „bez zmiany”); w `made` liczy się w końcu grupy od jej startu. `BesideSpec` (cel, `max`, `endOf`, `begun`, `past`) liczy okno raz (`besidePlan.ts` `besideSpecOf` – oś
   dnia bez starych bloków spraw) i daje zapisowi ten sam (oś = zapis); `nowMin` – zapis z `at` swojej tury, podgląd z `ctx.now`.

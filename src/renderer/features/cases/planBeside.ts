@@ -1,6 +1,6 @@
 /**
  * The words and the small rules of „Równolegle z „…”” in the mini-„Dziś” of „Zaplanuj…” (D694) – without a DOM: what the preview and the toast
- * after the write say about a sprawa planned beside a block (`parallelJoinText`, `parallelFullText`, `PARALLEL_SAME_TEXT`, `BESIDE_REFUSED`),
+ * after the write say about a sprawa planned beside a block (`parallelJoinText`, `parallelFullText`, `PARALLEL_SAME_TEXT`; the refusal of the write itself is `BESIDE_REFUSED`, the preview's – `NO_BESIDE_TEXT`),
  * and which shadows stand in a lane beside the group's first block (they are not an overlap – no „nachodzi na …”, D694). The count itself is
  * `plannedOf` / `planningOf` / `planningOfGroup` (`besidePlan.ts`) – the very one the write goes by.
  */
@@ -8,9 +8,12 @@ import { SKIP } from '@shared/engine/casesGroup'
 import { PARALLEL_SAME_TEXT, parallelFullText, parallelJoinText } from '@shared/engine/parallel'
 import { blockName, type Names } from '@shared/blockName'
 import type { PlanBlock } from '@shared/model/plan'
-import { BESIDE_REFUSED, type CaseBeside } from '../../store/cases'
+import type { CaseBeside } from '../../store/cases'
 import type { GroupBeside } from './groupPlan'
 import { previewText, type AxisPreview, type Planned } from './planPreview'
+
+/** Said in the menu for „Równolegle z „…”” where the preview finds no place beside the block – and under the axis when the place goes while it is chosen (nothing is written before the click). */
+export const NO_BESIDE_TEXT = 'Obok tego bloku nie da się postawić (bufor dekompresji albo blok już minął)'
 
 /** What a planning beside a block came to, for the words: joined the group, stood after a full one, was beside it already. */
 export interface BesideKinds {
@@ -27,9 +30,9 @@ export function besideWords(k: BesideKinds, rootName: string | null, max: number
   return [...(k.join ? [parallelJoinText(rootName ?? 'blok')] : []), ...(k.full ? [parallelFullText(max)] : []), ...(k.same ? [PARALLEL_SAME_TEXT] : [])]
 }
 
-/** The words of a preview that was asked beside a block (`Planned.beside`): its words, or the refusal („nic nie zapisano”) when no place beside it. */
+/** The words of a preview that was asked beside a block (`Planned.beside`): its words, or `NO_BESIDE_TEXT` when no place beside it (the preview writes nothing – never „nic nie zapisano”). */
 export const besideNotes = (b: GroupBeside | null, rootName: string | null, max: number): string[] =>
-  !b ? [] : b.refused ? [BESIDE_REFUSED] : besideWords({ join: b.join.length > 0, full: b.full.length > 0, same: b.same.length > 0 }, rootName, max)
+  !b ? [] : b.refused ? [NO_BESIDE_TEXT] : besideWords({ join: b.join.length > 0, full: b.full.length > 0, same: b.same.length > 0 }, rootName, max)
 
 /**
  * The toast after one sprawa was put beside a block: join – „Równolegle z <name>”, full – the note of a full group, same – „Już razem – bez
@@ -74,7 +77,7 @@ export function withBesideShadows(preview: AxisPreview, planned: Planned | null)
 
 /**
  * The line under the mini-„Dziś”: „Stanie 10:00–10:30 · przesunie 2 bloki · nachodzi na „Sesja NY”” (`previewText`) and, asked beside a block,
- * its words after it – „Równolegle z <name>”, the note of a full group, „Już razem – bez zmian”, the refusal; `rootName` – the first block of the group.
+ * its words after it – „Równolegle z <name>”, the note of a full group, „Już razem – bez zmian”, `NO_BESIDE_TEXT`; `rootName` – the first block of the group.
  */
 export function dayText(preview: Pick<AxisPreview, 'shadows' | 'pushed'>, planned: Planned | null, rootName: string | null, max: number): string {
   return [previewText(preview), ...besideNotes(planned?.beside ?? null, rootName, max)].filter(Boolean).join(' · ')

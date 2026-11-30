@@ -9,7 +9,7 @@ import { caseBlock, estimateOf } from '@shared/engine/cases'
 import { dayPlan } from '@shared/engine/createDay'
 import { filePlanOf, runsOf, withoutAnchored } from '@shared/engine/anchorCascade'
 import { computeDay } from '@shared/engine/day'
-import { besideLength, besidePlace, besideSame, groupOf, type BesideSpec } from '@shared/engine/parallel'
+import { besideLength, besideOpen, besidePlace, besideSame, groupOf, type BesideSpec } from '@shared/engine/parallel'
 import { logicalClock } from '@shared/format'
 import type { PlanBlock } from '@shared/model/plan'
 import type { RequestRecord } from '@shared/model/requests'
@@ -59,6 +59,8 @@ export function planningOf(
       const block = caseBlock(r, startMin, model.state.settings.categories, durationMin)
       return { block, pushed: [], taken: [], change: { was: null, block, patch: block, others: [], takes: null, pushed: [] }, after: [...model.ctx.plan], beside: outcome, spec }
     }
+    // D694: nothing beside a target out of the plan the write counts on, a buffer of decompression or one past (`casePlan` – the same).
+    if (!besideOpen(filePlanOf(model.ctx), spec)) return unchanged({ kind: 'refused' })
     // D694: the sprawa's own block the write takes out stands in the target's group already – it stays there with the length asked for (typed,
     // else the estimate); the same length – nothing changes (`casePlan` `same`).
     if (besideSame(filePlanOf(model.ctx), beside.target, own)) {

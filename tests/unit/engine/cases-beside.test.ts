@@ -73,6 +73,11 @@ describe('`besidePlace` – reguła upuszczenia na blok (D492) dla nowego bloku 
     expect(besidePlace(plan, spec(plan, 'Y', { begun: ['X'] }), lm('10:05'))?.startMin).toBe(lm('10:05'))
   })
 
+  it('przegląd: grupa zaczęta przez inny blok niż cel i pierwszy (Z obok X) – też obok od teraz', () => {
+    const plan = [own('X', '11:00', 60), own('Y', '11:00', 30, { alongside: 'X' }), own('Z', '11:00', 20, { alongside: 'X' })]
+    expect(besidePlace(plan, spec(plan, 'Y', { begun: ['Z'], max: 4 }), lm('10:05'))).toEqual({ kind: 'join', root: 'X', startMin: lm('10:05'), alongside: 'X' })
+  })
+
   it('odmowa: bufor dekompresji, blok miniony, blok spoza planu', () => {
     const buffer = own('buf', '11:00', 20, { origin: 'decompress' })
     const plan = [X, buffer]
@@ -179,6 +184,13 @@ describe('`casePlan` z `beside` – zapis (D694)', () => {
     const after = dayFileFrom(p.days[D]!, D).blocks
     expect(after.some((b) => b.id === 'old')).toBe(false)
     expect(written(p.days, 't1')).toMatchObject({ startMin: lm('10:00'), alongside: 'X' })
+  })
+
+  it('przegląd: sprawa już w grupie minionego celu – odmowa, także z inną długością (nie zmienia bloku w skończonej grupie)', () => {
+    const blocks = [X, own('old', '10:00', 30, { alongside: 'X', task: 't1' }), C]
+    const s = spec(blocks, 'X', { past: ['X'] })
+    expect(plan({ record: task('t1', 30, 'old'), blocks, s, now: '11:30', durationMin: 45 })).toEqual({ refused: 'beside' })
+    expect(plan({ record: task('t1', 30, 'old'), blocks, s, now: '11:30' })).toEqual({ refused: 'beside' })
   })
 
   it('odmowa: bufor dekompresji, blok miniony – nic do zapisu', () => {

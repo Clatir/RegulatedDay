@@ -43,7 +43,7 @@ import { foldFacts, type DayFacts } from './facts'
 import { atOf, gridOf } from './grid'
 import { anchoredOut, runsOf, type BlockRuns } from './anchorCascade'
 import { newUserBlock, requestsBlock } from './planEdit'
-import { besideLength, besidePlace, besideSame, groupOf, type BesideSpec } from './parallel'
+import { besideLength, besideOpen, besidePlace, besideSame, groupOf, type BesideSpec } from './parallel'
 
 /** Done: the versions before „Sprawy” say it with `state` – their „Zrobiona” and „Do kolejki” keep working (T750). */
 export const isDone = (r: Pick<RequestRecord, 'state'>): boolean => r.state === 'done' || r.state === 'dropped'
@@ -605,6 +605,8 @@ export function casePlan(i: CasePlanInput): CasePlan | CasePlanRefusal | null {
     return i.planOf?.(i.date, file) ?? file.blocks
   }
   const today = logicalDayOf(i.at)
+  // D694: nothing beside a target out of the plan, a buffer of decompression or one past – also for the sprawa beside it already.
+  if (i.beside && !besideOpen(planWith(fileOf(i.date)), i.beside)) return { refused: 'beside' }
   const was = scheduledOf(r, (d) => (d in i.files || d in days ? dayFileFrom(fileOf(d), d) : undefined))
   if (was?.known && was.day >= today) {
     const raw = fileOf(was.day)

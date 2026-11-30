@@ -235,6 +235,33 @@ describe('jedna sprawa: podgląd = zapis (D694)', () => {
     expect(f.sent.flat()).toEqual([])
   })
 
+  it('przegląd: stary blok sprawy w grupie skończonego X, inna długość – odmowa w podglądzie i w zapisie, blok bez zmian', async () => {
+    const old = own('old', '10:00', 30, { alongside: 'X', task: 't1' })
+    const m = modelOf([X, old, C], '11:30', { run: (s) => void s.ran('X', '10:00', '11:00') })
+    const r = requestFrom(task('t1', 30, 'old'))!
+    const p = planningOf(m, D, r, lm('15:00'), 45, { target: 'X', max: 3 })
+    expect(p.beside).toEqual({ kind: 'refused' })
+    expect(plannedOf(m, D, [r], lm('15:00'), { group: false, lengthMin: 45, beside: { target: 'X', max: 3 } })).toMatchObject({ blocks: [], beside: { refused: true } })
+    const before = fileOf(D, [X, old, C])
+    const f = folder([task('t1', 30, 'old')], D, before)
+    const res = await planOnAxis(m, D, r, 'zadanie t1', lm('15:00'), 45, false, { target: 'X', max: 3 })
+    expect(res).toMatchObject({ saved: false, error: BESIDE_REFUSED })
+    expect(f.days[D]).toEqual(before)
+  })
+
+  it('przegląd: grupa zaczęta przez blok obok (Y), nie cel ani pierwszy – sprawa obok od teraz, podgląd = plik', async () => {
+    const X11 = own('X', '11:00', 60)
+    const Y = own('Y', '11:00', 30, { alongside: 'X' })
+    const m = modelOf([X11, Y, C], '10:20', { run: (s) => void s.start('Y', '10:00') })
+    const r = requestFrom(task('t1', 30))!
+    const p = planningOf(m, D, r, lm('15:00'), undefined, { target: 'X', max: 3 })
+    expect(placed(p.block)).toMatchObject({ startMin: lm('10:20'), alongside: 'X' })
+    const f = folder([task('t1', 30)], D, fileOf(D, [X11, Y, C]), ['Y'])
+    const res = await planOnAxis(m, D, r, 'zadanie t1', lm('15:00'), undefined, false, { target: 'X', max: 3 })
+    expect(res.saved).toBe(true)
+    expect(placed(writtenOf(f, D, 't1'))).toEqual(placed(p.block))
+  })
+
   it('odmowa: bufor dekompresji – w podglądzie i w zapisie', async () => {
     const SAT = '2026-10-31'
     const inputs: PlanInputs = { ...NONE, changes: [{ id: 'c1', from: '2026-10-01', at: null, made: 1, patch: { decompress: { on: true } } }] }
@@ -326,6 +353,21 @@ describe('grupa spraw: podgląd = zapis (D694)', () => {
     expect(r.beside).toEqual({ root: 'X', join: ['t1', 't2'], full: ['t3'] })
     expect(writtenOf(f, D, 't1')?.id).toBe('old')
     expect(['t1', 't2', 't3'].map((id) => placed(writtenOf(f, D, id)))).toEqual(p.blocks.map(placed))
+  })
+
+  it('przegląd: sprawa przy skończonym X z inną długością – cała grupa odmówiona (podgląd i zapis)', async () => {
+    const old = own('old', '10:00', 30, { alongside: 'X', task: 't1' })
+    const m = modelOf([X, old, C], '11:30', { run: (s) => void s.ran('X', '10:00', '11:00') })
+    // Only the sprawa beside X (a new one would be refused by `besidePlace` anyway).
+    const recs = [task('t1', 75, 'old')]
+    const p = planningOfGroup(m, D, recs.map((x) => requestFrom(x)!), lm('15:00'), false, { target: 'X', max: 3 })
+    expect(p.beside?.refused).toBe(true)
+    expect(p.blocks).toEqual([])
+    const before = fileOf(D, [X, old, C])
+    const f = folder(recs, D, before)
+    const r = await planCases(['t1'], D, lm('15:00'), { push: { blocks: [], planOf: (file) => dayPlan(m.ctx.snapshot, file) }, beside: p.spec! })
+    expect(r).toMatchObject({ saved: false, error: BESIDE_REFUSED })
+    expect(f.days[D]).toEqual(before)
   })
 
   it('odmowa celu (miniony) – podgląd bez bloków, zapis nic nie pisze', async () => {

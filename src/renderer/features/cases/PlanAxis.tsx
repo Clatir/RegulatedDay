@@ -13,8 +13,9 @@
  * past – none). A shadow on a block it cannot push is rose, never refused (D72). A day not read yet – „Liczę dzień…”, one that cannot be
  * read (its log not known, its read failed – T3073) – its line, no axis guessed (T3065).
  */
-import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import { groupBlockMinutes } from '@shared/engine/casesGroup'
+import { GAP_STEP_MIN } from '@shared/engine/gapFill'
 import type { SlotsFound } from '@shared/engine/gapSlots'
 import { logicalClock } from '@shared/format'
 import { blockEdgeDim, blockFill, blockFillDim } from '@shared/theme'
@@ -24,7 +25,7 @@ import { useMachine } from '../../store/machine'
 import { tileLanes } from '../plan/parallelDrag'
 import { PPM, type BlockSpan } from '../plan/Timeline'
 import { minuteUp, slotGone } from './gapSlots'
-import { besideBlockIds, dayText } from './planBeside'
+import { besideBlockIds, dayText, NO_BESIDE_TEXT } from './planBeside'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT, coveredAt, gapStartAt, type AxisTile } from './planPreview'
 import type { PlanAxisState } from './usePlanAxis'
 
@@ -34,8 +35,7 @@ const WINDOW_MIN = 180
 const MIN_H = 20
 /** The width of the column of hours, pixels. */
 const HOURS_W = 38
-/** Said in the menu for „Równolegle z „…”” where the preview finds no place beside the block. */
-export const NO_BESIDE_TEXT = 'Obok tego bloku nie da się postawić (bufor dekompresji albo blok już minął)'
+export { NO_BESIDE_TEXT }
 
 export function PlanAxis({
   state,
@@ -72,6 +72,13 @@ export function PlanAxis({
     centred.current = preview.date
     if (first || top < el.scrollTop || bottom > el.scrollTop + el.clientHeight) el.scrollTop = Math.max(0, (top + bottom) / 2 - el.clientHeight / 2)
   }, [preview?.date, preview?.from, focus?.start, focus?.end])
+  // A menu belongs to the day and the tile it was opened on: another day, or a tile the count no longer has – closed (it would act on a block that is not there).
+  const menuDate = useRef(preview?.date)
+  useEffect(() => {
+    const other = menuDate.current !== preview?.date
+    menuDate.current = preview?.date
+    if (menu && (other || !preview?.tiles.some((t) => t.id === menu.id))) setMenu(null)
+  }, [preview, menu])
   if (failed) return <AxisNote text={AXIS_UNREADABLE_TEXT} className={className} />
   if (!model || model.date !== date) return <AxisNote text={AXIS_COUNTING_TEXT} className={className} />
   if (!state.ready) return <AxisNote text={AXIS_UNREADABLE_TEXT} className={className} />
@@ -95,7 +102,10 @@ export function PlanAxis({
   }
   /** D694: the menu of a block – „Godzina tutaj” and „Równolegle z „…”” (off with its reason where no place beside it). */
   const openMenu = (t: AxisTile, at: { x: number; y: number }) => {
-    const here = t.was?.startMin ?? t.startMin
+    // T3062: today never before the minute now (on the grid of 5 min, as a click on a gap) – a block begun or past gives its place from now.
+    const from = t.was?.startMin ?? t.startMin
+    const notBefore = date === today ? Math.ceil(minuteUp(today, Date.now()) / GAP_STEP_MIN) * GAP_STEP_MIN : Number.NEGATIVE_INFINITY
+    const here = Math.max(from, notBefore)
     setMenu({
       id: t.id,
       at,
@@ -143,10 +153,11 @@ export function PlanAxis({
       'data-end': t.endMin,
       ...(t.was ? { 'data-was-start': t.was.startMin, 'data-was-end': t.was.endMin } : {}),
       ...(t.gone ? { 'data-gone': 'true' } : {}),
+      ...(t.background ? { 'data-background': 'true' } : {}),
       ...(lane.lanes > 1 ? { 'data-lane': `${lane.lane}/${lane.lanes}` } : {}),
       ...(ask?.target === t.id ? { 'data-beside-target': 'true' } : {})
     }
-    const classes = cx('absolute overflow-hidden rounded-[3px] border-l-[3px] px-1.5 text-left leading-tight', t.gone ? 'pointer-events-none border border-dashed' : 'cursor-pointer hover:brightness-110', t.supposed && 'border-y border-r border-dashed', ask?.target === t.id && 'ring-2 ring-lamp')
+    const classes = cx('absolute overflow-hidden rounded-[3px] border-l-[3px] px-1.5 text-left leading-tight', 'pointer-events-none', t.gone && 'border border-dashed', t.supposed && 'border-y border-r border-dashed', ask?.target === t.id && 'ring-2 ring-lamp')
     const body = (
       <>
         <div className={cx('flex min-w-0 items-baseline gap-1.5', tiny ? 'text-[11px]' : 'pt-0.5 text-[12px]')}>
@@ -167,9 +178,14 @@ export function PlanAxis({
         </div>
       )
     const open = menuBind((at) => openMenu(t, at))
+    // Only the part of the tile that is the block's own takes the pointer (the tile is drawn at least `MIN_H` high – the rest of it, the gap behind it, is the
+    // gap's); a block in the background takes none of its place (the gap under it is free – D624): a narrow strip at its edge opens its menu. The keys go
+    // through the button, the clicks of the strip bubble to it.
+    const hit = Math.max(4, tall(t) - 1)
     return (
       <button key={t.id} type="button" className={classes} style={style} title={title} aria-haspopup="menu" onClick={(e) => openMenu(t, menuPoint(e.nativeEvent, e.currentTarget))} {...open} {...data}>
         {body}
+        <span className={cx('pointer-events-auto absolute top-0 cursor-pointer', t.background ? 'right-0 w-[12px] bg-fg/10 hover:bg-fg/25' : 'right-0 left-0')} style={{ height: hit }} title={title} aria-hidden="true" data-testid="plan-axis-block-hit" data-id={t.id} />
       </button>
     )
   }

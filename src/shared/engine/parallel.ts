@@ -188,6 +188,15 @@ export function besideSame(plan: readonly Linked[], target: string, taken: Reado
 }
 
 /**
+ * Whether anything may stand beside `s.target` of `plan` (D694): it is in the plan, not a buffer of decompression (T2482) and not past – asked
+ * before any planning beside it (`besidePlace`, and the sprawa beside it already: `besideSame` / `besideLength`), else nothing is planned.
+ */
+export function besideOpen(plan: readonly Pick<PlanBlock, 'id' | 'origin'>[], s: Pick<BesideSpec, 'target' | 'past'>): boolean {
+  const target = plan.find((b) => b.id === s.target)
+  return target != null && target.origin !== 'decompress' && !s.past(s.target)
+}
+
+/**
  * A sprawa beside the target already (`besideSame`) planned with another length (D694, the user's answer 30.11): it stays in the group – its
  * block `old` gets `durationMin` (the length typed, else the sprawa's estimate); the same length – nothing changes (null: `same`).
  */
@@ -196,7 +205,7 @@ export const besideLength = (old: PlanBlock, durationMin: number): PlanBlock | n
 /**
  * Where a new block planned beside block `s.target` of `plan` stands (D694) – the rule of a block dropped onto another one (D492,
  * `parallelDrop`): while the target's group has fewer than `max` blocks, it joins it (`alongside` its first block) at the group's start with
- * its own length – a group begun (the target or its first block, `begun`) from `nowMin`: it stands beside it from now and waits for its
+ * its own length – a group begun (any block of it, `begun`) from `nowMin`: it stands beside it from now and waits for its
  * „Zacznij” (nothing starts, D72); a full group – a block of its own right after it (`endOf`), after the blocks this same planning stood
  * there before (one after another). `plan` – the day as the planning leaves it so far (without the sprawa's block of before, with the new
  * blocks of `made`); `made` – the blocks the same planning put into `plan` before this one (a group of sprawy, in order – new ones, and a
@@ -206,13 +215,13 @@ export const besideLength = (old: PlanBlock, durationMin: number): PlanBlock | n
  */
 export function besidePlace(plan: readonly PlanBlock[], s: BesideSpec, nowMin: number, made: readonly string[] = []): BesidePlace | null {
   const target = plan.find((b) => b.id === s.target)
-  if (!target || s.past(s.target)) return null
+  if (!target || !besideOpen(plan, s)) return null
   // The new block for the rule of the drop only (never written): a block of no group, after nothing, nothing after it.
   const probe: PlanBlock = { ...target, id: `${s.target}\u0000beside`, origin: 'user', anchor: null, alongside: null, startMin: 0 }
   const mine = new Set(made)
   const byId = new Map(plan.map((b) => [b.id, b]))
-  /** Where a block beside the group of `root` starts: a group begun – now; else its first block's planned start. */
-  const groupStart = (root: string): number | null => (s.begun(s.target) || s.begun(root) ? nowMin : plannedStart(byId.get(root)!, byId))
+  /** Where a block beside the group of `root` starts: a group begun (any block of it, the target too) – now; else its first block's planned start. */
+  const groupStart = (root: string): number | null => (s.begun(s.target) || groupOf(plan, root).some((id) => s.begun(id)) ? nowMin : plannedStart(byId.get(root)!, byId))
   /** The end of a block: one this planning put – in the group from the group's start, after it where it stands; another – where the axis has it. */
   const endIn = (root: string) => (id: string): number | null => {
     const b = mine.has(id) ? byId.get(id) : undefined

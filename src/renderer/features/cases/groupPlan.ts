@@ -13,7 +13,7 @@ import { filePlanOf, runsOf, withoutAnchored } from '@shared/engine/anchorCascad
 import { computeDay, type DayContext, type DayState } from '@shared/engine/day'
 import { computeEnergy, shownOf } from '@shared/engine/energy'
 import { lowestEnergy } from '@shared/engine/energyOrder'
-import { besideLength, besidePlace, besideSame, groupOf, type BesideSpec } from '@shared/engine/parallel'
+import { besideLength, besideOpen, besidePlace, besideSame, groupOf, type BesideSpec } from '@shared/engine/parallel'
 import type { PlanBlock } from '@shared/model/plan'
 import type { RequestRecord } from '@shared/model/requests'
 import { logicalDayOf } from '@shared/time/day'
@@ -90,6 +90,9 @@ export function planningOfGroup(
   const spec = beside ? besideSpecOf(model, day, today, beside) : null
   const base = own.size ? withoutAnchored(filePlanOf(model.ctx), own, runs, filePlanOf(model.ctx)) : filePlanOf(model.ctx)
   const nowMin = besideNowMin(model.date, model.ctx.now)
+  // Nothing beside a target out of the plan the write counts on, a buffer of decompression or one past – not even for the sprawy beside it
+  // already (`casePlan` – the same): the write refuses the whole change.
+  if (spec && !besideOpen(filePlanOf(model.ctx), spec)) return { blocks: [], pushed: [], taken: [], changes: [], after: [...model.ctx.plan], beside: { refused: true, root: null, join: [], full: [], same: [] }, spec }
   const outcome: GroupBeside | null = beside ? { refused: false, root: null, join: [], full: [], same: rs.filter((r) => same.has(r.id)).map((r) => r.id) } : null
   let at = startMin
   for (const r of todo) {

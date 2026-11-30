@@ -27,7 +27,7 @@ import { caseFreeStart } from '@renderer/features/cases/gapSlots'
 import { planningOfGroup } from '@renderer/features/cases/groupPlan'
 import { PlanGroupDialog } from '@renderer/features/cases/PlanGroupDialog'
 import { NO_BESIDE_TEXT } from '@renderer/features/cases/PlanAxis'
-import { besideGroupToast, besideToast } from '@renderer/features/cases/planBeside'
+import { besideGroupToast, besideNotes, besideToast, dayText } from '@renderer/features/cases/planBeside'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT, gapStartAt, previewText } from '@renderer/features/cases/planPreview'
 import { useData } from '@renderer/store/data'
 import { clearDayReads, useDay, type DayModel } from '@renderer/store/day'
@@ -1102,5 +1102,78 @@ describe('D694 – słowa „obok” (czyste)', () => {
     expect(besideGroupToast({ beside: { root: 'b', join: ['a'], full: ['c'] }, skipped: [] }, true, 'Spotkanie', 2)).toBe('Równolegle z Spotkanie · Najwyżej 2 bloki naraz – zmienisz w Ustawieniach')
     expect(besideGroupToast({ skipped: [{ reason: 'bez zmiany' }] }, true, null, 2)).toBe('Już razem – bez zmian')
     expect(besideGroupToast({ beside: { root: 'b', join: ['a'], full: [] }, skipped: [] }, false, 'Spotkanie', 2)).toBeNull()
+  })
+})
+
+describe('D694 – przegląd r1 mini-„Dziś”', () => {
+  const menu = () => q('plan-axis-menu')
+  const tileOf = (row: ParentNode, id: string) => all('plan-axis-block', row).find((b) => b.getAttribute('data-id') === id)!
+  const hitOf = (row: ParentNode, id: string) => all('plan-axis-block-hit', row).find((b) => b.getAttribute('data-id') === id)!
+  const px = (el: HTMLElement) => parseFloat(el.style.height)
+
+  it('blok w tle nie zajmuje luki: kafelek nie łapie wskaźnika, tylko wąski pas przy brzegu otwiera menu – luka pod nim zostaje klikalna', async () => {
+    const bg = { ...own('bg', '10:00', 60), background: true } as ReturnType<typeof own>
+    stub([task('t1', 30)], week({ [TODAY]: fileOf(TODAY, [bg]) }))
+    await render(createElement(CasesPage))
+    const row = await openRow('t1')
+    await until(() => all('plan-axis-block', row).length === 1)
+    const tile = tileOf(row, 'bg')
+    expect(tile.getAttribute('data-background')).toBe('true')
+    expect(tile.className).toContain('pointer-events-none')
+    // The strip at its edge is its own: it opens the menu.
+    expect(hitOf(row, 'bg').className).toContain('w-[12px]')
+    await act(async () => tile.click())
+    expect(menu()).not.toBeNull()
+    // The gap under it: a click puts the hour (the gap of the whole day from now, the background block does not cut it).
+    expect(all('plan-axis-gap', row).some((g) => num(g, 'data-start') <= lm('10:00') && num(g, 'data-end') >= lm('11:00'))).toBe(true)
+  })
+
+  it('krótki blok: do kliknięcia tylko jego własna wysokość – nadmiar kafelka (min. wysokość) należy do luki po nim', async () => {
+    const file = fileOf(TODAY, [own('s', '09:00', 5), own('w', '12:00', 120)])
+    stub([task('t1', 15)], week({ [TODAY]: file }))
+    await render(createElement(CasesPage))
+    const row = await openRow('t1')
+    await until(() => all('plan-axis-block', row).length === 2)
+    expect(tileOf(row, 's').className).toContain('pointer-events-none')
+    const short = px(hitOf(row, 's'))
+    const tall = px(hitOf(row, 'w'))
+    // 5 min is ~5.5 px of the axis – the tile is drawn 20 px high, the part that takes the pointer is not.
+    expect(short).toBeLessThan(10)
+    expect(tall).toBeCloseTo(120 * 1.1 - 1, 5)
+    expect(px(tileOf(row, 's'))).toBeGreaterThanOrEqual(20)
+  })
+
+  it('„Godzina tutaj” na bloku, który już się zaczął albo minął, wpisuje najwcześniej minutę teraz (dziś, siatka 5 min – T3062); blok przed nami – swój start', async () => {
+    vi.setSystemTime(placeLogical(TODAY, lm('10:12')))
+    const file = fileOf(TODAY, [own('a', '08:00', 120), own('b', '13:00', 60)])
+    stub([task('t1', 15)], week({ [TODAY]: file }))
+    await render(createElement(CasesPage))
+    const row = await openRow('t1')
+    await until(() => all('plan-axis-block', row).length === 2)
+    await act(async () => tileOf(row, 'a').click())
+    await act(async () => q('plan-axis-menu-here')!.click())
+    expect(q<HTMLInputElement>('case-plan-start', row)!.value).toBe('10:15')
+    await act(async () => tileOf(row, 'b').click())
+    await act(async () => q('plan-axis-menu-here')!.click())
+    expect(q<HTMLInputElement>('case-plan-start', row)!.value).toBe('13:00')
+  })
+
+  it('menu zamyka się po zmianie dnia – nie zostaje przy kafelku starego dnia', async () => {
+    stub([task('t1', 30)], week({ [TODAY]: todayTwoGaps(), [day(1)]: tomorrowGap() }))
+    await render(createElement(CasesPage))
+    const row = await openRow('t1')
+    await until(() => all('plan-axis-block', row).length === 3)
+    await act(async () => tileOf(row, 'b').click())
+    expect(menu()).not.toBeNull()
+    await typeIn(q<HTMLInputElement>('case-plan-date', row)!, plDate(day(1)))
+    await until(() => q('plan-axis', row)?.getAttribute('data-date') === day(1) && all('plan-axis-block', row).some((b) => b.getAttribute('data-id') === 'x'))
+    expect(menu()).toBeNull()
+  })
+
+  it('podgląd bez miejsca obok mówi NO_BESIDE_TEXT, nie „nic nie zapisano” (nic jeszcze nie próbowano zapisać)', () => {
+    const refused = { refused: true, root: null, join: [], full: [], same: [] }
+    expect(besideNotes(refused, null, 3)).toEqual([NO_BESIDE_TEXT])
+    expect(dayText({ shadows: [], pushed: 0 }, { blocks: [], after: [], pushed: 0, beside: refused }, null, 3)).toBe(NO_BESIDE_TEXT)
+    expect(dayText({ shadows: [], pushed: 0 }, { blocks: [], after: [], pushed: 0, beside: refused }, null, 3)).not.toMatch(/nic nie zapisano/)
   })
 })
