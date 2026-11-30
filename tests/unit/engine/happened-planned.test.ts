@@ -8,6 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import { confirmPastDrafts, pastHappened, pastToConfirm } from '@shared/engine/confirmPast'
 import { computeDay } from '@shared/engine/day'
+import { supposedOf } from '@shared/engine/energy'
 import { groupLogDrafts } from '@shared/engine/groupEdit'
 import { simEvents } from '@shared/engine/sim'
 import { ALREADY_OVER, timerAction } from '@shared/engine/timer'
@@ -47,6 +48,18 @@ describe('D674 – nakładanie z planu, nie z przesunięcia', () => {
     const { ctx, state } = dayAt(g, '12:00')
     expect(pastHappened(state)).toEqual([expect.objectContaining({ id: 'm', bg: true })])
     expect(confirmPastDrafts(ctx, state, ['m']).drafts[0]).toMatchObject({ k: 'block.start', block: 'm', bg: true, group: 'g', how: 'plan' })
+  })
+
+  it('blok grupy zajęty w całości nie bierze przodu grupy: drugi blok obok – z przodu jak w rysunku (D665); zajęty – w tle (T3195)', () => {
+    // „r” (the group's first) parked before its hour; „m1” (30 min) and „m2” (60 min) beside it; the fixed „f” ran in its hours over m1 whole.
+    const plan = [own('r', 'inne', '10:00', 60), { ...own('m1', 'inne', '10:00', 30), alongside: 'r' }, { ...own('m2', 'inne', '10:00', 60), alongside: 'r' }, fixed('f', '10:00', 30)]
+    const s = sc(plan).raw({ k: 'block.park', block: 'r', at: sc(plan).at('07:00'), rule: 'user' }, '07:00').ran('f', '10:00', '10:30')
+    const { ctx, state } = dayAt(s, '12:00')
+    expect(supposedOf(state).get('m2')?.bg).toBe(false)
+    expect(supposedOf(state).has('m1')).toBe(false)
+    const offered = new Map(pastHappened(state).map((x) => [x.id, x.bg]))
+    expect([offered.get('m1'), offered.get('m2')]).toEqual([true, false])
+    expect(confirmPastDrafts(ctx, state, ['m2']).drafts[0]).toMatchObject({ k: 'block.start', block: 'm2', bg: false })
   })
 
   it('przesunięcie – nie: blok przeciągnięty na jego czas, zaczęty później (poza swoim planem), prośba, „Odcinam się”', () => {

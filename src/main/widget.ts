@@ -124,6 +124,9 @@ export interface WidgetDeps {
  */
 export const begunOf = (aimed: string | undefined, begun: readonly string[] | undefined): string | undefined => (aimed && begun?.includes(aimed) ? aimed : begun?.[0])
 
+/** What the bar says of a click of a block from the window (D666, D682) while it has no day counted: nothing written (T3198). */
+export const NO_DAY_CLICK_TEXT = 'Dnia nie da się teraz policzyć – nic nie zapisano, spróbuj za chwilę'
+
 /** What the bar says of „Cofnij” on a line no longer in force (a newer click replaced it): nothing is taken back. */
 export const CLICK_LINE_GONE = 'Ta linia jest już nieaktualna – nic nie cofnięto.'
 
@@ -355,11 +358,16 @@ export class WidgetEngine {
   /** The view now (the neutral bar until the engine has one). */
   current(): WidgetView {
     const v = this.view
-    if (!v) return this.withPanelBy(noFolderView(this.d.folderStatus?.() ?? 'none'))
+    const mono = this.mono
+    // A stand-in view (no folder, a day not counted now) carries the note of a click it refused too (T3198 – „Skończyłem” from the window).
+    if (!v || v.day == null) {
+      const base = v ?? this.withPanelBy(noFolderView(this.d.folderStatus?.() ?? 'none'))
+      const n = this.note && this.note.until > mono ? this.note : null
+      return n ? { ...base, note: { text: n.text, left: n.until - mono, ...(n.ok ? { ok: true as const } : {}) } } : base
+    }
     if (!v.pending && !v.note) return v
     // The terms (the cost waiting, the note) say what is left of them when the view is sent – each time, also for the view
     // sent again to a window that opens (the window counts them from the moment it receives it).
-    const mono = this.mono
     const pending = v.pending && this.pending && this.pending.until > mono ? { ...v.pending, left: this.pending.until - mono } : null
     const note = v.note && this.note && this.note.until > mono ? { ...v.note, left: this.note.until - mono } : null
     return { ...v, pending, note }
@@ -1100,7 +1108,15 @@ export class WidgetEngine {
     }
     // Without a day counted now only the way to the window – and the closing of the panel of variants (the icon's panel folds
     // its own at its next opening, C8; kept, it would come back with the day).
-    if (v.day == null && action !== 'openMain' && !(action === 'variants' && arg === 'close')) return
+    if (v.day == null && action !== 'openMain' && !(action === 'variants' && arg === 'close')) {
+      // „Skończyłem” / „Zaparkuj” of a block named by the window's panel or menu (D666, D682): nothing written – the bar says why (T3198; the
+      // window hears no answer).
+      if ((action === 'finished' || action === 'park') && arg) {
+        this.say(NO_DAY_CLICK_TEXT)
+        return this.refresh()
+      }
+      return
+    }
     const day = v.day ?? undefined
     let r: TimerResult | null = null
     let label = ''

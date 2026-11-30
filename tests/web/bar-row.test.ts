@@ -133,6 +133,10 @@ describe('wiersz bloku pracy (D564 P17, C4)', () => {
     const finish = q('bar-bg-finish-tlo')!
     expect(finish.textContent).toBe('Skończyłem: Pranie')
     expect(q('bar-bg-tlo')!.textContent).not.toContain('Zakończ teraz')
+    // A long name (a request's whole note, D671) is cut: the button takes the room the row has, „Przedłuż +15” stays (T3196).
+    expect(finish.className).toContain('min-w-[4.5rem]')
+    expect(finish.className).not.toContain('shrink-0')
+    expect(finish.querySelector('span')!.className).toContain('truncate')
     click(finish)
     expect(acts()).toEqual(['bgEnd|tlo'])
   })
@@ -231,6 +235,13 @@ describe('podpowiedź Shift+× w pasku (C6)', () => {
       act(() => void end())
       expect(q('bar-close-hint')).toBeNull()
     }
+  })
+})
+
+describe('pasek bez dnia (T3198)', () => {
+  it('notka kliknięcia (np. „Skończyłem” z okna, gdy dnia nie da się policzyć) stoi także w pasku bez dnia', async () => {
+    await bar({ ...noFolderView('failed'), note: { text: 'Dnia nie da się teraz policzyć – nic nie zapisano, spróbuj za chwilę', left: 5_000 } })
+    expect(q('bar-note-click')!.textContent).toBe('Dnia nie da się teraz policzyć – nic nie zapisano, spróbuj za chwilę')
   })
 })
 

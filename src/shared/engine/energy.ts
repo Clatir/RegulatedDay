@@ -531,15 +531,17 @@ function planBlocksOf(day: DayState, ahead: boolean, which: 'counted' | 'leftOut
       pieces.splice(0, pieces.length, ...after)
       if (!pieces.length) continue
     } else if (!pieces.some((x) => x.from < now) && !(covered && from < now)) continue
+    // Taken only by `covered` (D674): its place before now all facts – it never takes its group's front from a block the drawing has there (T3195).
+    const coveredOnly = !ahead && !pieces.some((x) => x.from < now)
     let bg = b.bg
     let why: SupposedBlock['why'] = flexibleBg ? 'full' : b.bg ? 'planned' : null
     if (b.alongside != null && !b.bg) {
       const root = byId.get(b.alongside)
-      if (fronts.has(b.alongside) || (root != null && !root.bg && !gone(root.id))) {
+      if (coveredOnly || fronts.has(b.alongside) || (root != null && !root.bg && !gone(root.id))) {
         bg = true
         why = 'group'
       }
-      fronts.add(b.alongside)
+      if (!coveredOnly) fronts.add(b.alongside)
     }
     out.set(b.id, { b, from: s.start, to: s.end, bg, why, groupId: b.alongside, pieces })
   }

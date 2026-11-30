@@ -12,7 +12,7 @@ import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
 import { rdFrom } from '@shared/model/rd'
 import type { PlanBlock } from '@shared/model/plan'
-import { CONFIRM_PAST_KEPT_TEXT, CONFIRM_PAST_TEXT, ConfirmPast, pastOffered } from '@renderer/features/today/ConfirmPast'
+import { CONFIRM_PAST_KEPT_TEXT, CONFIRM_PAST_TEXT, ConfirmPast, confirmPast, pastOffered, undoConfirmPast } from '@renderer/features/today/ConfirmPast'
 import { useEscapeLayer } from '@renderer/lib/escape'
 import type { DayModel } from '@renderer/store/day'
 import { useUi } from '@renderer/store/ui'
@@ -164,5 +164,14 @@ describe('„Potwierdź minione wg planu” (D655)', () => {
     expect(rd.confirmPast).toHaveBeenCalledWith(DATE, ['a', 'b'])
     await act(async () => void (await useUi.getState().toasts.at(-1)!.action!.run()))
     expect(useUi.getState().toasts.at(-1)!.text).toBe(CONFIRM_PAST_KEPT_TEXT)
+  })
+
+  it('błąd wywołania (IPC) – dymek „Nie potwierdzono: …” / „Nie cofnięto: …”, nic nie zostaje odrzucone bez obsługi (T3197)', async () => {
+    rd.confirmPast.mockRejectedValueOnce(new Error('folder zamknięty'))
+    await expect(confirmPast(DATE, ['a'])).resolves.toBe(false)
+    expect(useUi.getState().toasts.at(-1)!.text).toBe('Nie potwierdzono: folder zamknięty')
+    rd.undoConfirmPast.mockRejectedValueOnce(new Error('folder zamknięty'))
+    await expect(undoConfirmPast(DATE, ['a-s', 'a-e'])).resolves.toBe(false)
+    expect(useUi.getState().toasts.at(-1)!.text).toBe('Nie cofnięto: folder zamknięty')
   })
 })

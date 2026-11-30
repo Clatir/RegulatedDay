@@ -18,7 +18,7 @@ import { checkinSkipId } from '@shared/engine/reminders'
 import { NO_FOLDER_LINE, noFolderView, type BarCostClick, type BarCostResult, type WidgetView } from '@shared/widget'
 import { DataFolder } from '../../src/main/data/folder'
 import { nodeFs, type DataFs } from '../../src/main/data/fsio'
-import { arrangedIn, begunOf, planArrangedIpc, planPushedIpc, pushedIn, WidgetEngine, type NotifyIn } from '../../src/main/widget'
+import { arrangedIn, begunOf, NO_DAY_CLICK_TEXT, planArrangedIpc, planPushedIpc, pushedIn, WidgetEngine, type NotifyIn } from '../../src/main/widget'
 import { recordEdit } from '@shared/data/merge'
 import { putBlock } from '@shared/data/dayEdits'
 import { dayFileFrom } from '@shared/model/plan'
@@ -3212,6 +3212,23 @@ describe('„<akcja> · Cofnij” po kliknięciu paska (D564 P18, UX12)', () => 
     clock.now += 1_000
     await w.act('finished', 'a', 'main')
     expect(w.current().note?.text).toBe('ten blok już się skończył')
+  })
+
+  it('„Skończyłem” / „Zaparkuj” z okna, gdy pasek nie ma policzonego dnia: nic nie zapisane, pasek mówi dlaczego (T3198)', async () => {
+    twoBlocks()
+    const { w, folder, closeFolder, clock } = await make()
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    closeFolder()
+    await w.refresh()
+    expect(w.current().day).toBeNull()
+    await w.act('finished', 'a', 'main')
+    expect(NO_DAY_CLICK_TEXT).toBe('Dnia nie da się teraz policzyć – nic nie zapisano, spróbuj za chwilę')
+    expect(w.current().note?.text).toBe('Dnia nie da się teraz policzyć – nic nie zapisano, spróbuj za chwilę')
+    clock.now += 1_000
+    await w.act('park', 'a', 'main')
+    expect(w.current().note?.text).toBe(NO_DAY_CLICK_TEXT)
+    expect((await folder.timer(DAY)).fg?.info.id).toBe('a')
   })
 
   it('D682: „Zaparkuj” biegnącego bloku z panelu okna (akcja z id bloku) – blok staje niezrobiony, pasek „Zaparkowano: Pisanie · Cofnij”; „Cofnij” – biegnie dalej', async () => {

@@ -30,7 +30,8 @@ export const confirmedText = (n: number, skipped = 0): string =>
 
 /** The blocks of `ids` taken as done by their plan (one write of the main process) – with one „Cofnij” in the toast. False – nothing written. */
 export async function confirmPast(date: string, ids: readonly string[]): Promise<boolean> {
-  const r = await window.rd.confirmPast(date, [...ids])
+  // A failed call (the main process, IPC) is said as a refusal is – never an unhandled rejection (T3197).
+  const r = await window.rd.confirmPast(date, [...ids]).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : String(e) }))
   if (!r.ok) {
     toast(`Nie potwierdzono: ${r.why ?? 'nie udało się zapisać'}`, 'error')
     return false
@@ -42,7 +43,7 @@ export async function confirmPast(date: string, ids: readonly string[]): Promise
 
 /** „Cofnij” of a confirmation: its facts undone; a block changed since stays (said). */
 export async function undoConfirmPast(date: string, written: readonly string[]): Promise<boolean> {
-  const r = await window.rd.undoConfirmPast(date, [...written])
+  const r = await window.rd.undoConfirmPast(date, [...written]).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : String(e) }))
   if (!r.ok) {
     toast(`Nie cofnięto: ${r.why ?? 'nie udało się zapisać'}`, 'error', 8000)
     return false

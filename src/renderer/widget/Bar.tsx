@@ -1152,8 +1152,8 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening }: BarProps) {
               <span className="text-[12px] text-muted">
                 W tle: {b.name} do {clockOf(b.endsAt)}
               </span>
-              {/* D680: the one name of the action – „Skończyłem: <nazwa>” (it was „Zakończ teraz”). */}
-              <BarButton mode={mode} testId={`bar-bg-finish-${b.id}`} onAct={() => act('bgEnd', b.id)}>
+              {/* D680: the one name of the action – „Skończyłem: <nazwa>” (it was „Zakończ teraz”); the name is cut to the row (T3196). */}
+              <BarButton mode={mode} testId={`bar-bg-finish-${b.id}`} fit onAct={() => act('bgEnd', b.id)}>
                 {finishedLabel(b.name)}
               </BarButton>
               {own(`bgExtend:${b.id}`, 'Przedłuż +15', 'bgExtend', `bar-bg-extend-${b.id}`, `${b.id}|15`)}
@@ -1256,6 +1256,12 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening }: BarProps) {
             </div>
           ))}
           <BarNote view={view} mode={mode} />
+          {/* Why a click did nothing (T3198 – „Skończyłem” from the window while no day is counted), as in the bar with a day. */}
+          {view.note && holds(view.note.left) && (
+            <div className={cx('text-[12px]', view.note.ok ? 'text-fg' : 'text-rose')} data-testid="bar-note-click">
+              {view.note.text}
+            </div>
+          )}
           {/* D402: „+” always – also without a day (the main process says why when nothing could be saved). */}
           <div className="flex flex-wrap items-center gap-1.5">
             <QuickButton mode={mode} open={unfold === 'quick'} toggle={() => toggle('quick')} />
