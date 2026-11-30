@@ -103,6 +103,27 @@ describe('wiersz bloku pracy (D564 P17, C4)', () => {
     expect(q('bar-pause')!.className).toContain('shrink-0')
   })
 
+  it('D666: „Skończyłem: <nazwa>” bloku z przodu – po „Koniec pracy”, nazwa tnie się jak w „Dalej: <nazwa>”; klik wysyła „finished”', async () => {
+    await bar(work({ block: { name: 'Bardzo długa nazwa bloku, który biegnie teraz z przodu', className: 'praca', endsAt: Date.UTC(2026, 10, 21, 11, 0) }, buttons: { ...ALL_BUTTONS, nextName: 'Nauka', finished: true } }))
+    expect(rowIds()).toEqual(['bar-next', 'bar-pause', 'bar-extend', 'bar-end-work', 'bar-finished', 'bar-quick', 'bar-group-more'])
+    const finished = q('bar-finished')!
+    expect(finished.textContent).toBe('Skończyłem: Bardzo długa nazwa bloku, który biegnie teraz z przodu')
+    expect(finished.querySelector('span')!.className).toContain('truncate')
+    // Two names share the row: each at least 3rem – the row of a block of work stays one line at 100% (T3177).
+    for (const id of ['bar-next', 'bar-finished']) {
+      expect(q(id)!.className, id).toContain('min-w-[3rem]')
+      expect(q(id)!.className, id).not.toContain('shrink-0')
+    }
+    click(finished)
+    expect(acts()).toEqual(['finished'])
+    act(() => root?.unmount())
+    host?.remove()
+    // Under „Dalej?” (its „Dalej” not in the row) the name has the room „Dalej: <nazwa>” had.
+    await bar(work({ buttons: { ...ALL_BUTTONS, nextName: 'Nauka', finished: true }, question: { id: 'next:2026-11-21:a:0', text: 'Dalej?', dot: true, actions: [{ id: 'next', label: 'Dalej: Nauka' }, { id: 'extend', label: 'Przedłuż' }] } }))
+    expect(rowIds()).toEqual(['bar-pause', 'bar-end-work', 'bar-finished', 'bar-quick', 'bar-group-more'])
+    expect(q('bar-finished')!.className).toContain('min-w-[4.5rem]')
+  })
+
   it('w ciszy nocnej (bez „⋯”) „Prośba ▸” stoi w wierszu (D346)', async () => {
     await bar(work({ night: true, buttons: { ...ALL_BUTTONS, pause: false, cutOff: false, nextName: null } }))
     expect(rowIds()).toEqual(['bar-next', 'bar-extend', 'bar-end-work', 'bar-group-request', 'bar-quick'])

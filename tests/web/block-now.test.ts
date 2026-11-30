@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+/**
+ * 1.39.0 in the block's panel of „Dziś” (D666, D670): the block running in front has „Skończyłem: <nazwa>” – the bar's action with the block's id
+ * (its „Skończono: … · Cofnij” stands in the bar); a block of today gone by not begun – also behind, also with the energy module off – has
+ * „Odbył się wg planu”, the write of „Potwierdź minione wg planu” with one „Cofnij” in the toast. Another day – neither.
+ */
+import { readFileSync } from 'node:fs'
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RdApi } from '@shared/api'
+import { computeDay } from '@shared/engine/day'
+import { computeEnergy } from '@shared/engine/energy'
+import type { PlanBlock } from '@shared/model/plan'
+import { BlockNowActions, blockNowOf } from '@renderer/features/today/blockNow'
+import { HAPPENED_LABEL } from '@renderer/features/plan/groupMenu'
+import type { DayModel } from '@renderer/store/day'
+import { useUi } from '@renderer/store/ui'
+import { block, Scenario } from '../unit/engine/dsl'
+
+const DATE = '2026-11-30'
+const plan: PlanBlock[] = [
+  { ...block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), origin: 'user' },
+  { ...block({ id: 'w', cat: 'inne', at: '08:30', min: 30, bg: true }), origin: 'user' },
+  { ...block({ id: 'b', cat: 'inne', at: '10:00', min: 60 }), origin: 'user' },
+  { ...block({ id: 'c', cat: 'inne', at: '13:00', min: 60 }), origin: 'user' }
+]
+
+function model(now: string, o: { energy?: boolean; started?: string } = {}): DayModel {
+  const s = new Scenario({ date: DATE, plan, wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null)
+  if (o.started) s.start('b', o.started)
+  const ctx = s.contextAt(s.at(now))
+  const state = computeDay(ctx)
+  const energy = computeEnergy(ctx, state, { moduleOn: o.energy !== false })
+  return { date: DATE, ctx, state, energy } as unknown as DayModel
+}
+
+let root: Root | null = null
+let host: HTMLElement | null = null
+const rd = {
+  widgetAction: vi.fn(async () => undefined),
+  confirmPast: vi.fn(async (_day: string, ids: string[]) => ({ ok: true, why: null, confirm: null, written: ids.flatMap((id) => [`${id}-s`, `${id}-e`]), taken: ids, skipped: [] as string[] })),
+  undoConfirmPast: vi.fn(async () => ({ ok: true, why: null, confirm: null, restored: ['a'], kept: [] as string[] }))
+}
+beforeAll(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+})
+beforeEach(() => {
+  rd.widgetAction.mockClear()
+  rd.confirmPast.mockClear()
+  rd.undoConfirmPast.mockClear()
+  ;(window as unknown as { rd: Partial<RdApi> }).rd = rd as unknown as Partial<RdApi>
+  useUi.setState({ toasts: [] })
+})
+afterEach(() => {
+  act(() => root?.unmount())
+  host?.remove()
+  root = null
+  host = null
+})
+async function mount(props: Parameters<typeof BlockNowActions>[0]) {
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  await act(async () => root!.render(createElement(BlockNowActions, props)))
+}
+const q = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+
+describe('panel bloku „Dziś” (D666, D670)', () => {
+  it('blockNowOf: blok z przodu; minione niezaczęte – także w tle i bez modułu energii; inny dzień – nic', () => {
+    const m = model('10:30', { started: '10:00' })
+    expect(blockNowOf(m, DATE)).toEqual({ front: 'b', past: new Set(['a', 'w']) })
+    expect(blockNowOf(model('10:30', { started: '10:00', energy: false }), DATE)).toEqual({ front: 'b', past: new Set(['a', 'w']) })
+    expect(blockNowOf(m, '2026-12-01')).toEqual({ front: null, past: new Set() })
+  })
+
+  it('„Skończyłem: <nazwa>” bloku z przodu – akcja paska z id bloku', async () => {
+    const now = blockNowOf(model('10:30', { started: '10:00' }), DATE)
+    await mount({ now, id: 'b', name: 'Pisanie raportu', date: DATE })
+    expect(q('block-finish')!.textContent).toBe('Skończyłem: Pisanie raportu')
+    expect(q('block-happened')).toBeNull()
+    await act(async () => void q('block-finish')!.click())
+    expect(rd.widgetAction).toHaveBeenCalledWith('finished', 'b')
+  })
+
+  it('„Odbył się wg planu” minionego niezaczętego – zapis jak „Potwierdź minione wg planu”, dymek z „Cofnij”', async () => {
+    const now = blockNowOf(model('10:30', { started: '10:00' }), DATE)
+    await mount({ now, id: 'w', name: 'W tle', date: DATE })
+    expect(q('block-finish')).toBeNull()
+    expect(q('block-happened')!.textContent).toBe(HAPPENED_LABEL)
+    await act(async () => void q('block-happened')!.click())
+    expect(rd.confirmPast).toHaveBeenCalledWith(DATE, ['w'])
+    const t = useUi.getState().toasts.at(-1)!
+    expect(t.text).toBe('Potwierdzono wg planu: 1 blok')
+    expect(t.action?.label).toBe('Cofnij')
+    await act(async () => void (await t.action!.run()))
+    expect(rd.undoConfirmPast).toHaveBeenCalledWith(DATE, ['w-s', 'w-e'])
+  })
+
+  it('blok przyszły – żadnego z przycisków', async () => {
+    await mount({ now: blockNowOf(model('10:30', { started: '10:00' }), DATE), id: 'c', name: 'Później', date: DATE })
+    expect(q('block-finish')).toBeNull()
+    expect(q('block-happened')).toBeNull()
+  })
+
+  it('„Dziś” podaje je panelowi bloku i menu kafelka', () => {
+    const page = readFileSync('src/renderer/features/today/TodayPage.tsx', 'utf8')
+    expect(page).toMatch(/<BlockNowActions /)
+    expect(page).toMatch(/blockNowOf\(model, today\)/)
+    expect(readFileSync('src/renderer/features/plan/BlockGroupMenu.tsx', 'utf8')).toMatch(/finish: finishBlock/)
+  })
+})

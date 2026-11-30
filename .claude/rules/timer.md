@@ -34,6 +34,7 @@ paths:
 ## Zasady
 - Każde działanie automatyczne ma `autoRule` i identyfikator `derivedId(dzień, 'auto', reguła, rodzaj, blok, at)` –
   ten sam na każdym komputerze; zapisuje tylko prowadzący i tylko do bramki (`minuteGate`).
+- „Skończyłem: <nazwa>” (D666): `finish` z `block` – blok z przodu albo w tle (`Zakończ teraz`); bez `block` – biegnąca sesja (starsze kliknięcie). `block.end` `done` (stały – null), `fin`, reguła `finished` (sesja) / `endNow`, `endInstant`; nic nie zaczyna ani nie parkuje. Nazwany blok skończony – `ALREADY_OVER` (`alreadyOver`), zapauzowany – `SHOWN_PAUSED` (`moved`).
 - Jawne ukończenie (D484, T1121): `block.end` z `fin: true` przy „Skończyłem”, „Dalej” (nie jako niezrobiony), „Koniec pracy”, starcie
   innego bloku, ostatnim kroku, bloku stałym o planowanym końcu (`plan`, `fixedNoReaction`) i dojeździe według planu (`awayPlan`); nowy
   koniec z kliknięcia albo reguły „według planu” musi je ustawić. Fakty: `BlockFact.finished` (`finishedEnd` – bez `fin` zgodność ze

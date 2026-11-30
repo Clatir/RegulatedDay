@@ -597,8 +597,8 @@ test('pasek schowany „×” pokazany z ustawień (przełącznik, miejsce paska
 
 /**
  * The row of a block of work on the desktop bar (C4, D564 P17): „Dalej: <nazwa>” (a long name of the next block – cut), Pauza,
- * Przedłuż, Koniec pracy, „+ Skrzynka” and „⋯” stand in one line at 100% and at 125% (a scale forced on the app – the text is drawn
- * at it as on such a screen); the shot of the bar is attached to the report of the run.
+ * Przedłuż, Koniec pracy, „Skończyłem: <nazwa>” (D666 – the two names share the row, T3177), „+ Skrzynka” and „⋯” stand in one line at
+ * 100% and at 125% (a scale forced on the app – the text is drawn at it as on such a screen); the shot of the bar is attached to the report of the run.
  */
 test('wiersz bloku pracy na pasku pulpitu mieści się w jednym wierszu przy 100 % i 125 % – zrzut paska (C4, D564 P17)', async () => {
   test.setTimeout(180_000)
@@ -624,7 +624,7 @@ test('wiersz bloku pracy na pasku pulpitu mieści się w jednym wierszu przy 100
         const shot = await page.screenshot()
         await test.info().attach(`pasek-pulpitu-${scale * 100}.png`, { body: shot, contentType: 'image/png' })
         if (process.env.RD_E2E_SHOTS) writeFileSync(join(process.env.RD_E2E_SHOTS, `ux12-pasek-${scale * 100}.png`), shot)
-        expect(row.map((b) => b.id)).toEqual(['bar-next', 'bar-pause', 'bar-extend', 'bar-end-work', 'bar-quick', 'bar-group-more'])
+        expect(row.map((b) => b.id)).toEqual(['bar-next', 'bar-pause', 'bar-extend', 'bar-end-work', 'bar-finished', 'bar-quick', 'bar-group-more'])
         expect(new Set(row.map((b) => b.top)).size, `wiersz w kilku liniach: ${JSON.stringify(row)}`).toBe(1)
         // Within the content (the strip of „↗” and „×” stays free): the last button ends left of it.
         const corner = await page.getByTestId('bar-corner').evaluate((el) => el.getBoundingClientRect().left)

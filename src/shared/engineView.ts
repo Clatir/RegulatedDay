@@ -40,9 +40,14 @@ import { ENGINE_TONE_SET, iconColor, toneColor, type Tone, type WarnStep } from 
 import { firstOpen } from './model/steps'
 import { barCostOf } from './engine/costChange'
 import { wideCostWarning } from './model/blockCosts'
-import { barAllDay, nextLabel, NO_VARIANTS, type BarCost, type BarLine, type BarPending, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView } from './widget'
+import { barAllDay, finishedLabel, nextLabel, NO_VARIANTS, type BarCost, type BarLine, type BarPending, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView } from './widget'
 
 const MIN = 60_000
+
+/** D668: the block in front this long past its planned end (its countdown's 0:00, `endsAt`) has the quiet line of `overrunText`. */
+export const OVERRUN_LINE_MIN = 15
+/** The words of that line (D668): „<nazwa> trwa dłużej niż plan” – its action is „Skończyłem: <nazwa>” (`finishedLabel`). */
+export const overrunText = (name: string): string => `${name} trwa dłużej niż plan`
 
 export interface EngineInput {
   ctx: DayContext
@@ -372,6 +377,12 @@ export function engineView(i: EngineInput): WidgetView {
         lines.push({ id: `paused:${p.info.id}`, text: nameOf(p.info.id), actions: [{ id: 'start', label: 'Wznów' }, { id: 'park', label: 'Zaparkuj' }], dot: place == null || state.now >= place })
       }
     for (const q of questions) if (q !== next) lines.push(questionLine(q, q.block && q.kind !== 'request' ? nameOf(q.block) : '', clockOf))
+    // D668: the block in front 15 min past its planned end – a quiet line with „Skończyłem: <nazwa>” (no dot, no sound); never beside an open
+    // „Dalej?” (it asks of that block already, D668 – no double).
+    if (front && !question && now >= front.endsAt + OVERRUN_LINE_MIN * MIN) {
+      const name = nameOf(front.fg.info.id)
+      lines.push({ id: `overrun:${front.fg.info.id}`, text: overrunText(name), actions: [{ id: 'finish', label: finishedLabel(name) }], dot: false })
+    }
     // The break after 90 min of continuous work (D234: a dot, no notification); in a session or a class it waits.
     const run = i.care.breakAfterMin > 0 ? workRunStart(state, now) : null
     if (run != null && now - run >= i.care.breakAfterMin * MIN && !modes.session && !modes.classMode) {
@@ -508,7 +519,8 @@ export function engineView(i: EngineInput): WidgetView {
       pause: !!fg && !fixedFg && !modes.night,
       extend: !!fg,
       workEnd: (!!fg && fg.info.isWork) || (!fg && workEndOpen(state, t, isWork)),
-      finished: sessionAny && !modes.night,
+      // D666: „Skończyłem: <nazwa>” for every block in front (it took the session's „Skończyłem”; a session behind – „Zakończ teraz” in „⋯”).
+      finished: !!fg && !modes.night,
       cutOff: !hidden && !modes.night,
       start: modes.night ? null : start
     },

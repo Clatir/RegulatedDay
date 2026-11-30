@@ -12,6 +12,7 @@ import type { TimerIn, TimerResult } from '@shared/api'
 import { listWhole, routineSaved, undoAfterSteps, type RoutineSave, type StepsUndoOf } from '@shared/engine/stepsFlow'
 import { ROUTINE_VERSION_NAMES, type RoutineVersion } from '@shared/model/routines'
 import type { PlanBlock } from '@shared/model/plan'
+import { finishedLineText } from '@shared/widget'
 import { saveRoutineSteps, tickTaskStep, undoSteps } from '../../store/steps'
 import { toast, undoToast } from '../../store/ui'
 
@@ -24,8 +25,8 @@ async function timerClick(req: TimerIn): Promise<TimerResult> {
   }
 }
 
-/** The text of the toast after the block ended by its steps. */
-export const finishedText = (name: string): string => `Skończono: ${name}`
+/** The text of the toast after the block ended by its steps – the bar's words of an end (`finishedLineText`). */
+export const finishedText = finishedLineText
 /** … and after a routine saved without an end of its block (as the card says it, D328). */
 export const routineSavedText = (name: string, version: RoutineVersion, done: number, of: number): string => `Zapisano: ${name} (${ROUTINE_VERSION_NAMES[version]}) – ${done} z ${of}`
 

@@ -84,6 +84,7 @@ export type TimerAction =
    */
   | { a: 'resize'; block: string; to: number; confirm?: boolean }
   | { a: 'workEnd' }
+  /** „Skończyłem: <nazwa>” (D666 – `block` the one it names) and „Zakończ teraz” of a block behind; without `block` – the running session. */
   | { a: 'finish'; block?: string }
   | { a: 'cancel'; block: string }
   | { a: 'park'; block: string }
@@ -983,8 +984,16 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       return yes(events)
     }
     case 'finish': {
+      // „Skończyłem: <nazwa>” (D666) names its block – in front or behind („Zakończ teraz”) –, an older click a session's; it ends now, done,
+      // beginning and parking nothing (a fixed block past its window – in its window).
       const target = act.block ? [t.fg, ...t.bg].find((x) => x?.info.id === act.block) ?? null : t.fg?.info.rules.kind === 'session' ? t.fg : (t.bg.find((x) => x.info.rules.kind === 'session') ?? null)
-      if (!target) return no('nie ma biegnącego bloku do zakończenia')
+      if (!target) {
+        // The named block ended meanwhile, or waits paused (the bar, the panel or the menu showed it running): said as such.
+        const f = act.block ? state.facts.blocks.get(act.block) : undefined
+        if (f?.endedAt != null) return no(ALREADY_OVER, null, 'alreadyOver')
+        if (f?.startedAt != null) return no(SHOWN_PAUSED, null, 'moved')
+        return no('nie ma biegnącego bloku do zakończenia')
+      }
       return yes([{ k: 'block.end', block: target.info.id, at: endInstant(state, target, at), done: isFixedLike(target.info) ? null : true, rule: target.info.rules.kind === 'session' ? 'finished' : 'endNow', fin: true }])
     }
     case 'cancel': {

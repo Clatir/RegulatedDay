@@ -13,6 +13,7 @@ import { groupCount } from '@shared/groupText'
 import { groupSummary } from '@shared/groupSummary'
 import { routineMinutes } from '@shared/model/routines'
 import { triState } from '@shared/selection'
+import { finishedLabel, shortTitle } from '@shared/widget'
 import type { MenuEntry } from '../../components/ContextMenu'
 import type { DeleteTarget } from '../../lib/deleteKey'
 import type { MenuRule, RuleVerdict } from '@shared/engine/groupEdit'
@@ -93,7 +94,22 @@ export interface MenuCtx {
   judge?: MenuJudge
   /** The view counted no costs of its blocks („Agenda”, the month – N18, T2614): their `costs` are unknown, not none – „Koszt…” is off (the window would show a false 0 and save over the real cost). Default: known. */
   costsKnown?: boolean
+  /** „Dziś” of today (D669, D670): the block running in front and today's blocks gone by not begun (`blockNowOf`); left out – neither entry. */
+  now?: MenuNow
 }
+
+/** What the menu of „Dziś” knows of today now (D669, D670). */
+export interface MenuNow {
+  /** The block running in front with its name: „Skończyłem: <nazwa>” on the menu of its tile alone. Null – none. */
+  front: { id: string; name: string } | null
+  /** Today's blocks gone by not begun „Odbył się wg planu” takes (`pastToConfirm` – the one rule of D655). */
+  past: ReadonlySet<string>
+}
+
+/** D670: the entry of the menu and the button of the block's panel for a block gone by not begun. */
+export const HAPPENED_LABEL = 'Odbył się wg planu'
+/** A name in the menu's „Skończyłem: <nazwa>” is cut to this many characters (the bar cuts its own to the row). */
+const FINISH_NAME_CHARS = 40
 
 /** What the menu does besides the plain actions: the two that need a window of their own. */
 export interface BlockMenuOn {
@@ -114,6 +130,10 @@ export interface BlockMenuOn {
    * – no entry (a template's version, „Agenda”, the month: no tile's cost there).
    */
   sources?: { run: () => void; why?: string }
+  /** „Skończyłem: <nazwa>” of the block running in front (D669, with `MenuCtx.now`): the bar's action – its „Cofnij” in the bar. */
+  finish?: (id: string) => void
+  /** „Odbył się wg planu” of the selected blocks gone by not begun (D670, with `MenuCtx.now`): one write, one „Cofnij”. */
+  happened?: (ids: string[]) => void
 }
 
 /** The entry of D657 (T3094) – right after „Koszt…”. */
@@ -188,6 +208,8 @@ const checked = (values: boolean[]): { check?: 'all' | 'some' } => {
  * on), „Przenieś na dzień…”, „Odwołaj”, „Zaparkuj”, „Skopiuj do tygodni…” (N16 – only with `on.copyWeeks`), „Zapisz koszty na stałe w źródłach” (D657 – right after
  * „Koszt…”, only with `on.sources`), „Zapisz jako szablon…” and „Zapisz jako rutynę…”
  * (N15 – where the screen gives `on.saveAs`), „Usuń” – a template has no rest of the day, cancelling, parking nor move to a day. Nothing is forbidden (D72): the blocks a change does not concern are left by it and counted in the line.
+ * Today's „Dziś” (`ctx.now` with `on.finish` / `on.happened`, 1.39.0) begins it with what the moment asks: „Skończyłem: <nazwa>” on the tile running in front
+ * alone (D669) and „Odbył się wg planu” for the selected blocks gone by not begun (D670).
  */
 export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockMenuOn): MenuEntry[] {
   const categories = [...new Set(blocks.map((b) => b.categoryId))]
@@ -304,7 +326,17 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
     entries.push({ kind: 'separator' }, entry('template', 'Zapisz jako szablon…', 'block-menu-save-template'), entry('routine', 'Zapisz jako rutynę…', 'block-menu-save-routine'))
   }
   entries.push({ kind: 'separator' }, { label: 'Usuń', onPick: () => on.action({ kind: 'remove' }), testId: 'block-menu-remove' })
-  return entries
+  // D669, D670 – first: what today's block is for now. „Skończyłem: <nazwa>” on the tile running in front alone; „Odbył się wg planu” for those of the
+  // selected gone by not begun (the others are left – never off with a reason: an entry of today's moment, not of every block).
+  const now = ctx.now
+  const first: MenuEntry[] = []
+  const front = now?.front
+  const finish = on.finish
+  if (front && finish && blocks.length === 1 && blocks[0]!.id === front.id) first.push({ label: finishedLabel(shortTitle(front.name, FINISH_NAME_CHARS)), onPick: () => finish(front.id), testId: 'block-menu-finish' })
+  const past = now ? ids.filter((id) => now.past.has(id)) : []
+  const happened = on.happened
+  if (past.length && happened) first.push({ label: HAPPENED_LABEL, onPick: () => happened(past), testId: 'block-menu-happened' })
+  return first.length ? [...first, { kind: 'separator' }, ...entries] : entries
 }
 
 /** The line over a selection of blocks (D527): „Zaznaczone: 4 · 3 h 20 min · energia −18 G · …” – null for fewer than two. `energy` – the module is on. */

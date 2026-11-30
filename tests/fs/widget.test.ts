@@ -3177,6 +3177,57 @@ describe('„<akcja> · Cofnij” po kliknięciu paska (D564 P18, UX12)', () => 
     // The block clicked toward, wherever its start stands among the ones the click wrote; else the first of them.
     expect([begunOf('g', ['b', 'g']), begunOf('x', ['b', 'g']), begunOf(undefined, ['b']), begunOf('b', undefined)]).toEqual(['g', 'b', 'b', undefined])
   })
+
+  it('D666: „Skończyłem” paska kończy blok, który pasek pokazał z przodu (nie tylko sesję) – „Skończono: Pisanie · Cofnij”, nic się nie zaczyna, luka w pasku', async () => {
+    // Without the day's sessions (their mode keeps the gap's question back).
+    writeFileSync(join(dataDir, paths.day(DAY)), JSON.stringify({ schema: 1, date: DAY, sessions: { londyn: 'no', ny: 'no' }, blocks: [{ id: 'a', categoryId: 'inne', name: 'Pisanie', startMin: 10 * 60, durationMin: 60, fixed: false, origin: 'user' }, { id: 'b', categoryId: 'inne', name: 'Raport', startMin: 11 * 60, durationMin: 60, fixed: false, origin: 'user' }] }))
+    const { w, folder, at, clock } = await make()
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    at(10 * 60 + 30)
+    await w.refresh()
+    expect(w.current().buttons).toMatchObject({ finished: true })
+    await w.act('finished', undefined, 'bar')
+    let t = await folder.timer(DAY)
+    expect(t.fg).toBeNull()
+    expect((await folder.readDay(DAY)).events.some((e) => e.k === 'block.start' && (e as unknown as { block: string }).block === 'b')).toBe(false)
+    expect(undoLine(w)).toMatchObject({ id: expect.stringMatching(/^clickUndo:finished:\d+$/), text: 'Skończono: Pisanie', actions: [{ id: 'undo', label: 'Cofnij' }] })
+    // The time freed: the known gap's line before „Raport” (D368).
+    expect(w.current().lines.find((l) => l.id.startsWith('gap:'))?.text).toBe('Luka 30 min')
+    clock.now += 1_000
+    await w.act('line', `${undoLine(w)!.id}|undo`, 'bar')
+    t = await folder.timer(DAY)
+    expect(t.fg?.info.id).toBe('a')
+  })
+
+  it('D666: „Skończyłem: <nazwa>” z panelu bloku okna (akcja z id bloku) – ta sama linia „Skończono: … · Cofnij” w pasku; blok już skończony – powód', async () => {
+    twoBlocks()
+    const { w, folder, at, clock } = await make()
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    at(10 * 60 + 20)
+    await w.act('finished', 'a', 'main')
+    expect((await folder.timer(DAY)).fg).toBeNull()
+    expect(undoLine(w)).toMatchObject({ id: expect.stringMatching(/^clickUndo:finished:\d+$/), text: 'Skończono: Pisanie' })
+    clock.now += 1_000
+    await w.act('finished', 'a', 'main')
+    expect(w.current().note?.text).toBe('ten blok już się skończył')
+  })
+
+  it('D668: linia „<nazwa> trwa dłużej niż plan · Skończyłem: <nazwa>” kończy blok z przodu – z „Cofnij” w pasku', async () => {
+    writeFileSync(join(dataDir, paths.day(DAY)), JSON.stringify({ schema: 1, date: DAY, blocks: [{ id: 'm', categoryId: 'posilek', name: 'Obiad', startMin: 12 * 60, durationMin: 30, fixed: false, origin: 'user' }] }))
+    const { w, folder, at } = await make({ from: placeLogical(DAY, 12 * 60) })
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    at(12 * 60 + 46)
+    await w.refresh()
+    const line = w.current().lines.find((l) => l.id === 'overrun:m')
+    expect(line).toEqual({ id: 'overrun:m', text: 'Obiad trwa dłużej niż plan', actions: [{ id: 'finish', label: 'Skończyłem: Obiad' }], dot: false })
+    await w.act('line', 'overrun:m|finish', 'bar')
+    expect((await folder.timer(DAY)).fg).toBeNull()
+    expect(undoLine(w)).toMatchObject({ id: expect.stringMatching(/^clickUndo:finished:\d+$/), text: 'Skończono: Obiad' })
+    expect(w.current().lines.some((l) => l.id === 'overrun:m')).toBe(false)
+  })
 })
 
 describe('„Koszt ▸” z paska (D585, N12)', () => {

@@ -49,7 +49,7 @@ import { answered } from '@shared/engine/care'
 import { batteryLine, NO_SYNC, syncLines } from '@shared/sync/syncLines'
 import { QUICK_UNDO_ASKED, quickUndoText } from '@shared/quickList'
 import { quickSavedText } from '@shared/quickSaid'
-import { ASSESS_TEXT, barCostOp, CLICK_UNDO_MS, noFolderView, SEEN_LINE, SIGNAL_TEXT, UNDO_LINE_MS, type BarCostClick, type BarCostResult, type BarPending, type BarRoutine, type WidgetView } from '@shared/widget'
+import { ASSESS_TEXT, barCostOp, CLICK_UNDO_MS, finishedLineText, noFolderView, SEEN_LINE, SIGNAL_TEXT, UNDO_LINE_MS, type BarCostClick, type BarCostResult, type BarPending, type BarRoutine, type WidgetView } from '@shared/widget'
 import type { DataFolder } from './data/folder'
 
 const CONFIRM_MS = 10_000
@@ -1121,9 +1121,12 @@ export class WidgetEngine {
       case 'endWork':
         click = { a: 'workEnd' }
         break
-      case 'finished':
-        click = { a: 'finish' }
+      case 'finished': {
+        // „Skończyłem: <nazwa>” (D666): the block the window's panel or the menu of its tile names (`arg`), else the one the bar showed in front.
+        const block = arg ?? this.shownFront() ?? undefined
+        click = block ? { a: 'finish', block } : { a: 'finish' }
         break
+      }
       case 'cutOff':
         click = { a: 'cutOff' }
         break
@@ -1281,6 +1284,12 @@ export class WidgetEngine {
         // The day's moments (A1-12): an anchored block's „Zacznij · Zaparkuj · Koniec pracy”, a fixed block cancelled after
         // „Koniec pracy”, a fixed block extended after its plan ended it, „Pracowałem do teraz”.
         else if (kind === 'anchor') click = act === 'start' ? { a: 'start', block: id } : act === 'park' ? { a: 'park', block: id } : { a: 'workEnd' }
+        // „<nazwa> trwa dłużej niż plan · Skończyłem: <nazwa>” (D668): „Skończyłem” of that block – its line „Skończono: … · Cofnij”.
+        else if (kind === 'overrun') {
+          if (act !== 'finish') return
+          click = { a: 'finish', block: id }
+          action = 'finished'
+        }
         else if (kind === 'fixedLeft') click = { a: 'cancel', block: id }
         else if (kind === 'notExtended') {
           click = { a: 'extend', block: id, minutes: num(value) ?? 15 }
@@ -1341,14 +1350,14 @@ export class WidgetEngine {
     const c = { ...click, day }
     // A click the bar can take back (D564 P18): what it ends is named before it – its line „Skończono: …” (or „Koniec pracy”).
     const undoKind = action === 'next' ? 'next' : action === 'finished' ? 'finished' : action === 'bgEnd' ? 'bgEnd' : c.a === 'workEnd' ? 'workEnd' : null
-    const ended = undoKind && undoKind !== 'workEnd' ? (this.endingName(undoKind, arg) ?? 'blok') : null
+    const ended = undoKind && undoKind !== 'workEnd' ? (this.endingName(undoKind, c.a === 'finish' ? c.block : undefined) ?? 'blok') : null
     const aimed = undoKind === 'next' ? (this.nextBlock ?? undefined) : undefined
     r = await this.d.timer(c)
     // The block „Dalej” began: the one it was clicked toward, when its click wrote its start – else the first it wrote (the plan changed).
     const begun = undoKind === 'next' && !r.confirm ? begunOf(aimed, r.wrote?.begun) : undefined
     // „Dalej” after the shown block ended elsewhere (T2869): it wrote only the start – „Zaczęto: <nazwa>”, no „Skończono”.
     const onlyStart = undoKind === 'next' && r.ok && !!r.wrote && r.wrote.ids.length === (r.wrote.begun?.length ?? 0) && begun != null
-    const text = undoKind === 'workEnd' ? 'Koniec pracy' : onlyStart ? `Zaczęto: ${this.blockNameOf(begun!) ?? 'blok'}` : `Skończono: ${ended}`
+    const text = undoKind === 'workEnd' ? 'Koniec pracy' : onlyStart ? `Zaczęto: ${this.blockNameOf(begun!) ?? 'blok'}` : finishedLineText(ended ?? 'blok')
     const undo = r.ok && undoKind ? this.clickDone(undoKind, text, r.wrote, onlyStart ? undefined : begun, aimed) : null
     if (r.confirm) {
       const cost = r.confirm
@@ -1540,7 +1549,7 @@ export class WidgetEngine {
     const r = await listWhole(this.d.timer, at.day, at.block.id, at.block.routine ? { version, steps: ids } : null)
     for (const why of r.said) this.say(why)
     const until = this.mono + ROUTINE_UNDO_MS
-    if (r.ended) this.stepsUndo = { kind: 'stepsFinished', block: at.block.id, day: at.day, text: `Skończono: ${name}`, until, end: true, routine: false, edits: [] }
+    if (r.ended) this.stepsUndo = { kind: 'stepsFinished', block: at.block.id, day: at.day, text: finishedLineText(name), until, end: true, routine: false, edits: [] }
     else if (r.saved) this.stepsUndo = { kind: 'routineSaved', block: at.block.id, day: at.day, text: `Zapisano: ${name} (${ROUTINE_VERSION_NAMES[version]}) – ${ids.length} z ${ids.length}`, until, end: false, routine: true, edits: [] }
   }
 
@@ -1585,7 +1594,7 @@ export class WidgetEngine {
         () => (this.stepsUndo = { ...base, kind: 'routineSaved', text: savedText(), until: this.mono + ROUTINE_UNDO_MS, end: false, edits: [], pending: true })
       )
       for (const why of r.said) this.say(why)
-      if (r.saved) this.stepsUndo = { ...base, kind: r.ended ? 'stepsFinished' : 'routineSaved', text: r.ended ? `Skończono: ${routine.name}` : savedText(), until: this.mono + ROUTINE_UNDO_MS, end: r.ended, edits: made }
+      if (r.saved) this.stepsUndo = { ...base, kind: r.ended ? 'stepsFinished' : 'routineSaved', text: r.ended ? finishedLineText(routine.name) : savedText(), until: this.mono + ROUTINE_UNDO_MS, end: r.ended, edits: made }
     } finally {
       // A write that threw: the routine stays saved – its „Cofnij” alone, now.
       if (this.stepsUndo?.pending) this.stepsUndo = { ...this.stepsUndo, pending: false }
@@ -1631,13 +1640,16 @@ export class WidgetEngine {
     return u
   }
 
-  /** The name of the block a click of the bar ends, as the bar knows the day now (its line „Skończono: …”, D564 P18). */
-  private endingName(kind: 'next' | 'finished' | 'bgEnd', arg: string | undefined): string | null {
+  /**
+   * The name of the block a click of the bar ends, as the bar knows the day now (its line „Skończono: …”, D564 P18): the one it names (`block` –
+   * „Zakończ teraz”, „Skończyłem: <nazwa>”, D666), else „Dalej” – the block in front, an older „Skończyłem” – the running session.
+   */
+  private endingName(kind: 'next' | 'finished' | 'bgEnd', block: string | undefined): string | null {
     const m = this.model
     if (!m) return null
     const t = timerNow(m.state)
     const session = t.fg?.info.rules.kind === 'session' ? t.fg : t.bg.find((x) => x.info.rules.kind === 'session')
-    const id = kind === 'bgEnd' ? (arg ?? null) : kind === 'finished' ? (session?.info.id ?? null) : (t.fg?.info.id ?? null)
+    const id = kind !== 'next' && block ? block : kind === 'bgEnd' ? null : kind === 'finished' ? (session?.info.id ?? null) : (t.fg?.info.id ?? null)
     return id ? this.blockNameOf(id) : null
   }
 

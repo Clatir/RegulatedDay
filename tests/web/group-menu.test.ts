@@ -70,6 +70,44 @@ describe('„Koszt…” w widoku bez kosztów (N18, T2614)', () => {
   })
 })
 
+describe('„Dziś”: „Skończyłem: <nazwa>” i „Odbył się wg planu” (D669, D670)', () => {
+  const NOW = { front: { id: 'a', name: 'Pisanie' }, past: new Set(['p1', 'p2']) }
+  const labels = (entries: readonly MenuEntry[]) => entries.map((e) => (e.kind === 'separator' ? '—' : e.label))
+
+  it('trwający kafelek z przodu (sam): „Skończyłem: <nazwa>” na początku menu – woła `finish` z jego id', () => {
+    const finished: string[] = []
+    const entries = blockMenu([b('a', { state: 'begun' })], { ...CTX, now: NOW }, { ...ON, finish: (id) => void finished.push(id), happened: () => undefined })
+    expect(labels(entries).slice(0, 3)).toEqual(['Skończyłem: Pisanie', '—', 'Podkategoria'])
+    item(entries, 'block-menu-finish').onPick!()
+    expect(finished).toEqual(['a'])
+    // With others selected, or another block: none.
+    expect(find(blockMenu([b('a', { state: 'begun' }), b('x')], { ...CTX, now: NOW }, { ...ON, finish: () => undefined }), 'block-menu-finish')).toBeUndefined()
+    expect(find(blockMenu([b('x')], { ...CTX, now: NOW }, { ...ON, finish: () => undefined }), 'block-menu-finish')).toBeUndefined()
+  })
+
+  it('minione niezaczęte (też kilka zaznaczonych): „Odbył się wg planu” bierze tylko je; bez żadnego – brak pozycji', () => {
+    const asked: string[][] = []
+    const on = { ...ON, happened: (ids: string[]) => void asked.push(ids) }
+    const entries = blockMenu([b('p1', { state: 'past' }), b('x'), b('p2', { state: 'past' })], { ...CTX, now: NOW }, on)
+    expect(labels(entries).slice(0, 2)).toEqual(['Odbył się wg planu', '—'])
+    item(entries, 'block-menu-happened').onPick!()
+    expect(asked).toEqual([['p1', 'p2']])
+    expect(find(blockMenu([b('x')], { ...CTX, now: NOW }, on), 'block-menu-happened')).toBeUndefined()
+  })
+
+  it('bez `now` (szablon, „Tydzień”, inny dzień niż dziś) albo bez działań – żadnej z tych pozycji', () => {
+    for (const [ctx, on] of [
+      [CTX, { ...ON, finish: () => undefined, happened: () => undefined }],
+      [{ ...CTX, now: NOW }, ON]
+    ] as const) {
+      const entries = blockMenu([b('a', { state: 'begun' })], ctx, on)
+      expect(find(entries, 'block-menu-finish')).toBeUndefined()
+      expect(find(blockMenu([b('p1', { state: 'past' })], ctx, on), 'block-menu-happened')).toBeUndefined()
+      expect(labels(entries)[0]).toBe('Podkategoria')
+    }
+  })
+})
+
 describe('podkategoria i wariant: ✓ i „—”', () => {
   it('✓ przy podkategorii wszystkich, „—” przy części, nic przy żadnej; wybór niesie `category` z wariantem null', () => {
     const m = blockMenu([b('a'), b('b', { categoryId: 'nauka' })], CTX, ON)
