@@ -178,6 +178,8 @@ export type { EnergyTrack }
 const TONE: Record<TimelineMarker['tone'], string> = { lamp: '#F2B66D', rose: '#D49A97', sea: '#79AFAB', muted: '#B8AAB0', fg: '#EEE3D6' }
 /** Pixels per minute of the axis. */
 export const PPM = 1.1
+/** D655: the room the action at the line „teraz” takes above it (px); nearer the axis' top it stands below the line. */
+export const NOW_ACTION_ROOM = 20
 const MIN_H = 20
 /** A dropped block waits this long at its new start for the day to bring it there (the edit refused: it goes back). */
 const DROP_HOLD_MS = 2000
@@ -1025,6 +1027,21 @@ export function Timeline({
             {logicalClock(h)}
           </div>
         ))}
+        {/* D655: at the line „teraz”, in the column of the hours – beside the tiles, never over them or their edges' handles (what it opens
+            stands over the axis while open); above the line, below it near the axis' top (`NOW_ACTION_ROOM`). Its own clicks (no new block). */}
+        {nowMarker && nowAction && (
+          <div
+            className={cx('absolute left-0 z-30', y(nowMarker.at) >= NOW_ACTION_ROOM ? '-translate-y-full pb-px' : 'pt-px')}
+            style={{ top: y(nowMarker.at) }}
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            {...NO_GRID}
+            data-testid="now-action"
+            data-side={y(nowMarker.at) >= NOW_ACTION_ROOM ? 'above' : 'below'}
+          >
+            {nowAction}
+          </div>
+        )}
       </div>
       {/* The axis: the main column with the lines across it. */}
       <div
@@ -1125,12 +1142,6 @@ export function Timeline({
             </span>
           </div>
         ))}
-        {/* D655: at the line „teraz” – its own clicks (no new block from the axis there). */}
-        {nowMarker && nowAction && (
-          <div className="absolute left-1 z-30 -translate-y-full pb-0.5" style={{ top: y(nowMarker.at) }} onClick={(e) => e.stopPropagation()} {...NO_GRID} data-testid="now-action">
-            {nowAction}
-          </div>
-        )}
       </div>
       {/* N20: the hint of the tile that is a cause. */}
       {reserveHint.open && (() => {

@@ -154,7 +154,8 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
   const infos = new Map(state.blocks.map((b) => [b.id, b]))
   const runs: Array<{ from: number; to: number; keys: Array<{ from: number; key: string | null }> }> = []
   for (const f of state.facts.blocks.values()) {
-    if (!f.planned) continue
+    // A block taken as done by its plan („odbył się” – the ritual, D547, D655): its minutes are the plan's, no evidence (as `timeSamples`).
+    if (!f.planned || f.startHow === 'plan') continue
     const planned = f.planned
     const ofBlock = changes.get(f.id) ?? []
     const start = startCostOf(infos.get(f.id) ?? { categoryId: planned.categoryId, variantId: planned.variantId, costs: null, routineCosts: null }, planned, ofBlock)

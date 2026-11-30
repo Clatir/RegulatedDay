@@ -132,7 +132,10 @@ export interface BlockFact {
   startOrder: EventOrder | null
   /** D654: the rules of the version that wrote its start (`block.start` `v`); none – not begun. */
   startV?: number
-  /** D655: how its start was given (`block.start` `how`: 'plan' – „odbył się”, by its plan; none – not begun). */
+  /**
+   * D655: how its start was given (`block.start` `how`: 'plan' – „odbył się”, by its plan, no rule; an automatic start „według planu” with real
+   * times – the meal after an absence – is 'auto'); a start given since („Zacznij jeszcze raz”, a corrected start) – 'given'. None – not begun.
+   */
   startHow?: string
 }
 
@@ -397,7 +400,7 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         b.group = typeof e.group === 'string' && e.group.length > 0 ? e.group : null
         b.startOrder = orderOf(e)
         b.startV = e.v
-        b.startHow = typeof e.how === 'string' ? e.how : undefined
+        b.startHow = e.how === 'plan' && e.autoRule != null ? 'auto' : typeof e.how === 'string' ? e.how : undefined
         // `tag` of a start an older version wrote (D467) is never read – it may ride along in the spread, unused.
         const { name, task, routine, requests, routineCosts, costs, ...planned } = e.planned
         // A start before the body (D520, ≤ 1.26) wrote three pools (T1520): its own cost – the body of its subcategory and variant's
@@ -466,6 +469,8 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         }
         const at = Math.max(idx(e.at), b.endedAt)
         b.runs.push({ from: at, to: OPEN, bg: b.runs.at(-1)?.bg ?? false, begun: orderOf(e) })
+        // D655: begun again by you – no longer „by its plan” only.
+        b.startHow = 'given'
         b.endedAt = null
         b.done = null
         b.finished = false
@@ -661,6 +666,8 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         const begun = { ...x.order, instant: x.order.instant - x.order.at + x.start, at: x.start }
         for (const r of b.runs) if (r.begun === was) r.begun = begun
         b.startedAt = s
+        // D655: a start you corrected is a start you gave.
+        b.startHow = 'given'
       } else f.problems.push({ event: x.id, why: 'start po końcu bloku' })
     }
     if (x.end != null && b.endedAt != null) {

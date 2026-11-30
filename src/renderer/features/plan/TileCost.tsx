@@ -15,7 +15,7 @@
  * szablonu „X” (…)” (`TileSource.restore`, one more click of the queue: that cost into the day, with „Cofnij”).
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
-import { NoEnergyRow } from './NoEnergyRow'
+import { NO_ENERGY_KEPT_TEXT, NO_ENERGY_MARK, NoEnergyRow } from './NoEnergyRow'
 import { createPortal } from 'react-dom'
 import type { TrialChange, TrialDay } from '@shared/engine/trialEnergy'
 import { COST_MAX, COST_MIN, costNumber, costSet, costStep, costsText, resetLabel, sameCosts, type TileCost as TileCostInfo } from '@shared/model/blockCosts'
@@ -437,7 +437,9 @@ export function TileCost({
   const c = cost.costs
   const sep = tight ? '·' : ' · '
   // D656: the mark's words after what the label says (its `title`, and what a reader of the screen hears).
-  const labelTitle = changed ? `${costTitle(cost, editable)} · ${changed}` : costTitle(cost, editable)
+  // D655: a block taken as done by its plan that still counts in no energy says so on its label (read only).
+  const kept = cost.noEnergyKept ? NO_ENERGY_KEPT_TEXT : null
+  const labelTitle = [costTitle(cost, editable), changed, kept].filter((x) => x).join(' · ')
   return (
     <>
       <span
@@ -468,12 +470,17 @@ export function TileCost({
         data-editable={editable ? 'true' : undefined}
         data-changed={changed ? 'true' : undefined}
         title={labelTitle}
-        aria-label={editable || changed ? labelTitle : undefined}
+        aria-label={editable || changed || kept ? labelTitle : undefined}
         className={cx('num max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded-sm bg-bg px-1 text-[11px] leading-[14px]', editable ? 'cursor-pointer hover:ring-1 hover:ring-line-strong' : 'cursor-default', className)}
       >
         {changed && (
           <span className="mr-0.5 text-lamp" title={changed} data-testid={`${testId}-changed`}>
             {CHANGED_MARK}
+          </span>
+        )}
+        {kept && (
+          <span className="mr-0.5 text-muted" title={kept} data-testid={`${testId}-no-energy`}>
+            {NO_ENERGY_MARK}
           </span>
         )}
         {POOL_ORDER.map((p, k) => (

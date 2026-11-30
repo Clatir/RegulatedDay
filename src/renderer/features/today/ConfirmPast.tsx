@@ -18,8 +18,9 @@ export const CONFIRM_PAST_TEXT = 'Potwierdź minione wg planu'
 /** „Cofnij” met a block changed since (a start, a correction): it stays as it is. */
 export const CONFIRM_PAST_KEPT_TEXT = 'Część bloków zmieniła się od potwierdzenia – zostaje tak, jak jest teraz.'
 
-/** The toast of a confirmation: „Potwierdzono wg planu: 3 bloki”. */
-export const confirmedText = (n: number): string => `Potwierdzono wg planu: ${countLabel(n, 'blok', 'bloki', 'bloków')}`
+/** The toast of a confirmation: „Potwierdzono wg planu: 3 bloki”; `skipped` – asked, not offered any more („· 1 bloku nie było już do potwierdzenia”). */
+export const confirmedText = (n: number, skipped = 0): string =>
+  `Potwierdzono wg planu: ${countLabel(n, 'blok', 'bloki', 'bloków')}${skipped > 0 ? ` · ${countLabel(skipped, 'bloku', 'bloków', 'bloków')} nie było już do potwierdzenia` : ''}`
 
 /** The blocks of `ids` taken as done by their plan (one write of the main process) – with one „Cofnij” in the toast. False – nothing written. */
 export async function confirmPast(date: string, ids: readonly string[]): Promise<boolean> {
@@ -29,7 +30,7 @@ export async function confirmPast(date: string, ids: readonly string[]): Promise
     return false
   }
   const written = [...r.written]
-  undoToast(confirmedText(r.taken.length), () => undoConfirmPast(date, written))
+  undoToast(confirmedText(r.taken.length, r.skipped.length), () => undoConfirmPast(date, written))
   return true
 }
 
@@ -63,19 +64,19 @@ export function ConfirmPast({ model, names, today }: { model: DayModel; names: N
       else next.add(id)
       return next
     })
+  // In the column of the hours (46 px): „✓” says its words in its title and to a reader of the screen; the list, while open, stands over the axis.
+  const label = `${CONFIRM_PAST_TEXT}${ids.length !== offered.length ? ` (${ids.length} z ${offered.length})` : ` (${offered.length})`}`
   return (
-    <div className="flex flex-col items-start gap-1" data-testid="confirm-past-box">
-      <div className="flex items-center gap-1">
-        <button type="button" className="btn px-2 py-0 text-[11.5px]" disabled={busy || !ids.length} onClick={() => void run(() => confirmPast(model.date, ids))} data-testid="confirm-past">
-          {CONFIRM_PAST_TEXT}
-          {ids.length !== offered.length ? ` (${ids.length})` : ''}
-        </button>
-        <button type="button" className="btn px-1.5 py-0 text-[11.5px]" aria-expanded={open} aria-label="Lista bloków do potwierdzenia" onClick={() => setOpen((o) => !o)} data-testid="confirm-past-more">
-          {open ? '▾' : '▸'}
-        </button>
-      </div>
+    <div className="relative flex items-center gap-px" data-testid="confirm-past-box">
+      <button type="button" className="btn px-1 py-0 text-[11px] leading-[16px]" disabled={busy || !ids.length} onClick={() => void run(() => confirmPast(model.date, ids))} title={label} aria-label={label} data-testid="confirm-past">
+        ✓
+      </button>
+      <button type="button" className="btn px-0.5 py-0 text-[11px] leading-[16px]" aria-expanded={open} aria-label="Lista bloków do potwierdzenia" title="Lista bloków do potwierdzenia" onClick={() => setOpen((o) => !o)} data-testid="confirm-past-more">
+        {open ? '▾' : '▸'}
+      </button>
       {open && (
-        <ul className="flex flex-col gap-0.5 rounded-sm border border-line bg-bg px-2 py-1 text-[12px]" data-testid="confirm-past-list">
+        <ul className="absolute top-full left-0 z-40 mt-0.5 flex w-max max-w-[320px] flex-col gap-0.5 rounded-sm border border-line bg-bg px-2 py-1 text-[12px] shadow-lg" data-testid="confirm-past-list">
+          <li className="text-muted">{CONFIRM_PAST_TEXT}</li>
           {offered.map((x) => {
             const b = plan.get(x.id)
             return (

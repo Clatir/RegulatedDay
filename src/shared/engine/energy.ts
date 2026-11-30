@@ -266,7 +266,7 @@ export function backgroundAheadOf(day: DayState): Map<string, SupposedBlock> {
  * the energy (D648) alike: what „Potwierdź minione wg planu” offers.
  */
 export function pastPlanBlocksOf(day: DayState): Map<string, SupposedBlock> {
-  return new Map([...planBlocksOf(day, false), ...planBlocksOf(day, false, true)])
+  return planBlocksOf(day, false, 'both')
 }
 
 /** D648: a place of the forecast whose block counts in no energy now – not begun (by the facts), not running, „Nie licz do energii”. */
@@ -275,7 +275,8 @@ export const leftOutOf = (day: Pick<DayState, 'facts'>, p: Pick<Placed, 'block' 
 
 /**
  * D648: the minutes, from now on, of the blocks left out of the energy (`leftOutOf` in the forecast – fixed, in front or behind –, and the
- * flexible ones planned in the background, `planBlocksOf(…, true, true)`), and the runs of one taken as done by its plan (D655): with nothing in
+ * flexible ones planned in the background, `planBlocksOf(…, true, 'leftOut')`), their pieces before now by the drawing's rule (`planBlocksOf(…, false,
+ * 'leftOut')` – so „Potwierdź minione wg planu” leaves the curve as it was, D655), and the runs of one taken as done by its plan: with nothing in
  * front such a minute changes nothing (no cost, no „gra, film”). One rule for the energy (`computeEnergy`) and the estimate of „Ułóż” (`energyOrder.ts`). Null – none.
  */
 export function leftOutMinutes(day: DayState): Uint8Array | null {
@@ -290,7 +291,8 @@ export function leftOutMinutes(day: DayState): Uint8Array | null {
     at.fill(1, from, to)
   }
   for (const p of day.forecast) if (leftOutOf(day, p)) mark(Math.max(p.from, now), p.to)
-  for (const x of planBlocksOf(day, true, true).values()) for (const pc of x.pieces) mark(pc.from, pc.to)
+  for (const x of planBlocksOf(day, true, 'leftOut').values()) for (const pc of x.pieces) mark(pc.from, pc.to)
+  for (const x of planBlocksOf(day, false, 'leftOut').values()) for (const pc of x.pieces) mark(pc.from, Math.min(pc.to, now))
   // D655: a block left out taken as done by its plan („odbył się”) – its runs too (they count in no energy).
   for (const b of day.blocks) {
     const f = b.noEnergy === true ? day.facts.blocks.get(b.id) : undefined
@@ -303,7 +305,7 @@ export function leftOutMinutes(day: DayState): Uint8Array | null {
  * `supposedOf` (`ahead` false) and `backgroundAheadOf` (`ahead` true) – one rule of the blocks, their places and their parts. `leftOut` – instead,
  * the blocks of that rule that count in no energy while not begun (D648: their minutes as time without a block).
  */
-function planBlocksOf(day: DayState, ahead: boolean, leftOut = false): Map<string, SupposedBlock> {
+function planBlocksOf(day: DayState, ahead: boolean, which: 'counted' | 'leftOut' | 'both' = 'counted'): Map<string, SupposedBlock> {
   const out = new Map<string, SupposedBlock>()
   const end = day.grid.length
   const now = Math.min(day.now, end)
@@ -340,7 +342,8 @@ function planBlocksOf(day: DayState, ahead: boolean, leftOut = false): Map<strin
       if (to > from) at.fill(1, from, to)
     }
     const upToNow = (to: number) => Math.min(to === OPEN ? now : to, now)
-    for (const b of day.blocks) for (const r of day.facts.blocks.get(b.id)?.runs ?? []) if (!r.bg && r.from <= now) mark(r.from, upToNow(r.to))
+    // D655: a block left out of the energy taken as done by its plan is no fact in front (its runs count in none, as `computeEnergy` has them).
+    for (const b of day.blocks) if (b.noEnergy !== true) for (const r of day.facts.blocks.get(b.id)?.runs ?? []) if (!r.bg && r.from <= now) mark(r.from, upToNow(r.to))
     for (const p of day.forecast) if (p.running && !p.bg) mark(Math.max(p.from, now), p.to)
     for (const r of day.facts.requests) mark(r.from, upToNow(r.to))
     for (const d of day.facts.disconnect) mark(d.from, upToNow(d.to))
@@ -363,9 +366,12 @@ function planBlocksOf(day: DayState, ahead: boolean, leftOut = false): Map<strin
   }
   /** The groups whose front is taken: by the id of their first block. */
   const fronts = new Set<string>()
-  for (const b of day.blocks) {
-    // D648: a block counted in no energy while not begun – neither assumed nor in the forecast of the energy (its tile where the forecast puts it).
-    if (!b.inPlan || day.facts.blocks.get(b.id)?.startedAt != null || gone(b.id) || (b.noEnergy === true) !== leftOut) continue
+  // D648: a block counted in no energy while not begun – neither assumed nor in the forecast of the energy (its tile where the forecast puts it):
+  // `which` – the counted ones, those left out, or both (D655 – one pass, the counted first: their places as the drawing has them, the fronts shared).
+  const counted = (b: BlockInfo) => b.noEnergy !== true
+  const order = which === 'both' ? [...day.blocks.filter(counted), ...day.blocks.filter((b) => !counted(b))] : day.blocks.filter((b) => counted(b) === (which === 'counted'))
+  for (const b of order) {
+    if (!b.inPlan || day.facts.blocks.get(b.id)?.startedAt != null || gone(b.id)) continue
     // D647: a flexible block planned in the background – the forecast never runs it, the drawing counts it whole.
     const flexibleBg = b.bg && b.alongside == null && !b.fixed && !b.waits
     if (ahead ? !flexibleBg : b.bg && b.alongside == null && !flexibleBg && !((b.fixed || b.waits) && b.start != null)) continue

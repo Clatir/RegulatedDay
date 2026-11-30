@@ -21,7 +21,9 @@ test('„Potwierdź minione wg planu” (D655): odznaczony blok zostaje zakłada
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-confirm-past-'))
   const { today } = seedAwake(dataDir, [
     { id: 'p1', categoryId: 'inne', startMin: p1, durationMin: 50, fixed: false, origin: 'user', name: 'Pierwszy' },
-    { id: 'p2', categoryId: 'inne', startMin: p2, durationMin: 50, fixed: false, origin: 'user', name: 'Drugi' }
+    { id: 'p2', categoryId: 'inne', startMin: p2, durationMin: 50, fixed: false, origin: 'user', name: 'Drugi' },
+    // Through „teraz” – under the button at the line: its tile still takes its clicks.
+    { id: 'cur', categoryId: 'inne', startMin: at(nowMin - 15), durationMin: 60, fixed: true, origin: 'user', name: 'Teraz' }
   ])
   /** Today's timer events of the block (every computer's file), in the order written. */
   const logged = () => {
@@ -57,6 +59,11 @@ test('„Potwierdź minione wg planu” (D655): odznaczony blok zostaje zakłada
       const toast = page.getByRole('status').filter({ hasText: /^Potwierdzono wg planu: / })
       await toast.getByTestId('toast-action').click()
       await expect.poll(() => logged().filter((e) => e.k === 'undo' && own.includes(e.target ?? '')).length, { timeout: 15_000 }).toBe(2)
+      // The tile under the line „teraz” – a click on it beside the button opens its panel (the box at the line takes no clicks besides its buttons).
+      const nowBox = (await page.getByTestId('now-action').boundingBox())!
+      const tile = (await page.getByTestId('block-cur').boundingBox())!
+      await page.mouse.click(Math.min(tile.x + tile.width - 10, nowBox.x + nowBox.width + 40), nowBox.y + nowBox.height - 4)
+      await expect(page.getByTestId('block-editor')).toBeVisible()
     })
     expect(errors).toEqual([])
   } finally {

@@ -194,7 +194,7 @@ function placeAt(date: string, hhmm: string): number {
 
 describe('wersja reguł (D647–D654)', () => {
   it('23 – starsza wersja (także wcześniejsza kompilacja 1.38.1 z 22) ustępuje prowadzenia; dni zamrożone regułami przed 22 zostają (D654)', () => {
-    expect(RULES_VERSION).toBe(23)
+    expect(RULES_VERSION).toBeGreaterThanOrEqual(23)
     expect(REGRADE_FROM_RULES).toBe(22)
   })
 })

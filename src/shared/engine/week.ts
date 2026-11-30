@@ -257,7 +257,7 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
   const tileCost = (info: BlockInfo, st: HorizonBlockState): TileCost => {
     const f = state.facts.blocks.get(info.id)
     const costs = f?.startedAt != null ? begunCosts(ctx, state, info, changes) : blockCosts(info, state.settings.categories, info.rules)
-    return { ...costs, edit: costEditable(f, when === 'past', st === 'missed'), ...(info.inPlan && f?.startedAt == null ? { noEnergy: info.noEnergy === true } : {}) }
+    return { ...costs, edit: costEditable(f, when === 'past', st === 'missed'), ...(info.inPlan && f?.startedAt == null ? { noEnergy: info.noEnergy === true } : info.noEnergy === true ? { noEnergyKept: true as const } : {}) }
   }
   const out: HorizonBlock[] = []
   const madeById = new Map(ctx.snapshot.blocks.map((b) => [b.id, b]))

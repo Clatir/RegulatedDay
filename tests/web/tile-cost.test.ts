@@ -11,6 +11,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
+import { confirmPastDrafts } from '@shared/engine/confirmPast'
+import { simEvents } from '@shared/engine/sim'
 import type { DataView } from '@shared/api'
 import type { TileCost } from '@shared/model/blockCosts'
 import { rdFrom } from '@shared/model/rd'
@@ -900,3 +902,38 @@ describe('D648: „Nie licz do energii” – osobny wiersz okienka kosztu', () 
     expect(q('cost-pop-no-energy-row')).toBeNull()
   })
 })
+
+describe('D655: znacznik „nie licz” na bloku potwierdzonym wg planu i przycisk przy linii „teraz”', () => {
+  it('napis kosztu bloku potwierdzonego wg planu, który dalej się nie liczy – znacznik ⊘ z opisem; inny – bez', async () => {
+    await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }, { edit: false, noEnergyKept: true })), item('b', 700, 760, cost({ head: 3, emotions: 1, senses: 1, body: 0 }, { edit: false }))])
+    expect(q('block-a-cost-no-energy')!.textContent).toBe('⊘')
+    expect(q('block-a-cost')!.getAttribute('title')).toContain('nie liczy się do energii (odbył się wg planu)')
+    expect(q('block-b-cost-no-energy')).toBeNull()
+  })
+
+  it('oś „Dziś”: blok „nie licz” potwierdzony wg planu ma na kafelku `noEnergyKept`; zaczęty kliknięciem – nie', () => {
+    const plan = [{ ...block({ id: 'n', cat: 'analiza', at: '08:00', min: 60 }), noEnergy: true }, { ...block({ id: 'c', cat: 'analiza', at: '10:00', min: 60 }), noEnergy: true }]
+    const s = new Scenario({ date: DATE, plan }).ran('c', '10:00', '11:00')
+    const ctx = s.contextAt(s.at('12:00'))
+    for (const e of simEvents(ctx, confirmPastDrafts(ctx, computeDay(ctx), ['n']).drafts, ctx.now, { c: 'pca', n: 1000 })) s.events.push(e)
+    const m = axis(s, '12:30')
+    expect(m.get('n')!.cost).toMatchObject({ noEnergyKept: true })
+    expect(m.get('c')!.cost!.noEnergyKept).toBeUndefined()
+  })
+
+  it('przycisk przy „teraz” stoi w kolumnie godzin – obok kafelków, nigdy nad nimi ani nad uchwytami; przy górze osi – pod linią', async () => {
+    const button = createElement('button', { type: 'button', 'data-testid': 'now-btn' }, 'x')
+    await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }))], { markers: [{ at: 700, label: 'teraz 11:40', tone: 'fg', now: true }], nowAction: button, onResize: vi.fn() })
+    const box = q('now-action')!
+    expect(box.closest('[data-testid="timeline-hours"]')).not.toBeNull()
+    expect(box.closest('[data-testid="timeline-axis"]')).toBeNull()
+    expect(box.getAttribute('data-side')).toBe('above')
+    expect(box.getAttribute('data-no-grid')).toBe('true')
+    act(() => root?.unmount())
+    root = null
+    // „teraz” at the axis' top (06:00 – its first minute): below the line.
+    await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }))], { markers: [{ at: 360, label: 'teraz 06:00', tone: 'fg', now: true }], nowAction: button })
+    expect(q('now-action')!.getAttribute('data-side')).toBe('below')
+  })
+})
+

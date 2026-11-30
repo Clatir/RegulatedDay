@@ -6,7 +6,12 @@
  */
 import { describe, expect, it } from 'vitest'
 import { blockEvidence } from '@shared/engine/game'
-import { timeSamples } from '@shared/engine/calibration'
+import { costEvidence, timeSamples } from '@shared/engine/calibration'
+import { blockInfos } from '@shared/engine/blocks'
+import { foldFacts } from '@shared/engine/facts'
+import { happenedDrafts } from '@shared/engine/happened'
+import { horizonDay } from '@shared/engine/week'
+import { POOLS } from '@shared/model/categories'
 import { confirmPastDrafts, pastToConfirm } from '@shared/engine/confirmPast'
 import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
@@ -15,6 +20,7 @@ import { ritualActivity, ritualAnswer, ritualRows } from '@shared/engine/ritual'
 import { simEvents } from '@shared/engine/sim'
 import { templateDoneUndo } from '@shared/engine/templateApply'
 import type { Pool } from '@shared/model/categories'
+import { RULES_VERSION } from '@shared/model/events'
 import type { Answer } from '@shared/model/events'
 import type { PlanBlock } from '@shared/model/plan'
 import { Scenario, block, lm } from './dsl'
@@ -134,3 +140,133 @@ describe('D655 – „Nie licz do energii” po potwierdzeniu wg planu', () => {
     expect(lm('09:00')).toBe(9 * 60)
   })
 })
+
+/**
+ * A day with a fact before the blocks (a block ran 06:40–07:00): the time without a block after the confirmed ones is free time either way – what
+ * the day's engine makes of time free of facts (`rest`) is no part of what the confirmation may change (T).
+ */
+const EARLY = own('early', 'inne', '06:40', 20)
+const scf = (plan: PlanBlock[]) => sc([EARLY, ...plan]).ran('early', '06:40', '07:00')
+
+/** The drawn energy of the day at `now` (as the lanes: the plan's blocks assumed) before „Potwierdź minione wg planu” and after it (all offered, or `ids`). */
+function beforeAfter(s: Scenario, now: string, ids?: string[]) {
+  const { ctx, state } = dayAt(s, now)
+  const before = computeEnergy(ctx, state, { moduleOn: true, assumePlan: true })
+  const d = confirmPastDrafts(ctx, state, ids ?? pastToConfirm(state).map((x) => x.id))
+  const done = withDrafts(s, now, d.drafts)
+  const after = computeEnergy(done.ctx, done.state, { moduleOn: true, assumePlan: true })
+  const head = (e: typeof before, hhmm: string) => e.series.head[idxOf(state.grid, s.at(hhmm))]
+  return { before, after, taken: d.taken, head, done }
+}
+/**
+ * The first minute up to now where two curves differ (null – none). From now on the day with the confirmation has the click of now in its log (you
+ * are at the computer then – as any click), so only the past is the confirmation's.
+ */
+const firstDiff = (a: ReturnType<typeof computeEnergy>, b: ReturnType<typeof computeEnergy>, upTo: number) => {
+  for (const p of POOLS) for (let k = 0; k <= upTo; k++) if (!Object.is(a.series[p][k], b.series[p][k])) return `${p}@${k}: ${a.series[p][k]} vs ${b.series[p][k]}`
+  return null
+}
+
+describe('D655 – potwierdzenie wg planu nie zmienia krzywej energii (strażnicy)', () => {
+  it('grupa równoległa: g 08–09 (10/h), m obok g (20/h) – start z grupą (`group` – jej pierwszy blok); krzywa przed = po', () => {
+    const plan = [own('g', 'inne', '08:00', 60, { costs: costs(10) }), { ...own('m', 'inne', '08:00', 60, { costs: costs(20) }), alongside: 'g' }, LATER]
+    const r = beforeAfter(scf(plan), '12:00')
+    expect([...r.taken].sort()).toEqual(['g', 'm'])
+    expect(r.done.ctx.events.filter((e) => e.k === 'block.start' && (e as unknown as { block: string }).block !== 'early').map((e) => (e as unknown as { group?: string }).group)).toEqual(['g', 'g'])
+    // g in front (−30), m behind its group's first – nothing (D476): 70 at 09:00.
+    expect(r.head(r.after, '09:00')).toBe(70)
+    expect(r.head(r.after, '09:30')).toBe(r.head(r.before, '09:30'))
+    expect(firstDiff(r.after, r.before, r.done.state.now)).toBeNull()
+  })
+
+  it('„nie licz” przed potwierdzeniem: minione minuty pominiętego bloku neutralne jak po nim (blok drenujący 07:00–07:30, n 08–09)', () => {
+    const plan = [own('d', 'inne', '07:00', 30, { costs: costs(20) }), own('n', 'inne', '08:00', 60, { costs: costs(10), noEnergy: true }), LATER]
+    const r = beforeAfter(scf(plan), '12:00', ['n'])
+    expect(r.taken).toEqual(['n'])
+    expect(r.head(r.after, '09:30')).toBe(r.head(r.before, '09:30'))
+    expect(firstDiff(r.after, r.before, r.done.state.now)).toBeNull()
+  })
+
+  it('przebieg potwierdzonego „nie licz” nie jest faktem z przodu: x 10:30–11:30 zachowuje całe miejsce i wciąż jest do potwierdzenia', () => {
+    const plan = [own('f', 'inne', '10:00', 60, { noEnergy: true }), own('x', 'inne', '10:30', 60, { costs: costs(10) }), LATER]
+    const r = beforeAfter(scf(plan), '12:00', ['f'])
+    expect(r.taken).toEqual(['f'])
+    expect(pastToConfirm(r.done.state).map((x) => x.id)).toEqual(['x'])
+    expect(firstDiff(r.after, r.before, r.done.state.now)).toBeNull()
+  })
+
+  it('grupa z pierwszym blokiem zaparkowanym: M1 liczony z przodu, M2 „nie licz” za nim – jak w rysunku (jeden przebieg, wspólne `fronts`)', () => {
+    const plan = [own('r', 'inne', '08:00', 60), { ...own('m1', 'inne', '08:00', 60, { costs: costs(10) }), alongside: 'r' }, { ...own('m2', 'inne', '08:00', 60, { noEnergy: true }), alongside: 'r' }, LATER]
+    const base = scf(plan)
+    const s = base.raw({ k: 'block.park', block: 'r', at: base.at('07:10'), rule: 'exchange' }, '07:10')
+    expect(pastToConfirm(dayAt(s, '12:00').state).map((x) => [x.id, x.bg])).toEqual([
+      ['m1', false],
+      ['m2', true]
+    ])
+    const r = beforeAfter(s, '12:00')
+    expect(firstDiff(r.after, r.before, r.done.state.now)).toBeNull()
+  })
+
+  it('bufor dekompresji: start zapisuje długość tak, jak bufor stoi (jak timer, D403, D582)', () => {
+    const plan = [own('a', 'inne', '08:00', 60), { ...own('buf', 'regeneracja', '09:00', 30), origin: 'decompress' as const, sourceId: 'a', anchor: 'a', startMin: null, decompress: { cost: 2, untilMin: 9 * 60 + 20 } }, LATER]
+    const s = sc(plan)
+    const { ctx, state } = dayAt(s, '12:00')
+    const info = state.blocks.find((b) => b.id === 'buf')!
+    expect(info.decompress?.cost).not.toBeNull()
+    const [start] = happenedDrafts(info, ctx.plan, s.at('09:00'), s.at('09:20'))
+    expect((start as unknown as { planned: { durationMin: number } }).planned.durationMin).toBe(20)
+    const [plain] = happenedDrafts(state.blocks.find((b) => b.id === 'a')!, ctx.plan, s.at('08:00'), s.at('08:40'))
+    expect((plain as unknown as { planned: { durationMin: number } }).planned.durationMin).toBe(60)
+  })
+
+  it('dowody kosztów („inne”) przed = po: fakty wg planu nie są dowodem (rytuał, D547, D655 – `costEvidence` jak `timeSamples`)', () => {
+    const plan = [own('a', 'inne', '08:00', 60), LATER]
+    const s = sc(plan).signal('glasses', '09:30')
+    const { ctx, state } = dayAt(s, '12:00')
+    const before = costEvidence(ctx, state, true)
+    const done = withDrafts(s, '12:00', confirmPastDrafts(ctx, state, ['a']).drafts)
+    expect(costEvidence(done.ctx, done.state, true)).toEqual(before)
+  })
+})
+
+describe('D655 – kiedy start „wg planu” przestaje trzymać „nie licz”', () => {
+  const plan = [own('a', 'inne', '08:00', 60, { costs: costs(10), noEnergy: true }), LATER]
+  const infoOf = (s: Scenario, now: string) => {
+    const { ctx, state } = dayAt(s, now)
+    const facts = foldFacts(state.grid, ctx.events)
+    return blockInfos(state.grid, ctx.plan, facts, ctx.snapshot.settings, {}).find((b) => b.id === 'a')!
+  }
+  const confirmed = () => {
+    const s = sc(plan)
+    const { ctx, state } = dayAt(s, '12:00')
+    for (const e of simEvents(ctx, confirmPastDrafts(ctx, state, ['a']).drafts, ctx.now, { c: 'pca', n: 1000 })) s.events.push(e)
+    return s
+  }
+
+  it('potwierdzony wg planu – dalej „nie licz”; „Zacznij jeszcze raz” i poprawiony start – start podany przez Ciebie, liczy się', () => {
+    expect(infoOf(confirmed(), '12:30').noEnergy).toBe(true)
+    const a = confirmed()
+    const again = a.raw({ k: 'block.restart', block: 'a', at: a.at('12:10') }, '12:10')
+    expect(infoOf(again, '12:30').noEnergy).toBeUndefined()
+    const b = confirmed()
+    const fixed = b.raw({ k: 'block.fix', block: 'a', at: b.at('12:10'), start: b.at('08:05'), end: null }, '12:10')
+    expect(infoOf(fixed, '12:30').noEnergy).toBeUndefined()
+  })
+
+  it('posiłek po nieobecności (start „wg planu” z regułą, prawdziwe czasy) – start podany, liczy się', () => {
+    const base = sc(plan)
+    const s = base
+      .raw({ k: 'block.start', block: 'a', at: base.at('08:00'), bg: false, planned: { categoryId: 'inne', variantId: null, durationMin: 60, fixed: false }, confirmUntil: null, how: 'plan', autoRule: 'absenceMeal' }, '09:30')
+      .raw({ k: 'block.end', block: 'a', at: base.at('09:00'), done: true, rule: null }, '09:30')
+    expect(infoOf(s, '12:30').noEnergy).toBeUndefined()
+  })
+
+  it('kafelek „Tygodnia”: potwierdzony wg planu blok „nie licz” ma znacznik na napisie kosztu (tylko do odczytu)', () => {
+    const s = confirmed()
+    const ctx = s.contextAt(s.at('12:30'))
+    const day = horizonDay(ctx, 'today')
+    expect(day.blocks.find((b) => b.id === 'a')!.cost).toMatchObject({ noEnergyKept: true, edit: false })
+    expect(RULES_VERSION).toBeGreaterThanOrEqual(24)
+  })
+})
+

@@ -36,7 +36,7 @@ beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
 const rd = {
-  confirmPast: vi.fn(async (_day: string, ids: string[]) => ({ ok: true, why: null, confirm: null, written: ids.flatMap((id) => [`${id}-s`, `${id}-e`]), taken: ids, skipped: [] })),
+  confirmPast: vi.fn(async (_day: string, ids: string[]) => ({ ok: true, why: null, confirm: null, written: ids.flatMap((id) => [`${id}-s`, `${id}-e`]), taken: ids, skipped: [] as string[] })),
   undoConfirmPast: vi.fn(async () => ({ ok: true, why: null, confirm: null, restored: ['a'], kept: [] as string[] }))
 }
 beforeEach(() => {
@@ -63,7 +63,8 @@ const click = (el: HTMLElement) => act(async () => void el.click())
 describe('„Potwierdź minione wg planu” (D655)', () => {
   it('tylko z minionymi zakładanymi blokami dziś, z modułem energii; inny dzień, przed nimi, bez modułu – nic', async () => {
     await mount(model('12:00'))
-    expect(q('confirm-past')!.textContent).toBe(CONFIRM_PAST_TEXT)
+    expect(q('confirm-past')!.getAttribute('aria-label')).toBe(`${CONFIRM_PAST_TEXT} (2)`)
+    expect(q('confirm-past')!.getAttribute('title')).toBe(`${CONFIRM_PAST_TEXT} (2)`)
     act(() => root!.unmount())
     for (const [m, today] of [[model('07:30'), DATE], [model('12:00'), '2026-11-26'], [model('12:00', { energy: false }), DATE]] as const) {
       host!.remove()
@@ -77,9 +78,9 @@ describe('„Potwierdź minione wg planu” (D655)', () => {
   it('jedno kliknięcie – wszystkie; „▸” – lista z polami, odznaczony nie idzie; dymek z jednym „Cofnij” dla całej partii', async () => {
     await mount(model('12:00'))
     await click(q('confirm-past-more')!)
-    expect([...q('confirm-past-list')!.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Inne obowiązki08:00–09:00', 'Inne obowiązki09:00–10:00'])
+    expect([...q('confirm-past-list')!.querySelectorAll('li')].map((li) => li.textContent)).toEqual([CONFIRM_PAST_TEXT, 'Inne obowiązki08:00–09:00', 'Inne obowiązki09:00–10:00'])
     await click(q('confirm-past-item-a')!)
-    expect(q('confirm-past')!.textContent).toBe(`${CONFIRM_PAST_TEXT} (1)`)
+    expect(q('confirm-past')!.getAttribute('aria-label')).toBe(`${CONFIRM_PAST_TEXT} (1 z 2)`)
     await click(q('confirm-past')!)
     expect(rd.confirmPast).toHaveBeenCalledWith(DATE, ['b'])
     const t = useUi.getState().toasts.at(-1)!
@@ -87,6 +88,13 @@ describe('„Potwierdź minione wg planu” (D655)', () => {
     expect(t.action?.label).toBe('Cofnij')
     await act(async () => void (await t.action!.run()))
     expect(rd.undoConfirmPast).toHaveBeenCalledWith(DATE, ['b-s', 'b-e'])
+  })
+
+  it('blok, którego nie było już do potwierdzenia (inny komputer zdążył) – dymek to dopisuje', async () => {
+    rd.confirmPast.mockResolvedValueOnce({ ok: true, why: null, confirm: null, written: ['a-s', 'a-e'], taken: ['a'], skipped: ['b'] })
+    await mount(model('12:00'))
+    await click(q('confirm-past')!)
+    expect(useUi.getState().toasts.at(-1)!.text).toBe('Potwierdzono wg planu: 1 blok · 1 bloku nie było już do potwierdzenia')
   })
 
   it('„Cofnij”, które zastało blok zmieniony od potwierdzenia – mówi, że zostaje', async () => {

@@ -91,8 +91,10 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * D652), a block not begun with „Nie licz do energii” in no energy (D648) – an older version counts the energy of the day otherwise: it gives
  * way to this one as the leader. 1.38.2 (D656, D657 – the mark „zmieniony”, „Przywróć z szablonu”, „Zapisz koszty na stałe w źródłach”) – no new version:
  * a mark of the window and writes of the records an older version already reads (a block's own cost, `costsFrom`, the dated settings, a routine's cost).
+ * 24 – D655: a block „Nie licz do energii” taken as done by its plan („odbył się” – `how: 'plan'`) stays out of the energy, and the evidence of costs
+ * takes no facts by the plan – an older version counts both: it gives way to this one as the leader.
  */
-export const RULES_VERSION = 23
+export const RULES_VERSION = 24
 
 /**
  * D654: a day frozen by rules before these is never graded again by newer ones (T509 – the energy, the game and the grade of a day closed
