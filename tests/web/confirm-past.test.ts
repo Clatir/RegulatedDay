@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * D655 „Potwierdź minione wg planu” at the line „teraz” of „Dziś” (`ConfirmPast`): there only with today's blocks assumed before now whose end
+ * D655 „Potwierdź minione wg planu” in the line over the axis of „Dziś” (`ConfirmPast`, D664 – the whole words with how many): there only with today's blocks assumed before now whose end
  * passed, the module of energy on; „▸” lists them with boxes – one unchecked is not confirmed; one click writes the rest (one call of the main
  * process), the toast „Potwierdzono wg planu: N bloków · Cofnij” takes them back in one.
  */
@@ -70,8 +70,9 @@ const click = (el: HTMLElement) => act(async () => void el.click())
 describe('„Potwierdź minione wg planu” (D655)', () => {
   it('tylko z minionymi zakładanymi blokami dziś, z modułem energii; inny dzień, przed nimi, bez modułu – nic', async () => {
     await mount(model('12:00'))
-    expect(q('confirm-past')!.getAttribute('aria-label')).toBe(`${CONFIRM_PAST_TEXT} (2)`)
-    expect(q('confirm-past')!.getAttribute('title')).toBe(`${CONFIRM_PAST_TEXT} (2)`)
+    // D664: the whole words on the button (no „✓” with its words only in a title).
+    expect(q('confirm-past')!.textContent).toBe(`${CONFIRM_PAST_TEXT} (2)`)
+    expect(q('confirm-past')!.getAttribute('title')).toBeNull()
     act(() => root!.unmount())
     for (const [m, today] of [[model('07:30'), DATE], [model('12:00'), '2026-11-26'], [model('12:00', { energy: false }), DATE]] as const) {
       host!.remove()
@@ -87,9 +88,15 @@ describe('„Potwierdź minione wg planu” (D655)', () => {
     await click(q('confirm-past-more')!)
     expect([...q('confirm-past-list')!.querySelectorAll('li')].map((li) => li.textContent)).toEqual([CONFIRM_PAST_TEXT, 'Inne obowiązki08:00–09:00', 'Inne obowiązki09:00–10:00'])
     await click(q('confirm-past-item-a')!)
-    expect(q('confirm-past')!.getAttribute('aria-label')).toBe(`${CONFIRM_PAST_TEXT} (1 z 2)`)
+    expect(q('confirm-past')!.textContent).toBe(`${CONFIRM_PAST_TEXT} (1 z 2)`)
     await click(q('confirm-past')!)
     expect(rd.confirmPast).toHaveBeenCalledWith(DATE, ['b'])
+    // Written: the list closes, its boxes checked again – a (left unchecked) is offered whole, „(1)”, not „(0 z 1)”.
+    expect(q('confirm-past-list')).toBeNull()
+    const m = model('12:00')
+    await rerender(m, pastOffered(m, DATE).filter((x) => x.id === 'a'))
+    expect(q('confirm-past')!.textContent).toBe(`${CONFIRM_PAST_TEXT} (1)`)
+    expect(q('confirm-past')!.hasAttribute('disabled')).toBe(false)
     const t = useUi.getState().toasts.at(-1)!
     expect(t.text).toBe('Potwierdzono wg planu: 1 blok')
     expect(t.action?.label).toBe('Cofnij')

@@ -107,7 +107,9 @@ describe('D641 – minione niezaczęte bloki planu w rysunku energii', () => {
     const fixed: PlanBlock = { ...block({ id: 'f', cat: 'inne', at: '06:30', min: 60, fixed: true, origin: 'user' }), costs: costs(10, 0, 0, 0) }
     const s = sc([fixed, LATER]).checkin('06:30', FULL)
     expect(s.energy('09:00').now!.head).toBe(100)
-    expect(s.energy('09:00', { assumePlan: true }).now!.head).toBe(70)
+    expect(headAt(s, '09:00', '07:30')).toBe(70)
+    // D665: 07:30–09:00 as after „Potwierdź minione wg planu” – free time after a block that ran (`rest`): „gra” +0,05 a minute.
+    expect(s.energy('09:00', { assumePlan: true }).now!.head).toBe(74.5)
     const { day, energy } = s.energyWithDay('09:00', { assumePlan: true })
     // The range of the assumed: from its start to its end (before now).
     expect(energy.supposed).toEqual([{ from: idxOf(day.grid, s.at('06:30')), to: idxOf(day.grid, s.at('07:30')) }])
@@ -204,8 +206,10 @@ describe('D641 po przeglądzie – fakty, zakresy, kolumny (D642), przyczyna', (
     expect(supposedOf(s.state('07:50')).has('a')).toBe(false)
     const { day, energy } = s.energyWithDay('07:50', { assumePlan: true })
     expect(energy.supposed).toEqual([{ from: idxOf(day.grid, s.at('07:30')), to: idxOf(day.grid, s.at('07:40')) }])
-    // Without the option and with it a counts the same after now: 30 of the head from 07:50 on.
-    expect(headAt(s, '07:50', '09:00')).toBe(headAt(s, '07:50', '09:00', false))
+    // Without the option and with it a counts the same after now: 30 of the head from 07:50 to 08:50 (D665: the free time before it as after
+    // „Potwierdź minione wg planu” of c – the drawing may stand higher, never a different cost of a).
+    expect(headAt(s, '07:50', '07:50')! - headAt(s, '07:50', '08:50')!).toBe(30)
+    expect(headAt(s, '07:50', '07:50', false)! - headAt(s, '07:50', '08:50', false)!).toBe(30)
     // Anchored after a block that ran longer than planned (k 06:30–07:00 ran to 07:45): its plan's place (07:00–07:30) is the log's – the forecast.
     const k: PlanBlock = { ...block({ id: 'k', cat: 'inne', at: '06:30', min: 30, origin: 'user' }), costs: costs(0, 0, 0, 0) }
     const d: PlanBlock = { ...block({ id: 'd', cat: 'inne', after: 'k', min: 30, origin: 'user' }), costs: costs(30, 0, 0, 0) }
@@ -301,9 +305,10 @@ describe('D642 po przeglądzie 2 – miejsce z prognozy dla logiki, widoki bez k
   it('D643: niezaczęta sesja po swoim oknie liczy się według planu; po „Zacznij” albo odwołaniu – fakty', () => {
     const ny: PlanBlock = { ...block({ id: 'ny', cat: 'sesja', at: '09:00', min: 120, fixed: true, origin: 'session', source: 'ny' }), costs: costs(10, 0, 0, 0) }
     const s = sc([ny, LATER]).checkin('06:30', FULL)
-    // 2 h at 10 an hour: −60.
+    // 2 h at 10 an hour: −60; D665 – 11:00–12:00 as after „Potwierdź minione wg planu” (free time after a block that ran: „gra” +0,05 a minute).
     expect(s.energy('12:00').now!.head).toBe(100)
-    expect(s.energy('12:00', { assumePlan: true }).now!.head).toBe(40)
+    expect(headAt(s, '12:00', '11:00')).toBe(40)
+    expect(s.energy('12:00', { assumePlan: true }).now!.head).toBe(43)
     expect(supposedOf(s.state('12:00')).has('ny')).toBe(true)
     const begun = sc([ny, LATER]).checkin('06:30', FULL).start('ny', '10:00').end('ny', '10:30')
     expect(begun.energy('12:00', { assumePlan: true }).now!.head).toBe(begun.energy('12:00').now!.head)

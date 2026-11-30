@@ -848,8 +848,15 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             <CalendarChips hiddenCount={axisItems.hiddenCount + hiddenEvents} />
             <div className="flex items-center justify-between gap-3">
               <DaySummary model={model} />
-              {/* D563 P10: the legend of the energy folded under „?”. */}
-              {hasEnergy(axis.energy) && <EnergyLegendHelp reserve={axis.energy.reserve} />}
+              {(confirmable.length > 0 || hasEnergy(axis.energy)) && (
+                // Shrinkable as the legend alone was (its open words wrap to the row – never wider than the page); the button keeps its words.
+                <div className="flex items-start gap-2">
+                  {/* D655, D664: „Potwierdź minione wg planu (N)” beside the legend – only while today has blocks of the plan assumed before now. */}
+                  {confirmable.length > 0 && <ConfirmPast model={model} names={names} offered={confirmable} />}
+                  {/* D563 P10: the legend of the energy folded under „?”. */}
+                  {hasEnergy(axis.energy) && <EnergyLegendHelp reserve={axis.energy.reserve} />}
+                </div>
+              )}
             </div>
             <GroupLine view="today" />
             {group.line}
@@ -869,8 +876,6 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               reserveAction={(id, cause) => <RegenHereHint model={model} names={names} past={date < today} dayKey={dayKey} id={id} cause={cause} />}
               onCosts={(id, costs, ask) => saveTileCosts({ date, blockId: id, names, ofSeries: plan.find((x) => x.id === id)?.origin === 'series' }, costs, { ask })}
               onNoEnergy={(id, on, ask) => saveTileNoEnergy({ date, blockId: id, names, ofSeries: plan.find((x) => x.id === id)?.origin === 'series' }, on, { ask })}
-              // D655: „Potwierdź minione wg planu” at the line „teraz” (today, the blocks assumed before now).
-              nowAction={confirmable.length ? <ConfirmPast model={model} names={names} offered={confirmable} /> : undefined}
               // D640, D649: the source of a block's cost – „Zapisz na stałe w <źródło>” in its window (the nearest by D512; a template – the version of this day, from it on).
               costSource={(id) => tileSource(plan.find((x) => x.id === id), date, today, { templates, routines, rd })}
               // D656: the mark „zmieniony” – the tile's cost (a template's block: also its length) is not its source's.

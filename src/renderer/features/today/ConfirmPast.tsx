@@ -1,5 +1,6 @@
 /**
- * D655 „Potwierdź minione wg planu” at the line „teraz” of „Dziś”: today's blocks of the plan assumed before now whose planned end passed
+ * D655 „Potwierdź minione wg planu” in the line over the axis of „Dziś”, beside the legend (D664 – the whole words with how many, only while there
+ * is something to confirm; it stood as „✓ ▸” at the line „teraz” before): today's blocks of the plan assumed before now whose planned end passed
  * (`pastToConfirm` – the one rule of the drawing, D641, D644, D647; those not counted in the energy, D648, too) taken as done by their plan in
  * one click, as the ritual's „odbył się” writes it. „▸” opens the list of them – each with its box, checked; one left unchecked stays assumed.
  * One „Cofnij” for all of them (the toast, Ctrl+Z). Only today, with the energy module on (where the tiles are drawn assumed); never on the bar.
@@ -19,6 +20,9 @@ import { blockName, type Names } from '../plan/blockView'
 export const CONFIRM_PAST_TEXT = 'Potwierdź minione wg planu'
 /** „Cofnij” met a block changed since (a start, a correction): it stays as it is. */
 export const CONFIRM_PAST_KEPT_TEXT = 'Część bloków zmieniła się od potwierdzenia – zostaje tak, jak jest teraz.'
+
+/** D664: the words of the button – „Potwierdź minione wg planu (3)”, with some unchecked in its list „(2 z 3)”. */
+export const confirmPastLabel = (taken: number, offered: number): string => `${CONFIRM_PAST_TEXT} (${taken === offered ? offered : `${taken} z ${offered}`})`
 
 /** The toast of a confirmation: „Potwierdzono wg planu: 3 bloki”; `skipped` – asked, not offered any more („· 1 bloku nie było już do potwierdzenia”). */
 export const confirmedText = (n: number, skipped = 0): string =>
@@ -72,6 +76,13 @@ export function ConfirmPast({ model, names, offered }: { model: DayModel; names:
     const at = (k: number) => logicalClock(logicalMinuteOf(model.date, atOf(model.state.grid, k)))
     return `${at(x.from)}–${at(x.to)}`
   }
+  // Written: the list closes and its boxes start checked again – what stays offered (one left unchecked, one back after „Cofnij”) is offered whole.
+  const confirmAndReset = async (chosen: readonly string[]) => {
+    const ok = await confirmPast(model.date, chosen)
+    if (!ok) return
+    setOff(new Set())
+    setOpen(false)
+  }
   const toggle = (id: string, on: boolean) =>
     setOff((was) => {
       const next = new Set(was)
@@ -79,18 +90,18 @@ export function ConfirmPast({ model, names, offered }: { model: DayModel; names:
       else next.add(id)
       return next
     })
-  // In the column of the hours (46 px): „✓” says its words in its title and to a reader of the screen; the list, while open, stands over the axis.
-  const label = `${CONFIRM_PAST_TEXT}${ids.length !== offered.length ? ` (${ids.length} z ${offered.length})` : ` (${offered.length})`}`
+  // D664: the whole words on the button, with how many it takes (of how many, while some are unchecked); the list, while open, stands over the axis.
+  const label = confirmPastLabel(ids.length, offered.length)
   return (
-    <div ref={box} className="relative flex items-center gap-px" data-testid="confirm-past-box">
-      <button type="button" className="btn px-1 py-0 text-[11px] leading-[16px]" disabled={busy || !ids.length} onClick={() => void run(() => confirmPast(model.date, ids))} title={label} aria-label={label} data-testid="confirm-past">
-        ✓
+    <div ref={box} className="relative flex shrink-0 items-center gap-px" data-testid="confirm-past-box">
+      <button type="button" className="btn px-2 py-0 text-[12px] leading-[20px]" disabled={busy || !ids.length} onClick={() => void run(() => confirmAndReset(ids))} data-testid="confirm-past">
+        {label}
       </button>
-      <button type="button" className="btn px-0.5 py-0 text-[11px] leading-[16px]" aria-expanded={open} aria-label="Lista bloków do potwierdzenia" title="Lista bloków do potwierdzenia" onClick={() => setOpen((o) => !o)} data-testid="confirm-past-more">
+      <button type="button" className="btn px-1 py-0 text-[12px] leading-[20px]" aria-expanded={open} aria-label="Lista bloków do potwierdzenia" title="Lista bloków do potwierdzenia" onClick={() => setOpen((o) => !o)} data-testid="confirm-past-more">
         {open ? '▾' : '▸'}
       </button>
       {open && (
-        <ul className="absolute top-full left-0 z-40 mt-0.5 flex w-max max-w-[320px] flex-col gap-0.5 rounded-sm border border-line bg-bg px-2 py-1 text-[12px] shadow-lg" data-testid="confirm-past-list">
+        <ul className="absolute top-full right-0 z-40 mt-0.5 flex w-max max-w-[320px] flex-col gap-0.5 rounded-sm border border-line bg-bg px-2 py-1 text-[12px] shadow-lg" data-testid="confirm-past-list">
           <li className="text-muted">{CONFIRM_PAST_TEXT}</li>
           {offered.map((x) => {
             const b = plan.get(x.id)

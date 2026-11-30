@@ -178,10 +178,6 @@ export type { EnergyTrack }
 const TONE: Record<TimelineMarker['tone'], string> = { lamp: '#F2B66D', rose: '#D49A97', sea: '#79AFAB', muted: '#B8AAB0', fg: '#EEE3D6' }
 /** Pixels per minute of the axis. */
 export const PPM = 1.1
-/** D655: the room the action at the line „teraz” takes above it (px); nearer the axis' top it stands below the line. */
-export const NOW_ACTION_ROOM = 20
-/** Half the height of an hour's label (px) – one closer than that to the action at „teraz” hides. */
-const HOUR_LABEL_HALF = 7
 const MIN_H = 20
 /** A dropped block waits this long at its new start for the day to bring it there (the edit refused: it goes back). */
 const DROP_HOLD_MS = 2000
@@ -365,7 +361,6 @@ export function Timeline({
   onAttachDrop,
   onCosts,
   onNoEnergy,
-  nowAction,
   costSource,
   costChanged,
   energyTrial,
@@ -458,8 +453,6 @@ export function Timeline({
   onAttachDrop?: (id: string, dt: DataTransfer) => void
   /** The block's own cost set in the window of its tile (D501), or null – the category's again; left out – the cost is only told. */
   onCosts?: (id: string, costs: Costs | null, ask: CostAsk) => void | Promise<SaveAnswer>
-  /** D655: what stands at the line „teraz” (left of it) – „Potwierdź minione wg planu” in „Dziś”; left out – nothing. */
-  nowAction?: ReactNode
   /** D648: „Nie licz do energii” of a tile's block not begun, in the window of its cost (left out – no row). */
   onNoEnergy?: (id: string, on: boolean, ask: CostAsk) => void | Promise<SaveAnswer>
   /** D640, D649: the source of a tile's block's cost – „Zapisz na stałe w <źródło>” in its window (undefined – none: no button). */
@@ -599,8 +592,6 @@ export function Timeline({
   // N20: the hint of the tile that is a cause (one at a time) – opens under the pointer on it, never while a block is held.
   const reserveHint = useReserveHint((key) => items.find((x) => x.id === key)?.reserve != null)
   const y = (min: number) => (min - lo) * PPM
-  // D655: where the action at the line „teraz” stands in the column of the hours (above the line, below it near the axis' top).
-  const nowBox = nowMarker && nowAction ? (y(nowMarker.at) >= NOW_ACTION_ROOM ? { top: y(nowMarker.at) - NOW_ACTION_ROOM, bottom: y(nowMarker.at) } : { top: y(nowMarker.at), bottom: y(nowMarker.at) + NOW_ACTION_ROOM }) : null
   const height = (hi - lo) * PPM
 
   const hours: number[] = []
@@ -1026,30 +1017,11 @@ export function Timeline({
     <div className={cx('flex select-none', copying && '[&_*]:cursor-copy!')} data-testid={rest['data-testid'] ?? 'timeline'} data-axis="true" data-copying={copying ? 'true' : undefined}>
       {/* Hours. */}
       <div className="relative w-[46px] shrink-0" style={{ height }} data-testid="timeline-hours" {...gridBind}>
-        {hours.map((h) => {
-          // D655: an hour's label under the action at the line „teraz” gives way to it (never two texts on each other).
-          const covered = nowBox != null && y(h) + HOUR_LABEL_HALF > nowBox.top && y(h) - HOUR_LABEL_HALF < nowBox.bottom
-          return (
-            <div key={h} className={cx('num absolute right-2 -translate-y-1/2 text-[11px] text-muted', covered && 'invisible')} style={{ top: y(h) }} data-hour={h} data-covered={covered ? 'true' : undefined}>
-              {logicalClock(h)}
-            </div>
-          )
-        })}
-        {/* D655: at the line „teraz”, in the column of the hours – beside the tiles, never over them or their edges' handles (what it opens
-            stands over the axis while open); above the line, below it near the axis' top (`NOW_ACTION_ROOM`). Its own clicks (no new block). */}
-        {nowMarker && nowAction && (
-          <div
-            className={cx('absolute left-0 z-40', y(nowMarker.at) >= NOW_ACTION_ROOM ? '-translate-y-full pb-px' : 'pt-px')}
-            style={{ top: y(nowMarker.at) }}
-            onClick={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-            {...NO_GRID}
-            data-testid="now-action"
-            data-side={y(nowMarker.at) >= NOW_ACTION_ROOM ? 'above' : 'below'}
-          >
-            {nowAction}
+        {hours.map((h) => (
+          <div key={h} className="num absolute right-2 -translate-y-1/2 text-[11px] text-muted" style={{ top: y(h) }}>
+            {logicalClock(h)}
           </div>
-        )}
+        ))}
       </div>
       {/* The axis: the main column with the lines across it. */}
       <div

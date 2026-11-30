@@ -33,13 +33,15 @@ function assumedAt(s: Scenario, now: string, assumePlan: boolean) {
 }
 
 describe('D647 – bloki w tle w rysunku energii', () => {
-  it('rutyna w tle 06:35–07:30 (5·0·5·5), bez check-inu, teraz 07:35: głowa 100 − 5·3·55/60 = 86,25; bez opcji – 100', () => {
+  it('rutyna w tle 06:35–07:30 (5·0·5·5), bez check-inu, teraz 07:35: głowa na jej końcu 100 − 5·3·55/60 = 86,25; bez opcji – 100', () => {
     const s = sc([own('r', 'rutyny', '06:35', 55, costs(5, 0, 5, 5)), LATER])
     const { state, e, at } = assumedAt(s, '07:35', true)
     expect(state.blocks.find((b) => b.id === 'r')!.bg).toBe(true)
-    expect(e.series.head[at('07:35')]).toBe(86.25)
-    expect(e.series.senses[at('07:35')]).toBe(86.25)
+    expect(e.series.head[at('07:30')]).toBe(86.25)
+    expect(e.series.senses[at('07:30')]).toBe(86.25)
     expect(e.series.emotions[at('07:35')]).toBe(100)
+    // D665: the 5 min after it as after „Potwierdź minione wg planu” – free time after a block that ran (`rest`): „gra” +0,05 a minute.
+    expect(e.series.head[at('07:35')]).toBe(86.5)
     // Assumed before now: dashed – its run is the drawing's assumption.
     expect(e.supposed).toEqual([{ from: at('06:35'), to: at('07:30') }])
     expect(e.runs!.filter((r) => r.id === 'r')).toEqual([{ id: 'r', from: at('06:35'), to: at('07:30'), bg: true, forecast: false, supposed: true, plan: { from: at('06:35'), to: at('07:30') } }])

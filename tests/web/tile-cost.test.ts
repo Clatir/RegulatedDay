@@ -935,35 +935,5 @@ describe('D655: znacznik „nie licz” na bloku potwierdzonym wg planu i przyci
     expect(m.get('n')!.cost).toMatchObject({ noEnergyKept: true })
     expect(m.get('c')!.cost!.noEnergyKept).toBeUndefined()
   })
-
-  it('przycisk przy „teraz” stoi w kolumnie godzin – obok kafelków, nigdy nad nimi ani nad uchwytami; przy górze osi – pod linią', async () => {
-    const button = createElement('button', { type: 'button', 'data-testid': 'now-btn' }, 'x')
-    await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }))], { markers: [{ at: 700, label: 'teraz 11:40', tone: 'fg', now: true }], nowAction: button, onResize: vi.fn() })
-    const box = q('now-action')!
-    expect(box.closest('[data-testid="timeline-hours"]')).not.toBeNull()
-    expect(box.closest('[data-testid="timeline-axis"]')).toBeNull()
-    expect(box.getAttribute('data-side')).toBe('above')
-    expect(box.getAttribute('data-no-grid')).toBe('true')
-    // Over the axis' handles (z-30) – what it opens stands over the tiles while open.
-    expect(box.className).toContain('z-40')
-    // The hour's label under it (11:00 at 700 − 40 min: 44 px above the line – free; 11:30 – 11 px – under the box) gives way.
-    const label = (h: number) => document.body.querySelector<HTMLElement>(`[data-testid="timeline-hours"] [data-hour="${h}"]`)
-    act(() => root?.unmount())
-    root = null
-    await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }))], { markers: [{ at: 668, label: 'teraz 11:08', tone: 'fg', now: true }], nowAction: button })
-    expect(label(660)!.getAttribute('data-covered')).toBe('true')
-    expect(label(600)!.getAttribute('data-covered')).toBeNull()
-    // No button at the line (nothing to confirm – `TodayPage` gives none): the label of 11:00 stays at 11:08.
-    act(() => root?.unmount())
-    root = null
-    await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }))], { markers: [{ at: 668, label: 'teraz 11:08', tone: 'fg', now: true }] })
-    expect(label(660)!.getAttribute('data-covered')).toBeNull()
-    expect(label(660)!.className).not.toContain('invisible')
-    act(() => root?.unmount())
-    root = null
-    // „teraz” at the axis' top (06:00 – its first minute): below the line.
-    await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }))], { markers: [{ at: 360, label: 'teraz 06:00', tone: 'fg', now: true }], nowAction: button })
-    expect(q('now-action')!.getAttribute('data-side')).toBe('below')
-  })
 })
 

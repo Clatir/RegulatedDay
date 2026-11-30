@@ -222,16 +222,13 @@ describe('D655 – potwierdzenie wg planu nie zmienia krzywej energii (strażnic
     expect((plain as unknown as { planned: { durationMin: number } }).planned.durationMin).toBe(60)
   })
 
-  it('krótka przerwa między potwierdzonymi blokami (obecne zachowanie, bez obietnicy przed = po): regeneracja przerw ≥ 30 min liczy się z faktów', () => {
-    // a 08:00–08:40 and b 09:00–10:00, a gap of 20 min: before – the assumed blocks are no facts (free time as the day's engine has it), after – a
-    // gap between blocks under 30 min is no regeneration. The costs of the blocks are the same either way.
+  it('D665 – krótka przerwa między potwierdzonymi blokami: krzywa przed = po (rysunek liczy dzień tak, jakby były potwierdzone)', () => {
+    // a 08:00–08:40 and b 09:00–10:00, a gap of 20 min: a gap between blocks under 30 min is no regeneration – before the click too.
     const plan = [own('a', 'inne', '08:00', 40, { costs: costs(10) }), own('b', 'inne', '09:00', 60, { costs: costs(10) }), LATER]
     const r = beforeAfter(scf(plan), '12:00')
     expect([...r.taken].sort()).toEqual(['a', 'b'])
-    // The blocks' minutes cost the same: 08:40 – the same.
-    expect(r.head(r.after, '08:40')).toBe(r.head(r.before, '08:40'))
-    // The gap: no „gra” after (under 30 min between facts).
-    expect(r.head(r.after, '09:00')).toBe(r.head(r.after, '08:40'))
+    expect(r.head(r.before, '09:00')).toBe(r.head(r.before, '08:40'))
+    expect(firstDiff(r.after, r.before, r.done.state.now)).toBeNull()
   })
 
   it('dowody kosztów („inne”) przed = po: fakty wg planu nie są dowodem (rytuał, D547, D655 – `costEvidence` jak `timeSamples`)', () => {
@@ -411,3 +408,105 @@ describe('D655 – runda 3: brzegi', () => {
   })
 })
 
+describe('D665 – linia zakładana liczy dzień tak, jakby minione bloki były potwierdzone', () => {
+  /** The drawn energy (`assumePlan`) of the day at `now` without a fact before the blocks, before the click and after it, up to now. */
+  const upToNow = (s: Scenario, now: string) => {
+    const r = beforeAfter(s, now)
+    return { ...r, diff: firstDiff(r.after, r.before, r.done.state.now) }
+  }
+
+  it('dzień bez faktów: czas wolny między nimi i po nich – przed = po do „teraz” (było: regeneracja tylko z faktów)', () => {
+    // a 07:00–07:30, a gap of 1 h (free time after a block that ran – regeneration), b 08:30–09:30, now 12:00.
+    const plan = [own('a', 'inne', '07:00', 30, { costs: costs(10) }), own('b', 'inne', '08:30', 60, { costs: costs(10) }), LATER]
+    const s = sc(plan)
+    const { ctx, state } = dayAt(s, '12:00')
+    const r = upToNow(s, '12:00')
+    expect([...r.taken].sort()).toEqual(['a', 'b'])
+    expect(r.diff).toBeNull()
+    // Before D665 the gap after a was no regeneration (no fact yet): the day as it is counts it so, the drawing no more.
+    const plain = countedBy(ctx, state)
+    expect(r.head(r.before, '08:30')).toBeGreaterThan(r.head(r.before, '07:30')!)
+    expect(plain.series.head[idxOf(state.grid, s.at('08:30'))]).toBe(plain.series.head[idxOf(state.grid, s.at('07:30'))])
+  })
+
+  it('rutyna w tle (D647), stały bez startu (D646), „nie licz” (D648), blok przez „teraz” i blok częściowo zabrany faktem – przed = po do „teraz”', () => {
+    const plan = [
+      own('r', 'rutyny', '07:00', 30, { costs: costs(5) }),
+      own('a', 'inne', '08:00', 60, { costs: costs(10) }),
+      own('f', 'analiza', '09:30', 30, { fixed: true }),
+      own('n', 'inne', '10:00', 30, { noEnergy: true, costs: costs(20) }),
+      own('x', 'inne', '10:30', 60, { costs: costs(10) }),
+      own('now', 'inne', '11:45', 60, { costs: costs(10) }),
+      LATER
+    ]
+    const s = sc(plan).ran('x', '11:00', '11:20')
+    const r = upToNow(s, '12:00')
+    expect([...r.taken].sort()).toEqual(['a', 'f', 'n', 'r'])
+    expect(r.diff).toBeNull()
+  })
+
+  it('od „teraz” prawdziwa prognoza, jak kafelki: a 07:00–07:30 minione, c (koszt 20 – 60 głowy na godzinę) po nim – c od 08:15 (a od teraz); po kliknięciu c od 08:00, razem z kafelkiem', () => {
+    // a 10/h 07:00–07:30 not begun, c flexible 08:00–09:00 at a cost of 20 (60 of the head an hour), now 07:45: the day's forecast lays a from now (07:45–08:15), c after it.
+    const plan = [own('a', 'inne', '07:00', 30, { costs: costs(10) }), own('c', 'inne', '08:00', 60, { costs: costs(20) }), LATER]
+    const s = sc(plan)
+    const r = beforeAfter(s, '07:45')
+    expect(r.taken).toEqual(['a'])
+    const at = (hhmm: string) => idxOf(r.done.state.grid, s.at(hhmm))
+    const runOf = (e: typeof r.before, id: string) => e.runs!.filter((x) => x.id === id && x.forecast).map((x) => [x.from, x.to])
+    // Up to now the curve after the click.
+    expect(firstDiff(r.after, r.before, r.done.state.now)).toBeNull()
+    // From now on where the tiles stand: c 08:15–09:15 (60 off the head) – after the click 08:00–09:00, curve and tile together.
+    expect(runOf(r.before, 'c')).toEqual([[at('08:15'), at('09:15')]])
+    expect(r.head(r.before, '08:15')! - r.head(r.before, '09:15')!).toBe(60)
+    expect(runOf(r.after, 'c')).toEqual([[at('08:00'), at('09:00')]])
+    expect(r.head(r.after, '08:00')! - r.head(r.after, '09:00')!).toBe(60)
+  })
+
+  it('opłata dokładnie o „teraz”: po potwierdzanym a („inne”) start x („analiza”) o 07:45 – przełączenie raz, przed = po do „teraz” włącznie', () => {
+    const plan = [own('a', 'inne', '07:00', 30, { costs: costs(10) }), own('x', 'analiza', '07:45', 60), LATER]
+    const r = upToNow(sc(plan).start('x', '07:45'), '07:45')
+    expect(r.taken).toEqual(['a'])
+    expect(r.after.charges.filter((ch) => ch.of === 'x')).toHaveLength(1)
+    expect(r.diff).toBeNull()
+  })
+
+  it('rysunek: potwierdzane dalej przerywane – ich przebiegi `supposed` z miejscem planu, ich minuty w `supposed`; po kliknięciu – fakty', () => {
+    const plan = [own('a', 'inne', '08:00', 60, { costs: costs(10) }), own('n', 'inne', '09:00', 30, { noEnergy: true }), own('now', 'inne', '11:30', 60, { costs: costs(10) }), LATER]
+    const s = sc(plan)
+    const r = beforeAfter(s, '12:00')
+    const at = (hhmm: string) => idxOf(r.done.state.grid, s.at(hhmm))
+    expect(r.before.runs!.filter((x) => x.id === 'a')).toEqual([{ id: 'a', from: at('08:00'), to: at('09:00'), bg: false, forecast: false, supposed: true, plan: { from: at('08:00'), to: at('09:00') } }])
+    // „now” through now stays assumed (D641) – its part before now joined after a's; „n” left out of the energy marks none.
+    expect(r.before.supposed).toEqual([
+      { from: at('08:00'), to: at('09:00') },
+      { from: at('11:30'), to: at('12:00') }
+    ])
+    expect(r.after.runs!.filter((x) => x.id === 'a')).toEqual([{ id: 'a', from: at('08:00'), to: at('09:00'), bg: false, forecast: false }])
+    expect(r.after.supposed).toEqual([{ from: at('11:30'), to: at('12:00') }])
+  })
+
+  it('koszt potwierdzanych liczony jawnie (nie tylko przed = po): rutyna w tle 07:00–07:30 (5/h) – 92,5 na jej końcu; grupa g 10/h + m obok – 70 o 09:00', () => {
+    const r = beforeAfter(sc([own('r', 'rutyny', '07:00', 30, { costs: costs(5) }), LATER]), '12:00')
+    expect(r.taken).toEqual(['r'])
+    expect(r.head(r.before, '07:30')).toBe(92.5)
+    expect(r.head(r.after, '07:30')).toBe(92.5)
+    const g = beforeAfter(sc([own('g', 'inne', '08:00', 60, { costs: costs(10) }), { ...own('m', 'inne', '08:00', 60, { costs: costs(20) }), alongside: 'g' }, LATER]), '12:00')
+    expect(g.head(g.before, '09:00')).toBe(70)
+  })
+
+  it('tylko rysunek: energia dnia (prowadzący, gra, oceny – bez `assumePlan`) bez zmian, w logu nic', () => {
+    const plan = [own('a', 'inne', '07:00', 30, { costs: costs(10) }), own('b', 'inne', '08:30', 60, { costs: costs(10) }), LATER]
+    const s = sc(plan)
+    const { ctx, state } = dayAt(s, '12:00')
+    const events = ctx.events.length
+    const day = computeEnergy(ctx, state, { moduleOn: true })
+    computeEnergy(ctx, state, { moduleOn: true, assumePlan: true })
+    expect(ctx.events).toHaveLength(events)
+    expect(computeEnergy(ctx, state, { moduleOn: true })).toEqual(day)
+    // a not begun – in the day's energy where the forecast of time puts it (from now), never at its plan's place.
+    expect(day.runs!.filter((x) => x.id === 'a').every((x) => x.forecast && x.from >= state.now)).toBe(true)
+  })
+})
+
+/** The energy of the day as it is, without the drawing's assumptions. */
+const countedBy = (ctx: ReturnType<typeof dayAt>['ctx'], state: ReturnType<typeof dayAt>['state']) => computeEnergy(ctx, state, { moduleOn: true })
