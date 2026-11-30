@@ -1,12 +1,12 @@
 /**
- * „Przesuń resztę dnia o…” (N17, D584, D672, T2465–T2475): from the earliest selected block of a day (any kind – a begun or a fixed one only says
- * where the rest starts) the flexible blocks the push apart moves (D367 – `pushable`) shift by ±N minutes, those after fixed blocks too. Later –
- * rigid (D672): every one exactly N later than the axis shows it (the breaks stay), one without an hour of its own gets one there, a fixed block
- * stays and one of the rest may lie on it (said). Earlier: every one N earlier, never before now, 04:00 nor a block that stays before it (as
- * „Przesuń resztę wcześniej”, D373); anchored ones follow their anchor. Fixed, protected, waiting, begun, session, lecture and background blocks
- * stay; the buffers of decompression (N7) follow their block and are never written; a group of parallel blocks goes whole. A shift that pushes
- * work past the maximum or the approved boundary, the plan past the bedtime, blocks past the day's end or onto a fixed block is said (D72: a
- * warning, the change is written).
+ * „Przesuń resztę dnia o…” (N17, D584, D672, D677, D684, T2465–T2475): from the earliest selected block of a day (any kind – a begun or a fixed
+ * one only says where the rest starts) the flexible blocks the push apart moves (D367 – `pushable`) and those without an hour of their own shift
+ * by ±N minutes, those after fixed blocks too – rigid both ways (D672, D677): every one exactly N from where the axis shows it (the breaks stay),
+ * one without an hour of its own gets one there; earlier never before now nor 04:00 (one stands there, the next ones right after it). Fixed,
+ * protected, waiting, begun, session, lecture and background blocks stay and one of the rest may lie on them; the buffers of decompression (N7)
+ * follow their block and are never written; a group of parallel blocks goes whole. A shift that pushes work past the maximum or the approved
+ * boundary, the plan past the bedtime, blocks past the day's end, or a block onto a fixed or a protected one is said (D72, D678, D684: a warning,
+ * the change is written).
  */
 import { describe, expect, it } from 'vitest'
 import { marketDay } from '@shared/calendar/holidays'
@@ -16,7 +16,6 @@ import { computeDay, type DayContext } from '@shared/engine/day'
 import { idxOfLogical } from '@shared/engine/grid'
 import { axisStartOf, fieldsUndoOf, restOf, ruleVerdicts, undoFields, type GroupDay } from '@shared/engine/groupEdit'
 import { restOverText, restOversText, shiftedRestDay } from '@shared/engine/shiftRest'
-import { earlierRest } from '@shared/engine/gaps'
 import { horizonDay } from '@shared/engine/week'
 import { dayFileFrom, PLAN_MAX, type DayFile, type PlanBlock } from '@shared/model/plan'
 import type { SettingsChange } from '@shared/model/settings'
@@ -177,20 +176,18 @@ describe('„Przesuń resztę dnia o…” – wcześniej sztywno (D677): każdy
     expect(c.over).toEqual({ kind: 'fixed', n: 1, atMins: [lm('12:30')] })
   })
 
-  it('−90 od b: b 09:30 na poprzednim (a) – ostrzeżenie „na poprzedni”; c i d o 90 min', () => {
+  it('−90 od b: b 09:30 na poprzednim (a) – dozwolone, bez ostrzeżenia (D684: tylko stały i chroniony); c i d o 90 min', () => {
     const c = shiftedRestDay(today(), fileOf(DATE, plan()), ['b'], -90, DATE)
     expect(startsOf(c.raw)).toEqual({ run: lm('09:00'), a: lm('10:00'), b: lm('09:30'), F: lm('12:30'), c: lm('12:00'), d: lm('13:30') })
     expect(c.moved).toEqual(['b', 'c', 'd'])
-    expect(c.over).toEqual({ kind: 'before', n: 1, atMins: [lm('10:00')] })
-    expect(restOverText(c.over!)).toBe('1 blok nakłada się na poprzedni (10:00)')
+    expect(c.over).toBeNull()
   })
 
-  it('na zaczęty: −60 od a o 09:10 – a na teraz, na trwającym bloku; b tuż za a', () => {
+  it('na zaczęty: −60 od a o 09:10 – a na teraz, na trwającym bloku (bez ostrzeżenia, D684); b tuż za a', () => {
     const p = [flex('run', '09:00', 30), flex('a', '10:00', 60), flex('b', '11:00', 30)]
     const c = shiftedRestDay(dayOf(scenario(p).start('run', '09:00'), '09:10'), fileOf(DATE, p), ['a'], -60, DATE)
     expect(startsOf(c.raw)).toEqual({ run: lm('09:00'), a: lm('09:10'), b: lm('10:10') })
-    expect(c.over).toEqual({ kind: 'begun', n: 1, atMins: [lm('09:00')] })
-    expect(restOverText(c.over!)).toBe('1 blok nakłada się na zaczęty (09:00)')
+    expect(c.over).toBeNull()
   })
 
   it('na chroniony (D678, oba kierunki): „1 blok nakłada się na chroniony (12:00)”', () => {
@@ -213,8 +210,7 @@ describe('„Przesuń resztę dnia o…” – wcześniej sztywno (D677): każdy
     // x 11:15 on F, y 12:45 on the meal – the fixed one is said.
     expect(c.over).toEqual({ kind: 'fixed', n: 1, atMins: [lm('11:00')] })
     expect(restOverText({ kind: 'protected', n: 2, atMins: [lm('12:00'), lm('13:00')] })).toBe('2 bloki nakładają się na chronione (12:00, 13:00)')
-    expect(restOverText({ kind: 'begun', n: 2, atMins: [lm('09:00'), lm('09:30')] })).toBe('2 bloki nakładają się na zaczęte (09:00, 09:30)')
-    expect(restOverText({ kind: 'before', n: 5, atMins: [lm('09:00'), lm('09:30')] })).toBe('5 bloków nakłada się na poprzednie (09:00, 09:30)')
+    expect(restOverText({ kind: 'fixed', n: 5, atMins: [lm('09:00'), lm('09:30')] })).toBe('5 bloków nakłada się na stałe (09:00, 09:30)')
   })
 
   it('nigdy później niż plan: blok, którego miejsce na osi minus N nie jest wcześniej niż jego plan, zostaje (i trzyma kolejne za sobą przy granicy)', () => {
@@ -464,16 +460,6 @@ describe('przegląd r2 (N17)', () => {
     expect(c.moved).toEqual(['r', 't'])
   })
 
-  it('6. wcześniej przez całą resztę: limit rund mówi `onUnsettled` (jak rozsuwanie)', () => {
-    const p = [flex('a', '10:00', 30), flex('b', '11:00', 30), flex('c', '12:00', 30)]
-    const d = future(p)
-    let unsettled = 0
-    earlierRest(d.ctx, d.state, ['a', 'b', 'c'], 30, { maxRounds: 1, onUnsettled: () => unsettled++ })
-    expect(unsettled).toBe(1)
-    earlierRest(d.ctx, d.state, ['a', 'b', 'c'], 30, { onUnsettled: () => unsettled++ })
-    expect(unsettled).toBe(1)
-  })
-
   it('7. nic nie przesunięte (już na 03:59) – plik bez zmian, także blok szablonu nie trafia do pliku', () => {
     const p = [flex('z', '03:59', 30)]
     const s = scenario(p)
@@ -577,7 +563,7 @@ describe('przegląd r4 (N17)', () => {
     expect(unsettled).toBeGreaterThan(0)
   })
 
-  it('3. wcześniej: trwający blok zakotwiczony do przesuwanego – nie jest reszty; zapauzowany idzie za kotwicą – kolejny o N, na nim (ostrzeżenie „na zaczęty”)', () => {
+  it('3. wcześniej: trwający blok zakotwiczony do przesuwanego – nie jest reszty; zapauzowany idzie za kotwicą – kolejny o N, na nim (bez ostrzeżenia, D684)', () => {
     // Running: y anchored to s runs since 09:50 (to 10:20); s 11:00 −90 – not before it.
     const p = [flex('s', '11:00', 60), flex('y', '11:00', 30, { startMin: null, anchor: 's' })]
     const run = dayOf(scenario(p).start('y', '09:50'), '10:00')
@@ -588,9 +574,9 @@ describe('przegląd r4 (N17)', () => {
     const q = [...p, flex('f', '12:30', 30)]
     const paused = dayOf(scenario(q).start('y', '09:00').pause('y', '09:10'), '10:00')
     const e = shiftedRestDay(paused, fileOf(DATE, q), ['s'], -90, DATE)
-    // s at now (10:00, the floor), y after it (11:00–11:20), f exactly 90 earlier (11:00) – on y, which goes with s: said.
+    // s at now (10:00, the floor), y after it (11:00–11:20), f exactly 90 earlier (11:00) – on y, which goes with s: allowed, not said.
     expect(startsOf(e.raw)).toMatchObject({ s: lm('10:00'), f: lm('11:00') })
-    expect(e.over).toEqual({ kind: 'begun', n: 1, atMins: [lm('09:00')] })
+    expect(e.over).toBeNull()
   })
 
   it('4. później: ogon nigdy wcześniej niż przed zmianą (dwa bloki na 03:59 zostają, remis – `onUnsettled`)', () => {
