@@ -101,7 +101,7 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * length; time without a block costs nothing, no one-off cost of a switch or a request's contact, no cut of the sum of costs running together. An
  * older version counts a cost an hour (1 = 3 points an hour) – other energy, other descents and rewards: it gives way to this one as the leader.
  * The minutes before the day's first event of 26 (a day gone by – all of it) and a block begun by a start of an older version count as then.
- * 26 also – R1, the same release (D699, D705, T-r6): a regeneration's end by itself is written by the computer at which you are, and a
+ * 26 also – R1, the same release (D699, D705, T3295): a regeneration's end by itself is written by the computer at which you are, and a
  * regeneration at the computer never chains to the next block at it – an older leader (25) would chain it: it gives way to this one already.
  */
 export const RULES_VERSION = 26

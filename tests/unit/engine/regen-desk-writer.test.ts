@@ -59,6 +59,20 @@ function leaderAt(s: Scenario, t: number, o: { self?: string; gate?: number } = 
 
 const regenEnds = (list: AutoEvent[]) => list.filter((e) => e.autoRule === REGEN_PLAN_RULE)
 
+/** pca writes the end at the zero without pcb's events from `hidden` on (they have not reached it yet). */
+function writerWithout(s: Scenario, t: number, hidden: number): AutoEvent[] {
+  const ctx = s.contextAt(t)
+  const seen = { ...ctx, events: ctx.events.filter((e) => e.c !== 'pcb' || e.t < hidden) }
+  const e = regenEndOf({ ctx: seen, state: computeDay(seen), activity: activityFor(s, t, 'pca'), now: t, self: 'pca' })
+  const out = e ? [e] : []
+  s.write(out, t, 'pca')
+  return out
+}
+
+/** An instant of the test's day. */
+const s0 = (time: string) => new Scenario({ date: DATE, plan: [] }).at(time)
+
+
 /** „Dalej?” on the bar of computer `computer` at `t`. */
 function asks(s: Scenario, t: number, computer = 'pca'): boolean {
   const ctx = s.contextAt(t)
@@ -221,17 +235,7 @@ describe('prowadzący bez wejścia nie wyprzedza komputera, który pisze', () =>
   })
 })
 
-describe('„Przedłuż” z drugiego komputera, który jeszcze nie doszedł (T-r8)', () => {
-  /** pca writes the end at the zero without pcb's events from `hidden` on (they have not reached it yet). */
-  function writerWithout(s: Scenario, t: number, hidden: number): AutoEvent[] {
-    const ctx = s.contextAt(t)
-    const seen = { ...ctx, events: ctx.events.filter((e) => e.c !== 'pcb' || e.t < hidden) }
-    const e = regenEndOf({ ctx: seen, state: computeDay(seen), activity: activityFor(s, t, 'pca'), now: t, self: 'pca' })
-    const out = e ? [e] : []
-    s.write(out, t, 'pca')
-    return out
-  }
-
+describe('„Przedłuż” z drugiego komputera, który jeszcze nie doszedł (T3297)', () => {
   it('„Przedłuż 15” na pcb o 14:29:40, koniec pca o 14:30 bez niego: prowadzący cofa koniec (sprawdzenie, nie Twoje „Cofnij”) – regeneracja biegnie i kończy się sama o 14:45', () => {
     const s = two()
     const z = s.at('14:30')
@@ -258,14 +262,116 @@ describe('„Przedłuż” z drugiego komputera, który jeszcze nie doszedł (T-
     expect(timerNow(s.stateAt(z + 31 * SEC)).fg?.running ?? false).toBe(false)
   })
 
-  it('zwykły koniec (wszystko doszło): prowadzący go nie rusza; po starcie innego bloku też nie', () => {
+  it('zwykły koniec (wszystko doszło): prowadzący go nie rusza', () => {
     const s = two([gra('r', '14:00'), inne('w', '15:00')])
     const z = s.at('14:30')
     expect(writerAt(s, z + SEC, 'pca')).toMatchObject([{ id: endId(s) }])
     expect(leaderAt(s, z + 30 * SEC)).toEqual([])
-    s.write([{ k: 'block.extend', block: 'r', at: z + 40 * SEC, minutes: 15 }], z + 40 * SEC, 'pcb')
     expect(leaderAt(s, z + 50 * SEC)).toEqual([])
     expect(fgAt(s, z + 51 * SEC)).toBeNull()
+  })
+
+  it('„Przedłuż” potwierdzone na pca po końcu z pcb, zanim koniec do pca doszedł (review r1): prowadzący cofa koniec – regeneracja biegnie, sama kończy się o 14:45', () => {
+    // At pcb to 14:26, then at pca: „Przedłuż” clicked there 14:29:57 (its hold only there), confirmed 14:30:03 – pcb (input < 5 min) wrote the end 14:30:01.
+    const s = two()
+    const z = s.at('14:30')
+    gapFrom(s, s.at('13:00'))
+    s.write([{ dom: 'meta', k: 'gap.close', gap: `pca-input-${s.at('13:00')}`, to: s.at('14:26') }], s.at('14:26'), 'pca')
+    gapFrom(s, s.at('14:26'), 'pcb')
+    expect(writerAt(s, z + SEC, 'pca', { hold: new Set(['r']) })).toEqual([])
+    expect(writerAt(s, z + SEC, 'pcb')).toMatchObject([{ id: endId(s), at: z }])
+    // pca's extension: written after the end in the log's order (pca had not got it yet – the timer refuses „Przedłuż” of an ended block).
+    s.write([{ k: 'block.extend', block: 'r', at: z + 3 * SEC, minutes: 15 }], z + 3 * SEC, 'pca')
+    expect(fgAt(s, z + 4 * SEC)).toBeNull()
+    expect(leaderAt(s, z + 30 * SEC)).toMatchObject([{ k: 'undo', target: endId(s), autoRule: 'revalidate' }])
+    expect(fgAt(s, z + 31 * SEC)).toBe('r')
+    expect(asks(s, z + 31 * SEC)).toBe(false)
+    expect(regenEnds(writerAt(s, s.at('14:45') + SEC, 'pca'))).toMatchObject([{ id: endId(s, '14:45'), at: s.at('14:45') }])
+  })
+
+  it('po starcie innego bloku koniec zostaje, choć „Przedłuż” z drugiego komputera przyszło później', () => {
+    const s = two([gra('r', '14:00'), inne('w', '15:00')])
+    const z = s.at('14:30')
+    expect(writerAt(s, z + SEC, 'pca')).toMatchObject([{ id: endId(s) }])
+    s.start('w', '14:31')
+    s.write([{ k: 'block.extend', block: 'r', at: z + 40 * SEC, minutes: 15 }], z + 40 * SEC, 'pcb')
+    expect(leaderAt(s, s.at('14:32'))).toEqual([])
+    expect(fgAt(s, s.at('14:32'))).toBe('w')
+  })
+
+  it('nowe zero po sprawdzeniu w tej samej minucie (korekta startu na pcb o 20 s, 14:29:50): koniec jeszcze raz, z innym id; do tego czasu bez „Dalej?” (review r1)', () => {
+    const s = two()
+    const z = s.at('14:30')
+    s.write([{ k: 'block.fix', block: 'r', at: z - 10 * SEC, start: s.at('14:00') + 20 * SEC, end: null }], z - 10 * SEC, 'pcb')
+    expect(writerWithout(s, z + SEC, z - 30 * SEC)).toMatchObject([{ id: endId(s), at: z }])
+    expect(leaderAt(s, z + 10 * SEC)).toMatchObject([{ k: 'undo', target: endId(s), autoRule: 'revalidate' }])
+    // The zero with the corrected seconds (14:30:20), the minute of the planned end the same (14:30): the id the check took back is not reused.
+    expect(asks(s, z + 15 * SEC)).toBe(false)
+    const out = writerAt(s, z + 21 * SEC, 'pca')
+    expect(out).toMatchObject([{ k: 'block.end', block: 'r', at: z + 20 * SEC, autoRule: REGEN_PLAN_RULE }])
+    expect(out[0]!.id).not.toBe(endId(s))
+    expect(fgAt(s, z + 22 * SEC)).toBeNull()
+  })
+})
+
+describe('wejście po wybudzeniu i po starcie aplikacji (review r1, T3290)', () => {
+  /** A regeneration begun on pcb at 13:30 (30 min, zero 14:00); pca observed from 07:00 as each case says. */
+  function film(): Scenario {
+    const s = new Scenario({ date: DATE, plan: [gra('r', '13:30')] }).observe('07:00', null)
+    const t = s.at('13:30')
+    s.write([{ k: 'block.start', block: 'r', at: t, bg: false, planned: { categoryId: 'regeneracja', variantId: 'gra', durationMin: 30, fixed: false, costs: null, bgCostPct: null }, confirmUntil: null, how: 'click' }], t, 'pcb')
+    return s
+  }
+  const sleep = (s: Scenario, from: number, to: number) => {
+    s.write([{ dom: 'meta', k: 'observe.to', at: from, why: 'suspend' }], from, 'pca')
+    s.write([{ dom: 'meta', k: 'observe.from', at: to, why: 'resume' }], to, 'pca')
+  }
+
+  it('luka otwarta przed uśpieniem (od 12:00), wybudzony 13:00 bez dotyku, film na TV: o 14:00 nikogo – nic się nie kończy, „Dalej?”', () => {
+    const s = film()
+    gapFrom(s, s.at('12:00'))
+    sleep(s, s.at('12:30'), s.at('13:00'))
+    expect(writerAt(s, s.at('14:00') + SEC)).toEqual([])
+    expect(asks(s, s.at('14:00') + 2 * SEC)).toBe(true)
+  })
+
+  it('aktywny do uśpienia 12:30, wybudzony 13:00 bez dotyku (luka od 12:29:30 zapisana po wybudzeniu): nikogo – nic się nie kończy', () => {
+    const s = film()
+    sleep(s, s.at('12:30'), s.at('13:00'))
+    s.write([{ dom: 'meta', k: 'gap.open', gap: 'pca-input-w', kind: 'input', from: s.at('12:29') + 30 * SEC, lastOutside: null }], s.at('13:00') + 5 * SEC, 'pca')
+    expect(writerAt(s, s.at('14:00') + SEC)).toEqual([])
+  })
+
+  it('wybudzony 13:00 i wejście 13:59 (zamknięta luka): koniec o 14:00', () => {
+    const s = film()
+    gapFrom(s, s.at('12:00'))
+    sleep(s, s.at('12:30'), s.at('13:00'))
+    s.write([{ dom: 'meta', k: 'gap.close', gap: `pca-input-${s.at('12:00')}`, to: s.at('13:59') }], s.at('13:59'), 'pca')
+    expect(writerAt(s, s.at('14:00') + SEC)).toMatchObject([{ block: 'r', at: s.at('14:00') }])
+  })
+
+  it('aplikacja uruchomiona 13:58:30 (mniej niż 2 min przed zerem, bez luki – nie wiadomo): nic się nie kończy; uruchomiona 13:57 bez luki – wejście było, koniec', () => {
+    for (const [start, ends] of [[s0('13:58') + 30 * SEC, false], [s0('13:57'), true]] as const) {
+      const s = film()
+      s.write([{ dom: 'meta', k: 'observe.to', at: s.at('13:56'), why: 'quit' }], s.at('13:56'), 'pca')
+      s.write([{ dom: 'meta', k: 'observe.from', at: start, why: 'start' }], start, 'pca')
+      expect([start, writerAt(s, s.at('14:00') + SEC).length]).toEqual([start, ends ? 1 : 0])
+    }
+  })
+
+  it('luka przecięta o 04:00 (część z dnia przed nie jest czytana): jej początek 04:00 to nie wejście', () => {
+    const s = new Scenario({ date: DATE, plan: [gra('r', '04:00', 5)] }).alive('04:00')
+    s.write([{ k: 'block.start', block: 'r', at: s.at('04:00'), bg: false, planned: { categoryId: 'regeneracja', variantId: 'gra', durationMin: 5, fixed: false, costs: null, bgCostPct: null }, confirmUntil: null, how: 'click' }], s.at('04:00'), 'pcb')
+    gapFrom(s, s.at('04:00'))
+    expect(writerAt(s, s.at('04:05') + SEC)).toEqual([])
+  })
+
+  it('świeży start bez wejścia: luka od chwili startu (13:56) nie jest wejściem', () => {
+    const s = film()
+    s.write([{ dom: 'meta', k: 'observe.to', at: s.at('13:49'), why: 'quit' }], s.at('13:49'), 'pca')
+    s.write([{ dom: 'meta', k: 'observe.from', at: s.at('13:56'), why: 'start' }], s.at('13:56'), 'pca')
+    gapFrom(s, s.at('13:56') + SEC)
+    expect(writerAt(s, s.at('14:00') + SEC)).toEqual([])
   })
 })
 

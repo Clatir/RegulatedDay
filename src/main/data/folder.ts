@@ -21,7 +21,7 @@ import { readLogText } from '@shared/data/logText'
 import { dayBlocks, dayRaw, isRaw as isPlainRecord } from '@shared/data/dayEdits'
 import { REMOVED_KINDS, REMOVED_MS, removalMarks, removedWith, restoredDay, type DayRemoval } from '@shared/data/removed'
 import { activityOf, type Activity } from '@shared/engine/activity'
-import { answerEvents, autoActions, closedSince, fixedStartPausesClosed, nextCheckAt, nextDeadline, questionsOf, regenDeadline, regenEndOf, runFromOf, shutdownActions, type AutoEvent, type Question } from '@shared/engine/auto'
+import { answerEvents, autoActions, closedSince, fixedStartPausesClosed, nextCheckAt, nextDeadline, questionsOf, regenDeadline, regenEndOf, regenZerosOf, REGEN_PLAN_RULE, REGEN_WRITE_MS, runFromOf, shutdownActions, type AutoEvent, type Question } from '@shared/engine/auto'
 import { simEvents } from '@shared/engine/sim'
 import { groupLogDrafts, groupLogUndo, type GroupSkip } from '@shared/engine/groupEdit'
 import { confirmPastDrafts } from '@shared/engine/confirmPast'
@@ -204,6 +204,9 @@ type BarDayWith = BarDay & { activity: Activity }
  * A block of the day runs now (started, not ended, not paused – „Cofnij” counted): one running through 04:00 keeps its
  * day (spec „Timer”); a block left paused is no reason to stay on the day before.
  */
+/** R1: how near the zero of a regeneration's estimate (`regenZerosOf`) a computer counts the day to write its end (either way, review r1). */
+const REGEN_NEAR_MS = 60_000
+
 function hasRunning(day: string, events: readonly AnyEvent[]): boolean {
   return runningFacts(day, events).length > 0
 }
@@ -2433,7 +2436,9 @@ export class DataFolder {
     let written = 0
     // A „Przedłuż” waiting on this computer's bar (`hold`, from the pass's start): no chain at the computer ends its block meanwhile (T2861).
     // `self` – the leader writes a regeneration's end itself when you are at it (R1, `regenEndOf`).
-    for (const e of autoActions({ ctx, state, activity, now, gate: Math.min(gate, now), hold, self: this.o.computer })) {
+    for (const e of autoActions({ ctx, state, activity, now, gate: Math.min(gate, now), hold, self: this.regenWriter })) {
+      // A regeneration's end only live (T3291): a pass that took longer writes none – the next judges the block.
+      if (!this.regenLive(e)) continue
       this.append({ ...e, day, dom: 'timer' })
       written++
     }
@@ -2441,33 +2446,57 @@ export class DataFolder {
   }
 
   /**
-   * R1 (D699, D705, T-r3): the end of a regeneration at the computer this computer writes as the one at which you are (`regenEndOf` – its own
+   * This computer as the one that writes a regeneration's end itself when you are at it (R1, T3292) – null while it would not: the day's logs
+   * with another computer's clock far ahead (`dayAhead`) or the folder not there. Its bar and questions judge „Dalej?” by the same (`self`).
+   */
+  get regenWriter(): string | null {
+    return this.dayAhead || this.rootGone ? null : this.o.computer
+  }
+
+  /** A regeneration's end is written only live (T3291, review r1): by the clock now, not the pass's start – later than `REGEN_WRITE_MS` after its zero, none. */
+  private regenLive(e: AutoEvent): boolean {
+    return !(e.k === 'block.end' && e.autoRule === REGEN_PLAN_RULE && this.clock.now() - e.at > REGEN_WRITE_MS)
+  }
+
+  /**
+   * R1 (D699, D705, T3292): the end of a regeneration at the computer this computer writes as the one at which you are (`regenEndOf` – its own
    * input in the 5 min before the zero, its pass at most `REGEN_WRITE_MS` after it) on a day the leader's pass did not judge now (`led`: this
    * computer leads and wrote its automatic actions – `autoTasks` writes it there): another computer's, or this one unsettled – like a click, it
    * needs no gate nor settling. Today (`today` – the pass's read of it, never listed again), and yesterday while a block of it runs through
-   * 04:00 – only a day with a block running. `nextAt` – the zero still to come (`regenDeadline`): the exact timer of a computer that does not
-   * lead.
+   * 04:00. The day is counted only near the zero of a regeneration running in front (`regenZerosOf` – the facts alone, review r1); `nextAt` –
+   * the zero still to come (`regenDeadline`, else that estimate): the exact timer of a computer that does not lead.
    */
   private async regenTasks(now: number, today: { day: string; read: DayRead }, led: ReadonlySet<string>, hold: ReadonlySet<string>, stale: () => boolean, problems: string[]): Promise<{ written: number; nextAt: number | null }> {
     let written = 0
     let nextAt: number | null = null
+    const soon = (at: number) => {
+      if (at > now) nextAt = nextAt == null ? at : Math.min(nextAt, at)
+    }
     for (const day of [addDays(today.day, -1), today.day]) {
       if (led.has(day)) continue
       try {
         const read = day === today.day ? today.read : await this.log.readDay(day)
-        if (read.ahead || !hasRunning(day, read.events)) continue
+        if (read.ahead || !read.events.some((e) => e.k === 'block.start')) continue
+        const grid = gridOf(day)
+        const zeros = regenZerosOf(foldFacts(grid, read.events), grid, daySnapshotOf(read.events), now)
+        // Far from every zero (a minute's slack each way): no day counted now – the exact timer at the nearest.
+        if (!zeros.some((z) => z == null || (now >= z - REGEN_NEAR_MS && now <= z + REGEN_WRITE_MS + REGEN_NEAR_MS))) {
+          for (const z of zeros) if (z != null) soon(z)
+          continue
+        }
         const ctx = await this.dayContext(day, read, now)
         const state = computeDay(ctx)
         const activity = await this.activityFor(day, read, now)
         // A step of „Zastosuj szablon” went on meanwhile (`planWrite`): the next pass (T1923).
         if (stale()) continue
-        const e = regenEndOf({ ctx, state, activity, now, self: this.o.computer, hold })
-        if (e) {
+        // Judged by the clock now (T3291): a slow pass past the zero's window writes nothing.
+        const e = regenEndOf({ ctx, state, activity, now: this.clock.now(), self: this.regenWriter, hold })
+        if (e && this.regenLive(e)) {
           this.append({ ...e, day, dom: 'timer' })
           written++
         }
         const at = regenDeadline(state, ctx.events, now)
-        if (at != null) nextAt = nextAt == null ? at : Math.min(nextAt, at)
+        if (at != null) soon(at)
       } catch (e) {
         problems.push(`koniec regeneracji: ${String(e)}`)
       }
@@ -2750,7 +2779,7 @@ export class DataFolder {
   async questions(day: string, at = this.clock.now()): Promise<Question[]> {
     const read = await this.log.readDay(day)
     const { ctx, state, activity } = await this.barDay(day, read, at, true)
-    return questionsOf({ ctx, state, activity, now: at, self: this.o.computer })
+    return questionsOf({ ctx, state, activity, now: at, self: this.regenWriter })
   }
 
   /**
@@ -2764,7 +2793,7 @@ export class DataFolder {
       const now = this.clock.now()
       const read = await this.log.readDay(day)
       const { ctx, state, activity, laid } = await this.barDay(day, read, now, true)
-      const q = questionsOf({ ctx, state, activity, now, self: this.o.computer }).find((x) => x.id === id)
+      const q = questionsOf({ ctx, state, activity, now, self: this.regenWriter }).find((x) => x.id === id)
       if (!q) return { ok: false, why: 'to pytanie już nie czeka', confirm: null }
       const drafts = answerEvents(state, q, answer, now, value, ctx.plan)
       if (drafts) {

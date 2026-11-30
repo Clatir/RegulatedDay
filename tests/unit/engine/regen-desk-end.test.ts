@@ -94,7 +94,7 @@ describe('regeneracja przy komputerze kończy się sama o planowanym końcu (D66
     expect(leader(s, '14:40')).toEqual([])
   })
 
-  it('bez „Dalej?” na komputerze, który pisze koniec; bramka go nie wstrzymuje – komputer ocenia swoje wejście (R1, T-r3)', () => {
+  it('bez „Dalej?” na komputerze, który pisze koniec; bramka go nie wstrzymuje – komputer ocenia swoje wejście (R1, T3292)', () => {
     const s = day()
     expect(asksNext(s, '14:30')).toBe(false)
     expect(regenEnds(leader(s, '14:30', { gate: '14:27' }))).toMatchObject([{ block: 'r', at: s.at('14:30') }])
@@ -221,7 +221,7 @@ describe('regeneracja przy komputerze kończy się sama o planowanym końcu (D66
     expect(regenEnds(leader(s, '14:45'))).toMatchObject([{ block: 'r', at: s.at('14:45') }])
   })
 
-  it('tylko na żywo (R1, T-r2 – zastępuje okno 15 min z T3249): przebieg prowadzącego do 60 s po zerze – koniec o zerze; 61 s – nic, „Dalej?”', () => {
+  it('tylko na żywo (R1, T3291 – zastępuje okno 15 min z T3249): przebieg prowadzącego do 60 s po zerze – koniec o zerze; 61 s – nic, „Dalej?”', () => {
     expect(REGEN_WRITE_MS).toBe(60_000)
     const late = day()
     expect(regenEnds(leaderAt(late, late.at('14:30') + REGEN_WRITE_MS))).toMatchObject([{ block: 'r', at: late.at('14:30'), done: true }])

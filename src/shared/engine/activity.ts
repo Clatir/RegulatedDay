@@ -24,6 +24,10 @@ export interface ComputerActivity {
   noUse: Interval[]
   /** The last input outside the app before each gap in input (the session's end at the last input, D210). */
   lastOutside: Array<{ at: number; gapFrom: number }>
+  /** The beginnings of its stretches of observation (`observe.from`, in order) with why – a fresh start of the app (`start`) writes no gap for 2 min (T3290). */
+  starts: Array<{ at: number; why: string }>
+  /** Its gaps in input as written (in order): from the last input to the next one (`to` null – not closed yet; never cut at a stretch's end). */
+  inputGaps: Array<{ from: number; to: number | null }>
 }
 
 export interface Activity {
@@ -105,9 +109,11 @@ export function activityOf(events: readonly AnyEvent[], from: number, now: numbe
     const observed: Interval[] = []
     let open: { from: number; last: number } | null = null
     const gaps = new Map<string, { kind: 'input' | 'use'; from: number; to: number | null; lastOutside: number | null }>()
+    const starts: Array<{ at: number; why: string }> = []
     for (const e of list) {
       if (!isKnown(e)) continue
       if (e.k === 'observe.from') {
+        starts.push({ at: e.at, why: e.why })
         if (open) observed.push({ from: open.from, to: open.last })
         open = { from: e.at, last: e.at }
       } else if (e.k === 'observe.alive') {
@@ -134,7 +140,9 @@ export function activityOf(events: readonly AnyEvent[], from: number, now: numbe
       observed: obs,
       noInput: merge([...gapList('input'), ...unobserved]),
       noUse: merge([...gapList('use'), ...unobserved]),
-      lastOutside: [...gaps.values()].filter((g) => g.kind === 'input' && g.lastOutside != null).map((g) => ({ at: g.lastOutside!, gapFrom: g.from }))
+      lastOutside: [...gaps.values()].filter((g) => g.kind === 'input' && g.lastOutside != null).map((g) => ({ at: g.lastOutside!, gapFrom: g.from })),
+      starts,
+      inputGaps: [...gaps.values()].filter((g) => g.kind === 'input').map((g) => ({ from: g.from, to: g.to }))
     })
   }
   const all = (pick: (c: ComputerActivity) => Interval[]): Interval[] => {

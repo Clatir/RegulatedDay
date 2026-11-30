@@ -6,13 +6,13 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { marketDay } from '@shared/calendar/holidays'
 import { paths } from '@shared/data/paths'
 import { RULES_VERSION } from '@shared/model/events'
 import { placeLogical } from '@shared/time/day'
 import { DataFolder } from '../../src/main/data/folder'
-import { nodeFs } from '../../src/main/data/fsio'
+import { nodeFs, type DataFs } from '../../src/main/data/fsio'
 import { WidgetEngine } from '../../src/main/widget'
 
 const DAY = '2026-10-21'
@@ -26,7 +26,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 /** The bar of computer „pca” over the data folder, with a wall clock the test sets (the monotonic one goes with it). */
-async function make(o: { from?: number } = {}) {
+async function make(o: { from?: number; fs?: (clock: { now: number }) => DataFs } = {}) {
   const clock = {
     wall: o.from ?? placeLogical(DAY, 10 * 60),
     mono: 0,
@@ -38,7 +38,7 @@ async function make(o: { from?: number } = {}) {
       this.wall = v
     }
   }
-  const folder = await DataFolder.open({ fs: nodeFs, dataDir, stateDir: join(root, 'state'), computer: 'pca', computerName: 'PC A', appVersion: '0.4.0', clock: { wall: () => clock.now, mono: () => clock.mono }, holidays: marketDay, oneDriveRunning: () => true })
+  const folder = await DataFolder.open({ fs: o.fs ? o.fs(clock) : nodeFs, dataDir, stateDir: join(root, 'state'), computer: 'pca', computerName: 'PC A', appVersion: '0.4.0', clock: { wall: () => clock.now, mono: () => clock.mono }, holidays: marketDay, oneDriveRunning: () => true })
   const w = new WidgetEngine({
     folder: () => folder,
     timer: async (c) => {
@@ -167,5 +167,76 @@ describe('„Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji 
     expect(r.leader.iLead).toBe(false)
     expect((await folder.timer(DAY)).fg).toBeNull()
     expect((await folder.readDay(DAY)).events.filter((e) => e.k === 'block.end' && (e as { autoRule?: string }).autoRule === 'regenPlan').map((e) => e.c)).toEqual(['pca'])
+  })
+
+  /** pcb leads (newer rules, present at `t`) – pca, where you are, does not. */
+  const pcbLeads = (t: number) => {
+    mkdirSync(join(dataDir, '.presence'), { recursive: true })
+    writeFileSync(join(dataDir, '.presence', 'pcb.json'), JSON.stringify({ format: 1, computer: 'pcb', name: 'PC B', appVersion: '9.0.0', rulesVersion: RULES_VERSION + 1, versions: [], lastPresence: t, lastUse: t, state: 'used', seenLeader: 'pcb', settled: true, lastEvents: {}, writtenAt: t }))
+  }
+
+  it('przebieg, który trwał ponad minutę po zerze (zegar w trakcie 14:31:11), nie pisze końca – liczy się zegar w chwili zapisu (review r1, T3291)', async () => {
+    regenDay()
+    let slow = false
+    const { folder, at, clock } = await make({
+      from: placeLogical(DAY, 14 * 60),
+      fs: (c) => ({
+        ...nodeFs,
+        list: async (abs) => {
+          if (slow && abs.replace(/\\/g, '/').endsWith(paths.logDir(DAY))) {
+            slow = false
+            c.now += 70_000
+          }
+          return nodeFs.list(abs)
+        }
+      })
+    })
+    await folder.timerClick({ a: 'start', block: 'r' })
+    at(14 * 60 + 30)
+    clock.now += 1_000
+    slow = true
+    await folder.check()
+    expect((await folder.readDay(DAY)).events.some((e) => e.k === 'block.end')).toBe(false)
+    expect((await folder.timer(DAY)).fg?.info.id).toBe('r')
+  })
+
+  it('komputer, który nie prowadzi, z biegnącym blokiem pracy: nie liczy dnia (tylko fakty) – review r1', async () => {
+    regenDay()
+    pcbLeads(placeLogical(DAY, 15 * 60))
+    const { folder, at, clock } = await make({ from: placeLogical(DAY, 15 * 60) })
+    await folder.timerClick({ a: 'start', block: 'w' })
+    at(15 * 60 + 10)
+    pcbLeads(clock.now)
+    const days = vi.spyOn(folder as unknown as { dayContext: (...a: unknown[]) => unknown }, 'dayContext')
+    const r = await folder.check()
+    expect(r.leader.iLead).toBe(false)
+    expect(days).not.toHaveBeenCalled()
+  })
+
+  it('komputer, który nie prowadzi, z regeneracją daleko od zera: nie liczy dnia, a termin to zero (z faktów)', async () => {
+    regenDay()
+    pcbLeads(placeLogical(DAY, 14 * 60))
+    const { folder, at, clock } = await make({ from: placeLogical(DAY, 14 * 60) })
+    await folder.timerClick({ a: 'start', block: 'r' })
+    at(14 * 60 + 10)
+    pcbLeads(clock.now)
+    const days = vi.spyOn(folder as unknown as { dayContext: (...a: unknown[]) => unknown }, 'dayContext')
+    const r = await folder.check()
+    expect(r.nextAt).toBe(placeLogical(DAY, 14 * 60 + 30))
+    expect(days).not.toHaveBeenCalled()
+  })
+
+  it('pasek przy zegarze innego komputera daleko z przodu (komputer nie pisze końca): „Dalej?” od zera, bez ukrywania (review r1)', async () => {
+    regenDay()
+    const { w, folder, at, clock } = await make({ from: placeLogical(DAY, 14 * 60) })
+    await folder.timerClick({ a: 'start', block: 'r' })
+    at(14 * 60 + 30)
+    clock.now += 5_000
+    ;(folder as unknown as { dayAhead: boolean }).dayAhead = true
+    await w.refresh()
+    expect(w.current().question?.text ?? null).toBe('Dalej?')
+    ;(folder as unknown as { dayAhead: boolean }).dayAhead = false
+    await w.refresh()
+    expect(w.current().question?.text ?? null).toBeNull()
   })
 })

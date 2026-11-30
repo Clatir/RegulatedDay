@@ -1154,12 +1154,13 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   „Skończyłem” go kończy”).
 - Pytania i ostrzeżenia dotyczą tylko bloku na pierwszym planie; bloki stałe w tle mają tylko swoje przyciski.
 - Na koniec elastycznego bloku widget pyta „Dalej?”; przy ostatnim zaplanowanym bloku pracy (poza blokiem liczonym jak projekt, D195, D209, który ma zwykłe odpowiedzi) pytanie ma odpowiedzi „Dalej” i „Koniec pracy”. Bez reakcji blok trwa wstępnie jako nadgodzina (Model dnia). Aplikacja nigdy sama nie przechodzi do następnego bloku planu.
-- **Regeneracja przy komputerze (D667, D686, D687, D692, D699, D705; 1.40.0 – nowy mechanizm po D693):** Elastyczna regeneracja na pierwszym
+- **Regeneracja przy komputerze (D667, D686, D687, D692, D699, D705; nowy mechanizm po D693):** Elastyczna regeneracja na pierwszym
   planie z miejscem „przy komputerze” (wariantu, inaczej kategorii – np. „Gra, film”; nie „pasywnie przy komputerze” ani bufor dekompresji)
   kończy się sama o planowanym końcu (z „Przedłuż” i pauzami; w chwili, gdy odliczanie paska dochodzi do 0:00, z sekundami kliknięcia startu)
   jako zrobiona – bez pytania „Dalej?” i nie biegnie dalej. Koniec zapisuje komputer, przy którym jesteś (D699): ten, na którym w 5 min przed
-  zerem był ruch myszy albo klawiatury (D705; liczy się jego własne wejście, nie innego komputera), i tylko „na żywo” – w chwili zera, najpóźniej
-  minutę po nim, prowadzący czy nie, bez czekania na inne komputery. Jego pasek nie pyta wtedy „Dalej?”; drugi komputer tylko pokazuje: bez
+  zerem był ruch myszy albo klawiatury (D705; liczy się jego własne wejście, nie innego komputera, i tylko pewne: przez pierwsze 2 min po
+  uruchomieniu aplikacji albo wybudzeniu bez śladu wejścia go nie ma, a przerwa w wejściu sprzed uśpienia trwa po wybudzeniu), i tylko „na żywo”
+  – w chwili zera, najpóźniej minutę po nim według zegara w chwili zapisu, prowadzący czy nie, bez czekania na inne komputery. Jego pasek nie pyta wtedy „Dalej?”; drugi komputer tylko pokazuje: bez
   wejścia pyta „Dalej?” od zera, dopóki koniec do niego nie dojdzie. Gdy w chwili zera komputer spał (także przez samo zero), aplikacja była
   zamknięta albo stała, albo nikogo przy nim nie było (np. film bez dotykania myszy) – nic nie kończy się samo ani wstecz: „Dalej?” jak przed
   1.39.0, z progiem bezczynności i drugim pytaniem jak dla każdego bloku przy komputerze (prowadzący czeka z nimi minutę po zerze na koniec
@@ -1169,8 +1170,9 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   wznowienie regeneracji, której planowany koniec już minął (pauza tuż przed zerem i „Wznów” później), i „Przedłuż” kliknięte, gdy nowe zero
   już minęło, zostawiają ją z „Dalej?” (D686, D692); wznowienie z czasem w zapasie i „Przedłuż” z zerem w przyszłości kończą ją samą o nowym
   zerze (D687). Koniec zapisany bez „Przedłuż”, pauzy albo prośby, które drugi komputer zapisał wcześniej, a które do piszącego jeszcze nie
-  doszły, prowadzący cofa (sprawdzenie, nie Twoje „Cofnij”): regeneracja biegnie dalej, jak mówią te zdarzenia, i może skończyć się sama
-  o nowym zerze. Po samoczynnym końcu blok przy komputerze nigdy nie zaczyna się sam (D705) – „jednym ciągiem przy komputerze” (D570)
+  doszły – albo taki, po którym drugi komputer, jeszcze go nie znając, zapisał „Przedłuż”, pauzę albo prośbę (np. „Przedłuż” potwierdzone tam
+  chwilę po zerze) – prowadzący cofa (sprawdzenie, nie Twoje „Cofnij”): regeneracja biegnie dalej, jak mówią te zdarzenia, i może skończyć się
+  sama o nowym zerze, także w tej samej minucie. Po samoczynnym końcu blok przy komputerze nigdy nie zaczyna się sam (D705) – „jednym ciągiem przy komputerze” (D570)
   regeneracji nie dotyczy; blok poza komputerem zaczyna się sam, gdy odejdziesz (jak dotąd, D475); blok stały, który na nią czekał, zaczyna
   się jak dotąd w chwili jej końca. Lista „zrobione automatycznie” ma wiersz „Skończono: <nazwa>” z „Cofnij”: blok biegnie dalej i do swojego końca
   już sam się nie kończy – pyta „Dalej?” jak przed 1.39.0, także po „Przedłuż”, korekcie startu i pauzach (D686, D692). Po starcie innego

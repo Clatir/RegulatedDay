@@ -95,25 +95,29 @@ paths:
   `planned.durationMin` z prognozy, `planned.decompress`; id z końca źródła – „Cofnij” nie wraca); koniec po długości (`decompress`, `fin`) –
   bez `firstUse`, nieobecności i pytań („Dalej?” go nie ma – miejsce „away”); „Dalej” na źródle startuje go (`nextBlock`, długość z prognozy),
   „Dalej” na nim kończy wcześniej. Pasek: `soundOk` false (bez dźwięku 5 i 0), bez linii kotwicy „Zacznij · Zaparkuj”, `autoText`.
-- Regeneracja przy komputerze (D667, D686, D687, D692, D699, D705, T3200–T3204, T3209–T3210, T3246–T3247, R1 – T-r1…T-r7): `regenAtDesk`
+- Regeneracja przy komputerze (D667, D686, D687, D692, D699, D705, T3200–T3204, T3209–T3210, T3246–T3247, R1 – T3290–T3297): `regenAtDesk`
   (`timer.ts`: regeneracja elastyczna, nie bufor, miejsce `computer` – nie `passive`) z przodu może skończyć się sama w zerze `regenZero` – `endsAtOf`
   (z sekundami, T3209), gdy zero jest później niż chwila ZAPISU (`max(at, t)`) każdego zdarzenia o bloku (`regenLog`: zdarzenia bloku poza końcami,
   `request.start`/`end` prośby, która go przerwała albo podzieliła, `question.answer` pytań o blok, `undo` jego zdarzeń i końców – nie
-  `autoRule: 'revalidate'`) i żaden jego samoczynny koniec (`regenPlan` dowolnej minuty – `regenEndIdsOf`; `deskChain` sprzed R1) nie był cofnięty.
-  Koniec (`REGEN_PLAN_RULE` `regenPlan`, `done: true`, `fin`, id z bloku i minuty `plannedEnd` – `regenEndId`) pisze KOMPUTER, PRZY KTÓRYM JESTEŚ:
-  `regenEndOf(inp)` z `inp.self` – `presentAt(activity, self, zero, now)` (własny log: obserwacja przez chwilę zera, brak luki wejścia przez całe
-  `REGEN_PRESENT_MIN` = 5 min przed nim; wejście innego komputera się nie liczy), przebieg najwyżej `REGEN_WRITE_MS` = 60 s po zerze, nie przy
-  `hold`, bez bramki. Prowadzący – w `autoActions` (`AutoInput.self`, `folder.ts` `autoTasks`), inny komputer albo nieustalony – `folder.ts`
-  `regenTasks` (dni bez przebiegu prowadzącego, termin `regenDeadline` → dokładny timer). Reguły prowadzącego bez odpowiedzi (próg bezczynności, dwa
-  pytania) dla takiej regeneracji czekają do `due(zero + REGEN_WRITE_MS)` (bramka – koniec z innego komputera już doszedł); `nextDeadline` ma ten
-  termin. „Dalej?”: `nextQuestions(…, who)` – bez pytania tylko na komputerze, który sam pisze (`presentAt`, do 60 s po zerze); `questionsOf` bierze
-  `inp.self` (pasek – `engineView` `computer`, `folder.ts` `questions`/`answer`), bez `self` pyta zawsze. `deskChainOf` – nigdy dla `regenAtDesk`
-  (D705: po regeneracji nic przy komputerze samo się nie zaczyna; poza komputerem – `awayStarts`, D475). Regeneracja nie zaczyna się jeszcze raz
-  (`restart` tylko dla `waits`). „Cofnij” – `regenPlanUndoable` (odmowa `REGEN_PLAN_GONE` po przebiegu innego bloku z przodu, prośbie, „Odcinam się”
-  od końca); `autoText` „Skończono: <nazwa>”; linia paska – spóźnienie od `t` zdarzenia (`widget.ts` `regenPlanView`). `RULES_VERSION` 26 (z K1).
-  Koniec zapisany bez zdarzenia bloku (albo prośby) innego komputera wcześniejszego w kolejności logu – `regenEndEarly` (fakty sprzed końca:
-  blok nie biegł albo zero później) – prowadzący cofa `revalidate` (nie `takenBack`), póki `regenPlanUndoable` (T-r8).
-  Przełącznik `REGEN_AUTO_END` i `REGEN_LIVE_MS` (1.39.0, T3249–T3250) usunięte. Testy: `regen-desk-end`, `regen-desk-writer`, `tests/fs/regen-line`.
+  `autoRule: 'revalidate'`) i żaden jego samoczynny koniec (`regenPlan` – `regenEndIdsOf`, każde id każdej minuty; `deskChain` sprzed R1) nie był
+  cofnięty. Jedna reguła „koniec czeka” `regenPending` (biegnie z przodu, nie grupa przejmująca przód, `regenZero`, wolne id) – dla piszącego, jego
+  paska i prowadzącego. Id (`regenEndId`): pierwsze z `autoEndIds` minuty `plannedEnd` nie cofnięte (po `revalidate` – następne, najwyżej 4 razy).
+  Koniec (`REGEN_PLAN_RULE` `regenPlan`, `done: true`, `fin`) pisze KOMPUTER, PRZY KTÓRYM JESTEŚ: `regenEndOf(inp)` z `inp.self` –
+  `presentAt(activity, self, zero, now)` (własny log, `ComputerActivity.starts`/`inputGaps`: obserwacja w chwili zera i dowód wejścia w 5 min przed
+  nim – zamknięta luka w tym czasie, luka przez zero zaczęta w nim (nie od świeżego startu), albo brak luki przy odcinku starszym niż 2 min 10 s;
+  otwarta luka trwa przez uśpienie do następnego `start`; wejście innego komputera się nie liczy), przebieg najwyżej `REGEN_WRITE_MS` = 60 s po zerze
+  (`folder.ts` `regenLive` – zegar w chwili zapisu), nie przy `hold`, bez bramki. Prowadzący – w `autoActions` (`AutoInput.self`, `autoTasks`), inny
+  komputer albo nieustalony – `folder.ts` `regenTasks` (najpierw tanio `regenZerosOf` z faktów – dzień liczony tylko ±1 min od zera; termin
+  `regenDeadline` → dokładny timer). `self` = `DataFolder.regenWriter` (null przy `dayAhead` / bez folderu). Reguły prowadzącego bez odpowiedzi czekają
+  do `due(zero + REGEN_WRITE_MS)`, póki `regenPending`; `nextDeadline` ma ten termin. „Dalej?”: `nextQuestions(…, who)` – bez pytania tylko na
+  komputerze, który sam pisze; `questionsOf` bierze `inp.self` (pasek – `engineView` `writer`, `folder.ts` `questions`/`answer`), bez `self` pyta
+  zawsze. `deskChainOf` – nigdy dla `regenAtDesk` (D705; poza komputerem – `awayStarts`, D475). Sprawdzenie prowadzącego (`regenEndEarly`, T3297,
+  pamięć po id końca i zdarzeniach bloku/próśb): koniec bez zdarzenia innego komputera sprzed niego w kolejności logu (fakty sprzed końca: blok nie
+  biegł albo zero później) albo z `RUNNING_ONLY` (extend, shorten, pause, fg, confirm; prośba przerywająca) innego komputera po nim – `revalidate`
+  (nie `takenBack`), póki `regenPlanUndoable`. Regeneracja nie zaczyna się jeszcze raz (`restart` tylko dla `waits`). „Cofnij” – `regenPlanUndoable`
+  (odmowa `REGEN_PLAN_GONE` po przebiegu innego bloku z przodu, prośbie, „Odcinam się” od końca); `autoText` „Skończono: <nazwa>”; linia paska –
+  spóźnienie od `t` zdarzenia (`widget.ts` `regenPlanView`). `RULES_VERSION` 26 (z K1, T3295). Przełącznik `REGEN_AUTO_END` i `REGEN_LIVE_MS`
+  usunięte (T3296). Testy: `regen-desk-end`, `regen-desk-writer`, `tests/fs/regen-line`.
 - Grupa równoległa (D476, D493, D494, D499, T1190–T1199): `block.start.group` (`BlockFact.group`) – start grupy
   `groupStarts` (`groupOf` z `parallel.ts`, 1.23-A), z przodu `groupFront` (to samo w `energy.ts`), `front` (pasek „+K w
   tle”), `groupStart`/`groupPlan` w `auto.ts`; blok spoza grupy (także stały sam, „Odcinam się”) pauzuje całą grupę, „Dalej” w
