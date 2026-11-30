@@ -349,7 +349,7 @@ describe('cztery pasy przy osi „Dziś” (D500, D520)', () => {
     expect(text).toContain('B bodźce')
     expect(text).toContain('C ciało')
     expect(text).toContain('rezerwa 30')
-    expect(text).toContain('jaśniej – poniżej rezerwy')
+    expect(text).toContain('jaśniej – na rezerwie albo niżej')
   })
 })
 

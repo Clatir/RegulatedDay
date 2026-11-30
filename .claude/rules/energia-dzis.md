@@ -37,13 +37,15 @@ paths:
   (`energy.ts`), obwódka (`reserveCause.ts` – `drops` silnika; tor ręczny – z próbek), jaśniejszy słupek pasów (`energyDraw.ts` `spansAbove` – pełny tylko nad
   rezerwą), pasek kolumny i kropka (`shadeOf`: „poniżej rezerwy” – dokładna wartość krzywej, „uwaga” – liczba na ekranie; najsłabsza pula i najciemniejsza
   minuta – po dokładnej wartości, `exactAt`, `Weakest.exact`).
-- Słowa obwódki: „Tu głowa schodzi do rezerwy (28 → 19)” (`ReserveCauseHint.tsx`); legendy pasów i paska kolumny bez zmian („poniżej rezerwy”).
+- Słowa obwódki: „Tu głowa schodzi do rezerwy (28 → 19)” (`ReserveCauseHint.tsx`); legendy i kropka – „na rezerwie albo niżej” (`STRIP_STATE_NAME.low`,
+  `EnergyLanes` „jaśniej – …”, `energyTitle`).
 
 ## D690 – zakres
 - `forecast.reserveAt` (ostrzeżenie) i `EnergyState.drops` (obwódka, N3) – od teraz do końca osi (`end`), także po porze snu; `forecast.min` (N19, D529, „Ułóż”,
   liczby N3) – dalej do `bedtime.forecast`.
 - `drops`: pierwsza minuta k > teraz (i > check-in) ze stanem na rezerwie albo niżej, gdy w k − 1 był nad nią – zejście sprzed „teraz” nie daje obwódki ani
-  swojemu, ani późniejszemu blokowi; dzień miniony – brak, przyszły – od początku krzywej. `energyTrack` przenosi je na minuty logiczne (`EnergyTrack.drops`).
+  swojemu, ani późniejszemu blokowi; dzień całkiem miniony (`now` = koniec siatki, T-e3) – pierwsze zejście dnia od check-inu (historia; późniejsze – nic,
+  `hourlyAt` wtedy cały dzień); przyszły – od początku krzywej. `energyTrack` przenosi je na minuty logiczne (`EnergyTrack.drops`).
 
 ## D691 – blok obwódki
 - W minucie k − 1 blok o największym koszcie w tej puli (> 0), z przodu albo w tle: kosztu całości – udział tej minuty (`spentWhole(…).of(id, m)` – ten sam

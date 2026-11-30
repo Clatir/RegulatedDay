@@ -136,6 +136,34 @@ describe('D690 – ostrzeżenie i obwódka od teraz do końca osi', () => {
   })
 })
 
+describe('T-e3 – dzień całkiem miniony zachowuje obwódkę swojego zejścia (historia dnia)', () => {
+  /** „Dziś” of the day `s` seen the next day (its now past its end): the facts are its whole history. */
+  function past(s: Scenario): Seen {
+    const ctx = s.contextAt(s.at('03:59') + 2 * 3_600_000)
+    const state = computeDay(ctx)
+    const facts = computeEnergy(ctx, state, { moduleOn: true })
+    const track = energyTrack(DATE, state.grid, facts)!
+    const tiles: CauseBlock[] = ctx.plan.map((b) => ({ id: b.id, startMin: b.startMin!, endMin: b.startMin! + b.durationMin, background: b.background === true }))
+    return { ctx, state, facts, now: energyNow(ctx, state, facts), track, rings: reserveCauses(track, tiles) }
+  }
+
+  it('pierwsze zejście dnia – obwódka na bloku, w którym nastąpiło; późniejsze zejście po regeneracji – bez obwódki', () => {
+    const A = own(block({ id: 'a', cat: 'inne', at: '09:00', min: 60, fixed: true, origin: 'user' }), senses(90))
+    const R = own(block({ id: 'r', cat: 'regeneracja', at: '10:00', min: 60, origin: 'user' }), senses(-60))
+    const H = own(block({ id: 'h', cat: 'inne', at: '14:00', min: 60, fixed: true, origin: 'user' }), senses(60))
+    const v = past(day([A, R, H]).checkin('06:30', FULL).ran('a', '09:00', '10:00').ran('r', '10:00', '11:00').ran('h', '14:00', '15:00'))
+    expect(v.now).toBe(v.facts)
+    expect([...v.rings.keys()]).toEqual(['a'])
+  })
+
+  it('blok wg D691: w tle droższy w minucie zejścia – obwódka na nim, nie na bloku z przodu', () => {
+    const F = own(block({ id: 'f', cat: 'inne', at: '10:00', min: 120, fixed: true, origin: 'user' }), senses(30))
+    const B = own(block({ id: 'b', cat: 'inne', at: '10:00', min: 60, fixed: true, bg: true, origin: 'user' }), senses(80))
+    const v = past(day([F, B]).checkin('06:30', FULL).ran('f', '10:00', '12:00').ran('b', '10:00', '11:00', { bg: true }))
+    expect([...v.rings.keys()]).toEqual(['b'])
+  })
+})
+
 describe('D691 – obwódka na bloku, który w minucie zejścia kosztuje w tej puli najwięcej (z przodu albo w tle)', () => {
   // Front „f” 10:00–12:00 (bodźce 30 za cały blok – 0,25 na minutę), w tle stały „b” 10:00–11:00 (bodźce 80 – 1,33 na minutę): bodźce schodzą do 15 około 10:54.
   const F = own(block({ id: 'f', cat: 'inne', at: '10:00', min: 120, fixed: true, origin: 'user' }), senses(30))

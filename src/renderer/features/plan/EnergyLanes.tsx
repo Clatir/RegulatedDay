@@ -190,7 +190,7 @@ export function EnergyLegend({ reserve }: { reserve: number }) {
       </span>
       <span className="inline-flex items-center gap-1">
         <span className="inline-block h-2.5 w-2.5 rounded-[2px]" style={{ background: POOL_COLOR.head, opacity: BAR_BELOW_OPACITY }} />
-        jaśniej – poniżej rezerwy
+        jaśniej – na rezerwie albo niżej
       </span>
       {/* D641: today's part counted from blocks of the plan not begun. */}
       <span className="inline-flex items-center gap-1" data-testid="energy-legend-supposed">

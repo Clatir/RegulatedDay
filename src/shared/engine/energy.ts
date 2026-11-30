@@ -99,7 +99,8 @@ export interface EnergyState {
    * (k − 1) is above it (a descent gone by before now never counts again; a pool at the reserve now has none until it rises above it and falls again),
    * up to the end of the axis – and the block that costs the most in that pool in the minute k − 1 (in front or behind; a block of the whole cost – its
    * share of that minute, D696): the ring of the cause (N20) and the place of „Wstaw regenerację tutaj” (N3). `id` null – nothing there costs in it.
-   * In time order (a tie – the order of the pools). Counted with the forecast (absent with it).
+   * In time order (a tie – the order of the pools). Counted with the forecast (absent with it). A day gone by entirely (now at its end – T-e3) keeps its
+   * history: the first descent of each pool of the day (from the check-in), its block by the same rule; later descents of that day – none.
    */
   drops?: Array<{ pool: Pool; at: number; id: string | null }>
   /** Reactions offer variants – not in the calibration period (spec). */
@@ -927,14 +928,15 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
    * A block counts at minute k: `pct` of its cost an hour (`hourly`), else – any share – a minute of its whole cost. D697 p. 1, D702: in „Odcinam
    * się” since the whole cost only the positive costs stop (`cut` – their share goes to the rest of the block, T3272); the regeneration's go on.
    */
-  // D691: what a block counted an hour (`hourly`) spends in a minute from now on (the owner of a descent – `drops`), by block.
+  // D691: what a block counted an hour (`hourly`) spends in a minute from now on – a day gone by, all day (the owner of a descent – `drops`), by block.
   const hourlyAt = new Map<number, Map<string, Costs>>()
+  const ownersFrom = now >= end ? 0 : now
   const spend = (k: number, x: Span, s: RulesSettings, pct: number) => {
     const cut = k >= wholeFrom && discAt[k] === 1
     if (x.hourly) {
       const c = cut ? gainsOf(costOf(x, s, k)) : costOf(x, s, k)
       add(k, c, pct)
-      if (k >= now) {
+      if (k >= ownersFrom) {
         const at = hourlyAt.get(k) ?? new Map<string, Costs>()
         const was = at.get(x.block.id)
         at.set(x.block.id, pools((p) => (was?.[p] ?? 0) + c[p] * pct))
@@ -1188,7 +1190,8 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
     }
     forecast = { min: pools((p) => min[p] / UNIT), reserveAt: at }
     if (POOLS.some((p) => at[p] != null)) warnings.push('prognoza energii na poziomie rezerwy')
-    // D690, D691: the first descent of each pool after now and the block that costs the most in it in the minute before.
+    // D690, D691: the first descent of each pool after now and the block that costs the most in it in the minute before; a day gone by entirely – the
+    // first descent of its day (T-e3: its history keeps the ring, a later block never gets it).
     const ownerOf = (p: Pool, m: number): string | null => {
       let best: { id: string; units: number; bg: boolean; from: number } | null = null
       const seen = new Set<string>()
@@ -1206,7 +1209,7 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
     }
     drops = []
     for (const p of POOLS) {
-      for (let k = Math.max(now, c0) + 1; k <= end; k++) {
+      for (let k = (now >= end ? c0 : Math.max(now, c0)) + 1; k <= end; k++) {
         if (!atOrBelowReserve(vals[p][k]!, reserveAt(k)) || atOrBelowReserve(vals[p][k - 1]!, reserveAt(k - 1))) continue
         drops.push({ pool: p, at: k, id: ownerOf(p, k - 1) })
         break

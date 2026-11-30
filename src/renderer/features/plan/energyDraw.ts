@@ -2,7 +2,7 @@
  * What every drawing of the energy shares (D500): the four lanes beside the axis of „Dziś” and the strip at the left edge of a
  * column of „Tydzień” and „3 dni”. The colour, the name and the letter of a pool; the smoothed shape through the samples of the
  * track – monotone between two samples, so it never goes above nor below the forecast's values (T1280); the spans below the
- * reserve; the state of the strip (the weakest pool: dobrze · uwaga · poniżej rezerwy, T1281); the words of the hover. The curve and
+ * reserve; the state of the strip (the weakest pool: dobrze · uwaga · na rezerwie albo niżej, T1281, D689); the words of the hover. The curve and
  * what is read from it every minute live in `@shared/engine/energyCurve` – the dot of a day of the month reads the same (N21, T2607).
  */
 import { atOrBelowReserve, curveAt, energySpan, WATCH_ABOVE_RESERVE, type Curve, type EnergyShade } from '@shared/engine/energyCurve'
@@ -25,7 +25,7 @@ export const ASSUMED_CAPTION = 'przyjęte'
 /** Such a drawing is fainter: its opacity × this (the lanes of „Dziś” and the strip of a column). */
 export const ASSUMED_FACTOR = 0.5
 /**
- * The opacity of each shade of the weakest pool (dobrze faint, poniżej rezerwy full) – the strip of a column and the dot of a day of the
+ * The opacity of each shade of the weakest pool (dobrze faint, na rezerwie albo niżej full) – the strip of a column and the dot of a day of the
  * month (N21); counted from the assumed check-in – `ASSUMED_FACTOR` of it.
  */
 export const STRIP_OPACITY: Record<EnergyShade, number> = { ok: 0.3, watch: 0.65, low: 1 }
@@ -163,7 +163,7 @@ export function supposedRuns<R extends { from: number; to: number }>(runs: reado
 
 /** The shades of the strip of a column (D500) – the shades of the weakest pool, shared with the dot of the month's day (N21, T2600). */
 export type StripState = EnergyShade
-export const STRIP_STATE_NAME: Record<StripState, string> = { ok: 'dobrze', watch: 'uwaga', low: 'poniżej rezerwy' }
+export const STRIP_STATE_NAME: Record<StripState, string> = { ok: 'dobrze', watch: 'uwaga', low: 'na rezerwie albo niżej' }
 /** How far above the reserve the weakest pool still counts as „uwaga” (D500: less than reserve + 15) – `@shared/engine/energyTrack`. */
 export { WATCH_ABOVE_RESERVE }
 
