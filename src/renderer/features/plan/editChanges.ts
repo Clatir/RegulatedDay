@@ -30,6 +30,9 @@ export function categoryChange(was: CategoryForm, now: CategoryForm): CategoryCh
   const costsChanged = Object.keys(costs).length > 0
   const otherDated = Object.keys(patch).length > 0
   if (costsChanged) patch.costs = costs
+  // D662: the default length – null gives it up.
+  const lengthChanged = now.defaultMin !== was.defaultMin
+  if (lengthChanged) patch.defaultMin = now.defaultMin
   const meta: NonNullable<CategoryChange['meta']> = {}
   const name = now.name.trim()
   if (name && name !== was.name) meta.name = name
@@ -43,13 +46,13 @@ export function categoryChange(was: CategoryForm, now: CategoryForm): CategoryCh
     meta: hasMeta ? meta : null,
     group,
     calendar,
-    what: otherDated || undated ? 'all' : costsChanged ? 'costs' : null
+    what: otherDated || undated ? 'all' : costsChanged ? 'costs' : lengthChanged ? 'length' : null
   }
 }
 
 export interface VariantChange {
   /** The fields to change in the variant's list (`changeVariant`); null – none. */
-  patch: { name?: string; costs?: Costs | null; place?: Place | null } | null
+  patch: { name?: string; costs?: Costs | null; place?: Place | null; defaultMin?: number | null } | null
   what: EditWhat | null
 }
 
@@ -63,8 +66,10 @@ export function variantChange(was: VariantForm, now: VariantForm): VariantChange
   const [a, b] = [ownCosts(was), ownCosts(now)]
   const costsChanged = (a == null) !== (b == null) || (a != null && b != null && !sameCosts(a, b))
   if (costsChanged) patch.costs = b
+  const lengthChanged = now.defaultMin !== was.defaultMin
+  if (lengthChanged) patch.defaultMin = now.defaultMin
   const other = patch.name !== undefined || patch.place !== undefined
-  return { patch: Object.keys(patch).length ? patch : null, what: other ? 'all' : costsChanged ? 'costs' : null }
+  return { patch: Object.keys(patch).length ? patch : null, what: other ? 'all' : costsChanged ? 'costs' : lengthChanged ? 'length' : null }
 }
 
 export interface RoutineChange {

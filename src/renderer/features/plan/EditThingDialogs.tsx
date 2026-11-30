@@ -55,12 +55,17 @@ async function todayOf(today: string, at = Date.now()): Promise<Today> {
   }
 }
 
+/** What ✎ says of a change of the default length alone (D662): no block changes. */
+export const DEFAULT_LENGTH_SCOPE_TEXT = 'Długość domyślna od dziś – dla nowych bloków i przy zmianie wyboru; istniejące bloki zostają.'
+
 /**
  * The blocks the edit reaches: the days' files and today's log (a change of the cost only does not reach today's blocks ended – of a routine
  * too, T1398) are read once, at the first change (`what` no longer null) – a window opened and closed reads nothing; the count follows the
  * fields. `until` – `overriddenFrom`. Null – nothing changed, or still being counted.
  */
-function useScope(target: EditTarget, what: EditWhat | null, categories: Readonly<Record<string, CategoryRules | undefined>>, until: string | null): ScopeCount | null {
+function useScope(target: EditTarget, what0: EditWhat | null, categories: Readonly<Record<string, CategoryRules | undefined>>, until: string | null): ScopeCount | null {
+  // D662: a default length counts no block.
+  const what = what0 === 'length' ? null : what0
   const today = useData((s) => s.view?.today ?? '')
   const templates = useData((s) => s.templates)
   const series = useData((s) => s.seriesPlans)
@@ -93,6 +98,13 @@ function useScope(target: EditTarget, what: EditWhat | null, categories: Readonl
 
 function ScopeNote({ count, what, note }: { count: ScopeCount | null; what: EditWhat | null; note?: string }) {
   if (!what) return <p className="text-[12px] text-muted" data-testid="edit-scope">Nic nie zmieniono.</p>
+  // D662 (T3132): a default length changes no block – it is for the new ones and a change of the choice.
+  if (what === 'length')
+    return (
+      <p className="text-[12.5px]" data-testid="edit-scope">
+        {DEFAULT_LENGTH_SCOPE_TEXT}
+      </p>
+    )
   return (
     <div className="flex flex-col gap-0.5">
       <p className="text-[12.5px]" data-testid="edit-scope">
@@ -152,7 +164,8 @@ export function EditCategoryDialog({ categoryId, onClose }: { categoryId: string
     color: rd.categories[categoryId]?.color ?? null,
     calendar: calendarOfCategory(rd, categoryId),
     costs: rules?.costs ?? { head: 1, emotions: 1, senses: 1, body: 0 },
-    flags: Object.fromEntries(FLAGS.map(([k]) => [k, rules?.[k] === true]))
+    flags: Object.fromEntries(FLAGS.map(([k]) => [k, rules?.[k] === true])),
+    defaultMin: rules?.defaultMin ?? null
   }))
   const [form, set, ref] = useForm<CategoryForm>(initial)
   const [busy, run] = useBusy()
@@ -188,7 +201,7 @@ export function EditVariantDialog({ categoryId, variantId, onClose }: { category
   const settings = useSettingsNow()
   const rules = settings.categories[categoryId]
   const variant = rules?.variants.find((v) => v.id === variantId)
-  const [initial] = useState<VariantForm>(() => ({ name: variant?.name ?? '', same: variant?.costs == null, costs: variant?.costs ?? rules?.costs ?? { head: 1, emotions: 1, senses: 1, body: 0 }, place: variant?.place ?? VARIANT_PLACE_SAME }))
+  const [initial] = useState<VariantForm>(() => ({ name: variant?.name ?? '', same: variant?.costs == null, costs: variant?.costs ?? rules?.costs ?? { head: 1, emotions: 1, senses: 1, body: 0 }, place: variant?.place ?? VARIANT_PLACE_SAME, defaultMin: variant?.defaultMin ?? null }))
   const [form, set, ref] = useForm<VariantForm>(initial)
   const [busy, run] = useBusy()
   const change = variantChange(initial, form)

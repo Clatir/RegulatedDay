@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent, type ReactNode } from 'react'
 import type { HorizonBlock, HorizonDay } from '@shared/engine/week'
 import type { Costs } from '@shared/model/categories'
+import type { PlanBlock } from '@shared/model/plan'
 import { logicalClock, plDate } from '@shared/format'
 import type { DragKey } from '@shared/engine/groupDrag'
 import type { GroupDay } from '@shared/engine/groupEdit'
@@ -46,7 +47,7 @@ import { costTrial } from '@shared/engine/trialEnergy'
 import { hasEnergy, SUPPOSED_TILE_TEXT } from '../plan/energyDraw'
 import { ReserveCauseHint, ReserveRing, reserveTileProps, useReserveHint } from '../plan/ReserveCauseHint'
 import { reserveCauses, type ReserveCause } from '@shared/engine/reserveCause'
-import { NewBlockPopover } from './NewBlockPopover'
+import { NewBlockPopover, newBlockStart } from './NewBlockPopover'
 import { freeHourStart, newBlockDay, NO_NEW_DAY_TEXT, dayWakeMin } from './weekNew'
 import { axisHeight, axisRange, axisY, blockSpan, columnAt, dayIndexes, hourMarks, laneLayout, NEW_BLOCK_WIDTH, popoverPlace, sameDrag, WEEK_PPM } from './weekLayout'
 import { saveTileCosts, saveTileNoEnergy, type CostAsk } from '../plan/costSave'
@@ -86,6 +87,8 @@ interface NewPick {
   durationMin: number
   /** Dragged out (a range, also across days) – intended: saved by a click outside even untouched (D461); a bare click is not. */
   dragged: boolean
+  /** Its length is yours (`rangedPick`): dragged up or down – a change of the subcategory keeps it (D662, T3098). */
+  ranged: boolean
   place: { left: number; top: number }
 }
 
@@ -309,7 +312,7 @@ export function DayGrid({
     const b = side(idx.at(-1)!)
     if (!a || !b) return
     const place = popoverPlace({ gridWidth: body.width, colLeft: a.left - body.left, colRight: b.right - body.left, top: a.top - body.top + axisY(r.startMin, lo, ppm), width: NEW_BLOCK_WIDTH })
-    setPick({ seq: ++asks.current, dates: idx.map((i) => days[i]!.date), startMin: r.startMin, durationMin: r.endMin - r.startMin, dragged, place })
+    setPick({ seq: ++asks.current, dates: idx.map((i) => days[i]!.date), startMin: r.startMin, durationMin: r.endMin - r.startMin, dragged, ranged: rangedPick(r, dragged), place })
   }
   const spanHeld = held ? dayIndexes(held.from, held.to) : []
   const picking = pick != null
@@ -330,8 +333,10 @@ export function DayGrid({
     if (!d) return void toast(NO_NEW_DAY_TEXT)
     const whole = allDays?.find((x) => x.date === d.date) ?? d
     const wakeMin = dayWakeMin(settingsOn(rd.settings, d.date), d.date, whole)
-    const startMin = freeHourStart(whole.blocks, { isToday: d.date === today, nowMin: logicalMinuteOf(d.date, Date.now()), wakeMin }, DEFAULT_NEW_BLOCK_MIN)
-    pickOn(i, i, { startMin, endMin: startMin + DEFAULT_NEW_BLOCK_MIN }, false)
+    // D662 (T3099): a free place as long as the new block will be (the default length of the subcategory the window starts with).
+    const { length } = newBlockStart(namesOf(d.date))
+    const startMin = freeHourStart(whole.blocks, { isToday: d.date === today, nowMin: logicalMinuteOf(d.date, Date.now()), wakeMin }, length)
+    pickOn(i, i, { startMin, endMin: startMin + length }, false)
   })
 
   // A block dragged (D417): its listeners are the window's (the pointer leaves the block at once), they read what the page has now.
@@ -659,6 +664,7 @@ export function DayGrid({
             startMin={pick.startMin}
             durationMin={pick.durationMin}
             dragged={pick.dragged}
+            ranged={pick.ranged}
             today={today}
             namesOf={namesOf}
             place={pick.place}
@@ -666,7 +672,7 @@ export function DayGrid({
             onDates={(dates) => setPick((p) => p && { ...p, dates })}
             onMore={(block) => {
               // The full editing of the day, the block not saved yet: the draft of „Dziś” (A6-17, D461) – saved at its first field or when you leave it.
-              setBlockDraft(pick.dates[0]!, block, true)
+              moreDraft(pick.dates[0]!, block, pick.ranged)
               setPick(null)
               openDay(pick.dates[0]!)
             }}
@@ -913,6 +919,15 @@ function DropBand({ range, lo, ppm, denied, note, testId = 'week-drop', of }: { 
     </div>
   )
 }
+
+/**
+ * „Więcej” of the window of a new block: the draft of „Dziś” for the full editing (D461, A6-17); `ranged` – it came from a range dragged, its length is
+ * yours (D662, T3098, przegląd 2: a change of its subcategory keeps it).
+ */
+export const moreDraft = (date: string, block: PlanBlock, ranged: boolean): void => setBlockDraft(date, block, true, ranged)
+
+/** D662 (T3098, przegląd 3): a range whose length is yours – dragged up or down; a click, or a drag across days only (`GridRange.flat`), is not. */
+export const rangedPick = (r: GridRange, dragged: boolean): boolean => dragged && r.flat !== true
 
 /** A block on the axis: its colour as on the day's axis; not begun on a day gone by – dimmed; taken off – dimmed too. A click opens its day (D366). */
 export function BlockBox({ block: b, reserve, reserveAction, lifted, lo, ppm = WEEK_PPM, lane, lanes, names, brightness, date, attach, grab, tight = false, marked = false, onPick, onContext, onCosts, onNoEnergy, rename, openWait, trial, source, changed }: { block: HorizonBlock; reserve?: ReserveCause; reserveAction?: (id: string, cause: ReserveCause, date: string) => ReactNode; lifted?: () => boolean; lo: number; ppm?: number; lane: number; lanes: number; names: Names; brightness: number; date: string; attach: number; grab?: BlockGrab; tight?: boolean; marked?: boolean; onPick?: (e: { ctrlKey: boolean; shiftKey: boolean }) => void; onContext?: (at: { x: number; y: number }) => void; onCosts?: (costs: Costs | null, ask: CostAsk) => void | Promise<SaveAnswer>; onNoEnergy?: (on: boolean, ask: CostAsk) => void | Promise<SaveAnswer>; rename?: BlockRename; openWait?: OpenWait; trial?: CostTrial; source?: () => TileSource | undefined; changed?: string }) {

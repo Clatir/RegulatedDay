@@ -107,6 +107,8 @@ export function SeriesEditor({ series, today, onClosed, onRemoved, guard }: { se
       </div>
       <BlockEditor
         key={series.id}
+        // D662 (T3098): the block of the series is defined here.
+        lengthByChoice
         block={block}
         plan={[]}
         names={names}

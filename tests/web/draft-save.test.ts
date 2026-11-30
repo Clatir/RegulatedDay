@@ -150,7 +150,8 @@ describe('„Dziś” prowadzi szkic przez pierwszy zapis (D461)', () => {
   })
 
   it('„+ Blok” i Ctrl+N są zamierzone (zapis przy opuszczeniu); goły klik osi – nie (T1045)', () => {
-    expect(page).toMatch(/const newHere = \(\) => create\(nextPlace\(\), undefined, true\)/)
+    // D662 (przegląd 2): the free place as long as the new block will be (`freshPlace`) – still intended, without a range.
+    expect(page).toMatch(/const newHere = \(\) => create\(freshPlace\(.*\)\.startMin, undefined, true\)/)
     expect(page).toMatch(/const create = async \(startMin: number, durationMin\?: number, intended = durationMin != null\)/)
   })
 

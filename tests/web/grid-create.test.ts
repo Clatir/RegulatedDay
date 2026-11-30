@@ -70,8 +70,10 @@ describe('zakres z przeciągnięcia po pustym miejscu (D366)', () => {
     expect(gridRange(at(23), at(23) + 900, LO, 24 * 60, WEEK_PPM)).toEqual({ startMin: 23 * 60, endMin: 24 * 60 })
   })
   it('przeciągnięcie tylko w poziomie (oba końce na tej samej minucie) – domyślnie godzina, jak klik', () => {
-    expect(gridRange(at(10), at(10), LO, 24 * 60, WEEK_PPM, DEFAULT_NEW_BLOCK_MIN)).toEqual({ startMin: 600, endMin: 660 })
-    expect(gridRange(at(10, 1), at(10, 2), LO, 24 * 60, WEEK_PPM, DEFAULT_NEW_BLOCK_MIN)).toEqual({ startMin: 600, endMin: 660 })
+    // D662 (przegląd 3): no move up or down – `flat` (its length is a click's, not yours).
+    expect(gridRange(at(10), at(10), LO, 24 * 60, WEEK_PPM, DEFAULT_NEW_BLOCK_MIN)).toEqual({ startMin: 600, endMin: 660, flat: true })
+    expect(gridRange(at(10, 1), at(10, 2), LO, 24 * 60, WEEK_PPM, DEFAULT_NEW_BLOCK_MIN)).toEqual({ startMin: 600, endMin: 660, flat: true })
+    expect(gridRange(at(10), at(11), LO, 24 * 60, WEEK_PPM, DEFAULT_NEW_BLOCK_MIN).flat).toBeUndefined()
   })
   it('przeciągnięcie o krok siatki w pionie – 5 min, nie godzina', () => {
     expect(gridRange(at(10), at(10, 5), LO, 24 * 60, WEEK_PPM, DEFAULT_NEW_BLOCK_MIN)).toEqual({ startMin: 600, endMin: 605 })
@@ -87,7 +89,7 @@ describe('zakres z przeciągnięcia po pustym miejscu (D366)', () => {
     expect(gridRange(-300, -100, LO, 24 * 60, WEEK_PPM, DEFAULT_NEW_BLOCK_MIN)).toEqual({ startMin: LO, endMin: LO + 5 })
   })
   it('godzina z płaskiego przeciągnięcia nie wychodzi za oś', () => {
-    expect(gridRange(at(23, 30), at(23, 30), LO, 24 * 60, WEEK_PPM, DEFAULT_NEW_BLOCK_MIN)).toEqual({ startMin: 23 * 60 + 30, endMin: 24 * 60 })
+    expect(gridRange(at(23, 30), at(23, 30), LO, 24 * 60, WEEK_PPM, DEFAULT_NEW_BLOCK_MIN)).toEqual({ startMin: 23 * 60 + 30, endMin: 24 * 60, flat: true })
   })
 })
 

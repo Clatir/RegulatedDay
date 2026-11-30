@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RawRecord } from '@shared/api'
 import { deepEqual } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
-import { copiedTemplate } from '@shared/engine/planEdit'
+import { copiedTemplate, newBlockMin } from '@shared/engine/planEdit'
 import { pushedText } from '@shared/engine/pushApart'
 import { durationLabel, logicalClock, plDate, WEEKDAY_SHORT } from '@shared/format'
 import { ownerToAdd, type BlockPlace } from '@shared/model/attachment'
@@ -45,7 +45,6 @@ import { renameInfo, useTileRename } from '../plan/tileRename'
 import { judgeBlocks } from '../plan/groupRun'
 import { blockName, type Names } from '../plan/blockView'
 import { dayAxis } from '../plan/dayItems'
-import { DEFAULT_NEW_BLOCK_MIN } from '../plan/gridCreate'
 import { Timeline } from '../plan/Timeline'
 import { costsBeforeNote, durationBeforeNote } from '../plan/templateCost'
 import { SeriesEditor, useSeriesNames } from '../series/SeriesEditor'
@@ -587,9 +586,9 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
             }}
             // The hint says the length the drop saves: the block is drawn where it will stand (the preview has it), so the
             // Timeline's own length of that span is it – no `resizeNote`, no second count.
-            onCreate={(min, durationMin = DEFAULT_NEW_BLOCK_MIN) => {
-              // D366; D367: on a taken place it pushes the flexible blocks after it apart.
-              const b = planBlock({ id: newId(10), categoryId: 'inne', startMin: min, durationMin, origin: 'template' })
+            onCreate={(min, durationMin) => {
+              // D366; D367: on a taken place it pushes the flexible blocks after it apart. D662 (T3099): a click – the default length of its subcategory.
+              const b = planBlock({ id: newId(10), categoryId: 'inne', startMin: min, durationMin: durationMin ?? newBlockMin(names.settings.categories, 'inne'), origin: 'template' })
               void saveChange(templateAdd(model, b), b.id).then((saved) => {
                 if (!saved) return
                 setFresh(b.id)
@@ -606,6 +605,8 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
       {block && (
         <BlockEditor
           key={block.id}
+          // D662 (T3098): a template's block is defined here.
+          lengthByChoice
           // D649: its length as the tile shows it – the sample day's (a value typed is one length on every day of the version, its steps go).
           block={shownBlock(block)}
           plan={version.blocks}

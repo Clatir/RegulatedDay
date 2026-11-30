@@ -7,8 +7,9 @@ paths:
   - "src/renderer/features/plan/templateCost.ts"
   - "src/renderer/features/plan/groupSources.ts"
   - "src/renderer/features/plan/TileCost.tsx"
+  - "src/renderer/features/plan/lengthSourceSave.ts"
 ---
-# Źródło kosztu bloku (D640, D649, D656, D657)
+# Źródło kosztu i długości bloku (D640, D649, D656, D657, D662, D663)
 
 Źródło prawdy: specyfikacja „Koszt na kafelku (D501)” (Konwencje interfejsu), decyzje T2970–T2978, T3020–T3032, T3080–T3095. Koszt na kafelku i jego zapis – reguły `koszt.md`.
 
@@ -52,3 +53,8 @@ paths:
   `templateWithCost` + `templateJson`; `day.snapshot` po zapisanym rd.json; linia `showGroupLine` (`sourcesLineText` – liczy bloki, miejsca `SourceSave.place`; pozycja menu w trakcie zapisu – „Zapisuję…”; typ dnia także w turze; nic nie zapisane – „Nie zapisano: …” z `dropped`; „Cofnij” – `view.today` chwili cofania), „Cofnij” – jeden zapis, wpis ustawień w NOWEJ chwili,
   tylko wartości nadal zapisane, szablon tylko nietknięty (`sameContentAs`), `scaleKeptText`, `UndoNotDone`; bez `redo`. Długość nie wchodzi. Testy:
   `tests/unit/engine/source-diff.test.ts`, `tests/web/source-diff.test.ts`, `tests/web/group-sources.test.ts`, `tests/fs/group-sources.test.ts`, E2E `cost-template.spec.ts`.
+- Długość (D662, D663, T3096–T3099, T3130–T3135): źródło `lengthSourceOf` (szablon → rutyna bez własnych kroków bloku i nie zadania, z krokami w wersji dnia → wariant → podkategoria; bez – seria, bufor,
+  warstwa, podkategoria rodzaju „sesja”, archiwum; wariant w archiwum bez własnej długości – podkategoria, jak `costSourceOf`). Szablon – D649 (`templateLengthOf`); inne – `blockLengthSource` (`plan/lengthSourceSave.ts`: przycisk, gdy długość
+  bloku inna niż źródła – `defaultMinOf` albo suma kroków wersji dnia; nie `byVariant`; długość czytana z dnia po zapisie panelu): podkategoria / wariant – `defaultMin`
+  od dziś (`saveCategoryLength`, `saveVariantLength`, „Cofnij” nową chwilą z warunkiem, od `view.today`; późniejsza lista wariantów z jawną inną długością albo jawnym null – „od dziś do DD.MM”, `variantLengthUntil`; bez klucza – dziedziczy; przycisk tylko, gdy zapis sięga dnia bloku – `lengthReaches`, lustro `sourceReaches`), rutyna – `scaleSteps` w rekordzie (zmienia się tylko `min` surowych kroków; `saveRoutineLength`, „Cofnij” = rekord
+  sprzed, odmowa przy za krótkiej długości). `LengthSourceButton kind`, słowa `lengthSourceLabel`.

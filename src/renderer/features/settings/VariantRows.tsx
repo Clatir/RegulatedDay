@@ -14,11 +14,15 @@ import { Toggle, cx } from '../../components/ui'
 import { useBusy } from '../../lib/busy'
 import { variantKey } from '@shared/model/categoryGroup'
 import { saveVariants } from './categoryTreeEdits'
-import { CostNumbers, VARIANT_PLACE_OPTIONS, VARIANT_PLACE_SAME } from './categoryFields'
+import { CostNumbers, DefaultLengthField, VARIANT_PLACE_OPTIONS, VARIANT_PLACE_SAME } from './categoryFields'
+import { useData } from '../../store/data'
+import { toast } from '../../store/ui'
+import { variantLengthWhen } from '../plan/lengthSourceSave'
 import type { TreeRowsOf } from './useTreeSelection'
 
 function VariantRow({ categoryId, rules, v, rows }: { categoryId: string; rules: CategoryRules; v: Variant; rows?: TreeRowsOf }) {
   const edit = (change: (now: readonly Variant[]) => VariantEntry[] | null) => void saveVariants(categoryId, change)
+  const today = useData((s) => s.view?.today ?? '')
   const own = v.costs ?? null
   // Its own background (T2715): a selected subcategory's colour does not show through it.
   return (
@@ -31,6 +35,20 @@ function VariantRow({ categoryId, rules, v, rows }: { categoryId: string; rules:
       <TextField value={v.name} onCommit={(name) => edit((now) => changeVariant(now, v.id, { name }))} required max={VARIANT_NAME_MAX} shellClassName="w-[200px]" aria-label="Nazwa wariantu" data-testid="variant-name" />
       <Toggle checked={own == null} onChange={(same) => edit((now) => changeVariant(now, v.id, { costs: same ? null : { ...rules.costs } }))} label="koszt jak podkategoria" data-testid="variant-costs-same" />
       {own && <CostNumbers wheel="gesture" costs={own} named label={(pool) => `${v.name}: ${pool}`} onCommit={(p, value) => edit((now) => changeVariant(now, v.id, { costs: { ...(now.find((x) => x.id === v.id)?.costs ?? own), [p]: value } }))} />}
+      {/* D662 (T3132): the variant's own default length from today (empty – its subcategory's). */}
+      <DefaultLengthField
+        value={v.defaultMin}
+        label={`${v.name}: długość domyślna`}
+        testId="variant-default-length"
+        onCommit={(defaultMin) =>
+          void (async () => {
+            if (!today || !(await saveVariants(categoryId, (now) => changeVariant(now, v.id, { defaultMin }), { from: today, at: Date.now() }))) return
+            // A later list of the variants holds another length (the bar „od jutra”, a rename): until when this one stands (as ✎, T1328).
+            const when = variantLengthWhen(useData.getState().rd.settings, today, categoryId, v.id, defaultMin)
+            if (when !== 'od dziś') toast(`Długość domyślna wariantu „${v.name}” ${when} – od następnego dnia obowiązuje późniejsza zmiana listy wariantów.`, 'info', 8000)
+          })()
+        }
+      />
       <Choice
         value={v.place ?? VARIANT_PLACE_SAME}
         options={[...VARIANT_PLACE_OPTIONS]}
