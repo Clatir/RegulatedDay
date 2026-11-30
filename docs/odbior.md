@@ -53,11 +53,12 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.38.2-A.8 Zmiana podkategorii bloku z długością domyślną (1.38.2)
    - [ ] 1.38.2-A.9 „Zapisz długość na stałe w podkategorii / wariancie” (1.38.2)
    - [ ] 1.38.2-A.10 „Zapisz długość na stałe w rutynie” – kroki proporcjonalnie (1.38.2)
-   - [ ] 1.38.2-B.1 „Dziś”: „✓ Potwierdź minione wg planu” (1.38.2)
-   - [ ] 1.38.2-B.2 „▸”: odznacz jeden i „✓” (1.38.2)
+   - [ ] 1.38.2-B.1 „Dziś”: „Potwierdź minione wg planu (N)” nad osią (1.38.2)
+   - [ ] 1.38.2-B.2 „▸”: odznacz jeden i potwierdź (1.38.2)
    - [ ] 1.38.2-B.3 „Cofnij” potwierdzenia wg planu (1.38.2)
    - [ ] 1.38.2-B.4 Blok „Nie licz do energii” wśród potwierdzanych (1.38.2)
    - [ ] 1.38.2-B.5 Rytuał wieczorem po „✓” (1.38.2)
+   - [ ] 1.38.2-B.6 Krzywa energii przed kliknięciem i po nim (1.38.2)
    - [ ] 1.38.2-B2.1 Ikonka „nie liczy się do energii” po przełączniku (1.38.2)
    - [ ] 1.38.2-B2.2 Podkategoria „nie licz, gdy niezaczęta w tle” – ikonka w „Tygodniu” i „3 dniach” (1.38.2)
    - [ ] 1.38.2-C.1 Sprawy → „Zaplanuj…” przy dniu z lukami (1.38.2)
@@ -4009,17 +4010,17 @@ Decyzje użytkownika z 29–30.11 (nie „przyjęte bez pytania”; szczegóły 
 - **Oczekiwany efekt:** w „Rutynach” kroki 15 + 30 min (pełne minuty, suma 45); „Cofnij” – 10 + 20; przy 1 min dymek „Nie zapisano: rutyna ma 2 kroki – najkrócej 2 min.”, kroki bez zmian.
 - **Nie przechodzi, gdy:** suma kroków inna niż długość; zmieniona kolejność albo nazwy kroków; zapis przy za krótkiej długości.
 
-#### 1.38.2-B.1 „Dziś”: „✓ Potwierdź minione wg planu”
+#### 1.38.2-B.1 „Dziś”: „Potwierdź minione wg planu (N)” nad osią
 - [ ] Odebrane
-- **Jak sprawdzić:** „Dziś” z minionymi, niezaczętymi blokami planu (zakładane, przerywana ramka); kliknij „✓” przy linii „teraz” w kolumnie godzin.
-- **Oczekiwany efekt:** „✓ ▸” przy linii „teraz”; „✓” zapisuje wszystkie, ramki znikają, kafelki przygaszone (odbyły się), dymek „Potwierdzono wg planu: N bloków · Cofnij”.
-- **Nie przechodzi, gdy:** przycisk jest bez zakładanych bloków; kafelki dalej zakładane; brak „Cofnij”.
+- **Jak sprawdzić:** „Dziś” z minionymi, niezaczętymi blokami planu (zakładane, przerywana ramka); kliknij „Potwierdź minione wg planu (N)” nad osią (obok „?” legendy).
+- **Oczekiwany efekt:** nad osią, obok „?”, przycisk „Potwierdź minione wg planu (N)” i „▸”; w kolumnie godzin przy „teraz” nic, godziny widoczne; przycisk zapisuje wszystkie, ramki znikają, kafelki przygaszone (odbyły się), dymek „Potwierdzono wg planu: N bloków · Cofnij”.
+- **Nie przechodzi, gdy:** przycisk na osi godzin; przycisk jest bez zakładanych bloków; brak przycisku przy zakładanych; kafelki dalej zakładane; brak „Cofnij”.
 
-#### 1.38.2-B.2 „▸”: odznacz jeden i „✓”
+#### 1.38.2-B.2 „▸”: odznacz jeden i potwierdź
 - [ ] Odebrane
-- **Jak sprawdzić:** „▸” → odznacz jeden blok → „✓”.
-- **Oczekiwany efekt:** odznaczony zostaje zakładany, reszta odbyta.
-- **Nie przechodzi, gdy:** odznaczony blok zapisany mimo odznaczenia.
+- **Jak sprawdzić:** „▸” → odznacz jeden blok → przycisk.
+- **Oczekiwany efekt:** napis „(N−1 z N)”; odznaczony zostaje zakładany, reszta odbyta.
+- **Nie przechodzi, gdy:** liczba w napisie się nie zmienia; odznaczony blok zapisany mimo odznaczenia.
 
 #### 1.38.2-B.3 „Cofnij” potwierdzenia wg planu
 - [ ] Odebrane
@@ -4038,6 +4039,12 @@ Decyzje użytkownika z 29–30.11 (nie „przyjęte bez pytania”; szczegóły 
 - **Jak sprawdzić:** po „✓” w ciągu dnia otwórz wieczorem rytuał.
 - **Oczekiwany efekt:** potwierdzone bloki nie są „pominięte”.
 - **Nie przechodzi, gdy:** rytuał pyta o potwierdzone bloki.
+
+#### 1.38.2-B.6 Krzywa energii przed kliknięciem i po nim
+- [ ] Odebrane
+- **Jak sprawdzić:** „Dziś” z dwoma niezaczętymi blokami planu z przerwą ≥ 30 min (np. 07:00–07:30 i 08:30–09:30); obejrzyj pasy energii, kliknij „Potwierdź minione wg planu (N)”.
+- **Oczekiwany efekt:** do „teraz” pasy wyglądają tak samo przed i po (zmienia się przerywana ramka bloków); za „teraz” krzywa idzie za kafelkami – gdy po kliknięciu kafelki się przesuną, krzywa przesuwa się z nimi.
+- **Nie przechodzi, gdy:** pasy przed „teraz” skaczą po kliknięciu; krzywa za „teraz” nie zgadza się z kafelkami.
 
 #### 1.38.2-B2.1 Ikonka „nie liczy się do energii” po przełączniku
 - [ ] Odebrane
@@ -4149,14 +4156,13 @@ Decyzje użytkownika z 29–30.11 (nie „przyjęte bez pytania”; szczegóły 
 
 #### Uwagi na później (1.38.2)
 Nie blokują odbioru.
-- **B1 (D655):** dokładne „krzywa przed = po” – czas wolny między potwierdzonymi blokami (regeneracja przerw ≥ 30 min) liczy się z faktów, więc po „✓” może się nieco różnić; naprawa: rysunek z dniem liczonym jak po potwierdzeniu (decyzja użytkownika). Blok częściowo zajęty przez fakt nie jest proponowany (czeka w rytuale). „✓” bez pełnego napisu na osi (miejsce w kolumnie godzin) – do potwierdzenia.
+- **B1 (D655, D664, D665):** blok częściowo zajęty przez fakt nie jest proponowany (czeka w rytuale). Pełny napis na osi i „krzywa przed = po” – zrobione (D664, D665).
 - **B2 (D661):** kafelek obok innego (`place="hover"`) pokazuje napis kosztu tylko pod wskaźnikiem – ikonka razem z nim.
 - **C (D659, D660):** „jutro” / „pojutrze” / „+N” w eksporcie CSV dają datę przyszłą bez odmowy (jak dotąd każda data po dziś); szukanie miejsc przy energii obniżanej w każdej luce przelicza wszystkie luki 7 dni (`computeDay` + `computeEnergy` na próbę) – w tle z przerwami, do ~1 s.
 - **A1 (D656, D657, D662, D663):** „Cofnij” „Przelicz koszty” zostaje przy dacie i chwili zmiany (D567) – po 04:00 pisze w dniu poprzednim; „Szablony” i edytor serii oceniają `chosenLength` na ustawieniach z dziś (bez jednego dnia bloku); wariant dodany z późniejszą datą – bez przycisku długości; starsza wersja zapisująca listę wariantów gubi `defaultMin` wariantu.
 - **D (D658):** kaskada kotwic przy ponownym planowaniu sprawy – inne zdejmowania bloków („Usuń” sprawy, odwołanie bloku) nie idą przez `anchorCascade` (niesprawdzone pod kątem tej kaskady); dzień starego bloku inny niż dzień osi – start bez migawki tamtego dnia (T3149), może różnić się od podglądu, gdy łańcuch idzie przez blok szablonu; dzień miniony: `nextFreeStart` nie widzi bloków, propozycja może wypaść na zajęte miejsce (sprzed D658); przeciąganie sprawy z panelu na oś „Dziś” pokazuje tylko ducha bez rozsunięć (mogłoby użyć `plannedOf` / `drawnAfter`); `catch` w `caseFreeStart` i `safely` ostrzega tylko w DEV; luki osi liczone z dnia sprzed zmiany – luka zwolniona przez przesunięcie nie jest klikalna, zakryta przesuniętym blokiem; test okablowania planu porannego sprawdza tekst `MorningPlan.tsx`.
+- **Testy E2E przez 04:00:** testy biegnące przez 04:00 (zmiana doby logicznej na runnerze UTC) mogą widzieć dwa dni – rozważyć zegar testowy w E2E dni.
 - **Testy:** `tests/fs/horizon.test.ts` („każdy dzień liczony raz”), `tests/fs/window-edits.test.ts` i `screens.spec.ts:600` padały pod obciążeniem (osobno zielone); `week.spec.ts:54` i część E2E zależą od pory dnia (pomijane wieczorem).
-
-<!-- D664–D665 – do dopisania -->
 
 ### 1.38.1 – „Zapisz na stałe w <źródło>” (A1, D640, D649) i energia z minionych bloków i bloków w tle (B1, D641–D648, D650–D654)
 

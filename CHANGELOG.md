@@ -9,7 +9,8 @@ Kafelek mówi, że jego koszt różni się od źródła, i wraca do niego jednym
 - Menu zaznaczonych bloków (prawy przycisk) w „Dziś”, „Tygodniu” i „3 dniach”: „Zapisz koszty na stałe w źródłach” – wszystkie zmienione koszty zaznaczenia idą naraz tam, skąd bloki je biorą; linia mówi ile i gdzie („Zapisano 3 koszty: 2 w szablonie „Dzień zwykły”, 1 w podkategorii „Analiza””), jedno „Cofnij”. Dwa bloki jednego źródła z różnymi kosztami zostają pominięte.
 - Podkategoria i wariant mogą mieć „Długość domyślną” (Ustawienia → Kategorie, okna ✎ i „+ Nowa…”, od dziś): nowy blok tej podkategorii ją dostaje, tak samo blok, któremu zmienisz podkategorię albo wariant, dopóki sam nie zmieniłeś jego długości.
 - „Zapisz długość na stałe w <źródło>” w panelu bloku działa też poza szablonem: ustawia długość domyślną podkategorii albo wariantu, a przy rutynie rozkłada nową długość na kroki proporcjonalnie (pełne minuty) – z „Cofnij”.
-- Przy linii „teraz” w „Dziś” jest „✓ Potwierdź minione wg planu”: jednym kliknięciem bloki planu, których czas minął, a których nie zacząłeś, zapisują się jako odbyte według planu (jak „odbył się” w rytuale); w „▸” możesz odznaczyć pojedyncze, jest „Cofnij”.
+- Nad osią „Dziś”, obok „?” legendy, jest „Potwierdź minione wg planu (N)” (tylko gdy są takie bloki): jednym kliknięciem bloki planu, których czas minął, a których nie zacząłeś, zapisują się jako odbyte według planu (jak „odbył się” w rytuale); w „▸” możesz odznaczyć pojedyncze, jest „Cofnij”.
+- Linia energii z minionymi blokami „zakładanymi” liczy dzień tak, jakby były już potwierdzone: po kliknięciu „Potwierdź minione wg planu” krzywa do „teraz” się nie zmienia, także w przerwach między blokami; za „teraz” idzie za kafelkami i przesuwa się z nimi.
 - Blok, który nie liczy się do energii („Nie licz do energii” albo podkategoria / rutyna „nie licz, gdy niezaczęta w tle”), ma przy koszcie na kafelku małą przekreśloną błyskawicę – w „Dziś”, „Tygodniu” i „3 dniach”; podpowiedź: „Nie liczy się do energii”.
 
 **Sprawy i planowanie**
@@ -20,8 +21,6 @@ Kafelek mówi, że jego koszt różni się od źródła, i wraca do niego jednym
 **Poprawki**
 - Potwierdzona grupa równoległa i bufor dekompresji („odbył się” w rytuale, „Dodaj jako zrealizowane”) liczą się teraz poprawnie: blok grupy za pierwszym nic nie kosztuje, bufor kończy się tam, gdzie miał miejsce.
 - Ponowne zaplanowanie sprawy nie zdejmuje już z dnia bloku ustawionego „po:” jej starym blokiem, jeśli ten blok już się zaczął (biegnie, jest przerwany albo skończony) – zostaje tam, gdzie stał, z własną godziną.
-
-<!-- D664–D665 – do dopisania -->
 
 ## 1.38.1
 Poprawka po „lżejszej obsłudze”: koszt i długość bloku zapisane na stałe tam, skąd blok pochodzi, i energia, która liczy bloki planu, których godzina minęła.

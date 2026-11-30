@@ -67,8 +67,8 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     Stan strumieni – `docs/ciag-n/<X>.md`; szczegóły przebiegu – `docs/archiwum/postep-1.31-1.36.md` (sekcja „Ciąg N”).
     1.38.1 (D640–D654, `docs/ciag-n/1.38.1.md`): ostateczny instalator w Pobranych 29.11 22:42 (`1fbb7d7d`); PR #113 (1.38.0) zastąpiony jednym PR z `claude/1.38.1` (wydanie 1.38.1 obejmuje 1.38.0);
     1.38.1 scalone (PR #114); poprawka testu zależnego od daty (T3170) – PR #115 w CI, wydanie `v1.38.1` po jego scaleniu (sprawdzić, że zadanie Windows opublikowało wydanie).
-    1.38.2 (D655–D663, T3040–T3170, `docs/ciag-n/1.38.2.md`, gałąź `claude/1.38.2`): wszystkie zadania scalone (A1 D656/D657/D662/D663, B1 D655, B2 D661, C D659/D660, D D658 i poprawka kotwic) poza D664–D665 (B1, w toku);
-    po nich lokalny instalator w Pobranych i PR z pełnym CI. Odbiór: `docs/odbior.md` 1.38.2-A…D; D1–D399 przeniesione do `docs/archiwum/decyzje-D1-D399.md` (limit rozmiaru).
+    1.38.2 (D655–D665, T3040–T3171, `docs/ciag-n/1.38.2.md`, gałąź `claude/1.38.2`): wszystkie zadania scalone (A1 D656/D657/D662/D663, B1 D655, B2 D661, C D659/D660, D D658 i poprawka kotwic) i B1 D664/D665 (7735b093);
+    lokalny instalator 1.38.2 w Pobranych 30.11 07:30 (7735b093); PR 1.38.2 z pełnym CI po scaleniu PR #115 (v1.38.1). Odbiór: `docs/odbior.md` 1.38.2-A…D; D1–D399 przeniesione do `docs/archiwum/decyzje-D1-D399.md` (limit rozmiaru).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
