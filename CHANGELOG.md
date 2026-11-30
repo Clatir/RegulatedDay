@@ -1,7 +1,7 @@
 # Changelog
 
 ## 1.38.2
-Kafelek mówi, że jego koszt różni się od źródła, i wraca do niego jednym kliknięciem; zmienione koszty kilku bloków zapiszesz na stałe naraz.
+Kafelek mówi, że jego koszt różni się od źródła, i wraca do niego jednym kliknięciem; zmienione koszty kilku bloków zapiszesz na stałe naraz. Okienko „Zaplanuj…” podpowiada wolne miejsca i pokazuje oś dnia, pola dat rozumieją skróty, a minione bloki planu potwierdzisz jednym kliknięciem.
 
 **Plan dnia i energia**
 - Kafelek, którego koszt różni się od źródła (szablonu, rutyny, wariantu albo podkategorii), ma przed liczbami znak „*”; podpowiedź mówi, od czego się różni. Tak samo blok z szablonu, którego długość jest inna niż w szablonie („Dziś”, „3 dni”, „Tydzień”).
@@ -9,6 +9,19 @@ Kafelek mówi, że jego koszt różni się od źródła, i wraca do niego jednym
 - Menu zaznaczonych bloków (prawy przycisk) w „Dziś”, „Tygodniu” i „3 dniach”: „Zapisz koszty na stałe w źródłach” – wszystkie zmienione koszty zaznaczenia idą naraz tam, skąd bloki je biorą; linia mówi ile i gdzie („Zapisano 3 koszty: 2 w szablonie „Dzień zwykły”, 1 w podkategorii „Analiza””), jedno „Cofnij”. Dwa bloki jednego źródła z różnymi kosztami zostają pominięte.
 - Podkategoria i wariant mogą mieć „Długość domyślną” (Ustawienia → Kategorie, okna ✎ i „+ Nowa…”, od dziś): nowy blok tej podkategorii ją dostaje, tak samo blok, któremu zmienisz podkategorię albo wariant, dopóki sam nie zmieniłeś jego długości.
 - „Zapisz długość na stałe w <źródło>” w panelu bloku działa też poza szablonem: ustawia długość domyślną podkategorii albo wariantu, a przy rutynie rozkłada nową długość na kroki proporcjonalnie (pełne minuty) – z „Cofnij”.
+- Przy linii „teraz” w „Dziś” jest „✓ Potwierdź minione wg planu”: jednym kliknięciem bloki planu, których czas minął, a których nie zacząłeś, zapisują się jako odbyte według planu (jak „odbył się” w rytuale); w „▸” możesz odznaczyć pojedyncze, jest „Cofnij”.
+- Blok, który nie liczy się do energii („Nie licz do energii” albo podkategoria / rutyna „nie licz, gdy niezaczęta w tle”), ma przy koszcie na kafelku małą przekreśloną błyskawicę – w „Dziś”, „Tygodniu” i „3 dniach”; podpowiedź: „Nie liczy się do energii”.
+
+**Sprawy i planowanie**
+- „Zaplanuj…” sprawy i „Od której?” grupy pokazują pod polami do trzech najbliższych miejsc, w których sprawa (cała grupa) się mieści – „dziś 15:40”, „jutro 09:00”, „cz 13:30”; pierwsze to te, które najmniej obniżają energię dnia. Klik wpisuje dzień i godzinę, zapis dopiero „Zaplanuj”.
+- W tym okienku pod polami jest też mała oś wybranego dnia: bloki, wolne miejsca i cień sprawy tam, gdzie stanie, razem z blokami, które przesunie. Klik w wolne miejsce wpisuje godzinę.
+- Każde pole daty rozumie krótsze zapisy: „2111” = 21.11, „311” = 3.11, „211126” = 21.11.2026, „dziś”, „jutro”, „pojutrze”, dzień tygodnia („pt” – najbliższy piątek od jutra), „+3” – za 3 dni, „-3” – 3 dni temu. W eksporcie CSV dzień tygodnia liczy się wstecz.
+
+**Poprawki**
+- Potwierdzona grupa równoległa i bufor dekompresji („odbył się” w rytuale, „Dodaj jako zrealizowane”) liczą się teraz poprawnie: blok grupy za pierwszym nic nie kosztuje, bufor kończy się tam, gdzie miał miejsce.
+- Ponowne zaplanowanie sprawy nie zdejmuje już z dnia bloku ustawionego „po:” jej starym blokiem, jeśli ten blok już się zaczął (biegnie, jest przerwany albo skończony) – zostaje tam, gdzie stał, z własną godziną.
+
+<!-- D664–D665 – do dopisania -->
 
 ## 1.38.1
 Poprawka po „lżejszej obsłudze”: koszt i długość bloku zapisane na stałe tam, skąd blok pochodzi, i energia, która liczy bloki planu, których godzina minęła.
