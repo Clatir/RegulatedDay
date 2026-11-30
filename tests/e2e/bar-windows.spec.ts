@@ -130,6 +130,21 @@ function movedAcross(before: TopWindow[], after: TopWindow[], hwnd: string): str
   return [...a].filter(([h, above]) => b.has(h) && b.get(h) !== above).map(([h]) => `${h} ${after.find((w) => w.hwnd === h)?.cls ?? ''}`)
 }
 
+/**
+ * The visible windows the bar came up over between two lists (above it before, below it after) – what D229 forbids. A bar that grows
+ * (an unfold, a second line – D673) may come to overlap a window it did not touch before and goes under it: windows moving from
+ * below to above the bar are that placement, not a fault (T3252).
+ */
+function roseOver(before: TopWindow[], after: TopWindow[], hwnd: string): string[] {
+  const above = (list: TopWindow[]) => {
+    const at = zIndex(list, hwnd)
+    return new Map(list.flatMap((w, i) => (w.visible && w.hwnd !== hwnd ? [[w.hwnd, i < at] as const] : [])))
+  }
+  const a = above(before)
+  const b = above(after)
+  return [...a].filter(([h, up]) => up && b.get(h) === false).map(([h]) => `${h} ${after.find((w) => w.hwnd === h)?.cls ?? ''}`)
+}
+
 test('pasek pulpitu pod oknem, które na niego nachodzi, i tuż nad pulpitem', async () => {
   const { app, userData } = await launch()
   try {
@@ -741,7 +756,8 @@ test('„Koszt ▸” paska pulpitu prawdziwym kliknięciem: rozwinięcie w pask
       await expect(page.getByTestId('bar-cost-head-value')).toHaveText('2')
       expect(pidWindows(bar.pid)).toEqual(before)
       const orderAfter = topWindows()
-      expect(movedAcross(orderBefore, orderAfter, bar.hwnd)).toEqual([])
+      // The unfolded bar (two lines since D673) may now overlap a window and go under it (T3252): only a rise over a window counts.
+      expect(roseOver(orderBefore, orderAfter, bar.hwnd)).toEqual([])
       expect(zIndex(orderAfter, bar.hwnd)).toBeLessThan(desktopIndex(orderAfter, bar.hwnd))
       // A window over the unfolded bar lies above it (the bar never comes up over it).
       const cover = await windowOverBar(app, 'RD-CI-okno-koszt', true)

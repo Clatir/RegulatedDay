@@ -3,19 +3,27 @@
  * sama o planowanym końcu (z „Przedłuż”) jako zrobiona – działanie automatyczne `regenPlan` z „Cofnij” na liście „zrobione automatycznie”
  * („Skończono: <nazwa>”); bez pytania „Dalej?” i nie biegnie dalej, dopóki nie zacznie się inny blok. „Cofnij” – blok biegnie dalej, „Dalej?”
  * jak dotąd; po starcie innego bloku „Cofnij” odmawia.
+ * D693: w 1.39.0 wyłączone (`REGEN_AUTO_END`); te testy włączają przełącznik dla tego pliku (`vi.mock`), żeby reguła na 1.40.0 nie zgniła –
+ * zachowanie domyślne: `regen-auto-end-off.test.ts`.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { activityOf } from '@shared/engine/activity'
-import { autoActions, nextDeadline, questionsOf, REGEN_PLAN_RULE, type AutoEvent } from '@shared/engine/auto'
+import { autoActions, nextDeadline, questionsOf, REGEN_LIVE_MS, REGEN_PLAN_RULE, type AutoEvent } from '@shared/engine/auto'
 import { computeDay, type DayContext } from '@shared/engine/day'
 import { csvOf } from '@shared/engine/csv'
+import { requestAction } from '@shared/engine/requests'
 import { endsAtOf, timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
 import { autoText, engineView } from '@shared/engineView'
 import { RULES_VERSION } from '@shared/model/events'
+import { SILENT_MS } from '@shared/sync/leader'
+import { FRESH_MS, PRESENCE_IDLE_EVERY_MS } from '@shared/sync/presence'
 import { derivedId } from '@shared/model/ids'
 import type { PlanBlock } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
 import { block, Scenario } from './dsl'
+
+// D693: the rule behind its switch, on for this file only (each test file has its own modules).
+vi.mock('@shared/engine/regenAutoEnd', () => ({ REGEN_AUTO_END: true }))
 
 const DATE = '2026-10-28' // a Wednesday
 
@@ -50,6 +58,11 @@ function click(s: Scenario, time: string, act: TimerAction) {
 
 const asksNext = (s: Scenario, time: string) => {
   const t = s.at(time)
+  const ctx = s.contextAt(t)
+  const state = computeDay(ctx)
+  return questionsOf({ ctx, state, activity: activityAt(ctx, t), now: t }).some((q) => q.kind === 'next' || q.kind === 'next2')
+}
+const asksNextAt = (s: Scenario, t: number) => {
   const ctx = s.contextAt(t)
   const state = computeDay(ctx)
   return questionsOf({ ctx, state, activity: activityAt(ctx, t), now: t }).some((q) => q.kind === 'next' || q.kind === 'next2')
@@ -166,11 +179,123 @@ describe('regeneracja przy komputerze kończy się sama o planowanym końcu (D66
     expect(asksNext(s, '14:46')).toBe(true)
   })
 
+  /** Begun 14:00:20, paused 14:30:05 (15 s before its zero), resumed 14:45:10 – its zero at the resume (D686). */
+  function resumedLate(settings: Record<string, unknown> = {}, plan: PlanBlock[] = [gra('r', '14:00'), inne('w', '15:00')]) {
+    const s = new Scenario({ date: DATE, plan, settings }).observe('07:00', null)
+    const ms = (time: string, sec: number) => s.at(time) + sec * 1000
+    s.write([{ k: 'block.start', block: 'r', at: ms('14:00', 20), bg: false, planned: { categoryId: 'regeneracja', variantId: 'gra', durationMin: 30, fixed: false, costs: null, bgCostPct: null }, confirmUntil: null, how: 'click' }], ms('14:00', 20))
+    s.write([{ k: 'block.pause', block: 'r', at: ms('14:30', 5) }], ms('14:30', 5))
+    s.write([{ k: 'block.resume', block: 'r', at: ms('14:45', 10), confirmUntil: null }], ms('14:45', 10))
+    return { s, ms }
+  }
+
+  it('D687: wznowienie po czasie, potem „Przedłuż 15” na czas (14:50) – koniec sam o nowym zerze 15:00:10', () => {
+    const { s, ms } = resumedLate()
+    expect(asksNext(s, '14:46')).toBe(true)
+    expect(click(s, '14:50', { a: 'extend', minutes: 15 }).ok).toBe(true)
+    expect(regenEnds(leaderAt(s, ms('15:00', 5)))).toEqual([])
+    expect(regenEnds(leaderAt(s, ms('15:00', 10)))).toMatchObject([{ block: 'r', at: ms('15:00', 10) }])
+  })
+
+  it('wznowienie po czasie, potem spóźnione „Przedłuż 15” (15:20, nowe zero 15:00:10): bez końca wstecz – „Dalej?” (T3216)', () => {
+    const { s } = resumedLate()
+    expect(click(s, '15:20', { a: 'extend', minutes: 15 }).ok).toBe(true)
+    expect(regenEnds(leaderAt(s, s.at('15:20') + 5_000))).toEqual([])
+    expect(fgAt(s, '15:21')).toBe('r')
+    expect(asksNext(s, '15:21')).toBe(true)
+  })
+
+  it('„Przedłuż” z `hold` przy zerze, potwierdzone później niż jego minuty (14:50, koniec 14:45): bez końca wstecz – „Dalej?” (T3216)', () => {
+    const s = day()
+    expect(regenEnds(leader(s, '14:30', { hold: new Set(['r']) }))).toEqual([])
+    expect(click(s, '14:50', { a: 'extend', minutes: 15 }).ok).toBe(true)
+    expect(regenEnds(leaderAt(s, s.at('14:50') + 5_000))).toEqual([])
+    expect(asksNext(s, '14:51')).toBe(true)
+  })
+
+  it('„jednym ciągiem przy komputerze”: wznowienie po czasie nie kończy bloku w chwili kliknięcia ani nie zaczyna następnego (D686, T3216)', () => {
+    const { s, ms } = resumedLate({ deskChain: true }, [gra('r', '14:00'), inne('w', '14:47')])
+    expect(leaderAt(s, ms('14:45', 15))).toEqual([])
+    expect(fgAt(s, '14:46')).toBe('r')
+    expect(asksNext(s, '14:46')).toBe(true)
+  })
+
   it('bez „Cofnij”: pauza w trakcie i wznowienie z czasem w zapasie – koniec sam o nowym zerze (D686 tylko dla końca, który minął)', () => {
     const s = day().pause('r', '14:10').resume('r', '14:25')
     expect(regenEnds(leader(s, '14:44'))).toEqual([])
     expect(asksNext(s, '14:44')).toBe(false)
     expect(regenEnds(leader(s, '14:45'))).toMatchObject([{ block: 'r', at: s.at('14:45') }])
+  })
+
+  it('tylko na żywo (D692, T3219, T3249): okno opóźnień synchronizacji (15 min) – do Z + okno koniec o zerze; Z + okno + 1 s – nic, „Dalej?” jak przed 1.39.0', () => {
+    // The window: a leader asleep is taken over after `SILENT_MS`, a gate held by a presence up to `FRESH_MS`, an idle presence every 5 min.
+    expect(REGEN_LIVE_MS).toBe(Math.max(SILENT_MS, FRESH_MS) + PRESENCE_IDLE_EVERY_MS)
+    expect(REGEN_LIVE_MS).toBe(15 * 60_000)
+    const late = day()
+    expect(regenEnds(leaderAt(late, late.at('14:30') + REGEN_LIVE_MS))).toMatchObject([{ block: 'r', at: late.at('14:30'), done: true }])
+    const later = day()
+    const after = later.at('14:30') + REGEN_LIVE_MS + 1_000
+    expect(regenEnds(leaderAt(later, after))).toEqual([])
+    expect(timerNow(later.stateAt(after + 1_000)).fg?.info.id).toBe('r')
+    expect(asksNextAt(later, after)).toBe(true)
+  })
+
+  it('aplikacja uśpiona przez zero: 8 min bez reakcji – po wybudzeniu koniec o zerze; 30 min – „Dalej?”, nie koniec wstecz (D692, T3249)', () => {
+    const short = day()
+    expect(regenEnds(leader(short, '14:29'))).toEqual([])
+    // Nobody wrote anything from 14:29 to 14:38 (the computer asleep).
+    expect(regenEnds(leader(short, '14:38'))).toMatchObject([{ block: 'r', at: short.at('14:30'), done: true }])
+    const long = day()
+    expect(regenEnds(leader(long, '14:29'))).toEqual([])
+    expect(regenEnds(leader(long, '15:00'))).toEqual([])
+    expect(fgAt(long, '15:01')).toBe('r')
+    expect(asksNext(long, '15:01')).toBe(true)
+  })
+
+  it.each([false, true])('bramka prowadzącego za zerem (14:27 do 14:32:30): koniec `regenPlan` o 14:30 zrobiony, gdy bramka dojdzie – bez końca `idle` (przerwa w wejściu: %s, T3249)', (gap) => {
+    const s = day()
+    // A film without input from 14:15 (no question, so no end by the idle threshold either).
+    if (gap) s.gap('14:15', null)
+    for (const time of ['14:30', '14:31', '14:32']) expect([time, leaderAt(s, s.at(time), { gate: s.at('14:27') })]).toEqual([time, []])
+    const t = s.at('14:32') + 30_000
+    expect(leaderAt(s, t)).toMatchObject([{ autoRule: REGEN_PLAN_RULE, block: 'r', at: s.at('14:30'), done: true, fin: true }])
+    expect(s.stateAt(t + 1_000).facts.blocks.get('r')).toMatchObject({ done: true, endRule: REGEN_PLAN_RULE })
+  })
+
+  it('komputer, który nie prowadzi, o 14:32:05 bez zdarzenia końca: bez „Dalej?” (koniec prowadzącego zwykle dojdzie w oknie, T3249)', () => {
+    const s = day()
+    expect(asksNextAt(s, s.at('14:32') + 5_000)).toBe(false)
+    expect(asksNextAt(s, s.at('14:44'))).toBe(false)
+  })
+
+  it('prośba po fakcie dzieląca przebieg, zapisana po nowym zerze (14:45, zero 14:44): bez końca wstecz – „Dalej?” (T3246)', () => {
+    const s = day().pause('r', '14:10').resume('r', '14:20')
+    // No pass at 14:40 (another leader late); at 14:45 a request after the fact 14:30–14:34 over the run – the zero moves to 14:44.
+    const t = s.at('14:45')
+    const r = requestAction(s.stateAt(t), { a: 'requestAfter', request: 'q1', person: null, from: s.at('14:30'), to: s.at('14:34') }, t)
+    if (!r.ok) throw new Error(r.why)
+    s.write(r.events, t)
+    const st = s.stateAt(t + 5_000)
+    expect(endsAtOf(st, timerNow(st).fg!)).toBe(s.at('14:44'))
+    expect(regenEnds(leaderAt(s, t + 5_000))).toEqual([])
+    expect(fgAt(s, '14:46')).toBe('r')
+    expect(asksNext(s, '14:46')).toBe(true)
+  })
+
+  it('odpowiedź zapisana później z chwilą wstecz („Skończyła się o 14:12” – o 14:38, zero 14:37): bez końca wstecz – „Dalej?” (T3246)', () => {
+    const s = day()
+    // A request at 14:05 interrupting the regeneration; its end and the resume at 14:12 written only at 14:38 (an answer after the fact).
+    const at5 = s.at('14:05')
+    const r = requestAction(s.stateAt(at5), { a: 'requestNow', request: 'q1', person: null }, at5)
+    if (!r.ok) throw new Error(r.why)
+    s.write(r.events, at5)
+    expect(fgAt(s, '14:06')).toBeNull()
+    const t = s.at('14:38')
+    s.write([{ k: 'request.end', request: 'q1', at: s.at('14:12') }, { k: 'block.resume', block: 'r', at: s.at('14:12'), confirmUntil: null, autoRule: 'requestResume' }], t)
+    const st = s.stateAt(t + 5_000)
+    expect(endsAtOf(st, timerNow(st).fg!)).toBe(s.at('14:37'))
+    expect(regenEnds(leaderAt(s, t + 5_000))).toEqual([])
+    expect(asksNext(s, '14:39')).toBe(true)
   })
 
   it('wersja reguł: starsza wersja ustępuje prowadzenia (nie zna końca `regenPlan`)', () => {
@@ -241,23 +366,92 @@ describe('„Cofnij” końca (D667)', () => {
     expect(asksNext(s, '14:35')).toBe(true)
   })
 
-  it('termin prowadzącego po „Cofnij” liczy się ze zdarzeniami dnia (`nextDeadline(…, events)` – drugie „Dalej?”), bez nich – inaczej', () => {
+  it('termin prowadzącego po „Cofnij” i „Przedłuż” (`nextDeadline(…, events)`): drugie „Dalej?” 30 min po zobaczeniu', () => {
     const s = day()
     leader(s, '14:30')
     expect(click(s, '14:32', { a: 'undo', target: endId(s, '14:30') }).ok).toBe(true)
+    // „Przedłuż” on time: the planned end 14:45 – another id, its „Cofnij” only in the day's events.
+    expect(click(s, '14:34', { a: 'extend', minutes: 15 }).ok).toBe(true)
     const q = (() => {
-      const t = s.at('14:33')
+      const t = s.at('14:46')
       const ctx = s.contextAt(t)
       const state = computeDay(ctx)
       return questionsOf({ ctx, state, activity: activityAt(ctx, t), now: t }).find((x) => x.kind === 'next')!
     })()
-    s.seen(q.id, '14:33')
-    const t = s.at('14:45')
+    s.seen(q.id, '14:46')
+    // After 14:55 (the planned end + 10 min, a deadline of every running block).
+    const t = s.at('14:56')
     const ctx = s.contextAt(t)
     const state = computeDay(ctx)
-    // The second ask 30 min after the first was seen (15:03) – only with the day's events (`folder.ts` gives them).
-    expect(nextDeadline(state, t, ctx.events)).toBe(s.at('15:03'))
-    expect(nextDeadline(state, t)).not.toBe(s.at('15:03'))
+    // The second ask 30 min after the first was seen (15:16) – within the zero's window (15 min) only with the day's events: without them the
+    // „Cofnij” is unknown and the regeneration seems to end by itself (no question, no deadline left) – `folder.ts` gives them.
+    expect(nextDeadline(state, t, ctx.events)).toBe(s.at('15:16'))
+    expect(nextDeadline(state, t)).not.toBe(s.at('15:16'))
+  })
+
+  it('drugi komputer widzi „Cofnij” przed samym końcem (jest tylko `undo`): „Dalej?”, nie zawieszony blok (T3217)', () => {
+    const s = day()
+    // The leader's end has not reached this computer yet – only your „Cofnij” of it (an `undo` of its id).
+    s.write([{ k: 'undo', at: s.at('14:31'), target: endId(s, '14:30'), reason: 'user' }], s.at('14:31'), 'pcb')
+    expect(fgAt(s, '14:32')).toBe('r')
+    expect(asksNext(s, '14:32')).toBe(true)
+    expect(regenEnds(leader(s, '14:32'))).toEqual([])
+  })
+
+  it('„Cofnij” ciągu przy komputerze, który zakończył regenerację: bez końca `regenPlan` wstecz – „Dalej?” (T3216)', () => {
+    const s = day([gra('r', '14:00'), inne('w', '14:30')], { deskChain: true })
+    const chain = leader(s, '14:30')
+    expect(chain.map((e) => `${e.autoRule} ${e.k} ${e.block}`)).toEqual(['deskChain block.end r', 'deskChain block.start w'])
+    expect(click(s, '14:31', { a: 'undo', target: chain[1]!.id }).ok).toBe(true)
+    expect(fgAt(s, '14:31')).toBe('r')
+    expect(regenEnds(leaderAt(s, s.at('14:31') + 5_000))).toEqual([])
+    expect(fgAt(s, '14:32')).toBe('r')
+    expect(asksNext(s, '14:32')).toBe(true)
+  })
+
+  it('sprawdzanie prowadzącego (`revalidate`) cofa ciąg o 14:31 – to nie Twoja reakcja: koniec sam o 14:30, bo w oknie; o 14:46 – poza nim, „Dalej?” (T3247, T3249)', () => {
+    for (const [when, ends] of [['14:31', true], ['14:46', false]] as const) {
+      const s = day([gra('r', '14:00'), inne('w', '14:30')], { deskChain: true })
+      const chain = leader(s, '14:30')
+      expect(chain.map((e) => `${e.autoRule} ${e.k} ${e.block}`)).toEqual(['deskChain block.end r', 'deskChain block.start w'])
+      const t = s.at(when)
+      s.write(chain.map((e) => ({ id: derivedId(DATE, 'auto', 'revalidate', e.id), k: 'undo', at: t, target: e.id, reason: 'later log', autoRule: 'revalidate' })), t)
+      expect(fgAt(s, when)).toBe('r')
+      const out = regenEnds(leaderAt(s, t + 5_000))
+      if (ends) expect([when, out]).toMatchObject([when, [{ block: 'r', at: s.at('14:30') }]])
+      else {
+        expect([when, out]).toEqual([when, []])
+        expect(asksNext(s, '14:47')).toBe(true)
+      }
+    }
+  })
+
+  it('„Cofnij” ciągu przy komputerze, potem „Przedłuż” na czas: bez końca samego o nowym zerze – „Dalej?” (D692, T3247)', () => {
+    const s = day([gra('r', '14:00'), inne('w', '14:30')], { deskChain: true })
+    const chain = leader(s, '14:30')
+    expect(click(s, '14:31', { a: 'undo', target: chain[1]!.id }).ok).toBe(true)
+    expect(click(s, '14:32', { a: 'extend', minutes: 15 }).ok).toBe(true)
+    expect(leader(s, '14:45')).toEqual([])
+    expect(fgAt(s, '14:46')).toBe('r')
+    expect(asksNext(s, '14:45')).toBe(true)
+  })
+
+  it('drugi komputer: samo `undo` końca 14:30 (końca jeszcze nie ma), potem „Przedłuż” – bez końca samego o nowym zerze (T3247)', () => {
+    const s = day()
+    s.write([{ k: 'undo', at: s.at('14:31'), target: endId(s, '14:30'), reason: 'user' }], s.at('14:31'), 'pcb')
+    expect(click(s, '14:32', { a: 'extend', minutes: 15 }).ok).toBe(true)
+    expect(regenEnds(leader(s, '14:45'))).toEqual([])
+    expect(fgAt(s, '14:46')).toBe('r')
+    expect(asksNext(s, '14:45')).toBe(true)
+  })
+
+  it('korekta startu wcześniej (o 14:15 start na 13:40, plan do 14:10): bez końca wstecz – „Dalej?” (T3216)', () => {
+    const s = day()
+    s.write([{ k: 'block.fix', block: 'r', at: s.at('14:15'), start: s.at('13:40'), end: null }], s.at('14:15'))
+    expect(timerNow(s.state('14:16')).fg?.plannedEnd).toBe(s.state('14:16').facts.blocks.get('r')!.startedAt! + 30)
+    expect(regenEnds(leaderAt(s, s.at('14:15') + 5_000))).toEqual([])
+    expect(fgAt(s, '14:16')).toBe('r')
+    expect(asksNext(s, '14:16')).toBe(true)
   })
 
   it('po „Cofnij” Pauza i Wznów w jednej minucie (inne sekundy przebiegu) nie przywracają cofniętego końca (T3210)', () => {

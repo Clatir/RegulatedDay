@@ -1125,7 +1125,7 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   sesje, zaczynają się tylko po nim), odwołanie bloków
   zakotwiczonych razem z blokiem stałym, wznowienie przerwanego bloku, koniec sesji przy ostatnim wejściu (D193, D210),
   pauza bloku przez „Odcinam się” i koniec tego trybu o 04:00, koniec bloku po dwóch pytaniach bez odpowiedzi albo
-  progiem bezczynności (D231), koniec regeneracji przy komputerze o planowanym końcu (D667), parkowanie bloków przez „Koniec pracy”, ponowne wydanie migawki dnia, przesunięcie
+  progiem bezczynności (D231), koniec regeneracji przy komputerze o planowanym końcu (D667; w 1.39.0 wyłączony – D693), parkowanie bloków przez „Koniec pracy”, ponowne wydanie migawki dnia, przesunięcie
   pobudki w tygodniu przesunięcia sesji, usunięcie duplikatu po synchronizacji, zamrożenie dnia i automatyczna
   instalacja aktualizacji.
 
@@ -1153,14 +1153,22 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   „Skończyłem” go kończy”).
 - Pytania i ostrzeżenia dotyczą tylko bloku na pierwszym planie; bloki stałe w tle mają tylko swoje przyciski.
 - Na koniec elastycznego bloku widget pyta „Dalej?”; przy ostatnim zaplanowanym bloku pracy (poza blokiem liczonym jak projekt, D195, D209, który ma zwykłe odpowiedzi) pytanie ma odpowiedzi „Dalej” i „Koniec pracy”. Bez reakcji blok trwa wstępnie jako nadgodzina (Model dnia). Aplikacja nigdy sama nie przechodzi do następnego bloku planu.
-- **Regeneracja przy komputerze (D667, D686):** elastyczna regeneracja na pierwszym planie z miejscem „przy komputerze” (wariantu, inaczej
-  kategorii – np. „Gra, film”; nie „pasywnie przy komputerze” ani bufor dekompresji) kończy się sama o planowanym końcu (z „Przedłuż”
-  i pauzami; w chwili, gdy odliczanie paska dochodzi do 0:00, z sekundami kliknięcia startu) jako zrobiona – bez pytania „Dalej?” i nie biegnie dalej; nic się po niej samo nie zaczyna (blok stały, który na nią czekał,
-  zaczyna się jak dotąd w chwili jej końca, a „jednym ciągiem przy komputerze” wygrywa – kończy ją i zaczyna następny). Lista
-  „zrobione automatycznie” ma wiersz „Skończono: <nazwa>” z „Cofnij”: blok biegnie dalej i do swojego końca już sam się nie kończy –
-  pyta „Dalej?” jak przed 1.39.0, także po „Przedłuż”, korekcie startu i pauzach (D686). Tak samo wznowienie regeneracji, której planowany
-  koniec już minął (pauza tuż przed zerem – bez pełnej minuty do przebiegnięcia – i „Wznów” później): biegnie dalej i pyta „Dalej?”, nic nie
-  kończy się w chwili kliknięcia; wznowienie z czasem w zapasie kończy się samo o nowym zerze. Po starcie innego bloku, prośbie albo „Odcinam się” po tym
+- **Regeneracja przy komputerze (D667, D686, D687, D692):** Wyłączone w 1.39.0 (D693) – regeneracja pyta „Dalej?” jak dotąd; reguła niżej
+  czeka na nowy mechanizm (1.40.0). Elastyczna regeneracja na pierwszym planie z miejscem „przy komputerze” (wariantu,
+  inaczej kategorii – np. „Gra, film”; nie „pasywnie przy komputerze” ani bufor dekompresji) kończy się sama o planowanym końcu (z „Przedłuż”
+  i pauzami; w chwili, gdy odliczanie paska dochodzi do 0:00, z sekundami kliknięcia startu) jako zrobiona – bez pytania „Dalej?” i nie biegnie
+  dalej; nic się po niej samo nie zaczyna (blok stały, który na nią czekał, zaczyna się jak dotąd w chwili jej końca, a „jednym ciągiem przy
+  komputerze” wygrywa – kończy ją i zaczyna następny). Koniec sam jest tylko „na żywo” (D692): gdy zero mija – w oknie opóźnień synchronizacji,
+  ok. 15 min po nim (tyle prowadzący może czekać na bramkę albo przejęcie prowadzenia; prowadzący spóźniony w tym oknie zapisuje koniec
+  o zerze, a komputer, który nie prowadzi, nie pyta wtedy „Dalej?”; komputer uśpiony albo aplikacja zamknięta przez zero dłużej – po powrocie
+  „Dalej?”) – i po nim nic w bloku się nie zmieniło: zero wypada później niż zapis
+  wszystkiego, co dotyczy bloku (start, wznowienie, pauza, „Przedłuż”, skrócenie, „Potwierdź”, korekta startu, prośba, która go przerwała albo
+  podzieliła – też dopisana po fakcie – odpowiedź o nim, „Cofnij” jego zdarzenia; sprawdzenie prowadzącego, które cofa jego koniec ciągiem, się nie
+  liczy). Nic więc nie kończy się w chwili kliknięcia ani wstecz: wznowienie regeneracji, której planowany koniec już minął (pauza tuż przed
+  zerem i „Wznów” później), i „Przedłuż” kliknięte, gdy nowe zero już minęło, zostawiają ją z „Dalej?” (D686, D692); wznowienie z czasem
+  w zapasie i „Przedłuż” z zerem w przyszłości kończą ją samą o nowym zerze (D687). Lista „zrobione automatycznie” ma wiersz „Skończono:
+  <nazwa>” z „Cofnij”: blok biegnie dalej i do swojego końca już sam się nie kończy – pyta „Dalej?” jak przed 1.39.0, także po „Przedłuż”,
+  korekcie startu i pauzach; tak samo po „Cofnij” końca ciągiem przy komputerze (D686, D692). Po starcie innego bloku, prośbie albo „Odcinam się” po tym
   końcu „Cofnij” odmawia. Pasek ma przez 10 s jako pierwszą linię „Skończono: <nazwa> · Cofnij” (to samo „Cofnij”; zobaczony ponad
   minutę po końcu – tylko na liście). „Przedłuż” czekające na drugie kliknięcie wstrzymuje koniec na komputerze, który prowadzi.
 - Gdy po „Dalej?” przez 30 min od chwili, gdy je zobaczysz (zobaczone według powiadomień niżej, D231), nie ma

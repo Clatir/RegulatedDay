@@ -65,13 +65,16 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     **Do Ciebie:** odbiór na Windows – `docs/odbior.md` (sekcje N, 1.38.1, 1.38.2) i przegląd decyzji przyjętych bez pytania D580–D639 (D573); „Uwagi na później” (ciąg N, 1.38.1, 1.38.2) i pytania produktowe
     (napis kosztu niskiego kafelka w oknie ~860 px – D501; „Tydzień” późnym wieczorem otwiera się przy pobudce – T2886; ciąg N1 dopiero po ustaleniu prowadzącego – T2968) – w `docs/odbior.md`.
     Stan strumieni i przebieg – `docs/ciag-n/*.md`, `docs/archiwum/postep-1.31-1.36.md` („Ciąg N”). Następny ciąg – do ustalenia z Tobą.
-16. **Paczka 1.39.0 – uwagi użytkownika 30.11 (D666–D685): W TOKU.** Gałąź `claude/1.39.0` – A, B, C scalone, wersja 1.39.0 i CHANGELOG, wszystko wypchnięte
-    (drzewa `E:\CC-Projekty\RD-139a|b|c`, gałęzie `claude/1.39-a|b|c`). W trakcie doszły odpowiedzi D673–D685 (kolizje „Skończyłem”/„Zaparkuj”/„Zakończ teraz”,
-    sztywne „wcześniej”, ostrzeżenia tylko stały/chroniony); D676 (prognoza „obok stałego”) odłożone (D683) – następna paczka, szkic `docs/archiwum/1.39/d676-forecast.patch`.
-    T: A T3173–T3198, B T3200–T3209, C T3220–T3238 w `docs/decyzje-techniczne.md`. `/code-review` xhigh r1: 4 important + 3 nit – wszystkie poprawione z testami
-    (T3195–T3198, T3209, T3237–T3238); testy lokalne 7035 zielone. Lokalny instalator po r0 w `release\` (przed poprawkami r1). Dalej: r2 przeglądu (tylko diff
-    `9153369d..`) → instalator → PR z pełnym CI → scalenie → wydanie → odbiór (`docs/odbior.md`). Uwagi na później: tekst odmowy „Odwołaj”/„Zaparkuj” po „Odbył się wg
-    planu” („ten blok już się zaczął”); opcja `only` w `pushApart` bez użytkownika; „Zaparkuj” z menu daje linię w oknie, nie w pasku.
+16. **Paczka 1.39.0 – uwagi użytkownika 30.11 (D666–D693): PR z pełnym CI.** Gałąź `claude/1.39.0` – A, B, C scalone, wersja 1.39.0 i CHANGELOG, wszystko wypchnięte
+    (drzewa `E:\CC-Projekty\RD-139a|b|c`, gałęzie `claude/1.39-a|b|c`). W trakcie doszły D673–D693: kolizje „Skończyłem”/„Zaparkuj”/„Zakończ teraz”, sztywne „wcześniej”,
+    ostrzeżenia tylko stały/chroniony; D676 (prognoza „obok stałego”) odłożone (D683, szkic `docs/archiwum/1.39/d676-forecast.patch`); **D667 samoczynny koniec regeneracji
+    po 8 rundach przeglądu wyłączony przełącznikiem `REGEN_AUTO_END` (D693)** – nowy mechanizm w 1.40.0 (R1). Przegląd xhigh r1–r9 (r9 czysty: przy wyłączonym
+    zachowanie jak v1.38.2); T: A T3173–T3199, T3240–T3244; B T3200–T3219, T3245–T3251; C T3220–T3238. Testy lokalne 7063 zielone; lokalny instalator 17:20 (87acce20).
+    Śledztwo energii 30.11: dwa modele energii dziś (fakty vs rysunek `assumePlan`), trzy progi, różny zakres, obwódka na bloku z przodu – decyzje D688–D691, plan
+    „Paczka 1.40.0” w `docs/plan.md`, testy odtworzenia na gałęzi `claude/1.40-energia`. Dalej: PR → CI Linux+Windows → scalenie → wydanie → odbiór 1.39.0 (`docs/odbior.md`)
+    → „dalej” na 1.40.0. Uwagi na później: tekst odmowy „Odwołaj”/„Zaparkuj” po „Odbył się wg planu” („ten blok już się zaczął”); opcja `only` w `pushApart` bez
+    użytkownika; „Zaparkuj” z menu daje linię w oknie, nie w pasku; test `regen-auto-end-off` „jednym ciągiem” nie odróżnia przełącznika (dodać przypadek z
+    `regenEndsByPlan` false); ciąg przy komputerze innego bloku niż regeneracja kończy się w chwili wznowienia po czasie (stare, D570).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
