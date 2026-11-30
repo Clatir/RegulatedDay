@@ -95,7 +95,10 @@ paths:
   `planned.durationMin` z prognozy, `planned.decompress`; id z końca źródła – „Cofnij” nie wraca); koniec po długości (`decompress`, `fin`) –
   bez `firstUse`, nieobecności i pytań („Dalej?” go nie ma – miejsce „away”); „Dalej” na źródle startuje go (`nextBlock`, długość z prognozy),
   „Dalej” na nim kończy wcześniej. Pasek: `soundOk` false (bez dźwięku 5 i 0), bez linii kotwicy „Zacznij · Zaparkuj”, `autoText`.
-- Regeneracja przy komputerze (D667, D686, D687, D692, T3200–T3204, T3209–T3210, T3219, T3245–T3249): `regenAtDesk` (`timer.ts`: regeneracja
+- Regeneracja przy komputerze (D667, D686, D687, D692, T3200–T3204, T3209–T3210, T3219, T3245–T3249): Wyłączone w 1.39.0 (D693) – regeneracja pyta „Dalej?” jak dotąd; reguła niżej czeka na nowy
+  mechanizm (1.40.0). Przełącznik `REGEN_AUTO_END` (`engine/regenAutoEnd.ts`, false; T3250) – `regenEndsByPlan` zawsze false, `deskChainOf` bez strażnika
+  regeneracji, pętla nic nie liczy; testy reguły włączają go `vi.mock` w swoim pliku (`regen-desk-end.test.ts`, `tests/fs/regen-line.test.ts`).
+  `regenAtDesk` (`timer.ts`: regeneracja
   elastyczna, nie bufor, miejsce `computer` – nie `passive`) z przodu kończy się tylko NA ŻYWO: w chwili `endsAtOf` (zero odliczania z sekundami,
   T3209), regułą `REGEN_PLAN_RULE` `regenPlan` (`done: true`, `fin`; id z bloku i minuty `plannedEnd` – `regenEndId`) – w pętli biegnących po
   `deskChain`, nie przy `hold`. Jeden warunek `regenEndsByPlan(state, tb, events, now)` (pętla, `deskChainOf` dla `regenAtDesk`, `nextQuestions`,

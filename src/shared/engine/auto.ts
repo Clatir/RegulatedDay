@@ -18,6 +18,7 @@ import { settingsAtMinute, type DayContext, type DayState } from './day'
 import { DECOMPRESS_RULE } from './decompress'
 import { blockAt, endShiftOf, isRunning, OPEN, resumedWith, type BlockFact } from './facts'
 import { atOf, idxOf, type Grid } from './grid'
+import { REGEN_AUTO_END } from './regenAutoEnd'
 import { requestAction, requestAutoEnds, requestEndOf, requestLimit, requestQuestionId } from './requests'
 import { SILENT_MS } from '../sync/leader'
 import { FRESH_MS, PRESENCE_IDLE_EVERY_MS } from '../sync/presence'
@@ -190,10 +191,11 @@ function regenLog(state: DayState, tb: RunningBlock, events: DayContext['events'
  * (`regenLog` – nothing ends at a click nor back in time: a resume after the planned end, a late „Przedłuż”, an answer or a request written in
  * later) and none of its ends by itself taken back that day (`regenLog`). While that holds (up to the zero's window) no „Dalej?” about it; the
  * leader writes the end at the zero once it has come (not while a „Przedłuż” waits – `hold`). Otherwise „Dalej?” as before 1.39.0 – also once
- * the window passed with no end written. `events` – the day's (none given: only the open run's start counts).
+ * the window passed with no end written. `events` – the day's (none given: only the open run's start counts). Off in 1.39.0 (D693,
+ * `REGEN_AUTO_END`): always false – „Dalej?” as before 1.39.0.
  */
 function regenEndsByPlan(state: DayState, tb: RunningBlock, events: DayContext['events'] = [], now: number = atOf(state.grid, state.now)): boolean {
-  if (!regenAtDesk(tb.info)) return false
+  if (!REGEN_AUTO_END || !regenAtDesk(tb.info)) return false
   const zero = endsAtOf(state, tb)
   if (now - zero > REGEN_LIVE_MS) return false
   const log = regenLog(state, tb, events)
@@ -575,8 +577,8 @@ export function deskChainOf(inp: Omit<AutoInput, 'gate'>, t: TimerNow = timerNow
   // Only within `DESK_HOLD_MS` of the end (T2863): a leader later than that leaves „Dalej?” as before – never a chain minutes after it.
   if (inp.now < at || inp.now >= at + DESK_HOLD_MS) return null
   // A regeneration at the computer by the rule of its own end (D686, D692, T3219): only live – never at a click, back in time, after the zero's
-  // window, nor once you took one of its ends back – „Dalej?” then.
-  if (regenAtDesk(fg.info) && !regenEndsByPlan(state, fg, ctx.events, inp.now)) return null
+  // window, nor once you took one of its ends back – „Dalej?” then. Off in 1.39.0 (D693): a regeneration chains as any block at the computer.
+  if (REGEN_AUTO_END && regenAtDesk(fg.info) && !regenEndsByPlan(state, fg, ctx.events, inp.now)) return null
   const atIdx = idxOf(grid, at)
   if (!settingsAtMinute(ctx.snapshot, state.facts, atIdx).settings.deskChain || inp.hold?.has(fg.info.id)) return null
   if (state.facts.disconnect.some((d) => d.to === OPEN) || state.facts.requests.some((r) => r.to === OPEN)) return null
@@ -899,8 +901,8 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
     // it, after everything written about the block, none of its ends taken back; after a chain at the computer (it begins the next block too)
     // and not while a „Przedłuż” of it waits for its second click here (`hold`). Otherwise the rules below judge it as before („Dalej?”, the idle
     // threshold). Its id – from the minute of the planned end (`regenEndId`, T3210).
-    // The zero first (cheap): the log is read only once it has come.
-    const regenEnd = regenAtDesk(b) ? endsAtOf(state, tb, byId) : null
+    // The zero first (cheap): the log is read only once it has come. Off in 1.39.0 (D693, `REGEN_AUTO_END`).
+    const regenEnd = REGEN_AUTO_END && regenAtDesk(b) ? endsAtOf(state, tb, byId) : null
     if (regenEnd != null && due(regenEnd) && !inp.hold?.has(b.id) && regenEndsByPlan(state, tb, ctx.events, inp.now)) {
       if (take([{ ...auto(date, REGEN_PLAN_RULE, { k: 'block.end', block: b.id, at: regenEnd, done: true, rule: REGEN_PLAN_RULE, fin: true }), id: regenEndId(state, tb) }])) continue
     }
