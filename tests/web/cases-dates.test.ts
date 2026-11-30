@@ -191,13 +191,20 @@ describe('nowe zadanie w oknie: długość, podkategoria i godzina w tytule (N10
   })
 
   it('data wykonania podana wprost zabiera słowu godzinę: bez bloku, dymek mówi „dzień podany osobno”', async () => {
-    const sent = stubDays()
-    const r = await createTask({ title: 'Raport @jutro 15:00', doDate: '2026-12-01' })
-    expect(r.notPlaced).toBe('dzień podany osobno')
-    expect(useUi.getState().toasts.map((t) => t.text)).toContain('Zapisano: Raport – nie postawiono na osi: dzień podany osobno')
-    expect(sent[0]).toHaveLength(1)
-    expect(field(sent[0]![0]!, 'doDate')).toBe('2026-12-01')
-    expect(field(sent[0]![0]!, 'day')).toBeNull()
+    // The clock of the test (T3170): on 30.11 „jutro” is 1.12 itself – the date given would be the same day, not another.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(placeLogical(WED, 10 * 60))
+      const sent = stubDays()
+      const r = await createTask({ title: 'Raport @jutro 15:00', doDate: '2026-12-01' })
+      expect(r.notPlaced).toBe('dzień podany osobno')
+      expect(useUi.getState().toasts.map((t) => t.text)).toContain('Zapisano: Raport – nie postawiono na osi: dzień podany osobno')
+      expect(sent[0]).toHaveLength(1)
+      expect(field(sent[0]![0]!, 'doDate')).toBe('2026-12-01')
+      expect(field(sent[0]![0]!, 'day')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
