@@ -25,6 +25,16 @@ podają w raporcie (zakres numerów niżej), wpisuje je koordynator.
 | B | D667, D671 | Regeneracja przy komputerze kończy się sama o planowanym końcu (`auto.ts` pętla biegnących, wzór `DECOMPRESS_RULE`, `nextDeadline`, `autoText`, decyzja o `RULES_VERSION`); treść prośby: `blockName.ts` „Prośba: <osoba> – <początek notatki>”, lista próśb w `BlockEditor` | `wykonawca-opus` | T3200–T3219 | jak wyżej |
 | C | D672 | „Przesuń resztę dnia o X” sztywno: `shiftRest.ts` `later()` – każdy elastyczny reszty o X od miejsca na osi, bez własnej godziny – dostaje godzinę, nakładanie na stały dozwolone z ostrzeżeniem (`RestOver`, `groupActions.ts`); „wcześniej” sztywno z granicą teraz/04:00 albo bez zmian (uzasadnić) | `wykonawca-opus` | T3220–T3239 | jak wyżej + test scenariusza użytkownika |
 
+## Paczka 1.40.0 – jedna energia dziś (D688–D691)
+
+Śledztwo 30.11 (raport w `docs/postep.md`, poz. 16): dziś energia liczy się dwoma modelami – „energia dnia” (`computeEnergy` bez `assumePlan`: pasek pulpitu `folder.ts` `widgetModel`, `engineView.ts` `reserveLines`, ostrzeżenie `energy.ts` ~940, N3 `regenHere.ts`, N22 `dayActions.ts`, „Ułóż” `energyOrder.ts`) i „rysunek” (`drawnEnergy`/`assumePlan`, D641/D665: pasy `EnergyLanes.tsx`, obwódka `reserveCause.ts`, `week.ts`, N19, D529); trzy progi rezerwy (`energy.ts:908,947` ≤, `reserveCause.ts:85`/`energyCurve.ts` <, `EnergyLanes.tsx:63` wygładzone <); różny zakres (do pory snu vs cała doba); obwódka na bloku z przodu (T2562). Testy odtworzenia – gałąź `claude/1.40-energia` (`tests/unit/engine/energy-two-models.test.ts`, padają).
+
+| Zadanie | Decyzje | Co | Wykonawca | Gotowe, gdy |
+|---|---|---|---|---|
+| E1 | D688 | jedno źródło „energii dziś od teraz” z `assumePlan` dla ostrzeżenia, N3, N22, „Ułóż”, ich „X → Y”, koloru i linii rezerwy paska pulpitu; zejścia, nagrody, gra, oceny, zamrażanie, statystyki z faktów; spec. :2403 (D641) i `energy-supposed.test.ts` | `wykonawca-opus` | testy `energy-two-models` zielone, unit/web, typecheck, build, lint |
+| E2 | D689, D690 | jeden predykat progu (≤, dokładna wartość) w `energyCurve.ts` dla 5 miejsc; ostrzeżenie i obwódka od teraz do końca osi | `wykonawca-opus` | jak wyżej |
+| E3 | D691 | obwódka na bloku o największym koszcie puli w minucie zejścia (z przodu albo w tle), zastępuje T2562; N3 w podpowiedzi z tego samego modelu | `wykonawca-opus` | jak wyżej |
+
 Następna paczka: „Zakończ o…” – koniec bloku z godziną wcześniejszą niż teraz (D669); prognoza „obok stałego” (D676, odłożona D683) – najpierw pytania o timer przy starcie stałego, energię i rozsuwanie (D367, D373, D488, D587), szkic `docs/archiwum/1.39/d676-forecast.patch`.
 
 Do 1.39.0 doszły w trakcie (30.11): A – D673–D675, D680–D682, D685, linia paska D667; C – D677, D678, D684; B – D679.
