@@ -96,7 +96,8 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * the plan – an older version counts all of it otherwise: it gives way to this one as the leader. 25 – D667: a regeneration at the computer
  * in front ends by itself at its planned end, done (`regenPlan`), without „Dalej?” – an older version knows no such rule (it would ask
  * „Dalej?” and end the block by the idle threshold or two questions, the regeneration running on meanwhile): it gives way to this one as the
- * leader; the end it reads as a known `block.end`.
+ * leader; the end it reads as a known `block.end`. Off in 1.39.0 (D693, `REGEN_AUTO_END`) – 25 stays (T3251): an older version only gives way as
+ * the leader, which harms nothing; the new mechanism of 1.40.0 gets a number of its own.
  */
 export const RULES_VERSION = 25
 

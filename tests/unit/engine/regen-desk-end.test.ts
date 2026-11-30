@@ -3,8 +3,10 @@
  * sama o planowanym końcu (z „Przedłuż”) jako zrobiona – działanie automatyczne `regenPlan` z „Cofnij” na liście „zrobione automatycznie”
  * („Skończono: <nazwa>”); bez pytania „Dalej?” i nie biegnie dalej, dopóki nie zacznie się inny blok. „Cofnij” – blok biegnie dalej, „Dalej?”
  * jak dotąd; po starcie innego bloku „Cofnij” odmawia.
+ * D693: w 1.39.0 wyłączone (`REGEN_AUTO_END`); te testy włączają przełącznik dla tego pliku (`vi.mock`), żeby reguła na 1.40.0 nie zgniła –
+ * zachowanie domyślne: `regen-auto-end-off.test.ts`.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { activityOf } from '@shared/engine/activity'
 import { autoActions, nextDeadline, questionsOf, REGEN_LIVE_MS, REGEN_PLAN_RULE, type AutoEvent } from '@shared/engine/auto'
 import { computeDay, type DayContext } from '@shared/engine/day'
@@ -19,6 +21,9 @@ import { derivedId } from '@shared/model/ids'
 import type { PlanBlock } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
 import { block, Scenario } from './dsl'
+
+// D693: the rule behind its switch, on for this file only (each test file has its own modules).
+vi.mock('@shared/engine/regenAutoEnd', () => ({ REGEN_AUTO_END: true }))
 
 const DATE = '2026-10-28' // a Wednesday
 

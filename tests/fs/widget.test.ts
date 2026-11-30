@@ -3654,73 +3654,7 @@ describe('„Koszt ▸” z paska (D585, N12)', () => {
   })
 })
 
-describe('„Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji przy komputerze (D667)', () => {
-  /** „Gra” (a regeneration at the computer – the variant „gra”) 14:00–14:30, „Maile” at 15:00. */
-  const regenDay = () =>
-    writeFileSync(
-      join(dataDir, paths.day(DAY)),
-      JSON.stringify({
-        schema: 1,
-        date: DAY,
-        sessions: { londyn: 'no', ny: 'no' },
-        blocks: [
-          { id: 'r', categoryId: 'regeneracja', variantId: 'gra', name: 'Gra', startMin: 14 * 60, durationMin: 30, fixed: false, origin: 'user' },
-          { id: 'w', categoryId: 'inne', name: 'Maile', startMin: 15 * 60, durationMin: 30, fixed: false, origin: 'user' }
-        ]
-      })
-    )
-  const regenLine = (w: WidgetEngine) => w.current().lines.find((l) => l.id.startsWith('regenPlan:')) ?? null
-
-  it('o planowanym końcu: linia „Skończono: Gra · Cofnij” pierwsza; „Cofnij” – regeneracja biegnie dalej, linia znika', async () => {
-    regenDay()
-    const { w, folder, at, clock } = await make({ from: placeLogical(DAY, 14 * 60) })
-    await folder.timerClick({ a: 'start', block: 'r' })
-    at(14 * 60 + 30)
-    await folder.check()
-    expect((await folder.timer(DAY)).fg).toBeNull()
-    await w.refresh()
-    expect(w.current().lines[0]).toEqual({ id: expect.stringMatching(/^regenPlan:/), text: 'Skończono: Gra', actions: [{ id: 'undo', label: 'Cofnij' }], dot: false })
-    clock.now += 2_000
-    await w.act('line', `${regenLine(w)!.id}|undo`, 'bar')
-    expect((await folder.timer(DAY)).fg?.info.id).toBe('r')
-    expect(regenLine(w)).toBeNull()
-  })
-
-  it('linia stoi do 10 s; po starcie innego bloku jej nie ma (koniec zostaje)', async () => {
-    regenDay()
-    const { w, folder, at, clock } = await make({ from: placeLogical(DAY, 14 * 60) })
-    await folder.timerClick({ a: 'start', block: 'r' })
-    at(14 * 60 + 30)
-    await folder.check()
-    await w.refresh()
-    expect(regenLine(w)?.text).toBe('Skończono: Gra')
-    clock.now += 9_000
-    await w.refresh()
-    expect(regenLine(w)).not.toBeNull()
-    // Another block begun: „Cofnij” would run the regeneration beside it – no line.
-    await folder.timerClick({ a: 'start', block: 'w' })
-    await w.refresh()
-    expect(regenLine(w)).toBeNull()
-    expect((await folder.readDay(DAY)).events.some((e) => e.k === 'block.end' && (e as { autoRule?: string }).autoRule === 'regenPlan')).toBe(true)
-  })
-
-  it('linia znika po 10 s; koniec zobaczony ponad 60 s po nim (restart, synchronizacja) – bez linii, tylko na liście', async () => {
-    regenDay()
-    const { w, folder, at, clock } = await make({ from: placeLogical(DAY, 14 * 60) })
-    await folder.timerClick({ a: 'start', block: 'r' })
-    at(14 * 60 + 30)
-    await folder.check()
-    await w.refresh()
-    clock.now += 10_001
-    await w.refresh()
-    expect(regenLine(w)).toBeNull()
-    // Another bar that sees it first 2 min after it.
-    const late = await make({ from: placeLogical(DAY, 14 * 60 + 32) })
-    await late.w.refresh()
-    expect(regenLine(late.w)).toBeNull()
-    expect(late.w.current().autos.items.some((x) => x.text === 'Skończono: Gra')).toBe(true)
-  })
-})
+// „Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji (D667) – `regen-line.test.ts` (D693: za przełącznikiem `REGEN_AUTO_END`).
 
 describe('„Dalej: <nazwa> · Cofnij” po ciągu przy komputerze (N1, D620, D621, T2499)', () => {
   /** Pisanie 10:00–11:00, Raport at 11:00 (a project – no cost after the boundary), work after it (Pisanie is no last work); the setting on. */
