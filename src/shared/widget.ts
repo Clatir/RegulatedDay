@@ -35,7 +35,7 @@ export interface BarLine {
   at?: number | null
 }
 
-/** Which of the bar's own buttons stand now (spec „Cisza”: Dalej, Pauza, Przedłuż, Koniec pracy, Odcinam się; Skończyłem in a session). */
+/** Which of the bar's own buttons stand now (spec „Cisza”: Dalej, Pauza, Przedłuż, Koniec pracy, Odcinam się; „Skończyłem: <nazwa>”, D666). */
 export interface BarButtons {
   next: boolean
   /** The block „Dalej” begins now (D564 P20: „Dalej: <nazwa>”), null – it begins nothing (the last of the plan, its group goes on). */
@@ -43,6 +43,7 @@ export interface BarButtons {
   pause: boolean
   extend: boolean
   workEnd: boolean
+  /** „Skończyłem: <nazwa>” (D666): a block runs in front (`WidgetView.block` names it) – it ends that block now, done, beginning nothing. */
   finished: boolean
   cutOff: boolean
   /** „Start: …” or „Wznów: …” when nothing runs (the label). */
@@ -119,7 +120,7 @@ export interface WidgetView {
   question: BarLine | null
   /** The other questions and silent icons at the end of the bar. */
   lines: BarLine[]
-  /** A session is running: „Skończyłem” is always there. */
+  /** A session is running (in front or behind). */
   session: boolean
   /** The line of the panel while the widget is hidden („Zajęcia do 15:00”). */
   stateLine: string | null
@@ -134,7 +135,7 @@ export interface WidgetView {
   barClosed: boolean
   /** The bar's own buttons now. */
   buttons: BarButtons
-  /** Blocks in the background with „Zakończ teraz” and „Przedłuż” (in „⋯”). */
+  /** Blocks in the background with „Skończyłem: <nazwa>” (D680 – it was „Zakończ teraz”) and „Przedłuż” (in „⋯”). */
   /** `group` – behind as a block of a parallel group (D476, D494): „+K w tle” counts it and „Na pierwszy plan” brings it in front. */
   background: Array<{ id: string; name: string; endsAt: number; group?: boolean }>
   /**
@@ -317,6 +318,21 @@ export const ALL_BUTTONS: BarButtons = { next: true, nextName: null, pause: true
 
 /** „Dalej” with the block it begins (D564 P20) – the bar's button and the answer of „Dalej?”. */
 export const nextLabel = (name: string | null): string => (name ? `Dalej: ${name}` : 'Dalej')
+
+/**
+ * „Skończyłem” with the block it ends (D666, D668, D669) – the bar's button, the line of a block past its plan, the block's panel and the menu of
+ * its tile; null – the word alone.
+ */
+export const finishedLabel = (name: string | null): string => (name ? `Skończyłem: ${name}` : 'Skończyłem')
+
+/**
+ * The words of the bar's line after a block ended as done – „Skończono: <nazwa>” (its „· Cofnij” is the line's action): a click of the bar
+ * („Dalej”, „Skończyłem” – of a block in front or behind, D564 P18, D666, D680), its last step ticked off (D474), an end by itself the line names (D667).
+ */
+export const finishedLineText = (name: string): string => `Skończono: ${name}`
+
+/** The words of the bar's line after a running block parked from the window (D682): „Zaparkowano: <nazwa>” (with „· Cofnij”). */
+export const parkedLineText = (name: string): string => `Zaparkowano: ${name}`
 
 /** The signals of „Sygnały ▸” as the bar names them (its buttons and the line „Sygnał: … · Cofnij”, D564 P18). */
 export const SIGNAL_TEXT = { glasses: 'okulary', earplugs: 'zatyczki', rocking: 'więcej bujania', questions: 'drażnią pytania' } as const

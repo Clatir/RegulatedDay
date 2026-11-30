@@ -112,14 +112,17 @@ describe('D529 – pomijanie: każdy blok według reguły, jaką ma sam (nic nie
     expect(skipsOf(j)).toEqual({ done: 'skończony', park: 'zdjęty' })
   })
 
-  it('usuń bierze każdy blok planu, także zaczęty (D336); odwołanie i parkowanie dziś – bez zaczętych i zdjętych', () => {
+  it('usuń bierze każdy blok planu, także zaczęty (D336); odwołanie dziś – bez zaczętych i zdjętych; parkowanie – też biegnący (D682), bez zdjętych', () => {
     const plan = [flex('run', '07:00', 60), flex('a', '10:00', 30), flex('b', '11:00', 30)]
     const s = scenario(plan).start('run', '07:00').raw({ k: 'block.cancel', block: 'b', at: scenario(plan).at('07:10'), rule: 'user' }, '07:10')
     const d = dayOf(s, '07:20')
     expect(judgeGroup(d, ['run', 'a', 'b'], { k: 'remove' }, DATE).take).toEqual(['run', 'a', 'b'])
     const park = judgeGroup(d, ['run', 'a', 'b'], { k: 'park' }, DATE)
-    expect(park.take).toEqual(['a'])
-    expect(skipsOf(park)).toEqual({ run: 'zaczęty', b: 'zdjęty' })
+    expect(park.take).toEqual(['run', 'a'])
+    expect(skipsOf(park)).toEqual({ b: 'zdjęty' })
+    const cancel = judgeGroup(d, ['run', 'a', 'b'], { k: 'cancel' }, DATE)
+    expect(cancel.take).toEqual(['a'])
+    expect(skipsOf(cancel)).toEqual({ run: 'zaczęty', b: 'zdjęty' })
   })
 })
 
@@ -494,15 +497,16 @@ describe('„Cofnij” (D529, D313): tylko zmienione pola, blok zmieniony od teg
 })
 
 describe('Odwołaj, Zaparkuj (D528) – zdarzenia logu jak dla jednego bloku, partią; „Cofnij” – undo tych zdarzeń', () => {
-  it('dziś: niezaczęte dostają `block.park`; zaczęty pominięty; „Cofnij” cofa oba, blok zaczęty od tego czasu zostaje', () => {
+  it('dziś: niezaczęte dostają `block.park`, biegnący staje niezrobiony (D682); „Cofnij” cofa oba, blok zaczęty od tego czasu zostaje', () => {
     const plan = [flex('run', '07:00', 60), flex('a', '10:00', 30), flex('b', '11:00', 30)]
     const s = scenario(plan).start('run', '07:00')
     const d = dayOf(s, '07:30')
     const at = s.at('07:30')
     const g = groupLogDrafts(d.ctx, d.state, 'park', ['run', 'a', 'b'], at)
-    expect(g.taken).toEqual(['a', 'b'])
-    expect(g.skipped).toEqual([{ id: 'run', why: 'zaczęty' }])
+    expect(g.taken).toEqual(['run', 'a', 'b'])
+    expect(g.skipped).toEqual([])
     expect(g.drafts).toEqual([
+      { k: 'block.end', block: 'run', at, done: false, rule: 'park' },
       { k: 'block.park', block: 'a', at, rule: 'user' },
       { k: 'block.park', block: 'b', at, rule: 'user' }
     ])
@@ -646,7 +650,9 @@ describe('T1720 – reguły pozycji menu jednym przebiegiem (`ruleVerdicts`)', (
     expect(sorted(v.routine)).toEqual(judged({ k: 'routine', routine: 'poranek', minutes: 20 }))
     expect(sorted(v.place)).toEqual(judged({ k: 'shift', minutes: 15 }))
     expect(sorted(v.place)).toEqual(judged({ k: 'moveTo', date: NEXT }))
-    expect(sorted(v.day)).toEqual(judged({ k: 'park' }))
+    expect(sorted(v.day)).toEqual(judged({ k: 'cancel' }))
+    // D682: „Zaparkuj” by its own rule – a running block too.
+    expect(sorted(v.park)).toEqual(judged({ k: 'park' }))
     expect(v.place!.take).toBe(3)
   })
 

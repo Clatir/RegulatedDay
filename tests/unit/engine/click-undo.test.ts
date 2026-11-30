@@ -1,5 +1,5 @@
 /**
- * „Cofnij” of a click of the bar (D564 P18, UX12): „Dalej”, „Skończyłem”, „Koniec pracy”, „Zakończ teraz” and a signal or a
+ * „Cofnij” of a click of the bar (D564 P18, UX12): „Dalej”, „Skończyłem” (also of a block behind – it was „Zakończ teraz”, D680), „Koniec pracy” and a signal or a
  * pool's assessment of „Sygnały ▸” – the action `undoClick` takes back exactly the events that click wrote, while nothing has
  * happened since that depends on them.
  */
@@ -54,7 +54,7 @@ describe('„Cofnij” kliknięcia paska (undoClick, D564 P18)', () => {
     expect(timerNow(st).workEndConfirmed).toBe(false)
   })
 
-  it('„Skończyłem” sesji i „Zakończ teraz” bloku w tle cofnięte: blok biegnie dalej', () => {
+  it('„Skończyłem” sesji i „Skończyłem” bloku w tle (D680) cofnięte: blok biegnie dalej', () => {
     const s = day([block({ id: 'ny', cat: 'sesja', at: '15:30', min: 120, fixed: true, bg: false }), block({ id: 'b', cat: 'inne', at: '18:00', min: 60 })])
     click(s, '15:40', { a: 'start', block: 'ny' })
     const fin = click(s, '16:30', { a: 'finish' })

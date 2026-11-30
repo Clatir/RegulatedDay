@@ -19,7 +19,7 @@ import { movableBlock, plannedSpan, type BlockInfo } from './blocks'
 import { begunBasis, costChangesOf, windowPassed, type CostChange } from './costChange'
 import { computeDay, type DayContext, type DayState } from './day'
 import { freedByEdit, type Freed } from './gaps'
-import { foldFacts } from './facts'
+import { foldFacts, isRunning } from './facts'
 import { atOf, idxOfLogical } from './grid'
 import { assumedDrawn, computeEnergy, shownOf, supposedOf, type EnergyOptions, type EnergyState, type SupposedBlock } from './energy'
 import { lowestEnergy } from './energyOrder'
@@ -27,7 +27,7 @@ import { groupOf, groupRootOf, placePatch, plannedStart, type BlockPatch } from 
 import { leavesByCancel, moveBetweenDays, moveGroup, moveRoots, stayRuleOf, type StayRule } from './planEdit'
 import { ownMinuteIdx, pushable, pushApart, withBlock, type PushedBlock, type PushHold } from './pushApart'
 import { simEvents } from './sim'
-import { ALREADY_OVER, timerAction, type ActionResult, type TimerDraft } from './timer'
+import { ALREADY_OVER, PARK_FIXED, timerAction, type ActionResult, type TimerDraft } from './timer'
 
 /** What the menu of a group does (D528); `routine.minutes` – the routine's length (0: the length stays, as the panel's pick, D480). */
 export type GroupAction =
@@ -69,6 +69,8 @@ export type SkipWhy =
   | 'poza dniem'
   | 'nie dziś'
   | 'odmowa'
+  /** A running fixed block or session: never parked (D682 – „Skończyłem” ends it). */
+  | 'stały'
   | 'nie rutyna'
   | 'inna podkategoria'
   | 'nie ma'
@@ -412,7 +414,7 @@ export function judgeGroup(day: GroupDay, ids: readonly string[], a: GroupAction
   }
   if (a.k === 'cancel' || a.k === 'park') {
     for (const b of picked) {
-      const why = dayActionWhy(day, b.id, today)
+      const why = dayActionWhy(day, b.id, today, a.k)
       if (why) skip(b, why)
       else out.take.push(b.id)
     }
@@ -457,17 +459,28 @@ export function judgeGroup(day: GroupDay, ids: readonly string[], a: GroupAction
 }
 
 /** Why a block is no block of today's actions „Odwołaj” / „Zaparkuj” (the timer's): another day, begun, taken off. */
-function dayActionWhy(day: GroupDay, id: string, today: string): SkipWhy | null {
+function dayActionWhy(day: GroupDay, id: string, today: string, kind: 'cancel' | 'park' = 'cancel'): SkipWhy | null {
   const date = day.ctx.date
   const f = day.state.facts.blocks.get(id)
-  return date < today ? 'miniony' : date > today ? 'nie dziś' : f?.startedAt != null ? 'zaczęty' : f?.parkedAt != null || f?.cancelledAt != null ? 'zdjęty' : null
+  if (date < today) return 'miniony'
+  if (date > today) return 'nie dziś'
+  // D682: „Zaparkuj” takes a begun block not over – running (a fixed one or a session never) or paused; „Odwołaj” – only one not begun.
+  if (kind === 'park' && f?.startedAt != null) return f.endedAt != null ? 'skończony' : parkedRunningWhy(day.state, id)
+  return f?.startedAt != null ? 'zaczęty' : f?.parkedAt != null || f?.cancelledAt != null ? 'zdjęty' : null
+}
+
+/** A begun block „Zaparkuj” leaves (D682): a running fixed block or session – „stały”; else none. */
+function parkedRunningWhy(state: DayState, id: string): SkipWhy | null {
+  const info = state.blocks.find((b) => b.id === id)
+  const f = state.facts.blocks.get(id)
+  return info && f && isRunning(f) && (info.fixed || info.rules.kind === 'session') ? 'stały' : null
 }
 
 /**
  * The rules of the menu's entries (D528): the fields of the panel, the tile's cost, the routine, a new place (a shift, a move), the day's actions,
  * the rest of the day („Przesuń resztę dnia o…”, N17).
  */
-export type MenuRule = 'fields' | 'cost' | 'routine' | 'place' | 'day' | 'rest'
+export type MenuRule = 'fields' | 'cost' | 'routine' | 'place' | 'day' | 'park' | 'rest'
 
 /** How many of the selected blocks a rule takes, and the reason of each one it leaves out. */
 export interface RuleVerdict {
@@ -509,6 +522,8 @@ export function ruleVerdicts(day: GroupDay, ids: readonly string[], today: strin
   }
   if (o.dayActions !== false) {
     out.day = verdict((b) => dayActionWhy(day, b.id, today))
+    // „Zaparkuj” (D682): also a running block (not a fixed one) and a paused one.
+    out.park = verdict((b) => dayActionWhy(day, b.id, today, 'park'))
     // The rest of the day (N17): how many blocks it moves from the selected ones on – a day gone by: each of them „miniony”.
     out.rest = day.ctx.date < today ? { take: 0, skipped: ids.map((): SkipWhy => 'miniony') } : { take: restIn(l, ids, today).take.length, skipped: [] }
   }
@@ -903,7 +918,7 @@ export function groupEnergy(day: GroupDay, change: { plan?: readonly PlanBlock[]
  * Why the timer refused „Odwołaj” / „Zaparkuj” of a block alone (a block begun, taken off or not in the plan is left out before it is
  * asked): over (`skończony`), any other refusal (`odmowa`).
  */
-const refusalWhy = (r: Extract<ActionResult, { ok: false }>): SkipWhy => (r.code === 'alreadyOver' || r.why === ALREADY_OVER ? 'skończony' : 'odmowa')
+const refusalWhy = (r: Extract<ActionResult, { ok: false }>): SkipWhy => (r.code === 'alreadyOver' || r.why === ALREADY_OVER ? 'skończony' : r.why === PARK_FIXED ? 'stały' : 'odmowa')
 
 /**
  * „Odwołaj” / „Zaparkuj” of a group (D528) – today's actions of the timer, as each block's alone (`timerAction` 'cancel' / 'park': a
@@ -932,7 +947,8 @@ export function groupLogDrafts(ctx: DayContext, state: DayState, kind: 'cancel' 
   let st = state
   for (const id of inPlan) {
     const f = st.facts.blocks.get(id)
-    const why: SkipWhy | null = !infos.get(id)?.inPlan ? 'nie ma' : f?.startedAt != null ? 'zaczęty' : f?.parkedAt != null || f?.cancelledAt != null ? 'zdjęty' : null
+    // D682: „Zaparkuj” takes a begun block not over too (the timer parks a running one at once, refuses a running fixed one – „stały”).
+    const why: SkipWhy | null = !infos.get(id)?.inPlan ? 'nie ma' : f?.startedAt != null ? (kind === 'park' && f.endedAt == null ? null : kind === 'park' ? 'skończony' : 'zaczęty') : f?.parkedAt != null || f?.cancelledAt != null ? 'zdjęty' : null
     if (why) {
       skipped.push({ id, why })
       continue
@@ -968,7 +984,9 @@ type LoggedBlock = AnyEvent & { block: string; rule?: unknown; at?: unknown }
  * flexible work parked, the paused work ended, rule 'workEnd'), as the „Cofnij” of a close takes its ends (`closeUndoEvents`). A block parked
  * or cancelled that began since stays as it is (`kept`, D313); the end of paused work goes back whatever came after it. `restored` – the
  * group's own blocks back in the plan after it, `kept` – the others of them (begun since, or taken off by another event); what went with
- * them goes back, uncounted. Refused on a frozen day, when the events are not in the log (`gone`) or not the group's (`foreign`).
+ * them goes back, uncounted. Refused on a frozen day, when the events are not in the log (`gone`) or not the group's (`foreign`). D682: the end
+ * („park”) of a begun block parked – running or paused – is the group's own too; it goes back (the block runs, or waits paused, again) only while
+ * nothing began since (a block, a request, „Odcinam się” – the block would run beside it), else it stays (`kept`).
  */
 export function groupLogUndo(state: DayState, events: readonly AnyEvent[], ids: readonly string[], at: number): { drafts: TimerDraft[]; kept: string[]; restored: string[] } | string {
   if (state.facts.frozen) return GROUP_UNDO_TEXT.frozen
@@ -977,7 +995,12 @@ export function groupLogUndo(state: DayState, events: readonly AnyEvent[], ids: 
   const found = [...new Set(ids)].map((id) => byId.get(id))
   if (!found.length || found.some((e) => !e)) return GROUP_UNDO_TEXT.gone
   const list = found as LoggedBlock[]
-  const own = (e: LoggedBlock) => (e.k === 'block.cancel' || e.k === 'block.park') && e.rule === 'user'
+  const parkedBegun = (e: LoggedBlock) => e.k === 'block.end' && e.rule === 'park'
+  const own = (e: LoggedBlock) => ((e.k === 'block.cancel' || e.k === 'block.park') && e.rule === 'user') || parkedBegun(e)
+  // What begins something after an end of a begun block parked (D682): with it standing, that block back would run beside it.
+  const begins = new Set(['block.start', 'block.resume', 'block.restart', 'request.start', 'disconnect.start'])
+  const listed = new Set(list.map((e) => e.id))
+  const begunSince = (e: LoggedBlock) => events.some((x) => isKnown(x) && !listed.has(x.id) && !state.facts.undone.has(x.id) && begins.has(x.k) && compareEvents(x, e) > 0)
   const mine = list.filter(own)
   const withIt = (e: LoggedBlock) => (e.k === 'block.park' || e.k === 'block.end') && e.rule === 'workEnd' && mine.some((u) => u.c === e.c && u.at === e.at)
   if (!mine.length || !list.every((e) => own(e) || withIt(e))) return GROUP_UNDO_TEXT.foreign
@@ -986,7 +1009,7 @@ export function groupLogUndo(state: DayState, events: readonly AnyEvent[], ids: 
   const undone: string[] = []
   for (const e of list) {
     if (state.facts.undone.has(e.id)) continue
-    if (e.k !== 'block.end' && state.facts.blocks.get(e.block)?.startedAt != null) {
+    if ((e.k !== 'block.end' && state.facts.blocks.get(e.block)?.startedAt != null) || (parkedBegun(e) && begunSince(e))) {
       if (own(e)) kept.add(e.block)
       continue
     }

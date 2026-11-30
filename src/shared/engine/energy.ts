@@ -297,11 +297,54 @@ export function pastToConfirm(state: DayState, past: Map<string, SupposedBlock> 
 }
 
 /**
- * The facts of `ids` taken as done by their plan, judged on the day as it is now (the main process, `dayAction`): only blocks offered now
- * (`pastToConfirm`), each start right before its end (the pairs „Cofnij” takes back). `taken` – written, `skipped` – asked, not offered now.
+ * D670, D674 – what „Odbył się wg planu” of the block's panel and of the menu of its tile takes now: `pastToConfirm` (D655) and also a block whose
+ * place facts in front took in part or whole when that overlap was planned – each such minute a run of another block of the plan inside its own
+ * planned place (`plannedSpan`; a fixed block at its hour on a flexible one's, a block beside it in a group); a minute of a request, of „Odcinam
+ * się”, of a block outside the plan or of a run outside its block's planned place (run longer, begun earlier or later – a shift) leaves the block
+ * out. Its place and front or back as the drawing lays it (a block beside the first of its group – behind). In the order of their places.
+ */
+export function pastHappened(state: DayState): PastToConfirm[] {
+  const end = state.grid.length
+  const now = Math.min(state.now, end)
+  const byId = new Map(state.blocks.map((b) => [b.id, b]))
+  // The minutes in front taken as the plan said, up to now: a run of a block of the plan inside its own planned place.
+  const planned = new Uint8Array(end)
+  for (const b of state.blocks) {
+    const f = state.facts.blocks.get(b.id)
+    const s = b.inPlan && f ? plannedSpan(b, byId) : null
+    if (!s) continue
+    for (const r of f!.runs) {
+      if (r.bg || r.from > now || leftOutRun(b, r)) continue
+      const from = Math.max(0, r.from, s.start)
+      const to = Math.min(r.to === OPEN ? now : r.to, now, s.end, end)
+      if (to > from) planned.fill(1, from, to)
+    }
+  }
+  // A request and „Odcinam się” are never planned.
+  for (const x of [...state.facts.requests, ...state.facts.disconnect]) {
+    const from = Math.max(0, x.from)
+    const to = Math.min(x.to === OPEN ? now : x.to, now, end)
+    if (to > from) planned.fill(0, from, to)
+  }
+  const out: PastToConfirm[] = []
+  for (const x of planBlocksOf(state, false, 'both', true).values()) {
+    if (x.to > state.now) continue
+    const kept = new Uint8Array(end)
+    for (const p of x.pieces) kept.fill(1, Math.max(0, p.from), Math.min(p.to, end))
+    let ok = true
+    for (let k = Math.max(0, x.from); k < Math.min(x.to, end) && ok; k++) if (!kept[k] && !planned[k]) ok = false
+    if (ok) out.push({ id: x.b.id, from: x.from, to: x.to, bg: x.bg })
+  }
+  return out.sort((a, b) => a.from - b.from || a.to - b.to)
+}
+
+/**
+ * The facts of `ids` taken as done by their plan, judged on the day as it is now (the main process, `dayAction`): only blocks „Odbył się wg planu”
+ * takes now (`pastHappened` – those of „Potwierdź minione wg planu”, `pastToConfirm`, and, D674, those whose place another block took as planned),
+ * each start right before its end (the pairs „Cofnij” takes back). `taken` – written, `skipped` – asked, not taken now.
  */
 export function confirmPastDrafts(ctx: Pick<DayContext, 'plan'>, state: DayState, ids: readonly string[]): { drafts: TimerDraft[]; taken: string[]; skipped: string[] } {
-  const offered = new Map(pastToConfirm(state).map((x) => [x.id, x]))
+  const offered = new Map(pastHappened(state).map((x) => [x.id, x]))
   const asked = new Set(ids)
   const chosen = [...offered.values()].filter((x) => asked.has(x.id))
   return { drafts: draftsOf(ctx, state, chosen), taken: chosen.map((x) => x.id), skipped: [...asked].filter((id) => !offered.has(id)) }
@@ -382,9 +425,10 @@ export function leftOutMinutes(day: DayState): Uint8Array | null {
 
 /**
  * `supposedOf` (`ahead` false) and `backgroundAheadOf` (`ahead` true) – one rule of the blocks, their places and their parts. `leftOut` – instead,
- * the blocks of that rule that count in no energy while not begun (D648: their minutes as time without a block).
+ * the blocks of that rule that count in no energy while not begun (D648: their minutes as time without a block). `covered` (D674, `pastHappened` only –
+ * never the drawing): also a block whose place before now facts in front took whole (its pieces empty).
  */
-function planBlocksOf(day: DayState, ahead: boolean, which: 'counted' | 'leftOut' | 'both' = 'counted'): Map<string, SupposedBlock> {
+function planBlocksOf(day: DayState, ahead: boolean, which: 'counted' | 'leftOut' | 'both' = 'counted', covered = false): Map<string, SupposedBlock> {
   const out = new Map<string, SupposedBlock>()
   const end = day.grid.length
   const now = Math.min(day.now, end)
@@ -486,7 +530,7 @@ function planBlocksOf(day: DayState, ahead: boolean, which: 'counted' | 'leftOut
       const after = pieces.map((x) => ({ from: Math.max(x.from, now), to: x.to })).filter((x) => x.to > x.from)
       pieces.splice(0, pieces.length, ...after)
       if (!pieces.length) continue
-    } else if (!pieces.some((x) => x.from < now)) continue
+    } else if (!pieces.some((x) => x.from < now) && !(covered && from < now)) continue
     let bg = b.bg
     let why: SupposedBlock['why'] = flexibleBg ? 'full' : b.bg ? 'planned' : null
     if (b.alongside != null && !b.bg) {

@@ -1,5 +1,5 @@
 /**
- * „Cofnij” of a click of the bar (D564 P18, UX12): after „Dalej”, „Skończyłem”, „Koniec pracy”, „Zakończ teraz” and a signal or
+ * „Cofnij” of a click of the bar (D564 P18, UX12): after „Dalej”, „Skończyłem” (in front or behind, D680), „Zaparkuj” of a running block (D682), „Koniec pracy” and a signal or
  * a pool's assessment of „Sygnały ▸” the bar says „<akcja> · Cofnij” for a while; its „Cofnij” is an `undo` of each event that
  * click wrote (`ids` – what the write answered, never from a window), so the day folds as if the click never happened
  * (`foldFacts`, the energy – `liveEnergyEvent`). Judged on the day as it is now, like the click itself.

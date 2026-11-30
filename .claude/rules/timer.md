@@ -34,6 +34,8 @@ paths:
 ## Zasady
 - Każde działanie automatyczne ma `autoRule` i identyfikator `derivedId(dzień, 'auto', reguła, rodzaj, blok, at)` –
   ten sam na każdym komputerze; zapisuje tylko prowadzący i tylko do bramki (`minuteGate`).
+- „Zaparkuj” biegnącego (D682, T3190): `park` bloku biegnącego (z przodu, w tle) – `block.end` `done: false`, `rule: 'park'` jak zapauzowanego; stały / sesja w biegu – `PARK_FIXED`.
+- „Skończyłem: <nazwa>” (D666, D680): `finish` z `block` – blok z przodu albo w tle; bez `block` – biegnąca sesja (starsze kliknięcie). `block.end` `done` (stały – null), `fin`, reguła `finished` (sesja) / `endNow`, `endInstant`; nic nie zaczyna ani nie parkuje. Nazwany blok skończony – `ALREADY_OVER` (`alreadyOver`), zapauzowany – `SHOWN_PAUSED` (`moved`).
 - Jawne ukończenie (D484, T1121): `block.end` z `fin: true` przy „Skończyłem”, „Dalej” (nie jako niezrobiony), „Koniec pracy”, starcie
   innego bloku, ostatnim kroku, bloku stałym o planowanym końcu (`plan`, `fixedNoReaction`) i dojeździe według planu (`awayPlan`); nowy
   koniec z kliknięcia albo reguły „według planu” musi je ustawić. Fakty: `BlockFact.finished` (`finishedEnd` – bez `fin` zgodność ze
@@ -93,6 +95,11 @@ paths:
   `planned.durationMin` z prognozy, `planned.decompress`; id z końca źródła – „Cofnij” nie wraca); koniec po długości (`decompress`, `fin`) –
   bez `firstUse`, nieobecności i pytań („Dalej?” go nie ma – miejsce „away”); „Dalej” na źródle startuje go (`nextBlock`, długość z prognozy),
   „Dalej” na nim kończy wcześniej. Pasek: `soundOk` false (bez dźwięku 5 i 0), bez linii kotwicy „Zacznij · Zaparkuj”, `autoText`.
+- Regeneracja przy komputerze (D667, T3200–T3204): `regenAtDesk` (`timer.ts`: regeneracja elastyczna, nie bufor, miejsce `computer` – nie
+  `passive`) z przodu kończy się o `tb.plannedEnd` regułą `REGEN_PLAN_RULE` `regenPlan` (`done: true`, `fin`, id z bloku i chwili) – w pętli
+  biegnących po `deskChain` (ciąg wygrywa), nie przy `hold`; `nextQuestions` nie pyta „Dalej?”, póki ten koniec nie jest cofnięty
+  (`regenEndsByPlan`; cofnięty – „Dalej?”, próg bezczynności jak dotąd; „Przedłuż” – nowy koniec, nowy id). „Cofnij” – `regenPlanUndoable`
+  (odmowa `REGEN_PLAN_GONE` po przebiegu innego bloku z przodu, prośbie, „Odcinam się” od końca); `autoText` „Skończono: <nazwa>”. `RULES_VERSION` 25.
 - Grupa równoległa (D476, D493, D494, D499, T1190–T1199): `block.start.group` (`BlockFact.group`) – start grupy
   `groupStarts` (`groupOf` z `parallel.ts`, 1.23-A), z przodu `groupFront` (to samo w `energy.ts`), `front` (pasek „+K w
   tle”), `groupStart`/`groupPlan` w `auto.ts`; blok spoza grupy (także stały sam, „Odcinam się”) pauzuje całą grupę, „Dalej” w

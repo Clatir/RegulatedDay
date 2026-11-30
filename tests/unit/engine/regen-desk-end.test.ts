@@ -1,0 +1,193 @@
+/**
+ * D667 (na D666): regeneracja przy komputerze (elastyczna, na pierwszym planie, miejsce „przy komputerze” – wariant „Gra, film”) kończy się
+ * sama o planowanym końcu (z „Przedłuż”) jako zrobiona – działanie automatyczne `regenPlan` z „Cofnij” na liście „zrobione automatycznie”
+ * („Skończono: <nazwa>”); bez pytania „Dalej?” i nie biegnie dalej, dopóki nie zacznie się inny blok. „Cofnij” – blok biegnie dalej, „Dalej?”
+ * jak dotąd; po starcie innego bloku „Cofnij” odmawia.
+ */
+import { describe, expect, it } from 'vitest'
+import { activityOf } from '@shared/engine/activity'
+import { autoActions, nextDeadline, questionsOf, REGEN_PLAN_RULE, type AutoEvent } from '@shared/engine/auto'
+import { computeDay, type DayContext } from '@shared/engine/day'
+import { csvOf } from '@shared/engine/csv'
+import { timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
+import { autoText, engineView } from '@shared/engineView'
+import { RULES_VERSION } from '@shared/model/events'
+import { derivedId } from '@shared/model/ids'
+import type { PlanBlock } from '@shared/model/plan'
+import { rdFrom } from '@shared/model/rd'
+import { block, Scenario } from './dsl'
+
+const DATE = '2026-10-28' // a Wednesday
+
+/** Gra, film – regeneracja przy komputerze (wariant z miejscem „przy komputerze”). */
+const gra = (id: string, at: string, min = 30, o: { fixed?: boolean } = {}) => block({ id, cat: 'regeneracja', variant: 'gra', at, min, ...o })
+const inne = (id: string, at: string, min = 30) => block({ id, cat: 'inne', at, min })
+
+/** At the computer from 07:00 (input all the time unless a gap says otherwise), the regeneration begun at 14:00 by a click. */
+function day(plan: PlanBlock[] = [gra('r', '14:00'), inne('w', '15:00')], settings: Record<string, unknown> = {}, first = 'r'): Scenario {
+  return new Scenario({ date: DATE, plan, settings }).observe('07:00', null).start(first, '14:00')
+}
+
+const activityAt = (ctx: DayContext, t: number) => activityOf(ctx.events, computeDay(ctx).grid.start, t, 'pca')
+
+function leaderAt(s: Scenario, t: number, o: { hold?: ReadonlySet<string>; gate?: number } = {}): AutoEvent[] {
+  const ctx = s.contextAt(t)
+  const state = computeDay(ctx)
+  const out = autoActions({ ctx, state, activity: activityAt(ctx, t), now: t, gate: o.gate ?? t, ...(o.hold ? { hold: o.hold } : {}) })
+  s.write(out, t)
+  return out.filter((e) => e.autoRule !== 'boundary')
+}
+const leader = (s: Scenario, time: string, o: { hold?: ReadonlySet<string>; gate?: string } = {}) => leaderAt(s, s.at(time), { ...(o.hold ? { hold: o.hold } : {}), ...(o.gate ? { gate: s.at(o.gate) } : {}) })
+const regenEnds = (list: AutoEvent[]) => list.filter((e) => e.autoRule === REGEN_PLAN_RULE)
+
+function click(s: Scenario, time: string, act: TimerAction) {
+  const t = s.at(time)
+  const ctx = s.contextAt(t)
+  const r = timerAction(ctx, computeDay(ctx), act, t, activityAt(ctx, t))
+  if (r.ok) s.write(r.events, t)
+  return r
+}
+
+const asksNext = (s: Scenario, time: string) => {
+  const t = s.at(time)
+  const ctx = s.contextAt(t)
+  const state = computeDay(ctx)
+  return questionsOf({ ctx, state, activity: activityAt(ctx, t), now: t }).some((q) => q.kind === 'next' || q.kind === 'next2')
+}
+const fgAt = (s: Scenario, time: string) => timerNow(s.state(time)).fg?.info.id ?? null
+
+function autoList(s: Scenario, time: string) {
+  const t = s.at(time)
+  const ctx = s.contextAt(t)
+  const state = computeDay(ctx)
+  const care = { waterOn: false, waterEveryMin: 45, breakAfterMin: 90, solitudeAfterMin: 30 }
+  return engineView({ ctx, state, energy: null, activity: activityAt(ctx, t), now: t, name: () => 'Gra, film', care, modePrefs: { sessionMode: true, classMode: true }, pending: null }).autos
+}
+
+const endId = (s: Scenario, time: string, block = 'r') => derivedId(DATE, 'auto', REGEN_PLAN_RULE, 'block.end', block, s.at(time))
+
+describe('regeneracja przy komputerze kończy się sama o planowanym końcu (D667)', () => {
+  it('o 14:30: koniec zrobiony (`fin`), reguła `regenPlan`, id z bloku i chwili; wcześniej nic; zapisany raz', () => {
+    const s = day()
+    expect(regenEnds(leader(s, '14:29'))).toEqual([])
+    const out = regenEnds(leader(s, '14:30'))
+    const at = s.at('14:30')
+    expect(out).toEqual([{ id: endId(s, '14:30'), autoRule: REGEN_PLAN_RULE, k: 'block.end', block: 'r', at, done: true, rule: REGEN_PLAN_RULE, fin: true }])
+    expect(regenEnds(leader(s, '14:31'))).toEqual([])
+    expect(s.state('14:31').facts.blocks.get('r')).toMatchObject({ finished: true, done: true, endRule: REGEN_PLAN_RULE })
+  })
+
+  it('nie biegnie dalej: po końcu nic na pierwszym planie, następny blok się nie zaczyna sam', () => {
+    const s = day()
+    leader(s, '14:30')
+    expect(fgAt(s, '14:40')).toBeNull()
+    expect(s.state('14:40').facts.blocks.get('w')?.startedAt ?? null).toBeNull()
+    expect(leader(s, '14:40')).toEqual([])
+  })
+
+  it('bez „Dalej?” – także zanim prowadzący zapisze koniec (bramka)', () => {
+    const s = day()
+    expect(asksNext(s, '14:30')).toBe(false)
+    expect(regenEnds(leader(s, '14:31', { gate: '14:29' }))).toEqual([])
+    expect(asksNext(s, '14:31')).toBe(false)
+    expect(regenEnds(leader(s, '14:32'))).toMatchObject([{ block: 'r', at: s.at('14:30') }])
+  })
+
+  it('z „Przedłuż”: koniec o nowym planowanym końcu (14:45)', () => {
+    const s = day().extend('r', 15, '14:20')
+    expect(regenEnds(leader(s, '14:30'))).toEqual([])
+    expect(asksNext(s, '14:35')).toBe(false)
+    expect(regenEnds(leader(s, '14:45'))).toMatchObject([{ id: endId(s, '14:45'), block: 'r', at: s.at('14:45') }])
+  })
+
+  it('z pauzą: planowany koniec przesunięty o pauzę', () => {
+    const s = day().pause('r', '14:10').resume('r', '14:20')
+    expect(regenEnds(leader(s, '14:30'))).toEqual([])
+    expect(regenEnds(leader(s, '14:40'))).toMatchObject([{ block: 'r', at: s.at('14:40') }])
+  })
+
+  it('termin prowadzącego: planowany koniec regeneracji', () => {
+    const s = day()
+    const t = s.at('14:10')
+    expect(nextDeadline(s.stateAt(t), t)).toBe(s.at('14:30'))
+  })
+
+  it('„Przedłuż” czekające na drugie kliknięcie na tym komputerze (`hold`) wstrzymuje koniec; po zwolnieniu – o planowanym końcu', () => {
+    const s = day()
+    expect(regenEnds(leader(s, '14:30', { hold: new Set(['r']) }))).toEqual([])
+    expect(regenEnds(leader(s, '14:31'))).toMatchObject([{ block: 'r', at: s.at('14:30') }])
+  })
+
+  it('wersja reguł: starsza wersja ustępuje prowadzenia (nie zna końca `regenPlan`)', () => {
+    expect(RULES_VERSION).toBeGreaterThanOrEqual(25)
+  })
+})
+
+describe('tylko regeneracja przy komputerze, elastyczna – inne jak dotąd', () => {
+  it('blok pracy przy komputerze: „Dalej?”, bez końca samego o planowanym końcu', () => {
+    const s = day([inne('a', '14:00'), inne('w', '15:00')], {}, 'a')
+    expect(regenEnds(leader(s, '14:30'))).toEqual([])
+    expect(asksNext(s, '14:30')).toBe(true)
+    expect(fgAt(s, '14:31')).toBe('a')
+  })
+
+  it('regeneracja poza komputerem (spacer): bez `regenPlan` – kończy ją powrót do komputera', () => {
+    const s = day([block({ id: 'r', cat: 'regeneracja', variant: 'spacer', at: '14:00', min: 30 }), inne('w', '15:00')])
+    expect(regenEnds(leader(s, '14:30'))).toEqual([])
+  })
+
+  it('stała regeneracja przy komputerze: jak blok stały (koniec według planu), nie `regenPlan`', () => {
+    const s = new Scenario({ date: DATE, plan: [gra('r', '14:00', 30, { fixed: true }), inne('w', '15:00')] }).observe('07:00', null)
+    leader(s, '14:00')
+    expect(regenEnds(leader(s, '14:30'))).toEqual([])
+    expect(regenEnds(leader(s, '14:41'))).toEqual([])
+    expect(s.state('14:42').facts.blocks.get('r')?.endRule).toBe('fixedNoReaction')
+  })
+
+  it('„jednym ciągiem przy komputerze” (D570) wygrywa: koniec i start następnego w tej samej chwili', () => {
+    const s = day([gra('r', '14:00'), inne('w', '14:30')], { deskChain: true })
+    const out = leader(s, '14:30')
+    expect(out.map((e) => `${e.autoRule} ${e.k} ${e.block}`)).toEqual(['deskChain block.end r', 'deskChain block.start w'])
+  })
+})
+
+describe('„Cofnij” końca (D667)', () => {
+  it('lista „zrobione automatycznie”: „Skończono: <nazwa>” z „Cofnij”', () => {
+    const s = day()
+    leader(s, '14:30')
+    const items = autoList(s, '14:31').items.filter((x) => x.id === endId(s, '14:30'))
+    expect(items).toEqual([{ id: endId(s, '14:30'), text: 'Skończono: Gra, film', undo: true }])
+    expect(autoText({ id: 'x', k: 'block.end', rule: REGEN_PLAN_RULE, block: 'r', request: null, at: 0, c: 'pca' }, 'Gra, film', '14:30')).toBe('Skończono: Gra, film')
+  })
+
+  it('„Cofnij”: blok biegnie dalej, ten koniec nie wraca, „Dalej?” jak dotąd; „Przedłuż” – znów sam o nowym końcu', () => {
+    const s = day()
+    leader(s, '14:30')
+    expect(click(s, '14:32', { a: 'undo', target: endId(s, '14:30') }).ok).toBe(true)
+    expect(fgAt(s, '14:33')).toBe('r')
+    expect(regenEnds(leader(s, '14:33'))).toEqual([])
+    expect(asksNext(s, '14:33')).toBe(true)
+    expect(click(s, '14:34', { a: 'extend', minutes: 15 }).ok).toBe(true)
+    // The planned end with the extension (14:45): its own id – it ends by itself there.
+    expect(regenEnds(leader(s, '14:44'))).toEqual([])
+    expect(regenEnds(leader(s, '14:45'))).toMatchObject([{ id: endId(s, '14:45'), block: 'r', at: s.at('14:45') }])
+  })
+
+  it('po starcie innego bloku „Cofnij” odmawia, a lista nie ma przy nim „Cofnij”', () => {
+    const s = day()
+    leader(s, '14:30')
+    expect(click(s, '14:35', { a: 'start', block: 'w' }).ok).toBe(true)
+    const r = click(s, '14:36', { a: 'undo', target: endId(s, '14:30') })
+    expect(r.ok).toBe(false)
+    expect(autoList(s, '14:37').items.find((x) => x.id === endId(s, '14:30'))?.undo).toBe(false)
+    expect(fgAt(s, '14:37')).toBe('w')
+  })
+
+  it('CSV: uwaga „koniec według planu”', () => {
+    const s = day()
+    leader(s, '14:30')
+    const names = { rd: rdFrom({}), settings: s.settings, routines: [], requests: [] }
+    const rows = csvOf([{ ctx: s.contextAt(s.at('14:40')), names }])['bloki.csv']
+    expect(rows.split('\n').find((l) => l.includes('Gra, film'))).toContain('koniec według planu')
+  })
+})

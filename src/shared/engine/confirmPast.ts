@@ -6,4 +6,5 @@
  * sample of time, no note of accuracy). In front or behind as the drawing has them. „Cofnij” – `templateDoneUndo` (the same pairs of facts).
  */
 // One rule with today's drawing (D665: it counts the day as if these were confirmed – `computeEnergy` with `assumePlan`), so it lives with it.
-export { confirmPastDrafts, pastToConfirm, type PastToConfirm } from './energy'
+// D670, D674: „Odbył się wg planu” of a block – also one whose place another block took as planned (`pastHappened`).
+export { confirmPastDrafts, pastHappened, pastToConfirm, type PastToConfirm } from './energy'
