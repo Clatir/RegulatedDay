@@ -96,7 +96,7 @@ paths:
   bez `firstUse`, nieobecności i pytań („Dalej?” go nie ma – miejsce „away”); „Dalej” na źródle startuje go (`nextBlock`, długość z prognozy),
   „Dalej” na nim kończy wcześniej. Pasek: `soundOk` false (bez dźwięku 5 i 0), bez linii kotwicy „Zacznij · Zaparkuj”, `autoText`.
 - Regeneracja przy komputerze (D667, T3200–T3204): `regenAtDesk` (`timer.ts`: regeneracja elastyczna, nie bufor, miejsce `computer` – nie
-  `passive`) z przodu kończy się o `tb.plannedEnd` regułą `REGEN_PLAN_RULE` `regenPlan` (`done: true`, `fin`, id z bloku i chwili) – w pętli
+  `passive`) z przodu kończy się w chwili `endsAtOf` (zero odliczania paska, z sekundami – T3209, jak ciąg) regułą `REGEN_PLAN_RULE` `regenPlan` (`done: true`, `fin`, id z bloku i tej chwili) – w pętli
   biegnących po `deskChain` (ciąg wygrywa), nie przy `hold`; `nextQuestions` nie pyta „Dalej?”, póki ten koniec nie jest cofnięty
   (`regenEndsByPlan`; cofnięty – „Dalej?”, próg bezczynności jak dotąd; „Przedłuż” – nowy koniec, nowy id). „Cofnij” – `regenPlanUndoable`
   (odmowa `REGEN_PLAN_GONE` po przebiegu innego bloku z przodu, prośbie, „Odcinam się” od końca); `autoText` „Skończono: <nazwa>”. `RULES_VERSION` 25.
