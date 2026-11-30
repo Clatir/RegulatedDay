@@ -336,7 +336,8 @@ export function engineView(i: EngineInput): WidgetView {
   const front = fg ? { fg, endsAt: endsAtOf(state, fg, byId) } : null
   const endsAt = front?.endsAt ?? null
   const early = (q: Question) => (q.kind === 'next' || q.kind === 'next2') && endsAt != null && now < endsAt
-  const questions = hidden ? [] : questionsOf({ ctx: i.ctx, state, activity: i.activity, now, setsWorkEnd: isWork }).filter((q) => !early(q))
+  // „Dalej?” of a regeneration whose end this computer writes itself (R1, D699) – none while it may (`nextQuestions`, `self`).
+  const questions = hidden ? [] : questionsOf({ ctx: i.ctx, state, activity: i.activity, now, setsWorkEnd: isWork, self: i.computer ?? null }).filter((q) => !early(q))
   const reserve = !!i.energy && i.energy.known && i.energy.enabled && Object.values(i.energy.atReserve).some(Boolean)
   const tone: Tone = reserve ? 'rezerwa' : fg ? (CLASS_TONE[fg.info.rules.cls] ?? 'brak') : 'brak'
   const warn = hidden ? 'none' : warnOf(state, endsAt, now, byId)

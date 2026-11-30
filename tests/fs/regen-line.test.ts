@@ -1,21 +1,19 @@
 /**
  * „Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji przy komputerze (D667) – pasek pulpitu z prawdziwym folderem danych.
- * D693: w 1.39.0 samoczynny koniec jest wyłączony (`REGEN_AUTO_END`); ten plik włącza przełącznik dla siebie (`vi.mock`), żeby linia paska
- * na 1.40.0 nie zgniła. Pomocnik `make` – okrojony z `widget.test.ts`.
+ * R1 (D699): koniec pisze komputer, przy którym jesteś – linia liczy spóźnienie od chwili zapisu końca. Pomocnik `make` – okrojony
+ * z `widget.test.ts`.
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { marketDay } from '@shared/calendar/holidays'
 import { paths } from '@shared/data/paths'
+import { RULES_VERSION } from '@shared/model/events'
 import { placeLogical } from '@shared/time/day'
 import { DataFolder } from '../../src/main/data/folder'
 import { nodeFs } from '../../src/main/data/fsio'
 import { WidgetEngine } from '../../src/main/widget'
-
-// D693: the rule behind its switch, on for this file only (each test file has its own modules).
-vi.mock('@shared/engine/regenAutoEnd', () => ({ REGEN_AUTO_END: true }))
 
 const DAY = '2026-10-21'
 let root: string
@@ -133,5 +131,41 @@ describe('„Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji 
     await late.w.refresh()
     expect(regenLine(late.w)).toBeNull()
     expect(late.w.current().autos.items.some((x) => x.text === 'Skończono: Gra')).toBe(true)
+  })
+
+  it('linia liczy spóźnienie od zapisu końca (R1): pierwszy przebieg 50 s po zerze, pasek widzi go 70 s po zerze – linia stoi', async () => {
+    regenDay()
+    const { w, folder, at, clock } = await make({ from: placeLogical(DAY, 14 * 60) })
+    await folder.timerClick({ a: 'start', block: 'r' })
+    at(14 * 60 + 30)
+    clock.now += 50_000
+    await folder.check()
+    expect((await folder.timer(DAY)).fg).toBeNull()
+    clock.now += 20_000
+    await w.refresh()
+    expect(regenLine(w)?.text).toBe('Skończono: Gra')
+  })
+
+  it('komputer, który nie prowadzi, zapisuje koniec sam (jest przy nim), a jego termin to zero odliczania (R1, D699)', async () => {
+    regenDay()
+    // pcb leads (newer rules, present all the time) – pca, where you are, does not.
+    mkdirSync(join(dataDir, '.presence'), { recursive: true })
+    const pcb = (t: number) =>
+      writeFileSync(join(dataDir, '.presence', 'pcb.json'), JSON.stringify({ format: 1, computer: 'pcb', name: 'PC B', appVersion: '9.0.0', rulesVersion: RULES_VERSION + 1, versions: [], lastPresence: t, lastUse: t, state: 'used', seenLeader: 'pcb', settled: true, lastEvents: {}, writtenAt: t }))
+    pcb(placeLogical(DAY, 14 * 60))
+    const { folder, at, clock } = await make({ from: placeLogical(DAY, 14 * 60) })
+    await folder.timerClick({ a: 'start', block: 'r' })
+    at(14 * 60 + 10)
+    pcb(clock.now)
+    const before = await folder.check()
+    expect(before.leader.iLead).toBe(false)
+    expect(before.nextAt).toBe(placeLogical(DAY, 14 * 60 + 30))
+    at(14 * 60 + 30)
+    clock.now += 1_000
+    pcb(clock.now)
+    const r = await folder.check()
+    expect(r.leader.iLead).toBe(false)
+    expect((await folder.timer(DAY)).fg).toBeNull()
+    expect((await folder.readDay(DAY)).events.filter((e) => e.k === 'block.end' && (e as { autoRule?: string }).autoRule === 'regenPlan').map((e) => e.c)).toEqual(['pca'])
   })
 })

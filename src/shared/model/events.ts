@@ -96,12 +96,13 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * the plan – an older version counts all of it otherwise: it gives way to this one as the leader. 25 – D667: a regeneration at the computer
  * in front ends by itself at its planned end, done (`regenPlan`), without „Dalej?” – an older version knows no such rule (it would ask
  * „Dalej?” and end the block by the idle threshold or two questions, the regeneration running on meanwhile): it gives way to this one as the
- * leader; the end it reads as a known `block.end`. Off in 1.39.0 (D693, `REGEN_AUTO_END`) – 25 stays (T3251): an older version only gives way as
- * the leader, which harms nothing; the new mechanism of 1.40.0 gets a number of its own. 26 – the whole cost of a block (D695, D696,
+ * leader; the end it reads as a known `block.end`. Off in 1.39.0 (D693) – 25 stayed (T3251). 26 – the whole cost of a block (D695, D696,
  * `WHOLE_COST_FROM`): a block's cost in every pool is the cost of the whole block (1 = 1 point), spent evenly over its minutes, whatever its
  * length; time without a block costs nothing, no one-off cost of a switch or a request's contact, no cut of the sum of costs running together. An
  * older version counts a cost an hour (1 = 3 points an hour) – other energy, other descents and rewards: it gives way to this one as the leader.
  * The minutes before the day's first event of 26 (a day gone by – all of it) and a block begun by a start of an older version count as then.
+ * 26 also – R1, the same release (D699, D705, T-r6): a regeneration's end by itself is written by the computer at which you are, and a
+ * regeneration at the computer never chains to the next block at it – an older leader (25) would chain it: it gives way to this one already.
  */
 export const RULES_VERSION = 26
 

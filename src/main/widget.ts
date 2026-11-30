@@ -1802,7 +1802,9 @@ export class WidgetEngine {
   /**
    * „Skończono: <nazwa> · Cofnij” (D667) after a regeneration at the computer ended by itself at its planned end (`regenPlan`): the first of the lines,
    * as the chain's (`autoLineUntil` – 10 s from its first sight, none when seen late), while its „Cofnij” still holds (`regenPlanUndoable` – nothing else
-   * took the front since); never while hidden. Its „Cofnij” – an `undo` of that end (`undoAutoLine`). After `deskChainView` (the day's sightings).
+   * took the front since); never while hidden. Late is counted from when the end was written (its `t`, R1 – the computer at which you are writes it up
+   * to `REGEN_WRITE_MS` after the zero; one that came by sync later – the list only). Its „Cofnij” – an `undo` of that end (`undoAutoLine`). After
+   * `deskChainView` (the day's sightings).
    */
   private regenPlanView(m: NonNullable<WidgetEngine['model']>, now: number, mono: number): void {
     const v = this.view!
@@ -1810,8 +1812,9 @@ export class WidgetEngine {
     let line: { id: string; until: number; block: string } | null = null
     for (const a of m.state.facts.autos) {
       if (a.rule !== REGEN_PLAN_RULE || a.k !== 'block.end' || !a.block) continue
-      const e = m.ctx.events.find((x) => x.id === a.id) as { at?: unknown } | undefined
-      const until = this.autoLineUntil(a.id, typeof e?.at === 'number' ? e.at : undefined, now, mono)
+      const e = m.ctx.events.find((x) => x.id === a.id) as { at?: unknown; t?: unknown } | undefined
+      const written = typeof e?.t === 'number' ? e.t : typeof e?.at === 'number' ? e.at : undefined
+      const until = this.autoLineUntil(a.id, written, now, mono)
       if (until > mono && regenPlanUndoable(m.state, a) && (!line || until > line.until)) line = { id: a.id, until, block: a.block }
     }
     if (line && !v.hidden) v.lines = [{ id: `regenPlan:${line.id}`, text: finishedLineText(this.blockNameOf(line.block) ?? 'blok'), actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }, ...v.lines]
