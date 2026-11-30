@@ -56,6 +56,12 @@ export interface Run {
    * it (`block.pause.place`). None – it waits at its own place, as every paused block.
    */
   place?: number
+  /**
+   * D655: begun by its plan, not by you – 'plan': „odbył się” (the ritual, D547, D655 – a start `how: 'plan'` without a rule), 'auto': an
+   * automatic start „według planu” with a rule (the meal after an absence – real times). Never evidence of costs; a block „Nie licz do energii”
+   * keeps its runs 'plan' out of the energy. A start you corrected (`block.fix`) – none on any run; „Zacznij jeszcze raz” – a run of its own, none.
+   */
+  byPlan?: 'plan' | 'auto'
 }
 
 /** Where a paused block stands in the forecast (index; D478), or null: at its own place (also running or ended). */
@@ -415,7 +421,8 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
           ...(routineCosts !== undefined ? { routineCosts: poolCostsFrom(routineCosts, startingBody(ROUTINE_CATEGORY)) } : !(e.v >= ROUTINE_COSTS_FROM) ? { routineCosts: null } : {}),
           ...startNaming({ name, task, routine, requests })
         }
-        b.runs.push({ from: at, to: OPEN, bg: e.bg === true, begun: orderOf(e) })
+        const byPlan = e.how === 'plan' ? (e.autoRule != null ? 'auto' : 'plan') : null
+        b.runs.push({ from: at, to: OPEN, bg: e.bg === true, begun: orderOf(e), ...(byPlan ? { byPlan } : {}) })
         if (e.confirmUntil != null) b.confirms.push({ at, from: at, to: idx(e.confirmUntil), order: orderOf(e) })
         break
       }
@@ -642,7 +649,7 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
       if (b)
         b.runs = b.runs.flatMap((x) => {
           if (x.bg || x.to <= r.from || x.from >= r.to) return [x]
-          const parts = [{ from: x.from, to: r.from, bg: x.bg, begun: x.begun } as Run, { ...x, from: r.to }].filter((y) => y.to > y.from)
+          const parts = [{ from: x.from, to: r.from, bg: x.bg, begun: x.begun, ...(x.byPlan ? { byPlan: x.byPlan } : {}) } as Run, { ...x, from: r.to }].filter((y) => y.to > y.from)
           // The request reaches over the pause that gave the place: the half before it ends the run – it keeps the place.
           if (x.place != null && parts.length === 1 && parts[0]!.place == null) parts[0]!.place = x.place
           return parts
@@ -666,8 +673,9 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         const begun = { ...x.order, instant: x.order.instant - x.order.at + x.start, at: x.start }
         for (const r of b.runs) if (r.begun === was) r.begun = begun
         b.startedAt = s
-        // D655: a start you corrected is a start you gave.
+        // D655: a start you corrected is a start you gave – the whole block.
         b.startHow = 'given'
+        for (const r of b.runs) delete r.byPlan
       } else f.problems.push({ event: x.id, why: 'start po końcu bloku' })
     }
     if (x.end != null && b.endedAt != null) {

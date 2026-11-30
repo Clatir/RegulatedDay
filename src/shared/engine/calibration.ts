@@ -154,8 +154,7 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
   const infos = new Map(state.blocks.map((b) => [b.id, b]))
   const runs: Array<{ from: number; to: number; keys: Array<{ from: number; key: string | null }> }> = []
   for (const f of state.facts.blocks.values()) {
-    // A block taken as done by its plan („odbył się” – the ritual, D547, D655): its minutes are the plan's, no evidence (as `timeSamples`).
-    if (!f.planned || f.startHow === 'plan') continue
+    if (!f.planned) continue
     const planned = f.planned
     const ofBlock = changes.get(f.id) ?? []
     const start = startCostOf(infos.get(f.id) ?? { categoryId: planned.categoryId, variantId: planned.variantId, costs: null, routineCosts: null }, planned, ofBlock)
@@ -166,7 +165,9 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
       held = c.routine ? { ...held, routineCosts: c.costs } : { ...held, costs: c.costs }
       keys.push({ from: c.at, key: keyOf(held) })
     }
-    for (const r of f.runs) if (!r.bg) runs.push({ from: r.from, to: r.to === OPEN ? now : r.to, keys })
+    // A run begun by the plan, not by you (`Run.byPlan`: „odbył się” – the ritual, D547, D655 – and an automatic start „według planu”, the meal after
+    // an absence): its minutes are no evidence (as `timeSamples` and `blockEvidence` take no sample of them); a run since („Zacznij jeszcze raz”) is.
+    for (const r of f.runs) if (!r.bg && !r.byPlan) runs.push({ from: r.from, to: r.to === OPEN ? now : r.to, keys })
   }
   for (const r of runs.sort((a, b) => a.from - b.from)) {
     r.keys.forEach((s, i) => {

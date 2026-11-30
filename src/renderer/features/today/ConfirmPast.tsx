@@ -4,12 +4,14 @@
  * one click, as the ritual's „odbył się” writes it. „▸” opens the list of them – each with its box, checked; one left unchecked stays assumed.
  * One „Cofnij” for all of them (the toast, Ctrl+Z). Only today, with the energy module on (where the tiles are drawn assumed); never on the bar.
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { pastToConfirm } from '@shared/engine/confirmPast'
 import { countLabel, logicalClock } from '@shared/format'
 import { logicalMinuteOf } from '@shared/time/day'
 import { atOf } from '@shared/engine/grid'
 import { useBusy } from '../../lib/busy'
+import { useEscapeLayer } from '../../lib/escape'
+import { useOutsidePointer } from '../../lib/outside'
 import type { DayModel } from '../../store/day'
 import { toast, undoToast } from '../../store/ui'
 import { blockName, type Names } from '../plan/blockView'
@@ -50,6 +52,10 @@ export function ConfirmPast({ model, names, today }: { model: DayModel; names: N
   const [open, setOpen] = useState(false)
   const [off, setOff] = useState<ReadonlySet<string>>(() => new Set())
   const [busy, run] = useBusy()
+  // The list is a layer: Esc and a press beside it close it (as the other windows of the axis).
+  const box = useRef<HTMLDivElement>(null)
+  useEscapeLayer(open, () => setOpen(false))
+  useOutsidePointer(open, box, () => setOpen(false))
   if (!offered.length) return null
   const ids = offered.map((x) => x.id).filter((id) => !off.has(id))
   const plan = new Map(model.ctx.plan.map((b) => [b.id, b]))
@@ -67,7 +73,7 @@ export function ConfirmPast({ model, names, today }: { model: DayModel; names: N
   // In the column of the hours (46 px): „✓” says its words in its title and to a reader of the screen; the list, while open, stands over the axis.
   const label = `${CONFIRM_PAST_TEXT}${ids.length !== offered.length ? ` (${ids.length} z ${offered.length})` : ` (${offered.length})`}`
   return (
-    <div className="relative flex items-center gap-px" data-testid="confirm-past-box">
+    <div ref={box} className="relative flex items-center gap-px" data-testid="confirm-past-box">
       <button type="button" className="btn px-1 py-0 text-[11px] leading-[16px]" disabled={busy || !ids.length} onClick={() => void run(() => confirmPast(model.date, ids))} title={label} aria-label={label} data-testid="confirm-past">
         ✓
       </button>

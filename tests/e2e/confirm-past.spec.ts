@@ -46,6 +46,17 @@ test('„Potwierdź minione wg planu” (D655): odznaczony blok zostaje zakłada
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 900 }).catch(() => undefined)
       await expect(page.getByTestId('confirm-past')).toBeVisible({ timeout: 30_000 })
+      // The box at the line „teraz” stands in the column of the hours and meets no tile.
+      const place = await page.evaluate(() => {
+        const box = document.querySelector('[data-testid="now-action"]')!.getBoundingClientRect()
+        const hours = document.querySelector('[data-testid="timeline-hours"]')!.getBoundingClientRect()
+        const meets = [...document.querySelectorAll('[data-tile-id]')].some((t) => {
+          const r = t.getBoundingClientRect()
+          return r.left < box.right && box.left < r.right && r.top < box.bottom && box.top < r.bottom
+        })
+        return { inside: box.left >= hours.left - 0.5 && box.right <= hours.right + 0.5, meets }
+      })
+      expect(place).toEqual({ inside: true, meets: false })
       await page.getByTestId('confirm-past-more').click()
       await expect(page.getByTestId('confirm-past-list')).toContainText('Pierwszy')
       await page.getByTestId('confirm-past-item-p2').uncheck()

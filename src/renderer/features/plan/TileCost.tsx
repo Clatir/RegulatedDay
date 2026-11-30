@@ -138,8 +138,11 @@ const ROOM_MARK_PX = ROOM_CHAR_PX + 2
  * The room (px, the right padding) the label in the tile's corner takes from the row of the hours beside it (that row ends with an ellipsis
  * before it): the label with spaces („Dziś” and „3 dni”) is wider than the week's tight one; a cost of three digits (D568: −100…100) widens it.
  */
-export const costRoom = (tight: boolean, costs: Costs, changed = false): number =>
-  Math.max(tight ? ROOM_PX.tight : ROOM_PX.spaced, costsText(costs, tight).length * ROOM_CHAR_PX + ROOM_FRAME_PX) + (changed ? ROOM_MARK_PX : 0)
+export const costRoom = (tight: boolean, costs: Costs, marks: boolean | number = false): number =>
+  Math.max(tight ? ROOM_PX.tight : ROOM_PX.spaced, costsText(costs, tight).length * ROOM_CHAR_PX + ROOM_FRAME_PX) + (typeof marks === 'number' ? marks : marks ? 1 : 0) * ROOM_MARK_PX
+
+/** The marks before the label's numbers: D656 „zmieniony” and D655 ⊘ (`noEnergyKept`) – the room `costRoom` gives them. */
+export const costMarks = (cost: Pick<TileCostInfo, 'noEnergyKept'>, changed: boolean): number => (changed ? 1 : 0) + (cost.noEnergyKept ? 1 : 0)
 
 /** The label's box the window is placed by. */
 type PopAnchor = { left: number; right: number; top: number; bottom: number }

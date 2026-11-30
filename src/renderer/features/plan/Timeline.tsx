@@ -42,7 +42,7 @@ import { ReserveCauseHint, ReserveRing, reserveTileProps, useReserveHint } from 
 import { inParallelZone, tileAt, tileLanes } from './parallelDrag'
 import type { CostAsk } from './costSave'
 import type { TileSource } from './costSourceSave'
-import { costRoom, TileCost } from './TileCost'
+import { costMarks, costRoom, TileCost } from './TileCost'
 import { TrialCaption, trialText } from './TrialCaption'
 import { useTrialLowest, type Trial } from './trialEnergy'
 import { DecompressIcon } from './DecompressIcon'
@@ -180,6 +180,8 @@ const TONE: Record<TimelineMarker['tone'], string> = { lamp: '#F2B66D', rose: '#
 export const PPM = 1.1
 /** D655: the room the action at the line „teraz” takes above it (px); nearer the axis' top it stands below the line. */
 export const NOW_ACTION_ROOM = 20
+/** Half the height of an hour's label (px) – one closer than that to the action at „teraz” hides. */
+const HOUR_LABEL_HALF = 7
 const MIN_H = 20
 /** A dropped block waits this long at its new start for the day to bring it there (the edit refused: it goes back). */
 const DROP_HOLD_MS = 2000
@@ -597,6 +599,8 @@ export function Timeline({
   // N20: the hint of the tile that is a cause (one at a time) – opens under the pointer on it, never while a block is held.
   const reserveHint = useReserveHint((key) => items.find((x) => x.id === key)?.reserve != null)
   const y = (min: number) => (min - lo) * PPM
+  // D655: where the action at the line „teraz” stands in the column of the hours (above the line, below it near the axis' top).
+  const nowBox = nowMarker && nowAction ? (y(nowMarker.at) >= NOW_ACTION_ROOM ? { top: y(nowMarker.at) - NOW_ACTION_ROOM, bottom: y(nowMarker.at) } : { top: y(nowMarker.at), bottom: y(nowMarker.at) + NOW_ACTION_ROOM }) : null
   const height = (hi - lo) * PPM
 
   const hours: number[] = []
@@ -983,7 +987,7 @@ export function Timeline({
           {costAt === 'row' && costLabel('ml-auto shrink-0')}
         </div>
         {!tiny && !narrow && (
-          <div className="truncate text-[11px] text-muted" style={costAt === 'corner' && i.cost ? { paddingRight: costRoom(false, i.cost.costs, changed != null) } : undefined}>
+          <div className="truncate text-[11px] text-muted" style={costAt === 'corner' && i.cost ? { paddingRight: costRoom(false, i.cost.costs, costMarks(i.cost, changed != null)) } : undefined}>
             {logicalClock(start)}–{logicalClock(end)}
             {i.kind ? ` · ${i.kind}` : ''}
             {i.marks.length ? ` · ${i.marks.join(' · ')}` : ''}
@@ -1022,16 +1026,20 @@ export function Timeline({
     <div className={cx('flex select-none', copying && '[&_*]:cursor-copy!')} data-testid={rest['data-testid'] ?? 'timeline'} data-axis="true" data-copying={copying ? 'true' : undefined}>
       {/* Hours. */}
       <div className="relative w-[46px] shrink-0" style={{ height }} data-testid="timeline-hours" {...gridBind}>
-        {hours.map((h) => (
-          <div key={h} className="num absolute right-2 -translate-y-1/2 text-[11px] text-muted" style={{ top: y(h) }}>
-            {logicalClock(h)}
-          </div>
-        ))}
+        {hours.map((h) => {
+          // D655: an hour's label under the action at the line „teraz” gives way to it (never two texts on each other).
+          const covered = nowBox != null && y(h) + HOUR_LABEL_HALF > nowBox.top && y(h) - HOUR_LABEL_HALF < nowBox.bottom
+          return (
+            <div key={h} className={cx('num absolute right-2 -translate-y-1/2 text-[11px] text-muted', covered && 'invisible')} style={{ top: y(h) }} data-hour={h} data-covered={covered ? 'true' : undefined}>
+              {logicalClock(h)}
+            </div>
+          )
+        })}
         {/* D655: at the line „teraz”, in the column of the hours – beside the tiles, never over them or their edges' handles (what it opens
             stands over the axis while open); above the line, below it near the axis' top (`NOW_ACTION_ROOM`). Its own clicks (no new block). */}
         {nowMarker && nowAction && (
           <div
-            className={cx('absolute left-0 z-30', y(nowMarker.at) >= NOW_ACTION_ROOM ? '-translate-y-full pb-px' : 'pt-px')}
+            className={cx('absolute left-0 z-40', y(nowMarker.at) >= NOW_ACTION_ROOM ? '-translate-y-full pb-px' : 'pt-px')}
             style={{ top: y(nowMarker.at) }}
             onClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}

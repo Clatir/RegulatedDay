@@ -18,7 +18,7 @@ import type { TileCost } from '@shared/model/blockCosts'
 import { rdFrom } from '@shared/model/rd'
 import { dayAxis } from '@renderer/features/plan/dayItems'
 import { Timeline, type TimelineItem } from '@renderer/features/plan/Timeline'
-import { costRoom } from '@renderer/features/plan/TileCost'
+import { costMarks, costRoom } from '@renderer/features/plan/TileCost'
 import { installEscape } from '@renderer/lib/escape'
 import { useData } from '@renderer/store/data'
 import { askScope, SeriesScopeDialog } from '@renderer/features/series/scopeAsk'
@@ -904,6 +904,18 @@ describe('D648: „Nie licz do energii” – osobny wiersz okienka kosztu', () 
 })
 
 describe('D655: znacznik „nie licz” na bloku potwierdzonym wg planu i przycisk przy linii „teraz”', () => {
+  it('`costRoom` dolicza miejsce na ⊘ (`noEnergyKept`) obok „zmieniony” – w „Dziś” i w „Tygodniu” (`costMarks`)', async () => {
+    const c = { head: 3, emotions: 1, senses: 1, body: 0 }
+    expect(costMarks({ noEnergyKept: true }, false)).toBe(1)
+    expect(costMarks({ noEnergyKept: true }, true)).toBe(2)
+    expect(costRoom(false, c, 2)).toBeGreaterThan(costRoom(false, c, 1))
+    expect(costRoom(false, c, 1)).toBe(costRoom(false, c, true))
+    await mount([item('k', 600, 660, cost(c, { edit: false, noEnergyKept: true })), item('p', 700, 760, cost(c, { edit: false }))])
+    const room = (id: string) => [...q(id)!.querySelectorAll<HTMLElement>('div')].find((d) => d.style.paddingRight !== '')?.style.paddingRight
+    expect(room('block-k')).toBe(`${costRoom(false, c, 1)}px`)
+    expect(room('block-p')).toBe(`${costRoom(false, c, 0)}px`)
+  })
+
   it('napis kosztu bloku potwierdzonego wg planu, który dalej się nie liczy – znacznik ⊘ z opisem; inny – bez', async () => {
     await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }, { edit: false, noEnergyKept: true })), item('b', 700, 760, cost({ head: 3, emotions: 1, senses: 1, body: 0 }, { edit: false }))])
     expect(q('block-a-cost-no-energy')!.textContent).toBe('⊘')
@@ -929,6 +941,15 @@ describe('D655: znacznik „nie licz” na bloku potwierdzonym wg planu i przyci
     expect(box.closest('[data-testid="timeline-axis"]')).toBeNull()
     expect(box.getAttribute('data-side')).toBe('above')
     expect(box.getAttribute('data-no-grid')).toBe('true')
+    // Over the axis' handles (z-30) – what it opens stands over the tiles while open.
+    expect(box.className).toContain('z-40')
+    // The hour's label under it (11:00 at 700 − 40 min: 44 px above the line – free; 11:30 – 11 px – under the box) gives way.
+    const label = (h: number) => document.body.querySelector<HTMLElement>(`[data-testid="timeline-hours"] [data-hour="${h}"]`)
+    act(() => root?.unmount())
+    root = null
+    await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }))], { markers: [{ at: 668, label: 'teraz 11:08', tone: 'fg', now: true }], nowAction: button })
+    expect(label(660)!.getAttribute('data-covered')).toBe('true')
+    expect(label(600)!.getAttribute('data-covered')).toBeNull()
     act(() => root?.unmount())
     root = null
     // „teraz” at the axis' top (06:00 – its first minute): below the line.

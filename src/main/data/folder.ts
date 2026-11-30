@@ -3304,7 +3304,8 @@ export class DataFolder {
     if (!isIsoDate(day)) return null
     const read = await this.log.readDay(day)
     if (!read.complete && !read.away) return null
-    return foregroundRuns((await this.barDay(day, read, this.clock.now())).state.facts, day)
+    const { state } = await this.barDay(day, read, this.clock.now())
+    return foregroundRuns(state.facts, day, state.blocks)
   }
 
   /** Which step on the plans is under way (they may nest – the facts owed, written in a step's turn): a leader's pass that overlaps one writes nothing. */

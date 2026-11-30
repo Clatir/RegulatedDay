@@ -41,7 +41,7 @@ import { NO_GRID, RangeBand, useGridCreate } from '../plan/gridDrag'
 import { AllDayBar } from '../allday/AllDayBar'
 import { attachBadge, attachBadgeTitle, dayPlace } from '../attachments/attachView'
 import { EnergyStrip, STRIP_WIDTH } from './EnergyStrip'
-import { costRoom, TileCost, type CostTrial } from '../plan/TileCost'
+import { costMarks, costRoom, TileCost, type CostTrial } from '../plan/TileCost'
 import { costTrial } from '@shared/engine/trialEnergy'
 import { hasEnergy, SUPPOSED_TILE_TEXT } from '../plan/energyDraw'
 import { ReserveCauseHint, ReserveRing, reserveTileProps, useReserveHint } from '../plan/ReserveCauseHint'
@@ -1046,7 +1046,7 @@ export function BlockBox({ block: b, reserve, reserveAction, lifted, lo, ppm = W
         </span>
       )}
       {height >= 30 && (
-        <span className="num block truncate text-muted" style={costAt === 'corner' && b.cost ? { paddingRight: costRoom(tight, b.cost.costs, changed != null) } : undefined} data-testid={`week-hours-${date}-${b.id}`}>
+        <span className="num block truncate text-muted" style={costAt === 'corner' && b.cost ? { paddingRight: costRoom(tight, b.cost.costs, costMarks(b.cost, changed != null)) } : undefined} data-testid={`week-hours-${date}-${b.id}`}>
           {logicalClock(b.startMin)}–{logicalClock(b.endMin)}
           {kind ? ` · ${kind}` : ''}
           {attach > 0 && (

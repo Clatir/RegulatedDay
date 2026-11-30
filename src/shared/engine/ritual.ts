@@ -22,7 +22,7 @@ import { answerEvents, type Question } from './auto'
 import { isBoundaryWork, plannedSpan, startPlanned } from './blocks'
 import { computeDay, type DayContext, type DayState } from './day'
 import { explainMinutes, inExplain, type Explain } from './explain'
-import { happenedDrafts } from './happened'
+import { happenedDrafts, happenedEnd } from './happened'
 import { foldFacts, isRunning, ranMinutes, type BlockFact } from './facts'
 import { atOf, gridOf } from './grid'
 import { dayOutcome, outcomeChanges, type DayOutcome, type OutcomeChange } from './outcome'
@@ -346,7 +346,10 @@ export function ritualAnswer(state: DayState, row: RitualRow, choice: string, at
         // It happened (a correction of times can follow): a session while the computers were used within its window, else
         // at its planned time – times never given by you, so never a sample nor a note (T500).
         const info = state.blocks.find((b) => b.id === row.block)!
-        return happenedDrafts(info, plan, row.used?.from ?? atOf(g, row.from), row.used?.to ?? atOf(g, row.to))
+        // A buffer of decompression as long as it stands (`happenedEnd`); none of it has room – nothing happened.
+        const to = happenedEnd(info, row.from, row.to, info.decompress?.until ?? null)
+        if (to <= row.from) return null
+        return happenedDrafts(info, plan, row.used?.from ?? atOf(g, row.from), row.used?.to ?? atOf(g, to))
       }
       return null
     }

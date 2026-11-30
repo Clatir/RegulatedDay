@@ -6,7 +6,7 @@
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RdApi } from '@shared/api'
 import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
@@ -15,6 +15,7 @@ import type { PlanBlock } from '@shared/model/plan'
 import { CONFIRM_PAST_KEPT_TEXT, CONFIRM_PAST_TEXT, ConfirmPast } from '@renderer/features/today/ConfirmPast'
 import type { DayModel } from '@renderer/store/day'
 import { useUi } from '@renderer/store/ui'
+import { installEscape } from '@renderer/lib/escape'
 import { block, Scenario } from '../unit/engine/dsl'
 
 const DATE = '2026-11-25'
@@ -32,9 +33,12 @@ const names = { rd: rdFrom({}), settings: computeDay(new Scenario({ date: DATE, 
 
 let root: Root | null = null
 let host: HTMLElement | null = null
+let removeEscape: (() => void) | null = null
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  removeEscape = installEscape()
 })
+afterAll(() => removeEscape?.())
 const rd = {
   confirmPast: vi.fn(async (_day: string, ids: string[]) => ({ ok: true, why: null, confirm: null, written: ids.flatMap((id) => [`${id}-s`, `${id}-e`]), taken: ids, skipped: [] as string[] })),
   undoConfirmPast: vi.fn(async () => ({ ok: true, why: null, confirm: null, restored: ['a'], kept: [] as string[] }))
@@ -95,6 +99,20 @@ describe('„Potwierdź minione wg planu” (D655)', () => {
     await mount(model('12:00'))
     await click(q('confirm-past')!)
     expect(useUi.getState().toasts.at(-1)!.text).toBe('Potwierdzono wg planu: 1 blok · 1 bloku nie było już do potwierdzenia')
+  })
+
+  it('lista to warstwa: Esc i klik obok ją zamykają', async () => {
+    await mount(model('12:00'))
+    await click(q('confirm-past-more')!)
+    expect(q('confirm-past-list')).not.toBeNull()
+    await act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(q('confirm-past-list')).toBeNull()
+    await click(q('confirm-past-more')!)
+    const outside = document.createElement('div')
+    document.body.append(outside)
+    await act(async () => void outside.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 })))
+    expect(q('confirm-past-list')).toBeNull()
+    outside.remove()
   })
 
   it('„Cofnij”, które zastało blok zmieniony od potwierdzenia – mówi, że zostaje', async () => {

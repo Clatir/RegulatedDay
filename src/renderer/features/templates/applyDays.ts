@@ -22,7 +22,9 @@ import type { Template } from '@shared/model/plan'
 import { logicalDayOf, logicalMinuteOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { BROKEN_FILE_TEXT, editOf, isSaved, outcomeFate, readDayFiles, trySaveWith, useData, type EditSender, type SendState } from '../../store/data'
-import { plannedDay } from '../../store/day'
+import { plannedDay, type PlannedDay } from '../../store/day'
+import { blockInfos, markRoutinesNoEnergy } from '@shared/engine/blocks'
+import { routineCostsIn } from '@shared/engine/day'
 import type { DayEdit } from '../../store/dayUndo'
 import { showGroupLine, UndoNotDone, undoneWith, type GroupAnswer, type GroupView } from '../../store/groupLine'
 import { toast } from '../../store/ui'
@@ -64,13 +66,17 @@ async function inPortions<T, R>(items: readonly T[], n: number, fn: (x: T) => Pr
  * The runs in the foreground of today and yesterday as the main process judges them in its step (`dayRuns` – the day as the bar shows it,
  * with the ends the app's close made, T1951); of an older day – its facts are all there is (nothing is laid over them).
  */
-async function runsOf(date: string, facts: Parameters<typeof foregroundRuns>[0], at: number): Promise<DayRun[]> {
+async function runsOf(date: string, p: PlannedDay, at: number): Promise<DayRun[]> {
   const today = logicalDayOf(at)
-  if (date !== today && date !== addDays(today, -1)) return foregroundRuns(facts, date)
+  // D655: the day's blocks as counted (a run „odbył się” of a block „Nie licz do energii” is no fact in front).
+  const blocks = blockInfos(p.facts.grid, p.ctx.plan, p.facts, p.ctx.snapshot.settings, routineCostsIn(p.ctx))
+  markRoutinesNoEnergy(blocks, p.ctx.routinesNoEnergy, p.facts)
+  const own = () => foregroundRuns(p.facts, date, blocks)
+  if (date !== today && date !== addDays(today, -1)) return own()
   try {
-    return (await window.rd.dayRuns(date)) ?? foregroundRuns(facts, date)
+    return (await window.rd.dayRuns(date)) ?? own()
   } catch {
-    return foregroundRuns(facts, date)
+    return own()
   }
 }
 
@@ -78,7 +84,7 @@ async function runsOf(date: string, facts: Parameters<typeof foregroundRuns>[0],
 export async function readApplyDays(dates: readonly string[], at: number): Promise<{ days: ApplyDay[]; unreadable: string[] }> {
   const read = await inPortions(dates, READ_AT_ONCE, async (d) => {
     const p = await plannedDay(d, at)
-    return typeof p === 'string' ? p : { ...p, runs: await runsOf(d, p.facts, at) }
+    return typeof p === 'string' ? p : { ...p, runs: await runsOf(d, p, at) }
   })
   const days: ApplyDay[] = []
   const unreadable: string[] = []

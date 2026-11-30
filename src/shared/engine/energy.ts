@@ -18,7 +18,8 @@ import { POOLS, REGEN_CATEGORY, REQUEST_CATEGORY, costsOf, type CategoryRules, t
 import { COST_MAX, baseCosts } from '../model/blockCosts'
 import { compareEvents, isKnown, REGRADE_FROM_RULES, type AnyEvent, type EnergyEvent } from '../model/events'
 import { DEFAULT_SETTINGS, type RulesSettings } from '../model/settings'
-import { plannedSpan, type BlockInfo } from './blocks'
+import { leftOutRun, plannedSpan, type BlockInfo } from './blocks'
+import { happenedEnd } from './happened'
 import { costChangesOf, ownAt, routineAt, startCostOf, type CostChange } from './costChange'
 import { REST_FREE, settingsAtMinute, type DayContext, type DayState } from './day'
 import { compareOrder, type EventOrder, OPEN } from './facts'
@@ -293,10 +294,10 @@ export function leftOutMinutes(day: DayState): Uint8Array | null {
   for (const p of day.forecast) if (leftOutOf(day, p)) mark(Math.max(p.from, now), p.to)
   for (const x of planBlocksOf(day, true, 'leftOut').values()) for (const pc of x.pieces) mark(pc.from, pc.to)
   for (const x of planBlocksOf(day, false, 'leftOut').values()) for (const pc of x.pieces) mark(pc.from, Math.min(pc.to, now))
-  // D655: a block left out taken as done by its plan („odbył się”) – its runs too (they count in no energy).
+  // D655: the runs „odbył się” of a block left out (`leftOutRun` – a run of its own since, „Zacznij jeszcze raz”, counts) – they count in no energy.
   for (const b of day.blocks) {
-    const f = b.noEnergy === true ? day.facts.blocks.get(b.id) : undefined
-    if (f?.startedAt != null) for (const r of f.runs) mark(r.from, Math.min(r.to === OPEN ? now : r.to, now))
+    if (b.noEnergyRuns !== true) continue
+    for (const r of day.facts.blocks.get(b.id)?.runs ?? []) if (leftOutRun(b, r)) mark(r.from, Math.min(r.to === OPEN ? now : r.to, now))
   }
   return at
 }
@@ -343,7 +344,7 @@ function planBlocksOf(day: DayState, ahead: boolean, which: 'counted' | 'leftOut
     }
     const upToNow = (to: number) => Math.min(to === OPEN ? now : to, now)
     // D655: a block left out of the energy taken as done by its plan is no fact in front (its runs count in none, as `computeEnergy` has them).
-    for (const b of day.blocks) if (b.noEnergy !== true) for (const r of day.facts.blocks.get(b.id)?.runs ?? []) if (!r.bg && r.from <= now) mark(r.from, upToNow(r.to))
+    for (const b of day.blocks) for (const r of day.facts.blocks.get(b.id)?.runs ?? []) if (!r.bg && r.from <= now && !leftOutRun(b, r)) mark(r.from, upToNow(r.to))
     for (const p of day.forecast) if (p.running && !p.bg) mark(Math.max(p.from, now), p.to)
     for (const r of day.facts.requests) mark(r.from, upToNow(r.to))
     for (const d of day.facts.disconnect) mark(d.from, upToNow(d.to))
@@ -376,7 +377,9 @@ function planBlocksOf(day: DayState, ahead: boolean, which: 'counted' | 'leftOut
     const flexibleBg = b.bg && b.alongside == null && !b.fixed && !b.waits
     if (ahead ? !flexibleBg : b.bg && b.alongside == null && !flexibleBg && !((b.fixed || b.waits) && b.start != null)) continue
     if (anchorGone(b) || (isBuffer(b) && !placed.has(b.id))) continue
-    const s = plannedSpan(spans.get(b.id)!, spans)
+    const planned = plannedSpan(spans.get(b.id)!, spans)
+    // A buffer of decompression as long as it stands (`happenedEnd` – its room before its latest minute, as the forecast and „odbył się” lay it).
+    const s = planned && { start: planned.start, end: happenedEnd(b, planned.start, planned.end, b.decompress?.until ?? null) }
     if (!s || s.end <= s.start || (ahead ? s.end <= now : s.start >= now)) continue
     const from = Math.max(0, s.start)
     const to = Math.min(s.end, end)
@@ -476,10 +479,10 @@ export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOption
   const actual: Array<{ b: BlockInfo; group: string | null; runs: Array<{ from: number; to: number; bg: boolean; order: EventOrder }> }> = []
   for (const b of day.blocks) {
     const f = day.facts.blocks.get(b.id)
-    // D655: a block left out of the energy taken as done by its plan („odbył się”, `byPlanOnly`) – its runs count in none (D648 stays).
-    if (!f || b.noEnergy === true) continue
+    if (!f) continue
+    // D655: the runs „odbył się” of a block left out of the energy count in none (D648 stays; a run since, „Zacznij jeszcze raz”, counts).
     const runs = f.runs
-      .filter((r) => r.from <= now)
+      .filter((r) => r.from <= now && !leftOutRun(b, r))
       .map((r) => ({ from: Math.max(0, r.from), to: Math.max(0, r.from, Math.min(r.to === OPEN ? now : r.to, now, end)), bg: r.bg, order: r.begun }))
     actual.push({ b, group: !b.bg ? f.group : null, runs })
   }
