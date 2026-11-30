@@ -18,7 +18,7 @@ import type { TileCost } from '@shared/model/blockCosts'
 import { rdFrom } from '@shared/model/rd'
 import { dayAxis } from '@renderer/features/plan/dayItems'
 import { Timeline, type TimelineItem } from '@renderer/features/plan/Timeline'
-import { costMarks, costRoom } from '@renderer/features/plan/TileCost'
+import { costRoom, noEnergyMarked } from '@renderer/features/plan/TileCost'
 import { installEscape } from '@renderer/lib/escape'
 import { useData } from '@renderer/store/data'
 import { askScope, SeriesScopeDialog } from '@renderer/features/series/scopeAsk'
@@ -904,22 +904,25 @@ describe('D648: „Nie licz do energii” – osobny wiersz okienka kosztu', () 
 })
 
 describe('D655: znacznik „nie licz” na bloku potwierdzonym wg planu i przycisk przy linii „teraz”', () => {
-  it('`costRoom` dolicza miejsce na ⊘ (`noEnergyKept`) obok „zmieniony” – w „Dziś” i w „Tygodniu” (`costMarks`)', async () => {
+  it('`costRoom`: jedno miejsce na przekreśloną błyskawicę (D661) dla niezaczętego „nie licz” i potwierdzonego wg planu (`noEnergyKept`) – bez podwójnego doliczania', async () => {
     const c = { head: 3, emotions: 1, senses: 1, body: 0 }
-    expect(costMarks({ noEnergyKept: true }, false)).toBe(1)
-    expect(costMarks({ noEnergyKept: true }, true)).toBe(2)
-    expect(costRoom(false, c, 2)).toBeGreaterThan(costRoom(false, c, 1))
-    expect(costRoom(false, c, 1)).toBe(costRoom(false, c, true))
+    expect(noEnergyMarked({ noEnergyKept: true })).toBe(true)
+    expect(noEnergyMarked({ noEnergy: true, noEnergyKept: true })).toBe(true)
+    expect(noEnergyMarked({ noEnergy: false })).toBe(false)
     await mount([item('k', 600, 660, cost(c, { edit: false, noEnergyKept: true })), item('p', 700, 760, cost(c, { edit: false }))])
     const room = (id: string) => [...q(id)!.querySelectorAll<HTMLElement>('div')].find((d) => d.style.paddingRight !== '')?.style.paddingRight
-    expect(room('block-k')).toBe(`${costRoom(false, c, 1)}px`)
-    expect(room('block-p')).toBe(`${costRoom(false, c, 0)}px`)
+    expect(room('block-k')).toBe(`${costRoom(false, c, false, true)}px`)
+    expect(room('block-p')).toBe(`${costRoom(false, c, false, false)}px`)
   })
 
-  it('napis kosztu bloku potwierdzonego wg planu, który dalej się nie liczy – znacznik ⊘ z opisem; inny – bez', async () => {
+  it('napis kosztu bloku potwierdzonego wg planu, który dalej się nie liczy – ta sama ikonka co D661 z własnym opisem; inny – bez', async () => {
     await mount([item('a', 600, 660, cost({ head: 3, emotions: 1, senses: 1, body: 0 }, { edit: false, noEnergyKept: true })), item('b', 700, 760, cost({ head: 3, emotions: 1, senses: 1, body: 0 }, { edit: false }))])
-    expect(q('block-a-cost-no-energy')!.textContent).toBe('⊘')
-    expect(q('block-a-cost')!.getAttribute('title')).toContain('nie liczy się do energii (odbył się wg planu)')
+    const mark = q('block-a-cost-no-energy')!
+    expect(mark.querySelector('svg')).not.toBeNull()
+    expect(mark.textContent).not.toContain('⊘')
+    expect(mark.getAttribute('title')).toBe('Nie liczy się do energii (odbył się wg planu)')
+    expect(q('block-a-cost')!.getAttribute('title')).toContain('Nie liczy się do energii (odbył się wg planu)')
+    expect(q('block-a-cost')!.getAttribute('data-no-energy')).toBe('true')
     expect(q('block-b-cost-no-energy')).toBeNull()
   })
 

@@ -21,7 +21,8 @@ import { block, Scenario } from '../unit/engine/dsl'
 // yours at 7:45 – 30 minutes fit before it, 90 do not.
 const D1 = '2099-03-02'
 const days = vi.hoisted(() => ({ model: (_date: string): unknown => null }))
-vi.mock('@renderer/store/day', async (orig) => ({ ...(await orig<typeof import('@renderer/store/day')>()), useDay: (date: string) => days.model(date) }))
+// The form reads its day by `useDayCount` (the model and whether its read failed – T3073).
+vi.mock('@renderer/store/day', async (orig) => ({ ...(await orig<typeof import('@renderer/store/day')>()), useDay: (date: string) => days.model(date), useDayCount: (date: string) => ({ model: days.model(date), failed: false }) }))
 days.model = (date: string) => {
   if (date !== D1) return null
   const s = new Scenario({ date, plan: [block({ id: 'x', cat: 'inne', at: '07:45', min: 60, origin: 'user' })] }).observe('07:00', null)

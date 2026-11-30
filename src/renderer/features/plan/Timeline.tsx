@@ -42,7 +42,7 @@ import { ReserveCauseHint, ReserveRing, reserveTileProps, useReserveHint } from 
 import { inParallelZone, tileAt, tileLanes } from './parallelDrag'
 import type { CostAsk } from './costSave'
 import type { TileSource } from './costSourceSave'
-import { costMarks, costRoom, TileCost } from './TileCost'
+import { costRoom, noEnergyMarked, TileCost } from './TileCost'
 import { TrialCaption, trialText } from './TrialCaption'
 import { useTrialLowest, type Trial } from './trialEnergy'
 import { DecompressIcon } from './DecompressIcon'
@@ -987,7 +987,7 @@ export function Timeline({
           {costAt === 'row' && costLabel('ml-auto shrink-0')}
         </div>
         {!tiny && !narrow && (
-          <div className="truncate text-[11px] text-muted" style={costAt === 'corner' && i.cost ? { paddingRight: costRoom(false, i.cost.costs, costMarks(i.cost, changed != null)) } : undefined}>
+          <div className="truncate text-[11px] text-muted" style={costAt === 'corner' && i.cost ? { paddingRight: costRoom(false, i.cost.costs, changed != null, noEnergyMarked(i.cost)) } : undefined}>
             {logicalClock(start)}–{logicalClock(end)}
             {i.kind ? ` · ${i.kind}` : ''}
             {i.marks.length ? ` · ${i.marks.join(' · ')}` : ''}

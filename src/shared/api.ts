@@ -154,6 +154,8 @@ export interface CaseDays {
   gone: Record<string, string[]>
   /** The blocks begun by the log (of a day whose log is known – read in full or `away`; T769: an old block not begun may go). */
   begun: Record<string, string[]>
+  /** The logical minute each begun block began at (by day, by block; T3146). Absent – a main process before it (the plan's start then). */
+  started?: Record<string, Record<string, number>>
   /**
    * The days whose file is broken (it will never be read as it is – restored from the history at most), apart from those
    * that cannot be read now (left out of `files` too, but read again in a moment). Absent – none, or a main process before it.

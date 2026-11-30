@@ -14,7 +14,7 @@ import { useData } from '../../store/data'
 import { countedDay, type DayModel } from '../../store/day'
 import { toast } from '../../store/ui'
 import { caseTitle } from '../cases/casesLogic'
-import { nextFreeStart } from '../cases/casesUi'
+import { caseFreeStart } from '../cases/gapSlots'
 import { planGroupDrop } from '../cases/groupActions'
 import { planOnAxis } from '../cases/planOnAxis'
 import { usePointerDrag, type GrabEvent, type PointerDragState } from '../cases/usePointerDrag'
@@ -97,10 +97,15 @@ export async function dropOnDay(o: { today: string; id: string; target: WeekDrop
   else if (r) await planOnAxis(model, o.today, r, caseTitle(r, rd), o.target.minute, undefined, o.copy)
 }
 
-/** „Zaplanuj” of a row: today's nearest free place from now (not before the wake) for the sprawa's estimate. */
+/**
+ * „Zaplanuj” of a row: today's nearest free place from now (not before the wake) for the sprawa's estimate – on the day without its own block
+ * of before (`caseFreeStart`, T3079).
+ */
 export async function planToday(x: CaseItem, today: string): Promise<void> {
   const model = await modelOf(today)
   if (!model) return
-  const start = nextFreeStart(model.state, { isToday: true, nowMin: logicalMinuteOf(today, Date.now()), wakeMin: model.ctx.wakeMin }, x.estimateMin)
+  const start = caseFreeStart(model, today, [x.record], { isToday: true, nowMin: logicalMinuteOf(today, Date.now()), wakeMin: model.ctx.wakeMin }, x.estimateMin)
+  // No place counted (T3079): nothing is put on the axis.
+  if (start == null) return
   await planOnAxis(model, today, x.record, caseTitle(x.record, useData.getState().rd), start)
 }

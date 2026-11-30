@@ -5,6 +5,8 @@ Numery: D610–D619, T2750–T2849; numery dodatkowe: D635–D639. Po wznowieniu
 
 ## Stan
 - N24, N15, N23 scalone do `claude/ciag-n`; N16 → A1 (scalone przez A1). Strumień gotowy – czekam na CI koordynatora (T2852), cron :43 zostaje do „koniec”.
+- **1.38.2 – D658** (zlecenie koordynatora regulatedday-72, 29.11): oś-podgląd dnia w okienku „Zaplanuj…” spraw. Gałąź `claude/n-d-1382` (od `origin/claude/1.38.2` 340e8cb6 + `origin/claude/1.38.1` 1fbb7d7d), scalanie tylko ff do `claude/1.38.2`. Numery D658, T3060–T3079. Wpis – `docs/ciag-n/1.38.2.md` sekcja D. - [x] D658 zrobione (30.11): commit 516c5350, przegląd 4 rundy, ff do `claude/1.38.2`, sha wysłane koordynatorowi. Wpis – `docs/ciag-n/1.38.2.md` sekcja D. Strumień czeka na CI paczki.
+- [x] Poprawka (koordynator 30.11; zrobione – commit 05762493, ff do `claude/1.38.2`, sha wysłane): przy ponownym planowaniu sprawy zaczęte / biegnące / skończone bloki „po:” jej starym blokiem zostają (kotwica zdjęta, start bieżący), niezaczęte – kaskada jak dotąd. T3140–T3149, przegląd xhigh ≤ 3 rundy, ff do `claude/1.38.2`, sha do koordynatora.
 
 ## Zadania (kolejność)
 - [x] N24
