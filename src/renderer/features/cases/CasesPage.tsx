@@ -38,7 +38,7 @@ import { addPerson, saveRd, useData } from '../../store/data'
 import { useDayCount } from '../../store/day'
 import { changeTaskSteps } from '../../store/steps'
 import { tickCaseStep } from '../steps/stepsFinish'
-import { openHistoryOf, takeFoundPick, takePick, toast, undoToast, useUi } from '../../store/ui'
+import { openHistoryOf, takeFoundPick, takePick, undoToast, useUi } from '../../store/ui'
 import { groupedCategoryOptions } from '../plan/blockView'
 import { DurationHintLine } from '../plan/DurationHint'
 import { useDurationHint } from '../../store/durationHistory'
@@ -55,7 +55,6 @@ import { useCasesGroup, type CasesGroup } from './useCasesGroup'
 import { planOnAxis } from './planOnAxis'
 import { GapSlotButtons } from './GapSlotButtons'
 import { PlanAxis } from './PlanAxis'
-import { besideToast, rootNameOf } from './planBeside'
 import { usePlanAxis } from './usePlanAxis'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT, NO_PLACE_TEXT } from './planPreview'
 import { caseFreeStart, useGapSlots } from './gapSlots'
@@ -668,12 +667,8 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
     setBusy(true)
     try {
       const res = await planOnAxis(model, today, x.record, title, at ?? 0, length ?? undefined, false, axis.ask ?? undefined)
-      if (res.saved) {
-        // D694: the words of what it came to beside the block – „Równolegle z …”, the note of a full group, „Już razem – bez zmian”.
-        const said = besideToast(res.beside, rootNameOf(model.ctx.plan, axis.names, res.beside && res.beside.kind !== 'same' ? res.beside.root : null), axis.max)
-        if (said) toast(said)
-        onDone()
-      }
+      // D698: the toast beside a block (join, full, same) is `planOnAxis`'s – one, with „Cofnij”.
+      if (res.saved) onDone()
     } finally {
       setBusy(false)
     }

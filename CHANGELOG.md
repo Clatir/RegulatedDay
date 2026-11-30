@@ -9,6 +9,7 @@
 - Równolegle wolno także przy bloku, który już biegnie – sprawa stoi wtedy obok od teraz i czeka na „Zacznij”. Przy buforze dekompresji i bloku minionym pozycja jest nieaktywna.
 - Grupa spraw: do limitu „Najwięcej bloków naraz” stają obok, reszta jedna po drugiej zaraz po grupie, z notą „Najwyżej N bloki naraz – zmienisz w Ustawieniach”. Sprawa, która już stoi przy tym bloku, dostaje wpisaną długość.
 - Nic nie zapisuje się przed „Postaw na osi” / „Zaplanuj”.
+- Po zapisie jeden dymek mówi, gdzie sprawa stanęła: „Zaplanowano „X” równolegle z „Y” · Cofnij” (przy pełnej grupie – „… po „Y” – Najwyżej N bloki naraz”).
 
 ## 1.39.0
 Blok kończysz jednym kliknięciem „Skończyłem: <nazwa>” – w pasku, w panelu bloku i w menu kafelka – a odkładasz na później tak samo łatwo przez „Zaparkuj”. Miniony blok, którego nie zacząłeś, potwierdzisz „Odbył się wg planu”, a „Przesuń resztę dnia o…” przesuwa każdy blok dokładnie o tyle, ile wybierzesz.

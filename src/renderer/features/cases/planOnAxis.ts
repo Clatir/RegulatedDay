@@ -11,16 +11,18 @@ import { filePlanOf, runsOf, withoutAnchored } from '@shared/engine/anchorCascad
 import { computeDay } from '@shared/engine/day'
 import { besideLength, besideOpen, besidePlace, besideSame, groupOf, type BesideSpec } from '@shared/engine/parallel'
 import { logicalClock } from '@shared/format'
+import { PARALLEL_SAME_TEXT } from '@shared/engine/parallel'
 import type { PlanBlock } from '@shared/model/plan'
 import type { RequestRecord } from '@shared/model/requests'
 import { planCase, undoCaseStep, type CaseBeside, type CasePushed, type CaseResult } from '../../store/cases'
-import { editOf } from '../../store/data'
+import { editOf, useData } from '../../store/data'
 import type { DayModel } from '../../store/day'
-import { undoToast } from '../../store/ui'
+import { toast, undoToast } from '../../store/ui'
 import { addChange, besideChange, planAfter, pushedStarts, type DayChange } from '../today/dayPush'
 import { tellTaken } from '../today/dayActions'
 import { copiedText } from '../plan/blockCopy'
 import { besideNowMin, besideSpecOf, type BesideAsk, type BesideOutcome } from './besidePlan'
+import { besideSingleText, rootNameOf } from './besideText'
 import { ownBlocksOf } from './gapSlots'
 
 /**
@@ -89,6 +91,12 @@ export function planningOf(
   return { block, pushed: pushedStarts(day.ctx.plan, change), taken, change, after: withoutAnchored(planAfter(day.ctx.plan, change), new Set(taken.map((t) => t.id)), runs, filePlanOf(model.ctx)), beside: null, spec: null }
 }
 
+/** The names of the blocks as „Dziś” says them (the toast names the block a sprawa stands beside). */
+const namesOf = (model: DayModel) => {
+  const { rd, routines, requests } = useData.getState()
+  return { rd, settings: model.state.settings, routines, requests }
+}
+
 /** What the toast says after the sprawa was put on the axis. */
 export const plannedText = (title: string, block: Pick<PlanBlock, 'startMin'>): string => (block.startMin != null ? `Zaplanowano „${title}” na ${logicalClock(block.startMin)}` : `Zaplanowano „${title}”`)
 
@@ -119,6 +127,8 @@ export async function planOnAxis(
     seen: (date) => (date === model.date ? model.data.dayFile : undefined),
     ...(spec ? { beside: spec } : {})
   })
+  // D694: beside it already – nothing written, said so.
+  if (res.saved && res.beside?.kind === 'same') toast(PARALLEL_SAME_TEXT)
   if (!res.saved || !res.block) return res
   // D582: a block of work laid on a buffer of decompression – told so.
   tellTaken(model, change)
@@ -131,6 +141,9 @@ export async function planOnAxis(
     const made = entry?.create ? u!.after : null
     if (entry) await (copy ? window.rd.planPushed(model.date, res.moved, entry, made, false) : window.rd.planPushed(model.date, res.moved, entry, made)).catch(() => undefined)
   }
-  undoToast(copy ? copiedText(title, { pushed: res.moved }) : plannedText(title, res.block), () => undoCaseStep(res.undo), { redo: true })
+  // D698: planned beside a block – one toast: „Zaplanowano „X” równolegle z „Y”” (its group), „… po „Y” – Najwyżej 3 bloki naraz” (a full group).
+  const where = res.beside && res.beside.kind !== 'same' ? res.beside : null
+  const text = where && beside ? besideSingleText(title, where.kind, rootNameOf(model.ctx.plan, namesOf(model), where.root), beside.max) : plannedText(title, res.block)
+  undoToast(copy ? copiedText(title, { pushed: res.moved }) : text, () => undoCaseStep(res.undo), { redo: true })
   return res
 }

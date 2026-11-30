@@ -20,12 +20,13 @@ import { Dialog } from '../../components/Dialog'
 import { useBusy } from '../../lib/busy'
 import { useNow } from '../../lib/clock'
 import { toast } from '../../store/ui'
+import { PARALLEL_SAME_TEXT } from '@shared/engine/parallel'
 import { useDayCount } from '../../store/day'
 import type { GroupView } from '../../store/groupLine'
 import { CASE_VERB, showCasesLine } from './groupActions'
 import { GapSlotButtons } from './GapSlotButtons'
 import { PlanAxis } from './PlanAxis'
-import { besideGroupToast, rootNameOf } from './planBeside'
+import { besideGroupSuffix, rootNameOf } from './besideText'
 import { usePlanAxis } from './usePlanAxis'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT } from './planPreview'
 import { useGapSlots } from './gapSlots'
@@ -66,10 +67,10 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
     setAsked(false)
     void run(async () => {
       const res = await planGroupOnAxis(model, today, items, at ?? 0, false, axis.ask ?? undefined)
-      showCasesLine(view, CASE_VERB.planned, res, res.energy)
-      // D694: the words of what it came to beside the block – „Równolegle z …”, the note of a full group, „Już razem – bez zmian”.
-      const said = res.saved ? besideGroupToast(res, axis.ask != null, rootNameOf(model.ctx.plan, axis.names, res.beside?.root), axis.max) : null
-      if (said) toast(said)
+      // D698: beside a block the count line says where they stand – „Zaplanowano 3 sprawy: 2 równolegle z „Y”, 1 po „Y” – Najwyżej 2 bloki naraz · Cofnij”; every one of them beside it
+      // already (nothing written): „Już razem – bez zmian”.
+      if (res.saved && axis.ask && !res.beside && res.changed === 0) toast(PARALLEL_SAME_TEXT)
+      else showCasesLine(view, CASE_VERB.planned, res, res.energy, besideGroupSuffix(res.beside, rootNameOf(model.ctx.plan, axis.names, res.beside?.root), axis.max))
       if (res.saved) onClose()
     })
   }, [asked, canPlan, failed, model, date, at])

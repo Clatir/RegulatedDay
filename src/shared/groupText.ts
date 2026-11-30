@@ -47,6 +47,8 @@ export interface GroupLineParts {
   series?: boolean
   /** What the change pushed past (D72 – „praca kończy się po maksimum (19:00)”, N17): said right after the count. */
   warning?: string | null
+  /** Said right after the count, joined to it as it is (D698: „ równolegle z „Y”” of a group planned beside a block). */
+  suffix?: string
 }
 
 const unique = (xs: readonly string[]): string[] => [...new Set(xs)]
@@ -74,7 +76,7 @@ export const SERIES_NOTE = 'bloki serii – tylko te dni'
 
 /** The text of the line without „Cofnij”: the parts joined with „ · ”. */
 export function groupLineText(l: GroupLineParts): string {
-  const parts = [`${l.verb ?? VERB.changed} ${groupCount(l.n, l.kind)}`]
+  const parts = [`${l.verb ?? VERB.changed} ${groupCount(l.n, l.kind)}${l.suffix ?? ''}`]
   if (l.warning) parts.push(l.warning)
   const skipped = skippedText(l.skipped ?? [])
   if (skipped) parts.push(skipped)

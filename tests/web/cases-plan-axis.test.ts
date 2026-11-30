@@ -27,7 +27,8 @@ import { caseFreeStart } from '@renderer/features/cases/gapSlots'
 import { planningOfGroup } from '@renderer/features/cases/groupPlan'
 import { PlanGroupDialog } from '@renderer/features/cases/PlanGroupDialog'
 import { NO_BESIDE_TEXT } from '@renderer/features/cases/PlanAxis'
-import { besideGroupToast, besideNotes, besideToast, dayText } from '@renderer/features/cases/planBeside'
+import { besideGroupSuffix, besideSingleText } from '@renderer/features/cases/besideText'
+import { besideNotes, dayText } from '@renderer/features/cases/planBeside'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT, gapStartAt, previewText } from '@renderer/features/cases/planPreview'
 import { useData } from '@renderer/store/data'
 import { clearDayReads, useDay, type DayModel } from '@renderer/store/day'
@@ -928,7 +929,10 @@ describe('D694 – mini-„Dziś”: klik w blok, „Równolegle z „…””'
     await until(() => s.sent.length > 0)
     const written = laid(file, s.sent[0], TODAY).find((b) => b.task === 't1')!
     expect([written.startMin, written.durationMin, written.alongside]).toEqual([lm('10:30'), 30, 'b'])
-    expect(toasts().some((t) => /^Równolegle z .+$/.test(t))).toBe(true)
+    // D698: one toast – „Zaplanowano „…” równolegle z „…””, with „Cofnij”.
+    expect(toasts()).toHaveLength(1)
+    expect(toasts()[0]).toMatch(/^Zaplanowano „zadanie t1” równolegle z „.+”$/)
+    expect(useUi.getState().toasts[0]!.action?.label).toBe('Cofnij')
     // The form is closed with the write.
     await until(() => q('case-plan-form', row) == null)
   })
@@ -973,7 +977,9 @@ describe('D694 – mini-„Dziś”: klik w blok, „Równolegle z „…””'
     await until(() => s.sent.length > 0)
     const written = laid(file, s.sent[0], TODAY).find((b) => b.task === 't1')!
     expect([written.startMin, written.alongside ?? null]).toEqual([lm('11:30'), null])
-    expect(toasts()).toContain('Najwyżej 2 bloki naraz – zmienisz w Ustawieniach')
+    expect(toasts()).toHaveLength(1)
+    expect(toasts()[0]).toMatch(/^Zaplanowano „zadanie t1” po „.+” – Najwyżej 2 bloki naraz$/)
+    expect(useUi.getState().toasts[0]!.action?.label).toBe('Cofnij')
   })
 
   it('sprawa już w grupie bloku, w polu inna długość: ten sam blok dostaje nową długość – kafelek rysowany raz (przerywany), cień z nową długością, „Równolegle z …”', async () => {
@@ -993,7 +999,22 @@ describe('D694 – mini-„Dziś”: klik w blok, „Równolegle z „…””'
     await until(() => s.sent.length > 0)
     const after = laid(file, s.sent[0], TODAY).filter((b) => b.task === 't1')
     expect(after.map((b) => [b.id, b.durationMin, b.alongside])).toEqual([['old', 30, 'b']])
-    expect(toasts().some((t) => /^Równolegle z /.test(t))).toBe(true)
+    expect(toasts()).toHaveLength(1)
+    expect(toasts()[0]).toMatch(/^Zaplanowano „zadanie t1” równolegle z „.+”$/)
+  })
+
+  it('sprawa już w grupie bloku z tą samą długością: „Już razem – bez zmian” (jeden dymek), nic nie zapisane, formularz się zamyka', async () => {
+    const old = { ...own('old', '10:30', 30), task: 't1', alongside: 'b' } as unknown as ReturnType<typeof own>
+    const planned = { ...task('t1', 30), day: TODAY, block: 'old', state: 'planned' }
+    const s = stub([planned], week({ [TODAY]: fileOf(TODAY, [own('a', '08:00', 120), own('b', '10:30', 90), old]) }))
+    await render(createElement(CasesPage))
+    const row = await openRow('t1')
+    await chooseBeside(row, 'b')
+    await until(() => q('plan-axis-text', row)?.textContent?.includes('Już razem – bez zmian') === true)
+    await act(async () => q('case-plan-save', row)!.click())
+    await until(() => q('case-plan-form', row) == null)
+    expect(toasts()).toEqual(['Już razem – bez zmian'])
+    expect(s.sent).toEqual([])
   })
 
   it('blok miniony: „Równolegle z „…”” wyłączone z powodem (nic nie wybiera), „Godzina tutaj” zostaje', async () => {
@@ -1086,22 +1107,25 @@ describe('D694 – mini-„Dziś”: klik w blok, „Równolegle z „…””'
       ['ra', lm('10:30'), 'b'],
       ['rb', lm('12:00'), null]
     ])
-    expect(toasts().some((t) => /^Równolegle z .+ · Najwyżej 2 bloki naraz – zmienisz w Ustawieniach$/.test(t))).toBe(true)
+    // D698: the count line says where they stand; no toast of its own.
+    expect(useGroupLine.getState().lines.cases?.text).toMatch(/^Zaplanowano 2 sprawy: 1 równolegle z „.+”, 1 po „.+” – Najwyżej 2 bloki naraz$/)
+    expect(toasts()).toEqual([])
   })
 })
 
 describe('D694 – słowa „obok” (czyste)', () => {
-  it('dymek po zapisie: join „Równolegle z …”, full – nota grupy, same „Już razem – bez zmian”; bez „obok” – nic', () => {
-    expect(besideToast({ kind: 'join', root: 'b' }, 'Spotkanie', 3)).toBe('Równolegle z Spotkanie')
-    expect(besideToast({ kind: 'full', root: 'b' }, 'Spotkanie', 3)).toBe('Najwyżej 3 bloki naraz – zmienisz w Ustawieniach')
-    expect(besideToast({ kind: 'same' }, null, 3)).toBe('Już razem – bez zmian')
-    expect(besideToast(undefined, null, 3)).toBeNull()
+  it('dymek jednej sprawy (D698): join „Zaplanowano „X” równolegle z „Y””, full – „… po „Y” – Najwyżej N bloki naraz” (odmiana jak w nocie)', () => {
+    expect(besideSingleText('Raport', 'join', 'Spotkanie', 3)).toBe('Zaplanowano „Raport” równolegle z „Spotkanie”')
+    expect(besideSingleText('Raport', 'full', 'Spotkanie', 3)).toBe('Zaplanowano „Raport” po „Spotkanie” – Najwyżej 3 bloki naraz')
+    expect(besideSingleText('Raport', 'full', 'Spotkanie', 5)).toBe('Zaplanowano „Raport” po „Spotkanie” – Najwyżej 5 bloków naraz')
+    expect(besideSingleText('Raport', 'full', 'Spotkanie', 1)).toBe('Zaplanowano „Raport” po „Spotkanie” – Najwyżej 1 blok naraz')
   })
 
-  it('grupa: do limitu obok i reszta po grupie – oba zdania; same z `skipped` „bez zmiany”; nie pytana „obok” – nic', () => {
-    expect(besideGroupToast({ beside: { root: 'b', join: ['a'], full: ['c'] }, skipped: [] }, true, 'Spotkanie', 2)).toBe('Równolegle z Spotkanie · Najwyżej 2 bloki naraz – zmienisz w Ustawieniach')
-    expect(besideGroupToast({ skipped: [{ reason: 'bez zmiany' }] }, true, null, 2)).toBe('Już razem – bez zmian')
-    expect(besideGroupToast({ beside: { root: 'b', join: ['a'], full: [] }, skipped: [] }, false, 'Spotkanie', 2)).toBeNull()
+  it('grupa (D698): do limitu obok i reszta po grupie – jedno zdanie po liczbie; tylko jedno z dwojga – krócej; nic – pusto', () => {
+    expect(besideGroupSuffix({ join: ['a', 'b'], full: ['c'] }, 'Y', 2)).toBe(': 2 równolegle z „Y”, 1 po „Y” – Najwyżej 2 bloki naraz')
+    expect(besideGroupSuffix({ join: ['a'], full: [] }, 'Y', 2)).toBe(' równolegle z „Y”')
+    expect(besideGroupSuffix({ join: [], full: ['a', 'b'] }, 'Y', 3)).toBe(' po „Y” – Najwyżej 3 bloki naraz')
+    expect(besideGroupSuffix(undefined, 'Y', 2)).toBe('')
   })
 })
 

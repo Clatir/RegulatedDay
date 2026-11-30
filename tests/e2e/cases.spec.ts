@@ -258,6 +258,10 @@ test('Sprawy: „Zaplanuj…” – mini-„Dziś” (D694): klik w blok → „
       expect(blocksOf(dataDir, tomorrow).map((b) => b.id)).toEqual(['x', 'y', 'z'])
       // „Postaw na osi”: the sprawa is in the group of y (`alongside`), y stays, z is not pushed.
       await row.getByTestId('case-plan-save').click()
+      // D698: one toast with „Cofnij” – where it stands.
+      const toast = page.getByRole('status').filter({ hasText: 'Zaplanowano „Raport” równolegle z „' })
+      await expect(toast).toHaveCount(1)
+      await expect(toast.getByTestId('toast-action')).toHaveText('Cofnij')
       const saved = () =>
         blocksOf(dataDir, tomorrow)
           .map((b) => [b.task ?? b.id, b.startMin, b.durationMin, b.alongside ?? null])
