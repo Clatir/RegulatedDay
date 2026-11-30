@@ -444,10 +444,17 @@ export interface CasePushed {
  * One read for `planCase` and for a group (`planCases`); `goneOf` – the blocks gone in the logs read (`scheduledOf`, D624). `lenient` (D624,
  * „Rozłóż w luki”): a sprawa's day that cannot be read now is left out of `days` (the sprawa reads as planned there), the read goes on.
  */
-export async function readPlanDays(rs: readonly RequestRecord[], date: string, seen?: (date: string) => RawRecord | null | undefined, lenient = false): Promise<{ days: Record<string, RawRecord | null>; begunOf: (date: string, block: string) => boolean | undefined; goneOf: GoneOf } | null> {
+export async function readPlanDays(
+  rs: readonly RequestRecord[],
+  date: string,
+  seen?: (date: string) => RawRecord | null | undefined,
+  lenient = false
+): Promise<{ days: Record<string, RawRecord | null>; begunOf: (date: string, block: string) => boolean | undefined; startedOf: (date: string, block: string) => number | undefined; goneOf: GoneOf } | null> {
   const read = await window.rd.caseDays([...new Set([date, ...rs.flatMap((r) => (r.day && r.day !== date ? [r.day] : []))])])
   const days: Record<string, RawRecord | null> = { ...read.files }
   const begunIn: Record<string, string[]> = { ...read.begun }
+  // T3146: when each begun block began (a main process before it – none).
+  const startedIn: Record<string, Record<string, number>> = { ...(read.started ?? {}) }
   const goneIn: Record<string, string[]> = { ...read.gone }
   // `lenient`: the days that cannot be read now, asked once for all the sprawy.
   const unread = new Set<string>()
@@ -469,11 +476,13 @@ export async function readPlanDays(rs: readonly RequestRecord[], date: string, s
       days[more] = next.files[more] ?? null
       const begunHere = next.begun[more]
       if (begunHere) begunIn[more] = begunHere
+      const startedHere = next.started?.[more]
+      if (startedHere) startedIn[more] = startedHere
       const goneHere = next.gone[more]
       if (goneHere) goneIn[more] = goneHere
     }
   }
-  return { days, begunOf: (d, b) => (begunIn[d] ? begunIn[d].includes(b) : undefined), goneOf: (d) => (goneIn[d] ? new Set(goneIn[d]) : undefined) }
+  return { days, begunOf: (d, b) => (begunIn[d] ? begunIn[d].includes(b) : undefined), startedOf: (d, b) => startedIn[d]?.[b], goneOf: (d) => (goneIn[d] ? new Set(goneIn[d]) : undefined) }
 }
 
 /**
@@ -501,9 +510,11 @@ export async function planCase(id: string, date: string, startMin: number, o: { 
     if (!r0) return 'Tej sprawy już nie ma.'
     const read = await readPlanDays([r0], date, o.seen)
     if (!read) return DAY_UNREADABLE
-    const { days, begunOf } = read
-    // Now – in the turn of the write (a turn waiting over 04:00 counts with the day it runs in).
-    const p = casePlan({ record: before, date, startMin, ...(o.durationMin != null ? { durationMin: o.durationMin } : {}), files: days, rules: settingsOn(useData.getState().rd.settings, date).categories, at: Date.now(), begun: begunOf })
+    const { days, begunOf, startedOf } = read
+    // Now – in the turn of the write (a turn waiting over 04:00 counts with the day it runs in). T3145: the day of the axis's whole plan
+    // (its snapshot's blocks – `push.planOf`) for the start a begun block „po:” the old block keeps.
+    const planOf = (d: string, file: DayFile) => (d === date && o.push ? o.push.planOf(file) : undefined)
+    const p = casePlan({ record: before, date, startMin, ...(o.durationMin != null ? { durationMin: o.durationMin } : {}), files: days, rules: settingsOn(useData.getState().rd.settings, date).categories, at: Date.now(), begun: begunOf, started: startedOf, planOf })
     if (!p) return 'Tej sprawy już nie ma.'
     // Its old block today or later, its log not known: whether it began is not known – no write (T774).
     if ('refused' in p) return DAY_UNREADABLE
@@ -538,9 +549,16 @@ export interface MorningResult extends CaseResult {
  * its own block – from `startMin` (the plan's `freeStart` for `morningMinutes`), one after another; one edit of today's
  * file and the records. „Not planned” is the rule of the offer (`scheduledOf` with the days' files and logs – T761); a
  * sprawa planned or done meanwhile is left out and named in `skipped`, `made: 0` – nothing written (a second click adds
- * nothing; the window keeps its choice and says why).
+ * nothing; the window keeps its choice and says why). `planOf` – the whole plan of a day (its snapshot with a file; „Dziś” gives its
+ * own): the start a begun block „po:” an old block taken out keeps is counted on it (T3145, T3149); without it – on the file's blocks.
  */
-export async function planMorning(date: string, seen: RawRecord | null, chosen: { requests: readonly string[]; tasks: readonly string[] }, startMin: number): Promise<MorningResult> {
+export async function planMorning(
+  date: string,
+  seen: RawRecord | null,
+  chosen: { requests: readonly string[]; tasks: readonly string[] },
+  startMin: number,
+  planOf?: (date: string, file: DayFile) => readonly PlanBlock[] | undefined
+): Promise<MorningResult> {
   let made = 0
   let skipped: string[] = []
   const r = await change(async (put) => {
@@ -560,7 +578,10 @@ export async function planMorning(date: string, seen: RawRecord | null, chosen: 
     const read = await window.rd.caseDays(dates)
     const day = date in read.files ? (read.files[date] ?? null) : seen
     const { goneOf } = readersOf(read)
-    const out = morningPlan({ date, dayFile: day, requests, tasks, startMin, rules: settingsOn(useData.getState().rd.settings, date).categories, at: Date.now(), files: read.files, goneOf })
+    // T3140: what began by the days' logs (and when, T3146) – a begun block „po:” an old block taken out stays.
+    const begun = (d: string, b: string) => (read.begun[d] ? read.begun[d].includes(b) : undefined)
+    const started = (d: string, b: string) => read.started?.[d]?.[b]
+    const out = morningPlan({ date, dayFile: day, requests, tasks, startMin, rules: settingsOn(useData.getState().rd.settings, date).categories, at: Date.now(), files: read.files, goneOf, begun, started, ...(planOf ? { planOf } : {}) })
     skipped.push(...out.skipped)
     made = out.blocks.length
     if (!made) return null

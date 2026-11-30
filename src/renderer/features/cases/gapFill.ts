@@ -8,6 +8,7 @@
  */
 import { paths } from '@shared/data/paths'
 import { caseBlock, caseCompare, type CaseItem } from '@shared/engine/cases'
+import { dayPlan } from '@shared/engine/createDay'
 import { fillDayGaps } from '@shared/engine/gapFill'
 import { plural } from '@shared/format'
 import { energyChangeText, groupCount, skippedText } from '@shared/groupText'
@@ -73,7 +74,8 @@ export const gapFit =
       records.map((r) => ({ id: r.id, block: (startMin: number) => caseBlock(r, startMin, rules) })),
       { changes: useData.getState().rd.settings, file: day.dayFile }
     )
-    return { blocks: new Map(fill.placed.map((p) => [p.id, p.block])), notFit: fill.skipped }
+    // T3145: the plan of this very day (its snapshot) for the start a begun block „po:” an old block taken out keeps.
+    return { blocks: new Map(fill.placed.map((p) => [p.id, p.block])), notFit: fill.skipped, planOf: (f) => dayPlan(day.ctx.snapshot, f) }
   }
 
 /**

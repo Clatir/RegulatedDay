@@ -23,7 +23,7 @@ import { useBusy } from '../../lib/busy'
 import { commitActiveField } from '../../lib/commit'
 import { isSaved, saveRecord, useData } from '../../store/data'
 import { saveCalendars } from '../settings/calendarEdits'
-import { ColorSwatches, CostNumbers, createCategory, FLAGS, NEW_CATEGORY_COSTS, PLACE_OPTIONS, VARIANT_PLACE_OPTIONS, VARIANT_PLACE_SAME } from '../settings/categoryFields'
+import { ColorSwatches, CostNumbers, createCategory, DefaultLengthField, FLAGS, NEW_CATEGORY_COSTS, PLACE_OPTIONS, VARIANT_PLACE_OPTIONS, VARIANT_PLACE_SAME } from '../settings/categoryFields'
 import { saveSettingsFrom } from '../settings/settingsStore'
 import { saveVariants } from '../settings/categoryTreeEdits'
 import { RoutineSteps } from '../routines/RoutineSteps'
@@ -148,6 +148,10 @@ export function VariantFields({ form, set, onEnter, withPlace }: { form: Variant
           <Choice value={form.place} options={[...VARIANT_PLACE_OPTIONS]} onChange={(place) => set({ place })} className="w-[240px]" aria-label="Miejsce wariantu" data-testid="new-variant-place" />
         </Field>
       )}
+      {/* D662 (T3132): empty – its subcategory's. */}
+      <Field label="Długość" labelWidth={70} hint="Długość domyślna nowego bloku z tym wariantem (puste – jak podkategoria)">
+        <DefaultLengthField value={form.defaultMin} onCommit={(defaultMin) => set({ defaultMin })} label="Długość domyślna wariantu" testId="new-variant-default-length" />
+      </Field>
     </>
   )
 }
@@ -158,7 +162,7 @@ export function VariantFields({ form, set, onEnter, withPlace }: { form: Variant
  */
 export function NewVariantDialog({ categoryId, costs, onCreated, has, onClose }: { categoryId: string; costs: Costs; onCreated: (variantId: string) => void; has: (variantId: string) => boolean; onClose: () => void }) {
   const today = useData((s) => s.view?.today ?? '')
-  const [form, set, ref] = useForm<VariantForm>({ name: '', same: true, costs, place: VARIANT_PLACE_SAME })
+  const [form, set, ref] = useForm<VariantForm>({ name: '', same: true, costs, place: VARIANT_PLACE_SAME, defaultMin: null })
   const [busy, run] = useBusy()
   const handOn = useHandOn(onCreated, has)
   const save = () =>
@@ -169,7 +173,7 @@ export function NewVariantDialog({ categoryId, costs, onCreated, has, onClose }:
       if (!name || !today) return
       const id = newId(10)
       // „Od dziś”; the list is whole in a change – made in the turn of the save from the variants in force then, the new one after them.
-      if (!(await saveVariants(categoryId, (now) => addVariant(now, { id, name, ...(d.same ? {} : { costs: d.costs }) }), { from: today, at: Date.now() }))) return
+      if (!(await saveVariants(categoryId, (now) => addVariant(now, { id, name, ...(d.same ? {} : { costs: d.costs }), ...(d.defaultMin != null ? { defaultMin: d.defaultMin } : {}) }), { from: today, at: Date.now() }))) return
       await handOn(id)
     })
   return (
@@ -214,6 +218,10 @@ export function CategoryFields({ form, set, groups, onEnter }: { form: CategoryF
       <Field label="Miejsce" labelWidth={90}>
         <Choice value={form.place} options={[...PLACE_OPTIONS]} onChange={(place) => set({ place })} className="w-[240px]" aria-label="Miejsce" data-testid="new-category-place" />
       </Field>
+      {/* D662 (T3132): the length of its new blocks (empty – none: 60 min). */}
+      <Field label="Długość" labelWidth={90} hint="Długość domyślna nowego bloku tej podkategorii (puste – brak)">
+        <DefaultLengthField value={form.defaultMin} onCommit={(defaultMin) => set({ defaultMin })} label="Długość domyślna podkategorii" testId="new-category-default-length" />
+      </Field>
       <Field label="Kolor" labelWidth={90}>
         <div className="flex flex-wrap items-center gap-2">
           <ColorSwatches value={form.color} onPick={(color) => set({ color })} />
@@ -242,7 +250,7 @@ export function NewCategoryDialog({ defaultGroup, onCreated, has, onClose }: { d
   const today = useData((s) => s.view?.today ?? '')
   const rd = useData((s) => s.rd)
   const groups = rd.categoryGroups.filter((g) => !g.archived)
-  const [form, set, ref] = useForm<CategoryForm>({ name: '', group: groups.some((g) => g.id === defaultGroup) ? defaultGroup : OTHER_GROUP, cls: 'work', place: 'computer', color: null, calendar: DEFAULT_CALENDAR_ID, costs: NEW_CATEGORY_COSTS, flags: {} })
+  const [form, set, ref] = useForm<CategoryForm>({ name: '', group: groups.some((g) => g.id === defaultGroup) ? defaultGroup : OTHER_GROUP, cls: 'work', place: 'computer', color: null, calendar: DEFAULT_CALENDAR_ID, costs: NEW_CATEGORY_COSTS, flags: {}, defaultMin: null })
   const [busy, run] = useBusy()
   const handOn = useHandOn(onCreated, has)
   const save = () =>
@@ -252,7 +260,7 @@ export function NewCategoryDialog({ defaultGroup, onCreated, has, onClose }: { d
       const name = d.name.trim()
       if (!name || !today) return
       const id = newId(10)
-      const rules = { cls: d.cls, kind: 'other', place: d.place, costs: d.costs, ...Object.fromEntries(FLAGS.map(([k]) => [k, d.flags[k] === true])) }
+      const rules = { cls: d.cls, kind: 'other', place: d.place, costs: d.costs, ...(d.defaultMin != null ? { defaultMin: d.defaultMin } : {}), ...Object.fromEntries(FLAGS.map(([k]) => [k, d.flags[k] === true])) }
       // As „Kategorie” makes one (its rules first, then its name and category), from today on.
       if (!(await createCategory((patch) => saveSettingsFrom(patch, { from: today, at: Date.now() }), id, rules, { name, color: d.color, group: d.group }))) return
       if (d.calendar !== DEFAULT_CALENDAR_ID && calendarOfCategory(useData.getState().rd, id) !== d.calendar) await saveCalendars((raw) => setCategoryCalendarRaw(raw, id, d.calendar))

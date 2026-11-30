@@ -103,6 +103,107 @@ describe('„Skopiuj ten dzień do…” = okno dni szablonu (F6)', () => {
     expect((q('copy-apply') as HTMLButtonElement).disabled).toBe(true)
   })
 
+  const leave = (input: HTMLInputElement) => act(async () => void input.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
+
+  it('nowe formy dat (D660): „2111” przy pisaniu to jeszcze nie data, po opuszczeniu pola – 21.11; „jutro” = 22.11 od razu', async () => {
+    await mount(createElement(CopyDayDialog, { model, today: '2026-11-21', onClose: () => undefined }))
+    const from = q('copy-dialog-from') as HTMLInputElement
+    const to = q('copy-dialog-to') as HTMLInputElement
+    await type(from, '2111')
+    expect(from.value).toBe('2111')
+    await type(to, '2711')
+    expect(to.value).toBe('2711')
+    // As before D660: digits typed so far are marked and choose nothing.
+    expect(from.getAttribute('aria-invalid')).toBe('true')
+    // Nothing is chosen yet (no „Wybrane”), but the button already counts what the digits name (D660): the first press is not lost.
+    expect(q('copy-dialog-count')!.textContent).not.toContain('Wybrane')
+    expect(q('copy-apply')!.textContent).toBe('Skopiuj (6)')
+    await leave(to)
+    // The field shows the date they name; 21–25 and 27.11 (26.11 is the day copied from): six targets.
+    expect(from.value).toBe('21.11.2026')
+    expect(to.value).toBe('27.11.2026')
+    expect(from.getAttribute('aria-invalid')).toBe('false')
+    expect(q('copy-apply')!.textContent).toBe('Skopiuj (6)')
+    await type(from, 'jutro')
+    expect(from.value).toBe('jutro')
+    // 22–25 and 27.11: five.
+    expect(q('copy-apply')!.textContent).toBe('Skopiuj (5)')
+  })
+
+  it('cyfry krótsze niż osiem przy pisaniu: pole złe i nic nie zaznaczone – tak samo dla każdego prefiksu; po opuszczeniu albo Enter – data (D660)', async () => {
+    await mount(createElement(CopyDayDialog, { model, today: '2026-11-21', onClose: () => undefined }))
+    const from = q('copy-dialog-from') as HTMLInputElement
+    const to = q('copy-dialog-to') as HTMLInputElement
+    await type(from, '25112026')
+    await type(to, '27112026')
+    expect(q('copy-apply')!.textContent).toBe('Skopiuj (2)')
+    // „3”, „301”, „3011”, „301120” on the way to „30112026”: the same every time, nothing blinks and no old selection stays behind the field.
+    for (const part of ['3', '301', '3011', '301120']) {
+      await type(to, part)
+      expect(to.value).toBe(part)
+      expect(to.getAttribute('aria-invalid')).toBe('true')
+      expect(q('copy-dialog-count')!.textContent).not.toContain('Wybrane')
+    }
+    await type(to, '3011')
+    await leave(to)
+    // Left with „3011” = 30.11: 25–30.11 without the 26th – five targets.
+    expect(to.value).toBe('30.11.2026')
+    expect(q('copy-apply')!.textContent).toBe('Skopiuj (5)')
+    // Enter settles too.
+    await type(to, '2811')
+    expect(q('copy-dialog-count')!.textContent).not.toContain('Wybrane')
+    await act(async () => void to.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(to.value).toBe('28.11.2026')
+    expect(q('copy-apply')!.textContent).toBe('Skopiuj (3)')
+    await type(to, '30112026')
+    expect(to.value).toBe('30.11.2026')
+    expect(q('copy-apply')!.textContent).toBe('Skopiuj (5)')
+  })
+
+  it('opuszczenie pola przez naciśnięcie dnia siatki nie przesuwa miesiąca: klik dnia z innego miesiąca nie ginie (D660)', async () => {
+    await mount(createElement(CopyDayDialog, { model, today: '2026-11-21', onClose: () => undefined }))
+    const from = q('copy-dialog-from') as HTMLInputElement
+    await type(from, '1512')
+    const cell = q('day-2026-11-20')!
+    await act(async () => void cell.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })))
+    // The press takes the focus from the field: the digits become 15.12.2026 – the month under the pointer stays November.
+    await leave(from)
+    expect(from.value).toBe('15.12.2026')
+    const same = q('day-2026-11-20')
+    expect(same).not.toBeNull()
+    await act(async () => void same!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0 })))
+    expect(from.value).toBe('20.11.2026')
+    expect(q('copy-apply')!.textContent).toBe('Skopiuj (1)')
+  })
+
+  it('przycisk „Skopiuj” przy czekających cyfrach: włączony, liczy według rozliczenia, pierwszy klik kopiuje i rozlicza pola (D660)', async () => {
+    await mount(createElement(CopyDayDialog, { model, today: '2026-11-21', onClose: () => undefined }))
+    const from = q('copy-dialog-from') as HTMLInputElement
+    const to = q('copy-dialog-to') as HTMLInputElement
+    await type(from, '2511')
+    await type(to, '2711')
+    const apply = q('copy-apply') as HTMLButtonElement
+    expect(apply.disabled).toBe(false)
+    // 25 and 27.11 (26.11 is the day copied from).
+    expect(apply.textContent).toBe('Skopiuj (2)')
+    await click(apply)
+    expect(copied.calls).toEqual([['2026-11-25', '2026-11-27']])
+    expect(from.value).toBe('25.11.2026')
+    expect(to.value).toBe('27.11.2026')
+  })
+
+  it('cyfry, które nie dają daty, wyłączają przycisk', async () => {
+    await mount(createElement(CopyDayDialog, { model, today: '2026-11-21', onClose: () => undefined }))
+    await type(q('copy-dialog-from')!, '2511')
+    await type(q('copy-dialog-to')!, '3102')
+    expect((q('copy-apply') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('pole przyjmuje „poniedziałek” (maxLength 12)', async () => {
+    await mount(createElement(CopyDayDialog, { model, today: '2026-11-21', onClose: () => undefined }))
+    expect((q('copy-dialog-from') as HTMLInputElement).maxLength).toBe(12)
+  })
+
   it('zakres wpisany w polach to cele kopii: „Skopiuj” wysyła dni bez dnia kopiowanego', async () => {
     await mount(createElement(CopyDayDialog, { model, today: '2026-11-21', onClose: () => undefined }))
     await type(q('copy-dialog-from')!, '25-11-2026')

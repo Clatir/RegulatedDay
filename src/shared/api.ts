@@ -87,6 +87,8 @@ export const CH = {
   undoClose: 'rd:undoClose',
   groupLog: 'rd:groupLog',
   undoGroupLog: 'rd:undoGroupLog',
+  confirmPast: 'rd:confirmPast',
+  undoConfirmPast: 'rd:undoConfirmPast',
   applyTemplateDays: 'rd:applyTemplateDays',
   judgeTemplateUndo: 'rd:judgeTemplateUndo',
   undoTemplateDays: 'rd:undoTemplateDays',
@@ -152,6 +154,8 @@ export interface CaseDays {
   gone: Record<string, string[]>
   /** The blocks begun by the log (of a day whose log is known – read in full or `away`; T769: an old block not begun may go). */
   begun: Record<string, string[]>
+  /** The logical minute each begun block began at (by day, by block; T3146). Absent – a main process before it (the plan's start then). */
+  started?: Record<string, Record<string, number>>
   /**
    * The days whose file is broken (it will never be read as it is – restored from the history at most), apart from those
    * that cannot be read now (left out of `files` too, but read again in a moment). Absent – none, or a main process before it.
@@ -642,6 +646,13 @@ export interface GroupLogResult extends TimerResult {
   skipped: GroupSkip[]
 }
 
+/** D655 „Potwierdź minione wg planu”: `written` – the ids of its facts (for „Cofnij”), `taken` – the blocks written, `skipped` – not offered any more. */
+export interface ConfirmPastResult extends TimerResult {
+  written: string[]
+  taken: string[]
+  skipped: string[]
+}
+
 /**
  * „Cofnij” of a group's „Odwołaj” / „Zaparkuj” (D529): `restored` – the blocks whose events it undid now, `kept` – the blocks begun since,
  * left as they are (D313).
@@ -1041,6 +1052,10 @@ export interface RdApi {
   groupLog(day: string, kind: 'cancel' | 'park', ids: string[]): Promise<GroupLogResult>
   /** „Cofnij” of `groupLog` (D529): its events (`ids` from `groupLog`) undone – a block begun since stays. */
   undoGroupLog(day: string, ids: string[]): Promise<GroupLogUndone>
+  /** D655 „Potwierdź minione wg planu”: today's blocks assumed before now (`ids`) taken as done by their plan – `written` for „Cofnij”. */
+  confirmPast(day: string, ids: string[]): Promise<ConfirmPastResult>
+  /** „Cofnij” of `confirmPast` (D655): its facts (`ids` from `confirmPast`) undone – a block changed since stays (`kept`). */
+  undoConfirmPast(day: string, ids: string[]): Promise<GroupLogUndone>
   /**
    * „Zastosuj szablon” (D540–D550) in one step of the main process: the facts of the blocks gone by added as done (`asks`, judged on the day
    * as the bar shows it with the entry laid over it) and the edit of the days' files – a day whose entry does not go in keeps no facts.

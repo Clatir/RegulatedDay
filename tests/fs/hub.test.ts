@@ -242,6 +242,10 @@ describe('folder danych okna głównego (DataHub)', () => {
     expect(await hub.open(dirA)).toBe(true)
     try {
       await vi.waitFor(() => expect(o.changes).toBeGreaterThan(0))
+      // The folder's check from the opening still going ends first, then the folder's checks are only counted, never run: one ending
+      // after the count settled told the window later of its own changes (+1 in CI under load, T3172 – as T2995).
+      await hub.service!.tick()
+      vi.spyOn(hub.service!, 'tick').mockResolvedValue(undefined)
       // Settled: a check with nothing new tells the window nothing (each check waited for – no fixed delays).
       for (let before = -1; before !== o.changes; ) {
         before = o.changes

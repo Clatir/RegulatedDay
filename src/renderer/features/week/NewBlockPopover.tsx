@@ -12,7 +12,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { namedOf } from '@shared/blockName'
 import { proposeExchange, type ExchangeProposal } from '@shared/engine/exchange'
-import { newUserBlock } from '@shared/engine/planEdit'
+import { chosenLength, newBlockMin, newUserBlock } from '@shared/engine/planEdit'
 import { logicalClock } from '@shared/format'
 import { endOf } from '@shared/blockEnd'
 import { BLOCK_NAME_MAX, type PlanBlock } from '@shared/model/plan'
@@ -53,11 +53,21 @@ function TodayModel({ date, onModel }: { date: string; onModel: (model: DayModel
   return null
 }
 
+/**
+ * D662 (T3099): the subcategory the window of a new block starts with (the one remembered, `startCategory`) and the length it gives – its default (60 min
+ * without one); Ctrl+N looks for a free place of that length (`freeHourStart`, przegląd 1).
+ */
+export function newBlockStart(names: Pick<Names, 'rd' | 'settings'>): { categoryId: string; length: number } {
+  const categoryId = startCategory(lastNewBlockCategory(), categoryOptions(names).map((o) => o.value))
+  return { categoryId, length: newBlockMin(names.settings.categories, categoryId) }
+}
+
 export function NewBlockPopover({
   dates,
   startMin,
   durationMin,
   dragged,
+  ranged = dragged,
   today,
   namesOf,
   place,
@@ -71,6 +81,8 @@ export function NewBlockPopover({
   durationMin: number
   /** Dragged out over the grid (a range) – saved by a click outside even untouched; a bare click on the grid is not (D461). */
   dragged?: boolean
+  /** The length is yours – dragged up or down (D662, T3098; a drag across days only is not – `rangedPick`); left out – as `dragged`. */
+  ranged?: boolean
   today: string
   namesOf: (date: string) => Names
   place: { left: number; top: number }
@@ -85,15 +97,11 @@ export function NewBlockPopover({
   // What the fields hold (committed on leaving a field or Enter): also in a ref, because a click outside saves with what it finds
   // there at once (D461) – a render later it would be the value from before the click blurred the field. The name (D431) empty – the
   // block is named as before.
-  const [vals, setVals] = useState(() => ({
-    name: '',
-    categoryId: startCategory(
-      lastNewBlockCategory(),
-      categoryOptions(names).map((o) => o.value)
-    ),
-    start: startMin,
-    length: durationMin
-  }))
+  const [vals, setVals] = useState(() => {
+    const first = newBlockStart(names)
+    // D662 (T3099): no range dragged – the default length of the subcategory it starts with.
+    return { name: '', categoryId: first.categoryId, start: startMin, length: ranged ? durationMin : first.length }
+  })
   const held = useRef(vals)
   // A field committed: a block to be kept even when the window was only clicked open.
   const touched = useRef(false)
@@ -103,6 +111,13 @@ export function NewBlockPopover({
     setVals(held.current)
   }
   const { name, categoryId, start, length } = vals
+  // D662 (T3098): another subcategory – its default length while the length is the one the subcategory before gave (never a range dragged).
+  const lengthOf = (next: string): { length?: number } => {
+    if (ranged) return {}
+    const v = held.current
+    const len = chosenLength({ categoryId: v.categoryId, variantId: null, durationMin: v.length }, { categoryId: next, variantId: null }, names.settings.categories)
+    return len != null ? { length: len } : {}
+  }
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
@@ -251,7 +266,7 @@ export function NewBlockPopover({
         />
       </Field>
       <Field label="Podkategoria" labelWidth={70}>
-        <Choice value={categoryId} groups={groupedCategoryOptions(names, categoryId)} onChange={(categoryId) => change({ categoryId })} aria-label="Podkategoria" data-testid="week-new-category" />
+        <Choice value={categoryId} groups={groupedCategoryOptions(names, categoryId)} onChange={(categoryId) => change({ categoryId, ...lengthOf(categoryId) })} aria-label="Podkategoria" data-testid="week-new-category" />
       </Field>
       <Field label="Początek" labelWidth={70}>
         <TimeField value={start} onCommit={(start) => change({ start })} aria-label="Godzina początku" errorPlacement="below" data-testid="week-new-start" />

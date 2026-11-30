@@ -298,6 +298,8 @@ export interface VariantEntry {
   name: string
   place?: Place | null
   costs?: Costs | null
+  /** D662: the variant's default length; null – „jak podkategoria” (given up). */
+  defaultMin?: number | null
   archived?: boolean
 }
 
@@ -313,6 +315,7 @@ function entryOf(v: Variant | VariantEntry): VariantEntry {
     name: v.name,
     ...(e.place === null ? { place: null } : e.place ? { place: e.place } : {}),
     ...(e.costs === null ? { costs: null } : e.costs ? { costs: { ...e.costs } } : {}),
+    ...(e.defaultMin === null ? { defaultMin: null } : e.defaultMin != null ? { defaultMin: e.defaultMin } : {}),
     ...(v.archived ? { archived: true } : {})
   }
 }
@@ -320,19 +323,20 @@ function entryOf(v: Variant | VariantEntry): VariantEntry {
 const sameEntry = (a: VariantEntry, b: VariantEntry): boolean => JSON.stringify(entryOf(a)) === JSON.stringify(entryOf(b))
 
 /** The list with a new variant at its end; null – no name, its id taken, a cost out of `RANGES.cost` (−100…100, D568). */
-export function addVariant(variants: ReadonlyArray<Variant | VariantEntry>, v: { id: string; name: string; place?: Place | null; costs?: Costs | null }): VariantEntry[] | null {
+export function addVariant(variants: ReadonlyArray<Variant | VariantEntry>, v: { id: string; name: string; place?: Place | null; costs?: Costs | null; defaultMin?: number | null }): VariantEntry[] | null {
   const name = cleanName(v.name, VARIANT_NAME_MAX)
   if (!name || !v.id || variants.some((x) => x.id === v.id)) return null
   if (v.costs && !validCosts(v.costs)) return null
   if (v.place && !PLACES.includes(v.place)) return null
-  return [...variants.map(entryOf), { id: v.id, name, ...(v.place ? { place: v.place } : {}), ...(v.costs ? { costs: { ...v.costs } } : {}) }]
+  if (v.defaultMin != null && !(Number.isInteger(v.defaultMin) && v.defaultMin >= RANGES.defaultMin[0] && v.defaultMin <= RANGES.defaultMin[1])) return null
+  return [...variants.map(entryOf), { id: v.id, name, ...(v.place ? { place: v.place } : {}), ...(v.costs ? { costs: { ...v.costs } } : {}), ...(v.defaultMin != null ? { defaultMin: v.defaultMin } : {}) }]
 }
 
 /**
  * The list with a variant changed: its name, its place and its cost (null – „jak podkategoria”: given up when it had one). null – no such
  * variant, an empty name, a value out of its range, or nothing changed.
  */
-export function changeVariant(variants: ReadonlyArray<Variant | VariantEntry>, id: string, patch: { name?: string; place?: Place | null; costs?: Costs | null }): VariantEntry[] | null {
+export function changeVariant(variants: ReadonlyArray<Variant | VariantEntry>, id: string, patch: { name?: string; place?: Place | null; costs?: Costs | null; defaultMin?: number | null }): VariantEntry[] | null {
   const found = variants.find((x) => x.id === id)
   if (!found) return null
   const before = entryOf(found)
@@ -354,6 +358,14 @@ export function changeVariant(variants: ReadonlyArray<Variant | VariantEntry>, i
       if (before.costs) next.costs = null
       else delete next.costs
     } else if (validCosts(patch.costs)) next.costs = { ...patch.costs }
+    else return null
+  }
+  // D662: the default length – null gives it up („jak podkategoria”).
+  if (patch.defaultMin !== undefined) {
+    if (patch.defaultMin === null) {
+      if (before.defaultMin != null) next.defaultMin = null
+      else delete next.defaultMin
+    } else if (Number.isInteger(patch.defaultMin) && patch.defaultMin >= RANGES.defaultMin[0] && patch.defaultMin <= RANGES.defaultMin[1]) next.defaultMin = patch.defaultMin
     else return null
   }
   if (sameEntry(before, next)) return null

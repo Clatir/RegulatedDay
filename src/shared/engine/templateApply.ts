@@ -29,11 +29,12 @@ import { compareEvents, isKnown, type AnyEvent, type DaySnapshot } from '../mode
 import { dayFileFrom, layerKept, PLAN_MAX, PLAN_MIN, sessionIdOf, templateVersionOn, type PlanBlock, type Template, type TemplateVersion } from '../model/plan'
 import { dayAnswer, entryDef, sessionEntries } from '../model/templateSessions'
 import { logicalDayOf, logicalMinuteOf, placeLogical } from '../time/day'
-import { startPlanned } from './blocks'
+import { leftOutRun, startPlanned, type BlockInfo } from './blocks'
 import { dayPlan, sessionBlock, sessionBlockId, templateBlockId, templateDayBlocks } from './createDay'
 import type { DayContext, DayState } from './day'
 import { OPEN, type DayFacts } from './facts'
 import { gridOf, logicalSpan } from './grid'
+import { happenedDrafts, happenedEnd } from './happened'
 import { groupRootOf } from './parallel'
 import { DEFAULT_GENERAL } from '../model/rd'
 import type { TimerDraft } from './timer'
@@ -161,13 +162,18 @@ export function spansOf(blocks: readonly PlanBlock[]): Map<string, { start: numb
 const inBackground = (b: PlanBlock, snapshot: DaySnapshot): boolean => b.background ?? snapshot.settings.categories[b.categoryId]?.startsInBackground ?? false
 
 
-/** The runs of a day's blocks in the foreground, on the axis of the plan (a run in the background never stands in a block's way). */
-export function foregroundRuns(facts: Pick<DayFacts, 'blocks'>, date: string): DayRun[] {
+/**
+ * The runs of a day's blocks in the foreground, on the axis of the plan (a run in the background never stands in a block's way). `blocks` – the
+ * day's blocks as counted (D655: a run „odbył się” of a block „Nie licz do energii” is no fact in front, `leftOutRun` – as the energy's mask has it).
+ */
+export function foregroundRuns(facts: Pick<DayFacts, 'blocks'>, date: string, blocks: ReadonlyArray<Pick<BlockInfo, 'id' | 'noEnergyRuns'>> = []): DayRun[] {
   const g = gridOf(date)
   const out: DayRun[] = []
+  const left = new Map(blocks.filter((b) => b.noEnergyRuns).map((b) => [b.id, b]))
   for (const [block, f] of facts.blocks) {
+    const info = left.get(block)
     for (const r of f.runs) {
-      if (r.bg) continue
+      if (r.bg || (info && leftOutRun(info, r))) continue
       const open = r.to === OPEN
       const s = logicalSpan(g, r.from, open ? r.from : r.to)
       out.push({ block, start: s.startMin, end: open ? Number.POSITIVE_INFINITY : s.endMin })
@@ -544,8 +550,8 @@ export function applyJudged(day: ApplyDay, mode: ApplyMode, judged: ApplyJudged)
   }
 }
 
-/** Why a block asked to be done was not (D547): over a run, begun or taken off, not gone by now, not in the plan. */
-export type DoneSkipWhy = 'ran' | 'begun' | 'notPast' | 'notInPlan'
+/** Why a block asked to be done was not (D547): over a run, begun or taken off, not gone by now, not in the plan, a buffer with no room (D655). */
+export type DoneSkipWhy = 'ran' | 'begun' | 'notPast' | 'notInPlan' | 'noRoom'
 
 /** Why the facts of „Dodaj jako zrealizowane” or their „Cofnij” are refused (the day's log said otherwise). */
 export const DONE_TEXT = {
@@ -582,18 +588,23 @@ export function templateDoneDrafts(
     if (why) skipped.push({ id, why })
     else cands.push({ id, ...s!, bg: info!.bg, anchor: plan.get(id)?.anchor ?? null, group: groupRootOf(plan, id) ?? id })
   }
-  const t = takeGoneBy(cands, foregroundRuns(state.facts, date))
+  const t = takeGoneBy(cands, foregroundRuns(state.facts, date, state.blocks))
   for (const id of t.ran) skipped.push({ id, why: 'ran' })
   const drafts: TimerDraft[] = []
+  const written: string[] = []
   for (const id of t.taken) {
     const info = infos.get(id)!
     const s = spans.get(id)!
-    drafts.push(
-      { k: 'block.start', block: id, at: placeLogical(date, s.start), bg: info.bg, planned: startPlanned(info, ctx.plan), confirmUntil: null, how: 'plan' },
-      { k: 'block.end', block: id, at: placeLogical(date, s.end), done: true, rule: null }
-    )
+    // A buffer of decompression as long as it stands (`happenedEnd`, its latest minute from the plan); one with no room – nothing.
+    const end = happenedEnd(info, s.start, s.end, plan.get(id)?.decompress?.untilMin ?? null)
+    if (end <= s.start) {
+      skipped.push({ id, why: 'noRoom' })
+      continue
+    }
+    drafts.push(...happenedDrafts(info, ctx.plan, placeLogical(date, s.start), placeLogical(date, end)))
+    written.push(id)
   }
-  return { drafts, taken: t.taken, skipped }
+  return { drafts, taken: written, skipped }
 }
 
 type Logged = AnyEvent & { block?: unknown; how?: unknown; done?: unknown; rule?: unknown }

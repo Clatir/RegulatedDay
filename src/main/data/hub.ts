@@ -11,7 +11,7 @@ import { execFile } from 'node:child_process'
 import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { BarCostClick, BarCostResult } from '@shared/widget'
-import type { QuickClock, AddLinkResult, AttachPrepared, AttachResult, AttachmentOpen, CaseDays, CloseResult, GroupLogResult, GroupLogUndone, QuickAddManyResult, QuickAddResult, QuickUndoResult, TemplateApplyResult, TemplateDoneAsk, TemplateUndoAsk, TemplateUndoJudged, TemplateUndoResult, BackupRecord, CalibrationScreen, SeriesResult, ComputerRow, DataView, SearchCorpus, DayData, EditEntry, EditOutcome, EditQuestion, EventIn, FolderProbe, GameScreen, HistoryRecord, HistoryVersion, MovedTo, RawRecord, RemovedList, RequestCounters, RestoreOutcome, TimerIn, TimerResult, UnclosedDay, ZjazdPreview, ZjazdSaveResult, ZjazdSkipReason, ZjazdUndoDay } from '@shared/api'
+import type { QuickClock, AddLinkResult, AttachPrepared, AttachResult, AttachmentOpen, CaseDays, CloseResult, ConfirmPastResult, GroupLogResult, GroupLogUndone, QuickAddManyResult, QuickAddResult, QuickUndoResult, TemplateApplyResult, TemplateDoneAsk, TemplateUndoAsk, TemplateUndoJudged, TemplateUndoResult, BackupRecord, CalibrationScreen, SeriesResult, ComputerRow, DataView, SearchCorpus, DayData, EditEntry, EditOutcome, EditQuestion, EventIn, FolderProbe, GameScreen, HistoryRecord, HistoryVersion, MovedTo, RawRecord, RemovedList, RequestCounters, RestoreOutcome, TimerIn, TimerResult, UnclosedDay, ZjazdPreview, ZjazdSaveResult, ZjazdSkipReason, ZjazdUndoDay } from '@shared/api'
 import type { RitualValue, RitualView } from '@shared/engine/ritual'
 import { blockFactsOf, casePlan, type CasesRitual } from '@shared/engine/cases'
 import { newId } from '@shared/model/ids'
@@ -247,7 +247,7 @@ export class DataHub {
   /** The pasted lists a „Cofnij” can still take back (N11, D606), by the id `quickAddMany` gave. */
   private readonly quickBatches = new Map<string, QuickBatch>()
   /** The facts of the days gone by `caseDays` read, by the signature of their logs (T768). */
-  private readonly caseDayMemo = new Map<string, { key: string; facts: { gone: string[]; begun: string[] } }>()
+  private readonly caseDayMemo = new Map<string, { key: string; facts: ReturnType<typeof blockFactsOf> }>()
   /** How many days `caseDays` folded the facts of (the tests: its memory works). */
   caseDayFolds = 0
   private retry: ReturnType<typeof setTimeout> | null = null
@@ -689,6 +689,7 @@ export class DataHub {
     const list = [...unique.filter((d) => d >= today).sort(), ...unique.filter((d) => d < today).sort().reverse()].slice(0, CASE_DAYS_MAX)
     const gone: Record<string, string[]> = {}
     const begun: Record<string, string[]> = {}
+    const started: Record<string, Record<string, number>> = {}
     for (const d of list) {
       try {
         // Only a log known: read in full, or – the folder away for a moment – as read in full before (`away`, as `dayUsable`,
@@ -699,6 +700,7 @@ export class DataHub {
         const facts = this.caseDayFacts(d, d < today, read)
         gone[d] = facts.gone
         begun[d] = facts.begun
+        started[d] = facts.started
       } catch {
         /* the log unreadable now */
       }
@@ -707,11 +709,11 @@ export class DataHub {
     // one or two days, T773).
     if (this.caseDayMemo.size > CASE_DAY_MEMO_MAX) for (const d of [...this.caseDayMemo.keys()].sort().slice(0, this.caseDayMemo.size - CASE_DAY_MEMO_MAX)) this.caseDayMemo.delete(d)
     const { files, broken } = await this.dayFilesRead(list)
-    return { files, gone, begun, ...(broken.length ? { broken } : {}) }
+    return { files, gone, begun, started, ...(broken.length ? { broken } : {}) }
   }
 
   /** The blocks of a day gone and begun by its log; a day gone by from memory while its log is as it was (T768). */
-  private caseDayFacts(date: string, past: boolean, read: DayRead): { gone: string[]; begun: string[] } {
+  private caseDayFacts(date: string, past: boolean, read: DayRead): ReturnType<typeof blockFactsOf> {
     const key = JSON.stringify([read.lastByComputer, read.events.length, read.copies, read.complete])
     const was = past ? this.caseDayMemo.get(date) : undefined
     if (was?.key === key) return was.facts
@@ -1383,6 +1385,22 @@ export class DataHub {
     this.changed()
     if (r.ok) void this.service?.tick()
     return r.ok ? { ok: true, why: null, confirm: null, written: r.written, taken: r.taken, skipped: r.skipped } : { ok: false, why: r.why, confirm: null, written: [], taken: [], skipped: [] }
+  }
+
+  /** D655 „Potwierdź minione wg planu”: today's blocks assumed before now taken as done by their plan, with the ids of its facts for „Cofnij”. */
+  async confirmPast(day: string, ids: string[]): Promise<ConfirmPastResult> {
+    const r = await this.need().confirmPast(day, ids)
+    this.changed()
+    if (r.ok) void this.service?.tick()
+    return r.ok ? { ok: true, why: null, confirm: null, written: r.written, taken: r.taken, skipped: r.skipped } : { ok: false, why: r.why, confirm: null, written: [], taken: [], skipped: [] }
+  }
+
+  /** „Cofnij” of „Potwierdź minione wg planu” (D655): its facts undone; a block changed since stays (`kept`). */
+  async undoConfirmPast(day: string, ids: string[]): Promise<GroupLogUndone> {
+    const r = await this.need().undoConfirmPast(day, ids)
+    this.changed()
+    if (r.ok) void this.service?.tick()
+    return r.ok ? { ok: true, why: null, confirm: null, restored: r.restored, kept: r.kept } : { ok: false, why: r.why, confirm: null, restored: [], kept: [] }
   }
 
   /** „Cofnij” of a group's „Odwołaj” / „Zaparkuj” (D529): its events undone; a block begun since stays (`kept`). */

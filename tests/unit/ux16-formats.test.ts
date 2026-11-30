@@ -30,7 +30,7 @@ describe('wpisywanie daty w każdym polu (F1)', () => {
   it('ISO nadal przechodzi; bzdura nie', () => {
     expect(value('2026-11-25')).toBe('2026-11-25')
     expect(value('31.02')).toBeNull()
-    expect(value('jutro')).toBeNull()
+    expect(value('jutro?')).toBeNull()
     expect(value('1234567')).toBeNull()
   })
 
@@ -99,7 +99,7 @@ describe('rok spoza zakresu ma własny komunikat (przegląd 2)', () => {
     expect(isBadDmy('3.01', TODAY)).toBe(false)
     expect(isBadDmy('19.11.202', TODAY)).toBe(true)
     expect(isBadDmy('01.01.0500', TODAY)).toBe(true)
-    expect(isBadDmy('jutro', TODAY)).toBe(true)
+    expect(isBadDmy('jutro?', TODAY)).toBe(true)
   })
 })
 

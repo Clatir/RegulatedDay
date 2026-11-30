@@ -153,7 +153,7 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
               ...(f?.startedAt != null ? begunCosts(ctx, state, info, changes) : blockCosts(info, state.settings.categories, info.rules)),
               edit: costEditable(f, model.date < today, f?.startedAt == null && nowIdx != null && to <= nowIdx),
               // D648: „Nie licz do energii” as the energy reads it – a block not begun only.
-              ...(f?.startedAt == null ? { noEnergy: info.noEnergy === true } : {})
+              ...(f?.startedAt == null ? { noEnergy: info.noEnergy === true } : info.noEnergy === true ? { noEnergyKept: true as const } : {})
             }
           }
         : planCosts

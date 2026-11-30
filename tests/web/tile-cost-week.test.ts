@@ -105,7 +105,8 @@ describe('koszt na kafelku „Tygodnia” i „3 dni” (D501)', () => {
 
   it('własny koszt bloku jest tym, co mówi napis; blok bez kosztu w danych (np. dawny widok) – bez napisu', async () => {
     await mount([day(TODAY, [block('a', 600, 660, { cost: cost(5, 0, -1, 0, { own: true }) }), block('n', 720, 780)]), day(DATES[1]!, [])])
-    expect(labelOf(TODAY, 'a')!.textContent).toBe('5·0·−1·0')
+    // D656: an own cost other than its subcategory's – the mark „zmieniony” before the numbers.
+    expect(labelOf(TODAY, 'a')!.textContent).toBe('*5·0·−1·0')
     expect(labelOf(TODAY, 'n')).toBeNull()
   })
 

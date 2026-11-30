@@ -5,8 +5,9 @@
  * (and the bar's „Przesunięto N bloków · Cofnij” when something was pushed). Without a DOM (tests in `tests/web`).
  */
 import { paths } from '@shared/data/paths'
-import { caseBlock, ownTakenBlock } from '@shared/engine/cases'
+import { caseBlock } from '@shared/engine/cases'
 import { dayPlan } from '@shared/engine/createDay'
+import { filePlanOf, runsOf, withoutAnchored } from '@shared/engine/anchorCascade'
 import { computeDay } from '@shared/engine/day'
 import { logicalClock } from '@shared/format'
 import type { PlanBlock } from '@shared/model/plan'
@@ -15,33 +16,34 @@ import { planCase, undoCaseStep, type CaseResult } from '../../store/cases'
 import { editOf } from '../../store/data'
 import type { DayModel } from '../../store/day'
 import { undoToast } from '../../store/ui'
-import { addChange, pushedStarts } from '../today/dayPush'
+import { addChange, planAfter, pushedStarts } from '../today/dayPush'
 import { tellTaken } from '../today/dayActions'
 import { copiedText } from '../plan/blockCopy'
-
-/**
- * The sprawa's own block of before on this day that the drop takes out (`casePlan`: not begun – a task's, or a block of
- * requests with this one only); null – none (a block of several requests only loses it and stays).
- */
-function ownBlockOf(model: DayModel, r: RequestRecord): string | null {
-  const b = r.block ? model.ctx.plan.find((x) => x.id === r.block) : undefined
-  // The rule of the write (`casePlan`): the window counts the push as the edit will leave the day (T764).
-  return b && model.state.facts.blocks.get(b.id)?.startedAt == null && ownTakenBlock(b, r) ? b.id : null
-}
+import { ownBlocksOf } from './gapSlots'
 
 /**
  * What puts a sprawa on the axis: the block it would make (for the preview and the push) and the pushed blocks – counted
- * on the day without the sprawa's own block of before, which the drop takes out (T761): it is neither pushed nor pushes.
+ * on the day without the sprawa's own block of before, which the drop takes out (T761): it is neither pushed nor pushes; the blocks
+ * anchored to it leave with it, as the day's plan drops them once its file has it no more (`withoutAnchored`, T3070) – a begun one stays,
+ * with its own start (T3140).
+ * `after` – the day's plan as the write leaves it (the new block, the pushed ones at their new starts, without the old block, the
+ * buffer it takes and what is anchored to them): the axis under the fields of „Zaplanuj…” draws it (D658, T3060) – one count for the
+ * preview and the write.
  */
 export function planningOf(model: DayModel, today: string, r: RequestRecord, startMin: number, durationMin?: number) {
   const block = caseBlock(r, startMin, model.state.settings.categories, durationMin)
-  const own = ownBlockOf(model, r)
-  const ctx = own ? { ...model.ctx, plan: model.ctx.plan.filter((b) => b.id !== own) } : model.ctx
-  const day = own ? { ctx, state: computeDay(ctx) } : model
+  // The rule of the write (`casePlan`, `ownBlocksOf`): the window counts the push as the edit will leave the day (T764) – a day gone by
+  // keeps the old block (T3079).
+  const own = ownBlocksOf(model, [r], today)
+  // T3140: a begun block anchored to the old one stays with its own start (the rule of the write, `casePlan`).
+  const runs = runsOf(model.state, model.dayFile)
+  const ctx = own.size ? { ...model.ctx, plan: withoutAnchored(model.ctx.plan, own, runs, filePlanOf(model.ctx)) } : model.ctx
+  const day = own.size ? { ctx, state: computeDay(ctx) } : model
   // D367: a day to come pushes the flexible blocks after the new one apart (a day gone is history).
   const change = addChange(day, block, model.date >= today)
   // D582: the buffer of decompression it is laid on – taken in the same edit (`CasePush.taken`).
-  return { block, pushed: pushedStarts(day.ctx.plan, change), taken: change.takes ? [{ id: change.takes.id, caseId: r.id }] : [], change }
+  const taken = change.takes ? [{ id: change.takes.id, caseId: r.id }] : []
+  return { block, pushed: pushedStarts(day.ctx.plan, change), taken, change, after: withoutAnchored(planAfter(day.ctx.plan, change), new Set(taken.map((t) => t.id)), runs, filePlanOf(model.ctx)) }
 }
 
 /** What the toast says after the sprawa was put on the axis. */

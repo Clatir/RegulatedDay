@@ -15,6 +15,8 @@ import { BlockGroupMenu } from './BlockGroupMenu'
 import { blockSummary, byStart, onAxis, removeBlocksTarget, type GroupWhere, type MenuBlock, type MenuCtx, type MenuJudge, type MenuState } from './groupMenu'
 import { runBlockGroup } from './groupRun'
 import type { TimelineItem } from './Timeline'
+import type { SourceBlock } from '@shared/engine/costSource'
+import { planSource } from './costSourceSave'
 
 /** What the hook needs of a tile of the axis. */
 export type AxisTile = Pick<TimelineItem, 'id' | 'startMin' | 'endMin' | 'cost' | 'movable' | 'dim'>
@@ -43,6 +45,8 @@ export interface AxisGroupOptions {
   judge?: MenuJudge
   /** „Zapisz jako szablon / rutynę…” in the menu (N15 – „Dziś”; not a template's version). */
   saveAs?: boolean
+  /** D657: the blocks of the day's snapshot – how the day got each block (`made`, „Dziś”); left out – none known. */
+  snapshot?: readonly PlanBlock[]
 }
 
 export interface AxisGroup {
@@ -90,6 +94,21 @@ export function useAxisGroup(o: AxisGroupOptions): AxisGroup {
       }),
     [plan, tiles, stateOf]
   )
+  // D657: „Zapisz koszty na stałe w źródłach” – „Dziś” only (a template's version is the source itself): the block of the plan (none – begun outside it), its
+  // tile's cost, its day.
+  const day = 'date' in o.where ? o.where.date : null
+  const { snapshot } = o
+  const sources = useCallback(
+    (ids: readonly string[]): SourceBlock[] =>
+      day == null
+        ? []
+        : ids.flatMap((id) => {
+            const t = tiles.get(id)
+            const b = plan.find((x) => x.id === id)
+            return t ? [{ key: id, date: day, block: b ? planSource(b, snapshot?.find((x) => x.id === id)) : null, cost: t.cost, state: stateOf?.(id, t) ?? 'open' }] : []
+          }),
+    [plan, tiles, stateOf, day, snapshot]
+  )
   return {
     sel,
     summary,
@@ -111,6 +130,6 @@ export function useAxisGroup(o: AxisGroupOptions): AxisGroup {
     },
     onContext: (id, at) => setMenu({ ids: [...sel.onItemContext(id)], at }),
     removeTarget,
-    overlay: <BlockGroupMenu view={o.view} menu={menu} onClose={() => setMenu(null)} blocksOf={blocksOf} ctx={ctx} today={o.today} moveFrom={o.moveFrom} where={o.where} saveAs={o.saveAs === true} />
+    overlay: <BlockGroupMenu view={o.view} menu={menu} onClose={() => setMenu(null)} blocksOf={blocksOf} ctx={ctx} today={o.today} moveFrom={o.moveFrom} where={o.where} saveAs={o.saveAs === true} {...(o.view === 'today' ? { sources } : {})} />
   }
 }

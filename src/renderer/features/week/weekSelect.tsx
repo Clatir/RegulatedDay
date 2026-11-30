@@ -17,6 +17,7 @@ import type { GroupView } from '../../store/groupLine'
 import { removeBlocksTarget, blockKey, blockSummary, menuCtxOf, parseBlockKey, weekOrder, type MenuBlock, type MenuState } from '../plan/groupMenu'
 import { runBlockGroup } from '../plan/groupRun'
 import { BlockGroupMenu } from '../plan/BlockGroupMenu'
+import type { SourceBlock } from '@shared/engine/costSource'
 import { removeTarget, type DeleteTarget } from '../../lib/deleteKey'
 import { useSelection, type SelectionApi } from '../../lib/useSelection'
 import { blockName, type Names } from '../plan/blockView'
@@ -113,6 +114,8 @@ export function useWeekGroup(o: {
   saveAs?: boolean
   /** The menu has „Skopiuj do tygodni…” (N16, D634 – the columns of „Tydzień” and „3 dni”); default: not. */
   copyWeeks?: boolean
+  /** D657: the selected blocks (their keys) as „Zapisz koszty na stałe w źródłach” reads them – the columns of „Tydzień” and „3 dni”; left out – no such entry. */
+  sources?: (keys: readonly string[]) => readonly SourceBlock[]
 }): WeekGroup {
   const view = o.view ?? 'week'
   const order = useMemo(() => weekOrder(o.days), [o.days])
@@ -164,6 +167,6 @@ export function useWeekGroup(o: {
     mark: (date, id, e) => void sel.onItemClick(blockKey(date, id), { ctrlKey: e.ctrlKey, shiftKey: e.shiftKey }),
     context: (date, id, at) => setMenu({ ids: [...sel.onItemContext(blockKey(date, id))], at }),
     removeTarget: removeTargetOf,
-    overlay: <BlockGroupMenu view={view} menu={menu} onClose={() => setMenu(null)} blocksOf={blocksOf} ctx={ctx} today={o.today} saveAs={o.saveAs === true} copyWeeks={o.copyWeeks === true} />
+    overlay: <BlockGroupMenu view={view} menu={menu} onClose={() => setMenu(null)} blocksOf={blocksOf} ctx={ctx} today={o.today} saveAs={o.saveAs === true} copyWeeks={o.copyWeeks === true} {...(o.sources && costsKnown ? { sources: o.sources } : {})} />
   }
 }

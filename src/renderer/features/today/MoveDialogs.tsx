@@ -115,7 +115,12 @@ export function CopyDayDialog({ model, today, onClose }: { model: DayModel; toda
         setDays(list)
         setWarn(false)
       }}
-      onPick={() => (began.length ? setWarn(true) : void copy(targets))}
+      // The days the window gives (not the state: digits waiting in a field are settled by the same press, D660).
+      onPick={(dates) => {
+        const picked = copyTargets(new Set(dates), model.date, today)
+        if (picked.began.length) setWarn(true)
+        else void copy(picked.targets)
+      }}
       testId="copy-dialog"
       okTestId="copy-apply"
       footer={

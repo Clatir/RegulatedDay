@@ -47,7 +47,7 @@ import { useMachine } from '../../store/machine'
 import { openDay, setBlockDraft, setMemory, toast, undoToast, useUi } from '../../store/ui'
 import { useNewShortcut } from '../../lib/escape'
 import { usePeriodKeys } from '../../lib/periodKeys'
-import { NewBlockPopover } from '../week/NewBlockPopover'
+import { NewBlockPopover, newBlockStart } from '../week/NewBlockPopover'
 import { blocksLine, inMonthGrid, useWeekGroup } from '../week/weekSelect'
 import { NEW_BLOCK_WIDTH, popoverPlace } from '../week/weekLayout'
 import { dayWakeMin, freeHourStart, newBlockDay, NO_NEW_DAY_TEXT, type BusySpan } from '../week/weekNew'
@@ -187,7 +187,8 @@ export function CalendarPage() {
     const open = (blocks: readonly BusySpan[]) => {
       const own = fileOf(date)
       const wakeMin = dayWakeMin(settingsOn(rd.settings, date), date, { wakeMin: own?.wakeMin ?? null, dayType: own?.dayType ?? null })
-      const startMin = freeHourStart(blocks, { isToday: date === today, nowMin: logicalMinuteOf(date, Date.now()), wakeMin }, DEFAULT_NEW_BLOCK_MIN)
+      // D662 (T3099): a free place as long as the new block will be.
+      const startMin = freeHourStart(blocks, { isToday: date === today, nowMin: logicalMinuteOf(date, Date.now()), wakeMin }, newBlockStart(namesOf(date)).length)
       const box = root.current?.getBoundingClientRect()
       const at = root.current?.querySelector(`[data-testid="day-${date}"]`)?.getBoundingClientRect()
       const place = box && at ? popoverPlace({ gridWidth: box.width, colLeft: at.left - box.left, colRight: at.right - box.left, top: at.top - box.top, width: NEW_BLOCK_WIDTH }) : { left: 0, top: 0 }
@@ -488,7 +489,8 @@ export function CalendarPage() {
           onDates={() => undefined}
           onMore={(block) => {
             // The full editing of the day, the block not saved yet (the draft of „Dziś”, D461).
-            setBlockDraft(fresh.date, block, true)
+            // D662 (T3098): the window of the month is never a range dragged.
+            setBlockDraft(fresh.date, block, true, false)
             setFresh(null)
             openDay(fresh.date)
           }}

@@ -5,8 +5,11 @@
  * „Zaplanowano 3 · najniższa energia 52 → 44 · Cofnij”; Esc closes. The fields are those of „Zaplanuj” of one sprawa (`DateField`, `TimeField`):
  * a text typed is taken when the field is left – by Enter or by the press on „Zaplanuj” – and the plan waits for the day it names (read when
  * the day is taken), never lost and never on the day before; an hour typed stays when the day changes (only the proposal follows the day).
+ * Under the fields (D659) up to three places of the next 7 days where the whole group fits one after another (`useGapSlots`) – a click puts
+ * the day and the hour into the fields, as typed; under them (D658) the axis of the day (`PlanAxis`): the shadows of the sprawy one after
+ * another from the hour, the blocks they push apart moved – the count of „Zaplanuj” (`planningOfGroup`); a click on a gap puts its hour in.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CaseItem } from '@shared/engine/cases'
 import { groupCount } from '@shared/groupText'
 import { logicalMinuteOf } from '@shared/time/day'
@@ -14,9 +17,13 @@ import { DateField, TimeField } from '../../components/fields'
 import { Dialog } from '../../components/Dialog'
 import { useBusy } from '../../lib/busy'
 import { useNow } from '../../lib/clock'
-import { useDay } from '../../store/day'
+import { useDayCount } from '../../store/day'
 import type { GroupView } from '../../store/groupLine'
 import { CASE_VERB, showCasesLine } from './groupActions'
+import { GapSlotButtons } from './GapSlotButtons'
+import { PlanAxis } from './PlanAxis'
+import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT } from './planPreview'
+import { useGapSlots } from './gapSlots'
 import { groupFreeStart, planGroupOnAxis, plannableOf } from './groupPlan'
 
 export function PlanGroupDialog({ items, today, view, onClose }: { items: readonly CaseItem[]; today: string; view: GroupView; onClose: () => void }) {
@@ -27,9 +34,14 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
   // „Zaplanuj” asked: done as soon as the day is read (a day typed a moment ago is being read).
   const [asked, setAsked] = useState(false)
   const [busy, run] = useBusy()
-  const model = useDay(date)
+  const { model, failed } = useDayCount(date)
   const plan = plannableOf(items)
-  const proposed = model && model.date === date ? groupFreeStart(model, { isToday: date === today, nowMin: logicalMinuteOf(date, now), wakeMin: model.ctx.wakeMin }, items) : null
+  const records = plan.map((x) => x.record)
+  const slots = useGapSlots(records, today)
+  // Counted again only when the day, the sprawy or the clock change (the day without their own blocks may be counted for it – T3077).
+  const what = records.map((r) => [r.id, r.kind, r.estimateMin, r.day, r.block].join(':')).join('|')
+  // T3078: no proposal on a day that cannot be read now, nor on the memory of an earlier read (`useDayCount` gives no model then).
+  const proposed = useMemo(() => (model && model.date === date && !failed ? groupFreeStart(model, today, { isToday: date === today, nowMin: logicalMinuteOf(date, now), wakeMin: model.ctx.wakeMin }, items) : null), [model, failed, date, today, now, what])
   const at = start ?? proposed
   // The hour field refused its text on this Enter: the plan is not asked for.
   const refused = useRef(false)
@@ -37,6 +49,8 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
   useEffect(() => {
     if (!asked) return
     if (!canPlan) return setAsked(false)
+    // T3078: a day that cannot be read now – the click waits for nothing (the axis says why); a later read never plans by itself.
+    if (failed) return setAsked(false)
     if (!model || model.date !== date || at == null) return
     setAsked(false)
     void run(async () => {
@@ -44,7 +58,7 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
       showCasesLine(view, CASE_VERB.planned, res, res.energy)
       if (res.saved) onClose()
     })
-  }, [asked, canPlan, model, date, at])
+  }, [asked, canPlan, failed, model, date, at])
   return (
     <Dialog
       title="Od której?"
@@ -55,7 +69,15 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
           <button type="button" className="btn" onClick={onClose}>
             Anuluj
           </button>
-          <button type="button" className="btn btn-accent" disabled={!canPlan} onClick={() => setAsked(true)} data-testid="plan-group-save">
+          {/* T3078: off with its reason on a day that cannot be read now; a day not read yet keeps it on (D530: the plan waits for the read) – said. */}
+          <button
+            type="button"
+            className="btn btn-accent"
+            disabled={!canPlan || failed}
+            title={failed ? AXIS_UNREADABLE_TEXT : !model || model.date !== date ? AXIS_COUNTING_TEXT : undefined}
+            onClick={() => setAsked(true)}
+            data-testid="plan-group-save"
+          >
             Zaplanuj
           </button>
         </>
@@ -75,12 +97,22 @@ export function PlanGroupDialog({ items, today, view, onClose }: { items: readon
             if (e.key === 'Enter') refused.current = false
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !refused.current && canPlan) setAsked(true)
+            if (e.key === 'Enter' && !refused.current && canPlan && !failed) setAsked(true)
           }}
         >
           <TimeField value={at} onCommit={setStart} onReject={() => void (refused.current = true)} shellClassName="w-[76px]" aria-label="Początek" data-testid="plan-group-start" />
         </span>
       </div>
+      <GapSlotButtons
+        found={slots}
+        today={today}
+        chosen={{ date, startMin: start }}
+        onPick={(s) => {
+          setDate(s.date)
+          setStart(s.startMin)
+        }}
+      />
+      <PlanAxis model={model} failed={failed} date={date} today={today} records={records} startMin={at} group slots={slots} onPick={setStart} />
     </Dialog>
   )
 }

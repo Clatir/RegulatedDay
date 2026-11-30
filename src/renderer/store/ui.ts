@@ -87,8 +87,8 @@ interface UiState {
   checkinSaved: { date: string; answers: readonly Answer[]; hint: ShortNight | null } | null
   /** The day whose morning list of days not closed „Pomiń” hid here (B5, D563): until the day changes. */
   unclosedSkipped: string | null
-  /** The new block not saved yet, with its day (D461: saved at its first committed field or when you leave it; Esc throws it away while untouched – `touched`: a field or a step changed, T1080) – it also survives going to another screen when the exchange for it is not answered (spec „Szkice”, A6-17). */
-  blockDraft: { date: string; block: PlanBlock; intended: boolean; touched: boolean } | null
+  /** The new block not saved yet, with its day (D461: saved at its first committed field or when you leave it; Esc throws it away while untouched – `touched`: a field or a step changed, T1080) – it also survives going to another screen when the exchange for it is not answered (spec „Szkice”, A6-17). `ranged` – made from a range dragged over the axis: its length is yours (D662, T3098 – a change of its choice keeps it). */
+  blockDraft: { date: string; block: PlanBlock; intended: boolean; touched: boolean; ranged?: true } | null
   /** What the search selected for the screen it opened (null: nothing waits). */
   pick: SearchPick | null
   /** The screen of periods the day of „Dziś” was opened from (null: from the menu, the bar or the search outside them); it stays through the days of „Dziś”. */
@@ -134,8 +134,8 @@ export function skipUnclosed(date: string): void {
  * dragged over the axis, „+ Blok”, Ctrl+N, „Więcej” of „Tydzień”: it is saved when left even untouched; one from a bare click of the
  * axis is thrown away then (a changed field saves it at once, so a draft that is left is untouched, but for the steps).
  */
-export function setBlockDraft(date: string, block: PlanBlock | null, intended = false): void {
-  if (block) useUi.setState({ blockDraft: { date, block, intended, touched: false } })
+export function setBlockDraft(date: string, block: PlanBlock | null, intended = false, ranged = false): void {
+  if (block) useUi.setState({ blockDraft: { date, block, intended, touched: false, ...(ranged ? { ranged: true as const } : {}) } })
   else if (useUi.getState().blockDraft?.date === date) useUi.setState({ blockDraft: null })
 }
 
@@ -170,7 +170,8 @@ function leaveBlockDrafts(): void {
  */
 export function patchBlockDraft(date: string, patch: Partial<PlanBlock>): void {
   const d = useUi.getState().blockDraft
-  if (d?.date === date) useUi.setState({ blockDraft: { date, block: { ...d.block, ...patch }, intended: true, touched: d.touched || Object.keys(patch).length > 0 } })
+  // The rest of the draft stays (`ranged` – D662, przegląd 3).
+  if (d?.date === date) useUi.setState({ blockDraft: { ...d, block: { ...d.block, ...patch }, intended: true, touched: d.touched || Object.keys(patch).length > 0 } })
 }
 
 export function setMovedLater(key: string): void {

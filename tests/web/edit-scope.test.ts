@@ -294,7 +294,7 @@ describe('overriddenFrom (T1336)', () => {
 })
 
 describe('zmiany z okna', () => {
-  const was = { name: 'Projekty', group: 'g-wolne', cls: 'free', place: 'computer', color: null, calendar: 'default', costs: { head: 3, emotions: 0, senses: 1, body: 0 }, flags: {} } as const
+  const was = { name: 'Projekty', group: 'g-wolne', cls: 'free', place: 'computer', color: null, calendar: 'default', costs: { head: 3, emotions: 0, senses: 1, body: 0 }, flags: {}, defaultMin: null } as const
   it('podkategoria: pisze tylko pola, które się zmieniły; koszt tylko w puli, która się zmieniła', () => {
     expect(categoryChange(was, { ...was })).toMatchObject({ patch: null, meta: null, group: null, calendar: null, what: null })
     const c = categoryChange(was, { ...was, costs: { ...was.costs, head: 4 } })
@@ -303,13 +303,18 @@ describe('zmiany z okna', () => {
     expect(categoryChange(was, { ...was, name: 'Moje projekty' })).toMatchObject({ patch: null, meta: { name: 'Moje projekty' }, what: 'all' })
     expect(categoryChange(was, { ...was, group: 'g-dom' })).toMatchObject({ group: 'g-dom', what: 'all' })
     expect(categoryChange(was, { ...was, cls: 'work', flags: { noSleep: true } })).toMatchObject({ patch: { cls: 'work', noSleep: true }, what: 'all' })
+    // D662 (T3132): the default length alone changes no block – `length`; given up – null.
+    expect(categoryChange(was, { ...was, defaultMin: 90 })).toMatchObject({ patch: { defaultMin: 90 }, what: 'length' })
+    expect(categoryChange({ ...was, defaultMin: 90 }, { ...was, defaultMin: null })).toMatchObject({ patch: { defaultMin: null }, what: 'length' })
+    expect(categoryChange(was, { ...was, defaultMin: 90, costs: { ...was.costs, head: 4 } })).toMatchObject({ patch: { defaultMin: 90, costs: { head: 4 } }, what: 'costs' })
   })
   it('wariant: koszt „jak podkategoria” ↔ własny, miejsce', () => {
-    const v = { name: 'Gra', same: false, costs: { head: -1, emotions: -1, senses: 0, body: 0 }, place: 'computer' }
+    const v = { name: 'Gra', same: false, costs: { head: -1, emotions: -1, senses: 0, body: 0 }, place: 'computer', defaultMin: null as number | null }
     expect(variantChange(v, { ...v })).toMatchObject({ patch: null, what: null })
     expect(variantChange(v, { ...v, same: true })).toMatchObject({ patch: { costs: null }, what: 'costs' })
     expect(variantChange(v, { ...v, costs: { ...v.costs, head: 0 } })).toMatchObject({ patch: { costs: { head: 0, emotions: -1, senses: 0, body: 0 } }, what: 'costs' })
     expect(variantChange(v, { ...v, place: '-' })).toMatchObject({ patch: { place: null }, what: 'all' })
+    expect(variantChange(v, { ...v, defaultMin: 20 })).toMatchObject({ patch: { defaultMin: 20 }, what: 'length' })
     expect(variantChange({ ...v, same: true }, { ...v, same: true, costs: { head: 5, emotions: 5, senses: 5, body: 0 } })).toMatchObject({ patch: null, what: null })
   })
   it('rutyna: nazwa i kroki; kroki bez nazwy nie są zmianą', () => {

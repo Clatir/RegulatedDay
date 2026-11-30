@@ -11,13 +11,14 @@ import { durationLabel, plDayMonth } from '@shared/format'
 import type { Costs } from '@shared/model/categories'
 import { templateJson } from '@shared/model/defaults'
 import { costsText } from '@shared/model/blockCosts'
-import { costSteps, durationSteps, templateDurationOn, templateFrom, type PlanBlock, type Template } from '@shared/model/plan'
+import { costSteps, dayFileFrom, durationSteps, templateCostsOn, templateDurationOn, templateFrom, type PlanBlock, type Template } from '@shared/model/plan'
 import { addDays } from '@shared/time/zone'
 import { BROKEN_FILE_TEXT, brokenRels, editOf, isSaved, rawRecord, saveAnswer, saveRecord, trySaveWith, unreadableRels, type SaveAnswer, type SendState } from '../../store/data'
 import { plannedDay } from '../../store/day'
 import { toast, undoToast } from '../../store/ui'
 import { LENGTH_WAITS_TEXT } from './CostSourceButton'
 import { moveUncountedText, moveUnreadableText } from '../week/weekMove'
+import { patchedBlock, saveDay } from '../today/dayActions'
 
 /** What the window of a tile knows of the template of its block: its name (the button says it), whether it has the cost already, and the save. */
 export interface TileTemplate {
@@ -25,6 +26,8 @@ export interface TileTemplate {
   /** The template gives this cost (null – „jak podkategoria”) from the block's day on already: the button has nothing to do. */
   holds: (costs: Costs | null) => boolean
   save: (costs: Costs | null) => Promise<SaveAnswer>
+  /** D656: the cost the template's block has of its own on that day (`templateCostsOn`; none – „jak podkategoria”: „Jak …” of the window is the way back). */
+  restore?: Costs
 }
 
 /**
@@ -35,13 +38,15 @@ export function tileTemplate(templates: readonly Template[], b: Pick<PlanBlock, 
   const target = tileTemplateOf(templates, b, date)
   if (!target) return undefined
   const at = { date, blockId: target.block.id, today }
+  const gives = templateCostsOn(target.block, date)
   return {
     name: target.template.name,
     holds: (costs) => {
       const r = templateWithCost(target.template, at, costs)
       return typeof r !== 'string' && r.template === target.template
     },
-    save: (costs) => saveTemplateCost({ templateId: target.template.id, date, blockId: target.block.id }, costs, { today })
+    save: (costs) => saveTemplateCost({ templateId: target.template.id, date, blockId: target.block.id }, costs, { today }),
+    ...(gives ? { restore: gives } : {})
   }
 }
 
@@ -95,6 +100,80 @@ export function templateLengthOf(
   // The day changed the length (przegląd 3): its block in the day's snapshot (`made`) had another – none (a copy in the file) – the template's of that day.
   if ((made ? made.durationMin : templateDurationOn(t.block, date)) === b.durationMin) return null
   return { templateId: t.template.id, date, blockId: t.block.id, dayBlockId: b.id, name: t.template.name }
+}
+
+/**
+ * D656 (T3086): the template's length a day's block can go back to – a block of a template whose length on its day is not the template's of that day
+ * (whatever changed it – the day, or the template after the day was made); null – none: not a template's block, the template archived or gone, a length a
+ * variant set (D313), the same length.
+ */
+export function templateLengthBack(
+  templates: readonly Template[],
+  b: (Pick<PlanBlock, 'id' | 'origin' | 'sourceId' | 'durationMin'> & { byVariant?: boolean }) | null | undefined,
+  date: string
+): { name: string; durationMin: number } | null {
+  const t = tileTemplateOf(templates, b, date)
+  if (!t || !b || b.byVariant) return null
+  const durationMin = templateDurationOn(t.block, date)
+  return durationMin === b.durationMin ? null : { name: t.template.name, durationMin }
+}
+
+/** What „Przywróć długość z szablonu” said after its save (D656) – „Cofnij” writes the length before it. */
+export const lengthRestoredText = (name: string): string => `Przywrócono długość z szablonu „${name}”`
+/** „Cofnij” of „Przywróć długość z szablonu” once the block's length changed since: it stays. */
+export const LENGTH_KEPT_TEXT = 'Długość tego bloku zmieniła się od tego czasu – została.'
+
+/**
+ * D656 (T3086): „Przywróć długość z szablonu” of the panel – after the panel's change of the block still on its way at the click (the field the click left),
+ * the block as the day has it then (`plannedDay` – never the panel's render, przegląd 1, uwaga 4) is given the template's length by the panel's own save
+ * (`change` – as the field); its „Cofnij” – after the panel's change of the block still on its way (przegląd 3, uwaga 2) – writes the length read then to the
+ * day's file, only while the block there still has the template's length in the turn of that write (the mirror of `CostAsk.expect`): another one stays.
+ */
+export async function restoreTemplateLength(o: {
+  date: string
+  blockId: string
+  back: { name: string; durationMin: number }
+  panel: { current: PanelSave | null }
+  change: (b: PlanBlock, patch: Partial<PlanBlock>) => Promise<SaveAnswer>
+}): Promise<SaveAnswer> {
+  const settled = async () => {
+    const s = o.panel.current
+    if (s && s.block === o.blockId && s.pending) await s.promise.catch(() => false)
+  }
+  await settled()
+  const read = async (): Promise<PlanBlock | null> => {
+    const day = await plannedDay(o.date)
+    if (day === 'file' || day === 'log') {
+      toast(`Nie zapisano: ${day === 'file' ? moveUnreadableText(o.date) : moveUncountedText(o.date)}.`, 'error', 8000)
+      return null
+    }
+    return day.ctx.plan.find((x) => x.id === o.blockId) ?? null
+  }
+  const b = await read()
+  if (!b) return false
+  if (b.durationMin === o.back.durationMin) return true
+  const before = b.durationMin
+  const answer = await notePanelSave(o.panel, o.blockId, o.change(b, { durationMin: o.back.durationMin }))
+  if (answer !== true) return answer as SaveAnswer
+  undoToast(lengthRestoredText(o.back.name), async () => {
+    await settled()
+    const now = await read()
+    if (!now) return
+    if (now.durationMin !== o.back.durationMin) return void toast(LENGTH_KEPT_TEXT, 'info')
+    let kept = false
+    const out = await saveDay(o.date, null, (raw) => {
+      // In the turn: the block as the day's file holds it then – a length written since (on any computer) stays.
+      const cur = dayFileFrom(raw, o.date).blocks.find((x) => x.id === o.blockId)
+      if (!cur || cur.durationMin !== o.back.durationMin) {
+        kept = true
+        return raw
+      }
+      return patchedBlock(raw, o.date, now, { durationMin: before })
+    })
+    if (kept) toast(LENGTH_KEPT_TEXT, 'info')
+    return out
+  })
+  return true
 }
 
 /** The panel's last change of a block (D649): its block, its save and whether it still runs (`pending` – off when it is over). */

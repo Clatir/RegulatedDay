@@ -10,7 +10,7 @@ import type { RoutineStep } from '@shared/model/routines'
 export type RoutineForm = { name: string; normal: RoutineStep[]; worse: RoutineStep[]; costs?: Costs | null }
 
 /** The place: one of the three, or `VARIANT_PLACE_SAME` (`settings/categoryFields`) – „miejsce jak podkategoria”. */
-export type VariantForm = { name: string; same: boolean; costs: Costs; place: string }
+export type VariantForm = { name: string; same: boolean; costs: Costs; place: string; /** D662: its own default length; null – its subcategory's. */ defaultMin: number | null }
 
 export type CategoryForm = {
   name: string
@@ -22,6 +22,8 @@ export type CategoryForm = {
   calendar: string
   costs: Costs
   flags: Record<string, boolean>
+  /** D662: the default length of its new blocks; null – none. */
+  defaultMin: number | null
 }
 
 /** The steps as they are saved: a step without a name falls out. */

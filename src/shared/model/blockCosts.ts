@@ -55,6 +55,8 @@ export type TileCost = BlockCosts & {
    * window's switch shows); absent – no switch (a begun block counts from the facts).
    */
   noEnergy?: boolean
+  /** D655: a block begun only „według planu” („odbył się”) that still counts in no energy – a mark on the label, read only. */
+  noEnergyKept?: true
   /**
    * D640: a block of a template's version with live steps of cost from dates – its days do not all cost this: a click of the window („Jak podkategoria”,
    * the number it shows) writes one cost even when it is what the tile says.

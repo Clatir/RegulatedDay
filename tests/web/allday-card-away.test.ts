@@ -101,6 +101,17 @@ describe('klik obok karty wydarzenia całodniowego (D563 P4)', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('dzień tygodnia w polu „Od” wydarzenia (D660): „pt” to następny piątek, nie ostatni (dziś środa 18.11)', async () => {
+    await card(fresh(), null)
+    const start = host!.querySelector<HTMLInputElement>('[data-testid="allday-start"]')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(start, 'pt')
+      start.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => void start.dispatchEvent(new FocusEvent('focusout', { bubbles: true })))
+    expect(start.value).toBe('20.11.2026')
+  })
+
   it('istniejące wydarzenie bez zmian: zamyka bez zapisu', async () => {
     const base = saved()
     await card(base, base)

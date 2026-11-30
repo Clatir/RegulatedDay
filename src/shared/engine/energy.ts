@@ -3,7 +3,8 @@
  * symptoms and moved by the costs of what runs, the switches between blocks, the contact of requests and the signals.
  * One function for the past and the forecast (spec „Prognoza korzysta z tej samej funkcji”): the past is what the log
  * says ran, from now on the day's forecast stands in, and the regeneration of every minute is the day engine's. The drawing of today alone may
- * count the plan's blocks not begun before now as if they ran by the plan (D641, `assumePlan`).
+ * count the plan's blocks not begun before now as if they ran by the plan (D641, `assumePlan`) – on the day as if „Potwierdź minione wg planu” had
+ * taken those it offers (D665).
  *
  * Exact: a state is kept in whole units of 1/2000, so a cost of k an hour (3·k a hour) takes 100·k a minute and a
  * comparison with the reserve never meets a rounding error; only the display rounds, halves up.
@@ -18,13 +19,16 @@ import { POOLS, REGEN_CATEGORY, REQUEST_CATEGORY, costsOf, type CategoryRules, t
 import { COST_MAX, baseCosts } from '../model/blockCosts'
 import { compareEvents, isKnown, REGRADE_FROM_RULES, type AnyEvent, type EnergyEvent } from '../model/events'
 import { DEFAULT_SETTINGS, type RulesSettings } from '../model/settings'
-import { plannedSpan, type BlockInfo } from './blocks'
+import { leftOutRun, plannedSpan, type BlockInfo } from './blocks'
+import { happenedDrafts, happenedEnd } from './happened'
 import { costChangesOf, ownAt, routineAt, startCostOf, type CostChange } from './costChange'
-import { REST_FREE, settingsAtMinute, type DayContext, type DayState } from './day'
+import { REST_FREE, computeDay, settingsAtMinute, type DayContext, type DayState } from './day'
 import { compareOrder, type EventOrder, OPEN } from './facts'
 import type { Placed } from './forecast'
 import { atOf, idxOf, type Grid } from './grid'
 import { liveEnergyEvent } from './clickUndo'
+import { simEvents } from './sim'
+import type { TimerDraft } from './timer'
 
 const UNIT = 2000
 /** The state of a pool by the sum of its two answers (spec: 0–4 → 100, 85, 65, 45, 25). */
@@ -106,7 +110,8 @@ export interface EnergyOptions {
    * D641 – the drawing of the energy only (the lanes of „Dziś”, the strip of today's column, energy live, the lines after a change): a block of the
    * plan not begun whose planned start is before now counts as if it ran by its plan (`supposedOf`), and its part of the forecast goes. Its result is
    * never the day's energy: the leader, the game, the grades, the statistics, the calibration and the warnings count without it. (A flexible block
-   * planned in the background from now on counts always – D652, `backgroundAheadOf`.)
+   * planned in the background from now on counts always – D652, `backgroundAheadOf`.) D665: on the day as if the blocks „Potwierdź minione wg planu”
+   * offers now were confirmed (`drawnEnergy`) – the curve before the click is the curve after it.
    */
   assumePlan?: boolean
 }
@@ -261,14 +266,97 @@ export function backgroundAheadOf(day: DayState): Map<string, SupposedBlock> {
   return planBlocksOf(day, true)
 }
 
+/**
+ * D655: the blocks of the plan the drawing assumes before now by one rule (`planBlocksOf` – `supposedOf`), those it counts and those left out of
+ * the energy (D648) alike: what „Potwierdź minione wg planu” offers.
+ */
+export function pastPlanBlocksOf(day: DayState): Map<string, SupposedBlock> {
+  return planBlocksOf(day, false, 'both')
+}
+
+/** D655: a block „Potwierdź minione wg planu” offers – its id, its place (indexes of the day's grid) and whether it ran behind. */
+export interface PastToConfirm {
+  id: string
+  from: number
+  to: number
+  bg: boolean
+}
+
+/**
+ * D655: what „Potwierdź minione wg planu” offers now (`confirmPast.ts`), in the order of their places; empty – no button. Of `pastPlanBlocksOf`
+ * those whose planned end passed and whose whole place no fact in front took (one piece – the whole place). `past` – that map, when counted.
+ */
+export function pastToConfirm(state: DayState, past: Map<string, SupposedBlock> = pastPlanBlocksOf(state)): PastToConfirm[] {
+  const out: PastToConfirm[] = []
+  for (const x of past.values()) {
+    if (x.to > state.now) continue
+    const whole = x.pieces.length === 1 && x.pieces[0]!.from === x.from && x.pieces[0]!.to === x.to
+    if (whole) out.push({ id: x.b.id, from: x.from, to: x.to, bg: x.bg })
+  }
+  return out.sort((a, b) => a.from - b.from || a.to - b.to)
+}
+
+/**
+ * The facts of `ids` taken as done by their plan, judged on the day as it is now (the main process, `dayAction`): only blocks offered now
+ * (`pastToConfirm`), each start right before its end (the pairs „Cofnij” takes back). `taken` – written, `skipped` – asked, not offered now.
+ */
+export function confirmPastDrafts(ctx: Pick<DayContext, 'plan'>, state: DayState, ids: readonly string[]): { drafts: TimerDraft[]; taken: string[]; skipped: string[] } {
+  const offered = new Map(pastToConfirm(state).map((x) => [x.id, x]))
+  const asked = new Set(ids)
+  const chosen = [...offered.values()].filter((x) => asked.has(x.id))
+  return { drafts: draftsOf(ctx, state, chosen), taken: chosen.map((x) => x.id), skipped: [...asked].filter((id) => !offered.has(id)) }
+}
+
+/** „Odbył się” of each of `chosen` (`happenedDrafts`) at its place – behind as the drawing has it (a block of a group behind its first one too). */
+function draftsOf(ctx: Pick<DayContext, 'plan'>, state: DayState, chosen: readonly PastToConfirm[]): TimerDraft[] {
+  const infos = new Map(state.blocks.map((b) => [b.id, b]))
+  return chosen.flatMap((x) => happenedDrafts(infos.get(x.id)!, ctx.plan, atOf(state.grid, x.from), atOf(state.grid, x.to), x.bg))
+}
+
+/** D665: the day as if every block offered now were confirmed, once a counted day (by its state; the energy events are passive for the day's engine). */
+const confirmedMemo = new WeakMap<DayState, DayState>()
+
+/** What a count spends minute by minute (hundredths an hour, cut at `SUM_CAP`) and its one-off costs – D665 takes them up to now from another day. */
+interface MinuteCosts {
+  perMin: Record<Pool, Int32Array>
+  charges: Array<Charge & { planned: boolean }>
+}
+
+/** The minute a one-off cost lands on: a block of the forecast due now has not begun – its cost comes after the state now. */
+const chargeMinute = (ch: Charge & { planned: boolean }, now: number) => (ch.planned && ch.at === now ? now + 1 : ch.at)
+
+/**
+ * D665 – today's drawing (`assumePlan`) counts up to now as if „Potwierdź minione wg planu” had taken every block it offers now: the curve before the
+ * click is the curve after it up to now, the free time between them too (the day's engine counts its regeneration – `rest` – from the facts). Their
+ * facts are the very ones the click writes (`draftsOf` as `confirmPastDrafts`, laid after the day's events at now – `simEvents`) and live only in
+ * this count, never in the log. From now on the curve goes on from that state by the day's real forecast – where the tiles stand (a flexible block
+ * after them stays where the forecast puts it now; after the click tiles and curve move together). The drawing's marks are the day's (D641: those
+ * blocks assumed at their plan's place – runs `supposed`, their minutes in `supposed`).
+ */
+function drawnEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions): EnergyState {
+  // No curve to draw – the module off all day, or no check-in (nor an assumed one): the day as it is, without counting it twice.
+  const off = opts.moduleOn === false && !ctx.events.some((e) => e.k === 'energy.module')
+  if (off || !ctx.events.some((e) => e.k === 'energy.checkin')) return countEnergy(ctx, day, opts).energy
+  const offered = pastToConfirm(day)
+  if (!offered.length) return countEnergy(ctx, day, opts).energy
+  const c = { ...ctx, events: [...ctx.events, ...simEvents(ctx, draftsOf(ctx, day, offered), ctx.now)] }
+  let state = confirmedMemo.get(day)
+  if (!state) {
+    state = computeDay(c)
+    confirmedMemo.set(day, state)
+  }
+  return countEnergy(ctx, day, opts, countEnergy(c, state, opts).costs).energy
+}
+
 /** D648: a place of the forecast whose block counts in no energy now – not begun (by the facts), not running, „Nie licz do energii”. */
 export const leftOutOf = (day: Pick<DayState, 'facts'>, p: Pick<Placed, 'block' | 'running'>): boolean =>
   !p.running && p.block.noEnergy === true && day.facts.blocks.get(p.block.id)?.startedAt == null
 
 /**
  * D648: the minutes, from now on, of the blocks left out of the energy (`leftOutOf` in the forecast – fixed, in front or behind –, and the
- * flexible ones planned in the background, `planBlocksOf(…, true, true)`): with nothing in front such a minute changes nothing (no cost, no
- * „gra, film”). One rule for the energy (`computeEnergy`) and the estimate of „Ułóż” (`energyOrder.ts`). Null – none.
+ * flexible ones planned in the background, `planBlocksOf(…, true, 'leftOut')`), their pieces before now by the drawing's rule (`planBlocksOf(…, false,
+ * 'leftOut')` – so „Potwierdź minione wg planu” leaves the curve as it was, D655), and the runs of one taken as done by its plan: with nothing in
+ * front such a minute changes nothing (no cost, no „gra, film”). One rule for the energy (`computeEnergy`) and the estimate of „Ułóż” (`energyOrder.ts`). Null – none.
  */
 export function leftOutMinutes(day: DayState): Uint8Array | null {
   const end = day.grid.length
@@ -282,7 +370,13 @@ export function leftOutMinutes(day: DayState): Uint8Array | null {
     at.fill(1, from, to)
   }
   for (const p of day.forecast) if (leftOutOf(day, p)) mark(Math.max(p.from, now), p.to)
-  for (const x of planBlocksOf(day, true, true).values()) for (const pc of x.pieces) mark(pc.from, pc.to)
+  for (const x of planBlocksOf(day, true, 'leftOut').values()) for (const pc of x.pieces) mark(pc.from, pc.to)
+  for (const x of planBlocksOf(day, false, 'leftOut').values()) for (const pc of x.pieces) mark(pc.from, Math.min(pc.to, now))
+  // D655: the runs „odbył się” of a block left out (`leftOutRun` – a run of its own since, „Zacznij jeszcze raz”, counts) – they count in no energy.
+  for (const b of day.blocks) {
+    if (b.noEnergyRuns !== true) continue
+    for (const r of day.facts.blocks.get(b.id)?.runs ?? []) if (leftOutRun(b, r)) mark(r.from, Math.min(r.to === OPEN ? now : r.to, now))
+  }
   return at
 }
 
@@ -290,7 +384,7 @@ export function leftOutMinutes(day: DayState): Uint8Array | null {
  * `supposedOf` (`ahead` false) and `backgroundAheadOf` (`ahead` true) – one rule of the blocks, their places and their parts. `leftOut` – instead,
  * the blocks of that rule that count in no energy while not begun (D648: their minutes as time without a block).
  */
-function planBlocksOf(day: DayState, ahead: boolean, leftOut = false): Map<string, SupposedBlock> {
+function planBlocksOf(day: DayState, ahead: boolean, which: 'counted' | 'leftOut' | 'both' = 'counted'): Map<string, SupposedBlock> {
   const out = new Map<string, SupposedBlock>()
   const end = day.grid.length
   const now = Math.min(day.now, end)
@@ -306,6 +400,12 @@ function planBlocksOf(day: DayState, ahead: boolean, leftOut = false): Map<strin
       return [b.id, own as BlockInfo] as const
     })
   )
+  // A buffer of decompression as long as it stands (`happenedEnd` – its room before its latest minute): what is anchored after it starts at its end.
+  for (const b of [...spans.values()]) {
+    if (b.decompress?.cost == null || b.decompress.until == null) continue
+    const s = plannedSpan(b, spans)
+    if (s) spans.set(b.id, { ...b, durationMin: Math.max(0, happenedEnd(b, s.start, s.end, b.decompress.until) - s.start) })
+  }
   const gone = (id: string) => {
     const f = day.facts.blocks.get(id)
     return f != null && f.startedAt == null && (f.parkedAt != null || f.cancelledAt != null)
@@ -327,7 +427,8 @@ function planBlocksOf(day: DayState, ahead: boolean, leftOut = false): Map<strin
       if (to > from) at.fill(1, from, to)
     }
     const upToNow = (to: number) => Math.min(to === OPEN ? now : to, now)
-    for (const b of day.blocks) for (const r of day.facts.blocks.get(b.id)?.runs ?? []) if (!r.bg && r.from <= now) mark(r.from, upToNow(r.to))
+    // D655: a block left out of the energy taken as done by its plan is no fact in front (its runs count in none, as `computeEnergy` has them).
+    for (const b of day.blocks) for (const r of day.facts.blocks.get(b.id)?.runs ?? []) if (!r.bg && r.from <= now && !leftOutRun(b, r)) mark(r.from, upToNow(r.to))
     for (const p of day.forecast) if (p.running && !p.bg) mark(Math.max(p.from, now), p.to)
     for (const r of day.facts.requests) mark(r.from, upToNow(r.to))
     for (const d of day.facts.disconnect) mark(d.from, upToNow(d.to))
@@ -350,13 +451,17 @@ function planBlocksOf(day: DayState, ahead: boolean, leftOut = false): Map<strin
   }
   /** The groups whose front is taken: by the id of their first block. */
   const fronts = new Set<string>()
-  for (const b of day.blocks) {
-    // D648: a block counted in no energy while not begun – neither assumed nor in the forecast of the energy (its tile where the forecast puts it).
-    if (!b.inPlan || day.facts.blocks.get(b.id)?.startedAt != null || gone(b.id) || (b.noEnergy === true) !== leftOut) continue
+  // D648: a block counted in no energy while not begun – neither assumed nor in the forecast of the energy (its tile where the forecast puts it):
+  // `which` – the counted ones, those left out, or both (D655 – one pass, the counted first: their places as the drawing has them, the fronts shared).
+  const counted = (b: BlockInfo) => b.noEnergy !== true
+  const order = which === 'both' ? [...day.blocks.filter(counted), ...day.blocks.filter((b) => !counted(b))] : day.blocks.filter((b) => counted(b) === (which === 'counted'))
+  for (const b of order) {
+    if (!b.inPlan || day.facts.blocks.get(b.id)?.startedAt != null || gone(b.id)) continue
     // D647: a flexible block planned in the background – the forecast never runs it, the drawing counts it whole.
     const flexibleBg = b.bg && b.alongside == null && !b.fixed && !b.waits
     if (ahead ? !flexibleBg : b.bg && b.alongside == null && !flexibleBg && !((b.fixed || b.waits) && b.start != null)) continue
     if (anchorGone(b) || (isBuffer(b) && !placed.has(b.id))) continue
+    // A buffer of decompression as long as it stands (`spans` – its room before its latest minute, as the forecast and „odbył się” lay it).
     const s = plannedSpan(spans.get(b.id)!, spans)
     if (!s || s.end <= s.start || (ahead ? s.end <= now : s.start >= now)) continue
     const from = Math.max(0, s.start)
@@ -398,6 +503,14 @@ function planBlocksOf(day: DayState, ahead: boolean, leftOut = false): Map<strin
 }
 
 export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions = {}): EnergyState {
+  return opts.assumePlan ? drawnEnergy(ctx, day, opts) : countEnergy(ctx, day, opts).energy
+}
+
+/**
+ * `computeEnergy` of the day as it is (with `assumePlan` – D641, the blocks it assumes on it) and what it spends. `before` – D665: the costs of the
+ * minutes before now and the one-off costs up to the state now taken from that count (the same grid, now and energy events), the rest from this day.
+ */
+function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before?: MinuteCosts): { energy: EnergyState; costs: MinuteCosts } {
   const g = day.grid
   const end = g.length
   const now = Math.min(day.now, end)
@@ -458,8 +571,9 @@ export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOption
   for (const b of day.blocks) {
     const f = day.facts.blocks.get(b.id)
     if (!f) continue
+    // D655: the runs „odbył się” of a block left out of the energy count in none (D648 stays; a run since, „Zacznij jeszcze raz”, counts).
     const runs = f.runs
-      .filter((r) => r.from <= now)
+      .filter((r) => r.from <= now && !leftOutRun(b, r))
       .map((r) => ({ from: Math.max(0, r.from), to: Math.max(0, r.from, Math.min(r.to === OPEN ? now : r.to, now, end)), bg: r.bg, order: r.begun }))
     actual.push({ b, group: !b.bg ? f.group : null, runs })
   }
@@ -632,6 +746,7 @@ export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOption
     }
   }
   const perMin = pools((p) => raw[p].map((v) => Math.max(-SUM_CAP, Math.min(SUM_CAP, v))))
+  if (before) for (const p of POOLS) perMin[p].set(before.perMin[p].subarray(0, now))
 
   // One-off costs: a switch into work or a project of another category than the foreground before (D205), the contact
   // of a request instead of a switch. Free: the first block after the first check-in, the same category (a resume after
@@ -681,10 +796,13 @@ export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOption
     if (c0 == null || k < c0) continue
     anchorsAt.set(k, [...(anchorsAt.get(k) ?? []), e])
   }
+  const costs: MinuteCosts = {
+    perMin,
+    charges: before ? [...before.charges.filter((ch) => chargeMinute(ch, now) <= now), ...charges.filter((ch) => chargeMinute(ch, now) > now)] : charges
+  }
   const chargesAt = new Map<number, Charge[]>()
-  for (const ch of charges) {
-    // A block of the forecast due now has not begun: its cost comes after the state now.
-    const k = ch.planned && ch.at === now ? now + 1 : ch.at
+  for (const ch of costs.charges) {
+    const k = chargeMinute(ch, now)
     chargesAt.set(k, [...(chargesAt.get(k) ?? []), ch])
   }
   if (c0 != null) {
@@ -809,7 +927,7 @@ export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOption
     }
     if (joined.length) assumedSpans = joined
   }
-  return {
+  const energy: EnergyState = {
     known: c0 != null,
     enabled,
     offToday,
@@ -821,7 +939,7 @@ export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOption
     descents,
     forecast,
     variants: opts.calibration !== true,
-    charges: charges
+    charges: costs.charges
       .filter((ch) => !ch.planned)
       .map(({ planned: _planned, ...ch }) => ch)
       .sort((a, b) => a.at - b.at),
@@ -832,6 +950,7 @@ export function computeEnergy(ctx: DayContext, day: DayState, opts: EnergyOption
     ...(assumedSpans ? { supposed: assumedSpans } : {}),
     warnings
   }
+  return { energy, costs }
 }
 
 /** Descents the leader writes now ('energy.reserve'): computed, not yet registered. Instants. */

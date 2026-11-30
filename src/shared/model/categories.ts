@@ -45,6 +45,8 @@ export interface Variant {
   /** A variant may sit elsewhere (listening is passive, a game is at the computer). */
   place?: Place
   costs?: Costs
+  /** D662 (T3096): the length a new block of the variant gets (and one whose choice changes to it, T3098); absent – its subcategory's. */
+  defaultMin?: number
   /** Removed: out of the choice, kept in the history and the counters (spec „Usunięcie to archiwizacja”). */
   archived?: boolean
 }
@@ -74,7 +76,16 @@ export interface CategoryRules {
   /** Started after the first end of work it counts as a project (D195): learning, watching a lecture, journaling. */
   afterWorkAsProject: boolean
   costs: Costs
+  /** D662 (T3096): the length a new block of the subcategory gets (and one whose choice changes to it, T3098); absent – none (60 min of a new block). */
+  defaultMin?: number
   variants: Variant[]
+}
+
+/** D662: the default length of a choice – the variant's own, else its subcategory's; undefined – none. */
+export function defaultMinOf(rules: CategoryRules | undefined, variantId: string | null): number | undefined {
+  if (!rules) return undefined
+  const v = variantId ? rules.variants.find((x) => x.id === variantId) : undefined
+  return v?.defaultMin ?? rules.defaultMin
 }
 
 export interface Category extends CategoryRules {

@@ -7,8 +7,9 @@
 import type { RawRecord } from '@shared/api'
 import { paths } from '@shared/data/paths'
 import { dayPlan } from '@shared/engine/createDay'
-import { caseBlock, ownTakenBlock, type CaseItem } from '@shared/engine/cases'
+import { caseBlock, type CaseItem } from '@shared/engine/cases'
 import { groupBlockMinutes, planSkip } from '@shared/engine/casesGroup'
+import { filePlanOf, runsOf, withoutAnchored } from '@shared/engine/anchorCascade'
 import { computeDay, type DayContext, type DayState } from '@shared/engine/day'
 import { computeEnergy, shownOf } from '@shared/engine/energy'
 import { lowestEnergy } from '@shared/engine/energyOrder'
@@ -21,26 +22,33 @@ import { useData } from '../../store/data'
 import { countDay, type DayModel } from '../../store/day'
 import { addChange, axisSpanOf, changedPlan, type DayChange } from '../today/dayPush'
 import { tellTaken } from '../today/dayActions'
-import { nextFreeStart, type StartWhere } from './casesUi'
+import type { StartWhere } from './casesUi'
+import { caseFreeStart, ownBlocksOf } from './gapSlots'
 
 /** The sprawy of `items` that „Zaplanuj” puts on the axis, in their order: the done ones are left out (a copy takes every one; one already planned is planned again). */
 export const plannableOf = (items: readonly CaseItem[], copy = false): CaseItem[] => items.filter((x) => planSkip(x, copy) == null)
 
 /**
  * What putting `rs` on the axis of `model`'s day one after another from `startMin` pushes apart (D367): each block is added to
- * the day the ones before it made (and pushed), the blocks of the sprawy's own before – not begun – are out of the day (as for one,
- * `planningOf`); a day gone is history, nothing is pushed there. Returns the new blocks and the pushed ones with their last starts.
+ * the day the ones before it made (and pushed), the blocks of the sprawy's own before – not begun – are out of the day with what is
+ * anchored to them (as for one, `planningOf`; `withoutAnchored`, T3070); a day gone is history, nothing is pushed there. The new blocks
+ * before it hold their starts in each push (`placed`, as D528's – the write puts each sprawa at its own start one after another, T3071).
+ * Returns the new blocks and the pushed ones with their last starts, and `after` – the day's plan as the write leaves it (every new
+ * block at its start, the pushed ones at their last starts, without the old blocks, the buffers taken and what is anchored to them): the
+ * axis of „Od której?” draws it (D658, T3060) – one count for the preview and the write (`planGroupOnAxis`).
  */
-export function planningOfGroup(model: DayModel, today: string, rs: readonly RequestRecord[], startMin: number, copy = false): { blocks: PlanBlock[]; pushed: CasePushed[]; taken: Array<{ id: string; caseId: string }>; changes: Array<{ caseId: string; change: Pick<DayChange, 'block' | 'takes'> }> } {
-  const own = new Set(
-    copy
-      ? []
-      : rs.flatMap((r) => {
-          const b = r.block ? model.ctx.plan.find((x) => x.id === r.block) : undefined
-          return b && model.state.facts.blocks.get(b.id)?.startedAt == null && ownTakenBlock(b, r) ? [b.id] : []
-        })
-  )
-  const without = own.size ? { ...model.ctx, plan: model.ctx.plan.filter((b) => !own.has(b.id)) } : null
+export function planningOfGroup(
+  model: DayModel,
+  today: string,
+  rs: readonly RequestRecord[],
+  startMin: number,
+  copy = false
+): { blocks: PlanBlock[]; pushed: CasePushed[]; taken: Array<{ id: string; caseId: string }>; changes: Array<{ caseId: string; change: Pick<DayChange, 'block' | 'takes'> }>; after: PlanBlock[] } {
+  // The rule of the write (`ownBlocksOf`): a day gone by keeps the old blocks (T3079); a copy has none of before.
+  const own = copy ? new Set<string>() : ownBlocksOf(model, rs, today)
+  // T3140: a begun block anchored to an old one stays with its own start (the rule of the write, `casePlan`).
+  const runs = runsOf(model.state, model.dayFile)
+  const without = own.size ? { ...model.ctx, plan: withoutAnchored(model.ctx.plan, own, runs, filePlanOf(model.ctx)) } : null
   let day: { ctx: DayContext; state: DayState } = without ? { ctx: without, state: computeDay(without) } : model
   const pushes = model.date >= today
   const starts = new Map<string, number>()
@@ -54,7 +62,7 @@ export function planningOfGroup(model: DayModel, today: string, rs: readonly Req
   for (const r of rs) {
     // D513: a copy is a new sprawa – it has no block of before.
     const block = caseBlock(copy ? { ...r, day: null, block: null } : r, at, model.state.settings.categories)
-    const change = addChange(day, block, pushes)
+    const change = addChange(day, block, pushes, new Set(blocks.map((b) => b.id)))
     for (const p of change.pushed) starts.set(p.id, p.startMin)
     if (change.takes) {
       const span = axisSpanOf(day, change.takes.id)
@@ -68,9 +76,7 @@ export function planningOfGroup(model: DayModel, today: string, rs: readonly Req
       changes.push({ caseId: r.id, change: { block, takes: t.buffer } })
     }
     const gone = new Set(taken.map((t) => t.id))
-    const plan = changedPlan(day.ctx.plan, change)
-      .filter((b) => !gone.has(b.id))
-      .map((b) => (starts.has(b.id) ? { ...b, startMin: starts.get(b.id)! } : b))
+    const plan = withoutAnchored(changedPlan(day.ctx.plan, change), gone, runs, filePlanOf(model.ctx)).map((b) => (starts.has(b.id) ? { ...b, startMin: starts.get(b.id)! } : b))
     const ctx = { ...day.ctx, plan }
     day = { ctx, state: computeDay(ctx) }
     blocks.push(block)
@@ -80,7 +86,7 @@ export function planningOfGroup(model: DayModel, today: string, rs: readonly Req
     const block = model.ctx.plan.find((b) => b.id === id)
     return block ? [{ block, startMin }] : []
   })
-  return { blocks, pushed, taken, changes }
+  return { blocks, pushed, taken, changes, after: [...day.ctx.plan] }
 }
 
 /** The lowest energy of the day before and after a change (D529), as shown – only for a day with a forecast of energy. */
@@ -145,6 +151,10 @@ export async function planGroupOnAxis(model: DayModel, today: string, items: rea
 
 /**
  * The start „Zaplanuj…” proposes (D530): the beginning of the nearest free place of the day from now that takes the whole group –
- * today from the next quarter after now (not before the wake), another day an hour after the wake (`nextFreeStart`, as for one).
+ * today from the next quarter after now (not before the wake), another day an hour after the wake (`nextFreeStart`, as for one) – on the
+ * day without the sprawy's own blocks of before (`ownlessDay`, T3077: the day of the gaps of the axis and of the places of D659).
  */
-export const groupFreeStart = (model: DayModel, where: StartWhere, items: readonly CaseItem[]): number => nextFreeStart(model.state, where, groupBlockMinutes(plannableOf(items).map((x) => x.record)) || 60)
+export function groupFreeStart(model: DayModel, today: string, where: StartWhere, items: readonly CaseItem[]): number | null {
+  const records = plannableOf(items).map((x) => x.record)
+  return caseFreeStart(model, today, records, where, groupBlockMinutes(records) || 60)
+}

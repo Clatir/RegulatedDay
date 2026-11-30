@@ -35,7 +35,7 @@ import { useNewShortcut } from '../../lib/escape'
 import { DEL_RING, deleteMark, removeTarget, useDeleteResolver, useDeleteSelected, type DeleteTarget } from '../../lib/deleteKey'
 import { caseAnswer, changeCase, createRequest, createTask, moveCase, removeCase, undoCaseStep, useCases } from '../../store/cases'
 import { addPerson, saveRd, useData } from '../../store/data'
-import { useDay } from '../../store/day'
+import { useDayCount } from '../../store/day'
 import { changeTaskSteps } from '../../store/steps'
 import { tickCaseStep } from '../steps/stepsFinish'
 import { openHistoryOf, takeFoundPick, takePick, undoToast, useUi } from '../../store/ui'
@@ -50,9 +50,13 @@ import { CaseMenuButton } from './CaseMenuButton'
 import { DueMark } from './DueMark'
 import { PriorityMark } from './PriorityMark'
 import { caseRowMenu } from './rowMenu'
-import { nextFreeStart, submitTitle } from './casesUi'
+import { submitTitle } from './casesUi'
 import { useCasesGroup, type CasesGroup } from './useCasesGroup'
 import { planOnAxis } from './planOnAxis'
+import { GapSlotButtons } from './GapSlotButtons'
+import { PlanAxis } from './PlanAxis'
+import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT, NO_PLACE_TEXT } from './planPreview'
+import { caseFreeStart, useGapSlots } from './gapSlots'
 import { SeriesFields } from '../series/SeriesFields'
 import { UnsavedRuleDialog, type RuleGuard } from '../series/UnsavedRuleDialog'
 import { draftProblem, repeatChanged, repeatDraft, repeatInputOf, type SeriesDraft } from '../series/seriesForm'
@@ -628,7 +632,10 @@ function DateRow({ label, id, value, today, note, onSet }: { label: string; id: 
 
 /**
  * „Zaplanuj” on the page (D384): a day and a start – the block of the sprawa stands there (a day gone by or a start taken:
- * as on the axis); proposed – the nearest free place of the day from now.
+ * as on the axis); proposed – the nearest free place of the day from now. Under the fields (D659) up to three places of the next 7 days
+ * where it fits (`useGapSlots`, for the length typed too) – a click puts the day and the hour into the fields, as typed. Under them (D658)
+ * the axis of the day of the field (`PlanAxis`): the block's shadow at the hour, the blocks it pushes apart moved – the count of „Postaw
+ * na osi” (`planningOf`); a click on a gap puts its hour into the field.
  */
 function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; title: string; onDone: () => void }) {
   const now = useNow(60_000)
@@ -638,12 +645,16 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
   // a proposal is pinned first (counted again for the longer block it would move to another free place).
   const [length, setLength] = useState<number | null>(null)
   const long = length ?? estimateOf(x.record)
-  const model = useDay(date)
-  const proposed = model ? nextFreeStart(model.state, { isToday: date === today, nowMin: logicalMinuteOf(date, now), wakeMin: model.ctx.wakeMin }, long) : null
+  const { model, failed } = useDayCount(date)
+  const slots = useGapSlots([x.record], today, length ?? undefined)
+  // T3077: proposed on the day the gaps of the axis and the places are counted on – without the sprawa's own block of before.
+  // T3078: no proposal on a day that cannot be read now, nor on the memory of an earlier read (`useDayCount` gives no model then).
+  const proposed = useMemo(() => (model && !failed ? caseFreeStart(model, today, [x.record], { isToday: date === today, nowMin: logicalMinuteOf(date, now), wakeMin: model.ctx.wakeMin }, long) : null), [model, failed, today, x.record, date, now, long])
   const at = start ?? proposed
   const [busy, setBusy] = useState(false)
   const save = async () => {
-    if (!model || at == null) return
+    // T3078: a day whose read failed – nothing is written (the axis says it cannot be read now), nothing waits for it.
+    if (!model || at == null || failed) return
     setBusy(true)
     try {
       const res = await planOnAxis(model, today, x.record, title, at, length ?? undefined)
@@ -663,12 +674,31 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
       <span className="text-muted" data-testid="case-plan-length">
         {durationLabel(long)}
       </span>
-      <button type="button" className="btn btn-accent h-[24px] px-2 text-[12px]" disabled={!model || at == null || busy} onClick={() => void save()} data-testid="case-plan-save">
+      {/* T3078: off with its reason while the day is not read yet, or cannot be read now (nothing would be written), or with no hour. */}
+      <button
+        type="button"
+        className="btn btn-accent h-[24px] px-2 text-[12px]"
+        disabled={!model || failed || at == null || busy}
+        title={failed ? AXIS_UNREADABLE_TEXT : !model ? AXIS_COUNTING_TEXT : at == null ? NO_PLACE_TEXT : undefined}
+        onClick={() => void save()}
+        data-testid="case-plan-save"
+      >
         Postaw na osi
       </button>
       <button type="button" className="text-muted hover:text-fg" onClick={onDone}>
         anuluj
       </button>
+      <GapSlotButtons
+        found={slots}
+        today={today}
+        chosen={{ date, startMin: start }}
+        onPick={(s) => {
+          setDate(s.date)
+          setStart(s.startMin)
+        }}
+        className="basis-full"
+      />
+      <PlanAxis model={model} failed={failed} date={date} today={today} records={[x.record]} startMin={at} {...(length != null ? { lengthMin: length } : {})} slots={slots} onPick={setStart} className="basis-full" />
     </div>
   )
 }

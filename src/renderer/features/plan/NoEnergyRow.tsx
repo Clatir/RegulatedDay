@@ -4,6 +4,8 @@
  * what the tile says (`TileCost` keeps it – the window steps aside for a series' question and comes back with it).
  */
 export const NO_ENERGY_TEXT = 'Nie licz do energii'
+/** D655: the words of the struck-through bolt (D661) on the label of a block taken as done by its plan that still counts in no energy. */
+export const NO_ENERGY_KEPT_TEXT = 'Nie liczy się do energii (odbył się wg planu)'
 
 export function NoEnergyRow({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   return (

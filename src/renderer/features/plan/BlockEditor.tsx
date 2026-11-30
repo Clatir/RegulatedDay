@@ -27,6 +27,7 @@ import { groupOfCategory } from '@shared/model/categoryTree'
 import { BLOCK_NAME_MAX, isSessionEntry, type PlanBlock } from '@shared/model/plan'
 import { isBuffer } from '@shared/engine/decompress'
 import { routineMinutes, type Routine } from '@shared/model/routines'
+import { chosenLength } from '@shared/engine/planEdit'
 import type { SessionDef } from '@shared/model/settings'
 import { SESSION_ANCHOR } from '@shared/engine/createDay'
 import { olderComputers } from '@shared/model/note'
@@ -84,6 +85,7 @@ export function BlockEditor({
   day,
   dayNotes,
   lengthSource,
+  lengthByChoice = false,
   historyOf,
   begun
 }: {
@@ -138,6 +140,11 @@ export function BlockEditor({
   dayNotes?: ReactNode
   /** D649: under „Długość” – the button that writes the block's length to its source („Dziś”: a block of a template); left out – none. */
   lengthSource?: ReactNode
+  /**
+   * D662 (T3098): the block is defined here (a new block, a block of your own in „Dziś”, a template's, a series') – a change of its subcategory or variant
+   * gives it the new choice's default length while its length is the one its choice before gave it (`chosenLength`). Left out – the length stays.
+   */
+  lengthByChoice?: boolean
   /** The file of the record „Historia” opens when the place does not say it (a series: the part edited – `series/<id>.json`, UX18); a day's block has its day's plan. */
   historyOf?: string
   /** The block has begun (a day's panel: running, paused or over) – its length is a measure now, no hint from the history (T2933). */
@@ -194,6 +201,12 @@ export function BlockEditor({
   // lecture, a class of a „zjazd”, a session's entry of a template (T2933).
   const scheduled = isBuffer(block) || block.origin === 'session' || block.origin === 'lecture' || block.origin === 'zjazd' || isSessionEntry(block)
   const durationHint = useDurationHint((h) => blockSamples(h, block.categoryId), block.durationMin, !readOnly && newDated && !begun && !scheduled)
+  // D662 (T3098): a new subcategory or variant – with its default length while the block's length is still the one its choice before gave it.
+  const choose = (patch: { categoryId?: string; variantId: string | null }) => {
+    const next = { categoryId: patch.categoryId ?? block.categoryId, variantId: patch.variantId }
+    const length = lengthByChoice && !begun && !scheduled ? chosenLength(block, next, names.settings.categories) : undefined
+    return set({ ...patch, ...(length != null ? { durationMin: length } : {}) })
+  }
   return (
     <aside className={cx('flex shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-panel p-3', SIDE_PANEL_WIDTH)} data-testid="block-editor" {...drop.bind}>
       <div className="flex items-center gap-2">
@@ -232,7 +245,7 @@ export function BlockEditor({
             value={block.categoryId}
             groups={groupedCategoryOptions(names, block.categoryId)}
             options={newOption(true)}
-            onChange={(categoryId) => (categoryId === NEW_THING ? setMaking('category') : set({ categoryId, variantId: null }))}
+            onChange={(categoryId) => (categoryId === NEW_THING ? setMaking('category') : choose({ categoryId, variantId: null }))}
             className="min-w-0 flex-1"
             aria-label="Podkategoria"
             data-testid="block-category"
@@ -246,7 +259,7 @@ export function BlockEditor({
             <Choice
               value={block.variantId ?? '-'}
               options={[{ value: '-', label: 'bez wariantu' }, ...variants.map((v) => ({ value: v.id, label: v.name })), ...newOption(true)]}
-              onChange={(v) => (v === NEW_THING ? setMaking('variant') : set({ variantId: v === '-' ? null : v }))}
+              onChange={(v) => (v === NEW_THING ? setMaking('variant') : choose({ variantId: v === '-' ? null : v }))}
               className="min-w-0 flex-1"
               aria-label="Wariant"
               data-testid="block-variant"
@@ -359,7 +372,7 @@ export function BlockEditor({
           onClose={() => setMaking(null)}
           onCreated={(variantId) => {
             setMaking(null)
-            void set({ variantId })
+            void choose({ variantId })
           }}
         />
       )}
@@ -370,7 +383,7 @@ export function BlockEditor({
           onClose={() => setMaking(null)}
           onCreated={(categoryId) => {
             setMaking(null)
-            void set({ categoryId, variantId: null })
+            void choose({ categoryId, variantId: null })
           }}
         />
       )}

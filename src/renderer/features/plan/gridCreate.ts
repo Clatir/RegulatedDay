@@ -2,13 +2,14 @@
  * A new block taken from the grid of time (D366): the minute under a pointer and the range a drag over an empty place
  * gives – on the 5-min grid of the dragging (D305), never shorter than 5 min. Pure; `gridDrag.tsx` holds the gesture.
  */
+import { NEW_BLOCK_MIN } from '@shared/engine/planEdit'
 import { DRAG_STEP_MIN, MAX_BLOCK_MIN, MIN_BLOCK_MIN } from '@shared/model/plan'
 
 /** A drag starts past 4 px – a shorter move is a click (D305, D366). */
 export const DRAG_FROM_PX = 4
 
 /** The length of a new block that was only clicked, or dragged across days without a move up or down (D366, D371). */
-export const DEFAULT_NEW_BLOCK_MIN = 60
+export const DEFAULT_NEW_BLOCK_MIN = NEW_BLOCK_MIN
 
 /**
  * A move of the pointer by (`dx`, `dy`) pixels from where it went down is a drag, not a click. On a single column (`'y'`,
@@ -21,6 +22,8 @@ export const dragStarted = (dx: number, dy: number, axis: 'y' | 'xy' = 'xy'): bo
 export interface GridRange {
   startMin: number
   endMin: number
+  /** No move up or down – the length is `flatMin` (a drag across days only, D371): as a click for the default length (D662, przegląd 3). */
+  flat?: true
 }
 
 /** A minute on the 5-min grid (the nearest). */
@@ -45,8 +48,10 @@ export function gridRange(fromPx: number, toPx: number, lo: number, hi: number, 
   const bottom = minuteAtPx(Math.max(fromPx, toPx), lo, ppm)
   const a = snapMinute(clamp(top))
   const b = snapMinute(clamp(bottom))
-  const shortest = snapMinute(top) === snapMinute(bottom) && flatMin != null ? flatMin : MIN_BLOCK_MIN
+  const flat = snapMinute(top) === snapMinute(bottom) && flatMin != null
+  const shortest = flat ? flatMin : MIN_BLOCK_MIN
   const end = Math.min(Math.max(b, a + shortest), a + MAX_BLOCK_MIN)
   // Kept within the column: what would end past its bottom ends there, the start going up if it must for 5 min.
-  return end > hi ? { startMin: Math.min(a, hi - MIN_BLOCK_MIN), endMin: hi } : { startMin: a, endMin: end }
+  const range = end > hi ? { startMin: Math.min(a, hi - MIN_BLOCK_MIN), endMin: hi } : { startMin: a, endMin: end }
+  return flat ? { ...range, flat: true } : range
 }

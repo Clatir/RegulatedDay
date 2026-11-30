@@ -22,6 +22,7 @@ import { answerEvents, type Question } from './auto'
 import { isBoundaryWork, plannedSpan, startPlanned } from './blocks'
 import { computeDay, type DayContext, type DayState } from './day'
 import { explainMinutes, inExplain, type Explain } from './explain'
+import { happenedDrafts, happenedEnd } from './happened'
 import { foldFacts, isRunning, ranMinutes, type BlockFact } from './facts'
 import { atOf, gridOf } from './grid'
 import { dayOutcome, outcomeChanges, type DayOutcome, type OutcomeChange } from './outcome'
@@ -229,7 +230,9 @@ export function ritualRows(state: DayState, activity: Activity | null): RitualRo
   for (const info of state.blocks) {
     const b = f.blocks.get(info.id)
     const span = plannedSpan(info, byId)
-    if (info.inPlan && span && span.end <= state.now && b?.startedAt == null && b?.parkedAt == null && b?.cancelledAt == null) {
+    // A buffer of decompression with no room before its latest minute (D655, `happenedEnd`) never happened – no row.
+    const room = span != null && happenedEnd(info, span.start, span.end, info.decompress?.until ?? null) > span.start
+    if (info.inPlan && span && room && span.end <= state.now && b?.startedAt == null && b?.parkedAt == null && b?.cancelledAt == null) {
       const used = info.rules.kind === 'session' ? useOf(span.start, span.end) : null
       out.push({ id: ritualRowId(date, 'skipped', info.id), kind: 'skipped', block: info.id, fixed: info.fixed, from: span.start, to: span.end, used, afterClose: after(span.end) })
     }
@@ -345,10 +348,10 @@ export function ritualAnswer(state: DayState, row: RitualRow, choice: string, at
         // It happened (a correction of times can follow): a session while the computers were used within its window, else
         // at its planned time – times never given by you, so never a sample nor a note (T500).
         const info = state.blocks.find((b) => b.id === row.block)!
-        return [
-          { k: 'block.start', block: row.block, at: row.used?.from ?? atOf(g, row.from), bg: info.bg, planned: startPlanned(info, plan), confirmUntil: null, how: 'plan' },
-          { k: 'block.end', block: row.block, at: row.used?.to ?? atOf(g, row.to), done: true, rule: null }
-        ]
+        // A buffer of decompression as long as it stands (`happenedEnd`); none of it has room – nothing happened.
+        const to = happenedEnd(info, row.from, row.to, info.decompress?.until ?? null)
+        if (to <= row.from) return null
+        return happenedDrafts(info, plan, row.used?.from ?? atOf(g, row.from), row.used?.to ?? atOf(g, to))
       }
       return null
     }

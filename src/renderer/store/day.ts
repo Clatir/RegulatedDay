@@ -20,6 +20,9 @@ import { useData } from './data'
 
 const cache = new Map<string, DayData>()
 
+/** The window's memory of the days read, forgotten (tests: each starts with no day read – T3078). */
+export const clearDayReads = (): void => cache.clear()
+
 /**
  * Days other than today's three are not in the signature of the data (the main process does not watch every day): they
  * are read again this often too, so a change made on another computer reaches an open day by itself.
@@ -38,12 +41,30 @@ export const dayUsable = (d: Pick<DayData, 'complete' | 'unknown' | 'away'>): bo
  * while `on` is false): never the window's memory of an earlier read, which may be hours old (the short night, T2526).
  */
 export function useDayData(date: string, on = true, fresh = false): DayData | null {
+  return useRead(date, on, fresh, false).data
+}
+
+/**
+ * `useDayData` with whether the last read of `date` since the day was taken failed (D658, T3078 – the forms of „Zaplanuj…” only): the data
+ * are the same (the last one read is shown meanwhile, as everywhere); a read that answers clears it, another date (or back on this one)
+ * too. No read started (the folder not open) – not failed.
+ */
+export function useDayRead(date: string, on = true, fresh = false): { data: DayData | null; failed: boolean } {
+  return useRead(date, on, fresh, true)
+}
+
+/** The read of `useDayData`; `track` – the failure of the last read is kept too (`useDayRead`; without it no state of it is ever set). */
+function useRead(date: string, on: boolean, fresh: boolean, track: boolean): { data: DayData | null; failed: boolean } {
   const stamp = useData((s) => s.stamp)
   const open = useData((s) => s.view?.status === 'open')
   const reread = useNow(REREAD_MS)
   const [data, setData] = useState<DayData | null>(() => (fresh ? null : (cache.get(date) ?? null)))
+  // The date whose last read failed (another date's failure says nothing of this one).
+  const [failed, setFailed] = useState<string | null>(null)
   useEffect(() => {
     setData(fresh ? null : (cache.get(date) ?? null))
+    // Another day (or back on this one): its read starts again – a failure of before is not this read's (T3078).
+    if (track) setFailed(null)
   }, [date, fresh])
   useEffect(() => {
     if (fresh && !on) setData(null)
@@ -53,14 +74,19 @@ export function useDayData(date: string, on = true, fresh = false): DayData | nu
       .dayData(date)
       .then((d) => {
         cache.set(date, d)
-        if (alive) setData(d)
+        if (alive) {
+          setData(d)
+          if (track) setFailed(null)
+        }
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (alive && track) setFailed(date)
+      })
     return () => {
       alive = false
     }
   }, [date, stamp, open, reread, on])
-  return data
+  return { data, failed: failed === date }
 }
 
 /**
@@ -113,7 +139,20 @@ export function dayTypeNow(model: DayModel | null): DayTypeId {
 
 /** The day counted now (null until its data are read). */
 export function useDay(date: string): DayModel | null {
-  const data = useDayData(date)
+  return useCounted(date, useDayData(date))
+}
+
+/**
+ * `useDay` with whether the last read of the day failed since the day was taken (`useDayRead`, T3078): the model is the same – the memory
+ * of an earlier read meanwhile, as everywhere. The forms of „Zaplanuj…” only.
+ */
+export function useDayCount(date: string): { model: DayModel | null; failed: boolean } {
+  const { data, failed } = useDayRead(date)
+  return { model: useCounted(date, data), failed }
+}
+
+/** `data` counted now as the day `date` (`countDay`), again when the data change or the clock ticks. */
+function useCounted(date: string, data: DayData | null): DayModel | null {
   const rd = useData((s) => s.rd)
   const templates = useData((s) => s.templates)
   const lectures = useData((s) => s.lectures)

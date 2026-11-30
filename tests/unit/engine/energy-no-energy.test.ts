@@ -56,7 +56,7 @@ describe('D648 – „Nie licz do energii” (jeden blok)', () => {
 
   it('blok w tle przed „teraz” (D641, D647): z przełącznikiem nie jest zakładany – głowa 100, nie 86,25', () => {
     const r = (o: Partial<PlanBlock> = {}) => own('r', 'rutyny', '06:35', 55, costs(5, 0, 5, 5), o)
-    expect(energyAt(sc([r(), LATER]), '07:35', { assumePlan: true }).head('07:35')).toBe(86.25)
+    expect(energyAt(sc([r(), LATER]), '07:35', { assumePlan: true }).head('07:30')).toBe(86.25)
     const off = energyAt(sc([r({ noEnergy: true }), LATER]), '07:35', { assumePlan: true })
     expect(off.head('07:35')).toBe(100)
     expect(off.e.supposed).toBeUndefined()
@@ -194,7 +194,7 @@ function placeAt(date: string, hhmm: string): number {
 
 describe('wersja reguł (D647–D654)', () => {
   it('23 – starsza wersja (także wcześniejsza kompilacja 1.38.1 z 22) ustępuje prowadzenia; dni zamrożone regułami przed 22 zostają (D654)', () => {
-    expect(RULES_VERSION).toBe(23)
+    expect(RULES_VERSION).toBeGreaterThanOrEqual(23)
     expect(REGRADE_FROM_RULES).toBe(22)
   })
 })

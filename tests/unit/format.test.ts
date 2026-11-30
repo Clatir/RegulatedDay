@@ -105,7 +105,7 @@ describe('Czas i długość (Konwencje interfejsu)', () => {
     expect(value(parseDate('2026-10-21', '2030-01-01'))).toBe('2026-10-21')
     expect(parseDate('31.02', '2026-10-25').ok).toBe(false)
     expect(parseDate('31.02.2027', '2026-10-25').ok).toBe(false)
-    expect(parseDate('jutro', '2026-10-25').ok).toBe(false)
+    expect(parseDate('jutro?', '2026-10-25').ok).toBe(false)
   })
 
   it('data bez roku w zakresie przeszłych dni (eksport CSV) to najbliższa taka data do dziś', () => {

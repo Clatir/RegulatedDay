@@ -468,7 +468,10 @@ describe('D647 – „Dziś”: rutyna w tle przed check-inem', () => {
     const { axis } = axisAt(s, '07:35')
     expect(axis.energy!.assumed).toBe(true)
     expect(at(axis.energy!, lm('07:30')).head).toBe(86.25)
-    expect(at(axis.energy!, lm('07:40')).head).toBe(86.25)
+    // D665: up to now as after „Potwierdź minione wg planu” – free time after a block that ran (`rest`): „gra” +0,05 a minute; from now on the day's
+    // real forecast (its time no regeneration before the click).
+    expect(at(axis.energy!, lm('07:35')).head).toBe(86.5)
+    expect(at(axis.energy!, lm('07:40')).head).toBe(86.5)
     expect(axis.items.find((i) => i.id === 'r')).toMatchObject({ startMin: lm('06:35'), endMin: lm('07:30'), supposed: true, background: true })
   })
 })

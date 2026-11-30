@@ -7,6 +7,7 @@
 import { durationLabel, logicalClock, parseDate, plDayMonth, WEEKDAY_SHORT } from './format'
 import { ESTIMATE_RANGE } from './model/requests'
 import { addDays, weekday } from './time/zone'
+import { WEEKDAY_WORDS } from './weekdayWords'
 
 /** „pt 20.11” – a day by its weekday and date; a day of another year than `today`'s with its year („wt 05.01.2027”). */
 export function shortDay(date: string, today: string): string {
@@ -20,17 +21,6 @@ export function dayWord(date: string, today: string): string {
   if (date === addDays(today, 1)) return 'jutro'
   return shortDay(date, today)
 }
-
-/** The weekdays as the quick capture takes them (`!pt`, `!pon`, `!piątek`; without the Polish letters too), 1 = Monday. */
-const WEEKDAY_WORDS = new Map<string, number>([
-  ...['pn', 'pon', 'poniedziałek', 'poniedzialek'].map((w) => [w, 1] as const),
-  ...['wt', 'wto', 'wtorek'].map((w) => [w, 2] as const),
-  ...['śr', 'sr', 'śro', 'sro', 'środa', 'sroda'].map((w) => [w, 3] as const),
-  ...['cz', 'czw', 'czwartek'].map((w) => [w, 4] as const),
-  ...['pt', 'pią', 'pia', 'piątek', 'piatek'].map((w) => [w, 5] as const),
-  ...['sb', 'sob', 'sobota'].map((w) => [w, 6] as const),
-  ...['nd', 'ndz', 'niedz', 'niedziela'].map((w) => [w, 7] as const)
-])
 
 /**
  * The day a word of the quick capture names (T856): „dziś” / „dzis”, „jutro”, a weekday – the nearest such day from
