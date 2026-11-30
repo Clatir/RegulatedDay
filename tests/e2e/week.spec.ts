@@ -1170,8 +1170,10 @@ test('Pamięć okresu i klawisze (UX8, D2, D6): następny tydzień → dzień �
       await expect(page.getByTestId('day-add')).toBeVisible({ timeout: 30_000 })
       await page.keyboard.press('PageUp')
       await expect(page.getByTestId('day-today')).toBeEnabled({ timeout: 30_000 })
+      // The day before counted too before Home (T3171): „Dziś” is on as soon as the date moves, the keys only after the count.
+      await expect(page.getByTestId('day-add')).toBeVisible({ timeout: 30_000 })
       await page.keyboard.press('Home')
-      await expect(page.getByTestId('day-today')).toBeDisabled()
+      await expect(page.getByTestId('day-today')).toBeDisabled({ timeout: 30_000 })
       await page.getByTestId('day-back').click()
       await expect(page.getByTestId('week')).toBeVisible()
       await expect(page.getByTestId('week-title')).toHaveAttribute('data-week', next)
