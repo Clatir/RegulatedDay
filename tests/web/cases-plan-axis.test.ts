@@ -32,7 +32,7 @@ import { besideGroupSuffix, besideSingleText, ownBlockIds, targetNameOf } from '
 import { besideNotes, dayText } from '@renderer/features/cases/planBeside'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT, gapStartAt, previewText } from '@renderer/features/cases/planPreview'
 import { useData } from '@renderer/store/data'
-import { clearDayReads, useDay, type DayModel } from '@renderer/store/day'
+import { clearDayReads, setDayRetries, useDay, type DayModel } from '@renderer/store/day'
 import { useGroupLine } from '@renderer/store/groupLine'
 import { closeToast, useUi } from '@renderer/store/ui'
 import { planToday } from '@renderer/features/week/weekCaseDrop'
@@ -53,11 +53,14 @@ beforeEach(() => {
   vi.setSystemTime(AT)
   // The window's memory of the days read: none from another test (T3078).
   clearDayReads()
+  // A read that fails is tried again (1.43.0) – here at once: the form's „Nie mogę…” comes after the last try.
+  setDayRetries([0, 0])
 })
 afterEach(() => {
   act(() => root?.unmount())
   host?.remove()
   root = host = null
+  setDayRetries()
   for (const t of useUi.getState().toasts) closeToast(t.id)
   useGroupLine.setState({ lines: {} })
   delete (window as unknown as { rd?: unknown }).rd

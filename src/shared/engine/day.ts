@@ -88,6 +88,11 @@ export interface DayContext {
    * edit counts its change on it and lays the buffers again (`planWithBuffers`). None – `plan` is it.
    */
   basePlan?: readonly PlanBlock[]
+  /**
+   * The ids the day's file cancels for the day or moves to another day (`cancelled`, `movedTo` – `goneOf`); left out – none. Review xhigh r4: what tells
+   * a block taken off the plan after its start (no row „reszta niezrobiona” – `ritualRows`) from one begun outside the plan („Pracuję”, „Przerwa”).
+   */
+  gone?: readonly string[]
   /** Today's wake time and tomorrow's (for the bedtime), logical minutes. */
   wakeMin: number
   nextWakeMin: number

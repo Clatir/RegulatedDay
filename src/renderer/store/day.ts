@@ -34,6 +34,10 @@ const REREAD_MS = 30_000
  * these pauses (ms) while the hook still wants it – the view changes in a second or so, never only at the next change or the read every 30 s.
  */
 export const DAY_RETRY_MS: readonly number[] = [1000, 3000]
+let retries: readonly number[] = DAY_RETRY_MS
+
+/** The pauses of the tries again (tests of the forms: none to wait for – `[0, 0]`); left out – `DAY_RETRY_MS`. */
+export const setDayRetries = (ms: readonly number[] = DAY_RETRY_MS): void => void (retries = ms)
 
 /**
  * A day a change may be judged on: read whole now, or as last read with the data folder away (E8b.1 – the change waits
@@ -90,9 +94,10 @@ function useRead(date: string, on: boolean, fresh: boolean, track: boolean): { d
         })
         .catch(() => {
           if (!alive) return
-          if (track) setFailed(date)
-          const wait = DAY_RETRY_MS[retry]
+          const wait = retries[retry]
           if (wait != null) again = setTimeout(() => void read(retry + 1), wait)
+          // Review xhigh r4: failed – only once no try is left (a try again on its way is no failure to say yet).
+          else if (track) setFailed(date)
         })
     void read(0)
     return () => {

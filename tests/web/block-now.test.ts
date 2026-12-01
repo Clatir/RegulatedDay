@@ -156,8 +156,10 @@ describe('D714, przegląd xhigh r3: „Wznów” menu kafelka tylko na warunkach
   it('zapauzowany bez niczego z przodu – „Wznów”', () => {
     expect(pausedAt('10:30').resumable).toEqual(new Set(['b']))
   })
-  it('biegnie prośba – bez „Wznów” (pasek go nie daje)', () => {
-    expect(pausedAt('10:30', (s) => s.request('r1', '10:25', null)).resumable).toEqual(new Set())
+  it('biegnie prośba, która przerwała blok – bez „Wznów” (wróci po „Koniec”); prośba, która go nie przerwała – „Wznów” jak w pasku', () => {
+    const interrupting = (s: Scenario) => s.raw({ k: 'request.start', request: 'r1', at: s.at('10:25'), mode: 'now', person: null, estimateMin: null, hardEndAt: null, interrupts: 'b' }, '10:25')
+    expect(pausedAt('10:30', interrupting).resumable).toEqual(new Set())
+    expect(pausedAt('10:30', (s) => s.request('r1', '10:25', null)).resumable).toEqual(new Set(['b']))
   })
   it('otwarte „Odcinam się” – bez „Wznów”', () => {
     expect(pausedAt('10:30', (s) => s.disconnect('10:25', null)).resumable).toEqual(new Set())

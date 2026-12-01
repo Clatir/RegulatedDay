@@ -19,8 +19,8 @@ import { clearDayReads, type DayModel } from '@renderer/store/day'
 const Y = '2026-11-30'
 const T = '2026-12-01'
 const yFile: RawRecord = { schema: 1, date: Y, blocks: [{ id: 'w', categoryId: 'inne', startMin: 20 * 60, durationMin: 15, fixed: false, origin: 'user', name: 'Pranie' }] }
-const at = placeLogical(Y, 19 * 60 + 15)
-const started = { id: 'pca-1', c: 'pca', n: 1, t: at, l: at, v: RULES_VERSION, day: Y, dom: 'timer', k: 'block.start', block: 'w', at, bg: true, planned: { name: null, task: null, routine: null, requests: [], categoryId: 'inne', variantId: null, durationMin: 15, fixed: false, costs: null, routineCosts: null, bgCostPct: null }, confirmUntil: null, how: 'click' } as unknown as AnyEvent
+const startAt = (at: number, bg: boolean) => ({ id: 'pca-1', c: 'pca', n: 1, t: at, l: at, v: RULES_VERSION, day: Y, dom: 'timer', k: 'block.start', block: 'w', at, bg, planned: { name: null, task: null, routine: null, requests: [], categoryId: 'inne', variantId: null, durationMin: 15, fixed: false, costs: null, routineCosts: null, bgCostPct: null }, confirmUntil: null, how: 'click' }) as unknown as AnyEvent
+const started = startAt(placeLogical(Y, 19 * 60 + 15), true)
 
 let root: Root | null = null
 let host: HTMLElement | null = null
@@ -36,7 +36,8 @@ afterEach(() => {
   useData.setState(data, true)
 })
 
-async function mount(events: AnyEvent[]) {
+/** `begunToday` – today's day has a block begun (yesterday's block in front is asked of then too). */
+async function mount(events: AnyEvent[], begunToday = false) {
   clearDayReads()
   const sent: EditEntry[][] = []
   const rd: Partial<RdApi> = {
@@ -51,7 +52,8 @@ async function mount(events: AnyEvent[]) {
   }
   ;(window as unknown as { rd: Partial<RdApi> }).rd = rd
   useData.setState({ view: { status: 'open', seriesDays: {} } as unknown as DataView, rd: rdFrom({}) })
-  const model = { date: T, dayFile: dayFileFrom({ schema: 1, date: T }, T), data: { dayFile: null } } as unknown as DayModel
+  const blocks = new Map(begunToday ? [['dz', { startedAt: 10 }]] : [])
+  const model = { date: T, dayFile: dayFileFrom({ schema: 1, date: T }, T), data: { dayFile: null }, state: { facts: { blocks } } } as unknown as DayModel
   const names = { rd: rdFrom({}), settings: rdFrom({}).settings, routines: [], requests: [] } as never
   host = document.createElement('div')
   document.body.append(host)
@@ -74,6 +76,15 @@ describe('D715 (2): plan poranny – blok w tle z wczoraj bez końca', () => {
     await act(async () => void q('ask-behind-keep')!.click())
     expect(rd.timer).not.toHaveBeenCalled()
     expect(JSON.stringify(sent)).toContain(`behind:${Y}:w`)
+  })
+  it('przegląd xhigh r4: blok z przodu z wczoraj – karta dopiero, gdy dziś coś się zaczęło, bez „w tle”', async () => {
+    const front = startAt(placeLogical(Y, 23 * 60 + 30), false)
+    await mount([front])
+    expect(q('ask-behind-w')).toBeNull()
+    act(() => root!.unmount())
+    host!.remove()
+    await mount([front], true)
+    expect(q('ask-behind-w')!.textContent).toContain('„Pranie” biegnie od wczoraj 23:30')
   })
   it('bez bloku w tle z wczoraj – bez karty', async () => {
     await mount([])

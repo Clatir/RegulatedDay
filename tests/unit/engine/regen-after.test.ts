@@ -300,12 +300,28 @@ describe('D714: „Pauza” – jedna reguła; zaczęty i zaparkowany blok w ryt
     expect(ritualRows(done.state('22:00'), null).some((r) => r.kind === 'parkedBegun')).toBe(false)
   })
 
-  it('przegląd xhigh r3: zaczęty i zaparkowany, potem zdjęty z planu (usunięty albo odwołany na dzień) – bez wiersza „reszta niezrobiona”', () => {
+  it('przegląd xhigh r3: zaczęty i zaparkowany, potem zdjęty z planu (odwołany na dzień albo przeniesiony – `gone`) – bez wiersza „reszta niezrobiona”', () => {
     const s = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 })] }).observe('08:00', null).start('w', '10:00')
     s.raw({ k: 'block.end', block: 'w', at: s.at('10:40'), done: false, rule: 'park' }, '10:40')
     expect(ritualRows(s.state('22:00'), null).some((r) => r.kind === 'parkedBegun')).toBe(true)
-    // Removed (D336) or cancelled for the day (a begun block's „Odwołaj na ten dzień” – the day file's `cancelled`): the day's plan has it no more,
-    // the run stays „poza planem”.
-    expect(ritualRows(s.state('22:00', { plan: [] }), null).some((r) => r.kind === 'parkedBegun')).toBe(false)
+    // Cancelled for the day or moved away after its start (the day file's `cancelled` / `movedTo` – `DayContext.gone`): the day's plan has it no more.
+    const off = s.state('22:00', { plan: [], gone: ['w'] })
+    expect(ritualRows(off, null, ['w']).some((r) => r.kind === 'parkedBegun')).toBe(false)
+  })
+
+  it('przegląd xhigh r4: blok zaczęty spoza planu („Pracuję”), potem „Przerwa”, potem „Zaparkuj” – wiersz „reszta niezrobiona” jest', () => {
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan: [] }).observe('08:00', null)
+    const click = (time: string, act: Parameters<typeof timerAction>[2]) => {
+      const t = s.at(time)
+      const r = timerAction(s.contextAt(t), s.stateAt(t), act, t)
+      expect(r.ok).toBe(true)
+      s.write(r.ok ? r.events : [], t)
+    }
+    click('10:00', { a: 'startNew', block: 'praca', categoryId: 'inne', durationMin: 60, confirm: true })
+    click('10:20', { a: 'startNew', block: 'przerwa', categoryId: 'regeneracja', durationMin: 15, confirm: true })
+    click('10:25', { a: 'park', block: 'praca' })
+    const st = s.state('22:00')
+    expect(st.blocks.find((b) => b.id === 'praca')?.inPlan).toBe(false)
+    expect(ritualRows(st, null).find((r) => r.kind === 'parkedBegun')).toMatchObject({ kind: 'parkedBegun', block: 'praca' })
   })
 })

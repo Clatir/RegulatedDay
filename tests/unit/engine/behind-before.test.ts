@@ -24,7 +24,7 @@ describe('D715 (2): blok w tle z poprzedniego dnia bez końca – pytanie planu 
   it('elastyczny w tle bez końca – pytanie z godziną startu i planowanym końcem (start + długość)', () => {
     const s = scenario().start('w', '19:15', { bg: true })
     const qs = behindQuestions(computeDay(s.contextAt(NEXT)), {})
-    expect(qs).toEqual([{ day: Y, block: 'w', from: 19 * 60 + 15, end: 19 * 60 + 30 }])
+    expect(qs).toEqual([{ day: Y, block: 'w', behind: true, from: 19 * 60 + 15, end: 19 * 60 + 30 }])
     expect(behindText('Pranie', qs[0]!.from)).toBe('„Pranie” biegnie w tle od wczoraj 19:15')
   })
   it('„Zostaw” (odpowiedź w `asked` dnia) – bez pytania; blok z przodu, skończony, stały – bez pytania', () => {
@@ -41,6 +41,13 @@ describe('D715 (2): blok w tle z poprzedniego dnia bez końca – pytanie planu 
     const q = behindQuestions(st, {})[0]!
     const r = timerAction(ctx, st, { a: 'finishAt', block: q.block, to: placeLogical(Y, q.end) }, NEXT)
     expect(r.ok && r.events).toEqual([expect.objectContaining({ k: 'block.end', block: 'w', at: placeLogical(Y, 19 * 60 + 30), done: true })])
+  })
+  it('przegląd xhigh r4: blok z przodu z wczoraj – pytanie dopiero, gdy dziś coś się zaczęło; słowa bez „w tle”', () => {
+    const st = computeDay(scenario().start('w', '23:30').contextAt(NEXT))
+    expect(behindQuestions(st, {})).toEqual([])
+    const qs = behindQuestions(st, {}, true)
+    expect(qs).toEqual([{ day: Y, block: 'w', behind: false, from: 23 * 60 + 30, end: 23 * 60 + 45 }])
+    expect(behindText('Pisanie', qs[0]!.from, qs[0]!.behind)).toBe('„Pisanie” biegnie od wczoraj 23:30')
   })
   it('zaczęty po planowanym końcu – koniec nie przed startem', () => {
     const s = scenario().start('e', '19:00', { bg: true })

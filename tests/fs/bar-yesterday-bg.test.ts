@@ -23,23 +23,28 @@ let root: string
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 const day = (date: string, blocks: object[]) => JSON.stringify({ schema: 1, date, blocks })
-const flex = (id: string, startMin: number, durationMin: number) => ({ id, categoryId: 'inne', startMin, durationMin, fixed: false, origin: 'user', name: id })
-const planned = (durationMin: number) => ({ name: null, task: null, routine: null, requests: [], categoryId: 'inne', variantId: null, durationMin, fixed: false, costs: null, routineCosts: null, bgCostPct: null })
+// A lecture records on this computer (it holds sleep here whoever leads).
+const flex = (id: string, startMin: number, durationMin: number, categoryId = 'inne') => ({ id, categoryId, startMin, durationMin, fixed: false, origin: 'user', name: id, ...(categoryId === 'wyklad' ? { recorder: 'pca' } : {}) })
+const planned = (durationMin: number, categoryId = 'inne') => ({ name: null, task: null, routine: null, requests: [], categoryId, variantId: null, durationMin, fixed: false, costs: null, routineCosts: null, bgCostPct: null })
 
-/** Yesterday's block `wy` begun at `y` (behind or in front), today's `dz` begun at `t` (or not); the folder at `now`. */
-async function folderWith(o: { y: number; bg: boolean; t: number | null; now: number }) {
+/**
+ * Yesterday's block `wy` (of `cat`; „inne” – nothing against sleep) begun at `y` (behind or in front), today's `dz` begun at `t` (or not) and ended at
+ * `tEnd` (or not); the folder at `now`.
+ */
+async function folderWith(o: { y: number; bg: boolean; t: number | null; tEnd?: number; now: number; cat?: string }) {
   root = mkdtempSync(join(tmpdir(), 'rd-bgy-'))
   const dir = join(root, 'data')
   mkdirSync(join(dir, 'days', '2026'), { recursive: true })
-  writeFileSync(join(dir, paths.day(Y)), day(Y, [flex('wy', 20 * 60, 15)]))
+  writeFileSync(join(dir, paths.day(Y)), day(Y, [flex('wy', 20 * 60, 15, o.cat)]))
   writeFileSync(join(dir, paths.day(T)), day(T, [flex('dz', 10 * 60, 60)]))
   let n = 0
   const line = (date: string, e: object, at: number) => JSON.stringify({ id: `pca-${n}`, c: 'pca', n: n++, t: at, l: at, v: RULES_VERSION, day: date, dom: 'timer', ...e })
   mkdirSync(join(dir, paths.logDir(Y)), { recursive: true })
-  writeFileSync(join(dir, paths.log(Y, 'pca')), `${line(Y, { k: 'block.start', block: 'wy', at: o.y, bg: o.bg, planned: planned(15), confirmUntil: null, how: 'click' }, o.y)}\n`)
+  writeFileSync(join(dir, paths.log(Y, 'pca')), `${line(Y, { k: 'block.start', block: 'wy', at: o.y, bg: o.bg, planned: planned(15, o.cat), confirmUntil: null, how: 'click' }, o.y)}\n`)
   if (o.t != null) {
     mkdirSync(join(dir, paths.logDir(T)), { recursive: true })
-    writeFileSync(join(dir, paths.log(T, 'pca')), `${line(T, { k: 'block.start', block: 'dz', at: o.t, bg: false, planned: planned(60), confirmUntil: null, how: 'click' }, o.t)}\n`)
+    const end = o.tEnd != null ? `${line(T, { k: 'block.end', block: 'dz', at: o.tEnd, done: true, rule: null }, o.tEnd)}\n` : ''
+    writeFileSync(join(dir, paths.log(T, 'pca')), `${line(T, { k: 'block.start', block: 'dz', at: o.t, bg: false, planned: planned(60), confirmUntil: null, how: 'click' }, o.t)}\n${end}`)
   }
   const now = o.now
   return DataFolder.open({ fs: nodeFs, dataDir: dir, stateDir: join(root, 'state'), computer: 'pca', computerName: 'PC A', appVersion: '1.43.0', clock: { wall: () => now, mono: () => now }, holidays: marketDay, oneDriveRunning: () => true })
@@ -83,5 +88,29 @@ describe('D715 (1): dzień paska po 04:00', () => {
     rmSync(root, { recursive: true, force: true })
     const begun = await folderWith({ y: placeLogical(Y, 23 * 60 + 30), bg: false, t: placeLogical(T, 4 * 60 + 10), now })
     expect((await begun.widgetModel(now)).state.grid.date).toBe(T)
+  })
+
+  it('przegląd xhigh r4: wczorajszy z przodu od 23:30, dziś start 04:20 i koniec 10:00 – pasek dalej na dziś (nie wraca na wczoraj)', async () => {
+    const now = placeLogical(T, 10 * 60 + 30)
+    const folder = await folderWith({ y: placeLogical(Y, 23 * 60 + 30), bg: false, t: placeLogical(T, 4 * 60 + 20), tEnd: placeLogical(T, 10 * 60), now })
+    expect((await folder.widgetModel(now)).state.grid.date).toBe(T)
+    // Nothing of now on the day before (it holds no bar): no block running for the app (`anyBlockRunning`).
+    expect(await folder.anyBlockRunning(now)).toBe(false)
+  })
+})
+
+describe('D715 (przegląd xhigh r4): wczorajszy blok, który nie trzyma paska, nie jest blokiem „teraz” (`anyBlockRunning`, `powerNeed`)', () => {
+  it('wczorajszy blok w tle (wykład – trzymałby uśpienie) – nic nie biegnie, nic nie trzyma uśpienia', async () => {
+    const now = placeLogical(T, 9 * 60)
+    const folder = await folderWith({ y: placeLogical(Y, 19 * 60 + 15), bg: true, t: null, now, cat: 'wyklad' })
+    expect(await folder.anyBlockRunning(now)).toBe(false)
+    expect(await folder.powerNeed(null, now)).toMatchObject({ system: false, display: false })
+  })
+
+  it('wczorajszy wykład z przodu przez 04:00, dziś nic – biegnie i trzyma uśpienie', async () => {
+    const now = placeLogical(T, 4 * 60 + 20)
+    const folder = await folderWith({ y: placeLogical(Y, 23 * 60 + 30), bg: false, t: null, now, cat: 'wyklad' })
+    expect(await folder.anyBlockRunning(now)).toBe(true)
+    expect((await folder.powerNeed(null, now)).system).toBe(true)
   })
 })

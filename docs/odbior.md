@@ -4037,9 +4037,9 @@ Z plików strumieni; nie blokują odbioru.
 #### 1.43.0-OD.2 Blok w tle z wczoraj nie trzyma paska; pytanie w planie porannym
 - [ ] Odebrane
 - **Automatycznie:** `tests/fs/bar-yesterday-bg.test.ts` (dzień paska), `tests/unit/engine/behind-before.test.ts`, `tests/web/behind-before.test.ts` (pytanie, „Skończyłem o planowanym końcu”, „Zostaw”) – Ty: rzut oka.
-- **Jak sprawdzić:** wieczorem zacznij zwykły blok w tle i go nie kończ; po 04:00 otwórz pasek pulpitu, potem plan poranny „Dziś”; zacznij blok dziś; drugi raz – wieczorem zostaw biegnący blok z przodu, po 04:00 obejrzyj pasek, potem zacznij coś dziś.
-- **Oczekiwany efekt:** pasek pokazuje dzisiejszy dzień (nie pusty, nie noc), dzisiejszy blok z przodu ma „Pauza” i „Skończyłem”; plan poranny ma kartę „„X” biegnie w tle od wczoraj HH:MM · Skończyłem o planowanym końcu · Zostaw” – „Skończyłem…” kończy blok wczoraj o planowanym końcu („Zakończono o HH:MM · Cofnij”), „Zostaw” chowa kartę i niczego nie kończy; blok z przodu z wczoraj trzyma pasek, dopóki nie zaczniesz czegoś dziś.
-- **Nie przechodzi, gdy:** pasek pusty albo na wczorajszym dniu, choć dziś coś biegnie; blok w tle z wczoraj kończy się sam; karta wraca po „Zostaw”; „Skończyłem…” zapisuje koniec dziś albo o innej godzinie niż planowany koniec.
+- **Jak sprawdzić:** wieczorem zacznij zwykły blok w tle i go nie kończ; po 04:00 otwórz pasek pulpitu, potem plan poranny „Dziś”; zacznij blok dziś; drugi raz – wieczorem zostaw biegnący blok z przodu, po 04:00 obejrzyj pasek, potem zacznij i skończ coś dziś, obejrzyj pasek i plan poranny.
+- **Oczekiwany efekt:** pasek pokazuje dzisiejszy dzień (nie pusty, nie noc), dzisiejszy blok z przodu ma „Pauza” i „Skończyłem”; plan poranny ma kartę „„X” biegnie w tle od wczoraj HH:MM · Skończyłem o planowanym końcu · Zostaw” – „Skończyłem…” kończy blok wczoraj o planowanym końcu („Zakończono o HH:MM · Cofnij”), „Zostaw” chowa kartę i niczego nie kończy; blok z przodu z wczoraj trzyma pasek, dopóki nie zaczniesz czegoś dziś – potem pasek zostaje na dziś (także po końcu dzisiejszego bloku), a plan poranny pyta „„X” biegnie od wczoraj HH:MM · …”.
+- **Nie przechodzi, gdy:** pasek pusty albo na wczorajszym dniu, choć dziś coś się zaczęło; blok w tle z wczoraj kończy się sam; karta wraca po „Zostaw”; „Skończyłem…” zapisuje koniec dziś albo o innej godzinie niż planowany koniec.
 
 ### 1.42.0 – koszt całego bloku (D695–D697, D702), jedna energia dziś (D688–D691), sztywna oś (D708, D701)
 

@@ -953,7 +953,8 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
 - Blok elastyczny biegnący w tle z poprzedniego dnia bez końca (D715): karta „„X” biegnie w tle od wczoraj HH:MM · Skończyłem o planowanym
   końcu · Zostaw” (HH:MM – start). „Skończyłem o planowanym końcu” zapisuje mu koniec tamtego dnia o planowanym końcu (start i długość, nigdy
   przed startem), zrobiony – jak „Zakończ o…” z datą dnia bloku, z linią „Zakończono o HH:MM · Cofnij”; „Zostaw” – nic się nie kończy,
-  odpowiedź w pliku dnia, karta znika. Nic nie kończy się samo; blok stały – bez karty.
+  odpowiedź w pliku dnia, karta znika. Nic nie kończy się samo; blok stały – bez karty. Gdy dziś coś się już zaczęło, ta sama karta pyta też
+  o wczorajszy blok z przodu, który dalej biegnie: „„X” biegnie od wczoraj HH:MM · Skończyłem o planowanym końcu · Zostaw”.
 - „Gorszy dzień” (D570, D587): przycisk w nagłówku planu porannego – zawsze, w każdym kroku. Przyjęcie jednym kliknięciem przełącza
   każdą rutynę dnia, która się nie zaczęła, nie minęła (jej planowany koniec jest jeszcze przed Tobą) i ma wersję na gorsze dni, na tę wersję (jak
   przełącznik wersji, D473); propozycja granicy staje wcześniej o ustawienie „O ile wcześniej kończyć pracę w gorszy dzień” (60 min),
@@ -1161,12 +1162,12 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   nic się nie zaczyna; z panelu pasek mówi „Zaparkowano: <nazwa> · Cofnij”, z menu – linia zmiany grupowej z „Cofnij” (blok wraca do
   biegu, póki od tej chwili nic innego się nie zaczęło). Bloku stałego i sesji w biegu się nie parkuje („blok stały się nie parkuje –
   „Skończyłem” go kończy”). Zaczęty i zaparkowany blok to koniec (niezrobiony, bez wznowienia); rytuał wieczorny ma dla niego wiersz
-  „<nazwa> zaparkowany w trakcie (HH:MM–HH:MM) – reszta niezrobiona · Zostaw” (D714); blok potem zdjęty z planu (usunięty albo odwołany na dzień)
-  – bez wiersza.
+  „<nazwa> zaparkowany w trakcie (HH:MM–HH:MM) – reszta niezrobiona · Zostaw” (D714), także blok zaczęty spoza planu („Pracuję”, „Przerwa”);
+  blok potem odwołany na dzień albo przeniesiony na inny dzień – bez wiersza.
 - „Pauza” / „Wznów” (D714) – w panelu bloku „Dziś” (obok „Skończyłem” i „Zaparkuj”) i w menu kafelka (jeden zaznaczony): „Pauza” dla bloku biegnącego
   z przodu, który nie jest stały ani sesją, poza ciszą nocną – te same warunki i ta sama akcja co „Pauza” paska (z nazwą bloku: gdy z przodu biegnie
-  już inny, odmowa); „Wznów” dla zapauzowanego (panel – przycisk „Wznów” w miejscu „Start”), w menu tylko na warunkach „Wznów” paska: nic z
-  przodu, bez biegnącej prośby, bez „Odcinam się”, poza ciszą nocną. Odmowa „Skończyłem”, „Zaparkuj” i „Pauza” z panelu albo menu – dymek w oknie
+  już inny, odmowa); „Wznów” dla zapauzowanego (panel – przycisk „Wznów” w miejscu „Start”), w menu tylko tam, gdzie pasek ma „Wznów · Zaparkuj”: nic
+  z przodu, bez „Odcinam się”, poza ciszą nocną; biegnąca prośba zabiera je tylko blokowi, który przerwała (wróci po „Koniec”). Odmowa „Skończyłem”, „Zaparkuj” i „Pauza” z panelu albo menu – dymek w oknie
   z tymi samymi słowami co pasek (pasek bywa schowany); po zapisie okno czyta dane od razu (1.43.0).
 - „Zakończ o…” (D700, D706, 1.42.0) – w panelu biegnącego bloku (z przodu i w tle) i w menu jego kafelka w „Dziś” (jeden zaznaczony), nigdy na
   pasku pulpitu: pole godziny od startu bloku do teraz (najpierw planowany koniec, najwyżej teraz; inna godzina – „Wpisz godzinę od 9:00 do
@@ -1264,9 +1265,10 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
 - Po kontakcie z ludźmi dłuższym niż 30 min (blok kategorii z kontaktem albo kilka próśb z rzędu) widget raz sugeruje chwilę samotności.
 - Koniec bloku sesji pokazuje bloki zakotwiczone do sesji jako „Zacznij · Zaparkuj” (Model dnia, D194), także obok „Zacznij jeszcze raz”; po „Odcinam się” dopiero po „Wracam”, a po „Koniec pracy”, które parkuje (nie jest tylko przerwą, D216), tylko bloki z opcją „po końcu pracy jak projekt”, bo pozostałe parkuje (Model dnia). Tryb sesji kończy się według reguły wyżej.
 - Blok trwający przez 04:00 należy do dnia, w którym się zaczął.
-- Pasek pulpitu i jego kliknięcia (bez wskazanego dnia) dotyczą poprzedniego dnia tylko wtedy, gdy biegnie w nim blok z przodu, a dziś nic nie
-  biegnie; blok w tle z poprzedniego dnia nie trzyma paska – pasek pokazuje dziś (D715). Taki blok w tle nie kończy się sam: pyta o niego plan
-  poranny.
+- Pasek pulpitu i jego kliknięcia (bez wskazanego dnia) dotyczą poprzedniego dnia tylko wtedy, gdy biegnie w nim blok z przodu, a dziś nic się
+  jeszcze nie zaczęło (po końcu dzisiejszego bloku pasek nie wraca na wczoraj); blok w tle z poprzedniego dnia nie trzyma paska – pasek pokazuje
+  dziś (D715). Tak samo blokada usypiania i „blok biegnie” (np. dla instalacji aktualizacji) liczą wczorajszy blok tylko, gdy trzyma pasek. Taki
+  blok nie kończy się sam: pyta o niego plan poranny.
 - Zamknięcie aplikacji kończy księgowanie biegnącego bloku. Pytanie o niego pojawia się przy następnym starcie, poza trybami ciszy, bez kropki na ikonie i z domyślną odpowiedzią „skończył się przy wyłączeniu” (D252), a bez odpowiedzi trafia do rytuału; gdy przerwany blok to sesja, a jej planowany czas trwa, pytanie jest cichą linią w pasku z kropką, a tryb sesji trwa do odpowiedzi albo do planowanego końca.
 
 **Woda**

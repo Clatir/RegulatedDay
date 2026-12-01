@@ -67,7 +67,7 @@ const FOLDER_CHANGED = 'folder danych zmienił się w trakcie – plik nie zosta
 const EXPIRED = 'kopia pliku wygasła – dołącz go jeszcze raz'
 /** How long a close waits for the copies whose records will never be written to go (best effort, T839). */
 const CLOSE_DROP_MS = 300
-/** 1.43.0: `changed()` longer than this (ms, with the checks before it in its turn) – a line in the log (the windows wait for it). */
+/** 1.43.0: a count of `changed()` longer than this (ms, its own – not the checks before it in its turn) – a line in the log (the windows wait for it). */
 export const CHANGED_SLOW_MS = 2000
 
 /** No daily backup for this many days: the window warns (spec „po 3 dniach bez kopii także w oknie głównym”). */
@@ -453,9 +453,13 @@ export class DataHub {
    * be told twice. Done once this one is counted (tests wait for it).
    */
   changed(): Promise<void> {
-    const from = performance.now()
+    // Review xhigh r4: from the start of its own count (the checks before it in its turn are theirs).
+    let from = 0
     const run = this.signing
-      .then(() => this.signature())
+      .then(() => {
+        from = performance.now()
+        return this.signature()
+      })
       .then((sig) => {
         if (sig === this.lastSignature) return
         this.lastSignature = sig

@@ -521,14 +521,16 @@ function EnergyOrder({ model, names }: { model: DayModel; names: Names }) {
 
 /**
  * D715 (2): the flexible blocks of the day before left running behind with no end (they hold the bar no more; nothing ends by itself) – „„X” biegnie w tle
- * od wczoraj HH:MM · Skończyłem o planowanym końcu · Zostaw”. „Skończyłem…” – its end that day at its planned end, done (`endBlockAt` – „Zakończ o…” with
+ * od wczoraj HH:MM · Skończyłem o planowanym końcu · Zostaw”; once something has begun today, its block in front too („„X” biegnie od wczoraj HH:MM”). „Skończyłem…” – its end that day at its planned end, done (`endBlockAt` – „Zakończ o…” with
  * the block's day; its line „Zakończono o HH:MM · Cofnij”); „Zostaw” – nothing written of the block, the answer in today's `asked` (asked once).
  */
 export function BehindBefore({ model, names }: { model: DayModel; names: Names }) {
   const before = useDay(addDays(model.date, -1))
   const [busy, run] = useBusy()
   if (!before) return null
-  const questions = behindQuestions(before.state, model.dayFile?.asked ?? NO_ASKED)
+  // Review xhigh r4: once something has begun today, yesterday's block in front holds the bar no more – it is asked of too.
+  const begunToday = [...model.state.facts.blocks.values()].some((f) => f.startedAt != null)
+  const questions = behindQuestions(before.state, model.dayFile?.asked ?? NO_ASKED, begunToday)
   const nameOf = (id: string) => {
     const b = before.ctx.plan.find((x) => x.id === id)
     if (b) return blockName(b, names)
@@ -539,7 +541,7 @@ export function BehindBefore({ model, names }: { model: DayModel; names: Names }
     <>
       {questions.map((q) => (
         <Card key={q.block} data-testid={`ask-behind-${q.block}`}>
-          <span className="flex-1">{behindText(nameOf(q.block), q.from)}</span>
+          <span className="flex-1">{behindText(nameOf(q.block), q.from, q.behind)}</span>
           <button type="button" className="btn" disabled={busy} onClick={() => void run(() => endBlockAt(q.day, q.block, q.end))} data-testid="ask-behind-finish">
             Skończyłem o planowanym końcu
           </button>

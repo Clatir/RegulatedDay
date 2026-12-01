@@ -84,6 +84,7 @@ export function dayContextOf(inp: PlanInputs, src: DaySource, holidays: HolidayL
   // D712: no buffer of decompression of its own any more – the plan is the file's (a buffer a file holds is read as a block of Regeneracja).
   const plan = base
   const regenAfter = routinesRegenAfterOf(inp.routines)
+  const gone = goneOf(src.dayFile)
   return {
     date: src.date,
     snapshot,
@@ -101,7 +102,9 @@ export function dayContextOf(inp: PlanInputs, src: DaySource, holidays: HolidayL
     // as a copy, and the list of changes is no part of a day otherwise.
     ...(src.events.some(lacksBody) ? { changes: inp.changes } : {}),
     // „Gorszy dzień” (D587): the proposal of the boundary earlier in each period of its mark (a period taken back too, T2543).
-    ...(src.dayFile?.worseDay ? { worseDays: worsePeriodsOf(src.dayFile.worseDay) } : {})
+    ...(src.dayFile?.worseDay ? { worseDays: worsePeriodsOf(src.dayFile.worseDay) } : {}),
+    // Review xhigh r4: the blocks the file takes off the day (`ritualRows` – a begun block taken off has no row of the rest not done).
+    ...(gone.size ? { gone: [...gone] } : {})
   }
 }
 

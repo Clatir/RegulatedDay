@@ -95,7 +95,7 @@ export function useRitual(date: string): [RitualView | null, () => void, boolean
 }
 
 /** The minute of the day a row belongs to (the list goes by the time of day, D318); rows without one go last. */
-function rowAt(r: RitualRow): number {
+export function rowAt(r: RitualRow): number {
   switch (r.kind) {
     case 'workEnd':
       return r.end

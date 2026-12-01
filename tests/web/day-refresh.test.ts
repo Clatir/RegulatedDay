@@ -2,8 +2,8 @@
 /**
  * 1.43.0 – the view of „Dziś” after a change written from the window (the error of 1.39: „Usuń” from the menu of a tile or Delete, two computers with
  * OneDrive – the view stayed, the second try said „Bez zmian · Tych bloków nie ma już w planie dnia”). The window's real hook `useDay` over the real
- * `DataHub`: a read of the day failing for a moment right after the write (the file locked by OneDrive) is tried again in a second or so – the model
- * changes in < 2 s, never only after the next change or the read every 30 s.
+ * `DataHub`: a read of the day failing for a moment right after the write (the file locked by OneDrive) is tried again in a second (`DAY_RETRY_MS`) – the
+ * model changes then, never only after the next change or the read every 30 s. The pauses run on the test's clock (`setTimeout` faked).
  */
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -18,7 +18,8 @@ import { logicalDayOf, placeLogical } from '@shared/time/day'
 import { BAR_ACT_FAILED_TEXT, endBlockAt, finishBlock, parkBlock, pauseBlock, startBlockNow } from '@renderer/features/today/blockNow'
 import { clickResize, patchDayBlock, removeDayBlock } from '@renderer/features/today/dayActions'
 import { reloadData, useData } from '@renderer/store/data'
-import { clearDayReads, useDay, type DayModel } from '@renderer/store/day'
+import { clearDayReads, DAY_RETRY_MS, useDay, useDayRead, type DayModel } from '@renderer/store/day'
+import { undoGroupLine } from '@renderer/store/groupLine'
 import { useUi } from '@renderer/store/ui'
 
 /**
@@ -42,6 +43,8 @@ let dir: string
 let hub: Hub
 let onData: () => void = () => undefined
 let failDay = false
+/** The reads of the day refused (EBUSY) while `failDay`. */
+let refused = 0
 let host: HTMLElement | null = null
 let ui: Root | null = null
 const seen: { model: DayModel | null } = { model: null }
@@ -57,14 +60,16 @@ function mount(date: string) {
   ui = createRoot(host)
   ui.render(createElement(Probe))
 }
-/** Waits for `ok` (at most `ms`): the milliseconds it took, -1 – never. */
-const until = async (ok: () => boolean, ms = 3000): Promise<number> => {
+/** A turn of the event loop that the faked `setTimeout` does not hold (the hub's files and React go on meanwhile). */
+const turn = () => new Promise<void>((r) => (globalThis as unknown as { setImmediate: (f: () => void) => void }).setImmediate(r))
+/** Waits for `ok` by turns of the loop (at most `ms` of the wall clock): true – it came. */
+const until = async (ok: () => boolean, ms = 3000): Promise<boolean> => {
   const t0 = Date.now()
   while (!ok()) {
-    if (Date.now() - t0 > ms) return -1
-    await new Promise((r) => setTimeout(r, 20))
+    if (Date.now() - t0 > ms) return false
+    await turn()
   }
-  return Date.now() - t0
+  return true
 }
 
 describe('odczyt dnia chwilowo niedostępny tuż po zapisie (OneDrive)', () => {
@@ -92,7 +97,7 @@ describe('odczyt dnia chwilowo niedostępny tuż po zapisie (OneDrive)', () => {
       dataView: () => hub.view(),
       dayFiles: (d) => hub.dayFiles(d),
       // A read failing as a file locked for a moment does (EBUSY – OneDrive syncing it).
-      dayData: (d) => (failDay ? Promise.reject(new Error('EBUSY')) : hub.day(d)),
+      dayData: (d) => (failDay ? (refused++, Promise.reject(new Error('EBUSY'))) : hub.day(d)),
       edit: (e) => hub.edit(e),
       logEvents: (e) => hub.events(e),
       timer: (c) => hub.timer(c)
@@ -108,22 +113,72 @@ describe('odczyt dnia chwilowo niedostępny tuż po zapisie (OneDrive)', () => {
     ui = null
     host = null
     failDay = false
+    refused = 0
+    vi.useRealTimers()
     await hub.close('quit')
     rmSync(dir, { recursive: true, force: true })
     useData.setState(state, true)
   })
 
-  it('„Usuń”, gdy odczyt dnia przez 400 ms rzuca – model zmienia się w < 2 s', async () => {
+  it('„Usuń”, gdy odczyt dnia tuż po zapisie rzuca – po 1 s okno czyta jeszcze raz i model się zmienia', async () => {
     const date = logicalDayOf(hub.service!.folder.clock.now())
     const b = planBlock({ id: 'y1', categoryId: 'inne', startMin: 23 * 60, durationMin: 30, origin: 'user' })
     await patchDayBlock(date, null, b, {})
     mount(date)
-    expect(await until(() => !!seen.model?.ctx.plan.some((x) => x.id === 'y1'))).toBeGreaterThanOrEqual(0)
+    const has = () => !!seen.model?.ctx.plan.some((x) => x.id === 'y1')
+    expect(await until(has)).toBe(true)
+    // Only the read after the save's own (`reloadData` in `send`) – the main process's signal would read again by itself.
+    onData = () => undefined
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     failDay = true
-    setTimeout(() => (failDay = false), 400)
     expect(await removeDayBlock(date, seen.model!.data.dayFile, b, false, 'Y', 'no')).toBe(true)
-    const ms = await until(() => !seen.model!.ctx.plan.some((x) => x.id === 'y1'), 2000)
-    expect(ms).toBeGreaterThanOrEqual(0)
+    expect(await until(() => refused > 0)).toBe(true)
+    for (let i = 0; i < 20; i++) await turn()
+    // The read failed: the view as it was, its try again waits for its second.
+    expect(has()).toBe(true)
+    failDay = false
+    await vi.advanceTimersByTimeAsync(DAY_RETRY_MS[0]!)
+    expect(await until(() => !has())).toBe(true)
+  })
+})
+
+describe('`useDayRead` – „nie udało się” dopiero po ostatnim ponowieniu (przegląd xhigh r4)', () => {
+  afterEach(() => {
+    ui?.unmount()
+    host?.remove()
+    ui = null
+    host = null
+    vi.useRealTimers()
+    useData.setState(state, true)
+  })
+
+  it('każdy odczyt rzuca – po pierwszym i po ponowieniu po 1 s jeszcze nie; po ostatnim (3 s później) – tak', async () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false
+    clearDayReads()
+    const reads = { n: 0 }
+    ;(window as unknown as { rd: Partial<RdApi> }).rd = { dayData: () => (reads.n++, Promise.reject(new Error('EBUSY'))) }
+    useData.setState({ view: { status: 'open' } as never })
+    // The clock too: `useNow` sets its first value at the mount – another millisecond would read the day again by itself.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const got: { failed: boolean | null } = { failed: null }
+    const Probe = () => {
+      got.failed = useDayRead('2098-12-31').failed
+      return null
+    }
+    host = document.createElement('div')
+    document.body.append(host)
+    ui = createRoot(host)
+    ui.render(createElement(Probe))
+    expect(await until(() => reads.n === 1)).toBe(true)
+    for (let i = 0; i < 10; i++) await turn()
+    expect(got.failed).toBe(false)
+    await vi.advanceTimersByTimeAsync(DAY_RETRY_MS[0]!)
+    expect(await until(() => reads.n === 2)).toBe(true)
+    for (let i = 0; i < 10; i++) await turn()
+    expect(got.failed).toBe(false)
+    await vi.advanceTimersByTimeAsync(DAY_RETRY_MS[1]!)
+    expect(await until(() => got.failed === true)).toBe(true)
+    expect(reads.n).toBe(3)
   })
 })
 
@@ -187,5 +242,24 @@ describe('akcje timera z okna – wynik w oknie, widok czytany od razu', () => {
     expect((await clickResize('b', DATE, placeLogical(DATE, 11 * 60), false)).ok).toBe(true)
     expect(stamp()).toBeGreaterThan(was)
     expect(rd.timer).toHaveBeenCalledTimes(3)
+  })
+
+  it('„Cofnij” „Zakończ o…” i „Potwierdź” kosztu startu – po zapisie widok czytany od razu', async () => {
+    const { rd } = stubRd({})
+    expect(await endBlockAt(DATE, 'b', 10 * 60)).toBe(true)
+    let was = stamp()
+    await undoGroupLine('today')
+    expect(rd.timer).toHaveBeenLastCalledWith({ a: 'undoFinishAt', block: 'b', day: DATE })
+    expect(stamp()).toBeGreaterThan(was)
+    // A start past the boundary: its cost first (the toast's „Potwierdź”), the start written by the second click.
+    rd.timer.mockResolvedValueOnce({ ok: false, why: null, confirm: { minutes: 30, overrun: false, bedtime: false } } as never)
+    was = stamp()
+    await startBlockNow(DATE, 'b')
+    expect(stamp()).toBe(was)
+    const confirm = lastToast()!.action!
+    expect(confirm.label).toBe('Potwierdź')
+    await confirm.run()
+    await vi.waitFor(() => expect(stamp()).toBeGreaterThan(was))
+    expect(rd.timer).toHaveBeenLastCalledWith({ a: 'start', block: 'b', day: DATE, confirm: true })
   })
 })

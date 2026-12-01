@@ -38,9 +38,11 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
 
 ## D714 – „Pauza” / „Wznów” w panelu i menu (1.43.0, T3389–T3392)
 - Jedna reguła: `modes.ts` `pausableFront(fg, night)` (blok z przodu, nie stały, nie sesja, nie noc – `nightAt`) – pasek (`engineView` `buttons.pause`) i
-  `blockNowOf` (`BlockNow.pausable`; `resumable` – „Wznów” menu na warunkach paska: `modes.ts` `resumablePaused` – nic z przodu, bez biegnącej prośby,
-  bez otwartego „Odcinam się”, nie noc; `t.paused`). Słowa `PAUSE_LABEL` / `RESUME_LABEL` w `groupMenu.ts`. Panel: `block-pause` (`pauseBlock` → `widgetAction('pause', id)`), „Wznów” – przycisk
+  `blockNowOf` (`BlockNow.pausable`; `resumable` – „Wznów” menu tam, gdzie linie paska „Wznów · Zaparkuj”: `modes.ts` `resumablePaused` – `t.paused`,
+  nic z przodu, bez otwartego „Odcinam się”, nie noc; prośba zabiera tylko blok, który przerwała – `interrupts`). Słowa `PAUSE_LABEL` / `RESUME_LABEL` w `groupMenu.ts`. Panel: `block-pause` (`pauseBlock` → `widgetAction('pause', id)`), „Wznów” – przycisk
   `block-timer-start` (`startBlockNow`, wspólny z „Start”). Menu: `block-menu-pause` / `block-menu-resume` (`BlockGroupMenu` – `on.pause`, `on.resume`).
 - Silnik: akcja `pause` z `shown` (`main/widget.ts` – `arg`): inny blok z przodu – odmowa jak „Dalej” (`movedOn`).
 - Rytuał: zaczęty i zaparkowany (`block.end` `rule: 'park'`, nie `finished`) – wiersz `parkedBegun` (`ritual.ts`, ✓ „Zostaw”, `RitualPanel`, `rowAt` – `from`);
-  tylko `info.inPlan` (zdjęty z planu po starcie – usunięty, odwołany na dzień – bez wiersza); nie w `CHECK` (✓ niczego nie zmienia w wyniku dnia).
+  bez wiersza tylko blok, który plik dnia zdjął po starcie (`DayContext.gone` – `cancelled`, `movedTo`; trzeci argument `ritualRows`); zaczęty spoza
+  planu („Pracuję”, „Przerwa”) – z wierszem; nie w `CHECK` (✓ niczego nie zmienia w wyniku dnia). Wynik `act` z okna: wyjątek po udanym zapisie
+  timera nie zmienia `ok`.

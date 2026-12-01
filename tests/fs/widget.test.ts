@@ -3321,6 +3321,24 @@ describe('„<akcja> · Cofnij” po kliknięciu paska (D564 P18, UX12)', () => 
     expect(await w.act('finished', 'a', 'main')).toBeNull()
   })
 
+  it('przegląd xhigh r4: zapis timera się udał, a potem coś padło (widok paska) – wynik dalej „zapisane”', async () => {
+    twoBlocks()
+    const { w, folder, at } = await make()
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    at(10 * 60 + 20)
+    const real = w.refresh.bind(w)
+    let once = true
+    w.refresh = () => {
+      if (!once) return real()
+      once = false
+      return Promise.reject(new Error('widok paska'))
+    }
+    expect(await w.act('park', 'a', 'main')).toEqual({ ok: true, why: null })
+    expect((await folder.timer(DAY)).fg).toBeNull()
+    expect(w.current().note?.text).toBe('Nie zapisano: widok paska')
+  })
+
   it('„Skończyłem” / „Zaparkuj” / „Pauza” z okna bez policzonego dnia – wynik z tymi samymi słowami co pasek (T3198, 1.43.0)', async () => {
     twoBlocks()
     const { w, folder } = await make()

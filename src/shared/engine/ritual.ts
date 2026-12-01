@@ -138,7 +138,8 @@ function workEndRow(state: DayState, isWork: (id: string) => boolean = setsWorkE
  * The rows of a day's ritual, in the order the ritual shows them. `activity` – the use of the computers from the day's log
  * (`ritualActivity`): a skipped session that happened takes its times from it; null – not known, the plan's times.
  */
-export function ritualRows(state: DayState, activity: Activity | null): RitualRow[] {
+/** `gone` – the ids the day's file cancels or moves away (`DayContext.gone`): a begun block among them is off the plan after its start. */
+export function ritualRows(state: DayState, activity: Activity | null, gone: readonly string[] = []): RitualRow[] {
   const g = state.grid
   const date = g.date
   const f = state.facts
@@ -245,9 +246,10 @@ export function ritualRows(state: DayState, activity: Activity | null): RitualRo
       if (anchor?.endedAt != null || (anchorSpan && anchorSpan.end <= state.now)) out.push({ id, kind: 'parkedAnchored', block: info.id, anchor: info.anchor, answered: touched(id), afterClose: false })
     }
     // D714 (D682 „reszta niezrobiona idzie do rytuału”, T3390): a block begun and parked – its end written by „Zaparkuj” (`rule: 'park'`), not done –
-    // a row of its own, as a parked block anchored (`parkedAnchored`): „Zostaw” answers it; the run stays as it was. A block taken off the plan after
-    // (removed – D336, its run „poza planem” – or cancelled for the day: off the day's plan both) has none – nothing of it is left to do (review xhigh r3).
-    if (info.inPlan && b?.startedAt != null && b.endedAt != null && b.endRule === 'park' && !b.finished) {
+    // a row of its own, as a parked block anchored (`parkedAnchored`): „Zostaw” answers it; the run stays as it was. A block the day's file took off
+    // after its start (cancelled for the day, moved away – `gone`; one removed while it ran ends by `removeBegun`, not „Zaparkuj”) has none – nothing
+    // of it is left to do (review xhigh r3, r4); one begun outside the plan („Pracuję”, „Przerwa”, a regeneration of the reserve) has it.
+    if (b?.startedAt != null && b.endedAt != null && b.endRule === 'park' && !b.finished && !gone.includes(info.id)) {
       const id = ritualRowId(date, 'parkedBegun', info.id)
       out.push({ id, kind: 'parkedBegun', block: info.id, from: b.startedAt, to: b.endedAt, answered: touched(id), afterClose: after(b.endedAt) })
     }
@@ -562,7 +564,7 @@ export interface RitualView {
 /** The ritual of a day (several full counts of the day – the main process gives it to its helper process, T190). */
 export function ritualView(ctx: DayContext, at: number): RitualView {
   const state = computeDay(ctx)
-  const rows = ritualRows(state, ritualActivity(ctx, state))
+  const rows = ritualRows(state, ritualActivity(ctx, state), ctx.gone)
   const base = effectBase(ctx, state)
   const effects: Record<string, RitualEffect> = {}
   for (const r of rows) {

@@ -84,6 +84,22 @@ describe('folder danych okna głównego (DataHub)', () => {
     }
   })
 
+  it('przegląd xhigh r4: czas sprawdzenia liczony od jego własnego początku – czekanie w kolejce za wolnym nie jest jego', async () => {
+    const { hub, logs } = hubWith()
+    let now = 0
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const sign = vi.spyOn(hub as unknown as { signature: () => Promise<string> }, 'signature')
+    try {
+      sign.mockImplementationOnce(async () => ((now += CHANGED_SLOW_MS + 1000), 'a')).mockImplementationOnce(async () => ((now += 100), 'b'))
+      await Promise.all([hub.changed(), hub.changed()])
+      expect(logs).toEqual([`warn sprawdzenie zmian danych dla okien trwało ${CHANGED_SLOW_MS + 1000} ms`])
+    } finally {
+      clock.mockRestore()
+      sign.mockRestore()
+      await hub.close('quit')
+    }
+  })
+
   it('zamknięcie aplikacji w trakcie długiego otwierania: folder otwarty po jego czasie zostaje zamknięty', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const gate = deferred<void>()
