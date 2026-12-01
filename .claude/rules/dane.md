@@ -96,9 +96,16 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
   nie kładzie nic (także pól niespornych, T960) – cały albo wcale – i widok (`overlay`) go nie pokazuje (T967). Wpisy jednej
   edycji poza tym są niezależne.
   Czekający wpis blokuje swój plik (T926); czekające na odpowiedź (`answerBound`) nie liczą się do „zapisze się po powrocie”, a
-  zależne od nich nie wchodzą do `overlay` (T927, T928). `hub.changed()` – podpisy po kolei, obietnica do czekania (T934).
+  zależne od nich nie wchodzą do `overlay` (T927, T928). `hub.changed()` – podpisy po kolei, obietnica do czekania (T934); dłużej niż
+  `CHANGED_SLOW_MS` (2 s, z kolejką przed nim) – wpis `warn` w logu (1.43.0). Okno: `store/day.ts` `useRead` – nieudany `dayData` ponawia po
+  `DAY_RETRY_MS` (1 s, 3 s) póki efekt żyje (`retry` w IPC – wpis `info` „okno: odczyt dnia ponowiony” w `index.ts`); pamięć `cache` tylko
+  z odczytu żywego efektu; `failed` dopiero po ostatnim ponowieniu (testy formularzy – `setDayRetries([0, 0])`). Czas `changed()` – od początku jego własnego liczenia (nie kolejki).
 - Prowadzący liczy dzień z plików folderu (`inputs()`, `dayFile(d)`), okno – z kolejką (`inputs(true)`, `recordView`):
   edycja jeszcze niezapisana nie może trafić do wspólnej migawki dnia. `updatedAt` pliku nigdy się nie cofa.
+- Wybór dnia paska i kliknięć bez dnia – `barActiveDay` (D715): wczoraj tylko z blokiem z przodu (`t.fg`) i gdy dziś nic się nie zaczęło
+  (`holdsBefore` – `hasBegun` dzisiejszego logu, niepełny – z tego, co czytelne, D345; log nieczytelny – ostatnia znana odpowiedź `begunToday`,
+  bez niej „zaczęte”, pasek na dziś); blok w tle wczoraj nie trzyma paska (pyta o niego plan poranny – `morning.ts` `behindQuestions`).
+  `anyBlockRunning` i `powerNeed` liczą wczoraj tylko przez `holdsBefore`.
 - Pasek (też wybór dnia – `barActiveDay`), pytania, odpowiedzi, kliknięcia timera, akcje dnia (`dayAction`), `ritual()`
   i sygnał energii liczą się na `barDay` (D345): `ownContext` + końce `shutdownActions` z `auto.ts` (bramka `gateOf` –
   ta sama co w `check()`, te same id; zdarzenia przez `simEvents` z `engine/sim.ts`), bez zapisu, także w stanie

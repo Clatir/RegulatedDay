@@ -139,14 +139,14 @@ export interface WorseDayRules {
 }
 
 /**
- * The buffers of decompression (D386, D403, D569, D580): on – after a block of at least `minLengthMin` (its plan with „Przedłuż”)
- * whose cost of the head, the emotions or the senses is at least `minCost` stands a buffer – the cost of the whole block (D695, D696 p. 9: 1 = 1
- * point; the number as it was).
+ * „Regeneracja po bloku” (D386, D569, D708 p. 5, D711, D712 – before: the buffers of decompression): on – after a block of at least `minLengthMin`
+ * (its plan with „Przedłuż”) whose whole cost (D695) in some pool reaches that pool's threshold (`minCosts`, D711: G, E, B, C each its own; before
+ * one `minCost` of the head, the emotions and the senses – read ×3 into all four) the app proposes a regeneration after it.
  */
 export interface DecompressRules {
   on: boolean
   minLengthMin: number
-  minCost: number
+  minCosts: Costs
 }
 
 const H = 60
@@ -194,7 +194,7 @@ export const DEFAULT_SETTINGS: RulesSettings = {
   absenceQuestionMin: 30,
   awayChain: false,
   deskChain: false,
-  decompress: { on: false, minLengthMin: 45, minCost: 3 },
+  decompress: { on: false, minLengthMin: 45, minCosts: { head: 9, emotions: 9, senses: 9, body: 9 } },
   worseDay: { propose: false, earlierMin: 60 },
   signalEffects: { glassesSenses: 10, rockingAll: 5, questionsEmotions: 10 }
 }
@@ -384,6 +384,8 @@ function categoryFrom(id: string, v: unknown, fallback: CategoryRules | undefine
     costs,
     // D662: null – none again; out of range or left out – the one before.
     ...(v.defaultMin === null ? {} : inRange(v.defaultMin, RANGES.defaultMin) ? { defaultMin: v.defaultMin } : f.defaultMin != null ? { defaultMin: f.defaultMin } : {}),
+    // D711: „auto” (or null) – none again; left out or unknown – the one before (a version without the field keeps it in the change).
+    ...(v.regenAfter === 'always' || v.regenAfter === 'never' ? { regenAfter: v.regenAfter } : v.regenAfter === 'auto' || v.regenAfter === null ? {} : f.regenAfter ? { regenAfter: f.regenAfter } : {}),
     variants: Array.isArray(v.variants)
       ? v.variants.filter(isPlain).flatMap((x) => {
           if (typeof x.id !== 'string' || typeof x.name !== 'string') return []
@@ -406,6 +408,8 @@ function categoryFrom(id: string, v: unknown, fallback: CategoryRules | undefine
                     : {}),
               // D662: as the place – null „jak podkategoria”, left out – the one before (never in whole settings).
               ...(x.defaultMin === null ? {} : inRange(x.defaultMin, RANGES.defaultMin) ? { defaultMin: x.defaultMin } : !whole && fv?.defaultMin != null ? { defaultMin: fv.defaultMin } : {}),
+              // D713: as the length – „auto” or null: as the subcategory, left out – the one before (never in whole settings).
+              ...(x.regenAfter === 'always' || x.regenAfter === 'never' ? { regenAfter: x.regenAfter } : x.regenAfter === 'auto' || x.regenAfter === null ? {} : !whole && fv?.regenAfter ? { regenAfter: fv.regenAfter } : {}),
               ...(x.archived === true ? { archived: true } : {})
             }
           ]
@@ -558,14 +562,44 @@ export function settingsFrom(raw: unknown, fallback: RulesSettings = DEFAULT_SET
   }
 }
 
-/** The buffers' settings read field by field (a wrong value – `fallback`'s). */
+/**
+ * D711: the one threshold of before (`minCost`, ≤ 1.42 – the head, the emotions or the senses) as the four of now – ×3 (the costs became the
+ * block's whole, D697 p. 3), cut to the field's range; none (or a wrong one) – null.
+ */
+export function minCostsOfOld(v: unknown): Costs | null {
+  if (!inRange(v, RANGES.decompressCost)) return null
+  const x = Math.min(RANGES.decompressCost[1], v * 3)
+  return { head: x, emotions: x, senses: x, body: x }
+}
+
+/** The settings of „Regeneracja po bloku” read field by field (a wrong value – `fallback`'s; the old `minCost` alone – ×3 into all four, D711). */
 function decompressFrom(raw: unknown, fallback: DecompressRules): DecompressRules {
   const d = isPlain(raw) ? raw : {}
+  const base = minCostsOfOld(d.minCost) ?? fallback.minCosts
+  const m = isPlain(d.minCosts) ? d.minCosts : {}
   return {
     on: typeof d.on === 'boolean' ? d.on : fallback.on,
     minLengthMin: int(d.minLengthMin, RANGES.decompressLengthMin, fallback.minLengthMin),
-    minCost: int(d.minCost, RANGES.decompressCost, fallback.minCost)
+    minCosts: {
+      head: int(m.head, RANGES.decompressCost, base.head),
+      emotions: int(m.emotions, RANGES.decompressCost, base.emotions),
+      senses: int(m.senses, RANGES.decompressCost, base.senses),
+      body: int(m.body, RANGES.decompressCost, base.body)
+    }
   }
+}
+
+/**
+ * A change of the settings as laid on the ones before it (D711): its old `minCost` (written by a version ≤ 1.42, here or on another computer) is the
+ * four thresholds ×3 – the four of the same change written by this version over them. The change in the file stays as it is.
+ */
+export function patchOf(patch: Record<string, unknown>): Record<string, unknown> {
+  const dec = patch.decompress
+  if (!isPlain(dec) || dec.minCost === undefined) return patch
+  const { minCost, ...rest } = dec
+  const old = minCostsOfOld(minCost)
+  if (!old) return { ...patch, decompress: rest }
+  return { ...patch, decompress: { ...rest, minCosts: { ...old, ...(isPlain(rest.minCosts) ? rest.minCosts : {}) } } }
 }
 
 /** Some change of the settings ever sets the buffers (T2454): without one they are off on every day – nothing to count. */
@@ -580,7 +614,7 @@ export function decompressOn(changes: readonly SettingsChange[], date: string, a
   for (const ch of [...changes].sort(order)) {
     if (ch.from > date) break
     if (ch.from === date && ch.at != null && (at == null || ch.at > at)) continue
-    if (isPlain(ch.patch) && ch.patch.decompress !== undefined) d = decompressFrom(deepMerge<unknown>(d, ch.patch.decompress), d)
+    if (isPlain(ch.patch) && ch.patch.decompress !== undefined) d = decompressFrom(deepMerge<unknown>(d, patchOf(ch.patch).decompress), d)
   }
   return d
 }
@@ -607,7 +641,7 @@ export function settingsOn(changes: readonly SettingsChange[], date: string, at:
   for (const ch of [...changes].sort(order)) {
     if (ch.from > date) break
     if (ch.from === date && ch.at != null && (at == null || ch.at > at)) continue
-    s = settingsFrom(deepMerge<unknown>(s, ch.patch), s)
+    s = settingsFrom(deepMerge<unknown>(s, patchOf(ch.patch)), s)
   }
   return s
 }

@@ -95,7 +95,7 @@ export function useRitual(date: string): [RitualView | null, () => void, boolean
 }
 
 /** The minute of the day a row belongs to (the list goes by the time of day, D318); rows without one go last. */
-function rowAt(r: RitualRow): number {
+export function rowAt(r: RitualRow): number {
   switch (r.kind) {
     case 'workEnd':
       return r.end
@@ -112,6 +112,7 @@ function rowAt(r: RitualRow): number {
     case 'skipped':
     case 'person':
     case 'rest':
+    case 'parkedBegun':
       return r.from
     default:
       return Number.MAX_SAFE_INTEGER
@@ -371,6 +372,12 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
               </Act>
             </>
           )
+        }
+      case 'parkedBegun':
+        // D714 (D682): begun and parked – the rest not done comes here.
+        return {
+          text: `${name(r.block)} zaparkowany w trakcie (${t(r.from)}–${t(r.to)}) – reszta niezrobiona`,
+          acts: <>{!r.answered && <Act onClick={() => void answer(r, 'ok')}>Zostaw</Act>}</>
         }
       case 'parkedAnchored':
         return {

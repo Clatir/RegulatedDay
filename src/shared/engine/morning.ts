@@ -15,6 +15,8 @@ import { knownSessionDefs } from '../model/templateSessions'
 import { addDays, weekday } from '../time/zone'
 import type { DayState } from './day'
 import { atOf } from './grid'
+import { timerNow } from './timer'
+import { logicalMinuteOf } from '../time/day'
 
 export interface MorningInputs {
   date: string
@@ -155,3 +157,36 @@ export function shiftNotice(inp: MorningInputs): ShiftNotice | null {
 export function idxText(state: DayState, idx: number): string {
   return hhmm(atOf(state.grid, idx))
 }
+
+/** D715 (2): the key of „Zostaw” in today's `asked` – the block `blockId` of the day `day` left running behind. */
+export const behindAskKey = (day: string, blockId: string): string => `behind:${day}:${blockId}`
+
+/** D715 (2): a flexible block of the day before still running (behind, or in front once something began today) – what the morning plan asks of it. */
+export interface BehindQuestion {
+  /** The block's day (the day before) and the block. */
+  day: string
+  block: string
+  /** It runs behind there (the words „w tle”); false – in front (review xhigh r4). */
+  behind: boolean
+  /** Its start, a logical minute of its day. */
+  from: number
+  /** Where „Skończyłem o planowanym końcu” ends it: its planned end (its start and length – `plannedEnd` of the timer), never before its start. */
+  end: number
+}
+
+/**
+ * D715 (2): the questions of the morning plan about the flexible blocks of the day before running with no end (nothing ends by itself, and they hold the
+ * bar no more – D715 (1)): the ones behind, and – once something has begun today (`begunToday`, review xhigh r4) – the one in front too. `before` – that
+ * day counted now, `asked` – today's answers („Zostaw” asks once). A fixed block – none (its plan ends it).
+ */
+export function behindQuestions(before: DayState, asked: Readonly<Record<string, string>>, begunToday = false): BehindQuestion[] {
+  const day = before.grid.date
+  const lm = (idx: number) => logicalMinuteOf(day, atOf(before.grid, idx))
+  const t = timerNow(before)
+  return [...(begunToday && t.fg ? [t.fg] : []), ...t.bg]
+    .filter((x) => !x.info.fixed && asked[behindAskKey(day, x.info.id)] == null)
+    .map((x) => ({ day, block: x.info.id, behind: x !== t.fg, from: lm(x.startedAt), end: lm(Math.max(x.startedAt, x.plannedEnd)) }))
+}
+
+/** Its words: „„X” biegnie w tle od wczoraj HH:MM” (the start); a block in front – „„X” biegnie od wczoraj HH:MM”. */
+export const behindText = (name: string, from: number, behind = true): string => `„${name}” biegnie${behind ? ' w tle' : ''} od wczoraj ${clockOf(from)}`

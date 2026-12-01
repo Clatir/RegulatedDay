@@ -32,10 +32,10 @@ export const overrunText = (name: string): string => `Nachodzi na „${name}”`
 /** D708 p. 1: its button – the rest of the day later by the minutes it runs into it („Przesuń resztę dnia o…”, D672). */
 export const overrunAction = (minutes: number): string => `Przesuń resztę o ${minutes} min`
 
-/** D708 p. 5: „Bufor po „Analiza”” – a buffer of decompression the app proposes. */
-export const bufferProposalText = (name: string): string => `Bufor po „${name}”`
+/** D708 p. 5, D712: „Regeneracja po „Analiza” (10 min)” – the regeneration the app proposes after a block (before: „Bufor po…”). */
+export const bufferProposalText = (name: string, minutes: number): string => `Regeneracja po „${name}” (${minutes} min)`
 
-/** D708 p. 5: its button – the buffer put in, as any insertion. */
+/** D708 p. 5: its button – a block of Regeneracja put in, as any insertion (D712). */
 export const BUFFER_INSERT_LABEL = 'Wstaw'
 
 /** The words of what a move left under the moved blocks: „Nakłada się na 2 bloki”, „nakłada się na stały (12:30)” – null: nothing. */
@@ -48,13 +48,13 @@ export function overlapWords(o: Overlap | null | undefined): string | null {
 /**
  * D708 p. 3: the blocks anchored („po bloku”) to a block a move takes (`moving` – the blocks moved and the selected ones that go with their
  * anchor) that are not moved themselves stay where they stand – their anchor becomes their hour (`startOf`: where the day shows them now,
- * logical minutes; null – it stays as it is). A buffer of decompression goes with its block (it is that block's, N7); one begun, parked or
- * cancelled (`facts`) keeps its plan.
+ * logical minutes; null – it stays as it is); one begun, parked or cancelled (`facts`) keeps its plan. D712: a regeneration put in by „Regeneracja po
+ * „X” · Wstaw” (or a buffer of a file, read as one) is a block as any – it stays too (before: a buffer went with its block).
  */
 export function anchorsToHours(plan: readonly PlanBlock[], moving: ReadonlySet<string>, startOf: (id: string) => number | null, facts?: Pick<DayFacts, 'blocks'>): BlockPatch[] {
   const out: BlockPatch[] = []
   for (const b of plan) {
-    if (moving.has(b.id) || b.anchor == null || !moving.has(b.anchor) || b.origin === 'decompress') continue
+    if (moving.has(b.id) || b.anchor == null || !moving.has(b.anchor)) continue
     // One begun, parked or cancelled keeps its plan as it is (where it ran, or nothing to place).
     const f = facts?.blocks.get(b.id)
     if (f && (f.startedAt != null || f.parkedAt != null || f.cancelledAt != null)) continue

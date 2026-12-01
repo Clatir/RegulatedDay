@@ -8,6 +8,7 @@
 import { countLabel, durationLabel, logicalClock, parseDuration, parseInteger, parseLogicalTime, type Parsed } from '../format'
 import { GENERAL_RANGES } from './rd'
 import { DAY_TYPES, DAY_TYPE_NAMES, RANGES, type DayTypeId } from './settings'
+import { POOL_LETTER, POOLS } from './categories'
 
 /** How a value is written and read: a duration („90”, „1:30”, „1h30”), a time of the logical day, a whole number. */
 export type FieldKind = 'duration' | 'time' | 'integer'
@@ -67,15 +68,15 @@ export const TOGGLE_FIELDS: readonly ToggleField[] = [
     key: 'deskChain',
     path: ['deskChain'],
     label: 'Bloki przy komputerze jednym ciągiem',
-    hint: 'Gdy blok przy komputerze dobiega końca, a Ty pracujesz (klawiatura albo mysz w ostatnich 2 min), kończy się o planowanym końcu jako zrobiony i od razu zaczyna się następny blok przy komputerze, jeśli zaczyna się najpóźniej 5 min później – zamiast pytania „Dalej?”. Pasek mówi „Dalej: <nazwa> · Cofnij” przez 10 s. Nie przed sesją, wykładem, zjazdem, dojazdem, blokiem stałym, buforem dekompresji, blokiem za granicą ani po ostatnim bloku pracy.',
+    hint: 'Gdy blok przy komputerze dobiega końca, a Ty pracujesz (klawiatura albo mysz w ostatnich 2 min), kończy się o planowanym końcu jako zrobiony i od razu zaczyna się następny blok przy komputerze, jeśli zaczyna się najpóźniej 5 min później – zamiast pytania „Dalej?”. Pasek mówi „Dalej: <nazwa> · Cofnij” przez 10 s. Nie przed sesją, wykładem, zjazdem, dojazdem, blokiem stałym, blokiem za granicą ani po ostatnim bloku pracy.',
     group: 'timer'
   },
   // „Bufory dekompresji” (D386, D403, D569): off by default, beside its thresholds.
   {
     key: 'decompress.on',
     path: ['decompress', 'on'],
-    label: 'Bufory dekompresji',
-    hint: 'Po długim bloku o wysokim koszcie głowy, emocji albo bodźców plan wstawia blok „Dekompresja” (regeneracja, 5–20 min) i przesuwa kolejne elastyczne; stałe zostają. Bufor zaczyna się sam po końcu bloku; usuniesz go jak każdy blok.',
+    label: 'Proponuj regenerację po bloku',
+    hint: 'Po długim bloku, którego koszt w którejś puli sięga progu, „Dziś” proponuje „Regeneracja po „X” · Wstaw” – zwykły blok Regeneracji (5–20 min). Sam nic nie wstawia. Przy bloku, podkategorii i rutynie: „Regeneracja po bloku: auto / zawsze / nigdy”.',
     group: 'plan'
   },
   // „Gorszy dzień” (D570, D587): the proposal after the check-in off by default; the button of the morning plan is there always.
@@ -137,6 +138,9 @@ const dayTypeFields: NumberField[] = DAY_TYPES.flatMap((t: DayTypeId) =>
   }))
 )
 
+/** D711: the pools as the thresholds' hints name them. */
+const POOL_WORD = { head: 'głowa', emotions: 'emocje', senses: 'bodźce', body: 'ciało' } as const
+
 export const NUMBER_FIELDS: readonly NumberField[] = [
   ...dayTypeFields,
   { key: 'targetSleepMin', scope: 'dated', path: ['targetSleepMin'], label: 'Docelowy sen', kind: 'duration', range: RANGES.targetSleepMin, group: 'sleep', hint: 'Pora snu wypada najpóźniej tyle przed jutrzejszą pobudką.' },
@@ -162,8 +166,18 @@ export const NUMBER_FIELDS: readonly NumberField[] = [
   { key: 'breakAfterMin', scope: 'general', path: ['breakAfterMin'], label: 'Przerwa po ciągłej pracy', kind: 'duration', range: GENERAL_RANGES.breakAfterMin, offAllowed: true, group: 'care', hint: '0 wyłącza propozycję.' },
   { key: 'breakMin', scope: 'general', path: ['breakMin'], label: 'Długość przerwy', kind: 'duration', range: GENERAL_RANGES.breakMin, group: 'care' },
   { key: 'solitudeAfterMin', scope: 'general', path: ['solitudeAfterMin'], label: 'Samotność po kontakcie dłuższym niż', kind: 'duration', range: GENERAL_RANGES.solitudeAfterMin, offAllowed: true, group: 'care', hint: 'Po tak długim kontakcie z ludźmi aplikacja sugeruje chwilę samotności; 0 wyłącza sugestię.' },
-  { key: 'decompress.minLengthMin', scope: 'dated', path: ['decompress', 'minLengthMin'], label: 'Bufor dekompresji po bloku od', kind: 'duration', range: RANGES.decompressLengthMin, group: 'plan', hint: 'Długość bloku (z „Przedłuż”), po którym stoi bufor dekompresji.' },
-  { key: 'decompress.minCost', scope: 'dated', path: ['decompress', 'minCost'], label: 'Bufor dekompresji przy koszcie od', kind: 'integer', range: RANGES.decompressCost, group: 'plan', hint: 'Koszt głowy, emocji albo bodźców całego bloku (1 = 1 punkt energii).' },
+  { key: 'decompress.minLengthMin', scope: 'dated', path: ['decompress', 'minLengthMin'], label: 'Proponuj regenerację po bloku od', kind: 'duration', range: RANGES.decompressLengthMin, group: 'plan', hint: 'Długość bloku (z „Przedłuż”), po którym „auto” proponuje regenerację.' },
+  // D711: a threshold for each pool (before one `decompress.minCost` – the field is gone, the value read ×3 into these, `minCostsOfOld`).
+  ...POOLS.map((p): NumberField => ({
+    key: `decompress.minCosts.${p}`,
+    scope: 'dated',
+    path: ['decompress', 'minCosts', p],
+    label: `Proponuj regenerację po bloku, gdy koszt ${POOL_LETTER[p]} ≥`,
+    kind: 'integer',
+    range: RANGES.decompressCost,
+    group: 'plan',
+    hint: `Koszt całego bloku w puli „${POOL_WORD[p]}” (1 = 1 punkt energii); wystarczy jedna pula ponad progiem.`
+  })),
   { key: 'worseDay.earlierMin', scope: 'dated', path: ['worseDay', 'earlierMin'], label: 'O ile wcześniej kończyć pracę w gorszy dzień', kind: 'duration', range: RANGES.worseDayEarlierMin, group: 'plan', hint: 'Tyle wcześniej staje granica po przyjęciu „Gorszego dnia” – nie przed chwilą przyjęcia; 0 zostawia granicę.' },
   { key: 'parallelMax', scope: 'general', path: ['parallelMax'], label: 'Najwięcej bloków naraz', kind: 'integer', range: GENERAL_RANGES.parallelMax, group: 'plan', hint: 'Blok przeciągnięty na inny biegnie razem z nim; ponad tę liczbę staje zaraz po grupie.' },
   // The thresholds of „Podpowiedzi długości z historii” (N6, D569: thresholds in the settings; D625).
@@ -184,7 +198,7 @@ export function settingValueText(f: Pick<NumberField, 'kind' | 'unit' | 'unitFor
 }
 
 /**
- * The field with a unit whose value stands at `path` (a record's path – the field's own path at its end, e.g. `decompress.minCost`
+ * The field with a unit whose value stands at `path` (a record's path – the field's own path at its end, e.g. `decompress.minCosts.head`
  * under a change of the settings, `deadlineDays` under `general`; T2938). Another record's field of the same last name is not it.
  */
 export function unitFieldAt(path: readonly string[]): NumberField | undefined {

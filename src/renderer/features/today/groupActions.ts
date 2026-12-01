@@ -10,7 +10,7 @@
  * said beside (the save's toast says why). What it answers – how many changed, which were left out and why, the lowest energy of the day changed
  * (today's, when today changed) before and after, „Cofnij” for every day written – the line says (`groupRun.ts`, `groupText`).
  */
-import type { EditEntry, EditOutcome, GroupLogResult, RawRecord } from '@shared/api'
+import type { EditEntry, EditOutcome, GroupLogResult, RawRecord, TimerResult } from '@shared/api'
 import { blockNow, dayRaw, setCancelled, takeBlock } from '@shared/data/dayEdits'
 import { deepEqual } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
@@ -576,14 +576,16 @@ function undoEditDays(days: ReadonlyArray<{ date: string; undo: readonly FieldsU
   }
 }
 
-/** A click of the timer whose failure (the IPC throws) is an answer. */
+/** A click of the timer whose failure (the IPC throws) is an answer. Written – the window reads the data again at once (1.43.0). */
 async function timerClick(block: string, date: string, a: 'removeBegun' | 'undoRemove'): Promise<{ ok: boolean; why: string | null; code?: string }> {
+  let r: TimerResult
   try {
-    const r = await window.rd.timer({ a, block, day: date })
-    return { ok: r.ok, why: r.why ?? null, ...(r.code ? { code: r.code } : {}) }
+    r = await window.rd.timer({ a, block, day: date })
   } catch (e) {
     return { ok: false, why: e instanceof Error ? e.message : String(e) }
   }
+  if (r.ok) await reloadData()
+  return { ok: r.ok, why: r.why ?? null, ...(r.code ? { code: r.code } : {}) }
 }
 
 /** Said when blocks ended for a removal do not open again (as „Usuń” of one, `removeDayBlock`): their run ended, they are out of the plan. */

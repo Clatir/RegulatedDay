@@ -97,8 +97,10 @@ describe('4. „Wstaw” bufora dziś – z prognozy na żywo, nie z osi planu',
     const t = placeLogical(SAT, lm('10:45'))
     const ctx = dayContextOf(inputs, { date: SAT, events: s.events.filter((e) => e.t <= t), dayFile: file, nextFile: null }, marketDay, t)
     const r = insertedBuffer(ctx, changes, file, 'meet', computeDay(ctx))!
-    expect(r.buffer).toMatchObject({ origin: 'decompress', anchor: 'meet', durationMin: 15 })
+    // D712: an ordinary block of Regeneracja.
+    expect(r.buffer).toMatchObject({ origin: 'user', categoryId: 'regeneracja', anchor: 'meet', durationMin: 15 })
     // Before: 11:45 – the plan's axis (the meeting ending at 11:30), under the meeting still running on the axis of today.
+    // D713: no transition after the regeneration put in – it is the break itself.
     expect(r.starts).toEqual([{ id: 'next', startMin: lm('12:15') }])
   })
 })

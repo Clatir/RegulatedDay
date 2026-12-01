@@ -21,7 +21,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
   każdy otwiera się (7–10 plików) – E3.12; `backups\daily\2026-10-27.zip` (9 plików) – E6b.2 do sprawdzenia po
   następnym dniu z aplikacją po 12:00; `main.log` – „kreator zakończony” 27.10 (E3.1), aktualizacje 0.7.0→0.10.1 czyste
   (E6b.1–E7b.1; 0.2.0–0.6.0 przeskoczone, więc E5.1 i E6a.1 tylko „dane całe”).
-- Rejestry decyzji (D308, T535, T840, T857, T935): `docs/decyzje.md` – D; `docs/decyzje-techniczne.md` – T1997 i nowsze, `docs/decyzje-techniczne-T1100-T1999.md` – T1100–T1996 (T1997), `docs/decyzje-techniczne-T1000-T1099.md` – T1000–T1099 (T1967), `docs/decyzje-techniczne-T700-T999.md` – T700–T999 (T1210),
+- Rejestry decyzji (D308, T535, T840, T857, T935): `docs/decyzje.md` – D; `docs/decyzje-techniczne.md` – T3000 i nowsze, `docs/decyzje-techniczne-T1997-T2999.md` – T1997–T2999 (T3412), `docs/decyzje-techniczne-T1100-T1999.md` – T1100–T1996 (T1997), `docs/decyzje-techniczne-T1000-T1099.md` – T1000–T1099 (T1967), `docs/decyzje-techniczne-T700-T999.md` – T700–T999 (T1210),
   `docs/decyzje-techniczne-T1-T399.md` – T1–T399, `docs/decyzje-techniczne-T400-T499.md` – T400–T499, `docs/decyzje-techniczne-T500-T599.md` – T500–T599,
   `docs/decyzje-techniczne-T600-T699.md` – T600–T699; zastąpione w całości w `docs/archiwum/decyzje-zastapione.md`. D188
   cofnięta przez T303, ale cytowana w D150 i specyfikacji – zostaje w rejestrze.
@@ -66,17 +66,22 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     (napis kosztu niskiego kafelka w oknie ~860 px – D501; „Tydzień” późnym wieczorem otwiera się przy pobudce – T2886; ciąg N1 dopiero po ustaleniu prowadzącego – T2968) – w `docs/odbior.md`.
     Stan strumieni i przebieg – `docs/ciag-n/*.md`, `docs/archiwum/postep-1.31-1.36.md` („Ciąg N”). Następny ciąg – do ustalenia z Tobą.
 16. **1.39.0 – WYDANE** 30.11 21:46 UTC (PR #117, `main` c56f0bfc; poprawka testu CI T3252). Wpis i uwagi na później – w historii gałęzi `claude/1.39.0`; odbiór 1.39.0-A/B/C w `docs/odbior.md`.
-17. **1.42.0 – jedno wydanie nocy 30.11/1.12 (D709): PR z pełnym CI po zamknięciu paczki KO.** Gałąź zbiorcza `claude/1.42.0` (drzewo `E:\CC-Projekty\RD-142`) =
-    1.41 „Zaplanuj…” z mini-„Dziś” (D694, D698; numer 1.41.0 nie wydany – T3348) + energia (koszt całego bloku D695–D697, D702; jedna energia dziś D688–D691) + sztywna oś (D708, D701)
-    + R1 samoczynny koniec regeneracji przy komputerze (D699, D705) + paczka KO („Zakończ o…” D700/D706, przeciąganie minionych D706, Ctrl+C/V D707 – gałąź `claude/1.42-koniec-kopia`,
-    drzewo `RD-143`, przegląd xhigh r1 w toku, potem scalenie do `claude/1.42.0`). Przeglądy xhigh: energia r1–r4, sztywna oś r1–r4, R1 r1–r4 (r4 poprawione bez 5. rundy – D551), 1.41 high r1–r4
-    + uproszczenie T3282, przegląd całego wydania r1–r3. Decyzje użytkownika 30.11: D694–D709; T3252–T3355. Testy na `e5303877`: unit/web 7328, E2E 182/0 (18 pominiętych – tylko Windows CI / pora).
-    **PR #119** (1.12 ~07:50, CI Linux+Windows w toku) → zielone CI → scalenie → sprawdzić wydanie `v1.42.0` (zadanie Windows) → odbiór. Paczka KO scalona (przeglądy r1–r4 + kontrole; ostatnia poprawka pustej edycji cofnięta – T3362). Testy na stanie kodu PR: unit 7390, E2E 186/0. Lokalny instalator końcowy – Pobrane `Regulated-Day-Setup-1.42.0.exe` (07:47). Drzewa RD-139c, RD-141a, RD-142s, RD-142r, RD-143 – do usunięcia po wydaniu.
+17. **1.42.0 – WYDANE** 1.12 12:56 UTC (PR #119, run 46636776681 zielony; poprawka testu „Koszt ▸” 752a588b). Zawiera 1.41 „Zaplanuj…” z mini-„Dziś” (D694, D698; numer
+    1.41.0 nie wydany – T3348), energię (koszt całego bloku D695–D697, D702; jedna energia dziś D688–D691), sztywną oś (D708, D701), R1 (D699, D705) i paczkę KO (D700, D706, D707).
+    Decyzje 30.11: D694–D709; T3252–T3355. Przebieg przeglądów – w historii gałęzi `claude/1.42.0`.
     **Do potwierdzenia przez użytkownika (rekomendacje przyjęte nocą wg upoważnienia 30.11):** T3293 (stały wg planu po końcu R1; film bez wejścia → „Dalej?”), T3297/T3298 (prowadzący cofa
     koniec R1, gdy inny komputer zapisał pauzę/„Przedłuż”), T3319 („Rozłóż w luki” bez bufora przejścia), T3334 (wstawianie rusza tylko bloki, na które wstawiony nachodzi), T3346 (elastyczny po
     planowanym końcu przy starcie stałego – pauza), T3327 (stały zaczęty po oknie biegnie planowaną długość), T3283 (typowe długości kosztów wbudowanych; regeneracja 20 min), T-e3 (dni minione z obwódką),
     najniższa energia do końca osi (N3, N22, „Ułóż”, N19), T3349–T3355 (szczegóły KO), sesja/wykład/zjazd poza przeciąganiem minionych, wygląd „Odcinam się” (D702 – propozycje w artefakcie).
     **Uwagi na później:** `confirmWindows` z `fixedEndOf` bez testu (T3343); blok przesuwany usunięty przed „Rozsuń” (T3344); próg bufora 3 przy kosztach całości – bufor proponowany po większości bloków ≥ 45 min (T3289).
+
+18. **1.43.0 – PR do `main` (1.12):** gałąź `claude/1.43-bufory` (drzewo `E:\CC-Projekty\RD-144`, scalone z 1.42.0). Decyzje 1.12: D710 („Odcinam się” – wariant A),
+    D711–D713 (progi regeneracji G/E/B/C, „Regeneracja po bloku: auto / zawsze / nigdy”, bufor = blok Regeneracji, bez przejścia po regeneracji), D714 (Pauza w panelu
+    i menu kafelka; Zaparkuj = koniec + wiersz w rytuale), D715 (pasek po 04:00 – wczorajszy blok w tle nie trzyma paska; pytanie rano o zawieszony blok); poprawki
+    odświeżania „Dziś” po Usuń/Skończyłem/Zaparkuj/Pauza (ponowny odczyt, odmowa w oknie). T3363–T3412 (T3412 – rejestr T1997–T2999 wydzielony). Przeglądy xhigh r1–r3
+    + przegląd i kontrola końcowa (T3403–T3411). Testy na c1269d95: unit/web 7440, E2E 189/0 (17 pominiętych – tylko Windows CI). Lokalny instalator 1.43.0 w Pobranych (1.12 13:18).
+    **Dalej:** CI Linux+Windows → scalenie → sprawdzić wydanie `v1.43.0` → odbiór; potem usunąć drzewa RD-139c, RD-141a, RD-142s, RD-142r, RD-143, RD-142, RD-144.
+    **Do potwierdzenia:** wybory widoczne z przeglądów 1.43 (T3363–T3411) – lista w raporcie nocy/dnia.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

@@ -19,7 +19,6 @@ import type { DayModel } from '../../store/day'
 import { toast, undoToast } from '../../store/ui'
 import { fixedOverlapText } from '@shared/engine/rigid'
 import { addChange, besideChange, moveOverlap, planAfter, pushedStarts, type DayChange } from '../today/dayPush'
-import { tellTaken } from '../today/dayActions'
 import { copiedText } from '../plan/blockCopy'
 import { besideNowMin, besideSpecOf, type BesideAsk, type BesideOutcome } from './besidePlan'
 import { besideSingleText, targetNameOf } from './besideText'
@@ -47,7 +46,7 @@ export function planningOf(
   startMin: number,
   durationMin?: number,
   beside?: BesideAsk
-): { block: PlanBlock; pushed: CasePushed[]; taken: Array<{ id: string; caseId: string }>; change: DayChange; fixedAt: number | null; after: PlanBlock[]; beside: BesideOutcome | null; spec: BesideSpec | null } {
+): { block: PlanBlock; pushed: CasePushed[]; change: DayChange; fixedAt: number | null; after: PlanBlock[]; beside: BesideOutcome | null; spec: BesideSpec | null } {
   // The rule of the write (`casePlan`, `ownBlocksOf`): the window counts the push as the edit will leave the day (T764) – a day gone by
   // keeps the old block (T3079).
   const own = ownBlocksOf(model, [r], today)
@@ -62,7 +61,7 @@ export function planningOf(
     const spec = besideSpecOf(model, day, today, beside)
     const unchanged = (outcome: BesideOutcome) => {
       const block = caseBlock(r, startMin, model.state.settings.categories, durationMin)
-      return { block, pushed: [], taken: [], change: { was: null, block, patch: block, others: [], takes: null, pushed: [] }, fixedAt: null, after: [...model.ctx.plan], beside: outcome, spec }
+      return { block, pushed: [], change: { was: null, block, patch: block, others: [], pushed: [] }, fixedAt: null, after: [...model.ctx.plan], beside: outcome, spec }
     }
     // D694: nothing beside a target out of the plan the write counts on, a buffer of decompression or one past (`casePlan` – the same).
     if (!besideOpen(filePlanOf(model.ctx), spec)) return unchanged({ kind: 'refused' })
@@ -75,7 +74,7 @@ export function planningOf(
       // On the day as it is (the block stays): what its new length pushes apart.
       const change = besideChange(model, block, pushes)
       const root = groupOf(filePlanOf(model.ctx), beside.target)[0] ?? beside.target
-      return { block, pushed: pushedStarts(model.ctx.plan, change), taken: [], change, fixedAt: fixedOf(model, change), after: planAfter(model.ctx.plan, change), beside: { kind: 'join', root }, spec }
+      return { block, pushed: pushedStarts(model.ctx.plan, change), change, fixedAt: fixedOf(model, change), after: planAfter(model.ctx.plan, change), beside: { kind: 'join', root }, spec }
     }
     // The day's plan the write counts on (`dayPlan` – no buffers of decompression; T3145), without the old block and what leaves with it.
     const base = own.size ? withoutAnchored(filePlanOf(model.ctx), own, runs, filePlanOf(model.ctx)) : filePlanOf(model.ctx)
@@ -84,14 +83,12 @@ export function planningOf(
     const block = { ...caseBlock(r, place.startMin, model.state.settings.categories, durationMin), startMin: place.startMin, anchor: null, alongside: place.alongside }
     // As a block dropped onto another one (D492): the blocks after it pushed apart on a day to come, no buffer taken.
     const change = besideChange(day, block, pushes)
-    return { block, pushed: pushedStarts(day.ctx.plan, change), taken: [], change, fixedAt: fixedOf(day, change), after: planAfter(day.ctx.plan, change), beside: { kind: place.kind, root: place.root }, spec }
+    return { block, pushed: pushedStarts(day.ctx.plan, change), change, fixedAt: fixedOf(day, change), after: planAfter(day.ctx.plan, change), beside: { kind: place.kind, root: place.root }, spec }
   }
   const block = caseBlock(r, startMin, model.state.settings.categories, durationMin)
   // D367: a day to come pushes the flexible blocks after the new one apart (a day gone is history).
   const change = addChange(day, block, pushes)
-  // D582: the buffer of decompression it is laid on – taken in the same edit (`CasePush.taken`).
-  const taken = change.takes ? [{ id: change.takes.id, caseId: r.id }] : []
-  return { block, pushed: pushedStarts(day.ctx.plan, change), taken, change, fixedAt: fixedOf(day, change), after: withoutAnchored(planAfter(day.ctx.plan, change), new Set(taken.map((t) => t.id)), runs, filePlanOf(model.ctx)), beside: null, spec: null }
+  return { block, pushed: pushedStarts(day.ctx.plan, change), change, fixedAt: fixedOf(day, change), after: withoutAnchored(planAfter(day.ctx.plan, change), new Set<string>(), runs, filePlanOf(model.ctx)), beside: null, spec: null }
 }
 
 /** The names of the blocks as „Dziś” says them (the toast names the block a sprawa stands beside). */
@@ -122,19 +119,17 @@ export async function planOnAxis(
   beside?: BesideAsk
 ): Promise<CaseResult & { block: PlanBlock | null; moved: number; beside?: CaseBeside }> {
   // D513 (Ctrl held at the drop): a new sprawa of the same content – it has no block of before to take out of the day.
-  const { pushed, taken, change, fixedAt, spec } = planningOf(model, today, copy ? { ...r, day: null, block: null } : r, startMin, durationMin, beside)
+  const { pushed, fixedAt, spec } = planningOf(model, today, copy ? { ...r, day: null, block: null } : r, startMin, durationMin, beside)
   const res = await planCase(r.id, model.date, startMin, {
     ...(durationMin != null ? { durationMin } : {}),
     ...(copy ? { copy } : {}),
-    push: { blocks: pushed, planOf: (file) => dayPlan(model.ctx.snapshot, file), taken },
+    push: { blocks: pushed, planOf: (file) => dayPlan(model.ctx.snapshot, file) },
     seen: (date) => (date === model.date ? model.data.dayFile : undefined),
     ...(spec ? { beside: spec } : {})
   })
   // D694: beside it already – nothing written, said so.
   if (res.saved && res.beside?.kind === 'same') toast(PARALLEL_SAME_TEXT)
   if (!res.saved || !res.block) return res
-  // D582: a block of work laid on a buffer of decompression – told so.
-  tellTaken(model, change)
   if (res.moved > 0) {
     // The pushed blocks' bar line „Przesunięto N bloków · Cofnij” – N as written (T764) – takes the day's edit back (the
     // sprawa then reads as not „zaplanowane” by itself – its block is gone, T752).

@@ -334,3 +334,19 @@ describe('tytuł, Del, klucze, napis', () => {
     expect(blockSummary(tiles.slice(0, 1), true)).toBeNull()
   })
 })
+
+describe('D714: „Pauza” / „Wznów” w menu kafelka (jeden zaznaczony)', () => {
+  const NOW = { running: new Map([['a', 'Pisanie']]), past: new Set<string>(), pausable: 'a', resumable: new Set(['z']) }
+  it('blok z przodu – „Pauza” woła `pause` z jego id; zapauzowany – „Wznów”; kilka zaznaczonych – nic', () => {
+    const paused: string[] = []
+    const resumed: string[] = []
+    const on = { ...ON, pause: (id: string) => void paused.push(id), resume: (id: string) => void resumed.push(id) }
+    item(blockMenu([b('a', { state: 'begun' })], { ...CTX, now: NOW }, on), 'block-menu-pause').onPick!()
+    expect(paused).toEqual(['a'])
+    expect(item(blockMenu([b('a', { state: 'begun' })], { ...CTX, now: NOW }, on), 'block-menu-pause').label).toBe('Pauza')
+    item(blockMenu([b('z', { state: 'begun' })], { ...CTX, now: NOW }, on), 'block-menu-resume').onPick!()
+    expect(resumed).toEqual(['z'])
+    expect(find(blockMenu([b('a', { state: 'begun' }), b('z')], { ...CTX, now: NOW }, on), 'block-menu-pause')).toBeUndefined()
+    expect(find(blockMenu([b('z', { state: 'begun' })], { ...CTX, now: NOW }, on), 'block-menu-pause')).toBeUndefined()
+  })
+})

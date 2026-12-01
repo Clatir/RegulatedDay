@@ -26,7 +26,7 @@ import { planSourceSaves, type SourceBlock } from '@shared/engine/costSource'
 import { saveGroupSources, sourcesFrom, sourcesWhy } from './groupSources'
 import { useBusy } from '../../lib/busy'
 import { parseEndAt } from '@shared/blockEnd'
-import { endBlockAt, finishBlock, happenedByPlan, liveEndAt } from '../today/blockNow'
+import { endBlockAt, finishBlock, happenedByPlan, liveEndAt, pauseBlock, startBlockNow } from '../today/blockNow'
 
 type Window = { kind: 'cost' | 'move' | 'weeks'; ids: string[] } | { kind: 'save'; open: SaveAsOpen }
 
@@ -98,6 +98,9 @@ export function BlockGroupMenu({
             ...(view === 'today' && where && 'date' in where && ctx.now
               ? {
                   finish: finishBlock,
+                  // D714: „Pauza” / „Wznów” of the tile alone – the bar's pause, the panel's start.
+                  pause: pauseBlock,
+                  resume: (id: string) => void startBlockNow(where.date, id),
                   happened: (ids: string[]) => void happenedByPlan(where.date, ids),
                   // D700: „Zakończ o…” – the hour checked against now read again; its line „Zakończono o HH:MM · Cofnij” over the axis.
                   finishAt: (id: string, text: string) => {

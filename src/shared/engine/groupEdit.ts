@@ -735,7 +735,7 @@ export function removedDay(day: GroupDay, raw: Raw | null, take: readonly string
   const file = dayFileFrom(r, date)
   const undo: RemovalUndo[] = []
   for (const id of take) {
-    if (leavesByCancel(id, day.ctx.snapshot, file)) {
+    if (leavesByCancel(id, day.ctx.snapshot, file, { date, plan: day.ctx.plan })) {
       r = setCancelled(r, id, true)
       undo.push({ id, raw: null })
     } else {

@@ -4,6 +4,7 @@
  * when you move it yourself), a day copied to other dates, a template copied. Pure: they answer the new blocks; the
  * window writes them as edits of the files.
  */
+import { isRegenAfterIn, plannedSpan, type BlockInfo } from './blocks'
 import { defaultMinOf, REQUEST_CATEGORY, type CategoryRules } from '../model/categories'
 import { newId } from '../model/ids'
 import { blockJson, dayBlocks, dayRaw, isRaw, moveRoutineSteps, putBlock, putRawBlock, setMovedTo, setRoutineSteps, setStepsDone, stepsDoneIn, takeBlock, type Raw } from '../data/dayEdits'
@@ -11,7 +12,6 @@ import type { DaySnapshot } from '../model/events'
 import { dayFileFrom, layerKept, MAX_BLOCK_MIN, PLAN_MAX, PLAN_MIN, planBlock, sessionIdOf, type DayFile, type PlanBlock, type Template } from '../model/plan'
 import { freshSteps } from '../model/steps'
 import { logicalMinuteOf } from '../time/day'
-import { plannedSpan, type BlockInfo } from './blocks'
 import { dayPlan, dayWakeMin, morningBound, wakeShiftedStart } from './createDay'
 import type { DayState } from './day'
 import { stayingIds, type BlockFact, type DayFacts } from './facts'
@@ -111,9 +111,11 @@ export function wakeChange(snapshot: DaySnapshot, file: DayFile, wakeMin: number
  * Whether a block of the day's plan leaves it by being cancelled for the day (the snapshot's – template, lecture, session –
  * also a session the answer „tak” added, which is in no snapshot) and not by being taken out of the file (your own).
  */
-export function leavesByCancel(id: string, snapshot: Pick<DaySnapshot, 'blocks'>, file: Pick<DayFile, 'blocks'> | null): boolean {
-  // A buffer of decompression (D386, T2450) – the plan counts it, also one you changed: cancelled, or the plan would count it again.
-  return snapshot.blocks.some((b) => b.id === id) || !file?.blocks.some((b) => b.id === id && b.origin !== 'decompress')
+export function leavesByCancel(id: string, snapshot: Pick<DaySnapshot, 'blocks'>, file: Pick<DayFile, 'blocks'> | null, day?: { date: string; plan: ReadonlyArray<{ id: string }> }): boolean {
+  // T3380, T3387: a regeneration put in after a block of the day's plan (a session answered „tak” too; its id from that block – a buffer of 1.42 too)
+  // is cancelled for the day, so its proposal stays gone.
+  if (day && file?.blocks.some((b) => b.id === id) && isRegenAfterIn(day.date, id, day.plan)) return true
+  return snapshot.blocks.some((b) => b.id === id) || !file?.blocks.some((b) => b.id === id)
 }
 
 /** The planned start of a block (an anchored one: its anchor's planned end), a logical minute; null when unknown. */
@@ -165,11 +167,11 @@ export const NO_STAY: StayRule = { ids: new Set(), categories: {} }
 
 /**
  * D708 p. 3: a move of the selected blocks (`selected`) – a block anchored to a moved one and not selected stays on its day with its hour (its
- * anchor's end – `stayerStart`), as within a day; a buffer of decompression goes with its block (it is that block's).
+ * anchor's end – `stayerStart`), as within a day (D712: a regeneration put in after a block stays too, as any block).
  */
 export const onlySelected = (stay: StayRule, plan: readonly PlanBlock[], selected: ReadonlySet<string>): StayRule => ({
   ...stay,
-  ids: new Set([...stay.ids, ...plan.filter((b) => !selected.has(b.id) && b.origin !== 'decompress' && b.anchor != null).map((b) => b.id)])
+  ids: new Set([...stay.ids, ...plan.filter((b) => !selected.has(b.id) && b.anchor != null).map((b) => b.id)])
 })
 
 /** The rule of a day as counted: its facts (none – no state known) and its settings. */

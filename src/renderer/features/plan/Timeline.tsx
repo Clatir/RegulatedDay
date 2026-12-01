@@ -24,7 +24,6 @@ import { DRAG_STEP_MIN, MAX_BLOCK_MIN, MIN_BLOCK_MIN } from '@shared/model/plan'
 import type { DueBadge } from '@shared/engine/caseDates'
 import type { Priority } from '@shared/model/requests'
 import { SERIES_MARK } from '@shared/seriesText'
-import { DECOMPRESS_HINT } from '@shared/engine/decompress'
 import { blockEdgeDim, blockFill, blockFillDim } from '@shared/theme'
 import { menuBind } from '../../components/ContextMenu'
 import { cx } from '../../components/ui'
@@ -35,7 +34,7 @@ import { useMachine } from '../../store/machine'
 import { DueMark } from '../cases/DueMark'
 import { PriorityMark } from '../cases/PriorityMark'
 import { EnergyLanes } from './EnergyLanes'
-import { hasEnergy, SUPPOSED_TILE_TEXT } from './energyDraw'
+import { CUTOFF_FILL, cutoffText, hasEnergy, SUPPOSED_TILE_TEXT } from './energyDraw'
 import { DEFAULT_NEW_BLOCK_MIN, DRAG_FROM_PX } from './gridCreate'
 import { NO_GRID, RangeBand, useGridCreate } from './gridDrag'
 import { ReserveCauseHint, ReserveRing, reserveTileProps, useReserveHint } from './ReserveCauseHint'
@@ -45,7 +44,6 @@ import type { TileSource } from './costSourceSave'
 import { costRoom, noEnergyMarked, TileCost } from './TileCost'
 import { TrialCaption, trialText } from './TrialCaption'
 import { useTrialLowest, type Trial } from './trialEnergy'
-import { DecompressIcon } from './DecompressIcon'
 import { onTileName, TileNameField, type TimelineRename } from './tileRename'
 import { COPY_SPAN_ID } from '../today/dayPush'
 
@@ -80,8 +78,6 @@ export interface TimelineItem {
   finished?: boolean
   /** Waits for „Zacznij” (a fixed session). */
   waits?: boolean
-  /** A buffer of decompression (D386): the cup by its name, its words on hover. */
-  decompress?: boolean
   /** An occurrence of a series: the mark `SERIES_MARK` stands by its name (D401). */
   series?: boolean
   /** The due date of the task the block is of (D409): „Po terminie” (red) or „Termin jutro” … (muted) by its name; none for days gone by. */
@@ -155,13 +151,6 @@ export interface ParallelHint {
   pushed: ReadonlyMap<string, BlockSpan> | null
   same?: boolean
 }
-
-/**
- * The place of a drag the warning of a buffer of decompression is counted for (D386, D582): moved, held (a copy too – it takes the buffer
- * as any block), not onto another block nor a group; null – none.
- */
-export const warnKeyOf = (drag: Pick<Drag, 'id' | 'moved' | 'onto' | 'group' | 'dropped' | 'edge' | 'start' | 'end' | 'from' | 'fromEnd' | 'copy'> | null): string | null =>
-  drag?.moved && !drag.onto && !drag.group && !drag.dropped ? `${drag.id}|${drag.edge ?? ''}|${drag.start}|${drag.end}|${drag.from}|${drag.fromEnd}|${drag.copy}` : null
 
 /** The edge of a block dragged by its handle: the top one moves its start, the bottom one its end (D365). */
 export type DragEdge = 'top' | 'end'
@@ -346,6 +335,7 @@ export function Timeline({
   items,
   markers,
   energy,
+  cutoffs,
   selected,
   onSelect,
   marked,
@@ -358,7 +348,6 @@ export function Timeline({
   resizeNote,
   edgeLimits,
   pushPreview,
-  warnPreview,
   parallelPreview,
   onParallel,
   onCopy,
@@ -384,6 +373,8 @@ export function Timeline({
   extent?: ReadonlyArray<Pick<TimelineItem, 'startMin' | 'endMin'>>
   markers: TimelineMarker[]
   energy?: EnergyTrack | null
+  /** D710: the spans of „Odcinam się” – a grey hatched band across the axis with „Odcięcie HH:MM–HH:MM”. */
+  cutoffs?: ReadonlyArray<{ from: number; to: number }>
   selected: string | null
   /** A click on a block; `mods` – Ctrl and Shift held (D527: they select without opening, the screen decides what a plain click does). */
   onSelect: (id: string, mods: { ctrl: boolean; shift: boolean }) => void
@@ -429,8 +420,6 @@ export function Timeline({
    * pointer (D372) – drawn and said there.
    */
   pushPreview?: (id: string, span: BlockSpan, edge: DragEdge | null, shown: BlockSpan, copy: boolean) => ReadonlyMap<string, BlockSpan> | null
-  /** D386: what the dragged block's place warns of (a block of work on a buffer of decompression), said by it while it is held; null – nothing. */
-  warnPreview?: (id: string, span: BlockSpan, edge: DragEdge | null, shown: BlockSpan, copy: boolean) => string | null
   /**
    * D492: what dropping the dragged block `id` onto block `target` does (null – `target` takes no drop: the drag stays a move to
    * its hour). Asked while the pointer is over the right part of another tile; with it the tile is drawn where the drop puts it.
@@ -630,15 +619,6 @@ export function Timeline({
   )
   // D531: a group – every selected block at its new place and what they push apart, counted once for each place of the drag; once let go it
   // stays as it was (the day counted again after the save would move it a second time) until the day shows the drop.
-  // D386: the warning of the place (counted once for each place of the drag, as the push).
-  const warnOf = useRef(warnPreview)
-  warnOf.current = warnPreview
-  const warnKey = warnPreview ? warnKeyOf(drag) : null
-  const warning = useMemo(
-    () => (warnKey && drag ? (warnOf.current?.(drag.id, { startMin: drag.start, endMin: drag.end }, drag.edge, { startMin: drag.from, endMin: drag.fromEnd }, drag.copy) ?? null) : null),
-    // The drag's place is in the key; a new count of the day brings new items.
-    [warnKey, items]
-  )
   const groupOf = useRef(groupDrag)
   groupOf.current = groupDrag
   const groupLast = useRef<{ key: string; preview: DragPreview | null } | null>(null)
@@ -939,11 +919,10 @@ export function Timeline({
           // dimmed, A8-05).
           ...(pushedTo ? { outline: `1px dashed ${i.color}`, outlineOffset: -1 } : {})
         }}
-        title={i.hiddenIn ? `${i.title} · z ukrytego kalendarza ${i.hiddenIn}` : i.decompress ? (i.supposed ? `${DECOMPRESS_HINT} · ${SUPPOSED_TILE_TEXT}` : DECOMPRESS_HINT) : i.supposed ? `${i.title} · ${SUPPOSED_TILE_TEXT}` : undefined}
+        title={i.hiddenIn ? `${i.title} · z ukrytego kalendarza ${i.hiddenIn}` : i.supposed ? `${i.title} · ${SUPPOSED_TILE_TEXT}` : undefined}
         aria-description={i.supposed ? SUPPOSED_TILE_TEXT : undefined}
         data-supposed={i.supposed ? 'true' : undefined}
         data-hidden-calendar={i.hiddenIn}
-        data-decompress={i.decompress ? 'true' : undefined}
         data-waiting={waiting ? 'true' : undefined}
         data-pushed={pushedTo ? 'true' : undefined}
         // D531: a block of the group dragged with the grabbed one, at its new place.
@@ -966,7 +945,6 @@ export function Timeline({
                 ✓{' '}
               </span>
             )}
-            {i.decompress && <DecompressIcon className="mr-1 inline-block align-[-1px]" />}
             {i.title}
           </span>
           {i.badge && !narrow && <DueMark badge={i.badge} compact testId="block-due" />}
@@ -1097,16 +1075,6 @@ export function Timeline({
             {hint.text}
           </div>
         )}
-        {/* D386: a block of work held on a buffer of decompression – the warning; the drop saves it all the same (D72). */}
-        {warning && dragShown && (
-          <div
-            className="pointer-events-none absolute right-3 z-30 rounded-sm border border-rose/50 bg-bg/90 px-1.5 py-0.5 text-[11px] text-rose"
-            style={{ top: y(dragShown.endMin) }}
-            data-testid="decompress-warning"
-          >
-            {warning}
-          </div>
-        )}
         {/* D365: the hours of an edge being dragged, and what the end costs. */}
         {drag?.moved && !drag.dropped && drag.edge && (
           <div
@@ -1128,6 +1096,21 @@ export function Timeline({
             <TrialCaption shown={tried} />
           </div>
         )}
+        {/* D710: „Odcinam się” – grey, hatched across the whole axis, its caption at the top; the tiles stay clickable through it. */}
+        {cutoffs?.map((c) => (
+          <div
+            key={c.from}
+            className="pointer-events-none absolute right-0 left-0 z-[5]"
+            style={{ top: y(c.from), height: Math.max(2, (c.to - c.from) * PPM), background: CUTOFF_FILL }}
+            data-testid="cutoff-band"
+            data-from={c.from}
+            data-to={c.to}
+          >
+            <span className="num absolute top-0 left-1 rounded-sm bg-bg/80 px-1 text-[10.5px]" style={{ color: 'var(--color-cutoff-text)' }} data-testid="cutoff-caption">
+              {cutoffText(c)}
+            </span>
+          </div>
+        ))}
         {markers.map((m) => (
           <div key={`${m.label}-${m.at}`} className="pointer-events-none absolute right-0 left-0 z-10" style={{ top: y(m.at) }} data-testid={`marker-${m.label.split(' ')[0]}`}>
             <div className={cx('border-t', m.dashed && 'border-dashed')} style={{ borderColor: TONE[m.tone] }} />

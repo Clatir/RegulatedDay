@@ -107,10 +107,17 @@ export interface MenuNow {
   past: ReadonlySet<string>
   /** D700: the running blocks' ranges of „Zakończ o…” (`blockNowOf`); left out – no such entry. */
   endAt?: ReadonlyMap<string, EndAtRange>
+  /** D714: the block in front „Pauza” stops (as the bar's – `pausableFront`); null – none. */
+  pausable?: string | null
+  /** D714: today's paused blocks „Wznów” resumes – on the bar's conditions (`blockNowOf` `resumable`). */
+  resumable?: ReadonlySet<string>
 }
 
 /** D670: the entry of the menu and the button of the block's panel for a block gone by not begun. */
 export const HAPPENED_LABEL = 'Odbył się wg planu'
+/** D714: „Pauza” and „Wznów” – the bar's words, in the menu of a tile and in the block's panel of „Dziś”. */
+export const PAUSE_LABEL = 'Pauza'
+export const RESUME_LABEL = 'Wznów'
 /** A name in the menu's „Skończyłem: <nazwa>” is cut to this many characters (the bar cuts its own to the row). */
 const FINISH_NAME_CHARS = 40
 
@@ -139,6 +146,10 @@ export interface BlockMenuOn {
   happened?: (ids: string[]) => void
   /** „Zakończ o…” of a running block (D700, with `MenuCtx.now.endAt`): the hour typed – a reason it is refused (the field stays), or nothing (done). */
   finishAt?: (id: string, text: string) => string | void
+  /** D714: „Pauza” of the block in front (`MenuCtx.now.pausable`) – the bar's action. */
+  pause?: (id: string) => void
+  /** D714: „Wznów” of a paused block (`MenuCtx.now.resumable`). */
+  resume?: (id: string) => void
 }
 
 /** The entry of D657 (T3094) – right after „Koszt…”. */
@@ -343,6 +354,11 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
   const running = one != null ? now?.running.get(one) : undefined
   const finish = on.finish
   if (one != null && running != null && finish) first.push({ label: finishedLabel(shortTitle(running, FINISH_NAME_CHARS)), onPick: () => finish(one), testId: 'block-menu-finish' })
+  // D714: „Pauza” of the tile alone running in front (the bar's rule), „Wznów” of one paused.
+  const pause = on.pause
+  if (one != null && now?.pausable === one && pause) first.push({ label: PAUSE_LABEL, onPick: () => pause(one), testId: 'block-menu-pause' })
+  const resume = on.resume
+  if (one != null && now?.resumable?.has(one) && resume) first.push({ label: RESUME_LABEL, onPick: () => resume(one), testId: 'block-menu-resume' })
   // D700: „Zakończ o…” of a running tile alone – the field of the hour, from its start to now (first: the planned end, at most now).
   const range = one != null ? now?.endAt?.get(one) : undefined
   const finishAt = on.finishAt

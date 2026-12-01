@@ -287,6 +287,24 @@ describe('changeDayGroup – „Usuń”, „Odwołaj”, „Zaparkuj”', () =>
     expect(s.logged[0]).toMatchObject({ k: 'plan.freed', day: TODAY, block: 'a', minutes: 90 })
   })
 
+  it('przegląd xhigh r4: usunięcie trwającego – po zapisie końca (timer) okno czyta dane od razu, przed zapisem planu', async () => {
+    const plan = [flex('run', '05:00', 60)]
+    const events = new Scenario({ date: TODAY, plan }).start('run', '05:00').events
+    const s = stub({ [TODAY]: fileOf(TODAY, plan) }, { events: { [TODAY]: events } })
+    const order: string[] = []
+    const timer = s.rd.timer!
+    s.rd.timer = async (c) => {
+      const r = await timer(c)
+      order.push(`timer:${c.a}`)
+      return r
+    }
+    s.rd.dataView = async () => (order.push('view'), { today: TODAY } as DataView)
+    const edit = s.rd.edit!
+    s.rd.edit = async (e) => (order.push('edit'), edit(e))
+    await changeDayGroup(TODAY, ['run'], { k: 'remove' }, { at: AT + 10 * 60_000 })
+    expect(order.slice(0, 3)).toEqual(['timer:removeBegun', 'view', 'edit'])
+  })
+
   it('usuń trwający blok dziś: najpierw kończy go timer (D336), potem plik; „Cofnij” – plik, potem blok otwarty', async () => {
     const plan = [flex('run', '05:00', 60), flex('b', '12:00', 30)]
     const events = new Scenario({ date: TODAY, plan }).start('run', '05:00').events

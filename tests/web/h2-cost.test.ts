@@ -14,7 +14,8 @@ describe('koszt startu (D339)', () => {
   })
 
   it('panel bloku i pasek używają tej funkcji (nie własnego tekstu)', () => {
-    const page = readFileSync('src/renderer/features/today/TodayPage.tsx', 'utf8')
+    // D714 (T3392): the panel's „Start” / „Wznów” and the menu's „Wznów” – one function (`startBlockNow`).
+    const page = readFileSync('src/renderer/features/today/blockNow.tsx', 'utf8')
     const bar = readFileSync('src/main/widget.ts', 'utf8')
     expect(page).toContain('costText(')
     expect(page).not.toContain('z puli projektów')

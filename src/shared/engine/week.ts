@@ -52,6 +52,8 @@ export interface HorizonBlock {
   id: string
   /** What names it (`blockName` in the window – the same name as on the day's axis; never an id). */
   named: NamedBlock
+  /** D713: its own „Regeneracja po bloku” (a block of the plan; the window of its tile's cost shows the switch). Absent – none of its own. */
+  regenAfter?: PlanBlock['regenAfter']
   categoryId: string
   /** Logical minutes of the day (00:00–03:59 of the night after: +1440). */
   startMin: number
@@ -271,7 +273,7 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
   const madeById = new Map(ctx.snapshot.blocks.map((b) => [b.id, b]))
   // D706: today's blocks gone by that drag to now or later (`HorizonBlock.ahead`).
   const aheadIds = new Set<string>()
-  const push = (info: BlockInfo, named: NamedBlock, from: number, to: number, st: HorizonBlockState, outsidePlan: boolean, steps?: Step[], movable = false, pushes = false, at = { from, to }, plan?: Pick<PlanBlock, 'durationMin' | 'byVariant'>) => {
+  const push = (info: BlockInfo, named: NamedBlock, from: number, to: number, st: HorizonBlockState, outsidePlan: boolean, steps?: Step[], movable = false, pushes = false, at = { from, to }, plan?: Pick<PlanBlock, 'durationMin' | 'byVariant' | 'regenAfter'>) => {
     const made = plan ? madeById.get(info.id) : undefined
     const moved = at.from !== from || at.to !== to
     out.push({
@@ -293,7 +295,7 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
       ...(info.alongside != null ? { alongside: info.alongside } : {}),
       ...(withCosts ? { cost: tileCost(info, st) } : {}),
       ...(supposed?.has(info.id) ? { supposed: true as const } : {}),
-      ...(plan ? { durationMin: plan.durationMin, ...(plan.byVariant ? { byVariant: true as const } : {}) } : {}),
+      ...(plan ? { durationMin: plan.durationMin, ...(plan.byVariant ? { byVariant: true as const } : {}), ...(plan.regenAfter ? { regenAfter: plan.regenAfter } : {}) } : {}),
       ...(made ? { made: { costs: made.costs, durationMin: made.durationMin } } : {})
     })
   }

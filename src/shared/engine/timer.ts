@@ -73,7 +73,7 @@ export type TimerAction =
   | { a: 'start'; block: string; confirm?: boolean }
   /** A block outside the plan from now („Pracuję” – 30 min of „Inne obowiązki”, a break of the bar, a block begun by hand). */
   | { a: 'startNew'; block: string; categoryId: string; durationMin: number; variantId?: string | null; confirm?: boolean }
-  | { a: 'pause' }
+  | { a: 'pause'; shown?: string | null }
   /**
    * `shown` (D621): the block the bar showed in front at the click (null – none) – another one in front now (the chain moved on,
    * `deskChain`) refuses it (`code: 'moved'`); left out – as before (the window, an older caller).
@@ -539,7 +539,7 @@ export const REGEN_PLAN_RULE = 'regenPlan'
  * A regeneration at the computer (D667): flexible, of the place „przy komputerze” (its variant's, else its category's – not „pasywnie”),
  * not a buffer of decompression – in front it ends by itself at its planned end (with „Przedłuż”), done, without „Dalej?”.
  */
-export const regenAtDesk = (b: BlockInfo): boolean => b.isRegen && !b.decompress && !isFixedLike(b) && placeOf(b.rules, b.variantId) === 'computer'
+export const regenAtDesk = (b: BlockInfo): boolean => b.isRegen && !isFixedLike(b) && placeOf(b.rules, b.variantId) === 'computer'
 
 /**
  * „Cofnij” of a regeneration's end by `regenPlan` (D667, T3202): only while that end stands and nothing else took the front since – no
@@ -873,10 +873,7 @@ function startEvents(ctx: DayContext, state: DayState, t: TimerNow, info: BlockI
     if ((f.runs.at(-1)?.bg ?? false) && !toBg) out.push({ k: 'block.fg', block: info.id, at, bg: false })
   }
   else {
-    // A buffer of decompression begins as long as the forecast has it (D403: counted again after its block's „Przedłuż”, cut to its room).
-    // One you changed – as you set it (D582, T2477).
-    const buffer = info.decompress?.cost != null ? state.forecast.find((p) => p.block.id === info.id) : undefined
-    const planned = { ...startPlanned(info, ctx.plan), ...(buffer ? { durationMin: buffer.to - buffer.from } : {}) }
+    const planned = startPlanned(info, ctx.plan)
     out.push({ k: 'block.start', block: info.id, at, bg: toBg, planned, confirmUntil, how: 'click', ...(clickedGroup != null ? { group: clickedGroup } : {}) })
   }
   // D493: the rest of its group begins with it, behind; a resumed block of a running group needs none.
@@ -968,6 +965,8 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
     }
     case 'pause': {
       const fg = t.fg
+      // D714 (T3389): the panel's and the menu's „Pauza” name their block – another one in front now (it ended, another began) – refused.
+      if (act.shown != null && fg?.info.id !== act.shown) return fg ? movedOn(t) : no('ten blok już nie biegnie', null, 'moved')
       if (!fg) return no('nic nie biegnie na pierwszym planie')
       if (isFixedLike(fg.info)) return no('blok stały się nie pauzuje')
       return yes([{ k: 'block.pause', block: fg.info.id, at }])
@@ -1324,8 +1323,8 @@ export function workEndParking(state: DayState, ending: string | null, at: numbe
       continue
     }
     if (b.fixed || b.waits || b.rules.afterWorkAsProject || !scope.open(b)) continue
-    // A buffer of decompression of the ending block is no work: it begins after the end of work (D581, T2462).
-    const anchoredToEnding = ending != null && b.anchor === ending && !b.decompress
+    // T3379: the regeneration put in after the ending block (`restAfter`) is no work – it stays (as a buffer did, T2462).
+    const anchoredToEnding = ending != null && b.anchor === ending && !b.restAfter
     if ((isBoundaryWork(b) && scope.before(b)) || anchoredToEnding) out.push({ k: 'block.park', block: b.id, at, rule: 'workEnd', autoRule: 'workEnd' })
   }
   return out

@@ -343,6 +343,12 @@ export interface BarLayout {
   unfolded: boolean
 }
 
+/** What a click of the bar's action made (`RdApi.widgetAction`): written, or refused with the words the bar says (null – no words). */
+export interface WidgetActResult {
+  ok: boolean
+  why: string | null
+}
+
 export type WidgetAction =
   | 'next'
   | 'pause'
@@ -964,7 +970,11 @@ export interface RdApi {
   openLogs(): Promise<void>
   widget(): Promise<WidgetView>
   onWidget(cb: (view: WidgetView) => void): () => void
-  widgetAction(action: WidgetAction, arg?: string): Promise<void>
+  /**
+   * A click of the bar's own action; from the main window's panel or menu (an `arg` naming the block – „Skończyłem”, „Zaparkuj”, „Pauza”) its result too
+   * (1.43.0: a refusal said in the window, the bar may be hidden); null or nothing – nothing to say (a double click dropped, an action of no result).
+   */
+  widgetAction(action: WidgetAction, arg?: string): Promise<WidgetActResult | null | void>
   barLayout(layout: BarLayout): void
   /**
    * The desktop bar dragged by its handle (D303): the main process follows the cursor between start and end. The start
@@ -996,7 +1006,8 @@ export interface RdApi {
   dataView(): Promise<DataView>
   /** Something in the data changed (a check of the folder, an edit, another computer's file). */
   onData(cb: () => void): () => void
-  dayData(date: string): Promise<DayData>
+  /** A day's file and logs; `retry` – the window tries again after a failed read (1.43.0 – the main process notes it in its log). */
+  dayData(date: string, retry?: number): Promise<DayData>
   /** The files of several days (the calendar's month), null where a day has none; a day whose file cannot be read now is left out. */
   dayFiles(dates: string[]): Promise<Record<string, RawRecord | null>>
   /** The days from `from` on that have a file (with your queued edits), in order – „Przelicz koszty ×N” (D567); a folder not listed now – an error. */

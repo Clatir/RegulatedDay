@@ -3305,6 +3305,54 @@ describe('„<akcja> · Cofnij” po kliknięciu paska (D564 P18, UX12)', () => 
     expect(w.current().note?.text).toBe('ten blok już się skończył')
   })
 
+  it('1.43.0: kliknięcie z okna oddaje wynik – zapisane; odmowa z jej słowami (pasek mówi to samo, linia „Skończono · Cofnij” jak dotąd)', async () => {
+    twoBlocks()
+    const { w, folder, at, clock } = await make()
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    at(10 * 60 + 20)
+    expect(await w.act('finished', 'a', 'main')).toEqual({ ok: true, why: null })
+    expect((await folder.timer(DAY)).fg).toBeNull()
+    expect(undoLine(w)).toMatchObject({ text: 'Skończono: Pisanie' })
+    clock.now += 1_000
+    expect(await w.act('finished', 'a', 'main')).toEqual({ ok: false, why: 'ten blok już się skończył' })
+    expect(w.current().note?.text).toBe('ten blok już się skończył')
+    // A double click dropped – nothing to say.
+    expect(await w.act('finished', 'a', 'main')).toBeNull()
+  })
+
+  it('przegląd xhigh r4, kontrola high: zapis timera się udał, a potem coś padło (widok paska) – wynik dalej „zapisane”, pasek bez „Nie zapisano”', async () => {
+    twoBlocks()
+    const { w, folder, at } = await make()
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    at(10 * 60 + 20)
+    const real = w.refresh.bind(w)
+    let once = true
+    w.refresh = () => {
+      if (!once) return real()
+      once = false
+      return Promise.reject(new Error('widok paska'))
+    }
+    expect(await w.act('park', 'a', 'main')).toEqual({ ok: true, why: null })
+    expect((await folder.timer(DAY)).fg).toBeNull()
+    // Control high: the bar says no „Nie zapisano” of what was written.
+    expect(w.current().note?.text ?? '').not.toMatch(/^Nie zapisano/)
+  })
+
+  it('„Skończyłem” / „Zaparkuj” / „Pauza” z okna bez policzonego dnia – wynik z tymi samymi słowami co pasek (T3198, 1.43.0)', async () => {
+    twoBlocks()
+    const { w, folder } = await make()
+    await w.refresh()
+    await w.act('start', undefined, 'bar')
+    folder.widgetModel = async () => {
+      throw new Error('plik dnia nieczytelny')
+    }
+    await w.refresh()
+    expect(await w.act('pause', 'a', 'main')).toEqual({ ok: false, why: NO_DAY_CLICK_TEXT })
+    expect(w.current().note?.text).toBe(NO_DAY_CLICK_TEXT)
+  })
+
   it('„Skończyłem” / „Zaparkuj” z okna, gdy pasek nie ma policzonego dnia: nic nie zapisane, pasek mówi dlaczego (T3198)', async () => {
     twoBlocks()
     const { w, folder, closeFolder, openFolder, clock } = await make()
@@ -3893,7 +3941,7 @@ describe('„Dalej: <nazwa> · Cofnij” po ciągu przy komputerze (N1, D620, D6
   it('kliknięcie w trakcie przeliczania paska: liczy się blok z widoku, który pasek pokazał, nie z liczonego właśnie dnia (T2862)', async () => {
     chainDay()
     let hook: (() => void) | null = null
-    let clicked: Promise<void> | null = null
+    let clicked: Promise<unknown> | null = null
     const m = await make({ during: () => { const h = hook; hook = null; h?.() } })
     await m.w.refresh()
     await m.w.act('start', undefined, 'bar')

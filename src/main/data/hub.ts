@@ -67,6 +67,8 @@ const FOLDER_CHANGED = 'folder danych zmienił się w trakcie – plik nie zosta
 const EXPIRED = 'kopia pliku wygasła – dołącz go jeszcze raz'
 /** How long a close waits for the copies whose records will never be written to go (best effort, T839). */
 const CLOSE_DROP_MS = 300
+/** 1.43.0: a count of `changed()` longer than this (ms, its own – not the checks before it in its turn) – a line in the log (the windows wait for it). */
+export const CHANGED_SLOW_MS = 2000
 
 /** No daily backup for this many days: the window warns (spec „po 3 dniach bez kopii także w oknie głównym”). */
 export const BACKUP_STALE_DAYS = 3
@@ -451,14 +453,25 @@ export class DataHub {
    * be told twice. Done once this one is counted (tests wait for it).
    */
   changed(): Promise<void> {
+    // Review xhigh r4: from the start of its own count (the checks before it in its turn are theirs).
+    // Null – its count never began (the turn before it failed): nothing to measure.
+    let from: number | null = null
     const run = this.signing
-      .then(() => this.signature())
+      .then(() => {
+        from = performance.now()
+        return this.signature()
+      })
       .then((sig) => {
         if (sig === this.lastSignature) return
         this.lastSignature = sig
         this.o.onChange()
       })
       .catch(() => this.o.onChange())
+      .then(() => {
+        // 1.43.0: a check of the data slower than this holds back what the windows are told (their view stays as it was meanwhile) – noted, no data.
+        const ms = from == null ? 0 : performance.now() - from
+        if (ms > CHANGED_SLOW_MS) this.o.log('warn', `sprawdzenie zmian danych dla okien trwało ${Math.round(ms)} ms`)
+      })
     this.signing = run
     return run
   }

@@ -300,6 +300,8 @@ export interface VariantEntry {
   costs?: Costs | null
   /** D662: the variant's default length; null – „jak podkategoria” (given up). */
   defaultMin?: number | null
+  /** D713: „Regeneracja po bloku” of its blocks; null – „jak podkategoria” (given up). */
+  regenAfter?: 'always' | 'never' | null
   archived?: boolean
 }
 
@@ -316,6 +318,7 @@ function entryOf(v: Variant | VariantEntry): VariantEntry {
     ...(e.place === null ? { place: null } : e.place ? { place: e.place } : {}),
     ...(e.costs === null ? { costs: null } : e.costs ? { costs: { ...e.costs } } : {}),
     ...(e.defaultMin === null ? { defaultMin: null } : e.defaultMin != null ? { defaultMin: e.defaultMin } : {}),
+    ...(e.regenAfter === null ? { regenAfter: null } : e.regenAfter === 'always' || e.regenAfter === 'never' ? { regenAfter: e.regenAfter } : {}),
     ...(v.archived ? { archived: true } : {})
   }
 }
@@ -336,7 +339,11 @@ export function addVariant(variants: ReadonlyArray<Variant | VariantEntry>, v: {
  * The list with a variant changed: its name, its place and its cost (null – „jak podkategoria”: given up when it had one). null – no such
  * variant, an empty name, a value out of its range, or nothing changed.
  */
-export function changeVariant(variants: ReadonlyArray<Variant | VariantEntry>, id: string, patch: { name?: string; place?: Place | null; costs?: Costs | null; defaultMin?: number | null }): VariantEntry[] | null {
+export function changeVariant(
+  variants: ReadonlyArray<Variant | VariantEntry>,
+  id: string,
+  patch: { name?: string; place?: Place | null; costs?: Costs | null; defaultMin?: number | null; regenAfter?: 'always' | 'never' | null }
+): VariantEntry[] | null {
   const found = variants.find((x) => x.id === id)
   if (!found) return null
   const before = entryOf(found)
@@ -366,6 +373,14 @@ export function changeVariant(variants: ReadonlyArray<Variant | VariantEntry>, i
       if (before.defaultMin != null) next.defaultMin = null
       else delete next.defaultMin
     } else if (Number.isInteger(patch.defaultMin) && patch.defaultMin >= RANGES.defaultMin[0] && patch.defaultMin <= RANGES.defaultMin[1]) next.defaultMin = patch.defaultMin
+    else return null
+  }
+  // D713: „Regeneracja po bloku” – null gives it up („auto”: as the subcategory).
+  if (patch.regenAfter !== undefined) {
+    if (patch.regenAfter === null) {
+      if (before.regenAfter != null) next.regenAfter = null
+      else delete next.regenAfter
+    } else if (patch.regenAfter === 'always' || patch.regenAfter === 'never') next.regenAfter = patch.regenAfter
     else return null
   }
   if (sameEntry(before, next)) return null
