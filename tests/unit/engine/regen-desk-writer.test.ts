@@ -38,19 +38,30 @@ const activityFor = (s: Scenario, t: number, computer: string) => {
 }
 
 /**
- * The system's last input of `computer` at `t` (R1, T3290 – the computer reads its idle time live) as the test's log tells it: an open gap in
- * input or time not observed through `t` – their beginning, else `t` (input now).
+ * A computer's presence at a regeneration's zero (R1, T3290 after review r3 – `DataFolder.regenPresent`), told explicitly by each case: its
+ * last input up to the zero (ms; null – none), asleep at the zero when awake only from `awakeFrom`. `atDesk` – input all the time.
  */
-function inputOf(s: Scenario, t: number, computer = 'pca'): number {
-  const x = activityFor(s, t, computer).computers.find((c) => c.c === computer)?.noInput.find((g) => g.from <= t && g.to >= t)
-  return x ? x.from : t
+const lastBefore = (last: number | null, o: { awakeFrom?: number } = {}) => (zero: number) => last != null && last <= zero && last >= zero - REGEN_PRESENT_MIN * 60_000 && (o.awakeFrom ?? Number.NEGATIVE_INFINITY) <= zero
+const atDesk = () => true
+const desks = new WeakMap<Scenario, Map<string, (zero: number) => boolean>>()
+/** Says how `computer` is present at the zeros of `s` (every helper asks; none said – an error). */
+function desk(s: Scenario, computer: string, present: (zero: number) => boolean): Scenario {
+  const m = desks.get(s) ?? new Map<string, (zero: number) => boolean>()
+  m.set(computer, present)
+  desks.set(s, m)
+  return s
+}
+function presentOf(s: Scenario, computer: string): (zero: number) => boolean {
+  const p = desks.get(s)?.get(computer)
+  if (!p) throw new Error(`presence of ${computer} not given`)
+  return p
 }
 
 /** What computer `computer` writes as the one at which you are (R1), at `t`. */
 function writerAt(s: Scenario, t: number, computer = 'pca', o: { hold?: ReadonlySet<string>; write?: boolean } = {}): AutoEvent[] {
   const ctx = s.contextAt(t)
   const state = computeDay(ctx)
-  const e = regenEndOf({ ctx, state, activity: activityFor(s, t, computer), now: t, lastInput: inputOf(s, t, computer), ...(o.hold ? { hold: o.hold } : {}) })
+  const e = regenEndOf({ ctx, state, activity: activityFor(s, t, computer), now: t, present: presentOf(s, computer), ...(o.hold ? { hold: o.hold } : {}) })
   const out = e ? [e] : []
   if (o.write !== false) s.write(out, t, computer)
   return out
@@ -61,7 +72,7 @@ function leaderAt(s: Scenario, t: number, o: { self?: string; gate?: number } = 
   const self = o.self ?? 'pca'
   const ctx = s.contextAt(t)
   const state = computeDay(ctx)
-  const out = autoActions({ ctx, state, activity: activityFor(s, t, self), now: t, gate: o.gate ?? t, lastInput: inputOf(s, t, self) })
+  const out = autoActions({ ctx, state, activity: activityFor(s, t, self), now: t, gate: o.gate ?? t, present: presentOf(s, self) })
   s.write(out, t, self)
   return out.filter((e) => e.autoRule !== 'boundary')
 }
@@ -72,7 +83,7 @@ const regenEnds = (list: AutoEvent[]) => list.filter((e) => e.autoRule === REGEN
 function writerWithout(s: Scenario, t: number, hidden: number): AutoEvent[] {
   const ctx = s.contextAt(t)
   const seen = { ...ctx, events: ctx.events.filter((e) => e.c !== 'pcb' || e.t < hidden) }
-  const e = regenEndOf({ ctx: seen, state: computeDay(seen), activity: activityFor(s, t, 'pca'), now: t, lastInput: inputOf(s, t, 'pca') })
+  const e = regenEndOf({ ctx: seen, state: computeDay(seen), activity: activityFor(s, t, 'pca'), now: t, present: presentOf(s, 'pca') })
   const out = e ? [e] : []
   s.write(out, t, 'pca')
   return out
@@ -83,7 +94,7 @@ function writerWithout(s: Scenario, t: number, hidden: number): AutoEvent[] {
 function asks(s: Scenario, t: number, computer = 'pca'): boolean {
   const ctx = s.contextAt(t)
   const state = computeDay(ctx)
-  return questionsOf({ ctx, state, activity: activityFor(s, t, computer), now: t, lastInput: inputOf(s, t, computer) }).some((q) => q.kind === 'next' || q.kind === 'next2')
+  return questionsOf({ ctx, state, activity: activityFor(s, t, computer), now: t, present: presentOf(s, computer) }).some((q) => q.kind === 'next' || q.kind === 'next2')
 }
 
 const fgAt = (s: Scenario, t: number) => timerNow(s.stateAt(t)).fg?.info.id ?? null
@@ -98,6 +109,7 @@ describe('koniec zapisuje komputer, przy którym jesteś (D699, D705)', () => {
   it('wejście tylko na pcb: pcb zapisuje koniec o zerze; prowadzący pca bez wejścia nic nie pisze, jego pasek pyta „Dalej?” (bez 15 min ciszy), pasek pcb – nie', () => {
     const s = two()
     gapFrom(s, s.at('13:00'))
+    desk(desk(s, 'pca', lastBefore(s.at('13:00'))), 'pcb', atDesk)
     const z = s.at('14:30')
     expect(regenEnds(leaderAt(s, z))).toEqual([])
     expect(writerAt(s, z, 'pca')).toEqual([])
@@ -115,12 +127,13 @@ describe('koniec zapisuje komputer, przy którym jesteś (D699, D705)', () => {
   it('prowadzący z wejściem pisze koniec o zerze bez czekania na bramkę (inny komputer uśpiony trzyma ją za zerem)', () => {
     const s = two()
     gapFrom(s, s.at('13:00'), 'pcb')
+    desk(desk(s, 'pca', atDesk), 'pcb', lastBefore(s.at('13:00')))
     const z = s.at('14:30')
     expect(regenEnds(leaderAt(s, z + SEC, { gate: s.at('14:20') }))).toMatchObject([{ id: endId(s), block: 'r', at: z, done: true, fin: true }])
   })
 
   it('wejście na obu: oba piszą ten sam koniec (jedno id) – liczy się raz', () => {
-    const s = two()
+    const s = desk(desk(two(), 'pca', atDesk), 'pcb', atDesk)
     const z = s.at('14:30')
     // Neither has the other's end yet (both judge the log before it).
     const a = writerAt(s, z + SEC, 'pca', { write: false })
@@ -135,9 +148,11 @@ describe('koniec zapisuje komputer, przy którym jesteś (D699, D705)', () => {
   it('granica 5 min: ostatnie wejście 14:25:00 – koniec; 14:24:59 – nikogo nie było, „Dalej?” (D705)', () => {
     const on = new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '15:00')] }).observe('07:00', null).start('r', '14:00')
     gapFrom(on, on.at('14:25'))
+    desk(on, 'pca', lastBefore(on.at('14:25')))
     expect(writerAt(on, on.at('14:30') + SEC)).toMatchObject([{ id: endId(on), at: on.at('14:30') }])
     const off = new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '15:00')] }).observe('07:00', null).start('r', '14:00')
     gapFrom(off, off.at('14:25') - SEC)
+    desk(off, 'pca', lastBefore(off.at('14:25') - SEC))
     expect(writerAt(off, off.at('14:30') + SEC)).toEqual([])
     expect(asks(off, off.at('14:30') + 2 * SEC)).toBe(true)
   })
@@ -145,6 +160,7 @@ describe('koniec zapisuje komputer, przy którym jesteś (D699, D705)', () => {
   it('film bez wejścia od 14:24: nic się samo nie kończy – ani u prowadzącego; „Dalej?”, potem próg bezczynności jak dotąd (D705)', () => {
     const s = new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '15:00')] }).observe('07:00', null).start('r', '14:00')
     s.gap('14:24', null)
+    desk(s, 'pca', lastBefore(s.at('14:24')))
     for (const t of [s.at('14:30'), s.at('14:30') + 30 * SEC, s.at('14:32')]) expect(leaderAt(s, t)).toEqual([])
     expect(fgAt(s, s.at('14:33'))).toBe('r')
     expect(asks(s, s.at('14:33'))).toBe(true)
@@ -153,9 +169,9 @@ describe('koniec zapisuje komputer, przy którym jesteś (D699, D705)', () => {
   })
 
   it('okno zapisu: przebieg 60 s po zerze – koniec o zerze; 61 s (aplikacja stała) – nic, „Dalej?” (bez końca wstecz)', () => {
-    const late = new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '15:00')] }).observe('07:00', null).start('r', '14:00')
+    const late = desk(new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '15:00')] }).observe('07:00', null).start('r', '14:00'), 'pca', atDesk)
     expect(writerAt(late, late.at('14:30') + 60 * SEC)).toMatchObject([{ at: late.at('14:30') }])
-    const later = new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '15:00')] }).observe('07:00', null).start('r', '14:00')
+    const later = desk(new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '15:00')] }).observe('07:00', null).start('r', '14:00'), 'pca', atDesk)
     const t = later.at('14:30') + 61 * SEC
     expect(writerAt(later, t)).toEqual([])
     expect(regenEnds(leaderAt(later, t))).toEqual([])
@@ -164,7 +180,7 @@ describe('koniec zapisuje komputer, przy którym jesteś (D699, D705)', () => {
   })
 
   it('pasek komputera, który pisze: bez „Dalej?” w oknie zapisu; po oknie bez końca – „Dalej?”', () => {
-    const s = new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '15:00')] }).observe('07:00', null).start('r', '14:00')
+    const s = desk(new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '15:00')] }).observe('07:00', null).start('r', '14:00'), 'pca', atDesk)
     expect(asks(s, s.at('14:30') + 30 * SEC)).toBe(false)
     expect(asks(s, s.at('14:30') + 61 * SEC)).toBe(true)
   })
@@ -176,7 +192,8 @@ describe('uśpienie i powrót – nic nie kończy się wstecz (D699, D686, D692)
     const s = new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '15:00')] }).observe('07:00', null).start('r', '14:00')
     s.write([{ dom: 'meta', k: 'observe.to', at: sleep, why: 'suspend' }], sleep, 'pca')
     s.write([{ dom: 'meta', k: 'observe.from', at: wake, why: 'wake' }], wake, 'pca')
-    return s
+    // Input just before the sleep; awake again only from `wake` (asleep at a zero before it – nothing, D699).
+    return desk(s, 'pca', lastBefore(sleep - 5 * SEC, { awakeFrom: wake }))
   }
 
   it('uśpiony 14:28–14:36: po wybudzeniu bez końca o 14:30 – „Dalej?” (dawniej koniec wstecz w oknie 15 min)', () => {
@@ -197,16 +214,19 @@ describe('uśpienie i powrót – nic nie kończy się wstecz (D699, D686, D692)
     expect(leaderAt(s, t)).toMatchObject([{ autoRule: 'idle', block: 'r', at: s.at('14:30'), done: null }])
   })
 
-  it('uśpiony tylko przez samo zero (14:29:50–14:30:20), przebieg w oknie zapisu, wejście w 5 min: koniec o zerze (T3290 po przeglądzie r2 – obecność czyta piszący na żywo)', () => {
+  it('uśpiony w chwili zera (14:29:50–14:30:20), wejście tuż przed, przebieg w oknie zapisu: nic – „Dalej?” (D699 dosłownie, review r3)', () => {
     const base = new Scenario({ date: DATE, plan: [] })
     const s = slept(base.at('14:29') + 50 * SEC, base.at('14:30') + 20 * SEC)
     const t = s.at('14:30') + 21 * SEC
-    expect(writerAt(s, t)).toMatchObject([{ id: endId(s), at: s.at('14:30') }])
+    expect(writerAt(s, t)).toEqual([])
+    expect(regenEnds(leaderAt(s, t))).toEqual([])
+    expect(asks(s, t + SEC)).toBe(true)
   })
 
   it('pcb uśpiony przez zero, pca z wejściem: koniec pisze pca; pcb po wybudzeniu go tylko pokazuje', () => {
     const s = new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '15:00')] }).observe('07:00', null).observe('07:00', null, 'pcb').start('r', '14:00')
     s.write([{ dom: 'meta', k: 'observe.to', at: s.at('14:20'), why: 'suspend' }], s.at('14:20'), 'pcb')
+    desk(desk(s, 'pca', atDesk), 'pcb', lastBefore(s.at('14:19'), { awakeFrom: s.at('14:40') }))
     const z = s.at('14:30')
     expect(writerAt(s, z + SEC, 'pca')).toMatchObject([{ id: endId(s), at: z }])
     s.write([{ dom: 'meta', k: 'observe.from', at: s.at('14:40'), why: 'wake' }], s.at('14:40'), 'pcb')
@@ -221,6 +241,7 @@ describe('prowadzący bez wejścia nie wyprzedza komputera, który pisze', () =>
     const s = two(undefined, { idleThresholdMin: 5 })
     gapFrom(s, s.at('13:00'))
     gapFrom(s, s.at('14:25'), 'pcb')
+    desk(desk(s, 'pca', lastBefore(s.at('13:00'))), 'pcb', lastBefore(s.at('14:25')))
     const z = s.at('14:30')
     expect(leaderAt(s, z + 30 * SEC)).toEqual([])
     expect(fgAt(s, z + 31 * SEC)).toBe('r')
@@ -232,6 +253,7 @@ describe('prowadzący bez wejścia nie wyprzedza komputera, który pisze', () =>
     const s = two(undefined, { idleThresholdMin: 5 })
     gapFrom(s, s.at('13:00'))
     gapFrom(s, s.at('14:25'), 'pcb')
+    desk(desk(s, 'pca', lastBefore(s.at('13:00'))), 'pcb', lastBefore(s.at('14:25')))
     const z = s.at('14:30')
     expect(writerAt(s, z + 2 * SEC, 'pcb')).toMatchObject([{ id: endId(s) }])
     expect(leaderAt(s, z + 61 * SEC)).toEqual([])
@@ -241,7 +263,7 @@ describe('prowadzący bez wejścia nie wyprzedza komputera, który pisze', () =>
 
 describe('„Przedłuż” z drugiego komputera, który jeszcze nie doszedł (T3297)', () => {
   it('„Przedłuż 15” na pcb o 14:29:40, koniec pca o 14:30 bez niego: prowadzący cofa koniec (sprawdzenie, nie Twoje „Cofnij”) – regeneracja biegnie i kończy się sama o 14:45', () => {
-    const s = two()
+    const s = desk(desk(two(), 'pca', atDesk), 'pcb', atDesk)
     const z = s.at('14:30')
     s.write([{ k: 'block.extend', block: 'r', at: z - 20 * SEC, minutes: 15 }], z - 20 * SEC, 'pcb')
     expect(writerWithout(s, z + SEC, z - 30 * SEC)).toMatchObject([{ id: endId(s), at: z }])
@@ -256,7 +278,7 @@ describe('„Przedłuż” z drugiego komputera, który jeszcze nie doszedł (T3
   })
 
   it('pauza na pcb przed zerem, koniec pca bez niej: prowadzący cofa koniec – blok stoi zapauzowany', () => {
-    const s = two()
+    const s = desk(desk(two(), 'pca', atDesk), 'pcb', atDesk)
     const z = s.at('14:30')
     s.write([{ k: 'block.pause', block: 'r', at: z - 20 * SEC }], z - 20 * SEC, 'pcb')
     expect(writerWithout(s, z + SEC, z - 30 * SEC)).toMatchObject([{ id: endId(s) }])
@@ -267,7 +289,7 @@ describe('„Przedłuż” z drugiego komputera, który jeszcze nie doszedł (T3
   })
 
   it('zwykły koniec (wszystko doszło): prowadzący go nie rusza', () => {
-    const s = two([gra('r', '14:00'), inne('w', '15:00')])
+    const s = desk(desk(two([gra('r', '14:00'), inne('w', '15:00')]), 'pca', atDesk), 'pcb', atDesk)
     const z = s.at('14:30')
     expect(writerAt(s, z + SEC, 'pca')).toMatchObject([{ id: endId(s) }])
     expect(leaderAt(s, z + 30 * SEC)).toEqual([])
@@ -282,6 +304,7 @@ describe('„Przedłuż” z drugiego komputera, który jeszcze nie doszedł (T3
     gapFrom(s, s.at('13:00'))
     s.write([{ dom: 'meta', k: 'gap.close', gap: `pca-input-${s.at('13:00')}`, to: s.at('14:26') }], s.at('14:26'), 'pca')
     gapFrom(s, s.at('14:26'), 'pcb')
+    desk(desk(s, 'pca', atDesk), 'pcb', lastBefore(s.at('14:26')))
     expect(writerAt(s, z + SEC, 'pca', { hold: new Set(['r']) })).toEqual([])
     expect(writerAt(s, z + SEC, 'pcb')).toMatchObject([{ id: endId(s), at: z }])
     // pca's extension: written after the end in the log's order (pca had not got it yet – the timer refuses „Przedłuż” of an ended block).
@@ -294,7 +317,7 @@ describe('„Przedłuż” z drugiego komputera, który jeszcze nie doszedł (T3
   })
 
   it('po starcie innego bloku koniec zostaje, choć „Przedłuż” z drugiego komputera przyszło później', () => {
-    const s = two([gra('r', '14:00'), inne('w', '15:00')])
+    const s = desk(desk(two([gra('r', '14:00'), inne('w', '15:00')]), 'pca', atDesk), 'pcb', atDesk)
     const z = s.at('14:30')
     expect(writerAt(s, z + SEC, 'pca')).toMatchObject([{ id: endId(s) }])
     s.start('w', '14:31')
@@ -304,7 +327,7 @@ describe('„Przedłuż” z drugiego komputera, który jeszcze nie doszedł (T3
   })
 
   it('nowe zero po sprawdzeniu w tej samej minucie (korekta startu na pcb o 20 s, 14:29:50): koniec jeszcze raz, z innym id; do tego czasu bez „Dalej?” (review r1)', () => {
-    const s = two()
+    const s = desk(desk(two(), 'pca', atDesk), 'pcb', atDesk)
     const z = s.at('14:30')
     s.write([{ k: 'block.fix', block: 'r', at: z - 10 * SEC, start: s.at('14:00') + 20 * SEC, end: null }], z - 10 * SEC, 'pcb')
     expect(writerWithout(s, z + SEC, z - 30 * SEC)).toMatchObject([{ id: endId(s), at: z }])
@@ -318,20 +341,26 @@ describe('„Przedłuż” z drugiego komputera, który jeszcze nie doszedł (T3
   })
 })
 
-describe('„przy komputerze” – ostatnie wejście systemowe piszącego (review r2, T3290)', () => {
+describe('„przy komputerze” – obecność w chwili zera (reviews r2, r3, T3290)', () => {
   const one = () => new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '15:00')] }).observe('07:00', null).start('r', '14:00')
-  const write = (s: Scenario, t: number, lastInput: number | null | undefined) => {
+  const write = (s: Scenario, t: number, present?: (zero: number) => boolean) => {
     const ctx = s.contextAt(t)
-    return regenEndOf({ ctx, state: computeDay(ctx), activity: activityFor(s, t, 'pca'), now: t, ...(lastInput !== undefined ? { lastInput } : {}) })
+    return regenEndOf({ ctx, state: computeDay(ctx), activity: activityFor(s, t, 'pca'), now: t, ...(present ? { present } : {}) })
   }
 
-  it('wejście 4 min przed zerem – koniec; 6 min – nic; bez danych o wejściu (null, brak) – nic', () => {
+  it('ostatnie wejście przed zerem 4 min – koniec; 6 min – nic; obecność nie podana – nic', () => {
     const s = one()
     const z = s.at('14:30')
-    expect(write(s, z + SEC, z - 4 * 60 * SEC)).toMatchObject({ block: 'r', at: z })
-    expect(write(s, z + SEC, z - 6 * 60 * SEC)).toBeNull()
-    expect(write(s, z + SEC, null)).toBeNull()
-    expect(write(s, z + SEC, undefined)).toBeNull()
+    expect(write(s, z + SEC, lastBefore(z - 4 * 60 * SEC))).toMatchObject({ block: 'r', at: z })
+    expect(write(s, z + SEC, lastBefore(z - 6 * 60 * SEC))).toBeNull()
+    expect(write(s, z + SEC)).toBeNull()
+  })
+
+  it('wejście tylko po zerze (ostatnie przed nim 14:20): bez końca, pasek pyta „Dalej?” – także po kliknięciu (obecność z chwili zera)', () => {
+    const s = desk(one(), 'pca', lastBefore(new Scenario({ date: DATE, plan: [] }).at('14:20')))
+    const z = s.at('14:30')
+    expect(writerAt(s, z + 30 * SEC)).toEqual([])
+    expect(asks(s, z + 31 * SEC)).toBe(true)
   })
 })
 
@@ -375,9 +404,57 @@ describe('sprawdzenie prowadzącego tylko, gdy zdarzenie zmienia blok (review r2
   })
 })
 
+describe('cofnięcia i id końca – granice (review r3)', () => {
+  /** The end `regenPlan` at the zero 14:30 written by pca. */
+  function ended(): { s: Scenario; z: number } {
+    const s = two()
+    const z = s.at('14:30')
+    s.write([{ id: endId(s), autoRule: REGEN_PLAN_RULE, k: 'block.end', block: 'r', at: z, done: true, rule: REGEN_PLAN_RULE, fin: true }], z + SEC, 'pca')
+    return { s, z }
+  }
+  /** The leader's pass (pca) writing no end itself. */
+  function check(s: Scenario, t: number): AutoEvent[] {
+    const ctx = s.contextAt(t)
+    const out = autoActions({ ctx, state: computeDay(ctx), activity: activityFor(s, t, 'pca'), now: t, gate: t })
+    s.write(out, t, 'pca')
+    return out.filter((e) => e.autoRule !== 'boundary')
+  }
+  /** „Dalej?” on pca's bar, pca at the computer at the zero. */
+  const asksHere = (s: Scenario, t: number) => {
+    const ctx = s.contextAt(t)
+    return questionsOf({ ctx, state: computeDay(ctx), activity: activityFor(s, t, 'pca'), now: t, present: atDesk }).some((q) => q.kind === 'next')
+  }
+
+  it('„Cofnij” końca z komputera z zegarem 2 min do tyłu (14:28): koniec cofnięty na dobre – po „Przedłuż” na czas „Dalej?”, nie koniec sam', () => {
+    const { s, z } = ended()
+    s.write([{ id: 'pcb-u', k: 'undo', at: s.at('14:28'), target: endId(s), reason: 'user' }], s.at('14:28'), 'pcb')
+    expect(fgAt(s, z + 5 * SEC)).toBe('r')
+    s.write([{ k: 'block.extend', block: 'r', at: z + 10 * SEC, minutes: 15 }], z + 10 * SEC, 'pca')
+    expect(asksHere(s, s.at('14:45') + 5 * SEC)).toBe(true)
+  })
+
+  it('„Cofnij” z zegarem trzy lata do przodu przy biegnącej regeneracji: sprawdzenie id bez liczenia lat minut', () => {
+    const s = two()
+    const t = s.at('14:10')
+    const far = t + 3 * 365 * 24 * 3_600_000
+    s.write([{ id: 'pcb-u', k: 'undo', at: far, target: 'nie-koniec', reason: 'user' }], t, 'pcb')
+    const t0 = performance.now()
+    check(s, t + 10 * SEC)
+    expect(performance.now() - t0).toBeLessThan(1_500)
+  })
+
+  it('„Potwierdź” z pcb po końcu i korekta startu o 20 s później (nie „po końcu bez wiedzy”): koniec zostaje – zmienia go korekta, nie zdarzenie po nim', () => {
+    const { s, z } = ended()
+    s.write([{ k: 'block.confirm', block: 'r', at: z + 5 * SEC }], z + 5 * SEC, 'pcb')
+    s.write([{ k: 'block.fix', block: 'r', at: z + 6 * SEC, start: s.at('14:00') + 20 * SEC, end: null }], z + 6 * SEC, 'pca')
+    expect(check(s, z + 30 * SEC)).toEqual([])
+    expect(fgAt(s, z + 31 * SEC)).toBeNull()
+  })
+})
+
 describe('po samoczynnym końcu: następny blok (D705)', () => {
   it('blok przy komputerze nie zaczyna się sam – także z „jednym ciągiem przy komputerze” (D570 nie dotyczy regeneracji)', () => {
-    const s = new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '14:30')], settings: { deskChain: true } }).observe('07:00', null).start('r', '14:00')
+    const s = desk(new Scenario({ date: DATE, plan: [gra('r', '14:00'), inne('w', '14:30')], settings: { deskChain: true } }).observe('07:00', null).start('r', '14:00'), 'pca', atDesk)
     const out = leaderAt(s, s.at('14:30'))
     expect(out.map((e) => `${e.autoRule} ${e.k} ${e.block}`)).toEqual([`${REGEN_PLAN_RULE} block.end r`])
     expect(leaderAt(s, s.at('14:40'))).toEqual([])
@@ -385,7 +462,7 @@ describe('po samoczynnym końcu: następny blok (D705)', () => {
   })
 
   it('blok poza komputerem (spacer o 14:30) zaczyna się sam, gdy odejdziesz – od chwili odejścia (D475)', () => {
-    const s = new Scenario({ date: DATE, plan: [gra('r', '14:00'), spacer('s', '14:30')] }).observe('07:00', null).start('r', '14:00')
+    const s = desk(new Scenario({ date: DATE, plan: [gra('r', '14:00'), spacer('s', '14:30')] }).observe('07:00', null).start('r', '14:00'), 'pca', atDesk)
     expect(regenEnds(leaderAt(s, s.at('14:30')))).toMatchObject([{ block: 'r' }])
     s.gap('14:32', null)
     expect(leaderAt(s, s.at('14:42'))).toMatchObject([{ autoRule: 'awayStart', k: 'block.start', block: 's', at: s.at('14:32') }])

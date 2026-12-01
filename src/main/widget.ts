@@ -473,8 +473,8 @@ export class WidgetEngine {
           // Only what the windows show (the view goes over IPC – no function in it).
           pending: this.pending ? { button: this.pending.button, text: this.pending.text, left: this.pending.until - mono, ...(this.pending.minutes != null ? { steps: true } : {}) } : null,
           computer: folder.computers[0]?.id,
-          // This computer's last input when it writes a regeneration's end itself – none while it would not (R1, T3290, T3292).
-          writerInput: folder.regenInput(),
+          // This computer at a regeneration's zero – it writes the end itself then (R1, T3290, T3292).
+          writerPresent: (zero) => folder.regenPresent(zero),
           people: m.people,
           person: (id) => personName(rd, id),
           carried: m.carried,

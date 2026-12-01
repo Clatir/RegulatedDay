@@ -21,7 +21,7 @@ import { readLogText } from '@shared/data/logText'
 import { dayBlocks, dayRaw, isRaw as isPlainRecord } from '@shared/data/dayEdits'
 import { REMOVED_KINDS, REMOVED_MS, removalMarks, removedWith, restoredDay, type DayRemoval } from '@shared/data/removed'
 import { activityOf, type Activity } from '@shared/engine/activity'
-import { answerEvents, autoActions, closedSince, fixedStartPausesClosed, nextCheckAt, nextDeadline, questionsOf, regenDeadline, regenEndOf, regenZerosOf, REGEN_PLAN_RULE, REGEN_WRITE_MS, runFromOf, shutdownActions, type AutoEvent, type Question } from '@shared/engine/auto'
+import { answerEvents, autoActions, closedSince, fixedStartPausesClosed, nextCheckAt, nextDeadline, questionsOf, regenDeadline, regenEndOf, regenZerosOf, REGEN_PLAN_RULE, REGEN_PRESENT_MIN, REGEN_WRITE_MS, runFromOf, shutdownActions, type AutoEvent, type Question } from '@shared/engine/auto'
 import { simEvents } from '@shared/engine/sim'
 import { groupLogDrafts, groupLogUndo, type GroupSkip } from '@shared/engine/groupEdit'
 import { confirmPastDrafts } from '@shared/engine/confirmPast'
@@ -589,6 +589,7 @@ export class DataFolder {
     f.settle.begin('start', now)
     if (o.previousRun && !o.previousRun.clean) f.append({ day: logicalDayOf(o.previousRun.lastAt), dom: 'meta', k: 'observe.to', at: o.previousRun.lastAt, why: 'crash' })
     f.append({ day: logicalDayOf(now), dom: 'meta', k: 'observe.from', at: now, why: 'start' })
+    f.awakeSince = now
     f.lastObserve = now
     for (const e of f.log.ownEvents(logicalDayOf(now))) if (e.k === 'presence.first') f.firstPresence.add(e.day)
     await f.presence.tick(true).catch(() => undefined)
@@ -660,7 +661,15 @@ export class DataFolder {
       this.append({ day, dom: 'meta', k: 'presence.first', at })
     }
     this.presence.update({ lastPresence: at, state: 'used', ...(outsideApp ? { lastOutsideInput: at, lastUse: at } : {}) })
+    // R1: the recent inputs, for the presence at a regeneration's zero (`regenPresent`) – 10 min of them.
+    if (!(this.inputSamples.length && this.inputSamples.at(-1)! >= at)) this.inputSamples.push(at)
+    while (this.inputSamples.length && this.inputSamples[0]! < at - 10 * 60_000) this.inputSamples.shift()
   }
+
+  /** R1: this computer's inputs of the last 10 min (ms, ascending; `noteInput`), its observation's last beginning, the presences judged at zeros. */
+  private readonly inputSamples: number[] = []
+  private awakeSince = Number.POSITIVE_INFINITY
+  private readonly presentAt = new Map<number, boolean>()
 
   /** No input for a while: the state is idle (the file is then written every 5 min). */
   noteIdle(): void {
@@ -680,6 +689,7 @@ export class DataFolder {
       if (!this.observing || sleptFrom != null) {
         this.append({ day: logicalDayOf(now), dom: 'meta', k: 'observe.from', at: now, why: 'resume' })
         this.observing = true
+        this.awakeSince = now
       }
     }
     // The day's files must be quiet for a minute after the folder is scanned again (spec „także po wybudzeniu”).
@@ -2440,8 +2450,8 @@ export class DataFolder {
     if (stale()) return { written: 0, nextAt: nextDeadline(state, now, ctx.events) }
     let written = 0
     // A „Przedłuż” waiting on this computer's bar (`hold`, from the pass's start): no chain at the computer ends its block meanwhile (T2861).
-    // `lastInput` – the leader writes a regeneration's end itself when you are at it (R1, `regenEndOf`).
-    for (const e of autoActions({ ctx, state, activity, now, gate: Math.min(gate, now), hold, lastInput: this.regenInput() })) {
+    // `present` – the leader writes a regeneration's end itself when you are at it (R1, `regenEndOf`).
+    for (const e of autoActions({ ctx, state, activity, now, gate: Math.min(gate, now), hold, present: (z) => this.regenPresent(z) })) {
       // A regeneration's end only live (T3291): a pass that took longer writes none – the next judges the block.
       if (!this.regenLive(e)) continue
       this.append({ ...e, day, dom: 'timer' })
@@ -2451,14 +2461,34 @@ export class DataFolder {
   }
 
   /**
-   * This computer's last input now as the one that writes a regeneration's end itself when you are at it (R1, T3290, T3292 – ms: now − the
-   * system's idle time, read live; review r2) – null while it would write none: not observing (asleep, ending), the day's logs with another
-   * computer's clock far ahead (`dayAhead`), the folder not there, the idle time unknown. Its bar and questions judge „Dalej?” by the same.
+   * R1 (D699, D705, T3290 after review r3): whether this computer is the one at which you are at a regeneration's zero (ms) – it writes the end
+   * itself then: awake at the zero (its observation began before it; asleep then – nothing, D699, even with its pass within `REGEN_WRITE_MS`)
+   * and its last input up to the zero within `REGEN_PRESENT_MIN` before it – the input samples (`noteInput`, every 5 s) and the system's last
+   * input now (`idleSeconds`) when not after the zero; an input after the zero (a click on „Dalej?”, a key that woke it) never counts. Judged
+   * once the zero has come and kept: the writer, its bar, its questions and `answer` agree. False while it would write none (not kept): another
+   * computer's clock far ahead (`dayAhead`), the folder not there.
    */
-  regenInput(): number | null {
-    if (!this.observing || this.dayAhead || this.rootGone || !this.o.idleSeconds) return null
-    const idle = this.o.idleSeconds()
-    return Number.isFinite(idle) ? this.clock.now() - Math.max(0, idle) * 1000 : null
+  regenPresent(zero: number): boolean {
+    if (this.dayAhead || this.rootGone) return false
+    const known = this.presentAt.get(zero)
+    if (known != null) return known
+    const now = this.clock.now()
+    let present = false
+    if (this.observing && this.awakeSince <= zero) {
+      let last = Number.NEGATIVE_INFINITY
+      for (const x of this.inputSamples) if (x <= zero) last = Math.max(last, x)
+      const idle = this.o.idleSeconds?.()
+      if (idle != null && Number.isFinite(idle)) {
+        const sys = now - Math.max(0, idle) * 1000
+        if (sys <= zero) last = Math.max(last, sys)
+      }
+      present = last >= zero - REGEN_PRESENT_MIN * 60_000
+    }
+    if (now >= zero && this.observing) {
+      if (this.presentAt.size >= 32) this.presentAt.clear()
+      this.presentAt.set(zero, present)
+    }
+    return present
   }
 
   /** A regeneration's end is written only live (T3291, review r1): by the clock now, not the pass's start – later than `REGEN_WRITE_MS` after its zero, none. */
@@ -2498,7 +2528,7 @@ export class DataFolder {
         // A step of „Zastosuj szablon” went on meanwhile (`planWrite`): the next pass (T1923).
         if (stale()) continue
         // Judged by the clock now (T3291): a slow pass past the zero's window writes nothing.
-        const e = regenEndOf({ ctx, state, activity, now: this.clock.now(), lastInput: this.regenInput(), hold })
+        const e = regenEndOf({ ctx, state, activity, now: this.clock.now(), present: (z) => this.regenPresent(z), hold })
         if (e && this.regenLive(e)) {
           this.append({ ...e, day, dom: 'timer' })
           written++
@@ -2787,7 +2817,7 @@ export class DataFolder {
   async questions(day: string, at = this.clock.now()): Promise<Question[]> {
     const read = await this.log.readDay(day)
     const { ctx, state, activity } = await this.barDay(day, read, at, true)
-    return questionsOf({ ctx, state, activity, now: at, lastInput: this.regenInput() })
+    return questionsOf({ ctx, state, activity, now: at, present: (z) => this.regenPresent(z) })
   }
 
   /**
@@ -2801,7 +2831,8 @@ export class DataFolder {
       const now = this.clock.now()
       const read = await this.log.readDay(day)
       const { ctx, state, activity, laid } = await this.barDay(day, read, now, true)
-      const q = questionsOf({ ctx, state, activity, now, lastInput: this.regenInput() }).find((x) => x.id === id)
+      // The presence at the zero as judged then (`regenPresent`): a click on „Dalej?” is input, yet never makes the question vanish (review r3).
+      const q = questionsOf({ ctx, state, activity, now, present: (z) => this.regenPresent(z) }).find((x) => x.id === id)
       if (!q) return { ok: false, why: 'to pytanie już nie czeka', confirm: null }
       const drafts = answerEvents(state, q, answer, now, value, ctx.plan)
       if (drafts) {

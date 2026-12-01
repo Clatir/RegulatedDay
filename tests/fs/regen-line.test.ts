@@ -138,6 +138,8 @@ describe('„Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji 
     regenDay()
     const { w, folder, at, clock } = await make({ from: placeLogical(DAY, 14 * 60) })
     await folder.timerClick({ a: 'start', block: 'r' })
+    // Input at 14:29 (the input tracker's sample).
+    folder.noteInput(placeLogical(DAY, 14 * 60 + 29), true)
     at(14 * 60 + 30)
     clock.now += 50_000
     await folder.check()
@@ -156,6 +158,7 @@ describe('„Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji 
     pcb(placeLogical(DAY, 14 * 60))
     const { folder, at, clock } = await make({ from: placeLogical(DAY, 14 * 60) })
     await folder.timerClick({ a: 'start', block: 'r' })
+    folder.noteInput(placeLogical(DAY, 14 * 60 + 29), true)
     at(14 * 60 + 10)
     pcb(clock.now)
     const before = await folder.check()
@@ -231,6 +234,7 @@ describe('„Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji 
     regenDay()
     const { w, folder, at, clock } = await make({ from: placeLogical(DAY, 14 * 60) })
     await folder.timerClick({ a: 'start', block: 'r' })
+    folder.noteInput(placeLogical(DAY, 14 * 60 + 29), true)
     at(14 * 60 + 30)
     clock.now += 5_000
     ;(folder as unknown as { dayAhead: boolean }).dayAhead = true
@@ -269,19 +273,6 @@ describe('„Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji 
       expect(w.current().question?.text ?? null).toBe('Dalej?')
     })
 
-    it('aplikacja uruchomiona 14:20 przy systemie bez wejścia od 14:10 (idle 20 min o zerze): nic', async () => {
-      regenDay()
-      const first = await make({ from: placeLogical(DAY, 14 * 60) })
-      await first.folder.timerClick({ a: 'start', block: 'r' })
-      const idle = { s: 0 }
-      const { folder, at, clock } = await make({ from: placeLogical(DAY, 14 * 60 + 20), idle })
-      at(14 * 60 + 30)
-      clock.now += 1_000
-      idle.s = 20 * 60 + 1
-      await folder.check()
-      expect(await ends(folder)).toBe(0)
-    })
-
     it('wybudzony klawiszem 14:29 (uśpiony od 14:10) i praca: koniec o 14:30', async () => {
       regenDay()
       const { folder, at, clock, idle } = await make({ from: placeLogical(DAY, 14 * 60) })
@@ -293,6 +284,64 @@ describe('„Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji 
       idle.s = 2
       await folder.check()
       expect(await ends(folder)).toBe(1)
+    })
+  })
+
+  describe('obecność ustalona w chwili zera (review r3)', () => {
+    const ends = async (folder: DataFolder) => (await folder.readDay(DAY)).events.filter((e) => e.k === 'block.end' && (e as { autoRule?: string }).autoRule === 'regenPlan').length
+
+    it('wejście tylko po zerze (ostatnie przed nim 14:20, ruch myszy 14:30:30): nic – pasek pyta „Dalej?”', async () => {
+      regenDay()
+      const { folder, w, at, clock, idle } = await make({ from: placeLogical(DAY, 14 * 60) })
+      await folder.timerClick({ a: 'start', block: 'r' })
+      folder.noteInput(placeLogical(DAY, 14 * 60 + 20), true)
+      at(14 * 60 + 30)
+      clock.now += 31_000
+      folder.noteInput(clock.now - 1_000, true)
+      idle.s = 1
+      await folder.check()
+      expect(await ends(folder)).toBe(0)
+      await w.refresh()
+      expect(w.current().question?.text ?? null).toBe('Dalej?')
+    })
+
+    it('uśpiony w chwili zera (14:29:30–14:30:20), wybudzony klawiszem: nic, choć przebieg w 60 s po zerze (D699)', async () => {
+      regenDay()
+      const { folder, at, clock, idle } = await make({ from: placeLogical(DAY, 14 * 60) })
+      await folder.timerClick({ a: 'start', block: 'r' })
+      at(14 * 60 + 29)
+      folder.noteInput(clock.now, true)
+      clock.now += 30_000
+      folder.suspend()
+      at(14 * 60 + 30)
+      clock.now += 20_000
+      folder.unsettle('wake')
+      folder.noteInput(clock.now, true)
+      idle.s = 0
+      clock.now += 1_000
+      await folder.check()
+      expect(await ends(folder)).toBe(0)
+    })
+
+    it('„Dalej?” w 60 s po zerze (nikogo przy zerze): kliknięcie odpowiedzi jest wejściem, a odpowiedź działa', async () => {
+      regenDay()
+      const { folder, w, at, clock, idle } = await make({ from: placeLogical(DAY, 14 * 60) })
+      await folder.timerClick({ a: 'start', block: 'r' })
+      folder.noteInput(placeLogical(DAY, 14 * 60 + 20), true)
+      at(14 * 60 + 30)
+      clock.now += 5_000
+      idle.s = 10 * 60
+      await w.refresh()
+      const q = w.current().question
+      expect(q?.text ?? null).toBe('Dalej?')
+      // The click: input now.
+      clock.now += 5_000
+      folder.noteInput(clock.now, false)
+      idle.s = 0
+      const r = await folder.answer(q!.id, 'extend', 15)
+      expect(r.ok).toBe(true)
+      expect((await folder.timer(DAY)).fg?.info.id).toBe('r')
+      expect(await ends(folder)).toBe(0)
     })
   })
 })
