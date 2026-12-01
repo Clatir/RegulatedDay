@@ -197,13 +197,15 @@ export function detectLateWake(ctx: DayContext, state: DayState, dayFile: DayFil
   }
   // D701, D708: a block moved onto a fixed one stays beside it – said („nakłada się na stały (HH:MM)”), nothing cut for it; by the rule of a move
   // (`overlapAfter` on the plan „Tak” leaves – shortened, without the parked ones, the taken-back starts to come): also a fixed one running now.
-  const after = { ...ctx, events, plan }
-  const afterState = computeDay(after)
   const left = new Set(plan.map((b) => b.id))
-  for (const s of shifts) {
-    if (!left.has(s.block.id)) continue
-    const at = overlapAfter(after, afterState, plan, new Set([s.block.id]), 'forecast').fixedAt
-    if (at != null) s.fixedAt = at
+  const kept = shifts.filter((s) => left.has(s.block.id))
+  if (kept.length) {
+    const after = { ...ctx, events, plan }
+    const afterState = computeDay(after)
+    for (const s of kept) {
+      const at = overlapAfter(after, afterState, plan, new Set([s.block.id]), 'forecast').fixedAt
+      if (at != null) s.fixedAt = at
+    }
   }
   return { first, plannedMin, movedMin, wakeMin: ctx.wakeMin, delayMin, waitUntilMin, shifts, shortens, parks, passed }
 }

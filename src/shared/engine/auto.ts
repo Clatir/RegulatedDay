@@ -10,14 +10,14 @@
  * computer closes them on all. A question counts as seen only when a computer wrote that it showed it (D231).
  */
 import { REGEN_CATEGORY, type Place } from '../model/categories'
-import { compareEvents, isKnown, type DaySnapshot } from '../model/events'
+import { compareEvents, eventAt, isKnown, type AnyEvent, type DaySnapshot } from '../model/events'
 import { derivedId, questionId } from '../model/ids'
 import type { PlanBlock } from '../model/plan'
 import { idleMinAt, lastInputAt, firstUseAfter, firstUseFrom, lastOutsideBefore, type Activity, type Interval } from './activity'
 import { isBoundaryWork, plannedSpan, startPlanned, type BlockInfo } from './blocks'
 import { settingsAtMinute, type DayContext, type DayState } from './day'
 import { DECOMPRESS_RULE } from './decompress'
-import { blockAt, endShiftOf, foldFacts, isRunning, OPEN, ranMinutes, resumedWith, runShift, type AutoAction, type BlockFact, type DayFacts } from './facts'
+import { blockAt, endShiftOf, foldFacts, isRunning, OPEN, ranMinutes, resumedWith, runShift, sameClick, type AutoAction, type BlockFact, type DayFacts } from './facts'
 import { atOf, idxOf, type Grid } from './grid'
 import { requestAction, requestAutoEnds, requestEndOf, requestLimit, requestQuestionId } from './requests'
 import { awayEndUndo, endTakenByYou, autoEndIds, userUndone, liveReturn, awayStartOf, awayStartUndoable, DESK_CHAIN_RULE, deskChainPair, endsAtOf, fixedWorkLeft, groupMate, groupRootIn, groupStarts, groupStartsWith, inGroupOf, lastWorkOf, plannedEndOf, REGEN_PLAN_RULE, regenAtDesk, regenPlanUndoable, requestHoldsWork, setsWorkEnd, startCost, timerAction, timerNow, workEndParking, type TimerDraft, type TimerNow } from './timer'
@@ -480,24 +480,25 @@ export const FIXED_BESIDE_RULE = 'fixedBeside'
 
 /**
  * D701: block `id` runs behind since a fixed start sent it there (the rule `fixedStart`'s `block.fg`, or a click on „Zacznij” of a fixed or waiting
- * block that wrote its `block.fg` – the same click; its run behind begun then and still open) – beside the fixed block to its own end.
+ * block that wrote its `block.fg` – the same click; its run behind begun then and still open) – beside the fixed block to its own end. `events` –
+ * the day's: the click is found among them as written (T3346, review r3 – a corrected start of the fixed block, `block.fix`, or a request written
+ * after the fact that took the run in front away changes the runs, never the click).
  */
-export function besideFixed(state: DayState, id: string): boolean {
-  const runs = state.facts.blocks.get(id)?.runs
-  const run = runs?.at(-1)
+export function besideFixed(state: DayState, id: string, events: readonly AnyEvent[]): boolean {
+  const run = state.facts.blocks.get(id)?.runs.at(-1)
   if (!run || !run.bg || run.to !== OPEN) return false
   if (state.facts.autos.some((a) => a.rule === 'fixedStart' && a.k === 'block.fg' && a.block === id && a.at === run.from)) return true
-  // Sent behind by a click on „Zacznij” of a fixed (or waiting) block (D701): its run in front switched behind (`block.fg`) by the very click that
-  // began that block in front (T3346: the same computer and instant – not only the same minute of the axis). The run before it in front only – a
-  // request written after the fact (`splits`) may have cut its end earlier.
-  const prev = runs!.at(-2)
-  if (!prev || prev.bg || prev.to > run.from) return false
+  // Sent behind by a click on „Zacznij” of a fixed (or waiting) block (D701): its `block.fg` behind began this run, and the same click (the same
+  // computer and instant – not only the same minute of the axis) began that block in front.
+  const live = (e: AnyEvent) => !state.facts.undone.has(e.id)
+  const sent = events.find((e) => isKnown(e) && e.k === 'block.fg' && e.block === id && e.bg && sameClick(e, run.begun) && live(e))
+  if (!sent) return false
   const infos = new Map(state.blocks.map((b) => [b.id, b]))
-  for (const [x, f] of state.facts.blocks) {
-    const info = x === id ? undefined : infos.get(x)
-    if (info && (info.fixed || info.waits) && f.runs.some((r) => !r.bg && r.begun.c === run.begun.c && r.begun.at === run.begun.at)) return true
-  }
-  return false
+  return events.some((e) => {
+    if (!isKnown(e) || e.k !== 'block.start' || e.block === id || e.bg || e.c !== sent.c || eventAt(e) !== eventAt(sent) || !live(e)) return false
+    const info = infos.get(e.block)
+    return info != null && (info.fixed || info.waits)
+  })
 }
 
 /** The end of a commute begun by itself at its planned end (D486): „według planu”, on its own row with „Cofnij”. */
@@ -1050,7 +1051,7 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
     // D701: a flexible block a fixed start sent behind runs beside it to its own planned end – there it ends by itself, done (its end at the very
     // start behind too: the end is never before it went behind). One already past its planned end then is paused instead (T3346); one sent
     // behind so by an older version runs on with no end by itself (D708: nothing ends by itself – you end it).
-    if (tb !== fg && !b.bg && besideFixed(state, b.id)) {
+    if (tb !== fg && !b.bg && besideFixed(state, b.id, ctx.events)) {
       if (tb.plannedEnd >= f.runs.at(-1)!.from && due(endAt) && nowIdx >= tb.plannedEnd) take([auto(date, FIXED_BESIDE_RULE, { k: 'block.end', block: b.id, at: endAt, done: true, rule: FIXED_BESIDE_RULE, fin: true })])
       continue
     }

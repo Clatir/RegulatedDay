@@ -80,7 +80,7 @@ describe('T3346: „obok stałego” tylko z tym samym kliknięciem, nie same r�
     const st = s.state('09:05')
     expect(st.facts.blocks.get('w')!.runs[0]!.from).toBe(st.facts.blocks.get('a')!.runs.at(-1)!.from)
     expect(timerNow(st).fg?.info.id).toBe('w')
-    expect(besideFixed(st, 'a')).toBe(false)
+    expect(besideFixed(st, 'a', s.contextAt(s.at('09:05')).events)).toBe(false)
     expect(leader(s, '10:00').filter((e) => e.block === 'a')).toEqual([])
   })
 
@@ -88,7 +88,7 @@ describe('T3346: „obok stałego” tylko z tym samym kliknięciem, nie same r�
     const s = day([flex('a', '08:00', 120), fixed('w', '09:00', 60, 'inne')])
     click(s, s.at('08:00'), { a: 'start', block: 'a' })
     click(s, s.at('09:00') + 40_000, { a: 'start', block: 'w' })
-    expect(besideFixed(s.state('09:05'), 'a')).toBe(true)
+    expect(besideFixed(s.state('09:05'), 'a', s.contextAt(s.at('09:05')).events)).toBe(true)
   })
 
   it('to samo kliknięcie, potem prośba dopisana po fakcie 08:50–09:10 tnąca „Inne” (`splits`): dalej „obok stałego” – koniec o planowanym końcu (`fixedBeside`)', () => {
@@ -97,7 +97,7 @@ describe('T3346: „obok stałego” tylko z tym samym kliknięciem, nie same r�
     click(s, s.at('09:00') + 40_000, { a: 'start', block: 'w' })
     s.raw({ k: 'request.start', request: 'r1', at: s.at('08:50'), mode: 'now', person: null, estimateMin: null, hardEndAt: null, splits: ['a'] }, '09:20')
     s.raw({ k: 'request.end', request: 'r1', at: s.at('09:10') }, '09:20')
-    expect(besideFixed(s.state('09:25'), 'a')).toBe(true)
+    expect(besideFixed(s.state('09:25'), 'a', s.contextAt(s.at('09:25')).events)).toBe(true)
     // Its planned end: 120 min of running – the minutes the request took (08:50 to the click) come after 10:00.
     const end = leader(s, '10:15').filter((e) => e.block === 'a')
     expect(end.map((e) => [e.k, e.autoRule])).toEqual([['block.end', 'fixedBeside']])
@@ -148,5 +148,38 @@ describe('„Wstałeś później? Tak” – blok pracy przesunięty na pierwszy
     const lw = detectLateWake(ctx, computeDay(ctx), null)!
     expect(lw.parks.map((b) => b.id)).toContain('an')
     expect(lw.shifts.find((x) => x.block.id === 'an')?.fixedAt).toBeUndefined()
+  })
+})
+
+describe('przegląd r3: „obok stałego” po oryginalnym kliknięciu, ostrzeżenie z planowanym startem stałego', () => {
+  it('„Zacznij” stałego 09:00:40 przy biegnącym „Inne” 08:00–10:00, potem korekta startu stałego na 09:00 (`block.fix`): „Inne” dalej kończy się o 10:00 (`fixedBeside`)', () => {
+    const s = day([flex('a', '08:00', 120), fixed('w', '09:00', 60, 'inne')])
+    click(s, s.at('08:00'), { a: 'start', block: 'a' })
+    click(s, s.at('09:00') + 40_000, { a: 'start', block: 'w' })
+    s.write([{ k: 'block.fix', block: 'w', at: s.at('09:20'), start: s.at('09:00'), end: null }], s.at('09:20'))
+    expect(leader(s, '10:00').filter((e) => e.block === 'a').map((e) => [e.k, e.autoRule])).toEqual([['block.end', 'fixedBeside']])
+  })
+
+  it('prośba dopisana po fakcie zdejmuje cały bieg „Inne” z przodu (08:00–09:00:40): dalej „obok stałego” z tego kliknięcia', () => {
+    const s = day([flex('a', '08:00', 120), fixed('w', '09:00', 60, 'inne')])
+    click(s, s.at('08:00'), { a: 'start', block: 'a' })
+    click(s, s.at('09:00') + 40_000, { a: 'start', block: 'w' })
+    s.raw({ k: 'request.start', request: 'r1', at: s.at('08:00'), mode: 'now', person: null, estimateMin: null, hardEndAt: null, splits: ['a'] }, '09:20')
+    s.raw({ k: 'request.end', request: 'r1', at: s.at('09:00') + 40_000 }, '09:20')
+    expect(s.state('09:25').facts.blocks.get('a')!.runs.filter((r) => !r.bg)).toEqual([])
+    const out = [...leader(s, '10:00'), ...leader(s, '11:30')].filter((e) => e.block === 'a')
+    expect(out.map((e) => [e.k, e.autoRule])).toEqual([['block.end', 'fixedBeside']])
+  })
+
+  it('„Wstałeś później? Tak”: posiłek przesunięty na stały 07:00 niezaczęty (o 07:35) – „nakłada się na stały (07:00)”, nie godzina teraz', () => {
+    const plan = [block({ id: 'ru', cat: 'rutyny', at: '06:00', min: 30 }), block({ id: 'po', cat: 'posilek', at: '06:30', min: 30 }), fixed('f', '07:00', 120)]
+    const s = new Scenario({ date: DATE, plan, settings: { transitionBufferMin: 0 } })
+    const ctx = s.contextAt(s.at('07:35'), { plan: plan.map((b) => (b.id === 'ru' ? { ...b, startMin: lm('06:45') } : b)) })
+    const state = computeDay(ctx)
+    expect(state.facts.blocks.get('f')?.startedAt ?? null).toBeNull()
+    const lw = detectLateWake(ctx, state, null)!
+    const po = lw.shifts.find((x) => x.block.id === 'po')!
+    expect(po.toStartMin).toBe(lm('07:15'))
+    expect(po.fixedAt).toBe(lm('07:00'))
   })
 })

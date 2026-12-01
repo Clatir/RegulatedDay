@@ -109,8 +109,8 @@ export function overlapAfter(ctx: DayContext, state: DayState, plan: readonly Pl
     if (moved.has(o.b.id)) continue
     if (!mine.some((x) => rootOf(x.b) !== rootOf(o.b) && x.from < o.to && x.to > o.from)) continue
     if (o.b.fixed || o.b.waits) {
-      // A running one – from its start (the hour the warning names).
-      const at = logicalMinuteOf(g.date, atOf(g, runningFixed(o) ? state.facts.blocks.get(o.b.id)!.startedAt! : o.from))
+      // A running one – from its start; one not begun – its planned start (the hour the warning names, not where the forecast waits for it now).
+      const at = logicalMinuteOf(g.date, atOf(g, runningFixed(o) ? state.facts.blocks.get(o.b.id)!.startedAt! : (o.b.start ?? o.from)))
       fixedAt = fixedAt == null ? at : Math.min(fixedAt, at)
     } else blocks.push(o.b.id)
   }

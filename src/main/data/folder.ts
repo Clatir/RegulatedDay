@@ -710,7 +710,8 @@ export class DataFolder {
     this.readings = []
     this.presentAt.clear()
     this.awakeSince += jump
-    this.sleptAt += jump
+    // The sleep's instant never moves back (review r3): an input at or before it by the new clock stays no presence.
+    this.sleptAt = Math.max(this.sleptAt, this.sleptAt + jump)
   }
 
   /** No input for a while: the state is idle (the file is then written every 5 min). */

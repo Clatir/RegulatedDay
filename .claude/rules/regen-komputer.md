@@ -24,7 +24,7 @@ albo „przy którym jesteś”). Przeniesione z `timer.md` (limit 20 KB).
   paska i prowadzącego. Id (`regenEndId`): pierwsze z `autoEndIds` minuty `plannedEnd` nie cofnięte (po `revalidate` – następne, najwyżej 4 razy).
   Koniec (`REGEN_PLAN_RULE` `regenPlan`, `done: true`, `fin`) pisze KOMPUTER, PRZY KTÓRYM JESTEŚ: `regenEndOf(inp)` z `inp.present(zero)` –
   `DataFolder.regenPresent(zero)` (T3313, T3347): odczyty wejścia (`noteSample` z `DataService.sample` co 5 s i w zerze – `sampleAt`,
-  `noteInput`; czas zegara zdarzeń, 10 min; kasowane przy śnie, wybudzeniu, `clockChanged` – ta przesuwa też `awakeSince` i `sleptAt` o skok zegara, T3347) – obudzony w zerze (`awakeSince` ≤ zero i bicie
+  `noteInput`; czas zegara zdarzeń, 10 min; kasowane przy śnie, wybudzeniu, `clockChanged` – ta przesuwa też `awakeSince` o skok zegara, a `sleptAt` tylko w przód, T3347) – obudzony w zerze (`awakeSince` ≤ zero i bicie
   odczytów przez zero bez przerwy > 15 s; uśpiony – nic, D699) i wejście ≥ zero − 5 min, po ostatnim śnie (`sleptAt`, D705), do zera albo do 1 s po
   nim w odczycie w zerze; po tym (klik w „Dalej?”, klawisz budzący) – nie. Odczyt teraz (`idleSeconds`) jest jednym z nich. Ustalone raz przy
   odczycie w zerze albo 5 s po nim – ta sama obecność dla piszącego, paska, `questions` i `answer`; `dayAhead`/brak folderu – false (bez pamięci). Wejście innego komputera się nie liczy. Przebieg najwyżej `REGEN_WRITE_MS` = 60 s po zerze

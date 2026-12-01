@@ -403,6 +403,30 @@ describe('„Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji 
       expect(await ends(folder)).toBe(1)
     })
 
+    it('przegląd r3: uśpiony 14:00:00, wybudzony 14:00:01, zegar cofnięty o 3 s – wejście z czasem nie późniejszym niż chwila snu się nie liczy: w zerze 14:01 nic', async () => {
+      regenDay()
+      const { folder, clock, idle } = await make({ from: placeLogical(DAY, 13 * 60 + 30) })
+      clock.now = placeLogical(DAY, 13 * 60 + 31)
+      await folder.timerClick({ a: 'start', block: 'r' })
+      clock.now = placeLogical(DAY, 14 * 60)
+      folder.suspend()
+      clock.now = placeLogical(DAY, 14 * 60) + 1_000
+      folder.unsettle('wake')
+      // The wall clock goes back 3 s (the monotonic one does not); the scheduler tells it – the sleep's instant never moves back.
+      clock.wall -= 3_000
+      folder.clockChanged()
+      clock.now = placeLogical(DAY, 13 * 60 + 59) + 59_000
+      folder.noteInput(clock.now, true)
+      const lastInput = clock.now
+      for (let ms = 0; ms <= 75_000; ms += 5_000) {
+        clock.now = placeLogical(DAY, 13 * 60 + 59) + 59_000 + ms
+        idle.s = Math.floor((clock.now - lastInput) / 1_000)
+        sample(folder, idle.s)
+      }
+      await folder.check()
+      expect(await ends(folder)).toBe(0)
+    })
+
     it('uśpiony 14:00, wybudzony zadaniem 14:02 bez wejścia, zegar przeskakuje o 3 s: wejście sprzed snu (13:59) dalej się nie liczy – w zerze 14:03 nic (D705)', async () => {
       regenDay()
       const { folder, clock, idle } = await make({ from: placeLogical(DAY, 13 * 60 + 30) })

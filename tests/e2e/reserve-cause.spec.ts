@@ -2,8 +2,9 @@
  * The cause of a pool going below the reserve (N20, T2560–T2573): on the axis of „Dziś” the tile of the block at whose time the head
  * first goes below the reserve has a ring in the head's colour and the hint „Tu głowa schodzi do rezerwy (28 → 19)”; the other tile
  * has none. Tomorrow (the wake at 12:00 in `seedAwake`, the energy counted from the assumed check-in – everything at 100): two blocks
- * after the wake, the first one heavy on the head – the time of the test run decides nothing. Both stand clear of the sessions the day's template may have (08:00–11:00, 14:00–17:00):
- * a day to come draws its tiles at their planned hours, but the forecast of the energy runs a block that overlaps a fixed session after it – the descent would fall in a gap.
+ * after the wake, the first one heavy on the head – the time of the test run decides nothing. Both stand clear of the sessions the day's template may have (08:00–11:00, 14:00–17:00).
+ * The forecast keeps every block at its hour (D708): a block under a fixed one stands beside it and both cost (D701) – the second test: its descent and
+ * ring on its own tile, the hint naming no other place.
  */
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
