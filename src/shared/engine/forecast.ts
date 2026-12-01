@@ -81,8 +81,12 @@ function waitWindow(b: BlockInfo): { start: number; end: number } | null {
   return { start: b.start, end: b.start + b.durationMin }
 }
 
+/** A fixed block's planned end (without its changes): its window's end; begun after its window – its start + its planned length (one rule for the forecast, the timer and the energy). */
+export const fixedEndOf = (windowEnd: number, startedAt: number, lengthMin: number): number => (startedAt >= windowEnd ? startedAt + lengthMin : windowEnd)
+
 /**
- * The planned end of a begun block at minute `m` (T2481): a fixed one – its window's end (begun late: from its start) with its changes of the
+ * The planned end of a begun block at minute `m` (T2481): a fixed one – its window's end (begun after its window: its start + its planned length –
+ * the energy's `leftOf`, przegląd r2) with its changes of the
  * end, never before `m`; another – what is left of its length (planned, „Przedłuż”, a shortening) from `m`: paused time does not count.
  * `lengthMin` – its length instead of the planned one (a session's typical length). One rule for the forecast and the plan's buffers.
  */
@@ -90,7 +94,7 @@ export function runEnd(b: BlockInfo, f: BlockFact, m: number, byId: Map<string, 
   const extended = endShiftOf(f)
   if (lengthMin == null) {
     const span = b.fixed ? plannedSpan(b, byId) : null
-    if (span) return Math.max(m, Math.max(span.end, f.startedAt!) + extended)
+    if (span) return Math.max(m, fixedEndOf(span.end, f.startedAt!, f.planned?.durationMin ?? b.durationMin) + extended)
   }
   return m + Math.max(0, (lengthMin ?? f.planned?.durationMin ?? b.durationMin) + extended - ranMinutes(f, m))
 }

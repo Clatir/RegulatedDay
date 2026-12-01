@@ -15,7 +15,7 @@
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { WidgetAction } from '@shared/api'
 import { REQUEST_ESTIMATE_MAX_MIN, REQUEST_ESTIMATE_MIN } from '@shared/engine/requests'
-import { COST_MAX, COST_MIN, costNumber, HOURLY_COST_TEXT, resetLabel } from '@shared/model/blockCosts'
+import { COST_MAX, COST_MIN, costNumber, resetLabel } from '@shared/model/blockCosts'
 import type { Pool } from '@shared/model/categories'
 import { checkField, formatField, parseField } from '@shared/model/fields'
 import { TITLE_MAX } from '@shared/model/requests'
@@ -671,7 +671,7 @@ function CostUnfold({ cost, mode, close }: { cost: BarCost; mode: BarMode; close
   return (
     <div className="flex flex-col gap-1.5" data-testid="bar-cost">
       <span className="min-w-0 truncate text-[12px] text-muted" data-testid="bar-cost-title">
-        {cost.hourly ? `Koszt bloku – ${HOURLY_COST_TEXT}: ${cost.name}` : `Koszt bloku: ${cost.name}`}
+        Koszt bloku: {cost.name}
       </span>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         {POOLS.map(([pool, name]) => (

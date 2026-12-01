@@ -39,8 +39,9 @@ export interface EnergyTrack {
    */
   supposed?: Array<{ from: number; to: number }>
   /**
-   * D690, D691: the first descent of each pool after now (`EnergyState.drops`) at its logical minute and the block that costs the most in that pool in
-   * the minute before it – the ring of the cause (`reserveCauses`). Absent – a track without them (built by hand): the descents read from the samples.
+   * D690, D691: the descents of each pool from now on (`EnergyState.drops`: „now” – a pool at the reserve now, its block the costliest in it now; the
+   * next one after now – the block that costs the most in that pool in the minute before it) at their logical minutes – the rings of the cause
+   * (`reserveCauses`). Absent – a track without them (built by hand): the descents read from the samples.
    */
   drops?: Array<{ pool: Pool; at: number; id: string | null }>
 }

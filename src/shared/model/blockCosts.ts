@@ -36,12 +36,7 @@ export interface BlockCosts {
   base: Costs
   own: boolean
   baseFrom?: 'routine' | 'variant'
-  /** Begun by a version before the cost of the whole block (D695): its numbers are an hour, as the energy counts it to its end (`Kind.hourly`). */
-  hourly?: true
 }
-
-/** What the numbers of a block begun before the cost of the whole block are (`BlockCosts.hourly`) – the tile, its window and the bar say it. */
-export const HOURLY_COST_TEXT = 'koszt na godzinę (blok zaczęty przed aktualizacją)'
 
 /** Where a block's base cost comes from (D510, D512): its routine's, its variant's own cost, or (none) its subcategory's – told beside `baseCosts`, never in its place. */
 export function baseFromOf(categories: Readonly<Record<string, CategoryRules | undefined>>, categoryId: string, variantId: string | null, fallback: CategoryRules, routine: Costs | null): Pick<BlockCosts, 'baseFrom'> {

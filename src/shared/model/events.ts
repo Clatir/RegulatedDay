@@ -117,6 +117,28 @@ export const RULES_VERSION = 27
 export const WHOLE_COST_FROM = 26
 
 /**
+ * A real event of the rules of the whole cost (`v` ≥ `WHOLE_COST_FROM`) written while its day lasted (`t` before `until` – the day's end, 04:00 of
+ * the next) – never one a count makes up (`simEvents`, a change of the day's type: a computer `~…`), nor one written to a day gone by (the ritual
+ * the next morning, „Potwierdź minione”, `observe.*` after it: D695 – a day gone by counts as it did). A day with one counts every block as the
+ * cost of the whole block (D695: the numbers as written, at once); a day without – by the rules of then (T3328).
+ */
+export const writtenWhole = (e: Pick<EventBase, 'v' | 'c' | 't'>, until: number): boolean => e.v >= WHOLE_COST_FROM && !e.c.startsWith('~') && e.t < until
+
+/**
+ * The day counts by the rules of the whole cost (T3328, D695): one of its real events of them written while it lasted (`writtenWhole`), or no real
+ * event of an older version at all (a day to come, one of this version, only made-up or `v` 0 events). `until` – the day's end.
+ */
+export function wholeRulesDay(events: readonly Pick<EventBase, 'v' | 'c' | 't'>[], until: number): boolean {
+  let older = false
+  for (const e of events) {
+    if (e.c.startsWith('~')) continue
+    if (writtenWhole(e, until)) return true
+    if (e.v > 0 && e.v < WHOLE_COST_FROM) older = true
+  }
+  return !older
+}
+
+/**
  * D654: a day frozen by rules before these is never graded again by newer ones (T509 – the energy, the game and the grade of a day closed
  * before 1.38.1 stay as they were); one frozen by these or later and before `RULES_VERSION` – graded again as before. A change of yours on a
  * frozen day (D550, `regrade`) grades it by the rules in force.

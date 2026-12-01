@@ -3023,7 +3023,10 @@ export class DataFolder {
       ctx,
       state,
       energy,
-      drawn: energyNow(ctx, state, energy),
+      // Counted only when asked (the bar's colour, its line of the reserve) – `energyNow` remembers it for this energy.
+      get drawn() {
+        return energyNow(ctx, state, energy)
+      },
       activity,
       rd,
       // Today's log only for ranking the people: one not readable now never stops the bar.

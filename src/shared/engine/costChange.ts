@@ -13,7 +13,7 @@
  */
 import { baseCosts, baseFromOf, withBody, type BlockCosts } from '../model/blockCosts'
 import { ROUTINE_CATEGORY, costsOf, startingBody, type Costs } from '../model/categories'
-import { compareEvents, isKnown, WHOLE_COST_FROM, type AnyEvent, type LogEvent, type StartPlanned } from '../model/events'
+import { compareEvents, isKnown, wholeRulesDay, type AnyEvent, type LogEvent, type StartPlanned } from '../model/events'
 import { wholeSettingsAt } from './day'
 import type { PlanBlock } from '../model/plan'
 import { routineCostApplies } from '../model/routines'
@@ -23,7 +23,7 @@ import type { DayContext, DayState } from './day'
 import { OPEN, type BlockFact, type DayFacts } from './facts'
 import { idxOf } from './grid'
 import type { TimerNow } from './timer'
-import { logicalDayOf } from '../time/day'
+import { dayEnd, logicalDayOf } from '../time/day'
 
 /**
  * A change of a block's cost: from the minute `at` (index) on, `costs` – its own (null – no own cost any more), or with `routine` its
@@ -34,8 +34,6 @@ export interface CostChange {
   costs: Costs | null
   routine?: true
   was?: Costs | null
-  /** Written by rules of the whole cost (`v` ≥ `WHOLE_COST_FROM`): its number is the cost of the whole block (D696 p. 2 – a block begun an hour too). */
-  whole?: true
 }
 
 /** The body of a routine's cost written before the body (D520, T1520): the starting routines' – as a routine's file reads it (`routineFrom`). */
@@ -89,7 +87,7 @@ export function costChangesOf(ctx: Pick<DayContext, 'events' | 'plan' | 'snapsho
       const start = facts.blocks.get(e.block)?.startOrder
       if (start == null || compareEvents(e, start) <= 0) continue
       const lacks = e.costs != null && e.costs.body === undefined
-      add(e.block, { e, change: { at: idxOf(facts.grid, e.at), costs: withBody(e.costs, 0), ...(e.v >= WHOLE_COST_FROM ? { whole: true as const } : {}) }, ...(lacks ? { lacks: true as const } : {}) })
+      add(e.block, { e, change: { at: idxOf(facts.grid, e.at), costs: withBody(e.costs, 0) }, ...(lacks ? { lacks: true as const } : {}) })
     } else if (isRoutineCostChange(e)) {
       let list = ofRoutine.get(e.routine)
       if (!list) ofRoutine.set(e.routine, (list = []))
@@ -211,8 +209,9 @@ const toldAt = (f: Pick<BlockFact, 'startedAt' | 'endedAt'> | undefined, k: numb
  * What a block costs at minute k (now, by default; an ended one – at its last minute, `toldAt`) as the engine counts it – for the tile of a
  * begun block (D501): from its start and its changes (`begunBasis`); `base` – its routine's (from its start, D512, changed from a minute on
  * – T1430), variant's or subcategory's in the settings of now (what „Jak rutyna” / „Jak wariant” / „Jak podkategoria” goes back to) – as a
- * block of the whole cost reads them (`wholeSettingsAt`: on the update day the starting costs of 1.39 as the wholes of now, D697 p. 3); one begun
- * by a version before the whole cost – the settings as they are (its numbers an hour, `hourly`, as the energy counts it to its end).
+ * block of the whole cost reads them (`wholeSettingsAt`: on the update day the starting costs of 1.39 as the wholes of now, D697 p. 3) – a block
+ * begun by a version before the whole cost too, on a day the new rules wrote in (`writtenWhole`, T3328: its numbers as written, the whole); on a
+ * day entirely before them – the settings as they are (its numbers an hour, as the energy counts that day – `Kind.hourly`).
  */
 export function begunCosts(
   ctx: Pick<DayContext, 'events' | 'plan' | 'snapshot'>,
@@ -225,12 +224,12 @@ export function begunCosts(
   const f = state.facts.blocks.get(b.id)
   const { cat, variant, own, routine } = begunBasis(b, f?.planned, all.get(b.id), toldAt(f, k))
   const fallback = ctx.snapshot.settings.categories[cat] ?? b.rules
-  const hourly = (f?.startV ?? WHOLE_COST_FROM) < WHOLE_COST_FROM
-  // A „Koszt bloku” written since the whole cost on a block begun before it (D696 p. 2, `Kind.wholeAt`): its number is the whole – no longer an hour.
-  const whole = hourly && own != null && (all.get(b.id) ?? []).some((c) => c.whole && !c.routine && c.at <= toldAt(f, k))
+  // An hour only on a day entirely before the whole cost (T3328, D695): no real event of its rules written while the day lasted – the engine's
+  // `Kind.hourly` (also a block confirmed by them after the day's end).
+  const hourly = f?.startedAt != null && !wholeRulesDay(ctx.events, dayEnd(state.facts.grid.date))
   const categories = hourly ? state.settings.categories : wholeSettingsAt(ctx.snapshot, state.facts, state.now).categories
   const base = baseCosts(categories, cat, variant, fallback, routine)
-  return { costs: own ?? base, base, own: own != null, ...baseFromOf(categories, cat, variant, fallback, routine), ...(hourly && !whole ? { hourly: true as const } : {}) }
+  return { costs: own ?? base, base, own: own != null, ...baseFromOf(categories, cat, variant, fallback, routine) }
 }
 
 /** Why the cost of a block is not changed any more (`costEditable`) – said after „Nie zapisano: ” by the tile's save and the bar's „Koszt ▸”. */

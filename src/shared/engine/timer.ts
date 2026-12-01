@@ -15,6 +15,7 @@ import { DRAG_STEP_MIN, MAX_BLOCK_MIN, MIN_BLOCK_MIN } from '../model/plan'
 import { ROUTINE_VERSIONS, type RoutineVersion } from '../model/routines'
 import { isBoundaryWork, ownHourBlock, plannedSpan, setsWorkEndBlock, startPlanned, zjazdRemoteClass, type BlockInfo } from './blocks'
 import { settingsAtMinute, type DayContext, type DayState } from './day'
+import { fixedEndOf } from './forecast'
 import { workedUntilOf } from './explain'
 import { OPEN, compareOrder, endShiftOf, type EventOrder, isRunning, type AutoAction, isRunningRequest, lastRunEnd, ranMinutes, resumedWith, runShift, workSince, type BlockFact } from './facts'
 import { activityOf, firstUseAfter, type Activity } from './activity'
@@ -156,7 +157,7 @@ export function plannedEndOf(state: DayState, info: BlockInfo, f: BlockFact, now
   const byId = new Map(state.blocks.map((b) => [b.id, b]))
   const extended = endShiftOf(f)
   const span = plannedSpan(info, byId)
-  if (info.fixed && span) return Math.max(span.end, f.startedAt ?? span.end) + extended
+  if (info.fixed && span) return (f.startedAt != null ? fixedEndOf(span.end, f.startedAt, f.planned?.durationMin ?? info.durationMin) : span.end) + extended
   const planned = f.planned?.durationMin ?? info.durationMin
   const until = f.endedAt ?? now
   const paused = Math.max(0, until - (f.startedAt ?? until) - ranMinutes(f, until))

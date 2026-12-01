@@ -102,9 +102,17 @@ export const reserveMessageId = (date: string, pool: Pool, at: number): string =
  */
 export function sightingOf(state: DayState, events: readonly AnyEvent[]): (d: Descent) => Sighting {
   const fewer = fewerSpans(events, state.grid)
+  // One line a pool a day (`reserveDescents`): a descent whose own line was never shown – its pool's line seen (the drawing's, D688), the earliest;
+  // seen before the descent – the reaction's window opens at the descent, never before it (else a reaction in time would be „missed”).
+  const ofPool = (pool: Pool) => {
+    let best: { at: number } | null = null
+    for (const [id, s] of state.facts.seen) if (id.startsWith(`reserve:${state.grid.date}:${pool}:`) && (!best || s.at < best.at)) best = s
+    return best
+  }
   return (d) => {
-    const s = state.facts.seen.get(reserveMessageId(state.grid.date, d.pool, d.at))
-    const seenAt = s ? idxOf(state.grid, s.at) : null
+    const own = state.facts.seen.get(reserveMessageId(state.grid.date, d.pool, d.at))
+    const other = own ? null : ofPool(d.pool)
+    const seenAt = own ? idxOf(state.grid, own.at) : other ? Math.max(idxOf(state.grid, other.at), d.at) : null
     const until = seenAt ?? OPEN
     return { seenAt, iconOnly: fewer.some((x) => x.from <= until && x.to > d.at) }
   }
