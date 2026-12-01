@@ -5,8 +5,9 @@
  */
 import { describe, expect, it } from 'vitest'
 import { computeDay } from '@shared/engine/day'
-import { shiftedPlan } from '@shared/engine/groupEdit'
-import { planBlock, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
+import { judgeGroup, shiftedDay, shiftedPlan } from '@shared/engine/groupEdit'
+import { putBlock, type Raw } from '@shared/data/dayEdits'
+import { dayFileFrom, planBlock, type PlanBlock, type Template, type TemplateVersion } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
 import { placeLogical } from '@shared/time/day'
 import { templateDrag, templateShift, withTemplateChange, type TemplatePatches } from '@renderer/features/templates/templatePush'
@@ -101,5 +102,63 @@ describe('T3468 – przeciągnięcie pierwszego bloku grupy równoległej w szab
     const after = withTemplateChange(version, c)
     expect(fields(after, 'r', 'm')).toEqual({ r: [lm('12:00'), null, null], m: [lm('09:00'), null, null] })
     expect(shownAfter(SUNDAY, after, 'm')).toBe(lm('09:00'))
+  })
+})
+
+describe('T3471 – zaznaczony blok za niezaznaczonym „po bloku”, który wypadłby poza dzień, zostaje („poza dniem”) – nie znika', () => {
+  const DATE = '2099-01-05'
+  const TODAY = '2099-01-01'
+  // p 02:00 (60 min), k „po bloku” p, c „po bloku” k: c at 03:30, +30 – 04:00, past the last start of the logical day (03:59).
+  it('„Dziś”: „Przesuń o” +30 zaznaczonych p i c – c pominięty jako „poza dniem”, zostaje w pliku dnia za k', () => {
+    const plan = [block({ id: 'p', cat: 'inne', at: '02:00', min: 60, origin: 'user' }), block({ id: 'k', cat: 'inne', after: 'p', min: 30, origin: 'user' }), block({ id: 'c', cat: 'inne', after: 'k', min: 30, origin: 'user' })]
+    const s = new Scenario({ date: DATE, plan }).observe('07:00', null)
+    const ctx = s.contextAt(s.at('06:00'))
+    const day = { ctx, state: computeDay(ctx) }
+    const j = judgeGroup(day, ['p', 'c'], { k: 'shift', minutes: 30 }, TODAY)
+    expect(j.take).toEqual(['p'])
+    expect(j.along).toEqual([])
+    expect(j.skipped).toEqual([{ id: 'c', why: 'poza dniem' }])
+    const raw: Raw = plan.reduce<Raw>((r, b) => putBlock(r, b), { schema: 1, date: DATE })
+    const out = shiftedDay(day, raw, j.take, 30, TODAY, undefined, j.along)
+    expect(fields(dayFileFrom(out.raw, DATE).blocks, 'p', 'k', 'c')).toEqual({ p: [lm('02:30'), null, null], k: [lm('03:00'), null, null], c: [null, null, 'k'] })
+  })
+
+  it('„Szablony”: to samo – c nie dostaje godziny spoza doby, zostaje za k', () => {
+    const { day, version, dayId } = templateDay(SUNDAY, [tb('p', '02:00', 60), tb('k', null, 30, { anchor: 'p' }), tb('c', null, 30, { anchor: 'k' })])
+    const j = judgeGroup(day, [dayId('p'), dayId('c')], { k: 'shift', minutes: 30 }, '')
+    expect(j.skipped.map((x) => x.why)).toEqual(['poza dniem'])
+    const after = patched(version, templateShift(day, j.take, 30, { along: j.along }))
+    expect(after.find((b) => b.id === 'c')).toMatchObject({ anchor: 'k', startMin: null })
+  })
+})
+
+describe('T3472 – kotwica poluzowana tylko za blokiem naprawdę trzymanym na godzinie', () => {
+  const DATE = '2099-01-05'
+  const TODAY = '2099-01-01'
+  const day = (plan: PlanBlock[], s0?: (s: Scenario) => void) => {
+    const s = new Scenario({ date: DATE, plan }).observe('07:00', null)
+    s0?.(s)
+    const ctx = s.contextAt(s.at('08:00'))
+    return { ctx, state: computeDay(ctx) }
+  }
+  const p = block({ id: 'p', cat: 'inne', at: '10:00', min: 60, origin: 'user' })
+
+  it('bufor dekompresji między p i c (idzie za p): zaznaczone p i c, +30 – c zostaje „po bloku” bufor', () => {
+    const bf: PlanBlock = { ...block({ id: 'bf', cat: 'regeneracja', at: '11:00', min: 15, origin: 'user' }), origin: 'decompress', sourceId: 'p', anchor: 'p', startMin: null }
+    const c = block({ id: 'c', cat: 'inne', after: 'bf', min: 30, origin: 'user' })
+    const d = day([p, bf, c])
+    const j = judgeGroup(d, ['p', 'c'], { k: 'shift', minutes: 30 }, TODAY)
+    expect(j.along).toEqual(['c'])
+    const { after } = shiftedPlan(d, j.take, 30, TODAY, j.along)
+    expect(fields(after, 'p', 'c')).toEqual({ p: [lm('10:30'), null, null], c: [null, null, 'bf'] })
+  })
+
+  it('odwołany k między p i c (zostaje w planie za p): c zostaje „po bloku” k', () => {
+    const k = block({ id: 'k', cat: 'inne', after: 'p', min: 30, origin: 'user' })
+    const c = block({ id: 'c', cat: 'inne', after: 'k', min: 30, origin: 'user' })
+    const d = day([p, k, c], (s) => s.raw({ k: 'block.cancel', block: 'k', at: s.at('07:30'), rule: 'click' }, '07:30'))
+    const j = judgeGroup(d, ['p', 'c'], { k: 'shift', minutes: 30 }, TODAY)
+    const { after } = shiftedPlan(d, j.take, 30, TODAY, j.along)
+    expect(after.find((b) => b.id === 'c')).toMatchObject({ anchor: 'k' })
   })
 })

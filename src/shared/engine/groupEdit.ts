@@ -448,6 +448,16 @@ export function judgeGroup(day: GroupDay, ids: readonly string[], a: GroupAction
       if (followsMoving(plan, b.id, moving)) out.along.push(b.id)
       else skip(b, 'zakotwiczony')
     }
+    // T3471: a selected block that leaves its anchor (T3467) and would start out of the logical day stays, as a block taken would (`poza dniem`) – the
+    // rest judged again without it (one following it may leave its anchor then).
+    const at = (id: string) => axisStart(l, id, today, true)
+    for (let round = 0; round < 40; round++) {
+      const outside = looseAlong(ctx.plan, out.take, out.along, a.minutes, at, state.facts).filter((p) => p.patch.startMin! < PLAN_MIN || p.patch.startMin! > PLAN_MAX - 1)
+      if (!outside.length) break
+      const gone = new Set(outside.map((p) => p.id))
+      out.along = out.along.filter((id) => !gone.has(id))
+      for (const id of gone) skip(plan.get(id)!, 'poza dniem')
+    }
   } else {
     // D708 p. 3: only the selected ones go with a moved block – any other anchored to it stays with its hour.
     const stay = onlySelected(o.stay ?? stayRuleOf(state.facts, ctx.snapshot.settings), ctx.plan, wanted)
@@ -651,14 +661,29 @@ export interface DayChanged {
 /**
  * T3467 (D708 p. 3, D721): the selected blocks that follow a moved one (`along`) through a block „po bloku” not selected – that one stays at its hour, so
  * the anchor that carried them stays too: each moves by `minutes` from where it stands (`startOf`), with that hour instead of its anchor (as the other
- * selected ones). The patches of them; the others of `along` follow their anchor as before.
+ * selected ones). The patches of them; the others of `along` follow their anchor as before. T3472: only past a block the rule really keeps at its hour
+ * (`anchorsToHours` – not a buffer of decompression, a begun, parked or cancelled block, one with no place: those keep their anchor and carry the next) –
+ * the chain of anchors of a block reaches such a block before a moved one. The start may fall out of the logical day: `judgeGroup` leaves such a block
+ * (`poza dniem`, T3471).
  */
-export function looseAlong(plan: readonly PlanBlock[], take: readonly string[], along: readonly string[], minutes: number, startOf: (id: string) => number | null): BlockPatch[] {
+export function looseAlong(plan: readonly PlanBlock[], take: readonly string[], along: readonly string[], minutes: number, startOf: (id: string) => number | null, facts?: Parameters<typeof anchorsToHours>[3]): BlockPatch[] {
   const moving = new Set([...take, ...along])
+  const pinned = new Set(anchorsToHours(plan, moving, startOf, facts).map((p) => p.id))
+  const map = new Map(plan.map((b) => [b.id, b]))
+  /** Whether the chain of anchors of `b` meets a block kept at its hour before a moved one. */
+  const cut = (b: PlanBlock): boolean => {
+    let a = b.anchor ?? null
+    for (let depth = 0; a != null && depth < 40; depth++) {
+      if (moving.has(a)) return false
+      if (pinned.has(a)) return true
+      a = map.get(a)?.anchor ?? null
+    }
+    return false
+  }
   const out: BlockPatch[] = []
   for (const id of along) {
-    const b = plan.find((x) => x.id === id)
-    if (!b || b.anchor == null || moving.has(b.anchor)) continue
+    const b = map.get(id)
+    if (!b || b.anchor == null || !cut(b)) continue
     const at = startOf(id)
     if (at != null) out.push({ id, patch: { anchor: null, startMin: at + minutes } })
   }
@@ -670,7 +695,7 @@ export function shiftedPlan(day: GroupDay, take: readonly string[], minutes: num
   const l = lookupOf(day)
   const moving = new Set([...take, ...along])
   const at = (id: string) => axisStart(l, id, today, true)
-  const patches = [...shiftPatches(day.ctx.plan, take, minutes, at), ...looseAlong(day.ctx.plan, take, along, minutes, at), ...anchorsToHours(day.ctx.plan, moving, at, day.state.facts)]
+  const patches = [...shiftPatches(day.ctx.plan, take, minutes, at), ...looseAlong(day.ctx.plan, take, along, minutes, at, day.state.facts), ...anchorsToHours(day.ctx.plan, moving, at, day.state.facts)]
   return { patches, after: patchedPlan(day.ctx.plan, patches) }
 }
 

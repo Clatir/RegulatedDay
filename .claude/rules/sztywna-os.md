@@ -44,7 +44,7 @@ przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstaw
   `fixedAt` – najwcześniejszy stały: planowany start, biegnący z przodu – start biegu, T3346), `overlapWords` („Nakłada się na 2 bloki · nakłada się na stały (12:30)”), `overrunOf` (biegnący z przodu nachodzi
   na pierwszy elastyczny o własnej godzinie zaplanowany od jego startu – minuty = `run.to − onto.from`; tylko `restMovable`), teksty
   `overrunText` / `overrunAction`, `bufferProposalText`, `SPREAD_LABEL`, `BUFFER_INSERT_LABEL`.
-- `groupEdit.ts`: `shiftedPlan` (łaty: `shiftPatches` + `looseAlong` – zaznaczony za niezaznaczonym „po bloku” z godziną o tyle samo, T3467 – + `anchorsToHours` dla `take ∪ along`), `shiftedDay` → `pushed: []`, `spread` (= `groupPush`
+- `groupEdit.ts`: `shiftedPlan` (łaty: `shiftPatches` + `looseAlong` – zaznaczony za niezaznaczonym „po bloku”, którego `anchorsToHours` naprawdę przypiął (nie bufor, zaczęty, zdjęty), z godziną o tyle samo, T3467, T3472; poza dobą – `judgeGroup` 'poza dniem', T3471 – + `anchorsToHours` dla `take ∪ along`), `shiftedDay` → `pushed: []`, `spread` (= `groupPush`
   sprzed 1.42, na dniu przed zmianą), `overlap`. `groupDrag.ts`: w dniu – `shiftedDay` z `along`; na inny dzień – bez rozsuwania celu, `DraggedDay.spread`
   i `overlap`; `dragPreview` – `shiftedPlan` (nic nie przesunięte). „Przenieś na…” (`movedDays`, okno `moveDays`) – bez rozsuwania celu (`spreadInto`:
   `plan`, `spread`, `overlap`), linia z „Rozsuń”. Na inny dzień (przeciągnięcie, „Przenieś na…”, panel, „Tydzień”) – `planEdit.ts` `onlySelected(stay,

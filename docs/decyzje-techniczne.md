@@ -262,3 +262,5 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T3468 | D708 p. 3 / T1166 w „Szablonach”: przeciągnięcie bloku grupy równoległej zapisuje wyjście z grupy (`leaveGroup`), reszta zostaje grupą na swoim miejscu |
 | T3469 | D492: puszczenie Ctrl bez ruchu wskaźnika liczy na nowo także cel bloku równoległego (chwyt z lewej, `ontoAtRef`) |
 | T3470 | D720: `BlockBox` nie pamięta kursora ⇄, gdy w danej chwili jest niedozwolony |
+| T3471 | T3467, przegląd xhigh r3: zaznaczony blok poluzowany z kotwicy, który zacząłby się poza dniem logicznym (240–1679), zostaje za kotwicą z powodem „poza dniem” (`judgeGroup`, jak blok wybrany) – nie znika z dnia ani z szablonu |
+| T3472 | T3467: poluzowany tylko blok, którego łańcuch kotwic dochodzi do bloku naprawdę trzymanego na godzinie (`anchorsToHours`) przed ruszonym – bufor dekompresji, zaczęty, zaparkowany, odwołany i bez miejsca dalej niosą kolejny; T3467 tylko dla „Przesuń o…” i przeciągnięcia w obrębie dnia (`moveGroup` na inny dzień – „zakotwiczony”) |

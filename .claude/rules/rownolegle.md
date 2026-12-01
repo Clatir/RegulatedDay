@@ -52,7 +52,7 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
 - E2E: `screens.spec.ts` („bloki równoległe”, „zamiana przeciągnięciem (D720)”), `week.spec.ts` („Bloki równoległe w „Tygodniu””) – kafelek chwytany
   za lewą połowę (prawa to zamiana, D720), upuszczany na prawą część celu.
 
-## Zamiana przeciągnięciem (D720, D721, T3450–T3470)
+## Zamiana przeciągnięciem (D720, D721, T3450–T3472)
 - Gest: `parallelDrag.ts` `grabHalf(x, rect)` (prawa połowa od środka włącznie; kafelek bez szerokości – lewa), `SWAP_CURSOR` (⇄ w data URI, zapasowo
   `grab`) – styl kafelka tylko bez trzymanego bloku i nie nad blokiem zaznaczenia 2+ (`Timeline` `swapOver` + `groupDrag.has`, `BlockBox` `swapHalf` +
   `swaps`; brzegi `data-edge` mają własny kursor; T3462). Chwyt z prawej ciałem, sam (nie grupa D531, nie tylko-do-kopii D707) → `Drag.grabRight` /
@@ -77,7 +77,8 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
   razem z `placePatch(…).others` – reszta grupy przeciąganego pierwszego bloku zostaje, T3468; trzymane przez `reach`, T3466), `templateShift(…, { along })`
   („Przesuń o”, przeciągnięcie zaznaczonych; `changeTemplateGroup` i `templateDragPreview` podają `j.along`; `moved` podglądu = `take ∪ along`) i
   `templateSwap`; rozsunięte w godzinach szablonu z bloku po zmianie (`after` – trzymany bez kotwicy, T3465); `withTemplateChange` scala łatki jednego bloku.
-  Łańcuch p ← k ← c (zaznaczone p i c): `groupEdit.ts` `looseAlong` – c z godziną o tyle samo (k zostaje), także „Dziś” (`shiftedPlan`, T3467). Kopia nic nie rusza.
+  Łańcuch p ← k ← c (zaznaczone p i c): `groupEdit.ts` `looseAlong` – c z godziną o tyle samo (k zostaje), także „Dziś” (`shiftedPlan`, T3467); tylko za
+  blokiem przypiętym przez `anchorsToHours` (T3472); start poza dobą – `judgeGroup` 'poza dniem' (T3471). Kopia nic nie rusza.
 - „Tydzień”/„3 dni”: `weekViews.ts` `weekSwap` (`mayMoveBetween`, `ahead` – także zaczęty, jedna grupa po `alongside`); zapis `groupDrag.ts`
   `dragDaySwap` → `moveGroup` z `swap` (`swapJudged`: `movingOf` z `weekMove.ts` – biegnący / dzień miniony – „Nie zapisano: …”; zaczęty miniony –
   `begun`: pytanie o dzień – `MOVE_ASKED_TEXT` / `moveAskedText`, `saysPending`, `moveFate`/`moveFateSaid`, potem `unrunAfter`; `swappedDays` `unrun`),
