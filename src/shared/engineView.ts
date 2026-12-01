@@ -28,7 +28,7 @@ import { ROUTINE_LINE_MIN, routinesDue } from './engine/routineCheck'
 import { TASK_ANSWERS, TASK_LINE_MIN, taskLineText, taskQuestions } from './engine/cases'
 import { logicalDayOf } from './time/day'
 import { modesOf, pausableFront, type ModePrefs, type Modes } from './engine/modes'
-import { awayEndUndo, awayStartUndoable, deskChainPair, endsAtOf, fixedStartPair, laterWork, plannedEndOf, regenPlanUndoable, runningOfGroup, setsWorkEnd, timerNow, workEndOpen, type TimerNow } from './engine/timer'
+import { awayEndUndo, awayStartUndoable, deskChainPair, endsAtOf, fixedStartPair, heldByRequests, laterWork, plannedEndOf, regenPlanUndoable, runningOfGroup, setsWorkEnd, timerNow, workEndOpen, type TimerNow } from './engine/timer'
 import { workedUntilOf } from './engine/explain'
 import { namedById, type NamedBlock } from './blockName'
 import { namingOf } from './engine/context'
@@ -431,11 +431,13 @@ export function engineView(i: EngineInput): WidgetView {
       if (!f || f.endedAt == null || !span || state.now >= span.end || f.endedAt >= span.end || fg?.info.id === b.id) continue
       lines.push({ id: `restart:${b.id}`, text: `${nameOf(b.id)} · do ${clockOf(at(span.end))}`, actions: [{ id: 'restart', label: 'Zacznij jeszcze raz' }], dot: false })
     }
-    // Paused blocks waiting with nothing in the foreground („Wznów · Zaparkuj”) – not one a running request will resume.
+    // Paused blocks waiting with nothing in the foreground („Wznów · Zaparkuj”) – not one a running request will resume (any of them, `heldByRequests` –
+    // control high: also one an earlier request still running interrupted; the menu's „Wznów” the same, `resumablePaused`).
     // One a start swapped with (D478) stands later in the plan: quiet (no dot, D240) until its place comes (T1141).
+    const held = new Set(heldByRequests(state))
     if (!fg)
       for (const p of t.paused) {
-        if (p.info.id === interruptedId) continue
+        if (held.has(p.info.id)) continue
         const place = pausedPlaceOf(p.fact)
         lines.push({ id: `paused:${p.info.id}`, text: nameOf(p.info.id), actions: [{ id: 'start', label: 'Wznów' }, { id: 'park', label: 'Zaparkuj' }], dot: place == null || state.now >= place })
       }

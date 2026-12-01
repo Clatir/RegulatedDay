@@ -114,3 +114,34 @@ describe('D715 (przegląd xhigh r4): wczorajszy blok, który nie trzyma paska, n
     expect((await folder.powerNeed(null, now)).system).toBe(true)
   })
 })
+
+describe('D715 (kontrola high): nieczytelny log dziś nie przełącza paska na wczoraj', () => {
+  /** The day the bar chooses now (`barActiveDay`). */
+  const barDayOf = async (folder: DataFolder, now: number) => (await (folder as unknown as { barActiveDay: (n: number) => Promise<{ day: string }> }).barActiveDay(now)).day
+
+  it('dziś coś się zaczęło, potem odczyt dzisiejszego logu się nie udaje – pasek zostaje na dziś (ostatnia znana odpowiedź)', async () => {
+    const now = placeLogical(T, 10 * 60 + 30)
+    const folder = await folderWith({ y: placeLogical(Y, 23 * 60 + 30), bg: false, t: placeLogical(T, 4 * 60 + 20), tEnd: placeLogical(T, 10 * 60), now })
+    expect(await barDayOf(folder, now)).toBe(T)
+    const read = folder.log.readDay.bind(folder.log)
+    folder.log.readDay = (d) => (d === T ? Promise.reject(new Error('EBUSY')) : read(d))
+    expect(await barDayOf(folder, now)).toBe(T)
+  })
+
+  it('odczyt dzisiejszego logu nie udaje się od początku – pasek na dziś, nie na wczoraj', async () => {
+    const now = placeLogical(T, 4 * 60 + 30)
+    const folder = await folderWith({ y: placeLogical(Y, 23 * 60 + 30), bg: false, t: null, now })
+    const read = folder.log.readDay.bind(folder.log)
+    folder.log.readDay = (d) => (d === T ? Promise.reject(new Error('EBUSY')) : read(d))
+    expect(await barDayOf(folder, now)).toBe(T)
+  })
+
+  it('dziś nic się nie zaczęło (odczyt udany), potem odczyt się nie udaje – wczoraj trzyma pasek jak przed chwilą', async () => {
+    const now = placeLogical(T, 4 * 60 + 30)
+    const folder = await folderWith({ y: placeLogical(Y, 23 * 60 + 30), bg: false, t: null, now })
+    expect(await barDayOf(folder, now)).toBe(Y)
+    const read = folder.log.readDay.bind(folder.log)
+    folder.log.readDay = (d) => (d === T ? Promise.reject(new Error('EBUSY')) : read(d))
+    expect(await barDayOf(folder, now)).toBe(Y)
+  })
+})

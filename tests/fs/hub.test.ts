@@ -84,6 +84,19 @@ describe('folder danych okna głównego (DataHub)', () => {
     }
   })
 
+  it('kontrola high: sprawdzenie, które się nie zaczęło (kolejka przed nim padła) – bez wpisu o czasie', async () => {
+    const { hub, logs } = hubWith()
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(CHANGED_SLOW_MS * 5)
+    try {
+      ;(hub as unknown as { signing: Promise<void> }).signing = Promise.reject(new Error('wcześniejsze sprawdzenie'))
+      await hub.changed()
+      expect(logs).toEqual([])
+    } finally {
+      clock.mockRestore()
+      await hub.close('quit')
+    }
+  })
+
   it('przegląd xhigh r4: czas sprawdzenia liczony od jego własnego początku – czekanie w kolejce za wolnym nie jest jego', async () => {
     const { hub, logs } = hubWith()
     let now = 0

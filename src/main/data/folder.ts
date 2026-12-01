@@ -2660,13 +2660,20 @@ export class DataFolder {
   /**
    * D715: the day before (its timer `t`) holds the bar, its clicks and the hold of sleep – only a block in front there, and only while nothing has begun
    * on `today` (a start, not taken back – review xhigh r4: not „runs now”, so the bar never goes back to the day before once today's block ends). Today's
-   * log read only then; not readable now – nothing begun.
+   * log read only then (a read not whole – a log of another computer not readable now – by what it has, as the leader judges it: D345). Not readable
+   * at all now (control high): the last answer known for today (`begunToday`), else „begun” – a read that failed never takes the bar back to the day
+   * before.
    */
   private async holdsBefore(t: TimerNow, today: string): Promise<boolean> {
     if (!t.fg) return false
     const read = await this.log.readDay(today).catch(() => null)
-    return !read || !hasBegun(today, read.events)
+    if (read) this.begunToday = { day: today, begun: hasBegun(today, read.events) }
+    else if (this.begunToday?.day !== today) return false
+    return !this.begunToday.begun
   }
+
+  /** D715 (control high): whether something had begun today by the last whole read of today's log (`holdsBefore`). */
+  private begunToday: { day: string; begun: boolean } | null = null
 
   /**
    * The leader's gate for a day's automatic actions (`check`): the day's own, and for a day before today also today's

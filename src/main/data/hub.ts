@@ -454,7 +454,8 @@ export class DataHub {
    */
   changed(): Promise<void> {
     // Review xhigh r4: from the start of its own count (the checks before it in its turn are theirs).
-    let from = 0
+    // Null – its count never began (the turn before it failed): nothing to measure.
+    let from: number | null = null
     const run = this.signing
       .then(() => {
         from = performance.now()
@@ -468,7 +469,7 @@ export class DataHub {
       .catch(() => this.o.onChange())
       .then(() => {
         // 1.43.0: a check of the data slower than this holds back what the windows are told (their view stays as it was meanwhile) – noted, no data.
-        const ms = performance.now() - from
+        const ms = from == null ? 0 : performance.now() - from
         if (ms > CHANGED_SLOW_MS) this.o.log('warn', `sprawdzenie zmian danych dla okien trwało ${Math.round(ms)} ms`)
       })
     this.signing = run

@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest'
 import { activityOf } from '@shared/engine/activity'
 import { autoActions } from '@shared/engine/auto'
 import { requestAction } from '@shared/engine/requests'
-import { timerAction, type TimerAction } from '@shared/engine/timer'
-import { fewerAt } from '@shared/engine/modes'
+import { timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
+import { fewerAt, resumablePaused } from '@shared/engine/modes'
 import { engineView, HARD_END_TEXT, warnDeadlines } from '@shared/engineView'
 import { stepDelay, toneOnChange } from '../../../src/main/widget'
 import { wideCostWarning } from '@shared/model/blockCosts'
@@ -59,6 +59,24 @@ describe('widok paska z silnika', () => {
     click(s, '09:00', { a: 'next' })
     click(s, '13:00', { a: 'start', block: 'm' })
     expect(view(s, '13:05').tone).toBe('zycie')
+  })
+
+  it('kontrola high: dwie biegnące prośby, każda przerwała swój blok – żaden z nich nie ma „Wznów · Zaparkuj”; menu kafelka – też bez „Wznów”', () => {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'inne', at: '08:00', min: 120 }), block({ id: 'b', cat: 'inne', at: '09:00', min: 60 })] }).observe('07:00', null)
+    const ask = (time: string, request: string) => {
+      const t = s.at(time)
+      const r = requestAction(s.stateAt(t), { a: 'requestNow', request, person: null, urgent: true, estimateMin: 30 }, t)
+      if (!r.ok) throw new Error(r.why)
+      s.write(r.events, t)
+    }
+    click(s, '08:00', { a: 'start', block: 'a' })
+    ask('08:30', 'r1')
+    click(s, '08:35', { a: 'start', block: 'b' })
+    ask('08:40', 'r2')
+    const v = view(s, '08:50')
+    expect(v.lines.filter((l) => l.id.startsWith('paused:')).map((l) => l.id)).toEqual([])
+    const st = s.state('08:50')
+    expect(resumablePaused(st, timerNow(st), false)).toEqual([])
   })
 
   it('trwająca prośba w miejscu bloku, przerwany blok cichą linią bez kropki i bez „Wznów · Zaparkuj” (D312, D247)', () => {

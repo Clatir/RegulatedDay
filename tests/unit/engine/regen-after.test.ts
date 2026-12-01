@@ -309,6 +309,20 @@ describe('D714: „Pauza” – jedna reguła; zaczęty i zaparkowany blok w ryt
     expect(ritualRows(off, null, ['w']).some((r) => r.kind === 'parkedBegun')).toBe(false)
   })
 
+  it('kontrola high: Twój blok zaczęty z planu, zaparkowany, potem „Usuń” (wyjęty z pliku – bez śladu w `cancelled`/`movedTo`) – bez wiersza', () => {
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 })] }).observe('08:00', null)
+    const click = (time: string, act: Parameters<typeof timerAction>[2]) => {
+      const t = s.at(time)
+      const r = timerAction(s.contextAt(t), s.stateAt(t), act, t)
+      expect(r.ok).toBe(true)
+      s.write(r.ok ? r.events : [], t)
+    }
+    click('10:00', { a: 'start', block: 'w', confirm: true })
+    click('10:40', { a: 'park', block: 'w' })
+    expect(ritualRows(s.state('22:00'), null).some((r) => r.kind === 'parkedBegun')).toBe(true)
+    expect(ritualRows(s.state('22:00', { plan: [] }), null).some((r) => r.kind === 'parkedBegun')).toBe(false)
+  })
+
   it('przegląd xhigh r4: blok zaczęty spoza planu („Pracuję”), potem „Przerwa”, potem „Zaparkuj” – wiersz „reszta niezrobiona” jest', () => {
     const s = new Scenario({ date: SAT, dayType: 'weekend', plan: [] }).observe('08:00', null)
     const click = (time: string, act: Parameters<typeof timerAction>[2]) => {

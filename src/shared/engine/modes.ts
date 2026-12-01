@@ -8,9 +8,9 @@
  */
 import { compareEvents, isKnown, type AnyEvent } from '../model/events'
 import type { DayState } from './day'
-import { isRunningRequest, OPEN } from './facts'
+import { OPEN } from './facts'
 import { atOf, idxOf, type Grid } from './grid'
-import type { TimerNow } from './timer'
+import { heldByRequests, type TimerNow } from './timer'
 
 export interface Modes {
   session: boolean
@@ -102,14 +102,13 @@ export const nightAt = (state: Pick<DayState, 'grid' | 'bedtime' | 'wake'>, now:
 export const pausableFront = (fg: Pick<TimerNow, 'fg'>['fg'], night: boolean): boolean => !!fg && !fg.info.fixed && fg.info.rules.kind !== 'session' && !night
 
 /**
- * D714 (review xhigh r3, r4): the paused blocks „Wznów” of the menu of a tile in „Dziś” stands for (`blockNowOf`) – where the bar has a „Wznów” for them
- * (its lines „Wznów · Zaparkuj”, `engineView`): nothing in front, no „Odcinam się” open (the bar shows only „Wracam”), not in the night's quiet; a request
- * running hides only the block it interrupted (it comes back after „Koniec”, the bar's quiet line). A request carried over from before 04:00 runs on the
- * day before – it interrupted no block of this day, and the bar keeps these lines beside it too (it hides only its own „Wznów: <nazwa>” button then).
+ * D714 (reviews r3, r4, control high): the paused blocks „Wznów” of the menu of a tile in „Dziś” stands for (`blockNowOf`) – where the bar has a „Wznów”
+ * for them (its lines „Wznów · Zaparkuj”, `engineView`): nothing in front, no „Odcinam się” open (the bar shows only „Wracam”), not in the night's quiet,
+ * and not a block a running request interrupted (`heldByRequests` – every one of them comes back after its request's „Koniec”). A request carried over
+ * from before 04:00 runs on the day before – it interrupted no block of this day (the bar hides only its own „Wznów: <nazwa>” button then).
  */
-export function resumablePaused(state: Pick<DayState, 'facts'>, t: Pick<TimerNow, 'fg' | 'paused'>, night: boolean): string[] {
+export function resumablePaused(state: DayState, t: Pick<TimerNow, 'fg' | 'paused'>, night: boolean): string[] {
   if (t.fg || night || state.facts.disconnect.some((d) => d.to === OPEN)) return []
-  const open = state.facts.requests.filter(isRunningRequest).sort((a, b) => a.from - b.from)
-  const interrupted = [...open].reverse().find((r) => r.interrupts)?.interrupts ?? null
-  return t.paused.filter((p) => p.info.id !== interrupted).map((p) => p.info.id)
+  const held = new Set(heldByRequests(state))
+  return t.paused.filter((p) => !held.has(p.info.id)).map((p) => p.info.id)
 }

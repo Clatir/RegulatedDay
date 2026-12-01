@@ -62,11 +62,11 @@ function mount(date: string) {
 }
 /** A turn of the event loop that the faked `setTimeout` does not hold (the hub's files and React go on meanwhile). */
 const turn = () => new Promise<void>((r) => (globalThis as unknown as { setImmediate: (f: () => void) => void }).setImmediate(r))
-/** Waits for `ok` by turns of the loop (at most `ms` of the wall clock): true – it came. */
+/** Waits for `ok` by turns of the loop (at most `ms` of the real clock – `performance.now`, never faked here, unlike `Date`): true – it came. */
 const until = async (ok: () => boolean, ms = 3000): Promise<boolean> => {
-  const t0 = Date.now()
+  const t0 = performance.now()
   while (!ok()) {
-    if (Date.now() - t0 > ms) return false
+    if (performance.now() - t0 > ms) return false
     await turn()
   }
   return true

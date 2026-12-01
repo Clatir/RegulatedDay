@@ -1163,11 +1163,11 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   biegu, póki od tej chwili nic innego się nie zaczęło). Bloku stałego i sesji w biegu się nie parkuje („blok stały się nie parkuje –
   „Skończyłem” go kończy”). Zaczęty i zaparkowany blok to koniec (niezrobiony, bez wznowienia); rytuał wieczorny ma dla niego wiersz
   „<nazwa> zaparkowany w trakcie (HH:MM–HH:MM) – reszta niezrobiona · Zostaw” (D714), także blok zaczęty spoza planu („Pracuję”, „Przerwa”);
-  blok potem odwołany na dzień albo przeniesiony na inny dzień – bez wiersza.
+  blok planu potem zdjęty z planu (usunięty, odwołany na dzień albo przeniesiony na inny dzień) – bez wiersza.
 - „Pauza” / „Wznów” (D714) – w panelu bloku „Dziś” (obok „Skończyłem” i „Zaparkuj”) i w menu kafelka (jeden zaznaczony): „Pauza” dla bloku biegnącego
   z przodu, który nie jest stały ani sesją, poza ciszą nocną – te same warunki i ta sama akcja co „Pauza” paska (z nazwą bloku: gdy z przodu biegnie
   już inny, odmowa); „Wznów” dla zapauzowanego (panel – przycisk „Wznów” w miejscu „Start”), w menu tylko tam, gdzie pasek ma „Wznów · Zaparkuj”: nic
-  z przodu, bez „Odcinam się”, poza ciszą nocną; biegnąca prośba zabiera je tylko blokowi, który przerwała (wróci po „Koniec”). Odmowa „Skończyłem”, „Zaparkuj” i „Pauza” z panelu albo menu – dymek w oknie
+  z przodu, bez „Odcinam się”, poza ciszą nocną; biegnąca prośba zabiera je blokowi, który przerwała (wróci po „Koniec”; przy kilku prośbach – każdemu przerwanemu, także w pasku). Odmowa „Skończyłem”, „Zaparkuj” i „Pauza” z panelu albo menu – dymek w oknie
   z tymi samymi słowami co pasek (pasek bywa schowany); po zapisie okno czyta dane od razu (1.43.0).
 - „Zakończ o…” (D700, D706, 1.42.0) – w panelu biegnącego bloku (z przodu i w tle) i w menu jego kafelka w „Dziś” (jeden zaznaczony), nigdy na
   pasku pulpitu: pole godziny od startu bloku do teraz (najpierw planowany koniec, najwyżej teraz; inna godzina – „Wpisz godzinę od 9:00 do
@@ -1266,7 +1266,8 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
 - Koniec bloku sesji pokazuje bloki zakotwiczone do sesji jako „Zacznij · Zaparkuj” (Model dnia, D194), także obok „Zacznij jeszcze raz”; po „Odcinam się” dopiero po „Wracam”, a po „Koniec pracy”, które parkuje (nie jest tylko przerwą, D216), tylko bloki z opcją „po końcu pracy jak projekt”, bo pozostałe parkuje (Model dnia). Tryb sesji kończy się według reguły wyżej.
 - Blok trwający przez 04:00 należy do dnia, w którym się zaczął.
 - Pasek pulpitu i jego kliknięcia (bez wskazanego dnia) dotyczą poprzedniego dnia tylko wtedy, gdy biegnie w nim blok z przodu, a dziś nic się
-  jeszcze nie zaczęło (po końcu dzisiejszego bloku pasek nie wraca na wczoraj); blok w tle z poprzedniego dnia nie trzyma paska – pasek pokazuje
+  jeszcze nie zaczęło (po końcu dzisiejszego bloku pasek nie wraca na wczoraj; dzisiejszy log chwilowo nieczytelny – ostatnia znana odpowiedź,
+  a bez niej pasek zostaje na dziś); blok w tle z poprzedniego dnia nie trzyma paska – pasek pokazuje
   dziś (D715). Tak samo blokada usypiania i „blok biegnie” (np. dla instalacji aktualizacji) liczą wczorajszy blok tylko, gdy trzyma pasek. Taki
   blok nie kończy się sam: pyta o niego plan poranny.
 - Zamknięcie aplikacji kończy księgowanie biegnącego bloku. Pytanie o niego pojawia się przy następnym starcie, poza trybami ciszy, bez kropki na ikonie i z domyślną odpowiedzią „skończył się przy wyłączeniu” (D252), a bez odpowiedzi trafia do rytuału; gdy przerwany blok to sesja, a jej planowany czas trwa, pytanie jest cichą linią w pasku z kropką, a tryb sesji trwa do odpowiedzi albo do planowanego końca.
@@ -1666,7 +1667,8 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   „Przedłuż”, wypite, „Mniej pytań” albo „Jest lepiej”, „Przestaw plan”, lista „zrobione automatycznie”). Trwająca
   prośba stoi w miejscu bloku: „Pilne · Mama · 0:12 z 30 min · Koniec” albo „Prośba: Ola · 0:04 · Koniec” (D564 P20),
   także prośba sprzed 04:00 w pasku nowego dnia (jej „Koniec” trafia do jej dnia); przerwany blok jest pod nią cichą
-  linią („Nauka – pauza, wróci po „Koniec””), bez kropki i bez „Koniec pracy?” do jej końca (D312, T503); w „Odcinam
+  linią („Nauka – pauza, wróci po „Koniec””), bez kropki i bez „Koniec pracy?” do jej końca (D312, T503); żaden blok przerwany przez
+  biegnącą prośbę (także wcześniejszą) nie ma linii „Wznów · Zaparkuj”; w „Odcinam
   się” panel ikony ma tę linię z „Koniec” i „Prośba ▸” (D245). Pytanie „Dalej?” ma stałe miejsce na początku paska;
   pozostałe pytania i ciche ikony stoją na końcu, a gdy się nie mieszczą, zbierają się w „⋯” z licznikiem. Szerokość
   paska to mniejsza z wartości: 480 DIP razy skala interfejsu albo szerokość obszaru roboczego minus 16 DIP.

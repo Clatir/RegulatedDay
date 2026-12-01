@@ -246,10 +246,12 @@ export function ritualRows(state: DayState, activity: Activity | null, gone: rea
       if (anchor?.endedAt != null || (anchorSpan && anchorSpan.end <= state.now)) out.push({ id, kind: 'parkedAnchored', block: info.id, anchor: info.anchor, answered: touched(id), afterClose: false })
     }
     // D714 (D682 „reszta niezrobiona idzie do rytuału”, T3390): a block begun and parked – its end written by „Zaparkuj” (`rule: 'park'`), not done –
-    // a row of its own, as a parked block anchored (`parkedAnchored`): „Zostaw” answers it; the run stays as it was. A block the day's file took off
-    // after its start (cancelled for the day, moved away – `gone`; one removed while it ran ends by `removeBegun`, not „Zaparkuj”) has none – nothing
-    // of it is left to do (review xhigh r3, r4); one begun outside the plan („Pracuję”, „Przerwa”, a regeneration of the reserve) has it.
-    if (b?.startedAt != null && b.endedAt != null && b.endRule === 'park' && !b.finished && !gone.includes(info.id)) {
+    // a row of its own, as a parked block anchored (`parkedAnchored`): „Zostaw” answers it; the run stays as it was. A block of the plan taken off it
+    // after its start (removed – out of the file, cancelled for the day, moved away – `gone`; one removed while it ran ends by `removeBegun`, not
+    // „Zaparkuj”) has none – nothing of it is left to do (reviews r3, r4, high); one begun outside the plan („Pracuję”, „Przerwa”, a regeneration of the
+    // reserve – `startNew`) has it. Begun from the plan = its start wrote the plan's entry (`startPlanned` names it – `requests`; `startNew` – none).
+    const fromPlan = b?.planned?.requests !== undefined
+    if (b?.startedAt != null && b.endedAt != null && b.endRule === 'park' && !b.finished && (info.inPlan || !fromPlan) && !gone.includes(info.id)) {
       const id = ritualRowId(date, 'parkedBegun', info.id)
       out.push({ id, kind: 'parkedBegun', block: info.id, from: b.startedAt, to: b.endedAt, answered: touched(id), afterClose: after(b.endedAt) })
     }

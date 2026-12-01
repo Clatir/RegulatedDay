@@ -3321,7 +3321,7 @@ describe('„<akcja> · Cofnij” po kliknięciu paska (D564 P18, UX12)', () => 
     expect(await w.act('finished', 'a', 'main')).toBeNull()
   })
 
-  it('przegląd xhigh r4: zapis timera się udał, a potem coś padło (widok paska) – wynik dalej „zapisane”', async () => {
+  it('przegląd xhigh r4, kontrola high: zapis timera się udał, a potem coś padło (widok paska) – wynik dalej „zapisane”, pasek bez „Nie zapisano”', async () => {
     twoBlocks()
     const { w, folder, at } = await make()
     await w.refresh()
@@ -3336,7 +3336,8 @@ describe('„<akcja> · Cofnij” po kliknięciu paska (D564 P18, UX12)', () => 
     }
     expect(await w.act('park', 'a', 'main')).toEqual({ ok: true, why: null })
     expect((await folder.timer(DAY)).fg).toBeNull()
-    expect(w.current().note?.text).toBe('Nie zapisano: widok paska')
+    // Control high: the bar says no „Nie zapisano” of what was written.
+    expect(w.current().note?.text ?? '').not.toMatch(/^Nie zapisano/)
   })
 
   it('„Skończyłem” / „Zaparkuj” / „Pauza” z okna bez policzonego dnia – wynik z tymi samymi słowami co pasek (T3198, 1.43.0)', async () => {

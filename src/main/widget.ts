@@ -1060,10 +1060,13 @@ export class WidgetEngine {
       await this.actNow(action, arg, from, (r) => (said.r = r))
     } catch (e) {
       this.setPending(null)
-      const why = `Nie zapisano: ${e instanceof Error ? e.message : String(e)}`
-      this.say(why)
-      // Review xhigh r4: a click its timer already wrote stays written (what failed came after – the bar's view, its line) – the window reads it.
-      if (!said.r?.ok) said.r = { ok: false, why }
+      // Review xhigh r4, control high: a click its timer already wrote stays written (what failed came after – the bar's view, its line): the window
+      // hears „written” and the bar says no „Nie zapisano” – the log has it.
+      if (!said.r?.ok) {
+        const why = `Nie zapisano: ${e instanceof Error ? e.message : String(e)}`
+        this.say(why)
+        said.r = { ok: false, why }
+      }
       this.d.log('warn', `pasek: ${action}`, e)
       await this.refresh()
     }

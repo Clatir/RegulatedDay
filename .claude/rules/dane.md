@@ -103,7 +103,8 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
 - Prowadzący liczy dzień z plików folderu (`inputs()`, `dayFile(d)`), okno – z kolejką (`inputs(true)`, `recordView`):
   edycja jeszcze niezapisana nie może trafić do wspólnej migawki dnia. `updatedAt` pliku nigdy się nie cofa.
 - Wybór dnia paska i kliknięć bez dnia – `barActiveDay` (D715): wczoraj tylko z blokiem z przodu (`t.fg`) i gdy dziś nic się nie zaczęło
-  (`holdsBefore` – `hasBegun` dzisiejszego logu); blok w tle wczoraj nie trzyma paska (pyta o niego plan poranny – `morning.ts` `behindQuestions`).
+  (`holdsBefore` – `hasBegun` dzisiejszego logu, niepełny – z tego, co czytelne, D345; log nieczytelny – ostatnia znana odpowiedź `begunToday`,
+  bez niej „zaczęte”, pasek na dziś); blok w tle wczoraj nie trzyma paska (pyta o niego plan poranny – `morning.ts` `behindQuestions`).
   `anyBlockRunning` i `powerNeed` liczą wczoraj tylko przez `holdsBefore`.
 - Pasek (też wybór dnia – `barActiveDay`), pytania, odpowiedzi, kliknięcia timera, akcje dnia (`dayAction`), `ritual()`
   i sygnał energii liczą się na `barDay` (D345): `ownContext` + końce `shutdownActions` z `auto.ts` (bramka `gateOf` –
