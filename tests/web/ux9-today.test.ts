@@ -153,12 +153,12 @@ describe('ostrzeżenia dnia (D3, P10)', () => {
 
   it('ostrzeżenie energii (rezerwa) też – po tekstach dnia, z wielką literą', () => {
     const { model } = overloaded()
-    const withEnergy = { ...model, energy: { warnings: ['prognoza energii na poziomie rezerwy'] } } as unknown as DayModel
+    const withEnergy = { ...model, energy: { warnings: ['prognoza energii na poziomie rezerwy'], assumedPlan: true } } as unknown as DayModel
     expect(dayWarningTexts(withEnergy).at(-1)).toBe('Prognoza energii na poziomie rezerwy')
     const calm = new Scenario({ date: DATE, plan: [dslBlock({ id: 'a', cat: 'analiza', at: '08:00', min: 60 })] })
-    const quiet = { date: DATE, state: calm.state('07:00'), energy: { warnings: [] } } as unknown as DayModel
+    const quiet = { date: DATE, state: calm.state('07:00'), energy: { warnings: [], assumedPlan: true } } as unknown as DayModel
     expect(dayWarningTexts(quiet)).toEqual([])
-    expect(dayWarningTexts({ ...quiet, energy: { warnings: ['prognoza energii na poziomie rezerwy'] } } as unknown as DayModel)).toEqual(['Prognoza energii na poziomie rezerwy'])
+    expect(dayWarningTexts({ ...quiet, energy: { warnings: ['prognoza energii na poziomie rezerwy'], assumedPlan: true } } as unknown as DayModel)).toEqual(['Prognoza energii na poziomie rezerwy'])
   })
 
   it('lista w komponencie; pusta – nic', async () => {

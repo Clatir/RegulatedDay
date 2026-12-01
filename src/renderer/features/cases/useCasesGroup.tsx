@@ -9,7 +9,7 @@
  */
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import type { CaseItem } from '@shared/engine/cases'
-import { caseSummaryItem } from '@shared/engine/casesGroup'
+import { caseSummaryItems } from '@shared/engine/casesGroup'
 import { groupSummary } from '@shared/groupSummary'
 import type { CaseList } from '@shared/model/requests'
 import { settingsOn } from '@shared/model/settings'
@@ -141,7 +141,7 @@ export function useCasesGroup(o: CasesGroupOptions): CasesGroup {
   const energy = rd.general.modules.energy
   const summary = useMemo(() => {
     const rules = names.settings.categories
-    return groupSummary(selected.map((x) => caseSummaryItem(x.record, rules)), { energy })
+    return groupSummary(caseSummaryItems(selected.map((x) => x.record), rules), { energy })
   }, [selected, names, energy])
   const removeTarget = selected.length >= 2 ? removeCasesTarget(selected.length, () => removeGroup(o.view, selected.map((x) => x.record.id))) : null
 

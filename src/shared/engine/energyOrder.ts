@@ -1,7 +1,7 @@
 /**
  * „Ułóż pod energię” (D369, D374, D377, D378, FBL2c): a variant of today's plan that only changes the order of flexible blocks –
  * each within its own gap between fixed blocks – when the lowest energy of the day (the lowest of the four pools from now
- * to the bedtime's forecast, the energy's forecast) is below `ENERGY_ORDER_BELOW` and the new order clearly raises it:
+ * to the end of the axis – D690 –, the energy's forecast) is below `ENERGY_ORDER_BELOW` and the new order clearly raises it:
  * „Ułóż pod energię – najniższa energia dnia 35 → 52”, with the changes of order. Fixed blocks and those waiting for
  * „Zacznij” split the day into gaps; every flexible block of the plan with an hour of its own may move in its gap, a
  * protected one too (D377: the protection keeps it from being removed and shortened, not from another place in the order).
@@ -136,7 +136,7 @@ interface OrderSearch {
   identity: Placed[]
   idById: Map<string, Placed>
   gaps: Gap[]
-  /** The estimate of a gap; null – the gap has no room from its first slot to its end before the bedtime's forecast. */
+  /** The estimate of a gap; null – the gap has no room from its first slot to its end (within the day's axis). */
   scorer(gap: Gap): GapScorer | null
   /** Orders of some gaps together, counted again: null when they do not stand as laid out or break a rule (D378). */
   judge(t: readonly GapPick[]): Counted | null
@@ -156,7 +156,8 @@ function orderSearch(ctx: DayContext, state: DayState, energy: EnergyState): Ord
   if (low0 == null) return null
   const g = state.grid
   const now = state.now
-  const until = Math.min(g.length, Math.max(now, state.bedtime.forecast))
+  // D690: the lowest energy from now to the end of the axis (after the bedtime too), as the forecast's (`forecast.min`).
+  const until = g.length
   const forecastOf = shownForecaster(ctx, state)
   const identity = forecastOf(state.blocks)
   const idById = new Map(identity.map((p) => [p.block.id, p]))
@@ -182,7 +183,7 @@ function orderSearch(ctx: DayContext, state: DayState, energy: EnergyState): Ord
   const costs = (b: BlockInfo): Costs => blockCosts(b, settings.categories, b.rules).costs
   /**
    * The estimate of a gap laid out as `placed` (T609): from where its first slot may start (the end of the block before
-   * it, T613) to its end (the next fixed block, at most the bedtime's forecast) – the blocks' costs, kept within 0–100: D695, D696 – each
+   * it, T613) to its end (the next fixed block, at most the end of the axis) – the blocks' costs, kept within 0–100: D695, D696 – each
    * block's cost is the cost of the whole block, spread evenly over its place, so a part of it in the gap spends its share; time without a
    * block, a switch and a request's contact cost nothing. The lowest state on the way and the state at the end. Only a ranking: the best
    * orders are judged by counting the day again.

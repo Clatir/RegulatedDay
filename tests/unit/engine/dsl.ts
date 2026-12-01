@@ -96,7 +96,8 @@ export class Scenario {
       templateWakeMin: params.wakeMin,
       blocks: opts.plan,
       changes: [],
-      holidays: []
+      holidays: [],
+      ...(opts.v != null && opts.v > 0 && opts.v < WHOLE_COST_FROM ? { hourly: true as const } : {})
     }
   }
 

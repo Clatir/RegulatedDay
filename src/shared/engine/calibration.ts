@@ -16,7 +16,7 @@ import { addDays } from '../time/zone'
 import { settingsAtMinute, type DayContext, type DayState } from './day'
 import { costChangesOf, startCostOf } from './costChange'
 import { anchorEffect } from './energy'
-import { endShiftOf, OPEN, ranMinutes } from './facts'
+import { OPEN, ranMinutes } from './facts'
 import { blockEvidence } from './game'
 import { idxOf } from './grid'
 import { liveEnergyEvent } from './clickUndo'
@@ -101,8 +101,8 @@ export function timeSamples(ctx: DayContext, state: DayState): TimeSample[] {
 }
 
 /**
- * A day's evidence of costs, by the costs a block ran with (`costKey`): the minutes in the foreground, the blocks they make (each minute
- * a share of its block – 1 / its planned length with „Przedłuż”: a whole block run is 1, D695), and what the anchors put on them (units).
+ * A day's evidence of costs, by the costs a block ran with (`costKey`): the minutes in the foreground, the blocks they make (each block 1 – it costs
+ * its whole whatever its length, D695 –, split between its keys by its minutes), and what the anchors put on them (units).
  */
 export interface CostEvidence {
   minutes: Record<string, number>
@@ -154,7 +154,7 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
   // without the routine's cost (T1372) up to the routine's first change its cost before it (T1432), with no change its cost now.
   const changes = costChangesOf(ctx, state.facts)
   const infos = new Map(state.blocks.map((b) => [b.id, b]))
-  const runs: Array<{ from: number; to: number; share: number; keys: Array<{ from: number; key: string | null }> }> = []
+  const runs: Array<{ id: string; from: number; to: number; keys: Array<{ from: number; key: string | null }> }> = []
   for (const f of state.facts.blocks.values()) {
     if (!f.planned || (f.startV ?? WHOLE_COST_FROM) < WHOLE_COST_FROM) continue
     const planned = f.planned
@@ -170,26 +170,33 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
     // A run „odbył się” (`Run.byPlan` 'plan' – the ritual, D547, D655): the plan's minutes, no evidence; a run since („Zacznij jeszcze raz”) is. A meal
     // or a regeneration after an absence (`'auto'`, real times) stays evidence (the spec) – unlike `timeSamples`, which skips them: a sample of time
     // needs a time you gave.
-    // A minute is this share of its block (D695: the cost is the whole block's) – its planned length with „Przedłuż” and the shortenings.
-    const share = 1 / Math.max(1, planned.durationMin + endShiftOf(f))
-    for (const r of f.runs) if (!r.bg && r.byPlan !== 'plan') runs.push({ from: r.from, to: r.to === OPEN ? now : r.to, share, keys })
+    for (const r of f.runs) if (!r.bg && r.byPlan !== 'plan') runs.push({ id: f.id, from: r.from, to: r.to === OPEN ? now : r.to, keys })
   }
-  const shareAt = new Float64Array(Math.max(0, now))
+  const blockAt: Array<string | null> = new Array(Math.max(0, now)).fill(null)
   for (const r of runs.sort((a, b) => a.from - b.from)) {
     r.keys.forEach((s, i) => {
       const until = Math.min(r.to, now, r.keys[i + 1]?.from ?? Number.POSITIVE_INFINITY)
       for (let k = Math.max(r.from, from, s.from); k < until; k++) {
         fg[k] = s.key
-        shareAt[k] = r.share
+        blockAt[k] = r.id
       }
     })
   }
   const minutes: Record<string, number> = {}
-  const blocks: Record<string, number> = {}
+  // D695, D696: a block costs its whole whatever its length – each block of the time counts 1 (as the energy spends it), split between its keys
+  // (its cost changed while it ran) by its minutes under each.
+  const byBlock = new Map<string, Map<string, number>>()
   for (let k = from; k < now; k++) {
     if (!fg[k]) continue
     minutes[fg[k]!] = (minutes[fg[k]!] ?? 0) + 1
-    blocks[fg[k]!] = (blocks[fg[k]!] ?? 0) + shareAt[k]!
+    const mine = byBlock.get(blockAt[k]!) ?? new Map<string, number>()
+    mine.set(fg[k]!, (mine.get(fg[k]!) ?? 0) + 1)
+    byBlock.set(blockAt[k]!, mine)
+  }
+  const blocks: Record<string, number> = {}
+  for (const mine of byBlock.values()) {
+    const total = [...mine.values()].reduce((a, b) => a + b, 0)
+    for (const [key, n] of mine) blocks[key] = (blocks[key] ?? 0) + n / total
   }
   const residual: Record<string, Costs> = {}
   let since = from

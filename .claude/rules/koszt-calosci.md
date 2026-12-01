@@ -44,8 +44,14 @@ paths:
   z `v` w 1…25): minuta pierwszego zdarzenia `v` ≥ 26 (po `t`, nie `at`), najpóźniej „teraz”; dzień bez starszych zdarzeń (przyszły, tej wersji,
   `v` 0 – przyjęty check-in) – cały nowy. Minuty < `wholeFrom`: „gra”, przełączenia i kontakt (`charges` – z logu do `firstNew`, prognozy do
   `wholeFrom`), `SUM_CAP`. Blok zaczęty startem `v` < 26 – `Kind.hourly`: koszt na godzinę do końca (też D476 – 0 za blokiem swojej grupy).
-- Kalibracja (`costEvidence`): blok `hourly` nie jest dowodem; `CostEvidence.blocks` – udział bloku na minutę (1 / długość z planu i „Przedłuż”);
-  `costProposals`: `want = from − residual / blocks`.
+- Kalibracja (`costEvidence`): blok `hourly` nie jest dowodem; `CostEvidence.blocks` – każdy blok okresu to 1 (koszt całości niezależnie od długości),
+  przy zmianie kosztu podzielony między klucze po minutach; `costProposals`: `want = from − residual / blocks`.
+- Dzień aktualizacji (przegląd r1): migawka zapisana przez starszą wersję (`DaySnapshot.hourly` – `daySnapshotOf` z `v` zdarzenia, DSL z `v`) – blok
+  kosztu całości bierze `wholeOfHourly(ustawienia)` (`settings.ts`: wbudowana kategoria lub sposób z liczbą 1.39 = koszt całości nowej tabeli, Twoje liczby
+  bez zmian; `wholeBy` w `countEnergy`), blok `hourly` – migawkę. Blok `hourly` z „Koszt bloku” zapisanym regułami ≥ 26 (`CostChange.whole`, `Kind.wholeAt`):
+  od tej minuty koszt całości – reszta po zużytym na godzinę (`pre`) na minuty planu, mniej niż zużyte – różnica od razu (`CHANGED` w `oneWhole`).
+- Krawędzie: stały zaczęty po swoim oknie – `leftOf` = planowana długość od startu; zaczęty, niezakończony i bez miejsca w prognozie (zapauzowany) – reszta
+  na końcu ostatniego przebiegu (dzień miniony) albo „teraz” (dziś).
 
 ## Gdzie jeszcze
 - „Ułóż” (`energyOrder.ts` `simulate`): koszt bloku × (minuty w przerwie / długość miejsca), bez przełączeń i czasu wolnego – zawsze nowe reguły

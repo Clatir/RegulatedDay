@@ -189,6 +189,11 @@ export interface DaySnapshot {
   blocks: PlanBlock[]
   /** The rd.json changes laid on (their ids): a later-arriving older change re-issues the snapshot. */
   changes: string[]
+  /**
+   * Written by a version before the cost of the whole block (`v` < `WHOLE_COST_FROM`): its costs are an hour – a block of the whole cost reads the
+   * starting ones as wholes of now (`wholeOfHourly`, D697 p. 3). Never written – set where the snapshot is read (`daySnapshotOf`).
+   */
+  hourly?: true
   /** Holidays of the day by market, as the calendar of this build knew them. */
   holidays: Array<{ market: string; closed: boolean; earlyCloseAt: number | null; names: string[] }>
   /**
@@ -550,7 +555,10 @@ export function daySnapshotOf(events: readonly AnyEvent[], bodiesAt?: (at: numbe
   const raw = found.s.settings
   const bodies = bodiesAt && settingsLackBody(raw) ? bodiesAt(found.e.t) : undefined
   // D697 p. 3: what it lacks – the starting settings of then (costs an hour, `HOURLY_SETTINGS`); a snapshot of this version lacks nothing.
-  return { ...found.s, settings: settingsFrom(raw, HOURLY_SETTINGS, { bodies, whole: true }), blocks: withBodies(found.s.blocks) }
+  // The version of the event that wrote it says whether its costs are an hour – never a field carried over from a snapshot written again.
+  const { hourly: _carried, ...snapshot } = found.s
+  const hourly = found.e.v > 0 && found.e.v < WHOLE_COST_FROM
+  return { ...snapshot, settings: settingsFrom(raw, HOURLY_SETTINGS, { bodies, whole: true }), blocks: withBodies(found.s.blocks), ...(hourly ? { hourly: true as const } : {}) }
 }
 
 /**

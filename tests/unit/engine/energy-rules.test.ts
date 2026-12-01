@@ -255,11 +255,12 @@ describe('przełączenia', () => {
     const started = sc(plan).checkin('08:00', MID).ran('j', '08:30', '09:00').start('a', '09:00')
     expect(charges(started, '09:00', 'switch')).toEqual(['09:00'])
     expect(now(started, '09:00').head).toBe(now(waiting, '09:00').head - 2)
-    // Prognoza od teraz liczy koszt całości (D695, D696 – także w dniu zapisanym przez 1.39): bez przełączenia, 3 za 30 min – 0,1 na minutę.
+    // Prognoza od teraz liczy koszt całości (D695, D696 – także w dniu zapisanym przez 1.39): bez przełączenia; analiza z migawki 1.39 (3 na godzinę)
+    // liczy się kosztem całości z nowej tabeli (D697 p. 3) – 9 za 30 min, 0,3 na minutę.
     const e = waiting.energy('09:00')
     const k = waiting.state('09:00').now
     expect(e.series.head[k]).toBe(60.5)
-    expect(e.series.head[k + 1]).toBe(60.4)
+    expect(e.series.head[k + 1]).toBe(60.2)
   })
 })
 

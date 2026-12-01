@@ -22,7 +22,8 @@ paths:
 
 ## Silnik
 - Energia dziś od teraz (D688): `cheapestSwap`, `energyOrderVariant`, `regenHere` i `gapEstimates` biorą energię dnia z faktów i liczą z `energyNow` (jak pasy –
-  minione niezaczęte bloki jak odbyte wg planu); przeliczenie z planem po zmianie – `assumePlan` dziś. Klucze okna (`energyOrderKey`, `cheapestSwapKeyOf`) – też z `energyNow`.
+  minione niezaczęte bloki jak odbyte wg planu); przeliczenie z planem po zmianie – `assumePlan` dziś. Najniższa energia (`forecast.min`, liczby „X → Y”) –
+  od teraz do końca osi, jak ostrzeżenie (D690). Klucze okna (`energyOrderKey`, `cheapestSwapKeyOf`) – też z `energyNow`.
 - „Najtańsza zamiana” (N22, T2621–T2623) – `energyOrder.ts` `cheapestSwap(ctx, state, energy)` → `{ a, b, before, after, changes }` albo null: tylko przy
   ostrzeżeniu rezerwy (`reserveWarned` – `forecast.reserveAt`, nie `ENERGY_ORDER_BELOW`), dzień miniony (`now ≥ grid.length`) – null; każda zamiana dwóch
   miejsc jednej przerwy (`startsFor` jak J5 – od pierwszego z dwóch do końca przerwy bloki stają jeden za drugim, T2631), szacunek → najwyżej `SWAP_COUNTS` = 3

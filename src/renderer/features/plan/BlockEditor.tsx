@@ -48,6 +48,7 @@ import { AttachmentsSection } from '../attachments/AttachmentsSection'
 import { blockHistoryRel } from '../history/historyTarget'
 import { NoteEditor } from '../note/NoteEditor'
 import { anchorCandidates, blockName, groupedCategoryOptions, type Names } from './blockView'
+import { NEW_CATEGORY_COSTS } from '../settings/categoryFields'
 import { EditCategoryDialog, EditRoutineDialog, EditVariantDialog, useSettingsNow } from './EditThingDialogs'
 import { NewCategoryDialog, NewRoutineDialog, NewVariantDialog } from './NewThingDialogs'
 
@@ -404,7 +405,7 @@ export function BlockEditor({
       {making === 'variant' && (
         <NewVariantDialog
           categoryId={block.categoryId}
-          costs={rules?.costs ?? { head: 3, emotions: 3, senses: 3, body: 0 }}
+          costs={rules?.costs ?? NEW_CATEGORY_COSTS}
           has={(variantId) => (names.settings.categories[block.categoryId]?.variants ?? []).some((v) => v.id === variantId)}
           onClose={() => setMaking(null)}
           onCreated={(variantId) => {

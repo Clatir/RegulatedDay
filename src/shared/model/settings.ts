@@ -4,7 +4,7 @@
  * day, spec „Model dnia”). The settings of a date are the defaults with every change from that date or earlier laid over
  * them in order. A value outside its range is dropped back to the value before it – the schema refuses only that field.
  */
-import { DEFAULT_CATEGORIES, HOURLY_CATEGORIES, isStartingVariant, rulesOf, type CategoryRules } from './categories'
+import { DEFAULT_CATEGORIES, HOURLY_CATEGORIES, HOURLY_COSTS, isStartingVariant, rulesOf, type CategoryRules, type Costs } from './categories'
 import { isIsoDate } from '../time/zone'
 
 export type DayTypeId = 'zwykly' | 'weekend' | 'zjazd-stacjonarny' | 'zjazd-zdalny' | 'regeneracyjny' | 'wolne'
@@ -204,6 +204,42 @@ export const DEFAULT_SETTINGS: RulesSettings = {
  * what it lacks (a cost without the body – T1532 – read on your dated settings laid over these), so a day gone by counts as it did.
  */
 export const HOURLY_SETTINGS: RulesSettings = { ...DEFAULT_SETTINGS, categories: Object.fromEntries(HOURLY_CATEGORIES.map((c) => [c.id, rulesOf(c)])) }
+
+const sameAs = (a: Costs, b: Costs) => a.head === b.head && a.emotions === b.emotions && a.senses === b.senses && a.body === b.body
+const wholeMemo = new WeakMap<RulesSettings, RulesSettings>()
+
+/**
+ * The settings of a snapshot an older version wrote (its costs an hour, before D695) as a block of the whole cost reads them: a starting subcategory
+ * or way whose cost is still that of 1.39 (`HOURLY_COSTS` – nothing of yours stands for it) takes the starting cost of the whole block (D697 p. 3);
+ * your own numbers stay (D695: what you wrote is the whole). The same object for the same settings (`wholeMemo`).
+ */
+export function wholeOfHourly(s: RulesSettings): RulesSettings {
+  const known = wholeMemo.get(s)
+  if (known) return known
+  let changed = false
+  const categories: Record<string, CategoryRules> = {}
+  for (const [id, rules] of Object.entries(s.categories)) {
+    const h = HOURLY_COSTS.get(id)
+    const now = DEFAULT_SETTINGS.categories[id]
+    if (!h || !now) {
+      categories[id] = rules
+      continue
+    }
+    const costs = sameAs(rules.costs, h.costs) ? now.costs : rules.costs
+    const variants = rules.variants.map((v) => {
+      const was = h.variants.get(v.id)
+      const want = now.variants.find((x) => x.id === v.id)?.costs
+      return v.costs && was && want && sameAs(v.costs, was) ? { ...v, costs: want } : v
+    })
+    if (costs !== rules.costs || variants.some((v, i) => v !== rules.variants[i])) {
+      changed = true
+      categories[id] = { ...rules, costs, variants }
+    } else categories[id] = rules
+  }
+  const out = changed ? { ...s, categories } : s
+  wholeMemo.set(s, out)
+  return out
+}
 
 /** The ranges of the schema (spec „Macierz ustawień”); the fields of editing use the same limits. */
 export const RANGES = {

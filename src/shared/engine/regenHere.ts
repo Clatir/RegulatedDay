@@ -51,7 +51,7 @@ export interface RegenHere {
   durationMin: number
   /** The way of regeneration (null – the category has none: its own costs). */
   variantId: string | null
-  /** The lowest state of the pool from now to the bedtime's forecast, before and with it (whole points, as shown). */
+  /** The lowest state of the pool from now to the end of the axis (D690), before and with it (whole points, as shown). */
   before: number
   after: number
   /** The blocks it pushes apart (D367) – their new starts, as the window writes them with the block. */
