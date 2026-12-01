@@ -44,19 +44,19 @@ paths:
   z `v` w 1…25): minuta pierwszego zdarzenia `v` ≥ 26 (po `t`, nie `at`), najpóźniej „teraz”; dzień bez starszych zdarzeń (przyszły, tej wersji,
   `v` 0 – przyjęty check-in) – cały nowy. Minuty < `wholeFrom`: „gra”, przełączenia i kontakt (`charges` – z logu do `firstNew`, prognozy do
   `wholeFrom`), `SUM_CAP`. Blok zaczęty startem `v` < 26 – `Kind.hourly`: koszt na godzinę do końca (też D476 – 0 za blokiem swojej grupy).
-- Kalibracja (`costEvidence`): blok zaczęty regułami < 26 nie jest dowodem; `CostEvidence.blocks` – minuta to udział 1 / cała długość bloku (plan +
-  „Przedłuż”, albo wszystkie jego minuty, gdy dłużej – także w tle, przed check-inem, po końcu dnia), blok najwyżej 1; `want = from − residual / blocks`.
+- Kalibracja (`costEvidence`): blok zaczęty regułami < 26 nie jest dowodem; `CostEvidence.blocks` – minuta to udział 1 / długość bloku jak w energii
+  (`fixedEndOf` − start dla stałego, plan dla innego, + „Przedłuż”; zakończony – wszystkie jego minuty; dłużej – wszystkie, także w tle, przed check-inem,
+  po końcu dnia), blok najwyżej 1; `want = from − residual / blocks`.
 - Dzień aktualizacji (przegląd r1): migawka zapisana przez starszą wersję (`DaySnapshot.hourly` – `daySnapshotOf` z `v` zdarzenia, DSL z `v`) – blok
   kosztu całości bierze `wholeOfHourly(ustawienia)` (`settings.ts`: wbudowana kategoria lub sposób z liczbą 1.39 = koszt całości nowej tabeli, Twoje liczby
-  bez zmian; `wholeBy` w `countEnergy`). Blok zaczęty regułami < 26 (T3317): `Kind.hourly` tylko w dniu bez zdarzeń reguł ≥ 26; w dniu aktualizacji
-  `Kind.equiv` (minuty planu przy starcie) – `costAt` = `wholeOfRate(koszt z migawki, minuty)` (× 3 × godziny, zaokrąglone, −100…100), chyba że własny koszt
-  w mocy to „Koszt bloku” reguł ≥ 26 (`CostChange.whole`, `wholeOwnAt`) – rozkład jak każdy blok kosztu całości; `begunCosts` – ta sama całość (kafelek,
-  okno, „Koszt ▸”, „Jak podkategoria”), `pickFront`/`frontOver` – z `costAt`.
+  bez zmian; `wholeBy` w `countEnergy`). T3328: `Kind.hourly` (każdy zaczęty blok, także potwierdzony regułami ≥ 26 po końcu dnia) i `legacy` tylko w dniu
+  bez prawdziwego zdarzenia reguł ≥ 26 zapisanego przed końcem dnia (`events.ts` `writtenWhole(e, dayEnd)` – pomija `~sim`, `~group`, `~undo` i `t` ≥ 04:00
+  następnego dnia: rytuał, „Potwierdź minione”, `observe.*` po fakcie – D695); w dniu z takim zdarzeniem – koszt całości jak każdy blok: liczba z kafelka (własny,
+  rutyna, wariant, podkategoria przez `wholeBy`), bez przeliczania; `costAt` jedno dla rozkładu, końca, `pickFront`/`frontOver`; `begunCosts` – ta sama reguła.
   Jedna reguła ustawień bloku kosztu całości: `day.ts` `wholeSettingsAt(migawka, fakty, k)` – migawka dnia albo `day.snapshot` w mocy w minucie k zapisane
   regułami < 26 (`hourly` w `settingsAtMinute`, `facts.snapshots[].hourly`) → `wholeOfHourly`; czytają ją `wholeBy` (energia), kafelki niezaczęte (`dayItems`,
-  `week.ts`), `begunCosts` (zaczęty regułami ≥ 26; zaczęty wcześniej – ustawienia jak są, w dniu aktualizacji przez `wholeOfRate`), szacunek „Ułóż” i
-  długość bufora dekompresji.
-- Krawędzie: stały zaczęty po swoim oknie – koniec = start + planowana długość (`forecast.ts` `fixedEndOf`: `runEnd`, `timer.ts` `plannedEndOf`, `leftOf`); zaczęty, niezakończony i bez miejsca w prognozie (zapauzowany) – reszta
+  `week.ts`), `begunCosts` (blok `hourly` – ustawienia jak są), szacunek „Ułóż” i długość bufora dekompresji.
+- Krawędzie: stały zaczęty po swoim oknie – koniec = start + planowana długość (`forecast.ts` `fixedEndOf`: `runEnd`, `timer.ts` i `day.ts` `plannedEndOf`, `leftOf`); zaczęty, niezakończony i bez miejsca w prognozie (zapauzowany) – reszta
   na końcu ostatniego przebiegu (dzień miniony) albo „teraz” (dziś).
 
 ## Gdzie jeszcze

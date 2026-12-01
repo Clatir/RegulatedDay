@@ -16,6 +16,8 @@ import { addDays } from '../time/zone'
 import { settingsAtMinute, type DayContext, type DayState } from './day'
 import { costChangesOf, startCostOf } from './costChange'
 import { anchorEffect } from './energy'
+import { plannedSpan } from './blocks'
+import { fixedEndOf } from './forecast'
 import { endShiftOf, OPEN, ranMinutes } from './facts'
 import { blockEvidence } from './game'
 import { idxOf } from './grid'
@@ -172,11 +174,16 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
     // or a regeneration after an absence (`'auto'`, real times) stays evidence (the spec) – unlike `timeSamples`, which skips them: a sample of time
     // needs a time you gave.
     for (const r of f.runs) if (!r.bg && r.byPlan !== 'plan') runs.push({ id: f.id, from: r.from, to: r.to === OPEN ? now : r.to, keys })
-    // The whole block a minute is a share of (D695): its planned length with „Przedłuż” and the shortenings – or all it ran, when longer (every run:
-    // behind, „odbył się”, before the check-in, past the day's end), so its shares never make more than the one block.
+    // The whole block a minute is a share of (D695): its length as the energy spreads it (`leftOf` – a fixed one to its window's end, begun after it
+    // its planned length – `fixedEndOf`; another its planned length; with „Przedłuż” and the shortenings) – or all it ran, when longer (every run:
+    // behind, „odbył się”, before the check-in, past the day's end); ended before it – all it ran (the energy spends the whole by its end), so its
+    // shares never make more than the one block.
     let ran = 0
     for (const r of f.runs) ran += Math.max(0, (r.to === OPEN ? now : r.to) - r.from)
-    whole.set(f.id, Math.max(1, planned.durationMin + endShiftOf(f), ran))
+    const info = infos.get(f.id)
+    const span = planned.fixed && info && f.startedAt != null ? plannedSpan(info, infos) : null
+    const length = (span ? fixedEndOf(span.end, f.startedAt!, planned.durationMin) - f.startedAt! : planned.durationMin) + endShiftOf(f)
+    whole.set(f.id, Math.max(1, ran, f.endedAt != null ? 0 : length))
   }
   const blockAt: Array<string | null> = new Array(Math.max(0, now)).fill(null)
   for (const r of runs.sort((a, b) => a.from - b.from)) {

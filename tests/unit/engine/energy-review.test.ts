@@ -119,16 +119,22 @@ describe('7 – najniższa energia od teraz do końca osi, jak ostrzeżenie (D69
 })
 
 describe('8 – kalibracja: blok to jedna całość (D695)', () => {
-  it('blok 60 min, który biegł 80 min (bez „Przedłuż”), to jeden blok dowodu, nie 1,33; przerwany po 30 min – pół; zaczęty przed check-inem – udział po nim', () => {
+  it('blok 60 min, który biegł 80 min (bez „Przedłuż”), to jeden blok dowodu, nie 1,33; zakończony po 30 min – jeden; stały późno w oknie – udział z reszty okna; zaczęty przed check-inem – udział po nim', () => {
     const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 } })
     s.checkin('08:00', MID).ran('a', '09:00', '10:20').signal('glasses', '10:30')
     const at = dayEnd(DATE)
     const e = costEvidence({ ...s.contextAt(at), now: at, asWritten: true }, s.stateAt(at, { asWritten: true }), true)!
     expect(e.minutes.analiza).toBe(80)
     expect(e.blocks.analiza).toBe(1)
+    // Ended after 30 min: the energy spends the whole by its end – one block (przegląd r3).
     const short = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 } })
     short.checkin('08:00', MID).ran('a', '09:00', '09:30').signal('glasses', '10:30')
-    expect(costEvidence({ ...short.contextAt(at), now: at, asWritten: true }, short.stateAt(at, { asWritten: true }), true)!.blocks.analiza).toBe(0.5)
+    expect(costEvidence({ ...short.contextAt(at), now: at, asWritten: true }, short.stateAt(at, { asWritten: true }), true)!.blocks.analiza).toBe(1)
+    // A fixed block begun late in its window (09:00–10:00 from 09:30) spreads over the rest of the window (`fixedEndOf`): 20 of its 30 min so far.
+    const late = new Scenario({ date: DATE, plan: [block({ id: 'f', cat: 'analiza', at: '09:00', min: 60, fixed: true })], settings: { transitionBufferMin: 0 } })
+    late.checkin('08:00', MID).start('f', '09:30').signal('glasses', '09:50')
+    const lateAt = late.at('09:50')
+    expect(costEvidence({ ...late.contextAt(lateAt), now: lateAt, asWritten: true }, late.stateAt(lateAt, { asWritten: true }), true)!.blocks.analiza).toBe(20 / 30)
     const early = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '08:30', min: 60 })], settings: { transitionBufferMin: 0 } })
     early.checkin('09:00', MID).ran('a', '08:30', '09:30').signal('glasses', '10:30')
     expect(costEvidence({ ...early.contextAt(at), now: at, asWritten: true }, early.stateAt(at, { asWritten: true }), true)!.blocks.analiza).toBe(0.5)
@@ -200,7 +206,7 @@ describe('przegląd r2', () => {
     expect(facts.descents).toEqual([])
     expect(drawn.atReserve.senses).toBe(true)
     const first = drawn.descents.find((d) => d.pool === 'senses' && d.message)!
-    expect(reserveDescents(facts, drawn)).toEqual([first])
+    expect(reserveDescents(state, ctx.events, facts, drawn)).toEqual([first])
     const view = engineView({ ctx, state, energy: facts, drawn, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, name: () => 'Inne', care: { waterOn: false, waterEveryMin: 45, breakAfterMin: 90, solitudeAfterMin: 30 }, modePrefs: { sessionMode: true, classMode: true }, pending: null })
     expect(view.tone).toBe('rezerwa')
     expect(view.lines.filter((l) => l.id.startsWith('reserve:')).map((l) => l.id)).toEqual([reserveMessageId(DATE, 'senses', first.at)])
@@ -234,5 +240,69 @@ describe('przegląd r2', () => {
     // analiza: 3 · 1 · 1 · 0 an hour in the snapshot of 1.39 – its whole now 9 · 3 · 3 · 0 (D697 p. 3).
     expect(buffer.durationMin).toBe(bufferMinutes(psychicCost(DEFAULT_SETTINGS.categories.analiza!.costs)))
     expect(buffer.durationMin).not.toBe(bufferMinutes(psychicCost(s.snapshot.settings.categories.analiza!.costs)))
+  })
+})
+
+describe('przegląd r3', () => {
+  it('E: dzień aktualizacji – z przodu naraz blok 1.39 (kafelek 2 głowy) i nowy stały (4): przodem droższy z liczb kafelków – stały; elastyczny 1.39 pauzuje', () => {
+    const A = { ...block({ id: 'a', cat: 'inne', at: '11:00', min: 90, origin: 'user' }), costs: c(2, 0, 0, 0) }
+    const F = { ...block({ id: 'f', cat: 'inne', at: '12:00', min: 30, fixed: true, origin: 'user' }), costs: c(4, 0, 0, 0) }
+    const s = new Scenario({ date: DATE, plan: [A, F], wake: '06:30', settings: { transitionBufferMin: 0 }, v: 25 }).checkin('10:00', MID).start('a', '11:00')
+    s.opts.v = 26
+    s.raw({ k: 'water.drink', at: s.at('11:30') }, '11:30')
+    const ctx = s.contextAt(s.at('11:40'))
+    const state = computeDay(ctx)
+    const e = computeEnergy(ctx, state, { moduleOn: true })
+    const head = (t: string) => e.series.head[idxOf(state.grid, s.at(t))]!
+    // 12:00–12:15: only „f” spends (4 over 30 min – 2), „a” (2 as its tile says, never × 3 × its hours) waits under it.
+    expect(head('12:00') - head('12:15')).toBeCloseTo(2, 1)
+  })
+
+  it('E: dwa zejścia tej samej puli z tym samym blokiem („teraz” i później) – jedna przyczyna', () => {
+    const samples = []
+    for (let m = 9 * 60; m <= 12 * 60; m += 10) samples.push({ at: m, head: 90, emotions: 90, senses: m < 10 * 60 ? 10 : m < 11 * 60 ? 40 : 10, body: 90 })
+    const track = { samples, reserve: 15, runs: [{ id: 'a', startMin: 9 * 60, endMin: 12 * 60, background: false, forecast: false }], drops: [{ pool: 'senses' as const, at: 9 * 60 + 30, id: 'a' }, { pool: 'senses' as const, at: 11 * 60, id: 'a' }] }
+    const causes = reserveCauses(track, [{ id: 'a', startMin: 9 * 60, endMin: 12 * 60 }])
+    expect(causes.get('a')!.drops.map((d) => d.pool)).toEqual(['senses'])
+  })
+})
+
+describe('D695 – dzień miniony po staremu: zdarzenie 1.40 dopisane po jego końcu nie przełącza go na koszt całości', () => {
+  /** A day 1.39 wrote all day: „a” (analiza, 3 · 1 · 1 · 0 an hour) ran 09:00–09:30; „b” planned 11:00–11:30, never begun that day. */
+  const day = () =>
+    new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 30 }), block({ id: 'b', cat: 'analiza', at: '11:00', min: 30 })], wake: '06:30', settings: { transitionBufferMin: 0 }, v: 25 })
+      .checkin('08:00', MID)
+      .ran('a', '09:00', '09:30')
+  /** The day as counted the day after it (its history). */
+  const series = (s: Scenario) => {
+    const ctx = s.contextAt(s.at('03:59') + 6 * 3_600_000)
+    const state = computeDay(ctx)
+    return { state, e: computeEnergy(ctx, state, { moduleOn: true }) }
+  }
+  /** The morning after: 1.40 writes to the day gone by (its ritual) – instant `t` past the day's end. */
+  const morning = (s: Scenario) => s.at('03:59') + 5 * 3_600_000
+
+  it('odpowiedź rytuału zapisana rano następnego dnia (reguły 26) – krzywa dnia bez zmian', () => {
+    const before = series(day()).e
+    const s = day()
+    s.opts.v = 26
+    s.write([{ k: 'question.answer', question: `ritual:${DATE}`, answer: 'done', at: morning(s) }], morning(s))
+    const after = series(s).e
+    expect(Array.from(after.series.head)).toEqual(Array.from(before.series.head))
+    expect(after.descents).toEqual(before.descents)
+    // „a” as that day counted it: an hour – 3 an hour is 4,5 points over its 30 min (never the whole 9 of the new table).
+    const { state } = series(s)
+    expect(after.series.head[idxOf(state.grid, s.at('09:00'))]! - after.series.head[idxOf(state.grid, s.at('09:30'))]!).toBe(4.5)
+  })
+
+  it('„odbył się” bloku potwierdzony rano następnego dnia (reguły 26) – blok i dzień po staremu (na godzinę), kafelek tak samo', () => {
+    const s = day()
+    s.opts.v = 26
+    s.write([{ k: 'block.start', block: 'b', at: s.at('11:00'), bg: false, planned: { categoryId: 'analiza', variantId: null, durationMin: 30, tag: null, fixed: false }, confirmUntil: null, how: 'plan' }, { k: 'block.end', block: 'b', at: s.at('11:30'), done: true, rule: null }], morning(s))
+    const { state, e } = series(s)
+    const head = (t: string) => e.series.head[idxOf(state.grid, s.at(t))]!
+    expect(head('09:00') - head('09:30')).toBe(4.5)
+    // „b” – 3 an hour for its 30 min: 4,5, as the day's rules count it (never the whole 9 of the new table).
+    expect(head('11:00') - head('11:30')).toBe(4.5)
   })
 })

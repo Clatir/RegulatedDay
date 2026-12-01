@@ -216,8 +216,8 @@ describe('D654: krzywa dnia sprzed 1.38.1 – start bloku w tle starszej wersji 
     expect(ran(21)).toBe(55)
     expect(ran(22)).toBe(40)
     expect(ran(25)).toBe(40)
-    // A start of the whole cost (D695): 10 for the block – 100 − 30 − 10.
-    expect(ran(RULES_VERSION)).toBe(60)
+    // A start of the whole cost (D695) makes the day one the new rules wrote in (T3328): every block its number as the whole – 100 − 10 − 10.
+    expect(ran(RULES_VERSION)).toBe(80)
   })
 
   /** The scenario with the starts of `ids` rewritten as written by rules `v` (and `group` – a start in a parallel group). */

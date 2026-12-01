@@ -13,6 +13,7 @@ import { liveEnergyEvent } from './engine/clickUndo'
 import type { Activity } from './engine/activity'
 import { plannedSpan, type BlockInfo } from './engine/blocks'
 import { answered, contactEnded, waterDue, workRunStart, type CareSettings } from './engine/care'
+import type { AnyEvent } from './model/events'
 import type { DayContext, DayState } from './engine/day'
 import { energyNow, type Descent, type EnergyState } from './engine/energy'
 import { reserveMessageId } from './engine/game'
@@ -229,18 +230,38 @@ export const RESERVE_REGEN_MIN = 15
 const barEnergy = (i: Pick<EngineInput, 'ctx' | 'state' | 'energy' | 'drawn'>): EnergyState | null => (i.drawn !== undefined ? i.drawn : i.energy && energyNow(i.ctx, i.state, i.energy))
 
 /**
+ * The minute of the pool's line of the reserve already seen or answered today (its id `reserve:<dzień>:<pula>:<minuta>`, `reserveMessageId`) – the
+ * earliest; null – none. One line a pool a day: a line seen keeps its id whatever descent stands for it later.
+ */
+export function reserveLineAt(state: Pick<DayState, 'facts' | 'grid'>, events: readonly AnyEvent[], pool: Pool): number | null {
+  const prefix = `reserve:${state.grid.date}:${pool}:`
+  let at: number | null = null
+  const take = (id: string) => {
+    if (!id.startsWith(prefix)) return
+    const k = Number(id.slice(prefix.length))
+    if (Number.isFinite(k) && (at == null || k < at)) at = k
+  }
+  for (const id of state.facts.seen.keys()) take(id)
+  for (const e of events) if (e.k === 'question.answer') take(String((e as { question?: unknown }).question))
+  return at
+}
+
+/**
  * The descents a line of the reserve (and its notification) stands for – one for each pool the bar shows at the reserve now (D688: the colour – today's
  * energy from now on, `drawn`): the day's descent with the message (`energy` – the facts: its minute and id, as the leader writes it and the game counts
- * the sighting, `sightingOf`); the facts without one (the colour from the plan's blocks assumed – D641) – the drawing's first with the message, by its
- * own id. The module on, the energy known. In time order.
+ * the sighting, `sightingOf`); the facts without one (the colour from the plan's blocks assumed – D641) – the drawing's first with the message. One line
+ * a pool a day: a line of the pool seen or answered today keeps its minute (`reserveLineAt` – „nie dziś” on the drawing's line holds for the facts'
+ * descent too). The module on, the energy known. In time order.
  */
-export function reserveDescents(energy: EnergyState | null, drawn: EnergyState | null): Descent[] {
+export function reserveDescents(state: Pick<DayState, 'facts' | 'grid'>, events: readonly AnyEvent[], energy: EnergyState | null, drawn: EnergyState | null): Descent[] {
   if (!energy?.known || !energy.enabled || !drawn?.enabled) return []
   const out: Descent[] = []
   for (const p of POOLS) {
     if (!drawn.atReserve[p]) continue
     const d = energy.descents.find((x) => x.pool === p && x.message) ?? drawn.descents.find((x) => x.pool === p && x.message)
-    if (d) out.push(d)
+    if (!d) continue
+    const seen = reserveLineAt(state, events, p)
+    out.push(seen != null && seen !== d.at ? { ...d, at: seen } : d)
   }
   return out.sort((a, b) => a.at - b.at || POOLS.indexOf(a.pool) - POOLS.indexOf(b.pool))
 }
@@ -253,7 +274,7 @@ export function reserveDescents(energy: EnergyState | null, drawn: EnergyState |
 function reserveLines(i: EngineInput, modes: Modes): BarLine[] {
   if (modes.session || modes.classMode) return []
   const out: BarLine[] = []
-  for (const d of reserveDescents(i.energy, barEnergy(i))) {
+  for (const d of reserveDescents(i.state, i.ctx.events, i.energy, barEnergy(i))) {
     const id = reserveMessageId(i.state.grid.date, d.pool, d.at)
     if (answered(i.ctx.events, id)) continue
     const wayId = suggestRegen(i.state.settings, d.pool)

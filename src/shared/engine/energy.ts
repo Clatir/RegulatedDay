@@ -23,11 +23,11 @@
  */
 import { POOLS, REGEN_CATEGORY, REQUEST_CATEGORY, costsOf, type CategoryRules, type Costs, type LoggedPools, type Pool, type PoolValues } from '../model/categories'
 import { COST_MAX, baseCosts, sameCosts } from '../model/blockCosts'
-import { compareEvents, isKnown, REGRADE_FROM_RULES, WHOLE_COST_FROM, type AnyEvent, type EnergyEvent } from '../model/events'
+import { compareEvents, isKnown, REGRADE_FROM_RULES, WHOLE_COST_FROM, writtenWhole, type AnyEvent, type EnergyEvent } from '../model/events'
 import { HOURLY_SETTINGS, wholeOfHourly, type RulesSettings } from '../model/settings'
 import { leftOutRun, plannedSpan, type BlockInfo } from './blocks'
 import { happenedDrafts, happenedEnd } from './happened'
-import { costChangesOf, ownAt, routineAt, startCostOf, wholeOfRate, wholeOwnAt, type CostChange } from './costChange'
+import { costChangesOf, ownAt, routineAt, startCostOf, type CostChange } from './costChange'
 import { REST_FREE, computeDay, settingsAtMinute, type DayContext, type DayState } from './day'
 import { compareOrder, endShiftOf, type BlockFact, type EventOrder, OPEN } from './facts'
 import { fixedEndOf, type Placed } from './forecast'
@@ -35,7 +35,7 @@ import { atOrBelowReserve } from './energyCurve'
 import { atOf, idxOf, type Grid } from './grid'
 import { liveEnergyEvent } from './clickUndo'
 import { simEvents } from './sim'
-import { logicalDayOf } from '../time/day'
+import { dayEnd, logicalDayOf } from '../time/day'
 import type { TimerDraft } from './timer'
 
 const UNIT = 2000
@@ -172,18 +172,12 @@ interface Kind {
    */
   legacy: boolean
   /**
-   * D695, D696: begun by a start of rules before the whole cost (`v` < `WHOLE_COST_FROM`) on a day entirely before it (no event of the new rules,
-   * T3317): it costs its cost an hour to its end (changes of `block.cost` – an hour from their minute), a block of a parallel group behind one of its
+   * D695, D696: begun by a start of rules before the whole cost (`v` < `WHOLE_COST_FROM`) on a day entirely before it (no real event of the new
+   * rules – `writtenWhole`, T3328): it costs its cost an hour to its end (changes of `block.cost` – an hour from their minute), a block of a parallel group behind one of its
    * own group nothing (D476) – so its day keeps its curve.
    * Else (begun since, not begun) – the cost of the whole block, spread over its minutes (`spendWhole`).
    */
   hourly: boolean
-  /**
-   * T3317: begun before the whole cost on a day the new rules wrote in too (the update day – `hourly` only for a day entirely before it): the minutes
-   * of its plan at its start – its numbers an hour count as the equivalent whole (`wholeOfRate`: × 3 × its hours, rounded, D697 p. 3), spread from its
-   * start as any block of the whole cost; a „Koszt bloku” written since (`CostChange.whole`) is a whole as it is. Null – not such a block.
-   */
-  equiv: number | null
   rules: CategoryRules
   flexible: boolean
 }
@@ -755,13 +749,19 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
   // contact, the sum cut at `SUM_CAP`), so a day gone by keeps its energy and its grade.
   let firstNew = Number.POSITIVE_INFINITY
   let older = false
+  // The day's end (04:00 of the next): an event written after it (to a day gone by) never makes the day one of the new rules (D695).
+  const until = dayEnd(ctx.date)
   for (const e of ctx.events) {
-    if (e.v >= WHOLE_COST_FROM) firstNew = Math.min(firstNew, Math.max(0, idx(e.t)))
-    else if (e.v > 0) older = true
+    // A made-up event (`simEvents`, `~…`) is no event of a version: never the new rules on a day an older version wrote; nor one written after it.
+    if (e.c.startsWith('~')) continue
+    if (writtenWhole(e, until)) firstNew = Math.min(firstNew, Math.max(0, idx(e.t)))
+    else if (e.v > 0 && e.v < WHOLE_COST_FROM) older = true
   }
-  // T3317: the new rules wrote in this day (an event of rules ≥ `WHOLE_COST_FROM`) – a block begun before them counts its equivalent whole.
-  const newRules = Number.isFinite(firstNew)
   if (!older) firstNew = 0
+  // T3328 (D695): the new rules wrote in this day while it lasted (a real event, `writtenWhole`), or no older version did (`wholeRulesDay`) – every
+  // block counts the cost of the whole block, also one begun before them (its numbers as the tile shows them, at once – never an hour); a day
+  // without – by the rules of then.
+  const newRules = Number.isFinite(firstNew)
   const wholeFrom = Math.min(firstNew, Math.max(0, now))
   const atMinute = day.facts.snapshots.length ? Array.from({ length: end + 1 }, (_, k) => settingsAtMinute(ctx.snapshot, day.facts, k)) : null
   const settingsBy: RulesSettings[] = atMinute ? atMinute.map((a) => a.settings) : new Array<RulesSettings>(end + 1).fill(ctx.snapshot.settings)
@@ -802,8 +802,9 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
     let k = kinds.get(b.id)
     if (!k) {
       const p = day.facts.blocks.get(b.id)?.planned
-      // Begun before the whole cost: an hour only on a day entirely before it; on a day the new rules wrote in – its equivalent whole (T3317).
-      const old = (day.facts.blocks.get(b.id)?.startV ?? WHOLE_COST_FROM) < WHOLE_COST_FROM
+      // A day entirely before the whole cost (T3328, D695 – a day gone by as it was): every block begun on it counts an hour – also one confirmed
+      // by the new rules after the day's end (the ritual, „Potwierdź minione” the next morning: its start of rules ≥ 26 written then).
+      const old = !newRules && day.facts.blocks.get(b.id)?.startedAt != null
       const ch = changes.get(b.id) ?? null
       const { cat, variant, own, routine } = startCostOf(b, p, ch)
       k = {
@@ -814,9 +815,8 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
         routine,
         changes: ch,
         bgPct: p?.bgCostPct !== undefined ? p.bgCostPct : b.bgCostPct,
-        legacy: (day.facts.blocks.get(b.id)?.startV ?? REGRADE_FROM_RULES) < REGRADE_FROM_RULES,
-        hourly: old && !newRules,
-        equiv: old && newRules ? (p?.durationMin ?? b.durationMin) : null,
+        legacy: !newRules && (day.facts.blocks.get(b.id)?.startV ?? REGRADE_FROM_RULES) < REGRADE_FROM_RULES,
+        hourly: old,
         rules: ctx.snapshot.settings.categories[cat] ?? b.rules,
         flexible: !(p ? p.fixed : b.fixed) && !b.waits
       }
@@ -836,14 +836,8 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
       .map((r) => ({ from: Math.max(0, r.from), to: Math.max(0, r.from, Math.min(r.to === OPEN ? now : r.to, now, end)), bg: r.bg, order: r.begun }))
     actual.push({ b, group: !b.bg ? f.group : null, runs })
   }
-  /** What a block counts at minute k: an hour (`hourly`) – the settings in force; else its whole – the whole settings (`wholeBy`), a block begun
-   * before the update its equivalent whole (`equiv`, T3317) unless its own cost in force is a whole written since. */
-  const costAt = (x: Kind, k: number): Costs => {
-    const at = Math.min(k, end)
-    if (x.hourly) return costOf(x, settingsBy[at]!, k)
-    if (x.equiv != null && !(x.changes && wholeOwnAt(x.changes, k))) return wholeOfRate(costOf(x, settingsBy[at]!, k), x.equiv)
-    return costOf(x, wholeBy[at]!, k)
-  }
+  /** What a block counts at minute k: an hour (`hourly`) – the settings in force; else its whole – as written, the starting ones by `wholeBy` (T3328). */
+  const costAt = (x: Kind, k: number): Costs => costOf(x, (x.hourly ? settingsBy : wholeBy)[Math.min(k, end)]!, k)
   const span = (b: BlockInfo, from: number, to: number, bg: boolean, rest: Partial<Span> = {}): Span => ({ ...kindOf(b), from, to, bg, why: null, returned: false, planned: false, ...rest })
   /** What is in the foreground of the log at k (or begins there) besides `except`. */
   const frontOver = (k: number, except: BlockInfo): Span | null => {

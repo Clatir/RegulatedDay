@@ -22,7 +22,7 @@ import { activityOf, type Activity } from './activity'
 import { blockInfos, isBoundaryWork, markRoutinesNoEnergy, plannedSpan, setsWorkEndBlock, type BlockInfo } from './blocks'
 import { EXPLAIN_END_RULES, explainMinutes, explainsOf, type Explain } from './explain'
 import { OPEN, compareOrder, foldFacts, isPassive, isRunning, orderOf, ranMinutes, sameClick, viewAt, workSince, type DayFacts, type EventOrder, type Segment } from './facts'
-import { forecast, type Forecast, type Placed } from './forecast'
+import { fixedEndOf, forecast, type Forecast, type Placed } from './forecast'
 import { atOf, gridOf, idxCeilOf, idxOf, idxOfLogical, type Grid } from './grid'
 
 /** How far past the day's end a block that runs through 04:00 may still be followed (it belongs to the day it began). */
@@ -290,7 +290,8 @@ interface Ctx {
 /** The planned end of a started block: fixed ones end at their window (as the timer ends them), others after their length and pauses. */
 function plannedEndOf(c: Ctx, b: BlockInfo, startedAt: number, plannedMin: number, pausedMin: number, extendedMin: number): number {
   const span = plannedSpan(b, c.byId)
-  if (b.fixed && span) return Math.max(span.end, startedAt) + extendedMin
+  // One rule with the timer and the forecast (`fixedEndOf`): begun after its window – its start + its planned length.
+  if (b.fixed && span) return fixedEndOf(span.end, startedAt, plannedMin) + extendedMin
   return startedAt + plannedMin + pausedMin + extendedMin
 }
 

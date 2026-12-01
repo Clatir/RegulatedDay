@@ -198,6 +198,8 @@ export function reserveCauses(track: Pick<EnergyTrack, 'samples' | 'reserve' | '
       ...(owner.supposed === true ? { supposed: true as const } : {})
     }
     const cause = out.get(owner.id)
+    // Two descents of one pool in one block (now and again later): one cause – the first.
+    if (cause?.drops.some((x) => x.pool === pool)) continue
     if (cause) cause.drops.push(drop)
     else out.set(owner.id, { drops: [drop] })
   }

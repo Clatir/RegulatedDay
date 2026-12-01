@@ -31,8 +31,9 @@ paths:
   `cheapestSwapKeyOf`), kolor paska (`engineView` – `tone`) i warunek linii rezerwy, rysunek „Dziś” (`dayItems.ts`). `widgetModel` daje `drawn`
   (`EngineInput.drawn`; bez niego `engineView` liczy `energyNow` sam).
 - Linia rezerwy paska i jej powiadomienie – `engineView.ts` `reserveDescents(energia dnia, drawn)`: dla puli z `drawn.atReserve` zejście z komunikatem
-  z faktów (minuta, id linii – jak prowadzący i gra, `sightingOf`), a gdy fakty go nie mają – pierwsze z komunikatem z rysunku (własne id). `widgetModel.drawn`
-  – getter (liczony, gdy ktoś pyta).
+  z faktów (minuta, id linii – jak prowadzący i gra, `sightingOf`), a gdy fakty go nie mają – pierwsze z komunikatem z rysunku. Jedna linia na pulę i dzień:
+  linia puli widziana albo odpowiedziana dziś zachowuje id (`reserveLineAt`), `sightingOf` bierze wtedy widzenie linii puli; powiadomienie – id bez minuty
+  (`notice:<dzień>:reserve:<pula>`), najwyżej raz. `widgetModel.drawn` – getter (liczony, gdy ktoś pyta). Dwa zejścia puli w jednym bloku – jedna przyczyna.
 - Z faktów (bez opcji): prowadzący (`newDescents` w `folder.ts`), nagroda, gra, oceny, zamrażanie, statystyki, kalibracja, warianty przy zejściu
   (`variantCauses`, `planCause`), `breakWay`, `before` sygnału.
 - Pułapka: „Ułóż”/N22 mogą przestawić blok, który rysunek zakłada (planowany start minął, niezaczęty) – przeliczenie liczy go wtedy z nowego miejsca.

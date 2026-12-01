@@ -932,12 +932,13 @@ export class WidgetEngine {
     // notification in any quiet mode (spec „Model energii”, D326).
     // As the bar's line of the reserve (`reserveDescents`): the day's descents (their ids – the leader's and the game's), the colour today's (D688).
     if (on.reserve && !view.quiet) {
-      for (const d of reserveDescents(m.energy, m.drawn)) {
+      for (const d of reserveDescents(state, m.ctx.events, m.energy, m.drawn)) {
         const line = reserveMessageId(date, d.pool, d.at)
         // Not once the pool is above the reserve again or its line was answered („Zacznij”, „nie dziś” – here or elsewhere).
         if (atOf(state.grid, d.at) < now - 60 * MIN || answered(m.ctx.events, line)) continue
         // Its click opens the panel on the reserve's line – the sighting that counts (D241, A4-04).
-        out.push({ id: `notice:${date}:reserve:${d.pool}:${d.at}`, title: 'Energia na poziomie rezerwy', body: `${POOL_TEXT[d.pool]} – czas na regenerację.`, line, day: date })
+        // One notification a pool a day (its id without the minute): a descent of the facts after the drawing's never brings a second.
+        out.push({ id: `notice:${date}:reserve:${d.pool}`, title: 'Energia na poziomie rezerwy', body: `${POOL_TEXT[d.pool]} – czas na regenerację.`, line, day: date })
       }
     }
     // The reminders of the morning plan and of the ritual (D565 P21, UX13): while their line holds (`remindersDue` – none in
