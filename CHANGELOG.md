@@ -11,14 +11,14 @@ Koszt bloku to teraz koszt całego bloku: suma liczb z kafelków to dokładnie t
 - Dziś od teraz jedna energia: ostrzeżenie, „Wstaw regenerację tutaj”, zamiana na tańszy, „Ułóż pod energię”, kolor i linia paska liczą jak pasy przy osi. Jeden próg rezerwy wszędzie – „na rezerwie albo niżej”; ostrzeżenie i obwódka patrzą od teraz do końca osi, a obwódkę dostaje blok, który w minucie zejścia kosztuje w tej puli najwięcej (także w tle).
 
 **Oś dnia – nic nie przesuwa się samo**
-- Oś pokazuje każdy blok w jego godzinie: gdy poprzedni się przeciąga, nic się nie przestawia – nad osią linia „Nachodzi na „X” · Przesuń resztę o N min”. Blok elastyczny na stałym stoi obok niego, a gdy biegnie w chwili startu stałego – biegnie dalej w tle do swojego końca.
-- Przeciąganie zaznaczonych, „Przesuń o…”, „Przenieś na…” i kopia z Ctrl ruszają tylko wybrane, sztywno; inne stoją – linia „Nakłada się na N bloków · Rozsuń”. Bloki „po bloku” i reszta grupy równoległej zostają na swoich godzinach, gdy ruszasz ich kotwicę. Dodawanie, „Zaplanuj…”, „Wstaw regenerację” i „Przedłuż” działają jak dotąd.
+- Oś pokazuje każdy blok w jego godzinie: gdy poprzedni się przeciąga, nic się nie przestawia – nad osią linia „Nachodzi na „X” · Przesuń resztę o N min”. Blok elastyczny na stałym stoi obok niego, a gdy biegnie w chwili startu stałego – biegnie dalej w tle do swojego końca (gdy jest już po swoim planowanym końcu – pauzuje, jak dawniej).
+- Przeciąganie zaznaczonych, „Przesuń o…”, „Przenieś na…” i kopia z Ctrl ruszają tylko wybrane, sztywno; inne stoją – linia „Nakłada się na N bloków · Rozsuń”. Bloki „po bloku” i reszta grupy równoległej zostają na swoich godzinach, gdy ruszasz ich kotwicę. Dodawanie, „Zaplanuj…”, „Wstaw regenerację” i „Przedłuż” działają jak dotąd. „Wstałeś później? · Tak” przesuwa sztywno także pracę poranka; blok, który stanie na stałym, ma w propozycji dopisek „nakłada się na stały (HH:MM)”.
 - Bufor dekompresji nie wstawia się sam: nad osią linia „Bufor po „X” · Wstaw”.
 
 **Sprawy i planowanie**
 - Pod polami „Zaplanuj…” sprawy i okienka grupy (strona „Sprawy”, panel przy osi, „Tydzień”) jest mini-„Dziś”: pionowa oś około 3 godzin wokół „od”, przewijana, z nazwami, godzinami i kolorami bloków, lukami, linią „teraz” i cieniem sprawy tam, gdzie stanie (razem z blokami, które przesunie). Zastępuje dawny poziomy pasek dnia.
 - Klik w wolne miejsce wpisuje godzinę jak dotąd. Klik w blok otwiera menu: „Godzina tutaj” (start bloku, dziś najwcześniej od teraz) albo „Równolegle z „<nazwa>”” – sprawa staje w grupie bloku, zaczyna razem z nim i ma własną długość; blok zostaje z przodu. Menu działa też z klawiatury (Shift+F10).
-- Równolegle wolno także przy bloku, który już biegnie – sprawa stoi wtedy obok od teraz i czeka na „Zacznij”. Przy buforze dekompresji i bloku minionym pozycja jest nieaktywna.
+- Równolegle wolno także przy bloku, który już biegnie – sprawa stoi wtedy obok od teraz i czeka na „Zacznij”. Przy buforze dekompresji, bloku minionym i na bloku tej sprawy („To blok tej sprawy”) pozycja jest nieaktywna.
 - Grupa spraw: do limitu „Najwięcej bloków naraz” stają obok, reszta jedna po drugiej zaraz po grupie, z notą „Najwyżej N bloki naraz – zmienisz w Ustawieniach”. Sprawa, która już stoi przy tym bloku, dostaje wpisaną długość.
 - Nic nie zapisuje się przed „Postaw na osi” / „Zaplanuj”.
 - Po zapisie jeden dymek mówi, gdzie sprawa stanęła: „Zaplanowano „X” równolegle z „Y” · Cofnij” (przy pełnej grupie – „… po „Y” – Najwyżej N bloki naraz”).

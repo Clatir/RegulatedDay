@@ -699,15 +699,18 @@ export class DataFolder {
   private readonly presentAt = new Map<number, boolean>()
 
   /**
-   * The wall clock changed (the scheduler tells): the clock of events takes it again; readings in the old one are dropped (R1, review r4), and so
-   * are the instants kept in it (review of 1.42.0): awake from now (observing), no sleep before – every reading left is after the change.
+   * The wall clock changed (the scheduler tells): the clock of events takes it again; readings in the old one are dropped (R1, review r4), and the
+   * instants kept in it – the observation's beginning, the last sleep – move by the jump (review of 1.42.0, T3347): still the same moments, so an
+   * input before the sleep stays no presence after it (D705).
    */
   clockChanged(): void {
+    const before = this.clock.now()
     this.clock.rebase()
+    const jump = this.clock.now() - before
     this.readings = []
     this.presentAt.clear()
-    this.awakeSince = this.observing ? this.clock.now() : Number.POSITIVE_INFINITY
-    this.sleptAt = Number.NEGATIVE_INFINITY
+    this.awakeSince += jump
+    this.sleptAt += jump
   }
 
   /** No input for a while: the state is idle (the file is then written every 5 min). */

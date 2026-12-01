@@ -6,13 +6,13 @@
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DataView, EditEntry, RawRecord, RdApi } from '@shared/api'
 import { paths } from '@shared/data/paths'
 import { rdFrom } from '@shared/model/rd'
 import { newRequest, newTask, requestFrom } from '@shared/model/requests'
 import { plDate } from '@shared/format'
-import { logicalDayOf } from '@shared/time/day'
+import { logicalDayOf, placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { CasesPage } from '@renderer/features/cases/CasesPage'
 import { CasesPanel } from '@renderer/features/cases/CasesPanel'
@@ -280,39 +280,52 @@ describe('menu pod prawym przyciskiem i zmiana grupowa (D528, D529)', () => {
     expect(planItem).toMatchObject({ disabled: expect.stringContaining('Zrobione') })
   })
 
-  it('„Zaplanuj…” 3 spraw (30, 15, 30 min) od 14:00 – „Od której?”, Enter w godzinie; bloki 14:00, 14:30, 14:45 jedną zmianą dnia; „Zaplanowano 3 sprawy · Cofnij”', async () => {
-    const s = stub([task('a', 1, { estimateMin: 30 }), task('b', 2, { estimateMin: 15 }), task('c', 3, { estimateMin: 30 })], { [TODAY]: null })
-    await render(createElement(CasesPage))
-    await click(row('a'))
-    await click(row('b'), { ctrlKey: true })
-    await click(row('c'), { ctrlKey: true })
-    await rightClick(row('b'))
-    await click(q('cases-menu-plan')!)
-    await settle()
-    const dialog = q('plan-group')!
-    expect(dialog.textContent).toContain('Od której?')
-    expect((q('plan-group-date') as HTMLInputElement).value).toMatch(/^\d{2}\.\d{2}\.\d{4}$/)
-    const start = q('plan-group-start') as HTMLInputElement
-    // The proposal is the beginning of the nearest free place (the field is filled once the day is read).
-    expect(start.value).toMatch(/^\d{1,2}:\d{2}( \+1)?$/)
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(start, '14:00')
-      start.dispatchEvent(new Event('input', { bubbles: true }))
+  // A day pinned (the clock moved onto it, 09:00): the day of the default template – a weekday has its session at 14:00 (fixed, waiting for
+  // „Zacznij”): the sprawy stand beside it, said in the same line (D701, D708); a Saturday has none.
+  for (const [kind, day, line] of [
+    ['dzień roboczy (środa)', '2026-12-02', 'Zaplanowano 3 sprawy · nakłada się na stały (14:00)Cofnij'],
+    ['dzień wolny (sobota)', '2026-12-05', 'Zaplanowano 3 sprawyCofnij']
+  ] as const) {
+    it(`„Zaplanuj…” 3 spraw (30, 15, 30 min) od 14:00 – „Od której?”, Enter w godzinie; bloki 14:00, 14:30, 14:45 jedną zmianą dnia; linia – ${kind}`, async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(placeLogical(day, 9 * 60))
+      try {
+        const today = logicalDayOf(Date.now())
+        const made = (id: string, age: number, estimateMin: number) => newTask(id, Date.now() - age * 1000, today, { title: `zadanie ${id}`, estimateMin })!
+        const s = stub([made('a', 1, 30), made('b', 2, 15), made('c', 3, 30)], { [today]: null })
+        await render(createElement(CasesPage))
+        await click(row('a'))
+        await click(row('b'), { ctrlKey: true })
+        await click(row('c'), { ctrlKey: true })
+        await rightClick(row('b'))
+        await click(q('cases-menu-plan')!)
+        await settle()
+        const dialog = q('plan-group')!
+        expect(dialog.textContent).toContain('Od której?')
+        expect((q('plan-group-date') as HTMLInputElement).value).toMatch(/^\d{2}\.\d{2}\.\d{4}$/)
+        const start = q('plan-group-start') as HTMLInputElement
+        // The proposal is the beginning of the nearest free place (the field is filled once the day is read).
+        expect(start.value).toMatch(/^\d{1,2}:\d{2}( \+1)?$/)
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(start, '14:00')
+          start.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+        await act(async () => start.focus())
+        await key(start, 'Enter')
+        await settle()
+        expect(q('plan-group')).toBeNull()
+        expect(s.sent).toHaveLength(1)
+        expect(s.sent[0]!.map((e) => e.rel).sort()).toEqual([paths.day(today), rel('a'), rel('b'), rel('c')].sort())
+        const dayEdit = s.sent[0]!.find((e) => e.rel === paths.day(today))!
+        // The day's file is made whole by this one change: the three blocks one after another, each of its sprawa.
+        const blocks = dayEdit.edits.find((e) => e.path.join('.') === 'blocks')!.value as Array<{ startMin: number; task: string; durationMin: number }>
+        expect(blocks.map((b) => [b.task, b.startMin, b.durationMin])).toEqual([['a', 840, 30], ['b', 870, 15], ['c', 885, 30]])
+        expect(q('group-line-cases')!.textContent).toBe(line)
+      } finally {
+        vi.useRealTimers()
+      }
     })
-    await act(async () => start.focus())
-    await key(start, 'Enter')
-    await settle()
-    expect(q('plan-group')).toBeNull()
-    expect(s.sent).toHaveLength(1)
-    expect(s.sent[0]!.map((e) => e.rel).sort()).toEqual([paths.day(TODAY), rel('a'), rel('b'), rel('c')].sort())
-    const dayEdit = s.sent[0]!.find((e) => e.rel === paths.day(TODAY))!
-    // The day's file is made whole by this one change: the three blocks one after another, each of its sprawa.
-    const blocks = dayEdit.edits.find((e) => e.path.join('.') === 'blocks')!.value as Array<{ startMin: number; task: string; durationMin: number }>
-    expect(blocks.map((b) => [b.task, b.startMin, b.durationMin])).toEqual([['a', 840, 30], ['b', 870, 15], ['c', 885, 30]])
-    // The day of the default template (real date): on a weekday its session at 14:00 (fixed, waiting for „Zacznij”) – the sprawy stand beside
-    // it, said in the same line (D701, D708); on another day nothing more.
-    expect(q('group-line-cases')!.textContent).toMatch(/^Zaplanowano 3 sprawy( · nakłada się na stały \(14:00\))?Cofnij$/)
-  })
+  }
 })
 
 describe('„Od której?” – dzień, godzina i przycisk (D530)', () => {

@@ -403,6 +403,31 @@ describe('„Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji 
       expect(await ends(folder)).toBe(1)
     })
 
+    it('uśpiony 14:00, wybudzony zadaniem 14:02 bez wejścia, zegar przeskakuje o 3 s: wejście sprzed snu (13:59) dalej się nie liczy – w zerze 14:03 nic (D705)', async () => {
+      regenDay()
+      const { folder, clock, idle } = await make({ from: placeLogical(DAY, 13 * 60 + 30) })
+      clock.now = placeLogical(DAY, 13 * 60 + 33)
+      await folder.timerClick({ a: 'start', block: 'r' })
+      clock.now = placeLogical(DAY, 13 * 60 + 59)
+      folder.noteInput(clock.now, true)
+      sample(folder, 0)
+      clock.now = placeLogical(DAY, 14 * 60)
+      folder.suspend()
+      clock.now = placeLogical(DAY, 14 * 60 + 2)
+      folder.unsettle('wake')
+      // The wall clock jumps 3 s (the monotonic one does not); the scheduler tells it.
+      clock.wall += 3_000
+      folder.clockChanged()
+      const lastInput = placeLogical(DAY, 13 * 60 + 59) + 3_000
+      for (let ms = 5_000; ms <= 65_000; ms += 5_000) {
+        clock.now = placeLogical(DAY, 14 * 60 + 2) + 3_000 + ms
+        idle.s = Math.floor((clock.now - lastInput) / 1_000)
+        sample(folder, idle.s)
+      }
+      await folder.check()
+      expect(await ends(folder)).toBe(0)
+    })
+
     it('zegar systemu cofnięty o 30 min (`clockChanged` – zegar zdarzeń bierze go od nowa) po starcie aplikacji 14:20: gra 13:50–14:10, wejście 14:09:50 – koniec', async () => {
       // „Gra” 20 min: started at 13:50 by the clock set back, its zero 14:10 – before the observation's beginning by the old clock (14:20).
       writeFileSync(

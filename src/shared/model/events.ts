@@ -104,7 +104,7 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * 26 also – R1, the same release (D699, D705, T3295): a regeneration's end by itself is written by the computer at which you are, and a
  * regeneration at the computer never chains to the next block at it – an older leader (25) would chain it: it gives way to this one already.
  * 27 – „Sztywna oś” (D708, D701): a fixed start sends the flexible block in front behind (`block.fg`, rule `fixedStart`) instead of pausing it,
- * and it ends by itself at its planned end (`fixedBeside`); the forecast keeps every block of its own hour at it (the boundary, the hard end,
+ * and it ends by itself at its planned end (`fixedBeside`) – one already past its planned end then pauses, as before (D350, T3346); the forecast keeps every block of its own hour at it (the boundary, the hard end,
  * the energy from it) – an older version would pause the block and lay the day by its chain: it gives way to this one as the leader.
  */
 export const RULES_VERSION = 27

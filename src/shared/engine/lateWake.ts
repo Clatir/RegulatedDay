@@ -18,6 +18,7 @@ import { logicalMinuteOf } from '../time/day'
 import { dayWakeMin, firstFixedStart, morningBound, wakeShiftedStart } from './createDay'
 import { isBoundaryWork } from './blocks'
 import { restMovable } from './pushApart'
+import { overlapAfter } from './rigid'
 import { awayStartOf, awayStartUndoable } from './timer'
 import { computeDay, worseProposalAt, type DayContext, type DayState } from './day'
 import { atOf } from './grid'
@@ -150,12 +151,7 @@ export function detectLateWake(ctx: DayContext, state: DayState, dayFile: DayFil
     } else if (rules.cls !== 'life' && !(info.get(b.id) && restMovable(info.get(b.id)!, state.facts))) continue
     const to = Math.min(PLAN_MAX - b.durationMin, from + delayMin)
     if (!(to > b.startMin || undo)) continue
-    const toStartMin = Math.max(to, b.startMin)
-    // D701: at its new hour on a fixed block (not begun) – it stays beside it; the earliest one is said.
-    const on = ctx.plan
-      .filter((x) => x.fixed && x.startMin != null && state.facts.blocks.get(x.id)?.startedAt == null && x.startMin < toStartMin + b.durationMin && x.startMin + x.durationMin > toStartMin)
-      .map((x) => x.startMin!)
-    shifts.push({ block: b, toStartMin, ...(undo ? { undo } : {}), ...(on.length ? { fixedAt: Math.min(...on) } : {}) })
+    shifts.push({ block: b, toStartMin: Math.max(to, b.startMin), ...(undo ? { undo } : {}) })
   }
   const passed = ctx.plan.filter((b) => b.fixed && b.startMin != null && b.startMin + b.durationMin <= movedMin && state.facts.blocks.get(b.id)?.startedAt == null)
 
@@ -167,18 +163,18 @@ export function detectLateWake(ctx: DayContext, state: DayState, dayFile: DayFil
   const boundary = state.boundary.approved ?? worseProposalAt(ctx, computeDay({ ...ctx, worseDays: undefined, now: g.start }).boundary.proposal, state.now)
   const shortens: LateWake['shortens'] = []
   const parks: PlanBlock[] = []
+  const moved = new Map(shifts.map((s) => [s.block.id, { ...s.block, startMin: s.toStartMin }]))
+  let plan = ctx.plan.map((b) => moved.get(b.id) ?? b)
+  // Counted without the starts „Tak” takes back (and their automatic ends): those blocks are to come at their new hour.
+  const dropped = new Set<string>()
+  for (const s of shifts) {
+    if (!s.undo) continue
+    dropped.add(s.undo)
+    const end = state.facts.blocks.get(s.block.id)?.endId
+    if (end && state.facts.autos.some((a) => a.id === end)) dropped.add(end)
+  }
+  const events = dropped.size ? ctx.events.filter((e) => !dropped.has(e.id)) : ctx.events
   if (boundary != null) {
-    const moved = new Map(shifts.map((s) => [s.block.id, { ...s.block, startMin: s.toStartMin }]))
-    let plan = ctx.plan.map((b) => moved.get(b.id) ?? b)
-    // Counted without the starts „Tak” takes back (and their automatic ends): those blocks are to come at their new hour.
-    const dropped = new Set<string>()
-    for (const s of shifts) {
-      if (!s.undo) continue
-      dropped.add(s.undo)
-      const end = state.facts.blocks.get(s.block.id)?.endId
-      if (end && state.facts.autos.some((a) => a.id === end)) dropped.add(end)
-    }
-    const events = dropped.size ? ctx.events.filter((e) => !dropped.has(e.id)) : ctx.events
     const fcEnd = (p: readonly PlanBlock[]) => computeDay({ ...ctx, events, plan: p }).forecastWorkEnd
     let over = (fcEnd(plan) ?? 0) - boundary
     const flexible = state.forecast
@@ -198,6 +194,16 @@ export function detectLateWake(ctx: DayContext, state: DayState, dayFile: DayFil
       }
       over = (fcEnd(plan) ?? 0) - boundary
     }
+  }
+  // D701, D708: a block moved onto a fixed one stays beside it – said („nakłada się na stały (HH:MM)”), nothing cut for it; by the rule of a move
+  // (`overlapAfter` on the plan „Tak” leaves – shortened, without the parked ones, the taken-back starts to come): also a fixed one running now.
+  const after = { ...ctx, events, plan }
+  const afterState = computeDay(after)
+  const left = new Set(plan.map((b) => b.id))
+  for (const s of shifts) {
+    if (!left.has(s.block.id)) continue
+    const at = overlapAfter(after, afterState, plan, new Set([s.block.id]), 'forecast').fixedAt
+    if (at != null) s.fixedAt = at
   }
   return { first, plannedMin, movedMin, wakeMin: ctx.wakeMin, delayMin, waitUntilMin, shifts, shortens, parks, passed }
 }

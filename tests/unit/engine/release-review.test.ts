@@ -90,6 +90,19 @@ describe('T3346: „obok stałego” tylko z tym samym kliknięciem, nie same r�
     click(s, s.at('09:00') + 40_000, { a: 'start', block: 'w' })
     expect(besideFixed(s.state('09:05'), 'a')).toBe(true)
   })
+
+  it('to samo kliknięcie, potem prośba dopisana po fakcie 08:50–09:10 tnąca „Inne” (`splits`): dalej „obok stałego” – koniec o planowanym końcu (`fixedBeside`)', () => {
+    const s = day([flex('a', '08:00', 120), fixed('w', '09:00', 60, 'inne')])
+    click(s, s.at('08:00'), { a: 'start', block: 'a' })
+    click(s, s.at('09:00') + 40_000, { a: 'start', block: 'w' })
+    s.raw({ k: 'request.start', request: 'r1', at: s.at('08:50'), mode: 'now', person: null, estimateMin: null, hardEndAt: null, splits: ['a'] }, '09:20')
+    s.raw({ k: 'request.end', request: 'r1', at: s.at('09:10') }, '09:20')
+    expect(besideFixed(s.state('09:25'), 'a')).toBe(true)
+    // Its planned end: 120 min of running – the minutes the request took (08:50 to the click) come after 10:00.
+    const end = leader(s, '10:15').filter((e) => e.block === 'a')
+    expect(end.map((e) => [e.k, e.autoRule])).toEqual([['block.end', 'fixedBeside']])
+    expect((end[0] as { at: number }).at).toBeGreaterThan(s.at('10:00'))
+  })
 })
 
 describe('biegnący stały w ostrzeżeniu o nakładaniu (D701)', () => {
@@ -115,5 +128,25 @@ describe('„Wstałeś później? Tak” – blok pracy przesunięty na pierwszy
     expect(an.toStartMin).toBe(lm('08:15'))
     expect(an.fixedAt).toBe(lm('08:30'))
     expect(lw.shortens.map((x) => x.block.id)).not.toContain('an')
+  })
+
+  it('przegląd r2: posiłek przesunięty na stały, który już biegnie (07:00–09:00) – ostrzeżenie od jego startu', () => {
+    const plan = [block({ id: 'ru', cat: 'rutyny', at: '06:00', min: 30 }), block({ id: 'po', cat: 'posilek', at: '06:30', min: 30 }), fixed('f', '07:00', 120)]
+    const s = new Scenario({ date: DATE, plan, settings: { transitionBufferMin: 0 } }).observe('06:00', null)
+    click(s, s.at('07:00'), { a: 'start', block: 'f' })
+    const ctx = s.contextAt(s.at('07:10'), { plan: plan.map((b) => (b.id === 'ru' ? { ...b, startMin: lm('06:45') } : b)) })
+    const lw = detectLateWake(ctx, computeDay(ctx), null)!
+    const po = lw.shifts.find((x) => x.block.id === 'po')!
+    expect(po.toStartMin).toBe(lm('07:15'))
+    expect(po.fixedAt).toBe(lm('07:00'))
+  })
+
+  it('przegląd r2: blok zaparkowany przez „Tak” (nie mieści się przed granicą) – bez ostrzeżenia', () => {
+    const plan = [block({ id: 'ru', cat: 'rutyny', at: '06:00', min: 45 }), block({ id: 'an', cat: 'analiza', at: '07:30', min: 60 }), fixed('f', '08:30', 60)]
+    const s = new Scenario({ date: DATE, plan, settings: { transitionBufferMin: 0 } }).approve('08:20', '06:30')
+    const ctx = s.contextAt(s.at('07:00'), { plan: plan.map((b) => (b.id === 'ru' ? { ...b, startMin: lm('06:45') } : b)) })
+    const lw = detectLateWake(ctx, computeDay(ctx), null)!
+    expect(lw.parks.map((b) => b.id)).toContain('an')
+    expect(lw.shifts.find((x) => x.block.id === 'an')?.fixedAt).toBeUndefined()
   })
 })

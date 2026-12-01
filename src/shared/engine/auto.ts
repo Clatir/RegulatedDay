@@ -488,9 +488,10 @@ export function besideFixed(state: DayState, id: string): boolean {
   if (!run || !run.bg || run.to !== OPEN) return false
   if (state.facts.autos.some((a) => a.rule === 'fixedStart' && a.k === 'block.fg' && a.block === id && a.at === run.from)) return true
   // Sent behind by a click on „Zacznij” of a fixed (or waiting) block (D701): its run in front switched behind (`block.fg`) by the very click that
-  // began that block in front (T3346: the same computer and instant – not only the same minute of the axis).
+  // began that block in front (T3346: the same computer and instant – not only the same minute of the axis). The run before it in front only – a
+  // request written after the fact (`splits`) may have cut its end earlier.
   const prev = runs!.at(-2)
-  if (!prev || prev.bg || prev.to !== run.from) return false
+  if (!prev || prev.bg || prev.to > run.from) return false
   const infos = new Map(state.blocks.map((b) => [b.id, b]))
   for (const [x, f] of state.facts.blocks) {
     const info = x === id ? undefined : infos.get(x)
