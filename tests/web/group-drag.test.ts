@@ -118,10 +118,14 @@ describe('zapis przeciągnięcia grupy („Tydzień”): jedna zmiana wszystkich
     expect(dayFileFrom(s.files[MON]!, MON).movedTo).toEqual({ x: WED, y: WED })
     expect(lineOf('week')).toBe('Przeniesiono 2 bloki · Nakłada się na 1 blok')
     expect(useGroupLine.getState().lines.week?.act?.label).toBe('Rozsuń')
+    const spread = useGroupLine.getState().lines.week!.act!
     await act(() => undoGroupLine('week'))
     expect(startsOf(s.files[MON], MON)).toEqual({ x: lm('11:00'), y: lm('11:30') })
     expect(startsOf(s.files[WED], WED)).toEqual({ w: lm('12:15') })
     expect(lineOf('week')).toBeUndefined()
+    // „Rozsuń” of the move taken back (D708): the blocks it brought are gone from Wednesday – nothing written there.
+    await act(async () => void (await spread.run()))
+    expect(startsOf(s.files[WED], WED)).toEqual({ w: lm('12:15') })
   })
 
   it('„Cofnij” przeniesienia, z którego zapisał się tylko dzień źródłowy: drugie „Cofnij” ponawia tylko dzień docelowy (T1780, reguła T1772)', async () => {

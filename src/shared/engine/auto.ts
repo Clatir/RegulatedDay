@@ -1035,11 +1035,11 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
       if (due(endAt) && nowIdx >= tb.plannedEnd) take([auto(date, GROUP_PLAN_RULE, { k: 'block.end', block: b.id, at: endAt, done: true, rule: GROUP_PLAN_RULE, fin: true })])
       continue
     }
-    // D701: a flexible block a fixed start sent behind runs beside it to its own planned end – there it ends by itself, done (written not before
-    // it went behind). One already past its planned end then runs on behind with no end by itself (D708: nothing ends by itself – you end it).
+    // D701: a flexible block a fixed start sent behind runs beside it to its own planned end – there it ends by itself, done (its end at the very
+    // start behind too: the end is never before it went behind). One already past its planned end then runs on behind with no end by itself
+    // (D708: nothing ends by itself – you end it).
     if (tb !== fg && !b.bg && besideFixed(state, b.id)) {
-      const behindFrom = f.runs.at(-1)!.from
-      if (tb.plannedEnd > behindFrom && due(endAt) && nowIdx >= tb.plannedEnd) take([auto(date, FIXED_BESIDE_RULE, { k: 'block.end', block: b.id, at: Math.max(endAt, at(behindFrom)), done: true, rule: FIXED_BESIDE_RULE, fin: true })])
+      if (tb.plannedEnd >= f.runs.at(-1)!.from && due(endAt) && nowIdx >= tb.plannedEnd) take([auto(date, FIXED_BESIDE_RULE, { k: 'block.end', block: b.id, at: endAt, done: true, rule: FIXED_BESIDE_RULE, fin: true })])
       continue
     }
     if (tb !== fg) continue

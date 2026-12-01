@@ -173,14 +173,22 @@ export interface DaySpread {
   date: string
   plan: readonly PlanBlock[]
   pushed: readonly PushedBlock[]
-  /** The blocks the move put (moved, copied, brought) – where it put them: „Rozsuń” only while they stand there. */
-  moved: ReadonlyArray<{ id: string; startMin: number | null }>
+  /**
+   * The blocks the move put (moved, copied, brought, lengthened) – where it put them and how long: „Rozsuń” only while they stand so. `inFile` –
+   * the move wrote it into the day's file: gone from the file since (a „Cofnij” of the move, „Usuń”) – changed; else (one going with its anchor,
+   * not written) – as the day's plan has it.
+   */
+  moved: ReadonlyArray<{ id: string; startMin: number | null; durationMin: number; inFile: boolean }>
 }
 
-/** A day's „Rozsuń” after a move: `moved` – the ids of the blocks it put, their starts as `plan` (the plan the move left) has them. */
-export function daySpread(date: string, plan: readonly PlanBlock[], pushed: readonly PushedBlock[], moved: Iterable<string>): DaySpread {
+/**
+ * A day's „Rozsuń” after a move: `moved` – the ids of the blocks it put, their starts and lengths as `plan` (the plan the move left) has them;
+ * `fileAfter` – the day's file as the move leaves it (which of them it holds); left out – the move writes each of them into it (one block moved).
+ */
+export function daySpread(date: string, plan: readonly PlanBlock[], pushed: readonly PushedBlock[], moved: Iterable<string>, fileAfter?: RawRecord | null): DaySpread {
   const ids = new Set(moved)
-  return { date, plan, pushed, moved: plan.filter((b) => ids.has(b.id)).map((b) => ({ id: b.id, startMin: b.startMin })) }
+  const held = fileAfter === undefined ? null : new Set(dayFileFrom(dayRaw(fileAfter, date), date).blocks.map((b) => b.id))
+  return { date, plan, pushed, moved: plan.filter((b) => ids.has(b.id)).map((b) => ({ id: b.id, startMin: b.startMin, durationMin: b.durationMin, inFile: held ? held.has(b.id) : true })) }
 }
 
 /** The overlap of several days in one (the blocks of all of them, the earliest fixed start). */
@@ -194,8 +202,10 @@ export function joinedOverlap(list: ReadonlyArray<Overlap | undefined>): Overlap
 /**
  * „Rozsuń” (D708 p. 2): the push apart of before (D367) on a click – the starts counted at the move written over each day's file in its turn
  * (each over the block as the file holds it then), only on a day whose pushed blocks still start where the move left them and whose moved blocks
- * still stand where it put them (changed since – a „Cofnij” of the move, another move – nothing of that day: „Plan zmienił się…”). Written – the line of `view` „Przesunięto N bloków · Cofnij” (the fields' „Cofnij”, D313), today's
- * bar hears it (the marker of variants). Returns what to say when nothing was written.
+ * still stand where it put them, as long (as the day's file holds them – one the move wrote and the file no longer has is changed; one it did not
+ * write – as the plan); changed since – a „Cofnij” of the move, „Usuń”, another move, an edge – nothing of that day: „Plan zmienił się…”. Written –
+ * the line of `view` „Przesunięto N bloków · Cofnij” (the fields' „Cofnij”, D313), today's bar hears it (the marker of variants). Returns what
+ * to say when nothing was written.
  */
 export async function spreadDays(view: GroupView, spreads: readonly DaySpread[], at = Date.now()): Promise<string | void> {
   const today = logicalDayOf(at)
@@ -210,14 +220,17 @@ export async function spreadDays(view: GroupView, spreads: readonly DaySpread[],
       const file = files[d.date] ?? null
       const raw = dayRaw(file, d.date)
       const byId = new Map(d.plan.map((b) => [b.id, b]))
+      const inFile = new Map(dayFileFrom(raw, d.date).blocks.map((b) => [b.id, b]))
       const stands =
         d.pushed.every((p) => {
           const b = byId.get(p.id)
           return b != null && blockNow(raw, d.date, b).startMin === p.fromMin
         }) &&
         d.moved.every((m) => {
-          const b = byId.get(m.id)
-          return b == null || blockNow(raw, d.date, b).startMin === m.startMin
+          // Written by the move and gone from the file since (its „Cofnij” – also of a block of a template or another day –, „Usuń”) – changed;
+          // one the move did not write (it goes with its anchor) – as the plan.
+          const now = inFile.get(m.id) ?? (m.inFile ? null : (byId.get(m.id) ?? null))
+          return now != null && now.startMin === m.startMin && now.durationMin === m.durationMin
         })
       if (!stands) {
         moved = true
@@ -414,7 +427,7 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
         told: rest ? rest.moved.length : c.pushed.length,
         over: rest?.over ?? null,
         ...('overlap' in c && c.overlap ? { overlap: c.overlap } : {}),
-        ...('spread' in c && c.spread?.length ? { spread: daySpread(date, c.plan, c.spread, [...judged.take, ...judged.along]) } : {}),
+        ...('spread' in c && c.spread?.length ? { spread: daySpread(date, c.plan, c.spread, [...judged.take, ...judged.along], c.raw) } : {}),
         day,
         plan: c.plan,
         events: c.begun.length ? simEvents(day.ctx, c.begun.map((b) => ({ k: 'block.cost', block: b.id, at, costs })), at) : [],
@@ -888,7 +901,7 @@ async function moveDays(days: readonly DayIds[], to: string, at: number): Promis
     if (!moved.length || bring == null) return []
     // D708 p. 2: the target's blocks stay – what „Rozsuń” would write and what the moved blocks lie on there.
     const p = there ? spreadInto(there.day, bring, to, moved, today, onUnsettled) : null
-    m.to = { file: toFile, bring, pushedRaw: bring, pushed: 0, day: there?.day ?? null, ...(p ? { spread: daySpread(to, p.plan, p.spread, moved), overlap: p.overlap } : {}) }
+    m.to = { file: toFile, bring, pushedRaw: bring, pushed: 0, day: there?.day ?? null, ...(p ? { spread: daySpread(to, p.plan, p.spread, moved, bring), overlap: p.overlap } : {}) }
     const bringEntry = editOf(paths.day(to), toFile, bring)
     const deps: EditEntry[] = []
     const place = (e: EditEntry) => (bringEntry ? 1 : 0) + deps.push(e) - 1

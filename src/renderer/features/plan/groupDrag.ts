@@ -212,7 +212,7 @@ async function moveGroup(o: DayGroupDrag): Promise<GroupDragDone> {
   const lies = overlapWords(overlap)
   const text = dragLineText({ copy: false, moved, stayed: stayed.map((s) => s.why), energy: m.energy, series: m.series })
   const done: GroupDragDone = { status, moved, stayed, pushed, text: lies ? `${text} · ${lies}` : text, undo: null }
-  const spread = overlap?.blocks.length ? d.days.flatMap((x) => (x.spread?.length ? [daySpread(x.date, x.plan, x.spread, d.moved)] : [])) : []
+  const spread = overlap?.blocks.length ? d.days.flatMap((x) => (x.spread?.length ? [daySpread(x.date, x.plan, x.spread, d.moved, x.after)] : [])) : []
   if (spread.length) done.spread = spread
   if (m.energy) done.energy = m.energy
   const fields = m.fields

@@ -435,8 +435,8 @@ export function forecast(inp: ForecastInput): Forecast {
       from = Math.max(planned, cursor + buffer(b.categoryId), m)
     }
     // Jump behind a fixed foreground block it would hit (a protected life block stays before it) – not a block of its own hour nor one
-    // after its anchor on the rigid axis (D708, D701: it stands beside the fixed one).
-    if (!b.protectedLife && (!own || pushedByExt) && (inp.chain || !b.anchor || place != null)) {
+    // after its anchor on the rigid axis (D708, D701: it stands beside the fixed one; in the chain – one pinned, as on the axis).
+    if (!b.protectedLife && (!own || pushedByExt) && (!rigid || !b.anchor || place != null)) {
       for (const fx of fixedFg) {
         if (from < fx.to && from + left > fx.from) {
           const jump = fx.to + (fx.block.categoryId !== b.categoryId ? inp.transitionBufferMin : 0)
