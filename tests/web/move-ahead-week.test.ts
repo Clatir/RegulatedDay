@@ -14,7 +14,7 @@ import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { afterMoveWeek, movedDayPlan, moveWeekBlock, unrunMoved, type WeekMove } from '@renderer/features/week/weekMove'
 import { countedDay } from '@renderer/store/day'
-import { UNRUN_FAILED_TEXT, UNRUN_WAITS_TEXT } from '@renderer/features/today/dayActions'
+import { UNRUN_FAILED_TEXT, UNRUN_PENDING_TEXT } from '@renderer/features/today/dayActions'
 import { useData } from '@renderer/store/data'
 import { undoGroupLine, useGroupLine } from '@renderer/store/groupLine'
 import { useUi } from '@renderer/store/ui'
@@ -51,7 +51,7 @@ function stub(unrun: { ok: boolean; why: string | null } = { ok: true, why: null
   const heard: Array<() => void> = []
   const held: EditEntry[] = []
   const planPushed = vi.fn(async () => undefined)
-  const events = scenario().contextAt(AT).events
+  const events = [...scenario().contextAt(AT).events]
   const timer = vi.fn(async (req: TimerIn) => (req.a === 'unrun' ? { ...unrun, confirm: null } : { ok: true, why: null, confirm: null }))
   const rd: Partial<RdApi> = {
     dayFiles: async (dates: readonly string[]) => Object.fromEntries(dates.map((d) => [d, files[d] ?? null])),
@@ -85,7 +85,7 @@ function stub(unrun: { ok: boolean; why: string | null } = { ok: true, why: null
     for (const e of held.splice(0)) if (dates.includes(dateOf(e.rel))) lay(e)
     for (const cb of [...heard]) cb()
   }
-  return { files, timer, answer, heard, planPushed }
+  return { files, timer, answer, heard, planPushed, events }
 }
 const planOf = (raw: RawRecord | null | undefined, date: string) => dayFileFrom(raw ?? {}, date).blocks
 
@@ -148,37 +148,41 @@ describe('D706 w „Tygodniu” i „3 dniach”', () => {
     }
   })
 
-  it('zapis na inny dzień stał się pytaniem: po odpowiedzi „moje” na dniu docelowym (źródło – „ich”) – `unrun` i linia z „Nakłada się…” (przegląd r2)', async () => {
+  it('T3359: zapis na inny dzień stał się pytaniem – `unrun` nie wysłany ani po odpowiedzi; jeden dymek; `afterMoveWeek` nic nie robi', async () => {
     const s = stub({ ok: true, why: null }, { asked: true })
     const m: WeekMove = { blockId: 'a', name: 'Pisanie', from: TODAY, to: TOMORROW, startMin: lm('10:00'), ahead: true }
     const res = await moveWeekBlock(m, AT)
-    expect(res).toMatchObject({ status: 'pending', begun: true })
-    expect(await afterMoveWeek(m, res)).toBe(true)
-    expect(useUi.getState().toasts.map((t) => t.text)).toContain(UNRUN_WAITS_TEXT)
+    expect(res.status).toBe('pending')
+    expect(res.begun).toBeUndefined()
+    expect(await afterMoveWeek(m, res)).toBe(false)
+    expect(useUi.getState().toasts.map((t) => t.text).filter((t) => t === UNRUN_PENDING_TEXT)).toHaveLength(1)
+    expect(s.heard).toHaveLength(0)
+    s.answer([TODAY, TOMORROW])
+    await new Promise<void>((r) => queueMicrotask(r))
     expect(s.timer).not.toHaveBeenCalled()
-    s.answer([TOMORROW])
-    await vi.waitFor(() => expect(s.timer).toHaveBeenCalledWith({ a: 'unrun', block: 'a', day: TODAY }))
-    await vi.waitFor(() => expect(useGroupLine.getState().lines.week?.text).toMatch(/^Przeniesiono: Pisanie na .+ · przebieg zdjęty z dnia · nakłada się/))
   })
 
-  it('w dniu pytanie, po odpowiedzi – pasek słyszy o przesuniętych (`tellBar`) (przegląd r2)', async () => {
+  it('linia przeniesienia zaczętego jak każdego przeniesienia: bloki „po bloku”, które zostały w swoim dniu (przegląd r4)', async () => {
     const s = stub()
-    const entry = { rel: `days/${TODAY.slice(0, 4)}/${TODAY}.json`, edits: [] } as unknown as EditEntry
-    const m: WeekMove = { blockId: 'a', name: 'Pisanie', from: TODAY, to: TODAY, startMin: lm('12:00'), ahead: true }
-    const res = { status: 'pending' as const, push: null, pushed: 2, begun: true as const, wrote: [{ date: TODAY, entry, made: null, moved: 2 }] }
-    // „Today” of the answer is the clock's when it comes (review r3) – here the day of the move.
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date(AT))
-    try {
-      expect(await afterMoveWeek(m, res)).toBe(true)
-      for (const cb of [...s.heard]) cb()
-      await vi.waitFor(() => expect(s.planPushed).toHaveBeenCalledWith(TODAY, 2, entry, null, false))
-    } finally {
-      vi.useRealTimers()
-    }
-    // Then its run off the day (the move's own way, `unrunMoved`).
-    await vi.waitFor(() => expect(s.timer).toHaveBeenCalledWith({ a: 'unrun', block: 'a', day: TODAY }))
-    await vi.waitFor(() => expect(useGroupLine.getState().lines.week).toBeDefined())
+    const m: WeekMove = { blockId: 'a', name: 'Pisanie', from: TODAY, to: TOMORROW, startMin: lm('10:00'), ahead: true }
+    const res = await moveWeekBlock(m, AT)
+    expect(res).toMatchObject({ status: 'saved', begun: true })
+    await unrunMoved(m, res)
+    // „k” after „a” stays on its day with its hour (D708 p. 3) – said as any move says it.
+    expect(useGroupLine.getState().lines.week!.text).toMatch(/^Przeniesiono: Pisanie na \S+ \S+ · przebieg zdjęty z dnia · blok został w swoim dniu/)
+    expect(s.timer).toHaveBeenCalledWith({ a: 'unrun', block: 'a', day: TODAY })
+  })
+
+  it('zaczęty „po bloku” bez kotwicy w planie (brak końca z planu) – nie miniony: oś bez chwytu, przeniesienie odmówione (przegląd r4)', async () => {
+    const plan = [...PLAN, after('o', 'nie-ma', 30)]
+    const ev = new Scenario({ date: TODAY, plan, wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null).start('o', '08:30').pause('o', '08:40')
+    const day = horizonDay(ev.contextAt(AT), 'today')
+    expect(day.blocks.find((b) => b.id === 'o' && !b.outsidePlan)?.ahead).toBeUndefined()
+    const s = stub()
+    s.files[TODAY] = fileOf(TODAY, plan)
+    s.events.splice(0, s.events.length, ...ev.contextAt(AT).events)
+    expect((await moveWeekBlock({ blockId: 'o', name: 'o', from: TODAY, to: TOMORROW, startMin: lm('16:00'), ahead: true }, AT)).status).toBe('failed')
+    expect(planOf(s.files[TOMORROW], TOMORROW).some((b) => b.id === 'o')).toBe(false)
   })
 
   it('IPC zawodzi przy `unrun` – przeniesienie wraca, dymek naszymi słowami (nie Electrona); `notBegun` – linia bez „przebieg zdjęty z dnia” (przegląd r1)', async () => {
@@ -192,7 +196,9 @@ describe('D706 w „Tygodniu” i „3 dniach”', () => {
     expect(planOf(s.files[TOMORROW], TOMORROW).some((b) => b.id === 'a')).toBe(false)
     s.timer.mockImplementationOnce(async () => ({ ok: false, why: 'ten blok się nie zaczął', confirm: null, code: 'notBegun' }))
     await unrunMoved(m, await moveWeekBlock(m, AT))
-    expect(useGroupLine.getState().lines.week!.text).toMatch(/^Przeniesiono: Pisanie na [^·]+?( · nakłada.*)?$/)
+    const line = useGroupLine.getState().lines.week!.text
+    expect(line).toMatch(/^Przeniesiono: Pisanie na /)
+    expect(line).not.toContain('przebieg zdjęty z dnia')
   })
 
   it('`unrun` odmówiony – przeniesienie wraca, dymek mówi dlaczego', async () => {

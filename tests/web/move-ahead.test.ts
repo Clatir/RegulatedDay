@@ -16,7 +16,8 @@ import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
 import { placeLogical } from '@shared/time/day'
 import { dayAxis } from '@renderer/features/plan/dayItems'
-import { afterAnswer, moveBegunBlock, pushDayBlocks, putChange, RERUN_FAILED_TEXT, UNRUN_FAILED_TEXT, UNRUN_UNKNOWN_TEXT, UNRUN_WAITS_TEXT, unrunStayedText } from '@renderer/features/today/dayActions'
+import { moveBegunBlock, pushDayBlocks, putChange, RERUN_FAILED_TEXT, UNRUN_FAILED_TEXT, UNRUN_PENDING_TEXT } from '@renderer/features/today/dayActions'
+import { act } from 'react'
 import { dragChange } from '@renderer/features/today/dayPush'
 import { useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
@@ -140,24 +141,6 @@ describe('D706 – miniony blok przeciąga się na teraz albo w przyszłość', 
     expect(await useGroupLine.getState().lines.today!.undo()).toBe(`Nie cofnięto: ${RERUN_FAILED_TEXT}`)
   })
 
-  it('czekanie na odpowiedź kończy się po czasie – dymek, że przebieg został (przegląd r2)', () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      const heard: Array<() => void> = []
-      ;(globalThis as unknown as { window: { rd: Partial<RdApi> } }).window = { rd: { onData: (cb: () => void) => (heard.push(cb), () => void heard.splice(0)) } }
-      const then = vi.fn()
-      const gaveUp = vi.fn()
-      afterAnswer([{ date: TODAY, entry: { rel: 'days/x.json', edits: [] } as unknown as EditEntry, made: null }], then, gaveUp, 1000)
-      vi.advanceTimersByTime(1000)
-      expect(gaveUp).toHaveBeenCalledTimes(1)
-      expect(then).not.toHaveBeenCalled()
-      expect(heard).toHaveLength(0)
-      expect(unrunStayedText('Pisanie')).toBe('Przebieg „Pisanie” został w dniu – przeniesienie nie zapisało się.')
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
   it('bufor dekompresji miniony – nie przeciąga się (przegląd r2)', () => {
     const s = new Scenario({ date: TODAY, plan: [...PLAN, { ...block({ id: 'buf', cat: 'inne', after: 'a', min: 10 }), origin: 'decompress', sourceId: 'a' }], wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null)
     s.start('a', '09:00').end('a', '09:20')
@@ -218,39 +201,28 @@ describe('D706 – miniony blok przeciąga się na teraz albo w przyszłość', 
     expect(useGroupLine.getState().lines.today).toBeUndefined()
   })
 
-  it('zapis planu stał się pytaniem: przebieg zostaje (dymek); po odpowiedzi „moje” – `unrun` i linia (przegląd r1)', async () => {
+  it('T3359: zapis planu stał się pytaniem – `unrun` nie wysłany ani teraz, ani po sygnale danych; jeden dymek', async () => {
     const m = model('11:00')
     const s = stub(fileOf(PLAN), { ok: true, why: null }, { asked: true })
     const c = dragChange(m, 'a', { startMin: lm('14:00'), endMin: lm('14:00') }, null, { startMin: lm('14:00'), endMin: lm('14:00') }, true)!
-    const ok = await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save: async (sent) => ({ out: await pushDayBlocks(TODAY, s.files[TODAY] ?? null, (r) => putChange(r, TODAY, m.ctx.plan, c), [], sent) }), lies: { text: null } })
-    expect(ok).toBe(false)
-    expect(s.timer).not.toHaveBeenCalled()
-    expect(useUi.getState().toasts.map((t) => t.text)).toContain(UNRUN_WAITS_TEXT)
-    s.answer()
-    await vi.waitFor(() => expect(s.timer).toHaveBeenCalledWith({ a: 'unrun', block: 'a', day: TODAY }))
-    await vi.waitFor(() => expect(useGroupLine.getState().lines.today?.text).toBe('Przeniesiono: Pisanie · przebieg zdjęty z dnia'))
-    expect(s.heard).toHaveLength(0)
-  })
-
-  it('odpowiedź zapisana, zanim okno zaczęło słuchać: `unrun` od razu, bez dymka „nie zapisało się” (przegląd r3)', async () => {
-    const m = model('11:00')
-    const s = stub(fileOf(PLAN), { ok: true, why: null }, { asked: true, laid: true })
-    const c = dragChange(m, 'a', { startMin: lm('14:00'), endMin: lm('14:00') }, null, { startMin: lm('14:00'), endMin: lm('14:00') }, true)!
     expect(await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save: async (sent) => ({ out: await pushDayBlocks(TODAY, s.files[TODAY] ?? null, (r) => putChange(r, TODAY, m.ctx.plan, c), [], sent) }), lies: { text: null } })).toBe(false)
-    await vi.waitFor(() => expect(s.timer).toHaveBeenCalledWith({ a: 'unrun', block: 'a', day: TODAY }))
-    await vi.waitFor(() => expect(useGroupLine.getState().lines.today?.text).toBe('Przeniesiono: Pisanie · przebieg zdjęty z dnia'))
-    expect(useUi.getState().toasts.map((t) => t.text)).not.toContain(unrunStayedText('Pisanie'))
+    expect(useUi.getState().toasts.map((t) => t.text).filter((t) => t === UNRUN_PENDING_TEXT)).toHaveLength(1)
     expect(s.heard).toHaveLength(0)
+    // Your answer „moje” writes the move later: nothing of it takes the run off (the block is dragged again for that).
+    s.answer()
+    await act(async () => undefined)
+    expect(s.timer).not.toHaveBeenCalled()
+    expect(useGroupLine.getState().lines.today).toBeUndefined()
   })
 
-  it('wysłane bez odpowiedzi (los nieznany): własne słowa, nie „czeka na Twoją odpowiedź” (przegląd r3)', async () => {
+  it('T3359: wysłane bez pełnej odpowiedzi – tylko błąd zapisu, bez drugiego dymku; `unrun` nie wysłany', async () => {
     const m = model('11:00')
     const s = stub(fileOf(PLAN), { ok: true, why: null }, { partial: true })
     const c = dragChange(m, 'a', { startMin: lm('14:00'), endMin: lm('14:00') }, null, { startMin: lm('14:00'), endMin: lm('14:00') }, true)!
     expect(await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save: async (sent) => ({ out: await pushDayBlocks(TODAY, s.files[TODAY] ?? null, (r) => putChange(r, TODAY, m.ctx.plan, c), [], sent) }), lies: { text: null } })).toBe(false)
     const said = useUi.getState().toasts.map((t) => t.text)
-    expect(said).toContain(UNRUN_UNKNOWN_TEXT)
-    expect(said).not.toContain(UNRUN_WAITS_TEXT)
+    expect(said).toHaveLength(1)
+    expect(said[0]).toMatch(/^Nie zapisano: odpowiedź zapisu jest niepełna/)
     expect(s.timer).not.toHaveBeenCalled()
   })
 
