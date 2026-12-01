@@ -7,7 +7,7 @@
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DataView, EditEntry, EditOutcome, RdApi } from '@shared/api'
 import { setAt } from '@shared/data/merge'
 import { DEFAULT_SCALE, wizardItems, wizardSourcesOf, type WizardDraft, type WizardItem } from '@shared/engine/costWizard'
@@ -17,7 +17,7 @@ import { routineFrom } from '@shared/model/routines'
 import { settingsOn } from '@shared/model/settings'
 import { addDays } from '@shared/time/zone'
 import { applyWizard, dropDraft, saveDraft, saveScale, storedFrom, useWizardStored, wizardLineText, type WizardStored } from '@renderer/features/costWizard/costWizardSave'
-import { resetSettingsFrom } from '@renderer/features/settings/settingsStore'
+import { resetSettingsFrom, saveSettingsFrom } from '@renderer/features/settings/settingsStore'
 import { fieldText } from '@renderer/lib/recordText'
 import { reloadData, useData } from '@renderer/store/data'
 import { useGroupLine } from '@renderer/store/groupLine'
@@ -269,17 +269,44 @@ describe('jeden zapis kosztów i „Cofnij” (D729, T3485)', () => {
     expect(useGroupLine.getState().lines.settings).toBeUndefined()
   })
 
-  it('T3537: `made` zmiany i jej „Cofnij” – po każdej zmianie w pliku (także o późniejszym `made` z drugiego komputera): zapis konfiguratora leży na wierzchu', async () => {
-    const later = Date.now() + 1e9
-    rdJson = { ...rdJson, settings: [{ id: 'z', from: TOMORROW, at: null, made: later, patch: { categories: { inne: { costs: c(4, 4, 4, 4) } } } }] }
-    await reloadData()
-    expect(await applyWizard(itemsNow(), draft({ values: { 'c:inne': { emotions: 8 } } }))).toBe(1)
-    const mine = lastChange()
-    expect(mine.made).toBeGreaterThan(later)
-    expect(settingsOn(rdFrom(rdJson).settings, TOMORROW).categories.inne!.costs).toEqual(c(4, 8, 4, 4))
-    await useGroupLine.getState().lines.settings!.undo()
-    expect(lastChange().made).toBeGreaterThan(mine.made)
-    expect(settingsOn(rdFrom(rdJson).settings, TOMORROW).categories.inne!.costs).toEqual(c(4, 4, 4, 4))
+  it('T3537 cofnięte (r2): `made` – zegar w turze zapisu, jak każda zmiana ustawień; późniejsza zwykła zmiana z tą samą datą „od” leży na wierzchu, mimo zmiany drugiego komputera z zegarem 2 dni z przodu', async () => {
+    const t0 = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(t0)
+    try {
+      rdJson = { ...rdJson, settings: [{ id: 'z', from: TOMORROW, at: null, made: t0 + 2 * 86_400_000, patch: { categories: { analiza: { costs: c(4, 4, 4, 4) } } } }] }
+      await reloadData()
+      expect(await applyWizard(itemsNow(), draft({ values: { 'c:inne': { emotions: 8 } } }))).toBe(1)
+      expect(lastChange().made).toBe(t0)
+      clock.mockReturnValue(t0 + 1000)
+      expect(await saveSettingsFrom({ categories: { inne: { costs: c(6, 6, 6, 6) } } }, { from: TOMORROW, at: null })).toBe(true)
+      expect(settingsOn(rdFrom(rdJson).settings, TOMORROW).categories.inne!.costs).toEqual(c(6, 6, 6, 6))
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('T3537 cofnięte (r2): „Cofnij” konfiguratora – `made` z zegara w jego turze, nie po zmianie drugiego komputera z zegarem z przodu', async () => {
+    const t0 = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(t0)
+    try {
+      rdJson = { ...rdJson, settings: [{ id: 'z', from: TOMORROW, at: null, made: t0 + 2 * 86_400_000, patch: { categories: { analiza: { costs: c(4, 4, 4, 4) } } } }] }
+      await reloadData()
+      await applyWizard(itemsNow(), draft({ values: { 'c:inne': { emotions: 8 } } }))
+      clock.mockReturnValue(t0 + 1000)
+      await useGroupLine.getState().lines.settings!.undo()
+      expect(lastChange().made).toBe(t0 + 1000)
+      expect(lastChange().patch.categories.inne!.costs).toEqual(c(3, 3, 3, 3))
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('T3547: koszty zapisane, a szkicu nie udało się usunąć – dymek, liczba zapisanych jak dotąd', async () => {
+    await saveDraft(run())
+    answer = (list) => list.map((e) => (e.edits.some((x) => x.path[0] === 'costWizard') ? { status: 'conflict' as const } : { status: 'applied' as const }))
+    expect(await applyWizard(itemsNow(), run())).toBe(3)
+    expect(useUi.getState().toasts.map((t) => t.text)).toContain('Koszty zapisane. Szkicu nie udało się usunąć – „Konfigurator kosztów” → „Zacznij od nowa” go usunie.')
+    expect(useGroupLine.getState().lines.settings?.text).toBe('Zapisano koszty 3 wydarzeń')
   })
 
   it('odmiana linii (jak `costsCount`)', () => {

@@ -116,6 +116,11 @@ export interface SummaryRow {
   after: Costs
   /** Pools whose number changes. */
   changed: Pool[]
+  /**
+   * T3548: a row that writes an item without costs of its own – the pools not in `changed` whose number it takes over from its base (or as it
+   * costs now) and keeps as its own: they stop following the base. Any other row – none.
+   */
+  copied: Pool[]
   /** „Zostaw” – shown without a tick box. */
   kept: boolean
   /** Ticked (not in `unticked`) and with a change – it is written. */
@@ -381,7 +386,7 @@ export function summaryRows(items: readonly WizardItem[], draft: WizardDraft): S
   const rowOf = (it: WizardItem): SummaryRow | null => {
     if (memo.has(it.key)) return memo.get(it.key)!
     let row: SummaryRow | null = null
-    if (keptIn(draft, it.key)) row = { key: it.key, name: nameOf(it), kind: it.kind, before: it.current, after: it.current, changed: [], kept: true, writes: false, source: SOURCE_KEPT }
+    if (keptIn(draft, it.key)) row = { key: it.key, name: nameOf(it), kind: it.kind, before: it.current, after: it.current, changed: [], copied: [], kept: true, writes: false, source: SOURCE_KEPT }
     else {
       const own = Object.fromEntries(POOLS.map((p) => [p, ownValue(draft, it.key, p)])) as Record<Pool, number | null>
       if (POOLS.some((p) => own[p] != null)) {
@@ -393,7 +398,9 @@ export function summaryRows(items: readonly WizardItem[], draft: WizardDraft): S
         // costs then its base's `after` (a variant left at 3 under a subcategory going 3 → 10 is written, one at the subcategory's 10 is not).
         const changed = POOLS.filter((p) => after[p] !== rest[p])
         const off = unticked.has(it.key)
-        row = { key: it.key, name: nameOf(it), kind: it.kind, before: it.current, after, changed, kept: false, writes: !off && changed.length > 0, source: sourceOf(it, off) }
+        const writes = !off && changed.length > 0
+        const copied = writes && it.origin === 'unset' ? POOLS.filter((p) => !changed.includes(p)) : []
+        row = { key: it.key, name: nameOf(it), kind: it.kind, before: it.current, after, changed, copied, kept: false, writes, source: sourceOf(it, off) }
       }
     }
     memo.set(it.key, row)

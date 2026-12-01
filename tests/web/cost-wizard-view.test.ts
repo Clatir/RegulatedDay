@@ -39,6 +39,8 @@ vi.mock('@shared/engine/costWizard', async (orig) => {
 })
 
 const {
+  cellOf,
+  COPIED_TITLE,
   dayMonth,
   FILTERS,
   groupRows,
@@ -46,6 +48,7 @@ const {
   hintTitle,
   isPattern,
   keyAction,
+  leavesRow,
   lengthText,
   matchesQuery,
   movedKey,
@@ -306,6 +309,16 @@ describe('znak podpowiedzi na osi (T3531)', () => {
   })
 })
 
+describe('fokus opuszcza wiersz (T3540)', () => {
+  it('w głąb wiersza – nie; poza wiersz – tak; razem z oknem (Alt+Tab: brak celu, dokument bez fokusu) – nie', () => {
+    expect(leavesRow(true, true, true)).toBe(false)
+    expect(leavesRow(false, true, true)).toBe(true)
+    expect(leavesRow(false, false, true)).toBe(true)
+    expect(leavesRow(false, true, false)).toBe(true)
+    expect(leavesRow(false, false, false)).toBe(false)
+  })
+})
+
 describe('klawisze wiersza (D727)', () => {
   it('← → o 1, ↑ ↓ następne wydarzenie, reszta i klawisze z Ctrl – nie nasze', () => {
     expect(keyAction('ArrowLeft')).toEqual({ type: 'step', delta: -1 })
@@ -390,7 +403,7 @@ describe('podsumowanie (D729)', () => {
     const base = item('c:a')
     const variant = item('v:a/x', { kind: 'variant', parentKey: 'c:a', baseKey: 'c:a', origin: 'unset' })
     const list = [base, variant]
-    const mk = (it: WizardItem, before: number, after: number, changed: Pool[]): SummaryRow => ({ key: it.key, name: it.name, kind: it.kind, before: c(before), after: c(after), changed, kept: false, writes: true, source: 'x' })
+    const mk = (it: WizardItem, before: number, after: number, changed: Pool[]): SummaryRow => ({ key: it.key, name: it.name, kind: it.kind, before: c(before), after: c(after), changed, copied: [], kept: false, writes: true, source: 'x' })
     const rows = [mk(base, 5, 10, ['head']), mk(variant, 5, 5, ['head'])]
     expect(sameCellHint(rows[1]!, rows, list, 'head')).toBe('zostaje – podkategoria idzie na 10')
     // Zmiana prawdziwa, pula bez zmiany i pozycja bez bazy – bez podpowiedzi.
@@ -402,7 +415,15 @@ describe('podsumowanie (D729)', () => {
     expect(sameCellHint(neg[1]!, neg, list, 'head')).toBe('zostaje – podkategoria idzie na −6')
   })
 
-  const row = (key: string, changed: Pool[], writes: boolean): SummaryRow => ({ key, name: key, kind: 'category', before: c(1), after: c(2), changed, kept: false, writes, source: 'podkategoria' })
+  const row = (key: string, changed: Pool[], writes: boolean): SummaryRow => ({ key, name: key, kind: 'category', before: c(1), after: c(2), changed, copied: [], kept: false, writes, source: 'podkategoria' })
+  it('komórka puli skopiowanej z bazy (T3548): znacznik i podpowiedź, osobno od zmiany', () => {
+    const row: SummaryRow = { key: 'v:a/x', name: 'x', kind: 'variant', before: c(5, 4), after: c(10, 4), changed: ['head'], copied: ['emotions'], kept: false, writes: true, source: 'wariant' }
+    expect(cellOf(row, 'head')).toEqual({ changed: true, copied: false, before: 5, after: 10 })
+    expect(cellOf(row, 'emotions')).toEqual({ changed: false, copied: true, before: 4, after: 4 })
+    expect(cellOf(row, 'senses')).toMatchObject({ changed: false, copied: false })
+    expect(COPIED_TITLE).toBe('przestaje dziedziczyć z podkategorii')
+  })
+
   it('razem: tylko wiersze, które się zapisują', () => {
     expect(summaryTotals([row('a', ['head', 'body'], true), row('b', ['head'], false), row('c', ['senses'], true)])).toEqual({ events: 2, changes: 3 })
     expect(summaryTotals([])).toEqual({ events: 0, changes: 0 })

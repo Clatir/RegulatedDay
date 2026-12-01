@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.45.0
+Konfigurator kosztów: zamiast wpisywać cztery liczby przy każdym wydarzeniu, przechodzisz przez krótki wywiad – wybierasz wzorce, a resztę ustawiasz na suwakach względem nich. Ręczna edycja kosztów działa jak dotąd.
+
+**Konfigurator kosztów**
+- W Ustawieniach („Kategorie”) przycisk „Konfigurator kosztów” (także w Ctrl K). Obejmuje podkategorie, ich warianty (pod podkategorią, „↳”), sposoby regeneracji i rutyny; pytanie dotyczy typowego bloku – przy nazwie jego długość.
+- Krok 1 „Wzorce”: skala słów (bardzo lekko 3 · lekko 6 · normalnie 10 · ciężko 15 · bardzo ciężko 25 · ekstremalnie ciężko 40, regeneracja – te same liczby z minusem, „obojętne” 0) – liczby możesz zmienić, zapamiętają się. Dla każdej puli wzorzec lekki, ciężki i – jeśli chcesz – regenerujący.
+- Kroki 2–5 – pula po puli: lista z suwakiem „← regeneruje · 0 · męczy →” w każdym wierszu, kreski wzorców, słowo i liczba na bieżąco. Klik w oś albo przeciągnięcie kropki, ← → o 1, ↑ ↓ następne wydarzenie, Delete zdejmuje liczbę; filtr „nieustawione / ustawione ręcznie” i „Szukaj wydarzenia”.
+- Koszt ustawiony wcześniej ręcznie pokazuje „było N” i pyta „Zostaw” albo „Ustal od nowa”.
+- Podsumowanie „przed → po” z odznaczaniem wierszy i „drabinką” (wydarzenia puli od najlżejszego do najcięższego). „Zapisz N wydarzeń” zapisuje wszystko naraz, od daty z „Zmiana od”, z „Cofnij”. Do zapisu nic się nie zmienia.
+- „Przerwij – szkic zostaje” na każdym kroku i „Wznów konfigurator” – szkic jest w folderze danych, więc wznowisz go też na drugim komputerze. Następny przebieg zaczyna od wzorców z poprzedniego, a dawne miejsca widać na osi jako znak „ostatnio N”.
+
 ## 1.43.0
 Regeneracja po bloku zamiast buforów dekompresji: progi osobno dla G, E, B i C, przełącznik „auto / zawsze / nigdy” przy bloku, rutynie i podkategorii, a „Wstaw” kładzie zwykły blok Regeneracji. Czas „Odcinam się” widać na osi i pasach energii.
 

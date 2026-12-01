@@ -3,9 +3,10 @@
  * 1 „Wzorce” (the scale and the three patterns of each pool), 2–5 the pools one by one (the list with sliders), 6 „Podsumowanie” (what changes,
  * one save). „Przerwij – szkic zostaje” on every step saves the draft and closes; Esc does the same. The draft lives in `wizardStore`.
  */
+import { useEffect } from 'react'
 import { useEscapeLayer } from '../../lib/escape'
 import { LAST_STEP, poolOfStep, stepLine } from './wizardView'
-import { pauseWizard, useWizard } from './wizardStore'
+import { flushDraft, pauseWizard, useWizard } from './wizardStore'
 import { PatternsStep } from './PatternsStep'
 import { PoolStep } from './PoolStep'
 import { SummaryStep } from './SummaryStep'
@@ -15,6 +16,16 @@ export function CostWizard() {
   const draft = useWizard((s) => s.draft)
   const items = useWizardItems()
   useEscapeLayer(true, () => void pauseWizard())
+  // The window loses the focus or is hidden (leaving the program by its icon starts with a click outside the window): the draft is saved at once (T3546).
+  useEffect(() => {
+    const hidden = () => document.visibilityState === 'hidden' && flushDraft()
+    window.addEventListener('blur', flushDraft)
+    document.addEventListener('visibilitychange', hidden)
+    return () => {
+      window.removeEventListener('blur', flushDraft)
+      document.removeEventListener('visibilitychange', hidden)
+    }
+  }, [])
   if (!draft) return null
   const pool = poolOfStep(draft.step)
   return (

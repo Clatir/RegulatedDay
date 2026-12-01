@@ -388,6 +388,18 @@ describe('podsumowanie (D728, D729, T3481)', () => {
     expect(off.get('v:inne/a')).toMatchObject({ changed: [], writes: false })
   })
 
+  it('T3548: `copied` – pule zapisywanego wiersza bez własnego kosztu, których liczba przechodzi z bazy (przestają dziedziczyć); inne wiersze – brak', () => {
+    const rows = new Map(summaryRows(list, draft({ values: { 'c:inne': { head: 10, emotions: 8 }, 'v:inne/a': { head: 3 }, 'v:inne/b': { head: 9 }, 'r:r1': { body: 2 } }, choices: { 'r:r2': 'keep' } })).map((r) => [r.key, r]))
+    expect(rows.get('v:inne/a')).toMatchObject({ after: c(3, 8, 3, 3), changed: ['head'], copied: ['emotions', 'senses', 'body'], writes: true })
+    expect(rows.get('r:r1')).toMatchObject({ after: c(3, 0, 3, 2), changed: ['body'], copied: ['head', 'emotions', 'senses'] })
+    // With costs of its own, a subcategory, a row that writes nothing, a „Zostaw” – nothing copied.
+    expect(rows.get('v:inne/b')!.copied).toEqual([])
+    expect(rows.get('c:inne')!.copied).toEqual([])
+    expect(rows.get('r:r2')!.copied).toEqual([])
+    const quiet = summaryRows(list, draft({ values: { 'c:inne': { head: 10 }, 'v:inne/a': { head: 10 } } })).find((r) => r.key === 'v:inne/a')!
+    expect([quiet.writes, quiet.copied]).toEqual([false, []])
+  })
+
   it('drabinka (D733): od najlżejszej (najmocniej regenerującej) do najcięższej po „po”, remis – kolejność listy', () => {
     const rows = summaryRows(list, draft({ values: { 'c:inne': { head: 10 }, 'c:analiza': { head: -4 }, 'c:sesja': { head: 10 }, 'c:projekty': { head: 0 } } }))
     expect(ladder(rows, 'head').map((r) => r.key)).toEqual(['c:analiza', 'c:projekty', 'c:inne', 'c:sesja'])

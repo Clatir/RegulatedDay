@@ -65,6 +65,12 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.43.0-PA.2 Zaczęty i zaparkowany blok – wiersz w rytuale (1.43.0)
    - [ ] 1.43.0-OD.1 Dwa komputery z OneDrive: „Usuń” z menu kafelka / Delete – widok „Dziś” od razu (1.43.0)
    - [ ] 1.43.0-OD.2 Blok w tle z wczoraj nie trzyma paska; pytanie w planie porannym (1.43.0)
+   - [ ] 1.45.0-KK.1 „Konfigurator kosztów” w Ustawieniach (Kategorie) i Ctrl K; krok 1 – skala i wzorce (1.45.0)
+   - [ ] 1.45.0-KK.2 Lista z suwakami: klik, przeciąganie, strzałki, Delete, filtr, szukaj (1.45.0)
+   - [ ] 1.45.0-KK.3 Koszty ustawione ręcznie – „było N”, „Zostaw” / „Ustal od nowa” (1.45.0)
+   - [ ] 1.45.0-KK.4 Podsumowanie „przed → po”, odznaczanie, drabinka, „Zapisz N wydarzeń · Cofnij” (1.45.0)
+   - [ ] 1.45.0-KK.5 „Przerwij – szkic zostaje” i „Wznów konfigurator”, także na drugim komputerze (1.45.0)
+   - [ ] 1.45.0-KK.6 Drugi przebieg: „wzorce jak ostatnio” i znak „ostatnio N” na osi (1.45.0)
    - [ ] 1.39.0-A.1 Pasek: „Skończyłem: <nazwa>” przed i po planowanym końcu (1.39.0)
    - [ ] 1.39.0-A.2 Pasek przy 100 %: „Dalej: <nazwa>” i „Skończyłem: <nazwa>” w dwóch liniach (1.39.0)
    - [ ] 1.39.0-A.3 Linia „<nazwa> trwa dłużej niż plan” po 15 min (1.39.0)
@@ -3975,6 +3981,50 @@ Z plików strumieni; nie blokują odbioru.
 - **Stos Ctrl+Z (D):** zachowanie Ctrl+Z różni się od UX19 (po Ctrl+Z dymek z „Ponów”, `week.spec` poprawiony); D635–D639 poza pulą D610–D619 (koordynator); ponowienie N24 „Przywrócono” i zapomnianego komputera – gdy lista będzie się sama odświeżać; kopia Ctrl i miejsca cofane przez IPC – bez „Ponów”; suma prób „Cofnięto” bez osobnego testu.
 - **Przegląd PR końcowego (N3, low):** „Wstaw regenerację tutaj” – `planAfter` w `regenActions.ts` nie zdejmuje bufora `r.takes`; gdy bufor jest w planie bazowym, druga próba tej samej propozycji (drugi komputer, stary model) mówi „Plan zmienił się…” zamiast „już zrobione” – nic nie jest zapisywane. Poprawka: `planAfter(...).filter((b) => b.id !== r.takes?.id)` + test z buforem w planie bazowym.
 - **CI końcowe (N1, T2968):** „Bloki przy komputerze jednym ciągiem” pisze tylko prowadzący po ustaleniu (≥ 3 min od startu aplikacji) – blok, który kończy się w pierwszych ~3 min po starcie, dostaje zwykłe „Dalej?” zamiast ciągu. Zgodne z regułą prowadzącego; do decyzji, czy tak ma zostać.
+
+### 1.45.0 – konfigurator kosztów (D722–D735)
+
+#### 1.45.0-KK.1 „Konfigurator kosztów” w Ustawieniach i Ctrl K; krok 1 – skala i wzorce
+- [ ] Odebrane
+**Automatycznie:** `tests/e2e/cost-wizard.spec.ts`, `tests/web/cost-wizard-*.test.ts` – Ty: rzut oka na wygląd.
+**Jak sprawdzić:** Ustawienia → „Kategorie” → „Konfigurator kosztów” (drugi raz: Ctrl K → „Konfigurator kosztów”). Zmień jedną liczbę skali, wpisz zły układ (np. 6 przed 3), wybierz wzorce dla czterech pul.
+**Oczekiwany efekt:** okno na całą stronę „Ustawienia › Konfigurator kosztów · krok 1 z 6 · Wzorce”; po lewej skala 3 · 6 · 10 · 15 · 25 · 40 z polami, pod nią regeneracja z minusem; cztery karty pul w ich kolorach (Głowa, Emocje, Bodźce, Ciało) – lekki, ciężki, regeneruje; obok wyboru słowa liczba ze skali. Zły układ – czerwona ramka, skala zostaje poprzednia. Wygląd jak reszta aplikacji (kolory, czcionki).
+**Nie przechodzi, gdy:** przycisku nie ma w „Kategoriach” albo Ctrl K go nie zna; liczba przy wzorcu nie zgadza się ze skalą; zła skala przechodzi dalej; kolory pul inne niż na pasach energii.
+
+#### 1.45.0-KK.2 Lista z suwakami: klik, przeciąganie, strzałki, Delete, filtr, szukaj
+- [ ] Odebrane
+**Automatycznie:** `tests/e2e/cost-wizard.spec.ts`, `cost-wizard-axis`, `cost-wizard-view` – Ty: rzut oka, jak się tym pracuje.
+**Jak sprawdzić:** „Dalej: Głowa”. Kliknij w oś wiersza, przeciągnij kropkę, Tab na wiersz i ← → ↑ ↓, Delete. Przełącz „nieustawione” / „ustawione ręcznie”, wpisz kawałek nazwy w „Szukaj wydarzenia”. Zakładki Emocje, Bodźce, Ciało.
+**Oczekiwany efekt:** wiersze pogrupowane po kategoriach, warianty „↳” pod podkategorią, przy nazwie typowa długość („· 1 h (domyślnie)”, gdy jej nie ma); liczba i słowo zmieniają się na bieżąco, przy słowach kropka lekko „przyskakuje”; ← → o 1, ↑ ↓ następny wiersz, Delete zdejmuje liczbę; kreski wzorców na każdej osi; licznik zakładki „ustawione/wszystkie” rośnie. Wiersz ustawiony przy filtrze „nieustawione” nie znika spod palców.
+**Nie przechodzi, gdy:** klik w oś nic nie ustawia albo ustawia inną liczbę niż pod kursorem; strzałki skaczą o więcej niż 1; wariant nie stoi pod swoją podkategorią; licznik zakładki się nie zmienia.
+
+#### 1.45.0-KK.3 Koszty ustawione ręcznie – „było N”, „Zostaw” / „Ustal od nowa”
+- [ ] Odebrane
+**Automatycznie:** `cost-wizard-view`, `tests/unit/engine/cost-wizard.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** wiersz z kosztem, który kiedyś zmieniłeś ręcznie (albo Twoja podkategoria). Raz „Zostaw”, w innym „Ustal od nowa” i przesuń.
+**Oczekiwany efekt:** przerywane kółko w obecnym miejscu i przyciski „Zostaw” / „Ustal od nowa”; „Zostaw” – wiersz wyszarzony, liczby zostają; „Ustal od nowa” – start z obecnej liczby, obok „było N”. Wbudowana podkategoria z kosztem startowym nie pyta (w podsumowaniu „było domyślne”).
+**Nie przechodzi, gdy:** ręczny koszt nie pyta; „Zostaw” mimo to zmienia liczby po zapisie; „Ustal od nowa” startuje z 0 zamiast z obecnej liczby.
+
+#### 1.45.0-KK.4 Podsumowanie „przed → po”, odznaczanie, drabinka, „Zapisz N wydarzeń · Cofnij”
+- [ ] Odebrane
+**Automatycznie:** `tests/e2e/cost-wizard.spec.ts`, `tests/web/cost-wizard-save.test.ts`, `tests/fs/cost-wizard.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** „Dalej: Podsumowanie”. Odznacz jeden wiersz, włącz „drabinkę”, „Zapisz N wydarzeń”. Sprawdź koszt kafelka takiego wydarzenia od dnia z przełącznika „Zmiana od” (domyślnie jutro). „Cofnij” w linii pod „Kategoriami”.
+**Oczekiwany efekt:** tabela 4 pul „przed → po” (zmiana pogrubiona, bez zmiany szara), wiersze „Zostaw” bez pola; odznaczony przekreślony i nie zapisany; drabinka – wydarzenia puli od najlżejszego do najcięższego; po zapisie linia „Zapisano koszty N wydarzeń · Cofnij” i okno się zamyka; ręczna edycja kosztów pokazuje nowe liczby; „Cofnij” wraca do poprzednich (wariant bez własnego kosztu – znów „jak podkategoria”). Przed zapisem nic się nie zmienia.
+**Nie przechodzi, gdy:** koszty zmieniają się przed „Zapisz”; odznaczony wiersz się zapisuje; „Cofnij” nie przywraca; zmiana działa od innej daty niż przełącznik.
+
+#### 1.45.0-KK.5 „Przerwij – szkic zostaje” i „Wznów konfigurator”, także na drugim komputerze
+- [ ] Odebrane
+**Tylko Ty:** dwa komputery z OneDrive (szkic w folderze danych, D732).
+**Jak sprawdzić:** w kroku 3 „Przerwij – szkic zostaje”. W „Kategoriach” „Wznów konfigurator (szkic z D.MM)”. Na drugim komputerze po synchronizacji to samo. Potem „Konfigurator kosztów” przy szkicu.
+**Oczekiwany efekt:** wznowienie na tym samym kroku z odpowiedziami (z drugiego komputera – najwyżej sprzed minuty pracy); „Konfigurator kosztów” przy szkicu pyta „Szkic z D.MM przepadnie · Zacznij od nowa · Anuluj”; żadnego pytania o konflikt szkicu.
+**Nie przechodzi, gdy:** szkic znika po przerwaniu; drugi komputer go nie widzi; pojawia się pytanie o konflikt pliku ustawień przez szkic; nowy przebieg kasuje szkic bez pytania.
+
+#### 1.45.0-KK.6 Drugi przebieg: „wzorce jak ostatnio” i znak „ostatnio N” na osi
+- [ ] Odebrane
+**Automatycznie:** `tests/e2e/cost-wizard.spec.ts` – Ty: rzut oka.
+**Jak sprawdzić:** po zapisie z KK.4 zmień ręcznie jeden koszt, uruchom konfigurator jeszcze raz.
+**Oczekiwany efekt:** krok 1 – wzorce z poprzedniego razu i „Podpowiedź z poprzedniego przebiegu: wzorce jak ostatnio (D.MM)”; na osi zmienionego ręcznie wiersza mały znak „ostatnio N”, klik w niego ustawia N; nic się nie zmienia samo – ręczna zmiana zostaje, dopóki jej nie ruszysz.
+**Nie przechodzi, gdy:** wzorce startują puste; ręczna zmiana zostaje nadpisana bez Twojego ruchu; znak nie ustawia liczby.
 
 ### 1.43.0 – regeneracja po bloku (D711, D712) i „Odcinam się” na osi (D710)
 

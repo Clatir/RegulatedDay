@@ -6,11 +6,11 @@
  * telling the coordinator.
  *
  * The fields (T3491): `costWizard.draft`, `costWizard.scale`, `costWizard.hint` – each written WHOLE as one field of rd.json with its base (the
- * window's own edit, made in its turn from rd.json as the view has it, T517), never leaf by leaf of the draft: two computers never mix two drafts.
- * An older version keeps the field (its edits of rd.json are field by field, `recordEdit`). The save: one `edit` – the dated change of the
- * settings (subcategories and variants, from the bar's „Zmiana od”), the routines' records (their one cost, at once), and rd.json's
- * `costWizard` fields (the draft removed, the hint written) as an entry of its own after them – a question about the draft never holds the
- * costs back.
+ * window's own edit, made in its turn from rd.json as the view has it, T517), never leaf by leaf of the draft: two computers never mix two drafts;
+ * the later write wins without a question (T3501), and no version of the history is kept for them alone (T3534). An older version keeps the field
+ * (its edits of rd.json are field by field, `recordEdit`). The save: one `edit` of the costs – the dated change of the settings (subcategories
+ * and variants, from the bar's „Zmiana od”) and the routines' records (their one cost, at once); then, only once a cost is saved, a save of its own
+ * of rd.json's `costWizard` fields – the draft removed, the hint written (T3535; not saved – said, T3547).
  */
 import { useMemo } from 'react'
 import type { EditEntry, EditOutcome, RawRecord } from '@shared/api'
@@ -40,7 +40,6 @@ import { editOf, isSaved, logEvents, outcomeFate, rawRecord, trySaveWith, useDat
 import { showGroupLine, UndoNotDone, undoneWith, type GroupAnswer } from '../../store/groupLine'
 import { toast } from '../../store/ui'
 import { scaleKeptText, snapshotType, type ScaleFrom } from '../settings/costScale'
-import { madeAfter } from '../settings/categoryGroupEdits'
 import { changeFrom, withSettingsChange } from '../settings/settingsStore'
 
 /** What rd.json holds of the configurator now (the window's store): none – null each. */
@@ -111,7 +110,10 @@ async function saveField(fields: Partial<Record<WizardField, unknown>>, noFolder
   return isSaved(await trySaveWith(() => [wizardEntry(rawRecord(paths.settings), fields)]))
 }
 
-/** The draft saved (T3482: the screens call it on a step change and after 1.5 s without a move); false – not saved (the toast said why). */
+/**
+ * The draft saved – the screens call it on a step change, on „Przerwij – szkic zostaje” and on closing, and while the answers go on at most once a
+ * minute (T3533, `DRAFT_SAVE_GAP_MS` of `wizardStore`); false – not saved (the toast said why).
+ */
 export async function saveDraft(draft: WizardDraft): Promise<boolean> {
   return saveField({ draft }, DRAFT_NO_FOLDER_TEXT)
 }
@@ -125,6 +127,9 @@ export async function saveScale(scale: WizardScale): Promise<boolean> {
 export async function dropDraft(): Promise<boolean> {
   return saveField({ draft: undefined }, DRAFT_NO_FOLDER_TEXT)
 }
+
+/** T3547: the costs saved, the draft's removal not (a question, a refusal, nothing sent) – the way to remove it. */
+export const DRAFT_KEPT_TEXT = 'Koszty zapisane. Szkicu nie udało się usunąć – „Konfigurator kosztów” → „Zacznij od nowa” go usunie.'
 
 /** „Zapisano koszty 3 wydarzeń” (as `costsCount`: 1 wydarzenia, 2 / 5 wydarzeń); the items not saved (a question, a refusal) after it. */
 export function wizardLineText(n: number, unsaved = 0): string {
@@ -151,9 +156,8 @@ interface Entries {
 }
 
 /**
- * The entries of `w`, each made on the record as it is in the turn: rd.json with one dated change from `f` – made after every change the file
- * has (`madeAfter`, T3537: a change of another computer with a later clock never lies over it), the routines' records (a cost given up – the
- * field as it was before the save: none, or null – `absent`). A routine gone meanwhile is never made again.
+ * The entries of `w`, each made on the record as it is in the turn: rd.json with one dated change from `f`, the routines' records (a cost given up
+ * – the field as it was before the save: none, or null – `absent`). A routine gone meanwhile is never made again.
  */
 function entriesOf(w: WizardWrite, f: ScaleFrom, absent: ReadonlySet<string>): Entries {
   const list: EditEntry[] = []
@@ -168,7 +172,9 @@ function entriesOf(w: WizardWrite, f: ScaleFrom, absent: ReadonlySet<string>): E
     // No rd.json yet: made, as every change of the settings makes it.
     const raw = rawRecord(paths.settings)
     const base: RawRecord = raw ? { ...raw } : { schema: 1 }
-    settings = push(editOf(paths.settings, raw, withSettingsChange(base, w.settingsPatch, f.from, f.at, madeAfter(base))))
+    // Its `made` – the clock in the save's turn, as every change of the settings (r2: never after a `made` of another computer's clock ahead,
+    // which would put this change over the ordinary ones made after it).
+    settings = push(editOf(paths.settings, raw, withSettingsChange(base, w.settingsPatch, f.from, f.at, Date.now())))
   }
   for (const r of w.routines) {
     const rel = paths.record('routine', r.id)
@@ -239,7 +245,7 @@ export async function applyWizard(items: readonly WizardItem[], draft: WizardDra
   if (type && entries.settings != null && outcomeFate(out[entries.settings]) === 'saved') await logEvents([{ k: 'day.snapshot', day: f.from, at: f.at!, dayType: type, reason: 'today' }])
   if (!done.length) return 0
   // The run is saved (some of it at least – the rest is a question of the queue): its draft goes, its hint stays for the next one.
-  await trySaveWith(() => [wizardEntry(rawRecord(paths.settings), { draft: undefined, hint })])
+  if (!isSaved(await trySaveWith(() => [wizardEntry(rawRecord(paths.settings), { draft: undefined, hint })]))) toast(DRAFT_KEPT_TEXT, 'error', 8000)
   // Its „Cofnij” reads the day's snapshot before its save and may write the log: it is not done again (Ctrl+Y, N23).
   showGroupLine('settings', { text: wizardLineText(done.length, saved.length - done.length), undo: undoOf(f, done, absent) })
   return done.length

@@ -204,6 +204,12 @@ export function keyAction(key: string, mods: { ctrl?: boolean; alt?: boolean; me
   return null
 }
 
+/**
+ * The focus left a row (T3540): not for something inside it, and not when it went with the window (Alt+Tab: no element takes it and the document has lost
+ * it – the row stays as it is, the focus comes back to it).
+ */
+export const leavesRow = (toInside: boolean, hasTarget: boolean, documentFocused: boolean): boolean => !toInside && (hasTarget || documentFocused)
+
 /** The row `delta` away in the list (held to its ends – no wrap); a key not in the list – the first. */
 export function movedKey(keys: readonly string[], from: string, delta: 1 | -1): string | null {
   if (!keys.length) return null
@@ -261,11 +267,16 @@ export const patternNumber = (scale: WizardScale, pick: { word: WordStep } | nul
 
 export interface SummaryCell {
   changed: boolean
+  /** A pool of an item with no cost of its own that is written with the base's number – it stops inheriting (T3548). */
+  copied: boolean
   before: number
   after: number
 }
 
-export const cellOf = (row: SummaryRow, pool: Pool): SummaryCell => ({ changed: row.changed.includes(pool), before: row.before[pool], after: row.after[pool] })
+/** The tooltip of a copied pool (T3548). */
+export const COPIED_TITLE = 'przestaje dziedziczyć z podkategorii'
+
+export const cellOf = (row: SummaryRow, pool: Pool): SummaryCell => ({ changed: row.changed.includes(pool), copied: row.copied.includes(pool), before: row.before[pool], after: row.after[pool] })
 
 /**
  * The tooltip of a cell that says „5 → 5” (T3545, T3536): the number of an item with no cost of its own is compared with what it would cost without the

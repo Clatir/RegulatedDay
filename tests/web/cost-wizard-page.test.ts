@@ -22,7 +22,7 @@ vi.mock('@renderer/features/costWizard/costWizardSave', async (orig) => ({
 }))
 
 const { SettingsPage } = await import('@renderer/features/settings/SettingsPage')
-const { openWizard, useWizard } = await import('@renderer/features/costWizard/wizardStore')
+const { changeDraft, finishWizard, freezeDraft, openWizard, useWizard } = await import('@renderer/features/costWizard/wizardStore')
 const { COST_SCALE_COMMAND, COST_WIZARD_COMMAND } = await import('@renderer/features/search/records')
 const { useData } = await import('@renderer/store/data')
 const { useMachine } = await import('@renderer/store/machine')
@@ -107,5 +107,95 @@ describe('okno konfiguratora i polecenia Ctrl K strony Ustawień', () => {
     expect(q('cost-wizard')).not.toBeNull()
     expect(useUi.getState().pick).toBeNull()
     expect(savedDrafts).toHaveLength(0)
+  })
+
+  it('wybór z Ctrl K w trakcie „Zapisz N wydarzeń” nie przepada: czeka na koniec zapisu; zapis zamknął okno – wykonuje się zaraz po nim (T3547)', async () => {
+    freezeDraft(true)
+    await pick({ kind: 'command', id: COST_SCALE_COMMAND })
+    // Zapis kosztów trwa: okno stoi, polecenie czeka.
+    expect(q('cost-wizard')).not.toBeNull()
+    expect(q('cost-scale-dialog')).toBeNull()
+    expect(useUi.getState().pick).not.toBeNull()
+    await act(async () => finishWizard())
+    await act(async () => undefined)
+    expect(q('cost-wizard')).toBeNull()
+    expect(q('cost-scale-dialog')).not.toBeNull()
+    expect(useUi.getState().pick).toBeNull()
+    expect(savedDrafts).toHaveLength(0)
+  })
+
+  it('zapis kosztów nic nie zapisał: po jego końcu szkic zapisany, okno zamknięte i polecenie wykonane (T3547)', async () => {
+    freezeDraft(true)
+    await pick({ kind: 'command', id: COST_SCALE_COMMAND })
+    expect(q('cost-wizard')).not.toBeNull()
+    await act(async () => freezeDraft(false))
+    await act(async () => undefined)
+    expect(savedDrafts).toHaveLength(1)
+    expect(q('cost-wizard')).toBeNull()
+    expect(q('cost-scale-dialog')).not.toBeNull()
+  })
+
+  it('okno traci fokus albo jest ukryte: niezapisane odpowiedzi od razu (T3546)', async () => {
+    act(() => changeDraft((d) => ({ ...d, unticked: ['x'] })))
+    expect(savedDrafts).toHaveLength(0)
+    await act(async () => void window.dispatchEvent(new Event('blur')))
+    expect(savedDrafts).toHaveLength(1)
+    // Nic nowego – bez drugiego zapisu.
+    await act(async () => void window.dispatchEvent(new Event('blur')))
+    expect(savedDrafts).toHaveLength(1)
+    act(() => changeDraft((d) => ({ ...d, unticked: ['x', 'y'] })))
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    try {
+      await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+    } finally {
+      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    }
+    expect(savedDrafts).toHaveLength(2)
+  })
+
+  describe('lista puli przy filtrze „nieustawione” (T3540)', () => {
+    /** „Analiza” z kosztem innym niż startowy – ręczna: pyta „Zostaw” / „Ustal od nowa”. */
+    const manual = [{ id: 'z1', from: '2026-01-01', at: null, made: 1, patch: { categories: { analiza: { costs: { head: 20, emotions: 3, senses: 3, body: 0 } } } } }]
+    const row = () => q('cost-wizard-list')!.querySelector('[data-testid="cost-row"][data-key="c:analiza"]')
+    const unsetFilter = async () => {
+      const radio = [...q('cost-wizard-filter')!.querySelectorAll('button')].find((b) => b.textContent === 'nieustawione')!
+      await act(async () => void radio.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    }
+    beforeEach(async () => {
+      useData.setState({ rd: rdFrom({ settings: manual }) })
+      act(() => useWizard.setState({ draft: { ...useWizard.getState().draft!, step: 1 } }))
+      await act(async () => undefined)
+      await unsetFilter()
+    })
+
+    it('„Zostaw”: wiersz zostaje, fokus na jego osi (przycisk znika), ↑ ↓ dalej działają; po opuszczeniu wiersza znika z listy', async () => {
+      expect(row()).not.toBeNull()
+      const keep = row()!.querySelector<HTMLElement>('[data-testid="cost-keep"]')!
+      act(() => keep.focus())
+      await act(async () => void keep.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+      expect(row()).not.toBeNull()
+      expect(row()!.getAttribute('data-state')).toBe('kept')
+      expect(document.activeElement).toBe(q('axis-c:analiza'))
+      // Fokus poza wiersz: wiersz „Zostaw” nie jest już „nieustawiony” – znika.
+      const search = q('cost-wizard-search') as HTMLElement
+      await act(async () => search.focus())
+      expect(row()).toBeNull()
+    })
+
+    it('Alt+Tab (fokus ucieka z oknem): wiersz zostaje przypięty; zwykłe opuszczenie – znika', async () => {
+      const keep = row()!.querySelector<HTMLElement>('[data-testid="cost-keep"]')!
+      act(() => keep.focus())
+      await act(async () => void keep.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+      const axis = q('axis-c:analiza') as HTMLElement
+      expect(document.activeElement).toBe(axis)
+      const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+      await act(async () => axis.blur())
+      expect(row()).not.toBeNull()
+      focused.mockReturnValue(true)
+      act(() => axis.focus())
+      await act(async () => axis.blur())
+      expect(row()).toBeNull()
+      focused.mockRestore()
+    })
   })
 })

@@ -47,6 +47,7 @@ export function PoolStep({ pool, draft, items }: { pool: Pool; draft: WizardDraf
   const [activeKey, setActiveKey] = useState<string | null>(null)
   const active = activeKey != null && shownKeys.has(activeKey) ? activeKey : (visible[0]?.key ?? null)
   const firstUnset = visible.find((i) => ['unset', 'ask'].includes(rowView(items, draft, i, pool).kind) && !i.parentKey)?.key ?? null
+  const pin = (key: string) => setPinned((k) => (k.includes(key) ? k : [...k, key]))
   const move = (key: string, delta: 1 | -1) => {
     const to = movedKey(
       visible.map((i) => i.key),
@@ -110,12 +111,15 @@ export function PoolStep({ pool, draft, items }: { pool: Pool; draft: WizardDraf
                   active={it.key === active}
                   onFocus={() => setActiveKey(it.key)}
                   onValue={(x, v) => {
-                    if (filter === 'unset') setPinned((k) => (k.includes(x.key) ? k : [...k, x.key]))
+                    if (filter === 'unset') pin(x.key)
                     changeDraft((d) => withValue(d, x, pool, v))
                   }}
                   onClear={(x) => changeDraft((d) => withoutValue(d, x.key, pool))}
                   onLeave={(key) => setPinned((k) => (k.includes(key) ? k.filter((x) => x !== key) : k))}
-                  onChoice={(x, c) => changeDraft((d) => withChoice(d, x.key, c))}
+                  onChoice={(x, c) => {
+                    if (filter === 'unset') pin(x.key)
+                    changeDraft((d) => withChoice(d, x.key, c))
+                  }}
                   onMove={move}
                 />
               ))}

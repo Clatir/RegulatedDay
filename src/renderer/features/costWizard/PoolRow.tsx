@@ -10,7 +10,7 @@ import type { Pool } from '@shared/model/categories'
 import { cx } from '../../components/ui'
 import { POOL_COLOR } from '../plan/energyDraw'
 import { nudged, posOf, valueAt } from './axis'
-import { hintMark, hintTitle, keyAction, lengthText, patternTicks, POOL_FULL_NAME, rowName, rowView, startOf } from './wizardView'
+import { hintMark, hintTitle, keyAction, leavesRow, lengthText, patternTicks, POOL_FULL_NAME, rowName, rowView, startOf } from './wizardView'
 
 const pct = (n: number): string => `${n * 100}%`
 
@@ -103,13 +103,18 @@ export function PoolRow({
   const hand = it.origin === 'manual'
   const mark = kept ? null : hintMark(hint, shown)
   const choice = draft.choices[it.key]
+  // The button that was pressed goes away with the answer ("Zostaw" is no more offered): the focus is on the axis of the row first – ↑ ↓ go on from it.
+  const answer = (c: 'keep' | 'redo') => {
+    axis.current?.focus()
+    onChoice(it, c)
+  }
   return (
     <div
       className={cx('group grid grid-cols-[230px_minmax(300px,1fr)_56px_minmax(170px,240px)] items-center gap-x-4 border-b border-panel px-2 focus-within:bg-panel', kept && 'text-muted')}
       data-testid="cost-row"
       data-key={it.key}
       data-state={view.kind}
-      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && onLeave(it.key)}
+      onBlur={(e) => leavesRow(e.currentTarget.contains(e.relatedTarget as Node | null), e.relatedTarget != null, document.hasFocus()) && onLeave(it.key)}
     >
       <span className={cx('min-w-0 truncate py-1.5', view.pattern && 'font-medium', it.parentKey && 'pl-2')} title={it.name}>
         {view.pattern && <span style={{ color: POOL_COLOR[pool] }}>◆ </span>}
@@ -161,7 +166,11 @@ export function PoolRow({
             aria-label={hintTitle(mark)}
             // The mark is its own click: the axis under it does not start a drag.
             onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => onValue(it, mark)}
+            onClick={() => {
+              // The mark goes away with the number: the focus is on the axis already, not lost with it.
+              axis.current?.focus()
+              onValue(it, mark)
+            }}
             data-testid="axis-hint"
             data-value={mark}
           >
@@ -186,12 +195,12 @@ export function PoolRow({
       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1 text-[12.5px] text-muted">
         <span data-testid="cost-state">{text}</span>
         {hand && choice !== 'keep' && (
-          <button type="button" className="rounded border border-line px-1.5 text-[11px] hover:bg-hover hover:text-fg" onClick={() => onChoice(it, 'keep')} data-testid="cost-keep">
+          <button type="button" className="rounded border border-line px-1.5 text-[11px] hover:bg-hover hover:text-fg" onClick={() => answer('keep')} data-testid="cost-keep">
             Zostaw
           </button>
         )}
         {(hand || choice === 'keep') && choice !== 'redo' && (
-          <button type="button" className="rounded border border-line px-1.5 text-[11px] hover:bg-hover hover:text-fg" onClick={() => onChoice(it, 'redo')} data-testid="cost-redo">
+          <button type="button" className="rounded border border-line px-1.5 text-[11px] hover:bg-hover hover:text-fg" onClick={() => answer('redo')} data-testid="cost-redo">
             Ustal od nowa
           </button>
         )}

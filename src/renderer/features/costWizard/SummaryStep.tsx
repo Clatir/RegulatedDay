@@ -1,8 +1,10 @@
 /**
  * Step 6 „Podsumowanie” (D729, D733): the table „przed → po” of every event with a number set – a tick box on each row (the rows of „Zostaw” have
- * none), the name (a variant with „↳”), the four pools (a change in bold, no change grey, a negative one in the colour of regeneration) and
+ * none), the name (a variant with „↳”), the four pools (a change in bold, no change grey, a pool copied from the base of an item with no cost of its own „przed → po” in the ordinary weight
+ * – T3548, a negative one in the colour of regeneration) and
  * „Skąd”. An unticked row is struck through and grey. „Drabinka” lists the events of one pool from the lightest to the heaviest. The date of the
- * costs is the bar „Zmiana od” of the settings (the same one). „Zapisz N wydarzeń” – one save; the window closes after it.
+ * costs is the bar „Zmiana od” of the settings (the same one). „Zapisz N wydarzeń” – one save (`saveCosts`): the window closes only when it wrote something (N > 0);
+ * nothing to write („Nic się nie zmienia”) or nothing sent – the window and its draft stay.
  */
 import { useMemo, useState } from 'react'
 import { ladder, summaryRows, type SummaryRow, type WizardDraft, type WizardItem } from '@shared/engine/costWizard'
@@ -12,7 +14,7 @@ import { useBusy } from '../../lib/busy'
 import { POOL_COLOR, POOL_LETTER } from '../plan/energyDraw'
 import { FromBar } from '../settings/SharedSettings'
 import { costNumber } from '@shared/model/blockCosts'
-import { cellOf, POOL_FULL_NAME, sameCellHint, saveLabel, summaryTotals, totalsText, withTick } from './wizardView'
+import { cellOf, COPIED_TITLE, POOL_FULL_NAME, sameCellHint, saveLabel, summaryTotals, totalsText, withTick } from './wizardView'
 import { changeDraft, goToStep, saveCosts } from './wizardStore'
 
 const GRID = 'grid grid-cols-[40px_minmax(180px,260px)_repeat(4,minmax(80px,1fr))_150px] items-center gap-x-2 px-3'
@@ -20,6 +22,13 @@ const GRID = 'grid grid-cols-[40px_minmax(180px,260px)_repeat(4,minmax(80px,1fr)
 function Cell({ row, pool, off, hint }: { row: SummaryRow; pool: Pool; off: boolean; hint: string | null }) {
   const c = cellOf(row, pool)
   const negative = c.after < 0 && !off
+  // A pool written with the base's number (T3548): shown „przed → po” like a change, in the ordinary weight – nothing of it was asked for.
+  if (c.copied && !c.changed)
+    return (
+      <span className={cx('tabular-nums', off ? 'text-muted line-through' : negative ? 'text-sea' : 'text-fg')} title={COPIED_TITLE} data-testid="summary-copied">
+        {costNumber(c.before)} → {costNumber(c.after)}
+      </span>
+    )
   if (!c.changed) return <span className={cx('tabular-nums', negative ? 'text-sea' : 'text-muted')}>{costNumber(c.after)}</span>
   return (
     <span className={cx('font-medium tabular-nums', off ? 'text-muted line-through' : negative && 'text-sea')} title={hint ?? undefined} data-testid="summary-change">

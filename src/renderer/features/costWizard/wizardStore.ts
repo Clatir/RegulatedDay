@@ -1,8 +1,9 @@
 /**
- * The working state of the configurator in the window's memory (T3480, T3482): the draft being filled in, open or not. Saved as it goes –
- * on a change of the step at once; after a change of an answer 1,5 s after the first change following a quiet minute (`DRAFT_SAVE_MS`), the next
- * ones gathered into one save a minute after the last (`DRAFT_SAVE_GAP_MS`, T3533 – rd.json is a file in a synced folder, not written at every key); „Przerwij – szkic zostaje” saves
- * what waits and closes; the save of the costs (`finishWizard`) closes with nothing more to write (the draft is gone from the file).
+ * The working state of the configurator in the window's memory (T3480, T3482): the draft being filled in, open or not. Saved as it goes – at once
+ * on a change of the step, on „Przerwij”, on Esc, when the window loses the focus or is hidden (`flushDraft`: leaving by the icon starts with a click
+ * outside it); after a change of an answer 1,5 s after the first change following a quiet 15 s (`DRAFT_SAVE_MS`), the next ones gathered into one
+ * save 15 s after the last successful one (`DRAFT_SAVE_GAP_MS`, T3533, T3546 – rd.json is a file in a synced folder, not written at every key); a save
+ * that failed (its toast said why) is tried again after 1,5 s. The save of the costs (`saveCosts`) closes the window with nothing more to write (the draft is gone from the file).
  * The timer lives here, not in a screen: leaving the page of the settings with the window open does not lose the answers.
  */
 import { create } from 'zustand'
@@ -10,8 +11,8 @@ import { DEFAULT_SCALE, newDraft, type WizardDraft, type WizardItem, type Wizard
 import { applyWizard, dropDraft, saveDraft, type WizardStored } from './costWizardSave'
 
 export const DRAFT_SAVE_MS = 1500
-/** The least time between two saves of the draft while the answers go on (a step change, „Przerwij” and closing always save at once). */
-export const DRAFT_SAVE_GAP_MS = 60_000
+/** The least time between two saves of the draft while the answers go on (a step change, „Przerwij”, losing the focus and closing always save at once). */
+export const DRAFT_SAVE_GAP_MS = 15_000
 
 interface WizardState {
   open: boolean
@@ -26,20 +27,49 @@ let running: Promise<unknown> | null = null
 
 /** The save of the costs runs (`freezeDraft`): the draft is not written – a draft written meanwhile would be there again after the costs removed it. */
 let frozen = false
-/** When the draft was written last (0 – not in this window yet). */
-let lastWrite = 0
+/** The clock of the gap between saves (monotonic – a change of the system's time does not move it). */
+const clock = (): number => performance.now()
+/** When the draft was last written (successfully) – none in this window yet. */
+let lastWrite: number | null = null
+/** The draft stands changed since the save that went out last. */
+let dirty = false
+/** Who waits for the end of the save of the costs (`pauseWizard` in the middle of it). */
+let thaw: Array<() => void> = []
 
 function stopTimer(): void {
   if (timer != null) clearTimeout(timer)
   timer = null
 }
 
+function arm(wait: number): void {
+  timer = setTimeout(() => {
+    timer = null
+    const d = useWizard.getState().draft
+    if (d) void write(d)
+  }, wait)
+}
+
+/** A save is due: 1,5 s from now, not before 15 s passed since the last one; one already waiting takes in the later changes (it writes the draft as it is then). */
+function schedule(): void {
+  if (frozen || timer != null) return
+  arm(lastWrite == null ? DRAFT_SAVE_MS : Math.max(DRAFT_SAVE_MS, lastWrite + DRAFT_SAVE_GAP_MS - clock()))
+}
+
 function write(d: WizardDraft): Promise<boolean> {
   if (frozen) return Promise.resolve(false)
-  lastWrite = Date.now()
-  const p = saveDraft(d).finally(() => {
-    if (running === p) running = null
-  })
+  dirty = false
+  const p: Promise<boolean> = saveDraft(d)
+    .catch(() => false)
+    .then((ok) => {
+      if (running === p) running = null
+      if (ok) lastWrite = clock()
+      else {
+        // Not saved (the toast said why): the draft is tried again in 1,5 s – while the window is open and nothing else is waiting.
+        dirty = true
+        if (!frozen && timer == null && useWizard.getState().open) arm(DRAFT_SAVE_MS)
+      }
+      return ok
+    })
   running = p
   return p
 }
@@ -47,30 +77,29 @@ function write(d: WizardDraft): Promise<boolean> {
 /** The window opens on a draft (a new one, or the one saved). */
 export function openWizard(draft: WizardDraft): void {
   frozen = false
-  lastWrite = 0
+  lastWrite = null
+  dirty = false
   stopTimer()
   useWizard.setState({ open: true, draft })
 }
 
-/** An answer changes the draft: the new one stands now, the save follows 1,5 s after the last change. */
+/** An answer changes the draft: the new one stands now, the save follows (`schedule`: 1,5 s after the first change after a quiet 15 s, else 15 s after the last save). */
 export function changeDraft(fn: (d: WizardDraft) => WizardDraft): void {
   const { draft } = useWizard.getState()
   if (!draft) return
   const next = fn(draft)
   if (next === draft) return
+  dirty = true
   useWizard.setState({ draft: next })
   schedule()
 }
 
-/** A save is due: 1,5 s from now, not before a minute passed since the last one; one already waiting takes in the later changes (it writes the draft as it is then). */
-function schedule(): void {
-  if (frozen || timer != null) return
-  const wait = Math.max(DRAFT_SAVE_MS, lastWrite + DRAFT_SAVE_GAP_MS - Date.now())
-  timer = setTimeout(() => {
-    timer = null
-    const d = useWizard.getState().draft
-    if (d) void write(d)
-  }, wait)
+/** The window lost the focus or was hidden: what is not saved yet is saved at once (the next click may be on the icon that leaves the program). */
+export function flushDraft(): void {
+  const { draft } = useWizard.getState()
+  if (!draft || frozen || !dirty) return
+  stopTimer()
+  void write(draft)
 }
 
 /**
@@ -80,7 +109,10 @@ function schedule(): void {
 export function freezeDraft(on: boolean): void {
   frozen = on
   stopTimer()
-  if (!on && useWizard.getState().draft) schedule()
+  if (!on) {
+    for (const r of thaw.splice(0)) r()
+    if (useWizard.getState().draft && dirty) schedule()
+  }
 }
 
 /** To another step: saved at once. */
@@ -99,22 +131,28 @@ export async function settleDraft(): Promise<void> {
   await running
 }
 
-/** „Przerwij – szkic zostaje”: the draft saved, the window closed (a save that failed said why in a toast – the window closes all the same, nothing blocks, D72). */
+/**
+ * „Przerwij – szkic zostaje”: the draft saved, the window closed (a save that failed said why in a toast – the window closes all the same, nothing blocks, D72).
+ * In the middle of the save of the costs it waits for its end: then – the window still open (the save did not write) – the draft is saved and
+ * the window closed; closed by the save – nothing more to do. Whoever asked (Esc, a command of Ctrl K) is not lost meanwhile.
+ */
 export async function pauseWizard(): Promise<void> {
-  // The costs are being saved: the window closes by itself when it is done (and stays, with its draft, when it is not).
-  if (frozen) return
+  if (frozen) await new Promise<void>((r) => thaw.push(r))
   const { draft } = useWizard.getState()
+  if (!draft) return
   stopTimer()
-  if (draft) await write(draft)
+  await write(draft)
   finishWizard()
 }
 
 /** The window closed with nothing to write (the costs were saved, or the window left). */
 export function finishWizard(): void {
   frozen = false
-  lastWrite = 0
+  lastWrite = null
+  dirty = false
   stopTimer()
   useWizard.setState({ open: false, draft: null })
+  for (const r of thaw.splice(0)) r()
 }
 
 /** A new run (T3486): the saved draft, if any, dropped first (its question was answered), the scale remembered and the hint of the last run in the new one. */
