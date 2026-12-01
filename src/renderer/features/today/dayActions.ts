@@ -31,7 +31,7 @@ import { countLabel, logicalClock, plDate, plural } from '@shared/format'
 import { keptText } from '@shared/groupText'
 import type { DaySnapshot } from '@shared/model/events'
 import { attachmentUndoOf, ownAttachmentIds, removalEdits, restoreEdits, type AttachmentUndo } from '@shared/model/attachment'
-import { dayFilesNow, editOf, isSaved, readDayFiles, saveAnswer, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
+import { dayFilesNow, editOf, isSaved, saveAnswer, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
 import { countedDay, dayUsable, type DayModel } from '../../store/day'
 import { skipCheckin, toast, undoToast, useUi } from '../../store/ui'
 import { showGroupLine, UndoNotDone, undoneWith, type GroupAct, type GroupAnswer } from '../../store/groupLine'
@@ -595,27 +595,23 @@ export const clickResize = (block: string, date: string, to: number, confirm: bo
  * timer's `unrun`: the day folds as if it never began – the energy, the grades); `unrun` refused – the plan goes back and it is said (a block that has not
  * begun meanwhile – the move alone). The line of „Dziś” „Przeniesiono: <nazwa> · przebieg zdjęty z dnia[ · Nakłada się …] · [Rozsuń ·] Cofnij”: its
  * „Cofnij” brings the run back first (`rerun`; refused – said, the plan stays), then the plan (while the file stands as the move left it).
+ * T3359 (review r4, replaces the later taking off of T3356–T3358): a plan's write not saved at once (a question, or sent with its fate not known) takes
+ * nothing off – neither now nor later; a question says so once (`UNRUN_PENDING_TEXT`), a send with no whole answer has said its own error already.
  */
 export async function moveBegunBlock(o: MoveBegun): Promise<boolean> {
   const sent: MoveSent = { entry: null, made: null, state: { afterSend: false } }
   const r = await o.save(sent)
   const entry = sent.entry
   if (!entry) return false
-  const made = sent.made
-  // As every save is read (`saveAnswer`): written – the run off the day now; a question, or sent with its fate not known – after your answer; refused – nothing.
-  const fate = saveAnswer(r.out, sent.state)
-  if (fate === false) return false
-  if (fate === 'asked') {
-    // Review r1: the move met a change on another computer. The run stays until your answer writes the move (then it leaves the day as after any
-    // move); „theirs” – the block stays where it ran, with its run (said once the wait is over). Sent with no answer (review r3) – its own words.
-    toast(r.out == null ? UNRUN_UNKNOWN_TEXT : UNRUN_WAITS_TEXT, 'info', 8000)
-    afterAnswer([{ date: o.date, entry, made }], () => void unrunAfterMove(o, entry, made), () => toast(unrunStayedText(o.name), 'info', 8000))
+  // As every save is read (`saveAnswer`): written – the run off the day now; anything else – the run stays.
+  if (saveAnswer(r.out, sent.state) !== true) {
+    if (r.out != null && !refusedEdit(r.out)) toast(UNRUN_PENDING_TEXT, 'info', 10_000)
     return false
   }
-  return unrunAfterMove(o, entry, made)
+  return unrunAfterMove(o, entry, sent.made)
 }
 
-/** What the save of the move fills in: its edit, the file it made, whether it was sent (`SendState` – a fate not known after the send is a question). */
+/** What the save of the move fills in: its edit, the file it made, whether it was sent (`SendState` – a fate not known after the send is no save). */
 export interface MoveSent {
   entry: EditEntry | null
   made: RawRecord | null
@@ -631,16 +627,15 @@ export interface MoveBegun {
   lies: MoveLies
 }
 
-/** Said when a move of a begun block became a question (review r1): the run leaves the day only once your answer writes the move. */
-export const UNRUN_WAITS_TEXT = 'Przeniesienie czeka na Twoją odpowiedź – przebieg zejdzie z dnia, gdy zapiszesz swoją wersję planu.'
-/** Said when the move was sent and its fate is not known (review r3): the run leaves the day once the plan says the move stands. */
-export const UNRUN_UNKNOWN_TEXT = 'Nie wiem, czy przeniesienie się zapisało – przebieg zejdzie z dnia, gdy plan to potwierdzi.'
+/**
+ * T3359: the move of a begun block whose plan's write was not saved at once (a question about the day) – its run stays; one word, the same in „Dziś” and
+ * „Tydzień”.
+ */
+export const UNRUN_PENDING_TEXT = 'Przeniesienie czeka na zapis – przebieg został w dniu. Gdy plan się zapisze, przeciągnij blok jeszcze raz, żeby zdjąć przebieg.'
 /** The timer could not be asked (IPC): our words, never Electron's. */
 export const UNRUN_FAILED_TEXT = 'przebieg nie zszedł z dnia – sprawdź oś'
 /** … and for its „Cofnij” (`rerun`): „Nie cofnięto: przebieg nie wrócił – sprawdź oś”. */
 export const RERUN_FAILED_TEXT = 'przebieg nie wrócił – sprawdź oś'
-/** Said when the wait for your answer is over and the move was never written (review r2): its run stays in the day. */
-export const unrunStayedText = (name: string): string => `Przebieg „${name}” został w dniu – przeniesienie nie zapisało się.`
 
 /** A click of the timer whose IPC may throw: its answer – `failed` (our words, never Electron's, T3197) when it throws; the error to the console. */
 export async function timerSaid(req: TimerIn, failed: string): Promise<TimerResult> {
@@ -650,43 +645,6 @@ export async function timerSaid(req: TimerIn, failed: string): Promise<TimerResu
     console.warn('D706: przebieg przeniesionego bloku', e)
     return { ok: false, why: failed, confirm: null }
   }
-}
-
-/** How long a move waiting for your answer still takes its run off the day once the answer writes it (ms). */
-export const ANSWER_WAIT_MS = 60 * 60_000
-
-/**
- * Once every day's file of `days` stands as its edit left it (your answer to a question wrote it – told by the window's signal of data, `onData`), `then`
- * runs once; never after `ms`. Returns the stop.
- */
-export function afterAnswer(days: ReadonlyArray<{ date: string; entry: EditEntry; made: RawRecord | null }>, then: () => void, gaveUp?: () => void, ms = ANSWER_WAIT_MS): () => void {
-  let done = false
-  let off: () => void = () => undefined
-  const stop = () => {
-    if (done) return
-    done = true
-    off()
-    clearTimeout(timer)
-  }
-  // The wait is over and the move never stood written – said (review r2: the run stayed in the day).
-  const over = () => {
-    if (done) return
-    stop()
-    gaveUp?.()
-  }
-  const check = async () => {
-    if (done) return
-    const files = await readDayFiles(days.map((d) => d.date)).catch(() => null)
-    if (done || !files) return
-    if (!days.every((d) => d.date in files && editStands(d.entry, files[d.date] ?? null, d.made))) return
-    stop()
-    then()
-  }
-  const timer = setTimeout(over, ms)
-  off = window.rd.onData(() => void check())
-  // The write may have come before the signal was heard (review r3): looked at once, too.
-  void check()
-  return stop
 }
 
 /** After the move is written: the run off the day (`unrun`); refused – the plan goes back; the line with one „Cofnij” of both. */

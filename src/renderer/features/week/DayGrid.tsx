@@ -557,11 +557,12 @@ export function DayGrid({
       // D706: a block gone by – before now of today the drop is refused (it goes back, as before).
       const beforeNow = L.days[i].date === L.today && !aheadDropOk(startMin, logicalMinuteOf(L.today, Date.now()))
       // A block that only copies (D707) moves nowhere without Ctrl.
-      const plain: BlockDrop = h.copyOnly ? { ...on, denied: true, why: COPY_ONLY_TEXT } : h.ahead && !on.denied && beforeNow ? { ...on, denied: true, why: BEFORE_NOW_TEXT } : on
       // D707: a copy goes to any day from today on, also from a day gone by; one of a block that is no move (gone by of today, only copying) – not before
       // now (review r2: one rule with the copy of „Dziś”).
       const lateCopy = (h.ahead || h.copyOnly) && beforeNow && L.days[i].date >= L.today
       h.copyAt = { index: i, startMin, denied: L.days[i].date < L.today || lateCopy, ...(lateCopy ? { why: BEFORE_NOW_TEXT } : {}) }
+      // A block that only copies held without Ctrl: „tylko kopia (Ctrl)” where its copy may go, else why its copy may not (review r4).
+      const plain: BlockDrop = h.copyOnly ? { ...on, denied: true, ...(h.copyAt.denied ? (h.copyAt.why ? { why: h.copyAt.why } : {}) : { why: COPY_ONLY_TEXT }) } : h.ahead && !on.denied && beforeNow ? { ...on, denied: true, why: BEFORE_NOW_TEXT } : on
       // D492: over the right part of another block of the column – a drop onto it (beside it, or after its full group); a group never (D531), a block gone by never (D706).
       const onto = plain.denied || h.members || h.ahead ? null : ontoAt(h.id, L.days[i], ev.clientX, ev.clientY, L.max)
       const next: BlockDrop = onto ? { ...plain, startMin: onto.startMin, onto } : plain

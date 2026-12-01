@@ -388,7 +388,11 @@ describe('kopia Ctrl + przeciągnięciem (D513) i klawisze w trakcie', () => {
     expect(q('week-drop')!.getAttribute('data-denied')).toBe('true')
     expect(q('week-drop')!.textContent).toContain('tylko kopia (Ctrl)')
     expect(q('week-drop')!.textContent).not.toContain('dzień minął')
-    pointer(window, 'pointerup', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8, 0)
+    // Review r4: over a day gone by its copy may not go either – the band says why („dzień minął”), not „tylko kopia”.
+    pointer(window, 'pointermove', colLeft(0) + 20, COL_TOP + 360 * WEEK_PPM + 8)
+    expect(q('week-drop')!.textContent).toContain('dzień minął')
+    expect(q('week-drop')!.textContent).not.toContain('tylko kopia')
+    pointer(window, 'pointerup', colLeft(0) + 20, COL_TOP + 360 * WEEK_PPM + 8, 0)
     expect(copyDayBlock).not.toHaveBeenCalled()
     expect(moveWeekBlock).not.toHaveBeenCalled()
   })
