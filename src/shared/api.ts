@@ -59,7 +59,6 @@ export const CH = {
   onData: 'rd:onData',
   dayData: 'rd:dayData',
   dayFiles: 'rd:dayFiles',
-  queuedDays: 'rd:queuedDays',
   dayDatesFrom: 'rd:dayDatesFrom',
   edit: 'rd:edit',
   logEvents: 'rd:logEvents',
@@ -1000,11 +999,6 @@ export interface RdApi {
   dayData(date: string): Promise<DayData>
   /** The files of several days (the calendar's month), null where a day has none; a day whose file cannot be read now is left out. */
   dayFiles(dates: string[]): Promise<Record<string, RawRecord | null>>
-  /**
-   * T3361: the days of `dates` whose file has edits of this computer still queued (a question, waiting for the folder or for another edit) – `dayFiles` shows
-   * them laid over the file; a day not among them – its `dayFiles` is the file itself.
-   */
-  queuedDays(dates: string[]): Promise<string[]>
   /** The days from `from` on that have a file (with your queued edits), in order – „Przelicz koszty ×N” (D567); a folder not listed now – an error. */
   dayDatesFrom(from: string): Promise<string[]>
   edit(entries: EditEntry[]): Promise<EditOutcome[]>

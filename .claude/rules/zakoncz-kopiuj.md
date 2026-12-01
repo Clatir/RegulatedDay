@@ -52,10 +52,7 @@ minionych”, „Kopiowanie Ctrl+C / Ctrl+V”). Sztywna oś – `sztywna-os.md`
   T3356–T3358 – nakładka kolejki edycji udawała zapis), T3361: dzień z czekającym pytaniem (`dayAsked` – pytania widoku, nie odczyt pliku) – przeniesienie
   zaczętego odrzucone W TURZE ZAPISU („Dziś” – `MoveSent.guard` przez `pushDayBlocks` → `blocked`; „Tydzień” – oba dni w `make`; `moveAskedText(dzień
   docelowy)`); jedna decyzja `moveFate`: `saved` tylko gdy `out` niepuste i każdy wynik `applied` (zapis do pliku – `waiting` z każdym powodem to `asked`),
-  `empty` (pusta edycja), `asked`, `unknown` (`out` null po wysłaniu), `refused` → `unrun` przy `saved`; pusta edycja – `unrun` (linia, „Cofnij” = sam `rerun`)
-  tylko gdy w turze zapisu dzień nie ma pytań ani wpisów w kolejce (`queuedDay` → IPC `queuedDays`, `hub.queuedDays` – wtedy `dayFiles` = plik) i blok stoi
-  w pliku na upuszczonej godzinie (`MoveBegun.at` na `sent.read`; „Tydzień” – `atPlan`), inaczej `MOVE_EMPTY_TEXT` (stoi) / `UNRUN_ASKED_TEXT` (nie stoi);
-  efekty zapisu zaczętego (`strict`: `tellTaken`, dymek przesuniętych, `planPushed`; „Tydzień” – `tellTaken` po `fate`) tylko przy `saved`;
+  `empty` (pusta edycja – `MOVE_EMPTY_TEXT`, bez `unrun` i bez linii), `asked`, `unknown` (`out` null po wysłaniu), `refused` → `unrun` tylko przy `saved`;
   jeden dymek `moveFateSaid`; `SendState.saysPending` w `send` wycisza informację o pytaniu i „Nie zapisano: odpowiedź… niepełna”, błędy (`BROKEN_FILE_TEXT`,
   koszt rutyny) mówi z wyników bez pytań.
   IPC – `timerSaid(req, UNRUN_FAILED_TEXT | RERUN_FAILED_TEXT)`. „Tydzień”: `afterMoveWeek(m, res)` – tylko zapisany zaczęty → `unrunMoved`
