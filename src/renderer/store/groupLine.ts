@@ -36,12 +36,22 @@ function answerOf(a: GroupAnswer): { text: string | null; done: boolean } {
   return { text: a || null, done: false }
 }
 
+/**
+ * A second button of the line beside „Cofnij” (D708): „Rozsuń” – the push apart of before on a click, „Przesuń resztę o N min”. It runs once (the
+ * line goes when it starts – what it writes says itself, with its own line); it may say why it wrote nothing (`string`).
+ */
+export interface GroupAct {
+  label: string
+  run: () => Promise<string | void> | string | void
+}
+
 export interface GroupLineState {
   /** Which line it is (a newer one is another). */
   seq: number
   view: GroupView
   text: string
   undo: GroupUndo
+  act?: GroupAct
   /** The instant the change was made (ms, the window's clock): „Ctrl+Z” takes the newest change first. It stays when `until` moves on after a failed undo. */
   at: number
   /** The instant it ends (ms, the window's clock). */
@@ -91,14 +101,35 @@ function arm(view: GroupView, which: number, until: number): void {
  * `seq`. The change goes on the window's stack (N23); `redo` – its undo writes only edits of the window's queue, started at once (it may read in
  * the save's turn, never before it), so Ctrl+Y can do it again.
  */
-export function showGroupLine(view: GroupView, line: { text: string; undo: GroupUndo; redo?: boolean }, now = Date.now()): number {
+export function showGroupLine(view: GroupView, line: { text: string; undo: GroupUndo; redo?: boolean; act?: GroupAct }, now = Date.now()): number {
   const which = ++seq
   const until = now + UNDO_LINE_MS
   arm(view, which, until)
   const undoId = registerUndo({ text: line.text, at: now, redo: line.redo, undo: () => undoGroupChange(view, which, line.undo) })
-  useGroupLine.setState((s) => ({ lines: { ...s.lines, [view]: { seq: which, view, text: line.text, undo: line.undo, at: now, until, undoing: false, undoId } } }))
+  useGroupLine.setState((s) => ({ lines: { ...s.lines, [view]: { seq: which, view, text: line.text, undo: line.undo, ...(line.act ? { act: line.act } : {}), at: now, until, undoing: false, undoId } } }))
   return which
 }
+
+/**
+ * The second button of the line of `view` (D708): the line goes, then its action runs once; its words (why nothing was written) go to the
+ * window's messages. No line, or one whose undo runs – nothing.
+ */
+export async function actGroupLine(view: GroupView): Promise<void> {
+  const line = useGroupLine.getState().lines[view]
+  if (!line?.act || line.undoing) return
+  clearGroupLine(view, line.seq)
+  let said: string | void
+  try {
+    said = await line.act.run()
+  } catch {
+    toast(ACT_FAILED_TEXT, 'error')
+    return
+  }
+  if (said) toast(said)
+}
+
+/** The text said when the second button of a line fails (it threw). */
+export const ACT_FAILED_TEXT = 'Nie udało się zapisać zmiany'
 
 /**
  * The stack's undo of the line `which` of `view`: while it stands – what its button does (`undoGroupLine`); gone (its term over, a newer change

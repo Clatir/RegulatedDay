@@ -39,7 +39,8 @@ const moves = (out: readonly PushedBlock[]) => out.map((p) => `${p.id} ${clock(p
 /**
  * The day counted again with the push written: every pushed block stands where the push said (the preview is what the
  * day then shows) – at the minute written (by its index: a 25-hour day's clock shows an hour twice), unless past the
- * day's last minute – the changed block where it was put, and no flexible block of the foreground overlaps another.
+ * day's last minute – the changed block where it was put, and no block the push wrote overlaps another one it wrote (D708: the rigid axis –
+ * the block put stands at its hour, also on a block before it, a protected one at its own; at the day's last start, 03:59, they pile up).
  */
 function written(s: Scenario, now: string, changed: PlanBlock[], out: readonly PushedBlock[]) {
   const plan = pushedPlan(changed, out)
@@ -53,7 +54,8 @@ function written(s: Scenario, now: string, changed: PlanBlock[], out: readonly P
     if (p.shown.startMin === p.startMin) expect(idxOfLogical(st.grid, p.startMin), p.id).toBe(placed(p.id).from)
     else expect(p.startMin, p.id).toBeGreaterThan(PLAN_MAX - out.length)
   }
-  const fg = [...st.forecast].filter((p) => !p.bg).sort((a, b) => a.from - b.from)
+  const ids = new Set(out.filter((p) => p.startMin < PLAN_MAX - out.length).map((p) => p.id))
+  const fg = [...st.forecast].filter((p) => !p.bg && ids.has(p.block.id)).sort((a, b) => a.from - b.from)
   for (let k = 1; k < fg.length; k++) expect(fg[k]!.from, `${fg[k]!.block.id} po ${fg[k - 1]!.block.id}`).toBeGreaterThanOrEqual(fg[k - 1]!.to)
   return { plan, state: st, at }
 }
@@ -103,7 +105,8 @@ describe('D367 – rozsuwanie: kolejne bloki elastyczne dostają nowe godziny', 
     expect(moves(out)).toEqual(['b 11:00→13:05–13:50'])
     expect(out.map((p) => p.id)).not.toContain('f')
     const w = written(s, '08:00', changed, out)
-    expect(w.at('x')).toEqual({ startMin: lm('11:00'), endMin: lm('12:00') })
+    // D708: x stands at its hour, beside a (before 1.42 the chain showed it behind a, 11:00–12:00); the write is the one of before.
+    expect(w.at('x')).toEqual({ startMin: lm('10:30'), endMin: lm('11:30') })
     expect(w.at('f')).toEqual({ startMin: lm('12:00'), endMin: lm('13:00') })
   })
 
@@ -167,17 +170,17 @@ describe('D367 – rozsuwanie: kolejne bloki elastyczne dostają nowe godziny', 
     expect(push(s, '08:00', withBlock(plan, block({ id: 'x', cat: 'inne', at: '10:00', min: 60, bg: true, origin: 'user' })), 'x')).toEqual([])
   })
 
-  it('blok wydłużony dolną krawędzią przesuwa kolejne; wcześniejsze, za którym czeka, zostaje przed nim (miejsce na osi, nie w planie)', () => {
-    // o pushes p (planned 09:45, shown 10:00), p pushes x (planned 10:00, shown 10:45); q at 11:30.
-    const plan = [flex('o', '09:00', 60), flex('p', '09:45', 45), flex('x', '10:00', 45), flex('q', '11:30', 60)]
+  it('blok wydłużony dolną krawędzią przesuwa kolejne od miejsca na osi, nie w planie (sztywna oś – blok, którego godzina minęła, stoi od teraz)', () => {
+    // x planned 10:00, not begun at 10:15: the axis shows it from 10:15. Before 1.42 (the chain) the place on the axis was behind the blocks it
+    // waited for (o, p of before); on the rigid axis a block of its own hour stands at it – the bottom edge counts from there (D708, D701).
+    const plan = [flex('x', '10:00', 45), flex('q', '11:30', 60)]
     const s = day(plan)
-    // The bottom edge of x to 12:00: its length from where it is shown (10:45), its planned start unchanged.
-    const changed = withBlock(plan, { ...plan[2]!, durationMin: 75 })
-    const out = push(s, '08:00', changed, 'x', lm('10:45'))
+    // The bottom edge of x to 12:00: its length from where it is shown (10:15), its planned start unchanged.
+    const changed = withBlock(plan, { ...plan[0]!, durationMin: 105 })
+    const out = push(s, '10:15', changed, 'x', lm('10:15'))
     expect(moves(out)).toEqual(['q 11:30→12:00–13:00'])
-    const w = written(s, '08:00', changed, out)
-    expect(w.at('p')).toEqual({ startMin: lm('10:00'), endMin: lm('10:45') })
-    expect(w.at('x')).toEqual({ startMin: lm('10:45'), endMin: lm('12:00') })
+    const w = written(s, '10:15', changed, out)
+    expect(w.at('x')).toEqual({ startMin: lm('10:15'), endMin: lm('12:00') })
   })
 
   it('nadmiar za zatwierdzoną granicą: rozsuwanie jest wyzwalaczem znacznika wariantów (jego warunek – koniec pracy po granicy)', () => {
@@ -246,7 +249,8 @@ describe('D367 – zapisane godziny to te, które prognoza pokaże po zapisie (p
     // The meal (protected, its plan 11:30) follows x at 11:50; a goes behind it, c behind a.
     expect(moves(out)).toEqual(['a 11:00→12:25–12:55', 'c 12:00→12:55–13:55'])
     const w = written(s, '08:00', changed, out)
-    expect(w.at('obiad')).toEqual({ startMin: lm('11:50'), endMin: lm('12:20') })
+    // D708: the protected meal stays at its hour (11:30, beside x); the push counted by the chain writes a and c as before.
+    expect(w.at('obiad')).toEqual({ startMin: lm('11:30'), endMin: lm('12:00') })
   })
 
   it('bloki idące za wstawionym zachowują kolejność z osi (nie z identyfikatorów)', () => {
@@ -264,9 +268,10 @@ describe('D367 – zapisane godziny to te, które prognoza pokaże po zapisie (p
     const s = day(plan)
     const changed = withBlock(plan, flex('x', '02:00', 90))
     const out = push(s, '08:00', changed, 'x')
+    // D708: the rigid axis shows b at its written 03:59 (before 1.42 the chain showed it at 04:30).
     expect(out.map((p) => [p.id, p.startMin, p.shown.startMin])).toEqual([
       ['a', lm('03:30'), lm('03:30')],
-      ['b', PLAN_MAX, lm('04:30+1')]
+      ['b', PLAN_MAX, PLAN_MAX]
     ])
     written(s, '08:00', changed, out)
   })
@@ -299,8 +304,8 @@ describe('D367 – runda 2 przeglądu J3: równe starty, koniec rund, doba 25 h,
       ['zb', PLAN_MAX - 1],
       ['ac', PLAN_MAX]
     ])
-    // On the axis after 04:00 in the same order: zb, then ac.
-    expect(out.map((p) => p.shown.startMin)).toEqual([lm('03:30'), lm('04:30+1'), lm('05:30+1')])
+    // D708: on the rigid axis at their written minutes, in the same order: zb, then ac (before 1.42 the chain showed them after 04:00).
+    expect(out.map((p) => p.shown.startMin)).toEqual([lm('03:30'), PLAN_MAX - 1, PLAN_MAX])
     written(s, '08:00', changed, out)
   })
 

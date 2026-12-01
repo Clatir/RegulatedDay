@@ -13,7 +13,7 @@ import { paths } from '@shared/data/paths'
 import { movableBlock, plannedSpan } from '@shared/engine/blocks'
 import { mayMoveBetween } from '@shared/engine/calendarViews'
 import { dayPlan } from '@shared/engine/createDay'
-import { moveBetweenDays, movedBlock, stayRuleOf } from '@shared/engine/planEdit'
+import { moveBetweenDays, movedBlock, onlySelected, stayRuleOf } from '@shared/engine/planEdit'
 import { pushApart, withBlock } from '@shared/engine/pushApart'
 import { plDateWithWeekday } from '@shared/format'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
@@ -23,7 +23,9 @@ import { editOf, isSaved, trySaveWith, useData, withOwner, type SendState, outco
 import { hiddenBlocksAmong } from '../calendars/calendarFilter'
 import { MOVE_GONE_TEXT, movedDay, stayedOf, type Stayed, type WeekPush, type WeekPushedDay } from '../../store/weekPush'
 import { blockNow, putChange, tellTaken, withPushed, withTaken, type PushedStart } from '../today/dayActions'
-import { axisEndOf, dragChange, onUnsettled, parallelChange, pushedStarts, withBufferPushes, type DayChange } from '../today/dayPush'
+import { axisEndOf, dragChange, moveOverlap, moveSpread, onUnsettled, parallelChange, planAfter, pushedStarts, withBufferPushes, type DayChange } from '../today/dayPush'
+import { overlapAfter, overlapWords, SPREAD_LABEL } from '@shared/engine/rigid'
+import { daySpread, spreadDays, type DaySpread } from '../today/groupActions'
 import { blockName } from '../plan/blockView'
 import { copyBlockTo } from '../plan/blockCopy'
 import { dayPlace } from '../attachments/attachView'
@@ -66,6 +68,8 @@ export interface WeekMoved {
   push: WeekPush | null
   /** The blocks the move pushed apart on the target day. */
   pushed: number
+  /** D708: the moved block lies on others (said in the line – `WeekPush.lies`, with „Rozsuń”). */
+  lies?: string
   /**
    * A drop onto a block (D492): what to say („Równolegle z …”, the note of a full group) and – nothing pushed within the day, so
    * no line – the edit its „Cofnij” takes back; null – the line takes it back.
@@ -125,6 +129,7 @@ export function statusOf(out: readonly EditOutcome[] | null, state: SendState): 
  */
 async function moveWithinDay(m: WeekMove, today: string, at: number): Promise<WeekMoved> {
   let day: WeekPushedDay | null = null
+  let lies: { text: string; spread?: DaySpread } | null = null
   let taken: { source: DayModel; c: DayChange } | null = null
   let text: string | null = null
   let same = false
@@ -146,6 +151,10 @@ async function moveWithinDay(m: WeekMove, today: string, at: number): Promise<We
     }
     if (onto) text = onto.text
     const c = onto ?? dragChange(source, m.blockId, span, null, span, true)!
+    // D708: what it lies on there and what „Rozsuń” writes – counted on the day before the move.
+    const overlap = moveOverlap(source, c, m.from === today ? 'forecast' : 'plan')
+    const words = overlapWords(overlap)
+    if (words) lies = { text: words, ...(overlap.blocks.length ? { spread: daySpread(m.from, planAfter(source.ctx.plan, c), moveSpread(source, c), [c.block.id]) } : {}) }
     // D583 (T2485): with the blocks the buffers of the day after the move push – as in „Dziś”.
     const starts = pushedStarts(source.ctx.plan, { pushed: withBufferPushes(source, c, useData.getState().rd.settings, file ? dayFileFrom(file, m.from) : null, m.from >= today) })
     taken = c.takes ? { source, c } : null
@@ -163,7 +172,10 @@ async function moveWithinDay(m: WeekMove, today: string, at: number): Promise<We
   if (status === 'saved' && t) tellTaken(t.source, t.c)
   const d = day as WeekPushedDay | null
   const said = text
-  const parallel = status === 'saved' && d && said != null ? { parallel: { text: said, undo: d.moved === 0 ? { date: d.date, entry: d.entry, made: d.made } : null } } : {}
+  const l = lies as { text: string; spread?: DaySpread } | null
+  const parallel = status === 'saved' && d && said != null ? { parallel: { text: said, undo: d.moved === 0 && !l ? { date: d.date, entry: d.entry, made: d.made } : null } } : {}
+  // D708: nothing pushed, but it lies on others – the line with „Rozsuń” and the move's „Cofnij”.
+  if (status === 'saved' && d && d.moved === 0 && l) return { status, push: { days: [d], ...liesOf(l) }, pushed: 0, lies: l.text, ...parallel }
   if (status !== 'saved' || !d || d.moved === 0) return { status, push: null, pushed: 0, ...parallel }
   await tellBar(d, today)
   return { status, push: { days: [d] }, pushed: d.moved, ...parallel }
@@ -180,6 +192,7 @@ async function moveWithinDay(m: WeekMove, today: string, at: number): Promise<We
  */
 async function moveToDay(m: WeekMove, today: string, at: number): Promise<WeekMoved> {
   const days: WeekPushedDay[] = []
+  let lies: { text: string; spread?: DaySpread } | null = null
   let stayed: Stayed[] = []
   let pushed = 0
   let text: string | null = null
@@ -200,6 +213,14 @@ async function moveToDay(m: WeekMove, today: string, at: number): Promise<WeekMo
     const alongside = onto?.alongside ?? null
     if (onto) text = onto.text
     const { two, starts, toAll } = movedAcross(source, there, fromFile, toFile, b, m, startMin, alongside)
+    // D708: what the block (and what goes with it) lies on there – said, „Rozsuń” on a click (the push apart of before, D367).
+    if (there) {
+      const plan = dayPlan(there.ctx.snapshot, dayFileFrom(toAll, m.to))
+      const moved = new Set([b.id, ...two.followers.map((f) => f.id)])
+      const overlap = overlapAfter(there.ctx, there.state, plan, moved, m.to === today ? 'forecast' : 'plan')
+      const words = overlapWords(overlap)
+      if (words) lies = { text: words, ...(overlap.blocks.length ? { spread: daySpread(m.to, plan, pushApart(there.ctx, there.state, plan, b.id, { onUnsettled }), moved) } : {}) }
+    }
     stayed = stayedOf(two.stayers, { ctx: source.ctx, facts: source.state.facts }, m.names)
     // The target in two entries: the block with its followers (the owner), then the pushed starts over it.
     const bring = editOf(paths.day(m.to), toFile, two.target)
@@ -217,28 +238,39 @@ async function moveToDay(m: WeekMove, today: string, at: number): Promise<WeekMo
   const target = days.find((d) => d.date === m.to)
   if (target) await tellBar(target, today)
   const said = text
+  const l = lies as { text: string; spread?: DaySpread } | null
   return {
     status,
-    push: days.length ? { days, move: { blockId: m.blockId, name: m.name, from: m.from, to: m.to, ...(stayed.length ? { stayed } : {}) } } : null,
+    push: days.length ? { days, move: { blockId: m.blockId, name: m.name, from: m.from, to: m.to, ...(stayed.length ? { stayed } : {}) }, ...(l ? liesOf(l) : {}) } : null,
     pushed,
+    ...(l ? { lies: l.text } : {}),
     ...(said != null ? { parallel: { text: said, undo: null } } : {})
   }
 }
 
+/** The words of the line and its „Rozsuń” (D708) for a week's line. */
+function liesOf(l: { text: string; spread?: DaySpread }): Pick<WeekPush, 'lies' | 'act'> {
+  const spread = l.spread
+  return { lies: l.text, ...(spread?.pushed.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays('week', [spread]) } } : {}) }
+}
+
 /**
- * What the drop of `b` onto `m.to` writes there (T952): the block with the blocks anchored to it that go with it (`moveBetweenDays`, D424), the starts
- * they push apart on the target day (`pushedOn`, D367) and the target's file with all of it – one rule for the write (`moveToDay`) and for the energy on
- * trial (`movedDayPlan`). `there` – the target day counted (null: not counted – nothing is pushed).
+ * What the drop of `b` onto `m.to` writes there (T952): the block alone – the blocks anchored to it stay on its day with their hours (D708 p. 3,
+ * `onlySelected`; a buffer of decompression goes with it, N7) – and nothing pushed apart on the target day (D708 p. 2: `starts` empty, „Rozsuń” on a
+ * click), the target's file with it – one rule for the write (`moveToDay`) and for the energy on trial (`movedDayPlan`). `there` – the target day
+ * counted (null: not counted).
  */
 function movedAcross(source: DayModel, there: DayModel | null, fromFile: RawRecord | null, toFile: RawRecord | null, b: PlanBlock, m: Pick<WeekMove, 'from' | 'to'>, startMin: number, alongside: string | null) {
-  const two = moveBetweenDays(fromFile, toFile, b, source.ctx.plan, m.from, m.to, true, { startMin, alongside, stay: stayRuleOf(source.state.facts, source.ctx.snapshot.settings) })
-  const starts = there ? pushedOn(there, { ...movedBlock(b, source.ctx.plan, m.from, true, startMin), alongside }, two.followers) : []
+  // D708 p. 3: what is anchored to it stays on its day with its hour (only the block dragged moves).
+  const two = moveBetweenDays(fromFile, toFile, b, source.ctx.plan, m.from, m.to, true, { startMin, alongside, stay: onlySelected(stayRuleOf(source.state.facts, source.ctx.snapshot.settings), source.ctx.plan, new Set([b.id])) })
+  // D708 p. 2: the target's blocks on the place taken stay – nothing pushed apart by a move.
+  const starts: PushedStart[] = []
   return { two, starts, toAll: withPushed(two.target, m.to, (r) => r, starts) }
 }
 
 /**
  * The plan of day `there` after block `m.blockId` of `source` is dropped on it at `m.startMin` (N19, the energy on trial): the written file's plan –
- * the block with its followers, what they push apart – by the very functions of the drop (`movedAcross`), from the days as the window counts them
+ * the block at its hour, nothing pushed apart (D708) – by the very functions of the drop (`movedAcross`), from the days as the window counts them
  * (their files and logs, not read again). Null – the block cannot be dragged now (it is gone, begun…).
  */
 export function movedDayPlan(source: DayModel, there: DayModel, m: Pick<WeekMove, 'blockId' | 'from' | 'to' | 'startMin'>, today: string): PlanBlock[] | null {
@@ -271,20 +303,10 @@ function ontoOtherDay(there: DayModel, moved: PlanBlock, onto: { target: string;
 }
 
 /**
- * The starts the block (and its followers, still anchored to it) pushes apart on the target day (D367): the day's plan with
- * them in it, counted as „Dodaj” counts a new block (`addChange`).
- */
-function pushedOn(day: DayModel, block: PlanBlock, followers: readonly PlanBlock[]): PushedStart[] {
-  const plan = followers.reduce((p, f) => withBlock(p, f), withBlock(day.ctx.plan, block))
-  const pushed = pushApart(day.ctx, day.state, plan, block.id, { onUnsettled })
-  return pushedStarts(day.ctx.plan, { pushed })
-}
-
-/**
  * The block dropped with Ctrl held (D513) – the one way of „Dziś”, „3 dni” and „Tydzień”: a copy at the hour of the drop – in its own
- * day or another one (today or later, as a move: D417) – the original stays where it is; the copy pushes the flexible blocks after
- * it apart (D367, as a new block; the original held), the sprawy it is for copied as new ones, its attachments' files copied in the
- * background (`copyBlockTo`, one „Cofnij” in the toast). Both days are read and counted in the turn of the write (two quick copies:
+ * day or another one (today or later, as a move: D417) – the original stays where it is; the copy stands at its hour without pushing
+ * anything apart (D707, T3306: as a paste – what it lies on said in the toast), the sprawy it is for copied as new ones, its attachments'
+ * files copied in the background (`copyBlockTo`, one „Cofnij” in the toast). Both days are read and counted in the turn of the write (two quick copies:
  * the second counts the first; one gone meanwhile – nothing written). Resolves once the plan is saved.
  */
 export async function copyDayBlock(m: Pick<WeekMove, 'blockId' | 'name' | 'from' | 'to' | 'startMin'>, at = Date.now()): Promise<WeekMoveStatus> {

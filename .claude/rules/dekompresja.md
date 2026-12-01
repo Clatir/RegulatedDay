@@ -13,7 +13,10 @@ paths:
 Źródło prawdy: D386, D403, D569, D580–D583 (`docs/decyzje.md`), `docs/specyfikacja-rozszerzen.md` „## 13”, decyzje T2450–T2458.
 
 ## Plan
-- Bufory wyliczane, nigdy zapisywane (T2450):
+- D708 p. 5: bufor nigdy nie wstawia się sam – `planWithBuffers` zostawia tylko bufory z pliku dnia (wstawione „Wstaw”, zmienione, zaczęte; wyłączone
+  ustawienie zdejmuje niezaczęte – `offBuffers`); dawne wyliczanie to `plannedBuffers(d, only?)` (propozycje i „Wstaw”: `context.ts` `bufferProposals`,
+  `insertedBuffer`; okno – `RigidLines.tsx`). Opis niżej to reguły tego wyliczania i buforów zapisanych.
+- Bufory wyliczane, nigdy zapisywane (T2450, do 1.42 – plan dnia):
   `dayContextOf` → `planWithBuffers` (ustawienie `settings.decompress` w chwili planowanego końca źródła – `decompressOn`, `setsDecompress` – bez
   takiej zmiany w rd.json ta sama lista; `DayContext.basePlan` – plan pliku, gdy bufory coś zmieniły; `replanned`). Źródło: blok planu na pierwszym
   planie, nie regeneracja, nie obok innego, długość z planu i „Przedłuż” (`foldFacts` zdarzeń dnia) ≥ próg, max(głowa, emocje, bodźce) z `blockCosts` ≥ próg.

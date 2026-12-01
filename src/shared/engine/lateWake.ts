@@ -17,6 +17,7 @@ import { PLAN_MAX, PLAN_MIN, type DayFile, type PlanBlock } from '../model/plan'
 import { logicalMinuteOf } from '../time/day'
 import { dayWakeMin, firstFixedStart, morningBound, wakeShiftedStart } from './createDay'
 import { isBoundaryWork } from './blocks'
+import { restMovable } from './pushApart'
 import { awayStartOf, awayStartUndoable } from './timer'
 import { computeDay, worseProposalAt, type DayContext, type DayState } from './day'
 import { atOf } from './grid'
@@ -130,6 +131,9 @@ export function detectLateWake(ctx: DayContext, state: DayState, dayFile: DayFil
   // The rest of the morning before the first fixed block moves by the delay from its planned hour (one the push of the
   // move took further keeps its place), in their order (D488): routines, care and meals not begun, and every block the app
   // began by itself while you slept – a commute and a regeneration too (D490, T1150): its start is taken back.
+  // D708: the work of that morning too (a flexible block of its own hour the rest of the day would move – `restMovable`): nothing moves it by itself
+  // any more, so „Tak” moves it rigidly by the delay, as „Przesuń resztę dnia o…” – then shortened to the boundary when it no longer fits.
+  const info = new Map(state.blocks.map((x) => [x.id, x]))
   const shifts: LateWake['shifts'] = []
   for (const b of [...ctx.plan].sort((x, y) => (x.startMin ?? 0) - (y.startMin ?? 0))) {
     const rules = state.settings.categories[b.categoryId]
@@ -142,7 +146,7 @@ export function detectLateWake(ctx: DayContext, state: DayState, dayFile: DayFil
       const a = awayStartOf(state, b.id)
       if (!a || !awayStartUndoable(state, a)) continue
       undo = a.id
-    } else if (rules.cls !== 'life') continue
+    } else if (rules.cls !== 'life' && !(info.get(b.id) && restMovable(info.get(b.id)!, state.facts))) continue
     const to = Math.min(PLAN_MAX - b.durationMin, from + delayMin)
     if (to > b.startMin || undo) shifts.push({ block: b, toStartMin: Math.max(to, b.startMin), ...(undo ? { undo } : {}) })
   }

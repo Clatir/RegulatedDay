@@ -189,13 +189,14 @@ describe('„Rozłóż w luki” – zapis i „Cofnij”', () => {
     for (const id of ['t1', 't2']) expect(sent[1]!.find((e) => e.rel === rel(id))!.edits.find((e) => e.path.join('.') === 'block')!.value).toBeNull()
   })
 
-  it('prośba idzie blokiem próśb (jak „Zaplanuj” jednej), za buforem przejścia po innej kategorii', async () => {
+  it('prośba idzie blokiem próśb (jak „Zaplanuj” jednej), od początku luki – bufor przejścia po innej kategorii jej nie odsuwa (sztywna oś, D708)', async () => {
     const file = twoGaps()
     const request = { ...newRequest('r', AT, { person: null, estimateMin: 15, note: 'oddzwonić' }), list: 'today', listDay: TODAY }
     const { sent } = stub([request], file)
     const r = await planInGaps(modelOf(file), gapCases(itemsOf([request], file), true))
     expect(r).toMatchObject({ saved: true, changed: 1, notFit: [] })
-    expect(r.blocks[0]!.block).toMatchObject({ categoryId: REQUEST_CATEGORY, requests: ['r'], startMin: lm('10:05'), durationMin: 15 })
+    // Before 1.42 (the chain): 10:05, behind the transition buffer.
+    expect(r.blocks[0]!.block).toMatchObject({ categoryId: REQUEST_CATEGORY, requests: ['r'], startMin: lm('10:00'), durationMin: 15 })
     expect(sent).toHaveLength(1)
   })
 
@@ -209,9 +210,10 @@ describe('„Rozłóż w luki” – zapis i „Cofnij”', () => {
     expect(useUi.getState().toasts.map((t) => t.text)).toEqual([NO_GAP_TEXT])
   })
 
-  it('wynik nie zależy od losowego id bloku: 24 razy ten sam – remis z blokiem pokazanym później (za stałym) pominięty, bez remisu – 10:00 i dzień po zapisie nic nie przesuwa', async () => {
-    // „i” planned at 10:00 jumps behind the fixed „fx” (10:30–11:00) to 11:00; at 10:00 the forecast would order the sprawa and „i” by ids.
-    for (const [at, result] of [['10:00', 'skipped'], ['10:05', 'placed']] as const) {
+  it('wynik nie zależy od losowego id bloku: 24 razy ten sam – blok zapisany na stałym stoi obok niego i zajmuje swoje miejsce (D701), sprawa idzie w następną lukę; dzień po zapisie nic nie przesuwa', async () => {
+    // „i” planned at 10:00 (10:05) lies on the fixed „fx” (10:30–11:00): the axis shows it at its hour, so the gap is the one after it (before 1.42 the
+    // chain jumped „i” behind „fx” – a tie of ids at 10:00, the sprawa at 10:00 from 10:05).
+    for (const [at, start] of [['10:00', '11:00'], ['10:05', '11:05']] as const) {
       for (let k = 0; k < 24; k++) {
         const file = fileOf([own('a', '08:00', 120), own('i', at, 60), own('fx', '10:30', 30, { fixed: true }), own('c', '12:00', 420)])
         const records = [task(`t${k}`, 30, 0)]
@@ -221,12 +223,9 @@ describe('„Rozłóż w luki” – zapis i „Cofnij”', () => {
         lay(r.undo)
         const after = shownOf(raw())
         for (const [id, span] of before) expect([id, after.get(id)]).toEqual([id, span])
-        if (result === 'skipped') expect(r).toMatchObject({ saved: true, changed: 0, notFit: [`t${k}`] })
-        else {
-          expect(r).toMatchObject({ saved: true, changed: 1, notFit: [] })
-          const g = modelOf(file).state.grid
-          expect(after.get(r.blocks[0]!.block.id)).toEqual([idxOfLogical(g, lm('10:00')), idxOfLogical(g, lm('10:30'))])
-        }
+        expect(r).toMatchObject({ saved: true, changed: 1, notFit: [] })
+        const g = modelOf(file).state.grid
+        expect(after.get(r.blocks[0]!.block.id)).toEqual([idxOfLogical(g, lm(start)), idxOfLogical(g, lm(start) + 30)])
       }
     }
   })

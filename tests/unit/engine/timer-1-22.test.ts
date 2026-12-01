@@ -339,7 +339,8 @@ describe('zamiana – poprawki po drugim przeglądzie (T1130–T1132, T1141)', (
   it('miejsce to planowana godzina klikniętego, nie jego miejsce w prognozie przesunięte opóźnieniem', () => {
     const s = day([block({ id: 'a', cat: 'inne', at: '08:00', min: 90 }), block({ id: 'b', cat: 'inne', at: '09:30', min: 60 }), block({ id: 'c', cat: 'inne', at: '10:00', min: 30 })]).observe('07:00', null)
     click(s, '08:00', { a: 'start', block: 'a' })
-    expect(placedAt(s, '08:10', 'c')).toBe('10:30')
+    // D708: c stands at its hour on the axis too (before 1.42 the chain showed it at 10:30, behind b).
+    expect(placedAt(s, '08:10', 'c')).toBe('10:00')
     const r = click(s, '08:20', { a: 'start', block: 'c' })
     expect(r.ok && r.events[0]!.place).toBe(s.at('10:00'))
   })
@@ -452,9 +453,11 @@ describe('D490: dojazd przed pierwszym użyciem i granica; „Tak” cofa starty
     const moved = plan.map((b) => (b.id === 'ru' ? { ...b, startMin: lm('09:30') } : b))
     const ctx = s.contextAt(s.at('09:30'), { plan: moved })
     const lw = detectLateWake(ctx, computeDay(ctx), null)!
+    // D708: the duties of the morning move rigidly by the delay too (no start of theirs to take back).
     expect(lw.shifts.map((x) => [x.block.id, x.undo != null])).toEqual([
       ['po', true],
-      ['dj', true]
+      ['dj', true],
+      ['na', false]
     ])
     // The meal and the commute come again at their new hours: the duties no longer fit before 15:15.
     expect(lw.shortens.map((x) => x.block.id).concat(lw.parks.map((b) => b.id))).toContain('na')

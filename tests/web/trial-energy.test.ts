@@ -201,7 +201,9 @@ describe('N19 – zmiana przeciągnięcia jako próba: ten sam plan co podgląd 
     const day = counted()
     const c = dragChange(day, 'drogi', span('13:00', '15:00'), null, span('08:00', '10:00'), true)!
     const trial = changeTrial(day, c)
-    expect(trial.plan?.find((b) => b.id === 'praca')?.startMin).toBe(pushedSpans(day, c, 'forecast')?.get('praca')?.startMin)
+    // D708: the drag pushes nothing – „praca” stays at its hour in the trial as on the axis (before 1.42 – pushed, as the preview showed it).
+    expect(trial.plan?.find((b) => b.id === 'praca')?.startMin).toBe(day.ctx.plan.find((b) => b.id === 'praca')?.startMin)
+    expect(pushedSpans(day, c, 'forecast')?.has('praca') ?? false).toBe(false)
     expect(trial.plan).toEqual(planAfter(day.ctx.plan, c))
     const t = trialLowest(day, trial)!
     expect(t.after).toBeLessThan(t.before)

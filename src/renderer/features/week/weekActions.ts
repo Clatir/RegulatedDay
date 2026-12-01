@@ -5,6 +5,7 @@ import type { EditEntry, EditOutcome, RawRecord } from '@shared/api'
 import { putBlock } from '@shared/data/dayEdits'
 import { editStands } from '@shared/data/merge'
 import { plDateWithWeekday } from '@shared/format'
+import { fixedOverlapText } from '@shared/engine/rigid'
 import type { PlanBlock } from '@shared/model/plan'
 import { registerUndo, UNDO_KEPT } from '../../lib/undoStack'
 import { isSaved, readDayFiles, trySaveWith, useData, withOwner } from '../../store/data'
@@ -14,7 +15,7 @@ import { toast, undoToast } from '../../store/ui'
 import { hiddenBlocksAmong } from '../calendars/calendarFilter'
 import { dropWeekPushDays, showWeekPush, useWeekPush, type WeekPush, type WeekPushedDay } from '../../store/weekPush'
 import { dayFileEdit, tellTaken, withPushed, withTaken, type PushedStart } from '../today/dayActions'
-import { addChange, pushedStarts, withBufferPushes, type DayChange } from '../today/dayPush'
+import { addChange, moveOverlap, pushedStarts, withBufferPushes, type DayChange } from '../today/dayPush'
 import { weekPushLineText } from './weekText'
 
 /** The toast for days whose files cannot be read now: named, with what was done about the rest. */
@@ -77,15 +78,17 @@ export interface WeekAdded extends WeekAdds {
  * engine has it now – its logs from `dayData`, its plan from `base`, the very file the edit is made on (two reads of one day
  * may differ; the counted starts always belong to the file they are written over). The energy is not counted (`pushApart`
  * does not use it). A day that cannot be counted now (its logs not read whole, the bridge fails) pushes nothing – the block is
- * added as before the pushing, never refused (D72).
+ * added as before the pushing, never refused (D72). `fixedAt` – the start of a fixed block the new one lies on (D701: it stays beside it, said
+ * after the save; null – none).
  */
-async function pushedFor(date: string, base: RawRecord | null, block: PlanBlock): Promise<{ starts: PushedStart[]; taken: { model: DayModel; c: DayChange } | null }> {
+async function pushedFor(date: string, base: RawRecord | null, block: PlanBlock, today: string): Promise<{ starts: PushedStart[]; taken: { model: DayModel; c: DayChange } | null; fixedAt: number | null }> {
   const model = await countedDay(date, base)
-  if (!model) return { starts: [], taken: null }
+  if (!model) return { starts: [], taken: null, fixedAt: null }
   const c = addChange(model, block, true)
   // D582: the buffer of decompression it is laid on – taken in the same edit, a block of work told so after the save.
   // D583 (T2485): with the blocks the buffers of the day after it push – as in „Dziś”.
-  return { starts: pushedStarts(model.ctx.plan, { pushed: withBufferPushes(model, c, useData.getState().rd.settings, model.dayFile) }), taken: c.takes ? { model, c } : null }
+  const starts = pushedStarts(model.ctx.plan, { pushed: withBufferPushes(model, c, useData.getState().rd.settings, model.dayFile) })
+  return { starts, taken: c.takes ? { model, c } : null, fixedAt: moveOverlap(model, c, date === today ? 'forecast' : 'plan').fixedAt }
 }
 
 
@@ -107,12 +110,13 @@ export async function addWeekBlocks(entries: ReadonlyArray<{ date: string; block
   const sent: string[] = []
   const written = new Map<string, WeekPushedDay>()
   const takes = new Map<string, { model: DayModel; c: DayChange }>()
+  const onFixed = new Map<string, number>()
   let made = false
   const out = await trySaveWith(async () => {
     const files = await window.rd.dayFiles(dates)
     // The days to come counted at once (their reads go side by side – this turn holds the window's other edits back). Without
     // a known today nothing is told gone or to come: the blocks are added alone.
-    const counted = await Promise.all(entries.map((e) => (today && e.date >= today && e.date in files ? pushedFor(e.date, files[e.date] ?? null, e.block) : { starts: [], taken: null })))
+    const counted = await Promise.all(entries.map((e) => (today && e.date >= today && e.date in files ? pushedFor(e.date, files[e.date] ?? null, e.block, today) : { starts: [], taken: null, fixedAt: null })))
     const edits: EditEntry[] = []
     for (const [i, e] of entries.entries()) {
       if (!(e.date in files)) {
@@ -120,7 +124,8 @@ export async function addWeekBlocks(entries: ReadonlyArray<{ date: string; block
         continue
       }
       try {
-        const { starts, taken } = counted[i]!
+        const { starts, taken, fixedAt } = counted[i]!
+        if (fixedAt != null) onFixed.set(e.date, fixedAt)
         let after: RawRecord | null = null
         const edit = dayFileEdit(e.date, files[e.date] ?? null, (raw) => (after = withPushed(raw, e.date, (r) => withTaken(putBlock(r, e.block), taken?.c.takes), starts)))
         if (taken) takes.set(e.date, taken)
@@ -144,6 +149,9 @@ export async function addWeekBlocks(entries: ReadonlyArray<{ date: string; block
     const t = takes.get(d)
     if (t) tellTaken(t.model, t.c)
   }
+  // D701: a block put onto a fixed one stays beside it – said once for the days saved, as „Dodaj” of „Dziś” says it.
+  const fixedTexts = [...new Set(r.saved.flatMap((d) => (onFixed.has(d) ? [fixedOverlapText(onFixed.get(d)!)] : [])))]
+  if (fixedTexts.length) toast(fixedTexts.join(' · '), 'info')
   const days = r.saved.flatMap((d) => written.get(d) ?? [])
   const mine = days.find((d) => d.date === today && d.moved > 0)
   if (!days.some((d) => d.moved > 0)) return { ...r, push: null }

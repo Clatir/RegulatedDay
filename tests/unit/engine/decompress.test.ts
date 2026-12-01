@@ -3,6 +3,9 @@
  * block „Dekompresja” (regeneration) – the flexible blocks after it pushed apart, fixed ones in place, its length from the
  * block's whole cost (D696 p. 9 – no longer from its length); it follows the block's real end, „Przedłuż” counts it again, it begins by itself after the block,
  * runs its length (the computer's use does not end it) and counts as regeneration for the energy only. Off – nothing changes.
+ * D708 p. 5: the buffer never puts itself in – the day's own plan has none; the app proposes it („Bufor po „X” · Wstaw”). The tests of the
+ * buffers' rules count the day with the buffers the plan proposes laid in it (`ctxAt` – `plannedBuffers`, what the plan was before 1.42); the
+ * last part – the day as it is now (`ownCtxAt`), the proposals and „Wstaw”.
  */
 import { describe, expect, it } from 'vitest'
 import { marketDay } from '@shared/calendar/holidays'
@@ -16,7 +19,9 @@ import { timerAction, timerNow } from '@shared/engine/timer'
 import { engineView } from '@shared/engineView'
 import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
 import { placeLogical } from '@shared/time/day'
-import { bufferRuns } from '@shared/engine/decompress'
+import { bufferRuns, plannedBuffers } from '@shared/engine/decompress'
+import { bufferProposals, insertedBuffer } from '@shared/engine/context'
+import { bufferProposalText } from '@shared/engine/rigid'
 import { fieldByKey, TOGGLE_FIELDS } from '@shared/model/fields'
 import { DEFAULT_SETTINGS, settingsFrom, type SettingsChange } from '@shared/model/settings'
 import { block, hhmm, lm, Scenario, type BlockSpec } from './dsl'
@@ -39,6 +44,9 @@ const meeting = (o: Partial<BlockSpec> & { costs?: Partial<Record<'head' | 'emot
 interface Day {
   s: Scenario
   ctxAt: (time: string, date?: string) => DayContext
+  /** The day as it is (D708 p. 5: no buffer laid by itself). */
+  ownCtxAt: (time: string, date?: string) => DayContext
+  changes: SettingsChange[]
   stateAt: (time: string) => DayState
   leader: (time: string) => AutoEvent[]
   file: DayFile
@@ -54,9 +62,15 @@ function dayOf(plan: PlanBlock[], settings: Record<string, unknown> = ON, o: { f
   const inputs: PlanInputs = { changes, templates: [], lectures: [], series: [], routines: [] }
   const fileOf = (d: string): DayFile => ({ ...dayFileFrom({}, d), dayType: 'weekend', blocks: plan, cancelled: d === date ? (o.cancelled ?? []) : [] })
   const file = fileOf(date)
-  const ctxAt = (time: string, d = date) => {
+  const ownCtxAt = (time: string, d = date) => {
     const t = placeLogical(d, lm(time))
     return dayContextOf(inputs, { date: d, events: d === date ? s.events.filter((e) => e.t <= t) : [], dayFile: fileOf(d), nextFile: null }, marketDay, t)
+  }
+  // The day with the buffers the plan proposes laid in it (D708 p. 5: what the day's plan was before 1.42) – the rules of the buffers.
+  const ctxAt = (time: string, d = date) => {
+    const ctx = ownCtxAt(time, d)
+    const laid = plannedBuffers({ date: d, snapshot: ctx.snapshot, plan: ctx.plan, nextWakeMin: ctx.nextWakeMin, events: ctx.events, routineCosts: ctx.routineCosts, changes, gone: new Set(fileOf(d).cancelled ?? []), now: ctx.now })
+    return laid === ctx.plan ? ctx : { ...ctx, plan: laid, basePlan: ctx.plan }
   }
   const stateAt = (time: string) => computeDay(ctxAt(time))
   const leader = (time: string) => {
@@ -67,7 +81,7 @@ function dayOf(plan: PlanBlock[], settings: Record<string, unknown> = ON, o: { f
     s.write(out, t)
     return out.filter((e) => e.autoRule !== 'boundary')
   }
-  return { s, ctxAt, stateAt, leader, file }
+  return { s, ctxAt, ownCtxAt, stateAt, leader, file, changes }
 }
 
 const buffersOf = (ctx: DayContext) => ctx.plan.filter((b) => b.origin === ('decompress' as PlanBlock['origin']))
@@ -184,6 +198,7 @@ describe('the real end and „Przedłuż” (D403)', () => {
     d.s.start('meet', '10:00').extend('meet', 30, '11:20')
     const state = d.stateAt('11:25')
     expect(placed(state, bufferId(state))).toBe('12:00–12:15')
+    // D708 p. 4: „Przedłuż” works as before – x after the buffer.
     expect(placed(state, 'x')).toBe('12:15–12:45')
   })
 
@@ -466,5 +481,38 @@ describe('review r4 (N7)', () => {
     const state = s.state('11:25')
     expect(placed(state, 'buf')).toBeNull()
     expect(placed(state, 'g')).not.toBeNull()
+  })
+})
+
+describe('D708 p. 5 – bufor nigdy nie wstawia się sam: propozycja i „Wstaw”', () => {
+  it('plan dnia bez bufora i bez przesunięć; propozycja „Bufor po „Spotkanie”” z długością z kosztu', () => {
+    const d = dayOf([meeting(), own({ id: 'next', cat: 'inne', at: '11:30', min: 60 })])
+    const ctx = d.ownCtxAt('08:00')
+    // Before 1.42: „Dekompresja” 11:30–11:45 in the plan and „next” at 11:45.
+    expect(buffersOf(ctx)).toEqual([])
+    expect(startOf(ctx, 'next')).toBe(lm('11:30'))
+    const props = bufferProposals(ctx, d.changes, d.file)
+    expect(props.map((p) => [p.source, p.buffer.durationMin])).toEqual([['meet', 15]])
+    expect(bufferProposalText('Spotkanie')).toBe('Bufor po „Spotkanie”')
+  })
+
+  it('„Wstaw”: bufor do pliku dnia jako Twój (bez kosztu planu) i blok, który przesuwa, z nową godziną – jak wstawianie (D367)', () => {
+    const d = dayOf([meeting(), own({ id: 'next', cat: 'inne', at: '11:30', min: 60 })])
+    const ctx = d.ownCtxAt('08:00')
+    const r = insertedBuffer(ctx, d.changes, d.file, 'meet')!
+    expect(r.buffer).toMatchObject({ origin: 'decompress', anchor: 'meet', sourceId: 'meet', durationMin: 15 })
+    expect(r.buffer.decompress).toBeUndefined()
+    expect(r.starts).toEqual([{ id: 'next', startMin: lm('11:45') }])
+    // Written – the day has it, and no proposal any more.
+    const after = dayOf([meeting(), r.buffer, own({ id: 'next', cat: 'inne', at: '11:45', min: 60 })])
+    const ctx2 = after.ownCtxAt('08:00')
+    expect(buffersOf(ctx2).map((b) => b.id)).toEqual([r.buffer.id])
+    expect(bufferProposals(ctx2, after.changes, after.file)).toEqual([])
+    expect(placed(computeDay(ctx2), r.buffer.id)).toBe('11:30–11:45')
+  })
+
+  it('wyłączone – bez propozycji', () => {
+    const d = dayOf([meeting()], { decompress: { on: false } })
+    expect(bufferProposals(d.ownCtxAt('08:00'), d.changes, d.file)).toEqual([])
   })
 })

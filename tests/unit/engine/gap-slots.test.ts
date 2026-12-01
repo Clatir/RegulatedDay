@@ -214,8 +214,8 @@ describe('D659 – dzień bez starego bloku sprawy (przegląd r1)', () => {
     const old = own('old', '10:00', 60, 'analiza')
     const dayWith = bufferDay([...rest, old])
     const day = dayWith([...rest, old])
-    // The old block has its buffer (anchored to it) in the day.
-    expect(day.ctx.plan.some((b) => b.anchor === 'old')).toBe(true)
+    // D708 p. 5: no buffer puts itself in – the old block has none in the day (before 1.42: its buffer, anchored to it).
+    expect(day.ctx.plan.some((b) => b.anchor === 'old')).toBe(false)
     const free = withoutBlocks(day, new Set(['old']))
     expect(free.ctx.plan.some((b) => b.anchor === 'old' || b.sourceId === 'old')).toBe(false)
     expect(ids(free.ctx.plan)).toEqual(ids(dayWith(rest).ctx.plan))

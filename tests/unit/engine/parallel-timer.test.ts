@@ -10,7 +10,8 @@ import { timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
 import { autoText, engineView } from '@shared/engineView'
 import { requestAction } from '@shared/engine/requests'
 import { computeDay } from '@shared/engine/day'
-import { block, Scenario } from './dsl'
+import { block, lm, Scenario } from './dsl'
+import { idxOfLogical } from '@shared/engine/grid'
 
 const DATE = '2026-10-28'
 const plan = () => [block({ id: 'a', cat: 'analiza', at: '08:00', min: 60 }), block({ id: 'b', cat: 'analiza', at: '08:00', min: 120 }), block({ id: 'c', cat: 'nauka', at: '08:00', min: 90 })]
@@ -293,12 +294,13 @@ describe('grupa – poprawki po przeglądzie (T1195, T1200–T1207)', () => {
     ])
   })
 
-  it('blok stały zaczyna się sam nad biegnącą grupą: pauzuje cała grupa (T1195)', () => {
+  it('blok stały zaczyna się sam nad biegnącą grupą: grupa biegnie dalej w tle (D701; przed 1.42 – pauzowała cała, T1195)', () => {
     const plan = [...groupPlan(), block({ id: 'f', cat: 'zajecia-zdalne', at: '08:30', min: 60, fixed: true })]
     const s = day(plan)
     click(s, '08:00', { a: 'start', block: 'a' })
     const out = leader(s, '08:30')
-    expect(out.filter((e) => e.k === 'block.pause').map((e) => e.block).sort()).toEqual(['a', 'b', 'c'])
+    expect(out.filter((e) => e.k === 'block.pause')).toEqual([])
+    expect(out.filter((e) => e.k === 'block.fg').map((e) => [e.block, (e as { bg?: boolean }).bg])).toEqual([['a', true]])
   })
 
   it('„+K w tle” tylko bloki grupy z przodu: blok stały grupy za blokiem spoza grupy się nie liczy, „front” odmawia (T1206)', () => {
@@ -358,12 +360,16 @@ describe('grupa – poprawki po przeglądzie (T1195, T1200–T1207)', () => {
     expect(leader(away, '18:10').map((e) => e.block)).toEqual(['m'])
   })
 
-  it('prognoza: biegnąca grupa trzyma pierwszy plan do końca najdłuższego bloku (T1207)', () => {
-    const s = day([...groupPlan().filter((b) => b.id !== 'd'), block({ id: 'd', cat: 'inne', at: '09:00', min: 30 })])
+  it('prognoza: biegnąca grupa trzyma pierwszy plan do końca najdłuższego bloku dla bloku bez własnej godziny (T1207); blok o swojej godzinie stoi na niej (D708)', () => {
+    const s = day([...groupPlan().filter((b) => b.id !== 'd'), { ...block({ id: 'd', cat: 'inne', at: '09:00', min: 30 }), startMin: null }])
     click(s, '08:00', { a: 'start', block: 'a' })
     const st = s.state('08:10')
     const d = st.forecast.find((p) => p.block.id === 'd')!
     expect(d.from).toBeGreaterThanOrEqual(st.forecast.find((p) => p.block.id === 'b')!.to)
+    const own = day([...groupPlan().filter((b) => b.id !== 'd'), block({ id: 'd', cat: 'inne', at: '09:00', min: 30 })])
+    click(own, '08:00', { a: 'start', block: 'a' })
+    const o = own.state('08:10')
+    expect(o.forecast.find((p) => p.block.id === 'd')!.from).toBe(idxOfLogical(o.grid, lm('09:00')))
   })
 
   it('energia dnia sprzed 1.40.0: z przodu ten sam blok co w timerze (ta sama kolejność startu, T1191)', () => {
@@ -424,7 +430,8 @@ describe('grupa – poprawki po drugim przeglądzie (T1206, T1209)', () => {
     const out = leader(s, '08:30')
     const fStart = out.find((e) => e.k === 'block.start' && e.block === 'f')!
     const r = click(s, '08:35', { a: 'undo', target: fStart.id })
-    expect(r.ok && r.events.length).toBe(4)
+    // D701: the start and the block sent behind (the group ran on behind – nothing of it paused).
+    expect(r.ok && r.events.length).toBe(2)
     expect(fgOf(s, '08:36')).toBe('a')
     expect(bgOf(s, '08:36')).toEqual(['b', 'c'])
   })

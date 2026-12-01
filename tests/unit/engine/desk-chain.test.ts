@@ -20,6 +20,7 @@ import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
 import { settingsFrom, type SettingsChange } from '@shared/model/settings'
 import { placeLogical } from '@shared/time/day'
 import { block, lm, Scenario } from './dsl'
+import { decompressBlockId } from '@shared/engine/decompress'
 
 const DATE = '2026-10-28' // a Wednesday
 const MIN = 60_000
@@ -210,7 +211,9 @@ describe('wyjątki – jak dotąd (D620, T2497)', () => {
       const s = new Scenario({ date: SAT, dayType: 'weekend', plan })
       const changes: SettingsChange[] = [{ id: 'c1', from: SAT, at: null, made: 1, patch: { deskChain: true, decompress: { on: decompress } } }]
       const inputs: PlanInputs = { changes, templates: [], lectures: [], series: [], routines: [] }
-      const file: DayFile = { ...dayFileFrom({}, SAT), dayType: 'weekend', blocks: plan }
+      // D708 p. 5: the buffer is in the day once put in („Wstaw” – written in the day's file).
+      const buffer: PlanBlock = { ...block({ id: decompressBlockId(SAT, 'a'), cat: 'regeneracja', after: 'a', min: 15, origin: 'decompress' as PlanBlock['origin'] }), sourceId: 'a', name: 'Dekompresja' }
+      const file: DayFile = { ...dayFileFrom({}, SAT), dayType: 'weekend', blocks: decompress ? [...plan, buffer] : plan }
       const ctxAt = (t: number) => dayContextOf(inputs, { date: SAT, events: s.events.filter((e) => e.t <= t), dayFile: file, nextFile: null }, marketDay, t)
       s.observe('08:00', null).start('a', '10:00')
       const t = placeLogical(SAT, lm('11:30'))
@@ -317,10 +320,11 @@ describe('przegląd r1 (T2863–T2866)', () => {
     const s = day([...abc(), block({ id: 'f', cat: 'inne', at: '10:20', min: 40, fixed: true })])
     const out = leader(s, '10:30')
     expect(chainOf(out)).toEqual([])
-    expect(out.filter((e) => e.autoRule === 'fixedStart').map((e) => `${e.k} ${e.block}`)).toEqual(['block.pause a', 'block.start f'])
+    // D701: a goes on behind f (before 1.42 – its pause).
+    expect(out.filter((e) => e.autoRule === 'fixedStart').map((e) => `${e.k} ${e.block}`)).toEqual(['block.fg a', 'block.start f'])
     const t = timerNow(s.stateAt(s.at('10:31')))
     expect(t.fg?.info.id).toBe('f')
-    expect(t.bg.map((x) => x.info.id)).toEqual([])
+    expect(t.bg.map((x) => x.info.id)).toEqual(['a'])
   })
 
   it('log drugiego komputera z przerwą w wejściu przed końcem, który przyszedł po ciągu: obie połówki cofnięte, póki następny nietknięty (T2865)', () => {

@@ -10,7 +10,7 @@ import { putBlock, type Raw } from '@shared/data/dayEdits'
 import type { HorizonBlock } from '@shared/engine/week'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { putChange } from '@renderer/features/today/dayActions'
-import { axisEndOf, changedPlan, dragChange, parallelChange, parallelHint } from '@renderer/features/today/dayPush'
+import { axisEndOf, changedPlan, dragChange, moveOverlap, moveSpread, parallelChange, parallelHint } from '@renderer/features/today/dayPush'
 import { inParallelZone, tileLanes } from '@renderer/features/plan/parallelDrag'
 import { sameDrop, weekOnto } from '@renderer/features/week/weekViews'
 import { block, lm, Scenario } from '../unit/engine/dsl'
@@ -60,17 +60,20 @@ describe('D492 – prawa część kafelka przyjmuje upuszczenie', () => {
 describe('D492 – upuszczenie na blok w „Dziś”', () => {
   const plan = [flex('a', '10:00', 30), flex('c', '10:30', 30), flex('b', '13:00', 60)]
 
-  it('B (60 min) na A: start A, własna długość, „Równolegle z …”; C za grupą przesunięty – podgląd i zapis to te same godziny', () => {
+  it('B (60 min) na A: start A, własna długość, „Równolegle z …”; C stoi (D708 – nakładanie, „Rozsuń” przesunie go za grupę) – podgląd i zapis to te same godziny', () => {
     const d = day(plan)
     const c = parallelChange(d, 'b', 'a', 3, axisEndOf(d, true), nameOf, true)
     if (!c || c === 'same') throw new Error('bez zmiany')
     expect(c.kind).toBe('join')
     expect(c.patch).toEqual({ startMin: lm('10:00'), anchor: null, alongside: 'a' })
     expect(c.text).toBe('Równolegle z blok a')
-    expect(c.pushed.map((p) => [p.id, p.startMin])).toEqual([['c', lm('11:00')]])
+    // Before 1.42: c pushed behind the group (11:00) by the drop itself.
+    expect(c.pushed).toEqual([])
+    expect(moveSpread(d, c).map((p) => [p.id, p.startMin])).toEqual([['c', lm('11:00')]])
+    expect(moveOverlap(d, c, 'forecast')).toEqual({ blocks: ['c'], fixedAt: null })
     const hint = parallelHint(d, c, span('13:00', '14:00'), 'forecast')!
     expect(hint.span).toEqual(span('10:00', '11:00'))
-    expect(hint.pushed).toEqual(new Map([['c', span('11:00', '11:30')]]))
+    expect(hint.pushed).toBeNull()
   })
 
   it('grupa pełna: B staje zaraz po grupie jako własny blok, z notą o limicie', () => {

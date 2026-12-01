@@ -49,6 +49,22 @@ describe('linia zmiany grupowej', () => {
     expect(q('group-line-cases')).toBeNull()
   })
 
+  it('D708: drugi przycisk („Rozsuń”) – linia znika, działanie raz; jego słowa w rogu okna; bez działania – tylko „Cofnij”', async () => {
+    show(['today'])
+    let runs = 0
+    act(() => void showGroupLine('today', { text: 'Nakłada się na 2 bloki', undo: () => {}, act: { label: 'Rozsuń', run: () => void runs++ } }))
+    expect(q('group-line-today')!.textContent).toContain('Nakłada się na 2 bloki')
+    expect(q('group-line-today-act')!.textContent).toBe('Rozsuń')
+    await press('group-line-today-act')
+    expect(runs).toBe(1)
+    expect(q('group-line-today')).toBeNull()
+    act(() => void showGroupLine('today', { text: 'Nakłada się na 1 blok', undo: () => {}, act: { label: 'Rozsuń', run: () => 'Plan zmienił się' } }))
+    await press('group-line-today-act')
+    expect(useUi.getState().toasts.map((t) => t.text)).toContain('Plan zmienił się')
+    act(() => void showGroupLine('today', { text: 'Zmieniono 1 blok', undo: () => {} }))
+    expect(q('group-line-today-act')).toBeNull()
+  })
+
   it('stoi 15 minut (wolny zegar), potem znika sama', async () => {
     show()
     act(() => void showGroupLine('week', { text: 'Zmieniono 2 bloki', undo: () => {} }))

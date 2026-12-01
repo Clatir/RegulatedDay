@@ -13,9 +13,10 @@ import { HOURLY_SETTINGS, settingsLackBody, settingsOn, type SettingsChange } fr
 import { freshSteps } from '../model/steps'
 import { addDays } from '../time/zone'
 import { createDay, dayPlan, dayWakeMin, nextWakeForBedtime, snapshotEntries, type HolidayLookup } from './createDay'
-import type { DayContext } from './day'
-import { planWithBuffers } from './decompress'
+import type { DayContext, DayState } from './day'
+import { isBuffer, plannedBuffers, planWithBuffers } from './decompress'
 import type { DayFacts } from './facts'
+import { pushApart, withBlock } from './pushApart'
 import { withSeriesOccurrences } from './series'
 import { worsePeriodsOf } from '../model/worseDay'
 
@@ -111,6 +112,48 @@ const goneOf = (file: DayFile | null): ReadonlySet<string> => new Set([...(file?
  */
 export function replanned(ctx: DayContext, base: readonly PlanBlock[], changes: readonly SettingsChange[], file: DayFile | null = null): readonly PlanBlock[] {
   return planWithBuffers({ date: ctx.date, snapshot: ctx.snapshot, plan: base, nextWakeMin: ctx.nextWakeMin, events: ctx.events, routineCosts: ctx.routineCosts, changes, gone: goneOf(file), now: ctx.now })
+}
+
+/** A buffer of decompression the app proposes after block `source` (D708 p. 5): the buffer as „Wstaw” would put it. */
+export interface BufferProposal {
+  source: string
+  buffer: PlanBlock
+}
+
+/** The day's buffers in the plans of `ctx` (`plannedBuffers`) – its proposals or one of them (`only`). */
+const bufferPlanOf = (ctx: DayContext, changes: readonly SettingsChange[], file: DayFile | null, only?: string): readonly PlanBlock[] =>
+  plannedBuffers({ date: ctx.date, snapshot: ctx.snapshot, plan: ctx.plan, nextWakeMin: ctx.nextWakeMin, events: ctx.events, routineCosts: ctx.routineCosts, changes, gone: goneOf(file), now: ctx.now }, only)
+
+/**
+ * The buffers of decompression the app proposes on the day (D708 p. 5: „Bufor po „X” · Wstaw” – none puts itself in): each block that would
+ * have one by the rules of before (T2450, `plannedBuffers` – its moment not passed today, a place before the next fixed block), in the plan's
+ * order of the buffers; a block with a buffer written already – none.
+ */
+export function bufferProposals(ctx: DayContext, changes: readonly SettingsChange[], file: DayFile | null): BufferProposal[] {
+  const laid = bufferPlanOf(ctx, changes, file)
+  if (laid === ctx.plan) return []
+  const have = new Set(ctx.plan.map((b) => b.id))
+  return laid.filter((b) => isBuffer(b) && b.decompress != null && !have.has(b.id) && b.sourceId != null).map((b) => ({ source: b.sourceId!, buffer: b }))
+}
+
+/**
+ * „Wstaw” of the proposal after `source` (D708 p. 5, as any insertion – D367): the buffer as the day's file takes it (yours – without the plan's
+ * cost, D582: its length as laid) and the flexible blocks it moves later with their new starts (logical minutes). Null – no such proposal now.
+ * `live` – today's state: the buffer's place and the starts from the forecast now (the block's real end – begun late, „Przedłuż”; `pushApart`
+ * of the buffer, as every insertion); without it (a day to come) – from the plan's axis (`plannedBuffers`).
+ */
+export function insertedBuffer(ctx: DayContext, changes: readonly SettingsChange[], file: DayFile | null, source: string, live?: DayState): { buffer: PlanBlock; starts: Array<{ id: string; startMin: number }> } | null {
+  const laid = bufferPlanOf(ctx, changes, file, source)
+  const have = new Map(ctx.plan.map((b) => [b.id, b]))
+  const buffer = laid.find((b) => isBuffer(b) && b.decompress != null && b.sourceId === source && !have.has(b.id))
+  if (!buffer) return null
+  const { decompress: _counted, ...yours } = buffer
+  if (live) return { buffer: yours, starts: pushApart(ctx, live, withBlock(ctx.plan, yours), yours.id).map((p) => ({ id: p.id, startMin: p.startMin })) }
+  const starts = laid.flatMap((b) => {
+    const was = have.get(b.id)
+    return was && b.startMin != null && was.startMin !== b.startMin ? [{ id: b.id, startMin: b.startMin }] : []
+  })
+  return { buffer: yours, starts }
 }
 
 /** What names the day's blocks (`nameById`): its plan, its snapshot's entries, what each start wrote. */

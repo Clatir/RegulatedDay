@@ -26,7 +26,8 @@ paths:
 ## Pliki
 - `shared/engine/gapFill.ts` (D624) – jedna definicja luki: `gapBounds` (od `ceil5(max(teraz, pobudka))` do `min(maksimum, pora snu,
   koniec doby)`), `dayGaps` (pierwszy plan prognozy, tło nie zajmuje), `fillGaps` (first-fit z `GapTry`), `fillDayGaps` (próba = prognoza:
-  start się zgadza, nic innego się nie rusza, remis id pomijany – T2900; bufory dekompresji – `laying`, `planWithPut`). `freeGaps` – luki
+  start się zgadza, nic innego się nie rusza, remis id pomijany – T2900; bufory dekompresji – `laying`, `planWithPut`). Prognoza – sztywna oś
+  (D708, `shownWholeForecaster` bez `chain`): blok leżący na stałym stoi obok niego i zajmuje swoje miejsce, bufor przejścia nie odsuwa sprawy. `freeGaps` – luki
   dnia, jak je widzi `fillDayGaps`; `within` – szukanie tylko w jednej luce (D659).
 - `shared/engine/gapSlots.ts` (D659, czyste) – `dayPlaces` (generator: każda luka `freeGaps` → `fillDayGaps(…, within: luka)`; miejsce
   tylko, gdy mieszczą się wszystkie sprawy grupy, start – pierwszej, koniec – ostatniej), `placeSlot` (`trialLowest` N19 – przed i po;

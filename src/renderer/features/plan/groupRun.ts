@@ -10,12 +10,13 @@ import { ruleVerdicts, type GroupAction as EngineAction, type GroupDay, type Men
 import type { StayHow } from '@shared/engine/planEdit'
 import { pushedText } from '@shared/engine/pushApart'
 import { restOversText } from '@shared/engine/shiftRest'
+import { overlapWords, SPREAD_LABEL } from '@shared/engine/rigid'
 import { plural } from '@shared/format'
 import { groupCount, groupLineText, keptText, skippedText, VERB } from '@shared/groupText'
 import { showGroupLine, UndoNotDone, type GroupView } from '../../store/groupLine'
 import { toast } from '../../store/ui'
 import { changeTemplateGroup } from '../templates/templateGroup'
-import { changeDayGroup, changeDaysGroup, type GroupDone } from '../today/groupActions'
+import { changeDayGroup, changeDaysGroup, spreadDays, type GroupDone } from '../today/groupActions'
 import { parseBlockKey, type GroupAction, type GroupWhere } from './groupMenu'
 
 /** The menu's action as the engine's (`groupEdit.ts`): the same changes, the engine's names. */
@@ -67,7 +68,7 @@ export function unwrittenDaysText(d: Pick<GroupDone, 'waitingDays' | 'refusedDay
  * and the days not written (a question, a refusal). The rest of the day (N17): „Przesunięto 4 bloki” – every block it moved is in the count – with
  * what it pushed past (D72, `over`) right after it.
  */
-export function blockLineText(a: GroupAction, d: Pick<GroupDone, 'changed' | 'skipped' | 'stayed' | 'pushed' | 'energy' | 'seriesOnly' | 'waitingDays' | 'refusedDays' | 'over'>): string {
+export function blockLineText(a: GroupAction, d: Pick<GroupDone, 'changed' | 'skipped' | 'stayed' | 'pushed' | 'energy' | 'seriesOnly' | 'waitingDays' | 'refusedDays' | 'over' | 'overlap'>): string {
   const text = groupLineText({
     verb: verbOf(a),
     n: d.changed,
@@ -79,7 +80,9 @@ export function blockLineText(a: GroupAction, d: Pick<GroupDone, 'changed' | 'sk
     energy: d.energy ? { from: d.energy.before, to: d.energy.after } : null,
     series: d.seriesOnly > 0
   })
-  return [text, ...(d.pushed > 0 ? [pushedText(d.pushed).replace(/^P/, 'p')] : []), ...unwrittenDaysText(d)].join(' · ')
+  // D708: what the moved blocks lie on – „Nakłada się na 2 bloki”, „nakłada się na stały (12:30)”.
+  const lies = overlapWords(d.overlap)
+  return [text, ...(d.pushed > 0 ? [pushedText(d.pushed).replace(/^P/, 'p')] : []), ...(lies ? [lies] : []), ...unwrittenDaysText(d)].join(' · ')
 }
 
 /**
@@ -101,9 +104,12 @@ export function sayGroupDone(view: GroupView, a: GroupAction, d: GroupDone): voi
   const undo = d.undo
   // A change with a way back: what it changed, or the days it wrote only in part (a move whose target took the blocks, no source let them go).
   if (undo && (d.changed > 0 || d.waitingDays || d.refusedDays)) {
+    const spread = d.spread
     showGroupLine(view, {
       text: blockLineText(a, d),
       redo: d.redo === true,
+      // D708: „Rozsuń” – the push apart of before on a click.
+      ...(spread?.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays(view, spread) } } : {}),
       undo: async () => {
         const r = await undo()
         if (!r.saved) throw new UndoNotDone()

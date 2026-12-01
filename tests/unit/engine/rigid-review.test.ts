@@ -1,0 +1,119 @@
+/**
+ * „Sztywna oś” (D708, D701, D707) – poprawki po przeglądzie r1: wstawiony blok liczony w łańcuchu na swojej godzinie (obok stałego, nie za
+ * nim), stały pod biegnącym liczy się w minutach dnia w pełni, „Rozłóż w luki” i miejsca „Zaplanuj…” szukają luk na osi, którą widać, bufor
+ * „Wstaw” dziś liczony z prognozy na żywo, elastyczny po swoim końcu przy starcie stałego nie kończy się sam. Każdy test pada na 3cc9a338.
+ */
+import { describe, expect, it } from 'vitest'
+import { marketDay } from '@shared/calendar/holidays'
+import { activityOf } from '@shared/engine/activity'
+import { autoActions, type AutoEvent } from '@shared/engine/auto'
+import { dayContextOf, insertedBuffer, type PlanInputs } from '@shared/engine/context'
+import { computeDay } from '@shared/engine/day'
+import { fillDayGaps, freeGaps, type GapCase } from '@shared/engine/gapFill'
+import { logicalSpan } from '@shared/engine/grid'
+import { newUserBlock } from '@shared/engine/planEdit'
+import { pushApart } from '@shared/engine/pushApart'
+import { timerNow } from '@shared/engine/timer'
+import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
+import type { SettingsChange } from '@shared/model/settings'
+import { placeLogical } from '@shared/time/day'
+import { block, lm, Scenario } from './dsl'
+
+const DATE = '2026-10-28' // a Wednesday
+
+const flex = (id: string, at: string, min: number, cat = 'inne') => block({ id, cat, at, min, origin: 'user' })
+const fixed = (id: string, at: string, min: number, cat = 'inne') => block({ id, cat, at, min, fixed: true, origin: 'user' })
+
+const day = (plan: PlanBlock[], settings?: Record<string, unknown>) => new Scenario({ date: DATE, plan, ...(settings ? { settings } : {}) }).observe('07:00', null)
+
+function leader(s: Scenario, time: string): AutoEvent[] {
+  const t = s.at(time)
+  const ctx = s.contextAt(t)
+  const state = s.stateAt(t)
+  const out = autoActions({ ctx, state, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, gate: t })
+  s.write(out, t)
+  return out.filter((e) => e.autoRule !== 'boundary')
+}
+
+describe('1. wstawianie: wstawiony blok w łańcuchu na swojej godzinie (D701 – obok stałego)', () => {
+  it('„Dodaj” X 11:30–12:30 przy stałym 12–13: Y 13:00 zostaje (nie za stałym ani za X)', () => {
+    const s = day([fixed('f', '12:00', 60, 'posilek'), flex('y', '13:00', 30)])
+    const t = s.at('08:00')
+    const ctx = s.contextAt(t)
+    const state = computeDay(ctx)
+    const x = flex('x', '11:30', 60)
+    // Before: X jumped behind the fixed block in the chain (13:00–14:00), Y pushed behind it to 14:00.
+    expect(pushApart(ctx, state, [...ctx.plan, x], 'x')).toEqual([])
+  })
+})
+
+describe('2. minuty dnia: stały pod biegnącym liczy się w pełni (D701)', () => {
+  it('regeneracja biegnie przez start stałego bloku pracy: jego 60 min liczy się w budżecie pracy prognozy', () => {
+    const s = day([flex('r', '08:00', 120, 'regeneracja'), fixed('w', '09:00', 60, 'inne')])
+    s.start('r', '08:00')
+    // Before: 0 – the fixed block's minutes were cut out under the running regeneration (as a flexible block waiting for its turn).
+    expect(s.state('08:30').budget.forecastMin).toBe(60)
+  })
+
+  it('elastyczny czekający pod biegnącym – nadal tylko poza nim', () => {
+    const s = day([flex('r', '08:00', 120, 'regeneracja'), flex('w', '09:00', 90, 'inne')])
+    s.start('r', '08:00')
+    expect(s.state('08:30').budget.forecastMin).toBe(30)
+  })
+})
+
+describe('3. „Rozłóż w luki” i miejsca „Zaplanuj…” – luki osi, którą widać', () => {
+  const task = (id: string, min: number): GapCase => ({ id, block: (startMin) => newUserBlock('inne', startMin, min, undefined, { task: id }) })
+  // A flexible block lying on a fixed one: the axis shows it at its hour (11:30–12:30), beside the fixed block – the chain would jump it to 13:00.
+  const lying = () => {
+    const s = new Scenario({ date: '2026-11-18', plan: [fixed('f', '12:00', 60, 'posilek'), flex('a', '11:30', 60)], settings: { transitionBufferMin: 0 } }).observe('07:00', null)
+    const ctx = s.contextAt(s.at('11:00'))
+    return { ctx, state: computeDay(ctx) }
+  }
+
+  it('sprawa 60 min nie staje na bloku widocznym na osi (11:00–12:00 leżałaby na „a”) – idzie za stały', () => {
+    const { ctx, state } = lying()
+    // Before: the chain's gap 11:00–12:00 – the sprawa at 11:00, over „a” as the axis shows it.
+    expect(fillDayGaps(ctx, state, [task('t', 60)]).placed.map((x) => [x.id, x.startMin])).toEqual([['t', lm('13:00')]])
+  })
+
+  it('pierwsza luka „Zaplanuj…” kończy się na początku „a” (11:30), nie na stałym', () => {
+    const { ctx, state } = lying()
+    const first = freeGaps(ctx, state)[0]!
+    expect(logicalSpan(state.grid, first.from, first.to)).toEqual({ startMin: lm('11:00'), endMin: lm('11:30') })
+  })
+})
+
+describe('4. „Wstaw” bufora dziś – z prognozy na żywo, nie z osi planu', () => {
+  const SAT = '2026-10-31'
+  const changes: SettingsChange[] = [{ id: 'c1', from: SAT, at: null, made: 1, patch: { decompress: { on: true } } }]
+  const inputs: PlanInputs = { changes, templates: [], lectures: [], series: [], routines: [] }
+  const meet: PlanBlock = { ...block({ id: 'meet', cat: 'inne', at: '10:00', min: 90, origin: 'user' }), costs: { head: 0, emotions: 18, senses: 0, body: 0 } }
+  const plan = [meet, block({ id: 'next', cat: 'inne', at: '11:30', min: 60, origin: 'user' })]
+  const file: DayFile = { ...dayFileFrom({}, SAT), dayType: 'weekend', blocks: plan }
+
+  it('spotkanie zaczęte o 10:30 biegnie do 12:00: bufor 12:00–12:15, „next” na 12:15', () => {
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan }).observe('07:00', null).start('meet', '10:30')
+    const t = placeLogical(SAT, lm('10:45'))
+    const ctx = dayContextOf(inputs, { date: SAT, events: s.events.filter((e) => e.t <= t), dayFile: file, nextFile: null }, marketDay, t)
+    const r = insertedBuffer(ctx, changes, file, 'meet', computeDay(ctx))!
+    expect(r.buffer).toMatchObject({ origin: 'decompress', anchor: 'meet', durationMin: 15 })
+    // Before: 11:45 – the plan's axis (the meeting ending at 11:30), under the meeting still running on the axis of today.
+    expect(r.starts).toEqual([{ id: 'next', startMin: lm('12:15') }])
+  })
+})
+
+describe('7. D701 – elastyczny już po swoim planowanym końcu, gdy zaczyna się stały', () => {
+  it('biegnie dalej w tle bez samoczynnego końca (nic nie kończy się samo)', () => {
+    const s = day([flex('a', '08:00', 60), fixed('w', '09:15', 60, 'zajecia-zdalne')])
+    s.start('a', '08:00')
+    expect(leader(s, '09:15').map((e) => [e.k, e.block])).toEqual([
+      ['block.fg', 'a'],
+      ['block.start', 'w']
+    ])
+    // Before: ended at once, done, at 09:00 – before it went behind (a wrong time).
+    expect(leader(s, '09:16').filter((e) => e.block === 'a')).toEqual([])
+    expect(leader(s, '10:30').filter((e) => e.block === 'a' && e.k === 'block.end')).toEqual([])
+    expect(timerNow(s.state('10:31')).bg.map((x) => x.info.id)).toContain('a')
+  })
+})

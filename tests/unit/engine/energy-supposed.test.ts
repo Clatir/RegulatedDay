@@ -209,7 +209,8 @@ describe('D641 po przeglądzie – fakty, zakresy, kolumny (D642), przyczyna', (
     // Without the option and with it a counts the same after now: 30 of the head from 07:50 to 08:50 (D665: the free time before it as after
     // „Potwierdź minione wg planu” of c – the drawing may stand higher, never a different cost of a).
     expect(headAt(s, '07:50', '07:50')! - headAt(s, '07:50', '08:50')!).toBe(30)
-    expect(headAt(s, '07:50', '07:50', false)! - headAt(s, '07:50', '08:50', false)!).toBe(30)
+    // D708: without the option c (its hour passed, not begun) stands at now too, beside a – both due (before 1.42 the chain put it after a): 30 + 15.
+    expect(headAt(s, '07:50', '07:50', false)! - headAt(s, '07:50', '08:50', false)!).toBe(45)
     // Anchored after a block that ran longer than planned (k 06:30–07:00 ran to 07:45): its plan's place (07:00–07:30) is the log's – the forecast.
     const k: PlanBlock = { ...block({ id: 'k', cat: 'inne', at: '06:30', min: 30, origin: 'user' }), costs: costs(0, 0, 0, 0) }
     const d: PlanBlock = { ...block({ id: 'd', cat: 'inne', after: 'k', min: 30, origin: 'user' }), costs: costs(45, 0, 0, 0) }

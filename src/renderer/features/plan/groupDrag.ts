@@ -36,7 +36,8 @@ import { sampleDay, templateDayOf, versionFrom } from '../templates/templateDay'
 import { templateGroupCopy, templateShift, type TemplateDay } from '../templates/templatePush'
 import { axisSources } from '../templates/sessionChoices'
 import { onUnsettled } from '../today/dayPush'
-import { energyOptions } from '../today/groupActions'
+import { daySpread, energyOptions, joinedOverlap, spreadDays, type DaySpread } from '../today/groupActions'
+import { overlapWords, SPREAD_LABEL } from '@shared/engine/rigid'
 import { moveUncountedText, moveUnreadableText, statusOf, type WeekMoveStatus } from '../week/weekMove'
 import { undoUnreadableText } from '../week/weekActions'
 import { unwrittenDaysText } from './groupRun'
@@ -52,6 +53,8 @@ export interface GroupDragDone {
   /** The words of the line (said by the line when something went, else by a message). */
   text: string
   undo: (() => Promise<GroupAnswer>) | null
+  /** D708: what „Rozsuń” writes on a click (the days the move wrote with blocks under the moved ones). */
+  spread?: DaySpread[]
 }
 
 /** A drag of a group of blocks of days: the view whose line says it, the selected blocks, the difference, Ctrl held; the days the view shows. */
@@ -129,7 +132,8 @@ function energyOf(days: ReadonlyMap<string, GroupDay>, d: GroupDragged, today: s
  */
 function tell(view: GroupView, done: GroupDragDone, copy: boolean): GroupDragDone {
   if (done.status !== 'saved') return done
-  if (done.undo) showGroupLine(view, { text: done.text, undo: done.undo, redo: !copy })
+  const spread = done.spread
+  if (done.undo) showGroupLine(view, { text: done.text, undo: done.undo, redo: !copy, ...(spread?.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays(view, spread) } } : {}) })
   else if (done.stayed.length) toast(done.text, 'info')
   return done
 }
@@ -203,7 +207,13 @@ async function moveGroup(o: DayGroupDrag): Promise<GroupDragDone> {
   await tellBar(today, todayDay, todayEdit?.entry ?? null, todayEdit?.made ?? null)
   const pushed = d.days.reduce((n, x) => n + x.pushed.length, 0)
   const moved = d.moved.length
-  const done: GroupDragDone = { status, moved, stayed, pushed, text: dragLineText({ copy: false, moved, stayed: stayed.map((s) => s.why), energy: m.energy, series: m.series }), undo: null }
+  // D708: the moved blocks lie on others – said in the line, „Rozsuń” pushes them apart on a click.
+  const overlap = joinedOverlap(d.days.map((x) => x.overlap))
+  const lies = overlapWords(overlap)
+  const text = dragLineText({ copy: false, moved, stayed: stayed.map((s) => s.why), energy: m.energy, series: m.series })
+  const done: GroupDragDone = { status, moved, stayed, pushed, text: lies ? `${text} · ${lies}` : text, undo: null }
+  const spread = overlap?.blocks.length ? d.days.flatMap((x) => (x.spread?.length ? [daySpread(x.date, x.plan, x.spread, d.moved)] : [])) : []
+  if (spread.length) done.spread = spread
   if (m.energy) done.energy = m.energy
   const fields = m.fields
   if (fields) done.undo = shiftedUndo(fields)
@@ -422,7 +432,10 @@ async function copyGroup(o: DayGroupDrag): Promise<GroupDragDone> {
   const pushed = d.days.reduce((n, x) => n + x.pushed.length, 0)
   const counts = new Map<string, number>()
   for (const c of d.copies) counts.set(paths.day(c.date), (counts.get(paths.day(c.date)) ?? 0) + 1)
-  const done: GroupDragDone = { status: 'saved', moved, stayed, pushed, text: dragLineText({ copy: true, moved, stayed: stayed.map((s) => s.why), energy: m.energy }), undo: () => undoCopies(r.undo, counts, copies) }
+  // D708 (as the paste of D707): the copies stand at their hours – what they lie on is said, no „Rozsuń”.
+  const lies = overlapWords(joinedOverlap(d.days.map((x) => x.overlap)))
+  const text = dragLineText({ copy: true, moved, stayed: stayed.map((s) => s.why), energy: m.energy })
+  const done: GroupDragDone = { status: 'saved', moved, stayed, pushed, text: lies ? `${text} · ${lies}` : text, undo: () => undoCopies(r.undo, counts, copies) }
   if (m.energy) done.energy = m.energy
   return done
 }

@@ -12,6 +12,7 @@ import { runUndo } from '../../store/undo'
 import { useWeekPush, weekPushLeft, type WeekPushLine as Line } from '../../store/weekPush'
 import { undoWeekLine, weekPushStanding } from './weekActions'
 import { weekPushLineText } from './weekText'
+import { toast } from '../../store/ui'
 
 export function WeekPushLine() {
   const line = useWeekPush((s) => s.line)
@@ -35,6 +36,12 @@ export function WeekPushShown({ line }: { line: Line }) {
   return (
     <div className="flex items-center gap-2 self-start rounded border border-line bg-raised px-3 py-1.5 text-[12.5px]" role="status" data-testid="week-pushed">
       <span>{weekPushLineText(line.push)}</span>
+      {/* D708: „Rozsuń” – the push apart of before on a click; the line stays for the move's „Cofnij”. */}
+      {line.push.act ? (
+        <button type="button" className="btn" disabled={busy} onClick={() => void run(async () => { const said = await line.push.act!.run(); if (said) toast(said) })} data-testid="week-pushed-act">
+          {line.push.act.label}
+        </button>
+      ) : null}
       <button type="button" className="btn" disabled={busy || off} onClick={() => void run(() => press(line))} data-testid="week-pushed-undo">
         Cofnij
       </button>

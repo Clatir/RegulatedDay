@@ -17,7 +17,7 @@ import type { Answer, AnyEvent } from '@shared/model/events'
 import { dayFileFrom, planBlock, templateFrom, type PlanBlock, type Template } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
 import { placeLogical } from '@shared/time/day'
-import { changeDayGroup } from '@renderer/features/today/groupActions'
+import { changeDayGroup, spreadDays, SPREAD_CHANGED_TEXT } from '@renderer/features/today/groupActions'
 import { changeTemplateGroup } from '@renderer/features/templates/templateGroup'
 import { sampleDay, templateDayOf, versionFrom } from '@renderer/features/templates/templateDay'
 import { ATTACHMENTS_UNREAD_TEXT } from '@shared/model/attachment'
@@ -105,17 +105,26 @@ describe('changeDayGroup – pola i przesunięcie: jedna zmiana pliku dnia', () 
     ])
   })
 
-  it('„Przesuń o +15” dziś: 11:00 i 12:00 – 11:15 i 12:15, kolejny rozsunięty w tym samym wpisie; pasek – tylko wyzwalacz znacznika (T1541)', async () => {
+  it('„Przesuń o +15” dziś: 11:00 i 12:00 – 11:15 i 12:15, kolejny stoi (D708 – „Nakłada się na 1 blok · Rozsuń”); „Rozsuń” – jego wpis, pasek – wyzwalacz znacznika (T1541)', async () => {
     const plan = [flex('a', '11:00', 60), flex('b', '12:00', 60), flex('c', '13:00', 30)]
     const s = stub({ [TODAY]: fileOf(TODAY, plan) })
     const r = await changeDayGroup(TODAY, ['a', 'b'], { k: 'shift', minutes: 15 }, { at: AT })
-    expect(r).toMatchObject({ status: 'saved', changed: 2, pushed: 1 })
+    // Before 1.42: c pushed to 13:15 in the same entry.
+    expect(r).toMatchObject({ status: 'saved', changed: 2, pushed: 0, overlap: { blocks: ['c'], fixedAt: null } })
     expect(s.sent).toHaveLength(1)
+    expect(startsOf(s.files[TODAY], TODAY)).toEqual({ a: lm('11:15'), b: lm('12:15'), c: lm('13:00') })
+    expect(s.told).toEqual([])
+    expect(r.spread?.map((d) => d.pushed.map((p) => [p.id, p.startMin]))).toEqual([[['c', lm('13:15')]]])
+    // „Rozsuń”: the push apart of before as an entry of its own (the bar – the marker's trigger).
+    expect(await spreadDays('today', r.spread!, AT)).toBeUndefined()
+    expect(s.sent).toHaveLength(2)
     expect(startsOf(s.files[TODAY], TODAY)).toEqual({ a: lm('11:15'), b: lm('12:15'), c: lm('13:15') })
     expect(s.told).toEqual([[TODAY, 1, false]])
-    // „Cofnij”: every block back, the pushed one too.
-    expect(await r.undo!()).toEqual({ saved: true, restored: 3, kept: 0 })
-    expect(startsOf(s.files[TODAY], TODAY)).toEqual({ a: lm('11:00'), b: lm('12:00'), c: lm('13:00') })
+    // „Rozsuń” again on a plan changed since – nothing written.
+    expect(await spreadDays('today', r.spread!, AT)).toBe(SPREAD_CHANGED_TEXT)
+    // „Cofnij” of the move: its blocks back (c stays where „Rozsuń” put it – its own change).
+    expect(await r.undo!()).toEqual({ saved: true, restored: 2, kept: 0 })
+    expect(startsOf(s.files[TODAY], TODAY)).toEqual({ a: lm('11:00'), b: lm('12:00'), c: lm('13:15') })
   })
 
   it('„Przesuń resztę dnia o +30” (N17) od trwającego bloku: 4 elastyczne jednym wpisem, trwający i sesje na miejscu; pasek – wyzwalacz znacznika; „Cofnij” przywraca plik dnia', async () => {
@@ -200,15 +209,20 @@ describe('changeDayGroup – pola i przesunięcie: jedna zmiana pliku dnia', () 
 })
 
 describe('changeDayGroup – „Przenieś na dzień”: oba dni jedną zmianą, docelowy najpierw (T952)', () => {
-  it('bloki 11:00 i 12:00 na inny dzień – te same godziny, kolejne docelowego rozsunięte; „Cofnij” – oba dni jak przed', async () => {
+  it('bloki 11:00 i 12:00 na inny dzień – te same godziny, bloki docelowego stoją (D708 – „Nakłada się na 1 blok · Rozsuń”); „Cofnij” – oba dni jak przed', async () => {
     const from = [flex('x', '11:00', 60), flex('y', '12:00', 60)]
     const to = [flex('a', '11:30', 30), flex('b', '13:00', 30)]
     const s = stub({ [D1]: fileOf(D1, from), [D2]: fileOf(D2, to) })
     const r = await changeDayGroup(D1, ['x', 'y'], { k: 'moveTo', date: D2 }, { at: AT })
-    expect(r).toMatchObject({ status: 'saved', changed: 2, pushed: 2 })
-    expect(rels(s)).toEqual([[D2, D1, D2]])
-    expect(s.sent[0]!.map((e) => e.after)).toEqual([undefined, [0], [0]])
-    expect(startsOf(s.files[D2], D2)).toEqual({ a: lm('13:00'), b: lm('13:30'), x: lm('11:00'), y: lm('12:00') })
+    // Before 1.42: a and b pushed (13:00, 13:30) in a third entry.
+    expect(r).toMatchObject({ status: 'saved', changed: 2, pushed: 0, overlap: { blocks: ['a'], fixedAt: null } })
+    expect(rels(s)).toEqual([[D2, D1]])
+    expect(s.sent[0]!.map((e) => e.after)).toEqual([undefined, [0]])
+    expect(startsOf(s.files[D2], D2)).toEqual({ a: lm('11:30'), b: lm('13:00'), x: lm('11:00'), y: lm('12:00') })
+    expect(r.spread?.[0]?.pushed.map((p) => [p.id, p.startMin])).toEqual([
+      ['a', lm('13:00')],
+      ['b', lm('13:30')]
+    ])
     expect(dayFileFrom(s.files[D1]!, D1).movedTo).toEqual({ x: D2, y: D2 })
     expect(await r.undo!()).toEqual({ saved: true, restored: 2, kept: 0 })
     expect(startsOf(s.files[D1], D1)).toEqual({ x: lm('11:00'), y: lm('12:00') })

@@ -117,7 +117,14 @@ export function autoText(a: AutoAction, blockName: string, clock: string): strin
   const name = a.k === 'request.end' ? 'Prośba' : blockName
   switch (a.rule) {
     case 'fixedStart':
-      return a.k === 'block.pause' ? `${name} – pauza o ${clock} (blok stały według planu)` : `${name} zaczęty o ${clock} (blok stały według planu)`
+      return a.k === 'block.pause'
+        ? `${name} – pauza o ${clock} (blok stały według planu)`
+        : a.k === 'block.fg'
+          ? `${name} w tle od ${clock} (obok bloku stałego)`
+          : `${name} zaczęty o ${clock} (blok stały według planu)`
+    // D701: a flexible block beside a fixed one, at its planned end.
+    case 'fixedBeside':
+      return `${name} skończony o ${clock} (według planu, w tle obok bloku stałego)`
     case 'awayStart':
       return `${name} zaczęty o ${clock} (bez komputera, według planu)`
     case 'awayPlan':
@@ -472,7 +479,8 @@ export function engineView(i: EngineInput): WidgetView {
   // row that unfolds into them, each with „Cofnij”; what changes the counting of time – a flexible block's pause at a fixed
   // start too – and the rest each in a row of its own.
   const autoItem = (a: (typeof state.facts.autos)[number]) => ({ id: a.id, text: autoText(a, a.block ? nameOf(a.block) : '', clockOf(at(a.at))), undo: !INFO_RULES.has(a.rule) && (fixedStartPair(state, a)?.alive ?? true) && (deskChainPair(state, a)?.alive ?? true) && awayStartUndoable(state, a) && regenPlanUndoable(state, a) && awayEndUndo(i.ctx, state, i.activity, a, (idx) => chainOn(i.ctx, state, idx)) != null })
-  const asPlanned = (a: (typeof state.facts.autos)[number]) => (a.rule === 'fixedStart' && a.k !== 'block.pause') || a.rule === 'plan'
+  // D701: the flexible block a fixed start sent behind has a row of its own with „Cofnij” (as its pause had, D350).
+  const asPlanned = (a: (typeof state.facts.autos)[number]) => (a.rule === 'fixedStart' && a.k !== 'block.pause' && a.k !== 'block.fg') || a.rule === 'plan'
   const planned = state.facts.autos.filter(asPlanned)
   const groups = planned.length ? [{ id: 'plan', text: `bloki stałe według planu: ${planned.length}`, items: planned.map(autoItem).reverse() }] : []
   const items = state.facts.autos

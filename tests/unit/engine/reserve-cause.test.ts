@@ -194,21 +194,21 @@ describe('przyczyna z miejsca, w którym blok biegnie w prognozie (T2571)', () =
     return { track, tiles }
   }
 
-  it('blok pod stałą sesją biegnie po niej: zejście w tym czasie – obwódka na kafelku bloku (miejsce planu), z miejscem z prognozy w liczbach', () => {
+  it('blok pod stałą sesją stoi obok niej o swojej godzinie (D701; przed 1.42 biegł po niej): zejście w jego czasie – obwódka na jego kafelku', () => {
     const { track, tiles } = day()
-    expect(track.runs!.map((r) => [r.id, r.startMin, r.endMin, r.forecast])).toEqual([['ny', h(14), h(17), true], ['heavy', h(17), h(18, 30), true]])
+    expect(track.runs!.map((r) => [r.id, r.startMin, r.endMin, r.forecast])).toEqual([['heavy', h(13), h(14, 30), true], ['ny', h(14), h(17), true]])
+    // The descent falls where both stand (14:00–14:30): one tile has it (which one – the rule of the cause, energy).
     const causes = reserveCauses(track, tiles)
-    expect([...causes.keys()]).toEqual(['heavy'])
-    const drop = causes.get('heavy')!.drops[0]!
+    expect(causes.size).toBe(1)
+    const drop = [...causes.values()][0]!.drops[0]!
     expect(drop.pool).toBe('head')
     expect(drop.to).toBeLessThan(20)
-    expect(drop.runs).toEqual({ startMin: h(17), endMin: h(18, 30), forecast: true })
   })
 
-  it('bez miejsc z prognozy (tor bez `runs` i bez zejść silnika – zbudowany ręcznie) liczą się godziny planu – zejście wypada w przerwie za sesją i nie ma właściciela', () => {
+  it('bez miejsc z prognozy (tor bez `runs` i bez zejść silnika – zbudowany ręcznie) liczą się godziny planu – te same co prognozy (D708): zejście ma właściciela', () => {
     const { track, tiles } = day()
     const { runs: _runs, drops: _drops, ...plain } = track
-    expect(reserveCauses(plain, tiles).size).toBe(0)
+    expect(reserveCauses(plain, tiles).size).toBe(1)
   })
 
   it('blok, który biegnie tam, gdzie kafelek – bez dopisku o miejscu', () => {

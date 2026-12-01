@@ -293,18 +293,40 @@ export function workEndOpen(state: DayState, t: TimerNow = timerNow(state), isWo
 }
 
 /**
- * The pair a fixed start made (rule `fixedStart`): the pause of the flexible block in front and the start of the fixed one,
- * written together (the same instant). `null`: the action is no part of one (a fixed start with nothing in front, other
+ * The pair a fixed start made (rule `fixedStart`): the flexible block in front sent behind (D701; before 1.42 – its pause) and the start of
+ * the fixed one, written together (the same instant). `null`: the action is no part of one (a fixed start with nothing in front, other
  * rules). `alive`: while the fixed block still runs as it began and the flexible one stands in that pause – no later click
  * of the user on either – a „Cofnij” of either takes both back; after it the two rows are only information.
  */
 export function fixedStartPair(state: DayState, a: AutoAction): { ids: string[]; alive: boolean } | null {
   if (a.rule !== 'fixedStart') return null
   const autos = state.facts.autos.filter((x) => x.rule === 'fixedStart' && x.at === a.at)
+  // D701: the flexible block sent behind (no pause): it goes back in front with the start taken back, while it runs behind as it went there.
+  const sent = autos.find((x) => x.k === 'block.fg')
+  const begun = autos.find((x) => x.k === 'block.start' && state.facts.blocks.get(x.block ?? '')?.runs[0]?.bg === false)
+  if (sent && begun && (a.id === sent.id || a.id === begun.id)) {
+    const fixed = state.facts.blocks.get(begun.block ?? '')
+    const flexible = state.facts.blocks.get(sent.block ?? '')
+    const run = flexible?.runs.at(-1)
+    const alive =
+      fixed != null &&
+      fixed.startedAt != null &&
+      fixed.endedAt == null &&
+      fixed.runs.length === 1 &&
+      fixed.runs[0]!.to === OPEN &&
+      fixed.endChanges.length === 0 &&
+      flexible != null &&
+      flexible.endedAt == null &&
+      run != null &&
+      run.bg &&
+      run.from === sent.at &&
+      run.to === OPEN
+    return { ids: [sent.id, begun.id], alive }
+  }
   // The pauses of that start – of the block in front and of its parallel group (T1195, T1209): they go back together.
   const pauses = autos.filter((x) => x.k === 'block.pause')
   const pause = pauses[0]
-  const start = autos.find((x) => x.k === 'block.start' && state.facts.blocks.get(x.block ?? '')?.runs[0]?.bg === false)
+  const start = begun
   if (!pause || !start || (a.id !== start.id && !pauses.some((p) => p.id === a.id))) return null
   const fixed = state.facts.blocks.get(start.block ?? '')
   const flexible = state.facts.blocks.get(pause.block ?? '')
@@ -781,11 +803,13 @@ function startEvents(ctx: DayContext, state: DayState, t: TimerNow, info: BlockI
   const clickedGroup = sameGroup ? fgGroup : groupRootIn(ctx.plan, info.id)
   const groupMates = fg && fgGroup != null && !sameGroup && !toBg ? runningOfGroup(t, fgGroup).filter((x) => x !== fg && groupMate(x)) : []
   let matePlace: number | null = null
+  // D701: a fixed (or waiting) block begun by a click sends the flexible one in front behind – it runs on beside it to its own end, its group too.
+  const beside = !toBg && fg != null && fg.info.id !== info.id && !sameGroup && !(fg.info.fixed || fg.info.waits) && (info.waits || info.fixed) && !fg.info.isRegen
   if (!toBg && fg && fg.info.id !== info.id && sameGroup) {
     out.push({ k: 'block.fg', block: fg.info.id, at, bg: true })
   } else if (!toBg && fg && fg.info.id !== info.id) {
-    if (fg.info.fixed || fg.info.waits) {
-      // A fixed block is never paused: it goes on in the background (spec „Przerwania”).
+    if (fg.info.fixed || fg.info.waits || beside) {
+      // A fixed block is never paused: it goes on in the background (spec „Przerwania”); a flexible one beside a fixed start too (D701).
       out.push({ k: 'block.fg', block: fg.info.id, at, bg: true })
     } else if (((info.waits || info.fixed) && !fg.info.isRegen) || (info.isRegen && !fg.info.isRegen) || (info.isLife && fg.info.isWork)) {
       // A waiting or fixed block pauses the running flexible one; it waits as the next in the plan (spec „Bloki”) – so
@@ -809,7 +833,7 @@ function startEvents(ctx: DayContext, state: DayState, t: TimerNow, info: BlockI
   }
   // The rest of the group in front pauses with it, whatever happened to the block in front (D499, T1195): sent behind
   // (fixed), paused, swapped (at the clicked one's place) or ended; a fixed block of it is never paused.
-  for (const x of groupMates) out.push({ k: 'block.pause', block: x.info.id, at, ...(matePlace != null ? { place: atOf(state.grid, matePlace) } : {}) })
+  for (const x of beside ? [] : groupMates) out.push({ k: 'block.pause', block: x.info.id, at, ...(matePlace != null ? { place: atOf(state.grid, matePlace) } : {}) })
   const left = leftOf(state, info, idxOf(state.grid, at))
   const confirmUntil = confirmed ? at + left * 60_000 : null
   // A block of a group paused behind resumes in front – the clicked one is in front (T1201).

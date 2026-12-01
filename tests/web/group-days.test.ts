@@ -98,7 +98,7 @@ const toasts = () => useUi.getState().toasts.map((t) => t.text)
 const line = () => useGroupLine.getState().lines.week?.text
 
 describe('„Przenieś na dzień” z kilku dni (T952)', () => {
-  it('bloki dwóch dni na trzeci: jedna edycja – cel właścicielem, źródła i rozsunięcie z nim; „Cofnij” – wszystkie dni jak przed', async () => {
+  it('bloki dwóch dni na trzeci: jedna edycja – cel właścicielem, źródła z nim (D708: bez rozsunięcia celu); „Cofnij” – wszystkie dni jak przed', async () => {
     const s = stub({ [D1]: fileOf(D1, [flex('x', '11:00', 60)]), [D2]: fileOf(D2, [flex('y', '12:00', 60)]), [D3]: fileOf(D3, [flex('a', '11:30', 30)]) })
     const r = await changeDaysGroup(
       [
@@ -108,10 +108,10 @@ describe('„Przenieś na dzień” z kilku dni (T952)', () => {
       { k: 'moveTo', date: D3 },
       { at: AT }
     )
-    expect(r).toMatchObject({ status: 'saved', changed: 2, pushed: 1 })
-    expect(rels(s)).toEqual([[D3, D1, D2, D3]])
-    expect(s.sent[0]!.map((e) => e.after)).toEqual([undefined, [0], [0], [0]])
-    expect(startsOf(s.files[D3], D3)).toEqual({ a: lm('13:00'), x: lm('11:00'), y: lm('12:00') })
+    expect(r).toMatchObject({ status: 'saved', changed: 2, pushed: 0, overlap: { blocks: ['a'], fixedAt: null } })
+    expect(rels(s)).toEqual([[D3, D1, D2]])
+    expect(s.sent[0]!.map((e) => e.after)).toEqual([undefined, [0], [0]])
+    expect(startsOf(s.files[D3], D3)).toEqual({ a: lm('11:30'), x: lm('11:00'), y: lm('12:00') })
     expect(await r.undo!()).toEqual({ saved: true, restored: 2, kept: 0 })
     expect(idsOf(s.files[D1], D1)).toEqual(['x'])
     expect(idsOf(s.files[D2], D2)).toEqual(['y'])

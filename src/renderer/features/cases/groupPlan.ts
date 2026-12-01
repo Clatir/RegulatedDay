@@ -21,7 +21,7 @@ import { planCases, type GroupPlanResult } from '../../store/casesGroup'
 import type { CasePushed } from '../../store/cases'
 import { useData } from '../../store/data'
 import { countDay, type DayModel } from '../../store/day'
-import { addChange, axisSpanOf, besideChange, changedPlan, type DayChange } from '../today/dayPush'
+import { addChange, axisSpanOf, besideChange, changedPlan, moveOverlap, type DayChange } from '../today/dayPush'
 import { tellTaken } from '../today/dayActions'
 import { besideNowMin, besideSpecOf, type BesideAsk } from './besidePlan'
 import type { StartWhere } from './casesUi'
@@ -37,7 +37,9 @@ export const plannableOf = (items: readonly CaseItem[], copy = false): CaseItem[
  * before it hold their starts in each push (`placed`, as D528's – the write puts each sprawa at its own start one after another, T3071).
  * Returns the new blocks and the pushed ones with their last starts, and `after` – the day's plan as the write leaves it (every new
  * block at its start, the pushed ones at their last starts, without the old blocks, the buffers taken and what is anchored to them): the
- * axis of „Od której?” draws it (D658, T3060) – one count for the preview and the write (`planGroupOnAxis`).
+ * axis of „Od której?” draws it (D658, T3060) – one count for the preview and the write (`planGroupOnAxis`). `fixedAt` – the earliest start of a
+ * fixed block a new block lies on (D701: they stay beside it, said in the line; null – none, or a day gone by; a fixed block of its own group is no
+ * overlap – `overlapAfter`).
  * `beside` (D694, „Równolegle z „…””, `startMin` not used): each beside that block by the rule of the write (`besidePlace`, as `casePlan` in
  * `planCases` – on the day's plan without the buffers of decompression, with the new blocks before it): into its group up to „Najwięcej
  * bloków naraz” together, the rest one after another right after the group; a sprawa whose own block taken out stands in the target's group
@@ -57,6 +59,7 @@ export function planningOfGroup(
   taken: Array<{ id: string; caseId: string }>
   changes: Array<{ caseId: string; change: Pick<DayChange, 'block' | 'takes'> }>
   after: PlanBlock[]
+  fixedAt: number | null
   beside: GroupBeside | null
   spec: BesideSpec | null
 } {
@@ -92,9 +95,10 @@ export function planningOfGroup(
   const nowMin = besideNowMin(model.date, model.ctx.now)
   // Nothing beside a target out of the plan the write counts on, a buffer of decompression or one past – not even for the sprawy beside it
   // already (`casePlan` – the same): the write refuses the whole change.
-  if (spec && !besideOpen(filePlanOf(model.ctx), spec)) return { blocks: [], pushed: [], taken: [], changes: [], after: [...model.ctx.plan], beside: { refused: true, root: null, join: [], full: [], same: [] }, spec }
+  if (spec && !besideOpen(filePlanOf(model.ctx), spec)) return { blocks: [], pushed: [], taken: [], changes: [], after: [...model.ctx.plan], fixedAt: null, beside: { refused: true, root: null, join: [], full: [], same: [] }, spec }
   const outcome: GroupBeside | null = beside ? { refused: false, root: null, join: [], full: [], same: rs.filter((r) => same.has(r.id)).map((r) => r.id) } : null
   let at = startMin
+  let fixedAt: number | null = null
   for (const r of todo) {
     // D513: a copy is a new sprawa – it has no block of before.
     const made = caseBlock(copy ? { ...r, day: null, block: null } : r, at, model.state.settings.categories)
@@ -113,13 +117,16 @@ export function planningOfGroup(
       const plan = [...base.map((b) => put.get(b.id) ?? b), ...blocks.filter((b) => !base.some((x) => x.id === b.id))]
       const place = besidePlace(plan, spec, nowMin, blocks.map((b) => b.id))
       // No place beside it: nothing of the group is planned (the write refuses the whole change).
-      if (!place) return { blocks: [], pushed: [], taken: [], changes: [], after: [...model.ctx.plan], beside: { refused: true, root: null, join: [], full: [], same: [] }, spec }
+      if (!place) return { blocks: [], pushed: [], taken: [], changes: [], after: [...model.ctx.plan], fixedAt: null, beside: { refused: true, root: null, join: [], full: [], same: [] }, spec }
       block = { ...made, startMin: place.startMin, anchor: null, alongside: place.alongside }
       outcome.root = place.root
       outcome[place.kind].push(r.id)
       // As a block dropped onto another one (D492): no buffer taken.
       change = besideChange(day, block, pushes, new Set(blocks.map((b) => b.id)))
     } else change = addChange(day, block, pushes, new Set(blocks.map((b) => b.id)))
+    // D701: a new block planned onto a fixed one stays beside it – said in the line.
+    const onFixed = pushes ? moveOverlap(day, change, model.date === today ? 'forecast' : 'plan').fixedAt : null
+    if (onFixed != null) fixedAt = fixedAt == null ? onFixed : Math.min(fixedAt, onFixed)
     for (const p of change.pushed) starts.set(p.id, p.startMin)
     if (change.takes) {
       const span = axisSpanOf(day, change.takes.id)
@@ -143,7 +150,7 @@ export function planningOfGroup(
     const block = model.ctx.plan.find((b) => b.id === id)
     return block ? [{ block, startMin }] : []
   })
-  return { blocks, pushed, taken, changes, after: [...day.ctx.plan], beside: outcome, spec }
+  return { blocks, pushed, taken, changes, after: [...day.ctx.plan], fixedAt, beside: outcome, spec }
 }
 
 /**
@@ -188,9 +195,13 @@ export function lowestEnergyChange(model: DayModel, after: RawRecord | null | un
   return from != null && to != null ? { from, to } : null
 }
 
-/** What putting a group on the axis did, with the lowest energy of the day before and after (null – no forecast, nothing changed). */
+/**
+ * What putting a group on the axis did, with the lowest energy of the day before and after (null – no forecast, nothing changed) and the start of the
+ * fixed block the new blocks lie on (D701; null – none).
+ */
 export interface GroupAxisResult extends GroupPlanResult {
   energy: EnergyChange | null
+  fixedAt: number | null
 }
 
 /**
@@ -201,7 +212,7 @@ export interface GroupAxisResult extends GroupPlanResult {
  * says which sprawy joined the group and which stand after it (the ones beside it already – `skipped` „bez zmiany”).
  */
 export async function planGroupOnAxis(model: DayModel, today: string, items: readonly CaseItem[], startMin: number, copy = false, beside?: BesideAsk): Promise<GroupAxisResult> {
-  const { pushed, taken, changes, spec } = planningOfGroup(model, today, plannableOf(items, copy).map((x) => x.record), startMin, copy, beside)
+  const { pushed, taken, changes, fixedAt, spec } = planningOfGroup(model, today, plannableOf(items, copy).map((x) => x.record), startMin, copy, beside)
   const r = await planCases(
     items.map((x) => x.record.id),
     model.date,
@@ -223,7 +234,7 @@ export async function planGroupOnAxis(model: DayModel, today: string, items: rea
     told.add(id)
     tellTaken(model, x.change)
   }
-  return { ...r, energy: r.saved && r.changed > 0 ? lowestEnergyChange(model, r.undo.find((u) => u.rel === paths.day(model.date))?.after) : null }
+  return { ...r, energy: r.saved && r.changed > 0 ? lowestEnergyChange(model, r.undo.find((u) => u.rel === paths.day(model.date))?.after) : null, fixedAt: r.saved && r.changed > 0 ? fixedAt : null }
 }
 
 /**

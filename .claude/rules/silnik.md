@@ -42,10 +42,11 @@ i przekroczenie**`, `**Czas wolny, regeneracja i projekty**`, `**Przykład (dzie
 - `engine/blocks.ts` – `BlockInfo` (klasa, czeka na „Zacznij” – tylko stała sesja, wykład/zjazd, oznaczenie „po pracy”).
   Oznaczeń bloku nie ma (D467): `PlanBlock` nie ma `tag` ani `waitUntilMin` – stare pola zostają w pliku nieczytane
   (`blockJson`, `templateJson` nadpisują tylko pola modelu), `block.start.planned` nie pisze `tag`.
-- `engine/forecast.ts` – prognoza planu od minuty m (tryby `window` i `typical`); `day.ts` `shownForecaster(ctx, state)` – ta sama
+- `engine/forecast.ts` – prognoza planu od minuty m (tryby `window` i `typical`); sztywna oś (D708, D701) i łańcuch `chain` – reguły `sztywna-os.md`;
+  `day.ts` `shownForecaster(ctx, state, chain?)` – ta sama
   prognoza co `DayState.forecast` dla innych bloków (widok, bufor, typowe długości raz), `typicalOf`; `grid.ts` `logicalSpan` – minuty osi
   jak zegar na obu końcach (jak przed J3: doba 25 h – powtórzona godzina raz, bloki po sobie się nie nakładają) – ta sama w `dayAxis` i podglądzie.
-- `engine/pushApart.ts` (D367) – `pushApart(ctx, state, planPoZmianie, id, { atMin, only, hold, onUnsettled, maxRounds, placed })` (`only` – kolejne podane wprost, N17) (`placed` – inne
+- `engine/pushApart.ts` (D367; liczone łańcuchem `chain`, `shown` – sztywna oś, D708) – `pushApart(ctx, state, planPoZmianie, id, { atMin, only, hold, onUnsettled, maxRounds, placed })` (`only` – kolejne podane wprost, N17) (`placed` – inne
   bloki postawione tą samą zmianą, D528: trzymają starty, blok, który stanąłby tuż przed takim, idzie za nim; `ownMinuteIdx` – start z własnym numerem) →
   `PushedBlock[]` (stary start, zapisany `startMin`, `shown` – oś prognozy, dziś; `planned` – oś planu, inne dni i szablon):
   kolejne = pokazane w `state.forecast` od miejsca bloku; zaplanowane nie później idą za nim (ułamkowe starty w kolejności osi);

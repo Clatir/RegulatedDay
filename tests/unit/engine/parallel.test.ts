@@ -74,23 +74,23 @@ describe('T1161 – grupa w planie', () => {
 })
 
 describe('T1162 – prognoza: grupa zajmuje czas raz', () => {
-  it('B (60 min) obok A (30 min) o 10:00: B stoi o 10:00 w tle, C z 10:30 czeka do końca grupy (11:00)', () => {
+  it('B (60 min) obok A (30 min) o 10:00: B stoi o 10:00 w tle, C z 10:30 stoi o swojej godzinie (D708; przed 1.42 czekał do końca grupy, 11:00)', () => {
     const at = shown([flex('a', '10:00', 30), beside(flex('b', '10:00', 60), 'a'), flex('c', '10:30', 30)])
     expect(at('a')).toEqual({ startMin: lm('10:00'), endMin: lm('10:30'), bg: false })
     expect(at('b')).toEqual({ startMin: lm('10:00'), endMin: lm('11:00'), bg: true })
-    expect(at('c')).toEqual({ startMin: lm('11:00'), endMin: lm('11:30'), bg: false })
+    expect(at('c')).toEqual({ startMin: lm('10:30'), endMin: lm('11:00'), bg: false })
   })
 
-  it('grupa idzie za swoim pierwszym blokiem, gdy prognoza go przesuwa', () => {
+  it('grupa stoi przy swoim pierwszym bloku – o jego godzinie, także gdy blok przed nim jeszcze trwa (D708; przed 1.42 prognoza ją przesuwała)', () => {
     const at = shown([flex('p', '09:00', 90), flex('a', '10:00', 30), beside(flex('b', '10:00', 45), 'a')])
-    expect(at('a')).toEqual({ startMin: lm('10:30'), endMin: lm('11:00'), bg: false })
-    expect(at('b')).toEqual({ startMin: lm('10:30'), endMin: lm('11:15'), bg: true })
+    expect(at('a')).toEqual({ startMin: lm('10:00'), endMin: lm('10:30'), bg: false })
+    expect(at('b')).toEqual({ startMin: lm('10:00'), endMin: lm('10:45'), bg: true })
   })
 
-  it('grupa bloku stałego: elastyczny przeskakuje za najdłuższy blok grupy', () => {
+  it('grupa bloku stałego: elastyczny o swojej godzinie stoi obok niej (D701; przed 1.42 przeskakiwał za najdłuższy blok grupy)', () => {
     const at = shown([fixed('a', '10:00', 30), beside(flex('b', '10:00', 90), 'a'), flex('c', '10:15', 30)])
     expect(at('b')).toEqual({ startMin: lm('10:00'), endMin: lm('11:30'), bg: true })
-    expect(at('c')).toEqual({ startMin: lm('11:30'), endMin: lm('12:00'), bg: false })
+    expect(at('c')).toEqual({ startMin: lm('10:15'), endMin: lm('10:45'), bg: false })
   })
 
   it('blok „w tle” z natury w grupie nie trzyma pierwszego planu', () => {
@@ -103,7 +103,8 @@ describe('T1162 – prognoza: grupa zajmuje czas raz', () => {
     const at = shown([fixed('a', '10:00', 30), beside(flex('b', '10:00', 60), 'a'), flex('c', '10:15', 30)].map((b) => (b.id === 'a' ? { ...b, background: true } : b)))
     expect(at('a')!.bg).toBe(true)
     expect(at('b')).toEqual({ startMin: lm('10:00'), endMin: lm('11:00'), bg: false })
-    expect(at('c')).toEqual({ startMin: lm('11:00'), endMin: lm('11:30'), bg: false })
+    // D708: c at its hour, beside the group (before 1.42: behind it, 11:00).
+    expect(at('c')).toEqual({ startMin: lm('10:15'), endMin: lm('10:45'), bg: false })
   })
 
   it('pierwszy blok skończony: reszta grupy zostaje razem – pierwszy niezaczęty stoi za niego (D497)', () => {
@@ -116,7 +117,8 @@ describe('T1162 – prognoza: grupa zajmuje czas raz', () => {
     }
     expect(at('b')).toEqual({ startMin: lm('07:30'), endMin: lm('08:00'), bg: false })
     expect(at('e')).toEqual({ startMin: lm('07:30'), endMin: lm('08:30'), bg: true })
-    expect(at('c')).toEqual({ startMin: lm('08:30'), endMin: lm('09:00'), bg: false })
+    // D708: c at its hour (before 1.42: behind the group's longest block, 08:30).
+    expect(at('c')).toEqual({ startMin: lm('08:00'), endMin: lm('08:30'), bg: false })
   })
 
   it('pierwszy blok stały minął razem ze stałym obok: blok obok liczy się raz', () => {

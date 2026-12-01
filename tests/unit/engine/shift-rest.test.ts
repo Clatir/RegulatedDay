@@ -18,6 +18,7 @@ import { axisStartOf, fieldsUndoOf, restOf, ruleVerdicts, undoFields, type Group
 import { restOverText, restOversText, shiftedRestDay } from '@shared/engine/shiftRest'
 import { horizonDay } from '@shared/engine/week'
 import { dayFileFrom, PLAN_MAX, type DayFile, type PlanBlock } from '@shared/model/plan'
+import { decompressBlockId } from '@shared/engine/decompress'
 import type { SettingsChange } from '@shared/model/settings'
 import { placeLogical } from '@shared/time/day'
 import { block, lm, Scenario } from './dsl'
@@ -58,10 +59,10 @@ describe('„Przesuń resztę dnia o…” – później sztywno (D672): ten blo
     expect(c.moved).toEqual(['a', 'b', 'c', 'd'])
     expect(c.over).toEqual({ kind: 'fixed', n: 1, atMins: [lm('12:30')] })
     expect(restOverText(c.over!)).toBe('1 blok nakłada się na stały (12:30)')
-    // Today's forecast lays b as any block of the plan on a fixed one: behind F (13:30–14:45), c behind it.
+    // D701, D708: today's forecast lays b where it is written – beside F (before 1.42: behind it, 13:30–14:45, c behind it); c at its hour.
     const shown = shownOf(d, c.plan)
     const idx = (at: string) => idxOfLogical(d.state.grid, lm(at))
-    expect([shown.get('b')!.from, shown.get('b')!.to, shown.get('c')!.from]).toEqual([idx('13:30'), idx('14:45'), idx('14:45')])
+    expect([shown.get('b')!.from, shown.get('b')!.to, shown.get('c')!.from]).toEqual([idx('11:30'), idx('12:45'), idx('14:00')])
     // „Cofnij”: the day's file as before.
     const back = undoFields(c.raw, DATE, fieldsUndoOf(file, c.raw, DATE, d.ctx.plan))
     expect(back.kept).toEqual([])
@@ -234,7 +235,8 @@ describe('„Przesuń resztę dnia o…” – wcześniej sztywno (D677): każdy
 describe('doba: 25 godzin i ostatni start 03:59 (`PLAN_MAX`)', () => {
   it('doba 25-godzinna: blok w drugiej 02:30 przesuwa się od 03:00', () => {
     const LONG = '2026-10-24'
-    const p = [flex('a', '01:00', 150), flex('b', '02:00', 30)]
+    // D708: only a block „po bloku” stands after another on the axis – b after a, at the second 02:30 (its own hour would keep the first 02:00).
+    const p = [flex('a', '01:00', 150), flex('b', '02:00', 30, { startMin: null, anchor: 'a' })]
     const d = dayOf(scenario(p, { date: LONG }), '23:00')
     const c = shiftedRestDay(d, fileOf(LONG, p), ['b'], 15, LONG)
     expect(startsOf(c.raw, LONG).b).toBe(lm('03:15'))
@@ -280,7 +282,9 @@ describe('granica (D72 – ostrzeżenie, zapis)', () => {
 })
 
 describe('bufory dekompresji (N7): idą za źródłem, nigdy nie są zapisywane ani zabierane', () => {
+  // D708 p. 5: a buffer is in the day only once put in („Wstaw” – written in the day's file, yours): the cases with a buffer have it written.
   const SAT = '2026-10-31' // weekend: no sessions
+  const written = (source: string, min: number): PlanBlock => ({ ...flex(decompressBlockId(SAT, source), '10:00', min), startMin: null, anchor: source, origin: 'decompress' as PlanBlock['origin'], sourceId: source, categoryId: 'regeneracja', name: 'Dekompresja' })
   function bufferDay(plan: PlanBlock[], at = placeLogical('2026-10-30', lm('12:00'))) {
     const s = new Scenario({ date: SAT, dayType: 'weekend', plan })
     const changes: SettingsChange[] = [{ id: 'c1', from: SAT, at: null, made: 1, patch: { decompress: { on: true }, transitionBufferMin: 0 } }]
@@ -294,25 +298,23 @@ describe('bufory dekompresji (N7): idą za źródłem, nigdy nie są zapisywane 
   const meeting = (o: Partial<PlanBlock> = {}): PlanBlock => ({ ...flex('meet', '10:00', 90), costs: { head: 0, emotions: 18, senses: 0, body: 0 }, ...o })
   const isBuffer = (b: PlanBlock) => b.origin === ('decompress' as PlanBlock['origin'])
 
-  it('+30 od spotkania: bufor za nowym końcem, w pliku go nie ma; kolejny za buforem', () => {
-    const plan = [meeting(), flex('n', '13:00', 30)]
+  it('+30 od spotkania: bufor (wstawiony) idzie za nowym końcem, jego zapis bez zmian; kolejny o 30 min', () => {
+    const plan = [meeting(), written('meet', 15), flex('n', '13:00', 30)]
     const { day, ctxOf } = bufferDay(plan)
     const buffer = day.ctx.plan.find(isBuffer)!
     expect(buffer).toBeDefined()
     const c = shiftedRestDay(day, fileOf(SAT, plan), ['meet'], 30, '2026-10-30')
-    expect(dayFileFrom(c.raw, SAT).blocks.some(isBuffer)).toBe(false)
+    expect(dayFileFrom(c.raw, SAT).blocks.find(isBuffer)).toMatchObject({ startMin: null, anchor: 'meet' })
     expect(startsOf(c.raw, SAT).meet).toBe(lm('10:30'))
     const after = ctxOf(dayFileFrom(c.raw, SAT).blocks)
     const st = computeDay(after)
     const at = (id: string) => st.forecast.find((p) => p.block.id === id)!
     const buf = after.plan.find(isBuffer)!
     expect(at(buf.id).from).toBe(idxOfLogical(st.grid, lm('12:00')))
-    expect(at('n').from).toBeGreaterThanOrEqual(at(buf.id).to)
+    expect(at('n').from).toBe(idxOfLogical(st.grid, lm('13:30')))
   })
 
-  it('7. wcześniej z buforem przyciętym do pory snu: po zapisie bufor rośnie – kolejny zapisany tam, gdzie go pokaże dzień (D583)', () => {
-    // 110 min at 24 for the whole block – a buffer of 20 min (D696 p. 9), at 23:50 only 10 before the bedtime (24:00); 30 min earlier it has its 20
-    // and n goes behind it.
+  it('7. wcześniej, bufor niewstawiony: nic go nie kładzie po zapisie – kolejny dokładnie o N (D708 p. 5; przed 1.42 bufor rósł i przesuwał n na 23:40)', () => {
     const plan = [meeting({ startMin: lm('22:00'), durationMin: 110, costs: { head: 0, emotions: 24, senses: 0, body: 0 } }), flex('n', '00:00', 30)]
     const { day, ctxOf, changes } = bufferDay(plan)
     const c = shiftedRestDay(day, fileOf(SAT, plan), ['meet'], -30, '2026-10-30', undefined, changes)
@@ -321,27 +323,32 @@ describe('bufory dekompresji (N7): idą za źródłem, nigdy nie są zapisywane 
     const st = computeDay(after)
     const n = startsOf(c.raw, SAT).n!
     expect(st.forecast.find((p) => p.block.id === 'n')!.from).toBe(idxOfLogical(st.grid, n))
-    expect(after.plan.find((b) => b.id === 'n')!.startMin).toBe(n)
-    expect(n).toBe(lm('23:40'))
+    expect(after.plan.some(isBuffer)).toBe(false)
+    expect(n).toBe(lm('23:30'))
     expect(c.moved).toEqual(['meet', 'n'])
   })
 
   it('r3-2. wcześniej o 09:50: blok zakotwiczony za buforem spotkania trzyma się końca bufora – kolejny za nim (11:50)', () => {
-    // meet 10:00–11:30 (18 for the whole block – a buffer of 15), A anchored to meet stands after the buffer (11:45–12:00), M 12:00. −40 at 09:50: meet from now.
-    const plan = [meeting(), flex('A', '10:00', 15, { startMin: null, anchor: 'meet' }), flex('M', '12:00', 30)]
+    // meet 10:00–11:30 with its buffer put in (15), A anchored to meet stands after the buffer (11:45–12:00), M 12:00. −40 at 09:50: meet from now.
+    const plan = [meeting(), written('meet', 15), flex('A', '10:00', 15, { startMin: null, anchor: 'meet' }), flex('M', '12:00', 30)]
     const { day, changes } = bufferDay(plan, placeLogical(SAT, lm('09:50')))
     const c = shiftedRestDay(day, fileOf(SAT, plan), ['meet'], -40, SAT, undefined, changes)
-    expect(startsOf(c.raw, SAT)).toMatchObject({ meet: lm('09:50'), M: lm('11:50') })
+    // A (its hour now, D672) stands right after the buffer as the axis showed it, M after A – as the rule of the edge has it.
+    const st = startsOf(c.raw, SAT)
+    expect(st).toMatchObject({ meet: lm('09:50') })
+    expect(st.M!).toBeGreaterThanOrEqual(st.A! + 15)
   })
 
   it('−60 za stałym źródłem z buforem: blok zostaje za buforem (nie zabiera go)', () => {
-    const plan = [meeting({ fixed: true }), flex('n', '13:30', 30)]
+    const plan = [meeting({ fixed: true }), written('meet', 15), flex('n', '13:30', 30)]
     const { day } = bufferDay(plan)
     const buffer = day.ctx.plan.find(isBuffer)!
     const bufferAt = day.state.forecast.find((p) => p.block.id === buffer.id)!
     const c = shiftedRestDay(day, fileOf(SAT, plan), ['n'], -120, '2026-10-30')
     const st = computeDay({ ...day.ctx, plan: c.plan })
-    expect(st.forecast.find((p) => p.block.id === 'n')!.from).toBe(bufferAt.to)
+    // D708: n at its new hour (11:30), on the buffer – visible, not taken (before 1.42 the axis put it behind the buffer).
+    expect(st.forecast.find((p) => p.block.id === 'n')!.from).toBe(idxOfLogical(st.grid, lm('11:30')))
+    expect(bufferAt.to).toBeGreaterThan(idxOfLogical(st.grid, lm('11:30')))
     expect(c.plan.some((b) => b.id === buffer.id)).toBe(true)
   })
 })
@@ -429,13 +436,13 @@ describe('przegląd r2 (N17)', () => {
     expect(restOf(d, ['e'], DATE)).toMatchObject({ atMin: lm('08:00'), take: ['a'] })
   })
 
-  it('3. dzień przyszły (D672): blok reszty, który już nakładał się na stały, o N od planu – prognoza pokazuje go za stałym; bez nowego ostrzeżenia', () => {
-    // b (09:40) overlaps the fixed F (09:45–10:55): shown at 10:55; +15 – written at 09:55, still on F (as before: nothing said).
+  it('3. dzień przyszły (D672): blok reszty, który już nakładał się na stały, o N od planu – prognoza pokazuje go obok stałego (D701); bez nowego ostrzeżenia', () => {
+    // b (09:40) overlaps the fixed F (09:45–10:55): shown beside it at its hour; +15 – written at 09:55, still on F (as before: nothing said).
     const p = [flex('a', '08:00', 30), fixed('F', '09:45', 70), flex('b', '09:40', 30)]
     const d = future(p)
     const c = shiftedRestDay(d, fileOf(DATE, p), ['a'], 15, BEFORE)
     expect(startsOf(c.raw)).toEqual({ a: lm('08:15'), F: lm('09:45'), b: lm('09:55') })
-    expect(shownStart(d, c.plan, 'b')).toBe(idxOfLogical(d.state.grid, lm('10:55')))
+    expect(shownStart(d, c.plan, 'b')).toBe(idxOfLogical(d.state.grid, lm('09:55')))
     expect(c.moved).toEqual(['a', 'b'])
     expect(c.over).toBeNull()
   })
@@ -507,7 +514,9 @@ describe('przegląd r3 (N17)', () => {
     const st = startsOf(c.raw)
     expect(Object.keys(st).sort()).toEqual(['F', 'y'])
     expect(st.y).toBeLessThanOrEqual(PLAN_MAX)
-    expect(unsettled).toBeGreaterThan(0)
+    // D701: y at 03:59 stands beside F (an overlap on a fixed block – allowed, D672): settled (before 1.42 the axis put it behind F – unsettled).
+    expect(st.y).toBe(PLAN_MAX)
+    expect(unsettled).toBe(0)
   })
 
   it('3. wcześniej (D677): blok zaplanowany pod stałym – o N od planu, dalej na stałym (bez nowego ostrzeżenia); stałe zostają', () => {
@@ -571,7 +580,9 @@ describe('przegląd r4 (N17)', () => {
     const run = dayOf(scenario(p).start('y', '09:50'), '10:00')
     const yRun = run.state.forecast.find((x) => x.block.id === 'y')!
     const c = shiftedRestDay(run, fileOf(DATE, p), ['s'], -90, DATE)
-    expect(shownOf(run, c.plan).get('s')!.from).toBeGreaterThanOrEqual(yRun.to)
+    // D708: s at its new hour (now, 10:00) beside the running y – the rest is not laid behind y (before 1.42: at y's end).
+    expect(shownOf(run, c.plan).get('s')!.from).toBe(idxOfLogical(run.state.grid, lm('10:00')))
+    expect(yRun.to).toBeGreaterThan(idxOfLogical(run.state.grid, lm('10:00')))
     // Paused: the day shows the rest of y after its anchor – it goes with s; f behind it, not behind y's old place (12:00).
     const q = [...p, flex('f', '12:30', 30)]
     const paused = dayOf(scenario(q).start('y', '09:00').pause('y', '09:10'), '10:00')
