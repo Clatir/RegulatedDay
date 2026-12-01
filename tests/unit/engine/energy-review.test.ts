@@ -7,7 +7,7 @@ import { costEvidence } from '@shared/engine/calibration'
 import { caseSummaryItems } from '@shared/engine/casesGroup'
 import { activityOf } from '@shared/engine/activity'
 import { computeDay } from '@shared/engine/day'
-import { planWithBuffers, psychicCost } from '@shared/engine/decompress'
+import { plannedBuffers, psychicCost } from '@shared/engine/decompress'
 import { computeEnergy, energyNow, shownOf } from '@shared/engine/energy'
 import { energyTrack } from '@shared/engine/energyTrack'
 import { reserveMessageId, sightingOf } from '@shared/engine/game'
@@ -238,7 +238,8 @@ describe('przegląd r2', () => {
 
   it('G: bufor dekompresji w dniu aktualizacji (migawka 1.39) – długość z kosztu całości, jak energia', () => {
     const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 }, v: 25 })
-    const plan = planWithBuffers({ date: DATE, snapshot: s.snapshot, plan: s.opts.plan, nextWakeMin: 6 * 60, events: [], changes: [{ id: 'c1', from: DATE, at: null, made: 1, patch: { decompress: { on: true } } }], gone: new Set() })
+    // D708 p. 5: the buffer is proposed („Bufor po … · Wstaw”), never laid by itself – its length is the proposal's (`plannedBuffers`).
+    const plan = plannedBuffers({ date: DATE, snapshot: s.snapshot, plan: s.opts.plan, nextWakeMin: 6 * 60, events: [], changes: [{ id: 'c1', from: DATE, at: null, made: 1, patch: { decompress: { on: true } } }], gone: new Set() })
     const buffer = plan.find((b) => b.decompress != null)!
     // analiza: 3 · 1 · 1 · 0 an hour in the snapshot of 1.39 – its whole now 9 · 3 · 3 · 0 (D697 p. 3).
     expect(buffer.durationMin).toBe(bufferMinutes(psychicCost(DEFAULT_SETTINGS.categories.analiza!.costs)))

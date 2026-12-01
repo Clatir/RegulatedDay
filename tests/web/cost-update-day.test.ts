@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Dzień aktualizacji (przeglądy r1–r3, D695–D697, T3315, T3328): koszt na kafelku = koszt, którym liczy silnik. Każdy blok dnia z prawdziwym
+ * Dzień aktualizacji (przeglądy r1–r3, D695–D697, T3315, T3340): koszt na kafelku = koszt, którym liczy silnik. Każdy blok dnia z prawdziwym
  * zdarzeniem nowej wersji – także zaczęty przez 1.39 – to koszt całości: liczba kafelka bez przeliczania (startowe z migawki 1.39 przez nową tabelę,
  * `wholeSettingsAt`) – kafelek, „Tydzień”, „3 dni”, „Koszt ▸”, „Jak podkategoria”. To samo przy nowej migawce dnia i starym `day.snapshot` w ciągu
  * dnia, i przy migawce 1.39 ze `day.snapshot` 1.40.
@@ -63,7 +63,7 @@ describe('dzień aktualizacji: kafelek = koszt silnika', () => {
     expect([v.spent('11:30', '12:30'), v.spent('11:30', '12:30', 'emotions')]).toEqual([9, 3])
   })
 
-  it('T3328 (D695): blok 1.39 30 min z własnym kosztem 3 · 1 · 1 · 0 – liczba z kafelka to koszt całości (bez × 3 × godziny), reset do podkategorii – 9 · 3 · 3 · 0', () => {
+  it('T3340 (D695): blok 1.39 30 min z własnym kosztem 3 · 1 · 1 · 0 – liczba z kafelka to koszt całości (bez × 3 × godziny), reset do podkategorii – 9 · 3 · 3 · 0', () => {
     const s = new Scenario({ date: DATE, plan: [{ ...block({ id: 'a', cat: 'analiza', at: '11:30', min: 30, origin: 'user' }), costs: { head: 3, emotions: 1, senses: 1, body: 0 } }, block({ id: 'b', cat: 'analiza', at: '12:00', min: 30, origin: 'user' }), LATER], wake: '06:30', settings: { transitionBufferMin: 0 }, v: 25 })
       .checkin('11:30', MID)
       .start('a', '11:30')

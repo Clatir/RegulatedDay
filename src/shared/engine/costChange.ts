@@ -210,7 +210,7 @@ const toldAt = (f: Pick<BlockFact, 'startedAt' | 'endedAt'> | undefined, k: numb
  * begun block (D501): from its start and its changes (`begunBasis`); `base` – its routine's (from its start, D512, changed from a minute on
  * – T1430), variant's or subcategory's in the settings of now (what „Jak rutyna” / „Jak wariant” / „Jak podkategoria” goes back to) – as a
  * block of the whole cost reads them (`wholeSettingsAt`: on the update day the starting costs of 1.39 as the wholes of now, D697 p. 3) – a block
- * begun by a version before the whole cost too, on a day the new rules wrote in (`writtenWhole`, T3328: its numbers as written, the whole); on a
+ * begun by a version before the whole cost too, on a day the new rules wrote in (`writtenWhole`, T3340: its numbers as written, the whole); on a
  * day entirely before them – the settings as they are (its numbers an hour, as the energy counts that day – `Kind.hourly`).
  */
 export function begunCosts(
@@ -224,7 +224,7 @@ export function begunCosts(
   const f = state.facts.blocks.get(b.id)
   const { cat, variant, own, routine } = begunBasis(b, f?.planned, all.get(b.id), toldAt(f, k))
   const fallback = ctx.snapshot.settings.categories[cat] ?? b.rules
-  // An hour only on a day entirely before the whole cost (T3328, D695): no real event of its rules written while the day lasted – the engine's
+  // An hour only on a day entirely before the whole cost (T3340, D695): no real event of its rules written while the day lasted – the engine's
   // `Kind.hourly` (also a block confirmed by them after the day's end).
   const hourly = f?.startedAt != null && !wholeRulesDay(ctx.events, dayEnd(state.facts.grid.date))
   const categories = hourly ? state.settings.categories : wholeSettingsAt(ctx.snapshot, state.facts, state.now).categories

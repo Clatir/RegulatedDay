@@ -239,7 +239,7 @@ describe('D695 – dni minione po staremu (reguły < 26), granica w dniu aktuali
     s.opts.v = 26
     // The first event of the new version (any – here „Wypite”) at 12:00.
     s.raw({ k: 'water.drink', at: s.at('12:00') }, '12:00').end('a', '12:30').ran('n', '13:00', '13:30')
-    // a – started by 1.39 on the update day: the cost of the whole block as any block of the day (T3328 – analiza of the snapshot by `wholeOfHourly` 9 · 3 · 3 · 0); 12:30–13:00 free – nothing (new rules); n – not begun, the whole of the
+    // a – started by 1.39 on the update day: the cost of the whole block as any block of the day (T3340 – analiza of the snapshot by `wholeOfHourly` 9 · 3 · 3 · 0); 12:30–13:00 free – nothing (new rules); n – not begun, the whole of the
     // new table (the snapshot of 1.39 says nauka 3 · 0 · 1 · 0 an hour – its whole now 9 · 0 · 3 · 0, D697 p. 3).
     expect(pastPoolsAt(s, '12:30')).toEqual([56, 62, 62, 65])
     expect(pastPoolsAt(s, '13:00')).toEqual([56, 62, 62, 65])

@@ -172,7 +172,7 @@ interface Kind {
    */
   legacy: boolean
   /**
-   * D695, D696, T3328: begun on a day entirely before the whole cost (`wholeRulesDay` false – no real event of the new rules written while it
+   * D695, D696, T3340: begun on a day entirely before the whole cost (`wholeRulesDay` false – no real event of the new rules written while it
    * lasted; its start of any rules, also one the new rules wrote after the day's end – „Potwierdź minione” the next morning): it costs its cost an
    * hour to its end (changes of `block.cost` – an hour from their minute), a block of a parallel group behind one of its
    * own group nothing (D476) – so its day keeps its curve.
@@ -765,7 +765,7 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
     else if (e.v > 0 && e.v < WHOLE_COST_FROM) older = true
   }
   if (!older) firstNew = 0
-  // T3328 (D695): the new rules wrote in this day while it lasted (a real event, `writtenWhole`), or no older version did (`wholeRulesDay`) – every
+  // T3340 (D695): the new rules wrote in this day while it lasted (a real event, `writtenWhole`), or no older version did (`wholeRulesDay`) – every
   // block counts the cost of the whole block, also one begun before them (its numbers as the tile shows them, at once – never an hour); a day
   // without – by the rules of then.
   const newRules = Number.isFinite(firstNew)
@@ -809,7 +809,7 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
     let k = kinds.get(b.id)
     if (!k) {
       const p = day.facts.blocks.get(b.id)?.planned
-      // A day entirely before the whole cost (T3328, D695 – a day gone by as it was): every block begun on it counts an hour – also one confirmed
+      // A day entirely before the whole cost (T3340, D695 – a day gone by as it was): every block begun on it counts an hour – also one confirmed
       // by the new rules after the day's end (the ritual, „Potwierdź minione” the next morning: its start of rules ≥ 26 written then).
       const old = !newRules && day.facts.blocks.get(b.id)?.startedAt != null
       const ch = changes.get(b.id) ?? null
@@ -843,7 +843,7 @@ function countEnergy(ctx: DayContext, day: DayState, opts: EnergyOptions, before
       .map((r) => ({ from: Math.max(0, r.from), to: Math.max(0, r.from, Math.min(r.to === OPEN ? now : r.to, now, end)), bg: r.bg, order: r.begun }))
     actual.push({ b, group: !b.bg ? f.group : null, runs })
   }
-  /** What a block counts at minute k: an hour (`hourly`) – the settings in force; else its whole – as written, the starting ones by `wholeBy` (T3328). */
+  /** What a block counts at minute k: an hour (`hourly`) – the settings in force; else its whole – as written, the starting ones by `wholeBy` (T3340). */
   const costAt = (x: Kind, k: number): Costs => costOf(x, (x.hourly ? settingsBy : wholeBy)[Math.min(k, end)]!, k)
   const span = (b: BlockInfo, from: number, to: number, bg: boolean, rest: Partial<Span> = {}): Span => ({ ...kindOf(b), from, to, bg, why: null, returned: false, planned: false, ...rest })
   /** What is in the foreground of the log at k (or begins there) besides `except`. */

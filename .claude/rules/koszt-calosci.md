@@ -49,7 +49,7 @@ paths:
   niezakończony w dniu minionym – wszystkie jego minuty; dłużej – wszystkie, także w tle, przed check-inem, po końcu dnia), blok najwyżej 1; `want = from − residual / blocks`.
 - Dzień aktualizacji (przegląd r1): migawka zapisana przez starszą wersję (`DaySnapshot.hourly` – `daySnapshotOf` z `v` zdarzenia, DSL z `v`) – blok
   kosztu całości bierze `wholeOfHourly(ustawienia)` (`settings.ts`: wbudowana kategoria lub sposób z liczbą 1.39 = koszt całości nowej tabeli, Twoje liczby
-  bez zmian; `wholeBy` w `countEnergy`). T3328: `Kind.hourly` (każdy zaczęty blok, także potwierdzony regułami ≥ 26 po końcu dnia) i `legacy` tylko w dniu
+  bez zmian; `wholeBy` w `countEnergy`). T3340: `Kind.hourly` (każdy zaczęty blok, także potwierdzony regułami ≥ 26 po końcu dnia) i `legacy` tylko w dniu
   bez prawdziwego zdarzenia reguł ≥ 26 zapisanego przed końcem dnia (`events.ts` `writtenWhole(e, dayEnd)` – pomija `~sim`, `~group`, `~undo` i `t` ≥ 04:00
   następnego dnia: rytuał, „Potwierdź minione”, `observe.*` po fakcie – D695); w dniu z takim zdarzeniem – koszt całości jak każdy blok: liczba z kafelka (własny,
   rutyna, wariant, podkategoria przez `wholeBy`), bez przeliczania; `costAt` jedno dla rozkładu, końca, `pickFront`/`frontOver`; `begunCosts` – ta sama reguła.

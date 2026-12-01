@@ -138,7 +138,7 @@ export function costsOfKey(settings: RulesSettings, key: string): Costs | null {
  * blocks in the foreground in the time before it – since the anchor or check-in before (anchors of the same minute share
  * it), at most 3 h – in proportion to their minutes, with the effect it had then: a signal the model did not foresee
  * says their costs were too low. A shared minute is the block's begun last. Null without a check-in or with the energy
- * module off at any moment of the day (`energyOn` – on all day). D695, D696, T3328: only a day by the rules of the whole cost is evidence
+ * module off at any moment of the day (`energyOn` – on all day). D695, D696, T3340: only a day by the rules of the whole cost is evidence
  * (`wholeRulesDay`, as the energy counts it – every block of it, also one begun by 1.39 on the update day); a day before them (its blocks an hour)
  * gives none, so the proposals stay in one unit.
  */
@@ -163,7 +163,7 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
   const runs: Array<{ id: string; from: number; to: number; keys: Array<{ from: number; key: string | null }> }> = []
   const whole = new Map<string, number>()
   for (const f of state.facts.blocks.values()) {
-    // D695, T3328: a day by the rules of the whole cost only (`wholeRulesDay` – as the energy counts it); a day before them – no evidence at all.
+    // D695, T3340: a day by the rules of the whole cost only (`wholeRulesDay` – as the energy counts it); a day before them – no evidence at all.
     if (!f.planned || !wholeDay) continue
     const planned = f.planned
     const ofBlock = changes.get(f.id) ?? []
