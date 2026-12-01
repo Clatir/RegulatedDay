@@ -53,9 +53,10 @@ afterEach(() => {
   useGroupLine.setState({ lines: {} })
 })
 
-function stub(file: RawRecord, unrun: { ok: boolean; why: string | null; code?: TimerResult['code'] } = { ok: true, why: null }, o: { asked?: boolean; partial?: boolean; waiting?: string } = {}) {
+function stub(file: RawRecord, unrun: { ok: boolean; why: string | null; code?: TimerResult['code'] } = { ok: true, why: null }, o: { asked?: boolean; partial?: boolean; waiting?: string; queued?: string[] } = {}) {
   const files: Record<string, RawRecord | null> = { [TODAY]: file }
   const timer = vi.fn(async (req: TimerIn) => (req.a === 'unrun' ? { ...unrun, confirm: null } : { ok: true, why: null, confirm: null }))
+  const planPushed = vi.fn(async () => undefined)
   const heard: Array<() => void> = []
   /** The edits a question holds (your answer „moje” lays them). */
   const held: EditEntry[] = []
@@ -79,7 +80,9 @@ function stub(file: RawRecord, unrun: { ok: boolean; why: string | null; code?: 
         return { status: 'applied' as const }
       })
     },
-    planPushed: async () => undefined,
+    planPushed,
+    // The days whose file has this computer's edits still queued (`o.queued`).
+    queuedDays: async (dates: string[]) => dates.filter((d) => (o.queued ?? []).includes(d)),
     onData: (cb: () => void) => {
       heard.push(cb)
       return () => void heard.splice(heard.indexOf(cb), 1)
@@ -93,7 +96,7 @@ function stub(file: RawRecord, unrun: { ok: boolean; why: string | null; code?: 
     for (const e of held.splice(0)) lay(e)
     for (const cb of [...heard]) cb()
   }
-  return { files, timer, answer, heard }
+  return { files, timer, answer, heard, planPushed }
 }
 
 describe('D706 – miniony blok przeciąga się na teraz albo w przyszłość', () => {
@@ -221,12 +224,51 @@ describe('D706 – miniony blok przeciąga się na teraz albo w przyszłość', 
     expect(useUi.getState().toasts.map((t) => t.text)).toEqual([MOVE_ASKED_TEXT])
   })
 
-  it('T3361: pusta edycja (plan ma już tę godzinę) – `unrun` nigdy, dymek, bez linii z „Cofnij”', async () => {
-    const s = stub(fileOf(PLAN))
-    expect(await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save: async () => ({ out: [] }), lies: { text: null } })).toBe(false)
+  it('T3361: blok zaczęty wcześnie, upuszczony na godzinę z planu (pusta edycja), bez pytania i kolejki – `unrun`, linia; „Cofnij” – tylko `rerun`', async () => {
+    const plan = [flex('w', '14:00', 30)]
+    const sc = new Scenario({ date: TODAY, plan, wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null).start('w', '09:00').end('w', '09:30')
+    const ctx = sc.contextAt(sc.at('11:00'))
+    const m = { date: TODAY, ctx, state: computeDay(ctx), dayFile: null } as unknown as DayModel
+    const s = stub(fileOf(plan))
+    const c = dragChange(m, 'w', { startMin: lm('14:00'), endMin: lm('14:00') }, null, { startMin: lm('14:00'), endMin: lm('14:00') }, true)!
+    const at = (raw: RawRecord | null) => (raw ? dayFileFrom(raw, TODAY).blocks.find((x) => x.id === 'w') : undefined)?.startMin === lm('14:00')
+    const save = async (sent: Parameters<Parameters<typeof moveBegunBlock>[0]['save']>[0]) => ({ out: await pushDayBlocks(TODAY, s.files[TODAY] ?? null, (r) => putChange(r, TODAY, m.ctx.plan, c), [], sent) })
+    expect(await moveBegunBlock({ date: TODAY, id: 'w', name: 'Pisanie', save, lies: { text: null }, at })).toBe(true)
+    expect(s.timer).toHaveBeenCalledWith({ a: 'unrun', block: 'w', day: TODAY })
+    const line = useGroupLine.getState().lines.today!
+    expect(line.text).toBe('Przeniesiono: Pisanie · przebieg zdjęty z dnia')
+    const file = JSON.stringify(s.files[TODAY])
+    await line.undo()
+    expect(s.timer).toHaveBeenLastCalledWith({ a: 'rerun', block: 'w', day: TODAY })
+    expect(JSON.stringify(s.files[TODAY])).toBe(file)
+  })
+
+  it('T3361: to samo przy wpisie dnia w kolejce edycji – bez `unrun`, „Blok już stoi w tym miejscu…”, bez linii', async () => {
+    const plan = [flex('w', '14:00', 30)]
+    const sc = new Scenario({ date: TODAY, plan, wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null).start('w', '09:00').end('w', '09:30')
+    const ctx = sc.contextAt(sc.at('11:00'))
+    const m = { date: TODAY, ctx, state: computeDay(ctx), dayFile: null } as unknown as DayModel
+    const s = stub(fileOf(plan), { ok: true, why: null }, { queued: [TODAY] })
+    const c = dragChange(m, 'w', { startMin: lm('14:00'), endMin: lm('14:00') }, null, { startMin: lm('14:00'), endMin: lm('14:00') }, true)!
+    const at = (raw: RawRecord | null) => (raw ? dayFileFrom(raw, TODAY).blocks.find((x) => x.id === 'w') : undefined)?.startMin === lm('14:00')
+    expect(await moveBegunBlock({ date: TODAY, id: 'w', name: 'Pisanie', save: async (sent) => ({ out: await pushDayBlocks(TODAY, s.files[TODAY] ?? null, (r) => putChange(r, TODAY, m.ctx.plan, c), [], sent) }), lies: { text: null }, at })).toBe(false)
     expect(s.timer).not.toHaveBeenCalled()
     expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['Blok już stoi w tym miejscu – przebieg został w dniu.'])
     expect(useGroupLine.getState().lines.today).toBeUndefined()
+  })
+
+  it('T3361: pusta edycja, gdy blok nie stoi tam, gdzie upuszczono – „Przeniesienie czeka na zapis…”, bez `unrun`', async () => {
+    const s = stub(fileOf(PLAN))
+    expect(await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save: async () => ({ out: [] }), lies: { text: null }, at: () => false })).toBe(false)
+    expect(s.timer).not.toHaveBeenCalled()
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual([UNRUN_ASKED_TEXT])
+  })
+
+  it('T3361: zaczęty blok (`strict`) – pasek słyszy o przesuniętych tylko po zapisie do pliku (nie przy `waiting`)', async () => {
+    const s = stub(fileOf(PLAN), { ok: true, why: null }, { waiting: 'afterOwner' })
+    const pushed = [{ block: PLAN[4]!, startMin: lm('15:30') }]
+    await pushDayBlocks(TODAY, s.files[TODAY] ?? null, (r) => r, pushed, { entry: null, made: null, strict: true, state: { afterSend: false, saysPending: true } })
+    expect(s.planPushed).not.toHaveBeenCalled()
   })
 
   it('T3361: edycja czeka w kolejce (`waiting` – za pytaniem) – nie zapis: `unrun` nie wysłany, dokładnie [UNRUN_ASKED_TEXT]', async () => {
