@@ -3669,7 +3669,7 @@ describe('„Koszt ▸” z paska (D585, N12)', () => {
   })
 })
 
-// „Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji (D667) – `regen-line.test.ts` (D693: za przełącznikiem `REGEN_AUTO_END`).
+// „Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji (D667, D699) – `regen-line.test.ts`.
 
 describe('„Dalej: <nazwa> · Cofnij” po ciągu przy komputerze (N1, D620, D621, T2499)', () => {
   /** Pisanie 10:00–11:00, Raport at 11:00 (a project – no cost after the boundary), work after it (Pisanie is no last work); the setting on. */

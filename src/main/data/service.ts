@@ -159,7 +159,7 @@ export class DataService {
       },
       onClockChange: (d) => {
         o.log('warn', `zmiana zegara o ${Math.round(d / 1000)} s`)
-        this.folder.clock.rebase()
+        this.folder.clockChanged()
       },
       onDayChange: (from, to) => {
         o.log('info', `zmiana dnia ${from} → ${to}`)
@@ -187,6 +187,7 @@ export class DataService {
       clock,
       holidays: o.holidays,
       oneDriveRunning: o.oneDriveRunning ?? (() => true),
+      idleSeconds: o.idleSeconds,
       oneDriveProcess: o.oneDriveProcess,
       previousRun,
       worker: o.worker,
@@ -215,6 +216,8 @@ export class DataService {
     if (this.stopped) return
     try {
       this.tracker.sample()
+      // R1 (review r4): the same reading for the presence at a regeneration's zero – its heartbeat too.
+      this.folder.noteSample(this.o.idleSeconds())
     } catch (e) {
       this.o.log('warn', 'próbka wejścia nie udała się', e)
     }
@@ -260,6 +263,9 @@ export class DataService {
       // The exact timer for the timer's next deadline (a fixed block's start, a planned end, the second „Dalej?”).
       if (r.nextAt != null) this.scheduler.at('timer', r.nextAt + 1_000, () => void this.tick())
       else this.scheduler.cancel('timer')
+      // R1 (review r4): the input sampled exactly at a regeneration's zero – an input going on through it counts (`regenPresent`).
+      if (r.sampleAt != null) this.scheduler.at('regenSample', r.sampleAt, () => this.sample())
+      else this.scheduler.cancel('regenSample')
       // Apart: a day that cannot be read now never stops the guard's plan and the backups below.
       if (this.o.onPower) {
         try {

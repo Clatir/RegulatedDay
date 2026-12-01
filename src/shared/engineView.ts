@@ -73,6 +73,11 @@ export interface EngineInput {
   pending: BarPending | null
   /** This computer (the recording computer of a lecture plays no sound and shows no notification then). */
   computer?: string
+  /**
+   * Whether this computer is the one at which you are at a regeneration's zero – it writes the end itself (R1, T3290, T3292 –
+   * `DataFolder.regenPresent`): its bar asks no „Dalej?” while it may; left out – „Dalej?” from the zero.
+   */
+  writerPresent?: (zero: number) => boolean
   /** „Prośba ▸”: the 3 people asked most often (D311). */
   people?: Array<{ id: string; name: string }>
   /** A person's name by id (null: „osoba: ?”). */
@@ -360,7 +365,8 @@ export function engineView(i: EngineInput): WidgetView {
   const front = fg ? { fg, endsAt: endsAtOf(state, fg, byId) } : null
   const endsAt = front?.endsAt ?? null
   const early = (q: Question) => (q.kind === 'next' || q.kind === 'next2') && endsAt != null && now < endsAt
-  const questions = hidden ? [] : questionsOf({ ctx: i.ctx, state, activity: i.activity, now, setsWorkEnd: isWork }).filter((q) => !early(q))
+  // „Dalej?” of a regeneration whose end this computer writes itself (R1, D699) – none while it may (`nextQuestions`, `self`).
+  const questions = hidden ? [] : questionsOf({ ctx: i.ctx, state, activity: i.activity, now, setsWorkEnd: isWork, ...(i.writerPresent ? { present: i.writerPresent } : {}) }).filter((q) => !early(q))
   // D688: the colour of the reserve – today from now on as the lanes count it (`energyNow`).
   const bar = barEnergy(i)
   const reserve = !!bar && bar.known && bar.enabled && Object.values(bar.atReserve).some(Boolean)
