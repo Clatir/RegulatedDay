@@ -47,14 +47,15 @@ test('obwódka przy przyczynie (N20): blok, w którym głowa schodzi do rezerwy,
   expect(errors).toEqual([])
 })
 
-test('obwódka przy przyczynie (N20, T2571): blok pod stałym blokiem biegnie w prognozie po nim – obwódka stoi na jego kafelku (miejsce planu), podpowiedź mówi, gdzie biegnie', async () => {
+test('obwódka przy przyczynie (N20, T2571; D701, D708): blok pod stałym blokiem stoi obok niego o swojej godzinie – obwódka na jego kafelku, podpowiedź bez innego miejsca w prognozie', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-reserve-cause-fc-'))
   const { today } = seedAwake(dataDir, [])
   const tomorrow = addDays(today, 1)
-  // The elastic block of 13:00–14:30 is heavy on the head; a fixed block of 14:00–17:00 (as a session of the template would be) takes the front first:
-  // the forecast runs the heavy one after it, while its tile stands at its plan's hour (a day to come – the axis does not move it).
+  // The elastic block of 13:00–14:30 is heavy on the head (90 for the whole block, D695); a fixed block of 14:00–17:00 (as a session of the template
+  // would be) begins under it: D701, D708 – the heavy one stays at its hour beside it (before 1.42 the forecast ran it after the fixed one), the descent
+  // in its time, where its tile stands – the hint names no other place.
   const blocks = [
-    { id: 'heavy', categoryId: 'inne', startMin: 13 * 60, durationMin: 90, fixed: false, name: 'Ciężki', costs: { head: 60, emotions: 0, senses: 0, body: 0 } },
+    { id: 'heavy', categoryId: 'inne', startMin: 13 * 60, durationMin: 90, fixed: false, name: 'Ciężki', costs: { head: 90, emotions: 0, senses: 0, body: 0 } },
     { id: 'stala', categoryId: 'inne', startMin: 14 * 60, durationMin: 180, fixed: true, name: 'Stała' }
   ]
   writeFileSync(join(dataDir, paths.day(tomorrow)), JSON.stringify({ schema: 1, date: tomorrow, wakeMin: 12 * 60, blocks }))
@@ -70,7 +71,7 @@ test('obwódka przy przyczynie (N20, T2571): blok pod stałym blokiem biegnie w 
       await expect(heavyTile).toHaveAttribute('data-reserve-cause', 'head')
       await expect(page.getByTestId('block-stala')).not.toHaveAttribute('data-reserve-cause', /.+/)
       await heavyTile.hover()
-      await expect(page.getByTestId('reserve-cause-heavy').getByTestId('reserve-cause-text')).toHaveText(/^Tu głowa schodzi do rezerwy \(\d+ → \d+\) · w prognozie \d\d:\d\d–\d\d:\d\d$/)
+      await expect(page.getByTestId('reserve-cause-heavy').getByTestId('reserve-cause-text')).toHaveText(/^Tu głowa schodzi do rezerwy \(\d+ → \d+\)$/)
     })
   } finally {
     await app.close()

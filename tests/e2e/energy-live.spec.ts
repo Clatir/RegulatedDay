@@ -15,15 +15,16 @@ import { seedAwake } from './seedAwake'
 
 /**
  * Two heavy blocks on the head (30 for the whole block each – D695) and a rest between the first and the evening giving the 30 back: while the rest
- * comes after the first one, the head recovers before the second (100 → 70 → 100 → … → 70 after the second); the second pulled to 13:00, right
- * after the first, over the rest (13:05 – the rest is pushed on, D367) leaves no time to recover – 100 → 70 → 40: the lowest of the day falls. With the cost of the whole
- * block the order changes the lowest only through such a recovery between (or the bounds 0–100), never by the length.
+ * comes after the first one, the head recovers before the second (100 → 70 → 100 → … → 70 after the second); the second pulled to 12:45, right
+ * after the first, before the rest (13:30 – D708: nothing pushed, the place between them free) leaves no time to recover – 100 → 70 → 40: the lowest
+ * of the day falls. With the cost of the whole block the order changes the lowest only through such a recovery between (or the bounds 0–100), never
+ * by the length.
  */
 const HEAD = (head: number) => ({ head, emotions: 0, senses: 0, body: 0 })
 const BLOCKS = [
-  { id: 'first', categoryId: 'inne', startMin: 12 * 60 + 15, durationMin: 45, fixed: false, name: 'Pierwszy', costs: HEAD(30) },
-  { id: 'rest', categoryId: 'regeneracja', startMin: 13 * 60 + 5, durationMin: 45, fixed: false, name: 'Odpoczynek', costs: HEAD(-30) },
-  { id: 'second', categoryId: 'inne', startMin: 17 * 60 + 30, durationMin: 45, fixed: false, name: 'Drugi', costs: HEAD(30) }
+  { id: 'first', categoryId: 'inne', startMin: 12 * 60 + 15, durationMin: 30, fixed: false, name: 'Pierwszy', costs: HEAD(30) },
+  { id: 'rest', categoryId: 'regeneracja', startMin: 13 * 60 + 30, durationMin: 30, fixed: false, name: 'Odpoczynek', costs: HEAD(-30) },
+  { id: 'second', categoryId: 'inne', startMin: 17 * 60 + 30, durationMin: 30, fixed: false, name: 'Drugi', costs: HEAD(30) }
 ]
 
 /** The block `id` held and pulled onto the hour `toMin` (the tile's top at it), by the way a hand goes: in steps, the button down. */
@@ -56,8 +57,8 @@ test('energia na żywo (N19): drogi blok pociągnięty tuż po innym – podpis 
       await expect(page.getByTestId('day-title')).not.toContainText('Dziś')
       await expect(page.getByTestId('block-second')).toBeVisible({ timeout: 30_000 })
       await expect(page.getByTestId('energy-trial')).toHaveCount(0)
-      // „Drugi” 17:30 pulled to 13:00 – right after „Pierwszy”: the head has no time to recover between them.
-      await hold(page, 'second', 17 * 60 + 30, 13 * 60)
+      // „Drugi” 17:30 pulled to 12:45 – right after „Pierwszy”: the head has no time to recover between them.
+      await hold(page, 'second', 17 * 60 + 30, 12 * 60 + 45)
       const caption = page.getByTestId('energy-trial')
       await expect(caption).toHaveText(/^najniższa energia \d+ → \d+ \(G\) · przyjęte$/, { timeout: 10_000 })
       const from = Number(await caption.getAttribute('data-before'))
