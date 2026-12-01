@@ -13,7 +13,7 @@ import { isPoolCost } from './blockCosts'
 import { POOLS, type Costs, type LoggedPools, type Pool } from './categories'
 import { MAX_BLOCK_MIN, ownCostsFrom, type PlanBlock } from './plan'
 import { MAX_STEPS, ROUTINE_VERSIONS, type RoutineVersion } from './routines'
-import { DEFAULT_SETTINGS, settingsFrom, settingsLackBody, type DayTypeId, type RulesSettings } from './settings'
+import { HOURLY_SETTINGS, settingsFrom, settingsLackBody, type DayTypeId, type RulesSettings } from './settings'
 
 export type Domain = 'timer' | 'energy' | 'game' | 'meta'
 
@@ -96,10 +96,51 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * the plan – an older version counts all of it otherwise: it gives way to this one as the leader. 25 – D667: a regeneration at the computer
  * in front ends by itself at its planned end, done (`regenPlan`), without „Dalej?” – an older version knows no such rule (it would ask
  * „Dalej?” and end the block by the idle threshold or two questions, the regeneration running on meanwhile): it gives way to this one as the
- * leader; the end it reads as a known `block.end`. Off in 1.39.0 (D693, `REGEN_AUTO_END`) – 25 stays (T3251): an older version only gives way as
- * the leader, which harms nothing; the new mechanism of 1.40.0 gets a number of its own.
+ * leader; the end it reads as a known `block.end`. Off in 1.39.0 (D693) – 25 stayed (T3251). 26 – the whole cost of a block (D695, D696,
+ * `WHOLE_COST_FROM`): a block's cost in every pool is the cost of the whole block (1 = 1 point), spent evenly over its minutes, whatever its
+ * length; time without a block costs nothing, no one-off cost of a switch or a request's contact, no cut of the sum of costs running together. An
+ * older version counts a cost an hour (1 = 3 points an hour) – other energy, other descents and rewards: it gives way to this one as the leader.
+ * The minutes before the day's first event of 26 (a day gone by – all of it) and a block begun by a start of an older version count as then.
+ * 26 also – R1, the same release (D699, D705, T3295): a regeneration's end by itself is written by the computer at which you are, and a
+ * regeneration at the computer never chains to the next block at it – an older leader (25) would chain it: it gives way to this one already.
+ * 27 – „Sztywna oś” (D708, D701): a fixed start sends the flexible block in front behind (`block.fg`, rule `fixedStart`) instead of pausing it,
+ * and it ends by itself at its planned end (`fixedBeside`) – one already past its planned end then pauses, as before (D350, T3346); the forecast keeps every block of its own hour at it (the boundary, the hard end,
+ * the energy from it) – an older version would pause the block and lay the day by its chain: it gives way to this one as the leader.
+ * 28 – „Zakończ o…” (D700, D706): an end of a running block at an hour of the past (`block.end` with the rule `endAt`) cuts the block's runs at that
+ * minute (a resume or a move to the background after it is gone) – an older version reads it as an end of now and would keep the block running in
+ * those stretches (other minutes of the day, other energy, its freeze); it gives way to this one as the leader. The run of a moved block taken off the
+ * day (D706, `undo` with the reason `unrun`) is a plain undo every version folds.
  */
-export const RULES_VERSION = 25
+export const RULES_VERSION = 28
+
+/**
+ * D695, D696: the rules of the whole cost of a block. A day counts its energy by them from the minute of its first event written by them (by the
+ * clock of its writing, `t`; none – from now: a day to come all of it, a day gone by none), a block begun by a start of an older version (`v`
+ * below) by the cost an hour to its end, as then – so the days gone by keep their energy, their grade and their evidence of the calibration.
+ */
+export const WHOLE_COST_FROM = 26
+
+/**
+ * A real event of the rules of the whole cost (`v` ≥ `WHOLE_COST_FROM`) written while its day lasted (`t` before `until` – the day's end, 04:00 of
+ * the next) – never one a count makes up (`simEvents`, a change of the day's type: a computer `~…`), nor one written to a day gone by (the ritual
+ * the next morning, „Potwierdź minione”, `observe.*` after it: D695 – a day gone by counts as it did). A day with one counts every block as the
+ * cost of the whole block (D695: the numbers as written, at once); a day without – by the rules of then (T3340).
+ */
+export const writtenWhole = (e: Pick<EventBase, 'v' | 'c' | 't'>, until: number): boolean => e.v >= WHOLE_COST_FROM && !e.c.startsWith('~') && e.t < until
+
+/**
+ * The day counts by the rules of the whole cost (T3340, D695): one of its real events of them written while it lasted (`writtenWhole`), or no real
+ * event of an older version at all (a day to come, one of this version, only made-up or `v` 0 events). `until` – the day's end.
+ */
+export function wholeRulesDay(events: readonly Pick<EventBase, 'v' | 'c' | 't'>[], until: number): boolean {
+  let older = false
+  for (const e of events) {
+    if (e.c.startsWith('~')) continue
+    if (writtenWhole(e, until)) return true
+    if (e.v > 0 && e.v < WHOLE_COST_FROM) older = true
+  }
+  return !older
+}
 
 /**
  * D654: a day frozen by rules before these is never graded again by newer ones (T509 – the energy, the game and the grade of a day closed
@@ -178,6 +219,11 @@ export interface DaySnapshot {
   blocks: PlanBlock[]
   /** The rd.json changes laid on (their ids): a later-arriving older change re-issues the snapshot. */
   changes: string[]
+  /**
+   * Written by a version before the cost of the whole block (`v` < `WHOLE_COST_FROM`): its costs are an hour – a block of the whole cost reads the
+   * starting ones as wholes of now (`wholeOfHourly`, D697 p. 3). Never written – set where the snapshot is read (`daySnapshotOf`).
+   */
+  hourly?: true
   /** Holidays of the day by market, as the calendar of this build knew them. */
   holidays: Array<{ market: string; closed: boolean; earlyCloseAt: number | null; names: string[] }>
   /**
@@ -223,8 +269,10 @@ export type TimerEvent =
       group?: string
     })
   /**
-   * The cost per hour of a begun block changed in the window of its tile (D501): from the minute of `at` to the block's end it costs
-   * `costs` (null – its variant's or category's again) instead of what its start wrote (`block.start.planned`); the minutes before
+   * The cost of a begun block changed in the window of its tile (D501) or by the bar's „Koszt bloku” (D585): from the minute of `at` the
+   * block's cost is `costs` (null – its variant's or category's again) instead of what its start wrote (`block.start.planned`) – the cost of
+   * the whole block (D696 p. 2, `WHOLE_COST_FROM`): what it has not spent yet spreads over the rest of it, and what it spent beyond the new
+   * cost comes back at that minute; a block begun by an older version – its cost an hour from that minute on, as then. The minutes before
    * stay as they were counted, and only a change after the block's start (in the log's order) counts – the last of a minute wins
    * (`costChange.ts`). Passive for the day engine (`PASSIVE`). The timer's domain on purpose (T1300): an older version keeps it as
    * an unknown event of the timer, counts the block by its start and installs the new version without the 24 h.
@@ -536,7 +584,11 @@ export function daySnapshotOf(events: readonly AnyEvent[], bodiesAt?: (at: numbe
   // body – your settings' body of the day at the instant it was made (T1532), its blocks' own costs – the starting body (T1520, T1527).
   const raw = found.s.settings
   const bodies = bodiesAt && settingsLackBody(raw) ? bodiesAt(found.e.t) : undefined
-  return { ...found.s, settings: settingsFrom(raw, DEFAULT_SETTINGS, { bodies, whole: true }), blocks: withBodies(found.s.blocks) }
+  // D697 p. 3: what it lacks – the starting settings of then (costs an hour, `HOURLY_SETTINGS`); a snapshot of this version lacks nothing.
+  // The version of the event that wrote it says whether its costs are an hour – never a field carried over from a snapshot written again.
+  const { hourly: _carried, ...snapshot } = found.s
+  const hourly = found.e.v > 0 && found.e.v < WHOLE_COST_FROM
+  return { ...snapshot, settings: settingsFrom(raw, HOURLY_SETTINGS, { bodies, whole: true }), blocks: withBodies(found.s.blocks), ...(hourly ? { hourly: true as const } : {}) }
 }
 
 /**

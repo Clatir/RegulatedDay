@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * „Najtańsza zamiana” (N22, D598, T2624–T2626) in the window: by the warning of energy at the reserve the side panel and the
- * block's panel say „Najtańsza zamiana: A ↔ B – najniższa energia dnia 13 → 24” with „Zamień”; „Zamień” writes the new starts
+ * block's panel say „Najtańsza zamiana: A ↔ B – najniższa energia dnia 19 → 28” (D695: koszty całości, bez przełączeń – 13 → 24 przed 1.40.0) with „Zamień”; „Zamień” writes the new starts
  * as one edit of the day's file (no line in the bar, D229) and says „Zamieniono: A ↔ B” with „Cofnij”, which puts every moved
  * block back while the file stands as the swap left it (blocks of an unchecked calendar among them – said, D428); a plan already
  * so – the note, and the line goes until the day changes; the search runs again only when the day changes (also a routine's cost).
@@ -29,7 +29,7 @@ import { GONE_DAYS, PLAN_ALREADY_TEXT, PLAN_CHANGED_TEXT, cheapestSwapCached, ch
 import { useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
 import { NO_MEMORY, useUi } from '@renderer/store/ui'
-import { block, lm, Scenario } from '../unit/engine/dsl'
+import { block, hourlyToWhole, lm, Scenario } from '../unit/engine/dsl'
 
 // A pass-through spy: how many times the window searches for the swap.
 vi.mock('@shared/engine/energyOrder', async (orig) => {
@@ -50,14 +50,15 @@ const PLAN: PlanBlock[] = [
 const FILE: RawRecord = { schema: 1, date: DATE, blocks: PLAN.map((b) => blockJson(b)) }
 const settings = new Scenario({ date: DATE, plan: [] }).settings
 const NAMES = { rd: rdFrom({}), settings, routines: [], requests: [] }
-const LINE = 'Najtańsza zamiana: Leżenie, drzemka ↔ Analiza – najniższa energia dnia 13 → 24'
+const LINE = 'Najtańsza zamiana: Leżenie, drzemka ↔ Analiza – najniższa energia dnia 19 → 28'
 const SWAPPED = 'Zamieniono: Leżenie, drzemka ↔ Analiza'
 
 /** The day (`date`, by default DATE) counted at `at` (the class `classMin` long), as the window has it. */
 function model(o: { at?: string; classMin?: number; date?: string } = {}): DayModel {
   const date = o.date ?? DATE
   const plan = PLAN.map((b) => (b.id === 'w' ? { ...b, durationMin: o.classMin ?? 600 } : b))
-  const s = new Scenario({ date, plan, wake: '06:30', settings: { transitionBufferMin: 0, reserve: 20 } }).observe('06:30', null)
+  // D695: the costs of the whole block as they spent an hour (`hourlyToWhole`).
+  const s = new Scenario({ date, plan: plan.map(hourlyToWhole), wake: '06:30', settings: { transitionBufferMin: 0, reserve: 20 } }).observe('06:30', null)
   s.checkin('07:00', FULL)
   const ctx = s.contextAt(s.at(o.at ?? '07:30'))
   const state = computeDay(ctx)
@@ -148,7 +149,7 @@ const fileWith = (starts: Record<string, number>): RawRecord => ({ ...FILE, bloc
 
 describe('„Najtańsza zamiana” w oknie (N22)', () => {
   it('słowa linii i dymka (T2624)', () => {
-    expect(swapLineText('Leżenie, drzemka', 'Analiza', { before: 13, after: 24 })).toBe(LINE)
+    expect(swapLineText('Leżenie, drzemka', 'Analiza', { before: 19, after: 28 })).toBe(LINE)
     expect(swappedText('Leżenie, drzemka', 'Analiza')).toBe(SWAPPED)
   })
 
@@ -228,7 +229,7 @@ describe('„Najtańsza zamiana” w oknie (N22)', () => {
     const search = vi.mocked(cheapestSwap)
     search.mockClear()
     const first = cheapestSwapCached(model({ at: '07:30' }))
-    expect(first).toMatchObject({ a: 'r', b: 'e', before: 13, after: 24 })
+    expect(first).toMatchObject({ a: 'r', b: 'e', before: 19, after: 28 })
     expect(cheapestSwapCached(model({ at: '07:31' }))).toBe(first)
     expect(search).toHaveBeenCalledTimes(1)
     cheapestSwapCached(model({ classMin: 660 }))
@@ -564,7 +565,7 @@ describe('„Najtańsza zamiana” w oknie (N22)', () => {
 
   it('T2920: bloki szablonu zamienione już na innym komputerze (zapisane do pliku) – „Plan już jest tak ułożony.”, nie „Plan zmienił się…”', async () => {
     // The plan's blocks of a template: none of them in the file the window saw.
-    const tpl = PLAN.map((b) => ({ ...b, origin: 'template' as const }))
+    const tpl = PLAN.map((b) => hourlyToWhole({ ...b, origin: 'template' as const }))
     const s = new Scenario({ date: DATE, plan: tpl, wake: '06:30', settings: { transitionBufferMin: 0, reserve: 20 } }).observe('06:30', null)
     s.checkin('07:00', FULL)
     const ctx = s.contextAt(s.at('07:30'))

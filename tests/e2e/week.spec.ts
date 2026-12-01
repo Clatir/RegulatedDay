@@ -810,7 +810,7 @@ test('Widoki (SNT1, D417, D418, T936): przełącznik zapamiętany, „3 dni” z
       await expect(page.getByTestId(`week-blocks-${tomorrow}`)).toHaveCSS('left', '6px')
       await expect(page.getByTestId(`week-energy-${yesterday}`)).toHaveCount(0)
       await expect(page.getByTestId('week-energy-legend')).toContainText('energia 0–100')
-      await expect(page.getByTestId('week-energy-legend-low')).toHaveText('poniżej rezerwy')
+      await expect(page.getByTestId('week-energy-legend-low')).toHaveText('na rezerwie albo niżej')
       await shot(page, 'snt1-01-three-days')
       await page.getByTestId('three-next').click()
       await expect(page.getByTestId('three-title')).toHaveAttribute('data-middle', tomorrow)

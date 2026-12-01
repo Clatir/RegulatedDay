@@ -155,7 +155,7 @@ export function useTreeSelection(o: { tree: readonly TreeGroup[]; s: RulesSettin
       )}
       {costing && (
         <TreeCostDialog
-          title={`Koszt na godzinę – ${treeTitleCount(items)}`}
+          title={`Koszt bloku – ${treeTitleCount(items)}`}
           costs={costs}
           onClose={() => setCosting(null)}
           onApply={(c) => {

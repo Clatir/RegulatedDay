@@ -13,12 +13,13 @@ import { liveEnergyEvent } from './engine/clickUndo'
 import type { Activity } from './engine/activity'
 import { plannedSpan, type BlockInfo } from './engine/blocks'
 import { answered, contactEnded, waterDue, workRunStart, type CareSettings } from './engine/care'
+import type { AnyEvent } from './model/events'
 import type { DayContext, DayState } from './engine/day'
-import type { EnergyState } from './engine/energy'
+import { energyNow, type Descent, type EnergyState } from './engine/energy'
 import { reserveMessageId } from './engine/game'
 import { hardEndCurrent, type HardEndNow } from './engine/hardEnd'
 import { suggestRegen } from './engine/reserve'
-import { REGEN_CATEGORY, type Pool } from './model/categories'
+import { POOLS, REGEN_CATEGORY, type Pool } from './model/categories'
 import { isRunningRequest, OPEN, pausedPlaceOf, workSince, type AutoAction, type RequestFact } from './engine/facts'
 import { atOf, type Grid } from './engine/grid'
 import { ritualDue } from './engine/ritual'
@@ -52,7 +53,13 @@ export const overrunText = (name: string): string => `${name} trwa dłużej niż
 export interface EngineInput {
   ctx: DayContext
   state: DayState
+  /** The day's energy as counted (`computeEnergy`): the descents (their minutes and the lines' ids – as the leader and the game count them). */
   energy: EnergyState | null
+  /**
+   * Today's energy from now on (D688 – `energyNow` of `energy`): the colour of the reserve and whether a descent's line stands (`reserveDescents`).
+   * Absent – counted here from `energy`.
+   */
+  drawn?: EnergyState | null
   activity: Activity
   now: number
   /** A block's name (its routine, its requests' people, its variant or category – never an id; shared/blockName.ts). */
@@ -67,6 +74,11 @@ export interface EngineInput {
   pending: BarPending | null
   /** This computer (the recording computer of a lecture plays no sound and shows no notification then). */
   computer?: string
+  /**
+   * Whether this computer is the one at which you are at a regeneration's zero – it writes the end itself (R1, T3290, T3292 –
+   * `DataFolder.regenPresent`): its bar asks no „Dalej?” while it may; left out – „Dalej?” from the zero.
+   */
+  writerPresent?: (zero: number) => boolean
   /** „Prośba ▸”: the 3 people asked most often (D311). */
   people?: Array<{ id: string; name: string }>
   /** A person's name by id (null: „osoba: ?”). */
@@ -111,7 +123,14 @@ export function autoText(a: AutoAction, blockName: string, clock: string): strin
   const name = a.k === 'request.end' ? 'Prośba' : blockName
   switch (a.rule) {
     case 'fixedStart':
-      return a.k === 'block.pause' ? `${name} – pauza o ${clock} (blok stały według planu)` : `${name} zaczęty o ${clock} (blok stały według planu)`
+      return a.k === 'block.pause'
+        ? `${name} – pauza o ${clock} (blok stały według planu)`
+        : a.k === 'block.fg'
+          ? `${name} w tle od ${clock} (obok bloku stałego)`
+          : `${name} zaczęty o ${clock} (blok stały według planu)`
+    // D701: a flexible block beside a fixed one, at its planned end.
+    case 'fixedBeside':
+      return `${name} skończony o ${clock} (według planu, w tle obok bloku stałego)`
     case 'awayStart':
       return `${name} zaczęty o ${clock} (bez komputera, według planu)`
     case 'awayPlan':
@@ -219,18 +238,56 @@ export const POOL_TEXT: Record<Pool, string> = { head: 'Głowa', emotions: 'Emoc
 /** How long the regeneration „Zacznij” of the reserve's message starts (D326). */
 export const RESERVE_REGEN_MIN = 15
 
+/** The energy of the bar's colour (D688): today's from now on – `drawn`, else `energyNow` of the day's energy. */
+const barEnergy = (i: Pick<EngineInput, 'ctx' | 'state' | 'energy' | 'drawn'>): EnergyState | null => (i.drawn !== undefined ? i.drawn : i.energy && energyNow(i.ctx, i.state, i.energy))
+
+/**
+ * The minute of the pool's line of the reserve already seen or answered today (its id `reserve:<dzień>:<pula>:<minuta>`, `reserveMessageId`) – the
+ * earliest; null – none. One line a pool a day: a line seen keeps its id whatever descent stands for it later.
+ */
+export function reserveLineAt(state: Pick<DayState, 'facts' | 'grid'>, events: readonly AnyEvent[], pool: Pool): number | null {
+  const prefix = `reserve:${state.grid.date}:${pool}:`
+  let at: number | null = null
+  const take = (id: string) => {
+    if (!id.startsWith(prefix)) return
+    const k = Number(id.slice(prefix.length))
+    if (Number.isFinite(k) && (at == null || k < at)) at = k
+  }
+  for (const id of state.facts.seen.keys()) take(id)
+  for (const e of events) if (e.k === 'question.answer') take(String((e as { question?: unknown }).question))
+  return at
+}
+
+/**
+ * The descents a line of the reserve (and its notification) stands for – one for each pool the bar shows at the reserve now (D688: the colour – today's
+ * energy from now on, `drawn`): the day's descent with the message (`energy` – the facts: its minute and id, as the leader writes it and the game counts
+ * the sighting, `sightingOf`); the facts without one (the colour from the plan's blocks assumed – D641) – the drawing's first with the message. One line
+ * a pool a day: a line of the pool seen or answered today keeps its minute (`reserveLineAt` – „nie dziś” on the drawing's line holds for the facts'
+ * descent too). The module on, the energy known. In time order.
+ */
+export function reserveDescents(state: Pick<DayState, 'facts' | 'grid'>, events: readonly AnyEvent[], energy: EnergyState | null, drawn: EnergyState | null): Array<Descent & { lineAt: number }> {
+  if (!energy?.known || !energy.enabled || !drawn?.enabled) return []
+  const out: Array<Descent & { lineAt: number }> = []
+  for (const p of POOLS) {
+    if (!drawn.atReserve[p]) continue
+    const d = energy.descents.find((x) => x.pool === p && x.message) ?? drawn.descents.find((x) => x.pool === p && x.message)
+    if (!d) continue
+    // `at` – the descent's own minute (its age, its notification); `lineAt` – the minute of its line's id (one a pool a day).
+    out.push({ ...d, lineAt: reserveLineAt(state, events, p) ?? d.at })
+  }
+  return out.sort((a, b) => a.at - b.at || POOLS.indexOf(a.pool) - POOLS.indexOf(b.pool))
+}
+
 /**
  * The reserve's message (D326, spec „Model energii”): a short line for the first descent of the day of each pool still
  * at the reserve – the way of regeneration cheapest in it, „Zacznij” and „nie dziś” (which hides it until the day ends).
  * In a session or a class it waits for their end; with „mniej pytań” it is quiet (no dot).
  */
 function reserveLines(i: EngineInput, modes: Modes): BarLine[] {
-  const e = i.energy
-  if (!e?.known || !e.enabled || modes.session || modes.classMode) return []
+  if (modes.session || modes.classMode) return []
   const out: BarLine[] = []
-  for (const d of e.descents) {
-    if (!d.message || !e.atReserve[d.pool]) continue
-    const id = reserveMessageId(i.state.grid.date, d.pool, d.at)
+  for (const d of reserveDescents(i.state, i.ctx.events, i.energy, barEnergy(i))) {
+    const id = reserveMessageId(i.state.grid.date, d.pool, d.lineAt)
     if (answered(i.ctx.events, id)) continue
     const wayId = suggestRegen(i.state.settings, d.pool)
     const way = i.state.settings.categories[REGEN_CATEGORY]?.variants.find((v) => v.id === wayId)?.name
@@ -336,8 +393,11 @@ export function engineView(i: EngineInput): WidgetView {
   const front = fg ? { fg, endsAt: endsAtOf(state, fg, byId) } : null
   const endsAt = front?.endsAt ?? null
   const early = (q: Question) => (q.kind === 'next' || q.kind === 'next2') && endsAt != null && now < endsAt
-  const questions = hidden ? [] : questionsOf({ ctx: i.ctx, state, activity: i.activity, now, setsWorkEnd: isWork }).filter((q) => !early(q))
-  const reserve = !!i.energy && i.energy.known && i.energy.enabled && Object.values(i.energy.atReserve).some(Boolean)
+  // „Dalej?” of a regeneration whose end this computer writes itself (R1, D699) – none while it may (`nextQuestions`, `self`).
+  const questions = hidden ? [] : questionsOf({ ctx: i.ctx, state, activity: i.activity, now, setsWorkEnd: isWork, ...(i.writerPresent ? { present: i.writerPresent } : {}) }).filter((q) => !early(q))
+  // D688: the colour of the reserve – today from now on as the lanes count it (`energyNow`).
+  const bar = barEnergy(i)
+  const reserve = !!bar && bar.known && bar.enabled && Object.values(bar.atReserve).some(Boolean)
   const tone: Tone = reserve ? 'rezerwa' : fg ? (CLASS_TONE[fg.info.rules.cls] ?? 'brak') : 'brak'
   const warn = hidden ? 'none' : warnOf(state, endsAt, now, byId)
 
@@ -453,7 +513,8 @@ export function engineView(i: EngineInput): WidgetView {
   // row that unfolds into them, each with „Cofnij”; what changes the counting of time – a flexible block's pause at a fixed
   // start too – and the rest each in a row of its own.
   const autoItem = (a: (typeof state.facts.autos)[number]) => ({ id: a.id, text: autoText(a, a.block ? nameOf(a.block) : '', clockOf(at(a.at))), undo: !INFO_RULES.has(a.rule) && (fixedStartPair(state, a)?.alive ?? true) && (deskChainPair(state, a)?.alive ?? true) && awayStartUndoable(state, a) && regenPlanUndoable(state, a) && awayEndUndo(i.ctx, state, i.activity, a, (idx) => chainOn(i.ctx, state, idx)) != null })
-  const asPlanned = (a: (typeof state.facts.autos)[number]) => (a.rule === 'fixedStart' && a.k !== 'block.pause') || a.rule === 'plan'
+  // D701: the flexible block a fixed start sent behind has a row of its own with „Cofnij” (as its pause had, D350).
+  const asPlanned = (a: (typeof state.facts.autos)[number]) => (a.rule === 'fixedStart' && a.k !== 'block.pause' && a.k !== 'block.fg') || a.rule === 'plan'
   const planned = state.facts.autos.filter(asPlanned)
   const groups = planned.length ? [{ id: 'plan', text: `bloki stałe według planu: ${planned.length}`, items: planned.map(autoItem).reverse() }] : []
   const items = state.facts.autos

@@ -153,7 +153,7 @@ test('Sprawy: Ctrl+N dodaje zadanie do Skrzynki, lista „Dziś” z sumą; prze
   }
 })
 
-test('Sprawy: „Zaplanuj…” – oś dnia pod polami (D658): klik w lukę wpisuje godzinę, cień sprawy i rozsunięte bloki; „Postaw na osi” zapisuje to, co oś pokazała', async () => {
+test('Sprawy: „Zaplanuj…” – mini-„Dziś” pod polami (D658, D694): klik w lukę wpisuje godzinę, cień sprawy i rozsunięte bloki; „Postaw na osi” zapisuje to, co oś pokazała', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-cases-axis-'))
   const { today } = seedAwake(dataDir, [])
   const tomorrow = addDays(today, 1)
@@ -179,10 +179,10 @@ test('Sprawy: „Zaplanuj…” – oś dnia pod polami (D658): klik w lukę wpi
       await row.getByTestId('case-plan-date').press('Enter')
       const axis = row.getByTestId('plan-axis')
       await expect(axis).toHaveAttribute('data-date', tomorrow, { timeout: 15_000 })
-      // A click at the gap's left edge: its start goes into the field, the shadow stands there, nothing is pushed.
+      // A click at the gap's top edge: its start goes into the field, the shadow stands there, nothing is pushed.
       const gap = row.locator('[data-testid="plan-axis-gap"][data-start="540"]')
       await expect(gap).toHaveAttribute('data-end', '570')
-      await gap.click({ position: { x: 1, y: 6 } })
+      await gap.click({ position: { x: 20, y: 1 } })
       await expect(row.getByTestId('case-plan-start')).toHaveValue('09:00')
       await expect(row.getByTestId('plan-axis-shadow')).toHaveAttribute('data-start', '540')
       await expect(row.getByTestId('plan-axis-text')).toHaveText('Stanie 09:00–09:30')
@@ -204,6 +204,73 @@ test('Sprawy: „Zaplanuj…” – oś dnia pod polami (D658): klik w lukę wpi
         ['t1', 555],
         ['y', 585],
         ['z', 645]
+      ])
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('Sprawy: „Zaplanuj…” – mini-„Dziś” (D694): klik w blok → „Równolegle z „…”” → „Postaw na osi” zapisuje sprawę w grupie bloku (`alongside`), blok zostaje, nic obok nie przesunięte', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-cases-beside-'))
+  const { today } = seedAwake(dataDir, [])
+  const tomorrow = addDays(today, 1)
+  const own = (id: string, startMin: number, durationMin: number) => ({ id, categoryId: 'inne', startMin, durationMin, fixed: false, origin: 'user' })
+  // Tomorrow from 6:00: x to 9:00, a gap 9:00–9:30, y 9:30–10:30 and z 10:30–11:30.
+  writeFileSync(
+    join(dataDir, paths.day(tomorrow)),
+    JSON.stringify({ schema: 1, date: tomorrow, dayType: 'zwykly', wakeMin: 6 * 60, sessions: Object.fromEntries(DEFAULT_SESSIONS.map((s) => [s.id, 'no'])), blocks: [own('x', 360, 180), own('y', 570, 60), own('z', 630, 60)] })
+  )
+  putRecord(dataDir, newTask('t1', Date.now(), today, { title: 'Raport', list: 'today', estimateMin: 30 })!)
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await page.setViewportSize({ width: 1400, height: 900 }).catch(() => undefined)
+      await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
+      await page.getByTestId('nav-requests').click()
+      const row = page.getByTestId('cases-today-list').getByTestId('case-row')
+      await expect(row).toHaveCount(1)
+      await row.getByTestId('case-plan-open').click()
+      await row.getByTestId('case-plan-date').fill(plDate(tomorrow))
+      await row.getByTestId('case-plan-date').press('Enter')
+      await expect(row.getByTestId('plan-axis')).toHaveAttribute('data-date', tomorrow, { timeout: 15_000 })
+      // A click on a block: its menu with the two choices.
+      const y = row.locator('[data-testid="plan-axis-block"][data-id="y"]')
+      const menu = page.getByTestId('plan-axis-menu')
+      await y.scrollIntoViewIfNeeded()
+      // A scroll of the page that the click itself caused may reach the menu after it opened (it closes on any scroll) – the whole choice is tried again.
+      await expect(async () => {
+        await y.click()
+        await expect(menu).toBeVisible({ timeout: 1000 })
+        await expect(page.getByTestId('plan-axis-menu-here')).toHaveText('Godzina tutaj', { timeout: 1000 })
+        await expect(page.getByTestId('plan-axis-menu-beside')).toContainText('Równolegle z „', { timeout: 1000 })
+        // „Równolegle z „…””: the shadow stands in a lane beside the block at its start, the field shows it, nothing is written yet.
+        await page.getByTestId('plan-axis-menu-beside').click({ timeout: 1000 })
+        await expect(menu).toHaveCount(0, { timeout: 1000 })
+      }).toPass({ timeout: 20_000 })
+      const shadow = row.getByTestId('plan-axis-shadow')
+      await expect(shadow).toHaveAttribute('data-beside', 'true')
+      await expect(shadow).toHaveAttribute('data-start', '570')
+      await expect(shadow).toHaveAttribute('data-end', '600')
+      await expect(row.getByTestId('case-plan-start')).toHaveValue('09:30')
+      await expect(row.getByTestId('plan-axis-text')).toContainText('Równolegle z ')
+      expect(blocksOf(dataDir, tomorrow).map((b) => b.id)).toEqual(['x', 'y', 'z'])
+      // „Postaw na osi”: the sprawa is in the group of y (`alongside`), y stays, z is not pushed.
+      await row.getByTestId('case-plan-save').click()
+      // D698: one toast with „Cofnij” – where it stands.
+      const toast = page.getByRole('status').filter({ hasText: 'Zaplanowano „Raport” równolegle z „' })
+      await expect(toast).toHaveCount(1)
+      await expect(toast.getByTestId('toast-action')).toHaveText('Cofnij')
+      const saved = () =>
+        blocksOf(dataDir, tomorrow)
+          .map((b) => [b.task ?? b.id, b.startMin, b.durationMin, b.alongside ?? null])
+          .sort((a, b) => Number(a[1]) - Number(b[1]) || String(a[0]).localeCompare(String(b[0])))
+      await expect.poll(saved, { timeout: 15_000 }).toEqual([
+        ['x', 360, 180, null],
+        ['t1', 570, 30, 'y'],
+        ['y', 570, 60, null],
+        ['z', 630, 60, null]
       ])
     })
     expect(errors).toEqual([])

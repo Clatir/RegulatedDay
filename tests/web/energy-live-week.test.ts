@@ -141,8 +141,11 @@ const said = async () => {
 }
 
 describe('N19 – podpis pod pasmem bloku trzymanego nad kolumną', () => {
-  // Monday: an hour of „Analiza” at 12:00 and another at 18:00; Tuesday: nothing or a long block. A cost a hour takes the pool down while it runs.
-  const mon = [flex('x', '12:00', 60), flex('y', '18:00', 60)]
+  // Monday (the assumed check-in – 100): an hour of „Analiza” at 12:00 (30 of the head for the whole block), a regeneration at 13:00 giving them
+  // back and another „Analiza” at 18:00; Tuesday: nothing or a long block. D695: the order changes the lowest only through the bounds – x moved to
+  // 17:00 leaves the regeneration at the top (100, nothing to give back): the lowest 70 → 40.
+  const HEAD = (head: number) => ({ costs: { head, emotions: 0, senses: 0, body: 0 } })
+  const mon = [flex('x', '12:00', 60, HEAD(30)), flex('r', '13:00', 60, { categoryId: 'regeneracja', ...HEAD(-30) }), flex('y', '18:00', 60, HEAD(30))]
   const grab = { id: 'x', startMin: 720 }
 
   it('w obrębie dnia: podpis pod pasmem miejsca, przed puszczeniem; Esc go zdejmuje, nic nie zapisane', async () => {
@@ -222,8 +225,8 @@ describe('N19 – podpis pod pasmem bloku trzymanego nad kolumną', () => {
     // (The day's own sessions stand in its plan too – the three blocks of the test are compared.)
     const mine = (plan: ReadonlyArray<{ id: string; startMin: number | null; anchor: string | null }>) => plan.filter((b) => ['t', 'x', 'y'].includes(b.id))
     const shapeOf = (plan: ReadonlyArray<{ id: string; startMin: number | null; anchor: string | null }>) => mine(plan).map((b) => ({ id: b.id, startMin: b.startMin, anchor: b.anchor })).sort((a, b) => a.id.localeCompare(b.id))
-    // The block and the one anchored to it both stand on Tuesday; the third is pushed after them.
-    expect(mine(trial.plan!).map((b) => b.id).sort()).toEqual(['t', 'x', 'y'])
+    // D708: the block alone on Tuesday (the one anchored to it, not selected, stays on Monday with its hour); the third stays where it is.
+    expect(mine(trial.plan!).map((b) => b.id).sort()).toEqual(['t', 'x'])
     const written = await moveWeekBlock({ blockId: 'x', name: 'x', from: MON, to: TUE, startMin: drop.startMin })
     expect(written.status).toBe('saved')
     const after = await readDay(TUE)

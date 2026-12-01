@@ -17,6 +17,8 @@ import { PLAN_MAX, PLAN_MIN, type DayFile, type PlanBlock } from '../model/plan'
 import { logicalMinuteOf } from '../time/day'
 import { dayWakeMin, firstFixedStart, morningBound, wakeShiftedStart } from './createDay'
 import { isBoundaryWork } from './blocks'
+import { restMovable } from './pushApart'
+import { overlapAfter } from './rigid'
 import { awayStartOf, awayStartUndoable } from './timer'
 import { computeDay, worseProposalAt, type DayContext, type DayState } from './day'
 import { atOf } from './grid'
@@ -65,9 +67,10 @@ export interface LateWake {
   waitUntilMin: number | null
   /**
    * The blocks it moves; `undo` – a block the app began by itself (D475) while you slept: „Tak” takes that start back
-   * (with its automatic end, „Cofnij”) before moving it (D490, T1150).
+   * (with its automatic end, „Cofnij”) before moving it (D490, T1150). `fixedAt` – the start of a fixed block it lies on at its new hour (D708,
+   * D701: nothing is cut for it – it stays beside it, said in the proposal: „nakłada się na stały (HH:MM)”).
    */
-  shifts: Array<{ block: PlanBlock; toStartMin: number; undo?: string }>
+  shifts: Array<{ block: PlanBlock; toStartMin: number; undo?: string; fixedAt?: number }>
   shortens: Array<{ block: PlanBlock; toMin: number }>
   parks: PlanBlock[]
   /** Fixed blocks that passed before the first block's new hour: to be confirmed (E4a's „do potwierdzenia”). */
@@ -130,6 +133,9 @@ export function detectLateWake(ctx: DayContext, state: DayState, dayFile: DayFil
   // The rest of the morning before the first fixed block moves by the delay from its planned hour (one the push of the
   // move took further keeps its place), in their order (D488): routines, care and meals not begun, and every block the app
   // began by itself while you slept – a commute and a regeneration too (D490, T1150): its start is taken back.
+  // D708: the work of that morning too (a flexible block of its own hour the rest of the day would move – `restMovable`): nothing moves it by itself
+  // any more, so „Tak” moves it rigidly by the delay, as „Przesuń resztę dnia o…” – then shortened to the boundary when it no longer fits.
+  const info = new Map(state.blocks.map((x) => [x.id, x]))
   const shifts: LateWake['shifts'] = []
   for (const b of [...ctx.plan].sort((x, y) => (x.startMin ?? 0) - (y.startMin ?? 0))) {
     const rules = state.settings.categories[b.categoryId]
@@ -142,9 +148,10 @@ export function detectLateWake(ctx: DayContext, state: DayState, dayFile: DayFil
       const a = awayStartOf(state, b.id)
       if (!a || !awayStartUndoable(state, a)) continue
       undo = a.id
-    } else if (rules.cls !== 'life') continue
+    } else if (rules.cls !== 'life' && !(info.get(b.id) && restMovable(info.get(b.id)!, state.facts))) continue
     const to = Math.min(PLAN_MAX - b.durationMin, from + delayMin)
-    if (to > b.startMin || undo) shifts.push({ block: b, toStartMin: Math.max(to, b.startMin), ...(undo ? { undo } : {}) })
+    if (!(to > b.startMin || undo)) continue
+    shifts.push({ block: b, toStartMin: Math.max(to, b.startMin), ...(undo ? { undo } : {}) })
   }
   const passed = ctx.plan.filter((b) => b.fixed && b.startMin != null && b.startMin + b.durationMin <= movedMin && state.facts.blocks.get(b.id)?.startedAt == null)
 
@@ -156,18 +163,18 @@ export function detectLateWake(ctx: DayContext, state: DayState, dayFile: DayFil
   const boundary = state.boundary.approved ?? worseProposalAt(ctx, computeDay({ ...ctx, worseDays: undefined, now: g.start }).boundary.proposal, state.now)
   const shortens: LateWake['shortens'] = []
   const parks: PlanBlock[] = []
+  const moved = new Map(shifts.map((s) => [s.block.id, { ...s.block, startMin: s.toStartMin }]))
+  let plan = ctx.plan.map((b) => moved.get(b.id) ?? b)
+  // Counted without the starts „Tak” takes back (and their automatic ends): those blocks are to come at their new hour.
+  const dropped = new Set<string>()
+  for (const s of shifts) {
+    if (!s.undo) continue
+    dropped.add(s.undo)
+    const end = state.facts.blocks.get(s.block.id)?.endId
+    if (end && state.facts.autos.some((a) => a.id === end)) dropped.add(end)
+  }
+  const events = dropped.size ? ctx.events.filter((e) => !dropped.has(e.id)) : ctx.events
   if (boundary != null) {
-    const moved = new Map(shifts.map((s) => [s.block.id, { ...s.block, startMin: s.toStartMin }]))
-    let plan = ctx.plan.map((b) => moved.get(b.id) ?? b)
-    // Counted without the starts „Tak” takes back (and their automatic ends): those blocks are to come at their new hour.
-    const dropped = new Set<string>()
-    for (const s of shifts) {
-      if (!s.undo) continue
-      dropped.add(s.undo)
-      const end = state.facts.blocks.get(s.block.id)?.endId
-      if (end && state.facts.autos.some((a) => a.id === end)) dropped.add(end)
-    }
-    const events = dropped.size ? ctx.events.filter((e) => !dropped.has(e.id)) : ctx.events
     const fcEnd = (p: readonly PlanBlock[]) => computeDay({ ...ctx, events, plan: p }).forecastWorkEnd
     let over = (fcEnd(plan) ?? 0) - boundary
     const flexible = state.forecast
@@ -186,6 +193,18 @@ export function detectLateWake(ctx: DayContext, state: DayState, dayFile: DayFil
         plan = plan.filter((x) => x.id !== b.id)
       }
       over = (fcEnd(plan) ?? 0) - boundary
+    }
+  }
+  // D701, D708: a block moved onto a fixed one stays beside it – said („nakłada się na stały (HH:MM)”), nothing cut for it; by the rule of a move
+  // (`overlapAfter` on the plan „Tak” leaves – shortened, without the parked ones, the taken-back starts to come): also a fixed one running now.
+  const left = new Set(plan.map((b) => b.id))
+  const kept = shifts.filter((s) => left.has(s.block.id))
+  if (kept.length) {
+    const after = { ...ctx, events, plan }
+    const afterState = computeDay(after)
+    for (const s of kept) {
+      const at = overlapAfter(after, afterState, plan, new Set([s.block.id]), 'forecast').fixedAt
+      if (at != null) s.fixedAt = at
     }
   }
   return { first, plannedMin, movedMin, wakeMin: ctx.wakeMin, delayMin, waitUntilMin, shifts, shortens, parks, passed }

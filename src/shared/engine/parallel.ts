@@ -153,11 +153,102 @@ export function groupEndMin(plan: readonly Linked[], root: string, endOf: (id: s
   return Math.max(...groupOf(plan, root).map((x) => endOf(x) ?? Number.NEGATIVE_INFINITY))
 }
 
+/**
+ * What a planning of a new block beside block `target` (D694: „Równolegle z „…”” of „Zaplanuj…” of a sprawa) knows of the day – each as the
+ * window's axis has the day the planning counts on: the preview counts with it and gives the write the same one (oś = zapis).
+ */
+export interface BesideSpec {
+  /** The block chosen. */
+  target: string
+  /** „Najwięcej bloków naraz” (`general.parallelMax`, D476): a group that holds as many already is full. */
+  max: number
+  /** Where the axis shows each block's end (logical minutes; null – not on it): the end of a full group (`groupEndMin`). */
+  endOf: (id: string) => number | null
+  /** The block has begun (by the day's log). */
+  begun: (id: string) => boolean
+  /** The block is past (ended, parked or cancelled before it began, its time gone by not begun; on a day gone by – every one): nothing beside it. */
+  past: (id: string) => boolean
+}
+
+/** Where a new block planned beside a block stands (D694): its start, and the first block of the group it joins (`alongside` null – after a full group). */
+export interface BesidePlace {
+  kind: 'join' | 'full'
+  /** The first block of the target's group. */
+  root: string
+  startMin: number
+  alongside: string | null
+}
+
+/**
+ * Whether a planning beside `target` changes nothing (D694 – `same` of `parallelDrop`): a block it takes out of the day (`taken` – the
+ * sprawa's own block of before, T764) is `target` or stands in its group in `plan` (the day before the planning) – they are together already.
+ */
+export function besideSame(plan: readonly Linked[], target: string, taken: ReadonlySet<string>): boolean {
+  return taken.size > 0 && groupOf(plan, target).some((id) => taken.has(id))
+}
+
+/**
+ * Whether anything may stand beside `s.target` of `plan` (D694): it is in the plan, not a buffer of decompression (T2482) and not past – asked
+ * before any planning beside it (`besidePlace`, and the sprawa beside it already: `besideSame` / `besideLength`), else nothing is planned.
+ */
+export function besideOpen(plan: readonly Pick<PlanBlock, 'id' | 'origin'>[], s: Pick<BesideSpec, 'target' | 'past'>): boolean {
+  const target = plan.find((b) => b.id === s.target)
+  return target != null && target.origin !== 'decompress' && !s.past(s.target)
+}
+
+/**
+ * A sprawa beside the target already (`besideSame`) planned with another length (D694, the user's answer 30.11): it stays in the group – its
+ * block `old` gets `durationMin` (the length typed, else the sprawa's estimate); the same length – nothing changes (null: `same`).
+ */
+export const besideLength = (old: PlanBlock, durationMin: number): PlanBlock | null => (old.durationMin === durationMin ? null : { ...old, durationMin })
+
+/**
+ * Where a new block planned beside block `s.target` of `plan` stands (D694) – the rule of a block dropped onto another one (D492,
+ * `parallelDrop`): while the target's group has fewer than `max` blocks, it joins it (`alongside` its first block) at the group's start with
+ * its own length – a group begun (any block of it, `begun`) from `nowMin`: it stands beside it from now and waits for its
+ * „Zacznij” (nothing starts, D72); a full group – a block of its own right after it (`endOf`), after the blocks this same planning stood
+ * there before (one after another). `plan` – the day as the planning leaves it so far (without the sprawa's block of before, with the new
+ * blocks of `made`); `made` – the blocks the same planning put into `plan` before this one (a group of sprawy, in order – new ones, and a
+ * sprawa's own block of the group given its new length, `besideLength`): one in the group counts in it and ends where it stands in `plan` now
+ * (`endOf` knows it as it was, or not at all). Null – no place beside it: the target is not in the plan, is a buffer of decompression (T2482)
+ * or past, or the group's start or end is not known.
+ */
+export function besidePlace(plan: readonly PlanBlock[], s: BesideSpec, nowMin: number, made: readonly string[] = []): BesidePlace | null {
+  const target = plan.find((b) => b.id === s.target)
+  if (!target || !besideOpen(plan, s)) return null
+  // The new block for the rule of the drop only (never written): a block of no group, after nothing, nothing after it.
+  const probe: PlanBlock = { ...target, id: `${s.target}\u0000beside`, origin: 'user', anchor: null, alongside: null, startMin: 0 }
+  const mine = new Set(made)
+  const byId = new Map(plan.map((b) => [b.id, b]))
+  /** Where a block beside the group of `root` starts: a group begun (any block of it, the target too) – now; else its first block's planned start. */
+  const groupStart = (root: string): number | null => (s.begun(s.target) || groupOf(plan, root).some((id) => s.begun(id)) ? nowMin : plannedStart(byId.get(root)!, byId))
+  /** The end of a block: one this planning put – in the group from the group's start, after it where it stands; another – where the axis has it. */
+  const endIn = (root: string) => (id: string): number | null => {
+    const b = mine.has(id) ? byId.get(id) : undefined
+    if (!b) return s.endOf(id)
+    const start = groupRootOf(byId, id) === root ? groupStart(root) : b.startMin
+    return start != null ? start + b.durationMin : s.endOf(id)
+  }
+  const drop = parallelDrop([...plan, probe], probe.id, s.target, s.max, (root) => groupEndMin(plan, root, endIn(root)))
+  if (!drop || drop.kind === 'same') return null
+  if (drop.kind === 'full') {
+    // Right after the group – and after the blocks this planning stood there already (of no group), one after another.
+    const group = new Set(groupOf(plan, drop.root))
+    const after = made.filter((id) => !group.has(id)).map((id) => endIn(drop.root)(id) ?? Number.NEGATIVE_INFINITY)
+    const start = Math.max(drop.patch.startMin ?? Number.NEGATIVE_INFINITY, ...after)
+    return Number.isFinite(start) ? { kind: 'full', root: drop.root, startMin: start, alongside: null } : null
+  }
+  return { kind: 'join', root: drop.root, startMin: groupStart(drop.root) ?? drop.patch.startMin!, alongside: drop.root }
+}
+
 /** What a drop onto a block of its own group says (it changes nothing). */
 export const PARALLEL_SAME_TEXT = 'Już razem – bez zmian'
 
 /** What a drop beside a group says (D492): „Równolegle z <the name of its first block>”. */
 export const parallelJoinText = (name: string): string => `Równolegle z ${name}`
 
+/** „Najwyżej 3 bloki naraz” – the limit alone (D698: the toast after planning a sprawa after a full group). */
+export const parallelMostText = (max: number): string => `Najwyżej ${max} ${max === 1 ? 'blok' : max >= 2 && max <= 4 ? 'bloki' : 'bloków'} naraz`
+
 /** The note of a full group (D492): „Najwyżej 3 bloki naraz – zmienisz w Ustawieniach”. */
-export const parallelFullText = (max: number): string => `Najwyżej ${max} ${max === 1 ? 'blok' : max >= 2 && max <= 4 ? 'bloki' : 'bloków'} naraz – zmienisz w Ustawieniach`
+export const parallelFullText = (max: number): string => `${parallelMostText(max)} – zmienisz w Ustawieniach`

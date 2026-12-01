@@ -128,12 +128,12 @@ describe('zapis kopii nie czeka na kopie plików (przegląd 5)', () => {
 })
 
 describe('„Dziś” liczy dzień kopii w turze zapisu (przegląd 6)', () => {
-  it('dwie szybkie kopie na to samo miejsce: druga liczy pierwszą i ją rozsuwa – nie nakładają się', async () => {
+  it('dwie szybkie kopie na to samo miejsce: druga liczy pierwszą (dwie kopie w pliku) – stoją na swoich godzinach, jak wklejanie (D708, D707)', async () => {
     const s = stub({ [D1]: fileOf(D1, [flex('a', '12:00', 30)]) })
     await Promise.all([copyDay(mv('a', D1, D1, '18:00')), copyDay(mv('a', D1, D1, '18:00'))])
     const copies = blocksOf(s.files[D1], D1).filter((b) => b.id !== 'a').map((b) => b.startMin).sort()
-    expect(copies).toHaveLength(2)
-    expect(copies[1]! - copies[0]!).toBeGreaterThanOrEqual(30)
+    // Before 1.42 the second pushed the first apart; both stand at 18:00 now (the overlap said in its toast).
+    expect(copies).toEqual([lm('18:00'), lm('18:00')])
   })
 
   it('oś „Dziś” kopiuje tą samą drogą co „Tydzień” (`copyDayBlock`), nie z dnia z renderu', () => {

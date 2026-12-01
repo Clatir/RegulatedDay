@@ -46,8 +46,8 @@ describe('koszt na kafelku osi (D501)', () => {
 
   it('koszt kategorii, własny koszt bloku wygrywa, regeneracja ma wartości ujemne (wariant przed kategorią)', () => {
     const m = axis(new Scenario({ date: DATE, plan }), null)
-    expect(m.get('a')!.cost).toEqual({ costs: { head: 3, emotions: 1, senses: 1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: false, edit: true, noEnergy: false })
-    expect(m.get('own')!.cost).toEqual({ costs: { head: 5, emotions: 0, senses: -1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: true, edit: true, noEnergy: false })
+    expect(m.get('a')!.cost).toEqual({ costs: { head: 9, emotions: 3, senses: 3, body: 0 }, base: { head: 9, emotions: 3, senses: 3, body: 0 }, own: false, edit: true, noEnergy: false })
+    expect(m.get('own')!.cost).toEqual({ costs: { head: 5, emotions: 0, senses: -1, body: 0 }, base: { head: 9, emotions: 3, senses: 3, body: 0 }, own: true, edit: true, noEnergy: false })
     expect(m.get('reg')!.cost!.costs).toEqual({ head: -1, emotions: -2, senses: -3, body: -1 })
     expect(m.get('sleep')!.cost!.costs).toEqual({ head: -3, emotions: -1, senses: -2, body: -3 })
   })
@@ -67,8 +67,8 @@ describe('koszt na kafelku osi (D501)', () => {
     const m = axis(new Scenario({ date: DATE, plan }), null, null)
     expect(m.get('a')!.cost).toBeUndefined()
     const t = axis(new Scenario({ date: DATE, plan }), null, null, true)
-    expect(t.get('a')!.cost).toEqual({ costs: { head: 3, emotions: 1, senses: 1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: false, edit: true })
-    expect(t.get('own')!.cost).toEqual({ costs: { head: 5, emotions: 0, senses: -1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: true, edit: true })
+    expect(t.get('a')!.cost).toEqual({ costs: { head: 9, emotions: 3, senses: 3, body: 0 }, base: { head: 9, emotions: 3, senses: 3, body: 0 }, own: false, edit: true })
+    expect(t.get('own')!.cost).toEqual({ costs: { head: 5, emotions: 0, senses: -1, body: 0 }, base: { head: 9, emotions: 3, senses: 3, body: 0 }, own: true, edit: true })
     // A fixed block of the template whose hour the sample day would have passed: the template is no day – still changed.
     expect(t.get('early')!.cost!.edit).toBe(true)
   })
@@ -86,7 +86,7 @@ describe('koszt na kafelku osi (D501)', () => {
     const s = new Scenario({ date: DATE, plan }).start('a', '08:00').start('loose', '09:00', { cat: 'analiza' })
     const today = axis(s, '09:30')
     expect(today.get('a')!.cost!.edit).toBe(true)
-    expect(today.get('loose')!.cost).toMatchObject({ edit: true, costs: { head: 3, emotions: 1, senses: 1, body: 0 } })
+    expect(today.get('loose')!.cost).toMatchObject({ edit: true, costs: { head: 9, emotions: 3, senses: 3, body: 0 } })
     expect(today.get('own')!.cost!.edit).toBe(true)
     s.end('a', '09:40').end('loose', '09:45')
     const after = axis(s, '10:00')
@@ -105,7 +105,7 @@ describe('koszt na kafelku osi (D501)', () => {
     expect(axis(s, '10:10').get('own')!.cost).toMatchObject({ costs: { head: 5, emotions: 0, senses: -1, body: 0 }, own: true, edit: true })
     const t = s.at('10:20')
     s.write([{ k: 'block.cost', block: 'own', at: t, costs: null }], t)
-    expect(axis(s, '10:20').get('own')!.cost).toMatchObject({ costs: { head: 3, emotions: 1, senses: 1, body: 0 }, own: false, edit: true })
+    expect(axis(s, '10:20').get('own')!.cost).toMatchObject({ costs: { head: 9, emotions: 3, senses: 3, body: 0 }, own: false, edit: true })
   })
 })
 

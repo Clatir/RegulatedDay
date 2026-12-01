@@ -49,14 +49,17 @@ const lastChange = () => (read(paths.settings).settings as Array<{ from: string;
 const tplBlock = () => (read(paths.record('template', 't1')).versions as Record<string, { blocks: Array<{ costs: Costs; costsFrom?: unknown }> }>)[first]!.blocks[0]!
 const nowCosts = () => settingsOn(rdFrom(read(paths.settings)).settings, today, Date.now()).categories
 
-/** The selected blocks of „Dziś”: a template's, a routine's, a variant's, a subcategory's with a cost of their own, and one at its subcategory's cost. */
+/**
+ * The selected blocks of „Dziś”: a template's, a routine's, a variant's, a subcategory's with a cost of their own, and one at its subcategory's cost
+ * (the starting costs of the whole block, D697 p. 3: „Analiza” 9 · 3 · 3 · 0, „Inne” 3 · 3 · 3 · 3).
+ */
 const picks = (): Pick[] => [
   // The template's block as the day got it (its snapshot – the template's 1·1·0·0), changed in the day to 5·1·0·0.
-  { key: 'a', date: today, block: { id: templateBlockId(today, 't1', 'tb'), origin: 'template', sourceId: 'tb', categoryId: 'inne', variantId: null, routine: null, made: { costs: c(1, 1, 0, 0), durationMin: 30 } }, cost: { costs: c(5, 1, 0, 0), base: c(1, 1, 1, 1), own: true, edit: true }, state: 'open' },
+  { key: 'a', date: today, block: { id: templateBlockId(today, 't1', 'tb'), origin: 'template', sourceId: 'tb', categoryId: 'inne', variantId: null, routine: null, made: { costs: c(1, 1, 0, 0), durationMin: 30 } }, cost: { costs: c(5, 1, 0, 0), base: c(3, 3, 3, 3), own: true, edit: true }, state: 'open' },
   { key: 'r', date: today, block: { id: 'r', origin: 'user', sourceId: null, categoryId: 'rutyny', variantId: null, routine: 'r1' }, cost: { costs: c(6, 0, 0, 0), base: c(2, 1, 0, 0), own: true, edit: true }, state: 'open' },
   { key: 'v', date: today, block: { id: 'v', origin: 'user', sourceId: null, categoryId: 'regeneracja', variantId: variant.id, routine: null }, cost: { costs: c(-7, 1, 1, 0), base: c(-1, -2, -3, -1), own: true, edit: true }, state: 'open' },
-  { key: 'k', date: today, block: { id: 'k', origin: 'user', sourceId: null, categoryId: 'analiza', variantId: null, routine: null }, cost: { costs: c(8, 1, 1, 0), base: c(3, 1, 1, 0), own: true, edit: true }, state: 'open' },
-  { key: 's', date: today, block: { id: 's', origin: 'user', sourceId: null, categoryId: 'analiza', variantId: null, routine: null }, cost: { costs: c(3, 1, 1, 0), base: c(3, 1, 1, 0), own: true, edit: true }, state: 'open' }
+  { key: 'k', date: today, block: { id: 'k', origin: 'user', sourceId: null, categoryId: 'analiza', variantId: null, routine: null }, cost: { costs: c(8, 1, 1, 0), base: c(9, 3, 3, 0), own: true, edit: true }, state: 'open' },
+  { key: 's', date: today, block: { id: 's', origin: 'user', sourceId: null, categoryId: 'analiza', variantId: null, routine: null }, cost: { costs: c(9, 3, 3, 0), base: c(9, 3, 3, 0), own: true, edit: true }, state: 'open' }
 ]
 
 beforeEach(async () => {
@@ -113,7 +116,7 @@ describe('„Zapisz koszty na stałe w źródłach” na folderze danych (D657)'
     const back = lastChange()
     expect(back.from).toBe(today)
     expect(back.at).toBeGreaterThanOrEqual(ch.at!)
-    expect(nowCosts().analiza!.costs).toEqual(c(3, 1, 1, 0))
+    expect(nowCosts().analiza!.costs).toEqual(c(9, 3, 3, 0))
     expect(nowCosts().regeneracja!.variants.find((v) => v.id === variant.id)?.costs ?? null).toEqual(variant.costs ?? null)
     expect(read(paths.record('routine', 'r1'))).toMatchObject({ costs: c(2, 1, 0, 0), extra: 'zostaje' })
     expect(tplBlock().costs).toEqual(c(1, 1, 0, 0))
@@ -125,20 +128,20 @@ describe('„Zapisz koszty na stałe w źródłach” na folderze danych (D657)'
     await updateRecord(paths.record('routine', 'r1'), (raw) => ({ ...raw, costs: c(-1, 0, 0, 0) }))
     await undoGroupLine('today')
     expect(read(paths.record('routine', 'r1')).costs).toEqual(c(-1, 0, 0, 0))
-    expect(nowCosts().analiza!.costs).toEqual(c(3, 1, 1, 0))
+    expect(nowCosts().analiza!.costs).toEqual(c(9, 3, 3, 0))
     expect(useUi.getState().toasts.some((t) => t.text.includes('1 koszt zmieniony w międzyczasie – został'))).toBe(true)
   })
 
-  it('przegląd 2, uwaga 3: drugi przebieg z tym samym widokiem po pierwszym zapisie – nic nie pisze („Bez zmian”), pierwsze „Cofnij” dalej przywraca 1·1·1·1', async () => {
-    const inne: Pick = { key: 'i', date: today, block: { id: 'i', origin: 'user', sourceId: null, categoryId: 'inne', variantId: null, routine: null }, cost: { costs: c(5, 1, 1, 1), base: c(1, 1, 1, 1), own: true, edit: true }, state: 'open' }
+  it('przegląd 2, uwaga 3: drugi przebieg z tym samym widokiem po pierwszym zapisie – nic nie pisze („Bez zmian”), pierwsze „Cofnij” dalej przywraca 3·3·3·3', async () => {
+    const inne: Pick = { key: 'i', date: today, block: { id: 'i', origin: 'user', sourceId: null, categoryId: 'inne', variantId: null, routine: null }, cost: { costs: c(5, 1, 1, 1), base: c(3, 3, 3, 3), own: true, edit: true }, state: 'open' }
     expect(await saveGroupSources('today', [inne])).toEqual({ saved: 1 })
     expect(nowCosts().inne!.costs).toEqual(c(5, 1, 1, 1))
-    // The menu judged with the view of before (its base 1·1·1·1): the turn reads the subcategory as it is now.
+    // The menu judged with the view of before (its base 3·3·3·3): the turn reads the subcategory as it is now.
     expect(await saveGroupSources('today', [inne])).toEqual({ saved: 0 })
     expect(edits).toHaveLength(1)
     expect(useUi.getState().toasts.at(-1)?.text).toBe('Bez zmian · pominięto 1: bez zmiany')
     await undoGroupLine('today')
-    expect(nowCosts().inne!.costs).toEqual(c(1, 1, 1, 1))
+    expect(nowCosts().inne!.costs).toEqual(c(3, 3, 3, 3))
   })
 
   it('dwa bloki jednego źródła z różnymi kosztami – nic nie zapisane, dymek z powodem', async () => {

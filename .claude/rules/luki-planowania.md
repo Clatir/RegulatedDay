@@ -7,6 +7,9 @@ paths:
   - "src/renderer/features/cases/GapSlotButtons.tsx"
   - "src/renderer/features/cases/planPreview.ts"
   - "src/renderer/features/cases/PlanAxis.tsx"
+  - "src/renderer/features/cases/usePlanAxis.ts"
+  - "src/renderer/features/cases/planBeside.ts"
+  - "src/renderer/features/cases/besideText.ts"
   - "src/renderer/features/cases/gapFill.ts"
   - "src/renderer/features/cases/PlanGroupDialog.tsx"
   - "src/renderer/features/cases/CasesPage.tsx"
@@ -23,7 +26,8 @@ paths:
 ## Pliki
 - `shared/engine/gapFill.ts` (D624) – jedna definicja luki: `gapBounds` (od `ceil5(max(teraz, pobudka))` do `min(maksimum, pora snu,
   koniec doby)`), `dayGaps` (pierwszy plan prognozy, tło nie zajmuje), `fillGaps` (first-fit z `GapTry`), `fillDayGaps` (próba = prognoza:
-  start się zgadza, nic innego się nie rusza, remis id pomijany – T2900; bufory dekompresji – `laying`, `planWithPut`). `freeGaps` – luki
+  start się zgadza, nic innego się nie rusza, remis id pomijany – T2900; bufory dekompresji – `laying`, `planWithPut`). Prognoza – sztywna oś
+  (D708, `shownWholeForecaster` bez `chain`): blok leżący na stałym stoi obok niego i zajmuje swoje miejsce, bufor przejścia nie odsuwa sprawy. `freeGaps` – luki
   dnia, jak je widzi `fillDayGaps`; `within` – szukanie tylko w jednej luce (D659).
 - `shared/engine/gapSlots.ts` (D659, czyste) – `dayPlaces` (generator: każda luka `freeGaps` → `fillDayGaps(…, within: luka)`; miejsce
   tylko, gdy mieszczą się wszystkie sprawy grupy, start – pierwszej, koniec – ostatniej), `placeSlot` (`trialLowest` N19 – przed i po;
@@ -45,8 +49,13 @@ paths:
 - Oś pod polami (D658): `features/cases/planPreview.ts` (bez DOM) – `plannedOf` = `planningOf` / `planningOfGroup` (te same co zapis;
   zwracają `after` – plan dnia po zmianie), `axisPreview` (`dayAxis` + `drawnAfter` z `dayPush.ts` – to samo porównanie co podgląd
   przeciągania; `was` – przesunięty, `gone` – schodzi z osi, cień z `clash`), `axisGaps` (`freeGaps` na `slotDayOf` – dzień wyszukiwania
-  D659), `gapStartAt` (klik → start), `previewText`. `PlanAxis.tsx` – pasek `plan-axis` (`plan-axis-block[data-id][data-start][data-was-start]
-  [data-gone]`, `plan-axis-was`, `plan-axis-gap`, `plan-axis-slot`, `plan-axis-shadow[data-clash]`, `plan-axis-text`, `plan-axis-note`).
+  D659), `gapStartAt` (klik → start), `previewText`. `PlanAxis.tsx` – mini-„Dziś” (D694: pionowa, `PPM` z `Timeline`, okno 3 h = `WINDOW_MIN`, przewijane, pasy `tileLanes`) `plan-axis`
+  (`plan-axis-scroll`, `plan-axis-block[data-id][data-start][data-was-start][data-gone][data-lane][data-beside-target]` – przycisk, `plan-axis-was`, `plan-axis-gap`,
+  `plan-axis-slot`, `plan-axis-shadow[data-clash][data-beside][data-lane]`, `plan-axis-now`, `plan-axis-text`, `plan-axis-note`); klik w blok –
+  `ContextMenu` `plan-axis-menu` (`plan-axis-menu-here`, `plan-axis-menu-beside`, wyłączone z `NO_BESIDE_TEXT`, gdy `canBeside` mówi odmowę).
+  `usePlanAxis.ts` – liczenie wspólne dla formularza i osi (`planned`, `preview`, `ask`, `besideStart`, `canBeside`; `safely`/T3075 tu); `planBeside.ts`
+  (czyste) – słowa „obok” podglądu (`besideWords`, `besideNotes`, `dayText`; dymki po zapisie – `besideText.ts`, `rownolegle.md`), `withBesideShadows` (bez „nachodzi na”, ten sam id = kafelek
+  przerywany + cień), `besideBlockIds` (cień w pasie obok pierwszego bloku grupy).
 
 ## Pułapki
 - Pliki `gapSlots.ts` i komponent mają różne nazwy (`GapSlotButtons.tsx`) – na Windows `./GapSlots` trafiłoby w `gapSlots.ts`.

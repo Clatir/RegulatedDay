@@ -71,11 +71,11 @@ const q = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid
 describe('panel bloku „Dziś” (D666, D670)', () => {
   it('blockNowOf: blok z przodu; minione niezaczęte – także w tle i bez modułu energii; inny dzień – nic', () => {
     const m = model('10:30', { started: '10:00' })
-    expect(blockNowOf(m, DATE)).toEqual({ front: 'b', behind: new Set(), parkable: new Set(['b']), past: new Set(['a', 'w']) })
-    expect(blockNowOf(model('10:30', { started: '10:00', energy: false }), DATE)).toEqual({ front: 'b', behind: new Set(), parkable: new Set(['b']), past: new Set(['a', 'w']) })
-    expect(blockNowOf(m, '2026-12-01')).toEqual({ front: null, behind: new Set(), parkable: new Set(), past: new Set() })
+    expect(blockNowOf(m, DATE)).toEqual({ front: 'b', behind: new Set(), parkable: new Set(['b']), past: new Set(['a', 'w']), endAt: expect.any(Map) })
+    expect(blockNowOf(model('10:30', { started: '10:00', energy: false }), DATE)).toEqual({ front: 'b', behind: new Set(), parkable: new Set(['b']), past: new Set(['a', 'w']), endAt: expect.any(Map) })
+    expect(blockNowOf(m, '2026-12-01')).toEqual({ front: null, behind: new Set(), parkable: new Set(), past: new Set(), endAt: new Map() })
     // D675: a block running behind; a block parked before its hour gets no „Odbył się wg planu”.
-    expect(blockNowOf(model('10:30', { started: '10:00', behind: '10:10', parked: '07:00' }), DATE)).toEqual({ front: 'b', behind: new Set(['c']), parkable: new Set(['b', 'c']), past: new Set(['w']) })
+    expect(blockNowOf(model('10:30', { started: '10:00', behind: '10:10', parked: '07:00' }), DATE)).toEqual({ front: 'b', behind: new Set(['c']), parkable: new Set(['b', 'c']), past: new Set(['w']), endAt: expect.any(Map) })
   })
 
   it('„Skończyłem: <nazwa>” bloku z przodu – akcja paska z id bloku', async () => {

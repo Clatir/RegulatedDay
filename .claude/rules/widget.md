@@ -21,8 +21,8 @@ D291, D298, D311–D314. Decyzje T472–T476, T502, T503.
 - `shared/engineView.ts` – `engineView(input)` → `WidgetView` (ton, krok, kropka, kropla, przyciski, linie, tło, lista
   automatyczna, tryby); ten sam widok w oknie głównym (`Bar mode="main"`), panelu ikony i na pasku pulpitu.
 - „Zrobione automatycznie” (D350): `WidgetView.autos` – `groups` (jeden wiersz „bloki stałe według planu: N” = start bloku
-  stałego i koniec według planu; rozwija się w pasku, każde działanie z „Cofnij”) i `items` (reszta, także pauza
-  bloku elastycznego przy starcie stałego – `rule fixedStart` z `block.pause` – każda z „Cofnij”); nagłówek bez liczby.
+  stałego i koniec według planu; rozwija się w pasku, każde działanie z „Cofnij”) i `items` (reszta, także blok elastyczny w tło przy starcie
+  stałego – `rule fixedStart` z `block.fg`, D701 – albo jego pauza, gdy był już po planowanym końcu – `block.pause`, T3346 – każda z „Cofnij”); nagłówek bez liczby.
 - Odliczanie (E4a.1): `block.endsAt` = `endsAtOf` (`timer.ts`) – planowany koniec przesunięty o `runShift` (`facts.ts`:
   chwila zdarzenia, które otworzyło bieg, minus jego minuta; blok stały – koniec okna); z niego `warnOf` (kroki, puls,
   dźwięk), a „Dalej?” silnika (z minut, od hh:mm:30) pasek chowa do `now >= endsAt`. Godziny słowami (podpowiedź „do

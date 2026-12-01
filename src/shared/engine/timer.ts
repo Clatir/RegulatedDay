@@ -15,13 +15,15 @@ import { DRAG_STEP_MIN, MAX_BLOCK_MIN, MIN_BLOCK_MIN } from '../model/plan'
 import { ROUTINE_VERSIONS, type RoutineVersion } from '../model/routines'
 import { isBoundaryWork, ownHourBlock, plannedSpan, setsWorkEndBlock, startPlanned, zjazdRemoteClass, type BlockInfo } from './blocks'
 import { settingsAtMinute, type DayContext, type DayState } from './day'
+import { fixedEndOf } from './forecast'
 import { workedUntilOf } from './explain'
-import { OPEN, compareOrder, endShiftOf, type EventOrder, isRunning, type AutoAction, isRunningRequest, lastRunEnd, ranMinutes, resumedWith, runShift, workSince, type BlockFact } from './facts'
+import { END_AT_RULE, OPEN, compareOrder, endShiftOf, type EventOrder, isRunning, type AutoAction, isRunningRequest, lastRunEnd, ranMinutes, resumedWith, runShift, workSince, type BlockFact } from './facts'
 import { activityOf, firstUseAfter, type Activity } from './activity'
 import { atOf, idxOf } from './grid'
 import { derivedId } from '../model/ids'
 import { groupOf } from './parallel'
 import { clickUndoEvents } from './clickUndo'
+import { compareEvents, isKnown } from '../model/events'
 
 /** „Przedłuż” of a fixed block works up to this long after its planned end (spec „Timer”, D227). */
 export const FIXED_EXTEND_WINDOW_MIN = 30
@@ -86,6 +88,18 @@ export type TimerAction =
   | { a: 'workEnd' }
   /** „Skończyłem: <nazwa>” (D666, D680 – `block` the one it names, in front or behind); without `block` – the running session (an older click). */
   | { a: 'finish'; block?: string }
+  /**
+   * „Zakończ o…” (D700, D706): the running block (in front or behind) ended at `to` (ms) – an hour from its start to now (later – now), done;
+   * its runs cut there (`END_AT_RULE`); nothing begins, nothing moves. `undoFinishAt` – its „Cofnij”.
+   */
+  | { a: 'finishAt'; block: string; to: number }
+  | { a: 'undoFinishAt'; block: string }
+  /**
+   * D706: a begun block (ended or paused, not running) moved to now or later – its run taken off the day: an `undo` (`UNRUN_REASON`) of each event
+   * of its run (`RUN_KINDS`), so the day folds as if it never began; `rerun` – its „Cofnij” (those undos undone).
+   */
+  | { a: 'unrun'; block: string }
+  | { a: 'rerun'; block: string }
   | { a: 'cancel'; block: string }
   | { a: 'park'; block: string }
   | { a: 'confirm'; block: string }
@@ -142,7 +156,7 @@ export interface ActionCost {
  * undone, not a click's, depended on; D564 P18); `moved`: the bar showed another block in front than the one there now (D621 – the bar says
  * „już biegnie: <nazwa>”).
  */
-export type ResultCode = 'alreadyOver' | 'notBegun' | 'notRunning' | 'routineSaved' | 'noRoutine' | 'answered' | 'clickGone' | 'moved'
+export type ResultCode = 'alreadyOver' | 'notBegun' | 'notRunning' | 'routineSaved' | 'noRoutine' | 'answered' | 'clickGone' | 'moved' | 'running'
 
 export type ActionResult =
   | { ok: true; events: TimerDraft[]; confirm: ActionCost | null }
@@ -156,7 +170,7 @@ export function plannedEndOf(state: DayState, info: BlockInfo, f: BlockFact, now
   const byId = new Map(state.blocks.map((b) => [b.id, b]))
   const extended = endShiftOf(f)
   const span = plannedSpan(info, byId)
-  if (info.fixed && span) return Math.max(span.end, f.startedAt ?? span.end) + extended
+  if (info.fixed && span) return (f.startedAt != null ? fixedEndOf(span.end, f.startedAt, f.planned?.durationMin ?? info.durationMin) : span.end) + extended
   const planned = f.planned?.durationMin ?? info.durationMin
   const until = f.endedAt ?? now
   const paused = Math.max(0, until - (f.startedAt ?? until) - ranMinutes(f, until))
@@ -293,18 +307,40 @@ export function workEndOpen(state: DayState, t: TimerNow = timerNow(state), isWo
 }
 
 /**
- * The pair a fixed start made (rule `fixedStart`): the pause of the flexible block in front and the start of the fixed one,
- * written together (the same instant). `null`: the action is no part of one (a fixed start with nothing in front, other
+ * The pair a fixed start made (rule `fixedStart`): the flexible block in front sent behind (D701; before 1.42 – its pause) and the start of
+ * the fixed one, written together (the same instant). `null`: the action is no part of one (a fixed start with nothing in front, other
  * rules). `alive`: while the fixed block still runs as it began and the flexible one stands in that pause – no later click
  * of the user on either – a „Cofnij” of either takes both back; after it the two rows are only information.
  */
 export function fixedStartPair(state: DayState, a: AutoAction): { ids: string[]; alive: boolean } | null {
   if (a.rule !== 'fixedStart') return null
   const autos = state.facts.autos.filter((x) => x.rule === 'fixedStart' && x.at === a.at)
+  // D701: the flexible block sent behind (no pause): it goes back in front with the start taken back, while it runs behind as it went there.
+  const sent = autos.find((x) => x.k === 'block.fg')
+  const begun = autos.find((x) => x.k === 'block.start' && state.facts.blocks.get(x.block ?? '')?.runs[0]?.bg === false)
+  if (sent && begun && (a.id === sent.id || a.id === begun.id)) {
+    const fixed = state.facts.blocks.get(begun.block ?? '')
+    const flexible = state.facts.blocks.get(sent.block ?? '')
+    const run = flexible?.runs.at(-1)
+    const alive =
+      fixed != null &&
+      fixed.startedAt != null &&
+      fixed.endedAt == null &&
+      fixed.runs.length === 1 &&
+      fixed.runs[0]!.to === OPEN &&
+      fixed.endChanges.length === 0 &&
+      flexible != null &&
+      flexible.endedAt == null &&
+      run != null &&
+      run.bg &&
+      run.from === sent.at &&
+      run.to === OPEN
+    return { ids: [sent.id, begun.id], alive }
+  }
   // The pauses of that start – of the block in front and of its parallel group (T1195, T1209): they go back together.
   const pauses = autos.filter((x) => x.k === 'block.pause')
   const pause = pauses[0]
-  const start = autos.find((x) => x.k === 'block.start' && state.facts.blocks.get(x.block ?? '')?.runs[0]?.bg === false)
+  const start = begun
   if (!pause || !start || (a.id !== start.id && !pauses.some((p) => p.id === a.id))) return null
   const fixed = state.facts.blocks.get(start.block ?? '')
   const flexible = state.facts.blocks.get(pause.block ?? '')
@@ -643,6 +679,20 @@ function endInstant(state: DayState, t: TimerBlock, at: number): number {
 
 /** The end rule of a block taken out of the plan after it began (D336). */
 export const REMOVED_RULE = 'removed'
+export { END_AT_RULE }
+/** „Zakończ o…” (D700) with an hour before the block's start. */
+export const END_AT_BEFORE_START = 'koniec nie może być przed startem bloku'
+/** The reason of the undos that take a moved block's run off the day (D706, `unrun`) – `rerun` finds them by it. */
+export const UNRUN_REASON = 'unrun'
+/**
+ * The events of a block's run (D706): what `unrun` takes off the day – with the corrections of the ritual (`block.fix`, `block.mark`); its cost changes
+ * stay (they count only after a start, `costChange.ts`).
+ */
+export const RUN_KINDS: ReadonlySet<string> = new Set(['block.start', 'block.pause', 'block.resume', 'block.end', 'block.restart', 'block.fg', 'block.extend', 'block.shorten', 'block.confirm', 'block.fix', 'block.mark'])
+/** `unrun` of a block that runs now (D706 moves only a block that is not running). */
+export const UNRUN_RUNNING = 'ten blok biegnie – najpierw go zakończ'
+/** `rerun` of a block begun again since its move (its run before would stand beside the new one). */
+export const RERUN_BEGUN = 'tego już nie cofniesz – blok zaczął się po przeniesieniu'
 /** The end rule of a block ended by its last step ticked off (D474, `stepsFinish`). */
 export const STEPS_RULE = 'steps'
 
@@ -651,10 +701,11 @@ export const STEPS_RULE = 'steps'
  * or „Odcinam się” – a block whose end is taken back would run beside it („Cofnij” of a removal, `undoRemove`, and of an end
  * by the steps, `undoStepsFinish`).
  */
-function begunSinceEnd(state: DayState, f: { id: string; endOrder: EventOrder | null }): boolean {
+function begunSinceEnd(state: DayState, f: { id: string; endOrder: EventOrder | null }, byLog = false): boolean {
   const end = f.endOrder
   if (!end) return false
-  const later = (o: EventOrder) => compareOrder(o, end) > 0
+  // `byLog` (D700 – an end at an hour of the past): what was written after the end's click, whatever its instant.
+  const later = (o: EventOrder) => (byLog ? compareEvents(o, end) : compareOrder(o, end)) > 0
   return [...state.facts.blocks.values()].some((x) => x.id !== f.id && x.runs.some((r) => later(r.begun))) || state.facts.requests.some((r) => later(r.begun)) || state.facts.disconnect.some((d) => later(d.begun))
 }
 /** The refusal of a click of the bar made on a block no longer in front (D621, `code: 'moved'`; the bar says which block runs). */
@@ -781,11 +832,15 @@ function startEvents(ctx: DayContext, state: DayState, t: TimerNow, info: BlockI
   const clickedGroup = sameGroup ? fgGroup : groupRootIn(ctx.plan, info.id)
   const groupMates = fg && fgGroup != null && !sameGroup && !toBg ? runningOfGroup(t, fgGroup).filter((x) => x !== fg && groupMate(x)) : []
   let matePlace: number | null = null
+  // D701: a fixed (or waiting) block begun by a click sends the flexible one in front behind – it runs on beside it to its own end, its group too.
+  // One already past its planned end pauses, as before 1.42 (D350, T3346): behind it would have no end of its own.
+  const beside =
+    !toBg && fg != null && fg.info.id !== info.id && !sameGroup && !(fg.info.fixed || fg.info.waits) && (info.waits || info.fixed) && !fg.info.isRegen && idxOf(state.grid, at) <= fg.plannedEnd
   if (!toBg && fg && fg.info.id !== info.id && sameGroup) {
     out.push({ k: 'block.fg', block: fg.info.id, at, bg: true })
   } else if (!toBg && fg && fg.info.id !== info.id) {
-    if (fg.info.fixed || fg.info.waits) {
-      // A fixed block is never paused: it goes on in the background (spec „Przerwania”).
+    if (fg.info.fixed || fg.info.waits || beside) {
+      // A fixed block is never paused: it goes on in the background (spec „Przerwania”); a flexible one beside a fixed start too (D701).
       out.push({ k: 'block.fg', block: fg.info.id, at, bg: true })
     } else if (((info.waits || info.fixed) && !fg.info.isRegen) || (info.isRegen && !fg.info.isRegen) || (info.isLife && fg.info.isWork)) {
       // A waiting or fixed block pauses the running flexible one; it waits as the next in the plan (spec „Bloki”) – so
@@ -809,7 +864,7 @@ function startEvents(ctx: DayContext, state: DayState, t: TimerNow, info: BlockI
   }
   // The rest of the group in front pauses with it, whatever happened to the block in front (D499, T1195): sent behind
   // (fixed), paused, swapped (at the clicked one's place) or ended; a fixed block of it is never paused.
-  for (const x of groupMates) out.push({ k: 'block.pause', block: x.info.id, at, ...(matePlace != null ? { place: atOf(state.grid, matePlace) } : {}) })
+  for (const x of beside ? [] : groupMates) out.push({ k: 'block.pause', block: x.info.id, at, ...(matePlace != null ? { place: atOf(state.grid, matePlace) } : {}) })
   const left = leftOf(state, info, idxOf(state.grid, at))
   const confirmUntil = confirmed ? at + left * 60_000 : null
   // A block of a group paused behind resumes in front – the clicked one is in front (T1201).
@@ -1020,6 +1075,45 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
         return no('nie ma biegnącego bloku do zakończenia')
       }
       return yes([{ k: 'block.end', block: target.info.id, at: endInstant(state, target, at), done: isFixedLike(target.info) ? null : true, rule: target.info.rules.kind === 'session' ? 'finished' : 'endNow', fin: true }])
+    }
+    case 'finishAt': {
+      // „Zakończ o…” (D700): the running block it names – in front or behind – ended at the hour chosen (never after now; a fixed block past its
+      // window – in its window, as „Skończyłem”), done; nothing begins, nothing is parked, nothing moves (D706: the gap stays).
+      const target = [t.fg, ...t.bg].find((x) => x?.info.id === act.block) ?? null
+      if (!target) {
+        const f = state.facts.blocks.get(act.block)
+        if (f?.endedAt != null) return no(ALREADY_OVER, null, 'alreadyOver')
+        if (f?.startedAt != null) return no(SHOWN_PAUSED, null, 'moved')
+        return no('nie ma biegnącego bloku do zakończenia')
+      }
+      if (typeof act.to !== 'number' || !Number.isFinite(act.to)) return no('nieznana godzina końca')
+      const to = Math.min(act.to, at)
+      if (idxOf(state.grid, to) < target.startedAt) return no(END_AT_BEFORE_START)
+      return yes([{ k: 'block.end', block: target.info.id, at: endInstant(state, target, to), done: isFixedLike(target.info) ? null : true, rule: END_AT_RULE, fin: true }])
+    }
+    case 'undoFinishAt': {
+      // Its „Cofnij”: the end taken back – the block runs on from where it was – while nothing has begun since (as „Cofnij” of a removal).
+      const f = state.facts.blocks.get(act.block)
+      if (!f?.endId || f.endRule !== END_AT_RULE || f.endedAt == null) return no('ten blok nie skończył się przez „Zakończ o…”')
+      // Since the click (the log's order – the end's own instant lies in the past, before what ran meanwhile beside it).
+      if (begunSinceEnd(state, f, true)) return no('tego już nie cofniesz – po zakończeniu zaczął się inny blok, prośba albo „Odcinam się”')
+      return yes([{ k: 'undo', at, target: f.endId, reason: 'user' }])
+    }
+    case 'unrun': {
+      // D706: the run of a begun block (ended, or paused) off the day – every live event of it undone; one running now is not moved.
+      const f = state.facts.blocks.get(act.block)
+      if (!f || f.startedAt == null) return no(NOT_BEGUN, null, 'notBegun')
+      if (isRunning(f)) return no(UNRUN_RUNNING, null, 'running')
+      const ids = ctx.events.filter((e) => isKnown(e) && RUN_KINDS.has(e.k) && (e as { block?: unknown }).block === act.block && !state.facts.undone.has(e.id)).map((e) => e.id)
+      return yes(ids.map((target) => ({ k: 'undo', at, target, reason: UNRUN_REASON })))
+    }
+    case 'rerun': {
+      // Its „Cofnij”: the undos `unrun` wrote for this block undone (the run back as it was) – not once the block began again.
+      if (state.facts.blocks.get(act.block)?.startedAt != null) return no(RERUN_BEGUN)
+      const ofBlock = new Set(ctx.events.filter((e) => isKnown(e) && RUN_KINDS.has(e.k) && (e as { block?: unknown }).block === act.block).map((e) => e.id))
+      const undos = ctx.events.filter((e) => isKnown(e) && e.k === 'undo' && e.reason === UNRUN_REASON && ofBlock.has(e.target) && !state.facts.undone.has(e.id))
+      if (!undos.length) return no('nie ma przebiegu do przywrócenia')
+      return yes(undos.map((u) => ({ k: 'undo', at, target: u.id, reason: 'user' })))
     }
     case 'cancel': {
       const info = byId.get(act.block)

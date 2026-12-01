@@ -18,7 +18,8 @@ import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
 import { requestFrom, type CaseList, type RequestRecord } from '@shared/model/requests'
 import { settingsOn } from '@shared/model/settings'
 import { logicalDayOf } from '@shared/time/day'
-import { change, changeOne, DAY_UNREADABLE, daysNow, pushedInto, readPlanDays, type CasePush, type CaseResult, type CaseUndoFile } from './cases'
+import type { BesideSpec } from '@shared/engine/parallel'
+import { BESIDE_REFUSED, change, changeOne, DAY_UNREADABLE, daysNow, pushedInto, readPlanDays, type CasePush, type CaseResult, type CaseUndoFile } from './cases'
 import { rawRecord, useData } from './data'
 
 const relOf = (id: string): string => paths.record('request', id)
@@ -124,6 +125,12 @@ export interface GroupPlanResult extends GroupResult {
   moved: number
   /** With `fit` (D624): the sprawy that fit in no gap of the day, in their order; otherwise none. */
   notFit: string[]
+  /**
+   * With `beside` (D694): the group of `root` the sprawy were planned beside – the ones in it (`join`) and the ones right after it, one after
+   * another (`full`: the group held „Najwięcej bloków naraz” – the note `parallelFullText`), by the sprawy's ids in order; one beside it
+   * already is left out as „bez zmiany” (`skipped`).
+   */
+  beside?: { root: string; join: string[]; full: string[] }
 }
 
 /**
@@ -155,9 +162,17 @@ export type CaseFit = (
  * luki”, `startMin` not used): a sprawa not on „Dziś” any more is left out as „nie na Dziś”; one „zaplanowane” by its record and the days
  * read now – or whose day (or its log) cannot be read now – as „już zaplanowana”: its block is never moved, and the others are still
  * planned; the others go where `fit` puts them on the day just read, each in the block it gives; the ones it does not place are `notFit`
- * (nothing written for them).
+ * (nothing written for them). `beside` (D694, „Równolegle z „…””, `startMin` not used): each beside that block of the day as the window
+ * counted it (`besideSpecOf`) – into its group up to „Najwięcej bloków naraz” together, the rest one after another right after the group
+ * (`casePlan` with `beside`, the plan of the day – `push.planOf`); one beside it already is left out as „bez zmiany”; no place beside it now –
+ * nothing written (`BESIDE_REFUSED`).
  */
-export async function planCases(ids: readonly string[], date: string, startMin: number, o: { push?: CasePush; seen?: (date: string) => RawRecord | null | undefined; copy?: boolean; fit?: CaseFit } = {}): Promise<GroupPlanResult> {
+export async function planCases(
+  ids: readonly string[],
+  date: string,
+  startMin: number,
+  o: { push?: CasePush; seen?: (date: string) => RawRecord | null | undefined; copy?: boolean; fit?: CaseFit; beside?: BesideSpec } = {}
+): Promise<GroupPlanResult> {
   const unique = [...new Set(ids)]
   // D513: the new sprawy's ids are made before the turn – a turn that runs again makes the same ones.
   const copyIds = new Map(unique.map((id) => [id, newId()] as const))
@@ -165,11 +180,13 @@ export async function planCases(ids: readonly string[], date: string, startMin: 
   let blocks: Array<{ id: string; block: PlanBlock }> = []
   let moved = 0
   let notFit: string[] = []
+  let beside: GroupPlanResult['beside']
   const r = await change(async (put) => {
     skipped = []
     blocks = []
     moved = 0
     notFit = []
+    beside = undefined
     const at = Date.now()
     const today = logicalDayOf(at)
     const subjects: Array<{ id: string; original: RawRecord; before: RawRecord; record: RequestRecord; copyId: string | null }> = []
@@ -219,13 +236,33 @@ export async function planCases(ids: readonly string[], date: string, startMin: 
     const touched = new Set<string>()
     const made: Array<{ s: (typeof subjects)[number]; record: RawRecord }> = []
     let from = startMin
+    // D694: the new blocks put beside the target before each next one (it joins the group with them, or stands after them).
+    const besideMade: string[] = []
     for (const s of todo) {
       const given = fitted?.get(s.id)
-      const p = casePlan({ record: s.before, date, startMin: given?.startMin ?? from, files, rules, at, begun: begunOf, started: startedOf, planOf, ...(given ? { block: given } : {}) })
+      const p = casePlan({
+        record: s.before,
+        date,
+        startMin: given?.startMin ?? from,
+        files,
+        rules,
+        at,
+        begun: begunOf,
+        started: startedOf,
+        planOf,
+        ...(given ? { block: given } : {}),
+        ...(o.beside ? { beside: { ...o.beside, made: [...besideMade] } } : {})
+      })
       if (!p) {
         skipped.push({ id: s.id, reason: SKIP.gone })
         continue
       }
+      // D694: beside the target already – it stays as it is; the others are still planned.
+      if ('refused' in p && p.refused === 'same') {
+        skipped.push({ id: s.id, reason: SKIP.same })
+        continue
+      }
+      if ('refused' in p && p.refused === 'beside') return BESIDE_REFUSED
       // Its old block today or later, its log not known: whether it began is not known – no write (T774). With `fit` not reached: a sprawa
       // planned there is left out before (`scheduledOf` with the logs' `goneOf`), and a block gone by a log is known by the same log that says
       // whether it began.
@@ -236,6 +273,11 @@ export async function planCases(ids: readonly string[], date: string, startMin: 
       }
       made.push({ s, record: p.record })
       blocks.push({ id: s.id, block: p.block })
+      if (p.beside) {
+        besideMade.push(p.block.id)
+        beside ??= { root: p.beside.root, join: [], full: [] }
+        beside[p.beside.kind].push(s.id)
+      }
       from += p.block.durationMin
     }
     for (const d of touched) {
@@ -255,7 +297,7 @@ export async function planCases(ids: readonly string[], date: string, startMin: 
     return null
   })
   const out = resultOf(r, blocks.length, skipped)
-  return { ...out, blocks: r.saved ? blocks : [], moved: r.saved ? moved : 0, notFit: r.saved ? notFit : [] }
+  return { ...out, blocks: r.saved ? blocks : [], moved: r.saved ? moved : 0, notFit: r.saved ? notFit : [], ...(r.saved && beside ? { beside } : {}) }
 }
 
 /** What „Cofnij” of a group change did: how many sprawy went back, and how many stayed because they changed since (D529, D313). */

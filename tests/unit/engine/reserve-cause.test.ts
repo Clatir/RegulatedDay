@@ -62,9 +62,9 @@ describe('reserveCauses (N20)', () => {
     expect(firstDescents(t)).toEqual([{ pool: 'body', at: low.from }])
   })
 
-  it('a pool exactly at the reserve has not gone below it', () => {
+  it('D689: a pool coming down exactly to the reserve has its descent (at the reserve or below it)', () => {
     const t = track({ head: [[h(9), 60], [h(14), 20], [h(18), 20]] })
-    expect(firstDescents(t)).toEqual([])
+    expect(firstDescents(t)).toEqual([{ pool: 'head', at: h(14) }])
   })
 
   it('two pools going below in one block: both in the cause, the earlier first; in two blocks: each block has its own', () => {
@@ -118,9 +118,9 @@ describe('reserveCauses (N20)', () => {
   })
 
   it('granica (T2566): A 13:00–14:00 sprowadza głowę do 19 dokładnie o 14:00, B od 14:00 – przyczyną jest A; A i potem przerwa – też A', () => {
-    // Minute by minute: 60 at 13:00, 20 at 13:59, 19 at 14:00 and after – the first minute under 20 is 14:00 itself.
+    // Minute by minute: 60 at 13:00, 21 at 13:59, 19 at 14:00 and after – the first minute at 20 or under is 14:00 itself (D689).
     const samples: EnergyTrack['samples'] = []
-    for (let m = h(13); m <= h(15); m++) samples.push({ at: m, head: m < h(14) ? 60 - (40 / 59) * (m - h(13)) : 19, emotions: 90, senses: 90, body: 90 })
+    for (let m = h(13); m <= h(15); m++) samples.push({ at: m, head: m < h(14) ? 60 - (39 / 59) * (m - h(13)) : 19, emotions: 90, senses: 90, body: 90 })
     const t: EnergyTrack = { samples, reserve: 20 }
     expect(firstDescents(t)).toEqual([{ pool: 'head', at: h(14) }])
     const two: CauseBlock[] = [{ id: 'A', startMin: h(13), endMin: h(14) }, { id: 'B', startMin: h(14), endMin: h(15) }]
@@ -182,7 +182,7 @@ describe('reserveCauses (N20)', () => {
 describe('przyczyna z miejsca, w którym blok biegnie w prognozie (T2571)', () => {
   /** The day to come: an elastic block of 13:00–14:30 heavy on the head and a fixed session of 14:00–17:00 – the forecast runs the session first and the block after it. */
   function day() {
-    const heavy = { ...block({ id: 'heavy', cat: 'inne', at: '13:00', min: 90, origin: 'user' }), costs: { head: 60, emotions: 0, senses: 0, body: 0 } }
+    const heavy = { ...block({ id: 'heavy', cat: 'inne', at: '13:00', min: 90, origin: 'user' }), costs: { head: 100, emotions: 0, senses: 0, body: 0 } }
     const ny = block({ id: 'ny', cat: 'sesje', at: '14:00', min: 180, fixed: true })
     const s = new Scenario({ date: '2026-11-25', plan: [heavy, ny], settings: { transitionBufferMin: 0 } })
     s.checkin('07:30', { head: [0, 0], emotions: [0, 0], senses: [0, 0], body: [0, 0] })
@@ -194,21 +194,21 @@ describe('przyczyna z miejsca, w którym blok biegnie w prognozie (T2571)', () =
     return { track, tiles }
   }
 
-  it('blok pod stałą sesją biegnie po niej: zejście w tym czasie – obwódka na kafelku bloku (miejsce planu), z miejscem z prognozy w liczbach', () => {
+  it('blok pod stałą sesją stoi obok niej o swojej godzinie (D701; przed 1.42 biegł po niej): zejście w jego czasie – obwódka na jego kafelku', () => {
     const { track, tiles } = day()
-    expect(track.runs!.map((r) => [r.id, r.startMin, r.endMin, r.forecast])).toEqual([['ny', h(14), h(17), true], ['heavy', h(17), h(18, 30), true]])
+    expect(track.runs!.map((r) => [r.id, r.startMin, r.endMin, r.forecast])).toEqual([['heavy', h(13), h(14, 30), true], ['ny', h(14), h(17), true]])
+    // The descent falls where both stand (14:00–14:30): one tile has it (which one – the rule of the cause, energy).
     const causes = reserveCauses(track, tiles)
-    expect([...causes.keys()]).toEqual(['heavy'])
-    const drop = causes.get('heavy')!.drops[0]!
+    expect(causes.size).toBe(1)
+    const drop = [...causes.values()][0]!.drops[0]!
     expect(drop.pool).toBe('head')
     expect(drop.to).toBeLessThan(20)
-    expect(drop.runs).toEqual({ startMin: h(17), endMin: h(18, 30), forecast: true })
   })
 
-  it('bez miejsc z prognozy (tor bez `runs`) liczą się godziny planu – zejście wypada w przerwie za sesją i nie ma właściciela', () => {
+  it('bez miejsc z prognozy (tor bez `runs` i bez zejść silnika – zbudowany ręcznie) liczą się godziny planu – te same co prognozy (D708): zejście ma właściciela', () => {
     const { track, tiles } = day()
-    const { runs: _runs, ...plain } = track
-    expect(reserveCauses(plain, tiles).size).toBe(0)
+    const { runs: _runs, drops: _drops, ...plain } = track
+    expect(reserveCauses(plain, tiles).size).toBe(1)
   })
 
   it('blok, który biegnie tam, gdzie kafelek – bez dopisku o miejscu', () => {

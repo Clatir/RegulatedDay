@@ -1,8 +1,11 @@
 /**
  * N7 – „Bufory dekompresji” (D386, D403, D569, D580–D583, T2450–T2458): after a block long and costly enough the plan has a
  * block „Dekompresja” (regeneration) – the flexible blocks after it pushed apart, fixed ones in place, its length from the
- * block's length and cost; it follows the block's real end, „Przedłuż” counts it again, it begins by itself after the block,
+ * block's whole cost (D696 p. 9 – no longer from its length); it follows the block's real end, „Przedłuż” counts it again, it begins by itself after the block,
  * runs its length (the computer's use does not end it) and counts as regeneration for the energy only. Off – nothing changes.
+ * D708 p. 5: the buffer never puts itself in – the day's own plan has none; the app proposes it („Bufor po „X” · Wstaw”). The tests of the
+ * buffers' rules count the day with the buffers the plan proposes laid in it (`ctxAt` – `plannedBuffers`, what the plan was before 1.42); the
+ * last part – the day as it is now (`ownCtxAt`), the proposals and „Wstaw”.
  */
 import { describe, expect, it } from 'vitest'
 import { marketDay } from '@shared/calendar/holidays'
@@ -16,7 +19,9 @@ import { timerAction, timerNow } from '@shared/engine/timer'
 import { engineView } from '@shared/engineView'
 import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
 import { placeLogical } from '@shared/time/day'
-import { bufferRuns } from '@shared/engine/decompress'
+import { bufferRuns, plannedBuffers } from '@shared/engine/decompress'
+import { bufferProposals, insertedBuffer } from '@shared/engine/context'
+import { bufferProposalText } from '@shared/engine/rigid'
 import { fieldByKey, TOGGLE_FIELDS } from '@shared/model/fields'
 import { DEFAULT_SETTINGS, settingsFrom, type SettingsChange } from '@shared/model/settings'
 import { block, hhmm, lm, Scenario, type BlockSpec } from './dsl'
@@ -32,13 +37,16 @@ const own = (s: BlockSpec & { costs?: Partial<Record<'head' | 'emotions' | 'sens
   const b = block({ ...s, origin: 'user' })
   return s.costs ? { ...b, costs: { head: 0, emotions: 0, senses: 0, body: 0, ...s.costs } } : b
 }
-/** A meeting of 90 min with the emotions' cost 4 an hour (D386's example). */
+/** A meeting of 90 min with the emotions' cost 18 for the whole block (D386's example – 4 an hour before D695: the same 18 points, 15 min). */
 const meeting = (o: Partial<BlockSpec> & { costs?: Partial<Record<'head' | 'emotions' | 'senses' | 'body', number>> } = {}) =>
-  own({ id: 'meet', cat: 'inne', at: '10:00', min: 90, costs: { emotions: 4 }, ...o })
+  own({ id: 'meet', cat: 'inne', at: '10:00', min: 90, costs: { emotions: 18 }, ...o })
 
 interface Day {
   s: Scenario
   ctxAt: (time: string, date?: string) => DayContext
+  /** The day as it is (D708 p. 5: no buffer laid by itself). */
+  ownCtxAt: (time: string, date?: string) => DayContext
+  changes: SettingsChange[]
   stateAt: (time: string) => DayState
   leader: (time: string) => AutoEvent[]
   file: DayFile
@@ -54,9 +62,15 @@ function dayOf(plan: PlanBlock[], settings: Record<string, unknown> = ON, o: { f
   const inputs: PlanInputs = { changes, templates: [], lectures: [], series: [], routines: [] }
   const fileOf = (d: string): DayFile => ({ ...dayFileFrom({}, d), dayType: 'weekend', blocks: plan, cancelled: d === date ? (o.cancelled ?? []) : [] })
   const file = fileOf(date)
-  const ctxAt = (time: string, d = date) => {
+  const ownCtxAt = (time: string, d = date) => {
     const t = placeLogical(d, lm(time))
     return dayContextOf(inputs, { date: d, events: d === date ? s.events.filter((e) => e.t <= t) : [], dayFile: fileOf(d), nextFile: null }, marketDay, t)
+  }
+  // The day with the buffers the plan proposes laid in it (D708 p. 5: what the day's plan was before 1.42) – the rules of the buffers.
+  const ctxAt = (time: string, d = date) => {
+    const ctx = ownCtxAt(time, d)
+    const laid = plannedBuffers({ date: d, snapshot: ctx.snapshot, plan: ctx.plan, nextWakeMin: ctx.nextWakeMin, events: ctx.events, routineCosts: ctx.routineCosts, changes, gone: new Set(fileOf(d).cancelled ?? []), now: ctx.now })
+    return laid === ctx.plan ? ctx : { ...ctx, plan: laid, basePlan: ctx.plan }
   }
   const stateAt = (time: string) => computeDay(ctxAt(time))
   const leader = (time: string) => {
@@ -67,7 +81,7 @@ function dayOf(plan: PlanBlock[], settings: Record<string, unknown> = ON, o: { f
     s.write(out, t)
     return out.filter((e) => e.autoRule !== 'boundary')
   }
-  return { s, ctxAt, stateAt, leader, file }
+  return { s, ctxAt, ownCtxAt, stateAt, leader, file, changes }
 }
 
 const buffersOf = (ctx: DayContext) => ctx.plan.filter((b) => b.origin === ('decompress' as PlanBlock['origin']))
@@ -80,7 +94,7 @@ function placed(state: DayState, id: string): string | null {
 const bufferId = (state: DayState) => state.blocks.find((b) => b.origin === ('decompress' as PlanBlock['origin']))?.id ?? '-'
 
 describe('the plan (D386, D403)', () => {
-  it('90 min of a meeting at a psychic cost 4 has a buffer of 15 min; the flexible after it pushed apart, a fixed one stays', () => {
+  it('90 min of a meeting at a psychic cost 18 has a buffer of 15 min; the flexible after it pushed apart, a fixed one stays', () => {
     const d = dayOf([meeting(), own({ id: 'x', cat: 'inne', at: '11:30', min: 30 }), own({ id: 'f', cat: 'inne', at: '12:15', min: 30, fixed: true })])
     const ctx = d.ctxAt('08:00')
     const [buf, ...more] = buffersOf(ctx)
@@ -102,13 +116,14 @@ describe('the plan (D386, D403)', () => {
     }
   })
 
-  it('the length: 5–20 min every 5 min from the length and the cost', () => {
+  it('the length: 5–20 min every 5 min from the whole cost – 6 points a step (D696 p. 9), whatever the block’s length', () => {
     const len = (min: number, cost: number) => buffersOf(dayOf([meeting({ min, costs: { head: cost } })]).ctxAt('08:00'))[0]?.durationMin ?? 0
     expect(len(45, 3)).toBe(5)
-    expect(len(60, 3)).toBe(10)
-    expect(len(90, 4)).toBe(15)
-    expect(len(120, 4)).toBe(20)
-    expect(len(180, 30)).toBe(20)
+    expect(len(60, 12)).toBe(10)
+    expect(len(180, 12)).toBe(10)
+    expect(len(90, 18)).toBe(15)
+    expect(len(45, 24)).toBe(20)
+    expect(len(180, 100)).toBe(20)
   })
 
   it('a fixed block behind gives the room there is (every 5 min, at least 5); after the bedtime – none', () => {
@@ -121,7 +136,7 @@ describe('the plan (D386, D403)', () => {
   })
 
   it('costly blocks one after another – a buffer after each, without joining them', () => {
-    const d = dayOf([meeting(), own({ id: 'b', cat: 'inne', at: '11:30', min: 60, costs: { head: 4 } })])
+    const d = dayOf([meeting(), own({ id: 'b', cat: 'inne', at: '11:30', min: 60, costs: { head: 12 } })])
     const ctx = d.ctxAt('08:00')
     expect(buffersOf(ctx).map((b) => [b.sourceId, b.durationMin])).toEqual([
       ['meet', 15],
@@ -169,7 +184,7 @@ describe('switched off (D569) and from the date of the settings’ bar', () => {
   })
 
   it('„od dziś” at 12:00: none after a block that ended before, one after a later block; switched off later – the past one stays', () => {
-    const plan = [meeting(), own({ id: 'late', cat: 'inne', at: '14:00', min: 90, costs: { senses: 4 } })]
+    const plan = [meeting(), own({ id: 'late', cat: 'inne', at: '14:00', min: 90, costs: { senses: 18 } })]
     const d = dayOf(plan, ON, { at: '12:00' })
     expect(buffersOf(d.ctxAt('12:30')).map((b) => b.sourceId)).toEqual(['late'])
     const off = dayOf(plan, ON, { off: '12:00' })
@@ -178,12 +193,13 @@ describe('switched off (D569) and from the date of the settings’ bar', () => {
 })
 
 describe('the real end and „Przedłuż” (D403)', () => {
-  it('„Przedłuż” moves the buffer and makes it longer', () => {
+  it('„Przedłuż” moves the buffer; its length stays – from the whole cost, not the block’s length (D696 p. 9)', () => {
     const d = dayOf([meeting(), own({ id: 'x', cat: 'inne', at: '11:30', min: 30 })])
     d.s.start('meet', '10:00').extend('meet', 30, '11:20')
     const state = d.stateAt('11:25')
-    expect(placed(state, bufferId(state))).toBe('12:00–12:20')
-    expect(placed(state, 'x')).toBe('12:20–12:50')
+    expect(placed(state, bufferId(state))).toBe('12:00–12:15')
+    // D708 p. 4: „Przedłuż” works as before – x after the buffer.
+    expect(placed(state, 'x')).toBe('12:15–12:45')
   })
 
   it('a block of 40 min made 60 by „Przedłuż” gets a buffer (D580: its length with „Przedłuż”)', () => {
@@ -191,7 +207,7 @@ describe('the real end and „Przedłuż” (D403)', () => {
     expect(buffersOf(d.ctxAt('10:05'))).toEqual([])
     d.s.start('meet', '10:00').extend('meet', 20, '10:30')
     const state = d.stateAt('10:35')
-    expect(placed(state, bufferId(state))).toBe('11:00–11:10')
+    expect(placed(state, bufferId(state))).toBe('11:00–11:15')
   })
 
   it('an earlier end: the buffer from the real end', () => {
@@ -246,7 +262,7 @@ describe('the timer (D403, D581)', () => {
   })
 
   it('a class (a lecture, the class mode): the buffer only after its end', () => {
-    const lecture = own({ id: 'lec', cat: 'zajecia-zdalne', at: '10:00', min: 90, fixed: true, costs: { emotions: 4 } })
+    const lecture = own({ id: 'lec', cat: 'zajecia-zdalne', at: '10:00', min: 90, fixed: true, costs: { emotions: 18 } })
     const d = dayOf([lecture])
     d.s.start('lec', '10:00')
     expect(d.leader('11:00').filter((e) => e.autoRule === 'decompress')).toEqual([])
@@ -288,7 +304,7 @@ describe('the energy and the minimum (D386)', () => {
 })
 
 describe('the settings and the memory (D569, T2454, T2457)', () => {
-  it('off by default, thresholds 45 min and 3 an hour; the fields in „Plan dnia” with the ranges of the schema', () => {
+  it('off by default, thresholds 45 min and 3 (the whole block’s cost, D696 p. 9); the fields in „Plan dnia” with the ranges of the schema', () => {
     expect(DEFAULT_SETTINGS.decompress).toEqual({ on: false, minLengthMin: 45, minCost: 3 })
     expect(TOGGLE_FIELDS.find((f) => f.key === 'decompress.on')).toMatchObject({ path: ['decompress', 'on'], group: 'plan', label: 'Bufory dekompresji' })
     expect(fieldByKey('decompress.minLengthMin')).toMatchObject({ scope: 'dated', group: 'plan', range: [15, 240] })
@@ -297,7 +313,7 @@ describe('the settings and the memory (D569, T2454, T2457)', () => {
     expect(settingsFrom({ decompress: { on: 'yes', minLengthMin: 5, minCost: 300 } }).decompress).toEqual(DEFAULT_SETTINGS.decompress)
   })
 
-  it('thresholds from the settings: 30 min at 2 an hour gives a buffer then', () => {
+  it('thresholds from the settings: 30 min at 2 gives a buffer then', () => {
     const d = dayOf([meeting({ min: 30, costs: { head: 2 } })], { decompress: { on: true, minLengthMin: 30, minCost: 2 } })
     expect(buffersOf(d.ctxAt('08:00')).map((b) => b.durationMin)).toEqual([5])
   })
@@ -465,5 +481,40 @@ describe('review r4 (N7)', () => {
     const state = s.state('11:25')
     expect(placed(state, 'buf')).toBeNull()
     expect(placed(state, 'g')).not.toBeNull()
+  })
+})
+
+describe('D708 p. 5 – bufor nigdy nie wstawia się sam: propozycja i „Wstaw”', () => {
+  it('plan dnia bez bufora i bez przesunięć; propozycja „Bufor po „Spotkanie”” z długością z kosztu', () => {
+    const d = dayOf([meeting(), own({ id: 'next', cat: 'inne', at: '11:30', min: 60 })])
+    const ctx = d.ownCtxAt('08:00')
+    // Before 1.42: „Dekompresja” 11:30–11:45 in the plan and „next” at 11:45.
+    expect(buffersOf(ctx)).toEqual([])
+    expect(startOf(ctx, 'next')).toBe(lm('11:30'))
+    const props = bufferProposals(ctx, d.changes, d.file)
+    // „next” („Inne”, 60 min – its whole cost 3 is the threshold, D696 p. 9) has a proposal of its own: 5 min.
+    expect(props.map((p) => [p.source, p.buffer.durationMin])).toEqual([['meet', 15], ['next', 5]])
+    expect(bufferProposalText('Spotkanie')).toBe('Bufor po „Spotkanie”')
+  })
+
+  it('„Wstaw”: bufor do pliku dnia jako Twój (bez kosztu planu) i blok, który przesuwa, z nową godziną – jak wstawianie (D367)', () => {
+    const d = dayOf([meeting(), own({ id: 'next', cat: 'inne', at: '11:30', min: 60 })])
+    const ctx = d.ownCtxAt('08:00')
+    const r = insertedBuffer(ctx, d.changes, d.file, 'meet')!
+    expect(r.buffer).toMatchObject({ origin: 'decompress', anchor: 'meet', sourceId: 'meet', durationMin: 15 })
+    expect(r.buffer.decompress).toBeUndefined()
+    expect(r.starts).toEqual([{ id: 'next', startMin: lm('11:45') }])
+    // Written – the day has it, and no proposal any more.
+    const after = dayOf([meeting(), r.buffer, own({ id: 'next', cat: 'inne', at: '11:45', min: 60 })])
+    const ctx2 = after.ownCtxAt('08:00')
+    expect(buffersOf(ctx2).map((b) => b.id)).toEqual([r.buffer.id])
+    // The proposal after „Spotkanie” gone; the one after „next” (its own, D696 p. 9) stays.
+    expect(bufferProposals(ctx2, after.changes, after.file).map((p) => p.source)).toEqual(['next'])
+    expect(placed(computeDay(ctx2), r.buffer.id)).toBe('11:30–11:45')
+  })
+
+  it('wyłączone – bez propozycji', () => {
+    const d = dayOf([meeting()], { decompress: { on: false } })
+    expect(bufferProposals(d.ownCtxAt('08:00'), d.changes, d.file)).toEqual([])
   })
 })

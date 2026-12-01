@@ -25,7 +25,7 @@ podają w raporcie (zakres numerów niżej), wpisuje je koordynator.
 | B | D667, D671 | Regeneracja przy komputerze kończy się sama o planowanym końcu (`auto.ts` pętla biegnących, wzór `DECOMPRESS_RULE`, `nextDeadline`, `autoText`, decyzja o `RULES_VERSION`); treść prośby: `blockName.ts` „Prośba: <osoba> – <początek notatki>”, lista próśb w `BlockEditor` | `wykonawca-opus` | T3200–T3219 | jak wyżej |
 | C | D672 | „Przesuń resztę dnia o X” sztywno: `shiftRest.ts` `later()` – każdy elastyczny reszty o X od miejsca na osi, bez własnej godziny – dostaje godzinę, nakładanie na stały dozwolone z ostrzeżeniem (`RestOver`, `groupActions.ts`); „wcześniej” sztywno z granicą teraz/04:00 albo bez zmian (uzasadnić) | `wykonawca-opus` | T3220–T3239 | jak wyżej + test scenariusza użytkownika |
 
-## Paczka 1.40.0 – jedna energia dziś (D688–D691)
+## Paczka 1.40.0 – jedna energia dziś (D688–D691) i koszt całości (D695, D696)
 
 Śledztwo 30.11 (raport w `docs/postep.md`, poz. 16): dziś energia liczy się dwoma modelami – „energia dnia” (`computeEnergy` bez `assumePlan`: pasek pulpitu `folder.ts` `widgetModel`, `engineView.ts` `reserveLines`, ostrzeżenie `energy.ts` ~940, N3 `regenHere.ts`, N22 `dayActions.ts`, „Ułóż” `energyOrder.ts`) i „rysunek” (`drawnEnergy`/`assumePlan`, D641/D665: pasy `EnergyLanes.tsx`, obwódka `reserveCause.ts`, `week.ts`, N19, D529); trzy progi rezerwy (`energy.ts:908,947` ≤, `reserveCause.ts:85`/`energyCurve.ts` <, `EnergyLanes.tsx:63` wygładzone <); różny zakres (do pory snu vs cała doba); obwódka na bloku z przodu (T2562). Testy odtworzenia – gałąź `claude/1.40-energia` (`tests/unit/engine/energy-two-models.test.ts`, padają).
 
@@ -35,10 +35,22 @@ podają w raporcie (zakres numerów niżej), wpisuje je koordynator.
 | E2 | D689, D690 | jeden predykat progu (≤, dokładna wartość) w `energyCurve.ts` dla 5 miejsc; ostrzeżenie i obwódka od teraz do końca osi | `wykonawca-opus` | jak wyżej |
 | R1 | D667, D686, D687, D692, D693 | samoczynny koniec regeneracji przy komputerze – nowy mechanizm (w 1.39.0 wyłączony przełącznikiem `REGEN_AUTO_END`): koniec pisze komputer z wejściem użytkownika / pasek wie, czy prowadzący może pisać; bez końca wstecz po uśpieniu, bez 15 min ciszy paska, linia „Skończono · Cofnij” mierzona od zapisu; najpierw pytania do użytkownika (raporty rund 1–8 w `docs/decyzje-techniczne.md` T3200–T3249) | `wykonawca-opus` | testy `regen-desk-end` z włączonym przełącznikiem zielone + nowe przypadki rundy 8 |
 | E3 | D691 | obwódka na bloku o największym koszcie puli w minucie zejścia (z przodu albo w tle), zastępuje T2562; N3 w podpowiedzi z tego samego modelu | `wykonawca-opus` | jak wyżej |
+| K1 | D695, D696 | koszt bloku = koszt całości (nie na godzinę): rozkład równo przez blok, schodek przy wcześniejszym końcu, „Koszt bloku” w trakcie (oddaje różnicę), pełny koszt w tle, luka 0, bez −2 przełączeń, bez `SUM_CAP`, bufor z kosztu całości; dni minione po staremu (wersja reguł); teksty „na godzinę” wszędzie; inwentarz Fable 30.11 (diagnoza: pas = silnik, rozbieżność z jednostki) | `wykonawca-opus` | test „suma kafelków = spadek” na przykładzie 1.12 zielony, unit/web, typecheck, build, lint |
 
 Następna paczka: „Zakończ o…” – koniec bloku z godziną wcześniejszą niż teraz (D669); prognoza „obok stałego” (D676, odłożona D683) – najpierw pytania o timer przy starcie stałego, energię i rozsuwanie (D367, D373, D488, D587), szkic `docs/archiwum/1.39/d676-forecast.patch`.
 
 Do 1.39.0 doszły w trakcie (30.11): A – D673–D675, D680–D682, D685, linia paska D667; C – D677, D678, D684; B – D679.
+
+## Paczka 1.41.0 – „Zaplanuj…” z mini-„Dziś” (D694)
+
+Uwaga użytkownika 30.11 (druga sesja, gdy 1.39.0 czekała na CI); makiety: artefakt „Zaplanuj – podgląd dnia”. Gałąź `claude/1.41-zaplanuj`
+(drzewo `E:\CC-Projekty\RD-141a`, od `claude/1.39.0` 6c0307c6 – przed PR przenieść na `main` po 1.39.0 i 1.40.0). Numer D694 sprawdzić przy scaleniu
+(sesja 1.40.0 może dopisać własne D).
+
+| Zadanie | Decyzje | Co | Wykonawca | Gotowe, gdy |
+|---|---|---|---|---|
+| Z1 | D694 | zapis „obok” sprawy: `casePlan` / `planCase` / `planCases` z celem `alongside` (reguła `parallelDrop`: `join` / `full` – po grupie, `same`), podgląd `planningOf` / `planningOfGroup` tą samą drogą (oś = zapis); cel zaczęty – obok od teraz, bez startu; nie bufor ani blok miniony; grupa spraw do `parallelMax`, reszta po grupie | `wykonawca-opus` | unit/web: zapis = podgląd dla jednej sprawy i grupy (join, full, zaczęty, same), typecheck |
+| Z2 | D694 | mini-„Dziś” zamiast `PlanAxis` pod polami (pionowo, ok. 3 h wokół „od”, przewijane; pasy grup jak `tileLanes`; cień, przesunięte, stare miejsca, miejsca D659, linia „teraz”); klik w lukę – godzina; klik w blok – menu „Godzina tutaj · Równolegle z „…”” (`ContextMenu`, klawiatura); `PlanForm` i `PlanGroupDialog` | `wykonawca-sonnet` | web `cases-plan-axis` przepisane na mini-„Dziś”, E2E `cases.spec.ts` (klik w blok → „Równolegle” → zapis w grupie), pełne testy, lint |
 
 ## Ciąg N – zakończony z wydaniem 1.38.0 (D569–D639)
 

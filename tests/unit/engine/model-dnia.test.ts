@@ -135,10 +135,12 @@ describe('Model dnia – przykład (dzień zwykły)', () => {
     expect(hhmm(st, st.bedtime.effective)).toBe('22:30')
     expect(st.hardEnd.passed).toBeNull()
     expect(st.regen.towardMinMin).toBe(90)
-    // Twardy koniec liczony z prognozą pory snu (22:30) to 21:45 i nie mija.
+    // D708: o 21:00 rutyna zostaje o swojej godzinie (21:00, pod analizą – nic się nie przestawia; przed 1.42 prognoza kładła ją na 21:30–21:45):
+    // prognoza pory snu o 21:00 to 22:16, twardy koniec liczony z nią – 21:31, nie mija.
     const at2100 = s.state('21:00')
-    expect(hhmm(at2100, at2100.bedtime.forecast)).toBe('22:30')
-    expect(hhmm(at2100, at2100.hardEnd.at)).toBe('21:45')
+    expect(hhmm(at2100, at2100.bedtime.forecast)).toBe('22:16')
+    expect(hhmm(at2100, at2100.hardEnd.at)).toBe('21:31')
+    expect(at2100.hardEnd.passed).toBeNull()
   })
 
   it('wariant: projekty od 17:30 do 20:00 z przerwą na kolację – twardy koniec mija o 19:45, regeneracja 75 min', () => {

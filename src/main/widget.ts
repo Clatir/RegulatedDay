@@ -14,7 +14,7 @@ import { costText } from '@shared/costText'
 import { dayRaw, putBlock } from '@shared/data/dayEdits'
 import { editStands, inverseEdit, recordEdit } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
-import { engineView, POOL_TEXT, RESERVE_REGEN_MIN, warnDeadlines } from '@shared/engineView'
+import { engineView, POOL_TEXT, RESERVE_REGEN_MIN, reserveDescents, warnDeadlines } from '@shared/engineView'
 import { plannedSpan, type BlockInfo } from '@shared/engine/blocks'
 import { reserveMessageId } from '@shared/engine/game'
 import { closeGap, gapId, gapNow, gapsNow, gapText } from '@shared/engine/gaps'
@@ -462,6 +462,7 @@ export class WidgetEngine {
           ctx: m.ctx,
           state: m.state,
           energy: m.energy,
+          drawn: m.drawn,
           activity: m.activity,
           now,
           name: (b) => blockName(b, names),
@@ -473,6 +474,8 @@ export class WidgetEngine {
           // Only what the windows show (the view goes over IPC – no function in it).
           pending: this.pending ? { button: this.pending.button, text: this.pending.text, left: this.pending.until - mono, ...(this.pending.minutes != null ? { steps: true } : {}) } : null,
           computer: folder.computers[0]?.id,
+          // This computer at a regeneration's zero – it writes the end itself then (R1, T3290, T3292).
+          writerPresent: (zero) => folder.regenPresent(zero),
           people: m.people,
           person: (id) => personName(rd, id),
           carried: m.carried,
@@ -929,13 +932,19 @@ export class WidgetEngine {
     }
     // In a session or a class the reserve shows only in the colour, with „mniej pytań” its message is a quiet line – no
     // notification in any quiet mode (spec „Model energii”, D326).
-    if (on.reserve && m.energy.enabled && !view.quiet) {
-      for (const d of m.energy.descents) {
-        const line = reserveMessageId(date, d.pool, d.at)
-        // Not once the pool is above the reserve again or its line was answered („Zacznij”, „nie dziś” – here or elsewhere).
-        if (!d.message || atOf(state.grid, d.at) < now - 60 * MIN || !m.energy.atReserve[d.pool] || answered(m.ctx.events, line)) continue
+    // As the bar's line of the reserve (`reserveDescents`): the day's descents (their ids – the leader's and the game's), the colour today's (D688).
+    if (on.reserve && !view.quiet) {
+      for (const d of reserveDescents(state, m.ctx.events, m.energy, m.drawn)) {
+        const line = reserveMessageId(date, d.pool, d.lineAt)
+        // Not once the pool is above the reserve again or its line was answered („Zacznij”, „nie dziś” – here or elsewhere); its age from the
+        // descent's own minute (the line's may be an earlier one of the pool – `lineAt`).
+        if (atOf(state.grid, d.at) < now - 60 * MIN || answered(m.ctx.events, line)) continue
+        // One notification a pool a day (its id without the minute): a descent of the facts after the drawing's never brings a second – nor one
+        // shown under the id of a version before (`notice:<dzień>:reserve:<pula>:<minuta>`, another computer, the update day).
+        const id = `notice:${date}:reserve:${d.pool}`
+        if ([...shown].some((x) => x === id || x.startsWith(`${id}:`))) continue
         // Its click opens the panel on the reserve's line – the sighting that counts (D241, A4-04).
-        out.push({ id: `notice:${date}:reserve:${d.pool}:${d.at}`, title: 'Energia na poziomie rezerwy', body: `${POOL_TEXT[d.pool]} – czas na regenerację.`, line, day: date })
+        out.push({ id, title: 'Energia na poziomie rezerwy', body: `${POOL_TEXT[d.pool]} – czas na regenerację.`, line, day: date })
       }
     }
     // The reminders of the morning plan and of the ritual (D565 P21, UX13): while their line holds (`remindersDue` – none in
@@ -1802,7 +1811,9 @@ export class WidgetEngine {
   /**
    * „Skończono: <nazwa> · Cofnij” (D667) after a regeneration at the computer ended by itself at its planned end (`regenPlan`): the first of the lines,
    * as the chain's (`autoLineUntil` – 10 s from its first sight, none when seen late), while its „Cofnij” still holds (`regenPlanUndoable` – nothing else
-   * took the front since); never while hidden. Its „Cofnij” – an `undo` of that end (`undoAutoLine`). After `deskChainView` (the day's sightings).
+   * took the front since); never while hidden. Late is counted from when the end was written (its `t`, R1 – the computer at which you are writes it up
+   * to `REGEN_WRITE_MS` after the zero; one that came by sync later – the list only). Its „Cofnij” – an `undo` of that end (`undoAutoLine`). After
+   * `deskChainView` (the day's sightings).
    */
   private regenPlanView(m: NonNullable<WidgetEngine['model']>, now: number, mono: number): void {
     const v = this.view!
@@ -1810,8 +1821,9 @@ export class WidgetEngine {
     let line: { id: string; until: number; block: string } | null = null
     for (const a of m.state.facts.autos) {
       if (a.rule !== REGEN_PLAN_RULE || a.k !== 'block.end' || !a.block) continue
-      const e = m.ctx.events.find((x) => x.id === a.id) as { at?: unknown } | undefined
-      const until = this.autoLineUntil(a.id, typeof e?.at === 'number' ? e.at : undefined, now, mono)
+      const e = m.ctx.events.find((x) => x.id === a.id) as { at?: unknown; t?: unknown } | undefined
+      const written = typeof e?.t === 'number' ? e.t : typeof e?.at === 'number' ? e.at : undefined
+      const until = this.autoLineUntil(a.id, written, now, mono)
       if (until > mono && regenPlanUndoable(m.state, a) && (!line || until > line.until)) line = { id: a.id, until, block: a.block }
     }
     if (line && !v.hidden) v.lines = [{ id: `regenPlan:${line.id}`, text: finishedLineText(this.blockNameOf(line.block) ?? 'blok'), actions: [{ id: 'undo', label: 'Cofnij' }], dot: false }, ...v.lines]

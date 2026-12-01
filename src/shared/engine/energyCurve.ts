@@ -21,8 +21,19 @@ export type EnergyShade = 'ok' | 'watch' | 'low'
 /** How far above the reserve the weakest pool still counts as „uwaga” (D500: less than reserve + 15). */
 export const WATCH_ABOVE_RESERVE = 15
 
-/** The shade of the weakest pool's value (a number on the screen, T1281): below the reserve – low, less than 15 above it – watch, else ok. */
-export const shadeOf = (weakest: OnScreen, reserve: number): EnergyShade => (weakest < reserve ? 'low' : weakest < reserve + WATCH_ABOVE_RESERVE ? 'watch' : 'ok')
+/**
+ * D689: the one threshold of the reserve – a pool „równy rezerwie albo niższy”, by its exact value (never the number rounded for the screen):
+ * the warning of the day and the ring of the cause (the engine's series, `energy.ts`), the lighter bar of the lanes, the strip of a column and the
+ * dot of a day of the month (the curve's value at the minute, `shadeOf`).
+ */
+export const atOrBelowReserve = (v: number, reserve: number): boolean => v <= reserve
+
+/**
+ * The shade of the weakest pool's value: at the reserve or below it – low (D689, `atOrBelowReserve` on the exact value), less than 15 above it on
+ * the screen – watch (T1281), else ok.
+ */
+export const shadeOf = (weakest: number, reserve: number): EnergyShade =>
+  atOrBelowReserve(weakest, reserve) ? 'low' : onScreen(weakest) < reserve + WATCH_ABOVE_RESERVE ? 'watch' : 'ok'
 
 /**
  * The energy of a day of the month (N21, D595): the weakest pool of the day – the weakest at the strip's darkest minute (T2607) – its
@@ -118,15 +129,26 @@ export function valuesAt(curves: Record<Pool, Curve>, at: number): PoolValues | 
 }
 
 /**
- * The weakest pool at a minute and its shade (D500): below the reserve – „poniżej rezerwy”, less than 15 above it – „uwaga”,
- * else „dobrze”. The values are the numbers on the screen – rounded once, by `valuesAt` (T1281); the type `OnScreen`
- * lets nothing else in (T1290). A tie – the first pool (głowa, emocje, bodźce, ciało).
+ * The weakest pool at a minute and its shade (D500): at the reserve or below it – „poniżej rezerwy” (D689: the exact value, `atOrBelowReserve`),
+ * less than 15 above it on the screen – „uwaga”, else „dobrze”. The values are the curve's own, not rounded (D689 in place of T1290's numbers on
+ * the screen – the number shown is rounded once, by `onScreen`). A tie – the first pool (głowa, emocje, bodźce, ciało).
  */
-export function stripState(v: PoolValues, reserve: number): { pool: Pool; state: EnergyShade } {
+export function stripState(v: Readonly<Record<Pool, number>>, reserve: number): { pool: Pool; state: EnergyShade } {
   let pool: Pool = POOLS[0]!
   for (const p of POOLS) if (v[p] < v[pool]) pool = p
   const w = v[pool]
   return { pool, state: shadeOf(w, reserve) }
+}
+
+/** The four smoothed pools at the minute `at`, not rounded (D689: the threshold of the reserve reads the exact value); null outside the samples. */
+export function exactAt(curves: Record<Pool, Curve>, at: number): Record<Pool, number> | null {
+  const out = {} as Record<Pool, number>
+  for (const p of POOLS) {
+    const v = curveAt(curves[p], at)
+    if (v == null) return null
+    out[p] = v
+  }
+  return out
 }
 
 /** A run of the strip: from `from` to `to` (minutes) one pool is the weakest, in one shade. */
@@ -141,12 +163,15 @@ export interface StripRun {
 export interface Weakest {
   pool: Pool
   value: OnScreen
+  /** Its value not rounded (D689 – what the shade and the darkest minute read). */
+  exact: number
   state: EnergyShade
 }
 
 /**
  * Every minute the strip of a column shades (T1281, T2607): from the first minute of the curves' span to the one before its end,
- * the four smoothed pools as numbers on the screen (`valuesAt`) and the weakest of them with its shade (`stripState`) – the one walk
+ * the four smoothed pools (`exactAt` – D689: the shade from the exact value, the number on the screen rounded once) and the weakest of them with
+ * its shade (`stripState`) – the one walk
  * both the strip's runs (`stripRuns`) and the dot of a day of the month (`dayEnergy`) read, so the dot never says what the strip
  * does not. Nothing to shade (no track, no span) – `visit` is never called.
  */
@@ -157,10 +182,10 @@ export function eachStripMinute(track: Pick<EnergyTrack, 'samples' | 'reserve'> 
   if (!span) return
   const [from, to] = span
   for (let at = from; at < to; at++) {
-    const v = valuesAt(curves, at)
+    const v = exactAt(curves, at)
     if (!v) continue
     const { pool, state } = stripState(v, track.reserve)
-    visit(at, { pool, value: v[pool], state })
+    visit(at, { pool, value: onScreen(v[pool]), exact: v[pool], state })
   }
 }
 
@@ -183,7 +208,7 @@ const dotMemo = new WeakMap<object, DayEnergy | null>()
 
 /**
  * The energy of the day of `track` (N21, D595, T2600, T2607): the strip's darkest minute – of the minutes the strip shades
- * (`eachStripMinute`), the one whose weakest pool is the lowest on the screen; a tie – the pool first of głowa, emocje, bodźce,
+ * (`eachStripMinute`), the one whose weakest pool is the lowest (D689: by its exact value – the shade's own); a tie – the pool first of głowa, emocje, bodźce,
  * ciało (as `stripState` within a minute), then the earlier minute. Its value, its shade, the reserve and whether the curve is the
  * assumed one (a day to come, today before its own check-in – T903, T2430). Null – nothing the strip would shade (T1286).
  */
@@ -193,7 +218,7 @@ export function dayEnergy(track: Pick<EnergyTrack, 'samples' | 'reserve' | 'assu
   if (known !== undefined) return known
   let best: Weakest | null = null
   eachStripMinute(track, (_at, w) => {
-    if (!best || w.value < best.value || (w.value === best.value && POOLS.indexOf(w.pool) < POOLS.indexOf(best.pool))) best = w
+    if (!best || w.exact < best.exact || (w.exact === best.exact && POOLS.indexOf(w.pool) < POOLS.indexOf(best.pool))) best = w
   })
   const found = best as Weakest | null
   const dot: DayEnergy | null = found && { pool: found.pool, value: found.value, state: found.state, reserve: track.reserve, assumed: track.assumed === true }

@@ -36,6 +36,12 @@ export interface WeekPush {
    * one day.
    */
   move?: { blockId: string; name: string; from: string; to: string; stayed?: Stayed[] }
+  /**
+   * D708 p. 2: the moved block lies on others there – the words („Nakłada się na 2 bloki”, „nakłada się na stały (12:30)”) and „Rozsuń” (the push
+   * apart of before on a click). Absent – nothing under it.
+   */
+  lies?: string
+  act?: { label: string; run: () => Promise<string | void> }
 }
 
 /** A block anchored to the moved one that stayed on its day: its name and why (D424, D426, T965). */

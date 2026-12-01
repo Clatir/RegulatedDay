@@ -7,6 +7,7 @@
  */
 import type { ReactNode } from 'react'
 import { morningWarnings, type MorningWarning } from '@shared/engine/morning'
+import { energyNow } from '@shared/engine/energy'
 import { atOf } from '@shared/engine/grid'
 import { durationLabel, logicalClock } from '@shared/format'
 import { logicalMinuteOf } from '@shared/time/day'
@@ -22,11 +23,14 @@ const WORDS: Record<MorningWarning, (m: DayModel, lm: (i: number) => string, pas
   budget: (m) => `Plan przekracza budżet pracy (${durationLabel(m.state.budgetUsedMin + m.state.budget.forecastMin)} z ${durationLabel(m.state.budget.limitMin)}) – to tylko ostrzeżenie.`
 }
 
-/** The warnings of the day in words, the engine's order (the plan's three, then the energy's); `past` – a day gone by: no advice. */
-export function dayWarningTexts(model: Pick<DayModel, 'date' | 'state' | 'energy'>, past = false): string[] {
+/**
+ * The warnings of the day in words, the engine's order (the plan's three, then the energy's – D688: today from now on as the lanes count it,
+ * `energyNow`); `past` – a day gone by: no advice.
+ */
+export function dayWarningTexts(model: Pick<DayModel, 'date' | 'ctx' | 'state' | 'energy'>, past = false): string[] {
   const m = model as DayModel
   const lm = (idx: number) => logicalClock(logicalMinuteOf(m.date, atOf(m.state.grid, idx)))
-  const energy = m.energy.warnings.map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+  const energy = (m.ctx ? energyNow(m.ctx, m.state, m.energy) : m.energy).warnings.map((w) => w.charAt(0).toUpperCase() + w.slice(1))
   return [...morningWarnings(m.state).map((w) => WORDS[w](m, lm, past)), ...energy]
 }
 

@@ -36,8 +36,8 @@ D247, D263, D296, T202, T372. Decyzje T478–T481, T502, T503. Elementy w pasku 
   zakotwiczone, w tle) stoi – ułożenie, które ją rusza, odpada (T611).
   Kolejności przerwy: wszystkie do `ORDER_EXACT_MAX` = 6, do `ORDER_MAX_BLOCKS` = 12 zamiany po dwa; starty sekwencyjnie
   (pierwsze miejsce zostaje, przerwa planowana tylko > bufor, bufor od nowa – T610), prognoza musi postawić je dokładnie tam;
-  szacunek energii przerwy od końca bloków przed pierwszym miejscem (T613; koszty, czas wolny ≥ 30 min albo po końcu pracy
-  jak „gra”, przełączenie 2, kontakt 2, 0–100; reszta dnia przesunięta o zmianę na końcu przerwy) tylko porządkuje: po
+  szacunek energii przerwy od końca bloków przed pierwszym miejscem (T613; koszt całości bloku rozłożony równo na jego miejsce – D695,
+  D696: bez „gra” w czasie wolnym, bez przełączeń i kontaktu; 0–100; reszta dnia przesunięta o zmianę na końcu przerwy) tylko porządkuje: po
   `ORDER_TOP` = 2 najlepsze każdej przerwy liczone ponownie (dzień i energia) od największego zysku, potem najlepsze
   przerw z poprawą razem (gdy kolejności ma > 1 przerwa) – razem najwyżej `ORDER_COUNTS` = 4 (T609; `limits` – testy); każde
   ułożenie raz (klucz po startach); pierwszy blok przerwy za blokiem przed nią z buforem (T619); szacunek z przełączeniem w

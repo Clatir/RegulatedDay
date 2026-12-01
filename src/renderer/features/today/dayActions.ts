@@ -20,20 +20,22 @@ import type { Freed } from '@shared/engine/gaps'
 import { gridOf } from '@shared/engine/grid'
 import type { AnyEvent } from '@shared/model/events'
 import { createDay, dayPlan } from '@shared/engine/createDay'
-import { copiedDay, moveBetweenDays, stayRuleOf, wakeChange } from '@shared/engine/planEdit'
+import { copiedDay, moveBetweenDays, NO_STAY, onlySelected, stayRuleOf, wakeChange } from '@shared/engine/planEdit'
 import type { DayContext, DayState } from '@shared/engine/day'
-import type { EnergyState } from '@shared/engine/energy'
+import { energyNow, type EnergyState } from '@shared/engine/energy'
 import { cheapestSwap, energyOrderVariant, lowestEnergy, reserveWarned, type CheapestSwap } from '@shared/engine/energyOrder'
 import type { Variant } from '@shared/engine/variants'
 import { blockName, nameById, type Names } from '@shared/blockName'
 import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
-import { countLabel, logicalClock, plDate, plural } from '@shared/format'
+import { countLabel, logicalClock, plDate, plDateWithWeekday, plural } from '@shared/format'
 import { keptText } from '@shared/groupText'
 import type { DaySnapshot } from '@shared/model/events'
 import { attachmentUndoOf, ownAttachmentIds, removalEdits, restoreEdits, type AttachmentUndo } from '@shared/model/attachment'
-import { dayFilesNow, editOf, isSaved, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
+import { dayFilesNow, editOf, isSaved, outcomeFate, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
 import { countedDay, dayUsable, type DayModel } from '../../store/day'
 import { skipCheckin, toast, undoToast, useUi } from '../../store/ui'
+import { showGroupLine, UndoNotDone, undoneWith, type GroupAct, type GroupAnswer } from '../../store/groupLine'
+import { movedAheadText } from '@shared/engine/moveAhead'
 import { checkinSkipId } from '@shared/engine/reminders'
 import { MOVE_GONE_TEXT, movedDay, stayedOf, type Stayed, type WeekPush, type WeekPushedDay } from '../../store/weekPush'
 import { GONE_DAYS, proposalMemory, type ProposalDay } from './proposalMemory'
@@ -163,11 +165,14 @@ export async function pushDayBlocks(
   seen: RawRecord | null,
   change: (raw: RawRecord) => RawRecord,
   pushed: readonly PushedStart[],
-  sent: { entry: EditEntry | null; made: RawRecord | null; standing?: PlanStanding } = { entry: null, made: null },
+  sent: { entry: EditEntry | null; made: RawRecord | null; standing?: PlanStanding; state?: SendState; guard?: () => boolean; blocked?: boolean } = { entry: null, made: null },
   line = true,
   stands?: (raw: RawRecord) => PlanStanding
 ): Promise<EditOutcome[] | null> {
   const out = await trySaveWith(async () => {
+    // T3361: `guard` – asked in the turn of the write (a question about the day waiting): nothing written, `blocked` says so.
+    sent.blocked = sent.guard?.() === true
+    if (sent.blocked) return []
     const before = (await dayFilesNow([date], () => seen))[date] ?? null
     sent.standing = stands?.(dayRaw(before, date)) ?? 'stands'
     if (sent.standing !== 'stands') return []
@@ -175,7 +180,8 @@ export async function pushDayBlocks(
     sent.entry = editOf(paths.day(date), before, after)
     sent.made = sent.entry?.create ? after : null
     return [sent.entry]
-  })
+    // `sent.state` – whether it was sent (a fate not known after the send is a question to its caller, `saveAnswer`).
+  }, sent.state)
   if (isSaved(out) && sent.entry && pushed.length) {
     try {
       await (line ? window.rd.planPushed(date, pushed.length, sent.entry, sent.made) : window.rd.planPushed(date, pushed.length, sent.entry, sent.made, false))
@@ -192,7 +198,7 @@ export async function pushDayBlocks(
  * while the file stands as it left it); pushed – the bar's line „Przesunięto N bloków · Cofnij” takes it back, the window only
  * says it (as a new block, `newBlocksToast`).
  */
-export async function saveParallel(date: string, seen: RawRecord | null, plan: readonly PlanBlock[], c: ParallelChange, openId: string | null): Promise<EditOutcome[] | null> {
+export async function saveParallel(date: string, seen: RawRecord | null, plan: readonly PlanBlock[], c: ParallelChange, openId: string | null, lies?: MoveLies): Promise<EditOutcome[] | null> {
   const sent: { entry: EditEntry | null; made: RawRecord | null } = { entry: null, made: null }
   const pushed = pushedStarts(plan, c)
   // D428: blocks of an unchecked calendar pushed too – the window says so (the bar's line never does), as after a drag.
@@ -200,9 +206,40 @@ export async function saveParallel(date: string, seen: RawRecord | null, plan: r
   const text = hidden ? `${c.text} · ${pushedText(pushed.length, hidden)}` : c.text
   const out = await pushDayBlocks(date, seen, (r) => putChange(r, date, plan, c), pushed, sent)
   if (!isSaved(out) || !sent.entry) return out
-  if (pushed.length) toast(text, 'info')
+  // D708: it lies on other blocks – the line of „Dziś” with „Rozsuń” and „Cofnij”.
+  if (lies?.text) showMoveLine(date, sent.entry, sent.made, `${text} · ${lies.text}`, lies.act)
+  else if (pushed.length) toast(text, 'info')
   else undoEditToast(date, sent.entry, sent.made, text)
   return out
+}
+
+/** What a moved block lies on (D708): the words of the line and „Rozsuń” (none – no button). */
+export interface MoveLies {
+  text: string | null
+  act?: GroupAct
+}
+
+/**
+ * The line of „Dziś” after a move of one block that left it on others (D708 p. 2): `text` („Nakłada się na 2 bloki”), „Rozsuń” (`act`) and
+ * „Cofnij” – the move taken back while the file stands as it left it (`undoEditAnswer`).
+ */
+export function showMoveLine(date: string, entry: EditEntry, made: RawRecord | null, text: string, act?: GroupAct): void {
+  showGroupLine('today', { text, undo: () => undoEditAnswer(date, entry, made), redo: true, ...(act ? { act } : {}) })
+}
+
+/**
+ * A saved edit of a day taken back for a line's „Cofnij” (D708; the rule of `undoEditToast`): in its turn, while the file stands as it left it;
+ * changed since – it stays, and the answer says so; not saved – `UndoNotDone` (the save said why: the line stays).
+ */
+export async function undoEditAnswer(date: string, entry: EditEntry, made: RawRecord | null): Promise<string | void> {
+  let stood = true
+  const o = await trySaveWith(async () => {
+    const now = (await dayFilesNow([date], () => null))[date] ?? null
+    stood = editStands(entry, now, made)
+    return [stood ? inverseEdit(entry, now, made) : null]
+  })
+  if (!isSaved(o)) throw new UndoNotDone()
+  return stood ? undefined : PLAN_CHANGED_TEXT
 }
 
 /**
@@ -271,7 +308,8 @@ export function energyOrderKey(m: EnergyOrderDay): string {
     String(last?.id ?? ''),
     m.energy.enabled,
     m.energy.variants,
-    lowestEnergy(m.energy) ?? '',
+    // D688: today from now on as the lanes count it (what the search counts).
+    lowestEnergy(energyNow(m.ctx, m.state, m.energy)) ?? '',
     m.dayFile?.asked[ENERGY_ORDER_ASKED] ?? '',
     places
   ].join('|')
@@ -439,7 +477,7 @@ export const swapMemory = proposalMemory<CheapestSwap>({
  * null – no warning of energy at the reserve, nothing to count (the side panel renders at every count of the day). Once per day
  * counted – the window passes it on to `cheapestSwapPeek` and `cheapestSwapCached`.
  */
-export const cheapestSwapKeyOf = (m: SwapDay): string | null => (reserveWarned(m.energy) ? `${m.date}|${energyOrderKey(m)}` : null)
+export const cheapestSwapKeyOf = (m: SwapDay): string | null => (reserveWarned(energyNow(m.ctx, m.state, m.energy)) ? `${m.date}|${energyOrderKey(m)}` : null)
 
 /**
  * The cheapest swap of a day (N22) counted again only when the day changes (`cheapestSwapKeyOf`, T616): the search runs in the
@@ -553,6 +591,132 @@ async function clickTimer(block: string, date: string, a: 'removeBegun' | 'undoR
  * with it („Potwierdź”). The IPC throwing is an answer, not an unhandled rejection.
  */
 export const clickResize = (block: string, date: string, to: number, confirm: boolean): Promise<TimerResult> => timerClick({ a: 'resize', block, day: date, to, ...(confirm ? { confirm: true } : {}) })
+
+/**
+ * D706: a begun block (ended, or paused) dragged on the axis of „Dziś” to now or later. The plan first – its new hour, the same edit as any move (`save`:
+ * „Dziś”'s `saveChange`; meanwhile the block still stands where it ran, so nothing of the day starts it by its old hour) –, then its run off the day (the
+ * timer's `unrun`: the day folds as if it never began – the energy, the grades); `unrun` refused – the plan goes back and it is said (a block that has not
+ * begun meanwhile – the move alone). The line of „Dziś” „Przeniesiono: <nazwa> · przebieg zdjęty z dnia[ · Nakłada się …] · [Rozsuń ·] Cofnij”: its
+ * „Cofnij” brings the run back first (`rerun`; refused – said, the plan stays), then the plan (while the file stands as the move left it).
+ * T3360 (final review, replaces part of T3359): a day with a question about it waiting (`dayAsked` – the questions of the view; the queue's overlay of a
+ * pending edit is no write) – the move is refused at once (`MOVE_ASKED_TEXT`), nothing saved, nothing taken off. A plan's write that is not saved at once
+ * (`moveFate`: a question, or sent with its fate not known) takes nothing off, neither now nor later – one word (`moveFateSaid`), the save's own notice
+ * not besides it (`SendState.saysPending`). An empty edit (the plan has this hour already) – the run off the day all the same, nothing of the plan to
+ * take back.
+ */
+export async function moveBegunBlock(o: MoveBegun): Promise<boolean> {
+  // T3361: the question is asked in the turn of the write (`guard` through `pushDayBlocks`, as `moveWithinDay`) – never one read before it.
+  const sent: MoveSent = { entry: null, made: null, state: { afterSend: false, saysPending: true }, guard: () => dayAsked([o.date]) }
+  const r = await o.save(sent)
+  if (sent.blocked) {
+    toast(MOVE_ASKED_TEXT, 'info', 8000)
+    return false
+  }
+  const fate = moveFate(r.out, sent.state)
+  if (fate !== 'saved') {
+    moveFateSaid(fate)
+    return false
+  }
+  return unrunAfterMove(o, sent.entry, sent.made)
+}
+
+/** T3360: a move of a begun block gone by is refused while a day it touches has a question waiting („Dziś”, „Tydzień”). */
+export const MOVE_ASKED_TEXT = 'Najpierw odpowiedz na pytanie o ten dzień – potem przeniesiesz blok.'
+/** T3361: … the question is about the day it goes to (another one): named. */
+export const moveAskedText = (day?: string): string => (day ? `Najpierw odpowiedz na pytanie o dzień ${plDateWithWeekday(day)} – potem przeniesiesz blok.` : MOVE_ASKED_TEXT)
+/** T3361: dropped where its plan has it already (nothing to write) – its run stays, nothing to take back. */
+export const MOVE_EMPTY_TEXT = 'Blok już stoi w tym miejscu – przebieg został w dniu.'
+
+/** T3360: whether one of the days `dates` has a question about its file waiting for your answer (the view's questions – never a file read through the queue's overlay). */
+export function dayAsked(dates: readonly string[]): boolean {
+  const rels = new Set(dates.map((d) => paths.day(d)))
+  return (useData.getState().view?.questions ?? []).some((q) => rels.has(q.rel))
+}
+
+/** What became of the plan's write of a move of a begun block (T3360, T3361 – one rule for „Dziś” and „Tydzień”). */
+export type MoveFate = 'saved' | 'asked' | 'unknown' | 'empty' | 'refused'
+
+/**
+ * T3361 (replaces part of T3360): the plan's write of a move as the run reads it – written into the files, every entry (`applied`): `saved`; nothing to write
+ * (`out` empty – the plan has this hour already): `empty`; one refused (`outcomeFate` – a broken file, withdrawn): `refused` (its error said by the save);
+ * a question or an edit `waiting` (for whatever reason – the folder away, behind a question, after its owner: no write of the file yet): `asked`; sent with
+ * no whole answer (`out` null after the send): `unknown`. Only `saved` takes the run off the day.
+ */
+export function moveFate(out: readonly EditOutcome[] | null, state?: SendState): MoveFate {
+  if (out == null) return state?.afterSend ? 'unknown' : 'refused'
+  if (!out.length) return 'empty'
+  if (out.every((o) => o.status === 'applied')) return 'saved'
+  return out.some((o) => outcomeFate(o) === 'refused') ? 'refused' : 'asked'
+}
+
+/** T3360, T3361: the one word of a move not saved – its run stays in the day; refused – the save said why. */
+export function moveFateSaid(fate: MoveFate): void {
+  if (fate === 'asked') toast(UNRUN_ASKED_TEXT, 'info', 8000)
+  else if (fate === 'unknown') toast(UNRUN_UNKNOWN_TEXT, 'info', 8000)
+  else if (fate === 'empty') toast(MOVE_EMPTY_TEXT, 'info', 8000)
+}
+
+/** What the save of the move fills in: its edit, the file it made, whether it was sent (`SendState` – a fate not known after the send is no save). */
+export interface MoveSent {
+  entry: EditEntry | null
+  made: RawRecord | null
+  state?: SendState
+  /** T3361: asked in the turn of the write – true: nothing is written (`blocked`). */
+  guard?: () => boolean
+  blocked?: boolean
+}
+
+/** What a move of a begun block gone by needs (`moveBegunBlock`). */
+export interface MoveBegun {
+  date: string
+  id: string
+  name: string
+  save: (sent: MoveSent) => Promise<{ out: EditOutcome[] | null }>
+  lies: MoveLies
+}
+
+/** T3360: the move of a begun block became a question – its run stays in the day (no promise of later). */
+export const UNRUN_ASKED_TEXT = 'Przeniesienie czeka na zapis – przebieg został w dniu.'
+/** T3360: the move was sent and its fate is not known – its run stays in the day. */
+export const UNRUN_UNKNOWN_TEXT = 'Nie wiem, czy przeniesienie się zapisało – przebieg został w dniu.'
+/** The timer could not be asked (IPC): our words, never Electron's. */
+export const UNRUN_FAILED_TEXT = 'przebieg nie zszedł z dnia – sprawdź oś'
+/** … and for its „Cofnij” (`rerun`): „Nie cofnięto: przebieg nie wrócił – sprawdź oś”. */
+export const RERUN_FAILED_TEXT = 'przebieg nie wrócił – sprawdź oś'
+
+/** A click of the timer whose IPC may throw: its answer – `failed` (our words, never Electron's, T3197) when it throws; the error to the console. */
+export async function timerSaid(req: TimerIn, failed: string): Promise<TimerResult> {
+  try {
+    return await window.rd.timer(req)
+  } catch (e) {
+    console.warn('D706: przebieg przeniesionego bloku', e)
+    return { ok: false, why: failed, confirm: null }
+  }
+}
+
+/** After the move is written: the run off the day (`unrun`); refused – the plan goes back; the line with one „Cofnij” of both. */
+async function unrunAfterMove(o: MoveBegun, entry: EditEntry | null, made: RawRecord | null): Promise<boolean> {
+  // Only a written move (`moveFate` 'saved' – never an empty edit, T3361) comes here.
+  const u = await timerSaid({ a: 'unrun', block: o.id, day: o.date }, UNRUN_FAILED_TEXT)
+  if (!u.ok && u.code !== 'notBegun') {
+    toast(`Nie przeniesiono: ${u.why ?? 'przebieg nie zszedł z dnia'}`, 'error', 6000)
+    if (entry) await undoEditAnswer(o.date, entry, made).catch(() => undefined)
+    return false
+  }
+  let runBack = u.ok
+  const undo = async (): Promise<GroupAnswer> => {
+    if (runBack) {
+      const b = await timerSaid({ a: 'rerun', block: o.id, day: o.date }, RERUN_FAILED_TEXT)
+      if (!b.ok) return `Nie cofnięto: ${b.why ?? RERUN_FAILED_TEXT}`
+      runBack = false
+    }
+    // An empty edit (the plan had this hour) – nothing of the plan to take back.
+    return undoneWith(entry ? ((await undoEditAnswer(o.date, entry, made)) ?? undefined) : undefined)
+  }
+  // A block whose start was taken back meanwhile (`notBegun`) had no run to take off: the line says the move alone.
+  showGroupLine('today', { text: [movedAheadText(o.name, u.ok), o.lies.text].filter((x): x is string => !!x).join(' · '), undo, ...(o.lies.act ? { act: o.lies.act } : {}) })
+  return true
+}
 
 /** The edit of the plan did not go and will not: nothing was sent, or the file is broken (a conflict stays as a question and may still pass). */
 const refusedEdit = (out: readonly EditOutcome[] | null): boolean => out == null || out.some((o) => o.status === 'broken')
@@ -792,7 +956,8 @@ export async function moveDayBlock(fromDate: string, fromRaw: RawRecord | null, 
     if (counted && !was) throw new Error(MOVE_GONE_TEXT)
     const block = blockNow(dayRaw(from, fromDate), fromDate, was ?? b)
     const settings = day?.ctx.snapshot.settings ?? opts.names?.settings
-    const two = moveBetweenDays(from, to, block, dayPlan, fromDate, toDate, byYou, { stay: settings ? stayRuleOf(day?.state.facts, settings) : undefined })
+    // D708 p. 3: what is anchored to it stays on its day with its hour (only the block moves).
+    const two = moveBetweenDays(from, to, block, dayPlan, fromDate, toDate, byYou, { stay: onlySelected(settings ? stayRuleOf(day?.state.facts, settings) : NO_STAY, dayPlan, new Set([block.id])) })
     stayed = stayedOf(two.stayers, day ? { ctx: day.ctx, facts: day.state.facts } : null, opts.names)
     const bring = editOf(paths.day(toDate), to, two.target)
     const leave = editOf(paths.day(fromDate), from, two.source)

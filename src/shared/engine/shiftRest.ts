@@ -5,7 +5,7 @@
  * shows it (`shiftPatches` from `axisStart` – today the forecast's place, a day to come its plan, a 25-hour day's doubled hour as there), so the
  * breaks between them stay; one without an hour of its own („po bloku”) gets one there (its anchor dropped); nothing else moves – a fixed,
  * protected or begun block stays and one of the rest may lie on it, or on a block before the rest (said on a fixed or a protected one only,
- * D72, D684) – the day's forecast lays it as for any plan (today one on a fixed block behind it, D683). Later: past the day's last start the rest is laid back from 03:59 a minute apart, in its order (T2492). Earlier: never before
+ * D72, D684) – the day's forecast lays it as for any plan (at its hour, beside a fixed block – D708, D701). Later: past the day's last start the rest is laid back from 03:59 a minute apart, in its order (T2492). Earlier: never before
  * now (today) nor 04:00 – a block that would be stands there and the next ones that would be follow it one after another, in their order; never
  * later than its plan (such a block keeps its place, its anchor too). Waiting, session, lecture and background blocks stay; the buffers of
  * decompression (N7, T2475) follow their block and are never written; a group of parallel blocks goes whole. With the settings' changes

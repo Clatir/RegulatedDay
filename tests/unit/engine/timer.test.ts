@@ -163,25 +163,26 @@ describe('kliknięcia timera', () => {
 })
 
 describe('działania automatyczne prowadzącego', () => {
-  it('blok stały zaczyna się sam o czasie z planu i pauzuje biegnący blok elastyczny; Dalej po nim wznawia przerwany', () => {
-    const s = day([block({ id: 'a', cat: 'inne', at: '08:00', min: 120 }), block({ id: 'w', cat: 'zajecia-zdalne', at: '09:00', min: 60, fixed: true })]).observe('07:00', null)
+  it('blok stały zaczyna się sam o czasie z planu; biegnący blok elastyczny biegnie dalej w tle do swojego końca (D701, zastępuje pauzę D350)', () => {
+    const s = day([block({ id: 'a', cat: 'inne', at: '08:00', min: 150 }), block({ id: 'w', cat: 'zajecia-zdalne', at: '09:00', min: 60, fixed: true })]).observe('07:00', null)
     click(s, '08:00', { a: 'start', block: 'a' })
     const out = leader(s, '09:00')
     expect(out.map((e) => [e.k, e.block, e.autoRule])).toEqual([
-      ['block.pause', 'a', 'fixedStart'],
+      ['block.fg', 'a', 'fixedStart'],
       ['block.start', 'w', 'fixedStart']
     ])
     // Written once: the next check writes nothing more.
     expect(leader(s, '09:01')).toEqual([])
     expect(fgId(s, '09:05')).toBe('w')
-    expect(timerNow(s.state('09:05')).paused.map((p) => p.info.id)).toEqual(['a'])
+    expect(timerNow(s.state('09:05')).paused).toEqual([])
+    expect(timerNow(s.state('09:05')).bg.map((p) => p.info.id)).toEqual(['a'])
     // 10 min after its planned end without a reaction it ends at its planned end.
     expect(leader(s, '10:05')).toEqual([])
     const end = leader(s, '10:10')
     expect(end).toEqual([expect.objectContaining({ k: 'block.end', block: 'w', autoRule: 'fixedNoReaction', at: s.at('10:00') })])
-    expect(timerNow(s.state('10:11')).next?.id).toBe('a')
-    click(s, '10:12', { a: 'next' })
-    expect(fgId(s, '10:13')).toBe('a')
+    // „a” behind to its own planned end (10:30) – there it ends by itself, done.
+    expect(leader(s, '10:29')).toEqual([])
+    expect(leader(s, '10:30')).toEqual([expect.objectContaining({ k: 'block.end', block: 'a', autoRule: 'fixedBeside', at: s.at('10:30'), done: true })])
   })
 
   it('blok stały sprzed pierwszego użycia komputera zaczyna się przy pierwszym użyciu („do potwierdzenia”)', () => {
@@ -468,7 +469,8 @@ describe('poprawki po przeglądzie E4a', () => {
     click(s, '08:00', { a: 'start', block: 'a' })
     leader(s, '09:00')
     const autos = s.state('09:05').facts.autos
-    return { s, pause: autos.find((x) => x.k === 'block.pause')!, start: autos.find((x) => x.k === 'block.start' && x.block === 'w')! }
+    // D701: the flexible block sent behind (no pause) – the pair of D350 is that and the start.
+    return { s, pause: autos.find((x) => x.k === 'block.fg')!, start: autos.find((x) => x.k === 'block.start' && x.block === 'w')! }
   }
 
   it.each([['pauzy', 'pause'], ['startu bloku stałego', 'start']] as const)('„Cofnij” %s przy starcie bloku stałego cofa parę (w czasie bloku stałego): elastyczny biegnie jak przed startem, stały niezaczęty, bez wyzwalacza wariantów (D350)', (_name, which) => {

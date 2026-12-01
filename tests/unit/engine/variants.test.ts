@@ -69,7 +69,8 @@ describe('warianty przy brakującym czasie', () => {
   it('blok stały, który zaczął się nad biegnącym blokiem elastycznym, wyzwala sprawdzenie', () => {
     const plan = [block({ id: 'a', cat: 'inne', at: '08:00', min: 120 }), block({ id: 'w', cat: 'zajecia-zdalne', at: '09:00', min: 60, fixed: true }), block({ id: 'c', cat: 'analiza', at: '10:00', min: 60 })]
     const s = new Scenario({ date: DATE, plan }).observe('07:00', null)
-    s.approve('11:15', '07:30')
+    // D708: c stands at its hour (10:00–11:00), a's rest after w (10:00–11:00): the end of work 11:00 – past a boundary of 10:45.
+    s.approve('10:45', '07:30')
     s.start('a', '08:00').pause('a', '09:00').start('w', '09:00')
     const causes = variantCauses(s.state('09:01'), null)
     expect(causes.map((c) => c.id.replace(/^variants:[\d-]+:/, ''))).toEqual(['fixed:w:a'])
@@ -104,7 +105,8 @@ describe('warianty przy brakującym czasie', () => {
     const plan = [
       block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }),
       block({ id: 'b1', cat: 'inne', at: '09:00', min: 60 }),
-      block({ id: 'b2', cat: 'inne', at: '10:00', min: 60 }),
+      // D708: without an hour of its own – it follows b1 and jumps the fixed block as before (a block of its own hour stands at it).
+      { ...block({ id: 'b2', cat: 'inne', at: '10:00', min: 60 }), startMin: null },
       block({ id: 'w', cat: 'inne', at: '11:00', min: 60, fixed: true })
     ]
     const s = new Scenario({ date: DATE, plan, settings: { transitionBufferMin: 0 } }).observe('07:00', null)
@@ -208,7 +210,8 @@ describe('warianty przy brakującym czasie', () => {
     const plan = [
       block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }),
       block({ id: 'b1', cat: 'inne', at: '09:00', min: 60 }),
-      block({ id: 'b2', cat: 'inne', at: '10:00', min: 60 }),
+      // D708: without an hour of its own – it follows b1 and jumps the fixed block as before.
+      { ...block({ id: 'b2', cat: 'inne', at: '10:00', min: 60 }), startMin: null },
       block({ id: 'w', cat: 'inne', at: '11:00', min: 60, fixed: true })
     ]
     const s = new Scenario({ date: DATE, plan, settings: { transitionBufferMin: 0 } }).observe('07:00', null)
@@ -238,7 +241,8 @@ describe('warianty przy brakującym czasie', () => {
   })
 
   it('pilna prośba z szacunkiem: prognoza zna go od razu – przyczyna już przy jej starcie', () => {
-    const plan = [block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), block({ id: 'b', cat: 'inne', at: '09:00', min: 60 })]
+    // D708: b without an hour of its own follows a (a block of its own hour would stand at 09:00).
+    const plan = [block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), { ...block({ id: 'b', cat: 'inne', at: '09:00', min: 60 }), startMin: null }]
     const s = new Scenario({ date: DATE, plan }).observe('07:00', null)
     s.approve('10:30', '07:30')
     s.start('a', '08:00').pause('a', '08:30')
@@ -273,7 +277,7 @@ describe('warianty przy brakującym czasie', () => {
 })
 
 describe('warianty przy rezerwie energii', () => {
-  it('pula na poziomie rezerwy: regeneracja sposobem dobranym do puli i najdroższy blok tej puli na jutro albo krócej', () => {
+  it('pula na poziomie rezerwy: regeneracja sposobem dobranym do puli i najdroższy blok tej puli na jutro – bez „krócej o połowę” (D697: skrócenie nie zmienia kosztu)', () => {
     const plan = [block({ id: 'a', cat: 'inne', at: '13:00', min: 60 }), block({ id: 'b', cat: 'analiza', at: '14:00', min: 90 })]
     const s = new Scenario({ date: DATE, plan }).observe('07:00', null)
     const st = s.state('12:00')
@@ -281,12 +285,24 @@ describe('warianty przy rezerwie energii', () => {
     const cause = variantCauses(st, energy).find((c) => c.kind === 'energy')!
     expect(cause).toMatchObject({ pool: 'head' })
     const v = variantsFor(s.contextAt(s.at('12:00')), st, cause, names)
-    expect(v.map((x) => x.id)).toEqual(['regenTomorrow', 'regenShorter', 'keep'])
+    expect(v.map((x) => x.id)).toEqual(['regenTomorrow', 'keep'])
+    expect(v.some((x) => /krócej o połowę/.test(x.label))).toBe(false)
     // „Analiza” costs the head the most (3 per hour against 1): it goes.
     expect(v[0]!.changes).toEqual([expect.objectContaining({ k: 'regen', durationMin: 20 }), { k: 'tomorrow', block: 'b' }])
     expect(v[0]!.label).toMatch(/20 min teraz · Analiza na jutro$/)
     // The regeneration lands in the plan as a block.
     expect(planWith(s.contextAt(s.at('12:00')), v[0]!.changes).some((p) => p.categoryId === 'regeneracja')).toBe(true)
+  })
+
+  it('D697 p. 2: najdroższy blok „nie przenosić na jutro” – sama regeneracja, nie „<blok> krócej o połowę”', () => {
+    const plan = [block({ id: 'r', cat: 'inne', at: '13:00', min: 60 })]
+    const s = new Scenario({ date: DATE, plan, settings: { categories: { inne: { noMoveTomorrow: true } } } }).observe('07:00', null)
+    const st = s.state('12:00')
+    const energy = { known: true, enabled: true, variants: true, atReserve: { head: true, emotions: false, senses: false }, descents: [{ pool: 'head', at: st.now, silent: false }] } as unknown as EnergyState
+    const cause = variantCauses(st, energy).find((c) => c.kind === 'energy')!
+    const v = variantsFor(s.contextAt(s.at('12:00')), st, cause, names)
+    expect(v.map((x) => x.id)).toEqual(['regen', 'keep'])
+    expect(v[0]!.changes).toEqual([expect.objectContaining({ k: 'regen', durationMin: 20 })])
   })
 
   it('D648: blok „Nie licz do energii” nie jest najdroższym blokiem puli – na jutro idzie następny', () => {

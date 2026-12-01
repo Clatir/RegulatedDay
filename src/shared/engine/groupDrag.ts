@@ -14,9 +14,10 @@ import { dayFileFrom, PLAN_MAX, PLAN_MIN, type PlanBlock } from '../model/plan'
 import { addDays } from '../time/zone'
 import { dayPlan } from './createDay'
 import type { BlockFact } from './facts'
-import { axisStartsOf, followsMoving, groupPush, judgeGroup, patchedPlan, pushedPlan, shiftedDay, shiftPatches, withPushedStarts, type GroupDay, type GroupSkip } from './groupEdit'
+import { axisStartsOf, followsMoving, groupPush, judgeGroup, pushedPlan, shiftedDay, shiftedPlan, withPushedStarts, type GroupDay, type GroupSkip } from './groupEdit'
 import { groupRootOf } from './parallel'
-import { moveGroup, moveSource, moveTarget, stayRuleOf, type StayRule } from './planEdit'
+import { overlapAfter, type Overlap } from './rigid'
+import { moveGroup, moveSource, moveTarget, onlySelected, stayRuleOf, type StayRule } from './planEdit'
 import { drawnMoves, withBlock, type PushedBlock } from './pushApart'
 import { assumedDrawn } from './energy'
 
@@ -164,13 +165,18 @@ export function judgeDrag(days: ReadonlyMap<string, GroupDay>, keys: readonly Dr
   return out
 }
 
-/** A day the drag wrote: its file before and after, the blocks it pushed apart there (D367) and its plan after (the energy, the preview). */
+/**
+ * A day the drag wrote: its file before and after, the blocks it pushed apart there (D367 – a copy only; a move pushes nothing, D708) and its
+ * plan after (the energy, the preview); a move – what „Rozsuń” would write there (`spread`) and what the moved blocks lie on (`overlap`).
+ */
 export interface DraggedDay {
   date: string
   before: Raw | null
   after: Raw
   pushed: PushedBlock[]
   plan: PlanBlock[]
+  spread?: PushedBlock[]
+  overlap?: Overlap
 }
 
 /**
@@ -232,8 +238,9 @@ export function draggedDays(f: DragFiles, judged: DragJudged, today: string, o: 
     for (const date of [...new Set(judged.take.map((m) => m.date))]) {
       const day = f.days.get(date)!
       const take = judged.take.filter((m) => m.date === date)
-      const c = shiftedDay(day, raw(date), take.map((m) => m.id), judged.delta.minutes, today, o.onUnsettled)
-      out.days.push({ date, before: raw(date), after: c.raw, pushed: c.pushed, plan: c.plan })
+      const along = judged.along.filter((a) => a.date === date).map((a) => a.id)
+      const c = shiftedDay(day, raw(date), take.map((m) => m.id), judged.delta.minutes, today, o.onUnsettled, along)
+      out.days.push({ date, before: raw(date), after: c.raw, pushed: c.pushed, plan: c.plan, ...(c.spread ? { spread: c.spread } : {}), ...(c.overlap ? { overlap: c.overlap } : {}) })
       out.stages.push({ date, before: raw(date), after: c.raw, owner: false })
       out.links.push([date])
       out.moved.push(...take.map((m) => m.id), ...judged.along.filter((a) => a.date === date).map((a) => a.id))
@@ -255,7 +262,9 @@ export function draggedDays(f: DragFiles, judged: DragJudged, today: string, o: 
     const day = f.days.get(from)!
     const plan = day.ctx.plan
     const map = new Map(plan.map((b) => [b.id, b]))
-    const stay: StayRule = stayRuleOf(day.state.facts, day.ctx.snapshot.settings)
+    // D708 p. 3: only the selected ones go with a moved block – any other anchored to it stays on its day with its hour.
+    const selected = new Set([...judged.take, ...judged.along].filter((k) => k.date === from).map((k) => k.id))
+    const stay: StayRule = onlySelected(stayRuleOf(day.state.facts, day.ctx.snapshot.settings), plan, selected)
     const take = judged.take.filter((m) => m.date === from)
     const going = new Set(take.map((m) => m.id))
     const file = dayFileFrom(base.get(from) ?? {}, from)
@@ -290,11 +299,12 @@ export function draggedDays(f: DragFiles, judged: DragJudged, today: string, o: 
     const left = dayRaw(cur.get(d) ?? null, d)
     const ids = brought.get(d)
     const plan = day ? dayPlan(day.ctx.snapshot, dayFileFrom(left, d)) : dayFileFrom(left, d).blocks
-    // D367: the target's flexible blocks on the places taken – the blocks brought hold the starts they were given (a day not counted – none).
-    const pushed = day && ids && d >= today ? groupPush(day, plan, ids, { onUnsettled: o.onUnsettled }) : []
-    const after = withPushedStarts(left, d, plan, pushed)
-    if (pushed.length) out.stages.push({ date: d, before: left, after: after.raw, owner: false })
-    out.days.push({ date: d, before: base.get(d) ?? null, after: after.raw, pushed, plan: after.plan })
+    // D708 p. 2: the target's blocks on the places taken stay – „Rozsuń” pushes them apart on a click (D367, the blocks brought holding the
+    // starts they were given; a day not counted – nothing).
+    const ahead = day != null && ids != null && d >= today
+    const spread = ahead ? groupPush(day, plan, ids, { onUnsettled: o.onUnsettled }) : []
+    const overlap = ahead ? overlapAfter(day.ctx, day.state, plan, ids, d === today ? 'forecast' : 'plan') : undefined
+    out.days.push({ date: d, before: base.get(d) ?? null, after: left, pushed: [], plan: [...plan], ...(spread.length ? { spread } : {}), ...(overlap ? { overlap } : {}) })
   }
   // The blocks taken and the selected ones that went with them (one anchored to a moved block but not selected is not counted).
   const selected = new Set([...judged.take, ...judged.along].map((k) => `${k.date}|${k.id}`))
@@ -324,21 +334,21 @@ interface CopiedPlan {
   copies: PlanBlock[]
   plan: PlanBlock[]
   pushed: PushedBlock[]
+  overlap?: Overlap
 }
 
 /**
  * The copies of the selection put into day `t` (`made` – each copy and its original of day `date`; `plans` – the source days' plans by id): the
- * groups kept (`copyHeads`), the selected originals of `t` held as fixed blocks (never pushed nor written), the flexible blocks after the copies
- * pushed apart (D367, the copies holding their starts). The plan is the day's (`day`; not counted – none, nothing pushed).
+ * groups kept (`copyHeads`); D708, as the paste of D707 – nothing pushed apart, the originals untouched; what the copies lie on (`overlap`, a day
+ * counted, today or later). The plan is the day's (`day`; not counted – none).
  */
-function copiedPlan(day: GroupDay | undefined, t: string, made: ReadonlyArray<{ date: string; copy: PlanBlock; of: PlanBlock }>, plans: ReadonlyMap<string, ReadonlyMap<string, PlanBlock>>, originals: ReadonlySet<string>, today: string, onUnsettled?: () => void): CopiedPlan {
+function copiedPlan(day: GroupDay | undefined, t: string, made: ReadonlyArray<{ date: string; copy: PlanBlock; of: PlanBlock }>, plans: ReadonlyMap<string, ReadonlyMap<string, PlanBlock>>, _originals: ReadonlySet<string>, today: string, _onUnsettled?: () => void): CopiedPlan {
   const heads = copyHeads(made.map((c) => ({ key: `${c.date}|${groupRootOf(plans.get(c.date)!, c.of.id) ?? c.of.id}`, of: `${c.date}|${c.of.id}`, copy: c.copy.id })))
   const copies = made.map((c) => (heads.has(c.copy.id) ? { ...c.copy, alongside: heads.get(c.copy.id)! } : c.copy))
   const plan = copies.reduce((p, c) => withBlock(p, c), [...(day?.ctx.plan ?? [])])
-  // The originals of the selection on this day stand as fixed blocks: a copy never changes them.
-  const held = plan.map((b) => (originals.has(`${t}|${b.id}`) ? { ...b, fixed: true } : b))
-  const pushed = day && t >= today ? groupPush(day, held, new Set(copies.map((c) => c.id)), { onUnsettled }).filter((p) => !originals.has(`${t}|${p.id}`)) : []
-  return { copies, plan, pushed }
+  // D708, as the paste of D707: the copies stand at their hours – nothing pushed apart (what they lie on is said).
+  const overlap = day && t >= today ? overlapAfter(day.ctx, day.state, plan, new Set(copies.map((c) => c.id)), t === today ? 'forecast' : 'plan') : undefined
+  return { copies, plan, pushed: [], ...(overlap ? { overlap } : {}) }
 }
 
 /** The copies of the selection made for day `t` (`copyOf`), each with its original as the source day's file holds it. */
@@ -372,7 +382,7 @@ function copiedDays(f: DragFiles, judged: DragJudged, today: string, copyOf: (b:
     out.copies.push(...c.copies.map((block, i) => ({ date: t, block, of: made[i]!.of })))
     const plan = f.days.get(t) ? c.plan : dayFileFrom(raw, t).blocks
     const after = withPushedStarts(raw, t, plan, c.pushed)
-    out.days.push({ date: t, before, after: after.raw, pushed: c.pushed, plan: after.plan })
+    out.days.push({ date: t, before, after: after.raw, pushed: c.pushed, plan: after.plan, ...(c.overlap ? { overlap: c.overlap } : {}) })
     out.stages.push({ date: t, before, after: after.raw, owner: false })
     out.links.push([t])
   }
@@ -403,8 +413,8 @@ export const copyKeyOf = (id: string): string => `__copy__${id}`
 
 /**
  * The preview of a group dragged within its day `day` (`ids` – the selected blocks of it, `minutes` – the difference; `copy` – Ctrl held): the
- * blocks the drag takes at their new places, what they push apart – the plan of the write without its file (T1778: `shiftPatches` + `groupPush`
- * as `shiftedDay`, a copy – `copiedPlan`), so what is shown is what the day shows after the drop. Null – nothing would move.
+ * blocks the drag takes at their new places (a move pushes nothing – D708; a copy – what it pushes apart) – the plan of the write without its file
+ * (T1778: `shiftedPlan` as `shiftedDay`, a copy – `copiedPlan`), so what is shown is what the day shows after the drop. Null – nothing would move.
  */
 export function dragPreview(day: GroupDay, ids: readonly string[], minutes: number, today: string, o: { copy?: boolean; axis: 'forecast' | 'plan' }): DragPreview | null {
   const date = day.ctx.date
@@ -422,10 +432,8 @@ export function dragPreview(day: GroupDay, ids: readonly string[], minutes: numb
     for (const m of made) copies.set(m.copy.id, m.id)
     plan = pushedPlan(c.plan, c.pushed)
   } else {
-    // As `shiftedDay` counts it: each from where the axis shows it, the pushed by `groupPush` (a day gone by pushes nothing).
-    const starts = axisStartsOf(day, take, today, true)
-    const after = patchedPlan(day.ctx.plan, shiftPatches(day.ctx.plan, take, minutes, (id) => starts.get(id) ?? null))
-    plan = pushedPlan(after, date >= today ? groupPush(day, after, new Set(take)) : [])
+    // As `shiftedDay` counts it (D708): each from where the axis shows it, nothing pushed, the blocks after a moved one not moved – at their hour.
+    plan = shiftedPlan(day, take, minutes, today, judged.along.map((a) => a.id)).after
   }
   // As the axis will draw the day (D642: today's assumed blocks at their plan's place – the ghosts under the pointer).
   const shown = drawnMoves(day.ctx, day.state, plan, o.axis, assumedDrawn(day, today))

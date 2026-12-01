@@ -13,7 +13,7 @@ import { deepEqual } from '../data/merge'
 import type { Costs } from '../model/categories'
 import { compareEvents, isKnown, type AnyEvent } from '../model/events'
 import { dayFileFrom, PLAN_MAX, PLAN_MIN, type PlanBlock } from '../model/plan'
-import { settingsOn } from '../model/settings'
+import { HOURLY_SETTINGS, settingsOn } from '../model/settings'
 import { logicalDayOf, logicalMinuteOf } from '../time/day'
 import { movableBlock, plannedSpan, type BlockInfo } from './blocks'
 import { begunBasis, costChangesOf, windowPassed, type CostChange } from './costChange'
@@ -24,7 +24,8 @@ import { atOf, idxOfLogical } from './grid'
 import { assumedDrawn, computeEnergy, shownOf, supposedOf, type EnergyOptions, type EnergyState, type SupposedBlock } from './energy'
 import { lowestEnergy } from './energyOrder'
 import { groupOf, groupRootOf, placePatch, plannedStart, type BlockPatch } from './parallel'
-import { leavesByCancel, moveBetweenDays, moveGroup, moveRoots, stayRuleOf, type StayRule } from './planEdit'
+import { anchorsToHours, overlapAfter, type Overlap } from './rigid'
+import { leavesByCancel, moveBetweenDays, moveGroup, moveRoots, onlySelected, stayRuleOf, type StayRule } from './planEdit'
 import { ownMinuteIdx, pushApart, restMovable, withBlock, type PushedBlock, type PushHold } from './pushApart'
 import { simEvents } from './sim'
 import { ALREADY_OVER, PARK_FIXED, timerAction, type ActionResult, type TimerDraft } from './timer'
@@ -448,7 +449,8 @@ export function judgeGroup(day: GroupDay, ids: readonly string[], a: GroupAction
       else skip(b, 'zakotwiczony')
     }
   } else {
-    const stay = o.stay ?? stayRuleOf(state.facts, ctx.snapshot.settings)
+    // D708 p. 3: only the selected ones go with a moved block – any other anchored to it stays with its hour.
+    const stay = onlySelected(o.stay ?? stayRuleOf(state.facts, ctx.snapshot.settings), ctx.plan, wanted)
     const groups = moveRoots(ctx.plan, out.take, stay).map((id) => moveGroup(ctx.plan, id, stay))
     const followers = new Set(groups.flatMap((g) => g.followers.map((f) => f.id)))
     const stayers = new Set(groups.flatMap((g) => g.stayers.map((s) => s.id)))
@@ -634,25 +636,44 @@ export function pushedPlan(plan: readonly PlanBlock[], pushed: ReadonlyArray<Pic
   return plan.map((b) => (starts.has(b.id) ? { ...b, startMin: starts.get(b.id)! } : b))
 }
 
-/** A change of the day's file and the plan after it; `pushed` – the blocks it pushed apart (D367). */
+/**
+ * A change of the day's file and the plan after it; `pushed` – the blocks it pushed apart (D367). A move (D708): `spread` – what „Rozsuń”
+ * writes on a click (the push apart of before, counted on the day before the move – `groupPush`), `overlap` – what the moved blocks lie on.
+ */
 export interface DayChanged {
   raw: Raw
   plan: PlanBlock[]
   pushed: PushedBlock[]
+  spread?: PushedBlock[]
+  overlap?: Overlap
 }
 
-/**
- * „Przesuń o” on the day's file: the blocks taken at their new starts (from where the axis shows them – `axisStart`, `today` the logical
- * day now) and the blocks they push apart (a day to come, D367 – a day gone by is history).
- */
-export function shiftedDay(day: GroupDay, raw: Raw | null, take: readonly string[], minutes: number, today: string, onUnsettled?: () => void): DayChanged {
-  const date = day.ctx.date
+/** The patches of „Przesuń o” (D708: the moved blocks, the blocks anchored to them not moved – at their hour) and the plan after them – `shiftedDay` without its file. */
+export function shiftedPlan(day: GroupDay, take: readonly string[], minutes: number, today: string, along: readonly string[] = []): { patches: BlockPatch[]; after: PlanBlock[] } {
   const l = lookupOf(day)
-  const patches = shiftPatches(day.ctx.plan, take, minutes, (id) => axisStart(l, id, today, true))
-  const after = patchedPlan(day.ctx.plan, patches)
-  const pushed = date >= today ? groupPush(day, after, new Set(take), { onUnsettled }) : []
-  const done = withPushedStarts(patchedDay(raw, date, day.ctx.plan, patches), date, after, pushed)
-  return { ...done, pushed }
+  const moving = new Set([...take, ...along])
+  const at = (id: string) => axisStart(l, id, today, true)
+  const patches = [...shiftPatches(day.ctx.plan, take, minutes, at), ...anchorsToHours(day.ctx.plan, moving, at, day.state.facts)]
+  return { patches, after: patchedPlan(day.ctx.plan, patches) }
+}
+
+/** No overlap (a day gone by, nothing moved). */
+const NO_OVERLAP: Overlap = { blocks: [], fixedAt: null }
+
+/**
+ * „Przesuń o” on the day's file (D708 p. 2, 3): the blocks taken at their new starts (from where the axis shows them – `axisStart`, `today`
+ * the logical day now), rigidly – nothing else moves: a block anchored to a moved one and not moved itself (`along` – the selected ones that
+ * go with their anchor) stays at its place with its hour (`anchorsToHours`), the rest of a parallel group stays a group (`shiftPatches`).
+ * What the push apart of before would write (a day to come – `spread`, D367 on a click: „Rozsuń”) and what the moved blocks lie on (`overlap`).
+ */
+export function shiftedDay(day: GroupDay, raw: Raw | null, take: readonly string[], minutes: number, today: string, onUnsettled?: () => void, along: readonly string[] = []): DayChanged {
+  const date = day.ctx.date
+  const moving = new Set([...take, ...along])
+  const { patches, after } = shiftedPlan(day, take, minutes, today, along)
+  const ahead = date >= today
+  const spread = ahead ? groupPush(day, after, new Set(take), { onUnsettled }) : []
+  const overlap = ahead ? overlapAfter(day.ctx, day.state, after, moving, date === today ? 'forecast' : 'plan') : NO_OVERLAP
+  return { raw: patchedDay(raw, date, day.ctx.plan, patches), plan: after, pushed: [], spread, overlap }
 }
 
 /** A begun block whose cost the action changes from now on (D501: `block.cost` in its log), with its own cost before (for „Cofnij”). */
@@ -743,17 +764,24 @@ export function undoRemoval(raw: Raw | null, date: string, items: readonly Remov
   return { raw: r, restored, kept }
 }
 
-/** What a group move to another day writes (D528): both files, the blocks that went, those that stayed (D424) and the pushed ones. */
+/**
+ * What a group move to another day writes (D528): both files, the blocks that went, those that stayed (D424) and the pushed ones (none – D708: a
+ * move pushes nothing); what „Rozsuń” would write on the target (`spread`) and what the moved blocks lie on there (`overlap`).
+ */
 export interface GroupMove {
   source: Raw
   /** The target with the blocks brought (the owner of the edit, T952). */
   bring: Raw
-  /** The target with the pushed starts too (D367). */
+  /** The target as written (D708: the same as `bring`). */
   target: Raw
   /** The blocks that went: the ones taken and their followers. */
   moved: string[]
   stayers: PlanBlock[]
   pushed: PushedBlock[]
+  spread?: PushedBlock[]
+  overlap?: Overlap
+  /** The target's plan after the move (what `spread` was counted on). */
+  plan?: PlanBlock[]
 }
 
 /**
@@ -762,7 +790,7 @@ export interface GroupMove {
  * group stays beside it when that one goes too. The target's flexible blocks on the places taken are pushed apart (D367, `to` – the target
  * as counted; none – no push, as „Przenieś na…” on a day that cannot be counted).
  */
-export function movedDays(o: { from: GroupDay; to: GroupDay | null; fromRaw: Raw | null; toRaw: Raw | null; take: readonly string[]; toDate: string; stay: StayRule; onUnsettled?: () => void }): GroupMove {
+export function movedDays(o: { from: GroupDay; to: GroupDay | null; fromRaw: Raw | null; toRaw: Raw | null; take: readonly string[]; toDate: string; stay: StayRule; onUnsettled?: () => void; today?: string }): GroupMove {
   const fromDate = o.from.ctx.date
   const plan = o.from.ctx.plan
   const map = new Map(plan.map((b) => [b.id, b]))
@@ -784,8 +812,20 @@ export function movedDays(o: { from: GroupDay; to: GroupDay | null; fromRaw: Raw
   const src = dayRaw(source, fromDate)
   const brought = dayRaw(bring, o.toDate)
   if (!o.to) return { source: src, bring: brought, target: brought, moved, stayers, pushed: [] }
-  const p = pushedInto(o.to, brought, o.toDate, moved, o.onUnsettled)
-  return { source: src, bring: brought, target: p.target, moved, stayers, pushed: p.pushed }
+  // D708 p. 2: the target's blocks on the places taken stay – „Rozsuń” on a click.
+  const p = spreadInto(o.to, brought, o.toDate, moved, o.today ?? o.toDate, o.onUnsettled)
+  return { source: src, bring: brought, target: brought, moved, stayers, pushed: [], spread: p.spread, overlap: p.overlap, plan: p.plan }
+}
+
+/**
+ * D708 p. 2: the target of a move with the blocks `moved` brought (`brought`) – nothing pushed: its plan then, what „Rozsuń” would write there (the
+ * push apart of before, D367 – `groupPush`, the moved ones holding their hours) and what the moved blocks lie on (`today` – the logical day now).
+ */
+export function spreadInto(to: GroupDay, brought: Raw, toDate: string, moved: readonly string[], today: string, onUnsettled?: () => void): { plan: PlanBlock[]; spread: PushedBlock[]; overlap: Overlap } {
+  const ids = new Set(moved)
+  const there = dayFileFrom(brought, toDate).blocks.filter((b) => ids.has(b.id))
+  const plan = there.reduce((p, b) => withBlock(p, b), [...to.ctx.plan])
+  return { plan, spread: groupPush(to, plan, ids, { onUnsettled }), overlap: overlapAfter(to.ctx, to.state, plan, ids, toDate === today ? 'forecast' : 'plan') }
 }
 
 /**
@@ -946,7 +986,7 @@ export function groupLogDrafts(ctx: DayContext, state: DayState, kind: 'cancel' 
   const drafts: TimerDraft[] = []
   const taken: string[] = []
   const skipped: GroupSkip[] = [...wanted].filter((id) => !known.has(id)).map((id) => ({ id, why: 'nie ma' as const }))
-  const bodiesAt = (t: number) => (ctx.changes ? settingsOn(ctx.changes, ctx.date, t) : ctx.snapshot.settings)
+  const bodiesAt = (t: number) => (ctx.changes ? settingsOn(ctx.changes, ctx.date, t, HOURLY_SETTINGS) : ctx.snapshot.settings)
   let cx = ctx
   let st = state
   for (const id of inPlan) {

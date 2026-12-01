@@ -112,6 +112,11 @@ export interface BlockDrop {
   startMin: number
   /** A day gone by (D417): the block is shown refused and a drop there changes nothing. */
   denied: boolean
+  /**
+   * Why it is refused when it is not a day gone by – the band says it: before now of today (D706, D707 – a block gone by, its copy, a copy of a block that
+   * only copies, `BEFORE_NOW_TEXT`), a block that only copies held without Ctrl (`COPY_ONLY_TEXT`). Absent – „dzień minął”.
+   */
+  why?: string
   /** Dropped onto a block of the column (D492): beside it, or after its full group; absent – a move to `startMin`. */
   onto?: WeekOnto
 }
@@ -173,13 +178,17 @@ export function dropOn(index: number, startMin: number, from: string, to: string
 
 /** A drop that has not changed: nothing to draw again (the pointer moves a good deal more often than a minute of the grid). */
 export const sameDrop = (a: BlockDrop | null, b: BlockDrop | null): boolean =>
-  a === b || (a != null && b != null && a.index === b.index && a.startMin === b.startMin && a.denied === b.denied && a.onto?.target === b.onto?.target && a.onto?.text === b.onto?.text)
+  a === b || (a != null && b != null && a.index === b.index && a.startMin === b.startMin && a.denied === b.denied && a.why === b.why && a.onto?.target === b.onto?.target && a.onto?.text === b.onto?.text)
 
 /** What a drop that changes nothing is: the same day and the same start. */
 export const dropStays = (from: string, to: string, was: number, now: number): boolean => from === to && was === now
 
 /** The words over the band of a refused drop. */
 export const DENIED_TEXT = 'dzień minął'
+/** D706, D707: the band of a place before now of today a block gone by (or a copy that is no move) may not take. */
+export const BEFORE_NOW_TEXT = 'przed „teraz”'
+/** D707 (review r3): a block that does not move held without Ctrl – it only copies. */
+export const COPY_ONLY_TEXT = 'tylko kopia (Ctrl)'
 
 /** The first line of a day of „Agenda”: „Dziś · środa 18.11”, „Jutro · czwartek 19.11”, else „piątek 20.11”. */
 export function agendaHeading(date: string, today: string): string {

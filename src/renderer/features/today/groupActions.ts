@@ -11,7 +11,7 @@
  * (today's, when today changed) before and after, „Cofnij” for every day written – the line says (`groupRun.ts`, `groupText`).
  */
 import type { EditEntry, EditOutcome, GroupLogResult, RawRecord } from '@shared/api'
-import { dayRaw, setCancelled, takeBlock } from '@shared/data/dayEdits'
+import { blockNow, dayRaw, setCancelled, takeBlock } from '@shared/data/dayEdits'
 import { deepEqual } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
 import { mayMoveBetween } from '@shared/engine/calendarViews'
@@ -28,11 +28,12 @@ import {
   lowestShown,
   judgeGroup,
   movedDays,
-  pushedInto,
+  spreadInto,
   removedDay,
   shiftedDay,
   undoFields,
   undoRemoval,
+  withPushedStarts,
   type BegunCost,
   type EnergyChange,
   type FieldAction,
@@ -41,7 +42,9 @@ import {
   type GroupSkip,
   type RemovalUndo
 } from '@shared/engine/groupEdit'
-import { stayRuleOf } from '@shared/engine/planEdit'
+import { onlySelected, stayRuleOf } from '@shared/engine/planEdit'
+import { pushedText, type PushedBlock } from '@shared/engine/pushApart'
+import type { Overlap } from '@shared/engine/rigid'
 import { shiftedRestDay, type RestOver } from '@shared/engine/shiftRest'
 import type { AnyEvent } from '@shared/model/events'
 import { simEvents } from '@shared/engine/sim'
@@ -50,11 +53,12 @@ import type { Costs } from '@shared/model/categories'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { seriesOfBlock } from '@shared/model/series'
 import { plural } from '@shared/format'
-import { groupCount } from '@shared/groupText'
+import { groupCount, keptText } from '@shared/groupText'
 import { logicalDayOf } from '@shared/time/day'
 import { editOf, logEvents, outcomeFate, reloadData, trySaveWith, useData, withOwner, type OutcomeFate, type SendState } from '../../store/data'
 import { countedDay, type DayModel } from '../../store/day'
 import { toast } from '../../store/ui'
+import { showGroupLine, UndoNotDone, type GroupView } from '../../store/groupLine'
 import { movedDay, stayedOf, type Stayed, type WeekPush } from '../../store/weekPush'
 import { undoUnreadableText, undoWeekPush } from '../week/weekActions'
 import { moveUncountedText, moveUnreadableText, statusOf, type WeekMoveStatus } from '../week/weekMove'
@@ -93,6 +97,10 @@ export interface GroupDone {
   refusedDays?: number
   /** „Przesuń resztę dnia o” (N17): what it pushed past on each day written (D72 – a warning, the change is written). */
   over?: RestOver[]
+  /** D708: a move – what the moved blocks lie on, on the days written („Nakłada się na 2 bloki”, „nakłada się na stały (12:30)”). */
+  overlap?: Overlap
+  /** D708: what „Rozsuń” writes on a click – on each day written, the push apart of before counted at the move (none – no „Rozsuń”). */
+  spread?: DaySpread[]
   undo: ((at?: number) => Promise<GroupUndone>) | null
   /**
    * The undo writes only edits of the window's queue (no timer, no call of its own): once taken back, Ctrl+Y can do it again (N23). The stack
@@ -159,6 +167,105 @@ async function countedAll(dates: readonly string[], at: number, optional: readon
 function dayEntry(date: string, before: RawRecord | null, after: RawRecord): EditEntry | null {
   return before == null && deepEqual(after, dayRaw(null, date)) ? null : editOf(paths.day(date), before, after)
 }
+
+/** A day's „Rozsuń” (D708): the plan the move left (the push was counted on), the starts it writes, and the blocks the move put with their starts. */
+export interface DaySpread {
+  date: string
+  plan: readonly PlanBlock[]
+  pushed: readonly PushedBlock[]
+  /**
+   * The blocks the move put (moved, copied, brought, lengthened) – where it put them and how long: „Rozsuń” only while they stand so. `inFile` –
+   * the move wrote it into the day's file: gone from the file since (a „Cofnij” of the move, „Usuń”) – changed; else (one going with its anchor,
+   * not written) – as the day's plan has it.
+   */
+  moved: ReadonlyArray<{ id: string; startMin: number | null; durationMin: number; inFile: boolean }>
+}
+
+/**
+ * A day's „Rozsuń” after a move: `moved` – the ids of the blocks it put, their starts and lengths as `plan` (the plan the move left) has them;
+ * `fileAfter` – the day's file as the move leaves it (which of them it holds); left out – the move writes each of them into it (one block moved).
+ */
+export function daySpread(date: string, plan: readonly PlanBlock[], pushed: readonly PushedBlock[], moved: Iterable<string>, fileAfter?: RawRecord | null): DaySpread {
+  const ids = new Set(moved)
+  const held = fileAfter === undefined ? null : new Set(dayFileFrom(dayRaw(fileAfter, date), date).blocks.map((b) => b.id))
+  return { date, plan, pushed, moved: plan.filter((b) => ids.has(b.id)).map((b) => ({ id: b.id, startMin: b.startMin, durationMin: b.durationMin, inFile: held ? held.has(b.id) : true })) }
+}
+
+/** The overlap of several days in one (the blocks of all of them, the earliest fixed start). */
+export function joinedOverlap(list: ReadonlyArray<Overlap | undefined>): Overlap | undefined {
+  const all = list.filter((o): o is Overlap => o != null)
+  if (!all.length) return undefined
+  const fixed = all.flatMap((o) => (o.fixedAt != null ? [o.fixedAt] : []))
+  return { blocks: all.flatMap((o) => o.blocks), fixedAt: fixed.length ? Math.min(...fixed) : null }
+}
+
+/**
+ * „Rozsuń” (D708 p. 2): the push apart of before (D367) on a click – the starts counted at the move written over each day's file in its turn
+ * (each over the block as the file holds it then), only on a day whose pushed blocks still start where the move left them and whose moved blocks
+ * still stand where it put them, as long (as the day's file holds them – one the move wrote and the file no longer has is changed; one it did not
+ * write – as the plan); changed since – a „Cofnij” of the move, „Usuń”, another move, an edge – nothing of that day: „Plan zmienił się…”. Written –
+ * the line of `view` „Przesunięto N bloków · Cofnij” (the fields' „Cofnij”, D313), today's bar hears it (the marker of variants). Returns what
+ * to say when nothing was written.
+ */
+export async function spreadDays(view: GroupView, spreads: readonly DaySpread[], at = Date.now()): Promise<string | void> {
+  const today = logicalDayOf(at)
+  const state: SendState = { afterSend: false }
+  let parts: Array<{ date: string; entry: EditEntry | null; after: RawRecord; undo: FieldsUndo[]; n: number }> = []
+  let moved = false
+  const out = await trySaveWith(async () => {
+    const files = await window.rd.dayFiles(spreads.map((d) => d.date))
+    parts = []
+    for (const d of spreads) {
+      if (!(d.date in files) || !d.pushed.length) continue
+      const file = files[d.date] ?? null
+      const raw = dayRaw(file, d.date)
+      const byId = new Map(d.plan.map((b) => [b.id, b]))
+      const inFile = new Map(dayFileFrom(raw, d.date).blocks.map((b) => [b.id, b]))
+      const stands =
+        d.pushed.every((p) => {
+          const b = byId.get(p.id)
+          return b != null && blockNow(raw, d.date, b).startMin === p.fromMin
+        }) &&
+        d.moved.every((m) => {
+          // Written by the move and gone from the file since (its „Cofnij” – also of a block of a template or another day –, „Usuń”) – changed;
+          // one the move did not write (it goes with its anchor) – as the plan.
+          const now = inFile.get(m.id) ?? (m.inFile ? null : (byId.get(m.id) ?? null))
+          return now != null && now.startMin === m.startMin && now.durationMin === m.durationMin
+        })
+      if (!stands) {
+        moved = true
+        continue
+      }
+      const after = withPushedStarts(raw, d.date, d.plan, d.pushed).raw
+      parts.push({ date: d.date, entry: dayEntry(d.date, file, after), after, undo: fieldsUndoOf(file, after, d.date, d.plan), n: d.pushed.length })
+    }
+    return parts.map((p) => p.entry)
+  }, state)
+  const made = parts.filter((p) => p.entry != null)
+  if (!made.length || out == null) return moved ? SPREAD_CHANGED_TEXT : undefined
+  let k = 0
+  const fates = made.map(() => fateAt(out, state, k++))
+  const written = made.filter((_, i) => fates[i] === 'saved')
+  if (!written.length) return undefined
+  for (const p of written) await tellBar(p.date, today, p.n, p.entry, p.entry?.create ? p.after : null)
+  const undo = undoEditDays(
+    written.map((p) => ({ date: p.date, undo: p.undo, begun: [] })),
+    null
+  )
+  showGroupLine(view, {
+    text: pushedText(sum(written, (p) => p.n)),
+    redo: true,
+    undo: async () => {
+      const r = await undo()
+      if (!r.saved) throw new UndoNotDone()
+      return r.kept > 0 ? keptText(r.kept, 'block') : undefined
+    }
+  })
+  return moved ? SPREAD_CHANGED_TEXT : undefined
+}
+
+/** „Rozsuń” on a day whose blocks changed since the move: nothing written there. */
+export const SPREAD_CHANGED_TEXT = 'Plan zmienił się od tej zmiany – zostaje tak, jak jest teraz.'
 
 /** Today's push told to the bar for the marker of variants only (T1541: the line with its „Cofnij” is the window's). */
 async function tellBar(date: string, today: string, moved: number, entry: EditEntry | null, made: RawRecord | null): Promise<void> {
@@ -254,6 +361,9 @@ interface EditPart {
   told: number
   /** What the rest of the day pushed past (N17). */
   over: RestOver | null
+  /** D708: a move – what the moved blocks lie on and what „Rozsuń” writes. */
+  overlap?: Overlap
+  spread?: DaySpread
   /** What the energy is counted from once the day is known to have changed. */
   day: DayModel
   plan: PlanBlock[]
@@ -290,7 +400,7 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
         a.k === 'shiftRest'
           ? { ...rest!, begun: [] as BegunCost[] }
           : a.k === 'shift'
-            ? { ...shiftedDay(day, file, judged.take, a.minutes, today, onUnsettled), begun: [] as BegunCost[] }
+            ? { ...shiftedDay(day, file, judged.take, a.minutes, today, onUnsettled, judged.along), begun: [] as BegunCost[] }
             : fieldDay(day, file, judged.take, a)
       // D368: a block shortened today (a routine's length) frees its end – the bar may ask about the gap.
       const byId = new Map(day.ctx.plan.map((b) => [b.id, b]))
@@ -316,6 +426,8 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
         pushed: rest ? 0 : c.pushed.length,
         told: rest ? rest.moved.length : c.pushed.length,
         over: rest?.over ?? null,
+        ...('overlap' in c && c.overlap ? { overlap: c.overlap } : {}),
+        ...('spread' in c && c.spread?.length ? { spread: daySpread(date, c.plan, c.spread, [...judged.take, ...judged.along], c.raw) } : {}),
         day,
         plan: c.plan,
         events: c.begun.length ? simEvents(day.ctx, c.begun.map((b) => ({ k: 'block.cost', block: b.id, at, costs })), at) : [],
@@ -353,6 +465,11 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
   const done: GroupDone = { status: 'saved', changed: sum(written, (w) => w.changed), skipped, same, seriesOnly: sum(written, (w) => w.series), pushed: sum(written, (w) => (w.file ? w.p.pushed : 0)), ...asked, undo: null }
   const over = written.flatMap((w) => (w.file && w.p.over ? [w.p.over] : []))
   if (over.length) done.over = over
+  // D708: what the moved blocks lie on, and „Rozsuń” for the days written.
+  const overlap = joinedOverlap(written.map((w) => (w.file ? w.p.overlap : undefined)))
+  if (overlap && (overlap.blocks.length || overlap.fixedAt != null)) done.overlap = overlap
+  const spread = written.flatMap((w) => (w.file && w.p.spread ? [w.p.spread] : []))
+  if (spread.length && overlap?.blocks.length) done.spread = spread
   const lit = litDay(
     written.map((w) => ({ date: w.p.date, w })),
     today
@@ -722,7 +839,7 @@ interface MoveMade {
   same: number
   sources: MoveSource[]
   /** The target: its file before, with the blocks brought, with the push (none – counted not, `there` null). */
-  to: { file: RawRecord | null; bring: RawRecord; pushedRaw: RawRecord; pushed: number; day: DayModel | null } | null
+  to: { file: RawRecord | null; bring: RawRecord; pushedRaw: RawRecord; pushed: number; day: DayModel | null; spread?: DaySpread; overlap?: Overlap } | null
   /** The places of the entries sent: the target's that brings the blocks (the owner), each source's, the target's push. */
   at: { bring?: number; source: Map<string, number>; push?: number }
 }
@@ -759,7 +876,8 @@ async function moveDays(days: readonly DayIds[], to: string, at: number): Promis
     const moved: string[] = []
     for (const { date, ids } of sources) {
       const { file, day } = read.days.get(date)!
-      const stay = stayRuleOf(day.state.facts, day.ctx.snapshot.settings)
+      // D708 p. 3: only the selected ones go with a moved block – any other anchored to it stays on its day with its hour.
+      const stay = onlySelected(stayRuleOf(day.state.facts, day.ctx.snapshot.settings), day.ctx.plan, new Set(ids))
       const judged = judgeGroup(day, ids, { k: 'moveTo', date: to }, today, { stay })
       m.skipped.push(...judged.skipped)
       m.same += judged.same.length
@@ -781,15 +899,14 @@ async function moveDays(days: readonly DayIds[], to: string, at: number): Promis
     }
     made = m
     if (!moved.length || bring == null) return []
-    const p = there ? pushedInto(there.day, bring, to, moved, onUnsettled) : { target: bring, pushed: [] }
-    m.to = { file: toFile, bring, pushedRaw: p.target, pushed: p.pushed.length, day: there?.day ?? null }
+    // D708 p. 2: the target's blocks stay – what „Rozsuń” would write and what the moved blocks lie on there.
+    const p = there ? spreadInto(there.day, bring, to, moved, today, onUnsettled) : null
+    m.to = { file: toFile, bring, pushedRaw: bring, pushed: 0, day: there?.day ?? null, ...(p ? { spread: daySpread(to, p.plan, p.spread, moved, bring), overlap: p.overlap } : {}) }
     const bringEntry = editOf(paths.day(to), toFile, bring)
-    const push = editOf(paths.day(to), bring, p.target)
     const deps: EditEntry[] = []
     const place = (e: EditEntry) => (bringEntry ? 1 : 0) + deps.push(e) - 1
     if (bringEntry) m.at.bring = 0
     for (const s of m.sources) if (s.entry) m.at.source.set(s.date, place(s.entry))
-    if (push) m.at.push = place(push)
     return withOwner(bringEntry, deps)
   }, state)
   const m = made as MoveMade | null
@@ -828,6 +945,9 @@ async function moveDays(days: readonly DayIds[], to: string, at: number): Promis
   const stayed = saved.flatMap((s) => s.stayed)
   const done: GroupDone = { status: 'saved', changed, skipped: m.skipped, same: m.same, seriesOnly: sum(saved, (s) => s.seriesOnly), pushed, ...asked, undo: null }
   if (stayed.length) done.stayed = stayed
+  // D708: what the moved blocks lie on there, „Rozsuń” on a click.
+  if (target.overlap && (target.overlap.blocks.length || target.overlap.fixedAt != null)) done.overlap = target.overlap
+  if (target.spread?.pushed.length && target.overlap?.blocks.length) done.spread = [target.spread]
   // The energy of the day changed: today, when a source written or the target is today; else the only source written (a day to come – with a forecast).
   const litDate = litDay([...saved, { date: to }], today)?.date ?? (saved.length === 1 ? saved[0]!.date : undefined)
   const lit = litDate === to ? (target.day ? { day: target.day, raw: targetRaw } : null) : saved.find((s) => s.date === litDate) ?? null

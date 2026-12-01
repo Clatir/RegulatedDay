@@ -10,6 +10,12 @@ paths:
   - "src/renderer/features/week/weekMove.ts"
   - "tests/unit/engine/parallel.test.ts"
   - "tests/web/parallel-drop.test.ts"
+  - "src/renderer/features/cases/besidePlan.ts"
+  - "tests/unit/engine/cases-beside.test.ts"
+  - "tests/web/cases-beside.test.ts"
+  - "src/renderer/features/cases/PlanAxis.tsx"
+  - "src/renderer/features/cases/planBeside.ts"
+  - "src/renderer/features/cases/besideText.ts"
 ---
 
 # Bloki równoległe – plan i widoki (1.23-A)
@@ -39,3 +45,24 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
 - „Tydzień”/„3 dni”: `weekOnto` (`weekViews.ts`) na `HorizonBlock.alongside`, pasmo `week-drop[data-note]`, zapis `moveWeekBlock`
   z `onto` (ten sam dzień – `parallelChange`, inny – `ontoOtherDay`); wynik `WeekMoved.parallel` → dymek z „Cofnij” albo tekst.
 - E2E: `screens.spec.ts` („bloki równoległe”), `week.spec.ts` („Bloki równoległe w „Tygodniu””) – kafelek chwytany za prawą część.
+
+## Sprawa obok bloku – „Zaplanuj…” (D694, 1.41.0)
+- Reguła: `besidePlace(plan, spec, nowMin, made)` – `parallelDrop` dla nowego bloku (sonda bez grupy): `join` (start grupy, a przy
+  zaczętej grupie – którykolwiek jej blok zaczęty – `nowMin`), `full` (koniec grupy `groupEndMin` i za blokami `made` spoza grupy – jedna po drugiej), null (cel spoza
+  planu, bufor, `past`, start nieznany). `besideOpen` (w planie, nie bufor, nie `past`) – przed każdą ścieżką, także `same` i zmianą
+  długości (podgląd i `casePlan` → odmowa). `besideSame(planPrzed, target, taken)` – stary blok sprawy zabierany przez zapis jest w grupie
+  celu: zostaje w niej; `besideLength(old, długość)` – inna długość (wpisana, bez niej szacunek) daje ten sam blok z nią (`join`, rekord bez
+  zmian), ta sama – null (`same`: nic; grupa – `skipped` „bez zmiany”); w `made` liczy się w końcu grupy od jej startu. `BesideSpec` (cel, `max`, `endOf`, `begun`, `past`) liczy okno raz (`besidePlan.ts` `besideSpecOf` – oś
+  dnia bez starych bloków spraw) i daje zapisowi ten sam (oś = zapis); `nowMin` – zapis z `at` swojej tury, podgląd z `ctx.now`.
+- Plan, na którym liczy reguła: zapis – `planOf` dnia (`dayPlan`, bez buforów dekompresji) po zdjęciu starego bloku; podgląd –
+  `filePlanOf(ctx)` bez starych bloków (`withoutAnchored`) + nowe bloki grupy. Rozsuwanie jak upuszczenie: `besideChange` (bez bufora).
+- Zapis: `casePlan` `beside` (+ `made`) → `CasePlan.beside` / `refused: 'same' | 'beside'`; `planCase` → `beside` wyniku,
+  `BESIDE_REFUSED`; `planCases` → `GroupPlanResult.beside { root, join, full }`, `same` → `skipped` „bez zmiany”.
+  Podgląd: `planningOf` / `planningOfGroup` (`beside`, `spec`), `plannedOf` (`Planned.beside: GroupBeside`).
+- Ekran (Z2): mini-„Dziś” pod polami `PlanForm` / `PlanGroupDialog` (`PlanAxis`, `usePlanAxis` – reguły `luki-planowania.md`): klik w blok → menu „Godzina tutaj” / „Równolegle z „…””
+  (`canBeside` = `plannedOf(…, beside)` bez odmowy – bufor i blok miniony wyłączone z `NO_BESIDE_TEXT`); wybór `beside` (id bloku) czyści: godzina wpisana w „od”
+  (`commitSame`), klik w lukę, zmiana dnia, przycisk miejsca D659; w „od” godzina z `Planned.blocks[0]` (`besideStart`); zapis = `planOnAxis` / `planGroupOnAxis` z tym
+  samym `BesideAsk` (`axis.ask`), jeden dymek z „Cofnij” (D698, `besideText.ts`): jedna sprawa – `planOnAxis` (`besideSingleText`: „Zaplanowano „X” równolegle z „Y”” / „… po „Y” – Najwyżej N bloki naraz”, „Y” to zawsze kliknięty blok –
+  `targetNameOf`, też w podglądzie pod osią; „Równolegle” na własnym bloku sprawy (`ownBlockIds` = `ownTakenBlock`, także zaczęty) jest wyłączone w `canBeside`), grupa – linia okienka (`besideGroupSuffix` w `casesLineText`); wszystkie już obok – dymek `PARALLEL_SAME_TEXT` (tylko gdy każde
+  pominięcie to `SKIP.same`); odmowę mówi sam zapis – `BESIDE_REFUSED`. Cień sprawy w grupie bloku ma pas obok, bez „nachodzi na” (`withBesideShadows`); sprawa już w grupie z inną
+  długością to ten sam blok (id) – kafelek przerywany, cień z nową długością. Testy: `tests/web/cases-plan-axis.test.ts` (D694), E2E `cases.spec.ts`.

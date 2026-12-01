@@ -1,6 +1,6 @@
 /**
  * The energy of a column of „Tydzień” and „3 dni” (D500): a narrow strip at the column's left edge, coloured by the weakest
- * pool at each minute in one of three shades – dobrze · uwaga (the weakest less than 15 above the reserve) · poniżej rezerwy
+ * pool at each minute in one of three shades – dobrze · uwaga (the weakest less than 15 above the reserve) · na rezerwie albo niżej
  * (`stripRuns`, T1281); the blocks stand right of it, nothing lies under them. A day to come is counted from the check-in
  * assumed for it (all pools 100 at 04:00, D422), and so is today before its own check-in (none yet, skipped – T2430) – its strip is
  * fainter, with the caption „przyjęte”. The pointer over the strip

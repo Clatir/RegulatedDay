@@ -55,4 +55,22 @@ describe('oś przy kopii Ctrl + przeciągnięciem (D513)', () => {
     expect(onMove).not.toHaveBeenCalled()
     expect(host.querySelector('[data-testid="copy-ghost"]')).toBeNull()
   })
+
+  it('D706, D707 (przegląd r2): kopia, której miejsce jest odmówione (`copyDenied`) – duch odmowy z powodem', async () => {
+    for (const name of capture) Object.defineProperty(Element.prototype, name, { value: name === 'hasPointerCapture' ? () => false : () => undefined, configurable: true, writable: true })
+    const onCopy = vi.fn()
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    const ahead: TimelineItem = { ...item, movable: false, ahead: true }
+    await act(async () => root!.render(createElement(Timeline, { items: [ahead], markers: [], selected: null, onSelect: () => undefined, onMove: () => undefined, onCopy, copyDenied: (_id: string, s: number) => (s < 700 ? 'przed „teraz”' : null), from: 360, to: 1320 })))
+    const tile = host.querySelector<HTMLElement>('[data-testid="block-a"]')!
+    pointer(tile, 'pointerdown', 100, true)
+    pointer(tile, 'pointermove', 155, true)
+    const ghost = host.querySelector<HTMLElement>('[data-testid="copy-ghost"]')!
+    expect(ghost.getAttribute('data-denied')).toBe('true')
+    expect(ghost.textContent).toContain('przed „teraz”')
+    pointer(tile, 'pointermove', 265, true)
+    expect(host.querySelector<HTMLElement>('[data-testid="copy-ghost"]')!.getAttribute('data-denied')).toBeNull()
+  })
 })

@@ -2,7 +2,7 @@
  * Energy live (N19, D573): the lowest energy of a day before a change and with it, counted on trial – never written – while a block or a
  * group is dragged, an edge changes a block's length, or the window of a tile's cost is open before its save. The same words and the same
  * rule as the line after a change („najniższa energia 52 → 44”, D529; „Ułóż pod energię”, D369 – `lowestEnergy`): the lowest of the four
- * pools from now to the bedtime's forecast – a day to come from its first minute –, as the screen shows it (`shownOf`), so the caption while
+ * pools from now to the end of the axis (D690) – a day to come from its first minute –, as the screen shows it (`shownOf`), so the caption while
  * dragging and the line after the drop never say two numbers for one day (T2574). The day is counted again with the plan after the change
  * and the events it would write (`computeDay` + `computeEnergy` – the one engine of the day, T2575). A day without its own check-in (one to
  * come, today before it) – from the assumed check-in, as its curve beside the axis and in its column (T903, T2430; `assumed`, T2576). Today the
@@ -20,6 +20,7 @@ import { computeEnergy, shownOf, toUnits, type EnergyState } from './energy'
 import { assumedCheckin } from './energyTrack'
 import { resizeClick } from './resize'
 import { simEvents } from './sim'
+import { timerAction } from './timer'
 
 /** The day a trial is made on, as the window counts it (`countDay` – a `DayModel` is one): its context, its state and its energy. */
 export interface TrialDay {
@@ -61,7 +62,7 @@ export function isAssumed(day: TrialDay): boolean {
   return !day.energy.known && day.energy.enabled && day.ctx.date >= logicalDayOf(day.ctx.now)
 }
 
-/** The lowest of an energy's forecast (from now to the bedtime's forecast), as shown; null – no forecast (no check-in, the module off). */
+/** The lowest of an energy's forecast (from now to the end of the axis – D690), as shown; null – no forecast (no check-in, the module off). */
 export function lowestOf(e: EnergyState): Lowest | null {
   if (!e.known || !e.enabled || !e.forecast) return null
   let pool: Pool = POOLS[0]!
@@ -146,6 +147,16 @@ export function costTrial(day: Pick<TrialDay, 'ctx' | 'state'>, id: string, cost
   if (f?.startedAt != null) return f.endedAt == null ? { events: simEvents(day.ctx, [{ k: 'block.cost', block: id, at, costs }], at), at } : null
   const b = day.ctx.plan.find((x) => x.id === id)
   return b ? { plan: day.ctx.plan.map((x) => (x === b ? { ...b, costs } : x)) } : null
+}
+
+/**
+ * D706: a block of today gone by moved – the plan after the move (`plan`) and, for a begun one, its run off the day (the undos the timer's `unrun` would
+ * write, laid after the day's log), as a trial.
+ */
+export function aheadTrial(day: Pick<TrialDay, 'ctx' | 'state'>, plan: readonly PlanBlock[], id: string, at = Date.now()): TrialChange {
+  const r = day.state.facts.blocks.get(id)?.startedAt != null ? timerAction(day.ctx, day.state, { a: 'unrun', block: id }, at) : null
+  const events = r?.ok ? r.events : []
+  return events.length ? { plan, events: simEvents(day.ctx, events, at), at } : { plan }
 }
 
 /**

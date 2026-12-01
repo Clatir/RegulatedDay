@@ -163,6 +163,15 @@ export interface StayRule {
 /** No block stays by its state nor by its category – only by its layer (`layerKept`). */
 export const NO_STAY: StayRule = { ids: new Set(), categories: {} }
 
+/**
+ * D708 p. 3: a move of the selected blocks (`selected`) – a block anchored to a moved one and not selected stays on its day with its hour (its
+ * anchor's end – `stayerStart`), as within a day; a buffer of decompression goes with its block (it is that block's).
+ */
+export const onlySelected = (stay: StayRule, plan: readonly PlanBlock[], selected: ReadonlySet<string>): StayRule => ({
+  ...stay,
+  ids: new Set([...stay.ids, ...plan.filter((b) => !selected.has(b.id) && b.origin !== 'decompress' && b.anchor != null).map((b) => b.id)])
+})
+
 /** The rule of a day as counted: its facts (none – no state known) and its settings. */
 export const stayRuleOf = (facts: Pick<DayFacts, 'blocks'> | null | undefined, settings: Pick<RulesSettings, 'categories'>): StayRule => ({ ids: facts ? stayingIds(facts) : new Set(), categories: settings.categories })
 

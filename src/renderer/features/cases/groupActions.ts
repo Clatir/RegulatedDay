@@ -5,6 +5,7 @@
  * of „Dziś”. Without a DOM (tests in `tests/web/cases-select.test.ts`). The writes themselves – `store/casesGroup.ts`.
  */
 import type { CaseItem } from '@shared/engine/cases'
+import { fixedOverlapText } from '@shared/engine/rigid'
 import { parseDuration } from '@shared/format'
 import { groupCount, groupLineText, keptText } from '@shared/groupText'
 import { triState } from '@shared/selection'
@@ -20,7 +21,7 @@ import { planGroupOnAxis, type EnergyChange, type GroupAxisResult } from './grou
 export const CASE_VERB = { moved: 'Przeniesiono', changed: 'Zmieniono', done: 'Zrobiono', restored: 'Przywrócono', planned: 'Zaplanowano', copied: 'Skopiowano', removed: 'Usunięto' } as const
 
 /** The text of the line after a group change: how many it took and, once each, why the others were left out. */
-export const casesLineText = (verb: string, r: Pick<GroupResult, 'changed' | 'skipped'>, energy?: EnergyChange | null): string => groupLineText({ verb, n: r.changed, kind: 'case', skipped: r.skipped.map((s) => s.reason), energy })
+export const casesLineText = (verb: string, r: Pick<GroupResult, 'changed' | 'skipped'>, energy?: EnergyChange | null, suffix?: string): string => groupLineText({ verb, n: r.changed, kind: 'case', skipped: r.skipped.map((s) => s.reason), energy, ...(suffix ? { suffix } : {}) })
 
 /** The „Cofnij” of a line of a group change of sprawy (also „Rozłóż w luki”, D624): `undoGroup` of the change's files, its message what it left as it is. */
 export const casesUndo =
@@ -32,11 +33,20 @@ export const casesUndo =
 
 /**
  * The line of `view` for a change that was saved (a refusal said itself with a toast, no line): its text and its „Cofnij” – `undoGroup` of the
- * change's files (`casesUndo`); what it left as it is, because it changed since, is the message of the undo (D313).
+ * change's files (`casesUndo`); what it left as it is, because it changed since, is the message of the undo (D313). `r.fixedAt` – the sprawy were
+ * planned onto a fixed block (D701): the line ends with „nakłada się na stały (HH:MM)”.
  */
-export function showCasesLine(view: GroupView, verb: string, r: Pick<GroupResult, 'saved' | 'changed' | 'skipped' | 'undo'>, energy?: EnergyChange | null): void {
+export function showCasesLine(
+  view: GroupView,
+  verb: string,
+  r: Pick<GroupResult, 'saved' | 'changed' | 'skipped' | 'undo'> & { fixedAt?: number | null },
+  energy?: EnergyChange | null,
+  suffix?: string
+): void {
   if (!r.saved) return
-  showGroupLine(view, { text: casesLineText(verb, r, energy), undo: casesUndo(r.undo), redo: true })
+  // D701: sprawy planned onto a fixed block stay beside it – „· nakłada się na stały (12:30)” (D698: beside a block – `suffix`, the same line).
+  const text = casesLineText(verb, r, energy, suffix)
+  showGroupLine(view, { text: r.fixedAt != null ? `${text} · ${fixedOverlapText(r.fixedAt)}` : text, undo: casesUndo(r.undo), redo: true })
 }
 
 /** What the menu does: each callback is a change of the selected sprawy (the screen runs it and shows its line). */

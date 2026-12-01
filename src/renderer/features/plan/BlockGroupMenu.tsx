@@ -25,7 +25,8 @@ import { SaveAsWindow, type SaveAsOpen } from './SaveAsDialogs'
 import { planSourceSaves, type SourceBlock } from '@shared/engine/costSource'
 import { saveGroupSources, sourcesFrom, sourcesWhy } from './groupSources'
 import { useBusy } from '../../lib/busy'
-import { finishBlock, happenedByPlan } from '../today/blockNow'
+import { parseEndAt } from '@shared/blockEnd'
+import { endBlockAt, finishBlock, happenedByPlan, liveEndAt } from '../today/blockNow'
 
 type Window = { kind: 'cost' | 'move' | 'weeks'; ids: string[] } | { kind: 'save'; open: SaveAsOpen }
 
@@ -94,7 +95,20 @@ export function BlockGroupMenu({
             cost: () => setWindow({ kind: 'cost', ids: [...menu.ids] }),
             moveTo: () => setWindow({ kind: 'move', ids: [...menu.ids] }),
             // D669, D670: today's blocks of „Dziś” – „Skończyłem: <nazwa>” (the bar's action, its „Cofnij” in the bar), „Odbył się wg planu”.
-            ...(view === 'today' && where && 'date' in where && ctx.now ? { finish: finishBlock, happened: (ids: string[]) => void happenedByPlan(where.date, ids) } : {}),
+            ...(view === 'today' && where && 'date' in where && ctx.now
+              ? {
+                  finish: finishBlock,
+                  happened: (ids: string[]) => void happenedByPlan(where.date, ids),
+                  // D700: „Zakończ o…” – the hour checked against now read again; its line „Zakończono o HH:MM · Cofnij” over the axis.
+                  finishAt: (id: string, text: string) => {
+                    const range = ctx.now?.endAt?.get(id)
+                    if (!range) return
+                    const p = parseEndAt(text, liveEndAt(where.date, range))
+                    if (!p.ok) return p.message
+                    void endBlockAt(where.date, id, p.value, range)
+                  }
+                }
+              : {}),
             ...(saveAs ? { saveAs: saveAsEntry(saveAsSource(view, menu.ids, where), (open) => setWindow({ kind: 'save', open })) } : {}),
             ...(sources && (view === 'today' || view === 'week') ? { sources: sourcesEntry(view, sources(menu.ids), savingSources, runSources) } : {}),
             ...(copyWeeks
@@ -188,7 +202,7 @@ export function commonCosts(blocks: readonly MenuBlock[]): Costs {
   return blocks.find((b) => b.costs)?.costs ?? { head: 0, emotions: 0, senses: 0, body: 0 }
 }
 
-/** „Koszt na godzinę” of the selected blocks: the four numbers (typed or stepped, −100 … 100 – D568), „Jak podkategoria” (their own cost given up), „Zastosuj”. */
+/** „Koszt bloku” (of the whole block, D695) of the selected blocks: the four numbers (typed or stepped, −100 … 100 – D568), „Jak podkategoria” (their own cost given up), „Zastosuj”. */
 export function GroupCostDialog({ n, initial, onClose, onApply }: { n: number; initial: Costs; onClose: () => void; onApply: (costs: Costs | null) => void }) {
   const [costs, setCosts] = useState<Costs>(initial)
   const step = (pool: Pool, by: 1 | -1) => setCosts((c) => costStep(c, pool, by))
@@ -201,7 +215,7 @@ export function GroupCostDialog({ n, initial, onClose, onApply }: { n: number; i
   }
   return (
     <Dialog
-      title={`Koszt na godzinę – ${groupCount(n, 'block')}`}
+      title={`Koszt bloku – ${groupCount(n, 'block')}`}
       onClose={onClose}
       actions={
         <>

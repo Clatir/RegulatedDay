@@ -36,10 +36,13 @@ paths:
   ten sam na każdym komputerze; zapisuje tylko prowadzący i tylko do bramki (`minuteGate`).
 - „Zaparkuj” biegnącego (D682, T3190): `park` bloku biegnącego (z przodu, w tle) – `block.end` `done: false`, `rule: 'park'` jak zapauzowanego; stały / sesja w biegu – `PARK_FIXED`.
 - „Skończyłem: <nazwa>” (D666, D680): `finish` z `block` – blok z przodu albo w tle; bez `block` – biegnąca sesja (starsze kliknięcie). `block.end` `done` (stały – null), `fin`, reguła `finished` (sesja) / `endNow`, `endInstant`; nic nie zaczyna ani nie parkuje. Nazwany blok skończony – `ALREADY_OVER` (`alreadyOver`), zapauzowany – `SHOWN_PAUSED` (`moved`).
+- „Zakończ o…” (D700) – `finishAt` / `undoFinishAt` (koniec z godziną z przeszłości, `END_AT_RULE` przycina przebiegi w `foldFacts`); D706 – `unrun` /
+  `rerun` (przebieg przeniesionego bloku zdjęty z dnia korektami `undo`, i z powrotem): reguły `zakoncz-kopiuj.md`.
 - Jawne ukończenie (D484, T1121): `block.end` z `fin: true` przy „Skończyłem”, „Dalej” (nie jako niezrobiony), „Koniec pracy”, starcie
   innego bloku, ostatnim kroku, bloku stałym o planowanym końcu (`plan`, `fixedNoReaction`) i dojeździe według planu (`awayPlan`); nowy
   koniec z kliknięcia albo reguły „według planu” musi je ustawić. Fakty: `BlockFact.finished` (`finishedEnd` – bez `fin` zgodność ze
   starymi logami po `done` i regule); oś czyta tylko je. `RULES_VERSION` bez zmian.
+- D701: start stałego (według planu albo „Zacznij”) nie pauzuje elastycznego z przodu – `block.fg` w tło, koniec sam o planowanym końcu (`fixedBeside`; już po nim – bez samoczynnego końca); reguły `sztywna-os.md`.
 - „Cofnij” = `undo` z celem; fakty (`foldFacts`) pomijają cofnięte zdarzenia. Cofnięty identyfikator nie wraca –
   reguła, która ma zadziałać ponownie, musi dać inny `at` (np. nowy planowany koniec po „Przedłuż”).
 - Pytanie ma id `reguła:dzień:blok:próg`; zobaczone = `question.seen` (pierwsze w logu); dzień pytania z jego id.
@@ -61,9 +64,9 @@ paths:
 - Start bloku życia (`isLife`) przy biegnącej pracy pauzuje ją jak regeneracja (D335, `startEvents`); inny blok elastyczny zamienia się z
   biegnącym (D478, niżej) – kończy go tylko po planowanym końcu, regeneracja i blok „poza komputerem”. „Usuń” zaczętego bloku: `removeBegun` (`block.end` z `rule: 'removed'`, `done: false`) i `undoRemove`
   (`undo` tego końca, D336; odmowa, gdy po zdarzeniu usunięcia – kolejnością zdarzeń `compareOrder` z `BlockFact.endOrder`, nie minutami – zaczął się inny blok, prośba (`RequestFact.begun`) albo „Odcinam się”; kończy przez `endInstant` jak „Skończyłem”; powody „już skończony” / „nie zaczął się” mają `code` w `ActionResult`/`TimerResult`); blok zdjęty z planu zostaje w dniu jako „poza planem” (`dayItems`) z nazwą ze startu albo z migawki dnia (`nameById`, T543, T1024), liczy się jak każdy przebieg.
-- Para `fixedStart` (`fixedStartPair` w `timer.ts`): pauza bloku elastycznego i start bloku stałego z tej samej listy (ten sam
-  `at`, start na pierwszym planie). „Cofnij” przy któregokolwiek cofa oba – elastyczny biegnie jak przed startem, stały
-  niezaczęty – ale tylko póki stały biegnie bez późniejszego kliknięcia (przedłużenie) i elastyczny stoi w tej pauzie
+- Para `fixedStart` (`fixedStartPair` w `timer.ts`): blok elastyczny w tło (`block.fg`, D701) albo jego pauza (już po planowanym końcu, T3346)
+  i start bloku stałego z tej samej listy (ten sam `at`, start na pierwszym planie). „Cofnij” przy któregokolwiek cofa oba – elastyczny biegnie jak przed startem, stały
+  niezaczęty – ale tylko póki stały biegnie bez późniejszego kliknięcia (przedłużenie) i elastyczny stoi w tle albo w tej pauzie
   (`alive`); potem oba wiersze to informacja (bez „Cofnij”, `undo` odrzucone). Start stałego bez pauzy – zwykłe „Cofnij”.
 - Zamiana przy „Zacznij” (D478, T1130–T1132): biegnący elastyczny pauzuje z `block.pause.place` (miejsce klikniętego w
   prognozie) – `Run.place`/`pausedPlaceOf` w `facts.ts`, kolejność i dolna granica w `forecast.ts`, oś w `dayItems`, koniec
@@ -95,22 +98,10 @@ paths:
   `planned.durationMin` z prognozy, `planned.decompress`; id z końca źródła – „Cofnij” nie wraca); koniec po długości (`decompress`, `fin`) –
   bez `firstUse`, nieobecności i pytań („Dalej?” go nie ma – miejsce „away”); „Dalej” na źródle startuje go (`nextBlock`, długość z prognozy),
   „Dalej” na nim kończy wcześniej. Pasek: `soundOk` false (bez dźwięku 5 i 0), bez linii kotwicy „Zacznij · Zaparkuj”, `autoText`.
-- Regeneracja przy komputerze (D667, D686, D687, D692, T3200–T3204, T3209–T3210, T3219, T3245–T3249): Wyłączone w 1.39.0 (D693) – regeneracja pyta „Dalej?” jak dotąd; reguła niżej czeka na nowy
-  mechanizm (1.40.0). Przełącznik `REGEN_AUTO_END` (`engine/regenAutoEnd.ts`, false; T3250) – `regenEndsByPlan` zawsze false, `deskChainOf` bez strażnika
-  regeneracji, pętla nic nie liczy; testy reguły włączają go `vi.mock` w swoim pliku (`regen-desk-end.test.ts`, `tests/fs/regen-line.test.ts`).
-  `regenAtDesk` (`timer.ts`: regeneracja
-  elastyczna, nie bufor, miejsce `computer` – nie `passive`) z przodu kończy się tylko NA ŻYWO: w chwili `endsAtOf` (zero odliczania z sekundami,
-  T3209), regułą `REGEN_PLAN_RULE` `regenPlan` (`done: true`, `fin`; id z bloku i minuty `plannedEnd` – `regenEndId`) – w pętli biegnących po
-  `deskChain`, nie przy `hold`. Jeden warunek `regenEndsByPlan(state, tb, events, now)` (pętla, `deskChainOf` dla `regenAtDesk`, `nextQuestions`,
-  `nextDeadline` – `folder.ts` podaje zdarzenia dnia): `now − zero ≤ REGEN_LIVE_MS` (okno opóźnień synchronizacji: `max(SILENT_MS, FRESH_MS) + PRESENCE_IDLE_EVERY_MS` z `sync/leader.ts` i `sync/presence.ts`, dziś 15 min, T3249; później – nic, „Dalej?”), zero później niż chwila
-  ZAPISU (`max(at, t)`) każdego zdarzenia o bloku (`regenLog`: zdarzenia bloku poza końcami, `request.start`/`end` prośby, która go przerwała albo
-  podzieliła, `question.answer` pytań o blok, `undo` jego zdarzeń i końców – nie `autoRule: 'revalidate'`) i żaden jego samoczynny koniec
-  (`regenPlan` dowolnej minuty – `regenEndIdsOf`, także gdy samego końca jeszcze nie ma; `deskChain`) nie cofnięty poza sprawdzaniem
-  prowadzącego. Inaczej „Dalej?”, próg bezczynności jak dotąd. Regeneracja nie zaczyna się jeszcze raz (`restart` tylko dla `waits`). „Cofnij” – `regenPlanUndoable`
-  (odmowa `REGEN_PLAN_GONE` po przebiegu innego bloku z przodu, prośbie, „Odcinam się” od końca); `autoText` „Skończono: <nazwa>”. `RULES_VERSION` 25.
+- Regeneracja przy komputerze (D667, D686, D687, D692, D699, D705; R1 – T3290–T3299, T3313, T3347): reguły `regen-komputer.md`.
 - Grupa równoległa (D476, D493, D494, D499, T1190–T1199): `block.start.group` (`BlockFact.group`) – start grupy
   `groupStarts` (`groupOf` z `parallel.ts`, 1.23-A), z przodu `groupFront` (to samo w `energy.ts`), `front` (pasek „+K w
-  tle”), `groupStart`/`groupPlan` w `auto.ts`; blok spoza grupy (także stały sam, „Odcinam się”) pauzuje całą grupę, „Dalej” w
+  tle”), `groupStart`/`groupPlan` w `auto.ts`; blok spoza grupy („Odcinam się”, elastyczny; stały – D701: grupa biegnie dalej w tle, pauzuje tylko po planowanym końcu przodu) pauzuje całą grupę, „Dalej” w
   grupie nic nie zaczyna; prośba i „Odcinam się” trzymają przód (T1200); koszt grupy – `groupCost` (T1205); zapauzowana grupa w prognozie
   razem (`pausedLead`, T1211); przejęcie przodu zapisuje prowadzący (`groupFront`, T1259); grupa – `inGroupOf`,
   `groupMate`, `untouched` (T1250–T1263).

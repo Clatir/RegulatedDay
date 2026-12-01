@@ -22,7 +22,7 @@ test('koszt rutyny (D512): zmiana w „Rutynach” zapisuje plik rutyny, kafelek
   try {
     await withMainLog(userData, async () => {
       await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)
-      // The routine's cost before the category's (1 · 0 · 1 · 1).
+      // The routine's cost before the category's (3 · 0 · 3 · 3 – the starting cost of the whole block, D697 p. 3).
       await expect(page.getByTestId('block-rut-cost')).toHaveText('4 · 0 · 1 · 0', { timeout: 30_000 })
       await page.getByTestId('nav-routines').click()
       await page.getByTestId('routine-item').click()
@@ -43,7 +43,7 @@ test('koszt rutyny (D512): zmiana w „Rutynach” zapisuje plik rutyny, kafelek
       await expect(page.getByTestId('routine-cost-from')).toHaveText('jak podkategoria')
       await page.keyboard.press('Escape')
       await page.getByTestId('nav-today').click()
-      await expect(page.getByTestId('block-rut-cost')).toHaveText('1 · 0 · 1 · 1', { timeout: 15_000 })
+      await expect(page.getByTestId('block-rut-cost')).toHaveText('3 · 0 · 3 · 3', { timeout: 15_000 })
     })
     expect(errors).toEqual([])
   } finally {
@@ -124,7 +124,7 @@ test('koszt w „Szablonach” (D512): kafelek bloku szablonu ma koszt i okienko
       await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
       await page.getByTestId('nav-templates').click()
       await page.getByTestId('template-item').first().click()
-      // A new block of the template („Inne obowiązki”, 1 · 1 · 1 · 1), saved at once.
+      // A new block of the template („Inne obowiązki”, 3 · 3 · 3 · 3 – D697 p. 3), saved at once.
       const timeline = page.getByTestId('template-timeline')
       const hours = timeline.getByTestId('timeline-hours')
       await hours.scrollIntoViewIfNeeded()
@@ -135,7 +135,7 @@ test('koszt w „Szablonach” (D512): kafelek bloku szablonu ma koszt i okienko
       await expect(timeline.locator('[data-cost-of="tile:ny"][data-editable="true"]')).toHaveCount(1)
       const label = timeline.locator('[data-cost-of^="tile:"][data-editable="true"]:not([data-cost-of="tile:ny"]):not([data-cost-of="tile:londyn"])')
       await expect(label).toHaveCount(1)
-      await expect(label).toHaveText('1 · 1 · 1 · 1')
+      await expect(label).toHaveText('3 · 3 · 3 · 3')
       await label.click()
       await page.getByTestId('cost-pop-head-plus').click()
       // No question of a series' scope: the template's block, in the version from the date of the changes (tomorrow).
@@ -148,8 +148,8 @@ test('koszt w „Szablonach” (D512): kafelek bloku szablonu ma koszt i okienko
         }
         return null
       }
-      await expect.poll(own).toEqual({ head: 2, emotions: 1, senses: 1, body: 1 })
-      await expect(label).toHaveText('2 · 1 · 1 · 1')
+      await expect.poll(own).toEqual({ head: 4, emotions: 3, senses: 3, body: 3 })
+      await expect(label).toHaveText('4 · 3 · 3 · 3')
     })
     expect(errors).toEqual([])
   } finally {

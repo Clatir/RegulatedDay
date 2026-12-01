@@ -175,7 +175,7 @@ describe('oś „Dziś”: klik, Ctrl, Shift (D527)', () => {
     await click('block-e', { shiftKey: true })
     expect(marked()).toEqual(['a', 'c', 'd', 'e'])
     // Four blocks of half an hour: 2 h, 3·1·1·0 an hour each – the use of the pools, minus the points.
-    expect(q('axis-selection')!.textContent).toBe('Zaznaczone: 4 · 2 h · energia −6 G · −2 E · −2 B · 0 C')
+    expect(q('axis-selection')!.textContent).toBe('Zaznaczone: 4 · 2 h · energia −12 G · −4 E · −4 B · 0 C')
     expect(q('block-a')!.className).toContain('ring-lamp')
     expect(q('block-b')!.className).not.toContain('ring-lamp')
   })

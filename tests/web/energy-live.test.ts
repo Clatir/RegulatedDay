@@ -201,17 +201,15 @@ describe('N19 – podpis przy przeciąganym bloku „Dziś” (przed puszczeniem
 })
 
 describe('N19 – podpis przy zmianie długości krawędzią', () => {
-  it('dolna krawędź dłuższego bloku pracy: podpis w podpowiedzi krawędzi (edge-hint), przed puszczeniem; Esc – znika, nic nie zapisane', () => {
+  it('dolna krawędź dłuższego bloku pracy: ten sam koszt całości (D695) – podpowiedź krawędzi bez podpisu energii; Esc – znika, nic nie zapisane', () => {
     const onResize = vi.fn(() => false as const)
     mount(counted(), { onResize })
     const edge = q('block-praca-edge-end')!
     pointer(edge, 'pointerdown', 100)
     pointer(edge, 'pointermove', 100 + px(120))
     advance(TRIAL_DELAY_MS)
-    const hint = q('edge-hint')!
-    const c = caption()!
-    expect(hint.contains(c)).toBe(true)
-    expect(Number(c.dataset.after)).toBeLessThan(Number(c.dataset.before))
+    expect(q('edge-hint')).not.toBeNull()
+    expect(caption()).toBeNull()
     expect(onResize).not.toHaveBeenCalled()
     escape()
     expect(q('edge-hint')).toBeNull()

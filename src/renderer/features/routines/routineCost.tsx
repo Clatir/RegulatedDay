@@ -1,5 +1,5 @@
 /**
- * A routine's own cost per hour (D512) – one field and one save for „Rutyny” and for the window ✎ „Rutyna <nazwa>” of a block's panel (D514,
+ * A routine's own cost – of the whole block (D512, D695) – one field and one save for „Rutyny” and for the window ✎ „Rutyna <nazwa>” of a block's panel (D514,
  * T1397): the label and window of a tile's cost (`TileCost`), „własny koszt rutyny” or „jak podkategoria” beside it. The save writes the
  * routine's record only: the main process, writing it with another cost, writes the day's `routine.cost` (T1430) – the engine counts the new
  * cost in today's begun blocks of the routine from that minute to their end, the minutes gone by by the old one; a block not begun takes the
@@ -27,12 +27,12 @@ export function routineCostShown(routine: Pick<Routine, 'costs'>, categories: Re
 }
 
 /**
- * The field „Koszt na godzinę” of a routine: `costs` – its own (null – none); `onChange` – what a click of the window does with the new one
+ * The field „Koszt bloku” (of the whole block, D695) of a routine: `costs` – its own (null – none); `onChange` – what a click of the window does with the new one
  * (as `TileCost`: what became of its save; nothing – taken as written).
  */
 export function RoutineCostField({ id, costs, categories, onChange }: { id: string; costs: Costs | null; categories: Readonly<Record<string, CategoryRules | undefined>>; onChange: (costs: Costs | null) => void | Promise<SaveAnswer> }) {
   return (
-    <Field label="Koszt na godzinę" labelWidth={120} hint="Blok z tą rutyną kosztuje tyle, chyba że ma własny koszt. Bez kosztu rutyny – jak podkategoria (albo wariant) bloku.">
+    <Field label="Koszt bloku" labelWidth={120} hint="Blok z tą rutyną kosztuje tyle, chyba że ma własny koszt. Bez kosztu rutyny – jak podkategoria (albo wariant) bloku.">
       <div className="flex items-center gap-2">
         <TileCost cost={routineCostShown({ costs }, categories)} id={id} testId="routine-cost" onChange={(c) => onChange(c)} />
         <span className="text-[12px] text-muted" data-testid="routine-cost-from">

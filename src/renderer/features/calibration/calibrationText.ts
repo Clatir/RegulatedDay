@@ -1,6 +1,6 @@
 /**
  * The review of the calibration in words (spec „Kalibracja”): a proposal of time – the median of real ÷ planned and the
- * templates' blocks that change; a proposal of cost – the costs an hour before and after, from how many days; the felt
+ * templates' blocks that change; a proposal of cost – the costs of a block (the whole, D695) before and after, from how many days; the felt
  * cost of the ritual beside it. Names of categories, variants and templates – never ids. Pure.
  */
 import type { CostProposal, FeltCounts, TimeProposal } from '@shared/engine/calibration'
@@ -28,7 +28,7 @@ export function timeLines(p: TimeProposal, templates: readonly Template[]): stri
 
 export function costTitle(p: CostProposal, rd: Pick<RdFile, 'categories'>, settings: RulesSettings): string {
   const variant = p.variant ? settings.categories[p.category]?.variants.find((v) => v.id === p.variant)?.name ?? 'wariant usunięty' : null
-  return `${categoryName(rd, p.category)}${variant ? ` – ${variant}` : ''}: koszt na godzinę (${countLabel(p.days, 'dzień', 'dni', 'dni')}, ${durationLabel(p.hours * 60)})`
+  return `${categoryName(rd, p.category)}${variant ? ` – ${variant}` : ''}: koszt bloku (${countLabel(p.days, 'dzień', 'dni', 'dni')}, ${durationLabel(p.hours * 60)})`
 }
 
 /** „głowa 2 → 3 · emocje 1 · bodźce 0 → 1 · ciało 0” */

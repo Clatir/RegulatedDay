@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.42.0
+Koszt bloku to teraz koszt całego bloku: suma liczb z kafelków to dokładnie tyle, ile schodzi na pasach energii. Bloki stoją tam, gdzie je postawisz – nic nie przesuwa się samo. „Zaplanuj…” pokazuje pod polami wycinek dnia jak w „Dziś”, a sprawę postawisz równolegle z wybranym blokiem. Blok zakończysz o wybranej godzinie, miniony przeniesiesz na później, a bloki skopiujesz na inny dzień przez Ctrl+C / Ctrl+V.
+
+**Energia – koszt całego bloku**
+- Liczba kosztu na kafelku, w pasku pulpitu, w panelu i w oknie „Koszt bloku” to koszt całego bloku (nie na godzinę); 1 = 1 punkt energii. Schodzi równo przez cały blok; „Przedłuż” i przeciągnięcie końca nie zmieniają kosztu, a blok skończony wcześniej schodzi resztą w chwili końca. Twoje zapisane liczby zostają bez przeliczania – od dziś znaczą koszt całego bloku; dni sprzed aktualizacji liczą się jak dawniej.
+- „Koszt od teraz” w pasku nazywa się „Koszt bloku”: nowa liczba to koszt całego bloku; mniejsza niż już zużyte – blok oddaje różnicę od razu.
+- Każdy blok grupy równoległej (z przodu i w tle) kosztuje swoją pełną liczbę. Luka bez bloku nic nie kosztuje, nie ma już dodatkowych −2 za przełączenie kategorii i za prośbę, nie ma limitu tempa; prośba bez bloku nic nie kosztuje, a w czasie „Odcinam się” stoją koszty (odzysk regeneracji biegnie).
+- Koszty wbudowane i kreatora przeliczone na całość typowego bloku (np. sesja 18/18/18/0, analiza 9/3/3/0; regeneracja bez zmian). Propozycja „krócej o połowę” przy rezerwie zniknęła. Przegląd kalibracji zaproponuje się po 14 dniach z nowymi kosztami.
+- Dziś od teraz jedna energia: ostrzeżenie, „Wstaw regenerację tutaj”, zamiana na tańszy, „Ułóż pod energię”, kolor i linia paska liczą jak pasy przy osi. Jeden próg rezerwy wszędzie – „na rezerwie albo niżej”; ostrzeżenie i obwódka patrzą od teraz do końca osi, a obwódkę dostaje blok, który w minucie zejścia kosztuje w tej puli najwięcej (także w tle).
+
+**Oś dnia – nic nie przesuwa się samo**
+- Oś pokazuje każdy blok w jego godzinie: gdy poprzedni się przeciąga, nic się nie przestawia – nad osią linia „Nachodzi na „X” · Przesuń resztę o N min”. Blok elastyczny na stałym stoi obok niego, a gdy biegnie w chwili startu stałego – biegnie dalej w tle do swojego końca (gdy jest już po swoim planowanym końcu – pauzuje, jak dawniej).
+- Przeciąganie zaznaczonych, „Przesuń o…”, „Przenieś na…” i kopia z Ctrl ruszają tylko wybrane, sztywno; inne stoją – linia „Nakłada się na N bloków · Rozsuń”. Bloki „po bloku” i reszta grupy równoległej zostają na swoich godzinach, gdy ruszasz ich kotwicę. Dodawanie, „Zaplanuj…”, „Wstaw regenerację” i „Przedłuż” działają jak dotąd. „Wstałeś później? · Tak” przesuwa sztywno także pracę poranka; blok, który stanie na stałym, ma w propozycji dopisek „nakłada się na stały (HH:MM)”.
+- Bufor dekompresji nie wstawia się sam: nad osią linia „Bufor po „X” · Wstaw”.
+
+**Kończenie, przenoszenie i kopiowanie bloków**
+- „Zakończ o…” w panelu biegnącego bloku i w menu jego kafelka w „Dziś”: wpisujesz godzinę od startu bloku do teraz, a blok zapisuje się jako zrobiony z tym końcem. Nic się nie przesuwa – zostaje luka; energia liczy blok do tej godziny. Nad osią „Zakończono o HH:MM · Cofnij”.
+- Każdy miniony blok dnia – niezaczęty, zaczęty albo skończony – przeciągniesz na „teraz” albo później i tam się przeniesie (w „Dziś”, a w „Tygodniu” i „3 dniach” także na kolejny dzień). Zaczęty albo skończony staje się w nowym miejscu niezaczęty, a jego przebieg znika z dnia (energia i oceny jak bez niego); „Cofnij” przywraca blok i jego przebieg.
+- Ctrl+C na zaznaczonych blokach w „Dziś”, „Tygodniu” i „3 dniach” (także kilku naraz), Ctrl+V na wybranym dniu – w „Dziś” to dzień widoku, w „Tygodniu” i „3 dniach” dzień pod kursorem. Kopie stają w tych samych godzinach, ze wszystkim poza przebiegiem (kroki odznaczone), bez rozsuwania innych; linia „Wklejono N bloków · Cofnij”. W „Tygodniu” i „3 dniach” Ctrl+przeciągnięcie kopiuje na inny dzień każdy blok planu, także z dni minionych.
+
+**Sprawy i planowanie**
+- Pod polami „Zaplanuj…” sprawy i okienka grupy (strona „Sprawy”, panel przy osi, „Tydzień”) jest mini-„Dziś”: pionowa oś około 3 godzin wokół „od”, przewijana, z nazwami, godzinami i kolorami bloków, lukami, linią „teraz” i cieniem sprawy tam, gdzie stanie (razem z blokami, które przesunie). Zastępuje dawny poziomy pasek dnia.
+- Klik w wolne miejsce wpisuje godzinę jak dotąd. Klik w blok otwiera menu: „Godzina tutaj” (start bloku, dziś najwcześniej od teraz) albo „Równolegle z „<nazwa>”” – sprawa staje w grupie bloku, zaczyna razem z nim i ma własną długość; blok zostaje z przodu. Menu działa też z klawiatury (Shift+F10).
+- Równolegle wolno także przy bloku, który już biegnie – sprawa stoi wtedy obok od teraz i czeka na „Zacznij”. Przy buforze dekompresji, bloku minionym i na bloku tej sprawy („To blok tej sprawy”) pozycja jest nieaktywna.
+- Grupa spraw: do limitu „Najwięcej bloków naraz” stają obok, reszta jedna po drugiej zaraz po grupie, z notą „Najwyżej N bloki naraz – zmienisz w Ustawieniach”. Sprawa, która już stoi przy tym bloku, dostaje wpisaną długość.
+- Nic nie zapisuje się przed „Postaw na osi” / „Zaplanuj”.
+- Po zapisie jeden dymek mówi, gdzie sprawa stanęła: „Zaplanowano „X” równolegle z „Y” · Cofnij” (przy pełnej grupie – „… po „Y” – Najwyżej N bloki naraz”).
+
 ## 1.39.0
 Blok kończysz jednym kliknięciem „Skończyłem: <nazwa>” – w pasku, w panelu bloku i w menu kafelka – a odkładasz na później tak samo łatwo przez „Zaparkuj”. Miniony blok, którego nie zacząłeś, potwierdzisz „Odbył się wg planu”, a „Przesuń resztę dnia o…” przesuwa każdy blok dokładnie o tyle, ile wybierzesz.
 

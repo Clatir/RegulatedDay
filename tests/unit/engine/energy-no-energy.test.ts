@@ -36,8 +36,9 @@ function energyAt(s: Scenario, now: string, o: { assumePlan?: boolean; routinesN
   return { day, e, head: (hhmm: string) => e.series.head[idxOf(day.grid, s.at(hhmm))] }
 }
 
+// The costs are those of the whole block (D695): a block of an hour costs here 3× what it cost an hour before – the same curve, the same numbers.
 describe('D648 – „Nie licz do energii” (jeden blok)', () => {
-  const a = (o: Partial<PlanBlock> = {}) => own('a', 'inne', '09:00', 60, costs(10, 0, 0, 0), o)
+  const a = (o: Partial<PlanBlock> = {}) => own('a', 'inne', '09:00', 60, costs(30, 0, 0, 0), o)
 
   it('blok z przodu po „teraz”: bez przełącznika 100 − 30 = 70 o 10:00; z nim – 100 (prognoza, rysunek i ostrzeżenia)', () => {
     expect(energyAt(sc([a(), LATER]), '08:00').head('10:00')).toBe(70)
@@ -49,14 +50,14 @@ describe('D648 – „Nie licz do energii” (jeden blok)', () => {
   })
 
   it('zaczęty liczy się z faktów jak każdy – przełącznik działa tylko do „Zacznij”', () => {
-    // 30 min at 10 an hour (3 points each): 100 − 15.
+    // 30 min of 60 at 30 for the whole block: 100 − 15.
     const s = sc([a({ noEnergy: true }), LATER]).start('a', '09:00')
     expect(energyAt(s, '09:30').head('09:30')).toBe(85)
   })
 
-  it('blok w tle przed „teraz” (D641, D647): z przełącznikiem nie jest zakładany – głowa 100, nie 86,25', () => {
+  it('blok w tle przed „teraz” (D641, D647): z przełącznikiem nie jest zakładany – głowa 100, nie 95', () => {
     const r = (o: Partial<PlanBlock> = {}) => own('r', 'rutyny', '06:35', 55, costs(5, 0, 5, 5), o)
-    expect(energyAt(sc([r(), LATER]), '07:35', { assumePlan: true }).head('07:30')).toBe(86.25)
+    expect(energyAt(sc([r(), LATER]), '07:35', { assumePlan: true }).head('07:30')).toBe(95)
     const off = energyAt(sc([r({ noEnergy: true }), LATER]), '07:35', { assumePlan: true })
     expect(off.head('07:35')).toBe(100)
     expect(off.e.supposed).toBeUndefined()
@@ -73,15 +74,15 @@ describe('D648 – „Nie licz do energii” (jeden blok)', () => {
 })
 
 describe('D648 – podkategoria i rutyna: „Nie licz do energii, gdy niezaczęta w tle”', () => {
-  const g = (o: Partial<PlanBlock> = {}) => own('g', 'regeneracja', '09:00', 60, costs(-10, 0, 0, 0), o)
-  const heavy = own('h', 'inne', '09:00', 60, costs(10, 0, 0, 0))
+  const g = (o: Partial<PlanBlock> = {}) => own('g', 'regeneracja', '09:00', 60, costs(-30, 0, 0, 0), o)
+  const heavy = own('h', 'inne', '09:00', 60, costs(30, 0, 0, 0))
 
   it('podkategoria z przełącznikiem: jej blok w tle nie liczy się (regeneracja nie podnosi), z przodu – liczy się', () => {
     // h in front costs 30 in the hour, g beside it gives 30 back – the sum 0; g not counted – 70.
     expect(energyAt(sc([heavy, g(), LATER]), '08:00').head('10:00')).toBe(100)
     expect(energyAt(sc([heavy, g(), LATER], { regeneracja: { startsInBackground: true, noEnergyInBackground: true } }), '08:00').head('10:00')).toBe(70)
     // The same subcategory in front (the block's own „z przodu”): counted – the switch is of the background only.
-    const front = sc([own('f', 'regeneracja', '09:00', 60, costs(10, 0, 0, 0), { background: false }), LATER], { regeneracja: { startsInBackground: true, noEnergyInBackground: true } })
+    const front = sc([own('f', 'regeneracja', '09:00', 60, costs(30, 0, 0, 0), { background: false }), LATER], { regeneracja: { startsInBackground: true, noEnergyInBackground: true } })
     expect(energyAt(front, '08:00').head('10:00')).toBe(70)
   })
 
@@ -92,12 +93,12 @@ describe('D648 – podkategoria i rutyna: „Nie licz do energii, gdy niezaczęt
   })
 
   it('rutyna z przełącznikiem: jej blok w tle w kategorii rodzaju „rutyna” nie liczy się; z przodu albo w innej kategorii – liczy się', () => {
-    const r = (o: Partial<PlanBlock> = {}) => own('r', 'rutyny', '09:00', 60, costs(10, 0, 0, 0), { routine: 'rt', ...o })
+    const r = (o: Partial<PlanBlock> = {}) => own('r', 'rutyny', '09:00', 60, costs(30, 0, 0, 0), { routine: 'rt', ...o })
     expect(energyAt(sc([r(), LATER]), '08:00').head('10:00')).toBe(70)
     expect(energyAt(sc([r(), LATER]), '08:00', { routinesNoEnergy: ['rt'] }).head('10:00')).toBe(100)
     expect(energyAt(sc([r(), LATER]), '08:00', { routinesNoEnergy: ['inna'] }).head('10:00')).toBe(70)
     expect(energyAt(sc([r({ background: false }), LATER]), '08:00', { routinesNoEnergy: ['rt'] }).head('10:00')).toBe(70)
-    expect(energyAt(sc([own('x', 'inne', '09:00', 60, costs(10, 0, 0, 0), { routine: 'rt', background: true }), LATER]), '08:00', { routinesNoEnergy: ['rt'] }).head('10:00')).toBe(70)
+    expect(energyAt(sc([own('x', 'inne', '09:00', 60, costs(30, 0, 0, 0), { routine: 'rt', background: true }), LATER]), '08:00', { routinesNoEnergy: ['rt'] }).head('10:00')).toBe(70)
     // Its own switch wins over the routine's.
     expect(energyAt(sc([r({ noEnergy: false }), LATER]), '08:00', { routinesNoEnergy: ['rt'] }).head('10:00')).toBe(70)
   })
@@ -106,7 +107,7 @@ describe('D648 – podkategoria i rutyna: „Nie licz do energii, gdy niezaczęt
     const cats = { rutyny: { startsInBackground: true, noEnergyInBackground: true } }
     const tired = (plan: PlanBlock[]) =>
       new Scenario({ date: DATE, plan, wake: '06:30', settings: { transitionBufferMin: 0, categories: { ...BACKGROUND.categories, ...cats } } }).checkin('06:30', { ...FULL, head: [1, 1] })
-    const r = (fixed: boolean) => own('r', 'rutyny', '09:00', 120, costs(10, 0, 0, 0), { fixed })
+    const r = (fixed: boolean) => own('r', 'rutyny', '09:00', 120, costs(60, 0, 0, 0), { fixed })
     const fixed = energyAt(tired([r(true), LATER]), '08:00')
     const flexible = energyAt(tired([r(false), LATER]), '08:00')
     expect([fixed.head('09:00'), fixed.head('10:00'), fixed.head('11:00')]).toEqual([65, 65, 65])
@@ -114,7 +115,7 @@ describe('D648 – podkategoria i rutyna: „Nie licz do energii, gdy niezaczęt
   })
 
   it('blok „nie licz” 15 min między blokami pracy: energia nigdy wyższa niż z blokiem usuniętym (krótka przerwa to nie „gra”)', () => {
-    const work = (id: string, at: string) => own(id, 'inne', at, 60, costs(3, 0, 0, 0))
+    const work = (id: string, at: string) => own(id, 'inne', at, 60, costs(9, 0, 0, 0))
     const tired = (plan: PlanBlock[]) => new Scenario({ date: DATE, plan, wake: '06:30', settings: { transitionBufferMin: 0 } }).checkin('06:30', { ...FULL, head: [1, 1] })
     const left = energyAt(tired([work('a', '09:00'), own('s', 'inne', '10:00', 15, costs(5, 0, 0, 0), { noEnergy: true }), work('b', '10:15'), LATER]), '08:00')
     const removed = energyAt(tired([work('a', '09:00'), work('b', '10:15'), LATER]), '08:00')
@@ -123,21 +124,21 @@ describe('D648 – podkategoria i rutyna: „Nie licz do energii, gdy niezaczęt
   })
 
   it('zaczęta i zapauzowana rutyna w tle z przełącznikiem rutyny liczy się z faktów – przełącznik tylko do „Zacznij”', () => {
-    const s = sc([own('r', 'rutyny', '09:00', 60, costs(10, 0, 0, 0), { routine: 'rt' }), LATER]).start('r', '09:00', { bg: true }).pause('r', '09:30')
+    const s = sc([own('r', 'rutyny', '09:00', 60, costs(30, 0, 0, 0), { routine: 'rt' }), LATER]).start('r', '09:00', { bg: true }).pause('r', '09:30')
     const { day, head } = energyAt(s, '09:40', { routinesNoEnergy: ['rt'] })
     expect(day.blocks.find((b) => b.id === 'r')!.noEnergy).toBeUndefined()
     expect(head('09:40')).toBe(85)
   })
 
   it('zaczęty blok podkategorii „nie licz, gdy niezaczęta w tle” liczy się z faktów', () => {
-    const s = sc([own('r', 'rutyny', '09:00', 60, costs(10, 0, 0, 0)), LATER], { rutyny: { startsInBackground: true, noEnergyInBackground: true } }).start('r', '09:00', { bg: true })
+    const s = sc([own('r', 'rutyny', '09:00', 60, costs(30, 0, 0, 0)), LATER], { rutyny: { startsInBackground: true, noEnergyInBackground: true } }).start('r', '09:00', { bg: true })
     const { day, head } = energyAt(s, '09:30')
     expect(day.blocks.find((b) => b.id === 'r')!.noEnergy).toBeUndefined()
     expect(head('09:30')).toBe(85)
   })
 
   it('zaczęty blok „nie licz” (zapauzowany, reszta w prognozie) liczy się z faktów i dalej – przełącznik działa tylko do „Zacznij” (także w „Ułóż”)', () => {
-    const s = sc([own('a', 'inne', '09:00', 60, costs(10, 0, 0, 0), { noEnergy: true }), LATER]).start('a', '09:00').pause('a', '09:30')
+    const s = sc([own('a', 'inne', '09:00', 60, costs(30, 0, 0, 0), { noEnergy: true }), LATER]).start('a', '09:00').pause('a', '09:30')
     const { day, head } = energyAt(s, '09:40')
     expect(day.blocks.find((b) => b.id === 'a')!.noEnergy).toBeUndefined()
     // 30 min ran (100 − 15), the rest of it in the forecast costs too.
@@ -200,6 +201,8 @@ describe('wersja reguł (D647–D654)', () => {
 })
 
 describe('D654: krzywa dnia sprzed 1.38.1 – start bloku w tle starszej wersji liczy się jak wtedy', () => {
+  // A day before 1.40.0 (rules 25: a cost an hour – D695); only the starts named are rewritten.
+  const sc = (plan: PlanBlock[]) => new Scenario({ date: DATE, plan, wake: '06:30', settings: { transitionBufferMin: 0, categories: BACKGROUND.categories }, v: 25 }).checkin('06:30', FULL)
   // „Inne” in front 09:00–10:00 (10 an hour) and „Rutyny” begun in the background beside it (10 an hour): 1.38.0 – half of it (the setting 50 %),
   // 1.38.1 – whole.
   const plan = [own('a', 'inne', '09:00', 60, costs(10, 0, 0, 0)), own('r', 'rutyny', '09:00', 60, costs(10, 0, 0, 0)), LATER]
@@ -212,7 +215,9 @@ describe('D654: krzywa dnia sprzed 1.38.1 – start bloku w tle starszej wersji 
   it('start z regułami 21 (1.38.0): udział tła 50 % – 100 − 30 − 15 = 55; z 22 i 23 – pełny koszt, 40', () => {
     expect(ran(21)).toBe(55)
     expect(ran(22)).toBe(40)
-    expect(ran(RULES_VERSION)).toBe(40)
+    expect(ran(25)).toBe(40)
+    // A start of the whole cost (D695) makes the day one the new rules wrote in (T3340): every block its number as the whole – 100 − 10 − 10.
+    expect(ran(RULES_VERSION)).toBe(80)
   })
 
   /** The scenario with the starts of `ids` rewritten as written by rules `v` (and `group` – a start in a parallel group). */

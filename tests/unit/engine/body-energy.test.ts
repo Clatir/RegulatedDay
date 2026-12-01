@@ -18,7 +18,7 @@ import { dayContextOf } from '@shared/engine/context'
 import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
 import type { AnyEvent } from '@shared/model/events'
-import { DEFAULT_SETTINGS, settingsOn, type SettingsChange } from '@shared/model/settings'
+import { HOURLY_SETTINGS, settingsOn, type SettingsChange } from '@shared/model/settings'
 import { withoutBodies } from './bodies'
 import { placeLogical } from '@shared/time/day'
 import { planBlock } from '@shared/model/plan'
@@ -29,8 +29,9 @@ import { block, Scenario } from './dsl'
 const DATE = '2026-10-28'
 const none = (): { head: [0, 0]; emotions: [0, 0]; senses: [0, 0] } => ({ head: [0, 0], emotions: [0, 0], senses: [0, 0] })
 
+/** A day before 1.40.0 (rules 25, D695): the body's costs an hour, as its rules were written (the whole cost: `koszt-calosci.test.ts`). */
 const sc = (plan = [block({ id: 'a', cat: 'inne', at: '09:00', min: 120 })], settings: Record<string, unknown> = {}) =>
-  new Scenario({ date: DATE, plan, settings: { transitionBufferMin: 0, ...settings } })
+  new Scenario({ date: DATE, plan, settings: { transitionBufferMin: 0, ...settings }, v: 25 })
 
 describe('ciało – check-in (D521)', () => {
   it('dwa pytania o ciało ustawiają pulę jak w innych: suma 0–4 → 100 / 85 / 65 / 45 / 25', () => {
@@ -98,7 +99,9 @@ describe('ciało – rezerwa (D520)', () => {
   })
 
   it('prognoza ostrzega o rezerwie ciała', () => {
-    const s = sc(heavy()).checkin('08:00', { ...none(), body: [2, 2] })
+    // The forecast from now counts the whole cost (D695): the body 20 for the whole block takes 25 below the reserve.
+    const whole = [planBlock({ id: 'a', categoryId: 'inne', startMin: 540, durationMin: 120, costs: { head: 0, emotions: 0, senses: 0, body: 20 } })]
+    const s = sc(whole).checkin('08:00', { ...none(), body: [2, 2] })
     const e = s.energy('08:30')
     expect(e.forecast!.reserveAt.body).not.toBeNull()
     expect(e.warnings).toContain('prognoza energii na poziomie rezerwy')
@@ -188,7 +191,11 @@ describe('ciało – krzywa, statystyki, CSV, kalibracja', () => {
 
   it('kalibracja: ocena względna ciała to dowód kosztu ciała kategorii przed nią', () => {
     const at = dayEnd(DATE)
-    const s = sc().checkin('08:00', { ...none(), body: [1, 1] }).ran('a', '09:00', '11:00').relative('body', -10, '11:00')
+    // A day of the whole cost (D695: a day before it gives no evidence).
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'inne', at: '09:00', min: 120 })], settings: { transitionBufferMin: 0 } })
+      .checkin('08:00', { ...none(), body: [1, 1] })
+      .ran('a', '09:00', '11:00')
+      .relative('body', -10, '11:00')
     const e = costEvidence({ ...s.contextAt(at), now: at, asWritten: true }, s.stateAt(at, { asWritten: true }), true)!
     expect(e.residual.inne).toEqual({ head: 0, emotions: 0, senses: 0, body: -10 })
   })
@@ -198,7 +205,8 @@ describe('ciało – dzień zrobiony przez starszą wersję (T1532)', () => {
   // Your settings (1.27): „Analiza” costs the body 2 an hour; the computer of 1.26 makes the day and writes them without it.
   const DAY = '2026-11-18'
   const changes: SettingsChange[] = [{ id: 'u', from: '2026-01-01', at: null, made: 1, patch: { categories: { analiza: { costs: { body: 2 } } } } }]
-  const mine = settingsOn(changes, DAY)
+  // The settings of then: your changes over the starting costs of then (an hour – `HOURLY_SETTINGS`, D697 p. 3).
+  const mine = settingsOn(changes, DAY, null, HOURLY_SETTINGS)
   const at = (hm: number) => placeLogical(DAY, hm)
   const base = (n: number, t: number, e: Record<string, unknown>) => ({ id: `pcb-${n}`, c: 'pcb', n, t, l: t, v: 15, day: DAY, ...e }) as unknown as AnyEvent
   const params = mine.dayTypes.zwykly
@@ -220,7 +228,7 @@ describe('ciało – dzień zrobiony przez starszą wersję (T1532)', () => {
   it('zmiana ustawień „od dziś” zapisana przez starszą wersję (`day.snapshot`): ciało z Twoich ustawień w jej chwili', () => {
     // 1.26 changes the reserve „od dziś” at 08:30; 1.27 had set the body of „Analiza” to 4 from 08:15 today.
     const today: SettingsChange = { id: 'v', from: DAY, at: at(8 * 60 + 15), made: 2, patch: { categories: { analiza: { costs: { body: 4 } } } } }
-    const legacyToday = { ...withoutBodies(settingsOn([...changes, today], DAY, at(8 * 60 + 30))), reserve: 10 }
+    const legacyToday = { ...withoutBodies(settingsOn([...changes, today], DAY, at(8 * 60 + 30), HOURLY_SETTINGS)), reserve: 10 }
     const evs = [...events, base(4, at(8 * 60 + 30), { dom: 'timer', k: 'day.snapshot', at: at(8 * 60 + 30), dayType: 'zwykly', settings: legacyToday, reason: 'today' })]
     const ctx = ctxAt(evs, at(10 * 60 + 30), [...changes, today])
     const day = computeDay(ctx)
@@ -257,9 +265,10 @@ describe('ciało – zmiana kosztu na kafelku zapisana przez starszą wersję (T
 
 describe('migawka dnia – wariant „jak podkategoria” w energii (T1538)', () => {
   const DAY = '2026-11-18'
-  const regen = DEFAULT_SETTINGS.categories.regeneracja!.variants.map((v) => (v.id === 'drzemka' ? { ...v, costs: null } : v))
+  const regen = HOURLY_SETTINGS.categories.regeneracja!.variants.map((v) => (v.id === 'drzemka' ? { ...v, costs: null } : v))
   const changes: SettingsChange[] = [{ id: 'u', from: '2026-01-01', at: null, made: 1, patch: { categories: { regeneracja: { variants: regen } } } }]
-  const mine = settingsOn(changes, DAY)
+  // The settings of then: your changes over the starting costs of then (an hour – `HOURLY_SETTINGS`, D697 p. 3).
+  const mine = settingsOn(changes, DAY, null, HOURLY_SETTINGS)
   const at = (hm: number) => placeLogical(DAY, hm)
   const base = (n: number, t: number, e: Record<string, unknown>) => ({ id: `pca-${n}`, c: 'pca', n, t, l: t, v: 16, day: DAY, ...e }) as unknown as AnyEvent
   const params = mine.dayTypes.zwykly

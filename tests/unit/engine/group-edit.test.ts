@@ -20,6 +20,7 @@ import {
   movedDays,
   removedDay,
   ruleVerdicts,
+  pushedPlan,
   shiftedDay,
   undoFields,
   undoRemoval,
@@ -127,29 +128,34 @@ describe('D529 – pomijanie: każdy blok według reguły, jaką ma sam (nic nie
 })
 
 describe('„Przesuń o” ±N min (D528) – jedna zmiana pliku dnia z rozsunięciem (D367)', () => {
-  it('przykład specyfikacji: 10:00 i 11:00 o +15 – 10:15 i 11:15; kolejny elastyczny rozsunięty', () => {
+  it('przykład specyfikacji: 10:00 i 11:00 o +15 – 10:15 i 11:15; kolejny elastyczny zostaje (D708 – nakładanie i „Rozsuń”)', () => {
     const plan = [flex('a', '10:00', 60), flex('b', '11:00', 60), flex('c', '12:00', 60), flex('d', '15:00', 30)]
     const s = scenario(plan)
     const d = dayOf(s, '08:00', ['a', 'b', 'c', 'd'])
     const j = judgeGroup(d, ['a', 'b'], { k: 'shift', minutes: 15 }, DATE)
     expect(j.take).toEqual(['a', 'b'])
     const c = shiftedDay(d, fileOf(DATE, plan), j.take, 15, DATE)
-    expect(startsOf(c.raw)).toEqual({ a: lm('10:15'), b: lm('11:15'), c: lm('12:15'), d: lm('15:00') })
-    expect(c.pushed.map((p) => p.id)).toEqual(['c'])
+    // D708 p. 2: c stays (before 1.42 written 12:15); „Rozsuń” – the push of before.
+    expect(startsOf(c.raw)).toEqual({ a: lm('10:15'), b: lm('11:15'), c: lm('12:00'), d: lm('15:00') })
+    expect(c.pushed).toEqual([])
+    expect(c.overlap).toEqual({ blocks: ['c'], fixedAt: null })
+    expect(c.spread?.map((p) => [p.id, p.startMin])).toEqual([['c', lm('12:15')]])
     // The day counted with the file after it shows them so.
     const shown = computeDay({ ...d.ctx, plan: c.plan }).forecast
     expect(Object.fromEntries(shown.map((p) => [p.block.id, p.from]))).toMatchObject({ a: d.state.forecast.find((p) => p.block.id === 'a')!.from + 15 })
   })
 
-  it('z buforem przejścia: każdy jedzie od miejsca na osi, rozsunięty zapisany tam, gdzie pokaże go prognoza', () => {
-    // „Analiza” after „Inne”: 5 min of transition – the axis shows b at 11:05 and c at 12:05; +15 – b 11:20, c behind it at 12:20.
+  it('z buforem przejścia: każdy jedzie od miejsca na osi (D708 – blok o swojej godzinie, bez bufora przejścia); „Rozsuń” – tam, gdzie pokaże go prognoza', () => {
+    // D708: the axis shows b at its 11:00 (before 1.42 – 11:05 after the transition); +15 – b 11:15; c stays at 12:05 (before 1.42 – 12:20).
     const plan = [flex('a', '10:00', 60), flex('b', '11:00', 60, { categoryId: 'analiza' }), flex('c', '12:05', 30, { categoryId: 'analiza' })]
     const d = dayOf(scenario(plan, { settings: { transitionBufferMin: 5 } }), '08:00', ['a', 'b', 'c'])
     const c = shiftedDay(d, fileOf(DATE, plan), ['a', 'b'], 15, DATE)
-    expect(startsOf(c.raw)).toEqual({ a: lm('10:15'), b: lm('11:20'), c: lm('12:20') })
-    expect(c.pushed.map((p) => p.id)).toEqual(['c'])
-    const shown = computeDay({ ...d.ctx, plan: c.plan }).forecast.find((p) => p.block.id === 'c')!
-    expect(shown.from).toBe(d.state.forecast.find((p) => p.block.id === 'c')!.from + 15)
+    expect(startsOf(c.raw)).toEqual({ a: lm('10:15'), b: lm('11:15'), c: lm('12:05') })
+    expect(c.pushed).toEqual([])
+    expect(c.spread?.map((p) => p.id)).toEqual(['c'])
+    const spread = c.spread!
+    const shown = computeDay({ ...d.ctx, plan: pushedPlan(c.plan, spread) }).forecast.find((p) => p.block.id === 'c')!
+    expect(shown.from).toBe(idxOfLogical(d.state.grid, spread[0]!.startMin))
   })
 
   it('wcześniej o 30 min, minuta po minucie (bez zaokrąglania): 10:07 → 9:37', () => {
@@ -172,10 +178,16 @@ describe('„Przesuń o” ±N min (D528) – jedna zmiana pliku dnia z rozsuni�
     const d = dayOf(scenario(plan), '08:00', ['a', 'y'])
     const j = judgeGroup(d, ['a', 'y'], { k: 'shift', minutes: 15 }, DATE)
     expect([j.take, j.along, j.skipped]).toEqual([['a'], ['y'], []])
-    const c = shiftedDay(d, fileOf(DATE, plan), j.take, 15, DATE)
+    const c = shiftedDay(d, fileOf(DATE, plan), j.take, 15, DATE, undefined, j.along)
     expect(dayFileFrom(c.raw, DATE).blocks.map((b) => [b.id, b.startMin, b.anchor])).toEqual([
       ['a', lm('10:15'), null],
       ['y', null, 'a']
+    ])
+    // D708 p. 3: not selected – it stays where it stands, with its hour (11:00).
+    const alone = shiftedDay(d, fileOf(DATE, plan), j.take, 15, DATE)
+    expect(dayFileFrom(alone.raw, DATE).blocks.map((b) => [b.id, b.startMin, b.anchor])).toEqual([
+      ['a', lm('10:15'), null],
+      ['y', lm('11:00'), null]
     ])
   })
 
@@ -218,13 +230,12 @@ describe('„Przesuń o” ±N min (D528) – jedna zmiana pliku dnia z rozsuni�
 
   it('doba 25-godzinna: blok na osi w drugiej 02:30 przesuwa się od 03:00 (druga 02:xx nie ma własnej godziny), nie od pierwszej 02:30', () => {
     const LONG = '2026-10-24' // 02:00–02:59 twice
-    const plan = [flex('a', '01:00', 150), flex('b', '02:00', 30)]
+    // D708: only a block of no hour of its own stands after another on the axis – „b” after „a” („po bloku”), at the second 02:30.
+    const plan = [flex('a', '01:00', 150), flex('b', '02:00', 30, { startMin: null, anchor: 'a' })]
     const s = scenario(plan, { date: LONG })
     const d = dayOf(s, '23:00', ['a', 'b'])
-    // The forecast places „b” after „a”, at the second 02:30.
     expect(d.state.forecast.find((p) => p.block.id === 'b')!.from).toBe(idxOfLogical(d.state.grid, lm('02:00')) + 90)
     expect(axisStartOf(d, 'b', LONG)).toBe(lm('03:00'))
-    expect(startsOf(shiftedDay(d, fileOf(LONG, plan), ['b'], 15, LONG).raw, LONG).b).toBe(lm('03:15'))
   })
 
   it('zawsze (dni z buforem, dwie kategorie, różne zaznaczenia i przesunięcia): przesunięte o tyle samo, rozsunięty tam, gdzie pokaże go prognoza', () => {
@@ -250,9 +261,12 @@ describe('„Przesuń o” ±N min (D528) – jedna zmiana pliku dnia z rozsuni�
       const c = shiftedDay(d, fileOf(DATE, plan), take, minutes, '2026-10-27')
       const starts = startsOf(c.raw)
       for (const id of take) expect(starts[id], `${seed}: ${id}`).toBe(plan.find((b) => b.id === id)!.startMin! + minutes)
-      const shown = computeDay({ ...d.ctx, plan: c.plan })
-      for (const p of c.pushed) expect(shown.forecast.find((x) => x.block.id === p.id)!.from, `${seed}: ${p.id}`).toBe(idxOfLogical(shown.grid, p.startMin))
-      pushed += c.pushed.length
+      // D708: nothing else moves; „Rozsuń” writes each block where the day then shows it.
+      expect(c.pushed).toEqual([])
+      const spread = c.spread ?? []
+      const shown = computeDay({ ...d.ctx, plan: pushedPlan(c.plan, spread) })
+      for (const p of spread) expect(shown.forecast.find((x) => x.block.id === p.id)!.from, `${seed}: ${p.id}`).toBe(idxOfLogical(shown.grid, p.startMin))
+      pushed += spread.length
     }
     // The sequence pushes blocks apart often (the rule is checked, not skipped).
     expect(pushed).toBeGreaterThan(50)
@@ -280,13 +294,18 @@ describe('D367 – zapisany start = pokazany start (przesunięcie i przeniesieni
     const src = dayOf(scenario(from), '08:00', ['x', 'y'])
     const there = dayOf(scenario(to, { date: NEXT }), '08:00', ['t'])
     const m = movedDays({ from: src, to: there, fromRaw: fileOf(DATE, from), toRaw: fileOf(NEXT, to), take: ['x', 'y'], toDate: NEXT, stay: stayRuleOf(src.state.facts, src.ctx.snapshot.settings) })
-    expect(startsOf(m.target, NEXT)).toEqual({ t: lm('13:00'), x: lm('11:00'), y: lm('12:00') })
+    // D708: „t” stays (on the place taken); „Rozsuń” puts it behind „y” (T1750).
+    expect(startsOf(m.target, NEXT)).toEqual({ t: lm('12:00'), x: lm('11:00'), y: lm('12:00') })
+    expect(m.spread?.map((p) => [p.id, p.startMin])).toEqual([['t', lm('13:00')]])
     const shown = computeDay({ ...there.ctx, plan: dayFileFrom(m.target, NEXT).blocks })
     expect(shown.forecast.find((p) => p.block.id === 'y')!.from).toBe(idxOfLogical(shown.grid, lm('12:00')))
     // Within the day: „b” shifted onto the start of „p”, „a” (the first) before it.
     const plan = [flex('a', '10:00', 30), flex('b', '11:00', 30), flex('p', '11:30', 30)]
     const d = dayOf(scenario(plan), '08:00', ['a', 'b', 'p'])
-    expect(startsOf(shiftedDay(d, fileOf(DATE, plan), ['a', 'b'], 30, '2026-10-27').raw)).toEqual({ a: lm('10:30'), b: lm('11:30'), p: lm('12:00') })
+    // D708: p stays (on the place taken); „Rozsuń” puts it behind b (T1750).
+    const within = shiftedDay(d, fileOf(DATE, plan), ['a', 'b'], 30, '2026-10-27')
+    expect(startsOf(within.raw)).toEqual({ a: lm('10:30'), b: lm('11:30'), p: lm('11:30') })
+    expect(within.spread?.map((x) => [x.id, x.startMin])).toEqual([['p', lm('12:00')]])
     // A block that really starts before the placed one stays before it (T1710).
     const before = [flex('a', '10:00', 30), flex('b', '11:00', 30), flex('p', '11:25', 30)]
     const e = dayOf(scenario(before), '08:00', ['a', 'b', 'p'])
@@ -319,13 +338,12 @@ describe('D367 – zapisany start = pokazany start (przesunięcie i przeniesieni
     expect(Object.fromEntries(out.map((p) => [p.id, p.startMin]))).toEqual({ a1: lm('13:00'), a2: lm('13:10'), a3: lm('13:20') })
   })
 
-  it('dziś blok pokazany za końcem doby (po 03:59): „wcześniej” liczy od jego minuty na osi, „później” – poza dniem', () => {
-    // A long block runs into the night: „b” after it is shown at 04:30 of the next morning.
+  it('dziś blok o swojej godzinie pod długim blokiem w nocy stoi na niej (D708; przed 1.42 – za nim, po 03:59): „Przesuń o” liczy od niej', () => {
     const plan = [flex('a', '22:00', 390), flex('b', '23:00', 30)]
     const d = dayOf(scenario(plan), '21:00', ['a', 'b'])
-    expect(axisStartOf(d, 'b', DATE)).toBe(lm('04:30') + 1440)
-    expect(skipsOf(judgeGroup(d, ['b'], { k: 'shift', minutes: 15 }, DATE))).toEqual({ b: 'poza dniem' })
-    expect(startsOf(shiftedDay(d, fileOf(DATE, plan), ['b'], -60, DATE).raw).b).toBe(lm('03:30'))
+    expect(axisStartOf(d, 'b', DATE)).toBe(lm('23:00'))
+    expect(skipsOf(judgeGroup(d, ['b'], { k: 'shift', minutes: 15 }, DATE))).toEqual({})
+    expect(startsOf(shiftedDay(d, fileOf(DATE, plan), ['b'], -60, DATE).raw).b).toBe(lm('22:00'))
   })
 
   it('plany z przeglądu: blok, który przesuwa się dopiero za przesuniętymi, jest zapisany tam, gdzie go widać', () => {
@@ -368,16 +386,19 @@ describe('D367 – zapisany start = pokazany start (przesunięcie i przeniesieni
       const m = movedDays({ from: src, to: there, fromRaw: fileOf(DATE, from), toRaw: fileOf(NEXT, to), take: ['x', 'y'], toDate: NEXT, stay: stayRuleOf(src.state.facts, src.ctx.snapshot.settings) })
       const starts = startsOf(m.target, NEXT)
       expect([starts.x, starts.y], `${seed}`).toEqual([from[0]!.startMin, from[1]!.startMin])
-      const plan = dayFileFrom(m.target, NEXT).blocks
-      holds(there, to, { plan, pushed: m.pushed }, new Set(['x', 'y']), `${seed}`)
-      pushed += m.pushed.length
+      // D708: nothing pushed by the move; „Rozsuń” (`spread`) writes each block where the day then shows it.
+      expect(m.pushed).toEqual([])
+      const spread = m.spread ?? []
+      const plan = pushedPlan(dayFileFrom(m.target, NEXT).blocks, spread)
+      holds(there, to, { plan, pushed: spread }, new Set(['x', 'y']), `${seed}`)
+      pushed += spread.length
     }
     expect(pushed).toBeGreaterThan(50)
   })
 })
 
-describe('„Przenieś na dzień” (D528): każdy blok zachowuje godzinę, dzień docelowy rozsuwa kolejne (D367)', () => {
-  it('dwa bloki poniedziałku 9:00 i 10:00 na wtorek – 9:00 i 10:00, blok wtorku na zajętym miejscu rozsunięty; źródło – oba odeszły', () => {
+describe('„Przenieś na dzień” (D528): każdy blok zachowuje godzinę, dzień docelowy stoi (D708 – „Rozsuń” na kliknięcie)', () => {
+  it('dwa bloki poniedziałku 9:00 i 10:00 na wtorek – 9:00 i 10:00, blok wtorku na zajętym miejscu stoi (nakładanie); źródło – oba odeszły', () => {
     const from = [flex('x', '09:00', 60), flex('y', '10:00', 60)]
     const to = [flex('a', '10:30', 30), flex('b', '13:00', 30)]
     const src = dayOf(scenario(from), '08:00', ['x', 'y'])
@@ -387,20 +408,24 @@ describe('„Przenieś na dzień” (D528): każdy blok zachowuje godzinę, dzie
     expect(m.moved).toEqual(['x', 'y'])
     expect(dayFileFrom(m.source, DATE).blocks).toEqual([])
     expect(dayFileFrom(m.source, DATE).movedTo).toEqual({ x: NEXT, y: NEXT })
-    expect(startsOf(m.target, NEXT)).toEqual({ a: lm('11:00'), b: lm('13:00'), x: lm('09:00'), y: lm('10:00') })
+    expect(startsOf(m.target, NEXT)).toEqual({ a: lm('10:30'), b: lm('13:00'), x: lm('09:00'), y: lm('10:00') })
     expect(dayFileFrom(m.target, NEXT).blocks.find((b) => b.id === 'x')).toMatchObject({ moves: 1, movedFrom: DATE })
-    expect(m.pushed.map((p) => p.id)).toEqual(['a'])
-    // The owner of the edit (T952) brings the blocks without the push; the push goes over it.
-    expect(startsOf(m.bring, NEXT).a).toBe(lm('10:30'))
+    // Before 1.42: a pushed to 11:00 over the owner's entry; now – said, „Rozsuń” writes it.
+    expect(m.pushed).toEqual([])
+    expect(m.overlap).toEqual({ blocks: ['a'], fixedAt: null })
+    expect(m.spread?.map((p) => [p.id, p.startMin])).toEqual([['a', lm('11:00')]])
+    expect(m.target).toEqual(m.bring)
   })
 
-  it('blok docelowego między przeniesionymi nie zajmuje ich miejsc: idzie za nimi, oni zachowują godziny', () => {
+  it('blok docelowego między przeniesionymi stoi (D708); „Rozsuń” – idzie za nimi, oni zachowują godziny', () => {
     const from = [flex('x', '11:00', 60), flex('y', '12:00', 60)]
     const to = [flex('a', '11:30', 30), flex('b', '13:00', 30)]
     const src = dayOf(scenario(from), '08:00', ['x', 'y'])
     const there = dayOf(scenario(to, { date: NEXT }), '08:00', ['a', 'b'])
     const m = movedDays({ from: src, to: there, fromRaw: fileOf(DATE, from), toRaw: fileOf(NEXT, to), take: ['x', 'y'], toDate: NEXT, stay: stayRuleOf(src.state.facts, src.ctx.snapshot.settings) })
-    expect(startsOf(m.target, NEXT)).toEqual({ a: lm('13:00'), b: lm('13:30'), x: lm('11:00'), y: lm('12:00') })
+    expect(startsOf(m.target, NEXT)).toEqual({ a: lm('11:30'), b: lm('13:00'), x: lm('11:00'), y: lm('12:00') })
+    const spread = Object.fromEntries(pushedPlan(dayFileFrom(m.target, NEXT).blocks, m.spread ?? []).map((b) => [b.id, b.startMin]))
+    expect(spread).toEqual({ a: lm('13:00'), b: lm('13:30'), x: lm('11:00'), y: lm('12:00') })
   })
 
   it('zakotwiczony zaznaczony idzie za swoją kotwicą; zaczęty zakotwiczony zostaje (D424)', () => {

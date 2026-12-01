@@ -10,7 +10,7 @@ import { blockJson, putBlock } from '@shared/data/dayEdits'
 import { paths } from '@shared/data/paths'
 import type { PlanBlock } from '@shared/model/plan'
 import { pushDayBlocks, withPushed } from '@renderer/features/today/dayActions'
-import { addChange, dragChange, pushedSpans, pushedStarts } from '@renderer/features/today/dayPush'
+import { addChange, dragChange, moveOverlap, moveSpread, panelChange, pushedSpans, pushedStarts } from '@renderer/features/today/dayPush'
 import { useData } from '@renderer/store/data'
 import { block, lm, Scenario } from '../unit/engine/dsl'
 
@@ -26,33 +26,26 @@ function day(plan = PLAN) {
 const span = (from: string, to: string) => ({ startMin: lm(from), endMin: lm(to) })
 
 describe('D367 – co zmienia przeciągnięcie albo „Dodaj” w „Dziś”', () => {
-  it('przeciągnięcie bloku na zajęte miejsce: nowy start i przesunięte kolejne – podgląd to te same godziny, co zapis', () => {
+  it('przeciągnięcie bloku na zajęte miejsce (D708): tylko on jedzie – kolejne stoją, „Nakłada się na 1 blok”; „Rozsuń” – rozsunięcie sprzed 1.42', () => {
     const d = day()
     const c = dragChange(d, 'a', span('10:30', '11:30'), null, span('10:00', '11:00'), true)!
     expect(c.patch).toEqual({ startMin: lm('10:30') })
-    expect(c.pushed.map((p) => [p.id, p.startMin])).toEqual([
+    // Before 1.42: b and c pushed to 11:30 and 12:30 by the drag itself.
+    expect(c.pushed).toEqual([])
+    expect(pushedSpans(d, c, 'forecast')).toBeNull()
+    expect(moveOverlap(d, c, 'forecast')).toEqual({ blocks: ['b'], fixedAt: null })
+    expect(moveSpread(d, c).map((p) => [p.id, p.startMin])).toEqual([
       ['b', lm('11:30')],
       ['c', lm('12:30')]
     ])
-    // Today's axis shows the forecast, another day's the plan: here (no begun block, nothing before now) the same places.
-    expect(pushedSpans(d, c, 'plan')).toEqual(pushedSpans(d, c, 'forecast'))
-    expect(pushedSpans(d, c, 'forecast')).toEqual(
-      new Map([
-        ['b', span('11:30', '12:30')],
-        ['c', span('12:30', '13:30')]
-      ])
-    )
-    expect(pushedStarts(d.ctx.plan, c)).toEqual([
-      { block: PLAN[1], startMin: lm('11:30') },
-      { block: PLAN[2], startMin: lm('12:30') }
-    ])
   })
 
-  it('wydłużenie dolną krawędzią: długość jak pole „Długość”, kolejne przesunięte', () => {
+  it('wydłużenie dolną krawędzią: długość jak pole „Długość”, kolejne stoją (D708; „Rozsuń” – od miejsca na osi)', () => {
     const d = day()
     const c = dragChange(d, 'a', span('10:00', '11:30'), 'end', span('10:00', '11:00'), true)!
     expect(c.patch).toEqual({ durationMin: 90 })
-    expect(c.pushed.map((p) => [p.id, p.startMin])).toEqual([
+    expect(c.pushed).toEqual([])
+    expect(moveSpread(d, c).map((p) => [p.id, p.startMin])).toEqual([
       ['b', lm('11:30')],
       ['c', lm('12:30')]
     ])
@@ -87,6 +80,19 @@ describe('D367 – co zmienia przeciągnięcie albo „Dodaj” w „Dziś”', 
   })
 })
 
+describe('D708 p. 3 – panel bloku: nowy początek albo długość', () => {
+  const PLAN2 = [flex('a', '10:00', 60), block({ id: 'f', cat: 'inne', after: 'a', min: 30, origin: 'user' }), flex('c', '13:00', 60)]
+
+  it('blok „po bloku” zostaje na swoim miejscu z godziną (jak przy przeciągnięciu); bez zmiany miejsca – nic poza blokiem', () => {
+    const d = day(PLAN2)
+    const a = PLAN2[0]!
+    // Before: only the block's own fields – „f” went with its anchor to 11:30.
+    expect(panelChange(d, a, { startMin: lm('10:30') })).toEqual({ patch: { startMin: lm('10:30') }, others: [{ id: 'f', patch: { anchor: null, startMin: lm('11:00') } }] })
+    expect(panelChange(d, a, { durationMin: 90 }).others).toEqual([{ id: 'f', patch: { anchor: null, startMin: lm('11:00') } }])
+    expect(panelChange(d, a, { note: 'x' }).others).toEqual([])
+  })
+})
+
 describe('D367 – zapis partii: jedna edycja pliku dnia i „Przesunięto N bloków” w pasku', () => {
   const file: RawRecord = { schema: 1, date: DATE, blocks: PLAN.map((b) => blockJson(b)) }
   // The window's data as before each test: a view set here never leaks into another file's tests.
@@ -114,7 +120,8 @@ describe('D367 – zapis partii: jedna edycja pliku dnia i „Przesunięto N blo
     const { sent, pushed } = stub(file)
     const d = day()
     const c = dragChange(d, 'a', span('10:30', '11:30'), null, span('10:00', '11:00'), true)!
-    const out = await pushDayBlocks(DATE, file, (r) => putBlock(r, { ...PLAN[0]!, ...c.patch }), pushedStarts(d.ctx.plan, c))
+    // D708: the push apart of „Rozsuń” – written as before, in one edit with its change.
+    const out = await pushDayBlocks(DATE, file, (r) => putBlock(r, { ...PLAN[0]!, ...c.patch }), pushedStarts(d.ctx.plan, { pushed: moveSpread(d, c) }))
     expect(out).toEqual([{ status: 'applied' }])
     expect(sent).toHaveLength(1)
     expect(sent[0]).toHaveLength(1)

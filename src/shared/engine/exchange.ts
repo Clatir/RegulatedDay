@@ -10,6 +10,7 @@
 import type { PlanBlock } from '../model/plan'
 import { isBoundaryWork, type BlockInfo } from './blocks'
 import { computeDay, type DayContext, type DayState } from './day'
+import { pushApart } from './pushApart'
 
 export interface ExchangeCandidate {
   block: PlanBlock
@@ -69,7 +70,10 @@ function forecastExtension(s: DayState, boundary: number): { minutes: number; pa
 /** What adding `block` (with `yielding` parked) costs against the day as it is (`before`). */
 export function exchangeCost(ctx: DayContext, before: DayState, block: PlanBlock, yielding: readonly string[] = []): ExchangeCost {
   const gone = new Set(yielding)
-  const after = computeDay({ ...ctx, plan: [...ctx.plan.filter((b) => !gone.has(b.id)), block] })
+  const plan = [...ctx.plan.filter((b) => !gone.has(b.id)), block]
+  // D708: the new block is put in as any insertion – the flexible blocks after it pushed apart (D367), as the day is written.
+  const starts = new Map((block.startMin != null ? pushApart(ctx, before, plan, block.id) : []).map((p) => [p.id, p.startMin]))
+  const after = computeDay({ ...ctx, plan: plan.map((b) => (starts.has(b.id) ? { ...b, startMin: starts.get(b.id)! } : b)) })
   const boundary = before.boundary.approved ?? before.boundary.proposal
   const limit = before.budget.limitMin
   const over = (s: DayState) => Math.max(0, budgetTotal(s) - limit)

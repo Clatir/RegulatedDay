@@ -441,21 +441,21 @@ test('ekrany E3: plan poranny, wymiana, kalendarz, prośby, rutyny, szablony, hi
         await expect(page.getByTestId(id)).toBeInViewport()
       }
       // SK1 (D566, D567): „Przelicz koszty ×N” in „Kategorie” – preview „przed → po”, „Przelicz” writes one dated change of rd.json and
-      // shows „Przeliczono … ×2 · Cofnij”, „Cofnij” restores the costs (×2: 3 → 6, no longer clipped to 5 – D568).
+      // shows „Przeliczono … ×2 · Cofnij”, „Cofnij” restores the costs (×2: 9 → 18, the starting cost of the whole block – D697 p. 3; D568).
       await page.getByTestId('toc-settings-categories').click()
       await page.getByTestId('cost-scale-open').click()
       await expect(page.getByTestId('cost-scale-dialog')).toBeVisible()
       await expect(page.getByTestId('cost-scale-count')).toContainText('Zmieni się')
-      await expect(page.getByTestId('cost-scale-item').filter({ hasText: 'Analiza' })).toContainText('3 · 1 · 1 · 0 → 6 · 2 · 2 · 0')
+      await expect(page.getByTestId('cost-scale-item').filter({ hasText: 'Analiza' })).toContainText('9 · 3 · 3 · 0 → 18 · 6 · 6 · 0')
       await page.getByTestId('cost-scale-apply').click()
       await expect(page.getByTestId('cost-scale-dialog')).toHaveCount(0)
       await expect(page.getByTestId('group-line-settings')).toContainText('Przeliczono')
       await expect(page.getByTestId('group-line-settings')).toContainText('×2')
       const analizaCosts = () => (JSON.parse(readFileSync(join(dataDir, 'rd.json'), 'utf8')) as { settings: Array<{ patch: { categories?: { analiza?: { costs?: { head: number; emotions: number; senses: number; body: number } } } } }> }).settings.at(-1)?.patch.categories?.analiza?.costs
-      await expect.poll(analizaCosts).toEqual({ head: 6, emotions: 2, senses: 2, body: 0 })
+      await expect.poll(analizaCosts).toEqual({ head: 18, emotions: 6, senses: 6, body: 0 })
       await page.getByTestId('group-line-settings-undo').click()
       await expect(page.getByTestId('group-line-settings')).toHaveCount(0)
-      await expect.poll(analizaCosts).toEqual({ head: 3, emotions: 1, senses: 1, body: 0 })
+      await expect.poll(analizaCosts).toEqual({ head: 9, emotions: 3, senses: 3, body: 0 })
       await page.getByTestId('settings-search').fill('rezerwa')
       await page.getByTestId('settings-search-hit-field-reserve').click()
       await expect(page.getByTestId('field-reserve')).toHaveAttribute('data-found', '')
@@ -679,7 +679,7 @@ test('trwający blok (D365): za granicą koszt i „Potwierdź · Anuluj” – 
   }
 })
 
-test('rozsuwanie (D367): blok przeciągnięty na zajęte miejsce przesuwa kolejne w pliku dnia, w trakcie widać ich nowe miejsca; „Cofnij” w pasku przywraca plik', async () => {
+test('rozsuwanie (D367, D708): blok przeciągnięty na zajęty – inne stoją, linia „Nakłada się na 1 blok · Rozsuń”; „Rozsuń” przesuwa kolejne w pliku dnia, „Cofnij” przywraca', async () => {
   // Tomorrow – a day to come at any hour of the run (no „now” on its axis): three blocks of yours an hour each and no
   // sessions, so nothing else stands between them.
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-push-'))
@@ -710,30 +710,29 @@ test('rozsuwanie (D367): blok przeciągnięty na zajęte miejsce przesuwa kolejn
       await expect(a).toHaveAttribute('data-movable', 'true')
       await a.scrollIntoViewIfNeeded()
       const box = (await a.boundingBox())!
-      // An hour down (1.1 px a minute): „a” onto „b” – while it is held, „b” and „c” stand an hour later, dashed.
+      // An hour down (1.1 px a minute): „a” onto „b” – D708: while it is held nothing else moves („b” and „c” at their hours, not dashed).
       await page.mouse.move(box.x + 40, box.y + 20)
       await page.mouse.down()
       await page.mouse.move(box.x + 40, box.y + 50, { steps: 4 })
       await page.mouse.move(box.x + 40, box.y + 86, { steps: 4 })
-      await expect(b).toHaveAttribute('data-pushed', 'true')
-      await expect(b).toContainText('15:00')
-      await expect(page.getByTestId('block-c')).toHaveAttribute('data-pushed', 'true')
+      await expect(b).not.toHaveAttribute('data-pushed', 'true')
+      await expect(b).toContainText('14:00')
+      await expect(page.getByTestId('block-c')).not.toHaveAttribute('data-pushed', 'true')
       expect(starts()).toEqual({ a: 780, b: 840, c: 900 })
       await page.mouse.up()
-      // One edit of the day's file: the dragged block and both pushed ones.
+      // Only the dragged block is written; it lies on „b” – the line of „Dziś” says so, with „Rozsuń”.
+      await expect.poll(starts).toEqual({ a: 840, b: 840, c: 900 })
+      const line = page.getByTestId('group-line-today')
+      await expect(line).toContainText('Nakłada się na 1 blok')
+      await expect(page.getByTestId('group-line-today-act')).toHaveText('Rozsuń')
+      // „Rozsuń” – the push apart of D367 on a click: one edit of the day's file, both following blocks an hour later.
+      await page.getByTestId('group-line-today-act').click()
       await expect.poll(starts).toEqual({ a: 840, b: 900, c: 960 })
-      await expect(b).not.toHaveAttribute('data-pushed', 'true')
+      await expect(line).toContainText('Przesunięto 2 bloki')
       await expect(b).toContainText('15:00')
-      const line = page.getByTestId('bar-line-moved:push')
-      // The change's line stands after every line of the day (T584): at some hours of the run two of them (a morning
-      // question, water) fill the bar and it waits in „⋯” – unfold it then, the line works there the same.
-      const more = page.getByTestId('bar-main').getByTestId('bar-group-more')
-      await expect(async () => {
-        if (!(await line.count()) && (await more.count()) && (await more.getAttribute('aria-pressed')) !== 'true') await more.click()
-        await expect(line).toContainText('Przesunięto 2 bloki', { timeout: 1_000 })
-      }).toPass({ timeout: 10_000 })
-      await page.getByTestId('bar-act-moved-undo').click()
-      await expect.poll(starts).toEqual({ a: 780, b: 840, c: 900 })
+      // Its „Cofnij” puts them back (the move stays).
+      await page.getByTestId('group-line-today-undo').click()
+      await expect.poll(starts).toEqual({ a: 840, b: 840, c: 900 })
       await expect(line).toHaveCount(0)
       await expect(b).toContainText('14:00')
     })
@@ -743,7 +742,7 @@ test('rozsuwanie (D367): blok przeciągnięty na zajęte miejsce przesuwa kolejn
   }
 })
 
-test('bloki równoległe (D476, D492): blok upuszczony na prawą część innego staje obok niego – „Równolegle z …”, oba obok siebie na osi, za grupą przesunięty; „Cofnij” w pasku przywraca plik', async () => {
+test('bloki równoległe (D476, D492, D708): blok upuszczony na prawą część innego staje obok niego – „Równolegle z …”, oba obok siebie na osi, następny stoi („Nakłada się · Rozsuń”); „Rozsuń” i „Cofnij”', async () => {
   // Tomorrow – a day to come at any hour of the run: „a” 13:00 (60 min), „c” 14:00, „b” 16:00 (90 min) of yours, no sessions.
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-parallel-'))
   seed(dataDir)
@@ -783,25 +782,28 @@ test('bloki równoległe (D476, D492): blok upuszczony na prawą część innego
       await page.mouse.move(x, boxB.y - 40, { steps: 4 })
       await page.mouse.move(x, boxA.y + 30, { steps: 6 })
       await expect(page.getByTestId('parallel-hint')).toHaveText('Równolegle z Inne obowiązki')
-      // „c” waits for the end of the group (16:30 – „b” is 90 min long), dashed while „b” is held.
-      await expect(page.getByTestId('block-c')).toHaveAttribute('data-pushed', 'true')
-      await expect(page.getByTestId('block-c')).toContainText('14:30')
+      // D708: „c” stays at its hour while „b” is held (before 1.42 it waited for the end of the group, dashed).
+      await expect(page.getByTestId('block-c')).not.toHaveAttribute('data-pushed', 'true')
+      await expect(page.getByTestId('block-c')).toContainText('14:00')
       await page.mouse.up()
-      // One edit of the day's file: „b” beside „a” at its start, „c” after the group.
-      await expect.poll(file).toEqual({ a: [780, null], c: [870, null], b: [780, 'a'] })
+      // One edit of the day's file: „b” beside „a” at its start, „c” where it was.
+      await expect.poll(file).toEqual({ a: [780, null], c: [840, null], b: [780, 'a'] })
       // Side by side on the axis (D476): two lanes.
       await expect(a).toHaveAttribute('data-lane', '0/2')
       await expect(b).toHaveAttribute('data-lane', '1/2')
+      // The group runs to 14:30 („b” is 90 min long): it lies on „c” – one line „Równolegle z … · Nakłada się na 1 blok” with „Rozsuń”.
+      const line = page.getByTestId('group-line-today')
+      await expect(line).toContainText('Równolegle z Inne obowiązki · Nakłada się na 1 blok')
+      await expect(page.getByTestId('group-line-today-act')).toHaveText('Rozsuń')
+      // „Rozsuń”: „c” after the group (D367 on a click).
+      await page.getByTestId('group-line-today-act').click()
+      await expect.poll(file).toEqual({ a: [780, null], c: [870, null], b: [780, 'a'] })
+      await expect(line).toContainText('Przesunięto 1 blok')
       await expect(page.getByTestId('block-c')).toContainText('14:30')
-      const line = page.getByTestId('bar-line-moved:push')
-      const more = page.getByTestId('bar-main').getByTestId('bar-group-more')
-      await expect(async () => {
-        if (!(await line.count()) && (await more.count()) && (await more.getAttribute('aria-pressed')) !== 'true') await more.click()
-        await expect(line).toContainText('Przesunięto 1 blok', { timeout: 1_000 })
-      }).toPass({ timeout: 10_000 })
-      await page.getByTestId('bar-act-moved-undo').click()
-      await expect.poll(file).toEqual({ a: [780, null], c: [840, null], b: [960, null] })
-      await expect(a).not.toHaveAttribute('data-lane', '0/2')
+      // Its „Cofnij” puts „c” back; the group stays.
+      await page.getByTestId('group-line-today-undo').click()
+      await expect.poll(file).toEqual({ a: [780, null], c: [840, null], b: [780, 'a'] })
+      await expect(a).toHaveAttribute('data-lane', '0/2')
     })
     expect(errors).toEqual([])
   } finally {

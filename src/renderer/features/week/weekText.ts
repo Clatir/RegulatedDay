@@ -202,10 +202,14 @@ export function weekPushLineText(push: WeekPush): string {
   const hidden = push.days.reduce((n, d) => n + (d.hidden ?? 0), 0)
   // D422: a block moved to another day – its name and the day as its column's heading says it („wt 6.01”, T915); D424: the
   // blocks anchored to it that had begun and stayed; then what it pushed apart there.
+  // D708: what the moved block lies on there.
+  const lies = push.lies ? ` · ${push.lies}` : ''
   if (push.move) {
     const { name, to, stayed = [] } = push.move
-    return `Przeniesiono: ${name} na ${dayHeading(to, dayIndex(to))}${stayedText(stayed)}${blocks > 0 ? ` · ${pushedText(blocks, hidden).toLowerCase()}` : ''}`
+    return `Przeniesiono: ${name} na ${dayHeading(to, dayIndex(to))}${stayedText(stayed)}${blocks > 0 ? ` · ${pushedText(blocks, hidden).toLowerCase()}` : ''}${lies}`
   }
-  if (blocks > 0) return weekPushedText(blocks, push.days.filter((d) => d.moved > 0).length, hidden)
+  if (blocks > 0) return `${weekPushedText(blocks, push.days.filter((d) => d.moved > 0).length, hidden)}${lies}`
+  // A move within its day that left blocks under it (D708) – nothing pushed.
+  if (push.lies) return push.lies
   return `Nowy blok w ${countLabel(push.days.length, 'dniu', 'dniach', 'dniach')}`
 }

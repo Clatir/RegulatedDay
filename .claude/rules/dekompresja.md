@@ -13,13 +13,16 @@ paths:
 Źródło prawdy: D386, D403, D569, D580–D583 (`docs/decyzje.md`), `docs/specyfikacja-rozszerzen.md` „## 13”, decyzje T2450–T2458.
 
 ## Plan
-- Bufory wyliczane, nigdy zapisywane (T2450):
+- D708 p. 5: bufor nigdy nie wstawia się sam – `planWithBuffers` zostawia tylko bufory z pliku dnia (wstawione „Wstaw”, zmienione, zaczęte; wyłączone
+  ustawienie zdejmuje niezaczęte – `offBuffers`); dawne wyliczanie to `plannedBuffers(d, only?)` (propozycje i „Wstaw”: `context.ts` `bufferProposals`,
+  `insertedBuffer`; okno – `RigidLines.tsx`). Opis niżej to reguły tego wyliczania i buforów zapisanych.
+- Bufory wyliczane, nigdy zapisywane (T2450, do 1.42 – plan dnia):
   `dayContextOf` → `planWithBuffers` (ustawienie `settings.decompress` w chwili planowanego końca źródła – `decompressOn`, `setsDecompress` – bez
   takiej zmiany w rd.json ta sama lista; `DayContext.basePlan` – plan pliku, gdy bufory coś zmieniły; `replanned`). Źródło: blok planu na pierwszym
   planie, nie regeneracja, nie obok innego, długość z planu i „Przedłuż” (`foldFacts` zdarzeń dnia) ≥ próg, max(głowa, emocje, bodźce) z `blockCosts` ≥ próg.
   Bufor: `origin: 'decompress'`, kategoria `regeneracja`, nazwa „Dekompresja”, kotwica = źródło, id `decompressBlockId`, `PlanBlock.decompress`
   (koszt, pora snu z planu; plik go nie pisze – `blockJson`). Miejsce i rozsuwanie na osi planu – różnica dwóch prognoz od początku dnia
-  (`placementOf`, pamięć po kluczu – `bufferRuns`); długość `bufferLength.ts` (`bufferMinutes`, `bufferRoom` – liść, bez cyklu z `forecast.ts`).
+  (`placementOf`, pamięć po kluczu – `bufferRuns`); długość `bufferLength.ts` (`bufferMinutes(koszt)` – 5 min na 6 punktów kosztu całości, D696 p. 9, długość bloku bez znaczenia; `bufferRoom` – liść, bez cyklu z `forecast.ts`).
   `forecast.ts`: bufor zaraz po faktycznym końcu źródła (ranga przed blokami o tym samym kluczu), długość od nowa po „Przedłuż”, przycięty do
   stałego i pory snu, po trybie sesji i zajęć (`afterModes`), bez bufora przejścia po nim; minął (start innego bloku po końcu źródła albo
   cały jego czas) – odpada; zakotwiczone do źródła stoją po buforze (`BlockInfo.after` – `plannedSpan` i prognoza; bez miejsca bufora – za źródłem;

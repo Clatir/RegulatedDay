@@ -1,12 +1,13 @@
 /**
- * The block at whose time a pool first goes below the reserve (N20, T2560–T2573): the cause the tile of „Dziś”, „3 dni” and „Tydzień”
- * marks with a ring in the pool's colour and a hint „Tu głowa schodzi poniżej rezerwy (28 → 19)”. One counting for every axis, from the
- * same curve and the same numbers as the strip (`valuesAt` – a number on the screen, `shadeOf`: below the reserve is `< reserve`), never a
- * second one: the window counts it once for the day it shows (`reserveCauses` – in a `useMemo` / `dayAxis`, not in the loop of the tiles); the minute-by-minute
- * numbers are remembered by the track object (`levelsMemo`), which "Dziś" gets anew at each recount of the day.
+ * The block at whose time a pool goes down to the reserve (N20, T2560–T2573, D689–D691): the cause the tile of „Dziś”, „3 dni” and „Tydzień”
+ * marks with a ring in the pool's colour and a hint „Tu głowa schodzi do rezerwy (28 → 19)”. The descents and their blocks are the engine's
+ * (`EnergyTrack.drops` – the first descent of each pool after now, to the end of the axis, as the warning of the day; the block that costs the most
+ * in that pool in the minute before it, in front or behind – D690, D691); the one threshold – at the reserve or below it, by the exact value
+ * (`atOrBelowReserve`, D689). The window counts it once for the day it shows (`reserveCauses` – in a `useMemo` / `dayAxis`, not in the loop of the
+ * tiles); the minute-by-minute values are remembered by the track object (`levelsMemo`), which "Dziś" gets anew at each recount of the day.
  */
 import { POOLS, type Pool } from '../model/categories'
-import { energySpan, poolCurves, valuesAt, type PoolValues } from './energyCurve'
+import { atOrBelowReserve, energySpan, exactAt, onScreen, poolCurves } from './energyCurve'
 import type { EnergyTrack } from './energyTrack'
 
 /** What a day's blocks say to the cause: where a block stands and whether it is a background one (the first plan wins a minute – T2562). */
@@ -43,7 +44,7 @@ export interface ReserveCause {
   drops: ReserveDrop[]
 }
 
-/** A track's pools minute by minute, as the numbers on the screen (the strip's own – `valuesAt`), from the first minute of the span. */
+/** A track's pools minute by minute, the curve's values not rounded (the strip's own – `exactAt`, D689), from the first minute of the span. */
 interface Levels {
   from: number
   by: Record<Pool, number[]>
@@ -60,7 +61,7 @@ function levelsOf(track: Pick<EnergyTrack, 'samples'>): Levels | null {
     const curves = poolCurves(track)
     const by: Record<Pool, number[]> = { head: [], emotions: [], senses: [], body: [] }
     for (let at = span[0]; at < span[1]; at++) {
-      const v: PoolValues | null = valuesAt(curves, at)
+      const v = exactAt(curves, at)
       if (!v) continue
       for (const p of POOLS) by[p].push(v[p])
     }
@@ -71,9 +72,10 @@ function levelsOf(track: Pick<EnergyTrack, 'samples'>): Levels | null {
 }
 
 /**
- * The first descent of each pool: the first minute of the day where the pool goes from the reserve or above it to below it (the number on
- * the screen, as the strip shades it). A pool that stands below the reserve from the day's first minute has no descent until it rises to
- * the reserve and falls again (T2561); one that never goes below has none. Ordered by the minute, a tie by the pools' order.
+ * The first descent of each pool read from the samples (a track without the engine's `drops` – built by hand): the first minute of the track where
+ * the pool goes from above the reserve to the reserve or below it (D689, `atOrBelowReserve` on the curve's value, as the strip shades it). A pool that
+ * stands at the reserve or below it from the track's first minute has no descent until it rises above it and falls again (T2561); one that never
+ * comes down to it has none. Ordered by the minute, a tie by the pools' order.
  */
 export function firstDescents(track: Pick<EnergyTrack, 'samples' | 'reserve'> | null | undefined): Array<{ pool: Pool; at: number }> {
   const levels = track ? levelsOf(track) : null
@@ -82,7 +84,7 @@ export function firstDescents(track: Pick<EnergyTrack, 'samples' | 'reserve'> | 
   for (const p of POOLS) {
     const v = levels.by[p]
     for (let k = 1; k < v.length; k++) {
-      if (v[k]! < track.reserve && v[k - 1]! >= track.reserve) {
+      if (atOrBelowReserve(v[k]!, track.reserve) && !atOrBelowReserve(v[k - 1]!, track.reserve)) {
         out.push({ pool: p, at: levels.from + k })
         break
       }
@@ -117,7 +119,10 @@ function joined(runs: readonly CauseBlock[]): CauseBlock[] {
   return out
 }
 
-/** The block that owns a minute: the first plan before a background one, the later started of two, the smaller id of two that began together (T2562, T2567 – the same tile on every axis). */
+/**
+ * The block that owns a minute on a track without the engine's `drops` (built by hand – no costs): the first plan before a background one, the later
+ * started of two, the smaller id of two that began together (T2562, T2567). The engine's tracks name the block (D691).
+ */
 function ownerAt(blocks: readonly CauseBlock[], covers: (b: CauseBlock) => boolean): CauseBlock | undefined {
   let owner: CauseBlock | undefined
   for (const b of blocks) {
@@ -148,27 +153,39 @@ function ownerAt(blocks: readonly CauseBlock[], covers: (b: CauseBlock) => boole
  * map. Counted for a track once a day's view (the levels are remembered by the track object – in „Dziś” the track is a new one at each recount, every
  * 30 s), never in the loop of the tiles.
  */
-export function reserveCauses(track: Pick<EnergyTrack, 'samples' | 'reserve' | 'runs'> | null | undefined, blocks: readonly CauseBlock[]): Map<string, ReserveCause> {
+export function reserveCauses(track: Pick<EnergyTrack, 'samples' | 'reserve' | 'runs' | 'drops'> | null | undefined, blocks: readonly CauseBlock[]): Map<string, ReserveCause> {
   const out = new Map<string, ReserveCause>()
   const levels = track ? levelsOf(track) : null
   if (!track || !levels) return out
   const last = levels.from + levels.by.head.length
   const runs: readonly CauseBlock[] = track.runs ? joined(track.runs) : blocks
   const tiles = new Map(blocks.map((b) => [b.id, b]))
-  for (const { pool, at } of firstDescents(track)) {
-    const flowing = ownerAt(runs, (b) => b.startMin <= at - 1 && at - 1 < b.endMin)
-    // A block of the first plan that begins exactly at `at`: its switch or contact is in the state of that minute – a background block (a layer of sessions,
-    // a lecture) that stands in the minute before takes only the share of its cost, so the descent is the beginning one's.
-    const beginning = ownerAt(runs, (b) => b.startMin === at && b.background !== true)
-    const owner = flowing && flowing.background !== true ? flowing : (beginning ?? flowing ?? ownerAt(runs, (b) => b.startMin === at))
+  const descents: ReadonlyArray<{ pool: Pool; at: number; id?: string | null }> = track.drops ?? firstDescents(track)
+  for (const { pool, at: when, id } of descents) {
+    let owner: CauseBlock | undefined
+    if (id !== undefined) {
+      // D691: the engine's block – its run through the minute before the descent (else one that touches it, else its tile).
+      if (id == null) continue
+      const mine = runs.filter((b) => b.id === id)
+      owner = mine.find((b) => b.startMin <= when - 1 && when - 1 < b.endMin) ?? mine.find((b) => b.startMin <= when && when <= b.endMin) ?? mine[0] ?? tiles.get(id)
+    } else {
+      const flowing = ownerAt(runs, (b) => b.startMin <= when - 1 && when - 1 < b.endMin)
+      // A block of the first plan that begins exactly at `at`: its switch or contact is in the state of that minute – a background block (a layer of sessions,
+      // a lecture) that stands in the minute before takes only the share of its cost, so the descent is the beginning one's.
+      const beginning = ownerAt(runs, (b) => b.startMin === when && b.background !== true)
+      owner = flowing && flowing.background !== true ? flowing : (beginning ?? flowing ?? ownerAt(runs, (b) => b.startMin === when))
+    }
     const tile = owner && tiles.get(owner.id)
     if (!owner || !tile) continue
+    // A descent past the track's last minute (the axis's last minutes after its last sample) – read at that minute.
+    const at = Math.min(when, last - 1)
     const v = levels.by[pool]
     const iat = at - levels.from
+    if (iat < 1) continue
     // From the block's start; a block that begins at `at` (a one-off cost) – the level just before it.
     const a = Math.min(Math.max(owner.startMin, levels.from) - levels.from, iat - 1)
     const z = Math.min(owner.endMin, last - 1) - levels.from
-    const from = v[a]! >= track.reserve ? v[a]! : Math.max(...v.slice(a, iat))
+    const from = onScreen(!atOrBelowReserve(v[a]!, track.reserve) ? v[a]! : Math.max(...v.slice(a, iat)))
     // T2573: told only where the run stands away from the tile – a few minutes of buffer, a session shorter than typical, the end of the day cut off do not count.
     // D641: an assumed block by its plan's place (D642 draws its tile there).
     const place = owner.supposed === true && owner.planStartMin != null && owner.planEndMin != null ? { startMin: owner.planStartMin, endMin: owner.planEndMin } : owner
@@ -176,11 +193,13 @@ export function reserveCauses(track: Pick<EnergyTrack, 'samples' | 'reserve' | '
     const drop: ReserveDrop = {
       pool,
       from,
-      to: Math.min(...v.slice(a, Math.max(z, iat) + 1)),
+      to: onScreen(Math.min(...v.slice(a, Math.max(z, iat) + 1))),
       ...(elsewhere ? { runs: { startMin: place.startMin, endMin: place.endMin, forecast: owner.forecast === true } } : {}),
       ...(owner.supposed === true ? { supposed: true as const } : {})
     }
     const cause = out.get(owner.id)
+    // Two descents of one pool in one block (now and again later): one cause – the first.
+    if (cause?.drops.some((x) => x.pool === pool)) continue
     if (cause) cause.drops.push(drop)
     else out.set(owner.id, { drops: [drop] })
   }

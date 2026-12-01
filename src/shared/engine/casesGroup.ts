@@ -111,7 +111,7 @@ export const blockMinutes = (r: Pick<RequestRecord, 'kind' | 'estimateMin'>): nu
 export const groupBlockMinutes = (rs: readonly Pick<RequestRecord, 'kind' | 'estimateMin'>[]): number => rs.reduce((s, r) => s + blockMinutes(r), 0)
 
 /**
- * One sprawa of the line over a selection (D527): its estimate and its cost per hour in the pools (null – none known: it adds
+ * One sprawa of the line over a selection (D527): its estimate and its cost in the pools – of its whole block (D695) (null – none known: it adds
  * nothing to the energy). A task – the cost of its category (one gone: „Inne”), a request – the cost of contact (`REQUEST_CATEGORY`,
  * as the energy counts it), else „Inne”. Same shape as the line's items (`SummaryItem`).
  */
@@ -119,6 +119,14 @@ export function caseSummaryItem(r: Pick<RequestRecord, 'kind' | 'estimateMin' | 
   const own = r.kind === 'task' ? (r.categoryId ? rules[r.categoryId] : undefined) : rules[REQUEST_CATEGORY]
   const cat = own ?? rules[DEFAULT_TASK_CATEGORY]
   return { minutes: estimateOf(r), costs: cat ? cat.costs : null }
+}
+
+/**
+ * The sprawy of a selection as the line counts them (D527, D695): each its own element with its own cost (`caseSummaryItem`) – as planning the group
+ * makes them: a block for each sprawa, a request too (its block of requests with the cost of contact).
+ */
+export function caseSummaryItems(rs: readonly Pick<RequestRecord, 'kind' | 'estimateMin' | 'categoryId'>[], rules: Readonly<Record<string, CategoryRules>>): Array<{ minutes: number; costs: Costs | null }> {
+  return rs.map((r) => caseSummaryItem(r, rules))
 }
 
 /** What „Cofnij” makes of a record: the file as it is put back, or that it stays (changed since), or that there is nothing to put back. */

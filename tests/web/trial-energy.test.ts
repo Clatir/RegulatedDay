@@ -14,6 +14,7 @@ import { trialLowest, type TrialChange, type TrialDay, type TrialLowest } from '
 import type { Answer } from '@shared/model/events'
 import type { Pool } from '@shared/model/categories'
 import type { PlanBlock } from '@shared/model/plan'
+import { trialText } from '@renderer/features/plan/TrialCaption'
 import { changeTrial, TRIAL_DELAY_MS, TrialRunner, useTrialLowest, type Trial, type TrialShown } from '@renderer/features/plan/trialEnergy'
 import { dragChange, planAfter, pushedSpans } from '@renderer/features/today/dayPush'
 import { block, lm, Scenario } from '../unit/engine/dsl'
@@ -200,16 +201,22 @@ describe('N19 – zmiana przeciągnięcia jako próba: ten sam plan co podgląd 
     const day = counted()
     const c = dragChange(day, 'drogi', span('13:00', '15:00'), null, span('08:00', '10:00'), true)!
     const trial = changeTrial(day, c)
-    expect(trial.plan?.find((b) => b.id === 'praca')?.startMin).toBe(pushedSpans(day, c, 'forecast')?.get('praca')?.startMin)
+    // D708: the drag pushes nothing – „praca” stays at its hour in the trial as on the axis (before 1.42 – pushed, as the preview showed it).
+    expect(trial.plan?.find((b) => b.id === 'praca')?.startMin).toBe(day.ctx.plan.find((b) => b.id === 'praca')?.startMin)
+    expect(pushedSpans(day, c, 'forecast')?.has('praca') ?? false).toBe(false)
     expect(trial.plan).toEqual(planAfter(day.ctx.plan, c))
     const t = trialLowest(day, trial)!
     expect(t.after).toBeLessThan(t.before)
   })
 
-  it('dolna krawędź (D365): dłuższy blok – niżej', () => {
+  it('dolna krawędź (D365): dłuższy blok – ten sam koszt całości (D695), najniższa bez zmian – bez podpisu (D697 p. 4)', () => {
     const day = counted()
     const c = dragChange(day, 'praca', span('14:00', '18:00'), 'end', span('14:00', '16:00'), true)!
     const t = trialLowest(day, changeTrial(day, c))!
-    expect(t.after).toBeLessThan(t.before)
+    expect(t.after).toBe(t.before)
+    expect(trialText(t)).toBeNull()
+    // Shorter too: the same whole cost, no caption.
+    const shorter = trialLowest(day, changeTrial(day, dragChange(day, 'praca', span('14:00', '15:00'), 'end', span('14:00', '16:00'), true)!))!
+    expect(trialText(shorter)).toBeNull()
   })
 })

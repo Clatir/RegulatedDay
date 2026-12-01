@@ -20,6 +20,7 @@ import { planningOf } from '@renderer/features/cases/planOnAxis'
 import { pushedInto } from '@renderer/store/cases'
 import { templateDayOf } from '@renderer/features/templates/templateDay'
 import { dayPlan } from '@shared/engine/createDay'
+import { decompressBlockId } from '@shared/engine/decompress'
 import { newTask, requestFrom } from '@shared/model/requests'
 import { templateFrom } from '@shared/model/plan'
 import { DECOMPRESS_COLOR } from '@renderer/features/plan/blockView'
@@ -30,11 +31,13 @@ import { rdFrom } from '@shared/model/rd'
 
 /** A Saturday to come: its plan axis. */
 const SAT = '2026-10-31'
-const meeting: PlanBlock = { ...block({ id: 'meet', cat: 'inne', at: '10:00', min: 90, origin: 'user' }), costs: { head: 0, emotions: 4, senses: 0, body: 0 } }
+const meeting: PlanBlock = { ...block({ id: 'meet', cat: 'inne', at: '10:00', min: 90, origin: 'user' }), costs: { head: 0, emotions: 18, senses: 0, body: 0 } }
 const work = block({ id: 'w', cat: 'inne', at: '14:00', min: 30, origin: 'user' })
 const meal = block({ id: 'm', cat: 'posilek', at: '15:00', min: 30, origin: 'user' })
+/** D708 p. 5: the buffer after the meeting is in the day once put in („Wstaw” – written in the day's file, yours: 11:30–11:45). */
+const put: PlanBlock = { ...block({ id: decompressBlockId(SAT, 'meet'), cat: 'regeneracja', after: 'meet', min: 15, origin: 'decompress' as PlanBlock['origin'] }), sourceId: 'meet', name: 'Dekompresja' }
 const plan = [meeting, work, meal]
-const raw = { schema: 1, date: SAT, dayType: 'weekend', blocks: plan }
+const raw = { schema: 1, date: SAT, dayType: 'weekend', blocks: [...plan, put] }
 const inputs: PlanInputs = { changes: [{ id: 'c1', from: '2026-10-01', at: null, made: 1, patch: { decompress: { on: true } } }], templates: [], lectures: [], series: [], routines: [] }
 
 function day() {
@@ -77,8 +80,9 @@ describe('D386 – blok pracy położony na buforze dekompresji', () => {
     const d = { ctx, state: computeDay(ctx) }
     expect(ctx.plan.some((b) => b.origin === 'decompress')).toBe(false)
     const c = dragChange(d, 'meet', span('10:00', '11:30'), 'end', span('10:00', '10:40'), true)!
+    // D708 p. 5: no buffer lays itself after the change – nothing of a buffer pushed (before 1.42: w to 11:45); it is only proposed.
     const pushed = withBufferPushes(d, c, inputs.changes, dayFileFrom(raw2, SAT))
-    expect(pushed.map((p) => [p.id, p.startMin])).toEqual([['w', lm('11:45')]])
+    expect(pushed).toEqual([])
     // Nothing that makes a buffer – only the change's own pushes.
     const other = dragChange(day(), 'w', span('16:00', '16:30'), null, span('14:00', '14:30'), true)!
     expect(withBufferPushes(day(), other, inputs.changes, dayFileFrom(raw, SAT))).toEqual(other.pushed)
@@ -94,8 +98,8 @@ describe('D386 – blok pracy położony na buforze dekompresji', () => {
 })
 
 describe('przegląd r1 (N7)', () => {
-  /** The day with a flexible block right after the meeting (the buffer pushes it to 11:45). */
-  const raw2 = { ...raw, blocks: [...plan, block({ id: 'x', cat: 'inne', at: '11:30', min: 30, origin: 'user' })] }
+  /** The day with a flexible block right after the meeting (D708: its buffer is put in and x stands where „Wstaw” wrote it, 11:45). */
+  const raw2 = { ...raw, blocks: [...plan, put, block({ id: 'x', cat: 'inne', at: '11:45', min: 30, origin: 'user' })] }
   const day2 = () => {
     const ctx = dayContextOf(inputs, { date: SAT, events: [], dayFile: dayFileFrom(raw2, SAT), nextFile: null }, marketDay, placeLogical('2026-10-30', lm('12:00')))
     return { ctx, state: computeDay(ctx) }
@@ -119,7 +123,8 @@ describe('przegląd r1 (N7)', () => {
     expect(d.ctx.plan.find((b) => b.id === 'x')?.startMin).toBe(lm('11:45'))
     const c = dragChange(d, 'w', span('11:30', '12:00'), null, span('14:00', '14:30'), true)!
     expect(c.takes?.id).toBe(bufferOf(d).id)
-    expect(c.pushed.map((p) => [p.id, p.startMin])).toEqual([['x', lm('12:00')]])
+    // D708: the drag pushes nothing (x stays – „Rozsuń” on a click); without the buffer nothing comes back to push.
+    expect(c.pushed).toEqual([])
     expect(withBufferPushes(d, c, inputs.changes, null)).toEqual(c.pushed)
   })
 
@@ -141,8 +146,9 @@ describe('przegląd r1 (N7)', () => {
   it('10: podgląd rozsuwania bez zabranego bufora – kolejny blok tam, gdzie stanie po zapisie', () => {
     const d = day2()
     const c = dragChange(d, 'w', span('11:30', '12:00'), null, span('14:00', '14:30'), true)!
+    // D708: x stays where it is (nothing pushed while dragging); the buffer taken is not drawn as moved.
     const spans = pushedSpans(d, c, 'forecast')
-    expect(spans?.get('x')).toEqual(span('12:00', '12:30'))
+    expect(spans?.has('x') ?? false).toBe(false)
     expect(spans?.has(bufferOf(d).id) ?? false).toBe(false)
   })
 
@@ -189,7 +195,7 @@ describe('przegląd r2 (N7)', () => {
 
 describe('przegląd r3 (N7)', () => {
   /** A protected meal 11:35 – over the buffer (11:30–11:45) already: no change moves it. */
-  const raw3 = { ...raw, blocks: [meeting, work, { ...meal, startMin: lm('11:35') }] }
+  const raw3 = { ...raw, blocks: [meeting, put, work, { ...meal, startMin: lm('11:35') }] }
   const day3 = () => {
     const ctx = dayContextOf(inputs, { date: SAT, events: [], dayFile: dayFileFrom(raw3, SAT), nextFile: null }, marketDay, placeLogical('2026-10-30', lm('12:00')))
     return { ctx, state: computeDay(ctx) }
@@ -237,13 +243,15 @@ describe('przegląd r3 (N7)', () => {
 describe('przegląd r4 (N7)', () => {
   it('2: blok na buforze A rozciągnięty krawędzią na bufor B – zabiera B (A zostaje)', () => {
     const second: PlanBlock = { ...meeting, id: 'meet2', startMin: lm('12:00') }
-    const raw4 = { ...raw, blocks: [meeting, second, { ...meal, startMin: lm('11:35') }] }
+    // D708 p. 5: both buffers put in (B after the second meeting, as the plan proposed it before).
+    const put2: PlanBlock = { ...put, id: decompressBlockId(SAT, 'meet2'), anchor: 'meet2', sourceId: 'meet2' }
+    const raw4 = { ...raw, blocks: [meeting, put, second, put2, { ...meal, startMin: lm('11:35') }] }
     const ctx = dayContextOf(inputs, { date: SAT, events: [], dayFile: dayFileFrom(raw4, SAT), nextFile: null }, marketDay, placeLogical('2026-10-30', lm('12:00')))
     const d = { ctx, state: computeDay(ctx) }
     const [a, b] = ['meet', 'meet2'].map((src) => d.ctx.plan.find((x) => x.origin === 'decompress' && x.sourceId === src)!)
     const m = d.ctx.plan.find((x) => x.id === 'm')!
-    // B after the second meeting (moved by A to 12:20): 13:50–14:05.
-    const end = lm('14:00')
+    // B after the second meeting (12:00–13:30): 13:30–13:45 (D708: A moves nothing).
+    const end = lm('13:40')
     expect(b!.startMin == null && a!.id !== b!.id).toBe(true)
     const c = dragChange(d, 'm', { startMin: m.startMin!, endMin: end }, 'end', { startMin: m.startMin!, endMin: m.startMin! + m.durationMin }, true)!
     expect(c.takes?.id).toBe(b!.id)

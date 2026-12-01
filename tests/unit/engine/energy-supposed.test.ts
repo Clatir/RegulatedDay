@@ -23,8 +23,8 @@ const DATE = '2026-11-25'
 const FULL: Record<Pool, [Answer, Answer]> = { head: [0, 0], emotions: [0, 0], senses: [0, 0], body: [0, 0] }
 const costs = (head: number, emotions: number, senses: number, body: number) => ({ head, emotions, senses, body })
 /** The case of the report: 06:30–07:30 (5 · 0 · 5 · 5 an hour) and 07:30–08:30 (10 · 25 · 0 · −10), nobody began them. */
-const A: PlanBlock = { ...block({ id: 'a', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), costs: costs(5, 0, 5, 5) }
-const B: PlanBlock = { ...block({ id: 'b', cat: 'inne', at: '07:30', min: 60, origin: 'user' }), costs: costs(10, 25, 0, -10) }
+const A: PlanBlock = { ...block({ id: 'a', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), costs: costs(15, 0, 15, 15) }
+const B: PlanBlock = { ...block({ id: 'b', cat: 'inne', at: '07:30', min: 60, origin: 'user' }), costs: costs(30, 75, 0, -30) }
 /** A work block late in the day: the morning is not a day without work (where time without a block is regeneration). */
 const LATER = block({ id: 'later', cat: 'analiza', at: '20:00', min: 30, fixed: true })
 
@@ -67,7 +67,7 @@ describe('D641 – minione niezaczęte bloki planu w rysunku energii', () => {
   })
 
   it('bez opcji nic się nie zmienia: przebiegi bez zakładanych, bez zakresu, prognoza, ostrzeżenia i zejścia do zapisu jak dotąd', () => {
-    const heavy: PlanBlock = { ...block({ id: 'h', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), costs: costs(30, 0, 0, 0) }
+    const heavy: PlanBlock = { ...block({ id: 'h', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), costs: costs(90, 0, 0, 0) }
     const s = sc([heavy, LATER]).checkin('06:30', FULL)
     const { day, energy } = s.energyWithDay('07:50')
     expect(energy.supposed).toBeUndefined()
@@ -98,25 +98,25 @@ describe('D641 – minione niezaczęte bloki planu w rysunku energii', () => {
   it('inny blok przebiegnięty w czasie planu zakładanego wygrywa swoje minuty – zakładany liczy się tylko w pozostałych', () => {
     const free: PlanBlock = { ...block({ id: 'x', cat: 'inne', at: '12:00', min: 30, origin: 'user' }), costs: costs(0, 0, 0, 0) }
     const s = sc([A, B, free, LATER]).checkin('06:30', FULL).ran('x', '06:30', '07:00')
-    // a only 07:00–07:30: −2,5 of its 5 an hour × 3 = −7,5.
-    expect(headAt(s, '07:50', '07:30')).toBe(92.5)
+    // a only 07:00–07:30 – there its whole 15 (D695: the cost of the block, whatever the minutes it has).
+    expect(headAt(s, '07:50', '07:30')).toBe(85)
     expect(runsOf(s, '07:50', 'a')).toEqual([{ from: m('07:00'), to: m('07:30'), forecast: false, supposed: true }])
   })
 
   it('stały blok z przeszłości bez startu liczy się według planu (prognoza go już nie ma); stały przez „teraz” – raz, od swojego startu', () => {
-    const fixed: PlanBlock = { ...block({ id: 'f', cat: 'inne', at: '06:30', min: 60, fixed: true, origin: 'user' }), costs: costs(10, 0, 0, 0) }
+    const fixed: PlanBlock = { ...block({ id: 'f', cat: 'inne', at: '06:30', min: 60, fixed: true, origin: 'user' }), costs: costs(30, 0, 0, 0) }
     const s = sc([fixed, LATER]).checkin('06:30', FULL)
     expect(s.energy('09:00').now!.head).toBe(100)
     expect(headAt(s, '09:00', '07:30')).toBe(70)
-    // D665: 07:30–09:00 as after „Potwierdź minione wg planu” – free time after a block that ran (`rest`): „gra” +0,05 a minute.
-    expect(s.energy('09:00', { assumePlan: true }).now!.head).toBe(74.5)
+    // D665: 07:30–09:00 as after „Potwierdź minione wg planu” – free time after a block that ran costs nothing (D696 p. 5).
+    expect(s.energy('09:00', { assumePlan: true }).now!.head).toBe(70)
     const { day, energy } = s.energyWithDay('09:00', { assumePlan: true })
     // The range of the assumed: from its start to its end (before now).
     expect(energy.supposed).toEqual([{ from: idxOf(day.grid, s.at('06:30')), to: idxOf(day.grid, s.at('07:30')) }])
-    const through: PlanBlock = { ...block({ id: 'f', cat: 'inne', at: '07:30', min: 60, fixed: true, origin: 'user' }), costs: costs(10, 0, 0, 0) }
+    const through: PlanBlock = { ...block({ id: 'f', cat: 'inne', at: '07:30', min: 60, fixed: true, origin: 'user' }), costs: costs(30, 0, 0, 0) }
     const t = sc([through, LATER]).checkin('06:30', FULL)
-    // Without the option the forecast has it from now: 08:30 is 100 − 20.
-    expect(headAt(t, '07:50', '08:30', false)).toBe(80)
+    // Without the option the forecast has it from now – its whole cost in the minutes left of it (D696 p. 1): 08:30 is 100 − 30 as well.
+    expect(headAt(t, '07:50', '08:30', false)).toBe(70)
     expect(headAt(t, '07:50', '08:30')).toBe(70)
     expect(runsOf(t, '07:50', 'f')).toEqual([{ from: m('07:30'), to: m('08:30'), forecast: false, supposed: true }])
   })
@@ -130,7 +130,7 @@ describe('D641 – minione niezaczęte bloki planu w rysunku energii', () => {
   })
 
   it('zakotwiczony liczy się po swojej kotwicy według planu; kotwica odwołana – nie (prognoza też go nie ma)', () => {
-    const C: PlanBlock = { ...block({ id: 'c', cat: 'inne', after: 'a', min: 30, origin: 'user' }), costs: costs(30, 0, 0, 0) }
+    const C: PlanBlock = { ...block({ id: 'c', cat: 'inne', after: 'a', min: 30, origin: 'user' }), costs: costs(45, 0, 0, 0) }
     const s = sc([A, C, LATER]).checkin('06:30', FULL)
     // a 06:30–07:30 (−15), c 07:30–07:50 of its 07:30–08:00 (−30).
     expect(s.energy('07:50', { assumePlan: true }).now!.head).toBe(55)
@@ -141,21 +141,21 @@ describe('D641 – minione niezaczęte bloki planu w rysunku energii', () => {
     expect(gone.energy('07:50', { assumePlan: true }).supposed).toBeUndefined()
   })
 
-  it('tło planu: stały w tle i elastyczny w tle – pełny koszt (D651, D647); blok obok w grupie – 0', () => {
-    const W: PlanBlock = { ...block({ id: 'w', cat: 'inne', at: '06:30', min: 60, fixed: true, bg: true, origin: 'user' }), costs: costs(20, 0, 0, 0) }
+  it('tło planu: stały w tle i elastyczny w tle – pełny koszt (D651, D647); blok obok w grupie – też pełny (D696 p. 3)', () => {
+    const W: PlanBlock = { ...block({ id: 'w', cat: 'inne', at: '06:30', min: 60, fixed: true, bg: true, origin: 'user' }), costs: costs(60, 0, 0, 0) }
     // a −15, w in the background whole: −60 (D651).
     expect(headAt(sc([A, W, LATER]).checkin('06:30', FULL), '07:50', '07:30')).toBe(25)
-    const V: PlanBlock = { ...block({ id: 'v', cat: 'inne', at: '06:30', min: 60, bg: true, origin: 'user' }), costs: costs(20, 0, 0, 0) }
+    const V: PlanBlock = { ...block({ id: 'v', cat: 'inne', at: '06:30', min: 60, bg: true, origin: 'user' }), costs: costs(60, 0, 0, 0) }
     // D647: a −15, v whole beside it: 20 an hour × 3 = −60.
     expect(headAt(sc([A, V, LATER]).checkin('06:30', FULL), '07:50', '07:30')).toBe(25)
     // The fixed background alone counts whole (D651), but marks nothing as assumed (its front is nothing – the log's free time).
     const alone = sc([W, LATER]).checkin('06:30', FULL)
     expect(headAt(alone, '07:50', '07:30')).toBe(40)
     expect(alone.energy('07:50', { assumePlan: true }).supposed).toBeUndefined()
-    // A group of two: g beside a – behind it, no cost (D476); in front a.
-    const G: PlanBlock = { ...block({ id: 'g', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), alongside: 'a', costs: costs(10, 0, 0, 0) }
+    // A group of two: g beside a – behind it, its whole cost (D696 p. 3; before 1.40.0 nothing, D476); in front a: 100 − 15 − 30.
+    const G: PlanBlock = { ...block({ id: 'g', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), alongside: 'a', costs: costs(30, 0, 0, 0) }
     const grouped = sc([A, G, LATER]).checkin('06:30', FULL)
-    expect(headAt(grouped, '07:50', '07:30')).toBe(85)
+    expect(headAt(grouped, '07:50', '07:30')).toBe(55)
     expect(runsOf(grouped, '07:50', 'g')).toEqual([{ from: m('06:30'), to: m('07:30'), forecast: false, supposed: true }])
   })
 })
@@ -196,9 +196,9 @@ describe('D641 po przeglądzie – fakty, zakresy, kolumny (D642), przyczyna', (
   }
 
   it('blok, któremu log zabrał wszystkie minuty przed teraz, zostaje w prognozie (przy „teraz”); tak samo zakotwiczony za dłuższą kotwicą', () => {
-    const a: PlanBlock = { ...block({ id: 'a', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), costs: costs(10, 0, 0, 0) }
+    const a: PlanBlock = { ...block({ id: 'a', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), costs: costs(30, 0, 0, 0) }
     const x: PlanBlock = { ...block({ id: 'x', cat: 'inne', at: '12:00', min: 60, origin: 'user' }), costs: costs(0, 0, 0, 0) }
-    const c: PlanBlock = { ...block({ id: 'c', cat: 'inne', at: '07:30', min: 10, origin: 'user' }), costs: costs(30, 0, 0, 0) }
+    const c: PlanBlock = { ...block({ id: 'c', cat: 'inne', at: '07:30', min: 10, origin: 'user' }), costs: costs(15, 0, 0, 0) }
     const s = sc([a, x, c, LATER]).checkin('06:30', FULL).ran('x', '06:30', '07:30')
     // c is assumed (07:30–07:40: −15); a – none of its minutes left before now – runs where the forecast puts it, from now.
     expect(s.energy('07:50', { assumePlan: true }).now!.head).toBe(85)
@@ -209,19 +209,20 @@ describe('D641 po przeglądzie – fakty, zakresy, kolumny (D642), przyczyna', (
     // Without the option and with it a counts the same after now: 30 of the head from 07:50 to 08:50 (D665: the free time before it as after
     // „Potwierdź minione wg planu” of c – the drawing may stand higher, never a different cost of a).
     expect(headAt(s, '07:50', '07:50')! - headAt(s, '07:50', '08:50')!).toBe(30)
-    expect(headAt(s, '07:50', '07:50', false)! - headAt(s, '07:50', '08:50', false)!).toBe(30)
+    // D708: without the option c (its hour passed, not begun) stands at now too, beside a – both due (before 1.42 the chain put it after a): 30 + 15.
+    expect(headAt(s, '07:50', '07:50', false)! - headAt(s, '07:50', '08:50', false)!).toBe(45)
     // Anchored after a block that ran longer than planned (k 06:30–07:00 ran to 07:45): its plan's place (07:00–07:30) is the log's – the forecast.
     const k: PlanBlock = { ...block({ id: 'k', cat: 'inne', at: '06:30', min: 30, origin: 'user' }), costs: costs(0, 0, 0, 0) }
-    const d: PlanBlock = { ...block({ id: 'd', cat: 'inne', after: 'k', min: 30, origin: 'user' }), costs: costs(30, 0, 0, 0) }
+    const d: PlanBlock = { ...block({ id: 'd', cat: 'inne', after: 'k', min: 30, origin: 'user' }), costs: costs(45, 0, 0, 0) }
     const t = sc([k, d, c, LATER]).checkin('06:30', FULL).ran('k', '06:30', '07:45')
     expect(supposedOf(t.state('07:50')).has('d')).toBe(false)
     expect(runsOf(t, '07:50', 'd').every((r) => r.forecast && !r.supposed)).toBe(true)
   })
 
   it('zakres zakładanego to lista: minuty biegu z logu między dwoma zakładanymi nie są zakładane', () => {
-    const a: PlanBlock = { ...block({ id: 'a', cat: 'inne', at: '08:00', min: 60, origin: 'user' }), costs: costs(5, 0, 0, 0) }
-    const b: PlanBlock = { ...block({ id: 'b', cat: 'inne', at: '10:00', min: 60, origin: 'user' }), costs: costs(5, 0, 0, 0) }
-    const x: PlanBlock = { ...block({ id: 'x', cat: 'inne', at: '13:00', min: 60, origin: 'user' }), costs: costs(5, 0, 0, 0) }
+    const a: PlanBlock = { ...block({ id: 'a', cat: 'inne', at: '08:00', min: 60, origin: 'user' }), costs: costs(15, 0, 0, 0) }
+    const b: PlanBlock = { ...block({ id: 'b', cat: 'inne', at: '10:00', min: 60, origin: 'user' }), costs: costs(15, 0, 0, 0) }
+    const x: PlanBlock = { ...block({ id: 'x', cat: 'inne', at: '13:00', min: 60, origin: 'user' }), costs: costs(15, 0, 0, 0) }
     const s = sc([a, b, x, LATER]).checkin('06:30', FULL).ran('x', '09:00', '10:00')
     const { day, energy } = s.energyWithDay('11:30', { assumePlan: true })
     const i = (hhmm: string) => idxOf(day.grid, s.at(hhmm))
@@ -289,7 +290,7 @@ describe('D642 po przeglądzie 2 – miejsce z prognozy dla logiki, widoki bez k
   })
 
   it('blok po buforze dekompresji, którego nie ma (odwołany): stoi zaraz po kotwicy, jak w prognozie – 10:00–10:45, bez dziury', () => {
-    const a: PlanBlock = { ...block({ id: 'a', cat: 'inne', at: '09:00', min: 60, origin: 'user' }), costs: costs(5, 0, 0, 0) }
+    const a: PlanBlock = { ...block({ id: 'a', cat: 'inne', at: '09:00', min: 60, origin: 'user' }), costs: costs(15, 0, 0, 0) }
     const buf: PlanBlock = { ...block({ id: 'dk', cat: 'inne', after: 'a', min: 15, origin: 'decompress', source: 'a' }), costs: costs(-5, 0, 0, 0) }
     const b: PlanBlock = { ...block({ id: 'b', cat: 'inne', after: 'a', min: 45, origin: 'user' }), costs: costs(5, 0, 0, 0) }
     const s = sc([a, buf, b, LATER]).checkin('06:30', FULL)
@@ -303,12 +304,12 @@ describe('D642 po przeglądzie 2 – miejsce z prognozy dla logiki, widoki bez k
   })
 
   it('D643: niezaczęta sesja po swoim oknie liczy się według planu; po „Zacznij” albo odwołaniu – fakty', () => {
-    const ny: PlanBlock = { ...block({ id: 'ny', cat: 'sesja', at: '09:00', min: 120, fixed: true, origin: 'session', source: 'ny' }), costs: costs(10, 0, 0, 0) }
+    const ny: PlanBlock = { ...block({ id: 'ny', cat: 'sesja', at: '09:00', min: 120, fixed: true, origin: 'session', source: 'ny' }), costs: costs(60, 0, 0, 0) }
     const s = sc([ny, LATER]).checkin('06:30', FULL)
-    // 2 h at 10 an hour: −60; D665 – 11:00–12:00 as after „Potwierdź minione wg planu” (free time after a block that ran: „gra” +0,05 a minute).
+    // 60 for the whole session; D665 – 11:00–12:00 as after „Potwierdź minione wg planu” (free time after a block that ran: nothing, D696 p. 5).
     expect(s.energy('12:00').now!.head).toBe(100)
     expect(headAt(s, '12:00', '11:00')).toBe(40)
-    expect(s.energy('12:00', { assumePlan: true }).now!.head).toBe(43)
+    expect(s.energy('12:00', { assumePlan: true }).now!.head).toBe(40)
     expect(supposedOf(s.state('12:00')).has('ny')).toBe(true)
     const begun = sc([ny, LATER]).checkin('06:30', FULL).start('ny', '10:00').end('ny', '10:30')
     expect(begun.energy('12:00', { assumePlan: true }).now!.head).toBe(begun.energy('12:00').now!.head)
@@ -320,16 +321,17 @@ describe('D642 po przeglądzie 2 – miejsce z prognozy dla logiki, widoki bez k
 
 describe('D645 – energia na żywo (N19) dziś liczy jak pasy', () => {
   it('przed i po liczą miniony niezaczęty blok na miejscu planu (regeneracja 06:30–07:30, stały ciężki 08:00–09:00, teraz 07:50)', () => {
-    const r: PlanBlock = { ...block({ id: 'r', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), costs: costs(-30, 0, 0, 0) }
-    const h: PlanBlock = { ...block({ id: 'h', cat: 'inne', at: '08:00', min: 60, fixed: true, origin: 'user' }), costs: costs(30, 0, 0, 0) }
+    const r: PlanBlock = { ...block({ id: 'r', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), costs: costs(-90, 0, 0, 0) }
+    const h: PlanBlock = { ...block({ id: 'h', cat: 'inne', at: '08:00', min: 60, fixed: true, origin: 'user' }), costs: costs(90, 0, 0, 0) }
     const s = sc([r, h, LATER]).checkin('06:30', { ...FULL, head: [2, 1] })
     const ctx = s.contextAt(s.at('07:50'))
     const state = computeDay(ctx)
     const day = { ctx, state, energy: computeEnergy(ctx, state, { moduleOn: true }) }
-    // As the lanes draw it: r ran by its plan (45 → 100), h takes 90 – the lowest from now is 10. (The forecast alone puts r after h: 0.)
-    expect(trialLowest(day, {})).toMatchObject({ before: 10, after: 10, pool: 'head', assumed: false })
-    // r's cost changed in its tile's window: −10 an hour – 45 → 75 by 07:30, h takes it to 0.
-    expect(trialLowest(day, costTrial(day, 'r', costs(-10, 0, 0, 0))!)).toMatchObject({ before: 10, after: 0 })
+    // As the lanes draw it: r ran by its plan (45 → 100), h takes 90 – 10, the block at 20:00 („Analiza”, 9 – D695, D697 p. 3) – the lowest from now is 1.
+    // (The forecast alone puts r after h: 0.)
+    expect(trialLowest(day, {})).toMatchObject({ before: 1, after: 1, pool: 'head', assumed: false })
+    // r's cost changed in its tile's window: −30 for the block – 45 → 75 by 07:30, h takes it to 0.
+    expect(trialLowest(day, costTrial(day, 'r', costs(-30, 0, 0, 0))!)).toMatchObject({ before: 1, after: 0 })
   })
 })
 
@@ -369,27 +371,27 @@ describe('D642 po przeglądzie 3 – przesunięcie i przeciąganie zaznaczenia o
   })
 
   it('linia po zmianie (D529 `groupEnergy`) dziś liczy jak podpis N19 – minione niezaczęte według planu (T2574)', () => {
-    const r: PlanBlock = { ...block({ id: 'r', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), costs: costs(-30, 0, 0, 0) }
-    const h: PlanBlock = { ...block({ id: 'h', cat: 'inne', at: '08:00', min: 60, fixed: true, origin: 'user' }), costs: costs(30, 0, 0, 0) }
+    const r: PlanBlock = { ...block({ id: 'r', cat: 'inne', at: '06:30', min: 60, origin: 'user' }), costs: costs(-90, 0, 0, 0) }
+    const h: PlanBlock = { ...block({ id: 'h', cat: 'inne', at: '08:00', min: 60, fixed: true, origin: 'user' }), costs: costs(90, 0, 0, 0) }
     const s = sc([r, h, LATER]).checkin('06:30', { ...FULL, head: [2, 1] })
     const ctx = s.contextAt(s.at('07:50'))
     const state = computeDay(ctx)
     const day = { ctx, state, energy: computeEnergy(ctx, state, { moduleOn: true }) }
-    // r's cost −30 → −10 (assumed at 06:30–07:30: 45 → 75 instead of 100; h takes it to 0). Without the plan assumed both would say 0 – no line.
-    const plan = ctx.plan.map((b) => (b.id === 'r' ? { ...b, costs: costs(-10, 0, 0, 0) } : b))
+    // r's cost −90 → −30 (assumed at 06:30–07:30: 45 → 75 instead of 100; h takes it to 0). Without the plan assumed both would say 0 – no line.
+    const plan = ctx.plan.map((b) => (b.id === 'r' ? { ...b, costs: costs(-30, 0, 0, 0) } : b))
     const t = trialLowest(day, { plan })!
-    expect(t).toMatchObject({ before: 10, after: 0 })
+    expect(t).toMatchObject({ before: 1, after: 0 })
     expect(groupEnergy(day, { plan }, { moduleOn: true })).toEqual({ before: t.before, after: t.after })
   })
 
   it('D646: stały miniony niezaczęty – zakładany; zaczęty albo „odbył się” (rytuał: start `how: plan`) – fakt, nie zakładany', () => {
-    const F: PlanBlock = { ...block({ id: 'f', cat: 'inne', at: '07:00', min: 60, fixed: true, origin: 'user' }), costs: costs(10, 0, 0, 0) }
+    const F: PlanBlock = { ...block({ id: 'f', cat: 'inne', at: '07:00', min: 60, fixed: true, origin: 'user' }), costs: costs(30, 0, 0, 0) }
     const open = sc([F, LATER]).checkin('06:30', FULL)
     expect(supposedOf(open.state('10:00')).has('f')).toBe(true)
     const ran = sc([F, LATER]).checkin('06:30', FULL).ran('f', '07:00', '08:00')
     expect(supposedOf(ran.state('10:00')).has('f')).toBe(false)
     const told = sc([F, LATER]).checkin('06:30', FULL)
-    told.raw({ k: 'block.start', block: 'f', at: told.at('07:00'), bg: false, planned: { categoryId: 'inne', variantId: null, durationMin: 60, fixed: true, costs: costs(10, 0, 0, 0) }, confirmUntil: null, how: 'plan' }, '09:00')
+    told.raw({ k: 'block.start', block: 'f', at: told.at('07:00'), bg: false, planned: { categoryId: 'inne', variantId: null, durationMin: 60, fixed: true, costs: costs(30, 0, 0, 0) }, confirmUntil: null, how: 'plan' }, '09:00')
     told.raw({ k: 'block.end', block: 'f', at: told.at('08:00'), done: true, rule: null }, '09:00')
     expect(supposedOf(told.state('10:00')).has('f')).toBe(false)
     // As the log has it: 07:00–08:00 at 10 an hour – the same with the option and without.

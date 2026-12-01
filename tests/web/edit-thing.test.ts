@@ -200,7 +200,7 @@ describe('okno podkategorii', () => {
     expect(q<HTMLSelectElement>('new-category-group')!.value).toBe('g-wolne')
     expect(q<HTMLSelectElement>('new-category-class')!.value).toBe('free')
     expect(q<HTMLSelectElement>('new-category-place')!.value).toBe('computer')
-    expect(q<HTMLInputElement>('new-cost-head')!.value).toBe('3')
+    expect(q<HTMLInputElement>('new-cost-head')!.value).toBe('9')
     expect(q<HTMLInputElement>('new-cost-emotions')!.value).toBe('0')
     expect(q('edit-scope')!.textContent).toBe('Nic nie zmieniono.')
     await type('new-cost-head', '4')
@@ -277,7 +277,7 @@ describe('okno podkategorii', () => {
     await flush()
     expect(window.rd.dayFiles).toHaveBeenCalledTimes(1)
     // Back to nothing changed, then another change: no read again.
-    await type('new-cost-head', '3')
+    await type('new-cost-head', '9')
     await flush()
     expect(q('edit-scope')!.textContent).toBe('Nic nie zmieniono.')
     await type('new-cost-emotions', '2')
@@ -320,13 +320,13 @@ describe('okno podkategorii', () => {
     useData.setState({ rd: rdFrom({ schema: 1, settings: [{ id: 'later', from: '2026-11-20', at: null, patch: { categories: { projekty: { costs: { head: 2 } } } } }] }) })
     await mount(projekty)
     await click('edit-category')
-    expect(q<HTMLInputElement>('new-cost-head')!.value).toBe('3')
+    expect(q<HTMLInputElement>('new-cost-head')!.value).toBe('9')
     await type('new-cost-head', '4')
     await flush()
     expect(q('edit-scope')!.textContent).toBe('Zmieni 1 blok od dziś')
     expect(q('edit-scope-detail')!.textContent).toContain('do 19.11.2026')
     // Another pool: the entry of the 20th does not write it – every day counts.
-    await type('new-cost-head', '3')
+    await type('new-cost-head', '9')
     await type('new-cost-emotions', '2')
     await flush()
     expect(q('edit-scope')!.textContent).toBe('Zmieni 2 bloki od dziś')
@@ -479,13 +479,14 @@ describe('okno rutyny', () => {
     vi.setSystemTime(new Date(s.at('08:30')))
     await mount(withRoutine)
     await click('edit-routine')
-    expect(q('routine-cost')!.textContent).toBe('1 · 0 · 1 · 1')
+    // The starting cost of „Rutyny” of the whole block (D697 p. 3).
+    expect(q('routine-cost')!.textContent).toBe('3 · 0 · 3 · 3')
     expect(q('routine-cost-from')!.textContent).toBe('jak podkategoria')
     await click('routine-cost')
     await click('cost-pop-head-plus')
     await flush()
     // In the window only, until „Zapisz”.
-    expect(q('routine-cost')!.textContent).toBe('2 · 0 · 1 · 1')
+    expect(q('routine-cost')!.textContent).toBe('4 · 0 · 3 · 3')
     expect(q('routine-cost-from')!.textContent).toBe('własny koszt rutyny')
     expect(tryUpdateRecord).not.toHaveBeenCalled()
     // The cost only: the blocks of „Rutyny” with the routine and no cost of their own – the begun one too (it changes from now on).
@@ -496,7 +497,7 @@ describe('okno rutyny', () => {
     const [rel, fn] = vi.mocked(tryUpdateRecord).mock.calls[0]!
     expect(rel).toBe('routines/r1.json')
     const raw = { schema: 1, id: 'r1', name: 'Poranna', normal: [{ id: 's1', name: 'Woda', min: 5 }], worse: [], archived: false, future: 'kept' }
-    expect(fn(raw)).toEqual({ ...raw, costs: { head: 2, emotions: 0, senses: 1, body: 1 } })
+    expect(fn(raw)).toEqual({ ...raw, costs: { head: 4, emotions: 0, senses: 3, body: 3 } })
     // The window writes no event: the main process does, writing the record with another cost (T1430).
     expect(window.rd.logEvents).not.toHaveBeenCalled()
     expect(q('edit-routine-window')).toBeNull()

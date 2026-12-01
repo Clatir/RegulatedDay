@@ -7,6 +7,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renam
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { EnergyState } from '@shared/engine/energy'
 import { marketDay } from '@shared/calendar/holidays'
 import { readLogText } from '@shared/data/logText'
 import { compareEvents, RULES_VERSION } from '@shared/model/events'
@@ -436,7 +437,9 @@ describe('widget w procesie głównym', () => {
     const real = folder.widgetModel.bind(folder)
     folder.widgetModel = async (t?: number) => {
       const m = await real(t)
-      return { ...m, energy: { ...m.energy, enabled: true, known: true, atReserve: { head: false, emotions: true, senses: false, body: false }, descents: [{ pool: 'emotions', at: m.state.now - 30, recorded: true, silent: false, message: true }] } }
+      // The fake energy is the facts and today's from now on alike (D688: the line's descents – facts, its colour – `drawn`).
+      const energy: EnergyState = { ...m.energy, enabled: true, known: true, atReserve: { head: false, emotions: true, senses: false, body: false }, descents: [{ pool: 'emotions', at: m.state.now - 30, recorded: true, silent: false, message: true }] }
+      return { ...m, energy, drawn: energy }
     }
     await w.refresh()
     const reserve = () => shown.filter((n) => n.title === 'Energia na poziomie rezerwy')
@@ -647,9 +650,9 @@ describe('widget w procesie głównym', () => {
     expect(w.current().block?.name).toBe('Inne obowiązki')
     expect(w.current().lines.some((l) => l.id.startsWith('shutdown:'))).toBe(false)
     await settle()
-    // The leader in one pass: the fixed block from 10:22 pauses „a” there, the close ends it – „a” to 10:22.
+    // The leader in one pass: the fixed block from 10:22 sends „a” behind there (D701 – before 1.42 a pause), the close ends it – „a” to the close, 10:25.
     const st = await folder.dayState(DAY)
-    expect(st.facts.blocks.get('a')).toMatchObject({ endRule: 'shutdown', endedAt: st.facts.blocks.get('a')!.startedAt! + 22 })
+    expect(st.facts.blocks.get('a')).toMatchObject({ endRule: 'shutdown', endedAt: st.facts.blocks.get('a')!.startedAt! + 25 })
     expect(st.facts.blocks.get('f')!.startedAt).toBe(st.facts.blocks.get('a')!.startedAt! + 22)
   })
 
@@ -993,12 +996,88 @@ describe('widget w procesie głównym', () => {
     folder.widgetModel = async (t?: number) => {
       const m = await real(t)
       const idx = m.state.now
-      return { ...m, energy: { ...m.energy, enabled: true, known: true, atReserve: { head: false, emotions: true, senses: false, body: false }, descents: [{ pool: 'emotions', at: idx - 30, recorded: true, silent: false, message: true }, { pool: 'emotions', at: idx - 5, recorded: true, silent: false, message: false }] } }
+      // The fake energy is the facts and today's from now on alike (D688: the line's descents – facts, its colour – `drawn`).
+      const energy: EnergyState = { ...m.energy, enabled: true, known: true, atReserve: { head: false, emotions: true, senses: false, body: false }, descents: [{ pool: 'emotions', at: idx - 30, recorded: true, silent: false, message: true }, { pool: 'emotions', at: idx - 5, recorded: true, silent: false, message: false }] }
+      return { ...m, energy, drawn: energy }
     }
     await w.refresh()
     expect(shown.filter((n) => n.title === 'Energia na poziomie rezerwy')).toHaveLength(1)
     // Its click opens the panel on the reserve's line (D241, A4-04).
     expect(shown.find((n) => n.title === 'Energia na poziomie rezerwy')!.line).toMatch(/^reserve:2026-10-21:emotions:\d+$/)
+  })
+
+  it('D688 (przegląd r2): kolor rezerwy z energii dziś (`drawn`), fakty bez zejścia – powiadomienie i linia z zejścia rysunku, z jego id; fakty z zejściem – ich id', async () => {
+    const { w, folder, shown, at } = await make()
+    await folder.check()
+    at(10 * 60 + 2)
+    await folder.check()
+    at(17 * 60)
+    await folder.check()
+    const real = folder.widgetModel.bind(folder)
+    let factsToo = false
+    folder.widgetModel = async (t?: number) => {
+      const m = await real(t)
+      const idx = m.state.now
+      const drawn: EnergyState = { ...m.energy, enabled: true, known: true, atReserve: { head: false, emotions: true, senses: false, body: false }, descents: [{ pool: 'emotions', at: idx - 20, recorded: false, silent: false, message: true }] }
+      const energy: EnergyState = { ...m.energy, enabled: true, known: true, atReserve: { head: false, emotions: factsToo, senses: false, body: false }, descents: factsToo ? [{ pool: 'emotions', at: idx - 10, recorded: true, silent: false, message: true }] : [] }
+      return { ...m, energy, drawn }
+    }
+    await w.refresh()
+    const notices = () => shown.filter((n) => n.title === 'Energia na poziomie rezerwy')
+    expect(notices()).toHaveLength(1)
+    const drawnLine = notices()[0]!.line
+    expect(w.current().lines.filter((l) => l.id.startsWith('reserve:')).map((l) => l.id)).toEqual([drawnLine])
+    // The facts have the descent now (the leader wrote it): one notification a pool a day – none more (przegląd r3).
+    factsToo = true
+    await w.refresh()
+    expect(notices()).toHaveLength(1)
+    const lines = w.current().lines.filter((l) => l.id.startsWith('reserve:')).map((l) => l.id)
+    expect(lines).toHaveLength(1)
+  })
+
+  it('przegląd r3: „nie dziś” na linii z rysunku – zejście z faktów tej puli tego dnia nie daje nowej linii ani powiadomienia', async () => {
+    const { w, folder, shown, at } = await make()
+    await folder.check()
+    at(10 * 60 + 2)
+    await folder.check()
+    at(17 * 60)
+    await folder.check()
+    const real = folder.widgetModel.bind(folder)
+    let factsToo = false
+    folder.widgetModel = async (t?: number) => {
+      const m = await real(t)
+      const idx = m.state.now
+      const drawn: EnergyState = { ...m.energy, enabled: true, known: true, atReserve: { head: false, emotions: true, senses: false, body: false }, descents: [{ pool: 'emotions', at: idx - 20, recorded: false, silent: false, message: true }] }
+      const energy: EnergyState = { ...m.energy, enabled: true, known: true, atReserve: { head: false, emotions: factsToo, senses: false, body: false }, descents: factsToo ? [{ pool: 'emotions', at: idx - 10, recorded: true, silent: false, message: true }] : [] }
+      return { ...m, energy, drawn }
+    }
+    await w.refresh()
+    const line = w.current().lines.find((l) => l.id.startsWith('reserve:'))!
+    await w.act('line', `${line.id}|notToday`, 'bar')
+    factsToo = true
+    await w.refresh()
+    expect(w.current().lines.filter((l) => l.id.startsWith('reserve:'))).toEqual([])
+    expect(shown.filter((n) => n.title === 'Energia na poziomie rezerwy')).toHaveLength(1)
+  })
+
+  it('przegląd r4: powiadomienie o rezerwie puli pokazane już pod id wersji sprzed (z minutą) – nie drugi raz', async () => {
+    const { w, folder, shown, at } = await make()
+    await folder.check()
+    at(10 * 60 + 2)
+    await folder.check()
+    at(17 * 60)
+    await folder.check()
+    const real = folder.widgetModel.bind(folder)
+    folder.widgetModel = async (t?: number) => {
+      const m = await real(t)
+      const idx = m.state.now
+      const energy: EnergyState = { ...m.energy, enabled: true, known: true, atReserve: { head: false, emotions: true, senses: false, body: false }, descents: [{ pool: 'emotions', at: idx - 10, recorded: true, silent: false, message: true }] }
+      // Another computer (or this one before the update) showed it under its old id – with the descent's minute.
+      const before = { id: 'old-notice', c: 'pcb', n: 1, t: placeLogical(DAY, 16 * 60), l: placeLogical(DAY, 16 * 60), v: 25, day: DAY, dom: 'meta', k: 'notice.shown', at: placeLogical(DAY, 16 * 60), notice: `notice:${DAY}:reserve:emotions:${idx - 30}` }
+      return { ...m, ctx: { ...m.ctx, events: [...m.ctx.events, before as unknown as (typeof m.ctx.events)[number]] }, energy, drawn: energy }
+    }
+    await w.refresh()
+    expect(shown.filter((n) => n.title === 'Energia na poziomie rezerwy')).toEqual([])
   })
 
   /** The hard end passed long ago (no message of its own) and a project runs now: how many notices „Twardy koniec projektów” come. */
@@ -1288,7 +1367,9 @@ describe('widget w procesie głównym', () => {
     folder.widgetModel = async (t?: number) => {
       const m = await real(t)
       const idx = m.state.now
-      return { ...m, energy: { ...m.energy, enabled: true, known: true, atReserve: { head: pools.includes('head'), emotions: pools.includes('emotions'), senses: false, body: false }, descents: pools.map((pool) => ({ pool, at: idx - 30, recorded: true, silent: false, message: true })) } }
+      // The fake energy is the facts and today's from now on alike (D688: the line's descents – facts, its colour – `drawn`).
+      const energy: EnergyState = { ...m.energy, enabled: true, known: true, atReserve: { head: pools.includes('head'), emotions: pools.includes('emotions'), senses: false, body: false }, descents: pools.map((pool) => ({ pool, at: idx - 30, recorded: true, silent: false, message: true })) }
+      return { ...m, energy, drawn: energy }
     }
     await w.refresh()
     const lines = () => w.current().lines.filter((l) => l.id.startsWith('reserve:'))
@@ -1330,7 +1411,9 @@ describe('widget w procesie głównym', () => {
     const real = folder.widgetModel.bind(folder)
     folder.widgetModel = async (t?: number) => {
       const m = await real(t)
-      return { ...m, energy: { ...m.energy, enabled: true, known: true, atReserve: { head: true, emotions: false, senses: false, body: false }, descents: [{ pool: 'head', at: m.state.now - 5, recorded: true, silent: false, message: true }] } }
+      // The fake energy is the facts and today's from now on alike (D688: the line's descents – facts, its colour – `drawn`).
+      const energy: EnergyState = { ...m.energy, enabled: true, known: true, atReserve: { head: true, emotions: false, senses: false, body: false }, descents: [{ pool: 'head', at: m.state.now - 5, recorded: true, silent: false, message: true }] }
+      return { ...m, energy, drawn: energy }
     }
     // „Mniej pytań”: the message is a quiet line, no notification.
     await folder.timerClick({ a: 'fewer' })
@@ -1763,7 +1846,8 @@ describe('warianty w pasku (D313)', () => {
         sessions: { londyn: 'no', ny: 'no' },
         blocks: [
           { id: 'a', categoryId: 'inne', startMin: 10 * 60, durationMin: 60, fixed: false, origin: 'user' },
-          { id: 'b', categoryId: 'inne', startMin: 11 * 60, durationMin: 60, fixed: false, origin: 'user' }
+          // D708: „b” after „a” („po bloku”) – it follows the real end of „a” (a block of its own hour would stay at it under the request).
+          { id: 'b', categoryId: 'inne', startMin: null, anchor: 'a', durationMin: 60, fixed: false, origin: 'user' }
         ]
       })
     )
@@ -1990,7 +2074,8 @@ describe('warianty w pasku (D313)', () => {
     expect(movedIds(w)).toEqual(['moved:push', 'moved:variant'])
     expect(w.current().lines[0]).toMatchObject({ text: 'Przesunięto 1 blok', actions: [{ id: 'undo', label: 'Cofnij' }] })
     await w.act('line', 'moved:push|undo', 'bar')
-    expect(await startOfB(folder)).toBe(11 * 60)
+    // „b” follows „a” (no hour of its own, D708 fixture): back to none.
+    expect(await startOfB(folder)).toBeNull()
     expect(await blockB(folder)).toMatchObject({ durationMin: 15, byVariant: true })
     expect(movedIds(w)).toEqual(['moved:variant'])
     await w.act('line', 'moved:variant|undo', 'bar')
@@ -2511,7 +2596,9 @@ describe('domykanie luk w pasku (D368, D373)', () => {
 describe('„Ułóż pod energię” w pasku i z planu porannego (D369, D374, D377)', () => {
   // Before the fixed class (11:30, over 6 h – the head after it is the lowest of the day, below 60): „Inne” 08:00, a nap 09:00
   // (+5 min buffer), „Analiza” 10:05 – the nap after „Inne” fills the head back to 100 and wastes most of it; with „Analiza”
-  // before the nap (protected – it may move in its gap, D377) the lowest energy of the day rises.
+  // before the nap (protected – it may move in its gap, D377) the lowest energy of the day rises. D695: the class and the nap with their costs of
+  // the whole block as they spent an hour (37 · 37 · 37 · 0, −9 · −3 · −6 · −9); „Inne” and „Analiza” – their starting costs of the whole block,
+  // the same (D697 p. 3).
   beforeEach(() =>
     writeFileSync(
       join(dataDir, paths.day(DAY)),
@@ -2521,9 +2608,9 @@ describe('„Ułóż pod energię” w pasku i z planu porannego (D369, D374, D3
         sessions: { londyn: 'no', ny: 'no' },
         blocks: [
           { id: 'c', categoryId: 'inne', startMin: 8 * 60, durationMin: 60, fixed: false, origin: 'user' },
-          { id: 'r', categoryId: 'regeneracja', variantId: 'drzemka', startMin: 9 * 60, durationMin: 60, fixed: false, origin: 'user' },
+          { id: 'r', categoryId: 'regeneracja', variantId: 'drzemka', startMin: 9 * 60, durationMin: 60, fixed: false, origin: 'user', costs: { head: -9, emotions: -3, senses: -6, body: -9 } },
           { id: 'e', categoryId: 'analiza', startMin: 10 * 60 + 5, durationMin: 60, fixed: false, origin: 'user' },
-          { id: 'w', categoryId: 'zajecia-zdalne', startMin: 11 * 60 + 30, durationMin: 370, fixed: true, origin: 'user' }
+          { id: 'w', categoryId: 'zajecia-zdalne', startMin: 11 * 60 + 30, durationMin: 370, fixed: true, origin: 'user', costs: { head: 37, emotions: 37, senses: 37, body: 0 } }
         ]
       })
     )
@@ -2546,7 +2633,8 @@ describe('„Ułóż pod energię” w pasku i z planu porannego (D369, D374, D3
     const open = w.current().variants.open!
     expect(open.map((v) => v.id)).toEqual(['energyOrder', 'keep'])
     expect(open[0]!.label).toMatch(/^Ułóż pod energię – najniższa energia dnia \d+ → \d+$/)
-    expect(open[0]!.details).toEqual(['Analiza 10:10 → 09:05', 'Leżenie, drzemka 09:05 → 10:10'])
+    // From where the axis shows them – each at its own hour (D708; before 1.42 the chain: the nap 09:05, „Analiza” 10:10).
+    expect(open[0]!.details).toEqual(['Analiza 10:05 → 09:05', 'Leżenie, drzemka 09:00 → 10:10'])
     expect(open[1]).toEqual({ id: 'keep', label: 'Zostaw plan' })
     await w.act('variants', 'pick|energyOrder', 'bar')
     expect(await starts(folder)).toMatchObject({ c: 8 * 60, e: 9 * 60 + 5, r: 10 * 60 + 10, w: 11 * 60 + 30 })
@@ -2973,7 +3061,10 @@ describe('„<akcja> · Cofnij” po kliknięciu paska (D564 P18, UX12)', () => 
     expect(w.current().lines.filter((l) => l.id.startsWith('clickUndo:')).map((l) => l.text)).toEqual(['Skończono: Pranie'])
     clock.now += 1_000
     await w.act('line', `${undoLine(w)!.id}|undo`, 'bar')
-    expect((await folder.timer(DAY)).bg.map((b) => b.info.id)).toEqual(['tlo'])
+    // T3346: „a” (10:00–11:00, still running when „Zacznij” of the session was clicked at 15:35 – past its planned end) paused, as before 1.42 (D350).
+    const after = await folder.timer(DAY)
+    expect(after.bg.map((b) => b.info.id)).toEqual(['tlo'])
+    expect(after.paused.map((b) => b.info.id)).toContain('a')
   })
 
   it('sygnał i ocena puli z „Sygnały ▸”: „Sygnał: okulary · Cofnij”, „Głowa: gorzej · Cofnij” – „Cofnij” zapisuje cofnięcie sygnału', async () => {
@@ -3654,7 +3745,7 @@ describe('„Koszt ▸” z paska (D585, N12)', () => {
   })
 })
 
-// „Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji (D667) – `regen-line.test.ts` (D693: za przełącznikiem `REGEN_AUTO_END`).
+// „Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji (D667, D699) – `regen-line.test.ts`.
 
 describe('„Dalej: <nazwa> · Cofnij” po ciągu przy komputerze (N1, D620, D621, T2499)', () => {
   /** Pisanie 10:00–11:00, Raport at 11:00 (a project – no cost after the boundary), work after it (Pisanie is no last work); the setting on. */

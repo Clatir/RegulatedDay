@@ -65,16 +65,18 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     **Do Ciebie:** odbiór na Windows – `docs/odbior.md` (sekcje N, 1.38.1, 1.38.2) i przegląd decyzji przyjętych bez pytania D580–D639 (D573); „Uwagi na później” (ciąg N, 1.38.1, 1.38.2) i pytania produktowe
     (napis kosztu niskiego kafelka w oknie ~860 px – D501; „Tydzień” późnym wieczorem otwiera się przy pobudce – T2886; ciąg N1 dopiero po ustaleniu prowadzącego – T2968) – w `docs/odbior.md`.
     Stan strumieni i przebieg – `docs/ciag-n/*.md`, `docs/archiwum/postep-1.31-1.36.md` („Ciąg N”). Następny ciąg – do ustalenia z Tobą.
-16. **Paczka 1.39.0 – uwagi użytkownika 30.11 (D666–D693): PR z pełnym CI.** Gałąź `claude/1.39.0` – A, B, C scalone, wersja 1.39.0 i CHANGELOG, wszystko wypchnięte
-    (drzewa `E:\CC-Projekty\RD-139a|b|c`, gałęzie `claude/1.39-a|b|c`). W trakcie doszły D673–D693: kolizje „Skończyłem”/„Zaparkuj”/„Zakończ teraz”, sztywne „wcześniej”,
-    ostrzeżenia tylko stały/chroniony; D676 (prognoza „obok stałego”) odłożone (D683, szkic `docs/archiwum/1.39/d676-forecast.patch`); **D667 samoczynny koniec regeneracji
-    po 8 rundach przeglądu wyłączony przełącznikiem `REGEN_AUTO_END` (D693)** – nowy mechanizm w 1.40.0 (R1). Przegląd xhigh r1–r9 (r9 czysty: przy wyłączonym
-    zachowanie jak v1.38.2); T: A T3173–T3199, T3240–T3244; B T3200–T3219, T3245–T3251; C T3220–T3238. Testy lokalne 7063 zielone; lokalny instalator 17:20 (87acce20).
-    Śledztwo energii 30.11: dwa modele energii dziś (fakty vs rysunek `assumePlan`), trzy progi, różny zakres, obwódka na bloku z przodu – decyzje D688–D691, plan
-    „Paczka 1.40.0” w `docs/plan.md`, testy odtworzenia na gałęzi `claude/1.40-energia`. Dalej: PR → CI Linux+Windows → scalenie → wydanie → odbiór 1.39.0 (`docs/odbior.md`)
-    → „dalej” na 1.40.0. Uwagi na później: tekst odmowy „Odwołaj”/„Zaparkuj” po „Odbył się wg planu” („ten blok już się zaczął”); opcja `only` w `pushApart` bez
-    użytkownika; „Zaparkuj” z menu daje linię w oknie, nie w pasku; test `regen-auto-end-off` „jednym ciągiem” nie odróżnia przełącznika (dodać przypadek z
-    `regenEndsByPlan` false); ciąg przy komputerze innego bloku niż regeneracja kończy się w chwili wznowienia po czasie (stare, D570).
+16. **1.39.0 – WYDANE** 30.11 21:46 UTC (PR #117, `main` c56f0bfc; poprawka testu CI T3252). Wpis i uwagi na później – w historii gałęzi `claude/1.39.0`; odbiór 1.39.0-A/B/C w `docs/odbior.md`.
+17. **1.42.0 – jedno wydanie nocy 30.11/1.12 (D709): PR z pełnym CI po zamknięciu paczki KO.** Gałąź zbiorcza `claude/1.42.0` (drzewo `E:\CC-Projekty\RD-142`) =
+    1.41 „Zaplanuj…” z mini-„Dziś” (D694, D698; numer 1.41.0 nie wydany – T3348) + energia (koszt całego bloku D695–D697, D702; jedna energia dziś D688–D691) + sztywna oś (D708, D701)
+    + R1 samoczynny koniec regeneracji przy komputerze (D699, D705) + paczka KO („Zakończ o…” D700/D706, przeciąganie minionych D706, Ctrl+C/V D707 – gałąź `claude/1.42-koniec-kopia`,
+    drzewo `RD-143`, przegląd xhigh r1 w toku, potem scalenie do `claude/1.42.0`). Przeglądy xhigh: energia r1–r4, sztywna oś r1–r4, R1 r1–r4 (r4 poprawione bez 5. rundy – D551), 1.41 high r1–r4
+    + uproszczenie T3282, przegląd całego wydania r1–r3. Decyzje użytkownika 30.11: D694–D709; T3252–T3355. Testy na `e5303877`: unit/web 7328, E2E 182/0 (18 pominiętych – tylko Windows CI / pora).
+    **PR #119** (1.12 ~07:50, CI Linux+Windows w toku) → zielone CI → scalenie → sprawdzić wydanie `v1.42.0` (zadanie Windows) → odbiór. Paczka KO scalona (przeglądy r1–r4 + kontrole; ostatnia poprawka pustej edycji cofnięta – T3362). Testy na stanie kodu PR: unit 7390, E2E 186/0. Lokalny instalator końcowy – Pobrane `Regulated-Day-Setup-1.42.0.exe` (07:47). Drzewa RD-139c, RD-141a, RD-142s, RD-142r, RD-143 – do usunięcia po wydaniu.
+    **Do potwierdzenia przez użytkownika (rekomendacje przyjęte nocą wg upoważnienia 30.11):** T3293 (stały wg planu po końcu R1; film bez wejścia → „Dalej?”), T3297/T3298 (prowadzący cofa
+    koniec R1, gdy inny komputer zapisał pauzę/„Przedłuż”), T3319 („Rozłóż w luki” bez bufora przejścia), T3334 (wstawianie rusza tylko bloki, na które wstawiony nachodzi), T3346 (elastyczny po
+    planowanym końcu przy starcie stałego – pauza), T3327 (stały zaczęty po oknie biegnie planowaną długość), T3283 (typowe długości kosztów wbudowanych; regeneracja 20 min), T-e3 (dni minione z obwódką),
+    najniższa energia do końca osi (N3, N22, „Ułóż”, N19), T3349–T3355 (szczegóły KO), sesja/wykład/zjazd poza przeciąganiem minionych, wygląd „Odcinam się” (D702 – propozycje w artefakcie).
+    **Uwagi na później:** `confirmWindows` z `fixedEndOf` bez testu (T3343); blok przesuwany usunięty przed „Rozsuń” (T3344); próg bufora 3 przy kosztach całości – bufor proponowany po większości bloków ≥ 45 min (T3289).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

@@ -55,6 +55,7 @@ import { useCasesGroup, type CasesGroup } from './useCasesGroup'
 import { planOnAxis } from './planOnAxis'
 import { GapSlotButtons } from './GapSlotButtons'
 import { PlanAxis } from './PlanAxis'
+import { usePlanAxis } from './usePlanAxis'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT, NO_PLACE_TEXT } from './planPreview'
 import { caseFreeStart, useGapSlots } from './gapSlots'
 import { SeriesFields } from '../series/SeriesFields'
@@ -634,8 +635,10 @@ function DateRow({ label, id, value, today, note, onSet }: { label: string; id: 
  * „Zaplanuj” on the page (D384): a day and a start – the block of the sprawa stands there (a day gone by or a start taken:
  * as on the axis); proposed – the nearest free place of the day from now. Under the fields (D659) up to three places of the next 7 days
  * where it fits (`useGapSlots`, for the length typed too) – a click puts the day and the hour into the fields, as typed. Under them (D658)
- * the axis of the day of the field (`PlanAxis`): the block's shadow at the hour, the blocks it pushes apart moved – the count of „Postaw
- * na osi” (`planningOf`); a click on a gap puts its hour into the field.
+ * the mini-„Dziś” of the day of the field (`PlanAxis`, D694): the block's shadow at the hour, the blocks it pushes apart moved – the count of
+ * „Postaw na osi” (`planningOf`); a click on a gap puts its hour into the field, a click on a block opens its menu – „Godzina tutaj” or
+ * „Równolegle z „…”” (`beside`: the sprawa beside that block, as a block dropped onto it – D492; the hour of the fields then shows where it
+ * stands; typing an hour, a day or a click on a gap lets the block go).
  */
 function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; title: string; onDone: () => void }) {
   const now = useNow(60_000)
@@ -650,14 +653,21 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
   // T3077: proposed on the day the gaps of the axis and the places are counted on – without the sprawa's own block of before.
   // T3078: no proposal on a day that cannot be read now, nor on the memory of an earlier read (`useDayCount` gives no model then).
   const proposed = useMemo(() => (model && !failed ? caseFreeStart(model, today, [x.record], { isToday: date === today, nowMin: logicalMinuteOf(date, now), wakeMin: model.ctx.wakeMin }, long) : null), [model, failed, today, x.record, date, now, long])
-  const at = start ?? proposed
+  // D694: the block chosen for „Równolegle z „…””; null – none (the hour of the fields counts).
+  const [beside, setBeside] = useState<string | null>(null)
+  const planAt = start ?? proposed
+  const axis = usePlanAxis({ model, failed, date, today, records: [x.record], startMin: planAt, lengthMin: length ?? undefined, beside })
+  // Beside a block the fields show where the sprawa stands there.
+  const at = axis.besideStart ?? planAt
   const [busy, setBusy] = useState(false)
+  const pickStart = (m: number) => (setBeside(null), setStart(m))
   const save = async () => {
     // T3078: a day whose read failed – nothing is written (the axis says it cannot be read now), nothing waits for it.
-    if (!model || at == null || failed) return
+    if (!model || (at == null && !beside) || failed) return
     setBusy(true)
     try {
-      const res = await planOnAxis(model, today, x.record, title, at, length ?? undefined)
+      const res = await planOnAxis(model, today, x.record, title, at ?? 0, length ?? undefined, false, axis.ask ?? undefined)
+      // D698: the toast beside a block (join, full, same) is `planOnAxis`'s – one, with „Cofnij”.
       if (res.saved) onDone()
     } finally {
       setBusy(false)
@@ -666,11 +676,11 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-line pt-1.5 text-[12px]" data-row-form="" data-testid="case-plan-form">
       <span className="text-muted">Dzień</span>
-      <DateField value={date} today={today} onCommit={(d) => (setDate(d), setStart(null))} shellClassName="w-[130px]" aria-label="Dzień" data-testid="case-plan-date" />
+      <DateField value={date} today={today} onCommit={(d) => (setDate(d), setStart(null), setBeside(null))} shellClassName="w-[130px]" aria-label="Dzień" data-testid="case-plan-date" />
       <span className="text-muted">od</span>
-      <TimeField value={at} onCommit={setStart} shellClassName="w-[76px]" aria-label="Początek" data-testid="case-plan-start" />
+      <TimeField value={at} onCommit={pickStart} commitSame shellClassName="w-[76px]" aria-label="Początek" data-testid="case-plan-start" />
       <span className="text-muted">do</span>
-      {at != null ? <EndField startMin={at} durationMin={long} onCommit={(l) => (setStart(at), setLength(l))} shellClassName="w-[76px]" aria-label="Koniec" data-testid="case-plan-end" /> : null}
+      {at != null ? <EndField startMin={at} durationMin={long} onCommit={(l) => (beside ? setLength(l) : (setStart(at), setLength(l)))} shellClassName="w-[76px]" aria-label="Koniec" data-testid="case-plan-end" /> : null}
       <span className="text-muted" data-testid="case-plan-length">
         {durationLabel(long)}
       </span>
@@ -678,8 +688,8 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
       <button
         type="button"
         className="btn btn-accent h-[24px] px-2 text-[12px]"
-        disabled={!model || failed || at == null || busy}
-        title={failed ? AXIS_UNREADABLE_TEXT : !model ? AXIS_COUNTING_TEXT : at == null ? NO_PLACE_TEXT : undefined}
+        disabled={!model || failed || (at == null && !beside) || busy}
+        title={failed ? AXIS_UNREADABLE_TEXT : !model ? AXIS_COUNTING_TEXT : at == null && !beside ? NO_PLACE_TEXT : undefined}
         onClick={() => void save()}
         data-testid="case-plan-save"
       >
@@ -695,10 +705,11 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
         onPick={(s) => {
           setDate(s.date)
           setStart(s.startMin)
+          setBeside(null)
         }}
         className="basis-full"
       />
-      <PlanAxis model={model} failed={failed} date={date} today={today} records={[x.record]} startMin={at} {...(length != null ? { lengthMin: length } : {})} slots={slots} onPick={setStart} className="basis-full" />
+      <PlanAxis state={axis} slots={slots} onPick={pickStart} onBeside={setBeside} className="basis-full" />
     </div>
   )
 }

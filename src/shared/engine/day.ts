@@ -14,7 +14,7 @@ import { compareEvents, eventAt, isKnown, type AnyEvent, type DaySnapshot, type 
 import type { PlanBlock } from '../model/plan'
 import { NO_ROUTINE_COSTS, type RoutineCosts } from '../model/routines'
 import { placeOf } from '../model/categories'
-import { settingsOn, type DayTypeParams, type RulesSettings, type SettingsChange } from '../model/settings'
+import { HOURLY_SETTINGS, settingsOn, wholeOfHourly, type DayTypeParams, type RulesSettings, type SettingsChange } from '../model/settings'
 import { worseBoundary, worseFloorOf, type WorsePeriod } from '../model/worseDay'
 import { placeLogical } from '../time/day'
 import { addDays, weekday } from '../time/zone'
@@ -22,7 +22,7 @@ import { activityOf, type Activity } from './activity'
 import { blockInfos, isBoundaryWork, markRoutinesNoEnergy, plannedSpan, setsWorkEndBlock, type BlockInfo } from './blocks'
 import { EXPLAIN_END_RULES, explainMinutes, explainsOf, type Explain } from './explain'
 import { OPEN, compareOrder, foldFacts, isPassive, isRunning, orderOf, ranMinutes, sameClick, viewAt, workSince, type DayFacts, type EventOrder, type Segment } from './facts'
-import { forecast, type Forecast, type Placed } from './forecast'
+import { fixedEndOf, forecast, type Forecast, type Placed } from './forecast'
 import { atOf, gridOf, idxCeilOf, idxOf, idxOfLogical, type Grid } from './grid'
 
 /** How far past the day's end a block that runs through 04:00 may still be followed (it belongs to the day it began). */
@@ -59,12 +59,23 @@ export const REST_DISCONNECT = 2
 export const REST_FREE = 3
 
 /** The settings, the day type and its values in force at minute k: the day's snapshot, then each „od dziś” one before k. */
-export function settingsAtMinute(snapshot: DaySnapshot, facts: DayFacts, k: number): { settings: RulesSettings; params: DayTypeParams; dayType: string } {
+export function settingsAtMinute(snapshot: DaySnapshot, facts: DayFacts, k: number): { settings: RulesSettings; params: DayTypeParams; dayType: string; hourly: boolean } {
   let settings = snapshot.settings
   let dayType: string = snapshot.dayType
-  for (const s of facts.snapshots) if (s.at < k || (k === 0 && s.at <= 0)) ((settings = s.settings), (dayType = s.dayType))
+  let hourly = snapshot.hourly === true
+  for (const s of facts.snapshots) if (s.at < k || (k === 0 && s.at <= 0)) ((settings = s.settings), (dayType = s.dayType), (hourly = s.hourly === true))
   const params = settings.dayTypes[dayType as keyof RulesSettings['dayTypes']] ?? snapshot.settings.dayTypes[snapshot.dayType]
-  return { settings, params, dayType }
+  return { settings, params, dayType, hourly }
+}
+
+/**
+ * The settings a block of the whole cost reads at minute k (D695, D697 p. 3): those in force (`settingsAtMinute`); written by a version before the
+ * whole cost (the day's snapshot, or a `day.snapshot` of the day in force then – `hourly`) – its starting costs as the wholes of now
+ * (`wholeOfHourly`). One rule for the energy (`wholeBy`) and the tiles (`blockCosts`, `begunCosts`), so a tile says what the strip spends.
+ */
+export function wholeSettingsAt(snapshot: DaySnapshot, facts: DayFacts, k: number): RulesSettings {
+  const at = settingsAtMinute(snapshot, facts, k)
+  return at.hourly ? wholeOfHourly(at.settings) : at.settings
 }
 
 export interface DayContext {
@@ -156,18 +167,22 @@ export const typicalOf =
  * in view) for blocks of the same day – changes of the plan tried before one is made (D367); `state.blocks` give back
  * the state's own forecast. The view, the buffer and the typical lengths are taken once, for every try.
  */
-export function shownForecaster(ctx: DayContext, state: DayState): (blocks: readonly BlockInfo[]) => Placed[] {
-  const whole = shownWholeForecaster(ctx, state)
+export function shownForecaster(ctx: DayContext, state: DayState, chain = false, pinned?: ReadonlySet<string>): (blocks: readonly BlockInfo[]) => Placed[] {
+  const whole = shownWholeForecaster(ctx, state, chain, pinned)
   return (blocks) => whole(blocks).placed
 }
 
-/** `shownForecaster` with the whole forecast (also the order of its chain – `Forecast.chainOrder`, D624). */
-export function shownWholeForecaster(ctx: DayContext, state: DayState): (blocks: readonly BlockInfo[]) => Forecast {
+/**
+ * `shownForecaster` with the whole forecast (also the order of its chain – `Forecast.chainOrder`, D624). `chain` – the push apart's chain
+ * (D708: every flexible block after the one before it, `ForecastInput.chain`) instead of the rigid axis the day shows; `pinned` – the blocks the
+ * chain lays as the axis does (`ForecastInput.pinned`: the block an insertion puts).
+ */
+export function shownWholeForecaster(ctx: DayContext, state: DayState, chain = false, pinned?: ReadonlySet<string>): (blocks: readonly BlockInfo[]) => Forecast {
   const m = state.now
   const view = viewAt(state.facts, m + 1)
   const { transitionBufferMin } = settingsAtMinute(ctx.snapshot, state.facts, m + 1).settings
   const typicalMin = typicalOf(ctx)
-  return (blocks) => forecast({ blocks, view, m, mode: 'typical', transitionBufferMin, typicalMin })
+  return (blocks) => forecast({ blocks, view, m, mode: 'typical', transitionBufferMin, typicalMin, ...(chain ? { chain, ...(pinned?.size ? { pinned } : {}) } : {}) })
 }
 
 /** `shownForecaster` for one set of blocks. */
@@ -279,7 +294,8 @@ interface Ctx {
 /** The planned end of a started block: fixed ones end at their window (as the timer ends them), others after their length and pauses. */
 function plannedEndOf(c: Ctx, b: BlockInfo, startedAt: number, plannedMin: number, pausedMin: number, extendedMin: number): number {
   const span = plannedSpan(b, c.byId)
-  if (b.fixed && span) return Math.max(span.end, startedAt) + extendedMin
+  // One rule with the timer and the forecast (`fixedEndOf`): begun after its window – its start + its planned length.
+  if (b.fixed && span) return fixedEndOf(span.end, startedAt, plannedMin) + extendedMin
   return startedAt + plannedMin + pausedMin + extendedMin
 }
 
@@ -363,6 +379,28 @@ function paint(flags: Uint32Array, from: number, to: number, spans: readonly Spa
       flags[k]! |= f | extra
     }
   }
+}
+
+/**
+ * The forecast's places as spans from `m` (cut at `cap`). D708: on the rigid axis a flexible block not begun may lie under the block running in front
+ * (it runs over its start, it began late, „Przedłuż”) – the minutes count the running one there (what happens now), the one waiting for its turn only
+ * outside it (it is not done twice in one minute). A fixed block (or one waiting for „Zacznij”) under it counts in full (D701: it begins at its hour,
+ * the running one goes on beside it – both cost).
+ */
+function underRunning(placed: readonly Placed[], m: number, cap: number): Span[] {
+  const runs = placed.filter((p) => p.running && !p.bg).map((p) => ({ from: Math.max(p.from, m), to: Math.min(p.to, cap) }))
+  const out: Span[] = []
+  for (const p of placed) {
+    const base: Span = { block: p.block, from: Math.max(p.from, m), to: Math.min(p.to, cap), bg: p.bg }
+    if (p.running || p.bg || p.block.fixed || p.block.waits || !runs.length) {
+      out.push(base)
+      continue
+    }
+    let pieces = [base]
+    for (const r of runs) pieces = pieces.flatMap((x) => (x.to <= r.from || x.from >= r.to ? [x] : [...(x.from < r.from ? [{ ...x, to: r.from }] : []), ...(x.to > r.to ? [{ ...x, from: r.to }] : [])]))
+    out.push(...pieces)
+  }
+  return out
 }
 
 /**
@@ -618,7 +656,7 @@ export function computeDay(ctx: DayContext): DayState {
   const cap = g.length + SPILL_MIN
   const events = [...ctx.events].sort(compareEvents)
   // A change of the day's settings written without the body (≤ 1.26, T1532): the body of your settings at its instant, else of the day's.
-  const facts = foldFacts(g, events, (at) => (ctx.changes ? settingsOn(ctx.changes, ctx.date, at) : ctx.snapshot.settings))
+  const facts = foldFacts(g, events, (at) => (ctx.changes ? settingsOn(ctx.changes, ctx.date, at, HOURLY_SETTINGS) : ctx.snapshot.settings))
   const now = Math.max(0, Math.min(cap, idxOf(g, ctx.now)))
   const snapshot = ctx.snapshot
   const settingsAt = (k: number) => settingsAtMinute(snapshot, facts, k)
@@ -1177,7 +1215,7 @@ function evaluateAt(c: Ctx, m: number, now: number, actual: Uint32Array, project
   // The combined minutes: the past as it happened, the forecast from m.
   const flags = new Uint32Array(cap)
   flags.set(actual.subarray(0, Math.min(m, now)))
-  const spans: Span[] = fcT.placed.map((p) => ({ block: p.block, from: Math.max(p.from, m), to: Math.min(p.to, cap), bg: p.bg }))
+  const spans: Span[] = underRunning(fcT.placed, m, cap)
   // In the forecast a block of „po końcu pracy jak projekt” is work unless it has the mark „po pracy” (D209) – the marked
   // ones are already counted as projects; one begun after an end of work became a project at its start.
   const fcProjects = projects

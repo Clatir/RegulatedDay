@@ -21,7 +21,7 @@ import { ENERGY_ORDER_ASKED, PLAN_ALREADY_TEXT, arrangeDayBlocks, energyOrderCac
 import { useUi } from '@renderer/store/ui'
 import { useData } from '@renderer/store/data'
 import { Bar } from '@renderer/widget/Bar'
-import { block, lm, Scenario } from '../unit/engine/dsl'
+import { block, hourlyToWhole, lm, Scenario } from '../unit/engine/dsl'
 
 // A pass-through spy: how many times the window searches for the variant.
 vi.mock('@shared/engine/energyOrder', async (orig) => {
@@ -112,7 +112,7 @@ describe('karta „Ułóż pod energię” w planie porannym: „Zostaw” chowa
     resetEnergyOrderCache()
   })
 
-  /** The day of the engine's test (the nap after „Inne”, a long class – the lowest energy 50) with the day's file `asked`. */
+  /** The day of the engine's test (the nap after „Inne”, a long class – the lowest energy 54, no switches – D696 p. 6) with the day's file `asked`. */
   const NAMES = { rd: rdFrom({}), settings: new Scenario({ date: DATE, plan: [] }).settings, routines: [], requests: [] }
   function model(asked: Record<string, string> = {}, at = '07:30', classMin = 370, nextWake = '06:00') {
     const plan = [
@@ -121,7 +121,8 @@ describe('karta „Ułóż pod energię” w planie porannym: „Zostaw” chowa
       flex('e', 'analiza', '10:00', 60),
       block({ id: 'w', cat: 'zajecia-zdalne', at: '11:00', min: classMin, fixed: true, origin: 'user' })
     ]
-    const s = new Scenario({ date: DATE, plan, wake: '06:30', nextWake, settings: { transitionBufferMin: 0 } }).observe('06:30', null)
+    // D695: the costs of the whole block as they spent an hour (`hourlyToWhole`).
+    const s = new Scenario({ date: DATE, plan: plan.map(hourlyToWhole), wake: '06:30', nextWake, settings: { transitionBufferMin: 0 } }).observe('06:30', null)
     s.checkin('07:00', { head: [0, 0], emotions: [0, 0], senses: [0, 0], body: [0, 0] })
     const ctx = s.contextAt(s.at(at))
     const state = computeDay(ctx)
@@ -159,7 +160,7 @@ describe('karta „Ułóż pod energię” w planie porannym: „Zostaw” chowa
 
   it('karta ma wariant dnia; po „Zostaw” (odpowiedź w pliku dnia) – nie', () => {
     const m = model()
-    expect(energyOrderFor(m, m.names)?.label).toBe('Ułóż pod energię – najniższa energia dnia 50 → 56')
+    expect(energyOrderFor(m, m.names)?.label).toBe('Ułóż pod energię – najniższa energia dnia 54 → 60')
     const left = model({ [ENERGY_ORDER_ASKED]: 'leave' })
     expect(energyOrderFor(left, left.names)).toBeNull()
   })

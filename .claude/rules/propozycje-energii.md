@@ -21,14 +21,18 @@ paths:
 „Ułóż pod energię” (J5) – reguły `prosby-warianty.md`; okno – `interfejs.md`.
 
 ## Silnik
+- Energia dziś od teraz (D688): `cheapestSwap`, `energyOrderVariant`, `regenHere` i `gapEstimates` biorą energię dnia z faktów i liczą z `energyNow` (jak pasy –
+  minione niezaczęte bloki jak odbyte wg planu); przeliczenie z planem po zmianie – `assumePlan` dziś. Najniższa energia (`forecast.min`, liczby „X → Y”) –
+  od teraz do końca osi, jak ostrzeżenie (D690). Klucze okna (`energyOrderKey`, `cheapestSwapKeyOf`) – też z `energyNow`.
 - „Najtańsza zamiana” (N22, T2621–T2623) – `energyOrder.ts` `cheapestSwap(ctx, state, energy)` → `{ a, b, before, after, changes }` albo null: tylko przy
   ostrzeżeniu rezerwy (`reserveWarned` – `forecast.reserveAt`, nie `ENERGY_ORDER_BELOW`), dzień miniony (`now ≥ grid.length`) – null; każda zamiana dwóch
   miejsc jednej przerwy (`startsFor` jak J5 – od pierwszego z dwóch do końca przerwy bloki stają jeden za drugim, T2631), szacunek → najwyżej `SWAP_COUNTS` = 3
   przeliczeń, próg `ENERGY_ORDER_GAIN`; remis najniższej energii na ekranie (`shownOf`, T2629) – wcześniejsza przerwa, wcześniejszy pierwszy, drugi.
 - „Wstaw regenerację tutaj” (N3, T2644–T2646, T2871–T2877) – `regenHere.ts` `regenHere(ctx, state, energy, RegenOptions)` → `{ id, pool, beforeId, startMin,
-  durationMin, variantId, before, after, pushed, takes }` albo null (warunki jak N22). Zejścia – `descentPlaces(state, energy, po)` (pule od najwcześniejszego
-  `reserveAt`, remis – `POOLS`; blok pierwszego planu z `from < at < to`, inaczej startujący w `at`, inaczej kończący się w `at`), `descentPlace` – pierwsze (N20);
-  propozycja bierze tylko `at > now` (pula na rezerwie teraz ma komunikat, T2871), próbuje kolejnych, najwyżej `REGEN_COUNTS` = 2 przeliczeń.
+  durationMin, variantId, before, after, pushed, takes }` albo null (warunki jak N22). Zejścia – `descentPlaces(state, energy, po)` = `EnergyState.drops` (D690,
+  D691 – pierwsze zejście puli po „teraz” i blok, który w minucie przed nim kosztuje w tej puli najwięcej, z przodu albo w tle – ten sam co obwódka N20), miejsce
+  bloku w prognozie (bieg przez tę minutę, inaczej pierwszy); `descentPlace` – pierwsze (N20); propozycja bierze tylko `at > now`, próbuje kolejnych, najwyżej
+  `REGEN_COUNTS` = 2 przeliczeń.
 - Miejsce: `pushable` i niezaczęty – regeneracja na jego `from` (`pushApart` z `atMin` = jego `from` – należny też idzie za nią), inny – kończy się na jego starcie;
   start przed końcem bieżącego kroku 5 min (klucz okna, T2873) albo blok zaczęty – ten koniec, najpóźniej w minucie zejścia. Wariant `suggestRegen` (jak komunikat
   1.27), `REGEN_HERE_MIN` = 15, `regenWayName`.

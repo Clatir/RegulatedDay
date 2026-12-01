@@ -253,6 +253,11 @@ export type EditSender = (list: EditEntry[]) => Promise<EditOutcome[]>
  */
 export interface SendState {
   afterSend: boolean
+  /**
+   * T3360: the caller says a question and a fate not known itself (one word of its own – a move of a begun block, D706): no notice of a question here and
+   * no „Nie zapisano: odpowiedź zapisu jest niepełna…”; the errors (a broken file) are said as ever.
+   */
+  saysPending?: boolean
 }
 
 /**
@@ -346,7 +351,7 @@ async function send(
   // An answer that is not an outcome of each entry: what became of them is not known (T670) – never „saved”, never „not sent”.
   if (!Array.isArray(out) || out.length !== list.length) {
     if (cap) cap.failed = true
-    toast('Nie zapisano: odpowiedź zapisu jest niepełna – sprawdź, czy zmiana jest na miejscu.', 'error', 8000)
+    if (!state?.saysPending) toast('Nie zapisano: odpowiedź zapisu jest niepełna – sprawdź, czy zmiana jest na miejscu.', 'error', 8000)
     return null
   }
   // A step of the stack of „Cofnij”: the entries it sent, as sent – only when every one of them is saved.
@@ -357,7 +362,8 @@ async function send(
   }
   try {
     await reloadData()
-    const notice = editNotice(out)
+    // A question the caller says itself (T3360) – its notice not twice; an error always (T3361: also beside a question – a broken file, a routine's cost).
+    const notice = editNotice(state?.saysPending ? out.filter((o) => o.status !== 'conflict' && o.status !== 'removedElsewhere' && o.status !== 'changedElsewhere') : out)
     if (notice) toast(notice.text, notice.kind, 8000)
     // After the view is read again: the hint for an older version never holds the change back on the screen, nor the next edit.
     if (list.some((e, i) => treeEdit(e) && outcomeSaved(out[i]))) noteTreeChange()

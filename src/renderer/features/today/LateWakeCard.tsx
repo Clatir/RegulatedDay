@@ -6,6 +6,7 @@
 import { useState } from 'react'
 import { setAsked } from '@shared/data/dayEdits'
 import type { LateWake } from '@shared/engine/lateWake'
+import { fixedOverlapText } from '@shared/engine/rigid'
 import { durationLabel, logicalClock } from '@shared/format'
 import { useBusy } from '../../lib/busy'
 import { logEvents } from '../../store/data'
@@ -54,6 +55,7 @@ export function LateWakeCard({ model, lw, names }: { model: DayModel; lw: LateWa
               <li key={s.block.id}>
                 {blockName(s.block, names)}: {s.toStartMin === s.block.startMin ? logicalClock(s.toStartMin) : `${logicalClock(s.block.startMin!)} → ${logicalClock(s.toStartMin)}`}
                 {s.undo ? ' (zaczął się sam – start zostanie cofnięty)' : ''}
+                {s.fixedAt != null ? ` · ${fixedOverlapText(s.fixedAt)}` : ''}
               </li>
             ))}
             {lw.shortens.map((s) => (

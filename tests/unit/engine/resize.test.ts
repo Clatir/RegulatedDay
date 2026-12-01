@@ -316,11 +316,12 @@ describe('D365 – krócej: planowany koniec wcześniej, nie przed teraz', () =>
   it('para startu bloku stałego: po skróceniu stałego „Cofnij” już jej nie cofa (jak po „Przedłuż”)', () => {
     const s = day([block({ id: 'f', cat: 'inne', at: '08:00', min: 180 }), block({ id: 'w', cat: 'zajecia-zdalne', at: '09:00', min: 60, fixed: true })])
     click(s, s.at('08:00'), { a: 'start', block: 'f' })
+    // D701: the flexible block goes on behind (before 1.42 – its pause).
     expect(leader(s, '09:00').map((e) => [e.k, e.block])).toEqual([
-      ['block.pause', 'f'],
+      ['block.fg', 'f'],
       ['block.start', 'w']
     ])
-    const pause = s.state('09:05').facts.autos.find((a) => a.rule === 'fixedStart' && a.k === 'block.pause')!
+    const pause = s.state('09:05').facts.autos.find((a) => a.rule === 'fixedStart' && a.k === 'block.fg')!
     expect(click(s, s.at('09:10'), { a: 'resize', block: 'w', to: s.at('09:45') }).ok).toBe(true)
     expect(click(s, s.at('09:15'), { a: 'undo', target: pause.id })).toMatchObject({ ok: false, why: 'tego już nie cofniesz – blok stały ruszył dalej według planu' })
   })

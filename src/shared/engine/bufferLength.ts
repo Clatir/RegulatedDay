@@ -6,12 +6,16 @@ export const BUFFER_MIN = 5
 export const BUFFER_MAX = 20
 const BUFFER_STEP = 5
 
+/** The points of the block's whole cost one step of a buffer stands for (D696 p. 9): as before it – 2 „cost-hours” were 6 points. */
+const BUFFER_POINTS = 6
+
 /**
- * The length of a buffer (T2451): 5 min a step for every 2 „cost-hours” (the block's hours × its cost an hour), rounded, 5–20 min –
- * 45 min at 3 → 5, 60 min at 3 → 10, 90 min at 4 → 15, 2 h at 4 → 20.
+ * The length of a buffer (T2451, D696 p. 9): 5 min a step for every 6 points of the block's whole cost (the highest of the head's, the emotions'
+ * and the senses'), rounded, 5–20 min – the block's length no longer counts (D695): 3 → 5, 12 → 10, 18 → 15, 24 and more → 20. Before the whole
+ * cost a step was 2 „cost-hours” (the block's hours × its cost an hour) – the same 6 points of energy.
  */
-export function bufferMinutes(lengthMin: number, cost: number): number {
-  const steps = Math.round((Math.max(0, lengthMin) * Math.max(0, cost)) / 120)
+export function bufferMinutes(cost: number): number {
+  const steps = Math.round(Math.max(0, cost) / BUFFER_POINTS)
   return Math.min(BUFFER_MAX, Math.max(BUFFER_MIN, steps * BUFFER_STEP))
 }
 

@@ -1,0 +1,62 @@
+---
+paths:
+  - "src/shared/engine/energy.ts"
+  - "src/shared/engine/energyCurve.ts"
+  - "src/shared/engine/reserveCause.ts"
+  - "src/shared/engine/energyTrack.ts"
+  - "src/shared/engine/regenHere.ts"
+  - "src/shared/engine/energyOrder.ts"
+  - "src/shared/engineView.ts"
+  - "src/renderer/features/plan/energyDraw.ts"
+  - "src/renderer/features/plan/EnergyLanes.tsx"
+  - "src/renderer/features/plan/ReserveCauseHint.tsx"
+  - "src/renderer/features/plan/dayItems.ts"
+  - "src/renderer/features/today/DayWarnings.tsx"
+  - "tests/unit/engine/energy-one.test.ts"
+  - "tests/unit/engine/energy-two-models.test.ts"
+  - "tests/unit/engine/reserve-cause.test.ts"
+---
+
+# Jedna energia dziś (D688–D691, 1.40.0)
+
+Źródło prawdy: specyfikacja „Model energii” (Grep `Pula jest na poziomie rezerwy`) i „Czytelna energia” (Grep `Dziś od teraz jedna energia`,
+`Obwódka przy przyczynie`); testy `energy-one.test.ts`, `energy-two-models.test.ts`.
+
+## D688 – jedno źródło „dziś od teraz”
+- `energy.ts` `energyNow(ctx, dzień, energia)` = `computeEnergy(…, { assumePlan: true })` (D641, D665 – jak pasy), pamięć po obiekcie energii (`nowMemo`);
+  dzień inny niż dziś (`ctx.date` ≠ `logicalDayOf(ctx.now)`) albo energia nie z `computeEnergy` (`counted` – zrobiona ręcznie w teście) – ta sama energia.
+- Flaga `EnergyState.assumedPlan` (każda energia z `assumePlan`) – `energyNow` bierze ją taką, jaka jest; fikstura testu „energii dziś” ją ustawia.
+- Biorą ją: ostrzeżenie dnia (`DayWarnings.tsx` `dayWarningTexts`), N3 (`regenHere` – w środku, przeliczenie z `assumePlan` dziś), N22 i „Ułóż”
+  (`cheapestSwap`, `energyOrderVariant`, `gapEstimates` – w środku; `orderSearch` przelicza z `assumePlan` dziś), klucze okna (`energyOrderKey`,
+  `cheapestSwapKeyOf`), kolor paska (`engineView` – `tone`) i warunek linii rezerwy, rysunek „Dziś” (`dayItems.ts`). `widgetModel` daje `drawn`
+  (`EngineInput.drawn`; bez niego `engineView` liczy `energyNow` sam).
+- Linia rezerwy paska i jej powiadomienie – `engineView.ts` `reserveDescents(energia dnia, drawn)`: dla puli z `drawn.atReserve` zejście z komunikatem
+  z faktów (minuta, id linii – jak prowadzący i gra, `sightingOf`), a gdy fakty go nie mają – pierwsze z komunikatem z rysunku. Jedna linia na pulę i dzień:
+  linia puli widziana albo odpowiedziana dziś zachowuje id (`lineAt` z `reserveLineAt`; wiek powiadomienia – z własnej minuty zejścia `at`), `sightingOf` bierze
+  wtedy widzenie linii puli, nie wcześniej niż zejście; powiadomienie – id bez minuty (`notice:<dzień>:reserve:<pula>`), najwyżej raz, także gdy pokazane pod
+  starym id z minutą (`notice.shown` z tym prefiksem). `widgetModel.drawn` – getter (liczony, gdy ktoś pyta). Dwa zejścia puli w jednym bloku – jedna przyczyna.
+- Z faktów (bez opcji): prowadzący (`newDescents` w `folder.ts`), nagroda, gra, oceny, zamrażanie, statystyki, kalibracja, warianty przy zejściu
+  (`variantCauses`, `planCause`), `breakWay`, `before` sygnału.
+- Pułapka: „Ułóż”/N22 mogą przestawić blok, który rysunek zakłada (planowany start minął, niezaczęty) – przeliczenie liczy go wtedy z nowego miejsca.
+
+## D689 – jeden próg
+- `energyCurve.ts` `atOrBelowReserve(v, rezerwa)` – `v <= rezerwa` na dokładnej wartości (nigdy liczba z ekranu): ostrzeżenie (`forecast.reserveAt`) i zejścia
+  (`energy.ts`), obwódka (`reserveCause.ts` – `drops` silnika; tor ręczny – z próbek), jaśniejszy słupek pasów (`energyDraw.ts` `spansAbove` – pełny tylko nad
+  rezerwą), pasek kolumny i kropka (`shadeOf`: „poniżej rezerwy” – dokładna wartość krzywej, „uwaga” – liczba na ekranie; najsłabsza pula i najciemniejsza
+  minuta – po dokładnej wartości, `exactAt`, `Weakest.exact`).
+- Słowa obwódki: „Tu głowa schodzi do rezerwy (28 → 19)” (`ReserveCauseHint.tsx`); legendy i kropka – „na rezerwie albo niżej” (`STRIP_STATE_NAME.low`,
+  `EnergyLanes` „jaśniej – …”, `energyTitle`).
+
+## D690 – zakres
+- `forecast.reserveAt` (ostrzeżenie), `forecast.min` (N19, D529, N3, N22, „Ułóż” – także `orderSearch` `until`) i `EnergyState.drops` (obwódka, N3) – od teraz do
+  końca osi (`end`), także po porze snu: zejście po porze snu ma propozycję.
+- `drops`: pula na rezerwie albo niżej teraz – zejście „teraz”, blok najdroższy w niej w minucie teraz (nikt – bez obwódki; N3 i `descentPlace` go
+  pomijają – komunikat rezerwy); do tego (także po „teraz”) pierwsza minuta k > teraz (i > check-in) ze stanem na rezerwie albo niżej, gdy w k − 1 był nad nią – zejście sprzed „teraz” nie daje obwódki
+  późniejszemu blokowi; dzień całkiem miniony (`now` = koniec siatki, T-e3) – pierwsze zejście dnia od check-inu (historia; późniejsze – nic,
+  `hourlyAt` wtedy cały dzień); przyszły – od początku krzywej. `energyTrack` przenosi je na minuty logiczne (`EnergyTrack.drops`).
+
+## D691 – blok obwódki
+- W minucie k − 1 blok o największym koszcie w tej puli (> 0), z przodu albo w tle: kosztu całości – udział tej minuty (`spentWhole(…).of(id, m)` – ten sam
+  rozkład `oneWhole`, policzony dla jednego bloku), `hourly` – koszt na godzinę × udział (`hourlyAt`, tylko minuty od teraz). Remis: z przodu przed tłem, później
+  zaczęty, mniejsze id. Nikt nie kosztuje – `id` null, bez obwódki (zastępuje T2562; tor bez `drops` – stara reguła `ownerAt`).
+- N3 (`descentPlaces`) bierze te same `drops`: blok obwódki i jego miejsce w prognozie (bieg przez minutę k − 1, inaczej pierwszy).
