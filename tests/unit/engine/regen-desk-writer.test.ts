@@ -6,10 +6,11 @@
  * samoczynnym końcu blok przy komputerze nigdy nie zaczyna się sam, blok poza komputerem – gdy odejdziesz (D705, D475).
  * Przypadki sprzeczności rund 1–8 (T3245, T3249): krótkie okno prowadzącego psuło dwa komputery, długie – uśpienie i 15 min ciszy paska.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { activityOf } from '@shared/engine/activity'
 import { autoActions, questionsOf, regenDeadline, regenEndOf, REGEN_PLAN_RULE, REGEN_PRESENT_MIN, REGEN_WRITE_MS, type AutoEvent } from '@shared/engine/auto'
 import { computeDay } from '@shared/engine/day'
+import * as timerModule from '@shared/engine/timer'
 import { timerNow } from '@shared/engine/timer'
 import { derivedId } from '@shared/model/ids'
 import type { PlanBlock } from '@shared/model/plan'
@@ -433,14 +434,31 @@ describe('cofnięcia i id końca – granice (review r3)', () => {
     expect(asksHere(s, s.at('14:45') + 5 * SEC)).toBe(true)
   })
 
-  it('„Cofnij” z zegarem trzy lata do przodu przy biegnącej regeneracji: sprawdzenie id bez liczenia lat minut', () => {
+  it('„Cofnij” z zegarem trzy lata do przodu przy biegnącej regeneracji: liczy id najwyżej do dnia po siatce, nie lat minut (praca, nie czas)', () => {
     const s = two()
     const t = s.at('14:10')
     const far = t + 3 * 365 * 24 * 3_600_000
     s.write([{ id: 'pcb-u', k: 'undo', at: far, target: 'nie-koniec', reason: 'user' }], t, 'pcb')
-    const t0 = performance.now()
-    check(s, t + 10 * SEC)
-    expect(performance.now() - t0).toBeLessThan(1_500)
+    const ids = vi.spyOn(timerModule, 'autoEndIds')
+    try {
+      check(s, t + 10 * SEC)
+      const grid = s.stateAt(t).grid
+      expect(ids.mock.calls.length).toBeGreaterThan(0)
+      expect(ids.mock.calls.length).toBeLessThanOrEqual(grid.length + 24 * 60 + 10)
+    } finally {
+      ids.mockRestore()
+    }
+  })
+
+  it('odpowiedź o id końca nie zależy od wcześniejszych sprawdzeń: po „Cofnij” z zegarem 2 dni do przodu (pamięć do dnia po siatce) „Cofnij” celujące w id końca 15:30, zanim mógł być – nie cofa niczego, koniec o 14:30', () => {
+    const before = two()
+    const t = before.at('14:10')
+    before.write([{ id: 'pcb-u', k: 'undo', at: t + 2 * 24 * 3_600_000, target: 'nie-koniec', reason: 'user' }], t, 'pcb')
+    check(before, t + 10 * SEC)
+    // Another day of the same date and block (the memory of ids is by day and block): an undo of 14:10 aimed at the id of an end of 15:30.
+    const s = desk(two(), 'pca', atDesk)
+    s.write([{ id: 'pcb-u2', k: 'undo', at: t, target: endId(s, '15:30'), reason: 'user' }], t, 'pcb')
+    expect(regenEnds(writerAt(s, s.at('14:30') + SEC))).toMatchObject([{ id: endId(s), at: s.at('14:30') }])
   })
 
   it('„Potwierdź” z pcb po końcu i korekta startu o 20 s później (nie „po końcu bez wiedzy”): koniec zostaje – zmienia go korekta, nie zdarzenie po nim', () => {

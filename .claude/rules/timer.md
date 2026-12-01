@@ -103,11 +103,11 @@ paths:
   `plannedEnd`) + 1, najwyżej dzień po siatce; pamięć id z minutą, odpowiedź w granicach wywołania; `deskChain` sprzed R1) nie był cofnięty. Jedna reguła „koniec czeka” `regenPending` (biegnie z przodu, nie grupa przejmująca przód, `regenZero`, wolne id) – dla piszącego, jego
   paska i prowadzącego. Id (`regenEndId`): pierwsze z `autoEndIds` minuty `plannedEnd` nie cofnięte (po `revalidate` – następne, najwyżej 4 razy).
   Koniec (`REGEN_PLAN_RULE` `regenPlan`, `done: true`, `fin`) pisze KOMPUTER, PRZY KTÓRYM JESTEŚ: `regenEndOf(inp)` z `inp.present(zero)` –
-  `DataFolder.regenPresent(zero)` (T3290 po r3): obudzony w chwili zera (`awakeSince` ≤ zero – początek obserwacji: start, wybudzenie; uśpiony
-  w zerze – nic, D699) i ostatnie wejście DO zera ≥ zero − `REGEN_PRESENT_MIN` (5 min): próbki `noteInput` (InputTracker co 5 s, 10 min) i wejście
-  systemowe teraz (`idleSeconds` – powerMonitor.getSystemIdleTime, GetLastInputInfo), gdy nie po zerze; wejście po zerze (klik w „Dalej?”, klawisz
-  budzący) się nie liczy. Ustalone raz, gdy zero minęło (pamięć po zerze) – ta sama obecność dla piszącego, paska, `questions` i `answer`;
-  `dayAhead`/brak folderu – false (bez pamięci). Wejście innego komputera się nie liczy. Przebieg najwyżej `REGEN_WRITE_MS` = 60 s po zerze
+  `DataFolder.regenPresent(zero)` (T3290 po r3, r4): odczyty wejścia (`noteSample` z `DataService.sample` co 5 s i w zerze – `sampleAt`,
+  `noteInput`; czas zegara zdarzeń, 10 min; kasowane przy śnie, wybudzeniu, `clockChanged`) – obudzony w zerze (`awakeSince` ≤ zero i bicie
+  odczytów przez zero bez przerwy > 15 s; uśpiony – nic, D699) i wejście ≥ zero − 5 min, po ostatnim śnie (`sleptAt`, D705), do zera albo do 1 s po
+  nim w odczycie w zerze; po tym (klik w „Dalej?”, klawisz budzący) – nie. Odczyt teraz (`idleSeconds`) jest jednym z nich. Ustalone raz przy
+  odczycie w zerze albo 5 s po nim – ta sama obecność dla piszącego, paska, `questions` i `answer`; `dayAhead`/brak folderu – false (bez pamięci). Wejście innego komputera się nie liczy. Przebieg najwyżej `REGEN_WRITE_MS` = 60 s po zerze
   (`folder.ts` `regenLive` – zegar w chwili zapisu), nie przy `hold`, bez bramki. Prowadzący – w `autoActions` (`AutoInput.present`, `autoTasks`),
   inny komputer albo nieustalony – `folder.ts` `regenTasks` (najpierw tanio `regenZerosOf` z faktów – dzień liczony tylko ±1 min od zera; termin
   `regenDeadline` → dokładny timer). Reguły prowadzącego bez odpowiedzi czekają do `due(zero + REGEN_WRITE_MS)`, póki `regenPending`;

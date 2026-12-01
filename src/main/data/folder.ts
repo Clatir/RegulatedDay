@@ -202,6 +202,12 @@ type BarDayWith = BarDay & { activity: Activity }
 
 /** R1: how near the zero of a regeneration's estimate (`regenZerosOf`) a computer counts the day to write its end (either way, review r1). */
 const REGEN_NEAR_MS = 60_000
+/** R1 (review r4): the readings of input come every 5 s (`DataService.sample`); a longer gap than this through a zero – the computer slept. */
+const REGEN_BEAT_GAP_MS = 15_000
+/** R1 (review r4): a reading this soon after a zero is the reading at it – an input it shows goes on from before the zero (idle in whole seconds). */
+const REGEN_ZERO_MS = 1_000
+/** R1 (review r4): the presence at a zero without a reading at it is kept only this long after it (one reading of the tracker). */
+const REGEN_SAMPLE_MS = 5_000
 
 /**
  * A block of the day runs now (started, not ended, not paused – „Cofnij” counted): one running through 04:00 keeps its
@@ -303,6 +309,8 @@ export interface CheckResult {
   autos: number
   /** The next instant the timer has something due (ms): the scheduler's exact timer. */
   nextAt: number | null
+  /** R1 (review r4): the zero of a regeneration still to come – the scheduler samples the input exactly then (`DataService.sample`). */
+  sampleAt?: number | null
   /** Days the leader froze in this check. */
   frozen: string[]
   problems: string[]
@@ -661,15 +669,41 @@ export class DataFolder {
       this.append({ day, dom: 'meta', k: 'presence.first', at })
     }
     this.presence.update({ lastPresence: at, state: 'used', ...(outsideApp ? { lastOutsideInput: at, lastUse: at } : {}) })
-    // R1: the recent inputs, for the presence at a regeneration's zero (`regenPresent`) – 10 min of them.
-    if (!(this.inputSamples.length && this.inputSamples.at(-1)! >= at)) this.inputSamples.push(at)
-    while (this.inputSamples.length && this.inputSamples[0]! < at - 10 * 60_000) this.inputSamples.shift()
+    // R1: a reading for the presence at a regeneration's zero (`regenPresent`) – the input's instant in the clock of events (review r4: `at` is
+    // the system's wall clock, the folder's clock may differ by a change of it).
+    this.reading(this.clock.now(), this.clock.now() - Math.max(0, this.o.clock.wall() - at))
   }
 
-  /** R1: this computer's inputs of the last 10 min (ms, ascending; `noteInput`), its observation's last beginning, the presences judged at zeros. */
-  private readonly inputSamples: number[] = []
+  /**
+   * R1 (review r4): one reading of the input tracker (every 5 s – `DataService.sample`, also at a regeneration's zero, `CheckResult.sampleAt`):
+   * the system's idle time now (seconds). Its instant is the heartbeat (`regenPresent`: a gap through a zero is a sleep nobody announced).
+   */
+  noteSample(idleSeconds: number, at = this.clock.now()): void {
+    if (!Number.isFinite(idleSeconds)) return
+    this.reading(at, at - Math.max(0, idleSeconds) * 1000)
+  }
+
+  private reading(at: number, input: number): void {
+    if (!this.observing) return
+    if (!(this.readings.length && this.readings.at(-1)!.at > at)) this.readings.push({ at, input })
+    while (this.readings.length && this.readings[0]!.at < at - 10 * 60_000) this.readings.shift()
+  }
+
+  /**
+   * R1: this computer's readings of input of the last 10 min (ms in the clock of events, ascending; `noteSample`, `noteInput` – since its last
+   * sleep or change of the clock), its observation's last beginning and sleep, the presences judged at zeros.
+   */
+  private readings: Array<{ at: number; input: number }> = []
   private awakeSince = Number.POSITIVE_INFINITY
+  private sleptAt = Number.NEGATIVE_INFINITY
   private readonly presentAt = new Map<number, boolean>()
+
+  /** The wall clock changed (the scheduler tells): the clock of events takes it again; readings in the old one are dropped (R1, review r4). */
+  clockChanged(): void {
+    this.clock.rebase()
+    this.readings = []
+    this.presentAt.clear()
+  }
 
   /** No input for a while: the state is idle (the file is then written every 5 min). */
   noteIdle(): void {
@@ -685,6 +719,9 @@ export class DataFolder {
     if (reason === 'wake') this.clock.rebase()
     const now = this.clock.now()
     if (reason === 'wake') {
+      // R1 (review r4): the readings before the sleep (in the clock before the rebase) are gone; an input before it is no presence after it.
+      this.readings = []
+      if (sleptFrom != null) this.sleptAt = Math.max(this.sleptAt, sleptFrom)
       if (this.observing && sleptFrom != null) this.append({ day: logicalDayOf(sleptFrom), dom: 'meta', k: 'observe.to', at: sleptFrom, why: 'suspend' })
       if (!this.observing || sleptFrom != null) {
         this.append({ day: logicalDayOf(now), dom: 'meta', k: 'observe.from', at: now, why: 'resume' })
@@ -705,6 +742,8 @@ export class DataFolder {
     const now = this.clock.now()
     this.append({ day: logicalDayOf(now), dom: 'meta', k: 'observe.to', at: now, why: 'suspend' })
     this.observing = false
+    this.sleptAt = now
+    this.readings = []
     void this.log.flush()
   }
 
@@ -1506,6 +1545,7 @@ export class DataFolder {
       }
     }
     // R1 (D699): the end of a regeneration at the computer – written by the computer at which you are, leader or not, settled or not.
+    this.regenSampleAt = null
     if (read && !read.ahead && !this.unavailable) {
       const r = await this.regenTasks(now, { day, read }, ledDays, hold, stale, problems)
       autos += r.written
@@ -1519,7 +1559,7 @@ export class DataFolder {
     }
     await this.log.flush()
     await this.presence.tick().catch((e) => problems.push(`obecność: ${String(e)}`))
-    return { leader: this.leader, settled, created, segments, autos, nextAt, frozen, problems }
+    return { leader: this.leader, settled, created, segments, autos, nextAt, sampleAt: this.regenSampleAt, frozen, problems }
   }
 
   /**
@@ -2461,35 +2501,42 @@ export class DataFolder {
   }
 
   /**
-   * R1 (D699, D705, T3290 after review r3): whether this computer is the one at which you are at a regeneration's zero (ms) – it writes the end
-   * itself then: awake at the zero (its observation began before it; asleep then – nothing, D699, even with its pass within `REGEN_WRITE_MS`)
-   * and its last input up to the zero within `REGEN_PRESENT_MIN` before it – the input samples (`noteInput`, every 5 s) and the system's last
-   * input now (`idleSeconds`) when not after the zero; an input after the zero (a click on „Dalej?”, a key that woke it) never counts. Judged
-   * once the zero has come and kept: the writer, its bar, its questions and `answer` agree. False while it would write none (not kept): another
-   * computer's clock far ahead (`dayAhead`), the folder not there.
+   * R1 (D699, D705, T3290 after reviews r3, r4): whether this computer is the one at which you are at a regeneration's zero (ms) – it writes the
+   * end itself then:
+   * - awake at the zero: its observation began before it, and its heartbeat – the readings of input, every 5 s – runs through it without a gap
+   *   over `REGEN_BEAT_GAP_MS` (a sleep nobody announced breaks it; asleep at the zero – nothing, D699, even with its pass within
+   *   `REGEN_WRITE_MS`);
+   * - an input within `REGEN_PRESENT_MIN` before the zero, after its last sleep (an input before a sleep is no presence after a wake nobody
+   *   made, D705): a reading's last input up to the zero, or within `REGEN_ZERO_MS` after it by a reading at the zero (the scheduler's sample
+   *   there – an input from a moment before the zero going on after it; idle in whole seconds). An input after that (a click on „Dalej?”, a key
+   *   that woke it) never counts.
+   * The reading now (`idleSeconds`) is one of them. Judged and kept once a reading at the zero tells it, or `REGEN_SAMPLE_MS` after it – the
+   * writer, its bar, its questions and `answer` agree. False while it would write none (not kept): another computer's clock far ahead
+   * (`dayAhead`), the folder not there.
    */
   regenPresent(zero: number): boolean {
     if (this.dayAhead || this.rootGone) return false
     const known = this.presentAt.get(zero)
     if (known != null) return known
     const now = this.clock.now()
-    let present = false
-    if (this.observing && this.awakeSince <= zero) {
-      let last = Number.NEGATIVE_INFINITY
-      for (const x of this.inputSamples) if (x <= zero) last = Math.max(last, x)
-      const idle = this.o.idleSeconds?.()
-      if (idle != null && Number.isFinite(idle)) {
-        const sys = now - Math.max(0, idle) * 1000
-        if (sys <= zero) last = Math.max(last, sys)
-      }
-      present = last >= zero - REGEN_PRESENT_MIN * 60_000
-    }
-    if (now >= zero && this.observing) {
+    const idle = this.o.idleSeconds?.()
+    if (idle != null && now >= zero) this.noteSample(idle, now)
+    const rs = this.readings
+    const before = rs.filter((r) => r.at <= zero).at(-1)
+    const after = rs.find((r) => r.at >= zero)
+    const awake = this.observing && this.awakeSince <= zero && before != null && after != null && after.at - before.at <= REGEN_BEAT_GAP_MS
+    const lo = zero - REGEN_PRESENT_MIN * 60_000
+    const input = rs.some((r) => r.input > this.sleptAt && r.input >= lo && (r.input <= zero || r.at <= zero + REGEN_ZERO_MS))
+    const present = awake && input
+    if (after != null && this.observing && (after.at - zero <= REGEN_ZERO_MS || now - zero >= REGEN_SAMPLE_MS)) {
       if (this.presentAt.size >= 32) this.presentAt.clear()
       this.presentAt.set(zero, present)
     }
     return present
   }
+
+  /** The zero of a regeneration running in front still to come, today or yesterday (`regenTasks`) – the scheduler samples the input then. */
+  private regenSampleAt: number | null = null
 
   /** A regeneration's end is written only live (T3291, review r1): by the clock now, not the pass's start – later than `REGEN_WRITE_MS` after its zero, none. */
   private regenLive(e: AutoEvent): boolean {
@@ -2507,16 +2554,19 @@ export class DataFolder {
   private async regenTasks(now: number, today: { day: string; read: DayRead }, led: ReadonlySet<string>, hold: ReadonlySet<string>, stale: () => boolean, problems: string[]): Promise<{ written: number; nextAt: number | null }> {
     let written = 0
     let nextAt: number | null = null
+    let sampleAt: number | null = null
     const soon = (at: number) => {
       if (at > now) nextAt = nextAt == null ? at : Math.min(nextAt, at)
     }
     for (const day of [addDays(today.day, -1), today.day]) {
-      if (led.has(day)) continue
       try {
         const read = day === today.day ? today.read : await this.log.readDay(day)
         if (read.ahead || !read.events.some((e) => e.k === 'block.start')) continue
         const grid = gridOf(day)
         const zeros = regenZerosOf(foldFacts(grid, read.events), grid, daySnapshotOf(read.events), now)
+        // The input sampled at the zero (review r4) – also on a day the leader's pass judges.
+        for (const z of zeros) if (z != null && z > now) sampleAt = sampleAt == null ? z : Math.min(sampleAt, z)
+        if (led.has(day)) continue
         // Far from every zero (a minute's slack each way): no day counted now – the exact timer at the nearest.
         if (!zeros.some((z) => z == null || (now >= z - REGEN_NEAR_MS && now <= z + REGEN_WRITE_MS + REGEN_NEAR_MS))) {
           for (const z of zeros) if (z != null) soon(z)
@@ -2539,6 +2589,7 @@ export class DataFolder {
         problems.push(`koniec regeneracji: ${String(e)}`)
       }
     }
+    this.regenSampleAt = sampleAt
     return { written, nextAt }
   }
 
