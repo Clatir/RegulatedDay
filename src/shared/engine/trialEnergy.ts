@@ -20,6 +20,7 @@ import { computeEnergy, shownOf, toUnits, type EnergyState } from './energy'
 import { assumedCheckin } from './energyTrack'
 import { resizeClick } from './resize'
 import { simEvents } from './sim'
+import { timerAction } from './timer'
 
 /** The day a trial is made on, as the window counts it (`countDay` – a `DayModel` is one): its context, its state and its energy. */
 export interface TrialDay {
@@ -146,6 +147,16 @@ export function costTrial(day: Pick<TrialDay, 'ctx' | 'state'>, id: string, cost
   if (f?.startedAt != null) return f.endedAt == null ? { events: simEvents(day.ctx, [{ k: 'block.cost', block: id, at, costs }], at), at } : null
   const b = day.ctx.plan.find((x) => x.id === id)
   return b ? { plan: day.ctx.plan.map((x) => (x === b ? { ...b, costs } : x)) } : null
+}
+
+/**
+ * D706: a block of today gone by moved – the plan after the move (`plan`) and, for a begun one, its run off the day (the undos the timer's `unrun` would
+ * write, laid after the day's log), as a trial.
+ */
+export function aheadTrial(day: Pick<TrialDay, 'ctx' | 'state'>, plan: readonly PlanBlock[], id: string, at = Date.now()): TrialChange {
+  const r = day.state.facts.blocks.get(id)?.startedAt != null ? timerAction(day.ctx, day.state, { a: 'unrun', block: id }, at) : null
+  const events = r?.ok ? r.events : []
+  return events.length ? { plan, events: simEvents(day.ctx, events, at), at } : { plan }
 }
 
 /**

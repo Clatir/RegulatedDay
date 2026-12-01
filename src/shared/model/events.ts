@@ -106,8 +106,12 @@ export type Domain = 'timer' | 'energy' | 'game' | 'meta'
  * 27 – „Sztywna oś” (D708, D701): a fixed start sends the flexible block in front behind (`block.fg`, rule `fixedStart`) instead of pausing it,
  * and it ends by itself at its planned end (`fixedBeside`) – one already past its planned end then pauses, as before (D350, T3346); the forecast keeps every block of its own hour at it (the boundary, the hard end,
  * the energy from it) – an older version would pause the block and lay the day by its chain: it gives way to this one as the leader.
+ * 28 – „Zakończ o…” (D700, D706): an end of a running block at an hour of the past (`block.end` with the rule `endAt`) cuts the block's runs at that
+ * minute (a resume or a move to the background after it is gone) – an older version reads it as an end of now and would keep the block running in
+ * those stretches (other minutes of the day, other energy, its freeze); it gives way to this one as the leader. The run of a moved block taken off the
+ * day (D706, `undo` with the reason `unrun`) is a plain undo every version folds.
  */
-export const RULES_VERSION = 27
+export const RULES_VERSION = 28
 
 /**
  * D695, D696: the rules of the whole cost of a block. A day counts its energy by them from the minute of its first event written by them (by the

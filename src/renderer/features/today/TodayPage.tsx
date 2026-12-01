@@ -6,7 +6,10 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { costText } from '@shared/costText'
-import { durationLabel, plDate } from '@shared/format'
+import { durationLabel, logicalClock, plDate } from '@shared/format'
+import { clipText } from '@shared/engine/blockPaste'
+import { focusIn, useBlockClipboard } from '../../lib/useBlockClipboard'
+import { clipCopiedText, COPY_BEFORE_NOW_TEXT, pasteBlocks } from '../plan/blockPaste'
 import { proposeExchange, type ExchangeProposal } from '@shared/engine/exchange'
 import { freedByEdit } from '@shared/engine/gaps'
 import { detectLateWake, lateWakeSeenId } from '@shared/engine/lateWake'
@@ -57,7 +60,7 @@ import { afterPanelSave, notePanelSave, restoreTemplateLength, saveTemplateDurat
 import { sourceDiff, sourceDiffText, templateIndexOn } from '@shared/engine/costSource'
 import { blockName, type Names } from '../plan/blockView'
 import { dayAxis } from '../plan/dayItems'
-import { menuCtxOf, type MenuState } from '../plan/groupMenu'
+import { menuCtxOf, onAxis, type MenuState } from '../plan/groupMenu'
 import { useAxisGroup, type AxisTile } from '../plan/useAxisGroup'
 import { SaveAsWindow, type SaveAsOpen } from '../plan/SaveAsDialogs'
 import { renameInfo, useTileRename } from '../plan/tileRename'
@@ -67,18 +70,20 @@ import { edgeSummary, resizeAnswer, resizeAsked, resizeToSend } from '../plan/ed
 import { resizePreview, runningEdges, type ResizePreview } from '@shared/engine/resize'
 import { Timeline, type BlockSpan, type DragEdge, type EdgeLimits, type TimelineTrial, type TrialDrag } from '../plan/Timeline'
 import { changeTrial, type Trial } from '../plan/trialEnergy'
-import { costTrial, resizeTrial } from '@shared/engine/trialEnergy'
+import { aheadTrial, costTrial, resizeTrial } from '@shared/engine/trialEnergy'
 import { useAxisOpening, type PlacedDay } from './axisOpening'
 import { EnergyLegendHelp, LANES_WIDTH } from '../plan/EnergyLanes'
 import { hasEnergy } from '../plan/energyDraw'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
 import { blockFill } from '@shared/theme'
 import { begunIds } from '@shared/engine/facts'
-import { clickResize, newBlocksToast, patchDayBlock, pushDayBlocks, putChange, removeDayBlock, saveDay, saveParallel, setDayWake, showMoveLine, tellFreed, tellTaken, withTaken, type MoveLies } from './dayActions'
+import { clickResize, moveBegunBlock, newBlocksToast, patchDayBlock, pushDayBlocks, putChange, removeDayBlock, saveDay, saveParallel, setDayWake, showMoveLine, tellFreed, tellTaken, withTaken, type MoveLies } from './dayActions'
 import { copyPreview } from '../plan/blockCopy'
 import { copyDayBlock } from '../week/weekMove'
 import { addChange, dragChange, dragTaken, moveOverlap, moveSpread, panelChange, panelTakes, parallelChange, parallelHint, planAfter, pushedSpans, pushedStarts, warnsOnBuffer, withBufferPushes, type DayChange } from './dayPush'
 import { fixedOverlapText, overlapWords, SPREAD_LABEL } from '@shared/engine/rigid'
+import { aheadDropOk, unanchored, withoutRun } from '@shared/engine/moveAhead'
+import { BEFORE_NOW_TEXT } from '../week/weekViews'
 import { daySpread, spreadDays } from './groupActions'
 import { decompressWarning } from '@shared/engine/decompress'
 import { estimateOf, type CaseItem } from '@shared/engine/cases'
@@ -395,7 +400,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       const b = id != null ? plan.find((x) => x.id === id) : undefined
       if (b) running.set(b.id, blockName(b, names))
     }
-    return { ...menuCtxOf(names), now: { running, past: blockNow.past } }
+    return { ...menuCtxOf(names), now: { running, past: blockNow.past, endAt: blockNow.endAt } }
   }, [names, blockNow, plan])
   // Stable while the day's model is: the menu opened counts its entries again when the day or its data change (T1720), not at every render.
   const stateOf = useCallback((id: string, tile: AxisTile): MenuState => {
@@ -420,6 +425,21 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     judge,
     saveAs: true,
     snapshot: model.snapshot.blocks
+  })
+  // D707: Ctrl+C – the selected blocks of the plan into the app's clipboard; Ctrl+V – the clipboard's blocks onto this day at their hours (one line, „Cofnij”).
+  useBlockClipboard({
+    enabled: true,
+    when: onAxis,
+    pasteWhen: (e) => onAxis(e) || focusIn(e, 'today'),
+    copy: () => {
+      const tiles = group.sel.selected.flatMap((id) => {
+        const t = axisItems.items.find((i) => i.id === id)
+        return t && plan.some((b) => b.id === id) ? [{ id, startMin: t.startMin, endMin: t.endMin, name: t.title }] : []
+      })
+      return tiles.length ? { keys: tiles.map((t) => ({ date, id: t.id })), text: clipText(tiles, logicalClock) } : null
+    },
+    paste: (keys) => void pasteBlocks({ view: 'today', keys, to: date }),
+    copied: (n) => toast(clipCopiedText(n), 'info')
   })
   // N9: F2 on the one selected block or a double click on a tile's name – its name in place, saved as the panel's „Nazwa” saves it but for this day alone
   // (a block of a series asks no scope, D430); a block begun outside the plan, or one the axis does not draw, has no field.
@@ -494,7 +514,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    * block put in – with the blocks it pushes apart as one edit of the day (the bar's „Przesunięto N bloków · Cofnij”,
    * D367); nothing pushed: the change alone, as before.
    */
-  const saveChange = async (c: DayChange, sent?: { entry: EditEntry | null; made: RawRecord | null }) => {
+  const saveChange = async (c: DayChange, sent?: { entry: EditEntry | null; made: RawRecord | null; state?: SendState }) => {
     // D368: a block shortened today by its bottom edge frees its end – the bar may ask about the gap (a move, the top edge: no).
     const freed = isToday && c.was ? freedByEdit(model.state, c.was, c.block) : null
     // D583: with the blocks the buffers of decompression of the day after the change move – written and counted with the rest.
@@ -585,12 +605,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    * D708: what a moved block lies on, counted before the save (the day as it is now): the words of the line and „Rozsuń” – the push apart of
    * before on a click (D367). Nothing under it – nothing to say.
    */
-  const liesOf = (c: DayChange): MoveLies => {
+  const liesOf = (c: DayChange, day: Pick<DayModel, 'ctx' | 'state'> = model): MoveLies => {
     if (!pushes) return { text: null }
-    const overlap = moveOverlap(model, c, isToday ? 'forecast' : 'plan')
+    const overlap = moveOverlap(day, c, isToday ? 'forecast' : 'plan')
     const text = overlapWords(overlap)
     if (!text || !overlap.blocks.length) return { text }
-    const spread = moveSpread(model, c)
+    const spread = moveSpread(day, c)
     const after = planAfter(plan, c)
     return { text, ...(spread.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays('today', [daySpread(date, after, spread, [c.block.id])]) } } : {}) }
   }
@@ -601,6 +621,24 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     const r = await saveChange(c, sent)
     if (lies.text && isSaved(r.out) && sent.entry) showMoveLine(date, sent.entry, sent.made, lies.text, lies.act)
     return r
+  }
+  /**
+   * D706: a block of today gone by (`ahead` – begun, over, passed not begun) dropped at `startMin`: before now – nothing (it goes back, as before);
+   * now or later – it moves there; a begun one leaves its run off the day (`moveBegunBlock`, one „Cofnij” of both).
+   */
+  const moveAhead = (id: string, startMin: number): false | void => {
+    if (!isToday || !aheadDropOk(startMin, logicalMinuteOf(date, Date.now()))) return false
+    // A block „po bloku” – its anchor becomes the hour it is put at (D708 p. 3).
+    const dragged = dragChange(model, id, { startMin, endMin: startMin }, null, { startMin, endMin: startMin }, pushes)
+    if (!dragged) return false
+    const c = unanchored(dragged)
+    if (model.state.facts.blocks.get(id)?.startedAt == null) {
+      void saveMove(c)
+      return
+    }
+    // What it lies on – counted on the day without its run (it stands there as a block not begun).
+    const lies = liesOf(c, { ctx: model.ctx, state: withoutRun(model.state, id) })
+    void moveBegunBlock({ date, id, name: blockName(c.block, names), save: (sent) => saveChange(c, sent), lies })
   }
   /** A block of the plan that may be dragged (D305): what its drag to `span` changes and pushes apart (D367). */
   const movableChange = (id: string, span: BlockSpan, edge: DragEdge | null, shown: BlockSpan): DayChange | null => (axis.items.find((i) => i.id === id)?.movable ? dragChange(model, id, span, edge, shown, pushes) : null)
@@ -627,8 +665,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    */
   const copyHere = (id: string, startMin: number) => {
     const b = plan.find((x) => x.id === id)
+    // D706, D707 (review r1, r2): a copy of a block gone by of today – not before now (as its move; one rule with „Tydzień”): refused, said.
+    if (b && copyDeniedAt(id, startMin)) return void toast(COPY_BEFORE_NOW_TEXT, 'info')
     if (b) void copyDayBlock({ blockId: id, name: blockName(b, names), from: date, to: date, startMin })
   }
+  /** Why a copy (Ctrl) of tile `id` may not stand at `startMin` (its ghost says it): a block gone by of today – before now. */
+  const copyDeniedAt = (id: string, startMin: number): string | null => (isToday && axis.items.find((i) => i.id === id)?.ahead && !aheadDropOk(startMin, logicalMinuteOf(date, Date.now())) ? BEFORE_NOW_TEXT : null)
   const ontoShown = (id: string) => {
     const i = axis.items.find((x) => x.id === id)
     return i ? { startMin: i.startMin, endMin: i.endMin } : null
@@ -650,6 +692,10 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       return { key: `o|${d.id}|${target}`, change: () => { const c = ontoChange(d.id, target); return c && c !== 'same' ? changeTrial(model, c) : null } }
     }
     const item = axis.items.find((i) => i.id === d.id)
+    // D706: a block gone by moved by its body – to now or later; a begun one without its run (the undos of `unrun`).
+    if (item?.ahead && !d.edge && !d.copy) {
+      return { key: `a|${at}`, change: () => { if (!aheadDropOk(d.span.startMin, logicalMinuteOf(date, Date.now()))) return null; const c = dragChange(model, d.id, { startMin: d.span.startMin, endMin: d.span.startMin }, null, { startMin: d.span.startMin, endMin: d.span.startMin }, pushes); return c ? aheadTrial(model, planAfter(plan, unanchored(c)), d.id) : null } }
+    }
     if (item?.movable) {
       return { key: `m|${at}`, change: () => { const c = d.copy ? copyChange(d.id, d.span.startMin) : movableChange(d.id, d.span, d.edge, d.shown); return c ? changeTrial(model, c) : null } }
     }
@@ -943,6 +989,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               clickCreates={false}
               // D513: dropped with Ctrl held – a copy at that hour, the original where it is (today and later), pushing apart as a new block.
               onCopy={date >= today ? copyHere : undefined}
+              copyDenied={copyDeniedAt}
               // D531: a selected block of two and more drags the group – the same difference for each (with Ctrl – its copy), today and later.
               groupDrag={
                 date >= today
@@ -958,6 +1005,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               onMove={
                 date >= today
                   ? (id, startMin) => {
+                      // D706: a block gone by – to now or later only.
+                      if (axis.items.find((i) => i.id === id)?.ahead) return moveAhead(id, startMin)
                       const c = dragChange(model, id, { startMin, endMin: startMin }, null, { startMin, endMin: startMin }, pushes)
                       if (c) void saveMove(c)
                     }

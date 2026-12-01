@@ -36,6 +36,8 @@ paths:
   ten sam na każdym komputerze; zapisuje tylko prowadzący i tylko do bramki (`minuteGate`).
 - „Zaparkuj” biegnącego (D682, T3190): `park` bloku biegnącego (z przodu, w tle) – `block.end` `done: false`, `rule: 'park'` jak zapauzowanego; stały / sesja w biegu – `PARK_FIXED`.
 - „Skończyłem: <nazwa>” (D666, D680): `finish` z `block` – blok z przodu albo w tle; bez `block` – biegnąca sesja (starsze kliknięcie). `block.end` `done` (stały – null), `fin`, reguła `finished` (sesja) / `endNow`, `endInstant`; nic nie zaczyna ani nie parkuje. Nazwany blok skończony – `ALREADY_OVER` (`alreadyOver`), zapauzowany – `SHOWN_PAUSED` (`moved`).
+- „Zakończ o…” (D700) – `finishAt` / `undoFinishAt` (koniec z godziną z przeszłości, `END_AT_RULE` przycina przebiegi w `foldFacts`); D706 – `unrun` /
+  `rerun` (przebieg przeniesionego bloku zdjęty z dnia korektami `undo`, i z powrotem): reguły `zakoncz-kopiuj.md`.
 - Jawne ukończenie (D484, T1121): `block.end` z `fin: true` przy „Skończyłem”, „Dalej” (nie jako niezrobiony), „Koniec pracy”, starcie
   innego bloku, ostatnim kroku, bloku stałym o planowanym końcu (`plan`, `fixedNoReaction`) i dojeździe według planu (`awayPlan`); nowy
   koniec z kliknięcia albo reguły „według planu” musi je ustawić. Fakty: `BlockFact.finished` (`finishedEnd` – bez `fin` zgodność ze

@@ -15,13 +15,14 @@ import { DayGrid } from '@renderer/features/week/DayGrid'
 import { POOL_COLOR } from '@renderer/features/plan/energyDraw'
 import { ASSUMED_FACTOR, EnergyStripLegend, hoverPlace, STRIP_OPACITY, STRIP_WIDTH } from '@renderer/features/week/EnergyStrip'
 import { THREE_DAYS_PPM, WEEK_PPM } from '@renderer/features/week/weekLayout'
-import { copyDayBlock, moveWeekBlock } from '@renderer/features/week/weekMove'
+import { afterMoveWeek, copyDayBlock, moveWeekBlock } from '@renderer/features/week/weekMove'
+import { placeLogical } from '@shared/time/day'
 import { installEscape, onEscapeLayer } from '@renderer/lib/escape'
 import { useData } from '@renderer/store/data'
 import { useUi } from '@renderer/store/ui'
 import { useWeekPush } from '@renderer/store/weekPush'
 
-vi.mock('@renderer/features/week/weekMove', async (orig) => ({ ...(await orig<typeof import('@renderer/features/week/weekMove')>()), moveWeekBlock: vi.fn(), copyDayBlock: vi.fn() }))
+vi.mock('@renderer/features/week/weekMove', async (orig) => ({ ...(await orig<typeof import('@renderer/features/week/weekMove')>()), moveWeekBlock: vi.fn(), copyDayBlock: vi.fn(), afterMoveWeek: vi.fn(async () => false) }))
 
 const TODAY = '2026-11-18'
 const DATES = ['2026-11-17', TODAY, '2026-11-19']
@@ -192,6 +193,33 @@ describe('przeciąganie bloku między kolumnami (D417)', () => {
     expect(moveWeekBlock).not.toHaveBeenCalled()
   })
 
+  it('D706: miniony blok dnia bieżącego (`ahead`) ma chwyt; przed „teraz” dziś – odrzucone; na jutro – przeniesienie z `ahead`, zaczęty traci przebieg', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(placeLogical(TODAY, 12 * 60)))
+    try {
+      vi.mocked(moveWeekBlock).mockResolvedValue({ status: 'saved', push: null, pushed: 0, begun: true, wrote: [] })
+      vi.mocked(afterMoveWeek).mockResolvedValueOnce(true)
+      await mount([day(DATES[0]!, []), day(TODAY, [block('a', 600, 660, { ahead: true, state: 'ran' })]), day(DATES[2]!, [])])
+      expect(blockA().getAttribute('data-movable')).toBe('true')
+      // Today 10:40 – before now (12:00): refused, nothing written.
+      pointer(blockA(), 'pointerdown', colLeft(1) + 20, COL_TOP + 240 * WEEK_PPM + 8)
+      pointer(window, 'pointermove', colLeft(1) + 20, COL_TOP + 240 * WEEK_PPM + 8 + 33)
+      expect(q('week-drop')!.getAttribute('data-denied')).toBe('true')
+      pointer(window, 'pointerup', colLeft(1) + 20, COL_TOP + 240 * WEEK_PPM + 8 + 33, 0)
+      expect(moveWeekBlock).not.toHaveBeenCalled()
+      // Tomorrow 12:00 – the move with `ahead`; it had begun – its run off the day (`unrunMoved`), no line of „Dodaj”.
+      pointer(blockA(), 'pointerdown', colLeft(1) + 20, COL_TOP + 240 * WEEK_PPM + 8)
+      pointer(window, 'pointermove', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8)
+      expect(q('week-drop')!.getAttribute('data-denied')).toBeNull()
+      pointer(window, 'pointerup', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8, 0)
+      expect(moveWeekBlock).toHaveBeenCalledWith(expect.objectContaining({ blockId: 'a', from: TODAY, to: DATES[2], startMin: 720, ahead: true }))
+      await act(async () => undefined)
+      expect(afterMoveWeek).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('nad dniem minionym miejsce jest odrzucone i puszczenie nic nie zapisuje', async () => {
     await mount(days())
     pointer(blockA(), 'pointerdown', colLeft(1) + 20, COL_TOP + 240 * WEEK_PPM + 8)
@@ -328,6 +356,61 @@ describe('kopia Ctrl + przeciągnięciem (D513) i klawisze w trakcie', () => {
     await act(async () => undefined)
     expect(moveWeekBlock).not.toHaveBeenCalled()
     expect(copyDayBlock).toHaveBeenCalledWith({ blockId: 'a', name: 'Inne obowiązki', from: TODAY, to: DATES[2], startMin: 720 })
+  })
+
+  it('D707 (przegląd r1): Ctrl+przeciągnięcie bloku, który się nie przenosi (dzień miniony) – kopia na inny dzień; bez Ctrl – nic', async () => {
+    vi.mocked(copyDayBlock).mockResolvedValue('saved')
+    await mount(days())
+    const p = q(`week-block-${DATES[0]}-p`)!
+    expect(p.getAttribute('data-movable')).toBeNull()
+    pointer(p, 'pointerdown', colLeft(0) + 20, COL_TOP + 240 * WEEK_PPM + 8)
+    pointer(window, 'pointermove', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8)
+    expect(q('week-drop')).toBeNull()
+    pointer(window, 'pointerup', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8, 0)
+    expect(copyDayBlock).not.toHaveBeenCalled()
+    pointerCtrl(p, 'pointerdown', colLeft(0) + 20, COL_TOP + 240 * WEEK_PPM + 8)
+    pointerCtrl(window, 'pointermove', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8)
+    expect(q('week-drop')!.getAttribute('data-denied')).toBeNull()
+    pointerCtrl(window, 'pointerup', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8, 0)
+    await act(async () => undefined)
+    // (jsdom: the tile of a past day has no rectangle of its own – its hour under the pointer is not this test's.)
+    expect(copyDayBlock).toHaveBeenCalledWith(expect.objectContaining({ blockId: 'p', name: 'Inne obowiązki', from: DATES[0], to: DATES[2] }))
+    expect(moveWeekBlock).not.toHaveBeenCalled()
+  })
+
+  it('D707 (przegląd r3): blok tylko-do-kopii, Ctrl puszczony w trakcie – pasmo „tylko kopia (Ctrl)”, nie „dzień minął”', async () => {
+    await mount(days())
+    const p = q(`week-block-${DATES[0]}-p`)!
+    pointerCtrl(p, 'pointerdown', colLeft(0) + 20, COL_TOP + 240 * WEEK_PPM + 8)
+    pointerCtrl(window, 'pointermove', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8)
+    expect(q('week-drop')!.getAttribute('data-denied')).toBeNull()
+    key('keyup', 'Control', false)
+    expect(q('week-drop')!.getAttribute('data-denied')).toBe('true')
+    expect(q('week-drop')!.textContent).toContain('tylko kopia (Ctrl)')
+    expect(q('week-drop')!.textContent).not.toContain('dzień minął')
+    pointer(window, 'pointerup', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8, 0)
+    expect(copyDayBlock).not.toHaveBeenCalled()
+    expect(moveWeekBlock).not.toHaveBeenCalled()
+  })
+
+  it('D706, D707 (przegląd r2): kopia bloku, który się nie przenosi, dziś przed „teraz” – pasmo odmowy „przed „teraz””; od „teraz” – kopia', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(placeLogical(TODAY, 12 * 60)))
+    try {
+      vi.mocked(copyDayBlock).mockResolvedValue('saved')
+      await mount([day(DATES[0]!, []), day(TODAY, [block('a', 600, 660, { state: 'running' })]), day(DATES[2]!, [])])
+      pointerCtrl(blockA(), 'pointerdown', colLeft(1) + 20, COL_TOP + 240 * WEEK_PPM + 8)
+      pointerCtrl(window, 'pointermove', colLeft(1) + 20, COL_TOP + 240 * WEEK_PPM + 8 + 33)
+      expect(q('week-drop')!.getAttribute('data-denied')).toBe('true')
+      expect(q('week-drop')!.textContent).toContain('przed „teraz”')
+      pointerCtrl(window, 'pointermove', colLeft(1) + 20, COL_TOP + 390 * WEEK_PPM + 8)
+      expect(q('week-drop')!.getAttribute('data-denied')).toBeNull()
+      pointerCtrl(window, 'pointerup', colLeft(1) + 20, COL_TOP + 390 * WEEK_PPM + 8, 0)
+      await act(async () => undefined)
+      expect(copyDayBlock).toHaveBeenCalledWith(expect.objectContaining({ blockId: 'a', from: TODAY, to: TODAY, startMin: 750 }))
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('puszczenie Esc (keyup) w trakcie przeciągania nic nie przerywa – Esc działa tylko przy wciśnięciu', async () => {

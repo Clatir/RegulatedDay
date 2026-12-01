@@ -50,6 +50,7 @@ przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstaw
   `plan`, `spread`, `overlap`), linia z „Rozsuń”. Na inny dzień (przeciągnięcie, „Przenieś na…”, panel, „Tydzień”) – `planEdit.ts` `onlySelected(stay,
   plan, wybrane)`: niewybrany „po bloku” zostaje w swoim dniu z godziną (`stayerStart`), bufor N7 idzie ze źródłem; `judgeGroup` 'moveTo' sam to stosuje.
 - Kopia z Ctrl (D513, D707): `copyChange` – `pushed: []`; `copiedPlan` (grupa) – bez `groupPush`, `overlap`; dymek / linia – `overlapWords`, bez „Rozsuń”.
+- Miniony blok dziś (D706, `TimelineItem.ahead`) – na „teraz” albo później, zaczęty bez przebiegu: `zakoncz-kopiuj.md`.
 - „Dziś” pojedynczo (`dayPush.ts`): `dragChange` (ciało, krawędzie) i `parallelChange` – `pushed: []`, `anchorsToHours` w `others`; `moveSpread` /
   `moveOverlap(day, c, axis)` (oś: dziś `'forecast'`, inny dzień `'plan'` – w każdym wywołaniu) liczone przed zapisem (`TodayPage` `liesOf` →
   `showMoveLine`: „Nakłada się… · Rozsuń · Cofnij”, `undoEditAnswer`). Panel bloku – `panelChange` (nowy start / długość: `anchorsToHours` jak

@@ -95,7 +95,7 @@ function datesOf(keys: readonly DragKey[], delta: DragDelta, today: string, inVi
 }
 
 /** Every day read and counted in the turn of the write; a day that cannot be read (or a source that cannot be counted) – why not (the toast says it). */
-async function countedAll(dates: readonly string[], sources: ReadonlySet<string>, at: number): Promise<{ files: Record<string, RawRecord | null>; days: Map<string, DayModel> }> {
+export async function countedAll(dates: readonly string[], sources: ReadonlySet<string>, at: number): Promise<{ files: Record<string, RawRecord | null>; days: Map<string, DayModel> }> {
   const files = await readDayFiles(dates)
   for (const d of dates) if (!(d in files)) throw new Error(moveUnreadableText(d))
   // With the module (D642): the drag starts where today's tiles stand.
@@ -445,7 +445,7 @@ async function copyGroup(o: DayGroupDrag): Promise<GroupDragDone> {
  * with the new sprawy going with it (T923); a day changed since stays with its copies (counted – `keptText`). The copies of the attachments of
  * the copies taken back go to the bin (D410). A day that cannot be read now – nothing is taken back (throws: the line stays).
  */
-async function undoCopies(undo: readonly CaseUndoFile[], counts: ReadonlyMap<string, number>, files: Promise<string[]>): Promise<GroupAnswer> {
+export async function undoCopies(undo: readonly CaseUndoFile[], counts: ReadonlyMap<string, number>, files: Promise<string[]>): Promise<GroupAnswer> {
   const added = await files.catch((): string[] => [])
   let kept = 0
   const back = new Set<string>()

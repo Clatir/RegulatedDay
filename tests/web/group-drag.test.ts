@@ -580,6 +580,23 @@ describe('gest w „Tygodniu”: miejsca wszystkich zaznaczonych, zapis i „Cof
     pointer(window, 'pointerup', colLeft(1) + 20, COL_TOP + (660 - 360) * WEEK_PPM + 8, { buttons: 0 })
   })
 
+  it('D707 (przegląd r2, r3): grupa z Ctrl chwycona za blok tylko-do-kopii – pasma kopii pozostałych zaznaczonych', async () => {
+    const mon = [flex('x', '11:00', 30), flex('y', '12:00', 30)]
+    stub({ [MON]: fileOf(MON, mon), [WED]: fileOf(WED, []) })
+    const grab = { date: MON, id: 'y', startMin: 720 }
+    // „y” does not move in the columns (as a block of a day gone by, running…): with Ctrl it only copies; „x” is the other selected.
+    const list = [day(MON, [hb('x', 660, 690), { ...hb('y', 720, 750), movable: undefined }]), day(TUE, []), day(WED, [])]
+    await mountWeek(list, grab, [[MON, 'x'], [MON, 'y']])
+    pointer(q(`week-block-${MON}-y`)!, 'pointerdown', colLeft(0) + 20, COL_TOP + (720 - 360) * WEEK_PPM + 8, { ctrlKey: true })
+    pointer(window, 'pointermove', colLeft(2) + 20, COL_TOP + (780 - 360) * WEEK_PPM + 8, { ctrlKey: true })
+    await shownBand()
+    const bands = [...host!.querySelectorAll<HTMLElement>('[data-testid="week-group-drop"]')].map((b) => [b.getAttribute('data-of'), b.getAttribute('data-start')])
+    expect(bands).toEqual([[`${MON}|x`, '720']])
+    expect(q(`week-col-${WED}`)!.contains(q('week-group-drop'))).toBe(true)
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    pointer(window, 'pointerup', colLeft(2) + 20, COL_TOP + (780 - 360) * WEEK_PPM + 8, { buttons: 0 })
+  })
+
   it('Ctrl+klik dwóch bloków poniedziałku, przeciągnięcie jednego na środę o godzinę później: miejsce drugiego widać; puszczenie – oba dni, „Cofnij” – jak przed', async () => {
     const mon = [flex('x', '11:00', 30), flex('y', '11:30', 30)]
     const s = stub({ [MON]: fileOf(MON, mon), [WED]: fileOf(WED, [flex('w', '12:15', 30)]) })

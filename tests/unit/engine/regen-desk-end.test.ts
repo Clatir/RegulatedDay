@@ -12,7 +12,7 @@ import { autoActions, nextDeadline, questionsOf, REGEN_PLAN_RULE, REGEN_WRITE_MS
 import { computeDay, type DayContext } from '@shared/engine/day'
 import { csvOf } from '@shared/engine/csv'
 import { requestAction } from '@shared/engine/requests'
-import { endsAtOf, timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
+import { DESK_CHAIN_RULE, endsAtOf, timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
 import { autoText, engineView } from '@shared/engineView'
 import { RULES_VERSION } from '@shared/model/events'
 import { derivedId } from '@shared/model/ids'
@@ -499,5 +499,17 @@ describe('„Cofnij” końca (D667)', () => {
     const names = { rd: rdFrom({}), settings: s.settings, routines: [], requests: [] }
     const rows = csvOf([{ ctx: s.contextAt(s.at('14:40')), names }])['bloki.csv']
     expect(rows.split('\n').find((l) => l.includes('Gra, film'))).toContain('koniec według planu')
+  })
+})
+
+describe('D706 (przegląd r1): przeniesiona regeneracja kończy się sama w nowym miejscu', () => {
+  it('koniec ciągiem przy komputerze o 14:30, przebieg zdjęty (`unrun`), start o 15:00 – koniec sam o 15:30 (zdjęcie przebiegu to nie „Cofnij” końca)', () => {
+    const s = day()
+    s.write([{ k: 'block.end', block: 'r', at: s.at('14:30'), done: true, rule: DESK_CHAIN_RULE, fin: true, autoRule: DESK_CHAIN_RULE }], s.at('14:30'))
+    expect(click(s, '14:40', { a: 'unrun', block: 'r' }).ok).toBe(true)
+    expect(s.state('14:41').facts.blocks.get('r')?.startedAt ?? null).toBeNull()
+    expect(click(s, '15:00', { a: 'start', block: 'r' }).ok).toBe(true)
+    expect(regenEnds(leader(s, '15:29'))).toEqual([])
+    expect(regenEnds(leader(s, '15:30'))).toMatchObject([{ id: endId(s, '15:30'), block: 'r', at: s.at('15:30') }])
   })
 })

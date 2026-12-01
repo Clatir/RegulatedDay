@@ -20,6 +20,13 @@ import { atOf, idxOf, type Grid } from './grid'
 export const OPEN = Number.POSITIVE_INFINITY
 
 /**
+ * The end rule of „Zakończ o…” (D700, D706): the block ended at an hour of the past chosen by you – from its start to now. Its end cuts the
+ * block's runs at that minute (a stretch begun after it – a resume, a move to the background – is gone; a run is never longer than the end),
+ * unlike an end of now, which only closes the open run.
+ */
+export const END_AT_RULE = 'endAt'
+
+/**
  * When an event happened among the others (G1): its own instant moved onto the logical clock – `at + (l − t)` – then the
  * log's order (`compareEvents`). An event written later with an earlier instant (an automatic start at the planned
  * instant, a resume at the return or at a request's end) keeps its instant; a computer whose clock runs behind but has
@@ -458,6 +465,8 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
           break
         }
         const at = Math.max(idx(e.at), b.startedAt)
+        // D700: an end chosen in the past cuts every run at it (the first run stays, at least as long as nothing).
+        if (e.rule === END_AT_RULE) b.runs = b.runs.filter((r, i) => i === 0 || r.from < at).map((r) => (r.to > at ? { ...r, to: Math.max(r.from, at) } : r))
         const run = openRun(b)
         if (run) run.to = Math.max(run.from, at)
         b.endedAt = run ? run.to : (b.runs.at(-1)?.to ?? at)

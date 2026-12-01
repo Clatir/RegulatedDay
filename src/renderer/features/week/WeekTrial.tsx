@@ -17,7 +17,9 @@ import { readDay, type DayModel } from '../../store/day'
 import { copyPreview } from '../plan/blockCopy'
 import { TrialCaption, trialText } from '../plan/TrialCaption'
 import { changeTrial, TRIAL_DELAY_MS, useTrialLowest, type Trial } from '../plan/trialEnergy'
-import { addChange, COPY_SPAN_ID, dragChange } from '../today/dayPush'
+import { addChange, COPY_SPAN_ID, dragChange, planAfter } from '../today/dayPush'
+import { unanchored } from '@shared/engine/moveAhead'
+import { aheadTrial } from '@shared/engine/trialEnergy'
 import { movedDayPlan } from './weekMove'
 
 /** What is held: the block, its day, the day and start it would take, Ctrl (a copy). */
@@ -27,6 +29,8 @@ export interface WeekTrialDrop {
   to: string
   startMin: number
   copy: boolean
+  /** D706: a block of today gone by (`HorizonBlock.ahead`) – the move's own rule (now or later, a day to come). */
+  ahead?: boolean
 }
 
 /** How long a day counted for a trial stands (ms) – the window's own clock of a day (`useDay`'s tick). */
@@ -72,10 +76,12 @@ export function weekTrialChange(source: DayModel, target: DayModel, d: WeekTrial
   if (!b) return null
   if (d.from === d.to) {
     const c = d.copy ? copyPreview(target, b, d.startMin, pushes) : dragChange(target, d.id, { startMin: d.startMin, endMin: d.startMin }, null, { startMin: d.startMin, endMin: d.startMin }, pushes)
+    // D706: a block gone by of today moved within it – its run off the day too (the undos `unrun` would write).
+    if (c && d.ahead && !d.copy) return aheadTrial(target, planAfter(target.ctx.plan, unanchored(c)), d.id)
     return c ? changeTrial(target, c) : null
   }
   if (d.copy) return changeTrial(target, addChange(target, copiedBlock(b, d.startMin, { id: COPY_SPAN_ID }), pushes))
-  const plan = movedDayPlan(source, target, { blockId: d.id, from: d.from, to: d.to, startMin: d.startMin }, today)
+  const plan = movedDayPlan(source, target, { blockId: d.id, from: d.from, to: d.to, startMin: d.startMin, ...(d.ahead ? { ahead: true as const } : {}) }, today)
   return plan ? { plan } : null
 }
 
