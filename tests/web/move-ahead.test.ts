@@ -16,7 +16,8 @@ import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
 import { placeLogical } from '@shared/time/day'
 import { dayAxis } from '@renderer/features/plan/dayItems'
-import { moveBegunBlock, pushDayBlocks, putChange, RERUN_FAILED_TEXT, UNRUN_FAILED_TEXT, UNRUN_PENDING_TEXT } from '@renderer/features/today/dayActions'
+import { MOVE_ASKED_TEXT, moveBegunBlock, moveFate, pushDayBlocks, putChange, RERUN_FAILED_TEXT, UNRUN_ASKED_TEXT, UNRUN_FAILED_TEXT } from '@renderer/features/today/dayActions'
+import { paths } from '@shared/data/paths'
 import { act } from 'react'
 import { dragChange } from '@renderer/features/today/dayPush'
 import { useData } from '@renderer/store/data'
@@ -51,7 +52,7 @@ afterEach(() => {
   useGroupLine.setState({ lines: {} })
 })
 
-function stub(file: RawRecord, unrun: { ok: boolean; why: string | null; code?: TimerResult['code'] } = { ok: true, why: null }, o: { asked?: boolean; laid?: boolean; partial?: boolean } = {}) {
+function stub(file: RawRecord, unrun: { ok: boolean; why: string | null; code?: TimerResult['code'] } = { ok: true, why: null }, o: { asked?: boolean; partial?: boolean } = {}) {
   const files: Record<string, RawRecord | null> = { [TODAY]: file }
   const timer = vi.fn(async (req: TimerIn) => (req.a === 'unrun' ? { ...unrun, confirm: null } : { ok: true, why: null, confirm: null }))
   const heard: Array<() => void> = []
@@ -65,9 +66,7 @@ function stub(file: RawRecord, unrun: { ok: boolean; why: string | null; code?: 
       if (o.partial) return []
       return entries.map((e) => {
         if (o.asked) {
-          // `laid` – your answer „moje” came before the window heard anything (the file already as the edit left it).
-          if (o.laid) lay(e)
-          else held.push(e)
+          held.push(e)
           return { status: 'conflict' as const }
         }
         lay(e)
@@ -201,12 +200,41 @@ describe('D706 – miniony blok przeciąga się na teraz albo w przyszłość', 
     expect(useGroupLine.getState().lines.today).toBeUndefined()
   })
 
-  it('T3359: zapis planu stał się pytaniem – `unrun` nie wysłany ani teraz, ani po sygnale danych; jeden dymek', async () => {
+  it('T3360: dzień z czekającym pytaniem – przeniesienie odrzucone od razu, nic nie zapisane, `unrun` nie wysłany; dymek', async () => {
+    const m = model('11:00')
+    const s = stub(fileOf(PLAN))
+    useData.setState({ view: { today: TODAY, questions: [{ id: 'q1', rel: paths.day(TODAY), kind: 'conflict', at: 0, theirsAt: null, fields: [] }] } as unknown as DataView })
+    const save = vi.fn(async () => ({ out: [] }))
+    expect(await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save, lies: { text: null } })).toBe(false)
+    expect(save).not.toHaveBeenCalled()
+    expect(s.timer).not.toHaveBeenCalled()
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual([MOVE_ASKED_TEXT])
+  })
+
+  it('T3360: pusta edycja (plan ma już tę godzinę) bez pytania – przebieg schodzi, „Cofnij” tylko go przywraca', async () => {
+    const s = stub(fileOf(PLAN))
+    expect(await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save: async () => ({ out: [] }), lies: { text: null } })).toBe(true)
+    expect(s.timer).toHaveBeenCalledWith({ a: 'unrun', block: 'a', day: TODAY })
+    await useGroupLine.getState().lines.today!.undo()
+    expect(s.timer).toHaveBeenLastCalledWith({ a: 'rerun', block: 'a', day: TODAY })
+  })
+
+  it('wspólna decyzja (`moveFate`): zapisane, pytanie (żadne odrzucone), nieznany wynik, odrzucone', () => {
+    expect(moveFate([{ status: 'applied' }, { status: 'waiting' }])).toBe('saved')
+    expect(moveFate([{ status: 'applied' }, { status: 'conflict' }])).toBe('asked')
+    expect(moveFate([{ status: 'conflict' }, { status: 'broken' }])).toBe('refused')
+    expect(moveFate(null, { afterSend: true })).toBe('unknown')
+    expect(moveFate(null, { afterSend: false })).toBe('refused')
+    expect(moveFate(null)).toBe('refused')
+  })
+
+  it('T3359, T3360: zapis planu stał się pytaniem – `unrun` nie wysłany ani teraz, ani po sygnale danych; jeden dymek bez obietnicy', async () => {
     const m = model('11:00')
     const s = stub(fileOf(PLAN), { ok: true, why: null }, { asked: true })
     const c = dragChange(m, 'a', { startMin: lm('14:00'), endMin: lm('14:00') }, null, { startMin: lm('14:00'), endMin: lm('14:00') }, true)!
     expect(await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save: async (sent) => ({ out: await pushDayBlocks(TODAY, s.files[TODAY] ?? null, (r) => putChange(r, TODAY, m.ctx.plan, c), [], sent) }), lies: { text: null } })).toBe(false)
-    expect(useUi.getState().toasts.map((t) => t.text).filter((t) => t === UNRUN_PENDING_TEXT)).toHaveLength(1)
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual([UNRUN_ASKED_TEXT])
+    expect(UNRUN_ASKED_TEXT).toBe('Przeniesienie czeka na zapis – przebieg został w dniu.')
     expect(s.heard).toHaveLength(0)
     // Your answer „moje” writes the move later: nothing of it takes the run off (the block is dragged again for that).
     s.answer()
@@ -215,14 +243,12 @@ describe('D706 – miniony blok przeciąga się na teraz albo w przyszłość', 
     expect(useGroupLine.getState().lines.today).toBeUndefined()
   })
 
-  it('T3359: wysłane bez pełnej odpowiedzi – tylko błąd zapisu, bez drugiego dymku; `unrun` nie wysłany', async () => {
+  it('T3360: wysłane bez pełnej odpowiedzi – jeden dymek „Nie wiem…”, bez „Nie zapisano…”; `unrun` nie wysłany', async () => {
     const m = model('11:00')
     const s = stub(fileOf(PLAN), { ok: true, why: null }, { partial: true })
     const c = dragChange(m, 'a', { startMin: lm('14:00'), endMin: lm('14:00') }, null, { startMin: lm('14:00'), endMin: lm('14:00') }, true)!
     expect(await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save: async (sent) => ({ out: await pushDayBlocks(TODAY, s.files[TODAY] ?? null, (r) => putChange(r, TODAY, m.ctx.plan, c), [], sent) }), lies: { text: null } })).toBe(false)
-    const said = useUi.getState().toasts.map((t) => t.text)
-    expect(said).toHaveLength(1)
-    expect(said[0]).toMatch(/^Nie zapisano: odpowiedź zapisu jest niepełna/)
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['Nie wiem, czy przeniesienie się zapisało – przebieg został w dniu.'])
     expect(s.timer).not.toHaveBeenCalled()
   })
 
