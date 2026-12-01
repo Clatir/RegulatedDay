@@ -14,7 +14,8 @@ import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { afterMoveWeek, movedDayPlan, moveWeekBlock, unrunMoved, type WeekMove } from '@renderer/features/week/weekMove'
 import { countedDay } from '@renderer/store/day'
-import { UNRUN_FAILED_TEXT, UNRUN_PENDING_TEXT } from '@renderer/features/today/dayActions'
+import { MOVE_ASKED_TEXT, UNRUN_ASKED_TEXT, UNRUN_FAILED_TEXT } from '@renderer/features/today/dayActions'
+import { paths } from '@shared/data/paths'
 import { useData } from '@renderer/store/data'
 import { undoGroupLine, useGroupLine } from '@renderer/store/groupLine'
 import { useUi } from '@renderer/store/ui'
@@ -148,14 +149,28 @@ describe('D706 w „Tygodniu” i „3 dniach”', () => {
     }
   })
 
-  it('T3359: zapis na inny dzień stał się pytaniem – `unrun` nie wysłany ani po odpowiedzi; jeden dymek; `afterMoveWeek` nic nie robi', async () => {
+  it('T3360: dzień docelowy z czekającym pytaniem – przeniesienie zaczętego odrzucone, nic nie zapisane, dymek', async () => {
+    const s = stub()
+    useData.setState({ view: { today: TODAY, allDay: [], computers: [], attachments: [], questions: [{ id: 'q1', rel: paths.day(TOMORROW), kind: 'conflict', at: 0, theirsAt: null, fields: [] }] } as unknown as DataView })
+    const res = await moveWeekBlock({ blockId: 'a', name: 'Pisanie', from: TODAY, to: TOMORROW, startMin: lm('10:00'), ahead: true }, AT)
+    expect(res.status).toBe('failed')
+    expect(planOf(s.files[TOMORROW], TOMORROW).some((b) => b.id === 'a')).toBe(false)
+    expect(planOf(s.files[TODAY], TODAY).find((b) => b.id === 'a')?.startMin).toBe(lm('09:00'))
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual([MOVE_ASKED_TEXT])
+    expect(s.timer).not.toHaveBeenCalled()
+    // A block not begun (the fixed one gone by) – no question of its run: moved as any.
+    expect((await moveWeekBlock({ blockId: 'f', name: 'Stały', from: TODAY, to: TOMORROW, startMin: lm('16:00'), ahead: true }, AT)).status).toBe('saved')
+  })
+
+  it('T3359, T3360: zapis na inny dzień stał się pytaniem – `unrun` nie wysłany ani po odpowiedzi; jeden dymek; `afterMoveWeek` nic nie robi', async () => {
     const s = stub({ ok: true, why: null }, { asked: true })
     const m: WeekMove = { blockId: 'a', name: 'Pisanie', from: TODAY, to: TOMORROW, startMin: lm('10:00'), ahead: true }
     const res = await moveWeekBlock(m, AT)
     expect(res.status).toBe('pending')
     expect(res.begun).toBeUndefined()
     expect(await afterMoveWeek(m, res)).toBe(false)
-    expect(useUi.getState().toasts.map((t) => t.text).filter((t) => t === UNRUN_PENDING_TEXT)).toHaveLength(1)
+    // One word – the save's own notice of the question not besides it (`saysPending`).
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual([UNRUN_ASKED_TEXT])
     expect(s.heard).toHaveLength(0)
     s.answer([TODAY, TOMORROW])
     await new Promise<void>((r) => queueMicrotask(r))

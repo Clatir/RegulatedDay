@@ -439,7 +439,8 @@ export function DayGrid({
       const onto = at.onto ? { target: at.onto.target, max: latest.current.max } : undefined
       const m = { blockId: h.id, name: h.name, names: namesOf(h.date), from: h.date, to: latest.current.days[at.index]!.date, startMin: at.startMin, ...(onto ? { onto } : {}), ...(h.ahead ? { ahead: true as const } : {}) }
       const res = await moveWeekBlock(m)
-      // D706: a begun block gone by – its run off the day, the line of the columns with one „Cofnij” of both; a question – after your answer.
+      // D706: a begun block gone by, written – its run off the day, the line of the columns with one „Cofnij” of both; not written at once (a question, a
+      // fate not known) or refused while a day has a question waiting – its run stays, said by the move (T3359, T3360).
       if (!(await afterMoveWeek(m, res)) && res.push) showWeekLine(res.push)
       // D492: „Równolegle z …” – with „Cofnij” when no line above the columns takes it back.
       if (res.parallel) {

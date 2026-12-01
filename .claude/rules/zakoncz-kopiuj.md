@@ -48,10 +48,13 @@ minionych”, „Kopiowanie Ctrl+C / Ctrl+V”). Sztywna oś – `sztywna-os.md`
   `ontoChange` go nie bierze), `onMove` może zwrócić `false` (blok wraca). `TodayPage` `moveAhead`: przed „teraz” – `false`; niezaczęty – `saveMove`;
   zaczęty – `dayActions.ts` `moveBegunBlock`: plan (`saveChange`) PRZED `unrun` (w międzyczasie blok stoi tam, gdzie biegł – reguły auto nie
   zaczną go o starej godzinie), odmowa `unrun` – plan wraca (`undoEditAnswer`); linia „Przeniesiono: <nazwa> · przebieg zdjęty z dnia”, `liesOf`
-  na dniu `withoutRun`; „Cofnij” – `rerun`, potem plan (raz zrobione `rerun` nie powtarza się). T3359 (zastępuje opóźnione zdejmowanie z T3356–T3358 –
-  nakładka kolejki edycji udawała zapis): zapis planu nie od razu `saved` (`saveAnswer(out, sent.state)` – pytanie, wynik nieznany) – `unrun` NIE idzie
-  ani teraz, ani później; pytanie – jeden dymek `UNRUN_PENDING_TEXT` (ten sam w „Tygodniu” – `pendingSaid`), wysłane bez pełnej odpowiedzi – tylko błąd
-  zapisu. IPC – `timerSaid(req, UNRUN_FAILED_TEXT | RERUN_FAILED_TEXT)`. „Tydzień”: `afterMoveWeek(m, res)` – tylko zapisany zaczęty → `unrunMoved`
+  na dniu `withoutRun`; „Cofnij” – `rerun`, potem plan (raz zrobione `rerun` nie powtarza się). T3359, T3360 (zastępują opóźnione zdejmowanie z
+  T3356–T3358 – nakładka kolejki edycji udawała zapis): dzień z czekającym pytaniem (`dayAsked` – pytania widoku, nie odczyt pliku) – przeniesienie
+  zaczętego odrzucone przed zapisem (`MOVE_ASKED_TEXT`; „Tydzień” – oba dni, w turze zapisu); zapis nie od razu `saved` – jedna decyzja `moveFate`
+  („Dziś” i „Tydzień”: pytanie – jakieś `asked`, żadne `refused`; wynik nieznany – `out` null po wysłaniu) → `unrun` NIE idzie ani teraz, ani później,
+  jeden dymek `moveFateSaid` (`UNRUN_ASKED_TEXT` / `UNRUN_UNKNOWN_TEXT`), dymek zapisu wyciszony (`SendState.saysPending` w `send`: bez informacji
+  o pytaniu i bez „Nie zapisano: odpowiedź… niepełna”; błędy jak dotąd). Pusta edycja bez pytania – sam `unrun` (Cofnij – tylko `rerun`).
+  IPC – `timerSaid(req, UNRUN_FAILED_TEXT | RERUN_FAILED_TEXT)`. „Tydzień”: `afterMoveWeek(m, res)` – tylko zapisany zaczęty → `unrunMoved`
   (linia jak przeniesienie: `stayedText` bloków „po bloku”, które zostały, liczba przesuniętych, „Nakłada się…”).
   Kopia z Ctrl bloku, który się nie przenosi (`ahead`; w kolumnach też `copyOnly`), dziś przed „teraz” – odmowa: `Timeline.copyDenied` (duch odmowy),
   `copyHere` – dymek `COPY_BEFORE_NOW_TEXT`; kolumny – `BlockDrop.why` (pasmo „przed „teraz”” – `BEFORE_NOW_TEXT`; tylko-do-kopii bez Ctrl – „tylko
