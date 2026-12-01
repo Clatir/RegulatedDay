@@ -8,6 +8,9 @@ paths:
   - "src/renderer/lib/useBlockClipboard.ts"
   - "src/renderer/store/blockClip.ts"
   - "src/renderer/features/plan/dayItems.ts"
+  - "src/shared/engine/week.ts"
+  - "src/renderer/features/week/weekMove.ts"
+  - "tests/web/move-ahead-week.test.ts"
   - "tests/unit/engine/end-at.test.ts"
   - "tests/web/end-at.test.ts"
   - "tests/web/move-ahead.test.ts"
@@ -25,6 +28,7 @@ minionych”, „Kopiowanie Ctrl+C / Ctrl+V”). Sztywna oś – `sztywna-os.md`
   zaokrąglona jak oś) – `END_AT_BEFORE_START`; `block.end` z `rule: END_AT_RULE` ('endAt', `facts.ts`), `done` (stały – null), `fin`, `at` przez
   `endInstant` (stały po oknie – w oknie). Pauza/skończony/niezaczęty – odmowy jak `finish`. `undoFinishAt` – `undo` końca, odmowa przy starcie
   czegoś po KLIKNIĘCIU (`begunSinceEnd(…, byLog)` – kolejność logu, nie chwila końca z przeszłości).
+- `RULES_VERSION` 28 (`model/events.ts`): starsza wersja zwinęłaby koniec `endAt` bez przycinania – ustępuje prowadzenia.
 - Zwijanie (`foldFacts` `block.end`): przy `END_AT_RULE` przebiegi przycięte do minuty końca – później zaczęte (wznowienie, `block.fg`) znikają,
   pierwszy zostaje (najkrócej 0); inne końce jak dotąd (tylko otwarty przebieg). Energia bez zmian w kodzie: `endedAt` w przeszłości – reszta
   kosztu całości schodkiem w minucie końca (`koszt-calosci.md`); test `end-at.test.ts` (fakty przed „teraz” liczą się od nowa).
@@ -42,6 +46,10 @@ minionych”, „Kopiowanie Ctrl+C / Ctrl+V”). Sztywna oś – `sztywna-os.md`
   zaczęty – `dayActions.ts` `moveBegunBlock`: plan (`saveChange`) PRZED `unrun` (w międzyczasie blok stoi tam, gdzie biegł – reguły auto nie
   zaczną go o starej godzinie), odmowa `unrun` – plan wraca (`undoEditAnswer`); linia „Przeniesiono: <nazwa> · przebieg zdjęty z dnia”, `liesOf`
   na dniu `withoutRun`; „Cofnij” – `rerun`, potem plan (raz zrobione `rerun` nie powtarza się).
+- „Tydzień” / „3 dni” (T – wariant z widokami): `week.ts` `HorizonBlock.ahead` (tylko dzień bieżący, nie `movable`, `aheadIds`); `DayGrid` – chwyt dla `ahead`,
+  `Lift.ahead` (bez upuszczenia na blok; dziś przed krokiem „teraz” – `denied`), `moveWeekBlock({ …, ahead })` → `movingOf(…, aheadOf)` (dziś od „teraz”
+  albo dzień przyszły), `WeekMoved.begun` / `wrote`; zaczęty – `unrunMoved` (`unrun` na dniu źródła, odmowa → `undoWeekPush`; linia `showGroupLine('week')`
+  „Przeniesiono: <nazwa>[ na <dzień>] · przebieg zdjęty z dnia”, „Cofnij” – `rerun`, potem `undoWeekPush`). Grupa zaznaczonych – bez zmian (`judgeDrag`).
 - Timer: `unrun` – `undo` (`reason: UNRUN_REASON`) każdego żywego zdarzenia bloku z `RUN_KINDS` (start, pauza, wznowienie, koniec, restart, `block.fg`,
   „Przedłuż”, skrócenie, potwierdzenie; bez `block.cost` – liczy się tylko po starcie); biegnący – `UNRUN_RUNNING`. `rerun` – `undo` tych korekt;
   blok zaczęty od nowa – `RERUN_BEGUN`. Nic nie kasuje logu.

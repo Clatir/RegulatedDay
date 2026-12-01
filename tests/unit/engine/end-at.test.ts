@@ -12,7 +12,7 @@ import { computeEnergy } from '@shared/engine/energy'
 import { idxOf } from '@shared/engine/grid'
 import { END_AT_BEFORE_START, END_AT_RULE, RERUN_BEGUN, UNRUN_RUNNING, timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
 import type { Costs, Pool } from '@shared/model/categories'
-import type { Answer } from '@shared/model/events'
+import { RULES_VERSION, type Answer } from '@shared/model/events'
 import type { PlanBlock } from '@shared/model/plan'
 import { block, Scenario } from './dsl'
 
@@ -116,6 +116,12 @@ describe('„Zakończ o…” (D700): koniec biegnącego bloku o godzinie z prze
     expect(poolsAt(s, '10:41', '10:15')).toEqual([53, 65, 65, 65])
     expect(poolsAt(s, '10:41', '10:40')).toEqual([53, 65, 65, 65])
     expect(poolsAt(s, '10:41', '11:00')).toEqual([53, 65, 65, 65])
+  })
+})
+
+describe('wersja reguł (D700)', () => {
+  it('28: starsza wersja (27) zwinęłaby „Zakończ o…” bez przycinania przebiegów – ustępuje prowadzenia', () => {
+    expect(RULES_VERSION).toBeGreaterThanOrEqual(28)
   })
 })
 

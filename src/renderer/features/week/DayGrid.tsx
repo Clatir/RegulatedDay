@@ -55,7 +55,8 @@ import { horizonSource, tileSource, type TileSource } from '../plan/costSourceSa
 import { sourceDiff, sourceDiffText, templateIndexOn, type SourceBlock } from '@shared/engine/costSource'
 import { renameDayBlock } from '../plan/nameSave'
 import { onTileName, renameInfo, TileNameField, useOpenWait, useTileRename, type OpenWait, type RenameInfo, type TimelineRename } from '../plan/tileRename'
-import { copyDayBlock, moveWeekBlock } from './weekMove'
+import { copyDayBlock, moveWeekBlock, unrunMoved } from './weekMove'
+import { aheadDropOk } from '@shared/engine/moveAhead'
 import { showWeekLine } from './weekActions'
 import { blockDashed, blockRinged, blockStateText, boundaryLine, columnLabel, dayHeading, regenLine, WEEKDAY_FULL, type Tone } from './weekText'
 import { DENIED_TEXT, dropOn, dropStart, dropStays, sameDrop, weekOnto, type BlockDrop } from './weekViews'
@@ -126,6 +127,8 @@ interface Lift {
   counted: ReadonlyMap<string, GroupDay> | null
   /** What the places of the group were last judged for (the column, the start, Ctrl; the days counted) – judged again only when it changes. */
   placedFor: string | null
+  /** D706: a block of today gone by (`HorizonBlock.ahead`) – it goes alone to now or later today, or to a day to come; never onto another block. */
+  ahead: boolean
 }
 
 /** A selected block of a group being dragged (D531). */
@@ -430,8 +433,11 @@ export function DayGrid({
         return
       }
       const onto = at.onto ? { target: at.onto.target, max: latest.current.max } : undefined
-      const res = await moveWeekBlock({ blockId: h.id, name: h.name, names: namesOf(h.date), from: h.date, to: latest.current.days[at.index]!.date, startMin: at.startMin, ...(onto ? { onto } : {}) })
-      if (res.push) showWeekLine(res.push)
+      const m = { blockId: h.id, name: h.name, names: namesOf(h.date), from: h.date, to: latest.current.days[at.index]!.date, startMin: at.startMin, ...(onto ? { onto } : {}), ...(h.ahead ? { ahead: true as const } : {}) }
+      const res = await moveWeekBlock(m)
+      // D706: a begun block gone by – its run off the day, the line of the columns with one „Cofnij” of both.
+      if (res.begun && res.status === 'saved') await unrunMoved(m, res)
+      else if (res.push) showWeekLine(res.push)
       // D492: „Równolegle z …” – with „Cofnij” when no line above the columns takes it back.
       if (res.parallel) {
         const u = res.parallel.undo
@@ -473,10 +479,10 @@ export function DayGrid({
     return tile && inParallelZone(x, y, tile.rect) ? weekOnto(day.blocks, id, tile.id, max, (b) => blockName(b.named, namesOf(day.date))) : null
   }
   const grab = (b: HorizonBlock, date: string, col: number) => (e: PointerEvent<HTMLElement>) => {
-    if (e.button !== 0 || !b.movable || busy.current || lift.current) return
+    if (e.button !== 0 || !(b.movable || b.ahead) || busy.current || lift.current) return
     // D531: a block of a selection of two and more – the whole group goes with it.
     const members = group.sel.count >= 2 && group.isMarked(date, b.id) ? membersOf() : null
-    const h: Lift = { id: b.id, date, name: blockName(b.named, namesOf(date)), durationMin: b.endMin - b.startMin, startMin: b.startMin, col, pointer: e.pointerId, x0: e.clientX, y0: e.clientY, grabPx: e.clientY - e.currentTarget.getBoundingClientRect().top, moved: false, last: null, plain: null, members, counted: null, placedFor: null }
+    const h: Lift = { id: b.id, date, name: blockName(b.named, namesOf(date)), durationMin: b.endMin - b.startMin, startMin: b.startMin, col, pointer: e.pointerId, x0: e.clientX, y0: e.clientY, grabPx: e.clientY - e.currentTarget.getBoundingClientRect().top, moved: false, last: null, plain: null, members, counted: null, placedFor: null, ahead: b.ahead === true && !b.movable }
     const key = blockKey(date, b.id)
     /**
      * D531 (T1765): where the group goes with the grabbed one at `at` – the judgement of the drop on its days, counted once when it was grabbed (until
@@ -542,9 +548,11 @@ export function DayGrid({
       const i = columnAt(ev.clientX, boxes, h.col)
       if (!body || !boxes[i] || !L.days[i]) return
       const startMin = dropStart({ pointerY: ev.clientY, colTop: body.top + boxes[i]!.off, grabPx: h.grabPx, ppm: L.ppm, lo: L.lo, hi: L.hi, durationMin: h.durationMin })
-      const plain = dropOn(i, startMin, h.date, L.days[i].date, L.today)
-      // D492: over the right part of another block of the column – a drop onto it (beside it, or after its full group); a group never (D531).
-      const onto = plain.denied || h.members ? null : ontoAt(h.id, L.days[i], ev.clientX, ev.clientY, L.max)
+      const on = dropOn(i, startMin, h.date, L.days[i].date, L.today)
+      // D706: a block gone by – before now of today the drop is refused (it goes back, as before).
+      const plain = h.ahead && !on.denied && L.days[i].date === L.today && !aheadDropOk(startMin, logicalMinuteOf(L.today, Date.now())) ? { ...on, denied: true } : on
+      // D492: over the right part of another block of the column – a drop onto it (beside it, or after its full group); a group never (D531), a block gone by never (D706).
+      const onto = plain.denied || h.members || h.ahead ? null : ontoAt(h.id, L.days[i], ev.clientX, ev.clientY, L.max)
       const next: BlockDrop = onto ? { ...plain, startMin: onto.startMin, onto } : plain
       h.last = next
       h.plain = plain
@@ -905,7 +913,7 @@ function DayColumn({
       <EnergyStrip date={day.date} track={day.energy} lo={lo} ppm={ppm} height={height} />
       <div className="absolute inset-y-0 right-0" style={{ left: stripped ? STRIP_WIDTH + 1 : 0 }} data-testid={`week-blocks-${day.date}`}>
         {lanes.map(({ item, lane, lanes: n }) => (
-          <BlockBox key={item.id} block={item} reserve={causes.get(item.id)} reserveAction={reserveAction} lifted={lifted} lo={lo} ppm={ppm} lane={lane} lanes={n} names={names} brightness={brightness} date={day.date} attach={attachCount(item)} grab={item.movable ? grab(item) : undefined} tight={tight} marked={group.isMarked(day.date, item.id)} onPick={(e) => group.mark(day.date, item.id, e)} onContext={(at) => group.context(day.date, item.id, at)} rename={renameOf(rename, day.date, item.id)} openWait={openWait} trial={trialDays ? weekCostTrial(trialDays, day.date, item.id) : undefined} changed={changed.get(item.id)} source={item.outsidePlan ? undefined : () => tileSource(horizonSource(item), day.date, today, { templates, routines: names.routines, rd: names.rd })} onCosts={(costs, ask) => saveTileCosts({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, costs, { ask })} onNoEnergy={(on, ask) => saveTileNoEnergy({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, on, { ask })} />
+          <BlockBox key={item.id} block={item} reserve={causes.get(item.id)} reserveAction={reserveAction} lifted={lifted} lo={lo} ppm={ppm} lane={lane} lanes={n} names={names} brightness={brightness} date={day.date} attach={attachCount(item)} grab={item.movable || item.ahead ? grab(item) : undefined} tight={tight} marked={group.isMarked(day.date, item.id)} onPick={(e) => group.mark(day.date, item.id, e)} onContext={(at) => group.context(day.date, item.id, at)} rename={renameOf(rename, day.date, item.id)} openWait={openWait} trial={trialDays ? weekCostTrial(trialDays, day.date, item.id) : undefined} changed={changed.get(item.id)} source={item.outsidePlan ? undefined : () => tileSource(horizonSource(item), day.date, today, { templates, routines: names.routines, rd: names.rd })} onCosts={(costs, ask) => saveTileCosts({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, costs, { ask })} onNoEnergy={(on, ask) => saveTileNoEnergy({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, on, { ask })} />
         ))}
         {/* The place a new or a dragged block would take – where the blocks stand, right of the strip (T1288). */}
         {shown && <RangeBand range={shown} lo={lo} ppm={ppm} testId={held ? 'week-range' : 'week-range-waiting'} />}

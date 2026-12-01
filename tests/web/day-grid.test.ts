@@ -15,13 +15,14 @@ import { DayGrid } from '@renderer/features/week/DayGrid'
 import { POOL_COLOR } from '@renderer/features/plan/energyDraw'
 import { ASSUMED_FACTOR, EnergyStripLegend, hoverPlace, STRIP_OPACITY, STRIP_WIDTH } from '@renderer/features/week/EnergyStrip'
 import { THREE_DAYS_PPM, WEEK_PPM } from '@renderer/features/week/weekLayout'
-import { copyDayBlock, moveWeekBlock } from '@renderer/features/week/weekMove'
+import { copyDayBlock, moveWeekBlock, unrunMoved } from '@renderer/features/week/weekMove'
+import { placeLogical } from '@shared/time/day'
 import { installEscape, onEscapeLayer } from '@renderer/lib/escape'
 import { useData } from '@renderer/store/data'
 import { useUi } from '@renderer/store/ui'
 import { useWeekPush } from '@renderer/store/weekPush'
 
-vi.mock('@renderer/features/week/weekMove', async (orig) => ({ ...(await orig<typeof import('@renderer/features/week/weekMove')>()), moveWeekBlock: vi.fn(), copyDayBlock: vi.fn() }))
+vi.mock('@renderer/features/week/weekMove', async (orig) => ({ ...(await orig<typeof import('@renderer/features/week/weekMove')>()), moveWeekBlock: vi.fn(), copyDayBlock: vi.fn(), unrunMoved: vi.fn() }))
 
 const TODAY = '2026-11-18'
 const DATES = ['2026-11-17', TODAY, '2026-11-19']
@@ -190,6 +191,33 @@ describe('przeciąganie bloku między kolumnami (D417)', () => {
     pointer(window, 'pointermove', colLeft(1) + 20, COL_TOP + 240 * WEEK_PPM + 8 + 1)
     pointer(window, 'pointerup', colLeft(1) + 20, COL_TOP + 240 * WEEK_PPM + 8 + 1, 0)
     expect(moveWeekBlock).not.toHaveBeenCalled()
+  })
+
+  it('D706: miniony blok dnia bieżącego (`ahead`) ma chwyt; przed „teraz” dziś – odrzucone; na jutro – przeniesienie z `ahead`, zaczęty traci przebieg', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(placeLogical(TODAY, 12 * 60)))
+    try {
+      vi.mocked(moveWeekBlock).mockResolvedValue({ status: 'saved', push: null, pushed: 0, begun: true, wrote: [] })
+      await mount([day(DATES[0]!, []), day(TODAY, [block('a', 600, 660, { ahead: true, state: 'ran' })]), day(DATES[2]!, [])])
+      expect(blockA().getAttribute('data-movable')).toBe('true')
+      // Today 10:40 – before now (12:00): refused, nothing written.
+      pointer(blockA(), 'pointerdown', colLeft(1) + 20, COL_TOP + 240 * WEEK_PPM + 8)
+      pointer(window, 'pointermove', colLeft(1) + 20, COL_TOP + 240 * WEEK_PPM + 8 + 33)
+      expect(q('week-drop')!.getAttribute('data-denied')).toBe('true')
+      pointer(window, 'pointerup', colLeft(1) + 20, COL_TOP + 240 * WEEK_PPM + 8 + 33, 0)
+      expect(moveWeekBlock).not.toHaveBeenCalled()
+      await new Promise((r) => setTimeout(r, 5))
+      // Tomorrow 12:00 – the move with `ahead`; it had begun – its run off the day (`unrunMoved`), no line of „Dodaj”.
+      pointer(blockA(), 'pointerdown', colLeft(1) + 20, COL_TOP + 240 * WEEK_PPM + 8)
+      pointer(window, 'pointermove', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8)
+      expect(q('week-drop')!.getAttribute('data-denied')).toBeNull()
+      pointer(window, 'pointerup', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8, 0)
+      expect(moveWeekBlock).toHaveBeenCalledWith(expect.objectContaining({ blockId: 'a', from: TODAY, to: DATES[2], startMin: 720, ahead: true }))
+      await act(async () => undefined)
+      expect(unrunMoved).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('nad dniem minionym miejsce jest odrzucone i puszczenie nic nie zapisuje', async () => {

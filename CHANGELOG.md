@@ -17,7 +17,7 @@ Koszt bloku to teraz koszt całego bloku: suma liczb z kafelków to dokładnie t
 
 **Kończenie, przenoszenie i kopiowanie bloków**
 - „Zakończ o…” w panelu biegnącego bloku i w menu jego kafelka w „Dziś”: wpisujesz godzinę od startu bloku do teraz, a blok zapisuje się jako zrobiony z tym końcem. Nic się nie przesuwa – zostaje luka; energia liczy blok do tej godziny. Nad osią „Zakończono o HH:MM · Cofnij”.
-- Każdy miniony blok dnia – niezaczęty, zaczęty albo skończony – przeciągniesz na „teraz” albo później i tam się przeniesie. Zaczęty albo skończony staje się w nowym miejscu niezaczęty, a jego przebieg znika z dnia (energia i oceny jak bez niego); „Cofnij” przywraca blok i jego przebieg.
+- Każdy miniony blok dnia – niezaczęty, zaczęty albo skończony – przeciągniesz na „teraz” albo później i tam się przeniesie (w „Dziś”, a w „Tygodniu” i „3 dniach” także na kolejny dzień). Zaczęty albo skończony staje się w nowym miejscu niezaczęty, a jego przebieg znika z dnia (energia i oceny jak bez niego); „Cofnij” przywraca blok i jego przebieg.
 - Ctrl+C na zaznaczonych blokach w „Dziś”, „Tygodniu” i „3 dniach” (także kilku naraz), Ctrl+V na wybranym dniu – w „Dziś” to dzień widoku, w „Tygodniu” i „3 dniach” dzień pod kursorem. Kopie stają w tych samych godzinach, ze wszystkim poza przebiegiem (kroki odznaczone), bez rozsuwania innych; linia „Wklejono N bloków · Cofnij”.
 
 **Sprawy i planowanie**

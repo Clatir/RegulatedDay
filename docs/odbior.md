@@ -4052,9 +4052,9 @@ Z plików strumieni; nie blokują odbioru.
 
 #### 1.42.0-KO.2 Miniony blok przeciągnięty na „teraz” albo później
 - [ ] Odebrane
-- **Automatycznie:** E2E `end-copy.spec.ts` (skończony blok w przyszłość + „Cofnij”), `tests/web/move-ahead.test.ts`, `tests/unit/engine/end-at.test.ts` – Ty: rzut oka.
-- **Jak sprawdzić:** przeciągnij w „Dziś” (a) skończony blok na za godzinę, (b) blok zaczęty w pauzie na „teraz”, (c) miniony blok stały niezaczęty na później, (d) któryś z nich w przeszłość; po (a) kliknij „Cofnij”.
-- **Oczekiwany efekt:** (a)–(c) blok przenosi się i stoi niezaczęty, bez ✓; linia „Przeniesiono: <nazwa> · przebieg zdjęty z dnia · Cofnij”; pas energii przed „teraz” wygląda jak bez tego bloku; (d) blok wraca na miejsce; „Cofnij” – blok znów skończony na starym miejscu, energia jak przed.
+- **Automatycznie:** E2E `end-copy.spec.ts` (skończony blok w przyszłość + „Cofnij”), `tests/web/move-ahead.test.ts`, `tests/web/move-ahead-week.test.ts`, `tests/web/day-grid.test.ts`, `tests/unit/engine/end-at.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** przeciągnij w „Dziś” (a) skończony blok na za godzinę, (b) blok zaczęty w pauzie na „teraz”, (c) miniony blok stały niezaczęty na później, (d) któryś z nich w przeszłość; po (a) kliknij „Cofnij”; w „Tygodniu” przeciągnij skończony blok z dzisiejszej kolumny na jutro i kliknij „Cofnij” nad kolumnami.
+- **Oczekiwany efekt:** (a)–(c) blok przenosi się i stoi niezaczęty, bez ✓; linia „Przeniesiono: <nazwa> · przebieg zdjęty z dnia · Cofnij”; pas energii przed „teraz” wygląda jak bez tego bloku; (d) blok wraca na miejsce; „Cofnij” – blok znów skończony na starym miejscu, energia jak przed; w „Tygodniu” blok staje jutro niezaczęty, linia „Przeniesiono: <nazwa> na <dzień> · przebieg zdjęty z dnia · Cofnij”, „Cofnij” – blok wraca do dziś z przebiegiem.
 - **Nie przechodzi, gdy:** minionego bloku nie da się chwycić; przeniesiony dalej ma ✓ albo liczy się do energii w starym miejscu; „Cofnij” nie przywraca przebiegu; biegnący blok da się przeciągnąć.
 
 #### 1.42.0-KO.3 Ctrl+C / Ctrl+V bloków na inny dzień
