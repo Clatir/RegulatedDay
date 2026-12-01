@@ -29,15 +29,13 @@ const fixed = (id: string, at: string, min: number): PlanBlock => block({ id, ca
 const fileOf = (date: string, plan: readonly PlanBlock[]): RawRecord => ({ schema: 1, date, blocks: plan.map((b) => blockJson(b)) })
 const dateOf = (rel: string) => /(\d{4}-\d{2}-\d{2})\.json$/.exec(rel)![1]!
 const after = (id: string, anchor: string, min: number): PlanBlock => ({ ...block({ id, cat: 'inne', after: anchor, min }), origin: 'user' })
-const PLAN = [flex('a', '09:00', 60), flex('p', '09:30', 30), flex('r', '10:30', 60), fixed('f', '08:00', 30), flex('z', '15:00', 30), flex('q', '10:45', 60), after('k', 'a', 20), flex('e', '07:00', 300), flex('w', '14:00', 30)]
+const PLAN = [flex('a', '09:00', 60), flex('p', '09:30', 30), flex('r', '10:30', 60), fixed('f', '08:00', 30), flex('z', '15:00', 30), flex('q', '10:45', 60), after('k', 'a', 20), flex('e', '07:00', 300)]
 
 function scenario() {
   const s = new Scenario({ date: TODAY, plan: PLAN, wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null)
   // „a” over, „p” begun and paused, „r” running, „f” fixed gone by not begun, „z” to come.
   // „e” 07:00–12:00 ended early (07:30, as „Zakończ o…” leaves it): over before its plan's end.
   s.start('e', '07:00').end('e', '07:30')
-  // „w” 14:00 begun early (08:00–08:20): dropped at its plan's hour – an empty edit (T3361).
-  s.start('w', '08:00').end('w', '08:20')
   return s.start('a', '09:00').end('a', '09:20').start('p', '09:30').pause('p', '09:40').start('r', '10:30').start('q', '10:45', { bg: true }).pause('q', '10:50')
 }
 
@@ -49,7 +47,7 @@ afterEach(() => {
   useGroupLine.setState({ lines: {} })
 })
 
-function stub(unrun: { ok: boolean; why: string | null } = { ok: true, why: null }, o: { asked?: boolean; queued?: string[] } = {}) {
+function stub(unrun: { ok: boolean; why: string | null } = { ok: true, why: null }, o: { asked?: boolean } = {}) {
   const files: Record<string, RawRecord | null> = { [TODAY]: fileOf(TODAY, PLAN), [TOMORROW]: null }
   const heard: Array<() => void> = []
   const held: EditEntry[] = []
@@ -69,7 +67,6 @@ function stub(unrun: { ok: boolean; why: string | null } = { ok: true, why: null
         return { status: 'applied' as const }
       }),
     planPushed,
-    queuedDays: async (dates: string[]) => dates.filter((d) => (o.queued ?? []).includes(d)),
     onData: (cb: () => void) => {
       heard.push(cb)
       return () => void heard.splice(heard.indexOf(cb), 1)
@@ -182,24 +179,6 @@ describe('D706 w „Tygodniu” i „3 dniach”', () => {
     expect(await afterMoveWeek(m, res)).toBe(false)
     expect(useUi.getState().toasts.map((x) => x.text)).toEqual([UNRUN_ASKED_TEXT])
     expect(t.timer).not.toHaveBeenCalled()
-  })
-
-  it('T3361: w obrębie dnia – zaczęty wcześnie na godzinę z planu (pusta edycja): bez kolejki – `unrun` i linia; z wpisem w kolejce – bez `unrun`', async () => {
-    const s = stub()
-    // „w” planned 14:00, run 08:00–08:20: dropped at its plan's hour – nothing of the plan to write.
-    const m: WeekMove = { blockId: 'w', name: 'Pisanie', from: TODAY, to: TODAY, startMin: lm('14:00'), ahead: true }
-    const res = await moveWeekBlock(m, AT)
-    expect(res).toMatchObject({ status: 'saved', begun: true, wrote: [] })
-    expect(await afterMoveWeek(m, res)).toBe(true)
-    expect(s.timer).toHaveBeenCalledWith({ a: 'unrun', block: 'w', day: TODAY })
-    expect(useGroupLine.getState().lines.week!.text).toBe('Przeniesiono: Pisanie · przebieg zdjęty z dnia')
-    useGroupLine.setState({ lines: {} })
-    const q = stub({ ok: true, why: null }, { queued: [TODAY] })
-    const again = await moveWeekBlock(m, AT)
-    expect(again.begun).toBeUndefined()
-    expect(await afterMoveWeek(m, again)).toBe(false)
-    expect(q.timer).not.toHaveBeenCalled()
-    expect(useUi.getState().toasts.map((t) => t.text)).toContain('Blok już stoi w tym miejscu – przebieg został w dniu.')
   })
 
   it('T3359, T3360: zapis na inny dzień stał się pytaniem – `unrun` nie wysłany ani po odpowiedzi; jeden dymek; `afterMoveWeek` nic nie robi', async () => {

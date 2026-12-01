@@ -165,17 +165,15 @@ export async function pushDayBlocks(
   seen: RawRecord | null,
   change: (raw: RawRecord) => RawRecord,
   pushed: readonly PushedStart[],
-  sent: { entry: EditEntry | null; made: RawRecord | null; standing?: PlanStanding; state?: SendState; guard?: () => boolean | Promise<boolean>; blocked?: boolean; read?: RawRecord | null; strict?: boolean } = { entry: null, made: null },
+  sent: { entry: EditEntry | null; made: RawRecord | null; standing?: PlanStanding; state?: SendState; guard?: () => boolean; blocked?: boolean } = { entry: null, made: null },
   line = true,
   stands?: (raw: RawRecord) => PlanStanding
 ): Promise<EditOutcome[] | null> {
   const out = await trySaveWith(async () => {
     // T3361: `guard` – asked in the turn of the write (a question about the day waiting): nothing written, `blocked` says so.
-    sent.blocked = (await sent.guard?.()) === true
+    sent.blocked = sent.guard?.() === true
     if (sent.blocked) return []
     const before = (await dayFilesNow([date], () => seen))[date] ?? null
-    // T3361: the file the edit is made over (as the window sees it – with this computer's queued edits).
-    sent.read = before
     sent.standing = stands?.(dayRaw(before, date)) ?? 'stands'
     if (sent.standing !== 'stands') return []
     const after = withPushed(dayRaw(before, date), date, change, pushed)
@@ -184,8 +182,7 @@ export async function pushDayBlocks(
     return [sent.entry]
     // `sent.state` – whether it was sent (a fate not known after the send is a question to its caller, `saveAnswer`).
   }, sent.state)
-  // T3361: `strict` (a move of a begun block) – the bar hears of a push only once the move is written into the file (`moveFate` 'saved').
-  if ((sent.strict ? moveFate(out, sent.state) === 'saved' : isSaved(out)) && sent.entry && pushed.length) {
+  if (isSaved(out) && sent.entry && pushed.length) {
     try {
       await (line ? window.rd.planPushed(date, pushed.length, sent.entry, sent.made) : window.rd.planPushed(date, pushed.length, sent.entry, sent.made, false))
     } catch {
@@ -601,49 +598,26 @@ export const clickResize = (block: string, date: string, to: number, confirm: bo
  * timer's `unrun`: the day folds as if it never began – the energy, the grades); `unrun` refused – the plan goes back and it is said (a block that has not
  * begun meanwhile – the move alone). The line of „Dziś” „Przeniesiono: <nazwa> · przebieg zdjęty z dnia[ · Nakłada się …] · [Rozsuń ·] Cofnij”: its
  * „Cofnij” brings the run back first (`rerun`; refused – said, the plan stays), then the plan (while the file stands as the move left it).
- * T3360, T3361: a day with a question about it waiting (`dayAsked` – the questions of the view; the queue's overlay of a pending edit is no write) – the
- * move is refused in the turn of the write (`guard` through `pushDayBlocks`: `MOVE_ASKED_TEXT`), nothing saved, nothing taken off. The run leaves the day
- * only when the move is written into the file (`moveFate` 'saved' – every entry `applied`); a question, an edit `waiting`, a fate not known – it stays,
- * neither now nor later, one word (`moveFateSaid`), the save's own notice of a question not besides it (`SendState.saysPending`). An empty edit (the plan
- * has this hour already – a block begun early, dropped at its plan's hour): the run off the day when, in the turn of the write, the day has no question
- * and no edit of this computer queued (`queuedDays` – then the file read is the file itself) and the block stands there (`o.at`) – „Cofnij” brings the run
- * back alone; otherwise its run stays: „Blok już stoi w tym miejscu…” where it stands, „Przeniesienie czeka na zapis…” where it does not.
+ * T3360 (final review, replaces part of T3359): a day with a question about it waiting (`dayAsked` – the questions of the view; the queue's overlay of a
+ * pending edit is no write) – the move is refused at once (`MOVE_ASKED_TEXT`), nothing saved, nothing taken off. A plan's write that is not saved at once
+ * (`moveFate`: a question, or sent with its fate not known) takes nothing off, neither now nor later – one word (`moveFateSaid`), the save's own notice
+ * not besides it (`SendState.saysPending`). An empty edit (the plan has this hour already) – the run off the day all the same, nothing of the plan to
+ * take back.
  */
 export async function moveBegunBlock(o: MoveBegun): Promise<boolean> {
-  // T3361: the question and the queue are asked in the turn of the write (`guard` through `pushDayBlocks`, as `moveWithinDay`) – never read before it.
-  let queued: boolean | null = null
-  const guard = async (): Promise<boolean> => {
-    if (dayAsked([o.date])) return true
-    queued = await queuedDay(o.date)
-    return false
-  }
-  const sent: MoveSent = { entry: null, made: null, state: { afterSend: false, saysPending: true }, guard, strict: true }
+  // T3361: the question is asked in the turn of the write (`guard` through `pushDayBlocks`, as `moveWithinDay`) – never one read before it.
+  const sent: MoveSent = { entry: null, made: null, state: { afterSend: false, saysPending: true }, guard: () => dayAsked([o.date]) }
   const r = await o.save(sent)
   if (sent.blocked) {
     toast(MOVE_ASKED_TEXT, 'info', 8000)
     return false
   }
   const fate = moveFate(r.out, sent.state)
-  if (fate === 'empty') {
-    const at = o.at?.(sent.read ?? null) === true
-    if (queued === false && at) return unrunAfterMove(o, null, null)
-    toast(at ? MOVE_EMPTY_TEXT : UNRUN_ASKED_TEXT, 'info', 8000)
-    return false
-  }
   if (fate !== 'saved') {
     moveFateSaid(fate)
     return false
   }
   return unrunAfterMove(o, sent.entry, sent.made)
-}
-
-/** T3361: whether the day's file has edits of this computer still queued (`dayFiles` lays them over it); null – not known (no answer): taken as queued. */
-export async function queuedDay(date: string): Promise<boolean | null> {
-  try {
-    return (await window.rd.queuedDays([date])).includes(date)
-  } catch {
-    return null
-  }
 }
 
 /** T3360: a move of a begun block gone by is refused while a day it touches has a question waiting („Dziś”, „Tydzień”). */
@@ -688,12 +662,8 @@ export interface MoveSent {
   made: RawRecord | null
   state?: SendState
   /** T3361: asked in the turn of the write – true: nothing is written (`blocked`). */
-  guard?: () => boolean | Promise<boolean>
+  guard?: () => boolean
   blocked?: boolean
-  /** T3361: the day's file the edit was made over (`pushDayBlocks`). */
-  read?: RawRecord | null
-  /** T3361: the effects of the save (the bar's marker, a buffer taken, the blocks pushed) only for a move written into the file (`moveFate` 'saved'). */
-  strict?: boolean
 }
 
 /** What a move of a begun block gone by needs (`moveBegunBlock`). */
@@ -703,8 +673,6 @@ export interface MoveBegun {
   name: string
   save: (sent: MoveSent) => Promise<{ out: EditOutcome[] | null }>
   lies: MoveLies
-  /** T3361: whether the day's file (as read in the turn of the write) has the block where it was dropped. */
-  at?: (raw: RawRecord | null) => boolean
 }
 
 /** T3360: the move of a begun block became a question – its run stays in the day (no promise of later). */
@@ -728,7 +696,7 @@ export async function timerSaid(req: TimerIn, failed: string): Promise<TimerResu
 
 /** After the move is written: the run off the day (`unrun`); refused – the plan goes back; the line with one „Cofnij” of both. */
 async function unrunAfterMove(o: MoveBegun, entry: EditEntry | null, made: RawRecord | null): Promise<boolean> {
-  // A move written into the file (`moveFate` 'saved'), or an empty edit with no question nor queued edit of the day and the block where it was dropped (T3361).
+  // Only a written move (`moveFate` 'saved' – never an empty edit, T3361) comes here.
   const u = await timerSaid({ a: 'unrun', block: o.id, day: o.date }, UNRUN_FAILED_TEXT)
   if (!u.ok && u.code !== 'notBegun') {
     toast(`Nie przeniesiono: ${u.why ?? 'przebieg nie zszedł z dnia'}`, 'error', 6000)
@@ -742,7 +710,7 @@ async function unrunAfterMove(o: MoveBegun, entry: EditEntry | null, made: RawRe
       if (!b.ok) return `Nie cofnięto: ${b.why ?? RERUN_FAILED_TEXT}`
       runBack = false
     }
-    // An empty edit (the plan had this hour – T3361) – nothing of the plan to take back: the run alone.
+    // An empty edit (the plan had this hour) – nothing of the plan to take back.
     return undoneWith(entry ? ((await undoEditAnswer(o.date, entry, made)) ?? undefined) : undefined)
   }
   // A block whose start was taken back meanwhile (`notBegun`) had no run to take off: the line says the move alone.
