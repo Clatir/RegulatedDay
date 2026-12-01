@@ -157,8 +157,6 @@ interface MoveMade {
   fields: Array<{ date: string; undo: FieldsUndo[] }> | null
   energy: EnergyChange | null
   series: boolean
-  /** The day each block taken left (its „Rozsuń” on another day asks that day, `DaySpread.moved`). */
-  fromOf: ReadonlyMap<string, string>
 }
 
 async function moveGroup(o: DayGroupDrag): Promise<GroupDragDone> {
@@ -174,7 +172,7 @@ async function moveGroup(o: DayGroupDrag): Promise<GroupDragDone> {
     const raws = new Map(dates.map((d) => [d, files[d] ?? null]))
     const judged = judgeDrag(days, o.keys, o.delta, today, o.inView ? { inView: o.inView } : {})
     if (!judged.take.length) {
-      made = { today, stayed: judged.stayed, dragged: null, whole: [], fields: null, energy: null, series: false, fromOf: new Map() }
+      made = { today, stayed: judged.stayed, dragged: null, whole: [], fields: null, energy: null, series: false }
       return []
     }
     const d = draggedDays({ days, raws }, judged, today, { onUnsettled })
@@ -194,7 +192,7 @@ async function moveGroup(o: DayGroupDrag): Promise<GroupDragDone> {
       const e = editOf(paths.day(x.date), x.before, x.after)
       return e ? [{ date: x.date, entry: e, made: e.create ? x.after : null }] : []
     })
-    made = { today, stayed: judged.stayed, dragged: d, whole, fields, energy: energyOf(days, d, today), series: seriesIn(days, [...judged.take, ...judged.along]), fromOf: new Map([...judged.take, ...judged.along].map((t) => [t.id, t.date])) }
+    made = { today, stayed: judged.stayed, dragged: d, whole, fields, energy: energyOf(days, d, today), series: seriesIn(days, [...judged.take, ...judged.along]) }
     return [...owners, ...rest.map((e) => (after.length ? { ...e, after } : e))]
   }, state)
   const status = statusOf(out, state)
@@ -214,7 +212,7 @@ async function moveGroup(o: DayGroupDrag): Promise<GroupDragDone> {
   const lies = overlapWords(overlap)
   const text = dragLineText({ copy: false, moved, stayed: stayed.map((s) => s.why), energy: m.energy, series: m.series })
   const done: GroupDragDone = { status, moved, stayed, pushed, text: lies ? `${text} · ${lies}` : text, undo: null }
-  const spread = overlap?.blocks.length ? d.days.flatMap((x) => (x.spread?.length ? [daySpread(x.date, x.plan, x.spread, d.moved, m.fromOf)] : [])) : []
+  const spread = overlap?.blocks.length ? d.days.flatMap((x) => (x.spread?.length ? [daySpread(x.date, x.plan, x.spread, d.moved, x.after)] : [])) : []
   if (spread.length) done.spread = spread
   if (m.energy) done.energy = m.energy
   const fields = m.fields

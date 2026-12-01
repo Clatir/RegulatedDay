@@ -156,7 +156,7 @@ export function pushApart(ctx: DayContext, state: DayState, plan: readonly PlanB
   const axisFrom = (b: BlockInfo): number => onAxis.get(b.id)?.from ?? before.get(b.id)!.from
   /**
    * D708: counted by the chain (`ForecastInput.chain`), as every push was counted before the rigid axis – but only the blocks that have to move
-   * follow it (`moving`): every other block is pinned where the axis shows it (`pinned`, D701: the block put and the `placed` ones at their hours,
+   * follow it (taken out of `pins` by `move`): every other block is pinned where the axis shows it (`pinned`, D701: the block put and the `placed` ones at their hours,
    * beside a fixed block they lie on; a block before it on a fixed one, on another block, overdue at now – where it stands, never jumping ahead
    * for the count). The set of the pinned changes as blocks start to move (the forecaster reads it at each count).
    */

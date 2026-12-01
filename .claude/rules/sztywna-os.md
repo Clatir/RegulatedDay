@@ -58,15 +58,17 @@ przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstaw
 - „Tydzień” pojedynczo (`weekMove.ts`): bez `pushedOn`; `WeekMoved.lies`, `WeekPush.lies` / `act` („Rozsuń” w `WeekPushLine`).
 - „Rozsuń” = `groupActions.ts` `spreadDays(view, [daySpread(date, plan, pushed, ruszone)])`: zapis startów policzonych przy ruchu, tylko gdy
   przesuwane stoją nadal na `fromMin`, a ruszone (`DaySpread.moved` – id, start i długość z planu po ruchu) stoją tam, gdzie je postawił ruch, tak
-  samo długie (`blockNow`: plik dnia, bez wpisu – plan), a przyniesione z innego dnia (`from`) – ten dzień ma nadal `movedTo` tutaj (inaczej
-  `SPREAD_CHANGED_TEXT`, np. po „Cofnij” ruchu albo krawędzi); linia „Przesunięto N bloków · Cofnij” (`undoEditDays`), pasek – wyzwalacz znacznika.
+  samo długie, według pliku dnia: zapisany ruchem (`inFile`, z `daySpread(…, fileAfter)`; pominięte – jeden blok, zapisany) i nieobecny w pliku –
+  zmiana (np. „Cofnij” bloku szablonu, innego dnia, „Usuń”); niezapisany (idzie z kotwicą) – jak plan (inaczej `SPREAD_CHANGED_TEXT`, np. po
+  „Cofnij” ruchu albo krawędzi); linia „Przesunięto N bloków · Cofnij” (`undoEditDays`), pasek – wyzwalacz znacznika.
 - `GroupLine` – drugi przycisk (`GroupAct`, `actGroupLine`: linia znika, akcja raz).
 
 ## Linie nad osią „Dziś” (`RigidLines.tsx`)
 - „Nachodzi na „X” · Przesuń resztę o N min” (dziś) – `runBlockGroup('today', [X], shiftRest N)`.
 - „Bufor po „X” · Wstaw” (dziś i przyszłe; najbliższa propozycja – `nearestProposal`: koniec bloku źródłowego z prognozy dziś, z planu innego
   dnia) – `context.ts` `bufferProposals` / `insertedBuffer` (bufor bez kosztu planu – Twój, D582; dziś – `live` stan dnia: miejsce i starty
-  przesuniętych z prognozy na żywo, `pushApart` bufora, długość przycięta `bufferRoom` do najbliższego niezaczętego stałego od jego miejsca i do pory snu; inny dzień – `plannedBuffers(…, only)`), zapis `pushDayBlocks(…, line false)`, linia
+  przesuniętych z prognozy na żywo, `pushApart` bufora, długość przycięta `bufferRoom` do startu pierwszego stałego (czekającego), który nie biegnie i nie skończył się przed buforem (zaczęty wg planu
+  przed nim – bez miejsca, null), i do pory snu; inny dzień – `plannedBuffers(…, only)`), zapis `pushDayBlocks(…, line false)`, linia
   „Wstawiono bufor po „X” · Cofnij”.
 
 ## Timer (D701)

@@ -230,3 +230,20 @@ describe('przegląd r3 – „Wstaw” bufora dziś: stały biegnący i pora snu
     expect(insert(plan, s, '22:30')?.buffer.durationMin).toBe(10)
   })
 })
+
+describe('przegląd r4 – „Wstaw” bufora dziś na stałym, który już się zaczął wg planu', () => {
+  it('niezaczęty stały od 12:15 przez miejsce bufora (12:30 – spotkanie zaległe od teraz) – nie ma miejsca: bez bufora', () => {
+    const SAT = '2026-10-31'
+    const changes: SettingsChange[] = [{ id: 'c1', from: SAT, at: null, made: 1, patch: { decompress: { on: true } } }]
+    const inputs: PlanInputs = { changes, templates: [], lectures: [], series: [], routines: [] }
+    const meet: PlanBlock = { ...block({ id: 'meet', cat: 'inne', at: '10:00', min: 90, origin: 'user' }), costs: { head: 0, emotions: 18, senses: 0, body: 0 } }
+    const plan = [meet, block({ id: 'f', cat: 'inne', at: '12:15', min: 75, fixed: true, origin: 'user' })]
+    const file: DayFile = { ...dayFileFrom({}, SAT), dayType: 'weekend', blocks: plan }
+    // The meeting not begun at 11:00: the axis shows it from now to 12:30 – its buffer after it, on the fixed block begun by its plan at 12:15.
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan }).observe('07:00', null)
+    const t = placeLogical(SAT, lm('11:00'))
+    const ctx = dayContextOf(inputs, { date: SAT, events: s.events.filter((e) => e.t <= t), dayFile: file, nextFile: null }, marketDay, t)
+    // Before: the fixed block starting before the buffer skipped – a buffer of 15 min laid on it.
+    expect(insertedBuffer(ctx, changes, file, 'meet', computeDay(ctx))).toBeNull()
+  })
+})

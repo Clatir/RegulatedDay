@@ -193,3 +193,46 @@ describe('przegląd r3 – dymek „Dodaj” w „Tygodniu”', () => {
     expect(useUi.getState().toasts.map((t) => t.text)).toContain(`${plDateWithWeekday(D1)}: nakłada się na stały (12:00)`)
   })
 })
+
+describe('przegląd r4 – „Rozsuń” po „Cofnij” bloku z szablonu i po „Usuń” ruszonego', () => {
+  const tplOf = () => templateFrom({ id: 't', dayType: 'zwykly', versions: [{ from: '2020-01-01', blocks: [{ id: 'a', categoryId: 'inne', startMin: lm('11:00'), durationMin: 30 }] }] })!
+  const templateId = (tpl: ReturnType<typeof tplOf>) => createDay({ date: D1, changes: [], templates: [tpl], lectures: [], series: [], dayFile: null, holidays: marketDay, at: null }).blocks.find((b) => b.origin === 'template')!.id
+
+  it('blok szablonu 11:00 + c 11:45: „Przesuń o +30”, „Cofnij”, „Rozsuń” – nic nie zapisane', async () => {
+    const tpl = tplOf()
+    const a = templateId(tpl)
+    const s = stub({ [D1]: fileOf(D1, [flex('c', '11:45', 30)]) })
+    useData.setState({ templates: [tpl] })
+    const r = await changeDayGroup(D1, [a], { k: 'shift', minutes: 30 }, { at: AT })
+    expect(r.spread?.map((d) => d.pushed.map((p) => [p.id, p.startMin]))).toEqual([[['c', lm('12:00')]]])
+    await r.undo!()
+    // Before: the block of the template gone from the file read as the plan after the move – „stands”, c pushed behind a block back at 11:00.
+    expect(await spreadDays('today', r.spread!, AT)).toBe(SPREAD_CHANGED_TEXT)
+    expect(startsOf(s.files[D1], D1).c).toBe(lm('11:45'))
+  })
+
+  it('przeciągnięcie jednego bloku szablonu („Dziś”, `liesOf`), potem „Cofnij” (plik bez niego): „Rozsuń” nic nie zapisuje', async () => {
+    const tpl = tplOf()
+    const a = templateId(tpl)
+    const s = stub({ [D1]: fileOf(D1, [flex('c', '11:45', 30)]) })
+    useData.setState({ templates: [tpl] })
+    const plan = [...createDay({ date: D1, changes: [], templates: [tpl], lectures: [], series: [], dayFile: null, holidays: marketDay, at: null }).blocks, flex('c', '11:45', 30)]
+    const sc = new Scenario({ date: D1, plan })
+    const ctx = sc.contextAt(sc.at('08:00'))
+    const d = { ctx, state: computeDay(ctx) }
+    const c = dragChange(d, a, { startMin: lm('11:30'), endMin: lm('12:00') }, null, { startMin: lm('11:00'), endMin: lm('11:30') }, true)!
+    const spread = moveSpread(d, c)
+    expect(spread.map((p) => [p.id, p.startMin])).toEqual([['c', lm('12:00')]])
+    expect(await spreadDays('today', [daySpread(D1, planAfter(ctx.plan, c), spread, [a])], AT)).toBe(SPREAD_CHANGED_TEXT)
+    expect(startsOf(s.files[D1], D1).c).toBe(lm('11:45'))
+  })
+
+  it('„Przesuń o +30” bloku użytkownika, potem „Usuń” go: „Rozsuń” nic nie zapisuje', async () => {
+    const s = stub({ [D1]: fileOf(D1, [flex('x', '11:00', 30), flex('c', '11:45', 30)]) })
+    const r = await changeDayGroup(D1, ['x'], { k: 'shift', minutes: 30 }, { at: AT })
+    expect(r.spread?.[0]?.pushed.map((p) => p.id)).toEqual(['c'])
+    s.files[D1] = fileOf(D1, [flex('c', '11:45', 30)])
+    expect(await spreadDays('today', r.spread!, AT)).toBe(SPREAD_CHANGED_TEXT)
+    expect(startsOf(s.files[D1], D1)).toEqual({ c: lm('11:45') })
+  })
+})

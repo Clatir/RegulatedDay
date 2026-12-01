@@ -16,6 +16,7 @@ import { dayFileFrom, templateFrom, type PlanBlock } from '@shared/model/plan'
 import type { AnyEvent } from '@shared/model/events'
 import { placeLogical } from '@shared/time/day'
 import { tellMoved, undoWeekLine, undoWeekPush, weekPushStanding } from '@renderer/features/week/weekActions'
+import { SPREAD_CHANGED_TEXT } from '@renderer/features/today/groupActions'
 import type { Names } from '@shared/blockName'
 import { moveTarget } from '@shared/engine/planEdit'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
@@ -206,6 +207,10 @@ describe('D417 – przeniesienie bloku na inny dzień', () => {
     showWeekPush(r.push!)
     s.sent.length = 0
     await undoWeekLine()
+    // „Rozsuń” of the move taken back (D708): x is gone from the target day – nothing written (the plan changed since the move).
+    const sent = s.sent.length
+    expect(await r.push!.act!.run()).toBe(SPREAD_CHANGED_TEXT)
+    expect(s.sent.length).toBe(sent)
     expect(rels(s)).toEqual([[D1, D2]])
     expect(blocksOf(s.files[D1], D1).find((b) => b.id === 'x')).toMatchObject({ startMin: lm('11:00'), moves: 0 })
     expect(dayFileFrom(s.files[D1]!, D1).movedTo).toEqual({})
