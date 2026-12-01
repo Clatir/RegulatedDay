@@ -174,7 +174,7 @@ export function laterWins(path: readonly unknown[]): boolean {
 }
 
 /**
- * T3534: rd.json's fields whose change alone keeps no version in the history – the cost configurator's (its draft saved every minute would push
+ * T3534: rd.json's fields whose change alone keeps no version in the history – the cost configurator's (its draft saved every 15 s would push
  * the settings' versions out of the 40 kept, `MAX_PER_RECORD`). A change of anything else with it keeps the version as ever.
  */
 export const HISTORY_QUIET_FIELDS: readonly string[] = ['costWizard']

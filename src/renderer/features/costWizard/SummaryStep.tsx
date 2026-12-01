@@ -25,7 +25,7 @@ function Cell({ row, pool, off, hint }: { row: SummaryRow; pool: Pool; off: bool
   // A pool written with the base's number (T3548): shown „przed → po” like a change, in the ordinary weight – nothing of it was asked for.
   if (c.copied && !c.changed)
     return (
-      <span className={cx('tabular-nums', off ? 'text-muted line-through' : negative ? 'text-sea' : 'text-fg')} title={COPIED_TITLE} data-testid="summary-copied">
+      <span className={cx('tabular-nums', negative ? 'text-sea' : 'text-fg')} title={COPIED_TITLE} data-testid="summary-copied">
         {costNumber(c.before)} → {costNumber(c.after)}
       </span>
     )
@@ -49,7 +49,7 @@ export function SummaryStep({ draft, items }: { draft: WizardDraft; items: reado
     <>
       <div className="px-8 pb-2.5 pt-4">
         <h1 className="text-[20px] font-medium">Sprawdź, co się zmieni</h1>
-        <p className="mt-1.5 text-[13px] text-muted">Nic nie jest jeszcze zapisane. Odznacz wydarzenie, którego nie chcesz zmieniać. Pogrubione – zmiana, szare – bez zmian.</p>
+        <p className="mt-1.5 text-[13px] text-muted">Nic nie jest jeszcze zapisane. Odznacz wydarzenie, którego nie chcesz zmieniać. Pogrubione – zmiana, szare – bez zmian, zwykłe „3 → 3” – przestaje dziedziczyć z podkategorii.</p>
       </div>
       <div className="flex flex-wrap items-center gap-3 px-8 pb-2.5">
         <FromBar />

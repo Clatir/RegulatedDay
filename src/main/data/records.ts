@@ -74,7 +74,7 @@ export class RecordStore {
     if (before.status === 'broken') throw new BrokenRecordError(rel)
     if (before.status === 'unreadable') throw new Error(before.why)
     const c = classify(rel)
-    // T3534: rd.json changed only in the cost configurator's fields (its draft every minute) keeps no version – the 40 kept are the settings'.
+    // T3534: rd.json changed only in the cost configurator's fields (its draft every 15 s) keeps no version – the 40 kept are the settings'.
     const quiet = c?.kind === 'settings' && !c.conflict && before.status === 'ok' && quietChange(before.value, value)
     if (before.status === 'ok' && c && reason !== 'auto' && !quiet && !deepEqual(before.value, value)) {
       const { kind, id } = historyKey(c)

@@ -10,10 +10,12 @@ let release: (() => void) | null = null
 let hold = false
 let saveOk = true
 let applyResult: number | null = 3
+let applyGate: Promise<void> | null = null
 const applied: WizardDraft[] = []
 vi.mock('@renderer/features/costWizard/costWizardSave', () => ({
   applyWizard: async (_items: unknown, d: WizardDraft): Promise<number | null> => {
     applied.push(d)
+    if (applyGate) await applyGate
     return applyResult
   },
   saveDraft: async (d: WizardDraft): Promise<boolean> => {
@@ -23,7 +25,7 @@ vi.mock('@renderer/features/costWizard/costWizardSave', () => ({
   }
 }))
 
-const { DRAFT_SAVE_GAP_MS, DRAFT_SAVE_MS, changeDraft, finishWizard, flushDraft, freezeDraft, goToStep, openWizard, pauseWizard, saveCosts, settleDraft, useWizard } = await import('@renderer/features/costWizard/wizardStore')
+const { DRAFT_SAVE_GAP_MS, DRAFT_SAVE_MS, RETRY_MS, changeDraft, finishWizard, flushDraft, freezeDraft, goToStep, openWizard, pauseWizard, saveCosts, settleDraft, useWizard } = await import('@renderer/features/costWizard/wizardStore')
 
 const NONE = { light: null, heavy: null, regen: null }
 const draft = (over: Partial<WizardDraft> = {}): WizardDraft => ({
@@ -45,6 +47,7 @@ beforeEach(() => {
   saveOk = true
   release = null
   applyResult = 3
+  applyGate = null
   applied.length = 0
   finishWizard()
 })
@@ -92,23 +95,111 @@ describe('szkic w pamięci okna', () => {
     expect(saved).toHaveLength(3)
   })
 
-  it('zapis, który się nie udał, nie liczy się do odstępu: ponowienie po 1,5 s, potem odstęp od udanego (T3546)', async () => {
+  it('zapis, który się nie udał: ponowienia po 1,5 s, 15 s i 60 s, potem szkic czeka na zmianę albo flushDraft (T3549)', async () => {
+    expect(RETRY_MS).toEqual([1500, 15_000, 60_000])
     openWizard(draft())
     saveOk = false
     changeDraft((d) => ({ ...d, values: { a: { head: 1 } } }))
-    await vi.advanceTimersByTimeAsync(DRAFT_SAVE_MS)
+    await vi.advanceTimersByTimeAsync(1500)
     expect(saved).toHaveLength(1)
-    await vi.advanceTimersByTimeAsync(DRAFT_SAVE_MS)
+    await vi.advanceTimersByTimeAsync(1500)
     expect(saved).toHaveLength(2)
-    saveOk = true
-    await vi.advanceTimersByTimeAsync(DRAFT_SAVE_MS)
-    expect(saved).toHaveLength(3)
-    // Udany zapis stoi: dalsza zmiana czeka odstęp od niego.
-    changeDraft((d) => ({ ...d, values: { a: { head: 2 } } }))
-    await vi.advanceTimersByTimeAsync(DRAFT_SAVE_GAP_MS - 100)
-    expect(saved).toHaveLength(3)
+    await vi.advanceTimersByTimeAsync(14_900)
+    expect(saved).toHaveLength(2)
     await vi.advanceTimersByTimeAsync(200)
+    expect(saved).toHaveLength(3)
+    await vi.advanceTimersByTimeAsync(59_800)
+    expect(saved).toHaveLength(3)
+    await vi.advanceTimersByTimeAsync(300)
     expect(saved).toHaveLength(4)
+    // Po trzecim ponowieniu koniec: nic nie zapisuje się samo, choćby minęło dużo czasu.
+    await vi.advanceTimersByTimeAsync(DRAFT_SAVE_GAP_MS * 40)
+    expect(saved).toHaveLength(4)
+    // Następna zmiana albo wyjście z okna zaczyna od nowa.
+    saveOk = true
+    changeDraft((d) => ({ ...d, values: { a: { head: 2 } } }))
+    await vi.advanceTimersByTimeAsync(DRAFT_SAVE_MS)
+    expect(saved).toHaveLength(5)
+    expect(saved[4]!.values).toEqual({ a: { head: 2 } })
+  })
+
+  it('po wyczerpaniu ponowień flushDraft zapisuje szkic i znowu ponawia (T3549)', async () => {
+    openWizard(draft())
+    saveOk = false
+    changeDraft((d) => ({ ...d, values: { a: { head: 1 } } }))
+    await vi.advanceTimersByTimeAsync(1500 + 1500 + 15_000 + 60_000 + 100)
+    expect(saved).toHaveLength(4)
+    await vi.advanceTimersByTimeAsync(DRAFT_SAVE_GAP_MS * 10)
+    expect(saved).toHaveLength(4)
+    flushDraft()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(saved).toHaveLength(5)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(saved).toHaveLength(6)
+  })
+
+  it('odstęp 15 s liczy się od zapisu w toku, nie od udanego (T3549)', async () => {
+    openWizard(draft())
+    hold = true
+    changeDraft((d) => ({ ...d, values: { a: { head: 1 } } }))
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(saved).toHaveLength(1)
+    // Zapis trwa: kolejna zmiana nie wypuszcza drugiego wcześniej niż 15 s od jego początku.
+    await vi.advanceTimersByTimeAsync(1500)
+    changeDraft((d) => ({ ...d, values: { a: { head: 2 } } }))
+    hold = false
+    release!()
+    await vi.advanceTimersByTimeAsync(DRAFT_SAVE_GAP_MS - DRAFT_SAVE_MS - 100)
+    expect(saved).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(saved).toHaveLength(2)
+  })
+
+  it('porażka starszego zapisu przy nowszym udanym nic nie rusza: bez ponowienia (T3549)', async () => {
+    openWizard(draft())
+    hold = true
+    goToStep(1)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(saved).toHaveLength(1)
+    // Nowszy zapis przechodzi, starszy kończy się porażką dopiero potem.
+    hold = false
+    goToStep(2)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(saved).toHaveLength(2)
+    saveOk = false
+    release!()
+    await vi.advanceTimersByTimeAsync(DRAFT_SAVE_GAP_MS * 5)
+    expect(saved).toHaveLength(2)
+  })
+
+  it('zmiana kroku w trakcie zapisu kosztów, który nic nie zapisał: szkic z nowym krokiem zapisany po jego końcu (T3551)', async () => {
+    openWizard(draft({ step: 5 }))
+    applyResult = 0
+    let open!: () => void
+    applyGate = new Promise<void>((r) => (open = r))
+    const p = saveCosts([])
+    await vi.advanceTimersByTimeAsync(0)
+    goToStep(4)
+    await vi.advanceTimersByTimeAsync(DRAFT_SAVE_GAP_MS)
+    expect(saved).toHaveLength(0)
+    open()
+    expect(await p).toBe(false)
+    await vi.advanceTimersByTimeAsync(DRAFT_SAVE_MS)
+    expect(saved.map((d) => d.step)).toEqual([4])
+    expect(useWizard.getState().open).toBe(true)
+  })
+
+  it('kilka „Przerwij” i Esc w trakcie zapisu kosztów to jedna pauza: jeden zapis szkicu po odmrożeniu (T3552)', async () => {
+    openWizard(draft({ step: 5 }))
+    freezeDraft(true)
+    const first = pauseWizard()
+    const second = pauseWizard()
+    expect(second).toBe(first)
+    await vi.advanceTimersByTimeAsync(DRAFT_SAVE_GAP_MS)
+    freezeDraft(false)
+    await Promise.all([first, second, pauseWizard()])
+    expect(saved).toHaveLength(1)
+    expect(useWizard.getState().open).toBe(false)
   })
 
   it('okno traci fokus albo znika (flushDraft): niezapisane zmiany od razu, bez zmian – nic, w trakcie zapisu kosztów – nic (T3546)', async () => {

@@ -400,6 +400,17 @@ describe('podsumowanie (D728, D729, T3481)', () => {
     expect([quiet.writes, quiet.copied]).toEqual([false, []])
   })
 
+  it('T3548 (r3): `copied` tylko przy bazie – rutyna bez podkategorii rodzaju „rutyna” nic nie dziedziczy, więc nic nie kopiuje', () => {
+    const lone = items(settings({ rutyny: { kind: 'other' } }), [routine('r1', 'Poranek', null)])
+    expect(byKey(lone, 'r:r1').baseKey).toBeUndefined()
+    const row = summaryRows(lone, draft({ values: { 'r:r1': { head: 5 } } })).find((r) => r.key === 'r:r1')!
+    expect(row).toMatchObject({ after: c(5, 0, 0, 0), changed: ['head'], writes: true, copied: [] })
+    // A base the list does not have (archived): nothing to follow either.
+    const gone = items(settings(), [routine('r1', 'Poranek', null)], { categories: { rutyny: { archived: true } } })
+    expect(byKey(gone, 'r:r1').baseKey).toBe('c:rutyny')
+    expect(summaryRows(gone, draft({ values: { 'r:r1': { head: 5 } } })).find((r) => r.key === 'r:r1')!.copied).toEqual([])
+  })
+
   it('drabinka (D733): od najlżejszej (najmocniej regenerującej) do najcięższej po „po”, remis – kolejność listy', () => {
     const rows = summaryRows(list, draft({ values: { 'c:inne': { head: 10 }, 'c:analiza': { head: -4 }, 'c:sesja': { head: 10 }, 'c:projekty': { head: 0 } } }))
     expect(ladder(rows, 'head').map((r) => r.key)).toEqual(['c:analiza', 'c:projekty', 'c:inne', 'c:sesja'])

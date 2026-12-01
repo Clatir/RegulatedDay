@@ -34,9 +34,10 @@ import {
   type WizardWrite
 } from '@shared/engine/costWizard'
 import { countLabel, plural } from '@shared/format'
+import { sameCosts } from '@shared/model/blockCosts'
 import { POOLS, type Pool } from '@shared/model/categories'
 import { settingsOn } from '@shared/model/settings'
-import { editOf, isSaved, logEvents, outcomeFate, rawRecord, trySaveWith, useData, type OutcomeFate } from '../../store/data'
+import { editNotice, editOf, isSaved, logEvents, outcomeFate, rawRecord, trySaveWith, useData, type OutcomeFate, type SendState } from '../../store/data'
 import { showGroupLine, UndoNotDone, undoneWith, type GroupAnswer } from '../../store/groupLine'
 import { toast } from '../../store/ui'
 import { scaleKeptText, snapshotType, type ScaleFrom } from '../settings/costScale'
@@ -111,8 +112,8 @@ async function saveField(fields: Partial<Record<WizardField, unknown>>, noFolder
 }
 
 /**
- * The draft saved – the screens call it on a step change, on „Przerwij – szkic zostaje” and on closing, and while the answers go on at most once a
- * minute (T3533, `DRAFT_SAVE_GAP_MS` of `wizardStore`); false – not saved (the toast said why).
+ * The draft saved – the screens call it on a step change, on „Przerwij – szkic zostaje” and on closing, and while the answers go on at most once in
+ * 15 s (T3533, `DRAFT_SAVE_GAP_MS` of `wizardStore`); false – not saved (the toast said why).
  */
 export async function saveDraft(draft: WizardDraft): Promise<boolean> {
   return saveField({ draft }, DRAFT_NO_FOLDER_TEXT)
@@ -128,12 +129,40 @@ export async function dropDraft(): Promise<boolean> {
   return saveField({ draft: undefined }, DRAFT_NO_FOLDER_TEXT)
 }
 
-/** T3547: the costs saved, the draft's removal not (a question, a refusal, nothing sent) – the way to remove it. */
-export const DRAFT_KEPT_TEXT = 'Koszty zapisane. Szkicu nie udało się usunąć – „Konfigurator kosztów” → „Zacznij od nowa” go usunie.'
+/** T3547: the costs saved, the draft's removal and the hint not (a question, a refusal, an answer not known) – the way to remove the draft. */
+export const DRAFT_KEPT_TEXT = 'Koszty zapisane. Szkic i podpowiedź tego przebiegu nie zapisały się – w Ustawieniach „Konfigurator kosztów” → „Zacznij od nowa” usunie szkic.'
 
-/** „Zapisano koszty 3 wydarzeń” (as `costsCount`: 1 wydarzenia, 2 / 5 wydarzeń); the items not saved (a question, a refusal) after it. */
-export function wizardLineText(n: number, unsaved = 0): string {
-  return [`Zapisano koszty ${countLabel(n, 'wydarzenia', 'wydarzeń', 'wydarzeń')}`, ...(unsaved ? [`${unsaved} ${plural(unsaved, 'niezapisane', 'niezapisane', 'niezapisanych')}`] : [])].join(' · ')
+/** T3550: every cost saved to the settings lies under a change of another computer (the same date „od”, its clock ahead) – none of them counts. */
+export const COVERED_TEXT = (n: number): string => `Zapisane koszty ${countLabel(n, 'wydarzenia', 'wydarzeń', 'wydarzeń')} przykryła zmiana z innego komputera (z tą samą datą „od”) – obowiązują jej liczby.`
+
+/**
+ * „Zapisano koszty 3 wydarzeń” (as `costsCount`: 1 wydarzenia, 2 / 5 wydarzeń); the items not saved (a question, a refusal) after it, and those saved
+ * but covered by a change of another computer (T3550).
+ */
+export function wizardLineText(n: number, unsaved = 0, covered = 0): string {
+  return [
+    `Zapisano koszty ${countLabel(n, 'wydarzenia', 'wydarzeń', 'wydarzeń')}`,
+    ...(unsaved ? [`${unsaved} ${plural(unsaved, 'niezapisane', 'niezapisane', 'niezapisanych')}`] : []),
+    ...(covered ? [`${covered} ${plural(covered, 'przykryte', 'przykryte', 'przykrytych')} przez zmianę z innego komputera`] : [])
+  ].join(' · ')
+}
+
+/**
+ * T3550: the saved items of the settings whose cost the settings in force from the change's date do not have now – a change of another computer
+ * from the same date with a `made` of its clock ahead lies over the configurator's (`changeOrder`). A routine has no dated layers – never.
+ */
+function coveredOf(saved: readonly WizardSaved[], f: ScaleFrom, made: number): Set<WizardSaved> {
+  const changes = useData.getState().rd.settings
+  const out = new Set<WizardSaved>()
+  // The view read again after the save must hold this change (the same date, instant and `made`) – a view not read (its read failed) tells nothing.
+  if (!changes.some((c) => c.from === f.from && c.at === f.at && c.made === made)) return out
+  const s = settingsOn(changes, f.from, f.at)
+  for (const it of saved) {
+    if (it.kind === 'routine') continue
+    const now = it.kind === 'category' ? s.categories[it.id]?.costs : s.categories[it.id]?.variants.find((v) => v.id === it.sub)?.costs
+    if (!now || !sameCosts(now, it.after)) out.add(it)
+  }
+  return out
 }
 
 /** The hint of the next run (D730, T3492): the patterns, and the places of the rows the save writes (a „Zostaw”, an unticked row, no change – none). */
@@ -156,10 +185,10 @@ interface Entries {
 }
 
 /**
- * The entries of `w`, each made on the record as it is in the turn: rd.json with one dated change from `f`, the routines' records (a cost given up
- * – the field as it was before the save: none, or null – `absent`). A routine gone meanwhile is never made again.
+ * The entries of `w`, each made on the record as it is in the turn: rd.json with one dated change from `f` made at `made`, the routines' records (a
+ * cost given up – the field as it was before the save: none, or null – `absent`). A routine gone meanwhile is never made again.
  */
-function entriesOf(w: WizardWrite, f: ScaleFrom, absent: ReadonlySet<string>): Entries {
+function entriesOf(w: WizardWrite, f: ScaleFrom, absent: ReadonlySet<string>, made: number): Entries {
   const list: EditEntry[] = []
   let settings: number | null = null
   const routines = new Map<string, number>()
@@ -172,9 +201,7 @@ function entriesOf(w: WizardWrite, f: ScaleFrom, absent: ReadonlySet<string>): E
     // No rd.json yet: made, as every change of the settings makes it.
     const raw = rawRecord(paths.settings)
     const base: RawRecord = raw ? { ...raw } : { schema: 1 }
-    // Its `made` – the clock in the save's turn, as every change of the settings (r2: never after a `made` of another computer's clock ahead,
-    // which would put this change over the ordinary ones made after it).
-    settings = push(editOf(paths.settings, raw, withSettingsChange(base, w.settingsPatch, f.from, f.at, Date.now())))
+    settings = push(editOf(paths.settings, raw, withSettingsChange(base, w.settingsPatch, f.from, f.at, made)))
   }
   for (const r of w.routines) {
     const rel = paths.record('routine', r.id)
@@ -223,6 +250,7 @@ export async function applyWizard(items: readonly WizardItem[], draft: WizardDra
   let hint: WizardHint | null = null
   let entries: Entries = { list: [], settings: null, routines: new Map() }
   const absent = new Set<string>()
+  let made = 0
   const out = await trySaveWith(() => {
     const s = useData.getState()
     const settings = settingsOn(s.rd.settings, f.from, f.at)
@@ -233,7 +261,10 @@ export async function applyWizard(items: readonly WizardItem[], draft: WizardDra
     absent.clear()
     for (const r of plan.write.routines) if (!('costs' in (rawRecord(paths.record('routine', r.id)) ?? { costs: null }))) absent.add(r.id)
     hint = hintOf(draft, rows, new Date().toISOString())
-    entries = entriesOf(plan.write, f, absent)
+    // Its `made` – the clock in the save's turn, as every change of the settings (r2: never after a `made` of another computer's clock ahead,
+    // which would put this change over the ordinary ones made after it; such a change over this one is said – T3550).
+    made = Date.now()
+    entries = entriesOf(plan.write, f, absent, made)
     return entries.list
   })
   if (out == null) return null
@@ -243,12 +274,30 @@ export async function applyWizard(items: readonly WizardItem[], draft: WizardDra
   }
   const done = saved.filter((it) => fateOf(it, entries, out) === 'saved')
   if (type && entries.settings != null && outcomeFate(out[entries.settings]) === 'saved') await logEvents([{ k: 'day.snapshot', day: f.from, at: f.at!, dayType: type, reason: 'today' }])
-  if (!done.length) return 0
+  // T3550: what lies under a change of another computer counts as nothing – neither in the line nor in its „Cofnij”.
+  const covered = coveredOf(done, f, made)
+  const live = done.filter((it) => !covered.has(it))
+  if (!live.length) {
+    if (covered.size) toast(COVERED_TEXT(covered.size), 'error', 8000)
+    return 0
+  }
   // The run is saved (some of it at least – the rest is a question of the queue): its draft goes, its hint stays for the next one.
-  if (!isSaved(await trySaveWith(() => [wizardEntry(rawRecord(paths.settings), { draft: undefined, hint })]))) toast(DRAFT_KEPT_TEXT, 'error', 8000)
+  await dropRun(hint)
   // Its „Cofnij” reads the day's snapshot before its save and may write the log: it is not done again (Ctrl+Y, N23).
-  showGroupLine('settings', { text: wizardLineText(done.length, saved.length - done.length), undo: undoOf(f, done, absent) })
-  return done.length
+  showGroupLine('settings', { text: wizardLineText(live.length, saved.length - done.length, covered.size), undo: undoOf(f, live, absent, made) })
+  return live.length
+}
+
+/**
+ * The draft removed and the hint written after the costs (T3535). Not saved – one toast (T3547): the queue's question and an answer not known are
+ * said here (`saysPending`), a reason the save gave already (not sent, a broken file) is not said twice.
+ */
+async function dropRun(hint: WizardHint | null): Promise<void> {
+  const state: SendState = { afterSend: false, saysPending: true }
+  const out = await trySaveWith(() => [wizardEntry(rawRecord(paths.settings), { draft: undefined, hint })], state)
+  if (isSaved(out)) return
+  const said = out == null ? !state.afterSend : editNotice(out.filter((o) => o.status !== 'conflict' && o.status !== 'removedElsewhere' && o.status !== 'changedElsewhere')) != null
+  if (!said) toast(DRAFT_KEPT_TEXT, 'error', 8000)
 }
 
 /**
@@ -257,8 +306,10 @@ export async function applyWizard(items: readonly WizardItem[], draft: WizardDra
  * stayed is said (`scaleKeptText`). A part not saved now (a question, a refusal) – the line stays for another try, with only those
  * (`UndoNotDone`; the save said why).
  */
-function undoOf(f: ScaleFrom, items: readonly WizardSaved[], absent: ReadonlySet<string>): () => Promise<GroupAnswer> {
+function undoOf(f: ScaleFrom, items: readonly WizardSaved[], absent: ReadonlySet<string>, savedMade: number): () => Promise<GroupAnswer> {
   let pending = [...items]
+  // r3: a change taking one back never lies under it (a clock set back, the same millisecond) – after the save's and every try's `made`.
+  let lastMade = savedMade
   let kept = 0
   let savedAll = 0
   return async () => {
@@ -272,7 +323,9 @@ function undoOf(f: ScaleFrom, items: readonly WizardSaved[], absent: ReadonlySet
       const u = wizardUndo({ settings: settingsOn(s.rd.settings, f.from, f.at), routines: s.routines }, pending)
       stayed = u.kept.length
       restored = u.restored
-      entries = entriesOf(u.write, f, absent)
+      const made = Math.max(Date.now(), lastMade + 1)
+      entries = entriesOf(u.write, f, absent, made)
+      if (entries.settings != null) lastMade = made
       return entries.list
     })
     if (out == null) throw new UndoNotDone()

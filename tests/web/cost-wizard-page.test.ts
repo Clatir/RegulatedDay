@@ -12,9 +12,13 @@ import { DEFAULT_MACHINE_PREFS } from '@shared/machine'
 import { rdFrom } from '@shared/model/rd'
 
 const savedDrafts: unknown[] = []
+const NONE = { light: null, heavy: null, regen: null }
+const draftPatterns = () => ({ head: NONE, emotions: NONE, senses: NONE, body: NONE })
+/** The hint the mocked `useWizardStored` gives (the last run's places). */
+let storedHint: unknown = null
 vi.mock('@renderer/features/costWizard/costWizardSave', async (orig) => ({
   ...(await orig<typeof import('@renderer/features/costWizard/costWizardSave')>()),
-  useWizardStored: () => ({ draft: null, scale: null, hint: null }),
+  useWizardStored: () => ({ draft: null, scale: null, hint: storedHint }),
   saveDraft: async (d: unknown) => {
     savedDrafts.push(d)
     return true
@@ -38,6 +42,7 @@ const q = (testid: string) => document.querySelector(`[data-testid="${testid}"]`
 
 beforeEach(async () => {
   savedDrafts.length = 0
+  storedHint = null
   Element.prototype.scrollIntoView = () => undefined
   useUi.setState({ page: 'settings', day: null, focus: null, pick: null, toasts: [] })
   useMachine.setState({ prefs: { ...DEFAULT_MACHINE_PREFS, desktopBar: true }, loaded: true })
@@ -66,6 +71,9 @@ beforeEach(async () => {
   await act(async () => undefined)
 })
 afterEach(() => {
+  vi.restoreAllMocks()
+  // The test's own „hidden” is gone: `visibilityState` is the document's again.
+  delete (document as { visibilityState?: unknown }).visibilityState
   act(() => root?.unmount())
   host?.remove()
   root = null
@@ -145,11 +153,22 @@ describe('okno konfiguratora i polecenia Ctrl K strony Ustawień', () => {
     expect(savedDrafts).toHaveLength(1)
     act(() => changeDraft((d) => ({ ...d, unticked: ['x', 'y'] })))
     Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
-    try {
-      await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
-    } finally {
-      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
-    }
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+    expect(savedDrafts).toHaveLength(2)
+  })
+
+  it('wyjście ze strony Ustawień z otwartym oknem zapisuje szkic; okno żyje dalej i zapisuje przy utracie fokusu bez zamontowanej strony (T3550)', async () => {
+    act(() => changeDraft((d) => ({ ...d, unticked: ['x'] })))
+    expect(savedDrafts).toHaveLength(0)
+    await act(async () => root!.render(createElement('div')))
+    expect(savedDrafts).toHaveLength(1)
+    expect(useWizard.getState().open).toBe(true)
+    act(() => changeDraft((d) => ({ ...d, unticked: ['x', 'y'] })))
+    await act(async () => void window.dispatchEvent(new Event('blur')))
+    expect(savedDrafts).toHaveLength(2)
+    // Zamknięte okno nie nasłuchuje już utraty fokusu.
+    await act(async () => finishWizard())
+    await act(async () => void window.dispatchEvent(new Event('blur')))
     expect(savedDrafts).toHaveLength(2)
   })
 
@@ -195,7 +214,30 @@ describe('okno konfiguratora i polecenia Ctrl K strony Ustawień', () => {
       act(() => axis.focus())
       await act(async () => axis.blur())
       expect(row()).toBeNull()
-      focused.mockRestore()
+    })
+
+    it('„Ustal od nowa”: przycisk znika z fokusem – fokus na osi wiersza, wiersz zostaje (T3540)', async () => {
+      const redo = row()!.querySelector<HTMLElement>('[data-testid="cost-redo"]')!
+      act(() => redo.focus())
+      await act(async () => void redo.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+      expect(row()).not.toBeNull()
+      expect(row()!.querySelector('[data-testid="cost-redo"]')).toBeNull()
+      expect(document.activeElement).toBe(q('axis-c:analiza'))
+    })
+
+    it('znak podpowiedzi: klik ustawia liczbę, fokus na osi, wiersz przypięty mimo że przestał być „nieustawiony” (T3531, T3540)', async () => {
+      storedHint = { saved: '2026-11-12T09:00:00.000Z', patterns: draftPatterns(), values: { 'c:inne': { head: 7 } } }
+      // Tak ustawiona podpowiedź jest czytana przy następnym renderze okna.
+      act(() => useWizard.setState({ draft: { ...useWizard.getState().draft! } }))
+      await act(async () => undefined)
+      const inne = () => q('cost-wizard-list')!.querySelector('[data-testid="cost-row"][data-key="c:inne"]')
+      const mark = inne()!.querySelector<HTMLElement>('[data-testid="axis-hint"]')!
+      expect(mark.getAttribute('title')).toBe('ostatnio 7')
+      act(() => mark.focus())
+      await act(async () => void mark.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+      expect(inne()).not.toBeNull()
+      expect(inne()!.querySelector('[data-testid="cost-value"]')!.textContent).toBe('7')
+      expect(document.activeElement).toBe(q('axis-c:inne'))
     })
   })
 })

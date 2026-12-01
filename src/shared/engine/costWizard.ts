@@ -117,8 +117,8 @@ export interface SummaryRow {
   /** Pools whose number changes. */
   changed: Pool[]
   /**
-   * T3548: a row that writes an item without costs of its own – the pools not in `changed` whose number it takes over from its base (or as it
-   * costs now) and keeps as its own: they stop following the base. Any other row – none.
+   * T3548: a row that writes an item without costs of its own with a base on the list – the pools not in `changed` whose number it takes over
+   * from its base and keeps as its own: they stop following the base. Any other row (no base – nothing to follow) – none.
    */
   copied: Pool[]
   /** „Zostaw” – shown without a tick box. */
@@ -399,7 +399,8 @@ export function summaryRows(items: readonly WizardItem[], draft: WizardDraft): S
         const changed = POOLS.filter((p) => after[p] !== rest[p])
         const off = unticked.has(it.key)
         const writes = !off && changed.length > 0
-        const copied = writes && it.origin === 'unset' ? POOLS.filter((p) => !changed.includes(p)) : []
+        // T3548 (r3): only an item with a base on the list follows one – none (no subcategory of the kind „rutyna”, its base archived) copies nothing.
+        const copied = writes && base ? POOLS.filter((p) => !changed.includes(p)) : []
         row = { key: it.key, name: nameOf(it), kind: it.kind, before: it.current, after, changed, copied, kept: false, writes, source: sourceOf(it, off) }
       }
     }

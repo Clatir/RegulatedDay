@@ -16,16 +16,8 @@ export function CostWizard() {
   const draft = useWizard((s) => s.draft)
   const items = useWizardItems()
   useEscapeLayer(true, () => void pauseWizard())
-  // The window loses the focus or is hidden (leaving the program by its icon starts with a click outside the window): the draft is saved at once (T3546).
-  useEffect(() => {
-    const hidden = () => document.visibilityState === 'hidden' && flushDraft()
-    window.addEventListener('blur', flushDraft)
-    document.addEventListener('visibilitychange', hidden)
-    return () => {
-      window.removeEventListener('blur', flushDraft)
-      document.removeEventListener('visibilitychange', hidden)
-    }
-  }, [])
+  // The page of the settings is left with the window open: the draft is saved (the focus and visibility are watched by the store, T3546).
+  useEffect(() => flushDraft, [])
   if (!draft) return null
   const pool = poolOfStep(draft.step)
   return (

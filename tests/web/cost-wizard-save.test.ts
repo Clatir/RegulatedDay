@@ -16,10 +16,10 @@ import { rdFrom } from '@shared/model/rd'
 import { routineFrom } from '@shared/model/routines'
 import { settingsOn } from '@shared/model/settings'
 import { addDays } from '@shared/time/zone'
-import { applyWizard, dropDraft, saveDraft, saveScale, storedFrom, useWizardStored, wizardLineText, type WizardStored } from '@renderer/features/costWizard/costWizardSave'
+import { applyWizard, COVERED_TEXT, DRAFT_KEPT_TEXT, dropDraft, saveDraft, saveScale, storedFrom, useWizardStored, wizardLineText, type WizardStored } from '@renderer/features/costWizard/costWizardSave'
 import { resetSettingsFrom, saveSettingsFrom } from '@renderer/features/settings/settingsStore'
 import { fieldText } from '@renderer/lib/recordText'
-import { reloadData, useData } from '@renderer/store/data'
+import { BROKEN_FILE_TEXT, reloadData, useData } from '@renderer/store/data'
 import { useGroupLine } from '@renderer/store/groupLine'
 import { useUi } from '@renderer/store/ui'
 
@@ -301,12 +301,71 @@ describe('jeden zapis kosztów i „Cofnij” (D729, T3485)', () => {
     }
   })
 
-  it('T3547: koszty zapisane, a szkicu nie udało się usunąć – dymek, liczba zapisanych jak dotąd', async () => {
+  it('r3: „Cofnij” – `made` nigdy pod zmianą, którą cofa (zegar cofnięty po zapisie, ta sama milisekunda)', async () => {
+    const t0 = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(t0)
+    try {
+      await applyWizard(itemsNow(), draft({ values: { 'c:inne': { emotions: 8 } } }))
+      expect(lastChange().made).toBe(t0)
+      // The clock went back (a correction of the system's time).
+      clock.mockReturnValue(t0 - 60_000)
+      await useGroupLine.getState().lines.settings!.undo()
+      expect(lastChange().made).toBe(t0 + 1)
+      expect(settingsOn(rdFrom(rdJson).settings, TOMORROW).categories.inne!.costs).toEqual(c(3, 3, 3, 3))
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('T3550: zmiana z innego komputera (ta sama data „od”, zegar 2 dni z przodu) przykrywa zapis – linia to mówi, nie liczy ich, „Cofnij” ich nie dotyczy', async () => {
+    const t0 = Date.now()
+    rdJson = { ...rdJson, settings: [{ id: 'z', from: TOMORROW, at: null, made: t0 + 2 * 86_400_000, patch: { categories: { inne: { costs: c(4, 4, 4, 4) } } } }] }
+    await reloadData()
+    expect(await applyWizard(itemsNow(), draft({ values: { 'c:inne': { emotions: 8 }, 'r:r1': { head: -2 } } }))).toBe(1)
+    expect(settingsOn(rdFrom(rdJson).settings, TOMORROW).categories.inne!.costs).toEqual(c(4, 4, 4, 4))
+    expect(useGroupLine.getState().lines.settings?.text).toBe('Zapisano koszty 1 wydarzenia · 1 przykryte przez zmianę z innego komputera')
+    const changes = (rdJson.settings as unknown[]).length
+    expect(typeof (await useGroupLine.getState().lines.settings!.undo())).toBe('symbol')
+    // Only the routine went back: no change of the settings for the covered subcategory.
+    expect((rdJson.settings as unknown[]).length).toBe(changes)
+    expect('costs' in routineRaw('r1')).toBe(false)
+  })
+
+  it('T3550: widok po zapisie nieodczytany (nie ma w nim tej zmiany) – nic nie jest „przykryte” na zapas', async () => {
+    const rd = (window as unknown as { rd: Partial<RdApi> }).rd
+    const plain = rd.edit!
+    rd.edit = async (list) => {
+      const out = await plain(list)
+      rd.dataView = () => Promise.reject(new Error('main process busy'))
+      return out
+    }
+    expect(await applyWizard(itemsNow(), draft({ values: { 'c:inne': { emotions: 8 } } }))).toBe(1)
+    expect(useGroupLine.getState().lines.settings?.text).toBe('Zapisano koszty 1 wydarzenia')
+  })
+
+  it('T3550: wszystko przykryte – bez linii „Cofnij”, dymek mówi dlaczego; szkic zostaje', async () => {
+    const t0 = Date.now()
+    rdJson = { ...rdJson, settings: [{ id: 'z', from: TOMORROW, at: null, made: t0 + 2 * 86_400_000, patch: { categories: { inne: { costs: c(4, 4, 4, 4) } } } }] }
+    await reloadData()
+    const d = draft({ values: { 'c:inne': { emotions: 8 } } })
+    await saveDraft(d)
+    expect(await applyWizard(itemsNow(), d)).toBe(0)
+    expect(useGroupLine.getState().lines.settings).toBeUndefined()
+    expect(useUi.getState().toasts.map((t) => t.text)).toContain(COVERED_TEXT(1))
+    expect((rdJson.costWizard as Record<string, unknown>).draft).toEqual(d)
+  })
+
+  it('T3547 (r3): koszty zapisane, szkic nie – jeden dymek: pytanie kolejki nie mówi osobno; uszkodzony plik – tylko jego powód', async () => {
     await saveDraft(run())
     answer = (list) => list.map((e) => (e.edits.some((x) => x.path[0] === 'costWizard') ? { status: 'conflict' as const } : { status: 'applied' as const }))
     expect(await applyWizard(itemsNow(), run())).toBe(3)
-    expect(useUi.getState().toasts.map((t) => t.text)).toContain('Koszty zapisane. Szkicu nie udało się usunąć – „Konfigurator kosztów” → „Zacznij od nowa” go usunie.')
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual([DRAFT_KEPT_TEXT])
+    expect(DRAFT_KEPT_TEXT).toBe('Koszty zapisane. Szkic i podpowiedź tego przebiegu nie zapisały się – w Ustawieniach „Konfigurator kosztów” → „Zacznij od nowa” usunie szkic.')
     expect(useGroupLine.getState().lines.settings?.text).toBe('Zapisano koszty 3 wydarzeń')
+    useUi.setState({ toasts: [] })
+    answer = (list) => list.map((e) => (e.edits.some((x) => x.path[0] === 'costWizard') ? { status: 'broken' as const } : { status: 'applied' as const }))
+    await applyWizard(itemsNow(), draft({ values: { 'c:projekty': { head: 1 } } }))
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual([BROKEN_FILE_TEXT])
   })
 
   it('odmiana linii (jak `costsCount`)', () => {

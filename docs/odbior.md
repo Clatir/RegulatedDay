@@ -4009,14 +4009,14 @@ Z plików strumieni; nie blokują odbioru.
 - [ ] Odebrane
 **Automatycznie:** `tests/e2e/cost-wizard.spec.ts`, `tests/web/cost-wizard-save.test.ts`, `tests/fs/cost-wizard.test.ts` – Ty: rzut oka.
 **Jak sprawdzić:** „Dalej: Podsumowanie”. Odznacz jeden wiersz, włącz „drabinkę”, „Zapisz N wydarzeń”. Sprawdź koszt kafelka takiego wydarzenia od dnia z przełącznika „Zmiana od” (domyślnie jutro). „Cofnij” w linii pod „Kategoriami”.
-**Oczekiwany efekt:** tabela 4 pul „przed → po” (zmiana pogrubiona, bez zmiany szara), wiersze „Zostaw” bez pola; odznaczony przekreślony i nie zapisany; drabinka – wydarzenia puli od najlżejszego do najcięższego; po zapisie linia „Zapisano koszty N wydarzeń · Cofnij” i okno się zamyka; ręczna edycja kosztów pokazuje nowe liczby; „Cofnij” wraca do poprzednich (wariant bez własnego kosztu – znów „jak podkategoria”). Przed zapisem nic się nie zmienia.
+**Oczekiwany efekt:** tabela 4 pul „przed → po” (zmiana pogrubiona, bez zmiany szara, zwykłe „3 → 3” – wariant przestaje dziedziczyć tę pulę z podkategorii), wiersze „Zostaw” bez pola; odznaczony przekreślony i nie zapisany; drabinka – wydarzenia puli od najlżejszego do najcięższego; po zapisie linia „Zapisano koszty N wydarzeń · Cofnij” i okno się zamyka; ręczna edycja kosztów pokazuje nowe liczby; „Cofnij” wraca do poprzednich (wariant bez własnego kosztu – znów „jak podkategoria”). Przed zapisem nic się nie zmienia.
 **Nie przechodzi, gdy:** koszty zmieniają się przed „Zapisz”; odznaczony wiersz się zapisuje; „Cofnij” nie przywraca; zmiana działa od innej daty niż przełącznik.
 
 #### 1.45.0-KK.5 „Przerwij – szkic zostaje” i „Wznów konfigurator”, także na drugim komputerze
 - [ ] Odebrane
 **Tylko Ty:** dwa komputery z OneDrive (szkic w folderze danych, D732).
 **Jak sprawdzić:** w kroku 3 „Przerwij – szkic zostaje”. W „Kategoriach” „Wznów konfigurator (szkic z D.MM)”. Na drugim komputerze po synchronizacji to samo. Potem „Konfigurator kosztów” przy szkicu.
-**Oczekiwany efekt:** wznowienie na tym samym kroku z odpowiedziami (z drugiego komputera – najwyżej sprzed minuty pracy); „Konfigurator kosztów” przy szkicu pyta „Szkic z D.MM przepadnie · Zacznij od nowa · Anuluj”; żadnego pytania o konflikt szkicu.
+**Oczekiwany efekt:** wznowienie na tym samym kroku z odpowiedziami (z drugiego komputera – najwyżej sprzed kilkunastu sekund pracy; po przełączeniu okna – wszystkie); „Konfigurator kosztów” przy szkicu pyta „Szkic z D.MM przepadnie · Zacznij od nowa · Anuluj”; żadnego pytania o konflikt szkicu.
 **Nie przechodzi, gdy:** szkic znika po przerwaniu; drugi komputer go nie widzi; pojawia się pytanie o konflikt pliku ustawień przez szkic; nowy przebieg kasuje szkic bez pytania.
 
 #### 1.45.0-KK.6 Drugi przebieg: „wzorce jak ostatnio” i znak „ostatnio N” na osi
