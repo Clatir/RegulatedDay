@@ -43,9 +43,16 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E5.1 Aktualizacja do 0.5.0
    - [ ] E6b.2 Kopia dzienna z procesu w tle
 2. Zwykły dzień pracy:
-   - [ ] 1.41.0-Z.1 „Zaplanuj…”: mini-„Dziś” pod polami, klik w lukę – godzina (1.41.0)
-   - [ ] 1.41.0-Z.2 Klik w blok – „Równolegle z „…”” – sprawa w grupie bloku (1.41.0)
-   - [ ] 1.41.0-Z.3 Grupa spraw obok bloku – limit i reszta po grupie (1.41.0)
+   - [ ] 1.42.0-EN.1 Suma kosztów kafelków = spadek na pasie (koszt całego bloku) (1.42.0)
+   - [ ] 1.42.0-EN.2 „Koszt bloku” w pasku i na kafelku w trakcie bloku (1.42.0)
+   - [ ] 1.42.0-EN.3 Dzień aktualizacji: kafelki i pasy zgodne, dni minione bez zmian (1.42.0)
+   - [ ] 1.42.0-EN.4 Jedna energia dziś: ostrzeżenie, obwódka, pasek – ten sam próg i zakres (1.42.0)
+   - [ ] 1.42.0-SO.1 Przeciąganie zaznaczonych i „Przesuń o…” – tylko wybrane, „Rozsuń” (1.42.0)
+   - [ ] 1.42.0-SO.2 Oś nie przestawia bloków; „Nachodzi na…” i blok obok stałego (1.42.0)
+   - [ ] 1.42.0-SO.3 Bufor dekompresji tylko jako propozycja „Wstaw” (1.42.0)
+   - [ ] 1.42.0-Z.1 „Zaplanuj…”: mini-„Dziś” pod polami, klik w lukę – godzina (1.42.0)
+   - [ ] 1.42.0-Z.2 Klik w blok – „Równolegle z „…”” – sprawa w grupie bloku (1.42.0)
+   - [ ] 1.42.0-Z.3 Grupa spraw obok bloku – limit i reszta po grupie (1.42.0)
    - [ ] 1.39.0-A.1 Pasek: „Skończyłem: <nazwa>” przed i po planowanym końcu (1.39.0)
    - [ ] 1.39.0-A.2 Pasek przy 100 %: „Dalej: <nazwa>” i „Skończyłem: <nazwa>” w dwóch liniach (1.39.0)
    - [ ] 1.39.0-A.3 Linia „<nazwa> trwa dłużej niż plan” po 15 min (1.39.0)
@@ -3957,23 +3964,74 @@ Z plików strumieni; nie blokują odbioru.
 - **Przegląd PR końcowego (N3, low):** „Wstaw regenerację tutaj” – `planAfter` w `regenActions.ts` nie zdejmuje bufora `r.takes`; gdy bufor jest w planie bazowym, druga próba tej samej propozycji (drugi komputer, stary model) mówi „Plan zmienił się…” zamiast „już zrobione” – nic nie jest zapisywane. Poprawka: `planAfter(...).filter((b) => b.id !== r.takes?.id)` + test z buforem w planie bazowym.
 - **CI końcowe (N1, T2968):** „Bloki przy komputerze jednym ciągiem” pisze tylko prowadzący po ustaleniu (≥ 3 min od startu aplikacji) – blok, który kończy się w pierwszych ~3 min po starcie, dostaje zwykłe „Dalej?” zamiast ciągu. Zgodne z regułą prowadzącego; do decyzji, czy tak ma zostać.
 
-### 1.41.0 – „Zaplanuj…” z mini-„Dziś” i „Równolegle z „…”” (D694)
+### 1.42.0 – koszt całego bloku (D695–D697, D702), jedna energia dziś (D688–D691), sztywna oś (D708, D701)
 
-#### 1.41.0-Z.1 „Zaplanuj…”: mini-„Dziś” pod polami, klik w lukę – godzina
+#### 1.42.0-EN.1 Suma kosztów kafelków = spadek na pasie (koszt całego bloku)
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/koszt-calosci.test.ts`, `model-energii.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** dzień po aktualizacji (nie dzień aktualizacji) – zaplanuj 3 bloki z kosztami, np. 10·0·5·0, 5·5·0·0, −10·0·0·0; najedź na pas energii po każdym bloku.
+- **Oczekiwany efekt:** spadek każdej puli między początkiem a końcem bloku = liczba z kafelka (poza obcięciem do 0 i 100); schodzi równo przez blok; „Przedłuż” nie zmienia sumy; skończenie wcześniej – reszta w chwili końca; luka między blokami nic nie kosztuje.
+- **Nie przechodzi, gdy:** spadek ≠ liczba z kafelka; blok 2 h kosztuje 2× tyle co 1 h z tą samą liczbą; luka obniża energię; pojawia się dodatkowe −2 przy przełączeniu kategorii.
+
+#### 1.42.0-EN.2 „Koszt bloku” w pasku i na kafelku w trakcie bloku
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e/bar-cost.spec.ts`, `tests/web/bar-cost.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** w trakcie bloku „⋯” → „Koszt ▸” w pasku; ustaw głowę na mniej, niż blok już zużył; potem na więcej.
+- **Oczekiwany efekt:** napis „Koszt bloku”; mniejsza liczba – pas wraca od razu o różnicę; większa – reszta schodzi równo do końca bloku.
+- **Nie przechodzi, gdy:** napis „Koszt od teraz”; zmiana jednej puli zmienia inne; pas skacze o więcej niż różnica.
+
+#### 1.42.0-EN.3 Dzień aktualizacji: kafelki i pasy zgodne, dni minione bez zmian
+- [ ] Odebrane
+- **Tylko Ty:** zależy od Twoich danych z 1.39 – testy sprawdzają regułę na danych przykładowych.
+- **Jak sprawdzić:** po aktualizacji obejrzyj dzisiejsze kafelki (także bloku, który biegł przed aktualizacją) i pasy; w „Tygodniu” – wczorajszy dzień.
+- **Oczekiwany efekt:** dziś każdy kafelek pokazuje liczbę, która schodzi na pasie; wbudowane koszty, których nie zmieniałeś, mają nowe liczby (np. sesja 18); wczoraj – krzywa jak przed aktualizacją.
+- **Nie przechodzi, gdy:** kafelek dziś ≠ spadek na pasie; krzywa wczorajszego dnia zmieniła się; Twoje własne liczby zmieniły się same.
+
+#### 1.42.0-EN.4 Jedna energia dziś: ostrzeżenie, obwódka, pasek – ten sam próg i zakres
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/energy-one.test.ts`, `energy-two-models.test.ts`, `tests/web/energy-one-view.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** dzień z niezaczętym, minionym blokiem i późniejszym zejściem do rezerwy; porównaj pasy, ostrzeżenie nad osią, obwódkę kafelka i kolor paska pulpitu.
+- **Oczekiwany efekt:** wszystkie pokazują to samo zejście (ta sama minuta i pula); pula dokładnie na rezerwie liczy się jako „na rezerwie”; obwódka na bloku najdroższym w tej puli w minucie zejścia (także w tle); legenda „na rezerwie albo niżej”.
+- **Nie przechodzi, gdy:** pas pokazuje zejście, a ostrzeżenia nie ma (albo odwrotnie); pasek pulpitu w kolorze rezerwy bez linii; obwódka na tańszym bloku.
+
+#### 1.42.0-SO.1 Przeciąganie zaznaczonych i „Przesuń o…” – tylko wybrane, „Rozsuń”
+- [ ] Odebrane
+- **Automatycznie:** E2E `group-select.spec.ts`, `tests/unit/engine/rigid-axis.test.ts`, `rigid-review.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** zaznacz 2 bloki, przeciągnij je na godzinę, gdzie stoi trzeci; potem „Przesuń o…” +30; potem „Przenieś na…” jutro.
+- **Oczekiwany efekt:** oba ruszone o tyle samo, trzeci stoi, linia „Nakłada się na 1 blok · Rozsuń”; „Rozsuń” odsuwa go z „Cofnij”; blok „po bloku” niezaznaczony zostaje na swojej godzinie.
+- **Nie przechodzi, gdy:** cokolwiek niezaznaczonego rusza się samo; bloki skaczą po upuszczeniu; „Rozsuń” działa po „Cofnij” ruchu.
+
+#### 1.42.0-SO.2 Oś nie przestawia bloków; „Nachodzi na…” i blok obok stałego
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/rigid-axis.test.ts`, `tests/web/rigid-lines.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** zacznij blok 15 min po planie; postaw blok elastyczny nachodzący na stały; niech elastyczny biegnie w chwili startu stałego.
+- **Oczekiwany efekt:** następne bloki zostają w swoich godzinach, linia „Nachodzi na „X” · Przesuń resztę o N min” (przesuwa dopiero kliknięcie); elastyczny stoi obok stałego; przy starcie stałego elastyczny idzie w tło i biegnie do swojego końca.
+- **Nie przechodzi, gdy:** bloki przeskakują za stały albo za spóźniony blok; elastyczny się pauzuje przy starcie stałego.
+
+#### 1.42.0-SO.3 Bufor dekompresji tylko jako propozycja „Wstaw”
+- [ ] Odebrane
+- **Automatycznie:** E2E `decompress.spec.ts`, `tests/unit/engine/decompress.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** przy włączonych buforach zakończ drogi blok.
+- **Oczekiwany efekt:** nic nie wstawia się samo; nad osią „Bufor po „X” · Wstaw”; „Wstaw” wstawia bufor z „Cofnij”.
+- **Nie przechodzi, gdy:** bufor pojawia się sam; „Wstaw” nic nie robi albo stawia bufor na stałym bez ostrzeżenia.
+
+### 1.42.0 – „Zaplanuj…” z mini-„Dziś” i „Równolegle z „…”” (D694)
+
+#### 1.42.0-Z.1 „Zaplanuj…”: mini-„Dziś” pod polami, klik w lukę – godzina
 - [ ] Odebrane
 - **Automatycznie:** `tests/web/cases-plan-axis.test.ts`, E2E `cases.spec.ts` („Zaplanuj…” – oś dnia) – Ty: rzut oka.
 - **Jak sprawdzić:** „Sprawy” → sprawa → „Zaplanuj…” na dziś z kilkoma blokami; przewiń oś pod polami, kliknij wolne miejsce.
 - **Oczekiwany efekt:** pod polami pionowa oś ok. 3 h wokół „od” z nazwami, godzinami i kolorami bloków, lukami i linią „teraz”; przewija się; cień sprawy stoi tam, gdzie stanie, przesuwane bloki widać na nowym miejscu; klik w lukę wpisuje godzinę; nic nie zapisane przed „Postaw na osi”.
 - **Nie przechodzi, gdy:** zostaje stary poziomy pasek; klik w lukę (także pod blokiem w tle albo tuż za krótkim blokiem) otwiera menu zamiast wpisać godzinę; coś zapisuje się przed „Postaw na osi”.
 
-#### 1.41.0-Z.2 Klik w blok – „Równolegle z „…”” – sprawa w grupie bloku
+#### 1.42.0-Z.2 Klik w blok – „Równolegle z „…”” – sprawa w grupie bloku
 - [ ] Odebrane
 - **Automatycznie:** `tests/web/cases-plan-axis.test.ts`, `tests/web/cases-beside.test.ts`, E2E `cases.spec.ts` („Równolegle” → zapis w grupie) – Ty: rzut oka.
 - **Jak sprawdzić:** w „Zaplanuj…” kliknij blok na mini-„Dziś” → „Równolegle z „<nazwa>”” → „Postaw na osi”; drugi raz przy bloku, który już biegnie; trzeci – przy bloku minionym; „Godzina tutaj” na bloku, który już się zaczął.
 - **Oczekiwany efekt:** sprawa staje w grupie bloku, z jego startem i własną długością, blok z przodu, nic nie startuje samo; przy biegnącym – sprawa obok od teraz, czeka na „Zacznij”; przy minionym – „Równolegle” nieaktywne; „Godzina tutaj” nie wpisuje godziny z przeszłości.
 - **Nie przechodzi, gdy:** sprawa staje po bloku zamiast obok; blok celu przesuwa się; sprawa sama się zaczyna; „Równolegle” działa przy minionym bloku.
 
-#### 1.41.0-Z.3 Grupa spraw obok bloku – limit i reszta po grupie
+#### 1.42.0-Z.3 Grupa spraw obok bloku – limit i reszta po grupie
 - [ ] Odebrane
 - **Automatycznie:** `tests/web/cases-beside.test.ts`, `tests/web/cases-plan-axis.test.ts` – Ty: rzut oka.
 - **Jak sprawdzić:** zaznacz 3 sprawy → „Zaplanuj…” (okienko grupy) → klik w blok → „Równolegle”, przy „Najwięcej bloków naraz” 2.

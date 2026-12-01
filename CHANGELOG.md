@@ -1,7 +1,19 @@
 # Changelog
 
-## 1.41.0
-„Zaplanuj…” pokazuje pod polami wycinek dnia jak w „Dziś” – pionowo, z nazwami i godzinami bloków – a sprawę postawisz równolegle z wybranym blokiem jednym kliknięciem.
+## 1.42.0
+Koszt bloku to teraz koszt całego bloku: suma liczb z kafelków to dokładnie tyle, ile schodzi na pasach energii. Bloki stoją tam, gdzie je postawisz – nic nie przesuwa się samo. „Zaplanuj…” pokazuje pod polami wycinek dnia jak w „Dziś”, a sprawę postawisz równolegle z wybranym blokiem.
+
+**Energia – koszt całego bloku**
+- Liczba kosztu na kafelku, w pasku pulpitu, w panelu i w oknie „Koszt bloku” to koszt całego bloku (nie na godzinę); 1 = 1 punkt energii. Schodzi równo przez cały blok; „Przedłuż” i przeciągnięcie końca nie zmieniają kosztu, a blok skończony wcześniej schodzi resztą w chwili końca. Twoje zapisane liczby zostają bez przeliczania – od dziś znaczą koszt całego bloku; dni sprzed aktualizacji liczą się jak dawniej.
+- „Koszt od teraz” w pasku nazywa się „Koszt bloku”: nowa liczba to koszt całego bloku; mniejsza niż już zużyte – blok oddaje różnicę od razu.
+- Każdy blok grupy równoległej (z przodu i w tle) kosztuje swoją pełną liczbę. Luka bez bloku nic nie kosztuje, nie ma już dodatkowych −2 za przełączenie kategorii i za prośbę, nie ma limitu tempa; prośba bez bloku nic nie kosztuje, a w czasie „Odcinam się” stoją koszty (odzysk regeneracji biegnie).
+- Koszty wbudowane i kreatora przeliczone na całość typowego bloku (np. sesja 18/18/18/0, analiza 9/3/3/0; regeneracja bez zmian). Propozycja „krócej o połowę” przy rezerwie zniknęła. Przegląd kalibracji zaproponuje się po 14 dniach z nowymi kosztami.
+- Dziś od teraz jedna energia: ostrzeżenie, „Wstaw regenerację tutaj”, zamiana na tańszy, „Ułóż pod energię”, kolor i linia paska liczą jak pasy przy osi. Jeden próg rezerwy wszędzie – „na rezerwie albo niżej”; ostrzeżenie i obwódka patrzą od teraz do końca osi, a obwódkę dostaje blok, który w minucie zejścia kosztuje w tej puli najwięcej (także w tle).
+
+**Oś dnia – nic nie przesuwa się samo**
+- Oś pokazuje każdy blok w jego godzinie: gdy poprzedni się przeciąga, nic się nie przestawia – nad osią linia „Nachodzi na „X” · Przesuń resztę o N min”. Blok elastyczny na stałym stoi obok niego, a gdy biegnie w chwili startu stałego – biegnie dalej w tle do swojego końca.
+- Przeciąganie zaznaczonych, „Przesuń o…”, „Przenieś na…” i kopia z Ctrl ruszają tylko wybrane, sztywno; inne stoją – linia „Nakłada się na N bloków · Rozsuń”. Bloki „po bloku” i reszta grupy równoległej zostają na swoich godzinach, gdy ruszasz ich kotwicę. Dodawanie, „Zaplanuj…”, „Wstaw regenerację” i „Przedłuż” działają jak dotąd.
+- Bufor dekompresji nie wstawia się sam: nad osią linia „Bufor po „X” · Wstaw”.
 
 **Sprawy i planowanie**
 - Pod polami „Zaplanuj…” sprawy i okienka grupy (strona „Sprawy”, panel przy osi, „Tydzień”) jest mini-„Dziś”: pionowa oś około 3 godzin wokół „od”, przewijana, z nazwami, godzinami i kolorami bloków, lukami, linią „teraz” i cieniem sprawy tam, gdzie stanie (razem z blokami, które przesunie). Zastępuje dawny poziomy pasek dnia.
