@@ -2559,7 +2559,8 @@ describe('„Ułóż pod energię” w pasku i z planu porannego (D369, D374, D3
     const open = w.current().variants.open!
     expect(open.map((v) => v.id)).toEqual(['energyOrder', 'keep'])
     expect(open[0]!.label).toMatch(/^Ułóż pod energię – najniższa energia dnia \d+ → \d+$/)
-    expect(open[0]!.details).toEqual(['Analiza 10:10 → 09:05', 'Leżenie, drzemka 09:05 → 10:10'])
+    // From where the axis shows them – each at its own hour (D708; before 1.42 the chain: the nap 09:05, „Analiza” 10:10).
+    expect(open[0]!.details).toEqual(['Analiza 10:05 → 09:05', 'Leżenie, drzemka 09:00 → 10:10'])
     expect(open[1]).toEqual({ id: 'keep', label: 'Zostaw plan' })
     await w.act('variants', 'pick|energyOrder', 'bar')
     expect(await starts(folder)).toMatchObject({ c: 8 * 60, e: 9 * 60 + 5, r: 10 * 60 + 10, w: 11 * 60 + 30 })

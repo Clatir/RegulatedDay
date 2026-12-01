@@ -241,15 +241,21 @@ function costOf(x: Kind, s: RulesSettings, k: number): Costs {
   return ownAt(x.changes, k, x.own) ?? baseCosts(s.categories, x.cat, x.variant, x.rules, routineAt(x.changes, k, x.routine))
 }
 
-/** Among blocks in the foreground at once (minute k): regeneration and a protected life block stay, then the class mode, the costlier, the earlier. */
+/**
+ * Among blocks in the foreground at once (minute k): what runs before a flexible block not begun waiting under it (D708, as the day's minutes –
+ * `day.ts` `underRunning`: the one waiting for its turn counts only outside it; a fixed one or one waiting for „Zacznij” as any other, D701), then
+ * regeneration and a protected life block stay, then the class mode, the costlier, the earlier.
+ */
 function pickFront(spans: readonly Span[], s: RulesSettings, k: number): Span {
+  const runs = spans.some((x) => !x.planned)
+  const waiting = (x: Span) => (runs && x.planned && !x.block.fixed && !x.block.waits ? 1 : 0)
   const rank = (x: Span) => (isRegen(x) ? 0 : x.rules.cls === 'life' && x.rules.protected ? 1 : x.rules.classMode ? 2 : 3)
   // The costlier: by the sum of the four pools (T1526).
   const sum = (x: Span) => {
     const c = costOf(x, s, k)
     return c.head + c.emotions + c.senses + c.body
   }
-  return [...spans].sort((a, b) => rank(a) - rank(b) || sum(b) - sum(a) || a.from - b.from || (a.block.id < b.block.id ? -1 : 1))[0]!
+  return [...spans].sort((a, b) => waiting(a) - waiting(b) || rank(a) - rank(b) || sum(b) - sum(a) || a.from - b.from || (a.block.id < b.block.id ? -1 : 1))[0]!
 }
 
 /**

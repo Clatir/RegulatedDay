@@ -30,7 +30,8 @@ przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstaw
   idą za nim, nie za stały; bufor dekompresji – zaraz po końcu źródła). „Rozłóż w luki” i miejsca „Zaplanuj…” (`gapFill.ts`) – sztywna oś (luki
   i „nic się nie rusza”), bez łańcucha.
 - Minuty dnia (`day.ts` `underRunning`): elastyczny czekający pod biegnącym z przodu liczy się tylko poza nim (nie dwa razy w minucie); stały
-  i czekający na „Zacznij” – w pełni (D701).
+  i czekający na „Zacznij” – w pełni (D701). Energia – ta sama reguła w `energy.ts` `pickFront`: z przodu biegnący (span nie `planned`) przed
+  czekającym elastycznym niezaczętym; czekający nie kosztuje w tych minutach (koszt całości – na jego minuty poza biegnącym albo na końcu).
 
 ## Przesuwanie (ruszają tylko wybrane)
 - `rigid.ts`: `anchorsToHours` (niewybrany „po bloku” ruszanego → `anchor: null`, `startMin` = miejsce na osi; bufor N7 idzie ze źródłem; zaczęty /

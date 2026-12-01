@@ -16,7 +16,7 @@ import { setAt } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
 import { computeDay } from '@shared/engine/day'
 import { computeEnergy, shownOf, toUnits } from '@shared/engine/energy'
-import { dayContextOf, type PlanInputs } from '@shared/engine/context'
+import { bufferProposals, dayContextOf, insertedBuffer, type PlanInputs } from '@shared/engine/context'
 import { isBuffer } from '@shared/engine/decompress'
 import { logicalSpan } from '@shared/engine/grid'
 import { marketDay } from '@shared/calendar/holidays'
@@ -451,15 +451,40 @@ describe('„Wstaw regenerację tutaj”, „Zamień”, „Ułóż” przy bufo
   // The threshold of a buffer 4: „Analiza” (its hour – 9 of the head) heavy, „Inne” (3) light, as before the cost of the whole block (D696 p. 9).
   const CHANGES = [{ id: 'c1', from: '2026-10-01', at: null, made: 1, patch: { decompress: { on: true, minCost: 4 }, reserve: 20, transitionBufferMin: 0 } }]
   const INPUTS: PlanInputs = { changes: CHANGES, templates: [], lectures: [], series: [], routines: [] }
-  /** The day of `plan` with a check-in at `checkin`, counted at `now` – the plan with its buffers (`ctx.plan`), the file without them. */
-  function bufModel(plan: PlanBlock[], file?: RawRecord, t: { checkin?: string; now?: string } = {}): DayModel {
-    // D695: the file's blocks with their costs of the whole block as they spent an hour (`hourlyToWhole`) – the buffers as long as before.
-    const raw = file ?? { schema: 1, date: SAT, dayType: 'weekend', blocks: plan.map((b) => blockJson(hourlyToWhole(b))) }
+  /** The log of the day of `plan`: a check-in at `checkin`; the instant `now` the day is counted at. */
+  const logOf = (plan: PlanBlock[], t: { checkin?: string; now?: string }) => {
     const s = new Scenario({ date: SAT, plan, wake: '06:30', settings: { transitionBufferMin: 0, reserve: 20 } }).observe('06:30', null)
     s.checkin(t.checkin ?? '07:00', FULL)
-    const ctx = dayContextOf(INPUTS, { date: SAT, events: s.events, dayFile: dayFileFrom(raw, SAT), nextFile: null }, marketDay, s.at(t.now ?? '07:30'))
+    return { events: s.events, at: s.at(t.now ?? '07:30') }
+  }
+  /** The file of `plan` as `bufModel` writes it. D695: the blocks with their costs of the whole block as they spent an hour (`hourlyToWhole`) – the buffers as long as before. */
+  const fileOfPlan = (plan: PlanBlock[]): RawRecord => ({ schema: 1, date: SAT, dayType: 'weekend', blocks: plan.map((b) => blockJson(hourlyToWhole(b))) })
+  /** The day of `plan` with a check-in at `checkin`, counted at `now` – the plan of the file (D708 p. 5: its buffers only those written in it). */
+  function bufModel(plan: PlanBlock[], file?: RawRecord, t: { checkin?: string; now?: string } = {}): DayModel {
+    const raw = file ?? fileOfPlan(plan)
+    const { events, at } = logOf(plan, t)
+    const ctx = dayContextOf(INPUTS, { date: SAT, events, dayFile: dayFileFrom(raw, SAT), nextFile: null }, marketDay, at)
     const state = computeDay(ctx)
     return { date: SAT, ctx, state, energy: computeEnergy(ctx, state), dayFile: dayFileFrom(raw, SAT), data: { dayFile: raw } } as unknown as DayModel
+  }
+  /**
+   * D708 p. 5 – no buffer lays itself: the file of `plan` (`file`, else as `bufModel` writes it) with every buffer the day proposes put in one after
+   * another, as „Wstaw” writes it (the buffer – yours – and the blocks it moves at their new starts): the plan of the buffers of before 1.42 (T2877 –
+   * then counted, now written).
+   */
+  function laid(plan: PlanBlock[], file?: RawRecord, t: { checkin?: string; now?: string } = {}): RawRecord {
+    let raw = file ?? fileOfPlan(plan)
+    const { events, at } = logOf(plan, t)
+    for (;;) {
+      const dayFile = dayFileFrom(raw, SAT)
+      const ctx = dayContextOf(INPUTS, { date: SAT, events, dayFile, nextFile: null }, marketDay, at)
+      const next = bufferProposals(ctx, INPUTS.changes, dayFile)[0]
+      if (!next) return raw
+      const put = insertedBuffer(ctx, INPUTS.changes, dayFile, next.source)!
+      const starts = new Map(put.starts.map((x) => [x.id, x.startMin]))
+      const blocks = (raw.blocks as Array<Record<string, unknown>>).map((b) => (starts.has(b.id as string) ? { ...b, startMin: starts.get(b.id as string) } : b))
+      raw = { ...raw, blocks: [...blocks, blockJson(put.buffer)] }
+    }
   }
   const at = (m: DayModel, id: string) => {
     const p = m.state.forecast.find((x) => x.block.id === id)!
@@ -475,12 +500,13 @@ describe('„Wstaw regenerację tutaj”, „Zamień”, „Ułóż” przy bufo
     useData.setState({ rd: rdFrom({ schema: 1, settings: CHANGES }) })
   })
 
-  it('„Wstaw”: starty z pliku (bez buforów) się zgadzają – zapis idzie; po zapisie dzień stoi tak, jak propozycja mówi (bufor nie przesuwa drugi raz)', async () => {
+  it('„Wstaw”: bufory wstawione (D708 p. 5), starty z pliku się zgadzają – zapis idzie; po zapisie dzień stoi tak, jak propozycja mówi (bufor nie przesuwa drugi raz)', async () => {
     // „Analiza” 14:00 dearer (30 of the head for the whole block): without the switch into it (D696 p. 6) and with the buffers' regeneration the
     // head reaches the reserve in it only so.
-    const m = bufModel(PLAN, { schema: 1, date: SAT, dayType: 'weekend', blocks: DEAR_E.blocks })
-    expect(m.ctx.basePlan).toBeDefined()
-    // „Analiza” 14:00 in the file, 14:35 on the plan after the buffers.
+    const m = bufModel(PLAN, laid(PLAN, { schema: 1, date: SAT, dayType: 'weekend', blocks: DEAR_E.blocks }))
+    // D708 p. 5: the buffers put in („Wstaw”) – „Analiza” 14:35 in the file as on the plan (before 1.42: 14:00 in the file, the plan's buffers counted).
+    expect(m.ctx.basePlan).toBeUndefined()
+    expect(m.ctx.plan.filter(isBuffer).length).toBeGreaterThan(0)
     expect(m.ctx.plan.find((b) => b.id === 'e')!.startMin).toBe(lm('14:35'))
     const { sent, state } = stub(m.data.dayFile, SAT)
     await side(m)
@@ -489,7 +515,7 @@ describe('„Wstaw regenerację tutaj”, „Zamień”, „Ułóż” przy bufo
     await act(async () => void q('regen-here-apply')!.click())
     await vi.waitFor(() => expect(sent).toHaveLength(1))
     const entry = sent[0]![0]!
-    expect(fields(entry)).toEqual(expect.arrayContaining([['blocks.#e.startMin', lm('14:00'), lm('14:50')]]))
+    expect(fields(entry)).toEqual(expect.arrayContaining([['blocks.#e.startMin', lm('14:35'), lm('14:50')]]))
     // The day counted again from the file written: the regeneration and „Analiza” where the proposal put them, the head as it said.
     const after = bufModel(PLAN, applied(state.file!, entry))
     expect(at(after, r.id)).toEqual({ startMin: lm('14:35'), endMin: lm('14:50') })
@@ -503,7 +529,7 @@ describe('„Wstaw regenerację tutaj”, „Zamień”, „Ułóż” przy bufo
       block({ id: 'd', cat: 'analiza', at: '11:50', min: 300, fixed: true, origin: 'user' }),
       block({ id: 'c', cat: 'inne', at: '16:50', min: 60, origin: 'user' })
     ]
-    const m = bufModel(plan, dearD(plan))
+    const m = bufModel(plan, laid(plan, dearD(plan)))
     const buffer = m.ctx.plan.find((b) => isBuffer(b) && b.sourceId === 'x')!
     const { sent, state } = stub(m.data.dayFile, SAT)
     await side(m)
@@ -526,10 +552,10 @@ describe('„Wstaw regenerację tutaj”, „Zamień”, „Ułóż” przy bufo
       block({ id: 'd', cat: 'analiza', at: '11:50', min: 300, fixed: true, origin: 'user' }),
       block({ id: 'c', cat: 'inne', at: '16:50', min: 60, origin: 'user' })
     ]
-    const m = bufModel(plan, dearD(plan))
+    const m = bufModel(plan, laid(plan, dearD(plan)))
     const buffer = m.ctx.plan.find((b) => isBuffer(b) && b.sourceId === 'x')!
-    // The buffer written to the file whole (D582: changed by you – yours, no buffer any more).
-    const file = { ...m.data.dayFile!, blocks: [...(m.data.dayFile!.blocks as unknown[]), blockJson({ ...buffer, durationMin: 15 })] }
+    // D708 p. 5: the buffer is written („Wstaw”); changed by you since – its length (D582: yours).
+    const file = { ...m.data.dayFile!, blocks: (m.data.dayFile!.blocks as Array<Record<string, unknown>>).map((b) => (b.id === buffer.id ? { ...b, durationMin: buffer.durationMin + 5 } : b)) }
     const { sent } = stub(file, SAT)
     await side(m)
     expect(regenHereCached(m)!.takes?.id).toBe(buffer.id)
@@ -545,7 +571,9 @@ describe('„Wstaw regenerację tutaj”, „Zamień”, „Ułóż” przy bufo
     block({ id: 'c', cat: 'inne', at: '08:45', min: 60, origin: 'user' }),
     block({ id: 'w', cat: 'zajecia-zdalne', at: '12:00', min: 600, fixed: true, origin: 'user' })
   ]
-  const swapModel = (file?: RawRecord) => bufModel(SWAP_PLAN, file, { checkin: '06:35', now: '06:40' })
+  const SWAP_T = { checkin: '06:35', now: '06:40' }
+  /** D708 p. 5: the buffer after „Analiza” put in („Wstaw”) – the nap and „Inne” written 10 min later. */
+  const swapModel = (file?: RawRecord) => bufModel(SWAP_PLAN, file ?? laid(SWAP_PLAN, undefined, SWAP_T), SWAP_T)
   /** The nap and „Inne” in each other's place, as the plan shows them (after the buffer): „Inne” 07:55, the nap 08:55. */
   const swapStarts = (m: DayModel) => [
     { block: m.ctx.plan.find((b) => b.id === 'c')!, startMin: lm('07:55') },
@@ -560,8 +588,8 @@ describe('„Wstaw regenerację tutaj”, „Zamień”, „Ułóż” przy bufo
     const done = await swapDayBlocks(SAT, m.data.dayFile, swapStarts(m), { a: 'r', b: 'c', changes: [] }, 'Zamieniono: drzemka ↔ Inne', null, m.ctx)
     expect(done.saved).toBe(true)
     expect(fields(sent[0]![0]!)).toEqual([
-      ['blocks.#r.startMin', lm('07:45'), lm('08:55')],
-      ['blocks.#c.startMin', lm('08:45'), lm('07:55')]
+      ['blocks.#r.startMin', lm('07:55'), lm('08:55')],
+      ['blocks.#c.startMin', lm('08:55'), lm('07:55')]
     ])
     const after = swapModel(applied(state.file!, sent[0]![0]!))
     expect(at(after, 'c').startMin).toBe(lm('07:55'))

@@ -492,7 +492,8 @@ describe('D708 p. 5 – bufor nigdy nie wstawia się sam: propozycja i „Wstaw�
     expect(buffersOf(ctx)).toEqual([])
     expect(startOf(ctx, 'next')).toBe(lm('11:30'))
     const props = bufferProposals(ctx, d.changes, d.file)
-    expect(props.map((p) => [p.source, p.buffer.durationMin])).toEqual([['meet', 15]])
+    // „next” („Inne”, 60 min – its whole cost 3 is the threshold, D696 p. 9) has a proposal of its own: 5 min.
+    expect(props.map((p) => [p.source, p.buffer.durationMin])).toEqual([['meet', 15], ['next', 5]])
     expect(bufferProposalText('Spotkanie')).toBe('Bufor po „Spotkanie”')
   })
 
@@ -507,7 +508,8 @@ describe('D708 p. 5 – bufor nigdy nie wstawia się sam: propozycja i „Wstaw�
     const after = dayOf([meeting(), r.buffer, own({ id: 'next', cat: 'inne', at: '11:45', min: 60 })])
     const ctx2 = after.ownCtxAt('08:00')
     expect(buffersOf(ctx2).map((b) => b.id)).toEqual([r.buffer.id])
-    expect(bufferProposals(ctx2, after.changes, after.file)).toEqual([])
+    // The proposal after „Spotkanie” gone; the one after „next” (its own, D696 p. 9) stays.
+    expect(bufferProposals(ctx2, after.changes, after.file).map((p) => p.source)).toEqual(['next'])
     expect(placed(computeDay(ctx2), r.buffer.id)).toBe('11:30–11:45')
   })
 

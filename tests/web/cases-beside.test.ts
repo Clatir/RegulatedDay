@@ -10,7 +10,7 @@ import type { DataView, EditEntry, RawRecord, RdApi } from '@shared/api'
 import { marketDay } from '@shared/calendar/holidays'
 import { setAt } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
-import { dayContextOf, type PlanInputs } from '@shared/engine/context'
+import { dayContextOf, insertedBuffer, type PlanInputs } from '@shared/engine/context'
 import { dayPlan } from '@shared/engine/createDay'
 import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
@@ -21,6 +21,8 @@ import { newTask, requestFrom } from '@shared/model/requests'
 import { DEFAULT_SESSIONS } from '@shared/model/settings'
 import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
+import { showCasesLine } from '@renderer/features/cases/groupActions'
+import { besideGroupSuffix } from '@renderer/features/cases/besideText'
 import { planningOfGroup } from '@renderer/features/cases/groupPlan'
 import { planningOf, planOnAxis } from '@renderer/features/cases/planOnAxis'
 import { plannedOf } from '@renderer/features/cases/planPreview'
@@ -29,6 +31,7 @@ import { BESIDE_REFUSED, planCase } from '@renderer/store/cases'
 import { planCases } from '@renderer/store/casesGroup'
 import { useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
+import { useGroupLine } from '@renderer/store/groupLine'
 import { useUi } from '@renderer/store/ui'
 import { block, lm, Scenario } from '../unit/engine/dsl'
 
@@ -266,13 +269,16 @@ describe('jedna sprawa: podgląd = zapis (D694)', () => {
     const SAT = '2026-10-31'
     const inputs: PlanInputs = { ...NONE, changes: [{ id: 'c1', from: '2026-10-01', at: null, made: 1, patch: { decompress: { on: true } } }] }
     const meet = own('meet', '10:00', 90, { costs: { head: 0, emotions: 4, senses: 0, body: 0 } })
-    const m = modelOf([meet], '08:00', { date: SAT, inputs, dayType: 'weekend' })
+    // D708 p. 5: no buffer lays itself – the one after „meet” is in the day once put in („Wstaw” writes it in the day's file).
+    const proposed = modelOf([meet], '08:00', { date: SAT, inputs, dayType: 'weekend' })
+    const put = insertedBuffer(proposed.ctx, inputs.changes, proposed.dayFile, 'meet')!.buffer
+    const m = modelOf([meet, put], '08:00', { date: SAT, inputs, dayType: 'weekend' })
     const buffer = m.ctx.plan.find((b) => b.origin === 'decompress')
     expect(buffer).toBeDefined()
     const r = { ...requestFrom(task('t1', 30))!, day: null, block: null }
     const p = planningOf(m, SAT, r, lm('15:00'), undefined, { target: buffer!.id, max: 3 })
     expect(p.beside).toEqual({ kind: 'refused' })
-    const f = folder([task('t1', 30)], SAT, fileOf(SAT, [meet], 'weekend'))
+    const f = folder([task('t1', 30)], SAT, fileOf(SAT, [meet, put], 'weekend'))
     const res = await planCase('t1', SAT, lm('15:00'), { push: { blocks: [], planOf: (file) => dayPlan(m.ctx.snapshot, file) }, beside: p.spec! })
     expect(res).toMatchObject({ saved: false, error: BESIDE_REFUSED })
     expect(f.sent.flat()).toEqual([])
@@ -380,5 +386,41 @@ describe('grupa spraw: podgląd = zapis (D694)', () => {
     const r = await planCases(['t1', 't2', 't3'], D, lm('15:00'), { push: { blocks: [], planOf: (file) => dayPlan(m.ctx.snapshot, file) }, beside: p.spec! })
     expect(r).toMatchObject({ saved: false, error: BESIDE_REFUSED, changed: 0 })
     expect(f.sent.flat()).toEqual([])
+  })
+})
+
+describe('D694 × D701: „obok” po pełnej grupie na stałym – jeden dymek / jedna linia z „nakłada się na stały”', () => {
+  // X + Y – a full group (2), a fixed block F right after it: a sprawa beside Y stands right after the group, on F (D701 – beside it).
+  const X = own('X', '10:00', 60)
+  const Y = own('Y', '10:00', 45, { alongside: 'X' })
+  const F = own('F', '11:00', 60, { fixed: true })
+  const C2 = own('C', '12:00', 30)
+
+  it('jedna sprawa: fixedAt 11:00 i jeden dymek „Zaplanowano „…” po „…” – Najwyżej 2 bloki naraz · nakłada się na stały (11:00)”', async () => {
+    const m = modelOf([X, Y, F], '08:00')
+    const r = requestFrom(task('t1', 30))!
+    const p = planningOf(m, D, r, lm('15:00'), undefined, { target: 'Y', max: 2 })
+    expect(p.beside).toEqual({ kind: 'full', root: 'X' })
+    expect(p.block.startMin).toBe(lm('11:00'))
+    expect(p.fixedAt).toBe(lm('11:00'))
+    // In its group (beside X, also fixed) – no overlap of its own.
+    const Xf = own('X', '10:00', 60, { fixed: true })
+    expect(planningOf(modelOf([Xf, C2], '08:00'), D, r, lm('15:00'), undefined, { target: 'X', max: 3 }).fixedAt).toBeNull()
+    folder([task('t1', 30)], D, fileOf(D, [X, Y, F]))
+    const res = await planOnAxis(m, D, r, 'zadanie t1', lm('15:00'), undefined, false, { target: 'Y', max: 2 })
+    expect(res.saved).toBe(true)
+    const toasts = useUi.getState().toasts.map((t) => t.text)
+    expect(toasts).toHaveLength(1)
+    expect(toasts[0]).toMatch(/^Zaplanowano „zadanie t1” po „.+” – Najwyżej 2 bloki naraz · nakłada się na stały \(11:00\)$/)
+  })
+
+  it('grupa spraw: fixedAt 11:00; linia „Zaplanowano 2 sprawy: 1 równolegle z „Y”, 1 po „Y” – Najwyżej 3 bloki naraz · nakłada się na stały (11:00)”', () => {
+    const m = modelOf([X, Y, F], '08:00')
+    const p = planningOfGroup(m, D, [task('t1', 30), task('t2', 30)].map((x) => requestFrom(x)!), lm('15:00'), false, { target: 'Y', max: 3 })
+    expect(p.beside).toMatchObject({ join: ['t1'], full: ['t2'] })
+    expect(p.fixedAt).toBe(lm('11:00'))
+    showCasesLine('cases', 'Zaplanowano', { saved: true, changed: 2, skipped: [], undo: [], fixedAt: p.fixedAt }, null, besideGroupSuffix(p.beside!, 'Y', 3))
+    expect(useGroupLine.getState().lines.cases?.text).toBe('Zaplanowano 2 sprawy: 1 równolegle z „Y”, 1 po „Y” – Najwyżej 3 bloki naraz · nakłada się na stały (11:00)')
+    useGroupLine.setState({ lines: {} })
   })
 })

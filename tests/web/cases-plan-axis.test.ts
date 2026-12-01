@@ -14,6 +14,7 @@ import { setAt } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
 import { caseItems } from '@shared/engine/cases'
 import { computeDay } from '@shared/engine/day'
+import { decompressBlockId } from '@shared/engine/decompress'
 import { computeEnergy } from '@shared/engine/energy'
 import { plDate } from '@shared/format'
 import { dayFileFrom, planBlock, type PlanBlock } from '@shared/model/plan'
@@ -1038,7 +1039,9 @@ describe('D694 – mini-„Dziś”: klik w blok, „Równolegle z „…””'
 
   it('bufor dekompresji: „Równolegle z „…”” wyłączone z powodem; blok obok niego – dostępne', async () => {
     const meet = { ...own('meet', '10:00', 90), costs: { head: 0, emotions: 4, senses: 0, body: 0 } } as unknown as ReturnType<typeof own>
-    const file = { ...fileOf(day(1), [meet]), dayType: 'weekend' }
+    // D708 p. 5: no buffer lays itself – the one after „meet” is in the day once put in („Wstaw” writes it in the day's file, yours).
+    const put = { ...block({ id: decompressBlockId(day(1), 'meet'), cat: 'regeneracja', after: 'meet', min: 5, origin: 'decompress' as PlanBlock['origin'] }), sourceId: 'meet', name: 'Dekompresja', fixed: false }
+    const file = { ...fileOf(day(1), [meet, put]), dayType: 'weekend' }
     stub([task('t1', 30)], week({ [day(1)]: file }), { changes: [{ id: 'c1', from: '2026-10-01', at: null, made: 1, patch: { decompress: { on: true } } }] })
     await render(createElement(CasesPage))
     const row = await openRow('t1')
