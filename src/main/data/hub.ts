@@ -647,6 +647,12 @@ export class DataHub {
     return (await this.dayFilesRead(dates)).files
   }
 
+  /** T3361: the days of `dates` whose file has edits of this computer still queued (`dayFiles` lays them over it); the others – the file as it is. */
+  queuedDays(dates: string[]): string[] {
+    const rels = new Set(this.need().queue.pending.map((e) => e.rel))
+    return dates.slice(0, CASE_DAYS_MAX).filter((d) => isIsoDate(d) && rels.has(paths.day(d)))
+  }
+
   /**
    * The days from `from` on that have a file (also one still in the queue), in order – „Przelicz koszty ×N” (D567) reads the days planned
    * from the change's date. A folder of days that cannot be listed now throws (unknown is never „none”).

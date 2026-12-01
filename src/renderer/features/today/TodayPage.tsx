@@ -19,7 +19,7 @@ import type { EditEntry, RawRecord, SeriesScope } from '@shared/api'
 import { ownerToAdd, type BlockPlace } from '@shared/model/attachment'
 import { categoryName } from '@shared/model/rd'
 import { seriesOfBlock } from '@shared/model/series'
-import type { PlanBlock } from '@shared/model/plan'
+import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import type { StepOp } from '@shared/model/steps'
 import { DAY_TYPE_NAMES, RANGES } from '@shared/model/settings'
 import { logicalMinuteOf } from '@shared/time/day'
@@ -77,7 +77,7 @@ import { hasEnergy } from '../plan/energyDraw'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
 import { blockFill } from '@shared/theme'
 import { begunIds } from '@shared/engine/facts'
-import { clickResize, moveBegunBlock, newBlocksToast, patchDayBlock, pushDayBlocks, putChange, removeDayBlock, saveDay, saveParallel, setDayWake, showMoveLine, tellFreed, tellTaken, withTaken, type MoveLies } from './dayActions'
+import { clickResize, moveBegunBlock, moveFate, type MoveSent, newBlocksToast, patchDayBlock, pushDayBlocks, putChange, removeDayBlock, saveDay, saveParallel, setDayWake, showMoveLine, tellFreed, tellTaken, withTaken, type MoveLies } from './dayActions'
 import { copyPreview } from '../plan/blockCopy'
 import { copyDayBlock } from '../week/weekMove'
 import { addChange, dragChange, dragTaken, moveOverlap, moveSpread, panelChange, panelTakes, parallelChange, parallelHint, planAfter, pushedSpans, pushedStarts, warnsOnBuffer, withBufferPushes, type DayChange } from './dayPush'
@@ -514,15 +514,16 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    * block put in – with the blocks it pushes apart as one edit of the day (the bar's „Przesunięto N bloków · Cofnij”,
    * D367); nothing pushed: the change alone, as before.
    */
-  const saveChange = async (c: DayChange, sent?: { entry: EditEntry | null; made: RawRecord | null; state?: SendState; guard?: () => boolean; blocked?: boolean }) => {
+  const saveChange = async (c: DayChange, sent?: MoveSent) => {
     // D368: a block shortened today by its bottom edge frees its end – the bar may ask about the gap (a move, the top edge: no).
     const freed = isToday && c.was ? freedByEdit(model.state, c.was, c.block) : null
     // D583: with the blocks the buffers of decompression of the day after the change move – written and counted with the rest.
     const pushed = pushedStarts(plan, { pushed: withBufferPushes(model, c, rd.settings, model.dayFile, pushes) })
     // D386, D582: a block laid on a buffer of decompression takes it away – in the same edit (one „Cofnij”).
     const out = await pushDayBlocks(date, raw, (r) => withTaken(putChange(r, date, plan, c), c.takes), pushed, sent)
-    // T3361: refused in the turn of the write (`guard` – a question about the day) – nothing written, nothing to say of it.
-    if (isSaved(out) && !sent?.blocked) {
+    // T3361: refused in the turn of the write (`guard` – a question about the day) – nothing written, nothing to say of it; a move of a begun block
+    // (`strict`) – only once written into the file (`moveFate` 'saved').
+    if ((sent?.strict ? moveFate(out, sent.state) === 'saved' : isSaved(out)) && !sent?.blocked) {
       void tellFreed(date, freed)
       // D386, D582: a block of work that took a buffer of decompression – said after the save (a drag, „Dodaj”, a draft, a range).
       tellTaken(model, c)
@@ -639,7 +640,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     }
     // What it lies on – counted on the day without its run (it stands there as a block not begun).
     const lies = liesOf(c, { ctx: model.ctx, state: withoutRun(model.state, id) })
-    void moveBegunBlock({ date, id, name: blockName(c.block, names), save: (sent) => saveChange(c, sent), lies })
+    // T3361: where the block stands in the day's file read in the turn of the write (its own block, else the plan's – one of the template's).
+    const at = (raw: RawRecord | null) => {
+      const own = raw ? dayFileFrom(raw, date).blocks.find((x) => x.id === id) : undefined
+      return (own ?? c.was)?.startMin === c.block.startMin
+    }
+    void moveBegunBlock({ date, id, name: blockName(c.block, names), save: (sent) => saveChange(c, sent), lies, at })
   }
   /** A block of the plan that may be dragged (D305): what its drag to `span` changes and pushes apart (D367). */
   const movableChange = (id: string, span: BlockSpan, edge: DragEdge | null, shown: BlockSpan): DayChange | null => (axis.items.find((i) => i.id === id)?.movable ? dragChange(model, id, span, edge, shown, pushes) : null)
