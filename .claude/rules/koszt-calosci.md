@@ -50,6 +50,10 @@ paths:
   kosztu całości bierze `wholeOfHourly(ustawienia)` (`settings.ts`: wbudowana kategoria lub sposób z liczbą 1.39 = koszt całości nowej tabeli, Twoje liczby
   bez zmian; `wholeBy` w `countEnergy`), blok `hourly` – migawkę. Blok `hourly` z „Koszt bloku” zapisanym regułami ≥ 26 (`CostChange.whole`, `Kind.wholeAt`):
   od tej minuty koszt całości – reszta po zużytym na godzinę (`pre`) na minuty planu, mniej niż zużyte – różnica od razu (`CHANGED` w `oneWhole`).
+  Jedna reguła ustawień bloku kosztu całości: `day.ts` `wholeSettingsAt(migawka, fakty, k)` – migawka dnia albo `day.snapshot` w mocy w minucie k zapisane
+  regułami < 26 (`hourly` w `settingsAtMinute`, `facts.snapshots[].hourly`) → `wholeOfHourly`; czytają ją `wholeBy` (energia), kafelki niezaczęte (`dayItems`,
+  `week.ts`), `begunCosts` (zaczęty regułami ≥ 26; `hourly` – ustawienia jak są i `BlockCosts.hourly` → `HOURLY_COST_TEXT` w podpowiedzi kafelka, oknie i
+  pasku; po „Koszt bloku” regułami ≥ 26 – bez dopisku), szacunek „Ułóż” i długość bufora dekompresji.
 - Krawędzie: stały zaczęty po swoim oknie – `leftOf` = planowana długość od startu; zaczęty, niezakończony i bez miejsca w prognozie (zapauzowany) – reszta
   na końcu ostatniego przebiegu (dzień miniony) albo „teraz” (dziś).
 

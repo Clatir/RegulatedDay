@@ -25,7 +25,7 @@ import { supposedOf } from './energy'
 import { columnEnergy, type EnergyTrack } from './energyTrack'
 import { namingOf } from './context'
 import { snapshotEntries } from './createDay'
-import { computeDay, routineCostsIn, type DayContext, type DayState } from './day'
+import { computeDay, routineCostsIn, wholeSettingsAt, type DayContext, type DayState } from './day'
 import { foldFacts, isPassive, lastRunEnd, OPEN, pausedPlaceOf, ranMinutes, type BlockFact } from './facts'
 import { countedEvents, isFreeDay } from './freeze'
 import { atOf, gridOf } from './grid'
@@ -254,9 +254,11 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
   // D501: the cost on the tile – a begun block's as the engine counts it now (its start, its changes), another's as planned; changed there
   // on a day not gone by: a block still to come (into the plan), a begun one until it ends (from now on) – `costEditable`.
   const changes = withCosts ? costChangesOf(ctx, state.facts) : new Map()
+  // A block not begun as the energy counts it (D697 p. 3 – the update day: the starting costs of 1.39 as the wholes of now, `wholeSettingsAt`).
+  const wholeCategories = wholeSettingsAt(ctx.snapshot, state.facts, state.now).categories
   const tileCost = (info: BlockInfo, st: HorizonBlockState): TileCost => {
     const f = state.facts.blocks.get(info.id)
-    const costs = f?.startedAt != null ? begunCosts(ctx, state, info, changes) : blockCosts(info, state.settings.categories, info.rules)
+    const costs = f?.startedAt != null ? begunCosts(ctx, state, info, changes) : blockCosts(info, wholeCategories, info.rules)
     return { ...costs, edit: costEditable(f, when === 'past', st === 'missed'), ...(info.inPlan && f?.startedAt == null ? { noEnergy: info.noEnergy === true } : info.noEnergy === true ? { noEnergyKept: true as const } : {}) }
   }
   const out: HorizonBlock[] = []

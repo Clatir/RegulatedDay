@@ -129,9 +129,9 @@ describe('zmiana kosztu zaczętego bloku (D501, block.cost)', () => {
       const day = computeDay(ctx)
       return begunCosts(ctx, day, day.blocks.find((b) => b.id === 'a')!)
     }
-    expect(tile('09:10')).toEqual({ costs: HIGH, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: true })
+    expect(tile('09:10')).toEqual({ costs: HIGH, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: true, hourly: true })
     change(s, 'a', '09:20', null)
-    expect(tile('09:20')).toEqual({ costs: { head: 3, emotions: 1, senses: 1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: false })
+    expect(tile('09:20')).toEqual({ costs: { head: 3, emotions: 1, senses: 1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: false, hourly: true })
     change(s, 'a', '09:30', { head: 2, emotions: 2, senses: 2, body: 2 })
     expect(tile('09:30').costs).toEqual({ head: 2, emotions: 2, senses: 2, body: 2 })
   })

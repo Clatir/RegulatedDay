@@ -27,7 +27,7 @@ import { POOLS, type Costs, type Pool } from '../model/categories'
 import { PLAN_MAX } from '../model/plan'
 import { logicalDayOf, logicalMinuteOf } from '../time/day'
 import { ownHourBlock, type BlockInfo } from './blocks'
-import { settingsAtMinute, shownForecaster, type DayContext, type DayState } from './day'
+import { settingsAtMinute, shownForecaster, wholeSettingsAt, type DayContext, type DayState } from './day'
 import { computeEnergy, energyNow, shownOf, toUnits, type EnergyState } from './energy'
 import type { DayFacts } from './facts'
 import type { Placed } from './forecast'
@@ -180,7 +180,9 @@ function orderSearch(ctx: DayContext, state: DayState, energy: EnergyState): Ord
   }
   const settings = state.settings
   // The one rule of a block's cost (D501, D512: own, routine, variant, category – `blockCosts`).
-  const costs = (b: BlockInfo): Costs => blockCosts(b, settings.categories, b.rules).costs
+  // As the energy counts a block of the whole cost (D697 p. 3 – the update day: `wholeSettingsAt`).
+  const wholeCategories = wholeSettingsAt(ctx.snapshot, state.facts, now).categories
+  const costs = (b: BlockInfo): Costs => blockCosts(b, wholeCategories, b.rules).costs
   /**
    * The estimate of a gap laid out as `placed` (T609): from where its first slot may start (the end of the block before
    * it, T613) to its end (the next fixed block, at most the end of the axis) – the blocks' costs, kept within 0–100: D695, D696 – each

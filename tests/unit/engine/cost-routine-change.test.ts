@@ -71,31 +71,31 @@ describe('zmiana kosztu rutyny przy zaczętym bloku (D514, T1430)', () => {
 
   it('kafelek: przed zmianą – koszt rutyny ze startu, od niej – nowy (nie własny), „Jak rutyna”', () => {
     const s = day([m()]).start('m', '08:00')
-    expect(tile(s, '08:20')).toEqual({ costs: R, base: R, own: false, baseFrom: 'routine' })
+    expect(tile(s, '08:20')).toEqual({ costs: R, base: R, own: false, baseFrom: 'routine', hourly: true })
     routineCost(s, '08:30', R2)
-    expect(tile(s, '08:20')).toEqual({ costs: R, base: R, own: false, baseFrom: 'routine' })
-    expect(tile(s, '08:40')).toEqual({ costs: R2, base: R2, own: false, baseFrom: 'routine' })
+    expect(tile(s, '08:20')).toEqual({ costs: R, base: R, own: false, baseFrom: 'routine', hourly: true })
+    expect(tile(s, '08:40')).toEqual({ costs: R2, base: R2, own: false, baseFrom: 'routine', hourly: true })
   })
 
   it('rutyna bez kosztu od chwili zmiany (null) – blok kosztuje jak podkategoria', () => {
     const s = routineCost(day([m()]).start('m', '08:00'), '08:30', null)
-    expect(tile(s, '08:40')).toEqual({ costs: RUTYNY, base: RUTYNY, own: false })
+    expect(tile(s, '08:40')).toEqual({ costs: RUTYNY, base: RUTYNY, own: false, hourly: true })
     expect(curve(s.energy('09:00'))).toEqual(curve(ownCost(day([m()]).start('m', '08:00'), '08:30', RUTYNY).energy('09:00')))
   })
 
   it('blok z kosztem rutyny od zmiany, choć start był bez niego (rutyna nie miała kosztu)', () => {
     const s = routineCost(day([m()], {}).start('m', '08:00'), '08:30', R2, null)
-    expect(tile(s, '08:20')).toEqual({ costs: RUTYNY, base: RUTYNY, own: false })
-    expect(tile(s, '08:40')).toEqual({ costs: R2, base: R2, own: false, baseFrom: 'routine' })
+    expect(tile(s, '08:20')).toEqual({ costs: RUTYNY, base: RUTYNY, own: false, hourly: true })
+    expect(tile(s, '08:40')).toEqual({ costs: R2, base: R2, own: false, baseFrom: 'routine', hourly: true })
   })
 
   it('własny koszt bloku wygrywa; „Jak rutyna” potem wraca do nowego kosztu rutyny, nie do starego', () => {
     const s = day([m()]).start('m', '08:00')
     ownCost(s, '08:10', OWN)
     routineCost(s, '08:20', R2)
-    expect(tile(s, '08:25')).toEqual({ costs: OWN, base: R2, own: true, baseFrom: 'routine' })
+    expect(tile(s, '08:25')).toEqual({ costs: OWN, base: R2, own: true, baseFrom: 'routine', hourly: true })
     ownCost(s, '08:30', null)
-    expect(tile(s, '08:40')).toEqual({ costs: R2, base: R2, own: false, baseFrom: 'routine' })
+    expect(tile(s, '08:40')).toEqual({ costs: R2, base: R2, own: false, baseFrom: 'routine', hourly: true })
     // The energy: own from 08:10, the routine's new cost from 08:30 (the change of 08:20 is under the own cost).
     const same = day([m()]).start('m', '08:00')
     ownCost(same, '08:10', OWN)
@@ -116,23 +116,23 @@ describe('zmiana kosztu rutyny przy zaczętym bloku (D514, T1430)', () => {
     expect(curve(s.energy('08:50'))).toEqual(curve(day(plan).ran('m', '08:00', '08:15').energy('08:50')))
     // Begun after the change on this computer: its start wrote the new cost (the file has it).
     startWith(s, '09:00', R2, 'next')
-    expect(tile(s, '09:10', 'next')).toEqual({ costs: R2, base: R2, own: false, baseFrom: 'routine' })
+    expect(tile(s, '09:10', 'next')).toEqual({ costs: R2, base: R2, own: false, baseFrom: 'routine', hourly: true })
   })
 
   it('kafelek bloku skończonego: koszt, z którym biegł – zmiana po jego końcu go nie sięga (jak energia, tydzień i kalibracja); „Zacznij jeszcze raz” – od nowa tak', () => {
     const s = routineCost(day([m({ durationMin: 15 })]).ran('m', '08:00', '08:15'), '08:30', R2)
-    expect(tile(s, '08:50')).toEqual({ costs: R, base: R, own: false, baseFrom: 'routine' })
+    expect(tile(s, '08:50')).toEqual({ costs: R, base: R, own: false, baseFrom: 'routine', hourly: true })
     // A change while it ran: the tile of the ended block says the cost of its last minute, not one of a change after its end.
     const t = routineCost(day([m()]).start('m', '08:00'), '08:10', R2).end('m', '08:20')
     routineCost(t, '08:30', null, R2)
-    expect(tile(t, '08:50')).toEqual({ costs: R2, base: R2, own: false, baseFrom: 'routine' })
+    expect(tile(t, '08:50')).toEqual({ costs: R2, base: R2, own: false, baseFrom: 'routine', hourly: true })
     // Paused, the change, then ended: its last minute ran before the change.
     const p = day([m()]).start('m', '08:00').pause('m', '08:10')
     routineCost(p, '08:20', R2).end('m', '08:30')
-    expect(tile(p, '08:40')).toEqual({ costs: R, base: R, own: false, baseFrom: 'routine' })
+    expect(tile(p, '08:40')).toEqual({ costs: R, base: R, own: false, baseFrom: 'routine', hourly: true })
     // Begun again (D207): the change counts in the new stretch from its minute (here before it – from the new stretch on).
     t.write([{ k: 'block.restart', block: 'm', at: t.at('08:40') }], t.at('08:40'))
-    expect(tile(t, '08:50')).toEqual({ costs: RUTYNY, base: RUTYNY, own: false })
+    expect(tile(t, '08:50')).toEqual({ costs: RUTYNY, base: RUTYNY, own: false, hourly: true })
   })
 
   it('start bez kosztu rutyny w zdarzeniu (rutyna nieodczytana przy starcie, T1372): przeszłość stała – przed zmianą koszt sprzed niej (`was`), nie koszt rutyny teraz', () => {
@@ -165,19 +165,19 @@ describe('zmiana kosztu rutyny przy zaczętym bloku (D514, T1430)', () => {
   it('zmiana sprzed startu: start z kosztem rutyny liczy swój – także nowszy niż zmiana (plik dotarł przed logiem drugiego komputera, T1440); zmiana po starcie – zawsze', () => {
     // pcb changed R → R2 at 07:50; this computer began at 08:00 with R3 – a newer file (a change of pcc whose log has not come yet).
     const s = startWith(routineCost(day([m()]), '07:50', R2, R, 'pcb'), '08:00', R3)
-    expect(tile(s, '08:10')).toEqual({ costs: R3, base: R3, own: false, baseFrom: 'routine' })
+    expect(tile(s, '08:10')).toEqual({ costs: R3, base: R3, own: false, baseFrom: 'routine', hourly: true })
     expect(curve(s.energy('08:30'))).toEqual(curve(startWith(day([m()]), '08:00', R3).energy('08:30')))
     // A change after the start reaches it from its minute, whichever computer wrote it.
     routineCost(s, '08:20', R2, R3, 'pcb')
-    expect(tile(s, '08:30')).toEqual({ costs: R2, base: R2, own: false, baseFrom: 'routine' })
+    expect(tile(s, '08:30')).toEqual({ costs: R2, base: R2, own: false, baseFrom: 'routine', hourly: true })
     // Begun here with the old cost before the new file came: the cost of its start too (a known limit of two computers, T1440).
     const old = routineCost(day([m()]), '07:50', R2, R, 'pcb').start('m', '08:00')
-    expect(tile(old, '08:10')).toEqual({ costs: R, base: R, own: false, baseFrom: 'routine' })
+    expect(tile(old, '08:10')).toEqual({ costs: R, base: R, own: false, baseFrom: 'routine', hourly: true })
   })
 
   it('zmiana sprzed startu bez kosztu rutyny w zdarzeniu (T1372): start jej nie zna – liczy się od startu', () => {
     const s = routineCost(day([m()], null), '07:50', R2, R, 'pcb').start('m', '08:00')
-    expect(tile(s, '08:10')).toEqual({ costs: R2, base: R2, own: false, baseFrom: 'routine' })
+    expect(tile(s, '08:10')).toEqual({ costs: R2, base: R2, own: false, baseFrom: 'routine', hourly: true })
   })
 
   it('start cofnięty i ponowny: ponowny liczy koszt rutyny swojego startu, zmiana po nim – od swojej chwili', () => {
@@ -187,9 +187,9 @@ describe('zmiana kosztu rutyny przy zaczętym bloku (D514, T1430)', () => {
     routineCost(s, '08:10', R2)
     s.write([{ k: 'undo', at: s.at('08:20'), target: 'first' }], s.at('08:20'))
     startWith(s, '08:30', R2)
-    expect(tile(s, '08:40')).toEqual({ costs: R2, base: R2, own: false, baseFrom: 'routine' })
+    expect(tile(s, '08:40')).toEqual({ costs: R2, base: R2, own: false, baseFrom: 'routine', hourly: true })
     routineCost(s, '08:45', null, R2)
-    expect(tile(s, '08:50')).toEqual({ costs: RUTYNY, base: RUTYNY, own: false })
+    expect(tile(s, '08:50')).toEqual({ costs: RUTYNY, base: RUTYNY, own: false, hourly: true })
   })
 
   it('kalibracja: minuty z kosztem rutyny nie są dowodem; po zmianie rutyny na „jak podkategoria” – znów są', () => {

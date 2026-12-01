@@ -14,7 +14,7 @@ import { compareEvents, eventAt, isKnown, type AnyEvent, type DaySnapshot, type 
 import type { PlanBlock } from '../model/plan'
 import { NO_ROUTINE_COSTS, type RoutineCosts } from '../model/routines'
 import { placeOf } from '../model/categories'
-import { HOURLY_SETTINGS, settingsOn, type DayTypeParams, type RulesSettings, type SettingsChange } from '../model/settings'
+import { HOURLY_SETTINGS, settingsOn, wholeOfHourly, type DayTypeParams, type RulesSettings, type SettingsChange } from '../model/settings'
 import { worseBoundary, worseFloorOf, type WorsePeriod } from '../model/worseDay'
 import { placeLogical } from '../time/day'
 import { addDays, weekday } from '../time/zone'
@@ -59,12 +59,23 @@ export const REST_DISCONNECT = 2
 export const REST_FREE = 3
 
 /** The settings, the day type and its values in force at minute k: the day's snapshot, then each „od dziś” one before k. */
-export function settingsAtMinute(snapshot: DaySnapshot, facts: DayFacts, k: number): { settings: RulesSettings; params: DayTypeParams; dayType: string } {
+export function settingsAtMinute(snapshot: DaySnapshot, facts: DayFacts, k: number): { settings: RulesSettings; params: DayTypeParams; dayType: string; hourly: boolean } {
   let settings = snapshot.settings
   let dayType: string = snapshot.dayType
-  for (const s of facts.snapshots) if (s.at < k || (k === 0 && s.at <= 0)) ((settings = s.settings), (dayType = s.dayType))
+  let hourly = snapshot.hourly === true
+  for (const s of facts.snapshots) if (s.at < k || (k === 0 && s.at <= 0)) ((settings = s.settings), (dayType = s.dayType), (hourly = s.hourly === true))
   const params = settings.dayTypes[dayType as keyof RulesSettings['dayTypes']] ?? snapshot.settings.dayTypes[snapshot.dayType]
-  return { settings, params, dayType }
+  return { settings, params, dayType, hourly }
+}
+
+/**
+ * The settings a block of the whole cost reads at minute k (D695, D697 p. 3): those in force (`settingsAtMinute`); written by a version before the
+ * whole cost (the day's snapshot, or a `day.snapshot` of the day in force then – `hourly`) – its starting costs as the wholes of now
+ * (`wholeOfHourly`). One rule for the energy (`wholeBy`) and the tiles (`blockCosts`, `begunCosts`), so a tile says what the strip spends.
+ */
+export function wholeSettingsAt(snapshot: DaySnapshot, facts: DayFacts, k: number): RulesSettings {
+  const at = settingsAtMinute(snapshot, facts, k)
+  return at.hourly ? wholeOfHourly(at.settings) : at.settings
 }
 
 export interface DayContext {

@@ -15,7 +15,7 @@ import type { AnyEvent, DaySnapshot } from '../model/events'
 import { derivedId } from '../model/ids'
 import { PLAN_MAX, planBlock, type PlanBlock } from '../model/plan'
 import { routineCostApplies, routineCostOf, type RoutineCosts } from '../model/routines'
-import { decompressOn, setsDecompress, type RulesSettings, type SettingsChange } from '../model/settings'
+import { decompressOn, setsDecompress, wholeOfHourly, type RulesSettings, type SettingsChange } from '../model/settings'
 import { logicalMinuteOf, placeLogical } from '../time/day'
 import { addDays } from '../time/zone'
 import { afterSpans, bufferMinutes, bufferRoom } from './bufferLength'
@@ -109,6 +109,7 @@ export function planWithBuffers(d: BufferDay): readonly PlanBlock[] {
   // The facts only for „Przedłuż” and what began (a day to come has no events).
   const facts = d.events.length ? foldFacts(grid, d.events) : noFacts(grid)
   const infos = blockInfos(grid, d.plan, facts, settings, routines)
+  const wholeCategories = (d.snapshot.hourly ? wholeOfHourly(settings) : settings).categories
   const byId = new Map(infos.map((b) => [b.id, b]))
   // D582: a buffer you changed (in the day's file) not begun leaves with the setting switched off for its block's end, as every buffer.
   const off = new Set<string>()
@@ -138,7 +139,8 @@ export function planWithBuffers(d: BufferDay): readonly PlanBlock[] {
     const rulesOf = settings.categories[p.categoryId]
     if (!rulesOf) continue
     const routineCosts = routineCostApplies(settings.categories, p.categoryId) ? routineCostOf(routines, p.routine) : null
-    const cost = psychicCost(blockCosts({ costs: p.costs, categoryId: p.categoryId, variantId: p.variantId, routineCosts }, settings.categories, rulesOf).costs)
+    // The cost of the whole block as the energy counts it (D697 p. 3 – a snapshot of an older version: its starting costs as the wholes of now).
+    const cost = psychicCost(blockCosts({ costs: p.costs, categoryId: p.categoryId, variantId: p.variantId, routineCosts }, wholeCategories, rulesOf).costs)
     if (cost < rules.minCost) continue
     candidates.push({ block: p, cost, lengthMin })
   }
