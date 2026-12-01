@@ -403,6 +403,27 @@ describe('„Skończono: <nazwa> · Cofnij” po samoczynnym końcu regeneracji 
       expect(await ends(folder)).toBe(1)
     })
 
+    it('zegar systemu cofnięty o 30 min (`clockChanged` – zegar zdarzeń bierze go od nowa) po starcie aplikacji 14:20: gra 13:50–14:10, wejście 14:09:50 – koniec', async () => {
+      // „Gra” 20 min: started at 13:50 by the clock set back, its zero 14:10 – before the observation's beginning by the old clock (14:20).
+      writeFileSync(
+        join(dataDir, paths.day(DAY)),
+        JSON.stringify({ schema: 1, date: DAY, sessions: { londyn: 'no', ny: 'no' }, blocks: [{ id: 'r', categoryId: 'regeneracja', variantId: 'gra', name: 'Gra', startMin: 14 * 60, durationMin: 20, fixed: false, origin: 'user' }] })
+      )
+      const { folder, clock, idle } = await make({ from: placeLogical(DAY, 14 * 60 + 20) })
+      clock.wall -= 30 * 60_000
+      folder.clockChanged()
+      await folder.timerClick({ a: 'start', block: 'r' })
+      for (const sec of [40, 45, 50, 55]) {
+        clock.now = placeLogical(DAY, 14 * 60 + 9) + sec * 1_000
+        if (sec === 50) folder.noteInput(clock.now, true)
+        sample(folder, sec >= 50 ? sec - 50 : 30)
+      }
+      clock.now = placeLogical(DAY, 14 * 60 + 10) + 1_000
+      idle.s = 11
+      await folder.check()
+      expect(await ends(folder)).toBe(1)
+    })
+
     it('wejście sprzed snu (14:27), samoczynne wybudzenie 14:29 bez dotyku: nic – „przy komputerze” to nie wejście sprzed snu (D705)', async () => {
       regenDay()
       const { folder, at, clock, idle } = await make({ from: placeLogical(DAY, 14 * 60) })

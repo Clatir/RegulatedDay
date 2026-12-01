@@ -15,7 +15,7 @@ paths:
 Źródło prawdy: D667, D686, D687, D692, D699, D705 (`docs/decyzje.md`), specyfikacja „Timer, widget i powiadomienia” (Grep `regenPlan`
 albo „przy którym jesteś”). Przeniesione z `timer.md` (limit 20 KB).
 
-- Regeneracja przy komputerze (D667, D686, D687, D692, D699, D705, T3200–T3204, T3209–T3210, T3246–T3247, R1 – T3290–T3297): `regenAtDesk`
+- Regeneracja przy komputerze (D667, D686, D687, D692, D699, D705, T3200–T3204, T3209–T3210, T3246–T3247, R1 – T3290–T3299, T3313, T3347): `regenAtDesk`
   (`timer.ts`: regeneracja elastyczna, nie bufor, miejsce `computer` – nie `passive`) z przodu może skończyć się sama w zerze `regenZero` – `endsAtOf`
   (z sekundami, T3209), gdy zero jest później niż chwila ZAPISU (`max(at, t)`) każdego zdarzenia o bloku (`regenLog`: zdarzenia bloku poza końcami,
   `request.start`/`end` prośby, która go przerwała albo podzieliła, `question.answer` pytań o blok, `undo` jego zdarzeń i końców – nie
@@ -23,8 +23,8 @@ albo „przy którym jesteś”). Przeniesione z `timer.md` (limit 20 KB).
   `plannedEnd`) + 1, najwyżej dzień po siatce; pamięć id z minutą, odpowiedź w granicach wywołania; `deskChain` sprzed R1) nie był cofnięty. Jedna reguła „koniec czeka” `regenPending` (biegnie z przodu, nie grupa przejmująca przód, `regenZero`, wolne id) – dla piszącego, jego
   paska i prowadzącego. Id (`regenEndId`): pierwsze z `autoEndIds` minuty `plannedEnd` nie cofnięte (po `revalidate` – następne, najwyżej 4 razy).
   Koniec (`REGEN_PLAN_RULE` `regenPlan`, `done: true`, `fin`) pisze KOMPUTER, PRZY KTÓRYM JESTEŚ: `regenEndOf(inp)` z `inp.present(zero)` –
-  `DataFolder.regenPresent(zero)` (T3290 po r3, r4): odczyty wejścia (`noteSample` z `DataService.sample` co 5 s i w zerze – `sampleAt`,
-  `noteInput`; czas zegara zdarzeń, 10 min; kasowane przy śnie, wybudzeniu, `clockChanged`) – obudzony w zerze (`awakeSince` ≤ zero i bicie
+  `DataFolder.regenPresent(zero)` (T3313, T3347): odczyty wejścia (`noteSample` z `DataService.sample` co 5 s i w zerze – `sampleAt`,
+  `noteInput`; czas zegara zdarzeń, 10 min; kasowane przy śnie, wybudzeniu, `clockChanged` – ta także ustawia `awakeSince` na teraz i zeruje `sleptAt`, T3347) – obudzony w zerze (`awakeSince` ≤ zero i bicie
   odczytów przez zero bez przerwy > 15 s; uśpiony – nic, D699) i wejście ≥ zero − 5 min, po ostatnim śnie (`sleptAt`, D705), do zera albo do 1 s po
   nim w odczycie w zerze; po tym (klik w „Dalej?”, klawisz budzący) – nie. Odczyt teraz (`idleSeconds`) jest jednym z nich. Ustalone raz przy
   odczycie w zerze albo 5 s po nim – ta sama obecność dla piszącego, paska, `questions` i `answer`; `dayAhead`/brak folderu – false (bez pamięci). Wejście innego komputera się nie liczy. Przebieg najwyżej `REGEN_WRITE_MS` = 60 s po zerze

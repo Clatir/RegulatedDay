@@ -309,7 +309,9 @@ describe('menu pod prawym przyciskiem i zmiana grupowa (D528, D529)', () => {
     // The day's file is made whole by this one change: the three blocks one after another, each of its sprawa.
     const blocks = dayEdit.edits.find((e) => e.path.join('.') === 'blocks')!.value as Array<{ startMin: number; task: string; durationMin: number }>
     expect(blocks.map((b) => [b.task, b.startMin, b.durationMin])).toEqual([['a', 840, 30], ['b', 870, 15], ['c', 885, 30]])
-    expect(q('group-line-cases')!.textContent).toBe('Zaplanowano 3 sprawyCofnij')
+    // The day of the default template (real date): on a weekday its session at 14:00 (fixed, waiting for „Zacznij”) – the sprawy stand beside
+    // it, said in the same line (D701, D708); on another day nothing more.
+    expect(q('group-line-cases')!.textContent).toMatch(/^Zaplanowano 3 sprawy( · nakłada się na stały \(14:00\))?Cofnij$/)
   })
 })
 

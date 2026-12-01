@@ -26,7 +26,7 @@ import { tileLanes } from '../plan/parallelDrag'
 import { PPM, type BlockSpan } from '../plan/Timeline'
 import { minuteUp, slotGone } from './gapSlots'
 import { targetNameOf } from './besideText'
-import { besideBlockIds, dayText, NO_BESIDE_TEXT } from './planBeside'
+import { besideBlockIds, dayText, NO_BESIDE_TEXT, OWN_BLOCK_TEXT } from './planBeside'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT, coveredAt, gapStartAt, type AxisTile } from './planPreview'
 import type { PlanAxisState } from './usePlanAxis'
 
@@ -36,7 +36,7 @@ const WINDOW_MIN = 180
 const MIN_H = 20
 /** The width of the column of hours, pixels. */
 const HOURS_W = 38
-export { NO_BESIDE_TEXT }
+export { NO_BESIDE_TEXT, OWN_BLOCK_TEXT }
 
 export function PlanAxis({
   state,
@@ -114,7 +114,7 @@ export function PlanAxis({
         { label: 'Godzina tutaj', onPick: () => onPick(here), testId: 'plan-axis-menu-here' },
         state.canBeside(t.id)
           ? { label: `Równolegle z „${t.title}”`, onPick: () => onBeside(t.id), testId: 'plan-axis-menu-beside' }
-          : { label: `Równolegle z „${t.title}”`, disabled: NO_BESIDE_TEXT, testId: 'plan-axis-menu-beside' }
+          : { label: `Równolegle z „${t.title}”`, disabled: state.ownBlock(t.id) ? OWN_BLOCK_TEXT : NO_BESIDE_TEXT, testId: 'plan-axis-menu-beside' }
       ]
     })
   }

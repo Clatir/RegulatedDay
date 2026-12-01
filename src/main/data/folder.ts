@@ -295,7 +295,7 @@ export interface FolderOptions {
   attachmentFiles?: AttachmentFiles
   /**
    * Seconds since the last input on this computer (powerMonitor.getSystemIdleTime – GetLastInputInfo, the input tracker's source, T464): read
-   * live when this computer judges whether you are at it for a regeneration's end (R1, T3290 after review r2). None – unknown: it writes none.
+   * live when this computer judges whether you are at it for a regeneration's end (R1, T3299). None – unknown: it writes none.
    */
   idleSeconds?: () => number
 }
@@ -698,11 +698,16 @@ export class DataFolder {
   private sleptAt = Number.NEGATIVE_INFINITY
   private readonly presentAt = new Map<number, boolean>()
 
-  /** The wall clock changed (the scheduler tells): the clock of events takes it again; readings in the old one are dropped (R1, review r4). */
+  /**
+   * The wall clock changed (the scheduler tells): the clock of events takes it again; readings in the old one are dropped (R1, review r4), and so
+   * are the instants kept in it (review of 1.42.0): awake from now (observing), no sleep before – every reading left is after the change.
+   */
   clockChanged(): void {
     this.clock.rebase()
     this.readings = []
     this.presentAt.clear()
+    this.awakeSince = this.observing ? this.clock.now() : Number.POSITIVE_INFINITY
+    this.sleptAt = Number.NEGATIVE_INFINITY
   }
 
   /** No input for a while: the state is idle (the file is then written every 5 min). */
@@ -2501,7 +2506,7 @@ export class DataFolder {
   }
 
   /**
-   * R1 (D699, D705, T3290 after reviews r3, r4): whether this computer is the one at which you are at a regeneration's zero (ms) – it writes the
+   * R1 (D699, D705, T3313, T3347): whether this computer is the one at which you are at a regeneration's zero (ms) – it writes the
    * end itself then:
    * - awake at the zero: its observation began before it, and its heartbeat – the readings of input, every 5 s – runs through it without a gap
    *   over `REGEN_BEAT_GAP_MS` (a sleep nobody announced breaks it; asleep at the zero – nothing, D699, even with its pass within

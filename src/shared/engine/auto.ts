@@ -58,7 +58,7 @@ export interface AutoInput {
    */
   hold?: ReadonlySet<string>
   /**
-   * Whether this computer is the one at which you are at a regeneration's zero (ms) – R1, D699, D705 (T3290 after review r3): awake then and with
+   * Whether this computer is the one at which you are at a regeneration's zero (ms) – R1, D699, D705 (T3313, T3347): awake then and with
    * input in the 5 min up to it, fixed once judged (`DataFolder.regenPresent`). When given, it writes the end of a regeneration at the computer
    * (`regenEndOf` – the leader's own, without the gate) and its „Dalej?” is judged so (`nextQuestions`); left out – it writes no such end, its
    * bar asks „Dalej?”.
@@ -480,17 +480,21 @@ export const FIXED_BESIDE_RULE = 'fixedBeside'
 
 /**
  * D701: block `id` runs behind since a fixed start sent it there (the rule `fixedStart`'s `block.fg`, or a click on „Zacznij” of a fixed or waiting
- * block at that instant; its run behind begun then and still open) – beside the fixed block to its own end.
+ * block that wrote its `block.fg` – the same click; its run behind begun then and still open) – beside the fixed block to its own end.
  */
 export function besideFixed(state: DayState, id: string): boolean {
-  const run = state.facts.blocks.get(id)?.runs.at(-1)
+  const runs = state.facts.blocks.get(id)?.runs
+  const run = runs?.at(-1)
   if (!run || !run.bg || run.to !== OPEN) return false
   if (state.facts.autos.some((a) => a.rule === 'fixedStart' && a.k === 'block.fg' && a.block === id && a.at === run.from)) return true
-  // Sent behind by a click on „Zacznij” of a fixed (or waiting) block (D701): that block began in front at the same instant.
+  // Sent behind by a click on „Zacznij” of a fixed (or waiting) block (D701): its run in front switched behind (`block.fg`) by the very click that
+  // began that block in front (T3346: the same computer and instant – not only the same minute of the axis).
+  const prev = runs!.at(-2)
+  if (!prev || prev.bg || prev.to !== run.from) return false
   const infos = new Map(state.blocks.map((b) => [b.id, b]))
   for (const [x, f] of state.facts.blocks) {
     const info = x === id ? undefined : infos.get(x)
-    if (info && (info.fixed || info.waits) && f.runs.some((r) => !r.bg && r.from === run.from)) return true
+    if (info && (info.fixed || info.waits) && f.runs.some((r) => !r.bg && r.begun.c === run.begun.c && r.begun.at === run.begun.at)) return true
   }
   return false
 }
@@ -911,6 +915,13 @@ function fixedStartLists(inp: AutoInput, t: TimerNow, shutdowns: Map<string, Shu
     if (!bg && front && root != null && inGroupOf(inp.ctx.plan, front, b.id)) bg = true
     else if (!bg && front) {
       if (front.info.protectedLife || isFixedLike(front.info)) bg = true
+      // One already past its planned end at this start pauses, as before 1.42 (D350, T3346): behind it would have no end of its own – the rest
+      // of its parallel group pauses with it (D499, T1195).
+      else if (front.plannedEnd < idxOf(state.grid, from)) {
+        list.push(auto(date, 'fixedStart', { k: 'block.pause', block: front.info.id, at: from }))
+        if (front.fact.group != null)
+          for (const x of t.bg) if (x.fact.group === front.fact.group && groupMate(x)) list.push(auto(date, 'fixedStart', { k: 'block.pause', block: x.info.id, at: from }))
+      }
       // D701 (replaces the pause of D350): the flexible block in front goes on behind, beside the fixed one, to its own end – nothing pauses
       // (the rest of its parallel group runs on behind as it did).
       else list.push(auto(date, 'fixedStart', { k: 'block.fg', block: front.info.id, at: from, bg: true }))
@@ -1036,8 +1047,8 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
       continue
     }
     // D701: a flexible block a fixed start sent behind runs beside it to its own planned end – there it ends by itself, done (its end at the very
-    // start behind too: the end is never before it went behind). One already past its planned end then runs on behind with no end by itself
-    // (D708: nothing ends by itself – you end it).
+    // start behind too: the end is never before it went behind). One already past its planned end then is paused instead (T3346); one sent
+    // behind so by an older version runs on with no end by itself (D708: nothing ends by itself – you end it).
     if (tb !== fg && !b.bg && besideFixed(state, b.id)) {
       if (tb.plannedEnd >= f.runs.at(-1)!.from && due(endAt) && nowIdx >= tb.plannedEnd) take([auto(date, FIXED_BESIDE_RULE, { k: 'block.end', block: b.id, at: endAt, done: true, rule: FIXED_BESIDE_RULE, fin: true })])
       continue

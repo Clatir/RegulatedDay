@@ -72,6 +72,8 @@ export interface PlanAxisState extends Required<Pick<PlanAxisInput, 'failed' | '
   besideStart: number | null
   /** D694: whether a place beside block `id` exists as the day is now (the menu offers „Równolegle” only then – a buffer of decompression, a block past, a block of the sprawa itself: no). */
   canBeside: (id: string) => boolean
+  /** Block `id` is the sprawa's own (its reason in the menu – `OWN_BLOCK_TEXT`, not the one of no place). */
+  ownBlock: (id: string) => boolean
 }
 
 export function usePlanAxis(o: PlanAxisInput): PlanAxisState {
@@ -120,15 +122,16 @@ export function usePlanAxis(o: PlanAxisInput): PlanAxisState {
     return p ? withBesideShadows(p, planned) : null
   }, [ready, today, names, planned, gaps, now])
   const besideStart = ask && planned?.beside && !planned.beside.refused ? (planned.blocks[0]?.startMin ?? null) : null
+  const ownBlock = (id: string): boolean => ready != null && ownBlockIds(ready.ctx.plan, latest.current).has(id)
   const canBeside = (id: string): boolean => {
     if (!ready) return false
     // D694: never beside a block of the sprawa itself (its task's, a block of requests with this one only – begun or not).
-    if (ownBlockIds(ready.ctx.plan, latest.current).has(id)) return false
+    if (ownBlock(id)) return false
     try {
       return plannedOf(ready, today, latest.current, startMin ?? 0, { group, ...(lengthMin != null ? { lengthMin } : {}), beside: { target: id, max } })?.beside?.refused === false
     } catch {
       return false
     }
   }
-  return { failed, date, today, group, model, ready, records, startMin, lengthMin, names, planned, preview, ask, max, now, besideStart, canBeside }
+  return { failed, date, today, group, model, ready, records, startMin, lengthMin, names, planned, preview, ask, max, now, besideStart, canBeside, ownBlock }
 }

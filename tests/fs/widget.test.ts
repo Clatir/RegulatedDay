@@ -3061,8 +3061,10 @@ describe('„<akcja> · Cofnij” po kliknięciu paska (D564 P18, UX12)', () => 
     expect(w.current().lines.filter((l) => l.id.startsWith('clickUndo:')).map((l) => l.text)).toEqual(['Skończono: Pranie'])
     clock.now += 1_000
     await w.act('line', `${undoLine(w)!.id}|undo`, 'bar')
-    // D701: „a” (running when „Zacznij” of the session was clicked) runs on behind beside it.
-    expect((await folder.timer(DAY)).bg.map((b) => b.info.id)).toEqual(['a', 'tlo'])
+    // T3346: „a” (10:00–11:00, still running when „Zacznij” of the session was clicked at 15:35 – past its planned end) paused, as before 1.42 (D350).
+    const after = await folder.timer(DAY)
+    expect(after.bg.map((b) => b.info.id)).toEqual(['tlo'])
+    expect(after.paused.map((b) => b.info.id)).toContain('a')
   })
 
   it('sygnał i ocena puli z „Sygnały ▸”: „Sygnał: okulary · Cofnij”, „Głowa: gorzej · Cofnij” – „Cofnij” zapisuje cofnięcie sygnału', async () => {

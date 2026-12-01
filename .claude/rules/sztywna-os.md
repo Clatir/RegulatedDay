@@ -41,7 +41,7 @@ przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstaw
 ## Przesuwanie (ruszają tylko wybrane)
 - `rigid.ts`: `anchorsToHours` (niewybrany „po bloku” ruszanego → `anchor: null`, `startMin` = miejsce na osi; bufor N7 idzie ze źródłem; zaczęty /
   zdjęty bez zmian), `overlapAfter` (na czym leżą ruszone: `blocks` – niestałe, niezaczęte, poza grupą ruszanego; blok grupy w tle trzyma przód;
-  `fixedAt` – najwcześniejszy stały), `overlapWords` („Nakłada się na 2 bloki · nakłada się na stały (12:30)”), `overrunOf` (biegnący z przodu nachodzi
+  `fixedAt` – najwcześniejszy stały, także biegnący z przodu – od swojego startu, T3346), `overlapWords` („Nakłada się na 2 bloki · nakłada się na stały (12:30)”), `overrunOf` (biegnący z przodu nachodzi
   na pierwszy elastyczny o własnej godzinie zaplanowany od jego startu – minuty = `run.to − onto.from`; tylko `restMovable`), teksty
   `overrunText` / `overrunAction`, `bufferProposalText`, `SPREAD_LABEL`, `BUFFER_INSERT_LABEL`.
 - `groupEdit.ts`: `shiftedPlan` (łaty: `shiftPatches` + `anchorsToHours` dla `take ∪ along`), `shiftedDay` → `pushed: []`, `spread` (= `groupPush`
@@ -75,8 +75,8 @@ przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstaw
 ## Timer (D701)
 - `auto.ts` `fixedStartLists`: elastyczny z przodu → `block.fg` bg (reguła `fixedStart`), grupa biegnie dalej; `besideFixed` + `FIXED_BESIDE_RULE`
   ('fixedBeside') – koniec o planowanym końcu, `done`, `fin` (planowany koniec ≥ początek biegu w tle – także dokładnie w chwili startu stałego); elastyczny już
-  po planowanym końcu w chwili startu stałego biegnie w tle bez samoczynnego końca (kończy użytkownik). `timer.ts` `fixedStartPair` – para `block.fg` ↔ start (żywa, póki elastyczny biegnie w
-  tle od tej chwili). Start stałego kliknięciem („Zacznij”) – `startEvents` `beside`: `block.fg` w tło, grupa biegnie; `besideFixed` rozpoznaje też
-  taki start (stały zaczęty z przodu w tej samej chwili). `engineView` – wiersz „X w tle od HH:MM (obok bloku stałego)”. `RULES_VERSION` 27.
+  po planowanym końcu w chwili startu stałego (`plannedEnd` < minuta startu) – `block.pause` jak D350 (z resztą grupy; T3346 zastępuje T3322). `timer.ts` `fixedStartPair` – para `block.fg` ↔ start (żywa, póki elastyczny biegnie w
+  tle od tej chwili). Start stałego kliknięciem („Zacznij”) – `startEvents` `beside` (do planowanego końca; po nim – pauza): `block.fg` w tło, grupa biegnie;
+  `besideFixed` rozpoznaje też taki start (bieg w tle przełączony z przodu tym samym kliknięciem – ten sam komputer i chwila `begun`, T3346). `engineView` – wiersz „X w tle od HH:MM (obok bloku stałego)”. `RULES_VERSION` 27.
 - „Wstałeś później?” (`lateWake.ts`): „Tak” przesuwa sztywno o opóźnienie także elastyczne bloki pracy poranka (`restMovable`) przed pierwszym stałym,
-  potem skraca do granicy jak dotąd.
+  potem skraca do granicy jak dotąd; przesunięty na stały – `shifts[].fixedAt`, w linii `LateWakeCard` „· nakłada się na stały” (bez przycinania, T3346).

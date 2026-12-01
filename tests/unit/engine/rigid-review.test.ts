@@ -104,17 +104,19 @@ describe('4. „Wstaw” bufora dziś – z prognozy na żywo, nie z osi planu',
 })
 
 describe('7. D701 – elastyczny już po swoim planowanym końcu, gdy zaczyna się stały', () => {
-  it('biegnie dalej w tle bez samoczynnego końca (nic nie kończy się samo)', () => {
+  it('pauzuje jak przed 1.42 (D350, T3346 – zastępuje T3322: w tle biegłby bez końca); nic nie kończy się samo', () => {
     const s = day([flex('a', '08:00', 60), fixed('w', '09:15', 60, 'zajecia-zdalne')])
     s.start('a', '08:00')
     expect(leader(s, '09:15').map((e) => [e.k, e.block])).toEqual([
-      ['block.fg', 'a'],
+      ['block.pause', 'a'],
       ['block.start', 'w']
     ])
-    // Before: ended at once, done, at 09:00 – before it went behind (a wrong time).
+    // Before r1: ended at once, done, at 09:00 – before the fixed start (a wrong time).
     expect(leader(s, '09:16').filter((e) => e.block === 'a')).toEqual([])
     expect(leader(s, '10:30').filter((e) => e.block === 'a' && e.k === 'block.end')).toEqual([])
-    expect(timerNow(s.state('10:31')).bg.map((x) => x.info.id)).toContain('a')
+    const t = timerNow(s.state('10:31'))
+    expect(t.bg.map((x) => x.info.id)).not.toContain('a')
+    expect(t.paused.map((x) => x.info.id)).toContain('a')
   })
 })
 

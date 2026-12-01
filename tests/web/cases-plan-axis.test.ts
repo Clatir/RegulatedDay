@@ -27,7 +27,7 @@ import { CasesPage } from '@renderer/features/cases/CasesPage'
 import { caseFreeStart } from '@renderer/features/cases/gapSlots'
 import { planningOfGroup } from '@renderer/features/cases/groupPlan'
 import { PlanGroupDialog } from '@renderer/features/cases/PlanGroupDialog'
-import { NO_BESIDE_TEXT } from '@renderer/features/cases/PlanAxis'
+import { NO_BESIDE_TEXT, OWN_BLOCK_TEXT } from '@renderer/features/cases/PlanAxis'
 import { besideGroupSuffix, besideSingleText, ownBlockIds, targetNameOf } from '@renderer/features/cases/besideText'
 import { besideNotes, dayText } from '@renderer/features/cases/planBeside'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT, gapStartAt, previewText } from '@renderer/features/cases/planPreview'
@@ -1338,12 +1338,12 @@ describe('D698 – przegląd', () => {
     const s = stub([planned], week({ [TODAY]: file }), { events: sc.events.filter((e) => e.t <= Date.now()), begun: ['old'] })
     await render(createElement(CasesPage))
     const row = await openRow('t1')
-    // The sprawa's own block (begun – the write keeps it): no „Równolegle z „…”” on it – the item is inactive with its reason.
+    // The sprawa's own block (begun – the write keeps it): no „Równolegle z „…”” on it – the item is inactive with its own reason (review of 1.42.0).
     await until(() => all('plan-axis-block', row).length === 2)
     const mine = all('plan-axis-block', row).find((x) => x.getAttribute('data-id') === 'old')!
     await act(async () => mine.click())
     expect(q('plan-axis-menu-beside')!.getAttribute('aria-disabled')).toBe('true')
-    expect(q('plan-axis-menu-beside')!.getAttribute('title')).toBe(NO_BESIDE_TEXT)
+    expect(q('plan-axis-menu-beside')!.getAttribute('title')).toBe(OWN_BLOCK_TEXT)
     key(q('plan-axis-menu')!, 'Escape')
     await chooseBeside(row, 'b')
     await until(() => /Równolegle z/.test(q('plan-axis-text', row)?.textContent ?? ''))

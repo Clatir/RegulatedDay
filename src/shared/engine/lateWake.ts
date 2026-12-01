@@ -66,9 +66,10 @@ export interface LateWake {
   waitUntilMin: number | null
   /**
    * The blocks it moves; `undo` – a block the app began by itself (D475) while you slept: „Tak” takes that start back
-   * (with its automatic end, „Cofnij”) before moving it (D490, T1150).
+   * (with its automatic end, „Cofnij”) before moving it (D490, T1150). `fixedAt` – the start of a fixed block it lies on at its new hour (D708,
+   * D701: nothing is cut for it – it stays beside it, said in the proposal: „nakłada się na stały (HH:MM)”).
    */
-  shifts: Array<{ block: PlanBlock; toStartMin: number; undo?: string }>
+  shifts: Array<{ block: PlanBlock; toStartMin: number; undo?: string; fixedAt?: number }>
   shortens: Array<{ block: PlanBlock; toMin: number }>
   parks: PlanBlock[]
   /** Fixed blocks that passed before the first block's new hour: to be confirmed (E4a's „do potwierdzenia”). */
@@ -148,7 +149,13 @@ export function detectLateWake(ctx: DayContext, state: DayState, dayFile: DayFil
       undo = a.id
     } else if (rules.cls !== 'life' && !(info.get(b.id) && restMovable(info.get(b.id)!, state.facts))) continue
     const to = Math.min(PLAN_MAX - b.durationMin, from + delayMin)
-    if (to > b.startMin || undo) shifts.push({ block: b, toStartMin: Math.max(to, b.startMin), ...(undo ? { undo } : {}) })
+    if (!(to > b.startMin || undo)) continue
+    const toStartMin = Math.max(to, b.startMin)
+    // D701: at its new hour on a fixed block (not begun) – it stays beside it; the earliest one is said.
+    const on = ctx.plan
+      .filter((x) => x.fixed && x.startMin != null && state.facts.blocks.get(x.id)?.startedAt == null && x.startMin < toStartMin + b.durationMin && x.startMin + x.durationMin > toStartMin)
+      .map((x) => x.startMin!)
+    shifts.push({ block: b, toStartMin, ...(undo ? { undo } : {}), ...(on.length ? { fixedAt: Math.min(...on) } : {}) })
   }
   const passed = ctx.plan.filter((b) => b.fixed && b.startMin != null && b.startMin + b.durationMin <= movedMin && state.facts.blocks.get(b.id)?.startedAt == null)
 

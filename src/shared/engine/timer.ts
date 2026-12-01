@@ -805,7 +805,9 @@ function startEvents(ctx: DayContext, state: DayState, t: TimerNow, info: BlockI
   const groupMates = fg && fgGroup != null && !sameGroup && !toBg ? runningOfGroup(t, fgGroup).filter((x) => x !== fg && groupMate(x)) : []
   let matePlace: number | null = null
   // D701: a fixed (or waiting) block begun by a click sends the flexible one in front behind – it runs on beside it to its own end, its group too.
-  const beside = !toBg && fg != null && fg.info.id !== info.id && !sameGroup && !(fg.info.fixed || fg.info.waits) && (info.waits || info.fixed) && !fg.info.isRegen
+  // One already past its planned end pauses, as before 1.42 (D350, T3346): behind it would have no end of its own.
+  const beside =
+    !toBg && fg != null && fg.info.id !== info.id && !sameGroup && !(fg.info.fixed || fg.info.waits) && (info.waits || info.fixed) && !fg.info.isRegen && idxOf(state.grid, at) <= fg.plannedEnd
   if (!toBg && fg && fg.info.id !== info.id && sameGroup) {
     out.push({ k: 'block.fg', block: fg.info.id, at, bg: true })
   } else if (!toBg && fg && fg.info.id !== info.id) {

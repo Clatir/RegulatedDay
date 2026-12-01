@@ -39,7 +39,7 @@ const activityFor = (s: Scenario, t: number, computer: string) => {
 }
 
 /**
- * A computer's presence at a regeneration's zero (R1, T3290 after review r3 – `DataFolder.regenPresent`), told explicitly by each case: its
+ * A computer's presence at a regeneration's zero (R1, T3313, T3347 – `DataFolder.regenPresent`), told explicitly by each case: its
  * last input up to the zero (ms; null – none), asleep at the zero when awake only from `awakeFrom`. `atDesk` – input all the time.
  */
 const lastBefore = (last: number | null, o: { awakeFrom?: number } = {}) => (zero: number) => last != null && last <= zero && last >= zero - REGEN_PRESENT_MIN * 60_000 && (o.awakeFrom ?? Number.NEGATIVE_INFINITY) <= zero

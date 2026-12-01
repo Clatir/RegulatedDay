@@ -92,6 +92,13 @@ describe('6. D701 – zaplanowanie elastycznego na stały: „nakłada się na s
     expect(useGroupLine.getState().lines.today?.text).toBe('Zaplanowano 2 sprawy · nakłada się na stały (12:00)')
   })
 
+  it('przegląd całości 1.42.0: stały 10:00–11:30 biegnie, „Zaplanuj…” 10:45 – fixedAt 10:00 (ostrzeżenie; biegnący nie do „Rozsuń”)', () => {
+    const sc = new Scenario({ date: D1, plan: [fixed('f', '10:00', 90)] }).observe('07:00', null).start('f', '10:00')
+    const ctx = sc.contextAt(sc.at('10:20'))
+    const m = { date: D1, ctx, state: computeDay(ctx), data: { dayFile: null }, dayFile: null } as unknown as DayModel
+    expect(planningOf(m, D1, task('t', 30), lm('10:45')).fixedAt).toBe(lm('10:00'))
+  })
+
   it('„Dodaj” w „Tygodniu” na stałym – dymek „nakłada się na stały (12:00)” po zapisie', async () => {
     stub({ [D1]: fileOf(D1, [fixed('f', '12:00', 60)]) })
     const r = await addWeekBlocks([{ date: D1, block: flex('x', '11:30', 60) }], TODAY)

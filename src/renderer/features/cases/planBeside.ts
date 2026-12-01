@@ -11,6 +11,9 @@ import { previewText, type AxisPreview, type Planned } from './planPreview'
 /** Said in the menu for „Równolegle z „…”” where the preview finds no place beside the block – and under the axis when the place goes while it is chosen (nothing is written before the click). */
 export const NO_BESIDE_TEXT = 'Obok tego bloku nie da się postawić (bufor dekompresji albo blok już minął)'
 
+/** Said in the menu for „Równolegle z „…”” on a block of the sprawa itself (D694 – never beside its own block). */
+export const OWN_BLOCK_TEXT = 'To blok tej sprawy'
+
 /** What a planning beside a block came to, for the words: joined the group, stood after a full one, was beside it already. */
 export interface BesideKinds {
   join: boolean

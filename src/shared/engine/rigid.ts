@@ -12,7 +12,7 @@ import type { PlanBlock } from '../model/plan'
 import { logicalMinuteOf } from '../time/day'
 import { blockInfos, plannedSpan, type BlockInfo } from './blocks'
 import { routineCostsIn, settingsAtMinute, shownForecaster, type DayContext, type DayState } from './day'
-import type { DayFacts } from './facts'
+import { OPEN, type DayFacts } from './facts'
 import { atOf } from './grid'
 import type { BlockPatch } from './parallel'
 import { restMovable } from './pushApart'
@@ -67,7 +67,8 @@ export function anchorsToHours(plan: readonly PlanBlock[], moving: ReadonlySet<s
 /**
  * What the blocks `moved` lie on after a move (D708 p. 2, D701), on the axis the day shows (today – the forecast, another day – the plan):
  * `blocks` – the other blocks not begun, parked nor cancelled in the foreground (not of the moved block's parallel group), `fixedAt` – the
- * earliest start of a fixed block (or one waiting for „Zacznij”) among them (logical minutes; null – none).
+ * earliest start of a fixed block (or one waiting for „Zacznij”) among them, also one running now in front (its start; it is no block of
+ * „Rozsuń”) – logical minutes; null – none.
  */
 export interface Overlap {
   blocks: string[]
@@ -83,7 +84,8 @@ export function overlapAfter(ctx: DayContext, state: DayState, plan: readonly Pl
     axis === 'forecast'
       ? shownForecaster(ctx, state)(infos)
           // A block of a parallel group behind (not „w tle” by its kind) holds the foreground with its group (T1162).
-          .filter((p) => (!p.bg || (p.block.alongside != null && !p.block.bg)) && !p.running)
+          // A fixed block running in front stays – for the warning only (D701: „nakłada się na stały”).
+          .filter((p) => (!p.bg || (p.block.alongside != null && !p.block.bg)) && (!p.running || ((p.block.fixed || p.block.waits) && !p.bg)))
           .map((p) => ({ b: p.block, from: p.from, to: p.to }))
       : infos
           .filter((b) => b.inPlan && (!b.bg || b.alongside != null))
@@ -91,9 +93,13 @@ export function overlapAfter(ctx: DayContext, state: DayState, plan: readonly Pl
             const s = plannedSpan(b, byId)
             return s ? [{ b, from: s.start, to: s.end }] : []
           })
+  const runningFixed = (x: { b: BlockInfo }) => {
+    const f = state.facts.blocks.get(x.b.id)
+    return (x.b.fixed || x.b.waits) && f?.startedAt != null && f.endedAt == null && f.runs.at(-1)?.to === OPEN
+  }
   const live = spans.filter((x) => {
     const f = state.facts.blocks.get(x.b.id)
-    return x.b.inPlan && (!f || (f.startedAt == null && f.parkedAt == null && f.cancelledAt == null))
+    return x.b.inPlan && (!f || (f.startedAt == null && f.parkedAt == null && f.cancelledAt == null) || runningFixed(x))
   })
   const rootOf = (b: BlockInfo) => b.alongside ?? b.id
   const mine = live.filter((x) => moved.has(x.b.id))
@@ -103,7 +109,8 @@ export function overlapAfter(ctx: DayContext, state: DayState, plan: readonly Pl
     if (moved.has(o.b.id)) continue
     if (!mine.some((x) => rootOf(x.b) !== rootOf(o.b) && x.from < o.to && x.to > o.from)) continue
     if (o.b.fixed || o.b.waits) {
-      const at = logicalMinuteOf(g.date, atOf(g, o.from))
+      // A running one – from its start (the hour the warning names).
+      const at = logicalMinuteOf(g.date, atOf(g, runningFixed(o) ? state.facts.blocks.get(o.b.id)!.startedAt! : o.from))
       fixedAt = fixedAt == null ? at : Math.min(fixedAt, at)
     } else blocks.push(o.b.id)
   }
