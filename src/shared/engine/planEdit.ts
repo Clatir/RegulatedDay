@@ -4,6 +4,7 @@
  * when you move it yourself), a day copied to other dates, a template copied. Pure: they answer the new blocks; the
  * window writes them as edits of the files.
  */
+import { isRegenAfterIn } from './blocks'
 import { defaultMinOf, REQUEST_CATEGORY, type CategoryRules } from '../model/categories'
 import { newId } from '../model/ids'
 import { blockJson, dayBlocks, dayRaw, isRaw, moveRoutineSteps, putBlock, putRawBlock, setMovedTo, setRoutineSteps, setStepsDone, stepsDoneIn, takeBlock, type Raw } from '../data/dayEdits'
@@ -111,8 +112,9 @@ export function wakeChange(snapshot: DaySnapshot, file: DayFile, wakeMin: number
  * Whether a block of the day's plan leaves it by being cancelled for the day (the snapshot's – template, lecture, session –
  * also a session the answer „tak” added, which is in no snapshot) and not by being taken out of the file (your own).
  */
-export function leavesByCancel(id: string, snapshot: Pick<DaySnapshot, 'blocks'>, file: Pick<DayFile, 'blocks'> | null): boolean {
-  // D712: no buffer of decompression the plan counts any more – a block of the file (a buffer of 1.42 too) is taken out as yours.
+export function leavesByCancel(id: string, snapshot: Pick<DaySnapshot, 'blocks'>, file: Pick<DayFile, 'blocks'> | null, date?: string): boolean {
+  // T3380: a regeneration put in after a block (its id from that block – a buffer of 1.42 too) is cancelled for the day, so its proposal stays gone.
+  if (date != null && file?.blocks.some((b) => b.id === id) && isRegenAfterIn(date, id, [...snapshot.blocks, ...file.blocks])) return true
   return snapshot.blocks.some((b) => b.id === id) || !file?.blocks.some((b) => b.id === id)
 }
 

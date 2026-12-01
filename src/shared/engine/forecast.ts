@@ -268,7 +268,8 @@ export function forecast(inp: ForecastInput): Forecast {
     for (const x of sorted.slice(1)) pausedMates.add(x.id)
   }
   // A buffer of decompression goes first of what is planned at its block's end (T2455), a block anchored to another last.
-  const rank = (x: BlockInfo) => (x.decompress?.source != null && x.anchor != null ? -1 : x.anchor ? 1 : 0)
+  // T3376: a regeneration put in after a block (`restAfter`) – as a buffer.
+  const rank = (x: BlockInfo) => ((x.decompress?.source != null || x.restAfter) && x.anchor != null ? -1 : x.anchor ? 1 : 0)
   const chain = inp.blocks
     .filter((b) => !grouped.has(b.id) && !pausedMates.has(b.id) && ((status(b) === 'open' && !b.bg && (b.anchor != null || (!b.fixed && !b.waits))) || paused.includes(b)))
     .sort((a, b) => plannedKey(a) - plannedKey(b) || rank(a) - rank(b) || (a.id < b.id ? -1 : 1))

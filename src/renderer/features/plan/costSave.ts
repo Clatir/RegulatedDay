@@ -12,6 +12,7 @@
  * „To i następne” and „Cała seria” change the series (its blocks to come and today's occurrence, not begun). The day is read once a check,
  * without counting it (`plannedDay`: its plan, the facts of its log and its file).
  */
+import { touchesSeries } from '../series/seriesForm'
 import type { RegenAfter } from '@shared/model/categories'
 import { dayRaw } from '@shared/data/dayEdits'
 import { paths } from '@shared/data/paths'
@@ -194,7 +195,8 @@ export async function saveTileNoEnergy(t: CostTarget, on: boolean | null, o: { a
  */
 export async function saveTileRegenAfter(t: CostTarget, mode: RegenAfter, o: { ask?: CostAsk; at?: number } = {}): Promise<SaveAnswer> {
   const patch = { regenAfter: mode }
-  if (t.ofSeries) {
+  // T3377: the series' question only when the series keeps the field (`touchesSeries`).
+  if (t.ofSeries && touchesSeries(patch)) {
     const seen = await blockNowOf(t.date, t.blockId, o.at)
     if (typeof seen === 'string' || !seen.block) {
       toast(`Nie zapisano: ${typeof seen === 'string' ? seen : 'bloku już nie ma'}`, 'error', 8000)

@@ -25,7 +25,7 @@ paths:
   planowanego końca (`decompressOn`; wyłączone – nic, także przy „zawsze”, D713), a koszt całości (`blockCosts`) – `regenCall`: „auto” – którakolwiek
   pula ≥ swój próg `minCosts` (G, E, B, C) i długość ≥ `minLengthMin`; „zawsze” – też poniżej progów i krótszy (koszt 0 → 5 min); „nigdy” – brak.
   Pozycja bloku – `regenAfterOf` / `regenAfterSource`: własna (`PlanBlock.regenAfter`) → rutyny (`DayContext.routinesRegenAfter`, podpis rutyn w
-  `folder.ts`) → wariantu (`Variant.regenAfter`, `VariantEntry` w `categoryTree.ts`) → podkategorii (`CategoryRules.regenAfter`) → „auto”.
+  `folder.ts`; tylko blok kategorii rutyn – T3382) → wariantu (`Variant.regenAfter`, `VariantEntry` w `categoryTree.ts`) → podkategorii (`CategoryRules.regenAfter`) → „auto”.
 - Długość `bufferLength.ts` `bufferMinutes` z najwyższego z kosztów głowy, emocji i bodźców (gdy któraś pula ≥ progu; jak przed D711), 5–20 min.
 - Brak propozycji po bloku, po którym stoi blok o id `decompressBlockId` (wstawiony) albo blok Regeneracji „po bloku” tego bloku, ani gdy id jest w
   `cancelled`/`movedTo` pliku dnia.
@@ -34,7 +34,9 @@ paths:
 - `insertedBuffer(ctx, changes, file, source, state?)` → zwykły blok Regeneracji: `origin: 'user'`, `name: null`, `sourceId: null`, `anchor` = blok,
   sposób `suggestRegen(settings, pula)` (jak N3; pula – najdroższa spośród pul ponad progiem, przy „zawsze” poniżej – najdroższa w ogóle). Miejsce i
   przesunięcia – `pushApart(…, { shown: true })` na dniu policzonym (dziś `model.state`, inny dzień `computeDay(ctx)`); po niej bez bufora przejścia
-  (D713: `blocks.ts` `restAfter` – blok Regeneracji o id `regenAfterId` bloku planu, `forecast.ts` `catAfter`); długość przycięta do miejsca przed najbliższym stałym, który nie biegnie, i przed porą snu (`bufferRoom`; brak – null, linii nie ma).
+  (D713: `blocks.ts` `restAfter` – blok Regeneracji o id `regenAfterId` bloku planu, `forecast.ts` `catAfter`); blok „po bloku” X stoi po niej
+  (T3376: `after`, ranga jak bufor); „Koniec pracy” jej nie parkuje (T3379); „Usuń” odwołuje ją na dzień (T3380: `leavesByCancel(…, date)`,
+  `isRegenAfterIn`); długość przycięta do miejsca przed najbliższym stałym, który nie biegnie, i przed porą snu (`bufferRoom`; brak – null, linii nie ma).
 - `RigidLines.tsx`: „Regeneracja po „X” (N min) · Wstaw” – N to długość, którą zapisze „Wstaw”; po zapisie „Wstawiono regenerację po „X” · Cofnij”.
 
 ## Stare bufory w plikach
@@ -43,8 +45,9 @@ paths:
 - Usunięte (T3374, T3375): zabieranie bufora D582 (`DayChange.takes`, `bufferTakenBy`, `withBufferPushes`, `tellTaken`, `withTaken`, `CasePush.taken`,
   `RegenHere.takes`), ostrzeżenie przy przeciąganiu (`warnPreview`), `DECOMPRESS_COLOR`, `DecompressIcon`, samoczynny start/koniec bufora (`auto.ts`),
   wyjątki `timer.ts`, `costSource.ts`, `rigid`, `planEdit`, `parallel`, `weekViews`, `blockView`, `anchorCascade`, `BlockEditor`, `TodayPage`.
-- Zostają: `forecast.ts`, `blocks.ts` (`BlockInfo.decompress` – miejsce propozycji), historia (`planned.decompress` w `progress`, `durationHistory`),
-  reguły z `BlockInfo.decompress` w `day.ts`, `ritual`, `happened`, `engineView`, `moveAhead`, `energy.ts` (bez wpływu na plan dnia).
+- Zostają: `forecast.ts`, `blocks.ts` (`BlockInfo.decompress` – miejsce propozycji), reguły z `BlockInfo.decompress` w `day.ts`, `ritual`, `happened`,
+  `engineView`, `moveAhead`, `energy.ts` (bez wpływu na plan dnia). Zaczęty bufor 1.42 (`planned.decompress`) – Regeneracja wszędzie (T3381).
+- Seria: `regenAfter` w `SeriesBlock` (T3378); okienko kosztu pyta o zakres serii (`saveTileRegenAfter`, `touchesSeries`, T3377).
 
 ## Ustawienia
 - `DecompressRules { on, minLengthMin, minCosts }`; pola `decompress.minCosts.{head,emotions,senses,body}` (grupa `plan`, z datą, 1–100, domyślnie 9).

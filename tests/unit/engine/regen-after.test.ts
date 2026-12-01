@@ -13,6 +13,12 @@ import { suggestRegen } from '@shared/engine/reserve'
 import { blockJson } from '@shared/data/dayEdits'
 import { dayFileFrom, planBlockFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
 import { routineFrom, type Routine } from '@shared/model/routines'
+import { regenWaysOf } from '@shared/engine/progress'
+import { timerAction } from '@shared/engine/timer'
+import { activityOf } from '@shared/engine/activity'
+import { leavesByCancel } from '@shared/engine/planEdit'
+import { seriesBlockFrom, seriesBlockOf } from '@shared/model/series'
+import { occurrenceBlock } from '@shared/engine/series'
 import { decompressOn, DEFAULT_SETTINGS, patchOf, settingsOn, type SettingsChange } from '@shared/model/settings'
 import { placeLogical } from '@shared/time/day'
 import { block, hhmm, lm, Scenario, type BlockSpec } from './dsl'
@@ -91,9 +97,12 @@ describe('D711 (2): „Regeneracja po bloku: auto / zawsze / nigdy”', () => {
   it('the routine’s default between the block’s and the subcategory’s', () => {
     const r = routineFrom({ id: 'r1', name: 'Rano', normal: [], worse: [], regenAfter: 'always' })!
     expect(r.regenAfter).toBe('always')
-    expect(proposals([work({ head: 1 }, { routine: 'r1' })], ON, { routines: [r] }).list).toEqual([['w', 5]])
-    expect(regenAfterOf({ routine: 'r1' }, { regenAfter: 'never' }, { r1: 'always' })).toBe('always')
-    expect(regenAfterOf({ routine: 'r1', regenAfter: 'auto' }, { regenAfter: 'never' }, { r1: 'always' })).toBe('auto')
+    // T3382: only a block of a routine's category takes its routine's position (as its cost).
+    expect(proposals([own({ id: 'w', cat: 'rutyny', at: '10:00', min: 90, costs: { head: 1 }, routine: 'r1' })], ON, { routines: [r] }).list).toEqual([['w', 5]])
+    expect(proposals([work({ head: 1 }, { routine: 'r1' })], ON, { routines: [r] }).list).toEqual([])
+    expect(regenAfterOf({ routine: 'r1' }, { kind: 'routine', regenAfter: 'never' }, { r1: 'always' })).toBe('always')
+    expect(regenAfterOf({ routine: 'r1' }, { kind: 'other', regenAfter: 'never' }, { r1: 'always' })).toBe('never')
+    expect(regenAfterOf({ routine: 'r1', regenAfter: 'auto' }, { kind: 'routine', regenAfter: 'never' }, { r1: 'always' })).toBe('auto')
     expect(regenAfterOf({ routine: null }, undefined)).toBe('auto')
   })
 
@@ -159,7 +168,7 @@ describe('D713: „zawsze” i próg długości, wyłącznik, wariant, przerwa p
   })
 
   it('wariant między rutyną a podkategorią: blok → rutyna → wariant → podkategoria → auto', () => {
-    const rules = { regenAfter: 'never' as const, variants: [{ id: 'v1', name: 'V', regenAfter: 'always' as const }] }
+    const rules = { kind: 'routine' as const, regenAfter: 'never' as const, variants: [{ id: 'v1', name: 'V', regenAfter: 'always' as const }] }
     expect(regenAfterOf({ routine: null, variantId: 'v1' }, rules)).toBe('always')
     expect(regenAfterOf({ routine: null, variantId: null }, rules)).toBe('never')
     expect(regenAfterOf({ routine: 'r1', variantId: 'v1' }, rules, { r1: 'never' })).toBe('never')
@@ -180,5 +189,56 @@ describe('D713: „zawsze” i próg długości, wyłącznik, wariant, przerwa p
     expect(st.blocks.find((b) => b.id === put.id)?.restAfter).toBe(true)
     expect(st.blocks.find((b) => b.id === 'r')?.restAfter).toBeUndefined()
     expect(hhmm(st, st.forecast.find((p) => p.block.id === put.id)!.from)).toBe('11:30')
+  })
+})
+
+describe('przegląd r1 (T3376–T3384)', () => {
+  const put = (source: string, min = 15): PlanBlock => block({ id: decompressBlockId(SAT, source), cat: 'regeneracja', after: source, min, origin: 'user' })
+
+  it('T3376: blok „po bloku” drogiego stoi po jego regeneracji (jak po buforze, D583) – bez przejścia po niej', () => {
+    const j = own({ id: 'j', cat: 'inne', after: 'w', min: 20 })
+    const st = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 }), j, put('w')] }).state('08:00')
+    const at = (id: string) => hhmm(st, st.forecast.find((p) => p.block.id === id)!.from)
+    expect(at(decompressBlockId(SAT, 'w'))).toBe('11:30')
+    expect(at('j')).toBe('11:45')
+    expect(st.blocks.find((b) => b.id === 'j')?.after).toBe(decompressBlockId(SAT, 'w'))
+  })
+
+  it('T3379: „Koniec pracy” przy drogim bloku nie parkuje jego regeneracji (dawny test 7)', () => {
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 }), put('w')] }).observe('08:00', null).start('w', '10:00')
+    const t = s.at('11:00')
+    const ctx = s.contextAt(t)
+    const state = s.stateAt(t)
+    const r = timerAction(ctx, state, { a: 'workEnd' }, t, activityOf(ctx.events, state.grid.start, t, 'pca'))
+    expect(r.ok).toBe(true)
+    expect(r.ok ? r.events.filter((e) => e.k === 'block.park' && e.block === decompressBlockId(SAT, 'w')) : ['refused']).toEqual([])
+  })
+
+  it('T3380: „Usuń” regeneracji wstawionej po bloku – odwołana na dzień (propozycja nie wraca); zwykły blok – wyjęty z pliku', () => {
+    const file = { blocks: [work({ emotions: 18 }), put('w'), own({ id: 'x', cat: 'regeneracja', at: '13:00', min: 15 })] }
+    const snapshot = { blocks: [] }
+    expect(leavesByCancel(decompressBlockId(SAT, 'w'), snapshot, file, SAT)).toBe(true)
+    expect(leavesByCancel('x', snapshot, file, SAT)).toBe(false)
+    const p = proposals([work({ emotions: 18 })])
+    const cancelled = { ...p.file, cancelled: [decompressBlockId(SAT, 'w')] }
+    expect(bufferProposals(p.ctx, p.changes, cancelled)).toEqual([])
+  })
+
+  it('T3378: seria trzyma „Regeneracja po bloku” – zmiana serii i jej wystąpienia', () => {
+    const sb = seriesBlockFrom({ categoryId: 'inne', startMin: 600, durationMin: 60, regenAfter: 'always' })!
+    expect(sb.regenAfter).toBe('always')
+    expect(occurrenceBlock({ root: 'r' }, sb, SAT).regenAfter).toBe('always')
+    expect(seriesBlockOf({ ...work({}), regenAfter: 'never' }).regenAfter).toBe('never')
+  })
+
+  it('T3381: dzień miniony z buforem 1.42 zaczętym – Regeneracja w sposobach i w minimum regeneracji', () => {
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 })] }).observe('08:00', null).ran('w', '10:00', '11:30')
+    const id = decompressBlockId(SAT, 'w')
+    s.raw({ k: 'block.start', block: id, at: s.at('11:30'), bg: false, planned: { categoryId: 'regeneracja', variantId: null, durationMin: 15, fixed: false, decompress: true }, confirmUntil: null, how: 'auto' }, '11:30')
+    s.raw({ k: 'block.end', block: id, at: s.at('11:45'), done: true, rule: null }, '11:45')
+    const st = s.state('12:00')
+    expect(regenWaysOf(st).regeneracja).toBe(15)
+    expect(st.blocks.find((b) => b.id === id)?.decompress).toBeUndefined()
+    expect(st.regen.towardMinMin).toBeGreaterThanOrEqual(15)
   })
 })

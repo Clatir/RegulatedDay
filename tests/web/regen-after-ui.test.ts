@@ -17,6 +17,8 @@ import { CUTOFF_HOVER, cutoffAt, cutoffText, hoverText } from '@renderer/feature
 import { FieldsSection } from '@renderer/features/settings/SharedSettings'
 import { TileCost } from '@renderer/features/plan/TileCost'
 import { NewBlockPopover } from '@renderer/features/week/NewBlockPopover'
+import { seriesBlockPatch, touchesSeries } from '@renderer/features/series/seriesForm'
+import { plannedChanges } from '@renderer/features/settings/plannedChanges'
 import { installEscape } from '@renderer/lib/escape'
 
 beforeAll(() => {
@@ -147,5 +149,22 @@ describe('D713: przełącznik w okienku kosztu kafelka („Tydzień”, „3 dni
     expect(document.body.textContent).toContain('Jak podkategoria.')
     await click(radio(sw, 'nigdy'))
     expect(radio(q('week-new-regen-after')!, 'nigdy').getAttribute('aria-checked')).toBe('true')
+  })
+})
+
+describe('przegląd r1 (T3377, T3384)', () => {
+  it('T3377: zmiana przełącznika dotyczy serii (pytanie o zakres) i trafia do jej bloku', () => {
+    expect(touchesSeries({ regenAfter: 'always' })).toBe(true)
+    expect(seriesBlockPatch({ regenAfter: 'always' })).toEqual({ regenAfter: 'always' })
+  })
+
+  it('T3384: zaplanowana zmiana ze starym progiem – opisana jako cztery progi ×3', () => {
+    const rows = plannedChanges([{ id: 'c1', from: '2099-01-01', at: null, made: 1, patch: { decompress: { minCost: 4 } } }], '2026-12-01', { categories: {} })
+    expect(rows[0]!.items.map((i) => `${i.label} ${i.value}`)).toEqual([
+      'Proponuj regenerację po bloku, gdy koszt G ≥ 12',
+      'Proponuj regenerację po bloku, gdy koszt E ≥ 12',
+      'Proponuj regenerację po bloku, gdy koszt B ≥ 12',
+      'Proponuj regenerację po bloku, gdy koszt C ≥ 12'
+    ])
   })
 })

@@ -1321,7 +1321,8 @@ export function workEndParking(state: DayState, ending: string | null, at: numbe
       continue
     }
     if (b.fixed || b.waits || b.rules.afterWorkAsProject || !scope.open(b)) continue
-    const anchoredToEnding = ending != null && b.anchor === ending
+    // T3379: the regeneration put in after the ending block (`restAfter`) is no work – it stays (as a buffer did, T2462).
+    const anchoredToEnding = ending != null && b.anchor === ending && !b.restAfter
     if ((isBoundaryWork(b) && scope.before(b)) || anchoredToEnding) out.push({ k: 'block.park', block: b.id, at, rule: 'workEnd', autoRule: 'workEnd' })
   }
   return out

@@ -74,7 +74,7 @@ interface Candidate {
  */
 export function regenAfterOf(
   b: Pick<PlanBlock, 'regenAfter' | 'routine'> & { variantId?: string | null },
-  rules: (Pick<CategoryRules, 'regenAfter'> & { variants?: CategoryRules['variants'] }) | undefined,
+  rules: (Pick<CategoryRules, 'regenAfter'> & { kind?: CategoryRules['kind']; variants?: CategoryRules['variants'] }) | undefined,
   routineModes?: Readonly<Record<string, RegenAfter>>
 ): RegenAfter {
   return regenAfterSource(b, rules, routineModes)?.mode ?? 'auto'
@@ -83,11 +83,12 @@ export function regenAfterOf(
 /** Where a block's „Regeneracja po bloku” comes from (D713) – its own, its routine, its variant or its subcategory; null – none of them („auto”). */
 export function regenAfterSource(
   b: Pick<PlanBlock, 'regenAfter' | 'routine'> & { variantId?: string | null },
-  rules: (Pick<CategoryRules, 'regenAfter'> & { variants?: CategoryRules['variants'] }) | undefined,
+  rules: (Pick<CategoryRules, 'regenAfter'> & { kind?: CategoryRules['kind']; variants?: CategoryRules['variants'] }) | undefined,
   routineModes?: Readonly<Record<string, RegenAfter>>
 ): { mode: RegenAfter; from: 'own' | 'routine' | 'variant' | 'category' } | null {
   if (b.regenAfter) return { mode: b.regenAfter, from: 'own' }
-  const routine = b.routine ? routineModes?.[b.routine] : undefined
+  // T3382: a routine's position only for a block of a routine's category (as its cost – `routineCostApplies`).
+  const routine = b.routine && rules?.kind === 'routine' ? routineModes?.[b.routine] : undefined
   if (routine) return { mode: routine, from: 'routine' }
   const variant = b.variantId ? rules?.variants?.find((v) => v.id === b.variantId)?.regenAfter : undefined
   if (variant) return { mode: variant, from: 'variant' }

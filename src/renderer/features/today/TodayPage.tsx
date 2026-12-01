@@ -14,6 +14,7 @@ import { proposeExchange, type ExchangeProposal } from '@shared/engine/exchange'
 import { freedByEdit } from '@shared/engine/gaps'
 import { detectLateWake, lateWakeSeenId } from '@shared/engine/lateWake'
 import { leavesByCancel, newBlockMin, newUserBlock } from '@shared/engine/planEdit'
+import { isRegenAfterIn } from '@shared/engine/blocks'
 import { seriesBlockId } from '@shared/engine/series'
 import type { EditEntry, RawRecord, SeriesScope } from '@shared/api'
 import { ownerToAdd, type BlockPlace } from '@shared/model/attachment'
@@ -471,7 +472,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const blockFact = block && !draft ? model.state.facts.blocks.get(block.id) : undefined
   const started = blockFact?.startedAt != null
   const begun: 'no' | 'over' | 'open' = !started ? 'no' : isToday && blockFact?.endedAt == null ? 'open' : 'over'
-  const byCancel = block != null && !draft && leavesByCancel(block.id, model.snapshot, model.dayFile)
+  const byCancel = block != null && !draft && leavesByCancel(block.id, model.snapshot, model.dayFile, date)
   const currentType = model.state.facts.snapshots.at(-1)?.dayType ?? model.snapshot.dayType
   const lateWake = useMemo(() => (isToday ? detectLateWake(model.ctx, model.state, model.dayFile) : null), [isToday, model])
   const nowMin = logicalMinuteOf(date, now)
@@ -571,7 +572,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // D462: Del removes the selected block – asked first, then the very code of „Usuń” / „Odwołaj na ten dzień” (a block of a series asks
   // its scope itself). A tile focused but not selected is no target (the panel shows the selected one).
   // D712: a buffer of a file is read as your block of Regeneracja – „Usuń” as any of yours.
-  const cancelWord = block != null && byCancel && !started && block.origin !== 'series'
+  // T3380: a regeneration put in after a block is yours – „Usuń”, though it leaves by being cancelled.
+  const cancelWord = block != null && byCancel && !started && block.origin !== 'series' && !isRegenAfterIn(date, block.id, plan)
   const singleTarget: DeleteTarget | null =
     block && !draft
       ? cancelWord

@@ -7,6 +7,7 @@
  * place in the list. Records are read tolerantly: a broken one is left out (null), fields this version does not know
  * stay in the file (`seriesJson`).
  */
+import type { RegenAfter } from './categories'
 import type { RawRecord } from '../api'
 import { addDays, daysBetween, isIsoDate, weekday } from '../time/zone'
 import { weekStart } from '../time/day'
@@ -54,10 +55,12 @@ export interface SeriesBlock {
   steps: Step[]
   /** D648: its occurrences' own „Nie licz do energii” (`PlanBlock.noEnergy`); absent / null – as their routine and subcategory. */
   noEnergy?: boolean | null
+  /** D711, T3378: its occurrences' own „Regeneracja po bloku”; absent – as their routine, variant and subcategory. */
+  regenAfter?: RegenAfter
 }
 
 /** The fields of `SeriesBlock`: what a change of the series writes and what tells an occurrence changed on its own day. */
-export const SERIES_BLOCK_FIELDS = ['categoryId', 'variantId', 'startMin', 'durationMin', 'fixed', 'background', 'costs', 'bgCostPct', 'note', 'name', 'routine', 'steps', 'noEnergy'] as const satisfies ReadonlyArray<keyof SeriesBlock>
+export const SERIES_BLOCK_FIELDS = ['categoryId', 'variantId', 'startMin', 'durationMin', 'fixed', 'background', 'costs', 'bgCostPct', 'note', 'name', 'routine', 'steps', 'noEnergy', 'regenAfter'] as const satisfies ReadonlyArray<keyof SeriesBlock>
 
 export interface SeriesVersion {
   /** The version applies from this date (the first one: the series' start). */
@@ -152,7 +155,8 @@ export function seriesBlockOf(b: Pick<PlanBlock, keyof SeriesBlock> & { startMin
     name: b.name,
     routine: b.routine,
     steps: freshSteps(b.steps),
-    ...(typeof b.noEnergy === 'boolean' ? { noEnergy: b.noEnergy } : {})
+    ...(typeof b.noEnergy === 'boolean' ? { noEnergy: b.noEnergy } : {}),
+    ...(b.regenAfter ? { regenAfter: b.regenAfter } : {})
   }
 }
 

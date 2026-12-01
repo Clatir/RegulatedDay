@@ -27,6 +27,11 @@ export const bufferInsertedText = (name: string, moved: number): string => `Wsta
  * over at its end; another day – its plan), not the first in the day's file. Null – none.
  */
 export function nearestProposal(model: DayModel, proposals: readonly BufferProposal[], isToday: boolean): BufferProposal | null {
+  return proposalsByEnd(model, proposals, isToday)[0] ?? null
+}
+
+/** The proposals in the order the line asks them (`nearestProposal`): by the end of their block where the axis shows it, then the file's order. */
+export function proposalsByEnd(model: DayModel, proposals: readonly BufferProposal[], isToday: boolean): BufferProposal[] {
   const st = model.state
   const placed = isToday ? new Map(st.forecast.map((p) => [p.block.id, p.to])) : null
   const byId = new Map(st.blocks.map((b) => [b.id, b]))
@@ -36,7 +41,7 @@ export function nearestProposal(model: DayModel, proposals: readonly BufferPropo
     const info = byId.get(id)
     return (info ? plannedSpan(info, byId)?.end : null) ?? Number.POSITIVE_INFINITY
   }
-  return proposals.map((p, k) => ({ p, k, end: endOf(p.source) })).sort((x, y) => x.end - y.end || x.k - y.k)[0]?.p ?? null
+  return proposals.map((p, k) => ({ p, k, end: endOf(p.source) })).sort((x, y) => x.end - y.end || x.k - y.k).map((x) => x.p)
 }
 
 /**
@@ -44,7 +49,7 @@ export function nearestProposal(model: DayModel, proposals: readonly BufferPropo
  * plan the window counted – the proposal gone meanwhile: nothing); the line of „Dziś” with „Cofnij”. Today the buffer's place and the moved
  * starts come from the forecast now (`insertedBuffer` with the day's state). True – written.
  */
-export async function insertBuffer(model: DayModel, seen: RawRecord | null, source: string, name: string, isToday = false): Promise<boolean> {
+export async function insertBuffer(model: DayModel, seen: RawRecord | null, source: string, name: string): Promise<boolean> {
   const r = insertedBuffer(model.ctx, useData.getState().rd.settings, model.dayFile, source, model.state)
   if (!r) return false
   const byId = new Map(model.ctx.plan.map((b) => [b.id, b]))
@@ -61,9 +66,17 @@ export function RigidLines({ model, seen, isToday, ahead, nameOf }: { model: Day
   const changes = useData((s) => s.rd.settings)
   const [busy, setBusy] = useState(false)
   const overrun = useMemo(() => (isToday ? overrunOf(model.state) : null), [isToday, model.state])
-  const proposal = useMemo(() => (ahead ? nearestProposal(model, bufferProposals(model.ctx, changes, model.dayFile), isToday) : null), [ahead, model, isToday, changes])
-  // D712: the minutes it says are those „Wstaw” writes (today – cut to the room now, as `insertBuffer`); none – the line is not shown.
-  const put = useMemo(() => (proposal ? insertedBuffer(model.ctx, changes, model.dayFile, proposal.source, model.state) : null), [proposal, model, isToday, changes])
+  // D712, T3383: the nearest proposal with room – the minutes it says are those „Wstaw” writes (cut to the room now, as `insertBuffer`); none – no line.
+  const found = useMemo(() => {
+    if (!ahead) return null
+    for (const p of proposalsByEnd(model, bufferProposals(model.ctx, changes, model.dayFile), isToday)) {
+      const r = insertedBuffer(model.ctx, changes, model.dayFile, p.source, model.state)
+      if (r) return { proposal: p, put: r }
+    }
+    return null
+  }, [ahead, model, isToday, changes])
+  const proposal = found?.proposal ?? null
+  const put = found?.put ?? null
   const byId = new Map(model.ctx.plan.map((b) => [b.id, b]))
   const onto = overrun ? byId.get(overrun.onto) : undefined
   const source = proposal && put ? byId.get(proposal.source) : undefined
@@ -97,7 +110,7 @@ export function RigidLines({ model, seen, isToday, ahead, nameOf }: { model: Day
             data-testid="buffer-proposal-insert"
             onClick={() => {
               setBusy(true)
-              void insertBuffer(model, seen, proposal.source, nameOf(source), isToday).finally(() => setBusy(false))
+              void insertBuffer(model, seen, proposal.source, nameOf(source)).finally(() => setBusy(false))
             }}
           >
             {BUFFER_INSERT_LABEL}

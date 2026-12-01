@@ -14,6 +14,9 @@ import { idxOfLogical, type Grid } from './grid'
 import { groupRootOf, placedAfter } from './parallel'
 import { derivedId } from '../model/ids'
 
+/** T3380: whether `id` is the regeneration put in after a block of `plan` (`regenAfterId` of one of its ids). */
+export const isRegenAfterIn = (date: string, id: string, plan: ReadonlyArray<{ id: string }>): boolean => plan.some((x) => x.id !== id && regenAfterId(date, x.id) === id)
+
 const afterIds = new Map<string, string>()
 /**
  * The id of the regeneration put in after block `sourceId` of day `date` (D708 p. 5, D712: „Regeneracja po „X” · Wstaw” – the same on every computer;
@@ -218,15 +221,14 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
         false
       )
     )
-    // A buffer taken out of the plan after it began (T2452): still no minimum of regeneration.
-    if (f.planned.decompress === true) out[begun - 1]!.decompress = { source: null, cost: null, until: null }
   }
   const byId = new Map(out.map((b) => [b.id, b]))
   // D583: a block anchored to a block with a buffer of decompression stands after the buffer (`after`; `forecast.ts` – back to the block
-  // when the buffer has no place); its anchor stays the block.
+  // when the buffer has no place); its anchor stays the block. T3376: the same after a regeneration put in after that block (`restAfter`, D712 –
+  // a buffer of 1.42 of a file too).
   const bufferOf = new Map<string, string>()
-  for (const b of out) if (b.inPlan && b.decompress?.source != null && b.anchor != null) bufferOf.set(b.anchor, b.id)
-  if (bufferOf.size) for (const b of out) if (b.inPlan && !b.decompress && b.anchor != null && bufferOf.has(b.anchor)) b.after = bufferOf.get(b.anchor)!
+  for (const b of out) if (b.inPlan && (b.decompress?.source != null || b.restAfter) && b.anchor != null) bufferOf.set(b.anchor, b.id)
+  if (bufferOf.size) for (const b of out) if (b.inPlan && !b.decompress && b.anchor != null && bufferOf.has(b.anchor) && bufferOf.get(b.anchor) !== b.id) b.after = bufferOf.get(b.anchor)!
   // D492 (T1161): a block beside another block of the plan starts with the first block of its group.
   const planned = new Map(plan.map((p) => [p.id, p]))
   for (const b of out) {
