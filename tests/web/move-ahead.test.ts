@@ -17,6 +17,7 @@ import { rdFrom } from '@shared/model/rd'
 import { placeLogical } from '@shared/time/day'
 import { dayAxis } from '@renderer/features/plan/dayItems'
 import { MOVE_ASKED_TEXT, moveBegunBlock, moveFate, pushDayBlocks, putChange, RERUN_FAILED_TEXT, UNRUN_ASKED_TEXT, UNRUN_FAILED_TEXT } from '@renderer/features/today/dayActions'
+import { BROKEN_FILE_TEXT, trySaveWith } from '@renderer/store/data'
 import { paths } from '@shared/data/paths'
 import { act } from 'react'
 import { dragChange } from '@renderer/features/today/dayPush'
@@ -52,7 +53,7 @@ afterEach(() => {
   useGroupLine.setState({ lines: {} })
 })
 
-function stub(file: RawRecord, unrun: { ok: boolean; why: string | null; code?: TimerResult['code'] } = { ok: true, why: null }, o: { asked?: boolean; partial?: boolean } = {}) {
+function stub(file: RawRecord, unrun: { ok: boolean; why: string | null; code?: TimerResult['code'] } = { ok: true, why: null }, o: { asked?: boolean; partial?: boolean; waiting?: string } = {}) {
   const files: Record<string, RawRecord | null> = { [TODAY]: file }
   const timer = vi.fn(async (req: TimerIn) => (req.a === 'unrun' ? { ...unrun, confirm: null } : { ok: true, why: null, confirm: null }))
   const heard: Array<() => void> = []
@@ -68,6 +69,11 @@ function stub(file: RawRecord, unrun: { ok: boolean; why: string | null; code?: 
         if (o.asked) {
           held.push(e)
           return { status: 'conflict' as const }
+        }
+        // An edit the queue keeps for later (behind a question, after its owner, the folder away): no write of the file yet.
+        if (o.waiting != null) {
+          held.push(e)
+          return { status: 'waiting' as const, why: o.waiting }
         }
         lay(e)
         return { status: 'applied' as const }
@@ -200,32 +206,57 @@ describe('D706 – miniony blok przeciąga się na teraz albo w przyszłość', 
     expect(useGroupLine.getState().lines.today).toBeUndefined()
   })
 
-  it('T3360: dzień z czekającym pytaniem – przeniesienie odrzucone od razu, nic nie zapisane, `unrun` nie wysłany; dymek', async () => {
+  it('T3361: pytanie o dzień pojawia się w turze zapisu – przeniesienie odrzucone tam (`guard`), nic nie zapisane, `unrun` nie wysłany; dymek', async () => {
     const m = model('11:00')
     const s = stub(fileOf(PLAN))
-    useData.setState({ view: { today: TODAY, questions: [{ id: 'q1', rel: paths.day(TODAY), kind: 'conflict', at: 0, theirsAt: null, fields: [] }] } as unknown as DataView })
-    const save = vi.fn(async () => ({ out: [] }))
+    const c = dragChange(m, 'a', { startMin: lm('14:00'), endMin: lm('14:00') }, null, { startMin: lm('14:00'), endMin: lm('14:00') }, true)!
+    const save = async (sent: Parameters<Parameters<typeof moveBegunBlock>[0]['save']>[0]) => {
+      // The question comes after the drop, before the turn of the write.
+      useData.setState({ view: { today: TODAY, questions: [{ id: 'q1', rel: paths.day(TODAY), kind: 'conflict', at: 0, theirsAt: null, fields: [] }] } as unknown as DataView })
+      return { out: await pushDayBlocks(TODAY, s.files[TODAY] ?? null, (r) => putChange(r, TODAY, m.ctx.plan, c), [], sent) }
+    }
     expect(await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save, lies: { text: null } })).toBe(false)
-    expect(save).not.toHaveBeenCalled()
+    expect(startsOf(s.files[TODAY]).a).toBe(lm('09:00'))
     expect(s.timer).not.toHaveBeenCalled()
     expect(useUi.getState().toasts.map((t) => t.text)).toEqual([MOVE_ASKED_TEXT])
   })
 
-  it('T3360: pusta edycja (plan ma już tę godzinę) bez pytania – przebieg schodzi, „Cofnij” tylko go przywraca', async () => {
+  it('T3361: pusta edycja (plan ma już tę godzinę) – `unrun` nigdy, dymek, bez linii z „Cofnij”', async () => {
     const s = stub(fileOf(PLAN))
-    expect(await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save: async () => ({ out: [] }), lies: { text: null } })).toBe(true)
-    expect(s.timer).toHaveBeenCalledWith({ a: 'unrun', block: 'a', day: TODAY })
-    await useGroupLine.getState().lines.today!.undo()
-    expect(s.timer).toHaveBeenLastCalledWith({ a: 'rerun', block: 'a', day: TODAY })
+    expect(await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save: async () => ({ out: [] }), lies: { text: null } })).toBe(false)
+    expect(s.timer).not.toHaveBeenCalled()
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['Blok już stoi w tym miejscu – przebieg został w dniu.'])
+    expect(useGroupLine.getState().lines.today).toBeUndefined()
   })
 
-  it('wspólna decyzja (`moveFate`): zapisane, pytanie (żadne odrzucone), nieznany wynik, odrzucone', () => {
-    expect(moveFate([{ status: 'applied' }, { status: 'waiting' }])).toBe('saved')
+  it('T3361: edycja czeka w kolejce (`waiting` – za pytaniem) – nie zapis: `unrun` nie wysłany, dokładnie [UNRUN_ASKED_TEXT]', async () => {
+    const m = model('11:00')
+    const s = stub(fileOf(PLAN), { ok: true, why: null }, { waiting: 'behindQuestion' })
+    const c = dragChange(m, 'a', { startMin: lm('14:00'), endMin: lm('14:00') }, null, { startMin: lm('14:00'), endMin: lm('14:00') }, true)!
+    expect(await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save: async (sent) => ({ out: await pushDayBlocks(TODAY, s.files[TODAY] ?? null, (r) => putChange(r, TODAY, m.ctx.plan, c), [], sent) }), lies: { text: null } })).toBe(false)
+    expect(s.timer).not.toHaveBeenCalled()
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual([UNRUN_ASKED_TEXT])
+  })
+
+  it('wspólna decyzja (`moveFate`, T3361): zapis do pliku, pusta edycja, czekające (każdy powód), pytanie, nieznany wynik, odrzucone', () => {
+    expect(moveFate([{ status: 'applied' }, { status: 'applied' }])).toBe('saved')
+    expect(moveFate([])).toBe('empty')
+    expect(moveFate([{ status: 'applied' }, { status: 'waiting' }])).toBe('asked')
+    expect(moveFate([{ status: 'waiting', why: 'afterOwner' }])).toBe('asked')
     expect(moveFate([{ status: 'applied' }, { status: 'conflict' }])).toBe('asked')
     expect(moveFate([{ status: 'conflict' }, { status: 'broken' }])).toBe('refused')
     expect(moveFate(null, { afterSend: true })).toBe('unknown')
     expect(moveFate(null, { afterSend: false })).toBe('refused')
-    expect(moveFate(null)).toBe('refused')
+  })
+
+  it('T3361: `saysPending` nie ukrywa błędów – uszkodzony plik obok pytania powiedziany', async () => {
+    const edit = vi.fn(async () => [{ status: 'conflict' as const }, { status: 'broken' as const }])
+    ;(globalThis as unknown as { window: { rd: Partial<RdApi> } }).window = { rd: { edit, dataView: async () => ({ today: TODAY }) as DataView } }
+    const entry = (rel: string) => ({ rel, edits: [{ path: ['x'], value: 1 }] }) as unknown as EditEntry
+    await trySaveWith(() => [entry('days/2098/2098-12-31.json'), entry('days/2098/2098-12-30.json')], { afterSend: false, saysPending: true })
+    const said = useUi.getState().toasts.map((t) => t.text)
+    expect(said).toContain(BROKEN_FILE_TEXT)
+    expect(said.some((t) => t.startsWith('Ta zmiana spotkała się'))).toBe(false)
   })
 
   it('T3359, T3360: zapis planu stał się pytaniem – `unrun` nie wysłany ani teraz, ani po sygnale danych; jeden dymek bez obietnicy', async () => {

@@ -14,7 +14,7 @@ import { movableBlock, plannedSpan } from '@shared/engine/blocks'
 import { aheadDropOk, isAhead, movedAheadText, unanchored, withoutRun } from '@shared/engine/moveAhead'
 import { showGroupLine, UndoNotDone, undoneWith, type GroupAnswer } from '../../store/groupLine'
 import { toast } from '../../store/ui'
-import { dayAsked, MOVE_ASKED_TEXT, moveFate, moveFateSaid, PLAN_CHANGED_TEXT, RERUN_FAILED_TEXT, timerSaid, UNRUN_FAILED_TEXT } from '../today/dayActions'
+import { dayAsked, MOVE_ASKED_TEXT, moveAskedText, moveFate, moveFateSaid, PLAN_CHANGED_TEXT, RERUN_FAILED_TEXT, timerSaid, UNRUN_FAILED_TEXT } from '../today/dayActions'
 import { pushedText } from '@shared/engine/pushApart'
 import { stayedText } from './weekText'
 import { undoWeekPush } from './weekActions'
@@ -157,8 +157,9 @@ export async function unrunMoved(m: WeekMove, res: WeekMoved): Promise<void> {
 }
 
 /**
- * What the columns do after a move of a block gone by („Tydzień”, „3 dni”, D706): a begun one written – its run off the day (`unrunMoved`). True – handled
- * here (the caller shows no line of its own). A write not saved at once takes nothing off (T3359: the move said `UNRUN_PENDING_TEXT` itself).
+ * What the columns do after a move of a block gone by („Tydzień”, „3 dni”, D706): a begun one written into the files (`res.begun` – `moveFate` 'saved') – its
+ * run off the day (`unrunMoved`). True – handled here (the caller shows no line of its own). A move not written (a question, `waiting`, a fate not known, an
+ * empty edit) takes nothing off – the move said it once itself (T3360, T3361: `moveFateSaid`); refused while a day had a question – `moveAskedText`.
  */
 export async function afterMoveWeek(m: WeekMove, res: WeekMoved): Promise<boolean> {
   if (!res.begun || res.status !== 'saved') return false
@@ -255,13 +256,18 @@ async function moveWithinDay(m: WeekMove, today: string, at: number): Promise<We
     toast(MOVE_ASKED_TEXT, 'info', 8000)
     return { status: 'failed', push: null, pushed: 0 }
   }
-  // D706: a begun block written – what `unrunMoved` needs (its line and „Cofnij”); not saved at once – its run stays, said once (T3360, `moveFate`).
+  // D706: a begun block – only a move written into the file (`moveFate` 'saved', T3361) is what `unrunMoved` takes off (its line and „Cofnij”); anything
+  // else – its run stays, said once (`moveFateSaid`), no line of the columns.
   const li = lies as { text: string; spread?: DaySpread } | null
-  if (begun && status === 'saved') {
+  if (begun) {
+    const fate = moveFate(out, state)
+    if (fate !== 'saved') {
+      moveFateSaid(fate)
+      return { status: fate === 'refused' ? 'failed' : fate === 'empty' ? 'saved' : 'pending', push: null, pushed: 0 }
+    }
     if (d && d.moved > 0) await tellBar(d, today)
     return { status, push: d && (d.moved > 0 || li) ? { days: [d], ...(li ? liesOf(li) : {}) } : null, pushed: d?.moved ?? 0, begun: true, wrote: d ? [d] : [], ...(li ? { lies: li.text } : {}) }
   }
-  if (begun) moveFateSaid(moveFate(out, state))
   const said = text
   const l = lies as { text: string; spread?: DaySpread } | null
   const parallel = status === 'saved' && d && said != null ? { parallel: { text: said, undo: d.moved === 0 && !l ? { date: d.date, entry: d.entry, made: d.made } : null } } : {}
@@ -285,6 +291,7 @@ async function moveToDay(m: WeekMove, today: string, at: number): Promise<WeekMo
   const days: WeekPushedDay[] = []
   let begun = false
   let asked = false
+  let askedDay: string | null = null
   let lies: { text: string; spread?: DaySpread } | null = null
   let stayed: Stayed[] = []
   let pushed = 0
@@ -302,6 +309,7 @@ async function moveToDay(m: WeekMove, today: string, at: number): Promise<WeekMo
     // T3360: a begun block – never with a question about either day waiting; its fate it says itself (`saysPending`).
     if (begun && dayAsked([m.from, m.to])) {
       asked = true
+      askedDay = dayAsked([m.from]) ? m.from : m.to
       return []
     }
     if (begun) state.saysPending = true
@@ -334,16 +342,20 @@ async function moveToDay(m: WeekMove, today: string, at: number): Promise<WeekMo
     return withOwner(bring, [leave, push].filter((e): e is EditEntry => e != null))
   }, state)
   const status = statusOf(out, state)
-  // T3360: a day with a question waiting – refused before the write, said.
+  // T3360: a day with a question waiting – refused before the write, said (T3361: the day it goes to named).
   if (asked) {
-    toast(MOVE_ASKED_TEXT, 'info', 8000)
+    toast(askedDay === m.to ? moveAskedText(m.to) : MOVE_ASKED_TEXT, 'info', 8000)
     return { status: 'failed', push: null, pushed: 0 }
   }
-  if (status !== 'saved') {
-    // D706: a begun block whose move was not saved at once – its run stays, said once (T3360, `moveFate`).
-    if (begun) moveFateSaid(moveFate(out, state))
-    return { status, push: null, pushed: 0 }
+  // D706: a begun block – only a move written into the files (`moveFate` 'saved', T3361) takes its run off; anything else – said once, no line.
+  if (begun) {
+    const fate = moveFate(out, state)
+    if (fate !== 'saved') {
+      moveFateSaid(fate)
+      return { status: fate === 'refused' ? 'failed' : fate === 'empty' ? 'saved' : 'pending', push: null, pushed: 0 }
+    }
   }
+  if (status !== 'saved') return { status, push: null, pushed: 0 }
   const target = days.find((d) => d.date === m.to)
   if (target) await tellBar(target, today)
   const said = text

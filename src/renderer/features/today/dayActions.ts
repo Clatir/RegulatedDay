@@ -27,7 +27,7 @@ import { cheapestSwap, energyOrderVariant, lowestEnergy, reserveWarned, type Che
 import type { Variant } from '@shared/engine/variants'
 import { blockName, nameById, type Names } from '@shared/blockName'
 import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
-import { countLabel, logicalClock, plDate, plural } from '@shared/format'
+import { countLabel, logicalClock, plDate, plDateWithWeekday, plural } from '@shared/format'
 import { keptText } from '@shared/groupText'
 import type { DaySnapshot } from '@shared/model/events'
 import { attachmentUndoOf, ownAttachmentIds, removalEdits, restoreEdits, type AttachmentUndo } from '@shared/model/attachment'
@@ -165,11 +165,14 @@ export async function pushDayBlocks(
   seen: RawRecord | null,
   change: (raw: RawRecord) => RawRecord,
   pushed: readonly PushedStart[],
-  sent: { entry: EditEntry | null; made: RawRecord | null; standing?: PlanStanding; state?: SendState } = { entry: null, made: null },
+  sent: { entry: EditEntry | null; made: RawRecord | null; standing?: PlanStanding; state?: SendState; guard?: () => boolean; blocked?: boolean } = { entry: null, made: null },
   line = true,
   stands?: (raw: RawRecord) => PlanStanding
 ): Promise<EditOutcome[] | null> {
   const out = await trySaveWith(async () => {
+    // T3361: `guard` – asked in the turn of the write (a question about the day waiting): nothing written, `blocked` says so.
+    sent.blocked = sent.guard?.() === true
+    if (sent.blocked) return []
     const before = (await dayFilesNow([date], () => seen))[date] ?? null
     sent.standing = stands?.(dayRaw(before, date)) ?? 'stands'
     if (sent.standing !== 'stands') return []
@@ -602,12 +605,13 @@ export const clickResize = (block: string, date: string, to: number, confirm: bo
  * take back.
  */
 export async function moveBegunBlock(o: MoveBegun): Promise<boolean> {
-  if (dayAsked([o.date])) {
+  // T3361: the question is asked in the turn of the write (`guard` through `pushDayBlocks`, as `moveWithinDay`) – never one read before it.
+  const sent: MoveSent = { entry: null, made: null, state: { afterSend: false, saysPending: true }, guard: () => dayAsked([o.date]) }
+  const r = await o.save(sent)
+  if (sent.blocked) {
     toast(MOVE_ASKED_TEXT, 'info', 8000)
     return false
   }
-  const sent: MoveSent = { entry: null, made: null, state: { afterSend: false, saysPending: true } }
-  const r = await o.save(sent)
   const fate = moveFate(r.out, sent.state)
   if (fate !== 'saved') {
     moveFateSaid(fate)
@@ -618,6 +622,10 @@ export async function moveBegunBlock(o: MoveBegun): Promise<boolean> {
 
 /** T3360: a move of a begun block gone by is refused while a day it touches has a question waiting („Dziś”, „Tydzień”). */
 export const MOVE_ASKED_TEXT = 'Najpierw odpowiedz na pytanie o ten dzień – potem przeniesiesz blok.'
+/** T3361: … the question is about the day it goes to (another one): named. */
+export const moveAskedText = (day?: string): string => (day ? `Najpierw odpowiedz na pytanie o dzień ${plDateWithWeekday(day)} – potem przeniesiesz blok.` : MOVE_ASKED_TEXT)
+/** T3361: dropped where its plan has it already (nothing to write) – its run stays, nothing to take back. */
+export const MOVE_EMPTY_TEXT = 'Blok już stoi w tym miejscu – przebieg został w dniu.'
 
 /** T3360: whether one of the days `dates` has a question about its file waiting for your answer (the view's questions – never a file read through the queue's overlay). */
 export function dayAsked(dates: readonly string[]): boolean {
@@ -625,23 +633,27 @@ export function dayAsked(dates: readonly string[]): boolean {
   return (useData.getState().view?.questions ?? []).some((q) => rels.has(q.rel))
 }
 
-/** What became of the plan's write of a move of a begun block (T3360 – one rule for „Dziś” and „Tydzień”). */
-export type MoveFate = 'saved' | 'asked' | 'unknown' | 'refused'
+/** What became of the plan's write of a move of a begun block (T3360, T3361 – one rule for „Dziś” and „Tydzień”). */
+export type MoveFate = 'saved' | 'asked' | 'unknown' | 'empty' | 'refused'
 
 /**
- * T3360: the plan's write of a move as the run reads it – every entry saved: `saved`; a question about one and none refused (`outcomeFate`): `asked`; sent
- * with no whole answer (`out` null after the send): `unknown`; anything else: `refused` (nothing written – its error said by the save).
+ * T3361 (replaces part of T3360): the plan's write of a move as the run reads it – written into the files, every entry (`applied`): `saved`; nothing to write
+ * (`out` empty – the plan has this hour already): `empty`; one refused (`outcomeFate` – a broken file, withdrawn): `refused` (its error said by the save);
+ * a question or an edit `waiting` (for whatever reason – the folder away, behind a question, after its owner: no write of the file yet): `asked`; sent with
+ * no whole answer (`out` null after the send): `unknown`. Only `saved` takes the run off the day.
  */
 export function moveFate(out: readonly EditOutcome[] | null, state?: SendState): MoveFate {
   if (out == null) return state?.afterSend ? 'unknown' : 'refused'
-  if (out.every((o) => outcomeFate(o) === 'saved')) return 'saved'
+  if (!out.length) return 'empty'
+  if (out.every((o) => o.status === 'applied')) return 'saved'
   return out.some((o) => outcomeFate(o) === 'refused') ? 'refused' : 'asked'
 }
 
-/** T3360: the one word of a move not saved at once – its run stays in the day; refused – the save said why. */
+/** T3360, T3361: the one word of a move not saved – its run stays in the day; refused – the save said why. */
 export function moveFateSaid(fate: MoveFate): void {
   if (fate === 'asked') toast(UNRUN_ASKED_TEXT, 'info', 8000)
   else if (fate === 'unknown') toast(UNRUN_UNKNOWN_TEXT, 'info', 8000)
+  else if (fate === 'empty') toast(MOVE_EMPTY_TEXT, 'info', 8000)
 }
 
 /** What the save of the move fills in: its edit, the file it made, whether it was sent (`SendState` – a fate not known after the send is no save). */
@@ -649,6 +661,9 @@ export interface MoveSent {
   entry: EditEntry | null
   made: RawRecord | null
   state?: SendState
+  /** T3361: asked in the turn of the write – true: nothing is written (`blocked`). */
+  guard?: () => boolean
+  blocked?: boolean
 }
 
 /** What a move of a begun block gone by needs (`moveBegunBlock`). */
@@ -681,6 +696,7 @@ export async function timerSaid(req: TimerIn, failed: string): Promise<TimerResu
 
 /** After the move is written: the run off the day (`unrun`); refused – the plan goes back; the line with one „Cofnij” of both. */
 async function unrunAfterMove(o: MoveBegun, entry: EditEntry | null, made: RawRecord | null): Promise<boolean> {
+  // Only a written move (`moveFate` 'saved' – never an empty edit, T3361) comes here.
   const u = await timerSaid({ a: 'unrun', block: o.id, day: o.date }, UNRUN_FAILED_TEXT)
   if (!u.ok && u.code !== 'notBegun') {
     toast(`Nie przeniesiono: ${u.why ?? 'przebieg nie zszedł z dnia'}`, 'error', 6000)

@@ -14,7 +14,7 @@ import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { afterMoveWeek, movedDayPlan, moveWeekBlock, unrunMoved, type WeekMove } from '@renderer/features/week/weekMove'
 import { countedDay } from '@renderer/store/day'
-import { MOVE_ASKED_TEXT, UNRUN_ASKED_TEXT, UNRUN_FAILED_TEXT } from '@renderer/features/today/dayActions'
+import { MOVE_ASKED_TEXT, moveAskedText, UNRUN_ASKED_TEXT, UNRUN_FAILED_TEXT } from '@renderer/features/today/dayActions'
 import { paths } from '@shared/data/paths'
 import { useData } from '@renderer/store/data'
 import { undoGroupLine, useGroupLine } from '@renderer/store/groupLine'
@@ -156,10 +156,29 @@ describe('D706 w „Tygodniu” i „3 dniach”', () => {
     expect(res.status).toBe('failed')
     expect(planOf(s.files[TOMORROW], TOMORROW).some((b) => b.id === 'a')).toBe(false)
     expect(planOf(s.files[TODAY], TODAY).find((b) => b.id === 'a')?.startMin).toBe(lm('09:00'))
-    expect(useUi.getState().toasts.map((t) => t.text)).toEqual([MOVE_ASKED_TEXT])
+    // T3361: the question is about the day it goes to – named.
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual([moveAskedText(TOMORROW)])
+    expect(moveAskedText(TOMORROW)).toMatch(/^Najpierw odpowiedz na pytanie o dzień \S+ · \S+ – potem przeniesiesz blok\.$/)
     expect(s.timer).not.toHaveBeenCalled()
     // A block not begun (the fixed one gone by) – no question of its run: moved as any.
     expect((await moveWeekBlock({ blockId: 'f', name: 'Stały', from: TODAY, to: TOMORROW, startMin: lm('16:00'), ahead: true }, AT)).status).toBe('saved')
+  })
+
+  it('T3361: w obrębie dnia – pytanie o dzień: odmowa, nic nie zapisane, bez `timer`; zapis-pytanie: dokładnie [UNRUN_ASKED_TEXT], bez `timer`', async () => {
+    const s = stub()
+    useData.setState({ view: { today: TODAY, allDay: [], computers: [], attachments: [], questions: [{ id: 'q1', rel: paths.day(TODAY), kind: 'conflict', at: 0, theirsAt: null, fields: [] }] } as unknown as DataView })
+    const m: WeekMove = { blockId: 'a', name: 'Pisanie', from: TODAY, to: TODAY, startMin: lm('12:00'), ahead: true }
+    expect((await moveWeekBlock(m, AT)).status).toBe('failed')
+    expect(planOf(s.files[TODAY], TODAY).find((b) => b.id === 'a')?.startMin).toBe(lm('09:00'))
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual([MOVE_ASKED_TEXT])
+    expect(s.timer).not.toHaveBeenCalled()
+    useUi.setState({ toasts: [] })
+    const t = stub({ ok: true, why: null }, { asked: true })
+    const res = await moveWeekBlock(m, AT)
+    expect(res).toMatchObject({ status: 'pending', push: null })
+    expect(await afterMoveWeek(m, res)).toBe(false)
+    expect(useUi.getState().toasts.map((x) => x.text)).toEqual([UNRUN_ASKED_TEXT])
+    expect(t.timer).not.toHaveBeenCalled()
   })
 
   it('T3359, T3360: zapis na inny dzień stał się pytaniem – `unrun` nie wysłany ani po odpowiedzi; jeden dymek; `afterMoveWeek` nic nie robi', async () => {

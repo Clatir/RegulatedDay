@@ -514,14 +514,15 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    * block put in – with the blocks it pushes apart as one edit of the day (the bar's „Przesunięto N bloków · Cofnij”,
    * D367); nothing pushed: the change alone, as before.
    */
-  const saveChange = async (c: DayChange, sent?: { entry: EditEntry | null; made: RawRecord | null; state?: SendState }) => {
+  const saveChange = async (c: DayChange, sent?: { entry: EditEntry | null; made: RawRecord | null; state?: SendState; guard?: () => boolean; blocked?: boolean }) => {
     // D368: a block shortened today by its bottom edge frees its end – the bar may ask about the gap (a move, the top edge: no).
     const freed = isToday && c.was ? freedByEdit(model.state, c.was, c.block) : null
     // D583: with the blocks the buffers of decompression of the day after the change move – written and counted with the rest.
     const pushed = pushedStarts(plan, { pushed: withBufferPushes(model, c, rd.settings, model.dayFile, pushes) })
     // D386, D582: a block laid on a buffer of decompression takes it away – in the same edit (one „Cofnij”).
     const out = await pushDayBlocks(date, raw, (r) => withTaken(putChange(r, date, plan, c), c.takes), pushed, sent)
-    if (isSaved(out)) {
+    // T3361: refused in the turn of the write (`guard` – a question about the day) – nothing written, nothing to say of it.
+    if (isSaved(out) && !sent?.blocked) {
       void tellFreed(date, freed)
       // D386, D582: a block of work that took a buffer of decompression – said after the save (a drag, „Dodaj”, a draft, a range).
       tellTaken(model, c)
