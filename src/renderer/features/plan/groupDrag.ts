@@ -15,7 +15,7 @@ import { blockCopy } from '@shared/engine/copy'
 import { copyKeyOf, draggedDays, judgeDrag, stayWordOf, type DragDelta, type DragJudged, type DragKey, type DragMove, type DragPreview, type DragStay, type DragStayWhy, type GroupDragged } from '@shared/engine/groupDrag'
 import { mayMoveBetween } from '@shared/engine/calendarViews'
 import { swappedDays } from '@shared/engine/swap'
-import { fieldsUndoOf, followsMoving, groupEnergy, judgeGroup, undoFields, type EnergyChange, type FieldsUndo, type GroupDay } from '@shared/engine/groupEdit'
+import { fieldsUndoOf, groupEnergy, judgeGroup, undoFields, type EnergyChange, type FieldsUndo, type GroupDay } from '@shared/engine/groupEdit'
 import { groupLineText, keptText, VERB } from '@shared/groupText'
 import { attachmentFrom, attachmentRel, attachmentsOfBlock, type BlockPlace } from '@shared/model/attachment'
 import { templateJson } from '@shared/model/defaults'
@@ -725,11 +725,10 @@ export function templateDragPreview(day: TemplateDay, toVersion: ReadonlyMap<str
     const c = templateGroupCopy(day, j.take, minutes, copyKeyOf)
     return { moved: new Map(), pushed: c.preview, copies: c.copies }
   }
-  // The blocks the drag takes and those anchored to them (selected or not – they follow their anchor, as `dragPreview`), by their ids in the version.
-  const taken = new Set(j.take)
-  const plan = new Map(day.ctx.plan.map((b) => [b.id, b]))
-  const moved = new Set(day.ctx.plan.filter((b) => taken.has(b.id) || followsMoving(plan, b.id, taken)).map((b) => toVersion.get(b.id) ?? b.id))
-  const s = templateShift(day, j.take, minutes, { preview: true })
+  // The blocks the drag takes and the selected ones anchored to them (D721: one not selected stays at its hour), by their ids in the version.
+  const going = new Set([...j.take, ...j.along])
+  const moved = new Set(day.ctx.plan.filter((b) => going.has(b.id)).map((b) => toVersion.get(b.id) ?? b.id))
+  const s = templateShift(day, j.take, minutes, { preview: true, along: j.along })
   const out: DragPreview = { moved: new Map(), pushed: new Map(), copies: new Map() }
   for (const [id, span] of s.preview ?? []) (moved.has(id) ? out.moved : out.pushed).set(id, span)
   return out

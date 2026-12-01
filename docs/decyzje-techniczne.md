@@ -249,5 +249,10 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T3455 | D720: w trakcie przeciągania przeciągany zostaje pod wskaźnikiem, cel stoi na miejscu z ramką (przesuwany w podglądzie uciekałby spod wskaźnika) |
 | T3456 | D720: próba energii (N19) przy zamianie tylko w „Dziś” (z korektami zaczętego, `daySwapTrial`); „Tydzień”/„3 dni” bez próby, jak D492 |
 | T3457 | D720: „Tydzień”/„3 dni” zapisują zamianę drogą przeciągania grupy (`moveGroup` z `swap`, `swapJudged` w turze zapisu); niepasujący stan – „Nie zapisano: …”; jedno „Cofnij” dla obu dni |
-| T3458 | D720: „Szablony” zamieniają jak „Przesuń o” w wersji (`templateSwap`); blok „po bloku” idzie za kotwicą jak przy zwykłym przeciągnięciu w szablonie |
+| T3458 | ~~D720: blok „po bloku” w „Szablonach” idzie za kotwicą~~ – zastąpiona przez D721 (zostaje na swojej godzinie) |
 | T3459 | D720: kursor ⇄ stylem kafelka tylko wtedy, gdy nic nie jest trzymane (`swapOver` osi, `swapHalf` w `BlockBox`) |
+| T3460 | D720, przegląd xhigh r1: chwyt w prawej połowie nigdy nie daje bloku równoległego (D492) – cel bez zamiany (także z tej samej grupy) to zwykły ruch na godzinę |
+| T3461 | Łatki wersji szablonu zapisują `alongside` jako id wersji (`inVersion` w `templatePush.ts`: `templateShift`, `templateSwap`, trzymane w `inTemplate`); bez mapowania (sesja warstwy) pole pominięte – grupa 3+ nie rozpada się |
+| T3462 | D720: kursor ⇄ nie pojawia się nad blokiem zaznaczenia dwóch i więcej (jego przeciągnięcie to grupa, D531) |
+| T3463 | D720: pasmo zamiany w kolumnach „Tygodnia” i „3 dni” ma długość z planu (`WeekSwap.durationMin`) – tę, którą zapisuje zamiana |
+| T3464 | D720: puszczenie Ctrl bez ruchu wskaźnika liczy cel zamiany na nowo w ostatnim położeniu wskaźnika (`lastAt` osi, `h.last` kolumn) |

@@ -577,7 +577,10 @@ export function Timeline({
       const d = dragRef.current
       if (e.key !== 'Control' || !d || d.dropped) return
       const copy = copyOn(d, e)
-      if (copy !== d.copy) setDrag({ ...d, copy, onto: copy ? null : d.onto, swapWith: copy ? null : d.swapWith })
+      // D720 (T3464): Ctrl let go over the block it was held over – the swap there again, from where the pointer stands (no move of it needed).
+      const at = lastAt.current
+      const swapWith = copy ? null : d.moved && d.grabRight && d.edge == null && !d.group && at ? swapAtRef.current(d.id, at.x, at.y) : d.swapWith
+      if (copy !== d.copy) setDrag({ ...d, copy, onto: copy ? null : d.onto, swapWith })
     }
     // D531 (T1764): Esc while a group is held – moved or not yet past the 4 px – ends its gesture with nothing changed; it is the drag's alone
     // (heard first, in the capture phase): it never clears the selection under it, and the click after it is muted. N19 (T2581): the same for a block
@@ -657,6 +660,8 @@ export function Timeline({
     return of.get(target) ?? null
   }
   const swapsOn = !!swapPreview && !!onSwap
+  // D720 (T3464): where the pointer of a held block last was – Ctrl let go without a move counts the swap there.
+  const lastAt = useRef<{ x: number; y: number } | null>(null)
   // D720 p. 5: the tile whose right half the pointer is over (no block held) – its cursor „⇄”.
   const [swapOver, setSwapOver] = useState<string | null>(null)
   // Kept after the drop until the day shows it (the hold): the pushed blocks stay drawn where the drop puts them.
@@ -759,6 +764,9 @@ export function Timeline({
     const tile = swapsOn ? tileAt(x, py, id) : null
     return tile && swapHintOf(id, tile.id) ? tile.id : null
   }
+  // The handlers of a hold are set up once for it: they read this render's `swapAt` (its day, its previews).
+  const swapAtRef = useRef(swapAt)
+  swapAtRef.current = swapAt
 
   /** D513: the drag `d` makes a copy – Ctrl held (`e`: the last event of the pointer or of the key), the body dragged, a copy taken here. */
   const copyOn = (d: Drag, e: { ctrlKey: boolean }): boolean => (!!onCopy || d.group) && d.edge == null && e.ctrlKey
@@ -883,10 +891,12 @@ export function Timeline({
           const d = dragRef.current
           // D720 p. 5: no block held – the cursor „⇄” over the right half of a tile that may be dragged.
           if (!d && swapsOn) {
-            const right = draggable && grabHalf(e.clientX, e.currentTarget.getBoundingClientRect()) === 'right'
+            // T3462: never over a block of a selection of two and more (its drag is the group's, D531).
+            const right = draggable && !groupDrag?.has(i.id) && grabHalf(e.clientX, e.currentTarget.getBoundingClientRect()) === 'right'
             if (right ? swapOver !== i.id : swapOver === i.id) setSwapOver(right ? i.id : null)
           }
           if (!d || d.id !== i.id || d.pointer !== e.pointerId || d.dropped) return
+          lastAt.current = { x: e.clientX, y: e.clientY }
           const dy = e.clientY - d.y0
           if (!d.moved && Math.abs(dy) < DRAG_FROM_PX) return
           const span: BlockSpan =
@@ -902,7 +912,8 @@ export function Timeline({
           // the right half – over any part of a tile that takes a swap the swap wins (D492 only where none is taken).
           const copy = copyOn(d, e)
           const swap = d.edge == null && !copy && !d.group && d.grabRight ? swapAt(d.id, e.clientX, e.clientY) : null
-          const over = swap == null && d.edge == null && !copy && !d.group ? ontoAt(d.id, e.clientX, e.clientY) : null
+          // T3460: D492 only when grabbed by the left half – the right one over a block that takes no swap (one of its own group too) is a move to the hour.
+          const over = !d.grabRight && d.edge == null && !copy && !d.group ? ontoAt(d.id, e.clientX, e.clientY) : null
           if (!d.moved || span.startMin !== d.start || span.endMin !== d.end || over !== d.onto || swap !== d.swapWith || copy !== d.copy) setDrag({ ...d, moved: true, start: span.startMin, end: span.endMin, onto: over, swapWith: swap, copy })
         }}
         onPointerUp={(e) => {
@@ -997,7 +1008,7 @@ export function Timeline({
           top,
           height: h,
           // D720 p. 5: over the right half of a tile that may be dragged – „⇄” (no block held).
-          ...(swapOver === i.id && draggable && !drag ? { cursor: SWAP_CURSOR } : {}),
+          ...(swapOver === i.id && draggable && !drag && !groupDrag?.has(i.id) ? { cursor: SWAP_CURSOR } : {}),
           // Its lane across the column (D476): side by side with the tiles it overlaps, 2 px apart.
           left: `calc(${(lane.lane / lane.lanes) * 100}% + ${lane.lane ? 1 : 0}px)`,
           width: `calc(${100 / lane.lanes}% - ${lane.lanes > 1 ? 2 : 0}px)`,

@@ -52,12 +52,14 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
 - E2E: `screens.spec.ts` („bloki równoległe”, „zamiana przeciągnięciem (D720)”), `week.spec.ts` („Bloki równoległe w „Tygodniu””) – kafelek chwytany
   za lewą połowę (prawa to zamiana, D720), upuszczany na prawą część celu.
 
-## Zamiana przeciągnięciem (D720, T3450–T3459)
+## Zamiana przeciągnięciem (D720, D721, T3450–T3464)
 - Gest: `parallelDrag.ts` `grabHalf(x, rect)` (prawa połowa od środka włącznie; kafelek bez szerokości – lewa), `SWAP_CURSOR` (⇄ w data URI, zapasowo
-  `grab`) – styl kafelka tylko bez trzymanego bloku (`Timeline` `swapOver`, `BlockBox` `swapHalf`; brzegi `data-edge` mają własny kursor). Chwyt z prawej
-  ciałem, sam (nie grupa D531, nie tylko-do-kopii D707) → `Drag.grabRight` / `Lift.grabRight`; przy ruchu bez Ctrl `swapAt` (`tileAt`, cały kafelek)
-  pyta ekran – przyjęta zamiana (`swapWith` / `BlockDrop.swap`) wygrywa z D492, inaczej `ontoAt` jak dotąd. Podpis `swap-hint` / pasmo `week-drop[data-note]`,
-  cel `data-swap-target` z `ring-2`; przeciągany zostaje pod wskaźnikiem (cel się nie rusza – inaczej migotanie `tileAt`).
+  `grab`) – styl kafelka tylko bez trzymanego bloku i nie nad blokiem zaznaczenia 2+ (`Timeline` `swapOver` + `groupDrag.has`, `BlockBox` `swapHalf` +
+  `swaps`; brzegi `data-edge` mają własny kursor; T3462). Chwyt z prawej ciałem, sam (nie grupa D531, nie tylko-do-kopii D707) → `Drag.grabRight` /
+  `Lift.grabRight`; `swapAt` (`tileAt`, cały kafelek) pyta ekran – przyjęta zamiana (`swapWith` / `BlockDrop.swap`); przy `grabRight` nigdy `ontoAt`
+  (cel bez zamiany, także tej samej grupy – ruch na godzinę, T3460). Ctrl puszczony bez ruchu: `Timeline` liczy `swapAt` w `lastAt` (`swapAtRef`),
+  `DayGrid` trzyma zamianę w `h.last` także z Ctrl (pasmo kopii – `shown`) (T3464). Podpis `swap-hint` / pasmo `week-drop[data-note]` (długość –
+  `WeekSwap.durationMin` z planu, T3463), cel `data-swap-target` z `ring-2`; przeciągany zostaje pod wskaźnikiem (cel się nie rusza – inaczej migotanie).
 - Reguła: `engine/swap.ts` `swapPlaces` (P – wcześniejsze: dzień, start, koniec; idący na P startuje w P.start, na Q kończy w Q.end), `swapPatches`
   (`draggedBlock`, `placePatch`, kotwica minionego „po bloku” → godzina, `anchorsToHours` reszty – D708 p. 3), `sameGroup` (jedna grupa – bez zamiany),
   `swappedDays` (dzień: `patchedDay`, `groupPush` → „Rozsuń”, `overlapAfter`; dni: `draggedDays` z dwoma ruchami).
@@ -67,9 +69,13 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
   `withoutRun`). Próba energii (N19): `TrialDrag.swap` → `daySwapTrial` (zaczęty – `aheadTrial`).
 - D706 jedną drogą: `dayActions.ts` `unrunAfter` (`unrun` po zapisie planu; odmowa – plan wraca; linia widoku, „Cofnij”: `rerun`, potem plan) – dla
   `moveBegunBlock` („Dziś”), `weekMove.ts` `unrunMoved` i `dragDaySwap`; słowa – `moveAhead.ts` `runOffText`.
-- „Szablony”: `templatePush.ts` `templateSwap` (jak `templateShift`: `reach`, `toTemplate`, bez rozsuwania; „po bloku” idzie za kotwicą jak przy
-  przeciągnięciu szablonu); `saveChange(c, null, said)` – dymek z `undoTemplatePush`. Kreator – bez `swapPreview`/`onSwap` (brak gestu).
-- „Tydzień”/„3 dni”: `weekViews.ts` `weekSwap` (`mayMoveBetween`, `ahead` tylko `planned`/`missed`, jedna grupa po `alongside`); zapis `groupDrag.ts`
+- „Szablony”: `templatePush.ts` `templateSwap` (jak `templateShift`: `reach`, `toTemplate`, bez rozsuwania; „po bloku” zostaje z godziną – D721,
+  `plannedStart`); łatki z `alongside` – po id wersji (`inVersion`, brak – bez pola, T3461); `saveChange(c, null, said)` – dymek z `undoTemplatePush`.
+  Kreator – bez `swapPreview`/`onSwap` (brak gestu).
+- D721 (oś „Szablonów”): `heldAnchors(day, moving)` (`anchorsToHours` z `plannedStart`) w `templateDrag` (ciało i krawędzie – `inTemplate(…, held)`),
+  `templateShift(…, { along })` („Przesuń o”, przeciągnięcie zaznaczonych; `changeTemplateGroup` i `templateDragPreview` podają `j.along`; `moved` podglądu =
+  `take ∪ along`) i `templateSwap`; `withTemplateChange` scala łatki jednego bloku (trzymany, potem rozsunięty). Kopia (Ctrl) nic nie rusza.
+- „Tydzień”/„3 dni”: `weekViews.ts` `weekSwap` (`mayMoveBetween`, `ahead` – także zaczęty, jedna grupa po `alongside`); zapis `groupDrag.ts`
   `dragDaySwap` → `moveGroup` z `swap` (`swapJudged`: `movingOf` z `weekMove.ts` – biegnący / dzień miniony – „Nie zapisano: …”; zaczęty miniony –
   `begun`: pytanie o dzień – `MOVE_ASKED_TEXT` / `moveAskedText`, `saysPending`, `moveFate`/`moveFateSaid`, potem `unrunAfter`; `swappedDays` `unrun`),
   jedno „Cofnij” (w dniu – pola, między dniami – `undoDays`); bez nakładania dymek (`toastUndo`), z nakładaniem linia `week` z „Rozsuń”. Próby energii

@@ -127,7 +127,8 @@ export interface BlockDrop {
 
 /**
  * D720: a swap of two blocks of the columns – the block dropped onto (`target` of day `date`, its name `name`), the words over it (`text`, „⇄ Zamień z
- * „…””), where the dragged one goes (`a`) and where the target goes (`b`).
+ * „…””), where the dragged one goes (`a`) and where the target goes (`b`); `durationMin` – the dragged one's length in its plan (what the swap writes and
+ * the band shows, T3463).
  */
 export interface WeekSwap {
   target: string
@@ -136,6 +137,7 @@ export interface WeekSwap {
   text: string
   a: SwapPlace
   b: SwapPlace
+  durationMin: number
 }
 
 /** D720: a block of the columns that takes part in a swap – dragged by its body (D305, D417 – `movable`) or gone by today (D706, begun too – T3454). */
@@ -158,7 +160,7 @@ export function weekSwap(from: { date: string; block: HorizonBlock }, onto: { da
   const late = (x: HorizonBlock, p: SwapPlace) => x.movable !== true && p.date === today && !aheadDropOk(p.startMin, nowMin)
   if (late(a, places.a) || late(b, places.b)) return null
   const name = nameOf(b)
-  return { target: b.id, date: onto.date, name, text: swapHintText(name), a: places.a, b: places.b }
+  return { target: b.id, date: onto.date, name, text: swapHintText(name), a: places.a, b: places.b, durationMin: length(a) }
 }
 
 /** A drop onto a block of a column (D492): the block, where the dragged one would start, what is said; `same` – its own group, nothing changes. */

@@ -591,10 +591,12 @@ export function DayGrid({
       h.copyAt = { index: i, startMin, denied: L.days[i].date < L.today || lateCopy, ...(lateCopy ? { why: BEFORE_NOW_TEXT } : {}) }
       // A block that only copies held without Ctrl: „tylko kopia (Ctrl)” where its copy may go, else why its copy may not (review r4).
       const plain: BlockDrop = h.copyOnly ? { ...on, denied: true, ...(h.copyAt.denied ? (h.copyAt.why ? { why: h.copyAt.why } : {}) : { why: COPY_ONLY_TEXT }) } : h.ahead && !on.denied && beforeNow ? { ...on, denied: true, why: BEFORE_NOW_TEXT } : on
-      // D720: grabbed by the right half – over any part of a block it swaps places with, the swap (the band where the dragged one goes, in this column).
-      const swap = h.grabRight && !ev.ctrlKey ? swapAt(h, L.days[i], ev.clientX, ev.clientY) : null
-      // D492: over the right part of another block of the column – a drop onto it (beside it, or after its full group); a group never (D531), a block gone by never (D706).
-      const onto = swap || plain.denied || h.members || h.ahead ? null : ontoAt(h.id, L.days[i], ev.clientX, ev.clientY, L.max)
+      // D720: grabbed by the right half – over any part of a block it swaps places with, the swap (the band where the dragged one goes, in this column). Counted
+      // with Ctrl held too (T3464): the band shows the copy then (`shown`), Ctrl let go without a move – the swap again.
+      const swap = h.grabRight ? swapAt(h, L.days[i], ev.clientX, ev.clientY) : null
+      // D492: over the right part of another block of the column – a drop onto it (beside it, or after its full group); a group never (D531), a block gone by never
+      // (D706), one grabbed by the right half never (T3460 – there a block that takes no swap is a move to the hour).
+      const onto = h.grabRight || plain.denied || h.members || h.ahead ? null : ontoAt(h.id, L.days[i], ev.clientX, ev.clientY, L.max)
       const next: BlockDrop = swap ? { index: i, startMin: swap.a.startMin, denied: false, swap } : onto ? { ...plain, startMin: onto.startMin, onto } : plain
       h.last = next
       h.plain = plain
@@ -604,7 +606,7 @@ export function DayGrid({
       placeGroup(ev.ctrlKey ? h.copyAt : plain, ev.ctrlKey)
       const band = shown(ev.ctrlKey)!
       if (!band) return
-      setDrop((was) => (was && sameDrop(was.at, band) && was.copy === ev.ctrlKey ? was : { blockId: h.id, at: band, durationMin: h.durationMin, from: h.date, fromStart: h.startMin, copy: ev.ctrlKey, group: h.members != null, ahead: h.ahead }))
+      setDrop((was) => (was && sameDrop(was.at, band) && was.copy === ev.ctrlKey ? was : { blockId: h.id, at: band, durationMin: band.swap?.durationMin ?? h.durationMin, from: h.date, fromStart: h.startMin, copy: ev.ctrlKey, group: h.members != null, ahead: h.ahead }))
     }
     const up = (ev: globalThis.PointerEvent) => {
       if (ev.pointerId !== h.pointer) return
@@ -638,7 +640,7 @@ export function DayGrid({
         // A copy takes no anchored block (T1756): the places of the group change with Ctrl.
         placeGroup(ev.ctrlKey ? h.copyAt : h.plain, ev.ctrlKey)
         const band = shown(ev.ctrlKey)
-        if (band) setDrop((was) => (was && sameDrop(was.at, band) && was.copy === ev.ctrlKey ? was : { blockId: h.id, at: band, durationMin: h.durationMin, from: h.date, fromStart: h.startMin, copy: ev.ctrlKey, group: h.members != null, ahead: h.ahead }))
+        if (band) setDrop((was) => (was && sameDrop(was.at, band) && was.copy === ev.ctrlKey ? was : { blockId: h.id, at: band, durationMin: band.swap?.durationMin ?? h.durationMin, from: h.date, fromStart: h.startMin, copy: ev.ctrlKey, group: h.members != null, ahead: h.ahead }))
         return
       }
       // Esc only when pressed: letting it go (keyup, heard for Ctrl) changes nothing. A group's (T1771, as T1764 on the axis): also before the
@@ -958,7 +960,7 @@ function DayColumn({
       <EnergyStrip date={day.date} track={day.energy} lo={lo} ppm={ppm} height={height} />
       <div className="absolute inset-y-0 right-0" style={{ left: stripped ? STRIP_WIDTH + 1 : 0 }} data-testid={`week-blocks-${day.date}`}>
         {lanes.map(({ item, lane, lanes: n }) => (
-          <BlockBox key={item.id} block={item} swaps swapTarget={drop?.swap?.target === item.id} reserve={causes.get(item.id)} reserveAction={reserveAction} lifted={lifted} lo={lo} ppm={ppm} lane={lane} lanes={n} names={names} brightness={brightness} date={day.date} attach={attachCount(item)} grab={item.outsidePlan ? undefined : grab(item)} tight={tight} marked={group.isMarked(day.date, item.id)} onPick={(e) => group.mark(day.date, item.id, e)} onContext={(at) => group.context(day.date, item.id, at)} rename={renameOf(rename, day.date, item.id)} openWait={openWait} trial={trialDays ? weekCostTrial(trialDays, day.date, item.id) : undefined} changed={changed.get(item.id)} source={item.outsidePlan ? undefined : () => tileSource(horizonSource(item), day.date, today, { templates, routines: names.routines, rd: names.rd })} onCosts={(costs, ask) => saveTileCosts({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, costs, { ask })} onNoEnergy={(on, ask) => saveTileNoEnergy({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, on, { ask })} />
+          <BlockBox key={item.id} block={item} swaps={!(group.sel.count >= 2 && group.isMarked(day.date, item.id))} swapTarget={drop?.swap?.target === item.id} reserve={causes.get(item.id)} reserveAction={reserveAction} lifted={lifted} lo={lo} ppm={ppm} lane={lane} lanes={n} names={names} brightness={brightness} date={day.date} attach={attachCount(item)} grab={item.outsidePlan ? undefined : grab(item)} tight={tight} marked={group.isMarked(day.date, item.id)} onPick={(e) => group.mark(day.date, item.id, e)} onContext={(at) => group.context(day.date, item.id, at)} rename={renameOf(rename, day.date, item.id)} openWait={openWait} trial={trialDays ? weekCostTrial(trialDays, day.date, item.id) : undefined} changed={changed.get(item.id)} source={item.outsidePlan ? undefined : () => tileSource(horizonSource(item), day.date, today, { templates, routines: names.routines, rd: names.rd })} onCosts={(costs, ask) => saveTileCosts({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, costs, { ask })} onNoEnergy={(on, ask) => saveTileNoEnergy({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, on, { ask })} />
         ))}
         {/* The place a new or a dragged block would take – where the blocks stand, right of the strip (T1288). */}
         {shown && <RangeBand range={shown} lo={lo} ppm={ppm} testId={held ? 'week-range' : 'week-range-waiting'} />}
@@ -1138,7 +1140,8 @@ export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve,
         width: `calc(${100 / lanes}% - 2px)`,
         background: dim ? blockFillDim(color, brightness) : blockFill(color, brightness),
         borderLeftColor: dim ? blockEdgeDim(color) : color,
-        ...(swapHalf ? { cursor: SWAP_CURSOR } : {}),
+        // T3462: never over a block of a selection of two and more (`swaps` false – its drag is the group's, D531).
+        ...(swaps && swapHalf ? { cursor: SWAP_CURSOR } : {}),
         // D644: assumed by its plan – a dashed frame in its own colour, as the dashed strip of the energy (its left edge stays as it is).
         ...(b.supposed ? { borderTop: `1px dashed ${color}`, borderRight: `1px dashed ${color}`, borderBottom: `1px dashed ${color}` } : {})
       }}

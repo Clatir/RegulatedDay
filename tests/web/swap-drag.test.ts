@@ -162,16 +162,19 @@ describe('D720 – gest na osi (Timeline)', () => {
     expect(f.onSwap).not.toHaveBeenCalled()
   })
 
-  it('chwyt z prawej nad blokiem, który zamiany nie przyjmuje – zwykłe zachowanie (D492 na jego prawej części)', async () => {
+  it('chwyt z prawej nad blokiem, który zamiany nie przyjmuje – zwykły ruch na godzinę, także na jego prawej części (D492 tylko z lewej, T3460)', async () => {
     const f = fns()
     const tile = await mount({ ...f, swapPreview, parallelPreview })
     pointer(tile('a'), 'pointerdown', 150, top(600) + 10)
     pointer(tile('a'), 'pointermove', 170, top(720) + 15)
     expect(q('swap-hint')).toBeNull()
-    expect(q('parallel-hint')!.textContent).toBe('Równolegle z C')
+    expect(q('parallel-hint')).toBeNull()
+    expect(parallelPreview).not.toHaveBeenCalled()
     pointer(tile('a'), 'pointerup', 170, top(720) + 15, { buttons: 0 })
-    expect(f.onParallel).toHaveBeenCalledWith('a', 'c')
+    expect(f.onParallel).not.toHaveBeenCalled()
     expect(f.onSwap).not.toHaveBeenCalled()
+    // 137 px down: 125 min on the 5-min grid – 12:05.
+    expect(f.onMove).toHaveBeenCalledWith('a', 725)
   })
 
   it('chwyt z prawej i puste miejsce – zwykłe przesunięcie na godzinę', async () => {
@@ -360,7 +363,7 @@ describe('D720 – „Tydzień”: reguły kolumn, zapis obu dni jedną zmianą,
   it('weekSwap: między dniami każdy idzie do dnia drugiego; dzień miniony, blok nieprzeciągalny, jedna grupa – bez zamiany', () => {
     const a = hb('a', lm('16:00'), lm('17:00'))
     const b = hb('b', lm('08:00'), lm('08:30'))
-    expect(weekSwap({ date: MON, block: a }, { date: WED, block: b }, TODAY, 0, name)).toEqual({ target: 'b', date: WED, name: 'blok b', text: '⇄ Zamień z „blok b”', a: { date: WED, startMin: lm('07:30') }, b: { date: MON, startMin: lm('16:00') } })
+    expect(weekSwap({ date: MON, block: a }, { date: WED, block: b }, TODAY, 0, name)).toEqual({ target: 'b', date: WED, name: 'blok b', text: '⇄ Zamień z „blok b”', a: { date: WED, startMin: lm('07:30') }, b: { date: MON, startMin: lm('16:00') }, durationMin: 60 })
     // Monday has gone by.
     expect(weekSwap({ date: MON, block: a }, { date: WED, block: b }, TUE, 0, name)).toBeNull()
     expect(weekSwap({ date: MON, block: a }, { date: WED, block: { ...b, movable: undefined } }, TODAY, 0, name)).toBeNull()

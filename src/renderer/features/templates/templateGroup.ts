@@ -105,7 +105,8 @@ export async function changeTemplateGroup(t: TemplateGroupTarget, ids: readonly 
       }
       change = (blocks) => blocks.map((b) => (take.has(b.id) ? patched(b) : b))
     } else if (a.k === 'shift') {
-      const s = templateShift(day, j.take, a.minutes)
+      // D721: the blocks „po bloku” of the moved ones not selected stay at their hours; the selected ones go with their anchor (`along`).
+      const s = templateShift(day, j.take, a.minutes, { along: j.along })
       pushed = s.pushed
       const patches = new Map<string, Partial<PlanBlock>>()
       for (const p of s.patches) patches.set(p.id, { ...patches.get(p.id), ...p.patch })
