@@ -164,3 +164,69 @@ describe('przegląd r2 – rozsuwanie według osi sztywnej, przypięta grupa, ko
     expect(insertedBuffer(ctx, changes, file, 'meet', computeDay(ctx))?.buffer.durationMin).toBe(10)
   })
 })
+
+describe('przegląd r3 – rozsuwanie: przesuwa się to, na co wstawiony (albo przesunięty) nachodzi na osi sztywnej', () => {
+  const pushed = (plan: PlanBlock[], now: string, x: PlanBlock, events?: (s: Scenario) => Scenario) => {
+    const s = day(plan, { transitionBufferMin: 0 })
+    events?.(s)
+    const ctx = s.contextAt(s.at(now))
+    return pushApart(ctx, computeDay(ctx), [...ctx.plan, x], x.id).map((p) => [p.id, p.startMin])
+  }
+
+  it('(A) b na stałym przed wstawionym: y 13:30 pod x 13:00–14:00 idzie za x', () => {
+    // Before: b jumped behind the fixed block in the chain (13:00–14:00) – y's place there the same before and after: not moved.
+    expect(pushed([fixed('f', '12:00', 60, 'posilek'), flex('b', '11:30', 60), flex('y', '13:30', 30)], '08:00', flex('x', '13:00', 60))).toEqual([['y', lm('14:00')]])
+  })
+
+  it('(C) bloki na sobie: c 11:45 pod x 11:30–12:00 idzie za x (i za a, na którym leży)', () => {
+    expect(pushed([flex('a', '10:00', 120), flex('b', '11:00', 60), flex('c', '11:45', 30)], '08:00', flex('x', '11:30', 30))).toEqual([['c', lm('12:00')]])
+  })
+
+  it('(D) zaległe przy „teraz” (a 09:00, c 09:30 o 10:00): d 11:15 pod x 11:00–11:30 idzie za x', () => {
+    expect(pushed([flex('a', '09:00', 60), flex('c', '09:30', 30), flex('d', '11:15', 30)], '10:00', flex('x', '11:00', 30))).toEqual([['d', lm('11:30')]])
+  })
+
+  it('blok „po bloku” leżący na stałym stoi przy liczeniu (nie przeskakuje go) – blok za stałym, którego nic nie dotyka, stoi', () => {
+    // z after a (11:00–12:00) lies on the fixed f (11:30–12:30); y at 12:45 – where the chain would have z jump to. x at 09:00 touches nothing.
+    const plan = [flex('a', '10:00', 60), block({ id: 'z', cat: 'inne', after: 'a', min: 60, origin: 'user' }), fixed('f', '11:30', 60, 'posilek'), flex('y', '12:45', 30)]
+    expect(pushed(plan, '08:00', flex('x', '09:00', 30))).toEqual([])
+  })
+
+  it('blok za wstawionym, na który nic nie nachodzi (leży na innym), stoi', () => {
+    expect(pushed([flex('a', '10:00', 180), flex('c', '12:30', 30)], '08:00', flex('x', '11:30', 15))).toEqual([])
+  })
+
+  it('D701: blok na biegnącym stałym nie czeka pod nim – nie jest „po” wstawionym (w 09:30 zostaje przy x 09:45)', () => {
+    // Before: under the running fixed block w counted by the chain's place (10:00) – after x, planned before it: pushed behind x.
+    expect(pushed([fixed('f', '09:00', 60, 'zajecia-zdalne'), flex('w', '09:30', 30)], '09:40', flex('x', '09:45', 15), (s) => s.start('f', '09:00'))).toEqual([])
+  })
+})
+
+describe('przegląd r3 – „Wstaw” bufora dziś: stały biegnący i pora snu', () => {
+  const SAT = '2026-10-31'
+  const changes: SettingsChange[] = [{ id: 'c1', from: SAT, at: null, made: 1, patch: { decompress: { on: true } } }]
+  const inputs: PlanInputs = { changes, templates: [], lectures: [], series: [], routines: [] }
+  const meet = (at: string): PlanBlock => ({ ...block({ id: 'meet', cat: 'inne', at, min: 90, origin: 'user' }), costs: { head: 0, emotions: 18, senses: 0, body: 0 } })
+  const insert = (plan: PlanBlock[], s: Scenario, now: string) => {
+    const file: DayFile = { ...dayFileFrom({}, SAT), dayType: 'weekend', blocks: plan }
+    const t = placeLogical(SAT, lm(now))
+    const ctx = dayContextOf(inputs, { date: SAT, events: s.events.filter((e) => e.t <= t), dayFile: file, nextFile: null }, marketDay, t)
+    return insertedBuffer(ctx, changes, file, 'meet', computeDay(ctx))
+  }
+
+  it('stały, który już biegnie (zaczął się przed buforem), nie skraca bufora', () => {
+    const plan = [meet('10:00'), block({ id: 'f', cat: 'inne', at: '11:45', min: 90, fixed: true, origin: 'user' })]
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan }).observe('07:00', null).start('meet', '10:30')
+    // The fixed start sends the meeting behind (D701); the meeting ends at 12:00 beside the running fixed block.
+    leader(s, '11:45')
+    // Before: the running fixed block (11:45–13:15) counted as the next fixed one – no room, no buffer.
+    expect(insert(plan, s, '11:50')?.buffer.durationMin).toBe(15)
+  })
+
+  it('pora snu: bufor przycięty do miejsca przed nią', () => {
+    // A weekend: bedtime 24:00. The meeting 22:00–23:30 begun at 22:20 ends at 23:50 – 10 min before the bedtime.
+    const plan = [meet('22:00')]
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan }).observe('07:00', null).start('meet', '22:20')
+    expect(insert(plan, s, '22:30')?.buffer.durationMin).toBe(10)
+  })
+})

@@ -110,14 +110,15 @@ describe('D367 – rozsuwanie: kolejne bloki elastyczne dostają nowe godziny', 
     expect(w.at('f')).toEqual({ startMin: lm('12:00'), endMin: lm('13:00') })
   })
 
-  it('chroniony blok życia zostaje w planie; blok za nim idzie za tym, gdzie stoi', () => {
+  it('chroniony blok życia zostaje w planie i na swojej godzinie (obok wstawionego); blok za nim, na który nic nie nachodzi, stoi (D708)', () => {
     const plan = [flex('a', '11:00', 30), flex('obiad', '12:00', 30, 'posilek'), flex('c', '12:30', 60)]
     const s = day(plan)
     const changed = withBlock(plan, flex('x', '11:30', 60))
     const out = push(s, '08:00', changed, 'x')
     expect(out.map((p) => p.id)).not.toContain('obiad')
-    // The protected meal follows the new block (12:30 + 5 min of transition), c follows the meal (13:05 + 5).
-    expect(moves(out)).toEqual(['c 12:30→13:10–14:10'])
+    // Before r3 (the chain for every block): the meal followed the new block (12:30 + 5 min) and c the meal (13:10). On the rigid axis the meal
+    // stays at 12:00 beside x and c (12:30) lies on nothing that moved – it stays too.
+    expect(moves(out)).toEqual([])
     const w = written(s, '08:00', changed, out)
     expect(w.plan.find((b) => b.id === 'obiad')!.startMin).toBe(lm('12:00'))
   })
@@ -247,8 +248,8 @@ describe('D367 – zapisane godziny to te, które prognoza pokaże po zapisie (p
     const s = day(plan)
     const changed = withBlock(plan, flex('x', '11:00', 45))
     const out = push(s, '08:00', changed, 'x')
-    // The meal (protected, its plan 11:30) follows x at 11:50; a goes behind it, c behind a.
-    expect(moves(out)).toEqual(['a 11:00→12:25–12:55', 'c 12:00→12:55–13:55'])
+    // The meal (protected) stays at 11:30 beside x (before r3 the chain put it behind x at 11:50); a goes behind it (12:00 + 5 min), c behind a.
+    expect(moves(out)).toEqual(['a 11:00→12:05–12:35', 'c 12:00→12:35–13:35'])
     const w = written(s, '08:00', changed, out)
     // D708: the protected meal stays at its hour (11:30, beside x); the push counted by the chain writes a and c as before.
     expect(w.at('obiad')).toEqual({ startMin: lm('11:30'), endMin: lm('12:00') })

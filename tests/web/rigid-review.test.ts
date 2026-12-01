@@ -8,7 +8,9 @@ import type { DataView, EditEntry, RawRecord, RdApi } from '@shared/api'
 import { blockJson } from '@shared/data/dayEdits'
 import { setAt } from '@shared/data/merge'
 import { computeDay } from '@shared/engine/day'
-import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
+import { marketDay } from '@shared/calendar/holidays'
+import { createDay } from '@shared/engine/createDay'
+import { dayFileFrom, templateFrom, type PlanBlock } from '@shared/model/plan'
 import { newTask, requestFrom } from '@shared/model/requests'
 import { plDateWithWeekday } from '@shared/format'
 import { placeLogical } from '@shared/time/day'
@@ -160,5 +162,34 @@ describe('przegląd r2 – „Rozsuń” po „Cofnij”, oś w `moveOverlap`, d
     expect(r.saved).toEqual([D1, D2])
     // Before: „nakłada się na stały (12:00) · nakłada się na stały (12:15)” – without the days.
     expect(useUi.getState().toasts.map((t) => t.text)).toContain(`${plDateWithWeekday(D1)}: nakłada się na stały (12:00) · ${plDateWithWeekday(D2)}: nakłada się na stały (12:15)`)
+  })
+})
+
+describe('przegląd r3 – „Rozsuń” po przesunięciu bloków z szablonu', () => {
+  it('blok z szablonu „po” innym: „Przesuń o +30” obu, „Rozsuń” zapisuje (czego nie ma w pliku dnia, liczy się jak plan – `blockNow`)', async () => {
+    const tpl = templateFrom({ id: 't', dayType: 'zwykly', versions: [{ from: '2020-01-01', blocks: [{ id: 'a', categoryId: 'inne', startMin: lm('11:00'), durationMin: 30 }, { id: 'z', categoryId: 'inne', startMin: null, anchor: 'a', durationMin: 30 }] }] })!
+    const ids = createDay({ date: D1, changes: [], templates: [tpl], lectures: [], series: [], dayFile: null, holidays: marketDay, at: null }).blocks.filter((b) => b.origin === 'template').map((b) => b.id)
+    expect(ids).toHaveLength(2)
+    const s = stub({ [D1]: fileOf(D1, [flex('c', '12:15', 30)]) })
+    useData.setState({ templates: [tpl] })
+    const r = await changeDayGroup(D1, ids, { k: 'shift', minutes: 30 }, { at: AT })
+    expect(r.spread?.map((d) => d.pushed.map((p) => [p.id, p.startMin]))).toEqual([[['c', lm('12:30')]]])
+    // Before: a block not in the day's file read as „gone” – „Plan zmienił się…”, nothing written.
+    expect(await spreadDays('today', r.spread!, AT)).toBeUndefined()
+    expect(startsOf(s.files[D1], D1).c).toBe(lm('12:30'))
+  })
+})
+
+describe('przegląd r3 – dymek „Dodaj” w „Tygodniu”', () => {
+  it('dwa dni zapisane, stały tylko w jednym: dymek z datą tego dnia', async () => {
+    const D2 = '2099-01-06'
+    stub({ [D1]: fileOf(D1, [fixed('f', '12:00', 60)]), [D2]: fileOf(D2, []) })
+    const r = await addWeekBlocks(
+      [D1, D2].map((date) => ({ date, block: flex('x', '11:30', 60) })),
+      TODAY
+    )
+    expect(r.saved).toEqual([D1, D2])
+    // Before: without the date – which of the two days is not said.
+    expect(useUi.getState().toasts.map((t) => t.text)).toContain(`${plDateWithWeekday(D1)}: nakłada się na stały (12:00)`)
   })
 })

@@ -141,8 +141,8 @@ export function bufferProposals(ctx: DayContext, changes: readonly SettingsChang
  * „Wstaw” of the proposal after `source` (D708 p. 5, as any insertion – D367): the buffer as the day's file takes it (yours – without the plan's
  * cost, D582: its length as laid) and the flexible blocks it moves later with their new starts (logical minutes). Null – no such proposal now.
  * `live` – today's state: the buffer's place and the starts from the forecast now (the block's real end – begun late, „Przedłuż”; `pushApart`
- * of the buffer, as every insertion), its length cut to the room before the next fixed block in the foreground (`bufferRoom`, as the plan's
- * buffers; no room – null); without it (a day to come) – from the plan's axis (`plannedBuffers`).
+ * of the buffer, as every insertion), its length cut to the room before the next fixed block not begun in the foreground and the bedtime
+ * (`bufferRoom`, as the plan's buffers; no room – null); without it (a day to come) – from the plan's axis (`plannedBuffers`).
  */
 export function insertedBuffer(ctx: DayContext, changes: readonly SettingsChange[], file: DayFile | null, source: string, live?: DayState): { buffer: PlanBlock; starts: Array<{ id: string; startMin: number }> } | null {
   const laid = bufferPlanOf(ctx, changes, file, source)
@@ -153,8 +153,15 @@ export function insertedBuffer(ctx: DayContext, changes: readonly SettingsChange
   if (live) {
     const at = axisMoves(ctx, live, withBlock(ctx.plan, yours), 'forecast').get(yours.id)
     if (!at) return null
-    const fixedAt = Math.min(...live.forecast.filter((p) => !p.bg && (p.block.fixed || p.block.waits)).map((p) => logicalSpan(live.grid, p.from, p.to)).filter((x) => x.endMin > at.startMin).map((x) => x.startMin))
-    const length = fixedAt < at.startMin + yours.durationMin ? bufferRoom(yours.durationMin, fixedAt - at.startMin) : yours.durationMin
+    // The room ends at the first fixed block (or one waiting for „Zacznij”) not begun from its start on, and at the bedtime (as the plan laid it).
+    const fixedAt = Math.min(
+      ...live.forecast
+        .filter((p) => !p.bg && (p.block.fixed || p.block.waits) && live.facts.blocks.get(p.block.id)?.startedAt == null)
+        .map((p) => logicalSpan(live.grid, p.from, p.to).startMin)
+        .filter((m) => m >= at.startMin)
+    )
+    const until = Math.min(fixedAt, _counted?.untilMin ?? Number.POSITIVE_INFINITY)
+    const length = until < at.startMin + yours.durationMin ? bufferRoom(yours.durationMin, until - at.startMin) : yours.durationMin
     if (!length) return null
     const put = length === yours.durationMin ? yours : { ...yours, durationMin: length }
     return { buffer: put, starts: pushApart(ctx, live, withBlock(ctx.plan, put), put.id).map((p) => ({ id: p.id, startMin: p.startMin })) }

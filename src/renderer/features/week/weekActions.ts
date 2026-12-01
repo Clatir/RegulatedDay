@@ -149,10 +149,10 @@ export async function addWeekBlocks(entries: ReadonlyArray<{ date: string; block
     const t = takes.get(d)
     if (t) tellTaken(t.model, t.c)
   }
-  // D701: a block put onto a fixed one stays beside it – said once for the days saved, as „Dodaj” of „Dziś” says it (several days – each with its
-  // date and the earliest fixed start there).
+  // D701: a block put onto a fixed one stays beside it – said once for the days saved, as „Dodaj” of „Dziś” says it (more than one day saved –
+  // each with its date and the earliest fixed start there).
   const onDays = r.saved.filter((d) => onFixed.has(d))
-  if (onDays.length) toast(onDays.length === 1 ? fixedOverlapText(onFixed.get(onDays[0]!)!) : onDays.map((d) => `${plDateWithWeekday(d)}: ${fixedOverlapText(onFixed.get(d)!)}`).join(' · '), 'info')
+  if (onDays.length) toast(r.saved.length === 1 ? fixedOverlapText(onFixed.get(onDays[0]!)!) : onDays.map((d) => `${plDateWithWeekday(d)}: ${fixedOverlapText(onFixed.get(d)!)}`).join(' · '), 'info')
   const days = r.saved.flatMap((d) => written.get(d) ?? [])
   const mine = days.find((d) => d.date === today && d.moved > 0)
   if (!days.some((d) => d.moved > 0)) return { ...r, push: null }

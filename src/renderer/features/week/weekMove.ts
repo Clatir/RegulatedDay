@@ -219,7 +219,7 @@ async function moveToDay(m: WeekMove, today: string, at: number): Promise<WeekMo
       const moved = new Set([b.id, ...two.followers.map((f) => f.id)])
       const overlap = overlapAfter(there.ctx, there.state, plan, moved, m.to === today ? 'forecast' : 'plan')
       const words = overlapWords(overlap)
-      if (words) lies = { text: words, ...(overlap.blocks.length ? { spread: daySpread(m.to, plan, pushApart(there.ctx, there.state, plan, b.id, { onUnsettled }), moved) } : {}) }
+      if (words) lies = { text: words, ...(overlap.blocks.length ? { spread: daySpread(m.to, plan, pushApart(there.ctx, there.state, plan, b.id, { onUnsettled }), moved, new Map([...moved].map((k) => [k, m.from]))) } : {}) }
     }
     stayed = stayedOf(two.stayers, { ctx: source.ctx, facts: source.state.facts }, m.names)
     // The target in two entries: the block with its followers (the owner), then the pushed starts over it.
