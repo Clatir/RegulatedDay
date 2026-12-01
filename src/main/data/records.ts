@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { BROKEN_WHY, classify, historyKey, paths } from '@shared/data/paths'
 import { deepEqual, merge3, type MergeConflict } from '@shared/data/merge'
 import { dayRemovals, type RemovalMarks } from '@shared/data/removed'
-import { earlierOnce } from '@shared/model/rd'
+import { earlierOnce, laterWins } from '@shared/model/rd'
 import { isRootGone, type DataFs } from './fsio'
 import type { RecordHistory } from './history'
 
@@ -170,6 +170,9 @@ export class RecordStore {
     // `answer` (your answer: „mine” the file, „theirs” the copy) decides it.
     const asked: MergeConflict[] = []
     const { merged } = merge3<Record<string, unknown>>(undefined, canon.value, copy.value, (c) => {
+      // The cost configurator's draft, scale and hint (D732 p. 2, T3501): the file's stand whole – what the copy has of them differently, or
+      // only it has (a draft the file's run already removed), goes; never a question.
+      if (canonicalRel === paths.settings && laterWins(c.path)) return 'mine'
       if (c.mine === undefined) return 'theirs'
       if (c.theirs === undefined) return 'mine'
       // A day of rd.json written once by two leaders apart: the earlier wins, never a question (T513, A3-10).

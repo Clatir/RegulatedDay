@@ -41,11 +41,15 @@ export const COMMANDS: SearchRecord[] = [
   { kind: 'command', id: 'ritual', title: 'Rytuał', hint: 'rytuał dzisiejszego dnia', keys: 'wieczór podsumowanie' },
   { kind: 'command', id: 'concepts', title: 'Jak to działa', hint: 'pule, rezerwa, granica, nuty…', keys: 'pojęcia słowniczek pomoc' },
   { kind: 'command', id: 'shortcuts', title: 'Skróty klawiszowe', hint: 'F1', keys: 'klawisze lista pomoc' },
-  { kind: 'command', id: 'costScale', title: 'Przelicz koszty ×N', hint: 'w ustawieniach · Kategorie', keys: 'mnożnik skala pomnóż kosztów' }
+  { kind: 'command', id: 'costScale', title: 'Przelicz koszty ×N', hint: 'w ustawieniach · Kategorie', keys: 'mnożnik skala pomnóż kosztów' },
+  { kind: 'command', id: 'costWizard', title: 'Konfigurator kosztów', hint: 'w ustawieniach · Kategorie', keys: 'koszty wzorce skala suwaki wywiad wznów szkic' }
 ]
 
 /** The command „Przelicz koszty ×N” (D566): it opens the settings with its window (`CategoriesSection` takes the pick). */
 export const COST_SCALE_COMMAND = 'costScale'
+
+/** The command „Konfigurator kosztów” (D733): the settings with the configurator open – a draft is resumed, else a new run starts (`CategoriesSection` takes the pick). */
+export const COST_WIZARD_COMMAND = 'costWizard'
 
 /** The sections of the settings by the test id of their box (the screen scrolls to it; the layout of the page is the source, UX14); words only searched. */
 export const SETTING_SECTIONS: Array<{ id: string; title: string; keys?: string }> = SETTINGS_SECTIONS.map((s) => ({ id: s.id, title: s.title, ...(SECTION_KEYS[s.id] ? { keys: SECTION_KEYS[s.id] } : {}) }))

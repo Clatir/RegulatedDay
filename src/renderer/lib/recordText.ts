@@ -196,6 +196,8 @@ export function fieldText(rel: string, path: readonly string[], n: TextNames, va
       return settingLabelOf(b ?? '') ?? 'ustawienie'
     }
     if (a === 'settings') return 'zmiana ustawień'
+    // The cost configurator (D730, T3501): its draft, scale and hint – each one thing, whatever part of it a merge met.
+    if (a === 'costWizard') return `konfigurator kosztów${b === 'draft' ? ': szkic' : b === 'scale' ? ': skala' : b === 'hint' ? ': podpowiedź' : ''}`
     return 'inne ustawienie'
   }
   return 'pole'

@@ -159,6 +159,20 @@ export function earlierOnce(path: readonly unknown[], a: unknown, b: unknown): s
 }
 
 /**
+ * rd.json's fields of the cost configurator (D732 p. 2, T3501): its draft, its scale and the hint of the last run – shared by the computers,
+ * the later write wins, never a question. Each is written whole (`costWizard.<field>`); a conflict copy's merge meets them leaf by leaf.
+ */
+export const LATER_WINS_FIELDS = ['draft', 'scale', 'hint'] as const
+
+/**
+ * Whether a field of rd.json (its path – the field or a part of it) is one where the later write wins (T3501): the queue lays the value without
+ * a question, a conflict copy keeps the file's. Only `costWizard.draft`, `.scale`, `.hint` – every other field asks as ever.
+ */
+export function laterWins(path: readonly unknown[]): boolean {
+  return path.length >= 2 && path[0] === 'costWizard' && (LATER_WINS_FIELDS as readonly unknown[]).includes(path[1])
+}
+
+/**
  * An older rd.json (`older`, from a backup or the history) as it is restored over the one now (`now`) – the fields a
  * restore never takes away nor back: the days written once stay as they are, and the calibration review's state is
  * joined – the more „Nie teraz”, the later review, every proposal applied – so a review done is never proposed again,
