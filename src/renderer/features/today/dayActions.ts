@@ -607,8 +607,8 @@ export async function moveBegunBlock(o: MoveBegun): Promise<boolean> {
   if (fate === false) return false
   if (fate === 'asked') {
     // Review r1: the move met a change on another computer. The run stays until your answer writes the move (then it leaves the day as after any
-    // move); „theirs” – the block stays where it ran, with its run (said once the wait is over).
-    toast(UNRUN_WAITS_TEXT, 'info', 8000)
+    // move); „theirs” – the block stays where it ran, with its run (said once the wait is over). Sent with no answer (review r3) – its own words.
+    toast(r.out == null ? UNRUN_UNKNOWN_TEXT : UNRUN_WAITS_TEXT, 'info', 8000)
     afterAnswer([{ date: o.date, entry, made }], () => void unrunAfterMove(o, entry, made), () => toast(unrunStayedText(o.name), 'info', 8000))
     return false
   }
@@ -633,6 +633,8 @@ export interface MoveBegun {
 
 /** Said when a move of a begun block became a question (review r1): the run leaves the day only once your answer writes the move. */
 export const UNRUN_WAITS_TEXT = 'Przeniesienie czeka na Twoją odpowiedź – przebieg zejdzie z dnia, gdy zapiszesz swoją wersję planu.'
+/** Said when the move was sent and its fate is not known (review r3): the run leaves the day once the plan says the move stands. */
+export const UNRUN_UNKNOWN_TEXT = 'Nie wiem, czy przeniesienie się zapisało – przebieg zejdzie z dnia, gdy plan to potwierdzi.'
 /** The timer could not be asked (IPC): our words, never Electron's. */
 export const UNRUN_FAILED_TEXT = 'przebieg nie zszedł z dnia – sprawdź oś'
 /** … and for its „Cofnij” (`rerun`): „Nie cofnięto: przebieg nie wrócił – sprawdź oś”. */
@@ -682,6 +684,8 @@ export function afterAnswer(days: ReadonlyArray<{ date: string; entry: EditEntry
   }
   const timer = setTimeout(over, ms)
   off = window.rd.onData(() => void check())
+  // The write may have come before the signal was heard (review r3): looked at once, too.
+  void check()
   return stop
 }
 

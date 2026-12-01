@@ -11,12 +11,12 @@ import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
 import { readFileSync } from 'node:fs'
 import { aheadTrial } from '@shared/engine/trialEnergy'
-import { aheadDropOk, movedAheadText, unanchored, withoutRun } from '@shared/engine/moveAhead'
+import { aheadDropOk, aheadEnd, movedAheadText, unanchored, withoutRun } from '@shared/engine/moveAhead'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
 import { placeLogical } from '@shared/time/day'
 import { dayAxis } from '@renderer/features/plan/dayItems'
-import { afterAnswer, moveBegunBlock, pushDayBlocks, putChange, RERUN_FAILED_TEXT, UNRUN_FAILED_TEXT, UNRUN_WAITS_TEXT, unrunStayedText } from '@renderer/features/today/dayActions'
+import { afterAnswer, moveBegunBlock, pushDayBlocks, putChange, RERUN_FAILED_TEXT, UNRUN_FAILED_TEXT, UNRUN_UNKNOWN_TEXT, UNRUN_WAITS_TEXT, unrunStayedText } from '@renderer/features/today/dayActions'
 import { dragChange } from '@renderer/features/today/dayPush'
 import { useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
@@ -50,7 +50,7 @@ afterEach(() => {
   useGroupLine.setState({ lines: {} })
 })
 
-function stub(file: RawRecord, unrun: { ok: boolean; why: string | null; code?: TimerResult['code'] } = { ok: true, why: null }, o: { asked?: boolean } = {}) {
+function stub(file: RawRecord, unrun: { ok: boolean; why: string | null; code?: TimerResult['code'] } = { ok: true, why: null }, o: { asked?: boolean; laid?: boolean; partial?: boolean } = {}) {
   const files: Record<string, RawRecord | null> = { [TODAY]: file }
   const timer = vi.fn(async (req: TimerIn) => (req.a === 'unrun' ? { ...unrun, confirm: null } : { ok: true, why: null, confirm: null }))
   const heard: Array<() => void> = []
@@ -59,15 +59,20 @@ function stub(file: RawRecord, unrun: { ok: boolean; why: string | null; code?: 
   const lay = (e: EditEntry) => (files[TODAY] = e.edits.reduce<RawRecord>((r, f) => setAt(r, f.path, f.value) as RawRecord, e.create ? {} : (files[TODAY] ?? {})))
   const rd: Partial<RdApi> = {
     dayFiles: async (dates) => Object.fromEntries(dates.filter((d) => d in files).map((d) => [d, files[d] ?? null])),
-    edit: async (entries: EditEntry[]) =>
-      entries.map((e) => {
+    edit: async (entries: EditEntry[]) => {
+      // Sent, and no whole answer: its fate is not known (`out` null after the send).
+      if (o.partial) return []
+      return entries.map((e) => {
         if (o.asked) {
-          held.push(e)
+          // `laid` – your answer „moje” came before the window heard anything (the file already as the edit left it).
+          if (o.laid) lay(e)
+          else held.push(e)
           return { status: 'conflict' as const }
         }
         lay(e)
         return { status: 'applied' as const }
-      }),
+      })
+    },
     planPushed: async () => undefined,
     onData: (cb: () => void) => {
       heard.push(cb)
@@ -173,6 +178,13 @@ describe('D706 – miniony blok przeciąga się na teraz albo w przyszłość', 
     expect(c.block.startMin).toBe(lm('14:00'))
   })
 
+  it('`aheadEnd` bez końca z planu – koniec z osi (przegląd r3)', () => {
+    expect(aheadEnd(undefined, undefined, null, 100)).toBe(100)
+    expect(aheadEnd(undefined, { to: 120 }, null, 100)).toBe(100)
+    expect(aheadEnd(undefined, undefined, 90, 100)).toBe(90)
+    expect(aheadEnd(undefined, undefined, null)).toBeNull()
+  })
+
   it('upuszczenie: teraz (krok 5 min z „teraz”) i później – tak; wcześniej – nic', () => {
     expect(aheadDropOk(lm('11:00'), lm('11:03'))).toBe(true)
     expect(aheadDropOk(lm('11:30'), lm('11:03'))).toBe(true)
@@ -218,6 +230,28 @@ describe('D706 – miniony blok przeciąga się na teraz albo w przyszłość', 
     await vi.waitFor(() => expect(s.timer).toHaveBeenCalledWith({ a: 'unrun', block: 'a', day: TODAY }))
     await vi.waitFor(() => expect(useGroupLine.getState().lines.today?.text).toBe('Przeniesiono: Pisanie · przebieg zdjęty z dnia'))
     expect(s.heard).toHaveLength(0)
+  })
+
+  it('odpowiedź zapisana, zanim okno zaczęło słuchać: `unrun` od razu, bez dymka „nie zapisało się” (przegląd r3)', async () => {
+    const m = model('11:00')
+    const s = stub(fileOf(PLAN), { ok: true, why: null }, { asked: true, laid: true })
+    const c = dragChange(m, 'a', { startMin: lm('14:00'), endMin: lm('14:00') }, null, { startMin: lm('14:00'), endMin: lm('14:00') }, true)!
+    expect(await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save: async (sent) => ({ out: await pushDayBlocks(TODAY, s.files[TODAY] ?? null, (r) => putChange(r, TODAY, m.ctx.plan, c), [], sent) }), lies: { text: null } })).toBe(false)
+    await vi.waitFor(() => expect(s.timer).toHaveBeenCalledWith({ a: 'unrun', block: 'a', day: TODAY }))
+    await vi.waitFor(() => expect(useGroupLine.getState().lines.today?.text).toBe('Przeniesiono: Pisanie · przebieg zdjęty z dnia'))
+    expect(useUi.getState().toasts.map((t) => t.text)).not.toContain(unrunStayedText('Pisanie'))
+    expect(s.heard).toHaveLength(0)
+  })
+
+  it('wysłane bez odpowiedzi (los nieznany): własne słowa, nie „czeka na Twoją odpowiedź” (przegląd r3)', async () => {
+    const m = model('11:00')
+    const s = stub(fileOf(PLAN), { ok: true, why: null }, { partial: true })
+    const c = dragChange(m, 'a', { startMin: lm('14:00'), endMin: lm('14:00') }, null, { startMin: lm('14:00'), endMin: lm('14:00') }, true)!
+    expect(await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save: async (sent) => ({ out: await pushDayBlocks(TODAY, s.files[TODAY] ?? null, (r) => putChange(r, TODAY, m.ctx.plan, c), [], sent) }), lies: { text: null } })).toBe(false)
+    const said = useUi.getState().toasts.map((t) => t.text)
+    expect(said).toContain(UNRUN_UNKNOWN_TEXT)
+    expect(said).not.toContain(UNRUN_WAITS_TEXT)
+    expect(s.timer).not.toHaveBeenCalled()
   })
 
   it('blok, którego start cofnięto w międzyczasie (`notBegun`) – linia bez „przebieg zdjęty z dnia”', async () => {

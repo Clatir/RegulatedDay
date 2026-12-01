@@ -6,7 +6,7 @@
  * its own day (the drag of „Dziś”, D305). On the taken place the flexible blocks after it are pushed apart (D367, as „Dodaj”
  * of „Tydzień” counts them – D400). One edit of the queue (T952) and one „Cofnij” for both days (`WeekPush.move`).
  */
-import type { EditEntry, EditOutcome, RawRecord, TimerIn, TimerResult } from '@shared/api'
+import type { EditEntry, EditOutcome, RawRecord } from '@shared/api'
 import type { Names } from '@shared/blockName'
 import { dayRaw } from '@shared/data/dayEdits'
 import { paths } from '@shared/data/paths'
@@ -14,7 +14,7 @@ import { movableBlock, plannedSpan } from '@shared/engine/blocks'
 import { aheadDropOk, isAhead, movedAheadText, unanchored, withoutRun } from '@shared/engine/moveAhead'
 import { showGroupLine, UndoNotDone, undoneWith, type GroupAnswer } from '../../store/groupLine'
 import { toast } from '../../store/ui'
-import { afterAnswer, PLAN_CHANGED_TEXT, RERUN_FAILED_TEXT, timerSaid, UNRUN_FAILED_TEXT, UNRUN_WAITS_TEXT, unrunStayedText } from '../today/dayActions'
+import { afterAnswer, PLAN_CHANGED_TEXT, RERUN_FAILED_TEXT, timerSaid, UNRUN_FAILED_TEXT, UNRUN_UNKNOWN_TEXT, UNRUN_WAITS_TEXT, unrunStayedText } from '../today/dayActions'
 import { undoWeekPush } from './weekActions'
 import { mayMoveBetween } from '@shared/engine/calendarViews'
 import { dayPlan } from '@shared/engine/createDay'
@@ -71,11 +71,13 @@ export type WeekMoveStatus = 'saved' | 'pending' | 'failed' | 'refused'
 export interface WeekMoved {
   status: WeekMoveStatus
   /**
-   * For the line with „Cofnij” (`showWeekPush`) – only when saved: a move to another day (`move`, D422, D424), or a drag
-   * within the day that pushed blocks apart; null – nothing to take back (a drag within the day that pushed nothing has no
-   * line, as in „Dziś”).
+   * For the line with „Cofnij” (`showWeekPush`) – when saved (and, for a begun block gone by – D706 –, also when its write met a question or its fate is not
+   * known: what the line says once your answer writes it, `afterMoveWeek`): a move to another day (`move`, D422, D424), or a drag within the day that pushed
+   * blocks apart or lies on others; null – nothing to take back (a drag within the day that pushed nothing has no line, as in „Dziś”).
    */
   push: WeekPush | null
+  /** D706: the write was sent and its fate is not known (`pending` with no answer) – said in other words than a question (`afterMoveWeek`). */
+  unknown?: true
   /** The blocks the move pushed apart on the target day. */
   pushed: number
   /** D708: the moved block lies on others (said in the line – `WeekPush.lies`, with „Rozsuń”). */
@@ -113,7 +115,7 @@ function movingOf(day: DayModel, id: string, today: string, ahead?: { to: string
   if (end != null && movableBlock(info, f, end, nowIdx)) return was
   // D706: a block of today gone by (`isAhead` – the axes' own rule of its end) – to now or later today (the step of now counts as now), or to a day to come.
   const planEnd = plannedSpan(info, new Map(day.state.blocks.map((b) => [b.id, b])))?.end ?? null
-  if (ahead && nowIdx != null && isAhead(info, f, placed, planEnd, nowIdx) && (ahead.to > today || aheadDropOk(ahead.startMin, logicalMinuteOf(today, ahead.at)))) return was
+  if (ahead && nowIdx != null && isAhead(info, f, placed, planEnd, nowIdx, end ?? null) && (ahead.to > today || aheadDropOk(ahead.startMin, logicalMinuteOf(today, ahead.at)))) return was
   throw new Error(MOVE_BEGUN_TEXT)
 }
 
@@ -157,7 +159,7 @@ export async function unrunMoved(m: WeekMove, res: WeekMoved): Promise<void> {
  * the move, the target; the source's half goes with it whatever its own answer), then today's bar hears of the blocks it pushed (`tellBar`). True – handled
  * here (the caller shows no line of its own).
  */
-export async function afterMoveWeek(m: WeekMove, res: WeekMoved, at = Date.now()): Promise<boolean> {
+export async function afterMoveWeek(m: WeekMove, res: WeekMoved): Promise<boolean> {
   if (!res.begun) return false
   if (res.status === 'saved') {
     await unrunMoved(m, res)
@@ -165,12 +167,13 @@ export async function afterMoveWeek(m: WeekMove, res: WeekMoved, at = Date.now()
   }
   const target = res.wrote?.filter((d) => d.date === m.to) ?? []
   if (res.status !== 'pending' || !target.length) return false
-  toast(UNRUN_WAITS_TEXT, 'info', 8000)
-  const today = logicalDayOf(at)
+  toast(res.unknown ? UNRUN_UNKNOWN_TEXT : UNRUN_WAITS_TEXT, 'info', 8000)
   afterAnswer(
     target,
     () =>
       void (async () => {
+        // Today as it is when the answer comes (review r3: it may come after 04:00).
+        const today = logicalDayOf(Date.now())
         for (const d of target) await tellBar(d, today)
         await unrunMoved(m, { ...res, status: 'saved' })
       })(),
@@ -261,7 +264,7 @@ async function moveWithinDay(m: WeekMove, today: string, at: number): Promise<We
   if (begun && (status === 'saved' || status === 'pending')) {
     // A question: the bar hears of the push once your answer writes it (`afterMoveWeek`); the line's words and „Rozsuń” wait with it.
     if (status === 'saved' && d && d.moved > 0) await tellBar(d, today)
-    return { status, push: d && (d.moved > 0 || li) ? { days: [d], ...(li ? liesOf(li) : {}) } : null, pushed: d?.moved ?? 0, begun: true, wrote: d ? [d] : [], ...(li ? { lies: li.text } : {}) }
+    return { status, push: d && (d.moved > 0 || li) ? { days: [d], ...(li ? liesOf(li) : {}) } : null, pushed: d?.moved ?? 0, begun: true, wrote: d ? [d] : [], ...(li ? { lies: li.text } : {}), ...(out == null ? { unknown: true as const } : {}) }
   }
   const said = text
   const l = lies as { text: string; spread?: DaySpread } | null
@@ -332,7 +335,7 @@ async function moveToDay(m: WeekMove, today: string, at: number): Promise<WeekMo
     if (!(begun && status === 'pending')) return { status, push: null, pushed: 0 }
     // D706: a question – what `afterMoveWeek` needs once your answer writes the move: the days, the line's words and „Rozsuń”.
     const lp = lies as { text: string; spread?: DaySpread } | null
-    return { status, push: days.length ? { days, move: { blockId: m.blockId, name: m.name, from: m.from, to: m.to }, ...(lp ? liesOf(lp) : {}) } : null, pushed, begun: true, wrote: days, ...(lp ? { lies: lp.text } : {}) }
+    return { status, push: days.length ? { days, move: { blockId: m.blockId, name: m.name, from: m.from, to: m.to }, ...(lp ? liesOf(lp) : {}) } : null, pushed, begun: true, wrote: days, ...(lp ? { lies: lp.text } : {}), ...(out == null ? { unknown: true as const } : {}) }
   }
   const target = days.find((d) => d.date === m.to)
   if (target) await tellBar(target, today)

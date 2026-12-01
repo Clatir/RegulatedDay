@@ -198,7 +198,7 @@ describe('przeciąganie bloku między kolumnami (D417)', () => {
     vi.setSystemTime(new Date(placeLogical(TODAY, 12 * 60)))
     try {
       vi.mocked(moveWeekBlock).mockResolvedValue({ status: 'saved', push: null, pushed: 0, begun: true, wrote: [] })
-      vi.mocked(afterMoveWeek).mockResolvedValue(true)
+      vi.mocked(afterMoveWeek).mockResolvedValueOnce(true)
       await mount([day(DATES[0]!, []), day(TODAY, [block('a', 600, 660, { ahead: true, state: 'ran' })]), day(DATES[2]!, [])])
       expect(blockA().getAttribute('data-movable')).toBe('true')
       // Today 10:40 – before now (12:00): refused, nothing written.
@@ -375,6 +375,21 @@ describe('kopia Ctrl + przeciągnięciem (D513) i klawisze w trakcie', () => {
     await act(async () => undefined)
     // (jsdom: the tile of a past day has no rectangle of its own – its hour under the pointer is not this test's.)
     expect(copyDayBlock).toHaveBeenCalledWith(expect.objectContaining({ blockId: 'p', name: 'Inne obowiązki', from: DATES[0], to: DATES[2] }))
+    expect(moveWeekBlock).not.toHaveBeenCalled()
+  })
+
+  it('D707 (przegląd r3): blok tylko-do-kopii, Ctrl puszczony w trakcie – pasmo „tylko kopia (Ctrl)”, nie „dzień minął”', async () => {
+    await mount(days())
+    const p = q(`week-block-${DATES[0]}-p`)!
+    pointerCtrl(p, 'pointerdown', colLeft(0) + 20, COL_TOP + 240 * WEEK_PPM + 8)
+    pointerCtrl(window, 'pointermove', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8)
+    expect(q('week-drop')!.getAttribute('data-denied')).toBeNull()
+    key('keyup', 'Control', false)
+    expect(q('week-drop')!.getAttribute('data-denied')).toBe('true')
+    expect(q('week-drop')!.textContent).toContain('tylko kopia (Ctrl)')
+    expect(q('week-drop')!.textContent).not.toContain('dzień minął')
+    pointer(window, 'pointerup', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8, 0)
+    expect(copyDayBlock).not.toHaveBeenCalled()
     expect(moveWeekBlock).not.toHaveBeenCalled()
   })
 

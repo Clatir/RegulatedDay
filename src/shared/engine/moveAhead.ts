@@ -29,20 +29,22 @@ export function aheadBlock(b: BlockInfo, f: BlockFact | undefined, endIdx: numbe
  * Where a block of today is gone by for D706 (an index) – one rule for the axes („Dziś” `dayItems`, „Tydzień” `week.ts`) and the move (`weekMove.ts`
  * `movingOf`, the energy on trial): over – its end (also one ended early by „Zakończ o…”); paused – its plan's end (`planEnd`; one a start swapped with,
  * D478, waits at its place to come – `placed` – null: never gone by); not begun – where the forecast puts it (`placed`), at the latest its plan's end (the
- * forecast holds one „po bloku” at now). Null – no end known.
+ * forecast holds one „po bloku” at now). No plan's end – `axisEnd` (where the axis shows its end). Null – no end known.
  */
-export function aheadEnd(f: BlockFact | undefined, placed: { to: number } | undefined, planEnd: number | null): number | null {
+export function aheadEnd(f: BlockFact | undefined, placed: { to: number } | undefined, planEnd: number | null, axisEnd: number | null = null): number | null {
+  // No plan's end (review r3) – where the axis shows its end.
+  const plan = planEnd ?? axisEnd
   if (f?.startedAt != null) {
     if (f.endedAt != null) return f.endedAt
-    return pausedPlaceOf(f) != null && placed ? null : planEnd
+    return pausedPlaceOf(f) != null && placed ? null : plan
   }
-  const shown = placed?.to ?? planEnd
-  return shown == null ? null : planEnd != null ? Math.min(shown, planEnd) : shown
+  const shown = placed?.to ?? plan
+  return shown == null ? null : plan != null ? Math.min(shown, plan) : shown
 }
 
 /** D706: the block `b` of today is one the axis drags to now or later (`aheadBlock` at `aheadEnd` – the caller says it is not `movableBlock`). */
-export function isAhead(b: BlockInfo, f: BlockFact | undefined, placed: { to: number } | undefined, planEnd: number | null, nowIdx: number): boolean {
-  const end = aheadEnd(f, placed, planEnd)
+export function isAhead(b: BlockInfo, f: BlockFact | undefined, placed: { to: number } | undefined, planEnd: number | null, nowIdx: number, axisEnd: number | null = null): boolean {
+  const end = aheadEnd(f, placed, planEnd, axisEnd)
   return end != null && aheadBlock(b, f, end, nowIdx)
 }
 

@@ -41,7 +41,7 @@ minionych”, „Kopiowanie Ctrl+C / Ctrl+V”). Sztywna oś – `sztywna-os.md`
 ## Przeciąganie minionych (D706)
 - `moveAhead.ts`: `aheadBlock(info, f, endIdx, nowIdx)` – `draggableKind` z godziną albo „po bloku” (warstwa – nie, T do potwierdzenia), nie biegnie,
   nie zdjęty przed startem, `endIdx ≤ nowIdx` (skończony – `endedAt`; w pauzie i niezaczęty – koniec z planu, `plannedSpan`; zamieniony D478 – nie);
-  `aheadEnd` / `isAhead` – JEDNA reguła końca dla `dayItems`, `week.ts` i `weekMove.ts` `movingOf` (też `movedDayPlan`, N19); bufor dekompresji – nie;
+  `aheadEnd` / `isAhead` (bez końca z planu – `axisEnd`) – JEDNA reguła końca dla `dayItems`, `week.ts` i `weekMove.ts` `movingOf` (też `movedDayPlan`, N19); bufor dekompresji – nie;
   `unanchored(c)` – „po bloku” dostaje godzinę (`anchor: null` w łatce); `aheadDropOk`; `withoutRun`; `movedAheadText(name, ran)` (`notBegun` – bez
   „przebieg zdjęty z dnia”). Energia na próbę – `trialEnergy.ts` `aheadTrial` (plan + korekty `unrun`), „Dziś” `trialOfDrag`, `WeekTrial` (`ahead`).
 - Oś: `dayItems` – `TimelineItem.ahead` tylko dziś (`today === model.date`, zegar) i gdy nie `movable`; `Timeline` – przeciągalny ciałem (bez krawędzi,
@@ -49,12 +49,14 @@ minionych”, „Kopiowanie Ctrl+C / Ctrl+V”). Sztywna oś – `sztywna-os.md`
   zaczęty – `dayActions.ts` `moveBegunBlock`: plan (`saveChange`) PRZED `unrun` (w międzyczasie blok stoi tam, gdzie biegł – reguły auto nie
   zaczną go o starej godzinie), odmowa `unrun` – plan wraca (`undoEditAnswer`); linia „Przeniesiono: <nazwa> · przebieg zdjęty z dnia”, `liesOf`
   na dniu `withoutRun`; „Cofnij” – `rerun`, potem plan (raz zrobione `rerun` nie powtarza się). Zapis planu – pytanie: dymek `UNRUN_WAITS_TEXT`,
-  `afterAnswer` (sygnał `onData`, plik stoi jak po edycji – `editStands`; po `ANSWER_WAIT_MS` – `gaveUp`: `unrunStayedText`) → `unrun`. Los zapisu –
+  `afterAnswer` (sygnał `onData` i od razu raz – zapis mógł przyjść przed nasłuchem; plik stoi jak po edycji – `editStands`; po `ANSWER_WAIT_MS` –
+  `gaveUp`: `unrunStayedText`) → `unrun`. Wysłane bez odpowiedzi (`out` null) – `UNRUN_UNKNOWN_TEXT`, nie `UNRUN_WAITS_TEXT` (kolumny – `WeekMoved.unknown`). Los zapisu –
   `saveAnswer(out, sent.state)` (`MoveSent.state` przez `pushDayBlocks`). IPC – `timerSaid(req, UNRUN_FAILED_TEXT | RERUN_FAILED_TEXT)`.
   „Tydzień”: `afterMoveWeek(m, res)` (zapisany – `unrunMoved`; pytanie – `afterAnswer` tylko na dniu docelowym, potem `tellBar` i `unrunMoved`;
   `WeekMoved.push` z „Nakłada się…”/„Rozsuń” także przy pytaniu).
   Kopia z Ctrl bloku, który się nie przenosi (`ahead`; w kolumnach też `copyOnly`), dziś przed „teraz” – odmowa: `Timeline.copyDenied` (duch odmowy),
-  `copyHere` – dymek `COPY_BEFORE_NOW_TEXT`; kolumny – `Lift.copyAt` z `beforeNow` (pasmo „przed „teraz””, `BEFORE_NOW_TEXT`); grupa z Ctrl – pasma
+  `copyHere` – dymek `COPY_BEFORE_NOW_TEXT`; kolumny – `BlockDrop.why` (pasmo „przed „teraz”” – `BEFORE_NOW_TEXT`; tylko-do-kopii bez Ctrl – „tylko
+  kopia (Ctrl)”, `COPY_ONLY_TEXT`; brak – „dzień minął”); grupa z Ctrl – pasma
   kopii (`placeGroup(h.copyAt)`).
 - „Tydzień” / „3 dni” (T – wariant z widokami): `week.ts` `HorizonBlock.ahead` (tylko dzień bieżący, nie `movable`, `aheadIds`); `DayGrid` – chwyt dla `ahead`,
   `Lift.ahead` (bez upuszczenia na blok; dziś przed krokiem „teraz” – `denied`), `moveWeekBlock({ …, ahead })` → `movingOf(…, aheadOf)` (dziś od „teraz”

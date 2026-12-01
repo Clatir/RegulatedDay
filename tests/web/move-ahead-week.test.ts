@@ -153,7 +153,7 @@ describe('D706 w „Tygodniu” i „3 dniach”', () => {
     const m: WeekMove = { blockId: 'a', name: 'Pisanie', from: TODAY, to: TOMORROW, startMin: lm('10:00'), ahead: true }
     const res = await moveWeekBlock(m, AT)
     expect(res).toMatchObject({ status: 'pending', begun: true })
-    expect(await afterMoveWeek(m, res, AT)).toBe(true)
+    expect(await afterMoveWeek(m, res)).toBe(true)
     expect(useUi.getState().toasts.map((t) => t.text)).toContain(UNRUN_WAITS_TEXT)
     expect(s.timer).not.toHaveBeenCalled()
     s.answer([TOMORROW])
@@ -166,9 +166,16 @@ describe('D706 w „Tygodniu” i „3 dniach”', () => {
     const entry = { rel: `days/${TODAY.slice(0, 4)}/${TODAY}.json`, edits: [] } as unknown as EditEntry
     const m: WeekMove = { blockId: 'a', name: 'Pisanie', from: TODAY, to: TODAY, startMin: lm('12:00'), ahead: true }
     const res = { status: 'pending' as const, push: null, pushed: 2, begun: true as const, wrote: [{ date: TODAY, entry, made: null, moved: 2 }] }
-    expect(await afterMoveWeek(m, res, AT)).toBe(true)
-    for (const cb of [...s.heard]) cb()
-    await vi.waitFor(() => expect(s.planPushed).toHaveBeenCalledWith(TODAY, 2, entry, null, false))
+    // „Today” of the answer is the clock's when it comes (review r3) – here the day of the move.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(AT))
+    try {
+      expect(await afterMoveWeek(m, res)).toBe(true)
+      for (const cb of [...s.heard]) cb()
+      await vi.waitFor(() => expect(s.planPushed).toHaveBeenCalledWith(TODAY, 2, entry, null, false))
+    } finally {
+      vi.useRealTimers()
+    }
     // Then its run off the day (the move's own way, `unrunMoved`).
     await vi.waitFor(() => expect(s.timer).toHaveBeenCalledWith({ a: 'unrun', block: 'a', day: TODAY }))
     await vi.waitFor(() => expect(useGroupLine.getState().lines.week).toBeDefined())

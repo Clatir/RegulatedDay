@@ -59,7 +59,7 @@ import { afterMoveWeek, copyDayBlock, moveWeekBlock } from './weekMove'
 import { aheadDropOk } from '@shared/engine/moveAhead'
 import { showWeekLine } from './weekActions'
 import { blockDashed, blockRinged, blockStateText, boundaryLine, columnLabel, dayHeading, regenLine, WEEKDAY_FULL, type Tone } from './weekText'
-import { BEFORE_NOW_TEXT, DENIED_TEXT, dropOn, dropStart, dropStays, sameDrop, weekOnto, type BlockDrop } from './weekViews'
+import { BEFORE_NOW_TEXT, COPY_ONLY_TEXT, DENIED_TEXT, dropOn, dropStart, dropStays, sameDrop, weekOnto, type BlockDrop } from './weekViews'
 import { inParallelZone, tileAt } from '../plan/parallelDrag'
 import { undoEditToast } from '../today/dayActions'
 import { inWeek, stateOfWeek, useWeekGroup, type WeekGroup } from './weekSelect'
@@ -557,11 +557,11 @@ export function DayGrid({
       // D706: a block gone by – before now of today the drop is refused (it goes back, as before).
       const beforeNow = L.days[i].date === L.today && !aheadDropOk(startMin, logicalMinuteOf(L.today, Date.now()))
       // A block that only copies (D707) moves nowhere without Ctrl.
-      const plain: BlockDrop = h.copyOnly ? { ...on, denied: true } : h.ahead && !on.denied && beforeNow ? { ...on, denied: true, beforeNow: true } : on
+      const plain: BlockDrop = h.copyOnly ? { ...on, denied: true, why: COPY_ONLY_TEXT } : h.ahead && !on.denied && beforeNow ? { ...on, denied: true, why: BEFORE_NOW_TEXT } : on
       // D707: a copy goes to any day from today on, also from a day gone by; one of a block that is no move (gone by of today, only copying) – not before
       // now (review r2: one rule with the copy of „Dziś”).
       const lateCopy = (h.ahead || h.copyOnly) && beforeNow && L.days[i].date >= L.today
-      h.copyAt = { index: i, startMin, denied: L.days[i].date < L.today || lateCopy, ...(lateCopy ? { beforeNow: true as const } : {}) }
+      h.copyAt = { index: i, startMin, denied: L.days[i].date < L.today || lateCopy, ...(lateCopy ? { why: BEFORE_NOW_TEXT } : {}) }
       // D492: over the right part of another block of the column – a drop onto it (beside it, or after its full group); a group never (D531), a block gone by never (D706).
       const onto = plain.denied || h.members || h.ahead ? null : ontoAt(h.id, L.days[i], ev.clientX, ev.clientY, L.max)
       const next: BlockDrop = onto ? { ...plain, startMin: onto.startMin, onto } : plain
@@ -930,7 +930,7 @@ function DayColumn({
         ))}
         {/* The place a new or a dragged block would take – where the blocks stand, right of the strip (T1288). */}
         {shown && <RangeBand range={shown} lo={lo} ppm={ppm} testId={held ? 'week-range' : 'week-range-waiting'} />}
-        {drop && <DropBand range={{ startMin: drop.startMin, endMin: drop.startMin + drop.durationMin }} lo={lo} ppm={ppm} denied={drop.denied} beforeNow={drop.beforeNow === true} note={drop.onto?.text} />}
+        {drop && <DropBand range={{ startMin: drop.startMin, endMin: drop.startMin + drop.durationMin }} lo={lo} ppm={ppm} denied={drop.denied} why={drop.why} note={drop.onto?.text} />}
         {drop && trialDays && <WeekTrial want={trial} days={trialDays} top={(drop.startMin + drop.durationMin - lo) * ppm + 2} />}
         {bands.map((x) => (
           <DropBand key={x.key} range={{ startMin: x.startMin, endMin: x.startMin + x.durationMin }} lo={lo} ppm={ppm} denied={false} testId="week-group-drop" of={x.key} />
@@ -953,7 +953,7 @@ function renameOf(r: TimelineRename, date: string, id: string): BlockRename {
 }
 
 /** The place a block being dragged would take (D417): its hours; over a day gone by – refused, said in words. */
-function DropBand({ range, lo, ppm, denied, beforeNow, note, testId = 'week-drop', of }: { range: GridRange; lo: number; ppm: number; denied: boolean; beforeNow?: boolean; note?: string; testId?: string; of?: string }) {
+function DropBand({ range, lo, ppm, denied, why, note, testId = 'week-drop', of }: { range: GridRange; lo: number; ppm: number; denied: boolean; why?: string | undefined; note?: string; testId?: string; of?: string }) {
   return (
     <div
       className={cx('num pointer-events-none absolute right-0 left-0 z-20 overflow-hidden rounded-[3px] border border-dashed px-1 text-[11px] leading-[14px] text-fg', denied ? 'border-rose bg-rose/10' : 'border-lamp bg-lamp/20')}
@@ -966,7 +966,7 @@ function DropBand({ range, lo, ppm, denied, beforeNow, note, testId = 'week-drop
       data-note={note}
     >
       {logicalClock(range.startMin)}–{logicalClock(range.endMin)}
-      {denied ? ` · ${beforeNow ? BEFORE_NOW_TEXT : DENIED_TEXT}` : ''}
+      {denied ? ` · ${why ?? DENIED_TEXT}` : ''}
       {/* D492: a drop onto a block – „Równolegle z …”, or the note of a full group. */}
       {note ? ` · ${note}` : ''}
     </div>
