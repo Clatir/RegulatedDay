@@ -53,6 +53,9 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.42.0-Z.1 „Zaplanuj…”: mini-„Dziś” pod polami, klik w lukę – godzina (1.42.0)
    - [ ] 1.42.0-Z.2 Klik w blok – „Równolegle z „…”” – sprawa w grupie bloku (1.42.0)
    - [ ] 1.42.0-Z.3 Grupa spraw obok bloku – limit i reszta po grupie (1.42.0)
+   - [ ] 1.42.0-KO.1 „Zakończ o…” – koniec biegnącego bloku o wybranej godzinie (1.42.0)
+   - [ ] 1.42.0-KO.2 Miniony blok przeciągnięty na „teraz” albo później (1.42.0)
+   - [ ] 1.42.0-KO.3 Ctrl+C / Ctrl+V bloków na inny dzień (1.42.0)
    - [ ] 1.39.0-A.1 Pasek: „Skończyłem: <nazwa>” przed i po planowanym końcu (1.39.0)
    - [ ] 1.39.0-A.2 Pasek przy 100 %: „Dalej: <nazwa>” i „Skończyłem: <nazwa>” w dwóch liniach (1.39.0)
    - [ ] 1.39.0-A.3 Linia „<nazwa> trwa dłużej niż plan” po 15 min (1.39.0)
@@ -4037,6 +4040,29 @@ Z plików strumieni; nie blokują odbioru.
 - **Jak sprawdzić:** zaznacz 3 sprawy → „Zaplanuj…” (okienko grupy) → klik w blok → „Równolegle”, przy „Najwięcej bloków naraz” 2.
 - **Oczekiwany efekt:** jedna sprawa staje obok bloku (do limitu), pozostałe jedna po drugiej zaraz po grupie; nota „Najwyżej 2 bloki naraz – zmienisz w Ustawieniach”; jedno „Cofnij” zdejmuje wszystkie.
 - **Nie przechodzi, gdy:** obok staje więcej bloków niż limit; reszta ląduje gdzie indziej niż zaraz po grupie; brak noty.
+
+### 1.42.0 – „Zakończ o…”, przeciąganie minionych, Ctrl+C / Ctrl+V bloków (D700, D706, D707)
+
+#### 1.42.0-KO.1 „Zakończ o…” – koniec biegnącego bloku o wybranej godzinie
+- [ ] Odebrane
+- **Automatycznie:** E2E `end-copy.spec.ts` („Zakończ o…” w panelu), `tests/unit/engine/end-at.test.ts`, `tests/web/end-at.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** zacznij blok, popracuj kilkanaście minut; w panelu bloku „Zakończ o…” → wpisz godzinę sprzed kwadransa → „Zakończ”; drugi raz z menu kafelka (prawy przycisk); raz wpisz godzinę sprzed startu.
+- **Oczekiwany efekt:** blok z ✓ kończy się o wpisanej godzinie (kafelek do niej), następne bloki stoją na swoich godzinach (luka), pas energii liczy blok do tej godziny; nad osią „Zakończono o HH:MM · Cofnij” – „Cofnij” wraca blok do biegu; godzina spoza zakresu – „Wpisz godzinę od … do …”, nic nie zapisane; na pasku pulpitu nic nowego.
+- **Nie przechodzi, gdy:** blok kończy się teraz zamiast o wpisanej godzinie; coś się przesuwa albo zaczyna samo; energia po końcu dalej schodzi za ten blok; „Zakończ o…” jest na pasku pulpitu.
+
+#### 1.42.0-KO.2 Miniony blok przeciągnięty na „teraz” albo później
+- [ ] Odebrane
+- **Automatycznie:** E2E `end-copy.spec.ts` (skończony blok w przyszłość + „Cofnij”), `tests/web/move-ahead.test.ts`, `tests/unit/engine/end-at.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** przeciągnij w „Dziś” (a) skończony blok na za godzinę, (b) blok zaczęty w pauzie na „teraz”, (c) miniony blok stały niezaczęty na później, (d) któryś z nich w przeszłość; po (a) kliknij „Cofnij”.
+- **Oczekiwany efekt:** (a)–(c) blok przenosi się i stoi niezaczęty, bez ✓; linia „Przeniesiono: <nazwa> · przebieg zdjęty z dnia · Cofnij”; pas energii przed „teraz” wygląda jak bez tego bloku; (d) blok wraca na miejsce; „Cofnij” – blok znów skończony na starym miejscu, energia jak przed.
+- **Nie przechodzi, gdy:** minionego bloku nie da się chwycić; przeniesiony dalej ma ✓ albo liczy się do energii w starym miejscu; „Cofnij” nie przywraca przebiegu; biegnący blok da się przeciągnąć.
+
+#### 1.42.0-KO.3 Ctrl+C / Ctrl+V bloków na inny dzień
+- [ ] Odebrane
+- **Automatycznie:** E2E `end-copy.spec.ts` (Ctrl+C dwóch bloków, Ctrl+V na jutro), `tests/web/block-paste.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** w „Dziś” Ctrl+klik dwóch bloków (jeden z krokami odhaczonymi) → Ctrl+C → „→” (jutro) → Ctrl+V; w „Tygodniu” zaznacz bloki dwóch dni → Ctrl+C → najedź kursorem na inny dzień → Ctrl+V; skopiuj link w przeglądarce i wklej Ctrl+V przy otwartym bloku.
+- **Oczekiwany efekt:** dymek „Skopiowano do schowka: 2 bloki”; kopie stoją w tych samych godzinach, z nazwą, kategorią, kosztem, notatką, krokami nieodhaczonymi, bez ✓; nic innego się nie przesuwa (przy nakładaniu ostrzeżenie w linii); linia „Wklejono 2 bloki · Cofnij” – „Cofnij” je zdejmuje; link po skopiowaniu w przeglądarce trafia do załączników, nie wkleja bloków.
+- **Nie przechodzi, gdy:** wklejone przesuwają inne bloki; kopia jest blokiem serii albo ma przebieg; Ctrl+V w „Tygodniu” wkleja na inny dzień niż pod kursorem; Ctrl+C w polu tekstu kopiuje bloki.
 
 ### 1.39.0 – „Skończyłem: <nazwa>” i „Zaparkuj” biegnącego (A), regeneracja i prośby (B), sztywne „Przesuń resztę dnia” (C) (D666–D685)
 

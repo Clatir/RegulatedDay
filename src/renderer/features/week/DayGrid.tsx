@@ -61,7 +61,10 @@ import { blockDashed, blockRinged, blockStateText, boundaryLine, columnLabel, da
 import { DENIED_TEXT, dropOn, dropStart, dropStays, sameDrop, weekOnto, type BlockDrop } from './weekViews'
 import { inParallelZone, tileAt } from '../plan/parallelDrag'
 import { undoEditToast } from '../today/dayActions'
-import { stateOfWeek, useWeekGroup, type WeekGroup } from './weekSelect'
+import { inWeek, stateOfWeek, useWeekGroup, type WeekGroup } from './weekSelect'
+import { clipText } from '@shared/engine/blockPaste'
+import { focusIn, useBlockClipboard } from '../../lib/useBlockClipboard'
+import { clipCopiedText, pasteBlocks, PASTE_WHERE_TEXT } from '../plan/blockPaste'
 import { SaveAsWindow, type SaveAsOpen } from '../plan/SaveAsDialogs'
 import { blockKey, parseBlockKey } from '../plan/groupMenu'
 import { WeekDays, WeekTrial, type WeekTrialDrop } from './WeekTrial'
@@ -263,6 +266,28 @@ export function DayGrid({
   useDeleteSelected(group.removeTarget)
   // N9: F2 on the one selected block (Ctrl+click) or a double click on a block's name – its name in place; the key of a block is `blockKey(date, id)`.
   const byKey = useMemo(() => new Map(days.flatMap((d) => d.blocks.map((b): [string, HorizonBlock] => [blockKey(d.date, b.id), b]))), [days])
+  // D707: Ctrl+C – the selected blocks of the plans into the app's clipboard; Ctrl+V – onto the day under the pointer (the last column it was over), at their hours.
+  const pointedDay = useRef<string | null>(null)
+  useBlockClipboard({
+    enabled: true,
+    when: inWeek,
+    pasteWhen: (e) => inWeek(e) || focusIn(e, 'week'),
+    copy: () => {
+      const tiles = group.sel.selected.flatMap((k) => {
+        const b = byKey.get(k)
+        if (!b || b.outsidePlan) return []
+        const { date, id } = parseBlockKey(k)
+        return [{ date, id, startMin: b.startMin, endMin: b.endMin, name: blockName({ ...b.named, note: '' }, namesOf(date)) }]
+      })
+      return tiles.length ? { keys: tiles.map((t) => ({ date: t.date, id: t.id })), text: clipText(tiles, logicalClock) } : null
+    },
+    paste: (keys) => {
+      const to = pointedDay.current
+      if (!to) return toast(PASTE_WHERE_TEXT, 'info')
+      void pasteBlocks({ view: 'week', keys, to })
+    },
+    copied: (n) => toast(clipCopiedText(n), 'info')
+  })
   const rename = useTileRename({
     target: () => (group.sel.count === 1 ? (group.sel.selected[0] ?? null) : null),
     info: (key) => {
@@ -590,6 +615,12 @@ export function DayGrid({
     <div
       className={cx('flex select-none flex-col', flight != null && (refusing ? '[&_*]:cursor-not-allowed!' : copying ? '[&_*]:cursor-copy!' : '[&_*]:cursor-grabbing!'))}
       data-testid="week-grid"
+      // D707: the day under the pointer (a column or its heading) – where Ctrl+V pastes.
+      onPointerMove={(e) => {
+        const el = e.target instanceof Element ? e.target.closest('[data-week-col], [data-paste-day]') : null
+        const at = el?.getAttribute('data-week-col') ?? el?.getAttribute('data-paste-day')
+        if (at) pointedDay.current = at
+      }}
       data-mode={mode}
       data-dragging={flight != null ? 'true' : undefined}
       data-copying={flight != null && copying ? 'true' : undefined}
@@ -714,6 +745,7 @@ function ColumnHeading({ day, brightness, onContext }: { day: HorizonDay; bright
       {...menuBind(onContext)}
       title={`${WEEKDAY_FULL[index]} – otwórz plan dnia (prawy przycisk – zastosuj szablon albo zapisz dzień jako szablon czy rutynę)`}
       data-testid={`week-day-${day.date}`}
+      data-paste-day={day.date}
       data-when={day.when}
       aria-current={today ? 'date' : undefined}
       className={cx('flex min-w-0 flex-col items-stretch gap-1 rounded border px-1.5 py-1.5 text-left text-[11.5px] leading-snug [overflow-wrap:anywhere]', today ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel hover:bg-hover')}

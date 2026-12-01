@@ -93,6 +93,11 @@ export interface TimelineItem {
   /** Its planned start may be dragged (D305): not begun, with its own start time. */
   movable?: boolean
   /**
+   * D706: a block of today gone by (begun, over, or passed not begun) its body drags to now or later only (`aheadBlock`): no edges, no drop onto
+   * another block; where it may go the screen's `onMove` says (false – it goes back).
+   */
+  ahead?: true
+  /**
    * A block that is not `movable` (D305) but whose planned length may be changed by its bottom edge alone (D365: one that
    * runs, of a kind that has its own hour) – no handle on its top, its start stays.
    */
@@ -398,7 +403,7 @@ export function Timeline({
    * A movable block dragged with the left button to a new start (logical minute); it may return the span the block stands
    * at after it (a template's morning the day's wake moves – D372), where it is held until the day shows it.
    */
-  onMove?: (id: string, startMin: number) => BlockSpan | void
+  onMove?: (id: string, startMin: number) => BlockSpan | false | void
   /**
    * A block's edge dragged (D365): its new span – the end moved alone (`end`) or the start with the same end (`top`) – and
    * the span it was shown over when grabbed (`shown`: what the drop is counted against, not what the day shows by then).
@@ -737,7 +742,8 @@ export function Timeline({
     const top = y(start)
     const h = Math.max(MIN_H, (end - start) * PPM - 1)
     const tiny = h < 34
-    const draggable = !!onMove && i.movable === true
+    // D706: a block gone by drags too (to now or later – `onMove` refuses the rest).
+    const draggable = !!onMove && (i.movable === true || i.ahead === true)
     // D527: the ring of the selection of many – or, without one, of the open block.
     const ringed = marked ? marked(i.id) : selected === i.id
     // D365: a movable block has both edges; one that only runs on – the bottom one.

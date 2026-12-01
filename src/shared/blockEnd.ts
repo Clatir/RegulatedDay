@@ -3,7 +3,7 @@
  * new length changes the end; an end at or before the start is the next day's („+1 dzień”). Pure – the field is
  * `EndField` in the window, the rules of the examples are in `tests/unit/block-end.test.ts`.
  */
-import { durationLabel, logicalClock, parseLogicalTime, type Parsed } from './format'
+import { clock, durationLabel, logicalClock, parseLogicalTime, type Parsed } from './format'
 import { MAX_BLOCK_MIN, MIN_BLOCK_MIN } from './model/plan'
 
 const MINUTES_IN_DAY = 1440
@@ -43,4 +43,31 @@ export function nextDayNote(startMin: number, endMin: number): string | null {
 /** The end of a block that follows another („po bloku”): not known by itself – the forecast's one, „ok. 14:30”; null – no forecast. */
 export function forecastEndText(endMin: number | null | undefined): string | null {
   return endMin == null ? null : `ok. ${logicalClock(endMin)}`
+}
+
+/** „Zakończ o…” (D700): the entry of the menu of a running tile of „Dziś” and the button of its panel. */
+export const END_AT_LABEL = 'Zakończ o…'
+
+/** The line after „Zakończ o…” (D706): „Zakończono o 10:15” (with „Cofnij” beside it). */
+export const endAtLineText = (minutes: number): string => `Zakończono o ${clock(minutes % MINUTES_IN_DAY)}`
+
+/** Where the field of „Zakończ o…” may go (logical minutes): from the block's start to now; `initial` – what it shows first. */
+export interface EndAtRange {
+  from: number
+  to: number
+  initial: number
+}
+
+/**
+ * The field of „Zakończ o…” (D700): the hour typed („10:15”, „1015”) between the running block's start and now (logical minutes, both ends
+ * allowed); anything else – the message the field shows („Wpisz godzinę od 9:00 do 10:40.”).
+ */
+export function parseEndAt(text: string, range: Pick<EndAtRange, 'from' | 'to'>): Parsed<number> {
+  const typed = parseLogicalTime(text)
+  const span = `Wpisz godzinę od ${clock(range.from % MINUTES_IN_DAY)} do ${clock(range.to % MINUTES_IN_DAY)}.`
+  if (!typed.ok) return { ok: false, message: span }
+  // A logical minute of the night after (00:00–03:59 is +1440) and one of the day before – as the field's range has it.
+  const at = typed.value
+  if (at < range.from || at > range.to) return { ok: false, message: span }
+  return { ok: true, value: at }
 }

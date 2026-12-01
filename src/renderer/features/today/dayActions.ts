@@ -34,7 +34,8 @@ import { attachmentUndoOf, ownAttachmentIds, removalEdits, restoreEdits, type At
 import { dayFilesNow, editOf, isSaved, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
 import { countedDay, dayUsable, type DayModel } from '../../store/day'
 import { skipCheckin, toast, undoToast, useUi } from '../../store/ui'
-import { showGroupLine, UndoNotDone, type GroupAct } from '../../store/groupLine'
+import { showGroupLine, UndoNotDone, undoneWith, type GroupAct, type GroupAnswer } from '../../store/groupLine'
+import { movedAheadText } from '@shared/engine/moveAhead'
 import { checkinSkipId } from '@shared/engine/reminders'
 import { MOVE_GONE_TEXT, movedDay, stayedOf, type Stayed, type WeekPush, type WeekPushedDay } from '../../store/weekPush'
 import { GONE_DAYS, proposalMemory, type ProposalDay } from './proposalMemory'
@@ -586,6 +587,38 @@ async function clickTimer(block: string, date: string, a: 'removeBegun' | 'undoR
  * with it („Potwierdź”). The IPC throwing is an answer, not an unhandled rejection.
  */
 export const clickResize = (block: string, date: string, to: number, confirm: boolean): Promise<TimerResult> => timerClick({ a: 'resize', block, day: date, to, ...(confirm ? { confirm: true } : {}) })
+
+/**
+ * D706: a begun block (ended, or paused) dragged on the axis of „Dziś” to now or later. The plan first – its new hour, the same edit as any move (`save`:
+ * „Dziś”'s `saveChange`; meanwhile the block still stands where it ran, so nothing of the day starts it by its old hour) –, then its run off the day (the
+ * timer's `unrun`: the day folds as if it never began – the energy, the grades); `unrun` refused – the plan goes back and it is said (a block that has not
+ * begun meanwhile – the move alone). The line of „Dziś” „Przeniesiono: <nazwa> · przebieg zdjęty z dnia[ · Nakłada się …] · [Rozsuń ·] Cofnij”: its
+ * „Cofnij” brings the run back first (`rerun`; refused – said, the plan stays), then the plan (while the file stands as the move left it).
+ */
+export async function moveBegunBlock(o: { date: string; id: string; name: string; save: (sent: { entry: EditEntry | null; made: RawRecord | null }) => Promise<{ out: EditOutcome[] | null }>; lies: MoveLies }): Promise<boolean> {
+  const sent: { entry: EditEntry | null; made: RawRecord | null } = { entry: null, made: null }
+  const r = await o.save(sent)
+  if (!isSaved(r.out) || !sent.entry) return false
+  const entry = sent.entry
+  const made = sent.made
+  const u = await timerClick({ a: 'unrun', block: o.id, day: o.date })
+  if (!u.ok && u.code !== 'notBegun') {
+    toast(`Nie przeniesiono: ${u.why ?? 'przebieg nie zszedł z dnia'}`, 'error', 6000)
+    await undoEditAnswer(o.date, entry, made).catch(() => undefined)
+    return false
+  }
+  let runBack = u.ok
+  const undo = async (): Promise<GroupAnswer> => {
+    if (runBack) {
+      const b = await timerClick({ a: 'rerun', block: o.id, day: o.date })
+      if (!b.ok) return `Nie cofnięto: ${b.why ?? 'przebieg nie wrócił'}`
+      runBack = false
+    }
+    return undoneWith((await undoEditAnswer(o.date, entry, made)) ?? undefined)
+  }
+  showGroupLine('today', { text: [movedAheadText(o.name), o.lies.text].filter((x): x is string => !!x).join(' · '), undo, ...(o.lies.act ? { act: o.lies.act } : {}) })
+  return true
+}
 
 /** The edit of the plan did not go and will not: nothing was sent, or the file is broken (a conflict stays as a question and may still pass). */
 const refusedEdit = (out: readonly EditOutcome[] | null): boolean => out == null || out.some((o) => o.status === 'broken')

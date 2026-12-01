@@ -25,7 +25,8 @@ import { SaveAsWindow, type SaveAsOpen } from './SaveAsDialogs'
 import { planSourceSaves, type SourceBlock } from '@shared/engine/costSource'
 import { saveGroupSources, sourcesFrom, sourcesWhy } from './groupSources'
 import { useBusy } from '../../lib/busy'
-import { finishBlock, happenedByPlan } from '../today/blockNow'
+import { parseEndAt } from '@shared/blockEnd'
+import { endBlockAt, finishBlock, happenedByPlan, liveEndAt } from '../today/blockNow'
 
 type Window = { kind: 'cost' | 'move' | 'weeks'; ids: string[] } | { kind: 'save'; open: SaveAsOpen }
 
@@ -94,7 +95,20 @@ export function BlockGroupMenu({
             cost: () => setWindow({ kind: 'cost', ids: [...menu.ids] }),
             moveTo: () => setWindow({ kind: 'move', ids: [...menu.ids] }),
             // D669, D670: today's blocks of „Dziś” – „Skończyłem: <nazwa>” (the bar's action, its „Cofnij” in the bar), „Odbył się wg planu”.
-            ...(view === 'today' && where && 'date' in where && ctx.now ? { finish: finishBlock, happened: (ids: string[]) => void happenedByPlan(where.date, ids) } : {}),
+            ...(view === 'today' && where && 'date' in where && ctx.now
+              ? {
+                  finish: finishBlock,
+                  happened: (ids: string[]) => void happenedByPlan(where.date, ids),
+                  // D700: „Zakończ o…” – the hour checked against now read again; its line „Zakończono o HH:MM · Cofnij” over the axis.
+                  finishAt: (id: string, text: string) => {
+                    const range = ctx.now?.endAt?.get(id)
+                    if (!range) return
+                    const p = parseEndAt(text, liveEndAt(where.date, range))
+                    if (!p.ok) return p.message
+                    void endBlockAt(where.date, id, p.value)
+                  }
+                }
+              : {}),
             ...(saveAs ? { saveAs: saveAsEntry(saveAsSource(view, menu.ids, where), (open) => setWindow({ kind: 'save', open })) } : {}),
             ...(sources && (view === 'today' || view === 'week') ? { sources: sourcesEntry(view, sources(menu.ids), savingSources, runSources) } : {}),
             ...(copyWeeks

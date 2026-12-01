@@ -16,6 +16,8 @@ paths:
 
 # Kopia Ctrl + przeciągnięciem (D513)
 
+Ctrl+C / Ctrl+V bloków (D707) – ta sama kopia (`blockCopy`) wklejona w godziny planu: `zakoncz-kopiuj.md`.
+
 Źródło prawdy: D513, specyfikacja „Konwencje interfejsu” (Kopia Ctrl + przeciągnięciem). Rozsuwanie – D367 (reguły `interfejs.md`, `widoki.md`).
 
 ## Jedno miejsce kopii (czyste)

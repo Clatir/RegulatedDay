@@ -1,0 +1,60 @@
+---
+paths:
+  - "src/shared/blockEnd.ts"
+  - "src/shared/engine/moveAhead.ts"
+  - "src/shared/engine/blockPaste.ts"
+  - "src/renderer/features/today/blockNow.tsx"
+  - "src/renderer/features/plan/blockPaste.ts"
+  - "src/renderer/lib/useBlockClipboard.ts"
+  - "src/renderer/store/blockClip.ts"
+  - "src/renderer/features/plan/dayItems.ts"
+  - "tests/unit/engine/end-at.test.ts"
+  - "tests/web/end-at.test.ts"
+  - "tests/web/move-ahead.test.ts"
+  - "tests/web/block-paste.test.ts"
+  - "tests/e2e/end-copy.spec.ts"
+---
+
+# „Zakończ o…”, przeciąganie minionych, Ctrl+C / Ctrl+V bloków (1.42.0: D700, D706, D707)
+
+Źródło prawdy: D700, D706, D707 (`docs/decyzje.md`), specyfikacja „Timer” (punkt „Zakończ o…”), „Konwencje interfejsu” („Przeciąganie
+minionych”, „Kopiowanie Ctrl+C / Ctrl+V”). Sztywna oś – `sztywna-os.md`, kopia D513 – `kopia.md`, „Skończyłem” – `skonczylem.md`.
+
+## „Zakończ o…” (D700, D706)
+- Timer (`timer.ts`): `finishAt` (`block`, `to` ms) – blok biegnący z przodu albo w tle; `to` > teraz → teraz, przed startem (`idxOf` – minuta startu
+  zaokrąglona jak oś) – `END_AT_BEFORE_START`; `block.end` z `rule: END_AT_RULE` ('endAt', `facts.ts`), `done` (stały – null), `fin`, `at` przez
+  `endInstant` (stały po oknie – w oknie). Pauza/skończony/niezaczęty – odmowy jak `finish`. `undoFinishAt` – `undo` końca, odmowa przy starcie
+  czegoś po KLIKNIĘCIU (`begunSinceEnd(…, byLog)` – kolejność logu, nie chwila końca z przeszłości).
+- Zwijanie (`foldFacts` `block.end`): przy `END_AT_RULE` przebiegi przycięte do minuty końca – później zaczęte (wznowienie, `block.fg`) znikają,
+  pierwszy zostaje (najkrócej 0); inne końce jak dotąd (tylko otwarty przebieg). Energia bez zmian w kodzie: `endedAt` w przeszłości – reszta
+  kosztu całości schodkiem w minucie końca (`koszt-calosci.md`); test `end-at.test.ts` (fakty przed „teraz” liczą się od nowa).
+- Okno: `blockNowOf` → `BlockNow.endAt` (zakres `EndAtRange` z `shared/blockEnd.ts`: start, teraz, `initial` = planowany koniec ≤ teraz), `EndAtButton`
+  w `BlockNowActions` (`block-end-at`, pole `block-end-at-field`, `block-end-at-ok`, powód `block-end-at-why`; Esc – warstwa), menu – `MenuNow.endAt`
+  + `on.finishAt` (`block-menu-end-at`, pole w podmenu; jeden zaznaczony). Walidacja `parseEndAt(text, liveEndAt(date, range))` – „teraz” czytane
+  przy zatwierdzeniu. Zapis `endBlockAt` → `window.rd.timer({ a: 'finishAt' })`, linia `showGroupLine('today', endAtLineText)` „Zakończono o HH:MM”,
+  „Cofnij” → `undoFinishAt` (`UNDO_DONE`; odmowa – tekst; IPC – `UndoNotDone`). Nigdy na pasku pulpitu. `TIMER_ACTIONS` w `main/index.ts`.
+
+## Przeciąganie minionych (D706)
+- `moveAhead.ts`: `aheadBlock(info, f, endIdx, nowIdx)` – własna godzina (`ownHourBlock`), nie zdjęty przed startem, nie biegnie, zaczęty (skończony
+  albo w pauzie) albo miniony niezaczęty; `aheadDropOk` – start ≥ krok 5 min z „teraz”; `withoutRun(state, id)`; `movedAheadText`.
+- Oś: `dayItems` – `TimelineItem.ahead` tylko dziś (`today === model.date`, zegar) i gdy nie `movable`; `Timeline` – przeciągalny ciałem (bez krawędzi,
+  `ontoChange` go nie bierze), `onMove` może zwrócić `false` (blok wraca). `TodayPage` `moveAhead`: przed „teraz” – `false`; niezaczęty – `saveMove`;
+  zaczęty – `dayActions.ts` `moveBegunBlock`: plan (`saveChange`) PRZED `unrun` (w międzyczasie blok stoi tam, gdzie biegł – reguły auto nie
+  zaczną go o starej godzinie), odmowa `unrun` – plan wraca (`undoEditAnswer`); linia „Przeniesiono: <nazwa> · przebieg zdjęty z dnia”, `liesOf`
+  na dniu `withoutRun`; „Cofnij” – `rerun`, potem plan (raz zrobione `rerun` nie powtarza się).
+- Timer: `unrun` – `undo` (`reason: UNRUN_REASON`) każdego żywego zdarzenia bloku z `RUN_KINDS` (start, pauza, wznowienie, koniec, restart, `block.fg`,
+  „Przedłuż”, skrócenie, potwierdzenie; bez `block.cost` – liczy się tylko po starcie); biegnący – `UNRUN_RUNNING`. `rerun` – `undo` tych korekt;
+  blok zaczęty od nowa – `RERUN_BEGUN`. Nic nie kasuje logu.
+
+## Ctrl+C / Ctrl+V (D707)
+- `shared/engine/blockPaste.ts`: `pasteJudge(days, keys)` – godzina z planu (`plannedStart` – grupa, „po bloku”), pominięte `PasteSkip` (sesja, wykład,
+  zjazd, bez godziny, nie ma w planie; duplikaty kluczy raz); `clipText` – tekst schowka systemu.
+- Schowek aplikacji `store/blockClip.ts` (`keys`, `text`, `marked` – schowek systemu go przyjął). Klawisze `lib/useBlockClipboard.ts`: keydown Ctrl+C
+  (`when`; nie w polu, nie przy oknie/menu, nie przy zaznaczonym tekście) → schowek + zdarzenie `copy` (setData) albo `navigator.clipboard`; Ctrl+V
+  (`pasteWhen` – cała strona widoku, `focusIn`) → zdarzenie `paste` (capture na `window`, `stopPropagation` – przed załącznikami
+  `AttachmentsSection`): tekst schowka systemu inny niż nasz (`marked`) – wklejenie strony, nie bloki; brak zdarzenia – `setTimeout(0)` wkleja bloki.
+- Zapis `plan/blockPaste.ts` `pasteBlocks({ view, keys, to })`: jedna zmiana `change` (dni czytane i liczone w turze – `countedAll` z `groupDrag.ts`),
+  `blockCopy` każdego (sprawy z dniem, T923; załączniki w tle), bez rozsuwania, `overlapAfter` → słowa; dziś – `groupEnergy`; dzień miniony –
+  `PASTE_PAST_TEXT`. Linia `pastedText` („Wklejono N bloków”, `VERB.pasted`), „Cofnij” – `undoCopies` (`groupDrag.ts`).
+- Ekrany: `TodayPage` (dzień widoku, `onAxis` / `focusIn('today')`), `DayGrid` („Tydzień”, „3 dni”: dzień pod kursorem – `pointedDay` z
+  `data-week-col` / `data-paste-day` nagłówka; `inWeek` / `focusIn('week')`; brak – `PASTE_WHERE_TEXT`). Dymek po Ctrl+C – `clipCopiedText`.

@@ -6,6 +6,7 @@
  * to come – from the assumed check-in, T2430; today the blocks of the plan not begun before now as if they ran by the plan, drawn as assumed – D641).
  */
 import { movableBlock, plannedSpan } from '@shared/engine/blocks'
+import { aheadBlock } from '@shared/engine/moveAhead'
 import { namedById } from '@shared/blockName'
 import { namingOf } from '@shared/engine/context'
 import { dueBadge } from '@shared/engine/caseDates'
@@ -166,7 +167,9 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
       // D305: a block not begun nor gone, with its own hour (`ownHourBlock`: not after another block, not a session, a lecture,
       // nor a class imported from the PDF of „zjazdy” – D357), not passed – the one rule of
       // `movableBlock`, also for the columns of „Tydzień” and „3 dni” (D417).
-      movable: movableBlock(info, f, to, nowIdx)
+      movable: movableBlock(info, f, to, nowIdx),
+      // D706: today a block gone by (begun, over, passed not begun) drags by its body to now or later.
+      ...(today != null && model.date === today && nowIdx != null && !movableBlock(info, f, to, nowIdx) && aheadBlock(info, f, to, nowIdx) ? { ahead: true as const } : {})
     })
   }
   // Blocks begun outside the plan („Pracuję”, a block begun by hand) or taken out of it after they began (D336): where

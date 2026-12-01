@@ -17,12 +17,13 @@ import { isBoundaryWork, ownHourBlock, plannedSpan, setsWorkEndBlock, startPlann
 import { settingsAtMinute, type DayContext, type DayState } from './day'
 import { fixedEndOf } from './forecast'
 import { workedUntilOf } from './explain'
-import { OPEN, compareOrder, endShiftOf, type EventOrder, isRunning, type AutoAction, isRunningRequest, lastRunEnd, ranMinutes, resumedWith, runShift, workSince, type BlockFact } from './facts'
+import { END_AT_RULE, OPEN, compareOrder, endShiftOf, type EventOrder, isRunning, type AutoAction, isRunningRequest, lastRunEnd, ranMinutes, resumedWith, runShift, workSince, type BlockFact } from './facts'
 import { activityOf, firstUseAfter, type Activity } from './activity'
 import { atOf, idxOf } from './grid'
 import { derivedId } from '../model/ids'
 import { groupOf } from './parallel'
 import { clickUndoEvents } from './clickUndo'
+import { compareEvents, isKnown } from '../model/events'
 
 /** „Przedłuż” of a fixed block works up to this long after its planned end (spec „Timer”, D227). */
 export const FIXED_EXTEND_WINDOW_MIN = 30
@@ -87,6 +88,18 @@ export type TimerAction =
   | { a: 'workEnd' }
   /** „Skończyłem: <nazwa>” (D666, D680 – `block` the one it names, in front or behind); without `block` – the running session (an older click). */
   | { a: 'finish'; block?: string }
+  /**
+   * „Zakończ o…” (D700, D706): the running block (in front or behind) ended at `to` (ms) – an hour from its start to now (later – now), done;
+   * its runs cut there (`END_AT_RULE`); nothing begins, nothing moves. `undoFinishAt` – its „Cofnij”.
+   */
+  | { a: 'finishAt'; block: string; to: number }
+  | { a: 'undoFinishAt'; block: string }
+  /**
+   * D706: a begun block (ended or paused, not running) moved to now or later – its run taken off the day: an `undo` (`UNRUN_REASON`) of each event
+   * of its run (`RUN_KINDS`), so the day folds as if it never began; `rerun` – its „Cofnij” (those undos undone).
+   */
+  | { a: 'unrun'; block: string }
+  | { a: 'rerun'; block: string }
   | { a: 'cancel'; block: string }
   | { a: 'park'; block: string }
   | { a: 'confirm'; block: string }
@@ -666,6 +679,17 @@ function endInstant(state: DayState, t: TimerBlock, at: number): number {
 
 /** The end rule of a block taken out of the plan after it began (D336). */
 export const REMOVED_RULE = 'removed'
+export { END_AT_RULE }
+/** „Zakończ o…” (D700) with an hour before the block's start. */
+export const END_AT_BEFORE_START = 'koniec nie może być przed startem bloku'
+/** The reason of the undos that take a moved block's run off the day (D706, `unrun`) – `rerun` finds them by it. */
+export const UNRUN_REASON = 'unrun'
+/** The events of a block's run (D706): what `unrun` takes off the day – its cost changes stay (they count only after a start, `costChange.ts`). */
+export const RUN_KINDS: ReadonlySet<string> = new Set(['block.start', 'block.pause', 'block.resume', 'block.end', 'block.restart', 'block.fg', 'block.extend', 'block.shorten', 'block.confirm'])
+/** `unrun` of a block that runs now (D706 moves only a block that is not running). */
+export const UNRUN_RUNNING = 'ten blok biegnie – najpierw go zakończ'
+/** `rerun` of a block begun again since its move (its run before would stand beside the new one). */
+export const RERUN_BEGUN = 'tego już nie cofniesz – blok zaczął się po przeniesieniu'
 /** The end rule of a block ended by its last step ticked off (D474, `stepsFinish`). */
 export const STEPS_RULE = 'steps'
 
@@ -674,10 +698,11 @@ export const STEPS_RULE = 'steps'
  * or „Odcinam się” – a block whose end is taken back would run beside it („Cofnij” of a removal, `undoRemove`, and of an end
  * by the steps, `undoStepsFinish`).
  */
-function begunSinceEnd(state: DayState, f: { id: string; endOrder: EventOrder | null }): boolean {
+function begunSinceEnd(state: DayState, f: { id: string; endOrder: EventOrder | null }, byLog = false): boolean {
   const end = f.endOrder
   if (!end) return false
-  const later = (o: EventOrder) => compareOrder(o, end) > 0
+  // `byLog` (D700 – an end at an hour of the past): what was written after the end's click, whatever its instant.
+  const later = (o: EventOrder) => (byLog ? compareEvents(o, end) : compareOrder(o, end)) > 0
   return [...state.facts.blocks.values()].some((x) => x.id !== f.id && x.runs.some((r) => later(r.begun))) || state.facts.requests.some((r) => later(r.begun)) || state.facts.disconnect.some((d) => later(d.begun))
 }
 /** The refusal of a click of the bar made on a block no longer in front (D621, `code: 'moved'`; the bar says which block runs). */
@@ -1045,6 +1070,45 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
         return no('nie ma biegnącego bloku do zakończenia')
       }
       return yes([{ k: 'block.end', block: target.info.id, at: endInstant(state, target, at), done: isFixedLike(target.info) ? null : true, rule: target.info.rules.kind === 'session' ? 'finished' : 'endNow', fin: true }])
+    }
+    case 'finishAt': {
+      // „Zakończ o…” (D700): the running block it names – in front or behind – ended at the hour chosen (never after now; a fixed block past its
+      // window – in its window, as „Skończyłem”), done; nothing begins, nothing is parked, nothing moves (D706: the gap stays).
+      const target = [t.fg, ...t.bg].find((x) => x?.info.id === act.block) ?? null
+      if (!target) {
+        const f = state.facts.blocks.get(act.block)
+        if (f?.endedAt != null) return no(ALREADY_OVER, null, 'alreadyOver')
+        if (f?.startedAt != null) return no(SHOWN_PAUSED, null, 'moved')
+        return no('nie ma biegnącego bloku do zakończenia')
+      }
+      if (typeof act.to !== 'number' || !Number.isFinite(act.to)) return no('nieznana godzina końca')
+      const to = Math.min(act.to, at)
+      if (idxOf(state.grid, to) < target.startedAt) return no(END_AT_BEFORE_START)
+      return yes([{ k: 'block.end', block: target.info.id, at: endInstant(state, target, to), done: isFixedLike(target.info) ? null : true, rule: END_AT_RULE, fin: true }])
+    }
+    case 'undoFinishAt': {
+      // Its „Cofnij”: the end taken back – the block runs on from where it was – while nothing has begun since (as „Cofnij” of a removal).
+      const f = state.facts.blocks.get(act.block)
+      if (!f?.endId || f.endRule !== END_AT_RULE || f.endedAt == null) return no('ten blok nie skończył się przez „Zakończ o…”')
+      // Since the click (the log's order – the end's own instant lies in the past, before what ran meanwhile beside it).
+      if (begunSinceEnd(state, f, true)) return no('tego już nie cofniesz – po zakończeniu zaczął się inny blok, prośba albo „Odcinam się”')
+      return yes([{ k: 'undo', at, target: f.endId, reason: 'user' }])
+    }
+    case 'unrun': {
+      // D706: the run of a begun block (ended, or paused) off the day – every live event of it undone; one running now is not moved.
+      const f = state.facts.blocks.get(act.block)
+      if (!f || f.startedAt == null) return no(NOT_BEGUN, null, 'notBegun')
+      if (isRunning(f)) return no(UNRUN_RUNNING, null, 'notRunning')
+      const ids = ctx.events.filter((e) => isKnown(e) && RUN_KINDS.has(e.k) && (e as { block?: unknown }).block === act.block && !state.facts.undone.has(e.id)).map((e) => e.id)
+      return yes(ids.map((target) => ({ k: 'undo', at, target, reason: UNRUN_REASON })))
+    }
+    case 'rerun': {
+      // Its „Cofnij”: the undos `unrun` wrote for this block undone (the run back as it was) – not once the block began again.
+      if (state.facts.blocks.get(act.block)?.startedAt != null) return no(RERUN_BEGUN)
+      const ofBlock = new Set(ctx.events.filter((e) => isKnown(e) && RUN_KINDS.has(e.k) && (e as { block?: unknown }).block === act.block).map((e) => e.id))
+      const undos = ctx.events.filter((e) => isKnown(e) && e.k === 'undo' && e.reason === UNRUN_REASON && ofBlock.has(e.target) && !state.facts.undone.has(e.id))
+      if (!undos.length) return no('nie ma przebiegu do przywrócenia')
+      return yes(undos.map((u) => ({ k: 'undo', at, target: u.id, reason: 'user' })))
     }
     case 'cancel': {
       const info = byId.get(act.block)

@@ -8,7 +8,8 @@
  * of the group changes (Z4-A) is joined to the screens.
  */
 import type { CategoryKind, Costs } from '@shared/model/categories'
-import { parseDuration } from '@shared/format'
+import { END_AT_LABEL, type EndAtRange } from '@shared/blockEnd'
+import { clock, parseDuration } from '@shared/format'
 import { groupCount } from '@shared/groupText'
 import { groupSummary } from '@shared/groupSummary'
 import { routineMinutes } from '@shared/model/routines'
@@ -104,6 +105,8 @@ export interface MenuNow {
   running: ReadonlyMap<string, string>
   /** Today's blocks gone by not begun „Odbył się wg planu” takes (`pastHappened` – D655's and, D674, those another block overlapped as planned). */
   past: ReadonlySet<string>
+  /** D700: the running blocks' ranges of „Zakończ o…” (`blockNowOf`); left out – no such entry. */
+  endAt?: ReadonlyMap<string, EndAtRange>
 }
 
 /** D670: the entry of the menu and the button of the block's panel for a block gone by not begun. */
@@ -134,6 +137,8 @@ export interface BlockMenuOn {
   finish?: (id: string) => void
   /** „Odbył się wg planu” of the selected blocks gone by not begun (D670, with `MenuCtx.now`): one write, one „Cofnij”. */
   happened?: (ids: string[]) => void
+  /** „Zakończ o…” of a running block (D700, with `MenuCtx.now.endAt`): the hour typed – a reason it is refused (the field stays), or nothing (done). */
+  finishAt?: (id: string, text: string) => string | void
 }
 
 /** The entry of D657 (T3094) – right after „Koszt…”. */
@@ -210,7 +215,8 @@ const checked = (values: boolean[]): { check?: 'all' | 'some' } => {
  * „Koszt…”, only with `on.sources`), „Zapisz jako szablon…” and „Zapisz jako rutynę…”
  * (N15 – where the screen gives `on.saveAs`), „Usuń” – a template has no rest of the day, cancelling, parking nor move to a day. Nothing is forbidden (D72): the blocks a change does not concern are left by it and counted in the line.
  * Today's „Dziś” (`ctx.now` with `on.finish` / `on.happened`, 1.39.0) begins it with what the moment asks: „Skończyłem: <nazwa>” on a running tile
- * alone – in front or behind (D669, D675) – and „Odbył się wg planu” for the selected blocks gone by not begun (D670, D674).
+ * alone – in front or behind (D669, D675) – with „Zakończ o…” (D700: a field of an hour from its start to now in its submenu), and „Odbył się wg planu”
+ * for the selected blocks gone by not begun (D670, D674).
  */
 export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockMenuOn): MenuEntry[] {
   const categories = [...new Set(blocks.map((b) => b.categoryId))]
@@ -337,6 +343,13 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
   const running = one != null ? now?.running.get(one) : undefined
   const finish = on.finish
   if (one != null && running != null && finish) first.push({ label: finishedLabel(shortTitle(running, FINISH_NAME_CHARS)), onPick: () => finish(one), testId: 'block-menu-finish' })
+  // D700: „Zakończ o…” of a running tile alone – the field of the hour, from its start to now (first: the planned end, at most now).
+  const range = one != null ? now?.endAt?.get(one) : undefined
+  const finishAt = on.finishAt
+  if (one != null && range && finishAt) {
+    const span = `${clock(range.from % 1440)}–${clock(range.to % 1440)}`
+    first.push({ label: END_AT_LABEL, testId: 'block-menu-end-at', submenu: [{ kind: 'field', label: `Godzina końca (${span})`, initial: clock(range.initial % 1440), placeholder: span, onSubmit: (text) => finishAt(one, text), testId: 'block-menu-end-at-field' }] })
+  }
   const past = now ? ids.filter((id) => now.past.has(id)) : []
   const happened = on.happened
   if (past.length && happened) first.push({ label: HAPPENED_LABEL, onPick: () => happened(past), testId: 'block-menu-happened' })

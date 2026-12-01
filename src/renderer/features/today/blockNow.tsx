@@ -4,13 +4,25 @@
  * block now, done, beginning nothing; in the menu also a block running behind, D675), a block gone by not begun has „Odbył się wg planu” (D670 – the
  * write of „Potwierdź minione wg planu”, `pastHappened`: also a block behind, also one whose hours passed with the app off, also one whose place another
  * block took as planned – D674, with the energy module or without; one „Cofnij” in the toast). A running block (not a fixed one nor a session) has
- * „Zaparkuj” (D682 – the bar's action `park` with its id: it stops now, not done, „Zaparkowano: … · Cofnij” in the bar).
+ * „Zaparkuj” (D682 – the bar's action `park` with its id: it stops now, not done, „Zaparkowano: … · Cofnij” in the bar). A running block (in front or
+ * behind) has „Zakończ o…” (D700, D706 – never on the bar): a field of an hour from its start to now; the block ends there, done, nothing moves (the gap
+ * stays), the line of „Dziś” says „Zakończono o HH:MM · Cofnij”.
  */
+import { useState } from 'react'
+import type { TimerResult } from '@shared/api'
+import { END_AT_LABEL, endAtLineText, parseEndAt, type EndAtRange } from '@shared/blockEnd'
 import { pastHappened } from '@shared/engine/confirmPast'
+import { atOf } from '@shared/engine/grid'
 import { timerNow } from '@shared/engine/timer'
+import { clock } from '@shared/format'
+import { logicalMinuteOf, placeLogical } from '@shared/time/day'
 import { finishedLabel } from '@shared/widget'
 import { useBusy } from '../../lib/busy'
+import { useEscapeLayer } from '../../lib/escape'
+import { UNDO_DONE } from '../../lib/undoStack'
 import type { DayModel } from '../../store/day'
+import { showGroupLine, UndoNotDone, type GroupAnswer } from '../../store/groupLine'
+import { toast } from '../../store/ui'
 import { HAPPENED_LABEL } from '../plan/groupMenu'
 import { confirmPast } from './ConfirmPast'
 
@@ -23,16 +35,124 @@ export interface BlockNow {
   behind: ReadonlySet<string>
   parkable: ReadonlySet<string>
   past: ReadonlySet<string>
+  /** D700: the running blocks (in front and behind) – where the field of „Zakończ o…” may go (from the start to now; first – the planned end, at most now). */
+  endAt: ReadonlyMap<string, EndAtRange>
 }
 
-const NOTHING: BlockNow = { front: null, behind: new Set(), parkable: new Set(), past: new Set() }
+const NOTHING: BlockNow = { front: null, behind: new Set(), parkable: new Set(), past: new Set(), endAt: new Map() }
 
 /** What the day `model` has now (D666, D670, D674, D675) – only today; another day – nothing. */
 export function blockNowOf(model: DayModel, today: string): BlockNow {
   if (model.date !== today) return NOTHING
   const t = timerNow(model.state)
   const parkable = [t.fg, ...t.bg].filter((x) => x != null && !x.info.fixed && x.info.rules.kind !== 'session').map((x) => x!.info.id)
-  return { front: t.fg?.info.id ?? null, behind: new Set(t.bg.map((x) => x.info.id)), parkable: new Set(parkable), past: new Set(pastHappened(model.state).map((x) => x.id)) }
+  const lm = (idx: number) => logicalMinuteOf(model.date, atOf(model.state.grid, idx))
+  const nowMin = lm(model.state.now)
+  const endAt = new Map(
+    [t.fg, ...t.bg].flatMap((x): Array<[string, EndAtRange]> => {
+      if (!x) return []
+      const from = lm(x.startedAt)
+      return [[x.info.id, { from, to: Math.max(from, nowMin), initial: Math.max(from, Math.min(lm(x.plannedEnd), nowMin)) }]]
+    })
+  )
+  return { front: t.fg?.info.id ?? null, behind: new Set(t.bg.map((x) => x.info.id)), parkable: new Set(parkable), past: new Set(pastHappened(model.state).map((x) => x.id)), endAt }
+}
+
+/** A call of the main process that failed (IPC): our words, never Electron's (as T3197). */
+export const END_AT_FAILED_TEXT = 'Nie zakończono – sprawdź oś.'
+
+/** The field's range with now read again (the day is counted every half a minute: the minute of now is always allowed). */
+export const liveEndAt = (date: string, range: EndAtRange, now = Date.now()): EndAtRange => ({ ...range, to: Math.max(range.to, logicalMinuteOf(date, now)) })
+
+/**
+ * „Zakończ o…” (D700, D706): the running block `id` of `date` ended at the logical minute `minute` (the main process judges it on the day as it is then – a
+ * block over meanwhile is said); the line of „Dziś” „Zakończono o HH:MM · Cofnij” – its „Cofnij” takes the end back (the block runs on). True – written.
+ */
+export async function endBlockAt(date: string, id: string, minute: number): Promise<boolean> {
+  let r: TimerResult
+  try {
+    r = await window.rd.timer({ a: 'finishAt', block: id, day: date, to: placeLogical(date, minute) })
+  } catch (e) {
+    console.warn('„Zakończ o…”: zapis nie powiódł się', e)
+    toast(END_AT_FAILED_TEXT, 'error')
+    return false
+  }
+  if (!r.ok) {
+    toast(`Nie zakończono: ${r.why ?? 'nie udało się zapisać'}`, 'error')
+    return false
+  }
+  showGroupLine('today', { text: endAtLineText(minute), undo: () => undoEndAt(date, id) })
+  return true
+}
+
+/** Its „Cofnij”: the end taken back (refused – said: something began since); the IPC failing – the line stays for another try. */
+async function undoEndAt(date: string, id: string): Promise<GroupAnswer> {
+  let r: TimerResult
+  try {
+    r = await window.rd.timer({ a: 'undoFinishAt', block: id, day: date })
+  } catch (e) {
+    console.warn('„Zakończ o…”: cofnięcie nie powiodło się', e)
+    toast('Nie cofnięto – sprawdź oś.', 'error')
+    throw new UndoNotDone()
+  }
+  return r.ok ? UNDO_DONE : `Nie cofnięto: ${r.why ?? 'nie udało się zapisać'}`
+}
+
+/** The button „Zakończ o…” of the panel and, open, its field (Enter or „Zakończ” – the end; Esc or „Anuluj” – nothing). */
+function EndAtButton({ id, date, range }: { id: string; date: string; range: EndAtRange }) {
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const [why, setWhy] = useState<string | null>(null)
+  const [busy, run] = useBusy()
+  useEscapeLayer(open, () => setOpen(false))
+  if (!open)
+    return (
+      <button
+        type="button"
+        className="btn"
+        onClick={() => {
+          setText(clock(range.initial % 1440))
+          setWhy(null)
+          setOpen(true)
+        }}
+        data-testid="block-end-at"
+      >
+        {END_AT_LABEL}
+      </button>
+    )
+  const submit = () => {
+    const p = parseEndAt(text, liveEndAt(date, range))
+    if (!p.ok) {
+      setWhy(p.message)
+      return
+    }
+    void run(async () => {
+      if (await endBlockAt(date, id, p.value)) setOpen(false)
+    })
+  }
+  return (
+    <form
+      className="flex flex-wrap items-center gap-1"
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit()
+      }}
+      data-testid="block-end-at-form"
+    >
+      <input className="input w-20" autoFocus value={text} aria-label="Godzina końca" onChange={(e) => setText(e.currentTarget.value)} data-testid="block-end-at-field" />
+      <button type="submit" className="btn btn-accent" disabled={busy} data-testid="block-end-at-ok">
+        Zakończ
+      </button>
+      <button type="button" className="btn" onClick={() => setOpen(false)}>
+        Anuluj
+      </button>
+      {why && (
+        <span className="w-full text-[12px] text-rose" data-testid="block-end-at-why">
+          {why}
+        </span>
+      )}
+    </form>
+  )
 }
 
 /** „Skończyłem: <nazwa>” (D666, D669): the main process ends the block as the bar's button does – the bar says „Skończono: … · Cofnij”. */
@@ -54,6 +174,7 @@ export function BlockNowActions({ now, id, name, date }: { now: BlockNow; id: st
           {finishedLabel(name)}
         </button>
       )}
+      {now.endAt.has(id) && <EndAtButton id={id} date={date} range={now.endAt.get(id)!} />}
       {now.parkable.has(id) && (
         <button type="button" className="btn" onClick={() => parkBlock(id)} data-testid="block-park">
           Zaparkuj
