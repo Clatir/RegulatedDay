@@ -75,12 +75,10 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     najniższa energia do końca osi (N3, N22, „Ułóż”, N19), T3349–T3355 (szczegóły KO), sesja/wykład/zjazd poza przeciąganiem minionych, wygląd „Odcinam się” (D702 – propozycje w artefakcie).
     **Uwagi na później:** `confirmWindows` z `fixedEndOf` bez testu (T3343); blok przesuwany usunięty przed „Rozsuń” (T3344); próg bufora 3 przy kosztach całości – bufor proponowany po większości bloków ≥ 45 min (T3289).
 
-18. **1.43.0 – PR do `main` (1.12):** gałąź `claude/1.43-bufory` (drzewo `E:\CC-Projekty\RD-144`, scalone z 1.42.0). Decyzje 1.12: D710 („Odcinam się” – wariant A),
-    D711–D713 (progi regeneracji G/E/B/C, „Regeneracja po bloku: auto / zawsze / nigdy”, bufor = blok Regeneracji, bez przejścia po regeneracji), D714 (Pauza w panelu
-    i menu kafelka; Zaparkuj = koniec + wiersz w rytuale), D715 (pasek po 04:00 – wczorajszy blok w tle nie trzyma paska; pytanie rano o zawieszony blok); poprawki
-    odświeżania „Dziś” po Usuń/Skończyłem/Zaparkuj/Pauza (ponowny odczyt, odmowa w oknie). T3363–T3412 (T3412 – rejestr T1997–T2999 wydzielony). Przeglądy xhigh r1–r3
-    + przegląd i kontrola końcowa (T3403–T3411). Testy na c1269d95: unit/web 7440, E2E 189/0 (17 pominiętych – tylko Windows CI). Lokalny instalator 1.43.0 w Pobranych (1.12 13:18).
-    **Dalej:** CI Linux+Windows → scalenie → sprawdzić wydanie `v1.43.0` → odbiór; potem usunąć drzewa RD-139c, RD-141a, RD-142s, RD-142r, RD-143, RD-142, RD-144.
+18. **1.43.0 – WYDANE** 1.12 19:24 UTC (PR #120, main 21035e8d, run 46705322570). Decyzje 1.12: D710 („Odcinam się” – wariant A), D711–D713 (progi regeneracji
+    G/E/B/C, „Regeneracja po bloku: auto / zawsze / nigdy”, bufor = blok Regeneracji), D714 (Pauza w panelu i menu kafelka; Zaparkuj = koniec + wiersz w rytuale), D715 (pasek
+    po 04:00, pytanie rano o zawieszony blok); odświeżanie „Dziś” po Usuń/Skończyłem/Zaparkuj/Pauza. T3363–T3412. Przebieg przeglądów – w historii gałęzi `claude/1.43-bufory`.
+    **Dalej:** odbiór na Windows; usunąć drzewa RD-139c, RD-141a, RD-142s, RD-142r, RD-143, RD-142, RD-144.
     **Do potwierdzenia:** wybory widoczne z przeglądów 1.43 (T3363–T3411) – lista w raporcie nocy/dnia.
 
 ## Do odbioru na Windows
