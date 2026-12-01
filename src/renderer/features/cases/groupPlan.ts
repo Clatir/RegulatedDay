@@ -20,7 +20,7 @@ import { planCases, type GroupPlanResult } from '../../store/casesGroup'
 import type { CasePushed } from '../../store/cases'
 import { useData } from '../../store/data'
 import { countDay, type DayModel } from '../../store/day'
-import { addChange, axisSpanOf, changedPlan, type DayChange } from '../today/dayPush'
+import { addChange, axisSpanOf, changedPlan, moveOverlap, type DayChange } from '../today/dayPush'
 import { tellTaken } from '../today/dayActions'
 import type { StartWhere } from './casesUi'
 import { caseFreeStart, ownBlocksOf } from './gapSlots'
@@ -35,7 +35,8 @@ export const plannableOf = (items: readonly CaseItem[], copy = false): CaseItem[
  * before it hold their starts in each push (`placed`, as D528's – the write puts each sprawa at its own start one after another, T3071).
  * Returns the new blocks and the pushed ones with their last starts, and `after` – the day's plan as the write leaves it (every new
  * block at its start, the pushed ones at their last starts, without the old blocks, the buffers taken and what is anchored to them): the
- * axis of „Od której?” draws it (D658, T3060) – one count for the preview and the write (`planGroupOnAxis`).
+ * axis of „Od której?” draws it (D658, T3060) – one count for the preview and the write (`planGroupOnAxis`). `fixedAt` – the earliest start of a
+ * fixed block a new block lies on (D701: they stay beside it, said in the line; null – none, or a day gone by).
  */
 export function planningOfGroup(
   model: DayModel,
@@ -43,7 +44,7 @@ export function planningOfGroup(
   rs: readonly RequestRecord[],
   startMin: number,
   copy = false
-): { blocks: PlanBlock[]; pushed: CasePushed[]; taken: Array<{ id: string; caseId: string }>; changes: Array<{ caseId: string; change: Pick<DayChange, 'block' | 'takes'> }>; after: PlanBlock[] } {
+): { blocks: PlanBlock[]; pushed: CasePushed[]; taken: Array<{ id: string; caseId: string }>; changes: Array<{ caseId: string; change: Pick<DayChange, 'block' | 'takes'> }>; after: PlanBlock[]; fixedAt: number | null } {
   // The rule of the write (`ownBlocksOf`): a day gone by keeps the old blocks (T3079); a copy has none of before.
   const own = copy ? new Set<string>() : ownBlocksOf(model, rs, today)
   // T3140: a begun block anchored to an old one stays with its own start (the rule of the write, `casePlan`).
@@ -59,10 +60,13 @@ export function planningOfGroup(
   const spans: Array<{ buffer: PlanBlock; span: { startMin: number; endMin: number } }> = []
   const changes: Array<{ caseId: string; change: Pick<DayChange, 'block' | 'takes'> }> = []
   let at = startMin
+  let fixedAt: number | null = null
   for (const r of rs) {
     // D513: a copy is a new sprawa – it has no block of before.
     const block = caseBlock(copy ? { ...r, day: null, block: null } : r, at, model.state.settings.categories)
     const change = addChange(day, block, pushes, new Set(blocks.map((b) => b.id)))
+    const onFixed = pushes ? moveOverlap(day, change, model.date === today ? 'forecast' : 'plan').fixedAt : null
+    if (onFixed != null) fixedAt = fixedAt == null ? onFixed : Math.min(fixedAt, onFixed)
     for (const p of change.pushed) starts.set(p.id, p.startMin)
     if (change.takes) {
       const span = axisSpanOf(day, change.takes.id)
@@ -86,7 +90,7 @@ export function planningOfGroup(
     const block = model.ctx.plan.find((b) => b.id === id)
     return block ? [{ block, startMin }] : []
   })
-  return { blocks, pushed, taken, changes, after: [...day.ctx.plan] }
+  return { blocks, pushed, taken, changes, after: [...day.ctx.plan], fixedAt }
 }
 
 /** The lowest energy of the day before and after a change (D529), as shown – only for a day with a forecast of energy. */
@@ -118,9 +122,13 @@ export function lowestEnergyChange(model: DayModel, after: RawRecord | null | un
   return from != null && to != null ? { from, to } : null
 }
 
-/** What putting a group on the axis did, with the lowest energy of the day before and after (null – no forecast, nothing changed). */
+/**
+ * What putting a group on the axis did, with the lowest energy of the day before and after (null – no forecast, nothing changed) and the start of the
+ * fixed block the new blocks lie on (D701; null – none).
+ */
 export interface GroupAxisResult extends GroupPlanResult {
   energy: EnergyChange | null
+  fixedAt: number | null
 }
 
 /**
@@ -129,7 +137,7 @@ export interface GroupAxisResult extends GroupPlanResult {
  * blocks are counted without them and written while the day's plan after the change has them (`planCases`).
  */
 export async function planGroupOnAxis(model: DayModel, today: string, items: readonly CaseItem[], startMin: number, copy = false): Promise<GroupAxisResult> {
-  const { pushed, taken, changes } = planningOfGroup(model, today, plannableOf(items, copy).map((x) => x.record), startMin, copy)
+  const { pushed, taken, changes, fixedAt } = planningOfGroup(model, today, plannableOf(items, copy).map((x) => x.record), startMin, copy)
   const r = await planCases(
     items.map((x) => x.record.id),
     model.date,
@@ -146,7 +154,7 @@ export async function planGroupOnAxis(model: DayModel, today: string, items: rea
     told.add(id)
     tellTaken(model, x.change)
   }
-  return { ...r, energy: r.saved && r.changed > 0 ? lowestEnergyChange(model, r.undo.find((u) => u.rel === paths.day(model.date))?.after) : null }
+  return { ...r, energy: r.saved && r.changed > 0 ? lowestEnergyChange(model, r.undo.find((u) => u.rel === paths.day(model.date))?.after) : null, fixedAt: r.saved && r.changed > 0 ? fixedAt : null }
 }
 
 /**

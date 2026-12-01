@@ -2,8 +2,8 @@
  * „Rozłóż w luki” (D624, N5): the sprawy put one by one, in the order given, into the first free gap of the day that holds the whole
  * estimate – first-fit, a sprawa that fits nowhere is counted and the next ones still try; starts on the grid of 5 min, not before now
  * (nor the wake), not past the maximum (nor the bedtime); a gap is a place of the day's foreground forecast as `freeStart` finds it, and a
- * sprawa stands in it only where the forecast shows it there and moves nothing else (no pushing apart, D367 does not act – the transition
- * buffer between categories counts).
+ * sprawa stands in it only where the forecast shows it there and moves nothing else (no pushing apart, D367 does not act). The forecast is
+ * the rigid axis (D708): a block of its own hour stands at it, beside a fixed block it lies on; the transition buffer moves none of them.
  */
 import { describe, expect, it } from 'vitest'
 import { marketDay } from '@shared/calendar/holidays'
@@ -162,19 +162,19 @@ describe('fillDayGaps – luki dnia z prognozy', () => {
     expect(r.skipped).toEqual(['t3'])
   })
 
-  it('bez rozsuwania: bufor przejścia między kategoriami się liczy – 30 min nie mieszczą się w luce 30 min, 20 min stają od 10:05', () => {
+  it('sztywna oś (D708): bufor przejścia nie odsuwa sprawy od bloku innej kategorii – 30 min staje od 10:00 w luce 30 min', () => {
     const plan = [own('a', '08:00', 120, 'analiza'), own('b', '10:30', 510, 'analiza')]
     const { ctx, state } = day(plan, '08:00', { settings: {} })
-    expect(fillDayGaps(ctx, state, [task('t30', 30)])).toEqual({ placed: [], skipped: ['t30'] })
-    expect(starts(fillDayGaps(ctx, state, [task('t20', 20)]))).toEqual([['t20', lm('10:05')]])
+    // Before 1.42 (the chain): the transition buffer put the sprawa at 10:05 – 30 min skipped, 20 min from 10:05.
+    expect(starts(fillDayGaps(ctx, state, [task('t30', 30)]))).toEqual([['t30', lm('10:00')]])
+    expect(starts(fillDayGaps(ctx, state, [task('t20', 20)]))).toEqual([['t20', lm('10:00')]])
   })
 
-  it('bez rozsuwania: sprawa, po której blok elastyczny pokazałby się później, nie staje w tej luce', () => {
-    // Same category as the block before (no buffer at its start), another than the block after: 30 min would move „b” by 5 min.
+  it('sztywna oś (D708): blok po sprawie stoi na swojej godzinie (nic się nie przesuwa) – sprawa 30 min staje w luce 30 min', () => {
     const plan = [own('a', '08:00', 120), own('b', '10:30', 510, 'analiza')]
     const { ctx, state } = day(plan, '08:00', { settings: {} })
-    expect(fillDayGaps(ctx, state, [task('t30', 30)]).skipped).toEqual(['t30'])
-    expect(starts(fillDayGaps(ctx, state, [task('t25', 25)]))).toEqual([['t25', lm('10:00')]])
+    // Before 1.42: „b” would be shown 5 min later behind the sprawa (the chain's transition buffer) – skipped.
+    expect(starts(fillDayGaps(ctx, state, [task('t30', 30)]))).toEqual([['t30', lm('10:00')]])
   })
 
   it('blok w tle nie zajmuje luki (jak „następne wolne miejsce”); bez spraw – nic', () => {
@@ -207,16 +207,12 @@ describe('fillDayGaps – luki dnia z prognozy', () => {
     expect(day([...plan, r.placed[0]!.block]).state.forecast.filter((p) => p.block.id !== 'a0').map((p) => [p.block.id, p.from, p.to])).toEqual(before)
   })
 
-  it('remis startu z blokiem elastycznym pokazanym później (przeskoczył za stały): start nie jest próbowany, tylko następny punkt siatki – wynik nie zależy od id (tu: pominięta)', () => {
-    // „m” planned at 10:00 jumps behind the fixed „fx” (10:30–11:00) to 11:00: the gap 10:00–10:30 is free, but at 10:00 the forecast would
-    // order the sprawa and „m” by their ids; from 10:05 „m” goes first and the sprawa after it – the gap does not hold it.
+  it('blok elastyczny zapisany na stałym stoi obok niego (D701) i zajmuje swoje miejsce: sprawa nie staje na nim – idzie w następną lukę, bez względu na id', () => {
+    // „m” planned at 10:00 lies on the fixed „fx” (10:30–11:00): the axis shows it 10:00–11:00 (before 1.42 the chain jumped it behind „fx” to 11:00 and
+    // the gap 10:00–10:30 looked free – a tie of the sprawa and „m” by their ids at 10:00).
     const plan = [own('a', '08:00', 120), own('m', '10:00', 60), own('fx', '10:30', 30, 'inne', { fixed: true }), own('c', '12:00', 420)]
     const { ctx, state } = day(plan)
-    for (const id of ['a0', 'zz', ...Array.from({ length: 24 }, () => newId())]) expect(fillDayGaps(ctx, state, [withId(id)])).toMatchObject({ placed: [], skipped: ['t'] })
-    // Without the tie (the block of „m” at 10:05 – the forecast orders by the start): the sprawa stands at 10:00 before it.
-    const apart = [own('a', '08:00', 120), own('m', '10:05', 60), own('fx', '10:30', 30, 'inne', { fixed: true }), own('c', '12:00', 420)]
-    const d = day(apart)
-    expect(starts(fillDayGaps(d.ctx, d.state, [withId('zz')]))).toEqual([['t', lm('10:00')]])
+    for (const id of ['a0', 'zz', ...Array.from({ length: 24 }, () => newId())]) expect(starts(fillDayGaps(ctx, state, [withId(id)]))).toEqual([['t', lm('11:00')]])
   })
 
   it('blok sprawy zaparkowany przed startem (10:00–10:30) – nie należy do łańcucha prognozy: sprawa wraca i staje o 10:00, luka mieści ją dokładnie', () => {

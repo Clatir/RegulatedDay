@@ -6,7 +6,7 @@
  * it meets too. Only the blocks of no hour of their own (and the paused ones) follow the real end of the one before (never earlier than
  * planned, never before now), with a transition buffer between blocks of different categories in the foreground, and jump behind a fixed
  * block they would hit (a protected life block stays before it). `chain` – the old chain for every flexible block (the push apart's count,
- * D367: where an insertion writes the blocks after it). A block waiting for „Zacznij” stands at its planned start, and once that
+ * D367: where an insertion writes the blocks after it; `pinned` – the block inserted, laid there as the axis shows it). A block waiting for „Zacznij” stands at its planned start, and once that
  * has passed, at now at the earliest (until its window ends); a session counts with its typical length.
  *
  * A group of parallel blocks (D476, D492, T1162) takes its time once: a block beside another one not begun yet stands where
@@ -56,6 +56,12 @@ export interface ForecastInput {
    * „Wstaw regenerację tutaj”, „Rozłóż w luki”, a buffer's „Wstaw”) and „Rozsuń” write the blocks after it. Absent – the rigid axis.
    */
   chain?: boolean
+  /**
+   * D708, D701: the blocks the chain still lays as the rigid axis does – the block an insertion puts (`pushApart`): one of its own hour at
+   * that hour (beside a fixed block it lies on, never behind it), a buffer of decompression right after its block's end. The chain counts
+   * what comes after them from there.
+   */
+  pinned?: ReadonlySet<string>
 }
 
 export interface Forecast {
@@ -324,7 +330,8 @@ export function forecast(inp: ForecastInput): Forecast {
     let due: number
     const place = placeOf(b)
     /** D708: a flexible block not begun of its own hour on the rigid axis – it stands at that hour. */
-    const own = !inp.chain && place == null && b.anchor == null && b.start != null && f?.startedAt == null
+    const rigid = !inp.chain || inp.pinned?.has(b.id) === true
+    const own = rigid && place == null && b.anchor == null && b.start != null && f?.startedAt == null
     let pushedByExt = false
     if (b.decompress?.source != null && b.anchor != null && place == null && f?.startedAt == null) {
       // A buffer of decompression not begun (T2455). Without a place: the blocks beside it counted each by itself (T2486).
@@ -362,8 +369,8 @@ export function forecast(inp: ForecastInput): Forecast {
         drop()
         continue
       }
-      // D708: right after its block's end – what else runs then stands beside it; the chain – after it.
-      const start = inp.chain ? Math.max(moment, m, cursor) : Math.max(moment, m)
+      // D708: right after its block's end – what else runs then stands beside it; the chain – after it (one pinned – as the axis has it).
+      const start = rigid ? Math.max(moment, m) : Math.max(moment, m, cursor)
       const room = Math.min(b.decompress.until ?? Number.POSITIVE_INFINITY, fixedFrom(start)) - start
       // A buffer you changed (D582, T2477: no cost of the plan's) is as long as you set it – never cut.
       const len = b.decompress.cost == null ? length : bufferRoom(length, room)

@@ -36,7 +36,7 @@ import { sampleDay, templateDayOf, versionFrom } from '../templates/templateDay'
 import { templateGroupCopy, templateShift, type TemplateDay } from '../templates/templatePush'
 import { axisSources } from '../templates/sessionChoices'
 import { onUnsettled } from '../today/dayPush'
-import { energyOptions, joinedOverlap, spreadDays, type DaySpread } from '../today/groupActions'
+import { daySpread, energyOptions, joinedOverlap, spreadDays, type DaySpread } from '../today/groupActions'
 import { overlapWords, SPREAD_LABEL } from '@shared/engine/rigid'
 import { moveUncountedText, moveUnreadableText, statusOf, type WeekMoveStatus } from '../week/weekMove'
 import { undoUnreadableText } from '../week/weekActions'
@@ -212,7 +212,7 @@ async function moveGroup(o: DayGroupDrag): Promise<GroupDragDone> {
   const lies = overlapWords(overlap)
   const text = dragLineText({ copy: false, moved, stayed: stayed.map((s) => s.why), energy: m.energy, series: m.series })
   const done: GroupDragDone = { status, moved, stayed, pushed, text: lies ? `${text} · ${lies}` : text, undo: null }
-  const spread = overlap?.blocks.length ? d.days.flatMap((x) => (x.spread?.length ? [{ date: x.date, plan: x.plan, pushed: x.spread }] : [])) : []
+  const spread = overlap?.blocks.length ? d.days.flatMap((x) => (x.spread?.length ? [daySpread(x.date, x.plan, x.spread, d.moved)] : [])) : []
   if (spread.length) done.spread = spread
   if (m.energy) done.energy = m.energy
   const fields = m.fields

@@ -83,6 +83,19 @@ export function dragChange(day: { ctx: DayContext; state: DayState }, id: string
   return { ...c, others: [...c.others, ...held], takes, pushed: [], ...(edge === 'end' ? { atMin: shown.startMin } : {}) }
 }
 
+/**
+ * Fields of block `b` changed in its panel (`patch`): the fields written over it and the other blocks the change writes – those of its group
+ * it left (D492, T1166: `placePatch`) and, when its start or length changes, the blocks „po bloku” after it at their places with their hours
+ * (D708 p. 3, as `dragChange`: they stay where they stand).
+ */
+export function panelChange(day: { ctx: DayContext; state: DayState }, b: PlanBlock, patch: Partial<PlanBlock>): { patch: Partial<PlanBlock>; others: BlockPatch[] } {
+  const plan = day.ctx.plan
+  const placed = placePatch(plan, b.id, patch)
+  const moves = (patch.startMin !== undefined && patch.startMin !== b.startMin) || (patch.durationMin !== undefined && patch.durationMin !== b.durationMin)
+  const held = moves ? anchorsToHours(plan, new Set([b.id]), axisMinuteOf(day), day.state.facts) : []
+  return { patch: placed.patch, others: [...placed.others, ...held] }
+}
+
 /** Where a block stands on the day's axis now (a logical minute – the forecast; none – its plan): where a block „po bloku” keeps its place (D708). */
 export function axisMinuteOf(day: { ctx: DayContext; state: DayState }): (id: string) => number | null {
   const g = day.state.grid
@@ -105,8 +118,8 @@ export function moveSpread(day: { ctx: DayContext; state: DayState }, c: DayChan
   return pushApart(day.ctx, day.state, planAfter(day.ctx.plan, c), c.block.id, { ...(c.atMin != null ? { atMin: c.atMin } : {}), onUnsettled })
 }
 
-/** D708 p. 2, D701: what the moved block lies on after the change (the axis the day shows – the forecast). */
-export const moveOverlap = (day: { ctx: DayContext; state: DayState }, c: DayChange): Overlap => overlapAfter(day.ctx, day.state, planAfter(day.ctx.plan, c), new Set([c.block.id]), 'forecast')
+/** D708 p. 2, D701: what the moved block lies on after the change, on the axis the day shows (today the forecast, another day its plan). */
+export const moveOverlap = (day: { ctx: DayContext; state: DayState }, c: DayChange, axis: 'forecast' | 'plan'): Overlap => overlapAfter(day.ctx, day.state, planAfter(day.ctx.plan, c), new Set([c.block.id]), axis)
 
 /** The plan without the buffer a change takes (D582). */
 const without = (plan: readonly PlanBlock[], taken: PlanBlock | null): PlanBlock[] => (taken ? plan.filter((b) => b.id !== taken.id) : [...plan])

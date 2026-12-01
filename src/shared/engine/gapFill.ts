@@ -4,9 +4,10 @@
  * is left out and counted; the next ones still try. Starts on the grid of 5 min, never before now (nor the day's wake), never past the
  * day's maximum (nor the bedtime). A gap is a free place of the day's foreground forecast – the one „następne wolne miejsce” finds
  * (`freeStart`: blocks in the background take none, cancelled and parked ones are not in the forecast) – and a sprawa stands in it only
- * where the forecast then shows it, with nothing else moved: no pushing apart (D367 does not act here), so the transition buffer between
- * categories and the rules of the forecast (a flexible block after a later one, a fixed block it would hit) decide; with the buffers of
- * decompression on, each plan tried has its buffers laid again (`replanned`) – a sprawa's own buffer takes its place in the gap too. Pure.
+ * where the forecast then shows it, with nothing else moved: no pushing apart (D367 does not act here). The forecast is the rigid axis the day
+ * shows (D708): a block of its own hour stands at it – a block lying on a fixed one beside it, taking its place – and the transition buffer
+ * between categories moves no such block (nor the sprawa); with the buffers of decompression on, each plan tried has its buffers laid again
+ * (`replanned`) – a sprawa's own buffer takes its place in the gap too. Pure.
  */
 import { PLAN_MIN, type DayFile, type PlanBlock } from '../model/plan'
 import type { SettingsChange } from '../model/settings'
@@ -174,13 +175,13 @@ export function planWithPut(ctx: DayContext, more: readonly PlanBlock[], laying?
 }
 
 /**
- * The forecast the gaps are looked for in (`shownWholeForecaster`, by the push apart's chain – „Rozłóż w luki” lays as before the rigid axis,
- * D708 p. 4) of a plan of the day – its foreground and background placed.
+ * The forecast the gaps are looked for in (`shownWholeForecaster` – the rigid axis the day shows, D708: a block lying on a fixed one stands beside
+ * it, and its place is taken – never the chain's, which would jump it behind) of a plan of the day – its foreground and background placed.
  */
 function shownOfPlan(ctx: DayContext, state: DayState): (plan: readonly PlanBlock[]) => Forecast {
   const g = state.grid
   const typeAt = (k: number) => settingsAtMinute(ctx.snapshot, state.facts, k).dayType
-  const forecastOf = shownWholeForecaster(ctx, state, true)
+  const forecastOf = shownWholeForecaster(ctx, state)
   return (plan) => forecastOf(blockInfos(g, plan, state.facts, ctx.snapshot.settings, routineCostsIn(ctx), typeAt))
 }
 
@@ -196,8 +197,8 @@ export function freeGaps(ctx: DayContext, state: DayState, laying?: GapLaying): 
 /**
  * „Rozłóż w luki” on the day of `ctx` / `state` (D624): `cases` in their order into the gaps of the day's forecast (`gapBounds`,
  * `dayGaps`), first-fit (`fillGaps`). A sprawa stands at a start only where the forecast with it (and with the ones put before it) shows
- * it at that start and shows every other block where it was – a later start the forecast gives it (the transition buffer) is tried
- * next, a block it would move leaves this gap to the next one; a start equal to the planned start of another flexible block is not tried
+ * it at that start and shows every other block where it was – a later start the forecast gives it (a „Przedłuż” running into it) is
+ * tried next, a block it would move leaves this gap to the next one; a start equal to the planned start of another flexible block is not tried
  * (the forecast would order the two by their ids – the result must not depend on a random one), the next point of the grid is. `laying`
  * given: each plan tried is the day's plan without its buffers, the sprawy put and the one tried, with the buffers laid again (`replanned`)
  * – a sprawa whose buffer would move a block does not stand there, and its buffer takes the gap with it. Nothing is pushed apart; the
@@ -210,7 +211,8 @@ export function fillDayGaps(ctx: DayContext, state: DayState, cases: readonly Ga
   const lm = (idx: number) => logicalMinuteOf(g.date, atOf(g, idx))
   const typeAt = (k: number) => settingsAtMinute(ctx.snapshot, state.facts, k).dayType
   const infosOf = (plan: readonly PlanBlock[]) => blockInfos(g, plan, state.facts, ctx.snapshot.settings, routineCostsIn(ctx), typeAt)
-  const forecastOf = shownWholeForecaster(ctx, state, true)
+  // D708: the gaps and what a try moves – on the axis the day shows (the rigid one); nothing is pushed apart here, so the chain counts nothing.
+  const forecastOf = shownWholeForecaster(ctx, state)
   const put: PlanBlock[] = []
   const planWith = (more: readonly PlanBlock[]): readonly PlanBlock[] => planWithPut(ctx, [...put, ...more], laying)
   let plan = planWith([])

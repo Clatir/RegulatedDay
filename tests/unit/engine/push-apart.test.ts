@@ -170,18 +170,17 @@ describe('D367 – rozsuwanie: kolejne bloki elastyczne dostają nowe godziny', 
     expect(push(s, '08:00', withBlock(plan, block({ id: 'x', cat: 'inne', at: '10:00', min: 60, bg: true, origin: 'user' })), 'x')).toEqual([])
   })
 
-  it('blok wydłużony dolną krawędzią przesuwa kolejne; wcześniejsze, za którym czeka, zostaje przed nim (miejsce na osi, nie w planie)', () => {
-    // o pushes p (planned 09:45, shown 10:00), p pushes x (planned 10:00, shown 10:45); q at 11:30.
-    const plan = [flex('o', '09:00', 60), flex('p', '09:45', 45), flex('x', '10:00', 45), flex('q', '11:30', 60)]
+  it('blok wydłużony dolną krawędzią przesuwa kolejne od miejsca na osi, nie w planie (sztywna oś – blok, którego godzina minęła, stoi od teraz)', () => {
+    // x planned 10:00, not begun at 10:15: the axis shows it from 10:15. Before 1.42 (the chain) the place on the axis was behind the blocks it
+    // waited for (o, p of before); on the rigid axis a block of its own hour stands at it – the bottom edge counts from there (D708, D701).
+    const plan = [flex('x', '10:00', 45), flex('q', '11:30', 60)]
     const s = day(plan)
-    // The bottom edge of x to 12:00: its length from where it is shown (10:45), its planned start unchanged.
-    const changed = withBlock(plan, { ...plan[2]!, durationMin: 75 })
-    const out = push(s, '08:00', changed, 'x', lm('10:45'))
+    // The bottom edge of x to 12:00: its length from where it is shown (10:15), its planned start unchanged.
+    const changed = withBlock(plan, { ...plan[0]!, durationMin: 105 })
+    const out = push(s, '10:15', changed, 'x', lm('10:15'))
     expect(moves(out)).toEqual(['q 11:30→12:00–13:00'])
-    const w = written(s, '08:00', changed, out)
-    // D708: p and x at their hours (the chain of before showed them at 10:00 and 10:45); the push from the chain's place is the one of before.
-    expect(w.at('p')).toEqual({ startMin: lm('09:45'), endMin: lm('10:30') })
-    expect(w.at('x')).toEqual({ startMin: lm('10:00'), endMin: lm('11:15') })
+    const w = written(s, '10:15', changed, out)
+    expect(w.at('x')).toEqual({ startMin: lm('10:15'), endMin: lm('12:00') })
   })
 
   it('nadmiar za zatwierdzoną granicą: rozsuwanie jest wyzwalaczem znacznika wariantów (jego warunek – koniec pracy po granicy)', () => {

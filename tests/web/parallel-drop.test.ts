@@ -70,7 +70,7 @@ describe('D492 – upuszczenie na blok w „Dziś”', () => {
     // Before 1.42: c pushed behind the group (11:00) by the drop itself.
     expect(c.pushed).toEqual([])
     expect(moveSpread(d, c).map((p) => [p.id, p.startMin])).toEqual([['c', lm('11:00')]])
-    expect(moveOverlap(d, c)).toEqual({ blocks: ['c'], fixedAt: null })
+    expect(moveOverlap(d, c, 'forecast')).toEqual({ blocks: ['c'], fixedAt: null })
     const hint = parallelHint(d, c, span('13:00', '14:00'), 'forecast')!
     expect(hint.span).toEqual(span('10:00', '11:00'))
     expect(hint.pushed).toBeNull()

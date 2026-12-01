@@ -10,7 +10,7 @@ import { blockJson, putBlock } from '@shared/data/dayEdits'
 import { paths } from '@shared/data/paths'
 import type { PlanBlock } from '@shared/model/plan'
 import { pushDayBlocks, withPushed } from '@renderer/features/today/dayActions'
-import { addChange, dragChange, moveOverlap, moveSpread, pushedSpans, pushedStarts } from '@renderer/features/today/dayPush'
+import { addChange, dragChange, moveOverlap, moveSpread, panelChange, pushedSpans, pushedStarts } from '@renderer/features/today/dayPush'
 import { useData } from '@renderer/store/data'
 import { block, lm, Scenario } from '../unit/engine/dsl'
 
@@ -33,7 +33,7 @@ describe('D367 – co zmienia przeciągnięcie albo „Dodaj” w „Dziś”', 
     // Before 1.42: b and c pushed to 11:30 and 12:30 by the drag itself.
     expect(c.pushed).toEqual([])
     expect(pushedSpans(d, c, 'forecast')).toBeNull()
-    expect(moveOverlap(d, c)).toEqual({ blocks: ['b'], fixedAt: null })
+    expect(moveOverlap(d, c, 'forecast')).toEqual({ blocks: ['b'], fixedAt: null })
     expect(moveSpread(d, c).map((p) => [p.id, p.startMin])).toEqual([
       ['b', lm('11:30')],
       ['c', lm('12:30')]
@@ -77,6 +77,19 @@ describe('D367 – co zmienia przeciągnięcie albo „Dodaj” w „Dziś”', 
       ['b', lm('11:30')],
       ['c', lm('12:30')]
     ])
+  })
+})
+
+describe('D708 p. 3 – panel bloku: nowy początek albo długość', () => {
+  const PLAN2 = [flex('a', '10:00', 60), block({ id: 'f', cat: 'inne', after: 'a', min: 30, origin: 'user' }), flex('c', '13:00', 60)]
+
+  it('blok „po bloku” zostaje na swoim miejscu z godziną (jak przy przeciągnięciu); bez zmiany miejsca – nic poza blokiem', () => {
+    const d = day(PLAN2)
+    const a = PLAN2[0]!
+    // Before: only the block's own fields – „f” went with its anchor to 11:30.
+    expect(panelChange(d, a, { startMin: lm('10:30') })).toEqual({ patch: { startMin: lm('10:30') }, others: [{ id: 'f', patch: { anchor: null, startMin: lm('11:00') } }] })
+    expect(panelChange(d, a, { durationMin: 90 }).others).toEqual([{ id: 'f', patch: { anchor: null, startMin: lm('11:00') } }])
+    expect(panelChange(d, a, { note: 'x' }).others).toEqual([])
   })
 })
 

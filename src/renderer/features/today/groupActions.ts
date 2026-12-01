@@ -168,11 +168,19 @@ function dayEntry(date: string, before: RawRecord | null, after: RawRecord): Edi
   return before == null && deepEqual(after, dayRaw(null, date)) ? null : editOf(paths.day(date), before, after)
 }
 
-/** A day's „Rozsuń” (D708): the plan the move left (the push was counted on), and the starts it writes. */
+/** A day's „Rozsuń” (D708): the plan the move left (the push was counted on), the starts it writes, and the blocks the move put with their starts. */
 export interface DaySpread {
   date: string
   plan: readonly PlanBlock[]
   pushed: readonly PushedBlock[]
+  /** The blocks the move put (moved, copied, brought) – where it put them: „Rozsuń” only while they stand there. */
+  moved: ReadonlyArray<{ id: string; startMin: number | null }>
+}
+
+/** A day's „Rozsuń” after a move: `moved` – the ids of the blocks it put, their starts as `plan` (the plan the move left) has them. */
+export function daySpread(date: string, plan: readonly PlanBlock[], pushed: readonly PushedBlock[], moved: Iterable<string>): DaySpread {
+  const ids = new Set(moved)
+  return { date, plan, pushed, moved: plan.filter((b) => ids.has(b.id)).map((b) => ({ id: b.id, startMin: b.startMin })) }
 }
 
 /** The overlap of several days in one (the blocks of all of them, the earliest fixed start). */
@@ -185,8 +193,8 @@ export function joinedOverlap(list: ReadonlyArray<Overlap | undefined>): Overlap
 
 /**
  * „Rozsuń” (D708 p. 2): the push apart of before (D367) on a click – the starts counted at the move written over each day's file in its turn
- * (each over the block as the file holds it then), only on a day whose pushed blocks still start where the move left them (changed since –
- * nothing of that day: „Plan zmienił się…”). Written – the line of `view` „Przesunięto N bloków · Cofnij” (the fields' „Cofnij”, D313), today's
+ * (each over the block as the file holds it then), only on a day whose pushed blocks still start where the move left them and whose moved blocks
+ * still stand where it put them (changed since – a „Cofnij” of the move, another move – nothing of that day: „Plan zmienił się…”). Written – the line of `view` „Przesunięto N bloków · Cofnij” (the fields' „Cofnij”, D313), today's
  * bar hears it (the marker of variants). Returns what to say when nothing was written.
  */
 export async function spreadDays(view: GroupView, spreads: readonly DaySpread[], at = Date.now()): Promise<string | void> {
@@ -202,10 +210,15 @@ export async function spreadDays(view: GroupView, spreads: readonly DaySpread[],
       const file = files[d.date] ?? null
       const raw = dayRaw(file, d.date)
       const byId = new Map(d.plan.map((b) => [b.id, b]))
-      const stands = d.pushed.every((p) => {
-        const b = byId.get(p.id)
-        return b != null && blockNow(raw, d.date, b).startMin === p.fromMin
-      })
+      const stands =
+        d.pushed.every((p) => {
+          const b = byId.get(p.id)
+          return b != null && blockNow(raw, d.date, b).startMin === p.fromMin
+        }) &&
+        d.moved.every((m) => {
+          const b = byId.get(m.id)
+          return b == null || blockNow(raw, d.date, b).startMin === m.startMin
+        })
       if (!stands) {
         moved = true
         continue
@@ -401,7 +414,7 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
         told: rest ? rest.moved.length : c.pushed.length,
         over: rest?.over ?? null,
         ...('overlap' in c && c.overlap ? { overlap: c.overlap } : {}),
-        ...('spread' in c && c.spread?.length ? { spread: { date, plan: c.plan, pushed: c.spread } } : {}),
+        ...('spread' in c && c.spread?.length ? { spread: daySpread(date, c.plan, c.spread, [...judged.take, ...judged.along]) } : {}),
         day,
         plan: c.plan,
         events: c.begun.length ? simEvents(day.ctx, c.begun.map((b) => ({ k: 'block.cost', block: b.id, at, costs })), at) : [],
@@ -875,7 +888,7 @@ async function moveDays(days: readonly DayIds[], to: string, at: number): Promis
     if (!moved.length || bring == null) return []
     // D708 p. 2: the target's blocks stay – what „Rozsuń” would write and what the moved blocks lie on there.
     const p = there ? spreadInto(there.day, bring, to, moved, today, onUnsettled) : null
-    m.to = { file: toFile, bring, pushedRaw: bring, pushed: 0, day: there?.day ?? null, ...(p ? { spread: { date: to, plan: p.plan, pushed: p.spread }, overlap: p.overlap } : {}) }
+    m.to = { file: toFile, bring, pushedRaw: bring, pushed: 0, day: there?.day ?? null, ...(p ? { spread: daySpread(to, p.plan, p.spread, moved), overlap: p.overlap } : {}) }
     const bringEntry = editOf(paths.day(to), toFile, bring)
     const deps: EditEntry[] = []
     const place = (e: EditEntry) => (bringEntry ? 1 : 0) + deps.push(e) - 1

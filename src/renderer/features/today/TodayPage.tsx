@@ -77,11 +77,10 @@ import { begunIds } from '@shared/engine/facts'
 import { clickResize, newBlocksToast, patchDayBlock, pushDayBlocks, putChange, removeDayBlock, saveDay, saveParallel, setDayWake, showMoveLine, tellFreed, tellTaken, withTaken, type MoveLies } from './dayActions'
 import { copyPreview } from '../plan/blockCopy'
 import { copyDayBlock } from '../week/weekMove'
-import { addChange, dragChange, dragTaken, moveOverlap, moveSpread, panelTakes, parallelChange, parallelHint, planAfter, pushedSpans, pushedStarts, warnsOnBuffer, withBufferPushes, type DayChange } from './dayPush'
+import { addChange, dragChange, dragTaken, moveOverlap, moveSpread, panelChange, panelTakes, parallelChange, parallelHint, planAfter, pushedSpans, pushedStarts, warnsOnBuffer, withBufferPushes, type DayChange } from './dayPush'
 import { fixedOverlapText, overlapWords, SPREAD_LABEL } from '@shared/engine/rigid'
-import { spreadDays } from './groupActions'
+import { daySpread, spreadDays } from './groupActions'
 import { decompressWarning } from '@shared/engine/decompress'
-import { placePatch } from '@shared/engine/parallel'
 import { estimateOf, type CaseItem } from '@shared/engine/cases'
 import { CasesPanel } from '../cases/CasesPanel'
 import { carriedBy, planGroupDrop } from '../cases/groupActions'
@@ -524,8 +523,9 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     if (first !== 'only') return first
     const freed = isToday ? freedByEdit(model.state, b, { ...b, ...patch }) : null
     const state: SendState = { afterSend: false }
-    // D492 (T1166): a new start or „po bloku” of a block of a group takes it out of the group; the others stay together.
-    const placed = placePatch(plan, b.id, patch)
+    // D492 (T1166): a new start or „po bloku” of a block of a group takes it out of the group; the others stay together. D708 p. 3: a new start or
+    // length – the blocks „po bloku” after it stay where they stand, with their hours (as a drag).
+    const placed = panelChange(model, b, patch)
     // D386, D582: a block put on a buffer of decompression from its panel – the save at once, the buffer gone with it (a block of work: the warning).
     const after = { ...b, ...placed.patch }
     const takes = pushes && (patch.startMin !== undefined || patch.durationMin !== undefined || patch.categoryId !== undefined || patch.background !== undefined) ? panelTakes(model, b, after) : null
@@ -587,12 +587,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    */
   const liesOf = (c: DayChange): MoveLies => {
     if (!pushes) return { text: null }
-    const overlap = moveOverlap(model, c)
+    const overlap = moveOverlap(model, c, isToday ? 'forecast' : 'plan')
     const text = overlapWords(overlap)
     if (!text || !overlap.blocks.length) return { text }
     const spread = moveSpread(model, c)
     const after = planAfter(plan, c)
-    return { text, ...(spread.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays('today', [{ date, plan: after, pushed: spread }]) } } : {}) }
+    return { text, ...(spread.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays('today', [daySpread(date, after, spread, [c.block.id])]) } } : {}) }
   }
   /** D305, D708: a block moved by its body or an edge saved – only it moves; what it lies on said in the line of „Dziś” (`liesOf`). */
   const saveMove = async (c: DayChange) => {
@@ -688,7 +688,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     // D367: on a taken place it pushes the flexible blocks after it apart (the bar's line has the „Cofnij” then).
     const c = addChange(model, b, pushes)
     // D701: planned onto a fixed block it stays beside it – said („nakłada się na stały (12:30)”).
-    const onFixed = pushes ? moveOverlap(model, c).fixedAt : null
+    const onFixed = pushes ? moveOverlap(model, c, isToday ? 'forecast' : 'plan').fixedAt : null
     const { out, pushed } = await saveChange(c)
     if (!isSaved(out)) return 'failed'
     if (onFixed != null) toast(fixedOverlapText(onFixed), 'info')

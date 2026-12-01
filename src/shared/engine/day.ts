@@ -156,21 +156,22 @@ export const typicalOf =
  * in view) for blocks of the same day – changes of the plan tried before one is made (D367); `state.blocks` give back
  * the state's own forecast. The view, the buffer and the typical lengths are taken once, for every try.
  */
-export function shownForecaster(ctx: DayContext, state: DayState, chain = false): (blocks: readonly BlockInfo[]) => Placed[] {
-  const whole = shownWholeForecaster(ctx, state, chain)
+export function shownForecaster(ctx: DayContext, state: DayState, chain = false, pinned?: ReadonlySet<string>): (blocks: readonly BlockInfo[]) => Placed[] {
+  const whole = shownWholeForecaster(ctx, state, chain, pinned)
   return (blocks) => whole(blocks).placed
 }
 
 /**
  * `shownForecaster` with the whole forecast (also the order of its chain – `Forecast.chainOrder`, D624). `chain` – the push apart's chain
- * (D708: every flexible block after the one before it, `ForecastInput.chain`) instead of the rigid axis the day shows.
+ * (D708: every flexible block after the one before it, `ForecastInput.chain`) instead of the rigid axis the day shows; `pinned` – the blocks the
+ * chain lays as the axis does (`ForecastInput.pinned`: the block an insertion puts).
  */
-export function shownWholeForecaster(ctx: DayContext, state: DayState, chain = false): (blocks: readonly BlockInfo[]) => Forecast {
+export function shownWholeForecaster(ctx: DayContext, state: DayState, chain = false, pinned?: ReadonlySet<string>): (blocks: readonly BlockInfo[]) => Forecast {
   const m = state.now
   const view = viewAt(state.facts, m + 1)
   const { transitionBufferMin } = settingsAtMinute(ctx.snapshot, state.facts, m + 1).settings
   const typicalMin = typicalOf(ctx)
-  return (blocks) => forecast({ blocks, view, m, mode: 'typical', transitionBufferMin, typicalMin, ...(chain ? { chain } : {}) })
+  return (blocks) => forecast({ blocks, view, m, mode: 'typical', transitionBufferMin, typicalMin, ...(chain ? { chain, ...(pinned?.size ? { pinned } : {}) } : {}) })
 }
 
 /** `shownForecaster` for one set of blocks. */
@@ -369,16 +370,17 @@ function paint(flags: Uint32Array, from: number, to: number, spans: readonly Spa
 }
 
 /**
- * The forecast's places as spans from `m` (cut at `cap`). D708: on the rigid axis a block not begun may lie under the block running in front (it runs
- * over its start, it began late, „Przedłuż”) – the minutes count the running one there (what happens now), the one waiting for its turn only outside
- * it (it is not done twice in one minute).
+ * The forecast's places as spans from `m` (cut at `cap`). D708: on the rigid axis a flexible block not begun may lie under the block running in front
+ * (it runs over its start, it began late, „Przedłuż”) – the minutes count the running one there (what happens now), the one waiting for its turn only
+ * outside it (it is not done twice in one minute). A fixed block (or one waiting for „Zacznij”) under it counts in full (D701: it begins at its hour,
+ * the running one goes on beside it – both cost).
  */
 function underRunning(placed: readonly Placed[], m: number, cap: number): Span[] {
   const runs = placed.filter((p) => p.running && !p.bg).map((p) => ({ from: Math.max(p.from, m), to: Math.min(p.to, cap) }))
   const out: Span[] = []
   for (const p of placed) {
     const base: Span = { block: p.block, from: Math.max(p.from, m), to: Math.min(p.to, cap), bg: p.bg }
-    if (p.running || p.bg || !runs.length) {
+    if (p.running || p.bg || p.block.fixed || p.block.waits || !runs.length) {
       out.push(base)
       continue
     }

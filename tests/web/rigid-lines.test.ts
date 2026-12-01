@@ -78,4 +78,27 @@ describe('D708 – linie nad osią „Dziś”', () => {
     act(() => root.render(createElement(RigidLines, { model: m, seen: null, isToday: false, ahead: false, nameOf: (b: PlanBlock) => b.name ?? b.id })))
     expect(q('buffer-proposal')).toBeNull()
   })
+
+  it('kilka propozycji: linia mówi o najbliższej – po bloku, który kończy się najwcześniej (nie pierwszym w pliku dnia)', () => {
+    const heavy = (id: string, at: string, name: string): PlanBlock => ({ ...flex(id, at, 90, name), costs: { head: 0, emotions: 18, senses: 0, body: 0 } })
+    // The file holds the afternoon meeting first.
+    const plan = [heavy('late', '13:00', 'Popołudnie'), heavy('early', '09:00', 'Rano')]
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan })
+    useData.setState({ rd: { ...rdFrom({}), settings: [ON] } })
+    const m = model(plan, '08:00', s)
+    act(() => root.render(createElement(RigidLines, { model: m, seen: null, isToday: false, ahead: true, nameOf: (b: PlanBlock) => b.name ?? b.id })))
+    expect(q('buffer-proposal')!.getAttribute('data-source')).toBe('early')
+    expect(q('buffer-proposal')!.textContent).toContain('Bufor po „Rano”')
+  })
+
+  it('dziś: najbliższa według prognozy – spotkanie zaczęte wcześniej niż w planie kończy się przed drugim', () => {
+    const heavy = (id: string, at: string, name: string): PlanBlock => ({ ...flex(id, at, 90, name), costs: { head: 0, emotions: 18, senses: 0, body: 0 } })
+    // „b” planned first (09:00), „a” at 09:30 – but „a” began at 08:00 and ends at 09:30, „b” not begun yet ends at 10:30.
+    const plan = [heavy('b', '09:00', 'Drugie'), heavy('a', '09:30', 'Pierwsze')]
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan }).observe('07:00', null).start('a', '08:00')
+    useData.setState({ rd: { ...rdFrom({}), settings: [ON] } })
+    const m = model(plan, '08:30', s)
+    act(() => root.render(createElement(RigidLines, { model: m, seen: null, isToday: true, ahead: true, nameOf: (b: PlanBlock) => b.name ?? b.id })))
+    expect(q('buffer-proposal')!.getAttribute('data-source')).toBe('a')
+  })
 })

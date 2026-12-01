@@ -1,13 +1,12 @@
 /**
  * Kopia Ctrl + przeciągnięciem (D513) in the window – one way for „Dziś”, „3 dni” and „Tydzień” (also to another day), one for
  * „Szablony”: the copy of a block (`engine/copy.ts` – a new block of yours, the sprawy it is for copied as new ones, none of the
- * original's history) put at the hour of the drop with the flexible blocks after it pushed apart as for a new block (D367,
- * `copyChange`) – the file and the new sprawy in one edit of the queue, the sprawy going with the day (T923) – then the files of
- * the attachments the block sees copied for the copy in the background (the main process, T839: files of its own, never shared;
- * the save does not wait for them). The original never changes: it is neither written nor pushed (it stands as a fixed block –
- * `copyChange`). One „Cofnij” in the toast takes all of it back while the plan stands as the copy left it; the bar of „Dziś” only
- * hears of the pushing (its marker of variants, no line of its own – one „Cofnij”, as „Tydzień” has it, D400). Without a DOM
- * (tests in `tests/web`).
+ * original's history) put at the hour of the drop – in a day it stands there, nothing pushed apart (D707, D708: as a paste, T3306 – what
+ * it lies on said in the toast; `copyChange`; a template – `templateCopy`) – the file and the new sprawy in one edit of the queue, the sprawy going with the day (T923) –
+ * then the files of the attachments the block sees copied for the copy in the background (the main process, T839: files of its own,
+ * never shared; the save does not wait for them). The original never changes: it is neither written nor moved. One „Cofnij” in the
+ * toast takes all of it back while the plan stands as the copy left it; the bar of „Dziś” only hears of a push, if any (its marker of
+ * variants, no line of its own – one „Cofnij”, as „Tydzień” has it, D400). Without a DOM (tests in `tests/web`).
  */
 import type { EditOutcome, RawRecord } from '@shared/api'
 import { dayRaw, isRaw, putBlock } from '@shared/data/dayEdits'
@@ -32,8 +31,8 @@ import { copyChange, COPY_SPAN_ID, moveOverlap, pushedStarts, withBufferPushes, 
 import { overlapWords } from '@shared/engine/rigid'
 
 /**
- * What a copy of `block` dropped at `startMin` of a day to come (`pushes`) pushes apart – for the preview while it is held (the copy
- * under `COPY_SPAN_ID`, the original held where it is).
+ * The change of a copy of `block` dropped at `startMin` (`pushes` – a day to come: the buffer it lies on taken) – for the preview while it is
+ * held (the copy under `COPY_SPAN_ID` at its hour, nothing pushed apart – D707, T3306; the original where it is).
  */
 export function copyPreview(day: { ctx: DayContext; state: DayState }, block: PlanBlock, startMin: number, pushes: boolean): DayChange {
   return copyChange(day, copiedBlock(block, startMin, { id: COPY_SPAN_ID }), block.id, pushes)
@@ -147,7 +146,7 @@ export async function copyBlockTo(o: { to: string; today: string; startMin: numb
     // original held where it is (a copy never changes it).
     const c = copyChange(day, copy.block, block.id, o.to >= o.today)
     // D708: the copy stands at its hour – what it lies on said in the toast.
-    lies = o.to >= o.today ? overlapWords(moveOverlap(day, c)) : null
+    lies = o.to >= o.today ? overlapWords(moveOverlap(day, c, o.to === o.today ? 'forecast' : 'plan')) : null
     // D583 (T2485): with the blocks the buffers of the day after the copy push – as in „Dziś”.
     const pushed = pushedStarts(day.ctx.plan, { pushed: withBufferPushes(day, c, useData.getState().rd.settings, file ? dayFileFrom(file, o.to) : null, o.to >= o.today) })
     taken = c.takes ? { day, c } : null
