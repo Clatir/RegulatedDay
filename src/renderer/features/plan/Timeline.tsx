@@ -579,8 +579,11 @@ export function Timeline({
       const copy = copyOn(d, e)
       // D720 (T3464): Ctrl let go over the block it was held over – the swap there again, from where the pointer stands (no move of it needed).
       const at = lastAt.current
-      const swapWith = copy ? null : d.moved && d.grabRight && d.edge == null && !d.group && at ? swapAtRef.current(d.id, at.x, at.y) : d.swapWith
-      if (copy !== d.copy) setDrag({ ...d, copy, onto: copy ? null : d.onto, swapWith })
+      const again = !copy && d.moved && d.edge == null && !d.group && at != null
+      const swapWith = copy ? null : again && d.grabRight ? swapAtRef.current(d.id, at.x, at.y) : d.swapWith
+      // T3469: the same for D492's drop onto a block (grabbed by the left half).
+      const onto = copy ? null : again && !d.grabRight ? ontoAtRef.current(d.id, at.x, at.y) : d.onto
+      if (copy !== d.copy) setDrag({ ...d, copy, onto, swapWith })
     }
     // D531 (T1764): Esc while a group is held – moved or not yet past the 4 px – ends its gesture with nothing changed; it is the drag's alone
     // (heard first, in the capture phase): it never clears the selection under it, and the click after it is muted. N19 (T2581): the same for a block
@@ -764,9 +767,11 @@ export function Timeline({
     const tile = swapsOn ? tileAt(x, py, id) : null
     return tile && swapHintOf(id, tile.id) ? tile.id : null
   }
-  // The handlers of a hold are set up once for it: they read this render's `swapAt` (its day, its previews).
+  // The handlers of a hold are set up once for it: they read this render's `swapAt` and `ontoAt` (its day, its previews).
   const swapAtRef = useRef(swapAt)
   swapAtRef.current = swapAt
+  const ontoAtRef = useRef(ontoAt)
+  ontoAtRef.current = ontoAt
 
   /** D513: the drag `d` makes a copy – Ctrl held (`e`: the last event of the pointer or of the key), the body dragged, a copy taken here. */
   const copyOn = (d: Drag, e: { ctrlKey: boolean }): boolean => (!!onCopy || d.group) && d.edge == null && e.ctrlKey

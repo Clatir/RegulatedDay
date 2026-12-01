@@ -102,6 +102,23 @@ describe('oś (Timeline)', () => {
     expect(tile('b').style.cursor).toBe(SWAP_CURSOR)
   })
 
+  it('T3469: chwyt z lewej, Ctrl wciśnięty i puszczony nad prawą częścią celu bez ruchu – „Równolegle z …” wraca (puszczenie – onParallel)', async () => {
+    const onParallel = vi.fn(() => ({ startMin: 660, endMin: 690 }))
+    const onMove = vi.fn()
+    const parallelPreview = (_id: string, target: string) => ({ text: `Równolegle z ${target.toUpperCase()}`, span: { startMin: 660, endMin: 690 }, pushed: null })
+    const tile = await mount({ onMove, onParallel, parallelPreview, onCopy: vi.fn() })
+    pointer(tile('a'), 'pointerdown', 40, top(600) + 10)
+    pointer(tile('a'), 'pointermove', 170, top(660) + 15)
+    expect(q('parallel-hint')!.textContent).toBe('Równolegle z B')
+    ctrl('keydown')
+    expect(q('parallel-hint')).toBeNull()
+    ctrl('keyup')
+    expect(q('parallel-hint')!.textContent).toBe('Równolegle z B')
+    pointer(tile('a'), 'pointerup', 170, top(660) + 15, { buttons: 0 })
+    expect(onParallel).toHaveBeenCalledWith('a', 'b')
+    expect(onMove).not.toHaveBeenCalled()
+  })
+
   it('T3464: Ctrl wciśnięty i puszczony nad celem bez ruchu wskaźnika – zamiana znowu (puszczenie – onSwap)', async () => {
     const onSwap = vi.fn(() => ({ startMin: 630, endMin: 660 }))
     const onMove = vi.fn()
@@ -200,6 +217,20 @@ describe('kolumny (DayGrid)', () => {
     const a = q(`week-block-${MON}-a`)!
     expect(a.getAttribute('data-marked')).toBe('true')
     pointer(a, 'pointermove', colLeft(0) + 70, y(lm('11:00')) + 8, { buttons: 0 })
+    expect(a.style.cursor).toBe('')
+  })
+
+  it('T3470: kursor ⇄ zapamiętany sprzed zaznaczenia nie wraca po nim – po ruchu w zaznaczeniu na lewą połowę i odznaczeniu – bez ⇄', async () => {
+    stub({})
+    await mount([day(MON, [hb('a', lm('11:00'), lm('12:00')), hb('b', lm('13:00'), lm('14:00'))]), day(TUE, []), day(WED, [])])
+    const a = q(`week-block-${MON}-a`)!
+    pointer(a, 'pointermove', colLeft(0) + 70, y(lm('11:00')) + 8, { buttons: 0 })
+    expect(a.style.cursor).toBe(SWAP_CURSOR)
+    for (const id of ['a', 'b']) act(() => q(`week-block-${MON}-${id}`)!.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })))
+    // In the selection: the pointer goes to the left half.
+    pointer(a, 'pointermove', colLeft(0) + 20, y(lm('11:00')) + 8, { buttons: 0 })
+    // „b” off the selection: „a” is a block alone again – the pointer is on its left half, no „⇄”.
+    act(() => q(`week-block-${MON}-b`)!.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })))
     expect(a.style.cursor).toBe('')
   })
 

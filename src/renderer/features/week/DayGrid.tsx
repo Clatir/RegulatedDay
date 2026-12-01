@@ -1110,7 +1110,11 @@ export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve,
         grab?.down(e)
       }}
       onPointerMove={(e) => {
-        if (!swaps || !grab || !(b.movable || b.ahead)) return
+        // T3470: no cursor „⇄” here now (a block of a selection of two and more, one that does not drag) – none kept for later either.
+        if (!swaps || !grab || !(b.movable || b.ahead)) {
+          if (swapHalf) setSwapHalf(false)
+          return
+        }
         const right = !lifted?.() && grabHalf(e.clientX, e.currentTarget.getBoundingClientRect()) === 'right'
         if (right !== swapHalf) setSwapHalf(right)
       }}

@@ -256,3 +256,9 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T3462 | D720: kursor ⇄ nie pojawia się nad blokiem zaznaczenia dwóch i więcej (jego przeciągnięcie to grupa, D531) |
 | T3463 | D720: pasmo zamiany w kolumnach „Tygodnia” i „3 dni” ma długość z planu (`WeekSwap.durationMin`) – tę, którą zapisuje zamiana |
 | T3464 | D720: puszczenie Ctrl bez ruchu wskaźnika liczy cel zamiany na nowo w ostatnim położeniu wskaźnika (`lastAt` osi, `h.last` kolumn) |
+| T3465 | D721, przegląd xhigh r2: blok rozsunięty w szablonie przeliczany na godziny szablonu z postaci po zmianie (`after` – trzymany bez kotwicy), więc minuta dnia uwzględnia przesunięcie pobudki (`inTemplate`, `templateShift`) |
+| T3466 | D721: bloki trzymane i wychodzące z grupy przy przeciągnięciu w szablonie stoją tam, gdzie dzień może je pokazać (`reach`, D372) – w podglądzie i w zapisie tak samo |
+| T3467 | D708/D721: zaznaczony blok idący za kotwicą przez niezaznaczony blok „po bloku” (trzymany na godzinie) przesuwa się o tyle co reszta zaznaczonych, z godziną (`looseAlong` w `groupEdit.ts`; „Szablony” i „Dziś”) |
+| T3468 | D708 p. 3 / T1166 w „Szablonach”: przeciągnięcie bloku grupy równoległej zapisuje wyjście z grupy (`leaveGroup`), reszta zostaje grupą na swoim miejscu |
+| T3469 | D492: puszczenie Ctrl bez ruchu wskaźnika liczy na nowo także cel bloku równoległego (chwyt z lewej, `ontoAtRef`) |
+| T3470 | D720: `BlockBox` nie pamięta kursora ⇄, gdy w danej chwili jest niedozwolony |
