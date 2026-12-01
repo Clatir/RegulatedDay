@@ -11,10 +11,10 @@ import type { Names } from '@shared/blockName'
 import { dayRaw } from '@shared/data/dayEdits'
 import { paths } from '@shared/data/paths'
 import { movableBlock, plannedSpan } from '@shared/engine/blocks'
-import { aheadBlock, aheadDropOk, movedAheadText, withoutRun } from '@shared/engine/moveAhead'
+import { aheadBlock, aheadDropOk, movedAheadText, unanchored, withoutRun } from '@shared/engine/moveAhead'
 import { showGroupLine, UndoNotDone, undoneWith, type GroupAnswer } from '../../store/groupLine'
 import { toast } from '../../store/ui'
-import { PLAN_CHANGED_TEXT } from '../today/dayActions'
+import { PLAN_CHANGED_TEXT, UNRUN_FAILED_TEXT } from '../today/dayActions'
 import { undoWeekPush } from './weekActions'
 import { mayMoveBetween } from '@shared/engine/calendarViews'
 import { dayPlan } from '@shared/engine/createDay'
@@ -125,7 +125,7 @@ const aheadOf = (m: WeekMove, at: number) => (m.ahead ? { to: m.to, startMin: m.
  * zdjęty z dnia[ · Nakłada się…] · [Rozsuń ·] Cofnij”: its „Cofnij” brings the run back first (`rerun`), then the plan of the day(s).
  */
 export async function unrunMoved(m: WeekMove, res: WeekMoved): Promise<void> {
-  const push: WeekPush = res.push ?? { days: res.wrote ?? [] }
+  const push: WeekPush = res.push ?? { days: res.wrote ?? [], ...(m.from !== m.to ? { move: { blockId: m.blockId, name: m.name, from: m.from, to: m.to } } : {}) }
   const u = await timerOf({ a: 'unrun', block: m.blockId, day: m.from })
   if (!u.ok && u.code !== 'notBegun') {
     toast(`Nie przeniesiono: ${u.why ?? 'przebieg nie zszedł z dnia'}`, 'error', 6000)
@@ -144,17 +144,19 @@ export async function unrunMoved(m: WeekMove, res: WeekMoved): Promise<void> {
     return undoneWith(r.changed.length ? PLAN_CHANGED_TEXT : undefined)
   }
   const name = m.from === m.to ? m.name : `${m.name} na ${dayHeading(m.to, weekday(m.to) - 1)}`
-  const text = [movedAheadText(name), res.lies].filter((x): x is string => !!x).join(' · ')
+  // A block whose start was taken back meanwhile (`notBegun`) had no run to take off: the line says the move alone.
+  const text = [movedAheadText(name, u.ok), res.lies].filter((x): x is string => !!x).join(' · ')
   const act = res.push?.act
   showGroupLine('week', { text, undo, ...(act ? { act } : {}) })
 }
 
-/** A click of the timer whose IPC may throw: its answer. */
+/** A click of the timer whose IPC may throw: its answer – our words, never Electron's (T3197; the error to the console). */
 async function timerOf(req: TimerIn): Promise<TimerResult> {
   try {
     return await window.rd.timer(req)
   } catch (e) {
-    return { ok: false, why: e instanceof Error ? e.message : String(e), confirm: null }
+    console.warn('D706: przebieg przeniesionego bloku', e)
+    return { ok: false, why: UNRUN_FAILED_TEXT, confirm: null }
   }
 }
 
@@ -211,7 +213,9 @@ async function moveWithinDay(m: WeekMove, today: string, at: number): Promise<We
       return []
     }
     if (onto) text = onto.text
-    const c = onto ?? dragChange(source, m.blockId, span, null, span, true)!
+    // D706: a block „po bloku” gone by – its anchor becomes the hour it is put at (D708 p. 3).
+    const dragged = dragChange(source, m.blockId, span, null, span, true)!
+    const c = onto ?? (m.ahead ? unanchored(dragged) : dragged)
     // D708: what it lies on there and what „Rozsuń” writes – counted on the day before the move (D706: a begun one – without its run).
     const counted = begun ? { ...source, state: withoutRun(source.state, m.blockId) } : source
     const overlap = moveOverlap(counted, c, m.from === today ? 'forecast' : 'plan')
@@ -233,9 +237,12 @@ async function moveWithinDay(m: WeekMove, today: string, at: number): Promise<We
   const t = taken as { source: DayModel; c: DayChange } | null
   if (status === 'saved' && t) tellTaken(t.source, t.c)
   const d = day as WeekPushedDay | null
-  // D706: a begun block – what was written, for `unrunMoved` (its line and „Cofnij”).
+  // D706: a begun block – what was written, for `unrunMoved` (its line and „Cofnij”; a question – after your answer, `afterAnswer`).
   const li = lies as { text: string; spread?: DaySpread } | null
-  if (begun && status === 'saved') return { status, push: d && (d.moved > 0 || li) ? { days: [d], ...(li ? liesOf(li) : {}) } : null, pushed: d?.moved ?? 0, begun: true, wrote: d ? [d] : [], ...(li ? { lies: li.text } : {}) }
+  if (begun && (status === 'saved' || status === 'pending')) {
+    if (status === 'saved' && d && d.moved > 0) await tellBar(d, today)
+    return { status, push: status === 'saved' && d && (d.moved > 0 || li) ? { days: [d], ...(li ? liesOf(li) : {}) } : null, pushed: d?.moved ?? 0, begun: true, wrote: d ? [d] : [], ...(li ? { lies: li.text } : {}) }
+  }
   const said = text
   const l = lies as { text: string; spread?: DaySpread } | null
   const parallel = status === 'saved' && d && said != null ? { parallel: { text: said, undo: d.moved === 0 && !l ? { date: d.date, entry: d.entry, made: d.made } : null } } : {}
@@ -301,7 +308,7 @@ async function moveToDay(m: WeekMove, today: string, at: number): Promise<WeekMo
     return withOwner(bring, [leave, push].filter((e): e is EditEntry => e != null))
   }, state)
   const status = statusOf(out, state)
-  if (status !== 'saved') return { status, push: null, pushed: 0 }
+  if (status !== 'saved') return { status, push: null, pushed: 0, ...(begun && status === 'pending' ? { begun: true as const, wrote: days } : {}) }
   const target = days.find((d) => d.date === m.to)
   if (target) await tellBar(target, today)
   const said = text
@@ -341,10 +348,10 @@ function movedAcross(source: DayModel, there: DayModel | null, fromFile: RawReco
  * the block at its hour, nothing pushed apart (D708) – by the very functions of the drop (`movedAcross`), from the days as the window counts them
  * (their files and logs, not read again). Null – the block cannot be dragged now (it is gone, begun…).
  */
-export function movedDayPlan(source: DayModel, there: DayModel, m: Pick<WeekMove, 'blockId' | 'from' | 'to' | 'startMin'>, today: string): PlanBlock[] | null {
+export function movedDayPlan(source: DayModel, there: DayModel, m: Pick<WeekMove, 'blockId' | 'from' | 'to' | 'startMin' | 'ahead'>, today: string, at = Date.now()): PlanBlock[] | null {
   let was: PlanBlock
   try {
-    was = movingOf(source, m.blockId, today)
+    was = movingOf(source, m.blockId, today, m.ahead ? { to: m.to, startMin: m.startMin, at } : undefined)
   } catch {
     return null
   }
@@ -372,14 +379,15 @@ function ontoOtherDay(there: DayModel, moved: PlanBlock, onto: { target: string;
 
 /**
  * The block dropped with Ctrl held (D513) – the one way of „Dziś”, „3 dni” and „Tydzień”: a copy at the hour of the drop – in its own
- * day or another one (today or later, as a move: D417) – the original stays where it is; the copy stands at its hour without pushing
+ * day or another one (today or later; D707, review r1: from any block of the plan, also of a day gone by) – the original stays where it is; the copy stands at its hour without pushing
  * anything apart (D707, T3306: as a paste – what it lies on said in the toast), the sprawy it is for copied as new ones, its attachments'
  * files copied in the background (`copyBlockTo`, one „Cofnij” in the toast). Both days are read and counted in the turn of the write (two quick copies:
  * the second counts the first; one gone meanwhile – nothing written). Resolves once the plan is saved.
  */
 export async function copyDayBlock(m: Pick<WeekMove, 'blockId' | 'name' | 'from' | 'to' | 'startMin'>, at = Date.now()): Promise<WeekMoveStatus> {
   const today = logicalDayOf(at)
-  if (!mayMoveBetween(m.from, m.to, today)) return 'refused'
+  // D707 (review r1): a copy goes to today or a day to come – the block it copies may be of any day.
+  if (m.to < today) return 'refused'
   const r = await copyBlockTo({
     to: m.to,
     today,

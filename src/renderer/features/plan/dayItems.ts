@@ -168,8 +168,9 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
       // nor a class imported from the PDF of „zjazdy” – D357), not passed – the one rule of
       // `movableBlock`, also for the columns of „Tydzień” and „3 dni” (D417).
       movable: movableBlock(info, f, to, nowIdx),
-      // D706: today a block gone by (begun, over, passed not begun) drags by its body to now or later.
-      ...(today != null && model.date === today && nowIdx != null && !movableBlock(info, f, to, nowIdx) && aheadBlock(info, f, to, nowIdx) ? { ahead: true as const } : {})
+      // D706: today a block gone by drags by its body to now or later – over (its end), paused after its plan's end (not one a start swapped with – it
+      // waits at its place to come), not begun after its plan's end (the forecast may hold one „po bloku” at now).
+      ...(today != null && model.date === today && nowIdx != null && !swapped && !movableBlock(info, f, to, nowIdx) && aheadBlock(info, f, f?.startedAt != null ? (f.endedAt ?? span?.end ?? to) : span ? Math.min(to, span.end) : to, nowIdx) ? { ahead: true as const } : {})
     })
   }
   // Blocks begun outside the plan („Pracuję”, a block begun by hand) or taken out of it after they began (D336): where

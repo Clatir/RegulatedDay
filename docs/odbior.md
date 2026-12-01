@@ -4055,14 +4055,14 @@ Z plików strumieni; nie blokują odbioru.
 - **Automatycznie:** E2E `end-copy.spec.ts` (skończony blok w przyszłość + „Cofnij”), `tests/web/move-ahead.test.ts`, `tests/web/move-ahead-week.test.ts`, `tests/web/day-grid.test.ts`, `tests/unit/engine/end-at.test.ts` – Ty: rzut oka.
 - **Jak sprawdzić:** przeciągnij w „Dziś” (a) skończony blok na za godzinę, (b) blok zaczęty w pauzie na „teraz”, (c) miniony blok stały niezaczęty na później, (d) któryś z nich w przeszłość; po (a) kliknij „Cofnij”; w „Tygodniu” przeciągnij skończony blok z dzisiejszej kolumny na jutro i kliknij „Cofnij” nad kolumnami.
 - **Oczekiwany efekt:** (a)–(c) blok przenosi się i stoi niezaczęty, bez ✓; linia „Przeniesiono: <nazwa> · przebieg zdjęty z dnia · Cofnij”; pas energii przed „teraz” wygląda jak bez tego bloku; (d) blok wraca na miejsce; „Cofnij” – blok znów skończony na starym miejscu, energia jak przed; w „Tygodniu” blok staje jutro niezaczęty, linia „Przeniesiono: <nazwa> na <dzień> · przebieg zdjęty z dnia · Cofnij”, „Cofnij” – blok wraca do dziś z przebiegiem.
-- **Nie przechodzi, gdy:** minionego bloku nie da się chwycić; przeniesiony dalej ma ✓ albo liczy się do energii w starym miejscu; „Cofnij” nie przywraca przebiegu; biegnący blok da się przeciągnąć.
+- **Nie przechodzi, gdy:** minionego bloku nie da się chwycić; przeniesiony dalej ma ✓ albo liczy się do energii w starym miejscu; „Cofnij” nie przywraca przebiegu; biegnący blok albo zapauzowany przed końcem z planu da się przeciągnąć; kopia z Ctrl minionego bloku staje przed „teraz”.
 
 #### 1.42.0-KO.3 Ctrl+C / Ctrl+V bloków na inny dzień
 - [ ] Odebrane
 - **Automatycznie:** E2E `end-copy.spec.ts` (Ctrl+C dwóch bloków, Ctrl+V na jutro), `tests/web/block-paste.test.ts` – Ty: rzut oka.
 - **Jak sprawdzić:** w „Dziś” Ctrl+klik dwóch bloków (jeden z krokami odhaczonymi) → Ctrl+C → „→” (jutro) → Ctrl+V; w „Tygodniu” zaznacz bloki dwóch dni → Ctrl+C → najedź kursorem na inny dzień → Ctrl+V; skopiuj link w przeglądarce i wklej Ctrl+V przy otwartym bloku.
 - **Oczekiwany efekt:** dymek „Skopiowano do schowka: 2 bloki”; kopie stoją w tych samych godzinach, z nazwą, kategorią, kosztem, notatką, krokami nieodhaczonymi, bez ✓; nic innego się nie przesuwa (przy nakładaniu ostrzeżenie w linii); linia „Wklejono 2 bloki · Cofnij” – „Cofnij” je zdejmuje; link po skopiowaniu w przeglądarce trafia do załączników, nie wkleja bloków.
-- **Nie przechodzi, gdy:** wklejone przesuwają inne bloki; kopia jest blokiem serii albo ma przebieg; Ctrl+V w „Tygodniu” wkleja na inny dzień niż pod kursorem; Ctrl+C w polu tekstu kopiuje bloki.
+- **Nie przechodzi, gdy:** wklejone przesuwają inne bloki; kopia jest blokiem serii albo ma przebieg; Ctrl+V w „Tygodniu” wkleja na inny dzień niż pod kursorem; Ctrl+C w polu tekstu kopiuje bloki; w „Tygodniu” Ctrl+przeciągnięcie bloku z dnia minionego na jutro nie robi kopii (albo bez Ctrl go przenosi).
 
 ### 1.39.0 – „Skończyłem: <nazwa>” i „Zaparkuj” biegnącego (A), regeneracja i prośby (B), sztywne „Przesuń resztę dnia” (C) (D666–D685)
 

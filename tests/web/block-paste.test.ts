@@ -6,7 +6,7 @@
  * „Wklejono N bloków · Cofnij”; sesja, wykład, zjazd, blok bez godziny i blok, którego już nie ma – pominięte. Klawisze: pole tekstu, okno, zaznaczony
  * tekst – nie; zdarzenie `paste` z nowszą treścią schowka systemu (link skopiowany gdzie indziej) – nie bloki.
  */
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { DataView, DayData, EditEntry, RawRecord, RdApi } from '@shared/api'
@@ -16,6 +16,8 @@ import { clipText, pasteJudge } from '@shared/engine/blockPaste'
 import { logicalClock } from '@shared/format'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { placeLogical } from '@shared/time/day'
+import { paths } from '@shared/data/paths'
+import { newTask } from '@shared/model/requests'
 import { clipCopiedText, PASTE_PAST_TEXT, pasteBlocks } from '@renderer/features/plan/blockPaste'
 import { useBlockClipboard, type BlockClipboardOptions } from '@renderer/lib/useBlockClipboard'
 import { useBlockClip } from '@renderer/store/blockClip'
@@ -43,7 +45,7 @@ afterEach(() => {
   useBlockClip.setState({ clip: null })
 })
 
-function stub(start: Record<string, RawRecord | null>) {
+function stub(start: Record<string, RawRecord | null>, requests: RawRecord[] = []) {
   const files: Record<string, RawRecord | null> = { ...start }
   const sent: EditEntry[][] = []
   const rd: Partial<RdApi> = {
@@ -60,7 +62,7 @@ function stub(start: Record<string, RawRecord | null>) {
     dataView: async () => ({ today: TODAY }) as DataView
   }
   Object.defineProperty(window, 'rd', { value: rd, configurable: true, writable: true })
-  useData.setState({ view: { today: TODAY, allDay: [], computers: [], attachments: [] } as unknown as DataView })
+  useData.setState({ view: { today: TODAY, allDay: [], computers: [], attachments: [], requests } as unknown as DataView })
   return { files, sent }
 }
 
@@ -118,6 +120,18 @@ describe('D707 – co wkleja się', () => {
     expect(dayFileFrom(s.files[TUE]!, TUE).blocks.map((b) => b.id)).toEqual(['t'])
   })
 
+  it('blok zadania: nowa sprawa idzie za plikiem dnia (T923) – plik dnia pierwszy, sprawa z `after: [0]`', async () => {
+    const task = { ...newTask('t1', 1, TODAY, { title: 'Napisać raport' })!, day: MON, block: 'x', state: 'planned' } as unknown as RawRecord
+    const s = stub({ [MON]: fileOf(MON, [flex('x', '11:00', 30, { task: 't1' })]), [TUE]: null }, [task])
+    expect(await pasteBlocks({ view: 'week', keys: [{ date: MON, id: 'x' }], to: TUE, at: placeLogical(TODAY, 600) })).toMatchObject({ saved: true, pasted: 1 })
+    const copy = dayFileFrom(s.files[TUE]!, TUE).blocks[0]!
+    expect(copy.task).not.toBe('t1')
+    expect(s.sent[0]!.map((e) => [e.rel, e.after ?? null])).toEqual([
+      [paths.day(TUE), null],
+      [paths.record('request', copy.task!), [0]]
+    ])
+  })
+
   it('na miniony dzień – nic, dymek mówi dlaczego', async () => {
     const s = stub({ [MON]: fileOf(MON, [flex('x', '11:00', 30)]) })
     const r = await pasteBlocks({ view: 'today', keys: [{ date: MON, id: 'x' }], to: '2098-12-30', at: placeLogical(TODAY, 600) })
@@ -149,16 +163,19 @@ describe('D707 – klawisze Ctrl+C / Ctrl+V', () => {
     return { paste, copied }
   }
   const key = (code: 'KeyC' | 'KeyV', target: EventTarget = document.body) => target.dispatchEvent(new KeyboardEvent('keydown', { code, ctrlKey: true, bubbles: true, cancelable: true }))
-  const tick = () => new Promise((r) => setTimeout(r, 0))
+  // The hook's own turn after the key (`setTimeout(0)` – the `copy` / `paste` event comes before it) – run by the fake clock, no waiting.
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
+  afterEach(() => void vi.useRealTimers())
+  const tick = () => vi.runAllTimers()
 
   it('Ctrl+C – schowek aplikacji (+ dymek), Ctrl+V bez zdarzenia `paste` – wklejenie', async () => {
     const m = await mount()
     key('KeyC')
     expect(useBlockClip.getState().clip?.keys).toEqual([{ date: MON, id: 'x' }])
     expect(m.copied).toHaveBeenCalledWith(1)
-    await tick()
+    tick()
     key('KeyV')
-    await tick()
+    tick()
     expect(m.paste).toHaveBeenCalledWith([{ date: MON, id: 'x' }])
   })
 
@@ -168,7 +185,7 @@ describe('D707 – klawisze Ctrl+C / Ctrl+V', () => {
     expect(useBlockClip.getState().clip).toBeNull()
     useBlockClip.setState({ clip: { keys: [{ date: MON, id: 'x' }], text: 't', marked: false } })
     key('KeyV', document.querySelector('[data-testid="field"]')!)
-    await tick()
+    tick()
     expect(m.paste).not.toHaveBeenCalled()
   })
 
@@ -183,12 +200,12 @@ describe('D707 – klawisze Ctrl+C / Ctrl+V', () => {
     }
     key('KeyV')
     const other = paste('https://example.com')
-    await tick()
+    tick()
     expect(other.defaultPrevented).toBe(false)
     expect(m.paste).not.toHaveBeenCalled()
     key('KeyV')
     const same = paste('11:00–11:30 Pisanie')
-    await tick()
+    tick()
     expect(same.defaultPrevented).toBe(true)
     expect(m.paste).toHaveBeenCalledTimes(1)
   })

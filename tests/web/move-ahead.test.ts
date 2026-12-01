@@ -4,17 +4,19 @@
  * „Przeniesiono: <nazwa> · przebieg zdjęty z dnia · Cofnij” – its „Cofnij” brings the run back (`rerun`), then the plan. `unrun` refused – the plan goes back.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { DataView, EditEntry, RawRecord, RdApi, TimerIn } from '@shared/api'
+import type { DataView, EditEntry, RawRecord, RdApi, TimerIn, TimerResult } from '@shared/api'
 import { blockJson } from '@shared/data/dayEdits'
 import { setAt } from '@shared/data/merge'
 import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
-import { aheadDropOk, movedAheadText, withoutRun } from '@shared/engine/moveAhead'
+import { readFileSync } from 'node:fs'
+import { aheadTrial } from '@shared/engine/trialEnergy'
+import { aheadDropOk, movedAheadText, unanchored, withoutRun } from '@shared/engine/moveAhead'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
 import { placeLogical } from '@shared/time/day'
 import { dayAxis } from '@renderer/features/plan/dayItems'
-import { moveBegunBlock, pushDayBlocks, putChange } from '@renderer/features/today/dayActions'
+import { moveBegunBlock, pushDayBlocks, putChange, UNRUN_WAITS_TEXT } from '@renderer/features/today/dayActions'
 import { dragChange } from '@renderer/features/today/dayPush'
 import { useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
@@ -29,11 +31,12 @@ const names = { rd: rdFrom({}), settings: undefined, routines: [], requests: [] 
 const fileOf = (plan: readonly PlanBlock[]): RawRecord => ({ schema: 1, date: TODAY, blocks: plan.map((b) => blockJson(b)) })
 const startsOf = (raw: RawRecord | null | undefined) => Object.fromEntries(dayFileFrom(raw ?? {}, TODAY).blocks.map((b) => [b.id, b.startMin]))
 
-const PLAN = [flex('a', '09:00', 60), flex('p', '09:30', 30), flex('r', '10:30', 60), fixed('f', '08:00', 30), flex('z', '15:00', 30)]
+const after = (id: string, anchor: string, min: number): PlanBlock => ({ ...block({ id, cat: 'inne', after: anchor, min }), origin: 'user' })
+const PLAN = [flex('a', '09:00', 60), flex('p', '09:30', 30), flex('r', '10:30', 60), fixed('f', '08:00', 30), flex('z', '15:00', 30), flex('q', '10:45', 60), after('k', 'a', 20)]
 function model(now: string): DayModel {
   const s = new Scenario({ date: TODAY, plan: PLAN, wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null)
   // „a” over, „p” begun and paused, „r” running, „f” fixed gone by not begun, „z” to come.
-  s.start('a', '09:00').end('a', '09:20').start('p', '09:30').pause('p', '09:40').start('r', '10:30')
+  s.start('a', '09:00').end('a', '09:20').start('p', '09:30').pause('p', '09:40').start('r', '10:30').start('q', '10:45', { bg: true }).pause('q', '10:50')
   const ctx = s.contextAt(s.at(now))
   const state = computeDay(ctx)
   return { date: TODAY, ctx, state, energy: computeEnergy(ctx, state, { moduleOn: true }), dayFile: null } as unknown as DayModel
@@ -47,22 +50,39 @@ afterEach(() => {
   useGroupLine.setState({ lines: {} })
 })
 
-function stub(file: RawRecord, unrun: { ok: boolean; why: string | null } = { ok: true, why: null }) {
+function stub(file: RawRecord, unrun: { ok: boolean; why: string | null; code?: TimerResult['code'] } = { ok: true, why: null }, o: { asked?: boolean } = {}) {
   const files: Record<string, RawRecord | null> = { [TODAY]: file }
   const timer = vi.fn(async (req: TimerIn) => (req.a === 'unrun' ? { ...unrun, confirm: null } : { ok: true, why: null, confirm: null }))
+  const heard: Array<() => void> = []
+  /** The edits a question holds (your answer „moje” lays them). */
+  const held: EditEntry[] = []
+  const lay = (e: EditEntry) => (files[TODAY] = e.edits.reduce<RawRecord>((r, f) => setAt(r, f.path, f.value) as RawRecord, e.create ? {} : (files[TODAY] ?? {})))
   const rd: Partial<RdApi> = {
     dayFiles: async (dates) => Object.fromEntries(dates.filter((d) => d in files).map((d) => [d, files[d] ?? null])),
     edit: async (entries: EditEntry[]) =>
       entries.map((e) => {
-        files[TODAY] = e.edits.reduce<RawRecord>((r, f) => setAt(r, f.path, f.value) as RawRecord, e.create ? {} : (files[TODAY] ?? {}))
+        if (o.asked) {
+          held.push(e)
+          return { status: 'conflict' as const }
+        }
+        lay(e)
         return { status: 'applied' as const }
       }),
     planPushed: async () => undefined,
+    onData: (cb: () => void) => {
+      heard.push(cb)
+      return () => void heard.splice(heard.indexOf(cb), 1)
+    },
     timer
   }
   ;(globalThis as unknown as { window: { rd: Partial<RdApi> } }).window = { rd }
   useData.setState({ view: { today: TODAY } as DataView })
-  return { files, timer }
+  /** Your answer „moje”: the held edits laid, the window told. */
+  const answer = () => {
+    for (const e of held.splice(0)) lay(e)
+    for (const cb of [...heard]) cb()
+  }
+  return { files, timer, answer, heard }
 }
 
 describe('D706 – miniony blok przeciąga się na teraz albo w przyszłość', () => {
@@ -72,11 +92,35 @@ describe('D706 – miniony blok przeciąga się na teraz albo w przyszłość', 
     const item = (id: string) => axis.items.find((i) => i.id === id)!
     for (const id of ['a', 'p', 'f']) expect(item(id), id).toMatchObject({ ahead: true, movable: false })
     expect(item('r').ahead).toBeUndefined()
+    // Review r1: paused before its planned end (11:45) – not gone by; „po bloku” gone by – yes (its anchor becomes an hour, `unanchored`).
+    expect(item('q').ahead).toBeUndefined()
+    expect(item('k').ahead).toBe(true)
     expect(item('z')).toMatchObject({ movable: true })
     expect(item('z').ahead).toBeUndefined()
     // Another day shown (no clock of today) – none.
     const other = dayAxis(m, { ...names, settings: m.state.settings }, placeLogical(TODAY, lm('11:00')), '2098-12-30')
     expect(other.items.some((i) => i.ahead)).toBe(false)
+  })
+
+  it('„po bloku” przeniesiony: kotwica zamienia się w godzinę (D708 p. 3)', () => {
+    const m = model('11:00')
+    const c = unanchored(dragChange(m, 'k', { startMin: lm('13:00'), endMin: lm('13:00') }, null, { startMin: lm('13:00'), endMin: lm('13:00') }, true)!)
+    expect(c.block).toMatchObject({ anchor: null, startMin: lm('13:00') })
+    expect(c.patch).toMatchObject({ anchor: null, startMin: lm('13:00') })
+    expect(readFileSync('src/renderer/features/today/TodayPage.tsx', 'utf8')).toMatch(/const c = unanchored\(dragged\)/)
+  })
+
+  it('kopia (Ctrl) minionego bloku w „Dziś” – przed „teraz” odmowa (jak przeniesienie, przegląd r1)', () => {
+    expect(readFileSync('src/renderer/features/today/TodayPage.tsx', 'utf8')).toMatch(/const copyHere = [\s\S]{0,400}?\.ahead && !aheadDropOk\(startMin, /)
+  })
+
+  it('energia na próbę (N19): przeniesiony zaczęty – plan i korekty `unrun`; niezaczęty – sam plan', () => {
+    const m = model('11:00')
+    const c = dragChange(m, 'a', { startMin: lm('14:00'), endMin: lm('14:00') }, null, { startMin: lm('14:00'), endMin: lm('14:00') }, true)!
+    const t = aheadTrial(m, m.ctx.plan, 'a', placeLogical(TODAY, lm('11:00')))
+    expect(t.events?.map((e) => e.k)).toEqual(['undo', 'undo'])
+    expect(aheadTrial(m, m.ctx.plan, 'f').events).toBeUndefined()
+    expect(c.block.startMin).toBe(lm('14:00'))
   })
 
   it('upuszczenie: teraz (krok 5 min z „teraz”) i później – tak; wcześniej – nic', () => {
@@ -110,6 +154,28 @@ describe('D706 – miniony blok przeciąga się na teraz albo w przyszłość', 
     expect(startsOf(s.files[TODAY]).a).toBe(lm('09:00'))
     expect(useUi.getState().toasts.map((t) => t.text)).toContain('Nie przeniesiono: ten blok biegnie – najpierw go zakończ')
     expect(useGroupLine.getState().lines.today).toBeUndefined()
+  })
+
+  it('zapis planu stał się pytaniem: przebieg zostaje (dymek); po odpowiedzi „moje” – `unrun` i linia (przegląd r1)', async () => {
+    const m = model('11:00')
+    const s = stub(fileOf(PLAN), { ok: true, why: null }, { asked: true })
+    const c = dragChange(m, 'a', { startMin: lm('14:00'), endMin: lm('14:00') }, null, { startMin: lm('14:00'), endMin: lm('14:00') }, true)!
+    const ok = await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save: async (sent) => ({ out: await pushDayBlocks(TODAY, s.files[TODAY] ?? null, (r) => putChange(r, TODAY, m.ctx.plan, c), [], sent) }), lies: { text: null } })
+    expect(ok).toBe(false)
+    expect(s.timer).not.toHaveBeenCalled()
+    expect(useUi.getState().toasts.map((t) => t.text)).toContain(UNRUN_WAITS_TEXT)
+    s.answer()
+    await vi.waitFor(() => expect(s.timer).toHaveBeenCalledWith({ a: 'unrun', block: 'a', day: TODAY }))
+    await vi.waitFor(() => expect(useGroupLine.getState().lines.today?.text).toBe('Przeniesiono: Pisanie · przebieg zdjęty z dnia'))
+    expect(s.heard).toHaveLength(0)
+  })
+
+  it('blok, którego start cofnięto w międzyczasie (`notBegun`) – linia bez „przebieg zdjęty z dnia”', async () => {
+    const m = model('11:00')
+    const s = stub(fileOf(PLAN), { ok: false, why: 'ten blok się nie zaczął', code: 'notBegun' })
+    const c = dragChange(m, 'a', { startMin: lm('14:00'), endMin: lm('14:00') }, null, { startMin: lm('14:00'), endMin: lm('14:00') }, true)!
+    expect(await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save: async (sent) => ({ out: await pushDayBlocks(TODAY, s.files[TODAY] ?? null, (r) => putChange(r, TODAY, m.ctx.plan, c), [], sent) }), lies: { text: null } })).toBe(true)
+    expect(useGroupLine.getState().lines.today?.text).toBe('Przeniesiono: Pisanie')
   })
 
   it('na czym leży przeniesiony – liczone na dniu bez jego przebiegu (`withoutRun`)', () => {

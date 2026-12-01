@@ -16,7 +16,8 @@ paths:
 
 # Kopia Ctrl + przeciągnięciem (D513)
 
-Ctrl+C / Ctrl+V bloków (D707) – ta sama kopia (`blockCopy`) wklejona w godziny planu: `zakoncz-kopiuj.md`.
+Ctrl+C / Ctrl+V bloków (D707) – ta sama kopia (`blockCopy`) wklejona w godziny planu; w „Tygodniu” / „3 dniach” Ctrl chwyta każdy blok planu, także dnia
+minionego (`copyDayBlock` – cel od dziś): `zakoncz-kopiuj.md`.
 
 Źródło prawdy: D513, specyfikacja „Konwencje interfejsu” (Kopia Ctrl + przeciągnięciem). Rozsuwanie – D367 (reguły `interfejs.md`, `widoki.md`).
 

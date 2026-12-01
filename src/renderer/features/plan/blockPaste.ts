@@ -15,6 +15,7 @@ import { groupEnergy, type EnergyChange } from '@shared/engine/groupEdit'
 import { overlapAfter, overlapWords } from '@shared/engine/rigid'
 import { groupLineText, VERB } from '@shared/groupText'
 import { attachmentsOfBlock, type BlockPlace } from '@shared/model/attachment'
+import type { RawRecord } from '@shared/api'
 import type { PlanBlock } from '@shared/model/plan'
 import { logicalDayOf } from '@shared/time/day'
 import { copyAttachments } from '../../store/attachments'
@@ -83,16 +84,18 @@ export async function pasteBlocks(o: { view: Extract<GroupView, 'today' | 'week'
     let raw = dayRaw(before, o.to)
     const copies: PlanBlock[] = []
     const fileIds: PasteMade['files'] = []
+    const cases: Array<{ id: string; raw: RawRecord }> = []
     for (const t of judged.take) {
       const c = blockCopy(t.block, t.startMin, { date: o.to, at, caseOf: (id) => rawRecord(paths.record('request', id)) })
       raw = putBlock(raw, c.block)
       copies.push(c.block)
-      // A new sprawa goes with the day that holds its block (T923).
-      for (const x of c.cases) put(paths.record('request', x.id), null, x.raw, rel)
+      cases.push(...c.cases)
       const place = placeOf(t.date)
       fileIds.push({ blockId: c.block.id, ids: place ? attachmentsOfBlock(attachments, t.block, place).map((a) => a.id) : [] })
     }
+    // The day's file first: a new sprawa goes with it (T923 – `change` links a file only to an owner put before it).
     put(rel, before, raw)
+    for (const x of cases) put(paths.record('request', x.id), null, x.raw, rel)
     // D708 p. 4: they stand at their hours – what they lie on is said (no „Rozsuń”); today – the lowest energy before and after.
     const target = days.get(o.to)
     const plan = target ? [...target.ctx.plan, ...copies] : null

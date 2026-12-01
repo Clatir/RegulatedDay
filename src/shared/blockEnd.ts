@@ -56,6 +56,17 @@ export interface EndAtRange {
   from: number
   to: number
   initial: number
+  /** A fixed block: its planned end (an end after it is written at it – as „Skończyłem”); null – none. */
+  cap?: number | null
+  /** Where it stood paused (logical minutes, from the pause to the resume): an end in one is written at its pause. */
+  gaps?: ReadonlyArray<{ from: number; to: number }>
+}
+
+/** The end „Zakończ o…” writes for the minute typed (review r1 – the line says it): in a pause – the pause's start; a fixed block – at most its planned end. */
+export function endAtWritten(range: Pick<EndAtRange, 'cap' | 'gaps'>, minute: number): number {
+  const m = range.cap != null ? Math.min(minute, range.cap) : minute
+  const gap = range.gaps?.find((g) => g.from < m && m <= g.to)
+  return gap ? gap.from : m
 }
 
 /**

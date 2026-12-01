@@ -306,7 +306,8 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
     if (f?.startedAt != null) {
       const sw = swapped(f)
       const end = sw?.to ?? begunEnd(state, info, f, nowIdx)
-      if (nowIdx != null && aheadBlock(info, f, end, nowIdx)) aheadIds.add(p.id)
+      // Gone by: ended, or paused after its plan's end (one a start swapped with waits where the forecast puts it – not gone by).
+      if (nowIdx != null && !sw && aheadBlock(info, f, f.endedAt ?? plannedSpan(info, byId)?.end ?? end, nowIdx)) aheadIds.add(p.id)
       push(info, named, sw?.from ?? f.startedAt, end, begunState(f, when), false, p.steps, false, false, undefined, p)
       continue
     }
@@ -319,7 +320,8 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
     const st: HorizonBlockState = gone ?? (when === 'past' || (nowIdx != null && to <= nowIdx) ? 'missed' : 'planned')
     // D417: as „Dziś” drags it (`movableBlock`, where the axis shows its end); a day gone by stays as it was.
     const assumed = supposed?.get(p.id)
-    if (nowIdx != null && !movableBlock(info, f, to, nowIdx) && aheadBlock(info, f, to, nowIdx)) aheadIds.add(p.id)
+    // A block not begun – gone by when its plan's end passed (the forecast may hold one „po bloku” at now).
+    if (nowIdx != null && !movableBlock(info, f, to, nowIdx) && aheadBlock(info, f, span ? Math.min(to, span.end) : to, nowIdx)) aheadIds.add(p.id)
     push(info, named, from, to, st, false, p.steps, when !== 'past' && movableBlock(info, f, to, nowIdx), when !== 'past' && restMovable(info, state.facts), assumed ? { from: assumed.from, to: assumed.to } : { from, to }, p)
   }
   for (const info of state.blocks) {

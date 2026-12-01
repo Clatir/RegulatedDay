@@ -31,7 +31,7 @@ import { countLabel, logicalClock, plDate, plural } from '@shared/format'
 import { keptText } from '@shared/groupText'
 import type { DaySnapshot } from '@shared/model/events'
 import { attachmentUndoOf, ownAttachmentIds, removalEdits, restoreEdits, type AttachmentUndo } from '@shared/model/attachment'
-import { dayFilesNow, editOf, isSaved, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
+import { dayFilesNow, editOf, isSaved, readDayFiles, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
 import { countedDay, dayUsable, type DayModel } from '../../store/day'
 import { skipCheckin, toast, undoToast, useUi } from '../../store/ui'
 import { showGroupLine, UndoNotDone, undoneWith, type GroupAct, type GroupAnswer } from '../../store/groupLine'
@@ -595,13 +595,76 @@ export const clickResize = (block: string, date: string, to: number, confirm: bo
  * begun meanwhile – the move alone). The line of „Dziś” „Przeniesiono: <nazwa> · przebieg zdjęty z dnia[ · Nakłada się …] · [Rozsuń ·] Cofnij”: its
  * „Cofnij” brings the run back first (`rerun`; refused – said, the plan stays), then the plan (while the file stands as the move left it).
  */
-export async function moveBegunBlock(o: { date: string; id: string; name: string; save: (sent: { entry: EditEntry | null; made: RawRecord | null }) => Promise<{ out: EditOutcome[] | null }>; lies: MoveLies }): Promise<boolean> {
+export async function moveBegunBlock(o: MoveBegun): Promise<boolean> {
   const sent: { entry: EditEntry | null; made: RawRecord | null } = { entry: null, made: null }
   const r = await o.save(sent)
-  if (!isSaved(r.out) || !sent.entry) return false
   const entry = sent.entry
+  if (!entry) return false
   const made = sent.made
-  const u = await timerClick({ a: 'unrun', block: o.id, day: o.date })
+  if (!isSaved(r.out)) {
+    // Review r1: the move met a change on another computer – a question. The run stays until your answer writes the move (then it leaves the
+    // day as after any move); „theirs” – the block stays where it ran, with its run.
+    if (!refusedEdit(r.out)) {
+      toast(UNRUN_WAITS_TEXT, 'info', 8000)
+      afterAnswer([{ date: o.date, entry, made }], () => void unrunAfterMove(o, entry, made))
+    }
+    return false
+  }
+  return unrunAfterMove(o, entry, made)
+}
+
+/** What a move of a begun block gone by needs (`moveBegunBlock`). */
+export interface MoveBegun {
+  date: string
+  id: string
+  name: string
+  save: (sent: { entry: EditEntry | null; made: RawRecord | null }) => Promise<{ out: EditOutcome[] | null }>
+  lies: MoveLies
+}
+
+/** Said when a move of a begun block became a question (review r1): the run leaves the day only once your answer writes the move. */
+export const UNRUN_WAITS_TEXT = 'Przeniesienie czeka na Twoją odpowiedź – przebieg zejdzie z dnia, gdy zapiszesz swoją wersję planu.'
+/** The timer could not be asked (IPC): our words, never Electron's. */
+export const UNRUN_FAILED_TEXT = 'przebieg nie zszedł z dnia – sprawdź oś'
+
+/** How long a move waiting for your answer still takes its run off the day once the answer writes it (ms). */
+export const ANSWER_WAIT_MS = 60 * 60_000
+
+/**
+ * Once every day's file of `days` stands as its edit left it (your answer to a question wrote it – told by the window's signal of data, `onData`), `then`
+ * runs once; never after `ms`. Returns the stop.
+ */
+export function afterAnswer(days: ReadonlyArray<{ date: string; entry: EditEntry; made: RawRecord | null }>, then: () => void, ms = ANSWER_WAIT_MS): () => void {
+  let done = false
+  let off: () => void = () => undefined
+  const stop = () => {
+    if (done) return
+    done = true
+    off()
+    clearTimeout(timer)
+  }
+  const check = async () => {
+    if (done) return
+    const files = await readDayFiles(days.map((d) => d.date)).catch(() => null)
+    if (done || !files) return
+    if (!days.every((d) => d.date in files && editStands(d.entry, files[d.date] ?? null, d.made))) return
+    stop()
+    then()
+  }
+  const timer = setTimeout(stop, ms)
+  off = window.rd.onData(() => void check())
+  return stop
+}
+
+/** After the move is written: the run off the day (`unrun`); refused – the plan goes back; the line with one „Cofnij” of both. */
+async function unrunAfterMove(o: MoveBegun, entry: EditEntry, made: RawRecord | null): Promise<boolean> {
+  let u: TimerResult
+  try {
+    u = await window.rd.timer({ a: 'unrun', block: o.id, day: o.date })
+  } catch (e) {
+    console.warn('D706: przebieg przeniesionego bloku', e)
+    u = { ok: false, why: UNRUN_FAILED_TEXT, confirm: null }
+  }
   if (!u.ok && u.code !== 'notBegun') {
     toast(`Nie przeniesiono: ${u.why ?? 'przebieg nie zszedł z dnia'}`, 'error', 6000)
     await undoEditAnswer(o.date, entry, made).catch(() => undefined)
@@ -616,7 +679,8 @@ export async function moveBegunBlock(o: { date: string; id: string; name: string
     }
     return undoneWith((await undoEditAnswer(o.date, entry, made)) ?? undefined)
   }
-  showGroupLine('today', { text: [movedAheadText(o.name), o.lies.text].filter((x): x is string => !!x).join(' · '), undo, ...(o.lies.act ? { act: o.lies.act } : {}) })
+  // A block whose start was taken back meanwhile (`notBegun`) had no run to take off: the line says the move alone.
+  showGroupLine('today', { text: [movedAheadText(o.name, u.ok), o.lies.text].filter((x): x is string => !!x).join(' · '), undo, ...(o.lies.act ? { act: o.lies.act } : {}) })
   return true
 }
 

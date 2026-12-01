@@ -8,12 +8,12 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RdApi, TimerIn } from '@shared/api'
-import { END_AT_LABEL, endAtLineText, parseEndAt } from '@shared/blockEnd'
+import { END_AT_LABEL, endAtLineText, endAtWritten, parseEndAt } from '@shared/blockEnd'
 import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
 import type { PlanBlock } from '@shared/model/plan'
 import { placeLogical } from '@shared/time/day'
-import { BlockNowActions, blockNowOf } from '@renderer/features/today/blockNow'
+import { BlockNowActions, blockNowOf, endBlockAt } from '@renderer/features/today/blockNow'
 import { blockMenu, type MenuCtx } from '@renderer/features/plan/groupMenu'
 import type { DayModel } from '@renderer/store/day'
 import { useGroupLine } from '@renderer/store/groupLine'
@@ -66,9 +66,9 @@ function type(el: HTMLInputElement, text: string) {
 describe('„Zakończ o…” – pole godziny (D700)', () => {
   it('od startu bloku do teraz; najpierw planowany koniec (najwyżej teraz); poza zakresem – od kiedy do kiedy', () => {
     const now = blockNowOf(model('10:40', { behind: '10:10' }), DATE)
-    expect(now.endAt.get('b')).toEqual({ from: lm('10:00'), to: lm('10:40'), initial: lm('10:30') })
+    expect(now.endAt.get('b')).toEqual({ from: lm('10:00'), to: lm('10:40'), initial: lm('10:30'), cap: null, gaps: [] })
     // A block behind (D675) too; its planned end after now – now.
-    expect(now.endAt.get('c')).toEqual({ from: lm('10:10'), to: lm('10:40'), initial: lm('10:40') })
+    expect(now.endAt.get('c')).toEqual({ from: lm('10:10'), to: lm('10:40'), initial: lm('10:40'), cap: null, gaps: [] })
     const range = now.endAt.get('b')!
     expect(parseEndAt('10:15', range)).toEqual({ ok: true, value: lm('10:15') })
     expect(parseEndAt('1015', range)).toEqual({ ok: true, value: lm('10:15') })
@@ -100,6 +100,21 @@ describe('„Zakończ o…” – pole godziny (D700)', () => {
     expect(q('block-end-at-form')).toBeNull()
     await act(async () => void (await line.undo()))
     expect(timer).toHaveBeenLastCalledWith({ a: 'undoFinishAt', block: 'b', day: DATE })
+  })
+
+  it('linia mówi koniec zapisany: w pauzie – jej początek, stały – najwyżej planowany koniec (przegląd r1)', async () => {
+    const s = new Scenario({ date: DATE, plan, wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null)
+    s.start('b', '10:00').pause('b', '10:10').resume('b', '10:20')
+    const ctx = s.contextAt(s.at('10:40'))
+    const state = computeDay(ctx)
+    const m = { date: DATE, ctx, state, energy: computeEnergy(ctx, state, { moduleOn: true }) } as unknown as DayModel
+    const range = blockNowOf(m, DATE).endAt.get('b')!
+    expect(range.gaps).toEqual([{ from: lm('10:10'), to: lm('10:20') }])
+    expect(endAtWritten(range, lm('10:15'))).toBe(lm('10:10'))
+    expect(endAtWritten(range, lm('10:25'))).toBe(lm('10:25'))
+    expect(endAtWritten({ cap: lm('11:00'), gaps: [] }, lm('11:20'))).toBe(lm('11:00'))
+    await endBlockAt(DATE, 'b', lm('10:15'), range)
+    expect(useGroupLine.getState().lines.today!.text).toBe('Zakończono o 10:10')
   })
 
   it('menu kafelka: „Zakończ o…” biegnącego (jeden zaznaczony) – pole w podmenu; zła godzina – powód, dobra – zakończenie', () => {

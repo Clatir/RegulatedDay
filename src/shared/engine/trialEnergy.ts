@@ -20,6 +20,7 @@ import { computeEnergy, shownOf, toUnits, type EnergyState } from './energy'
 import { assumedCheckin } from './energyTrack'
 import { resizeClick } from './resize'
 import { simEvents } from './sim'
+import { timerAction } from './timer'
 
 /** The day a trial is made on, as the window counts it (`countDay` – a `DayModel` is one): its context, its state and its energy. */
 export interface TrialDay {
@@ -152,6 +153,16 @@ export function costTrial(day: Pick<TrialDay, 'ctx' | 'state'>, id: string, cost
  * The bottom edge of the running block `id` dragged to the instant `to` (`ResizePreview.to`), on trial: the events its click `resize` writes
  * (confirmed past the boundary – as „Potwierdź”), at the instant of the count `at` (`resizeClick`, as `resizePreview`). Null – refused, or nothing changes.
  */
+/**
+ * D706: a block of today gone by moved – the plan after the move (`plan`) and, for a begun one, its run off the day (the undos the timer's `unrun` would
+ * write, laid after the day's log), as a trial.
+ */
+export function aheadTrial(day: Pick<TrialDay, 'ctx' | 'state'>, plan: readonly PlanBlock[], id: string, at = Date.now()): TrialChange {
+  const r = day.state.facts.blocks.get(id)?.startedAt != null ? timerAction(day.ctx, day.state, { a: 'unrun', block: id }, at) : null
+  const events = r?.ok ? r.events : []
+  return events.length ? { plan, events: simEvents(day.ctx, events, at), at } : { plan }
+}
+
 export function resizeTrial(day: Pick<TrialDay, 'ctx' | 'state'>, id: string, to: number, at = Date.now()): TrialChange | null {
   const { events } = resizeClick(day.ctx, day.state, id, to, at)
   return events.length ? { events: simEvents(day.ctx, events, at), at } : null

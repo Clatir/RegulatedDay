@@ -155,6 +155,13 @@ describe('D513 – „Tydzień” i „3 dni”: kopia Ctrl + przeciągnięciem'
     expect(toast().text).toBe('Skopiowano: Fizjo')
   })
 
+  it('D707 (przegląd r1): kopia bloku dnia minionego na dzień przyszły – zapisana, oryginał bez zmian', async () => {
+    const s = stub({ [PAST]: fileOf(PAST, [flex('x', '11:00', 60)]), [D2]: null })
+    expect(await copyWeekBlock(mv('x', PAST, D2, '12:00'), AT)).toBe('saved')
+    expect(blocksOf(s.files[D2], D2)).toMatchObject([{ startMin: lm('12:00'), durationMin: 60, origin: 'user' }])
+    expect(blocksOf(s.files[PAST], PAST).map((b) => [b.id, b.startMin])).toEqual([['x', lm('11:00')]])
+  })
+
   it('dzień miniony – odmowa, nic nie zapisane; blok, którego już nie ma – nic nie zapisane', async () => {
     const s = stub({ [D1]: fileOf(D1, [flex('x', '11:00', 60)]), [PAST]: fileOf(PAST, []) })
     expect(await copyWeekBlock(mv('x', D1, PAST, '12:00'), AT)).toBe('refused')

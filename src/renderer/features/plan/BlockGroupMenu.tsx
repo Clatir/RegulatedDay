@@ -105,7 +105,7 @@ export function BlockGroupMenu({
                     if (!range) return
                     const p = parseEndAt(text, liveEndAt(where.date, range))
                     if (!p.ok) return p.message
-                    void endBlockAt(where.date, id, p.value)
+                    void endBlockAt(where.date, id, p.value, range)
                   }
                 }
               : {}),

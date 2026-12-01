@@ -156,7 +156,7 @@ export interface ActionCost {
  * undone, not a click's, depended on; D564 P18); `moved`: the bar showed another block in front than the one there now (D621 – the bar says
  * „już biegnie: <nazwa>”).
  */
-export type ResultCode = 'alreadyOver' | 'notBegun' | 'notRunning' | 'routineSaved' | 'noRoutine' | 'answered' | 'clickGone' | 'moved'
+export type ResultCode = 'alreadyOver' | 'notBegun' | 'notRunning' | 'routineSaved' | 'noRoutine' | 'answered' | 'clickGone' | 'moved' | 'running'
 
 export type ActionResult =
   | { ok: true; events: TimerDraft[]; confirm: ActionCost | null }
@@ -684,8 +684,11 @@ export { END_AT_RULE }
 export const END_AT_BEFORE_START = 'koniec nie może być przed startem bloku'
 /** The reason of the undos that take a moved block's run off the day (D706, `unrun`) – `rerun` finds them by it. */
 export const UNRUN_REASON = 'unrun'
-/** The events of a block's run (D706): what `unrun` takes off the day – its cost changes stay (they count only after a start, `costChange.ts`). */
-export const RUN_KINDS: ReadonlySet<string> = new Set(['block.start', 'block.pause', 'block.resume', 'block.end', 'block.restart', 'block.fg', 'block.extend', 'block.shorten', 'block.confirm'])
+/**
+ * The events of a block's run (D706): what `unrun` takes off the day – with the corrections of the ritual (`block.fix`, `block.mark`); its cost changes
+ * stay (they count only after a start, `costChange.ts`).
+ */
+export const RUN_KINDS: ReadonlySet<string> = new Set(['block.start', 'block.pause', 'block.resume', 'block.end', 'block.restart', 'block.fg', 'block.extend', 'block.shorten', 'block.confirm', 'block.fix', 'block.mark'])
 /** `unrun` of a block that runs now (D706 moves only a block that is not running). */
 export const UNRUN_RUNNING = 'ten blok biegnie – najpierw go zakończ'
 /** `rerun` of a block begun again since its move (its run before would stand beside the new one). */
@@ -1098,7 +1101,7 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
       // D706: the run of a begun block (ended, or paused) off the day – every live event of it undone; one running now is not moved.
       const f = state.facts.blocks.get(act.block)
       if (!f || f.startedAt == null) return no(NOT_BEGUN, null, 'notBegun')
-      if (isRunning(f)) return no(UNRUN_RUNNING, null, 'notRunning')
+      if (isRunning(f)) return no(UNRUN_RUNNING, null, 'running')
       const ids = ctx.events.filter((e) => isKnown(e) && RUN_KINDS.has(e.k) && (e as { block?: unknown }).block === act.block && !state.facts.undone.has(e.id)).map((e) => e.id)
       return yes(ids.map((target) => ({ k: 'undo', at, target, reason: UNRUN_REASON })))
     }

@@ -206,7 +206,6 @@ describe('przeciąganie bloku między kolumnami (D417)', () => {
       expect(q('week-drop')!.getAttribute('data-denied')).toBe('true')
       pointer(window, 'pointerup', colLeft(1) + 20, COL_TOP + 240 * WEEK_PPM + 8 + 33, 0)
       expect(moveWeekBlock).not.toHaveBeenCalled()
-      await new Promise((r) => setTimeout(r, 5))
       // Tomorrow 12:00 – the move with `ahead`; it had begun – its run off the day (`unrunMoved`), no line of „Dodaj”.
       pointer(blockA(), 'pointerdown', colLeft(1) + 20, COL_TOP + 240 * WEEK_PPM + 8)
       pointer(window, 'pointermove', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8)
@@ -356,6 +355,26 @@ describe('kopia Ctrl + przeciągnięciem (D513) i klawisze w trakcie', () => {
     await act(async () => undefined)
     expect(moveWeekBlock).not.toHaveBeenCalled()
     expect(copyDayBlock).toHaveBeenCalledWith({ blockId: 'a', name: 'Inne obowiązki', from: TODAY, to: DATES[2], startMin: 720 })
+  })
+
+  it('D707 (przegląd r1): Ctrl+przeciągnięcie bloku, który się nie przenosi (dzień miniony) – kopia na inny dzień; bez Ctrl – nic', async () => {
+    vi.mocked(copyDayBlock).mockResolvedValue('saved')
+    await mount(days())
+    const p = q(`week-block-${DATES[0]}-p`)!
+    expect(p.getAttribute('data-movable')).toBeNull()
+    pointer(p, 'pointerdown', colLeft(0) + 20, COL_TOP + 240 * WEEK_PPM + 8)
+    pointer(window, 'pointermove', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8)
+    expect(q('week-drop')).toBeNull()
+    pointer(window, 'pointerup', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8, 0)
+    expect(copyDayBlock).not.toHaveBeenCalled()
+    pointerCtrl(p, 'pointerdown', colLeft(0) + 20, COL_TOP + 240 * WEEK_PPM + 8)
+    pointerCtrl(window, 'pointermove', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8)
+    expect(q('week-drop')!.getAttribute('data-denied')).toBeNull()
+    pointerCtrl(window, 'pointerup', colLeft(2) + 20, COL_TOP + 360 * WEEK_PPM + 8, 0)
+    await act(async () => undefined)
+    // (jsdom: the tile of a past day has no rectangle of its own – its hour under the pointer is not this test's.)
+    expect(copyDayBlock).toHaveBeenCalledWith(expect.objectContaining({ blockId: 'p', name: 'Inne obowiązki', from: DATES[0], to: DATES[2] }))
+    expect(moveWeekBlock).not.toHaveBeenCalled()
   })
 
   it('puszczenie Esc (keyup) w trakcie przeciągania nic nie przerywa – Esc działa tylko przy wciśnięciu', async () => {

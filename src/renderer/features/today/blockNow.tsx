@@ -10,7 +10,7 @@
  */
 import { useState } from 'react'
 import type { TimerResult } from '@shared/api'
-import { END_AT_LABEL, endAtLineText, parseEndAt, type EndAtRange } from '@shared/blockEnd'
+import { END_AT_LABEL, endAtLineText, endAtWritten, parseEndAt, type EndAtRange } from '@shared/blockEnd'
 import { pastHappened } from '@shared/engine/confirmPast'
 import { atOf } from '@shared/engine/grid'
 import { timerNow } from '@shared/engine/timer'
@@ -52,7 +52,9 @@ export function blockNowOf(model: DayModel, today: string): BlockNow {
     [t.fg, ...t.bg].flatMap((x): Array<[string, EndAtRange]> => {
       if (!x) return []
       const from = lm(x.startedAt)
-      return [[x.info.id, { from, to: Math.max(from, nowMin), initial: Math.max(from, Math.min(lm(x.plannedEnd), nowMin)) }]]
+      const runs = x.fact.runs
+      const gaps = runs.slice(1).flatMap((r, i) => (r.from > runs[i]!.to ? [{ from: lm(runs[i]!.to), to: lm(r.from) }] : []))
+      return [[x.info.id, { from, to: Math.max(from, nowMin), initial: Math.max(from, Math.min(lm(x.plannedEnd), nowMin)), cap: x.info.fixed ? lm(x.plannedEnd) : null, gaps }]]
     })
   )
   return { front: t.fg?.info.id ?? null, behind: new Set(t.bg.map((x) => x.info.id)), parkable: new Set(parkable), past: new Set(pastHappened(model.state).map((x) => x.id)), endAt }
@@ -68,7 +70,7 @@ export const liveEndAt = (date: string, range: EndAtRange, now = Date.now()): En
  * „Zakończ o…” (D700, D706): the running block `id` of `date` ended at the logical minute `minute` (the main process judges it on the day as it is then – a
  * block over meanwhile is said); the line of „Dziś” „Zakończono o HH:MM · Cofnij” – its „Cofnij” takes the end back (the block runs on). True – written.
  */
-export async function endBlockAt(date: string, id: string, minute: number): Promise<boolean> {
+export async function endBlockAt(date: string, id: string, minute: number, range?: EndAtRange): Promise<boolean> {
   let r: TimerResult
   try {
     r = await window.rd.timer({ a: 'finishAt', block: id, day: date, to: placeLogical(date, minute) })
@@ -81,7 +83,8 @@ export async function endBlockAt(date: string, id: string, minute: number): Prom
     toast(`Nie zakończono: ${r.why ?? 'nie udało się zapisać'}`, 'error')
     return false
   }
-  showGroupLine('today', { text: endAtLineText(minute), undo: () => undoEndAt(date, id) })
+  // Review r1: the end as written – in a pause its start, a fixed block at most its planned end (`endAtWritten`).
+  showGroupLine('today', { text: endAtLineText(range ? endAtWritten(range, minute) : minute), undo: () => undoEndAt(date, id) })
   return true
 }
 
@@ -127,7 +130,7 @@ function EndAtButton({ id, date, range }: { id: string; date: string; range: End
       return
     }
     void run(async () => {
-      if (await endBlockAt(date, id, p.value)) setOpen(false)
+      if (await endBlockAt(date, id, p.value, range)) setOpen(false)
     })
   }
   return (

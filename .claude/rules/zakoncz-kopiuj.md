@@ -39,19 +39,25 @@ minionych”, „Kopiowanie Ctrl+C / Ctrl+V”). Sztywna oś – `sztywna-os.md`
   „Cofnij” → `undoFinishAt` (`UNDO_DONE`; odmowa – tekst; IPC – `UndoNotDone`). Nigdy na pasku pulpitu. `TIMER_ACTIONS` w `main/index.ts`.
 
 ## Przeciąganie minionych (D706)
-- `moveAhead.ts`: `aheadBlock(info, f, endIdx, nowIdx)` – własna godzina (`ownHourBlock`), nie zdjęty przed startem, nie biegnie, zaczęty (skończony
-  albo w pauzie) albo miniony niezaczęty; `aheadDropOk` – start ≥ krok 5 min z „teraz”; `withoutRun(state, id)`; `movedAheadText`.
+- `moveAhead.ts`: `aheadBlock(info, f, endIdx, nowIdx)` – `draggableKind` z godziną albo „po bloku” (warstwa – nie, T do potwierdzenia), nie biegnie,
+  nie zdjęty przed startem, `endIdx ≤ nowIdx` (skończony – `endedAt`; w pauzie i niezaczęty – koniec z planu, `plannedSpan`; zamieniony D478 – nie);
+  `unanchored(c)` – „po bloku” dostaje godzinę (`anchor: null` w łatce); `aheadDropOk`; `withoutRun`; `movedAheadText(name, ran)` (`notBegun` – bez
+  „przebieg zdjęty z dnia”). Energia na próbę – `trialEnergy.ts` `aheadTrial` (plan + korekty `unrun`), „Dziś” `trialOfDrag`, `WeekTrial` (`ahead`).
 - Oś: `dayItems` – `TimelineItem.ahead` tylko dziś (`today === model.date`, zegar) i gdy nie `movable`; `Timeline` – przeciągalny ciałem (bez krawędzi,
   `ontoChange` go nie bierze), `onMove` może zwrócić `false` (blok wraca). `TodayPage` `moveAhead`: przed „teraz” – `false`; niezaczęty – `saveMove`;
   zaczęty – `dayActions.ts` `moveBegunBlock`: plan (`saveChange`) PRZED `unrun` (w międzyczasie blok stoi tam, gdzie biegł – reguły auto nie
   zaczną go o starej godzinie), odmowa `unrun` – plan wraca (`undoEditAnswer`); linia „Przeniesiono: <nazwa> · przebieg zdjęty z dnia”, `liesOf`
-  na dniu `withoutRun`; „Cofnij” – `rerun`, potem plan (raz zrobione `rerun` nie powtarza się).
+  na dniu `withoutRun`; „Cofnij” – `rerun`, potem plan (raz zrobione `rerun` nie powtarza się). Zapis planu – pytanie: dymek `UNRUN_WAITS_TEXT`,
+  `afterAnswer` (sygnał `onData`, plik stoi jak po edycji – `editStands`; najwyżej `ANSWER_WAIT_MS`) → `unrun`. IPC – `UNRUN_FAILED_TEXT`.
+  Kopia z Ctrl kafelka `ahead` – `copyHere` też `aheadDropOk`.
 - „Tydzień” / „3 dni” (T – wariant z widokami): `week.ts` `HorizonBlock.ahead` (tylko dzień bieżący, nie `movable`, `aheadIds`); `DayGrid` – chwyt dla `ahead`,
   `Lift.ahead` (bez upuszczenia na blok; dziś przed krokiem „teraz” – `denied`), `moveWeekBlock({ …, ahead })` → `movingOf(…, aheadOf)` (dziś od „teraz”
   albo dzień przyszły), `WeekMoved.begun` / `wrote`; zaczęty – `unrunMoved` (`unrun` na dniu źródła, odmowa → `undoWeekPush`; linia `showGroupLine('week')`
   „Przeniesiono: <nazwa>[ na <dzień>] · przebieg zdjęty z dnia”, „Cofnij” – `rerun`, potem `undoWeekPush`). Grupa zaznaczonych – bez zmian (`judgeDrag`).
+- `auto.ts` `regenLog`: korekta `UNRUN_REASON` nie jest „Cofnij” końca regeneracji (w nowym miejscu kończy się sama).
 - Timer: `unrun` – `undo` (`reason: UNRUN_REASON`) każdego żywego zdarzenia bloku z `RUN_KINDS` (start, pauza, wznowienie, koniec, restart, `block.fg`,
-  „Przedłuż”, skrócenie, potwierdzenie; bez `block.cost` – liczy się tylko po starcie); biegnący – `UNRUN_RUNNING`. `rerun` – `undo` tych korekt;
+  „Przedłuż”, skrócenie, potwierdzenie, korekty rytuału `block.fix` / `block.mark`; bez `block.cost` – liczy się tylko po starcie); biegnący – `UNRUN_RUNNING`
+  (kod `running`). `rerun` – `undo` tych korekt;
   blok zaczęty od nowa – `RERUN_BEGUN`. Nic nie kasuje logu.
 
 ## Ctrl+C / Ctrl+V (D707)
@@ -61,7 +67,9 @@ minionych”, „Kopiowanie Ctrl+C / Ctrl+V”). Sztywna oś – `sztywna-os.md`
   (`when`; nie w polu, nie przy oknie/menu, nie przy zaznaczonym tekście) → schowek + zdarzenie `copy` (setData) albo `navigator.clipboard`; Ctrl+V
   (`pasteWhen` – cała strona widoku, `focusIn`) → zdarzenie `paste` (capture na `window`, `stopPropagation` – przed załącznikami
   `AttachmentsSection`): tekst schowka systemu inny niż nasz (`marked`) – wklejenie strony, nie bloki; brak zdarzenia – `setTimeout(0)` wkleja bloki.
-- Zapis `plan/blockPaste.ts` `pasteBlocks({ view, keys, to })`: jedna zmiana `change` (dni czytane i liczone w turze – `countedAll` z `groupDrag.ts`),
+- Ctrl+przeciągnięcie w „Tygodniu” / „3 dniach” (przegląd r1): `DayGrid` chwyta z Ctrl każdy blok planu (`Lift.copyOnly` – bez Ctrl nigdzie, `data-movable`
+  i kursor tylko dla `movable`/`ahead`), miejsce kopii `Lift.copyAt` (dzień od dziś; `ahead` – od „teraz”); `copyDayBlock` – tylko `to ≥ dziś` (źródło dowolne).
+- Zapis `plan/blockPaste.ts` `pasteBlocks({ view, keys, to })`: jedna zmiana `change` (najpierw plik dnia, potem sprawy z właścicielem – T923) (dni czytane i liczone w turze – `countedAll` z `groupDrag.ts`),
   `blockCopy` każdego (sprawy z dniem, T923; załączniki w tle), bez rozsuwania, `overlapAfter` → słowa; dziś – `groupEnergy`; dzień miniony –
   `PASTE_PAST_TEXT`. Linia `pastedText` („Wklejono N bloków”, `VERB.pasted`), „Cofnij” – `undoCopies` (`groupDrag.ts`).
 - Ekrany: `TodayPage` (dzień widoku, `onAxis` / `focusIn('today')`), `DayGrid` („Tydzień”, „3 dni”: dzień pod kursorem – `pointedDay` z

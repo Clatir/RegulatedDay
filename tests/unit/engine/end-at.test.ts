@@ -119,6 +119,17 @@ describe('„Zakończ o…” (D700): koniec biegnącego bloku o godzinie z prze
   })
 })
 
+describe('D706 (przegląd r1): korekty rytuału schodzą z przebiegiem', () => {
+  it('`block.fix` i `block.mark` bloku dostają korektę razem z jego startem i końcem', () => {
+    const s = sc([own('a', '09:00', 60), own('b', '14:00', 60)]).start('a', '09:00').end('a', '10:00')
+    s.raw({ k: 'block.fix', block: 'a', at: s.at('10:30'), start: s.at('09:10'), end: null }, '10:30').raw({ k: 'block.mark', block: 'a', at: s.at('10:31'), done: false }, '10:31')
+    const ids = s.contextAt(s.at('10:32')).events.filter((e) => (e as { block?: string }).block === 'a').map((e) => e.id)
+    expect(ids).toHaveLength(4)
+    const r = click(s, '11:00', { a: 'unrun', block: 'a' })
+    expect(r.ok && r.events.map((e) => e.target)).toEqual(ids)
+  })
+})
+
 describe('wersja reguł (D700)', () => {
   it('28: starsza wersja (27) zwinęłaby „Zakończ o…” bez przycinania przebiegów – ustępuje prowadzenia', () => {
     expect(RULES_VERSION).toBeGreaterThanOrEqual(28)
@@ -149,7 +160,7 @@ describe('D706: przebieg przeniesionego bloku znika z dnia („unrun”), „Cof
   it('zaczęty (zapauzowany) – też; biegnący – odmowa; po nowym starcie „Cofnij” – odmowa', () => {
     const s = sc([own('a', '09:00', 60), own('b', '14:00', 60)])
     click(s, '09:00', { a: 'start', block: 'a' })
-    expect(click(s, '09:20', { a: 'unrun', block: 'a' })).toMatchObject({ ok: false, why: UNRUN_RUNNING })
+    expect(click(s, '09:20', { a: 'unrun', block: 'a' })).toMatchObject({ ok: false, why: UNRUN_RUNNING, code: 'running' })
     s.pause('a', '09:30')
     expect(click(s, '10:00', { a: 'unrun', block: 'a' }).ok).toBe(true)
     expect(fact(s, '10:01', 'a')?.startedAt ?? null).toBeNull()

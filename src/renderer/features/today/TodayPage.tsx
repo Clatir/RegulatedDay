@@ -70,7 +70,7 @@ import { edgeSummary, resizeAnswer, resizeAsked, resizeToSend } from '../plan/ed
 import { resizePreview, runningEdges, type ResizePreview } from '@shared/engine/resize'
 import { Timeline, type BlockSpan, type DragEdge, type EdgeLimits, type TimelineTrial, type TrialDrag } from '../plan/Timeline'
 import { changeTrial, type Trial } from '../plan/trialEnergy'
-import { costTrial, resizeTrial } from '@shared/engine/trialEnergy'
+import { aheadTrial, costTrial, resizeTrial } from '@shared/engine/trialEnergy'
 import { useAxisOpening, type PlacedDay } from './axisOpening'
 import { EnergyLegendHelp, LANES_WIDTH } from '../plan/EnergyLanes'
 import { hasEnergy } from '../plan/energyDraw'
@@ -82,7 +82,7 @@ import { copyPreview } from '../plan/blockCopy'
 import { copyDayBlock } from '../week/weekMove'
 import { addChange, dragChange, dragTaken, moveOverlap, moveSpread, panelChange, panelTakes, parallelChange, parallelHint, planAfter, pushedSpans, pushedStarts, warnsOnBuffer, withBufferPushes, type DayChange } from './dayPush'
 import { fixedOverlapText, overlapWords, SPREAD_LABEL } from '@shared/engine/rigid'
-import { aheadDropOk, withoutRun } from '@shared/engine/moveAhead'
+import { aheadDropOk, unanchored, withoutRun } from '@shared/engine/moveAhead'
 import { daySpread, spreadDays } from './groupActions'
 import { decompressWarning } from '@shared/engine/decompress'
 import { estimateOf, type CaseItem } from '@shared/engine/cases'
@@ -627,8 +627,10 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    */
   const moveAhead = (id: string, startMin: number): false | void => {
     if (!isToday || !aheadDropOk(startMin, logicalMinuteOf(date, Date.now()))) return false
-    const c = dragChange(model, id, { startMin, endMin: startMin }, null, { startMin, endMin: startMin }, pushes)
-    if (!c) return false
+    // A block „po bloku” – its anchor becomes the hour it is put at (D708 p. 3).
+    const dragged = dragChange(model, id, { startMin, endMin: startMin }, null, { startMin, endMin: startMin }, pushes)
+    if (!dragged) return false
+    const c = unanchored(dragged)
     if (model.state.facts.blocks.get(id)?.startedAt == null) {
       void saveMove(c)
       return
@@ -662,6 +664,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    */
   const copyHere = (id: string, startMin: number) => {
     const b = plan.find((x) => x.id === id)
+    // D706 (review r1): a copy of a block gone by of today – not before now (as its move; „Tydzień” refuses the place).
+    if (b && axis.items.find((i) => i.id === id)?.ahead && !aheadDropOk(startMin, logicalMinuteOf(date, Date.now()))) return
     if (b) void copyDayBlock({ blockId: id, name: blockName(b, names), from: date, to: date, startMin })
   }
   const ontoShown = (id: string) => {
@@ -685,6 +689,10 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       return { key: `o|${d.id}|${target}`, change: () => { const c = ontoChange(d.id, target); return c && c !== 'same' ? changeTrial(model, c) : null } }
     }
     const item = axis.items.find((i) => i.id === d.id)
+    // D706: a block gone by moved by its body – to now or later; a begun one without its run (the undos of `unrun`).
+    if (item?.ahead && !d.edge && !d.copy) {
+      return { key: `a|${at}`, change: () => { if (!aheadDropOk(d.span.startMin, logicalMinuteOf(date, Date.now()))) return null; const c = dragChange(model, d.id, { startMin: d.span.startMin, endMin: d.span.startMin }, null, { startMin: d.span.startMin, endMin: d.span.startMin }, pushes); return c ? aheadTrial(model, planAfter(plan, unanchored(c)), d.id) : null } }
+    }
     if (item?.movable) {
       return { key: `m|${at}`, change: () => { const c = d.copy ? copyChange(d.id, d.span.startMin) : movableChange(d.id, d.span, d.edge, d.shown); return c ? changeTrial(model, c) : null } }
     }

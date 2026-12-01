@@ -13,6 +13,7 @@ import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { moveWeekBlock, unrunMoved, type WeekMove } from '@renderer/features/week/weekMove'
+import { UNRUN_FAILED_TEXT } from '@renderer/features/today/dayActions'
 import { useData } from '@renderer/store/data'
 import { undoGroupLine, useGroupLine } from '@renderer/store/groupLine'
 import { useUi } from '@renderer/store/ui'
@@ -25,12 +26,13 @@ const flex = (id: string, at: string, min: number): PlanBlock => block({ id, cat
 const fixed = (id: string, at: string, min: number): PlanBlock => block({ id, cat: 'inne', at, min, fixed: true, origin: 'user' })
 const fileOf = (date: string, plan: readonly PlanBlock[]): RawRecord => ({ schema: 1, date, blocks: plan.map((b) => blockJson(b)) })
 const dateOf = (rel: string) => /(\d{4}-\d{2}-\d{2})\.json$/.exec(rel)![1]!
-const PLAN = [flex('a', '09:00', 60), flex('p', '09:30', 30), flex('r', '10:30', 60), fixed('f', '08:00', 30), flex('z', '15:00', 30)]
+const after = (id: string, anchor: string, min: number): PlanBlock => ({ ...block({ id, cat: 'inne', after: anchor, min }), origin: 'user' })
+const PLAN = [flex('a', '09:00', 60), flex('p', '09:30', 30), flex('r', '10:30', 60), fixed('f', '08:00', 30), flex('z', '15:00', 30), flex('q', '10:45', 60), after('k', 'a', 20)]
 
 function scenario() {
   const s = new Scenario({ date: TODAY, plan: PLAN, wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null)
   // „a” over, „p” begun and paused, „r” running, „f” fixed gone by not begun, „z” to come.
-  return s.start('a', '09:00').end('a', '09:20').start('p', '09:30').pause('p', '09:40').start('r', '10:30')
+  return s.start('a', '09:00').end('a', '09:20').start('p', '09:30').pause('p', '09:40').start('r', '10:30').start('q', '10:45', { bg: true }).pause('q', '10:50')
 }
 
 const data = useData.getState()
@@ -72,6 +74,9 @@ describe('D706 w „Tygodniu” i „3 dniach”', () => {
     const tile = (id: string) => day.blocks.find((b) => b.id === id && !b.outsidePlan)!
     for (const id of ['a', 'p', 'f']) expect(tile(id).ahead, id).toBe(true)
     expect(tile('r').ahead).toBeUndefined()
+    // Review r1: paused before its plan's end – not gone by; „po bloku” gone by – yes.
+    expect(tile('q').ahead).toBeUndefined()
+    expect(tile('k').ahead).toBe(true)
     expect(tile('z')).toMatchObject({ movable: true })
     expect(tile('z').ahead).toBeUndefined()
     expect(horizonDay(s.contextAt(AT), 'future').blocks.some((b) => b.ahead)).toBe(false)
@@ -106,6 +111,20 @@ describe('D706 w „Tygodniu” i „3 dniach”', () => {
     expect(now).toMatchObject({ status: 'saved' })
     expect(now.begun).toBeUndefined()
     expect(planOf(s.files[TODAY], TODAY).find((b) => b.id === 'f')?.startMin).toBe(lm('11:00'))
+  })
+
+  it('IPC zawodzi przy `unrun` – przeniesienie wraca, dymek naszymi słowami (nie Electrona); `notBegun` – linia bez „przebieg zdjęty z dnia” (przegląd r1)', async () => {
+    const s = stub()
+    s.timer.mockImplementationOnce(async () => {
+      throw new Error("Error invoking remote method 'rd:timer': boom")
+    })
+    const m: WeekMove = { blockId: 'a', name: 'Pisanie', from: TODAY, to: TOMORROW, startMin: lm('10:00'), ahead: true }
+    await unrunMoved(m, await moveWeekBlock(m, AT))
+    expect(useUi.getState().toasts.map((t) => t.text)).toContain(`Nie przeniesiono: ${UNRUN_FAILED_TEXT}`)
+    expect(planOf(s.files[TOMORROW], TOMORROW).some((b) => b.id === 'a')).toBe(false)
+    s.timer.mockImplementationOnce(async () => ({ ok: false, why: 'ten blok się nie zaczął', confirm: null, code: 'notBegun' }))
+    await unrunMoved(m, await moveWeekBlock(m, AT))
+    expect(useGroupLine.getState().lines.week!.text).toMatch(/^Przeniesiono: Pisanie na [^·]+?( · nakłada.*)?$/)
   })
 
   it('`unrun` odmówiony – przeniesienie wraca, dymek mówi dlaczego', async () => {

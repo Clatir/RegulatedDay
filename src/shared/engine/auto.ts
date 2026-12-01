@@ -20,7 +20,7 @@ import { DECOMPRESS_RULE } from './decompress'
 import { blockAt, endShiftOf, foldFacts, isRunning, OPEN, ranMinutes, resumedWith, runShift, type AutoAction, type BlockFact, type DayFacts } from './facts'
 import { atOf, idxOf, type Grid } from './grid'
 import { requestAction, requestAutoEnds, requestEndOf, requestLimit, requestQuestionId } from './requests'
-import { awayEndUndo, endTakenByYou, autoEndIds, userUndone, liveReturn, awayStartOf, awayStartUndoable, DESK_CHAIN_RULE, deskChainPair, endsAtOf, fixedWorkLeft, groupMate, groupRootIn, groupStarts, groupStartsWith, inGroupOf, lastWorkOf, plannedEndOf, REGEN_PLAN_RULE, regenAtDesk, regenPlanUndoable, requestHoldsWork, setsWorkEnd, startCost, timerAction, timerNow, workEndParking, type TimerDraft, type TimerNow } from './timer'
+import { awayEndUndo, endTakenByYou, autoEndIds, userUndone, liveReturn, awayStartOf, awayStartUndoable, DESK_CHAIN_RULE, deskChainPair, endsAtOf, fixedWorkLeft, groupMate, groupRootIn, groupStarts, groupStartsWith, inGroupOf, lastWorkOf, plannedEndOf, REGEN_PLAN_RULE, regenAtDesk, regenPlanUndoable, requestHoldsWork, setsWorkEnd, startCost, timerAction, timerNow, UNRUN_REASON, workEndParking, type TimerDraft, type TimerNow } from './timer'
 
 const MIN = 60_000
 /** The rules of a request's end without „Koniec” (`requestEndOf`). */
@@ -178,7 +178,7 @@ function isRegenEndId(grid: Grid, block: string, from: number, to: number, targe
  * minute, `deskChain`) undone by anything but a leader's check, that day: it never ends by itself again (the block never begins again).
  */
 function regenLog(state: DayState, tb: RunningBlock, events: DayContext['events']): { reacted: number; takenBack: boolean } {
-  type Raw = { id: string; k?: unknown; block?: unknown; at?: unknown; t?: unknown; autoRule?: unknown; target?: unknown; request?: unknown; interrupts?: unknown; splits?: unknown; question?: unknown }
+  type Raw = { id: string; k?: unknown; block?: unknown; at?: unknown; t?: unknown; autoRule?: unknown; target?: unknown; request?: unknown; interrupts?: unknown; splits?: unknown; question?: unknown; reason?: unknown }
   const block = tb.info.id
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : Number.NEGATIVE_INFINITY)
   const written = (x: Raw) => Math.max(num(x.at), num(x.t))
@@ -198,7 +198,8 @@ function regenLog(state: DayState, tb: RunningBlock, events: DayContext['events'
   for (const e of events) {
     const x = e as Raw
     if (x.k === 'undo') {
-      if (x.autoRule === 'revalidate' || typeof x.target !== 'string') continue
+      // D706: the run of a block moved later taken off (`unrun`) is no „Cofnij” of its end – at its new place it ends by itself again.
+      if (x.autoRule === 'revalidate' || x.reason === UNRUN_REASON || typeof x.target !== 'string') continue
       // Up to the undo's minute – or the planned end's, an undo from a computer whose clock is behind (review r3).
       const end = chainEnds.has(x.target) || isRegenEndId(state.grid, block, from, Math.max(idxOf(state.grid, written(x)) + 1, tb.plannedEnd + 1), x.target)
       if (end) takenBack = true
