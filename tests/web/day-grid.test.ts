@@ -539,6 +539,6 @@ describe('legenda paska energii (D500)', () => {
     expect(text).toContain('G głowa')
     expect(q('week-energy-legend-ok')!.textContent).toBe('dobrze')
     expect(q('week-energy-legend-watch')!.textContent).toBe('uwaga (mniej niż 15 nad rezerwą)')
-    expect(q('week-energy-legend-low')!.textContent).toBe('poniżej rezerwy')
+    expect(q('week-energy-legend-low')!.textContent).toBe('na rezerwie albo niżej')
   })
 })

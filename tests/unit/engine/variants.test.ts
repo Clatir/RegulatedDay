@@ -273,7 +273,7 @@ describe('warianty przy brakującym czasie', () => {
 })
 
 describe('warianty przy rezerwie energii', () => {
-  it('pula na poziomie rezerwy: regeneracja sposobem dobranym do puli i najdroższy blok tej puli na jutro albo krócej', () => {
+  it('pula na poziomie rezerwy: regeneracja sposobem dobranym do puli i najdroższy blok tej puli na jutro – bez „krócej o połowę” (D697: skrócenie nie zmienia kosztu)', () => {
     const plan = [block({ id: 'a', cat: 'inne', at: '13:00', min: 60 }), block({ id: 'b', cat: 'analiza', at: '14:00', min: 90 })]
     const s = new Scenario({ date: DATE, plan }).observe('07:00', null)
     const st = s.state('12:00')
@@ -281,12 +281,24 @@ describe('warianty przy rezerwie energii', () => {
     const cause = variantCauses(st, energy).find((c) => c.kind === 'energy')!
     expect(cause).toMatchObject({ pool: 'head' })
     const v = variantsFor(s.contextAt(s.at('12:00')), st, cause, names)
-    expect(v.map((x) => x.id)).toEqual(['regenTomorrow', 'regenShorter', 'keep'])
+    expect(v.map((x) => x.id)).toEqual(['regenTomorrow', 'keep'])
+    expect(v.some((x) => /krócej o połowę/.test(x.label))).toBe(false)
     // „Analiza” costs the head the most (3 per hour against 1): it goes.
     expect(v[0]!.changes).toEqual([expect.objectContaining({ k: 'regen', durationMin: 20 }), { k: 'tomorrow', block: 'b' }])
     expect(v[0]!.label).toMatch(/20 min teraz · Analiza na jutro$/)
     // The regeneration lands in the plan as a block.
     expect(planWith(s.contextAt(s.at('12:00')), v[0]!.changes).some((p) => p.categoryId === 'regeneracja')).toBe(true)
+  })
+
+  it('D697 p. 2: najdroższy blok „nie przenosić na jutro” – sama regeneracja, nie „<blok> krócej o połowę”', () => {
+    const plan = [block({ id: 'r', cat: 'inne', at: '13:00', min: 60 })]
+    const s = new Scenario({ date: DATE, plan, settings: { categories: { inne: { noMoveTomorrow: true } } } }).observe('07:00', null)
+    const st = s.state('12:00')
+    const energy = { known: true, enabled: true, variants: true, atReserve: { head: true, emotions: false, senses: false }, descents: [{ pool: 'head', at: st.now, silent: false }] } as unknown as EnergyState
+    const cause = variantCauses(st, energy).find((c) => c.kind === 'energy')!
+    const v = variantsFor(s.contextAt(s.at('12:00')), st, cause, names)
+    expect(v.map((x) => x.id)).toEqual(['regen', 'keep'])
+    expect(v[0]!.changes).toEqual([expect.objectContaining({ k: 'regen', durationMin: 20 })])
   })
 
   it('D648: blok „Nie licz do energii” nie jest najdroższym blokiem puli – na jutro idzie następny', () => {

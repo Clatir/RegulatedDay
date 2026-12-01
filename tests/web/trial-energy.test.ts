@@ -14,6 +14,7 @@ import { trialLowest, type TrialChange, type TrialDay, type TrialLowest } from '
 import type { Answer } from '@shared/model/events'
 import type { Pool } from '@shared/model/categories'
 import type { PlanBlock } from '@shared/model/plan'
+import { trialText } from '@renderer/features/plan/TrialCaption'
 import { changeTrial, TRIAL_DELAY_MS, TrialRunner, useTrialLowest, type Trial, type TrialShown } from '@renderer/features/plan/trialEnergy'
 import { dragChange, planAfter, pushedSpans } from '@renderer/features/today/dayPush'
 import { block, lm, Scenario } from '../unit/engine/dsl'
@@ -206,10 +207,14 @@ describe('N19 – zmiana przeciągnięcia jako próba: ten sam plan co podgląd 
     expect(t.after).toBeLessThan(t.before)
   })
 
-  it('dolna krawędź (D365): dłuższy blok – niżej', () => {
+  it('dolna krawędź (D365): dłuższy blok – ten sam koszt całości (D695), najniższa bez zmian – bez podpisu (D697 p. 4)', () => {
     const day = counted()
     const c = dragChange(day, 'praca', span('14:00', '18:00'), 'end', span('14:00', '16:00'), true)!
     const t = trialLowest(day, changeTrial(day, c))!
-    expect(t.after).toBeLessThan(t.before)
+    expect(t.after).toBe(t.before)
+    expect(trialText(t)).toBeNull()
+    // Shorter too: the same whole cost, no caption.
+    const shorter = trialLowest(day, changeTrial(day, dragChange(day, 'praca', span('14:00', '15:00'), 'end', span('14:00', '16:00'), true)!))!
+    expect(trialText(shorter)).toBeNull()
   })
 })

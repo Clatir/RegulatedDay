@@ -21,7 +21,8 @@ const fileOf = (dir: string, date: string) => JSON.parse(readFileSync(join(dir, 
 test('bufory dekompresji: domyślnie wyłączone; włączone – „Dekompresja” po kosztownym bloku, kolejny przesunięty; „Usuń” i „Cofnij”', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-decompress-'))
   const { today } = seedAwake(dataDir, [])
-  // Tomorrow, a weekend day (no sessions): a meeting 19:00–20:30 at an emotions' cost 4, a block of work at 20:30.
+  // Tomorrow, a weekend day (no sessions): a meeting 19:00–20:30 at an emotions' cost 18 for the whole block (D695 – as 4 an hour spent; the buffer
+  // 5 min a 6 points, T3275: 15 min), a block of work at 20:30.
   const tomorrow = addDays(today, 1)
   write(dataDir, paths.day(tomorrow), {
     schema: 1,
@@ -29,7 +30,7 @@ test('bufory dekompresji: domyślnie wyłączone; włączone – „Dekompresja�
     dayType: 'weekend',
     wakeMin: 12 * 60,
     blocks: [
-      { id: 'meet', categoryId: 'inne', startMin: 19 * 60, durationMin: 90, fixed: false, costs: { head: 0, emotions: 4, senses: 0, body: 0 }, name: 'Spotkanie' },
+      { id: 'meet', categoryId: 'inne', startMin: 19 * 60, durationMin: 90, fixed: false, costs: { head: 0, emotions: 18, senses: 0, body: 0 }, name: 'Spotkanie' },
       { id: 'x', categoryId: 'inne', startMin: 20 * 60 + 30, durationMin: 30, fixed: false, name: 'Po spotkaniu' }
     ]
   })

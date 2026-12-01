@@ -14,13 +14,16 @@ import { launch, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
 /**
- * Two heavy blocks on the head and a rest between the first and the evening: while the rest comes after the first one, the head recovers before the second;
- * the second pulled to right after the first (the rest is pushed on) leaves no time to recover – the lowest of the day falls.
+ * Two heavy blocks on the head (30 for the whole block each – D695) and a rest between the first and the evening giving the 30 back: while the rest
+ * comes after the first one, the head recovers before the second (100 → 70 → 100 → … → 70 after the second); the second pulled to 13:00, right
+ * after the first, over the rest (13:05 – the rest is pushed on, D367) leaves no time to recover – 100 → 70 → 40: the lowest of the day falls. With the cost of the whole
+ * block the order changes the lowest only through such a recovery between (or the bounds 0–100), never by the length.
  */
+const HEAD = (head: number) => ({ head, emotions: 0, senses: 0, body: 0 })
 const BLOCKS = [
-  { id: 'first', categoryId: 'inne', startMin: 12 * 60 + 15, durationMin: 45, fixed: false, name: 'Pierwszy', costs: { head: 8, emotions: 0, senses: 0, body: 0 } },
-  { id: 'rest', categoryId: 'regeneracja', startMin: 13 * 60, durationMin: 45, fixed: false, name: 'Odpoczynek' },
-  { id: 'second', categoryId: 'inne', startMin: 17 * 60 + 30, durationMin: 45, fixed: false, name: 'Drugi', costs: { head: 8, emotions: 0, senses: 0, body: 0 } }
+  { id: 'first', categoryId: 'inne', startMin: 12 * 60 + 15, durationMin: 45, fixed: false, name: 'Pierwszy', costs: HEAD(30) },
+  { id: 'rest', categoryId: 'regeneracja', startMin: 13 * 60 + 5, durationMin: 45, fixed: false, name: 'Odpoczynek', costs: HEAD(-30) },
+  { id: 'second', categoryId: 'inne', startMin: 17 * 60 + 30, durationMin: 45, fixed: false, name: 'Drugi', costs: HEAD(30) }
 ]
 
 /** The block `id` held and pulled onto the hour `toMin` (the tile's top at it), by the way a hand goes: in steps, the button down. */

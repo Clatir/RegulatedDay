@@ -27,7 +27,7 @@ import { block, lm } from '../unit/engine/dsl'
 const DAY = '2099-01-03'
 const AT = placeLogical('2099-01-02', 12 * 60)
 const ON: SettingsChange = { id: 'dek', from: '2099-01-01', at: null, made: 1, patch: { decompress: { on: true } } }
-const meeting: PlanBlock = { ...block({ id: 'meet', cat: 'inne', at: '10:00', min: 90, origin: 'user' }), costs: { head: 0, emotions: 4, senses: 0, body: 0 }, name: 'Spotkanie' }
+const meeting: PlanBlock = { ...block({ id: 'meet', cat: 'inne', at: '10:00', min: 90, origin: 'user' }), costs: { head: 0, emotions: 18, senses: 0, body: 0 }, name: 'Spotkanie' }
 const work = block({ id: 'w', cat: 'inne', at: '14:00', min: 30, origin: 'user' })
 const BUFFER = decompressBlockId(DAY, 'meet')
 

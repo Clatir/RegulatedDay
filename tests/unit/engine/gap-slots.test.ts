@@ -162,9 +162,11 @@ describe('D659 – kolejność według energii', () => {
 
   it('miejsce przed drogą pracą obniża najniższą energię dnia – wcześniejsze, a idzie po miejscu po regeneracji, które jej nie rusza', async () => {
     // Check-in 6:30 (all 100), now 6:45: analiza 7:00–9:00, a gap 9:00–10:00, analiza 10:00–14:00 (the lowest at 14:00), regeneration
-    // 14:00–18:00, a gap 18:00–19:00. An hour of analiza at 9:00 lowers the lowest; at 18:00 – after the regeneration – it does not.
+    // 14:00–18:00 (−30 for the whole block – D695), a gap 18:00–19:00. An hour of analiza at 9:00 lowers the lowest; at 18:00 – after the
+    // regeneration – it does not.
     const now = placeLogical(MON, lm('06:45'))
-    const plan = [own('a', '07:00', 120, 'analiza'), own('b', '10:00', 240, 'analiza'), own('r', '14:00', 240, 'regeneracja', { fixed: true })]
+    const regen = { ...own('r', '14:00', 240, 'regeneracja', { fixed: true }), costs: { head: -30, emotions: -30, senses: -30, body: -30 } }
+    const plan = [own('a', '07:00', 120, 'analiza'), own('b', '10:00', 240, 'analiza'), regen]
     const today = dayOf(MON, plan, now, { energy: true, events: (s) => s.checkin('06:30', ZERO) })
     const places = Array.from(dayPlaces(today, [task('t', 60, 'analiza')]))
     expect(places.map((p) => p.startMin)).toEqual([lm('09:00'), lm('18:00')])

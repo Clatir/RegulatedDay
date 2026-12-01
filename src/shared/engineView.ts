@@ -14,7 +14,7 @@ import type { Activity } from './engine/activity'
 import { plannedSpan, type BlockInfo } from './engine/blocks'
 import { answered, contactEnded, waterDue, workRunStart, type CareSettings } from './engine/care'
 import type { DayContext, DayState } from './engine/day'
-import type { EnergyState } from './engine/energy'
+import { energyNow, type Descent, type EnergyState } from './engine/energy'
 import { reserveMessageId } from './engine/game'
 import { hardEndCurrent, type HardEndNow } from './engine/hardEnd'
 import { suggestRegen } from './engine/reserve'
@@ -52,7 +52,13 @@ export const overrunText = (name: string): string => `${name} trwa dłużej niż
 export interface EngineInput {
   ctx: DayContext
   state: DayState
+  /** The day's energy as counted (`computeEnergy`): the descents (their minutes and the lines' ids – as the leader and the game count them). */
   energy: EnergyState | null
+  /**
+   * Today's energy from now on (D688 – `energyNow` of `energy`): the colour of the reserve and whether a descent's line stands (`reserveDescents`).
+   * Absent – counted here from `energy`.
+   */
+  drawn?: EnergyState | null
   activity: Activity
   now: number
   /** A block's name (its routine, its requests' people, its variant or category – never an id; shared/blockName.ts). */
@@ -219,17 +225,28 @@ export const POOL_TEXT: Record<Pool, string> = { head: 'Głowa', emotions: 'Emoc
 /** How long the regeneration „Zacznij” of the reserve's message starts (D326). */
 export const RESERVE_REGEN_MIN = 15
 
+/** The energy of the bar's colour (D688): today's from now on – `drawn`, else `energyNow` of the day's energy. */
+const barEnergy = (i: Pick<EngineInput, 'ctx' | 'state' | 'energy' | 'drawn'>): EnergyState | null => (i.drawn !== undefined ? i.drawn : i.energy && energyNow(i.ctx, i.state, i.energy))
+
+/**
+ * The descents a line of the reserve (and its notification) stands for: the day's (`energy` – the facts: their minutes and ids, as the leader writes
+ * them and the game counts the sighting, `sightingOf`), the first of each pool with the message, whose pool the bar shows at the reserve now (D688:
+ * the colour – today's energy from now on, `drawn`). The module on, the energy known.
+ */
+export function reserveDescents(energy: EnergyState | null, drawn: EnergyState | null): Descent[] {
+  if (!energy?.known || !energy.enabled || !drawn?.enabled) return []
+  return energy.descents.filter((d) => d.message && drawn.atReserve[d.pool])
+}
+
 /**
  * The reserve's message (D326, spec „Model energii”): a short line for the first descent of the day of each pool still
  * at the reserve – the way of regeneration cheapest in it, „Zacznij” and „nie dziś” (which hides it until the day ends).
  * In a session or a class it waits for their end; with „mniej pytań” it is quiet (no dot).
  */
 function reserveLines(i: EngineInput, modes: Modes): BarLine[] {
-  const e = i.energy
-  if (!e?.known || !e.enabled || modes.session || modes.classMode) return []
+  if (modes.session || modes.classMode) return []
   const out: BarLine[] = []
-  for (const d of e.descents) {
-    if (!d.message || !e.atReserve[d.pool]) continue
+  for (const d of reserveDescents(i.energy, barEnergy(i))) {
     const id = reserveMessageId(i.state.grid.date, d.pool, d.at)
     if (answered(i.ctx.events, id)) continue
     const wayId = suggestRegen(i.state.settings, d.pool)
@@ -337,7 +354,9 @@ export function engineView(i: EngineInput): WidgetView {
   const endsAt = front?.endsAt ?? null
   const early = (q: Question) => (q.kind === 'next' || q.kind === 'next2') && endsAt != null && now < endsAt
   const questions = hidden ? [] : questionsOf({ ctx: i.ctx, state, activity: i.activity, now, setsWorkEnd: isWork }).filter((q) => !early(q))
-  const reserve = !!i.energy && i.energy.known && i.energy.enabled && Object.values(i.energy.atReserve).some(Boolean)
+  // D688: the colour of the reserve – today from now on as the lanes count it (`energyNow`).
+  const bar = barEnergy(i)
+  const reserve = !!bar && bar.known && bar.enabled && Object.values(bar.atReserve).some(Boolean)
   const tone: Tone = reserve ? 'rezerwa' : fg ? (CLASS_TONE[fg.info.rules.cls] ?? 'brak') : 'brak'
   const warn = hidden ? 'none' : warnOf(state, endsAt, now, byId)
 

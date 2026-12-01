@@ -1,0 +1,95 @@
+// @vitest-environment jsdom
+/**
+ * Dzień aktualizacji (przegląd r1, D695–D697): koszt na kafelku = koszt, którym liczy silnik. Blok kosztu całości (niezaczęty albo zaczęty przez
+ * 1.40) – starty koszt 1.39 z migawki jako koszt całości nowej tabeli (`wholeSettingsAt`); blok zaczęty przez 1.39 – liczba na godzinę, z
+ * podpowiedzią „Koszt na godzinę (blok zaczęty przed aktualizacją)”. To samo przy nowej migawce dnia i starym `day.snapshot` w ciągu dnia.
+ */
+import { describe, expect, it } from 'vitest'
+import { dayAxis } from '@renderer/features/plan/dayItems'
+import { costTitle } from '@renderer/features/plan/TileCost'
+import type { DayModel } from '@renderer/store/day'
+import { barCostOf } from '@shared/engine/costChange'
+import { computeDay } from '@shared/engine/day'
+import { computeEnergy } from '@shared/engine/energy'
+import { idxOf } from '@shared/engine/grid'
+import { timerNow } from '@shared/engine/timer'
+import { horizonDay } from '@shared/engine/week'
+import type { Pool } from '@shared/model/categories'
+import type { Answer } from '@shared/model/events'
+import { rdFrom } from '@shared/model/rd'
+import { HOURLY_SETTINGS } from '@shared/model/settings'
+import { block, Scenario } from '../unit/engine/dsl'
+
+const DATE = '2026-12-02'
+const MID: Record<Pool, [Answer, Answer]> = { head: [1, 1], emotions: [1, 1], senses: [1, 1], body: [1, 1] }
+const names = { rd: rdFrom({}), settings: undefined, routines: [], requests: [] } as unknown as Parameters<typeof dayAxis>[1]
+const LATER = block({ id: 'later', cat: 'analiza', at: '20:00', min: 30, fixed: true })
+
+/** „Dziś” at `now`: the tiles of the axis and the engine's series from now on (the forecast). */
+function seen(s: Scenario, now: string) {
+  const t = s.at(now)
+  const ctx = s.contextAt(t)
+  const state = computeDay(ctx)
+  const energy = computeEnergy(ctx, state, { moduleOn: true })
+  const axis = dayAxis({ date: DATE, ctx, state, energy } as unknown as DayModel, { ...names, settings: state.settings } as Parameters<typeof dayAxis>[1], t, DATE)
+  const tile = (id: string) => axis.items.find((i) => i.id === id)!.cost!
+  // What the engine spends in the head over a run of the forecast: the state at its start less the state at its end.
+  const spent = (from: string, to: string) => Math.round((energy.series.head[idxOf(state.grid, s.at(from))]! - energy.series.head[idxOf(state.grid, s.at(to))]!) * 100) / 100
+  return { ctx, state, tile, spent }
+}
+
+describe('dzień aktualizacji: kafelek = koszt silnika', () => {
+  /** The day made by 1.39 (its snapshot an hour), „a” begun by it at 11:30; the first event of 1.40 at 12:00; „n” (nauka) not begun at 13:00. */
+  const day = () => {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '11:30', min: 60 }), block({ id: 'n', cat: 'nauka', at: '13:00', min: 30, fixed: true }), LATER], wake: '06:30', settings: { transitionBufferMin: 0 }, v: 25 })
+      .checkin('11:30', MID)
+      .start('a', '11:30')
+    s.opts.v = 26
+    return s.raw({ k: 'water.drink', at: s.at('12:00') }, '12:00')
+  }
+
+  it('blok niezaczęty: koszt całości z nowej tabeli (nauka 9 · 0 · 3 · 0, nie 3 · 0 · 1 · 0 z migawki) – tyle schodzi na pasie', () => {
+    const v = seen(day(), '12:10')
+    expect(v.tile('n').costs).toEqual({ head: 9, emotions: 0, senses: 3, body: 0 })
+    expect(v.tile('n').hourly).toBeUndefined()
+    expect(v.spent('13:00', '13:30')).toBe(v.tile('n').costs.head)
+  })
+
+  it('blok zaczęty przez 1.39: liczba na godzinę z tamtej wersji, podpowiedź mówi „Koszt na godzinę (blok zaczęty przed aktualizacją)”', () => {
+    const v = seen(day(), '12:10')
+    expect(v.tile('a').costs).toEqual({ head: 3, emotions: 1, senses: 1, body: 0 })
+    expect(v.tile('a').hourly).toBe(true)
+    expect(costTitle(v.tile('a'), true)).toMatch(/^Koszt na godzinę \(blok zaczęty przed aktualizacją\): głowa 3,/)
+  })
+
+  it('„Tydzień” i „3 dni” (`horizonDay`) – te same liczby', () => {
+    const s = day()
+    const t = s.at('12:10')
+    const ctx = s.contextAt(t)
+    const h = horizonDay(ctx, 'today', null, { curve: false, costs: true })
+    const cost = (id: string) => h.blocks.find((b) => b.id === id)!.cost!
+    expect(cost('n').costs).toEqual({ head: 9, emotions: 0, senses: 3, body: 0 })
+    expect(cost('a').hourly).toBe(true)
+  })
+
+  it('pasek pulpitu („Koszt ▸”) – blok zaczęty przez 1.39: liczba na godzinę z dopiskiem', () => {
+    const s = day()
+    const t = s.at('12:10')
+    const ctx = s.contextAt(t)
+    const state = computeDay(ctx)
+    const bar = barCostOf(ctx, state, timerNow(state), t)!
+    expect(bar.block.id).toBe('a')
+    expect(bar.costs.costs).toEqual({ head: 3, emotions: 1, senses: 1, body: 0 })
+    expect(bar.costs.hourly).toBe(true)
+  })
+
+  it('nowa migawka dnia, a w ciągu dnia `day.snapshot` zapisany przez 1.39 (koszty na godzinę): kafelek i silnik – koszt całości nowej tabeli', () => {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'n', cat: 'nauka', at: '13:00', min: 30, fixed: true }), LATER], wake: '06:30', settings: { transitionBufferMin: 0 } }).checkin('08:00', MID)
+    s.opts.v = 25
+    s.raw({ k: 'day.snapshot', at: s.at('09:00'), dayType: 'zwykly', settings: HOURLY_SETTINGS, reason: 'today', max: null, minRegen: null }, '09:00')
+    s.opts.v = 26
+    const v = seen(s, '10:00')
+    expect(v.tile('n').costs).toEqual({ head: 9, emotions: 0, senses: 3, body: 0 })
+    expect(v.spent('13:00', '13:30')).toBe(9)
+  })
+})

@@ -36,7 +36,7 @@ const curve = (e: EnergyState) => (['head', 'emotions', 'senses', 'body'] as con
  * `settings` – over the defaults.
  */
 function day(plan: PlanBlock[], routineCosts?: Record<string, Costs>, settings?: Record<string, unknown>): Scenario {
-  return new Scenario({ date: DATE, plan, wake: '06:30', ...(routineCosts ? { routineCosts } : {}), ...(settings ? { settings } : {}) }).observe('06:30', null).checkin('07:00', ANSWERS)
+  return new Scenario({ date: DATE, plan, wake: '06:30', v: 25, ...(routineCosts ? { routineCosts } : {}), ...(settings ? { settings } : {}) }).observe('06:30', null).checkin('07:00', ANSWERS)
 }
 /** A block of „Rutyny” (the kind „rutyna”, 1 · 0 · 1). */
 const m = (o: Partial<PlanBlock> = {}) => ({ ...block({ id: 'm', cat: 'rutyny', at: '08:00', min: 90 }), ...o })
@@ -75,7 +75,7 @@ describe('koszt rutyny w silniku energii (D512)', () => {
     s.start('m', '08:00')
     const ctx2 = s.contextAt(s.at('08:10'))
     const state2 = computeDay(ctx2)
-    expect(begunCosts(ctx2, state2, state2.blocks.find((b) => b.id === 'm')!)).toEqual({ costs: { head: 1, emotions: 1, senses: 1, body: 1 }, base: { head: 1, emotions: 1, senses: 1, body: 1 }, own: false })
+    expect(begunCosts(ctx2, state2, state2.blocks.find((b) => b.id === 'm')!)).toEqual({ costs: { head: 1, emotions: 1, senses: 1, body: 1 }, base: { head: 1, emotions: 1, senses: 1, body: 1 }, own: false, hourly: true })
   })
 
   it('własny koszt bloku wygrywa z kosztem rutyny', () => {
@@ -145,12 +145,12 @@ describe('koszt rutyny na kafelku i w zdarzeniu startu (D512)', () => {
     const ctx = s.contextAt(s.at('08:10'))
     const state = computeDay(ctx)
     const info = state.blocks.find((b) => b.id === 'm')!
-    expect(begunCosts(ctx, state, info)).toEqual({ costs: R, base: R, baseFrom: 'routine', own: false })
+    expect(begunCosts(ctx, state, info)).toEqual({ costs: R, base: R, baseFrom: 'routine', own: false, hourly: true })
     const own: Costs = { head: 1, emotions: 1, senses: 1, body: -1 }
     s.write([{ k: 'block.cost', block: 'm', at: s.at('08:20'), costs: own }], s.at('08:20'))
     const ctx2 = s.contextAt(s.at('08:30'))
     const state2 = computeDay(ctx2)
-    expect(begunCosts(ctx2, state2, state2.blocks.find((b) => b.id === 'm')!)).toEqual({ costs: own, base: R, baseFrom: 'routine', own: true })
+    expect(begunCosts(ctx2, state2, state2.blocks.find((b) => b.id === 'm')!)).toEqual({ costs: own, base: R, baseFrom: 'routine', own: true, hourly: true })
   })
 
   it('start bloku zapisuje koszt rutyny z tej chwili (blok bez rutyny – null)', () => {
@@ -180,10 +180,11 @@ describe('kopie reguły kosztu z rutyną (D512)', () => {
   })
 
   it('wariant przy rezerwie: najdroższy blok puli liczy koszt rutyny', () => {
-    // „Rutyny” (head 1; here neither protected nor kept from tomorrow) with a routine of head 5 – dearer than „Analiza” (head 3): it goes.
+    // „Rutyny” (head 3; here neither protected nor kept from tomorrow) with a routine of head 12 – dearer than „Analiza” (head 9, the starting costs
+    // of the whole block, D697 p. 3): it goes.
     const plan = [withRoutine(block({ id: 'a', cat: 'rutyny', at: '13:00', min: 60 }), 'poranna'), block({ id: 'b', cat: 'analiza', at: '14:00', min: 90 })]
     const settings = { categories: { rutyny: { protected: false, noMoveTomorrow: false } } }
-    const s = new Scenario({ date: DATE, plan, settings, routineCosts: { poranna: R } }).observe('07:00', null)
+    const s = new Scenario({ date: DATE, plan, settings, routineCosts: { poranna: { ...R, head: 12 } } }).observe('07:00', null)
     const st = s.state('12:00')
     const energy = { known: true, enabled: true, variants: true, atReserve: { head: true, emotions: false, senses: false, body: false }, descents: [{ pool: 'head', at: st.now, silent: false }] } as unknown as EnergyState
     const cause = variantCauses(st, energy).find((c) => c.kind === 'energy')!
@@ -192,12 +193,13 @@ describe('kopie reguły kosztu z rutyną (D512)', () => {
   })
 
   it('„Ułóż pod energię”: koszt z rutyny układa dzień tak samo jak ten sam koszt własny bloku', () => {
-    const DEAR: Costs = { head: 5, emotions: 2, senses: 1, body: 1 }
+    // D695 (the whole cost): the regeneration before the dear block is lost at the top (100) – after it, it carries the day through w.
+    const DEAR: Costs = { head: 50, emotions: 2, senses: 1, body: 1 }
     const plan = (e: Partial<PlanBlock>) => [
       block({ id: 'c', cat: 'inne', at: '08:00', min: 60 }),
-      block({ id: 'r', cat: 'regeneracja', variant: 'drzemka', at: '09:00', min: 60 }),
+      { ...block({ id: 'r', cat: 'regeneracja', variant: 'drzemka', at: '09:00', min: 60 }), costs: { head: -10, emotions: 0, senses: 0, body: 0 } },
       { ...block({ id: 'e', cat: 'rutyny', at: '10:00', min: 60 }), ...e },
-      block({ id: 'w', cat: 'zajecia-zdalne', at: '11:00', min: 370, fixed: true })
+      { ...block({ id: 'w', cat: 'zajecia-zdalne', at: '11:00', min: 370, fixed: true }), costs: { head: 30, emotions: 0, senses: 0, body: 0 } }
     ]
     const variant = (s: Scenario) => {
       const ctx = s.contextAt(s.at('07:30'))

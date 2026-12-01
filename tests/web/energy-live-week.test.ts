@@ -141,8 +141,11 @@ const said = async () => {
 }
 
 describe('N19 – podpis pod pasmem bloku trzymanego nad kolumną', () => {
-  // Monday: an hour of „Analiza” at 12:00 and another at 18:00; Tuesday: nothing or a long block. A cost a hour takes the pool down while it runs.
-  const mon = [flex('x', '12:00', 60), flex('y', '18:00', 60)]
+  // Monday (the assumed check-in – 100): an hour of „Analiza” at 12:00 (30 of the head for the whole block), a regeneration at 13:00 giving them
+  // back and another „Analiza” at 18:00; Tuesday: nothing or a long block. D695: the order changes the lowest only through the bounds – x moved to
+  // 17:00 leaves the regeneration at the top (100, nothing to give back): the lowest 70 → 40.
+  const HEAD = (head: number) => ({ costs: { head, emotions: 0, senses: 0, body: 0 } })
+  const mon = [flex('x', '12:00', 60, HEAD(30)), flex('r', '13:00', 60, { categoryId: 'regeneracja', ...HEAD(-30) }), flex('y', '18:00', 60, HEAD(30))]
   const grab = { id: 'x', startMin: 720 }
 
   it('w obrębie dnia: podpis pod pasmem miejsca, przed puszczeniem; Esc go zdejmuje, nic nie zapisane', async () => {

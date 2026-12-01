@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * „Wstaw regenerację tutaj” (N3, D599, T2647–T2649) in the window: by the warning of energy at the reserve the side panel and the
- * block's panel say „Leżenie, drzemka 15 min przed Analiza · głowa 12 → 14” with „Wstaw regenerację tutaj”; the button writes the
+ * block's panel say „Leżenie, drzemka 15 min przed Analiza · głowa 10 → 13” (D695: koszty całości, bez przełączeń) with „Wstaw regenerację tutaj”; the button writes the
  * block and the blocks it pushes apart as one edit of the day's file (the bar gets the marker's trigger only – one „Cofnij”) and
  * says „Wstawiono regenerację: … · przesunięto 2 bloki” with „Cofnij”, which takes the block away and puts the pushed blocks back;
  * the proposal is counted after the paint, remembered by the day's key and done at the click (the line does not flash back).
@@ -37,7 +37,7 @@ import { REGEN_PAST_TEXT, regenDoneText, regenHereCached, regenHereKeyOf, regenL
 import { useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
 import { NO_MEMORY, useUi } from '@renderer/store/ui'
-import { block, lm, Scenario } from '../unit/engine/dsl'
+import { block, hourlyToWhole, lm, Scenario } from '../unit/engine/dsl'
 import { placeLogical } from '@shared/time/day'
 
 // A pass-through spy: how many times the window looks for the proposal.
@@ -53,7 +53,7 @@ vi.mock('@shared/engine/regenHere', async (orig) => {
 const DATE = '2026-10-28'
 const FULL: Record<Pool, [Answer, Answer]> = { head: [0, 0], emotions: [0, 0], senses: [0, 0], body: [0, 0] }
 
-/** The engine's example (`regen-here.test.ts`): the head reaches the reserve at 16:40, in „Analiza” 14:00–17:00. */
+/** The engine's example (`regen-here.test.ts`): the head reaches the reserve at 16:54 (D696 p. 6 – no switch into „Analiza”), in „Analiza” 14:00–17:00. */
 const PLAN: PlanBlock[] = [
   block({ id: 'a', cat: 'analiza', at: '07:30', min: 240, origin: 'user' }),
   block({ id: 'b', cat: 'analiza', at: '11:30', min: 120, origin: 'user' }),
@@ -62,16 +62,20 @@ const PLAN: PlanBlock[] = [
   block({ id: 'c', cat: 'inne', at: '17:00', min: 60, origin: 'user' }),
   block({ id: 'w', cat: 'zajecia-zdalne', at: '21:00', min: 60, fixed: true, origin: 'user' })
 ]
-const FILE: RawRecord = { schema: 1, date: DATE, blocks: PLAN.map((b) => blockJson(b)) }
+const FILE: RawRecord = { schema: 1, date: DATE, blocks: PLAN.map((b) => blockJson(hourlyToWhole(b))) }
 const settings = new Scenario({ date: DATE, plan: [] }).settings
 const NAMES = { rd: rdFrom({}), settings, routines: [], requests: [] }
-const LINE = 'Leżenie, drzemka 15 min przed Analiza · głowa 12 → 14'
+const LINE = 'Leżenie, drzemka 15 min przed Analiza · głowa 10 → 13'
 const DONE = 'Wstawiono regenerację: Leżenie, drzemka 15 min · przesunięto 2 bloki'
+
+/** The plan above with „Analiza” 14:00 dearer – 30 of the head for the whole block (27 as its 3 h spent an hour). */
+const DEAR_E: RawRecord = { ...FILE, blocks: PLAN.map((b) => hourlyToWhole(b)).map((b) => blockJson(b.id === 'e' ? { ...b, costs: { ...b.costs!, head: 30 } } : b)) }
 
 /** The day counted at `at` from the file `file` (by default the plan above; `analizaMin` – the length of „Analiza” 14:00). */
 function model(o: { at?: string; file?: RawRecord; analizaMin?: number; events?: (s: Scenario) => void } = {}): DayModel {
   const file = o.file ?? FILE
   const plan = dayFileFrom(file, DATE).blocks.map((b) => (b.id === 'e' && o.analizaMin ? { ...b, durationMin: o.analizaMin } : b))
+  // D695: the file's blocks carry their costs of the whole block (`FILE` – `hourlyToWhole`).
   const s = new Scenario({ date: DATE, plan, wake: '06:30', settings: { transitionBufferMin: 0, reserve: 20 } }).observe('06:30', null)
   s.checkin('07:00', FULL)
   o.events?.(s)
@@ -151,7 +155,7 @@ const newId = (e: EditEntry) => e.edits.map((x) => x.path[1]!.slice(1)).find((id
 
 describe('„Wstaw regenerację tutaj” w oknie (N3)', () => {
   it('słowa linii i dymka', () => {
-    expect(regenLineText('Leżenie, drzemka', 'Analiza', { pool: 'head', durationMin: 15, before: 12, after: 14 })).toBe(LINE)
+    expect(regenLineText('Leżenie, drzemka', 'Analiza', { pool: 'head', durationMin: 15, before: 10, after: 13 })).toBe(LINE)
     expect(regenDoneText('Leżenie, drzemka', { durationMin: 15 })).toBe('Wstawiono regenerację: Leżenie, drzemka 15 min')
   })
 
@@ -174,8 +178,9 @@ describe('„Wstaw regenerację tutaj” w oknie (N3)', () => {
     expect(q('day-warnings')).not.toBeNull()
     expect(q('regen-here')).toBeNull()
     act(() => root!.unmount())
-    // „Analiza” 14:00 for 2 h only: no warning of energy (the plan's own warnings stay).
-    await side(model({ analizaMin: 120 }))
+    // „Analiza” 14:00 for an hour only, at its cost of then (9 for the whole block – D695: the length alone no longer lowers it; free time no
+    // longer regenerates, D696 p. 5): no warning of energy (the plan's own warnings stay).
+    await side(model({ file: { ...FILE, blocks: PLAN.map((b) => blockJson(hourlyToWhole(b.id === 'e' ? { ...b, durationMin: 60 } : b))) } }))
     expect(q('day-warnings')!.textContent).not.toContain('Prognoza energii')
     expect(q('regen-here')).toBeNull()
   })
@@ -266,7 +271,10 @@ describe('„Wstaw regenerację tutaj” w oknie (N3)', () => {
   afterEach(() => gates.splice(0).forEach((release) => release()))
 
   it('linia nie miga: znika przy kliknięciu, nowy klucz w czasie wolnego zapisu i plan po zapisie nie pokazują tej samej propozycji', async () => {
-    const { sent, state } = stub()
+    // „Analiza” 14:00 dearer (30 of the head): after the nap's 3 the head still reaches the reserve in it (no switch any more, D696 p. 6 – with 27
+    // the descent moves on to „Inne”).
+    const dear = (o: Parameters<typeof model>[0] = {}) => model({ file: DEAR_E, ...o })
+    const { sent, state } = stub(DEAR_E)
     const gate: { release: () => void } = { release: () => undefined }
     const held = new Promise<void>((done) => (gate.release = done))
     gates.push(() => gate.release())
@@ -275,12 +283,12 @@ describe('„Wstaw regenerację tutaj” w oknie (N3)', () => {
       await held
       return entries.map(() => ({ status: 'applied' as const }))
     }
-    await side(model())
+    await side(dear())
     await act(async () => void q('regen-here-apply')!.click())
     await vi.waitFor(() => expect(sent).toHaveLength(1))
     expect(q('regen-here')).toBeNull()
     // The clock's next step while the save runs: the same proposal counted again – not shown.
-    const later = model({ at: '07:35' })
+    const later = dear({ at: '07:35' })
     await act(async () => root!.render(createElement(SidePanel, sideProps(later))))
     await settle(later)
     expect(regenHereCached(later)).toMatchObject({ beforeId: 'e' })
@@ -288,8 +296,8 @@ describe('„Wstaw regenerację tutaj” w oknie (N3)', () => {
     await act(async () => gate.release())
     await vi.waitFor(() => expect(texts()).toContain(DONE))
     // The plan as saved (the regeneration in it): no line proposing it again before „Analiza”.
-    state.file = applied(FILE, sent[0]![0]!)
-    const after = model({ file: state.file })
+    state.file = applied(DEAR_E, sent[0]![0]!)
+    const after = dear({ file: state.file })
     await act(async () => root!.render(createElement(SidePanel, sideProps(after))))
     await settle(after)
     // At 07:30 the engine would put another quarter before „Analiza” at its new place (14:15): the same proposal by its words – done (T2647).
@@ -440,11 +448,13 @@ describe('„Wstaw regenerację tutaj” w oknie (N3)', () => {
 /** N7's buffers of decompression on (D386): a Saturday counted as the window counts it (`dayContextOf`, the settings' changes). */
 describe('„Wstaw regenerację tutaj”, „Zamień”, „Ułóż” przy buforach dekompresji (T2877)', () => {
   const SAT = '2026-10-31'
-  const CHANGES = [{ id: 'c1', from: '2026-10-01', at: null, made: 1, patch: { decompress: { on: true }, reserve: 20, transitionBufferMin: 0 } }]
+  // The threshold of a buffer 4: „Analiza” (its hour – 9 of the head) heavy, „Inne” (3) light, as before the cost of the whole block (D696 p. 9).
+  const CHANGES = [{ id: 'c1', from: '2026-10-01', at: null, made: 1, patch: { decompress: { on: true, minCost: 4 }, reserve: 20, transitionBufferMin: 0 } }]
   const INPUTS: PlanInputs = { changes: CHANGES, templates: [], lectures: [], series: [], routines: [] }
   /** The day of `plan` with a check-in at `checkin`, counted at `now` – the plan with its buffers (`ctx.plan`), the file without them. */
   function bufModel(plan: PlanBlock[], file?: RawRecord, t: { checkin?: string; now?: string } = {}): DayModel {
-    const raw = file ?? { schema: 1, date: SAT, dayType: 'weekend', blocks: plan.map((b) => blockJson(b)) }
+    // D695: the file's blocks with their costs of the whole block as they spent an hour (`hourlyToWhole`) – the buffers as long as before.
+    const raw = file ?? { schema: 1, date: SAT, dayType: 'weekend', blocks: plan.map((b) => blockJson(hourlyToWhole(b))) }
     const s = new Scenario({ date: SAT, plan, wake: '06:30', settings: { transitionBufferMin: 0, reserve: 20 } }).observe('06:30', null)
     s.checkin(t.checkin ?? '07:00', FULL)
     const ctx = dayContextOf(INPUTS, { date: SAT, events: s.events, dayFile: dayFileFrom(raw, SAT), nextFile: null }, marketDay, s.at(t.now ?? '07:30'))
@@ -455,13 +465,20 @@ describe('„Wstaw regenerację tutaj”, „Zamień”, „Ułóż” przy bufo
     const p = m.state.forecast.find((x) => x.block.id === id)!
     return logicalSpan(m.state.grid, p.from, p.to)
   }
+  /**
+   * The file of `plan` with the fixed „Analiza” `d` dearer – 50 of the head for the whole block (45 as its 5 h spent an hour): without the switch
+   * into it (D696 p. 6) and with the buffers' regeneration the head reaches the reserve in `d` only so.
+   */
+  const dearD = (plan: PlanBlock[]): RawRecord => ({ schema: 1, date: SAT, dayType: 'weekend', blocks: plan.map((b) => hourlyToWhole(b)).map((b) => blockJson(b.id === 'd' ? { ...b, costs: { ...b.costs!, head: 50 } } : b)) })
   beforeEach(() => {
     vi.setSystemTime(placeLogical(SAT, lm('07:30')))
     useData.setState({ rd: rdFrom({ schema: 1, settings: CHANGES }) })
   })
 
   it('„Wstaw”: starty z pliku (bez buforów) się zgadzają – zapis idzie; po zapisie dzień stoi tak, jak propozycja mówi (bufor nie przesuwa drugi raz)', async () => {
-    const m = bufModel(PLAN)
+    // „Analiza” 14:00 dearer (30 of the head for the whole block): without the switch into it (D696 p. 6) and with the buffers' regeneration the
+    // head reaches the reserve in it only so.
+    const m = bufModel(PLAN, { schema: 1, date: SAT, dayType: 'weekend', blocks: DEAR_E.blocks })
     expect(m.ctx.basePlan).toBeDefined()
     // „Analiza” 14:00 in the file, 14:35 on the plan after the buffers.
     expect(m.ctx.plan.find((b) => b.id === 'e')!.startMin).toBe(lm('14:35'))
@@ -486,7 +503,7 @@ describe('„Wstaw regenerację tutaj”, „Zamień”, „Ułóż” przy bufo
       block({ id: 'd', cat: 'analiza', at: '11:50', min: 300, fixed: true, origin: 'user' }),
       block({ id: 'c', cat: 'inne', at: '16:50', min: 60, origin: 'user' })
     ]
-    const m = bufModel(plan)
+    const m = bufModel(plan, dearD(plan))
     const buffer = m.ctx.plan.find((b) => isBuffer(b) && b.sourceId === 'x')!
     const { sent, state } = stub(m.data.dayFile, SAT)
     await side(m)
@@ -509,7 +526,7 @@ describe('„Wstaw regenerację tutaj”, „Zamień”, „Ułóż” przy bufo
       block({ id: 'd', cat: 'analiza', at: '11:50', min: 300, fixed: true, origin: 'user' }),
       block({ id: 'c', cat: 'inne', at: '16:50', min: 60, origin: 'user' })
     ]
-    const m = bufModel(plan)
+    const m = bufModel(plan, dearD(plan))
     const buffer = m.ctx.plan.find((b) => isBuffer(b) && b.sourceId === 'x')!
     // The buffer written to the file whole (D582: changed by you – yours, no buffer any more).
     const file = { ...m.data.dayFile!, blocks: [...(m.data.dayFile!.blocks as unknown[]), blockJson({ ...buffer, durationMin: 15 })] }

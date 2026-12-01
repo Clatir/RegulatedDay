@@ -23,7 +23,7 @@ import { commitActiveField } from '../../lib/commit'
 import { isSaved, useData } from '../../store/data'
 import { plannedDay } from '../../store/day'
 import { saveCalendars } from '../settings/calendarEdits'
-import { FLAGS, setMeta, VARIANT_PLACE_SAME } from '../settings/categoryFields'
+import { FLAGS, NEW_CATEGORY_COSTS, setMeta, VARIANT_PLACE_SAME } from '../settings/categoryFields'
 import { saveTree, saveVariants } from '../settings/categoryTreeEdits'
 import { saveSettingsFrom } from '../settings/settingsStore'
 import { RoutineCostField, saveRoutineRecord } from '../routines/routineCost'
@@ -163,7 +163,7 @@ export function EditCategoryDialog({ categoryId, onClose }: { categoryId: string
     place: rules?.place ?? 'computer',
     color: rd.categories[categoryId]?.color ?? null,
     calendar: calendarOfCategory(rd, categoryId),
-    costs: rules?.costs ?? { head: 1, emotions: 1, senses: 1, body: 0 },
+    costs: rules?.costs ?? NEW_CATEGORY_COSTS,
     flags: Object.fromEntries(FLAGS.map(([k]) => [k, rules?.[k] === true])),
     defaultMin: rules?.defaultMin ?? null
   }))
@@ -201,7 +201,7 @@ export function EditVariantDialog({ categoryId, variantId, onClose }: { category
   const settings = useSettingsNow()
   const rules = settings.categories[categoryId]
   const variant = rules?.variants.find((v) => v.id === variantId)
-  const [initial] = useState<VariantForm>(() => ({ name: variant?.name ?? '', same: variant?.costs == null, costs: variant?.costs ?? rules?.costs ?? { head: 1, emotions: 1, senses: 1, body: 0 }, place: variant?.place ?? VARIANT_PLACE_SAME, defaultMin: variant?.defaultMin ?? null }))
+  const [initial] = useState<VariantForm>(() => ({ name: variant?.name ?? '', same: variant?.costs == null, costs: variant?.costs ?? rules?.costs ?? NEW_CATEGORY_COSTS, place: variant?.place ?? VARIANT_PLACE_SAME, defaultMin: variant?.defaultMin ?? null }))
   const [form, set, ref] = useForm<VariantForm>(initial)
   const [busy, run] = useBusy()
   const change = variantChange(initial, form)

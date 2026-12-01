@@ -14,7 +14,7 @@ import { costText } from '@shared/costText'
 import { dayRaw, putBlock } from '@shared/data/dayEdits'
 import { editStands, inverseEdit, recordEdit } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
-import { engineView, POOL_TEXT, RESERVE_REGEN_MIN, warnDeadlines } from '@shared/engineView'
+import { engineView, POOL_TEXT, RESERVE_REGEN_MIN, reserveDescents, warnDeadlines } from '@shared/engineView'
 import { plannedSpan, type BlockInfo } from '@shared/engine/blocks'
 import { reserveMessageId } from '@shared/engine/game'
 import { closeGap, gapId, gapNow, gapsNow, gapText } from '@shared/engine/gaps'
@@ -462,6 +462,7 @@ export class WidgetEngine {
           ctx: m.ctx,
           state: m.state,
           energy: m.energy,
+          drawn: m.drawn,
           activity: m.activity,
           now,
           name: (b) => blockName(b, names),
@@ -929,11 +930,12 @@ export class WidgetEngine {
     }
     // In a session or a class the reserve shows only in the colour, with „mniej pytań” its message is a quiet line – no
     // notification in any quiet mode (spec „Model energii”, D326).
-    if (on.reserve && m.energy.enabled && !view.quiet) {
-      for (const d of m.energy.descents) {
+    // As the bar's line of the reserve (`reserveDescents`): the day's descents (their ids – the leader's and the game's), the colour today's (D688).
+    if (on.reserve && !view.quiet) {
+      for (const d of reserveDescents(m.energy, m.drawn)) {
         const line = reserveMessageId(date, d.pool, d.at)
         // Not once the pool is above the reserve again or its line was answered („Zacznij”, „nie dziś” – here or elsewhere).
-        if (!d.message || atOf(state.grid, d.at) < now - 60 * MIN || !m.energy.atReserve[d.pool] || answered(m.ctx.events, line)) continue
+        if (atOf(state.grid, d.at) < now - 60 * MIN || answered(m.ctx.events, line)) continue
         // Its click opens the panel on the reserve's line – the sighting that counts (D241, A4-04).
         out.push({ id: `notice:${date}:reserve:${d.pool}:${d.at}`, title: 'Energia na poziomie rezerwy', body: `${POOL_TEXT[d.pool]} – czas na regenerację.`, line, day: date })
       }

@@ -1,5 +1,5 @@
 /**
- * One pool's cost an hour typed in (D568): a whole number in `RANGES.cost` (−100…100), „−” / „-” both taken; a refused text says why
+ * One pool's cost of the whole block typed in (D568, D695): a whole number in `RANGES.cost` (−100…100), „−” / „-” both taken; a refused text says why
  * under the field and the saved value comes back (the common handling of `SettingNumber`); the mouse wheel over it changes the number
  * (N8: ±1, with Shift ±10 – `SettingNumber wheel`, as in `CostNumbers`; `wheel` says how it saves: `'step'` every turn at once – the group's window with its own state, `'gesture'` once per gesture – the tile's window, T2551). The windows of a tile's cost and of a group's
  * cost put it between their „−” and „+”.
@@ -16,7 +16,7 @@ import { POOL_NAME } from './energyDraw'
 export const COST_FIELD = { kind: 'integer', range: RANGES.cost } as const
 
 export function CostInput({ pool, value, onCommit, testId, wheel, onShown }: { pool: Pool; value: number; onCommit: (v: number) => void; testId: string; wheel: WheelMode; onShown?: (v: number | null) => void }) {
-  return <SettingNumber field={{ ...COST_FIELD, label: `${POOL_NAME[pool]}: koszt na godzinę` }} value={value} onCommit={onCommit} className="w-[52px]" wheel={wheel} onShown={onShown} data-testid={testId} />
+  return <SettingNumber field={{ ...COST_FIELD, label: `${POOL_NAME[pool]}: koszt bloku` }} value={value} onCommit={onCommit} className="w-[52px]" wheel={wheel} onShown={onShown} data-testid={testId} />
 }
 
 /** The text of `WideCostWarning` for these costs (null – none): the computers of the folder's view. */

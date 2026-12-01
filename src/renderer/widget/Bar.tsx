@@ -15,7 +15,7 @@
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { WidgetAction } from '@shared/api'
 import { REQUEST_ESTIMATE_MAX_MIN, REQUEST_ESTIMATE_MIN } from '@shared/engine/requests'
-import { COST_MAX, COST_MIN, costNumber, resetLabel } from '@shared/model/blockCosts'
+import { COST_MAX, COST_MIN, costNumber, HOURLY_COST_TEXT, resetLabel } from '@shared/model/blockCosts'
 import type { Pool } from '@shared/model/categories'
 import { checkField, formatField, parseField } from '@shared/model/fields'
 import { TITLE_MAX } from '@shared/model/requests'
@@ -659,7 +659,7 @@ function RoutineUnfold({ routine, mode, close }: { routine: BarRoutine; mode: Ba
 const COST_FIELD = { kind: 'integer', range: RANGES.cost } as const
 
 /**
- * „Koszt ▸” of „⋯” unfolded (D585, N12) – the window of a tile's cost for the bar's block, begun and not ended: „Koszt od teraz: <nazwa>”,
+ * „Koszt ▸” of „⋯” unfolded (D585, N12) – the window of a tile's cost for the bar's block, begun and not ended: „Koszt bloku: <nazwa>” (D696 p. 2 – the cost of the whole block),
  * głowa · emocje · bodźce · ciało each [−] number [+] (±1, with Shift ±10; quick clicks count, as the steps of ±5 min), „Jak podkategoria
  * (…)” – „Jak wariant (…)”, „Jak rutyna (…)” as the tile says it (`resetLabel`) – and „Gotowe”. In the window's bar and the icon's panel a
  * field takes a typed number between [−] and [+] (out of −100…100 – refused under it); the desktop bar never takes the focus (D229) – the
@@ -671,7 +671,7 @@ function CostUnfold({ cost, mode, close }: { cost: BarCost; mode: BarMode; close
   return (
     <div className="flex flex-col gap-1.5" data-testid="bar-cost">
       <span className="min-w-0 truncate text-[12px] text-muted" data-testid="bar-cost-title">
-        Koszt od teraz: {cost.name}
+        {cost.hourly ? `Koszt bloku – ${HOURLY_COST_TEXT}: ${cost.name}` : `Koszt bloku: ${cost.name}`}
       </span>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         {POOLS.map(([pool, name]) => (
@@ -692,7 +692,7 @@ function CostUnfold({ cost, mode, close }: { cost: BarCost; mode: BarMode; close
                 onCommit={(v) => checkField(COST_FIELD, v).ok && send({ k: 'set', pool, value: v })}
                 className="h-[24px] text-[12px]"
                 shellClassName="w-[46px]"
-                aria-label={`${name}: koszt na godzinę`}
+                aria-label={`${name}: koszt bloku`}
                 data-testid={`bar-cost-${pool}-value`}
               />
             )}

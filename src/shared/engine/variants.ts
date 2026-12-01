@@ -415,12 +415,11 @@ export function variantsFor(ctx: DayContext, state: DayState, cause: VariantCaus
   const costOf = (b: BlockInfo) => blockCosts(b, NO_CATEGORIES, b.rules).costs[cause.pool]
   // D648: a block that counts in no energy („Nie licz do energii”) costs the pool nothing – never the dearest.
   const costly = candidates(state, (b) => b.noEnergy !== true && costOf(b) > 0).sort((a, b) => costOf(b.info) - costOf(a.info) || a.from - b.from)[0]
-  // A category „nie przenosić na jutro” may be shortened, never moved (spec „Kategorie”).
+  // A category „nie przenosić na jutro” is never moved (spec „Kategorie”). D697 p. 2: no „<blok> krócej o połowę” – a shorter block costs the same
+  // (the cost of the whole block, D695): the regeneration alone then.
   const movable = costly != null && !costly.info.rules.noMoveTomorrow
-  const shortenable = costly != null && costly.info.durationMin >= 2 * VARIANT_MIN_BLOCK_MIN
   if (movable) add('regenTomorrow', () => `${capital(regenName)} ${REGEN_VARIANT_MIN} min teraz · ${names(costly.info)} na jutro`, [regen, { k: 'tomorrow', block: costly.info.id }])
-  if (shortenable) add('regenShorter', () => `${capital(regenName)} ${REGEN_VARIANT_MIN} min teraz · ${names(costly!.info)} krócej o połowę`, [regen, { k: 'shorten', block: costly!.info.id, toMin: Math.ceil(costly!.info.durationMin / 2) }])
-  if (!movable && !shortenable) add('regen', () => `${capital(regenName)} ${REGEN_VARIANT_MIN} min teraz`, [regen])
+  else add('regen', () => `${capital(regenName)} ${REGEN_VARIANT_MIN} min teraz`, [regen])
   add('keep', () => 'Zostaw plan', [])
   return out.slice(0, 3)
 }

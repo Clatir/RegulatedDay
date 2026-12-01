@@ -19,7 +19,11 @@ const DATE = '2026-10-21'
 const MID: Record<Pool, [Answer, Answer]> = { head: [1, 1], emotions: [1, 1], senses: [1, 1], body: [1, 1] }
 /** A work block late in the day: the morning is not a day without work. */
 const LATER = block({ id: 'later', cat: 'analiza', at: '20:00', min: 30, fixed: true })
-const sc = (plan: PlanBlock[]) => new Scenario({ date: DATE, plan: [...plan, LATER], settings: { transitionBufferMin: 0 } })
+/**
+ * A day before 1.40.0 (rules 25): `block.cost` is a cost an hour from its minute (D501) – a block begun so still counts so (D695); the cost of
+ * the whole block changed while it runs (D696 p. 2) – `koszt-calosci.test.ts`.
+ */
+const sc = (plan: PlanBlock[]) => new Scenario({ date: DATE, plan: [...plan, LATER], settings: { transitionBufferMin: 0 }, v: 25 })
 const A = () => block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })
 const HIGH: Costs = { head: 5, emotions: 0, senses: -1, body: 2 }
 
@@ -93,11 +97,11 @@ describe('zmiana kosztu zaczętego bloku (D501, block.cost)', () => {
     expect(now(s, '10:00')).toEqual({ head: 65 - 9 - 1.5 - 6, emotions: 65 - 3 - 0 - 3, senses: 65 - 3 - 1.5 - 0, body: 65 - 0 - 0 - 1.5 })
   })
 
-  it('grupa równoległa: blok w tle grupy nic nie kosztuje także po zmianie, a po przejęciu przodu – nowy koszt (D476)', () => {
+  it('grupa równoległa (dzień sprzed 1.40.0): blok w tle grupy nic nie kosztuje także po zmianie, a po przejęciu przodu – nowy koszt (D476)', () => {
     const plan = [block({ id: 'a', cat: 'analiza', at: '08:00', min: 60 }), block({ id: 'b', cat: 'analiza', at: '08:00', min: 120 })]
     const planned = (id: string) => ({ categoryId: 'analiza', variantId: null, durationMin: id === 'a' ? 60 : 120, fixed: false, costs: null, bgCostPct: null })
     const group = () => {
-      const s = new Scenario({ date: DATE, plan: [...plan, LATER], settings: { transitionBufferMin: 0 } }).observe('07:00', null).checkin('07:30', MID)
+      const s = new Scenario({ date: DATE, plan: [...plan, LATER], settings: { transitionBufferMin: 0 }, v: 25 }).observe('07:00', null).checkin('07:30', MID)
       const t = s.at('08:00')
       return s.write(['a', 'b'].map((id) => ({ k: 'block.start', block: id, at: t, bg: id !== 'a', planned: planned(id), confirmUntil: null, how: 'click', group: 'a' })), t)
     }
@@ -125,15 +129,16 @@ describe('zmiana kosztu zaczętego bloku (D501, block.cost)', () => {
       const day = computeDay(ctx)
       return begunCosts(ctx, day, day.blocks.find((b) => b.id === 'a')!)
     }
-    expect(tile('09:10')).toEqual({ costs: HIGH, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: true })
+    expect(tile('09:10')).toEqual({ costs: HIGH, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: true, hourly: true })
     change(s, 'a', '09:20', null)
-    expect(tile('09:20')).toEqual({ costs: { head: 3, emotions: 1, senses: 1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: false })
+    expect(tile('09:20')).toEqual({ costs: { head: 3, emotions: 1, senses: 1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: false, hourly: true })
     change(s, 'a', '09:30', { head: 2, emotions: 2, senses: 2, body: 2 })
     expect(tile('09:30').costs).toEqual({ head: 2, emotions: 2, senses: 2, body: 2 })
   })
 
   it('kalibracja: minuty po zmianie na własny koszt nie są dowodem dla kategorii, po „Jak kategoria” – znów są', () => {
-    const s = sc([A()]).checkin('08:00', MID).start('a', '09:00')
+    // A day of the whole cost (D695: a block begun before it is no evidence).
+    const s = new Scenario({ date: DATE, plan: [A(), LATER], settings: { transitionBufferMin: 0 } }).checkin('08:00', MID).start('a', '09:00')
     change(s, 'a', '09:20', HIGH)
     change(s, 'a', '09:40', null).end('a', '10:00')
     const ctx = s.contextAt(s.at('10:30'))

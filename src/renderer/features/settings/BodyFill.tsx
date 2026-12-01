@@ -81,7 +81,7 @@ function BodyFillDialog({ rows, onClose, onApply }: { rows: readonly BodyGap[]; 
       data-testid="body-fill"
     >
       <div ref={box} className="num flex flex-col gap-1.5 text-[12px]">
-        <p className="text-[11.5px] text-muted">Ile ciała kosztuje godzina każdej z nich (−100…100). Zapisze się tylko to, co ustawisz inaczej niż 0 – reszta zostaje.</p>
+        <p className="text-[11.5px] text-muted">Ile ciała kosztuje blok każdej z nich – cały blok (−100…100). Zapisze się tylko to, co ustawisz inaczej niż 0 – reszta zostaje.</p>
         <div className="flex max-h-[50vh] flex-col gap-1.5 overflow-y-auto pr-1">
           {rows.map((r, i) => {
             const v = values[r.key] ?? 0

@@ -1,5 +1,5 @@
 /**
- * „Koszt na godzinę” of a selection in „Kategorie” (D609, the window of „Zmień 6 podkategorii”): each pool G · E · B · C with ✓ when all the
+ * „Koszt bloku” (of the whole block, D695) of a selection in „Kategorie” (D609, the window of „Zmień 6 podkategorii”): each pool G · E · B · C with ✓ when all the
  * selected have the same value (shown) or „—” when they differ (the field empty); [−] [+] and the typed number (−100…100 – D568, as the
  * group window of blocks) set the pool for all – a pool with „—” starts from the first selected one's. „Zapisz” writes only the pools touched;
  * the others stay each as it is. „Zapisz” first commits the field being typed in (a number typed without Enter counts, T2711); a field that stands
@@ -20,7 +20,7 @@ import { useWheelValue } from './SettingNumber'
 
 /** A pool's field (also the field C of „Uzupełnij ciało”, D623: `label`, `testId`): the number all have, or empty with „—” (they differ); the wheel – every turn at once (a form, T2551), from the first one's value when empty. */
 export function PoolField({ pool, value, start, onCommit, label, testId }: { pool: Pool; value: number | null; start: number; onCommit: (v: number) => void; label?: string; testId?: string }) {
-  const field = { ...COST_FIELD, label: label ?? `${POOL_NAME[pool]}: koszt na godzinę` }
+  const field = { ...COST_FIELD, label: label ?? `${POOL_NAME[pool]}: koszt bloku` }
   const commit = (v: number) => checkField(field, v).ok && onCommit(v)
   const turned = useWheelValue(value ?? start, field.range, commit, 'step')
   return (

@@ -77,7 +77,8 @@ describe('koszt na kafelku „Szablonów” (D512)', () => {
   it('kafelek bloku szablonu ma koszt kategorii; okienko zapisuje własny koszt bloku w wersji od daty zmian, bez pytania o serię', async () => {
     await open(template(null))
     const label = q('block-b1-cost')!
-    expect(label.textContent).toBe('3 · 1 · 1 · 0')
+    // The starting cost of „Analiza” of the whole block (D697 p. 3).
+    expect(label.textContent).toBe('9 · 3 · 3 · 0')
     expect(label.getAttribute('data-editable')).toBe('true')
     await click(label)
     expect(q('cost-pop')).not.toBeNull()
@@ -86,7 +87,7 @@ describe('koszt na kafelku „Szablonów” (D512)', () => {
     expect(vi.mocked(tryUpdateRecord).mock.calls[0]![0]).toBe(REL)
     const saved = templateFrom(records.get(REL))!
     // Changes from tomorrow (the date of „Zmiany od”): a new version, the old one as it was.
-    expect(saved.versions.find((v) => v.from === '2026-11-19')!.blocks[0]!.costs).toEqual({ head: 4, emotions: 1, senses: 1, body: 0 })
+    expect(saved.versions.find((v) => v.from === '2026-11-19')!.blocks[0]!.costs).toEqual({ head: 10, emotions: 3, senses: 3, body: 0 })
     expect(saved.versions.find((v) => v.from === '2026-01-01')!.blocks[0]!.costs).toBeNull()
     expect(q('series-scope')).toBeNull()
   })
@@ -150,7 +151,7 @@ describe('D640 runda 2 – okienko i kopia w „Szablonach”', () => {
     const t = template(null)
     t.versions[0]!.blocks[0] = { ...t.versions[0]!.blocks[0]!, costs: five, costsFrom: { steps: [{ until: '2026-11-25', costs: null }], after: five } }
     await open(t)
-    expect(q('block-b1-cost')!.textContent).toBe('3 · 1 · 1 · 0')
+    expect(q('block-b1-cost')!.textContent).toBe('9 · 3 · 3 · 0')
     await click(q('block-b1-cost'))
     await click(q('cost-pop-reset'))
     const b = templateFrom(records.get(REL))!.versions.find((v) => v.from === '2026-11-19')!.blocks[0]!

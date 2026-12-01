@@ -30,7 +30,7 @@ import { rdFrom } from '@shared/model/rd'
 
 /** A Saturday to come: its plan axis. */
 const SAT = '2026-10-31'
-const meeting: PlanBlock = { ...block({ id: 'meet', cat: 'inne', at: '10:00', min: 90, origin: 'user' }), costs: { head: 0, emotions: 4, senses: 0, body: 0 } }
+const meeting: PlanBlock = { ...block({ id: 'meet', cat: 'inne', at: '10:00', min: 90, origin: 'user' }), costs: { head: 0, emotions: 18, senses: 0, body: 0 } }
 const work = block({ id: 'w', cat: 'inne', at: '14:00', min: 30, origin: 'user' })
 const meal = block({ id: 'm', cat: 'posilek', at: '15:00', min: 30, origin: 'user' })
 const plan = [meeting, work, meal]

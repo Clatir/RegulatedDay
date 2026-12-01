@@ -76,7 +76,8 @@ describe('koszt rutyny w „Rutynach” (D512)', () => {
   it('rutyna bez kosztu: napis mówi koszt kategorii rutyn i „jak podkategoria”; [+] zapisuje własny koszt rutyny, inne pola pliku zostają', async () => {
     await open({ ...routine(null), future: { kept: true } })
     const label = q('routine-cost')!
-    expect(label.textContent).toBe('1 · 0 · 1 · 1')
+    // The starting cost of „Rutyny” of the whole block (D697 p. 3).
+    expect(label.textContent).toBe('3 · 0 · 3 · 3')
     expect(label.getAttribute('data-own')).toBeNull()
     expect(q('routine-cost-from')!.textContent).toBe('jak podkategoria')
     await click(label)
@@ -84,7 +85,7 @@ describe('koszt rutyny w „Rutynach” (D512)', () => {
     await click(q('cost-pop-head-plus'))
     expect(tryUpdateRecord).toHaveBeenCalledTimes(1)
     expect(vi.mocked(tryUpdateRecord).mock.calls[0]![0]).toBe('routines/r1.json')
-    expect(records.get('routines/r1.json')).toMatchObject({ costs: { head: 2, emotions: 0, senses: 1, body: 1 }, future: { kept: true }, name: 'Poranna' })
+    expect(records.get('routines/r1.json')).toMatchObject({ costs: { head: 4, emotions: 0, senses: 3, body: 3 }, future: { kept: true }, name: 'Poranna' })
   })
 
   it('rutyna z kosztem: napis mówi jej koszt (własny); przycisk okienka wraca do „jak podkategoria” (costs: null)', async () => {
@@ -104,7 +105,7 @@ describe('koszt rutyny w „Rutynach” (D512)', () => {
     await click(q('cost-pop-head-plus'))
     await click(q('cost-pop-head-plus'))
     await act(async () => undefined)
-    expect(records.get('routines/r1.json')!.costs).toEqual({ head: 3, emotions: 0, senses: 1, body: 1 })
+    expect(records.get('routines/r1.json')!.costs).toEqual({ head: 5, emotions: 0, senses: 3, body: 3 })
     expect(tryUpdateRecord).toHaveBeenCalledTimes(2)
     const rd = window.rd as unknown as { dayData: ReturnType<typeof vi.fn>; logEvents: ReturnType<typeof vi.fn> }
     expect(rd.dayData).not.toHaveBeenCalled()
@@ -118,7 +119,7 @@ describe('koszt rutyny w „Rutynach” (D512)', () => {
     await click(q('routine-cost'))
     await click(q('cost-pop-head-plus'))
     await act(async () => undefined)
-    expect(records.get('routines/r1.json')!.costs).toEqual({ head: 2, emotions: 0, senses: 1, body: 1 })
+    expect(records.get('routines/r1.json')!.costs).toEqual({ head: 4, emotions: 0, senses: 3, body: 3 })
     expect(useUi.getState().toasts).toEqual([])
   })
 

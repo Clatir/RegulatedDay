@@ -11,7 +11,7 @@ import { namingOf } from '@shared/engine/context'
 import { dueBadge } from '@shared/engine/caseDates'
 import { isDone } from '@shared/engine/cases'
 import type { Priority, RequestRecord } from '@shared/model/requests'
-import { computeEnergy, supposedOf } from '@shared/engine/energy'
+import { energyNow, supposedOf } from '@shared/engine/energy'
 import { assumedEnergy, energyTrack } from '@shared/engine/energyTrack'
 import { atOf, logicalSpan } from '@shared/engine/grid'
 import { reserveCauses } from '@shared/engine/reserveCause'
@@ -20,6 +20,7 @@ import { runningEdges } from '@shared/engine/resize'
 import { plannedEndOf } from '@shared/engine/timer'
 import { durationLabel, logicalClock } from '@shared/format'
 import { blockCosts } from '@shared/model/blockCosts'
+import { wholeSettingsAt } from '@shared/engine/day'
 import { begunCosts, costChangesOf, costEditable } from '@shared/engine/costChange'
 import { shownSteps } from '@shared/model/routineSteps'
 import { stepsCounter } from '@shared/model/steps'
@@ -78,6 +79,8 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
   const placed = new Map(state.forecast.map((p) => [p.block.id, p]))
   // D501: the changes of begun blocks' costs, once for the day.
   const changes = costChangesOf(ctx, state.facts)
+  // A block not begun as the energy counts it (D697 p. 3 – the update day: the starting costs of 1.39 as the wholes of now, `wholeSettingsAt`).
+  const wholeCategories = wholeSettingsAt(ctx.snapshot, state.facts, state.now).categories
   // D641, D642: today („Dziś” with its clock, the energy module on) the blocks of the plan not begun whose hour passed are drawn at their plan's place,
   // where the energy counts them – one rule for both (`supposedOf`); without the module – where the forecast puts them. A day to come needs no option:
   // its blocks planned in the background count in the day's energy (D652) and none of it is before now.
@@ -144,20 +147,20 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
       ...taskPriority(sprawa),
       // D440: the counter of its steps on the tile (none – nothing).
       ...(counter ? { steps: counter } : {}),
-      // D501: the cost per hour on the tile – for a day's window (`today` given) and the templates' axis (`planCosts`, D512), not the wizard's;
+      // D501: the cost (of the whole block, D695) on the tile – for a day's window (`today` given) and the templates' axis (`planCosts`, D512), not the wizard's;
       // a begun block's as the engine counts it now (its start, its changes from a minute on), another's as planned (own, routine, variant,
       // category – `blockCosts`); `costEditable` – whether it may be changed.
       ...(today != null
         ? {
             cost: {
-              ...(f?.startedAt != null ? begunCosts(ctx, state, info, changes) : blockCosts(info, state.settings.categories, info.rules)),
+              ...(f?.startedAt != null ? begunCosts(ctx, state, info, changes) : blockCosts(info, wholeCategories, info.rules)),
               edit: costEditable(f, model.date < today, f?.startedAt == null && nowIdx != null && to <= nowIdx),
               // D648: „Nie licz do energii” as the energy reads it – a block not begun only.
               ...(f?.startedAt == null ? { noEnergy: info.noEnergy === true } : info.noEnergy === true ? { noEnergyKept: true as const } : {})
             }
           }
         : planCosts
-          ? { cost: { ...blockCosts(info, state.settings.categories, info.rules), edit: true } }
+          ? { cost: { ...blockCosts(info, wholeCategories, info.rules), edit: true } }
           : {}),
       ...(edge ? { resize: 'end' as const } : {}),
       // D305: a block not begun nor gone, with its own hour (`ownHourBlock`: not after another block, not a session, a lecture,
@@ -206,12 +209,13 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
   // The one sampling of the curve (`energyTrack` – the columns of „Tydzień” and „3 dni” draw the same, D417). Today without its
   // check-in (none yet, skipped) and a day to come: from the assumed check-in, for the drawing only (T2430) – never in the log.
   // D641: today the blocks of the plan not begun before now count as if they ran by the plan – counted once more for the drawing only
-  // (`assumePlan`; `model.energy` – the day's energy – stays without them).
+  // (`assumePlan`; `model.energy` – the day's energy – stays without them). D688: the one energy of today from now on (`energyNow` – the warning,
+  // N3, N22, „Ułóż” and the bar's reserve count it too), counted once for the day's energy.
   const assumed = today != null && model.date >= today && !model.energy.known && model.energy.enabled
   const energy = assumed
     ? assumedEnergy(ctx, state, true, live)
     : live && model.energy.known && model.energy.enabled
-      ? energyTrack(model.date, g, computeEnergy(ctx, state, { moduleOn: true, assumePlan: true }))
+      ? energyTrack(model.date, g, energyNow(ctx, state, model.energy))
       : energyTrack(model.date, g, model.energy)
   // N20: the block at whose time a pool first goes below the reserve – counted once for the day, from the curve the lanes draw. A block the curve
   // assumes ran by the plan (D641) is on it – passed or not.

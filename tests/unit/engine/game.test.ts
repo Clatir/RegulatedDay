@@ -96,8 +96,8 @@ describe('wykorzystana regeneracja (3 nuty)', () => {
 })
 
 describe('reakcja na rezerwę (2 nuty)', () => {
-  /** Head only, 15 an hour: from 65 at 09:00 to the reserve (15) at 12:20. */
-  const heavy = (min: number): PlanBlock => ({ ...work('h', '09:00', min), costs: { head: 5, emotions: 0, senses: 0, body: 0 } })
+  /** Head only, 50 for the whole block of 200 min (D695 – 15 an hour as before): from 65 at 09:00 to the reserve (15) at 12:20. */
+  const heavy = (min: number): PlanBlock => ({ ...work('h', '09:00', min), costs: { head: 50, emotions: 0, senses: 0, body: 0 } })
   const LATER = block({ id: 'later', cat: 'analiza', at: '20:00', min: 30, fixed: true })
 
   /** The head at the reserve at 12:20, then work to `restAt`, a rest of 15 min, work again to 15:00. */

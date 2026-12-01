@@ -38,7 +38,7 @@ import { logEvents, useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
 import { useDaysView, useWeekView } from '@renderer/store/horizon'
 import { NO_MEMORY, useUi } from '@renderer/store/ui'
-import { block as dslBlock, Scenario } from '../unit/engine/dsl'
+import { block as dslBlock, hourlyToWhole, Scenario } from '../unit/engine/dsl'
 
 vi.mock('@renderer/store/horizon', () => ({ useWeekView: vi.fn(), useDaysView: vi.fn(), useGoalsView: vi.fn(() => ({ view: null, failed: false })), useMonthView: vi.fn() }))
 vi.mock('@renderer/store/data', async (orig) => ({ ...(await orig<typeof import('@renderer/store/data')>()), logEvents: vi.fn(async () => true) }))
@@ -87,7 +87,7 @@ const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('c
 
 /** A day with a work block that outruns the budget, the maximum and the minimum of regeneration (the engine warns). */
 function overloaded() {
-  const s = new Scenario({ date: DATE, plan: [dslBlock({ id: 'a', cat: 'analiza', at: '08:00', min: 13 * 60 }), dslBlock({ id: 'dz', cat: 'sesja', at: '21:30', min: 60, fixed: true })] })
+  const s = new Scenario({ date: DATE, plan: [hourlyToWhole(dslBlock({ id: 'a', cat: 'analiza', at: '08:00', min: 13 * 60 })), dslBlock({ id: 'dz', cat: 'sesja', at: '21:30', min: 60, fixed: true })] })
   const state = s.state('07:00')
   return { s, state, model: { date: DATE, state, energy: { warnings: [] }, ctx: s.contextAt(s.at('07:00')), dayFile: null, data: { dayFile: null } } as unknown as DayModel }
 }
@@ -153,12 +153,12 @@ describe('ostrzeżenia dnia (D3, P10)', () => {
 
   it('ostrzeżenie energii (rezerwa) też – po tekstach dnia, z wielką literą', () => {
     const { model } = overloaded()
-    const withEnergy = { ...model, energy: { warnings: ['prognoza energii na poziomie rezerwy'] } } as unknown as DayModel
+    const withEnergy = { ...model, energy: { warnings: ['prognoza energii na poziomie rezerwy'], assumedPlan: true } } as unknown as DayModel
     expect(dayWarningTexts(withEnergy).at(-1)).toBe('Prognoza energii na poziomie rezerwy')
     const calm = new Scenario({ date: DATE, plan: [dslBlock({ id: 'a', cat: 'analiza', at: '08:00', min: 60 })] })
-    const quiet = { date: DATE, state: calm.state('07:00'), energy: { warnings: [] } } as unknown as DayModel
+    const quiet = { date: DATE, state: calm.state('07:00'), energy: { warnings: [], assumedPlan: true } } as unknown as DayModel
     expect(dayWarningTexts(quiet)).toEqual([])
-    expect(dayWarningTexts({ ...quiet, energy: { warnings: ['prognoza energii na poziomie rezerwy'] } } as unknown as DayModel)).toEqual(['Prognoza energii na poziomie rezerwy'])
+    expect(dayWarningTexts({ ...quiet, energy: { warnings: ['prognoza energii na poziomie rezerwy'], assumedPlan: true } } as unknown as DayModel)).toEqual(['Prognoza energii na poziomie rezerwy'])
   })
 
   it('lista w komponencie; pusta – nic', async () => {
@@ -294,9 +294,9 @@ describe('legenda energii pod „?” (P10) i koszt (D7)', () => {
     expect(q('energy-legend')).toBeNull()
   })
 
-  it('legenda mówi o koszcie: poziom na godzinę od −100 do 100, 1 = 3 punkty energii', async () => {
+  it('legenda mówi o koszcie: koszt całego bloku od −100 do 100, 1 = 1 punkt energii (D695)', async () => {
     await render(createElement(EnergyLegendHelp, { reserve: 30, open: true }))
-    expect(q('energy-legend-cost')!.textContent).toContain('koszt na godzinę, od −100 do 100; 1 = 3 punkty energii')
+    expect(q('energy-legend-cost')!.textContent).toContain('koszt całego bloku, od −100 do 100; 1 = 1 punkt energii')
   })
 
   const item = (cost: TimelineItem['cost']): TimelineItem => ({ id: 'a', startMin: 600, endMin: 660, title: 'Blok a', marks: [], color: '#F2B66D', categoryId: 'analiza', background: false, movable: true, cost })
@@ -307,7 +307,7 @@ describe('legenda energii pod „?” (P10) i koszt (D7)', () => {
     await act(async () => click(q('block-a-cost')!))
     // The same words as the legend's (one text).
     expect(q('cost-pop-head')!.textContent).toContain(COST_SCALE_TEXT)
-    expect(COST_SCALE_TEXT).toBe('koszt na godzinę, od −100 do 100; 1 = 3 punkty energii')
+    expect(COST_SCALE_TEXT).toBe('koszt całego bloku, od −100 do 100; 1 = 1 punkt energii')
   })
 })
 

@@ -121,7 +121,7 @@ describe('D655 – fakty jak „odbył się” rytuału', () => {
 describe('D655 – „Nie licz do energii” po potwierdzeniu wg planu', () => {
   it('blok „nie licz” potwierdzony wg planu dalej nie liczy się do energii; ten sam bez przełącznika – liczy się', () => {
     const run = (noEnergy: boolean) => {
-      const s = sc([own('a', 'inne', '08:00', 60, { costs: costs(10), ...(noEnergy ? { noEnergy: true } : {}) }), LATER])
+      const s = sc([own('a', 'inne', '08:00', 60, { costs: costs(30), ...(noEnergy ? { noEnergy: true } : {}) }), LATER])
       const { ctx, state } = dayAt(s, '12:00')
       const done = withDrafts(s, '12:00', confirmPastDrafts(ctx, state, ['a']).drafts)
       expect(done.state.facts.blocks.get('a')!.startedAt).not.toBeNull()
@@ -134,7 +134,7 @@ describe('D655 – „Nie licz do energii” po potwierdzeniu wg planu', () => {
   })
 
   it('blok „nie licz” zaczęty kliknięciem (nie wg planu) liczy się z faktów jak dotąd', () => {
-    const s = sc([own('a', 'inne', '08:00', 60, { costs: costs(10), noEnergy: true }), LATER]).ran('a', '08:00', '09:00')
+    const s = sc([own('a', 'inne', '08:00', 60, { costs: costs(30), noEnergy: true }), LATER]).ran('a', '08:00', '09:00')
     const { ctx, state } = dayAt(s, '12:00')
     expect(state.blocks.find((b) => b.id === 'a')!.noEnergy).toBeUndefined()
     expect(computeEnergy(ctx, state, { moduleOn: true }).series.head[idxOf(state.grid, s.at('09:00'))]).toBe(70)
@@ -169,19 +169,20 @@ const firstDiff = (a: ReturnType<typeof computeEnergy>, b: ReturnType<typeof com
 }
 
 describe('D655 – potwierdzenie wg planu nie zmienia krzywej energii (strażnicy)', () => {
-  it('grupa równoległa: g 08–09 (10/h), m obok g (20/h) – start z grupą (`group` – jej pierwszy blok); krzywa przed = po', () => {
-    const plan = [own('g', 'inne', '08:00', 60, { costs: costs(10) }), { ...own('m', 'inne', '08:00', 60, { costs: costs(20) }), alongside: 'g' }, LATER]
+  it('grupa równoległa: g 08–09 (30), m obok g (60) – start z grupą (`group` – jej pierwszy blok); krzywa przed = po', () => {
+    const plan = [own('g', 'inne', '08:00', 60, { costs: costs(30) }), { ...own('m', 'inne', '08:00', 60, { costs: costs(60) }), alongside: 'g' }, LATER]
     const r = beforeAfter(scf(plan), '12:00')
     expect([...r.taken].sort()).toEqual(['g', 'm'])
     expect(r.done.ctx.events.filter((e) => e.k === 'block.start' && (e as unknown as { block: string }).block !== 'early').map((e) => (e as unknown as { group?: string }).group)).toEqual(['g', 'g'])
-    // g in front (−30), m behind its group's first – nothing (D476): 70 at 09:00.
-    expect(r.head(r.after, '09:00')).toBe(70)
+    // g in front (−30), m behind its group's first – its whole cost too (D696 p. 3; before 1.40.0 nothing, D476), the early block −3 (the starting
+    // cost of „Inne”, D697 p. 3): 7 at 09:00.
+    expect(r.head(r.after, '09:00')).toBe(7)
     expect(r.head(r.after, '09:30')).toBe(r.head(r.before, '09:30'))
     expect(firstDiff(r.after, r.before, r.done.state.now)).toBeNull()
   })
 
   it('„nie licz” przed potwierdzeniem: minione minuty pominiętego bloku neutralne jak po nim (blok drenujący 07:00–07:30, n 08–09)', () => {
-    const plan = [own('d', 'inne', '07:00', 30, { costs: costs(20) }), own('n', 'inne', '08:00', 60, { costs: costs(10), noEnergy: true }), LATER]
+    const plan = [own('d', 'inne', '07:00', 30, { costs: costs(30) }), own('n', 'inne', '08:00', 60, { costs: costs(30), noEnergy: true }), LATER]
     const r = beforeAfter(scf(plan), '12:00', ['n'])
     expect(r.taken).toEqual(['n'])
     expect(r.head(r.after, '09:30')).toBe(r.head(r.before, '09:30'))
@@ -189,7 +190,7 @@ describe('D655 – potwierdzenie wg planu nie zmienia krzywej energii (strażnic
   })
 
   it('przebieg potwierdzonego „nie licz” nie jest faktem z przodu: x 10:30–11:30 zachowuje całe miejsce i wciąż jest do potwierdzenia', () => {
-    const plan = [own('f', 'inne', '10:00', 60, { noEnergy: true }), own('x', 'inne', '10:30', 60, { costs: costs(10) }), LATER]
+    const plan = [own('f', 'inne', '10:00', 60, { noEnergy: true }), own('x', 'inne', '10:30', 60, { costs: costs(30) }), LATER]
     const r = beforeAfter(scf(plan), '12:00', ['f'])
     expect(r.taken).toEqual(['f'])
     expect(pastToConfirm(r.done.state).map((x) => x.id)).toEqual(['x'])
@@ -197,7 +198,7 @@ describe('D655 – potwierdzenie wg planu nie zmienia krzywej energii (strażnic
   })
 
   it('grupa z pierwszym blokiem zaparkowanym: M1 liczony z przodu, M2 „nie licz” za nim – jak w rysunku (jeden przebieg, wspólne `fronts`)', () => {
-    const plan = [own('r', 'inne', '08:00', 60), { ...own('m1', 'inne', '08:00', 60, { costs: costs(10) }), alongside: 'r' }, { ...own('m2', 'inne', '08:00', 60, { noEnergy: true }), alongside: 'r' }, LATER]
+    const plan = [own('r', 'inne', '08:00', 60), { ...own('m1', 'inne', '08:00', 60, { costs: costs(30) }), alongside: 'r' }, { ...own('m2', 'inne', '08:00', 60, { noEnergy: true }), alongside: 'r' }, LATER]
     const base = scf(plan)
     const s = base.raw({ k: 'block.park', block: 'r', at: base.at('07:10'), rule: 'exchange' }, '07:10')
     expect(pastToConfirm(dayAt(s, '12:00').state).map((x) => [x.id, x.bg])).toEqual([
@@ -224,7 +225,7 @@ describe('D655 – potwierdzenie wg planu nie zmienia krzywej energii (strażnic
 
   it('D665 – krótka przerwa między potwierdzonymi blokami: krzywa przed = po (rysunek liczy dzień tak, jakby były potwierdzone)', () => {
     // a 08:00–08:40 and b 09:00–10:00, a gap of 20 min: a gap between blocks under 30 min is no regeneration – before the click too.
-    const plan = [own('a', 'inne', '08:00', 40, { costs: costs(10) }), own('b', 'inne', '09:00', 60, { costs: costs(10) }), LATER]
+    const plan = [own('a', 'inne', '08:00', 40, { costs: costs(20) }), own('b', 'inne', '09:00', 60, { costs: costs(30) }), LATER]
     const r = beforeAfter(scf(plan), '12:00')
     expect([...r.taken].sort()).toEqual(['a', 'b'])
     expect(r.head(r.before, '09:00')).toBe(r.head(r.before, '08:40'))
@@ -242,7 +243,7 @@ describe('D655 – potwierdzenie wg planu nie zmienia krzywej energii (strażnic
 })
 
 describe('D655 – kiedy start „wg planu” przestaje trzymać „nie licz”', () => {
-  const plan = [own('a', 'inne', '08:00', 60, { costs: costs(10), noEnergy: true }), LATER]
+  const plan = [own('a', 'inne', '08:00', 60, { costs: costs(30), noEnergy: true }), LATER]
   const infoOf = (s: Scenario, now: string) => {
     const { ctx, state } = dayAt(s, now)
     const facts = foldFacts(state.grid, ctx.events)
@@ -283,7 +284,7 @@ describe('D655 – kiedy start „wg planu” przestaje trzymać „nie licz”'
 })
 
 describe('D655 – runda 2: przebiegi wg planu, blok zdjęty z planu, fakt z przodu, dowody', () => {
-  const plan = [own('a', 'inne', '08:00', 60, { costs: costs(10), noEnergy: true }), LATER]
+  const plan = [own('a', 'inne', '08:00', 60, { costs: costs(30), noEnergy: true }), LATER]
   const confirmedDay = () => {
     const s = scf(plan)
     const { ctx, state } = dayAt(s, '12:00')
@@ -300,8 +301,9 @@ describe('D655 – runda 2: przebiegi wg planu, blok zdjęty z planu, fakt z prz
     const e = computeEnergy(ctx, state, { moduleOn: true })
     const at = (h: string) => idxOf(state.grid, s.at(h))
     for (const h of ['08:30', '09:00', '10:00', '12:00']) expect(e.series.head[at(h)], h).toBe(kept.series.head[at(h)])
-    // 30 min at 10 an hour from 12:10: 15 points.
-    expect(e.series.head[at('12:10')]! - e.series.head[at('12:40')]!).toBe(15)
+    // From 12:10 its whole 30 (D695): half over its 30 min (60 planned, the run by plan out of the energy), the rest at its end, 12:40.
+    expect(e.series.head[at('12:10')]! - e.series.head[at('12:40')]!).toBe(30)
+    expect(e.series.head[at('12:10')]! - e.series.head[at('12:39')]!).toBeCloseTo(14.5, 1)
     expect(state.facts.blocks.get('a')!.runs.map((r) => r.byPlan ?? null)).toEqual(['plan', null])
   })
 
@@ -313,7 +315,8 @@ describe('D655 – runda 2: przebiegi wg planu, blok zdjęty z planu, fakt z prz
     const info = state.blocks.find((b) => b.id === 'a')!
     expect(info.inPlan).toBe(false)
     expect(info.noEnergy).toBe(true)
-    expect(computeEnergy(out, state, { moduleOn: true }).series.head[idxOf(state.grid, s.at('09:00'))]).toBe(100)
+    // 100 less the early block's 3 (the starting cost of „Inne”, D697 p. 3; free time after it costs nothing, D696 p. 5).
+    expect(computeEnergy(out, state, { moduleOn: true }).series.head[idxOf(state.grid, s.at('09:00'))]).toBe(97)
   })
 
   it('jedna reguła faktu z przodu: przebieg „odbył się” bloku „nie licz” nie jest przebiegiem z przodu „Dodaj jako zrealizowane” (D547 `foregroundRuns`)', () => {
@@ -350,7 +353,7 @@ describe('D655 – runda 3: brzegi', () => {
   ]
 
   it('blok kliknięty, cały przebieg zabrany prośbą po fakcie: bez „nie licz” (pusty przebieg to nie „wg planu”)', () => {
-    const base = sc([own('a', 'inne', '08:00', 60, { costs: costs(10), noEnergy: true }), LATER]).ran('a', '08:00', '09:00')
+    const base = sc([own('a', 'inne', '08:00', 60, { costs: costs(30), noEnergy: true }), LATER]).ran('a', '08:00', '09:00')
     const s = base
       .raw({ k: 'request.start', request: 'q', at: base.at('08:00'), mode: 'now', person: null, estimateMin: null, hardEndAt: null, splits: ['a'] }, '09:30')
       .raw({ k: 'request.end', request: 'q', at: base.at('09:00') }, '09:30')
@@ -417,26 +420,26 @@ describe('D665 – linia zakładana liczy dzień tak, jakby minione bloki były 
 
   it('dzień bez faktów: czas wolny między nimi i po nich – przed = po do „teraz” (było: regeneracja tylko z faktów)', () => {
     // a 07:00–07:30, a gap of 1 h (free time after a block that ran – regeneration), b 08:30–09:30, now 12:00.
-    const plan = [own('a', 'inne', '07:00', 30, { costs: costs(10) }), own('b', 'inne', '08:30', 60, { costs: costs(10) }), LATER]
+    const plan = [own('a', 'inne', '07:00', 30, { costs: costs(15) }), own('b', 'inne', '08:30', 60, { costs: costs(30) }), LATER]
     const s = sc(plan)
     const { ctx, state } = dayAt(s, '12:00')
     const r = upToNow(s, '12:00')
     expect([...r.taken].sort()).toEqual(['a', 'b'])
     expect(r.diff).toBeNull()
-    // Before D665 the gap after a was no regeneration (no fact yet): the day as it is counts it so, the drawing no more.
+    // D696 p. 5: the gap after a costs nothing – in the drawing and in the day as it is (before it the drawing counted it as „gra, film”).
     const plain = countedBy(ctx, state)
-    expect(r.head(r.before, '08:30')).toBeGreaterThan(r.head(r.before, '07:30')!)
+    expect(r.head(r.before, '08:30')).toBe(r.head(r.before, '07:30')!)
     expect(plain.series.head[idxOf(state.grid, s.at('08:30'))]).toBe(plain.series.head[idxOf(state.grid, s.at('07:30'))])
   })
 
   it('rutyna w tle (D647), stały bez startu (D646), „nie licz” (D648), blok przez „teraz” i blok częściowo zabrany faktem – przed = po do „teraz”', () => {
     const plan = [
       own('r', 'rutyny', '07:00', 30, { costs: costs(5) }),
-      own('a', 'inne', '08:00', 60, { costs: costs(10) }),
+      own('a', 'inne', '08:00', 60, { costs: costs(30) }),
       own('f', 'analiza', '09:30', 30, { fixed: true }),
-      own('n', 'inne', '10:00', 30, { noEnergy: true, costs: costs(20) }),
-      own('x', 'inne', '10:30', 60, { costs: costs(10) }),
-      own('now', 'inne', '11:45', 60, { costs: costs(10) }),
+      own('n', 'inne', '10:00', 30, { noEnergy: true, costs: costs(30) }),
+      own('x', 'inne', '10:30', 60, { costs: costs(30) }),
+      own('now', 'inne', '11:45', 60, { costs: costs(30) }),
       LATER
     ]
     const s = sc(plan).ran('x', '11:00', '11:20')
@@ -445,9 +448,9 @@ describe('D665 – linia zakładana liczy dzień tak, jakby minione bloki były 
     expect(r.diff).toBeNull()
   })
 
-  it('od „teraz” prawdziwa prognoza, jak kafelki: a 07:00–07:30 minione, c (koszt 20 – 60 głowy na godzinę) po nim – c od 08:15 (a od teraz); po kliknięciu c od 08:00, razem z kafelkiem', () => {
-    // a 10/h 07:00–07:30 not begun, c flexible 08:00–09:00 at a cost of 20 (60 of the head an hour), now 07:45: the day's forecast lays a from now (07:45–08:15), c after it.
-    const plan = [own('a', 'inne', '07:00', 30, { costs: costs(10) }), own('c', 'inne', '08:00', 60, { costs: costs(20) }), LATER]
+  it('od „teraz” prawdziwa prognoza, jak kafelki: a 07:00–07:30 minione, c (koszt 60 za cały blok) po nim – c od 08:15 (a od teraz); po kliknięciu c od 08:00, razem z kafelkiem', () => {
+    // a 07:00–07:30 not begun, c flexible 08:00–09:00 at a cost of 60 (the whole block, D695), now 07:45: the day's forecast lays a from now (07:45–08:15), c after it.
+    const plan = [own('a', 'inne', '07:00', 30, { costs: costs(15) }), own('c', 'inne', '08:00', 60, { costs: costs(60) }), LATER]
     const s = sc(plan)
     const r = beforeAfter(s, '07:45')
     expect(r.taken).toEqual(['a'])
@@ -462,16 +465,16 @@ describe('D665 – linia zakładana liczy dzień tak, jakby minione bloki były 
     expect(r.head(r.after, '08:00')! - r.head(r.after, '09:00')!).toBe(60)
   })
 
-  it('opłata dokładnie o „teraz”: po potwierdzanym a („inne”) start x („analiza”) o 07:45 – przełączenie raz, przed = po do „teraz” włącznie', () => {
-    const plan = [own('a', 'inne', '07:00', 30, { costs: costs(10) }), own('x', 'analiza', '07:45', 60), LATER]
+  it('o „teraz”: po potwierdzanym a („inne”) start x („analiza”) o 07:45 – bez przełączenia (D696 p. 6), przed = po do „teraz” włącznie', () => {
+    const plan = [own('a', 'inne', '07:00', 30, { costs: costs(15) }), own('x', 'analiza', '07:45', 60), LATER]
     const r = upToNow(sc(plan).start('x', '07:45'), '07:45')
     expect(r.taken).toEqual(['a'])
-    expect(r.after.charges.filter((ch) => ch.of === 'x')).toHaveLength(1)
+    expect(r.after.charges).toEqual([])
     expect(r.diff).toBeNull()
   })
 
   it('rysunek: potwierdzane dalej przerywane – ich przebiegi `supposed` z miejscem planu, ich minuty w `supposed`; po kliknięciu – fakty', () => {
-    const plan = [own('a', 'inne', '08:00', 60, { costs: costs(10) }), own('n', 'inne', '09:00', 30, { noEnergy: true }), own('now', 'inne', '11:30', 60, { costs: costs(10) }), LATER]
+    const plan = [own('a', 'inne', '08:00', 60, { costs: costs(30) }), own('n', 'inne', '09:00', 30, { noEnergy: true }), own('now', 'inne', '11:30', 60, { costs: costs(30) }), LATER]
     const s = sc(plan)
     const r = beforeAfter(s, '12:00')
     const at = (hhmm: string) => idxOf(r.done.state.grid, s.at(hhmm))
@@ -485,17 +488,17 @@ describe('D665 – linia zakładana liczy dzień tak, jakby minione bloki były 
     expect(r.after.supposed).toEqual([{ from: at('11:30'), to: at('12:00') }])
   })
 
-  it('koszt potwierdzanych liczony jawnie (nie tylko przed = po): rutyna w tle 07:00–07:30 (5/h) – 92,5 na jej końcu; grupa g 10/h + m obok – 70 o 09:00', () => {
+  it('koszt potwierdzanych liczony jawnie (nie tylko przed = po): rutyna w tle 07:00–07:30 (5) – 95 na jej końcu; grupa g 30 + m obok 60 – 10 o 09:00', () => {
     const r = beforeAfter(sc([own('r', 'rutyny', '07:00', 30, { costs: costs(5) }), LATER]), '12:00')
     expect(r.taken).toEqual(['r'])
-    expect(r.head(r.before, '07:30')).toBe(92.5)
-    expect(r.head(r.after, '07:30')).toBe(92.5)
-    const g = beforeAfter(sc([own('g', 'inne', '08:00', 60, { costs: costs(10) }), { ...own('m', 'inne', '08:00', 60, { costs: costs(20) }), alongside: 'g' }, LATER]), '12:00')
-    expect(g.head(g.before, '09:00')).toBe(70)
+    expect(r.head(r.before, '07:30')).toBe(95)
+    expect(r.head(r.after, '07:30')).toBe(95)
+    const g = beforeAfter(sc([own('g', 'inne', '08:00', 60, { costs: costs(30) }), { ...own('m', 'inne', '08:00', 60, { costs: costs(60) }), alongside: 'g' }, LATER]), '12:00')
+    expect(g.head(g.before, '09:00')).toBe(10)
   })
 
   it('tylko rysunek: energia dnia (prowadzący, gra, oceny – bez `assumePlan`) bez zmian, w logu nic', () => {
-    const plan = [own('a', 'inne', '07:00', 30, { costs: costs(10) }), own('b', 'inne', '08:30', 60, { costs: costs(10) }), LATER]
+    const plan = [own('a', 'inne', '07:00', 30, { costs: costs(15) }), own('b', 'inne', '08:30', 60, { costs: costs(30) }), LATER]
     const s = sc(plan)
     const { ctx, state } = dayAt(s, '12:00')
     const events = ctx.events.length

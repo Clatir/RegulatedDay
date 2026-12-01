@@ -16,7 +16,7 @@ import { withoutBodies } from './engine/bodies'
 const three = (head: number, emotions: number, senses: number) => ({ head, emotions, senses })
 
 describe('ciało – koszty startowe (D523)', () => {
-  it('każda kategoria i wariant startowy ma ciało z D523', () => {
+  it('każda kategoria i wariant startowy ma ciało z D523 (× typowa długość – koszt całego bloku, D697 p. 3; regeneracja – 20 min, × 1)', () => {
     const body = Object.fromEntries(DEFAULT_CATEGORIES.flatMap((c) => [[c.id, c.costs.body], ...c.variants.filter((v) => v.costs).map((v) => [`${c.id}:${v.id}`, v.costs!.body])]))
     expect(body).toEqual({
       sesja: 0,
@@ -26,13 +26,13 @@ describe('ciało – koszty startowe (D523)', () => {
       wyklad: 0,
       ogladanie: 0,
       'zajecia-zdalne': 0,
-      inne: 1,
+      inne: 3,
       posilek: 0,
-      rutyny: 1,
-      prosby: 1,
-      dojazd: 1,
-      'dojazd:dojazd': 1,
-      'dojazd:zajecia': 1,
+      rutyny: 3,
+      prosby: 3,
+      dojazd: 3,
+      'dojazd:dojazd': 3,
+      'dojazd:zajecia': 3,
       regeneracja: -1,
       'regeneracja:cisza': -1,
       'regeneracja:spacer': 1,
@@ -42,12 +42,12 @@ describe('ciało – koszty startowe (D523)', () => {
       'regeneracja:gra': 0,
       projekty: 0,
       journaling: 0,
-      sprawy: 1
+      sprawy: 3
     })
     expect(POOLS).toEqual(['head', 'emotions', 'senses', 'body'])
   })
 
-  it('startingBody: podkategoria i wariant startowy – ich ciało; wariant i podkategoria Twoje – 0 (D523, T1536)', () => {
+  it('startingBody: podkategoria i wariant startowy – ich ciało z 1.39 (na godzinę – koszt bez ciała jest z dnia minionego, D697 p. 3); wariant i podkategoria Twoje – 0 (D523, T1536)', () => {
     expect(startingBody('regeneracja', 'drzemka')).toBe(-3)
     expect(startingBody('regeneracja', null)).toBe(-1)
     expect(startingBody('regeneracja', 'moj-wariant')).toBe(0)
@@ -59,7 +59,7 @@ describe('ciało – koszty startowe (D523)', () => {
 })
 
 describe('ciało – odczyt ustawień bez ciała (T1521)', () => {
-  it('wbudowana podkategoria i jej wariant bez ciała w pliku – ciało startowe; dodane przez Ciebie – 0', () => {
+  it('wbudowana podkategoria i jej wariant bez ciała w pliku – ciało startowe (dzisiejsze, za cały blok – D697 p. 3); dodane przez Ciebie – 0', () => {
     const s = settingsFrom({
       ...DEFAULT_SETTINGS,
       categories: {
@@ -76,7 +76,7 @@ describe('ciało – odczyt ustawień bez ciała (T1521)', () => {
         moja: { cls: 'life', kind: 'other', place: 'away', costs: three(1, 1, 1), variants: [] }
       }
     })
-    expect(s.categories.inne!.costs).toEqual({ head: 2, emotions: 2, senses: 2, body: 1 })
+    expect(s.categories.inne!.costs).toEqual({ head: 2, emotions: 2, senses: 2, body: 3 })
     expect(s.categories.regeneracja!.costs.body).toBe(-1)
     expect(s.categories.regeneracja!.variants.find((v) => v.id === 'drzemka')!.costs).toEqual({ head: -3, emotions: -1, senses: -2, body: -3 })
     // A variant of yours: 0 – never its subcategory's −1.
@@ -95,7 +95,7 @@ describe('ciało – odczyt ustawień bez ciała (T1521)', () => {
     expect(s.categories.regeneracja!.variants[0]!.costs).toEqual({ head: -2, emotions: -2, senses: -2, body: 2 })
     // The leaf of a pool an older version writes (`costs.head`) keeps the body.
     const t = at([{ categories: { analiza: { costs: { body: 3 } } } }, { categories: { analiza: { costs: { head: 4 } } } }])
-    expect(t.categories.analiza!.costs).toEqual({ head: 4, emotions: 1, senses: 1, body: 3 })
+    expect(t.categories.analiza!.costs).toEqual({ head: 4, emotions: 3, senses: 3, body: 3 })
   })
 })
 

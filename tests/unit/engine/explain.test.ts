@@ -53,7 +53,8 @@ describe('czas do wyjaśnienia po bloku pracy', () => {
     const e = s.energyWithDay('12:00').energy
     const at = (time: string) => Math.round((s.at(time) - st.grid.start) / 60_000)
     expect(e.series.head[at('10:30')]).toBe(e.series.head[at('09:00')])
-    expect(e.series.head[at('11:30')]).toBeGreaterThan(e.series.head[at('10:30')]!)
+    // D696 p. 5: the free time after it costs nothing either (before 1.40.0 it was „gra, film” and the head rose).
+    expect(e.series.head[at('11:30')]).toBe(e.series.head[at('10:30')])
   })
 
   it('krótsza przerwa (do 10 min) go nie kończy; trwa, dopóki używasz komputera', () => {

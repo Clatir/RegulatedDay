@@ -325,8 +325,9 @@ export function forecast(inp: ForecastInput): Forecast {
         continue
       }
       const info = byId.get(src)
-      // Its length again from its block's length with „Przedłuż” (D403, D580); before any change of that end – as the plan counted it.
-      const length = b.decompress.cost != null && info && sf && sf.endChanges.length ? bufferMinutes((sf.planned?.durationMin ?? info.durationMin) + endShiftOf(sf), b.decompress.cost) : b.durationMin
+      // Its length again after a change of its block's end (D403, D580) – from the block's whole cost (D696 p. 9: the length of the block no longer
+      // counts); before any change of that end – as the plan counted it (maybe cut to its room).
+      const length = b.decompress.cost != null && info && sf && sf.endChanges.length ? bufferMinutes(b.decompress.cost) : b.durationMin
       const moment = afterModes(srcEnd)
       // Its moment passed: a block begun in the foreground after its block ended, or its whole time gone by without it.
       const ended = sf?.endedAt

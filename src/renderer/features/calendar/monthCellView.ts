@@ -62,7 +62,7 @@ export interface MonthCellView {
 /** „Praca 5 h 10 min z 6 h” – what the dot says when pointed at. */
 export const loadTitle = (workMin: number, limitMin: number): string => `Praca ${durationLabel(workMin)} z ${durationLabel(limitMin)}`
 
-/** „Energia: najsłabsza bodźce 18 · poniżej rezerwy (rezerwa 20)”, assumed: + „ · przyjęte” – what the dot of the energy says when pointed at. */
+/** „Energia: najsłabsza bodźce 18 · na rezerwie albo niżej (rezerwa 20)”, assumed: + „ · przyjęte” – what the dot of the energy says when pointed at. */
 export const energyTitle = (e: DayEnergy): string => `Energia: najsłabsza ${POOL_NAME[e.pool]} ${e.value} · ${STRIP_STATE_NAME[e.state]} (rezerwa ${e.reserve})${e.assumed ? ` · ${ASSUMED_CAPTION}` : ''}`
 
 /** The dot of the energy of `e` (null – none): the shades of the strip of a column of „Tydzień”. */

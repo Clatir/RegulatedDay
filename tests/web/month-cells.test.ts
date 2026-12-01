@@ -155,7 +155,7 @@ describe('komórka miesiąca z paskami (D418, D422)', () => {
     expect(dot(10).style.boxShadow).toContain('#79AFAB')
     expect(dot(13).style.boxShadow).toContain('#F2B66D')
     expect(dot(13).style.opacity).toBe('')
-    expect(dot(10).title).toBe('Energia: najsłabsza bodźce 18 · poniżej rezerwy (rezerwa 20)')
+    expect(dot(10).title).toBe('Energia: najsłabsza bodźce 18 · na rezerwie albo niżej (rezerwa 20)')
     expect(dot(13).getAttribute('aria-label')).toBe('Energia: najsłabsza głowa 64 · dobrze (rezerwa 20) · przyjęte')
     expect(q('month-energy-2026-11-15')).toBeNull()
   })
@@ -173,7 +173,7 @@ describe('komórka miesiąca z paskami (D418, D422)', () => {
   })
 
   it('zdanie kropki energii: pula, wartość, stan, rezerwa, „przyjęte” (czysta funkcja)', () => {
-    expect(energyTitle({ pool: 'senses', value: 18, state: 'low', reserve: 20, assumed: false })).toBe('Energia: najsłabsza bodźce 18 · poniżej rezerwy (rezerwa 20)')
+    expect(energyTitle({ pool: 'senses', value: 18, state: 'low', reserve: 20, assumed: false })).toBe('Energia: najsłabsza bodźce 18 · na rezerwie albo niżej (rezerwa 20)')
     expect(energyTitle({ pool: 'head', value: 64, state: 'ok', reserve: 20, assumed: true })).toBe('Energia: najsłabsza głowa 64 · dobrze (rezerwa 20) · przyjęte')
     expect(energyTitle({ pool: 'body', value: 33, state: 'watch', reserve: 20, assumed: false })).toBe('Energia: najsłabsza ciało 33 · uwaga (rezerwa 20)')
   })

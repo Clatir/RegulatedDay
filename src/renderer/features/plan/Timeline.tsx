@@ -103,13 +103,13 @@ export interface TimelineItem {
    */
   attach?: number
   /**
-   * The cost per hour on the tile's bottom right (D501, D524: four numbers in the colours of the pools); absent – none (a template's, the wizard's axis).
+   * The cost (of the whole block, D695) on the tile's bottom right (D501, D524: four numbers in the colours of the pools); absent – none (a template's, the wizard's axis).
    * `edit` – a click on it opens the window that changes it (`Timeline.onCosts`).
    */
   cost?: TileCostInfo
   /**
    * The pools that first go below the reserve in this block's time (N20): the tile has a ring in the first one's colour and the hint
-   * „Tu głowa schodzi poniżej rezerwy (28 → 19)” (`dayAxis`, `reserveCauses`); absent – not a cause.
+   * „Tu głowa schodzi do rezerwy (28 → 19)” (`dayAxis`, `reserveCauses`); absent – not a cause.
    */
   reserve?: ReserveCause
 }

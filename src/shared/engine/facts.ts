@@ -10,8 +10,8 @@
  */
 import { poolCostsFrom } from '../model/blockCosts'
 import { ROUTINE_CATEGORY, startingBody, type Costs } from '../model/categories'
-import { compareEvents, eventAt, isKnown, ROUTINE_COSTS_FROM, type AnyEvent, type CloseHow, type EventBase, type LogEvent, type MinuteClass, type StartPlanned } from '../model/events'
-import { DEFAULT_SETTINGS, settingsFrom, settingsLackBody, type DayTypeId, type RulesSettings } from '../model/settings'
+import { compareEvents, eventAt, isKnown, ROUTINE_COSTS_FROM, WHOLE_COST_FROM, type AnyEvent, type CloseHow, type EventBase, type LogEvent, type MinuteClass, type StartPlanned } from '../model/events'
+import { HOURLY_SETTINGS, settingsFrom, settingsLackBody, type DayTypeId, type RulesSettings } from '../model/settings'
 import { blockNameFrom, requestIdsFrom, type PlanBlock } from '../model/plan'
 import type { RoutineVersion } from '../model/routines'
 import { atOf, idxOf, type Grid } from './grid'
@@ -219,7 +219,8 @@ export interface DayFacts {
   /** „Koniec pracy” and what writes it: the click (index, and its place in the log) and the end it confirms (index). */
   workEnds: WorkEndFact[]
   /** Snapshots after the day's creation: „od dziś” and changes of type (with the maximum and minimum a change fixed, index / min). */
-  snapshots: Array<{ at: number; dayType: DayTypeId; settings: RulesSettings; reason: string; max: number | null; minRegen: number | null }>
+  /** `hourly` – written by a version before the cost of the whole block (`v` < `WHOLE_COST_FROM`): its costs are an hour (`wholeSettingsAt`). */
+  snapshots: Array<{ at: number; dayType: DayTypeId; settings: RulesSettings; reason: string; max: number | null; minRegen: number | null; hourly?: true }>
   segments: Segment[]
   /** `quiet`: nothing was missing of the minimum at the pass, as the leader wrote it (null: older log – counted again). */
   hardEndPass: { at: number; quiet: boolean | null } | null
@@ -578,10 +579,11 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         f.snapshots.push({
           at: idx(e.at),
           dayType: e.dayType,
-          settings: settingsFrom(e.settings, DEFAULT_SETTINGS, { bodies: bodiesAt && settingsLackBody(e.settings) ? bodiesAt(e.at) : undefined, whole: true }),
+          settings: settingsFrom(e.settings, HOURLY_SETTINGS, { bodies: bodiesAt && settingsLackBody(e.settings) ? bodiesAt(e.at) : undefined, whole: true }),
           reason: e.reason,
           max: e.max != null ? idx(e.max) : null,
-          minRegen: e.minRegen ?? null
+          minRegen: e.minRegen ?? null,
+          ...(e.v > 0 && e.v < WHOLE_COST_FROM ? { hourly: true as const } : {})
         })
         break
       case 'minutes':

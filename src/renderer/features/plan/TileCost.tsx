@@ -1,5 +1,5 @@
 /**
- * The cost per hour on a block's tile (D501): four numbers in the colours of the pools, always all four, G · E · B · C (D524: „3 · 1 · 1 · 0”, a regeneration „−1 · −2 · −3 · −1”,
+ * The cost of the whole block on its tile (D501, D695 – 1 = 1 point, not an hour): four numbers in the colours of the pools, always all four, G · E · B · C (D524: „3 · 1 · 1 · 0”, a regeneration „−1 · −2 · −3 · −1”,
  * „3·1·1·0” in the week) and, on a click, a small window beside the tile for this block alone – „głowa”, „emocje”, „bodźce”, „ciało” with a field
  * to type the number in between [−] and [+] (−100…100, D568), and „Jak podkategoria (3·1·1·0)” – „Jak wariant (…)” when its variant has a cost of its own (D510, `resetLabel`) –,
  * which gives the block's own cost up. The tile places the label (`className`);
@@ -20,7 +20,7 @@ import { NoEnergyIcon } from './NoEnergyIcon'
 import { NO_ENERGY_KEPT_TEXT, NoEnergyRow } from './NoEnergyRow'
 import { createPortal } from 'react-dom'
 import type { TrialChange, TrialDay } from '@shared/engine/trialEnergy'
-import { COST_MAX, COST_MIN, costNumber, costSet, costStep, costsText, resetLabel, sameCosts, type TileCost as TileCostInfo } from '@shared/model/blockCosts'
+import { COST_MAX, COST_MIN, costNumber, costSet, costStep, costsText, HOURLY_COST_TEXT, resetLabel, sameCosts, type TileCost as TileCostInfo } from '@shared/model/blockCosts'
 import { POOLS as POOL_ORDER, type Costs, type Pool } from '@shared/model/categories'
 import { cx } from '../../components/ui'
 import { commitActiveField } from '../../lib/commit'
@@ -164,10 +164,13 @@ export function popPlace(anchor: PopAnchor, view: { width: number; height: numbe
   return { left, top }
 }
 
-/** The words the label says to a hand that hovers it (and to a reader of the screen). */
+/**
+ * The words the label says to a hand that hovers it (and to a reader of the screen). A block begun before the cost of the whole block (`hourly`) –
+ * „Koszt na godzinę (blok zaczęty przed aktualizacją)”: its numbers are an hour, as the energy counts it to its end.
+ */
 export function costTitle(cost: TileCostInfo, editable: boolean): string {
   const c = cost.costs
-  const said = `Koszt na godzinę: głowa ${costNumber(c.head)}, emocje ${costNumber(c.emotions)}, bodźce ${costNumber(c.senses)}, ciało ${costNumber(c.body)}`
+  const said = `${cost.hourly ? HOURLY_COST_TEXT.charAt(0).toUpperCase() + HOURLY_COST_TEXT.slice(1) : 'Koszt bloku'}: głowa ${costNumber(c.head)}, emocje ${costNumber(c.emotions)}, bodźce ${costNumber(c.senses)}, ciało ${costNumber(c.body)}`
   return `${said}${cost.own ? ' (własny koszt bloku)' : ''}${editable ? ' – kliknij, aby zmienić' : ''}`
 }
 
@@ -515,7 +518,7 @@ export function TileCost({
           <div
             ref={pop}
             role="dialog"
-            aria-label="Koszt bloku na godzinę"
+            aria-label="Koszt bloku"
             data-cost-of={id}
             data-testid="cost-pop"
             className="num fixed z-50 flex flex-col gap-1.5 rounded border border-line-strong bg-panel p-2 text-[12px] shadow-lg"
@@ -530,7 +533,9 @@ export function TileCost({
           >
             {/* D7: what the numbers are – the unit and the range. */}
             <div className="flex flex-col leading-tight" data-testid="cost-pop-head">
-              <span className="text-fg">Koszt bloku</span>
+              <span className="text-fg" data-testid="cost-pop-title">
+                {cost.hourly ? `Koszt bloku – ${HOURLY_COST_TEXT}` : 'Koszt bloku'}
+              </span>
               <span className="text-[11px] text-muted">{COST_SCALE_TEXT}</span>
             </div>
             {POOL_ORDER.map((p) => (

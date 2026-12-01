@@ -2,7 +2,7 @@
  * Rutyny (spec „Rutyna”): a sequence of steps with the time of each, in two versions – the usual one and one for worse
  * days. You set the order here; the app never changes it, at most it moves the whole routine in time. A block of the
  * plan points at its routine (the panel of a block of the „Rutyny” category). Ctrl+N makes a new routine. D512: the routine's own cost
- * per hour – the label and window of a tile's cost (`TileCost`), or none („jak podkategoria”); the field and its save are those of ✎
+ * of the whole block (D695) – the label and window of a tile's cost (`TileCost`), or none („jak podkategoria”); the field and its save are those of ✎
  * (`routineCost.tsx`): a begun block of the routine counts the new cost from now on (D514, T1430).
  */
 import { useEffect, useMemo, useState } from 'react'

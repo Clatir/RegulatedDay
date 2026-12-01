@@ -7,6 +7,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renam
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { EnergyState } from '@shared/engine/energy'
 import { marketDay } from '@shared/calendar/holidays'
 import { readLogText } from '@shared/data/logText'
 import { compareEvents, RULES_VERSION } from '@shared/model/events'
@@ -436,7 +437,9 @@ describe('widget w procesie głównym', () => {
     const real = folder.widgetModel.bind(folder)
     folder.widgetModel = async (t?: number) => {
       const m = await real(t)
-      return { ...m, energy: { ...m.energy, enabled: true, known: true, atReserve: { head: false, emotions: true, senses: false, body: false }, descents: [{ pool: 'emotions', at: m.state.now - 30, recorded: true, silent: false, message: true }] } }
+      // The fake energy is the facts and today's from now on alike (D688: the line's descents – facts, its colour – `drawn`).
+      const energy: EnergyState = { ...m.energy, enabled: true, known: true, atReserve: { head: false, emotions: true, senses: false, body: false }, descents: [{ pool: 'emotions', at: m.state.now - 30, recorded: true, silent: false, message: true }] }
+      return { ...m, energy, drawn: energy }
     }
     await w.refresh()
     const reserve = () => shown.filter((n) => n.title === 'Energia na poziomie rezerwy')
@@ -993,7 +996,9 @@ describe('widget w procesie głównym', () => {
     folder.widgetModel = async (t?: number) => {
       const m = await real(t)
       const idx = m.state.now
-      return { ...m, energy: { ...m.energy, enabled: true, known: true, atReserve: { head: false, emotions: true, senses: false, body: false }, descents: [{ pool: 'emotions', at: idx - 30, recorded: true, silent: false, message: true }, { pool: 'emotions', at: idx - 5, recorded: true, silent: false, message: false }] } }
+      // The fake energy is the facts and today's from now on alike (D688: the line's descents – facts, its colour – `drawn`).
+      const energy: EnergyState = { ...m.energy, enabled: true, known: true, atReserve: { head: false, emotions: true, senses: false, body: false }, descents: [{ pool: 'emotions', at: idx - 30, recorded: true, silent: false, message: true }, { pool: 'emotions', at: idx - 5, recorded: true, silent: false, message: false }] }
+      return { ...m, energy, drawn: energy }
     }
     await w.refresh()
     expect(shown.filter((n) => n.title === 'Energia na poziomie rezerwy')).toHaveLength(1)
@@ -1288,7 +1293,9 @@ describe('widget w procesie głównym', () => {
     folder.widgetModel = async (t?: number) => {
       const m = await real(t)
       const idx = m.state.now
-      return { ...m, energy: { ...m.energy, enabled: true, known: true, atReserve: { head: pools.includes('head'), emotions: pools.includes('emotions'), senses: false, body: false }, descents: pools.map((pool) => ({ pool, at: idx - 30, recorded: true, silent: false, message: true })) } }
+      // The fake energy is the facts and today's from now on alike (D688: the line's descents – facts, its colour – `drawn`).
+      const energy: EnergyState = { ...m.energy, enabled: true, known: true, atReserve: { head: pools.includes('head'), emotions: pools.includes('emotions'), senses: false, body: false }, descents: pools.map((pool) => ({ pool, at: idx - 30, recorded: true, silent: false, message: true })) }
+      return { ...m, energy, drawn: energy }
     }
     await w.refresh()
     const lines = () => w.current().lines.filter((l) => l.id.startsWith('reserve:'))
@@ -1330,7 +1337,9 @@ describe('widget w procesie głównym', () => {
     const real = folder.widgetModel.bind(folder)
     folder.widgetModel = async (t?: number) => {
       const m = await real(t)
-      return { ...m, energy: { ...m.energy, enabled: true, known: true, atReserve: { head: true, emotions: false, senses: false, body: false }, descents: [{ pool: 'head', at: m.state.now - 5, recorded: true, silent: false, message: true }] } }
+      // The fake energy is the facts and today's from now on alike (D688: the line's descents – facts, its colour – `drawn`).
+      const energy: EnergyState = { ...m.energy, enabled: true, known: true, atReserve: { head: true, emotions: false, senses: false, body: false }, descents: [{ pool: 'head', at: m.state.now - 5, recorded: true, silent: false, message: true }] }
+      return { ...m, energy, drawn: energy }
     }
     // „Mniej pytań”: the message is a quiet line, no notification.
     await folder.timerClick({ a: 'fewer' })
@@ -2511,7 +2520,9 @@ describe('domykanie luk w pasku (D368, D373)', () => {
 describe('„Ułóż pod energię” w pasku i z planu porannego (D369, D374, D377)', () => {
   // Before the fixed class (11:30, over 6 h – the head after it is the lowest of the day, below 60): „Inne” 08:00, a nap 09:00
   // (+5 min buffer), „Analiza” 10:05 – the nap after „Inne” fills the head back to 100 and wastes most of it; with „Analiza”
-  // before the nap (protected – it may move in its gap, D377) the lowest energy of the day rises.
+  // before the nap (protected – it may move in its gap, D377) the lowest energy of the day rises. D695: the class and the nap with their costs of
+  // the whole block as they spent an hour (37 · 37 · 37 · 0, −9 · −3 · −6 · −9); „Inne” and „Analiza” – their starting costs of the whole block,
+  // the same (D697 p. 3).
   beforeEach(() =>
     writeFileSync(
       join(dataDir, paths.day(DAY)),
@@ -2521,9 +2532,9 @@ describe('„Ułóż pod energię” w pasku i z planu porannego (D369, D374, D3
         sessions: { londyn: 'no', ny: 'no' },
         blocks: [
           { id: 'c', categoryId: 'inne', startMin: 8 * 60, durationMin: 60, fixed: false, origin: 'user' },
-          { id: 'r', categoryId: 'regeneracja', variantId: 'drzemka', startMin: 9 * 60, durationMin: 60, fixed: false, origin: 'user' },
+          { id: 'r', categoryId: 'regeneracja', variantId: 'drzemka', startMin: 9 * 60, durationMin: 60, fixed: false, origin: 'user', costs: { head: -9, emotions: -3, senses: -6, body: -9 } },
           { id: 'e', categoryId: 'analiza', startMin: 10 * 60 + 5, durationMin: 60, fixed: false, origin: 'user' },
-          { id: 'w', categoryId: 'zajecia-zdalne', startMin: 11 * 60 + 30, durationMin: 370, fixed: true, origin: 'user' }
+          { id: 'w', categoryId: 'zajecia-zdalne', startMin: 11 * 60 + 30, durationMin: 370, fixed: true, origin: 'user', costs: { head: 37, emotions: 37, senses: 37, body: 0 } }
         ]
       })
     )

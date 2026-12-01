@@ -111,7 +111,7 @@ export const blockMinutes = (r: Pick<RequestRecord, 'kind' | 'estimateMin'>): nu
 export const groupBlockMinutes = (rs: readonly Pick<RequestRecord, 'kind' | 'estimateMin'>[]): number => rs.reduce((s, r) => s + blockMinutes(r), 0)
 
 /**
- * One sprawa of the line over a selection (D527): its estimate and its cost per hour in the pools (null – none known: it adds
+ * One sprawa of the line over a selection (D527): its estimate and its cost in the pools – of its whole block (D695) (null – none known: it adds
  * nothing to the energy). A task – the cost of its category (one gone: „Inne”), a request – the cost of contact (`REQUEST_CATEGORY`,
  * as the energy counts it), else „Inne”. Same shape as the line's items (`SummaryItem`).
  */
@@ -119,6 +119,22 @@ export function caseSummaryItem(r: Pick<RequestRecord, 'kind' | 'estimateMin' | 
   const own = r.kind === 'task' ? (r.categoryId ? rules[r.categoryId] : undefined) : rules[REQUEST_CATEGORY]
   const cat = own ?? rules[DEFAULT_TASK_CATEGORY]
   return { minutes: estimateOf(r), costs: cat ? cat.costs : null }
+}
+
+/**
+ * The sprawy of a selection as the line counts them (D527, D695): each its own element (the count, the estimates), but the requests together cost
+ * as the one block of requests their planning makes (`requestsBlock`) – the cost of contact once, on the first request; the others add only their
+ * minutes. Tasks – each its own cost (`caseSummaryItem`).
+ */
+export function caseSummaryItems(rs: readonly Pick<RequestRecord, 'kind' | 'estimateMin' | 'categoryId'>[], rules: Readonly<Record<string, CategoryRules>>): Array<{ minutes: number; costs: Costs | null }> {
+  let costed = false
+  return rs.map((r) => {
+    const item = caseSummaryItem(r, rules)
+    if (r.kind === 'task') return item
+    if (costed) return { minutes: item.minutes, costs: null }
+    costed = true
+    return item
+  })
 }
 
 /** What „Cofnij” makes of a record: the file as it is put back, or that it stays (changed since), or that there is nothing to put back. */

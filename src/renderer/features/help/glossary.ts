@@ -18,7 +18,7 @@ export const GLOSSARY: readonly Term[] = [
   {
     id: 'pools',
     title: 'Pule energii: G · E · B · C',
-    text: 'Energia ma cztery pule w skali 0–100: G – głowa (myślenie, decyzje, nauka), E – emocje (kontakt z ludźmi, prośby, stres), B – bodźce (hałas, światło, ekran) i C – ciało (wysiłek, ruch). Stanu nie oceniasz liczbą: aplikacja liczy go z Twoich odpowiedzi o objawy i z sygnałów, które klikasz w ciągu dnia, a każdy blok zjada pule według swoich kosztów (regeneracja oddaje). Kolejność pul jest wszędzie ta sama.',
+    text: 'Energia ma cztery pule w skali 0–100: G – głowa (myślenie, decyzje, nauka), E – emocje (kontakt z ludźmi, prośby, stres), B – bodźce (hałas, światło, ekran) i C – ciało (wysiłek, ruch). Stanu nie oceniasz liczbą: aplikacja liczy go z Twoich odpowiedzi o objawy i z sygnałów, które klikasz w ciągu dnia, a każdy blok zjada pule według swoich kosztów (regeneracja oddaje). Koszt bloku to koszt całego bloku: 1 = 1 punkt puli, bez względu na długość bloku, rozłożony równo na jego minuty. Kolejność pul jest wszędzie ta sama.',
     keys: 'głowa emocje bodźce ciało energia pula koszt objawy sygnały'
   },
   {
@@ -72,7 +72,7 @@ export const GLOSSARY: readonly Term[] = [
   {
     id: 'background',
     title: 'Koszt bloku w tle',
-    text: 'Blok, który biegnie obok innego (w tle), kosztuje pełny koszt – tak jak na pierwszym planie; koszty bloków biegnących razem się sumują. Blok grupy równoległej za blokiem swojej grupy nic nie kosztuje.',
+    text: 'Blok, który biegnie obok innego (w tle), kosztuje pełny koszt – tak jak na pierwszym planie; koszty bloków biegnących razem się sumują. Każdy blok grupy równoległej, z przodu i w tle, kosztuje swój pełny koszt.',
     keys: 'energia równolegle pierwszy plan'
   },
   {

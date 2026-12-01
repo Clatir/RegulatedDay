@@ -38,7 +38,7 @@ import { goalsDates, goalsProgress, type GoalsView } from '@shared/engine/goals'
 import { daysViewOf, forecastTiles, unknownDay, weekDates, weekViewOf, whenOf, type DaysView, type HorizonDay, type WeekView } from '@shared/engine/week'
 import { monthDates, monthDayOf, type MonthView } from '@shared/engine/calendarViews'
 import { goalsEdits, NO_GOALS, previousMonth, type GoalsPatch } from '@shared/model/goals'
-import { computeEnergy, newDescents, type EnergyState } from '@shared/engine/energy'
+import { computeEnergy, energyNow, newDescents, type EnergyState } from '@shared/engine/energy'
 import { betterFreeze, foldFacts, isRunning, isRunningRequest, type BlockFact, type DayFacts } from '@shared/engine/facts'
 import { correctionEnd, countedEvents, freezeDecision, gradeLineFrom, isFreeDay, lastEventsOf, openedAtOf, WRITERS_DAYS, type GradeLine } from '@shared/engine/freeze'
 import { dayGame, notesSum, storedGame, weekOf, type GameDay, type GameDayInput } from '@shared/engine/game'
@@ -2836,6 +2836,8 @@ export class DataFolder {
     ctx: DayContext
     state: DayState
     energy: EnergyState
+    /** Today's energy from now on (D688, `energyNow`): the bar's colour and whether its line of the reserve stands. */
+    drawn: EnergyState
     activity: ReturnType<typeof activityOf>
     rd: ReturnType<typeof rdFrom>
     people: Array<{ id: string; name: string }>
@@ -2851,10 +2853,12 @@ export class DataFolder {
     const rd = rdFrom(await this.recordView(paths.settings))
     const calibration = await this.calibrating(at)
     const today = logicalDayOf(at)
+    const energy = computeEnergy(ctx, state, { moduleOn: rd.general.modules.energy, calibration })
     return {
       ctx,
       state,
-      energy: computeEnergy(ctx, state, { moduleOn: rd.general.modules.energy, calibration }),
+      energy,
+      drawn: energyNow(ctx, state, energy),
       activity,
       rd,
       // Today's log only for ranking the people: one not readable now never stops the bar.

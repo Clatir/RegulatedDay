@@ -33,15 +33,15 @@ function assumedAt(s: Scenario, now: string, assumePlan: boolean) {
 }
 
 describe('D647 – bloki w tle w rysunku energii', () => {
-  it('rutyna w tle 06:35–07:30 (5·0·5·5), bez check-inu, teraz 07:35: głowa na jej końcu 100 − 5·3·55/60 = 86,25; bez opcji – 100', () => {
+  it('rutyna w tle 06:35–07:30 (5·0·5·5), bez check-inu, teraz 07:35: głowa na jej końcu 100 − 5 = 95 (koszt całości, D695); bez opcji – 100', () => {
     const s = sc([own('r', 'rutyny', '06:35', 55, costs(5, 0, 5, 5)), LATER])
     const { state, e, at } = assumedAt(s, '07:35', true)
     expect(state.blocks.find((b) => b.id === 'r')!.bg).toBe(true)
-    expect(e.series.head[at('07:30')]).toBe(86.25)
-    expect(e.series.senses[at('07:30')]).toBe(86.25)
+    expect(e.series.head[at('07:30')]).toBe(95)
+    expect(e.series.senses[at('07:30')]).toBe(95)
     expect(e.series.emotions[at('07:35')]).toBe(100)
-    // D665: the 5 min after it as after „Potwierdź minione wg planu” – free time after a block that ran (`rest`): „gra” +0,05 a minute.
-    expect(e.series.head[at('07:35')]).toBe(86.5)
+    // D665: the 5 min after it as after „Potwierdź minione wg planu” – free time after a block that ran costs nothing (D696 p. 5).
+    expect(e.series.head[at('07:35')]).toBe(95)
     // Assumed before now: dashed – its run is the drawing's assumption.
     expect(e.supposed).toEqual([{ from: at('06:35'), to: at('07:30') }])
     expect(e.runs!.filter((r) => r.id === 'r')).toEqual([{ id: 'r', from: at('06:35'), to: at('07:30'), bg: true, forecast: false, supposed: true, plan: { from: at('06:35'), to: at('07:30') } }])
@@ -81,10 +81,10 @@ describe('D647 – bloki w tle w rysunku energii', () => {
     for (const p of POOLS) expect(plain.now![p]).toBe(100)
   })
 
-  it('blok w tle obok bloku z przodu: oba w pełnym koszcie, sumują się (inne 5 + regeneracja −2 → −9 przez godzinę)', () => {
+  it('blok w tle obok bloku z przodu: oba w pełnym koszcie, sumują się (inne 5 + regeneracja −2 → −3 za tę godzinę)', () => {
     const s = sc([own('a', 'inne', '06:30', 60, costs(5, 0, 0, 0)), own('g', 'regeneracja', '06:30', 60, costs(-2, 0, 0, 0)), LATER]).checkin('06:30', FULL)
     const { day, energy } = s.energyWithDay('07:50', { assumePlan: true })
-    expect(energy.series.head[idxOf(day.grid, s.at('07:30'))]).toBe(91)
+    expect(energy.series.head[idxOf(day.grid, s.at('07:30'))]).toBe(97)
     expect(s.energy('07:50').series.head[idxOf(day.grid, s.at('07:30'))]).toBe(100)
   })
 
@@ -92,23 +92,23 @@ describe('D647 – bloki w tle w rysunku energii', () => {
     const plan = [own('g', 'regeneracja', '06:30', 60, costs(-10, 0, 0, 0)), own('x', 'inne', '12:00', 30, costs(0, 0, 0, 0)), LATER]
     const s = sc(plan).checkin('06:30', { ...FULL, head: [1, 1] }).ran('x', '06:30', '07:00')
     const { day, energy } = s.energyWithDay('07:50', { assumePlan: true })
-    // 65 and +30 for its whole hour – beside x too.
-    expect(energy.series.head[idxOf(day.grid, s.at('07:30'))]).toBe(95)
+    // 65 and +10 for its whole hour – beside x too.
+    expect(energy.series.head[idxOf(day.grid, s.at('07:30'))]).toBe(75)
     expect(energy.runs!.filter((r) => r.id === 'g').map((r) => [r.from, r.to])).toEqual([[idxOf(day.grid, s.at('06:30')), idxOf(day.grid, s.at('07:30'))]])
-    // „Odcinam się” 06:30–07:00 breaks it: only 07:00–07:30 (+15; „cisza” of the break on its own).
+    // „Odcinam się” 06:30–07:00 breaks it: only 07:00–07:30 („cisza” of the break on its own).
     const d = sc(plan).checkin('06:30', { ...FULL, head: [1, 1] }).disconnect('06:30', '07:00')
     const dd = d.energyWithDay('07:50', { assumePlan: true })
     expect(dd.energy.runs!.filter((r) => r.id === 'g').map((r) => [r.from, r.to])).toEqual([[idxOf(dd.day.grid, d.at('07:00')), idxOf(dd.day.grid, d.at('07:30'))]])
   })
 
-  it('blok w tle przez „teraz”: blok z logu z przodu nie zabiera mu minut (regeneracja 07:00–08:00, x z przodu 07:00–07:40, teraz 07:40) – 08:00: 75', () => {
+  it('blok w tle przez „teraz”: blok z logu z przodu nie zabiera mu minut (regeneracja 07:00–08:00, x z przodu 07:00–07:40, teraz 07:40) – 08:00: 65', () => {
     const plan = [own('g', 'regeneracja', '07:00', 60, costs(-10, 0, 0, 0)), own('x', 'inne', '12:00', 40, costs(10, 0, 0, 0)), LATER]
     const s = sc(plan).checkin('06:30', { ...FULL, head: [1, 1] }).ran('x', '07:00', '07:40')
     const { day, energy } = s.energyWithDay('07:40', { assumePlan: true })
     const i = (hhmm: string) => idxOf(day.grid, s.at(hhmm))
-    // 07:00–07:40: x 10 and g −10 – 65 stays; 07:40–08:00: g alone +10.
-    expect(energy.series.head[i('07:40')]).toBe(65)
-    expect(energy.series.head[i('08:00')]).toBe(75)
+    // 07:00–07:40: x its whole 10, g 40 of its 60 min (−10 whole): 61,67; 07:40–08:00: g alone, the rest of its +10 – 65.
+    expect(energy.series.head[i('07:40')]).toBeCloseTo(65 - 10 + 10 * (40 / 60), 2)
+    expect(energy.series.head[i('08:00')]).toBe(65)
   })
 
   it('blok w tle, któremu prośba zabrała wszystkie minuty przed „teraz”, liczy się od „teraz” – prognoza rysunku, bez przerywania', () => {
@@ -118,23 +118,23 @@ describe('D647 – bloki w tle w rysunku energii', () => {
     const i = (hhmm: string) => idxOf(day.grid, s.at(hhmm))
     expect(energy.runs!.filter((r) => r.id === 'g')).toEqual([{ id: 'g', from: i('07:40'), to: i('08:00'), bg: true, forecast: true }])
     expect(energy.supposed).toBeUndefined()
-    // The request's 40 min at 1 an hour (−2), then g +10.
-    expect(energy.series.head[i('08:00')]).toBe(73)
+    // The request without a block costs nothing (D697 p. 1), then g +10.
+    expect(energy.series.head[i('08:00')]).toBe(75)
   })
 
   it('blok z przodu biegnący teraz nie kasuje bloku w tle po „teraz” – pełny koszt sumuje się (a 09:00–11:00 zaczęty, g w tle 10:00–11:00)', () => {
-    const plan = [own('a', 'inne', '09:00', 120, costs(10, 0, 0, 0)), own('g', 'regeneracja', '10:00', 60, costs(-10, 0, 0, 0)), LATER]
+    const plan = [own('a', 'inne', '09:00', 120, costs(30, 0, 0, 0)), own('g', 'regeneracja', '10:00', 60, costs(-10, 0, 0, 0)), LATER]
     const running = sc(plan).checkin('06:30', FULL).start('a', '09:00')
     const { day, energy } = running.energyWithDay('09:30', { assumePlan: true })
     const at11 = idxOf(day.grid, running.at('11:00'))
-    // a −60 over its two hours, g +30 beside it in the second: 70 – as with a not begun (assumed at its plan's place).
-    expect(energy.series.head[at11]).toBe(70)
+    // a −30 over its two hours, g +10 beside it in the second: 80 – as with a not begun (assumed at its plan's place).
+    expect(energy.series.head[at11]).toBe(80)
     const open = sc(plan).checkin('06:30', FULL)
-    expect(open.energyWithDay('09:30', { assumePlan: true }).energy.series.head[at11]).toBe(70)
+    expect(open.energyWithDay('09:30', { assumePlan: true }).energy.series.head[at11]).toBe(80)
   })
 
   it('blok w tle po „teraz” dziś i w dniu przyszłym liczy się w krzywej rysunku (prognoza rysunku, bez przerywania)', () => {
-    const plan = [own('a', 'inne', '09:00', 60, costs(10, 0, 0, 0)), own('g', 'regeneracja', '10:00', 60, costs(-10, 0, 0, 0)), LATER]
+    const plan = [own('a', 'inne', '09:00', 60, costs(30, 0, 0, 0)), own('g', 'regeneracja', '10:00', 60, costs(-30, 0, 0, 0)), LATER]
     // Today at 08:00: g is ahead – counted, not assumed.
     const today = sc(plan).checkin('06:30', FULL)
     const { day, energy } = today.energyWithDay('08:00', { assumePlan: true })
@@ -162,16 +162,17 @@ describe('D647 – bloki w tle w rysunku energii', () => {
 
 describe('D650–D652 – jedna zasada dla bloków w tle', () => {
   it('D652: prognoza energii dnia i ostrzeżenie o rezerwie widzą regenerację w tle (bez opcji rysunku) – „Ułóż” i „Najtańsza zamiana” liczą to samo', () => {
-    const heavy = own('h', 'inne', '09:00', 120, costs(30, 0, 0, 0))
+    const heavy = own('h', 'inne', '09:00', 120, costs(60, 0, 0, 0))
     const lone = sc([heavy, LATER]).checkin('06:30', { ...FULL, head: [1, 1] })
-    // 65 − 180: the forecast at 0 – the warning of the reserve.
+    // 65 − 60: the forecast at 5 – the warning of the reserve.
     expect(lone.energy('08:00').warnings).toEqual(['prognoza energii na poziomie rezerwy'])
     expect(reserveWarned(lone.energy('08:00'))).toBe(true)
-    const helped = sc([heavy, own('g', 'regeneracja', '09:00', 120, costs(-30, 0, 0, 0)), LATER]).checkin('06:30', { ...FULL, head: [1, 1] })
+    const helped = sc([heavy, own('g', 'regeneracja', '09:00', 120, costs(-60, 0, 0, 0)), LATER]).checkin('06:30', { ...FULL, head: [1, 1] })
     const e = helped.energy('08:00')
     expect(e.warnings).toEqual([])
     expect(reserveWarned(e)).toBe(false)
-    expect(lowestEnergy(e)).toBe(65 * 2000)
+    // The lowest: after the block at 20:00 („Analiza”, 9 for the whole block – D695, the starting cost D697 p. 3).
+    expect(lowestEnergy(e)).toBe(56 * 2000)
   })
 
   it('D650: start bloku w tle według planu nie zmienia krzywej – zakładany i zaczęty liczą się tak samo (pełny koszt)', () => {
@@ -182,6 +183,6 @@ describe('D650–D652 – jedna zasada dla bloków w tle', () => {
     const b = begun.energyWithDay('07:35', { assumePlan: true })
     const at = idxOf(a.day.grid, assumed.at('07:30'))
     for (const p of POOLS) expect(a.energy.series[p][at]).toBe(b.energy.series[p][at])
-    expect(b.energy.series.head[at]).toBe(100 - 13.75)
+    expect(b.energy.series.head[at]).toBe(100 - 5)
   })
 })

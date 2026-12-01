@@ -9,7 +9,7 @@ import { daySnapshotOf, isKnown, type AnyEvent, type DaySnapshot } from '../mode
 import type { DayFile, LectureSeries, PlanBlock, Template } from '../model/plan'
 import { routineCostsOf, routinesNoEnergyOf, type Routine } from '../model/routines'
 import { seriesOfBlock, seriesVersionOn, type SeriesPlan } from '../model/series'
-import { settingsLackBody, settingsOn, type SettingsChange } from '../model/settings'
+import { HOURLY_SETTINGS, settingsLackBody, settingsOn, type SettingsChange } from '../model/settings'
 import { freshSteps } from '../model/steps'
 import { addDays } from '../time/zone'
 import { createDay, dayPlan, dayWakeMin, nextWakeForBedtime, snapshotEntries, type HolidayLookup } from './createDay'
@@ -45,7 +45,7 @@ export interface DaySource {
  */
 export function snapshotOf(inp: PlanInputs, src: DaySource, holidays: HolidayLookup, at: number | null): { snapshot: DaySnapshot; fromLog: boolean } {
   // A snapshot of an older version without the body (T1532): the body from your dated settings of the day at the instant it was made.
-  const logged = daySnapshotOf(src.events, (t) => settingsOn(inp.changes, src.date, t))
+  const logged = daySnapshotOf(src.events, (t) => settingsOn(inp.changes, src.date, t, HOURLY_SETTINGS))
   if (logged) return { snapshot: withSourceSteps(withSeriesOccurrences(logged, inp.series, src.date, holidays), inp, src.date), fromLog: true }
   return { snapshot: createDay({ date: src.date, ...inp, dayFile: src.dayFile, holidays, at }), fromLog: false }
 }

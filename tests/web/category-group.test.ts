@@ -173,7 +173,7 @@ describe('changeTreeGroup – zapis (jedna edycja rd.json)', () => {
   })
 
   it('nic się nie zmienia – komunikat, bez zapisu i linii; rd.json nieczytelny – komunikat', async () => {
-    expect(await changeTreeGroup([categoryKey('analiza')], { kind: 'costs', costs: { head: 3 } })).toBeNull()
+    expect(await changeTreeGroup([categoryKey('analiza')], { kind: 'costs', costs: { head: 9 } })).toBeNull()
     expect(lastToast()?.text).toBe('Nic się nie zmienia – zaznaczone już tak mają.')
     expect(fake.sent).toBe(0)
     expect(line()).toBeUndefined()

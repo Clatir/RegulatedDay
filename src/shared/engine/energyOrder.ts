@@ -1,7 +1,7 @@
 /**
  * „Ułóż pod energię” (D369, D374, D377, D378, FBL2c): a variant of today's plan that only changes the order of flexible blocks –
  * each within its own gap between fixed blocks – when the lowest energy of the day (the lowest of the four pools from now
- * to the bedtime's forecast, the energy's forecast) is below `ENERGY_ORDER_BELOW` and the new order clearly raises it:
+ * to the end of the axis – D690 –, the energy's forecast) is below `ENERGY_ORDER_BELOW` and the new order clearly raises it:
  * „Ułóż pod energię – najniższa energia dnia 35 → 52”, with the changes of order. Fixed blocks and those waiting for
  * „Zacznij” split the day into gaps; every flexible block of the plan with an hour of its own may move in its gap, a
  * protected one too (D377: the protection keeps it from being removed and shortened, not from another place in the order).
@@ -11,8 +11,8 @@
  *
  * The search (T608, T609): in each gap every order of its blocks (up to `ORDER_EXACT_MAX` – 720 orders; a larger gap up
  * to `ORDER_MAX_BLOCKS` by swaps of two, best swap first) is laid out as the forecast lays it (`shownForecaster`) and
- * ranked by an estimate of the energy over the gap (the costs of the blocks, the free time, the switches; the rest of the
- * day shifted by the change at the gap's end). The estimate only ranks: the `ORDER_TOP` best orders of each gap, the
+ * ranked by an estimate of the energy over the gap (the costs of the blocks – each the cost of the whole block, spread over its place, D695,
+ * D696: free time and a switch cost nothing; the rest of the day shifted by the change at the gap's end). The estimate only ranks: the `ORDER_TOP` best orders of each gap, the
  * greatest estimated gain first, are judged by counting the day and its energy again, and then the best of each gap
  * together (`ORDER_COUNTS` counts at most, D340): the variant is the count with the higher lowest energy that raises it by
  * `ENERGY_ORDER_GAIN` at least (as shown, whole) and neither adds an extension nor takes the end of work past the approved
@@ -25,10 +25,10 @@ import { logicalClock } from '../format'
 import { blockCosts } from '../model/blockCosts'
 import { POOLS, type Costs, type Pool } from '../model/categories'
 import { PLAN_MAX } from '../model/plan'
-import { logicalMinuteOf } from '../time/day'
+import { logicalDayOf, logicalMinuteOf } from '../time/day'
 import { ownHourBlock, type BlockInfo } from './blocks'
-import { settingsAtMinute, shownForecaster, type DayContext, type DayState } from './day'
-import { backgroundAheadOf, computeEnergy, leftOutMinutes, leftOutOf, regenVariant, shownOf, toUnits, type EnergyState } from './energy'
+import { settingsAtMinute, shownForecaster, wholeSettingsAt, type DayContext, type DayState } from './day'
+import { computeEnergy, energyNow, shownOf, toUnits, type EnergyState } from './energy'
 import type { DayFacts } from './facts'
 import type { Placed } from './forecast'
 import { atOf, idxOfLogical } from './grid'
@@ -58,11 +58,6 @@ export const ENERGY_ORDER_ID = 'energyOrder'
 /** The units of energy (1/2000 of a point, as `computeEnergy` keeps them). */
 const UNIT = toUnits(1)
 const FULL = 100 * UNIT
-/** The cost of a switch into work (head) and of the contact of a request (emotions), as in `energy.ts`. */
-const SWITCH = 2 * UNIT
-const CONTACT = 2 * UNIT
-/** A stretch without a block this long between blocks is regeneration (as in `day.ts`). */
-const FREE_REST_MIN = 30
 
 type PoolUnits = Record<Pool, number>
 const pools = <T>(f: (p: Pool) => T): Record<Pool, T> => ({ head: f('head'), emotions: f('emotions'), senses: f('senses'), body: f('body') })
@@ -141,7 +136,7 @@ interface OrderSearch {
   identity: Placed[]
   idById: Map<string, Placed>
   gaps: Gap[]
-  /** The estimate of a gap; null – the gap has no room from its first slot to its end before the bedtime's forecast. */
+  /** The estimate of a gap; null – the gap has no room from its first slot to its end (within the day's axis). */
   scorer(gap: Gap): GapScorer | null
   /** Orders of some gaps together, counted again: null when they do not stand as laid out or break a rule (D378). */
   judge(t: readonly GapPick[]): Counted | null
@@ -152,13 +147,17 @@ interface OrderSearch {
   estimate(gap: Gap): { from: number; to: number; end: PoolUnits } | null
 }
 
-/** The search of orders of the day (null: the energy is unknown or off, or no gap has two blocks that may move). */
+/**
+ * The search of orders of the day (null: the energy is unknown or off, or no gap has two blocks that may move). `energy` – today's energy from now
+ * on (`energyNow`, D688): the day counted again with an order counts it the same way (`assumePlan` today).
+ */
 function orderSearch(ctx: DayContext, state: DayState, energy: EnergyState): OrderSearch | null {
   const low0 = lowestEnergy(energy)
   if (low0 == null) return null
   const g = state.grid
   const now = state.now
-  const until = Math.min(g.length, Math.max(now, state.bedtime.forecast))
+  // D690: the lowest energy from now to the end of the axis (after the bedtime too), as the forecast's (`forecast.min`).
+  const until = g.length
   const forecastOf = shownForecaster(ctx, state)
   const identity = forecastOf(state.blocks)
   const idById = new Map(identity.map((p) => [p.block.id, p]))
@@ -181,83 +180,30 @@ function orderSearch(ctx: DayContext, state: DayState, energy: EnergyState): Ord
   }
   const settings = state.settings
   // The one rule of a block's cost (D501, D512: own, routine, variant, category – `blockCosts`).
-  const costs = (b: BlockInfo): Costs => blockCosts(b, settings.categories, b.rules).costs
-  const free = regenVariant(settings, 'gra')
-  // The minutes of free time with no „gra, film” in the energy: where a flexible block planned in the background counts at its plan's place (`full`,
-  // D647, D652) and where a block left out of the energy stands (D648, `leftOutMinutes` – the same minutes the energy leaves as they are); how many
-  // of them come before a minute (prefix sums: the estimate is counted for many orders).
-  const quietBefore = new Int32Array(g.length + 1)
-  {
-    const quietAt = leftOutMinutes(state) ?? new Uint8Array(g.length)
-    for (const x of backgroundAheadOf(state).values()) for (const pc of x.pieces) quietAt.fill(1, Math.max(0, pc.from), Math.max(0, Math.min(pc.to, g.length)))
-    for (let k = 0; k < g.length; k++) quietBefore[k + 1] = quietBefore[k]! + quietAt[k]!
-  }
-  const quietIn = (from: number, to: number) => quietBefore[Math.max(0, Math.min(to, g.length))]! - quietBefore[Math.max(0, Math.min(from, g.length))]!
-  // D648: the category in front before a block left out – the one before it that counts (as the energy's switches: a minute of a left-out block
-  // has nothing in front); none in the forecast – none.
-  const catBefore = (p: Placed | null): string | null => {
-    if (!p || !leftOutOf(state, p)) return p?.block.categoryId ?? null
-    let best: Placed | null = null
-    for (const q of identity) if (!q.bg && !leftOutOf(state, q) && q.from < p.from && (!best || q.to > best.to || (q.to === best.to && q.from > best.from))) best = q
-    return best?.block.categoryId ?? null
-  }
-  const workEnd = state.lastWorkForecast
-  const charge = (b: BlockInfo, prevCat: string | null): PoolUnits => ({
-    head: prevCat != null && prevCat !== b.categoryId && b.rules.kind !== 'request' && (b.rules.cls === 'work' || b.rules.kind === 'project') ? SWITCH : 0,
-    emotions: b.rules.kind === 'request' ? CONTACT : 0,
-    senses: 0,
-    body: 0
-  })
-
+  // As the energy counts a block of the whole cost (D697 p. 3 – the update day: `wholeSettingsAt`).
+  const wholeCategories = wholeSettingsAt(ctx.snapshot, state.facts, now).categories
+  const costs = (b: BlockInfo): Costs => blockCosts(b, wholeCategories, b.rules).costs
   /**
    * The estimate of a gap laid out as `placed` (T609): from where its first slot may start (the end of the block before
-   * it, T613) to its end (the next fixed block, at most the bedtime's forecast) – the blocks' costs, free time as
-   * regeneration when ≥ 30 min or after the end of work, the switch into work of another category and the contact of a
-   * request at a block's start, kept within 0–100. The lowest state on the way and the state at the end. Only a ranking:
-   * the best orders are judged by counting the day again.
+   * it, T613) to its end (the next fixed block, at most the end of the axis) – the blocks' costs, kept within 0–100: D695, D696 – each
+   * block's cost is the cost of the whole block, spread evenly over its place, so a part of it in the gap spends its share; time without a
+   * block, a switch and a request's contact cost nothing. The lowest state on the way and the state at the end. Only a ranking: the best
+   * orders are judged by counting the day again.
    */
   const simulate = (gap: Gap, placed: ReadonlyMap<string, Placed>, r0: number, r1: number, start: PoolUnits): { low: PoolUnits; end: PoolUnits } => {
     const list = gap.items.map((it) => placed.get(it.block.id) ?? it).filter((p) => p.from >= r0 && p.from < r1).sort(byFrom)
     const cur = { ...start }
     const low = { ...start }
-    const step = (c: Costs, minutes: number) => {
-      for (const p of POOLS) {
-        cur[p] = clamp(cur[p] - c[p] * 100 * minutes)
-        low[p] = Math.min(low[p], cur[p])
-      }
-    }
-    const idle = (from: number, to: number) => {
-      if (to > from && (to - from >= FREE_REST_MIN || (workEnd != null && from >= workEnd))) step(free, to - from - quietIn(from, to))
-    }
     let t = r0
-    let cat = catBefore(gap.before)
     for (const p of list) {
       const a = Math.max(p.from, t)
-      // D648: a block not begun that counts in no energy (`noEnergy` – never on a begun one) – no cost, no switch, its minutes change nothing
-      // (as in the energy): the time before it as free time, then on after it.
-      if (p.block.noEnergy === true) {
-        idle(t, a)
-        t = Math.max(t, Math.min(p.to, r1))
-        continue
-      }
       const b = Math.min(p.to, r1)
-      idle(t, a)
-      const ch = charge(p.block, cat)
-      for (const q of POOLS) {
-        cur[q] = clamp(cur[q] - ch[q])
-        low[q] = Math.min(low[q], cur[q])
-      }
-      if (b > a) step(costs(p.block), b - a)
       t = Math.max(t, b)
-      cat = p.block.categoryId
-    }
-    idle(t, r1)
-    // The switch into the fixed block that ends the gap, when it starts there (T620): it depends on the block before it. One left out of the
-    // energy (D648) – none.
-    if (gap.after && gap.after.from === r1 && !leftOutOf(state, gap.after)) {
-      const ch = charge(gap.after.block, cat)
+      // D648: a block not begun that counts in no energy (`noEnergy` – never on a begun one) – its minutes change nothing (as in the energy).
+      if (p.block.noEnergy === true || b <= a || p.to <= p.from) continue
+      const c = costs(p.block)
       for (const q of POOLS) {
-        cur[q] = clamp(cur[q] - ch[q])
+        cur[q] = clamp(cur[q] - Math.round((c[q] * UNIT * (b - a)) / (p.to - p.from)))
         low[q] = Math.min(low[q], cur[q])
       }
     }
@@ -324,10 +270,7 @@ function orderSearch(ctx: DayContext, state: DayState, energy: EnergyState): Ord
     const r0 = first > 0 ? Math.max(...gap.items.slice(0, first).map((it) => it.to)) : gap.items[first]!.from
     const r1 = Math.min(gap.upper, until)
     if (r1 <= r0) return null
-    // The state there before the switch of a block that starts at that minute as it is (the series has it in that minute).
-    const opening = gap.items.find((it, i) => it.from === r0 && gap.slots.includes(i))
-    const ch0 = opening && opening.block.noEnergy !== true ? charge(opening.block, catBefore(gap.before)) : pools(() => 0)
-    return { r0, r1, start: pools((p) => clamp(at(p, r0) + ch0[p])) }
+    return { r0, r1, start: pools((p) => at(p, r0)) }
   }
 
   const scorer = (gap: Gap): GapScorer | null => {
@@ -362,7 +305,7 @@ function orderSearch(ctx: DayContext, state: DayState, energy: EnergyState): Ord
 
   const before = judgeDay(ctx, state, []).effect
   const planned = new Map(ctx.plan.map((b) => [b.id, b.startMin]))
-  const opts = { moduleOn: energy.enabled, calibration: !energy.variants }
+  const opts = { moduleOn: energy.enabled, calibration: !energy.variants, assumePlan: ctx.date === logicalDayOf(ctx.now) }
   let counts = 0
   const judge = (t: readonly GapPick[]): Counted | null => {
     const starts = new Map(t.flatMap((x) => [...x.starts]))
@@ -400,9 +343,11 @@ function orderSearch(ctx: DayContext, state: DayState, energy: EnergyState): Ord
  * move, or no order raises the lowest energy clearly). `names` – the blocks' names for the list of changes; `limits` –
  * `ORDER_TOP` and `ORDER_COUNTS` other than the rules' (tests).
  */
-export function energyOrderVariant(ctx: DayContext, state: DayState, energy: EnergyState | null, names: (b: BlockInfo) => string, limits: { top?: number; counts?: number } = {}): Variant | null {
+export function energyOrderVariant(ctx: DayContext, state: DayState, dayEnergy: EnergyState | null, names: (b: BlockInfo) => string, limits: { top?: number; counts?: number } = {}): Variant | null {
   const topMax = limits.top ?? ORDER_TOP
   const countsMax = limits.counts ?? ORDER_COUNTS
+  // D688: today from now on as the lanes count it (the blocks of the plan not begun before now as if they ran by the plan).
+  const energy = dayEnergy && energyNow(ctx, state, dayEnergy)
   const lowest = lowestEnergy(energy)
   if (lowest == null || !energy || shownOf(lowest) >= ENERGY_ORDER_BELOW) return null
   const search = orderSearch(ctx, state, energy)
@@ -490,9 +435,9 @@ export function energyOrderVariant(ctx: DayContext, state: DayState, energy: Ene
     .filter((p) => !p.bg && after.has(p.block.id) && after.get(p.block.id)!.from !== p.from)
     .sort((a, b) => after.get(a.block.id)!.from - after.get(b.block.id)!.from)
     .map((p) => `${names(p.block)} ${logicalClock(lm(p.from))} → ${logicalClock(lm(after.get(p.block.id)!.from))}`)
-  const energyNow = { before: shownOf(low0), after: shownOf(found.low) }
+  const numbers = { before: shownOf(low0), after: shownOf(found.low) }
   // It mends no cause of the marker (D379): picking it never closes them.
-  return { id: ENERGY_ORDER_ID, label: energyOrderLabel(energyNow), changes: found.changes, effect: found.effect, details, energy: energyNow, mends: false }
+  return { id: ENERGY_ORDER_ID, label: energyOrderLabel(numbers), changes: found.changes, effect: found.effect, details, energy: numbers, mends: false }
 }
 
 /** The cheapest swap (N22): two flexible blocks of one gap that change places, and the lowest energy of the day before and with it. */
@@ -520,8 +465,10 @@ export interface CheapestSwap {
  * gap, then the earlier first block, then the earlier second. Null: a day gone by, no warning, or no swap that raises it
  * enough. `limits` – tests.
  */
-export function cheapestSwap(ctx: DayContext, state: DayState, energy: EnergyState | null, limits: { counts?: number } = {}): CheapestSwap | null {
+export function cheapestSwap(ctx: DayContext, state: DayState, dayEnergy: EnergyState | null, limits: { counts?: number } = {}): CheapestSwap | null {
   const countsMax = limits.counts ?? SWAP_COUNTS
+  // D688: today from now on as the lanes count it.
+  const energy = dayEnergy && energyNow(ctx, state, dayEnergy)
   // A day gone by (now past its last minute) has nothing left to swap.
   if (!energy || state.now >= state.grid.length || !reserveWarned(energy)) return null
   const search = orderSearch(ctx, state, energy)
@@ -563,7 +510,7 @@ export function cheapestSwap(ctx: DayContext, state: DayState, energy: EnergySta
  * (indexes) and the state at its end (units, 1/2000). Empty – no search (the energy unknown or off, no gap).
  */
 export function gapEstimates(ctx: DayContext, state: DayState, energy: EnergyState): Array<{ from: number; to: number; end: PoolUnits }> {
-  const search = orderSearch(ctx, state, energy)
+  const search = orderSearch(ctx, state, energyNow(ctx, state, energy))
   return search ? search.gaps.flatMap((g) => search.estimate(g) ?? []) : []
 }
 
