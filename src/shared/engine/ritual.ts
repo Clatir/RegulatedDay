@@ -74,6 +74,8 @@ export type RitualRow = RowBase &
         used: { from: number; to: number } | null
       }
     | { kind: 'parkedAnchored'; block: string; anchor: string; answered: boolean }
+    /** D714 (D682): a block begun and parked („Zaparkuj” – its end, not done): the rest not done, from its start to its end (indices of the grid) – „Zostaw”. */
+    | { kind: 'parkedBegun'; block: string; from: number; to: number; answered: boolean }
     | { kind: 'person'; request: string; from: number; to: number }
     | { kind: 'rest'; from: number; to: number; marked: Array<{ from: number; to: number }>; answered: boolean }
   )
@@ -136,7 +138,8 @@ function workEndRow(state: DayState, isWork: (id: string) => boolean = setsWorkE
  * The rows of a day's ritual, in the order the ritual shows them. `activity` – the use of the computers from the day's log
  * (`ritualActivity`): a skipped session that happened takes its times from it; null – not known, the plan's times.
  */
-export function ritualRows(state: DayState, activity: Activity | null): RitualRow[] {
+/** `gone` – the ids the day's file cancels or moves away (`DayContext.gone`): a begun block among them is off the plan after its start. */
+export function ritualRows(state: DayState, activity: Activity | null, gone: readonly string[] = []): RitualRow[] {
   const g = state.grid
   const date = g.date
   const f = state.facts
@@ -241,6 +244,16 @@ export function ritualRows(state: DayState, activity: Activity | null): RitualRo
       const anchorSpan = byId.get(info.anchor) ? plannedSpan(byId.get(info.anchor)!, byId) : null
       const id = ritualRowId(date, 'parkedAnchored', info.id)
       if (anchor?.endedAt != null || (anchorSpan && anchorSpan.end <= state.now)) out.push({ id, kind: 'parkedAnchored', block: info.id, anchor: info.anchor, answered: touched(id), afterClose: false })
+    }
+    // D714 (D682 „reszta niezrobiona idzie do rytuału”, T3390): a block begun and parked – its end written by „Zaparkuj” (`rule: 'park'`), not done –
+    // a row of its own, as a parked block anchored (`parkedAnchored`): „Zostaw” answers it; the run stays as it was. A block of the plan taken off it
+    // after its start (removed – out of the file, cancelled for the day, moved away – `gone`; one removed while it ran ends by `removeBegun`, not
+    // „Zaparkuj”) has none – nothing of it is left to do (reviews r3, r4, high); one begun outside the plan („Pracuję”, „Przerwa”, a regeneration of the
+    // reserve – `startNew`) has it. Begun from the plan = its start wrote the plan's entry (`startPlanned` names it – `requests`; `startNew` – none).
+    const fromPlan = b?.planned?.requests !== undefined
+    if (b?.startedAt != null && b.endedAt != null && b.endRule === 'park' && !b.finished && (info.inPlan || !fromPlan) && !gone.includes(info.id)) {
+      const id = ritualRowId(date, 'parkedBegun', info.id)
+      out.push({ id, kind: 'parkedBegun', block: info.id, from: b.startedAt, to: b.endedAt, answered: touched(id), afterClose: after(b.endedAt) })
     }
   }
 
@@ -355,6 +368,9 @@ export function ritualAnswer(state: DayState, row: RitualRow, choice: string, at
       }
       return null
     }
+    case 'parkedBegun':
+      // D714: „Zostaw” – the rest stays not done (the block ended by „Zaparkuj”); nothing else to write.
+      return choice === 'ok' ? [mark] : null
     case 'parkedAnchored':
       // „Usuń” – it goes off the list (cancelled); „zostaw” – it stays parked, without a day (spec).
       if (choice === 'drop') return [{ k: 'block.cancel', block: row.block, at, rule: 'ritual' }]
@@ -550,7 +566,7 @@ export interface RitualView {
 /** The ritual of a day (several full counts of the day – the main process gives it to its helper process, T190). */
 export function ritualView(ctx: DayContext, at: number): RitualView {
   const state = computeDay(ctx)
-  const rows = ritualRows(state, ritualActivity(ctx, state))
+  const rows = ritualRows(state, ritualActivity(ctx, state), ctx.gone)
   const base = effectBase(ctx, state)
   const effects: Record<string, RitualEffect> = {}
   for (const r of rows) {

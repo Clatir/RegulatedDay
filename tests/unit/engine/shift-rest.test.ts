@@ -296,7 +296,8 @@ describe('bufory dekompresji (N7): idą za źródłem, nigdy nie są zapisywane 
   }
   /** 18 of the emotions for the whole block (D695, D696 p. 9 – a buffer of 15 min, as 4 an hour over 90 min before). */
   const meeting = (o: Partial<PlanBlock> = {}): PlanBlock => ({ ...flex('meet', '10:00', 90), costs: { head: 0, emotions: 18, senses: 0, body: 0 }, ...o })
-  const isBuffer = (b: PlanBlock) => b.origin === ('decompress' as PlanBlock['origin'])
+  // D712: the regeneration put in after „meet” – a block of Regeneracja as any (a buffer of a file read as one): known by its id.
+  const isBuffer = (b: PlanBlock) => b.id === decompressBlockId(SAT, 'meet')
 
   it('+30 od spotkania: bufor (wstawiony) idzie za nowym końcem, jego zapis bez zmian; kolejny o 30 min', () => {
     const plan = [meeting(), written('meet', 15), flex('n', '13:00', 30)]

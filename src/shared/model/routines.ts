@@ -6,7 +6,7 @@
  * its variant's and category's; none (null, no field in the file) – „jak podkategoria”.
  */
 import { poolCostsFrom } from './blockCosts'
-import { ROUTINE_CATEGORY, startingBody, type CategoryRules, type Costs } from './categories'
+import { regenAfterFrom, ROUTINE_CATEGORY, startingBody, type CategoryRules, type Costs, type RegenAfter } from './categories'
 
 export const ROUTINE_SCHEMA = 1
 
@@ -34,6 +34,8 @@ export interface Routine {
   costs?: Costs | null
   /** D648: its blocks not begun in the background count in no energy (until begun); absent – counted. */
   noEnergy?: boolean
+  /** D711: „Regeneracja po bloku” of its blocks without one of their own; absent – their subcategory's. */
+  regenAfter?: RegenAfter
 }
 
 /** A step's time: 1–240 min; a routine has at most 40 steps. */
@@ -64,9 +66,14 @@ export function routineFrom(v: unknown): Routine | null {
     archived: v.archived === true,
     // Written before the body (D520, ≤ 1.26): the body of the starting „Rutyny i opieka nad zwierzętami” (T1520).
     costs: poolCostsFrom(v.costs, startingBody(ROUTINE_CATEGORY)),
-    ...(v.noEnergy === true ? { noEnergy: true } : {})
+    ...(v.noEnergy === true ? { noEnergy: true } : {}),
+    ...(regenAfterFrom(v.regenAfter) ? { regenAfter: regenAfterFrom(v.regenAfter)! } : {})
   }
 }
+
+/** D711: „Regeneracja po bloku” of the routines that have one, by id (`DayContext.routinesRegenAfter`). */
+export const routinesRegenAfterOf = (routines: readonly Routine[]): Record<string, RegenAfter> =>
+  Object.fromEntries(routines.flatMap((r) => (r.regenAfter ? [[r.id, r.regenAfter] as const] : [])))
 
 /** D648: the routines whose blocks not begun in the background count in no energy, by id (`DayContext.routinesNoEnergy`). */
 export const routinesNoEnergyOf = (routines: readonly Routine[]): string[] => routines.filter((r) => r.noEnergy === true).map((r) => r.id)

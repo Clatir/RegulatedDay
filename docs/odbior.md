@@ -56,6 +56,15 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.42.0-KO.1 „Zakończ o…” – koniec biegnącego bloku o wybranej godzinie (1.42.0)
    - [ ] 1.42.0-KO.2 Miniony blok przeciągnięty na „teraz” albo później (1.42.0)
    - [ ] 1.42.0-KO.3 Ctrl+C / Ctrl+V bloków na inny dzień (1.42.0)
+   - [ ] 1.43.0-BU.1 Progi G/E/B/C i propozycja „Regeneracja po „X” (N min) · Wstaw” (1.43.0)
+   - [ ] 1.43.0-BU.2 „Wstaw” – zwykły blok Regeneracji; stare bufory jak bloki Regeneracji (1.43.0)
+   - [ ] 1.43.0-BU.3 „Regeneracja po bloku: auto / zawsze / nigdy” – blok, rutyna, podkategoria (1.43.0)
+   - [ ] 1.43.0-BU.4 Twój dawny próg przeliczony ×3 na cztery pule (1.43.0)
+   - [ ] 1.43.0-BU.5 „Odcinam się” – szary kreskowany pas na osi i pasach energii (1.43.0)
+   - [ ] 1.43.0-PA.1 „Pauza” / „Wznów” w panelu bloku i w menu kafelka (1.43.0)
+   - [ ] 1.43.0-PA.2 Zaczęty i zaparkowany blok – wiersz w rytuale (1.43.0)
+   - [ ] 1.43.0-OD.1 Dwa komputery z OneDrive: „Usuń” z menu kafelka / Delete – widok „Dziś” od razu (1.43.0)
+   - [ ] 1.43.0-OD.2 Blok w tle z wczoraj nie trzyma paska; pytanie w planie porannym (1.43.0)
    - [ ] 1.39.0-A.1 Pasek: „Skończyłem: <nazwa>” przed i po planowanym końcu (1.39.0)
    - [ ] 1.39.0-A.2 Pasek przy 100 %: „Dalej: <nazwa>” i „Skończyłem: <nazwa>” w dwóch liniach (1.39.0)
    - [ ] 1.39.0-A.3 Linia „<nazwa> trwa dłużej niż plan” po 15 min (1.39.0)
@@ -3967,6 +3976,71 @@ Z plików strumieni; nie blokują odbioru.
 - **Przegląd PR końcowego (N3, low):** „Wstaw regenerację tutaj” – `planAfter` w `regenActions.ts` nie zdejmuje bufora `r.takes`; gdy bufor jest w planie bazowym, druga próba tej samej propozycji (drugi komputer, stary model) mówi „Plan zmienił się…” zamiast „już zrobione” – nic nie jest zapisywane. Poprawka: `planAfter(...).filter((b) => b.id !== r.takes?.id)` + test z buforem w planie bazowym.
 - **CI końcowe (N1, T2968):** „Bloki przy komputerze jednym ciągiem” pisze tylko prowadzący po ustaleniu (≥ 3 min od startu aplikacji) – blok, który kończy się w pierwszych ~3 min po starcie, dostaje zwykłe „Dalej?” zamiast ciągu. Zgodne z regułą prowadzącego; do decyzji, czy tak ma zostać.
 
+### 1.43.0 – regeneracja po bloku (D711, D712) i „Odcinam się” na osi (D710)
+
+#### 1.43.0-BU.1 Progi G/E/B/C i propozycja „Regeneracja po „X” (N min) · Wstaw”
+- [ ] Odebrane
+- **Automatycznie:** E2E `decompress.spec.ts` (progi w „Plan dnia”, propozycja po spotkaniu), `tests/unit/engine/regen-after.test.ts`, `tests/unit/engine/decompress.test.ts`, `tests/web/regen-after-ui.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** Ustawienia → „Plan dnia”: włącz „Proponuj regenerację po bloku”, obejrzyj cztery pola „Proponuj regenerację po bloku, gdy koszt G / E / B / C ≥”; zaplanuj na jutro blok 90 min z kosztem głowy 12 i drugi z kosztami 8 w każdej puli.
+- **Oczekiwany efekt:** domyślnie progi 9; nad osią „Dziś” jutra linia „Regeneracja po „<pierwszy>” (10 min) · Wstaw”, po drugim bloku propozycji nie ma; blok z samym kosztem C ≥ 9 też dostaje propozycję.
+- **Nie przechodzi, gdy:** jest jedno pole „koszt od”; regeneracja wstawia się sama; propozycja po bloku poniżej wszystkich progów (z „auto”); liczba minut w linii różni się od długości wstawionego bloku.
+
+#### 1.43.0-BU.2 „Wstaw” – zwykły blok Regeneracji; stare bufory jak bloki Regeneracji
+- [ ] Odebrane
+- **Automatycznie:** E2E `decompress.spec.ts` („Wstaw”, „Cofnij”), `tests/unit/engine/regen-after.test.ts`, `tests/unit/engine/decompress.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** kliknij „Wstaw” w linii z BU.1, otwórz wstawiony blok; potem „Cofnij” w linii. Jeśli masz dzień z buforem „Dekompresja” zapisanym przez 1.42 – otwórz go.
+- **Oczekiwany efekt:** po bloku staje blok kategorii Regeneracja (kolor i nazwa Regeneracji albo jej sposobu, bez filiżanki), „po bloku” X; kolejny elastyczny przesuwa się za nią bez 5 min przejścia (D713); linia „Wstawiono regenerację po „X” · Cofnij”; „Cofnij” zdejmuje blok i przywraca propozycję. Stary bufor wygląda i edytuje się jak blok Regeneracji swojej długości (da się go przeciągnąć, postawić obok niego blok, zmienić długość).
+- **Nie przechodzi, gdy:** wstawiony blok nazywa się „Dekompresja”, ma zieleń morską albo filiżankę; stary bufor znika po wyłączeniu ustawienia; blok położony na starym buforze go usuwa.
+
+#### 1.43.0-BU.3 „Regeneracja po bloku: auto / zawsze / nigdy” – blok, rutyna, podkategoria
+- [ ] Odebrane
+- **Automatycznie:** E2E `decompress.spec.ts` („zawsze” w panelu bloku – propozycja po tanim bloku), `tests/web/regen-after-ui.test.ts` (panel, okienko kosztu, okienko nowego bloku), `tests/unit/engine/regen-after.test.ts` (łańcuch z wariantem, „zawsze” i próg długości, wyłącznik) – Ty: rzut oka.
+- **Jak sprawdzić:** w panelu taniego bloku przełącz „Regeneracja po bloku” na „zawsze”, w panelu drogiego – na „nigdy”, krótkiego (poniżej progu długości) – na „zawsze”; w Ustawieniach → Kategorie ustaw dla jednej podkategorii „zawsze”, dla wariantu innej – „zawsze” i otwórz nowe bloki; w „Rutynach” ustaw „nigdy” dla rutyny użytej w bloku; w „Tygodniu” kliknij koszt kafelka i zmień przełącznik, potem dodaj blok w okienku nowego bloku z „nigdy”; na koniec wyłącz propozycje w Ustawieniach.
+- **Oczekiwany efekt:** po tanim bloku propozycja (5 min), po drogim – brak, po krótkim z „zawsze” – jest; blok podkategorii z „zawsze” pokazuje „zawsze” z dopiskiem „Jak podkategoria.” (wariantu – „Jak wariant.”) i ma propozycję; kolejność: własny wybór → rutyna → wariant → podkategoria; w „Tygodniu” wiersz „Regeneracja po bloku” w okienku kosztu zapisuje wybór bloku, okienko nowego bloku zapisuje swój; po wyłączeniu w Ustawieniach – żadnej propozycji, także przy „zawsze”; blok Regeneracji nie ma przełącznika.
+- **Nie przechodzi, gdy:** przełącznik nie zapisuje się; „nigdy” zostawia propozycję; zmiana podkategorii nie działa na bloki bez własnego wyboru.
+
+#### 1.43.0-BU.4 Twój dawny próg przeliczony ×3 na cztery pule
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/regen-after.test.ts` (próg 4 → 12, zmiana jednej puli później, starsza wersja), `tests/unit/engine/decompress.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** po aktualizacji otwórz Ustawienia → „Plan dnia”; jeśli w 1.42 próg „koszt od” był zmieniony (np. 4), zobacz cztery progi; na drugim komputerze ze starszą wersją zmień coś w Ustawieniach i wróć.
+- **Oczekiwany efekt:** progi = dawny × 3 (np. 12) we wszystkich czterech pulach (najwyżej 100); domyślny dawny 3 – 9; zmiana na drugim komputerze nie gubi czterech progów.
+- **Nie przechodzi, gdy:** progi wracają do 9 mimo Twojej zmiany; starsza wersja traci progi zapisane w 1.43.
+
+#### 1.43.0-BU.5 „Odcinam się” – szary kreskowany pas na osi i pasach energii
+- [ ] Odebrane
+- **Automatycznie:** E2E `decompress.spec.ts` (pas na osi i pasach), `tests/unit/engine/regen-after.test.ts` (`cutoffSpans`), `tests/web/regen-after-ui.test.ts` – Ty: rzut oka (kolory na Twoim ekranie i jasności tła).
+- **Jak sprawdzić:** kliknij „Odcinam się”, po kilkunastu minutach „Wracam”; obejrzyj oś „Dziś”, pasy G · E · B · C i najedź kursorem na pasy w tym czasie; zajrzyj do „Tygodnia” i „3 dni”; jeszcze raz „Odcinam się” i obejrzyj oś w trakcie.
+- **Oczekiwany efekt:** szary, skośnie kreskowany pas przez całą szerokość osi i czterech pasów od początku do końca odcięcia, podpis „Odcięcie HH:MM–HH:MM”; dymek pasów dopisuje „odcięcie – koszty stoją”; trwające – pas do linii „teraz”; w kolumnie „Tygodnia” i „3 dni” szary odcinek na pasku energii z tym samym dopiskiem; kafelki pod pasem dalej klikalne.
+- **Nie przechodzi, gdy:** pasa nie ma albo jest w innym miejscu niż odcięcie; zasłania kafelki tak, że nie da się ich kliknąć; dymek poza odcięciem mówi „odcięcie”; pas nieczytelny przy jasnym tle.
+
+#### 1.43.0-PA.1 „Pauza” / „Wznów” w panelu bloku i w menu kafelka
+- [ ] Odebrane
+- **Automatycznie:** E2E `pause-panel.spec.ts` (Pauza z panelu, „Wznów”), `tests/web/block-now.test.ts`, `tests/web/group-menu.test.ts`, `tests/unit/engine/regen-after.test.ts` (wspólna reguła, `pause` z id) – Ty: rzut oka.
+- **Jak sprawdzić:** zacznij zwykły blok; w jego panelu kliknij „Pauza”, potem „Wznów”; drugi raz – prawy przycisk na kafelku → „Pauza”, potem → „Wznów”; zacznij blok stały albo sesję i otwórz panel.
+- **Oczekiwany efekt:** „Pauza” stoi obok „Skończyłem” i „Zaparkuj”, działa jak w pasku (blok staje, pasek i kafelek pokazują pauzę); zapauzowany ma „Wznów” (panel – w miejscu „Start”, menu – pozycja „Wznów”); blok stały i sesja – bez „Pauzy”, jak w pasku.
+- **Nie przechodzi, gdy:** „Pauza” zatrzymuje inny blok niż ten z panelu; jest przy bloku stałym albo w tle; „Wznów” nie wraca do biegu.
+
+#### 1.43.0-PA.2 Zaczęty i zaparkowany blok – wiersz w rytuale
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/regen-after.test.ts` (wiersz `parkedBegun`, „Zostaw”) – Ty: rzut oka.
+- **Jak sprawdzić:** zacznij blok, po kilku minutach „Zaparkuj”; wieczorem otwórz rytuał.
+- **Oczekiwany efekt:** wiersz „<nazwa> zaparkowany w trakcie (HH:MM–HH:MM) – reszta niezrobiona” z „Zostaw”; po kliknięciu wiersz jest odhaczony; przebiegnięty czas zostaje w dniu.
+- **Nie przechodzi, gdy:** wiersza nie ma; blok zakończony „Skończyłem” też go dostaje; „Zostaw” zmienia coś w dniu.
+
+#### 1.43.0-OD.1 Dwa komputery z OneDrive: „Usuń” z menu kafelka / Delete – widok „Dziś” od razu
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/day-refresh.test.ts` (odczyt dnia rzuca przez 400 ms – model zmienia się w < 2 s; akcje timera z okna – odczyt od razu, odmowa w oknie), `tests/fs/widget.test.ts` (wynik kliknięcia z okna), `tests/fs/hub.test.ts` (wpis w logu przy sprawdzeniu zmian > 2 s) – Ty: rzut oka.
+- **Jak sprawdzić:** na komputerze z folderem danych w OneDrive, przy drugim komputerze włączonym, w „Dziś” usuń kilka bloków: prawym przyciskiem → „Usuń”, potem zaznacz blok i Delete; zacznij blok i w menu kafelka kliknij „Skończyłem”, następny – „Zaparkuj”, potem „Pauza” w panelu; schowaj pasek pulpitu i kliknij „Zaparkuj” przy bloku stałym.
+- **Oczekiwany efekt:** blok znika z osi od razu (najwyżej po 1–3 s, gdy OneDrive akurat trzyma plik), skończony / zaparkowany / zapauzowany zmienia wygląd od razu; odmowa (blok stały się nie parkuje) – dymek w oknie z tym samym zdaniem co pasek; w `main.log` przy chwilowej blokadzie wpis „okno: odczyt dnia ponowiony po błędzie”.
+- **Nie przechodzi, gdy:** blok zostaje na osi do następnej zmiany albo 30 s, a druga próba daje „Bez zmian · Tych bloków nie ma już w planie dnia”; odmowa widoczna tylko na pasku pulpitu.
+
+#### 1.43.0-OD.2 Blok w tle z wczoraj nie trzyma paska; pytanie w planie porannym
+- [ ] Odebrane
+- **Automatycznie:** `tests/fs/bar-yesterday-bg.test.ts` (dzień paska), `tests/unit/engine/behind-before.test.ts`, `tests/web/behind-before.test.ts` (pytanie, „Skończyłem o planowanym końcu”, „Zostaw”) – Ty: rzut oka.
+- **Jak sprawdzić:** wieczorem zacznij zwykły blok w tle i go nie kończ; po 04:00 otwórz pasek pulpitu, potem plan poranny „Dziś”; zacznij blok dziś; drugi raz – wieczorem zostaw biegnący blok z przodu, po 04:00 obejrzyj pasek, potem zacznij i skończ coś dziś, obejrzyj pasek i plan poranny.
+- **Oczekiwany efekt:** pasek pokazuje dzisiejszy dzień (nie pusty, nie noc), dzisiejszy blok z przodu ma „Pauza” i „Skończyłem”; plan poranny ma kartę „„X” biegnie w tle od wczoraj HH:MM · Skończyłem o planowanym końcu · Zostaw” – „Skończyłem…” kończy blok wczoraj o planowanym końcu („Zakończono o HH:MM · Cofnij”), „Zostaw” chowa kartę i niczego nie kończy; blok z przodu z wczoraj trzyma pasek, dopóki nie zaczniesz czegoś dziś – potem pasek zostaje na dziś (także po końcu dzisiejszego bloku), a plan poranny pyta „„X” biegnie od wczoraj HH:MM · …”.
+- **Nie przechodzi, gdy:** pasek pusty albo na wczorajszym dniu, choć dziś coś się zaczęło; blok w tle z wczoraj kończy się sam; karta wraca po „Zostaw”; „Skończyłem…” zapisuje koniec dziś albo o innej godzinie niż planowany koniec.
+
 ### 1.42.0 – koszt całego bloku (D695–D697, D702), jedna energia dziś (D688–D691), sztywna oś (D708, D701)
 
 #### 1.42.0-EN.1 Suma kosztów kafelków = spadek na pasie (koszt całego bloku)
@@ -5457,7 +5531,7 @@ Nie blokują odbioru.
 - **Oczekiwany efekt:** kalendarze dodane na obu komputerach są oba, bez pytania, w tej samej kolejności; starsza wersja, która zmienia inne ustawienie, nie gubi kalendarzy ani przypisań kategorii; „Moje” zostaje pierwszy.
 - **Nie przechodzi, gdy:** po synchronizacji któryś kalendarz znika albo jest dwa razy; aplikacja pyta o konflikt przy samym dodaniu; kolejność różni się między komputerami; starsza wersja usuwa kalendarze albo przypisania kategorii do „Moje”; „Moje” znika.
 
-### ZB – zamiana przeciągnięciem (D720, D721; lokalnie 1.44.0-zamiana.2, potem wydanie)
+### ZB – zamiana przeciągnięciem (D720, D721; 1.44.0)
 - [ ] **ZB1 – chwyt lewą i prawą połową.** „Dziś”: blok chwycony w lewej połowie przesuwa się jak dotąd; nad prawą połową
   kursor ⇄, przeciągnięty nad inny blok – ramka i „⇄ Zamień z „X””, po puszczeniu oba zamieniają się miejscami (A 9:00–10:00,
   B 10:00–10:30 → B 9:00–9:30, A 9:30–10:30), dymek „Zamieniono: A ↔ B · Cofnij”, „Cofnij” przywraca. Błąd blokujący: zamiana

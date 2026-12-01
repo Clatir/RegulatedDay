@@ -126,7 +126,6 @@ describe('źródło długości bloku (D662, D663, T3097)', () => {
 
   it('bez źródła: seria, bufor, warstwa, sesja, rutyna w archiwum', () => {
     expect(lengthSourceOf(own({ origin: 'series', sourceId: 's' }), TODAY, o)).toBeNull()
-    expect(lengthSourceOf(own({ origin: 'decompress' }), TODAY, o)).toBeNull()
     expect(lengthSourceOf(own({ origin: 'lecture', sourceId: 'w' }), TODAY, o)).toBeNull()
     const sessionKind = Object.entries(on([])).find(([, r]) => r?.kind === 'session')![0]
     expect(lengthSourceOf(own({ categoryId: sessionKind }), TODAY, o)).toBeNull()

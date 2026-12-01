@@ -10,7 +10,6 @@
 import { filePlanOf, runsOf, withoutAnchored } from './anchorCascade'
 import { computeDay } from './day'
 import { computeEnergy } from './energy'
-import { replanned } from './context'
 import { fillDayGaps, freeGaps, planWithPut, type GapCase, type GapLaying } from './gapFill'
 import { idxOfLogical } from './grid'
 import { lowestBefore, trialLowest, type TrialDay, type TrialLowest } from './trialEnergy'
@@ -68,10 +67,10 @@ export function withoutBlocks(day: SlotDay, ids: ReadonlySet<string>): SlotDay {
   const runs = runsOf(day.state, day.laying?.file)
   // The start of a kept one on the day's plan without the buffers (T3145) – the plan the write counts on.
   const keep = (plan: readonly PlanBlock[]): PlanBlock[] => withoutAnchored(plan, ids, runs, filePlanOf(day.ctx))
-  const base = keep(day.ctx.basePlan ?? day.ctx.plan)
-  const plan = day.laying ? replanned(day.ctx, base, day.laying.changes, day.laying.file) : keep(day.ctx.plan)
+  // D712: no buffer of decompression lays itself – the day's plan without the old blocks.
+  const plan = keep(day.ctx.plan)
   const { basePlan: _was, ...rest } = day.ctx
-  const ctx = { ...rest, plan, ...(plan !== base ? { basePlan: base } : {}) }
+  const ctx = { ...rest, plan }
   const state = computeDay(ctx)
   return { ...day, ctx, state, energy: computeEnergy(ctx, state, { moduleOn: day.energy.enabled }), asIs: day.asIs ?? { ctx: day.ctx, state: day.state, energy: day.energy } }
 }

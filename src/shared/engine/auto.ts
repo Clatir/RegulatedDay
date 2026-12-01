@@ -13,10 +13,9 @@ import { REGEN_CATEGORY, type Place } from '../model/categories'
 import { compareEvents, eventAt, isKnown, type AnyEvent, type DaySnapshot } from '../model/events'
 import { derivedId, questionId } from '../model/ids'
 import type { PlanBlock } from '../model/plan'
-import { idleMinAt, lastInputAt, firstUseAfter, firstUseFrom, lastOutsideBefore, type Activity, type Interval } from './activity'
+import { idleMinAt, lastInputAt, firstUseFrom, lastOutsideBefore, type Activity, type Interval } from './activity'
 import { isBoundaryWork, plannedSpan, startPlanned, type BlockInfo } from './blocks'
 import { settingsAtMinute, type DayContext, type DayState } from './day'
-import { DECOMPRESS_RULE } from './decompress'
 import { blockAt, endShiftOf, foldFacts, isRunning, OPEN, ranMinutes, resumedWith, runShift, sameClick, type AutoAction, type BlockFact, type DayFacts } from './facts'
 import { atOf, idxOf, type Grid } from './grid'
 import { requestAction, requestAutoEnds, requestEndOf, requestLimit, requestQuestionId } from './requests'
@@ -664,44 +663,6 @@ function awayStarts(inp: AutoInput, t: TimerNow, fixedFgAt: number): AutoEvent[]
   return []
 }
 
-/**
- * D403, D581, T2456: a buffer of decompression of the plan, not begun, parked nor cancelled, begins by itself – quietly – once its block
- * ended and nothing runs in the foreground: at that end, or at the end of a session or classes running then (D583), as long as the
- * forecast gives it now (its room, „Przedłuż” counted). Not in „Odcinam się” nor while a request runs; one begun after the block's end in
- * the foreground took its moment (the forecast gives it no place). Its id holds its block's end: undone by „Cofnij”, it never begins
- * again for that end.
- */
-function decompressStarts(inp: AutoInput, t: TimerNow): AutoEvent[] {
-  const { state } = inp
-  if (t.fg || state.facts.disconnect.some((d) => d.to === OPEN) || state.facts.requests.some((r) => r.to === OPEN)) return []
-  const date = state.grid.date
-  const at = (idx: number) => atOf(state.grid, idx)
-  for (const b of state.blocks) {
-    // Its block is its anchor – as the forecast places it (one set „po: …” in its panel follows that block).
-    const src = b.anchor
-    if (!b.inPlan || b.decompress?.source == null || src == null) continue
-    const f = state.facts.blocks.get(b.id)
-    if (f && (f.startedAt != null || f.parkedAt != null || f.cancelledAt != null)) continue
-    const sf = state.facts.blocks.get(src)
-    if (sf?.endedAt == null) continue
-    const p = state.forecast.find((x) => x.block.id === b.id)
-    if (!p || p.from > state.now) continue
-    // From the block's end – or the foreground's freeing, or the end of a session or classes after it (in the background too).
-    let from = Math.max(at(sf.endedAt), freeSince(state).at)
-    for (const x of state.blocks) {
-      if (x.rules.kind !== 'session' && !x.rules.classMode) continue
-      for (const r of state.facts.blocks.get(x.id)?.runs ?? []) if (r.to !== OPEN && r.to > sf.endedAt && r.from <= r.to) from = Math.max(from, at(r.to))
-    }
-    if (from > inp.now || from > inp.gate) continue
-    const id = derivedId(date, 'auto', DECOMPRESS_RULE, 'block.start', b.id, at(sf.endedAt))
-    if (state.facts.undone.has(id)) continue
-    // As long as the forecast has it (counted again after „Przedłuż”, cut to its room); one you changed – as you set it (D582, T2477).
-    const planned = { ...startPlanned(b, inp.ctx.plan), ...(b.decompress?.cost != null ? { durationMin: p.to - p.from } : {}) }
-    return [{ id, autoRule: DECOMPRESS_RULE, k: 'block.start', block: b.id, at: from, bg: false, planned, confirmUntil: null, how: 'auto' }]
-  }
-  return []
-}
-
 export { DESK_CHAIN_RULE }
 /** „Jednym ciągiem” at the computer (D570): the next block begins at most this long after the end. */
 export const DESK_CHAIN_GAP_MIN = 5
@@ -735,7 +696,7 @@ function deskTakenBack(ctx: DayContext, state: DayState, block: string, start: n
 export function deskChainOf(inp: Omit<AutoInput, 'gate'>, t: TimerNow = timerNow(inp.state)): { at: number; events: AutoEvent[] } | null {
   const { ctx, state, activity } = inp
   const fg = t.fg
-  if (!fg || !fg.running || fg.fact.group != null || fg.info.waits || isFixedLike(fg.info) || fg.info.decompress || placeOf(fg.info) !== 'computer') return null
+  if (!fg || !fg.running || fg.fact.group != null || fg.info.waits || isFixedLike(fg.info) || placeOf(fg.info) !== 'computer') return null
   const grid = state.grid
   const at = endsAtOf(state, fg)
   // Only within `DESK_HOLD_MS` of the end (T2863): a leader later than that leaves „Dalej?” as before – never a chain minutes after it.
@@ -751,7 +712,7 @@ export function deskChainOf(inp: Omit<AutoInput, 'gate'>, t: TimerNow = timerNow
   if (deskTakenBack(ctx, state, fg.info.id, atOf(grid, fg.fact.startedAt ?? fg.startedAt))) return null
   if (idleMinAt(activity, at) >= AWAY_GAP_MIN || isLastWork(state, fg.info) || at >= atOf(grid, state.bedtime.effective)) return null
   const next = t.next
-  if (!next || !next.inPlan || next.fixed || next.waits || next.bg || next.decompress || placeOf(next) !== 'computer' || groupRootIn(ctx.plan, next.id) != null) return null
+  if (!next || !next.inPlan || next.fixed || next.waits || next.bg || placeOf(next) !== 'computer' || groupRootIn(ctx.plan, next.id) != null) return null
   const gone = (id: string) => {
     const f = state.facts.blocks.get(id)
     return !!f && (f.startedAt != null || f.parkedAt != null || f.cancelledAt != null)
@@ -764,8 +725,6 @@ export function deskChainOf(inp: Omit<AutoInput, 'gate'>, t: TimerNow = timerNow
   const byId = new Map(state.blocks.map((b) => [b.id, b]))
   for (const b of state.blocks) {
     if (!b.inPlan || b.id === fg.info.id || gone(b.id)) continue
-    // A buffer of decompression after the block wins (D620): it begins by itself after the block, „Dalej” starts it.
-    if (b.decompress != null && b.anchor === fg.info.id) return null
     if (!(isFixedLike(b) || b.waits || b.lectureOrCommute)) continue
     // Its window reaches into [end, end + 5 min] (T2864): one due now too – its start in this pass would pause the block in front.
     const span = plannedSpan(b, byId)
@@ -1007,8 +966,6 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
   for (const list of fixedLists) for (const e of list) if (e.k === 'block.start' && e.bg === false && !list.some((x) => state.facts.undone.has(x.id))) fixedFgAt = Math.min(fixedFgAt, e.at)
   const awayList = awayStarts(inp, t, fixedFgAt)
   if (!(awayList.length && take(awayList))) for (const list of fixedLists) take(list)
-  // A buffer of decompression begins by itself at its block's end (D403, T2456) – after a fixed start of the same pass, never with it.
-  if (!out.some((e) => e.k === 'block.start' && e.bg === false)) take(decompressStarts(inp, t))
   const fg = t.fg
   // A block at the computer in front at its planned end, „jednym ciągiem” (D570, T2495).
   const desk = deskChainOf(inp, t)
@@ -1057,12 +1014,6 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
       continue
     }
     if (tb !== fg) continue
-    // A buffer of decompression runs its length (D581, T2456): only „Dalej” or another block's start ends it earlier – no use of a
-    // computer, no absence, no question.
-    if (b.decompress) {
-      if (due(endAt) && nowIdx >= tb.plannedEnd) take([auto(date, DECOMPRESS_RULE, { k: 'block.end', block: b.id, at: endAt, done: true, rule: DECOMPRESS_RULE, fin: true })])
-      continue
-    }
     // „Jednym ciągiem” at the computer: the end and the next start – not after a start in front or a pause of this block in the same
     // pass (T2864), and only once the absences counted out before its instant are written (T2866: the same result however late the
     // leader is – they first, the chain the next pass, `nextCheckAt`); before the absences' own judging (an absence written earlier in

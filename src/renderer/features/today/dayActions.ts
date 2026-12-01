@@ -8,7 +8,7 @@
 import type { EditEntry, EditOutcome, RawRecord, TimerIn, TimerResult } from '@shared/api'
 import { blockJson, blockNow, dayRaw, patchedBlock, putBlock, setAsked, setCancelled, setDayField, takeBlock } from '@shared/data/dayEdits'
 import { editStands, inverseEdit } from '@shared/data/merge'
-import { pushedStarts, takenNotice, type DayChange, type ParallelChange } from './dayPush'
+import { pushedStarts, type DayChange, type ParallelChange } from './dayPush'
 import { pushedText } from '@shared/engine/pushApart'
 import { hiddenBlocksAmong } from '../calendars/calendarFilter'
 import { paths } from '@shared/data/paths'
@@ -25,13 +25,13 @@ import type { DayContext, DayState } from '@shared/engine/day'
 import { energyNow, type EnergyState } from '@shared/engine/energy'
 import { cheapestSwap, energyOrderVariant, lowestEnergy, reserveWarned, type CheapestSwap } from '@shared/engine/energyOrder'
 import type { Variant } from '@shared/engine/variants'
-import { blockName, nameById, type Names } from '@shared/blockName'
+import { nameById, type Names } from '@shared/blockName'
 import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
 import { countLabel, logicalClock, plDate, plDateWithWeekday, plural } from '@shared/format'
 import { keptText } from '@shared/groupText'
 import type { DaySnapshot } from '@shared/model/events'
 import { attachmentUndoOf, ownAttachmentIds, removalEdits, restoreEdits, type AttachmentUndo } from '@shared/model/attachment'
-import { dayFilesNow, editOf, isSaved, outcomeFate, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
+import { dayFilesNow, editOf, isSaved, outcomeFate, reloadData, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
 import { countedDay, dayUsable, type DayModel } from '../../store/day'
 import { skipCheckin, toast, undoToast, useUi } from '../../store/ui'
 import { showGroupLine, UndoNotDone, undoneWith, type GroupAct, type GroupAnswer, type GroupView } from '../../store/groupLine'
@@ -88,20 +88,6 @@ export function putChange(raw: RawRecord, date: string, plan: readonly PlanBlock
   }
   return c.was ? patchedBlock(r, date, c.was, c.patch) : putBlock(r, c.block)
 }
-
-/**
- * After a saved change that took a buffer of decompression (D386, D582): a block of work – the toast „Na miejscu dekompresji po <blok>”
- * (the names of the window now); another block, or none taken – nothing.
- */
-export function tellTaken(day: { ctx: DayContext; state: DayState }, c: Pick<DayChange, 'block' | 'takes'>): void {
-  const { rd, routines, requests } = useData.getState()
-  const names: Names = { rd, settings: day.ctx.snapshot.settings, routines, requests }
-  const notice = takenNotice(day, c, (b) => blockName(b, names))
-  if (notice) toast(notice, 'info')
-}
-
-/** The day's file with the buffer of decompression a block of work took (D386, D582) cancelled for the day – nothing taken: as it is. */
-export const withTaken = (raw: RawRecord, taken: PlanBlock | null | undefined): RawRecord => (taken ? setCancelled(raw, taken.id, true) : raw)
 
 /** A block the change pushes apart (D367): the block as the window knows it, and its new planned start. */
 export interface PushedStart {
@@ -594,13 +580,19 @@ async function unskipCheckinDay(date: string): Promise<void> {
   if (!r.ok) toast(CHECKIN_UNSKIP_UNSAVED_TEXT, 'error')
 }
 
-/** A click of the timer whose failure (the IPC throws) is an answer, not an unhandled rejection. */
+/**
+ * A click of the timer whose failure (the IPC throws) is an answer, not an unhandled rejection. Written – the window reads the data again at once (1.43.0:
+ * never only by the main process's signal of a change).
+ */
 async function timerClick(req: TimerIn): Promise<TimerResult> {
+  let r: TimerResult
   try {
-    return await window.rd.timer(req)
+    r = await window.rd.timer(req)
   } catch (e) {
     return { ok: false, why: e instanceof Error ? e.message : String(e), confirm: null }
   }
+  if (r.ok) await reloadData()
+  return r
 }
 
 async function clickTimer(block: string, date: string, a: 'removeBegun' | 'undoRemove'): Promise<{ ok: boolean; why: string | null; code: TimerResult['code'] }> {
@@ -781,6 +773,9 @@ export async function unrunAfter(o: UnrunAfter): Promise<boolean> {
 /** The edit of the plan did not go and will not: nothing was sent, or the file is broken (a conflict stays as a question and may still pass). */
 const refusedEdit = (out: readonly EditOutcome[] | null): boolean => out == null || out.some((o) => o.status === 'broken')
 
+/** T3388: the word of a removal's toast – „Odwołany” for a block of the snapshot cancelled before it began, else „Usunięty” (also one of yours cancelled – `asRemoved`). */
+export const removalWord = (inSnapshot: boolean, begun: 'no' | 'over' | 'open', asRemoved = false): string => (inSnapshot && begun === 'no' && !asRemoved ? 'Odwołany' : 'Usunięty')
+
 /**
  * A block leaves the day: one of yours is taken out of the file, one of the snapshot is cancelled for the day. „Cofnij”
  * for 10 s brings it back (spec „Usuwanie”) – the opposite of this one change on the file as it is then, so another
@@ -793,7 +788,7 @@ const refusedEdit = (out: readonly EditOutcome[] | null): boolean => out == null
  * block then stays closed. „Cofnij”: the plan first (it may be refused), then the end; if the end cannot be taken back, the
  * plan goes as it was after the removal. Every failure is said.
  */
-export async function removeDayBlock(date: string, seen: RawRecord | null, b: PlanBlock, inSnapshot: boolean, name: string, begunAs: 'no' | 'over' | 'open' = 'no'): Promise<boolean> {
+export async function removeDayBlock(date: string, seen: RawRecord | null, b: PlanBlock, inSnapshot: boolean, name: string, begunAs: 'no' | 'over' | 'open' = 'no', asRemoved = false): Promise<boolean> {
   let begun = begunAs
   let gone = b
   // The file as this removal left it: what „Cofnij” stands on while the file cannot be read (never „no file”).
@@ -856,7 +851,7 @@ export async function removeDayBlock(date: string, seen: RawRecord | null, b: Pl
   }
   // A block that has begun is „usunięty” (its run stays), whatever it came from (D336).
   // Done again (Ctrl+Y, N23) only when its undo is edits alone: a block whose run the removal ended opens again by the timer.
-  undoToast(`${inSnapshot && begun === 'no' ? 'Odwołany' : 'Usunięty'}: ${name}`, () => restore(), { redo: !ends })
+  undoToast(`${removalWord(inSnapshot, begun, asRemoved)}: ${name}`, () => restore(), { redo: !ends })
   return true
 }
 

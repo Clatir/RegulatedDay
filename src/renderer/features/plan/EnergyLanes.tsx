@@ -6,7 +6,8 @@
  * assumed check-in (today before its own check-in, a day to come – T2430): the bars `ASSUMED_FACTOR` fainter, the numbers at „teraz”
  * at `ASSUMED_NOW_OPACITY`, the caption „przyjęte” under the letters. Today's parts that stand on blocks of the plan not begun (D641, `track.supposed`):
  * the bars `SUPPOSED_FACTOR` fainter with a dashed edge (`energy-supposed`), the hover „ · zakładane”, the numbers at „teraz” on such a part as fainter
- * as from the assumed check-in.
+ * as from the assumed check-in. D710: „Odcinam się” (`track.cutoffs`) – a grey band hatched across all four lanes (`energy-cutoff`), the hover
+ * there adds „odcięcie – koszty stoją”.
  */
 import { useId, useMemo, useState, type MouseEvent } from 'react'
 import type { EnergyTrack } from '@shared/engine/energyTrack'
@@ -15,6 +16,8 @@ import {
   ASSUMED_FACTOR,
   ASSUMED_NOW_OPACITY,
   COST_SCALE_TEXT,
+  cutoffAt,
+  cutoffText,
   ENERGY_SCALE,
   hoverText,
   laneAreaPath,
@@ -132,6 +135,20 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track
             ))}
           </g>
         )}
+        {/* D710: „Odcinam się” across the four lanes – grey, hatched (the theme's tokens). */}
+        {(track.cutoffs?.length ?? 0) > 0 && (
+          <>
+            <pattern id={`${clip}-cutoff`} width={7} height={7} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width={7} height={7} style={{ fill: 'var(--color-cutoff)' }} />
+              <line x1={0} y1={0} x2={0} y2={7} style={{ stroke: 'var(--color-cutoff-hatch)' }} strokeWidth={2} />
+            </pattern>
+            {track.cutoffs!.map((c) => (
+              <rect key={c.from} x={0} width={LANES_WIDTH} y={y(c.from)} height={Math.max(2, y(c.to) - y(c.from))} fill={`url(#${clip}-cutoff)`} data-testid="energy-cutoff" data-from={c.from} data-to={c.to}>
+                <title>{cutoffText(c)}</title>
+              </rect>
+            ))}
+          </>
+        )}
         {nowAt != null && <line x1={0} x2={LANES_WIDTH} y1={y(nowAt)} y2={y(nowAt)} stroke={nowColor} strokeWidth={1} data-testid="energy-now-line" />}
         {sample && <line x1={0} x2={LANES_WIDTH} y1={y(sample.at)} y2={y(sample.at)} stroke={nowColor} strokeOpacity={0.5} strokeWidth={1} />}
       </svg>
@@ -166,7 +183,7 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track
       )}
       {sample && (
         <div className="num pointer-events-none absolute right-full z-30 mr-1 -translate-y-1/2 rounded-sm border border-line bg-bg/95 px-1.5 py-0.5 text-[11px] whitespace-nowrap text-fg" style={{ top: y(sample.at) }} data-testid="energy-hover">
-          {hoverText(sample.at, sample, supposedAt(track, sample.at))}
+          {hoverText(sample.at, sample, supposedAt(track, sample.at), cutoffAt(track.cutoffs, sample.at))}
         </div>
       )}
     </div>

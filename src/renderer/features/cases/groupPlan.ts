@@ -21,8 +21,7 @@ import { planCases, type GroupPlanResult } from '../../store/casesGroup'
 import type { CasePushed } from '../../store/cases'
 import { useData } from '../../store/data'
 import { countDay, type DayModel } from '../../store/day'
-import { addChange, axisSpanOf, besideChange, changedPlan, moveOverlap, type DayChange } from '../today/dayPush'
-import { tellTaken } from '../today/dayActions'
+import { addChange, besideChange, changedPlan, moveOverlap, type DayChange } from '../today/dayPush'
 import { besideNowMin, besideSpecOf, type BesideAsk } from './besidePlan'
 import type { StartWhere } from './casesUi'
 import { caseFreeStart, ownBlocksOf } from './gapSlots'
@@ -56,8 +55,6 @@ export function planningOfGroup(
 ): {
   blocks: PlanBlock[]
   pushed: CasePushed[]
-  taken: Array<{ id: string; caseId: string }>
-  changes: Array<{ caseId: string; change: Pick<DayChange, 'block' | 'takes'> }>
   after: PlanBlock[]
   fixedAt: number | null
   beside: GroupBeside | null
@@ -83,11 +80,6 @@ export function planningOfGroup(
   const pushes = model.date >= today
   const starts = new Map<string, number>()
   const blocks: PlanBlock[] = []
-  // D582: the buffers of decompression the new blocks are laid on – out of the day the next ones are added to, taken in the same edit.
-  // Each sprawa whose block lies on a taken buffer holds it too (T2489): one left out at the write hands the buffer on to the next one.
-  const taken: Array<{ id: string; caseId: string }> = []
-  const spans: Array<{ buffer: PlanBlock; span: { startMin: number; endMin: number } }> = []
-  const changes: Array<{ caseId: string; change: Pick<DayChange, 'block' | 'takes'> }> = []
   // D694: the facts of the day for the rule (counted once, on the day without the old blocks – the write gets the same), the plan the write
   // counts on (`dayPlan` – no buffers of decompression; T3145) without the old blocks, and what came of each sprawa.
   const spec = beside ? besideSpecOf(model, day, today, beside) : null
@@ -95,7 +87,7 @@ export function planningOfGroup(
   const nowMin = besideNowMin(model.date, model.ctx.now)
   // Nothing beside a target out of the plan the write counts on, a buffer of decompression or one past – not even for the sprawy beside it
   // already (`casePlan` – the same): the write refuses the whole change.
-  if (spec && !besideOpen(filePlanOf(model.ctx), spec)) return { blocks: [], pushed: [], taken: [], changes: [], after: [...model.ctx.plan], fixedAt: null, beside: { refused: true, root: null, join: [], full: [], same: [] }, spec }
+  if (spec && !besideOpen(filePlanOf(model.ctx), spec)) return { blocks: [], pushed: [], after: [...model.ctx.plan], fixedAt: null, beside: { refused: true, root: null, join: [], full: [], same: [] }, spec }
   const outcome: GroupBeside | null = beside ? { refused: false, root: null, join: [], full: [], same: rs.filter((r) => same.has(r.id)).map((r) => r.id) } : null
   let at = startMin
   let fixedAt: number | null = null
@@ -117,7 +109,7 @@ export function planningOfGroup(
       const plan = [...base.map((b) => put.get(b.id) ?? b), ...blocks.filter((b) => !base.some((x) => x.id === b.id))]
       const place = besidePlace(plan, spec, nowMin, blocks.map((b) => b.id))
       // No place beside it: nothing of the group is planned (the write refuses the whole change).
-      if (!place) return { blocks: [], pushed: [], taken: [], changes: [], after: [...model.ctx.plan], fixedAt: null, beside: { refused: true, root: null, join: [], full: [], same: [] }, spec }
+      if (!place) return { blocks: [], pushed: [], after: [...model.ctx.plan], fixedAt: null, beside: { refused: true, root: null, join: [], full: [], same: [] }, spec }
       block = { ...made, startMin: place.startMin, anchor: null, alongside: place.alongside }
       outcome.root = place.root
       outcome[place.kind].push(r.id)
@@ -128,18 +120,7 @@ export function planningOfGroup(
     const onFixed = pushes ? moveOverlap(day, change, model.date === today ? 'forecast' : 'plan').fixedAt : null
     if (onFixed != null) fixedAt = fixedAt == null ? onFixed : Math.min(fixedAt, onFixed)
     for (const p of change.pushed) starts.set(p.id, p.startMin)
-    if (change.takes) {
-      const span = axisSpanOf(day, change.takes.id)
-      if (span) spans.push({ buffer: change.takes, span })
-      taken.push({ id: change.takes.id, caseId: r.id })
-      changes.push({ caseId: r.id, change })
-    }
-    for (const t of spans) {
-      if (t.buffer.id === change.takes?.id || block.startMin == null || block.startMin >= t.span.endMin || block.startMin + block.durationMin <= t.span.startMin) continue
-      taken.push({ id: t.buffer.id, caseId: r.id })
-      changes.push({ caseId: r.id, change: { block, takes: t.buffer } })
-    }
-    const gone = new Set(taken.map((t) => t.id))
+    const gone = new Set<string>()
     const plan = withoutAnchored(changedPlan(day.ctx.plan, change), gone, runs, filePlanOf(model.ctx)).map((b) => (starts.has(b.id) ? { ...b, startMin: starts.get(b.id)! } : b))
     const ctx = { ...day.ctx, plan }
     day = { ctx, state: computeDay(ctx) }
@@ -150,7 +131,7 @@ export function planningOfGroup(
     const block = model.ctx.plan.find((b) => b.id === id)
     return block ? [{ block, startMin }] : []
   })
-  return { blocks, pushed, taken, changes, after: [...day.ctx.plan], fixedAt, beside: outcome, spec }
+  return { blocks, pushed, after: [...day.ctx.plan], fixedAt, beside: outcome, spec }
 }
 
 /**
@@ -212,28 +193,18 @@ export interface GroupAxisResult extends GroupPlanResult {
  * says which sprawy joined the group and which stand after it (the ones beside it already – `skipped` „bez zmiany”).
  */
 export async function planGroupOnAxis(model: DayModel, today: string, items: readonly CaseItem[], startMin: number, copy = false, beside?: BesideAsk): Promise<GroupAxisResult> {
-  const { pushed, taken, changes, fixedAt, spec } = planningOfGroup(model, today, plannableOf(items, copy).map((x) => x.record), startMin, copy, beside)
+  const { pushed, fixedAt, spec } = planningOfGroup(model, today, plannableOf(items, copy).map((x) => x.record), startMin, copy, beside)
   const r = await planCases(
     items.map((x) => x.record.id),
     model.date,
     startMin,
     {
       copy,
-      push: { blocks: pushed, planOf: (file) => dayPlan(model.ctx.snapshot, file), taken },
+      push: { blocks: pushed, planOf: (file) => dayPlan(model.ctx.snapshot, file) },
       seen: (date) => (date === model.date ? model.data.dayFile : undefined),
       ...(spec ? { beside: spec } : {})
     }
   )
-  // D582: the blocks of work of the sprawy written laid on buffers of decompression – told so (T2484).
-  const written = new Set(r.saved ? r.blocks.map((b) => b.id) : [])
-  // Once a buffer – by the first sprawa written that lies on it.
-  const told = new Set<string>()
-  for (const x of changes) {
-    const id = x.change.takes?.id
-    if (!id || !written.has(x.caseId) || told.has(id)) continue
-    told.add(id)
-    tellTaken(model, x.change)
-  }
   return { ...r, energy: r.saved && r.changed > 0 ? lowestEnergyChange(model, r.undo.find((u) => u.rel === paths.day(model.date))?.after) : null, fixedAt: r.saved && r.changed > 0 ? fixedAt : null }
 }
 

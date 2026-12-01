@@ -11,7 +11,6 @@
 import { PLAN_MAX, PLAN_MIN, type DayFile, type PlanBlock } from '../model/plan'
 import { logicalMinuteOf } from '../time/day'
 import type { DayState } from './day'
-import { isBuffer } from './decompress'
 import { atOf } from './grid'
 
 /** What leaves with the blocks taken out: `gone` – them and the blocks not begun anchored to them; `kept` – the begun ones, as they stay. */
@@ -67,9 +66,9 @@ export function anchoredOut(plan: readonly PlanBlock[], ids: ReadonlySet<string>
     more = false
     for (const b of plan) {
       if (gone.has(b.id) || kept.has(b.id) || b.anchor == null || !gone.has(b.anchor)) continue
-      // T3140: a buffer of decompression never stays – laid again without its block, it goes with it (as the write's day lays it);
-      // T3148: nor a block of the snapshot alone (the write does not write it – the day's plan drops it after the block it follows).
-      if (!runs.begun(b.id) || isBuffer(b) || (runs.inFile && !runs.inFile(b.id))) {
+      // T3148: a block of the snapshot alone never stays (the write does not write it – the day's plan drops it after the block it follows).
+      // D712: a regeneration put in after a block (a buffer of 1.42 read as one) is a block as any – begun, it stays (T3140 gone).
+      if (!runs.begun(b.id) || (runs.inFile && !runs.inFile(b.id))) {
         gone.add(b.id)
         more = true
         continue

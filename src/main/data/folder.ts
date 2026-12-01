@@ -32,7 +32,7 @@ import { plannedStartMin } from '@shared/engine/planEdit'
 import { computeDay, newSegments, type DayContext, type DayState } from '@shared/engine/day'
 import { NO_POWER, powerNeedOf, type PowerNeed } from '@shared/engine/power'
 import { requestAction, type RequestAction } from '@shared/engine/requests'
-import { timerAction, timerNow, type ActionResult, type TimerAction, type TimerDraft, undoNeedsActivity } from '@shared/engine/timer'
+import { timerAction, timerNow, type ActionResult, type TimerAction, type TimerDraft, type TimerNow, undoNeedsActivity } from '@shared/engine/timer'
 import { dayStart, weekStart } from '@shared/time/day'
 import { goalsDates, goalsProgress, type GoalsView } from '@shared/engine/goals'
 import { daysViewOf, forecastTiles, unknownDay, weekDates, weekViewOf, whenOf, type DaysView, type HorizonDay, type WeekView } from '@shared/engine/week'
@@ -64,7 +64,7 @@ import { BAR_COST_AHEAD_MS, BAR_COST_AHEAD_TEXT, BAR_COST_GONE_TEXT, barCostAfte
 import { barCostBasis, barCostOf, COST_DAY_GONE_TEXT } from '@shared/engine/costChange'
 import { requestFrom, type RequestRecord } from '@shared/model/requests'
 import { blockName, type Names } from '@shared/blockName'
-import { routineCostsOf, routineFrom, type Routine } from '@shared/model/routines'
+import { routineCostsOf, routineFrom, routinesRegenAfterOf, type Routine } from '@shared/model/routines'
 import { countDatesToRead, ruleDates, seriesFrom, seriesLast, seriesPlans, typeOfDays, type Series, type SeriesPlan } from '@shared/model/series'
 import type { CsvDay } from '@shared/engine/csv'
 import { changeOrder, isDayTypeId, settingsOn, type DayTypeId, type SettingsChange } from '@shared/model/settings'
@@ -215,6 +215,12 @@ const REGEN_SAMPLE_MS = 5_000
  */
 function hasRunning(day: string, events: readonly AnyEvent[]): boolean {
   return runningFacts(day, events).length > 0
+}
+
+/** D715 (review xhigh r4): a block of the day has begun by its log (a start not taken back – running, paused or over). */
+function hasBegun(day: string, events: readonly AnyEvent[]): boolean {
+  if (!events.some((e) => e.k === 'block.start')) return false
+  return [...foldFacts(gridOf(day), events).blocks.values()].some((f) => f.startedAt != null)
 }
 
 /** The blocks of the day running now by its log (`hasRunning`). */
@@ -2346,8 +2352,8 @@ export class DataFolder {
       if (r) routines.push(r)
       else if (!c && !this.absent.has(rel)) unknown.push(rel)
     }
-    // D648: and which of them count in no energy while their blocks are not begun in the background.
-    return JSON.stringify([routineCostsOf(routines), unknown, routines.filter((r) => r.noEnergy === true).map((r) => r.id)])
+    // D648: and which of them count in no energy while their blocks are not begun in the background; D711: their „Regeneracja po bloku”.
+    return JSON.stringify([routineCostsOf(routines), unknown, routines.filter((r) => r.noEnergy === true).map((r) => r.id), routinesRegenAfterOf(routines)])
   }
 
   /** A record as last read: by size and time of modification ('-': not read, or not there). */
@@ -2633,10 +2639,11 @@ export class DataFolder {
   }
 
   /**
-   * The day a click and the bar concern: the one with a block still running from before 04:00, else today; „Koniec” of
-   * a request – the day it runs in (one from before 04:00 keeps its day). A block of the day before the app's close
-   * interrupted runs no more for the bar either (D345). With what it counted: the day before chosen – its read and its
-   * `barDay`, for the caller to take again.
+   * The day a click and the bar concern: the one with a block still running in front from before 04:00 – while nothing has begun today (D715: a block
+   * begun today is what you do now, and the bar stays on today after it ends; a block left running behind the day before never holds the bar – past its
+   * bedtime that day is the night, an empty bar) –, else today; „Koniec” of a request – the day it runs in (one from before 04:00 keeps its day). A
+   * block of the day before the app's close interrupted runs no more for the bar either (D345). With what it counted: the day before chosen – its read
+   * and its `barDay`, for the caller to take again.
    */
   private async barActiveDay(now: number, request: string | null = null): Promise<{ day: string; read?: DayRead; bar?: BarDayWith; before?: AutoEvent[] }> {
     const today = logicalDayOf(now)
@@ -2647,8 +2654,26 @@ export class DataFolder {
     const bar = await this.barDay(yesterday, y, now, true)
     const t = timerNow(bar.state)
     // Today by the ends laid over the day before: what is written on today's bar writes them first (`writeOn`).
-    return t.fg || t.bg.length ? { day: yesterday, read: y, bar } : { day: today, before: bar.laid }
+    return (await this.holdsBefore(t, today)) ? { day: yesterday, read: y, bar } : { day: today, before: bar.laid }
   }
+
+  /**
+   * D715: the day before (its timer `t`) holds the bar, its clicks and the hold of sleep – only a block in front there, and only while nothing has begun
+   * on `today` (a start, not taken back – review xhigh r4: not „runs now”, so the bar never goes back to the day before once today's block ends). Today's
+   * log read only then (a read not whole – a log of another computer not readable now – by what it has, as the leader judges it: D345). Not readable
+   * at all now (control high): the last answer known for today (`begunToday`), else „begun” – a read that failed never takes the bar back to the day
+   * before.
+   */
+  private async holdsBefore(t: TimerNow, today: string): Promise<boolean> {
+    if (!t.fg) return false
+    const read = await this.log.readDay(today).catch(() => null)
+    if (read) this.begunToday = { day: today, begun: hasBegun(today, read.events) }
+    else if (this.begunToday?.day !== today) return false
+    return !this.begunToday.begun
+  }
+
+  /** D715 (control high): whether something had begun today by the last whole read of today's log (`holdsBefore`). */
+  private begunToday: { day: string; begun: boolean } | null = null
 
   /**
    * The leader's gate for a day's automatic actions (`check`): the day's own, and for a day before today also today's
@@ -2959,7 +2984,8 @@ export class DataFolder {
       const read = await this.log.readDay(day)
       if (hasRunning(day, read.events)) {
         const t = timerNow(await this.dayState(day, read, at))
-        if (t.fg || t.bg.length) return true
+        // D715 (review xhigh r4): the day before only with a block that holds the bar (`holdsBefore`) – one left behind there is no block of now.
+        if (day === today ? t.fg || t.bg.length : await this.holdsBefore(t, today)) return true
       }
     }
     return false
@@ -2981,9 +3007,11 @@ export class DataFolder {
       if (day !== today && !hasRunning(day, read.events)) continue
       const ctx = await this.dayContext(day, read, at)
       const state = computeDay(ctx)
+      const t = timerNow(state)
+      // D715 (review xhigh r4): the day before holds nothing against sleep unless its block holds the bar (`holdsBefore`).
+      if (day !== today && !(await this.holdsBefore(t, today))) continue
       const n = powerNeedOf(ctx, state, { computer: this.o.computer, leads: this.leader.iLead, lastPresence: this.presence.own.lastPresence, lastInput, now: at })
       need = { system: need.system || n.system, display: need.display || n.display, reason: need.reason ?? n.reason }
-      const t = timerNow(state)
       passive ||= n.system && [t.fg, ...t.bg].some((x) => x != null && placeOf(x.info.rules, x.info.variantId) === 'passive')
       if (day === today) this.disconnectedNow = state.facts.disconnect.some((d) => d.to === Number.POSITIVE_INFINITY)
     }
@@ -3163,7 +3191,7 @@ export class DataFolder {
   /** Your answer to a row of a day's ritual: judged on the day as it is now and written to its log, one at a time. */
   ritualAnswer(day: string, rowId: string, choice: string, value: RitualValue = null, item: string | null = null): Promise<DayActionResult> {
     return this.dayAction(day, (state, now, ctx) => {
-      const row = ritualRows(state, ritualActivity(ctx, state)).find((r) => r.id === rowId)
+      const row = ritualRows(state, ritualActivity(ctx, state), ctx.gone).find((r) => r.id === rowId)
       if (!row) return 'tego wiersza już nie ma'
       return ritualAnswer(state, row, choice, now, value, item, ctx.plan) ?? refusalOf(choice)
     })

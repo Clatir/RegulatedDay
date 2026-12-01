@@ -268,7 +268,8 @@ export function forecast(inp: ForecastInput): Forecast {
     for (const x of sorted.slice(1)) pausedMates.add(x.id)
   }
   // A buffer of decompression goes first of what is planned at its block's end (T2455), a block anchored to another last.
-  const rank = (x: BlockInfo) => (x.decompress?.source != null && x.anchor != null ? -1 : x.anchor ? 1 : 0)
+  // T3376: a regeneration put in after a block (`restAfter`) – as a buffer.
+  const rank = (x: BlockInfo) => ((x.decompress?.source != null || x.restAfter) && x.anchor != null ? -1 : x.anchor ? 1 : 0)
   const chain = inp.blocks
     .filter((b) => !grouped.has(b.id) && !pausedMates.has(b.id) && ((status(b) === 'open' && !b.bg && (b.anchor != null || (!b.fixed && !b.waits))) || paused.includes(b)))
     .sort((a, b) => plannedKey(a) - plannedKey(b) || rank(a) - rank(b) || (a.id < b.id ? -1 : 1))
@@ -289,14 +290,16 @@ export function forecast(inp: ForecastInput): Forecast {
     for (const [, f] of view.blocks) if (f.endedAt != null && !(f.runs.at(-1)?.bg ?? false)) lastEnd = Math.max(lastEnd, f.endedAt)
     cursorDue = lastEnd
   }
-  let prevCat: string | null = runningFg[0]?.block.categoryId ?? null
+  // D713: after a regeneration put in after a block – no transition buffer (it is the break itself, `restAfter`).
+  const catAfter = (b: BlockInfo): string | null => (b.restAfter ? null : b.categoryId)
+  let prevCat: string | null = runningFg[0] ? catAfter(runningFg[0].block) : null
   // D708 p. 4: „Przedłuż” works as before – a block of its own hour the extended running block (its end moved later: „Przedłuż”, its edge)
   // runs into follows it as the chain had it (with the transition buffer, behind a fixed block it would hit), and the next one it then runs into
   // too; the first one that stands free ends that (`ext` – where the extension's chain is, its category).
   let ext: { at: number; cat: string | null } | null = null
   for (const p of runningFg) {
     const f = fact(p.block.id)
-    if (f && endShiftOf(f) > 0 && (!ext || p.to > ext.at)) ext = { at: p.to, cat: p.block.categoryId }
+    if (f && endShiftOf(f) > 0 && (!ext || p.to > ext.at)) ext = { at: p.to, cat: catAfter(p.block) }
   }
   const buffer = (cat: string) => (prevCat && prevCat !== cat ? inp.transitionBufferMin : 0)
   const bufferAfter = (prev: string | null, cat: string) => (prev && prev !== cat ? inp.transitionBufferMin : 0)
@@ -439,7 +442,7 @@ export function forecast(inp: ForecastInput): Forecast {
     if (!b.protectedLife && (!own || pushedByExt) && (!rigid || !b.anchor || place != null)) {
       for (const fx of fixedFg) {
         if (from < fx.to && from + left > fx.from) {
-          const jump = fx.to + (fx.block.categoryId !== b.categoryId ? inp.transitionBufferMin : 0)
+          const jump = fx.to + (!fx.block.restAfter && fx.block.categoryId !== b.categoryId ? inp.transitionBufferMin : 0)
           from = Math.max(from, jump)
           due = Math.max(due, jump)
         }
@@ -458,11 +461,11 @@ export function forecast(inp: ForecastInput): Forecast {
       group.push(q)
     }
     const groupTo = Math.max(...group.map((x) => x.to))
-    if (pushedByExt) ext = { at: groupTo, cat: b.categoryId }
+    if (pushedByExt) ext = { at: groupTo, cat: catAfter(b) }
     if (!b.anchor || place != null || from >= cursor) {
       cursor = Math.max(cursor, groupTo)
       cursorDue = Math.max(cursorDue, due + (groupTo - from))
-      prevCat = b.categoryId
+      prevCat = catAfter(b)
     }
   }
   placed.sort((a, b) => a.from - b.from || (a.block.id < b.block.id ? -1 : 1))

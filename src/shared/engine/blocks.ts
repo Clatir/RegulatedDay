@@ -12,6 +12,26 @@ import type { RulesSettings } from '../model/settings'
 import type { BlockFact, DayFacts, Run } from './facts'
 import { idxOfLogical, type Grid } from './grid'
 import { groupRootOf, placedAfter } from './parallel'
+import { derivedId } from '../model/ids'
+
+/** T3380: whether `id` is the regeneration put in after a block of `plan` (`regenAfterId` of one of its ids). */
+export const isRegenAfterIn = (date: string, id: string, plan: ReadonlyArray<{ id: string }>): boolean => plan.some((x) => x.id !== id && regenAfterId(date, x.id) === id)
+
+const afterIds = new Map<string, string>()
+/**
+ * The id of the regeneration put in after block `sourceId` of day `date` (D708 p. 5, D712: „Regeneracja po „X” · Wstaw” – the same on every computer;
+ * `decompress.ts` `decompressBlockId` is this rule), remembered – the forecast asks it often.
+ */
+export function regenAfterId(date: string, sourceId: string): string {
+  const key = `${date}|${sourceId}`
+  let id = afterIds.get(key)
+  if (id == null) {
+    id = derivedId(date, 'dek', sourceId)
+    if (afterIds.size > 4000) afterIds.clear()
+    afterIds.set(key, id)
+  }
+  return id
+}
 
 export interface BlockInfo {
   id: string
@@ -75,6 +95,11 @@ export interface BlockInfo {
    */
   decompress?: { source: string | null; cost: number | null; until: number | null }
   /**
+   * D713: a regeneration put in by „Regeneracja po „X” · Wstaw” (its id `decompressBlockId` of a block of the plan – a buffer of 1.42 too) is the
+   * break itself: no transition buffer after it (`forecast.ts`). Absent – the transition as after any block.
+   */
+  restAfter?: true
+  /**
    * D583 (T2461): the buffer of decompression of the block this one is anchored to – it stands after that buffer on the axis (`plannedSpan`,
    * the forecast) while the buffer has a place; the anchor (`anchor`) stays the block, for every other rule (`Dalej`, the bar, „Koniec pracy”).
    */
@@ -112,6 +137,9 @@ export const zjazdRemoteClass = (rules: Pick<CategoryRules, 'kind'>, dayType: st
 export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFacts, settings: RulesSettings, routines: RoutineCosts, typeAt: (k: number) => string = () => ''): BlockInfo[] {
   const rulesOf = (id: string) => settings.categories[id] ?? (id === REGEN_CATEGORY ? { ...CAT_FALLBACK, cls: 'free' as const, kind: 'regen' as const } : CAT_FALLBACK)
   const out: BlockInfo[] = []
+  // D713: the ids a regeneration put in after a block of the plan has (asked only of the blocks of Regeneracja).
+  let after: Set<string> | null = null
+  const restAfter = (p: PlanBlock): boolean => (after ??= new Set(plan.map((x) => regenAfterId(grid.date, x.id)))).has(p.id)
   const make = (p: PlanBlock, inPlan: boolean): BlockInfo => {
     const rules = rulesOf(p.categoryId)
     const start = p.anchor ? null : p.startMin != null ? idxOfLogical(grid, p.startMin) : null
@@ -150,6 +178,7 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
       // D655: one taken as done by its plan („odbył się” – `how: 'plan'`, no time given by you) stays out of the energy.
       ...((typeof p.noEnergy === 'boolean' ? p.noEnergy : bg && rules.noEnergyInBackground === true) ? { noEnergyRuns: true as const, ...(byPlanOnly(facts.blocks.get(p.id)) ? { noEnergy: true } : {}) } : {}),
       ...(p.routine ? { routine: p.routine } : {}),
+      ...(rules.kind === 'regen' && restAfter(p) ? { restAfter: true as const } : {}),
       ...(p.origin === 'decompress' ? { decompress: { source: p.sourceId, cost: p.decompress?.cost ?? null, until: p.decompress ? idxOfLogical(grid, p.decompress.untilMin) : null } } : {})
     }
   }
@@ -192,15 +221,14 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
         false
       )
     )
-    // A buffer taken out of the plan after it began (T2452): still no minimum of regeneration.
-    if (f.planned.decompress === true) out[begun - 1]!.decompress = { source: null, cost: null, until: null }
   }
   const byId = new Map(out.map((b) => [b.id, b]))
   // D583: a block anchored to a block with a buffer of decompression stands after the buffer (`after`; `forecast.ts` – back to the block
-  // when the buffer has no place); its anchor stays the block.
+  // when the buffer has no place); its anchor stays the block. T3376: the same after a regeneration put in after that block (`restAfter`, D712 –
+  // a buffer of 1.42 of a file too) – one in the foreground only (T3385: one in the background takes no place a block could stand after).
   const bufferOf = new Map<string, string>()
-  for (const b of out) if (b.inPlan && b.decompress?.source != null && b.anchor != null) bufferOf.set(b.anchor, b.id)
-  if (bufferOf.size) for (const b of out) if (b.inPlan && !b.decompress && b.anchor != null && bufferOf.has(b.anchor)) b.after = bufferOf.get(b.anchor)!
+  for (const b of out) if (b.inPlan && (b.decompress?.source != null || (b.restAfter && !b.bg)) && b.anchor != null) bufferOf.set(b.anchor, b.id)
+  if (bufferOf.size) for (const b of out) if (b.inPlan && !b.decompress && b.anchor != null && bufferOf.has(b.anchor) && bufferOf.get(b.anchor) !== b.id) b.after = bufferOf.get(b.anchor)!
   // D492 (T1161): a block beside another block of the plan starts with the first block of its group.
   const planned = new Map(plan.map((p) => [p.id, p]))
   for (const b of out) {

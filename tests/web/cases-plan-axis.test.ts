@@ -32,7 +32,7 @@ import { besideGroupSuffix, besideSingleText, ownBlockIds, targetNameOf } from '
 import { besideNotes, dayText } from '@renderer/features/cases/planBeside'
 import { AXIS_COUNTING_TEXT, AXIS_UNREADABLE_TEXT, gapStartAt, previewText } from '@renderer/features/cases/planPreview'
 import { useData } from '@renderer/store/data'
-import { clearDayReads, useDay, type DayModel } from '@renderer/store/day'
+import { clearDayReads, setDayRetries, useDay, type DayModel } from '@renderer/store/day'
 import { useGroupLine } from '@renderer/store/groupLine'
 import { closeToast, useUi } from '@renderer/store/ui'
 import { planToday } from '@renderer/features/week/weekCaseDrop'
@@ -53,11 +53,14 @@ beforeEach(() => {
   vi.setSystemTime(AT)
   // The window's memory of the days read: none from another test (T3078).
   clearDayReads()
+  // A read that fails is tried again (1.43.0) – here at once: the form's „Nie mogę…” comes after the last try.
+  setDayRetries([0, 0])
 })
 afterEach(() => {
   act(() => root?.unmount())
   host?.remove()
   root = host = null
+  setDayRetries()
   for (const t of useUi.getState().toasts) closeToast(t.id)
   useGroupLine.setState({ lines: {} })
   delete (window as unknown as { rd?: unknown }).rd
@@ -1037,7 +1040,7 @@ describe('D694 – mini-„Dziś”: klik w blok, „Równolegle z „…””'
     expect(item('beside')!.getAttribute('aria-disabled')).toBeNull()
   })
 
-  it('bufor dekompresji: „Równolegle z „…”” wyłączone z powodem; blok obok niego – dostępne', async () => {
+  it('D712: regeneracja po bloku (bufor 1.42 z pliku) – „Równolegle z „…”” dostępne jak przy każdym bloku', async () => {
     const meet = { ...own('meet', '10:00', 90), costs: { head: 0, emotions: 4, senses: 0, body: 0 } } as unknown as ReturnType<typeof own>
     // D708 p. 5: no buffer lays itself – the one after „meet” is in the day once put in („Wstaw” writes it in the day's file, yours).
     const put = { ...block({ id: decompressBlockId(day(1), 'meet'), cat: 'regeneracja', after: 'meet', min: 5, origin: 'decompress' as PlanBlock['origin'] }), sourceId: 'meet', name: 'Dekompresja', fixed: false }
@@ -1050,8 +1053,7 @@ describe('D694 – mini-„Dziś”: klik w blok, „Równolegle z „…””'
     const buffer = axis(row).blocks.find((b) => b.id !== 'meet')
     expect(buffer).toBeDefined()
     await openMenu(row, buffer!.id!)
-    expect(item('beside')!.getAttribute('aria-disabled')).toBe('true')
-    expect(item('beside')!.getAttribute('title')).toBe(NO_BESIDE_TEXT)
+    expect(item('beside')!.getAttribute('aria-disabled')).toBeNull()
     key(menu()!, 'Escape')
     await openMenu(row, 'meet')
     expect(item('beside')!.getAttribute('aria-disabled')).toBeNull()

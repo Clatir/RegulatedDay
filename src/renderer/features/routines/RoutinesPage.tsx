@@ -25,6 +25,7 @@ import { useBusy } from '../../lib/busy'
 import { useNewShortcut } from '../../lib/escape'
 import { removeTarget, useDeleteResolver } from '../../lib/deleteKey'
 import { takeFoundPick, undoToast, useUi } from '../../store/ui'
+import { REGEN_AFTER_NAME, RegenAfterChoice } from '../plan/RegenAfterField'
 
 /** The routine leaves (with „Cofnij”): the one code of „Usuń” and of Del (D462). */
 async function removeRoutine(routine: Routine): Promise<boolean> {
@@ -142,6 +143,11 @@ function Editor({ routine, onRemoved }: { routine: Routine; onRemoved: () => voi
       <RoutineCostField id={`routine:${routine.id}`} costs={routine.costs ?? null} categories={categories} onChange={async (costs) => (await saveRoutineRecord(routine.id, { costs })).answer} />
       {/* D648: its blocks not begun in the background count in no energy (the record at once – a routine has no dates). */}
       <Toggle checked={routine.noEnergy === true} onChange={(v) => void saveRoutineRecord(routine.id, { noEnergy: v })} label={ROUTINE_NO_ENERGY_TEXT} data-testid="routine-no-energy" />
+      {/* D711, D712: „Regeneracja po bloku” of its blocks without one of their own („auto” – as their subcategory; the record at once). */}
+      <span className="flex items-center gap-2 text-[12.5px]">
+        {REGEN_AFTER_NAME}:
+        <RegenAfterChoice value={routine.regenAfter ?? 'auto'} onChange={(v) => void saveRoutineRecord(routine.id, { regenAfter: v === 'auto' ? undefined : v })} testId="routine-regen-after" />
+      </span>
       <div className="grid grid-cols-2 gap-4">
         {(['normal', 'worse'] as RoutineVersion[]).map((v) => (
           <RoutineSteps key={v} version={v} steps={routine[v]} onChange={(fn) => change((r) => ({ [v]: fn(r[v]) }))} />

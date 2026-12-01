@@ -15,6 +15,7 @@ import { useBusy } from '../../lib/busy'
 import { variantKey } from '@shared/model/categoryGroup'
 import { saveVariants } from './categoryTreeEdits'
 import { CostNumbers, DefaultLengthField, VARIANT_PLACE_OPTIONS, VARIANT_PLACE_SAME } from './categoryFields'
+import { REGEN_AFTER_NAME, RegenAfterChoice } from '../plan/RegenAfterField'
 import { useData } from '../../store/data'
 import { toast } from '../../store/ui'
 import { variantLengthWhen } from '../plan/lengthSourceSave'
@@ -49,6 +50,13 @@ function VariantRow({ categoryId, rules, v, rows }: { categoryId: string; rules:
           })()
         }
       />
+      {/* D713: „Regeneracja po bloku” of its blocks from today („auto” – as the subcategory). */}
+      {rules.kind !== 'regen' && (
+        <span className="flex items-center gap-1 text-[12px] text-muted" title="Domyślnie dla bloków tego wariantu („auto” – jak podkategoria) – zmiana od dziś">
+          {REGEN_AFTER_NAME}:
+          <RegenAfterChoice value={v.regenAfter ?? 'auto'} onChange={(mode) => edit((now) => changeVariant(now, v.id, { regenAfter: mode === 'auto' ? null : mode }))} testId="variant-regen-after" />
+        </span>
+      )}
       <Choice
         value={v.place ?? VARIANT_PLACE_SAME}
         options={[...VARIANT_PLACE_OPTIONS]}

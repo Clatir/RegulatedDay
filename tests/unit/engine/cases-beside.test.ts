@@ -78,10 +78,10 @@ describe('`besidePlace` – reguła upuszczenia na blok (D492) dla nowego bloku 
     expect(besidePlace(plan, spec(plan, 'Y', { begun: ['Z'], max: 4 }), lm('10:05'))).toEqual({ kind: 'join', root: 'X', startMin: lm('10:05'), alongside: 'X' })
   })
 
-  it('odmowa: bufor dekompresji, blok miniony, blok spoza planu', () => {
-    const buffer = own('buf', '11:00', 20, { origin: 'decompress' })
+  it('odmowa: blok miniony, blok spoza planu (D712: bufora dekompresji już nie ma – regeneracja po bloku jest celem jak każdy blok)', () => {
+    const buffer = own('buf', '11:00', 20)
     const plan = [X, buffer]
-    expect(besidePlace(plan, spec(plan, 'buf'), lm('08:00'))).toBeNull()
+    expect(besidePlace(plan, spec(plan, 'buf'), lm('08:00'))).not.toBeNull()
     expect(besidePlace(plan, spec(plan, 'X', { past: ['X'] }), lm('12:00'))).toBeNull()
     expect(besidePlace(plan, spec(plan, 'nope'), lm('08:00'))).toBeNull()
   })
@@ -193,9 +193,8 @@ describe('`casePlan` z `beside` – zapis (D694)', () => {
     expect(plan({ record: task('t1', 30, 'old'), blocks, s, now: '11:30' })).toEqual({ refused: 'beside' })
   })
 
-  it('odmowa: bufor dekompresji, blok miniony – nic do zapisu', () => {
-    const blocks = [X, own('buf', '11:00', 20, { origin: 'decompress' })]
-    expect(plan({ record: task('t1', 30), blocks, s: spec(blocks, 'buf') })).toEqual({ refused: 'beside' })
+  it('odmowa: blok miniony – nic do zapisu', () => {
+    const blocks = [X, own('buf', '11:00', 20)]
     expect(plan({ record: task('t1', 30), blocks, s: spec(blocks, 'X', { past: ['X'] }), now: '12:00' })).toEqual({ refused: 'beside' })
   })
 })

@@ -21,12 +21,15 @@ export interface ScopeOf {
   patch: Partial<PlanBlock>
   /** The scope already picked (the tile's open window): not asked again. */
   picked?: SeriesScope | null
+  /** The block has begun (T3386): a change of its „Regeneracja po bloku” alone is its own, never the series' (as a begun block's cost). */
+  begun?: boolean
 }
 
 /** The scope of a change: `'only'` – a block of no series or a change the series does not keep; else the scope picked (asked when not given); null – the question closed. */
 export async function changeScope(o: ScopeOf): Promise<SeriesScope | null> {
   const of = seriesOfBlock(o.series, o.block, o.date)
   if (!of || !touchesSeries(o.patch)) return 'only'
+  if (o.begun && Object.keys(o.patch).every((k) => k === 'regenAfter')) return 'only'
   return o.picked ?? (await askScope('change', o.name, occurrenceRuleText(of, o.date, o.today)))
 }
 

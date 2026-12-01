@@ -7,7 +7,7 @@
  *
  * Until a data folder is open the widget shows one neutral line („Brak folderu danych · Otwórz okno główne”, D327).
  */
-import type { EditEntry, EditOutcome, RawRecord, TimerIn, TimerResult, ViewKind } from '@shared/api'
+import type { EditEntry, EditOutcome, RawRecord, TimerIn, TimerResult, ViewKind, WidgetActResult } from '@shared/api'
 import { blockName, nameById } from '@shared/blockName'
 import { namingOf } from '@shared/engine/context'
 import { costText } from '@shared/costText'
@@ -1040,8 +1040,11 @@ export class WidgetEngine {
     return suggestRegen(m.state.settings, lowest)
   }
 
-  /** A click of the bar (`from`: which window). A refused or failed one says why in the bar for a few seconds. */
-  async act(action: string, arg: string | undefined, from: ViewKind): Promise<void> {
+  /**
+   * A click of the bar (`from`: which window). A refused or failed one says why in the bar for a few seconds – and, 1.43.0, the result goes back to the
+   * caller (the main window's panel and menu say a refusal themselves: the bar may be hidden); null – nothing to say (a double click dropped, no click).
+   */
+  async act(action: string, arg: string | undefined, from: ViewKind): Promise<WidgetActResult | null> {
     const key = `${action}|${arg ?? ''}`
     // Two clicks within 0.5 s are one – also the second click of a cost that comes too soon after its first. On the
     // monotonic clock: a wall clock set back or forward meanwhile (time sync) neither drops a click nor lets a double one through.
@@ -1049,17 +1052,25 @@ export class WidgetEngine {
     // A step of „Koszt ▸” (D585) is an intent of its own, as a step of ±5 min: quick clicks of it all count (the bar's button drops the
     // second click of a double click on anything else, C8).
     const steps = action === 'cost'
-    if (!steps && ((this.lastClick.key === key && at - this.lastClick.at < DOUBLE_MS) || (action === 'confirm' && this.pending && at - (this.pending.until - CONFIRM_MS) < DOUBLE_MS))) return
+    if (!steps && ((this.lastClick.key === key && at - this.lastClick.at < DOUBLE_MS) || (action === 'confirm' && this.pending && at - (this.pending.until - CONFIRM_MS) < DOUBLE_MS))) return null
     // A click of the bar itself (the desktop bar's background) is no action: it never parts the two clicks of one (A7-01).
     if (action !== 'barClick' && !steps) this.lastClick = { key, at }
+    const said: { r: WidgetActResult | null } = { r: null }
     try {
-      await this.actNow(action, arg, from)
+      await this.actNow(action, arg, from, (r) => (said.r = r))
     } catch (e) {
       this.setPending(null)
-      this.say(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`)
+      // Review xhigh r4, control high: a click its timer already wrote stays written (what failed came after – the bar's view, its line): the window
+      // hears „written” and the bar says no „Nie zapisano” – the log has it.
+      if (!said.r?.ok) {
+        const why = `Nie zapisano: ${e instanceof Error ? e.message : String(e)}`
+        this.say(why)
+        said.r = { ok: false, why }
+      }
       this.d.log('warn', `pasek: ${action}`, e)
       await this.refresh()
     }
+    return said.r
   }
 
   private say(text: string, ok = false): void {
@@ -1099,7 +1110,8 @@ export class WidgetEngine {
     await this.refreshed()
   }
 
-  private async actNow(action: string, arg: string | undefined, from: ViewKind): Promise<void> {
+  /** `report` – what the click made (`act`'s result): said once its timer answered, or why nothing was asked (no day counted now). */
+  private async actNow(action: string, arg: string | undefined, from: ViewKind, report: (r: WidgetActResult) => void = () => undefined): Promise<void> {
     const v = this.current()
     // A step of „Przedłuż” before its second click: a new cost and new 10 s – no reaction and no click of the widget (T289).
     if (action === 'extendStep') return this.extendStep(arg === '-15' ? -15 : 15)
@@ -1120,10 +1132,12 @@ export class WidgetEngine {
     // Without a day counted now only the way to the window – and the closing of the panel of variants (the icon's panel folds
     // its own at its next opening, C8; kept, it would come back with the day).
     if (v.day == null && action !== 'openMain' && !(action === 'variants' && arg === 'close')) {
-      // „Skończyłem” / „Zaparkuj” of a block named by the window's panel or menu (D666, D682): nothing written – the bar says why (T3198; the
-      // window hears no answer).
-      if ((action === 'finished' || action === 'park') && arg) {
-        this.say(this.d.folder() ? NO_DAY_CLICK_TEXT : NO_FOLDER_CLICK_TEXT[this.d.folderStatus?.() ?? 'none'])
+      // „Skończyłem” / „Zaparkuj” / „Pauza” of a block named by the window's panel or menu (D666, D682, D714): nothing written – the bar says why
+      // (T3198), and the window too (1.43.0 – `report`).
+      if ((action === 'finished' || action === 'park' || action === 'pause') && arg) {
+        const why = this.d.folder() ? NO_DAY_CLICK_TEXT : NO_FOLDER_CLICK_TEXT[this.d.folderStatus?.() ?? 'none']
+        this.say(why)
+        report({ ok: false, why })
         return this.refresh()
       }
       return
@@ -1140,7 +1154,8 @@ export class WidgetEngine {
         click = { a: 'next', shown: this.shownFront() }
         break
       case 'pause':
-        click = { a: 'pause' }
+        // D714: the panel or the menu of the window names its block (`arg`) – the bar's own click none.
+        click = { a: 'pause', ...(arg ? { shown: arg } : {}) }
         break
       case 'extend':
         click = { a: 'extend', minutes: num(arg) ?? 15, shown: this.shownFront() }
@@ -1381,6 +1396,8 @@ export class WidgetEngine {
     const ended = undoKind && undoKind !== 'workEnd' ? (this.endingName(undoKind, c.a === 'finish' || c.a === 'park' ? c.block : undefined) ?? 'blok') : null
     const aimed = undoKind === 'next' ? (this.nextBlock ?? undefined) : undefined
     r = await this.d.timer(c)
+    // What the window hears (1.43.0): a cost waiting for its „Potwierdź” is the bar's – nothing refused.
+    report(r.ok || r.confirm ? { ok: true, why: null } : { ok: false, why: r.code === 'moved' ? this.movedText(r) : (r.why ?? null) })
     // The block „Dalej” began: the one it was clicked toward, when its click wrote its start – else the first it wrote (the plan changed).
     const begun = undoKind === 'next' && !r.confirm ? begunOf(aimed, r.wrote?.begun) : undefined
     // „Dalej” after the shown block ended elsewhere (T2869): it wrote only the start – „Zaczęto: <nazwa>”, no „Skończono”.
@@ -1743,8 +1760,13 @@ export class WidgetEngine {
 
   /** A click refused because another block is in front now (D621, T2862): the bar names the one the refusal saw there (`front`). */
   private sayMoved(r: TimerResult): Promise<void> {
-    this.say(r.front ? `Już biegnie: ${this.blockNameOf(r.front) ?? 'blok'}` : (r.why ?? MOVED_ON))
+    this.say(this.movedText(r))
     return this.refresh()
+  }
+
+  /** The words of a click refused because the bar's front moved on meanwhile (`code: 'moved'`). */
+  private movedText(r: TimerResult): string {
+    return r.front ? `Już biegnie: ${this.blockNameOf(r.front) ?? 'blok'}` : (r.why ?? MOVED_ON)
   }
 
   /** A „Przedłuż” waiting for its second click holds the leader's chain at the computer as long as it waits (T2861, T2867; monotonic). */

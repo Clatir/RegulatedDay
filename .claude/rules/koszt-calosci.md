@@ -63,8 +63,8 @@ paths:
 ## Gdzie jeszcze
 - „Ułóż” (`energyOrder.ts` `simulate`): koszt bloku × (minuty w przerwie / długość miejsca), bez przełączeń i czasu wolnego – zawsze nowe reguły
   (prognoza od teraz).
-- Bufor dekompresji (`bufferLength.ts` `bufferMinutes(cost)`): 5 min na każde 6 punktów kosztu całości (`BUFFER_POINTS`), 5–20 min, próg
-  `minCost` – ta sama liczba (D696 p. 9).
+- Regeneracja po bloku (`bufferLength.ts` `bufferMinutes(cost)`): 5 min na każde 6 punktów kosztu całości (`BUFFER_POINTS`), 5–20 min; progi –
+  cztery pule (`minCosts`, D711; reguły `dekompresja.md`).
 - „Zaznaczone: … energia” (`groupSummary.ts` `poolPoints`) – suma kosztów całości.
 - Testy: `koszt-calosci.test.ts` (przykład 1.12, przedłużenie, wcześniejszy koniec, zmiana kosztu, grupa, luka, przełączenia, suma, prośba bez bloku,
   „Odcinam się” z D702, granica wersji); DSL – `ScenarioOptions.v` (wersja reguł zdarzeń; `v: 25` – dzień sprzed 1.40.0, migawka na

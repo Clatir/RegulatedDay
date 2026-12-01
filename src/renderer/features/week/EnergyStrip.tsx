@@ -14,6 +14,8 @@ import {
   ASSUMED_CAPTION,
   ASSUMED_FACTOR,
   ENERGY_SCALE,
+  cutoffAt,
+  cutoffText,
   hoverText,
   nearestSample,
   POOL_COLOR,
@@ -139,6 +141,12 @@ export function EnergyStrip({ date, track, lo, ppm, height }: { date: string; tr
               </g>
             )
           })}
+          {/* D710: „Odcinam się” over the strip – grey, hatched (as on the lanes of „Dziś”). */}
+          {track.cutoffs?.map((c) => (
+            <rect key={`cut-${c.from}`} x={0} width={STRIP_WIDTH} y={axisY(c.from, lo, ppm)} height={Math.max(2, (c.to - c.from) * ppm)} style={{ fill: 'var(--color-cutoff-hatch)' }} data-testid="week-energy-cutoff" data-from={c.from} data-to={c.to}>
+              <title>{cutoffText(c)}</title>
+            </rect>
+          ))}
         </svg>
       </div>
       {/* Out of the column (it clips what leaves it, T1287): on the page, at the strip's sample. */}
@@ -149,7 +157,7 @@ export function EnergyStrip({ date, track, lo, ppm, height }: { date: string; tr
             style={hover.place}
             data-testid={`week-energy-hover-${date}`}
           >
-            {hoverText(sample.at, sample, supposedAt(track, sample.at))}
+            {hoverText(sample.at, sample, supposedAt(track, sample.at), cutoffAt(track.cutoffs, sample.at))}
           </div>,
           document.body
         )}

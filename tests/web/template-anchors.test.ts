@@ -143,14 +143,14 @@ describe('T3472 – kotwica poluzowana tylko za blokiem naprawdę trzymanym na g
   }
   const p = block({ id: 'p', cat: 'inne', at: '10:00', min: 60, origin: 'user' })
 
-  it('bufor dekompresji między p i c (idzie za p): zaznaczone p i c, +30 – c zostaje „po bloku” bufor', () => {
+  it('regeneracja po bloku p (dawny bufor, 1.43 – T3374) między p i c zostaje na godzinie jak każdy „po bloku”: zaznaczone p i c, +30 – c przesuwa się z godziną', () => {
     const bf: PlanBlock = { ...block({ id: 'bf', cat: 'regeneracja', at: '11:00', min: 15, origin: 'user' }), origin: 'decompress', sourceId: 'p', anchor: 'p', startMin: null }
     const c = block({ id: 'c', cat: 'inne', after: 'bf', min: 30, origin: 'user' })
     const d = day([p, bf, c])
     const j = judgeGroup(d, ['p', 'c'], { k: 'shift', minutes: 30 }, TODAY)
     expect(j.along).toEqual(['c'])
     const { after } = shiftedPlan(d, j.take, 30, TODAY, j.along)
-    expect(fields(after, 'p', 'c')).toEqual({ p: [lm('10:30'), null, null], c: [null, null, 'bf'] })
+    expect(fields(after, 'p', 'c')).toEqual({ p: [lm('10:30'), null, null], c: [lm('11:45'), null, null] })
   })
 
   it('odwołany k między p i c (zostaje w planie za p): c zostaje „po bloku” k', () => {

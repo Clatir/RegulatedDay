@@ -9,7 +9,7 @@
  * stays), the line of „Dziś” says „Zakończono o HH:MM · Cofnij”.
  */
 import { useState } from 'react'
-import type { TimerResult } from '@shared/api'
+import type { TimerResult, WidgetActResult } from '@shared/api'
 import { END_AT_LABEL, endAtLineText, endAtWritten, parseEndAt, type EndAtRange } from '@shared/blockEnd'
 import { pastHappened } from '@shared/engine/confirmPast'
 import { atOf } from '@shared/engine/grid'
@@ -20,11 +20,14 @@ import { finishedLabel } from '@shared/widget'
 import { useBusy } from '../../lib/busy'
 import { useEscapeLayer } from '../../lib/escape'
 import { UNDO_DONE } from '../../lib/undoStack'
+import { reloadData } from '../../store/data'
 import type { DayModel } from '../../store/day'
 import { showGroupLine, UndoNotDone, type GroupAnswer } from '../../store/groupLine'
 import { toast } from '../../store/ui'
-import { HAPPENED_LABEL } from '../plan/groupMenu'
+import { HAPPENED_LABEL, PAUSE_LABEL } from '../plan/groupMenu'
 import { confirmPast } from './ConfirmPast'
+import { nightAt, pausableFront, resumablePaused } from '@shared/engine/modes'
+import { costText } from '@shared/costText'
 
 /**
  * Today now: the block running in front (null – none), those running behind (D675), the running ones „Zaparkuj” stops (D682 – not a fixed block nor a
@@ -37,9 +40,13 @@ export interface BlockNow {
   past: ReadonlySet<string>
   /** D700: the running blocks (in front and behind) – where the field of „Zakończ o…” may go (from the start to now; first – the planned end, at most now). */
   endAt: ReadonlyMap<string, EndAtRange>
+  /** D714: the block in front „Pauza” stops (`pausableFront` – as the bar); null – none. */
+  pausable: string | null
+  /** D714: today's paused blocks „Wznów” of the menu resumes – only on the bar's conditions (`resumablePaused`: nothing in front, no request, no „Odcinam się”, not night). */
+  resumable: ReadonlySet<string>
 }
 
-const NOTHING: BlockNow = { front: null, behind: new Set(), parkable: new Set(), past: new Set(), endAt: new Map() }
+const NOTHING: BlockNow = { front: null, behind: new Set(), parkable: new Set(), past: new Set(), endAt: new Map(), pausable: null, resumable: new Set() }
 
 /** What the day `model` has now (D666, D670, D674, D675) – only today; another day – nothing. */
 export function blockNowOf(model: DayModel, today: string): BlockNow {
@@ -57,7 +64,16 @@ export function blockNowOf(model: DayModel, today: string): BlockNow {
       return [[x.info.id, { from, to: Math.max(from, nowMin), initial: Math.max(from, Math.min(lm(x.plannedEnd), nowMin)), cap: x.info.fixed ? lm(x.plannedEnd) : null, gaps }]]
     })
   )
-  return { front: t.fg?.info.id ?? null, behind: new Set(t.bg.map((x) => x.info.id)), parkable: new Set(parkable), past: new Set(pastHappened(model.state).map((x) => x.id)), endAt }
+  const night = nightAt(model.state, model.ctx.now)
+  return {
+    front: t.fg?.info.id ?? null,
+    behind: new Set(t.bg.map((x) => x.info.id)),
+    parkable: new Set(parkable),
+    past: new Set(pastHappened(model.state).map((x) => x.id)),
+    endAt,
+    pausable: pausableFront(t.fg, night) ? t.fg!.info.id : null,
+    resumable: new Set(resumablePaused(model.state, t, night))
+  }
 }
 
 /** A call of the main process that failed (IPC): our words, never Electron's (as T3197). */
@@ -85,6 +101,8 @@ export async function endBlockAt(date: string, id: string, minute: number, range
   }
   // Review r1: the end as written – in a pause its start, a fixed block at most its planned end (`endAtWritten`).
   showGroupLine('today', { text: endAtLineText(range ? endAtWritten(range, minute) : minute), undo: () => undoEndAt(date, id) })
+  // 1.43.0: the window reads the data again at once (never only by the main process's signal).
+  await reloadData()
   return true
 }
 
@@ -98,7 +116,9 @@ async function undoEndAt(date: string, id: string): Promise<GroupAnswer> {
     toast('Nie cofnięto – sprawdź oś.', 'error')
     throw new UndoNotDone()
   }
-  return r.ok ? UNDO_DONE : `Nie cofnięto: ${r.why ?? 'nie udało się zapisać'}`
+  if (!r.ok) return `Nie cofnięto: ${r.why ?? 'nie udało się zapisać'}`
+  await reloadData()
+  return UNDO_DONE
 }
 
 /** The button „Zakończ o…” of the panel and, open, its field (Enter or „Zakończ” – the end; Esc or „Anuluj” – nothing). */
@@ -158,11 +178,60 @@ function EndAtButton({ id, date, range }: { id: string; date: string; range: End
   )
 }
 
+/** A click of the bar's action from the window that never reached the main process (IPC): our words, never Electron's (as T3197). */
+export const BAR_ACT_FAILED_TEXT = 'Nie zapisano – sprawdź oś.'
+
+/**
+ * A click of the bar's own action with the block's id, from the block's panel or the menu of its tile (1.43.0): its line „… · Cofnij” stands in the bar as
+ * before; a refusal is said in the window too (the bar's words – the bar may be hidden), and after a write the window reads the data again at once (never
+ * only by the main process's signal of a change). True – written.
+ */
+async function barAction(action: 'finished' | 'park' | 'pause', id: string): Promise<boolean> {
+  let r: WidgetActResult | null | void
+  try {
+    r = await window.rd.widgetAction(action, id)
+  } catch (e) {
+    console.warn(`okno: akcja paska ${action}`, e)
+    toast(BAR_ACT_FAILED_TEXT, 'error')
+    return false
+  }
+  if (r && !r.ok) {
+    toast(r.why ?? BAR_ACT_FAILED_TEXT, r.why ? 'info' : 'error', 8000)
+    return false
+  }
+  await reloadData()
+  return true
+}
+
 /** „Skończyłem: <nazwa>” (D666, D669): the main process ends the block as the bar's button does – the bar says „Skończono: … · Cofnij”. */
-export const finishBlock = (id: string): void => void window.rd.widgetAction('finished', id)
+export const finishBlock = (id: string): Promise<boolean> => barAction('finished', id)
 
 /** „Zaparkuj” of a running block (D682): the main process parks it – it stops now, not done; the bar says „Zaparkowano: … · Cofnij”. */
-export const parkBlock = (id: string): void => void window.rd.widgetAction('park', id)
+export const parkBlock = (id: string): Promise<boolean> => barAction('park', id)
+
+/** D714: „Pauza” of the block in front – the bar's own action (`pause`), with the block's id (another one in front by then – refused, T3389). */
+export const pauseBlock = (id: string): Promise<boolean> => barAction('pause', id)
+
+/** D714: „Wznów” of a paused block (and „Start” of the panel): the main process starts it; a cost after the boundary asks the second click. */
+export async function startBlockNow(date: string, block: string): Promise<void> {
+  const failed = (e: unknown) => void toast(`Nie zaczęto bloku: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000)
+  // 1.43.0: a start written – the window reads the data again at once.
+  const confirmed = async () => {
+    try {
+      if ((await window.rd.timer({ a: 'start', block, day: date, confirm: true })).ok) await reloadData()
+    } catch (e) {
+      failed(e)
+    }
+  }
+  try {
+    const r = await window.rd.timer({ a: 'start', block, day: date })
+    if (r.confirm) toast(costText('Start', r.confirm), 'info', 10_000, { label: 'Potwierdź', run: () => void confirmed() })
+    else if (!r.ok && r.why) toast(r.why, 'info')
+    else if (r.ok) await reloadData()
+  } catch (e) {
+    failed(e)
+  }
+}
 
 /** „Odbył się wg planu” of `ids` (D670): the write and the toast with „Cofnij” of „Potwierdź minione wg planu” (D655). */
 export const happenedByPlan = (date: string, ids: readonly string[]): Promise<boolean> => confirmPast(date, ids)
@@ -173,13 +242,19 @@ export function BlockNowActions({ now, id, name, date }: { now: BlockNow; id: st
   return (
     <>
       {now.front === id && (
-        <button type="button" className="btn btn-accent max-w-full truncate" title={finishedLabel(name)} onClick={() => finishBlock(id)} data-testid="block-finish">
+        <button type="button" className="btn btn-accent max-w-full truncate" title={finishedLabel(name)} onClick={() => void finishBlock(id)} data-testid="block-finish">
           {finishedLabel(name)}
         </button>
       )}
       {now.endAt.has(id) && <EndAtButton id={id} date={date} range={now.endAt.get(id)!} />}
+      {/* D714: „Pauza” of the block in front – the bar's rule and action. */}
+      {now.pausable === id && (
+        <button type="button" className="btn" onClick={() => void pauseBlock(id)} data-testid="block-pause">
+          {PAUSE_LABEL}
+        </button>
+      )}
       {now.parkable.has(id) && (
-        <button type="button" className="btn" onClick={() => parkBlock(id)} data-testid="block-park">
+        <button type="button" className="btn" onClick={() => void parkBlock(id)} data-testid="block-park">
           Zaparkuj
         </button>
       )}

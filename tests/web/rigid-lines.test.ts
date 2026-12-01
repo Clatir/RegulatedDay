@@ -60,7 +60,7 @@ describe('D708 – linie nad osią „Dziś”', () => {
     act(() => root.render(createElement(RigidLines, { model: m, seen: null, isToday: true, ahead: true, nameOf: (b: PlanBlock) => b.name ?? b.id })))
     expect(q('overrun-line')!.textContent).toContain('Nachodzi na „Raport”')
     expect(q('overrun-line-act')!.textContent).toBe('Przesuń resztę o 20 min')
-    expect(q('buffer-proposal')!.textContent).toContain('Bufor po „Spotkanie”')
+    expect(q('buffer-proposal')!.textContent).toContain('Regeneracja po „Spotkanie” (15 min)')
     expect(q('buffer-proposal-insert')!.textContent).toBe('Wstaw')
     // Nothing moved by itself: the report at its hour, no buffer in the plan.
     expect(m.ctx.plan.some((b) => b.origin === 'decompress')).toBe(false)
@@ -88,7 +88,7 @@ describe('D708 – linie nad osią „Dziś”', () => {
     const m = model(plan, '08:00', s)
     act(() => root.render(createElement(RigidLines, { model: m, seen: null, isToday: false, ahead: true, nameOf: (b: PlanBlock) => b.name ?? b.id })))
     expect(q('buffer-proposal')!.getAttribute('data-source')).toBe('early')
-    expect(q('buffer-proposal')!.textContent).toContain('Bufor po „Rano”')
+    expect(q('buffer-proposal')!.textContent).toContain('Regeneracja po „Rano”')
   })
 
   it('dziś: najbliższa według prognozy – spotkanie zaczęte wcześniej niż w planie kończy się przed drugim', () => {

@@ -138,9 +138,18 @@ export function nearestSample(track: Pick<EnergyTrack, 'samples'> | null | undef
 }
 
 /** The words of the hover (D500): „10:30 · głowa 71 · emocje 66 · bodźce 41 · ciało 58”; on the assumed part of today's curve (D641) „ · zakładane” after them. */
-export function hoverText(at: number, v: Record<Pool, number>, supposed = false): string {
-  return [logicalClock(at), ...POOLS.map((p) => `${POOL_NAME[p]} ${Math.round(v[p])}`), ...(supposed ? [SUPPOSED_WORD] : [])].join(' · ')
+export function hoverText(at: number, v: Record<Pool, number>, supposed = false, cutoff = false): string {
+  return [logicalClock(at), ...POOLS.map((p) => `${POOL_NAME[p]} ${Math.round(v[p])}`), ...(supposed ? [SUPPOSED_WORD] : []), ...(cutoff ? [CUTOFF_HOVER] : [])].join(' · ')
 }
+
+/** D710: what the hover of the lanes adds in „Odcinam się”. */
+export const CUTOFF_HOVER = 'odcięcie – koszty stoją'
+/** D710: the caption of a span of „Odcinam się” on the axis – „Odcięcie 10:00–10:45”. */
+export const cutoffText = (s: { from: number; to: number }): string => `Odcięcie ${logicalClock(s.from)}–${logicalClock(s.to)}`
+/** D710: whether a minute stands in a span of „Odcinam się” (its start in, its end out). */
+export const cutoffAt = (spans: ReadonlyArray<{ from: number; to: number }> | undefined, at: number): boolean => (spans ?? []).some((x) => at >= x.from && at < x.to)
+/** D710: the fill of a span of „Odcinam się” – grey, hatched across (the theme's tokens `--color-cutoff`, `--color-cutoff-hatch`). */
+export const CUTOFF_FILL = 'repeating-linear-gradient(135deg, var(--color-cutoff-hatch) 0 2px, transparent 2px 7px), var(--color-cutoff)'
 
 /**
  * D641: the runs of the strip cut where each assumed part of the track begins and ends – `supposed` on those inside one (drawn fainter and dashed);

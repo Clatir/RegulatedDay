@@ -365,7 +365,8 @@ describe('runda 2 przeglądu (N6)', () => {
     expect(row('duration-hint')).not.toBeNull()
     await act(async () => root!.render(shown(analiza(30), { begun: true })))
     expect(row('duration-hint')).toBeNull()
-    for (const origin of ['decompress', 'session', 'lecture', 'zjazd'] as const) {
+    // D712: a regeneration put in after a block is a block as any – the hint too (before: a buffer of decompression had none).
+    for (const origin of ['session', 'lecture', 'zjazd'] as const) {
       await act(async () => root!.render(shown({ ...analiza(30), origin })))
       expect(row('duration-hint'), origin).toBeNull()
     }

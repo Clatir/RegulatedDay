@@ -3,7 +3,7 @@
  * the value they will have, in the words of the fields' own labels. A change from today or „od dziś” is already in force, a
  * past one too – only those from a day after today are planned. No DOM: the list on the settings page draws it.
  */
-import { DAY_TYPE_NAMES, isPlain, type SettingsChange } from '@shared/model/settings'
+import { DAY_TYPE_NAMES, isPlain, patchOf, type SettingsChange } from '@shared/model/settings'
 import { NUMBER_FIELDS, TOGGLE_FIELDS, settingValueText } from '@shared/model/fields'
 import { isPlannedChange, withdrawRefusal, type WithdrawFixed } from '@shared/model/settingsWithdraw'
 
@@ -50,7 +50,8 @@ function itemsOf(patch: Record<string, unknown>, names: PlannedNames): PlannedIt
       else out.push({ label: 'Inne ustawienie', value: '' })
     }
   }
-  walk(patch, [])
+  // T3384: the old one threshold of „Regeneracja po bloku” (≤ 1.42) said as the four it is read as (`patchOf`).
+  walk(patchOf(patch), [])
   // One line for what we cannot name, however many such fields the change has.
   return out.filter((i, at) => i.label !== 'Inne ustawienie' || out.findIndex((x) => x.label === i.label) === at)
 }

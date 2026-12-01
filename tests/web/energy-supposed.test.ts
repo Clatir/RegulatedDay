@@ -22,7 +22,6 @@ import { parallelChange, parallelHint } from '@renderer/features/today/dayPush'
 import { restLeftIn } from '@renderer/features/week/weekSelect'
 import { dragGoing } from '@renderer/features/plan/groupDrag'
 import { groupBands } from '@renderer/features/week/DayGrid'
-import { DECOMPRESS_HINT } from '@shared/engine/decompress'
 import { EnergyLanes, EnergyLegend } from '@renderer/features/plan/EnergyLanes'
 import { ASSUMED_NOW_OPACITY, hoverText, STRIP_OPACITY, SUPPOSED_FACTOR, SUPPOSED_LEGEND, supposedAt, supposedRuns } from '@renderer/features/plan/energyDraw'
 import { reserveCauseText } from '@renderer/features/plan/ReserveCauseHint'
@@ -425,11 +424,7 @@ describe('D642 po przeglądzie 3 – upuszczenie, reszta dnia, bufor, D646, pasm
     expect(restLeftIn({ blocks }, ['s'])).toBe(false)
     expect(restLeftIn({ blocks: [...blocks, tile('q', lm('12:00'), lm('12:30'), { pushable: true })] }, ['s'])).toBe(true)
   })
-  it('zakładany bufor dekompresji: podpowiedź bufora z dopiskiem „zakładany”', async () => {
-    const item = { id: 'dk', startMin: lm('07:00'), endMin: lm('07:15'), title: 'Dekompresja', marks: [], color: '#6FA89A', categoryId: 'inne', background: false, decompress: true, supposed: true as const }
-    await render(createElement(Timeline, { items: [item], markers: [], selected: null, onSelect: () => undefined, from: 360, to: 600 }))
-    expect(q('block-dk')!.getAttribute('title')).toBe(`${DECOMPRESS_HINT} · zakładany (blok planu niezaczęty)`)
-  })
+  // D712, D713: no tile of a buffer of decompression any more (a regeneration after a block is a block of Regeneracja as any).
   it('D646: stały miniony bez startu – ramka, nieprzygaszony; zaczęty i skończony albo „odbył się” – przygaszony, bez ramki', async () => {
     const fixed = (id: string, at: string): PlanBlock => ({ ...block({ id, cat: 'inne', at, min: 30, fixed: true, origin: 'user' }), costs: costs(0, 0, 0, 0) })
     const s = sc([fixed('f', '07:00'), fixed('r', '07:30'), fixed('o', '08:00'), LATER]).checkin('06:30', FULL).ran('r', '07:30', '08:00')

@@ -11,6 +11,7 @@ import type { AnyEvent, Answer } from '../model/events'
 import type { Pool } from '../model/categories'
 import type { DayContext, DayState } from './day'
 import { computeEnergy, type EnergyState } from './energy'
+import { OPEN } from './facts'
 import { atOf, logicalSpan, type Grid } from './grid'
 import type { HorizonWhen } from './week'
 import { logicalMinuteOf } from '../time/day'
@@ -44,6 +45,23 @@ export interface EnergyTrack {
    * (`reserveCauses`). Absent – a track without them (built by hand): the descents read from the samples.
    */
   drops?: Array<{ pool: Pool; at: number; id: string | null }>
+  /** D710: the spans of „Odcinam się” (`cutoffSpans`) – drawn over the lanes, the hover in one says „odcięcie – koszty stoją”. Absent – none. */
+  cutoffs?: ReadonlyArray<{ from: number; to: number }>
+}
+
+/**
+ * D710 (D702): the spans of „Odcinam się” of a counted day in logical minutes, in time order – one going on up to now (`state.now`); an empty
+ * one (ended at its start) – none. The axis of „Dziś” and the lanes of G · E · B · C draw them („Odcięcie HH:MM–HH:MM”).
+ */
+export function cutoffSpans(state: Pick<DayState, 'grid' | 'facts' | 'now'>): Array<{ from: number; to: number }> {
+  return state.facts.disconnect
+    .flatMap((d) => {
+      const to = Math.min(d.to === OPEN ? state.now : d.to, state.grid.length)
+      if (to <= d.from) return []
+      const at = logicalSpan(state.grid, d.from, to)
+      return [{ from: at.startMin, to: at.endMin }]
+    })
+    .sort((a, b) => a.from - b.from)
 }
 
 /**
@@ -110,8 +128,13 @@ export function columnEnergy(ctx: DayContext, state: DayState, when: HorizonWhen
   if (when === 'future') return assumedEnergy(ctx, state, moduleOn)
   const assumePlan = plan && when === 'today'
   const e = computeEnergy(ctx, state, { moduleOn, assumePlan })
-  if (when === 'past' || e.known || !e.enabled) return energyTrack(ctx.date, state.grid, e)
-  return assumedEnergy(ctx, state, moduleOn, assumePlan)
+  return withCutoffs(when === 'past' || e.known || !e.enabled ? energyTrack(ctx.date, state.grid, e) : assumedEnergy(ctx, state, moduleOn, assumePlan), state)
+}
+
+/** D710: a track with the day's spans of „Odcinam się” (`cutoffSpans`); none – the track itself. */
+export function withCutoffs(track: EnergyTrack | null, state: Pick<DayState, 'grid' | 'facts' | 'now'>): EnergyTrack | null {
+  const cutoffs = track ? cutoffSpans(state) : []
+  return track && cutoffs.length ? { ...track, cutoffs } : track
 }
 
 /** What the dot of a day of the month and the strip share – the light module the window imports (`energyCurve.ts`, T2607). */

@@ -10,7 +10,7 @@ import { compareEvents, isKnown, type AnyEvent } from '../model/events'
 import type { DayState } from './day'
 import { OPEN } from './facts'
 import { atOf, idxOf, type Grid } from './grid'
-import type { TimerNow } from './timer'
+import { heldByRequests, type TimerNow } from './timer'
 
 export interface Modes {
   session: boolean
@@ -88,6 +88,27 @@ export function modesOf(state: DayState, t: TimerNow, events: readonly AnyEvent[
   const fewer = fewerOn(events)
   const open = state.facts.disconnect.find((d) => d.to === OPEN)
   const disconnect = open ? atOf(state.grid, open.from) : null
-  const night = now >= atOf(state.grid, state.bedtime.effective) || now < atOf(state.grid, state.wake)
+  const night = nightAt(state, now)
   return { session, classMode, fewer, disconnect, night, quiet: session || classMode || fewer }
+}
+
+/** The night's quiet at `now` (ms): from the effective bedtime to the wake. */
+export const nightAt = (state: Pick<DayState, 'grid' | 'bedtime' | 'wake'>, now: number): boolean => now >= atOf(state.grid, state.bedtime.effective) || now < atOf(state.grid, state.wake)
+
+/**
+ * D714: whether „Pauza” stands for the block running in front – one rule for the bar (`engineView`), the panel of the block and the menu of its tile in
+ * „Dziś” (`blockNowOf`): a block in front, not fixed nor a session, not in the night's quiet (the engine refuses a fixed one – `timer.ts` `pause`).
+ */
+export const pausableFront = (fg: Pick<TimerNow, 'fg'>['fg'], night: boolean): boolean => !!fg && !fg.info.fixed && fg.info.rules.kind !== 'session' && !night
+
+/**
+ * D714 (reviews r3, r4, control high): the paused blocks „Wznów” of the menu of a tile in „Dziś” stands for (`blockNowOf`) – where the bar has a „Wznów”
+ * for them (its lines „Wznów · Zaparkuj”, `engineView`): nothing in front, no „Odcinam się” open (the bar shows only „Wracam”), not in the night's quiet,
+ * and not a block a running request interrupted (`heldByRequests` – every one of them comes back after its request's „Koniec”). A request carried over
+ * from before 04:00 runs on the day before – it interrupted no block of this day (the bar hides only its own „Wznów: <nazwa>” button then).
+ */
+export function resumablePaused(state: DayState, t: Pick<TimerNow, 'fg' | 'paused'>, night: boolean): string[] {
+  if (t.fg || night || state.facts.disconnect.some((d) => d.to === OPEN)) return []
+  const held = new Set(heldByRequests(state))
+  return t.paused.filter((p) => !held.has(p.info.id)).map((p) => p.info.id)
 }

@@ -662,7 +662,7 @@ export interface DayChanged {
  * T3467 (D708 p. 3, D721): the selected blocks that follow a moved one (`along`) through a block „po bloku” not selected – that one stays at its hour, so
  * the anchor that carried them stays too: each moves by `minutes` from where it stands (`startOf`), with that hour instead of its anchor (as the other
  * selected ones). The patches of them; the others of `along` follow their anchor as before. T3472: only past a block the rule really keeps at its hour
- * (`anchorsToHours` – not a buffer of decompression, a begun, parked or cancelled block, one with no place: those keep their anchor and carry the next) –
+ * (`anchorsToHours` – not a begun, parked or cancelled block, one with no place: those keep their anchor and carry the next) –
  * the chain of anchors of a block reaches such a block before a moved one. The start may fall out of the logical day: `judgeGroup` leaves such a block
  * (`poza dniem`, T3471).
  */
@@ -779,7 +779,7 @@ export function removedDay(day: GroupDay, raw: Raw | null, take: readonly string
   const file = dayFileFrom(r, date)
   const undo: RemovalUndo[] = []
   for (const id of take) {
-    if (leavesByCancel(id, day.ctx.snapshot, file)) {
+    if (leavesByCancel(id, day.ctx.snapshot, file, { date, plan: day.ctx.plan })) {
       r = setCancelled(r, id, true)
       undo.push({ id, raw: null })
     } else {

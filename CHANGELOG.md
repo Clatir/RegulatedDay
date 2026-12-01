@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.44.0
+Zamiana bloków przeciągnięciem: chwyć blok za prawą połowę i upuść na inny – zamienią się miejscami.
+
+**Zamiana przeciągnięciem**
+- Blok chwycony w lewej połowie przeciąga się jak dotąd. Nad prawą połową kursor ⇄: przeciągnięty nad inny blok pokazuje na nim ramkę i „⇄ Zamień z „X””, a po puszczeniu oba zamieniają się miejscami. Na pustym miejscu albo nad blokiem, z którym zamiana nie jest możliwa – zwykłe przesunięcie.
+- Para trzyma brzegi: blok na wcześniejszym miejscu zaczyna się tam, gdzie zaczynało się to miejsce, a ten na późniejszym kończy się tam, gdzie się kończyło; długości bez zmian (A 9:00–10:00 i B 10:00–10:30 → B 9:00–9:30, A 9:30–10:30). Inne bloki się nie ruszają.
+- Działa na osi „Dziś” i „Szablonów” oraz w „Tygodniu” i „3 dniach” – także między dniami. Dzisiejszy miniony blok (także zaczęty albo skończony) zamienia się tylko na „teraz” albo później, a jego przebieg schodzi z dnia jak przy przeciągnięciu.
+- Dymek „Zamieniono: A ↔ B · Cofnij”; gdy zamienione leżą na innych blokach – linia z „Rozsuń”. Grupa zaznaczonych i kopia z Ctrl działają jak dotąd.
+
+**„Po bloku” zostaje na swojej godzinie także w „Szablonach”**
+- Gdy w szablonie przeciągasz, zamieniasz albo przesuwasz („Przesuń o…”) blok, do którego coś jest zakotwiczone, blok „po bloku” zostaje tam, gdzie stał – jak w „Dziś”. Reszta grupy równoległej, której pierwszy blok przeciągasz, też zostaje na miejscu.
+
+**Poprawki**
+- „Przesuń o…” i przeciągnięcie zaznaczonych: zaznaczony blok za niezaznaczonym blokiem „po bloku” przesuwa się razem z resztą zaznaczonych (dotąd stał).
+- Puszczenie Ctrl w trakcie przeciągania bez ruchu myszy przywraca podpowiedź „Równolegle z …”.
+
+## 1.43.0
+Regeneracja po bloku zamiast buforów dekompresji: progi osobno dla G, E, B i C, przełącznik „auto / zawsze / nigdy” przy bloku, rutynie i podkategorii, a „Wstaw” kładzie zwykły blok Regeneracji. Czas „Odcinam się” widać na osi i pasach energii.
+
+**Regeneracja po bloku**
+- Po długim bloku, którego koszt w którejś puli sięga progu, nad osią „Dziś” stoi linia „Regeneracja po „X” (N min) · Wstaw”. Nic nie wstawia się samo.
+- „Wstaw” kładzie zwykły blok Regeneracji „po bloku” X – ze sposobem dobranym jak przy „Wstaw regenerację tutaj”; kolejne bloki rozsuwają się jak przy każdym wstawianiu, a po regeneracji nie ma 5 min przejścia – ona sama jest przerwą. Linia „Wstawiono regenerację po „X” · Cofnij”.
+- W Ustawieniach („Plan dnia”) cztery progi: „Proponuj regenerację po bloku, gdy koszt G / E / B / C ≥ …”, domyślnie 9. Twój dawny próg przeliczył się ×3 na wszystkie cztery pule.
+- Przełącznik „Regeneracja po bloku: auto / zawsze / nigdy” w panelu bloku (także nowego, w „Szablonach” i seriach), w „Tygodniu” i „3 dniach” w okienku kosztu kafelka i w okienku nowego bloku, przy rutynie, wariancie i podkategorii (domyślny dla ich bloków). „Zawsze” – propozycja także po tanim albo krótkim bloku (po tanim najkrótsza, 5 min), „nigdy” – bez propozycji; wyłączone propozycje w Ustawieniach wyłączają wszystko.
+- Bufory zapisane wcześniej w dniach są teraz zwykłymi blokami Regeneracji swojej długości – wyglądają, liczą się i edytują jak każdy taki blok.
+
+**Pauza w panelu i menu bloku**
+- „Pauza” jest także w panelu bloku „Dziś” (obok „Skończyłem” i „Zaparkuj”) i w menu kafelka – dla bloku biegnącego z przodu, który nie jest stały ani sesją, jak w pasku. Zapauzowany ma „Wznów”.
+- Blok zaczęty i zaparkowany (to jego koniec, niezrobiony) ma w rytuale wieczornym wiersz „zaparkowany w trakcie – reszta niezrobiona · Zostaw”.
+
+**„Odcinam się” na osi**
+- Czas „Odcinam się” to szary, skośnie kreskowany pas przez oś „Dziś” i pasy G · E · B · C z podpisem „Odcięcie HH:MM–HH:MM”; trwające – do „teraz”. Dymek pasów w tym czasie dopisuje „odcięcie – koszty stoją”. W „Tygodniu” i „3 dniach” ten sam szary pas na pasku energii kolumny.
+
+**Poprawki**
+- Po „Usuń” (z menu kafelka albo klawiszem Delete), „Skończyłem”, „Zaparkuj” i „Pauza” widok „Dziś” zmienia się od razu – także gdy OneDrive akurat trzyma plik dnia (okno czyta go jeszcze raz po chwili). Dotąd blok potrafił zostać na osi, a druga próba dawała „Bez zmian · Tych bloków nie ma już w planie dnia”.
+- Odmowa „Skończyłem”, „Zaparkuj” i „Pauza” z panelu bloku albo menu kafelka pojawia się w oknie, nie tylko na pasku pulpitu.
+- Pasek pulpitu nie jest pusty, gdy wczoraj został blok biegnący w tle: wczorajszy blok w tle nie trzyma paska, a wczorajszy blok z przodu – tylko dopóki dziś nic nie zaczniesz. Plan poranny pyta o taki blok: „„X” biegnie (w tle) od wczoraj HH:MM · Skończyłem o planowanym końcu · Zostaw” – nic nie kończy się samo.
+
 ## 1.42.0
 Koszt bloku to teraz koszt całego bloku: suma liczb z kafelków to dokładnie tyle, ile schodzi na pasach energii. Bloki stoją tam, gdzie je postawisz – nic nie przesuwa się samo. „Zaplanuj…” pokazuje pod polami wycinek dnia jak w „Dziś”, a sprawę postawisz równolegle z wybranym blokiem. Blok zakończysz o wybranej godzinie, miniony przeniesiesz na później, a bloki skopiujesz na inny dzień przez Ctrl+C / Ctrl+V.
 

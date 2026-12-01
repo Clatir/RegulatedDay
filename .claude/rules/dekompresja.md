@@ -3,72 +3,63 @@ paths:
   - "src/shared/engine/decompress.ts"
   - "src/shared/engine/bufferLength.ts"
   - "src/shared/engine/forecast.ts"
+  - "src/shared/engine/context.ts"
+  - "src/renderer/features/today/RigidLines.tsx"
+  - "src/renderer/features/plan/RegenAfterField.tsx"
+  - "src/renderer/features/today/dayPush.ts"
   - "tests/unit/engine/decompress.test.ts"
-  - "tests/web/decompress-take.test.ts"
+  - "tests/unit/engine/regen-after.test.ts"
+  - "tests/web/regen-after-ui.test.ts"
   - "tests/e2e/decompress.spec.ts"
 ---
 
-# Bufory dekompresji (N7)
+# Regeneracja po bloku (dawniej bufory dekompresji, N7)
 
-Źródło prawdy: D386, D403, D569, D580–D583 (`docs/decyzje.md`), `docs/specyfikacja-rozszerzen.md` „## 13”, decyzje T2450–T2458.
+Źródło prawdy: D386, D569, D696 p. 9, D708 p. 5, D711, D712 (`docs/decyzje.md`), specyfikacja – wiersz „Regeneracja po bloku” w „Macierzy ustawień”
+(Grep `Regeneracja po bloku (D386`). Do 1.42 bufor był osobnym rodzajem bloku (T2450–T2489, archiwum reguł w historii gita).
 
-## Plan
-- D708 p. 5: bufor nigdy nie wstawia się sam – `planWithBuffers` zostawia tylko bufory z pliku dnia (wstawione „Wstaw”, zmienione, zaczęte; wyłączone
-  ustawienie zdejmuje niezaczęte – `offBuffers`); dawne wyliczanie to `plannedBuffers(d, only?)` (propozycje i „Wstaw”: `context.ts` `bufferProposals`,
-  `insertedBuffer`; okno – `RigidLines.tsx`). Opis niżej to reguły tego wyliczania i buforów zapisanych.
-- Bufory wyliczane, nigdy zapisywane (T2450, do 1.42 – plan dnia):
-  `dayContextOf` → `planWithBuffers` (ustawienie `settings.decompress` w chwili planowanego końca źródła – `decompressOn`, `setsDecompress` – bez
-  takiej zmiany w rd.json ta sama lista; `DayContext.basePlan` – plan pliku, gdy bufory coś zmieniły; `replanned`). Źródło: blok planu na pierwszym
-  planie, nie regeneracja, nie obok innego, długość z planu i „Przedłuż” (`foldFacts` zdarzeń dnia) ≥ próg, max(głowa, emocje, bodźce) z `blockCosts` ≥ próg.
-  Bufor: `origin: 'decompress'`, kategoria `regeneracja`, nazwa „Dekompresja”, kotwica = źródło, id `decompressBlockId`, `PlanBlock.decompress`
-  (koszt, pora snu z planu; plik go nie pisze – `blockJson`). Miejsce i rozsuwanie na osi planu – różnica dwóch prognoz od początku dnia
-  (`placementOf`, pamięć po kluczu – `bufferRuns`); długość `bufferLength.ts` (`bufferMinutes(koszt)` – 5 min na 6 punktów kosztu całości, D696 p. 9, długość bloku bez znaczenia; `bufferRoom` – liść, bez cyklu z `forecast.ts`).
-  `forecast.ts`: bufor zaraz po faktycznym końcu źródła (ranga przed blokami o tym samym kluczu), długość od nowa po „Przedłuż”, przycięty do
-  stałego i pory snu, po trybie sesji i zajęć (`afterModes`), bez bufora przejścia po nim; minął (start innego bloku po końcu źródła albo
-  cały jego czas) – odpada; zakotwiczone do źródła stoją po buforze (`BlockInfo.after` – `plannedSpan` i prognoza; bez miejsca bufora – za źródłem;
-  `anchor` zostaje źródłem dla „Dalej”, paska i „Koniec pracy”, T2461). Dziś bufor, którego chwila minęła według faktów (`passedToday`: inny blok
-  zaczęty po źródle, „Cofnij” startu, cały czas minął, brak 5 min przed stałym / porą snu; źródło zaparkowane albo odwołane przed startem),
-  nie stoi w planie i nie przesuwa (T2463) – reguła prognozy: chwila po sesji / zajęciach (`afterSpans` w `bufferLength.ts`, wspólne z
-  `forecast.ts`, T2476), długość z planu po przycięciu; liczone po ułożeniu (`layBuffers` drugi raz bez minionych). Bufor zmieniony przez Ciebie
-  (`cost` null) – długość jak ustawiłeś, bez przycięcia, start jej nie nadpisuje (T2477); bufor zakotwiczony do bloku („po: Y”) blokuje drugi.
-  Odwołanie = `cancelled` pliku dnia (`leavesByCancel`), `bufferUnder` + `decompressWarning` – blok pracy na buforze (okno). Testy: `decompress.test.ts`.
+## Propozycja (D708 p. 5, D711)
+- Nic nie wstawia się samo. `context.ts` `bufferProposals` – propozycje dnia (`plannedBuffers` z `decompress.ts` liczy dawny plan z buforami: miejsce i
+  długość z prognozy od początku dnia – `placementOf`, `layBuffers`, `passedToday`; bufory istnieją tylko w tym liczeniu, nigdy w planie dnia).
+- Warunek: blok planu na pierwszym planie, nie regeneracja, nie obok innego, długość (z „Przedłuż”) ≥ `minLengthMin`, ustawienie `decompress.on` w chwili
+  planowanego końca (`decompressOn`; wyłączone – nic, także przy „zawsze”, D713), a koszt całości (`blockCosts`) – `regenCall`: „auto” – którakolwiek
+  pula ≥ swój próg `minCosts` (G, E, B, C) i długość ≥ `minLengthMin`; „zawsze” – też poniżej progów i krótszy (koszt 0 → 5 min); „nigdy” – brak.
+  Pozycja bloku – `regenAfterOf` / `regenAfterSource`: własna (`PlanBlock.regenAfter`) → rutyny (`DayContext.routinesRegenAfter`, podpis rutyn w
+  `folder.ts`; tylko blok kategorii rutyn – T3382) → wariantu (`Variant.regenAfter`, `VariantEntry` w `categoryTree.ts`) → podkategorii (`CategoryRules.regenAfter`) → „auto”.
+- Długość `bufferLength.ts` `bufferMinutes` z najwyższego z kosztów głowy, emocji i bodźców (gdy któraś pula ≥ progu; jak przed D711), 5–20 min.
+- Brak propozycji po bloku, po którym stoi blok o id `decompressBlockId` (wstawiony) albo blok Regeneracji „po bloku” tego bloku, ani gdy id jest w
+  `cancelled`/`movedTo` pliku dnia.
 
-## Silnik dnia, energia, timer
-- Minuty (T2452): `F_REGEN | F_DECOMP` – regeneracja dla twardego końca i puli, ale `regen` 0 (bez minimum, `rest`, `rewardRest`); luka 30 min
-  między blokami liczona przez bufor (`onlyBuffer`); prośba, która go przerywa, nie jest uzasadniona. Energia – koszt kategorii „regeneracja”.
-  Zaczęty bufor poza planem zostaje buforem (`planned.decompress` → `BlockInfo.decompress`); `regenWaysOf` go pomija.
-- Timer i pasek – reguły `timer.md` (`decompressStarts` – źródło = `anchor` bufora, koniec `decompress`, `soundOk`; „Koniec pracy” go nie parkuje,
-  T2462). Linia „Zacznij · Zaparkuj” bloku zakotwiczonego czeka na bufor kotwicy (`after`). `RULES_VERSION` 20 (T2453).
+## „Wstaw” (D712)
+- `insertedBuffer(ctx, changes, file, source, state?)` → zwykły blok Regeneracji: `origin: 'user'`, `name: null`, `sourceId: null`, `anchor` = blok,
+  sposób `suggestRegen(settings, pula)` (jak N3; pula – najdroższa spośród pul ponad progiem, przy „zawsze” poniżej – najdroższa w ogóle). Miejsce i
+  przesunięcia – `pushApart(…, { shown: true })` na dniu policzonym (dziś `model.state`, inny dzień `computeDay(ctx)`); po niej bez bufora przejścia
+  (D713: `blocks.ts` `restAfter` – blok Regeneracji o id `regenAfterId` bloku planu, `forecast.ts` `catAfter`); blok „po bloku” X stoi po niej
+  (T3376: `after`, ranga jak bufor; tylko na pierwszym planie – T3385); „Koniec pracy” jej nie parkuje (T3379); „Usuń” odwołuje ją na dzień
+  (T3380, T3387: `leavesByCancel(…, { date, plan })`, `isRegenAfterIn` na planie dnia), dymek „Usunięty” (T3388 `removalWord`); długość przycięta do miejsca przed najbliższym stałym, który nie biegnie, i przed porą snu (`bufferRoom`; brak – null, linii nie ma).
+- `RigidLines.tsx`: „Regeneracja po „X” (N min) · Wstaw” – N to długość, którą zapisze „Wstaw”; po zapisie „Wstawiono regenerację po „X” · Cofnij”.
 
-## Okno
-- Kafelek (`dayItems`, `DayGrid` `BlockBox`): `DECOMPRESS_COLOR` (zieleń morska), `DecompressIcon` (filiżanka), `data-decompress`, podpowiedź
-  `DECOMPRESS_HINT`. „Usuń” (nie „Odwołaj”) – `cancelled` dnia, „Cofnij” jak przy każdym bloku.
-- Blok na buforze (D582 – każdy poza blokiem w tle zabiera, T2478; ostrzeżenie zawsze dla bloku pracy – `warnsOnBuffer`, `tellTaken` po zapisie
-  każdej drogi: „Dziś”, kopia, „Tydzień” – przeniesienie w dniu i „Dodaj”, Sprawy na osi): `dayPush.ts` `bufferTakenBy` (oś, którą dzień
-  pokazuje; ciało – cała długość bloku) → `DayChange.takes` w `dragChange`, `addChange`, `copyChange`; rozsuwanie i podgląd (`pushedSpans`) bez
-  bufora, zapis `withTaken` (ta sama edycja: „Dziś”, kopia `blockCopy`, ten sam dzień w „Tygodniu”); Sprawy na osi – `CasePush.taken` (`pushedInto`);
-  podgląd `Timeline.warnPreview` (`decompress-warning`), po zapisie dymek `takenNotice` / `decompressWarning` (też panel). `withBufferPushes` –
-  bloki przesunięte przez nowy bufor zapisane i liczone (D583). „Zastosuj szablon” ocenia kolizje na `basePlan` (T2458); „po bloku” nie
-  proponuje wyliczonego bufora (`anchorCandidates`, T2459); szablony bez buforów (`previewChanges` zdejmuje `decompress`, T2460).
-  Przeniesienie na inny dzień („Tydzień”, „Przenieś na…”) bufora nie zabiera (T2464). Podgląd przeciągania ostrzega też przy kopii (`warnKeyOf`).
-  Dzień miniony – `withBufferPushes(…, pushes)` nic nie dokłada (D367).
-- Ustawienia: `TOGGLE_FIELDS` `decompress.on`, `NUMBER_FIELDS` `decompress.minLengthMin` / `decompress.minCost` (grupa `plan`, z datą).
+## Stare bufory w plikach
+- `plan.ts` `planBlockFrom`: `origin: 'decompress'` → `'user'`, nazwa „Dekompresja” (`OLD_BUFFER_NAME`) → brak, `sourceId` → null; plik się nie
+  przepisuje (`blockJson` porównuje z odczytem). Bez `planWithBuffers`, `offBuffers`, `replanned`.
+- Usunięte (T3374, T3375): zabieranie bufora D582 (`DayChange.takes`, `bufferTakenBy`, `withBufferPushes`, `tellTaken`, `withTaken`, `CasePush.taken`,
+  `RegenHere.takes`), ostrzeżenie przy przeciąganiu (`warnPreview`), `DECOMPRESS_COLOR`, `DecompressIcon`, samoczynny start/koniec bufora (`auto.ts`),
+  wyjątki `timer.ts`, `costSource.ts`, `rigid`, `planEdit`, `parallel`, `weekViews`, `blockView`, `anchorCascade`, `BlockEditor`, `TodayPage`.
+- Zostają: `forecast.ts`, `blocks.ts` (`BlockInfo.decompress` – miejsce propozycji), reguły z `BlockInfo.decompress` w `day.ts`, `ritual`, `happened`,
+  `engineView`, `moveAhead`, `energy.ts` (bez wpływu na plan dnia). Zaczęty bufor 1.42 (`planned.decompress`) – Regeneracja wszędzie (T3381).
+- Seria: `regenAfter` w `SeriesBlock` (T3378); okienko kosztu pyta o zakres serii (`saveTileRegenAfter`, `touchesSeries`, T3377), zaczęte wystąpienie –
+  bez pytania, blok dnia (`changeScope` `begun`, T3386). `saveTileRegenAfter` bez bramki kosztu (`costSave.ts` `blockNowOf(…, costGate false)` – też
+  blok skończony albo miniony dziś; dzień miniony i blok, którego nie ma – odmowa). Linia nad osią: `proposalsByEnd` i pierwsza z miejscem (T3383).
 
-## Po przeglądzie r3 (T2479–T2485)
-- Oś planu: bufor bez miejsca nic nie przesuwa – `placementOf` liczy od nowa bez buforów bez miejsca (T2479). Dziś odpada też bufor
-  zaparkowany / odwołany i bufor stałego bloku albo sesji, których okno minęło bez startu (T2480); koniec biegnącego – `runEnd` z `forecast.ts`
-  (pauzy, „Przedłuż”; T2481). Bufor nie jest celem „obok” (`parallelDrop`, `weekOnto`), a zapisany obok niego biegnie z nim (`putBeside`, T2482).
-- Zabiera tylko nowe położenie na buforze na jednej osi (`bufferTakenBy` z `was`, `panelTakes` – oś planu, `dragTaken` – kopia pod `COPY_SPAN_ID`,
-  T2483); Sprawy – `CasePush.taken` per sprawa, tylko zapisane (`pushedInto(…, made)`, T2484); „Tydzień” (przeniesienie w dniu, „Dodaj”, kopia)
-  zapisuje przesunięcia buforów (`withBufferPushes`, T2485). Dymek nazywa blok z `anchor ?? sourceId`.
-
-## Po przeglądzie r4 (T2486–T2489)
-- Bufor bez miejsca w prognozie oddaje bloki „obok” siebie do łańcucha, każdy osobno (`drop` w gałęzi bufora, T2486). `bufferTakenBy` pyta tylko
-  bufory, których stare położenie bloku nie przykrywało (T2487). Bufor zaparkowany / odwołany przez Ciebie zostaje w planie (przygaszony, w
-  „Zaparkowane”), odpadają tylko jego przesunięcia (T2488). Grupa spraw: każda sprawa leżąca na zabranym buforze go trzyma – pominięta przy
-  zapisie oddaje go następnej (`taken` z wieloma sprawami, dymek raz na bufor, T2489).
+## Ustawienia
+- `DecompressRules { on, minLengthMin, minCosts }`; pola `decompress.minCosts.{head,emotions,senses,body}` (grupa `plan`, z datą, 1–100, domyślnie 9).
+- Stary `minCost` (≤ 1.42): `patchOf` w `settingsOn`/`decompressOn`/`settingsWithdraw` zamienia go w łatce na cztery progi ×3 (najwyżej 100); w tej samej
+  łatce `minCosts` wygrywa; łatka w rd.json zostaje, jak była (starsza wersja czyta swój `minCost`).
+- Przełącznik: `RegenAfterField.tsx` (`RegenAfterChoice`, `regenAfterOfBlock`) – `BlockEditor` (`block-regen-after`; „Jak rutyna.” / „Jak wariant.” /
+  „Jak podkategoria.”), `TileCost` (`cost-pop-regen-after`, `tile-regen-after` – „Tydzień”/„3 dni”, `costSave.ts` `saveTileRegenAfter`, `HorizonBlock.regenAfter`),
+  `NewBlockPopover` (`week-new-regen-after`), `CategoryRow` (`category-regen-after`, od dziś), `VariantRows` (`variant-regen-after`), `RoutinesPage`
+  (`routine-regen-after`, rekord od razu).
 
 ## Pułapki
-- Edycje liczone przez `dayPlan` wprost (`planOnAxis`, `groupPlan`, `groupDrag`) nie widzą buforów – bufory i ich rozsuwanie dochodzą przy
-  następnym liczeniu dnia; wyliczony start bloku przesuniętego przez bufor zapisuje się, gdy edytujesz ten blok (T2457).
 - Pamięć `placementOf` ma klucz z pól położenia planu, kategorii i zaczętych – nowe wejście prognozy musi trafić do klucza.
+- Edycje plików przez Pythona na Windows: zapis z `newline=''` (repo ma LF).

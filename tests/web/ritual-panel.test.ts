@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { RitualRow } from '@shared/engine/ritual'
-import { closedText, effectText, untouched } from '@renderer/features/ritual/RitualPanel'
+import { closedText, effectText, rowAt, untouched } from '@renderer/features/ritual/RitualPanel'
 
 describe('karta rytuału', () => {
   it('skutek ✓ słowami: każda nagroda i pula, którą zmienia; „bez zmian”; wieczorem „(prognoza)”', () => {
@@ -31,5 +31,10 @@ describe('karta rytuału', () => {
   it('godzina zamknięcia dnia z minuty dnia (19:00 to 900 minut od 04:00), także po 00:00 z „+1”', () => {
     expect(closedText('2026-10-28', 900)).toBe('dzień zamknięty o 19:00')
     expect(closedText('2026-10-28', 1230)).toBe('dzień zamknięty o 00:30 +1')
+  })
+
+  it('przegląd xhigh r4: wiersz „zaparkowany w trakcie” stoi na liście w godzinie swojego startu (`rowAt`)', () => {
+    const row: RitualRow = { id: 'p', kind: 'parkedBegun', block: 'w', from: 360, to: 400, answered: false, afterClose: false }
+    expect(rowAt(row)).toBe(360)
   })
 })

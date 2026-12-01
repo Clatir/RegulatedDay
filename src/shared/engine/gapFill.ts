@@ -13,7 +13,6 @@ import { PLAN_MIN, type DayFile, type PlanBlock } from '../model/plan'
 import type { SettingsChange } from '../model/settings'
 import { logicalMinuteOf } from '../time/day'
 import { blockInfos } from './blocks'
-import { replanned } from './context'
 import { routineCostsIn, settingsAtMinute, shownWholeForecaster, type DayContext, type DayState } from './day'
 import type { Forecast, Placed } from './forecast'
 import { atOf, idxOfLogical } from './grid'
@@ -170,8 +169,9 @@ export interface GapLaying {
  * The day's plan with `more` put in, as a try of the gaps has it: `laying` given – the day's plan without its buffers and `more`, with the
  * buffers laid again (`replanned`); else the day's plan and `more`.
  */
-export function planWithPut(ctx: DayContext, more: readonly PlanBlock[], laying?: GapLaying): readonly PlanBlock[] {
-  return laying ? replanned(ctx, [...(ctx.basePlan ?? ctx.plan), ...more], laying.changes, laying.file) : [...ctx.plan, ...more]
+export function planWithPut(ctx: DayContext, more: readonly PlanBlock[], _laying?: GapLaying): readonly PlanBlock[] {
+  // D712: no buffer of decompression lays itself – the day's plan and `more`, with or without `laying`.
+  return [...ctx.plan, ...more]
 }
 
 /**

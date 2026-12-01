@@ -265,24 +265,7 @@ describe('jedna sprawa: podgląd = zapis (D694)', () => {
     expect(placed(writtenOf(f, D, 't1'))).toEqual(placed(p.block))
   })
 
-  it('odmowa: bufor dekompresji – w podglądzie i w zapisie', async () => {
-    const SAT = '2026-10-31'
-    const inputs: PlanInputs = { ...NONE, changes: [{ id: 'c1', from: '2026-10-01', at: null, made: 1, patch: { decompress: { on: true } } }] }
-    const meet = own('meet', '10:00', 90, { costs: { head: 0, emotions: 4, senses: 0, body: 0 } })
-    // D708 p. 5: no buffer lays itself – the one after „meet” is in the day once put in („Wstaw” writes it in the day's file).
-    const proposed = modelOf([meet], '08:00', { date: SAT, inputs, dayType: 'weekend' })
-    const put = insertedBuffer(proposed.ctx, inputs.changes, proposed.dayFile, 'meet')!.buffer
-    const m = modelOf([meet, put], '08:00', { date: SAT, inputs, dayType: 'weekend' })
-    const buffer = m.ctx.plan.find((b) => b.origin === 'decompress')
-    expect(buffer).toBeDefined()
-    const r = { ...requestFrom(task('t1', 30))!, day: null, block: null }
-    const p = planningOf(m, SAT, r, lm('15:00'), undefined, { target: buffer!.id, max: 3 })
-    expect(p.beside).toEqual({ kind: 'refused' })
-    const f = folder([task('t1', 30)], SAT, fileOf(SAT, [meet, put], 'weekend'))
-    const res = await planCase('t1', SAT, lm('15:00'), { push: { blocks: [], planOf: (file) => dayPlan(m.ctx.snapshot, file) }, beside: p.spec! })
-    expect(res).toMatchObject({ saved: false, error: BESIDE_REFUSED })
-    expect(f.sent.flat()).toEqual([])
-  })
+  // D712: the refusal of a buffer of decompression (D694) is gone – a regeneration put in after a block is a target as any.
 })
 
 describe('grupa spraw: podgląd = zapis (D694)', () => {
