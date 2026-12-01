@@ -5,7 +5,6 @@
  * moving and copying.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { costText } from '@shared/costText'
 import { durationLabel, logicalClock, plDate } from '@shared/format'
 import { clipText } from '@shared/engine/blockPaste'
 import { focusIn, useBlockClipboard } from '../../lib/useBlockClipboard'
@@ -53,7 +52,7 @@ import { seriesFirst } from '../series/seriesScope'
 import { occurrenceRuleText } from '../series/seriesForm'
 import { saveTileCosts, saveTileNoEnergy } from '../plan/costSave'
 import { ConfirmPast, pastOffered } from './ConfirmPast'
-import { BlockNowActions, blockNowOf } from './blockNow'
+import { BlockNowActions, blockNowOf, startBlockNow } from './blockNow'
 import { planSource, tileSource } from '../plan/costSourceSave'
 import { blockLengthSource } from '../plan/lengthSourceSave'
 import { LengthRestoreButton, LengthSourceButton } from '../plan/CostSourceButton'
@@ -400,7 +399,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       const b = id != null ? plan.find((x) => x.id === id) : undefined
       if (b) running.set(b.id, blockName(b, names))
     }
-    return { ...menuCtxOf(names), now: { running, past: blockNow.past, endAt: blockNow.endAt } }
+    return { ...menuCtxOf(names), now: { running, past: blockNow.past, endAt: blockNow.endAt, pausable: blockNow.pausable, paused: blockNow.paused } }
   }, [names, blockNow, plan])
   // Stable while the day's model is: the menu opened counts its entries again when the day or its data change (T1720), not at every render.
   const stateOf = useCallback((id: string, tile: AxisTile): MenuState => {
@@ -472,7 +471,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const blockFact = block && !draft ? model.state.facts.blocks.get(block.id) : undefined
   const started = blockFact?.startedAt != null
   const begun: 'no' | 'over' | 'open' = !started ? 'no' : isToday && blockFact?.endedAt == null ? 'open' : 'over'
-  const byCancel = block != null && !draft && leavesByCancel(block.id, model.snapshot, model.dayFile, date)
+  const byCancel = block != null && !draft && leavesByCancel(block.id, model.snapshot, model.dayFile, { date, plan })
   const currentType = model.state.facts.snapshots.at(-1)?.dayType ?? model.snapshot.dayType
   const lateWake = useMemo(() => (isToday ? detectLateWake(model.ctx, model.state, model.dayFile) : null), [isToday, model])
   const nowMin = logicalMinuteOf(date, now)
@@ -536,7 +535,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    */
   const saveFields = async (b: PlanBlock, patch: Partial<PlanBlock>) => {
     // D401: a change of a block of a series in the panel asks its scope; „Tylko to” is the day's own edit (below, as any block's).
-    const first = await seriesFirst({ series, block: b, date, today, name: blockName(b, names), patch })
+    // T3386: a begun occurrence – its „Regeneracja po bloku” alone is the day's own (no question).
+    const first = await seriesFirst({ series, block: b, date, today, name: blockName(b, names), patch, begun: model.state.facts.blocks.get(b.id)?.startedAt != null })
     if (first !== 'only') return first
     const freed = isToday ? freedByEdit(model.state, b, { ...b, ...patch }) : null
     const state: SendState = { afterSend: false }
@@ -564,7 +564,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       // D368: a block not begun removed today frees its place and that of the blocks anchored to it, which leave with it
       // – the bar may ask about the gap (a begun one: its end in the log).
       const freed = isToday && begun === 'no' ? freedByEdit(model.state, b, null) : null
-      if (await removeDayBlock(date, raw, b, byCancel, name, begun)) void tellFreed(date, freed)
+      // T3388: a regeneration put in after a block leaves by being cancelled, but it is yours – „Usunięty”.
+      if (await removeDayBlock(date, raw, b, byCancel, name, begun, isRegenAfterIn(date, b.id, plan))) void tellFreed(date, freed)
       return
     }
     await removeSeries({ date, blockId: b.id }, scope, scope === 'all' ? `Usunięta seria: ${name}` : `Seria kończy się przed tym dniem: ${name}`)
@@ -1211,19 +1212,8 @@ function canStart(model: DayModel, id: string): boolean {
   return !f || (f.endedAt == null && !f.runs.some((r) => r.to === Number.POSITIVE_INFINITY))
 }
 
-/** „Start” from the block's panel: the main process writes it; a cost after the boundary asks the second click. */
-async function startBlock(model: DayModel, b: PlanBlock): Promise<void> {
-  const date = model.date
-  const block = b.id
-  const failed = (e: unknown) => void toast(`Nie zaczęto bloku: ${e instanceof Error ? e.message : String(e)}`, 'error', 8000)
-  try {
-    const r = await window.rd.timer({ a: 'start', block, day: date })
-    if (r.confirm) toast(costText('Start', r.confirm), 'info', 10_000, { label: 'Potwierdź', run: () => void window.rd.timer({ a: 'start', block, day: date, confirm: true }).catch(failed) })
-    else if (!r.ok && r.why) toast(r.why, 'info')
-  } catch (e) {
-    failed(e)
-  }
-}
+/** „Start” / „Wznów” from the block's panel (D714: the menu's „Wznów” the same – `startBlockNow`). */
+const startBlock = (model: DayModel, b: PlanBlock): Promise<void> => startBlockNow(model.date, b.id)
 
 /** Names of categories for texts (the side panel and dialogs). */
 export function catName(names: Names, id: string): string {

@@ -1156,7 +1156,11 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   zatrzymuje go od razu, jak zaparkowanie zapauzowanego: przebiegnięty czas zostaje, reszta jest niezrobiona i idzie do rytuału,
   nic się nie zaczyna; z panelu pasek mówi „Zaparkowano: <nazwa> · Cofnij”, z menu – linia zmiany grupowej z „Cofnij” (blok wraca do
   biegu, póki od tej chwili nic innego się nie zaczęło). Bloku stałego i sesji w biegu się nie parkuje („blok stały się nie parkuje –
-  „Skończyłem” go kończy”).
+  „Skończyłem” go kończy”). Zaczęty i zaparkowany blok to koniec (niezrobiony, bez wznowienia); rytuał wieczorny ma dla niego wiersz
+  „<nazwa> zaparkowany w trakcie (HH:MM–HH:MM) – reszta niezrobiona · Zostaw” (D714).
+- „Pauza” / „Wznów” (D714) – w panelu bloku „Dziś” (obok „Skończyłem” i „Zaparkuj”) i w menu kafelka (jeden zaznaczony): „Pauza” dla bloku biegnącego
+  z przodu, który nie jest stały ani sesją, poza ciszą nocną – te same warunki i ta sama akcja co „Pauza” paska (z nazwą bloku: gdy z przodu biegnie
+  już inny, odmowa); „Wznów” dla zapauzowanego (panel – przycisk „Wznów” w miejscu „Start”).
 - „Zakończ o…” (D700, D706, 1.42.0) – w panelu biegnącego bloku (z przodu i w tle) i w menu jego kafelka w „Dziś” (jeden zaznaczony), nigdy na
   pasku pulpitu: pole godziny od startu bloku do teraz (najpierw planowany koniec, najwyżej teraz; inna godzina – „Wpisz godzinę od 9:00 do
   10:40.”). Blok zapisuje się jako zrobiony z tym końcem (stały po swoim oknie – w oknie, jak „Skończyłem”); jego przebiegi po tej godzinie

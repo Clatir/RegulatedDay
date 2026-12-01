@@ -372,6 +372,12 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
             </>
           )
         }
+      case 'parkedBegun':
+        // D714 (D682): begun and parked – the rest not done comes here.
+        return {
+          text: `${name(r.block)} zaparkowany w trakcie (${t(r.from)}–${t(r.to)}) – reszta niezrobiona`,
+          acts: <>{!r.answered && <Act onClick={() => void answer(r, 'ok')}>Zostaw</Act>}</>
+        }
       case 'parkedAnchored':
         return {
           text: `${name(r.block)} zaparkowany – miał być po: ${name(r.anchor)}`,

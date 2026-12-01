@@ -10,6 +10,10 @@ Regeneracja po bloku zamiast buforów dekompresji: progi osobno dla G, E, B i C,
 - Przełącznik „Regeneracja po bloku: auto / zawsze / nigdy” w panelu bloku (także nowego, w „Szablonach” i seriach), w „Tygodniu” i „3 dniach” w okienku kosztu kafelka i w okienku nowego bloku, przy rutynie, wariancie i podkategorii (domyślny dla ich bloków). „Zawsze” – propozycja także po tanim albo krótkim bloku (po tanim najkrótsza, 5 min), „nigdy” – bez propozycji; wyłączone propozycje w Ustawieniach wyłączają wszystko.
 - Bufory zapisane wcześniej w dniach są teraz zwykłymi blokami Regeneracji swojej długości – wyglądają, liczą się i edytują jak każdy taki blok.
 
+**Pauza w panelu i menu bloku**
+- „Pauza” jest także w panelu bloku „Dziś” (obok „Skończyłem” i „Zaparkuj”) i w menu kafelka – dla bloku biegnącego z przodu, który nie jest stały ani sesją, jak w pasku. Zapauzowany ma „Wznów”.
+- Blok zaczęty i zaparkowany (to jego koniec, niezrobiony) ma w rytuale wieczornym wiersz „zaparkowany w trakcie – reszta niezrobiona · Zostaw”.
+
 **„Odcinam się” na osi**
 - Czas „Odcinam się” to szary, skośnie kreskowany pas przez oś „Dziś” i pasy G · E · B · C z podpisem „Odcięcie HH:MM–HH:MM”; trwające – do „teraz”. Dymek pasów w tym czasie dopisuje „odcięcie – koszty stoją”. W „Tygodniu” i „3 dniach” ten sam szary pas na pasku energii kolumny.
 

@@ -1140,7 +1140,8 @@ export class WidgetEngine {
         click = { a: 'next', shown: this.shownFront() }
         break
       case 'pause':
-        click = { a: 'pause' }
+        // D714: the panel or the menu of the window names its block (`arg`) – the bar's own click none.
+        click = { a: 'pause', ...(arg ? { shown: arg } : {}) }
         break
       case 'extend':
         click = { a: 'extend', minutes: num(arg) ?? 15, shown: this.shownFront() }

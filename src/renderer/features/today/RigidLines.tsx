@@ -23,14 +23,9 @@ import { pushDayBlocks, undoEditAnswer, type PushedStart } from './dayActions'
 export const bufferInsertedText = (name: string, moved: number): string => `Wstawiono regenerację po „${name}”${moved ? ` · ${pushedText(moved).replace(/^P/, 'p')}` : ''}`
 
 /**
- * The proposal the line says (D708 p. 5): the nearest one – after the block that ends first where the axis shows it (today the forecast, a block
- * over at its end; another day – its plan), not the first in the day's file. Null – none.
+ * The proposals in the order the line asks them (D708 p. 5): the nearest first – after the block that ends first where the axis shows it (today the
+ * forecast, a block over at its end; another day – its plan), then the file's order; the line says the first one „Wstaw” has room for (T3383).
  */
-export function nearestProposal(model: DayModel, proposals: readonly BufferProposal[], isToday: boolean): BufferProposal | null {
-  return proposalsByEnd(model, proposals, isToday)[0] ?? null
-}
-
-/** The proposals in the order the line asks them (`nearestProposal`): by the end of their block where the axis shows it, then the file's order. */
 export function proposalsByEnd(model: DayModel, proposals: readonly BufferProposal[], isToday: boolean): BufferProposal[] {
   const st = model.state
   const placed = isToday ? new Map(st.forecast.map((p) => [p.block.id, p.to])) : null

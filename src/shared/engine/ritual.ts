@@ -74,6 +74,8 @@ export type RitualRow = RowBase &
         used: { from: number; to: number } | null
       }
     | { kind: 'parkedAnchored'; block: string; anchor: string; answered: boolean }
+    /** D714 (D682): a block begun and parked („Zaparkuj” – its end, not done): the rest not done, from its start to its end (indices of the grid) – „Zostaw”. */
+    | { kind: 'parkedBegun'; block: string; from: number; to: number; answered: boolean }
     | { kind: 'person'; request: string; from: number; to: number }
     | { kind: 'rest'; from: number; to: number; marked: Array<{ from: number; to: number }>; answered: boolean }
   )
@@ -83,7 +85,7 @@ export type RitualKind = RitualRow['kind']
 export type RitualValue = number | string | { from: number; to: number } | null
 
 /** The ✓ of each row kind that has one (what clicking it does – spec). */
-const CHECK: Partial<Record<RitualKind, string>> = { workEnd: 'ok', silent: 'ok', absence: 'ok', away: 'ok', shutdown: 'ok', fixedMinutes: 'ok', rest: 'ok' }
+const CHECK: Partial<Record<RitualKind, string>> = { workEnd: 'ok', silent: 'ok', absence: 'ok', away: 'ok', shutdown: 'ok', fixedMinutes: 'ok', rest: 'ok', parkedBegun: 'ok' }
 
 export const ritualRowId = (date: string, kind: RitualKind, key: string): string => `ritual:${date}:${kind}:${key}`
 
@@ -242,6 +244,12 @@ export function ritualRows(state: DayState, activity: Activity | null): RitualRo
       const id = ritualRowId(date, 'parkedAnchored', info.id)
       if (anchor?.endedAt != null || (anchorSpan && anchorSpan.end <= state.now)) out.push({ id, kind: 'parkedAnchored', block: info.id, anchor: info.anchor, answered: touched(id), afterClose: false })
     }
+    // D714 (D682 „reszta niezrobiona idzie do rytuału”, T3390): a block begun and parked – its end written by „Zaparkuj” (`rule: 'park'`), not done –
+    // a row of its own, as a parked block anchored (`parkedAnchored`): „Zostaw” answers it; the run stays as it was.
+    if (b?.startedAt != null && b.endedAt != null && b.endRule === 'park' && !b.finished) {
+      const id = ritualRowId(date, 'parkedBegun', info.id)
+      out.push({ id, kind: 'parkedBegun', block: info.id, from: b.startedAt, to: b.endedAt, answered: touched(id), afterClose: after(b.endedAt) })
+    }
   }
 
   // Requests with „osoba: ?”.
@@ -355,6 +363,9 @@ export function ritualAnswer(state: DayState, row: RitualRow, choice: string, at
       }
       return null
     }
+    case 'parkedBegun':
+      // D714: „Zostaw” – the rest stays not done (the block ended by „Zaparkuj”); nothing else to write.
+      return choice === 'ok' ? [mark] : null
     case 'parkedAnchored':
       // „Usuń” – it goes off the list (cancelled); „zostaw” – it stays parked, without a day (spec).
       if (choice === 'drop') return [{ k: 'block.cancel', block: row.block, at, rule: 'ritual' }]

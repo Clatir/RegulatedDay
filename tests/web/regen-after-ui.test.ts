@@ -18,6 +18,9 @@ import { FieldsSection } from '@renderer/features/settings/SharedSettings'
 import { TileCost } from '@renderer/features/plan/TileCost'
 import { NewBlockPopover } from '@renderer/features/week/NewBlockPopover'
 import { seriesBlockPatch, touchesSeries } from '@renderer/features/series/seriesForm'
+import { changeScope } from '@renderer/features/series/seriesScope'
+import { removalWord } from '@renderer/features/today/dayActions'
+import type { Series } from '@shared/model/series'
 import { plannedChanges } from '@renderer/features/settings/plannedChanges'
 import { installEscape } from '@renderer/lib/escape'
 
@@ -166,5 +169,25 @@ describe('przegląd r1 (T3377, T3384)', () => {
       'Proponuj regenerację po bloku, gdy koszt B ≥ 12',
       'Proponuj regenerację po bloku, gdy koszt C ≥ 12'
     ])
+  })
+})
+
+describe('przegląd r2 (T3386, T3388)', () => {
+  const series = { id: 's1', root: 's1', versions: [{ from: '2026-11-01', block: { categoryId: 'inne', variantId: null, startMin: 600, durationMin: 60, fixed: false, background: null, costs: null, bgCostPct: null, note: '', name: null, routine: null, steps: [] }, rule: { kind: 'weekly', every: 1, days: [0, 1, 2, 3, 4, 5, 6] }, special: 'normal' }] } as unknown as Series
+  const occurrence = planBlock({ id: 'occ', categoryId: 'inne', startMin: 600, durationMin: 60, origin: 'series', sourceId: 's1' })
+
+  it('T3386: zaczęte wystąpienie serii – sam przełącznik bez pytania o zakres (blok dnia); niezaczęte – zakres z okienka', async () => {
+    const o = { series: [series], block: occurrence, date: '2026-11-18', today: '2026-11-18', name: 'X', patch: { regenAfter: 'always' as const }, picked: 'all' as const }
+    expect(await changeScope({ ...o, begun: true })).toBe('only')
+    expect(await changeScope({ ...o, begun: false })).toBe('all')
+    // Another field of a begun occurrence – as before (the caller's own rule).
+    expect(await changeScope({ ...o, patch: { name: 'Y' }, begun: true })).toBe('all')
+  })
+
+  it('T3388: dymek usunięcia – regeneracja po bloku odwołana na dzień mówi „Usunięty”, blok szablonu – „Odwołany”', () => {
+    expect(removalWord(true, 'no', true)).toBe('Usunięty')
+    expect(removalWord(true, 'no')).toBe('Odwołany')
+    expect(removalWord(false, 'no')).toBe('Usunięty')
+    expect(removalWord(true, 'over')).toBe('Usunięty')
   })
 })

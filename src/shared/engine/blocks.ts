@@ -225,9 +225,9 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
   const byId = new Map(out.map((b) => [b.id, b]))
   // D583: a block anchored to a block with a buffer of decompression stands after the buffer (`after`; `forecast.ts` – back to the block
   // when the buffer has no place); its anchor stays the block. T3376: the same after a regeneration put in after that block (`restAfter`, D712 –
-  // a buffer of 1.42 of a file too).
+  // a buffer of 1.42 of a file too) – one in the foreground only (T3385: one in the background takes no place a block could stand after).
   const bufferOf = new Map<string, string>()
-  for (const b of out) if (b.inPlan && (b.decompress?.source != null || b.restAfter) && b.anchor != null) bufferOf.set(b.anchor, b.id)
+  for (const b of out) if (b.inPlan && (b.decompress?.source != null || (b.restAfter && !b.bg)) && b.anchor != null) bufferOf.set(b.anchor, b.id)
   if (bufferOf.size) for (const b of out) if (b.inPlan && !b.decompress && b.anchor != null && bufferOf.has(b.anchor) && bufferOf.get(b.anchor) !== b.id) b.after = bufferOf.get(b.anchor)!
   // D492 (T1161): a block beside another block of the plan starts with the first block of its group.
   const planned = new Map(plan.map((p) => [p.id, p]))

@@ -27,7 +27,7 @@ import { reminderWords, remindersDue } from './engine/reminders'
 import { ROUTINE_LINE_MIN, routinesDue } from './engine/routineCheck'
 import { TASK_ANSWERS, TASK_LINE_MIN, taskLineText, taskQuestions } from './engine/cases'
 import { logicalDayOf } from './time/day'
-import { modesOf, type ModePrefs, type Modes } from './engine/modes'
+import { modesOf, pausableFront, type ModePrefs, type Modes } from './engine/modes'
 import { awayEndUndo, awayStartUndoable, deskChainPair, endsAtOf, fixedStartPair, laterWork, plannedEndOf, regenPlanUndoable, runningOfGroup, setsWorkEnd, timerNow, workEndOpen, type TimerNow } from './engine/timer'
 import { workedUntilOf } from './engine/explain'
 import { namedById, type NamedBlock } from './blockName'
@@ -507,7 +507,6 @@ export function engineView(i: EngineInput): WidgetView {
   const sessionAny = session || t.bg.some((b) => b.info.rules.kind === 'session')
   // While a request runs, its „Koniec” is the bar's action: no „Start” nor „Wznów” of a block beside it.
   const start = !fg && t.next && !running ? `${t.paused.some((p) => p.info.id === t.next!.id) ? 'Wznów' : 'Start'}: ${nameOf(t.next.id)}` : null
-  const fixedFg = !!fg && (fg.info.fixed || fg.info.rules.kind === 'session')
 
   // „Zrobione automatycznie” (D350): the actions as the plan said them (a fixed block's start, an end by the plan) in one
   // row that unfolds into them, each with „Cofnij”; what changes the counting of time – a flexible block's pause at a fixed
@@ -577,7 +576,7 @@ export function engineView(i: EngineInput): WidgetView {
     buttons: {
       next: !!fg,
       nextName,
-      pause: !!fg && !fixedFg && !modes.night,
+      pause: pausableFront(fg, modes.night),
       extend: !!fg,
       workEnd: (!!fg && fg.info.isWork) || (!fg && workEndOpen(state, t, isWork)),
       // D666: „Skończyłem: <nazwa>” for every block in front (it took the session's „Skończyłem”; a block behind – its own in „⋯”, D680).

@@ -9,6 +9,8 @@ paths:
   - "src/renderer/features/plan/BlockGroupMenu.tsx"
   - "tests/unit/engine/finished-now.test.ts"
   - "tests/web/block-now.test.ts"
+  - "src/shared/engine/modes.ts"
+  - "tests/e2e/pause-panel.spec.ts"
 ---
 
 # „Skończyłem: <nazwa>”, „Zaparkuj” biegnącego, „Odbył się wg planu” (1.39.0: D666–D670, D673–D675, D680–D682; T3173–T3194)
@@ -31,3 +33,10 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
 - Okno: `today/blockNow.tsx` – `blockNowOf` (dziś: `front`, `behind`, `parkable` – biegnące poza stałym i sesją, `past` = `pastHappened`, `endAt` – „Zakończ o…”, D700: `zakoncz-kopiuj.md`), `BlockNowActions`
   w panelu (`block-finish` tylko z przodu → `widgetAction('finished', id)`; `block-park` → `widgetAction('park', id)`; `block-happened` → `confirmPast`,
   `potwierdz-minione.md`). Menu: `MenuCtx.now` (`running` – z przodu i w tle z nazwami, D675; `past`) + `on.finish` / `on.happened` (`zaznaczanie.md`).
+
+## D714 – „Pauza” / „Wznów” w panelu i menu (1.43.0, T3389–T3392)
+- Jedna reguła: `modes.ts` `pausableFront(fg, night)` (blok z przodu, nie stały, nie sesja, nie noc – `nightAt`) – pasek (`engineView` `buttons.pause`) i
+  `blockNowOf` (`BlockNow.pausable`, `paused` – zaczęte, zapauzowane). Panel: `block-pause` (`pauseBlock` → `widgetAction('pause', id)`), „Wznów” – przycisk
+  `block-timer-start` (`startBlockNow`, wspólny z „Start”). Menu: `block-menu-pause` / `block-menu-resume` (`BlockGroupMenu` – `on.pause`, `on.resume`).
+- Silnik: akcja `pause` z `shown` (`main/widget.ts` – `arg`): inny blok z przodu – odmowa jak „Dalej” (`movedOn`).
+- Rytuał: zaczęty i zaparkowany (`block.end` `rule: 'park'`, nie `finished`) – wiersz `parkedBegun` (`ritual.ts`, ✓ „Zostaw”, `RitualPanel`).

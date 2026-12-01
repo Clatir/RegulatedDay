@@ -14,7 +14,9 @@ import { blockJson } from '@shared/data/dayEdits'
 import { dayFileFrom, planBlockFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
 import { routineFrom, type Routine } from '@shared/model/routines'
 import { regenWaysOf } from '@shared/engine/progress'
-import { timerAction } from '@shared/engine/timer'
+import { timerAction, timerNow } from '@shared/engine/timer'
+import { nightAt, pausableFront } from '@shared/engine/modes'
+import { ritualAnswer, ritualRows } from '@shared/engine/ritual'
 import { activityOf } from '@shared/engine/activity'
 import { leavesByCancel } from '@shared/engine/planEdit'
 import { seriesBlockFrom, seriesBlockOf } from '@shared/model/series'
@@ -217,8 +219,8 @@ describe('przegląd r1 (T3376–T3384)', () => {
   it('T3380: „Usuń” regeneracji wstawionej po bloku – odwołana na dzień (propozycja nie wraca); zwykły blok – wyjęty z pliku', () => {
     const file = { blocks: [work({ emotions: 18 }), put('w'), own({ id: 'x', cat: 'regeneracja', at: '13:00', min: 15 })] }
     const snapshot = { blocks: [] }
-    expect(leavesByCancel(decompressBlockId(SAT, 'w'), snapshot, file, SAT)).toBe(true)
-    expect(leavesByCancel('x', snapshot, file, SAT)).toBe(false)
+    expect(leavesByCancel(decompressBlockId(SAT, 'w'), snapshot, file, { date: SAT, plan: file.blocks })).toBe(true)
+    expect(leavesByCancel('x', snapshot, file, { date: SAT, plan: file.blocks })).toBe(false)
     const p = proposals([work({ emotions: 18 })])
     const cancelled = { ...p.file, cancelled: [decompressBlockId(SAT, 'w')] }
     expect(bufferProposals(p.ctx, p.changes, cancelled)).toEqual([])
@@ -240,5 +242,61 @@ describe('przegląd r1 (T3376–T3384)', () => {
     expect(regenWaysOf(st).regeneracja).toBe(15)
     expect(st.blocks.find((b) => b.id === id)?.decompress).toBeUndefined()
     expect(st.regen.towardMinMin).toBeGreaterThanOrEqual(15)
+  })
+})
+
+describe('przegląd r2 (T3385, T3387)', () => {
+  const put = (source: string, o: Partial<PlanBlock> = {}): PlanBlock => ({ ...block({ id: decompressBlockId(SAT, source), cat: 'regeneracja', after: source, min: 15, origin: 'user' }), ...o })
+
+  it('T3385: regeneracja po W w tle – blok „po W” stoi zaraz po W (nie znika z prognozy)', () => {
+    const j = own({ id: 'j', cat: 'inne', after: 'w', min: 20 })
+    const st = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 }), j, put('w', { background: true })] }).state('08:00')
+    const p = st.forecast.find((x) => x.block.id === 'j')
+    expect(p && hhmm(st, p.from)).toBe('11:30')
+    expect(st.blocks.find((b) => b.id === 'j')?.after).toBeUndefined()
+  })
+
+  it('T3387: „Usuń” regeneracji po sesji dodanej odpowiedzią „tak” (sesja tylko w planie dnia) – odwołanie', () => {
+    const regen = put('sess')
+    const file = { blocks: [regen] }
+    expect(leavesByCancel(regen.id, { blocks: [] }, file, { date: SAT, plan: [{ id: 'sess' }, regen] })).toBe(true)
+    expect(leavesByCancel(regen.id, { blocks: [] }, file, { date: SAT, plan: [regen] })).toBe(false)
+  })
+})
+
+describe('D714: „Pauza” – jedna reguła; zaczęty i zaparkowany blok w rytuale', () => {
+  it('`pausableFront`: blok z przodu – tak; stały, sesja, noc, nic z przodu – nie', () => {
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 }), own({ id: 'f', cat: 'inne', at: '12:00', min: 30, fixed: true })] }).observe('08:00', null).start('w', '10:00')
+    const st = s.state('10:30')
+    const t = timerNow(st)
+    expect(pausableFront(t.fg, false)).toBe(true)
+    expect(pausableFront(t.fg, true)).toBe(false)
+    expect(pausableFront(null, false)).toBe(false)
+    expect(pausableFront(t.fg ? { ...t.fg, info: { ...t.fg.info, fixed: true } } : null, false)).toBe(false)
+    expect(nightAt(st, s.at('10:30'))).toBe(false)
+  })
+
+  it('akcja `pause` z id bloku: ten z przodu – pauza; inny z przodu – odmowa (jak „Dalej”)', () => {
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 })] }).observe('08:00', null).start('w', '10:00')
+    const t = s.at('10:30')
+    const ctx = s.contextAt(t)
+    const st = s.stateAt(t)
+    const ok = timerAction(ctx, st, { a: 'pause', shown: 'w' }, t)
+    expect(ok.ok && ok.events.map((e) => [e.k, (e as { block?: string }).block])).toEqual([['block.pause', 'w']])
+    const no = timerAction(ctx, st, { a: 'pause', shown: 'other' }, t)
+    expect(no.ok).toBe(false)
+  })
+
+  it('T3390: zaczęty i zaparkowany („Zaparkuj” – koniec niezrobiony) – wiersz rytuału „reszta niezrobiona”, „Zostaw” go zamyka', () => {
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 })] }).observe('08:00', null).start('w', '10:00')
+    s.raw({ k: 'block.end', block: 'w', at: s.at('10:40'), done: false, rule: 'park' }, '10:40')
+    const st = s.state('22:00')
+    const row = ritualRows(st, null).find((r) => r.kind === 'parkedBegun')
+    expect(row).toMatchObject({ kind: 'parkedBegun', block: 'w', answered: false })
+    const out = ritualAnswer(st, row!, 'ok', s.at('22:00'))
+    expect(out?.length).toBe(1)
+    // A block ended done – no such row.
+    const done = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 })] }).observe('08:00', null).start('w', '10:00').end('w', '10:40')
+    expect(ritualRows(done.state('22:00'), null).some((r) => r.kind === 'parkedBegun')).toBe(false)
   })
 })

@@ -61,6 +61,8 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.43.0-BU.3 „Regeneracja po bloku: auto / zawsze / nigdy” – blok, rutyna, podkategoria (1.43.0)
    - [ ] 1.43.0-BU.4 Twój dawny próg przeliczony ×3 na cztery pule (1.43.0)
    - [ ] 1.43.0-BU.5 „Odcinam się” – szary kreskowany pas na osi i pasach energii (1.43.0)
+   - [ ] 1.43.0-PA.1 „Pauza” / „Wznów” w panelu bloku i w menu kafelka (1.43.0)
+   - [ ] 1.43.0-PA.2 Zaczęty i zaparkowany blok – wiersz w rytuale (1.43.0)
    - [ ] 1.39.0-A.1 Pasek: „Skończyłem: <nazwa>” przed i po planowanym końcu (1.39.0)
    - [ ] 1.39.0-A.2 Pasek przy 100 %: „Dalej: <nazwa>” i „Skończyłem: <nazwa>” w dwóch liniach (1.39.0)
    - [ ] 1.39.0-A.3 Linia „<nazwa> trwa dłużej niż plan” po 15 min (1.39.0)
@@ -4008,6 +4010,20 @@ Z plików strumieni; nie blokują odbioru.
 - **Jak sprawdzić:** kliknij „Odcinam się”, po kilkunastu minutach „Wracam”; obejrzyj oś „Dziś”, pasy G · E · B · C i najedź kursorem na pasy w tym czasie; zajrzyj do „Tygodnia” i „3 dni”; jeszcze raz „Odcinam się” i obejrzyj oś w trakcie.
 - **Oczekiwany efekt:** szary, skośnie kreskowany pas przez całą szerokość osi i czterech pasów od początku do końca odcięcia, podpis „Odcięcie HH:MM–HH:MM”; dymek pasów dopisuje „odcięcie – koszty stoją”; trwające – pas do linii „teraz”; w kolumnie „Tygodnia” i „3 dni” szary odcinek na pasku energii z tym samym dopiskiem; kafelki pod pasem dalej klikalne.
 - **Nie przechodzi, gdy:** pasa nie ma albo jest w innym miejscu niż odcięcie; zasłania kafelki tak, że nie da się ich kliknąć; dymek poza odcięciem mówi „odcięcie”; pas nieczytelny przy jasnym tle.
+
+#### 1.43.0-PA.1 „Pauza” / „Wznów” w panelu bloku i w menu kafelka
+- [ ] Odebrane
+- **Automatycznie:** E2E `pause-panel.spec.ts` (Pauza z panelu, „Wznów”), `tests/web/block-now.test.ts`, `tests/web/group-menu.test.ts`, `tests/unit/engine/regen-after.test.ts` (wspólna reguła, `pause` z id) – Ty: rzut oka.
+- **Jak sprawdzić:** zacznij zwykły blok; w jego panelu kliknij „Pauza”, potem „Wznów”; drugi raz – prawy przycisk na kafelku → „Pauza”, potem → „Wznów”; zacznij blok stały albo sesję i otwórz panel.
+- **Oczekiwany efekt:** „Pauza” stoi obok „Skończyłem” i „Zaparkuj”, działa jak w pasku (blok staje, pasek i kafelek pokazują pauzę); zapauzowany ma „Wznów” (panel – w miejscu „Start”, menu – pozycja „Wznów”); blok stały i sesja – bez „Pauzy”, jak w pasku.
+- **Nie przechodzi, gdy:** „Pauza” zatrzymuje inny blok niż ten z panelu; jest przy bloku stałym albo w tle; „Wznów” nie wraca do biegu.
+
+#### 1.43.0-PA.2 Zaczęty i zaparkowany blok – wiersz w rytuale
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/regen-after.test.ts` (wiersz `parkedBegun`, „Zostaw”) – Ty: rzut oka.
+- **Jak sprawdzić:** zacznij blok, po kilku minutach „Zaparkuj”; wieczorem otwórz rytuał.
+- **Oczekiwany efekt:** wiersz „<nazwa> zaparkowany w trakcie (HH:MM–HH:MM) – reszta niezrobiona” z „Zostaw”; po kliknięciu wiersz jest odhaczony; przebiegnięty czas zostaje w dniu.
+- **Nie przechodzi, gdy:** wiersza nie ma; blok zakończony „Skończyłem” też go dostaje; „Zostaw” zmienia coś w dniu.
 
 ### 1.42.0 – koszt całego bloku (D695–D697, D702), jedna energia dziś (D688–D691), sztywna oś (D708, D701)
 

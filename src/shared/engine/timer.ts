@@ -73,7 +73,7 @@ export type TimerAction =
   | { a: 'start'; block: string; confirm?: boolean }
   /** A block outside the plan from now („Pracuję” – 30 min of „Inne obowiązki”, a break of the bar, a block begun by hand). */
   | { a: 'startNew'; block: string; categoryId: string; durationMin: number; variantId?: string | null; confirm?: boolean }
-  | { a: 'pause' }
+  | { a: 'pause'; shown?: string | null }
   /**
    * `shown` (D621): the block the bar showed in front at the click (null – none) – another one in front now (the chain moved on,
    * `deskChain`) refuses it (`code: 'moved'`); left out – as before (the window, an older caller).
@@ -965,6 +965,8 @@ export function timerAction(ctx: DayContext, state: DayState, act: TimerAction, 
     }
     case 'pause': {
       const fg = t.fg
+      // D714 (T3389): the panel's and the menu's „Pauza” name their block – another one in front now (it ended, another began) – refused.
+      if (act.shown != null && fg?.info.id !== act.shown) return fg ? movedOn(t) : no('ten blok już nie biegnie', null, 'moved')
       if (!fg) return no('nic nie biegnie na pierwszym planie')
       if (isFixedLike(fg.info)) return no('blok stały się nie pauzuje')
       return yes([{ k: 'block.pause', block: fg.info.id, at }])

@@ -3,8 +3,7 @@
  * the value they will have, in the words of the fields' own labels. A change from today or „od dziś” is already in force, a
  * past one too – only those from a day after today are planned. No DOM: the list on the settings page draws it.
  */
-import { patchOf } from '@shared/model/settings'
-import { DAY_TYPE_NAMES, isPlain, type SettingsChange } from '@shared/model/settings'
+import { DAY_TYPE_NAMES, isPlain, patchOf, type SettingsChange } from '@shared/model/settings'
 import { NUMBER_FIELDS, TOGGLE_FIELDS, settingValueText } from '@shared/model/fields'
 import { isPlannedChange, withdrawRefusal, type WithdrawFixed } from '@shared/model/settingsWithdraw'
 

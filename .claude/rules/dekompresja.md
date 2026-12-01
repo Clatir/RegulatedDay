@@ -35,8 +35,8 @@ paths:
   sposób `suggestRegen(settings, pula)` (jak N3; pula – najdroższa spośród pul ponad progiem, przy „zawsze” poniżej – najdroższa w ogóle). Miejsce i
   przesunięcia – `pushApart(…, { shown: true })` na dniu policzonym (dziś `model.state`, inny dzień `computeDay(ctx)`); po niej bez bufora przejścia
   (D713: `blocks.ts` `restAfter` – blok Regeneracji o id `regenAfterId` bloku planu, `forecast.ts` `catAfter`); blok „po bloku” X stoi po niej
-  (T3376: `after`, ranga jak bufor); „Koniec pracy” jej nie parkuje (T3379); „Usuń” odwołuje ją na dzień (T3380: `leavesByCancel(…, date)`,
-  `isRegenAfterIn`); długość przycięta do miejsca przed najbliższym stałym, który nie biegnie, i przed porą snu (`bufferRoom`; brak – null, linii nie ma).
+  (T3376: `after`, ranga jak bufor; tylko na pierwszym planie – T3385); „Koniec pracy” jej nie parkuje (T3379); „Usuń” odwołuje ją na dzień
+  (T3380, T3387: `leavesByCancel(…, { date, plan })`, `isRegenAfterIn` na planie dnia), dymek „Usunięty” (T3388 `removalWord`); długość przycięta do miejsca przed najbliższym stałym, który nie biegnie, i przed porą snu (`bufferRoom`; brak – null, linii nie ma).
 - `RigidLines.tsx`: „Regeneracja po „X” (N min) · Wstaw” – N to długość, którą zapisze „Wstaw”; po zapisie „Wstawiono regenerację po „X” · Cofnij”.
 
 ## Stare bufory w plikach
@@ -47,7 +47,8 @@ paths:
   wyjątki `timer.ts`, `costSource.ts`, `rigid`, `planEdit`, `parallel`, `weekViews`, `blockView`, `anchorCascade`, `BlockEditor`, `TodayPage`.
 - Zostają: `forecast.ts`, `blocks.ts` (`BlockInfo.decompress` – miejsce propozycji), reguły z `BlockInfo.decompress` w `day.ts`, `ritual`, `happened`,
   `engineView`, `moveAhead`, `energy.ts` (bez wpływu na plan dnia). Zaczęty bufor 1.42 (`planned.decompress`) – Regeneracja wszędzie (T3381).
-- Seria: `regenAfter` w `SeriesBlock` (T3378); okienko kosztu pyta o zakres serii (`saveTileRegenAfter`, `touchesSeries`, T3377).
+- Seria: `regenAfter` w `SeriesBlock` (T3378); okienko kosztu pyta o zakres serii (`saveTileRegenAfter`, `touchesSeries`, T3377), zaczęte wystąpienie –
+  bez pytania, blok dnia (`changeScope` `begun`, T3386). Linia nad osią: `proposalsByEnd` i pierwsza z miejscem (T3383).
 
 ## Ustawienia
 - `DecompressRules { on, minLengthMin, minCosts }`; pola `decompress.minCosts.{head,emotions,senses,body}` (grupa `plan`, z datą, 1–100, domyślnie 9).

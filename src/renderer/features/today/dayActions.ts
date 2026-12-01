@@ -719,7 +719,10 @@ const refusedEdit = (out: readonly EditOutcome[] | null): boolean => out == null
  * block then stays closed. „Cofnij”: the plan first (it may be refused), then the end; if the end cannot be taken back, the
  * plan goes as it was after the removal. Every failure is said.
  */
-export async function removeDayBlock(date: string, seen: RawRecord | null, b: PlanBlock, inSnapshot: boolean, name: string, begunAs: 'no' | 'over' | 'open' = 'no'): Promise<boolean> {
+/** T3388: the word of a removal's toast – „Odwołany” for a block of the snapshot cancelled before it began, else „Usunięty” (also one of yours cancelled – `asRemoved`). */
+export const removalWord = (inSnapshot: boolean, begun: 'no' | 'over' | 'open', asRemoved = false): string => (inSnapshot && begun === 'no' && !asRemoved ? 'Odwołany' : 'Usunięty')
+
+export async function removeDayBlock(date: string, seen: RawRecord | null, b: PlanBlock, inSnapshot: boolean, name: string, begunAs: 'no' | 'over' | 'open' = 'no', asRemoved = false): Promise<boolean> {
   let begun = begunAs
   let gone = b
   // The file as this removal left it: what „Cofnij” stands on while the file cannot be read (never „no file”).
@@ -782,7 +785,7 @@ export async function removeDayBlock(date: string, seen: RawRecord | null, b: Pl
   }
   // A block that has begun is „usunięty” (its run stays), whatever it came from (D336).
   // Done again (Ctrl+Y, N23) only when its undo is edits alone: a block whose run the removal ended opens again by the timer.
-  undoToast(`${inSnapshot && begun === 'no' ? 'Odwołany' : 'Usunięty'}: ${name}`, () => restore(), { redo: !ends })
+  undoToast(`${removalWord(inSnapshot, begun, asRemoved)}: ${name}`, () => restore(), { redo: !ends })
   return true
 }
 

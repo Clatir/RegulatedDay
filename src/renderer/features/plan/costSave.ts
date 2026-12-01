@@ -12,7 +12,6 @@
  * „To i następne” and „Cała seria” change the series (its blocks to come and today's occurrence, not begun). The day is read once a check,
  * without counting it (`plannedDay`: its plan, the facts of its log and its file).
  */
-import { touchesSeries } from '../series/seriesForm'
 import type { RegenAfter } from '@shared/model/categories'
 import { dayRaw } from '@shared/data/dayEdits'
 import { paths } from '@shared/data/paths'
@@ -30,6 +29,7 @@ import { plannedDay, type PlannedDay } from '../../store/day'
 import { toast } from '../../store/ui'
 import { MOVE_GONE_TEXT } from '../../store/weekPush'
 import { changeInSeries, changeScope } from '../series/seriesScope'
+import { touchesSeries } from '../series/seriesForm'
 import { patchedBlock } from '../today/dayActions'
 import { moveUncountedText, moveUnreadableText } from '../week/weekMove'
 import { blockName, type Names } from './blockView'
@@ -202,9 +202,10 @@ export async function saveTileRegenAfter(t: CostTarget, mode: RegenAfter, o: { a
       toast(`Nie zapisano: ${typeof seen === 'string' ? seen : 'bloku już nie ma'}`, 'error', 8000)
       return false
     }
-    const scope = await changeScope({ series: useData.getState().series, block: seen.block, date: t.date, today: logicalDayOf(o.at ?? Date.now()), name: blockName(seen.block, t.names), patch, picked: o.ask?.scope ?? null })
+    // T3386: a begun occurrence – its own switch, no question (as `saveTileCosts`); the window's scope is not set by it.
+    const scope = await changeScope({ series: useData.getState().series, block: seen.block, date: t.date, today: logicalDayOf(o.at ?? Date.now()), name: blockName(seen.block, t.names), patch, picked: o.ask?.scope ?? null, begun: seen.begun })
     if (!scope) return false
-    if (o.ask) o.ask.scope = scope
+    if (o.ask && !seen.begun) o.ask.scope = scope
     if (scope !== 'only') return changeInSeries(t.date, t.blockId, scope, patch)
   }
   const state: SendState = { afterSend: false }
