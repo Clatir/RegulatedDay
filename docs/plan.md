@@ -13,6 +13,17 @@ według kolumny „Wykonawca” (D349).
 - **Ciągi** (D317): pozycje jednego ciągu idą bez pauzy do „dalej”; każdy PR kończy się jak zwykle (testy,
   `/code-review`, commit, `docs/postep.md`, `docs/odbior.md`). Poprawki z odbioru wchodzą między PR-y bieżącego ciągu.
 
+## Paczka 1.45.0 – konfigurator kosztów (D722–D734)
+
+Gałąź `claude/konfigurator-kosztow` (drzewo `.claude/worktrees/wkoszt`); PR dopiero, gdy `v1.44.0` jest Latest (inna sesja kończy PR #121). Kontrakt typów
+(`shared/engine/costWizard.ts`, `features/costWizard/costWizardSave.ts`) napisał koordynator (T3480); wykonawcy równolegle, bez commitów. Przegląd: xhigh – zapis
+i szkic w `rd.json`, high – ekrany. Przed CI lokalny instalator `1.45.0-koszty.1` do Pobranych. 1.46.0 (D734) – po wydaniu 1.45.0.
+
+| Zadanie | Decyzje | Co | Wykonawca | T | Gotowe, gdy |
+|---|---|---|---|---|---|
+| K1 | D722–D732 | Czysty plan `costWizard.ts` (pozycje, pochodzenie, skala i słowa, szkic, podsumowanie, drabinka) i zapis `costWizardSave.ts` (pola `costWizard.*` w `rd.json`, jeden zapis, „Cofnij”) | `wykonawca-opus` | T3487–T3519 | testy unit/web/fs zielone, typecheck |
+| K2 | D726–D733 | Ekrany według makiet (Wzorce, lista z suwakami ×4, Podsumowanie z drabinką), oś `axis.ts`, przyciski w „Kategorie”, Ctrl K, szukaj, E2E | `wykonawca-sonnet` | T3520–T3549 | testy web/E2E zielone, typecheck, build, lint |
+
 ## Paczka 1.39.0 – uwagi użytkownika 30.11 (D666–D672)
 
 Gałąź `claude/1.39.0`; każde zadanie we własnym drzewie i gałęzi `claude/1.39-<x>`, wykonawca bez commitów, koordynator (Opus 5.5 · high) sprawdza,
