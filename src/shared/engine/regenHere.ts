@@ -99,8 +99,8 @@ export function descentPlaces(state: DayState, energy: EnergyState | null, after
   return out
 }
 
-/** The first descent of the forecast (`descentPlaces`) – one rule for the proposal and for the hint of the tile at the cause (N20). */
-export const descentPlace = (state: DayState, energy: EnergyState | null): DescentPlace | null => descentPlaces(state, energy)[0] ?? null
+/** The first descent of the forecast after now (`descentPlaces` – a descent „now” has the reserve's message) – the proposal's place (N3, N20's hint). */
+export const descentPlace = (state: DayState, energy: EnergyState | null): DescentPlace | null => descentPlaces(state, energy, state.now)[0] ?? null
 
 /**
  * „Wstaw regenerację tutaj” for the day as counted (N3, D599): the regeneration before the block with a descent of the forecast

@@ -1006,6 +1006,35 @@ describe('widget w procesie głównym', () => {
     expect(shown.find((n) => n.title === 'Energia na poziomie rezerwy')!.line).toMatch(/^reserve:2026-10-21:emotions:\d+$/)
   })
 
+  it('D688 (przegląd r2): kolor rezerwy z energii dziś (`drawn`), fakty bez zejścia – powiadomienie i linia z zejścia rysunku, z jego id; fakty z zejściem – ich id', async () => {
+    const { w, folder, shown, at } = await make()
+    await folder.check()
+    at(10 * 60 + 2)
+    await folder.check()
+    at(17 * 60)
+    await folder.check()
+    const real = folder.widgetModel.bind(folder)
+    let factsToo = false
+    folder.widgetModel = async (t?: number) => {
+      const m = await real(t)
+      const idx = m.state.now
+      const drawn: EnergyState = { ...m.energy, enabled: true, known: true, atReserve: { head: false, emotions: true, senses: false, body: false }, descents: [{ pool: 'emotions', at: idx - 20, recorded: false, silent: false, message: true }] }
+      const energy: EnergyState = { ...m.energy, enabled: true, known: true, atReserve: { head: false, emotions: factsToo, senses: false, body: false }, descents: factsToo ? [{ pool: 'emotions', at: idx - 10, recorded: true, silent: false, message: true }] : [] }
+      return { ...m, energy, drawn }
+    }
+    await w.refresh()
+    const notices = () => shown.filter((n) => n.title === 'Energia na poziomie rezerwy')
+    expect(notices()).toHaveLength(1)
+    const drawnLine = notices()[0]!.line
+    expect(w.current().lines.filter((l) => l.id.startsWith('reserve:')).map((l) => l.id)).toEqual([drawnLine])
+    // The facts have the descent (the leader wrote it): its id – the game's sighting – never a second one of the drawing.
+    factsToo = true
+    await w.refresh()
+    const lines = w.current().lines.filter((l) => l.id.startsWith('reserve:')).map((l) => l.id)
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).not.toBe(drawnLine)
+  })
+
   /** The hard end passed long ago (no message of its own) and a project runs now: how many notices „Twardy koniec projektów” come. */
   async function hardEndNotices(nothingMissing: boolean, missingMin?: number): Promise<number> {
     const { w, folder, shown, at } = await make()

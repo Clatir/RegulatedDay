@@ -18,7 +18,7 @@ import { energyNow, type Descent, type EnergyState } from './engine/energy'
 import { reserveMessageId } from './engine/game'
 import { hardEndCurrent, type HardEndNow } from './engine/hardEnd'
 import { suggestRegen } from './engine/reserve'
-import { REGEN_CATEGORY, type Pool } from './model/categories'
+import { POOLS, REGEN_CATEGORY, type Pool } from './model/categories'
 import { isRunningRequest, OPEN, pausedPlaceOf, workSince, type AutoAction, type RequestFact } from './engine/facts'
 import { atOf, type Grid } from './engine/grid'
 import { ritualDue } from './engine/ritual'
@@ -229,13 +229,20 @@ export const RESERVE_REGEN_MIN = 15
 const barEnergy = (i: Pick<EngineInput, 'ctx' | 'state' | 'energy' | 'drawn'>): EnergyState | null => (i.drawn !== undefined ? i.drawn : i.energy && energyNow(i.ctx, i.state, i.energy))
 
 /**
- * The descents a line of the reserve (and its notification) stands for: the day's (`energy` – the facts: their minutes and ids, as the leader writes
- * them and the game counts the sighting, `sightingOf`), the first of each pool with the message, whose pool the bar shows at the reserve now (D688:
- * the colour – today's energy from now on, `drawn`). The module on, the energy known.
+ * The descents a line of the reserve (and its notification) stands for – one for each pool the bar shows at the reserve now (D688: the colour – today's
+ * energy from now on, `drawn`): the day's descent with the message (`energy` – the facts: its minute and id, as the leader writes it and the game counts
+ * the sighting, `sightingOf`); the facts without one (the colour from the plan's blocks assumed – D641) – the drawing's first with the message, by its
+ * own id. The module on, the energy known. In time order.
  */
 export function reserveDescents(energy: EnergyState | null, drawn: EnergyState | null): Descent[] {
   if (!energy?.known || !energy.enabled || !drawn?.enabled) return []
-  return energy.descents.filter((d) => d.message && drawn.atReserve[d.pool])
+  const out: Descent[] = []
+  for (const p of POOLS) {
+    if (!drawn.atReserve[p]) continue
+    const d = energy.descents.find((x) => x.pool === p && x.message) ?? drawn.descents.find((x) => x.pool === p && x.message)
+    if (d) out.push(d)
+  }
+  return out.sort((a, b) => a.at - b.at || POOLS.indexOf(a.pool) - POOLS.indexOf(b.pool))
 }
 
 /**

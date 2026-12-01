@@ -122,19 +122,11 @@ export function caseSummaryItem(r: Pick<RequestRecord, 'kind' | 'estimateMin' | 
 }
 
 /**
- * The sprawy of a selection as the line counts them (D527, D695): each its own element (the count, the estimates), but the requests together cost
- * as the one block of requests their planning makes (`requestsBlock`) – the cost of contact once, on the first request; the others add only their
- * minutes. Tasks – each its own cost (`caseSummaryItem`).
+ * The sprawy of a selection as the line counts them (D527, D695): each its own element with its own cost (`caseSummaryItem`) – as planning the group
+ * makes them: a block for each sprawa, a request too (its block of requests with the cost of contact).
  */
 export function caseSummaryItems(rs: readonly Pick<RequestRecord, 'kind' | 'estimateMin' | 'categoryId'>[], rules: Readonly<Record<string, CategoryRules>>): Array<{ minutes: number; costs: Costs | null }> {
-  let costed = false
-  return rs.map((r) => {
-    const item = caseSummaryItem(r, rules)
-    if (r.kind === 'task') return item
-    if (costed) return { minutes: item.minutes, costs: null }
-    costed = true
-    return item
-  })
+  return rs.map((r) => caseSummaryItem(r, rules))
 }
 
 /** What „Cofnij” makes of a record: the file as it is put back, or that it stays (changed since), or that there is nothing to put back. */

@@ -75,7 +75,7 @@ describe('koszt rutyny w silniku energii (D512)', () => {
     s.start('m', '08:00')
     const ctx2 = s.contextAt(s.at('08:10'))
     const state2 = computeDay(ctx2)
-    expect(begunCosts(ctx2, state2, state2.blocks.find((b) => b.id === 'm')!)).toEqual({ costs: { head: 1, emotions: 1, senses: 1, body: 1 }, base: { head: 1, emotions: 1, senses: 1, body: 1 }, own: false, hourly: true })
+    expect(begunCosts(ctx2, state2, state2.blocks.find((b) => b.id === 'm')!)).toEqual({ costs: { head: 1, emotions: 1, senses: 1, body: 1 }, base: { head: 1, emotions: 1, senses: 1, body: 1 }, own: false })
   })
 
   it('własny koszt bloku wygrywa z kosztem rutyny', () => {
@@ -145,12 +145,12 @@ describe('koszt rutyny na kafelku i w zdarzeniu startu (D512)', () => {
     const ctx = s.contextAt(s.at('08:10'))
     const state = computeDay(ctx)
     const info = state.blocks.find((b) => b.id === 'm')!
-    expect(begunCosts(ctx, state, info)).toEqual({ costs: R, base: R, baseFrom: 'routine', own: false, hourly: true })
+    expect(begunCosts(ctx, state, info)).toEqual({ costs: R, base: R, baseFrom: 'routine', own: false })
     const own: Costs = { head: 1, emotions: 1, senses: 1, body: -1 }
     s.write([{ k: 'block.cost', block: 'm', at: s.at('08:20'), costs: own }], s.at('08:20'))
     const ctx2 = s.contextAt(s.at('08:30'))
     const state2 = computeDay(ctx2)
-    expect(begunCosts(ctx2, state2, state2.blocks.find((b) => b.id === 'm')!)).toEqual({ costs: own, base: R, baseFrom: 'routine', own: true, hourly: true })
+    expect(begunCosts(ctx2, state2, state2.blocks.find((b) => b.id === 'm')!)).toEqual({ costs: own, base: R, baseFrom: 'routine', own: true })
   })
 
   it('start bloku zapisuje koszt rutyny z tej chwili (blok bez rutyny – null)', () => {

@@ -11,7 +11,7 @@
  * rule for its routine's cost – the base its own cost falls back to – matched here to the begun blocks of that routine (T1431, T1440: one
  * after the start in the log's order always, one before it only when the start did not know the routine's cost).
  */
-import { baseCosts, baseFromOf, withBody, type BlockCosts } from '../model/blockCosts'
+import { baseCosts, baseFromOf, COST_MAX, COST_MIN, withBody, type BlockCosts } from '../model/blockCosts'
 import { ROUTINE_CATEGORY, costsOf, startingBody, type Costs } from '../model/categories'
 import { compareEvents, isKnown, WHOLE_COST_FROM, type AnyEvent, type LogEvent, type StartPlanned } from '../model/events'
 import { wholeSettingsAt } from './day'
@@ -151,6 +151,21 @@ export function ownAt(changes: readonly CostChange[], k: number, own: Costs | nu
   return own
 }
 
+/** Whether the block's own cost in force at minute k is a change written by the rules of the whole cost (`CostChange.whole` – its number a whole). */
+export function wholeOwnAt(changes: readonly CostChange[], k: number): boolean {
+  for (let i = changes.length - 1; i >= 0; i--) if (changes[i]!.at <= k && !changes[i]!.routine) return changes[i]!.whole === true
+  return false
+}
+
+/**
+ * T3317: a cost an hour of 1.39 as the cost of the whole block of `minutes` (its plan at its start) – × 3 × its hours, rounded (as the starting costs
+ * of D697 p. 3), within −100…100: spread evenly over the block it spends as it did an hour.
+ */
+export function wholeOfRate(c: Costs, minutes: number): Costs {
+  const one = (v: number) => Math.max(COST_MIN, Math.min(COST_MAX, Math.round((v * 3 * minutes) / 60))) + 0
+  return { head: one(c.head), emotions: one(c.emotions), senses: one(c.senses), body: one(c.body) }
+}
+
 /** The cost of the block's routine at minute k (D514, T1430): the last change of it from k or before, else its start's (`routine`). */
 export function routineAt(changes: readonly CostChange[], k: number, routine: Costs | null): Costs | null {
   for (let i = changes.length - 1; i >= 0; i--) if (changes[i]!.at <= k && changes[i]!.routine) return changes[i]!.costs
@@ -211,8 +226,10 @@ const toldAt = (f: Pick<BlockFact, 'startedAt' | 'endedAt'> | undefined, k: numb
  * What a block costs at minute k (now, by default; an ended one – at its last minute, `toldAt`) as the engine counts it – for the tile of a
  * begun block (D501): from its start and its changes (`begunBasis`); `base` – its routine's (from its start, D512, changed from a minute on
  * – T1430), variant's or subcategory's in the settings of now (what „Jak rutyna” / „Jak wariant” / „Jak podkategoria” goes back to) – as a
- * block of the whole cost reads them (`wholeSettingsAt`: on the update day the starting costs of 1.39 as the wholes of now, D697 p. 3); one begun
- * by a version before the whole cost – the settings as they are (its numbers an hour, `hourly`, as the energy counts it to its end).
+ * block of the whole cost reads them (`wholeSettingsAt`: on the update day the starting costs of 1.39 as the wholes of now, D697 p. 3). One begun
+ * by a version before the whole cost: on a day entirely before it – its numbers an hour as they are; on a day the new rules wrote in – its
+ * equivalent whole (`wholeOfRate` × the minutes of its plan at its start, T3317; a „Koszt bloku” written since is a whole as it is) – the one rule of
+ * the energy (`Kind.equiv`).
  */
 export function begunCosts(
   ctx: Pick<DayContext, 'events' | 'plan' | 'snapshot'>,
@@ -225,12 +242,14 @@ export function begunCosts(
   const f = state.facts.blocks.get(b.id)
   const { cat, variant, own, routine } = begunBasis(b, f?.planned, all.get(b.id), toldAt(f, k))
   const fallback = ctx.snapshot.settings.categories[cat] ?? b.rules
-  const hourly = (f?.startV ?? WHOLE_COST_FROM) < WHOLE_COST_FROM
-  // A „Koszt bloku” written since the whole cost on a block begun before it (D696 p. 2, `Kind.wholeAt`): its number is the whole – no longer an hour.
-  const whole = hourly && own != null && (all.get(b.id) ?? []).some((c) => c.whole && !c.routine && c.at <= toldAt(f, k))
-  const categories = hourly ? state.settings.categories : wholeSettingsAt(ctx.snapshot, state.facts, state.now).categories
-  const base = baseCosts(categories, cat, variant, fallback, routine)
-  return { costs: own ?? base, base, own: own != null, ...baseFromOf(categories, cat, variant, fallback, routine), ...(hourly && !whole ? { hourly: true as const } : {}) }
+  const old = (f?.startV ?? WHOLE_COST_FROM) < WHOLE_COST_FROM
+  // T3317: begun before the whole cost on a day the new rules wrote in – its numbers an hour as their equivalent whole (as the energy counts it).
+  const minutes = old && ctx.events.some((e) => e.v >= WHOLE_COST_FROM) ? (f?.planned?.durationMin ?? b.durationMin) : null
+  const categories = old ? state.settings.categories : wholeSettingsAt(ctx.snapshot, state.facts, state.now).categories
+  const asWhole = (c: Costs) => (minutes != null ? wholeOfRate(c, minutes) : c)
+  const base = asWhole(baseCosts(categories, cat, variant, fallback, routine))
+  const told = own != null && minutes != null && !wholeOwnAt(all.get(b.id) ?? [], toldAt(f, k)) ? wholeOfRate(own, minutes) : own
+  return { costs: told ?? base, base, own: own != null, ...baseFromOf(categories, cat, variant, fallback, routine) }
 }
 
 /** Why the cost of a block is not changed any more (`costEditable`) – said after „Nie zapisano: ” by the tile's save and the bar's „Koszt ▸”. */

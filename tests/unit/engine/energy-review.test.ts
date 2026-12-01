@@ -2,17 +2,20 @@
  * Paczka energii 1.40.0 – poprawki po przeglądzie r1 (K1 + E1–E3): każda z przypadkiem, który na kodzie sprzed nich nie przechodził.
  */
 import { describe, expect, it } from 'vitest'
+import { bufferMinutes } from '@shared/engine/bufferLength'
 import { costEvidence } from '@shared/engine/calibration'
 import { caseSummaryItems } from '@shared/engine/casesGroup'
 import { activityOf } from '@shared/engine/activity'
 import { computeDay } from '@shared/engine/day'
+import { planWithBuffers, psychicCost } from '@shared/engine/decompress'
 import { computeEnergy, energyNow, shownOf } from '@shared/engine/energy'
 import { energyTrack } from '@shared/engine/energyTrack'
 import { reserveMessageId } from '@shared/engine/game'
 import { idxOf } from '@shared/engine/grid'
-import { regenHere } from '@shared/engine/regenHere'
+import { descentPlace, regenHere } from '@shared/engine/regenHere'
+import { plannedEndOf, timerNow } from '@shared/engine/timer'
 import { reserveCauses, type CauseBlock } from '@shared/engine/reserveCause'
-import { engineView } from '@shared/engineView'
+import { engineView, reserveDescents } from '@shared/engineView'
 import { poolPoints } from '@shared/groupSummary'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import type { Costs, Pool } from '@shared/model/categories'
@@ -116,13 +119,19 @@ describe('7 – najniższa energia od teraz do końca osi, jak ostrzeżenie (D69
 })
 
 describe('8 – kalibracja: blok to jedna całość (D695)', () => {
-  it('blok 60 min, który biegł 80 min (bez „Przedłuż”), to jeden blok dowodu, nie 1,33', () => {
+  it('blok 60 min, który biegł 80 min (bez „Przedłuż”), to jeden blok dowodu, nie 1,33; przerwany po 30 min – pół; zaczęty przed check-inem – udział po nim', () => {
     const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 } })
     s.checkin('08:00', MID).ran('a', '09:00', '10:20').signal('glasses', '10:30')
     const at = dayEnd(DATE)
     const e = costEvidence({ ...s.contextAt(at), now: at, asWritten: true }, s.stateAt(at, { asWritten: true }), true)!
     expect(e.minutes.analiza).toBe(80)
     expect(e.blocks.analiza).toBe(1)
+    const short = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 } })
+    short.checkin('08:00', MID).ran('a', '09:00', '09:30').signal('glasses', '10:30')
+    expect(costEvidence({ ...short.contextAt(at), now: at, asWritten: true }, short.stateAt(at, { asWritten: true }), true)!.blocks.analiza).toBe(0.5)
+    const early = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '08:30', min: 60 })], settings: { transitionBufferMin: 0 } })
+    early.checkin('09:00', MID).ran('a', '08:30', '09:30').signal('glasses', '10:30')
+    expect(costEvidence({ ...early.contextAt(at), now: at, asWritten: true }, early.stateAt(at, { asWritten: true }), true)!.blocks.analiza).toBe(0.5)
   })
 })
 
@@ -152,8 +161,8 @@ describe('10 – energia dziś: jawna flaga `assumedPlan`', () => {
   })
 })
 
-describe('4 – „Zaznaczone” w „Sprawach”: prośby to jeden blok próśb', () => {
-  it('trzy prośby i zadanie – energia: jeden koszt prośby i koszt zadania', () => {
+describe('4 – „Zaznaczone” w „Sprawach”: każda prośba to blok próśb (jak planowanie grupy, przegląd r2)', () => {
+  it('trzy prośby i zadanie – energia: trzy koszty prośby i koszt zadania', () => {
     const rules = DEFAULT_SETTINGS.categories
     const req = { kind: 'request' as const, estimateMin: 10, categoryId: null }
     const task = { kind: 'task' as const, estimateMin: 30, categoryId: 'analiza' }
@@ -162,6 +171,68 @@ describe('4 – „Zaznaczone” w „Sprawach”: prośby to jeden blok próśb
     expect(items.reduce((sum, i) => sum + i.minutes, 0)).toBe(60)
     const r = rules.prosby!.costs
     const a = rules.analiza!.costs
-    expect(poolPoints(items)).toEqual({ head: r.head + a.head, emotions: r.emotions + a.emotions, senses: r.senses + a.senses, body: r.body + a.body })
+    expect(poolPoints(items)).toEqual({ head: 3 * r.head + a.head, emotions: 3 * r.emotions + a.emotions, senses: 3 * r.senses + a.senses, body: 3 * r.body + a.body })
+  })
+})
+
+describe('przegląd r2', () => {
+  it('B: stały blok zaczęty dziś po swoim oknie – prognoza i timer kończą go po planowanej długości od startu, energia równo przez nią', () => {
+    const F = { ...block({ id: 'f', cat: 'analiza', at: '09:00', min: 60, fixed: true, origin: 'user' }), costs: c(12, 0, 0, 0) }
+    const s = sc([F]).checkin('08:00', MID).start('f', '10:30')
+    const ctx = s.contextAt(s.at('10:45'))
+    const state = computeDay(ctx)
+    const end = idxOf(state.grid, s.at('11:30'))
+    expect(state.forecast.find((p) => p.block.id === 'f')!.to).toBe(end)
+    expect(plannedEndOf(state, state.blocks.find((b) => b.id === 'f')!, state.facts.blocks.get('f')!)).toBe(end)
+    const e = computeEnergy(ctx, state, { moduleOn: true })
+    expect(e.series.head[idxOf(state.grid, s.at('11:00'))]).toBe(59)
+    expect(e.series.head[end]).toBe(53)
+  })
+
+  it('E: kolor rezerwy z zakładanego bloku, fakty bez zejścia – linia z pierwszego zejścia rysunku, z jego id', () => {
+    const F = own(block({ id: 'f', cat: 'inne', at: '06:30', min: 30, fixed: true, origin: 'user' }), senses(90))
+    const s = sc([F]).checkin('06:30', FULL)
+    const t = s.at('07:30')
+    const ctx = s.contextAt(t)
+    const state = computeDay(ctx)
+    const facts = computeEnergy(ctx, state, { moduleOn: true })
+    const drawn = energyNow(ctx, state, facts)
+    expect(facts.descents).toEqual([])
+    expect(drawn.atReserve.senses).toBe(true)
+    const first = drawn.descents.find((d) => d.pool === 'senses' && d.message)!
+    expect(reserveDescents(facts, drawn)).toEqual([first])
+    const view = engineView({ ctx, state, energy: facts, drawn, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, name: () => 'Inne', care: { waterOn: false, waterEveryMin: 45, breakAfterMin: 90, solitudeAfterMin: 30 }, modePrefs: { sessionMode: true, classMode: true }, pending: null })
+    expect(view.tone).toBe('rezerwa')
+    expect(view.lines.filter((l) => l.id.startsWith('reserve:')).map((l) => l.id)).toEqual([reserveMessageId(DATE, 'senses', first.at)])
+  })
+
+  it('F: pula na rezerwie „teraz” wraca nad nią i schodzi znów – oba zejścia: obwódka teraz i na późniejszym bloku, N3 przed późniejszym', () => {
+    const A = own(block({ id: 'a', cat: 'inne', at: '07:00', min: 90, fixed: true, origin: 'user' }), senses(100))
+    const R = own(block({ id: 'r', cat: 'regeneracja', at: '08:30', min: 60, fixed: true, origin: 'user' }), senses(-60))
+    const H = own(block({ id: 'h', cat: 'inne', at: '10:00', min: 60, fixed: true, origin: 'user' }), senses(60))
+    const s = sc([A, R, H]).checkin('06:30', FULL).start('a', '07:00')
+    const ctx = s.contextAt(s.at('08:20'))
+    const state = computeDay(ctx)
+    const e = energyNow(ctx, state, computeEnergy(ctx, state, { moduleOn: true }))
+    expect(e.drops!.map((d) => [d.pool, d.at === state.now, d.id])).toEqual([
+      ['senses', true, 'a'],
+      ['senses', false, 'h']
+    ])
+    const tiles: CauseBlock[] = [
+      { id: 'a', startMin: 7 * 60, endMin: 8 * 60 + 30 },
+      { id: 'r', startMin: 8 * 60 + 30, endMin: 9 * 60 + 30 },
+      { id: 'h', startMin: 10 * 60, endMin: 11 * 60 }
+    ]
+    expect([...reserveCauses(energyTrack(DATE, state.grid, e), tiles).keys()].sort()).toEqual(['a', 'h'])
+    expect(descentPlace(state, e)?.placed.block.id).toBe('h')
+  })
+
+  it('G: bufor dekompresji w dniu aktualizacji (migawka 1.39) – długość z kosztu całości, jak energia', () => {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 }, v: 25 })
+    const plan = planWithBuffers({ date: DATE, snapshot: s.snapshot, plan: s.opts.plan, nextWakeMin: 6 * 60, events: [], changes: [{ id: 'c1', from: DATE, at: null, made: 1, patch: { decompress: { on: true } } }], gone: new Set() })
+    const buffer = plan.find((b) => b.decompress != null)!
+    // analiza: 3 · 1 · 1 · 0 an hour in the snapshot of 1.39 – its whole now 9 · 3 · 3 · 0 (D697 p. 3).
+    expect(buffer.durationMin).toBe(bufferMinutes(psychicCost(DEFAULT_SETTINGS.categories.analiza!.costs)))
+    expect(buffer.durationMin).not.toBe(bufferMinutes(psychicCost(s.snapshot.settings.categories.analiza!.costs)))
   })
 })
