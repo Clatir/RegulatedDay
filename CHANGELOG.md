@@ -17,6 +17,11 @@ Regeneracja po bloku zamiast buforów dekompresji: progi osobno dla G, E, B i C,
 **„Odcinam się” na osi**
 - Czas „Odcinam się” to szary, skośnie kreskowany pas przez oś „Dziś” i pasy G · E · B · C z podpisem „Odcięcie HH:MM–HH:MM”; trwające – do „teraz”. Dymek pasów w tym czasie dopisuje „odcięcie – koszty stoją”. W „Tygodniu” i „3 dniach” ten sam szary pas na pasku energii kolumny.
 
+**Poprawki**
+- Po „Usuń” (z menu kafelka albo klawiszem Delete), „Skończyłem”, „Zaparkuj” i „Pauza” widok „Dziś” zmienia się od razu – także gdy OneDrive akurat trzyma plik dnia (okno czyta go jeszcze raz po chwili). Dotąd blok potrafił zostać na osi, a druga próba dawała „Bez zmian · Tych bloków nie ma już w planie dnia”.
+- Odmowa „Skończyłem”, „Zaparkuj” i „Pauza” z panelu bloku albo menu kafelka pojawia się w oknie, nie tylko na pasku pulpitu.
+- Pasek pulpitu nie jest pusty, gdy wczoraj został blok biegnący w tle: gdy dziś coś biegnie, pasek pokazuje dziś, a wczorajszy blok w tle nie trzyma paska. Plan poranny pyta o taki blok: „„X” biegnie w tle od wczoraj HH:MM · Skończyłem o planowanym końcu · Zostaw” – nic nie kończy się samo.
+
 ## 1.42.0
 Koszt bloku to teraz koszt całego bloku: suma liczb z kafelków to dokładnie tyle, ile schodzi na pasach energii. Bloki stoją tam, gdzie je postawisz – nic nie przesuwa się samo. „Zaplanuj…” pokazuje pod polami wycinek dnia jak w „Dziś”, a sprawę postawisz równolegle z wybranym blokiem. Blok zakończysz o wybranej godzinie, miniony przeniesiesz na później, a bloki skopiujesz na inny dzień przez Ctrl+C / Ctrl+V.
 

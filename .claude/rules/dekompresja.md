@@ -48,7 +48,8 @@ paths:
 - Zostają: `forecast.ts`, `blocks.ts` (`BlockInfo.decompress` – miejsce propozycji), reguły z `BlockInfo.decompress` w `day.ts`, `ritual`, `happened`,
   `engineView`, `moveAhead`, `energy.ts` (bez wpływu na plan dnia). Zaczęty bufor 1.42 (`planned.decompress`) – Regeneracja wszędzie (T3381).
 - Seria: `regenAfter` w `SeriesBlock` (T3378); okienko kosztu pyta o zakres serii (`saveTileRegenAfter`, `touchesSeries`, T3377), zaczęte wystąpienie –
-  bez pytania, blok dnia (`changeScope` `begun`, T3386). Linia nad osią: `proposalsByEnd` i pierwsza z miejscem (T3383).
+  bez pytania, blok dnia (`changeScope` `begun`, T3386). `saveTileRegenAfter` bez bramki kosztu (`costSave.ts` `blockNowOf(…, costGate false)` – też
+  blok skończony albo miniony dziś; dzień miniony i blok, którego nie ma – odmowa). Linia nad osią: `proposalsByEnd` i pierwsza z miejscem (T3383).
 
 ## Ustawienia
 - `DecompressRules { on, minLengthMin, minCosts }`; pola `decompress.minCosts.{head,emotions,senses,body}` (grupa `plan`, z datą, 1–100, domyślnie 9).

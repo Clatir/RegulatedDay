@@ -71,12 +71,12 @@ const q = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid
 describe('panel bloku „Dziś” (D666, D670)', () => {
   it('blockNowOf: blok z przodu; minione niezaczęte – także w tle i bez modułu energii; inny dzień – nic', () => {
     const m = model('10:30', { started: '10:00' })
-    const pause = { pausable: 'b', paused: new Set() }
+    const pause = { pausable: 'b', resumable: new Set() }
     expect(blockNowOf(m, DATE)).toEqual({ front: 'b', behind: new Set(), parkable: new Set(['b']), past: new Set(['a', 'w']), endAt: expect.any(Map), ...pause })
     expect(blockNowOf(model('10:30', { started: '10:00', energy: false }), DATE)).toEqual({ front: 'b', behind: new Set(), parkable: new Set(['b']), past: new Set(['a', 'w']), endAt: expect.any(Map), ...pause })
-    expect(blockNowOf(m, '2026-12-01')).toEqual({ front: null, behind: new Set(), parkable: new Set(), past: new Set(), endAt: new Map(), pausable: null, paused: new Set() })
+    expect(blockNowOf(m, '2026-12-01')).toEqual({ front: null, behind: new Set(), parkable: new Set(), past: new Set(), endAt: new Map(), pausable: null, resumable: new Set() })
     // D675: a block running behind; a block parked before its hour gets no „Odbył się wg planu”.
-    expect(blockNowOf(model('10:30', { started: '10:00', behind: '10:10', parked: '07:00' }), DATE)).toEqual({ front: 'b', behind: new Set(['c']), parkable: new Set(['b', 'c']), past: new Set(['w']), endAt: expect.any(Map), pausable: 'b', paused: new Set() })
+    expect(blockNowOf(model('10:30', { started: '10:00', behind: '10:10', parked: '07:00' }), DATE)).toEqual({ front: 'b', behind: new Set(['c']), parkable: new Set(['b', 'c']), past: new Set(['w']), endAt: expect.any(Map), pausable: 'b', resumable: new Set() })
   })
 
   it('„Skończyłem: <nazwa>” bloku z przodu – akcja paska z id bloku', async () => {
@@ -135,13 +135,45 @@ describe('D714: „Pauza” / „Wznów” w panelu bloku', () => {
     expect(q('block-pause')).toBeNull()
   })
 
-  it('zapauzowany – na liście „Wznów” (`paused`); po nocy (pora snu) i bez bloku z przodu – bez „Pauzy”', () => {
+  it('zapauzowany – na liście „Wznów” (`resumable`); po nocy (pora snu) i bez bloku z przodu – bez „Pauzy”', () => {
     const s = new Scenario({ date: DATE, plan, wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null).start('b', '10:00').pause('b', '10:20')
     const ctx = s.contextAt(s.at('10:30'))
     const state = computeDay(ctx)
     const m = { date: DATE, ctx, state, energy: computeEnergy(ctx, state, { moduleOn: true }) } as unknown as DayModel
     const now = blockNowOf(m, DATE)
     expect(now.pausable).toBeNull()
-    expect(now.paused).toEqual(new Set(['b']))
+    expect(now.resumable).toEqual(new Set(['b']))
+  })
+})
+
+describe('D714, przegląd xhigh r3: „Wznów” menu kafelka tylko na warunkach paska (`resumable`)', () => {
+  const pausedAt = (now: string, more: (s: Scenario) => Scenario = (s) => s) => {
+    const s = more(new Scenario({ date: DATE, plan, wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null).start('b', '10:00').pause('b', '10:20'))
+    const ctx = s.contextAt(s.at(now))
+    const state = computeDay(ctx)
+    return blockNowOf({ date: DATE, ctx, state, energy: computeEnergy(ctx, state, { moduleOn: true }) } as unknown as DayModel, DATE)
+  }
+  it('zapauzowany bez niczego z przodu – „Wznów”', () => {
+    expect(pausedAt('10:30').resumable).toEqual(new Set(['b']))
+  })
+  it('biegnie prośba – bez „Wznów” (pasek go nie daje)', () => {
+    expect(pausedAt('10:30', (s) => s.request('r1', '10:25', null)).resumable).toEqual(new Set())
+  })
+  it('otwarte „Odcinam się” – bez „Wznów”', () => {
+    expect(pausedAt('10:30', (s) => s.disconnect('10:25', null)).resumable).toEqual(new Set())
+  })
+  it('inny blok z przodu – bez „Wznów” zapauzowanego', () => {
+    expect(pausedAt('10:30', (s) => s.start('a', '10:25')).resumable).toEqual(new Set())
+  })
+  it('noc (po porze snu) – bez „Wznów”', () => {
+    expect(pausedAt('22:30').resumable).toEqual(new Set())
+  })
+  it('po porze snu blok z przodu – bez „Pauzy” (`pausable` null)', () => {
+    const s = new Scenario({ date: DATE, plan, wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null).start('c', '21:30')
+    const ctx = s.contextAt(s.at('22:30'))
+    const state = computeDay(ctx)
+    const now = blockNowOf({ date: DATE, ctx, state, energy: computeEnergy(ctx, state, { moduleOn: true }) } as unknown as DayModel, DATE)
+    expect(now.front).toBe('c')
+    expect(now.pausable).toBeNull()
   })
 })

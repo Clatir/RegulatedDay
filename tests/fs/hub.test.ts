@@ -13,7 +13,7 @@ import { paths } from '@shared/data/paths'
 import { logicalDayOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { nodeFs, type DataFs } from '../../src/main/data/fsio'
-import { DataHub, questionFields, type HubOptions } from '../../src/main/data/hub'
+import { CHANGED_SLOW_MS, DataHub, questionFields, type HubOptions } from '../../src/main/data/hub'
 import { STOP_TIMEOUT_MS, type DataService, type ServiceOptions } from '../../src/main/data/service'
 
 let root: string
@@ -68,6 +68,22 @@ function hubWith(extra: Partial<HubOptions> = {}) {
 }
 
 describe('folder danych okna głównego (DataHub)', () => {
+  it('1.43.0: sprawdzenie zmian dla okien dłuższe niż 2 s – wpis w logu (bez danych); krótkie – nic', async () => {
+    const { hub, logs } = hubWith()
+    const clock = vi.spyOn(performance, 'now')
+    try {
+      clock.mockReturnValueOnce(1000).mockReturnValueOnce(1000 + CHANGED_SLOW_MS + 500)
+      await hub.changed()
+      expect(logs).toEqual([`warn sprawdzenie zmian danych dla okien trwało ${CHANGED_SLOW_MS + 500} ms`])
+      clock.mockReturnValueOnce(1000).mockReturnValueOnce(1200)
+      await hub.changed()
+      expect(logs.length).toBe(1)
+    } finally {
+      clock.mockRestore()
+      await hub.close('quit')
+    }
+  })
+
   it('zamknięcie aplikacji w trakcie długiego otwierania: folder otwarty po jego czasie zostaje zamknięty', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const gate = deferred<void>()

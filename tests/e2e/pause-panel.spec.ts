@@ -11,6 +11,8 @@ import { launch, logicalToday, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
 test('„Pauza” z panelu bloku, potem „Wznów” – blok biegnie znowu', async () => {
+  // The block of 2 h from a few minutes ago must end before 04:00 (and the night's quiet – the bedtime 03:59 – has no „Pauza”).
+  test.skip(logicalMinuteOf(logicalToday(), Date.now()) > 28 * 60 - 150, 'blok 2 h nie mieści się już w dobie logicznej (koniec o 04:00)')
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-pause-'))
   const today = logicalToday()
   // A flexible block from a few minutes ago (5-minute steps), 2 h long – the panel's „Start” begins it now.

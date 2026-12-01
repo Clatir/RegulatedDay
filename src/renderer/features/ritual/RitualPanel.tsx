@@ -112,6 +112,7 @@ function rowAt(r: RitualRow): number {
     case 'skipped':
     case 'person':
     case 'rest':
+    case 'parkedBegun':
       return r.from
     default:
       return Number.MAX_SAFE_INTEGER

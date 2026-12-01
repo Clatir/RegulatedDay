@@ -31,7 +31,7 @@ import { countLabel, logicalClock, plDate, plDateWithWeekday, plural } from '@sh
 import { keptText } from '@shared/groupText'
 import type { DaySnapshot } from '@shared/model/events'
 import { attachmentUndoOf, ownAttachmentIds, removalEdits, restoreEdits, type AttachmentUndo } from '@shared/model/attachment'
-import { dayFilesNow, editOf, isSaved, outcomeFate, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
+import { dayFilesNow, editOf, isSaved, outcomeFate, reloadData, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
 import { countedDay, dayUsable, type DayModel } from '../../store/day'
 import { skipCheckin, toast, undoToast, useUi } from '../../store/ui'
 import { showGroupLine, UndoNotDone, undoneWith, type GroupAct, type GroupAnswer } from '../../store/groupLine'
@@ -557,13 +557,19 @@ async function unskipCheckinDay(date: string): Promise<void> {
   if (!r.ok) toast(CHECKIN_UNSKIP_UNSAVED_TEXT, 'error')
 }
 
-/** A click of the timer whose failure (the IPC throws) is an answer, not an unhandled rejection. */
+/**
+ * A click of the timer whose failure (the IPC throws) is an answer, not an unhandled rejection. Written – the window reads the data again at once (1.43.0:
+ * never only by the main process's signal of a change).
+ */
 async function timerClick(req: TimerIn): Promise<TimerResult> {
+  let r: TimerResult
   try {
-    return await window.rd.timer(req)
+    r = await window.rd.timer(req)
   } catch (e) {
     return { ok: false, why: e instanceof Error ? e.message : String(e), confirm: null }
   }
+  if (r.ok) await reloadData()
+  return r
 }
 
 async function clickTimer(block: string, date: string, a: 'removeBegun' | 'undoRemove'): Promise<{ ok: boolean; why: string | null; code: TimerResult['code'] }> {
@@ -707,6 +713,9 @@ async function unrunAfterMove(o: MoveBegun, entry: EditEntry | null, made: RawRe
 /** The edit of the plan did not go and will not: nothing was sent, or the file is broken (a conflict stays as a question and may still pass). */
 const refusedEdit = (out: readonly EditOutcome[] | null): boolean => out == null || out.some((o) => o.status === 'broken')
 
+/** T3388: the word of a removal's toast – „Odwołany” for a block of the snapshot cancelled before it began, else „Usunięty” (also one of yours cancelled – `asRemoved`). */
+export const removalWord = (inSnapshot: boolean, begun: 'no' | 'over' | 'open', asRemoved = false): string => (inSnapshot && begun === 'no' && !asRemoved ? 'Odwołany' : 'Usunięty')
+
 /**
  * A block leaves the day: one of yours is taken out of the file, one of the snapshot is cancelled for the day. „Cofnij”
  * for 10 s brings it back (spec „Usuwanie”) – the opposite of this one change on the file as it is then, so another
@@ -719,9 +728,6 @@ const refusedEdit = (out: readonly EditOutcome[] | null): boolean => out == null
  * block then stays closed. „Cofnij”: the plan first (it may be refused), then the end; if the end cannot be taken back, the
  * plan goes as it was after the removal. Every failure is said.
  */
-/** T3388: the word of a removal's toast – „Odwołany” for a block of the snapshot cancelled before it began, else „Usunięty” (also one of yours cancelled – `asRemoved`). */
-export const removalWord = (inSnapshot: boolean, begun: 'no' | 'over' | 'open', asRemoved = false): string => (inSnapshot && begun === 'no' && !asRemoved ? 'Odwołany' : 'Usunięty')
-
 export async function removeDayBlock(date: string, seen: RawRecord | null, b: PlanBlock, inSnapshot: boolean, name: string, begunAs: 'no' | 'over' | 'open' = 'no', asRemoved = false): Promise<boolean> {
   let begun = begunAs
   let gone = b

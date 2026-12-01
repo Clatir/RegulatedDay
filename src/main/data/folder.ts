@@ -2633,10 +2633,11 @@ export class DataFolder {
   }
 
   /**
-   * The day a click and the bar concern: the one with a block still running from before 04:00, else today; „Koniec” of
-   * a request – the day it runs in (one from before 04:00 keeps its day). A block of the day before the app's close
-   * interrupted runs no more for the bar either (D345). With what it counted: the day before chosen – its read and its
-   * `barDay`, for the caller to take again.
+   * The day a click and the bar concern: the one with a block still running in front from before 04:00 – while nothing runs today (D715: a block
+   * begun today is what you do now; a block left running behind the day before never holds the bar – past its bedtime that day is the night, an empty
+   * bar) –, else today; „Koniec” of a request – the day it runs in (one from before 04:00 keeps its day). A block of the day before the app's close
+   * interrupted runs no more for the bar either (D345). With what it counted: the day before chosen – its read and its `barDay`, for the caller to take
+   * again.
    */
   private async barActiveDay(now: number, request: string | null = null): Promise<{ day: string; read?: DayRead; bar?: BarDayWith; before?: AutoEvent[] }> {
     const today = logicalDayOf(now)
@@ -2646,8 +2647,16 @@ export class DataFolder {
     if (!y || !hasRunning(yesterday, y.events)) return { day: today }
     const bar = await this.barDay(yesterday, y, now, true)
     const t = timerNow(bar.state)
+    // D715: only a block in front holds the day before, and only while nothing runs today (today's log read only then).
+    const holds = t.fg != null && !(await this.runsOn(today))
     // Today by the ends laid over the day before: what is written on today's bar writes them first (`writeOn`).
-    return t.fg || t.bg.length ? { day: yesterday, read: y, bar } : { day: today, before: bar.laid }
+    return holds ? { day: yesterday, read: y, bar } : { day: today, before: bar.laid }
+  }
+
+  /** A block runs on `day` by its log (`hasRunning`); a log not readable now – none. */
+  private async runsOn(day: string): Promise<boolean> {
+    const read = await this.log.readDay(day).catch(() => null)
+    return !!read && hasRunning(day, read.events)
   }
 
   /**

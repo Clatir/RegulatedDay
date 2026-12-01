@@ -8,7 +8,7 @@
  */
 import { compareEvents, isKnown, type AnyEvent } from '../model/events'
 import type { DayState } from './day'
-import { OPEN } from './facts'
+import { isRunningRequest, OPEN } from './facts'
 import { atOf, idxOf, type Grid } from './grid'
 import type { TimerNow } from './timer'
 
@@ -100,3 +100,10 @@ export const nightAt = (state: Pick<DayState, 'grid' | 'bedtime' | 'wake'>, now:
  * „Dziś” (`blockNowOf`): a block in front, not fixed nor a session, not in the night's quiet (the engine refuses a fixed one – `timer.ts` `pause`).
  */
 export const pausableFront = (fg: Pick<TimerNow, 'fg'>['fg'], night: boolean): boolean => !!fg && !fg.info.fixed && fg.info.rules.kind !== 'session' && !night
+
+/**
+ * D714 (review xhigh r3): the paused blocks „Wznów” of the menu of a tile in „Dziś” stands for (`blockNowOf`) – the bar's conditions of its „Wznów”: nothing
+ * in front, no request running (its „Koniec” is the bar's action then), no „Odcinam się” open (the bar shows only „Wracam”), not in the night's quiet.
+ */
+export const resumablePaused = (state: Pick<DayState, 'facts'>, t: Pick<TimerNow, 'fg' | 'paused'>, night: boolean): string[] =>
+  t.fg || night || state.facts.requests.some(isRunningRequest) || state.facts.disconnect.some((d) => d.to === OPEN) ? [] : t.paused.map((p) => p.info.id)

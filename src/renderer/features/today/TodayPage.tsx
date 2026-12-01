@@ -60,7 +60,7 @@ import { afterPanelSave, notePanelSave, restoreTemplateLength, saveTemplateDurat
 import { sourceDiff, sourceDiffText, templateIndexOn } from '@shared/engine/costSource'
 import { blockName, type Names } from '../plan/blockView'
 import { dayAxis } from '../plan/dayItems'
-import { menuCtxOf, onAxis, type MenuState } from '../plan/groupMenu'
+import { menuCtxOf, onAxis, RESUME_LABEL, type MenuState } from '../plan/groupMenu'
 import { useAxisGroup, type AxisTile } from '../plan/useAxisGroup'
 import { SaveAsWindow, type SaveAsOpen } from '../plan/SaveAsDialogs'
 import { renameInfo, useTileRename } from '../plan/tileRename'
@@ -399,7 +399,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       const b = id != null ? plan.find((x) => x.id === id) : undefined
       if (b) running.set(b.id, blockName(b, names))
     }
-    return { ...menuCtxOf(names), now: { running, past: blockNow.past, endAt: blockNow.endAt, pausable: blockNow.pausable, paused: blockNow.paused } }
+    return { ...menuCtxOf(names), now: { running, past: blockNow.past, endAt: blockNow.endAt, pausable: blockNow.pausable, resumable: blockNow.resumable } }
   }, [names, blockNow, plan])
   // Stable while the day's model is: the menu opened counts its entries again when the day or its data change (T1720), not at every render.
   const stateOf = useCallback((id: string, tile: AxisTile): MenuState => {
@@ -1122,7 +1122,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
                   <BlockNowActions now={blockNow} id={block.id} name={blockName(block, names)} date={date} />
                   {isToday && canStart(model, block.id) && (
                     <button type="button" className="btn btn-accent" onClick={() => void startBlock(model, block)} data-testid="block-timer-start">
-                      {started ? 'Wznów' : 'Start'}
+                      {started ? RESUME_LABEL : 'Start'}
                     </button>
                   )}
                   <button type="button" className="btn" onClick={() => setDialog({ move: block })} data-testid="block-move">

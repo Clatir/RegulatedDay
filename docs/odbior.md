@@ -63,6 +63,8 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.43.0-BU.5 „Odcinam się” – szary kreskowany pas na osi i pasach energii (1.43.0)
    - [ ] 1.43.0-PA.1 „Pauza” / „Wznów” w panelu bloku i w menu kafelka (1.43.0)
    - [ ] 1.43.0-PA.2 Zaczęty i zaparkowany blok – wiersz w rytuale (1.43.0)
+   - [ ] 1.43.0-OD.1 Dwa komputery z OneDrive: „Usuń” z menu kafelka / Delete – widok „Dziś” od razu (1.43.0)
+   - [ ] 1.43.0-OD.2 Blok w tle z wczoraj nie trzyma paska; pytanie w planie porannym (1.43.0)
    - [ ] 1.39.0-A.1 Pasek: „Skończyłem: <nazwa>” przed i po planowanym końcu (1.39.0)
    - [ ] 1.39.0-A.2 Pasek przy 100 %: „Dalej: <nazwa>” i „Skończyłem: <nazwa>” w dwóch liniach (1.39.0)
    - [ ] 1.39.0-A.3 Linia „<nazwa> trwa dłużej niż plan” po 15 min (1.39.0)
@@ -4024,6 +4026,20 @@ Z plików strumieni; nie blokują odbioru.
 - **Jak sprawdzić:** zacznij blok, po kilku minutach „Zaparkuj”; wieczorem otwórz rytuał.
 - **Oczekiwany efekt:** wiersz „<nazwa> zaparkowany w trakcie (HH:MM–HH:MM) – reszta niezrobiona” z „Zostaw”; po kliknięciu wiersz jest odhaczony; przebiegnięty czas zostaje w dniu.
 - **Nie przechodzi, gdy:** wiersza nie ma; blok zakończony „Skończyłem” też go dostaje; „Zostaw” zmienia coś w dniu.
+
+#### 1.43.0-OD.1 Dwa komputery z OneDrive: „Usuń” z menu kafelka / Delete – widok „Dziś” od razu
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/day-refresh.test.ts` (odczyt dnia rzuca przez 400 ms – model zmienia się w < 2 s; akcje timera z okna – odczyt od razu, odmowa w oknie), `tests/fs/widget.test.ts` (wynik kliknięcia z okna), `tests/fs/hub.test.ts` (wpis w logu przy sprawdzeniu zmian > 2 s) – Ty: rzut oka.
+- **Jak sprawdzić:** na komputerze z folderem danych w OneDrive, przy drugim komputerze włączonym, w „Dziś” usuń kilka bloków: prawym przyciskiem → „Usuń”, potem zaznacz blok i Delete; zacznij blok i w menu kafelka kliknij „Skończyłem”, następny – „Zaparkuj”, potem „Pauza” w panelu; schowaj pasek pulpitu i kliknij „Zaparkuj” przy bloku stałym.
+- **Oczekiwany efekt:** blok znika z osi od razu (najwyżej po 1–3 s, gdy OneDrive akurat trzyma plik), skończony / zaparkowany / zapauzowany zmienia wygląd od razu; odmowa (blok stały się nie parkuje) – dymek w oknie z tym samym zdaniem co pasek; w `main.log` przy chwilowej blokadzie wpis „okno: odczyt dnia ponowiony po błędzie”.
+- **Nie przechodzi, gdy:** blok zostaje na osi do następnej zmiany albo 30 s, a druga próba daje „Bez zmian · Tych bloków nie ma już w planie dnia”; odmowa widoczna tylko na pasku pulpitu.
+
+#### 1.43.0-OD.2 Blok w tle z wczoraj nie trzyma paska; pytanie w planie porannym
+- [ ] Odebrane
+- **Automatycznie:** `tests/fs/bar-yesterday-bg.test.ts` (dzień paska), `tests/unit/engine/behind-before.test.ts`, `tests/web/behind-before.test.ts` (pytanie, „Skończyłem o planowanym końcu”, „Zostaw”) – Ty: rzut oka.
+- **Jak sprawdzić:** wieczorem zacznij zwykły blok w tle i go nie kończ; po 04:00 otwórz pasek pulpitu, potem plan poranny „Dziś”; zacznij blok dziś; drugi raz – wieczorem zostaw biegnący blok z przodu, po 04:00 obejrzyj pasek, potem zacznij coś dziś.
+- **Oczekiwany efekt:** pasek pokazuje dzisiejszy dzień (nie pusty, nie noc), dzisiejszy blok z przodu ma „Pauza” i „Skończyłem”; plan poranny ma kartę „„X” biegnie w tle od wczoraj HH:MM · Skończyłem o planowanym końcu · Zostaw” – „Skończyłem…” kończy blok wczoraj o planowanym końcu („Zakończono o HH:MM · Cofnij”), „Zostaw” chowa kartę i niczego nie kończy; blok z przodu z wczoraj trzyma pasek, dopóki nie zaczniesz czegoś dziś.
+- **Nie przechodzi, gdy:** pasek pusty albo na wczorajszym dniu, choć dziś coś biegnie; blok w tle z wczoraj kończy się sam; karta wraca po „Zostaw”; „Skończyłem…” zapisuje koniec dziś albo o innej godzinie niż planowany koniec.
 
 ### 1.42.0 – koszt całego bloku (D695–D697, D702), jedna energia dziś (D688–D691), sztywna oś (D708, D701)
 

@@ -30,6 +30,12 @@ export const clearDayReads = (): void => cache.clear()
 const REREAD_MS = 30_000
 
 /**
+ * 1.43.0: a read of the day that failed (the file locked for a moment – OneDrive syncing it right after a write, the error of 1.39) is tried again after
+ * these pauses (ms) while the hook still wants it – the view changes in a second or so, never only at the next change or the read every 30 s.
+ */
+export const DAY_RETRY_MS: readonly number[] = [1000, 3000]
+
+/**
  * A day a change may be judged on: read whole now, or as last read with the data folder away (E8b.1 – the change waits
  * for the folder); never a day whose file is unknown.
  */
@@ -70,20 +76,28 @@ function useRead(date: string, on: boolean, fresh: boolean, track: boolean): { d
     if (fresh && !on) setData(null)
     if (!open || !on) return
     let alive = true
-    window.rd
-      .dayData(date)
-      .then((d) => {
-        cache.set(date, d)
-        if (alive) {
+    let again: ReturnType<typeof setTimeout> | null = null
+    // `retry` – which try again this is (0 – the first read): the main process notes the tries again in its log (no data of the day).
+    const read = (retry: number) =>
+      window.rd
+        .dayData(date, retry || undefined)
+        .then((d) => {
+          // Only a read still wanted is remembered: one a newer read replaced may be older than it (the window's memory never goes back).
+          if (!alive) return
+          cache.set(date, d)
           setData(d)
           if (track) setFailed(null)
-        }
-      })
-      .catch(() => {
-        if (alive && track) setFailed(date)
-      })
+        })
+        .catch(() => {
+          if (!alive) return
+          if (track) setFailed(date)
+          const wait = DAY_RETRY_MS[retry]
+          if (wait != null) again = setTimeout(() => void read(retry + 1), wait)
+        })
+    void read(0)
     return () => {
       alive = false
+      if (again) clearTimeout(again)
     }
   }, [date, stamp, open, reread, on])
   return { data, failed: failed === date }

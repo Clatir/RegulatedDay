@@ -85,7 +85,7 @@ export type RitualKind = RitualRow['kind']
 export type RitualValue = number | string | { from: number; to: number } | null
 
 /** The ✓ of each row kind that has one (what clicking it does – spec). */
-const CHECK: Partial<Record<RitualKind, string>> = { workEnd: 'ok', silent: 'ok', absence: 'ok', away: 'ok', shutdown: 'ok', fixedMinutes: 'ok', rest: 'ok', parkedBegun: 'ok' }
+const CHECK: Partial<Record<RitualKind, string>> = { workEnd: 'ok', silent: 'ok', absence: 'ok', away: 'ok', shutdown: 'ok', fixedMinutes: 'ok', rest: 'ok' }
 
 export const ritualRowId = (date: string, kind: RitualKind, key: string): string => `ritual:${date}:${kind}:${key}`
 
@@ -245,8 +245,9 @@ export function ritualRows(state: DayState, activity: Activity | null): RitualRo
       if (anchor?.endedAt != null || (anchorSpan && anchorSpan.end <= state.now)) out.push({ id, kind: 'parkedAnchored', block: info.id, anchor: info.anchor, answered: touched(id), afterClose: false })
     }
     // D714 (D682 „reszta niezrobiona idzie do rytuału”, T3390): a block begun and parked – its end written by „Zaparkuj” (`rule: 'park'`), not done –
-    // a row of its own, as a parked block anchored (`parkedAnchored`): „Zostaw” answers it; the run stays as it was.
-    if (b?.startedAt != null && b.endedAt != null && b.endRule === 'park' && !b.finished) {
+    // a row of its own, as a parked block anchored (`parkedAnchored`): „Zostaw” answers it; the run stays as it was. A block taken off the plan after
+    // (removed – D336, its run „poza planem” – or cancelled for the day: off the day's plan both) has none – nothing of it is left to do (review xhigh r3).
+    if (info.inPlan && b?.startedAt != null && b.endedAt != null && b.endRule === 'park' && !b.finished) {
       const id = ritualRowId(date, 'parkedBegun', info.id)
       out.push({ id, kind: 'parkedBegun', block: info.id, from: b.startedAt, to: b.endedAt, answered: touched(id), afterClose: after(b.endedAt) })
     }

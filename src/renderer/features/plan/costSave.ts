@@ -76,8 +76,11 @@ function passedNow(day: PlannedDay, id: string, at: number): boolean {
   return b != null && windowPassed(b, byId, idxOf(g, at))
 }
 
-/** The day read now and what it says of the block; a string – why its cost may not be changed. */
-async function blockNowOf(date: string, id: string, at = Date.now()): Promise<Now | string> {
+/**
+ * The day read now and what it says of the block; a string – why its cost may not be changed. `costGate` false – a field that is not the cost
+ * („Regeneracja po bloku”, D713: also of a block over or gone by today): only a day gone by and a block no more refuse it (review xhigh r3).
+ */
+async function blockNowOf(date: string, id: string, at = Date.now(), costGate = true): Promise<Now | string> {
   const today = logicalDayOf(at)
   if (date < today) return COST_DAY_GONE_TEXT
   const day = await plannedDay(date, at)
@@ -87,8 +90,8 @@ async function blockNowOf(date: string, id: string, at = Date.now()): Promise<No
   const f = day.facts.blocks.get(id)
   const begun = f?.startedAt != null
   if (!begun && !block) return MOVE_GONE_TEXT
-  const passed = !begun && date === today && passedNow(day, id, at)
-  if (!costEditable(f, false, passed)) return begun ? COST_ENDED_TEXT : passed ? COST_PASSED_TEXT : COST_TAKEN_OFF_TEXT
+  const passed = costGate && !begun && date === today && passedNow(day, id, at)
+  if (costGate && !costEditable(f, false, passed)) return begun ? COST_ENDED_TEXT : passed ? COST_PASSED_TEXT : COST_TAKEN_OFF_TEXT
   return { block, begun, file: day.file, own: () => ownNow(day, id, block, begun, at) }
 }
 
@@ -191,13 +194,14 @@ export async function saveTileNoEnergy(t: CostTarget, on: boolean | null, o: { a
 /**
  * D713: „Regeneracja po bloku” of a block in the window of its tile's cost („Tydzień”, „3 dni”) – its own switch, the same way as „Nie licz do energii”
  * (`saveTileNoEnergy`): a block of a series asks the scope once per window, the day's file in the turn of the window's saves (`patchedBlock`). Also a
- * begun block (its proposal comes after its end). No toast – the switch shows what it saved.
+ * begun block, also one over or gone by today (its proposal comes after its end – no gate of the cost, review xhigh r3; a day gone by and a block no
+ * more – refused as before). No toast – the switch shows what it saved.
  */
 export async function saveTileRegenAfter(t: CostTarget, mode: RegenAfter, o: { ask?: CostAsk; at?: number } = {}): Promise<SaveAnswer> {
   const patch = { regenAfter: mode }
   // T3377: the series' question only when the series keeps the field (`touchesSeries`).
   if (t.ofSeries && touchesSeries(patch)) {
-    const seen = await blockNowOf(t.date, t.blockId, o.at)
+    const seen = await blockNowOf(t.date, t.blockId, o.at, false)
     if (typeof seen === 'string' || !seen.block) {
       toast(`Nie zapisano: ${typeof seen === 'string' ? seen : 'bloku już nie ma'}`, 'error', 8000)
       return false
@@ -210,7 +214,7 @@ export async function saveTileRegenAfter(t: CostTarget, mode: RegenAfter, o: { a
   }
   const state: SendState = { afterSend: false }
   const out = await trySaveWith(async () => {
-    const now = await blockNowOf(t.date, t.blockId, o.at)
+    const now = await blockNowOf(t.date, t.blockId, o.at, false)
     if (typeof now === 'string') throw new Error(now)
     if (!now.block) throw new Error('bloku już nie ma')
     return [editOf(paths.day(t.date), now.file, patchedBlock(dayRaw(now.file, t.date), t.date, now.block, patch))]

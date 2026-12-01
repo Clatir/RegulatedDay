@@ -15,6 +15,8 @@ import { knownSessionDefs } from '../model/templateSessions'
 import { addDays, weekday } from '../time/zone'
 import type { DayState } from './day'
 import { atOf } from './grid'
+import { timerNow } from './timer'
+import { logicalMinuteOf } from '../time/day'
 
 export interface MorningInputs {
   date: string
@@ -155,3 +157,32 @@ export function shiftNotice(inp: MorningInputs): ShiftNotice | null {
 export function idxText(state: DayState, idx: number): string {
   return hhmm(atOf(state.grid, idx))
 }
+
+/** D715 (2): the key of „Zostaw” in today's `asked` – the block `blockId` of the day `day` left running behind. */
+export const behindAskKey = (day: string, blockId: string): string => `behind:${day}:${blockId}`
+
+/** D715 (2): a flexible block of the day before still running behind – what the morning plan asks of it. */
+export interface BehindQuestion {
+  /** The block's day (the day before) and the block. */
+  day: string
+  block: string
+  /** Its start, a logical minute of its day. */
+  from: number
+  /** Where „Skończyłem o planowanym końcu” ends it: its planned end (its start and length – `plannedEnd` of the timer), never before its start. */
+  end: number
+}
+
+/**
+ * D715 (2): the questions of the morning plan about the flexible blocks of the day before running behind with no end (nothing ends by itself, and they
+ * hold the bar no more – D715 (1)): `before` – that day counted now, `asked` – today's answers („Zostaw” asks once). A fixed block – none (its plan ends it).
+ */
+export function behindQuestions(before: DayState, asked: Readonly<Record<string, string>>): BehindQuestion[] {
+  const day = before.grid.date
+  const lm = (idx: number) => logicalMinuteOf(day, atOf(before.grid, idx))
+  return timerNow(before)
+    .bg.filter((x) => !x.info.fixed && asked[behindAskKey(day, x.info.id)] == null)
+    .map((x) => ({ day, block: x.info.id, from: lm(x.startedAt), end: lm(Math.max(x.startedAt, x.plannedEnd)) }))
+}
+
+/** Its words: „„X” biegnie w tle od wczoraj HH:MM” (the start). */
+export const behindText = (name: string, from: number): string => `„${name}” biegnie w tle od wczoraj ${clockOf(from)}`

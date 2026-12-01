@@ -299,4 +299,13 @@ describe('D714: „Pauza” – jedna reguła; zaczęty i zaparkowany blok w ryt
     const done = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 })] }).observe('08:00', null).start('w', '10:00').end('w', '10:40')
     expect(ritualRows(done.state('22:00'), null).some((r) => r.kind === 'parkedBegun')).toBe(false)
   })
+
+  it('przegląd xhigh r3: zaczęty i zaparkowany, potem zdjęty z planu (usunięty albo odwołany na dzień) – bez wiersza „reszta niezrobiona”', () => {
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 })] }).observe('08:00', null).start('w', '10:00')
+    s.raw({ k: 'block.end', block: 'w', at: s.at('10:40'), done: false, rule: 'park' }, '10:40')
+    expect(ritualRows(s.state('22:00'), null).some((r) => r.kind === 'parkedBegun')).toBe(true)
+    // Removed (D336) or cancelled for the day (a begun block's „Odwołaj na ten dzień” – the day file's `cancelled`): the day's plan has it no more,
+    // the run stays „poza planem”.
+    expect(ritualRows(s.state('22:00', { plan: [] }), null).some((r) => r.kind === 'parkedBegun')).toBe(false)
+  })
 })

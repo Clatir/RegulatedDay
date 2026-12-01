@@ -13,7 +13,7 @@ import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { placeLogical } from '@shared/time/day'
-import { COST_DAY_GONE_TEXT, NO_ENERGY_BEGUN_TEXT, NO_ENERGY_CHANGED_TEXT, NO_ENERGY_OFF_TEXT, NO_ENERGY_ON_TEXT, saveTileNoEnergy, type CostAsk, type CostTarget } from '@renderer/features/plan/costSave'
+import { COST_DAY_GONE_TEXT, NO_ENERGY_BEGUN_TEXT, NO_ENERGY_CHANGED_TEXT, NO_ENERGY_OFF_TEXT, NO_ENERGY_ON_TEXT, saveTileNoEnergy, saveTileRegenAfter, type CostAsk, type CostTarget } from '@renderer/features/plan/costSave'
 import { askScope } from '@renderer/features/series/scopeAsk'
 import { useData } from '@renderer/store/data'
 import { useUi } from '@renderer/store/ui'
@@ -165,5 +165,36 @@ describe('saveTileNoEnergy – blok serii pyta o zakres jak koszt (D648)', () =>
     vi.mocked(askScope).mockResolvedValueOnce(null)
     expect(await saveTileNoEnergy(target(D1, 'o', true), false, { at: AT })).toBe(false)
     expect(blockOf(s.files[D1], D1, 'o')!.noEnergy).toBe(true)
+  })
+})
+
+describe('saveTileRegenAfter – blok skończony albo miniony dziś (przegląd xhigh r3)', () => {
+  // D713: „Regeneracja po bloku” also of a block begun – its proposal comes after its end; never the gate of the cost (`costEditable`).
+  const NOON = placeLogical(TODAY, 12 * 60)
+  const seriesBlock = { categoryId: 'inne', variantId: null, startMin: 9 * 60, durationMin: 60, fixed: false, background: null, costs: null, bgCostPct: null, note: '', name: null, routine: null, steps: [] }
+
+  it('blok skończony dziś – „nigdy” zapisane w pliku dnia', async () => {
+    const s = stub({ [TODAY]: fileOf(TODAY, [flex('x', '09:00', 60)]) }, { events: { [TODAY]: [started('x', '09:00'), ended('x', '10:00')] } })
+    expect(await saveTileRegenAfter(target(TODAY, 'x'), 'never', { at: NOON })).toBe(true)
+    expect(blockOf(s.files[TODAY], TODAY, 'x')!.regenAfter).toBe('never')
+  })
+  it('niezaczęty, którego czas minął – też', async () => {
+    const s = stub({ [TODAY]: fileOf(TODAY, [flex('p', '09:00', 60)]) })
+    expect(await saveTileRegenAfter(target(TODAY, 'p'), 'always', { at: NOON })).toBe(true)
+    expect(blockOf(s.files[TODAY], TODAY, 'p')!.regenAfter).toBe('always')
+  })
+  it('wystąpienie serii skończone dziś – sam przełącznik bez pytania (blok dnia)', async () => {
+    const s = stub({ [TODAY]: fileOf(TODAY, [flex('o', '09:00', 60, { origin: 'series', sourceId: 's1' })]) }, { events: { [TODAY]: [started('o', '09:00'), ended('o', '10:00')] } })
+    useData.setState({ series: [newSeries('s1', seriesBlock, '2098-12-01', { kind: 'daily' }, 'ask', { until: null, count: null })] })
+    expect(await saveTileRegenAfter(target(TODAY, 'o', true), 'never', { at: NOON })).toBe(true)
+    expect(askScope).not.toHaveBeenCalled()
+    expect(blockOf(s.files[TODAY], TODAY, 'o')!.regenAfter).toBe('never')
+    expect(s.changed).toEqual([])
+  })
+  it('dzień miniony i blok, którego już nie ma – odmowa jak dotąd', async () => {
+    const D0 = '2098-12-30'
+    stub({ [D0]: fileOf(D0, [flex('x', '09:00', 60)]), [TODAY]: fileOf(TODAY, []) })
+    expect(await saveTileRegenAfter(target(D0, 'x'), 'never', { at: NOON })).toBe(false)
+    expect(await saveTileRegenAfter(target(TODAY, 'x'), 'never', { at: NOON })).toBe(false)
   })
 })

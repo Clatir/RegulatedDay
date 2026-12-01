@@ -336,7 +336,7 @@ describe('tytuł, Del, klucze, napis', () => {
 })
 
 describe('D714: „Pauza” / „Wznów” w menu kafelka (jeden zaznaczony)', () => {
-  const NOW = { running: new Map([['a', 'Pisanie']]), past: new Set<string>(), pausable: 'a', paused: new Set(['z']) }
+  const NOW = { running: new Map([['a', 'Pisanie']]), past: new Set<string>(), pausable: 'a', resumable: new Set(['z']) }
   it('blok z przodu – „Pauza” woła `pause` z jego id; zapauzowany – „Wznów”; kilka zaznaczonych – nic', () => {
     const paused: string[] = []
     const resumed: string[] = []

@@ -31,12 +31,16 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
 - D667, D699 (R1): `WidgetEngine.regenPlanView` – linia `regenPlan:<id końca>` „Skończono: <nazwa> · Cofnij” pierwsza, `autoLineUntil` (wspólne z `deskChainView`:
   10 s od pierwszego zobaczenia, zobaczona > `DESK_LINE_LATE_MS` po ZAPISIE końca – `t` zdarzenia, nie `at` – brak), tylko póki `regenPlanUndoable`; „Cofnij” – `undoAutoLine` (`undo` końca).
 - Okno: `today/blockNow.tsx` – `blockNowOf` (dziś: `front`, `behind`, `parkable` – biegnące poza stałym i sesją, `past` = `pastHappened`, `endAt` – „Zakończ o…”, D700: `zakoncz-kopiuj.md`), `BlockNowActions`
-  w panelu (`block-finish` tylko z przodu → `widgetAction('finished', id)`; `block-park` → `widgetAction('park', id)`; `block-happened` → `confirmPast`,
-  `potwierdz-minione.md`). Menu: `MenuCtx.now` (`running` – z przodu i w tle z nazwami, D675; `past`) + `on.finish` / `on.happened` (`zaznaczanie.md`).
+  w panelu (`block-finish` tylko z przodu → `finishBlock` = `widgetAction('finished', id)`; `block-park` → `parkBlock` = `widgetAction('park', id)`; `block-happened` → `confirmPast`,
+  `potwierdz-minione.md`). 1.43.0: `barAction` czeka na wynik (`WidgetEngine.act` → `WidgetActResult` przez IPC, `report` w `actNow` – po `timer` albo
+  przy braku dnia, T3198): odmowa – dymek w oknie słowami paska (`BAR_ACT_FAILED_TEXT`, gdy IPC padło), zapis – `reloadData()`; linia „… · Cofnij”
+  dalej w pasku. Po zapisie timera z okna (`endBlockAt`, `undoEndAt`, `startBlockNow`, `timerClick` w `dayActions`/`groupActions`) – `reloadData()`. Menu: `MenuCtx.now` (`running` – z przodu i w tle z nazwami, D675; `past`) + `on.finish` / `on.happened` (`zaznaczanie.md`).
 
 ## D714 – „Pauza” / „Wznów” w panelu i menu (1.43.0, T3389–T3392)
 - Jedna reguła: `modes.ts` `pausableFront(fg, night)` (blok z przodu, nie stały, nie sesja, nie noc – `nightAt`) – pasek (`engineView` `buttons.pause`) i
-  `blockNowOf` (`BlockNow.pausable`, `paused` – zaczęte, zapauzowane). Panel: `block-pause` (`pauseBlock` → `widgetAction('pause', id)`), „Wznów” – przycisk
+  `blockNowOf` (`BlockNow.pausable`; `resumable` – „Wznów” menu na warunkach paska: `modes.ts` `resumablePaused` – nic z przodu, bez biegnącej prośby,
+  bez otwartego „Odcinam się”, nie noc; `t.paused`). Słowa `PAUSE_LABEL` / `RESUME_LABEL` w `groupMenu.ts`. Panel: `block-pause` (`pauseBlock` → `widgetAction('pause', id)`), „Wznów” – przycisk
   `block-timer-start` (`startBlockNow`, wspólny z „Start”). Menu: `block-menu-pause` / `block-menu-resume` (`BlockGroupMenu` – `on.pause`, `on.resume`).
 - Silnik: akcja `pause` z `shown` (`main/widget.ts` – `arg`): inny blok z przodu – odmowa jak „Dalej” (`movedOn`).
-- Rytuał: zaczęty i zaparkowany (`block.end` `rule: 'park'`, nie `finished`) – wiersz `parkedBegun` (`ritual.ts`, ✓ „Zostaw”, `RitualPanel`).
+- Rytuał: zaczęty i zaparkowany (`block.end` `rule: 'park'`, nie `finished`) – wiersz `parkedBegun` (`ritual.ts`, ✓ „Zostaw”, `RitualPanel`, `rowAt` – `from`);
+  tylko `info.inPlan` (zdjęty z planu po starcie – usunięty, odwołany na dzień – bez wiersza); nie w `CHECK` (✓ niczego nie zmienia w wyniku dnia).

@@ -13,7 +13,7 @@ import { dueBadge } from '@shared/engine/caseDates'
 import { checkinStates } from '@shared/engine/energy'
 import { checkinSkipId } from '@shared/engine/reminders'
 import { atOf } from '@shared/engine/grid'
-import { fromYesterday, holidayQuestions, lighterDay, sessionQuestions, shiftNotice, type MorningInputs } from '@shared/engine/morning'
+import { behindAskKey, behindQuestions, behindText, fromYesterday, holidayQuestions, lighterDay, sessionQuestions, shiftNotice, type MorningInputs } from '@shared/engine/morning'
 import { morningCases, morningMinutes } from '@shared/engine/cases'
 import { dayPlan } from '@shared/engine/createDay'
 import { freeStart } from '@shared/engine/planEdit'
@@ -22,6 +22,7 @@ import { durationLabel, logicalClock, plDate } from '@shared/format'
 import { POOLS, type Pool } from '@shared/model/categories'
 import type { Answer } from '@shared/model/events'
 import { dayFileFrom } from '@shared/model/plan'
+import { categoryName } from '@shared/model/rd'
 import { DAY_TYPE_NAMES } from '@shared/model/settings'
 import { seriesAskText } from '@shared/seriesText'
 import { monthOfDate } from '@shared/model/goals'
@@ -38,7 +39,7 @@ import type { ShortNight } from '@shared/engine/shortNight'
 import { goalsStepOpen } from './goalsStepLogic'
 import { WorseDayHead, WorseDayProposal } from './WorseDay'
 import { logEvents, useData } from '../../store/data'
-import { useDayFiles, type DayModel } from '../../store/day'
+import { useDay, useDayFiles, type DayModel } from '../../store/day'
 import { useBusy } from '../../lib/busy'
 import { moveCase, planMorning, useCases, type MorningResult } from '../../store/cases'
 import { caseTitle, isMorningChosen, morningChosen, morningDeadlines, morningPriorityLine } from '../cases/casesLogic'
@@ -50,6 +51,7 @@ import { gapCases } from '../cases/gapFill'
 import { navigate, setCheckinAnswers, setCheckinSaved, toast, useUi } from '../../store/ui'
 import { blockName, type Names } from '../plan/blockView'
 import { answerSeries } from '../series/seriesActions'
+import { endBlockAt } from './blockNow'
 import { arrangeDayBlocks, energyOrderCached, energyOrderKey, leaveEnergyOrder, saveDay, skipCheckinDay, skipDeadline, variantStarts } from './dayActions'
 
 /**
@@ -352,6 +354,7 @@ function Plan({ model, names, busy: approving }: { model: DayModel; names: Names
           Z wczoraj: {yesterday.map((b) => blockName(b, names)).join(', ')} (+{durationLabel(yesterday.reduce((m, b) => m + b.durationMin, 0))})
         </Card>
       )}
+      <BehindBefore model={model} names={names} />
       {sessionsAsk.map((x) => (
         <Card key={x.id} data-testid={`ask-session-${x.id}`}>
           <span className="flex-1">Sesja {x.name} dziś?</span>
@@ -513,6 +516,39 @@ function EnergyOrder({ model, names }: { model: DayModel; names: Names }) {
         </ul>
       ) : null}
     </div>
+  )
+}
+
+/**
+ * D715 (2): the flexible blocks of the day before left running behind with no end (they hold the bar no more; nothing ends by itself) – „„X” biegnie w tle
+ * od wczoraj HH:MM · Skończyłem o planowanym końcu · Zostaw”. „Skończyłem…” – its end that day at its planned end, done (`endBlockAt` – „Zakończ o…” with
+ * the block's day; its line „Zakończono o HH:MM · Cofnij”); „Zostaw” – nothing written of the block, the answer in today's `asked` (asked once).
+ */
+export function BehindBefore({ model, names }: { model: DayModel; names: Names }) {
+  const before = useDay(addDays(model.date, -1))
+  const [busy, run] = useBusy()
+  if (!before) return null
+  const questions = behindQuestions(before.state, model.dayFile?.asked ?? NO_ASKED)
+  const nameOf = (id: string) => {
+    const b = before.ctx.plan.find((x) => x.id === id)
+    if (b) return blockName(b, names)
+    const info = before.state.blocks.find((x) => x.id === id)
+    return info ? categoryName(names.rd, info.categoryId) : 'blok'
+  }
+  return (
+    <>
+      {questions.map((q) => (
+        <Card key={q.block} data-testid={`ask-behind-${q.block}`}>
+          <span className="flex-1">{behindText(nameOf(q.block), q.from)}</span>
+          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => endBlockAt(q.day, q.block, q.end))} data-testid="ask-behind-finish">
+            Skończyłem o planowanym końcu
+          </button>
+          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => saveDay(model.date, model.data.dayFile, (r) => setAsked(r, behindAskKey(q.day, q.block), 'keep')))} data-testid="ask-behind-keep">
+            Zostaw
+          </button>
+        </Card>
+      ))}
+    </>
   )
 }
 

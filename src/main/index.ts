@@ -904,7 +904,8 @@ function registerIpc(): void {
   })
   handle(CH.widgetAction, async (e, action: WidgetAction, arg?: string) => {
     const from = viewOf(e.sender)
-    await widget.act(String(action), typeof arg === 'string' ? arg.slice(0, 200) : undefined, from)
+    // 1.43.0: the result goes back – the main window says a refusal of its panel's or menu's click itself (the bar may be hidden).
+    return widget.act(String(action), typeof arg === 'string' ? arg.slice(0, 200) : undefined, from)
   })
   ipcMain.on(CH.barLayout, (e, layout: BarLayout) => {
     if (!layout || typeof layout.height !== 'number') return
@@ -981,7 +982,11 @@ function registerIpc(): void {
     return hub
   }
   handle(CH.dataView, () => needHub().view())
-  handle(CH.dayData, (_e, date: string) => needHub().day(String(date)))
+  handle(CH.dayData, (_e, date: string, retry?: unknown) => {
+    // 1.43.0: the window tries a failed read of a day again (the failure itself is in the log of `handle`); only the try's number, no data.
+    if (typeof retry === 'number' && retry > 0) log('info', `okno: odczyt dnia ponowiony po błędzie (próba ${Math.min(9, Math.floor(retry)) + 1})`)
+    return needHub().day(String(date))
+  })
   handle(CH.dayFiles, (_e, dates: string[]) => needHub().dayFiles(Array.isArray(dates) ? dates.map(String) : []))
   handle(CH.dayDatesFrom, (_e, from: string) => needHub().dayDatesFrom(String(from)))
   handle(CH.edit, (_e, entries: EditEntry[]) => needHub().edit(Array.isArray(entries) ? entries : []))
