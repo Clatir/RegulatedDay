@@ -47,6 +47,8 @@ export interface Variant {
   costs?: Costs
   /** D662 (T3096): the length a new block of the variant gets (and one whose choice changes to it, T3098); absent – its subcategory's. */
   defaultMin?: number
+  /** D713: „Regeneracja po bloku” of its blocks with none of their own (nor their routine's); absent – its subcategory's. */
+  regenAfter?: 'always' | 'never'
   /** Removed: out of the choice, kept in the history and the counters (spec „Usunięcie to archiwizacja”). */
   archived?: boolean
 }

@@ -2,7 +2,7 @@
  * „Zapisz na stałe w <źródło>” (D649, uogólnia D640): where the cost of a day's block comes from, the nearest source by the order of a block's cost (D512 –
  * the template's own → the routine's → the variant's → the subcategory's), one button for it (T3020). A block of a template (`tileTemplateOf`) – its
  * template (D640); else a block of the kind „rutyna” with its routine – the routine; else one with a variant – the variant; else its subcategory. No button:
- * an occurrence of a series (its own question of the scope), a buffer of decompression, a subcategory archived or not known now, a routine or a variant
+ * an occurrence of a series (its own question of the scope), a subcategory archived or not known now, a routine or a variant
  * in the archive that still gives the block its cost (one that gives none – the next source). Pure – the window builds the save.
  *
  * D656: the mark of a tile whose cost (a template's block – also its length) is not its source's (`sourceDiff`); D657: what „Zapisz koszty na stałe w
@@ -40,7 +40,7 @@ export function costSourceOf(
   date: string,
   o: { templates: readonly Template[]; routines: readonly Routine[]; categories: Readonly<Record<string, CategoryRules | undefined>>; rd: Pick<RdFile, 'categories'> }
 ): CostSourceOf | null {
-  if (!b || b.origin === 'series' || b.origin === 'decompress') return null
+  if (!b || b.origin === 'series') return null
   if (b.origin === 'template') {
     const t = tileTemplateOf(o.templates, b, date)
     if (t) return { kind: 'template', name: t.template.name, ...t }
@@ -371,7 +371,7 @@ export function lengthSourceOf(
   date: string,
   o: { templates: readonly Template[]; routines: readonly Routine[]; categories: Readonly<Record<string, CategoryRules | undefined>>; rd: Pick<RdFile, 'categories'>; version?: RoutineVersion }
 ): CostSourceOf | null {
-  if (!b || b.origin === 'series' || b.origin === 'decompress' || b.origin === 'lecture' || b.origin === 'zjazd' || b.origin === 'session') return null
+  if (!b || b.origin === 'series' || b.origin === 'lecture' || b.origin === 'zjazd' || b.origin === 'session') return null
   if (b.origin === 'template') {
     const t = tileTemplateOf(o.templates, b, date)
     if (t) return { kind: 'template', name: t.template.name, ...t }

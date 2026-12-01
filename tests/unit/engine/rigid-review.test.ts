@@ -100,8 +100,8 @@ describe('4. „Wstaw” bufora dziś – z prognozy na żywo, nie z osi planu',
     // D712: an ordinary block of Regeneracja.
     expect(r.buffer).toMatchObject({ origin: 'user', categoryId: 'regeneracja', anchor: 'meet', durationMin: 15 })
     // Before: 11:45 – the plan's axis (the meeting ending at 11:30), under the meeting still running on the axis of today.
-    // D712: a block of Regeneracja as any – the transition buffer (5 min) after it too (a buffer of decompression had none).
-    expect(r.starts).toEqual([{ id: 'next', startMin: lm('12:20') }])
+    // D713: no transition after the regeneration put in – it is the break itself.
+    expect(r.starts).toEqual([{ id: 'next', startMin: lm('12:15') }])
   })
 })
 

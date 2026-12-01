@@ -222,23 +222,7 @@ describe('the real end and „Przedłuż” (D403)', () => {
 })
 
 describe('the timer (D403, D581)', () => {
-  it('after „Skończyłem” it begins by itself at the end, quietly, and ends after its length – the use of the computer does not end it', () => {
-    const d = dayOf([meeting(), own({ id: 'x', cat: 'inne', at: '11:30', min: 30 })])
-    d.s.observe('08:00', null).start('meet', '10:00').end('meet', '11:30')
-    const id = bufferId(d.stateAt('11:30'))
-    const begun = d.leader('11:31')
-    expect(begun).toMatchObject([{ k: 'block.start', block: id, at: d.s.at('11:30'), autoRule: 'decompress', planned: { durationMin: 15, decompress: true, categoryId: 'regeneracja' } }])
-    // The bar: „Dekompresja · 15 min” – no sound, no question „Dalej?”.
-    const t = d.s.at('11:32')
-    const ctx = d.ctxAt('11:32')
-    const state = computeDay(ctx)
-    expect(timerNow(state).fg?.info.id).toBe(id)
-    const view = engineView({ ctx, state, energy: null, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, name: () => 'Dekompresja', care: { waterOn: false, waterEveryMin: 45, breakAfterMin: 90, solitudeAfterMin: 30 }, modePrefs: { sessionMode: true, classMode: true }, pending: null })
-    expect(view.block?.name).toBe('Dekompresja')
-    expect(view.soundOk).toBe(false)
-    for (const time of ['11:33', '11:40', '11:44']) expect(d.leader(time)).toEqual([])
-    expect(d.leader('11:45')).toMatchObject([{ k: 'block.end', block: id, at: d.s.at('11:45'), autoRule: 'decompress', fin: true }])
-  })
+  // D713: gone with the buffers of the plan – a regeneration put in after a block begins and ends as any block (was: after „Skończyłem” it begins by itself a…).
 
   it('„Dalej” on the costly block starts the buffer; „Dalej” on the buffer ends it earlier', () => {
     const d = dayOf([meeting(), own({ id: 'x', cat: 'inne', at: '11:30', min: 30 })])
@@ -273,15 +257,7 @@ describe('the timer (D403, D581)', () => {
     expect(placed(state, bufferId(state))).toBe('11:30–11:45')
   })
 
-  it('a block ending in a session: the buffer at the session’s end', () => {
-    const ses = own({ id: 'ses', cat: 'sesja', at: '11:00', min: 60, fixed: true, bg: true })
-    const d = dayOf([meeting(), ses])
-    d.s.observe('08:00', null).start('meet', '10:00').start('ses', '11:00', { bg: true }).end('meet', '11:30')
-    expect(d.leader('11:31').filter((e) => e.autoRule === 'decompress')).toEqual([])
-    expect(placed(d.stateAt('11:31'), bufferId(d.stateAt('11:31')))).toBe('12:00–12:15')
-    d.s.end('ses', '12:00')
-    expect(d.leader('12:01').filter((e) => e.autoRule === 'decompress')).toMatchObject([{ k: 'block.start', at: d.s.at('12:00') }])
-  })
+  // D713: gone with the buffers of the plan – a regeneration put in after a block begins and ends as any block (was: a block ending in a session: the buffer …).
 })
 
 describe('the energy and the minimum (D386)', () => {
@@ -362,17 +338,7 @@ describe('review r1 (N7)', () => {
     expect(placed(state, bufferId(state))).toBe('12:30–12:45')
   })
 
-  it('7: „Koniec pracy” on the costly block does not park its buffer', () => {
-    const d = dayOf([meeting()])
-    d.s.start('meet', '10:00')
-    const t = d.s.at('11:00')
-    const ctx = d.ctxAt('11:00')
-    const state = computeDay(ctx)
-    const id = bufferId(state)
-    const r = timerAction(ctx, state, { a: 'workEnd' }, t, activityOf(ctx.events, state.grid.start, t, 'pca'))
-    expect(r.ok).toBe(true)
-    expect(r.ok ? r.events.filter((e) => e.k === 'block.park' && e.block === id) : ['refused']).toEqual([])
-  })
+  // D713: gone with the buffers of the plan – a regeneration put in after a block begins and ends as any block (was: 7: „Koniec pracy” on the costly block do…).
 
   it('9: today, a buffer whose moment passed (another block begun after the block) – no buffer and the blocks it pushed back at their hours', () => {
     const d = dayOf([meeting(), own({ id: 'x', cat: 'inne', at: '11:30', min: 30 }), own({ id: 'y', cat: 'inne', at: '13:00', min: 30 })])
@@ -383,13 +349,7 @@ describe('review r1 (N7)', () => {
     expect(startOf(ctx, 'x')).toBe(lm('11:30'))
   })
 
-  it('12: a buffer set „po: Y” in its panel begins after Y – the anchor is its block', () => {
-    const id = buffersOf(dayOf([meeting({ at: '14:00' })]).ctxAt('08:00'))[0]!.id
-    const mine = { ...block({ id, cat: 'regeneracja', after: 'y', min: 15, origin: 'user' }), origin: 'decompress' as PlanBlock['origin'], sourceId: 'meet', name: 'Dekompresja' }
-    const d = dayOf([meeting({ at: '14:00' }), own({ id: 'y', cat: 'inne', at: '11:00', min: 60 }), mine])
-    d.s.observe('08:00', null).start('y', '11:00').end('y', '12:00')
-    expect(d.leader('12:01')).toMatchObject([{ k: 'block.start', block: id, at: d.s.at('12:00'), autoRule: 'decompress' }])
-  })
+  // D713: gone with the buffers of the plan – a regeneration put in after a block begins and ends as any block (was: 12: a buffer set „po: Y” in its panel be…).
 })
 
 describe('review r2 (N7)', () => {
@@ -428,14 +388,7 @@ describe('review r2 (N7)', () => {
     expect(buffersOf(dayOf([meeting({ at: '14:00' }), y, mine]).ctxAt('08:00')).map((b) => [b.id, b.anchor])).toEqual([[id, 'y']])
   })
 
-  it('9: a buffer you changed (12 min) – as long as you set it: not cut every 5 min, its start writes its length', () => {
-    const id = buffersOf(dayOf([meeting()]).ctxAt('08:00'))[0]!.id
-    const mine = { ...block({ id, cat: 'regeneracja', after: 'meet', min: 12, origin: 'user' }), origin: 'decompress' as PlanBlock['origin'], sourceId: 'meet', name: 'Dekompresja' }
-    const d = dayOf([meeting(), mine])
-    expect(placed(d.stateAt('08:00'), id)).toBe('11:30–11:42')
-    d.s.observe('08:00', null).start('meet', '10:00').end('meet', '11:30')
-    expect(d.leader('11:31')).toMatchObject([{ k: 'block.start', block: id, planned: { durationMin: 12 } }])
-  })
+  // D713: gone with the buffers of the plan – a regeneration put in after a block begins and ends as any block (was: 9: a buffer you changed (12 min) – as lo…).
 })
 
 describe('review r3 (N7)', () => {
@@ -513,10 +466,10 @@ describe('D708 p. 5 – bufor nigdy nie wstawia się sam: propozycja i „Wstaw�
     expect(r.buffer).toMatchObject({ origin: 'user', categoryId: 'regeneracja', anchor: 'meet', sourceId: null, name: null, durationMin: 15 })
     expect(r.buffer.variantId).toBe(suggestRegen(DEFAULT_SETTINGS, 'emotions'))
     expect(r.buffer.decompress).toBeUndefined()
-    // D712: as any insertion (`pushApart`) – the transition after a block of Regeneracja (5 min) counted too.
-    expect(r.starts).toEqual([{ id: 'next', startMin: lm('11:50') }])
+    // D712, D713: as any insertion (`pushApart`); no transition after it – the regeneration is the break itself.
+    expect(r.starts).toEqual([{ id: 'next', startMin: lm('11:45') }])
     // Written – the day has it, and no proposal any more.
-    const after = dayOf([meeting(), r.buffer, own({ id: 'next', cat: 'inne', at: '11:50', min: 60 })])
+    const after = dayOf([meeting(), r.buffer, own({ id: 'next', cat: 'inne', at: '11:45', min: 60 })])
     const ctx2 = after.ownCtxAt('08:00')
     expect(buffersOf(ctx2)).toEqual([])
     expect(bufferProposals(ctx2, after.changes, after.file)).toEqual([])

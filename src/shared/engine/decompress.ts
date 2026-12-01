@@ -20,7 +20,7 @@ import { decompressOn, setsDecompress, wholeOfHourly, type DecompressRules, type
 import { logicalMinuteOf, placeLogical } from '../time/day'
 import { addDays } from '../time/zone'
 import { afterSpans, bufferMinutes, bufferRoom } from './bufferLength'
-import { blockInfos, plannedSpan, type BlockInfo } from './blocks'
+import { blockInfos, plannedSpan, regenAfterId, type BlockInfo } from './blocks'
 import { endShiftOf, foldFacts, OPEN, type BlockFact, type DayFacts } from './facts'
 import { forecast, runEnd } from './forecast'
 import { suggestRegen } from './reserve'
@@ -29,13 +29,11 @@ export { BUFFER_MAX, BUFFER_MIN, bufferMinutes, bufferRoom } from './bufferLengt
 
 /** The name of a buffer on the axis and the bar (D403: „Dekompresja · 10 min”). */
 export const DECOMPRESS_NAME = 'Dekompresja'
-/** What the buffer says on its tile (spec 5.3). */
-export const DECOMPRESS_HINT = 'Czas na samotność i herbatę – nie planuj tu pracy'
 /** The rule of the leader that begins a buffer after its block and ends it after its length (T2456). */
 export const DECOMPRESS_RULE = 'decompress'
 
 /** The id of the buffer after a block of a day: the same on every computer. */
-export const decompressBlockId = (date: string, sourceId: string): string => derivedId(date, 'dek', sourceId)
+export const decompressBlockId = (date: string, sourceId: string): string => regenAfterId(date, sourceId)
 
 /** A buffer of decompression: one the plan counts, one you changed (in the day's file) or begun (`planned.decompress`). */
 export const isBuffer = (b: Pick<PlanBlock, 'origin'>): boolean => b.origin === 'decompress'
@@ -43,8 +41,6 @@ export const isBuffer = (b: Pick<PlanBlock, 'origin'>): boolean => b.origin === 
 /** The cost that decides (D386): the highest of the head's, the emotions' and the senses' – of the whole block (D696 p. 9), never the body's. */
 export const psychicCost = (c: Costs): number => Math.max(c.head, c.emotions, c.senses)
 
-/** The warning of a work block laid on a buffer (D386, D582) – in the drag's hint and the edit panel. */
-export const decompressWarning = (blockName: string): string => `Na miejscu dekompresji po ${blockName}`
 
 export interface BufferDay {
   date: string
@@ -73,11 +69,29 @@ interface Candidate {
 }
 
 /**
- * D711: „Regeneracja po bloku” of a block – its own, else its routine's, else its subcategory's, else „auto” (as D648 „Nie licz do energii”). A new block
- * takes its subcategory's that way (nothing written); a choice of its own stays with it.
+ * D711, D713: „Regeneracja po bloku” of a block – its own, else its routine's, else its variant's, else its subcategory's, else „auto” (as D648 „Nie
+ * licz do energii”). A new block takes its variant's or subcategory's that way (nothing written); a choice of its own stays with it.
  */
-export function regenAfterOf(b: Pick<PlanBlock, 'regenAfter' | 'routine'>, rules: Pick<CategoryRules, 'regenAfter'> | undefined, routineModes?: Readonly<Record<string, RegenAfter>>): RegenAfter {
-  return b.regenAfter ?? (b.routine ? routineModes?.[b.routine] : undefined) ?? rules?.regenAfter ?? 'auto'
+export function regenAfterOf(
+  b: Pick<PlanBlock, 'regenAfter' | 'routine'> & { variantId?: string | null },
+  rules: (Pick<CategoryRules, 'regenAfter'> & { variants?: CategoryRules['variants'] }) | undefined,
+  routineModes?: Readonly<Record<string, RegenAfter>>
+): RegenAfter {
+  return regenAfterSource(b, rules, routineModes)?.mode ?? 'auto'
+}
+
+/** Where a block's „Regeneracja po bloku” comes from (D713) – its own, its routine, its variant or its subcategory; null – none of them („auto”). */
+export function regenAfterSource(
+  b: Pick<PlanBlock, 'regenAfter' | 'routine'> & { variantId?: string | null },
+  rules: (Pick<CategoryRules, 'regenAfter'> & { variants?: CategoryRules['variants'] }) | undefined,
+  routineModes?: Readonly<Record<string, RegenAfter>>
+): { mode: RegenAfter; from: 'own' | 'routine' | 'variant' | 'category' } | null {
+  if (b.regenAfter) return { mode: b.regenAfter, from: 'own' }
+  const routine = b.routine ? routineModes?.[b.routine] : undefined
+  if (routine) return { mode: routine, from: 'routine' }
+  const variant = b.variantId ? rules?.variants?.find((v) => v.id === b.variantId)?.regenAfter : undefined
+  if (variant) return { mode: variant, from: 'variant' }
+  return rules?.regenAfter ? { mode: rules.regenAfter, from: 'category' } : null
 }
 
 /**
@@ -155,14 +169,16 @@ export function plannedBuffers(d: BufferDay, only?: string): readonly PlanBlock[
     const rules = decompressOn(d.changes, d.date, atOf(grid, span.end + shift))
     if (!rules.on) continue
     const lengthMin = (f?.planned?.durationMin ?? p.durationMin) + shift
-    if (lengthMin < rules.minLengthMin) continue
     const rulesOf = settings.categories[p.categoryId]
     if (!rulesOf) continue
+    // D713: „zawsze” – also after a block shorter than the threshold of the length (the switch of the settings off – nothing at all, above).
+    const mode = regenAfterOf(p, rulesOf, d.routineModes)
+    if (lengthMin < rules.minLengthMin && mode !== 'always') continue
     const routineCosts = routineCostApplies(settings.categories, p.categoryId) ? routineCostOf(routines, p.routine) : null
     // The cost of the whole block as the energy counts it (D697 p. 3 – a snapshot of an older version: its starting costs as the wholes of now).
     const whole = blockCosts({ costs: p.costs, categoryId: p.categoryId, variantId: p.variantId, routineCosts }, wholeCategories, rulesOf).costs
     // D711: the thresholds of each pool and the block's „Regeneracja po bloku” (its own, its routine's, its subcategory's – the rules of now).
-    const call = regenCall(whole, regenAfterOf(p, settings.categories[p.categoryId], d.routineModes), rules)
+    const call = regenCall(whole, mode, rules)
     if (!call || (only != null && p.id !== only)) continue
     candidates.push({ block: p, cost: call.cost, lengthMin, pool: call.pool })
   }
@@ -340,13 +356,3 @@ function placementOf(
 /** A block a buffer may move (D367, as `pushApart`): flexible, of its own hour, in the foreground, not protected, not begun. */
 const pushedByBuffer = (info: BlockInfo, p: PlanBlock, begun: ReadonlySet<string>): boolean =>
   !p.fixed && !info.waits && p.anchor == null && p.startMin != null && p.alongside == null && !info.bg && !info.protectedLife && !begun.has(p.id) && p.origin !== 'session' && p.origin !== 'lecture' && p.origin !== 'zjazd'
-
-/** The buffer laid on by a block of work moved or set to `span` (logical minutes, D386, D582): the first one it covers, else null. */
-export function bufferUnder(axis: ReadonlyArray<{ id: string; startMin: number; endMin: number }>, plan: readonly PlanBlock[], id: string, span: { startMin: number; endMin: number }): PlanBlock | null {
-  for (const x of axis) {
-    if (x.id === id || x.endMin <= span.startMin || x.startMin >= span.endMin) continue
-    const b = plan.find((p) => p.id === x.id)
-    if (b && isBuffer(b) && b.sourceId !== id) return b
-  }
-  return null
-}

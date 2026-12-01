@@ -18,6 +18,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { NoEnergyIcon } from './NoEnergyIcon'
 import { NO_ENERGY_KEPT_TEXT, NoEnergyRow } from './NoEnergyRow'
+import { REGEN_AFTER_NAME, RegenAfterChoice } from './RegenAfterField'
+import type { RegenAfter } from '@shared/model/categories'
 import { createPortal } from 'react-dom'
 import type { TrialChange, TrialDay } from '@shared/engine/trialEnergy'
 import { COST_MAX, COST_MIN, costNumber, costSet, costStep, costsText, resetLabel, sameCosts, type TileCost as TileCostInfo } from '@shared/model/blockCosts'
@@ -125,6 +127,8 @@ export const TEMPLATE_WAITS_TEXT = sourceWaitsText('template')
 const POP_SOURCE_H = 34
 /** About the height the row „Nie licz do energii” (D648) adds to the first estimate – under the buttons of the source. */
 const POP_NO_ENERGY_H = 22
+/** D713: the row „Regeneracja po bloku”. */
+const POP_REGEN_H = 30
 const GAP = 4
 const MARGIN = 8
 /** How long a press in the window keeps it over a question of the series' scope when no click follows its release (T2440). */
@@ -182,6 +186,8 @@ export function TileCost({
   source,
   changed,
   onNoEnergy,
+  regenAfter,
+  onRegenAfter,
   onChange
 }: {
   cost: TileCostInfo
@@ -208,6 +214,9 @@ export function TileCost({
    * cost's (a series asked once). Left out – no row.
    */
   onNoEnergy?: (on: boolean, ask: CostAsk) => void | Promise<SaveAnswer>
+  /** D713: „Regeneracja po bloku” of the block as shown (its own, else where it comes from – `hint`); with `onRegenAfter` – a row of its own. */
+  regenAfter?: { mode: RegenAfter; hint?: string }
+  onRegenAfter?: (mode: RegenAfter, ask: CostAsk) => void | Promise<SaveAnswer>
   /**
    * The block's own cost, or null – the category's again; `ask` – the memory of this open window (the scope of a series picked by its
    * first change). Left out: no window (the label only says).
@@ -269,6 +278,17 @@ export function TileCost({
   // the row, so the window back after a series' question shows it. Cleared when the tile says something new (unless a save is on its way), when
   // the save ends otherwise than saved (refused, a question – 'asked') or the tile already says it, and when the window opens again.
   const [noEnergyWant, setNoEnergyWant] = useState<boolean | null>(null)
+  // D713: the switch's choice while its save runs (the tile says it after).
+  const [regenWant, setRegenWant] = useState<RegenAfter | null>(null)
+  const changeRegenAfter = async (mode: RegenAfter) => {
+    if (!onRegenAfter) return
+    setRegenWant(mode)
+    try {
+      await onRegenAfter(mode, ask.current)
+    } finally {
+      setRegenWant(null)
+    }
+  }
   const noEnergyBusy = useRef(0)
   // The number of the latest click: only its own end clears the intent (an earlier click's answer never undoes a later one).
   const noEnergySeq = useRef(0)
@@ -376,7 +396,7 @@ export function TileCost({
     showNow()
     const anchor = { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
     const src = source?.()
-    setPlace({ ...popPlace(anchor, { width: window.innerWidth, height: window.innerHeight }, POP_H + (src ? POP_SOURCE_H : 0) + (shownRestore(src, cost) ? POP_SOURCE_H : 0) + (onNoEnergy && cost.noEnergy !== undefined ? POP_NO_ENERGY_H : 0)), anchor })
+    setPlace({ ...popPlace(anchor, { width: window.innerWidth, height: window.innerHeight }, POP_H + (src ? POP_SOURCE_H : 0) + (shownRestore(src, cost) ? POP_SOURCE_H : 0) + (onNoEnergy && cost.noEnergy !== undefined ? POP_NO_ENERGY_H : 0) + (onRegenAfter && regenAfter ? POP_REGEN_H : 0)), anchor })
   }
   /** The clicks one after another, each over what is saved when its turn comes; the first one is sent at once. */
   const drain = async () => {
@@ -561,6 +581,13 @@ export function TileCost({
             {src && (src.reaches?.(intent.own ? intent.costs : null) ?? true) && <CostSourceButton kind={src.kind} name={src.name} label={src.label} holds={holds} onClick={toSource} />}
             {/* D648: a row of its own. */}
             {onNoEnergy && cost.noEnergy !== undefined && <NoEnergyRow on={noEnergyWant ?? cost.noEnergy} onChange={(on) => void changeNoEnergy(on)} />}
+            {/* D713: „Regeneracja po bloku” – a row of its own („Tydzień”, „3 dni”). */}
+            {onRegenAfter && regenAfter && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted" title={regenAfter.hint} data-testid="cost-pop-regen-after">
+                {REGEN_AFTER_NAME}
+                <RegenAfterChoice value={regenWant ?? regenAfter.mode} onChange={(mode) => void changeRegenAfter(mode)} testId="tile-regen-after" />
+              </div>
+            )}
           </div>,
           document.body
         )}

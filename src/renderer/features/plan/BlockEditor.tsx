@@ -42,8 +42,7 @@ import { useEscapeLayer } from '../../lib/escape'
 import { useData, type SaveAnswer } from '../../store/data'
 import { useDurationHint } from '../../store/durationHistory'
 import { DurationHintLine } from './DurationHint'
-import { REGEN_AFTER_NAME, RegenAfterChoice, regenAfterFromText } from './RegenAfterField'
-import { regenAfterOf } from '@shared/engine/decompress'
+import { REGEN_AFTER_NAME, RegenAfterChoice, regenAfterOfBlock } from './RegenAfterField'
 import { useAttachDrop } from '../attachments/attachDrop'
 import { AttachmentsSection } from '../attachments/AttachmentsSection'
 import { blockHistoryRel } from '../history/historyTarget'
@@ -195,9 +194,7 @@ export function BlockEditor({
   const variants = (rules?.variants ?? []).filter((v) => !v.archived || v.id === block.variantId)
   const set = (patch: Partial<PlanBlock>): void | Promise<SaveAnswer> => (readOnly ? undefined : onChange(patch))
   // D711: where the block's „Regeneracja po bloku” comes from when it has none of its own.
-  const routineOf = block.routine ? names.routines.find((r) => r.id === block.routine) : undefined
-  const routineRegen = routineOf?.regenAfter ? { [routineOf.id]: routineOf.regenAfter } : undefined
-  const regenFrom = routineOf?.regenAfter ? ('routine' as const) : rules?.regenAfter ? ('category' as const) : null
+  const regen = regenAfterOfBlock(block, rules, names.routines)
   // D461: a new block saves itself at its first committed field – also one typed with the value it showed already (the start of a
   // draft put by „+ Blok” at the very hour you type).
   const commitSame = newBlock != null
@@ -371,8 +368,8 @@ export function BlockEditor({
       )}
       {/* D711, D712: „Regeneracja po bloku” – its own, else its routine's or subcategory's (none after a regeneration). */}
       {rules && rules.kind !== 'regen' && (
-        <Field label={REGEN_AFTER_NAME} labelWidth={92} hint={block.regenAfter == null && regenFrom ? regenAfterFromText(regenFrom) : undefined}>
-          <RegenAfterChoice value={block.regenAfter ?? regenAfterOf({ routine: block.routine }, rules, routineRegen)} onChange={(regenAfter) => void set({ regenAfter })} testId="block-regen-after" disabled={readOnly} />
+        <Field label={REGEN_AFTER_NAME} labelWidth={92} hint={regen.hint}>
+          <RegenAfterChoice value={regen.mode} onChange={(regenAfter) => void set({ regenAfter })} testId="block-regen-after" disabled={readOnly} />
         </Field>
       )}
       {rules?.kind === 'routine' && (

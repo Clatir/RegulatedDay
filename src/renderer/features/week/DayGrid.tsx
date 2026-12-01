@@ -35,8 +35,7 @@ import { useData, type SaveAnswer } from '../../store/data'
 import { useMachine } from '../../store/machine'
 import { openDay, openPick, setBlockDraft, toast } from '../../store/ui'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
-import { blockColor, blockKind, blockName, DECOMPRESS_COLOR, type Names } from '../plan/blockView'
-import { DecompressIcon } from '../plan/DecompressIcon'
+import { blockColor, blockKind, blockName, type Names } from '../plan/blockView'
 import { DEFAULT_NEW_BLOCK_MIN, dragStarted, snapMinute, type GridRange } from '../plan/gridCreate'
 import { NO_GRID, RangeBand, useGridCreate } from '../plan/gridDrag'
 import { AllDayBar } from '../allday/AllDayBar'
@@ -50,7 +49,9 @@ import { reserveCauses, type ReserveCause } from '@shared/engine/reserveCause'
 import { NewBlockPopover, newBlockStart } from './NewBlockPopover'
 import { freeHourStart, newBlockDay, NO_NEW_DAY_TEXT, dayWakeMin } from './weekNew'
 import { axisHeight, axisRange, axisY, blockSpan, columnAt, dayIndexes, hourMarks, laneLayout, NEW_BLOCK_WIDTH, popoverPlace, sameDrag, WEEK_PPM } from './weekLayout'
-import { saveTileCosts, saveTileNoEnergy, type CostAsk } from '../plan/costSave'
+import { saveTileCosts, saveTileNoEnergy, saveTileRegenAfter, type CostAsk } from '../plan/costSave'
+import { regenAfterOfBlock } from '../plan/RegenAfterField'
+import type { RegenAfter } from '@shared/model/categories'
 import { horizonSource, tileSource, type TileSource } from '../plan/costSourceSave'
 import { sourceDiff, sourceDiffText, templateIndexOn, type SourceBlock } from '@shared/engine/costSource'
 import { renameDayBlock } from '../plan/nameSave'
@@ -928,7 +929,7 @@ function DayColumn({
       <EnergyStrip date={day.date} track={day.energy} lo={lo} ppm={ppm} height={height} />
       <div className="absolute inset-y-0 right-0" style={{ left: stripped ? STRIP_WIDTH + 1 : 0 }} data-testid={`week-blocks-${day.date}`}>
         {lanes.map(({ item, lane, lanes: n }) => (
-          <BlockBox key={item.id} block={item} reserve={causes.get(item.id)} reserveAction={reserveAction} lifted={lifted} lo={lo} ppm={ppm} lane={lane} lanes={n} names={names} brightness={brightness} date={day.date} attach={attachCount(item)} grab={item.outsidePlan ? undefined : grab(item)} tight={tight} marked={group.isMarked(day.date, item.id)} onPick={(e) => group.mark(day.date, item.id, e)} onContext={(at) => group.context(day.date, item.id, at)} rename={renameOf(rename, day.date, item.id)} openWait={openWait} trial={trialDays ? weekCostTrial(trialDays, day.date, item.id) : undefined} changed={changed.get(item.id)} source={item.outsidePlan ? undefined : () => tileSource(horizonSource(item), day.date, today, { templates, routines: names.routines, rd: names.rd })} onCosts={(costs, ask) => saveTileCosts({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, costs, { ask })} onNoEnergy={(on, ask) => saveTileNoEnergy({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, on, { ask })} />
+          <BlockBox key={item.id} block={item} reserve={causes.get(item.id)} reserveAction={reserveAction} lifted={lifted} lo={lo} ppm={ppm} lane={lane} lanes={n} names={names} brightness={brightness} date={day.date} attach={attachCount(item)} grab={item.outsidePlan ? undefined : grab(item)} tight={tight} marked={group.isMarked(day.date, item.id)} onPick={(e) => group.mark(day.date, item.id, e)} onContext={(at) => group.context(day.date, item.id, at)} rename={renameOf(rename, day.date, item.id)} openWait={openWait} trial={trialDays ? weekCostTrial(trialDays, day.date, item.id) : undefined} changed={changed.get(item.id)} source={item.outsidePlan ? undefined : () => tileSource(horizonSource(item), day.date, today, { templates, routines: names.routines, rd: names.rd })} onCosts={(costs, ask) => saveTileCosts({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, costs, { ask })} onNoEnergy={(on, ask) => saveTileNoEnergy({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, on, { ask })} onRegenAfter={(mode, ask) => saveTileRegenAfter({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, mode, { ask })} />
         ))}
         {/* The place a new or a dragged block would take – where the blocks stand, right of the strip (T1288). */}
         {shown && <RangeBand range={shown} lo={lo} ppm={ppm} testId={held ? 'week-range' : 'week-range-waiting'} />}
@@ -985,13 +986,11 @@ export const moreDraft = (date: string, block: PlanBlock, ranged: boolean): void
 export const rangedPick = (r: GridRange, dragged: boolean): boolean => dragged && r.flat !== true
 
 /** A block on the axis: its colour as on the day's axis; not begun on a day gone by – dimmed; taken off – dimmed too. A click opens its day (D366). */
-export function BlockBox({ block: b, reserve, reserveAction, lifted, lo, ppm = WEEK_PPM, lane, lanes, names, brightness, date, attach, grab, tight = false, marked = false, onPick, onContext, onCosts, onNoEnergy, rename, openWait, trial, source, changed }: { block: HorizonBlock; reserve?: ReserveCause; reserveAction?: (id: string, cause: ReserveCause, date: string) => ReactNode; lifted?: () => boolean; lo: number; ppm?: number; lane: number; lanes: number; names: Names; brightness: number; date: string; attach: number; grab?: BlockGrab; tight?: boolean; marked?: boolean; onPick?: (e: { ctrlKey: boolean; shiftKey: boolean }) => void; onContext?: (at: { x: number; y: number }) => void; onCosts?: (costs: Costs | null, ask: CostAsk) => void | Promise<SaveAnswer>; onNoEnergy?: (on: boolean, ask: CostAsk) => void | Promise<SaveAnswer>; rename?: BlockRename; openWait?: OpenWait; trial?: CostTrial; source?: () => TileSource | undefined; changed?: string }) {
+export function BlockBox({ block: b, reserve, reserveAction, lifted, lo, ppm = WEEK_PPM, lane, lanes, names, brightness, date, attach, grab, tight = false, marked = false, onPick, onContext, onCosts, onNoEnergy, onRegenAfter, rename, openWait, trial, source, changed }: { block: HorizonBlock; reserve?: ReserveCause; reserveAction?: (id: string, cause: ReserveCause, date: string) => ReactNode; lifted?: () => boolean; lo: number; ppm?: number; lane: number; lanes: number; names: Names; brightness: number; date: string; attach: number; grab?: BlockGrab; tight?: boolean; marked?: boolean; onPick?: (e: { ctrlKey: boolean; shiftKey: boolean }) => void; onContext?: (at: { x: number; y: number }) => void; onCosts?: (costs: Costs | null, ask: CostAsk) => void | Promise<SaveAnswer>; onNoEnergy?: (on: boolean, ask: CostAsk) => void | Promise<SaveAnswer>; onRegenAfter?: (mode: RegenAfter, ask: CostAsk) => void | Promise<SaveAnswer>; rename?: BlockRename; openWait?: OpenWait; trial?: CostTrial; source?: () => TileSource | undefined; changed?: string }) {
   const { top, height } = blockSpan(b, lo, ppm)
   // N20: the hint of a block that is a cause (its ring is in the tile's style).
   const reserveHint = useReserveHint(() => reserve != null)
-  // D386: a buffer of decompression in the sea green, with its cup.
-  const buffer = b.named.origin === 'decompress'
-  const color = buffer ? DECOMPRESS_COLOR : blockColor(b.categoryId, names)
+  const color = blockColor(b.categoryId, names)
   // D644: a block assumed by its plan (today's column) is never dimmed – its dashed frame says it.
   const dim = !b.supposed && (b.state === 'missed' || b.state === 'parked' || b.state === 'cancelled')
   const name = blockName(b.named, names)
@@ -1002,12 +1001,14 @@ export function BlockBox({ block: b, reserve, reserveAction, lifted, lo, ppm = W
   // D501: the cost in the tile's bottom right; a low tile has it at the end of the name's row, one beside another shows it only while the pointer is over it.
   const costAt = !b.cost ? null : lanes > 1 ? 'hover' : height >= 30 ? 'corner' : 'row'
   // D526: a tile beside another has its label without spaces („1·1·1·1”) also in „3 dni”, so most of its top row still drags the block.
-  const costLabel = (className: string) => b.cost && <TileCost cost={b.cost} id={`week:${date}:${b.id}`} testId={`week-block-${date}-${b.id}-cost`} tight={tight || costAt === 'hover'} className={className} place={costAt ?? undefined} changed={changed} trial={trial} source={onCosts ? source : undefined} onNoEnergy={onCosts ? onNoEnergy : undefined} onChange={onCosts} />
+  // D713: „Regeneracja po bloku” in the window of the cost – a block of the plan, not a regeneration (its own, else its routine's, variant's, subcategory's).
+  const rules = names.settings.categories[b.categoryId]
+  const regen = !b.outsidePlan && rules && rules.kind !== 'regen' ? regenAfterOfBlock({ regenAfter: b.regenAfter, routine: b.named.routine, variantId: b.named.variantId }, rules, names.routines) : undefined
+  const costLabel = (className: string) => b.cost && <TileCost cost={b.cost} id={`week:${date}:${b.id}`} testId={`week-block-${date}-${b.id}-cost`} tight={tight || costAt === 'hover'} className={className} place={costAt ?? undefined} changed={changed} trial={trial} source={onCosts ? source : undefined} onNoEnergy={onCosts ? onNoEnergy : undefined} regenAfter={regen} onRegenAfter={onCosts && regen ? onRegenAfter : undefined} onChange={onCosts} />
   const title = `${name} · ${logicalClock(b.startMin)}–${logicalClock(b.endMin)} · ${blockStateText(b.state, b.outsidePlan)}${b.supposed ? ` · ${SUPPOSED_TILE_TEXT}` : ''}${b.background ? ' · w tle' : ''}${attach ? ` · ${attachBadgeTitle(attach)}` : ''}`
   const nameContent = (
     <>
       {b.outsidePlan ? '+ ' : ''}
-      {buffer && <DecompressIcon className="mr-0.5 inline-block align-[-1px]" />}
       {name}
       {b.named.origin === 'series' && (
         <span className="ml-1 text-muted" title="Z serii" aria-label="z serii" data-testid="series-mark">
@@ -1080,7 +1081,6 @@ export function BlockBox({ block: b, reserve, reserveAction, lifted, lo, ppm = W
       data-tile-id={b.id}
       data-tile-date={date}
       data-state={b.state}
-      data-decompress={buffer ? 'true' : undefined}
       data-outside={b.outsidePlan ? 'true' : undefined}
       data-marked={marked ? 'true' : undefined}
       data-open-wait={waiting ? 'true' : undefined}

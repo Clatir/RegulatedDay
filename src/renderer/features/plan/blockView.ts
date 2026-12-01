@@ -6,7 +6,7 @@ import { pickTree } from '@shared/model/categoryTree'
 import { CLASS_COLORS, categoryName } from '@shared/model/rd'
 import type { PlanBlock } from '@shared/model/plan'
 import { blockKind, blockName, nameById, type Names } from '@shared/blockName'
-import { PALETTE } from '@shared/theme'
+
 
 export { blockKind, blockName, nameById, type Names }
 
@@ -71,5 +71,3 @@ export function anchorCandidates(plan: readonly PlanBlock[], id: string): PlanBl
 
 export const CLASS_NAMES = { work: 'praca', life: 'życie i opieka', free: 'wolne' } as const
 
-/** The colour of a buffer of decompression (D386, spec 5.3: „w kolorze uspokajającej zieleni morskiej”), whatever its category's. */
-export const DECOMPRESS_COLOR = PALETTE.sea

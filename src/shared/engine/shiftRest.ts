@@ -22,10 +22,8 @@ import { dayFileFrom, PLAN_MAX, PLAN_MIN, type PlanBlock } from '../model/plan'
 import { setsDecompress, type SettingsChange } from '../model/settings'
 import { logicalMinuteOf } from '../time/day'
 import { plannedSpan, type BlockInfo } from './blocks'
-import { replanned } from './context'
 import { dayPlan } from './createDay'
 import { computeDay, type DayState } from './day'
-import { isBuffer } from './decompress'
 import { atOf } from './grid'
 import { axisStartsOf, patchedDay, patchedPlan, restOf, shiftPatches, type DayChanged, type GroupDay } from './groupEdit'
 import type { Placed } from './forecast'
@@ -233,13 +231,14 @@ function withBuffersLaid(day: GroupDay, done: DayChanged, changes?: readonly Set
   const date = ctx.date
   const file = dayFileFrom(done.raw, date)
   const base = dayPlan(ctx.snapshot, file)
-  const laid = replanned(ctx, base, changes, file)
+  // D712: no buffer lays itself any more – the file's plan as it is (kept for the shape of the change).
+  const laid = base
   const was = new Map(base.map((b) => [b.id, b.startMin]))
   const shown = new Map(ctx.plan.map((b) => [b.id, b.startMin]))
   const fix: BlockPatch[] = []
   for (const b of laid) {
     const w = was.get(b.id)
-    if (isBuffer(b) || w == null || b.startMin == null || b.startMin === w || b.startMin === shown.get(b.id)) continue
+    if (w == null || b.startMin == null || b.startMin === w || b.startMin === shown.get(b.id)) continue
     fix.push({ id: b.id, patch: { startMin: b.startMin } })
   }
   return { raw: fix.length ? patchedDay(done.raw, date, base, fix) : done.raw, plan: [...laid], extra: fix.map((f) => f.id) }

@@ -12,6 +12,7 @@
  * „To i następne” and „Cała seria” change the series (its blocks to come and today's occurrence, not begun). The day is read once a check,
  * without counting it (`plannedDay`: its plan, the facts of its log and its file).
  */
+import type { RegenAfter } from '@shared/model/categories'
 import { dayRaw } from '@shared/data/dayEdits'
 import { paths } from '@shared/data/paths'
 import { blockInfos } from '@shared/engine/blocks'
@@ -184,6 +185,34 @@ export async function saveTileNoEnergy(t: CostTarget, on: boolean | null, o: { a
     toast(on ? NO_ENERGY_ON_TEXT : NO_ENERGY_OFF_TEXT, 'info', 8000, { label: 'Cofnij', run: () => saveTileNoEnergy(t, back, { at: o.at, undo: { was: on } }) })
   }
   return answer
+}
+
+/**
+ * D713: „Regeneracja po bloku” of a block in the window of its tile's cost („Tydzień”, „3 dni”) – its own switch, the same way as „Nie licz do energii”
+ * (`saveTileNoEnergy`): a block of a series asks the scope once per window, the day's file in the turn of the window's saves (`patchedBlock`). Also a
+ * begun block (its proposal comes after its end). No toast – the switch shows what it saved.
+ */
+export async function saveTileRegenAfter(t: CostTarget, mode: RegenAfter, o: { ask?: CostAsk; at?: number } = {}): Promise<SaveAnswer> {
+  const patch = { regenAfter: mode }
+  if (t.ofSeries) {
+    const seen = await blockNowOf(t.date, t.blockId, o.at)
+    if (typeof seen === 'string' || !seen.block) {
+      toast(`Nie zapisano: ${typeof seen === 'string' ? seen : 'bloku już nie ma'}`, 'error', 8000)
+      return false
+    }
+    const scope = await changeScope({ series: useData.getState().series, block: seen.block, date: t.date, today: logicalDayOf(o.at ?? Date.now()), name: blockName(seen.block, t.names), patch, picked: o.ask?.scope ?? null })
+    if (!scope) return false
+    if (o.ask) o.ask.scope = scope
+    if (scope !== 'only') return changeInSeries(t.date, t.blockId, scope, patch)
+  }
+  const state: SendState = { afterSend: false }
+  const out = await trySaveWith(async () => {
+    const now = await blockNowOf(t.date, t.blockId, o.at)
+    if (typeof now === 'string') throw new Error(now)
+    if (!now.block) throw new Error('bloku już nie ma')
+    return [editOf(paths.day(t.date), now.file, patchedBlock(dayRaw(now.file, t.date), t.date, now.block, patch))]
+  }, state)
+  return saveAnswer(out, state)
 }
 
 /**

@@ -60,7 +60,6 @@ describe('znak „zmieniony” kafelka (`sourceDiff`, D656, T3080)', () => {
   it('bez znaku: kafelek, którego kosztu nie zmienisz (`edit`), seria, bufor, podkategoria w archiwum', () => {
     expect(sourceDiff(own(), tile(C(5), { edit: false }), TODAY, lookup())).toBeNull()
     expect(sourceDiff(own({ origin: 'series', sourceId: 's' }), tile(C(5)), TODAY, lookup())).toBeNull()
-    expect(sourceDiff(own({ origin: 'decompress' }), tile(C(5)), TODAY, lookup())).toBeNull()
     const archived = { ...lookup(), rd: { categories: { ...rd.categories, analiza: { ...rd.categories.analiza!, archived: true } } } }
     expect(sourceDiff(own(), tile(C(5)), TODAY, archived)).toBeNull()
     expect(sourceDiff(null, tile(C(5)), TODAY, lookup())).toBeNull()

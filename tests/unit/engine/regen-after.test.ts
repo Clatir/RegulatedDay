@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { marketDay } from '@shared/calendar/holidays'
 import { bufferProposals, dayContextOf, insertedBuffer, type PlanInputs } from '@shared/engine/context'
 import { computeDay } from '@shared/engine/day'
-import { regenAfterOf, regenCall } from '@shared/engine/decompress'
+import { decompressBlockId, regenAfterOf, regenCall } from '@shared/engine/decompress'
 import { cutoffSpans } from '@shared/engine/energyTrack'
 import { suggestRegen } from '@shared/engine/reserve'
 import { blockJson } from '@shared/data/dayEdits'
@@ -15,7 +15,9 @@ import { dayFileFrom, planBlockFrom, type DayFile, type PlanBlock } from '@share
 import { routineFrom, type Routine } from '@shared/model/routines'
 import { decompressOn, DEFAULT_SETTINGS, patchOf, settingsOn, type SettingsChange } from '@shared/model/settings'
 import { placeLogical } from '@shared/time/day'
-import { block, lm, Scenario, type BlockSpec } from './dsl'
+import { block, hhmm, lm, Scenario, type BlockSpec } from './dsl'
+import { changeVariant } from '@shared/model/categoryTree'
+import { settingsFrom } from '@shared/model/settings'
 
 const SAT = '2026-10-31'
 const ON = { decompress: { on: true } }
@@ -143,5 +145,40 @@ describe('D710: the spans of „Odcinam się”', () => {
       { from: lm('12:00'), to: lm('12:20') }
     ])
     expect(cutoffSpans(s.state('09:00'))).toEqual([])
+  })
+})
+
+describe('D713: „zawsze” i próg długości, wyłącznik, wariant, przerwa po regeneracji', () => {
+  it('„zawsze” – także po bloku krótszym niż próg długości; „auto” – nie', () => {
+    expect(proposals([work({ emotions: 18 }, { min: 20, regenAfter: 'always' })]).list).toEqual([['w', 15]])
+    expect(proposals([work({ emotions: 18 }, { min: 20 })]).list).toEqual([])
+  })
+
+  it('wyłączone w Ustawieniach – nic, także przy „zawsze”', () => {
+    expect(proposals([work({ emotions: 18 }, { regenAfter: 'always' })], { decompress: { on: false } }).list).toEqual([])
+  })
+
+  it('wariant między rutyną a podkategorią: blok → rutyna → wariant → podkategoria → auto', () => {
+    const rules = { regenAfter: 'never' as const, variants: [{ id: 'v1', name: 'V', regenAfter: 'always' as const }] }
+    expect(regenAfterOf({ routine: null, variantId: 'v1' }, rules)).toBe('always')
+    expect(regenAfterOf({ routine: null, variantId: null }, rules)).toBe('never')
+    expect(regenAfterOf({ routine: 'r1', variantId: 'v1' }, rules, { r1: 'never' })).toBe('never')
+    expect(regenAfterOf({ routine: null, variantId: 'v1', regenAfter: 'auto' }, rules)).toBe('auto')
+    // In the settings: a variant's own, „auto” (null) gives it up; the list edited keeps it.
+    const s = settingsFrom({ categories: { inne: { variants: [{ id: 'v1', name: 'V', regenAfter: 'always' }] } } })
+    expect(s.categories.inne!.variants.find((v) => v.id === 'v1')?.regenAfter).toBe('always')
+    const list = changeVariant(s.categories.inne!.variants, 'v1', { name: 'W' })!
+    expect(list.find((v) => v.id === 'v1')?.regenAfter).toBe('always')
+    expect(changeVariant(list, 'v1', { regenAfter: null })!.find((v) => v.id === 'v1')?.regenAfter).toBeNull()
+    expect(proposals([work({ head: 1 }, { variant: 'v1' })], ON, { more: { categories: { inne: { variants: [{ id: 'v1', name: 'V', regenAfter: 'always' }] } } } }).list).toEqual([['w', 5]])
+  })
+
+  it('regeneracja wstawiona po bloku (jej id z bloku) – przerwa sama w sobie (`restAfter`, bez bufora przejścia po niej); zwykła – nie', () => {
+    const regen = (id: string): PlanBlock => block({ id, cat: 'regeneracja', after: 'w', min: 15, origin: 'user' })
+    const put = regen(decompressBlockId(SAT, 'w'))
+    const st = new Scenario({ date: SAT, dayType: 'weekend', plan: [work({ emotions: 18 }), put, regen('r')] }).state('08:00')
+    expect(st.blocks.find((b) => b.id === put.id)?.restAfter).toBe(true)
+    expect(st.blocks.find((b) => b.id === 'r')?.restAfter).toBeUndefined()
+    expect(hhmm(st, st.forecast.find((p) => p.block.id === put.id)!.from)).toBe('11:30')
   })
 })

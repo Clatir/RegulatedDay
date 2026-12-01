@@ -5,9 +5,9 @@ Regeneracja po bloku zamiast buforów dekompresji: progi osobno dla G, E, B i C,
 
 **Regeneracja po bloku**
 - Po długim bloku, którego koszt w którejś puli sięga progu, nad osią „Dziś” stoi linia „Regeneracja po „X” (N min) · Wstaw”. Nic nie wstawia się samo.
-- „Wstaw” kładzie zwykły blok Regeneracji „po bloku” X – ze sposobem dobranym jak przy „Wstaw regenerację tutaj”; kolejne bloki rozsuwają się jak przy każdym wstawianiu. Linia „Wstawiono regenerację po „X” · Cofnij”.
+- „Wstaw” kładzie zwykły blok Regeneracji „po bloku” X – ze sposobem dobranym jak przy „Wstaw regenerację tutaj”; kolejne bloki rozsuwają się jak przy każdym wstawianiu, a po regeneracji nie ma 5 min przejścia – ona sama jest przerwą. Linia „Wstawiono regenerację po „X” · Cofnij”.
 - W Ustawieniach („Plan dnia”) cztery progi: „Proponuj regenerację po bloku, gdy koszt G / E / B / C ≥ …”, domyślnie 9. Twój dawny próg przeliczył się ×3 na wszystkie cztery pule.
-- Przełącznik „Regeneracja po bloku: auto / zawsze / nigdy” w panelu bloku (także nowego, w „Szablonach” i seriach), przy rutynie i przy podkategorii (domyślny dla jej bloków). „Zawsze” – propozycja także po tanim bloku (najkrótsza, 5 min), „nigdy” – bez propozycji.
+- Przełącznik „Regeneracja po bloku: auto / zawsze / nigdy” w panelu bloku (także nowego, w „Szablonach” i seriach), w „Tygodniu” i „3 dniach” w okienku kosztu kafelka i w okienku nowego bloku, przy rutynie, wariancie i podkategorii (domyślny dla ich bloków). „Zawsze” – propozycja także po tanim albo krótkim bloku (po tanim najkrótsza, 5 min), „nigdy” – bez propozycji; wyłączone propozycje w Ustawieniach wyłączają wszystko.
 - Bufory zapisane wcześniej w dniach są teraz zwykłymi blokami Regeneracji swojej długości – wyglądają, liczą się i edytują jak każdy taki blok.
 
 **„Odcinam się” na osi**

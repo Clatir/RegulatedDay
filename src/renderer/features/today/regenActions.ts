@@ -11,21 +11,20 @@
 import type { EditEntry, EditOutcome, RawRecord } from '@shared/api'
 import { putBlock } from '@shared/data/dayEdits'
 import { POOL_TEXT } from '@shared/engineView'
-import { replanned } from '@shared/engine/context'
 import { idxOf, idxOfLogical } from '@shared/engine/grid'
 import { newUserBlock } from '@shared/engine/planEdit'
 import { pushedText } from '@shared/engine/pushApart'
 import { regenHere, type RegenHere, type RegenOptions } from '@shared/engine/regenHere'
 import { REGEN_CATEGORY } from '@shared/model/categories'
 import { newId } from '@shared/model/ids'
-import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
+import { type PlanBlock } from '@shared/model/plan'
 import type { SettingsChange } from '@shared/model/settings'
 import { hiddenBlocksAmong } from '../calendars/calendarFilter'
 import { isSaved, useData } from '../../store/data'
 import type { DayModel } from '../../store/day'
 import { toast } from '../../store/ui'
-import { cheapestSwapKeyOf, countedPlan, PLAN_ALREADY_TEXT, PLAN_CHANGED_TEXT, planAfter, pushDayBlocks, undoEditToast, withTaken, type PlanStanding } from './dayActions'
-import { bufferTakenBy, pushedStarts, withBufferPushes, type DayChange } from './dayPush'
+import { cheapestSwapKeyOf, countedPlan, PLAN_ALREADY_TEXT, PLAN_CHANGED_TEXT, planAfter, pushDayBlocks, undoEditToast, type PlanStanding } from './dayActions'
+import { pushedStarts } from './dayPush'
 import { proposalMemory, type ProposalDay } from './proposalMemory'
 
 /**
@@ -37,19 +36,13 @@ export const regenSignature = (r: Pick<RegenHere, 'pool' | 'beforeId' | 'variant
 /** The settings' changes the buffers of decompression are laid by (rd.json, as „Dodaj” in „Dziś” takes them). */
 const changesNow = (): readonly SettingsChange[] => useData.getState().rd.settings
 
-/** The day's file with the buffer a change takes cancelled (the next count lays the buffers without it). */
-const goneWith = (m: Pick<ProposalDay, 'ctx' | 'dayFile'>, taken: PlanBlock | null): DayFile | null =>
-  taken ? { ...(m.dayFile ?? dayFileFrom({}, m.ctx.date)), cancelled: [...(m.dayFile?.cancelled ?? []), taken.id] } : m.dayFile
-
 /**
  * What the window adds to the engine's count of a day (T2872, T2877): an id of the block's own (written with it), the buffer of
  * decompression the block stands on (`bufferTakenBy`, D582 – as „Dodaj”), and the plan of the file after the change with the buffers
  * laid again (`replanned` by your settings – D583: the day counted as the next count after the write has it).
  */
-export const regenOptionsOf = (m: Pick<ProposalDay, 'ctx' | 'state' | 'dayFile'>, changes: readonly SettingsChange[] = changesNow()): RegenOptions => ({
-  id: newId(),
-  taken: (b) => (b.startMin != null ? bufferTakenBy(m, b, { startMin: b.startMin, endMin: b.startMin + b.durationMin }) : null),
-  replan: (base, taken) => replanned(m.ctx, base, changes, goneWith(m, taken))
+export const regenOptionsOf = (_m: Pick<ProposalDay, 'ctx' | 'state' | 'dayFile'>, _changes: readonly SettingsChange[] = changesNow()): RegenOptions => ({
+  id: newId()
 })
 
 /** The proposal's start is past by the live clock (`now` – tests): the window has not counted it again since (T2879, T2925). */
@@ -138,17 +131,15 @@ export async function insertRegen(
   }
   const signature = regenSignature(r)
   regenMemory.done(date, signature)
-  const c: DayChange = { was: null, block, patch: block, others: [], pushed: r.pushed, takes: r.takes }
-  const pushed = pushedStarts(plan, { pushed: withBufferPushes(m, c, o.changes ?? changesNow(), m.dayFile) })
+  const pushed = pushedStarts(plan, { pushed: r.pushed })
   // Counted with the block it stands before, every block it pushes and the buffer it takes in the window's plan, the buffer not begun.
   const counted =
     plan.some((b) => b.id === r.beforeId) &&
-    r.pushed.every((p) => plan.some((b) => b.id === p.id)) &&
-    (!r.takes || (plan.some((b) => b.id === r.takes!.id) && m.state.facts.blocks.get(r.takes.id)?.startedAt == null))
+    r.pushed.every((p) => plan.some((b) => b.id === p.id))
   const after = planAfter(ctx, pushed, [block])
   const stands = (raw: RawRecord): PlanStanding => (counted ? countedPlan(raw, date, ctx, after) : 'changed')
   const sent: { entry: EditEntry | null; made: RawRecord | null; standing?: PlanStanding } = { entry: null, made: null }
-  const out = await pushDayBlocks(date, m.data.dayFile, (raw) => withTaken(putBlock(raw, block), r.takes), pushed, sent, false, stands)
+  const out = await pushDayBlocks(date, m.data.dayFile, (raw) => putBlock(raw, block), pushed, sent, false, stands)
   const saved = isSaved(out) && sent.entry != null
   if (saved) undoEditToast(date, sent.entry!, sent.made, regenToastText(regenDoneText(o.way, r), pushed, o.openId ?? null), () => regenMemory.back(date, signature))
   // Already so – done (no line shows it again); nothing saved otherwise – back.

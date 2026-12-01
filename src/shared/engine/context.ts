@@ -108,14 +108,6 @@ export function dayContextOf(inp: PlanInputs, src: DaySource, holidays: HolidayL
 /** The ids a day's file cancels or moves to another day. */
 const goneOf = (file: DayFile | null): ReadonlySet<string> => new Set([...(file?.cancelled ?? []), ...Object.keys(file?.movedTo ?? {})])
 
-/**
- * The plan of a day after a change of its file's plan (`base`): since D712 the plan itself – no buffer of decompression lays itself (before: the
- * buffers laid again, T2457). Kept for its callers.
- */
-export function replanned(_ctx: DayContext, base: readonly PlanBlock[], _changes: readonly SettingsChange[], _file: DayFile | null = null): readonly PlanBlock[] {
-  return base
-}
-
 /** A buffer of decompression the app proposes after block `source` (D708 p. 5): the buffer as „Wstaw” would put it. */
 export interface BufferProposal {
   source: string
@@ -154,7 +146,7 @@ export function insertedBuffer(ctx: DayContext, changes: readonly SettingsChange
   const { decompress: _counted, ...counted } = buffer
   const yours: PlanBlock = { ...counted, origin: 'user', name: null, sourceId: null }
   // D712: as any insertion of a block of Regeneracja on every day – its place from the day as counted (today live, another day by its plan) and the
-  // blocks it moves by `pushApart` (the transition after it counted as after any block; before: a buffer's own rule of the plan's axis).
+  // blocks it moves by `pushApart` (D713: no transition after it – it is the break itself, `BlockInfo.restAfter`).
   const st = live ?? computeDay(ctx)
   const at = axisMoves(ctx, st, withBlock(ctx.plan, yours), 'forecast').get(yours.id)
   if (!at) return null

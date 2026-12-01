@@ -408,6 +408,8 @@ function categoryFrom(id: string, v: unknown, fallback: CategoryRules | undefine
                     : {}),
               // D662: as the place – null „jak podkategoria”, left out – the one before (never in whole settings).
               ...(x.defaultMin === null ? {} : inRange(x.defaultMin, RANGES.defaultMin) ? { defaultMin: x.defaultMin } : !whole && fv?.defaultMin != null ? { defaultMin: fv.defaultMin } : {}),
+              // D713: as the length – „auto” or null: as the subcategory, left out – the one before (never in whole settings).
+              ...(x.regenAfter === 'always' || x.regenAfter === 'never' ? { regenAfter: x.regenAfter } : x.regenAfter === 'auto' || x.regenAfter === null ? {} : !whole && fv?.regenAfter ? { regenAfter: fv.regenAfter } : {}),
               ...(x.archived === true ? { archived: true } : {})
             }
           ]

@@ -70,12 +70,12 @@ test('regeneracja po bloku: domyślnie wyłączona; włączona – progi G/E/B/C
       await expect(proposal).toContainText('Regeneracja po „Spotkanie” (15 min)', { timeout: 30_000 })
       await expect(page.getByTestId(`block-${regenId}`)).toHaveCount(0)
 
-      // „Wstaw” (D712): an ordinary block of Regeneracja in the day's file, the block after it pushed apart (the transition of 5 min after it).
+      // „Wstaw” (D712): an ordinary block of Regeneracja in the day's file, the block after it pushed apart (D713: no transition after it).
       await page.getByTestId('buffer-proposal-insert').click()
       const regen = page.getByTestId(`block-${regenId}`)
       await expect(regen).toHaveCount(1, { timeout: 30_000 })
       await expect(regen).not.toHaveAttribute('data-decompress', 'true')
-      await expect(page.getByTestId('block-x')).toContainText('20:50')
+      await expect(page.getByTestId('block-x')).toContainText('20:45')
       await expect.poll(() => fileOf(dataDir, tomorrow).blocks.find((b) => b.id === regenId)?.categoryId, { timeout: 15_000 }).toBe('regeneracja')
       expect(fileOf(dataDir, tomorrow).blocks.find((b) => b.id === regenId)?.origin).toBe('user')
       await expect(proposal).toHaveCount(0)

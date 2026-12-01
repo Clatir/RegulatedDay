@@ -15,6 +15,8 @@ import { BlockEditor } from '@renderer/features/plan/BlockEditor'
 import { EnergyLanes } from '@renderer/features/plan/EnergyLanes'
 import { CUTOFF_HOVER, cutoffAt, cutoffText, hoverText } from '@renderer/features/plan/energyDraw'
 import { FieldsSection } from '@renderer/features/settings/SharedSettings'
+import { TileCost } from '@renderer/features/plan/TileCost'
+import { NewBlockPopover } from '@renderer/features/week/NewBlockPopover'
 import { installEscape } from '@renderer/lib/escape'
 
 beforeAll(() => {
@@ -112,5 +114,38 @@ describe('D710: „Odcinam się” na pasach G · E · B · C', () => {
     expect(cutoffAt(track.cutoffs, 379)).toBe(false)
     expect(hoverText(390, s(390), false, true)).toBe(`06:30 · głowa 80 · emocje 70 · bodźce 60 · ciało 50 · ${CUTOFF_HOVER}`)
     expect(CUTOFF_HOVER).toBe('odcięcie – koszty stoją')
+  })
+})
+
+describe('D713: przełącznik w okienku kosztu kafelka („Tydzień”, „3 dni”) i w okienku nowego bloku', () => {
+  it('okienko kosztu: wiersz „Regeneracja po bloku” – pozycja bloku, klik zapisuje wybór', async () => {
+    const onRegenAfter = vi.fn()
+    const cost = { costs: { head: 3, emotions: 1, senses: 1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: false, edit: true }
+    await mount(createElement(TileCost, { cost, id: 'w:b1', testId: 'tile', regenAfter: { mode: 'never', hint: 'Jak podkategoria.' }, onRegenAfter, onChange: vi.fn() }))
+    await click(q('tile')!)
+    const row = q('cost-pop-regen-after')!
+    expect(row.textContent).toContain('Regeneracja po bloku')
+    expect(row.getAttribute('title')).toBe('Jak podkategoria.')
+    expect(radio(q('tile-regen-after')!, 'nigdy').getAttribute('aria-checked')).toBe('true')
+    await click(radio(q('tile-regen-after')!, 'zawsze'))
+    expect(onRegenAfter).toHaveBeenCalledWith('always', expect.anything())
+  })
+
+  it('okienko kosztu bez `onRegenAfter` – bez wiersza', async () => {
+    const cost = { costs: { head: 3, emotions: 1, senses: 1, body: 0 }, base: { head: 3, emotions: 1, senses: 1, body: 0 }, own: false, edit: true }
+    await mount(createElement(TileCost, { cost, id: 'w:b1', testId: 'tile', regenAfter: { mode: 'auto' }, onChange: vi.fn() }))
+    await click(q('tile')!)
+    expect(q('cost-pop-regen-after')).toBeNull()
+  })
+
+  it('okienko nowego bloku w „Tygodniu”: przełącznik z pozycją podkategorii („Jak podkategoria.”), wybór zmienia pozycję', async () => {
+    const settings = { ...DEFAULT_SETTINGS, categories: Object.fromEntries(Object.entries(DEFAULT_SETTINGS.categories).map(([id, c]) => [id, { ...c!, regenAfter: 'always' as const }])) }
+    const names = () => ({ rd: rdFrom({}), settings, routines: [], requests: [] })
+    await mount(createElement(NewBlockPopover, { dates: ['2026-11-18'], startMin: 9 * 60, durationMin: 60, today: '2026-11-18', namesOf: () => names(), place: { left: 0, top: 0 }, dragged: false, onClose: () => undefined, onDates: () => undefined, onMore: () => undefined }))
+    const sw = q('week-new-regen-after')!
+    expect(radio(sw, 'zawsze').getAttribute('aria-checked')).toBe('true')
+    expect(document.body.textContent).toContain('Jak podkategoria.')
+    await click(radio(sw, 'nigdy'))
+    expect(radio(q('week-new-regen-after')!, 'nigdy').getAttribute('aria-checked')).toBe('true')
   })
 })

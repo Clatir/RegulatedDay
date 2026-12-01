@@ -56,8 +56,6 @@ export interface RegenHere {
   after: number
   /** The blocks it pushes apart (D367) – their new starts, as the window writes them with the block. */
   pushed: PushedBlock[]
-  /** The buffer of decompression it stands on and takes away (D582 – cancelled in the same edit); null – none. */
-  takes: PlanBlock | null
 }
 
 
@@ -70,8 +68,6 @@ export interface RegenHere {
  */
 export interface RegenOptions {
   id?: string
-  taken?: (block: PlanBlock) => PlanBlock | null
-  replan?: (base: readonly PlanBlock[], taken: PlanBlock | null) => readonly PlanBlock[]
 }
 /** A descent of the day's forecast: the pool, the minute (index) and the block of the foreground in whose time it falls. */
 export interface DescentPlace {
@@ -157,16 +153,14 @@ function tryDescent(
   const variantId = suggestRegen(state.settings, pool)
   const id = opts.id ?? REGEN_HERE_ID
   const block = newUserBlock(REGEN_CATEGORY, startMin, REGEN_HERE_MIN, ctx.snapshot.settings.categories[REGEN_CATEGORY], { id, variantId })
-  // D582: on a buffer of decompression it takes its place – the buffer is gone from the plan (T2877).
-  const takes = opts.taken?.(block) ?? null
-  const without = (list: readonly PlanBlock[]) => withBlock(takes ? list.filter((b) => b.id !== takes.id) : list, block)
+  const without = (list: readonly PlanBlock[]) => withBlock(list, block)
   const plan = without(ctx.plan)
   // A block that is pushed goes behind the regeneration from where the axis shows it (also one due by now, shown at now).
   const pushed = pushApart(ctx, state, plan, block.id, pushes ? { atMin: lm(where.from) } : {})
   const starts = new Map(pushed.map((p) => [p.id, p.startMin]))
   const moved = (list: readonly PlanBlock[]) => list.map((b) => (starts.has(b.id) ? { ...b, startMin: starts.get(b.id)! } : b))
   // The day as the next count after the write has it (T2877): the file's plan with the change and the buffers laid again.
-  const counted = { ...ctx, plan: opts.replan ? [...opts.replan(moved(without(ctx.basePlan ?? ctx.plan)), takes)] : moved(plan) }
+  const counted = { ...ctx, plan: moved(plan) }
   // The one count of the day again (and of its energy) for this descent.
   const day = computeDay(counted)
   const placed = day.forecast.find((p) => p.block.id === block.id)
@@ -186,7 +180,7 @@ function tryDescent(
   const watched = (p: Pool) => shadeOf(onScreen(shown(now, p)), energy.reserve) !== 'ok'
   const worse = POOLS.some((p) => p !== pool && ((shown(now, p) < shown(was, p) && watched(p)) || (was.reserveAt[p] == null && now.reserveAt[p] != null)))
   if (after <= before || worse) return { value: null, counted: true }
-  return { value: { id, pool, beforeId: where.block.id, startMin, durationMin: REGEN_HERE_MIN, variantId, before, after, pushed, takes }, counted: true }
+  return { value: { id, pool, beforeId: where.block.id, startMin, durationMin: REGEN_HERE_MIN, variantId, before, after, pushed }, counted: true }
 }
 
 /** The next full 5 minutes after now – the end of the current step (an index whose minute has a number of its own), within the day. */

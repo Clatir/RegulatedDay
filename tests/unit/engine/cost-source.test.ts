@@ -60,7 +60,6 @@ describe('najbliższe źródło kosztu bloku (`costSourceOf`, T3020, T3021)', ()
 
   it('bez przycisku: wystąpienie serii, bufor dekompresji, podkategoria w archiwum albo nieznana; warstwa (sesja, wykład) – jej podkategoria (P2)', () => {
     expect(costSourceOf(day({ origin: 'series', sourceId: 's' }), TODAY, o)).toBeNull()
-    expect(costSourceOf(day({ origin: 'decompress' }), TODAY, o)).toBeNull()
     expect(costSourceOf(day({ categoryId: 'nie-ma' }), TODAY, o)).toBeNull()
     expect(costSourceOf(day({}), TODAY, { ...o, rd: { categories: { ...rd.categories, analiza: { ...rd.categories.analiza!, archived: true } } } })).toBeNull()
     expect(costSourceOf(day({ origin: 'lecture', sourceId: 'w' }), TODAY, o)).toMatchObject({ kind: 'category' })
