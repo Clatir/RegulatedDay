@@ -362,9 +362,9 @@ async function send(
   }
   try {
     await reloadData()
-    const notice = editNotice(out)
-    // A question the caller says itself (T3360) – its notice not twice; an error always.
-    if (notice && !(state?.saysPending && notice.kind === 'info')) toast(notice.text, notice.kind, 8000)
+    // A question the caller says itself (T3360) – its notice not twice; an error always (T3361: also beside a question – a broken file, a routine's cost).
+    const notice = editNotice(state?.saysPending ? out.filter((o) => o.status !== 'conflict' && o.status !== 'removedElsewhere' && o.status !== 'changedElsewhere') : out)
+    if (notice) toast(notice.text, notice.kind, 8000)
     // After the view is read again: the hint for an older version never holds the change back on the screen, nor the next edit.
     if (list.some((e, i) => treeEdit(e) && outcomeSaved(out[i]))) noteTreeChange()
   } catch (e) {
