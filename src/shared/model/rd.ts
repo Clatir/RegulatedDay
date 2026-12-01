@@ -7,6 +7,7 @@
  * Lists of records with ids (settings changes, people) are lists of objects with `id`: the queue edits them item by
  * item (`#id` paths), so two computers adding different items merge without a question.
  */
+import { BOOKKEEPING, deepEqual } from '../data/merge'
 import { BLOCK_COLORS } from '../theme'
 import { calendarsFrom, categoryCalendarFrom, type Calendar } from './calendars'
 import { DEFAULT_CATEGORIES } from './categories'
@@ -170,6 +171,23 @@ export const LATER_WINS_FIELDS = ['draft', 'scale', 'hint'] as const
  */
 export function laterWins(path: readonly unknown[]): boolean {
   return path.length >= 2 && path[0] === 'costWizard' && (LATER_WINS_FIELDS as readonly unknown[]).includes(path[1])
+}
+
+/**
+ * T3534: rd.json's fields whose change alone keeps no version in the history – the cost configurator's (its draft saved every minute would push
+ * the settings' versions out of the 40 kept, `MAX_PER_RECORD`). A change of anything else with it keeps the version as ever.
+ */
+export const HISTORY_QUIET_FIELDS: readonly string[] = ['costWizard']
+
+/** Whether `before` → `after` of rd.json changes only the quiet fields (and the save stamps, `BOOKKEEPING`) – no version kept. */
+export function quietChange(before: Record<string, unknown>, after: Record<string, unknown>): boolean {
+  let quiet = false
+  for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (deepEqual(before[k], after[k]) || BOOKKEEPING.has(k)) continue
+    if (!HISTORY_QUIET_FIELDS.includes(k)) return false
+    quiet = true
+  }
+  return quiet
 }
 
 /**

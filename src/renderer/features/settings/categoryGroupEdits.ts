@@ -58,7 +58,7 @@ async function todayFor(f: TreeFrom, dated: boolean): Promise<{ type: DayTypeId 
  * The `made` of a new dated change: now, and never before (or equal to) a change rd.json already has – a „Cofnij” made within the same
  * millisecond as its change would otherwise be ordered by the random id and might lie under it (`changeOrder`).
  */
-function madeAfter(raw: RawRecord): number {
+export function madeAfter(raw: RawRecord): number {
   const list = Array.isArray(raw.settings) ? (raw.settings as unknown[]) : []
   const last = Math.max(0, ...list.map((c) => (c && typeof c === 'object' && typeof (c as { made?: unknown }).made === 'number' ? (c as { made: number }).made : 0)))
   return Math.max(Date.now(), last + 1)

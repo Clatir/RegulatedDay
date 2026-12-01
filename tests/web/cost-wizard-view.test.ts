@@ -17,8 +17,10 @@ vi.mock('@shared/engine/costWizard', async (orig) => {
     for (const s of [p.light, p.heavy, p.regen]) if (s?.key === key) return value(d.scale, s.word)
     return null
   }
+  const own = (d: WizardDraft, key: string, pool: Pool): number | null => (d.choices[key] === 'keep' ? null : entry(d, key, pool))
   return {
     ...real,
+    ownValue: own,
     wordValue: value,
     wordOf: (scale: WizardScale, v: number): string => {
       if (v === 0) return real.NEUTRAL_WORD
@@ -48,10 +50,12 @@ const {
   matchesQuery,
   movedKey,
   nextLabel,
+  patternTicks,
   poolOfStep,
   regenLine,
   rowName,
   rowView,
+  sameCellHint,
   saveLabel,
   scaleFieldErrors,
   startOf,
@@ -191,9 +195,44 @@ describe('stan wiersza listy puli (D727, D728)', () => {
     expect(rowView(items, draft({ choices: { 'c:man': 'redo' } }), items[1]!, 'head')).toMatchObject({ kind: 'unset', ghost: 8 })
   })
 
+  it('„Zostaw” niezależnie od pochodzenia (jak `keptIn` silnika): wariant „jak podkategoria” ze „Zostaw” z drugiego komputera dalej jest wyszarzony i da się go ustalić od nowa', () => {
+    const v = item('v:a/x', { kind: 'variant', parentKey: 'c:a', origin: 'unset', current: c(6) })
+    const list = [item('c:a', { current: c(6) }), v]
+    const d = draft({ choices: { 'v:a/x': 'keep' }, values: { 'c:a': { head: 12 } } })
+    expect(rowView(list, d, v, 'head')).toMatchObject({ kind: 'kept', value: null, ghost: 6, text: 'zostaje · 6' })
+    // Liczba z osi zdejmuje „Zostaw” – bez tego silnik ją pominie.
+    const redone = withValue(d, v, 'head', 9)
+    expect(redone.choices['v:a/x']).toBe('redo')
+    expect(rowView(list, redone, v, 'head')).toMatchObject({ kind: 'set', value: 9 })
+    // Pozycja bez odpowiedzi i niemanualna – bez wyboru, jak dotąd.
+    expect(withValue(draft(), v, 'head', 9).choices).toEqual({})
+  })
+
   it('isPattern: wszystkie trzy miejsca', () => {
     const p: PoolPatterns = { light: { key: 'l', word: 1 }, heavy: { key: 'h', word: 5 }, regen: { key: 'r', word: -3 } }
     expect(['l', 'h', 'r', 'x'].map((k) => isPattern(p, k))).toEqual([true, true, true, false])
+  })
+})
+
+describe('kreski wzorców na osi (T3541)', () => {
+  const list = [item('c:a', { current: c(4) }), item('c:b', { current: c(7) }), item('c:k', { current: c(11) })]
+  const patterns = (over: Partial<PoolPatterns>): WizardDraft['patterns'] => ({ head: { light: null, heavy: null, regen: null, ...over }, emotions: none, senses: none, body: none })
+
+  it('jedna kreska na pozycję i miejsce, własny wzorzec wiersza (◆) bez kreski', () => {
+    const d = draft({ patterns: patterns({ light: { key: 'c:a', word: 2 }, heavy: { key: 'c:b', word: 5 }, regen: { key: 'c:b', word: -3 } }) })
+    expect(patternTicks(list, d, 'head', 'c:zz')).toEqual([
+      { slot: 'light', key: 'c:a', value: 6 },
+      { slot: 'heavy', key: 'c:b', value: 25 }
+    ])
+    expect(patternTicks(list, d, 'head', 'c:a').map((t) => t.key)).toEqual(['c:b'])
+  })
+
+  it('liczba ze szkicu wygrywa ze słowem; wzorzec ze „Zostaw” stoi tam, gdzie jest teraz', () => {
+    const d = draft({ patterns: patterns({ light: { key: 'c:a', word: 2 }, heavy: { key: 'c:k', word: 5 } }), values: { 'c:a': { head: 8 } }, choices: { 'c:k': 'keep' } })
+    expect(patternTicks(list, d, 'head', 'c:zz')).toEqual([
+      { slot: 'light', key: 'c:a', value: 8 },
+      { slot: 'heavy', key: 'c:k', value: 11 }
+    ])
   })
 })
 
@@ -223,6 +262,15 @@ describe('filtr i szukanie listy (D727, D733)', () => {
     expect(keys(visibleItems(items, d, 'head', 'all', '  '))).toHaveLength(4)
     expect(keys(visibleItems(items, d, 'head', 'all', 'nie ma'))).toEqual([])
     expect(matchesQuery({ name: 'Łódź' }, '', 'lodz')).toBe(true)
+  })
+
+  it('filtr „nieustawione”: wiersz ustawiony w trakcie zostaje, póki jest przypięty (T3540); szukanie dalej obowiązuje', () => {
+    const set = draft({ values: { 'c:maile': { head: 6 }, 'c:spacer': { head: 3 } } })
+    expect(keys(visibleItems(items, set, 'head', 'unset', ''))).toEqual(['c:analiza', 'v:analiza/duza'])
+    expect(keys(visibleItems(items, set, 'head', 'unset', '', ['c:spacer']))).toEqual(['c:analiza', 'v:analiza/duza', 'c:spacer'])
+    expect(keys(visibleItems(items, set, 'head', 'unset', 'spacer', ['c:spacer', 'c:maile']))).toEqual(['c:spacer'])
+    // Filtr „ustawione ręcznie” przypięcia nie rusza.
+    expect(keys(visibleItems(items, set, 'head', 'manual', '', ['c:spacer']))).toEqual(['c:analiza'])
   })
 
   it('filtr z szukaniem razem', () => {
@@ -338,6 +386,22 @@ describe('zmiany szkicu', () => {
 })
 
 describe('podsumowanie (D729)', () => {
+  it('komórka „5 → 5” (T3536): podpowiedź, na ile idzie podkategoria; inne komórki bez podpowiedzi (T3545)', () => {
+    const base = item('c:a')
+    const variant = item('v:a/x', { kind: 'variant', parentKey: 'c:a', baseKey: 'c:a', origin: 'unset' })
+    const list = [base, variant]
+    const mk = (it: WizardItem, before: number, after: number, changed: Pool[]): SummaryRow => ({ key: it.key, name: it.name, kind: it.kind, before: c(before), after: c(after), changed, kept: false, writes: true, source: 'x' })
+    const rows = [mk(base, 5, 10, ['head']), mk(variant, 5, 5, ['head'])]
+    expect(sameCellHint(rows[1]!, rows, list, 'head')).toBe('zostaje – podkategoria idzie na 10')
+    // Zmiana prawdziwa, pula bez zmiany i pozycja bez bazy – bez podpowiedzi.
+    expect(sameCellHint(rows[0]!, rows, list, 'head')).toBeNull()
+    expect(sameCellHint(rows[1]!, rows, list, 'body')).toBeNull()
+    expect(sameCellHint(mk(item('c:z'), 5, 5, ['head']), rows, list, 'head')).toBeNull()
+    // Baza z ujemną liczbą – znak minus jak wszędzie.
+    const neg = [mk(base, 5, -6, ['head']), mk(variant, 5, 5, ['head'])]
+    expect(sameCellHint(neg[1]!, neg, list, 'head')).toBe('zostaje – podkategoria idzie na −6')
+  })
+
   const row = (key: string, changed: Pool[], writes: boolean): SummaryRow => ({ key, name: key, kind: 'category', before: c(1), after: c(2), changed, kept: false, writes, source: 'podkategoria' })
   it('razem: tylko wiersze, które się zapisują', () => {
     expect(summaryTotals([row('a', ['head', 'body'], true), row('b', ['head'], false), row('c', ['senses'], true)])).toEqual({ events: 2, changes: 3 })

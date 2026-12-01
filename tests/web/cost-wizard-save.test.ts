@@ -59,7 +59,7 @@ function itemsNow(): WizardItem[] {
 }
 
 /** The last dated change of the settings in rd.json. */
-const lastChange = () => (rdJson.settings as Array<{ from: string; at: number | null; patch: { categories: Record<string, { costs?: Costs; variants?: Array<Record<string, unknown>> }> } }>).at(-1)!
+const lastChange = () => (rdJson.settings as Array<{ from: string; at: number | null; made: number; patch: { categories: Record<string, { costs?: Costs; variants?: Array<Record<string, unknown>> }> } }>).at(-1)!
 const routineRaw = (id: string) => routines.find((r) => r.id === id)!
 
 beforeEach(async () => {
@@ -108,6 +108,14 @@ describe('szkic, skala i podpowiedź w rd.json (T3482)', () => {
     expect(await dropDraft()).toBe(true)
     expect(sent[2]).toEqual([{ rel: 'rd.json', edits: [{ path: ['costWizard', 'draft'], base: draft(), value: undefined }] }])
     expect(rdJson.costWizard).toEqual({ future: 'pole nowszej wersji', scale: [2, 4, 8, 16, 32, 64] })
+  })
+
+  it('T3538: bez widoku folderu – false i dymek (nie po cichu)', async () => {
+    useData.setState({ view: null })
+    expect(await saveDraft(draft())).toBe(false)
+    expect(await saveScale([2, 4, 8, 16, 32, 64])).toBe(false)
+    expect(sent).toHaveLength(0)
+    expect(useUi.getState().toasts.map((t) => t.text)).toEqual(['Nie da się teraz zapisać szkicu – folder danych niedostępny.', 'Nie da się teraz zapisać skali – folder danych niedostępny.'])
   })
 
   it('zapis, którego kolejka nie przyjęła (pytanie) – false', async () => {
@@ -162,12 +170,13 @@ describe('jeden zapis kosztów i „Cofnij” (D729, T3485)', () => {
       patterns: { ...noPatterns(), head: { light: { key: 'c:analiza', word: 1 }, heavy: null, regen: null } }
     })
 
-  it('jedno `edit`: zmiana ustawień od jutra (podkategoria, lista wariantów), rekord rutyny, szkic usunięty i podpowiedź; linia „Zapisano koszty 3 wydarzeń”', async () => {
+  it('jedno `edit` kosztów: zmiana ustawień od jutra (podkategoria, lista wariantów), rekord rutyny; po nim szkic usunięty i podpowiedź (T3535); linia „Zapisano koszty 3 wydarzeń”', async () => {
     await saveDraft(run())
     sent.length = 0
     expect(await applyWizard(itemsNow(), run())).toBe(3)
-    expect(sent).toHaveLength(1)
-    expect(sent[0]!.map((e) => e.rel)).toEqual(['rd.json', 'routines/r1.json', 'rd.json'])
+    expect(sent).toHaveLength(2)
+    expect(sent[0]!.map((e) => e.rel)).toEqual(['rd.json', 'routines/r1.json'])
+    expect(sent[1]).toEqual([{ rel: 'rd.json', edits: [{ path: ['costWizard', 'draft'], base: run(), value: undefined }, { path: ['costWizard', 'hint'], base: undefined, value: expect.objectContaining({ patterns: run().patterns }) }] }])
     const ch = lastChange()
     expect([ch.from, ch.at]).toEqual([TOMORROW, null])
     expect(ch.patch.categories.inne!.costs).toEqual(c(3, 8, 3, 3))
@@ -190,7 +199,7 @@ describe('jeden zapis kosztów i „Cofnij” (D729, T3485)', () => {
     await applyWizard(itemsNow(), run())
     const undo = useGroupLine.getState().lines.settings!.undo
     expect(typeof (await undo())).toBe('symbol')
-    expect(sent).toHaveLength(2)
+    expect(sent).toHaveLength(3)
     const back = lastChange()
     expect([back.from, back.at]).toEqual([TOMORROW, null])
     expect(back.patch.categories.inne!.costs).toEqual(c(3, 3, 3, 3))
@@ -220,28 +229,57 @@ describe('jeden zapis kosztów i „Cofnij” (D729, T3485)', () => {
     const d = { ...run(), choices: { 'c:inne': 'keep' as const } }
     expect(await applyWizard(shown, d)).toBe(1)
     expect(Object.keys(lastChange().patch.categories)).toEqual(['sprawy'])
-    expect(sent[0]!.map((e) => e.rel)).toEqual(['rd.json', 'rd.json'])
+    expect(sent.map((l) => l.map((e) => e.rel))).toEqual([['rd.json'], ['rd.json']])
     expect('costs' in routineRaw('r1')).toBe(false)
     expect(useGroupLine.getState().lines.settings?.text).toBe('Zapisano koszty 1 wydarzenia')
   })
 
-  it('nic do zapisu – 0, komunikat; szkic i tak usunięty, podpowiedź zapisana', async () => {
-    await saveDraft(draft({ values: { 'c:analiza': { head: 9 } } }))
+  it('nic do zapisu (T3535, zmienia T3497) – 0, komunikat; nic nie idzie: szkic i stara podpowiedź zostają', async () => {
+    const old = { saved: NOW, patterns: noPatterns(), values: { 'c:inne': { head: 1 } } }
+    rdJson = { ...rdJson, costWizard: { ...(rdJson.costWizard as object), hint: old } }
+    await reloadData()
+    const d = draft({ values: { 'c:analiza': { head: 9 } } })
+    await saveDraft(d)
     sent.length = 0
-    expect(await applyWizard(itemsNow(), draft({ values: { 'c:analiza': { head: 9 } } }))).toBe(0)
-    expect(sent).toHaveLength(1)
-    expect(sent[0]!.map((e) => e.rel)).toEqual(['rd.json'])
+    expect(await applyWizard(itemsNow(), d)).toBe(0)
+    expect(sent).toHaveLength(0)
     expect((rdJson.settings as unknown[]).length).toBe(0)
-    expect((rdJson.costWizard as Record<string, unknown>).draft).toBeUndefined()
-    expect((rdJson.costWizard as Record<string, unknown>).hint).toBeDefined()
+    expect((rdJson.costWizard as Record<string, unknown>).draft).toEqual(d)
+    expect((rdJson.costWizard as Record<string, unknown>).hint).toEqual(old)
     expect(useUi.getState().toasts.map((t) => t.text)).toContain('Nic się nie zmienia – koszty zostały, jakie były.')
     expect(useGroupLine.getState().lines.settings).toBeUndefined()
   })
 
-  it('zmiana ustawień jako pytanie – linia liczy tylko zapisane, mówi o niezapisanych', async () => {
-    answer = (list) => list.map((e, i) => (i === 0 && e.rel === 'rd.json' ? { status: 'conflict' as const } : { status: 'applied' as const }))
+  it('zmiana ustawień jako pytanie – linia liczy tylko zapisane, mówi o niezapisanych; coś zapisane – szkic usunięty', async () => {
+    await saveDraft(run())
+    answer = (list) => list.map((e, i) => (i === 0 && e.rel === 'rd.json' && e.edits.some((x) => x.path[0] === 'settings') ? { status: 'conflict' as const } : { status: 'applied' as const }))
     expect(await applyWizard(itemsNow(), run())).toBe(1)
     expect(useGroupLine.getState().lines.settings?.text).toBe('Zapisano koszty 1 wydarzenia · 2 niezapisane')
+    expect((rdJson.costWizard as Record<string, unknown>).draft).toBeUndefined()
+  })
+
+  it('T3535: wszystkie koszty jako pytanie albo odmowa – szkic nie znika, podpowiedź się nie zapisuje', async () => {
+    await saveDraft(run())
+    sent.length = 0
+    answer = (list) => list.map((e) => (e.rel === 'routines/r1.json' ? { status: 'broken' as const } : e.edits.some((x) => x.path[0] === 'settings') ? { status: 'conflict' as const } : { status: 'applied' as const }))
+    expect(await applyWizard(itemsNow(), run())).toBe(0)
+    expect(sent).toHaveLength(1)
+    expect((rdJson.costWizard as Record<string, unknown>).draft).toEqual(run())
+    expect((rdJson.costWizard as Record<string, unknown>).hint).toBeUndefined()
+    expect(useGroupLine.getState().lines.settings).toBeUndefined()
+  })
+
+  it('T3537: `made` zmiany i jej „Cofnij” – po każdej zmianie w pliku (także o późniejszym `made` z drugiego komputera): zapis konfiguratora leży na wierzchu', async () => {
+    const later = Date.now() + 1e9
+    rdJson = { ...rdJson, settings: [{ id: 'z', from: TOMORROW, at: null, made: later, patch: { categories: { inne: { costs: c(4, 4, 4, 4) } } } }] }
+    await reloadData()
+    expect(await applyWizard(itemsNow(), draft({ values: { 'c:inne': { emotions: 8 } } }))).toBe(1)
+    const mine = lastChange()
+    expect(mine.made).toBeGreaterThan(later)
+    expect(settingsOn(rdFrom(rdJson).settings, TOMORROW).categories.inne!.costs).toEqual(c(4, 8, 4, 4))
+    await useGroupLine.getState().lines.settings!.undo()
+    expect(lastChange().made).toBeGreaterThan(mine.made)
+    expect(settingsOn(rdFrom(rdJson).settings, TOMORROW).categories.inne!.costs).toEqual(c(4, 4, 4, 4))
   })
 
   it('odmiana linii (jak `costsCount`)', () => {

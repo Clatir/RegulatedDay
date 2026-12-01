@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { BROKEN_WHY, classify, historyKey, paths } from '@shared/data/paths'
 import { deepEqual, merge3, type MergeConflict } from '@shared/data/merge'
 import { dayRemovals, type RemovalMarks } from '@shared/data/removed'
-import { earlierOnce, laterWins } from '@shared/model/rd'
+import { earlierOnce, laterWins, quietChange } from '@shared/model/rd'
 import { isRootGone, type DataFs } from './fsio'
 import type { RecordHistory } from './history'
 
@@ -74,7 +74,9 @@ export class RecordStore {
     if (before.status === 'broken') throw new BrokenRecordError(rel)
     if (before.status === 'unreadable') throw new Error(before.why)
     const c = classify(rel)
-    if (before.status === 'ok' && c && reason !== 'auto' && !deepEqual(before.value, value)) {
+    // T3534: rd.json changed only in the cost configurator's fields (its draft every minute) keeps no version – the 40 kept are the settings'.
+    const quiet = c?.kind === 'settings' && !c.conflict && before.status === 'ok' && quietChange(before.value, value)
+    if (before.status === 'ok' && c && reason !== 'auto' && !quiet && !deepEqual(before.value, value)) {
       const { kind, id } = historyKey(c)
       // A series archived is a series removed (D381): its version just before it is kept whole, never merged with the minute's
       // edits (N24 – „Przywróć” takes its end from it), with when you removed it – as `archive`, never `delete` (its file stays: a

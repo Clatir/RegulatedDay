@@ -99,11 +99,12 @@ describe('szkic w rd.json (T3482)', () => {
 describe('jeden zapis kosztów (T3485)', () => {
   const run = () => draft({ values: { 'c:inne': { emotions: 8 }, 'v:sprawy/przy-komputerze': { head: 10 }, 'r:r1': { head: -2 } } })
 
-  it('jedno `edit`: ustawienia od jutra, rekord rutyny, szkic usunięty, podpowiedź; „Cofnij” przywraca wszystko', async () => {
+  it('jedno `edit` kosztów (ustawienia od jutra, rekord rutyny), po nim szkic usunięty i podpowiedź; „Cofnij” przywraca wszystko', async () => {
     await saveDraft(run())
     edits.length = 0
     expect(await applyWizard(itemsNow(), run())).toBe(3)
-    expect(edits).toHaveLength(1)
+    // The costs in one edit, the draft and the hint after them (T3535).
+    expect(edits.map((l) => l.map((e) => e.rel))).toEqual([[paths.settings, paths.record('routine', 'r1')], [paths.settings]])
     const ch = lastChange()
     expect([ch.from, ch.at, ch.patch.categories.inne?.costs]).toEqual([tomorrow, null, c(3, 8, 3, 3)])
     expect(ch.patch.categories.sprawy?.variants?.[0]?.costs).toEqual(c(10, 3, 3, 3))
@@ -115,7 +116,7 @@ describe('jeden zapis kosztów (T3485)', () => {
     expect(useGroupLine.getState().lines.settings?.text).toBe('Zapisano koszty 3 wydarzeń')
 
     expect(typeof (await useGroupLine.getState().lines.settings!.undo())).toBe('symbol')
-    expect(edits).toHaveLength(2)
+    expect(edits).toHaveLength(3)
     const back = lastChange()
     expect([back.from, back.at, back.patch.categories.inne?.costs, back.patch.categories.sprawy?.variants?.[0]?.costs]).toEqual([tomorrow, null, c(3, 3, 3, 3), null])
     expect('costs' in read(paths.record('routine', 'r1'))).toBe(false)
@@ -193,5 +194,42 @@ describe('T3501 (D732 p.2): pola konfiguratora – późniejszy zapis wygrywa, b
       expect(r.joined).toBe(false)
       expect(r.conflicts.map((c) => c.path)).toEqual([['note']])
     })
+  })
+})
+
+describe('T3534: historia rd.json – zapisy samego konfiguratora jej nie zapełniają', () => {
+  const make = () => {
+    let now = Date.parse('2026-12-01T08:00:00Z')
+    const history = new RecordHistory({ fs: nodeFs, dataDir: dir, computer: 'pca', now: () => now })
+    const records = new RecordStore({ fs: nodeFs, dataDir: dir, computer: 'pca', history, now: () => now })
+    return { records, history, tick: () => (now += 61_000) }
+  }
+  const versions = async (history: RecordHistory) => (await history.list('settings', 'rd')).map((v) => (v.record as { nowsze?: { pole: string } }).nowsze?.pole)
+
+  it('45 zapisów szkicu (co minutę) nie wypycha starszych wersji; zwykła zmiana ustawień – migawka jak dotąd', async () => {
+    const { records, history, tick } = make()
+    const rd = (pole: string, extra: Record<string, unknown> = {}) => ({ schema: 1, settings: [], nowsze: { pole }, ...extra })
+    await records.write(paths.settings, rd('a'))
+    tick()
+    await records.write(paths.settings, rd('b'))
+    tick()
+    await records.write(paths.settings, rd('c'))
+    expect(await versions(history)).toEqual(['b', 'a', 'zostaje'])
+    for (let i = 0; i < 45; i++) {
+      tick()
+      await records.write(paths.settings, rd('c', { costWizard: { draft: draft({ step: i % 6 }), scale: [3, 6, 10, 15, 25, 40 + i] }, updatedAt: i }))
+    }
+    expect(await versions(history)).toEqual(['b', 'a', 'zostaje'])
+    tick()
+    await records.write(paths.settings, rd('d', { costWizard: { draft: draft({ step: 5 }) } }))
+    expect(await versions(history)).toEqual(['c', 'b', 'a', 'zostaje'])
+  })
+
+  it('na folderze: zapisy szkicu i skali przez kolejkę nie robią migawki rd.json', async () => {
+    const count = async () => (await hub.historyVersions('settings', 'rd')).length
+    await saveDraft(draft({ step: 1 }))
+    await saveDraft(draft({ step: 2 }))
+    await saveScale([2, 4, 8, 16, 32, 64])
+    expect(await count()).toBe(0)
   })
 })

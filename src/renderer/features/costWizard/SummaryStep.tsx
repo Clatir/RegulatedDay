@@ -5,7 +5,6 @@
  * costs is the bar „Zmiana od” of the settings (the same one). „Zapisz N wydarzeń” – one save; the window closes after it.
  */
 import { useMemo, useState } from 'react'
-import { applyWizard } from './costWizardSave'
 import { ladder, summaryRows, type SummaryRow, type WizardDraft, type WizardItem } from '@shared/engine/costWizard'
 import { POOLS, type Pool } from '@shared/model/categories'
 import { Segmented, Toggle, cx } from '../../components/ui'
@@ -13,17 +12,17 @@ import { useBusy } from '../../lib/busy'
 import { POOL_COLOR, POOL_LETTER } from '../plan/energyDraw'
 import { FromBar } from '../settings/SharedSettings'
 import { costNumber } from '@shared/model/blockCosts'
-import { cellOf, POOL_FULL_NAME, saveLabel, summaryTotals, totalsText, withTick } from './wizardView'
-import { changeDraft, finishWizard, freezeDraft, goToStep, settleDraft, useWizard } from './wizardStore'
+import { cellOf, POOL_FULL_NAME, sameCellHint, saveLabel, summaryTotals, totalsText, withTick } from './wizardView'
+import { changeDraft, goToStep, saveCosts } from './wizardStore'
 
 const GRID = 'grid grid-cols-[40px_minmax(180px,260px)_repeat(4,minmax(80px,1fr))_150px] items-center gap-x-2 px-3'
 
-function Cell({ row, pool, off }: { row: SummaryRow; pool: Pool; off: boolean }) {
+function Cell({ row, pool, off, hint }: { row: SummaryRow; pool: Pool; off: boolean; hint: string | null }) {
   const c = cellOf(row, pool)
   const negative = c.after < 0 && !off
   if (!c.changed) return <span className={cx('tabular-nums', negative ? 'text-sea' : 'text-muted')}>{costNumber(c.after)}</span>
   return (
-    <span className={cx('font-medium tabular-nums', off ? 'text-muted line-through' : negative && 'text-sea')} data-testid="summary-change">
+    <span className={cx('font-medium tabular-nums', off ? 'text-muted line-through' : negative && 'text-sea')} title={hint ?? undefined} data-testid="summary-change">
       {costNumber(c.before)} → {costNumber(c.after)}
     </span>
   )
@@ -36,22 +35,7 @@ export function SummaryStep({ draft, items }: { draft: WizardDraft; items: reado
   const rows = useMemo(() => summaryRows(items, draft), [items, draft])
   const shown = useMemo(() => (ladderOn ? ladder(rows, ladderPool) : rows), [rows, ladderOn, ladderPool])
   const totals = summaryTotals(rows)
-  const save = () =>
-    run(async () => {
-      // No draft is written from here (the waiting one is dropped, the running one finishes first): it would be there again after the save removed it.
-      freezeDraft(true)
-      let done = false
-      try {
-        await settleDraft()
-        const latest = useWizard.getState().draft
-        if (!latest) return
-        const n = await applyWizard(items, latest)
-        done = n != null && n > 0
-      } finally {
-        if (done) finishWizard()
-        else freezeDraft(false)
-      }
-    })
+  const save = () => run(() => saveCosts(items))
   return (
     <>
       <div className="px-8 pb-2.5 pt-4">
@@ -97,7 +81,7 @@ export function SummaryStep({ draft, items }: { draft: WizardDraft; items: reado
                 {r.kind === 'variant' ? `↳ ${r.name}` : r.name}
               </span>
               {POOLS.map((p) => (
-                <Cell key={p} row={r} pool={p} off={off} />
+                <Cell key={p} row={r} pool={p} off={off} hint={sameCellHint(r, rows, items, p)} />
               ))}
               <span className="text-muted" data-testid="summary-source">
                 {r.source}

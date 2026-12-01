@@ -389,7 +389,9 @@ export function summaryRows(items: readonly WizardItem[], draft: WizardDraft): S
         const base = it.origin === 'unset' && it.baseKey ? byKey.get(it.baseKey) : undefined
         const rest = base ? written(base) : it.current
         const after = Object.fromEntries(POOLS.map((p) => [p, own[p] != null ? inCost(own[p]) : rest[p]])) as unknown as Costs
-        const changed = POOLS.filter((p) => after[p] !== it.current[p])
+        // T3536: what changes is told against what it would cost after the save without a row of its own – an item without costs of its own
+        // costs then its base's `after` (a variant left at 3 under a subcategory going 3 → 10 is written, one at the subcategory's 10 is not).
+        const changed = POOLS.filter((p) => after[p] !== rest[p])
         const off = unticked.has(it.key)
         row = { key: it.key, name: nameOf(it), kind: it.kind, before: it.current, after, changed, kept: false, writes: !off && changed.length > 0, source: sourceOf(it, off) }
       }

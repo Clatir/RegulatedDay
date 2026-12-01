@@ -36,8 +36,10 @@ export function PoolStep({ pool, draft, items }: { pool: Pool; draft: WizardDraf
   const { hint } = useWizardStored()
   const [filter, setFilter] = useState<PoolFilter>('all')
   const [query, setQuery] = useState('')
+  // The rows set while the filter „nieustawione” is on: they stay in the list until the filter changes or the focus leaves them (T3540).
+  const [pinned, setPinned] = useState<readonly string[]>([])
   const list = useRef<HTMLDivElement>(null)
-  const visible = useMemo(() => visibleItems(items, draft, pool, filter, query), [items, draft, pool, filter, query])
+  const visible = useMemo(() => visibleItems(items, draft, pool, filter, query, pinned), [items, draft, pool, filter, query, pinned])
   const groups = useMemo(() => groupRows(visible), [visible])
   const names = useMemo(() => new Map(items.map((i) => [i.key, i.name])), [items])
   const shownKeys = useMemo(() => new Set(visible.map((i) => i.key)), [visible])
@@ -76,7 +78,10 @@ export function PoolStep({ pool, draft, items }: { pool: Pool; draft: WizardDraf
         <span className="flex-1" />
         <input className="input w-[200px]" value={query} onChange={(e) => setQuery(e.currentTarget.value)} placeholder="Szukaj wydarzenia" aria-label="Szukaj wydarzenia" data-testid="cost-wizard-search" />
         <span className="text-[12px] text-muted">Pokaż:</span>
-        <Segmented<PoolFilter> value={filter} options={FILTERS.map((f) => ({ value: f.value, label: f.label }))} onChange={setFilter} aria-label="Pokaż" data-testid="cost-wizard-filter" />
+        <Segmented<PoolFilter> value={filter} options={FILTERS.map((f) => ({ value: f.value, label: f.label }))} onChange={(f) => {
+            setFilter(f)
+            setPinned([])
+          }} aria-label="Pokaż" data-testid="cost-wizard-filter" />
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-8" ref={list} data-testid="cost-wizard-list">
         <div className="min-w-[760px]">
@@ -104,8 +109,12 @@ export function PoolStep({ pool, draft, items }: { pool: Pool; draft: WizardDraf
                   hint={hintValue(hint, it.key, pool, items)}
                   active={it.key === active}
                   onFocus={() => setActiveKey(it.key)}
-                  onValue={(x, v) => changeDraft((d) => withValue(d, x, pool, v))}
+                  onValue={(x, v) => {
+                    if (filter === 'unset') setPinned((k) => (k.includes(x.key) ? k : [...k, x.key]))
+                    changeDraft((d) => withValue(d, x, pool, v))
+                  }}
                   onClear={(x) => changeDraft((d) => withoutValue(d, x.key, pool))}
+                  onLeave={(key) => setPinned((k) => (k.includes(key) ? k.filter((x) => x !== key) : k))}
                   onChoice={(x, c) => changeDraft((d) => withChoice(d, x.key, c))}
                   onMove={move}
                 />

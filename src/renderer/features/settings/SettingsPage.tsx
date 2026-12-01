@@ -15,7 +15,7 @@ import { takeFoundPick, takePick, toast, useUi } from '../../store/ui'
 import { CalendarsSection } from './CalendarsSection'
 import { CategoriesSection } from './CategoriesSection'
 import { CostWizard } from '../costWizard/CostWizard'
-import { COST_WIZARD_COMMAND } from '../search/records'
+import { COST_SCALE_COMMAND, COST_WIZARD_COMMAND } from '../search/records'
 import { pauseWizard, useWizard } from '../costWizard/wizardStore'
 import { LecturesSection } from './LecturesSection'
 import { DayTypesSection, FieldsSection, FromBar, ModulesSection } from './SharedSettings'
@@ -180,7 +180,8 @@ export function SettingsPage() {
   useEffect(() => {
     if (!wizardOpen) return
     if (pick?.kind === 'command' && pick.id === COST_WIZARD_COMMAND) takePick((p) => p.kind === 'command' && p.id === COST_WIZARD_COMMAND)
-    else if (pick?.kind === 'setting' || pick?.kind === 'category') {
+    // What this page does with a pick (a setting, a category, „Przelicz koszty ×N”): the draft is saved, the window closed, then the pick runs – none waits for later.
+    else if (pick?.kind === 'setting' || pick?.kind === 'category' || (pick?.kind === 'command' && pick.id === COST_SCALE_COMMAND)) {
       byPick.current = true
       void pauseWizard()
     }

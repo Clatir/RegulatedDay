@@ -5,7 +5,7 @@
  */
 import { countLabel } from '@shared/format'
 import { fold } from '@shared/search'
-import { COST_WORDS, NEUTRAL_WORD, REGEN_WORDS, scaleFrom, shownValue, wordOf, wordValue, type PoolPatterns, type SummaryRow, type WizardDraft, type WizardItem, type WizardScale, type WizardStep, type WordStep } from '@shared/engine/costWizard'
+import { COST_WORDS, NEUTRAL_WORD, REGEN_WORDS, ownValue, scaleFrom, shownValue, wordOf, wordValue, type PoolPatterns, type SummaryRow, type WizardDraft, type WizardItem, type WizardScale, type WizardStep, type WordStep } from '@shared/engine/costWizard'
 import { costNumber } from '@shared/model/blockCosts'
 import { POOLS, type Pool } from '@shared/model/categories'
 import { PL_ZONE, wallOf } from '@shared/time/zone'
@@ -107,7 +107,8 @@ export function rowView(items: readonly WizardItem[], draft: WizardDraft, it: Wi
   const now = it.current[pool]
   const choice = draft.choices[it.key]
   const pattern = isPattern(draft.patterns[pool], it.key)
-  if (it.origin === 'manual' && choice === 'keep') return { kind: 'kept', value: null, ghost: now, pattern, text: `zostaje · ${costNumber(now)}` }
+  // „Zostaw” of any origin, as the engine reads it (`keptIn`): another computer may have changed the item to „jak podkategoria” since the answer.
+  if (choice === 'keep') return { kind: 'kept', value: null, ghost: now, pattern, text: `zostaje · ${costNumber(now)}` }
   const shown = shownValue(items, draft, it.key, pool)
   if (shown != null) {
     const parts = [wordOf(draft.scale, shown)]
@@ -123,6 +124,20 @@ export function rowView(items: readonly WizardItem[], draft: WizardDraft, it: Wi
   return { kind: 'unset', value: null, ghost: null, pattern, text: 'nieustawione' }
 }
 
+/**
+ * The ticks of the pool's patterns on a row's axis (the row's own pattern is its diamond): one number per item – the item's `ownValue` (a pattern
+ * chosen twice is one tick, under the slot it was found first), a pattern with „Zostaw” at the cost it has now (T3541).
+ */
+export function patternTicks(items: readonly WizardItem[], draft: WizardDraft, pool: Pool, ownKey: string): Array<{ slot: PatternSlot; key: string; value: number }> {
+  const out: Array<{ slot: PatternSlot; key: string; value: number }> = []
+  for (const slot of PATTERN_SLOTS) {
+    const p = draft.patterns[pool][slot]
+    if (!p || p.key === ownKey || out.some((t) => t.key === p.key)) continue
+    out.push({ slot, key: p.key, value: ownValue(draft, p.key, pool) ?? items.find((i) => i.key === p.key)?.current[pool] ?? wordValue(draft.scale, p.word) })
+  }
+  return out
+}
+
 /** Where a key or a click starts from on a row without a number: the dashed circle, else the cost the event has now (D728: from the present number). */
 export const startOf = (v: RowView, it: WizardItem, pool: Pool): number => v.value ?? v.ghost ?? it.current[pool]
 
@@ -135,11 +150,12 @@ export function matchesQuery(it: Pick<WizardItem, 'name'>, parentName: string, q
 }
 
 /** The rows of a pool's list: the filter and the search applied (D727, D733), in the order of the items. */
-export function visibleItems(items: readonly WizardItem[], draft: WizardDraft, pool: Pool, filter: PoolFilter, query: string): WizardItem[] {
+export function visibleItems(items: readonly WizardItem[], draft: WizardDraft, pool: Pool, filter: PoolFilter, query: string, pinned: readonly string[] = []): WizardItem[] {
   const names = new Map(items.map((i) => [i.key, i.name]))
   return items.filter((it) => {
     if (filter === 'manual' && it.origin !== 'manual') return false
-    if (filter === 'unset' && !(rowView(items, draft, it, pool).kind === 'unset' || rowView(items, draft, it, pool).kind === 'ask')) return false
+    // A row set while the filter „nieustawione” is on stays (`pinned`) until the filter changes or the focus leaves it – the keys go on step by step (T3540).
+    if (filter === 'unset' && !pinned.includes(it.key) && !['unset', 'ask'].includes(rowView(items, draft, it, pool).kind)) return false
     return matchesQuery(it, it.parentKey ? (names.get(it.parentKey) ?? '') : '', query)
   })
 }
@@ -208,7 +224,9 @@ export function withPattern(d: WizardDraft, pool: Pool, slot: PatternSlot, pick:
 
 /** A number set on an item in a pool (D727); a hand-set item with no answer is asked to be redone (T3484: a click or a key on its row is „Ustal od nowa”). */
 export function withValue(d: WizardDraft, it: Pick<WizardItem, 'key' | 'origin'>, pool: Pool, value: number): WizardDraft {
-  const choices = it.origin === 'manual' && d.choices[it.key] !== 'redo' ? { ...d.choices, [it.key]: 'redo' as const } : d.choices
+  // A „Zostaw” of any origin gives way to the new number (the engine ignores the numbers of a kept item).
+  const had = d.choices[it.key]
+  const choices = had === 'keep' || (it.origin === 'manual' && had !== 'redo') ? { ...d.choices, [it.key]: 'redo' as const } : d.choices
   return { ...d, choices, values: { ...d.values, [it.key]: { ...d.values[it.key], [pool]: value } } }
 }
 
@@ -248,6 +266,18 @@ export interface SummaryCell {
 }
 
 export const cellOf = (row: SummaryRow, pool: Pool): SummaryCell => ({ changed: row.changed.includes(pool), before: row.before[pool], after: row.after[pool] })
+
+/**
+ * The tooltip of a cell that says „5 → 5” (T3545, T3536): the number of an item with no cost of its own is compared with what it would cost without the
+ * row, so a change can show the same number as now – the base (`baseKey`: its subcategory or the routine's category) goes elsewhere, this one stays.
+ * null – not such a cell, or the base has no row.
+ */
+export function sameCellHint(row: SummaryRow, rows: readonly SummaryRow[], items: readonly WizardItem[], pool: Pool): string | null {
+  if (!row.changed.includes(pool) || row.before[pool] !== row.after[pool]) return null
+  const baseKey = items.find((i) => i.key === row.key)?.baseKey
+  const base = baseKey ? rows.find((r) => r.key === baseKey) : undefined
+  return base ? `zostaje – podkategoria idzie na ${costNumber(base.after[pool])}` : null
+}
 
 /** „razem 14 wydarzeń, 31 zmian liczb” – of the rows that are written. */
 export function summaryTotals(rows: readonly SummaryRow[]): { events: number; changes: number } {

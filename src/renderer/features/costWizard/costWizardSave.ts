@@ -40,6 +40,7 @@ import { editOf, isSaved, logEvents, outcomeFate, rawRecord, trySaveWith, useDat
 import { showGroupLine, UndoNotDone, undoneWith, type GroupAnswer } from '../../store/groupLine'
 import { toast } from '../../store/ui'
 import { scaleKeptText, snapshotType, type ScaleFrom } from '../settings/costScale'
+import { madeAfter } from '../settings/categoryGroupEdits'
 import { changeFrom, withSettingsChange } from '../settings/settingsStore'
 
 /** What rd.json holds of the configurator now (the window's store): none – null each. */
@@ -97,25 +98,32 @@ export function wizardEntry(raw: RawRecord | null, fields: Partial<Record<Wizard
   return edits.length ? { rel: paths.settings, edits } : null
 }
 
-/** One field written in the window's turn; false – not saved (the toast said why) or no data folder. */
-async function saveField(fields: Partial<Record<WizardField, unknown>>): Promise<boolean> {
-  if (!useData.getState().view) return false
+/** T3538: what a save of a field says without the data folder's view (never a quiet „not saved”; the same words stand once – `toast`). */
+export const DRAFT_NO_FOLDER_TEXT = 'Nie da się teraz zapisać szkicu – folder danych niedostępny.'
+export const SCALE_NO_FOLDER_TEXT = 'Nie da się teraz zapisać skali – folder danych niedostępny.'
+
+/** One field written in the window's turn; false – not saved (the toast said why: the queue's, or `noFolder` without the folder's view). */
+async function saveField(fields: Partial<Record<WizardField, unknown>>, noFolder: string): Promise<boolean> {
+  if (!useData.getState().view) {
+    toast(noFolder, 'error', 8000)
+    return false
+  }
   return isSaved(await trySaveWith(() => [wizardEntry(rawRecord(paths.settings), fields)]))
 }
 
 /** The draft saved (T3482: the screens call it on a step change and after 1.5 s without a move); false – not saved (the toast said why). */
 export async function saveDraft(draft: WizardDraft): Promise<boolean> {
-  return saveField({ draft })
+  return saveField({ draft }, DRAFT_NO_FOLDER_TEXT)
 }
 
 /** The scale remembered (D725) – on leaving the first step with a valid scale. */
 export async function saveScale(scale: WizardScale): Promise<boolean> {
-  return saveField({ scale: [...scale] })
+  return saveField({ scale: [...scale] }, SCALE_NO_FOLDER_TEXT)
 }
 
 /** The draft dropped (a new run started over it, T3486). */
 export async function dropDraft(): Promise<boolean> {
-  return saveField({ draft: undefined })
+  return saveField({ draft: undefined }, DRAFT_NO_FOLDER_TEXT)
 }
 
 /** „Zapisano koszty 3 wydarzeń” (as `costsCount`: 1 wydarzenia, 2 / 5 wydarzeń); the items not saved (a question, a refusal) after it. */
@@ -143,11 +151,11 @@ interface Entries {
 }
 
 /**
- * The entries of `w`, each made on the record as it is in the turn: rd.json with one dated change from `f` (`made` – its instant of making), the
- * routines' records (a cost given up – the field as it was before the save: none, or null – `absent`), and rd.json's `costWizard` fields after
- * them (`fields`; none – nothing of them). A routine gone meanwhile is never made again.
+ * The entries of `w`, each made on the record as it is in the turn: rd.json with one dated change from `f` – made after every change the file
+ * has (`madeAfter`, T3537: a change of another computer with a later clock never lies over it), the routines' records (a cost given up – the
+ * field as it was before the save: none, or null – `absent`). A routine gone meanwhile is never made again.
  */
-function entriesOf(w: WizardWrite, f: ScaleFrom, made: number, fields: Partial<Record<WizardField, unknown>> | null, absent: ReadonlySet<string>): Entries {
+function entriesOf(w: WizardWrite, f: ScaleFrom, absent: ReadonlySet<string>): Entries {
   const list: EditEntry[] = []
   let settings: number | null = null
   const routines = new Map<string, number>()
@@ -156,14 +164,12 @@ function entriesOf(w: WizardWrite, f: ScaleFrom, made: number, fields: Partial<R
     list.push(e)
     return list.length - 1
   }
-  const raw = rawRecord(paths.settings)
-  if (!raw) {
-    // No rd.json yet: one new record with the change and the fields (two entries making it would refuse each other).
-    const made0: RawRecord = w.settingsPatch ? withSettingsChange({ schema: 1 }, w.settingsPatch, f.from, f.at, made) : { schema: 1 }
-    const cw = fields ? Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) : {}
-    const at = w.settingsPatch || Object.keys(cw).length ? push(editOf(paths.settings, null, Object.keys(cw).length ? { ...made0, [WIZARD_FIELD]: cw } : made0)) : null
-    if (w.settingsPatch) settings = at
-  } else if (w.settingsPatch) settings = push(editOf(paths.settings, raw, withSettingsChange({ ...raw }, w.settingsPatch, f.from, f.at, made)))
+  if (w.settingsPatch) {
+    // No rd.json yet: made, as every change of the settings makes it.
+    const raw = rawRecord(paths.settings)
+    const base: RawRecord = raw ? { ...raw } : { schema: 1 }
+    settings = push(editOf(paths.settings, raw, withSettingsChange(base, w.settingsPatch, f.from, f.at, madeAfter(base))))
+  }
   for (const r of w.routines) {
     const rel = paths.record('routine', r.id)
     const before = rawRecord(rel)
@@ -177,7 +183,6 @@ function entriesOf(w: WizardWrite, f: ScaleFrom, made: number, fields: Partial<R
     const at = push(editOf(rel, before, after))
     if (at != null) routines.set(r.id, at)
   }
-  if (raw && fields) push(wizardEntry(raw, fields))
   return { list, settings, routines }
 }
 
@@ -188,11 +193,15 @@ function fateOf(it: WizardSaved, e: Entries, out: readonly EditOutcome[] | null)
 }
 
 /**
- * „Zapisz N wydarzeń” (D729): the rows that write – one edit (costs from the settings' „Zmiana od”, the draft removed, the hint saved);
- * the line „Zapisano koszty N wydarzeń · Cofnij”. Returns how many items were saved (0 – nothing; null – nothing sent, the toast said why).
+ * „Zapisz N wydarzeń” (D729): the rows that write – one edit of the costs (from the settings' „Zmiana od”); the line „Zapisano koszty N wydarzeń ·
+ * Cofnij”. Returns how many items were saved (0 – nothing; null – nothing sent, the toast said why).
  *
  * The rows are made again in the save's turn (T517) from the settings in force from the change's date and the routines then – of the items the
  * screen listed (`items`: one only the other computer's list has is never written unseen).
+ *
+ * T3535: the draft goes and the hint is written only once a cost is saved – a save of its own right after the costs' answer. Nothing to write, or
+ * every cost a question or refused – the draft and the hint before stay (the run is not lost). Not `after` in the same edit (T923): an entry not
+ * laid holds every later edit of rd.json behind it (T926) – a question about a routine's file would stop the settings till it is answered.
  */
 export async function applyWizard(items: readonly WizardItem[], draft: WizardDraft): Promise<number | null> {
   const today = useData.getState().view?.today
@@ -204,8 +213,8 @@ export async function applyWizard(items: readonly WizardItem[], draft: WizardDra
   const type = await snapshotType(f)
   if (type === undefined) return null
   const shown = new Set(items.map((i) => i.key))
-  const made = Date.now()
   let saved: WizardSaved[] = []
+  let hint: WizardHint | null = null
   let entries: Entries = { list: [], settings: null, routines: new Map() }
   const absent = new Set<string>()
   const out = await trySaveWith(() => {
@@ -217,7 +226,8 @@ export async function applyWizard(items: readonly WizardItem[], draft: WizardDra
     saved = plan.saved
     absent.clear()
     for (const r of plan.write.routines) if (!('costs' in (rawRecord(paths.record('routine', r.id)) ?? { costs: null }))) absent.add(r.id)
-    entries = entriesOf(plan.write, f, made, { draft: undefined, hint: hintOf(draft, rows, new Date(made).toISOString()) }, absent)
+    hint = hintOf(draft, rows, new Date().toISOString())
+    entries = entriesOf(plan.write, f, absent)
     return entries.list
   })
   if (out == null) return null
@@ -228,6 +238,8 @@ export async function applyWizard(items: readonly WizardItem[], draft: WizardDra
   const done = saved.filter((it) => fateOf(it, entries, out) === 'saved')
   if (type && entries.settings != null && outcomeFate(out[entries.settings]) === 'saved') await logEvents([{ k: 'day.snapshot', day: f.from, at: f.at!, dayType: type, reason: 'today' }])
   if (!done.length) return 0
+  // The run is saved (some of it at least – the rest is a question of the queue): its draft goes, its hint stays for the next one.
+  await trySaveWith(() => [wizardEntry(rawRecord(paths.settings), { draft: undefined, hint })])
   // Its „Cofnij” reads the day's snapshot before its save and may write the log: it is not done again (Ctrl+Y, N23).
   showGroupLine('settings', { text: wizardLineText(done.length, saved.length - done.length), undo: undoOf(f, done, absent) })
   return done.length
@@ -249,13 +261,12 @@ function undoOf(f: ScaleFrom, items: readonly WizardSaved[], absent: ReadonlySet
     let stayed = 0
     let restored: WizardSaved[] = []
     let entries: Entries = { list: [], settings: null, routines: new Map() }
-    const made = Date.now()
     const out = await trySaveWith(() => {
       const s = useData.getState()
       const u = wizardUndo({ settings: settingsOn(s.rd.settings, f.from, f.at), routines: s.routines }, pending)
       stayed = u.kept.length
       restored = u.restored
-      entries = entriesOf(u.write, f, made, null, absent)
+      entries = entriesOf(u.write, f, absent)
       return entries.list
     })
     if (out == null) throw new UndoNotDone()

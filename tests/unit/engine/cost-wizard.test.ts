@@ -332,14 +332,14 @@ describe('podsumowanie (D728, D729, T3481)', () => {
 
   it('T3481: wariant bez własnego ustawiony w części pul – reszta z „po” podkategorii (zmiana podkategorii w tym przebiegu przechodzi na niego)', () => {
     const rows = rowsOf(draft({ values: { 'c:inne': { emotions: 8 }, 'v:inne/a': { head: 10 } } }))
-    expect(rows.get('v:inne/a')).toMatchObject({ before: c(3, 3, 3, 3), after: c(10, 8, 3, 3), changed: ['head', 'emotions'], writes: true, kept: false, source: 'wariant', name: 'Inne obowiązki · A' })
+    expect(rows.get('v:inne/a')).toMatchObject({ before: c(3, 3, 3, 3), after: c(10, 8, 3, 3), changed: ['head'], writes: true, kept: false, source: 'wariant', name: 'Inne obowiązki · A' })
     expect(rows.get('c:inne')).toMatchObject({ before: c(3, 3, 3, 3), after: c(3, 8, 3, 3), changed: ['emotions'], writes: true, source: 'było domyślne' })
   })
 
   it('T3481: wariant z własnym kosztem – reszta pul z jego obecnego; rutyna bez własnego – z „po” podkategorii rutyn', () => {
     const rows = rowsOf(draft({ values: { 'c:inne': { emotions: 8 }, 'v:inne/b': { head: 10 }, 'c:rutyny': { body: 5 }, 'r:r1': { head: -2 }, 'r:r2': { senses: 4 } } }))
     expect(rows.get('v:inne/b')).toMatchObject({ before: c(1, 1, 1, 1), after: c(10, 1, 1, 1), changed: ['head'] })
-    expect(rows.get('r:r1')).toMatchObject({ before: c(3, 0, 3, 3), after: c(-2, 0, 3, 5), changed: ['head', 'body'], source: 'rutyna' })
+    expect(rows.get('r:r1')).toMatchObject({ before: c(3, 0, 3, 3), after: c(-2, 0, 3, 5), changed: ['head'], source: 'rutyna' })
     expect(rows.get('r:r2')).toMatchObject({ before: c(2, 2, 2, 2), after: c(2, 2, 4, 2), changed: ['senses'] })
   })
 
@@ -370,6 +370,22 @@ describe('podsumowanie (D728, D729, T3481)', () => {
     ])
     const mine = summaryRows(items(settings({ regeneracja: { variants: [{ id: 'kapiel', name: 'Kąpiel', costs: c(0, -1, -1, -1) }] } })), draft({ values: { 'v:regeneracja/kapiel': { head: -6 } } }))
     expect(mine[0]).toMatchObject({ source: 'regeneracja', name: 'Regeneracja · Kąpiel' })
+  })
+
+  it('T3536: bez własnego kosztu – zmiana liczona od tego, co kosztowałby po zapisie bez niego (podkategoria 3 → 10, wariant zostawiony na 3 – zapisuje 3)', () => {
+    const kept = summaryRows(list, draft({ values: { 'c:inne': { head: 10 }, 'v:inne/a': { head: 3 }, 'c:rutyny': { body: 9 }, 'r:r1': { body: 3 } } }))
+    const byRow = new Map(kept.map((r) => [r.key, r]))
+    expect(byRow.get('v:inne/a')).toMatchObject({ before: c(3, 3, 3, 3), after: c(3, 3, 3, 3), changed: ['head'], writes: true })
+    expect(byRow.get('r:r1')).toMatchObject({ before: c(3, 0, 3, 3), after: c(3, 0, 3, 3), changed: ['body'], writes: true })
+    const { write } = wizardWrite(kept, s, [routine('r1', 'Poranek', null), routine('r2', 'Wieczór', c(2, 2, 2, 2))])
+    expect((write.settingsPatch as { categories: Record<string, { variants?: Array<{ id: string; costs?: Costs }> }> }).categories.inne!.variants!.find((v) => v.id === 'a')!.costs).toEqual(c(3, 3, 3, 3))
+    expect(write.routines).toEqual([{ id: 'r1', costs: c(3, 0, 3, 3) }])
+    // The same number as the subcategory gets: nothing of its own to write – it goes on taking the subcategory's.
+    const follows = new Map(summaryRows(list, draft({ values: { 'c:inne': { head: 10 }, 'v:inne/a': { head: 10 } } })).map((r) => [r.key, r]))
+    expect(follows.get('v:inne/a')).toMatchObject({ before: c(3, 3, 3, 3), after: c(10, 3, 3, 3), changed: [], writes: false })
+    // Its subcategory unticked: what it would cost is its subcategory's now.
+    const off = new Map(summaryRows(list, draft({ values: { 'c:inne': { head: 10 }, 'v:inne/a': { head: 3 } }, unticked: ['c:inne'] })).map((r) => [r.key, r]))
+    expect(off.get('v:inne/a')).toMatchObject({ changed: [], writes: false })
   })
 
   it('drabinka (D733): od najlżejszej (najmocniej regenerującej) do najcięższej po „po”, remis – kolejność listy', () => {

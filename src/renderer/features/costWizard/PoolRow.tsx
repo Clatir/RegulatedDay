@@ -4,13 +4,13 @@
  * event with no answer shows a dashed circle where it stands and asks „Zostaw” or „Ustal od nowa” (a click or a key on it is „Ustal od nowa”).
  */
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { shownValue, wordOf, wordValue, type WizardDraft, type WizardItem } from '@shared/engine/costWizard'
+import { wordOf, type WizardDraft, type WizardItem } from '@shared/engine/costWizard'
 import { costNumber } from '@shared/model/blockCosts'
 import type { Pool } from '@shared/model/categories'
 import { cx } from '../../components/ui'
 import { POOL_COLOR } from '../plan/energyDraw'
 import { nudged, posOf, valueAt } from './axis'
-import { hintMark, hintTitle, keyAction, lengthText, POOL_FULL_NAME, rowName, rowView, startOf } from './wizardView'
+import { hintMark, hintTitle, keyAction, lengthText, patternTicks, POOL_FULL_NAME, rowName, rowView, startOf } from './wizardView'
 
 const pct = (n: number): string => `${n * 100}%`
 
@@ -27,6 +27,7 @@ export function PoolRow({
   onFocus,
   onValue,
   onClear,
+  onLeave,
   onChoice,
   onMove
 }: {
@@ -45,6 +46,8 @@ export function PoolRow({
   onFocus: () => void
   onValue: (it: WizardItem, value: number) => void
   onClear: (it: WizardItem) => void
+  /** The focus left the row (not for something in it). */
+  onLeave: (key: string) => void
   onChoice: (it: WizardItem, choice: 'keep' | 'redo') => void
   onMove: (key: string, delta: 1 | -1) => void
 }) {
@@ -93,8 +96,8 @@ export function PoolRow({
     else if (a.type === 'clear') onClear(it)
     else if (!kept) onValue(it, nudged(startOf(view, it, pool), a.delta))
   }
-  // The patterns of the pool as ticks (the row's own is the diamond); the places of a pattern – its number now.
-  const patterns = Object.values(draft.patterns[pool]).flatMap((p) => (p && p.key !== it.key ? [{ key: p.key, value: shownValue(items, draft, p.key, pool) ?? wordValue(scale, p.word) }] : []))
+  // The patterns of the pool as ticks (the row's own is the diamond): one number per item, a „Zostaw” one where it stands now.
+  const patterns = patternTicks(items, draft, pool, it.key)
   const set = shown != null
   const text = drag != null ? wordOf(scale, drag) : `${view.text}${tail}`
   const hand = it.origin === 'manual'
@@ -106,6 +109,7 @@ export function PoolRow({
       data-testid="cost-row"
       data-key={it.key}
       data-state={view.kind}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && onLeave(it.key)}
     >
       <span className={cx('min-w-0 truncate py-1.5', view.pattern && 'font-medium', it.parentKey && 'pl-2')} title={it.name}>
         {view.pattern && <span style={{ color: POOL_COLOR[pool] }}>◆ </span>}
@@ -145,7 +149,7 @@ export function PoolRow({
         )}
         {!kept &&
           patterns.map((p) => (
-            <div key={p.key} className="absolute top-3 h-2 w-px" style={{ left: pct(posOf(p.value, scale)), background: p.value < 0 ? POOL_COLOR.senses : POOL_COLOR[pool] }} data-testid="axis-tick" />
+            <div key={p.slot} className="absolute top-3 h-2 w-px" style={{ left: pct(posOf(p.value, scale)), background: p.value < 0 ? POOL_COLOR.senses : POOL_COLOR[pool] }} data-testid="axis-tick" />
           ))}
         {mark != null && (
           <button
@@ -186,7 +190,7 @@ export function PoolRow({
             Zostaw
           </button>
         )}
-        {hand && choice !== 'redo' && (
+        {(hand || choice === 'keep') && choice !== 'redo' && (
           <button type="button" className="rounded border border-line px-1.5 text-[11px] hover:bg-hover hover:text-fg" onClick={() => onChoice(it, 'redo')} data-testid="cost-redo">
             Ustal od nowa
           </button>
