@@ -77,6 +77,14 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     planowanym końcu przy starcie stałego – pauza), T3327 (stały zaczęty po oknie biegnie planowaną długość), T3283 (typowe długości kosztów wbudowanych; regeneracja 20 min), T-e3 (dni minione z obwódką),
     najniższa energia do końca osi (N3, N22, „Ułóż”, N19), T3349–T3355 (szczegóły KO), sesja/wykład/zjazd poza przeciąganiem minionych, wygląd „Odcinam się” (D702 – propozycje w artefakcie).
     **Uwagi na później:** `confirmWindows` z `fixedEndOf` bez testu (T3343); blok przesuwany usunięty przed „Rozsuń” (T3344); próg bufora 3 przy kosztach całości – bufor proponowany po większości bloków ≥ 45 min (T3289).
+18. **Zamiana przeciągnięciem (D720, D721, T3450–T3464) – sesja równoległa 1.12.** Gałąź `claude/zamiana-blokow` (od `main` af8a4de6, drzewo `E:\CC-Projekty\RD-zamiana`):
+    chwyt w prawej połowie bloku + upuszczenie na inny blok = zamiana (para trzyma brzegi); „Dziś”, „Szablony”, „Tydzień”, „3 dni” (także między dniami), minione zaczęte jak D706;
+    D721 – „po bloku” zostaje na godzinie także w „Szablonach”. Przegląd xhigh r1 (2 ważne + 3 drobne poprawione), r2 na poprawkach. Testy: unit/web 7448, E2E D720 + D492 4/4.
+    Lokalne instalatory `1.44.0-zamiana.1` / `.2` (`RD-zamiana\release`). **Dalej:** po scaleniu PR 1.43.0 głównej sesji – scalić `main` do gałęzi (numery D710–D715 i T do 3412 zajęte tam;
+    tu D720/D721, T3450+), wersja + CHANGELOG, PR z pełnym CI, wydanie; odbiór ZB1 w `docs/odbior.md`.
+    **Uwagi na później:** zamiana nie odwołuje bufora dekompresji, na który kładzie blok (D582), i nie ostrzega; `unrunAfter` gubi tekst `back()` przy odmowie `unrun` (zamiana/przeniesienie zaczętego – częściowe cofnięcie bez słowa);
+    `swappedDays` między dniami liczy nakładanie dziś z przebiegiem zaczętego (bez `withoutRun`); D492 + Ctrl puszczony bez ruchu gubi cel równoległości; w „Szablonach” przeciągnięcie pierwszego bloku grupy
+    równoległej ciągnie resztę grupy (D708 p.3 – do pytania), panel bloku szablonu (start/długość) nie trzyma „po bloku” (D721 mówi o przeciąganiu).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

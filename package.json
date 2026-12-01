@@ -1,8 +1,8 @@
 {
   "name": "regulated-day",
   "productName": "Regulated Day",
-  "version": "1.42.0",
-  "description": "Regulated Day – planowanie dnia z modelem energii i regeneracji",
+  "version": "1.44.0-zamiana.2",
+  "description": "Regulated Day â€“ planowanie dnia z modelem energii i regeneracji",
   "private": true,
   "author": "Regulated Day",
   "license": "UNLICENSED",
