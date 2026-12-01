@@ -16,6 +16,11 @@ paths:
   - "src/renderer/features/cases/PlanAxis.tsx"
   - "src/renderer/features/cases/planBeside.ts"
   - "src/renderer/features/cases/besideText.ts"
+  - "src/shared/engine/swap.ts"
+  - "src/renderer/features/templates/templatePush.ts"
+  - "src/renderer/features/plan/groupDrag.ts"
+  - "tests/unit/engine/swap.test.ts"
+  - "tests/web/swap-drag.test.ts"
 ---
 
 # Bloki równoległe – plan i widoki (1.23-A)
@@ -44,7 +49,31 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
   upuszczenie – `onParallel`. „Dziś”: `ontoChange` → `parallelChange` / `parallelHint` (`dayPush.ts`), zapis `saveParallel`.
 - „Tydzień”/„3 dni”: `weekOnto` (`weekViews.ts`) na `HorizonBlock.alongside`, pasmo `week-drop[data-note]`, zapis `moveWeekBlock`
   z `onto` (ten sam dzień – `parallelChange`, inny – `ontoOtherDay`); wynik `WeekMoved.parallel` → dymek z „Cofnij” albo tekst.
-- E2E: `screens.spec.ts` („bloki równoległe”), `week.spec.ts` („Bloki równoległe w „Tygodniu””) – kafelek chwytany za prawą część.
+- E2E: `screens.spec.ts` („bloki równoległe”, „zamiana przeciągnięciem (D720)”), `week.spec.ts` („Bloki równoległe w „Tygodniu””) – kafelek chwytany
+  za lewą połowę (prawa to zamiana, D720), upuszczany na prawą część celu.
+
+## Zamiana przeciągnięciem (D720, T3450–T3459)
+- Gest: `parallelDrag.ts` `grabHalf(x, rect)` (prawa połowa od środka włącznie; kafelek bez szerokości – lewa), `SWAP_CURSOR` (⇄ w data URI, zapasowo
+  `grab`) – styl kafelka tylko bez trzymanego bloku (`Timeline` `swapOver`, `BlockBox` `swapHalf`; brzegi `data-edge` mają własny kursor). Chwyt z prawej
+  ciałem, sam (nie grupa D531, nie tylko-do-kopii D707) → `Drag.grabRight` / `Lift.grabRight`; przy ruchu bez Ctrl `swapAt` (`tileAt`, cały kafelek)
+  pyta ekran – przyjęta zamiana (`swapWith` / `BlockDrop.swap`) wygrywa z D492, inaczej `ontoAt` jak dotąd. Podpis `swap-hint` / pasmo `week-drop[data-note]`,
+  cel `data-swap-target` z `ring-2`; przeciągany zostaje pod wskaźnikiem (cel się nie rusza – inaczej migotanie `tileAt`).
+- Reguła: `engine/swap.ts` `swapPlaces` (P – wcześniejsze: dzień, start, koniec; idący na P startuje w P.start, na Q kończy w Q.end), `swapPatches`
+  (`draggedBlock`, `placePatch`, kotwica minionego „po bloku” → godzina, `anchorsToHours` reszty – D708 p. 3), `sameGroup` (jedna grupa – bez zamiany),
+  `swappedDays` (dzień: `patchedDay`, `groupPush` → „Rozsuń”, `overlapAfter`; dni: `draggedDays` z dwoma ruchami).
+- „Dziś”: `dayPush.ts` `daySwap` (miejsca z kafelków osi, `movable` albo `ahead` – także zaczęty, T3454 – nie przed „teraz”; `begun` – najwyżej jeden) →
+  `swapChange`; zapis `dayActions.ts` `saveSwap` (`pushDayBlocks` + `putChange`; dymek `swapToastText(swappedText)` z `undoEditToast`, nakładanie –
+  `showMoveLine`; bez `swapMemory`; z `begun` – `moveBegunBlock` z `said`); `liesOf(c, day, [cel])` – `moveOverlap` / `moveSpread` z `also` (zaczęty –
+  `withoutRun`). Próba energii (N19): `TrialDrag.swap` → `daySwapTrial` (zaczęty – `aheadTrial`).
+- D706 jedną drogą: `dayActions.ts` `unrunAfter` (`unrun` po zapisie planu; odmowa – plan wraca; linia widoku, „Cofnij”: `rerun`, potem plan) – dla
+  `moveBegunBlock` („Dziś”), `weekMove.ts` `unrunMoved` i `dragDaySwap`; słowa – `moveAhead.ts` `runOffText`.
+- „Szablony”: `templatePush.ts` `templateSwap` (jak `templateShift`: `reach`, `toTemplate`, bez rozsuwania; „po bloku” idzie za kotwicą jak przy
+  przeciągnięciu szablonu); `saveChange(c, null, said)` – dymek z `undoTemplatePush`. Kreator – bez `swapPreview`/`onSwap` (brak gestu).
+- „Tydzień”/„3 dni”: `weekViews.ts` `weekSwap` (`mayMoveBetween`, `ahead` tylko `planned`/`missed`, jedna grupa po `alongside`); zapis `groupDrag.ts`
+  `dragDaySwap` → `moveGroup` z `swap` (`swapJudged`: `movingOf` z `weekMove.ts` – biegnący / dzień miniony – „Nie zapisano: …”; zaczęty miniony –
+  `begun`: pytanie o dzień – `MOVE_ASKED_TEXT` / `moveAskedText`, `saysPending`, `moveFate`/`moveFateSaid`, potem `unrunAfter`; `swappedDays` `unrun`),
+  jedno „Cofnij” (w dniu – pola, między dniami – `undoDays`); bez nakładania dymek (`toastUndo`), z nakładaniem linia `week` z „Rozsuń”. Próby energii
+  w kolumnach – brak.
 
 ## Sprawa obok bloku – „Zaplanuj…” (D694, 1.41.0)
 - Reguła: `besidePlace(plan, spec, nowMin, made)` – `parallelDrop` dla nowego bloku (sonda bez grupy): `join` (start grupy, a przy

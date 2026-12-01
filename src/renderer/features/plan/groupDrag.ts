@@ -7,12 +7,14 @@
  * view („Przeniesiono 3 bloki · 1 został – już trwa · najniższa energia 52 → 44 · Cofnij”, `GroupLine`). Its „Cofnij”: within a day the one of
  * „Przesuń o” of the menu (only the fields the drag set, a block changed since stays – T1763); to other days every day that still stands as the
  * drag left it – the days of a block moved between them together or not at all (D417); it says how many blocks changed since stay (`keptText`,
- * D313). Without a DOM (tests in `tests/web`).
+ * D313). Two blocks of the columns swapped (D720, `dragDaySwap`) go the same way – each to its own place. Without a DOM (tests in `tests/web`).
  */
 import type { EditEntry, RawRecord } from '@shared/api'
 import { paths } from '@shared/data/paths'
 import { blockCopy } from '@shared/engine/copy'
-import { copyKeyOf, draggedDays, judgeDrag, stayWordOf, type DragDelta, type DragJudged, type DragKey, type DragPreview, type DragStay, type DragStayWhy, type GroupDragged } from '@shared/engine/groupDrag'
+import { copyKeyOf, draggedDays, judgeDrag, stayWordOf, type DragDelta, type DragJudged, type DragKey, type DragMove, type DragPreview, type DragStay, type DragStayWhy, type GroupDragged } from '@shared/engine/groupDrag'
+import { mayMoveBetween } from '@shared/engine/calendarViews'
+import { swappedDays } from '@shared/engine/swap'
 import { fieldsUndoOf, followsMoving, groupEnergy, judgeGroup, undoFields, type EnergyChange, type FieldsUndo, type GroupDay } from '@shared/engine/groupEdit'
 import { groupLineText, keptText, VERB } from '@shared/groupText'
 import { attachmentFrom, attachmentRel, attachmentsOfBlock, type BlockPlace } from '@shared/model/attachment'
@@ -24,12 +26,12 @@ import { logicalDayOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { copyAttachments, removeAttachments } from '../../store/attachments'
 import { change, DAY_UNREADABLE, type CaseUndoFile } from '../../store/cases'
-import { UNDO_DONE } from '../../lib/undoStack'
+import { UNDO_DONE, UNDO_KEPT } from '../../lib/undoStack'
 import { editOf, outcomeFate, rawRecord, readDayFiles, trySaveWith, useData, type SendState } from '../../store/data'
 import { countedDay, type DayModel } from '../../store/day'
 import { takeBackDays, type DayEdit } from '../../store/dayUndo'
-import { showGroupLine, UndoNotDone, undoneWith, type GroupAnswer, type GroupView } from '../../store/groupLine'
-import { toast } from '../../store/ui'
+import { showGroupLine, UNDO_FAILED_TEXT, UndoNotDone, undoneWith, type GroupAnswer, type GroupUndo, type GroupView } from '../../store/groupLine'
+import { toast, undoToast } from '../../store/ui'
 import { dayPlace } from '../attachments/attachView'
 import { changeTemplateGroup, type TemplateGroupTarget } from '../templates/templateGroup'
 import { sampleDay, templateDayOf, versionFrom } from '../templates/templateDay'
@@ -38,7 +40,10 @@ import { axisSources } from '../templates/sessionChoices'
 import { onUnsettled } from '../today/dayPush'
 import { daySpread, energyOptions, joinedOverlap, spreadDays, type DaySpread } from '../today/groupActions'
 import { overlapWords, SPREAD_LABEL } from '@shared/engine/rigid'
-import { moveUncountedText, moveUnreadableText, statusOf, type WeekMoveStatus } from '../week/weekMove'
+import { MOVE_BEGUN_TEXT, moveUncountedText, moveUnreadableText, movingOf, statusOf, type WeekMoveStatus } from '../week/weekMove'
+import { MOVE_GONE_TEXT } from '../../store/weekPush'
+import { dayAsked, MOVE_ASKED_TEXT, moveAskedText, moveFate, moveFateSaid, unrunAfter } from '../today/dayActions'
+import { runOffText } from '@shared/engine/moveAhead'
 import { undoUnreadableText } from '../week/weekActions'
 import { unwrittenDaysText } from './groupRun'
 import { stands } from './blockCopy'
@@ -55,6 +60,10 @@ export interface GroupDragDone {
   undo: (() => Promise<GroupAnswer>) | null
   /** D708: what „Rozsuń” writes on a click (the days the move wrote with blocks under the moved ones). */
   spread?: DaySpread[]
+  /** D708: what the moved blocks lie on (the words of the line after its text); absent – nothing. */
+  lies?: string
+  /** D720, D706 (T3454): the begun block gone by a swap moved (its run leaves the day after the write); absent – none. */
+  begun?: DragKey
 }
 
 /** A drag of a group of blocks of days: the view whose line says it, the selected blocks, the difference, Ctrl held; the days the view shows. */
@@ -67,6 +76,11 @@ export interface DayGroupDrag {
   inView?: (date: string) => boolean
   /** The window's clock (tests); left out – now. „Today” is counted from it at the write. */
   at?: number
+  /**
+   * D720: not a shift by `delta` – two blocks swapping places (`places`: each from its day to the day it goes to, at its new start – the rule of the
+   * places the view counted, `swapPlaces`); `text` – the words („Zamieniono: A ↔ B”). `keys` – the two blocks.
+   */
+  swap?: { places: readonly DragMove[]; text: string }
 }
 
 /** The blocks of a series among the moved ones (D529: changed as „Tylko to” – the line's note). */
@@ -157,25 +171,39 @@ interface MoveMade {
   fields: Array<{ date: string; undo: FieldsUndo[] }> | null
   energy: EnergyChange | null
   series: boolean
+  /** D720, D706: the begun block gone by of a swap (its run leaves the day once the write is saved). */
+  begun?: DragKey | null
 }
 
 async function moveGroup(o: DayGroupDrag): Promise<GroupDragDone> {
   const state: SendState = { afterSend: false }
   let made: MoveMade | null = null
+  // T3360 (D706 – a swap with a begun block gone by): a day with a question waiting – refused before the write, said.
+  let asked: string | null = null
   const out = await trySaveWith(async () => {
     made = null
+    asked = null
     // „Today” and the days read – counted in the turn of the write (T1773: the edits before it may cross 04:00).
     const at = o.at ?? Date.now()
     const today = logicalDayOf(at)
-    const dates = datesOf(o.keys, o.delta, today, o.inView)
+    const dates = o.swap ? [...new Set(o.swap.places.flatMap((m) => [m.date, m.to]))].sort() : datesOf(o.keys, o.delta, today, o.inView)
     const { files, days } = await countedAll(dates, new Set(o.keys.map((k) => k.date)), at)
     const raws = new Map(dates.map((d) => [d, files[d] ?? null]))
-    const judged = judgeDrag(days, o.keys, o.delta, today, o.inView ? { inView: o.inView } : {})
+    const sw = o.swap ? swapJudged(days, o.swap.places, today, at) : null
+    const judged = sw ? sw.judged : judgeDrag(days, o.keys, o.delta, today, o.inView ? { inView: o.inView } : {})
     if (!judged.take.length) {
       made = { today, stayed: judged.stayed, dragged: null, whole: [], fields: null, energy: null, series: false }
       return []
     }
-    const d = draggedDays({ days, raws }, judged, today, { onUnsettled })
+    // D706 (T3454, as its own move – T3360): a begun block gone by among the swapped – never with a question about one of the days waiting; its fate it
+    // says itself (`saysPending`).
+    const begun = sw?.begun ?? null
+    if (begun && dayAsked(dates)) {
+      asked = dayAsked([begun.date]) ? MOVE_ASKED_TEXT : moveAskedText(dates.find((x) => dayAsked([x])))
+      return []
+    }
+    if (begun) state.saysPending = true
+    const d = o.swap ? swappedDays({ days, raws }, judged.take, today, { onUnsettled, ...(begun ? { unrun: begun.id } : {}) }) : draggedDays({ days, raws }, judged, today, { onUnsettled })
     // Within its day the drag is „Przesuń o” by the difference (the same count – `shiftedDay`): the same „Cofnij” – the fields it set (D529).
     const within = judged.take.every((m) => m.to === m.date)
     const fields = within ? d.days.map((x) => ({ date: x.date, undo: fieldsUndoOf(x.before, x.after, x.date, days.get(x.date)!.ctx.plan) })) : null
@@ -192,13 +220,26 @@ async function moveGroup(o: DayGroupDrag): Promise<GroupDragDone> {
       const e = editOf(paths.day(x.date), x.before, x.after)
       return e ? [{ date: x.date, entry: e, made: e.create ? x.after : null }] : []
     })
-    made = { today, stayed: judged.stayed, dragged: d, whole, fields, energy: energyOf(days, d, today), series: seriesIn(days, [...judged.take, ...judged.along]) }
+    made = { today, stayed: judged.stayed, dragged: d, whole, fields, energy: o.swap ? null : energyOf(days, d, today), series: !o.swap && seriesIn(days, [...judged.take, ...judged.along]), begun }
     return [...owners, ...rest.map((e) => (after.length ? { ...e, after } : e))]
   }, state)
-  const status = statusOf(out, state)
   const m = made as MoveMade | null
   const stayed = m?.stayed ?? []
   const base = { stayed, pushed: 0, undo: null }
+  const refused = asked as string | null
+  if (refused) {
+    toast(refused, 'info', 8000)
+    return { status: 'failed', moved: 0, text: o.swap?.text ?? '', ...base }
+  }
+  // D706: a begun block – only a write saved into the files (`moveFate` 'saved', T3361) takes its run off; anything else – said once, no line.
+  if (m?.begun) {
+    const fate = moveFate(out, state)
+    if (fate !== 'saved') {
+      moveFateSaid(fate)
+      return { status: fate === 'refused' ? 'failed' : fate === 'empty' ? 'saved' : 'pending', moved: 0, text: o.swap?.text ?? '', ...base }
+    }
+  }
+  const status = statusOf(out, state)
   if (status !== 'saved' || !m || !m.dragged) return { status, moved: 0, text: dragLineText({ copy: false, moved: 0, stayed: stayed.map((s) => s.why) }), ...base }
   const d = m.dragged
   const today = m.today
@@ -210,15 +251,90 @@ async function moveGroup(o: DayGroupDrag): Promise<GroupDragDone> {
   // D708: the moved blocks lie on others – said in the line, „Rozsuń” pushes them apart on a click.
   const overlap = joinedOverlap(d.days.map((x) => x.overlap))
   const lies = overlapWords(overlap)
-  const text = dragLineText({ copy: false, moved, stayed: stayed.map((s) => s.why), energy: m.energy, series: m.series })
-  const done: GroupDragDone = { status, moved, stayed, pushed, text: lies ? `${text} · ${lies}` : text, undo: null }
+  const text = o.swap ? o.swap.text : dragLineText({ copy: false, moved, stayed: stayed.map((s) => s.why), energy: m.energy, series: m.series })
+  const done: GroupDragDone = { status, moved, stayed, pushed, text: lies ? `${text} · ${lies}` : text, undo: null, ...(lies ? { lies } : {}) }
   const spread = overlap?.blocks.length ? d.days.flatMap((x) => (x.spread?.length ? [daySpread(x.date, x.plan, x.spread, d.moved, x.after)] : [])) : []
   if (spread.length) done.spread = spread
   if (m.energy) done.energy = m.energy
   const fields = m.fields
   if (fields) done.undo = shiftedUndo(fields)
   else if (m.whole.length) done.undo = undoDays(m.whole, d.links, new Set(d.sources), countsOf(d, o.keys))
+  if (m.begun) done.begun = m.begun
   return done
+}
+
+/**
+ * D720: the two blocks of a swap judged in the turn of the write – each still dragged by its body (`movingOf`: in its day's plan, not begun nor taken
+ * off, of its own hour, not passed; one gone by of today – not begun, to now or later), its day and the day it goes to not gone by (D417). Anything else
+ * refuses the whole swap: nothing is written, the toast says why („Nie zapisano: …”).
+ */
+function swapJudged(days: ReadonlyMap<string, DayModel>, places: readonly DragMove[], today: string, at: number): { judged: DragJudged; begun: DragKey | null } {
+  const begun: DragKey[] = []
+  for (const m of places) {
+    const day = days.get(m.date)
+    if (!day) throw new Error(MOVE_GONE_TEXT)
+    if (!mayMoveBetween(m.date, m.to, today)) throw new Error(SWAP_PAST_TEXT)
+    // D706 (T3454): a begun block gone by too – to now or later (`movingOf`: a running one never).
+    movingOf(day, m.id, today, { to: m.to, startMin: m.startMin, at })
+    if (day.state.facts.blocks.get(m.id)?.startedAt != null) begun.push({ date: m.date, id: m.id })
+  }
+  // Two blocks gone by never swap (the one going to the earlier place goes before now): never two runs to take off.
+  if (begun.length > 1) throw new Error(MOVE_BEGUN_TEXT)
+  return { judged: { take: [...places], along: [], stayed: [], delta: { days: 0, minutes: 0 } }, begun: begun[0] ?? null }
+}
+
+/** D720: a swap refused in its turn – a day of it has gone by meanwhile (D417). */
+export const SWAP_PAST_TEXT = 'dni minionych nie zmieniasz przeciąganiem'
+
+/**
+ * D720: two blocks of the columns of „Tydzień” / „3 dni” swapping places (`a`, `b` – each from its day to the day it goes to at its new start, the rule
+ * of the places counted by the view) – the way of a group's drag (`moveGroup`): every day read and counted in the turn of the write, both blocks judged
+ * there (`swapJudged`), ONE edit of both days (`swappedDays`: within a day – the fields of the two; between days – each as „Przenieś na…” moves one, the
+ * halves that bring first), one „Cofnij”. Said as „Dziś” says a swap (`saveSwap`): nothing under them – the toast „Zamieniono: A ↔ B · Cofnij”; lying
+ * on other blocks – the line of the view with „Rozsuń” (D708). No energy on trial while it is held (T3456); T3457.
+ */
+export async function dragDaySwap(o: { view: Extract<GroupView, 'today' | 'week'>; a: DragMove; b: DragMove; text: string; at?: number }): Promise<GroupDragDone> {
+  const done = await moveGroup({ view: o.view, keys: [o.a, o.b], delta: { days: 0, minutes: 0 }, copy: false, swap: { places: [o.a, o.b], text: o.text }, ...(o.at != null ? { at: o.at } : {}) })
+  if (done.status !== 'saved' || !done.undo) return done
+  // D706 (T3454): a begun block gone by among them – its run off the day (`unrunAfter`, as its own move): the line „Zamieniono: A ↔ B · przebieg zdjęty z
+  // dnia · Cofnij” – the run back first, then both blocks; the run refused – the swap goes back.
+  if (done.begun) {
+    const back = done.undo
+    const spread = done.spread
+    await unrunAfter({
+      view: o.view,
+      date: done.begun.date,
+      id: done.begun.id,
+      text: (ran) => [runOffText(o.text, ran), ...(done.lies ? [done.lies] : [])].join(' · '),
+      ...(spread?.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays(o.view, spread) } } : {}),
+      back,
+      refused: back
+    })
+    return done
+  }
+  if (done.lies) return tell(o.view, done, false)
+  undoToast(done.text, toastUndo(done.undo), { redo: true })
+  return done
+}
+
+/** The undo of a line said in a toast instead (D720): what it answers said as the line says it (`undoGroupChange`); not taken back – the stack keeps it. */
+function toastUndo(undo: GroupUndo): () => Promise<typeof UNDO_KEPT | typeof UNDO_DONE | undefined> {
+  return async () => {
+    let a: GroupAnswer
+    try {
+      a = await undo()
+    } catch (e) {
+      if (!(e instanceof UndoNotDone)) toast(UNDO_FAILED_TEXT, 'error')
+      return UNDO_KEPT
+    }
+    if (a === UNDO_DONE) return UNDO_DONE
+    if (typeof a === 'object' && a) {
+      toast(a.text)
+      return UNDO_DONE
+    }
+    if (a) toast(a)
+    return undefined
+  }
 }
 
 /**

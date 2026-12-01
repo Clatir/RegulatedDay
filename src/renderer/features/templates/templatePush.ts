@@ -17,6 +17,7 @@ import { groupPush, patchedPlan, pushedPlan, shiftPatches } from '@shared/engine
 import { groupRootOf, plannedStart } from '@shared/engine/parallel'
 import { copyHeads } from '@shared/engine/groupDrag'
 import { axisMoves, pushApart, withBlock, type PushHold } from '@shared/engine/pushApart'
+import { sameGroup, swapPatches, swapPlaces } from '@shared/engine/swap'
 import type { DaySnapshot } from '@shared/model/events'
 import { DRAG_STEP_MIN, MAX_BLOCK_MIN, MIN_BLOCK_MIN, templateCostsOn, templateDurationOn, withOwnTemplateDuration, type PlanBlock, type TemplateVersion } from '@shared/model/plan'
 import type { BlockSpan, DragEdge } from '../plan/Timeline'
@@ -209,6 +210,47 @@ export function templateShift(day: TemplateDay, ids: readonly string[], minutes:
     }
   }
   return out
+}
+
+/**
+ * D720: blocks `a` and `b` of the version (their ids in it, each with the place its tile takes on the axis) swap places on the day it makes – the rule of
+ * the places (`swapPlaces`, each with its own length), each at the nearest place the day can show it (D372, as its drag) – in the template's hours, by
+ * their ids in the version. Only the two move: nothing pushed apart (D708); each leaves its group of parallel blocks (`swapPatches`, as a shift of the
+ * group – `templateShift`); a block „po bloku” of a template's block follows it, as after its drag (T3458). Null – either is not a block of the version on
+ * this day, or the two are of one group (T3452).
+ */
+export function templateSwap(day: TemplateDay, a: { id: string; startMin: number; endMin: number }, b: { id: string; startMin: number; endMin: number }): TemplateChange | null {
+  const src = sources(day)
+  const dayIdOf = (of: string) => [...src].find(([, v]) => v === of)?.[0]
+  const da = dayIdOf(a.id)
+  const db = dayIdOf(b.id)
+  const plan = day.ctx.plan
+  const ba = plan.find((x) => x.id === da)
+  const bb = plan.find((x) => x.id === db)
+  if (!da || !db || !ba || !bb || da === db || sameGroup(plan, da, db)) return null
+  const date = day.ctx.date
+  const places = swapPlaces({ date, ...a, durationMin: ba.durationMin }, { date, ...b, durationMin: bb.durationMin })
+  const shifted = swapPatches(plan, [{ id: da, startMin: places.a.startMin }, { id: db, startMin: places.b.startMin }], () => null)
+  const { toTemplate, onDay, reach } = frameOf(day, patchedPlan(plan, shifted))
+  // Each where the day can show it; every other block of the template where the day's wake shows it then.
+  const put = shifted.map((p) => {
+    const x = { ...plan.find((y) => y.id === p.id)!, ...p.patch }
+    return p.patch.startMin != null && x.startMin != null ? { id: p.id, patch: { ...p.patch, startMin: reach(x, x.startMin) } } : p
+  })
+  const after = patchedPlan(reshown(day, onDay), put)
+  const patches: TemplateChange['patches'] = []
+  for (const p of put) {
+    const of = src.get(p.id)
+    const x = after.find((y) => y.id === p.id)
+    if (of && x) patches.push({ id: of, patch: { ...p.patch, ...(p.patch.startMin != null ? { startMin: toTemplate(x, p.patch.startMin) } : {}) } })
+  }
+  const preview = new Map<string, BlockSpan>()
+  for (const [dayId, s] of axisMoves(day.ctx, day.state, after, 'plan')) {
+    const of = src.get(dayId)
+    if (of) preview.set(of, s)
+  }
+  const span = preview.get(a.id) ?? planSpan(day, after.find((x) => x.id === da)!)
+  return { put: null, patches, span, durationMin: ba.durationMin, preview, pushed: 0 }
 }
 
 /** The copies of a group of the version (D531 with Ctrl – D513 for each): the new blocks of the version, the others' fields, the pushed and the preview. */

@@ -34,8 +34,8 @@ import { attachmentUndoOf, ownAttachmentIds, removalEdits, restoreEdits, type At
 import { dayFilesNow, editOf, isSaved, outcomeFate, trySaveWith, useData, withOwner, type SendState } from '../../store/data'
 import { countedDay, dayUsable, type DayModel } from '../../store/day'
 import { skipCheckin, toast, undoToast, useUi } from '../../store/ui'
-import { showGroupLine, UndoNotDone, undoneWith, type GroupAct, type GroupAnswer } from '../../store/groupLine'
-import { movedAheadText } from '@shared/engine/moveAhead'
+import { showGroupLine, UndoNotDone, undoneWith, type GroupAct, type GroupAnswer, type GroupView } from '../../store/groupLine'
+import { runOffText } from '@shared/engine/moveAhead'
 import { checkinSkipId } from '@shared/engine/reminders'
 import { MOVE_GONE_TEXT, movedDay, stayedOf, type Stayed, type WeekPush, type WeekPushedDay } from '../../store/weekPush'
 import { GONE_DAYS, proposalMemory, type ProposalDay } from './proposalMemory'
@@ -211,6 +211,29 @@ export async function saveParallel(date: string, seen: RawRecord | null, plan: r
   else if (pushed.length) toast(text, 'info')
   else undoEditToast(date, sent.entry, sent.made, text)
   return out
+}
+
+/**
+ * D720: two blocks of the day dragged to swap places, saved – the change of the one dragged with the other among its others (`swapChange`) as one edit
+ * of the day (`pushDayBlocks`, nothing pushed – D708), then said as the cheapest swap says it (`swappedText`, `swapToastText` – a block of an unchecked
+ * calendar counted, D428): nothing under them – „Zamieniono: A ↔ B” for 10 s with „Cofnij” (`undoEditToast`); lying on other blocks – the line of „Dziś”
+ * with „Rozsuń” and „Cofnij” (`showMoveLine`, as a move, D708). No proposal is done by it (T3453: `swapGone` is the cheapest swap's – a swap of yours is
+ * no proposal; the next count of the day finds the proposal anew). `begun` – one of the two is a begun block gone by (D706, T3454): the way of its move
+ * (`moveBegunBlock`) – the plan first, then its run off the day, the line „Zamieniono: A ↔ B · przebieg zdjęty z dnia · Cofnij”. Saved – true.
+ */
+export async function saveSwap(date: string, seen: RawRecord | null, plan: readonly PlanBlock[], c: DayChange, pair: { other: PlanBlock; names: readonly [string, string] }, openId: string | null, lies?: MoveLies, begun?: string | null): Promise<boolean> {
+  if (!c.was) return false
+  const at = (id: string) => c.others.find((o) => o.id === id)?.patch.startMin ?? null
+  const starts: PushedStart[] = [{ block: c.was, startMin: c.block.startMin ?? 0 }, { block: pair.other, startMin: at(pair.other.id) ?? pair.other.startMin ?? 0 }]
+  const text = swapToastText(swappedText(pair.names[0], pair.names[1]), starts, [c.was.id, pair.other.id], openId)
+  const write = async (sent: MoveSent) => ({ out: await pushDayBlocks(date, seen, (r) => putChange(r, date, plan, c), [], sent) })
+  if (begun) return moveBegunBlock({ date, id: begun, name: pair.names[0], said: text, save: write, lies: lies ?? { text: null } })
+  const sent: MoveSent = { entry: null, made: null }
+  const { out } = await write(sent)
+  if (!isSaved(out) || !sent.entry) return false
+  if (lies?.text) showMoveLine(date, sent.entry, sent.made, `${text} · ${lies.text}`, lies.act)
+  else undoEditToast(date, sent.entry, sent.made, text)
+  return true
 }
 
 /** What a moved block lies on (D708): the words of the line and „Rozsuń” (none – no button). */
@@ -671,6 +694,8 @@ export interface MoveBegun {
   date: string
   id: string
   name: string
+  /** The words of the line instead of „Przeniesiono: <name>” (D720: „Zamieniono: A ↔ B”). */
+  said?: string
   save: (sent: MoveSent) => Promise<{ out: EditOutcome[] | null }>
   lies: MoveLies
 }
@@ -695,12 +720,49 @@ export async function timerSaid(req: TimerIn, failed: string): Promise<TimerResu
 }
 
 /** After the move is written: the run off the day (`unrun`); refused – the plan goes back; the line with one „Cofnij” of both. */
-async function unrunAfterMove(o: MoveBegun, entry: EditEntry | null, made: RawRecord | null): Promise<boolean> {
+function unrunAfterMove(o: MoveBegun, entry: EditEntry | null, made: RawRecord | null): Promise<boolean> {
   // Only a written move (`moveFate` 'saved' – never an empty edit, T3361) comes here.
+  return unrunAfter({
+    view: 'today',
+    date: o.date,
+    id: o.id,
+    // A block whose start was taken back meanwhile (`notBegun`) had no run to take off: the line says the move alone.
+    text: (ran) => [runOffText(o.said ?? `Przeniesiono: ${o.name}`, ran), o.lies.text].filter((x): x is string => !!x).join(' · '),
+    ...(o.lies.act ? { act: o.lies.act } : {}),
+    // An empty edit (the plan had this hour) – nothing of the plan to take back.
+    back: async () => undoneWith(entry ? ((await undoEditAnswer(o.date, entry, made)) ?? undefined) : undefined),
+    refused: async () => {
+      if (entry) await undoEditAnswer(o.date, entry, made)
+    }
+  })
+}
+
+/** What the run of a moved block gone by needs once its plan is written (`unrunAfter`). */
+export interface UnrunAfter {
+  /** The view whose line says it („Dziś”, the columns). */
+  view: Extract<GroupView, 'today' | 'week'>
+  /** The block whose run leaves the day, and its day. */
+  date: string
+  id: string
+  /** The words of the line – `ran` false: it had no run to take off (its start taken back meanwhile). */
+  text: (ran: boolean) => string
+  act?: GroupAct
+  /** The plan's „Cofnij” (after the run is back). */
+  back: () => Promise<GroupAnswer>
+  /** The plan taken back when the run cannot leave the day. */
+  refused: () => Promise<unknown>
+}
+
+/**
+ * D706 – one way of „Dziś”, the columns and a swap (D720): after the plan of a move of a begun block gone by is written, its run off the day (the timer's
+ * `unrun`); refused – the plan goes back (`refused`) and it is said. The line of `view` with one „Cofnij”: the run back first (`rerun`; refused – said, the
+ * plan stays: e.g. the block began again since), then the plan (`back`). True – taken off (or there was no run).
+ */
+export async function unrunAfter(o: UnrunAfter): Promise<boolean> {
   const u = await timerSaid({ a: 'unrun', block: o.id, day: o.date }, UNRUN_FAILED_TEXT)
   if (!u.ok && u.code !== 'notBegun') {
     toast(`Nie przeniesiono: ${u.why ?? 'przebieg nie zszedł z dnia'}`, 'error', 6000)
-    if (entry) await undoEditAnswer(o.date, entry, made).catch(() => undefined)
+    await o.refused().catch(() => undefined)
     return false
   }
   let runBack = u.ok
@@ -710,11 +772,9 @@ async function unrunAfterMove(o: MoveBegun, entry: EditEntry | null, made: RawRe
       if (!b.ok) return `Nie cofnięto: ${b.why ?? RERUN_FAILED_TEXT}`
       runBack = false
     }
-    // An empty edit (the plan had this hour) – nothing of the plan to take back.
-    return undoneWith(entry ? ((await undoEditAnswer(o.date, entry, made)) ?? undefined) : undefined)
+    return o.back()
   }
-  // A block whose start was taken back meanwhile (`notBegun`) had no run to take off: the line says the move alone.
-  showGroupLine('today', { text: [movedAheadText(o.name, u.ok), o.lies.text].filter((x): x is string => !!x).join(' · '), undo, ...(o.lies.act ? { act: o.lies.act } : {}) })
+  showGroupLine(o.view, { text: o.text(u.ok), undo, ...(o.act ? { act: o.act } : {}) })
   return true
 }
 
