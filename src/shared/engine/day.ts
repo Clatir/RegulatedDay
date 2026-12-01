@@ -13,7 +13,7 @@
 import { compareEvents, eventAt, isKnown, type AnyEvent, type DaySnapshot, type MinuteClass } from '../model/events'
 import type { PlanBlock } from '../model/plan'
 import { NO_ROUTINE_COSTS, type RoutineCosts } from '../model/routines'
-import { placeOf } from '../model/categories'
+import { placeOf, type RegenAfter } from '../model/categories'
 import { HOURLY_SETTINGS, settingsOn, wholeOfHourly, type DayTypeParams, type RulesSettings, type SettingsChange } from '../model/settings'
 import { worseBoundary, worseFloorOf, type WorsePeriod } from '../model/worseDay'
 import { placeLogical } from '../time/day'
@@ -107,6 +107,8 @@ export interface DayContext {
   routineCosts?: RoutineCosts
   /** D648: the routines whose blocks not begun in the background count in no energy (`routinesNoEnergyOf`); none – none. */
   routinesNoEnergy?: readonly string[]
+  /** D711: „Regeneracja po bloku” of the routines that have one (`routinesRegenAfterOf`); none – none. */
+  routinesRegenAfter?: Readonly<Record<string, RegenAfter>>
   /**
    * Your dated settings' changes (rd.json; `dayContextOf` gives them from `PlanInputs.changes` only to a day that needs them): a change of the
    * day's settings an older version wrote without the body (`day.snapshot`, ≤ 1.26) takes the body from your settings at its instant (T1532).

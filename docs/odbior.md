@@ -56,6 +56,11 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.42.0-KO.1 „Zakończ o…” – koniec biegnącego bloku o wybranej godzinie (1.42.0)
    - [ ] 1.42.0-KO.2 Miniony blok przeciągnięty na „teraz” albo później (1.42.0)
    - [ ] 1.42.0-KO.3 Ctrl+C / Ctrl+V bloków na inny dzień (1.42.0)
+   - [ ] 1.43.0-BU.1 Progi G/E/B/C i propozycja „Regeneracja po „X” (N min) · Wstaw” (1.43.0)
+   - [ ] 1.43.0-BU.2 „Wstaw” – zwykły blok Regeneracji; stare bufory jak bloki Regeneracji (1.43.0)
+   - [ ] 1.43.0-BU.3 „Regeneracja po bloku: auto / zawsze / nigdy” – blok, rutyna, podkategoria (1.43.0)
+   - [ ] 1.43.0-BU.4 Twój dawny próg przeliczony ×3 na cztery pule (1.43.0)
+   - [ ] 1.43.0-BU.5 „Odcinam się” – szary kreskowany pas na osi i pasach energii (1.43.0)
    - [ ] 1.39.0-A.1 Pasek: „Skończyłem: <nazwa>” przed i po planowanym końcu (1.39.0)
    - [ ] 1.39.0-A.2 Pasek przy 100 %: „Dalej: <nazwa>” i „Skończyłem: <nazwa>” w dwóch liniach (1.39.0)
    - [ ] 1.39.0-A.3 Linia „<nazwa> trwa dłużej niż plan” po 15 min (1.39.0)
@@ -3966,6 +3971,43 @@ Z plików strumieni; nie blokują odbioru.
 - **Stos Ctrl+Z (D):** zachowanie Ctrl+Z różni się od UX19 (po Ctrl+Z dymek z „Ponów”, `week.spec` poprawiony); D635–D639 poza pulą D610–D619 (koordynator); ponowienie N24 „Przywrócono” i zapomnianego komputera – gdy lista będzie się sama odświeżać; kopia Ctrl i miejsca cofane przez IPC – bez „Ponów”; suma prób „Cofnięto” bez osobnego testu.
 - **Przegląd PR końcowego (N3, low):** „Wstaw regenerację tutaj” – `planAfter` w `regenActions.ts` nie zdejmuje bufora `r.takes`; gdy bufor jest w planie bazowym, druga próba tej samej propozycji (drugi komputer, stary model) mówi „Plan zmienił się…” zamiast „już zrobione” – nic nie jest zapisywane. Poprawka: `planAfter(...).filter((b) => b.id !== r.takes?.id)` + test z buforem w planie bazowym.
 - **CI końcowe (N1, T2968):** „Bloki przy komputerze jednym ciągiem” pisze tylko prowadzący po ustaleniu (≥ 3 min od startu aplikacji) – blok, który kończy się w pierwszych ~3 min po starcie, dostaje zwykłe „Dalej?” zamiast ciągu. Zgodne z regułą prowadzącego; do decyzji, czy tak ma zostać.
+
+### 1.43.0 – regeneracja po bloku (D711, D712) i „Odcinam się” na osi (D710)
+
+#### 1.43.0-BU.1 Progi G/E/B/C i propozycja „Regeneracja po „X” (N min) · Wstaw”
+- [ ] Odebrane
+- **Automatycznie:** E2E `decompress.spec.ts` (progi w „Plan dnia”, propozycja po spotkaniu), `tests/unit/engine/regen-after.test.ts`, `tests/unit/engine/decompress.test.ts`, `tests/web/regen-after-ui.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** Ustawienia → „Plan dnia”: włącz „Proponuj regenerację po bloku”, obejrzyj cztery pola „Proponuj regenerację po bloku, gdy koszt G / E / B / C ≥”; zaplanuj na jutro blok 90 min z kosztem głowy 12 i drugi z kosztami 8 w każdej puli.
+- **Oczekiwany efekt:** domyślnie progi 9; nad osią „Dziś” jutra linia „Regeneracja po „<pierwszy>” (10 min) · Wstaw”, po drugim bloku propozycji nie ma; blok z samym kosztem C ≥ 9 też dostaje propozycję.
+- **Nie przechodzi, gdy:** jest jedno pole „koszt od”; regeneracja wstawia się sama; propozycja po bloku poniżej wszystkich progów (z „auto”); liczba minut w linii różni się od długości wstawionego bloku.
+
+#### 1.43.0-BU.2 „Wstaw” – zwykły blok Regeneracji; stare bufory jak bloki Regeneracji
+- [ ] Odebrane
+- **Automatycznie:** E2E `decompress.spec.ts` („Wstaw”, „Cofnij”), `tests/unit/engine/regen-after.test.ts`, `tests/unit/engine/decompress.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** kliknij „Wstaw” w linii z BU.1, otwórz wstawiony blok; potem „Cofnij” w linii. Jeśli masz dzień z buforem „Dekompresja” zapisanym przez 1.42 – otwórz go.
+- **Oczekiwany efekt:** po bloku staje blok kategorii Regeneracja (kolor i nazwa Regeneracji albo jej sposobu, bez filiżanki), „po bloku” X; kolejny elastyczny przesuwa się za nią (z buforem przejścia); linia „Wstawiono regenerację po „X” · Cofnij”; „Cofnij” zdejmuje blok i przywraca propozycję. Stary bufor wygląda i edytuje się jak blok Regeneracji swojej długości (da się go przeciągnąć, postawić obok niego blok, zmienić długość).
+- **Nie przechodzi, gdy:** wstawiony blok nazywa się „Dekompresja”, ma zieleń morską albo filiżankę; stary bufor znika po wyłączeniu ustawienia; blok położony na starym buforze go usuwa.
+
+#### 1.43.0-BU.3 „Regeneracja po bloku: auto / zawsze / nigdy” – blok, rutyna, podkategoria
+- [ ] Odebrane
+- **Automatycznie:** E2E `decompress.spec.ts` („zawsze” w panelu bloku – propozycja po tanim bloku), `tests/web/regen-after-ui.test.ts`, `tests/unit/engine/regen-after.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** w panelu taniego bloku przełącz „Regeneracja po bloku” na „zawsze”, w panelu drogiego – na „nigdy”; w Ustawieniach → Kategorie ustaw dla jednej podkategorii „zawsze” i otwórz nowy blok tej podkategorii; w „Rutynach” ustaw „nigdy” dla rutyny użytej w bloku.
+- **Oczekiwany efekt:** po tanim bloku propozycja (5 min), po drogim – brak; blok podkategorii z „zawsze” pokazuje „zawsze” z dopiskiem „Jak podkategoria.” i ma propozycję; własny wybór bloku wygrywa z podkategorią i rutyną; blok Regeneracji nie ma przełącznika.
+- **Nie przechodzi, gdy:** przełącznik nie zapisuje się; „nigdy” zostawia propozycję; zmiana podkategorii nie działa na bloki bez własnego wyboru.
+
+#### 1.43.0-BU.4 Twój dawny próg przeliczony ×3 na cztery pule
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/engine/regen-after.test.ts` (próg 4 → 12, zmiana jednej puli później, starsza wersja), `tests/unit/engine/decompress.test.ts` – Ty: rzut oka.
+- **Jak sprawdzić:** po aktualizacji otwórz Ustawienia → „Plan dnia”; jeśli w 1.42 próg „koszt od” był zmieniony (np. 4), zobacz cztery progi; na drugim komputerze ze starszą wersją zmień coś w Ustawieniach i wróć.
+- **Oczekiwany efekt:** progi = dawny × 3 (np. 12) we wszystkich czterech pulach (najwyżej 100); domyślny dawny 3 – 9; zmiana na drugim komputerze nie gubi czterech progów.
+- **Nie przechodzi, gdy:** progi wracają do 9 mimo Twojej zmiany; starsza wersja traci progi zapisane w 1.43.
+
+#### 1.43.0-BU.5 „Odcinam się” – szary kreskowany pas na osi i pasach energii
+- [ ] Odebrane
+- **Automatycznie:** E2E `decompress.spec.ts` (pas na osi i pasach), `tests/unit/engine/regen-after.test.ts` (`cutoffSpans`), `tests/web/regen-after-ui.test.ts` – Ty: rzut oka (kolory na Twoim ekranie i jasności tła).
+- **Jak sprawdzić:** kliknij „Odcinam się”, po kilkunastu minutach „Wracam”; obejrzyj oś „Dziś”, pasy G · E · B · C i najedź kursorem na pasy w tym czasie; zajrzyj do „Tygodnia” i „3 dni”; jeszcze raz „Odcinam się” i obejrzyj oś w trakcie.
+- **Oczekiwany efekt:** szary, skośnie kreskowany pas przez całą szerokość osi i czterech pasów od początku do końca odcięcia, podpis „Odcięcie HH:MM–HH:MM”; dymek pasów dopisuje „odcięcie – koszty stoją”; trwające – pas do linii „teraz”; w kolumnie „Tygodnia” i „3 dni” szary odcinek na pasku energii z tym samym dopiskiem; kafelki pod pasem dalej klikalne.
+- **Nie przechodzi, gdy:** pasa nie ma albo jest w innym miejscu niż odcięcie; zasłania kafelki tak, że nie da się ich kliknąć; dymek poza odcięciem mówi „odcięcie”; pas nieczytelny przy jasnym tle.
 
 ### 1.42.0 – koszt całego bloku (D695–D697, D702), jedna energia dziś (D688–D691), sztywna oś (D708, D701)
 

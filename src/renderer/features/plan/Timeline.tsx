@@ -35,7 +35,7 @@ import { useMachine } from '../../store/machine'
 import { DueMark } from '../cases/DueMark'
 import { PriorityMark } from '../cases/PriorityMark'
 import { EnergyLanes } from './EnergyLanes'
-import { hasEnergy, SUPPOSED_TILE_TEXT } from './energyDraw'
+import { CUTOFF_FILL, cutoffText, hasEnergy, SUPPOSED_TILE_TEXT } from './energyDraw'
 import { DEFAULT_NEW_BLOCK_MIN, DRAG_FROM_PX } from './gridCreate'
 import { NO_GRID, RangeBand, useGridCreate } from './gridDrag'
 import { ReserveCauseHint, ReserveRing, reserveTileProps, useReserveHint } from './ReserveCauseHint'
@@ -346,6 +346,7 @@ export function Timeline({
   items,
   markers,
   energy,
+  cutoffs,
   selected,
   onSelect,
   marked,
@@ -384,6 +385,8 @@ export function Timeline({
   extent?: ReadonlyArray<Pick<TimelineItem, 'startMin' | 'endMin'>>
   markers: TimelineMarker[]
   energy?: EnergyTrack | null
+  /** D710: the spans of „Odcinam się” – a grey hatched band across the axis with „Odcięcie HH:MM–HH:MM”. */
+  cutoffs?: ReadonlyArray<{ from: number; to: number }>
   selected: string | null
   /** A click on a block; `mods` – Ctrl and Shift held (D527: they select without opening, the screen decides what a plain click does). */
   onSelect: (id: string, mods: { ctrl: boolean; shift: boolean }) => void
@@ -1128,6 +1131,21 @@ export function Timeline({
             <TrialCaption shown={tried} />
           </div>
         )}
+        {/* D710: „Odcinam się” – grey, hatched across the whole axis, its caption at the top; the tiles stay clickable through it. */}
+        {cutoffs?.map((c) => (
+          <div
+            key={c.from}
+            className="pointer-events-none absolute right-0 left-0 z-[5]"
+            style={{ top: y(c.from), height: Math.max(2, (c.to - c.from) * PPM), background: CUTOFF_FILL }}
+            data-testid="cutoff-band"
+            data-from={c.from}
+            data-to={c.to}
+          >
+            <span className="num absolute top-0 left-1 rounded-sm bg-bg/80 px-1 text-[10.5px]" style={{ color: 'var(--color-cutoff-text)' }} data-testid="cutoff-caption">
+              {cutoffText(c)}
+            </span>
+          </div>
+        ))}
         {markers.map((m) => (
           <div key={`${m.label}-${m.at}`} className="pointer-events-none absolute right-0 left-0 z-10" style={{ top: y(m.at) }} data-testid={`marker-${m.label.split(' ')[0]}`}>
             <div className={cx('border-t', m.dashed && 'border-dashed')} style={{ borderColor: TONE[m.tone] }} />

@@ -26,7 +26,6 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { durationLabel, logicalClock } from '@shared/format'
 import { groupOfCategory } from '@shared/model/categoryTree'
 import { BLOCK_NAME_MAX, isSessionEntry, type PlanBlock } from '@shared/model/plan'
-import { isBuffer } from '@shared/engine/decompress'
 import { routineMinutes, type Routine } from '@shared/model/routines'
 import { chosenLength } from '@shared/engine/planEdit'
 import type { SessionDef } from '@shared/model/settings'
@@ -43,6 +42,8 @@ import { useEscapeLayer } from '../../lib/escape'
 import { useData, type SaveAnswer } from '../../store/data'
 import { useDurationHint } from '../../store/durationHistory'
 import { DurationHintLine } from './DurationHint'
+import { REGEN_AFTER_NAME, RegenAfterChoice, regenAfterFromText } from './RegenAfterField'
+import { regenAfterOf } from '@shared/engine/decompress'
 import { useAttachDrop } from '../attachments/attachDrop'
 import { AttachmentsSection } from '../attachments/AttachmentsSection'
 import { blockHistoryRel } from '../history/historyTarget'
@@ -193,6 +194,10 @@ export function BlockEditor({
   const rules = names.settings.categories[block.categoryId]
   const variants = (rules?.variants ?? []).filter((v) => !v.archived || v.id === block.variantId)
   const set = (patch: Partial<PlanBlock>): void | Promise<SaveAnswer> => (readOnly ? undefined : onChange(patch))
+  // D711: where the block's „Regeneracja po bloku” comes from when it has none of its own.
+  const routineOf = block.routine ? names.routines.find((r) => r.id === block.routine) : undefined
+  const routineRegen = routineOf?.regenAfter ? { [routineOf.id]: routineOf.regenAfter } : undefined
+  const regenFrom = routineOf?.regenAfter ? ('routine' as const) : rules?.regenAfter ? ('category' as const) : null
   // D461: a new block saves itself at its first committed field – also one typed with the value it showed already (the start of a
   // draft put by „+ Blok” at the very hour you type).
   const commitSame = newBlock != null
@@ -234,9 +239,9 @@ export function BlockEditor({
   // D480: the routine and its length – its steps are never copied (the block shows the routine's while it has none of its own).
   const pickRoutine = (r: Routine | undefined) => void set({ routine: r ? r.id : null, ...(r && routineMinutes(r) > 0 ? { durationMin: routineMinutes(r) } : {}) })
   // N6 (D625): „zwykle trwa … · Przyjmij” – not in a panel that cannot change, nor for a block of a day gone by (T2912: its length is history
-  // too), nor one begun, a buffer of decompression (its length is the settings') or one whose length its schedule gives – a session, a
-  // lecture, a class of a „zjazd”, a session's entry of a template (T2933).
-  const scheduled = isBuffer(block) || block.origin === 'session' || block.origin === 'lecture' || block.origin === 'zjazd' || isSessionEntry(block)
+  // too), nor one begun or one whose length its schedule gives – a session, a lecture, a class of a „zjazd”, a session's entry of a template
+  // (T2933; D712: a regeneration put in after a block is a block as any).
+  const scheduled = block.origin === 'session' || block.origin === 'lecture' || block.origin === 'zjazd' || isSessionEntry(block)
   const durationHint = useDurationHint((h) => blockSamples(h, block.categoryId), block.durationMin, !readOnly && newDated && !begun && !scheduled)
   // D662 (T3098): a new subcategory or variant – with its default length while the block's length is still the one its choice before gave it.
   const choose = (patch: { categoryId?: string; variantId: string | null }) => {
@@ -362,6 +367,12 @@ export function BlockEditor({
             onChange={(v) => set({ background: v === 'bg' })}
             aria-label="Miejsce"
           />
+        </Field>
+      )}
+      {/* D711, D712: „Regeneracja po bloku” – its own, else its routine's or subcategory's (none after a regeneration). */}
+      {rules && rules.kind !== 'regen' && (
+        <Field label={REGEN_AFTER_NAME} labelWidth={92} hint={block.regenAfter == null && regenFrom ? regenAfterFromText(regenFrom) : undefined}>
+          <RegenAfterChoice value={block.regenAfter ?? regenAfterOf({ routine: block.routine }, rules, routineRegen)} onChange={(regenAfter) => void set({ regenAfter })} testId="block-regen-after" disabled={readOnly} />
         </Field>
       )}
       {rules?.kind === 'routine' && (

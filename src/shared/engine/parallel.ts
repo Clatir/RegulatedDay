@@ -135,8 +135,7 @@ export type ParallelDrop =
 export function parallelDrop(plan: readonly PlanBlock[], id: string, target: string, max: number, endMin: (root: string) => number): ParallelDrop | null {
   const map = new Map(plan.map((x) => [x.id, x]))
   if (!map.has(id) || !map.has(target)) return null
-  // A buffer of decompression is no group's block (T2482): nothing is dropped beside it.
-  if ((map.get(target) as { origin?: string }).origin === 'decompress') return null
+  // D712: a regeneration put in after a block (a buffer of a file read as one) is a block as any – one may be dropped beside it (T2482 gone).
   const root = groupRootOf(map, target) ?? target
   if (root === (groupRootOf(map, id) ?? id)) return { kind: 'same' }
   // The group's start waits for the dragged block itself (anchored after it): no drop there.
@@ -193,7 +192,8 @@ export function besideSame(plan: readonly Linked[], target: string, taken: Reado
  */
 export function besideOpen(plan: readonly Pick<PlanBlock, 'id' | 'origin'>[], s: Pick<BesideSpec, 'target' | 'past'>): boolean {
   const target = plan.find((b) => b.id === s.target)
-  return target != null && target.origin !== 'decompress' && !s.past(s.target)
+  // D712 (replaces D694's exception of a buffer): a block of Regeneracja put in after a block is a target as any.
+  return target != null && !s.past(s.target)
 }
 
 /**

@@ -8,7 +8,7 @@
 import { isIsoDate } from '../time/zone'
 import { NOTE_MAX } from './note'
 import { poolCostsFrom, sameCosts } from './blockCosts'
-import { startingBody, type Costs } from './categories'
+import { regenAfterFrom, startingBody, type Costs, type RegenAfter } from './categories'
 import { DAY_TYPES, isSessionMarket, isZone, type DayTypeId, type SessionChoice, type SessionMarket } from './settings'
 import { routineStepsEntries, type RoutineStepsEntry } from './routineSteps'
 import { doneSetFrom, stepsFrom, type Step } from './steps'
@@ -122,6 +122,11 @@ export interface PlanBlock {
    * Begun, it counts from the facts as any. A version without the field keeps it in the file and counts the block.
    */
   noEnergy?: boolean | null
+  /**
+   * D711: „Regeneracja po bloku” of its own – „auto” (by the thresholds), „zawsze”, „nigdy”; absent – its routine's, then its subcategory's
+   * (`regenAfterOf`). A version without the field keeps it in the file.
+   */
+  regenAfter?: RegenAfter
   note: string
   /**
    * Its own name instead of its variant's or category's (a class imported from the PDF of „zjazdy”: „<przedmiot> ·
@@ -450,6 +455,9 @@ export const requestIdsFrom = (v: unknown): string[] => (Array.isArray(v) ? [...
 export const ownCostsFrom = (v: unknown, categoryId: unknown, variantId: unknown): PlanBlock['costs'] =>
   isPlain(v) ? poolCostsFrom(v, startingBody(typeof categoryId === 'string' ? categoryId : null, typeof variantId === 'string' ? variantId : null)) : null
 
+/** The name a buffer of decompression got before D712 – read as none (the block named as any of Regeneracja). */
+export const OLD_BUFFER_NAME = 'Dekompresja'
+
 /** A block from a file, or null when it cannot be one (no id, no category, no start nor anchor, no length). */
 export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'): PlanBlock | null {
   if (!isPlain(v) || typeof v.id !== 'string' || !v.id || typeof v.categoryId !== 'string' || !v.categoryId) return null
@@ -458,6 +466,9 @@ export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'):
   const durationMin = intIn(v.durationMin, 1, MAX_BLOCK_MIN)
   if ((startMin == null && !anchor) || durationMin == null) return null
   const origins = ['template', 'lecture', 'session', 'user', 'zjazd', 'series', 'decompress']
+  // D712: a buffer of decompression a file holds (put in by „Wstaw” of 1.42, changed or begun before) is a block of Regeneracja as any – yours, named
+  // by its way or its category (its starting name „Dekompresja” gone), of its own length; the file is not written again for it.
+  const buffer = v.origin === 'decompress'
   const variantId = typeof v.variantId === 'string' && v.variantId ? v.variantId : null
   return {
     id: v.id,
@@ -471,9 +482,9 @@ export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'):
     costs: ownCostsFrom(v.costs, v.categoryId, variantId),
     bgCostPct: intIn(v.bgCostPct, 0, 100),
     note: str(v.note).slice(0, NOTE_MAX),
-    name: blockNameFrom(v.name),
-    origin: origins.includes(v.origin as string) ? (v.origin as PlanBlock['origin']) : origin,
-    sourceId: typeof v.sourceId === 'string' ? v.sourceId : null,
+    name: buffer && blockNameFrom(v.name) === OLD_BUFFER_NAME ? null : blockNameFrom(v.name),
+    origin: buffer ? 'user' : origins.includes(v.origin as string) ? (v.origin as PlanBlock['origin']) : origin,
+    sourceId: !buffer && typeof v.sourceId === 'string' ? v.sourceId : null,
     recorder: typeof v.recorder === 'string' ? v.recorder : null,
     moves: intIn(v.moves, 0, 1_000_000) ?? 0,
     requests: requestIdsFrom(v.requests),
@@ -484,6 +495,7 @@ export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'):
     byVariant: v.byVariant === true,
     alongside: typeof v.alongside === 'string' && v.alongside && v.alongside !== v.id ? v.alongside : null,
     ...(typeof v.noEnergy === 'boolean' ? { noEnergy: v.noEnergy } : {}),
+    ...(regenAfterFrom(v.regenAfter) ? { regenAfter: regenAfterFrom(v.regenAfter)! } : {}),
     // Only a template's session has the field (D511): no block else gets a new field in its file.
     ...withSession(blockSessionFrom(v.session)),
     ...(isDayType(v.byType) ? { byType: v.byType } : {}),

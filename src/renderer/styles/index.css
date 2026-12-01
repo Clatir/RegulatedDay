@@ -27,6 +27,10 @@
   --color-prio-p2: #f2b66d;
   --color-prio-p3: #79afab;
   --color-prio-p4: #938790;
+  /* D710: „Odcinam się” on the axis and the lanes – grey, translucent (it holds on any brightness of the background), hatched across. */
+  --color-cutoff: rgb(184 170 176 / 0.12);
+  --color-cutoff-hatch: rgb(184 170 176 / 0.32);
+  --color-cutoff-text: #b8aab0;
   --font-sans: 'Outfit', system-ui, 'Segoe UI', sans-serif;
   --font-mono: 'DM Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
   --animate-fade-in: fade-in 140ms ease-out;

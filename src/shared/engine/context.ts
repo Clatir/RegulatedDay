@@ -7,14 +7,14 @@
 import type { NamingDay } from '../blockName'
 import { daySnapshotOf, isKnown, type AnyEvent, type DaySnapshot } from '../model/events'
 import type { DayFile, LectureSeries, PlanBlock, Template } from '../model/plan'
-import { routineCostsOf, routinesNoEnergyOf, type Routine } from '../model/routines'
+import { routineCostsOf, routinesNoEnergyOf, routinesRegenAfterOf, type Routine } from '../model/routines'
 import { seriesOfBlock, seriesVersionOn, type SeriesPlan } from '../model/series'
 import { HOURLY_SETTINGS, settingsLackBody, settingsOn, type SettingsChange } from '../model/settings'
 import { freshSteps } from '../model/steps'
 import { addDays } from '../time/zone'
 import { createDay, dayPlan, dayWakeMin, nextWakeForBedtime, snapshotEntries, type HolidayLookup } from './createDay'
-import type { DayContext, DayState } from './day'
-import { bufferRoom, isBuffer, plannedBuffers, planWithBuffers } from './decompress'
+import { computeDay, type DayContext, type DayState } from './day'
+import { bufferRoom, isBuffer, plannedBuffers } from './decompress'
 import type { DayFacts } from './facts'
 import { logicalSpan } from './grid'
 import { axisMoves, pushApart, withBlock } from './pushApart'
@@ -81,13 +81,13 @@ export function dayContextOf(inp: PlanInputs, src: DaySource, holidays: HolidayL
   const base = dayPlan(snapshot, src.dayFile)
   const nextWakeMin = nextWakeForBedtime(null, src.nextFile, inp.changes, nextDate)
   const routineCosts = routineCostsOf(inp.routines, inp.routinesUnknown)
-  // The buffers of decompression (T2450): off – the very plan of the file.
-  const plan = planWithBuffers({ date: src.date, snapshot, plan: base, nextWakeMin, events: src.events, routineCosts, changes: inp.changes, gone: goneOf(src.dayFile), now: at })
+  // D712: no buffer of decompression of its own any more – the plan is the file's (a buffer a file holds is read as a block of Regeneracja).
+  const plan = base
+  const regenAfter = routinesRegenAfterOf(inp.routines)
   return {
     date: src.date,
     snapshot,
     plan,
-    ...(plan !== base ? { basePlan: base } : {}),
     wakeMin: dayWakeMin(snapshot, src.dayFile),
     nextWakeMin,
     events: src.events,
@@ -95,6 +95,8 @@ export function dayContextOf(inp: PlanInputs, src: DaySource, holidays: HolidayL
     routineCosts,
     // D648: the routines not counted in the energy while their blocks are not begun in the background.
     ...(routinesNoEnergyOf(inp.routines).length ? { routinesNoEnergy: routinesNoEnergyOf(inp.routines) } : {}),
+    // D711: „Regeneracja po bloku” of the routines (their blocks without one of their own).
+    ...(Object.keys(regenAfter).length ? { routinesRegenAfter: regenAfter } : {}),
     // Only for a change of the day's settings an older version wrote without the body (T1532): the context goes to the helper process
     // as a copy, and the list of changes is no part of a day otherwise.
     ...(src.events.some(lacksBody) ? { changes: inp.changes } : {}),
@@ -107,12 +109,11 @@ export function dayContextOf(inp: PlanInputs, src: DaySource, holidays: HolidayL
 const goneOf = (file: DayFile | null): ReadonlySet<string> => new Set([...(file?.cancelled ?? []), ...Object.keys(file?.movedTo ?? {})])
 
 /**
- * The plan of a day after a change of its file's plan (`base` – the plan without the buffers, T2457): the buffers of decompression laid
- * again, by the same rule as `dayContextOf` – the day's context gives the rest (its settings' changes are those its buffers were counted
- * with: `changes` given, else the rd.json of the caller).
+ * The plan of a day after a change of its file's plan (`base`): since D712 the plan itself – no buffer of decompression lays itself (before: the
+ * buffers laid again, T2457). Kept for its callers.
  */
-export function replanned(ctx: DayContext, base: readonly PlanBlock[], changes: readonly SettingsChange[], file: DayFile | null = null): readonly PlanBlock[] {
-  return planWithBuffers({ date: ctx.date, snapshot: ctx.snapshot, plan: base, nextWakeMin: ctx.nextWakeMin, events: ctx.events, routineCosts: ctx.routineCosts, changes, gone: goneOf(file), now: ctx.now })
+export function replanned(_ctx: DayContext, base: readonly PlanBlock[], _changes: readonly SettingsChange[], _file: DayFile | null = null): readonly PlanBlock[] {
+  return base
 }
 
 /** A buffer of decompression the app proposes after block `source` (D708 p. 5): the buffer as „Wstaw” would put it. */
@@ -123,7 +124,7 @@ export interface BufferProposal {
 
 /** The day's buffers in the plans of `ctx` (`plannedBuffers`) – its proposals or one of them (`only`). */
 const bufferPlanOf = (ctx: DayContext, changes: readonly SettingsChange[], file: DayFile | null, only?: string): readonly PlanBlock[] =>
-  plannedBuffers({ date: ctx.date, snapshot: ctx.snapshot, plan: ctx.plan, nextWakeMin: ctx.nextWakeMin, events: ctx.events, routineCosts: ctx.routineCosts, changes, gone: goneOf(file), now: ctx.now }, only)
+  plannedBuffers({ date: ctx.date, snapshot: ctx.snapshot, plan: ctx.plan, nextWakeMin: ctx.nextWakeMin, events: ctx.events, routineCosts: ctx.routineCosts, changes, gone: goneOf(file), now: ctx.now, ...(ctx.routinesRegenAfter ? { routineModes: ctx.routinesRegenAfter } : {}) }, only)
 
 /**
  * The buffers of decompression the app proposes on the day (D708 p. 5: „Bufor po „X” · Wstaw” – none puts itself in): each block that would
@@ -149,31 +150,29 @@ export function insertedBuffer(ctx: DayContext, changes: readonly SettingsChange
   const have = new Map(ctx.plan.map((b) => [b.id, b]))
   const buffer = laid.find((b) => isBuffer(b) && b.decompress != null && b.sourceId === source && !have.has(b.id))
   if (!buffer) return null
-  const { decompress: _counted, ...yours } = buffer
-  if (live) {
-    const at = axisMoves(ctx, live, withBlock(ctx.plan, yours), 'forecast').get(yours.id)
-    if (!at) return null
-    // The room ends at the start of the first fixed block (or one waiting for „Zacznij”) in the foreground not running now – not begun, or paused
-    // and coming back – that is not over at the buffer's start (one already on its place: no room, as `fixedFrom` of the forecast), and at the
-    // bedtime (as the plan laid it). One running now leaves the buffer beside it (D701).
-    const fixedAt = Math.min(
-      ...live.forecast
-        .filter((p) => !p.bg && !p.running && (p.block.fixed || p.block.waits))
-        .map((p) => logicalSpan(live.grid, p.from, p.to))
-        .filter((x) => x.endMin > at.startMin)
-        .map((x) => x.startMin)
-    )
-    const until = Math.min(fixedAt, _counted?.untilMin ?? Number.POSITIVE_INFINITY)
-    const length = until < at.startMin + yours.durationMin ? bufferRoom(yours.durationMin, until - at.startMin) : yours.durationMin
-    if (!length) return null
-    const put = length === yours.durationMin ? yours : { ...yours, durationMin: length }
-    return { buffer: put, starts: pushApart(ctx, live, withBlock(ctx.plan, put), put.id).map((p) => ({ id: p.id, startMin: p.startMin })) }
-  }
-  const starts = laid.flatMap((b) => {
-    const was = have.get(b.id)
-    return was && b.startMin != null && was.startMin !== b.startMin ? [{ id: b.id, startMin: b.startMin }] : []
-  })
-  return { buffer: yours, starts }
+  // D712: an ordinary block of Regeneracja after its block („po bloku”), its way as N3 chooses one – named, coloured and counted as any.
+  const { decompress: _counted, ...counted } = buffer
+  const yours: PlanBlock = { ...counted, origin: 'user', name: null, sourceId: null }
+  // D712: as any insertion of a block of Regeneracja on every day – its place from the day as counted (today live, another day by its plan) and the
+  // blocks it moves by `pushApart` (the transition after it counted as after any block; before: a buffer's own rule of the plan's axis).
+  const st = live ?? computeDay(ctx)
+  const at = axisMoves(ctx, st, withBlock(ctx.plan, yours), 'forecast').get(yours.id)
+  if (!at) return null
+  // The room ends at the start of the first fixed block (or one waiting for „Zacznij”) in the foreground not running now – not begun, or paused
+  // and coming back – that is not over at the buffer's start (one already on its place: no room, as `fixedFrom` of the forecast), and at the
+  // bedtime (as the plan laid it). One running now leaves the buffer beside it (D701).
+  const fixedAt = Math.min(
+    ...st.forecast
+      .filter((p) => !p.bg && !p.running && (p.block.fixed || p.block.waits))
+      .map((p) => logicalSpan(st.grid, p.from, p.to))
+      .filter((x) => x.endMin > at.startMin)
+      .map((x) => x.startMin)
+  )
+  const until = Math.min(fixedAt, _counted?.untilMin ?? Number.POSITIVE_INFINITY)
+  const length = until < at.startMin + yours.durationMin ? bufferRoom(yours.durationMin, until - at.startMin) : yours.durationMin
+  if (!length) return null
+  const put = length === yours.durationMin ? yours : { ...yours, durationMin: length }
+  return { buffer: put, starts: pushApart(ctx, st, withBlock(ctx.plan, put), put.id, { shown: true }).map((p) => ({ id: p.id, startMin: p.startMin })) }
 }
 
 /** What names the day's blocks (`nameById`): its plan, its snapshot's entries, what each start wrote. */

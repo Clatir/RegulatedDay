@@ -67,11 +67,11 @@ przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstaw
 
 ## Linie nad osią „Dziś” (`RigidLines.tsx`)
 - „Nachodzi na „X” · Przesuń resztę o N min” (dziś) – `runBlockGroup('today', [X], shiftRest N)`.
-- „Bufor po „X” · Wstaw” (dziś i przyszłe; najbliższa propozycja – `nearestProposal`: koniec bloku źródłowego z prognozy dziś, z planu innego
-  dnia) – `context.ts` `bufferProposals` / `insertedBuffer` (bufor bez kosztu planu – Twój, D582; dziś – `live` stan dnia: miejsce i starty
-  przesuniętych z prognozy na żywo, `pushApart` bufora, długość przycięta `bufferRoom` do startu pierwszego stałego (czekającego), który nie biegnie i nie skończył się przed buforem (zaczęty wg planu
-  przed nim – bez miejsca, null), i do pory snu; inny dzień – `plannedBuffers(…, only)`), zapis `pushDayBlocks(…, line false)`, linia
-  „Wstawiono bufor po „X” · Cofnij”.
+- „Regeneracja po „X” (N min) · Wstaw” (D711, D712; dziś i przyszłe; najbliższa propozycja – `nearestProposal`: koniec bloku źródłowego z prognozy
+  dziś, z planu innego dnia) – `context.ts` `bufferProposals` / `insertedBuffer` (zwykły blok Regeneracji „po bloku”; miejsce i starty przesuniętych z
+  dnia policzonego – `model.state`, `pushApart(…, { shown: true })`; długość przycięta `bufferRoom` do startu pierwszego stałego (czekającego), który nie
+  biegnie i nie skończył się przed nią, i do pory snu – bez miejsca null, linii nie ma), zapis `pushDayBlocks(…, line false)`, linia
+  „Wstawiono regenerację po „X” · Cofnij”. Reguły – `dekompresja.md`.
 
 ## Timer (D701)
 - `auto.ts` `fixedStartLists`: elastyczny z przodu → `block.fg` bg (reguła `fixedStart`), grupa biegnie dalej; `besideFixed` + `FIXED_BESIDE_RULE`

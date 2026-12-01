@@ -20,6 +20,7 @@ import { useMachine } from '../../store/machine'
 import { CLASS_NAMES, blockColor } from '../plan/blockView'
 import { saveCalendars } from './calendarEdits'
 import { ColorSwatches, CostNumbers, DEFAULT_LENGTH_NOTE, DefaultLengthField, FLAGS, PLACE_OPTIONS, setMeta } from './categoryFields'
+import { REGEN_AFTER_NAME, RegenAfterChoice } from '../plan/RegenAfterField'
 import { saveSettingsFrom } from './settingsStore'
 import { saveTree } from './categoryTreeEdits'
 import { categoryKey } from '@shared/model/categoryGroup'
@@ -88,6 +89,13 @@ export function CategoryRow({
             {DEFAULT_LENGTH_NOTE}
           </span>
         </span>
+        {/* D711, D712: „Regeneracja po bloku” of its blocks without one of their own – from today, as the default length. */}
+        {c.kind !== 'regen' && (
+          <span className="flex items-center gap-1 text-[12px] text-muted" data-testid="field-regen-after" title="Domyślnie dla bloków tej podkategorii (blok może mieć swoje) – zmiana od dziś">
+            {REGEN_AFTER_NAME}:
+            <RegenAfterChoice value={c.regenAfter ?? 'auto'} onChange={(regenAfter) => void (today && saveSettingsFrom({ categories: { [id]: { regenAfter } } }, { from: today, at: Date.now() }))} testId="category-regen-after" />
+          </span>
+        )}
         <span className="flex-1" />
         <button type="button" className="text-[12px] text-muted hover:text-fg" onClick={onToggle} data-testid="category-more">
           {open ? 'mniej' : 'więcej'}

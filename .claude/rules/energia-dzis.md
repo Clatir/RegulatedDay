@@ -55,6 +55,12 @@ paths:
   późniejszemu blokowi; dzień całkiem miniony (`now` = koniec siatki, T-e3) – pierwsze zejście dnia od check-inu (historia; późniejsze – nic,
   `hourlyAt` wtedy cały dzień); przyszły – od początku krzywej. `energyTrack` przenosi je na minuty logiczne (`EnergyTrack.drops`).
 
+## D710 – „Odcinam się” na osi i pasach
+- `energyTrack.ts` `cutoffSpans(state)` – odcinki `facts.disconnect` w minutach logicznych (trwający – do `state.now`); `dayItems` → `DayAxis.cutoffs` i
+  `EnergyTrack.cutoffs` (`columnEnergy` – `withCutoffs`). Rysunek: `Timeline` (`cutoff-band`, podpis `cutoffText` „Odcięcie HH:MM–HH:MM”), `EnergyLanes`
+  (`energy-cutoff`, wzór SVG), `EnergyStrip` (`week-energy-cutoff`); dymek – `hoverText(…, cutoff)` z `CUTOFF_HOVER`. Kolory – tokeny `--color-cutoff`,
+  `--color-cutoff-hatch`, `--color-cutoff-text` (`index.css`, półprzezroczyste – trzymają się przy każdej jasności tła).
+
 ## D691 – blok obwódki
 - W minucie k − 1 blok o największym koszcie w tej puli (> 0), z przodu albo w tle: kosztu całości – udział tej minuty (`spentWhole(…).of(id, m)` – ten sam
   rozkład `oneWhole`, policzony dla jednego bloku), `hourly` – koszt na godzinę × udział (`hourlyAt`, tylko minuty od teraz). Remis: z przodu przed tłem, później

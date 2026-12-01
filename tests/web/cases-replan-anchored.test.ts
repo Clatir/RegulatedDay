@@ -384,25 +384,7 @@ describe('przegląd r3 (T3140, T3145, T3148): podgląd jak zapis, „Rozłóż w
     expect(readFileSync('src/renderer/features/cases/gapFill.ts', 'utf8')).toContain('planOf: (f) => dayPlan(day.ctx.snapshot, f)')
   })
 
-  it('zaczęty bufor dekompresji starego bloku sprawy – schodzi z nim w podglądzie, jak w zapisie (bufor ułożony od nowa bez starego) (T3140)', () => {
-    const SAT = '2026-10-31'
-    const old: PlanBlock = { ...own('old', '10:00', 90, { task: 't1' }), costs: { head: 0, emotions: 4, senses: 0, body: 0 } }
-    // D708 p. 5: the buffer is in the day once put in („Wstaw” – written in the day's file, yours).
-    const put = { ...block({ id: decompressBlockId(SAT, 'old'), cat: 'regeneracja', after: 'old', min: 15, origin: 'decompress' as PlanBlock['origin'] }), sourceId: 'old', name: 'Dekompresja' }
-    const file = dayFileFrom({ schema: 1, date: SAT, dayType: 'weekend', blocks: [{ ...old }, { ...put }] }, SAT)
-    const inputs: PlanInputs = { changes: [{ id: 'c1', from: '2026-10-01', at: null, made: 1, patch: { decompress: { on: true } } }], templates: [], lectures: [], series: [], routines: [] }
-    const probe = dayContextOf(inputs, { date: SAT, events: [], dayFile: file, nextFile: null }, marketDay, placeLogical(SAT, lm('11:00')))
-    const buffer = probe.plan.find((b) => b.origin === 'decompress')!
-    expect(buffer.anchor).toBe('old')
-    const sc = new Scenario({ date: SAT, plan: [...probe.plan] }).observe('07:00', null).start(buffer.id, '11:31')
-    const at = sc.at('11:40')
-    const ctx = dayContextOf(inputs, { date: SAT, events: sc.events.filter((e) => e.t <= at), dayFile: file, nextFile: null }, marketDay, at)
-    const state = computeDay(ctx)
-    const m = { date: SAT, ctx, state, energy: computeEnergy(ctx, state, { moduleOn: false }), data: { dayFile: file }, dayFile: file } as unknown as DayModel
-    const task = { ...newTask('t1', placeLogical(SAT, 300), SAT, { title: 'Raport', estimateMin: 30, list: 'today' })!, day: SAT, block: 'old', state: 'planned' }
-    const after = planningOf(m, SAT, requestFrom(task)!, lm('15:00')).after
-    expect(after.some((b) => b.id === buffer.id)).toBe(false)
-  })
+  // D712: T3140 (a begun buffer of the old block goes with it) is gone – a regeneration after a block is a block as any: begun, it stays.
 
   it('zaczęty blok migawki „po:” starym blokiem (spoza pliku) – podgląd jak zapis: schodzi z kaskadą, nie zostaje (T3148)', () => {
     const old = own('old', '09:00', 30, { task: 't1' })

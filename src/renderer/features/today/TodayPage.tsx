@@ -579,8 +579,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   }
   // D462: Del removes the selected block – asked first, then the very code of „Usuń” / „Odwołaj na ten dzień” (a block of a series asks
   // its scope itself). A tile focused but not selected is no target (the panel shows the selected one).
-  // A buffer of decompression (D386) is removed as any block of yours – „Usuń” (the day's file cancels it).
-  const cancelWord = block != null && byCancel && !started && block.origin !== 'series' && block.origin !== 'decompress'
+  // D712: a buffer of a file is read as your block of Regeneracja – „Usuń” as any of yours.
+  const cancelWord = block != null && byCancel && !started && block.origin !== 'series'
   const singleTarget: DeleteTarget | null =
     block && !draft
       ? cancelWord
@@ -972,6 +972,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               rename={rename}
               markers={axis.markers}
               energy={axis.energy}
+              cutoffs={axis.cutoffs}
               selected={draft ? null : selected}
               marked={group.marked}
               onContext={group.onContext}

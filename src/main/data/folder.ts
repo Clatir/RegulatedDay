@@ -64,7 +64,7 @@ import { BAR_COST_AHEAD_MS, BAR_COST_AHEAD_TEXT, BAR_COST_GONE_TEXT, barCostAfte
 import { barCostBasis, barCostOf, COST_DAY_GONE_TEXT } from '@shared/engine/costChange'
 import { requestFrom, type RequestRecord } from '@shared/model/requests'
 import { blockName, type Names } from '@shared/blockName'
-import { routineCostsOf, routineFrom, type Routine } from '@shared/model/routines'
+import { routineCostsOf, routineFrom, routinesRegenAfterOf, type Routine } from '@shared/model/routines'
 import { countDatesToRead, ruleDates, seriesFrom, seriesLast, seriesPlans, typeOfDays, type Series, type SeriesPlan } from '@shared/model/series'
 import type { CsvDay } from '@shared/engine/csv'
 import { changeOrder, isDayTypeId, settingsOn, type DayTypeId, type SettingsChange } from '@shared/model/settings'
@@ -2346,8 +2346,8 @@ export class DataFolder {
       if (r) routines.push(r)
       else if (!c && !this.absent.has(rel)) unknown.push(rel)
     }
-    // D648: and which of them count in no energy while their blocks are not begun in the background.
-    return JSON.stringify([routineCostsOf(routines), unknown, routines.filter((r) => r.noEnergy === true).map((r) => r.id)])
+    // D648: and which of them count in no energy while their blocks are not begun in the background; D711: their „Regeneracja po bloku”.
+    return JSON.stringify([routineCostsOf(routines), unknown, routines.filter((r) => r.noEnergy === true).map((r) => r.id), routinesRegenAfterOf(routines)])
   }
 
   /** A record as last read: by size and time of modification ('-': not read, or not there). */

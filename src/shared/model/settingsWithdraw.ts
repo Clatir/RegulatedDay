@@ -10,7 +10,7 @@
  */
 import { deepEqual } from '../data/merge'
 import { isMoveChange, setsLayer } from './sessionMigration'
-import { changeFrom, changeOrder, deepMerge, isPlain, settingsFrom, settingsOn, type RulesSettings, type SettingsChange } from './settings'
+import { changeFrom, changeOrder, deepMerge, isPlain, patchOf, settingsFrom, settingsOn, type RulesSettings, type SettingsChange } from './settings'
 
 /** A change that waits for its date: from a day after `today`, from the start of that day (an „od dziś” change is in force). */
 export const isPlannedChange = (c: Pick<SettingsChange, 'from' | 'at'>, today: string): boolean => c.from > today && c.at == null
@@ -95,7 +95,7 @@ function laterHolder(c: SettingsChange, all: readonly SettingsChange[]): Setting
   const after = ordered.filter((x) => x.id !== c.id && changeOrder(c, x) < 0 && lists.some((p) => Array.isArray(valueIn(x.patch, p))))
   if (!after.length) return null
   const before = settingsBefore(c, all)
-  const withC = settingsFrom(deepMerge<unknown>(before, c.patch), before)
+  const withC = settingsFrom(deepMerge<unknown>(before, patchOf(c.patch)), before)
   const earlier = ordered.filter((y) => y.id !== c.id && changeOrder(y, c) < 0)
   const changed = lists.map((p) => {
     // Known – read: an array in the settings with `c`; else as written (the last list before `c` of that path).

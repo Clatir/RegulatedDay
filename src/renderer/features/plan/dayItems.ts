@@ -13,7 +13,7 @@ import { dueBadge } from '@shared/engine/caseDates'
 import { isDone } from '@shared/engine/cases'
 import type { Priority, RequestRecord } from '@shared/model/requests'
 import { energyNow, supposedOf } from '@shared/engine/energy'
-import { assumedEnergy, energyTrack } from '@shared/engine/energyTrack'
+import { assumedEnergy, cutoffSpans, energyTrack } from '@shared/engine/energyTrack'
 import { atOf, logicalSpan } from '@shared/engine/grid'
 import { reserveCauses } from '@shared/engine/reserveCause'
 import { pausedPlaceOf } from '@shared/engine/facts'
@@ -48,6 +48,8 @@ export interface DayAxis {
   items: TimelineItem[]
   markers: TimelineMarker[]
   energy: EnergyTrack | null
+  /** D710: the spans of „Odcinam się” (`cutoffSpans`), logical minutes. */
+  cutoffs: ReadonlyArray<{ from: number; to: number }>
   from: number
   to: number
 }
@@ -216,11 +218,14 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
   // (`assumePlan`; `model.energy` – the day's energy – stays without them). D688: the one energy of today from now on (`energyNow` – the warning,
   // N3, N22, „Ułóż” and the bar's reserve count it too), counted once for the day's energy.
   const assumed = today != null && model.date >= today && !model.energy.known && model.energy.enabled
-  const energy = assumed
+  // D710: the spans of „Odcinam się” (one going on – up to now) over the axis and the lanes.
+  const cutoffs = cutoffSpans(state)
+  const counted = assumed
     ? assumedEnergy(ctx, state, true, live)
     : live && model.energy.known && model.energy.enabled
       ? energyTrack(model.date, g, energyNow(ctx, state, model.energy))
       : energyTrack(model.date, g, model.energy)
+  const energy = counted && cutoffs.length ? { ...counted, cutoffs } : counted
   // N20: the block at whose time a pool first goes below the reserve – counted once for the day, from the curve the lanes draw. A block the curve
   // assumes ran by the plan (D641) is on it – passed or not.
   const onCurve = new Set((energy?.runs ?? []).filter((r) => r.supposed).map((r) => r.id))
@@ -229,7 +234,7 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
     const cause = causes.get(i.id)
     if (cause) i.reserve = cause
   }
-  return { items, markers, energy, from: Math.min(lm(state.wake) - 30, 6 * 60), to: Math.max(lm(state.bedtime.forecast) + 30, 22 * 60) }
+  return { items, markers, energy, cutoffs, from: Math.min(lm(state.wake) - 30, 6 * 60), to: Math.max(lm(state.bedtime.forecast) + 30, 22 * 60) }
 }
 
 /** The due-date badge of the task of a block (D409), for a day that is not gone by. */

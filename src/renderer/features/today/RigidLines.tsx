@@ -2,8 +2,8 @@
  * „Sztywna oś” in „Dziś” (D708): the lines of what the app no longer does by itself – each only on a click.
  * - p. 1: a block running into the next one – „Nachodzi na „X” · Przesuń resztę o N min” (today): the rigid „Przesuń resztę dnia o…” (D672) from
  *   that block by those minutes, with its own line and „Cofnij” (`runBlockGroup`).
- * - p. 5: a buffer of decompression the day would have had – „Bufor po „X” · Wstaw” (today and later, the nearest one): the buffer put in as any
- *   insertion (the blocks it moves later written with it, D367), the line „Wstawiono bufor po „X” · Cofnij”.
+ * - p. 5, D711, D712: a regeneration after a block – „Regeneracja po „X” (N min) · Wstaw” (today and later, the nearest one): an ordinary block of
+ *   Regeneracja put in as any insertion (the blocks it moves later written with it, D367), the line „Wstawiono regenerację po „X” · Cofnij”.
  */
 import { useMemo, useState } from 'react'
 import { putBlock } from '@shared/data/dayEdits'
@@ -19,8 +19,8 @@ import { showGroupLine } from '../../store/groupLine'
 import { runBlockGroup } from '../plan/groupRun'
 import { pushDayBlocks, undoEditAnswer, type PushedStart } from './dayActions'
 
-/** The line after „Wstaw” of a buffer (D708 p. 5): „Wstawiono bufor po „Analiza””, with the blocks it moved. */
-export const bufferInsertedText = (name: string, moved: number): string => `Wstawiono bufor po „${name}”${moved ? ` · ${pushedText(moved).replace(/^P/, 'p')}` : ''}`
+/** The line after „Wstaw” (D708 p. 5, D712): „Wstawiono regenerację po „Analiza””, with the blocks it moved. */
+export const bufferInsertedText = (name: string, moved: number): string => `Wstawiono regenerację po „${name}”${moved ? ` · ${pushedText(moved).replace(/^P/, 'p')}` : ''}`
 
 /**
  * The proposal the line says (D708 p. 5): the nearest one – after the block that ends first where the axis shows it (today the forecast, a block
@@ -45,7 +45,7 @@ export function nearestProposal(model: DayModel, proposals: readonly BufferPropo
  * starts come from the forecast now (`insertedBuffer` with the day's state). True – written.
  */
 export async function insertBuffer(model: DayModel, seen: RawRecord | null, source: string, name: string, isToday = false): Promise<boolean> {
-  const r = insertedBuffer(model.ctx, useData.getState().rd.settings, model.dayFile, source, isToday ? model.state : undefined)
+  const r = insertedBuffer(model.ctx, useData.getState().rd.settings, model.dayFile, source, model.state)
   if (!r) return false
   const byId = new Map(model.ctx.plan.map((b) => [b.id, b]))
   const pushed: PushedStart[] = r.starts.flatMap((s) => (byId.has(s.id) ? [{ block: byId.get(s.id)!, startMin: s.startMin }] : []))
@@ -62,9 +62,11 @@ export function RigidLines({ model, seen, isToday, ahead, nameOf }: { model: Day
   const [busy, setBusy] = useState(false)
   const overrun = useMemo(() => (isToday ? overrunOf(model.state) : null), [isToday, model.state])
   const proposal = useMemo(() => (ahead ? nearestProposal(model, bufferProposals(model.ctx, changes, model.dayFile), isToday) : null), [ahead, model, isToday, changes])
+  // D712: the minutes it says are those „Wstaw” writes (today – cut to the room now, as `insertBuffer`); none – the line is not shown.
+  const put = useMemo(() => (proposal ? insertedBuffer(model.ctx, changes, model.dayFile, proposal.source, model.state) : null), [proposal, model, isToday, changes])
   const byId = new Map(model.ctx.plan.map((b) => [b.id, b]))
   const onto = overrun ? byId.get(overrun.onto) : undefined
-  const source = proposal ? byId.get(proposal.source) : undefined
+  const source = proposal && put ? byId.get(proposal.source) : undefined
   if (!(overrun && onto) && !source) return null
   return (
     <div className="flex flex-col gap-1">
@@ -87,7 +89,7 @@ export function RigidLines({ model, seen, isToday, ahead, nameOf }: { model: Day
       )}
       {source && proposal && (
         <div className="flex items-center gap-2 self-start rounded border border-line bg-raised px-3 py-1.5 text-[12.5px]" data-testid="buffer-proposal" data-source={proposal.source}>
-          <span role="status">{bufferProposalText(nameOf(source))}</span>
+          <span role="status">{bufferProposalText(nameOf(source), put!.buffer.durationMin)}</span>
           <button
             type="button"
             className="btn"

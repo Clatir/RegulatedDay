@@ -78,8 +78,20 @@ export interface CategoryRules {
   costs: Costs
   /** D662 (T3096): the length a new block of the subcategory gets (and one whose choice changes to it, T3098); absent – none (60 min of a new block). */
   defaultMin?: number
+  /** D711: „Regeneracja po bloku” of its blocks that have none of their own (nor their routine); absent – „auto” (by the thresholds of the settings). */
+  regenAfter?: 'always' | 'never'
   variants: Variant[]
 }
+
+/**
+ * D711, D712: „Regeneracja po bloku” – „auto” (proposed when the block's whole cost in some pool reaches that pool's threshold), „zawsze” (whatever
+ * the cost), „nigdy” (whatever the cost).
+ */
+export type RegenAfter = 'auto' | 'always' | 'never'
+export const REGEN_AFTER: readonly RegenAfter[] = ['auto', 'always', 'never']
+/** The words of the switch, in its order. */
+export const REGEN_AFTER_LABEL: Record<RegenAfter, string> = { auto: 'auto', always: 'zawsze', never: 'nigdy' }
+export const regenAfterFrom = (v: unknown): RegenAfter | null => (v === 'auto' || v === 'always' || v === 'never' ? v : null)
 
 /** D662: the default length of a choice – the variant's own, else its subcategory's; undefined – none. */
 export function defaultMinOf(rules: CategoryRules | undefined, variantId: string | null): number | undefined {

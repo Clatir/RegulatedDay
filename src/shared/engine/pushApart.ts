@@ -52,6 +52,11 @@ export interface PushOptions {
   /** The bound of rounds (`MAX_ROUNDS`; tests). */
   maxRounds?: number
   /**
+   * D712: the block put follows another („po bloku”, no hour of its own) – it stands where the day shows it after the change (the regeneration
+   * of „Regeneracja po „X” · Wstaw”, as a buffer of decompression before).
+   */
+  shown?: boolean
+  /**
    * The other blocks the change put at new places with the block `id` (a group shifted or moved to another day, D528): they keep the
    * starts the change gave them – never pushed nor written; a block of the push the count shows right before one of them, which then
    * stands later than its start, goes behind it (as a block planned no later than the block put goes behind it). Left out – one block.
@@ -144,7 +149,7 @@ export function pushApart(ctx: DayContext, state: DayState, plan: readonly PlanB
   if (!x || x.bg) return []
   // A buffer of decompression put („Wstaw”, D708 p. 5) has no hour of its own: it stands where the day shows it after the change (right after
   // its block's end, now at the earliest).
-  const xStart = x.start ?? (x.decompress?.source != null && x.anchor != null ? (shownForecaster(ctx, state)(after).find((p) => p.block.id === id)?.from ?? null) : null)
+  const xStart = x.start ?? ((opts.shown || x.decompress?.source != null) && x.anchor != null ? (shownForecaster(ctx, state)(after).find((p) => p.block.id === id)?.from ?? null) : null)
   if (xStart == null) return []
   const at = opts.atMin != null ? idxOfLogical(g, opts.atMin) : xStart
   const isAfter = (b: BlockInfo) => {

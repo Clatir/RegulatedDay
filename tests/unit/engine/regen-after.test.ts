@@ -1,0 +1,147 @@
+/**
+ * D711, D712 – „Regeneracja po bloku”: the thresholds G · E · B · C (each pool its own, 9 by default; the old one threshold `minCost` read ×3 into
+ * the four), the switch „auto / zawsze / nigdy” of a block, its routine and its subcategory (`regenAfterOf`), „Wstaw” – an ordinary block of
+ * Regeneracja, a buffer of a file read as one. D710 – the spans of „Odcinam się” (`cutoffSpans`).
+ */
+import { describe, expect, it } from 'vitest'
+import { marketDay } from '@shared/calendar/holidays'
+import { bufferProposals, dayContextOf, insertedBuffer, type PlanInputs } from '@shared/engine/context'
+import { computeDay } from '@shared/engine/day'
+import { regenAfterOf, regenCall } from '@shared/engine/decompress'
+import { cutoffSpans } from '@shared/engine/energyTrack'
+import { suggestRegen } from '@shared/engine/reserve'
+import { blockJson } from '@shared/data/dayEdits'
+import { dayFileFrom, planBlockFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
+import { routineFrom, type Routine } from '@shared/model/routines'
+import { decompressOn, DEFAULT_SETTINGS, patchOf, settingsOn, type SettingsChange } from '@shared/model/settings'
+import { placeLogical } from '@shared/time/day'
+import { block, lm, Scenario, type BlockSpec } from './dsl'
+
+const SAT = '2026-10-31'
+const ON = { decompress: { on: true } }
+
+type Pools = Partial<Record<'head' | 'emotions' | 'senses' | 'body', number>>
+const own = (s: BlockSpec & { costs?: Pools; regenAfter?: PlanBlock['regenAfter']; routine?: string }): PlanBlock => {
+  const b = block({ ...s, origin: 'user' })
+  return { ...b, ...(s.costs ? { costs: { head: 0, emotions: 0, senses: 0, body: 0, ...s.costs } } : {}), ...(s.regenAfter ? { regenAfter: s.regenAfter } : {}), ...(s.routine ? { routine: s.routine } : {}) }
+}
+/** 90 min at 10:00, the whole cost given. */
+const work = (costs: Pools, o: Partial<Parameters<typeof own>[0]> = {}) => own({ id: 'w', cat: 'inne', at: '10:00', min: 90, costs, ...o })
+
+/** The proposals of a day of `plan` with `patch` (and more changes) from the day's start. */
+function proposals(plan: PlanBlock[], patch: Record<string, unknown> = ON, o: { routines?: Routine[]; more?: Record<string, unknown> } = {}) {
+  const changes: SettingsChange[] = [{ id: 'c1', from: SAT, at: null, made: 1, patch }, ...(o.more ? [{ id: 'c2', from: SAT, at: null, made: 2, patch: o.more }] : [])]
+  const inputs: PlanInputs = { changes, templates: [], lectures: [], series: [], routines: o.routines ?? [] }
+  const file: DayFile = { ...dayFileFrom({}, SAT), dayType: 'weekend', blocks: plan }
+  const ctx = dayContextOf(inputs, { date: SAT, events: [], dayFile: file, nextFile: null }, marketDay, placeLogical(SAT, lm('08:00')))
+  return { ctx, changes, file, list: bufferProposals(ctx, changes, file).map((p) => [p.source, p.buffer.durationMin] as const) }
+}
+
+describe('D711 (1): a threshold for each pool', () => {
+  it('9 in each pool by default: the body alone at 9 calls for it, 8 in every pool – none', () => {
+    expect(proposals([work({ body: 9 })]).list).toEqual([['w', 5]])
+    expect(proposals([work({ head: 8, emotions: 8, senses: 8, body: 8 })]).list).toEqual([])
+    expect(proposals([work({ senses: 9 })]).list).toEqual([['w', 10]])
+  })
+
+  it('each threshold of its own: the head at 20 – a head of 12 no more, the emotions of 9 still', () => {
+    const at20 = { decompress: { on: true, minCosts: { head: 20 } } }
+    expect(proposals([work({ head: 12 })], at20).list).toEqual([])
+    expect(proposals([work({ emotions: 9 })], at20).list).toEqual([['w', 10]])
+  })
+
+  it('the old one threshold (`minCost`, ≤ 1.42) – ×3 into all four, cut to 100; a later change of one pool over it', () => {
+    const old: SettingsChange[] = [{ id: 'c1', from: SAT, at: null, made: 1, patch: { decompress: { on: true, minCost: 4 } } }]
+    expect(decompressOn(old, SAT).minCosts).toEqual({ head: 12, emotions: 12, senses: 12, body: 12 })
+    expect(settingsOn(old, SAT).decompress.minCosts).toEqual({ head: 12, emotions: 12, senses: 12, body: 12 })
+    expect(patchOf({ decompress: { minCost: 50 } })).toEqual({ decompress: { minCosts: { head: 100, emotions: 100, senses: 100, body: 100 } } })
+    const later = [...old, { id: 'c2', from: SAT, at: null, made: 2, patch: { decompress: { minCosts: { head: 15 } } } }]
+    expect(decompressOn(later, SAT).minCosts).toEqual({ head: 15, emotions: 12, senses: 12, body: 12 })
+    // An older version's change after this version's: its one threshold wins in all four (the later change).
+    const back = [...later, { id: 'c3', from: SAT, at: null, made: 3, patch: { decompress: { minCost: 2 } } }]
+    expect(settingsOn(back, SAT).decompress.minCosts).toEqual({ head: 6, emotions: 6, senses: 6, body: 6 })
+    // The day: the old 4 (×3 = 12) – a head of 11 calls for nothing, of 12 – for a regeneration.
+    expect(proposals([work({ head: 11 })], { decompress: { on: true, minCost: 4 } }).list).toEqual([])
+    expect(proposals([work({ head: 12 })], { decompress: { on: true, minCost: 4 } }).list).toEqual([['w', 10]])
+    // Left untouched in the file (an older version reads its own field there).
+    expect(DEFAULT_SETTINGS.decompress.minCosts).toEqual({ head: 9, emotions: 9, senses: 9, body: 9 })
+  })
+})
+
+describe('D711 (2): „Regeneracja po bloku: auto / zawsze / nigdy”', () => {
+  it('„zawsze” – after a cheap block too, the shortest (5 min); „nigdy” – none after a costly one', () => {
+    expect(proposals([work({ head: 1 }, { regenAfter: 'always' })]).list).toEqual([['w', 5]])
+    expect(proposals([work({ emotions: 18 }, { regenAfter: 'never' })]).list).toEqual([])
+    expect(proposals([work({ emotions: 18 }, { regenAfter: 'auto' })]).list).toEqual([['w', 15]])
+    // „zawsze” above a threshold – the length from the cost as „auto”.
+    expect(proposals([work({ emotions: 18 }, { regenAfter: 'always' })]).list).toEqual([['w', 15]])
+  })
+
+  it('the subcategory’s default for its blocks without one of their own; the block’s own wins', () => {
+    const always = { categories: { inne: { regenAfter: 'always' } } }
+    expect(proposals([work({ head: 1 })], ON, { more: always }).list).toEqual([['w', 5]])
+    expect(proposals([work({ head: 1 }, { regenAfter: 'auto' })], ON, { more: always }).list).toEqual([])
+    expect(proposals([work({ emotions: 18 })], ON, { more: { categories: { inne: { regenAfter: 'never' } } } }).list).toEqual([])
+    // „auto” of the subcategory again – none of its own.
+    expect(settingsOn([{ id: 'a', from: SAT, at: null, made: 1, patch: always }, { id: 'b', from: SAT, at: null, made: 2, patch: { categories: { inne: { regenAfter: 'auto' } } } }], SAT).categories.inne!.regenAfter).toBeUndefined()
+  })
+
+  it('the routine’s default between the block’s and the subcategory’s', () => {
+    const r = routineFrom({ id: 'r1', name: 'Rano', normal: [], worse: [], regenAfter: 'always' })!
+    expect(r.regenAfter).toBe('always')
+    expect(proposals([work({ head: 1 }, { routine: 'r1' })], ON, { routines: [r] }).list).toEqual([['w', 5]])
+    expect(regenAfterOf({ routine: 'r1' }, { regenAfter: 'never' }, { r1: 'always' })).toBe('always')
+    expect(regenAfterOf({ routine: 'r1', regenAfter: 'auto' }, { regenAfter: 'never' }, { r1: 'always' })).toBe('auto')
+    expect(regenAfterOf({ routine: null }, undefined)).toBe('auto')
+  })
+
+  it('the pool the regeneration is for – the costliest of those at their threshold („zawsze” below every one – the costliest of all)', () => {
+    const rules = { minCosts: { head: 9, emotions: 9, senses: 9, body: 9 } }
+    expect(regenCall({ head: 10, emotions: 0, senses: 0, body: 30 }, 'auto', rules)).toEqual({ cost: 10, pool: 'body' })
+    expect(regenCall({ head: 2, emotions: 4, senses: 0, body: 0 }, 'always', rules)).toEqual({ cost: 0, pool: 'emotions' })
+    expect(regenCall({ head: 2, emotions: 4, senses: 0, body: 0 }, 'auto', rules)).toBeNull()
+  })
+
+  it('the block’s field read and written; a version without it keeps it (the file’s unknown fields stay)', () => {
+    const b = planBlockFrom({ id: 'a', categoryId: 'inne', startMin: 600, durationMin: 60, regenAfter: 'never' })!
+    expect(b.regenAfter).toBe('never')
+    expect(planBlockFrom({ id: 'a', categoryId: 'inne', startMin: 600, durationMin: 60, regenAfter: 'sometimes' })!.regenAfter).toBeUndefined()
+    expect(blockJson({ ...b, regenAfter: 'always' }, { id: 'a', categoryId: 'inne', startMin: 600, durationMin: 60, regenAfter: 'never' }).regenAfter).toBe('always')
+    // A version that does not know the field writes the block over the raw one – its field stays (A3-16).
+    const { regenAfter: _unknown, ...older } = b
+    expect(blockJson({ ...older, note: 'x' }, { id: 'a', categoryId: 'inne', startMin: 600, durationMin: 60, regenAfter: 'never' }).regenAfter).toBe('never')
+  })
+})
+
+describe('D712: „Wstaw” – an ordinary block of Regeneracja; a buffer of a file read as one', () => {
+  it('„Wstaw” puts a block of Regeneracja after the block, its way for the costliest pool (as N3)', () => {
+    const p = proposals([work({ body: 20 })])
+    const r = insertedBuffer(p.ctx, p.changes, p.file, 'w')!
+    expect(r.buffer).toMatchObject({ origin: 'user', categoryId: 'regeneracja', anchor: 'w', name: null, sourceId: null, durationMin: 5 })
+    expect(r.buffer.variantId).toBe(suggestRegen(DEFAULT_SETTINGS, 'body'))
+  })
+
+  it('a buffer of 1.42 in a file: yours, named by Regeneracja, its length; no proposal after its block', () => {
+    const raw = { id: 'dek-1', categoryId: 'regeneracja', anchor: 'w', durationMin: 25, origin: 'decompress', sourceId: 'w', name: 'Dekompresja' }
+    const b = dayFileFrom({ blocks: [raw] }, SAT).blocks[0]!
+    expect(b).toMatchObject({ origin: 'user', name: null, sourceId: null, durationMin: 25 })
+    // A name you gave it stays.
+    expect(planBlockFrom({ ...raw, name: 'Herbata' })!.name).toBe('Herbata')
+    const p = proposals([work({ emotions: 18 }), b])
+    expect(p.list).toEqual([])
+    const st = computeDay(p.ctx)
+    expect(st.blocks.find((x) => x.id === 'dek-1')).toMatchObject({ isRegen: true })
+    expect(st.blocks.find((x) => x.id === 'dek-1')?.decompress).toBeUndefined()
+  })
+})
+
+describe('D710: the spans of „Odcinam się”', () => {
+  it('a closed one at its minutes, one going on – up to now', () => {
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan: [] }).observe('08:00', null).disconnect('10:00', '10:45').disconnect('12:00', null)
+    expect(cutoffSpans(s.state('12:20'))).toEqual([
+      { from: lm('10:00'), to: lm('10:45') },
+      { from: lm('12:00'), to: lm('12:20') }
+    ])
+    expect(cutoffSpans(s.state('09:00'))).toEqual([])
+  })
+})

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.43.0
+Regeneracja po bloku zamiast buforów dekompresji: progi osobno dla G, E, B i C, przełącznik „auto / zawsze / nigdy” przy bloku, rutynie i podkategorii, a „Wstaw” kładzie zwykły blok Regeneracji. Czas „Odcinam się” widać na osi i pasach energii.
+
+**Regeneracja po bloku**
+- Po długim bloku, którego koszt w którejś puli sięga progu, nad osią „Dziś” stoi linia „Regeneracja po „X” (N min) · Wstaw”. Nic nie wstawia się samo.
+- „Wstaw” kładzie zwykły blok Regeneracji „po bloku” X – ze sposobem dobranym jak przy „Wstaw regenerację tutaj”; kolejne bloki rozsuwają się jak przy każdym wstawianiu. Linia „Wstawiono regenerację po „X” · Cofnij”.
+- W Ustawieniach („Plan dnia”) cztery progi: „Proponuj regenerację po bloku, gdy koszt G / E / B / C ≥ …”, domyślnie 9. Twój dawny próg przeliczył się ×3 na wszystkie cztery pule.
+- Przełącznik „Regeneracja po bloku: auto / zawsze / nigdy” w panelu bloku (także nowego, w „Szablonach” i seriach), przy rutynie i przy podkategorii (domyślny dla jej bloków). „Zawsze” – propozycja także po tanim bloku (najkrótsza, 5 min), „nigdy” – bez propozycji.
+- Bufory zapisane wcześniej w dniach są teraz zwykłymi blokami Regeneracji swojej długości – wyglądają, liczą się i edytują jak każdy taki blok.
+
+**„Odcinam się” na osi**
+- Czas „Odcinam się” to szary, skośnie kreskowany pas przez oś „Dziś” i pasy G · E · B · C z podpisem „Odcięcie HH:MM–HH:MM”; trwające – do „teraz”. Dymek pasów w tym czasie dopisuje „odcięcie – koszty stoją”. W „Tygodniu” i „3 dniach” ten sam szary pas na pasku energii kolumny.
+
 ## 1.42.0
 Koszt bloku to teraz koszt całego bloku: suma liczb z kafelków to dokładnie tyle, ile schodzi na pasach energii. Bloki stoją tam, gdzie je postawisz – nic nie przesuwa się samo. „Zaplanuj…” pokazuje pod polami wycinek dnia jak w „Dziś”, a sprawę postawisz równolegle z wybranym blokiem. Blok zakończysz o wybranej godzinie, miniony przeniesiesz na później, a bloki skopiujesz na inny dzień przez Ctrl+C / Ctrl+V.
 

@@ -24,6 +24,7 @@ import { bufferProposals, insertedBuffer } from '@shared/engine/context'
 import { bufferProposalText } from '@shared/engine/rigid'
 import { fieldByKey, TOGGLE_FIELDS } from '@shared/model/fields'
 import { DEFAULT_SETTINGS, settingsFrom, type SettingsChange } from '@shared/model/settings'
+import { suggestRegen } from '@shared/engine/reserve'
 import { block, hhmm, lm, Scenario, type BlockSpec } from './dsl'
 
 /** A Saturday (a weekend day: no sessions, wake 08:00, bedtime 24:00). */
@@ -108,7 +109,8 @@ describe('the plan (D386, D403)', () => {
   })
 
   it('a block of 30 min or a cost of 2 – no buffer; the plan is the day’s plan', () => {
-    for (const b of [meeting({ min: 30 }), meeting({ costs: { emotions: 2, head: 2, senses: 2 } }), meeting({ costs: { body: 9 } })]) {
+    // D711: each pool its threshold, 9 by default – the body's 8 is below it (its 9 – `regen-after.test.ts`).
+    for (const b of [meeting({ min: 30 }), meeting({ costs: { emotions: 2, head: 2, senses: 2 } }), meeting({ costs: { body: 8 } })]) {
       const d = dayOf([b, own({ id: 'x', cat: 'inne', at: '11:30', min: 30 })])
       const ctx = d.ctxAt('08:00')
       expect(buffersOf(ctx)).toEqual([])
@@ -118,7 +120,8 @@ describe('the plan (D386, D403)', () => {
 
   it('the length: 5–20 min every 5 min from the whole cost – 6 points a step (D696 p. 9), whatever the block’s length', () => {
     const len = (min: number, cost: number) => buffersOf(dayOf([meeting({ min, costs: { head: cost } })]).ctxAt('08:00'))[0]?.durationMin ?? 0
-    expect(len(45, 3)).toBe(5)
+    // D711: the threshold 9 (below it – none; „zawsze” – 5 min, `regen-after.test.ts`).
+    expect(len(45, 9)).toBe(10)
     expect(len(60, 12)).toBe(10)
     expect(len(180, 12)).toBe(10)
     expect(len(90, 18)).toBe(15)
@@ -304,17 +307,18 @@ describe('the energy and the minimum (D386)', () => {
 })
 
 describe('the settings and the memory (D569, T2454, T2457)', () => {
-  it('off by default, thresholds 45 min and 3 (the whole block’s cost, D696 p. 9); the fields in „Plan dnia” with the ranges of the schema', () => {
-    expect(DEFAULT_SETTINGS.decompress).toEqual({ on: false, minLengthMin: 45, minCost: 3 })
-    expect(TOGGLE_FIELDS.find((f) => f.key === 'decompress.on')).toMatchObject({ path: ['decompress', 'on'], group: 'plan', label: 'Bufory dekompresji' })
+  it('off by default, thresholds 45 min and 9 in each pool (D711); the fields in „Plan dnia” with the ranges of the schema', () => {
+    expect(DEFAULT_SETTINGS.decompress).toEqual({ on: false, minLengthMin: 45, minCosts: { head: 9, emotions: 9, senses: 9, body: 9 } })
+    expect(TOGGLE_FIELDS.find((f) => f.key === 'decompress.on')).toMatchObject({ path: ['decompress', 'on'], group: 'plan', label: 'Proponuj regenerację po bloku' })
     expect(fieldByKey('decompress.minLengthMin')).toMatchObject({ scope: 'dated', group: 'plan', range: [15, 240] })
-    expect(fieldByKey('decompress.minCost')).toMatchObject({ scope: 'dated', group: 'plan', range: [1, 100] })
+    expect(fieldByKey('decompress.minCost')).toBeUndefined()
+    for (const p of ['head', 'emotions', 'senses', 'body']) expect(fieldByKey(`decompress.minCosts.${p}`)).toMatchObject({ scope: 'dated', group: 'plan', range: [1, 100], path: ['decompress', 'minCosts', p] })
     // A value out of the range falls back (a file of another version).
-    expect(settingsFrom({ decompress: { on: 'yes', minLengthMin: 5, minCost: 300 } }).decompress).toEqual(DEFAULT_SETTINGS.decompress)
+    expect(settingsFrom({ decompress: { on: 'yes', minLengthMin: 5, minCost: 300, minCosts: { head: 0 } } }).decompress).toEqual(DEFAULT_SETTINGS.decompress)
   })
 
   it('thresholds from the settings: 30 min at 2 gives a buffer then', () => {
-    const d = dayOf([meeting({ min: 30, costs: { head: 2 } })], { decompress: { on: true, minLengthMin: 30, minCost: 2 } })
+    const d = dayOf([meeting({ min: 30, costs: { head: 2 } })], { decompress: { on: true, minLengthMin: 30, minCosts: { head: 2 } } })
     expect(buffersOf(d.ctxAt('08:00')).map((b) => b.durationMin)).toEqual([5])
   })
 
@@ -328,12 +332,16 @@ describe('the settings and the memory (D569, T2454, T2457)', () => {
   })
 })
 
-describe('a buffer you changed (D582)', () => {
-  it('written to the day’s file: yours – not counted again (its length stays); switched off for its block – it goes as every buffer', () => {
+describe('a buffer you changed (D582) – D712: a block of Regeneracja', () => {
+  it('written to the day’s file: read as a block of Regeneracja of its length – no proposal after its block; switched off – it stays', () => {
     const id = buffersOf(dayOf([meeting()]).ctxAt('08:00'))[0]!.id
-    const mine = { ...block({ id, cat: 'regeneracja', after: 'meet', min: 25, origin: 'user' }), origin: 'decompress' as PlanBlock['origin'], sourceId: 'meet', name: 'Dekompresja' }
-    expect(buffersOf(dayOf([meeting(), mine]).ctxAt('08:00')).map((b) => [b.id, b.durationMin, b.decompress])).toEqual([[id, 25, undefined]])
-    expect(buffersOf(dayOf([meeting(), mine], ON, { off: '09:00' }).ctxAt('09:30'))).toEqual([])
+    const raw = { ...block({ id, cat: 'regeneracja', after: 'meet', min: 25, origin: 'user' }), origin: 'decompress', sourceId: 'meet', name: 'Dekompresja' }
+    const mine = dayFileFrom({ blocks: [raw] }, SAT).blocks[0]!
+    expect(mine).toMatchObject({ id, origin: 'user', name: null, sourceId: null, durationMin: 25, categoryId: 'regeneracja', anchor: 'meet' })
+    expect(buffersOf(dayOf([meeting(), mine]).ctxAt('08:00'))).toEqual([])
+    expect(dayOf([meeting(), mine]).ownCtxAt('08:00').plan.find((b) => b.id === id)?.durationMin).toBe(25)
+    // Switched off for its block – before D712 it left the plan; now it is yours as any block.
+    expect(dayOf([meeting(), mine], ON, { off: '09:00' }).ownCtxAt('09:30').plan.map((b) => b.id)).toEqual(['meet', id])
   })
 })
 
@@ -492,24 +500,26 @@ describe('D708 p. 5 – bufor nigdy nie wstawia się sam: propozycja i „Wstaw�
     expect(buffersOf(ctx)).toEqual([])
     expect(startOf(ctx, 'next')).toBe(lm('11:30'))
     const props = bufferProposals(ctx, d.changes, d.file)
-    // „next” („Inne”, 60 min – its whole cost 3 is the threshold, D696 p. 9) has a proposal of its own: 5 min.
-    expect(props.map((p) => [p.source, p.buffer.durationMin])).toEqual([['meet', 15], ['next', 5]])
-    expect(bufferProposalText('Spotkanie')).toBe('Bufor po „Spotkanie”')
+    // „next” („Inne”, 60 min – its whole cost 3 below the thresholds 9, D711): none.
+    expect(props.map((p) => [p.source, p.buffer.durationMin])).toEqual([['meet', 15]])
+    expect(bufferProposalText('Spotkanie', 15)).toBe('Regeneracja po „Spotkanie” (15 min)')
   })
 
   it('„Wstaw”: bufor do pliku dnia jako Twój (bez kosztu planu) i blok, który przesuwa, z nową godziną – jak wstawianie (D367)', () => {
     const d = dayOf([meeting(), own({ id: 'next', cat: 'inne', at: '11:30', min: 60 })])
     const ctx = d.ownCtxAt('08:00')
     const r = insertedBuffer(ctx, d.changes, d.file, 'meet')!
-    expect(r.buffer).toMatchObject({ origin: 'decompress', anchor: 'meet', sourceId: 'meet', durationMin: 15 })
+    // D712: an ordinary block of Regeneracja after „Spotkanie”, its way chosen as N3 chooses one (the emotions – the costliest pool).
+    expect(r.buffer).toMatchObject({ origin: 'user', categoryId: 'regeneracja', anchor: 'meet', sourceId: null, name: null, durationMin: 15 })
+    expect(r.buffer.variantId).toBe(suggestRegen(DEFAULT_SETTINGS, 'emotions'))
     expect(r.buffer.decompress).toBeUndefined()
-    expect(r.starts).toEqual([{ id: 'next', startMin: lm('11:45') }])
+    // D712: as any insertion (`pushApart`) – the transition after a block of Regeneracja (5 min) counted too.
+    expect(r.starts).toEqual([{ id: 'next', startMin: lm('11:50') }])
     // Written – the day has it, and no proposal any more.
-    const after = dayOf([meeting(), r.buffer, own({ id: 'next', cat: 'inne', at: '11:45', min: 60 })])
+    const after = dayOf([meeting(), r.buffer, own({ id: 'next', cat: 'inne', at: '11:50', min: 60 })])
     const ctx2 = after.ownCtxAt('08:00')
-    expect(buffersOf(ctx2).map((b) => b.id)).toEqual([r.buffer.id])
-    // The proposal after „Spotkanie” gone; the one after „next” (its own, D696 p. 9) stays.
-    expect(bufferProposals(ctx2, after.changes, after.file).map((p) => p.source)).toEqual(['next'])
+    expect(buffersOf(ctx2)).toEqual([])
+    expect(bufferProposals(ctx2, after.changes, after.file)).toEqual([])
     expect(placed(computeDay(ctx2), r.buffer.id)).toBe('11:30–11:45')
   })
 

@@ -112,8 +112,8 @@ export function wakeChange(snapshot: DaySnapshot, file: DayFile, wakeMin: number
  * also a session the answer „tak” added, which is in no snapshot) and not by being taken out of the file (your own).
  */
 export function leavesByCancel(id: string, snapshot: Pick<DaySnapshot, 'blocks'>, file: Pick<DayFile, 'blocks'> | null): boolean {
-  // A buffer of decompression (D386, T2450) – the plan counts it, also one you changed: cancelled, or the plan would count it again.
-  return snapshot.blocks.some((b) => b.id === id) || !file?.blocks.some((b) => b.id === id && b.origin !== 'decompress')
+  // D712: no buffer of decompression the plan counts any more – a block of the file (a buffer of 1.42 too) is taken out as yours.
+  return snapshot.blocks.some((b) => b.id === id) || !file?.blocks.some((b) => b.id === id)
 }
 
 /** The planned start of a block (an anchored one: its anchor's planned end), a logical minute; null when unknown. */
@@ -165,11 +165,11 @@ export const NO_STAY: StayRule = { ids: new Set(), categories: {} }
 
 /**
  * D708 p. 3: a move of the selected blocks (`selected`) – a block anchored to a moved one and not selected stays on its day with its hour (its
- * anchor's end – `stayerStart`), as within a day; a buffer of decompression goes with its block (it is that block's).
+ * anchor's end – `stayerStart`), as within a day (D712: a regeneration put in after a block stays too, as any block).
  */
 export const onlySelected = (stay: StayRule, plan: readonly PlanBlock[], selected: ReadonlySet<string>): StayRule => ({
   ...stay,
-  ids: new Set([...stay.ids, ...plan.filter((b) => !selected.has(b.id) && b.origin !== 'decompress' && b.anchor != null).map((b) => b.id)])
+  ids: new Set([...stay.ids, ...plan.filter((b) => !selected.has(b.id) && b.anchor != null).map((b) => b.id)])
 })
 
 /** The rule of a day as counted: its facts (none – no state known) and its settings. */

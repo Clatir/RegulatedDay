@@ -1,28 +1,29 @@
 /**
- * Bufory dekompresji (D386, D403, D569, D580–D583; T2450–T2458): after a block of the plan long and costly enough – at least
- * `minLengthMin` (its plan with „Przedłuż”) and a cost of the head, the emotions or the senses of at least `minCost` (the whole block's, D696 p. 9) – the day's
- * app proposes a block „Dekompresja” (a regeneration) anchored to it. D708 p. 5: a buffer never puts itself in – the day's plan has only the
- * buffers written in its file (`planWithBuffers`: put in by „Wstaw”, changed by you, begun); the proposals („Bufor po „X” · Wstaw”) are
- * the buffers the plan would have had before (`plannedBuffers`: each by the settings in force at its block's planned end, T2454 – off,
+ * „Regeneracja po bloku” (D386, D569, D708 p. 5, D711, D712 – before: bufory dekompresji): after a block of the plan long and costly enough – at
+ * least `minLengthMin` (its plan with „Przedłuż”) and a whole cost (D696 p. 9) in some pool at its threshold (`minCosts`, D711) or over it, or a block
+ * with „zawsze” (`regenAfterOf`) – the app proposes a regeneration anchored to it („Regeneracja po „X” (N min) · Wstaw”); none puts itself in
+ * (D708 p. 5). „Wstaw” puts in an ordinary block of Regeneracja (D712, `insertedBuffer`); a buffer a file holds is read as one (`planBlockFrom`).
+ * The proposals are the buffers the plan would have had before (`plannedBuffers`: each by the settings in force at its block's planned end, T2454 – off,
  * none). Their place and length on the plan's axis are the forecast's from the day's start (one rule with today's forecast, `forecast.ts`,
  * by the push apart's chain): right after its block, as long as `bufferMinutes`, cut to the room before a fixed block and the bedtime
  * (every 5 min, at least 5); the flexible blocks of their own hour the buffer moves later get the starts that forecast gives them (T2455,
  * D367 – written with the buffer by „Wstaw”, as an insertion), fixed, protected, begun and anchored ones stay. A buffer written is yours
  * (D582: its length as written, not counted again); cancelled in the day's file (`cancelled`) – gone, „Cofnij” brings it back.
  */
-import { REGEN_CATEGORY, type Costs } from '../model/categories'
+import { POOLS, REGEN_CATEGORY, type CategoryRules, type Costs, type Pool, type RegenAfter } from '../model/categories'
 import { blockCosts } from '../model/blockCosts'
 import type { AnyEvent, DaySnapshot } from '../model/events'
 import { derivedId } from '../model/ids'
 import { PLAN_MAX, planBlock, type PlanBlock } from '../model/plan'
 import { routineCostApplies, routineCostOf, type RoutineCosts } from '../model/routines'
-import { decompressOn, setsDecompress, wholeOfHourly, type RulesSettings, type SettingsChange } from '../model/settings'
+import { decompressOn, setsDecompress, wholeOfHourly, type DecompressRules, type RulesSettings, type SettingsChange } from '../model/settings'
 import { logicalMinuteOf, placeLogical } from '../time/day'
 import { addDays } from '../time/zone'
 import { afterSpans, bufferMinutes, bufferRoom } from './bufferLength'
 import { blockInfos, plannedSpan, type BlockInfo } from './blocks'
 import { endShiftOf, foldFacts, OPEN, type BlockFact, type DayFacts } from './facts'
 import { forecast, runEnd } from './forecast'
+import { suggestRegen } from './reserve'
 import { atOf, gridOf, idxOf, idxOfLogical, type Grid } from './grid'
 export { BUFFER_MAX, BUFFER_MIN, bufferMinutes, bufferRoom } from './bufferLength'
 
@@ -59,12 +60,38 @@ export interface BufferDay {
   gone: ReadonlySet<string>
   /** Now (ms): a buffer whose moment passed today has no place – nor do the moves it made (T2463). */
   now?: number
+  /** D711: „Regeneracja po bloku” of the routines (by id) – of their blocks with none of their own. */
+  routineModes?: Readonly<Record<string, RegenAfter>>
 }
 
 interface Candidate {
   block: PlanBlock
   cost: number
   lengthMin: number
+  /** D712: the pool the regeneration is for – its way chosen as N3 chooses one (`suggestRegen`). */
+  pool: Pool
+}
+
+/**
+ * D711: „Regeneracja po bloku” of a block – its own, else its routine's, else its subcategory's, else „auto” (as D648 „Nie licz do energii”). A new block
+ * takes its subcategory's that way (nothing written); a choice of its own stays with it.
+ */
+export function regenAfterOf(b: Pick<PlanBlock, 'regenAfter' | 'routine'>, rules: Pick<CategoryRules, 'regenAfter'> | undefined, routineModes?: Readonly<Record<string, RegenAfter>>): RegenAfter {
+  return b.regenAfter ?? (b.routine ? routineModes?.[b.routine] : undefined) ?? rules?.regenAfter ?? 'auto'
+}
+
+/**
+ * D711, D712: whether a block of whole cost `whole` calls for a regeneration after it by `mode`, and the cost its length is counted from (`bufferMinutes`)
+ * with the pool it is for. „auto” – some pool's cost at or over its threshold (the length from the highest of the head's, the emotions' and the senses' as
+ * before, D696 p. 9); „zawsze” – also below every threshold, then the shortest (cost 0 – 5 min); „nigdy” – none (null).
+ */
+export function regenCall(whole: Costs, mode: RegenAfter, rules: Pick<DecompressRules, 'minCosts'>): { cost: number; pool: Pool } | null {
+  if (mode === 'never') return null
+  const over = POOLS.filter((p) => whole[p] >= rules.minCosts[p])
+  if (!over.length && mode !== 'always') return null
+  const among = over.length ? over : POOLS
+  const pool = among.reduce((a, p) => (whole[p] > whole[a] ? p : a), among[0]!)
+  return { cost: over.length ? psychicCost(whole) : 0, pool }
 }
 
 /** What the forecast from the day's start says of the buffers: their lengths (by id) and the new starts of the blocks they move. */
@@ -98,32 +125,6 @@ function bedtimeMinOf(d: BufferDay, grid: Grid): number {
 }
 
 /**
- * The day's plan with its buffers of decompression (D708 p. 5): only the buffers written in the day's file – none laid by itself; a buffer
- * written and not begun leaves with the setting switched off for its block's end (D582). `d.plan` itself when nothing leaves.
- */
-export function planWithBuffers(d: BufferDay): readonly PlanBlock[] {
-  if (!setsDecompress(d.changes) || !d.plan.length) return d.plan
-  const grid = gridOf(d.date)
-  const facts = d.events.length ? foldFacts(grid, d.events) : noFacts(grid)
-  const off = offBuffers(d, grid, facts, blockInfos(grid, d.plan, facts, d.snapshot.settings, d.routineCosts ?? {}))
-  return off.size ? d.plan.filter((p) => !off.has(p.id)) : d.plan
-}
-
-/** The buffers written and not begun whose setting is off at their block's end (D582): they leave the plan. */
-function offBuffers(d: BufferDay, grid: Grid, facts: DayFacts, infos: readonly BlockInfo[]): Set<string> {
-  const byId = new Map(infos.map((b) => [b.id, b]))
-  const off = new Set<string>()
-  for (const p of d.plan) {
-    if (!isBuffer(p) || facts.blocks.get(p.id)?.startedAt != null) continue
-    const src = p.sourceId ? byId.get(p.sourceId) : undefined
-    const own = byId.get(p.id)
-    const at = (src && plannedSpan(src, byId)?.end) ?? (own && plannedSpan(own, byId)?.start) ?? null
-    if (at != null && !decompressOn(d.changes, d.date, atOf(grid, at)).on) off.add(p.id)
-  }
-  return off
-}
-
-/**
  * The plan the buffers of decompression would make (the proposals, D708 p. 5 – before 1.42 the day's plan, T2450): `d.plan` itself when no
  * block calls for one (always with the setting off – D569), else a new list – each buffer right after its block, the blocks it moves with
  * their new starts. `only` – the buffer of that block alone (what its „Wstaw” writes).
@@ -138,14 +139,13 @@ export function plannedBuffers(d: BufferDay, only?: string): readonly PlanBlock[
   const infos = blockInfos(grid, d.plan, facts, settings, routines)
   const wholeCategories = (d.snapshot.hourly ? wholeOfHourly(settings) : settings).categories
   const byId = new Map(infos.map((b) => [b.id, b]))
-  // D582: a buffer you changed (in the day's file) not begun leaves with the setting switched off for its block's end, as every buffer.
-  const off = offBuffers(d, grid, facts, infos)
-  const plan = off.size ? d.plan.filter((p) => !off.has(p.id)) : d.plan
+  const plan = d.plan
   const candidates: Candidate[] = []
   for (const p of plan) {
     if (isBuffer(p) || p.alongside != null) continue
     const id = decompressBlockId(d.date, p.id)
-    if (d.gone.has(id) || plan.some((x) => isBuffer(x) && (x.id === id || x.sourceId === p.id || x.anchor === p.id))) continue
+    // D712: none after one put in already (its id) or taken away (`gone`), nor after a block a regeneration follows („po bloku”).
+    if (d.gone.has(id) || plan.some((x) => x.id === id || (x.anchor === p.id && (isBuffer(x) || x.categoryId === REGEN_CATEGORY)))) continue
     const info = byId.get(p.id)
     if (!info || info.bg || info.isRegen) continue
     const span = plannedSpan(info, byId)
@@ -160,9 +160,11 @@ export function plannedBuffers(d: BufferDay, only?: string): readonly PlanBlock[
     if (!rulesOf) continue
     const routineCosts = routineCostApplies(settings.categories, p.categoryId) ? routineCostOf(routines, p.routine) : null
     // The cost of the whole block as the energy counts it (D697 p. 3 – a snapshot of an older version: its starting costs as the wholes of now).
-    const cost = psychicCost(blockCosts({ costs: p.costs, categoryId: p.categoryId, variantId: p.variantId, routineCosts }, wholeCategories, rulesOf).costs)
-    if (cost < rules.minCost || (only != null && p.id !== only)) continue
-    candidates.push({ block: p, cost, lengthMin })
+    const whole = blockCosts({ costs: p.costs, categoryId: p.categoryId, variantId: p.variantId, routineCosts }, wholeCategories, rulesOf).costs
+    // D711: the thresholds of each pool and the block's „Regeneracja po bloku” (its own, its routine's, its subcategory's – the rules of now).
+    const call = regenCall(whole, regenAfterOf(p, settings.categories[p.categoryId], d.routineModes), rules)
+    if (!call || (only != null && p.id !== only)) continue
+    candidates.push({ block: p, cost: call.cost, lengthMin, pool: call.pool })
   }
   if (!candidates.length) return plan
 
@@ -194,6 +196,7 @@ const bufferOf = (d: BufferDay, c: Candidate, untilMin: number): PlanBlock =>
     origin: 'decompress',
     sourceId: c.block.id,
     name: DECOMPRESS_NAME,
+    variantId: suggestRegen(d.snapshot.settings, c.pool),
     decompress: { cost: c.cost, untilMin }
   })
 
