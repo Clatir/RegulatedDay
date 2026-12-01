@@ -26,8 +26,10 @@ przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstaw
 - `ForecastInput.chain` – stary łańcuch dla wszystkiego: liczy go rozsuwanie (`pushApart` – „przed” i „po”, `shown` – już sztywna oś), domykanie luk
   (`gaps.ts` `closing`), miejsce „Wstaw regenerację tutaj” (`regenHere.ts` – blok, którego łańcuch nie stawia tam, gdzie go położono, nie jest
   propozycją, D340) i bufory planu (`decompress.ts` `placementOf`). `day.ts` `shownForecaster(ctx, state, chain, pinned)`. `ForecastInput.pinned` –
-  bloki, które łańcuch stawia jak sztywna oś: `pushApart` przypina wstawiany blok (D701: na swojej godzinie obok stałego, bez przeskoku – kolejne
-  idą za nim, nie za stały; bufor dekompresji – zaraz po końcu źródła). „Rozłóż w luki” i miejsca „Zaplanuj…” (`gapFill.ts`) – sztywna oś (luki
+  bloki, które łańcuch stawia jak sztywna oś: `pushApart` przypina wstawiany blok i bloki `placed` (D701: na swojej godzinie obok stałego, bez
+  przeskoku – kolejne idą za nim, nie za stały; bufor dekompresji – zaraz po końcu źródła; `liftsIn` – blok rozsuwany wpadający na przypięty
+  `placed` idzie za niego). „Po” wstawianym (`isAfter`) i kolejność „za” – według osi sztywnej (`onAxis`); blok pod biegnącym (`underRun`) –
+  według łańcucha (zaczyna się po biegnącym). „Rozłóż w luki” i miejsca „Zaplanuj…” (`gapFill.ts`) – sztywna oś (luki
   i „nic się nie rusza”), bez łańcucha.
 - Minuty dnia (`day.ts` `underRunning`): elastyczny czekający pod biegnącym z przodu liczy się tylko poza nim (nie dwa razy w minucie); stały
   i czekający na „Zacznij” – w pełni (D701).
@@ -49,24 +51,24 @@ przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstaw
   `showMoveLine`: „Nakłada się… · Rozsuń · Cofnij”, `undoEditAnswer`). Panel bloku – `panelChange` (nowy start / długość: `anchorsToHours` jak
   `dragChange`). Wstawianie (`addChange`, sprawy, regeneracja, „Rozłóż w luki”) – jak dotąd; na stałym – `moveOverlap(…).fixedAt` i
   `fixedOverlapText` po zapisie: „Dodaj” (dymek), „Zaplanuj…” jednej sprawy (`planningOf` `fixedAt`, dymek), grupy (`planningOfGroup` `fixedAt`,
-  linia `showCasesLine`), „Dodaj” w „Tygodniu” (`addWeekBlocks`, jeden dymek).
+  linia `showCasesLine`), „Dodaj” w „Tygodniu” (`addWeekBlocks`, jeden dymek; kilka dni – każdy z datą).
 - „Tydzień” pojedynczo (`weekMove.ts`): bez `pushedOn`; `WeekMoved.lies`, `WeekPush.lies` / `act` („Rozsuń” w `WeekPushLine`).
 - „Rozsuń” = `groupActions.ts` `spreadDays(view, [daySpread(date, plan, pushed, ruszone)])`: zapis startów policzonych przy ruchu, tylko gdy
-  przesuwane stoją nadal na `fromMin`, a ruszone (`DaySpread.moved` – id i starty z planu po ruchu) tam, gdzie je postawił ruch (inaczej
-  `SPREAD_CHANGED_TEXT`, np. po „Cofnij” ruchu); linia „Przesunięto N bloków · Cofnij” (`undoEditDays`), pasek – wyzwalacz znacznika.
+  przesuwane stoją nadal na `fromMin`, a ruszone (`DaySpread.moved` – id, start i długość z planu po ruchu) są w pliku dnia tam, gdzie je postawił
+  ruch, tak samo długie (inaczej `SPREAD_CHANGED_TEXT`, np. po „Cofnij” ruchu albo krawędzi); linia „Przesunięto N bloków · Cofnij” (`undoEditDays`), pasek – wyzwalacz znacznika.
 - `GroupLine` – drugi przycisk (`GroupAct`, `actGroupLine`: linia znika, akcja raz).
 
 ## Linie nad osią „Dziś” (`RigidLines.tsx`)
 - „Nachodzi na „X” · Przesuń resztę o N min” (dziś) – `runBlockGroup('today', [X], shiftRest N)`.
 - „Bufor po „X” · Wstaw” (dziś i przyszłe; najbliższa propozycja – `nearestProposal`: koniec bloku źródłowego z prognozy dziś, z planu innego
   dnia) – `context.ts` `bufferProposals` / `insertedBuffer` (bufor bez kosztu planu – Twój, D582; dziś – `live` stan dnia: miejsce i starty
-  przesuniętych z prognozy na żywo, `pushApart` bufora; inny dzień – `plannedBuffers(…, only)`), zapis `pushDayBlocks(…, line false)`, linia
+  przesuniętych z prognozy na żywo, `pushApart` bufora, długość przycięta `bufferRoom` do stałego; inny dzień – `plannedBuffers(…, only)`), zapis `pushDayBlocks(…, line false)`, linia
   „Wstawiono bufor po „X” · Cofnij”.
 
 ## Timer (D701)
 - `auto.ts` `fixedStartLists`: elastyczny z przodu → `block.fg` bg (reguła `fixedStart`), grupa biegnie dalej; `besideFixed` + `FIXED_BESIDE_RULE`
-  ('fixedBeside') – koniec o planowanym końcu, `done`, `fin` (zapis nie wcześniej niż początek biegu w tle); elastyczny już po planowanym końcu w
-  chwili startu stałego biegnie w tle bez samoczynnego końca (kończy użytkownik). `timer.ts` `fixedStartPair` – para `block.fg` ↔ start (żywa, póki elastyczny biegnie w
+  ('fixedBeside') – koniec o planowanym końcu, `done`, `fin` (planowany koniec ≥ początek biegu w tle – także dokładnie w chwili startu stałego); elastyczny już
+  po planowanym końcu w chwili startu stałego biegnie w tle bez samoczynnego końca (kończy użytkownik). `timer.ts` `fixedStartPair` – para `block.fg` ↔ start (żywa, póki elastyczny biegnie w
   tle od tej chwili). Start stałego kliknięciem („Zacznij”) – `startEvents` `beside`: `block.fg` w tło, grupa biegnie; `besideFixed` rozpoznaje też
   taki start (stały zaczęty z przodu w tej samej chwili). `engineView` – wiersz „X w tle od HH:MM (obok bloku stałego)”. `RULES_VERSION` 27.
 - „Wstałeś później?” (`lateWake.ts`): „Tak” przesuwa sztywno o opóźnienie także elastyczne bloki pracy poranka (`restMovable`) przed pierwszym stałym,

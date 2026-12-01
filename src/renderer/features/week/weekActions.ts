@@ -125,7 +125,7 @@ export async function addWeekBlocks(entries: ReadonlyArray<{ date: string; block
       }
       try {
         const { starts, taken, fixedAt } = counted[i]!
-        if (fixedAt != null) onFixed.set(e.date, fixedAt)
+        if (fixedAt != null) onFixed.set(e.date, Math.min(onFixed.get(e.date) ?? fixedAt, fixedAt))
         let after: RawRecord | null = null
         const edit = dayFileEdit(e.date, files[e.date] ?? null, (raw) => (after = withPushed(raw, e.date, (r) => withTaken(putBlock(r, e.block), taken?.c.takes), starts)))
         if (taken) takes.set(e.date, taken)
@@ -149,9 +149,10 @@ export async function addWeekBlocks(entries: ReadonlyArray<{ date: string; block
     const t = takes.get(d)
     if (t) tellTaken(t.model, t.c)
   }
-  // D701: a block put onto a fixed one stays beside it – said once for the days saved, as „Dodaj” of „Dziś” says it.
-  const fixedTexts = [...new Set(r.saved.flatMap((d) => (onFixed.has(d) ? [fixedOverlapText(onFixed.get(d)!)] : [])))]
-  if (fixedTexts.length) toast(fixedTexts.join(' · '), 'info')
+  // D701: a block put onto a fixed one stays beside it – said once for the days saved, as „Dodaj” of „Dziś” says it (several days – each with its
+  // date and the earliest fixed start there).
+  const onDays = r.saved.filter((d) => onFixed.has(d))
+  if (onDays.length) toast(onDays.length === 1 ? fixedOverlapText(onFixed.get(onDays[0]!)!) : onDays.map((d) => `${plDateWithWeekday(d)}: ${fixedOverlapText(onFixed.get(d)!)}`).join(' · '), 'info')
   const days = r.saved.flatMap((d) => written.get(d) ?? [])
   const mine = days.find((d) => d.date === today && d.moved > 0)
   if (!days.some((d) => d.moved > 0)) return { ...r, push: null }

@@ -117,3 +117,50 @@ describe('7. D701 – elastyczny już po swoim planowanym końcu, gdy zaczyna si
     expect(timerNow(s.state('10:31')).bg.map((x) => x.info.id)).toContain('a')
   })
 })
+
+describe('przegląd r2 – rozsuwanie według osi sztywnej, przypięta grupa, koniec obok stałego, bufor przed stałym', () => {
+  it('„Dodaj” x 13:00: blok wcześniejszy leżący na stałym (b 11:30–12:30 na 12–13) zostaje – nie idzie za x', () => {
+    const s = day([fixed('f', '12:00', 60, 'posilek'), flex('b', '11:30', 60)], { transitionBufferMin: 0 })
+    const ctx = s.contextAt(s.at('08:00'))
+    // Before: the chain showed b behind the fixed block (13:00) – „after” x's place, planned before it: lifted behind x (13:30).
+    expect(pushApart(ctx, computeDay(ctx), [...ctx.plan, flex('x', '13:00', 30)], 'x')).toEqual([])
+  })
+
+  it('grupa spraw: wcześniej postawiony blok grupy (`placed`) leżący na stałym nie spycha kolejnych za stały', () => {
+    const s = day([fixed('f', '12:00', 60, 'posilek'), flex('y', '13:00', 30)], { transitionBufferMin: 0 })
+    const ctx = s.contextAt(s.at('08:00'))
+    const plan = [...ctx.plan, flex('a', '11:00', 30), flex('b', '11:30', 60), flex('c', '12:30', 30)]
+    // Before: b (placed, not pinned) jumped behind the fixed block in the chain (13:00–14:00) – y pushed to 14:00.
+    expect(pushApart(ctx, computeDay(ctx), plan, 'c', { placed: new Set(['a', 'b']) })).toEqual([])
+  })
+
+  it('grupa: blok rozsuwany wpadający na postawiony blok grupy idzie za niego (przypięty – bez przesuwania w prawo)', () => {
+    const s = day([flex('p', '10:00', 60)], { transitionBufferMin: 0 })
+    const ctx = s.contextAt(s.at('08:00'))
+    // The group: x at 09:30 (the lead), q at 10:30 (placed). p is pushed behind x (10:30) – onto q: it goes behind q.
+    const plan = [...ctx.plan, flex('x', '09:30', 60), flex('q', '10:30', 30)]
+    expect(pushApart(ctx, computeDay(ctx), plan, 'x', { placed: new Set(['q']) }).map((p) => [p.id, p.startMin])).toEqual([['p', lm('11:00')]])
+  })
+
+  it('D701: elastyczny kończący się dokładnie w chwili startu stałego – koniec o swoim planowanym końcu (zrobiony)', () => {
+    const s = day([flex('a', '08:00', 60), fixed('w', '09:00', 60, 'zajecia-zdalne')])
+    s.start('a', '08:00')
+    leader(s, '09:00')
+    // Before: no end at all – the planned end equal to the start behind counted as „past it”.
+    expect(leader(s, '09:01')).toEqual(expect.arrayContaining([expect.objectContaining({ k: 'block.end', block: 'a', autoRule: 'fixedBeside', at: s.at('09:00'), done: true })]))
+  })
+
+  it('„Wstaw” bufora dziś przed stałym: długość przycięta do miejsca przed nim (jak bufor planu)', () => {
+    const SAT = '2026-10-31'
+    const changes: SettingsChange[] = [{ id: 'c1', from: SAT, at: null, made: 1, patch: { decompress: { on: true } } }]
+    const inputs: PlanInputs = { changes, templates: [], lectures: [], series: [], routines: [] }
+    const meet: PlanBlock = { ...block({ id: 'meet', cat: 'inne', at: '10:00', min: 90, origin: 'user' }), costs: { head: 0, emotions: 18, senses: 0, body: 0 } }
+    const plan = [meet, block({ id: 'f', cat: 'inne', at: '12:10', min: 30, fixed: true, origin: 'user' })]
+    const file: DayFile = { ...dayFileFrom({}, SAT), dayType: 'weekend', blocks: plan }
+    const s = new Scenario({ date: SAT, dayType: 'weekend', plan }).observe('07:00', null).start('meet', '10:30')
+    const t = placeLogical(SAT, lm('10:45'))
+    const ctx = dayContextOf(inputs, { date: SAT, events: s.events.filter((e) => e.t <= t), dayFile: file, nextFile: null }, marketDay, t)
+    // The meeting ends at 12:00: 10 min before the fixed block. Before: 15 min – over the fixed block's start.
+    expect(insertedBuffer(ctx, changes, file, 'meet', computeDay(ctx))?.buffer.durationMin).toBe(10)
+  })
+})

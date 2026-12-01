@@ -107,8 +107,9 @@ const MAX_ROUNDS = 40
  * The blocks pushed when the block `id` stands as `plan` (the day's plan after the change: the block moved, lengthened
  * or added) holds it, in the order of the day.
  *
- * The blocks after it are those shown at or after its place before the change (the chain's forecast, D708; the bottom edge –
- * `atMin`). The block itself stands in the chain where the axis shows it (D701: at its hour beside a fixed block it lies on; a buffer
+ * The blocks after it are those the rigid axis shows at or after its place before the change (D708; a block waiting under the block
+ * running in front – by the chain's place, where it can begin; the bottom edge – `atMin`): a block before it, also one lying on a fixed
+ * block the chain would jump it behind, stays. The block itself stands in the chain where the axis shows it (D701: at its hour beside a fixed block it lies on; a buffer
  * of decompression – right after its block's end). Each one planned no later than the block goes behind it, in the order the axis
  * showed them (fractional starts just after the block's: the forecast keeps the planned order). Then the changed day is counted until nothing moves: a
  * block is written where the forecast now shows it when it moved later, when it had to go behind the block, once written,
@@ -127,8 +128,14 @@ export function pushApart(ctx: DayContext, state: DayState, plan: readonly PlanB
   // D708: counted by the chain (`ForecastInput.chain`) – before the change as after it, as every push was counted before the rigid axis; the
   // block put stands in it as the axis shows it (`pinned`, D701: at its hour beside a fixed block it lies on – what comes after it is pushed
   // behind it, never behind the fixed one for it).
-  const forecastOf = shownForecaster(ctx, state, true, new Set([id]))
+  // The other blocks the change put (`placed`, a group) are pinned too: each holds its start as the axis shows it.
+  const forecastOf = shownForecaster(ctx, state, true, new Set([id, ...(opts.placed ?? [])]))
   const before = byId(forecastOf(state.blocks))
+  // D708: where the rigid axis shows the blocks before the change – what is „after” the block's place and in which order.
+  const onAxis = byId(shownForecaster(ctx, state)(state.blocks))
+  const runs = [...onAxis.values()].filter((p) => p.running && !p.bg)
+  /** A block waiting under the block running in front (it runs over its hour): it begins only after it – the chain's place counts for it. */
+  const underRun = (p: Placed): boolean => runs.some((r) => r.block.id !== p.block.id && p.from >= r.from && p.from < r.to)
   const typeAt = (k: number) => settingsAtMinute(ctx.snapshot, state.facts, k).dayType
   const after = blockInfos(g, plan, state.facts, ctx.snapshot.settings, routineCostsIn(ctx), typeAt)
   const x = after.find((b) => b.id === id)
@@ -140,7 +147,13 @@ export function pushApart(ctx: DayContext, state: DayState, plan: readonly PlanB
   const xStart = x.start ?? (x.decompress?.source != null && x.anchor != null ? (forecastOf(after).find((p) => p.block.id === id)?.from ?? null) : null)
   if (xStart == null) return []
   const at = opts.atMin != null ? idxOfLogical(g, opts.atMin) : xStart
-  const isAfter = (b: BlockInfo) => (opts.only ? opts.only.has(b.id) : before.get(b.id)!.from >= at)
+  const isAfter = (b: BlockInfo) => {
+    if (opts.only) return opts.only.has(b.id)
+    const p = onAxis.get(b.id)
+    return p ? p.from >= at || (underRun(p) && before.get(b.id)!.from >= at) : before.get(b.id)!.from >= at
+  }
+  /** Where the axis shows a block before the change (the chain's place without one). */
+  const axisFrom = (b: BlockInfo): number => onAxis.get(b.id)?.from ?? before.get(b.id)!.from
   // The block's own group stays where the block joined it (D492): only what comes after the group makes room.
   const following = after.filter((b) => b.id !== id && b.id !== x.alongside && !opts.placed?.has(b.id) && pushable(b, state.facts) && before.has(b.id) && isAfter(b))
   if (!following.length) return []
@@ -152,15 +165,16 @@ export function pushApart(ctx: DayContext, state: DayState, plan: readonly PlanB
     return opts.hold ? Math.min(idxOfLogical(g, opts.hold(b, lm(k))), lastIdx) : k
   }
   // The starts tried: those behind the block just after its start, in the order the axis showed them.
-  const behind = following.filter((b) => b.start! <= xStart).sort((p, q) => before.get(p.id)!.from - before.get(q.id)!.from || p.start! - q.start! || (p.id < q.id ? -1 : 1))
+  const behind = following.filter((b) => b.start! <= xStart).sort((p, q) => axisFrom(p) - axisFrom(q) || p.start! - q.start! || (p.id < q.id ? -1 : 1))
   const start = new Map(following.map((b) => [b.id, b.start!]))
   behind.forEach((b, k) => start.set(b.id, xStart + (k + 1) / (behind.length + 1)))
   const lifted = new Set(behind.map((b) => b.id))
   const written = new Set<string>()
   const count = () => byId(forecastOf(after.map((b) => (start.has(b.id) ? { ...b, start: start.get(b.id)! } : b))))
-  // The other blocks the change put (`placed`): each holds its start – a block of the push (one lifted or written already, or shown
-  // later than before the change: the change moved it there) shown right before it while it stands later than its start goes behind it
-  // (fractional starts just after its start: the latest lifted nearest behind it, so the order the axis showed them stays). A block the
+  // The other blocks the change put (`placed`): each holds its start (pinned in the chain) – a block of the push (one lifted or written
+  // already, or shown later than before the change: the change moved it there) that runs into it goes behind it, the latest one first
+  // (one shown right before it while it stands later than its start – now or „Przedłuż” put it there – too; fractional starts just after its
+  // start: the latest lifted nearest behind it, so the order the axis showed them stays). A block the
   // change did not touch stays when it starts before the placed one – a placed block after it may stand a transition buffer later, as any
   // block after it; one planned at the placed one's very start is on the place taken and goes behind it (T1750). Starts only grow.
   const others = opts.placed ? after.filter((b) => b.id !== id && opts.placed!.has(b.id) && b.start != null && b.alongside == null && !b.bg) : []
@@ -172,9 +186,12 @@ export function pushApart(ctx: DayContext, state: DayState, plan: readonly PlanB
     const out: Array<[string, BlockInfo]> = []
     for (const q of others) {
       const i = fg.findIndex((p) => p.block.id === q.id)
-      const prev = i > 0 ? fg[i - 1]!.block.id : null
-      if (prev == null || fg[i]!.from <= q.start! || !start.has(prev) || start.get(prev)! > q.start!) continue
-      if (!lifted.has(prev) && !written.has(prev) && fg[i - 1]!.from <= before.get(prev)!.from && start.get(prev)! < q.start!) continue
+      if (i < 0) continue
+      const here = fg[i]!
+      const by = here.from > q.start! ? fg[i - 1] : fg.filter((p) => p !== here && start.has(p.block.id) && p.from < here.to && p.to > here.from).sort((a, b) => b.from - a.from)[0]
+      const prev = by?.block.id
+      if (by == null || prev == null || !start.has(prev) || start.get(prev)! > q.start!) continue
+      if (!lifted.has(prev) && !written.has(prev) && by.from <= before.get(prev)!.from && start.get(prev)! < q.start!) continue
       out.push([prev, q])
     }
     return out

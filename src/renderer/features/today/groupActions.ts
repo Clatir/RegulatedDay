@@ -173,14 +173,14 @@ export interface DaySpread {
   date: string
   plan: readonly PlanBlock[]
   pushed: readonly PushedBlock[]
-  /** The blocks the move put (moved, copied, brought) – where it put them: „Rozsuń” only while they stand there. */
-  moved: ReadonlyArray<{ id: string; startMin: number | null }>
+  /** The blocks the move put (moved, copied, brought, lengthened) – where it put them and how long: „Rozsuń” only while they stand so in the day's file. */
+  moved: ReadonlyArray<{ id: string; startMin: number | null; durationMin: number }>
 }
 
-/** A day's „Rozsuń” after a move: `moved` – the ids of the blocks it put, their starts as `plan` (the plan the move left) has them. */
+/** A day's „Rozsuń” after a move: `moved` – the ids of the blocks it put, their starts and lengths as `plan` (the plan the move left) has them. */
 export function daySpread(date: string, plan: readonly PlanBlock[], pushed: readonly PushedBlock[], moved: Iterable<string>): DaySpread {
   const ids = new Set(moved)
-  return { date, plan, pushed, moved: plan.filter((b) => ids.has(b.id)).map((b) => ({ id: b.id, startMin: b.startMin })) }
+  return { date, plan, pushed, moved: plan.filter((b) => ids.has(b.id)).map((b) => ({ id: b.id, startMin: b.startMin, durationMin: b.durationMin })) }
 }
 
 /** The overlap of several days in one (the blocks of all of them, the earliest fixed start). */
@@ -194,8 +194,9 @@ export function joinedOverlap(list: ReadonlyArray<Overlap | undefined>): Overlap
 /**
  * „Rozsuń” (D708 p. 2): the push apart of before (D367) on a click – the starts counted at the move written over each day's file in its turn
  * (each over the block as the file holds it then), only on a day whose pushed blocks still start where the move left them and whose moved blocks
- * still stand where it put them (changed since – a „Cofnij” of the move, another move – nothing of that day: „Plan zmienił się…”). Written – the line of `view` „Przesunięto N bloków · Cofnij” (the fields' „Cofnij”, D313), today's
- * bar hears it (the marker of variants). Returns what to say when nothing was written.
+ * still stand in its file where it put them, as long (changed since – a „Cofnij” of the move, another move, an edge – nothing of that day:
+ * „Plan zmienił się…”). Written – the line of `view` „Przesunięto N bloków · Cofnij” (the fields' „Cofnij”, D313), today's bar hears it (the
+ * marker of variants). Returns what to say when nothing was written.
  */
 export async function spreadDays(view: GroupView, spreads: readonly DaySpread[], at = Date.now()): Promise<string | void> {
   const today = logicalDayOf(at)
@@ -210,14 +211,16 @@ export async function spreadDays(view: GroupView, spreads: readonly DaySpread[],
       const file = files[d.date] ?? null
       const raw = dayRaw(file, d.date)
       const byId = new Map(d.plan.map((b) => [b.id, b]))
+      const inFile = new Map(dayFileFrom(raw, d.date).blocks.map((b) => [b.id, b]))
       const stands =
         d.pushed.every((p) => {
           const b = byId.get(p.id)
           return b != null && blockNow(raw, d.date, b).startMin === p.fromMin
         }) &&
         d.moved.every((m) => {
-          const b = byId.get(m.id)
-          return b == null || blockNow(raw, d.date, b).startMin === m.startMin
+          // Gone from the day's file (a „Cofnij” of a move to another day took it back) – changed.
+          const now = inFile.get(m.id)
+          return now != null && now.startMin === m.startMin && now.durationMin === m.durationMin
         })
       if (!stands) {
         moved = true

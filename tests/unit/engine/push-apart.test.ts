@@ -140,12 +140,13 @@ describe('D367 – rozsuwanie: kolejne bloki elastyczne dostają nowe godziny', 
     expect(w.at('po')).toEqual({ startMin: lm('11:30'), endMin: lm('11:45') })
   })
 
-  it('blok zaplanowany przed wstawionym, a pokazany za nim (przeskoczył stały), dostaje godzinę, w której stoi – inaczej prognoza postawiłaby wstawiony za nim', () => {
+  it('blok zaplanowany przed wstawionym, leżący na stałym (łańcuch pokazałby go za nim) – zostaje na swojej godzinie; wstawiony stoi na swojej (D708, D701)', () => {
     const plan = [flex('b', '09:00', 60), fixed('f', '09:30', 60, 'posilek')]
     const s = day(plan)
     const changed = withBlock(plan, flex('x', '09:10', 15))
     const out = push(s, '08:00', changed, 'x')
-    expect(moves(out)).toEqual(['b 09:00→10:35–11:35'])
+    // Before (the chain's „after”): b written at 10:35, behind the fixed block – the rigid axis shows it at 09:00, before x.
+    expect(moves(out)).toEqual([])
     const w = written(s, '08:00', changed, out)
     expect(w.at('x')).toEqual({ startMin: lm('09:10'), endMin: lm('09:25') })
   })
@@ -254,13 +255,15 @@ describe('D367 – zapisane godziny to te, które prognoza pokaże po zapisie (p
   })
 
   it('bloki idące za wstawionym zachowują kolejność z osi (nie z identyfikatorów)', () => {
-    // zz (planned 10:00) and aa (10:30) wait behind p and stand at 12:00 and 12:30; x put at 12:00 goes before both.
+    // zz (planned 10:00) and aa (10:30) wait under the running p (to 12:00): they begin after it – x put at 12:00 goes before both (D708: a block
+    // under the block running in front counts by the chain's place; not running – it stands at its hour, before x, and stays).
     const plan = [flex('p', '09:00', 180), flex('zz', '10:00', 30), flex('aa', '10:30', 30)]
-    const s = day(plan)
+    const s = day(plan).start('p', '09:00')
     const changed = withBlock(plan, flex('x', '12:00', 60))
-    const out = push(s, '08:00', changed, 'x')
+    const out = push(s, '10:00', changed, 'x')
     expect(moves(out)).toEqual(['zz 10:00→13:00–13:30', 'aa 10:30→13:30–14:00'])
-    written(s, '08:00', changed, out)
+    written(s, '10:00', changed, out)
+    expect(push(day(plan), '08:00', changed, 'x')).toEqual([])
   })
 
   it('za ostatnią minutą doby: zapis 03:59, na osi tam, gdzie postawi go prognoza – kolejność zostaje', () => {
