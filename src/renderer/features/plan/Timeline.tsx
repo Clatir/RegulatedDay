@@ -353,6 +353,7 @@ export function Timeline({
   onCreate,
   clickCreates = true,
   onMove,
+  copyDenied,
   onResize,
   resizeNote,
   edgeLimits,
@@ -404,6 +405,8 @@ export function Timeline({
    * at after it (a template's morning the day's wake moves – D372), where it is held until the day shows it.
    */
   onMove?: (id: string, startMin: number) => BlockSpan | false | void
+  /** D706, D707 (review r2): why a copy (Ctrl) of block `id` may not stand at `startMin` – its ghost shows it refused; null – it may. */
+  copyDenied?: (id: string, startMin: number) => string | null
   /**
    * A block's edge dragged (D365): its new span – the end moved alone (`end`) or the start with the same end (`top`) – and
    * the span it was shown over when grabbed (`shown`: what the drop is counted against, not what the day shows by then).
@@ -710,17 +713,20 @@ export function Timeline({
 
   /** D513: the drag `d` makes a copy – Ctrl held (`e`: the last event of the pointer or of the key), the body dragged, a copy taken here. */
   const copyOn = (d: Drag, e: { ctrlKey: boolean }): boolean => (!!onCopy || d.group) && d.edge == null && e.ctrlKey
-  /** D513: the copy where it would stand while it is held – a dashed tile with its name and hours (the block stays at its place). */
-  const copyGhost = (i: TimelineItem | undefined, at: BlockSpan) =>
-    i && (
+  /** D513: the copy where it would stand while it is held – a dashed tile with its name and hours (the block stays at its place); refused (`copyDenied`) – rose, said. */
+  const copyGhost = (i: TimelineItem | undefined, at: BlockSpan) => {
+    const denied = i ? (copyDenied?.(i.id, at.startMin) ?? null) : null
+    return (
+      i && (
       <div
         key={`copy-${i.id}`}
         data-of={i.id}
         className="pointer-events-none absolute right-0 left-0 z-20 overflow-hidden rounded-[3px] border border-dashed px-1.5 text-left leading-tight shadow-lg"
-        style={{ top: y(at.startMin), height: Math.max(MIN_H, (at.endMin - at.startMin) * PPM - 1), background: blockFill(i.color, brightness), borderColor: i.color }}
+        style={{ top: y(at.startMin), height: Math.max(MIN_H, (at.endMin - at.startMin) * PPM - 1), background: denied ? 'rgb(212 154 151 / 0.12)' : blockFill(i.color, brightness), borderColor: denied ? 'var(--color-rose)' : i.color }}
         data-testid="copy-ghost"
         data-start={at.startMin}
         data-end={at.endMin}
+        data-denied={denied ? 'true' : undefined}
       >
         <div className="flex min-w-0 items-baseline gap-1.5 pt-0.5 text-[12px]">
           <span className="shrink-0 text-muted" aria-hidden="true">
@@ -730,9 +736,12 @@ export function Timeline({
         </div>
         <div className="num truncate text-[11px] text-muted">
           {logicalClock(at.startMin)}–{logicalClock(at.endMin)}
+          {denied ? ` · ${denied}` : ''}
         </div>
       </div>
+      )
     )
+  }
 
   const box = (i: TimelineItem) => {
     const { dragged, pushedTo, waiting, start, end } = spanOf(i)

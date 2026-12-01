@@ -31,6 +31,8 @@ import { countedAll, undoCopies } from './groupDrag'
 export const clipCopiedText = (n: number): string => groupLineText({ verb: 'Skopiowano do schowka:', n })
 /** Ctrl+V onto a day gone by (a day gone is history). */
 export const PASTE_PAST_TEXT = 'Na miniony dzień nie wkleisz – wybierz dzisiejszy albo późniejszy.'
+/** A copy (Ctrl + drag) of a block gone by of today dropped before now (D706, D707): refused – said (its ghost was rose). */
+export const COPY_BEFORE_NOW_TEXT = 'Kopia minionego bloku staje najwcześniej „teraz”.'
 /** Ctrl+V in „Tydzień” / „3 dni” with the pointer over no day. */
 export const PASTE_WHERE_TEXT = 'Wskaż kursorem dzień, na który wkleić bloki.'
 

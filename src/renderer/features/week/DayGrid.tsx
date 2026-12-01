@@ -55,13 +55,13 @@ import { horizonSource, tileSource, type TileSource } from '../plan/costSourceSa
 import { sourceDiff, sourceDiffText, templateIndexOn, type SourceBlock } from '@shared/engine/costSource'
 import { renameDayBlock } from '../plan/nameSave'
 import { onTileName, renameInfo, TileNameField, useOpenWait, useTileRename, type OpenWait, type RenameInfo, type TimelineRename } from '../plan/tileRename'
-import { copyDayBlock, moveWeekBlock, unrunMoved } from './weekMove'
+import { afterMoveWeek, copyDayBlock, moveWeekBlock } from './weekMove'
 import { aheadDropOk } from '@shared/engine/moveAhead'
 import { showWeekLine } from './weekActions'
 import { blockDashed, blockRinged, blockStateText, boundaryLine, columnLabel, dayHeading, regenLine, WEEKDAY_FULL, type Tone } from './weekText'
-import { DENIED_TEXT, dropOn, dropStart, dropStays, sameDrop, weekOnto, type BlockDrop } from './weekViews'
+import { BEFORE_NOW_TEXT, DENIED_TEXT, dropOn, dropStart, dropStays, sameDrop, weekOnto, type BlockDrop } from './weekViews'
 import { inParallelZone, tileAt } from '../plan/parallelDrag'
-import { afterAnswer, undoEditToast, UNRUN_WAITS_TEXT } from '../today/dayActions'
+import { undoEditToast } from '../today/dayActions'
 import { inWeek, stateOfWeek, useWeekGroup, type WeekGroup } from './weekSelect'
 import { clipText } from '@shared/engine/blockPaste'
 import { focusIn, useBlockClipboard } from '../../lib/useBlockClipboard'
@@ -440,11 +440,7 @@ export function DayGrid({
       const m = { blockId: h.id, name: h.name, names: namesOf(h.date), from: h.date, to: latest.current.days[at.index]!.date, startMin: at.startMin, ...(onto ? { onto } : {}), ...(h.ahead ? { ahead: true as const } : {}) }
       const res = await moveWeekBlock(m)
       // D706: a begun block gone by – its run off the day, the line of the columns with one „Cofnij” of both; a question – after your answer.
-      if (res.begun && res.status === 'saved') await unrunMoved(m, res)
-      else if (res.begun && res.status === 'pending' && res.wrote?.length) {
-        toast(UNRUN_WAITS_TEXT, 'info', 8000)
-        afterAnswer(res.wrote, () => void unrunMoved(m, { ...res, status: 'saved' }))
-      } else if (res.push) showWeekLine(res.push)
+      if (!(await afterMoveWeek(m, res)) && res.push) showWeekLine(res.push)
       // D492: „Równolegle z …” – with „Cofnij” when no line above the columns takes it back.
       if (res.parallel) {
         const u = res.parallel.undo
@@ -525,7 +521,7 @@ export function DayGrid({
         (days) => {
           if (lift.current !== h) return
           h.counted = days
-          placeGroup(h.plain, copyingRef.current)
+          placeGroup(copyingRef.current ? h.copyAt : h.plain, copyingRef.current)
         },
         () => undefined
       )
@@ -561,9 +557,11 @@ export function DayGrid({
       // D706: a block gone by – before now of today the drop is refused (it goes back, as before).
       const beforeNow = L.days[i].date === L.today && !aheadDropOk(startMin, logicalMinuteOf(L.today, Date.now()))
       // A block that only copies (D707) moves nowhere without Ctrl.
-      const plain = h.copyOnly || (h.ahead && !on.denied && beforeNow) ? { ...on, denied: true } : on
-      // D707: a copy goes to any day from today on, also from a day gone by; a block gone by of today – not before now (as its move).
-      h.copyAt = { index: i, startMin, denied: L.days[i].date < L.today || (h.ahead && beforeNow) }
+      const plain: BlockDrop = h.copyOnly ? { ...on, denied: true } : h.ahead && !on.denied && beforeNow ? { ...on, denied: true, beforeNow: true } : on
+      // D707: a copy goes to any day from today on, also from a day gone by; one of a block that is no move (gone by of today, only copying) – not before
+      // now (review r2: one rule with the copy of „Dziś”).
+      const lateCopy = (h.ahead || h.copyOnly) && beforeNow && L.days[i].date >= L.today
+      h.copyAt = { index: i, startMin, denied: L.days[i].date < L.today || lateCopy, ...(lateCopy ? { beforeNow: true as const } : {}) }
       // D492: over the right part of another block of the column – a drop onto it (beside it, or after its full group); a group never (D531), a block gone by never (D706).
       const onto = plain.denied || h.members || h.ahead ? null : ontoAt(h.id, L.days[i], ev.clientX, ev.clientY, L.max)
       const next: BlockDrop = onto ? { ...plain, startMin: onto.startMin, onto } : plain
@@ -571,7 +569,8 @@ export function DayGrid({
       h.plain = plain
       setCopying(ev.ctrlKey)
       copyingRef.current = ev.ctrlKey
-      placeGroup(plain, ev.ctrlKey)
+      // A group held with Ctrl – the places of its copies (review r2: a block that only copies has no place to move to).
+      placeGroup(ev.ctrlKey ? h.copyAt : plain, ev.ctrlKey)
       const band = shown(ev.ctrlKey)!
       if (!band) return
       setDrop((was) => (was && sameDrop(was.at, band) && was.copy === ev.ctrlKey ? was : { blockId: h.id, at: band, durationMin: h.durationMin, from: h.date, fromStart: h.startMin, copy: ev.ctrlKey, group: h.members != null, ahead: h.ahead }))
@@ -605,7 +604,7 @@ export function DayGrid({
         setCopying(ev.ctrlKey)
         copyingRef.current = ev.ctrlKey
         // A copy takes no anchored block (T1756): the places of the group change with Ctrl.
-        placeGroup(h.plain, ev.ctrlKey)
+        placeGroup(ev.ctrlKey ? h.copyAt : h.plain, ev.ctrlKey)
         const band = shown(ev.ctrlKey)
         if (band) setDrop((was) => (was && sameDrop(was.at, band) && was.copy === ev.ctrlKey ? was : { blockId: h.id, at: band, durationMin: h.durationMin, from: h.date, fromStart: h.startMin, copy: ev.ctrlKey, group: h.members != null, ahead: h.ahead }))
         return
@@ -931,7 +930,7 @@ function DayColumn({
         ))}
         {/* The place a new or a dragged block would take – where the blocks stand, right of the strip (T1288). */}
         {shown && <RangeBand range={shown} lo={lo} ppm={ppm} testId={held ? 'week-range' : 'week-range-waiting'} />}
-        {drop && <DropBand range={{ startMin: drop.startMin, endMin: drop.startMin + drop.durationMin }} lo={lo} ppm={ppm} denied={drop.denied} note={drop.onto?.text} />}
+        {drop && <DropBand range={{ startMin: drop.startMin, endMin: drop.startMin + drop.durationMin }} lo={lo} ppm={ppm} denied={drop.denied} beforeNow={drop.beforeNow === true} note={drop.onto?.text} />}
         {drop && trialDays && <WeekTrial want={trial} days={trialDays} top={(drop.startMin + drop.durationMin - lo) * ppm + 2} />}
         {bands.map((x) => (
           <DropBand key={x.key} range={{ startMin: x.startMin, endMin: x.startMin + x.durationMin }} lo={lo} ppm={ppm} denied={false} testId="week-group-drop" of={x.key} />
@@ -954,7 +953,7 @@ function renameOf(r: TimelineRename, date: string, id: string): BlockRename {
 }
 
 /** The place a block being dragged would take (D417): its hours; over a day gone by – refused, said in words. */
-function DropBand({ range, lo, ppm, denied, note, testId = 'week-drop', of }: { range: GridRange; lo: number; ppm: number; denied: boolean; note?: string; testId?: string; of?: string }) {
+function DropBand({ range, lo, ppm, denied, beforeNow, note, testId = 'week-drop', of }: { range: GridRange; lo: number; ppm: number; denied: boolean; beforeNow?: boolean; note?: string; testId?: string; of?: string }) {
   return (
     <div
       className={cx('num pointer-events-none absolute right-0 left-0 z-20 overflow-hidden rounded-[3px] border border-dashed px-1 text-[11px] leading-[14px] text-fg', denied ? 'border-rose bg-rose/10' : 'border-lamp bg-lamp/20')}
@@ -967,7 +966,7 @@ function DropBand({ range, lo, ppm, denied, note, testId = 'week-drop', of }: { 
       data-note={note}
     >
       {logicalClock(range.startMin)}–{logicalClock(range.endMin)}
-      {denied ? ` · ${DENIED_TEXT}` : ''}
+      {denied ? ` · ${beforeNow ? BEFORE_NOW_TEXT : DENIED_TEXT}` : ''}
       {/* D492: a drop onto a block – „Równolegle z …”, or the note of a full group. */}
       {note ? ` · ${note}` : ''}
     </div>

@@ -10,7 +10,7 @@
 import { DRAG_STEP_MIN, type PlanBlock } from '../model/plan'
 import { draggableKind, type BlockInfo } from './blocks'
 import type { DayState } from './day'
-import { isRunning, type BlockFact } from './facts'
+import { isRunning, pausedPlaceOf, type BlockFact } from './facts'
 
 /**
  * A block of today the axis drags only to now or later (D706): of its own hour or „po bloku” (not of a layer), not running, not taken off the plan
@@ -19,9 +19,31 @@ import { isRunning, type BlockFact } from './facts'
  * drags anyway (`movableBlock`) is not one (the caller says so).
  */
 export function aheadBlock(b: BlockInfo, f: BlockFact | undefined, endIdx: number, nowIdx: number): boolean {
-  if (!draggableKind(b) || (b.anchor == null && b.start == null)) return false
+  // A buffer of decompression (D386) is no block of its own hour to carry anywhere: it stands after its block (review r2).
+  if (!draggableKind(b) || b.decompress != null || (b.anchor == null && b.start == null)) return false
   if (f?.startedAt != null ? isRunning(f) : f?.parkedAt != null || f?.cancelledAt != null) return false
   return endIdx <= nowIdx
+}
+
+/**
+ * Where a block of today is gone by for D706 (an index) – one rule for the axes („Dziś” `dayItems`, „Tydzień” `week.ts`) and the move (`weekMove.ts`
+ * `movingOf`, the energy on trial): over – its end (also one ended early by „Zakończ o…”); paused – its plan's end (`planEnd`; one a start swapped with,
+ * D478, waits at its place to come – `placed` – null: never gone by); not begun – where the forecast puts it (`placed`), at the latest its plan's end (the
+ * forecast holds one „po bloku” at now). Null – no end known.
+ */
+export function aheadEnd(f: BlockFact | undefined, placed: { to: number } | undefined, planEnd: number | null): number | null {
+  if (f?.startedAt != null) {
+    if (f.endedAt != null) return f.endedAt
+    return pausedPlaceOf(f) != null && placed ? null : planEnd
+  }
+  const shown = placed?.to ?? planEnd
+  return shown == null ? null : planEnd != null ? Math.min(shown, planEnd) : shown
+}
+
+/** D706: the block `b` of today is one the axis drags to now or later (`aheadBlock` at `aheadEnd` – the caller says it is not `movableBlock`). */
+export function isAhead(b: BlockInfo, f: BlockFact | undefined, placed: { to: number } | undefined, planEnd: number | null, nowIdx: number): boolean {
+  const end = aheadEnd(f, placed, planEnd)
+  return end != null && aheadBlock(b, f, end, nowIdx)
 }
 
 /** A block „po bloku” moved (D706): its anchor becomes the hour it is put at (D708 p. 3) – the change writes `anchor: null` with the start. */

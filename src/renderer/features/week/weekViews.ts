@@ -112,6 +112,8 @@ export interface BlockDrop {
   startMin: number
   /** A day gone by (D417): the block is shown refused and a drop there changes nothing. */
   denied: boolean
+  /** D706, D707: refused because it is before now of today (a block gone by, its copy, a copy of a block that only copies) – the band says so. */
+  beforeNow?: true
   /** Dropped onto a block of the column (D492): beside it, or after its full group; absent – a move to `startMin`. */
   onto?: WeekOnto
 }
@@ -180,6 +182,8 @@ export const dropStays = (from: string, to: string, was: number, now: number): b
 
 /** The words over the band of a refused drop. */
 export const DENIED_TEXT = 'dzień minął'
+/** D706, D707: the band of a place before now of today a block gone by (or a copy that is no move) may not take. */
+export const BEFORE_NOW_TEXT = 'przed „teraz”'
 
 /** The first line of a day of „Agenda”: „Dziś · środa 18.11”, „Jutro · czwartek 19.11”, else „piątek 20.11”. */
 export function agendaHeading(date: string, today: string): string {

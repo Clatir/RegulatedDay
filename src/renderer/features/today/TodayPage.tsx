@@ -9,7 +9,7 @@ import { costText } from '@shared/costText'
 import { durationLabel, logicalClock, plDate } from '@shared/format'
 import { clipText } from '@shared/engine/blockPaste'
 import { focusIn, useBlockClipboard } from '../../lib/useBlockClipboard'
-import { clipCopiedText, pasteBlocks } from '../plan/blockPaste'
+import { clipCopiedText, COPY_BEFORE_NOW_TEXT, pasteBlocks } from '../plan/blockPaste'
 import { proposeExchange, type ExchangeProposal } from '@shared/engine/exchange'
 import { freedByEdit } from '@shared/engine/gaps'
 import { detectLateWake, lateWakeSeenId } from '@shared/engine/lateWake'
@@ -83,6 +83,7 @@ import { copyDayBlock } from '../week/weekMove'
 import { addChange, dragChange, dragTaken, moveOverlap, moveSpread, panelChange, panelTakes, parallelChange, parallelHint, planAfter, pushedSpans, pushedStarts, warnsOnBuffer, withBufferPushes, type DayChange } from './dayPush'
 import { fixedOverlapText, overlapWords, SPREAD_LABEL } from '@shared/engine/rigid'
 import { aheadDropOk, unanchored, withoutRun } from '@shared/engine/moveAhead'
+import { BEFORE_NOW_TEXT } from '../week/weekViews'
 import { daySpread, spreadDays } from './groupActions'
 import { decompressWarning } from '@shared/engine/decompress'
 import { estimateOf, type CaseItem } from '@shared/engine/cases'
@@ -513,7 +514,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    * block put in – with the blocks it pushes apart as one edit of the day (the bar's „Przesunięto N bloków · Cofnij”,
    * D367); nothing pushed: the change alone, as before.
    */
-  const saveChange = async (c: DayChange, sent?: { entry: EditEntry | null; made: RawRecord | null }) => {
+  const saveChange = async (c: DayChange, sent?: { entry: EditEntry | null; made: RawRecord | null; state?: SendState }) => {
     // D368: a block shortened today by its bottom edge frees its end – the bar may ask about the gap (a move, the top edge: no).
     const freed = isToday && c.was ? freedByEdit(model.state, c.was, c.block) : null
     // D583: with the blocks the buffers of decompression of the day after the change move – written and counted with the rest.
@@ -664,10 +665,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    */
   const copyHere = (id: string, startMin: number) => {
     const b = plan.find((x) => x.id === id)
-    // D706 (review r1): a copy of a block gone by of today – not before now (as its move; „Tydzień” refuses the place).
-    if (b && axis.items.find((i) => i.id === id)?.ahead && !aheadDropOk(startMin, logicalMinuteOf(date, Date.now()))) return
+    // D706, D707 (review r1, r2): a copy of a block gone by of today – not before now (as its move; one rule with „Tydzień”): refused, said.
+    if (b && copyDeniedAt(id, startMin)) return void toast(COPY_BEFORE_NOW_TEXT, 'info')
     if (b) void copyDayBlock({ blockId: id, name: blockName(b, names), from: date, to: date, startMin })
   }
+  /** Why a copy (Ctrl) of tile `id` may not stand at `startMin` (its ghost says it): a block gone by of today – before now. */
+  const copyDeniedAt = (id: string, startMin: number): string | null => (isToday && axis.items.find((i) => i.id === id)?.ahead && !aheadDropOk(startMin, logicalMinuteOf(date, Date.now())) ? BEFORE_NOW_TEXT : null)
   const ontoShown = (id: string) => {
     const i = axis.items.find((x) => x.id === id)
     return i ? { startMin: i.startMin, endMin: i.endMin } : null
@@ -986,6 +989,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               clickCreates={false}
               // D513: dropped with Ctrl held – a copy at that hour, the original where it is (today and later), pushing apart as a new block.
               onCopy={date >= today ? copyHere : undefined}
+              copyDenied={copyDeniedAt}
               // D531: a selected block of two and more drags the group – the same difference for each (with Ctrl – its copy), today and later.
               groupDrag={
                 date >= today

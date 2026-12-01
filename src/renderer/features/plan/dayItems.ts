@@ -6,7 +6,7 @@
  * to come – from the assumed check-in, T2430; today the blocks of the plan not begun before now as if they ran by the plan, drawn as assumed – D641).
  */
 import { movableBlock, plannedSpan } from '@shared/engine/blocks'
-import { aheadBlock } from '@shared/engine/moveAhead'
+import { isAhead } from '@shared/engine/moveAhead'
 import { namedById } from '@shared/blockName'
 import { namingOf } from '@shared/engine/context'
 import { dueBadge } from '@shared/engine/caseDates'
@@ -170,7 +170,7 @@ export function dayAxis(model: DayModel, names: Names, now: number | null, today
       movable: movableBlock(info, f, to, nowIdx),
       // D706: today a block gone by drags by its body to now or later – over (its end), paused after its plan's end (not one a start swapped with – it
       // waits at its place to come), not begun after its plan's end (the forecast may hold one „po bloku” at now).
-      ...(today != null && model.date === today && nowIdx != null && !swapped && !movableBlock(info, f, to, nowIdx) && aheadBlock(info, f, f?.startedAt != null ? (f.endedAt ?? span?.end ?? to) : span ? Math.min(to, span.end) : to, nowIdx) ? { ahead: true as const } : {})
+      ...(today != null && model.date === today && nowIdx != null && !movableBlock(info, f, to, nowIdx) && isAhead(info, f, placed.get(p.id), span?.end ?? null, nowIdx) ? { ahead: true as const } : {})
     })
   }
   // Blocks begun outside the plan („Pracuję”, a block begun by hand) or taken out of it after they began (D336): where

@@ -16,7 +16,7 @@ import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
 import { placeLogical } from '@shared/time/day'
 import { dayAxis } from '@renderer/features/plan/dayItems'
-import { moveBegunBlock, pushDayBlocks, putChange, UNRUN_WAITS_TEXT } from '@renderer/features/today/dayActions'
+import { afterAnswer, moveBegunBlock, pushDayBlocks, putChange, RERUN_FAILED_TEXT, UNRUN_FAILED_TEXT, UNRUN_WAITS_TEXT, unrunStayedText } from '@renderer/features/today/dayActions'
 import { dragChange } from '@renderer/features/today/dayPush'
 import { useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
@@ -110,8 +110,58 @@ describe('D706 – miniony blok przeciąga się na teraz albo w przyszłość', 
     expect(readFileSync('src/renderer/features/today/TodayPage.tsx', 'utf8')).toMatch(/const c = unanchored\(dragged\)/)
   })
 
-  it('kopia (Ctrl) minionego bloku w „Dziś” – przed „teraz” odmowa (jak przeniesienie, przegląd r1)', () => {
-    expect(readFileSync('src/renderer/features/today/TodayPage.tsx', 'utf8')).toMatch(/const copyHere = [\s\S]{0,400}?\.ahead && !aheadDropOk\(startMin, /)
+  it('kopia (Ctrl) minionego bloku w „Dziś” – przed „teraz” odmowa z dymkiem, duch odmowy (jak przeniesienie, przegląd r1, r2)', () => {
+    const page = readFileSync('src/renderer/features/today/TodayPage.tsx', 'utf8')
+    expect(page).toMatch(/const copyHere = [\s\S]{0,300}?copyDeniedAt\(id, startMin\)\) return void toast\(COPY_BEFORE_NOW_TEXT/)
+    expect(page).toMatch(/const copyDeniedAt = [^\n]*\.ahead && !aheadDropOk\(startMin, /)
+    expect(page).toMatch(/copyDenied=\{copyDeniedAt\}/)
+  })
+
+  it('IPC zawodzi przy `unrun` – plan wraca, dymek naszymi słowami; przy „Cofnij” (`rerun`) – „Nie cofnięto: przebieg nie wrócił – sprawdź oś” (przegląd r2)', async () => {
+    const m = model('11:00')
+    const s = stub(fileOf(PLAN))
+    s.timer.mockImplementationOnce(async () => {
+      throw new Error("Error invoking remote method 'rd:timer': boom")
+    })
+    const c = dragChange(m, 'a', { startMin: lm('14:00'), endMin: lm('14:00') }, null, { startMin: lm('14:00'), endMin: lm('14:00') }, true)!
+    const save = async (sent: Parameters<Parameters<typeof moveBegunBlock>[0]['save']>[0]) => ({ out: await pushDayBlocks(TODAY, s.files[TODAY] ?? null, (r) => putChange(r, TODAY, m.ctx.plan, c), [], sent) })
+    expect(await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save, lies: { text: null } })).toBe(false)
+    expect(useUi.getState().toasts.map((t) => t.text)).toContain(`Nie przeniesiono: ${UNRUN_FAILED_TEXT}`)
+    expect(startsOf(s.files[TODAY]).a).toBe(lm('09:00'))
+    expect(await moveBegunBlock({ date: TODAY, id: 'a', name: 'Pisanie', save, lies: { text: null } })).toBe(true)
+    s.timer.mockImplementationOnce(async () => {
+      throw new Error('boom')
+    })
+    expect(await useGroupLine.getState().lines.today!.undo()).toBe(`Nie cofnięto: ${RERUN_FAILED_TEXT}`)
+  })
+
+  it('czekanie na odpowiedź kończy się po czasie – dymek, że przebieg został (przegląd r2)', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const heard: Array<() => void> = []
+      ;(globalThis as unknown as { window: { rd: Partial<RdApi> } }).window = { rd: { onData: (cb: () => void) => (heard.push(cb), () => void heard.splice(0)) } }
+      const then = vi.fn()
+      const gaveUp = vi.fn()
+      afterAnswer([{ date: TODAY, entry: { rel: 'days/x.json', edits: [] } as unknown as EditEntry, made: null }], then, gaveUp, 1000)
+      vi.advanceTimersByTime(1000)
+      expect(gaveUp).toHaveBeenCalledTimes(1)
+      expect(then).not.toHaveBeenCalled()
+      expect(heard).toHaveLength(0)
+      expect(unrunStayedText('Pisanie')).toBe('Przebieg „Pisanie” został w dniu – przeniesienie nie zapisało się.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('bufor dekompresji miniony – nie przeciąga się (przegląd r2)', () => {
+    const s = new Scenario({ date: TODAY, plan: [...PLAN, { ...block({ id: 'buf', cat: 'inne', after: 'a', min: 10 }), origin: 'decompress', sourceId: 'a' }], wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null)
+    s.start('a', '09:00').end('a', '09:20')
+    const ctx = s.contextAt(s.at('11:00'))
+    const state = computeDay(ctx)
+    const m = { date: TODAY, ctx, state, energy: computeEnergy(ctx, state, { moduleOn: true }), dayFile: null } as unknown as DayModel
+    const axis = dayAxis(m, { ...names, settings: m.state.settings }, placeLogical(TODAY, lm('11:00')), TODAY)
+    expect(axis.items.find((i) => i.id === 'buf')?.ahead).toBeUndefined()
+    expect(axis.items.find((i) => i.id === 'k')?.ahead).toBe(true)
   })
 
   it('energia na próbę (N19): przeniesiony zaczęty – plan i korekty `unrun`; niezaczęty – sam plan', () => {
