@@ -9,10 +9,11 @@
  */
 import { COST_MAX, COST_MIN } from '../model/blockCosts'
 import { POOLS, type Costs, type Pool } from '../model/categories'
-import { compareEvents, isKnown, WHOLE_COST_FROM, type AnyEvent, type CloseHow, type EnergyEvent, type FeltCost } from '../model/events'
+import { compareEvents, isKnown, wholeRulesDay, type AnyEvent, type CloseHow, type EnergyEvent, type FeltCost } from '../model/events'
 import { templateDurationOn, templateVersionOn, type Template } from '../model/plan'
 import type { RulesSettings } from '../model/settings'
 import { addDays } from '../time/zone'
+import { dayEnd } from '../time/day'
 import { settingsAtMinute, type DayContext, type DayState } from './day'
 import { costChangesOf, startCostOf } from './costChange'
 import { anchorEffect } from './energy'
@@ -137,8 +138,9 @@ export function costsOfKey(settings: RulesSettings, key: string): Costs | null {
  * blocks in the foreground in the time before it – since the anchor or check-in before (anchors of the same minute share
  * it), at most 3 h – in proportion to their minutes, with the effect it had then: a signal the model did not foresee
  * says their costs were too low. A shared minute is the block's begun last. Null without a check-in or with the energy
- * module off at any moment of the day (`energyOn` – on all day). D695, D696: only blocks of the whole cost are evidence – one begun by a start
- * of rules before it (`WHOLE_COST_FROM`, a cost an hour) is none, so a day gone by gives none and the proposals stay in one unit.
+ * module off at any moment of the day (`energyOn` – on all day). D695, D696, T3328: only a day by the rules of the whole cost is evidence
+ * (`wholeRulesDay`, as the energy counts it – every block of it, also one begun by 1.39 on the update day); a day before them (its blocks an hour)
+ * gives none, so the proposals stay in one unit.
  */
 export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean): CostEvidence | null {
   if (!energyOn) return null
@@ -156,10 +158,13 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
   // without the routine's cost (T1372) up to the routine's first change its cost before it (T1432), with no change its cost now.
   const changes = costChangesOf(ctx, state.facts)
   const infos = new Map(state.blocks.map((b) => [b.id, b]))
+  const wholeDay = wholeRulesDay(ctx.events, dayEnd(ctx.date))
+  const dayGone = state.now >= g.length
   const runs: Array<{ id: string; from: number; to: number; keys: Array<{ from: number; key: string | null }> }> = []
   const whole = new Map<string, number>()
   for (const f of state.facts.blocks.values()) {
-    if (!f.planned || (f.startV ?? WHOLE_COST_FROM) < WHOLE_COST_FROM) continue
+    // D695, T3328: a day by the rules of the whole cost only (`wholeRulesDay` – as the energy counts it); a day before them – no evidence at all.
+    if (!f.planned || !wholeDay) continue
     const planned = f.planned
     const ofBlock = changes.get(f.id) ?? []
     const start = startCostOf(infos.get(f.id) ?? { categoryId: planned.categoryId, variantId: planned.variantId, costs: null, routineCosts: null }, planned, ofBlock)
@@ -181,9 +186,10 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
     let ran = 0
     for (const r of f.runs) ran += Math.max(0, (r.to === OPEN ? now : r.to) - r.from)
     const info = infos.get(f.id)
-    const span = planned.fixed && info && f.startedAt != null ? plannedSpan(info, infos) : null
+    const span = info?.fixed && f.startedAt != null ? plannedSpan(info, infos) : null
     const length = (span ? fixedEndOf(span.end, f.startedAt!, planned.durationMin) - f.startedAt! : planned.durationMin) + endShiftOf(f)
-    whole.set(f.id, Math.max(1, ran, f.endedAt != null ? 0 : length))
+    // Ended – or never ended on a day gone by (the energy closes it at its last run): it spent its whole by then – all it ran is the one block.
+    whole.set(f.id, Math.max(1, ran, f.endedAt != null || dayGone ? 0 : length))
   }
   const blockAt: Array<string | null> = new Array(Math.max(0, now)).fill(null)
   for (const r of runs.sort((a, b) => a.from - b.from)) {

@@ -17,6 +17,7 @@ import { logicalMinuteOf } from '../time/day'
 import { isBoundaryWork, plannedSpan, type BlockInfo } from './blocks'
 import { computeDay, type DayContext, type DayState } from './day'
 import type { EnergyState } from './energy'
+import { fixedEndOf } from './forecast'
 import { endShiftOf, OPEN, type BlockFact, type DayFacts } from './facts'
 import { atOf } from './grid'
 import { moveBetweenDays, moveGroup, moveRoots, newUserBlock, stayerStart, stayRuleOf, type StayRule } from './planEdit'
@@ -85,7 +86,8 @@ function zeroOf(state: DayState, info: BlockInfo, f: BlockFact, byId: Map<string
   let ext = 0
   for (let step = 0; ; step++) {
     let z: number | null = null
-    if (span) z = Math.max(span.end, f.startedAt) + ext
+    // One rule with the timer, the forecast and the energy (`fixedEndOf`): begun after its window – its start + its planned length.
+    if (span) z = fixedEndOf(span.end, f.startedAt, planned) + ext
     else {
       let ran = 0
       for (const r of f.runs) {

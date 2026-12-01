@@ -10,7 +10,7 @@ import { computeDay } from '@shared/engine/day'
 import { planWithBuffers, psychicCost } from '@shared/engine/decompress'
 import { computeEnergy, energyNow, shownOf } from '@shared/engine/energy'
 import { energyTrack } from '@shared/engine/energyTrack'
-import { reserveMessageId } from '@shared/engine/game'
+import { reserveMessageId, sightingOf } from '@shared/engine/game'
 import { idxOf } from '@shared/engine/grid'
 import { descentPlace, regenHere } from '@shared/engine/regenHere'
 import { plannedEndOf, timerNow } from '@shared/engine/timer'
@@ -18,6 +18,9 @@ import { reserveCauses, type CauseBlock } from '@shared/engine/reserveCause'
 import { engineView, reserveDescents } from '@shared/engineView'
 import { poolPoints } from '@shared/groupSummary'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
+import { wholeRulesDay, writtenWhole } from '@shared/model/events'
+import { variantTriggers } from '@shared/engine/variants'
+import { begunCosts } from '@shared/engine/costChange'
 import type { Costs, Pool } from '@shared/model/categories'
 import type { Answer } from '@shared/model/events'
 import type { PlanBlock } from '@shared/model/plan'
@@ -206,7 +209,7 @@ describe('przegląd r2', () => {
     expect(facts.descents).toEqual([])
     expect(drawn.atReserve.senses).toBe(true)
     const first = drawn.descents.find((d) => d.pool === 'senses' && d.message)!
-    expect(reserveDescents(state, ctx.events, facts, drawn)).toEqual([first])
+    expect(reserveDescents(state, ctx.events, facts, drawn)).toEqual([{ ...first, lineAt: first.at }])
     const view = engineView({ ctx, state, energy: facts, drawn, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, name: () => 'Inne', care: { waterOn: false, waterEveryMin: 45, breakAfterMin: 90, solitudeAfterMin: 30 }, modePrefs: { sessionMode: true, classMode: true }, pending: null })
     expect(view.tone).toBe('rezerwa')
     expect(view.lines.filter((l) => l.id.startsWith('reserve:')).map((l) => l.id)).toEqual([reserveMessageId(DATE, 'senses', first.at)])
@@ -304,5 +307,71 @@ describe('D695 – dzień miniony po staremu: zdarzenie 1.40 dopisane po jego ko
     expect(head('09:00') - head('09:30')).toBe(4.5)
     // „b” – 3 an hour for its 30 min: 4,5, as the day's rules count it (never the whole 9 of the new table).
     expect(head('11:00') - head('11:30')).toBe(4.5)
+    // Its tile says the same rules – the number an hour of the day's snapshot (never the whole of the new table).
+    const ctx = s.contextAt(s.at('03:59') + 6 * 3_600_000)
+    expect(begunCosts(ctx, state, state.blocks.find((b) => b.id === 'b')!).costs).toEqual({ head: 3, emotions: 1, senses: 1, body: 0 })
+  })
+})
+
+describe('przegląd r4', () => {
+  it('1: widzenie linii puli (z rysunku) przed zejściem z faktów – okno reakcji od zejścia, nie od widzenia', () => {
+    const s = sc([]).checkin('06:30', FULL).seen(reserveMessageId(DATE, 'senses', 60), '07:00')
+    const state = s.stateAt(s.at('09:00'))
+    const at = idxOf(state.grid, s.at('08:00'))
+    const d = { pool: 'senses' as const, at, recorded: true, silent: false, message: true }
+    expect(sightingOf(state, s.events)(d).seenAt).toBe(at)
+    // Its own line seen – that sighting.
+    const own = sc([]).checkin('06:30', FULL).seen(reserveMessageId(DATE, 'senses', at), '08:10')
+    const st = own.stateAt(own.at('09:00'))
+    expect(sightingOf(st, own.events)(d).seenAt).toBe(idxOf(st.grid, own.at('08:10')))
+  })
+
+  it('4: linia przemapowana na wcześniejszą minutę puli – zejście zachowuje własną minutę (wiek powiadomienia), linia – minutę widzianej', () => {
+    const s = sc([own(block({ id: 'a', cat: 'inne', at: '07:00', min: 60, fixed: true, origin: 'user' }), senses(95))]).checkin('06:30', FULL).start('a', '07:00')
+    s.seen(reserveMessageId(DATE, 'senses', 10), '07:05')
+    const ctx = s.contextAt(s.at('08:10'))
+    const state = computeDay(ctx)
+    const facts = computeEnergy(ctx, state, { moduleOn: true })
+    const fact = facts.descents.find((d) => d.pool === 'senses' && d.message)!
+    const [d] = reserveDescents(state, ctx.events, facts, facts)
+    expect(d!.at).toBe(fact.at)
+    expect(d!.lineAt).toBe(10)
+  })
+
+  it('3: kalibracja – dzień aktualizacji: blok zaczęty przez 1.39 jest dowodem (koszt całości jak każdy blok dnia); dzień bez nowych reguł – żadnych', () => {
+    const day = (update: boolean) => {
+      const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 }, v: 25 }).checkin('08:00', MID).start('a', '09:00')
+      if (update) s.opts.v = 26
+      s.end('a', '10:00').signal('glasses', '10:30')
+      const at = dayEnd(DATE)
+      return costEvidence({ ...s.contextAt(at), now: at, asWritten: true }, s.stateAt(at, { asWritten: true }), true)!
+    }
+    expect(day(true).blocks.analiza).toBe(1)
+    expect(day(false).blocks).toEqual({})
+  })
+
+  it('5: kalibracja – blok zaczęty, zapauzowany i niezakończony w dniu minionym: energia wydała całość – jeden blok', () => {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 } }).checkin('08:00', MID).start('a', '09:00').pause('a', '09:30').signal('glasses', '10:00')
+    const at = dayEnd(DATE)
+    expect(costEvidence({ ...s.contextAt(at), now: at, asWritten: true }, s.stateAt(at, { asWritten: true }), true)!.blocks.analiza).toBe(1)
+  })
+
+  it('6: znacznik „po zerze” stałego bloku zaczętego po oknie – zero po planowanej długości od startu (`fixedEndOf`)', () => {
+    const F = block({ id: 'f', cat: 'analiza', at: '09:00', min: 60, fixed: true, origin: 'user' })
+    const s = sc([F]).checkin('08:00', MID).start('f', '10:30')
+    expect(variantTriggers(s.stateAt(s.at('11:00')), null).time.map((x) => x.id)).toEqual([])
+    const st = s.stateAt(s.at('11:40'))
+    expect(variantTriggers(st, null).time.map((x) => x.id)).toEqual([`overrun:f:${idxOf(st.grid, s.at('11:30'))}`])
+  })
+
+  it('7: `writtenWhole` – zdarzenia zmyślone (`~…`) i zapisane po końcu dnia się nie liczą; `wholeRulesDay`', () => {
+    const until = dayEnd(DATE)
+    expect(writtenWhole({ v: 26, c: 'pca', t: until - 1 }, until)).toBe(true)
+    expect(writtenWhole({ v: 26, c: '~sim', t: until - 1 }, until)).toBe(false)
+    expect(writtenWhole({ v: 26, c: '~group', t: until - 1 }, until)).toBe(false)
+    expect(writtenWhole({ v: 26, c: 'pca', t: until }, until)).toBe(false)
+    expect(wholeRulesDay([{ v: 25, c: 'pca', t: 0 }, { v: 26, c: '~sim', t: 1 }], until)).toBe(false)
+    expect(wholeRulesDay([{ v: 25, c: 'pca', t: 0 }, { v: 26, c: 'pca', t: 1 }], until)).toBe(true)
+    expect(wholeRulesDay([{ v: 0, c: '', t: 0 }], until)).toBe(true)
   })
 })

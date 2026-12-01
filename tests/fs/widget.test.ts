@@ -1060,6 +1060,26 @@ describe('widget w procesie głównym', () => {
     expect(shown.filter((n) => n.title === 'Energia na poziomie rezerwy')).toHaveLength(1)
   })
 
+  it('przegląd r4: powiadomienie o rezerwie puli pokazane już pod id wersji sprzed (z minutą) – nie drugi raz', async () => {
+    const { w, folder, shown, at } = await make()
+    await folder.check()
+    at(10 * 60 + 2)
+    await folder.check()
+    at(17 * 60)
+    await folder.check()
+    const real = folder.widgetModel.bind(folder)
+    folder.widgetModel = async (t?: number) => {
+      const m = await real(t)
+      const idx = m.state.now
+      const energy: EnergyState = { ...m.energy, enabled: true, known: true, atReserve: { head: false, emotions: true, senses: false, body: false }, descents: [{ pool: 'emotions', at: idx - 10, recorded: true, silent: false, message: true }] }
+      // Another computer (or this one before the update) showed it under its old id – with the descent's minute.
+      const before = { id: 'old-notice', c: 'pcb', n: 1, t: placeLogical(DAY, 16 * 60), l: placeLogical(DAY, 16 * 60), v: 25, day: DAY, dom: 'meta', k: 'notice.shown', at: placeLogical(DAY, 16 * 60), notice: `notice:${DAY}:reserve:emotions:${idx - 30}` }
+      return { ...m, ctx: { ...m.ctx, events: [...m.ctx.events, before as unknown as (typeof m.ctx.events)[number]] }, energy, drawn: energy }
+    }
+    await w.refresh()
+    expect(shown.filter((n) => n.title === 'Energia na poziomie rezerwy')).toEqual([])
+  })
+
   /** The hard end passed long ago (no message of its own) and a project runs now: how many notices „Twardy koniec projektów” come. */
   async function hardEndNotices(nothingMissing: boolean, missingMin?: number): Promise<number> {
     const { w, folder, shown, at } = await make()

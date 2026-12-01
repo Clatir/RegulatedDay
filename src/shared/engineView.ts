@@ -253,15 +253,15 @@ export function reserveLineAt(state: Pick<DayState, 'facts' | 'grid'>, events: r
  * a pool a day: a line of the pool seen or answered today keeps its minute (`reserveLineAt` – „nie dziś” on the drawing's line holds for the facts'
  * descent too). The module on, the energy known. In time order.
  */
-export function reserveDescents(state: Pick<DayState, 'facts' | 'grid'>, events: readonly AnyEvent[], energy: EnergyState | null, drawn: EnergyState | null): Descent[] {
+export function reserveDescents(state: Pick<DayState, 'facts' | 'grid'>, events: readonly AnyEvent[], energy: EnergyState | null, drawn: EnergyState | null): Array<Descent & { lineAt: number }> {
   if (!energy?.known || !energy.enabled || !drawn?.enabled) return []
-  const out: Descent[] = []
+  const out: Array<Descent & { lineAt: number }> = []
   for (const p of POOLS) {
     if (!drawn.atReserve[p]) continue
     const d = energy.descents.find((x) => x.pool === p && x.message) ?? drawn.descents.find((x) => x.pool === p && x.message)
     if (!d) continue
-    const seen = reserveLineAt(state, events, p)
-    out.push(seen != null && seen !== d.at ? { ...d, at: seen } : d)
+    // `at` – the descent's own minute (its age, its notification); `lineAt` – the minute of its line's id (one a pool a day).
+    out.push({ ...d, lineAt: reserveLineAt(state, events, p) ?? d.at })
   }
   return out.sort((a, b) => a.at - b.at || POOLS.indexOf(a.pool) - POOLS.indexOf(b.pool))
 }
@@ -275,7 +275,7 @@ function reserveLines(i: EngineInput, modes: Modes): BarLine[] {
   if (modes.session || modes.classMode) return []
   const out: BarLine[] = []
   for (const d of reserveDescents(i.state, i.ctx.events, i.energy, barEnergy(i))) {
-    const id = reserveMessageId(i.state.grid.date, d.pool, d.at)
+    const id = reserveMessageId(i.state.grid.date, d.pool, d.lineAt)
     if (answered(i.ctx.events, id)) continue
     const wayId = suggestRegen(i.state.settings, d.pool)
     const way = i.state.settings.categories[REGEN_CATEGORY]?.variants.find((v) => v.id === wayId)?.name

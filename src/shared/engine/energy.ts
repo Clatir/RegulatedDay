@@ -172,8 +172,9 @@ interface Kind {
    */
   legacy: boolean
   /**
-   * D695, D696: begun by a start of rules before the whole cost (`v` < `WHOLE_COST_FROM`) on a day entirely before it (no real event of the new
-   * rules – `writtenWhole`, T3328): it costs its cost an hour to its end (changes of `block.cost` – an hour from their minute), a block of a parallel group behind one of its
+   * D695, D696, T3328: begun on a day entirely before the whole cost (`wholeRulesDay` false – no real event of the new rules written while it
+   * lasted; its start of any rules, also one the new rules wrote after the day's end – „Potwierdź minione” the next morning): it costs its cost an
+   * hour to its end (changes of `block.cost` – an hour from their minute), a block of a parallel group behind one of its
    * own group nothing (D476) – so its day keeps its curve.
    * Else (begun since, not begun) – the cost of the whole block, spread over its minutes (`spendWhole`).
    */

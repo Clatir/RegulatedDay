@@ -32,8 +32,9 @@ paths:
   (`EngineInput.drawn`; bez niego `engineView` liczy `energyNow` sam).
 - Linia rezerwy paska i jej powiadomienie – `engineView.ts` `reserveDescents(energia dnia, drawn)`: dla puli z `drawn.atReserve` zejście z komunikatem
   z faktów (minuta, id linii – jak prowadzący i gra, `sightingOf`), a gdy fakty go nie mają – pierwsze z komunikatem z rysunku. Jedna linia na pulę i dzień:
-  linia puli widziana albo odpowiedziana dziś zachowuje id (`reserveLineAt`), `sightingOf` bierze wtedy widzenie linii puli; powiadomienie – id bez minuty
-  (`notice:<dzień>:reserve:<pula>`), najwyżej raz. `widgetModel.drawn` – getter (liczony, gdy ktoś pyta). Dwa zejścia puli w jednym bloku – jedna przyczyna.
+  linia puli widziana albo odpowiedziana dziś zachowuje id (`lineAt` z `reserveLineAt`; wiek powiadomienia – z własnej minuty zejścia `at`), `sightingOf` bierze
+  wtedy widzenie linii puli, nie wcześniej niż zejście; powiadomienie – id bez minuty (`notice:<dzień>:reserve:<pula>`), najwyżej raz, także gdy pokazane pod
+  starym id z minutą (`notice.shown` z tym prefiksem). `widgetModel.drawn` – getter (liczony, gdy ktoś pyta). Dwa zejścia puli w jednym bloku – jedna przyczyna.
 - Z faktów (bez opcji): prowadzący (`newDescents` w `folder.ts`), nagroda, gra, oceny, zamrażanie, statystyki, kalibracja, warianty przy zejściu
   (`variantCauses`, `planCause`), `breakWay`, `before` sygnału.
 - Pułapka: „Ułóż”/N22 mogą przestawić blok, który rysunek zakłada (planowany start minął, niezaczęty) – przeliczenie liczy go wtedy z nowego miejsca.
