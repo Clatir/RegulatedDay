@@ -20,7 +20,10 @@ import { useBusy } from '../../lib/busy'
 import { UNDO_KEPT } from '../../lib/undoStack'
 import { takeFoundPick, takePick, toast, undoToast, useUi } from '../../store/ui'
 import { GroupLine } from '../../components/GroupLine'
-import { COST_SCALE_COMMAND, GROUP_PICK } from '../search/records'
+import { COST_SCALE_COMMAND, COST_WIZARD_COMMAND, GROUP_PICK } from '../search/records'
+import { useWizardStored } from '../costWizard/costWizardSave'
+import { resumeWizard, startWizard } from '../costWizard/wizardStore'
+import { dayMonth } from '../costWizard/wizardView'
 import { BodyFill } from './BodyFill'
 import { CategoryRow } from './CategoryRow'
 import { WideCostWarning } from '../plan/CostInput'
@@ -70,6 +73,9 @@ export function CategoriesSection() {
   const [removing, setRemoving] = useState<{ group: CategoryGroup; count: number } | null>(null)
   // „Przelicz koszty ×N” (D566): its window – from the button or from Ctrl K (the command waits as a pick until the section is there).
   const [scaling, setScaling] = useState(false)
+  // „Konfigurator kosztów” (D722, D732, T3486): with a draft saved, a new run first asks (the draft would be lost); `asking` is that question.
+  const stored = useWizardStored()
+  const [asking, setAsking] = useState(false)
   // Something picked in the search (Ctrl K): a subcategory (its row open), a category, a variant (its subcategory open) – an archived one
   // shows with the archive – brought into view once.
   const pick = useUi((x) => x.pick)
@@ -100,6 +106,12 @@ export function CategoriesSection() {
     setBrought(byData('testid', 'field-cost-scale'))
     setScaling(true)
   }, [pick])
+  // Ctrl K „Konfigurator kosztów” (D733): a draft is resumed, else a new run starts.
+  useEffect(() => {
+    if (!takePick((x) => x.kind === 'command' && x.id === COST_WIZARD_COMMAND)) return
+    if (stored.draft) resumeWizard(stored)
+    else void startWizard(stored)
+  }, [pick, stored])
   useEffect(() => {
     if (!brought) return
     document.querySelector(brought)?.scrollIntoView({ block: 'center' })
@@ -202,6 +214,38 @@ export function CategoriesSection() {
           Mnoży zapisane koszty (podkategorie, warianty, rutyny, bloki, szablony) – z podglądem i „Cofnij”.
         </span>
       </div>
+      <div className="flex flex-wrap items-center gap-2" data-testid="field-cost-wizard">
+        <button type="button" className="btn" onClick={() => (stored.draft ? setAsking(true) : void startWizard(stored))} data-testid="cost-wizard-open">
+          Konfigurator kosztów
+        </button>
+        {stored.draft && (
+          <button type="button" className="btn" onClick={() => resumeWizard(stored)} data-testid="cost-wizard-resume">
+            Wznów konfigurator (szkic z {dayMonth(stored.draft.begun)})
+          </button>
+        )}
+        <span className="text-[12px] text-muted" data-hint="">
+          Ustawia koszty wydarzeń na skali ze wzorcami – krok po kroku, z podsumowaniem i „Cofnij”.
+        </span>
+      </div>
+      {asking && stored.draft && (
+        <div className="flex flex-wrap items-center gap-2 rounded border border-line-strong bg-bg px-3 py-2 text-[12.5px]" role="alert" data-testid="cost-wizard-ask">
+          <span>Szkic z {dayMonth(stored.draft.begun)} przepadnie.</span>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setAsking(false)
+              void startWizard(stored)
+            }}
+            data-testid="cost-wizard-restart"
+          >
+            Zacznij od nowa
+          </button>
+          <button type="button" className="btn" onClick={() => setAsking(false)} data-testid="cost-wizard-ask-cancel">
+            Anuluj
+          </button>
+        </div>
+      )}
       <GroupLine view="settings" />
       {select.overlay}
       {scaling && <CostScaleDialog onClose={() => setScaling(false)} />}

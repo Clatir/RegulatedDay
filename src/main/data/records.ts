@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { BROKEN_WHY, classify, historyKey, paths } from '@shared/data/paths'
 import { deepEqual, merge3, type MergeConflict } from '@shared/data/merge'
 import { dayRemovals, type RemovalMarks } from '@shared/data/removed'
-import { earlierOnce } from '@shared/model/rd'
+import { earlierOnce, laterWins, quietChange } from '@shared/model/rd'
 import { isRootGone, type DataFs } from './fsio'
 import type { RecordHistory } from './history'
 
@@ -74,7 +74,9 @@ export class RecordStore {
     if (before.status === 'broken') throw new BrokenRecordError(rel)
     if (before.status === 'unreadable') throw new Error(before.why)
     const c = classify(rel)
-    if (before.status === 'ok' && c && reason !== 'auto' && !deepEqual(before.value, value)) {
+    // T3534: rd.json changed only in the cost configurator's fields (its draft every 15 s) keeps no version – the 40 kept are the settings'.
+    const quiet = c?.kind === 'settings' && !c.conflict && before.status === 'ok' && quietChange(before.value, value)
+    if (before.status === 'ok' && c && reason !== 'auto' && !quiet && !deepEqual(before.value, value)) {
       const { kind, id } = historyKey(c)
       // A series archived is a series removed (D381): its version just before it is kept whole, never merged with the minute's
       // edits (N24 – „Przywróć” takes its end from it), with when you removed it – as `archive`, never `delete` (its file stays: a
@@ -170,6 +172,9 @@ export class RecordStore {
     // `answer` (your answer: „mine” the file, „theirs” the copy) decides it.
     const asked: MergeConflict[] = []
     const { merged } = merge3<Record<string, unknown>>(undefined, canon.value, copy.value, (c) => {
+      // The cost configurator's draft, scale and hint (D732 p. 2, T3501): the file's stand whole – what the copy has of them differently, or
+      // only it has (a draft the file's run already removed), goes; never a question.
+      if (canonicalRel === paths.settings && laterWins(c.path)) return 'mine'
       if (c.mine === undefined) return 'theirs'
       if (c.theirs === undefined) return 'mine'
       // A day of rd.json written once by two leaders apart: the earlier wins, never a question (T513, A3-10).

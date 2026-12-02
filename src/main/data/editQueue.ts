@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { deepEqual, sameContentAs, setAt, valueAt, type Path } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
 import type { RemovalMarks } from '@shared/data/removed'
-import { earlierOnce } from '@shared/model/rd'
+import { earlierOnce, laterWins } from '@shared/model/rd'
 import { BrokenRecordError, type RecordStore } from './records'
 
 const pathEq = (a: Path, b: Path): boolean => a.length === b.length && a.every((x, i) => x === b[i])
@@ -477,7 +477,8 @@ export class EditQueue {
         }
         continue
       }
-      if (deepEqual(now, f.base)) {
+      // The cost configurator's draft, scale and hint (D732 p. 2, T3501): the later write wins – laid over a change elsewhere, never a question.
+      if (deepEqual(now, f.base) || (edit.rel === paths.settings && laterWins(f.path))) {
         value = setAt(value, f.path, f.value)
         applied.push(f)
       } else conflicts.push({ ...f, now })

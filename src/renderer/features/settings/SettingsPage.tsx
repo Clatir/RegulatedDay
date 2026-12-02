@@ -5,7 +5,7 @@
  * „od razu”, the categories, calendars and the plan of lectures, the bar, the notifications and this computer's own, the data
  * with its backups, and the updates and the information (the list of shortcuts is under F1 and „Skróty” in the menu, UX15).
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AppInfo } from '@shared/api'
 import type { UpdateView } from '@shared/updateView'
 import { useData } from '../../store/data'
@@ -14,6 +14,9 @@ import { phaseText, updateAction } from '../../store/update'
 import { takeFoundPick, takePick, toast, useUi } from '../../store/ui'
 import { CalendarsSection } from './CalendarsSection'
 import { CategoriesSection } from './CategoriesSection'
+import { CostWizard } from '../costWizard/CostWizard'
+import { COST_SCALE_COMMAND, COST_WIZARD_COMMAND } from '../search/records'
+import { pauseWizard, useWizard } from '../costWizard/wizardStore'
 import { LecturesSection } from './LecturesSection'
 import { DayTypesSection, FieldsSection, FromBar, ModulesSection } from './SharedSettings'
 import { CalibrationSection } from '../calibration/CalibrationEntry'
@@ -171,17 +174,37 @@ export function SettingsPage() {
   // A section or a field picked in the search (Ctrl K) or in the box of the page: brought into view once (a section to the top, a field
   // to the middle and marked). Those that need the folder are not there without it; one that is not there at all – „nie ma”.
   const pick = useUi((s) => s.pick)
+  // The cost configurator (D722) takes the whole page while it is open; a setting picked meanwhile closes it (the draft stays) and is brought into view then.
+  const wizardOpen = useWizard((s) => s.open)
+  const byPick = useRef(false)
   useEffect(() => {
-    if (pick?.kind !== 'setting') return
+    if (!wizardOpen) return
+    if (pick?.kind === 'command' && pick.id === COST_WIZARD_COMMAND) takePick((p) => p.kind === 'command' && p.id === COST_WIZARD_COMMAND)
+    // What this page does with a pick (a setting, a category, „Przelicz koszty ×N”): the draft is saved, the window closed, then the pick runs – none waits for later.
+    else if (pick?.kind === 'setting' || pick?.kind === 'category' || (pick?.kind === 'command' && pick.id === COST_SCALE_COMMAND)) {
+      byPick.current = true
+      void pauseWizard()
+    }
+  }, [pick, wizardOpen])
+  // Back from it – at its button.
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (wasOpen.current && !wizardOpen && !byPick.current) scrollToSetting('field-cost-wizard')
+    if (!wizardOpen) byPick.current = false
+    wasOpen.current = wizardOpen
+  }, [wizardOpen])
+  useEffect(() => {
+    if (wizardOpen || pick?.kind !== 'setting') return
     const found = () => document.querySelector(`[data-testid="${pick.id}"]`) !== null
     if (!dataOpen && !found() && needsDataFolder(pick.id)) {
       if (takePick((p) => p.kind === 'setting')) toast('Ta część ustawień jest dostępna po otwarciu folderu danych.', 'info')
     } else if (takeFoundPick((p) => p.kind === 'setting', found, pick.id.startsWith('field-') ? 'Tego pola ustawień nie ma.' : 'Tej sekcji ustawień nie ma.')) scrollToSetting(pick.id)
-  }, [pick, dataOpen])
+  }, [pick, dataOpen, wizardOpen])
   useEffect(() => resetSettingsFrom, [])
   useEffect(() => {
     if (today && visitDay && today !== visitDay) resetSettingsFrom()
   }, [today, visitDay])
+  if (wizardOpen) return <CostWizard />
   const items = settingsItems(dataOpen)
   const range = datedRange(items)
   const draw = (list: SettingsItem[]) =>

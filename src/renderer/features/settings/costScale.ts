@@ -181,7 +181,7 @@ export interface ScaleDone {
 }
 
 /** Today's type for the snapshot of a change „od dziś” (null – not „od dziś”); undefined – today cannot be read now (said). */
-async function snapshotType(f: ScaleFrom): Promise<DayTypeId | null | undefined> {
+export async function snapshotType(f: ScaleFrom): Promise<DayTypeId | null | undefined> {
   const today = useData.getState().view?.today
   if (f.at == null || !today || f.from !== today) return null
   const type = await todayTypeNow(today)

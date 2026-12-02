@@ -213,6 +213,8 @@ export function contrastPairs(brightness: number): Array<{ name: string; text: s
   ]
   const out: Array<{ name: string; text: string; bg: string }> = []
   for (const [bn, bg] of windowBgs) for (const [tn, text] of [...plainTexts, ...accentTexts]) out.push({ name: `${tn} na ${bn}`, text, bg })
+  // The cost configurator (D726, D727): the pool „ciało” is lavender – its name on the tabs, the cards and the summary's head, on the windows' backgrounds.
+  for (const [bn, bg] of windowBgs) out.push({ name: `lawenda (pula ciało) na ${bn}`, text: ALL_DAY_COLOR_HEX.lavender, bg })
   for (const [bn, bg] of barBgs) for (const [tn, text] of plainTexts) out.push({ name: `${tn} na ${bn}`, text, bg })
   // The bar's accents (the overrun „+N min”, a note, „wypite”) on the bar of the engine's set (A7-17).
   for (const [bn, bg] of barBgs.filter(([n]) => n.startsWith(`pasek ${ENGINE_TONE_SET} `)))

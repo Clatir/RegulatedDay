@@ -7,6 +7,7 @@
  * Lists of records with ids (settings changes, people) are lists of objects with `id`: the queue edits them item by
  * item (`#id` paths), so two computers adding different items merge without a question.
  */
+import { BOOKKEEPING, deepEqual } from '../data/merge'
 import { BLOCK_COLORS } from '../theme'
 import { calendarsFrom, categoryCalendarFrom, type Calendar } from './calendars'
 import { DEFAULT_CATEGORIES } from './categories'
@@ -156,6 +157,37 @@ export type WriteOnceField = (typeof WRITE_ONCE_FIELDS)[number]
 export function earlierOnce(path: readonly unknown[], a: unknown, b: unknown): string | null {
   if (path.length !== 1 || !(WRITE_ONCE_FIELDS as readonly unknown[]).includes(path[0]) || !isIsoDate(a) || !isIsoDate(b)) return null
   return a <= b ? a : b
+}
+
+/**
+ * rd.json's fields of the cost configurator (D732 p. 2, T3501): its draft, its scale and the hint of the last run – shared by the computers,
+ * the later write wins, never a question. Each is written whole (`costWizard.<field>`); a conflict copy's merge meets them leaf by leaf.
+ */
+export const LATER_WINS_FIELDS = ['draft', 'scale', 'hint'] as const
+
+/**
+ * Whether a field of rd.json (its path – the field or a part of it) is one where the later write wins (T3501): the queue lays the value without
+ * a question, a conflict copy keeps the file's. Only `costWizard.draft`, `.scale`, `.hint` – every other field asks as ever.
+ */
+export function laterWins(path: readonly unknown[]): boolean {
+  return path.length >= 2 && path[0] === 'costWizard' && (LATER_WINS_FIELDS as readonly unknown[]).includes(path[1])
+}
+
+/**
+ * T3534: rd.json's fields whose change alone keeps no version in the history – the cost configurator's (its draft saved every 15 s would push
+ * the settings' versions out of the 40 kept, `MAX_PER_RECORD`). A change of anything else with it keeps the version as ever.
+ */
+export const HISTORY_QUIET_FIELDS: readonly string[] = ['costWizard']
+
+/** Whether `before` → `after` of rd.json changes only the quiet fields (and the save stamps, `BOOKKEEPING`) – no version kept. */
+export function quietChange(before: Record<string, unknown>, after: Record<string, unknown>): boolean {
+  let quiet = false
+  for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (deepEqual(before[k], after[k]) || BOOKKEEPING.has(k)) continue
+    if (!HISTORY_QUIET_FIELDS.includes(k)) return false
+    quiet = true
+  }
+  return quiet
 }
 
 /**

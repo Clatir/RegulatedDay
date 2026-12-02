@@ -54,6 +54,8 @@ export function choose(r: SearchRecord, today: string): void {
       else if (r.id === 'shortcuts') showHelp('shortcuts')
       // „Przelicz koszty ×N” (D566): the settings with its window open.
       else if (r.id === 'costScale') openPick({ page: 'settings' }, { kind: 'command', id: 'costScale' })
+      // „Konfigurator kosztów” (D733): the settings with the configurator open (a draft is resumed).
+      else if (r.id === 'costWizard') openPick({ page: 'settings' }, { kind: 'command', id: 'costWizard' })
       return
     case 'screen':
       navigate(r.id as Page)
