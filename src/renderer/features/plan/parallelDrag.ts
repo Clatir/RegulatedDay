@@ -2,8 +2,9 @@
  * The drop of a block onto another one (D492, T1164): the pointer over the right part of a tile (40 %) – where the dragged block
  * will stand beside it – sets it beside that block; anywhere else (the rest of the tile, as a block is dragged up or down by its
  * name or its middle, and its top and bottom 4 px) the drag stays a move to that hour, which pushes the blocks there apart (D367). Overlapping
- * tiles of an axis stand side by side (D476: parallel blocks, blocks in the background, collisions – `laneLayout`). Pure, without
- * a DOM.
+ * tiles of an axis stand side by side (D476: parallel blocks, blocks in the background, collisions – `laneLayout`). D720: the half of the tile
+ * a block is grabbed by decides the gesture (`grabHalf` – the right one swaps it with the block it is dropped onto, its cursor `SWAP_CURSOR`). Pure,
+ * without a DOM.
  */
 import { laneLayout } from '../week/weekLayout'
 
@@ -57,3 +58,17 @@ export function tileAt(x: number, y: number, skip: string, date?: string): { id:
   }
   return null
 }
+
+/**
+ * D720: which half of tile `r` the pointer at `x` grabbed it by – the left one drags as before (a move, D492 onto the right part of another block, Ctrl
+ * – a copy, a group), the right one swaps it with the block it is dropped onto. The middle is the right one's; a tile without a width (not laid out) – the left one (T3451).
+ */
+export function grabHalf(x: number, r: Pick<TileRect, 'left' | 'right'>): 'left' | 'right' {
+  const width = r.right - r.left
+  return width > 0 && x >= r.left + width / 2 ? 'right' : 'left'
+}
+
+/** D720 p. 5: the cursor over the right half of a tile that may be dragged – „⇄” (its own image), `grab` where it is not shown (T3459). */
+export const SWAP_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4" stroke="#000" stroke-width="4"/><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4" stroke="#fff" stroke-width="2"/></g></svg>'
+)}") 12 12, grab`

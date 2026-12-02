@@ -73,7 +73,7 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
   `written` – identyfikatory dla „Cofnij”, jak `closeDay`/`undoClose`).
 - „Szablony” – `templates/templateGroup.ts` `changeTemplateGroup({ templateId, from }, ids, a)`: identyfikatory wersji; w turze zapisu szablon
   z widoku i dzień wersji (`templateDay.ts` `templateDayOf` – ta sama reguła co strona), jedna zmiana wersji od `from` (bez zmiany – bez wersji
-  i „Cofnij”); usuń – odmowa przy `attachmentsUnread`; przesunięcie – `templateShift` (`frameOf`, `reshown` – wspólne z `inTemplate`; `preview` – podgląd przeciągania).
+  i „Cofnij”); usuń – odmowa przy `attachmentsUnread`; przesunięcie – `templateShift` (`frameOf`, `reshown` – wspólne z `inTemplate`; `preview` – podgląd przeciągania; `along` – D721: niewybrany „po bloku” zostaje z godziną; `alongside` po id wersji – T3461).
 
 ## Reszta dnia – „Przesuń resztę dnia o…” (N17, D584, D672, D677, D678, T2465–T2475, T2490–T2494)
 - `GroupAction` `shiftRest` (±min). `restOf(day, ids, today)` (`restIn` na jednym `lookupOf`) → `atMin`, `atIdx` (najwcześniejszy zaznaczony: `axisStart`,
@@ -120,7 +120,7 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
   „Przesuń o” (`fieldsUndoOf` / `undoFields`, T1763; reguła `undoEditDays`: zapisany dzień liczony raz, z pytaniem – bez liczenia, nigdy ponownie,
   odrzucony / nieczytelny – kolejne „Cofnij”, `UndoNotDone`, T1772); na inne dni – `undoDays` (`takeBackDays`, składowe `links` razem, źródła pierwsze; ta sama pamięć dni, T1780);
   `keptText`. Kopia – `change` (sprawy z dniem, załączniki w tle, „Cofnij” dzień po dniu – `stands` z `blockCopy.ts`). Szablon – `dragTemplateGroup` (ruch =
-  `changeTemplateGroup` 'shift', kopia = `templateGroupCopy`), `templateDragPreview` (zakotwiczone za kotwicą – `moved`; `templateShift(…, { preview: true })`).
+  `changeTemplateGroup` 'shift', kopia = `templateGroupCopy`), `templateDragPreview` (`moved` = przeciągane i zaznaczone zakotwiczone, D721; `templateShift(…, { preview: true, along })`).
 - Gesty: `Timeline.groupDrag` (`has`, `preview`, `drop`; bez strefy równoległej; Esc przy wciśniętym – także przed progiem 4 px – odwołuje w fazie
   przechwytywania i wycisza klik myszy po nim – do puszczenia (+ jedna tura), `lostpointercapture` albo naciśnięcia; klik z klawiatury nigdy, T1764, T1777;
   trzymanie z podglądu miejsca upuszczenia – `groupPreviewAt`, T1776; chwycony, który zostaje – bez trzymania, T1767). `DayGrid`: `Lift.members`, dni grupy

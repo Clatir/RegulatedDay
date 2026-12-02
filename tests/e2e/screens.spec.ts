@@ -775,11 +775,12 @@ test('bloki równoległe (D476, D492, D708): blok upuszczony na prawą część 
       await b.scrollIntoViewIfNeeded()
       const boxA = (await a.boundingBox())!
       const boxB = (await b.boundingBox())!
-      // „b” by its right part, up onto the right part of „a” (the left part of a tile is a move to that hour – D367).
+      // „b” grabbed by the left half of its tile (D720: the right half swaps), up onto the right part of „a” (the rest of a tile is a move to that
+      // hour – D367).
       const x = boxB.x + boxB.width * 0.85
-      await page.mouse.move(x, boxB.y + 20)
+      await page.mouse.move(boxB.x + boxB.width * 0.3, boxB.y + 20)
       await page.mouse.down()
-      await page.mouse.move(x, boxB.y - 40, { steps: 4 })
+      await page.mouse.move(boxB.x + boxB.width * 0.3, boxB.y - 40, { steps: 4 })
       await page.mouse.move(x, boxA.y + 30, { steps: 6 })
       await expect(page.getByTestId('parallel-hint')).toHaveText('Równolegle z Inne obowiązki')
       // D708: „c” stays at its hour while „b” is held (before 1.42 it waited for the end of the group, dashed).
@@ -804,6 +805,51 @@ test('bloki równoległe (D476, D492, D708): blok upuszczony na prawą część 
       await page.getByTestId('group-line-today-undo').click()
       await expect.poll(file).toEqual({ a: [780, null], c: [840, null], b: [780, 'a'] })
       await expect(a).toHaveAttribute('data-lane', '0/2')
+    })
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('zamiana przeciągnięciem (D720): chwyt w prawej połowie i upuszczenie na inny blok – oba zamieniają się miejscami (para trzyma brzegi), dymek „Zamieniono: A ↔ B” z „Cofnij”', async () => {
+  // Tomorrow – a day to come at any hour of the run: „a” 13:00 (60 min), „b” 16:00 (30 min) of yours, no sessions.
+  const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-swap-'))
+  seed(dataDir)
+  const tomorrow = addDays(logicalToday(), 1)
+  const own = (id: string, startMin: number, durationMin: number) => ({ id, categoryId: 'inne', startMin, durationMin, fixed: false, origin: 'user' })
+  const dayFile = join(dataDir, 'days', tomorrow.slice(0, 4), `${tomorrow}.json`)
+  mkdirSync(dirname(dayFile), { recursive: true })
+  writeFileSync(dayFile, JSON.stringify({ schema: 1, date: tomorrow, dayType: 'zwykly', sessions: Object.fromEntries(DEFAULT_SESSIONS.map((s) => [s.id, 'no'])), blocks: [own('a', 13 * 60, 60), own('b', 16 * 60, 30)] }))
+  type Raw = { id: string; startMin: number; alongside?: string | null }
+  const file = () => Object.fromEntries((JSON.parse(readFileSync(dayFile, 'utf8')) as { blocks: Raw[] }).blocks.map((b) => [b.id, [b.startMin, b.alongside ?? null]]))
+  const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })
+  try {
+    await withMainLog(userData, async () => {
+      await page.setViewportSize({ width: 1280, height: 860 }).catch(() => undefined)
+      await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
+      await page.getByTestId('day-next').click()
+      const a = page.getByTestId('block-a')
+      const b = page.getByTestId('block-b')
+      await expect(b).toHaveAttribute('data-movable', 'true')
+      await b.scrollIntoViewIfNeeded()
+      const boxA = (await a.boundingBox())!
+      const boxB = (await b.boundingBox())!
+      // „b” by the right half of its tile, up onto the LEFT part of „a” (with the left half that would be a move to that hour).
+      const grab = boxB.x + boxB.width * 0.75
+      await page.mouse.move(grab, boxB.y + 10)
+      await page.mouse.down()
+      await page.mouse.move(grab, boxB.y - 40, { steps: 4 })
+      await page.mouse.move(boxA.x + boxA.width * 0.2, boxA.y + 30, { steps: 6 })
+      await expect(page.getByTestId('swap-hint')).toHaveText('⇄ Zamień z „Inne obowiązki”')
+      await expect(a).toHaveAttribute('data-swap-target', 'true')
+      await page.mouse.up()
+      // The pair keeps its edges: „b” at 13:00 (30 min), „a” ending at 16:30 – 15:30; one edit of the day's file.
+      await expect.poll(file).toEqual({ a: [930, null], b: [780, null] })
+      const toast = page.getByRole('status').filter({ hasText: 'Zamieniono: Inne obowiązki ↔ Inne obowiązki' })
+      await expect(toast).toBeVisible()
+      await toast.getByTestId('toast-action').click()
+      await expect.poll(file).toEqual({ a: [780, null], b: [960, null] })
     })
     expect(errors).toEqual([])
   } finally {
@@ -840,7 +886,8 @@ test('bloki równoległe (D492): bez przesunięcia – dymek „Równolegle z �
       }
       const boxA = (await a.boundingBox())!
       const boxB = (await b.boundingBox())!
-      await drop({ x: boxB.x + boxB.width * 0.85, y: boxB.y + 20 }, { x: boxB.x + boxB.width * 0.85, y: boxA.y + 30 })
+      // Grabbed by the left half (D720: the right half swaps), dropped onto the right part of „a”.
+      await drop({ x: boxB.x + boxB.width * 0.3, y: boxB.y + 20 }, { x: boxB.x + boxB.width * 0.85, y: boxA.y + 30 })
       await expect.poll(file).toEqual({ a: [780, null], b: [780, 'a'] })
       const toast = page.getByRole('status').filter({ hasText: 'Równolegle z Inne obowiązki' })
       await expect(toast).toBeVisible()
@@ -855,7 +902,7 @@ test('bloki równoległe (D492): bez przesunięcia – dymek „Równolegle z �
         return box !== null && Math.abs(box.y - boxB.y) < 2 && Math.abs(box.x - boxB.x) < 2
       }).toBe(true)
       // Again, then „b” dragged away by its name (the left part) to 18:00: it leaves the group – one after another again.
-      await drop({ x: boxB.x + boxB.width * 0.85, y: boxB.y + 20 }, { x: boxB.x + boxB.width * 0.85, y: boxA.y + 30 })
+      await drop({ x: boxB.x + boxB.width * 0.3, y: boxB.y + 20 }, { x: boxB.x + boxB.width * 0.85, y: boxA.y + 30 })
       await expect.poll(file).toEqual({ a: [780, null], b: [780, 'a'] })
       await expect(b).toHaveAttribute('data-lane', '1/2')
       const now = (await b.boundingBox())!

@@ -16,9 +16,13 @@ import { logicalMinuteOf } from '@shared/time/day'
 import { groupEndMin, PARALLEL_SAME_TEXT, parallelDrop, parallelFullText, parallelJoinText, placePatch, type BlockPatch } from '@shared/engine/parallel'
 import { drawnMoves, pushApart, withBlock, type PushedBlock } from '@shared/engine/pushApart'
 import { anchorsToHours, overlapAfter, type Overlap } from '@shared/engine/rigid'
+import { groupPush } from '@shared/engine/groupEdit'
+import { sameGroup, swapHintText, swapPatches, swapPlaces } from '@shared/engine/swap'
+import { aheadDropOk } from '@shared/engine/moveAhead'
+import { aheadTrial, type TrialChange } from '@shared/engine/trialEnergy'
 import { assumedDrawn, type EnergyState } from '@shared/engine/energy'
-import { type PlanBlock } from '@shared/model/plan'
-import type { BlockSpan, DragEdge, ParallelHint } from '../plan/Timeline'
+import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
+import type { BlockSpan, DragEdge, ParallelHint, TimelineItem } from '../plan/Timeline'
 import { edgePatch } from '../plan/edgeEdit'
 import type { PushedStart } from './dayActions'
 
@@ -102,14 +106,89 @@ export function axisMinuteOf(day: { ctx: DayContext; state: DayState }): (id: st
 
 /**
  * D708 p. 2: what „Rozsuń” writes after a move of one block (`dragChange`, `parallelChange`): the push apart of before (D367), counted on the
- * day before the save – the flexible blocks after the moved one at the places the push gives them. A day gone by – nothing.
+ * day before the save – the flexible blocks after the moved one at the places the push gives them. A day gone by – nothing. `also` – the other
+ * blocks the change moved (D720: the block a swap put at the other place) – the push of a group's move (`groupPush`, the moved holding their starts).
  */
-export function moveSpread(day: { ctx: DayContext; state: DayState }, c: DayChange & { atMin?: number }): PushedBlock[] {
+export function moveSpread(day: { ctx: DayContext; state: DayState }, c: DayChange & { atMin?: number }, also: readonly string[] = []): PushedBlock[] {
+  if (also.length) return groupPush(day, planAfter(day.ctx.plan, c), new Set([c.block.id, ...also]), { onUnsettled })
   return pushApart(day.ctx, day.state, planAfter(day.ctx.plan, c), c.block.id, { ...(c.atMin != null ? { atMin: c.atMin } : {}), onUnsettled })
 }
 
-/** D708 p. 2, D701: what the moved block lies on after the change, on the axis the day shows (today the forecast, another day its plan). */
-export const moveOverlap = (day: { ctx: DayContext; state: DayState }, c: DayChange, axis: 'forecast' | 'plan'): Overlap => overlapAfter(day.ctx, day.state, planAfter(day.ctx.plan, c), new Set([c.block.id]), axis)
+/**
+ * D708 p. 2, D701: what the moved block lies on after the change, on the axis the day shows (today the forecast, another day its plan); `also` – the
+ * other blocks the change moved (D720: the swapped one – neither counts as lying on the other).
+ */
+export const moveOverlap = (day: { ctx: DayContext; state: DayState }, c: DayChange, axis: 'forecast' | 'plan', also: readonly string[] = []): Overlap =>
+  overlapAfter(day.ctx, day.state, planAfter(day.ctx.plan, c), new Set([c.block.id, ...also]), axis)
+
+/**
+ * D720: blocks `a` and `b` of the day swap places – each at its new start (the rule of the places, `swapPlaces`), out of its group of parallel blocks,
+ * the blocks „po bloku” of either that do not move at their places with their hours (D708 p. 3, `swapPatches`; one gone by „po bloku” – its anchor an
+ * hour) – as a change of `a` that writes `b` among its others (`putChange`, one edit of the day). Nothing pushed (D708 p. 2: what they lie on –
+ * `moveOverlap` with `b`). Null – either is not in the plan.
+ */
+export function swapChange(day: { ctx: DayContext; state: DayState }, a: { id: string; startMin: number }, b: { id: string; startMin: number }): DayChange | null {
+  const plan = day.ctx.plan
+  const was = plan.find((x) => x.id === a.id)
+  if (!was || !plan.some((x) => x.id === b.id)) return null
+  const patches = swapPatches(plan, [a, b], axisMinuteOf(day), day.state.facts)
+  const patch = patches.find((p) => p.id === a.id)?.patch ?? {}
+  return { was, block: { ...was, ...patch }, patch, others: patches.filter((p) => p.id !== a.id), pushed: [] }
+}
+
+/**
+ * D720: a swap of two blocks of „Dziś” – the change (`swapChange`), the block the dragged one swaps with (`other`), the names of both (the toast
+ * „Zamieniono: A ↔ B”), the words over the target („⇄ Zamień z „B””) and where the dragged one will stand (`span`, its hold after the drop); `begun` –
+ * the one of the two that is a begun block gone by (D706, T3454: its run leaves the day after the plan is written), null – none.
+ */
+export interface DaySwap {
+  c: DayChange
+  other: PlanBlock
+  names: [string, string]
+  text: string
+  span: BlockSpan
+  begun: string | null
+}
+
+/**
+ * D720: the block `id` of a day to come (today and later) grabbed by the right half of its tile and dropped onto block `target` – they swap places: the rule
+ * of the places (`swapPlaces`) on where their tiles stand (`items` – the axis), each with its plan's length. Both must be dragged by their bodies (D305 –
+ * `movable`; a block gone by of today – D706, `ahead`, begun too – only to now or later: `nowMin`, the logical minute now, T3454); not the same block,
+ * not two blocks of one group of parallel blocks (T3452). Null – no swap there (the drag stays a move, or D492's drop onto it). Two blocks gone by never
+ * swap (the one that would go to the earlier place goes before now) – so at most one of them is begun.
+ */
+export function daySwap(
+  day: { ctx: DayContext; state: DayState },
+  items: ReadonlyArray<Pick<TimelineItem, 'id' | 'startMin' | 'endMin' | 'movable' | 'ahead'>>,
+  id: string,
+  target: string,
+  nowMin: number,
+  nameOf: (b: PlanBlock) => string
+): DaySwap | null {
+  const plan = day.ctx.plan
+  const ia = items.find((i) => i.id === id)
+  const ib = items.find((i) => i.id === target)
+  const a = plan.find((x) => x.id === id)
+  const b = plan.find((x) => x.id === target)
+  if (id === target || !ia || !ib || !a || !b || sameGroup(plan, id, target)) return null
+  const goes = (i: typeof ia) => i.movable === true || i.ahead === true
+  if (!goes(ia) || !goes(ib)) return null
+  const begun = [ia, ib].filter((i) => i.ahead === true && day.state.facts.blocks.get(i.id)?.startedAt != null).map((i) => i.id)
+  if (begun.length > 1) return null
+  const date = day.ctx.date
+  const places = swapPlaces({ date, startMin: ia.startMin, endMin: ia.endMin, durationMin: a.durationMin }, { date, startMin: ib.startMin, endMin: ib.endMin, durationMin: b.durationMin })
+  if ((ia.ahead && !aheadDropOk(places.a.startMin, nowMin)) || (ib.ahead && !aheadDropOk(places.b.startMin, nowMin))) return null
+  const c = swapChange(day, { id, startMin: places.a.startMin }, { id: target, startMin: places.b.startMin })
+  if (!c) return null
+  const start = c.block.startMin ?? places.a.startMin
+  return { c, other: b, names: [nameOf(a), nameOf(b)], text: swapHintText(nameOf(b)), span: { startMin: start, endMin: start + a.durationMin }, begun: begun[0] ?? null }
+}
+
+/**
+ * D720, N19: the swap on trial – the plan after it; a begun block gone by among the two (D706) – also without its run (the undos `unrun` writes,
+ * `aheadTrial`, as its own move on trial).
+ */
+export const daySwapTrial = (day: { ctx: DayContext; state: DayState }, s: Pick<DaySwap, 'c' | 'begun'>): TrialChange => (s.begun ? aheadTrial(day, planAfter(day.ctx.plan, s.c), s.begun) : { plan: planAfter(day.ctx.plan, s.c) })
 
 /** Where the day's axis shows block `id` (today the forecast, another day its plan; logical minutes) – null: not on it. */
 export function axisSpanOf(day: { ctx: DayContext; state: DayState }, id: string): BlockSpan | null {

@@ -12,9 +12,9 @@ import { dayRaw } from '@shared/data/dayEdits'
 import { paths } from '@shared/data/paths'
 import { movableBlock, plannedSpan } from '@shared/engine/blocks'
 import { aheadDropOk, isAhead, movedAheadText, unanchored, withoutRun } from '@shared/engine/moveAhead'
-import { showGroupLine, UndoNotDone, undoneWith, type GroupAnswer } from '../../store/groupLine'
+import { UndoNotDone, undoneWith } from '../../store/groupLine'
 import { toast } from '../../store/ui'
-import { dayAsked, MOVE_ASKED_TEXT, moveAskedText, moveFate, moveFateSaid, PLAN_CHANGED_TEXT, RERUN_FAILED_TEXT, timerSaid, UNRUN_FAILED_TEXT } from '../today/dayActions'
+import { dayAsked, MOVE_ASKED_TEXT, moveAskedText, moveFate, moveFateSaid, PLAN_CHANGED_TEXT, unrunAfter } from '../today/dayActions'
 import { pushedText } from '@shared/engine/pushApart'
 import { stayedText } from './weekText'
 import { undoWeekPush } from './weekActions'
@@ -102,9 +102,10 @@ export const moveUncountedText = (date: string): string => `log dnia ${plDateWit
 /**
  * The block as the source day has it now, still to be dragged (D305, D417 – `movableBlock`): in its plan, not begun nor
  * taken off, of its own hour, not passed – today where the forecast shows it, another day at its planned time. Throws why
- * not. What is anchored to it is not judged here (D424: the begun ones stay, the rest go; within the day they follow it).
+ * not. What is anchored to it is not judged here (D424: the begun ones stay, the rest go; within the day they follow it). D720: the two blocks
+ * of a swap are judged by it in the turn of their write too (`plan/groupDrag.ts` `swapJudged`).
  */
-function movingOf(day: DayModel, id: string, today: string, ahead?: { to: string; startMin: number; at: number }): PlanBlock {
+export function movingOf(day: DayModel, id: string, today: string, ahead?: { to: string; startMin: number; at: number }): PlanBlock {
   const was = day.ctx.plan.find((b) => b.id === id)
   const info = day.state.blocks.find((b) => b.id === id)
   if (!was || !info) throw new Error(MOVE_GONE_TEXT)
@@ -129,31 +130,25 @@ const aheadOf = (m: WeekMove, at: number) => (m.ahead ? { to: m.to, startMin: m.
  */
 export async function unrunMoved(m: WeekMove, res: WeekMoved): Promise<void> {
   const push: WeekPush = res.push ?? { days: res.wrote ?? [], ...(m.from !== m.to ? { move: { blockId: m.blockId, name: m.name, from: m.from, to: m.to } } : {}) }
-  const u = await timerSaid({ a: 'unrun', block: m.blockId, day: m.from }, UNRUN_FAILED_TEXT)
-  if (!u.ok && u.code !== 'notBegun') {
-    toast(`Nie przeniesiono: ${u.why ?? 'przebieg nie zszedł z dnia'}`, 'error', 6000)
-    await undoWeekPush(push).catch(() => undefined)
-    return
-  }
-  let runBack = u.ok
-  const undo = async (): Promise<GroupAnswer> => {
-    if (runBack) {
-      const b = await timerSaid({ a: 'rerun', block: m.blockId, day: m.from }, RERUN_FAILED_TEXT)
-      if (!b.ok) return `Nie cofnięto: ${b.why ?? RERUN_FAILED_TEXT}`
-      runBack = false
-    }
-    const r = await undoWeekPush(push)
-    if (!r.saved) throw new UndoNotDone()
-    return undoneWith(r.changed.length ? PLAN_CHANGED_TEXT : undefined)
-  }
   const name = m.from === m.to ? m.name : `${m.name} na ${dayHeading(m.to, weekday(m.to) - 1)}`
   // A block whose start was taken back meanwhile (`notBegun`) had no run to take off: the line says the move alone. As any move (`weekPushLineText`): the
   // blocks anchored to it that stayed on its day and the ones it pushed (review r4).
   const moved = push.days.reduce((n, d) => n + d.moved, 0)
   const hidden = push.days.reduce((n, d) => n + (d.hidden ?? 0), 0)
-  const text = [`${movedAheadText(name, u.ok)}${stayedText(push.move?.stayed ?? [])}`, ...(moved > 0 ? [pushedText(moved, hidden).toLowerCase()] : []), ...(res.lies ? [res.lies] : [])].join(' · ')
   const act = res.push?.act
-  showGroupLine('week', { text, undo, ...(act ? { act } : {}) })
+  await unrunAfter({
+    view: 'week',
+    date: m.from,
+    id: m.blockId,
+    text: (ran) => [`${movedAheadText(name, ran)}${stayedText(push.move?.stayed ?? [])}`, ...(moved > 0 ? [pushedText(moved, hidden).toLowerCase()] : []), ...(res.lies ? [res.lies] : [])].join(' · '),
+    ...(act ? { act } : {}),
+    back: async () => {
+      const r = await undoWeekPush(push)
+      if (!r.saved) throw new UndoNotDone()
+      return undoneWith(r.changed.length ? PLAN_CHANGED_TEXT : undefined)
+    },
+    refused: () => undoWeekPush(push)
+  })
 }
 
 /**

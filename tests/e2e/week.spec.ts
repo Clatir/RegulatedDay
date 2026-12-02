@@ -955,15 +955,15 @@ test('Bloki równoległe w „Tygodniu” (D492): blok upuszczony na prawą czę
       const target = page.getByTestId(`week-block-${tue}-pa`)
       await expect(target).toBeVisible({ timeout: 30_000 })
       await target.evaluate((el) => el.scrollIntoView({ block: 'center' }))
-      /** Block `id` of `date` taken by its middle onto the right part of „pa”; the button still held. */
+      /** Block `id` of `date` taken by the left half of its tile (D720: the right half swaps) onto the right part of „pa”; the button still held. */
       const hold = async (date: string, id: string) => {
         const src = page.getByTestId(`week-block-${date}-${id}`)
         await expect(src).toHaveAttribute('data-movable', 'true')
         const box = (await src.boundingBox())!
         const t = (await target.boundingBox())!
-        await page.mouse.move(box.x + box.width / 2, box.y + 5)
+        await page.mouse.move(box.x + box.width * 0.3, box.y + 5)
         await page.mouse.down()
-        await page.mouse.move(box.x + box.width / 2 + 10, box.y + 25, { steps: 4 })
+        await page.mouse.move(box.x + box.width * 0.3 + 10, box.y + 25, { steps: 4 })
         await page.mouse.move(t.x + t.width * 0.85, t.y + t.height / 2, { steps: 8 })
       }
       const band = page.getByTestId('week-drop')
