@@ -1,0 +1,197 @@
+// adapted from FI src/mobile/platform.ts @ adfd8dd
+/**
+ * The phone's platform (TEL3): on the iPhone Capacitor's plugins (Preferences, LocalNotifications, App, Browser, the native
+ * HTTP for the token); in the browser of the tests and of `npm run dev:mobile` their stand-ins (localStorage, a list of
+ * notices, a fake sign-in, `fetch` to the fake OneDrive – `window.__RD_PHONE_TEST__`).
+ */
+import { App } from '@capacitor/app'
+import { Browser } from '@capacitor/browser'
+import { Capacitor, CapacitorHttp } from '@capacitor/core'
+import { LocalNotifications } from '@capacitor/local-notifications'
+import { Preferences } from '@capacitor/preferences'
+import type { PlannedNotice } from '@shared/notifyPlan'
+import type { KeyValue, Notifications, PhoneNotice } from './host/host'
+import { AUTHORITY, REDIRECT_URI } from './sync/auth'
+import { clientIdFrom, RD_AZURE_CLIENT_ID } from './sync/config'
+import { GRAPH_BASE } from './sync/graph'
+import { capacitorHttp, fetchHttp, type Http } from './sync/http'
+
+/** The tests' and the browser's settings (set before the app's script runs). */
+export interface PhoneTestConfig {
+  graphBase?: string
+  authority?: string
+  /** The redirect the fake sign-in answers with ('code-1' by default). */
+  code?: string
+  /** The Azure registration's id the build would have (D807) – without it the app says it has no registration. */
+  clientId?: string
+  version?: string
+}
+
+declare global {
+  interface Window {
+    __RD_PHONE_TEST__?: PhoneTestConfig
+    /** The notices shown or planned in the browser (tests read them). */
+    __RD_NOTICES__?: { shown: PhoneNotice[]; planned: PlannedNotice[] }
+  }
+}
+
+export interface Platform {
+  native: boolean
+  version: string
+  kv: KeyValue
+  notifications: Notifications & { permission(): Promise<boolean> }
+  openUrl(url: string): Promise<void>
+  copyText(text: string): Promise<void>
+  /** Graph and the downloads: `fetch` (Graph allows the browser's CORS; the files' links too). */
+  graphHttp: Http
+  /** The token endpoint: native on the phone (a web page's request for an app's code is refused by Microsoft). */
+  tokenHttp: Http
+  graphBase: string
+  authority: string
+  /** Microsoft's sign-in page shown; resolves with the redirect (`regulatedday://auth?…`). */
+  signIn(url: string): Promise<string>
+  onForeground(cb: (front: boolean) => void): void
+  /** The Azure registration built into the app (D807, T4066): its client id, or the placeholder (`clientIdReady` false). */
+  clientId: string
+}
+
+/** A number for a notification from its key (iOS wants integers). */
+export function noticeId(key: string): number {
+  let h = 0
+  for (let i = 0; i < key.length; i++) h = (Math.imul(31, h) + key.charCodeAt(i)) | 0
+  return Math.abs(h) % 2_000_000_000
+}
+
+/** The build's registration (`VITE_RD_CLIENT_ID` ← the repository variable `RD_CLIENT_ID`, T4134), else the sync's own. */
+const builtClientId = (): string => clientIdFrom(import.meta.env.VITE_RD_CLIENT_ID ?? RD_AZURE_CLIENT_ID)
+
+/** iOS plays the system's sound for a name that is no file of the app; no name – no sound (Capacitor's LocalNotifications). */
+const SYSTEM_SOUND = 'default'
+
+const copyText = async (text: string): Promise<void> => {
+  await navigator.clipboard.writeText(text)
+}
+
+function nativePlatform(version: string): Platform {
+  const kv: KeyValue = {
+    get: async (key) => (await Preferences.get({ key })).value,
+    set: async (key, value) => void (await Preferences.set({ key, value })),
+    remove: async (key) => void (await Preferences.remove({ key }))
+  }
+  // The host listens from its start – before a tap can come over the bridge.
+  let tap: ((n: { line: string | null; day: string | null }) => void) | null = null
+  void LocalNotifications.addListener('localNotificationActionPerformed', (a) => {
+    const extra = (a.notification.extra ?? {}) as { line?: string | null; day?: string | null }
+    tap?.({ line: extra.line ?? null, day: extra.day ?? null })
+  })
+  const permission = async (): Promise<boolean> => {
+    const cur = await LocalNotifications.checkPermissions()
+    if (cur.display === 'granted') return true
+    if (cur.display === 'denied') return false
+    return (await LocalNotifications.requestPermissions()).display === 'granted'
+  }
+  const notifications: Platform['notifications'] = {
+    show: async (n) => {
+      if (!(await permission())) return
+      // The same one planned for its moment: not shown twice.
+      await LocalNotifications.cancel({ notifications: [{ id: noticeId(n.key) }] }).catch(() => undefined)
+      await LocalNotifications.schedule({ notifications: [{ id: noticeId(`now:${n.key}`), title: n.title, body: n.body, ...(n.silent ? {} : { sound: SYSTEM_SOUND }), extra: { key: n.key, line: n.line, day: n.day } }] })
+    },
+    plan: async (list) => {
+      // Every planned one is the app's: all replaced by the new list.
+      const pending = (await LocalNotifications.getPending()).notifications.map((x) => ({ id: x.id }))
+      if (pending.length) await LocalNotifications.cancel({ notifications: pending })
+      if (!list.length || !(await permission())) return
+      await LocalNotifications.schedule({
+        notifications: list.map((n) => ({ id: noticeId(n.key), title: n.title, body: n.body, schedule: { at: new Date(n.at), allowWhileIdle: true }, ...(n.silent ? {} : { sound: SYSTEM_SOUND }), extra: { key: n.key, line: n.line, day: n.day } }))
+      })
+    },
+    onTap: (cb) => {
+      tap = cb
+    },
+    permission
+  }
+  return {
+    native: true,
+    version,
+    kv,
+    notifications,
+    openUrl: async (url) => void (await Browser.open({ url })),
+    copyText,
+    graphHttp: fetchHttp,
+    tokenHttp: capacitorHttp((opts) => CapacitorHttp.request(opts as unknown as Parameters<typeof CapacitorHttp.request>[0]) as Promise<{ status: number; headers: Record<string, string>; data: unknown }>),
+    graphBase: GRAPH_BASE,
+    authority: AUTHORITY,
+    signIn: (url) =>
+      new Promise<string>((resolve, reject) => {
+        let done = false
+        const handles: Array<Promise<{ remove: () => Promise<void> }>> = []
+        const finish = (fn: () => void) => {
+          if (done) return
+          done = true
+          for (const h of handles) void h.then((x) => x.remove())
+          fn()
+        }
+        handles.push(
+          App.addListener('appUrlOpen', ({ url: back }) => {
+            if (!back.startsWith(REDIRECT_URI)) return
+            void Browser.close().catch(() => undefined)
+            finish(() => resolve(back))
+          })
+        )
+        handles.push(Browser.addListener('browserFinished', () => setTimeout(() => finish(() => reject(new Error('Logowanie przerwane – zamknięto okno Microsoft.'))), 800)))
+        void Browser.open({ url, presentationStyle: 'popover' }).catch((e: unknown) => finish(() => reject(e instanceof Error ? e : new Error(String(e)))))
+      }),
+    onForeground: (cb) => {
+      void App.addListener('appStateChange', ({ isActive }) => cb(isActive))
+    },
+    clientId: builtClientId()
+  }
+}
+
+function webPlatform(cfg: PhoneTestConfig, version: string): Platform {
+  const notices = (window.__RD_NOTICES__ ??= { shown: [], planned: [] })
+  const kv: KeyValue = {
+    get: async (key) => localStorage.getItem(key),
+    set: async (key, value) => localStorage.setItem(key, value),
+    remove: async (key) => localStorage.removeItem(key)
+  }
+  let tap: ((n: { line: string | null; day: string | null }) => void) | null = null
+  // The tests tap a notice by its line.
+  window.addEventListener('rd:notice-tap', (e) => tap?.({ line: (e as CustomEvent<string>).detail ?? null, day: null }))
+  return {
+    native: false,
+    version,
+    kv,
+    notifications: {
+      show: async (n) => {
+        notices.shown.push(n)
+        notices.planned = notices.planned.filter((p) => p.key !== n.key)
+      },
+      plan: async (list) => {
+        notices.planned = [...list]
+      },
+      onTap: (cb) => {
+        tap = cb
+      },
+      permission: async () => true
+    },
+    openUrl: async (url) => void window.open(url, '_blank'),
+    copyText: (text) => copyText(text).catch(() => undefined),
+    graphHttp: fetchHttp,
+    tokenHttp: fetchHttp,
+    graphBase: cfg.graphBase ?? GRAPH_BASE,
+    authority: cfg.authority ?? AUTHORITY,
+    signIn: async (url) => {
+      const state = new URL(url).searchParams.get('state') ?? ''
+      return `${REDIRECT_URI}?code=${encodeURIComponent(cfg.code ?? 'code-1')}&state=${encodeURIComponent(state)}`
+    },
+    onForeground: (cb) => document.addEventListener('visibilitychange', () => cb(document.visibilityState === 'visible')),
+    clientId: cfg.clientId ? clientIdFrom(cfg.clientId) : builtClientId()
+  }
+}
+
+export function createPlatform(): Platform {
+  const version = window.__RD_PHONE_TEST__?.version ?? __APP_VERSION__
+  return Capacitor.isNativePlatform() ? nativePlatform(version) : webPlatform(window.__RD_PHONE_TEST__ ?? {}, version)
+}

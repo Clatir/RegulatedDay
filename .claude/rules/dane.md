@@ -30,7 +30,8 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
   plik milczący 10 min (`phoneSilent`) – też jak zamknięty w `syncState`, `waitingFor` (`silent`) i liście (T4028). `decideLeader`: przy
   obecnym PC prowadzą tylko PC (telefon bez reguł wersji, rywalizacji i `othersSilent`), telefon, który prowadził, oddaje je wskazaniem PC
   (T415; bez obecności PC – najniższy id, T4024); bez PC – telefony na pierwszym planie (`self.state`). `soundComputer`: przy obecnym PC tylko PC.
-  Nazwa w oknie – `deviceName` („iPhone”); `newerVersionPeer` (`sync/versions.ts`) – nowsza wersja na innym urządzeniu.
+  Nazwa w oknie – `deviceName` („iPhone”); `newerVersionPeer` (`sync/versions.ts`) – nowsza wersja na innym urządzeniu. `DataService` na
+  telefonie: obecność daje host (bez `InputTracker`), bez kopii dziennej i `lookAtBackups` (T4020). Obsługi danych okna – `data/dataApi.ts`.
 - `main/data/fsio.ts` – `DataFs` (prawdziwy i w testach wadliwy); błąd listy = wyjątek („nieznane”), brak = [].
 - `main/data/eventLog.ts` – lokalny dziennik → log na OneDrive, `ensure` (brakujące zdarzenia, własne kopie
   konfliktowe), `readDay` (wszystkie komputery, pamięć po rozmiarze i czasie modyfikacji).

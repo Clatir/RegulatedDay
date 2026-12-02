@@ -1,17 +1,27 @@
+// adapted from FI src/mobile/main.tsx @ adfd8dd
 /**
- * Temporary entry of the phone's web app (TEL7a): proves the build, Capacitor and the CI's boot check work. TEL3 replaces
- * it with the real start (the host of `window.rd`, the mirror, the account); it keeps the `RD_PHONE_BOOT_OK` console
- * line the simulator check of CI waits for.
+ * The phone's start (TEL3): Node's globals the data folder needs first, then the host (`window.rd`) – the computers' renderer
+ * reads it when its modules load –, then the mirror, the account and the folder (`phone.ts`), then the screens. The screens
+ * log `RD_PHONE_BOOT_OK` once shown (the simulator check of CI waits for it, T4134).
  */
-import { createRoot } from 'react-dom/client'
+import './globals'
+import { createPlatform } from './platform'
+import { PhoneHost } from './host/host'
+import { setPhoneHost } from './hostRef'
+import { startPhone, usePhone } from './phone'
 
-const root = document.getElementById('root')
-if (root) {
-  createRoot(root).render(
-    <main style={{ padding: 'env(safe-area-inset-top) 16px', color: '#f2e9dd', background: '#211b23', minHeight: '100vh' }}>
-      <h1 data-testid="phone-title">Regulated Day – telefon</h1>
-      <p>Wersja {__APP_VERSION__}</p>
-    </main>
-  )
-}
-console.log('RD_PHONE_BOOT_OK')
+const platform = createPlatform()
+const host = new PhoneHost({ version: platform.version, kv: platform.kv, notifications: platform.notifications, openUrl: platform.openUrl, copyText: platform.copyText })
+setPhoneHost(host)
+window.rd = host.api
+
+void (async () => {
+  try {
+    await startPhone(host, platform)
+  } catch (e) {
+    console.error('start telefonu', e)
+    usePhone.setState({ phase: 'signin', message: e instanceof Error ? e.message : String(e) })
+  }
+  const { mount } = await import('./app/PhoneApp')
+  mount()
+})()

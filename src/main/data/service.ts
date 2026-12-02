@@ -138,8 +138,13 @@ export class DataService {
         // Nothing is observed while the system sleeps or the session ends: no gaps are written then – nor ever on the phone (D809).
         if (this.folder.isObserving && this.folder.device === 'pc') this.folder.append(d)
       },
-      presence: (at, outside) => this.folder.noteInput(at, outside),
-      idle: () => this.folder.noteIdle(),
+      // The phone's presence is its host's (T4011: in use while in front, idle in the background) – no input of a system to sample there.
+      presence: (at, outside) => {
+        if (this.folder.device === 'pc') this.folder.noteInput(at, outside)
+      },
+      idle: () => {
+        if (this.folder.device === 'pc') this.folder.noteIdle()
+      },
       computer: o.computer
     })
     this.scheduler = new Scheduler({
@@ -219,8 +224,8 @@ export class DataService {
     if (this.stopped) return
     try {
       this.tracker.sample()
-      // R1 (review r4): the same reading for the presence at a regeneration's zero – its heartbeat too.
-      this.folder.noteSample(this.o.idleSeconds())
+      // R1 (review r4): the same reading for the presence at a regeneration's zero – its heartbeat too (a computer's only, D809).
+      if (this.folder.device === 'pc') this.folder.noteSample(this.o.idleSeconds())
     } catch (e) {
       this.o.log('warn', 'próbka wejścia nie udała się', e)
     }
@@ -284,8 +289,10 @@ export class DataService {
       }
       // The guard's plan: at the start, every hour, at the change of the day and when this computer made the day.
       if (r.created || now - this.lastGuardPlan >= GUARD_PLAN_EVERY_MS) await this.refreshGuardPlan()
-      if (r.leader.iLead && r.settled) await this.backupIfDue(now)
-      if (now - this.lastExtraCopy >= BACKUP_EVERY_MS) {
+      // The backups are the computers' (T4020): the phone neither makes them nor looks at them (its mirror has no `backups/`).
+      const pc = this.folder.device === 'pc'
+      if (pc && r.leader.iLead && r.settled) await this.backupIfDue(now)
+      if (pc && now - this.lastExtraCopy >= BACKUP_EVERY_MS) {
         this.lastExtraCopy = now
         await this.copyToExtra().catch((e) => this.o.log('warn', 'kopia w dodatkowym miejscu nie powiodła się', e))
         await this.lookAtBackups()
