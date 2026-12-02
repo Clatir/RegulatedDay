@@ -211,3 +211,13 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T3572 | 1.46.0: „Cofnij” jak w konfiguratorze + blok, tylko gdy jego własny koszt stoi jak po zapisie (zaczęty – `block.cost` sprzed; szablon – `costs` i `costsFrom`; seria – każda wersja od daty); bloku, którego nie wolno już zmienić – „został”. |
 | T3573 | 1.46.0: formularz ze zmianą tylko własnych liczb – wynik 0, bez dymku i zapisu, liczby przez `onPick`. |
 | T3574 | 1.46.0: nowe `export` w `costSave.ts` (`blockNowOf`) i `costWizardSave.ts` (`entriesOf`, `fateOf`, `coveredOf`) bez zmiany działania. |
+| T3600 | 1.46.0, przegląd r1: ukryty wybór bloku (liczby wróciły na miejsce) – zapis z domyślnego wyboru, nie z zapamiętanego „źródło”. |
+| T3601 | 1.46.0, przegląd r1: przy zapisie bloku do źródła wiersze bez własnego kosztu idące za źródłem pokazują jego nowe liczby. |
+| T3602 | 1.46.0, przegląd r1: przycisk w okienku kosztu kafelka tylko, gdy jest cel (blok poza planem – bez przycisku). |
+| T3575 | 1.46.0, przegląd r1: `excludedKeys` – jedna reguła listy i zapisu okna: pomija pozycję celu, edytowaną formularzem i źródło bloku; formularz wariantu (✎ albo nowy, `variantsOf`) – wszystkie warianty jego podkategorii (zapis okna od „Zmiana od” pisze ich listę w całości i przykryłby zapis formularza „od dziś”); formularz podkategorii – jej warianty bez własnego kosztu. |
+| T3576 | 1.46.0, przegląd r1: szacunek „faktycznie” od kosztu klucza w dniu dowodu (`CostEvidence.costs`): Σ(bloki × koszt dnia − reszta) / Σ bloki – po zmianie kosztu na wartość znaku znak stoi; propozycje przeglądu bez zmian. |
+| T3577 | 1.46.0, przegląd r1: „Tylko ten blok” – tylko ruszone pule na koszt bloku w turze zapisu (dzień `blockNowOf().costs()`, szablon `templateCostsOn` dnia wersji, seria – wersja od daty zmiany; bez własnego – z ustawień tej daty). |
+| T3578 | 1.46.0, przegląd r1: pula celu równa obecnej liczbie – brak zmiany, nic nie zapisuje (także do źródła). |
+| T3579 | 1.46.0, przegląd r1: wiersz celu-formularza – edytowana pozycja daje rodzaj, grupę, pochodzenie („unset” → „manual”, bez „jak podkategoria”); nowa rzecz – „manual”; nowy blok z `base` – „unset” z bazą. |
+| T3580 | 1.46.0, przegląd r1: `block.cost` zaczętego bloku (zapis i „Cofnij”) do logu dopiero po odpowiedzi `edit`; nic niewysłane – nic w logu. |
+| T3581 | 1.46.0, przegląd r1: typ dzisiejszego dnia czytany tylko, gdy zapis zmienia ustawienia „od dziś”; nieczytelny – nic nie idzie, dymek „Nie zapisano: nie da się teraz odczytać dzisiejszego dnia…”. |

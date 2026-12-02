@@ -11,13 +11,13 @@ import {
   asksChoice,
   blockSourceKey,
   defaultChoice,
-  excludedKey,
   formCosts,
   NO_VALUES,
   onScaleTitle,
   otherItems,
   pickedValue,
   poolChanges,
+  followedSource,
   savedChoice,
   scaleDraft,
   scaleRowView,
@@ -51,17 +51,18 @@ const BLOCK: OnScaleTarget = { kind: 'block', where: 'day', ref: '2026-12-02', v
 const empty = (): OnScaleValues => ({ self: {}, others: {} })
 
 describe('lista innych wydarzeń', () => {
-  it('pozycja, którą przedstawia cel, zostaje w wierszu celu: pozycja – własny klucz, blok i formularz – źródło', () => {
-    expect(excludedKey({ kind: 'item', key: 'c:praca' })).toBe('c:praca')
-    expect(excludedKey(BLOCK)).toBe('c:praca')
-    expect(excludedKey({ kind: 'form', name: 'x', costs: c(0), sourceKey: 'v:praca/mail', typicalMin: 60 })).toBe('v:praca/mail')
-    expect(excludedKey({ kind: 'form', name: 'Nowa', costs: c(0), sourceKey: null, typicalMin: 60 })).toBeNull()
-  })
-
-  it('otherItems wyrzuca tylko tę pozycję; nowa rzecz (bez klucza) widzi wszystkie', () => {
+  it('otherItems wyrzuca tylko te pozycje, które okno pomija (pozycja celu, źródło bloku, edytowana pozycja formularza); nowa rzecz widzi wszystkie', () => {
     expect(otherItems({ kind: 'item', key: 'c:praca' }, ITEMS).map((i) => i.key)).toEqual(['v:praca/mail', 'r:rano'])
     expect(otherItems(BLOCK, ITEMS).map((i) => i.key)).toEqual(['v:praca/mail', 'r:rano'])
     expect(otherItems({ kind: 'form', name: 'Nowa', costs: c(0), sourceKey: null, typicalMin: 60 }, ITEMS)).toHaveLength(3)
+    expect(otherItems({ kind: 'form', name: 'x', costs: c(0), sourceKey: 'r:rano', typicalMin: 60 }, ITEMS).map((i) => i.key)).toEqual(['c:praca', 'v:praca/mail'])
+  })
+
+  it('formularz nowego wariantu podkategorii nie pokazuje jej wariantów (T3575): `variantsOf`', () => {
+    const form = (over: object) => ({ kind: 'form' as const, name: 'Nowy', costs: c(0), sourceKey: null, typicalMin: 60, ...over })
+    expect(otherItems(form({ variantsOf: 'c:praca' }), ITEMS).map((i) => i.key)).toEqual(['c:praca', 'r:rano'])
+    // ✎ wariantu: lista podkategorii z klucza edytowanej pozycji.
+    expect(otherItems(form({ sourceKey: 'v:praca/mail' }), ITEMS).map((i) => i.key)).toEqual(['c:praca', 'r:rano'])
   })
 
   it('tytuł okna: „Na skali: nazwa”, bez nazwy – „bez nazwy”', () => {
@@ -103,6 +104,19 @@ describe('liczby wiersza', () => {
       const row = item('b:x', { origin: 'unset', baseKey: base, current: c(10) })
       expect(scaleRowView(row, NO_VALUES, row, 'head', d).text).toContain(word)
     }
+  })
+
+  it('cel-blok z zapisem do źródła: pozycje bez własnego kosztu, idące za źródłem, pokazują nowe liczby źródła (T3601)', () => {
+    const values = { self: { head: 30 }, others: {} }
+    const mail = ITEMS[1]!
+    expect(shownScale(ROW, values, mail, 'head', 'c:praca')).toBe(30)
+    expect(shownScale(ROW, values, mail, 'head', null)).toBe(15)
+    expect(shownScale(ROW, values, mail, 'emotions', 'c:praca')).toBe(5)
+    // Z własnym kosztem albo za inną bazą – bez zmiany.
+    expect(shownScale(ROW, values, item('v:x/y', { origin: 'manual', current: c(7), baseKey: 'c:praca' }), 'head', 'c:praca')).toBe(7)
+    expect(shownScale(ROW, values, item('v:x/z', { origin: 'unset', current: c(7), baseKey: 'c:inna' }), 'head', 'c:praca')).toBe(7)
+    const d = scaleDraft(SCALE, null, ROW, values, '2026-12-02T08:00:00.000Z')
+    expect(scaleRowView(ROW, values, mail, 'head', d, 'c:praca')).toMatchObject({ value: 30, ghost: 15 })
   })
 
   it('wzorzec z podpowiedzi to romb: `pattern` z wzorców szkicu', () => {
@@ -164,9 +178,20 @@ describe('wybór dla bloku (D734)', () => {
   })
 
   it('bez źródła na liście zapisuje się sam blok, niezależnie od wyboru', () => {
-    expect(savedChoice(BLOCK, ITEMS, 'source')).toBe('source')
-    expect(savedChoice({ ...BLOCK, sourceKey: 'c:gone' }, ITEMS, 'source')).toBe('block')
+    expect(savedChoice(BLOCK, ITEMS, 'source', true)).toBe('source')
+    expect(savedChoice({ ...BLOCK, sourceKey: 'c:gone' }, ITEMS, 'source', true)).toBe('block')
     expect(sourceItem(BLOCK, ITEMS)?.name).toBe('Praca')
+  })
+
+  it('wybór ukryty (liczby wróciły na miejsce): zapis z domyślnego, nie z zapamiętanego wyboru (T3600)', () => {
+    expect(savedChoice(BLOCK, ITEMS, 'source', false)).toBe('block')
+    expect(savedChoice({ ...BLOCK, own: false }, ITEMS, 'block', false)).toBe('source')
+  })
+
+  it('źródło, do którego idą liczby bloku, jest „śledzone” tylko przy zapisie do źródła (T3601)', () => {
+    expect(followedSource(BLOCK, 'source')).toBe('c:praca')
+    expect(followedSource(BLOCK, 'block')).toBeNull()
+    expect(followedSource({ kind: 'item', key: 'c:praca' }, 'source')).toBeNull()
   })
 
   it('napis źródła: podkategoria, wariant albo rutyna – „wszystkie bloki bez własnego kosztu”', () => {

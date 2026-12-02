@@ -412,7 +412,7 @@ export function TileCost({
     showNow()
     const anchor = { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
     const src = source?.()
-    setPlace({ ...popPlace(anchor, { width: window.innerWidth, height: window.innerHeight }, POP_H + (src ? POP_SOURCE_H : 0) + (shownRestore(src, cost) ? POP_SOURCE_H : 0) + (onNoEnergy && cost.noEnergy !== undefined ? POP_NO_ENERGY_H : 0) + (onRegenAfter && regenAfter ? POP_REGEN_H : 0) + (scale ? POP_SCALE_H : 0)), anchor })
+    setPlace({ ...popPlace(anchor, { width: window.innerWidth, height: window.innerHeight }, POP_H + (src ? POP_SOURCE_H : 0) + (shownRestore(src, cost) ? POP_SOURCE_H : 0) + (onNoEnergy && cost.noEnergy !== undefined ? POP_NO_ENERGY_H : 0) + (onRegenAfter && regenAfter ? POP_REGEN_H : 0) + (scale?.() ? POP_SCALE_H : 0)), anchor })
   }
   /** The clicks one after another, each over what is saved when its turn comes; the first one is sent at once. */
   const drain = async () => {
@@ -598,7 +598,7 @@ export function TileCost({
             {/* D648: a row of its own. */}
             {onNoEnergy && cost.noEnergy !== undefined && <NoEnergyRow on={noEnergyWant ?? cost.noEnergy} onChange={(on) => void changeNoEnergy(on)} />}
             {/* D735 p. 3: the event on the scale of the others – the numbers the window shows now go with a block or a form (an item has its own). */}
-            {scale && <OnScaleButton className="self-start" open={() => scaled(scale(), intent)} after={close} />}
+            {scale?.() && <OnScaleButton className="self-start" open={() => scaled(scale(), intent)} after={close} />}
             {/* D713: „Regeneracja po bloku” – a row of its own („Tydzień”, „3 dni”). */}
             {onRegenAfter && regenAfter && (
               <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted" title={regenAfter.hint} data-testid="cost-pop-regen-after">

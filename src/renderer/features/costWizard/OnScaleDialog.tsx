@@ -17,7 +17,7 @@ import { POOL_COLOR } from '../plan/energyDraw'
 import { useWizardStored } from './costWizardSave'
 import { closeOnScale, useOnScale, type OnScaleOpen } from './onScaleStore'
 import { feltMark, useFeltCosts, applyOnScale } from './onScaleSave'
-import { asksChoice, BLOCK_ONLY_TEXT, defaultChoice, formCosts, NO_VALUES, onScaleTitle, otherItems, poolChanges, savedChoice, scaleDraft, scaleRowView, selfChanged, sourceChoiceText, sourceItem, tabText, withScaleValue } from './onScaleView'
+import { asksChoice, BLOCK_ONLY_TEXT, defaultChoice, followedSource, formCosts, NO_VALUES, onScaleTitle, otherItems, poolChanges, savedChoice, scaleDraft, scaleRowView, selfChanged, sourceChoiceText, sourceItem, tabText, withScaleValue } from './onScaleView'
 import { AxisHeader } from './PoolStep'
 import { PoolRow } from './PoolRow'
 import { useWizardItems } from './useWizardItems'
@@ -52,9 +52,10 @@ export function OnScaleDialog({ open, onClose }: { open: OnScaleOpen; onClose: (
   const shownKeys = useMemo(() => new Set(visible.map((i) => i.key)), [visible])
   const order = useMemo(() => [row.key, ...visible.map((i) => i.key)], [row.key, visible])
   const active = activeKey != null && order.includes(activeKey) ? activeKey : row.key
-  const saving = savedChoice(target, items, choice)
-  const count = onScaleCount(target, items, values, saving)
   const ask = asksChoice(target, items, row, values)
+  const saving = savedChoice(target, items, choice, ask)
+  const follow = followedSource(target, saving)
+  const count = onScaleCount(target, items, values, saving)
   const source = sourceItem(target, items)
   // The window opens on the event's own slider: the keys go to it at once (the dialog's own first focus – the search – goes before this effect).
   useEffect(() => {
@@ -86,7 +87,7 @@ export function OnScaleDialog({ open, onClose }: { open: OnScaleOpen; onClose: (
       tail: '',
       hint: hintValue(hint, it.key, pool, items),
       felt: feltMark(felt, it.key, pool),
-      view: scaleRowView(row, values, it, pool, draft),
+      view: scaleRowView(row, values, it, pool, draft, follow),
       plain: true,
       target: isTarget,
       active: it.key === active,

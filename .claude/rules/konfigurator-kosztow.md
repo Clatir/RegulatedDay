@@ -60,12 +60,18 @@ do niej liczby (D722, D731).
   zaznaczonej pozycji. Nie: menu grupy bloków, pierwszy kreator, pasek (T3561).
 - Znak „faktycznie” (D734 p. 2, D735 p. 4): `PoolRow felt` (`feltMark` z `onScaleSave.ts`) – trójkącik pod osią (`axis-felt`, `title`); mało danych – ⓘ przy nazwie (`felt-few`); także w kroku puli konfiguratora.
 
-## „Pokaż na skali” – zapis i znak „faktycznie” (1.46.0, K3, T3562–T3572)
-- Plan: `shared/engine/onScale.ts` – `onScalePlan` (szkic konfiguratora z liczb okna → `summaryRows`; cel-pozycja = `self`, jej wiersz w `others` się nie liczy; blok „źródło” –
-  `self` na wierszu źródła; blok „tylko ten blok” – cztery liczby `block`; formularz nic), `onScaleCount(…, choice)`, `targetRow` (klucz bloku `b:…`, formularza `f:` – `onScaleKey`).
+## „Pokaż na skali” – zapis i znak „faktycznie” (1.46.0, K3, T3562–T3581)
+- Plan: `shared/engine/onScale.ts` – `onScalePlan` (szkic konfiguratora z liczb okna → `summaryRows`; cel-pozycja = `self`; blok „źródło” – `self` w wierszu źródła;
+  „tylko ten blok” – same ruszone pule `block`; formularz nic; pula `self` równa obecnej – bez zmiany, T3578), `onScaleCount(…, choice)`, `targetRow` (klucz bloku `b:…`,
+  formularza `f:` – `onScaleKey`; formularz: `sourceKey` = pozycja, którą edytuje – jej pochodzenie, nigdy „unset”, bez bazy; `base` – źródło nowego bloku, T3579).
+- `excludedKeys(target, items)` (T3575) – jedna reguła dla listy okna i zapisu: pozycja celu, pozycja edytowana formularzem, źródło bloku; formularz wariantu (✎, nowy –
+  `variantsOf`) – wszystkie warianty podkategorii (zapis okna od „Zmiana od” pisze ich listę w całości i przykryłby zapis formularza „od dziś”); formularz podkategorii – jej
+  warianty bez własnego kosztu (T3481 skopiowałby jej dawne liczby).
 - Zapis `applyOnScale` (`onScaleSave.ts`): jak `applyWizard` (`entriesOf`, `fateOf`, `coveredOf` z `costWizardSave.ts`; bez szkicu i podpowiedzi), w tym samym `edit` własny koszt
-  bloku: dzień niezaczęty – plik dnia (`blockNowOf` z `plan/costSave.ts`, `patchedBlock`; blok serii – tylko to wystąpienie, bez pytania o zakres), zaczęty – `block.cost` w logu
-  w turze zapisu (D501), szablon – wersja z `version` (`withOwnTemplateCosts`), seria – `changedFrom` od daty „Zmiana od”. Blok, którego nie wolno zmienić – cały zapis odmówiony.
+  bloku = ruszone pule na jego koszt w turze zapisu (`blockNowOf(…).costs()`, szablon/seria – własny albo z ustawień daty; T3577): dzień niezaczęty – plik dnia (`patchedBlock`;
+  blok serii – tylko to wystąpienie), zaczęty – `block.cost` w logu dopiero po odpowiedzi `edit` (T3580), szablon – wersja z `version` (`withOwnTemplateCosts`), seria –
+  `changedFrom` od „Zmiana od”. Blok, którego nie wolno zmienić – cały zapis odmówiony. Typ dnia „od dziś” czytany w turze tylko przy zmianie ustawień (T3581).
   Linia na ekranie pod oknem (`onScaleView`: Dziś, Szablony, Tydzień, Kalendarz, Ustawienia; inne – dymek z „Cofnij”); „Cofnij” – tylko to, co stoi jak po zapisie.
-- Znak: `feltCosts` w `calibration.ts` (ta sama reguła co `costProposals` – `wantedCosts`, bez kroku 5 i progu 5 dni; liczba bloków z `CostEvidence.count`), dni `feltDays` (kwalifikujące
-  się z ostatnich 28); IPC `calibration({ felt: true })` → `CalibrationScreen.feltCosts`; `useFeltCosts` – jeden odczyt na klucz folder|dzień|ustawienia (5 min), `feltByItem`, `feltMark`.
+- Znak: `feltCosts` w `calibration.ts` (reguła `costProposals` – `wantedCosts`, bez kroku 5 i progu 5 dni; od kosztów klucza w dniu dowodu – `CostEvidence.costs`, ważonych
+  blokami, T3576; liczba bloków – `CostEvidence.count`), dni `feltDays` (kwalifikujące się z ostatnich 28); IPC `calibration({ felt: true })` → `CalibrationScreen.feltCosts`;
+  `useFeltCosts` – jeden odczyt na klucz folder|dzień|ustawienia (5 min), `feltByItem`, `feltMark`.

@@ -317,3 +317,41 @@ describe('tło okna (T3599)', () => {
     expect(closed).toBe(1)
   })
 })
+
+describe('wybór bloku po cofnięciu liczb (T3600) i pozycje idące za źródłem (T3601)', () => {
+  const BLK = 'b:day:2026-12-02::b2'
+  const block = (over: Partial<Extract<OnScaleTarget, { kind: 'block' }>> = {}): OnScaleTarget => ({ kind: 'block', where: 'day', ref: TODAY, version: null, blockId: 'b2', name: 'Blok', sourceKey: second.key, costs: c(20), own: true, typicalMin: 45, ...over })
+
+  it('wybór „źródło” zapamiętany, liczby bloku cofnięte (wybór zniknął), ruszone inne wydarzenie: zapis idzie z domyślnego „Tylko ten blok”', async () => {
+    await open(block())
+    await key(axis(BLK), 'ArrowRight')
+    await click(q('on-scale-choice-source'))
+    await key(axis(BLK), 'Delete')
+    expect(q('on-scale-choice')).toBeNull()
+    await key(axis(first.key), 'ArrowRight')
+    await click(q('on-scale-save'))
+    expect(applied[0]!.choice).toBe('block')
+  })
+
+  it('zapis do źródła: wydarzenie bez własnego kosztu, które idzie za źródłem, pokazuje nowe liczby; „Tylko ten blok” – wraca do swoich', async () => {
+    const follower = ITEMS.find((i) => i.origin === 'unset' && i.baseKey != null)!
+    await open(block({ own: false, sourceKey: follower.baseKey! }))
+    await key(axis(BLK), 'ArrowRight')
+    expect((q('on-scale-choice-source') as HTMLInputElement).checked).toBe(true)
+    expect(now(follower.key)).toBe(21)
+    await click(q('on-scale-choice-block'))
+    expect(now(follower.key)).toBe(follower.current.head)
+  })
+})
+
+describe('formularz nowego wariantu (T3575)', () => {
+  it('lista nie pokazuje wariantów jego podkategorii (jej lista wariantów jest zapisywana w całości), pokazuje warianty innych', async () => {
+    const variant = ITEMS.find((i) => i.kind === 'variant')!
+    const other = ITEMS.find((i) => i.kind === 'variant' && i.parentKey !== variant.parentKey)!
+    await open({ kind: 'form', name: 'Nowy wariant', costs: c(5), sourceKey: null, typicalMin: 60, variantsOf: variant.parentKey! })
+    const list = q('on-scale-list')!
+    expect(list.querySelector(`[data-axis="${CSS.escape(variant.key)}"]`)).toBeNull()
+    expect(list.querySelector(`[data-axis="${CSS.escape(other.key)}"]`)).not.toBeNull()
+    expect(list.querySelector(`[data-axis="${CSS.escape(variant.parentKey!)}"]`)).not.toBeNull()
+  })
+})

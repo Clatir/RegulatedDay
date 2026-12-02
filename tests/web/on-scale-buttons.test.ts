@@ -145,3 +145,22 @@ describe('wiersz wariantu w Ustawieniach (T3598)', () => {
     if (own) expect(row(own.id).querySelector('[data-testid="variant-on-scale"]')).not.toBeNull()
   })
 })
+
+describe('okienko bez celu (T3602)', () => {
+  it('`scale` dające undefined (blok poza planem) – bez przycisku, okienko jak dotąd', async () => {
+    await render(createElement(TileCost, { cost: info, id: 'tile:a', testId: 'block-a-cost', onChange: () => undefined, scale: () => undefined }))
+    await click(q('block-a-cost'))
+    expect(q('cost-pop')).not.toBeNull()
+    expect(q('on-scale-open')).toBeNull()
+  })
+})
+
+describe('nowy wariant (T3575)', () => {
+  it('pola wariantu oddają oknu podkategorię, której lista wariantów zostanie zapisana (`variantsOf`)', async () => {
+    const { VariantFields } = await import('@renderer/features/plan/NewThingDialogs')
+    const form = { name: 'Nowy', same: false, costs: c(3), place: 'same', defaultMin: null } as never
+    await render(createElement(VariantFields, { form, set: () => undefined, onEnter: () => undefined, variantsOf: 'c:sprawy' }))
+    await click(q('new-cost-on-scale'))
+    expect(useOnScale.getState().open!.target).toMatchObject({ kind: 'form', name: 'Nowy', sourceKey: null, variantsOf: 'c:sprawy' })
+  })
+})

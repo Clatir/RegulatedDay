@@ -13,7 +13,7 @@
  * why, the window stays (the choice „źródło” still can). „Cofnij” takes back only what still stands as the save left it.
  */
 import { useEffect, useState } from 'react'
-import type { EditEntry, EditOutcome, EventIn, RawRecord } from '@shared/api'
+import type { EditEntry, EventIn, RawRecord } from '@shared/api'
 import { dayRaw } from '@shared/data/dayEdits'
 import { deepEqual } from '@shared/data/merge'
 import { paths } from '@shared/data/paths'
@@ -22,19 +22,20 @@ import { wizardItems, wizardSourcesOf, wizardUndo, wizardWrite, type WizardItem,
 import { onScalePlan, type BlockChoice, type OnScaleTarget, type OnScaleValues } from '@shared/engine/onScale'
 import { changedFrom } from '@shared/engine/series'
 import { templateCostGoneText } from '@shared/engine/templateCost'
-import { costNumber } from '@shared/model/blockCosts'
+import { baseCosts, costNumber, sameCosts } from '@shared/model/blockCosts'
 import type { Costs, Pool } from '@shared/model/categories'
 import { templateJson } from '@shared/model/defaults'
-import { sameOwnCosts, templateFrom, withOwnTemplateCosts, withTemplateVersion, type PlanBlock } from '@shared/model/plan'
+import { sameOwnCosts, templateCostsOn, templateFrom, withOwnTemplateCosts, withTemplateVersion, type PlanBlock } from '@shared/model/plan'
+import { routineCostApplies, routineCostOf, routineCostsOf } from '@shared/model/routines'
 import { seriesFrom, seriesJson, seriesVersionOn, type Series } from '@shared/model/series'
-import { settingsOn, type SettingsChange } from '@shared/model/settings'
+import { settingsOn, type DayTypeId, type SettingsChange } from '@shared/model/settings'
 import { UNDO_DONE, UNDO_KEPT } from '../../lib/undoStack'
 import { brokenRels, BROKEN_FILE_TEXT, editOf, logEvents, outcomeFate, rawRecord, trySaveWith, unreadableRels, useData } from '../../store/data'
 import { showGroupLine, UNDO_FAILED_TEXT, UndoNotDone, undoneWith, type GroupAnswer, type GroupView } from '../../store/groupLine'
 import { toast, UNDO_MS, useUi, type Page } from '../../store/ui'
 import { blockNowOf } from '../plan/costSave'
-import { scaleKeptText, snapshotType, type ScaleFrom } from '../settings/costScale'
-import { changeFrom } from '../settings/settingsStore'
+import { scaleKeptText, type ScaleFrom } from '../settings/costScale'
+import { changeFrom, todayTypeNow } from '../settings/settingsStore'
 import { patchedBlock } from '../today/dayActions'
 import { moveUncountedText, moveUnreadableText } from '../week/weekMove'
 import { coveredOf, entriesOf, fateOf, wizardLineText, type Entries } from './costWizardSave'
@@ -78,18 +79,37 @@ const SERIES_ENDED_TEXT = 'seria kończy się przed datą zmiany – jej koszt s
 const seriesFromDate = (s: Series, from: string): string => (from < s.start ? s.start : from)
 
 /**
- * The block's own costs `costs` written (choice „tylko ten blok”), made in the save's turn from its file as it is then; null – it has them already.
- * Refused (it may not change now) – thrown with why.
+ * The cost a block of a template or a series has from `date` without its own (T3577): its routine's (a subcategory of the kind „rutyna”), variant's or
+ * subcategory's in the settings in force then; a subcategory gone – null.
  */
-async function blockWrite(t: BlockTarget, costs: Costs, f: ScaleFrom, at: number | undefined): Promise<{ part: BlockPart; saved: BlockSaved } | null> {
+function baseOn(b: { categoryId: string; variantId: string | null; routine: string | null }, date: string): Costs | null {
+  const s = useData.getState()
+  const categories = settingsOn(s.rd.settings, date).categories
+  const rules = categories[b.categoryId]
+  if (!rules) return null
+  const routine = routineCostApplies(categories, b.categoryId) ? (routineCostOf(routineCostsOf(s.routines), b.routine) ?? null) : null
+  return baseCosts(categories, b.categoryId, b.variantId, rules, routine)
+}
+
+/** The block's numbers after the save: the pools moved over the cost it has in the save's turn (T3577). */
+const laid = (now: Costs, moved: Partial<Record<Pool, number>>): Costs => ({ ...now, ...moved })
+
+/**
+ * The block's own costs written (choice „tylko ten blok”): the pools `moved` over the cost the block has in the save's turn (T3577 – its own, else
+ * what it costs as; never the numbers of the window's opening, T517), made from its file as it is then; null – it costs that already. Refused (it may
+ * not change now) – thrown with why.
+ */
+async function blockWrite(t: BlockTarget, moved: Partial<Record<Pool, number>>, f: ScaleFrom, at: number | undefined): Promise<{ part: BlockPart; saved: BlockSaved } | null> {
   if (t.where === 'day') {
     // The tile's window's checks and read (`blockNowOf`: a day gone by, a block ended, passed by the clock, taken off, gone – refused).
     const now = await blockNowOf(t.ref, t.blockId, at)
     if (typeof now === 'string') throw new Error(now)
     const before = now.own()
-    if (sameOwnCosts(before, costs)) return null
+    const inForce = now.costs() ?? before ?? t.costs
+    const costs = laid(inForce, moved)
+    if (sameCosts(costs, inForce)) return null
     const saved: BlockSaved = { target: t, before, after: costs }
-    // D501: a begun block – from this minute to its end (the main process stamps the instant).
+    // D501: a begun block – from this minute to its end (the main process stamps the instant; written once the edit's answer is known, T3580).
     if (now.begun) return { part: { log: { k: 'block.cost', day: t.ref, block: t.blockId, costs } }, saved }
     const entry = editOf(paths.day(t.ref), now.file, patchedBlock(dayRaw(now.file, t.ref), t.ref, now.block!, { costs }))
     return entry ? { part: { entry }, saved } : null
@@ -100,13 +120,14 @@ async function blockWrite(t: BlockTarget, costs: Costs, f: ScaleFrom, at: number
     const tpl = templateFrom(raw)
     if (!tpl) throw new Error(TEMPLATE_GONE_TEXT)
     const from = t.version ?? f.from
-    let was: PlanBlock | undefined
-    // As „Szablony” writes a tile's cost (`patchBlock`): the version from the date (made from the one in force then), the block's one own cost.
-    const next = withTemplateVersion(tpl, from, (v) => {
-      was = v.blocks.find((b) => b.id === t.blockId)
-      return { blocks: v.blocks.map((b) => (b.id === t.blockId ? withOwnTemplateCosts({ ...b, costs }, costs) : b)) }
-    })
+    // The version from the date (made from the one in force then) – its block as it is in the turn.
+    const was = withTemplateVersion(tpl, from, {}).versions.find((v) => v.from === from)?.blocks.find((b) => b.id === t.blockId)
     if (!was) throw new Error(templateCostGoneText(tpl.name))
+    const inForce = templateCostsOn(was, from) ?? baseOn(was, from) ?? t.costs
+    const costs = laid(inForce, moved)
+    if (sameCosts(costs, inForce) && !was.costsFrom) return null
+    // As „Szablony” writes a tile's cost (`patchBlock`): the block's one own cost in the version.
+    const next = withTemplateVersion(tpl, from, (v) => ({ blocks: v.blocks.map((b) => (b.id === t.blockId ? withOwnTemplateCosts({ ...b, costs }, costs) : b)) }))
     const entry = editOf(rel, raw, templateJson(next, raw))
     return entry ? { part: { entry }, saved: { target: t, before: was.costs, after: costs, template: { from, was } } } : null
   }
@@ -117,7 +138,10 @@ async function blockWrite(t: BlockTarget, costs: Costs, f: ScaleFrom, at: number
   const at0 = seriesFromDate(s, f.from)
   const last = useData.getState().seriesPlans.find((p) => p.series.id === s.id)?.last ?? s.until
   if (s.archived || (last != null && last < at0)) throw new Error(SERIES_ENDED_TEXT)
-  const before = seriesVersionOn(s, at0)?.block.costs ?? null
+  const version = seriesVersionOn(s, at0)
+  const before = version?.block.costs ?? null
+  const inForce = before ?? (version ? baseOn(version.block, at0) : null) ?? t.costs
+  const costs = laid(inForce, moved)
   // „Cała seria” from the change's date (`changedFrom`, T715): a version from it, the later ones take the cost too.
   const next = changedFrom(s, at0, { block: { costs } })
   const entry = deepEqual(next.versions, s.versions) ? null : editOf(rel, raw, seriesJson(next, raw))
@@ -209,13 +233,29 @@ function showLine(text: string, undo: () => Promise<GroupAnswer>): void {
 /** T3571: a block with its own cost whose numbers went to its source keeps its own (it never follows the source) – the line says it. */
 export const keptOwnText = (name: string): string => `blok „${name}” zostaje przy własnym koszcie`
 
+/** T3581: today cannot be read for its type – a change of the settings „od dziś” is never saved with a guessed one (as `snapshotType`). */
+export const TODAY_TYPE_UNREAD_TEXT = 'nie da się teraz odczytać dzisiejszego dnia – zmiana „od dziś” nie została zapisana. Spróbuj za chwilę albo wybierz „od jutra”.'
+
+/**
+ * Today's type for the snapshot of a change of the settings „od dziś” (T3581, r1): read in the save's turn only when its edit has that change (a form's
+ * own numbers, a block's own cost never need the day); null – not „od dziś” or no such change. Not readable – thrown (nothing is sent).
+ */
+async function snapshotTypeOf(f: ScaleFrom, settingsChanged: boolean): Promise<DayTypeId | null> {
+  const today = useData.getState().view?.today
+  if (!settingsChanged || f.at == null || !today || f.from !== today) return null
+  const type = await todayTypeNow(today)
+  if (!type) throw new Error(TODAY_TYPE_UNREAD_TEXT)
+  return type
+}
+
 /**
  * „Zapisz N wydarzeń”: one edit – the others (subcategories, variants, routines; from the settings' „Zmiana od”) and the target: an item – as the others;
  * a block – `choice` 'block' its own cost in its file, 'source' its source item; a form – nothing (the dialog gives `self` to the form's `onPick`).
  * The line „Zapisano koszty N wydarzeń · Cofnij”. Returns how many were saved (0 – nothing; null – nothing sent, a toast said why).
  *
  * Added (K3): `o.at` – the instant a day's block is judged at (tests; left out – the clock at the save). A form whose numbers alone change – 0 without a
- * toast (they go back to the form); anything else with nothing to write – „Nic się nie zmienia”.
+ * toast (they go back to the form); anything else with nothing to write – „Nic się nie zmienia”. r1: today's type read only for a change of the settings
+ * „od dziś” (T3581); a begun block's `block.cost` written only once the edit has its answer (T3580 – nothing sent, nothing in the log).
  */
 export async function applyOnScale(target: OnScaleTarget, items: readonly WizardItem[], values: OnScaleValues, choice: BlockChoice, o: { at?: number } = {}): Promise<number | null> {
   const today = useData.getState().view?.today
@@ -224,16 +264,15 @@ export async function applyOnScale(target: OnScaleTarget, items: readonly Wizard
     return null
   }
   const f = changeFrom(today)
-  const type = await snapshotType(f)
-  if (type === undefined) return null
   // Only the items the screen listed (one only the other computer's list has is never written unseen, T3494) – and an item that is the target.
   const shown = new Set(items.map((i) => i.key))
   if (target.kind === 'item') shown.add(target.key)
-  const made: { saved: WizardSaved[]; entries: Entries; absent: Set<string>; at: number; block: { saved: BlockSaved; place: number | null; logged: boolean | null } | null } = {
+  const made: { saved: WizardSaved[]; entries: Entries; absent: Set<string>; at: number; type: DayTypeId | null; block: { saved: BlockSaved; place: number | null; log: EventIn | null } | null } = {
     saved: [],
     entries: { list: [], settings: null, routines: new Map() },
     absent: new Set(),
     at: 0,
+    type: null,
     block: null
   }
   const out = await trySaveWith(async () => {
@@ -248,30 +287,33 @@ export async function applyOnScale(target: OnScaleTarget, items: readonly Wizard
     // As the configurator's (T3547): `made` – the clock in the save's turn.
     made.at = Date.now()
     made.entries = entriesOf(w.write, f, made.absent, made.at)
+    made.type = await snapshotTypeOf(f, made.entries.settings != null)
     made.block = null
     if (target.kind === 'block' && p.block) {
       // Read and judged after the settings' part is made: a refusal (thrown) sends nothing at all.
       const b = await blockWrite(target, p.block, f, o.at)
       if (b?.part.entry) {
         made.entries.list.push(b.part.entry)
-        made.block = { saved: b.saved, place: made.entries.list.length - 1, logged: null }
-      } else if (b?.part.log) made.block = { saved: b.saved, place: null, logged: await logEvents([b.part.log]) }
+        made.block = { saved: b.saved, place: made.entries.list.length - 1, log: null }
+      } else if (b?.part.log) made.block = { saved: b.saved, place: null, log: b.part.log }
     }
     return made.entries.list
   })
   if (out == null) return null
-  const { saved, entries, block } = made
+  const { saved, entries, block, type } = made
+  // T3580: a begun block's change from this minute – once the edit is answered (as the snapshot of „Przelicz koszty” after its edit).
+  const logged = block?.log ? await logEvents([block.log]) : null
   if (!saved.length && !block) {
     // A form's numbers go back to the form (its own save) – nothing to say here.
     if (target.kind !== 'form') toast('Nic się nie zmienia – koszty zostały, jakie były.', 'info')
     return 0
   }
   const done = saved.filter((it) => fateOf(it, entries, out) === 'saved')
-  const blockDone = block != null && (block.logged ?? (block.place != null && outcomeFate(out[block.place]) === 'saved'))
+  const blockDone = block != null && (logged ?? (block.place != null && outcomeFate(out[block.place]) === 'saved'))
   if (type && entries.settings != null && outcomeFate(out[entries.settings]) === 'saved') await logEvents([{ k: 'day.snapshot', day: f.from, at: f.at!, dayType: type, reason: 'today' }])
   const n = done.length + (blockDone ? 1 : 0)
   if (!n) return 0
-  // T3565: the felt costs are counted against the costs in force – read again at the next window.
+  // T3565: the felt costs are read again at the next window.
   forgetFeltCosts()
   // T3554: what lies under a later change is saved all the same – its „Cofnij” goes from the cost it shows now.
   const covered = coveredOf(done, f, made.at)
@@ -284,8 +326,8 @@ export async function applyOnScale(target: OnScaleTarget, items: readonly Wizard
 
 /**
  * The line's „Cofnij” (as `costWizardSave.ts` `undoOf`, with the block): each saved item and the block's own cost back while it still stands as the save
- * left it – in one edit (a begun block – `block.cost` with the cost before, D501); what stayed is said (`scaleKeptText`); a part not saved now (a question,
- * a refusal, a file not readable) – the line stays for another try with only those (`UndoNotDone`).
+ * left it – in one edit (a begun block – `block.cost` with the cost before, D501, once the edit is answered); what stayed is said (`scaleKeptText`); a
+ * part not saved now (a question, a refusal, a file not readable) – the line stays for another try with only those (`UndoNotDone`).
  */
 function undoOf(f: ScaleFrom, items: readonly WizardSaved[], absent: ReadonlySet<string>, savedMade: number, block: BlockSaved | null, at: number | undefined): () => Promise<GroupAnswer> {
   let pending = [...items]
@@ -294,9 +336,13 @@ function undoOf(f: ScaleFrom, items: readonly WizardSaved[], absent: ReadonlySet
   let kept = 0
   let savedAll = 0
   return async () => {
-    const type = await snapshotType(f)
-    if (type === undefined) throw new UndoNotDone()
-    const turn: { stayed: number; restored: WizardSaved[]; entries: Entries; block: { place: number | null; logged: boolean | null } | 'kept' | null } = { stayed: 0, restored: [], entries: { list: [], settings: null, routines: new Map() }, block: null }
+    const turn: { stayed: number; restored: WizardSaved[]; entries: Entries; type: DayTypeId | null; block: { place: number | null; log: EventIn | null } | 'kept' | null } = {
+      stayed: 0,
+      restored: [],
+      entries: { list: [], settings: null, routines: new Map() },
+      type: null,
+      block: null
+    }
     const out = await trySaveWith(async () => {
       const s = useData.getState()
       const u = wizardUndo({ settings: settingsOn(s.rd.settings, f.from, f.at), routines: s.routines }, pending)
@@ -304,6 +350,7 @@ function undoOf(f: ScaleFrom, items: readonly WizardSaved[], absent: ReadonlySet
       turn.restored = u.restored
       const made = Math.max(Date.now(), lastMade + 1)
       turn.entries = entriesOf(u.write, f, absent, made)
+      turn.type = await snapshotTypeOf(f, turn.entries.settings != null)
       if (turn.entries.settings != null) lastMade = made
       turn.block = null
       if (blockPending) {
@@ -311,22 +358,23 @@ function undoOf(f: ScaleFrom, items: readonly WizardSaved[], absent: ReadonlySet
         if (back === 'kept') turn.block = 'kept'
         else if (back.entry) {
           turn.entries.list.push(back.entry)
-          turn.block = { place: turn.entries.list.length - 1, logged: null }
-        } else if (back.log) turn.block = { place: null, logged: await logEvents([back.log]) }
+          turn.block = { place: turn.entries.list.length - 1, log: null }
+        } else if (back.log) turn.block = { place: null, log: back.log }
       }
       return turn.entries.list
     })
     if (out == null) throw new UndoNotDone()
+    const b = turn.block
+    const logged = b && b !== 'kept' && b.log ? await logEvents([b.log]) : null
     kept += turn.stayed
     const done = turn.restored.filter((it) => fateOf(it, turn.entries, out) === 'saved')
     savedAll += done.length
-    if (type && turn.entries.settings != null && outcomeFate(out[turn.entries.settings]) === 'saved') await logEvents([{ k: 'day.snapshot', day: f.from, at: f.at!, dayType: type, reason: 'today' }])
+    if (turn.type && turn.entries.settings != null && outcomeFate(out[turn.entries.settings]) === 'saved') await logEvents([{ k: 'day.snapshot', day: f.from, at: f.at!, dayType: turn.type, reason: 'today' }])
     pending = turn.restored.filter((it) => !done.includes(it))
-    const b = turn.block
     if (b === 'kept') {
       kept++
       blockPending = null
-    } else if (b && (b.logged ?? (b.place != null && outcomeFate(out[b.place]) === 'saved'))) {
+    } else if (b && (logged ?? (b.place != null && outcomeFate(out[b.place]) === 'saved'))) {
       savedAll++
       blockPending = null
     }

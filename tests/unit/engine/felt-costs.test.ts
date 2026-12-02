@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { costEvidence, costProposals, feltCosts, feltDays, FELT_DAYS, type CalibrationDay, type CostEvidence } from '@shared/engine/calibration'
 import type { Pool } from '@shared/model/categories'
 import type { Answer } from '@shared/model/events'
-import { DEFAULT_SETTINGS } from '@shared/model/settings'
+import { DEFAULT_SETTINGS, type RulesSettings } from '@shared/model/settings'
 import { dayEnd } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { block, Scenario } from './dsl'
@@ -47,6 +47,32 @@ describe('szacunek „faktycznie” (D734 p. 2)', () => {
   it('dowody starszej postaci (bez `count`) – liczba bloków 0', () => {
     const old: CostEvidence = { minutes: { analiza: 120 }, blocks: { analiza: 2 }, residual: { analiza: { head: 0, emotions: 0, senses: -2, body: 0 } } }
     expect(feltCosts([old], DEFAULT_SETTINGS).analiza!.blocks).toBe(0)
+  })
+})
+
+describe('T3576: szacunek od kosztów w mocy w dniu dowodu', () => {
+  const at = (senses: number) => ({ head: 9, emotions: 3, senses, body: 0 })
+  const dated = (residual: number, senses: number): CostEvidence => ({ ...day(residual), costs: { analiza: at(senses) } })
+  const changed = (senses: number): RulesSettings => ({ ...DEFAULT_SETTINGS, categories: { ...DEFAULT_SETTINGS.categories, analiza: { ...DEFAULT_SETTINGS.categories.analiza!, costs: at(senses) } } })
+
+  it('koszt zmieniony na wartość znaku – znak stoi w miejscu (nie ucieka o zmianę)', () => {
+    const days = [0, 1, 2, 3, 4].map(() => dated(-60, 3))
+    expect(feltCosts(days, DEFAULT_SETTINGS).analiza!.costs.senses).toBe(33)
+    expect(feltCosts(days, changed(33)).analiza!.costs.senses).toBe(33)
+    // The review's proposals stay against the costs in force now (unchanged rule).
+    expect(costProposals(days, changed(33))[0]!.to.senses).toBe(38)
+  })
+
+  it('dni z różnymi kosztami – średnia ważona blokami dowodu, minus reszta kotwic; dzień bez kosztów klucza – koszt w mocy teraz', () => {
+    // 2 blocks at 3, 2 blocks at 13, no residual: (2·3 + 2·13) / 4 = 8.
+    expect(feltCosts([dated(0, 3), dated(0, 13)], DEFAULT_SETTINGS).analiza!.costs.senses).toBe(8)
+    expect(feltCosts([day(0), dated(0, 13)], DEFAULT_SETTINGS).analiza!.costs.senses).toBe(8)
+  })
+
+  it('dowody dnia niosą koszty swoich kluczy z ustawień dnia', () => {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 } }).checkin('08:00', MID).ran('a', '09:00', '10:00')
+    const at = dayEnd(DATE)
+    expect(costEvidence({ ...s.contextAt(at), now: at, asWritten: true }, s.stateAt(at, { asWritten: true }), true)!.costs).toEqual({ analiza: { head: 9, emotions: 3, senses: 3, body: 0 } })
   })
 })
 

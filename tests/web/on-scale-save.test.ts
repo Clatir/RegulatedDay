@@ -24,7 +24,7 @@ import { settingsOn } from '@shared/model/settings'
 import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { applyOnScale, FELT_MIN_BLOCKS, feltByItem, feltMark, forgetFeltCosts, onScaleView, useFeltCosts, type FeltCost } from '@renderer/features/costWizard/onScaleSave'
-import { resetSettingsFrom } from '@renderer/features/settings/settingsStore'
+import { resetSettingsFrom, useSettingsFrom } from '@renderer/features/settings/settingsStore'
 import { reloadData, useData } from '@renderer/store/data'
 import { useGroupLine } from '@renderer/store/groupLine'
 import { useUi } from '@renderer/store/ui'
@@ -53,6 +53,7 @@ let events: Record<string, AnyEvent[]>
 let sent: EditEntry[][]
 let logged: EventIn[]
 let calibrationAsked: unknown[]
+let dayAsked: string[]
 let calibrationAnswer: () => Promise<CalibrationScreen>
 let answer: (list: EditEntry[]) => EditOutcome[]
 
@@ -102,6 +103,7 @@ beforeEach(async () => {
   sent = []
   logged = []
   calibrationAsked = []
+  dayAsked = []
   calibrationAnswer = async () => ({ feltCosts: {} }) as unknown as CalibrationScreen
   answer = (list) => list.map(() => ({ status: 'applied' as const }))
   resetSettingsFrom()
@@ -109,7 +111,10 @@ beforeEach(async () => {
   ;(window as unknown as { rd: Partial<RdApi> }).rd = {
     dataView: () => Promise.resolve(view()),
     dayFiles: async (dates) => Object.fromEntries(dates.map((d) => [d, days[d] ?? null])),
-    dayData: async (date) => ({ date, dayFile: days[date] ?? null, nextFile: null, prevFile: null, events: events[date] ?? [], complete: true, unknown: false, away: false }) as DayData,
+    dayData: async (date) => {
+      dayAsked.push(date)
+      return { date, dayFile: days[date] ?? null, nextFile: null, prevFile: null, events: events[date] ?? [], complete: true, unknown: false, away: false } as DayData
+    },
     edit: (list: EditEntry[]): Promise<EditOutcome[]> => {
       sent.push(list)
       const out = answer(list)
@@ -283,6 +288,55 @@ describe('formularz (D735 p. 3 – okno nowego bloku, nowej podkategorii)', () =
     expect(toasts()).toEqual([])
     expect(await applyOnScale(f, itemsNow(), values({ head: 9 }, { 'c:analiza': { head: 1 } }), 'block', { at: AT })).toBe(1)
     expect(Object.keys(lastChange().patch.categories)).toEqual(['analiza'])
+  })
+})
+
+describe('przegląd xhigh r1 (T3575–T3580)', () => {
+  it('T3575: formularz wariantu (✎) i ruszony wariant-brat – zapis okna nie pisze listy wariantów tej podkategorii (nie przykryje zapisu formularza)', async () => {
+    const f: OnScaleTarget = { kind: 'form', name: 'Leżenie, drzemka', costs: c(-3, -1, -2, -3), sourceKey: 'v:regeneracja/drzemka', typicalMin: 20 }
+    expect(await applyOnScale(f, itemsNow(), values({ head: -5 }, { 'v:regeneracja/spacer': { head: -4 }, 'c:inne': { head: 1 } }), 'block', { at: AT })).toBe(1)
+    expect(Object.keys(lastChange().patch.categories)).toEqual(['inne'])
+    // A new variant's form (`variantsOf`): the same.
+    const n: OnScaleTarget = { kind: 'form', name: 'Nowy', costs: c(-1, -1, -1, -1), sourceKey: null, variantsOf: 'c:regeneracja', typicalMin: 20 }
+    expect(await applyOnScale(n, itemsNow(), values({}, { 'v:regeneracja/spacer': { head: -4 } }), 'block', { at: AT })).toBe(0)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('T3580: `block.cost` zaczętego bloku dopiero po odpowiedzi zapisu – nic niewysłane (błąd mostu) – nic w logu', async () => {
+    days[TODAY] = fileOf(TODAY, [flex('x', '04:30', 60)])
+    events[TODAY] = [started(TODAY, 'x', '04:30')]
+    answer = () => {
+      throw new Error('most')
+    }
+    expect(await applyOnScale(dayTarget({ ref: TODAY }), itemsNow(), values({ head: 15 }, { 'c:inne': { head: 1 } }), 'block', { at: AT })).toBeNull()
+    expect(logged).toEqual([])
+    // Only the block (no entry): written after the empty answer.
+    answer = (list) => list.map(() => ({ status: 'applied' as const }))
+    expect(await applyOnScale(dayTarget({ ref: TODAY }), itemsNow(), values({ head: 15 }), 'block', { at: AT })).toBe(1)
+    expect(logged).toEqual([{ k: 'block.cost', day: TODAY, block: 'x', costs: c(15, 3, 3, 0) }])
+  })
+
+  it('T3577: „tylko ten blok” – ruszone pule na koszt bloku w turze zapisu (zmieniony od otwarcia okna), nie na liczby z otwarcia', async () => {
+    days[D1] = fileOf(D1, [flex('x', '11:00', 60, { costs: c(20, 7, 7, 7) })])
+    expect(await applyOnScale(dayTarget(), itemsNow(), values({ head: 15 }), 'block', { at: AT })).toBe(1)
+    expect(dayBlock(D1, 'x')!.costs).toEqual(c(15, 7, 7, 7))
+    // A template's block: its cost in force on the version's date.
+    const t = dayTarget({ where: 'template', ref: 't1', version: '2099-01-01', blockId: 'tb', costs: c(0, 0, 0, 0) })
+    await applyOnScale(t, itemsNow(), values({ body: 4 }), 'block', { at: AT })
+    expect(templateFrom(templates[0])!.versions[1]!.blocks[0]!.costs).toEqual(c(9, 3, 3, 4))
+  })
+
+  it('T3581: typ dzisiejszego dnia („od dziś”) czytany tylko, gdy zapis zmienia ustawienia', async () => {
+    useSettingsFrom.setState({ mode: 'today', date: null })
+    expect(await applyOnScale(dayTarget(), itemsNow(), values({ head: 15 }), 'block', { at: AT })).toBe(1)
+    expect(dayAsked).toEqual([D1])
+    expect(logged).toEqual([])
+    const f: OnScaleTarget = { kind: 'form', name: 'Nowy blok', costs: c(3, 3, 3, 3), sourceKey: null, typicalMin: 60 }
+    expect(await applyOnScale(f, itemsNow(), values({ head: 9 }), 'block', { at: AT })).toBe(0)
+    expect(dayAsked).toEqual([D1])
+    expect(await applyOnScale({ kind: 'item', key: 'c:analiza' }, itemsNow(), values({ head: 12 }), 'block', { at: AT })).toBe(1)
+    expect(dayAsked).toEqual([D1, TODAY])
+    expect(logged).toEqual([expect.objectContaining({ k: 'day.snapshot', day: TODAY, reason: 'today' })])
   })
 })
 

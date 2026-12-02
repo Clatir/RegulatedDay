@@ -4,7 +4,7 @@
  * and the item key a block takes its cost from. The plan of the save itself is `shared/engine/onScale.ts` / `onScaleSave.ts`.
  */
 import { categoryKey, newDraft, routineKey, variantKey, wordOf, type WizardDraft, type WizardHint, type WizardItem, type WizardScale } from '@shared/engine/costWizard'
-import type { BlockChoice, OnScaleTarget, OnScaleValues } from '@shared/engine/onScale'
+import { excludedKeys, type BlockChoice, type OnScaleTarget, type OnScaleValues } from '@shared/engine/onScale'
 import { costNumber } from '@shared/model/blockCosts'
 import { POOLS, type CategoryRules, type Costs, type Pool } from '@shared/model/categories'
 import { routineCostApplies, type Routine } from '@shared/model/routines'
@@ -22,13 +22,10 @@ export const ON_SCALE_TEXT = 'Pokaż na skali'
 /** The choice of a block's own numbers – the first one. */
 export const BLOCK_ONLY_TEXT = 'Tylko ten blok'
 
-/** The item the list of the others leaves out: the target's own row stands on top (an item, or the item a form edits); a block's source is chosen in the choice below, not set twice. */
-export const excludedKey = (target: OnScaleTarget): string | null => (target.kind === 'item' ? target.key : target.sourceKey)
-
-/** The list under the target: every item but the one the target stands for. */
+/** The list under the target: every item but those the window leaves out (`excludedKeys` – the one rule of the list and of the save, T3575). */
 export function otherItems(target: OnScaleTarget, items: readonly WizardItem[]): WizardItem[] {
-  const out = excludedKey(target)
-  return out == null ? [...items] : items.filter((i) => i.key !== out)
+  const out = excludedKeys(target, items)
+  return items.filter((i) => !out.has(i.key))
 }
 
 /** The number the window has set for an item in a pool (the target's row is `row`); none – null. */
@@ -38,11 +35,13 @@ export function pickedValue(values: OnScaleValues, row: Pick<WizardItem, 'key'>,
 }
 
 /** The number a row shows: the one set; an event without a cost of its own follows its base's number set in this window (T3481); else the cost it has now. */
-export function shownScale(row: Pick<WizardItem, 'key'>, values: OnScaleValues, it: WizardItem, pool: Pool): number {
+export function shownScale(row: Pick<WizardItem, 'key'>, values: OnScaleValues, it: WizardItem, pool: Pool, follow: string | null = null): number {
   const own = pickedValue(values, row, it.key, pool)
   if (own != null) return own
   const inherited = it.origin === 'unset' && it.baseKey ? pickedValue(values, row, it.baseKey, pool) : null
-  return inherited ?? it.current[pool]
+  // T3601: a block's numbers going to its source (`follow`, the source's key) are the numbers of every event that costs as the source.
+  const viaSource = inherited == null && follow != null && it.origin === 'unset' && it.baseKey === follow ? (values.self[pool] ?? null) : null
+  return inherited ?? viaSource ?? it.current[pool]
 }
 
 /** The draft the shared list functions (`visibleItems`, `patternTicks`) read: the scale, the patterns of the last run (the ticks), the numbers set in this window. */
@@ -57,9 +56,9 @@ export function scaleDraft(scale: WizardScale, hint: WizardHint | null, row: Pic
 const BASE_WORD: Record<string, string> = { c: 'podkategoria', v: 'wariant', r: 'rutyna' }
 
 /** What a row of the window says: the dot at the number it has (or was moved to), the dashed circle where it was, the words. */
-export function scaleRowView(row: Pick<WizardItem, 'key'>, values: OnScaleValues, it: WizardItem, pool: Pool, draft: Pick<WizardDraft, 'scale' | 'patterns'>): RowView {
+export function scaleRowView(row: Pick<WizardItem, 'key'>, values: OnScaleValues, it: WizardItem, pool: Pool, draft: Pick<WizardDraft, 'scale' | 'patterns'>, follow: string | null = null): RowView {
   const now = it.current[pool]
-  const shown = shownScale(row, values, it, pool)
+  const shown = shownScale(row, values, it, pool, follow)
   const parts = [wordOf(draft.scale, shown)]
   if (it.origin === 'unset' && pickedValue(values, row, it.key, pool) == null) parts.push(`jak ${BASE_WORD[it.baseKey?.slice(0, 1) ?? 'c'] ?? 'podkategoria'}`)
   if (shown !== now) parts.push(`było ${costNumber(now)}`)
@@ -117,8 +116,14 @@ export const defaultChoice = (target: OnScaleTarget): BlockChoice => (target.kin
 /** Whether the window asks where the numbers go: a block target whose numbers were moved, and a source to choose. */
 export const asksChoice = (target: OnScaleTarget, items: readonly WizardItem[], row: WizardItem, values: OnScaleValues): boolean => sourceItem(target, items) != null && selfChanged(row, values)
 
-/** What is saved: with no source to choose, the block alone. */
-export const savedChoice = (target: OnScaleTarget, items: readonly WizardItem[], chosen: BlockChoice): BlockChoice => (sourceItem(target, items) ? chosen : 'block')
+/**
+ * What is saved: with no source to choose, the block alone; with the choice hidden (`asks` false – the numbers are back where they were, T3600) the default one,
+ * never a choice made before it went.
+ */
+export const savedChoice = (target: OnScaleTarget, items: readonly WizardItem[], chosen: BlockChoice, asks: boolean): BlockChoice => (sourceItem(target, items) ? (asks ? chosen : defaultChoice(target)) : 'block')
+
+/** T3601: the key of the source a block's numbers go to with the saved choice 'source' (the events costing as it follow them); none – null. */
+export const followedSource = (target: OnScaleTarget, saving: BlockChoice): string | null => (target.kind === 'block' && saving === 'source' ? target.sourceKey : null)
 
 // --- the item key a block takes its cost from ---
 

@@ -116,6 +116,11 @@ export interface CostEvidence {
    * each key it had). Only the felt costs read it (`feltCosts`); absent (an evidence made before it) – none counted.
    */
   count?: Record<string, number>
+  /**
+   * 1.46.0, r1 (T3576): the costs in force for each key on the day (`costsOfKey` of the day's settings) – what the felt costs are counted from, so a later
+   * change of a cost never moves them; absent (an evidence made before it, a key without costs that day) – the costs in force now.
+   */
+  costs?: Record<string, Costs>
 }
 
 /**
@@ -253,7 +258,12 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
       for (const p of POOLS) r[p] += (effect[p] * min) / total
     }
   }
-  return { minutes, blocks, residual, count }
+  // T3576: the costs each key had that day (the day's settings – as its keys were made).
+  const costs = Object.fromEntries(Object.keys(minutes).flatMap((key) => {
+    const c = costsOfKey(state.settings, key)
+    return c ? [[key, { ...c }]] : []
+  }))
+  return { minutes, blocks, residual, count, costs }
 }
 
 export interface TimeProposal {
@@ -340,8 +350,9 @@ export function costProposals(days: readonly CostEvidence[], settings: RulesSett
 }
 
 /**
- * The cost the anchors say a key had (D99, D695 – the review's rule, one for the proposals and the felt costs): in each pool the cost in force now minus
- * the residual its anchors put on it over the blocks of its evidence (`CostEvidence.blocks` – a block counts at most 1), rounded; no step, no range.
+ * The cost the anchors say a key had (D99, D695 – the review's rule, one for the proposals and the felt costs): in each pool the cost `from` (the review:
+ * in force now; the felt costs: the days' own, T3576) minus the residual its anchors put on it over the blocks of its evidence (`CostEvidence.blocks` – a
+ * block counts at most 1), rounded; no step, no range.
  */
 function wantedCosts(from: Costs, withIt: readonly CostEvidence[], key: string, blocks: number): Costs {
   const out = { ...from }
@@ -375,9 +386,10 @@ export interface FeltEstimate {
 /**
  * „Ile wydarzenie faktycznie męczyło według check-inów” (D734 p. 2, D735 p. 4; T3565): by the key of the evidence (`costKey` – a subcategory, or
  * `subcategory:variant` with its own costs; a routine or a block's own costs are never a key), the cost the review would aim at – the same rule as
- * `costProposals` (`wantedCosts` against the costs in force), within −100…100, without the review's step of 5 and its 5 days (the mark of the dialog
- * says how many blocks it is from; it needs 5 – `FELT_MIN_BLOCKS`). A key with no costs in force now (the subcategory gone, a variant without its own) –
- * none.
+ * `costProposals` (`wantedCosts`), within −100…100, without the review's step of 5 and its 5 days (the mark of the dialog says how many blocks it is
+ * from; it needs 5 – `FELT_MIN_BLOCKS`). r1 (T3576): against the costs in force on each day of the evidence (`CostEvidence.costs`; none – those now),
+ * weighted by its blocks – a change of the cost since never moves the mark; the review's proposals stay against the costs now. A key with no costs in
+ * force now (the subcategory gone, a variant without its own) – none (no row to mark).
  */
 export function feltCosts(days: readonly CostEvidence[], settings: RulesSettings): Record<string, FeltEstimate> {
   const keys = new Set(days.flatMap((d) => Object.keys(d.minutes)))
@@ -388,7 +400,9 @@ export function feltCosts(days: readonly CostEvidence[], settings: RulesSettings
     const withIt = days.filter((d) => (d.minutes[key] ?? 0) > 0)
     const blocks = withIt.reduce((s, d) => s + (d.blocks[key] ?? 0), 0)
     if (!(blocks > 0)) continue
-    const want = wantedCosts(from, withIt, key, blocks)
+    // The costs the evidence ran against: each day's (else the ones now), weighted by the blocks of the day.
+    const ran = Object.fromEntries(POOLS.map((p) => [p, withIt.reduce((s, d) => s + (d.blocks[key] ?? 0) * (d.costs?.[key]?.[p] ?? from[p]), 0) / blocks])) as unknown as Costs
+    const want = wantedCosts(ran, withIt, key, blocks)
     const costs = Object.fromEntries(POOLS.map((p) => [p, Math.max(COST_MIN, Math.min(COST_MAX, want[p]))])) as unknown as Costs
     out.push([key, { costs, blocks: withIt.reduce((s, d) => s + (d.count?.[key] ?? 0), 0) }])
   }

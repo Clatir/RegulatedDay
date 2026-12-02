@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { wizardItems, wizardSourcesOf, type WizardItem } from '@shared/engine/costWizard'
-import { onScaleCount, onScaleKey, onScalePlan, targetRow, type OnScaleTarget, type OnScaleValues } from '@shared/engine/onScale'
+import { excludedKeys, onScaleCount, onScaleKey, onScalePlan, targetRow, type OnScaleTarget, type OnScaleValues } from '@shared/engine/onScale'
 import type { Costs } from '@shared/model/categories'
 import { rdFrom } from '@shared/model/rd'
 import type { Routine } from '@shared/model/routines'
@@ -49,11 +49,16 @@ describe('wiersz celu (T3560)', () => {
     expect(onScaleKey(block({ where: 'template', ref: 't1', version: '2026-12-03' }))).not.toBe(onScaleKey(block()))
   })
 
-  it('formularz – jego nazwa i liczby; bez źródła – bez bazy', () => {
-    expect(targetRow(form(), items)).toMatchObject({ name: 'Nowy blok', typicalMin: 45, current: c(3, 3, 3, 3), baseKey: 'c:inne' })
+  it('T3579 formularz: edytowana pozycja (`sourceKey`) – jej pochodzenie z listy, bez bazy (wiersz nie mówi „jak podkategoria”); nowa rzecz – „ręcznie”; nowy blok z bazą (`base`) – za nią', () => {
+    expect(targetRow(form({ sourceKey: 'c:inne' }), items)).toMatchObject({ name: 'Nowy blok', typicalMin: 45, current: c(3, 3, 3, 3), origin: 'default' })
+    expect(targetRow(form({ sourceKey: 'c:inne' }), items).baseKey).toBeUndefined()
+    // A variant without its own cost edited by its form: the form gives it numbers of its own – never „jak podkategoria”.
+    const v = targetRow(form({ sourceKey: 'v:sprawy/przy-komputerze', name: 'Opłaty' }), items)
+    expect([item('v:sprawy/przy-komputerze').origin, v.origin, v.baseKey, v.kind]).toEqual(['unset', 'manual', undefined, 'variant'])
     const none = targetRow(form({ sourceKey: null, name: 'Nowa podkategoria' }), items)
-    expect(none.baseKey).toBeUndefined()
+    expect([none.origin, none.baseKey]).toEqual(['manual', undefined])
     expect(items.some((i) => i.key === none.key)).toBe(false)
+    expect(targetRow(form({ sourceKey: null, base: 'c:analiza' }), items)).toMatchObject({ origin: 'unset', baseKey: 'c:analiza', kind: 'category' })
   })
 })
 
@@ -93,27 +98,64 @@ describe('„Zapisz N wydarzeń” – ile zapis zmienia', () => {
 })
 
 describe('plan zapisu', () => {
-  it('blok „tylko ten blok”: cztery liczby – pule nieruszone z jego obecnych, w zakresie −100…100, całkowite', () => {
+  it('blok „tylko ten blok”: tylko ruszone pule (T3577 – reszta z kosztu bloku w turze zapisu), w zakresie −100…100, całkowite', () => {
     const p = onScalePlan(block(), items, values({ head: 140.4, senses: -7.6 }), 'block')
-    expect(p.block).toEqual(c(100, 3, -8, 0))
+    expect(p.block).toEqual({ head: 100, senses: -8 })
     expect(p.self).toEqual(c(100, 3, -8, 0))
     expect(p.selfChanged).toBe(true)
     expect(p.draft.values).toEqual({})
     expect(onScalePlan(block(), items, values({ head: 9 }), 'block').block).toBeNull()
   })
 
-  it('blok „źródło”: liczby celu nad liczbami źródła z listy; bez własnego kosztu bloku', () => {
+  it('blok „źródło”: liczby celu w wierszu źródła; jego liczby z listy się nie liczą (źródło poza listą – T3575); bez własnego kosztu bloku', () => {
     const p = onScalePlan(block(), items, values({ head: 15 }, { 'c:analiza': { head: 2, senses: 8 }, 'c:inne': { body: 1 } }), 'source')
     expect(p.block).toBeNull()
-    expect(p.draft.values).toEqual({ 'c:analiza': { head: 15, senses: 8 }, 'c:inne': { body: 1 } })
+    expect(p.draft.values).toEqual({ 'c:analiza': { head: 15 }, 'c:inne': { body: 1 } })
     expect(p.rows.filter((r) => r.writes).map((r) => r.key)).toEqual(['c:analiza', 'c:inne'])
   })
 
-  it('pozycja: liczby celu to jej wiersz; formularz – nic nie pisze', () => {
+  it('T3578: liczba celu cofnięta na obecną – nic nie pisze, także do źródła (blok z własnym kosztem)', () => {
+    const own = block({ own: true, costs: c(20, 3, 3, 0) })
+    // The block's own 20 put back where it was: never the source's head 20.
+    const p = onScalePlan(own, items, values({ head: 20, senses: 3 }), 'source')
+    expect(p.draft.values).toEqual({})
+    expect(p.selfChanged).toBe(false)
+    expect(onScaleCount(own, items, values({ head: 20 }), 'source')).toBe(0)
+    expect(onScalePlan(own, items, values({ head: 20, body: 4 }), 'block').block).toEqual({ body: 4 })
+    expect(onScalePlan({ kind: 'item', key: 'c:analiza' }, items, values({ head: 9, senses: 5 }), 'block').draft.values).toEqual({ 'c:analiza': { senses: 5 } })
+  })
+
+  it('pozycja: liczby celu to jej wiersz; formularz – nic nie pisze, a pozycja, którą edytuje, jest poza zapisem okna (T3575)', () => {
     expect(onScalePlan({ kind: 'item', key: 'r:r1' }, items, values({ head: 5 }, { 'r:r1': { head: 50 } }), 'block').draft.values).toEqual({ 'r:r1': { head: 5 } })
-    const f = onScalePlan(form(), items, values({ head: 5 }, { 'c:inne': { head: 7 } }), 'block')
+    const f = onScalePlan(form(), items, values({ head: 5 }, { 'c:analiza': { head: 7 }, 'c:inne': { head: 7 } }), 'block')
     expect(f.block).toBeNull()
     expect(f.self).toEqual(c(5, 3, 3, 3))
-    expect(f.draft.values).toEqual({ 'c:inne': { head: 7 } })
+    expect(f.draft.values).toEqual({ 'c:analiza': { head: 7 } })
   })
 })
+
+describe('T3575: co okno pomija (lista i zapis) – `excludedKeys`', () => {
+  const variantsOf = (cat: string) => items.filter((i) => i.parentKey === `c:${cat}`).map((i) => i.key)
+
+  it('pozycja – ona; blok – jego źródło; formularz podkategorii – ona i jej warianty bez własnego kosztu (biorą jej liczby)', () => {
+    expect([...excludedKeys({ kind: 'item', key: 'c:analiza' }, items)]).toEqual(['c:analiza'])
+    expect([...excludedKeys(block(), items)]).toEqual(['c:analiza'])
+    expect([...excludedKeys(form({ sourceKey: 'c:sprawy' }), items)].sort()).toEqual(['c:sprawy', 'v:sprawy/przy-komputerze'])
+    // Variants of their own (regeneration's) do not follow it: they stay on the list.
+    expect([...excludedKeys(form({ sourceKey: 'c:regeneracja' }), items)]).toEqual(['c:regeneracja'])
+    expect([...excludedKeys(form({ sourceKey: null }), items)]).toEqual([])
+  })
+
+  it('formularz wariantu (✎ i nowy – `variantsOf`) – wszystkie warianty jego podkategorii: zapis okna nie pisze ich listy od daty „Zmiana od”', () => {
+    expect([...excludedKeys(form({ sourceKey: 'v:regeneracja/drzemka' }), items)].sort()).toEqual(variantsOf('regeneracja').sort())
+    expect([...excludedKeys(form({ sourceKey: null, variantsOf: 'c:regeneracja' }), items)].sort()).toEqual(variantsOf('regeneracja').sort())
+  })
+
+  it('zapis pomija wykluczone także z `others` (wartości spoza listy)', () => {
+    const f = form({ sourceKey: 'v:regeneracja/drzemka', name: 'Drzemka', costs: c(-3, -1, -2, -3) })
+    const p = onScalePlan(f, items, values({ head: -5 }, { 'v:regeneracja/spacer': { head: -4 }, 'c:inne': { head: 1 } }), 'block')
+    expect(p.draft.values).toEqual({ 'c:inne': { head: 1 } })
+    expect(onScaleCount(f, items, values({}, { 'v:regeneracja/spacer': { head: -4 } }))).toBe(0)
+  })
+})
+
