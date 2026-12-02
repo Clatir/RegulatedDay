@@ -64,27 +64,28 @@ export interface RestShifted extends DayChanged {
 }
 
 /**
- * T3740: the block of the rest `id` rides with (D742) – the first block of `take` up its chain of anchors, through blocks taken off (parked,
- * cancelled) and any other one going with its anchor; a block beside another goes with that one (T3743 – its group); a begun block ends the chain
- * (it stands where it ran), and so does one beside a block of the rest left of its group (it stays, T3716). Null – none, or `id` begun or of the
- * rest itself. Its riders go with it unwritten and count as of the rest wherever the shift is judged (the edge, the warnings) – as the day shows
- * them (T3741).
+ * T3740: the block of the rest `id` rides with (D742) – the first block of `take` up its chain of anchors, through any other one going with its
+ * anchor; a block beside another goes with its group's first one (T3743, `groupRootOf` – as `blockInfos`, T1166, T3747); a begun block ends the
+ * chain (it stands where it ran), and so does one beside a block of the rest left of its group (it stays, T3716) and a parked or cancelled one: the
+ * blocks after it the day shows not (T3746 – by the plan too, as today). Null – none, or `id` begun or of the rest itself. Its riders go with it
+ * unwritten and count as of the rest wherever the shift is judged (the edge, the warnings) – as the day shows them (T3741).
  */
 function riddenBy(plan: ReadonlyMap<string, PlanBlock>, facts: DayFacts, take: ReadonlySet<string>, id: string): string | null {
   if (take.has(id) || facts.blocks.get(id)?.startedAt != null) return null
   /**
-   * The block a block goes with: the first of its group it stands beside, else its anchor (one naming a block gone from the plan is no group's –
-   * its anchor, T3745); undefined – beside one of the rest (left there).
+   * The block a block goes with: the first block of its group (`groupRootOf` – one naming a block gone from the plan stands with the first of the
+   * others beside it, or by itself, T3745), else its anchor; undefined – beside one of the rest (left there).
    */
   const next = (x: string): string | null | undefined => {
-    const b = plan.get(x)
-    if (b?.alongside != null && plan.has(b.alongside)) return take.has(b.alongside) ? undefined : b.alongside
-    return b?.anchor ?? null
+    const root = groupRootOf(plan, x)
+    if (root != null) return take.has(root) ? undefined : root
+    return plan.get(x)?.anchor ?? null
   }
   let a = next(id)
   for (let depth = 0; a != null && depth < 40; depth++) {
     if (take.has(a)) return a
-    if (facts.blocks.get(a)?.startedAt != null) return null
+    const f = facts.blocks.get(a)
+    if (f && (f.startedAt != null || f.parkedAt != null || f.cancelledAt != null)) return null
     a = next(a)
   }
   return null
@@ -157,7 +158,8 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
   /**
    * T3740–T3743: how far a group of the rest reaches past its start on the axis (minutes): its longest block, or a block shown after it „po bloku”
    * (its riders, a block beside one – its group, a regeneration put in after it) – as the day shows them; one it shows not (a parked one up the
-   * chain), one parked or cancelled itself (T3745) and one in the background hold nothing.
+   * chain – by the plan too, T3746), one parked or cancelled itself (T3745) and one in the background hold nothing. For a group that keeps its
+   * place too (D743).
    */
   const reach = (r: string, members: readonly string[]): number => {
     const length = Math.max(...members.map((id) => was.get(id)?.durationMin ?? 0))
@@ -194,10 +196,10 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
     }
     const clamped = t < edge
     if (clamped) t = edge
-    // Never later than its plan: it keeps its place (and its anchor) – stood at the floor, it holds the next ones behind it as well (at its own
-    // end: a block after it „po bloku” stays where it is, one of the rest may lie on it, said – D677, D739, T3744).
+    // Never later than its plan: it keeps its place (and its anchor) and holds the next ones behind it and what the axis shows after it „po bloku”
+    // (a regeneration, a commute) – clamped or not: none of them lies on it (D743, T3746).
     if (planned != null && t >= planned) {
-      edge = clamped ? Math.max(edge, at + Math.max(...members.map((id) => was.get(id)?.durationMin ?? 0))) : floor
+      edge = Math.max(edge, at + reach(r, members))
       continue
     }
     target.set(r, t)

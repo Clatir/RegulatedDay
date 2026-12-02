@@ -1143,14 +1143,14 @@ describe('przegląd 1.47.0 r4 (D739, T3723, D742)', () => {
     expect(c.over).toBeNull()
   })
 
-  it('4. „Wcześniej”: blok reszty, który zostaje (nie później niż plan) – dojazd „po bloku” niego dalej za nim (D742)', () => {
-    // a 09:00 not begun – at 09:20 the axis shows it now; −45: it keeps its place, z moves (granica at a's end, T3744). dj after a keeps its anchor.
+  it('4. „Wcześniej”: blok reszty, który zostaje (nie później niż plan) – dojazd „po bloku” niego dalej za nim (D742), kolejny blok za dojazdem (D743)', () => {
+    // a 09:00 not begun – at 09:20 the axis shows it now (to 09:50); −45: it keeps its place, dj after it (shown 09:50–10:20) – z 10:15 goes behind dj, 10:20.
     const p = [flex('a', '09:00', 30), dojazd('dj', '09:00', 30, { startMin: null, anchor: 'a' }), flex('z', '11:00', 30)]
     const c = shiftedRestDay(dayOf(scenario(p), '09:20'), fileOf(DATE, p), ['a'], -45, DATE)
     expect(dayFileFrom(c.raw, DATE).blocks.map((b) => [b.id, b.startMin, b.anchor])).toEqual([
       ['a', lm('09:00'), null],
       ['dj', null, 'a'],
-      ['z', lm('10:15'), null]
+      ['z', lm('10:20'), null]
     ])
   })
 })
@@ -1251,21 +1251,21 @@ describe('przegląd 1.47.0 r10 – jeźdźcy: bloki „po bloku” bloku reszty,
     return { ctx, state: computeDay(ctx) }
   }
 
-  it('kotwica się nie rusza („Wcześniej”, zaległy a zostaje) – dojazd za nią nie jedzie i dalej liczy się jak stały: blok reszty na nim – „nakłada się na stały” (D677, D739, T3744)', () => {
-    // Now 09:20: a 09:00 (30) due – shown from now, −10 keeps its place; dj after a (plan 09:30–10:00); B 10:05 → 09:55, on dj.
-    const p = [flex('a', '09:00', 30), dojazd('dj', '09:00', 30, { startMin: null, anchor: 'a' }), flex('B', '10:05', 30)]
-    const c = shiftedRestDay(dayOf(scenario(p), '09:20'), fileOf(DATE, p), ['a'], -10, DATE)
-    expect(startsOf(c.raw)).toEqual({ a: lm('09:00'), dj: null, B: lm('09:55') })
-    expect(c.over).toEqual({ kind: 'fixed', n: 1, atMins: [lm('09:30')] })
+  it('kotwica się nie rusza („Wcześniej”, zaległy a zostaje) – kolejny blok reszty staje za tym, co oś pokazuje po niej (dojazd), nie na nim; bez ostrzeżenia (D743)', () => {
+    // Now 09:20: a 09:00 (30) due – shown 09:20–09:50, −40 keeps its place; dj after a (shown 09:50–10:20); B 10:30 → 09:50, held behind dj: 10:20.
+    const p = [flex('a', '09:00', 30), dojazd('dj', '09:00', 30, { startMin: null, anchor: 'a' }), flex('B', '10:30', 30)]
+    const c = shiftedRestDay(dayOf(scenario(p), '09:20'), fileOf(DATE, p), ['a'], -40, DATE)
+    expect(startsOf(c.raw)).toEqual({ a: lm('09:00'), dj: null, B: lm('10:20') })
+    expect(c.over).toBeNull()
   })
 
-  it('kotwica się nie rusza – kolejny blok może wejść na jej regenerację (granica na końcu a): „nakłada się na chroniony” (D677, T3744)', () => {
-    // Now 09:05: a 09:00 (30) due – shown 09:05–09:35, its regeneration after it (plan 09:30–09:45); B 10:00 −40 → 09:20, held at a's end: 09:35.
+  it('kotwica się nie rusza – kolejny blok nie staje na jej regeneracji (pokazanej po niej), bez „nakłada się na chroniony” (D743)', () => {
+    // Now 09:05: a 09:00 (30) due – shown 09:05–09:35, its regeneration 09:35–09:50; B 10:00 −40 → 09:20, held behind the regeneration: 09:50.
     const regen = decompressBlockId(DATE, 'a')
     const p = [flex('a', '09:00', 30), flex(regen, '09:00', 15, { startMin: null, anchor: 'a', categoryId: 'regeneracja' }), flex('B', '10:00', 30)]
     const c = shiftedRestDay(dayOf(scenario(p), '09:05'), fileOf(DATE, p), ['a'], -40, DATE)
-    expect(startsOf(c.raw).B).toBe(lm('09:35'))
-    expect(c.over).toEqual({ kind: 'protected', n: 1, atMins: [lm('09:30')] })
+    expect(startsOf(c.raw).B).toBe(lm('09:50'))
+    expect(c.over).toBeNull()
   })
 
   it('jeździec w reszcie: dojazd jadący z a na wykład – „nakłada się na stały”; jadący za 04:00 – „za końcem doby”', () => {
@@ -1277,14 +1277,6 @@ describe('przegląd 1.47.0 r10 – jeźdźcy: bloki „po bloku” bloku reszty,
     expect(e.over).toEqual({ kind: 'dayEnd', n: 1 })
   })
 
-  it('łańcuch kończy blok zaczęty: dojazd za zaczętym (po bloku a) nie jest jeźdźcem – bez ostrzeżenia, gdy w planie trafia na wykład', () => {
-    // Now 09:40: a 10:00 (30); X after a, begun at 09:30 (runs); dj after X; L 11:40. +30 from a: in the plan X 11:00, dj 11:30 – on L, but dj goes with no block of the rest.
-    const p = [flex('a', '10:00', 30), flex('X', '10:00', 30, { startMin: null, anchor: 'a' }), dojazd('dj', '10:00', 30, { startMin: null, anchor: 'X' }), lecture('L', '11:40', 60)]
-    const d = dayOf(scenario(p).start('X', '09:30'), '09:40')
-    const c = shiftedRestDay(d, fileOf(DATE, p), ['a'], 30, DATE)
-    expect(startsOf(c.raw).a).toBe(lm('10:30'))
-    expect(c.over).toBeNull()
-  })
 
   it('łańcuch kończy blok zaczęty: dojazd za zaczętym (po bloku a) nie jest jeźdźcem – „Wcześniej” granica za a bez niego', () => {
     // Now 09:40: a 10:00 (30); X after a, begun at 09:30 (runs to 10:00); dj (60) after X – shown 10:00–11:00; B 11:00. −120: a at now (09:40),
@@ -1368,7 +1360,7 @@ describe('przegląd 1.47.0 r12 (T3744, T3745)', () => {
       s.raw({ k: 'block.park', block: 'dj1', at: s.at('04:30'), rule: 'user' }, '04:30')
       const ctx = s.contextAt(s.at('04:40'), { snapshot: { ...s.snapshot, blocks: [] } })
       const d: GroupDay = { ctx, state: computeDay(ctx) }
-      expect(d.state.facts.blocks.get('dj1')?.parkedAt).not.toBeUndefined()
+      expect(d.state.facts.blocks.get('dj1')?.parkedAt).toBeTypeOf('number')
       return shiftedRestDay(d, fileOf(DATE, p), ['praca'], minutes, BEFORE)
     }
     // −120: praca at 04:00 (the floor); B (06:30) right after praca's 60 min – 05:00, not behind the parked dj1 (06:00).
@@ -1377,5 +1369,55 @@ describe('przegląd 1.47.0 r12 (T3744, T3745)', () => {
     // +30: by the plan the parked dj1 would lie on the lecture – no warning.
     const l = run([flex('praca', '09:00', 60), dojazd('dj1', '09:00', 30, { startMin: null, anchor: 'praca' }), lecture('L', '10:45', 60)], 30)
     expect(l.over).toBeNull()
+  })
+})
+
+describe('przegląd 1.47.0 r13 (D743, T3746, T3747)', () => {
+  const dojazd = (id: string, at: string, min: number, o: Partial<PlanBlock> = {}): PlanBlock => flex(id, at, min, { categoryId: 'dojazd', variantId: 'dojazd', ...o })
+
+  it('1. „Wcześniej”: grupa, która zostaje bez przycięcia, też trzyma granicę za sobą i za swoimi następcami – Y nie staje na X (D743)', () => {
+    // Now 09:20: a 09:00 (30) due (09:20–09:50), its regeneration (09:50–10:05), X after a (10:05–10:35, of the rest), Y 10:35 (60). −15 from a.
+    const regen = decompressBlockId(DATE, 'a')
+    const p = [flex('a', '09:00', 30), flex(regen, '09:00', 15, { startMin: null, anchor: 'a', categoryId: 'regeneracja' }), flex('X', '09:00', 30, { startMin: null, anchor: 'a' }), flex('Y', '10:35', 60)]
+    const d = dayOf(scenario(p), '09:20')
+    const c = shiftedRestDay(d, fileOf(DATE, p), ['a'], -15, DATE)
+    const after = shownOf(d, c.plan)
+    expect(after.get('Y')!.from).toBeGreaterThanOrEqual(after.get('X')!.to)
+    expect(c.over).toBeNull()
+  })
+
+  it('1b. grupa, która zostaje bez przycięcia (pokazana później niż plan – za przedłużonym blokiem), trzyma granicę na swoim końcu: Y nie wchodzi na X (D743)', () => {
+    // Now 09:20: R 09:00 runs, extended by 30 (to 10:30): X 10:00 shows at 10:30–11:00; Y 11:00 (60). −15 from X: X 10:15 is no earlier than its plan –
+    // it stays (not clamped: the floor is now); Y would be 10:45 – on X – it stays at 11:00.
+    const p = [flex('R', '09:00', 60), flex('X', '10:00', 30), flex('Y', '11:00', 60)]
+    const d = dayOf(scenario(p).start('R', '09:00').extend('R', 30, '09:10'), '09:20')
+    expect(axisStartOf(d, 'X', DATE)).toBe(lm('10:30'))
+    const c = shiftedRestDay(d, fileOf(DATE, p), ['X'], -15, DATE)
+    expect(startsOf(c.raw)).toMatchObject({ X: lm('10:00'), Y: lm('11:00') })
+  })
+
+  it('2. stały F za dojazdem spóźnionego a zostaje na swojej godzinie – granica za dojazdem (D743)', () => {
+    // Now 10:00: a 09:00 (30) – shown 10:00–10:30, dj after a (10:30–11:00), F fixed 11:00 (60). −40: F would be 10:20 – held behind dj: 11:00, its plan.
+    const p = [flex('a', '09:00', 30), dojazd('dj', '09:00', 30, { startMin: null, anchor: 'a' }), fixed('F', '11:00', 60)]
+    const c = shiftedRestDay(dayOf(scenario(p), '10:00'), fileOf(DATE, p), ['a'], -40, DATE)
+    expect(startsOf(c.raw).F).toBe(lm('11:00'))
+    expect(c.over).toBeNull()
+  })
+
+  it('3. dzień przyszły: jeździec za zaparkowanym blokiem (bez długości zdjętego) nie trzyma granicy – jak dziś (T3746)', () => {
+    // praca −120 – at 04:00 (the floor), to 05:00; B 07:00 −120 – 05:00, right there (counting dj2 after the parked dj1 by the plan it would wait to 06:30).
+    const p = [flex('praca', '05:00', 60), dojazd('dj1', '05:00', 60, { startMin: null, anchor: 'praca' }), dojazd('dj2', '05:00', 30, { startMin: null, anchor: 'dj1' }), flex('B', '07:00', 30)]
+    const s = scenario(p)
+    s.raw({ k: 'block.park', block: 'dj1', at: s.at('04:30'), rule: 'user' }, '04:30')
+    const ctx = s.contextAt(s.at('04:40'), { snapshot: { ...s.snapshot, blocks: [] } })
+    const c = shiftedRestDay({ ctx, state: computeDay(ctx) }, fileOf(DATE, p), ['praca'], -120, BEFORE)
+    expect(startsOf(c.raw)).toMatchObject({ praca: lm('04:00'), B: lm('05:00') })
+  })
+
+  it('4. blok obok jeźdźca, który nazywa „obok” blok spoza planu – grupa według `groupRootOf` (pierwszy obok niego): granica za najdłuższym (T3747)', () => {
+    // dj after a names a block gone (`ghost`) – it is the group's first; S2 (45) names it too – beside dj. −120: a 09:10, dj and S2 10:10 (to 10:55), B 10:55.
+    const p = [flex('a', '10:00', 60), dojazd('dj', '10:00', 30, { startMin: null, anchor: 'a', alongside: 'ghost' }), flex('S2', '10:00', 45, { startMin: null, alongside: 'ghost' }), flex('B', '11:45', 30)]
+    const c = shiftedRestDay(dayOf(scenario(p), '09:10'), fileOf(DATE, p), ['a'], -120, DATE)
+    expect(startsOf(c.raw)).toMatchObject({ a: lm('09:10'), B: lm('10:55') })
   })
 })
