@@ -94,6 +94,7 @@ export class FsError extends Error {
       EISDIR: 'illegal operation on a directory',
       ENOTEMPTY: 'directory not empty',
       EINVAL: 'invalid argument',
+      EBUSY: 'resource busy or locked',
       EBADF: 'bad file descriptor'
     }
     super(`${code}: ${what[code] ?? 'error'}, ${syscall} '${path}'`)
@@ -313,8 +314,15 @@ export class Vfs {
           else deletes.push(path)
         }
         const run = this.chain.then(() => this.persistence.write(puts, deletes))
-        // One failed write never blocks the next ones (each caller is told of its own; the synchronous ones through `onPersistError`).
-        this.chain = run.catch((e: unknown) => this.opts.onPersistError?.(e))
+        // One failed write never blocks the next ones (each caller is told of its own; the synchronous ones through
+        // `onPersistError` – its own failure never stops the chain either).
+        this.chain = run.catch((e: unknown) => {
+          try {
+            this.opts.onPersistError?.(e)
+          } catch {
+            /* the handler's failure: the next writes go on */
+          }
+        })
         return run
       })
     return this.scheduled
@@ -479,6 +487,23 @@ export class Vfs {
     return Promise.resolve()
   }
 
+  /** An empty directory removed (`attachments.ts` after a failed copy, the restore of a backup): as Node's `rmdir`. */
+  rmdirSync(path: string): void {
+    const p = normalizeAbs(path)
+    if (this.live(p)) throw new FsError('ENOTDIR', 'rmdir', p)
+    if (!this.isDir(p)) throw new FsError('ENOENT', 'rmdir', p)
+    if (p === '/') throw new FsError('EBUSY', 'rmdir', p)
+    if (this.list(p).length) throw new FsError('ENOTEMPTY', 'rmdir', p)
+    this.dirs.delete(p)
+  }
+
+  /** The path itself when it is there (the mirror has no links): what `realpath` gives. */
+  realpathSync(path: string): string {
+    const p = normalizeAbs(path)
+    if (!this.existsSync(p)) throw new FsError('ENOENT', 'realpath', p)
+    return p
+  }
+
   unlinkSync(path: string): Promise<void> {
     const p = normalizeAbs(path)
     if (!this.live(p)) throw new FsError(this.isDir(p) ? 'EISDIR' : 'ENOENT', 'unlink', p)
@@ -491,11 +516,10 @@ export class Vfs {
     const a = normalizeAbs(from)
     const b = normalizeAbs(to)
     const src = this.live(a)
-    if (!src) {
-      if (this.isDir(a)) return this.renameDir(a, b)
-      throw new FsError('ENOENT', 'rename', a)
-    }
+    if (!src && !this.isDir(a)) throw new FsError('ENOENT', 'rename', a)
+    // Onto itself: nothing changes (a directory too – its files are never written over themselves and removed).
     if (a === b) return Promise.resolve()
+    if (!src) return this.renameDir(a, b)
     if (this.isDir(b)) throw new FsError('EISDIR', 'rename', b)
     this.needParentDir(b, 'rename')
     const data = src.data!
@@ -510,6 +534,8 @@ export class Vfs {
   private renameDir(a: string, b: string): Promise<void> {
     if (this.live(b)) throw new FsError('ENOTDIR', 'rename', b)
     const prefix = `${a}/`
+    // Into itself (as Node: EINVAL) – its files would be moved under their own new copies.
+    if (b.startsWith(prefix)) throw new FsError('EINVAL', 'rename', a)
     const jobs: Promise<void>[] = []
     for (const e of [...this.entries.values()]) {
       if (!e.data || !e.path.startsWith(prefix)) continue
@@ -569,6 +595,14 @@ export class Vfs {
 
   async unlink(path: string): Promise<void> {
     await this.unlinkSync(path)
+  }
+
+  async rmdir(path: string): Promise<void> {
+    this.rmdirSync(path)
+  }
+
+  async realpath(path: string): Promise<string> {
+    return this.realpathSync(path)
   }
 
   async rename(from: string, to: string): Promise<void> {

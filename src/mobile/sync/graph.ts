@@ -1,12 +1,19 @@
 // adapted from FI src/mobile/sync/graph.ts @ adfd8dd
 /**
  * Microsoft Graph for the phone's sync (T4000): the data folder on OneDrive – its item, its changes (delta), a file's
- * content, an upload with the version it replaces (If-Match), a removal. Throttling (429 / 503) waits as long as Graph
- * says, a server's hiccup is tried again, an expired token is renewed once.
+ * content, an upload with the version it replaces (If-Match; a file over 4 MiB through an upload session, in parts), a
+ * removal. Throttling (429 / 503) waits as long as Graph says, a server's hiccup is tried again, an expired token is
+ * renewed once.
  */
 import { NetworkError, type Http, type HttpResponse } from './http'
 
 export const GRAPH_BASE = 'https://graph.microsoft.com/v1.0'
+
+/** The largest file sent in one request (Graph's simple upload – 4 MiB is the limit every account takes). */
+export const SIMPLE_UPLOAD_MAX = 4 * 1024 * 1024
+
+/** One part of an upload session: a multiple of 320 KiB (Graph's rule), under its 60 MiB. */
+export const UPLOAD_PART = 10 * 320 * 1024
 
 export interface DriveItem {
   id: string
@@ -40,6 +47,42 @@ export class GraphError extends Error {
     this.name = 'GraphError'
   }
 }
+
+/** No space left on OneDrive (Graph's codes of a full drive). */
+const FULL_CODES = new Set(['quotaLimitReached', 'insufficientStorage'])
+
+/**
+ * What the user reads of Graph's error (the interface is Polish): by its status and code – Graph's own text (English) only
+ * goes to the log.
+ */
+export function graphErrorText(e: GraphError): string {
+  if (e.status === 507 || FULL_CODES.has(e.code)) return 'Brak miejsca na OneDrive – zwolnij miejsce, a zmiany pójdą same.'
+  if (e.status === 429) return 'OneDrive ogranicza liczbę żądań – spróbuję ponownie za chwilę.'
+  if (e.status >= 500) return `OneDrive chwilowo nie działa (błąd ${e.status}) – spróbuję ponownie.`
+  switch (e.status) {
+    case 400:
+      return 'OneDrive odrzucił żądanie (błąd 400).'
+    case 403:
+      return 'OneDrive odmówił dostępu – sprawdź, czy folder danych jest dalej udostępniony temu kontu.'
+    case 404:
+    case 410:
+      return 'Nie ma tego pliku albo folderu na OneDrive.'
+    case 409:
+      return 'Na OneDrive jest już plik o tej nazwie.'
+    case 413:
+      return 'Plik jest za duży, by wysłać go na OneDrive.'
+    case 423:
+      return 'Plik jest zablokowany na OneDrive (otwarty gdzie indziej) – spróbuję ponownie.'
+    default:
+      return `OneDrive odpowiedział błędem ${e.status}.`
+  }
+}
+
+/**
+ * A failure of one file only (refused, too large, locked, gone – 4xx): the run reports it and goes on with the rest.
+ * Throttling (429), a timeout (408), the token (401) and the server's trouble (5xx) stop the run – it is tried again later.
+ */
+export const isItemError = (e: unknown): e is GraphError => e instanceof GraphError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 408 && e.status !== 429
 
 /** The account must sign in again (the refresh token revoked or expired). */
 export class AuthError extends Error {
@@ -201,9 +244,11 @@ export class GraphClient {
 
   /**
    * A file written under the folder: replacing the version `ifMatch` (412 = it changed there meanwhile), or new only
-   * (`newOnly` – 409 = a file of the name is there already). Parent folders are made by OneDrive.
+   * (`newOnly` – 409 = a file of the name is there already). Parent folders are made by OneDrive. Over
+   * `SIMPLE_UPLOAD_MAX` – an upload session.
    */
   async upload(folderId: string, rel: string, data: Uint8Array, opts: { ifMatch?: string | null; newOnly?: boolean } = {}): Promise<{ ok: true; item: DriveItem } | { ok: false; status: 412 | 409 | 404 }> {
+    if (data.length > SIMPLE_UPLOAD_MAX) return this.uploadInParts(folderId, rel, data, opts)
     const behavior = opts.newOnly ? 'fail' : 'replace'
     const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' }
     if (opts.ifMatch) headers['If-Match'] = opts.ifMatch
@@ -211,6 +256,31 @@ export class GraphClient {
     if (res.status === 412 || res.status === 409 || res.status === 404) return { ok: false, status: res.status }
     if (res.status < 200 || res.status >= 300) throw errorOf(res)
     return { ok: true, item: res.json as DriveItem }
+  }
+
+  /**
+   * A large file through an upload session (`createUploadSession` with the version it replaces, then its parts in order
+   * to the session's pre-authenticated address – no token): the same answers as `upload`.
+   */
+  private async uploadInParts(folderId: string, rel: string, data: Uint8Array, opts: { ifMatch?: string | null; newOnly?: boolean }): Promise<{ ok: true; item: DriveItem } | { ok: false; status: 412 | 409 | 404 }> {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (opts.ifMatch) headers['If-Match'] = opts.ifMatch
+    const body = JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': opts.newOnly ? 'fail' : 'replace' } })
+    const res = await this.request('POST', `/me/drive/items/${folderId}:/${encodePath(rel)}:/createUploadSession`, { body, headers })
+    if (res.status === 412 || res.status === 409 || res.status === 404) return { ok: false, status: res.status }
+    if (res.status < 200 || res.status >= 300) throw errorOf(res)
+    const url = (res.json as { uploadUrl?: string } | undefined)?.uploadUrl
+    if (!url) throw new GraphError(502, 'noUploadUrl', 'OneDrive nie podał adresu wysyłania.')
+    for (let start = 0; start < data.length; start += UPLOAD_PART) {
+      const end = Math.min(start + UPLOAD_PART, data.length)
+      const part = await this.request('PUT', url, { body: data.subarray(start, end), headers: { 'Content-Range': `bytes ${start}-${end - 1}/${data.length}` }, auth: false })
+      if (part.status === 202) continue
+      if (part.status === 200 || part.status === 201) return { ok: true, item: part.json as DriveItem }
+      // The version or the name checked again when the last part lands.
+      if (part.status === 412 || part.status === 409) return { ok: false, status: part.status }
+      throw errorOf(part)
+    }
+    throw new GraphError(502, 'uploadIncomplete', 'OneDrive nie potwierdził wysłania pliku.')
   }
 
   /** The folders of `rel` (a directory under the folder) made where missing; the last one's item. */

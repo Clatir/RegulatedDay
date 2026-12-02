@@ -1,8 +1,8 @@
 // adapted from FI tests/mobile/fakeGraph.ts @ adfd8dd
 // A fake OneDrive behind Microsoft Graph for the phone's tests (T4000): a drive in memory with the endpoints the sync
 // uses – items by path and id, children, delta with pages and links, downloads through links, uploads with If-Match and
-// conflict behaviour, removals, folders, the search (RD: the folders with `rd.json`, D811); throttling, failures and
-// expired links on demand. The tests write the computer's side straight into the drive (`put`, `remove`, `rename`).
+// conflict behaviour, upload sessions of large files (a simple upload over 4 MiB refused – 413), removals, folders, the
+// search (RD: the folders with `rd.json`, D811); throttling, failures and expired links on demand. The tests write the computer's side straight into the drive (`put`, `remove`, `rename`).
 import type { Http, HttpRequest, HttpResponse } from '../../src/mobile/sync/http'
 
 interface FakeItem {
@@ -17,8 +17,20 @@ interface FakeItem {
   changed: number
 }
 
+interface UploadSession {
+  baseId: string
+  rel: string
+  match: string | undefined
+  behavior: string
+  chunks: Uint8Array[]
+  next: number
+}
+
 const enc = new TextEncoder()
 const dec = new TextDecoder()
+
+/** The largest simple upload the fake takes (Graph's documented limit of a PUT `/content` for older accounts). */
+export const FAKE_SIMPLE_UPLOAD_MAX = 4 * 1024 * 1024
 
 export class FakeDrive {
   readonly base: string
@@ -50,6 +62,9 @@ export class FakeDrive {
   strictLinks = true
   /** Items the search does not find yet (OneDrive indexes a new file with a delay). */
   readonly hiddenFromSearch = new Set<string>()
+  /** Upload sessions open (large files). */
+  readonly sessions = new Map<string, UploadSession>()
+  private nextSession = 1
 
   constructor(base = 'https://graph.fake/v1.0') {
     this.base = base
@@ -236,6 +251,7 @@ export class FakeDrive {
       this.throttle.count--
       return this.error(this.throttle.status, 'activityLimitReached', { 'retry-after': String(this.throttle.retryAfter) })
     }
+    if (path.startsWith('/__upload/') && req.method === 'PUT') return this.uploadChunk(path.slice('/__upload/'.length), req)
     if (path.startsWith('/__download/')) {
       const it = this.items.get(path.slice('/__download/'.length))
       if (!it || it.deleted || !it.data) return this.error(404, 'itemNotFound')
@@ -257,6 +273,7 @@ export class FakeDrive {
       return it ? this.ok(200, this.json(it)) : this.error(404, 'itemNotFound')
     }
     if ((m = /^\/me\/drive\/items\/([^/:]+):\/(.+?):\/content$/.exec(path)) && req.method === 'PUT') return this.upload(m[1]!, m[2]!, url, req)
+    if ((m = /^\/me\/drive\/items\/([^/:]+):\/(.+?):\/createUploadSession$/.exec(path)) && req.method === 'POST') return this.createSession(m[1]!, m[2]!, req)
     if ((m = /^\/me\/drive\/items\/([^/:]+):\/(.+?):?$/.exec(path))) {
       const it = this.resolve(m[1]!, m[2]!)
       return it ? this.ok(200, this.json(it)) : this.error(404, 'itemNotFound')
@@ -289,6 +306,50 @@ export class FakeDrive {
   }
 
   private upload(baseId: string, rel: string, url: URL, req: HttpRequest): HttpResponse {
+    const bytes = typeof req.body === 'string' ? enc.encode(req.body) : new Uint8Array(req.body ?? new Uint8Array())
+    if (bytes.length > FAKE_SIMPLE_UPLOAD_MAX) return this.error(413, 'requestEntityTooLarge')
+    return this.commit(baseId, rel, bytes, req.headers?.['If-Match'], url.searchParams.get('@microsoft.graph.conflictBehavior') ?? 'replace')
+  }
+
+  /** A large file's upload session: the version it replaces and the conflict behaviour checked now and at the last part. */
+  private createSession(baseId: string, rel: string, req: HttpRequest): HttpResponse {
+    const base = this.items.get(baseId)
+    if (!base || base.deleted) return this.error(404, 'itemNotFound')
+    const body = JSON.parse(typeof req.body === 'string' ? req.body : dec.decode(req.body ?? new Uint8Array())) as { item?: Record<string, string> }
+    const behavior = body.item?.['@microsoft.graph.conflictBehavior'] ?? 'replace'
+    const match = req.headers?.['If-Match']
+    const existing = this.resolve(baseId, rel)
+    if (match && (!existing || match !== this.json(existing).eTag)) return this.error(412, 'preconditionFailed')
+    if (!match && existing && behavior === 'fail') return this.error(409, 'nameAlreadyExists')
+    const sid = `S${this.nextSession++}`
+    this.sessions.set(sid, { baseId, rel, match, behavior, chunks: [], next: 0 })
+    return this.ok(200, { uploadUrl: `${this.base}/__upload/${sid}`, expirationDateTime: '2099-01-01T00:00:00Z', nextExpectedRanges: ['0-'] })
+  }
+
+  /** One part of a session (`Content-Range: bytes a-b/total`, no token – the URL is pre-authenticated). */
+  private uploadChunk(sid: string, req: HttpRequest): HttpResponse {
+    const session = this.sessions.get(sid)
+    if (!session) return this.error(404, 'itemNotFound')
+    if (req.headers?.Authorization) return this.error(401, 'unauthenticated')
+    const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(req.headers?.['Content-Range'] ?? '')
+    const bytes = typeof req.body === 'string' ? enc.encode(req.body) : new Uint8Array(req.body ?? new Uint8Array())
+    if (!range || Number(range[1]) !== session.next || Number(range[2]) - Number(range[1]) + 1 !== bytes.length) return this.error(416, 'invalidRange')
+    if (bytes.length % (320 * 1024) !== 0 && Number(range[2]) + 1 !== Number(range[3])) return this.error(400, 'invalidChunkSize')
+    session.chunks.push(bytes)
+    session.next += bytes.length
+    const total = Number(range[3])
+    if (session.next < total) return this.ok(202, { expirationDateTime: '2099-01-01T00:00:00Z', nextExpectedRanges: [`${session.next}-`] })
+    this.sessions.delete(sid)
+    const all = new Uint8Array(total)
+    let at = 0
+    for (const c of session.chunks) {
+      all.set(c, at)
+      at += c.length
+    }
+    return this.commit(session.baseId, session.rel, all, session.match, session.behavior)
+  }
+
+  private commit(baseId: string, rel: string, bytes: Uint8Array, match: string | undefined, behavior: string): HttpResponse {
     const base = this.items.get(baseId)
     if (!base || base.deleted) return this.error(404, 'itemNotFound')
     const parts = rel.split('/').map((p) => decodeURIComponent(p))
@@ -304,9 +365,6 @@ export class FakeDrive {
       parent = next
     }
     const existing = this.childOf(parent.id, name)
-    const match = req.headers?.['If-Match']
-    const behavior = url.searchParams.get('@microsoft.graph.conflictBehavior') ?? 'replace'
-    const bytes = typeof req.body === 'string' ? enc.encode(req.body) : new Uint8Array(req.body ?? new Uint8Array())
     if (!existing) {
       if (match) return this.error(412, 'preconditionFailed')
       const it: FakeItem = { id: this.id(), name, parentId: parent.id, folder: false, data: bytes, version: 1, content: 1, deleted: false, changed: ++this.seq }

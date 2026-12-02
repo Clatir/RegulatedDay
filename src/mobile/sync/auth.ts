@@ -112,10 +112,15 @@ export function refreshTokens(http: Http, tokenUrl: string, clientId: string, re
 /** Renew this long before the access token expires. */
 const MARGIN_MS = 5 * 60_000
 
-/** The access token for Graph: kept while valid, renewed with the refresh token (the new refresh token kept). */
+/**
+ * The access token for Graph: kept while valid, renewed with the refresh token (the new refresh token kept). Signing out
+ * (`forget`) and signing in (`adopt`) start a new generation: a renewal still on its way from before never brings its
+ * tokens or the account back.
+ */
 export class TokenSource {
   private tokens: Tokens | null = null
   private renewing: Promise<boolean> | null = null
+  private generation = 0
 
   constructor(
     private readonly http: Http,
@@ -126,6 +131,7 @@ export class TokenSource {
 
   /** Signed in now (a code exchanged): kept. */
   async adopt(clientId: string, tokens: Tokens, account: string | null, accountId: string | null = null): Promise<void> {
+    this.newGeneration()
     this.tokens = tokens
     await this.store.set({ clientId, refreshToken: tokens.refreshToken, account, accountId })
   }
@@ -136,28 +142,44 @@ export class TokenSource {
     return this.tokens!.accessToken
   }
 
-  /** A new access token; false = the refresh token no longer works (sign in again). Network and server errors are thrown. */
+  /**
+   * A new access token; false = the refresh token no longer works (sign in again) or the account was signed out (or
+   * another signed in) while it was renewed. Network and server errors are thrown.
+   */
   renew(): Promise<boolean> {
-    this.renewing ??= (async () => {
+    if (this.renewing) return this.renewing
+    const generation = this.generation
+    this.renewing = (async () => {
       try {
         const saved = await this.store.get()
-        if (!saved) return false
+        if (!saved || generation !== this.generation) return false
+        let tokens: Tokens
         try {
-          this.tokens = await refreshTokens(this.http, this.tokenUrl, saved.clientId, saved.refreshToken, this.now())
+          tokens = await refreshTokens(this.http, this.tokenUrl, saved.clientId, saved.refreshToken, this.now())
         } catch (e) {
           if (e instanceof SignInError) return false
           throw e
         }
-        if (this.tokens.refreshToken !== saved.refreshToken) await this.store.set({ ...saved, refreshToken: this.tokens.refreshToken })
+        if (generation !== this.generation) return false
+        this.tokens = tokens
+        if (tokens.refreshToken !== saved.refreshToken) await this.store.set({ ...saved, refreshToken: tokens.refreshToken })
         return true
       } finally {
-        this.renewing = null
+        // One renewal at a time within a generation; a new one already let go of this one.
+        if (generation === this.generation) this.renewing = null
       }
     })()
     return this.renewing
   }
 
+  /** Signed out: the token gone, a renewal on its way ignored. */
   forget(): void {
+    this.newGeneration()
     this.tokens = null
+  }
+
+  private newGeneration(): void {
+    this.generation++
+    this.renewing = null
   }
 }

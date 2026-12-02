@@ -1,8 +1,8 @@
 // adapted from FI tests/mobile/auth.test.ts @ adfd8dd
 // Signing in to OneDrive (T4000, D807): PKCE, the sign-in page's address, the redirect's code, the token kept and renewed –
 // a refused refresh token asks to sign in again, Microsoft's passing trouble and no network do not; the app's registration
-// (`RD_AZURE_CLIENT_ID` of the build, a placeholder until the user registers the app).
-import { describe, expect, it } from 'vitest'
+// (`VITE_RD_CLIENT_ID` of the build, a placeholder until the user registers the app).
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { REDIRECT_URI, SCOPES, SignInError, TokenSource, authorizeUrl, codeFromRedirect, exchangeCode, pkce, type AuthStore, type SavedAuth } from '../../src/mobile/sync/auth'
 import { NetworkError, type Http, type HttpRequest, type HttpResponse } from '../../src/mobile/sync/http'
 import { APP_BUNDLE_ID, AZURE_CLIENT_ID_PLACEHOLDER, RD_AZURE_CLIENT_ID, clientIdFrom, clientIdReady } from '../../src/mobile/sync/config'
@@ -121,6 +121,55 @@ describe('logowanie do OneDrive', () => {
     expect(store.saved?.refreshToken).toBe('r0')
   })
 
+  it('wylogowanie w trakcie odnawiania: wynik starego odnawiania odrzucony – konto nie wraca, token nie zostaje', async () => {
+    const store = memoryStore({ clientId: 'client-1', refreshToken: 'r0', account: 'Ty' })
+    const answers: Array<(r: HttpResponse) => void> = []
+    let asked!: () => void
+    const called = new Promise<void>((r) => (asked = r))
+    const http: Http = () =>
+      new Promise<HttpResponse>((r) => {
+        answers.push(r)
+        asked()
+      })
+    const src = new TokenSource(http, TOKEN_URL, store)
+    const renewing = src.renew()
+    await called
+    src.forget()
+    await store.set(null)
+    answers[0]!(ok('a1', 'r1'))
+    expect(await renewing).toBe(false)
+    expect(store.saved).toBeNull()
+    await expect(src.token()).rejects.toThrow(SignInError)
+  })
+
+  it('nowe logowanie w trakcie starego odnawiania: zostaje nowe konto, odnowienie po nim nie czeka na stare', async () => {
+    const store = memoryStore({ clientId: 'client-1', refreshToken: 'r0', account: 'Stare' })
+    const answers: Array<(r: HttpResponse) => void> = []
+    let asked!: () => void
+    let called = new Promise<void>((r) => (asked = r))
+    const http: Http = () =>
+      new Promise<HttpResponse>((r) => {
+        answers.push(r)
+        asked()
+      })
+    const src = new TokenSource(http, TOKEN_URL, store)
+    const stale = src.renew()
+    await called
+    src.forget()
+    await src.adopt('client-1', { accessToken: 'n1', refreshToken: 'nr1', expiresAt: Date.now() + 3600_000 }, 'Nowe')
+    called = new Promise<void>((r) => (asked = r))
+    const fresh = src.renew()
+    expect(fresh).not.toBe(stale)
+    await called
+    answers[0]!(ok('a-stare', 'r-stare'))
+    expect(await stale).toBe(false)
+    expect(store.saved).toEqual({ clientId: 'client-1', refreshToken: 'nr1', account: 'Nowe', accountId: null })
+    answers[1]!(ok('n2', 'nr2'))
+    expect(await fresh).toBe(true)
+    expect(await src.token()).toBe('n2')
+    expect(store.saved?.refreshToken).toBe('nr2')
+  })
+
   it('bez zapisanego konta – false bez pytania Microsoft', async () => {
     const http = endpoint([])
     expect(await new TokenSource(http, TOKEN_URL, memoryStore(null)).renew()).toBe(false)
@@ -129,6 +178,25 @@ describe('logowanie do OneDrive', () => {
 })
 
 describe('rejestracja aplikacji w Azure (D807)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  it('identyfikator z buildu to VITE_RD_CLIENT_ID (zmienna repozytorium RD_CLIENT_ID w CI): GUID – aplikacja się loguje, inaczej zastępczy', async () => {
+    const guid = '3f2a9c1e-1b2c-4d5e-8f90-a1b2c3d4e5f6'
+    vi.stubEnv('VITE_RD_CLIENT_ID', ` ${guid} `)
+    vi.resetModules()
+    let cfg = await import('../../src/mobile/sync/config')
+    expect(cfg.RD_AZURE_CLIENT_ID).toBe(guid)
+    expect(cfg.clientIdReady()).toBe(true)
+    vi.stubEnv('VITE_RD_CLIENT_ID', 'wpisz-tutaj')
+    vi.resetModules()
+    cfg = await import('../../src/mobile/sync/config')
+    expect(cfg.RD_AZURE_CLIENT_ID).toBe(AZURE_CLIENT_ID_PLACEHOLDER)
+    expect(cfg.clientIdReady()).toBe(false)
+  })
+
   it('bez identyfikatora z buildu – zastępczy, z którym aplikacja się nie loguje', () => {
     expect(RD_AZURE_CLIENT_ID).toBe(AZURE_CLIENT_ID_PLACEHOLDER)
     expect(clientIdReady()).toBe(false)
