@@ -110,7 +110,7 @@ describe('zamrażanie w folderze danych', { timeout: 120_000 }, () => {
     const m = await workedDay(DAY)
     mkdirSync(join(dataDir, '.presence'), { recursive: true })
     const at = placeLogical(DAY, 20 * 60)
-    writeFileSync(join(dataDir, '.presence', 'lap.json'), JSON.stringify({ format: 1, computer: 'lap', name: 'Laptop', appVersion: '0.9.0', rulesVersion: 9, versions: [], lastPresence: at, lastUse: at, state: 'closed', seenLeader: 'pca', settled: true, lastEvents: {}, writtenAt: at }))
+    writeFileSync(join(dataDir, '.presence', 'lap.json'), JSON.stringify({ format: 1, computer: 'lap', name: 'Laptop', appVersion: '0.9.0', rulesVersion: RULES_VERSION + 1, versions: [], lastPresence: at, lastUse: at, state: 'closed', seenLeader: 'pca', settled: true, lastEvents: {}, writtenAt: at }))
     expect(await checks(m, placeLogical(addDays(DAY, 1), 8 * 60) + 24 * H, 12)).toEqual([DAY])
   })
 
