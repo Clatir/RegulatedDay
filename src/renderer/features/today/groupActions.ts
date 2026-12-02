@@ -432,7 +432,8 @@ async function editDays(days: readonly DayIds[], a: FieldAction | Extract<GroupA
         plan: c.plan,
         events: c.begun.length ? simEvents(day.ctx, c.begun.map((b) => ({ k: 'block.cost', block: b.id, at, costs })), at) : [],
         freed,
-        series: seriesIdsOf(day.ctx.plan, rest ? rest.moved : [...judged.take, ...judged.along], date)
+        // T3727: a block of a series the rest of the day stopped with an hour of its own (T3721) is written too – „bloki serii – tylko te dni”.
+        series: seriesIdsOf(day.ctx.plan, rest ? [...rest.moved, ...rest.kept] : [...judged.take, ...judged.along], date)
       }
     })
     return parts.map((p) => p.entry)

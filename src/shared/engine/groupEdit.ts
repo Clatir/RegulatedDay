@@ -386,8 +386,8 @@ function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
     const own = b.anchor == null
     for (const id of groupOf(day.ctx.plan, b.id)) {
       // The blocks beside it go with it – but one begun, parked or cancelled stays where it is (the rule of „Przesuń o” for each), and so does
-      // one of a kind the rest never moves (a session, a lecture, a class, a commute – `restKeepsKind`, D736–D738, T3706); beside a block without an
-      // hour of its own they have none either (D672: they go with it all the same).
+      // one of a kind the rest never moves (`restKeepsKind`: a session, a lecture, a class – of a „zjazd”, remote, stationary –, a commute, D736–D739,
+      // T3706); beside a block without an hour of its own they have none either (D672: they go with it all the same).
       const why = id === b.id ? null : placeWhy(l, id, today)
       const info = l.infos.get(id)
       if (seen.has(id) || (why != null && (own || why !== 'bez godziny')) || (id !== b.id && info != null && restKeepsKind(info))) continue
@@ -454,7 +454,8 @@ export function judgeGroup(day: GroupDay, ids: readonly string[], a: GroupAction
   const plan = l.plan
   if (a.k === 'shiftRest') {
     // The selected blocks only say where the rest starts (D584) – also one begun outside the plan: it takes the blocks of the rest from there on
-    // (D736, D737: of any kind but sessions, lectures, classes of a „zjazd”, begun and taken off ones), a day gone by none.
+    // (D736–D739: of any kind but `restStaysKind` – sessions, lectures, classes of a „zjazd”, remote, stationary, commutes – and begun and taken
+    // off ones), a day gone by none.
     if (date < today) out.skipped.push(...ids.map((id): GroupSkip => ({ id, why: 'miniony' })))
     else out.take.push(...restIn(l, ids, today).take)
     return out

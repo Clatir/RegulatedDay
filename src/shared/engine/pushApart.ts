@@ -8,8 +8,9 @@
  * there: the marker of variants judges it by its own conditions (the push is its trigger – `widget.ts`). Pure and
  * deterministic: the window shows the result while the block is dragged and writes the same once it is let go – what is
  * written is what the day shows after it (counted again until nothing moves, then once more for what is shown).
- * „Przesuń resztę dnia o…” is no push apart: its blocks (D736, D737 – every kind but sessions, lectures, classes of a „zjazd”, begun and
- * taken off ones) are `restShiftable`; `restMovable` keeps the flexible ones of D672 for the morning of „Wstałeś później?” only.
+ * „Przesuń resztę dnia o…” is no push apart: its blocks (D736–D739 – every kind but those of `restStaysKind`: sessions, lectures, classes – of a
+ * „zjazd”, remote, stationary –, commutes; and begun and taken off ones) are `restShiftable`; `restMovable` keeps the flexible ones of D672
+ * for the morning of „Wstałeś później?” only.
  */
 import { countLabel } from '../format'
 import type { PlanBlock } from '../model/plan'

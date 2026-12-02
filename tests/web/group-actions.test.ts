@@ -163,6 +163,16 @@ describe('changeDayGroup – pola i przesunięcie: jedna zmiana pliku dnia', () 
     expect(blocksOf(s.files[D1], D1).find((b) => b.id === 'o')!.costs).toEqual({ head: 4, emotions: 1, senses: 1, body: 0 })
   })
 
+  it('„Przesuń resztę dnia”: blok serii „po bloku”, który zostaje z godziną (dojazd, T3721), liczy się do dopisku o seriach (T3727)', async () => {
+    const seriesBlock = { categoryId: 'dojazd', variantId: 'dojazd', startMin: 11 * 60, durationMin: 30, fixed: false, background: null, costs: null, bgCostPct: null, note: '', name: null, routine: null, steps: [] }
+    useData.setState({ series: [newSeries('s1', seriesBlock, '2098-12-01', { kind: 'daily' }, 'ask', { until: null, count: null })] })
+    const plan = [flex('a', '09:00', 30), flex('o', '09:00', 30, { origin: 'series', sourceId: 's1', categoryId: 'dojazd', variantId: 'dojazd', startMin: null, anchor: 'a' }), flex('z', '11:30', 30)]
+    const s = stub({ [D1]: fileOf(D1, plan) })
+    const r = await changeDayGroup(D1, ['a'], { k: 'shiftRest', minutes: 30 }, { at: AT })
+    expect(blocksOf(s.files[D1], D1).find((b) => b.id === 'o')).toMatchObject({ startMin: lm('09:30'), anchor: null })
+    expect(r).toMatchObject({ status: 'saved', changed: 2, seriesOnly: 1 })
+  })
+
   it('koszt zaczętego bloku: zdarzenie `block.cost` od teraz (D501), niezaczęty – w pliku; „Cofnij” – własny koszt sprzed zmiany', async () => {
     const plan = [flex('run', '05:00', 120), flex('x', '12:00', 30)]
     const events = new Scenario({ date: TODAY, plan }).start('run', '05:00').events
