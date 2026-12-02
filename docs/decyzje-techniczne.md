@@ -328,3 +328,17 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4029 | `DataHub` bez otwartego folderu: własny wiersz w `view().computers` i `computerList()` z `deviceName` i `device` (`selfRow`). |
 | T4030 | `recorderChoices(computers, chosen)`: „Komputer nagrywający” w bloku i wykładach – tylko `device !== 'phone'` oraz telefon już wybrany (D816). |
 | T4031 | `PeerVersions.device`; `versionOnPeers` pomija telefony – realizuje T4020 dla instalacji w nocy. Test zamrażania „wyłączony komputer z nowszymi regułami” używa `RULES_VERSION + 1` (wcześniej 9 – nic nie sprawdzał); ścieżka w teście notatki bez imienia (D279). |
+| T4069 | Identyfikator klienta Azure telefonu z `import.meta.env.VITE_RD_CLIENT_ID` (zmienna CI z T4134); bez niego albo gdy to nie GUID – zastępczy (zastępuje część T4066 o `define`). |
+| T4070 | Drzewo folderów OneDrive w pamięci zmienia się z pobraniem i trafia do stanu tylko z jego udanym końcem; nieudane pobranie przywraca drzewo sprzed. |
+| T4071 | Pobranie rozstrzyga każdy plik lustra po id: pod zmienionym folderem – nowa ścieżka najgłębszego zmienionego przodka (null – usunięty z nim), plik z delty – własna ścieżka, usunięty – null; ścieżki „przed” liczone przed zmianą drzewa. |
+| T4072 | Plik zastąpiony na OneDrive nowym elementem znika dopiero w zapisie pobrania następcy (następca zniknął – wtedy); usunięcie w miejscu, do którego coś się przenosi – przed przeniesieniem, w tym samym zapisie. |
+| T4073 | Błąd jednego pliku (4xx poza 401/408/429) przy wysyłaniu i pobieraniu – zgłoszony w `failed` i pominięty, reszta idzie; nieudane pobranie ponawiane z `retryDownloads`; sieć, token, 429 i 5xx zatrzymują przebieg. |
+| T4074 | Plik ponad 4 MiB – sesja wysyłania Graph (`If-Match` i `conflictBehavior` przy tworzeniu, części 10 × 320 KiB bez tokenu, 412/409 także na ostatniej części). |
+| T4075 | Własny plik telefonu z niewysłaną zmianą: wersja z OneDrive daje tylko metadane, bajty i znacznik zostają. |
+| T4076 | `TokenSource` ma generację (`forget`, `adopt`); odnowienie starej generacji niczego nie zapisuje i zwraca false. |
+| T4077 | 412 przy tym samym cTag – nowe metadane i jedno ponowne wysłanie bez kopii; drugi 412 – zwykły konflikt. |
+| T4078 | `fetchFile` i `fetchDir` pomijają nagrobki (usunięte tu, niewysłane). |
+| T4079 | Lustro: zmiana nazwy katalogu na siebie – nic, do własnego podkatalogu – EINVAL; `rmdir` (tylko pusty) i `realpath` w `node:fs` i `node:fs/promises`. |
+| T4080 | Harmonogram: po błędzie `nextAllowedAt` – sprawdzanie co 30 s i zmiana tutaj czekają na koniec przerwy; „teraz”, powrót na pierwszy plan i `resume()` nie czekają. |
+| T4081 | Błędy Graph po polsku według statusu i kodu (`graphErrorText`), surowy błąd do `onError`; pliki pominięte – stan `idle` z `failed` i komunikatem „Nie udało się zsynchronizować N plików: …” (tekst do potwierdzenia w odbiorze). |
+| T4082 | Wyjątek w `onPersistError` łapany – łańcuch zapisów do IndexedDB nigdy nie zostaje odrzucony. |

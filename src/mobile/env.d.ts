@@ -5,6 +5,6 @@
 declare const __APP_VERSION__: string
 
 interface ImportMetaEnv {
-  /** The Azure app registration's client id built into the phone's app (D807) – optional: the user can type it. */
+  /** The Azure app registration's client id built into the phone's app (D807) (`VITE_RD_CLIENT_ID`, T4069); without it the app says the registration is missing. */
   readonly VITE_RD_CLIENT_ID?: string
 }
