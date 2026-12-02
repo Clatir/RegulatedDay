@@ -10,7 +10,7 @@
  * once the lower id goes first. A computer that sees events of the timer it does not know installs without the 24 h.
  * Pure: the main process feeds it the presences and the state of this computer.
  */
-import type { Device, VersionRun } from './sync/presence'
+import { deviceOf, type Device, type Presence, type VersionRun } from './sync/presence'
 
 export const RUN_BEFORE_NEXT_MS = 24 * 60 * 60_000
 export const MAX_WAIT_MS = 30 * 60_000
@@ -26,6 +26,9 @@ export interface PeerVersions {
   /** Left out – a PC. A phone never counts here (T4020): its app is not the one installed at night, nor a test of it. */
   device?: Device
 }
+
+/** The versions of a computer of the folder as its presence says them, with its device (T4035: the main process maps every peer by it). */
+export const peerVersionsOf = (p: Pick<Presence, 'computer' | 'appVersion' | 'versions' | 'installing' | 'device'>): PeerVersions => ({ computer: p.computer, appVersion: p.appVersion, versions: p.versions, installing: p.installing, device: deviceOf(p) })
 
 export interface NightState {
   now: number

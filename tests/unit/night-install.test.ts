@@ -4,7 +4,8 @@
  * the next ones; unknown events of the timer install without the 24 h; of two claims at once the lower id goes first.
  */
 import { describe, expect, it } from 'vitest'
-import { nightDecision, nightReady, RUN_BEFORE_NEXT_MS, type NightInput, type NightState, type PeerVersions } from '@shared/nightInstall'
+import { nightDecision, nightReady, peerVersionsOf, RUN_BEFORE_NEXT_MS, type NightInput, type NightState, type PeerVersions } from '@shared/nightInstall'
+import { presenceFrom } from '@shared/sync/presence'
 import { NightInstaller } from '../../src/main/update/night'
 
 const H = 3_600_000
@@ -72,6 +73,16 @@ describe('dwa komputery', () => {
     // A PC beside it still holds as ever.
     const pc = peer({ appVersion: '0.3.0', versions: [{ version: '0.3.0', firstRun: T0 - H, lastRun: T0, crashes: 0 }] })
     expect(nightDecision(input({ peers: [phone(T0 - 48 * H), pc] }))).toMatchObject({ act: 'none', why: 'wersja 0.3.0 działa na innym komputerze krócej niż 24 h' })
+  })
+
+  it('obecność z folderu → wersje komputera: urządzenie z pliku (telefon – „phone”, plik bez pola – PC); telefon z 48 h nowej wersji nie zastępuje 24 h na PC (T4035)', () => {
+    const file = (o: Record<string, unknown>) => presenceFrom({ format: 1, appVersion: '0.3.0', versions: [{ version: '0.3.0', firstRun: T0 - 48 * H, lastRun: T0, crashes: 0 }], installing: '0.3.0', state: 'idle', writtenAt: T0, ...o })!
+    const ph = peerVersionsOf(file({ computer: 'iphone-a1b2c3', device: 'phone' }))
+    expect(ph).toEqual({ computer: 'iphone-a1b2c3', appVersion: '0.3.0', versions: [{ version: '0.3.0', firstRun: T0 - 48 * H, lastRun: T0, crashes: 0 }], installing: '0.3.0', device: 'phone' })
+    expect(peerVersionsOf(file({ computer: 'pca' }))).toMatchObject({ computer: 'pca', device: 'pc' })
+    // Through the mapping: the phone neither stands for the 24 h nor claims the first install – this PC is the first.
+    expect(nightDecision(input({ peers: [ph] }))).toMatchObject({ act: 'claim', version: '0.3.0' })
+    expect(nightDecision(input({ peers: [peerVersionsOf(file({ computer: 'pca' }))] }))).toMatchObject({ act: 'install' })
   })
 
   it('nieznane zdarzenia timera: instalacja bez czekania 24 h najnowszego wydania bez awarii', () => {

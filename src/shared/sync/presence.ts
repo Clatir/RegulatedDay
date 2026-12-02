@@ -45,6 +45,7 @@ export interface Presence {
    * foreground) is kept in its file as `phonePresence`, this field there empty (`presenceFile`, T4021).
    */
   lastPresence: number | null
+  /** The last use of the computer (input outside the app). A phone: always null – its file holds its time on the foreground here (T4032). */
   lastUse: number | null
   lastOutsideInput: number | null
   state: PresenceState
@@ -89,9 +90,11 @@ export const recorderChoices = <T extends { id: string; device?: Device }>(compu
  * The presence as its file holds it (T4021). A phone keeps its last input on the foreground in `phonePresence` and leaves `lastPresence` empty:
  * a PC of a version before the phone knows no `device` and takes every presence file for a PC's – a phone's time there would make it hand the
  * lead and the sound over to the phone, which takes neither while a PC is present (D805, D806). `presenceFrom` reads it back.
+ * The same time goes to `lastUse` (T4032): such a PC reads it only in its freezing („seen before the day began” – not waited for after 24 h),
+ * never in leading or the sound – without it, it would freeze a day without the phone's last event. In memory a phone has no use (D809).
  */
 export function presenceFile(p: Presence): Record<string, unknown> {
-  return p.device === 'phone' ? { ...p, lastPresence: null, phonePresence: p.lastPresence } : { ...p }
+  return p.device === 'phone' ? { ...p, lastPresence: null, phonePresence: p.lastPresence, lastUse: p.lastPresence } : { ...p }
 }
 
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -120,7 +123,8 @@ export function presenceFrom(raw: unknown): Presence | null {
     installing: typeof raw.installing === 'string' ? raw.installing : null,
     // A phone's own field (`presenceFile`, T4021); its `lastPresence` is for the versions before the phone – empty.
     lastPresence: raw.device === 'phone' ? num(raw.phonePresence) : num(raw.lastPresence),
-    lastUse: num(raw.lastUse),
+    // A phone's `lastUse` in its file is for those versions too (T4032): a phone has no use of a computer (D809).
+    lastUse: raw.device === 'phone' ? null : num(raw.lastUse),
     lastOutsideInput: num(raw.lastOutsideInput),
     state: STATES.has(raw.state as string) ? (raw.state as PresenceState) : 'idle',
     locked: raw.locked === true,

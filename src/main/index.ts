@@ -34,7 +34,7 @@ import type { CloseHow } from '@shared/model/events'
 import type { BarSpot, MachinePrefs } from '@shared/machine'
 import { quickListSavedText } from '@shared/quickList'
 import { quitNotice } from '@shared/sync/syncLines'
-import { deviceOf } from '@shared/sync/presence'
+import { peerVersionsOf } from '@shared/nightInstall'
 import { MAX_STEPS, ROUTINE_VERSIONS } from '@shared/model/routines'
 import { BAR_SPOTS, patchMachinePrefs } from '@shared/machine'
 import { displayAt, type DisplayInfo, type Rect } from '@shared/bounds'
@@ -1476,7 +1476,7 @@ async function main(): Promise<void> {
     now: () => Date.now(),
     me: () => thisComputer,
     ready: () => updates?.automaticReady() ?? null,
-    peers: () => (data()?.folder.presence.peers() ?? []).map((p) => ({ computer: p.presence.computer, appVersion: p.presence.appVersion, versions: p.presence.versions, installing: p.presence.installing, device: deviceOf(p.presence) })),
+    peers: () => (data()?.folder.presence.peers() ?? []).map((p) => peerVersionsOf(p.presence)),
     unknownTimerEvents: async () => (await data()?.folder.unknownTimerEvents()) ?? false,
     state: async () => {
       const f = data()?.folder
