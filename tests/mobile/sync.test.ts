@@ -35,9 +35,12 @@ interface Setup {
 
 let s: Setup
 
-function engineFor(o: Pick<Setup, 'drive' | 'vfs' | 'state' | 'rootId'>, hooks: { slept?: number[]; renew?: () => Promise<boolean>; http?: Http } = {}): Promise<SyncEngine> {
+function engineFor(
+  o: Pick<Setup, 'drive' | 'vfs' | 'state' | 'rootId'>,
+  hooks: { slept?: number[]; renew?: () => Promise<boolean>; http?: Http; apply?: (rels: string[], write: () => Promise<void>) => Promise<void> } = {}
+): Promise<SyncEngine> {
   const graph = new GraphClient({ http: hooks.http ?? o.drive.http, token: async () => o.drive.token, renew: hooks.renew ?? (async () => false), base: o.drive.base, sleep: async (ms) => void hooks.slept?.push(ms) })
-  const engine = new SyncEngine({ vfs: o.vfs, graph, state: o.state, rootId: o.rootId, now: () => s.now })
+  const engine = new SyncEngine({ vfs: o.vfs, graph, state: o.state, rootId: o.rootId, now: () => s.now, apply: hooks.apply })
   return engine.init().then(() => engine)
 }
 
@@ -461,5 +464,208 @@ describe('telefon: sieć i Graph', () => {
     await s.engine.pull()
     s.drive.remove(FOLDER)
     await expect(s.engine.pull()).rejects.toBeInstanceOf(RootGoneError)
+  })
+})
+
+describe('telefon: zmiany folderów w jednej delcie (przegląd TEL2)', () => {
+  it('przemianowany folder i jego podfolder naraz: plik pod pełną nową ścieżką (w obu kolejnościach delty)', async () => {
+    s.drive.put(`${FOLDER}/a/b/x.json`, '{"x":1}')
+    await s.engine.pull()
+    s.drive.rename(`${FOLDER}/a`, `${FOLDER}/d`)
+    s.drive.rename(`${FOLDER}/d/b`, `${FOLDER}/d/c`)
+    await s.engine.pull()
+    expect(mirrorFiles().filter((f) => f.endsWith('x.json'))).toEqual(['d/c/x.json'])
+    s.drive.reverseDelta = true
+    s.drive.rename(`${FOLDER}/d/c`, `${FOLDER}/d/e`)
+    s.drive.rename(`${FOLDER}/d`, `${FOLDER}/f`)
+    await s.engine.pull()
+    expect(mirrorFiles().filter((f) => f.endsWith('x.json'))).toEqual(['f/e/x.json'])
+    expect(local('f/e/x.json')).toBe('{"x":1}')
+  })
+
+  it('przemianowany folder i usunięty w nim plik albo podfolder naraz: znikają, bez ducha pod nową ścieżką', async () => {
+    s.drive.put(`${FOLDER}/a/x.json`, '1')
+    s.drive.put(`${FOLDER}/a/y.json`, '2')
+    s.drive.put(`${FOLDER}/a/s/z.json`, '3')
+    await s.engine.pull()
+    s.drive.rename(`${FOLDER}/a`, `${FOLDER}/d`)
+    s.drive.remove(`${FOLDER}/d/x.json`)
+    s.drive.remove(`${FOLDER}/d/s`)
+    const res = await s.engine.pull()
+    expect(mirrorFiles().filter((f) => /^[ad]\//.test(f))).toEqual(['d/y.json'])
+    // Removed where the mirror had them (they never moved here).
+    expect(res.changed).toEqual(expect.arrayContaining(['a/x.json', 'a/s/z.json']))
+  })
+
+  it('pobieranie przerwane po nowym folderze: folder zapisany w stanie dopiero z udanym pobraniem – po restarcie jego pliki dalej przychodzą', async () => {
+    await s.engine.pull()
+    let offline = true
+    const engine = await engineFor(s, {
+      http: async (req) => {
+        if (offline && req.url.includes('__download')) throw new NetworkError()
+        return s.drive.http(req)
+      }
+    })
+    s.drive.put(`${FOLDER}/notatki/2026/n1.json`, '{"n":1}')
+    await expect(engine.pull()).rejects.toBeInstanceOf(NetworkError)
+    offline = false
+    await engine.pull()
+    expect(local('notatki/2026/n1.json')).toBe('{"n":1}')
+    await s.vfs.flushed()
+    const again = new Vfs(s.persistence, { synced: syncedPath })
+    await again.load()
+    useVfs(again)
+    const restarted = await engineFor({ ...s, vfs: again })
+    s.drive.put(`${FOLDER}/notatki/2026/n2.json`, '{"n":2}')
+    await restarted.pull()
+    expect(again.get(absOf('notatki/2026/n2.json'))?.data).toBeTruthy()
+  })
+
+  it('plik zastąpiony na OneDrive nowym elementem pod tą samą ścieżką: folder widzi tylko nową treść, nigdy usunięcia', async () => {
+    await s.engine.pull()
+    const seen: Array<{ rels: string[]; after: string | null }> = []
+    const engine = await engineFor(s, {
+      apply: async (rels, write) => {
+        await write()
+        seen.push({ rels, after: local(REQ) })
+      }
+    })
+    s.drive.remove(`${FOLDER}/${REQ}`)
+    s.drive.put(`${FOLDER}/${REQ}`, record('nowy element'))
+    await engine.pull()
+    expect(local(REQ)).toBe(record('nowy element'))
+    expect(seen.filter((x) => x.rels.includes(REQ)).map((x) => x.after)).toEqual([record('nowy element')])
+    expect(s.vfs.get(absOf(REQ))!.meta!.id).toBe(s.drive.find(`${FOLDER}/${REQ}`)!.id)
+    // Replaced again and the new one gone before its download: removed here as well.
+    s.drive.remove(`${FOLDER}/${REQ}`)
+    const third = s.drive.put(`${FOLDER}/${REQ}`, record('trzeci'))
+    const gone = await engineFor(s, {
+      http: async (req) => {
+        if (req.url.includes(`__download/${third.id}`) && !third.deleted) s.drive.remove(`${FOLDER}/${REQ}`)
+        return s.drive.http(req)
+      }
+    })
+    await gone.pull()
+    expect(local(REQ)).toBeNull()
+  })
+})
+
+describe('telefon: pliki odrzucone przez OneDrive nie zatrzymują reszty (przegląd TEL2)', () => {
+  it('wysyłanie: plik odrzucony (423, 413, 403…) zgłoszony po polsku i pominięty – następne idą, on czeka na następny raz', async () => {
+    await s.engine.pull()
+    const a = paths.record('request', 'r2')
+    const b = paths.record('request', 'r3')
+    await writeHere(a, record('a'))
+    await writeHere(b, record('b'))
+    s.drive.failWhen(/^PUT .*r2\.json/, 423)
+    const res = await s.engine.push()
+    expect(s.drive.read(`${FOLDER}/${b}`)).toBe(record('b'))
+    expect(res.sent).toBe(1)
+    expect(res.failed).toEqual([expect.objectContaining({ rel: a, message: expect.stringMatching(/zablokowany/) })])
+    expect(s.engine.pending()).toBe(1)
+    const again = await s.engine.push()
+    expect(again.failed).toEqual([])
+    expect(s.drive.read(`${FOLDER}/${a}`)).toBe(record('a'))
+    expect(s.engine.pending()).toBe(0)
+  })
+
+  it('wysyłanie: usunięcie odrzucone (403) też pominięte; serwer chwilowo niedostępny (503) zatrzymuje przebieg', async () => {
+    await s.engine.pull()
+    const day = paths.day(DAY)
+    s.drive.put(`${FOLDER}/${day}`, '{}')
+    await s.engine.pull()
+    await s.vfs.rm(absOf(day))
+    await s.vfs.writeFile(absOf(REQ), record('b'))
+    s.drive.failWhen(/^DELETE /, 403)
+    const res = await s.engine.push()
+    expect(res.failed.map((f) => f.rel)).toEqual([day])
+    expect(s.drive.read(`${FOLDER}/${REQ}`)).toBe(record('b'))
+    await s.vfs.writeFile(absOf(REQ), record('c'))
+    s.drive.failWhen(/^PUT /, 503, 10)
+    await expect(s.engine.push()).rejects.toMatchObject({ status: 503 })
+  })
+
+  it('pobieranie: plik, którego OneDrive nie daje pobrać (403), pominięty – reszta przychodzi, on przy następnym pobraniu', async () => {
+    await s.engine.pull()
+    const req = s.drive.put(`${FOLDER}/${REQ}`, record('b'))
+    s.drive.put(`${FOLDER}/${paths.day(DAY)}`, '{"d":1}')
+    s.drive.failWhen(new RegExp(`^GET /__download/${req.id}`), 403, 2)
+    const res = await s.engine.pull()
+    expect(local(paths.day(DAY))).toBe('{"d":1}')
+    expect(local(REQ)).toBe(record('a'))
+    expect(res.failed).toEqual([expect.objectContaining({ rel: REQ, message: expect.stringMatching(/odmówił dostępu/) })])
+    const again = await s.engine.pull()
+    expect(again.failed).toEqual([])
+    expect(local(REQ)).toBe(record('b'))
+    // Nothing left to fetch again.
+    s.drive.log.length = 0
+    await s.engine.pull()
+    expect(s.drive.log.filter((l) => l.includes('__download'))).toEqual([])
+  })
+
+  it('duży plik (ponad 4 MiB) idzie sesją wysyłania w częściach po 320 KiB × n', async () => {
+    await s.engine.pull()
+    const big = new Uint8Array(9 * 1024 * 1024).map((_, i) => i % 251)
+    const rel = 'attachments/a3/film.mp4'
+    await s.vfs.mkdir(absOf('attachments/a3'), { recursive: true })
+    await s.vfs.writeFile(absOf(rel), big)
+    s.drive.log.length = 0
+    const res = await s.engine.push()
+    expect(res.failed).toEqual([])
+    expect(Buffer.from(s.drive.find(`${FOLDER}/${rel}`)!.data!).equals(big)).toBe(true)
+    expect(s.drive.log.filter((l) => l.startsWith('PUT /__upload/'))).toHaveLength(3)
+    expect(s.drive.log.some((l) => l.includes('film.mp4:/content'))).toBe(false)
+    expect(s.engine.pending()).toBe(0)
+    // Changed here and on OneDrive: the session refuses the old version too (412 → OneDrive's version wins for a non-record).
+    await s.vfs.writeFile(absOf(rel), big.map((x) => x ^ 1))
+    s.drive.put(`${FOLDER}/${rel}`, 'inny')
+    await s.engine.push()
+    expect(local(rel)).toBe('inny')
+  })
+})
+
+describe('telefon: wersje i nagrobki (przegląd TEL2)', () => {
+  it('własny log z niewysłanymi liniami: wersja z OneDrive (wysłanie, którego odpowiedź zginęła) daje tylko znacznik – linie zostają i idą w całości', async () => {
+    await s.engine.pull()
+    const log = paths.log(DAY, PHONE)
+    await writeHere(log, 'a\n')
+    await s.engine.push()
+    await s.vfs.appendFile(absOf(log), 'b\n')
+    s.drive.put(`${FOLDER}/${log}`, 'a\nb\n')
+    await s.vfs.appendFile(absOf(log), 'c\n')
+    const res = await s.engine.pull()
+    expect(res.copies).toEqual([])
+    expect(local(log)).toBe('a\nb\nc\n')
+    expect(s.vfs.get(absOf(log))!.dirty).toBeGreaterThan(0)
+    await s.engine.push()
+    expect(s.drive.read(`${FOLDER}/${log}`)).toBe('a\nb\nc\n')
+    expect(s.engine.pending()).toBe(0)
+  })
+
+  it('412 przy zmianie samego eTag (ta sama treść – przemianowany tam i z powrotem): bez kopii, zmiana telefonu idzie z nowym eTag', async () => {
+    await s.engine.pull()
+    await s.vfs.writeFile(absOf(REQ), record('telefon'))
+    s.drive.rename(`${FOLDER}/${REQ}`, `${FOLDER}/requests/tmp.json`)
+    s.drive.rename(`${FOLDER}/requests/tmp.json`, `${FOLDER}/${REQ}`)
+    const res = await s.engine.push()
+    expect(res.copies).toEqual([])
+    expect(s.drive.read(`${FOLDER}/${REQ}`)).toBe(record('telefon'))
+    expect(s.engine.pending()).toBe(0)
+    // Another content there: still the conflict copy.
+    await s.vfs.writeFile(absOf(REQ), record('telefon 2'))
+    s.drive.put(`${FOLDER}/${REQ}`, record('komputer'))
+    expect((await s.engine.push()).copies).toEqual(['requests/r1-IPHONE-20261021T101500.json'])
+  })
+
+  it('plik usunięty na telefonie (usunięcie jeszcze nie wysłane) nie wraca z pobraniem na żądanie', async () => {
+    s.drive.put(`${FOLDER}/attachments/a1/zdjecie.jpg`, 'jpeg')
+    await s.engine.pull()
+    expect(await s.engine.fetchFile('attachments/a1/zdjecie.jpg')).toBe(true)
+    await s.vfs.rm(absOf('attachments/a1/zdjecie.jpg'))
+    await s.engine.fetchFile('attachments/a1/zdjecie.jpg')
+    expect(await s.engine.fetchDir('attachments/a1')).toEqual([])
+    expect(local('attachments/a1/zdjecie.jpg')).toBeNull()
+    await s.engine.push()
+    expect(s.drive.read(`${FOLDER}/attachments/a1/zdjecie.jpg`)).toBeNull()
   })
 })

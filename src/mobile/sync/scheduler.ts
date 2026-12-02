@@ -2,12 +2,14 @@
 /**
  * When the phone syncs (T4000): a change made here goes up after a moment, OneDrive is asked every half minute while the
  * app is in front, at its return to the front and on demand; one run at a time (pull, then push). Without a connection
- * it waits longer each time; a sign-in needed stops it until the user signs in again.
+ * it waits longer each time – the half-minute asking and a change made here wait for the pause too (only the user's „now”
+ * and the return to the front do not); a sign-in needed stops it until the user signs in again. Graph's errors are told in
+ * Polish (`graphErrorText`), the error itself goes to `onError` (the log).
  */
-import { AuthError, GraphError } from './graph'
+import { AuthError, GraphError, graphErrorText } from './graph'
 import { NetworkError } from './http'
 import { SignInError } from './auth'
-import { RootGoneError, type SyncEngine } from './engine'
+import { RootGoneError, type FailedFile, type SyncEngine } from './engine'
 
 export type SyncState = 'idle' | 'syncing' | 'offline' | 'auth' | 'error'
 
@@ -22,6 +24,8 @@ export interface SyncStatus {
   progress: { done: number; total: number } | null
   /** Copies made of this phone's changes that met a computer's – the latest run's. */
   copies: string[]
+  /** Files OneDrive refused in the latest run (the rest went through; they are tried again in the next one). */
+  failed: FailedFile[]
 }
 
 export interface SchedulerOptions {
@@ -32,15 +36,27 @@ export interface SchedulerOptions {
   onStatus?: (s: SyncStatus) => void
   /** Before each run: the data store's saves in flight finish first (their files go up in this run). */
   beforeRun?: () => Promise<void>
+  /** A run failed or skipped files: the error as it came (Graph's own text) for the log. */
+  onError?: (e: unknown) => void
+}
+
+/** The files a run skipped, in one line of the status. */
+function failedText(failed: readonly FailedFile[]): string | null {
+  if (!failed.length) return null
+  const first = failed[0]!
+  const more = failed.length > 1 ? ` (i ${failed.length - 1} więcej)` : ''
+  return `Nie udało się zsynchronizować ${failed.length} ${failed.length === 1 ? 'pliku' : 'plików'}: ${first.rel} – ${first.message}${more}`
 }
 
 export class SyncScheduler {
-  status: SyncStatus = { state: 'idle', pending: 0, lastSync: null, message: null, progress: null, copies: [] }
+  status: SyncStatus = { state: 'idle', pending: 0, lastSync: null, message: null, progress: null, copies: [], failed: [] }
   private timer: ReturnType<typeof setTimeout> | null = null
   private interval: ReturnType<typeof setInterval> | null = null
   private running: Promise<void> | null = null
   private again = false
   private failures = 0
+  /** After a failure: no run of the interval or of a change before this time (ms; the retry's timer runs then). */
+  private nextAllowedAt = 0
   private stopped = true
   private readonly intervalMs: number
   private readonly debounceMs: number
@@ -63,7 +79,10 @@ export class SyncScheduler {
   /** Asking OneDrive regularly (the app in front). */
   start(): void {
     this.stopped = false
-    if (!this.interval) this.interval = setInterval(() => void this.syncNow(), this.intervalMs)
+    if (!this.interval)
+      this.interval = setInterval(() => {
+        if (Date.now() >= this.nextAllowedAt) void this.syncNow()
+      }, this.intervalMs)
     void this.syncNow()
   }
 
@@ -76,15 +95,18 @@ export class SyncScheduler {
     this.timer = null
   }
 
-  /** A change made here: up after a moment (several changes at once go together). */
+  /** A change made here: up after a moment (several changes at once go together; after a failure – with the retry). */
   kick(): void {
     this.set({ pending: this.engine.pending() })
     if (this.stopped || this.status.state === 'auth') return
     if (this.timer) clearTimeout(this.timer)
-    this.timer = setTimeout(() => {
-      this.timer = null
-      void this.syncNow()
-    }, this.debounceMs)
+    this.timer = setTimeout(
+      () => {
+        this.timer = null
+        void this.syncNow()
+      },
+      Math.max(this.debounceMs, this.nextAllowedAt - Date.now())
+    )
   }
 
   /** One run now (a run in progress: another right after it). */
@@ -111,8 +133,12 @@ export class SyncScheduler {
       const pulled = await this.engine.pull((done, total) => this.set({ progress: total > 20 ? { done, total } : null }))
       const pushed = await this.engine.push()
       this.failures = 0
-      this.set({ state: 'idle', progress: null, lastSync: new Date().toISOString(), pending: this.engine.pending(), copies: [...pulled.copies, ...pushed.copies] })
+      this.nextAllowedAt = 0
+      const failed = [...pulled.failed, ...pushed.failed]
+      for (const f of failed) this.o.onError?.(f.error)
+      this.set({ state: 'idle', progress: null, lastSync: new Date().toISOString(), pending: this.engine.pending(), copies: [...pulled.copies, ...pushed.copies], failed, message: failedText(failed) })
     } catch (e) {
+      this.o.onError?.(e)
       this.failures++
       const wait = this.backoff[Math.min(this.failures - 1, this.backoff.length - 1)]!
       if (e instanceof AuthError || e instanceof SignInError) {
@@ -124,9 +150,10 @@ export class SyncScheduler {
         this.set({ state: 'error', progress: null, pending: this.engine.pending(), message: e.message })
         return
       } else {
-        const msg = e instanceof GraphError ? `OneDrive: ${e.message}` : e instanceof Error ? e.message : String(e)
+        const msg = e instanceof GraphError ? graphErrorText(e) : e instanceof Error ? e.message : String(e)
         this.set({ state: 'error', progress: null, pending: this.engine.pending(), message: msg })
       }
+      this.nextAllowedAt = Date.now() + wait
       if (!this.stopped) {
         if (this.timer) clearTimeout(this.timer)
         this.timer = setTimeout(() => {
@@ -141,6 +168,7 @@ export class SyncScheduler {
   resume(): void {
     if (this.status.state === 'auth') this.set({ state: 'idle', message: null })
     this.failures = 0
+    this.nextAllowedAt = 0
     if (!this.stopped) void this.syncNow()
   }
 }

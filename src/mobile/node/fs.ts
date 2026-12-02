@@ -112,6 +112,14 @@ export const promises = {
   async rm(path: string, opts?: { force?: boolean; recursive?: boolean }): Promise<void> {
     return vfs().rm(path, opts)
   },
+  /** An empty directory only (`attachments.ts` after a failed copy, `backup.ts` before a restore's rename). */
+  async rmdir(path: string): Promise<void> {
+    return vfs().rmdir(path)
+  },
+  /** The path normalized when it is there – the mirror has no links (`attachments.ts` `realInside`). */
+  async realpath(path: string, _opts?: Encoding): Promise<string> {
+    return vfs().realpath(path)
+  },
   async unlink(path: string): Promise<void> {
     return vfs().unlink(path)
   },

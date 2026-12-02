@@ -13,6 +13,7 @@ import { IdbSyncPersistence, IdbVfsPersistence, PHONE_DB, openPhoneDb } from '..
 import { MemoryPersistence, Vfs } from '../../src/mobile/vfs/vfs'
 import { writeFileAtomic, sha1 } from '../../src/main/datastore/atomic'
 import { nodeFs } from '../../src/main/data/fsio'
+import { nodeAttachmentFiles } from '../../src/main/data/attachments'
 import { FakeIdb } from './fakeIdb'
 
 const ROOT = '/rd'
@@ -143,6 +144,39 @@ describe('lustro folderu na telefonie: system plików', () => {
     await vfs.flushed()
     expect(persistence.entries.has('/rd/b.json')).toBe(true)
   })
+
+  it('wyjątek w onPersistError nie zatrzymuje dalszych zapisów do bazy', async () => {
+    vfs = new Vfs(persistence, {
+      synced: (p) => p.startsWith(`${ROOT}/`),
+      onPersistError: () => {
+        throw new Error('handler')
+      }
+    })
+    await vfs.mkdir('/rd', { recursive: true })
+    persistence.failNext = new Error('QuotaExceededError')
+    void vfs.appendFileSync('/rd/log.jsonl', 'x\n')
+    await vfs.flushed()
+    await vfs.writeFile('/rd/b.json', '2')
+    await vfs.flushed()
+    expect(persistence.entries.has('/rd/b.json')).toBe(true)
+  })
+
+  it('zmiana nazwy katalogu na siebie nic nie zmienia; do własnego podkatalogu – EINVAL; brak źródła – ENOENT', async () => {
+    await vfs.mkdir('/rd/a', { recursive: true })
+    await vfs.writeFile('/rd/a/x.json', '1')
+    await vfs.flushed()
+    const dirty = vfs.get('/rd/a/x.json')!.dirty
+    await vfs.rename('/rd/a', '/rd/a')
+    await vfs.rename('/rd/a/', '/rd/a')
+    expect(text(await vfs.readFile('/rd/a/x.json'))).toBe('1')
+    expect(vfs.get('/rd/a/x.json')!.dirty).toBe(dirty)
+    await expect(vfs.rename('/rd/a', '/rd/a/b')).rejects.toMatchObject({ code: 'EINVAL' })
+    expect(vfs.files()).toEqual(['/rd/a/x.json'])
+    expect(existsSync('/rd/a/b')).toBe(false)
+    await expect(vfs.rename('/rd/nie-ma', '/rd/nie-ma')).rejects.toMatchObject({ code: 'ENOENT' })
+    await vfs.rename('/rd/a', '/rd/c')
+    expect(vfs.files()).toEqual(['/rd/c/x.json'])
+  })
 })
 
 describe('telefon: node:fs i node:fs/promises nad lustrem', () => {
@@ -221,6 +255,23 @@ describe('telefon: node:fs i node:fs/promises nad lustrem', () => {
     await expect(probe.writeFile('y')).rejects.toMatchObject({ code: 'EBADF' })
     await probe.close()
     await expect(fsp.open('/rd/nie-ma.json', 'r')).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
+  it('realpath i rmdir (załączniki: realInside i sprzątanie po przerwanym kopiowaniu, przywracanie kopii)', async () => {
+    await fsp.mkdir('/rd/attachments/a1', { recursive: true })
+    await fsp.writeFile('/rd/attachments/a1/x.jpg', 'j')
+    expect(await fsp.realpath('/rd/attachments/./a1/../a1/x.jpg')).toBe('/rd/attachments/a1/x.jpg')
+    expect(await fsPromises.realpath('/rd/attachments/a1')).toBe('/rd/attachments/a1')
+    await expect(fsp.realpath('/rd/nie-ma')).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await nodeAttachmentFiles.realInside('/rd', 'a1', 'x.jpg')).toBe('/rd/attachments/a1/x.jpg')
+    expect(await nodeAttachmentFiles.realInside('/rd', 'a1', 'brak.jpg')).toBe('missing')
+    await expect(fsp.rmdir('/rd/attachments/a1')).rejects.toMatchObject({ code: 'ENOTEMPTY' })
+    await expect(fsp.rmdir('/rd/attachments/a1/x.jpg')).rejects.toMatchObject({ code: 'ENOTDIR' })
+    await fsp.rm('/rd/attachments/a1/x.jpg')
+    await fsPromises.rmdir('/rd/attachments/a1')
+    expect(existsSync('/rd/attachments/a1')).toBe(false)
+    expect(existsSync('/rd/attachments')).toBe(true)
+    await expect(fsp.rmdir('/rd/attachments/a1')).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
   it('zapis atomowy i DataFs komputera bez zmian: plik tymczasowy znika, czytanie, lista, dopisywanie, usunięcie', async () => {

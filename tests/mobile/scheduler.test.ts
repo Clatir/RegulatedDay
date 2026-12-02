@@ -2,7 +2,7 @@
 // changes – one run), one run at a time; without a connection it waits longer each time, a sign-in needed stops it until the
 // user signs in again (Microsoft's passing trouble never does – `auth.test.ts`), a folder gone stops it with its message.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AuthError, GraphError } from '../../src/mobile/sync/graph'
+import { AuthError, GraphError, graphErrorText } from '../../src/mobile/sync/graph'
 import { NetworkError } from '../../src/mobile/sync/http'
 import { RootGoneError, type SyncEngine } from '../../src/mobile/sync/engine'
 import { SyncScheduler, type SyncStatus } from '../../src/mobile/sync/scheduler'
@@ -10,6 +10,7 @@ import { SyncScheduler, type SyncStatus } from '../../src/mobile/sync/scheduler'
 class StubEngine {
   runs = 0
   fail: Error[] = []
+  failed: Array<{ rel: string; message: string }> = []
   waiting = 0
   gate: Promise<void> | null = null
   async pull() {
@@ -17,10 +18,10 @@ class StubEngine {
     if (this.gate) await this.gate
     const e = this.fail.shift()
     if (e) throw e
-    return { changed: [], copies: ['requests/r1-IPHONE-20261021T101500.json'] }
+    return { changed: [], copies: ['requests/r1-IPHONE-20261021T101500.json'], failed: [] }
   }
   async push() {
-    return { sent: 0, copies: [] }
+    return { sent: 0, copies: [], failed: this.failed }
   }
   pending() {
     return this.waiting
@@ -87,19 +88,34 @@ describe('harmonogram synchronizacji telefonu', () => {
     expect(engine.runs).toBe(2)
   })
 
-  it('bez sieci: stan „offline” i ponowienia po 10, 30, 60, 120 s; z siecią – zwykły rytm', async () => {
+  it('bez sieci: stan „offline” i ponowienia po 10, 30, 60, 120 s – co-30-sekundowe pytanie i zmiana tutaj czekają na przerwę; z siecią – zwykły rytm', async () => {
     engine.fail = [new NetworkError(), new NetworkError(), new NetworkError()]
     sched.start()
     await vi.advanceTimersByTimeAsync(0)
     expect(sched.status.state).toBe('offline')
     expect(sched.status.message).toMatch(/Brak połączenia/)
+    expect(engine.runs).toBe(1)
+    // t = 10 s: the second try (fails – the next one after 30 s, at 40 s).
     await vi.advanceTimersByTimeAsync(10_000)
     expect(engine.runs).toBe(2)
+    // t = 30 s: the interval's turn waits for the pause.
     await vi.advanceTimersByTimeAsync(20_000)
-    // The retry after 30 s and the 30 s interval meet: one run each.
-    expect(engine.runs).toBeGreaterThanOrEqual(3)
-    await vi.advanceTimersByTimeAsync(60_000)
+    expect(engine.runs).toBe(2)
+    // A change here meanwhile: it goes with the try at 40 s.
+    sched.kick()
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(engine.runs).toBe(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(engine.runs).toBe(3)
+    // t = 40 s, the third failure: the next try after 60 s (the interval at 60 and 90 s waits).
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(engine.runs).toBe(3)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(engine.runs).toBe(4)
     expect(sched.status.state).toBe('idle')
+    // Through again: the interval's rhythm (120 s).
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(engine.runs).toBe(5)
   })
 
   it('logowanie potrzebne: stan „auth”, bez kolejnych przebiegów do ponownego zalogowania', async () => {
@@ -123,12 +139,48 @@ describe('harmonogram synchronizacji telefonu', () => {
     sched.start()
     await vi.advanceTimersByTimeAsync(0)
     expect(sched.status).toMatchObject({ state: 'error', message: expect.stringMatching(/Folderu danych nie ma już na OneDrive/) })
-    engine.fail = [new GraphError(500, 'generalException', 'Coś poszło nie tak.')]
+    engine.fail = [new GraphError(500, 'generalException', 'Something went wrong.')]
     await sched.syncNow()
-    expect(sched.status.message).toBe('OneDrive: Coś poszło nie tak.')
+    expect(sched.status.message).toBe('OneDrive chwilowo nie działa (błąd 500) – spróbuję ponownie.')
     // The second failure in a row: the next try after 30 s.
     await vi.advanceTimersByTimeAsync(30_000)
     expect(sched.status.state).toBe('idle')
     expect(states.some((st) => st.state === 'syncing')).toBe(true)
+  })
+
+  it('błąd OneDrive po polsku według kodu (nie angielski tekst Graph); surowy błąd tylko do dziennika (onError)', async () => {
+    const logged: unknown[] = []
+    sched = new SyncScheduler(engine as unknown as SyncEngine, { onStatus: (st) => states.push(st), onError: (e) => logged.push(e) })
+    const raw = new GraphError(507, 'insufficientStorage', 'Insufficient Space Available')
+    engine.fail = [raw]
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sched.status).toMatchObject({ state: 'error', message: 'Brak miejsca na OneDrive – zwolnij miejsce, a zmiany pójdą same.' })
+    expect(logged).toEqual([raw])
+  })
+
+  it('komunikaty błędów OneDrive według statusu i kodu', () => {
+    const text = (status: number, code = `http${status}`) => graphErrorText(new GraphError(status, code, 'English text'))
+    expect(text(400)).toBe('OneDrive odrzucił żądanie (błąd 400).')
+    expect(text(403, 'accessDenied')).toBe('OneDrive odmówił dostępu – sprawdź, czy folder danych jest dalej udostępniony temu kontu.')
+    expect(text(404)).toBe('Nie ma tego pliku albo folderu na OneDrive.')
+    expect(text(409)).toBe('Na OneDrive jest już plik o tej nazwie.')
+    expect(text(413)).toBe('Plik jest za duży, by wysłać go na OneDrive.')
+    expect(text(423)).toBe('Plik jest zablokowany na OneDrive (otwarty gdzie indziej) – spróbuję ponownie.')
+    expect(text(429)).toBe('OneDrive ogranicza liczbę żądań – spróbuję ponownie za chwilę.')
+    expect(text(503)).toBe('OneDrive chwilowo nie działa (błąd 503) – spróbuję ponownie.')
+    expect(text(507)).toBe('Brak miejsca na OneDrive – zwolnij miejsce, a zmiany pójdą same.')
+    expect(text(403, 'quotaLimitReached')).toBe('Brak miejsca na OneDrive – zwolnij miejsce, a zmiany pójdą same.')
+    expect(text(418)).toBe('OneDrive odpowiedział błędem 418.')
+  })
+
+  it('pliki pominięte w przebiegu (odrzucone przez OneDrive): stan „idle” z listą i komunikatem po polsku', async () => {
+    engine.failed = [{ rel: 'requests/r2.json', message: 'Plik jest zablokowany na OneDrive (otwarty gdzie indziej) – spróbuję ponownie.' }]
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sched.status).toMatchObject({ state: 'idle', failed: engine.failed, message: 'Nie udało się zsynchronizować 1 pliku: requests/r2.json – Plik jest zablokowany na OneDrive (otwarty gdzie indziej) – spróbuję ponownie.' })
+    engine.failed = []
+    await sched.syncNow()
+    expect(sched.status).toMatchObject({ state: 'idle', failed: [], message: null })
   })
 })
