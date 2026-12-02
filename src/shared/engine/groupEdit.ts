@@ -303,6 +303,16 @@ function planAxisStart(l: Lookup, id: string): number | null {
 }
 
 /**
+ * `planAxisStart` of many blocks of one day (one lookup; by id, null – no place): the plan's start as its axis draws it – behind a buffer (T3707) –,
+ * what „Przesuń resztę dnia” keeps a block from passing („never later than its plan”, „never earlier than it started”) and where a block left out
+ * of its moved group stays (T3714, T3716).
+ */
+export function planAxisStartsOf(day: GroupDay, ids: readonly string[]): Map<string, number | null> {
+  const l = lookupOf(day)
+  return new Map(ids.map((id) => [id, planAxisStart(l, id)]))
+}
+
+/**
  * „Przesuń resztę dnia o…” (N17, D584, D672, D677, D736, D737): where the rest of the day starts (`atMin` – the earliest of the selected blocks on
  * the axis, `axisStart`: a block of any kind; a begun one, a session, a lecture only says where; one begun outside the plan – where the day shows
  * it, else where it began) and the blocks it moves (`take`, in the order of the axis): since D736 every block of any kind (`restShiftable` –
@@ -336,7 +346,9 @@ function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
     if (l.plan.has(id) && !(isToday && !l.placed.has(id) && begunAt != null)) {
       s = axisStart(l, id, today)
       const placed = isToday ? l.placed.get(id) : undefined
-      k = placed ? placed.from : s == null ? null : idxOfLogical(g, s)
+      // Not in the forecast: its place on the axis of the plan, as the blocks after it are taken (`placeOf`) – a 25-hour day's second 02:xx as it is,
+      // not the minute of its own number its start takes (T3717).
+      k = placed ? placed.from : s == null ? null : planAxisIdx(l, id)
     } else {
       // A block begun outside the plan, or one of the plan that ran already (no longer in the forecast): where the day shows it (running –
       // now), else where it began.
@@ -620,10 +632,12 @@ export const fieldPatches = (take: readonly string[], a: FieldAction): BlockPatc
  * block). The patches come in the order the day's file takes them: those that move first, then the ones that stay (`putBlock` gives
  * the blocks beside a block its start – the ones that stay are written after it).
  */
-export function shiftPatches(plan: readonly PlanBlock[], take: readonly string[], minutes: number, startOf?: (id: string) => number | null): BlockPatch[] {
+export function shiftPatches(plan: readonly PlanBlock[], take: readonly string[], minutes: number, startOf?: (id: string) => number | null, stayAt?: (id: string) => number | null): BlockPatch[] {
   const taken = new Set(take)
   const planned = new Map(plan.map((b) => [b.id, b]))
   const from = startOf ?? ((id: string) => plannedStartOf(planned, id))
+  // Where the blocks left of a moved group stay – the group's planned start (`stayAt`: as the axis draws it, behind a buffer – T3716).
+  const groupAt = stayAt ?? ((id: string) => plannedStartOf(planned, id))
   const moves: BlockPatch[] = []
   const stays: BlockPatch[] = []
   const done = new Set<string>()
@@ -650,7 +664,7 @@ export function shiftPatches(plan: readonly PlanBlock[], take: readonly string[]
     for (const b of beside) moves.push({ id: b, patch: { startMin: start + minutes, alongside: first! } })
     // The first block of the group moved: the next block that stays is the first of the others (at the group's planned start).
     if (part.includes(group[0]!)) {
-      const at = plannedStartOf(planned, group[0]!)
+      const at = groupAt(group[0]!)
       const [head, ...others] = rest
       const place = at != null ? { startMin: at, anchor: null } : {}
       stays.push({ id: head!, patch: { alongside: null, ...place } }, ...others.map((x) => ({ id: x, patch: { alongside: head!, ...place } })))

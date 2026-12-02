@@ -93,14 +93,15 @@ export function restMovable(b: BlockInfo, facts: DayFacts): boolean {
 }
 
 /**
- * A block of a kind „Przesuń resztę dnia o…” never moves (D736, D737, D738, T3706, T3712, T3711): a trading session – a session of the layer and
- * any block of a category of the kind „sesja”, yours too (a fixed one waits for „Zacznij”, `waits`) –, a lecture and a class (`lectureOrCommute`:
- * of the layer, of a category of the kind „wykład”, of a „zjazd”, a remote one on a day of „zjazd” – D359 –, and every day a block of the kind
- * „dojazd” – „Dojazd, zajęcia stacjonarne”, the commute and the variant „Zajęcia”, D738), a buffer of decompression and the regeneration put in
- * after a block (D712, D713 – `restAfter`), also once it has an hour of its own (a buffer you changed, D582; its anchor dropped): it follows its
- * block.
+ * A block of a kind „Przesuń resztę dnia o…” never moves by itself (D736, D737, D738, T3706, T3712, T3713): a trading session – a session of the
+ * layer and any block of a category of the kind „sesja”, yours too (a fixed one waits for „Zacznij”, `waits`) –, a lecture and a class
+ * (`lectureOrCommute`: of the layer, of a category of the kind „wykład”, of a „zjazd”, a remote one on a day of „zjazd” – D359 –, and every day a
+ * block of the kind „dojazd” – „Dojazd, zajęcia stacjonarne”, the commute and the variant „Zajęcia”, D738); a buffer of decompression and the
+ * regeneration put in after a block (D712, D713 – `restAfter`) „po bloku” – it follows its block, never written. One of them with an hour of its
+ * own (a buffer you changed, D582; its anchor turned into an hour) is a block of the rest as any – it moves by N with its block (T3713, replacing T3711).
  */
-export const restKeepsKind = (b: BlockInfo): boolean => !draggableKind(b) || b.rules.kind === 'session' || b.lectureOrCommute || b.decompress != null || b.restAfter === true
+export const restKeepsKind = (b: BlockInfo): boolean =>
+  !draggableKind(b) || b.rules.kind === 'session' || b.lectureOrCommute || (b.anchor != null && (b.decompress != null || b.restAfter === true))
 
 /**
  * A block „Przesuń resztę dnia o…” and the line „Nachodzi na „X” · Przesuń resztę o N min” move (D736, replacing D672's flexible ones only):

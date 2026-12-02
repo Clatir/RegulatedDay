@@ -75,20 +75,20 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
   z widoku i dzień wersji (`templateDay.ts` `templateDayOf` – ta sama reguła co strona), jedna zmiana wersji od `from` (bez zmiany – bez wersji
   i „Cofnij”); usuń – odmowa przy `attachmentsUnread`; przesunięcie – `templateShift` (`frameOf`, `reshown` – wspólne z `inTemplate`; `preview` – podgląd przeciągania; `along` – D721: niewybrany „po bloku” zostaje z godziną; `alongside` po id wersji – T3461).
 
-## Reszta dnia – „Przesuń resztę dnia o…” (N17, D584, D672, D677, D678, D736–D738, T2465–T2475, T2490–T2494, T3700–T3712)
+## Reszta dnia – „Przesuń resztę dnia o…” (N17, D584, D672, D677, D678, D736–D738, T2465–T2475, T2490–T2494, T3700–T3717)
 - `GroupAction` `shiftRest` (±min). `restOf(day, ids, today)` (`restIn` na jednym `lookupOf`) → `atMin`, `atIdx` (najwcześniejszy zaznaczony: `axisStart`,
   każdego rodzaju; trwający dziś = teraz; zaczęty poza planem albo już skończony – miejsce z prognozy albo `startedAt`), `take` = `restShiftable` (`pushApart.ts`, D736:
   blok każdego rodzaju – elastyczny, stały, chroniony, w tle –, o własnej godzinie albo „po bloku”; nie `restKeepsKind` (rodzaj „sesja” – też Twój i czekający,
   `lectureOrCommute` – rodzaj „wykład”, „dojazd” (dojazd i „Zajęcia”, D738, T3712), zajęcia zdalne w dzień zjazdu, warstwa: wykład, zjazd; warstwa sesji; bufor N7
-  i regeneracja po bloku – `restAfter`, też z godziną; D737, T3706, T3711), nie zaczęty, zaparkowany, odwołany) od `atIdx` – dziś po `from` prognozy (w tle niezaczęty – po planie, T3701, gdy plan nie minął, T3705),
-  dzień przyszły po planowanym starcie (T2491; „po bloku” za buforem kotwicy – `planAxisIdx`/`planAxisStart` z `plannedSpan`, też w `axisStart`, T3707) –, z blokami obok w grupie, które same mogą się ruszyć (`placeWhy`
+  i regeneracja po bloku – `restAfter` – tylko „po bloku”, z godziną jadą o N; D737, T3706, T3713), nie zaczęty, zaparkowany, odwołany) od `atIdx` – dziś po `from` prognozy (w tle niezaczęty – po planie, T3701, gdy plan nie minął, T3705),
+  dzień przyszły po planowanym starcie (T2491; „po bloku” za buforem kotwicy – `planAxisIdx`/`planAxisStart` z `plannedSpan`, też w `axisStart`, T3707; `atIdx` spoza prognozy też z `planAxisIdx`, T3717) –, z blokami obok w grupie, które same mogą się ruszyć (`placeWhy`
   null i nie `restKeepsKind` – zaczęty, zaparkowany, odwołany, sesja, wykład obok zostaje; obok pierwszego bez godziny – „bez godziny” też jedzie); dzień miniony – nic. `judgeGroup` 'shiftRest' –
   przed „nie ma” (zaczęty poza planem to początek, nie pominięty); `ruleVerdicts.rest`.
 - `engine/shiftRest.ts` `shiftedRestDay(day, raw, ids, minutes, today, onUnsettled, changes)` → `DayChanged` + `moved` (start zmieniony albo kotwica zdjęta –
   liczba linii) + `over`. `shifted` – sztywno w obie strony (D672, D677; zastępuje T2465, T2466): cel pierwszego bloku każdej grupy = `axisStart` (prognoza bez
-  `drawn`) ± N, `shiftPatches(…, 0, cel)`, blok z kotwicą dostaje `anchor: null` (chyba że stoi obok), start najwyżej 03:59; bez `pushApart` i bez przeskoku stałego
+  `drawn`) ± N, `shiftPatches(…, 0, cel, planAxisStartsOf)` (zostający poza grupą – na miejscu grupy za buforem, T3716), blok z kotwicą dostaje `anchor: null` (chyba że stoi obok), start najwyżej 03:59; bez `pushApart` i bez przeskoku stałego
   (zapis ≠ prognoza – dziś prognoza kładzie blok za stałym / za blokiem przed nim; prognoza bez zmian, D683). Wcześniej: granica = dziś `max(04:00, teraz)`, inny dzień 04:00; `edge` – cel
-  mniejszy niż `edge` staje na `edge` (przycięty), a `edge` = jego koniec (najdłuższy z grupy), nieprzycięty – `edge` = granica; cel ≥ `plannedStart` – grupa
+  mniejszy niż `edge` staje na `edge` (przycięty), a `edge` = jego koniec (najdłuższy z grupy), nieprzycięty – `edge` = granica; cel ≥ planu z osi (`planAxisStartsOf` – za buforem, T3714; też `laidBack` „nie wcześniej niż stał”) – grupa
   zostaje (z kotwicą), przycięta trzyma `edge` za swoim miejscem na osi; grupa cała w tle – najwyżej na granicy, `edge` bez zmian (T3701). Później: za 03:59 (T2492) `laidBack` (podłoga od najwcześniejszego bloku ogona w prognozie, T3708): ogon reszty od pierwszej głowy na 03:59 – najpóźniejsze
   starty po minucie w kolejności reszty, nad podłogą (blok reszty przed ogonem; pokazany przed nim blok, który zostaje –
   sesja, wykład, blok sprzed reszty według planu, trwający według miejsca, zakotwiczony do głowy przed ogonem według klucza kotwicy z `after`; dziś – teraz), nigdy po
@@ -101,7 +101,7 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
   `fixed`, `protected` (`ontoOf` w dniu przed i po zmianie: pary blok reszty × stały / chroniony z przodu spoza reszty – od D736 sprzed reszty, zaczęty, sesja, wykład, `plannedSpan` reszty zachodzi na jego
   zakres w tym dniu – zaczęty: gdzie biegnie, inny: jego plan, chroniony „po bloku” reszty jest reszty i dostaje godzinę (D736); ostrzega nowa para (T3237, T3238), `n` i `atMins` – z nowych
   par, start zaczętego – `startedAt`; nakładanie na zaczęty i blok przed resztą – bez ostrzeżenia), potem (później) `max`, `boundary`
-  (zatwierdzona), `bedtime` – `dayEnd` i `bedtime` bez `protectedLife` i `isRegen` reszty (T3702, T3710: sen, posiłek, regeneracja z natury za porą snu / 04:00; inna chroniona kategoria się liczy); `restOverText` („1 blok nakłada się na stały (12:30)” / „… na chroniony (13:00)”, liczba mnoga „na stałe (…)”), `restOversText`
+  (zatwierdzona), `bedtime` – `dayEnd` i `bedtime` bez `lateByNature` reszty (T3715: posiłek – rodzaj, regeneracja, sen – chroniona kategoria życia rodzaju „inne”; rutyna i inna chroniona kategoria się liczą); `restOverText` („1 blok nakłada się na stały (12:30)” / „… na chroniony (13:00)”, liczba mnoga „na stałe (…)”), `restOversText`
   („ostrzeżenia w K dniach”).
 - Okno: `editDays` – gałąź `shiftRest` (`changed` = `moved`, `pushed` 0, pasek `told` = `moved`, `GroupDone.over`, `changes` = `rd.settings`); „Cofnij” jak
   „Przesuń o” (`fieldsUndoOf`). `templateGroup` odmawia. Kolumny bez `judge` (T2494): `weekSelect` `restLeftIn` → `MenuBlock.restNone` (od najwcześniejszego
