@@ -345,6 +345,17 @@ describe('bufory dekompresji (N7): idą za źródłem, nigdy nie są zapisywane 
     expect(st.M!).toBeGreaterThanOrEqual(st.A! + 15)
   })
 
+  it('r1 1.47 (T3707): „po bloku” za buforem spotkania – od miejsca, w którym rysuje go oś (za buforem): dziś w tle, w dniu przyszłym', () => {
+    // meet 10:00–11:30 with its buffer put in (15, to 11:45); A „po bloku” meet stands after the buffer (11:45); n 13:00. +30 from meet: A at 11:45 + 30.
+    const plan = (bg: boolean) => [meeting(), written('meet', 15), flex('A', '10:00', 20, { startMin: null, anchor: 'meet', ...(bg ? { background: true } : {}) }), flex('n', '13:00', 30)]
+    // Today at 08:00, A in the background (no place in the forecast – by its plan).
+    const today = bufferDay(plan(true), placeLogical(SAT, lm('08:00')))
+    expect(startsOf(shiftedRestDay(today.day, fileOf(SAT, plan(true)), ['meet'], 30, SAT).raw, SAT)).toMatchObject({ meet: lm('10:30'), A: lm('12:15'), n: lm('13:30') })
+    // A day to come: its plan.
+    const ahead = bufferDay(plan(false))
+    expect(startsOf(shiftedRestDay(ahead.day, fileOf(SAT, plan(false)), ['meet'], 30, '2026-10-30').raw, SAT)).toMatchObject({ meet: lm('10:30'), A: lm('12:15'), n: lm('13:30') })
+  })
+
   it('−60 za stałym źródłem z buforem: blok zostaje za buforem (nie zabiera go)', () => {
     const plan = [meeting({ fixed: true }), written('meet', 15), flex('n', '13:30', 30)]
     const { day } = bufferDay(plan)
@@ -800,23 +811,23 @@ describe('D736 – reszta dnia przesuwa każdy blok (stały, chroniony, w tle, c
     expect(f.over).toBeNull()
   })
 
-  it('chronione (posiłek, regeneracja), w tle i czekający na „Zacznij” jadą o N', () => {
+  it('chronione (posiłek, regeneracja) i w tle jadą o N; czekający na „Zacznij” (blok sesji) zostaje (T3706)', () => {
     const p = [
       flex('a', '10:00', 60),
       flex('meal', '12:00', 30, { categoryId: 'posilek' }),
       flex('regen', '13:00', 30, { categoryId: 'regeneracja' }),
       flex('bg', '14:00', 30, { background: true }),
-      // A block of a category of the kind „sesja”, fixed and yours: it waits for „Zacznij” (`waits`), no session of the layer.
+      // A block of a category of the kind „sesja”, fixed and yours: it waits for „Zacznij” (`waits`) – a trading session, it never moves.
       fixed('wait', '15:00', 60, { categoryId: 'sesja' })
     ]
     const d = dayOf(scenario(p), '08:00')
     expect(d.state.blocks.find((b) => b.id === 'wait')?.waits).toBe(true)
     const later = shiftedRestDay(d, fileOf(DATE, p), ['a'], 30, DATE)
-    expect(startsOf(later.raw)).toEqual({ a: lm('10:30'), meal: lm('12:30'), regen: lm('13:30'), bg: lm('14:30'), wait: lm('15:30') })
-    expect(later.moved).toEqual(['a', 'meal', 'regen', 'bg', 'wait'])
+    expect(startsOf(later.raw)).toEqual({ a: lm('10:30'), meal: lm('12:30'), regen: lm('13:30'), bg: lm('14:30'), wait: lm('15:00') })
+    expect(later.moved).toEqual(['a', 'meal', 'regen', 'bg'])
     expect(later.over).toBeNull()
     const earlier = shiftedRestDay(d, fileOf(DATE, p), ['a'], -30, DATE)
-    expect(startsOf(earlier.raw)).toEqual({ a: lm('09:30'), meal: lm('11:30'), regen: lm('12:30'), bg: lm('13:30'), wait: lm('14:30') })
+    expect(startsOf(earlier.raw)).toEqual({ a: lm('09:30'), meal: lm('11:30'), regen: lm('12:30'), bg: lm('13:30'), wait: lm('15:00') })
     expect(earlier.over).toBeNull()
   })
 
@@ -891,7 +902,7 @@ describe('D736 – reszta dnia przesuwa każdy blok (stały, chroniony, w tle, c
     expect(startsOf(f.raw)).toEqual({ a: lm('09:00'), F: lm('10:20'), c: lm('11:50') })
   })
 
-  it('kolumny i menu: blok stały, chroniony, w tle i czekający – `HorizonBlock.pushable`; sesja, wykład, zjazd – nie; sam stały włącza pozycję', () => {
+  it('kolumny i menu: blok stały, chroniony i w tle – `HorizonBlock.pushable`; sesja (też czekający blok sesji, T3706), wykład, zjazd – nie; sam stały włącza pozycję', () => {
     const p = [
       flex('a', '10:00', 30),
       flex('m', '12:00', 30, { categoryId: 'posilek' }),
@@ -905,10 +916,106 @@ describe('D736 – reszta dnia przesuwa każdy blok (stały, chroniony, w tle, c
     const s = scenario(p)
     const ctx = s.contextAt(placeLogical(BEFORE, lm('12:00')), { snapshot: { ...s.snapshot, blocks: [] } })
     const h = horizonDay(ctx, 'future')
-    expect(Object.fromEntries(h.blocks.map((b) => [b.id, b.pushable === true]))).toEqual({ a: true, m: true, F: true, bg: true, wait: true, ses: false, lec: false, zj: false })
-    // The menu of the columns on these flags (`restLeftIn`): `tests/web/group-menu.test.ts`. The engine's verdict (the menu of „Dziś”): from F – F, bg, wait.
+    expect(Object.fromEntries(h.blocks.map((b) => [b.id, b.pushable === true]))).toEqual({ a: true, m: true, F: true, bg: true, wait: false, ses: false, lec: false, zj: false })
+    // The menu of the columns on these flags (`restLeftIn`): `tests/web/group-menu.test.ts`. The engine's verdict (the menu of „Dziś”): from F – F, bg.
     const day: GroupDay = { ctx, state: computeDay(ctx) }
-    expect(ruleVerdicts(day, ['F'], BEFORE).rest).toEqual({ take: 3, skipped: [] })
+    expect(ruleVerdicts(day, ['F'], BEFORE).rest).toEqual({ take: 2, skipped: [] })
     expect(ruleVerdicts(day, ['lec'], BEFORE).rest).toEqual({ take: 0, skipped: [] })
+  })
+})
+
+describe('przegląd 1.47.0 r1 (D736, T3705–T3711)', () => {
+  const future = (p: PlanBlock[], o: { settings?: Record<string, unknown> } = {}): GroupDay => {
+    const s = scenario(p, o)
+    const ctx = s.contextAt(placeLogical(BEFORE, lm('12:00')), { snapshot: { ...s.snapshot, blocks: [] } })
+    return { ctx, state: computeDay(ctx) }
+  }
+
+  it('1. dziś blok w tle, którego plan już minął (także stały porzucony przez prognozę), zostaje – jak miniony z przodu (T3705); w tle nadchodzący jedzie', () => {
+    // Now 14:00: X ran 09:00–10:00; R in the background 11:00–11:45 and Fb (fixed, in the background) 10:30–11:00 never begun; S in the background 13:30–15:00; Z 16:00.
+    const p = [flex('X', '09:00', 60), flex('R', '11:00', 45, { background: true }), fixed('Fb', '10:30', 30, { background: true }), flex('S', '13:30', 90, { background: true }), flex('Z', '16:00', 30)]
+    const d = dayOf(scenario(p).ran('X', '09:00', '10:00'), '14:00')
+    expect(restOf(d, ['X'], DATE).take).toEqual(['S', 'Z'])
+    const c = shiftedRestDay(d, fileOf(DATE, p), ['X'], 180, DATE)
+    expect(startsOf(c.raw)).toEqual({ X: lm('09:00'), R: lm('11:00'), Fb: lm('10:30'), S: lm('16:30'), Z: lm('19:00') })
+  })
+
+  it('2. zostają też: Twój blok sesji (czekający na „Zacznij” i elastyczny), blok kategorii „wykład”, sesja obok przesuwanego bloku (D737, T3706); dojazd – nie wymieniony, jedzie', () => {
+    const p = [
+      flex('a', '09:00', 30),
+      fixed('w', '10:00', 60, { categoryId: 'sesja' }),
+      flex('s2', '11:30', 30, { categoryId: 'sesja' }),
+      flex('wy', '12:30', 60, { categoryId: 'wyklad' }),
+      flex('dj', '14:00', 30, { categoryId: 'dojazd', variantId: 'dojazd' }),
+      flex('r', '17:00', 60),
+      flex('rs', '17:00', 30, { categoryId: 'sesja', alongside: 'r' }),
+      flex('z', '18:30', 30)
+    ]
+    const d = dayOf(scenario(p), '08:00')
+    expect(restOf(d, ['a'], DATE).take).toEqual(['a', 'dj', 'r', 'z'])
+    const c = shiftedRestDay(d, fileOf(DATE, p), ['a'], 30, DATE)
+    expect(dayFileFrom(c.raw, DATE).blocks.map((b) => [b.id, b.startMin, b.alongside])).toEqual([
+      ['a', lm('09:30'), null],
+      ['w', lm('10:00'), null],
+      ['s2', lm('11:30'), null],
+      ['wy', lm('12:30'), null],
+      ['dj', lm('14:30'), null],
+      ['r', lm('17:30'), null],
+      // The session beside r stays at its hour, out of the group (as „Przesuń o” leaves a block of a group).
+      ['rs', lm('17:00'), null],
+      ['z', lm('19:00'), null]
+    ])
+    // Running straight into your session block: no line „Nachodzi na” (its button would not move it).
+    const q = [flex('x', '09:00', 60), fixed('w', '10:00', 60, { categoryId: 'sesja' })]
+    expect(overrunOf(dayOf(scenario(q).start('x', '09:20'), '09:30').state)).toBeNull()
+  })
+
+  it('2. zajęcia zdalne w dzień zjazdu zostają (D359), w zwykły dzień jadą', () => {
+    const p = [flex('a', '09:00', 30), flex('zz', '10:00', 90, { categoryId: 'zajecia-zdalne' })]
+    const zjazd = new Scenario({ date: DATE, dayType: 'zjazd-zdalny', plan: p, wake: '06:30', settings: { transitionBufferMin: 0 } }).observe('06:30', null)
+    const onZjazd = shiftedRestDay(dayOf(zjazd, '08:00'), fileOf(DATE, p, { dayType: 'zjazd-zdalny' }), ['a'], 30, DATE)
+    expect(startsOf(onZjazd.raw)).toEqual({ a: lm('09:30'), zz: lm('10:00') })
+    const plain = shiftedRestDay(dayOf(scenario(p), '08:00'), fileOf(DATE, p), ['a'], 30, DATE)
+    expect(startsOf(plain.raw)).toEqual({ a: lm('09:30'), zz: lm('10:30') })
+  })
+
+  it('4. ogon na 03:59, którego pierwszy jest w tle (bez miejsca w prognozie): nigdy przed wykładem, który zostaje przy końcu doby – `onUnsettled` (T3708)', () => {
+    const p = [lecture('L', '03:57', 2), flex('m', '03:00', 10, { background: true }), flex('y', '03:10', 10), flex('z', '03:20', 10)]
+    let unsettled = 0
+    const c = shiftedRestDay(future(p), fileOf(DATE, p), ['m'], 60, BEFORE, () => unsettled++)
+    const st = startsOf(c.raw)
+    for (const id of ['m', 'y', 'z']) expect(st[id], id).toBeGreaterThan(lm('03:57'))
+    expect(st.L).toBe(lm('03:57'))
+    expect(unsettled).toBeGreaterThan(0)
+  })
+
+  it('5. kolumny dziś: `pushable` tylko dla bloku, który reszta weźmie – w tle po planie (nie miniony), z przodu w prognozie (T3709)', () => {
+    const p = [flex('R', '11:00', 45, { background: true }), fixed('F', '10:00', 60), flex('S', '13:30', 90, { background: true }), flex('Z', '16:00', 30)]
+    const h = horizonDay(dayOf(scenario(p), '14:00').ctx, 'today')
+    expect(Object.fromEntries(h.blocks.map((b) => [b.id, b.pushable === true]))).toEqual({ R: false, F: false, S: true, Z: true })
+  })
+
+  it('6. koniec doby i pora snu: bez snu, posiłku i regeneracji reszty – chroniona kategoria inna niż życie liczy się (T3710)', () => {
+    // „Projekty” protected by you: its block after the bedtime is said; a regeneration after it – not.
+    const p = [flex('p', '21:00', 45, { categoryId: 'projekty' })]
+    const c = shiftedRestDay(future(p, { settings: { categories: { projekty: { protected: true } } } }), fileOf(DATE, p), ['p'], 30, BEFORE)
+    expect(c.over).toEqual({ kind: 'bedtime', atMin: lm('22:00'), endMin: lm('22:15') })
+    const q = [flex('g', '21:45', 30, { categoryId: 'regeneracja' })]
+    expect(shiftedRestDay(future(q), fileOf(DATE, q), ['g'], 30, BEFORE).over).toBeNull()
+  })
+
+  it('7. bufor dekompresji i regeneracja wstawiona po bloku z własną godziną (zmieniony bufor, zdjęta kotwica) zostają poza resztą (T3711)', () => {
+    const p = [
+      flex('meet', '10:00', 60),
+      flex(decompressBlockId(DATE, 'meet'), '11:00', 15, { categoryId: 'regeneracja' }),
+      flex('dz', '12:00', 15, { categoryId: 'regeneracja', origin: 'decompress', sourceId: 'meet' }),
+      flex('n', '13:00', 30)
+    ]
+    const d = future(p)
+    expect(d.state.blocks.find((b) => b.id === decompressBlockId(DATE, 'meet'))?.restAfter).toBe(true)
+    expect(d.state.blocks.find((b) => b.id === 'dz')?.decompress).toBeDefined()
+    expect(restOf(d, ['meet'], BEFORE).take).toEqual(['meet', 'n'])
+    const c = shiftedRestDay(d, fileOf(DATE, p), ['meet'], 30, BEFORE)
+    expect(c.moved).toEqual(['meet', 'n'])
   })
 })

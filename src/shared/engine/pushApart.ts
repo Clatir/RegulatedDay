@@ -8,8 +8,8 @@
  * there: the marker of variants judges it by its own conditions (the push is its trigger – `widget.ts`). Pure and
  * deterministic: the window shows the result while the block is dragged and writes the same once it is let go – what is
  * written is what the day shows after it (counted again until nothing moves, then once more for what is shown).
- * „Przesuń resztę dnia o…” is no push apart: its blocks (D736 – every kind but sessions, lectures, classes of a „zjazd”, begun and taken off
- * ones) are `restShiftable`; `restMovable` keeps the flexible ones of D672 for the morning of „Wstałeś później?” only.
+ * „Przesuń resztę dnia o…” is no push apart: its blocks (D736, D737 – every kind but sessions, lectures, classes of a „zjazd”, begun and
+ * taken off ones) are `restShiftable`; `restMovable` keeps the flexible ones of D672 for the morning of „Wstałeś później?” only.
  */
 import { countLabel } from '../format'
 import type { PlanBlock } from '../model/plan'
@@ -93,15 +93,23 @@ export function restMovable(b: BlockInfo, facts: DayFacts): boolean {
 }
 
 /**
+ * A block of a kind „Przesuń resztę dnia o…” never moves (D736, D737, T3706, T3711): a trading session – a session of the layer and any block
+ * of a category of the kind „sesja”, yours too (a fixed one waits for „Zacznij”, `waits`) –, a lecture – of the layer or of a category of the
+ * kind „wykład” –, a class of a „zjazd” (of its plan, a remote one on a day of „zjazd” – D359: `lectureOrCommute`), a buffer of decompression
+ * and the regeneration put in after a block (D712, D713 – `restAfter`), also once it has an hour of its own (a buffer you changed, D582; its
+ * anchor dropped): it follows its block. A commute and a stationary class („Dojazd, zajęcia stacjonarne”) are not named by D737 – they move.
+ */
+export const restKeepsKind = (b: BlockInfo): boolean =>
+  !draggableKind(b) || b.rules.kind === 'session' || b.rules.kind === 'lecture' || (b.rules.kind === 'remoteClass' && b.lectureOrCommute) || b.decompress != null || b.restAfter === true
+
+/**
  * A block „Przesuń resztę dnia o…” and the line „Nachodzi na „X” · Przesuń resztę o N min” move (D736, replacing D672's flexible ones only):
- * every block of the plan of any kind – flexible, fixed, protected (a meal, a sleep of yours, a regeneration), in the background, waiting for
- * „Zacznij” – of its own hour or following another („po bloku”: it gets an hour, D672); only a session of the layer, a lecture and a class of a
- * „zjazd” (`draggableKind`), a block begun (running, paused, ended), parked or cancelled stay. A buffer of decompression and the regeneration put
- * in after a block (D712, D713 – `restAfter`) follow their block as before (T3700); a block beside another goes with its group.
+ * every block of the plan of any other kind than `restKeepsKind` – flexible, fixed, protected (a meal, a sleep of yours, a regeneration), in the
+ * background – of its own hour or following another („po bloku”: it gets an hour, D672); a block begun (running, paused, ended), parked or
+ * cancelled stays; a block beside another goes with its group.
  */
 export function restShiftable(b: BlockInfo, facts: DayFacts): boolean {
-  if (b.alongside != null || !draggableKind(b)) return false
-  if (b.anchor == null ? b.start == null : b.decompress != null || b.restAfter === true) return false
+  if (b.alongside != null || restKeepsKind(b) || (b.anchor == null && b.start == null)) return false
   const f = facts.blocks.get(b.id)
   return !f || (f.startedAt == null && f.parkedAt == null && f.cancelledAt == null)
 }

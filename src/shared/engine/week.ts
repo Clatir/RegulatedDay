@@ -78,8 +78,9 @@ export interface HorizonBlock {
   fixed?: true
   /**
    * What „Przesuń resztę dnia o…” of the columns moves (N17, T2494; never on a day gone by) – the engine's rule of the rest (D736 – `restShiftable`):
-   * a block of any kind – flexible, fixed, protected, in the background, waiting –, of its own hour or „po bloku” (D672); not a session, a lecture,
-   * a class of a „zjazd”, nor one begun, parked or cancelled; absent – not. (The name is of before D736, when it was the push apart's `pushable`.)
+   * a block of any kind – flexible, fixed, protected, in the background –, of its own hour or „po bloku” (D672); not a session (one waiting for
+   * „Zacznij” too), a lecture, a class of a „zjazd”, nor one begun, parked or cancelled; today only one the rest takes there (T3709: in the
+   * forecast, one in the background – its plan not over); absent – not. (The name is of before D736, when it was the push apart's `pushable`.)
    */
   pushable?: true
   /** A trading session (a category of the kind „sesja”, D192); absent – not. */
@@ -325,7 +326,9 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
     const assumed = supposed?.get(p.id)
     // A block not begun – gone by when its plan's end passed (the forecast may hold one „po bloku” at now) – `isAhead`.
     if (nowIdx != null && !movableBlock(info, f, to, nowIdx) && isAhead(info, f, placed.get(p.id), span?.end ?? null, nowIdx, to)) aheadIds.add(p.id)
-    push(info, named, from, to, st, false, p.steps, when !== 'past' && movableBlock(info, f, to, nowIdx), when !== 'past' && restShiftable(info, state.facts), assumed ? { from: assumed.from, to: assumed.to } : { from, to }, p)
+    // T3709: today only a block the rest of the day takes (`restIn`): one the forecast places, one in the background by its plan not over (T3705).
+    const restToday = nowIdx == null || placed.has(p.id) || (info.bg && span != null && span.end > nowIdx)
+    push(info, named, from, to, st, false, p.steps, when !== 'past' && movableBlock(info, f, to, nowIdx), when !== 'past' && restToday && restShiftable(info, state.facts), assumed ? { from: assumed.from, to: assumed.to } : { from, to }, p)
   }
   for (const info of state.blocks) {
     if (info.inPlan) continue

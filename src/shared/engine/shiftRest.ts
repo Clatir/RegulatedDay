@@ -1,24 +1,25 @@
 /**
  * „Przesuń resztę dnia o…” (N17, D584, D672, D677, D684, D736, T2465–T2475, T2490–T2494): from the earliest of the selected blocks of a day the
  * blocks after it (`restOf` – since D736 every block of any kind, `restShiftable`: flexible, fixed, protected – a meal, a sleep of yours –, in
- * the background, waiting for „Zacznij”, and those without an hour of their own) shift by ±N minutes on the day's file, as one change – rigid both
- * ways (D672 later, D677 earlier; replacing D584's way): every one exactly N from where the axis shows it (`shiftPatches` from `axisStart` – today
- * the forecast's place, a day to come its plan, a 25-hour day's doubled hour as there), so the breaks between them stay; one without an hour of
- * its own („po bloku”) gets one there (its anchor dropped); nothing else moves – a session, a lecture, a class of a „zjazd”, a begun, parked or
- * cancelled block stays and one of the rest may lie on it, or on a block before the rest (said on a fixed or a protected one only – a session
- * and a lecture are fixed –, D72, D684) – the day's forecast lays it as for any plan (at its hour, beside a fixed block – D708, D701). Later: past
+ * the background, and those without an hour of their own) shift by ±N minutes on the day's file, as one change – rigid both ways (D672 later,
+ * D677 earlier; replacing D584's way): every one exactly N from where the axis shows it (`shiftPatches` from `axisStart` – today the forecast's
+ * place, a day to come its plan, a 25-hour day's doubled hour as there), so the breaks between them stay; one without an hour of its own („po
+ * bloku”) gets one there (its anchor dropped); nothing else moves – a session (one waiting for „Zacznij” too), a lecture, a class of a „zjazd”
+ * (`restKeepsKind`, T3706), a begun, parked or cancelled block stays and one of the rest may lie on it, or on a block before the rest (said on a
+ * fixed or a protected one only – a session and a lecture are fixed –, D72, D684) – the day's forecast lays it as for any plan (at its hour,
+ * beside a fixed block – D708, D701). Later: past
  * the day's last start the rest is laid back from 03:59 a minute apart, in its order (T2492). Earlier: never before now (today) nor 04:00 – a
  * block that would be stands there and the next ones that would be follow it one after another, in their order (a block in the background
  * stands there too, but holds none behind it – T3701); never later than its plan (such a block keeps its place, its anchor too). The buffers of
- * decompression (N7, T2475) and the regeneration put in after a block (D712) follow their block and are never written (T3700); a group of
+ * decompression (N7, T2475) and the regeneration put in after a block (D712) follow their block and are never written (T3700, T3711); a group of
  * parallel blocks goes whole. With the settings' changes (`changes`) the buffers are laid again on the file after the change (`replanned`,
  * T2493): a block a buffer that grew or appeared now pushes is written where the day will show it, and counted (D583). Pure: what the window
  * writes and says (`groupActions.ts`).
  *
  * What is said beside (D72 – a warning, the change is written, T2470, D678, D684): the first of – blocks past the day's end (later), blocks of the
  * rest on a fixed block, on a protected one (both ways – since D736 only those that stay: before the rest, begun, sessions, lectures), work past
- * the maximum, work past the approved boundary, the rest past the bedtime (later) – that the shift made worse. A protected block of the rest
- * (a sleep, a meal, a regeneration) counts to neither the day's end nor the bedtime (T3702: they stand past them by their nature).
+ * the maximum, work past the approved boundary, the rest past the bedtime (later) – that the shift made worse. A protected life block of the
+ * rest (a sleep, a meal) and a regeneration count to neither the day's end nor the bedtime (T3702, T3710: they stand past them by their nature).
  */
 import { dayRaw, type Raw } from '../data/dayEdits'
 import { countLabel, logicalClock, plural } from '../format'
@@ -28,7 +29,7 @@ import { logicalMinuteOf } from '../time/day'
 import { plannedSpan, type BlockInfo } from './blocks'
 import { dayPlan } from './createDay'
 import { computeDay, type DayState } from './day'
-import { atOf } from './grid'
+import { atOf, idxOfLogical } from './grid'
 import { axisStartsOf, patchedDay, patchedPlan, restOf, shiftPatches, type DayChanged, type GroupDay } from './groupEdit'
 import type { Placed } from './forecast'
 import { groupOf, groupRootOf, plannedStart, type BlockPatch } from './parallel'
@@ -206,15 +207,16 @@ function laidBack(day: GroupDay, shown: ReadonlyMap<string, Placed>, heads: read
   }
   // The floor: the head before the tail, the blocks that stay shown before the tail's first (not those going with the tail itself), and now.
   let floor = at > 0 ? (startOf(heads[at - 1]!) ?? Number.NEGATIVE_INFINITY) : Number.NEGATIVE_INFINITY
-  const first = shown.get(tail[0]!)
-  if (first)
-    for (const p of shown.values()) {
-      if (p.bg || p.from >= first.from || isHead.has(p.block.id) || linked(p.block.id, inTail)) continue
-      const begun = p.running || day.state.facts.blocks.get(p.block.id)?.startedAt != null
-      const k = begun || p.block.start == null && !linked(p.block.id, isHead) ? lm(p.from) : linked(p.block.id, isHead) ? keyOf(p.block) : lm(p.block.start!)
-      if (k != null) floor = Math.max(floor, k)
-    }
+  // T3708: the tail's first the day shows – a block in the background not begun has no place in the forecast; none shown – the day's last start.
   const g = day.state.grid
+  const shownFrom = Math.min(...tail.map((id) => shown.get(id)?.from ?? Number.POSITIVE_INFINITY))
+  const firstFrom = Number.isFinite(shownFrom) ? shownFrom : idxOfLogical(g, PLAN_MAX)
+  for (const p of shown.values()) {
+    if (p.bg || p.from >= firstFrom || isHead.has(p.block.id) || linked(p.block.id, inTail)) continue
+    const begun = p.running || day.state.facts.blocks.get(p.block.id)?.startedAt != null
+    const k = begun || (p.block.start == null && !linked(p.block.id, isHead)) ? lm(p.from) : linked(p.block.id, isHead) ? keyOf(p.block) : lm(p.block.start!)
+    if (k != null) floor = Math.max(floor, k)
+  }
   const lo = Math.max(floor + 1, lm(ownMinuteIdx(g, day.state.now)))
   const n = tail.length
   let starts: number[]
@@ -261,8 +263,9 @@ function withBuffersLaid(day: GroupDay, done: DayChanged, changes?: readonly Set
 /**
  * What the shift pushed past (T2470): counted on the day after it against the day before it – only what it made worse. A block lying on a fixed
  * or a protected one (D672, D677, D678, D684) both ways, the limits of the day (the day's end, the maximum, the approved boundary, the bedtime)
- * only later. The day's end and the bedtime count the rest's blocks in the foreground but the protected ones (T3702, D736: a sleep, a meal, a
- * regeneration of the rest stand past them by their nature – the blocks D672 moved never had one).
+ * only later. The day's end and the bedtime count the rest's blocks in the foreground but a protected life block and a regeneration (T3702,
+ * T3710, D736: a sleep, a meal, a regeneration of the rest stand past them by their nature – the blocks D672 moved never had one; a category of
+ * work you protect counts as any).
  */
 function overOf(day: GroupDay, plan: readonly PlanBlock[], take: readonly string[], later: boolean): RestOver | null {
   const before = day.state
@@ -270,7 +273,7 @@ function overOf(day: GroupDay, plan: readonly PlanBlock[], take: readonly string
   const g = after.grid
   const lm = (idx: number) => logicalMinuteOf(g.date, atOf(g, idx))
   const ids = new Set(take)
-  const ofRest = (s: DayState) => s.forecast.filter((p) => ids.has(p.block.id) && !p.bg && !p.block.protectedLife && !p.block.rules.protected)
+  const ofRest = (s: DayState) => s.forecast.filter((p) => ids.has(p.block.id) && !p.bg && !p.block.protectedLife && !p.block.isRegen)
   const pastDay = (s: DayState) => ofRest(s).filter((p) => p.to > g.length).length
   const n = pastDay(after)
   if (later && n > pastDay(before)) return { kind: 'dayEnd', n }

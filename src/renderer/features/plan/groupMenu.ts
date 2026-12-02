@@ -69,7 +69,7 @@ export interface MenuBlock {
   notToday?: boolean
   /** A block of a day gone by (the columns of „Tydzień”): the rest of its day is history – „Przesuń resztę dnia o…” leaves it. */
   pastDay?: boolean
-  /** Its day has no block the rest of the day moves (D736 – any but sessions, lectures, classes of a „zjazd”, begun and taken off ones) from the earliest selected one on (the columns, T2494 – no engine's verdict there). */
+  /** Its day has no block the rest of the day moves (D736, D737 – any but sessions, lectures, classes of a „zjazd”, begun and taken off ones, T3706) from the earliest selected one on (the columns, T2494 – no engine's verdict there). */
   restNone?: boolean
 }
 
@@ -178,7 +178,7 @@ const NONE_OPEN = 'Żaden z wybranych bloków nie jest do zrobienia (zaczęte, m
 const NOT_TODAY = 'Odwołać i zaparkować można tylko dzisiejsze bloki'
 const COSTS_UNKNOWN = 'Koszt zmienisz w „Tygodniu”, „3 dniach” albo w „Dziś”'
 const ROUTINE_ONLY = 'Rutynę wybierzesz tylko blokom podkategorii z rodzaju „rutyna”'
-// D736: the rest moves blocks of every kind – only these stay.
+// D736, D737: the rest moves blocks of every kind – only these stay (T3706: a session or a lecture of yours too, a remote class on a day of „zjazd”).
 const NONE_REST = 'Po tych blokach nie ma bloków do przesunięcia (zaczęte, sesje, wykłady i zajęcia zjazdu zostają)'
 const ALL_PAST_DAYS = 'Wszystkie wybrane bloki są z minionych dni'
 

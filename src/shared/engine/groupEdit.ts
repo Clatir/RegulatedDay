@@ -26,7 +26,7 @@ import { lowestEnergy } from './energyOrder'
 import { groupOf, groupRootOf, placePatch, plannedStart, type BlockPatch } from './parallel'
 import { anchorsToHours, overlapAfter, type Overlap } from './rigid'
 import { leavesByCancel, moveBetweenDays, moveGroup, moveRoots, onlySelected, stayRuleOf, type StayRule } from './planEdit'
-import { ownMinuteIdx, pushApart, restShiftable, withBlock, type PushedBlock, type PushHold } from './pushApart'
+import { ownMinuteIdx, pushApart, restKeepsKind, restShiftable, withBlock, type PushedBlock, type PushHold } from './pushApart'
 import { simEvents } from './sim'
 import { ALREADY_OVER, PARK_FIXED, timerAction, type ActionResult, type TimerDraft } from './timer'
 
@@ -138,16 +138,15 @@ function lookupOf(day: GroupDay): Lookup {
  * the minute with its own number on the clock; past the day's end – its minute there), another day (and a template) at its plan; beside
  * another block – where its group starts. `drawn` – a shift or a drag of its tile (D642): a block the drawing of today assumes stands at its plan's
  * place (`assumedDrawn`), so it starts there; without it (where the rest of the day starts, „Przesuń resztę dnia” – the forecast's axis) – the forecast.
+ * At its plan (`planAxisStart`): one „po bloku” after its anchor's buffer of decompression or regeneration, as the axis draws it (T3707).
  */
 function axisStart(l: Lookup, id: string, today: string, drawn = false): number | null {
   const s = drawn && l.day.ctx.date === today ? l.assumed(today).get(id) : undefined
   if (s) return logicalMinuteOf(l.day.state.grid.date, atOf(l.day.state.grid, s.from))
   const p = l.day.ctx.date === today ? l.placed.get(id) : undefined
-  if (!p) return plannedStartOf(l.plan, id)
-  const g = l.day.state.grid
+  if (!p) return planAxisStart(l, id)
   // A block the forecast shows past the day's last start (03:59): from its own minute there, never 03:59 (a shift later – out of the day).
-  const k = Math.ceil(p.from) > idxOfLogical(g, PLAN_MAX) ? Math.ceil(p.from) : ownMinuteIdx(g, p.from)
-  return logicalMinuteOf(g.date, atOf(g, k))
+  return axisMinute(l.day.state.grid, p.from)
 }
 
 /** `axisStart` for one block (a lookup of its own – for many blocks use `shiftedDay`, which makes one); `drawn` – from where its tile stands (D642). */
@@ -266,14 +265,53 @@ function plannedStartOf(plan: ReadonlyMap<string, PlanBlock>, id: string): numbe
   return b ? plannedStart(b, plan) : null
 }
 
+/** A minute of the axis (an index) as the logical minute a start takes from it: its own number on the clock; past the day's last start – its minute there. */
+function axisMinute(g: DayState['grid'], idx: number): number {
+  const k = Math.ceil(idx) > idxOfLogical(g, PLAN_MAX) ? Math.ceil(idx) : ownMinuteIdx(g, idx)
+  return logicalMinuteOf(g.date, atOf(g, k))
+}
+
 /**
- * „Przesuń resztę dnia o…” (N17, D584, D672, D677, D736): where the rest of the day starts (`atMin` – the earliest of the selected blocks on the
- * axis, `axisStart`: a block of any kind; a begun one, a session, a lecture only says where; one begun outside the plan – where the day shows it,
- * else where it began) and the blocks it moves (`take`, in the order of the axis): since D736 every block of any kind (`restShiftable` – flexible,
- * fixed, protected, in the background, waiting, of its own hour or „po bloku”; not a session, a lecture, a class of a „zjazd”, nor one begun,
- * parked or cancelled; a buffer of decompression follows its block) from there on – today where the forecast shows them, a day to come by their
- * planned starts (its axis is the plan, T2491) – each with the blocks beside it that may move by themselves (a group goes whole; one begun,
- * parked or cancelled, a session or a lecture beside it stays, T2468). A day gone by – none (its history stays).
+ * T3707: the span of a block „po bloku” (or beside one) whose chain of anchors passes a block with a buffer of decompression or a regeneration
+ * put in after it (`BlockInfo.after`, D583) – the axis draws it after that buffer (`plannedSpan`), not at its anchor's end as `plannedStart`
+ * has it; null – none such (its plan's start is `plannedStart`).
+ */
+function behindBuffer(l: Lookup, id: string): { start: number; end: number } | null {
+  const info = l.infos.get(id)
+  if (!info?.inPlan) return null
+  let b: BlockInfo | undefined = info
+  for (let depth = 0; b && depth < 40; depth++) {
+    if (b.after != null) return plannedSpan(info, l.infos)
+    const next: string | null = b.alongside ?? b.anchor
+    b = next != null ? l.infos.get(next) : undefined
+  }
+  return null
+}
+
+/** Where the axis of the plan draws a block's start (an index; null – no place): its plan, behind a buffer where it stands (T3707). */
+function planAxisIdx(l: Lookup, id: string): number | null {
+  const s = behindBuffer(l, id)
+  if (s) return s.start
+  const p = plannedStartOf(l.plan, id)
+  return p == null ? null : idxOfLogical(l.day.state.grid, p)
+}
+
+/** `planAxisIdx` as a logical minute (`plannedStart` itself when no buffer is in its way). */
+function planAxisStart(l: Lookup, id: string): number | null {
+  const s = behindBuffer(l, id)
+  return s ? axisMinute(l.day.state.grid, s.start) : plannedStartOf(l.plan, id)
+}
+
+/**
+ * „Przesuń resztę dnia o…” (N17, D584, D672, D677, D736, D737): where the rest of the day starts (`atMin` – the earliest of the selected blocks on
+ * the axis, `axisStart`: a block of any kind; a begun one, a session, a lecture only says where; one begun outside the plan – where the day shows
+ * it, else where it began) and the blocks it moves (`take`, in the order of the axis): since D736 every block of any kind (`restShiftable` –
+ * flexible, fixed, protected, in the background, of its own hour or „po bloku”; not a session – one waiting for „Zacznij” too –, a lecture, a
+ * class of a „zjazd” (`restKeepsKind`), nor one begun, parked or cancelled; a buffer of decompression follows its block) from there on – today
+ * where the forecast shows them (one in the background by its plan, not one whose plan ended, T3701, T3705), a day to come by their planned
+ * starts (its axis is the plan, T2491; behind a buffer, T3707) – each with the blocks beside it that may move by themselves (a group goes whole;
+ * one begun, parked or cancelled, a session, a lecture, a class of a „zjazd” beside it stays, T2468, T3706). A day gone by – none (its history
+ * stays).
  */
 export interface RestPick {
   /** The earliest selected block's `axisStart` (null – none on the axis). */
@@ -313,12 +351,16 @@ function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
   }
   if (atIdx == null) return none
   const at = atIdx
-  // Where a block stands for „after”: today on the forecast's axis, a day to come by its plan (as its axis draws it). D736: a block in the
-  // background not begun has no place in today's forecast – by its plan, as the axis draws it (T3701).
+  // Where a block stands for „after”: today on the forecast's axis, a day to come by its plan (as its axis draws it – behind a buffer, T3707).
+  // D736: a block in the background not begun has no place in today's forecast – by its plan, as the axis draws it (T3701); one whose plan
+  // ended by now is gone by, as one of the foreground the forecast leaves – it stays (T3705).
   const placeOf = (b: BlockInfo): number | null => {
     if (isToday && (!b.bg || l.placed.has(b.id))) return l.placed.get(b.id)?.from ?? null
-    const p = plannedStartOf(l.plan, b.id)
-    return p == null ? null : idxOfLogical(g, p)
+    if (isToday) {
+      const span = plannedSpan(b, l.infos)
+      if (!span || span.end <= day.state.now) return null
+    }
+    return planAxisIdx(l, b.id)
   }
   const heads = day.state.blocks.flatMap((b) => {
     const k = restShiftable(b, day.state.facts) ? placeOf(b) : null
@@ -330,10 +372,12 @@ function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
   for (const { b } of heads) {
     const own = b.anchor == null
     for (const id of groupOf(day.ctx.plan, b.id)) {
-      // The blocks beside it go with it – but one begun, parked or cancelled, a session, a lecture or a class of a „zjazd” stays where it is (the
-      // rule of „Przesuń o” for each, D736); beside a block without an hour of its own they have none either (D672: they go with it all the same).
+      // The blocks beside it go with it – but one begun, parked or cancelled stays where it is (the rule of „Przesuń o” for each), and so does
+      // one of a kind the rest never moves (a session, a lecture, a class of a „zjazd” – `restKeepsKind`, D736, D737, T3706); beside a block without an
+      // hour of its own they have none either (D672: they go with it all the same).
       const why = id === b.id ? null : placeWhy(l, id, today)
-      if (seen.has(id) || (why != null && (own || why !== 'bez godziny'))) continue
+      const info = l.infos.get(id)
+      if (seen.has(id) || (why != null && (own || why !== 'bez godziny')) || (id !== b.id && info != null && restKeepsKind(info))) continue
       seen.add(id)
       take.push(id)
     }
@@ -397,7 +441,7 @@ export function judgeGroup(day: GroupDay, ids: readonly string[], a: GroupAction
   const plan = l.plan
   if (a.k === 'shiftRest') {
     // The selected blocks only say where the rest starts (D584) – also one begun outside the plan: it takes the blocks of the rest from there on
-    // (D736: of any kind but sessions, lectures, classes of a „zjazd”, begun and taken off ones), a day gone by none.
+    // (D736, D737: of any kind but sessions, lectures, classes of a „zjazd”, begun and taken off ones), a day gone by none.
     if (date < today) out.skipped.push(...ids.map((id): GroupSkip => ({ id, why: 'miniony' })))
     else out.take.push(...restIn(l, ids, today).take)
     return out
