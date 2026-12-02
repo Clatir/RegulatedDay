@@ -259,7 +259,7 @@ describe('„Przesuń resztę dnia o…” (N17, D584)', () => {
 
   it('kolumny (T2494): po zaznaczonych w ich dniach nic do przesunięcia – wyłączona z powodem (D736: zostają tylko zaczęte, sesje, wykłady, zjazdy); `restLeftIn` – od najwcześniejszego zaznaczonego', () => {
     const none = blockMenu([b('a', { restNone: true }), b('b', { restNone: true })], CTX, ON)
-    expect(item(none, 'block-menu-rest').disabled).toBe('Po tych blokach nie ma bloków do przesunięcia (zaczęte, sesje, wykłady i zajęcia zjazdu zostają)')
+    expect(item(none, 'block-menu-rest').disabled).toBe('Po tych blokach nie ma bloków do przesunięcia (zaczęte, sesje, wykłady, zajęcia i dojazdy zostają)')
     expect(item(blockMenu([b('a', { restNone: true }), b('b')], CTX, ON), 'block-menu-rest').disabled).toBeUndefined()
     const hb = (id: string, startMin: number, o: Partial<HorizonBlock> = {}) => ({ id, startMin, categoryId: 'inne', movable: true as const, background: false, ...o }) as HorizonBlock
     // `pushable` – the engine's rule (D736 `restShiftable`: a session, a lecture, a begun one – not; the engine's side: `shift-rest.test.ts`).
@@ -283,13 +283,13 @@ describe('„Przesuń resztę dnia o…” (N17, D584)', () => {
     expect(restLeftIn(day, ['L'])).toBe(false)
     const menuOf = (id: string) => blockMenu([b(id, { restNone: !restLeftIn(day, [id]) })], CTX, ON)
     expect(item(menuOf('F'), 'block-menu-rest').disabled).toBeUndefined()
-    expect(item(menuOf('L'), 'block-menu-rest').disabled).toBe('Po tych blokach nie ma bloków do przesunięcia (zaczęte, sesje, wykłady i zajęcia zjazdu zostają)')
+    expect(item(menuOf('L'), 'block-menu-rest').disabled).toBe('Po tych blokach nie ma bloków do przesunięcia (zaczęte, sesje, wykłady, zajęcia i dojazdy zostają)')
   })
 
   it('według silnika (T1720): nic do przesunięcia – wyłączona z powodem; dzień miniony – „już minęły”', () => {
     const none = { take: 0, skipped: [] }
     const off = blockMenu([b('a')], { ...CTX, judge: () => ({ rest: none }) }, ON)
-    expect(item(off, 'block-menu-rest').disabled).toBe('Po tych blokach nie ma bloków do przesunięcia (zaczęte, sesje, wykłady i zajęcia zjazdu zostają)')
+    expect(item(off, 'block-menu-rest').disabled).toBe('Po tych blokach nie ma bloków do przesunięcia (zaczęte, sesje, wykłady, zajęcia i dojazdy zostają)')
     const past = blockMenu([b('a')], { ...CTX, judge: () => ({ rest: { take: 0, skipped: ['miniony' as const] } }) }, ON)
     expect(item(past, 'block-menu-rest').disabled).toBe('Wszystkie wybrane bloki już minęły')
     expect(item(blockMenu([b('a')], { ...CTX, judge: () => ({ rest: { take: 3, skipped: [] } }) }, ON), 'block-menu-rest').disabled).toBeUndefined()

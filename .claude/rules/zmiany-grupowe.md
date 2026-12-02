@@ -75,12 +75,12 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
   z widoku i dzień wersji (`templateDay.ts` `templateDayOf` – ta sama reguła co strona), jedna zmiana wersji od `from` (bez zmiany – bez wersji
   i „Cofnij”); usuń – odmowa przy `attachmentsUnread`; przesunięcie – `templateShift` (`frameOf`, `reshown` – wspólne z `inTemplate`; `preview` – podgląd przeciągania; `along` – D721: niewybrany „po bloku” zostaje z godziną; `alongside` po id wersji – T3461).
 
-## Reszta dnia – „Przesuń resztę dnia o…” (N17, D584, D672, D677, D678, D736, D737, T2465–T2475, T2490–T2494, T3700–T3711)
+## Reszta dnia – „Przesuń resztę dnia o…” (N17, D584, D672, D677, D678, D736–D738, T2465–T2475, T2490–T2494, T3700–T3712)
 - `GroupAction` `shiftRest` (±min). `restOf(day, ids, today)` (`restIn` na jednym `lookupOf`) → `atMin`, `atIdx` (najwcześniejszy zaznaczony: `axisStart`,
   każdego rodzaju; trwający dziś = teraz; zaczęty poza planem albo już skończony – miejsce z prognozy albo `startedAt`), `take` = `restShiftable` (`pushApart.ts`, D736:
   blok każdego rodzaju – elastyczny, stały, chroniony, w tle –, o własnej godzinie albo „po bloku”; nie `restKeepsKind` (rodzaj „sesja” – też Twój i czekający,
-  rodzaj „wykład”, zajęcia zdalne w dzień zjazdu, warstwa: sesja, wykład, zjazd; bufor N7 i regeneracja po bloku – `restAfter`, też z godziną; D737, T3706, T3711),
-  nie zaczęty, zaparkowany, odwołany; dojazd jedzie) od `atIdx` – dziś po `from` prognozy (w tle niezaczęty – po planie, T3701, gdy plan nie minął, T3705),
+  `lectureOrCommute` – rodzaj „wykład”, „dojazd” (dojazd i „Zajęcia”, D738, T3712), zajęcia zdalne w dzień zjazdu, warstwa: wykład, zjazd; warstwa sesji; bufor N7
+  i regeneracja po bloku – `restAfter`, też z godziną; D737, T3706, T3711), nie zaczęty, zaparkowany, odwołany) od `atIdx` – dziś po `from` prognozy (w tle niezaczęty – po planie, T3701, gdy plan nie minął, T3705),
   dzień przyszły po planowanym starcie (T2491; „po bloku” za buforem kotwicy – `planAxisIdx`/`planAxisStart` z `plannedSpan`, też w `axisStart`, T3707) –, z blokami obok w grupie, które same mogą się ruszyć (`placeWhy`
   null i nie `restKeepsKind` – zaczęty, zaparkowany, odwołany, sesja, wykład obok zostaje; obok pierwszego bez godziny – „bez godziny” też jedzie); dzień miniony – nic. `judgeGroup` 'shiftRest' –
   przed „nie ma” (zaczęty poza planem to początek, nie pominięty); `ruleVerdicts.rest`.

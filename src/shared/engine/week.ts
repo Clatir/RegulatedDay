@@ -79,7 +79,7 @@ export interface HorizonBlock {
   /**
    * What „Przesuń resztę dnia o…” of the columns moves (N17, T2494; never on a day gone by) – the engine's rule of the rest (D736 – `restShiftable`):
    * a block of any kind – flexible, fixed, protected, in the background –, of its own hour or „po bloku” (D672); not a session (one waiting for
-   * „Zacznij” too), a lecture, a class of a „zjazd”, nor one begun, parked or cancelled; today only one the rest takes there (T3709: in the
+   * „Zacznij” too), a lecture, a class, a commute (D738), nor one begun, parked or cancelled; today only one the rest takes there (T3709: in the
    * forecast, one in the background – its plan not over); absent – not. (The name is of before D736, when it was the push apart's `pushable`.)
    */
   pushable?: true

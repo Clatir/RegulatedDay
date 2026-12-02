@@ -940,26 +940,28 @@ describe('przegląd 1.47.0 r1 (D736, T3705–T3711)', () => {
     expect(startsOf(c.raw)).toEqual({ X: lm('09:00'), R: lm('11:00'), Fb: lm('10:30'), S: lm('16:30'), Z: lm('19:00') })
   })
 
-  it('2. zostają też: Twój blok sesji (czekający na „Zacznij” i elastyczny), blok kategorii „wykład”, sesja obok przesuwanego bloku (D737, T3706); dojazd – nie wymieniony, jedzie', () => {
+  it('2. zostają też: Twój blok sesji (czekający na „Zacznij” i elastyczny), blok kategorii „wykład”, „Dojazd, zajęcia stacjonarne” w zwykły dzień (dojazd i „Zajęcia”, D738), sesja obok przesuwanego bloku (D737, T3706)', () => {
     const p = [
       flex('a', '09:00', 30),
       fixed('w', '10:00', 60, { categoryId: 'sesja' }),
       flex('s2', '11:30', 30, { categoryId: 'sesja' }),
       flex('wy', '12:30', 60, { categoryId: 'wyklad' }),
       flex('dj', '14:00', 30, { categoryId: 'dojazd', variantId: 'dojazd' }),
+      flex('zaj', '14:30', 90, { categoryId: 'dojazd', variantId: 'zajecia' }),
       flex('r', '17:00', 60),
       flex('rs', '17:00', 30, { categoryId: 'sesja', alongside: 'r' }),
       flex('z', '18:30', 30)
     ]
     const d = dayOf(scenario(p), '08:00')
-    expect(restOf(d, ['a'], DATE).take).toEqual(['a', 'dj', 'r', 'z'])
+    expect(restOf(d, ['a'], DATE).take).toEqual(['a', 'r', 'z'])
     const c = shiftedRestDay(d, fileOf(DATE, p), ['a'], 30, DATE)
     expect(dayFileFrom(c.raw, DATE).blocks.map((b) => [b.id, b.startMin, b.alongside])).toEqual([
       ['a', lm('09:30'), null],
       ['w', lm('10:00'), null],
       ['s2', lm('11:30'), null],
       ['wy', lm('12:30'), null],
-      ['dj', lm('14:30'), null],
+      ['dj', lm('14:00'), null],
+      ['zaj', lm('14:30'), null],
       ['r', lm('17:30'), null],
       // The session beside r stays at its hour, out of the group (as „Przesuń o” leaves a block of a group).
       ['rs', lm('17:00'), null],

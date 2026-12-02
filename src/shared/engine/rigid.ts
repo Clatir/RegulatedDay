@@ -129,7 +129,7 @@ export interface Overrun {
  * D708 p. 1: the block running in front whose end on the axis (its plan, „Przedłuż”, a late start) comes after the start of the next block of
  * its own hour in the foreground planned at or after its start – the first such block, and by how many minutes (from where the axis shows it:
  * what „Przesuń resztę dnia o…” moves it by to that end, D672). Since D736 a block of any kind the rest moves (`restShiftable` – a fixed, a
- * protected one too); one it does not move (a session – one waiting for „Zacznij” too –, a lecture, a class of a „zjazd”, a begun one) is no such
+ * protected one too); one it does not move (a session – one waiting for „Zacznij” too –, a lecture, a class, a commute, a begun one) is no such
  * block; none – null.
  * The rest is moved only by a click.
  */

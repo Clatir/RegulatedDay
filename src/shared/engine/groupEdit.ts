@@ -307,7 +307,7 @@ function planAxisStart(l: Lookup, id: string): number | null {
  * the axis, `axisStart`: a block of any kind; a begun one, a session, a lecture only says where; one begun outside the plan – where the day shows
  * it, else where it began) and the blocks it moves (`take`, in the order of the axis): since D736 every block of any kind (`restShiftable` –
  * flexible, fixed, protected, in the background, of its own hour or „po bloku”; not a session – one waiting for „Zacznij” too –, a lecture, a
- * class of a „zjazd” (`restKeepsKind`), nor one begun, parked or cancelled; a buffer of decompression follows its block) from there on – today
+ * class, a commute (`restKeepsKind`, D738), nor one begun, parked or cancelled; a buffer of decompression follows its block) from there on – today
  * where the forecast shows them (one in the background by its plan, not one whose plan ended, T3701, T3705), a day to come by their planned
  * starts (its axis is the plan, T2491; behind a buffer, T3707) – each with the blocks beside it that may move by themselves (a group goes whole;
  * one begun, parked or cancelled, a session, a lecture, a class of a „zjazd” beside it stays, T2468, T3706). A day gone by – none (its history
@@ -373,7 +373,7 @@ function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
     const own = b.anchor == null
     for (const id of groupOf(day.ctx.plan, b.id)) {
       // The blocks beside it go with it – but one begun, parked or cancelled stays where it is (the rule of „Przesuń o” for each), and so does
-      // one of a kind the rest never moves (a session, a lecture, a class of a „zjazd” – `restKeepsKind`, D736, D737, T3706); beside a block without an
+      // one of a kind the rest never moves (a session, a lecture, a class, a commute – `restKeepsKind`, D736–D738, T3706); beside a block without an
       // hour of its own they have none either (D672: they go with it all the same).
       const why = id === b.id ? null : placeWhy(l, id, today)
       const info = l.infos.get(id)

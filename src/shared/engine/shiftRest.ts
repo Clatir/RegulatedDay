@@ -4,7 +4,7 @@
  * the background, and those without an hour of their own) shift by ±N minutes on the day's file, as one change – rigid both ways (D672 later,
  * D677 earlier; replacing D584's way): every one exactly N from where the axis shows it (`shiftPatches` from `axisStart` – today the forecast's
  * place, a day to come its plan, a 25-hour day's doubled hour as there), so the breaks between them stay; one without an hour of its own („po
- * bloku”) gets one there (its anchor dropped); nothing else moves – a session (one waiting for „Zacznij” too), a lecture, a class of a „zjazd”
+ * bloku”) gets one there (its anchor dropped); nothing else moves – a session (one waiting for „Zacznij” too), a lecture, a class, a commute (D738)
  * (`restKeepsKind`, T3706), a begun, parked or cancelled block stays and one of the rest may lie on it, or on a block before the rest (said on a
  * fixed or a protected one only – a session and a lecture are fixed –, D72, D684) – the day's forecast lays it as for any plan (at its hour,
  * beside a fixed block – D708, D701). Later: past

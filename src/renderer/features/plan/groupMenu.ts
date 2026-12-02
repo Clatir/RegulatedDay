@@ -179,7 +179,7 @@ const NOT_TODAY = 'Odwołać i zaparkować można tylko dzisiejsze bloki'
 const COSTS_UNKNOWN = 'Koszt zmienisz w „Tygodniu”, „3 dniach” albo w „Dziś”'
 const ROUTINE_ONLY = 'Rutynę wybierzesz tylko blokom podkategorii z rodzaju „rutyna”'
 // D736, D737: the rest moves blocks of every kind – only these stay (T3706: a session or a lecture of yours too, a remote class on a day of „zjazd”).
-const NONE_REST = 'Po tych blokach nie ma bloków do przesunięcia (zaczęte, sesje, wykłady i zajęcia zjazdu zostają)'
+const NONE_REST = 'Po tych blokach nie ma bloków do przesunięcia (zaczęte, sesje, wykłady, zajęcia i dojazdy zostają)'
 const ALL_PAST_DAYS = 'Wszystkie wybrane bloki są z minionych dni'
 
 /** The words of a menu's entry none of the blocks takes, by the one reason they all have (`SkipWhy` of the engine). */
