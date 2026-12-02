@@ -89,15 +89,12 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     **Uwagi na później:** `unrunAfter` gubi tekst `back()` przy odmowie `unrun` (zamiana/przeniesienie zaczętego – częściowe cofnięcie bez słowa); `swappedDays` między dniami liczy nakładanie
     dziś z przebiegiem zaczętego (bez `withoutRun`); panel bloku szablonu (start/długość) nie trzyma „po bloku” (D721 mówi o przeciąganiu); łańcuch „po bloku” (T3467) przy przeniesieniu na inny dzień – „zakotwiczony”.
 
-19. **1.45.0 – konfigurator kosztów (D722–D735, T3480–T3554): SCALONE** 2.12 ~09:55 (PR #122, `main` 266e6bb2, CI PR zielone Linux + Windows); wydanie `v1.45.0` – run main 46844811340.
-    Przeglądy xhigh r1–r4. Lokalne instalatory: `1.45.0-koszty.1`, `1.46.0-skala.2` (1.44 + 1.45 + 1.46). Odbiór 1.45.0-KK.1–KK.6. Raport nocny z decyzjami „przyjęte bez pytania” – w rozmowie 2.12 rano
-    (lista T w `docs/decyzje-techniczne.md` T3480–T3554). **Uwagi na później:** `tests/fs/attachments.test.ts` niestabilny pod obciążeniem; kopia konfliktowa z nowszą podpowiedzią przywraca stary szkic;
-    asymetria osi ±100; `package-lock.json` – wersja głównego pakietu z 1.44 (T3552); E2E `allday.spec.ts:70`, `decompress.spec.ts:129` padają uruchomione 00:00–04:00.
-20. **1.46.0 – „Pokaż na skali” i podpowiedź z kalibracji (D734, D735; T3560–T3616): kod gotowy, czeka na 1.45.0.** Gałąź `claude/1.46-na-skali` (od `claude/konfigurator-kosztow`),
-    drzewo `.claude/worktrees/wskala`. K3 zapis i kalibracja (`wykonawca-opus`), K4 okno i przyciski (`wykonawca-sonnet`); przeglądy xhigh r1–r3 (r3 bez ważnych – bez r4, D551).
-    **Uwagi na później:** przycisk przy jednym zaznaczonym bloku w menu grupy (T3561 – na 1.47?); szacunek „faktycznie” po końcu okresu liczy do 28 podsumowań dni (pamięć 5 min);
-    `where: 'series'` gotowe, nieużywane (edytor serii bez pól kosztu). E2E w nocy (03:00–04:00): `allday.spec.ts:70` i `decompress.spec.ts:129` padają także na gałęzi 1.45 (zależne od godziny – wcześniej wieczorem zielone); testy 1.46: unit 7706, E2E 178/0 poza nimi.
-    `origin/main` z 1.45.0 scalony (2.12 ~10:00). **Dalej:** gdy `v1.45.0` Latest – PR z pełnym CI, scalenie, wydanie `v1.46.0`; potem usunąć drzewa `wkoszt`, `wskala`.
+19. **1.45.0 – konfigurator kosztów (D722–D735, T3480–T3554): WYDANE** 2.12 10:38 UTC (PR #122, `main` 266e6bb2). Przeglądy xhigh r1–r4. Odbiór 1.45.0-KK.1–KK.6.
+20. **1.46.0 – „Pokaż na skali” i podpowiedź z kalibracji (D734, D735; T3560–T3616): WYDANE** 2.12 14:13 UTC (PR #123, `main` 6a6667bd). Przeglądy xhigh r1–r3. Odbiór 1.46.0-NS.1–NS.3.
+    Drzewa `wkoszt`, `wskala` usunięte. **Do Ciebie:** odbiór i potwierdzenie decyzji przyjętych nocą bez pytania (raport 2.12 rano: T3483, T3484, T3486, T3502, T3524, T3530, T3543, T3546,
+    T3554, T3561, T3566, T3570, T3571, T3575, T3592, T3593, T3598, T3599). **Uwagi na później:** `tests/fs/attachments.test.ts` niestabilny pod obciążeniem; `quick.spec.ts:93` niestabilny;
+    E2E `allday.spec.ts:70`, `decompress.spec.ts:129` padają uruchomione 00:00–04:00; kopia konfliktowa z nowszą podpowiedzią przywraca stary szkic; asymetria osi ±100; `package-lock.json` – wersja
+    głównego pakietu 1.44.0 (T3552); „Pokaż na skali” przy jednym bloku w menu grupy (1.47?); `where: 'series'` gotowe, nieużywane.
 
 21. **1.47.0 – „Przesuń resztę dnia” przesuwa wszystkie bloki (D736–D744; T3700–T3751) – sesja równoległa 2.12.** Gałąź `claude/1.47-przesun-wszystko` (od `claude/1.46-na-skali`),
     drzewo `E:\CC-Projekty\RD-147`. Wykonawca `wykonawca-opus`; przeglądy xhigh r1–r14 (D740, zakończone D744 po poprawkach r14). Testy: unit 7834, E2E `group-select` 11/11.
