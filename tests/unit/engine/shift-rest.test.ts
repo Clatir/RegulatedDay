@@ -1192,14 +1192,17 @@ describe('przegląd 1.47.0 r4 (D739, T3723–T3727)', () => {
 describe('przegląd 1.47.0 r5 (T3728–T3730)', () => {
   const dojazd = (id: string, at: string, min: number, o: Partial<PlanBlock> = {}): PlanBlock => flex(id, at, min, { categoryId: 'dojazd', variantId: 'dojazd', ...o })
 
-  it('1. łańcuch przez zaparkowany dojazd „po bloku” (jedzie z kotwicą bez zapisu): dojazd za nim zostaje z godziną (T3728)', () => {
+  it('1. łańcuch przez zaparkowany dojazd „po bloku”: dojazd za nim, którego dzień już nie pokazuje (kotwica odeszła), zostaje jak był – nie wraca na oś (T3731, zastępuje oczekiwanie T3728)', () => {
     const p = [flex('praca', '09:00', 60), dojazd('dj1', '09:00', 30, { startMin: null, anchor: 'praca' }), dojazd('dj2', '09:00', 30, { startMin: null, anchor: 'dj1' }), flex('z', '13:00', 30)]
     const sc = scenario(p)
     sc.raw({ k: 'block.park', block: 'dj1', at: sc.at('08:00'), rule: 'user' }, '08:00')
-    const c = shiftedRestDay(dayOf(sc, '08:10'), fileOf(DATE, p), ['praca'], 30, DATE)
-    expect(c.kept).toEqual(['dj2'])
-    expect(dayFileFrom(c.raw, DATE).blocks.find((b) => b.id === 'dj2')).toMatchObject({ startMin: lm('10:30'), anchor: null })
+    const d = dayOf(sc, '08:10')
+    expect(d.state.forecast.some((x) => x.block.id === 'dj2')).toBe(false)
+    const c = shiftedRestDay(d, fileOf(DATE, p), ['praca'], 30, DATE)
+    expect(c.kept).toEqual([])
+    expect(dayFileFrom(c.raw, DATE).blocks.find((b) => b.id === 'dj2')).toMatchObject({ startMin: null, anchor: 'dj1' })
     expect(dayFileFrom(c.raw, DATE).blocks.find((b) => b.id === 'dj1')).toMatchObject({ startMin: null, anchor: 'praca' })
+    expect(shownOf(d, c.plan).has('dj2')).toBe(false)
   })
 
   it('2. blok reszty, którego start się nie zmienia (już na 03:59): dojazd „po bloku” niego zostaje z kotwicą, bez zapisu (T3729)', () => {
@@ -1221,5 +1224,52 @@ describe('przegląd 1.47.0 r5 (T3728–T3730)', () => {
     const c = shiftedRestDay(d, fileOf(DATE, p), ['z'], -45, DATE)
     expect(startsOf(c.raw).z).toBe(lm('12:15'))
     expect(c.over).toBeNull()
+  })
+})
+
+describe('przegląd 1.47.0 r6 (T3731)', () => {
+  const dojazd = (id: string, at: string, min: number, o: Partial<PlanBlock> = {}): PlanBlock => flex(id, at, min, { categoryId: 'dojazd', variantId: 'dojazd', ...o })
+  const future = (p: PlanBlock[], date = DATE, before = BEFORE): GroupDay => {
+    const s = scenario(p, { date })
+    const ctx = s.contextAt(placeLogical(before, lm('12:00')), { snapshot: { ...s.snapshot, blocks: [] } })
+    return { ctx, state: computeDay(ctx) }
+  }
+
+  it('1. dziś „jedzie” według osi, nie planu: B „po bloku” zaczętego wcześniej A (oś 09:30, plan 10:00), „+30” od B – B na 10:00, dojazd C za B zostaje na 10:30 (T3731)', () => {
+    const p = [flex('A', '09:00', 60), flex('B', '09:00', 60, { startMin: null, anchor: 'A' }), dojazd('C', '09:00', 30, { startMin: null, anchor: 'B' })]
+    const d = dayOf(scenario(p).start('A', '08:30'), '08:40')
+    expect(axisStartOf(d, 'B', DATE)).toBe(lm('09:30'))
+    const c = shiftedRestDay(d, fileOf(DATE, p), ['B'], 30, DATE)
+    expect(c.kept).toEqual(['C'])
+    expect(dayFileFrom(c.raw, DATE).blocks.filter((b) => b.id !== 'A').map((b) => [b.id, b.startMin, b.anchor])).toEqual([
+      ['B', lm('10:00'), null],
+      ['C', lm('10:30'), null]
+    ])
+  })
+
+  it('1. doba 25-godzinna: łańcuch przez podwojoną godzinę, „+60” – dojazd za przesuniętym zostaje (z godziną o własnym numerze, 03:00)', () => {
+    const LONG = '2026-10-24'
+    // meet 01:50–02:50 (the first 02:xx), A after meet (20 min – to the second 02:10), dj after A (the second 02:10).
+    const p = [flex('meet', '01:50', 60), flex('A', '01:50', 20, { startMin: null, anchor: 'meet' }), dojazd('dj', '01:50', 10, { startMin: null, anchor: 'A' })]
+    const c = shiftedRestDay(future(p, LONG, '2026-10-23'), fileOf(LONG, p), ['A'], 60, '2026-10-23')
+    expect(c.kept).toEqual(['dj'])
+    expect(dayFileFrom(c.raw, LONG).blocks.map((b) => [b.id, b.startMin, b.anchor])).toEqual([
+      ['meet', lm('01:50'), null],
+      ['A', lm('03:50'), null],
+      ['dj', lm('03:00'), null]
+    ])
+  })
+
+  it('3. drugi przebieg po `laidBack` (T3729): głowa ogona wraca na swoją starą minutę (03:58) – dojazd „po bloku” niej zostaje z kotwicą, bez zapisu', () => {
+    const p = [flex('z', '03:00', 10), flex('h', '03:58', 1), dojazd('dj', '03:00', 1, { startMin: null, anchor: 'h' }), flex('t1', '03:59', 1), flex('t2', '03:59', 1)]
+    const c = shiftedRestDay(future(p), fileOf(DATE, p), ['z'], 10, BEFORE, () => undefined)
+    expect(c.kept).toEqual([])
+    expect(dayFileFrom(c.raw, DATE).blocks.map((b) => [b.id, b.startMin, b.anchor])).toEqual([
+      ['z', lm('03:10'), null],
+      ['h', lm('03:58'), null],
+      ['dj', null, 'h'],
+      ['t1', PLAN_MAX, null],
+      ['t2', PLAN_MAX, null]
+    ])
   })
 })

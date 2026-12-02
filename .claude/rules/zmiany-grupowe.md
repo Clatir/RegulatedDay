@@ -75,31 +75,33 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
   z widoku i dzień wersji (`templateDay.ts` `templateDayOf` – ta sama reguła co strona), jedna zmiana wersji od `from` (bez zmiany – bez wersji
   i „Cofnij”); usuń – odmowa przy `attachmentsUnread`; przesunięcie – `templateShift` (`frameOf`, `reshown` – wspólne z `inTemplate`; `preview` – podgląd przeciągania; `along` – D721: niewybrany „po bloku” zostaje z godziną; `alongside` po id wersji – T3461).
 
-## Reszta dnia – „Przesuń resztę dnia o…” (N17, D584, D672, D677, D678, D736–D739, T2465–T2475, T2490–T2494, T3700–T3722)
+## Reszta dnia – „Przesuń resztę dnia o…” (N17, D584, D672, D677, D678, D736–D739, T2465–T2475, T2490–T2494, T3700–T3733)
 - `GroupAction` `shiftRest` (±min). `restOf(day, ids, today)` (`restIn` na jednym `lookupOf`) → `atMin`, `atIdx` (najwcześniejszy zaznaczony: `axisStart`,
   każdego rodzaju; trwający dziś = teraz; zaczęty poza planem albo już skończony – miejsce z prognozy albo `startedAt`), `take` = `restShiftable` (`pushApart.ts`, D736:
   blok każdego rodzaju – elastyczny, stały, chroniony, w tle –, o własnej godzinie albo „po bloku”; nie `restKeepsKind` (`restStaysKind`: rodzaj „sesja” – też Twój i czekający,
   „zajęcia zdalne” w każdy dzień (D739, T3718), `lectureOrCommute` – rodzaj „wykład”, „dojazd” (dojazd i „Zajęcia”, D738, T3712), warstwa: wykład, zjazd; warstwa sesji;
-  taki „po bloku” (też łańcuchem przez jadące bez zapisu) bloku, który faktycznie jedzie – `keptOf`: godzina tam, gdzie stał, T3721, T3724, T3726, T3728, T3729, `RestShifted.kept` do serii, T3727; bufor N7 i regeneracja po bloku – `restAfter` – tylko „po bloku”, z godziną jadą o N; D737, T3706, T3713), nie zaczęty, zaparkowany, odwołany) od `atIdx` – dziś po `from` prognozy (w tle niezaczęty – po planie, T3701, gdy plan nie minął, T3705),
+  bufor N7 i regeneracja po bloku – `restAfter` – tylko „po bloku”, z godziną jadą o N; D737, T3706, T3713), nie zaczęty, zaparkowany, odwołany) od `atIdx` – dziś po `from` prognozy (w tle niezaczęty – po planie, T3701, gdy plan nie minął, T3705),
   dzień przyszły po planowanym starcie (T2491; „po bloku” za buforem kotwicy – `planAxisIdx`/`planAxisStart` z `plannedSpan`, też w `axisStart`, T3707; `atIdx` spoza prognozy też z `planAxisIdx`, T3717) –, z blokami obok w grupie, które same mogą się ruszyć (`placeWhy`
   null i nie `restKeepsKind` – zaczęty, zaparkowany, odwołany, sesja, wykład obok zostaje; obok pierwszego bez godziny – „bez godziny” też jedzie); dzień miniony – nic. `judgeGroup` 'shiftRest' –
   przed „nie ma” (zaczęty poza planem to początek, nie pominięty); `ruleVerdicts.rest`.
 - `engine/shiftRest.ts` `shiftedRestDay(day, raw, ids, minutes, today, onUnsettled, changes)` → `DayChanged` + `moved` (start zmieniony albo kotwica zdjęta –
   liczba linii) + `over`. `shifted` – sztywno w obie strony (D672, D677; zastępuje T2465, T2466): cel pierwszego bloku każdej grupy = `axisStart` (prognoza bez
   `drawn`) ± N, `shiftPatches(…, 0, cel, planAxisStartsOf)` (zostający poza grupą – na miejscu grupy za buforem, najwyżej 03:59, T3716, T3720), blok z kotwicą dostaje `anchor: null` (chyba że stoi obok), start najwyżej 03:59; bez `pushApart` i bez przeskoku stałego
-  (zapis ≠ prognoza – dziś prognoza kładzie blok za stałym / za blokiem przed nim; prognoza bez zmian, D683). Wcześniej: granica = dziś `max(04:00, teraz)`, inny dzień 04:00; `edge` – cel
+  (prognoza bez zmian, D683). Wcześniej: granica = dziś `max(04:00, teraz)`, inny dzień 04:00; `edge` – cel
   mniejszy niż `edge` staje na `edge` (przycięty), a `edge` = jego koniec (najdłuższy z grupy), nieprzycięty – `edge` = granica; cel ≥ planu z osi (`planAxisStartsOf` – za buforem, T3714; też `laidBack` „nie wcześniej niż stał”) – grupa
   zostaje (z kotwicą), przycięta trzyma `edge` za swoim miejscem na osi; grupa cała w tle – najwyżej na granicy, `edge` bez zmian (T3701). Później: za 03:59 (T2492) `laidBack` (podłoga od najwcześniejszego bloku ogona w prognozie, T3708; `infos` z planu po zmianie, T3725): ogon reszty od pierwszej głowy na 03:59 – najpóźniejsze
   starty po minucie w kolejności reszty, nad podłogą (blok reszty przed ogonem; pokazany przed nim blok, który zostaje –
   sesja, wykład, blok sprzed reszty według planu, trwający według miejsca, zakotwiczony do głowy przed ogonem według klucza kotwicy z `after`; dziś – teraz), nigdy po
   03:59 (`dayFileFrom` zgubiłby blok) ani przed startem sprzed zmiany; za mało minut – od podłogi w przód, ostatnie na 03:59 i `onUnsettled`. Nic nie przesunięte –
-  plik bez zmian (bez wpisu bloku szablonu). Dawne „wcześniej” (`gaps.ts` `earlierRest`, gałąź `rest` w `closing`) usunięte – `closing` to tylko luka (D373).
+  plik bez zmian (bez wpisu bloku szablonu).
+- `keptOf` (T3721, T3724, T3726–T3729, T3731–T3733): `restStaysKind` „po bloku” bloku, którego miejsce na osi się zmienia (cel ≠ `starts`; po `laidBack` drugi
+  przebieg), też łańcuchem przez jadące bez zapisu – godzina tam, gdzie stał (prognoza / `plannedSpan`, najwyżej 03:59); porzucony przez prognozę – bez zmian; `kept` do serii (T3727).
 - Bufory N7 (T2493, T2475): bufory nigdy w `take` ani w zapisie; z `changes` (rd.json) `withBuffersLaid` liczy plik po zmianie od nowa
   (`dayPlan` + `replanned` z `context.ts`) – blok, który bufor (dłuższy po przesunięciu, nowy) przesuwa dalej niż zapis i niż dzień pokazywał,
   zapisany tam i policzony (D583); zwracany plan – ze świeżymi buforami.
 - `over` (T2470, tylko pogorszenie): `dayEnd` (później), potem nakładanie w obie strony tylko na stały i chroniony (D672, D677, D678, D684) w kolejności `RestOnto` –
   `fixed`, `protected` (`ontoOf` w dniu przed i po zmianie: pary blok reszty × stały / chroniony z przodu spoza reszty – od D736 sprzed reszty, zaczęty, sesja, wykład; `restStaysKind` (też elastyczny) jak stały, D739, T3719; spoza planu – pomijany, T3723, T3730; `plannedSpan` reszty zachodzi na jego
-  zakres w tym dniu – zaczęty: gdzie biegnie, inny: jego plan, chroniony „po bloku” reszty jest reszty i dostaje godzinę (D736); ostrzega nowa para (T3237, T3238), `n` i `atMins` – z nowych
+  zakres w tym dniu – zaczęty: gdzie biegnie, inny: jego plan; ostrzega nowa para (T3237, T3238), `n` i `atMins` – z nowych
   par, start zaczętego – `startedAt`; nakładanie na zaczęty i blok przed resztą – bez ostrzeżenia), potem (później) `max`, `boundary`
   (zatwierdzona), `bedtime` – `dayEnd` i `bedtime` bez `lateByNature` reszty (T3715: posiłek – rodzaj, regeneracja, sen – chroniona kategoria życia rodzaju „inne”; rutyna i inna chroniona kategoria się liczą); `restOverText` („1 blok nakłada się na stały (12:30)” / „… na chroniony (13:00)”, liczba mnoga „na stałe (…)”), `restOversText`
   („ostrzeżenia w K dniach”).
