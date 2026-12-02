@@ -123,6 +123,22 @@ describe('zamrażanie w folderze danych', { timeout: 120_000 }, () => {
     expect(await checks(m, from, 6)).toEqual([DAY])
   })
 
+  it('telefon na pierwszym planie z nowszymi regułami, który pisał zdarzenia w zamrażanym dniu, wstrzymuje zamrażanie przez PC ze starszymi regułami; w tle – nie (T4033)', async () => {
+    const m = await workedDay(DAY)
+    const at = placeLogical(DAY, 15 * 60)
+    mkdirSync(join(dataDir, 'log', '2026', DAY), { recursive: true })
+    writeFileSync(join(dataDir, 'log', '2026', DAY, 'iphone-a1b2c3.jsonl'), `${JSON.stringify({ id: 'ph-0', c: 'iphone-a1b2c3', n: 0, t: at, l: at, v: 1, day: DAY, dom: 'timer', k: 'question.seen', at, question: 'x', how: 'main' })}\n`)
+    mkdirSync(join(dataDir, '.presence'), { recursive: true })
+    const from = placeLogical(addDays(DAY, 1), 8 * 60) + 24 * H
+    const phone = (state: string, writtenAt: number) => JSON.stringify({ format: 1, computer: 'iphone-a1b2c3', name: 'iPhone', device: 'phone', appVersion: '0.9.0', rulesVersion: RULES_VERSION + 1, versions: [], phonePresence: from, lastPresence: null, lastUse: from, state, seenLeader: 'pca', settled: true, lastEvents: { [DAY]: 0 }, writtenAt })
+    // Fresh through the checks, after the day's end, its last event of the day visible: only its newer rules hold the freeze.
+    writeFileSync(join(dataDir, '.presence', 'iphone-a1b2c3.json'), phone('used', from))
+    expect(await checks(m, from, 6)).toEqual([])
+    // Off the foreground it counts as closed – a closed device with newer rules never holds the freeze (D163).
+    writeFileSync(join(dataDir, '.presence', 'iphone-a1b2c3.json'), phone('idle', from + 7 * 60_000))
+    expect(await checks(m, from + 7 * 60_000, 4)).toEqual([DAY])
+  })
+
   it('telefon, który przestał odświeżać obecność na pierwszym planie (iOS go uśpił), liczy się jak zamknięty – czeka tylko na jego ostatnie zdarzenie, nie 72 h (T4028)', async () => {
     const m = await workedDay(DAY)
     mkdirSync(join(dataDir, 'log', '2026', DAY), { recursive: true })

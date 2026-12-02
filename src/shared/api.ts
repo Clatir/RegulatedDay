@@ -488,6 +488,11 @@ export interface ComputerRow {
   lastPresence: number | null
   /** The device (T4001; left out – a PC): a phone is named „iPhone” (D800). */
   device?: Device
+  /**
+   * A phone gone silent (`phoneSilent`, T4028): its file unchanged for 10 min while OneDrive runs on this computer – „w tle” (T4037).
+   * Left out or false – a PC, or no OneDrive here (nobody taken for asleep for lack of changes).
+   */
+  phoneSilent?: boolean
 }
 
 /** Where the data of a folder moved: the new folder (as found from this computer), when and by which computer. */

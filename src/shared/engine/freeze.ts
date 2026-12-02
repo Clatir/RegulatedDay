@@ -58,10 +58,10 @@ export interface FreezeComputer {
   /** The last event of the day visible in its log (−1: none). */
   visibleLast: number
   /**
-   * Its presence file unchanged for 10 min by this computer's clock, OneDrive running here (`phoneSilent`): a phone so is off the foreground
-   * (T4028) – iOS may suspend it before it writes „idle”; a PC so may still bring its records (asleep) and is waited for.
+   * A phone whose presence file is unchanged for 10 min by this computer's clock, OneDrive running here (`phoneSilent`): off the foreground
+   * (T4028) – iOS may suspend it before it writes „idle”. Only a phone: a PC so may still bring its records (asleep) and is waited for (T4036).
    */
-  silent?: boolean
+  phoneSilent?: boolean
 }
 
 export interface FreezeInput {
@@ -97,7 +97,7 @@ function waitingFor(inp: FreezeInput): string[] {
     if (stale && inp.now >= end + STALE_WAIT_H * HOUR) continue
     // Closed – also a phone off the foreground (D805) or gone silent on it (T4028): it writes nothing till it comes back; only its last event
     // is waited for.
-    const after = p.writtenAt > end || countsClosed(p) || (c.silent === true && deviceOf(p) === 'phone')
+    const after = p.writtenAt > end || countsClosed(p) || (c.phoneSilent === true && deviceOf(p) === 'phone')
     const named = p.lastEvents[inp.date] ?? -1
     if (!after || c.visibleLast < named) out.push(c.id)
   }

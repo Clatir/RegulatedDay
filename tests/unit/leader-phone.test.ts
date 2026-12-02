@@ -4,7 +4,7 @@
  * sides come to the same answer. The tones play on a PC while one is present; a phone off the foreground holds back no minute.
  */
 import { describe, expect, it } from 'vitest'
-import { decideLeader, minuteGate, soundComputer, type LeaderInput, type Peer } from '@shared/sync/leader'
+import { decideLeader, HANDOVER_MS, minuteGate, soundComputer, type LeaderInput, type Peer } from '@shared/sync/leader'
 import type { Presence } from '@shared/sync/presence'
 
 const T = 10_000_000
@@ -187,5 +187,16 @@ describe('bramka minut i telefon', () => {
     expect(minuteGate(T, DAY, [p], {})).toBe(Number.NEGATIVE_INFINITY)
     // Its file unchanged for 10 min: as a computer not refreshing its presence – never waited for.
     expect(minuteGate(T, DAY, [phone(T - 10 * 60_000, T - 10 * 60_000, { state: 'idle', lastEvents: { [DAY]: 4 } })], { [PH]: 3 })).toBe(T)
+  })
+
+  it('telefon w tle czeka na swoje ostatnie zdarzenie najwyżej 150 s od zmiany pliku – iOS mógł go uśpić w trakcie wysyłania (T4034)', () => {
+    const named = (fileSeenAt: number) => phone(fileSeenAt, fileSeenAt, { state: 'idle', lastEvents: { [DAY]: 4 } })
+    expect(minuteGate(T, DAY, [named(T - HANDOVER_MS + 1)], { [PH]: 3 })).toBe(Number.NEGATIVE_INFINITY)
+    expect(minuteGate(T, DAY, [named(T - HANDOVER_MS)], { [PH]: 3 })).toBe(T)
+    expect(minuteGate(T, DAY, [named(T - 3 * 60_000)], {})).toBe(T)
+    // A file seen at a time after now (a clock set back here) still holds the gate.
+    expect(minuteGate(T, DAY, [named(T + 60_000)], { [PH]: 3 })).toBe(Number.NEGATIVE_INFINITY)
+    // A PC is waited for as ever – by its presence after the minute, the whole 10 min.
+    expect(minuteGate(T, DAY, [pc('pcb', T - 3 * 60_000, T - 3 * 60_000, { lastEvents: { [DAY]: 4 } })], { pcb: 3 })).toBe(Number.NEGATIVE_INFINITY)
   })
 })

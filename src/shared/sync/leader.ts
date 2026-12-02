@@ -265,7 +265,8 @@ export function soundComputer(inp: {
  * with a fresh presence has written its presence after it, and the last event that presence names is already visible in
  * its log. A computer nobody uses writes its presence every 5 min, so minutes never wait for its events. A phone off the foreground writes
  * nothing till it comes back (D805): no presence after the minute is waited for – only the last event its presence names, which may come
- * after the presence saying „idle” (T4023, as the freezing waits for it).
+ * after the presence saying „idle” (T4023, as the freezing waits for it), and only for 150 s from the last change of its file (T4034): iOS
+ * may suspend it in the middle of sending, and its log comes only when it is back.
  */
 export function minuteGate(now: number, day: string, peers: readonly Peer[], visibleLast: Readonly<Record<string, number>>): number {
   let gate = now
@@ -274,7 +275,7 @@ export function minuteGate(now: number, day: string, peers: readonly Peer[], vis
     const named = p.presence.lastEvents[day] ?? -1
     const visible = visibleLast[p.presence.computer] ?? -1
     if (countsClosed(p.presence)) {
-      if (deviceOf(p.presence) === 'phone' && named > visible) gate = Number.NEGATIVE_INFINITY
+      if (deviceOf(p.presence) === 'phone' && named > visible && now - p.fileSeenAt < HANDOVER_MS) gate = Number.NEGATIVE_INFINITY
       continue
     }
     // Its presence is after the minute only up to the moment this computer saw it written.

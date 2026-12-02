@@ -37,7 +37,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }))
 /** Both devices on one folder and one clock (the sync with delays – tests/sim/pc-phone.test.ts). */
 function world(at = '10:00') {
   let now = placeLogical(DAY, Number(at.split(':')[0]) * 60 + Number(at.split(':')[1]))
-  const open = (computer: string, device: 'pc' | 'phone', o: { idleSeconds?: () => number } = {}) =>
+  const open = (computer: string, device: 'pc' | 'phone', o: { idleSeconds?: () => number; oneDriveRunning?: () => boolean } = {}) =>
     DataFolder.open({
       fs: nodeFs,
       dataDir,
@@ -89,10 +89,11 @@ describe('telefon w folderze danych nie jest obecnością przy komputerze (D809)
     await phone.close()
     expect(logOf(PH).filter((e) => AT_COMPUTER.has(e.k))).toEqual([])
     const file = presenceFile(PH)
-    expect(file).toMatchObject({ computer: PH, device: 'phone', lastUse: null, lastOutsideInput: null, state: 'closed' })
-    // T4021: its time on the foreground in its own field – „lastPresence” stays empty for PCs of versions before the phone.
-    expect(file).toMatchObject({ lastPresence: null, phonePresence: w.now })
-    expect(phone.presence.own.lastPresence).toBe(w.now)
+    expect(file).toMatchObject({ computer: PH, device: 'phone', lastOutsideInput: null, state: 'closed' })
+    // T4021: its time on the foreground in its own field – „lastPresence” stays empty for PCs of versions before the phone; T4032: „lastUse”
+    // holds the same time for their freezing (it waits for the phone used that day). In memory – no use of a computer.
+    expect(file).toMatchObject({ lastPresence: null, phonePresence: w.now, lastUse: w.now })
+    expect(phone.presence.own).toMatchObject({ lastPresence: w.now, lastUse: null })
   })
 
   it('PC sprzed obsługi telefonu (czyta plik telefonu jak PC) nie oddaje prowadzenia telefonowi; nowy PC widzi obecność telefonu (T4021)', async () => {
@@ -200,6 +201,39 @@ describe('telefon w folderze danych nie jest obecnością przy komputerze (D809)
     }
     // A PC that stopped refreshing its presence – as ever „Brak zmian z …”; the phone – never.
     expect(pc.syncState().asleep.map((a) => a.id)).toEqual(['lap'])
+  })
+
+  it('lista komputerów: telefon milczący od 10 min jest milczący (`phoneSilent`) tylko przy działającym tu OneDrive; PC – nigdy (T4037)', async () => {
+    const w = world()
+    const phone = await w.open(PH, 'phone')
+    phone.noteInput(w.now, false)
+    await phone.presence.tick(true)
+    let oneDrive = true
+    const lap = await w.open('lap', 'pc')
+    await lap.presence.tick(true)
+    const pc = await w.open('pca', 'pc', { oneDriveRunning: () => oneDrive })
+    await pc.check()
+    const rows = async () => Object.fromEntries((await pc.computerList()).map((c) => [c.id, c]))
+    expect(await rows()).toMatchObject({ [PH]: { state: 'used', phoneSilent: false }, lap: { phoneSilent: false }, pca: { self: true } })
+    w.now += 10 * 60_000
+    expect(await rows()).toMatchObject({ [PH]: { phoneSilent: true }, lap: { phoneSilent: false } })
+    // Without OneDrive here nobody is taken for asleep for lack of changes – the phone shows as a PC does.
+    oneDrive = false
+    expect((await rows())[PH]).toMatchObject({ phoneSilent: false })
+  })
+})
+
+describe('dźwięk na telefonie (T4027)', () => {
+  it('telefon bez PC gra na pierwszym planie, w tle – nie (`soundHere` podaje własny stan)', async () => {
+    const w = world()
+    const phone = await w.open(PH, 'phone')
+    phone.noteInput(w.now, false)
+    await phone.check()
+    expect(phone.soundHere([])).toBe(true)
+    phone.noteIdle()
+    expect(phone.soundHere([])).toBe(false)
+    phone.noteInput(w.now + 5_000, false)
+    expect(phone.soundHere([], w.now + 5_000)).toBe(true)
   })
 })
 

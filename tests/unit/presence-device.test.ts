@@ -5,7 +5,11 @@
  */
 import { describe, expect, it } from 'vitest'
 import { classify, isConflictSuffix, paths } from '@shared/data/paths'
+import { freezeDecision } from '@shared/engine/freeze'
 import { countsClosed, deviceName, deviceOf, presenceFile, presenceFrom, recorderChoices, type Presence } from '@shared/sync/presence'
+import { dayEnd, dayStart } from '@shared/time/day'
+
+const H = 3_600_000
 
 const raw = (o: Record<string, unknown> = {}) => ({ format: 1, computer: 'pca', name: 'PC A', appVersion: '1.47.0', state: 'used', writtenAt: 1_000, ...o })
 
@@ -61,6 +65,28 @@ describe('obecność telefonu w pliku – PC sprzed obsługi telefonu nie widzi 
     const asOld = { ...file }
     delete asOld.device
     expect(presenceFrom(asOld)?.lastPresence).toBeNull()
+  })
+
+  it('PC sprzed obsługi telefonu widzi w „lastUse” czas pierwszego planu – zamrażanie czeka na ostatnie zdarzenie telefonu, nie zamraża bez niego (T4032)', () => {
+    const date = '2026-12-02'
+    const end = dayEnd(date)
+    // On the foreground that afternoon, then off it (its file before the day's end); its last event of the day (9) not visible yet.
+    const at = dayStart(date) + 10 * H
+    const file = JSON.parse(JSON.stringify(presenceFile(own({ lastPresence: at, state: 'idle', writtenAt: at + 60_000, lastEvents: { [date]: 9 } })))) as Record<string, unknown>
+    expect(file).toMatchObject({ lastPresence: null, phonePresence: at, lastUse: at })
+    // The new reading: in memory as the phone keeps it – no use of a computer (D809).
+    expect(presenceFrom(file)).toMatchObject({ device: 'phone', lastPresence: at, lastUse: null })
+    // A PC's file as ever.
+    expect(presenceFile(own({ computer: 'pca', device: 'pc', lastUse: 3_000 }))).toMatchObject({ lastPresence: 5_000, lastUse: 3_000 })
+    // As a version before the phone reads it: a PC's presence, which its rules of freezing (the same as these for a PC – `countsClosed` only
+    // „closed”, no `phoneSilent`) take for seen that day – waited for, never left out as one last seen before the day began.
+    const asOld = { ...file }
+    delete asOld.device
+    const old = presenceFrom(asOld)!
+    expect(old).toMatchObject({ device: 'pc', lastPresence: null, lastUse: at })
+    const self = { id: 'pca', self: true, presence: null, visibleLast: 40 }
+    const decision = freezeDecision({ date, now: end + 30 * H, mayFreeze: true, openedAt: end + 4 * H, filesQuiet: true, computers: [self, { id: 'iphone-a1b2c3', self: false, presence: old, visibleLast: 5 }] })
+    expect(decision).toMatchObject({ freeze: false, why: 'czeka na zapisy: iphone-a1b2c3' })
   })
 })
 

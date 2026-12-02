@@ -20,8 +20,9 @@ export function computerStatus(c: ComputerRow, now: number): string {
   if (c.self) return phone ? 'ten telefon' : 'ten komputer'
   if (c.forgotten) return 'zapomniany – nic na niego nie czeka'
   if (c.state === 'closed') return 'zamknięty'
-  // D816: a phone off the foreground is „w tle” (`countsClosed`) – also one gone silent on it: iOS may suspend it before it says so (T4028).
-  if (phone && (countsClosed(c) || (c.seenAt != null && now - c.seenAt >= SILENT_MS))) return 'w tle'
+  // D816: a phone off the foreground is „w tle” (`countsClosed`) – also one gone silent on it: iOS may suspend it before it says so (T4028);
+  // silent as the main process takes it (`phoneSilent` – OneDrive running there, T4037), else as a PC.
+  if (phone && (countsClosed(c) || c.phoneSilent === true)) return 'w tle'
   if (c.seenAt == null) return 'jeszcze nie widziany'
   const age = Math.max(0, now - c.seenAt)
   if (age >= SILENT_MS) return `uśpiony – brak zmian od ${clockOf(c.seenAt)}`

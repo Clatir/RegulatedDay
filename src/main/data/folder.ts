@@ -1695,7 +1695,6 @@ export class DataFolder {
     const from = await this.ritualDay()
     if (from == null) return []
     const today = logicalDayOf(now)
-    const mayFreeze = this.mayFreeze(settled, now)
     const out: string[] = []
     // The computers that wrote in the last 7 days, and the days' inputs of the game: once per check, only when a day is
     // due (the first due day is the earliest – the inputs cover every later one).
@@ -1709,6 +1708,8 @@ export class DataFolder {
       try {
         const read = await this.log.readDay(day)
         if (!read.complete) continue
+        // Per day: a phone counts in the rules' versions only on a day it wrote to (T4033).
+        const mayFreeze = this.mayFreeze(settled, now, read.lastByComputer)
         const freezes = read.events.filter((e) => isKnown(e) && e.k === 'day.freeze')
         if (freezes.some((e) => e.v >= this.rulesVersion)) {
           this.frozenDays.add(day)
@@ -1756,7 +1757,7 @@ export class DataFolder {
         const computers = [...ids].map((id) => {
           const peer = this.peers.find((p) => p.presence.computer === id)
           // A phone gone silent on the foreground counts as closed (`phoneSilent`, T4028).
-          return { id, self: id === this.o.computer, presence: peer?.presence ?? null, visibleLast: read.lastByComputer[id] ?? -1, silent: !!peer && phoneSilent(peer, now, this.o.oneDriveRunning()) }
+          return { id, self: id === this.o.computer, presence: peer?.presence ?? null, visibleLast: read.lastByComputer[id] ?? -1, phoneSilent: !!peer && phoneSilent(peer, now, this.o.oneDriveRunning()) }
         })
         // No conflict copies in the files its grade reads – the log, the day's and the next day's file, rd.json, the
         // templates and the plan of lectures – until you answer them (spec „Ocena dnia”, A2-03); after 72 h it freezes
@@ -2526,12 +2527,14 @@ export class DataFolder {
 
   /**
    * The leader, settled, with rules not older than the newest without a crash among the computers awake (as in the rules
-   * of leading: a closed or long-silent computer with newer rules never stops the freezing, spec D163). A PC leading counts no phone: beside
-   * a PC phones have no rules newer (`decideLeader`, T4026).
+   * of leading: a closed or long-silent computer with newer rules never stops the freezing, spec D163) – of `day`, whose log names the last
+   * event of each computer (`wrote`). A PC leading counts a phone only when it wrote events that day (T4033): beside a PC phones have no rules
+   * newer for leading (`decideLeader`, T4026), yet an older version never freezes by its old rules a day a newer one wrote to (gra.md).
    */
-  private mayFreeze(settled: boolean, now: number): boolean {
+  private mayFreeze(settled: boolean, now: number, wrote: Readonly<Record<string, number>>): boolean {
     if (!this.leader.iLead || !settled) return false
-    const awake = this.peers.filter((p) => !countsClosed(p.presence) && now - p.fileSeenAt < SILENT_MS && (this.device === 'phone' || deviceOf(p.presence) === 'pc'))
+    const counts = (p: Peer) => this.device === 'phone' || deviceOf(p.presence) === 'pc' || (wrote[p.presence.computer] ?? -1) >= 0
+    const awake = this.peers.filter((p) => !countsClosed(p.presence) && now - p.fileSeenAt < SILENT_MS && counts(p))
     const versions = [{ v: this.rulesVersion, crashed: this.ownVersionCrashed }, ...awake.map((p) => ({ v: p.presence.rulesVersion, crashed: p.crashed }))]
     const sane = versions.filter((x) => !x.crashed)
     return this.rulesVersion >= Math.max(...(sane.length ? sane : versions).map((x) => x.v))
@@ -3842,15 +3845,17 @@ export class DataFolder {
    * last saw its file change (its own clock), its state, whether it is forgotten, its „last presence” (kept when it is
    * forgotten: a change of it means it is used again), its device (a phone named „iPhone”, D800).
    */
-  async computerList(): Promise<ComputerRow[]> {
+  async computerList(now = this.clock.now()): Promise<ComputerRow[]> {
     const own = this.presence.own
     // As you see rd.json – your „Zapomnij” shows at once, before the folder holds it.
     const forgotten = rdFrom(await this.recordView(paths.settings).catch(() => undefined)).forgotten
+    const oneDrive = this.o.oneDriveRunning()
     return [
       { id: this.o.computer, name: deviceName({ name: this.o.computerName, computer: this.o.computer, device: this.device }), self: true, seenAt: null, state: own.state, forgotten: false, lastPresence: own.lastPresence, device: this.device },
       ...this.presence.all().map((s) => {
         const f = forgotten[s.presence.computer]
-        return { id: s.presence.computer, name: deviceName(s.presence), self: false, seenAt: s.fileSeenAt, state: s.presence.state, forgotten: !!f && stillForgotten(f.lastPresence, s.presence.lastPresence), lastPresence: s.presence.lastPresence, device: s.presence.device ?? 'pc' }
+        // A phone gone silent – „w tle” only as this computer takes it so (with OneDrive running here, T4037).
+        return { id: s.presence.computer, name: deviceName(s.presence), self: false, seenAt: s.fileSeenAt, state: s.presence.state, forgotten: !!f && stillForgotten(f.lastPresence, s.presence.lastPresence), lastPresence: s.presence.lastPresence, device: s.presence.device ?? 'pc', phoneSilent: phoneSilent(s, now, oneDrive) }
       })
     ]
   }
