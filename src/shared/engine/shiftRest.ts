@@ -8,7 +8,8 @@
  * remote, stationary), a commute (`restStaysKind`, D737–D739, T3706, T3718) with an hour of its own, a begun, parked or cancelled block stays and
  * one of the rest may lie on it, or on a block before the rest (said on a fixed or a protected one only – a session, a lecture, a class, a commute
  * of the plan, a flexible one too, as a fixed one, D739, T3719 –, D72, D684) – the day's forecast lays it as for any plan (at its hour, beside a
- * fixed block – D708, D701); one of them „po bloku” of a block of the rest keeps its anchor and goes with it, unwritten (D742, T3739). Later: past
+ * fixed block – D708, D701); one of them „po bloku” of a block of the rest keeps its anchor and goes with it, unwritten (D742, T3739) – a rider
+ * of the rest when that block moved: the edge of „Wcześniej” and the warnings count it with the rest (T3740). Later: past
  * the day's last start the rest is laid back from 03:59 a minute apart, in its order (T2492). Earlier: never before now (today) nor 04:00 – a
  * block that would be stands there and the next ones that would be follow it one after another, in their order (a block in the background
  * stands there too, but holds none behind it – T3701); never later than its plan as the axis draws it (behind a buffer, T3714 – such a block
@@ -32,6 +33,7 @@ import { logicalMinuteOf } from '../time/day'
 import { plannedSpan, type BlockInfo } from './blocks'
 import { dayPlan } from './createDay'
 import { computeDay, type DayState } from './day'
+import type { DayFacts } from './facts'
 import { atOf, idxOfLogical } from './grid'
 import { axisStartsOf, patchedDay, patchedPlan, planAxisStartsOf, restOf, shiftPatches, type DayChanged, type GroupDay } from './groupEdit'
 import type { Placed } from './forecast'
@@ -59,6 +61,22 @@ export type RestOver =
 export interface RestShifted extends DayChanged {
   moved: string[]
   over: RestOver | null
+}
+
+/**
+ * T3740: the block of the rest `id` rides with (D742) – the first block of `take` up its chain of anchors, through blocks taken off (parked,
+ * cancelled) and any other one going with its anchor; a begun block ends the chain (it stands where it ran). Null – none, or `id` begun or of the
+ * rest itself. Its riders go with it unwritten and count as of the rest wherever the shift is judged (the edge, the warnings).
+ */
+function riddenBy(plan: ReadonlyMap<string, PlanBlock>, facts: DayFacts, take: ReadonlySet<string>, id: string): string | null {
+  if (take.has(id) || facts.blocks.get(id)?.startedAt != null) return null
+  let a = plan.get(id)?.anchor ?? null
+  for (let depth = 0; a != null && depth < 40; depth++) {
+    if (take.has(a)) return a
+    if (facts.blocks.get(a)?.startedAt != null) return null
+    a = plan.get(a)?.anchor ?? null
+  }
+  return null
 }
 
 /**
@@ -113,6 +131,26 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
   }
   const target = new Map<string, number>()
   const floor = date === today ? Math.max(PLAN_MIN, lm(ownMinuteIdx(g, state.now))) : PLAN_MIN
+  const taken = new Set(take)
+  const infos = new Map(state.blocks.map((b) => [b.id, b]))
+  /** T3740: how far a group of the rest reaches past its start once it moves (minutes): its longest block, or a rider shown after it (D742). */
+  const reach = (r: string, members: readonly string[]): number => {
+    const length = Math.max(...members.map((id) => was.get(id)?.durationMin ?? 0))
+    const root = infos.get(r)
+    const from = root ? plannedSpan(root, infos)?.start : undefined
+    if (from == null) return length
+    const own = new Set(members)
+    let end = length
+    for (const b of ctx.plan) {
+      const by = riddenBy(was, state.facts, taken, b.id)
+      const info = infos.get(b.id)
+      const f = state.facts.blocks.get(b.id)
+      if (by == null || !own.has(by) || !info || info.bg || f?.parkedAt != null || f?.cancelledAt != null) continue
+      const span = plannedSpan(info, infos)
+      if (span) end = Math.max(end, span.end - from)
+    }
+    return end
+  }
   let edge = floor
   for (const r of roots) {
     const at = starts.get(r)
@@ -140,7 +178,8 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
       continue
     }
     target.set(r, t)
-    edge = clamped ? t + length : floor
+    // It moves: its riders with it – the next ones go behind them too (T3740).
+    edge = clamped ? t + reach(r, members) : floor
   }
   // The blocks left of a moved group stay where it stood – never past 03:59 (a later start would leave the day's file – T3716, T3720).
   const held = (m: number | null | undefined): number | null => (m == null ? null : Math.min(m, PLAN_MAX))
@@ -284,13 +323,29 @@ function overOf(day: GroupDay, plan: readonly PlanBlock[], take: readonly string
   const g = after.grid
   const lm = (idx: number) => logicalMinuteOf(g.date, atOf(g, idx))
   const ids = new Set(take)
-  const ofRest = (s: DayState) => s.forecast.filter((p) => ids.has(p.block.id) && !p.bg && !lateByNature(p.block))
+  // T3740: the riders of the blocks of the rest whose place moved (the plan's span, before and after) – of the rest in every count here.
+  const spanStart = (s: DayState) => {
+    const m = new Map(s.blocks.map((b) => [b.id, b]))
+    return (id: string): number | null => {
+      const b = m.get(id)
+      return b ? (plannedSpan(b, m)?.start ?? null) : null
+    }
+  }
+  const was = spanStart(before)
+  const now = spanStart(after)
+  const movedRest = new Set(take.filter((id) => was(id) !== now(id)))
+  const planOf = new Map(day.ctx.plan.map((b) => [b.id, b]))
+  const riders = new Set(day.ctx.plan.flatMap((b) => {
+    const by = riddenBy(planOf, before.facts, ids, b.id)
+    return by != null && movedRest.has(by) ? [b.id] : []
+  }))
+  const ofRest = (s: DayState) => s.forecast.filter((p) => (ids.has(p.block.id) || riders.has(p.block.id)) && !p.bg && !lateByNature(p.block))
   const pastDay = (s: DayState) => ofRest(s).filter((p) => p.to > g.length).length
   const n = pastDay(after)
   if (later && n > pastDay(before)) return { kind: 'dayEnd', n }
   // On a block that stays – a block of the rest lies on one of the kind it did not lie on before (each day where its blocks stand then).
-  const was = ontoOf(before, ids)
-  const fresh = [...ontoOf(after, ids).values()].filter((x) => !was.has(x.key))
+  const had = ontoOf(before, ids, riders)
+  const fresh = [...ontoOf(after, ids, riders).values()].filter((x) => !had.has(x.key))
   for (const kind of ONTO) {
     const hit = fresh.filter((x) => x.kind === kind)
     if (hit.length) return { kind, n: new Set(hit.map((x) => x.rest)).size, atMins: [...new Set(hit.map((x) => x.at))].sort((x, y) => x - y).map(lm) }
@@ -319,27 +374,18 @@ interface Onto {
  * The blocks of the rest `ids` whose place in the plan (`plannedSpan`) meets a fixed or protected block in the foreground of the day `s` (not of
  * the rest, still on the axis – since D736 one before the rest, a begun one, a session, a lecture, a class, a commute) – each pair once; a block
  * of a kind that stays (`restStaysKind` – a commute, a class, a session, a lecture, a flexible one too) counts as a fixed one (D739, T3719). Only
- * blocks of the plan: one begun outside it („Pracuję”, a meal begun by hand) is a begun one – said of none (D684, T3723, T3730). Nor one „po
- * bloku” of a block of the rest up its chain, not begun – it goes with it (D742, T3739), a commute too. The other block where the day `s` has it:
- * begun – where it runs, else its plan (one the forecast shows pushed by the rest – at its own hour still); the start said – where it began, else
- * its plan's.
+ * blocks of the plan: one begun outside it („Pracuję”, a meal begun by hand) is a begun one – said of none (D684, T3723, T3730). The riders of the
+ * rest (`riders`, T3740 – „po bloku” of a block of the rest that moved, D742) are of the rest: one of a kind that stays is no fixed block to it,
+ * and each – a commute, a regeneration put in after a block – is checked as a block of the rest (a protected one still a stay to the others). The
+ * other block where the day `s` has it: begun – where it runs, else its plan (one the forecast shows pushed by the rest – at its own hour still);
+ * the start said – where it began, else its plan's.
  */
-function ontoOf(s: DayState, ids: ReadonlySet<string>): Map<string, Onto> {
+function ontoOf(s: DayState, ids: ReadonlySet<string>, riders: ReadonlySet<string>): Map<string, Onto> {
   const byId = new Map(s.blocks.map((b) => [b.id, b]))
-  /** It goes with a block of the rest: anchored to one up its chain, not begun. */
-  const follows = (b: BlockInfo): boolean => {
-    if (s.facts.blocks.get(b.id)?.startedAt != null) return false
-    let a = b.anchor
-    for (let depth = 0; a != null && depth < 40; depth++) {
-      if (ids.has(a)) return true
-      a = byId.get(a)?.anchor ?? null
-    }
-    return false
-  }
   const stays: Array<{ id: string; kind: RestOnto; from: number; to: number; at: number }> = []
   for (const p of s.forecast) {
     const b = p.block
-    if (p.bg || b.bg || ids.has(b.id) || !b.inPlan || follows(b)) continue
+    if (p.bg || b.bg || ids.has(b.id) || !b.inPlan || (riders.has(b.id) && restStaysKind(b))) continue
     const kind: RestOnto | null = b.fixed || restStaysKind(b) ? 'fixed' : b.protectedLife || b.rules.protected ? 'protected' : null
     const startedAt = s.facts.blocks.get(b.id)?.startedAt ?? null
     const span = startedAt != null ? { start: p.from, end: p.to } : plannedSpan(b, byId)
@@ -347,11 +393,12 @@ function ontoOf(s: DayState, ids: ReadonlySet<string>): Map<string, Onto> {
   }
   const out = new Map<string, Onto>()
   for (const b of s.blocks) {
-    if (!ids.has(b.id) || b.bg) continue
+    const f = s.facts.blocks.get(b.id)
+    if (!(ids.has(b.id) || riders.has(b.id)) || b.bg || f?.parkedAt != null || f?.cancelledAt != null) continue
     const span = plannedSpan(b, byId)
     if (!span) continue
     for (const x of stays) {
-      if (span.start >= x.to || span.end <= x.from) continue
+      if (x.id === b.id || span.start >= x.to || span.end <= x.from) continue
       const key = `${b.id}\n${x.id}`
       out.set(key, { key, kind: x.kind, rest: b.id, at: x.at })
     }

@@ -4015,7 +4015,7 @@ Z plików strumieni; nie blokują odbioru.
 **Automatycznie:** `tests/unit/engine/shift-rest.test.ts` (D736–D739), `tests/web/group-menu.test.ts`, `tests/web/group-run.test.ts`, `tests/e2e/group-select.spec.ts` – Ty: rzut oka.
 **Jak sprawdzić:** w dniu z blokiem elastycznym, stałym (spotkanie), posiłkiem, blokiem w tle, wykładem albo sesją giełdową i dojazdem: prawy przycisk na wcześniejszym bloku → „Przesuń resztę dnia o…” → „Później o…” 30, potem „Cofnij” i „Wcześniej o…” 15. Drugi raz – gdy blok trwa dłużej niż plan, kliknij „Przesuń resztę o N min” w linii „Nachodzi na…”.
 **Oczekiwany efekt:** od zaznaczonego bloku dalej każdy blok elastyczny, stały, chroniony (sen, posiłek, regeneracja) i w tle przesuwa się o dokładnie 30 (15) min, odstępy zostają; sesja, wykład, zajęcia (zjazdu, stacjonarne, zdalne), dojazd i blok zaczęty stoją; dojazd ustawiony „po bloku” przesuwanego bloku jedzie razem z nim (D742); linia „Przesunięto N bloków · Cofnij” liczy tylko przesunięte, „Cofnij” wraca wszystko.
-**Nie przechodzi, gdy:** stały, posiłek albo blok w tle zostaje na miejscu; sesja, wykład, zajęcia albo dojazd się przesuwa; zaczęty blok się rusza; „Cofnij” nie przywraca stałego.
+**Nie przechodzi, gdy:** stały, posiłek albo blok w tle zostaje na miejscu; sesja, wykład, zajęcia albo dojazd z własną godziną się przesuwa; zaczęty blok się rusza; „Cofnij” nie przywraca stałego.
 
 #### 1.47.0-PR.2 Ostrzeżenie „nakłada się na stały” przy wejściu na blok, który zostaje
 - [ ] Odebrane
