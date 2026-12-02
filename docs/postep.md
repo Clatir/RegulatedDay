@@ -101,6 +101,11 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     Lokalny instalator w Pobranych: `1.47.0-przesun.14` (starsze usunięte). **Dalej:** scalić PR #125, sprawdzić wydanie `v1.47.0` w CI na `main`; potem usunąć drzewo `RD-147`.
     **Uwagi na później:** sen rozpoznawany jako chroniona kategoria życia rodzaju „inne” (T3715 – osobny rodzaj „sen”?); „Przesuń o” nie liczy do dopisku o seriach bloków zapisanych z godziną przez `anchorsToHours` (przed 1.47); „Przesuń o” przy grupie z buforem – blok zostający poza grupą z `plannedStart` (bez `stayAt`); `.claude/rules/zmiany-grupowe.md` 20,0 / 20 KB – przy następnej zmianie podzielić.
 
+22. **Ciąg telefonu – RD na iPhone'a (D800–D813, T4000+) – W TOKU od 2.12 22:15.** Gałąź `claude/telefon` (drzewo `.claude/worktrees/wtel`, od `main` d5da1e52),
+    plan i podział – `docs/plan.md` „Ciąg telefonu”. Użytkownik nieobecny do ok. 7:00 3.12 (D813): pytania według rekomendacji, sprawy wyglądu – graficzne
+    podsumowanie (artefakt) na powrót. Jeden PR i jedno wydanie na końcu (D802). Rano użytkownik: rejestracja Azure (D807), AltServer + AltStore na PC i iPhonie.
+    Stan: T0 (decyzje, plan) zrobione; TEL1, TEL2, TEL7a – wykonawcy równolegle.
+
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
   niżej „Wszystkie punkty” – pełny opis każdego nieodebranego według etapu i numeru, z wersją przy nagłówku. Odebrany

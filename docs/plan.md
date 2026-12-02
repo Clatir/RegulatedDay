@@ -13,6 +13,23 @@ według kolumny „Wykonawca” (D349).
 - **Ciągi** (D317): pozycje jednego ciągu idą bez pauzy do „dalej”; każdy PR kończy się jak zwykle (testy,
   `/code-review`, commit, `docs/postep.md`, `docs/odbior.md`). Poprawki z odbioru wchodzą między PR-y bieżącego ciągu.
 
+## Ciąg telefonu – RD na iPhone'a (D800–D813, T4000–T4003)
+
+Gałąź `claude/telefon` (drzewo `.claude/worktrees/wtel`); każde zadanie we własnym drzewie `claude/telefon-<x>`, wykonawca bez commitów,
+koordynator (Opus 5.5 · high) sprawdza, commituje i scala do `claude/telefon`; jeden PR i jedno wydanie PC + telefon na końcu (D802).
+Wzorzec: FI `src/mobile/` @ adfd8dd (T4000). Przegląd: xhigh – synchronizacja, lustro, prowadzenie, host; high – ekrany.
+
+| Zadanie | Decyzje | Co | Wykonawca | T | Gotowe, gdy |
+|---|---|---|---|---|---|
+| TEL1 | D805, D809, D810 | PC rozumie telefon: `device` w obecności, `decideLeader`/`minuteGate`/`soundComputer` z telefonem (prowadzi tylko bez PC), lista komputerów, telefon nie jest obecnością „przy komputerze”, ostrzeżenie o starszej wersji | `wykonawca-opus` | T4010–T4059 | unit/fs zielone, test dwóch urządzeń PC + telefon |
+| TEL2 | D804, D811 | Lustro (VFS + IndexedDB), aliasy Node, synchronizacja Graph (delta, `If-Match`, kopia `-IPHONE-`), logowanie PKCE, `DataFolder` na lustrze, projekt Vitest `mobile` z udawanym OneDrive | `wykonawca-opus` | T4060–T4129 | testy `mobile` zielone, `DataFolder.open`+`check` na lustrze |
+| TEL7a | D800, D801 | Szkielet Capacitor 8 (`ios/`, `capacitor.config.json`), `vite.mobile.config.mts`, `tsconfig.mobile.json`, Playwright telefonu, zadanie CI `ios` na macOS (`.ipa` bez podpisu, WebKit) | `wykonawca-sonnet` | T4130–T4159 | CI `ios` buduje `.ipa` |
+| TEL3 | D805, D806, D812 | `PhoneHost` implementuje `window.rd` (hub w WebView), prowadzenie na pierwszym planie, terminy → powiadomienia lokalne, ekran połączenia (Azure, wybór folderu) | `wykonawca-opus` | T4160–T4199 | E2E telefonu: połączenie, Dziś z danymi z udawanego OneDrive |
+| TEL4 | D802 | Ekrany: Dziś, timer, pytania, akcje dnia, szybki wpis, prośby, sprawy – układ telefonu (`CompactContext`, dolne menu) | `wykonawca-sonnet` | T4200–T4249 | E2E telefonu w WebKit |
+| TEL5 | D802, D812 | Ekrany: tydzień, miesiąc, szablony, serie, rutyny, energia, kroki, gra, ustawienia, załączniki (aparat), „Ostatnio usunięte” | `wykonawca-sonnet` | T4250–T4299 | E2E telefonu |
+| TEL6 | D802 | Gesty: przeciąganie i rozciąganie bloków, zaznaczanie grupowe (przytrzymanie), cofanie | `wykonawca-opus` | T4300–T4339 | E2E dotyku |
+| TEL7b | D801, D807 | Wydanie: `ios-release` (`.ipa`, `altstore.json`), `docs/iphone.md` (AltStore, Azure), lista odbioru na telefonie | `wykonawca-sonnet` | T4340–T4359 | wydanie z `.ipa` |
+
 ## Paczka 1.45.0 – konfigurator kosztów (D722–D734)
 
 Gałąź `claude/konfigurator-kosztow` (drzewo `.claude/worktrees/wkoszt`); PR dopiero, gdy `v1.44.0` jest Latest (inna sesja kończy PR #121). Kontrakt typów
