@@ -1,33 +1,59 @@
 // adapted from FI src/mobile/app/Shell.tsx @ adfd8dd
 /**
- * The phone's window (TEL3): the computers' main window (`App`) in one narrow column (`CompactContext` – no side menu), a thin
- * line with the sync, the banner of versions (D810, D815 – a warning, saving goes on) and, at the bottom, „Dziś” and the
- * phone's own settings. The full menu of screens and their phone layouts follow (TEL4, TEL5).
+ * The phone's window (TEL3, TEL4): the computers' main window (`App`) in one narrow column (`CompactContext` – no side menu), a thin
+ * line with the sync, the banner of versions (D810, D815 – a warning, saving goes on) and the menu at the bottom (D813): Dziś ·
+ * Tydzień · „+” (the quick entry as a sheet from the bottom – the protocol of the computers' „Do skrzynki”) · Sprawy · Więcej (the
+ * other screens, the phone's own settings, the search). The window stays mounted under „Więcej” and the settings: its state
+ * (the day shown, an open panel) is kept.
  */
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { App } from '@renderer/app/App'
+import { PAGE_LABEL, SEARCH_LABEL } from '@renderer/app/pages'
 import { CompactContext } from '@renderer/components/compact'
 import { cx } from '@renderer/components/ui'
 import { commitActiveField } from '@renderer/lib/commit'
-import { installEscape } from '@renderer/lib/escape'
+import { installEscape, useEscapeLayer } from '@renderer/lib/escape'
+import { openSearch } from '@renderer/features/search/searchStore'
 import { loadData } from '@renderer/store/data'
 import { loadMachinePrefs } from '@renderer/store/machine'
 import { loadUpdate } from '@renderer/store/update'
 import { loadWidget } from '@renderer/store/widget'
-import { navigate } from '@renderer/store/ui'
+import { navigate, openDay, toast, useUi, type Page } from '@renderer/store/ui'
+import { quickSavedText } from '@shared/quickSaid'
+import { QuickApp } from '@renderer/widget/QuickApp'
 import { phoneHost } from '../hostRef'
 import { usePhone } from '../phone'
 import { PhoneSettings, syncText } from './PhoneSettings'
 
-export type PhoneTab = 'today' | 'phone'
-export const usePhoneTab = create<{ tab: PhoneTab }>(() => ({ tab: 'today' }))
+/** `main` – the window („Dziś” and the other screens); `more` – the list of „Więcej”; `phone` – the phone's own settings. */
+export type PhoneTab = 'main' | 'more' | 'phone'
+export const usePhoneTab = create<{ tab: PhoneTab; quick: boolean }>(() => ({ tab: 'main', quick: false }))
+
+/** The screens of the menu's own places; the rest are under „Więcej”. */
+export const NAV_PAGES: readonly Page[] = ['today', 'week', 'requests']
+/** The screens of „Więcej”, in the order of the computers' menu (`PAGE_LABEL`). */
+export const MORE_PAGES: readonly Page[] = ['calendar', 'stats', 'templates', 'routines', 'room', 'history', 'settings']
 
 /** Another tab: the field being typed in saves first (the screen goes without a blur). */
 export function setPhoneTab(tab: PhoneTab): void {
   commitActiveField()
   usePhoneTab.setState({ tab })
 }
+
+/** A screen of the window: from any tab; „Dziś” tapped on „Dziś” brings today back (the day chosen is left). */
+export function goPage(page: Page): void {
+  commitActiveField()
+  usePhoneTab.setState({ tab: 'main' })
+  if (page === 'today' && useUi.getState().page === 'today') openDay(null)
+  else navigate(page)
+}
+
+export const openQuick = (): void => {
+  commitActiveField()
+  usePhoneTab.setState({ quick: true })
+}
+export const closeQuick = (): void => usePhoneTab.setState({ quick: false })
 
 let booted = false
 
@@ -53,6 +79,7 @@ function SyncLine() {
   )
 }
 
+/** D813: a bar at the top for as long as the problem lasts – no „×”. */
 function VersionBanner() {
   const w = usePhone((s) => s.version)
   if (!w) return null
@@ -63,11 +90,117 @@ function VersionBanner() {
   )
 }
 
-function NavButton({ active, onClick, label, testId }: { active: boolean; onClick: () => void; label: string; testId: string }) {
+const ICON = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
+const ICONS: Record<'today' | 'week' | 'requests' | 'more', ReactNode> = {
+  today: (
+    <svg {...ICON}>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" />
+    </svg>
+  ),
+  week: (
+    <svg {...ICON}>
+      <rect x="4" y="5" width="16" height="15" rx="2" />
+      <path d="M4 10h16M9 5v15M15 5v15" />
+    </svg>
+  ),
+  requests: (
+    <svg {...ICON}>
+      <path d="M9 7h11M9 12h11M9 17h11" />
+      <path d="m3.5 7 1.2 1.2L6.8 6M3.5 12l1.2 1.2L6.8 11M3.5 17l1.2 1.2L6.8 16" />
+    </svg>
+  ),
+  more: (
+    <svg {...ICON}>
+      <circle cx="5.5" cy="12" r="1.2" />
+      <circle cx="12" cy="12" r="1.2" />
+      <circle cx="18.5" cy="12" r="1.2" />
+    </svg>
+  )
+}
+
+function NavButton({ active, onClick, label, icon, testId }: { active: boolean; onClick: () => void; label: string; icon: ReactNode; testId: string }) {
   return (
-    <button className={cx('flex flex-1 items-center justify-center text-[13px]', active ? 'text-lamp' : 'text-muted')} onClick={onClick} data-testid={testId} aria-current={active ? 'page' : undefined}>
+    <button className={cx('flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px]', active ? 'text-lamp' : 'text-muted')} onClick={onClick} data-testid={testId} aria-current={active ? 'page' : undefined}>
+      {icon}
       {label}
     </button>
+  )
+}
+
+function BottomNav() {
+  const tab = usePhoneTab((s) => s.tab)
+  const page = useUi((s) => s.page)
+  const onWindow = tab === 'main'
+  return (
+    <nav className="flex shrink-0 items-stretch border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]" data-testid="phone-nav">
+      <NavButton active={onWindow && page === 'today'} onClick={() => goPage('today')} label={PAGE_LABEL.today} icon={ICONS.today} testId="phone-nav-today" />
+      <NavButton active={onWindow && page === 'week'} onClick={() => goPage('week')} label={PAGE_LABEL.week} icon={ICONS.week} testId="phone-nav-week" />
+      <div className="flex w-[72px] shrink-0 items-center justify-center">
+        <button className="flex h-[48px] w-[48px] items-center justify-center rounded-full border border-lamp/60 bg-lamp-soft text-[28px] leading-none text-lamp" onClick={openQuick} aria-label="Szybki wpis do Skrzynki" data-testid="phone-nav-quick">
+          +
+        </button>
+      </div>
+      <NavButton active={onWindow && page === 'requests'} onClick={() => goPage('requests')} label={PAGE_LABEL.requests} icon={ICONS.requests} testId="phone-nav-requests" />
+      <NavButton active={!onWindow || !NAV_PAGES.includes(page)} onClick={() => setPhoneTab('more')} label="Więcej" icon={ICONS.more} testId="phone-nav-more" />
+    </nav>
+  )
+}
+
+function MoreItem({ onClick, label, testId }: { onClick: () => void; label: string; testId: string }) {
+  return (
+    <button className="flex min-h-[56px] w-full items-center border-b border-line px-4 text-left text-[15px] text-fg active:bg-hover" onClick={onClick} data-testid={testId}>
+      {label}
+    </button>
+  )
+}
+
+/** „Więcej”: the screens that are not in the menu, the phone's settings and the search. */
+function MoreScreen() {
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto" data-testid="phone-more">
+      {MORE_PAGES.map((p) => (
+        <MoreItem key={p} onClick={() => goPage(p)} label={PAGE_LABEL[p]} testId={`phone-more-${p}`} />
+      ))}
+      <MoreItem onClick={() => setPhoneTab('phone')} label="Telefon" testId="phone-more-phone" />
+      <MoreItem
+        onClick={() => {
+          setPhoneTab('main')
+          openSearch()
+        }}
+        label={SEARCH_LABEL}
+        testId="phone-more-search"
+      />
+    </div>
+  )
+}
+
+/** The quick entry (D813): the computers' „Do skrzynki” field as a sheet from the bottom; a saved title or Esc closes it. */
+function QuickSheet() {
+  const open = usePhoneTab((s) => s.quick)
+  useEscapeLayer(open, closeQuick)
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-40 flex flex-col justify-end" data-testid="phone-quick-sheet">
+      <div className="absolute inset-0 bg-black/50" onClick={closeQuick} data-testid="phone-sheet-backdrop" />
+      <div className="relative animate-slide-up rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl">
+        <div className="flex items-center justify-between pl-4">
+          <h2 className="text-[14px] font-medium">Szybki wpis</h2>
+          <button className="flex h-[44px] w-[52px] items-center justify-center text-[22px] leading-none text-muted" aria-label="Zamknij" onClick={closeQuick} data-testid="phone-quick-close">
+            ×
+          </button>
+        </div>
+        <div className="h-[104px] px-3 pb-3">
+          <QuickApp
+            onDone={closeQuick}
+            onSaved={(title) => {
+              closeQuick()
+              toast(quickSavedText(title), 'info', 3500)
+            }}
+          />
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -76,8 +209,16 @@ export function Shell() {
   const message = usePhone((s) => s.message)
   useEffect(() => {
     boot()
-    // A notification's tap, a screen asked for: „Dziś” in front.
-    return phoneHost().navigateOut.on(() => setPhoneTab('today'))
+    // A notification's tap, a screen asked for: the window in front.
+    const off = phoneHost().navigateOut.on(() => usePhoneTab.setState({ tab: 'main', quick: false }))
+    // A screen changed from inside (the search's pick, „← Tydzień”, a day opened): the window in front.
+    const unsub = useUi.subscribe((s, prev) => {
+      if (s.page !== prev.page || s.day !== prev.day) usePhoneTab.setState({ tab: 'main' })
+    })
+    return () => {
+      off()
+      unsub()
+    }
   }, [])
   return (
     <div className="flex h-full flex-col bg-bg" data-testid="phone-shell">
@@ -90,25 +231,16 @@ export function Shell() {
           {message}
         </div>
       )}
-      {/* The window stays mounted on the phone's settings: its state (the day shown, an open panel) is kept. */}
-      <div className={cx('min-h-0 flex-1', tab !== 'today' && 'hidden')}>
+      {/* The window stays mounted: its state (the day shown, an open panel) is kept under „Więcej” and the phone's settings. */}
+      <div className={cx('min-h-0 flex-1', tab !== 'main' && 'hidden')}>
         <CompactContext.Provider value>
           <App />
         </CompactContext.Provider>
       </div>
+      {tab === 'more' && <MoreScreen />}
       {tab === 'phone' && <PhoneSettings />}
-      <nav className="flex h-[52px] shrink-0 items-stretch border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]" data-testid="phone-nav">
-        <NavButton
-          active={tab === 'today'}
-          onClick={() => {
-            setPhoneTab('today')
-            navigate('today')
-          }}
-          label="Dziś"
-          testId="phone-nav-today"
-        />
-        <NavButton active={tab === 'phone'} onClick={() => setPhoneTab('phone')} label="Telefon" testId="phone-nav-phone" />
-      </nav>
+      <BottomNav />
+      <QuickSheet />
     </div>
   )
 }

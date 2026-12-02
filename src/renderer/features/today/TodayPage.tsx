@@ -130,7 +130,7 @@ import { dragDayGroup } from '../plan/groupDrag'
 
 const WEEKDAY_NAMES = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela']
 /** What belongs to the new block on the screen: a press there is no click elsewhere (D461) – its panel and its tile on the axis. */
-const DRAFT_OWN = '[data-testid="block-editor"], [data-draft-tile]'
+const DRAFT_OWN = '[data-testid="block-editor"], [data-draft-tile], [data-phone-sheet]'
 
 export function TodayPage() {
   const view = useData((s) => s.view)
@@ -850,10 +850,23 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   }, [])
   useOutsidePointer(draft != null, DRAFT_OWN, () => void leaving.current())
 
+  // The day's side panel: beside the axis on a computer; on the phone (TEL4, D813) the folded „Dzień” under the axis.
+  const side = (
+    <SidePanel
+      model={model}
+      names={names}
+      routines={isToday}
+      past={date < today}
+      onSelect={setSelected}
+      onMove={(b) => setDialog({ move: b })}
+      compact={compact}
+      cases={casesOn ? <CasesPanel drag={caseDrag} grab={grabCase} started={caseDragStarted} onPlan={planCaseNext} onSelected={(s) => void (panelSelected.current = s)} hint={compact ? COMPACT_CASES_HINT : undefined} /> : undefined}
+    />
+  )
   const typeColor = DAY_TYPE_COLORS[currentType]
   return (
     <div className={cx('flex min-h-0 flex-1 flex-col', caseDrag?.copy && '[&_*]:cursor-copy!')} data-testid="today">
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+      <div className={cx('flex shrink-0 flex-wrap items-center border-b border-line', compact ? 'gap-x-1.5 gap-y-2 px-3 py-2' : 'gap-2 px-4 py-2')} data-testid="day-head">
         {/* A day opened from „Tydzień” or the calendar (D2, UX8): back to it, where it was. */}
         {from && (
           <button type="button" className="btn h-[26px]" onClick={() => navigate(from)} data-testid="day-back">
@@ -863,7 +876,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
         <button type="button" className="btn h-[26px] px-2" onClick={() => openDay(addDays(date, -1))} aria-label="Poprzedni dzień" data-testid="day-prev">
           ‹
         </button>
-        <span className="min-w-[210px] text-center text-[14px] font-medium" data-testid="day-title">
+        <span className={cx('text-center text-[14px] font-medium', compact ? 'min-w-0 flex-1 truncate' : 'min-w-[210px]')} data-testid="day-title">
           {isToday ? 'Dziś, ' : ''}
           {WEEKDAY_NAMES[weekday(date) - 1]} {plDate(date)}
         </span>
@@ -874,16 +887,18 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
         <button type="button" className="btn h-[26px]" disabled={isToday} onClick={() => openDay(null)} data-testid="day-today">
           Dziś
         </button>
+        {/* The phone (TEL4): the heading in two lines – the date and the days' arrows, then the type, the wake and the actions. */}
+        {compact && <span className="h-0 basis-full" aria-hidden />}
         <button
           type="button"
-          className="ml-2 inline-flex h-[26px] items-center rounded border px-2 text-[12.5px]"
+          className={cx('inline-flex h-[26px] items-center rounded border px-2 text-[12.5px]', !compact && 'ml-2')}
           style={{ background: blockFill(typeColor, brightness), borderColor: typeColor }}
           onClick={() => setDialog('type')}
           data-testid="day-type"
         >
           {DAY_TYPE_NAMES[currentType]}
         </button>
-        <label className="ml-2 flex items-center gap-1.5 text-[12px] text-muted">
+        <label className={cx('flex items-center gap-1.5 text-[12px] text-muted', !compact && 'ml-2')}>
           pobudka
           <TimeField
             value={model.ctx.wakeMin}
@@ -894,8 +909,18 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             data-testid="day-wake"
           />
         </label>
-        {isToday && <GameLine />}
-        {isToday && <PeersFreshness />}
+        {isToday &&
+          (compact ? (
+            <div className="order-last flex basis-full flex-wrap items-center gap-x-3" data-testid="day-head-notes">
+              <GameLine />
+              <PeersFreshness />
+            </div>
+          ) : (
+            <>
+              <GameLine />
+              <PeersFreshness />
+            </>
+          ))}
         <span className="flex-1" />
         <button type="button" className="btn h-[26px]" onClick={newHere} data-testid="day-add">
           + Blok
@@ -1104,9 +1129,10 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               from={axis.from}
               to={axis.to}
             />
+            {compact && side}
           </div>
         </div>
-        <CompactPanel compact={compact} open={block != null}>
+        <CompactPanel compact={compact} open={block != null} onClose={closePanel}>
         {block ? (
           <BlockEditor
             key={block.id}
@@ -1182,8 +1208,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               )
             }
           />
-        ) : (
-          <SidePanel model={model} names={names} routines={isToday} past={date < today} onSelect={setSelected} onMove={(b) => setDialog({ move: b })} cases={casesOn ? <CasesPanel drag={caseDrag} grab={grabCase} started={caseDragStarted} onPlan={planCaseNext} onSelected={(s) => void (panelSelected.current = s)} /> : undefined} />
+        ) : compact ? null : (
+          side
         )}
         </CompactPanel>
       </div>
@@ -1214,34 +1240,90 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
 }
 
 /**
- * The panel beside the axis (TEL3): on a computer as it is; on the phone (`CompactContext`) the block's panel over the whole axis and the
- * day's side panel not shown – a narrow screen has no room beside the axis.
+ * The panel beside the axis (TEL3): on a computer as it is; on the phone (`CompactContext`) the block's panel as a sheet from the bottom
+ * (TEL4, D813) over the axis – closed by „×”, a drag of its top edge down, a tap on the dark backdrop or Esc; the day's side panel is the
+ * folded „Dzień” under the axis (`SidePanel compact`), not here.
  */
-function CompactPanel({ compact, open, children }: { compact: boolean; open: boolean; children: ReactNode }) {
+export function CompactPanel({ compact, open, onClose, children }: { compact: boolean; open: boolean; onClose: () => void; children: ReactNode }) {
   if (!compact) return <>{children}</>
-  return open ? (
-    <div className="absolute inset-0 z-30 flex [&>aside]:w-full [&>aside]:border-l-0" data-testid="phone-block-panel">
-      {children}
-    </div>
-  ) : null
+  return open ? <BlockSheet onClose={onClose}>{children}</BlockSheet> : null
 }
+
+/** How far the sheet's top edge is dragged down (px) to close it, and how fast (px/ms) a flick counts. */
+const SHEET_CLOSE_PX = 90
+const SHEET_FLICK = 0.6
+
+function BlockSheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const [dy, setDy] = useState(0)
+  const grab = useRef<{ y: number; at: number; id: number } | null>(null)
+  return (
+    <div className="fixed inset-0 z-40 flex flex-col justify-end" data-testid="phone-block-sheet">
+      <div className="absolute inset-0 bg-black/50" onClick={onClose} data-testid="phone-sheet-backdrop" />
+      <div
+        className={cx('relative flex max-h-[90%] flex-col rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl', dy === 0 && 'animate-slide-up')}
+        style={dy ? { transform: `translateY(${dy}px)` } : undefined}
+        data-phone-sheet=""
+      >
+        <div className="flex shrink-0 items-center">
+          {/* The grip: a drag of it down closes the sheet (a touch of the screen, no scrolling of the page under it). */}
+          <div
+            className="flex h-[44px] flex-1 touch-none items-center justify-center"
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId)
+              grab.current = { y: e.clientY, at: e.timeStamp, id: e.pointerId }
+            }}
+            onPointerMove={(e) => {
+              if (grab.current?.id === e.pointerId) setDy(Math.max(0, e.clientY - grab.current.y))
+            }}
+            onPointerUp={(e) => {
+              const g = grab.current
+              grab.current = null
+              if (!g || g.id !== e.pointerId) return
+              const d = e.clientY - g.y
+              if (d > SHEET_CLOSE_PX || (d > 30 && d / Math.max(1, e.timeStamp - g.at) > SHEET_FLICK)) onClose()
+              else setDy(0)
+            }}
+            onPointerCancel={() => {
+              grab.current = null
+              setDy(0)
+            }}
+            data-testid="phone-sheet-grip"
+          >
+            <span className="h-[5px] w-10 rounded-full bg-line-strong" />
+          </div>
+          <button type="button" className="flex h-[44px] w-[52px] shrink-0 items-center justify-center text-[22px] leading-none text-muted" aria-label="Zamknij" onClick={onClose} data-testid="phone-sheet-close">
+            ×
+          </button>
+        </div>
+        <div className="flex min-h-0 flex-1 [&>aside]:min-h-0 [&>aside]:w-full [&>aside]:border-l-0 [&>aside]:bg-transparent [&_[data-testid=block-editor-close]]:hidden" data-testid="phone-block-panel">
+          {children}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** The phone's hints (TEL4): no dragging of a sprawa or a range over the axis there (TEL6) – „+ Blok” and „Zaplanuj”. */
+export const COMPACT_AXIS_HINT = 'Nowy blok: „+ Blok” u góry ekranu.'
+export const COMPACT_CASES_HINT = 'Kliknij „Zaplanuj” – sprawa trafi w najbliższe wolne miejsce osi.'
 
 /** The hint under the side panel (D496): a bare click of the axis makes nothing in „Dziś”, a new block is a drag, „+ Blok” or Ctrl+N. */
 export const AXIS_HINT = 'Przeciągnij po osi, żeby dodać blok w tych godzinach, albo użyj „+ Blok” (Ctrl+N – w najbliższym wolnym miejscu).'
 
 /** Beside the plan when no block is selected: the warnings, the parked blocks, what the engine says of the day. */
-export function SidePanel({ model, names, routines, past, onSelect, onMove, cases }: { model: DayModel; names: Names; routines: boolean; past: boolean; onSelect: (id: string) => void; onMove: (b: PlanBlock) => void; cases?: ReactNode }) {
+export function SidePanel({ model, names, routines, past, onSelect, onMove, cases, compact = false }: { model: DayModel; names: Names; routines: boolean; past: boolean; onSelect: (id: string) => void; onMove: (b: PlanBlock) => void; cases?: ReactNode; compact?: boolean }) {
   const s = model.state
+  // The phone's fold „Dzień” (TEL4, D813): closed until you open it.
+  const [open, setOpen] = useState(false)
   // The day's key once for both proposals by the warning (T2636).
   const dayKey = useReserveKey(model, past)
   const parked = model.ctx.plan.filter((b) => s.facts.blocks.get(b.id)?.parkedAt != null)
-  return (
-    <aside className={cx('flex shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-panel p-3 text-[12.5px]', SIDE_PANEL_WIDTH)} data-testid="day-side">
-      {/* D563 P10: the cards of the routines begun (they ask for ticks) – here, not over the axis. */}
-      {routines && <RoutineCards model={model} names={names} />}
+  const warnings = dayWarningTexts(model, past)
+  const body = (
+    <>
       {cases}
       <DayNumbers model={model} />
-      <DayWarnings warnings={dayWarningTexts(model, past)} swap={<CheapestSwapLine model={model} names={names} past={past} dayKey={dayKey} />} regen={<RegenHereLine model={model} names={names} past={past} dayKey={dayKey} />} />
+      <DayWarnings warnings={warnings} swap={<CheapestSwapLine model={model} names={names} past={past} dayKey={dayKey} />} regen={<RegenHereLine model={model} names={names} past={past} dayKey={dayKey} />} />
       {parked.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <h4 className="text-[12px] text-muted">Zaparkowane</h4>
@@ -1257,9 +1339,45 @@ export function SidePanel({ model, names, routines, past, onSelect, onMove, case
           ))}
         </div>
       )}
-      <p className={cx('text-[11.5px] text-muted')}>{AXIS_HINT}</p>
+      <p className={cx('text-[11.5px] text-muted')}>{compact ? COMPACT_AXIS_HINT : AXIS_HINT}</p>
+    </>
+  )
+  if (compact)
+    return (
+      <>
+        {/* The cards of the routines begun ask for ticks – they stay in sight, not in the fold. */}
+        {routines && <RoutineCards model={model} names={names} />}
+        <section className="rounded border border-line bg-panel text-[12.5px]" data-testid="day-side" data-open={open ? 'true' : 'false'}>
+          <button type="button" className="flex min-h-[44px] w-full items-center gap-2 px-3 text-left" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="day-fold">
+            <span className="w-3 shrink-0 text-muted" aria-hidden>
+              {open ? '▾' : '▸'}
+            </span>
+            <span className="shrink-0 text-[13px] font-medium">Dzień</span>
+            <span className="min-w-0 flex-1 truncate text-muted" data-testid="day-fold-summary">
+              {daySummary(warnings.length, parked.length)}
+            </span>
+          </button>
+          {open && (
+            <div className="flex flex-col gap-3 border-t border-line p-3" data-testid="day-fold-body">
+              {body}
+            </div>
+          )}
+        </section>
+      </>
+    )
+  return (
+    <aside className={cx('flex shrink-0 flex-col gap-3 overflow-y-auto border-l border-line bg-panel p-3 text-[12.5px]', SIDE_PANEL_WIDTH)} data-testid="day-side">
+      {/* D563 P10: the cards of the routines begun (they ask for ticks) – here, not over the axis. */}
+      {routines && <RoutineCards model={model} names={names} />}
+      {body}
     </aside>
   )
+}
+
+/** The phone's „Dzień” fold in one line (TEL4): the warnings of the day, the parked blocks. */
+export function daySummary(warnings: number, parked: number): string {
+  const w = warnings === 0 ? 'bez ostrzeżeń' : warnings === 1 ? '1 ostrzeżenie' : warnings < 5 ? `${warnings} ostrzeżenia` : `${warnings} ostrzeżeń`
+  return parked > 0 ? `${w} · zaparkowane: ${parked}` : w
 }
 
 /** A block of today that may be started now (not running, not ended): also at night, when the bar shows no „Start”. */

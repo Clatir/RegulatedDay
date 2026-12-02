@@ -6,6 +6,7 @@
  * `@pt` – D409) are told under the field before Enter, in the place of the refusal (the window's height stays) – with a length, an hour and a subcategory (`#anal`, D600–D602).
  * A list of lines pasted into the field (N11, D605, D606) is asked about under it first („Dodać 5 spraw? · Enter · Esc – jeden tytuł”); Enter saves the
  * lines as sprawy and the window stays open with „Dodano 5 spraw · Cofnij” under the field until the text changes (or `UNDO_LINE_MS`), Esc pastes one title.
+ * The phone shows it as a sheet (TEL4, T4200): `onSaved` (a title saved) and `onDone` (Esc) close the sheet as they hide the computers' window.
  */
 import { useEffect, useRef, useState } from 'react'
 import { TITLE_MAX } from '@shared/model/requests'
@@ -17,7 +18,7 @@ import { setWindowEscape } from '../lib/escape'
 import { useQuickToday } from './quickToday'
 import { usePasteList } from './usePasteList'
 
-export function QuickApp() {
+export function QuickApp({ onDone, onSaved }: { onDone?: () => void; onSaved?: (title: string) => void }) {
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -30,7 +31,7 @@ export function QuickApp() {
   const { today, nowMin, categories, reload } = useQuickToday(text)
   const preview = quickPreview(text, today, categories, nowMin)
   useEffect(() => {
-    setWindowEscape(() => window.rd.quickClose())
+    setWindowEscape(() => (onDone ? onDone() : window.rd.quickClose()))
     const off = window.rd.onQuickShown(() => {
       setError(null)
       setAsked(null)
@@ -43,7 +44,7 @@ export function QuickApp() {
       setWindowEscape(null)
       off()
     }
-  }, [reload])
+  }, [reload, onDone])
   const save = async () => {
     if (busy) return
     setBusy(true)
@@ -51,6 +52,7 @@ export function QuickApp() {
       const r = await window.rd.quickAdd(text)
       if (r.ok) setText('')
       setListLine(null)
+      if (r.ok && !r.asked) onSaved?.(r.title ?? '')
       setError(r.ok ? null : r.error)
       setAsked(r.ok && r.asked ? quickSavedText(r.title ?? '', { asked: true }) : null)
     } catch (e) {

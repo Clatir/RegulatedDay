@@ -1,0 +1,177 @@
+// @vitest-environment jsdom
+/**
+ * The phone's „Dziś” (TEL4, D813): the day's side panel as a folded „Dzień” under the axis (closed, one line of summary, the cards of
+ * the routines outside the fold), the block's panel as a sheet (`CompactPanel`: „×”, the backdrop, nothing on a computer),
+ * the quick entry's sheet (`QuickApp` `onSaved` / `onDone`).
+ */
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DataView, RdApi } from '@shared/api'
+import type { Routine } from '@shared/model/routines'
+import { DEFAULT_SETTINGS } from '@shared/model/settings'
+import { rdFrom } from '@shared/model/rd'
+import { installEscape } from '@renderer/lib/escape'
+import { CompactPanel, daySummary, SidePanel } from '@renderer/features/today/TodayPage'
+import { useData } from '@renderer/store/data'
+import type { DayModel } from '@renderer/store/day'
+import { QuickApp } from '@renderer/widget/QuickApp'
+import { block as dslBlock, hourlyToWhole, Scenario } from '../unit/engine/dsl'
+
+const DATE = '2026-10-21'
+const names = { rd: rdFrom({}), settings: DEFAULT_SETTINGS, routines: [], requests: [] }
+
+let uninstallEscape: () => void = () => undefined
+beforeAll(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  uninstallEscape = installEscape()
+})
+afterAll(() => uninstallEscape())
+
+let root: Root | null = null
+let host: HTMLElement | null = null
+beforeEach(() => {
+  ;(window as unknown as { rd: Partial<RdApi> }).rd = { quickToday: () => Promise.resolve({ today: DATE, nowMin: null }), quickCategories: () => Promise.resolve([]) }
+  useData.setState({ view: { today: DATE, allDay: [], computers: [] } as unknown as DataView, allDay: [] })
+})
+afterEach(() => {
+  act(() => root?.unmount())
+  host?.remove()
+  root = host = null
+  document.body.innerHTML = ''
+})
+
+async function render(node: Parameters<Root['render']>[0]): Promise<void> {
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  await act(async () => root!.render(node))
+}
+const q = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+const click = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })))
+
+/** A day with a routine's block begun (its card asks for ticks) and a work block that outruns the budget (the engine warns). */
+function day() {
+  const routine: Routine = { id: 'r', name: 'Poranna', normal: [{ id: 'woda', name: 'woda', min: 2 }, { id: 'kot', name: 'kot', min: 8 }], worse: [], archived: false }
+  const s = new Scenario({ date: DATE, plan: [{ ...dslBlock({ id: 'rut', cat: 'rutyny', at: '07:00', min: 10 }), routine: 'r' }, hourlyToWhole(dslBlock({ id: 'a', cat: 'analiza', at: '08:00', min: 13 * 60 })), dslBlock({ id: 'dz', cat: 'sesja', at: '21:30', min: 60, fixed: true })] }).observe('06:30', null)
+  const t = s.at('07:30')
+  const model = { date: DATE, state: s.stateAt(t), ctx: s.contextAt(t), energy: { warnings: [] }, dayFile: null, data: { dayFile: null } } as unknown as DayModel
+  useData.setState({ routines: [routine] })
+  return { model, names: { ...names, routines: [routine] } }
+}
+const side = (compact: boolean) => {
+  const { model, names: n } = day()
+  return render(createElement(SidePanel, { model, names: n, routines: true, past: false, onSelect: () => undefined, onMove: () => undefined, compact }))
+}
+
+describe('„Dzień” pod osią (D813)', () => {
+  it('daySummary: liczba ostrzeżeń w jednej linii, odmiana, zaparkowane', () => {
+    expect(daySummary(0, 0)).toBe('bez ostrzeżeń')
+    expect(daySummary(1, 0)).toBe('1 ostrzeżenie')
+    expect(daySummary(2, 0)).toBe('2 ostrzeżenia')
+    expect(daySummary(4, 0)).toBe('4 ostrzeżenia')
+    expect(daySummary(5, 0)).toBe('5 ostrzeżeń')
+    expect(daySummary(2, 3)).toBe('2 ostrzeżenia · zaparkowane: 3')
+  })
+
+  it('zwinięta na starcie, z podsumowaniem; dotknięcie rozwija ostrzeżenia i „Dzień w liczbach”, ponowne zwija; karty rutyn poza zwinięciem', async () => {
+    await side(true)
+    const fold = q('day-fold')!
+    expect(fold.getAttribute('aria-expanded')).toBe('false')
+    expect(q('day-fold-summary')!.textContent).toMatch(/ostrzeże/)
+    expect(q('day-fold-body')).toBeNull()
+    expect(q('day-warnings')).toBeNull()
+    // The routine waiting for ticks stays in sight – it is a question to you, not a number of the day.
+    expect(document.body.querySelector('[data-testid="routine-card"]')).not.toBeNull()
+    expect(q('day-side')!.contains(document.body.querySelector('[data-testid="routine-card"]'))).toBe(false)
+    await click(fold)
+    expect(fold.getAttribute('aria-expanded')).toBe('true')
+    expect(q('day-fold-body')!.contains(q('day-warnings'))).toBe(true)
+    expect(q('day-fold-body')!.textContent).toContain('Dzień w liczbach')
+    expect(q('day-fold-body')!.textContent).toContain('„+ Blok”')
+    await click(fold)
+    expect(q('day-fold-body')).toBeNull()
+  })
+
+  it('na komputerze panel boczny jak był: aside z kartami rutyn i ostrzeżeniami, bez zwinięcia', async () => {
+    await side(false)
+    expect(q('day-fold')).toBeNull()
+    expect(q('day-side')!.tagName).toBe('ASIDE')
+    expect(q('day-side')!.querySelector('[data-testid="routine-card"]')).not.toBeNull()
+    expect(q('day-warnings')).not.toBeNull()
+    expect(q('day-side')!.textContent).toContain('Przeciągnij po osi')
+  })
+})
+
+describe('panel bloku jako arkusz (D813)', () => {
+  it('na telefonie: arkusz z „×”, uchwytem i tłem; „×” i dotknięcie tła zamykają; zamknięty – nic', async () => {
+    const close = vi.fn()
+    await render(createElement(CompactPanel, { compact: true, open: true, onClose: close, children: createElement('aside', { 'data-testid': 'block-editor' }, 'panel') }))
+    expect(q('phone-block-sheet')!.contains(q('block-editor'))).toBe(true)
+    expect(q('phone-block-panel')!.contains(q('block-editor'))).toBe(true)
+    expect(q('phone-sheet-grip')).not.toBeNull()
+    await click(q('phone-sheet-close')!)
+    expect(close).toHaveBeenCalledTimes(1)
+    await click(q('phone-sheet-backdrop')!)
+    expect(close).toHaveBeenCalledTimes(2)
+    act(() => root!.unmount())
+    host!.remove()
+    await render(createElement(CompactPanel, { compact: true, open: false, onClose: close, children: createElement('aside', null, 'panel') }))
+    expect(q('phone-block-sheet')).toBeNull()
+  })
+
+  it('na komputerze panel stoi jak stał – bez arkusza', async () => {
+    await render(createElement(CompactPanel, { compact: false, open: true, onClose: () => undefined, children: createElement('aside', { 'data-testid': 'block-editor' }, 'panel') }))
+    expect(q('phone-block-sheet')).toBeNull()
+    expect(q('block-editor')).not.toBeNull()
+  })
+})
+
+describe('szybki wpis w arkuszu (QuickApp)', () => {
+  const type = async (text: string) => {
+    const input = q('quick-title') as HTMLInputElement
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+    await act(async () => {
+      set.call(input, text)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+  const enter = (el: Element) => act(async () => void el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+
+  it('Enter zapisuje tytuł przez quickAdd i woła onSaved; Esc woła onDone, a nie quickClose', async () => {
+    const quickAdd = vi.fn(async (title: string) => ({ ok: true as const, id: 'x', title, asked: false }))
+    const quickClose = vi.fn()
+    Object.assign(window.rd, { quickAdd, quickClose, onQuickShown: () => () => undefined })
+    const saved = vi.fn()
+    const done = vi.fn()
+    await render(createElement(QuickApp, { onSaved: saved, onDone: done }))
+    await type('Kupić baterie')
+    await enter(q('quick-title')!)
+    expect(quickAdd).toHaveBeenCalledWith('Kupić baterie')
+    expect(saved).toHaveBeenCalledWith('Kupić baterie')
+    await act(async () => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    expect(done).toHaveBeenCalledTimes(1)
+    expect(quickClose).not.toHaveBeenCalled()
+  })
+
+  it('odmowa albo pytanie kolejki nie zamyka arkusza (onSaved nie woła się)', async () => {
+    const answers = [{ ok: false as const, error: 'Brak folderu.', id: null, title: null }, { ok: true as const, id: 'x', title: 'Tytuł', asked: true }]
+    Object.assign(window.rd, { quickAdd: vi.fn(async () => answers.shift()!), quickClose: vi.fn(), onQuickShown: () => () => undefined })
+    const saved = vi.fn()
+    await render(createElement(QuickApp, { onSaved: saved, onDone: () => undefined }))
+    await type('Tytuł')
+    await enter(q('quick-title')!)
+    expect(q('quick-error')!.textContent).toBe('Brak folderu.')
+    await enter(q('quick-title')!)
+    expect(q('quick-asked')).not.toBeNull()
+    expect(saved).not.toHaveBeenCalled()
+  })
+
+  it('bez onSaved i onDone okno komputerów jak było: Esc woła quickClose', async () => {
+    const quickClose = vi.fn()
+    Object.assign(window.rd, { quickClose, onQuickShown: () => () => undefined })
+    await render(createElement(QuickApp))
+    await act(async () => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    expect(quickClose).toHaveBeenCalledTimes(1)
+  })
+})

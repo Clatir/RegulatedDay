@@ -1,0 +1,285 @@
+// The phone's „Dziś” and shell (TEL4, D813): the bottom menu (Dziś · Tydzień · „+” · Sprawy · Więcej), the block's panel as a sheet from
+// the bottom, the quick entry as a sheet, the folded „Dzień” under the axis, the heading in two lines and nothing wider than the screen
+// at 375 px (an iPhone SE). `RD_SHOTS=<folder>` also saves a screenshot of every state (for the graphic summary).
+import { expect, test, type Page } from '@playwright/test'
+import { newTask } from '../../src/shared/model/requests'
+import { paths } from '../../src/shared/data/paths'
+import { startPhoneServer, seedDrive, type PhoneServer } from './server'
+
+const FOLDER = 'Dokumenty/Regulated Day'
+const CLIENT = '0a1b2c3d-1111-2222-3333-444455556666'
+const SHOTS = process.env.RD_SHOTS
+
+let srv: PhoneServer
+let today = ''
+
+const BLOCKS = {
+  today: [
+    { id: 'pcblock', categoryId: 'inne', name: 'Raport z komputera', startMin: 26 * 60, durationMin: 60, fixed: false, origin: 'user' },
+    { id: 'shop', categoryId: 'inne', name: 'Zakupy', startMin: 20 * 60, durationMin: 45, fixed: false, origin: 'user' }
+  ]
+}
+
+async function prepare(page: Page): Promise<void> {
+  srv = await startPhoneServer()
+  ;({ today } = seedDrive(srv.drive, FOLDER, BLOCKS, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' }))
+  // Two sprawy on the lists „Dziś” and „Skrzynka” – the screen „Sprawy” and the panel of the day have something to show.
+  const task = (id: string, title: string, list: 'today' | 'inbox') => srv.drive.put(`${FOLDER}/${paths.record('request', id)}`, JSON.stringify(newTask(id, Date.now(), today, { title, list, estimateMin: 30 })))
+  task('t1', 'Wymienić filtr', 'today')
+  task('t2', 'Zadzwonić do banku', 'inbox')
+  await page.addInitScript((cfg) => void (window.__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
+  page.on('pageerror', (e) => console.error('pageerror', e))
+}
+
+test.afterEach(async () => {
+  await srv?.close()
+})
+
+async function connect(page: Page): Promise<void> {
+  await page.goto(`${srv.url}/index.html`)
+  await page.getByTestId('phone-signin').click()
+  await page.getByTestId('phone-folder-connect').click()
+  await expect(page.getByTestId('phone-shell')).toBeVisible()
+  await expect(page.getByTestId('block-pcblock')).toBeVisible()
+}
+
+async function shot(page: Page, name: string): Promise<void> {
+  // The slide-in of a sheet (160 ms) is over before the picture; the pictures are not part of the checks.
+  if (SHOTS) await page.waitForTimeout(400)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/tel4-${name}.png` })
+}
+
+/** Nothing of the page is wider than the screen: no horizontal scroll of the page, of the window or of the heading of the day. */
+async function noSideScroll(page: Page, what: string): Promise<void> {
+  const wide = await page.evaluate(() => {
+    const over = (el: Element | null) => (el ? el.scrollWidth - el.clientWidth : 0)
+    return {
+      page: document.documentElement.scrollWidth - window.innerWidth,
+      body: document.body.scrollWidth - window.innerWidth,
+      window: over(document.querySelector('[data-testid="main-window"]')),
+      head: over(document.querySelector('[data-testid="day-head"]')),
+      bar: over(document.querySelector('[data-testid="phone-header"]')),
+      nav: over(document.querySelector('[data-testid="phone-nav"]'))
+    }
+  })
+  expect(wide, what).toEqual({ page: 0, body: 0, window: 0, head: 0, bar: 0, nav: 0 })
+}
+
+const logs = () =>
+  srv.drive
+    .files(FOLDER)
+    .filter((f) => f.startsWith('log/'))
+    .map((f) => srv.drive.read(`${FOLDER}/${f}`) ?? '')
+    .join('\n')
+
+test('dolne menu: Dziś · Tydzień · Sprawy · Więcej (reszta ekranów i Telefon), pozycja aktywna podświetlona', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  const nav = page.getByTestId('phone-nav')
+  await expect(nav.getByRole('button')).toHaveText(['Dziś', 'Tydzień', '+', 'Sprawy', 'Więcej'])
+  await expect(page.getByTestId('phone-nav-today')).toHaveAttribute('aria-current', 'page')
+  // Every place of the menu is a finger's size (≥ 44 px), above the home indicator's area.
+  for (const id of ['phone-nav-today', 'phone-nav-week', 'phone-nav-quick', 'phone-nav-requests', 'phone-nav-more']) {
+    const box = (await page.getByTestId(id).boundingBox())!
+    expect(box.height, id).toBeGreaterThanOrEqual(44)
+    expect(box.width, id).toBeGreaterThanOrEqual(44)
+  }
+  await page.getByTestId('phone-nav-week').click()
+  await expect(page.getByTestId('page-week')).toBeVisible()
+  await expect(page.getByTestId('phone-nav-week')).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByTestId('phone-nav-today')).not.toHaveAttribute('aria-current', 'page')
+  await shot(page, 'week')
+  await page.getByTestId('phone-nav-requests').click()
+  await expect(page.getByTestId('requests')).toBeVisible()
+  await expect(page.getByTestId('phone-nav-requests')).toHaveAttribute('aria-current', 'page')
+  await shot(page, 'requests')
+  // „Więcej”: the screens that are not in the menu, the phone's settings, the search.
+  await page.getByTestId('phone-nav-more').click()
+  await expect(page.getByTestId('phone-nav-more')).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByTestId('phone-more').getByRole('button')).toHaveText(['Kalendarz', 'Statystyki', 'Szablony', 'Rutyny', 'Pokój', 'Historia', 'Ustawienia', 'Telefon', 'Szukaj'])
+  await shot(page, 'more')
+  await page.getByTestId('phone-more-calendar').click()
+  await expect(page.getByTestId('page-calendar')).toBeVisible()
+  await expect(page.getByTestId('phone-nav-more')).toHaveAttribute('aria-current', 'page')
+  await page.getByTestId('phone-nav-more').click()
+  await page.getByTestId('phone-more-search').click()
+  await expect(page.getByRole('dialog', { name: 'Szukaj' })).toBeVisible()
+  await shot(page, 'search')
+  await page.keyboard.press('Escape')
+  await page.getByTestId('phone-nav-more').click()
+  await page.getByTestId('phone-more-phone').click()
+  await expect(page.getByTestId('phone-settings')).toBeVisible()
+  await shot(page, 'settings')
+  // Back to „Dziś”: the window is as it was left (it stayed mounted).
+  await page.getByTestId('phone-nav-today').click()
+  await expect(page.getByTestId('block-pcblock')).toBeVisible()
+  await expect(page.getByTestId('phone-nav-today')).toHaveAttribute('aria-current', 'page')
+})
+
+test('arkusz bloku: dotknięcie otwiera go od dołu, „Start” zapisuje zdarzenie na OneDrive, „×” i przesunięcie w dół zamykają', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  await shot(page, 'today')
+  const tile = page.getByTestId('block-pcblock')
+  const box = (await tile.boundingBox())!
+  await tile.click({ position: { x: 10, y: Math.round(box.height / 2) } })
+  const sheet = page.getByTestId('phone-block-sheet')
+  await expect(sheet).toBeVisible()
+  await expect(sheet.getByTestId('block-name')).toHaveValue('Raport z komputera')
+  // From the bottom: its lower edge is the screen's, its top is below the bar of the window (the axis is still seen above).
+  const view = page.viewportSize()!
+  await expect.poll(async () => { const b = (await sheet.locator('[data-phone-sheet]').boundingBox())!; return Math.round(b.y + b.height) }).toBe(view.height)
+  expect((await sheet.locator('[data-phone-sheet]').boundingBox())!.y).toBeGreaterThan(40)
+  await shot(page, 'block-sheet')
+  // „×” closes.
+  await page.getByTestId('phone-sheet-close').click()
+  await expect(sheet).toHaveCount(0)
+  // A tap on the dark backdrop closes too.
+  await tile.click({ position: { x: 10, y: Math.round(box.height / 2) } })
+  await expect(sheet).toBeVisible()
+  await page.mouse.click(view.width / 2, 20)
+  await expect(sheet).toHaveCount(0)
+  // A drag of the grip down closes it.
+  await tile.click({ position: { x: 10, y: Math.round(box.height / 2) } })
+  await expect(sheet).toBeVisible()
+  const grip = (await page.getByTestId('phone-sheet-grip').boundingBox())!
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 + 40, { steps: 4 })
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 + 160, { steps: 4 })
+  await page.mouse.up()
+  await expect(sheet).toHaveCount(0)
+  // „Start” from the sheet: the event is written to the log of the day on OneDrive.
+  await tile.click({ position: { x: 10, y: Math.round(box.height / 2) } })
+  await expect(sheet).toBeVisible()
+  const start = sheet.getByTestId('block-timer-start')
+  expect((await start.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await start.click()
+  await expect.poll(logs, { timeout: 30_000 }).toContain('block.start')
+  await expect(page.getByTestId('phone-sync')).toHaveAttribute('data-pending', '0', { timeout: 30_000 })
+  await noSideScroll(page, 'after the start')
+})
+
+test('szybki wpis: „+” otwiera arkusz, Enter zapisuje sprawę w Skrzynce i zamyka arkusz', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  await page.getByTestId('phone-nav-quick').click()
+  const sheet = page.getByTestId('phone-quick-sheet')
+  await expect(sheet).toBeVisible()
+  await expect(page.getByTestId('quick-title')).toBeFocused()
+  await shot(page, 'quick')
+  await page.getByTestId('quick-title').fill('Kupić baterie !jutro')
+  await expect(page.getByTestId('quick-preview')).toBeVisible()
+  await shot(page, 'quick-typed')
+  await page.getByTestId('quick-title').press('Enter')
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText('Dodano do Skrzynki: Kupić baterie')).toBeVisible()
+  // The toast stands above the menu, not under it.
+  const toastBox = (await page.locator('[data-toast]').boundingBox())!
+  const navBox = (await page.getByTestId('phone-nav').boundingBox())!
+  expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(navBox.y)
+  await shot(page, 'quick-saved')
+  const titles = () =>
+    srv.drive
+      .files(FOLDER)
+      .filter((f) => f.startsWith('requests/'))
+      .map((f) => (JSON.parse(srv.drive.read(`${FOLDER}/${f}`)!) as { title?: string }).title)
+  await expect.poll(titles, { timeout: 30_000 }).toContain('Kupić baterie')
+  // The sprawa is on the screen „Sprawy”.
+  await page.getByTestId('phone-nav-requests').click()
+  // The titles of the tasks stand in their fields.
+  await expect.poll(() => page.getByTestId('requests').locator('input').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).toContain('Kupić baterie')
+  // From the sheet over another screen too; „×” and Esc close it without a write.
+  await page.getByTestId('phone-nav-quick').click()
+  await page.getByTestId('phone-quick-close').click()
+  await expect(sheet).toHaveCount(0)
+  await page.getByTestId('phone-nav-quick').click()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+})
+
+test('sekcja „Dzień” pod osią: zwinięta z podsumowaniem w jednej linii, rozwija się dotknięciem', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  const fold = page.getByTestId('day-fold')
+  await fold.scrollIntoViewIfNeeded()
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByTestId('day-fold-summary')).toHaveText(/ostrzeże/)
+  await expect(page.getByTestId('day-fold-body')).toHaveCount(0)
+  expect((await fold.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // Under the axis: its top is below the last block's.
+  const lastBlock = (await page.getByTestId('block-shop').boundingBox())!
+  expect((await fold.boundingBox())!.y).toBeGreaterThan(lastBlock.y)
+  await shot(page, 'fold-closed')
+  await fold.click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByTestId('day-fold-body')).toBeVisible()
+  await expect(page.getByTestId('day-fold-body')).toContainText('Wymienić filtr')
+  await fold.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+  await shot(page, 'fold-open')
+  await fold.click()
+  await expect(page.getByTestId('day-fold-body')).toHaveCount(0)
+  // The side panel beside the axis is not on the phone.
+  await expect(page.getByTestId('day-side')).toHaveCount(1)
+})
+
+for (const size of [
+  { name: 'iPhone SE', width: 375, height: 667 },
+  { name: 'iPhone 13', width: 390, height: 844 }
+]) {
+  test(`${size.name}: nic nie jest szersze od ekranu (Dziś, Tydzień, Sprawy, Więcej, arkusze), nagłówek dnia w dwóch liniach`, async ({ page }) => {
+    await page.setViewportSize({ width: size.width, height: size.height })
+    await prepare(page)
+    await connect(page)
+    const tag = size.width === 375 ? 'se-' : ''
+    await noSideScroll(page, 'Dziś')
+    // The heading in two lines: the date with the arrows, then the type, the wake and the actions; each control whole in the screen.
+    const rows = await page.evaluate(() => {
+      const ids = ['day-prev', 'day-title', 'day-next', 'day-today', 'day-type', 'day-wake', 'day-add', 'day-menu']
+      const rect = (id: string) => {
+        const r = document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect()
+        return { id, mid: Math.round((r.top + r.bottom) / 2), left: Math.round(r.left), right: Math.round(r.right) }
+      }
+      return { ids: ids.map(rect), width: window.innerWidth }
+    })
+    // Row one: the date and the days' arrows; row two (below it): the type, the wake, „+ Blok”, „⋯” – each row on one line.
+    const first = rows.ids.slice(0, 4).map((r) => r.mid)
+    const second = rows.ids.slice(4).map((r) => r.mid)
+    expect(Math.max(...first) - Math.min(...first), JSON.stringify(rows.ids)).toBeLessThanOrEqual(4)
+    expect(Math.max(...second) - Math.min(...second), JSON.stringify(rows.ids)).toBeLessThanOrEqual(4)
+    expect(Math.min(...second) - Math.max(...first), JSON.stringify(rows.ids)).toBeGreaterThan(20)
+    for (const r of rows.ids) {
+      expect(r.left, r.id).toBeGreaterThanOrEqual(0)
+      expect(r.right, r.id).toBeLessThanOrEqual(rows.width)
+    }
+    await shot(page, `${tag}today`)
+    await page.getByTestId('day-fold').scrollIntoViewIfNeeded()
+    await page.getByTestId('day-fold').click()
+    await noSideScroll(page, 'Dziś, „Dzień” open')
+    await page.getByTestId('day-fold').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    await shot(page, `${tag}fold-open`)
+    const tile = page.getByTestId('block-pcblock')
+    await tile.scrollIntoViewIfNeeded()
+    const box = (await tile.boundingBox())!
+    await tile.click({ position: { x: 10, y: Math.round(box.height / 2) } })
+    await expect(page.getByTestId('phone-block-sheet')).toBeVisible()
+    await noSideScroll(page, 'the sheet')
+    const sheetBox = (await page.locator('[data-phone-sheet]').boundingBox())!
+    expect(sheetBox.x).toBeGreaterThanOrEqual(0)
+    expect(sheetBox.width).toBeLessThanOrEqual(size.width)
+    await shot(page, `${tag}block-sheet`)
+    await page.getByTestId('phone-sheet-close').click()
+    await page.getByTestId('phone-nav-week').click()
+    await expect(page.getByTestId('page-week')).toBeVisible()
+    await noSideScroll(page, 'Tydzień')
+    await page.getByTestId('phone-nav-requests').click()
+    await expect(page.getByTestId('requests')).toBeVisible()
+    await noSideScroll(page, 'Sprawy')
+    await shot(page, `${tag}requests`)
+    await page.getByTestId('phone-nav-more').click()
+    await noSideScroll(page, 'Więcej')
+    await page.getByTestId('phone-nav-quick').click()
+    await noSideScroll(page, 'the quick entry')
+    await shot(page, `${tag}quick`)
+  })
+}
