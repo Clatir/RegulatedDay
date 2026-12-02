@@ -31,6 +31,7 @@ import { chosenLength } from '@shared/engine/planEdit'
 import type { SessionDef } from '@shared/model/settings'
 import { SESSION_ANCHOR } from '@shared/engine/createDay'
 import { olderComputers } from '@shared/model/note'
+import { recorderChoices, type Device } from '@shared/sync/presence'
 import { personName } from '@shared/model/rd'
 import { ownerToAdd, type BlockPlace } from '@shared/model/attachment'
 import { forecastEndText } from '@shared/blockEnd'
@@ -129,7 +130,7 @@ export function BlockEditor({
   block: PlanBlock
   plan: readonly PlanBlock[]
   names: Names
-  computers: Array<{ id: string; name: string; appVersion?: string }>
+  computers: Array<{ id: string; name: string; appVersion?: string; device?: Device }>
   /** In a template a block may follow a session of the layer („po sesji NY”). */
   sessions?: readonly SessionDef[]
   /** The fields changed (over the block as it is when the change is saved – a change made a moment before stays); answers whether it was saved when it can say (the note puts back what it shows when it was not). */
@@ -389,7 +390,8 @@ export function BlockEditor({
       )}
       {rules?.kind === 'lecture' && (
         <Field label="Nagrywa" labelWidth={92}>
-          <Choice value={block.recorder ?? '-'} options={[{ value: '-', label: 'nie wskazano' }, ...computers.map((c) => ({ value: c.id, label: c.name }))]} onChange={(v) => set({ recorder: v === '-' ? null : v })} aria-label="Komputer nagrywający" />
+          {/* D816: no phone to choose (one chosen before stays shown). */}
+          <Choice value={block.recorder ?? '-'} options={[{ value: '-', label: 'nie wskazano' }, ...recorderChoices(computers, block.recorder ?? null).map((c) => ({ value: c.id, label: c.name }))]} onChange={(v) => set({ recorder: v === '-' ? null : v })} aria-label="Komputer nagrywający" />
         </Field>
       )}
       {block.requests.length > 0 && <RequestsList ids={block.requests} names={names} />}

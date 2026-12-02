@@ -6,7 +6,7 @@
  */
 import { join } from 'node:path'
 import { PRESENCE_DIR, classify, paths } from '@shared/data/paths'
-import { presenceDue, presenceFrom, type Presence } from '@shared/sync/presence'
+import { presenceDue, presenceFile, presenceFrom, type Presence } from '@shared/sync/presence'
 import type { Peer } from '@shared/sync/leader'
 import type { DataFs } from './fsio'
 
@@ -83,7 +83,7 @@ export class PresenceStore {
     const now = this.o.now()
     if (!force && this.due(now) > now) return false
     this.mine = { ...this.mine, writtenAt: now }
-    await this.o.fs.writeAtomic(join(this.o.dataDir, paths.presence(this.o.computer)), `${JSON.stringify(this.mine, null, 2)}\n`)
+    await this.o.fs.writeAtomic(join(this.o.dataDir, paths.presence(this.o.computer)), `${JSON.stringify(presenceFile(this.mine), null, 2)}\n`)
     this.lastWrite = now
     this.changed = false
     return true

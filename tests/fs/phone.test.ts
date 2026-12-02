@@ -12,6 +12,8 @@ import { marketDay } from '@shared/calendar/holidays'
 import { readLogText } from '@shared/data/logText'
 import { paths } from '@shared/data/paths'
 import { activityOf } from '@shared/engine/activity'
+import { decideLeader } from '@shared/sync/leader'
+import { presenceFrom } from '@shared/sync/presence'
 import type { AnyEvent } from '@shared/model/events'
 import { dayStart, placeLogical } from '@shared/time/day'
 import { DataFolder } from '../../src/main/data/folder'
@@ -41,7 +43,7 @@ function world(at = '10:00') {
       dataDir,
       stateDir: join(root, `state-${computer}`),
       computer,
-      computerName: device === 'phone' ? 'iPhone Szymka' : 'PC A',
+      computerName: device === 'phone' ? 'iPhone Testowy' : 'PC A',
       appVersion: '1.48.0',
       clock: { wall: () => now, mono: () => now },
       holidays: marketDay,
@@ -88,7 +90,33 @@ describe('telefon w folderze danych nie jest obecnością przy komputerze (D809)
     expect(logOf(PH).filter((e) => AT_COMPUTER.has(e.k))).toEqual([])
     const file = presenceFile(PH)
     expect(file).toMatchObject({ computer: PH, device: 'phone', lastUse: null, lastOutsideInput: null, state: 'closed' })
-    expect(file.lastPresence).toBe(w.now)
+    // T4021: its time on the foreground in its own field – „lastPresence” stays empty for PCs of versions before the phone.
+    expect(file).toMatchObject({ lastPresence: null, phonePresence: w.now })
+    expect(phone.presence.own.lastPresence).toBe(w.now)
+  })
+
+  it('PC sprzed obsługi telefonu (czyta plik telefonu jak PC) nie oddaje prowadzenia telefonowi; nowy PC widzi obecność telefonu (T4021)', async () => {
+    const w = world()
+    const pc = await w.open('pca', 'pc')
+    pc.noteInput(w.now, true)
+    await pc.check()
+    // Nobody at the PC for 3 min, the phone in your hand.
+    const phone = await w.open(PH, 'phone')
+    for (let i = 0; i < 3; i++) {
+      w.now += 60_000
+      phone.noteInput(w.now, false)
+      await phone.presence.tick(true)
+      await pc.check()
+    }
+    expect(pc.leader).toMatchObject({ leader: 'pca', iLead: true })
+    expect((await pc.computerList()).find((c) => c.id === PH)?.lastPresence).toBe(w.now)
+    // A version before the phone knows no „device”: it takes the file for a PC's – the rules of leading of PCs, as that version has them.
+    const raw = presenceFile(PH)
+    delete raw.device
+    const asOld = presenceFrom(raw)!
+    expect(asOld.lastPresence).toBeNull()
+    const old = decideLeader({ now: w.now, self: { computer: 'pca', rulesVersion: 1, crashed: false, lastPresence: w.now - 3 * 60_000, oneDriveRunning: true }, peers: [{ presence: asOld, presenceSeenAt: null, fileSeenAt: w.now, crashed: false }], current: 'pca', currentClaimed: true })
+    expect(old).toMatchObject({ leader: 'pca', iLead: true })
   })
 
   it('PC zapisuje w obecności „device: pc”', async () => {
@@ -157,18 +185,21 @@ describe('telefon w folderze danych nie jest obecnością przy komputerze (D809)
     expect(pc.syncState().asleep).toEqual([])
   })
 
-  it('telefon na pierwszym planie, który przestał odświeżać obecność, to „Brak zmian z iPhone”', async () => {
+  it('telefon na pierwszym planie, który przestał odświeżać obecność (iOS uśpił go, zanim zapisał „w tle”), nie daje „Brak zmian z iPhone” (T4028)', async () => {
     const w = world()
     const phone = await w.open(PH, 'phone')
     phone.noteInput(w.now, false)
     await phone.presence.tick(true)
     const pc = await w.open('pca', 'pc')
+    const laptop = await w.open('lap', 'pc')
+    await laptop.presence.tick(true)
     for (let i = 0; i < 15; i++) {
       w.now += 60_000
       pc.noteInput(w.now, true)
       await pc.check()
     }
-    expect(pc.syncState().asleep).toMatchObject([{ id: PH, name: 'iPhone' }])
+    // A PC that stopped refreshing its presence – as ever „Brak zmian z …”; the phone – never.
+    expect(pc.syncState().asleep.map((a) => a.id)).toEqual(['lap'])
   })
 })
 

@@ -70,9 +70,9 @@ import type { CsvDay } from '@shared/engine/csv'
 import { changeOrder, isDayTypeId, settingsOn, type DayTypeId, type SettingsChange } from '@shared/model/settings'
 import { sessionsMoved } from '@shared/model/sessionMigration'
 import { daySettings, snapshotSettings } from '@shared/model/templateSessions'
-import { decideLeader, minuteGate, SILENT_MS, soundComputer, type LeaderDecision, type Peer } from '@shared/sync/leader'
+import { decideLeader, minuteGate, phoneSilent, SILENT_MS, soundComputer, type LeaderDecision, type Peer } from '@shared/sync/leader'
 import type { SyncState } from '@shared/sync/syncLines'
-import { countsClosed, deviceName, type Device, type Presence } from '@shared/sync/presence'
+import { countsClosed, deviceName, deviceOf, type Device, type Presence } from '@shared/sync/presence'
 import { Settle, type SettleReason } from '@shared/sync/settle'
 import { logicalDayOf } from '@shared/time/day'
 import { addDays, isIsoDate } from '@shared/time/zone'
@@ -1753,7 +1753,11 @@ export class DataFolder {
         writers ??= this.writerIds(today)
         // A computer forgotten in the settings is not waited for (spec „zamrażanie przestaje na niego czekać”).
         const ids = new Set([...(await writers), ...Object.keys(read.lastByComputer)].filter((id) => id === this.o.computer || !this.presence.isForgotten(id)))
-        const computers = [...ids].map((id) => ({ id, self: id === this.o.computer, presence: this.peers.find((p) => p.presence.computer === id)?.presence ?? null, visibleLast: read.lastByComputer[id] ?? -1 }))
+        const computers = [...ids].map((id) => {
+          const peer = this.peers.find((p) => p.presence.computer === id)
+          // A phone gone silent on the foreground counts as closed (`phoneSilent`, T4028).
+          return { id, self: id === this.o.computer, presence: peer?.presence ?? null, visibleLast: read.lastByComputer[id] ?? -1, silent: !!peer && phoneSilent(peer, now, this.o.oneDriveRunning()) }
+        })
         // No conflict copies in the files its grade reads – the log, the day's and the next day's file, rd.json, the
         // templates and the plan of lectures – until you answer them (spec „Ocena dnia”, A2-03); after 72 h it freezes
         // without waiting, as with the log's copies.
@@ -2522,11 +2526,12 @@ export class DataFolder {
 
   /**
    * The leader, settled, with rules not older than the newest without a crash among the computers awake (as in the rules
-   * of leading: a closed or long-silent computer with newer rules never stops the freezing, spec D163).
+   * of leading: a closed or long-silent computer with newer rules never stops the freezing, spec D163). A PC leading counts no phone: beside
+   * a PC phones have no rules newer (`decideLeader`, T4026).
    */
   private mayFreeze(settled: boolean, now: number): boolean {
     if (!this.leader.iLead || !settled) return false
-    const awake = this.peers.filter((p) => !countsClosed(p.presence) && now - p.fileSeenAt < SILENT_MS)
+    const awake = this.peers.filter((p) => !countsClosed(p.presence) && now - p.fileSeenAt < SILENT_MS && (this.device === 'phone' || deviceOf(p.presence) === 'pc'))
     const versions = [{ v: this.rulesVersion, crashed: this.ownVersionCrashed }, ...awake.map((p) => ({ v: p.presence.rulesVersion, crashed: p.crashed }))]
     const sane = versions.filter((x) => !x.crashed)
     return this.rulesVersion >= Math.max(...(sane.length ? sane : versions).map((x) => x.v))
@@ -3810,8 +3815,8 @@ export class DataFolder {
   syncState(now = this.clock.now()): Omit<SyncState, 'battery' | 'backupFailed'> {
     const name = (p: Peer) => deviceName(p.presence)
     const oneDriveDown = !this.o.oneDriveRunning()
-    // A phone off the foreground is silent as one closed (D805): never „Brak zmian z iPhone”.
-    const awake = this.peers.filter((p) => !countsClosed(p.presence))
+    // A phone off the foreground is silent as one closed (D805) – also one gone silent on it (`phoneSilent`, T4028): never „Brak zmian z iPhone”.
+    const awake = this.peers.filter((p) => !countsClosed(p.presence) && !phoneSilent(p, now, !oneDriveDown))
     return {
       oneDriveDown,
       sharedWith: oneDriveDown && this.leader.iLead ? awake.map(name) : [],
@@ -3828,7 +3833,8 @@ export class DataFolder {
 
   /** The bar's tones play here (spec „Włączony dźwięk gra na jednym komputerze”, A8-04); `recorders` – recording a lecture now. */
   soundHere(recorders: readonly string[], now = this.clock.now()): boolean {
-    return soundComputer({ now, self: { computer: this.o.computer, lastPresence: this.presence.own.lastPresence, soundPresence: this.presence.own.soundPresence, device: this.device }, peers: this.peers, leader: this.leader.leader, recorders, oneDriveRunning: this.o.oneDriveRunning() }) === this.o.computer
+    const own = this.presence.own
+    return soundComputer({ now, self: { computer: this.o.computer, lastPresence: own.lastPresence, soundPresence: own.soundPresence, device: this.device, state: own.state }, peers: this.peers, leader: this.leader.leader, recorders, oneDriveRunning: this.o.oneDriveRunning() }) === this.o.computer
   }
 
   /**

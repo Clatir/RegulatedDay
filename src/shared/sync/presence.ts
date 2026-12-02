@@ -40,7 +40,10 @@ export interface Presence {
   rulesVersion: number
   versions: VersionRun[]
   installing: string | null
-  /** The last presence at the computer (any input, also in the app) – what leadership is decided by. */
+  /**
+   * The last presence at the computer (any input, also in the app) – what leadership is decided by. A phone's (its last input on the
+   * foreground) is kept in its file as `phonePresence`, this field there empty (`presenceFile`, T4021).
+   */
   lastPresence: number | null
   lastUse: number | null
   lastOutsideInput: number | null
@@ -76,6 +79,21 @@ export const countsClosed = (p: { state: string; device?: Device }): boolean => 
 /** The name the window gives a device: a phone – „iPhone” (D800); a PC – its own name, its id without one. */
 export const deviceName = (p: { name: string; computer: string; device?: Device }): string => (p.device === 'phone' ? PHONE_NAME : p.name || p.computer)
 
+/**
+ * The devices offered as „Komputer nagrywający” (a block, the lectures; D816): the PCs – a phone records nothing; a phone chosen before stays
+ * offered while it is the choice.
+ */
+export const recorderChoices = <T extends { id: string; device?: Device }>(computers: readonly T[], chosen: string | null): T[] => computers.filter((c) => c.device !== 'phone' || c.id === chosen)
+
+/**
+ * The presence as its file holds it (T4021). A phone keeps its last input on the foreground in `phonePresence` and leaves `lastPresence` empty:
+ * a PC of a version before the phone knows no `device` and takes every presence file for a PC's – a phone's time there would make it hand the
+ * lead and the sound over to the phone, which takes neither while a PC is present (D805, D806). `presenceFrom` reads it back.
+ */
+export function presenceFile(p: Presence): Record<string, unknown> {
+  return p.device === 'phone' ? { ...p, lastPresence: null, phonePresence: p.lastPresence } : { ...p }
+}
+
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const STATES = new Set(['used', 'idle', 'disconnect', 'fewer', 'closed'])
@@ -100,7 +118,8 @@ export function presenceFrom(raw: unknown): Presence | null {
       ? raw.versions.filter(isPlain).flatMap((v) => (typeof v.version === 'string' && num(v.firstRun) != null ? [{ version: v.version, firstRun: num(v.firstRun)!, lastRun: num(v.lastRun) ?? num(v.firstRun)!, crashes: num(v.crashes) ?? 0 }] : [])).slice(-10)
       : [],
     installing: typeof raw.installing === 'string' ? raw.installing : null,
-    lastPresence: num(raw.lastPresence),
+    // A phone's own field (`presenceFile`, T4021); its `lastPresence` is for the versions before the phone – empty.
+    lastPresence: raw.device === 'phone' ? num(raw.phonePresence) : num(raw.lastPresence),
     lastUse: num(raw.lastUse),
     lastOutsideInput: num(raw.lastOutsideInput),
     state: STATES.has(raw.state as string) ? (raw.state as PresenceState) : 'idle',
