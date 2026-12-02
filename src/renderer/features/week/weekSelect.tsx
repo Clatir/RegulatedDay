@@ -30,7 +30,8 @@ export function stateOfWeek(state: HorizonBlock['state']): MenuState {
 /**
  * Whether „Przesuń resztę dnia o…” has a block to move on a day of the columns (N17, T2494 – their menu has no engine's verdict): from the earliest
  * of the selected blocks `ids` on (where the column draws it: a begun one where it began), a block the rest of the day moves (`HorizonBlock.pushable`
- * – the engine's rule: the push apart's, D367, and one without an hour of its own, D672).
+ * – the engine's rule `restShiftable`, D736–D739: a block of any kind but a session, a lecture, a class, a commute, a begun or taken off one – a fixed
+ * one selected moves itself; one without an hour of its own too, D672).
  */
 export function restLeftIn(day: { blocks: readonly GroupTile[] }, ids: readonly string[]): boolean {
   // D642: where the forecast puts them – an assumed tile drawn at its plan's place is no earlier for the push.
@@ -69,7 +70,7 @@ export interface GroupTile {
   forecastAt?: { startMin: number; endMin: number } | undefined
   state: HorizonBlock['state']
   movable?: boolean | undefined
-  /** „Przesuń resztę dnia o…” moves it (`HorizonBlock.pushable`, N17, D672); a bar of the month has none. */
+  /** „Przesuń resztę dnia o…” moves it (`HorizonBlock.pushable`, N17, D672, D736); a bar of the month has none. */
   pushable?: true | undefined
   named: MonthNamed
   cost?: { costs: Costs } | null | undefined

@@ -69,7 +69,7 @@ export interface MenuBlock {
   notToday?: boolean
   /** A block of a day gone by (the columns of „Tydzień”): the rest of its day is history – „Przesuń resztę dnia o…” leaves it. */
   pastDay?: boolean
-  /** Its day has no flexible block to move from the earliest selected one on (the columns, T2494 – no engine's verdict there). */
+  /** Its day has no block the rest of the day moves (D736–D739 – any but sessions, lectures, classes, commutes, begun and taken off ones, T3706) from the earliest selected one on (the columns, T2494 – no engine's verdict there). */
   restNone?: boolean
 }
 
@@ -178,7 +178,8 @@ const NONE_OPEN = 'Żaden z wybranych bloków nie jest do zrobienia (zaczęte, m
 const NOT_TODAY = 'Odwołać i zaparkować można tylko dzisiejsze bloki'
 const COSTS_UNKNOWN = 'Koszt zmienisz w „Tygodniu”, „3 dniach” albo w „Dziś”'
 const ROUTINE_ONLY = 'Rutynę wybierzesz tylko blokom podkategorii z rodzaju „rutyna”'
-const NONE_REST = 'Po tych blokach nie ma bloków elastycznych do przesunięcia (stałe, chronione, zaczęte, sesje i wykłady zostają)'
+// D736–D739: the rest moves blocks of every kind – only these stay (`restStaysKind`: a session, a lecture, a class – of a „zjazd”, remote, stationary –, a commute).
+const NONE_REST = 'Po tych blokach nie ma bloków do przesunięcia (zaczęte, sesje, wykłady, zajęcia i dojazdy zostają)'
 const ALL_PAST_DAYS = 'Wszystkie wybrane bloki są z minionych dni'
 
 /** The words of a menu's entry none of the blocks takes, by the one reason they all have (`SkipWhy` of the engine). */
@@ -247,7 +248,7 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
   const fieldWhy = verdictWhy(v?.fields)
   const costWhy = ctx.costsKnown === false ? COSTS_UNKNOWN : verdictWhy(v?.cost)
   const routineWhy = verdictWhy(v?.routine)
-  // The rest of the day (N17): any selected block says where it starts – only a day gone by, or no flexible block after them, leaves nothing.
+  // The rest of the day (N17): any selected block says where it starts – only a day gone by, or no block of the rest after them (D736), leaves nothing.
   const restWhy = v
     ? v.rest && v.rest.take === 0
       ? v.rest.skipped.includes('miniony')

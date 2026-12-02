@@ -42,7 +42,7 @@ przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstaw
 - `rigid.ts`: `anchorsToHours` (niewybrany „po bloku” ruszanego → `anchor: null`, `startMin` = miejsce na osi; bufor N7 idzie ze źródłem; zaczęty /
   zdjęty bez zmian), `overlapAfter` (na czym leżą ruszone: `blocks` – niestałe, niezaczęte, poza grupą ruszanego; blok grupy w tle trzyma przód;
   `fixedAt` – najwcześniejszy stały: planowany start, biegnący z przodu – start biegu, T3346), `overlapWords` („Nakłada się na 2 bloki · nakłada się na stały (12:30)”), `overrunOf` (biegnący z przodu nachodzi
-  na pierwszy elastyczny o własnej godzinie zaplanowany od jego startu – minuty = `run.to − onto.from`; tylko `restMovable`), teksty
+  na pierwszy blok pierwszego planu o własnej godzinie zaplanowany od jego startu – minuty = `run.to − onto.from`; tylko `restShiftable` – od D736 także stały i chroniony; nie sesja (też czekająca, D737), wykład, zajęcia – zjazdu, zdalne, stacjonarne –, dojazd (D738, D739), zaczęty; nie bufor ani regeneracja po bloku, T3722), teksty
   `overrunText` / `overrunAction`, `bufferProposalText`, `SPREAD_LABEL`, `BUFFER_INSERT_LABEL`.
 - `groupEdit.ts`: `shiftedPlan` (łaty: `shiftPatches` + `looseAlong` – zaznaczony za niezaznaczonym „po bloku”, którego `anchorsToHours` naprawdę przypiął (nie bufor, zaczęty, zdjęty), z godziną o tyle samo, T3467, T3472; poza dobą – `judgeGroup` 'poza dniem', T3471 – + `anchorsToHours` dla `take ∪ along`), `shiftedDay` → `pushed: []`, `spread` (= `groupPush`
   sprzed 1.42, na dniu przed zmianą), `overlap`. `groupDrag.ts`: w dniu – `shiftedDay` z `along`; na inny dzień – bez rozsuwania celu, `DraggedDay.spread`
@@ -66,7 +66,7 @@ przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstaw
 - `GroupLine` – drugi przycisk (`GroupAct`, `actGroupLine`: linia znika, akcja raz).
 
 ## Linie nad osią „Dziś” (`RigidLines.tsx`)
-- „Nachodzi na „X” · Przesuń resztę o N min” (dziś) – `runBlockGroup('today', [X], shiftRest N)`.
+- „Nachodzi na „X” · Przesuń resztę o N min” (dziś) – `runBlockGroup('today', [X], shiftRest N)` (D736: X i cała reszta po nim, stałe i chronione też).
 - „Regeneracja po „X” (N min) · Wstaw” (D711, D712; dziś i przyszłe; najbliższa propozycja – `nearestProposal`: koniec bloku źródłowego z prognozy
   dziś, z planu innego dnia) – `context.ts` `bufferProposals` / `insertedBuffer` (zwykły blok Regeneracji „po bloku”; miejsce i starty przesuniętych z
   dnia policzonego – `model.state`, `pushApart(…, { shown: true })`; długość przycięta `bufferRoom` do startu pierwszego stałego (czekającego), który nie
@@ -79,5 +79,5 @@ przesuwaniu, pauzę elastycznego przy starcie stałego (D350) i samoczynne wstaw
   po planowanym końcu w chwili startu stałego (`plannedEnd` < minuta startu) – `block.pause` jak D350 (z resztą grupy; T3346 zastępuje T3322). `timer.ts` `fixedStartPair` – para `block.fg` ↔ start (żywa, póki elastyczny biegnie w
   tle od tej chwili). Start stałego kliknięciem („Zacznij”) – `startEvents` `beside` (do planowanego końca; po nim – pauza): `block.fg` w tło, grupa biegnie;
   `besideFixed` rozpoznaje też taki start (`besideFixed(state, id, events)`: `block.fg` w tło i `block.start` stałego z tego samego kliknięcia w zdarzeniach dnia – odporne na `block.fix` i prośbę po fakcie, T3346). `engineView` – wiersz „X w tle od HH:MM (obok bloku stałego)”. `RULES_VERSION` 27.
-- „Wstałeś później?” (`lateWake.ts`): „Tak” przesuwa sztywno o opóźnienie także elastyczne bloki pracy poranka (`restMovable`) przed pierwszym stałym,
+- „Wstałeś później?” (`lateWake.ts`): „Tak” przesuwa sztywno o opóźnienie także elastyczne bloki pracy poranka (`restMovable` – reguła D672, bez zmian po D736) przed pierwszym stałym,
   potem skraca do granicy jak dotąd; przesunięty na stały – `shifts[].fixedAt` (`overlapAfter` na planie po „Tak”: bez zaparkowanych, także biegnący stały), w linii `LateWakeCard` „· nakłada się na stały” (bez przycinania, T3346).

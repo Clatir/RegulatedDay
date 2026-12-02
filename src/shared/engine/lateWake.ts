@@ -133,7 +133,7 @@ export function detectLateWake(ctx: DayContext, state: DayState, dayFile: DayFil
   // The rest of the morning before the first fixed block moves by the delay from its planned hour (one the push of the
   // move took further keeps its place), in their order (D488): routines, care and meals not begun, and every block the app
   // began by itself while you slept – a commute and a regeneration too (D490, T1150): its start is taken back.
-  // D708: the work of that morning too (a flexible block of its own hour the rest of the day would move – `restMovable`): nothing moves it by itself
+  // D708: the work of that morning too (a flexible block of its own hour the rest of the day moved before D736 – `restMovable`): nothing moves it by itself
   // any more, so „Tak” moves it rigidly by the delay, as „Przesuń resztę dnia o…” – then shortened to the boundary when it no longer fits.
   const info = new Map(state.blocks.map((x) => [x.id, x]))
   const shifts: LateWake['shifts'] = []

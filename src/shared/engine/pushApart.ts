@@ -8,6 +8,9 @@
  * there: the marker of variants judges it by its own conditions (the push is its trigger – `widget.ts`). Pure and
  * deterministic: the window shows the result while the block is dragged and writes the same once it is let go – what is
  * written is what the day shows after it (counted again until nothing moves, then once more for what is shown).
+ * „Przesuń resztę dnia o…” is no push apart: its blocks (D736–D739 – every kind but those of `restStaysKind`: sessions, lectures, classes – of a
+ * „zjazd”, remote, stationary –, commutes; and begun and taken off ones) are `restShiftable`; `restMovable` keeps the flexible ones of D672
+ * for the morning of „Wstałeś później?” only.
  */
 import { countLabel } from '../format'
 import type { PlanBlock } from '../model/plan'
@@ -78,13 +81,42 @@ export function pushable(b: BlockInfo, facts: DayFacts): boolean {
 }
 
 /**
- * A block „Przesuń resztę dnia o” moves later (D672): one the push apart moves (`pushable`), or – the same but without an hour of its own –
- * one that follows another („po bloku”: flexible, of the plan, of a kind the axis drags, in the foreground, not waiting, not protected,
- * not begun, parked or cancelled). A buffer of decompression never (it follows its block, N7); a block beside another goes with its group.
+ * A flexible block of the rest of the day as D672 had it – since D736 only the morning of „Wstałeś później?” (`lateWake.ts`) asks it: one the push
+ * apart moves (`pushable`), or – the same but without an hour of its own – one that follows another („po bloku”: flexible, of the plan, of a kind
+ * the axis drags, in the foreground, not waiting, not protected, not begun, parked or cancelled). A buffer of decompression never (it follows its
+ * block, N7); a block beside another goes with its group. „Przesuń resztę dnia o…” – `restShiftable`.
  */
 export function restMovable(b: BlockInfo, facts: DayFacts): boolean {
   if (b.anchor == null) return pushable(b, facts)
   if (b.decompress != null || b.fixed || b.waits || b.bg || b.alongside != null || b.protectedLife || b.rules.protected || !draggableKind(b)) return false
+  const f = facts.blocks.get(b.id)
+  return !f || (f.startedAt == null && f.parkedAt == null && f.cancelledAt == null)
+}
+
+/**
+ * A block of a kind „Przesuń resztę dnia o…” leaves where it stands (D736–D739, T3706, T3712, T3718): a trading session – a session of the layer
+ * and any block of a category of the kind „sesja”, yours too (a fixed one waits for „Zacznij”, `waits`) –, a lecture and a class (`lectureOrCommute`:
+ * of the layer, of a category of the kind „wykład”, of a „zjazd”, every day a block of the kind „dojazd” – „Dojazd, zajęcia stacjonarne”, the
+ * commute and the variant „Zajęcia”, D738 –) and every day a remote class (the kind „zajęcia zdalne”, D739) – with an hour of its own; one „po bloku”
+ * of a block of the rest goes with it, unwritten (D742, T3739). A block of the rest lying on one of them is said as on a fixed one (D739, T3719).
+ */
+export const restStaysKind = (b: BlockInfo): boolean => !draggableKind(b) || b.rules.kind === 'session' || b.rules.kind === 'remoteClass' || b.lectureOrCommute
+
+/**
+ * A block „Przesuń resztę dnia o…” never moves by itself: one of a kind that stays (`restStaysKind`), and a buffer of decompression and the
+ * regeneration put in after a block (D712, D713 – `restAfter`) „po bloku” – it follows its block, never written. One of them with an hour of its
+ * own (a buffer you changed, D582; its anchor turned into an hour) is a block of the rest as any – it moves by N with its block (T3713, replacing T3711).
+ */
+export const restKeepsKind = (b: BlockInfo): boolean => restStaysKind(b) || (b.anchor != null && (b.decompress != null || b.restAfter === true))
+
+/**
+ * A block „Przesuń resztę dnia o…” and the line „Nachodzi na „X” · Przesuń resztę o N min” move (D736, replacing D672's flexible ones only):
+ * every block of the plan of any other kind than `restKeepsKind` – flexible, fixed, protected (a meal, a sleep of yours, a regeneration), in the
+ * background – of its own hour or following another („po bloku”: it gets an hour, D672); a block begun (running, paused, ended), parked or
+ * cancelled stays; a block beside another goes with its group.
+ */
+export function restShiftable(b: BlockInfo, facts: DayFacts): boolean {
+  if (b.alongside != null || restKeepsKind(b) || (b.anchor == null && b.start == null)) return false
   const f = facts.blocks.get(b.id)
   return !f || (f.startedAt == null && f.parkedAt == null && f.cancelledAt == null)
 }

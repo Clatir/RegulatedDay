@@ -9,8 +9,10 @@ import type { MenuEntry } from '@renderer/components/ContextMenu'
 import { blockKey, blockMenu, blockMenuTitle, blockSummary, byStart, parseBlockKey, removeBlocksTarget, weekOrder, type BlockMenuOn, type GroupAction, type MenuBlock, type MenuCtx } from '@renderer/features/plan/groupMenu'
 import { commonCosts } from '@renderer/features/plan/BlockGroupMenu'
 import { restLeftIn, stateOfWeek } from '@renderer/features/week/weekSelect'
-import type { HorizonBlock } from '@shared/engine/week'
+import { horizonDay, type HorizonBlock } from '@shared/engine/week'
+import { placeLogical } from '@shared/time/day'
 import { useUi } from '@renderer/store/ui'
+import { block, lm, Scenario } from '../unit/engine/dsl'
 
 const CTX: MenuCtx = {
   groups: [{ group: 'praca', label: 'Praca', options: [{ value: 'analiza', label: 'Analiza' }, { value: 'nauka', label: 'Nauka' }] }, { group: 'zycie', label: 'Życie', options: [{ value: 'inne', label: 'Inne' }] }],
@@ -255,22 +257,39 @@ describe('„Przesuń resztę dnia o…” (N17, D584)', () => {
     expect(item(blockMenu([b('a', { pastDay: true }), b('b')], CTX, ON), 'block-menu-rest').disabled).toBeUndefined()
   })
 
-  it('kolumny (T2494): po zaznaczonych w ich dniach nic elastycznego – wyłączona z powodem; `restLeftIn` – od najwcześniejszego zaznaczonego', () => {
+  it('kolumny (T2494): po zaznaczonych w ich dniach nic do przesunięcia – wyłączona z powodem (D736–D739: zostają tylko zaczęte, sesje, wykłady, zajęcia i dojazdy); `restLeftIn` – od najwcześniejszego zaznaczonego', () => {
     const none = blockMenu([b('a', { restNone: true }), b('b', { restNone: true })], CTX, ON)
-    expect(item(none, 'block-menu-rest').disabled).toBe('Po tych blokach nie ma bloków elastycznych do przesunięcia (stałe, chronione, zaczęte, sesje i wykłady zostają)')
+    expect(item(none, 'block-menu-rest').disabled).toBe('Po tych blokach nie ma bloków do przesunięcia (zaczęte, sesje, wykłady, zajęcia i dojazdy zostają)')
     expect(item(blockMenu([b('a', { restNone: true }), b('b')], CTX, ON), 'block-menu-rest').disabled).toBeUndefined()
     const hb = (id: string, startMin: number, o: Partial<HorizonBlock> = {}) => ({ id, startMin, categoryId: 'inne', movable: true as const, background: false, ...o }) as HorizonBlock
-    // `pushable` – the engine's rule (a protected one, a fixed one, one in the background: not).
-    const day = { blocks: [hb('f', 600, { fixed: true, movable: undefined }), hb('p', 700, { categoryId: 'posilek' }), hb('x', 500, { pushable: true }), hb('bg', 800, { background: true })] }
+    // `pushable` – the engine's rule (D736 `restShiftable`: a session, a lecture, a begun one – not; the engine's side: `shift-rest.test.ts`).
+    const day = { blocks: [hb('f', 600, { fixed: true, session: true, movable: undefined }), hb('p', 700, { state: 'running', movable: undefined }), hb('x', 500, { pushable: true }), hb('l', 800, { fixed: true, movable: undefined })] }
     expect(restLeftIn(day, ['f'])).toBe(false)
     expect(restLeftIn(day, ['x'])).toBe(true)
     expect(restLeftIn({ blocks: [...day.blocks, hb('late', 900, { pushable: true })] }, ['f'])).toBe(true)
   })
 
+  it('kolumny (D736): sam blok stały na końcu dnia daje „Przesuń resztę dnia o…” – wykład nie (flagi z silnika, `horizonDay`)', () => {
+    const plan = [
+      block({ id: 'a', cat: 'inne', at: '10:00', min: 30, origin: 'user' }),
+      block({ id: 'F', cat: 'inne', at: '13:00', min: 60, fixed: true, origin: 'user' }),
+      block({ id: 'L', cat: 'inne', at: '15:00', min: 60, fixed: true, origin: 'lecture' })
+    ]
+    const s = new Scenario({ date: '2026-10-28', plan, settings: { transitionBufferMin: 0 } })
+    const ctx = s.contextAt(placeLogical('2026-10-27', lm('12:00')), { snapshot: { ...s.snapshot, blocks: [] } })
+    const day = horizonDay(ctx, 'future')
+    // Before 1.47 a fixed block was no block of the rest: from F nothing to move, the entry disabled.
+    expect(restLeftIn(day, ['F'])).toBe(true)
+    expect(restLeftIn(day, ['L'])).toBe(false)
+    const menuOf = (id: string) => blockMenu([b(id, { restNone: !restLeftIn(day, [id]) })], CTX, ON)
+    expect(item(menuOf('F'), 'block-menu-rest').disabled).toBeUndefined()
+    expect(item(menuOf('L'), 'block-menu-rest').disabled).toBe('Po tych blokach nie ma bloków do przesunięcia (zaczęte, sesje, wykłady, zajęcia i dojazdy zostają)')
+  })
+
   it('według silnika (T1720): nic do przesunięcia – wyłączona z powodem; dzień miniony – „już minęły”', () => {
     const none = { take: 0, skipped: [] }
     const off = blockMenu([b('a')], { ...CTX, judge: () => ({ rest: none }) }, ON)
-    expect(item(off, 'block-menu-rest').disabled).toBe('Po tych blokach nie ma bloków elastycznych do przesunięcia (stałe, chronione, zaczęte, sesje i wykłady zostają)')
+    expect(item(off, 'block-menu-rest').disabled).toBe('Po tych blokach nie ma bloków do przesunięcia (zaczęte, sesje, wykłady, zajęcia i dojazdy zostają)')
     const past = blockMenu([b('a')], { ...CTX, judge: () => ({ rest: { take: 0, skipped: ['miniony' as const] } }) }, ON)
     expect(item(past, 'block-menu-rest').disabled).toBe('Wszystkie wybrane bloki już minęły')
     expect(item(blockMenu([b('a')], { ...CTX, judge: () => ({ rest: { take: 3, skipped: [] } }) }, ON), 'block-menu-rest').disabled).toBeUndefined()
