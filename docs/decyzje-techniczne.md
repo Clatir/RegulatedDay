@@ -372,3 +372,10 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4088 | `fetchFile`: false dla nagrobka i elementu zniknionego, odmowa – jej błąd; `fetchDir` → `{ files, failed }`; host (`ensureLogs`) traktuje dzień z odmówionym logiem jak niepobrany (odczyt dnia odmawia, następny odczyt pyta ponownie). |
 | T4089 | Przebieg zamówiony w trakcie nieudanego przebiegu czeka na ponowienie po `nextAllowedAt` (uzupełnia T4080). |
 | T4090 | Sesja wysyłania: 416 → `GET` sesji, `nextExpectedRanges`, dalej tylko do przodu; rezygnacja → jedno `DELETE` adresu sesji bez czekania na wynik. |
+| T4200 | Szybki wpis na telefonie: `QuickApp` z `onSaved`/`onDone` w arkuszu od dołu (`phone-quick-sheet`), ten sam `quickAdd`/`quickAddMany`/podgląd słów co okno „Do skrzynki”; zapis zamyka arkusz i daje dymek `quickSavedText`; bez `onSaved`/`onDone` – okno PC bez zmian. |
+| T4201 | Powłoka: `usePhoneTab` = `main`/`more`/`phone` + `quick`; `App` stale zamontowany; zmiana `ui.page`/`ui.day` od środka wraca na okno; „Dziś” na „Dziś” = `openDay(null)`. |
+| T4202 | „Więcej” = `MORE_PAGES` z `PAGE_LABEL` + „Telefon” + „Szukaj” (`openSearch`). |
+| T4203 | Panel bloku na telefonie: `BlockSheet` (arkusz do 90 % wysokości, uchwyt z pointer capture, zamknięcie ≥ 90 px albo > 0,6 px/ms, tłem, „×”, Esc); `[data-phone-sheet]` w `DRAFT_OWN`. |
+| T4204 | `SidePanel compact`: zwijana sekcja „Dzień” pod osią (`daySummary` – ostrzeżenia, zaparkowane); `RoutineCards` poza zwinięciem; `CasesPanel` z „Zaplanuj” zamiast przeciągania. |
+| T4205 | Dotyk: reguły `phone.css` pod `[data-compact='true']` (≥ 44 px przyciski i pola, 36 px chipy); style PC bez zmian; nowe kontrolki renderera – przez te reguły. |
+| T4206 | `CasesPage` kompaktowo: wiersz sprawy w dwóch liniach (tytuł; szacunek, znaczniki, „Zaplanuj…”, ⋯). |
