@@ -74,6 +74,23 @@ describe('T3576: szacunek od kosztów w mocy w dniu dowodu', () => {
     const at = dayEnd(DATE)
     expect(costEvidence({ ...s.contextAt(at), now: at, asWritten: true }, s.stateAt(at, { asWritten: true }), true)!.costs).toEqual({ analiza: { head: 9, emotions: 3, senses: 3, body: 0 } })
   })
+
+  const evidenceOf = (s: Scenario) => costEvidence({ ...s.contextAt(dayEnd(DATE)), now: dayEnd(DATE), asWritten: true }, s.stateAt(dayEnd(DATE), { asWritten: true }), true)!
+
+  it('T3605: dzień aktualizacji (migawka godzinowa, zdarzenia kosztu całości) – koszty całego bloku (`wholeSettingsAt`), nie godzinowe', () => {
+    const s = new Scenario({ date: DATE, v: 25, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 } }).checkin('08:00', MID).ran('a', '09:00', '10:00')
+    // The update day: its snapshot made by 1.39 (an hour), its events written by the rules of the whole cost while it lasted.
+    for (const e of s.events as Array<{ v: number }>) e.v = 28
+    expect(s.snapshot.hourly).toBe(true)
+    expect(evidenceOf(s).costs).toEqual({ analiza: { head: 9, emotions: 3, senses: 3, body: 0 } })
+  })
+
+  it('T3605: zmiana „od dziś” w dniu dowodu – koszty minut odcinka ważone udziałem (31 minut po 9, 29 po 19 – zmiana od minuty po swojej), nie koszt z końca dnia', () => {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 } }).checkin('08:00', MID).ran('a', '09:00', '10:00')
+    const changed = { ...s.settings, categories: { ...s.settings.categories, analiza: { ...s.settings.categories.analiza!, costs: { head: 19, emotions: 3, senses: 3, body: 0 } } } }
+    s.raw({ k: 'day.snapshot', at: s.at('09:30'), dayType: 'zwykly', settings: changed, reason: 'today' }, '09:30')
+    expect(evidenceOf(s).costs!.analiza!.head).toBeCloseTo((31 * 9 + 29 * 19) / 60, 5)
+  })
 })
 
 describe('propozycje przeglądu bez zmian (przegląd xhigh: ten sam wynik co przed `count`)', () => {

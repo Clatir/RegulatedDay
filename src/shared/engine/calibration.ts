@@ -14,7 +14,7 @@ import { templateDurationOn, templateVersionOn, type Template } from '../model/p
 import type { RulesSettings } from '../model/settings'
 import { addDays } from '../time/zone'
 import { dayEnd } from '../time/day'
-import { settingsAtMinute, type DayContext, type DayState } from './day'
+import { settingsAtMinute, wholeSettingsAt, type DayContext, type DayState } from './day'
 import { costChangesOf, startCostOf } from './costChange'
 import { anchorEffect } from './energy'
 import { plannedSpan } from './blocks'
@@ -117,8 +117,9 @@ export interface CostEvidence {
    */
   count?: Record<string, number>
   /**
-   * 1.46.0, r1 (T3576): the costs in force for each key on the day (`costsOfKey` of the day's settings) – what the felt costs are counted from, so a later
-   * change of a cost never moves them; absent (an evidence made before it, a key without costs that day) – the costs in force now.
+   * 1.46.0, r1 (T3576, r2 T3605): the costs each key ran against that day – in each minute of evidence the whole cost of its settings then
+   * (`wholeSettingsAt`), averaged by the minutes' shares (fractions); what the felt costs are counted from, so a later change of a cost never moves them;
+   * absent (an evidence made before it, a key without costs that day) – the costs in force now.
    */
   costs?: Record<string, Costs>
 }
@@ -215,12 +216,30 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
   // D695, D696: a block costs its whole whatever its length – a minute of the evidence is the share 1 / its whole length (`whole`), so a block counts
   // at most 1, split between its keys (its cost changed while it ran) by its minutes under each.
   const byBlock = new Map<string, Map<string, number>>()
+  // T3605 (r2): the costs each key had in each minute of evidence – the whole cost a block of it read then (`wholeSettingsAt`: an „od dziś” change from
+  // its minute, the update day's snapshot of an hour as the wholes), summed by the minute's share (1 / its block's whole length); per settings once.
+  const ran: Record<string, { sum: Costs; share: number }> = {}
+  let settingsNow: RulesSettings | null = null
+  const ofKey = new Map<string, Costs | null>()
   for (let k = from; k < now; k++) {
     if (!fg[k]) continue
-    minutes[fg[k]!] = (minutes[fg[k]!] ?? 0) + 1
+    const key = fg[k]!
+    minutes[key] = (minutes[key] ?? 0) + 1
     const mine = byBlock.get(blockAt[k]!) ?? new Map<string, number>()
-    mine.set(fg[k]!, (mine.get(fg[k]!) ?? 0) + 1)
+    mine.set(key, (mine.get(key) ?? 0) + 1)
     byBlock.set(blockAt[k]!, mine)
+    const at = wholeSettingsAt(ctx.snapshot, state.facts, k)
+    if (at !== settingsNow) {
+      settingsNow = at
+      ofKey.clear()
+    }
+    if (!ofKey.has(key)) ofKey.set(key, costsOfKey(at, key))
+    const c = ofKey.get(key)
+    if (!c) continue
+    const share = 1 / whole.get(blockAt[k]!)!
+    const r = (ran[key] ??= { sum: { head: 0, emotions: 0, senses: 0, body: 0 }, share: 0 })
+    for (const p of POOLS) r.sum[p] += c[p] * share
+    r.share += share
   }
   const blocks: Record<string, number> = {}
   const count: Record<string, number> = {}
@@ -258,11 +277,11 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
       for (const p of POOLS) r[p] += (effect[p] * min) / total
     }
   }
-  // T3576: the costs each key had that day (the day's settings – as its keys were made).
-  const costs = Object.fromEntries(Object.keys(minutes).flatMap((key) => {
-    const c = costsOfKey(state.settings, key)
-    return c ? [[key, { ...c }]] : []
-  }))
+  // T3576, T3605: the costs each key ran against that day – the minutes' costs by their shares (a key with none – absent: the costs now count).
+  const costs = Object.fromEntries(
+    // Rounded to a millionth: the shares' sums never leave 8.999… of a cost of 9 all day.
+    Object.entries(ran).flatMap(([key, r]) => (r.share > 0 ? [[key, Object.fromEntries(POOLS.map((p) => [p, Math.round((r.sum[p] / r.share) * 1e6) / 1e6])) as unknown as Costs]] : []))
+  )
   return { minutes, blocks, residual, count, costs }
 }
 

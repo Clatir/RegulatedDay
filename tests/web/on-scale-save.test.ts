@@ -23,7 +23,7 @@ import { seriesFrom } from '@shared/model/series'
 import { settingsOn } from '@shared/model/settings'
 import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
-import { applyOnScale, FELT_MIN_BLOCKS, feltByItem, feltMark, forgetFeltCosts, onScaleView, useFeltCosts, type FeltCost } from '@renderer/features/costWizard/onScaleSave'
+import { applyOnScale, UNDO_TODAY_UNREAD_TEXT, FELT_MIN_BLOCKS, feltByItem, feltMark, forgetFeltCosts, onScaleView, useFeltCosts, type FeltCost } from '@renderer/features/costWizard/onScaleSave'
 import { resetSettingsFrom, useSettingsFrom } from '@renderer/features/settings/settingsStore'
 import { reloadData, useData } from '@renderer/store/data'
 import { useGroupLine } from '@renderer/store/groupLine'
@@ -54,6 +54,9 @@ let sent: EditEntry[][]
 let logged: EventIn[]
 let calibrationAsked: unknown[]
 let dayAsked: string[]
+/** Days whose file cannot be read now; a write of another path while the window reads the view again after its edit (once). */
+let unreadable: Set<string>
+let onReload: (() => void) | null
 let calibrationAnswer: () => Promise<CalibrationScreen>
 let answer: (list: EditEntry[]) => EditOutcome[]
 
@@ -104,16 +107,24 @@ beforeEach(async () => {
   logged = []
   calibrationAsked = []
   dayAsked = []
+  unreadable = new Set()
+  onReload = null
   calibrationAnswer = async () => ({ feltCosts: {} }) as unknown as CalibrationScreen
   answer = (list) => list.map(() => ({ status: 'applied' as const }))
   resetSettingsFrom()
   forgetFeltCosts()
   ;(window as unknown as { rd: Partial<RdApi> }).rd = {
-    dataView: () => Promise.resolve(view()),
+    dataView: () => {
+      const other = onReload
+      onReload = null
+      other?.()
+      return Promise.resolve(view())
+    },
     dayFiles: async (dates) => Object.fromEntries(dates.map((d) => [d, days[d] ?? null])),
     dayData: async (date) => {
       dayAsked.push(date)
-      return { date, dayFile: days[date] ?? null, nextFile: null, prevFile: null, events: events[date] ?? [], complete: true, unknown: false, away: false } as DayData
+      const unknown = unreadable.has(date)
+      return { date, dayFile: unknown ? null : (days[date] ?? null), nextFile: null, prevFile: null, events: events[date] ?? [], complete: !unknown, unknown, away: false } as DayData
     },
     edit: (list: EditEntry[]): Promise<EditOutcome[]> => {
       sent.push(list)
@@ -337,6 +348,41 @@ describe('przegląd xhigh r1 (T3575–T3580)', () => {
     expect(await applyOnScale({ kind: 'item', key: 'c:analiza' }, itemsNow(), values({ head: 12 }), 'block', { at: AT })).toBe(1)
     expect(dayAsked).toEqual([D1, TODAY])
     expect(logged).toEqual([expect.objectContaining({ k: 'day.snapshot', day: TODAY, reason: 'today' })])
+  })
+})
+
+describe('przegląd xhigh r2 (T3603–T3608)', () => {
+  it('T3606: szablon „tylko ten blok” – nieruszone pule z tego samego dnia, który pokazuje kafelek (dzień próbki wersji)', async () => {
+    // The template on Saturdays: the version from Thursday 1.01 is shown on Saturday 3.01; „Analiza” costs 20 from Friday 2.01.
+    templates = [{ ...templates[0]!, weekdays: [6] }]
+    rdJson = { ...rdJson, settings: [{ id: 'x', from: '2099-01-02', at: null, made: 1, patch: { categories: { analiza: { costs: c(20, 3, 3, 0) } } } }] }
+    await reloadData()
+    const t = dayTarget({ where: 'template', ref: 't1', version: '2099-01-01', blockId: 'tb', costs: c(20, 3, 3, 0) })
+    expect(await applyOnScale(t, itemsNow(), values({ body: 4 }), 'block', { at: AT })).toBe(1)
+    expect(templateFrom(templates[0])!.versions[1]!.blocks[0]!.costs).toEqual(c(20, 3, 3, 4))
+  })
+
+  it('T3607: `block.cost` zaczętego bloku w tej samej turze co `edit` – zapis innej drogi w czasie ponownego odczytu widoku idzie po nim, nie przed', async () => {
+    days[TODAY] = fileOf(TODAY, [flex('x', '04:30', 60)])
+    events[TODAY] = [started(TODAY, 'x', '04:30')]
+    const other: EventIn = { k: 'block.cost', day: TODAY, block: 'x', costs: c(1, 1, 1, 1) }
+    // The first read of the view after the edit: another path's (newer) change of the block's cost.
+    answer = (list) => {
+      onReload = () => void logged.push(other)
+      return list.map(() => ({ status: 'applied' as const }))
+    }
+    expect(await applyOnScale(dayTarget({ ref: TODAY }), itemsNow(), values({ head: 15 }, { 'c:inne': { head: 1 } }), 'block', { at: AT })).toBe(2)
+    expect(logged).toEqual([{ k: 'block.cost', day: TODAY, block: 'x', costs: c(15, 3, 3, 0) }, other])
+  })
+
+  it('T3608: „Cofnij” „od dziś” bez odczytu dzisiejszego dnia – linia zostaje, dymek bez „wybierz od jutra”', async () => {
+    useSettingsFrom.setState({ mode: 'today', date: null })
+    expect(await applyOnScale({ kind: 'item', key: 'c:analiza' }, itemsNow(), values({ head: 12 }), 'block', { at: AT })).toBe(1)
+    unreadable.add(TODAY)
+    await expect(line('settings')!.undo()).rejects.toBeInstanceOf(Error)
+    const said = toasts().filter((x) => x.startsWith('Nie zapisano'))
+    expect(said).toEqual([`Nie zapisano: ${UNDO_TODAY_UNREAD_TEXT}`])
+    expect(said[0]).not.toContain('od jutra')
   })
 })
 

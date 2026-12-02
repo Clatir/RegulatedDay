@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { PoolPatterns, WizardItem, WizardScale } from '@shared/engine/costWizard'
-import type { OnScaleTarget, OnScaleValues } from '@shared/engine/onScale'
+import { onScalePlan, type OnScaleTarget, type OnScaleValues } from '@shared/engine/onScale'
 import type { CategoryRules, Costs } from '@shared/model/categories'
 import type { Routine } from '@shared/model/routines'
 import {
@@ -17,6 +17,7 @@ import {
   otherItems,
   pickedValue,
   poolChanges,
+  feltKeyOf,
   followedSource,
   savedChoice,
   scaleDraft,
@@ -106,17 +107,28 @@ describe('liczby wiersza', () => {
     }
   })
 
-  it('cel-blok z zapisem do źródła: pozycje bez własnego kosztu, idące za źródłem, pokazują nowe liczby źródła (T3601)', () => {
-    const values = { self: { head: 30 }, others: {} }
+  it('cel-blok z zapisem do źródła: pozycje bez własnego kosztu, idące za źródłem, pokazują liczby, które plan naprawdę zapisze (T3601, T3603)', () => {
+    // 30,4 zaokrąglone do 30, 150 przycięte do 100, pula równa obecnej (emocje 0) – bez zmiany, więc nie idzie do źródła.
+    const values = { self: { head: 30.4, emotions: 0, senses: 150 }, others: {} }
+    const follow = followedSource(BLOCK, 'source', onScalePlan(BLOCK, ITEMS, values, 'source').self, ROW)!
+    expect(follow).toEqual({ key: 'c:praca', pools: { head: 30, senses: 100 } })
     const mail = ITEMS[1]!
-    expect(shownScale(ROW, values, mail, 'head', 'c:praca')).toBe(30)
+    expect(shownScale(ROW, values, mail, 'head', follow)).toBe(30)
+    expect(shownScale(ROW, values, mail, 'senses', follow)).toBe(100)
+    expect(shownScale(ROW, values, mail, 'emotions', follow)).toBe(5)
     expect(shownScale(ROW, values, mail, 'head', null)).toBe(15)
-    expect(shownScale(ROW, values, mail, 'emotions', 'c:praca')).toBe(5)
     // Z własnym kosztem albo za inną bazą – bez zmiany.
-    expect(shownScale(ROW, values, item('v:x/y', { origin: 'manual', current: c(7), baseKey: 'c:praca' }), 'head', 'c:praca')).toBe(7)
-    expect(shownScale(ROW, values, item('v:x/z', { origin: 'unset', current: c(7), baseKey: 'c:inna' }), 'head', 'c:praca')).toBe(7)
+    expect(shownScale(ROW, values, item('v:x/y', { origin: 'manual', current: c(7), baseKey: 'c:praca' }), 'head', follow)).toBe(7)
+    expect(shownScale(ROW, values, item('v:x/z', { origin: 'unset', current: c(7), baseKey: 'c:inna' }), 'head', follow)).toBe(7)
     const d = scaleDraft(SCALE, null, ROW, values, '2026-12-02T08:00:00.000Z')
-    expect(scaleRowView(ROW, values, mail, 'head', d, 'c:praca')).toMatchObject({ value: 30, ghost: 15 })
+    expect(scaleRowView(ROW, values, mail, 'head', d, follow)).toMatchObject({ value: 30, ghost: 15 })
+  })
+
+  it('liczby bloku równe obecnym nie idą do źródła – wiersze za źródłem zostają jak są (T3603)', () => {
+    const values = { self: { head: 20 }, others: {} }
+    const follow = followedSource(BLOCK, 'source', onScalePlan(BLOCK, ITEMS, values, 'source').self, ROW)!
+    expect(follow.pools).toEqual({})
+    expect(shownScale(ROW, values, ITEMS[1]!, 'head', follow)).toBe(15)
   })
 
   it('wzorzec z podpowiedzi to romb: `pattern` z wzorców szkicu', () => {
@@ -189,9 +201,17 @@ describe('wybór dla bloku (D734)', () => {
   })
 
   it('źródło, do którego idą liczby bloku, jest „śledzone” tylko przy zapisie do źródła (T3601)', () => {
-    expect(followedSource(BLOCK, 'source')).toBe('c:praca')
-    expect(followedSource(BLOCK, 'block')).toBeNull()
-    expect(followedSource({ kind: 'item', key: 'c:praca' }, 'source')).toBeNull()
+    const self = c(21)
+    expect(followedSource(BLOCK, 'source', self, ROW)).toEqual({ key: 'c:praca', pools: { head: 21 } })
+    expect(followedSource(BLOCK, 'block', self, ROW)).toBeNull()
+    expect(followedSource({ kind: 'item', key: 'c:praca' }, 'source', self, ROW)).toBeNull()
+  })
+
+  it('znak „faktycznie” celu: pozycja – jej klucz, blok i formularz – pozycja, z której biorą koszt; nowa rzecz – żaden (T3604)', () => {
+    expect(feltKeyOf({ kind: 'item', key: 'c:praca' })).toBe('c:praca')
+    expect(feltKeyOf(BLOCK)).toBe('c:praca')
+    expect(feltKeyOf({ kind: 'form', name: 'x', costs: c(0), sourceKey: 'v:praca/mail', typicalMin: 60 })).toBe('v:praca/mail')
+    expect(feltKeyOf({ kind: 'form', name: 'Nowa', costs: c(0), sourceKey: null, typicalMin: 60 })).toBeNull()
   })
 
   it('napis źródła: podkategoria, wariant albo rutyna – „wszystkie bloki bez własnego kosztu”', () => {

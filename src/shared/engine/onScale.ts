@@ -114,7 +114,8 @@ const parentOf = (key: string | null | undefined): string | null => {
  * T3575 (r1): the items the window leaves out – of its list (`otherItems` of the screen) and of its save: the item the target stands for (an item; the
  * item a form edits; a block's source – chosen below the list, never set twice), and what the window's save from the bar's date would lay over a form's
  * own save from today: a form that writes a subcategory's list of variants (a variant's ✎, a new variant – `variantsOf`) – every variant of it (the list
- * is written whole); a subcategory's form – its variants without costs of their own (the window would copy its numbers of before into them, T3481).
+ * is written whole); a subcategory's form – every item following it without costs of its own (variants, routines – T3604; the window would copy its
+ * numbers of before into them, T3481).
  */
 export function excludedKeys(target: OnScaleTarget, items: readonly WizardItem[]): Set<string> {
   if (target.kind === 'item') return new Set([target.key])
@@ -123,7 +124,8 @@ export function excludedKeys(target: OnScaleTarget, items: readonly WizardItem[]
   if (target.sourceKey) out.add(target.sourceKey)
   const list = target.variantsOf ?? parentOf(target.sourceKey)
   if (list) for (const it of items) if (it.kind === 'variant' && it.parentKey === list) out.add(it.key)
-  if (target.sourceKey?.startsWith('c:')) for (const it of items) if (it.kind === 'variant' && it.parentKey === target.sourceKey && it.origin === 'unset') out.add(it.key)
+  // T3604 (r2): a subcategory's form – every item that follows it without costs of its own (its variants; the routines of a subcategory of the kind „rutyna”).
+  if (target.sourceKey?.startsWith('c:')) for (const it of items) if (it.origin === 'unset' && it.baseKey === target.sourceKey) out.add(it.key)
   return out
 }
 
@@ -159,8 +161,8 @@ function setPools(v: Partial<Record<Pool, number>> | undefined): Partial<Record<
 /**
  * The plan of one save (K3, T3562): the rows of the list as the configurator makes them (`summaryRows` – T3481, T3536), the target's part: an item's
  * numbers are its row (`self`), a block's with `'source'` its source's row, with `'block'` its own pools moved (`block`); a form writes nothing.
- * r1: the items `excludedKeys` leaves out never count from `others` (T3575); a pool of `self` at the target's number now is no change – it writes
- * nothing, to the source neither (T3578).
+ * r1: the items `excludedKeys` leaves out never count from `others` (T3575); a pool of `self` at the target's number now is no change for a block – it
+ * writes nothing, to the source neither (T3578); r2: an item's `self` goes whole to its row (T3603 – the configurator's rules decide what changes).
  */
 export function onScalePlan(target: OnScaleTarget, items: readonly WizardItem[], values: OnScaleValues, choice: BlockChoice = 'block'): OnScalePlan {
   const row = targetRow(target, items)
@@ -174,7 +176,9 @@ export function onScalePlan(target: OnScaleTarget, items: readonly WizardItem[],
     const pools = setPools(v)
     if (Object.keys(pools).length) list.push([key, pools])
   }
-  if (target.kind === 'item' && selfChanged) list.push([target.key, moved])
+  // T3603 (r2): an item's numbers whole – `summaryRows` drops a pool that changes nothing, and keeps one left at its number while its base moves (T3536).
+  const set = setPools(values.self)
+  if (target.kind === 'item' && Object.keys(set).length) list.push([target.key, set])
   if (target.kind === 'block' && choice === 'source' && selfChanged) list.push([target.sourceKey, moved])
   // `Object.fromEntries`: an item key such as „__proto__” stays a key (as `draftFrom`).
   const patterns = Object.fromEntries(POOLS.map((p) => [p, { light: null, heavy: null, regen: null }])) as WizardDraft['patterns']

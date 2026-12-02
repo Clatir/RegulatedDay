@@ -122,7 +122,19 @@ describe('plan zapisu', () => {
     expect(p.selfChanged).toBe(false)
     expect(onScaleCount(own, items, values({ head: 20 }), 'source')).toBe(0)
     expect(onScalePlan(own, items, values({ head: 20, body: 4 }), 'block').block).toEqual({ body: 4 })
-    expect(onScalePlan({ kind: 'item', key: 'c:analiza' }, items, values({ head: 9, senses: 5 }), 'block').draft.values).toEqual({ 'c:analiza': { senses: 5 } })
+  })
+
+  it('T3603: cel-pozycja – liczby `self` bez filtra T3578 (`summaryRows` odrzuca prawdziwy brak zmiany); wariant bez kosztu zostawiony na 3, gdy podkategoria idzie na 10 – pisze 3 (T3536)', () => {
+    const t: OnScaleTarget = { kind: 'item', key: 'v:sprawy/przy-komputerze' }
+    const p = onScalePlan(t, items, values({ head: 3 }, { 'c:sprawy': { head: 10 } }), 'block')
+    expect(p.rows.filter((r) => r.writes).map((r) => [r.key, r.after.head])).toEqual([
+      ['c:sprawy', 10],
+      ['v:sprawy/przy-komputerze', 3]
+    ])
+    expect(onScaleCount(t, items, values({ head: 3 }, { 'c:sprawy': { head: 10 } }))).toBe(2)
+    // Its number as now and the base unmoved – nothing (the configurator's rule).
+    expect(onScaleCount(t, items, values({ head: 3 }))).toBe(0)
+    expect(onScalePlan({ kind: 'item', key: 'c:analiza' }, items, values({ head: 9, senses: 5 }), 'block').rows.filter((r) => r.writes).map((r) => r.changed)).toEqual([['senses']])
   })
 
   it('pozycja: liczby celu to jej wiersz; formularz – nic nie pisze, a pozycja, którą edytuje, jest poza zapisem okna (T3575)', () => {
@@ -144,6 +156,11 @@ describe('T3575: co okno pomija (lista i zapis) – `excludedKeys`', () => {
     // Variants of their own (regeneration's) do not follow it: they stay on the list.
     expect([...excludedKeys(form({ sourceKey: 'c:regeneracja' }), items)]).toEqual(['c:regeneracja'])
     expect([...excludedKeys(form({ sourceKey: null }), items)]).toEqual([])
+  })
+
+  it('T3604: formularz podkategorii – każda pozycja bez własnego kosztu, która za nią idzie: także rutyna bez kosztu za podkategorią rodzaju „rutyna”', () => {
+    expect(item('r:r1')).toMatchObject({ origin: 'unset', baseKey: 'c:rutyny' })
+    expect([...excludedKeys(form({ sourceKey: 'c:rutyny' }), items)].sort()).toEqual(['c:rutyny', 'r:r1'])
   })
 
   it('formularz wariantu (✎ i nowy – `variantsOf`) – wszystkie warianty jego podkategorii: zapis okna nie pisze ich listy od daty „Zmiana od”', () => {

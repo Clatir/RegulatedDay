@@ -35,12 +35,12 @@ export function pickedValue(values: OnScaleValues, row: Pick<WizardItem, 'key'>,
 }
 
 /** The number a row shows: the one set; an event without a cost of its own follows its base's number set in this window (T3481); else the cost it has now. */
-export function shownScale(row: Pick<WizardItem, 'key'>, values: OnScaleValues, it: WizardItem, pool: Pool, follow: string | null = null): number {
+export function shownScale(row: Pick<WizardItem, 'key'>, values: OnScaleValues, it: WizardItem, pool: Pool, follow: FollowedSource | null = null): number {
   const own = pickedValue(values, row, it.key, pool)
   if (own != null) return own
   const inherited = it.origin === 'unset' && it.baseKey ? pickedValue(values, row, it.baseKey, pool) : null
-  // T3601: a block's numbers going to its source (`follow`, the source's key) are the numbers of every event that costs as the source.
-  const viaSource = inherited == null && follow != null && it.origin === 'unset' && it.baseKey === follow ? (values.self[pool] ?? null) : null
+  // T3601: a block's numbers going to its source (`follow`) are the numbers of every event that costs as the source – the pools the plan really writes (T3603).
+  const viaSource = inherited == null && follow != null && it.origin === 'unset' && it.baseKey === follow.key ? (follow.pools[pool] ?? null) : null
   return inherited ?? viaSource ?? it.current[pool]
 }
 
@@ -56,7 +56,7 @@ export function scaleDraft(scale: WizardScale, hint: WizardHint | null, row: Pic
 const BASE_WORD: Record<string, string> = { c: 'podkategoria', v: 'wariant', r: 'rutyna' }
 
 /** What a row of the window says: the dot at the number it has (or was moved to), the dashed circle where it was, the words. */
-export function scaleRowView(row: Pick<WizardItem, 'key'>, values: OnScaleValues, it: WizardItem, pool: Pool, draft: Pick<WizardDraft, 'scale' | 'patterns'>, follow: string | null = null): RowView {
+export function scaleRowView(row: Pick<WizardItem, 'key'>, values: OnScaleValues, it: WizardItem, pool: Pool, draft: Pick<WizardDraft, 'scale' | 'patterns'>, follow: FollowedSource | null = null): RowView {
   const now = it.current[pool]
   const shown = shownScale(row, values, it, pool, follow)
   const parts = [wordOf(draft.scale, shown)]
@@ -122,8 +122,25 @@ export const asksChoice = (target: OnScaleTarget, items: readonly WizardItem[], 
  */
 export const savedChoice = (target: OnScaleTarget, items: readonly WizardItem[], chosen: BlockChoice, asks: boolean): BlockChoice => (sourceItem(target, items) ? (asks ? chosen : defaultChoice(target)) : 'block')
 
-/** T3601: the key of the source a block's numbers go to with the saved choice 'source' (the events costing as it follow them); none – null. */
-export const followedSource = (target: OnScaleTarget, saving: BlockChoice): string | null => (target.kind === 'block' && saving === 'source' ? target.sourceKey : null)
+/** T3601, T3603: the source a block's numbers go to and the pools the save really writes there. */
+export interface FollowedSource {
+  key: string
+  pools: Partial<Record<Pool, number>>
+}
+
+/**
+ * T3601, T3603: with the saved choice 'source' the events costing as the source follow the block's numbers – only the pools the plan writes (`onScalePlan`: a pool at the
+ * block's number now is no change, a number is rounded and kept in the range): `self` – the plan's four numbers of the target, `row` – the target's row. None – null.
+ */
+export function followedSource(target: OnScaleTarget, saving: BlockChoice, self: Costs, row: Pick<WizardItem, 'current'>): FollowedSource | null {
+  if (target.kind !== 'block' || saving !== 'source') return null
+  const pools: Partial<Record<Pool, number>> = {}
+  for (const p of POOLS) if (self[p] !== row.current[p]) pools[p] = self[p]
+  return { key: target.sourceKey, pools }
+}
+
+/** T3604: the item the calibration's mark of the target's row is read for – an item itself; a block and a form – the item they take their cost from (what the calibration knows); none – null. */
+export const feltKeyOf = (target: OnScaleTarget): string | null => (target.kind === 'item' ? target.key : target.sourceKey)
 
 // --- the item key a block takes its cost from ---
 

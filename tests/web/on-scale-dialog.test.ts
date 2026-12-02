@@ -355,3 +355,39 @@ describe('formularz nowego wariantu (T3575)', () => {
     expect(list.querySelector(`[data-axis="${CSS.escape(variant.parentKey!)}"]`)).not.toBeNull()
   })
 })
+
+describe('znak „faktycznie” celu-bloku i formularza (T3604) i liczby za źródłem (T3603)', () => {
+  const BLK = 'b:day:2026-12-02::b3'
+  const block = (over: Partial<Extract<OnScaleTarget, { kind: 'block' }>> = {}): OnScaleTarget => ({ kind: 'block', where: 'day', ref: TODAY, version: null, blockId: 'b3', name: 'Blok', sourceKey: first.key, costs: c(20), own: true, typicalMin: 45, ...over })
+
+  it('wiersz celu-bloku czyta znak po źródle bloku', async () => {
+    felt = new Map([[first.key, { value: 12, title: 'faktycznie ok. 12 (z 7 bloków)' }]])
+    await open(block())
+    const mark = q('on-scale-target')!.querySelector<HTMLElement>('[data-testid="axis-felt"]')!
+    expect(mark.getAttribute('data-value')).toBe('12')
+    // Źródło bloku nie powtarza się na liście, więc znaku nie ma w drugim miejscu.
+    expect(all('axis-felt')).toHaveLength(1)
+  })
+
+  it('wiersz celu-formularza czyta znak po edytowanej pozycji; nowa rzecz – bez znaku', async () => {
+    felt = new Map([[first.key, { value: null, title: 'za mało danych (3/5)' }]])
+    await open({ kind: 'form', name: first.name, costs: first.current, sourceKey: first.key, typicalMin: 60 })
+    expect(q('on-scale-target')!.querySelector('[data-testid="felt-few"]')).not.toBeNull()
+    await act(async () => root!.unmount())
+    root = createRoot(host!)
+    await open({ kind: 'form', name: 'Nowa', costs: c(5), sourceKey: null, typicalMin: 60 })
+    expect(q('on-scale-target')!.querySelector('[data-testid="felt-few"]')).toBeNull()
+  })
+
+  it('zapis do źródła: wiersz za źródłem idzie tylko za pulami, które plan zapisze (liczba równa obecnej – bez zmiany)', async () => {
+    const follower = ITEMS.find((i) => i.origin === 'unset' && i.baseKey != null)!
+    await open(block({ own: false, sourceKey: follower.baseKey!, costs: c(20, 3) }))
+    // Pula emocji: cel z 3 → 4 i z powrotem na 3 (równa obecnej) – nie idzie do źródła; głowa → 21 idzie.
+    await key(axis(BLK), 'ArrowRight')
+    expect(now(follower.key)).toBe(21)
+    await click(q('on-scale-tab-emotions'))
+    await key(axis(BLK), 'ArrowRight')
+    await key(axis(BLK), 'ArrowLeft')
+    expect(now(follower.key)).toBe(follower.current.emotions)
+  })
+})

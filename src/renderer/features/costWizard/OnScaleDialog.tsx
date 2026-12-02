@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_SCALE, hintValue } from '@shared/engine/costWizard'
-import { onScaleCount, targetRow, type BlockChoice } from '@shared/engine/onScale'
+import { onScaleCount, onScalePlan, targetRow, type BlockChoice } from '@shared/engine/onScale'
 import { POOLS, type Pool } from '@shared/model/categories'
 import { Dialog } from '../../components/Dialog'
 import { cx, Segmented } from '../../components/ui'
@@ -17,7 +17,7 @@ import { POOL_COLOR } from '../plan/energyDraw'
 import { useWizardStored } from './costWizardSave'
 import { closeOnScale, useOnScale, type OnScaleOpen } from './onScaleStore'
 import { feltMark, useFeltCosts, applyOnScale } from './onScaleSave'
-import { asksChoice, BLOCK_ONLY_TEXT, defaultChoice, followedSource, formCosts, NO_VALUES, onScaleTitle, otherItems, poolChanges, savedChoice, scaleDraft, scaleRowView, selfChanged, sourceChoiceText, sourceItem, tabText, withScaleValue } from './onScaleView'
+import { asksChoice, BLOCK_ONLY_TEXT, defaultChoice, feltKeyOf, followedSource, formCosts, NO_VALUES, onScaleTitle, otherItems, poolChanges, savedChoice, scaleDraft, scaleRowView, selfChanged, sourceChoiceText, sourceItem, tabText, withScaleValue } from './onScaleView'
 import { AxisHeader } from './PoolStep'
 import { PoolRow } from './PoolRow'
 import { useWizardItems } from './useWizardItems'
@@ -54,7 +54,8 @@ export function OnScaleDialog({ open, onClose }: { open: OnScaleOpen; onClose: (
   const active = activeKey != null && order.includes(activeKey) ? activeKey : row.key
   const ask = asksChoice(target, items, row, values)
   const saving = savedChoice(target, items, choice, ask)
-  const follow = followedSource(target, saving)
+  const plan = onScalePlan(target, items, values, saving)
+  const follow = followedSource(target, saving, plan.self, row)
   const count = onScaleCount(target, items, values, saving)
   const source = sourceItem(target, items)
   // The window opens on the event's own slider: the keys go to it at once (the dialog's own first focus – the search – goes before this effect).
@@ -77,6 +78,7 @@ export function OnScaleDialog({ open, onClose }: { open: OnScaleOpen; onClose: (
     })
   const rowProps = (it: typeof row, isTarget: boolean) => {
     const parent = it.parentKey ? (names.get(it.parentKey) ?? null) : null
+    const feltFor = isTarget ? feltKeyOf(target) : it.key
     return {
       it,
       items,
@@ -86,7 +88,8 @@ export function OnScaleDialog({ open, onClose }: { open: OnScaleOpen; onClose: (
       parentShown: !isTarget && it.parentKey != null && shownKeys.has(it.parentKey),
       tail: '',
       hint: hintValue(hint, it.key, pool, items),
-      felt: feltMark(felt, it.key, pool),
+      // T3604: the target's mark is the one of the item it takes its cost from (a block's source, a form's edited item).
+      felt: feltFor == null ? null : feltMark(felt, feltFor, pool),
       view: scaleRowView(row, values, it, pool, draft, follow),
       plain: true,
       target: isTarget,
