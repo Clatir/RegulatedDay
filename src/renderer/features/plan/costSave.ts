@@ -16,11 +16,12 @@ import type { RegenAfter } from '@shared/model/categories'
 import { dayRaw } from '@shared/data/dayEdits'
 import { paths } from '@shared/data/paths'
 import { blockInfos } from '@shared/engine/blocks'
-import { begunBasis, COST_DAY_GONE_TEXT, COST_ENDED_TEXT, COST_PASSED_TEXT, COST_TAKEN_OFF_TEXT, costChangesOf, costEditable, windowPassed } from '@shared/engine/costChange'
-import { routineCostsIn } from '@shared/engine/day'
+import { begunBasis, begunCosts, COST_DAY_GONE_TEXT, COST_ENDED_TEXT, COST_PASSED_TEXT, COST_TAKEN_OFF_TEXT, costChangesOf, costEditable, windowPassed } from '@shared/engine/costChange'
+import { routineCostsIn, settingsAtMinute, wholeSettingsAt } from '@shared/engine/day'
 import { idxOf } from '@shared/engine/grid'
 import type { SeriesScope } from '@shared/api'
 import type { Costs } from '@shared/model/categories'
+import { blockCosts } from '@shared/model/blockCosts'
 import { sameOwnCosts, type PlanBlock } from '@shared/model/plan'
 import { logicalDayOf } from '@shared/time/day'
 import type { RawRecord } from '@shared/api'
@@ -60,11 +61,13 @@ export interface CostAsk {
 export const COST_KEPT_TEXT = 'Koszt tego bloku zmienił się od tego czasu – został.'
 
 /** The block as its day is now: in the plan (null – begun outside it), begun or not, and the day's file the edit is made on; `own` – its own cost at `at`. */
-interface Now {
+export interface Now {
   block: PlanBlock | null
   begun: boolean
   file: RawRecord | null
   own: () => Costs | null
+  /** Added (1.46.0, T3577): the block's whole cost at `at` as its tile tells it (own, else its routine's, variant's, subcategory's); null – not known. */
+  costs: () => Costs | null
 }
 
 /** A block of today not begun whose time passed by the clock (`windowPassed` – as the forecast drops it). */
@@ -80,7 +83,7 @@ function passedNow(day: PlannedDay, id: string, at: number): boolean {
  * The day read now and what it says of the block; a string – why its cost may not be changed. `costGate` false – a field that is not the cost
  * („Regeneracja po bloku”, D713: also of a block over or gone by today): only a day gone by and a block no more refuse it (review xhigh r3).
  */
-async function blockNowOf(date: string, id: string, at = Date.now(), costGate = true): Promise<Now | string> {
+export async function blockNowOf(date: string, id: string, at = Date.now(), costGate = true): Promise<Now | string> {
   const today = logicalDayOf(at)
   if (date < today) return COST_DAY_GONE_TEXT
   const day = await plannedDay(date, at)
@@ -92,7 +95,17 @@ async function blockNowOf(date: string, id: string, at = Date.now(), costGate = 
   if (!begun && !block) return MOVE_GONE_TEXT
   const passed = costGate && !begun && date === today && passedNow(day, id, at)
   if (costGate && !costEditable(f, false, passed)) return begun ? COST_ENDED_TEXT : passed ? COST_PASSED_TEXT : COST_TAKEN_OFF_TEXT
-  return { block, begun, file: day.file, own: () => ownNow(day, id, block, begun, at) }
+  return { block, begun, file: day.file, own: () => ownNow(day, id, block, begun, at), costs: () => costsNow(day, id, begun, at) }
+}
+
+/** The block's whole cost at `at` (T3577): a begun one as its tile (`begunCosts`), one not begun – `blockCosts` with the whole settings of the minute. */
+function costsNow(day: PlannedDay, id: string, begun: boolean, at: number): Costs | null {
+  const g = day.facts.grid
+  const k = idxOf(g, at)
+  const info = blockInfos(g, day.ctx.plan, day.facts, day.ctx.snapshot.settings, routineCostsIn(day.ctx)).find((b) => b.id === id)
+  if (!info) return null
+  if (!begun) return blockCosts(info, wholeSettingsAt(day.ctx.snapshot, day.facts, k).categories, info.rules).costs
+  return begunCosts(day.ctx, { facts: day.facts, settings: settingsAtMinute(day.ctx.snapshot, day.facts, k).settings, now: k }, info, undefined, k).costs
 }
 
 /** The block's own cost now: one not begun – its plan's; a begun one – from its start and its changes at this minute (`begunBasis`, as its tile). */

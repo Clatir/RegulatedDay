@@ -11,6 +11,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { paths } from '@shared/data/paths'
+import { categoryKey, DEFAULT_TYPICAL_MIN } from '@shared/engine/costWizard'
 import { newId } from '@shared/model/ids'
 import { calendarOfCategory, DEFAULT_CALENDAR_ID, setCategoryCalendarRaw } from '@shared/model/calendars'
 import type { Costs } from '@shared/model/categories'
@@ -22,6 +23,7 @@ import { Field, Toggle } from '../../components/ui'
 import { useBusy } from '../../lib/busy'
 import { commitActiveField } from '../../lib/commit'
 import { isSaved, saveRecord, useData } from '../../store/data'
+import { OnScaleButton } from '../costWizard/OnScaleButton'
 import { saveCalendars } from '../settings/calendarEdits'
 import { ColorSwatches, CostNumbers, createCategory, DefaultLengthField, FLAGS, NEW_CATEGORY_COSTS, PLACE_OPTIONS, VARIANT_PLACE_OPTIONS, VARIANT_PLACE_SAME } from '../settings/categoryFields'
 import { saveSettingsFrom } from '../settings/settingsStore'
@@ -135,14 +137,14 @@ export function NewRoutineDialog({ onCreated, onClose }: { onCreated: (r: Routin
 }
 
 /** The fields of a variant: name, cost („jak podkategoria” or three numbers) and – `withPlace` (the edit, D514) – the place. */
-export function VariantFields({ form, set, onEnter, withPlace }: { form: VariantForm; set: SetForm<VariantForm>; onEnter: () => void; withPlace?: boolean }) {
+export function VariantFields({ form, set, onEnter, withPlace, itemKey = null, variantsOf = null }: { form: VariantForm; set: SetForm<VariantForm>; onEnter: () => void; withPlace?: boolean; itemKey?: string | null; variantsOf?: string | null }) {
   return (
     <>
       <Field label="Nazwa" labelWidth={70}>
         <TextField value={form.name} onCommit={(name) => set({ name })} onEnter={onEnter} max={VARIANT_NAME_MAX} autoFocus errorPlacement="below" aria-label="Nazwa wariantu" data-testid="new-variant-name" />
       </Field>
       <Toggle checked={form.same} onChange={(same) => set({ same })} label="koszt jak podkategoria" data-testid="new-variant-same" />
-      {!form.same && <CostFields costs={form.costs} onChange={(c) => set((now) => ({ costs: { ...now.costs, ...c } }))} />}
+      {!form.same && <CostFields costs={form.costs} onChange={(c) => set((now) => ({ costs: { ...now.costs, ...c } }))} scale={{ name: form.name, sourceKey: itemKey, typicalMin: form.defaultMin ?? DEFAULT_TYPICAL_MIN, variantsOf }} />}
       {withPlace && (
         <Field label="Miejsce" labelWidth={70}>
           <Choice value={form.place} options={[...VARIANT_PLACE_OPTIONS]} onChange={(place) => set({ place })} className="w-[240px]" aria-label="Miejsce wariantu" data-testid="new-variant-place" />
@@ -178,18 +180,23 @@ export function NewVariantDialog({ categoryId, costs, onCreated, has, onClose }:
     })
   return (
     <Dialog title="Nowy wariant" onClose={onClose} centered data-testid="new-variant" actions={<SaveButtons busy={busy} ok={form.name.trim() !== ''} onSave={() => void save()} onClose={onClose} />}>
-      <VariantFields form={form} set={set} onEnter={() => void save()} />
+      <VariantFields form={form} set={set} onEnter={() => void save()} variantsOf={categoryKey(categoryId)} />
     </Dialog>
   )
 }
 
-export function CostFields({ costs, onChange }: { costs: Costs; onChange: (c: Partial<Costs>) => void }) {
+/**
+ * The four fields of a form's cost. `scale` (D735 p. 3): the form's event for „Pokaż na skali” – its name, the item it edits (null – a new one), its typical
+ * block; the numbers the window sets go back through `onChange`.
+ */
+export function CostFields({ costs, onChange, scale }: { costs: Costs; onChange: (c: Partial<Costs>) => void; scale?: { name: string; sourceKey: string | null; typicalMin: number; variantsOf?: string | null } }) {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-3">
         <CostNumbers wheel="step" costs={costs} named label={(pool) => `Koszt: ${pool}`} onCommit={(p, v) => onChange({ [p]: v })} testId={(p) => `new-cost-${p}`} />
       </div>
       <span className="text-[11.5px] text-muted">Koszty całego bloku: głowa, emocje, bodźce, ciało (ujemne oddają energię).</span>
+      {scale && <OnScaleButton className="self-start" open={() => ({ target: { kind: 'form', name: scale.name, costs, sourceKey: scale.sourceKey, typicalMin: scale.typicalMin, ...(scale.variantsOf ? { variantsOf: scale.variantsOf } : {}) }, onPick: (c) => onChange(c) })} testId="new-cost-on-scale" />}
       <WideCostWarning costs={[costs]} testId="new-cost-old" />
     </div>
   )
@@ -199,7 +206,7 @@ export function CostFields({ costs, onChange }: { costs: Costs; onChange: (c: Pa
  * The fields of a subcategory (as its row in „Kategorie”): name, its category, class, costs, place, colour, calendar, the properties.
  * Shared by „Nowa podkategoria” and „Podkategoria <nazwa>” (D514); `groups` – the categories to choose from.
  */
-export function CategoryFields({ form, set, groups, onEnter }: { form: CategoryForm; set: SetForm<CategoryForm>; groups: ReadonlyArray<{ id: string; name: string }>; onEnter: () => void }) {
+export function CategoryFields({ form, set, groups, onEnter, itemKey = null }: { form: CategoryForm; set: SetForm<CategoryForm>; groups: ReadonlyArray<{ id: string; name: string }>; onEnter: () => void; itemKey?: string | null }) {
   const rd = useData((s) => s.rd)
   return (
     <>
@@ -213,7 +220,7 @@ export function CategoryFields({ form, set, groups, onEnter }: { form: CategoryF
         <Choice value={form.cls} options={(['work', 'life', 'free'] as const).map((v) => ({ value: v, label: CLASS_NAMES[v] }))} onChange={(cls) => set({ cls })} className="w-[160px]" aria-label="Klasa" data-testid="new-category-class" />
       </Field>
       <Field label="Koszty" labelWidth={90}>
-        <CostFields costs={form.costs} onChange={(c) => set((now) => ({ costs: { ...now.costs, ...c } }))} />
+        <CostFields costs={form.costs} onChange={(c) => set((now) => ({ costs: { ...now.costs, ...c } }))} scale={{ name: form.name, sourceKey: itemKey, typicalMin: form.defaultMin ?? DEFAULT_TYPICAL_MIN }} />
       </Field>
       <Field label="Miejsce" labelWidth={90}>
         <Choice value={form.place} options={[...PLACE_OPTIONS]} onChange={(place) => set({ place })} className="w-[240px]" aria-label="Miejsce" data-testid="new-category-place" />

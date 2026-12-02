@@ -52,6 +52,7 @@ import { axisHeight, axisRange, axisY, blockSpan, columnAt, dayIndexes, hourMark
 import { saveTileCosts, saveTileNoEnergy, saveTileRegenAfter, type CostAsk } from '../plan/costSave'
 import { regenAfterOfBlock } from '../plan/RegenAfterField'
 import type { RegenAfter } from '@shared/model/categories'
+import { blockScale } from '../plan/blockScale'
 import { horizonSource, tileSource, type TileSource } from '../plan/costSourceSave'
 import { sourceDiff, sourceDiffText, templateIndexOn, type SourceBlock } from '@shared/engine/costSource'
 import { renameDayBlock } from '../plan/nameSave'
@@ -1038,7 +1039,7 @@ export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve,
   // D713: „Regeneracja po bloku” in the window of the cost – a block of the plan, not a regeneration (its own, else its routine's, variant's, subcategory's).
   const rules = names.settings.categories[b.categoryId]
   const regen = !b.outsidePlan && rules && rules.kind !== 'regen' ? regenAfterOfBlock({ regenAfter: b.regenAfter, routine: b.named.routine, variantId: b.named.variantId }, rules, names.routines) : undefined
-  const costLabel = (className: string) => b.cost && <TileCost cost={b.cost} id={`week:${date}:${b.id}`} testId={`week-block-${date}-${b.id}-cost`} tight={tight || costAt === 'hover'} className={className} place={costAt ?? undefined} changed={changed} trial={trial} source={onCosts ? source : undefined} onNoEnergy={onCosts ? onNoEnergy : undefined} regenAfter={regen} onRegenAfter={onCosts && regen ? onRegenAfter : undefined} onChange={onCosts} />
+  const costLabel = (className: string) => b.cost && <TileCost cost={b.cost} id={`week:${date}:${b.id}`} testId={`week-block-${date}-${b.id}-cost`} tight={tight || costAt === 'hover'} className={className} place={costAt ?? undefined} changed={changed} trial={trial} source={onCosts ? source : undefined} scale={onCosts && !b.outsidePlan ? () => blockScale({ where: 'day', ref: date, version: null, block: { id: b.id, durationMin: b.durationMin }, named: b.named, names }) : undefined} onNoEnergy={onCosts ? onNoEnergy : undefined} regenAfter={regen} onRegenAfter={onCosts && regen ? onRegenAfter : undefined} onChange={onCosts} />
   const title = `${name} · ${logicalClock(b.startMin)}–${logicalClock(b.endMin)} · ${blockStateText(b.state, b.outsidePlan)}${b.supposed ? ` · ${SUPPOSED_TILE_TEXT}` : ''}${b.background ? ' · w tle' : ''}${attach ? ` · ${attachBadgeTitle(attach)}` : ''}`
   const nameContent = (
     <>

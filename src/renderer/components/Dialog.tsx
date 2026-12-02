@@ -16,6 +16,8 @@ export function Dialog({
   actions,
   onClose,
   wide,
+  xwide,
+  keepOnBackdrop,
   centered,
   ...rest
 }: {
@@ -24,6 +26,10 @@ export function Dialog({
   actions?: ReactNode
   onClose: () => void
   wide?: boolean
+  /** The widest (the list of the sliders of „Pokaż na skali”, D734). */
+  xwide?: boolean
+  /** A press on the dark backdrop does not close it (a window with work not saved, T3599); Esc and its own buttons still do. */
+  keepOnBackdrop?: boolean
   /** In the middle of the screen, not at its top (D463: the window of a new thing made from a list). */
   centered?: boolean
   'data-testid'?: string
@@ -60,7 +66,7 @@ export function Dialog({
     // The overlay is the dialog's own (`DIALOG_BACKDROP`): a press on it is never a click „elsewhere” of the part below.
     <div
       className={cx('fixed inset-0 z-50 flex justify-center overflow-y-auto bg-black/50 px-4 py-10', centered ? 'items-center' : 'items-start')}
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      onMouseDown={(e) => e.target === e.currentTarget && !keepOnBackdrop && onClose()}
       {...{ [DIALOG_BACKDROP]: '' }}
     >
       <div
@@ -69,7 +75,7 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         data-testid={rest['data-testid']}
-        className={cx('flex w-full animate-fade-in flex-col rounded-lg border border-line-strong bg-panel outline-none', wide ? 'max-w-[760px]' : 'max-w-[520px]')}
+        className={cx('flex w-full animate-fade-in flex-col rounded-lg border border-line-strong bg-panel outline-none', xwide ? 'max-w-[1120px]' : wide ? 'max-w-[760px]' : 'max-w-[520px]')}
       >
         <h2 className="border-b border-line px-4 py-2.5 text-[14px] font-medium">{title}</h2>
         <div className="flex max-h-[70vh] flex-col gap-3 overflow-y-auto px-4 py-3">{children}</div>

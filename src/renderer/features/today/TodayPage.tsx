@@ -57,6 +57,7 @@ import { planSource, tileSource } from '../plan/costSourceSave'
 import { blockLengthSource } from '../plan/lengthSourceSave'
 import { LengthRestoreButton, LengthSourceButton } from '../plan/CostSourceButton'
 import { afterPanelSave, notePanelSave, restoreTemplateLength, saveTemplateDuration, templateLengthBack, templateLengthOf, type PanelSave } from '../plan/templateCost'
+import { blockScale } from '../plan/blockScale'
 import { sourceDiff, sourceDiffText, templateIndexOn } from '@shared/engine/costSource'
 import { blockName, type Names } from '../plan/blockView'
 import { dayAxis } from '../plan/dayItems'
@@ -961,6 +962,11 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               onNoEnergy={(id, on, ask) => saveTileNoEnergy({ date, blockId: id, names, ofSeries: plan.find((x) => x.id === id)?.origin === 'series' }, on, { ask })}
               // D640, D649: the source of a block's cost – „Zapisz na stałe w <źródło>” in its window (the nearest by D512; a template – the version of this day, from it on).
               costSource={(id) => tileSource(plan.find((x) => x.id === id), date, today, { templates, routines, rd })}
+              // D735 p. 3: „Pokaż na skali” – the block of this day (a block of a series too: its own cost of this day).
+              costScale={(id) => {
+                const b = plan.find((x) => x.id === id)
+                return b ? blockScale({ where: 'day', ref: date, version: null, block: b, named: b, names }) : undefined
+              }}
               // D656: the mark „zmieniony” – the tile's cost (a template's block: also its length) is not its source's.
               costChanged={(id) => changedOf.get(id)}
               rename={rename}

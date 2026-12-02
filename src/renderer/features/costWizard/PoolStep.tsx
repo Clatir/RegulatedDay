@@ -12,11 +12,12 @@ import { POOL_COLOR } from '../plan/energyDraw'
 import { axisPoints } from './axis'
 import { PoolRow } from './PoolRow'
 import { useWizardStored } from './costWizardSave'
+import { feltMark, useFeltCosts } from './onScaleSave'
 import { changeDraft, goToStep } from './wizardStore'
 import { FILTERS, groupRows, movedKey, nextLabel, POOL_FULL_NAME, rowView, stepOfPool, visibleItems, withChoice, withoutValue, withValue, type PoolFilter } from './wizardView'
 
 /** The header over the axes: the numbers of the words at their places. */
-function AxisHeader({ scale }: { scale: WizardDraft['scale'] }) {
+export function AxisHeader({ scale }: { scale: WizardDraft['scale'] }) {
   return (
     <div className="relative h-7" data-testid="cost-axis-header">
       <span className="absolute left-0 top-0 text-sea">← regeneruje</span>
@@ -34,6 +35,8 @@ function AxisHeader({ scale }: { scale: WizardDraft['scale'] }) {
 
 export function PoolStep({ pool, draft, items }: { pool: Pool; draft: WizardDraft; items: readonly WizardItem[] }) {
   const { hint } = useWizardStored()
+  // D734 p. 2: what the events actually cost by the check-ins – a mark on each row's axis.
+  const felt = useFeltCosts()
   const [filter, setFilter] = useState<PoolFilter>('all')
   const [query, setQuery] = useState('')
   // The rows set while the filter „nieustawione” is on: they stay in the list until the filter changes or the focus leaves them (T3540).
@@ -108,6 +111,7 @@ export function PoolStep({ pool, draft, items }: { pool: Pool; draft: WizardDraf
                   parentShown={it.parentKey != null && shownKeys.has(it.parentKey)}
                   tail={it.key === firstUnset ? ' · kliknij na osi' : ''}
                   hint={hintValue(hint, it.key, pool, items)}
+                  felt={feltMark(felt, it.key, pool)}
                   active={it.key === active}
                   onFocus={() => setActiveKey(it.key)}
                   onValue={(x, v) => {

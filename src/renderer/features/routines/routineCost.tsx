@@ -12,6 +12,7 @@ import type { CategoryRules, Costs } from '@shared/model/categories'
 import { routineCostApplies, routineFrom, type Routine } from '@shared/model/routines'
 import { Field } from '../../components/ui'
 import { storedAnswer, tryUpdateRecord, type SaveAnswer, type SendState } from '../../store/data'
+import type { OnScaleOpen } from '../costWizard/onScaleStore'
 import { TileCost } from '../plan/TileCost'
 
 const NO_COSTS: Costs = { head: 0, emotions: 0, senses: 0, body: 0 }
@@ -28,13 +29,13 @@ export function routineCostShown(routine: Pick<Routine, 'costs'>, categories: Re
 
 /**
  * The field „Koszt bloku” (of the whole block, D695) of a routine: `costs` – its own (null – none); `onChange` – what a click of the window does with the new one
- * (as `TileCost`: what became of its save; nothing – taken as written).
+ * (as `TileCost`: what became of its save; nothing – taken as written). `scale` (D735 p. 3): what „Pokaż na skali” of its window opens for (the routine itself, or its form).
  */
-export function RoutineCostField({ id, costs, categories, onChange }: { id: string; costs: Costs | null; categories: Readonly<Record<string, CategoryRules | undefined>>; onChange: (costs: Costs | null) => void | Promise<SaveAnswer> }) {
+export function RoutineCostField({ id, costs, categories, onChange, scale }: { id: string; costs: Costs | null; categories: Readonly<Record<string, CategoryRules | undefined>>; onChange: (costs: Costs | null) => void | Promise<SaveAnswer>; scale?: () => OnScaleOpen | undefined }) {
   return (
     <Field label="Koszt bloku" labelWidth={120} hint="Blok z tą rutyną kosztuje tyle, chyba że ma własny koszt. Bez kosztu rutyny – jak podkategoria (albo wariant) bloku.">
       <div className="flex items-center gap-2">
-        <TileCost cost={routineCostShown({ costs }, categories)} id={id} testId="routine-cost" onChange={(c) => onChange(c)} />
+        <TileCost cost={routineCostShown({ costs }, categories)} id={id} testId="routine-cost" scale={scale} onChange={(c) => onChange(c)} />
         <span className="text-[12px] text-muted" data-testid="routine-cost-from">
           {costs ? 'własny koszt rutyny' : 'jak podkategoria'}
         </span>

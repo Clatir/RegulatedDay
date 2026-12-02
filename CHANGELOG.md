@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.46.0
+„Pokaż na skali” przy każdych czterech polach kosztu: jedno wydarzenie na tle innych, z suwakami jak w konfiguratorze. Na osiach – ile wydarzenie faktycznie męczyło według check-inów.
+
+**„Pokaż na skali”**
+- Przycisk przy polach G · E · B · C w okienku kosztu kafelka („Dziś”, „3 dni”, „Tydzień”, „Szablony”), w oknie nowej rzeczy i jej edycji (✎), przy rutynie, przy podkategorii i wariancie w Ustawieniach (także wariancie „jak podkategoria”) i w oknie „Koszt…” drzewa przy jednej zaznaczonej pozycji.
+- Okno „Na skali”: na górze to wydarzenie, pod nim inne z tej samej puli (zakładki Głowa · Emocje · Bodźce · Ciało) z suwakami, szukaniem i filtrem jak w konfiguratorze. „Zapisz N wydarzeń” zapisuje wszystko naraz, z „Cofnij”; Esc i „Anuluj” porzucają zmiany, klik obok okna przy zmianach go nie zamyka.
+- Przy bloku dnia albo szablonu, gdy zmienisz jego liczby: „Tylko ten blok” albo „Podkategoria / wariant / rutyna – wszystkie bloki bez własnego kosztu”. W oknie edycji liczby tego wydarzenia wracają do formularza.
+
+**Podpowiedź z kalibracji**
+- Na osi wiersza (w konfiguratorze i w oknie „Na skali”) mały trójkącik „faktycznie ok. N (z K bloków)” – ile wydarzenie kosztowało według check-inów z ostatnich 28 dni z rytuałem, od 5 bloków. Mniej bloków – ⓘ przy nazwie: „za mało danych (3/5)”. Nic się nie zmienia samo.
+
 ## 1.45.0
 Konfigurator kosztów: zamiast wpisywać cztery liczby przy każdym wydarzeniu, przechodzisz przez krótki wywiad – wybierasz wzorce, a resztę ustawiasz na suwakach względem nich. Ręczna edycja kosztów działa jak dotąd.
 

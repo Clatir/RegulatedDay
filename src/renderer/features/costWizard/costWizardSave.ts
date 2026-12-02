@@ -149,7 +149,7 @@ export function wizardLineText(n: number, unsaved = 0, covered = 0): string {
  * date (`changeOrder`: another computer's clock ahead, this one's set back) lies over the configurator's. By key, the cost they show now (what „Cofnij”
  * finds them at as the save left them). A routine has no dated layers – never.
  */
-function coveredOf(saved: readonly WizardSaved[], f: ScaleFrom, made: number): Map<string, Costs | null> {
+export function coveredOf(saved: readonly WizardSaved[], f: ScaleFrom, made: number): Map<string, Costs | null> {
   const changes = useData.getState().rd.settings
   const out = new Map<string, Costs | null>()
   // The view read again after the save must hold this change (the same date, instant and `made`) – a view not read (its read failed) tells nothing.
@@ -175,7 +175,7 @@ function hintOf(draft: WizardDraft, rows: readonly SummaryRow[], saved: string):
 }
 
 /** The entries of one edit and where each item's part of it is (by its place – two entries of rd.json may go together). */
-interface Entries {
+export interface Entries {
   list: EditEntry[]
   /** The place of the change of the settings (subcategories and variants); null – none. */
   settings: number | null
@@ -186,7 +186,7 @@ interface Entries {
  * The entries of `w`, each made on the record as it is in the turn: rd.json with one dated change from `f` made at `made`, the routines' records (a
  * cost given up – the field as it was before the save: none, or null – `absent`). A routine gone meanwhile is never made again.
  */
-function entriesOf(w: WizardWrite, f: ScaleFrom, absent: ReadonlySet<string>, made: number): Entries {
+export function entriesOf(w: WizardWrite, f: ScaleFrom, absent: ReadonlySet<string>, made: number): Entries {
   const list: EditEntry[] = []
   let settings: number | null = null
   const routines = new Map<string, number>()
@@ -218,7 +218,7 @@ function entriesOf(w: WizardWrite, f: ScaleFrom, absent: ReadonlySet<string>, ma
 }
 
 /** What became of each saved item's part of the edit: saved, a question, refused (`outcomeFate`); no answer – refused. */
-function fateOf(it: WizardSaved, e: Entries, out: readonly EditOutcome[] | null): OutcomeFate {
+export function fateOf(it: WizardSaved, e: Entries, out: readonly EditOutcome[] | null): OutcomeFate {
   const at = it.kind === 'routine' ? e.routines.get(it.id) : e.settings
   return at == null || !out ? 'refused' : outcomeFate(out[at])
 }

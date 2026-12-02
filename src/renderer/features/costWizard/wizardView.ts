@@ -186,6 +186,12 @@ export function rowName(it: WizardItem, parentName: string | null, parentShown: 
 /** The mark of the last run's place on a row's axis (T3531): the number the engine's `hintValue` gives, unless the row shows it already (a click on it would change nothing). */
 export const hintMark = (hint: number | null, shown: number | null): number | null => (hint != null && hint !== shown ? hint : null)
 
+/** D734 p. 2, D735 p. 4: the mark of what an event actually cost by the check-ins (`feltMark`): the number (a triangle under the axis) or none – too little data (an ⓘ by the name). */
+export interface FeltShown {
+  value: number | null
+  title: string
+}
+
 /** The mark's tooltip: „ostatnio 14”, a negative one with the minus sign. */
 export const hintTitle = (n: number): string => `ostatnio ${costNumber(n)}`
 

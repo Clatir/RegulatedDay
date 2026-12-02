@@ -16,6 +16,8 @@ import { commitActiveField } from '../../lib/commit'
 import { Dialog } from '../../components/Dialog'
 import { COST_FIELD, WideCostWarning } from '../plan/CostInput'
 import { POOL_COLOR, POOL_NAME } from '../plan/energyDraw'
+import { OnScaleButton } from '../costWizard/OnScaleButton'
+import { useWizardItems } from '../costWizard/useWizardItems'
 import { useWheelValue } from './SettingNumber'
 
 /** A pool's field (also the field C of „Uzupełnij ciało”, D623: `label`, `testId`): the number all have, or empty with „—” (they differ); the wheel – every turn at once (a form, T2551), from the first one's value when empty. */
@@ -38,7 +40,9 @@ export function PoolField({ pool, value, start, onCommit, label, testId }: { poo
   )
 }
 
-export function TreeCostDialog({ title, costs, onClose, onApply }: { title: string; costs: readonly Costs[]; onClose: () => void; onApply: (costs: Partial<Costs>) => void }) {
+export function TreeCostDialog({ title, costs, scaleKey, onClose, onApply }: { title: string; costs: readonly Costs[]; scaleKey?: string; onClose: () => void; onApply: (costs: Partial<Costs>) => void }) {
+  // D735 p. 3: the one element selected – on the scale of the others (it must be on the list: not archived).
+  const listed = useWizardItems().find((i) => i.key === scaleKey)
   const [common] = useState(() => commonPools(costs))
   const [values, setValues] = useState<Record<Pool, number | null>>(common)
   const [touched, setTouched] = useState<ReadonlySet<Pool>>(new Set())
@@ -104,6 +108,19 @@ export function TreeCostDialog({ title, costs, onClose, onApply }: { title: stri
             </div>
           )
         })}
+        {listed && (
+          <OnScaleButton
+            className="self-start"
+            open={() => ({
+              target: { kind: 'form', name: listed.name, costs: Object.fromEntries(POOLS.map((p) => [p, latest.current.values[p] ?? first[p]])) as unknown as Costs, sourceKey: listed.key, typicalMin: listed.typicalMin },
+              // The numbers set there are the pools touched here (`Zapisz` of this window writes them).
+              onPick: (c) => {
+                for (const p of POOLS) if (c[p] !== (latest.current.values[p] ?? first[p])) set(p, c[p])
+              }
+            })}
+            testId="tree-cost-on-scale"
+          />
+        )}
         <p className="text-[11.5px] text-muted">Zmieniasz tylko pule, które ruszysz; pozostałe zostają każdej, jakie są.</p>
         <WideCostWarning costs={after} testId="tree-cost-old" />
       </div>

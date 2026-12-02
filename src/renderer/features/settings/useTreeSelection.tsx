@@ -7,6 +7,7 @@
  * same menu). Every pick goes through `changeTreeGroup` (one save, the line of the settings with „Cofnij”); „Koszt…” opens `TreeCostDialog`.
  */
 import { useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { categoryKey as itemKey, variantKey as variantItemKey } from '@shared/engine/costWizard'
 import { treeOrder, treeTitleCount, treeValues, type TreeAction } from '@shared/model/categoryGroup'
 import type { CategoryGroup, TreeGroup, TreeSource } from '@shared/model/categoryTree'
 import type { Costs } from '@shared/model/categories'
@@ -157,6 +158,8 @@ export function useTreeSelection(o: { tree: readonly TreeGroup[]; s: RulesSettin
         <TreeCostDialog
           title={`Koszt bloku – ${treeTitleCount(items)}`}
           costs={costs}
+          // D735 p. 3: one selected element – its place on the scale; several – none.
+          scaleKey={items.length === 1 ? (items[0]!.item.kind === 'category' ? itemKey(items[0]!.item.category) : variantItemKey(items[0]!.item.category, items[0]!.item.variant)) : undefined}
           onClose={() => setCosting(null)}
           onApply={(c) => {
             const keys = costing
