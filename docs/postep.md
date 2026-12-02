@@ -97,8 +97,8 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     głównego pakietu 1.44.0 (T3552); „Pokaż na skali” przy jednym bloku w menu grupy (1.47?); `where: 'series'` gotowe, nieużywane.
 
 21. **1.47.0 – „Przesuń resztę dnia” przesuwa wszystkie bloki (D736–D744; T3700–T3751) – sesja równoległa 2.12.** Gałąź `claude/1.47-przesun-wszystko` (od `claude/1.46-na-skali`),
-    drzewo `E:\CC-Projekty\RD-147`. Wykonawca `wykonawca-opus`; przeglądy xhigh r1–r14 (D740, zakończone D744 po poprawkach r14). Testy: unit 7834, E2E `group-select` 11/11.
-    Lokalne instalatory w Pobranych: `1.47.0-przesun.1`–`.5` (`.5` – po r5). **Dalej:** gdy 1.46.0 scalone i wydane – scalić `origin/main` do gałęzi, PR z pełnym CI, scalenie, wydanie `v1.47.0`; potem usunąć drzewo `RD-147`.
+    drzewo `E:\CC-Projekty\RD-147`. Wykonawca `wykonawca-opus`; przeglądy xhigh r1–r14 (D740, zakończone D744 po poprawkach r14). Testy: unit 7834; E2E lokalnie 192/1 (1 – `quick.spec.ts:201`, okienko straciło fokus na pulpicie w trakcie), CI PR #125 zielone (Linux + Windows).
+    Lokalny instalator w Pobranych: `1.47.0-przesun.14` (starsze usunięte). **Dalej:** scalić PR #125, sprawdzić wydanie `v1.47.0` w CI na `main`; potem usunąć drzewo `RD-147`.
     **Uwagi na później:** sen rozpoznawany jako chroniona kategoria życia rodzaju „inne” (T3715 – osobny rodzaj „sen”?); „Przesuń o” nie liczy do dopisku o seriach bloków zapisanych z godziną przez `anchorsToHours` (przed 1.47); „Przesuń o” przy grupie z buforem – blok zostający poza grupą z `plannedStart` (bez `stayAt`); `.claude/rules/zmiany-grupowe.md` 20,0 / 20 KB – przy następnej zmianie podzielić.
 
 ## Do odbioru na Windows
