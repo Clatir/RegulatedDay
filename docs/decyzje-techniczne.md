@@ -342,3 +342,19 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4080 | Harmonogram: po błędzie `nextAllowedAt` – sprawdzanie co 30 s i zmiana tutaj czekają na koniec przerwy; „teraz”, powrót na pierwszy plan i `resume()` nie czekają. |
 | T4081 | Błędy Graph po polsku według statusu i kodu (`graphErrorText`), surowy błąd do `onError`; pliki pominięte – stan `idle` z `failed` i komunikatem „Nie udało się zsynchronizować N plików: …” (tekst do potwierdzenia w odbiorze). |
 | T4082 | Wyjątek w `onPersistError` łapany – łańcuch zapisów do IndexedDB nigdy nie zostaje odrzucony. |
+| T4160 | Obsługi danych okna w `main/data/dataApi.ts` (`DATA_CHANNELS`): jedna implementacja dla IPC na PC (pętla w `registerIpc`) i dla `PhoneHost`; Electron, dialogi i pasek zostają w `index.ts`; nowy kanał danych – tylko w `DATA_CHANNELS` (pilnuje `tests/unit/data-api.test.ts`). |
+| T4161 | `PhoneHost`: `DataHub` (`device: 'phone'`) nad `/rd`, stan w `/state`; `previousVersion: null`, `writeGuardPlan: false`, `oneDriveRunning` = synchronizacja osiąga OneDrive; otwarcie pliku załącznika – tekst `PC_ONLY` (do TEL5), linki przez Browser; kanały tylko PC – wartości neutralne. |
+| T4162 | Telefon uruchamia `WidgetEngine` (pasek okna, timer); `present` = pierwszy plan; `notices()` wyłączone przełącznikiem telefonu; `notify` anuluje zaplanowane powiadomienie o tym samym kluczu i pokazuje je od razu. |
+| T4163 | Plan iOS (`shared/notifyPlan.ts`): tylko „za 5 min” (stała sesja czekająca na „Zacznij”, zajęcia zdalne, dojazd) z id jak `widget.ts`; 7 dni, ≤ 60, bez minionych i pokazanych; rezerwa, twardy koniec i przypomnienia – tylko na żywo; ciche, gdy `soundHere()` fałszywe; dźwięk `'default'`. |
+| T4164 | `shared/phoneVersion.ts`: najpierw nowsza wersja gdzie indziej (D810), potem obecny PC z wersją < `PHONE_SUPPORT_FROM` = 1.48.0 (D815); baner bez blokady. |
+| T4165 | Cykl życia (T4011): `keepUsed` co 60 s i przy dotknięciu; tło: `noteIdle` → `presence.tick(true)` → plan powiadomień → `vfs.flushed()` → `syncNow` → stop; powrót: `noteInput`, `scheduler.start()`, `check()`. |
+| T4166 | `DataService` na telefonie: bez obecności z `InputTracker` i `noteSample`, bez kopii dziennej, kopii dodatkowej i `lookAtBackups`. |
+| T4167 | `CompactContext` (`renderer/components/compact.ts`): `App` bez menu bocznego; „Dziś” – panel bloku nad osią, panel boczny niepokazany do TEL4. |
+| T4168 | Logi dnia spoza okna 98 dni: `fetchDayLogs(dir)` przed `dayData` (bez sieci odmowa „połącz się z internetem”), bez odmowy przed `weekView`/`daysView`/`monthView`; pobrane katalogi pamiętane w sesji. |
+| T4169 | Klucze Preferences: `rd.phone.id` (`iphone-<6 hex>`), `rd.phone.prefs`, `rd.phone.notify` (domyślnie włączone), `rd.phone.auth`, `rd.phone.folder` (`{ id, name, path }`). |
+| T4170 | Identyfikator klienta: `platform.ts` – `clientIdFrom(VITE_RD_CLIENT_ID)` (jak `config.ts`, T4069); bez rejestracji – tekst zamiast przycisku logowania (D807). |
+| T4171 | `mobile/globals.ts` importowany pierwszy: `Buffer` z pakietu `buffer` 6.0.3, `process.pid = 1`, `process.env = {}`. |
+| T4172 | `mobile/app/phone.css` z `@source` renderera – Tailwind 4 w buildzie telefonu skanuje też klasy ekranów. |
+| T4173 | Wybór folderu (D811): jeden znaleziony – zaznaczony, wymaga potwierdzenia; żaden – komunikat o opóźnieniu indeksowania i „Szukaj ponownie”; inny folder kasuje lustro. |
+| T4174 | Powłoka TEL3: cienka linia synchronizacji, baner wersji, `App` stale zamontowany, tymczasowe menu „Dziś \| Telefon”; ustawienia telefonu: konto i folder, synchronizacja, przełącznik powiadomień, linia „na komputerze” (D812). |
+| T4175 | E2E telefonu: `tests/e2e-mobile/server.ts` (aplikacja i `FakeDrive` na jednym serwerze, `seedDrive`); sesja do planu powiadomień z pliku dnia jutrzejszego (test niezależny od godziny). |
