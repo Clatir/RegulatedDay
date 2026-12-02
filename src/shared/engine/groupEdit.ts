@@ -26,7 +26,7 @@ import { lowestEnergy } from './energyOrder'
 import { groupOf, groupRootOf, placePatch, plannedStart, type BlockPatch } from './parallel'
 import { anchorsToHours, overlapAfter, type Overlap } from './rigid'
 import { leavesByCancel, moveBetweenDays, moveGroup, moveRoots, onlySelected, stayRuleOf, type StayRule } from './planEdit'
-import { ownMinuteIdx, pushApart, restMovable, withBlock, type PushedBlock, type PushHold } from './pushApart'
+import { ownMinuteIdx, pushApart, restShiftable, withBlock, type PushedBlock, type PushHold } from './pushApart'
 import { simEvents } from './sim'
 import { ALREADY_OVER, PARK_FIXED, timerAction, type ActionResult, type TimerDraft } from './timer'
 
@@ -37,7 +37,7 @@ export type GroupAction =
   | { k: 'cost'; costs: Costs | null }
   | { k: 'routine'; routine: string | null; minutes: number }
   | { k: 'shift'; minutes: number }
-  /** „Przesuń resztę dnia o…” (N17, D584): the rest of the day from the earliest selected block – `restOf`, `shiftRest.ts`. */
+  /** „Przesuń resztę dnia o…” (N17, D584, D736): the rest of the day from the earliest selected block – `restOf`, `shiftRest.ts`. */
   | { k: 'shiftRest'; minutes: number }
   | { k: 'moveTo'; date: string }
   | { k: 'cancel' }
@@ -267,13 +267,13 @@ function plannedStartOf(plan: ReadonlyMap<string, PlanBlock>, id: string): numbe
 }
 
 /**
- * „Przesuń resztę dnia o…” (N17, D584, D672, D677): where the rest of the day starts (`atMin` – the earliest of the selected blocks on the axis,
- * `axisStart`: a block of any kind, a begun or a fixed one only says where; one begun outside the plan – where the day shows it, else where it
- * began) and the blocks it moves (`take`, in the order of the axis): those the push apart moves (`pushable`, D367 – flexible, of their own hour,
- * in the foreground, not protected nor begun) and the same without an hour of their own (`restMovable`, D672, D677 – „po bloku”) from there
- * on – today where the forecast shows them, a day to come by their planned starts (its axis is the plan, T2491) – past fixed blocks too, each
- * with the blocks beside it that may move by themselves (a group goes whole; one begun, parked or cancelled beside it stays, T2468). A day gone
- * by – none (its history stays).
+ * „Przesuń resztę dnia o…” (N17, D584, D672, D677, D736): where the rest of the day starts (`atMin` – the earliest of the selected blocks on the
+ * axis, `axisStart`: a block of any kind; a begun one, a session, a lecture only says where; one begun outside the plan – where the day shows it,
+ * else where it began) and the blocks it moves (`take`, in the order of the axis): since D736 every block of any kind (`restShiftable` – flexible,
+ * fixed, protected, in the background, waiting, of its own hour or „po bloku”; not a session, a lecture, a class of a „zjazd”, nor one begun,
+ * parked or cancelled; a buffer of decompression follows its block) from there on – today where the forecast shows them, a day to come by their
+ * planned starts (its axis is the plan, T2491) – each with the blocks beside it that may move by themselves (a group goes whole; one begun,
+ * parked or cancelled, a session or a lecture beside it stays, T2468). A day gone by – none (its history stays).
  */
 export interface RestPick {
   /** The earliest selected block's `axisStart` (null – none on the axis). */
@@ -313,14 +313,15 @@ function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
   }
   if (atIdx == null) return none
   const at = atIdx
-  // Where a block stands for „after”: today on the forecast's axis, a day to come by its plan (as its axis draws it).
-  const placeOf = (id: string): number | null => {
-    if (isToday) return l.placed.get(id)?.from ?? null
-    const p = plannedStartOf(l.plan, id)
+  // Where a block stands for „after”: today on the forecast's axis, a day to come by its plan (as its axis draws it). D736: a block in the
+  // background not begun has no place in today's forecast – by its plan, as the axis draws it (T3701).
+  const placeOf = (b: BlockInfo): number | null => {
+    if (isToday && (!b.bg || l.placed.has(b.id))) return l.placed.get(b.id)?.from ?? null
+    const p = plannedStartOf(l.plan, b.id)
     return p == null ? null : idxOfLogical(g, p)
   }
   const heads = day.state.blocks.flatMap((b) => {
-    const k = restMovable(b, day.state.facts) ? placeOf(b.id) : null
+    const k = restShiftable(b, day.state.facts) ? placeOf(b) : null
     return k != null && k >= at ? [{ b, k }] : []
   })
   heads.sort((p, q) => p.k - q.k || (l.placed.get(p.b.id)?.from ?? 0) - (l.placed.get(q.b.id)?.from ?? 0) || (p.b.id < q.b.id ? -1 : 1))
@@ -329,8 +330,8 @@ function restIn(l: Lookup, ids: readonly string[], today: string): RestPick {
   for (const { b } of heads) {
     const own = b.anchor == null
     for (const id of groupOf(day.ctx.plan, b.id)) {
-      // The blocks beside it go with it – but one begun, parked or cancelled stays where it is (the rule of „Przesuń o” for each); beside a
-      // block without an hour of its own they have none either (D672: they go with it all the same).
+      // The blocks beside it go with it – but one begun, parked or cancelled, a session, a lecture or a class of a „zjazd” stays where it is (the
+      // rule of „Przesuń o” for each, D736); beside a block without an hour of its own they have none either (D672: they go with it all the same).
       const why = id === b.id ? null : placeWhy(l, id, today)
       if (seen.has(id) || (why != null && (own || why !== 'bez godziny'))) continue
       seen.add(id)
@@ -395,8 +396,8 @@ export function judgeGroup(day: GroupDay, ids: readonly string[], a: GroupAction
   const l = lookupOf(day)
   const plan = l.plan
   if (a.k === 'shiftRest') {
-    // The selected blocks only say where the rest starts (D584) – also one begun outside the plan: it takes the flexible ones from there on,
-    // a day gone by none.
+    // The selected blocks only say where the rest starts (D584) – also one begun outside the plan: it takes the blocks of the rest from there on
+    // (D736: of any kind but sessions, lectures, classes of a „zjazd”, begun and taken off ones), a day gone by none.
     if (date < today) out.skipped.push(...ids.map((id): GroupSkip => ({ id, why: 'miniony' })))
     else out.take.push(...restIn(l, ids, today).take)
     return out

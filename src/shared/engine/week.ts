@@ -21,7 +21,7 @@ import type { BoundaryOutcome } from './outcome'
 import { dayOutcome } from './outcome'
 import { blockInfos, movableBlock, plannedSpan, type BlockInfo } from './blocks'
 import { isAhead } from './moveAhead'
-import { restMovable } from './pushApart'
+import { restShiftable } from './pushApart'
 import { supposedOf } from './energy'
 import { columnEnergy, type EnergyTrack } from './energyTrack'
 import { namingOf } from './context'
@@ -77,8 +77,9 @@ export interface HorizonBlock {
   /** Fixed in the plan (its hour is fixed: a meeting, a lecture, a class of a „zjazd”, a session); absent – flexible. */
   fixed?: true
   /**
-   * What „Przesuń resztę dnia o…” of the columns moves (N17, T2494; never on a day gone by): a block the push apart moves (D367 – `pushable`:
-   * flexible, of its own hour, in the foreground, not protected nor begun) or the same without an hour of its own (D672 – `restMovable`); absent – not.
+   * What „Przesuń resztę dnia o…” of the columns moves (N17, T2494; never on a day gone by) – the engine's rule of the rest (D736 – `restShiftable`):
+   * a block of any kind – flexible, fixed, protected, in the background, waiting –, of its own hour or „po bloku” (D672); not a session, a lecture,
+   * a class of a „zjazd”, nor one begun, parked or cancelled; absent – not. (The name is of before D736, when it was the push apart's `pushable`.)
    */
   pushable?: true
   /** A trading session (a category of the kind „sesja”, D192); absent – not. */
@@ -324,7 +325,7 @@ function axisBlocks(ctx: DayContext, state: DayState, when: HorizonWhen, withCos
     const assumed = supposed?.get(p.id)
     // A block not begun – gone by when its plan's end passed (the forecast may hold one „po bloku” at now) – `isAhead`.
     if (nowIdx != null && !movableBlock(info, f, to, nowIdx) && isAhead(info, f, placed.get(p.id), span?.end ?? null, nowIdx, to)) aheadIds.add(p.id)
-    push(info, named, from, to, st, false, p.steps, when !== 'past' && movableBlock(info, f, to, nowIdx), when !== 'past' && restMovable(info, state.facts), assumed ? { from: assumed.from, to: assumed.to } : { from, to }, p)
+    push(info, named, from, to, st, false, p.steps, when !== 'past' && movableBlock(info, f, to, nowIdx), when !== 'past' && restShiftable(info, state.facts), assumed ? { from: assumed.from, to: assumed.to } : { from, to }, p)
   }
   for (const info of state.blocks) {
     if (info.inPlan) continue

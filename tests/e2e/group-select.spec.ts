@@ -7,8 +7,8 @@
  * Przeciąganie grupy (D531, D708): na osi jutra dwa zaznaczone o godzinę później (w trakcie drugi na nowym miejscu, kolejny stoi – „Rozsuń” na kliknięcie), linia
  * „Przeniesiono 2 bloki · Cofnij”, „Cofnij” przywraca; w „Tygodniu” dwa bloki wtorku na czwartek – miejsce drugiego widać w trakcie, oba dni jedną
  * zmianą, „Cofnij” przywraca oba.
- * „Przesuń resztę dnia o…” (N17, D584, D672): z menu jednego bloku na osi jutra i w „Tygodniu” +30 min – 4 elastyczne dokładnie o 30 min (jeden
- * nakłada się na stały), stały na miejscu, linia „Przesunięto 4 bloki” z ostrzeżeniem o nakładaniu (D72), „Cofnij” przywraca plik dnia.
+ * „Przesuń resztę dnia o…” (N17, D584, D672, D736): z menu jednego bloku na osi jutra i w „Tygodniu” +30 min – 5 bloków dokładnie o 30 min (stały
+ * też, nic na nim nie leży), linia „Przesunięto 5 bloków”, „Cofnij” przywraca plik dnia.
  */
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -282,7 +282,7 @@ test('Tydzień: dwa bloki z różnych dni → menu „Koszt…” → głowa +1,
   }
 })
 
-/** The evening of N17's examples: 30 min later b ends on the fixed F – it stays there (D672, said); every flexible one 30 min later (after the sessions of a weekday). */
+/** The evening of N17's examples: every block 30 min later, the fixed F too (D736 – before 1.47 it stayed and b ended on it, said), after the sessions of a weekday. */
 const restDay = (date: string) => ({
   schema: 1,
   date,
@@ -296,9 +296,9 @@ const restDay = (date: string) => ({
   ]
 })
 const REST_BEFORE = { a: 18 * 60, b: 19 * 60, f: 20 * 60 + 30, c: 21 * 60 + 30, d: 23 * 60 }
-const REST_AFTER = { a: 18 * 60 + 30, b: 19 * 60 + 30, f: 20 * 60 + 30, c: 22 * 60, d: 23 * 60 + 30 }
+const REST_AFTER = { a: 18 * 60 + 30, b: 19 * 60 + 30, f: 21 * 60, c: 22 * 60, d: 23 * 60 + 30 }
 
-test('„Przesuń resztę dnia o…” (N17): oś jutra – menu jednego bloku „Później o… → 30 min”: 4 elastyczne, stały na miejscu, linia z ostrzeżeniem; „Cofnij” przywraca plik dnia', async () => {
+test('„Przesuń resztę dnia o…” (N17, D736): oś jutra – menu jednego bloku „Później o… → 30 min”: 5 bloków, stały też, bez nakładania; „Cofnij” przywraca plik dnia', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-group-rest-'))
   const { today } = seedAwake(dataDir, [])
   const tomorrow = addDays(today, 1)
@@ -321,9 +321,9 @@ test('„Przesuń resztę dnia o…” (N17): oś jutra – menu jednego bloku �
       await page.getByTestId('block-menu-rest-later').click()
       await page.getByTestId('block-menu-rest-later-30').click()
       await expect.poll(starts, { timeout: 15_000 }).toEqual(REST_AFTER)
-      await expect(page.getByTestId('group-line-today')).toContainText('Przesunięto 4 bloki')
-      // b lies on the fixed F: said, written all the same (D72, D672 – the first warning of the line).
-      await expect(page.getByTestId('group-line-today')).toContainText('1 blok nakłada się na stały (20:30)')
+      await expect(page.getByTestId('group-line-today')).toContainText('Przesunięto 5 bloków')
+      // F goes with the rest (D736): b ends before it – nothing lies on a fixed block (before 1.47: „1 blok nakłada się na stały (20:30)”).
+      await expect(page.getByTestId('group-line-today')).not.toContainText('nakłada się')
       await page.getByTestId('group-line-today-undo').click()
       await expect.poll(starts, { timeout: 15_000 }).toEqual(REST_BEFORE)
       expect(blocksOf(dataDir, tomorrow)).toEqual(before)
@@ -335,7 +335,7 @@ test('„Przesuń resztę dnia o…” (N17): oś jutra – menu jednego bloku �
   }
 })
 
-test('„Przesuń resztę dnia o…” (N17): „Tydzień” – prawy przycisk na bloku wtorku „Później o… → 30 min”: ten sam wynik, linia „Przesunięto 4 bloki”, „Cofnij” przywraca', async () => {
+test('„Przesuń resztę dnia o…” (N17, D736): „Tydzień” – prawy przycisk na bloku wtorku „Później o… → 30 min”: ten sam wynik, linia „Przesunięto 5 bloków”, „Cofnij” przywraca', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'rd-e2e-group-rest-week-'))
   const { today } = seedAwake(dataDir, [])
   const tue = addDays(mondayOf(today), 8)
@@ -358,7 +358,7 @@ test('„Przesuń resztę dnia o…” (N17): „Tydzień” – prawy przycisk 
       await page.getByTestId('block-menu-rest-later').click()
       await page.getByTestId('block-menu-rest-later-30').click()
       await expect.poll(starts, { timeout: 15_000 }).toEqual(REST_AFTER)
-      await expect(page.getByTestId('group-line-week')).toContainText('Przesunięto 4 bloki')
+      await expect(page.getByTestId('group-line-week')).toContainText('Przesunięto 5 bloków')
       await page.getByTestId('group-line-week-undo').click()
       await expect.poll(starts, { timeout: 15_000 }).toEqual(REST_BEFORE)
       await expect(page.getByTestId('group-line-week')).toHaveCount(0)

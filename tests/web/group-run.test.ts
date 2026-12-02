@@ -121,8 +121,8 @@ describe('„Dziś”: menu → zmiana → linia → „Cofnij”', () => {
     expect(starts()).toEqual({ a: lm('10:00'), b: lm('11:00'), c: lm('15:00') })
   })
 
-  it('„Gotowe, gdy” (N17, D672): menu „Przesuń resztę dnia o… → Później o… → 30 min” na pierwszym bloku – 4 elastyczne o 30 min, stały na miejscu, linia ostrzega o nakładaniu; „Cofnij” przywraca plik dnia', async () => {
-    const plan = [flex('a', '09:00', 60), flex('b', '10:00', 75), flex('F', '11:30', 60, { fixed: true }), flex('c', '12:30', 30), flex('d', '14:00', 30)]
+  it('„Gotowe, gdy” (N17, D672, D736): menu „Przesuń resztę dnia o… → Później o… → 30 min” na pierwszym bloku – 5 bloków o 30 min (stały też), wykład na miejscu, linia ostrzega o nakładaniu; „Cofnij” przywraca plik dnia', async () => {
+    const plan = [flex('a', '09:00', 60), flex('b', '10:00', 75), flex('F', '11:30', 60, { fixed: true }), flex('c', '12:30', 30), flex('L', '13:15', 30, { fixed: true, origin: 'lecture' }), flex('d', '14:00', 30)]
     const file = fileOf(SUN2, plan)
     const s = stub({ [SUN2]: file })
     let run: unknown
@@ -130,15 +130,16 @@ describe('„Dziś”: menu → zmiana → linia → „Cofnij”', () => {
     picked(entry(entries, 'block-menu-rest', 'block-menu-rest-later', 'block-menu-rest-later-30'))
     await run
     const starts = () => Object.fromEntries(blocksOf(s.files[SUN2], SUN2).map((b) => [b.id, b.startMin]))
-    // Each exactly 30 later (D672): b ends 11:45 – on F, which stays; said, written all the same (D72).
-    expect(starts()).toEqual({ a: lm('09:30'), b: lm('10:30'), F: lm('11:30'), c: lm('13:00'), d: lm('14:30') })
-    expect(line('today')).toBe('Przesunięto 4 bloki · 1 blok nakłada się na stały (11:30)')
+    // Each exactly 30 later (D672), the fixed F too (D736): c ends 13:30 – on the lecture L, which stays; said, written all the same (D72).
+    expect(starts()).toEqual({ a: lm('09:30'), b: lm('10:30'), F: lm('12:00'), c: lm('13:00'), L: lm('13:15'), d: lm('14:30') })
+    expect(line('today')).toBe('Przesunięto 5 bloków · 1 blok nakłada się na stały (13:15)')
     await undoGroupLine('today')
     expect(s.files[SUN2]).toEqual(file)
   })
 
   it('„Przesuń resztę dnia o” bez czego przesunąć (N17, r3) – żadnego wpisu dnia, bez linii, w rogu „Bez zmian – nie ma czego przesunąć”', async () => {
-    const plan = [flex('a', '10:00', 30), flex('F', '12:00', 60, { fixed: true })]
+    // From a lecture at the end (D736: a fixed block of yours would go – a lecture stays).
+    const plan = [flex('a', '10:00', 30), flex('F', '12:00', 60, { fixed: true, origin: 'lecture' })]
     const s = stub({ [SUN2]: fileOf(SUN2, plan) })
     const done = await runBlockGroup('today', ['F'], { kind: 'shiftRest', minutes: 15 }, { date: SUN2 }, AT)
     expect(done?.changed).toBe(0)

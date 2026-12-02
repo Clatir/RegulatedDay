@@ -1,20 +1,24 @@
 /**
- * „Przesuń resztę dnia o…” (N17, D584, D672, D677, D684, T2465–T2475, T2490–T2494): from the earliest of the selected blocks of a day the flexible blocks
- * after it (`restOf` – the blocks the push apart moves, D367, past fixed blocks too, and those without an hour of their own) shift by ±N minutes
- * on the day's file, as one change – rigid both ways (D672 later, D677 earlier; replacing D584's way): every one exactly N from where the axis
- * shows it (`shiftPatches` from `axisStart` – today the forecast's place, a day to come its plan, a 25-hour day's doubled hour as there), so the
- * breaks between them stay; one without an hour of its own („po bloku”) gets one there (its anchor dropped); nothing else moves – a fixed,
- * protected or begun block stays and one of the rest may lie on it, or on a block before the rest (said on a fixed or a protected one only,
- * D72, D684) – the day's forecast lays it as for any plan (at its hour, beside a fixed block – D708, D701). Later: past the day's last start the rest is laid back from 03:59 a minute apart, in its order (T2492). Earlier: never before
- * now (today) nor 04:00 – a block that would be stands there and the next ones that would be follow it one after another, in their order; never
- * later than its plan (such a block keeps its place, its anchor too). Waiting, session, lecture and background blocks stay; the buffers of
- * decompression (N7, T2475) follow their block and are never written; a group of parallel blocks goes whole. With the settings' changes
- * (`changes`) the buffers are laid again on the file after the change (`replanned`, T2493): a block a buffer that grew or appeared now pushes is
- * written where the day will show it, and counted (D583). Pure: what the window writes and says (`groupActions.ts`).
+ * „Przesuń resztę dnia o…” (N17, D584, D672, D677, D684, D736, T2465–T2475, T2490–T2494): from the earliest of the selected blocks of a day the
+ * blocks after it (`restOf` – since D736 every block of any kind, `restShiftable`: flexible, fixed, protected – a meal, a sleep of yours –, in
+ * the background, waiting for „Zacznij”, and those without an hour of their own) shift by ±N minutes on the day's file, as one change – rigid both
+ * ways (D672 later, D677 earlier; replacing D584's way): every one exactly N from where the axis shows it (`shiftPatches` from `axisStart` – today
+ * the forecast's place, a day to come its plan, a 25-hour day's doubled hour as there), so the breaks between them stay; one without an hour of
+ * its own („po bloku”) gets one there (its anchor dropped); nothing else moves – a session, a lecture, a class of a „zjazd”, a begun, parked or
+ * cancelled block stays and one of the rest may lie on it, or on a block before the rest (said on a fixed or a protected one only – a session
+ * and a lecture are fixed –, D72, D684) – the day's forecast lays it as for any plan (at its hour, beside a fixed block – D708, D701). Later: past
+ * the day's last start the rest is laid back from 03:59 a minute apart, in its order (T2492). Earlier: never before now (today) nor 04:00 – a
+ * block that would be stands there and the next ones that would be follow it one after another, in their order (a block in the background
+ * stands there too, but holds none behind it – T3701); never later than its plan (such a block keeps its place, its anchor too). The buffers of
+ * decompression (N7, T2475) and the regeneration put in after a block (D712) follow their block and are never written (T3700); a group of
+ * parallel blocks goes whole. With the settings' changes (`changes`) the buffers are laid again on the file after the change (`replanned`,
+ * T2493): a block a buffer that grew or appeared now pushes is written where the day will show it, and counted (D583). Pure: what the window
+ * writes and says (`groupActions.ts`).
  *
  * What is said beside (D72 – a warning, the change is written, T2470, D678, D684): the first of – blocks past the day's end (later), blocks of the
- * rest on a fixed block, on a protected one (both ways), work past the maximum, work past the approved boundary, the rest past the bedtime (later)
- * – that the shift made worse.
+ * rest on a fixed block, on a protected one (both ways – since D736 only those that stay: before the rest, begun, sessions, lectures), work past
+ * the maximum, work past the approved boundary, the rest past the bedtime (later) – that the shift made worse. A protected block of the rest
+ * (a sleep, a meal, a regeneration) counts to neither the day's end nor the bedtime (T3702: they stand past them by their nature).
  */
 import { dayRaw, type Raw } from '../data/dayEdits'
 import { countLabel, logicalClock, plural } from '../format'
@@ -84,7 +88,8 @@ export function shiftedRestDay(day: GroupDay, raw: Raw | null, ids: readonly str
  * hour of its own with one there (its anchor dropped); nothing else moves – no push apart, the day's forecast lays the plan. Later: past the
  * day's last start (03:59, T2492) the tail is laid back in the rest's order. Earlier: never before now (today) nor 04:00 – a group of the rest
  * that would be stands there, the next ones that would be one after another behind it (its length), in their order; never later than its
- * plan (it keeps its place).
+ * plan (it keeps its place). A group of the rest all in the background (D736, T3701) takes no place of the foreground: never before the floor
+ * either, but it neither waits behind the blocks there nor holds the next ones behind it.
  */
 function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minutes: number, today: string, onUnsettled?: () => void): DayChanged {
   const { ctx, state } = day
@@ -93,6 +98,7 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
   const lm = (idx: number) => logicalMinuteOf(g.date, atOf(g, idx))
   const starts = axisStartsOf(day, take, today)
   const was = new Map(ctx.plan.map((b) => [b.id, b]))
+  const bgOf = new Map(state.blocks.map((b) => [b.id, b.bg]))
   // The first block of each group of the rest, in its order: where the group goes (`shiftPatches` moves the others with it).
   const roots: string[] = []
   for (const id of take) {
@@ -111,11 +117,18 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
       target.set(r, t)
       continue
     }
-    const clamped = t < edge
-    if (clamped) t = edge
-    const length = Math.max(...take.filter((id) => groupOf(ctx.plan, id)[0] === r).map((id) => was.get(id)?.durationMin ?? 0))
+    const members = take.filter((id) => groupOf(ctx.plan, id)[0] === r)
     const b = was.get(r)
     const planned = b ? plannedStart(b, was) : null
+    // In the background (T3701): at the floor at most, the edge of the foreground untouched; never later than its plan.
+    if (members.every((id) => bgOf.get(id) === true)) {
+      t = Math.max(t, floor)
+      if (planned == null || t < planned) target.set(r, t)
+      continue
+    }
+    const clamped = t < edge
+    if (clamped) t = edge
+    const length = Math.max(...members.map((id) => was.get(id)?.durationMin ?? 0))
     // Never later than its plan: it keeps its place (and its anchor) – stood at the floor, it holds the next ones behind it as well.
     if (planned != null && t >= planned) {
       edge = clamped ? Math.max(edge, at + length) : floor
@@ -152,8 +165,9 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
 /**
  * The tail of the rest at the day's last start (T2492): the heads from the first one (in the rest's order) the shift put at 03:59 (`PLAN_MAX`) or
  * past it – the others stay. They get the latest starts that keep their order one minute apart, above the floor: the head
- * before them, every block shown before them that stays (fixed, protected – by its plan; begun or running – by where it runs; one anchored to
- * or beside a head before the tail, its buffer too – by its key, its anchor's start and length as `plannedKey`) and, today, now; never past 03:59
+ * before them, every block shown before them that stays (a session, a lecture, one of before the rest – by its plan; begun or running – by
+ * where it runs; one anchored to or beside a head before the tail, its buffer too – by its key, its anchor's start and length as `plannedKey`)
+ * and, today, now; never past 03:59
  * (a later start is no start of the day: the block would leave the file) and never earlier than it started before the change (a later shift).
  * Too few minutes: laid on from the floor, the last ones meet at 03:59 – said as unsettled (`onUnsettled`, as the push at the day's end).
  */
@@ -247,7 +261,8 @@ function withBuffersLaid(day: GroupDay, done: DayChanged, changes?: readonly Set
 /**
  * What the shift pushed past (T2470): counted on the day after it against the day before it – only what it made worse. A block lying on a fixed
  * or a protected one (D672, D677, D678, D684) both ways, the limits of the day (the day's end, the maximum, the approved boundary, the bedtime)
- * only later.
+ * only later. The day's end and the bedtime count the rest's blocks in the foreground but the protected ones (T3702, D736: a sleep, a meal, a
+ * regeneration of the rest stand past them by their nature – the blocks D672 moved never had one).
  */
 function overOf(day: GroupDay, plan: readonly PlanBlock[], take: readonly string[], later: boolean): RestOver | null {
   const before = day.state
@@ -255,7 +270,7 @@ function overOf(day: GroupDay, plan: readonly PlanBlock[], take: readonly string
   const g = after.grid
   const lm = (idx: number) => logicalMinuteOf(g.date, atOf(g, idx))
   const ids = new Set(take)
-  const ofRest = (s: DayState) => s.forecast.filter((p) => ids.has(p.block.id) && !p.bg)
+  const ofRest = (s: DayState) => s.forecast.filter((p) => ids.has(p.block.id) && !p.bg && !p.block.protectedLife && !p.block.rules.protected)
   const pastDay = (s: DayState) => ofRest(s).filter((p) => p.to > g.length).length
   const n = pastDay(after)
   if (later && n > pastDay(before)) return { kind: 'dayEnd', n }
@@ -288,9 +303,9 @@ interface Onto {
 
 /**
  * The blocks of the rest `ids` whose place in the plan (`plannedSpan`) meets a fixed or protected block in the foreground of the day `s` (not of
- * the rest, still on the axis) – each pair once. The other block where the day `s` has it: begun – where it runs, else its plan (a protected one
- * „po bloku” of the rest goes with its anchor; one the forecast shows pushed by the rest – at its own hour still); the start said – where it
- * began, else its plan's.
+ * the rest, still on the axis – since D736 one before the rest, a begun one, a session, a lecture, a class of a „zjazd”) – each pair once. The
+ * other block where the day `s` has it: begun – where it runs, else its plan (one „po bloku” of a block of the rest goes with its anchor; one the
+ * forecast shows pushed by the rest – at its own hour still); the start said – where it began, else its plan's.
  */
 function ontoOf(s: DayState, ids: ReadonlySet<string>): Map<string, Onto> {
   const byId = new Map(s.blocks.map((b) => [b.id, b]))

@@ -5,7 +5,8 @@
  * (`anchorsToHours`), the rest of a parallel group stays a group (`shiftPatches`, `leaveGroup`). What is left lying under the moved blocks
  * is said (`overlapAfter`: „Nakłada się na 2 bloki · Rozsuń”, a fixed block – „nakłada się na stały (12:30)”, D701), and „Rozsuń” is the push
  * apart of before (D367) on a click. A block running into the next one (`overrunOf`) – „Nachodzi na „X” · Przesuń resztę o N min” (the rigid
- * „Przesuń resztę dnia o…”, D672) on a click. Pure.
+ * „Przesuń resztę dnia o…”, D672) on a click – since D736 the next block of any kind the rest moves (a fixed or protected one too, all the blocks
+ * after it with it). Pure.
  */
 import { countLabel, logicalClock } from '../format'
 import type { PlanBlock } from '../model/plan'
@@ -15,7 +16,7 @@ import { routineCostsIn, settingsAtMinute, shownForecaster, type DayContext, typ
 import { OPEN, type DayFacts } from './facts'
 import { atOf } from './grid'
 import type { BlockPatch } from './parallel'
-import { restMovable } from './pushApart'
+import { restShiftable } from './pushApart'
 
 /** „Nakłada się na 2 bloki” – the line of a move that left blocks under the moved ones (D708 p. 2). */
 export const overlapText = (n: number): string => `Nakłada się na ${countLabel(n, 'blok', 'bloki', 'bloków')}`
@@ -125,10 +126,11 @@ export interface Overrun {
 }
 
 /**
- * D708 p. 1: the block running in front whose end on the axis (its plan, „Przedłuż”, a late start) comes after the start of the next flexible
- * block of its own hour planned at or after its start – the first such block, and by how many minutes (from where the axis shows it: what
- * „Przesuń resztę dnia o…” moves it by to that end, D672). A block that „Przesuń resztę” does not move (fixed, protected, begun – `restMovable`)
- * is no such block; none – null. The rest is moved only by a click.
+ * D708 p. 1: the block running in front whose end on the axis (its plan, „Przedłuż”, a late start) comes after the start of the next block of
+ * its own hour in the foreground planned at or after its start – the first such block, and by how many minutes (from where the axis shows it:
+ * what „Przesuń resztę dnia o…” moves it by to that end, D672). Since D736 a block of any kind the rest moves (`restShiftable` – a fixed, a
+ * protected, a waiting one too); one it does not move (a session, a lecture, a class of a „zjazd”, a begun one) is no such block; none – null.
+ * The rest is moved only by a click.
  */
 export function overrunOf(state: DayState): Overrun | null {
   const run = state.forecast.find((p) => p.running && !p.bg)
@@ -138,7 +140,7 @@ export function overrunOf(state: DayState): Overrun | null {
   for (const p of state.forecast) {
     const b = p.block
     if (p.running || p.bg || b.id === run.block.id || b.anchor != null || b.start == null || b.start < started) continue
-    if (!restMovable(b, state.facts) || p.from >= run.to) continue
+    if (!restShiftable(b, state.facts) || p.from >= run.to) continue
     if (!onto || p.from < onto.from) onto = p
   }
   if (!onto) return null
