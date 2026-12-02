@@ -17,7 +17,7 @@ import { gridOf } from '@shared/engine/grid'
 import { dayStart, logicalDayOf, logicalMinuteOf, placeLogical } from '@shared/time/day'
 import { addDays, isIsoDate } from '@shared/time/zone'
 import { NO_POWER, type PowerNeed } from '@shared/engine/power'
-import type { VersionRun } from '@shared/sync/presence'
+import type { Device, VersionRun } from '@shared/sync/presence'
 import { LifeKeeper } from '../crash/lifeMarker'
 import { writePlan, PLAN_DAYS, type PlanBlock as GuardBlock } from '../update/files'
 import { InputTracker, SAMPLE_MS } from '../engine/input'
@@ -40,6 +40,8 @@ export interface ServiceOptions {
   computerName: string
   /** Windows' own id of this computer (its presence names it, A3-05). */
   windowsId?: string | null
+  /** The device (T4001; default – a PC): on the phone no gaps in input are written – it is no presence at the computer (D809). */
+  device?: Device
   appVersion: string
   runId: string
   holidays: HolidayLookup
@@ -133,8 +135,8 @@ export class DataService {
       idleSeconds: o.idleSeconds,
       appFocused: o.appFocused ?? (() => false),
       write: (d) => {
-        // Nothing is observed while the system sleeps or the session ends: no gaps are written then.
-        if (this.folder.isObserving) this.folder.append(d)
+        // Nothing is observed while the system sleeps or the session ends: no gaps are written then – nor ever on the phone (D809).
+        if (this.folder.isObserving && this.folder.device === 'pc') this.folder.append(d)
       },
       presence: (at, outside) => this.folder.noteInput(at, outside),
       idle: () => this.folder.noteIdle(),
@@ -183,6 +185,7 @@ export class DataService {
       computer: o.computer,
       computerName: o.computerName,
       windowsId: o.windowsId ?? null,
+      ...(o.device ? { device: o.device } : {}),
       appVersion: o.appVersion,
       clock,
       holidays: o.holidays,
