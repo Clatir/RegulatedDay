@@ -74,6 +74,8 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.46.0-NS.1 „Pokaż na skali” z okienka kosztu kafelka – „Tylko ten blok” / źródło (1.46.0)
    - [ ] 1.46.0-NS.2 „Pokaż na skali” w Ustawieniach, przy rutynie i w oknach edycji (1.46.0)
    - [ ] 1.46.0-NS.3 Znak „faktycznie” z check-inów na osiach (1.46.0)
+   - [ ] 1.47.0-PR.1 „Przesuń resztę dnia o…” przesuwa stałe, chronione i w tle; sesje, wykłady, zajęcia, dojazdy zostają (1.47.0)
+   - [ ] 1.47.0-PR.2 Ostrzeżenie „nakłada się na stały” przy wejściu na blok, który zostaje (1.47.0)
    - [ ] 1.39.0-A.1 Pasek: „Skończyłem: <nazwa>” przed i po planowanym końcu (1.39.0)
    - [ ] 1.39.0-A.2 Pasek przy 100 %: „Dalej: <nazwa>” i „Skończyłem: <nazwa>” w dwóch liniach (1.39.0)
    - [ ] 1.39.0-A.3 Linia „<nazwa> trwa dłużej niż plan” po 15 min (1.39.0)
@@ -4007,6 +4009,20 @@ Z plików strumieni; nie blokują odbioru.
 **Jak sprawdzić:** konfigurator albo okno „Na skali”, wydarzenie, które robiłeś co najmniej 5 razy w dniach z check-inem i rytuałem; najedź na trójkącik pod osią. Wydarzenie rzadsze – ⓘ przy nazwie.
 **Oczekiwany efekt:** trójkącik w miejscu „faktycznie ok. N (z K bloków)”; po ustawieniu kosztu na tę liczbę i zapisie znak zostaje w tym samym miejscu; przy 1–4 blokach „za mało danych (3/5)”; nic nie zmienia się samo.
 **Nie przechodzi, gdy:** znak ucieka po każdym zapisie; liczba wyraźnie sprzeczna z Twoim odczuciem przy wielu blokach; znak przy wydarzeniu bez check-inów.
+
+#### 1.47.0-PR.1 „Przesuń resztę dnia o…” przesuwa stałe, chronione i w tle; sesje, wykłady, zajęcia, dojazdy zostają
+- [ ] Odebrane
+**Automatycznie:** `tests/unit/engine/shift-rest.test.ts` (D736–D739), `tests/web/group-menu.test.ts`, `tests/web/group-run.test.ts`, `tests/e2e/group-select.spec.ts` – Ty: rzut oka.
+**Jak sprawdzić:** w dniu z blokiem elastycznym, stałym (spotkanie), posiłkiem, blokiem w tle, wykładem albo sesją giełdową i dojazdem: prawy przycisk na wcześniejszym bloku → „Przesuń resztę dnia o…” → „Później o…” 30, potem „Cofnij” i „Wcześniej o…” 15. Drugi raz – gdy blok trwa dłużej niż plan, kliknij „Przesuń resztę o N min” w linii „Nachodzi na…”.
+**Oczekiwany efekt:** od zaznaczonego bloku dalej każdy blok elastyczny, stały, chroniony (sen, posiłek, regeneracja) i w tle przesuwa się o dokładnie 30 (15) min, odstępy zostają; sesja, wykład, zajęcia (zjazdu, stacjonarne, zdalne), dojazd i blok zaczęty stoją; dojazd „po bloku” przesuwanego bloku zostaje na swojej godzinie; linia „Przesunięto N bloków · Cofnij” liczy tylko przesunięte, „Cofnij” wraca wszystko.
+**Nie przechodzi, gdy:** stały, posiłek albo blok w tle zostaje na miejscu; sesja, wykład, zajęcia albo dojazd się przesuwa; zaczęty blok się rusza; „Cofnij” nie przywraca stałego.
+
+#### 1.47.0-PR.2 Ostrzeżenie „nakłada się na stały” przy wejściu na blok, który zostaje
+- [ ] Odebrane
+**Automatycznie:** `tests/unit/engine/shift-rest.test.ts` (D739, T3719, T3723, T3730) – Ty: rzut oka.
+**Jak sprawdzić:** blok elastyczny 13:00–14:00, dojazd albo wykład o 14:00; prawy przycisk na bloku 13:00 → „Przesuń resztę dnia o…” → „Później o…” 45. Drugi raz – przesuń późno wieczorem blok przed snem o 60 min.
+**Oczekiwany efekt:** linia „Przesunięto 1 blok · 1 blok nakłada się na stały (14:00)”; przy śnie przesuniętym za porę snu – bez ostrzeżenia „po porze snu” (D737), przy zwykłym bloku pracy za porą snu – z ostrzeżeniem.
+**Nie przechodzi, gdy:** brak ostrzeżenia przy wejściu na dojazd lub wykład; ostrzeżenie „po porze snu” tylko z powodu przesuniętego snu, posiłku albo regeneracji; ostrzeżenie przy bloku zaczętym spoza planu („Pracuję”).
 
 ### 1.45.0 – konfigurator kosztów (D722–D735)
 
