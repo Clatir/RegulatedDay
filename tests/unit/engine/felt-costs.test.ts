@@ -1,0 +1,106 @@
+/**
+ * „Pokaż na skali” – podpowiedź z kalibracji (D734 p. 2, D735 p. 4; T3565–): ile wydarzenie faktycznie męczyło według check-inów. Ta sama matematyka
+ * co propozycje kosztów (`costProposals`: reszta kotwic na bloki dowodów, od kosztu w mocy) – bez kroku najwyżej 5 i bez progu 5 dni, z liczbą bloków
+ * z check-inem (`CostEvidence.count`), z dni kwalifikujących się z ostatnich 28 (w okresie kalibracji – jego dni). Propozycje przeglądu bez zmian.
+ */
+import { describe, expect, it } from 'vitest'
+import { costEvidence, costProposals, feltCosts, feltDays, FELT_DAYS, type CalibrationDay, type CostEvidence } from '@shared/engine/calibration'
+import type { Pool } from '@shared/model/categories'
+import type { Answer } from '@shared/model/events'
+import { DEFAULT_SETTINGS } from '@shared/model/settings'
+import { dayEnd } from '@shared/time/day'
+import { addDays } from '@shared/time/zone'
+import { block, Scenario } from './dsl'
+
+const DATE = '2026-10-28'
+const MID: Record<Pool, [Answer, Answer]> = { head: [1, 1], emotions: [1, 1], senses: [1, 1], body: [1, 1] }
+/** A day of evidence: `blocks` whole blocks of `key` (`count` of them with a check-in), the senses' residual. */
+const day = (residualSenses: number, key = 'analiza', count = 2): CostEvidence => ({ minutes: { [key]: 120 }, blocks: { [key]: 2 }, count: { [key]: count }, residual: { [key]: { head: 0, emotions: 0, senses: residualSenses, body: 0 } } })
+const five = (residual: number, key?: string) => [0, 1, 2, 3, 4].map(() => day(residual, key))
+
+describe('szacunek „faktycznie” (D734 p. 2)', () => {
+  it('ta sama matematyka co propozycja, bez kroku 5: −300 jednostek na 10 bloków – +30 (propozycja: +5)', () => {
+    expect(feltCosts(five(-60), DEFAULT_SETTINGS)).toEqual({ analiza: { costs: { head: 9, emotions: 3, senses: 33, body: 0 }, blocks: 10 } })
+    expect(costProposals(five(-60), DEFAULT_SETTINGS)[0]!.to.senses).toBe(8)
+    // −10 units over 10 blocks: +1 – the same as the proposal.
+    expect(feltCosts(five(-2), DEFAULT_SETTINGS).analiza!.costs.senses).toBe(costProposals(five(-2), DEFAULT_SETTINGS)[0]!.to.senses)
+  })
+
+  it('bez progu dni: jeden dzień – szacunek z liczbą jego bloków (próg 5 bloków stawia znak, nie silnik)', () => {
+    expect(feltCosts([day(-4, 'analiza', 3)], DEFAULT_SETTINGS)).toEqual({ analiza: { costs: { head: 9, emotions: 3, senses: 5, body: 0 }, blocks: 3 } })
+  })
+
+  it('w zakresie −100…100; bez zmian – też szacunek (równy kosztowi)', () => {
+    expect(feltCosts(five(-9000), DEFAULT_SETTINGS).analiza!.costs.senses).toBe(100)
+    expect(feltCosts(five(9000), DEFAULT_SETTINGS).analiza!.costs.senses).toBe(-100)
+    expect(feltCosts(five(0), DEFAULT_SETTINGS).analiza!.costs).toEqual({ head: 9, emotions: 3, senses: 3, body: 0 })
+  })
+
+  it('klucz wariantu z własnym kosztem – jego koszty; klucz bez kosztu w mocy – bez szacunku; dzień bez minut klucza się nie liczy', () => {
+    expect(feltCosts(five(-2, 'regeneracja:drzemka'), DEFAULT_SETTINGS)['regeneracja:drzemka']).toEqual({ costs: { head: -3, emotions: -1, senses: -1, body: -3 }, blocks: 10 })
+    expect(feltCosts(five(-2, 'sprawy:przy-komputerze'), DEFAULT_SETTINGS)).toEqual({})
+    expect(feltCosts(five(-2, 'nieznana'), DEFAULT_SETTINGS)).toEqual({})
+    const none: CostEvidence = { minutes: { inne: 0 }, blocks: { inne: 0 }, count: { inne: 0 }, residual: {} }
+    expect(feltCosts([none], DEFAULT_SETTINGS)).toEqual({})
+  })
+
+  it('dowody starszej postaci (bez `count`) – liczba bloków 0', () => {
+    const old: CostEvidence = { minutes: { analiza: 120 }, blocks: { analiza: 2 }, residual: { analiza: { head: 0, emotions: 0, senses: -2, body: 0 } } }
+    expect(feltCosts([old], DEFAULT_SETTINGS).analiza!.blocks).toBe(0)
+  })
+})
+
+describe('propozycje przeglądu bez zmian (przegląd xhigh: ten sam wynik co przed `count`)', () => {
+  it('te same dowody z `count` i bez – te same propozycje, z krokiem 5 i progiem 5 dni', () => {
+    const without = (e: CostEvidence): CostEvidence => ({ minutes: e.minutes, blocks: e.blocks, residual: e.residual })
+    for (const r of [-2, -60, 9000, 0]) expect(costProposals(five(r), DEFAULT_SETTINGS)).toEqual(costProposals(five(r).map(without), DEFAULT_SETTINGS))
+    expect(costProposals(five(-2), DEFAULT_SETTINGS)).toEqual([{ category: 'analiza', variant: null, days: 5, hours: 10, from: { head: 9, emotions: 3, senses: 3, body: 0 }, to: { head: 9, emotions: 3, senses: 4, body: 0 } }])
+    expect(costProposals(five(-2).slice(0, 4), DEFAULT_SETTINGS)).toEqual([])
+  })
+})
+
+describe('dowody: liczba bloków z check-inem (`CostEvidence.count`)', () => {
+  const at = dayEnd(DATE)
+  const evidence = (s: Scenario) => costEvidence({ ...s.contextAt(at), now: at, asWritten: true }, s.stateAt(at, { asWritten: true }), true)!
+
+  it('każdy blok z minutą po pierwszym check-inie raz pod swoim kluczem; blok sprzed check-inu – nie', () => {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'p', cat: 'analiza', at: '07:00', min: 30 }), block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 }), block({ id: 'a2', cat: 'analiza', at: '10:00', min: 30 }), block({ id: 'b', cat: 'inne', at: '11:00', min: 60 })], settings: { transitionBufferMin: 0 } })
+    s.ran('p', '07:00', '07:30').checkin('08:00', MID).ran('a', '09:00', '10:00').ran('a2', '10:00', '10:30').ran('b', '11:00', '12:00')
+    const e = evidence(s)
+    expect(e.count).toEqual({ analiza: 2, inne: 1 })
+    // The shares as before (D695): a whole block is 1, half of one – a half.
+    expect(e.blocks.analiza).toBeCloseTo(2, 10)
+  })
+
+  it('blok z kosztem zmienionym w biegu (własny, potem znów podkategorii) – jeden blok pod kluczem; same minuty własnego kosztu – żaden', () => {
+    const change = (s: Scenario, time: string, costs: { head: number; emotions: number; senses: number; body: number } | null) => s.write([{ k: 'block.cost', dom: 'timer', block: 'a', at: s.at(time), costs }], s.at(time))
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 } })
+    s.checkin('08:00', MID).start('a', '09:00')
+    change(s, '09:30', { head: 1, emotions: 1, senses: 1, body: 1 })
+    change(s, '09:45', null)
+    s.end('a', '10:00')
+    expect(evidence(s).count).toEqual({ analiza: 1 })
+    const mine = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 } })
+    mine.checkin('08:00', MID).start('a', '09:00')
+    change(mine, '09:00', { head: 1, emotions: 1, senses: 1, body: 1 })
+    mine.end('a', '10:00')
+    expect(evidence(mine).count).toEqual({})
+  })
+})
+
+describe('dni podpowiedzi (T3566)', () => {
+  const days = (from: string, n: number, o: Partial<CalibrationDay> = {}): CalibrationDay[] => Array.from({ length: n }, (_, i) => ({ date: addDays(from, i), closed: 'ritual', dayType: 'zwykly', ...o }))
+
+  it(`dni kwalifikujące się z ostatnich ${FELT_DAYS} (z dziś), po dacie; bez rytuału, wolne, regeneracyjne i zjazdy stacjonarne – nie`, () => {
+    const list = [...days('2026-10-01', 40), { date: '2026-11-12', closed: 'asWritten' as const, dayType: 'zwykly' }, { date: '2026-11-13', closed: 'ritual' as const, dayType: 'wolne' }, { date: '2026-11-14', closed: 'ritual' as const, dayType: 'regeneracyjny' }]
+    const today = '2026-11-14'
+    // 18.10–9.11 (23 days): the 28 days are 18.10–14.11; 12.11 closed otherwise, 13.11 free, 14.11 a regeneration day.
+    expect(feltDays(list, today)).toEqual(days(addDays(today, -FELT_DAYS + 1), 23).map((d) => d.date))
+    expect(feltDays(list, today)[0]).toBe('2026-10-18')
+  })
+
+  it('w okresie kalibracji to dokładnie jego dni (dni przed pierwszym rytuałem nie są zamknięte rytuałem)', () => {
+    const list = [...days('2026-11-01', 3, { closed: 'asWritten' }), ...days('2026-11-04', 6)]
+    expect(feltDays(list, '2026-11-09')).toEqual(days('2026-11-04', 6).map((d) => d.date))
+  })
+})

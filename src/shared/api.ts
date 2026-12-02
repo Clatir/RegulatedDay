@@ -2,7 +2,7 @@
  * The contract between the main process and the windows (preload `window.rd`). Every channel name lives here; the
  * main process answers `invoke` channels and pushes the `on*` events.
  */
-import type { CalibrationPeriod, CostProposal, FeltCounts, ReviewPrompt, TimeProposal } from './engine/calibration'
+import type { CalibrationPeriod, CostProposal, FeltCounts, FeltEstimate, ReviewPrompt, TimeProposal } from './engine/calibration'
 import type { Celebration, GameView } from './engine/progress'
 import type { SideB } from './engine/sideB'
 import type { StatsPeriod, StatsResult } from './engine/stats'
@@ -242,6 +242,11 @@ export interface CalibrationScreen {
   reviewed: string | null
   /** The proposals approved so far (`proposalKey`): shown as done, never offered again. */
   applied: string[]
+  /**
+   * 1.46.0 („Pokaż na skali”, D734 p. 2, D735 p. 4; T3565–T3567): only when asked (`calibration({ felt: true })`) – what each event actually cost by the
+   * check-ins, by the calibration's key (`subcategory`, `subcategory:variant`), from the qualifying days of the last 28.
+   */
+  feltCosts?: Record<string, FeltEstimate>
 }
 
 /** A day the morning shows to close: your presence that day, and its ritual (the effect of „Jak zapisano”, its rows). */
@@ -1107,7 +1112,8 @@ export interface RdApi {
   /** „Strona B tygodnia” of the week that ended (Monday's morning plan). */
   sideB(): Promise<SideB>
   /** The calibration: period, proposals of the review, felt cost, where the review waits. */
-  calibration(): Promise<CalibrationScreen>
+  /** `o.felt` (1.46.0): also `feltCosts` – a count of up to 28 days more once the period is over (only the dialog „Na skali” asks). */
+  calibration(o?: { felt?: boolean }): Promise<CalibrationScreen>
   /** The statistics of the frozen days of a period (D358): energy, estimates, requests by person, boundaries. */
   stats(period: StatsPeriod): Promise<StatsResult>
   /** „Długość z historii” (N6, D625): the minutes the blocks finished in the last 90 days before today ran, by subcategory. */

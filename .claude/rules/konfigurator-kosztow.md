@@ -8,6 +8,13 @@ paths:
   - "tests/web/cost-wizard-*.test.ts"
   - "tests/fs/cost-wizard.test.ts"
   - "tests/e2e/cost-wizard.spec.ts"
+  - "src/renderer/features/plan/blockScale.ts"
+  - "tests/web/on-scale-*.test.ts"
+  - "tests/e2e/on-scale.spec.ts"
+  - "src/shared/engine/onScale.ts"
+  - "tests/unit/engine/on-scale.test.ts"
+  - "tests/unit/engine/felt-costs.test.ts"
+  - "tests/fs/felt-costs.test.ts"
 ---
 
 # Konfigurator kosztów (1.45.0, D722–D735)
@@ -36,3 +43,29 @@ do niej liczby (D722, D731).
 - Po `applyWizard` oczekujący zapis szkicu musi być anulowany (`freezeDraft`) – inaczej szkic wraca do `rd.json`.
 - Edycja tylko `costWizard.*` nie robi migawki historii `rd.json` (`quietChange` w `model/rd.ts`, `RecordStore.write`, T3534).
 - Wiersze liczone od nowa w turze zapisu (`trySaveWith`, T517, T3494) – nigdy z propsów.
+
+## „Pokaż na skali” – okno i przyciski (1.46.0, D734, D735, T3560, T3561, T3590–)
+- Okno `OnScaleDialog.tsx` („Na skali: <nazwa>”, `OnScaleHost` w `App`, otwierane `openOnScale({ target, onPick? })` z `onScaleStore.ts`): wiersz celu (`targetRow`) na górze w ramce,
+  pod nim inne wydarzenia puli (`otherItems` – bez pozycji, którą przedstawia cel: własny klucz, źródło bloku, pozycja edytowana formularzem), zakładki G·E·B·C
+  (licznik = wydarzenia przesunięte w puli), filtr, „Szukaj wydarzenia”, `visibleItems`, `PoolRow` z `view` (`scaleRowView` – zawsze liczba, którą wydarzenie ma teraz;
+  przesunięte: przerywane kółko „było N”; bez własnego kosztu idzie za bazą ruszoną w oknie), `plain` (bez „Zostaw” / „Ustal od nowa”), skala zapamiętana
+  konfiguratora (`useWizardStored().scale ?? DEFAULT_SCALE`), kreski wzorców i „ostatnio N” z `hint`. Liczby tylko w stanie okna (`OnScaleValues`) – „Anuluj”, Esc i tło
+  porzucają (bez szkicu, T3561); „Zapisz N wydarzeń” = `applyOnScale(…, savedChoice)` w `useBusy`, `onScaleCount` z tym samym wyborem. Czyste funkcje: `onScaleView.ts`.
+- Blok (`kind: 'block'`): pytanie „Tylko ten blok” / „Podkategoria|Wariant|Rutyna <nazwa> – wszystkie bloki bez własnego kosztu” dopiero po zmianie liczb bloku i tylko, gdy
+  źródło jest na liście (`asksChoice`); domyślnie `defaultChoice` (własny koszt – blok, inaczej źródło). Źródło bloku: `blockSourceKey` (rutyna z kosztem → wariant z kosztem →
+  podkategoria, D512); cel w miejscu: `plan/blockScale.ts` (`where: 'day'` dla „Dziś”, „3 dni”, „Tygodnia” – także bloku serii: jego własny koszt tego dnia; `'template'` z datą wersji).
+  Formularz (`kind: 'form'`): „Zapisz” woła `onPick(formCosts)` dopiero po udanym zapisie innych.
+- Przycisk `OnScaleButton` („Pokaż na skali”, mały, tekstowy): okienko kosztu `TileCost` (`scale` → `scaled` podstawia liczby z okienka; „Dziś”, „3 dni”, „Tydzień”, „Szablony”,
+  „Rutyny” i ✎ rutyny), `CostFields` (nowa i edytowana podkategoria / wariant), wiersz podkategorii i wariantu z własnym kosztem w Ustawieniach, „Koszt…” drzewa przy jednej
+  zaznaczonej pozycji. Nie: menu grupy bloków, pierwszy kreator, pasek (T3561).
+- Znak „faktycznie” (D734 p. 2, D735 p. 4): `PoolRow felt` (`feltMark` z `onScaleSave.ts`) – trójkącik pod osią (`axis-felt`, `title`); mało danych – ⓘ przy nazwie (`felt-few`); także w kroku puli konfiguratora.
+
+## „Pokaż na skali” – zapis i znak „faktycznie” (1.46.0, K3, T3562–T3572)
+- Plan: `shared/engine/onScale.ts` – `onScalePlan` (szkic konfiguratora z liczb okna → `summaryRows`; cel-pozycja = `self`, jej wiersz w `others` się nie liczy; blok „źródło” –
+  `self` na wierszu źródła; blok „tylko ten blok” – cztery liczby `block`; formularz nic), `onScaleCount(…, choice)`, `targetRow` (klucz bloku `b:…`, formularza `f:` – `onScaleKey`).
+- Zapis `applyOnScale` (`onScaleSave.ts`): jak `applyWizard` (`entriesOf`, `fateOf`, `coveredOf` z `costWizardSave.ts`; bez szkicu i podpowiedzi), w tym samym `edit` własny koszt
+  bloku: dzień niezaczęty – plik dnia (`blockNowOf` z `plan/costSave.ts`, `patchedBlock`; blok serii – tylko to wystąpienie, bez pytania o zakres), zaczęty – `block.cost` w logu
+  w turze zapisu (D501), szablon – wersja z `version` (`withOwnTemplateCosts`), seria – `changedFrom` od daty „Zmiana od”. Blok, którego nie wolno zmienić – cały zapis odmówiony.
+  Linia na ekranie pod oknem (`onScaleView`: Dziś, Szablony, Tydzień, Kalendarz, Ustawienia; inne – dymek z „Cofnij”); „Cofnij” – tylko to, co stoi jak po zapisie.
+- Znak: `feltCosts` w `calibration.ts` (ta sama reguła co `costProposals` – `wantedCosts`, bez kroku 5 i progu 5 dni; liczba bloków z `CostEvidence.count`), dni `feltDays` (kwalifikujące
+  się z ostatnich 28); IPC `calibration({ felt: true })` → `CalibrationScreen.feltCosts`; `useFeltCosts` – jeden odczyt na klucz folder|dzień|ustawienia (5 min), `feltByItem`, `feltMark`.

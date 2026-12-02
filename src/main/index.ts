@@ -1104,7 +1104,8 @@ function registerIpc(): void {
   handle(CH.game, () => needHub().game())
   handle(CH.celebrated, (_e, keys: unknown) => needHub().celebrated(Array.isArray(keys) ? keys.map(String) : []))
   handle(CH.sideB, () => needHub().sideB())
-  handle(CH.calibration, () => needHub().calibration())
+  // 1.46.0: `{ felt: true }` from the dialog „Na skali” – anything else from the window is the plain calibration.
+  handle(CH.calibration, (_e, o: unknown) => needHub().calibration({ felt: !!o && typeof o === 'object' && (o as { felt?: unknown }).felt === true }))
   handle(CH.stats, (_e, period: unknown) => needHub().stats(period === '3m' || period === 'all' ? period : '4w'))
   handle(CH.durationHistory, () => needHub().durationHistory())
   handle(CH.searchDays, () => needHub().searchDays())

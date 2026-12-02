@@ -111,6 +111,11 @@ export interface CostEvidence {
   minutes: Record<string, number>
   blocks: Record<string, number>
   residual: Record<string, Costs>
+  /**
+   * 1.46.0 (D735 p. 4, T3565): the blocks with a minute of evidence under the key – each once (a block whose cost changed while it ran, once under
+   * each key it had). Only the felt costs read it (`feltCosts`); absent (an evidence made before it) – none counted.
+   */
+  count?: Record<string, number>
 }
 
 /**
@@ -213,7 +218,12 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
     byBlock.set(blockAt[k]!, mine)
   }
   const blocks: Record<string, number> = {}
-  for (const [id, mine] of byBlock) for (const [key, n] of mine) blocks[key] = (blocks[key] ?? 0) + n / whole.get(id)!
+  const count: Record<string, number> = {}
+  for (const [id, mine] of byBlock)
+    for (const [key, n] of mine) {
+      blocks[key] = (blocks[key] ?? 0) + n / whole.get(id)!
+      count[key] = (count[key] ?? 0) + 1
+    }
   const residual: Record<string, Costs> = {}
   let since = from
   let last: { at: number; since: number } | null = null
@@ -243,7 +253,7 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
       for (const p of POOLS) r[p] += (effect[p] * min) / total
     }
   }
-  return { minutes, blocks, residual }
+  return { minutes, blocks, residual, count }
 }
 
 export interface TimeProposal {
@@ -318,14 +328,70 @@ export function costProposals(days: readonly CostEvidence[], settings: RulesSett
     const blocks = withIt.reduce((s, d) => s + (d.blocks[key] ?? 0), 0)
     if (!(blocks > 0)) continue
     const to = { ...from }
+    const want = wantedCosts(from, withIt, key, blocks)
     for (const p of POOLS as readonly Pool[]) {
-      const r = withIt.reduce((s, d) => s + (d.residual[key]?.[p] ?? 0), 0)
-      const want = Math.round(from[p] - r / blocks)
-      const stepped = Math.max(from[p] - COST_STEP_MAX, Math.min(from[p] + COST_STEP_MAX, want))
+      const stepped = Math.max(from[p] - COST_STEP_MAX, Math.min(from[p] + COST_STEP_MAX, want[p]))
       to[p] = Math.max(COST_MIN, Math.min(COST_MAX, stepped))
     }
     const [category, variant] = key.split(':') as [string, string | undefined]
     if (POOLS.some((p) => to[p] !== from[p])) out.push({ category, variant: variant ?? null, days: withIt.length, hours: Math.round(hours * 10) / 10, from: { ...from }, to })
   }
   return out
+}
+
+/**
+ * The cost the anchors say a key had (D99, D695 – the review's rule, one for the proposals and the felt costs): in each pool the cost in force now minus
+ * the residual its anchors put on it over the blocks of its evidence (`CostEvidence.blocks` – a block counts at most 1), rounded; no step, no range.
+ */
+function wantedCosts(from: Costs, withIt: readonly CostEvidence[], key: string, blocks: number): Costs {
+  const out = { ...from }
+  for (const p of POOLS as readonly Pool[]) {
+    const r = withIt.reduce((s, d) => s + (d.residual[key]?.[p] ?? 0), 0)
+    out[p] = Math.round(from[p] - r / blocks)
+  }
+  return out
+}
+
+/** D735 p. 4 (T3566): the felt costs read the qualifying days of this many last calendar days (today among them). */
+export const FELT_DAYS = 28
+
+/**
+ * The days of the felt costs (1.46.0, T3566): the qualifying days (as the period's – closed by the ritual, no stationary „zjazd”, regeneration nor free
+ * day) among the last `FELT_DAYS` calendar days, by date. While the period runs these are its days (none before its first day is closed by the ritual);
+ * once it is over – the recent ones (the period's may be months old, its costs changed since).
+ */
+export function feltDays(days: readonly CalibrationDay[], today: string): string[] {
+  const from = addDays(today, -(FELT_DAYS - 1))
+  return [...new Set(days.filter((d) => d.date >= from && d.date <= today && qualifies(d)).map((d) => d.date))].sort()
+}
+
+/** What an event actually cost by the check-ins (D734 p. 2): the whole block's cost in each pool, and the blocks with a check-in it is from. */
+export interface FeltEstimate {
+  costs: Costs
+  /** The blocks with a minute of evidence (`CostEvidence.count`, summed over the days). */
+  blocks: number
+}
+
+/**
+ * „Ile wydarzenie faktycznie męczyło według check-inów” (D734 p. 2, D735 p. 4; T3565): by the key of the evidence (`costKey` – a subcategory, or
+ * `subcategory:variant` with its own costs; a routine or a block's own costs are never a key), the cost the review would aim at – the same rule as
+ * `costProposals` (`wantedCosts` against the costs in force), within −100…100, without the review's step of 5 and its 5 days (the mark of the dialog
+ * says how many blocks it is from; it needs 5 – `FELT_MIN_BLOCKS`). A key with no costs in force now (the subcategory gone, a variant without its own) –
+ * none.
+ */
+export function feltCosts(days: readonly CostEvidence[], settings: RulesSettings): Record<string, FeltEstimate> {
+  const keys = new Set(days.flatMap((d) => Object.keys(d.minutes)))
+  const out: Array<[string, FeltEstimate]> = []
+  for (const key of [...keys].sort()) {
+    const from = costsOfKey(settings, key)
+    if (!from) continue
+    const withIt = days.filter((d) => (d.minutes[key] ?? 0) > 0)
+    const blocks = withIt.reduce((s, d) => s + (d.blocks[key] ?? 0), 0)
+    if (!(blocks > 0)) continue
+    const want = wantedCosts(from, withIt, key, blocks)
+    const costs = Object.fromEntries(POOLS.map((p) => [p, Math.max(COST_MIN, Math.min(COST_MAX, want[p]))])) as unknown as Costs
+    out.push([key, { costs, blocks: withIt.reduce((s, d) => s + (d.count?.[key] ?? 0), 0) }])
+  }
+  // `Object.fromEntries`: a key such as „__proto__” is a key, never the prototype.
+  return Object.fromEntries(out)
 }

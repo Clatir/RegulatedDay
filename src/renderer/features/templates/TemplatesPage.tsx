@@ -45,6 +45,7 @@ import { renameInfo, useTileRename } from '../plan/tileRename'
 import { judgeBlocks } from '../plan/groupRun'
 import { blockName, type Names } from '../plan/blockView'
 import { dayAxis } from '../plan/dayItems'
+import { blockScale } from '../plan/blockScale'
 import { Timeline } from '../plan/Timeline'
 import { costsBeforeNote, durationBeforeNote } from '../plan/templateCost'
 import { SeriesEditor, useSeriesNames } from '../series/SeriesEditor'
@@ -545,6 +546,11 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
             }}
             // D512: the window of a tile's cost – the template block's own cost, in the version from the date shown (no series).
             onCosts={(id, costs) => patchBlock(id, { costs })}
+            // D735 p. 3: „Pokaż na skali” of the template's own block, in the version from the date shown.
+            costScale={(id) => {
+              const b = version.blocks.find((x) => x.id === id)
+              return b ? blockScale({ where: 'template', ref: template.id, version: version.from, block: b, named: b, names }) : undefined
+            }}
             rename={rename}
             onMove={(id, startMin) => {
               // D305: the template's block with its own start, moved in steps of 5 min (in the template's hours); D367: with

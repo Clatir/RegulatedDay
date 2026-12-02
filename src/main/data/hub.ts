@@ -1538,9 +1538,9 @@ export class DataHub {
    * The calibration (spec „Kalibracja”): its period, the proposals of its review with the felt cost gathered, and where
    * the review waits today – the morning plan, the settings after 3 × „Nie teraz” (D119), or nowhere.
    */
-  async calibration(): Promise<CalibrationScreen> {
+  async calibration(o: { felt?: boolean } = {}): Promise<CalibrationScreen> {
     const f = this.need()
-    const c = await f.calibration()
+    const c = await f.calibration(undefined, o)
     // rd.json not readable now: its review's state is unknown – proposed nowhere (a review done would come back).
     const raw = await f.recordView(SETTINGS_FILE).then(
       (v) => ({ ok: true as const, v }),

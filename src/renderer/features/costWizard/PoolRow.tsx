@@ -10,7 +10,7 @@ import type { Pool } from '@shared/model/categories'
 import { cx } from '../../components/ui'
 import { POOL_COLOR } from '../plan/energyDraw'
 import { nudged, posOf, valueAt } from './axis'
-import { hintMark, hintTitle, keyAction, leavesRow, lengthText, patternTicks, POOL_FULL_NAME, rowName, rowView, startOf } from './wizardView'
+import { hintMark, hintTitle, keyAction, leavesRow, lengthText, patternTicks, POOL_FULL_NAME, rowName, rowView, startOf, type FeltShown, type RowView } from './wizardView'
 
 const pct = (n: number): string => `${n * 100}%`
 
@@ -29,7 +29,11 @@ export function PoolRow({
   onClear,
   onLeave,
   onChoice,
-  onMove
+  onMove,
+  view: given,
+  felt,
+  target,
+  plain
 }: {
   it: WizardItem
   items: readonly WizardItem[]
@@ -50,8 +54,16 @@ export function PoolRow({
   onLeave: (key: string) => void
   onChoice: (it: WizardItem, choice: 'keep' | 'redo') => void
   onMove: (key: string, delta: 1 | -1) => void
+  /** „Pokaż na skali” (D734): the row as the window shows it (always the number it has now) – instead of the configurator's `rowView` of the draft. */
+  view?: RowView
+  /** D734 p. 2, D735 p. 4: what the event actually cost by the check-ins – a small triangle under the axis; `value` null – too little data (an ⓘ by the name, with the words). */
+  felt?: FeltShown | null
+  /** The event the window was opened for – its name stands out. */
+  target?: boolean
+  /** No answers „Zostaw” / „Ustal od nowa” (the window has no hand-set events to ask about); the dashed circle shows where the number was. */
+  plain?: boolean
 }) {
-  const view = rowView(items, draft, it, pool)
+  const view = given ?? rowView(items, draft, it, pool)
   const scale = draft.scale
   const axis = useRef<HTMLDivElement>(null)
   const dragging = useRef(false)
@@ -116,9 +128,14 @@ export function PoolRow({
       data-state={view.kind}
       onBlur={(e) => leavesRow(e.currentTarget.contains(e.relatedTarget as Node | null), e.relatedTarget != null, document.hasFocus()) && onLeave(it.key)}
     >
-      <span className={cx('min-w-0 truncate py-1.5', view.pattern && 'font-medium', it.parentKey && 'pl-2')} title={it.name}>
+      <span className={cx('min-w-0 truncate py-1.5', (view.pattern || target) && 'font-medium', it.parentKey && 'pl-2')} title={it.name} data-target={target ? 'true' : undefined}>
         {view.pattern && <span style={{ color: POOL_COLOR[pool] }}>◆ </span>}
         {rowName(it, parentName, parentShown)} <span className="text-muted">· {lengthText(it)}</span>
+        {felt && felt.value == null && (
+          <span className="ml-1 cursor-help text-muted" title={felt.title} aria-label={felt.title} data-testid="felt-few">
+            ⓘ
+          </span>
+        )}
       </span>
       <div
         ref={axis}
@@ -178,8 +195,14 @@ export function PoolRow({
             <span className="h-1.5 w-px bg-current" />
           </button>
         )}
-        {view.ghost != null && (!set || hand) && (
+        {view.ghost != null && (!set || hand || plain) && (
           <div className="absolute top-[11px] size-2.5 -translate-x-1/2 rounded-full border border-dashed border-muted" style={{ left: pct(posOf(view.ghost, scale)) }} data-testid="axis-ghost" />
+        )}
+        {felt && felt.value != null && (
+          // A small triangle under the axis (the hint's mark is a circle above it): where the event felt by the check-ins; it only says – the axis under it is clicked as always.
+          <div className="absolute top-[24px] flex h-[8px] w-[10px] -translate-x-1/2 cursor-help items-end justify-center text-muted" style={{ left: pct(posOf(felt.value, scale)) }} title={felt.title} data-testid="axis-felt" data-value={felt.value}>
+            <span className="h-0 w-0 border-x-[4px] border-b-[6px] border-x-transparent border-b-current" />
+          </div>
         )}
         {set && (
           <div
@@ -194,12 +217,12 @@ export function PoolRow({
       </span>
       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1 text-[12.5px] text-muted">
         <span data-testid="cost-state">{text}</span>
-        {hand && choice !== 'keep' && (
+        {hand && !plain && choice !== 'keep' && (
           <button type="button" className="rounded border border-line px-1.5 text-[11px] hover:bg-hover hover:text-fg" onClick={() => answer('keep')} data-testid="cost-keep">
             Zostaw
           </button>
         )}
-        {(hand || choice === 'keep') && choice !== 'redo' && (
+        {(hand || choice === 'keep') && !plain && choice !== 'redo' && (
           <button type="button" className="rounded border border-line px-1.5 text-[11px] hover:bg-hover hover:text-fg" onClick={() => answer('redo')} data-testid="cost-redo">
             Ustal od nowa
           </button>

@@ -15,7 +15,8 @@ import { calendarOfCategory, setCategoryCalendarRaw } from '@shared/model/calend
 import type { CategoryRules } from '@shared/model/categories'
 import { changeVariant, groupOfCategory, setCategoryGroupRaw } from '@shared/model/categoryTree'
 import { categoryName } from '@shared/model/rd'
-import { routineCostsOf } from '@shared/model/routines'
+import { routineCostsOf, routineMinutes } from '@shared/model/routines'
+import { categoryKey, DEFAULT_TYPICAL_MIN, routineKey, variantKey } from '@shared/engine/costWizard'
 import { settingsOn, type RulesSettings } from '@shared/model/settings'
 import { Dialog } from '../../components/Dialog'
 import { useBusy } from '../../lib/busy'
@@ -26,7 +27,7 @@ import { saveCalendars } from '../settings/calendarEdits'
 import { FLAGS, NEW_CATEGORY_COSTS, setMeta, VARIANT_PLACE_SAME } from '../settings/categoryFields'
 import { saveTree, saveVariants } from '../settings/categoryTreeEdits'
 import { saveSettingsFrom } from '../settings/settingsStore'
-import { RoutineCostField, saveRoutineRecord } from '../routines/routineCost'
+import { RoutineCostField, routineCostShown, saveRoutineRecord } from '../routines/routineCost'
 import { categoryChange, routineChange, variantChange } from './editChanges'
 import { begunToday, countScope, overriddenFrom, scopeDates, scopeDetail, scopeText, type Counted, type EditTarget, type EditWhat, type ScopeCount } from './editScope'
 import { CategoryFields, RoutineFields, SaveButtons, VariantFields, useForm } from './NewThingDialogs'
@@ -190,7 +191,7 @@ export function EditCategoryDialog({ categoryId, onClose }: { categoryId: string
     })
   return (
     <Dialog title={`Podkategoria ${initial.name}`} onClose={onClose} wide centered data-testid="edit-category-window" actions={<SaveButtons busy={busy} ok={form.name.trim() !== ''} onSave={() => void save()} onClose={onClose} />}>
-      <CategoryFields form={form} set={set} groups={groups} onEnter={() => void save()} />
+      <CategoryFields form={form} set={set} groups={groups} onEnter={() => void save()} itemKey={categoryKey(categoryId)} />
       <ScopeNote count={count} what={change.what} note={undated ? 'Nazwa, kolor, kategoria i kalendarz zmieniają się od razu, także w dniach minionych.' : undefined} />
     </Dialog>
   )
@@ -242,7 +243,7 @@ export function EditVariantDialog({ categoryId, variantId, onClose }: { category
     })
   return (
     <Dialog title={`Wariant ${initial.name}`} onClose={onClose} centered data-testid="edit-variant-window" actions={<SaveButtons busy={busy} ok={form.name.trim() !== ''} onSave={() => void save()} onClose={onClose} />}>
-      <VariantFields form={form} set={set} onEnter={() => void save()} withPlace />
+      <VariantFields form={form} set={set} onEnter={() => void save()} withPlace itemKey={variantKey(categoryId, variantId)} />
       <ScopeNote count={count} what={change.what} />
       <SaveError text={error} />
     </Dialog>
@@ -283,6 +284,8 @@ export function EditRoutineDialog({ routineId, onClose }: { routineId: string; o
             costs={form.costs ?? null}
             categories={settings.categories}
             onChange={(costs) => set({ costs })}
+            // D735 p. 3: the form's numbers go back to it with „Zapisz” of the window (the costs shown are put in by the tile's window).
+            scale={() => ({ target: { kind: 'form', name: form.name, costs: routineCostShown({ costs: ref.current.costs ?? null }, settings.categories).costs, sourceKey: routineKey(routineId), typicalMin: (routine ? routineMinutes(routine) : 0) || DEFAULT_TYPICAL_MIN }, onPick: (costs) => set({ costs }) })}
           />
         }
       />

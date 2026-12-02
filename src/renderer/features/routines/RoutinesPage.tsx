@@ -7,6 +7,7 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { paths } from '@shared/data/paths'
+import { routineKey } from '@shared/engine/costWizard'
 import { durationLabel } from '@shared/format'
 import { newId } from '@shared/model/ids'
 import { ROUTINE_SCHEMA, routineFrom, routineMinutes, type Routine, type RoutineVersion } from '@shared/model/routines'
@@ -140,7 +141,7 @@ function Editor({ routine, onRemoved }: { routine: Routine; onRemoved: () => voi
         </button>
       </div>
       {/* D512: the routine's own cost (null – „jak podkategoria”) over the record as it is when the change's turn comes; what became of it. */}
-      <RoutineCostField id={`routine:${routine.id}`} costs={routine.costs ?? null} categories={categories} onChange={async (costs) => (await saveRoutineRecord(routine.id, { costs })).answer} />
+      <RoutineCostField id={`routine:${routine.id}`} costs={routine.costs ?? null} categories={categories} scale={routine.archived ? undefined : () => ({ target: { kind: 'item', key: routineKey(routine.id) } })} onChange={async (costs) => (await saveRoutineRecord(routine.id, { costs })).answer} />
       {/* D648: its blocks not begun in the background count in no energy (the record at once – a routine has no dates). */}
       <Toggle checked={routine.noEnergy === true} onChange={(v) => void saveRoutineRecord(routine.id, { noEnergy: v })} label={ROUTINE_NO_ENERGY_TEXT} data-testid="routine-no-energy" />
       {/* D711, D712: „Regeneracja po bloku” of its blocks without one of their own („auto” – as their subcategory; the record at once). */}

@@ -47,7 +47,7 @@ import { sideBOf, storedModules, type DayMeasure, type MeasureModules, type Side
 import type { DaySummary } from '@shared/engine/daySummary'
 import { periodFrom, statsOf, type DayStats, type StatsPeriod, type StatsResult } from '@shared/engine/stats'
 import { blockDurations, DURATION_HISTORY_DAYS, durationHistoryOf, type DurationHistory, type DurationSample } from '@shared/engine/durationHistory'
-import { calibrationPeriod, costProposals, inCalibration, timeProposals, type CalibrationDay, type CalibrationPeriod, type CostEvidence, type CostProposal, type FeltCounts, type TimeProposal, type TimeSample } from '@shared/engine/calibration'
+import { calibrationPeriod, costProposals, feltCosts, feltDays, inCalibration, timeProposals, type CalibrationDay, type CalibrationPeriod, type CostEvidence, type CostProposal, type FeltCounts, type FeltEstimate, type TimeProposal, type TimeSample } from '@shared/engine/calibration'
 
 import { inProcess, type Worker } from '../worker/host'
 import { casesFrom, casesRitual, dayFactsOf, taskQuestions, type CasesRitual } from '@shared/engine/cases'
@@ -2186,12 +2186,15 @@ export class DataFolder {
   /**
    * The calibration now (spec „Kalibracja”): its period and – once there is one – the proposals of its review from the
    * period's qualifying days, each counted as its grade counts it: time for the templates as in force today, costs
-   * against the settings of today.
+   * against the settings of today. `o.felt` (1.46.0, „Pokaż na skali”, D734 p. 2, T3565–T3567): also `feltCosts` – what each event actually cost by
+   * the check-ins (`feltCosts`), from the qualifying days of the last 28 (`feltDays`; while the period runs – its days, counted once); not asked – the
+   * answer as before it (no field, no other day counted).
    */
-  async calibration(at = this.clock.now()): Promise<{ period: CalibrationPeriod | null; time: TimeProposal[]; costs: CostProposal[]; felt: FeltCounts }> {
+  async calibration(at = this.clock.now(), o: { felt?: boolean } = {}): Promise<{ period: CalibrationPeriod | null; time: TimeProposal[]; costs: CostProposal[]; felt: FeltCounts; feltCosts?: Record<string, FeltEstimate> }> {
     const today = logicalDayOf(at)
-    const period = calibrationPeriod(await this.calibrationDays(today), today)
-    if (!period) return { period, time: [], costs: [], felt: {} }
+    const all = await this.calibrationDays(today)
+    const period = calibrationPeriod(all, today)
+    if (!period) return { period, time: [], costs: [], felt: {}, ...(o.felt ? { feltCosts: {} } : {}) }
     const summaryOf = this.summaries(today, at)
     const samples: TimeSample[] = []
     const evidence: CostEvidence[] = []
@@ -2212,7 +2215,22 @@ export class DataFolder {
     }
     // The proposals go against the values the window changes – its own view, with your edits still in the queue.
     const inp = await this.inputs(true)
-    return { period, time: timeProposals(samples, inp.templates, today), costs: costProposals(evidence, settingsOn(inp.changes, today, at)), felt }
+    const settings = settingsOn(inp.changes, today, at)
+    const out = { period, time: timeProposals(samples, inp.templates, today), costs: costProposals(evidence, settings), felt }
+    if (!o.felt) return out
+    // T3566: the days of the felt costs – while the period runs, its own (counted above, once); after it, the recent qualifying ones.
+    const days = feltDays(all, today)
+    const same = days.length === period.days.length && days.every((d, i) => d === period.days[i])
+    let ofFelt = evidence
+    if (!same) {
+      ofFelt = []
+      const feltOf = this.summaries(today, at)
+      for (const d of days) {
+        const s = await feltOf(d)
+        if (s?.summary.costs) ofFelt.push(s.summary.costs)
+      }
+    }
+    return { ...out, feltCosts: feltCosts(ofFelt, settings) }
   }
 
   /**

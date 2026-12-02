@@ -31,6 +31,8 @@ import { useOutsidePointer } from '../../lib/outside'
 import type { SaveAnswer } from '../../store/data'
 import { useScopeAsked } from '../series/scopeAsk'
 import { toast, undoToast } from '../../store/ui'
+import { OnScaleButton } from '../costWizard/OnScaleButton'
+import type { OnScaleOpen } from '../costWizard/onScaleStore'
 import { CostInput, useWideCostWarning } from './CostInput'
 import type { CostAsk } from './costSave'
 import { CostRestoreButton, CostSourceButton, POP_BUTTON, sourceWaitsText } from './CostSourceButton'
@@ -129,6 +131,8 @@ const POP_SOURCE_H = 34
 const POP_NO_ENERGY_H = 22
 /** D713: the row „Regeneracja po bloku”. */
 const POP_REGEN_H = 30
+/** D735 p. 3: the row „Pokaż na skali”. */
+const POP_SCALE_H = 22
 const GAP = 4
 const MARGIN = 8
 /** How long a press in the window keeps it over a question of the series' scope when no click follows its release (T2440). */
@@ -156,6 +160,12 @@ export const costRoom = (tight: boolean, costs: Costs, changed = false, noEnergy
  * that still does not (`noEnergyKept`): one mark, one room (`costRoom`'s `noEnergy`).
  */
 export const noEnergyMarked = (c: Pick<TileCostInfo, 'noEnergy' | 'noEnergyKept'>): boolean => c.noEnergy === true || c.noEnergyKept === true
+
+/** D735 p. 3: what „Pokaż na skali” opens for – a block's or a form's numbers are those the window shows now (clicks on their way to the save too); an item – as it is. */
+export function scaled(o: OnScaleOpen | undefined, shown: { costs: Costs; own: boolean }): OnScaleOpen | undefined {
+  if (!o || o.target.kind === 'item') return o
+  return { ...o, target: o.target.kind === 'block' ? { ...o.target, costs: shown.costs, own: shown.own } : { ...o.target, costs: shown.costs } }
+}
 
 /** The label's box the window is placed by. */
 type PopAnchor = { left: number; right: number; top: number; bottom: number }
@@ -185,6 +195,7 @@ export function TileCost({
   trial,
   source,
   changed,
+  scale,
   onNoEnergy,
   regenAfter,
   onRegenAfter,
@@ -207,6 +218,11 @@ export function TileCost({
    * the window is open (a tile's render never counts it).
    */
   source?: () => TileSource | undefined
+  /**
+   * D735 p. 3: „Pokaż na skali” – what the window opens for (asked at the click; a block's or a form's costs are the ones the window shows then); left out –
+   * no button.
+   */
+  scale?: () => OnScaleOpen | undefined
   /** D656: the words of the mark „zmieniony” (`sourceDiffText` – what is not the source's); left out – no mark. */
   changed?: string
   /**
@@ -396,7 +412,7 @@ export function TileCost({
     showNow()
     const anchor = { left: r.left, right: r.right, top: r.top, bottom: r.bottom }
     const src = source?.()
-    setPlace({ ...popPlace(anchor, { width: window.innerWidth, height: window.innerHeight }, POP_H + (src ? POP_SOURCE_H : 0) + (shownRestore(src, cost) ? POP_SOURCE_H : 0) + (onNoEnergy && cost.noEnergy !== undefined ? POP_NO_ENERGY_H : 0) + (onRegenAfter && regenAfter ? POP_REGEN_H : 0)), anchor })
+    setPlace({ ...popPlace(anchor, { width: window.innerWidth, height: window.innerHeight }, POP_H + (src ? POP_SOURCE_H : 0) + (shownRestore(src, cost) ? POP_SOURCE_H : 0) + (onNoEnergy && cost.noEnergy !== undefined ? POP_NO_ENERGY_H : 0) + (onRegenAfter && regenAfter ? POP_REGEN_H : 0) + (scale ? POP_SCALE_H : 0)), anchor })
   }
   /** The clicks one after another, each over what is saved when its turn comes; the first one is sent at once. */
   const drain = async () => {
@@ -581,6 +597,8 @@ export function TileCost({
             {src && (src.reaches?.(intent.own ? intent.costs : null) ?? true) && <CostSourceButton kind={src.kind} name={src.name} label={src.label} holds={holds} onClick={toSource} />}
             {/* D648: a row of its own. */}
             {onNoEnergy && cost.noEnergy !== undefined && <NoEnergyRow on={noEnergyWant ?? cost.noEnergy} onChange={(on) => void changeNoEnergy(on)} />}
+            {/* D735 p. 3: the event on the scale of the others – the numbers the window shows now go with a block or a form (an item has its own). */}
+            {scale && <OnScaleButton className="self-start" open={() => scaled(scale(), intent)} after={close} />}
             {/* D713: „Regeneracja po bloku” – a row of its own („Tydzień”, „3 dni”). */}
             {onRegenAfter && regenAfter && (
               <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted" title={regenAfter.hint} data-testid="cost-pop-regen-after">

@@ -60,7 +60,7 @@ export interface CostAsk {
 export const COST_KEPT_TEXT = 'Koszt tego bloku zmienił się od tego czasu – został.'
 
 /** The block as its day is now: in the plan (null – begun outside it), begun or not, and the day's file the edit is made on; `own` – its own cost at `at`. */
-interface Now {
+export interface Now {
   block: PlanBlock | null
   begun: boolean
   file: RawRecord | null
@@ -80,7 +80,7 @@ function passedNow(day: PlannedDay, id: string, at: number): boolean {
  * The day read now and what it says of the block; a string – why its cost may not be changed. `costGate` false – a field that is not the cost
  * („Regeneracja po bloku”, D713: also of a block over or gone by today): only a day gone by and a block no more refuse it (review xhigh r3).
  */
-async function blockNowOf(date: string, id: string, at = Date.now(), costGate = true): Promise<Now | string> {
+export async function blockNowOf(date: string, id: string, at = Date.now(), costGate = true): Promise<Now | string> {
   const today = logicalDayOf(at)
   if (date < today) return COST_DAY_GONE_TEXT
   const day = await plannedDay(date, at)

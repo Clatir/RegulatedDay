@@ -14,6 +14,7 @@ import { useDeleteKey } from '../lib/deleteKey'
 import { useUndoKey } from '../lib/undoKey'
 import { DeleteDialog } from '../components/DeleteDialog'
 import { Bar } from '../widget/Bar'
+import { OnScaleHost } from '../features/costWizard/OnScaleDialog'
 import { Palette } from '../features/search/Palette'
 import { SeriesScopeDialog } from '../features/series/scopeAsk'
 import { openSearch } from '../features/search/searchStore'
@@ -147,6 +148,7 @@ export function App() {
       <Palette />
       <HelpHost />
       <SeriesScopeDialog />
+      <OnScaleHost />
       <DeleteDialog />
       <Toasts />
       <Celebration />

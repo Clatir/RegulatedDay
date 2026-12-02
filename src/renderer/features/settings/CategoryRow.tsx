@@ -19,6 +19,8 @@ import { useData } from '../../store/data'
 import { useMachine } from '../../store/machine'
 import { CLASS_NAMES, blockColor } from '../plan/blockView'
 import { saveCalendars } from './calendarEdits'
+import { categoryKey as itemKey } from '@shared/engine/costWizard'
+import { OnScaleButton } from '../costWizard/OnScaleButton'
 import { ColorSwatches, CostNumbers, DEFAULT_LENGTH_NOTE, DefaultLengthField, FLAGS, PLACE_OPTIONS, setMeta } from './categoryFields'
 import { REGEN_AFTER_NAME, RegenAfterChoice } from '../plan/RegenAfterField'
 import { saveSettingsFrom } from './settingsStore'
@@ -77,6 +79,8 @@ export function CategoryRow({
         <TextField value={meta?.name ?? ''} onCommit={(n) => void setMeta(id, { name: n })} required max={60} shellClassName="w-[200px]" aria-label="Nazwa podkategorii" />
         <Choice value={c.cls} options={(['work', 'life', 'free'] as const).map((v) => ({ value: v, label: CLASS_NAMES[v] }))} onChange={(cls) => save({ categories: { [id]: { cls } } })} className="w-[130px]" aria-label="Klasa" />
         <CostNumbers wheel="gesture" costs={c.costs} named label={(pool) => `${meta?.name}: ${pool}`} onCommit={(p, v) => void save({ categories: { [id]: { costs: { [p]: v } } } })} />
+        {/* D735 p. 3: the subcategory on the scale of the others (an archived one is not on the list). */}
+        {!meta?.archived && <OnScaleButton open={() => ({ target: { kind: 'item', key: itemKey(id) } })} testId="category-on-scale" />}
         {/* D662 (T3132): from today, as ✎ – whatever the bar says (the engine counts it nowhere; a new block and a change of the choice take it). */}
         <span className="flex items-center gap-1" data-testid="field-default-length" data-hint="Długość domyślna – nowy blok tej podkategorii (i blok, któremu ją wybierzesz) ma tyle minut; puste – brak. Zmiana od dziś.">
           <DefaultLengthField

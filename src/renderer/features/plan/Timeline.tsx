@@ -41,6 +41,7 @@ import { ReserveCauseHint, ReserveRing, reserveTileProps, useReserveHint } from 
 import { inParallelZone, tileAt, tileLanes } from './parallelDrag'
 import type { CostAsk } from './costSave'
 import type { TileSource } from './costSourceSave'
+import type { OnScaleOpen } from '../costWizard/onScaleStore'
 import { costRoom, noEnergyMarked, TileCost } from './TileCost'
 import { TrialCaption, trialText } from './TrialCaption'
 import { useTrialLowest, type Trial } from './trialEnergy'
@@ -357,6 +358,7 @@ export function Timeline({
   onCosts,
   onNoEnergy,
   costSource,
+  costScale,
   costChanged,
   energyTrial,
   reserveAction,
@@ -454,6 +456,8 @@ export function Timeline({
   onNoEnergy?: (id: string, on: boolean, ask: CostAsk) => void | Promise<SaveAnswer>
   /** D640, D649: the source of a tile's block's cost – „Zapisz na stałe w <źródło>” in its window (undefined – none: no button). */
   costSource?: (id: string) => TileSource | undefined
+  /** D735 p. 3: what „Pokaż na skali” in the window of a tile's cost opens for (undefined – none: no button). */
+  costScale?: (id: string) => OnScaleOpen | undefined
   /** D656: the words of the mark „zmieniony” of a tile (its cost or length is not its source's); undefined – no mark. Counted by the screen once per render of the day. */
   costChanged?: (id: string) => string | undefined
   /** N19: the lowest energy before and with the change a drag, an edge or the window of a tile's cost has not written yet – said beside it. */
@@ -744,7 +748,7 @@ export function Timeline({
     const changed = i.cost ? costChanged?.(i.id) : undefined
     const costLabel = (className: string) =>
       i.cost && costAt && (
-        <TileCost cost={i.cost} id={`tile:${i.id}`} testId={`block-${i.id}-cost`} className={className} place={costAt} changed={changed} trial={energyTrial?.cost ? { day: () => energyTrial.day, change: (day, costs) => energyTrial.cost!(day, i.id, costs) } : undefined} source={onCosts && costSource ? () => costSource(i.id) : undefined} onNoEnergy={onCosts && onNoEnergy ? (on, ask) => onNoEnergy(i.id, on, ask) : undefined} onChange={onCosts ? (costs, ask) => onCosts(i.id, costs, ask) : undefined} />
+        <TileCost cost={i.cost} id={`tile:${i.id}`} testId={`block-${i.id}-cost`} className={className} place={costAt} changed={changed} trial={energyTrial?.cost ? { day: () => energyTrial.day, change: (day, costs) => energyTrial.cost!(day, i.id, costs) } : undefined} source={onCosts && costSource ? () => costSource(i.id) : undefined} scale={onCosts && costScale ? () => costScale(i.id) : undefined} onNoEnergy={onCosts && onNoEnergy ? (on, ask) => onNoEnergy(i.id, on, ask) : undefined} onChange={onCosts ? (costs, ask) => onCosts(i.id, costs, ask) : undefined} />
       )
     const menu = onContext ? menuBind((at) => onContext(i.id, at)) : undefined
     return (

@@ -14,6 +14,8 @@ import { Toggle, cx } from '../../components/ui'
 import { useBusy } from '../../lib/busy'
 import { variantKey } from '@shared/model/categoryGroup'
 import { saveVariants } from './categoryTreeEdits'
+import { variantKey as itemKey } from '@shared/engine/costWizard'
+import { OnScaleButton } from '../costWizard/OnScaleButton'
 import { CostNumbers, DefaultLengthField, VARIANT_PLACE_OPTIONS, VARIANT_PLACE_SAME } from './categoryFields'
 import { REGEN_AFTER_NAME, RegenAfterChoice } from '../plan/RegenAfterField'
 import { useData } from '../../store/data'
@@ -36,6 +38,8 @@ function VariantRow({ categoryId, rules, v, rows }: { categoryId: string; rules:
       <TextField value={v.name} onCommit={(name) => edit((now) => changeVariant(now, v.id, { name }))} required max={VARIANT_NAME_MAX} shellClassName="w-[200px]" aria-label="Nazwa wariantu" data-testid="variant-name" />
       <Toggle checked={own == null} onChange={(same) => edit((now) => changeVariant(now, v.id, { costs: same ? null : { ...rules.costs } }))} label="koszt jak podkategoria" data-testid="variant-costs-same" />
       {own && <CostNumbers wheel="gesture" costs={own} named label={(pool) => `${v.name}: ${pool}`} onCommit={(p, value) => edit((now) => changeVariant(now, v.id, { costs: { ...(now.find((x) => x.id === v.id)?.costs ?? own), [p]: value } }))} />}
+      {/* D735 p. 3: the variant on the scale of the others (T3598: also while it costs as its subcategory – the save gives it a cost of its own; an archived one is not on the list). */}
+      {!v.archived && <OnScaleButton open={() => ({ target: { kind: 'item', key: itemKey(categoryId, v.id) } })} testId="variant-on-scale" />}
       {/* D662 (T3132): the variant's own default length from today (empty – its subcategory's). */}
       <DefaultLengthField
         value={v.defaultMin}
