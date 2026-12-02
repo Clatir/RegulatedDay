@@ -97,8 +97,8 @@ export function restMovable(b: BlockInfo, facts: DayFacts): boolean {
  * A block of a kind „Przesuń resztę dnia o…” leaves where it stands (D736–D739, T3706, T3712, T3718): a trading session – a session of the layer
  * and any block of a category of the kind „sesja”, yours too (a fixed one waits for „Zacznij”, `waits`) –, a lecture and a class (`lectureOrCommute`:
  * of the layer, of a category of the kind „wykład”, of a „zjazd”, every day a block of the kind „dojazd” – „Dojazd, zajęcia stacjonarne”, the
- * commute and the variant „Zajęcia”, D738 –) and every day a remote class (the kind „zajęcia zdalne”, D739). One „po bloku” of a block of the
- * rest stays where it stood with an hour of its own (T3721); a block of the rest lying on one of them is said as on a fixed one (D739, T3719).
+ * commute and the variant „Zajęcia”, D738 –) and every day a remote class (the kind „zajęcia zdalne”, D739) – with an hour of its own; one „po bloku”
+ * of a block of the rest goes with it, unwritten (D742, T3739). A block of the rest lying on one of them is said as on a fixed one (D739, T3719).
  */
 export const restStaysKind = (b: BlockInfo): boolean => !draggableKind(b) || b.rules.kind === 'session' || b.rules.kind === 'remoteClass' || b.lectureOrCommute
 

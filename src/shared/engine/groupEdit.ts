@@ -317,8 +317,8 @@ export function planAxisStartsOf(day: GroupDay, ids: readonly string[]): Map<str
  * the axis, `axisStart`: a block of any kind; a begun one, a session, a lecture only says where; one begun outside the plan – where the day shows
  * it, else where it began) and the blocks it moves (`take`, in the order of the axis): since D736 every block of any kind (`restShiftable` –
  * flexible, fixed, protected, in the background, of its own hour or „po bloku”; not a session – one waiting for „Zacznij” too –, a lecture, a
- * class – of a „zjazd”, remote, stationary –, a commute (`restKeepsKind`, D738, D739; one „po bloku” of a block of the rest keeps its place with
- * an hour, T3721), nor one begun, parked or cancelled; a buffer of decompression follows its block) from there on – today
+ * class – of a „zjazd”, remote, stationary –, a commute (`restKeepsKind`, D738, D739; one „po bloku” of a block of the rest goes with it, D742),
+ * nor one begun, parked or cancelled; a buffer of decompression follows its block) from there on – today
  * where the forecast shows them (one in the background by its plan, not one whose plan ended, T3701, T3705), a day to come by their planned
  * starts (its axis is the plan, T2491; behind a buffer, T3707) – each with the blocks beside it that may move by themselves (a group goes whole;
  * one begun, parked or cancelled, a session, a lecture, a class, a commute beside it stays, T2468, T3706). A day gone by – none (its history

@@ -99,8 +99,8 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     `where: 'series'` gotowe, nieużywane (edytor serii bez pól kosztu). E2E w nocy (03:00–04:00): `allday.spec.ts:70` i `decompress.spec.ts:129` padają także na gałęzi 1.45 (zależne od godziny – wcześniej wieczorem zielone); testy 1.46: unit 7706, E2E 178/0 poza nimi.
     `origin/main` z 1.45.0 scalony (2.12 ~10:00). **Dalej:** gdy `v1.45.0` Latest – PR z pełnym CI, scalenie, wydanie `v1.46.0`; potem usunąć drzewa `wkoszt`, `wskala`.
 
-21. **1.47.0 – „Przesuń resztę dnia” przesuwa wszystkie bloki (D736–D741; T3700–T3738+) – sesja równoległa 2.12.** Gałąź `claude/1.47-przesun-wszystko` (od `claude/1.46-na-skali`),
-    drzewo `E:\CC-Projekty\RD-147`. Wykonawca `wykonawca-opus`; przeglądy xhigh r1–r9+ (D740: rundy tylko na poprawkach, aż runda bez ważnych – wyjątek od D551). Testy: unit 7822, E2E `group-select` 11/11.
+21. **1.47.0 – „Przesuń resztę dnia” przesuwa wszystkie bloki (D736–D742; T3700–T3739+) – sesja równoległa 2.12.** Gałąź `claude/1.47-przesun-wszystko` (od `claude/1.46-na-skali`),
+    drzewo `E:\CC-Projekty\RD-147`. Wykonawca `wykonawca-opus`; przeglądy xhigh r1–r10+ (D740: rundy tylko na poprawkach, aż runda bez ważnych – wyjątek od D551). Testy: unit 7813, E2E `group-select` 11/11.
     Lokalne instalatory w Pobranych: `1.47.0-przesun.1`–`.5` (`.5` – po r5). **Dalej:** gdy 1.46.0 scalone i wydane – scalić `origin/main` do gałęzi, PR z pełnym CI, scalenie, wydanie `v1.47.0`; potem usunąć drzewo `RD-147`.
     **Uwagi na później:** sen rozpoznawany jako chroniona kategoria życia rodzaju „inne” (T3715 – osobny rodzaj „sen”?); „Przesuń o” nie liczy do dopisku o seriach bloków zapisanych z godziną przez `anchorsToHours` (przed 1.47); „Przesuń o” przy grupie z buforem – blok zostający poza grupą z `plannedStart` (bez `stayAt`); `.claude/rules/zmiany-grupowe.md` 20,0 / 20 KB – przy następnej zmianie podzielić.
 
