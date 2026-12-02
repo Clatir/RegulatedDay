@@ -199,7 +199,10 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
     expect(outsideLogWindow(old, DAY)).toBe(true)
     expect(outsideLogWindow(addDays(DAY, -10), DAY)).toBe(false)
     const asked: string[] = []
-    h.fetchDayLogs = async (dir) => void asked.push(dir)
+    h.fetchDayLogs = async (dir) => {
+      asked.push(dir)
+      return { failed: [] }
+    }
     await h.api.dayData(old)
     await h.api.dayData(old)
     await h.api.dayData(DAY)
@@ -210,6 +213,16 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
       throw new Error('offline')
     }
     await expect(h.api.dayData(older)).rejects.toThrow('połącz się z internetem')
+    // A log refused by OneDrive (T4088): the day is not taken as fetched – refused now, asked again at the next read.
+    const refused: string[] = []
+    h.fetchDayLogs = async (dir) => {
+      refused.push(dir)
+      return { failed: [{ rel: `${dir}/pcb.jsonl` }] }
+    }
+    const oldest = addDays(DAY, -300)
+    await expect(h.api.dayData(oldest)).rejects.toThrow('połącz się z internetem')
+    await expect(h.api.dayData(oldest)).rejects.toThrow('połącz się z internetem')
+    expect(refused).toEqual([dayLogDir(oldest), dayLogDir(oldest)])
     // A view of several days goes on without them.
     await expect(h.api.daysView([older])).resolves.toBeDefined()
   })

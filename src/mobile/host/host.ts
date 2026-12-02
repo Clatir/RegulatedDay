@@ -137,7 +137,8 @@ export class PhoneHost {
   /** The sync reaches OneDrive (its silence of a presence means absence only then). */
   online = true
   /** A day's logs outside the mirror's window fetched before its read (T4063; set by the start once the sync runs). */
-  fetchDayLogs: ((dir: string) => Promise<unknown>) | null = null
+  /** The sync engine's `fetchDir` (T4088): files refused by OneDrive come back in `failed`. */
+  fetchDayLogs: ((dir: string) => Promise<{ failed: readonly unknown[] }>) | null = null
 
   readonly dataChanged = new Emitter<[]>()
   readonly widgetOut = new Emitter<[WidgetView]>()
@@ -474,7 +475,9 @@ export class PhoneHost {
       const dir = dayLogDir(date)
       if (this.fetchedDirs.has(dir)) continue
       try {
-        await fetch(dir)
+        // A log refused by OneDrive leaves the day partial: not fetched (T4088) – tried again at the next read.
+        const { failed } = await fetch(dir)
+        if (failed.length > 0) throw new Error(`${failed.length} z logów dnia odmówione`)
         this.fetchedDirs.add(dir)
       } catch (e) {
         if (strict) throw new Error(`Logi dnia ${date} są tylko na OneDrive – połącz się z internetem, żeby je pobrać.`)

@@ -26,7 +26,9 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   = `RootGoneError` (T4065). Logowanie PKCE, `regulatedday://auth`, klient `VITE_RD_CLIENT_ID` (T4066, T4069). Wybór folderu –
   `sync/folders.ts` (D811, T4067). Pobranie: drzewo folderów tylko z udanym końcem, pliki rozstrzygane po id (T4070–T4072);
   błąd jednego pliku pominięty i zgłoszony, pobranie ponawiane (`retryDownloads`), > 4 MiB – sesja wysyłania (T4073, T4074);
-  własny plik z niewysłaną zmianą nie oddaje bajtów OneDrive (T4075); 412 z tym samym cTag – bez kopii (T4077).
+  własny plik z niewysłaną zmianą – bajty telefonu przy zgubionej odpowiedzi, inaczej log łączony liniami (T4086); przeniesienia
+  dwufazowe, cel z niewysłaną zmianą – kopia lub łączenie (T4083, T4084); `retryDownloads` z `rel` i `replaced` (T4085); 412 z tym samym
+  cTag – bez kopii (T4077); `fetchDir` → `{ files, failed }` (T4088).
 - Host (TEL3, T4160–T4199): `host/host.ts` `PhoneHost` = `window.rd` – `DataHub` z `device: 'phone'` nad `/rd` (stan `/state`), te same
   obsługi danych co IPC PC (`main/data/dataApi.ts`, `DATA_CHANNELS` – nowy kanał danych dopisz tam, nie w `index.ts`), `WidgetEngine`
   (pasek okna – timer); funkcje tylko PC – wartości neutralne (`PC_ONLY` przy kreatorze). Pierwszy plan: `keepUsed` (≤ co 60 s, dotyk),
