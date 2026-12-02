@@ -75,7 +75,7 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
   z widoku i dzień wersji (`templateDay.ts` `templateDayOf` – ta sama reguła co strona), jedna zmiana wersji od `from` (bez zmiany – bez wersji
   i „Cofnij”); usuń – odmowa przy `attachmentsUnread`; przesunięcie – `templateShift` (`frameOf`, `reshown` – wspólne z `inTemplate`; `preview` – podgląd przeciągania; `along` – D721: niewybrany „po bloku” zostaje z godziną; `alongside` po id wersji – T3461).
 
-## Reszta dnia – „Przesuń resztę dnia o…” (N17, D584, D672, D677, D678, D736–D739, T2465–T2475, T2490–T2494, T3700–T3735)
+## Reszta dnia – „Przesuń resztę dnia o…” (N17, D584, D672, D677, D678, D736–D739, T2465–T2475, T2490–T2494, T3700–T3738, D741)
 - `GroupAction` `shiftRest` (±min). `restOf(day, ids, today)` (`restIn` na jednym `lookupOf`) → `atMin`, `atIdx` (najwcześniejszy zaznaczony: `axisStart`,
   każdego rodzaju; trwający dziś = teraz; zaczęty poza planem albo już skończony – miejsce z prognozy albo `startedAt`), `take` = `restShiftable` (`pushApart.ts`, D736:
   blok każdego rodzaju – elastyczny, stały, chroniony, w tle –, o własnej godzinie albo „po bloku”; nie `restKeepsKind` (`restStaysKind`: rodzaj „sesja” – też Twój i czekający,
@@ -94,8 +94,9 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
   sesja, wykład, blok sprzed reszty według planu, trwający według miejsca, zakotwiczony do głowy przed ogonem według klucza kotwicy z `after`; dziś – teraz), nigdy po
   03:59 (`dayFileFrom` zgubiłby blok) ani przed startem sprzed zmiany; za mało minut – od podłogi w przód, ostatnie na 03:59 i `onUnsettled`. Nic nie przesunięte –
   plik bez zmian (bez wpisu bloku szablonu).
-- `keptOf` (T3721, T3724, T3726–T3729, T3731, T3733–T3735): `restStaysKind` „po bloku” bloku, którego miejsce na osi się zmienia (cel ≠ `held(starts)`; po `laidBack`
-  drugi przebieg – tylko mniej), też łańcuchem przez jadące bez zapisu – godzina tam, gdzie stał (prognoza, a spoza niej `plannedSpan`, najwyżej 03:59); `kept` do serii (T3727).
+- `keptOf` (T3721, T3724, T3726, T3727, T3729, T3731, T3733–T3738, D741): `restStaysKind` „po bloku” bloku, którego miejsce na osi się zmienia (cel ≠ `starts`, przy godzinie
+  03:59 ≠ `held(starts)`; po `laidBack` drugi przebieg – tylko mniej), łańcuchem przez jadące bez zapisu (nie zdjęte – D741) – godzina tam, gdzie go rysuje oś (`supposedOf`, prognoza,
+  `plannedSpan`; ≤ 03:59); dziś spoza prognozy z planem minionym – bez zmian; `kept` do serii.
 - Bufory N7 (T2493, T2475): bufory nigdy w `take` ani w zapisie; z `changes` (rd.json) `withBuffersLaid` liczy plik po zmianie od nowa
   (`dayPlan` + `replanned` z `context.ts`) – blok, który bufor (dłuższy po przesunięciu, nowy) przesuwa dalej niż zapis i niż dzień pokazywał,
   zapisany tam i policzony (D583); zwracany plan – ze świeżymi buforami.

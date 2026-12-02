@@ -32,6 +32,7 @@ import { logicalMinuteOf } from '../time/day'
 import { plannedSpan, type BlockInfo } from './blocks'
 import { dayPlan } from './createDay'
 import { computeDay, type DayState } from './day'
+import { assumedDrawn, supposedOf } from './energy'
 import { atOf, idxOfLogical } from './grid'
 import { axisStartsOf, patchedDay, patchedPlan, planAxisStartsOf, restOf, shiftPatches, type DayChanged, type GroupDay } from './groupEdit'
 import type { Placed } from './forecast'
@@ -155,13 +156,15 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
   })
   // T3729, T3731: the blocks of the rest whose place really changes – their group's first block gets a start other than where the axis showed it
   // (`starts`: today the forecast's place, a day to come its plan); a target at that very minute (03:59 already, laid back on it) moves nothing.
-  // T3735: a place past the day's last start (today's forecast at 04:40) counts as 03:59 – the start a plan can hold there (`held`).
+  // T3735, T3737: a block whose hour is 03:59 already shown past the day's last start (today's forecast at 04:40) counts as at 03:59 – the start a
+  // plan can hold there (`held`); any other one moves when its new start is not where the axis showed it.
   const movingBy = (startOfRoot: (r: string) => number | null | undefined) =>
     new Set(
       take.filter((id) => {
         const r = groupOf(ctx.plan, id)[0] ?? id
         const s = startOfRoot(r)
-        return s != null && s !== held(starts.get(r))
+        const was = starts.get(r)
+        return s != null && s !== (plans.get(r) === PLAN_MAX ? held(was) : was)
       })
     )
   const moving = movingBy((r) => target.get(r))
@@ -193,12 +196,15 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
 
 /**
  * T3721, T3724, T3726: a block of a kind that stays (a commute, a class, a lecture, a session – `restStaysKind`) „po bloku” of a block of the rest
- * that really moves (`moving` – its place changes, T3729, T3731) – also through a chain of blocks that go with their anchor unwritten (the
- * regeneration put in after a block, a buffer, a parked or cancelled one „po bloku” – of a kind that stays too, T3728) – stays where it stood: its
- * anchor becomes its hour there (as one not moved by „Przesuń o”, `anchorsToHours`), never past 03:59 (`held`). A begun, parked or cancelled one
- * keeps its plan; one after a block of the rest that keeps its place keeps its anchor; a chain through a block of a kind that stays (it stays itself
- * – unless it is taken off) or a begun one ends. T3734 (replacing T3732): one the forecast does not place (its anchor parked or cancelled up the
- * chain, or in the background) is drawn by the axis at its plan's span (`dayItems.ts`) – it stays there too, with an hour of its own.
+ * that really moves (`moving` – its place changes, T3729, T3731, T3737) – also through a chain of blocks that go with their anchor unwritten (the
+ * regeneration put in after a block, a buffer, a block in the background) – stays where it stood: its anchor becomes its hour there (as one not
+ * moved by „Przesuń o”, `anchorsToHours`), never past 03:59 (`held`). A begun, parked or cancelled one keeps its plan; one after a block of the rest
+ * that keeps its place keeps its anchor; a chain through a block of a kind that stays (it stays itself) or a begun, parked or cancelled one ends.
+ * T3734 (replacing T3732): one the forecast does not place (in the background up its chain) is drawn
+ * by the axis at its plan's span (`dayItems.ts`) – it stays there too, with an hour of its own. D741 (T3736, replacing T3728 and that part of T3724,
+ * T3734): a chain through a parked or cancelled block ends – the block after it the day counts no more is left as it is (its anchor, no hour, out of
+ * the warnings and the tail). Today one the forecast does not place whose plan ended by now gets no hour either – it never comes back due (T3736).
+ * Where it stood: as the axis draws it – with the energy module a block whose plan's start passed at its plan's place (`supposedOf`, D642, T3738).
  */
 function keptOf(day: GroupDay, take: readonly string[], moving: ReadonlySet<string>, today: string, held: (m: number | null | undefined) => number | null): BlockPatch[] {
   const { ctx, state } = day
@@ -215,7 +221,7 @@ function keptOf(day: GroupDay, take: readonly string[], moving: ReadonlySet<stri
     for (let depth = 0; a != null && depth < 40; depth++) {
       if (moving.has(a)) return true
       const info = infos.get(a)
-      if (taken.has(a) || !info || (restStaysKind(info) && !off(a)) || state.facts.blocks.get(a)?.startedAt != null) return false
+      if (taken.has(a) || !info || restStaysKind(info) || off(a)) return false
       a = plan.get(a)?.anchor ?? null
     }
     return false
@@ -230,11 +236,14 @@ function keptOf(day: GroupDay, take: readonly string[], moving: ReadonlySet<stri
   // Where it stood – the minute the axis drew it at (today the forecast's place; one the forecast does not place and another day – its plan's span,
   // behind a buffer, the second 02:xx of a 25-hour day as it is, not `plannedStart`'s sum – T3733, T3734), as the minute with its own number.
   const g = state.grid
-  const from = new Map(ctx.date === today ? state.forecast.map((p) => [p.block.id, p.from] as const) : [])
+  const isToday = ctx.date === today
+  const from = new Map(isToday ? state.forecast.map((p) => [p.block.id, p.from] as const) : [])
+  const drawn = isToday && assumedDrawn(day, today) ? supposedOf(state) : null
   const minuteAt = (idx: number) => logicalMinuteOf(g.date, atOf(g, Math.ceil(idx) > idxOfLogical(g, PLAN_MAX) ? Math.ceil(idx) : ownMinuteIdx(g, idx)))
   return staying.flatMap((id): BlockPatch[] => {
     const span = from.has(id) ? null : plannedSpan(infos.get(id)!, infos)
-    const idx = from.get(id) ?? span?.start
+    if (isToday && span && span.end <= state.now) return []
+    const idx = drawn?.get(id)?.from ?? from.get(id) ?? span?.start
     const at = idx == null ? null : held(minuteAt(idx))
     return at == null ? [] : [{ id, patch: { anchor: null, startMin: at } }]
   })

@@ -19,6 +19,7 @@ import { axisStartOf, fieldsUndoOf, restOf, ruleVerdicts, shiftedDay, undoFields
 import { overrunOf } from '@shared/engine/rigid'
 import { restOverText, restOversText, shiftedRestDay } from '@shared/engine/shiftRest'
 import { horizonDay } from '@shared/engine/week'
+import { supposedOf } from '@shared/engine/energy'
 import { dayFileFrom, PLAN_MAX, type DayFile, type PlanBlock } from '@shared/model/plan'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { decompressBlockId } from '@shared/engine/decompress'
@@ -1189,19 +1190,23 @@ describe('przegląd 1.47.0 r4 (D739, T3723–T3727)', () => {
   })
 })
 
-describe('przegląd 1.47.0 r5 (T3728–T3730, T3734)', () => {
+describe('przegląd 1.47.0 r5 (T3729, T3730, D741)', () => {
   const dojazd = (id: string, at: string, min: number, o: Partial<PlanBlock> = {}): PlanBlock => flex(id, at, min, { categoryId: 'dojazd', variantId: 'dojazd', ...o })
 
-  it('1. łańcuch przez zaparkowany dojazd „po bloku”: dojazd za nim – prognoza go nie stawia, oś rysuje go w planie (10:30) – zostaje tam z godziną (T3728, T3734)', () => {
+  it('1. łańcuch przez zaparkowany dojazd „po bloku”: dojazd za nim (dzień go już nie liczy) – reszta go nie rusza: kotwica, bez godziny, poza dniem i ostrzeżeniami (D741, T3736)', () => {
     const p = [flex('praca', '09:00', 60), dojazd('dj1', '09:00', 30, { startMin: null, anchor: 'praca' }), dojazd('dj2', '09:00', 30, { startMin: null, anchor: 'dj1' }), flex('z', '13:00', 30)]
     const sc = scenario(p)
     sc.raw({ k: 'block.park', block: 'dj1', at: sc.at('08:00'), rule: 'user' }, '08:00')
     const d = dayOf(sc, '08:10')
     expect(d.state.forecast.some((x) => x.block.id === 'dj2')).toBe(false)
-    const c = shiftedRestDay(d, fileOf(DATE, p), ['praca'], 30, DATE)
-    expect(c.kept).toEqual(['dj2'])
-    expect(dayFileFrom(c.raw, DATE).blocks.find((b) => b.id === 'dj2')).toMatchObject({ startMin: lm('10:30'), anchor: null })
-    expect(dayFileFrom(c.raw, DATE).blocks.find((b) => b.id === 'dj1')).toMatchObject({ startMin: null, anchor: 'praca' })
+    for (const minutes of [30, 45]) {
+      const c = shiftedRestDay(d, fileOf(DATE, p), ['praca'], minutes, DATE)
+      expect(c.kept, `${minutes}`).toEqual([])
+      expect(dayFileFrom(c.raw, DATE).blocks.find((b) => b.id === 'dj2'), `${minutes}`).toMatchObject({ startMin: null, anchor: 'dj1' })
+      expect(dayFileFrom(c.raw, DATE).blocks.find((b) => b.id === 'dj1'), `${minutes}`).toMatchObject({ startMin: null, anchor: 'praca' })
+      expect(shownOf(d, c.plan).has('dj2'), `${minutes}`).toBe(false)
+      expect(c.over, `${minutes}`).toBeNull()
+    }
   })
 
   it('2. blok reszty, którego start się nie zmienia (już na 03:59): dojazd „po bloku” niego zostaje z kotwicą, bez zapisu (T3729)', () => {
@@ -1294,16 +1299,67 @@ describe('przegląd 1.47.0 r7 (T3734, T3735)', () => {
     ])
   })
 
-  it('3. dziś blok z godziną 03:59, który prognoza stawia za końcem doby (04:40 – za przedłużonym): „+30” od wcześniejszego – nie „jedzie”, dojazd za nim zostaje „po bloku” (T3735); drugi przebieg nie dokłada', () => {
+  it('3. dziś blok z godziną 03:59, który prognoza stawia za końcem doby (04:40 – za przedłużonym): „+30” od wcześniejszego – nie „jedzie”, dojazd za nim zostaje „po bloku” (T3735); X (godzina 03:40) jedzie – dojazd za nim z godziną 03:59 (T3737)', () => {
     // R 03:00 runs, extended to 04:40: X (03:40) and H (03:59) go after it; Dx after X, C after H.
     const p = [flex('R', '03:00', 60), flex('X', '03:40', 5), dojazd('Dx', '03:40', 5, { startMin: null, anchor: 'X' }), flex('H', '03:59', 10), dojazd('C', '03:59', 5, { startMin: null, anchor: 'H' })]
     const d = dayOf(scenario(p).start('R', '03:00').extend('R', 40, '03:30'), '03:35')
     expect(axisStartOf(d, 'H', DATE)! > PLAN_MAX).toBe(true)
     const c = shiftedRestDay(d, fileOf(DATE, p), ['X'], 30, DATE, () => undefined)
-    expect(c.kept).toEqual([])
+    expect(c.kept).toEqual(['Dx'])
     const file = new Map(dayFileFrom(c.raw, DATE).blocks.map((b) => [b.id, b]))
     expect(file.get('C')).toMatchObject({ startMin: null, anchor: 'H' })
-    expect(file.get('Dx')).toMatchObject({ startMin: null, anchor: 'X' })
+    expect(file.get('Dx')).toMatchObject({ startMin: PLAN_MAX, anchor: null })
     expect(file.get('H')!.startMin).toBe(PLAN_MAX)
+  })
+})
+
+describe('przegląd 1.47.0 r8 (D741, T3736–T3738)', () => {
+  const dojazd = (id: string, at: string, min: number, o: Partial<PlanBlock> = {}): PlanBlock => flex(id, at, min, { categoryId: 'dojazd', variantId: 'dojazd', ...o })
+
+  it('1. dziś: zostający spoza prognozy, którego plan już minął, nie dostaje godziny – nie wraca jako zaległy (T3736)', () => {
+    // Now 10:00: X 08:00 not begun (due – from now), P in the background after X (08:30–09:00, gone by), D after P (09:00–09:30).
+    const p = [flex('X', '08:00', 30), flex('P', '08:00', 30, { startMin: null, anchor: 'X', background: true }), dojazd('D', '08:00', 30, { startMin: null, anchor: 'P' }), flex('z', '13:00', 30)]
+    const c = shiftedRestDay(dayOf(scenario(p), '10:00'), fileOf(DATE, p), ['X'], 30, DATE)
+    expect(c.kept).toEqual([])
+    expect(dayFileFrom(c.raw, DATE).blocks.find((b) => b.id === 'D')).toMatchObject({ startMin: null, anchor: 'P' })
+  })
+
+  it('2. dziś: H „po bloku” A pokazany za końcem doby (04:00), jego godzina nie jest 03:59 – „+30” od A: H jedzie, dojazd C za nim zostaje z godziną, najwyżej 03:59 (T3737, T3720)', () => {
+    const p = [flex('A', '03:00', 60), flex('H', '03:00', 10, { startMin: null, anchor: 'A' }), dojazd('C', '03:00', 10, { startMin: null, anchor: 'H' })]
+    const d = dayOf(scenario(p), '20:00')
+    expect(axisStartOf(d, 'H', DATE)).toBe(lm('04:00+1'))
+    const c = shiftedRestDay(d, fileOf(DATE, p), ['A'], 30, DATE, () => undefined)
+    expect(c.kept).toEqual(['C'])
+    expect(dayFileFrom(c.raw, DATE).blocks.map((b) => [b.id, b.startMin, b.anchor])).toEqual([
+      ['A', lm('03:30'), null],
+      ['H', PLAN_MAX, null],
+      ['C', PLAN_MAX, null]
+    ])
+  })
+
+  it('drugi przebieg nie dokłada (T3735): blok pokazany dokładnie na 03:59 (za przedłużonym), cofnięty przez `laidBack` niżej – dojazd za nim zostaje „po bloku”', () => {
+    // R 03:00–03:50 runs, extended to 03:59: K (03:50) shows at 03:59; T1, T2 at 03:59. +10 from K: its target 03:59 = its place – not moving;
+    // laid back to 03:57 (never before its plan, 03:50) – it moves now, but Dk was not kept in the first pass, so not in the second either.
+    const p = [flex('R', '03:00', 50), flex('K', '03:50', 1), dojazd('Dk', '03:50', 1, { startMin: null, anchor: 'K' }), flex('T1', '03:59', 1), flex('T2', '03:59', 1)]
+    const d = dayOf(scenario(p).start('R', '03:00').extend('R', 9, '03:20'), '03:25')
+    expect(axisStartOf(d, 'K', DATE)).toBe(PLAN_MAX)
+    const c = shiftedRestDay(d, fileOf(DATE, p), ['K'], 10, DATE, () => undefined)
+    const file = new Map(dayFileFrom(c.raw, DATE).blocks.map((b) => [b.id, b]))
+    expect(file.get('K')!.startMin! < PLAN_MAX).toBe(true)
+    expect(c.kept).not.toContain('Dk')
+    expect(file.get('Dk')).toMatchObject({ startMin: null, anchor: 'K' })
+  })
+
+  it('3. moduł energii: zostający, którego oś rysuje w planie (zakładany, D642), dostaje godzinę tam, gdzie go widać (T3738)', () => {
+    // Now 10:00: X 08:00 not begun – the forecast from now, the drawing at its plan; D after X – drawn at 08:30.
+    const p = [flex('X', '08:00', 30), dojazd('D', '08:00', 30, { startMin: null, anchor: 'X' }), flex('z', '13:00', 30)]
+    const base = dayOf(scenario(p), '10:00')
+    const d: GroupDay = { ...base, energy: { enabled: true } }
+    expect(supposedOf(d.state).get('D')?.from).toBe(idxOfLogical(d.state.grid, lm('08:30')))
+    const c = shiftedRestDay(d, fileOf(DATE, p), ['X'], 30, DATE)
+    expect(dayFileFrom(c.raw, DATE).blocks.find((b) => b.id === 'D')).toMatchObject({ startMin: lm('08:30'), anchor: null })
+    // Without the module: where the forecast shows it (after X at now).
+    const plain = shiftedRestDay(base, fileOf(DATE, p), ['X'], 30, DATE)
+    expect(dayFileFrom(plain.raw, DATE).blocks.find((b) => b.id === 'D')).toMatchObject({ startMin: lm('10:30'), anchor: null })
   })
 })
