@@ -18,7 +18,8 @@
  * writes and says (`groupActions.ts`).
  *
  * What is said beside (D72 – a warning, the change is written, T2470, D678, D684): the first of – blocks past the day's end (later), blocks of the
- * rest on a fixed block, on a protected one (both ways – since D736 only those that stay: before the rest, begun, sessions, lectures), work past
+ * rest on a fixed block, on a protected one (both ways – since D736 only those that stay: before the rest, begun, and a session, a lecture, a class, a commute
+ * – a flexible one too, said as fixed, D739, T3719), work past
  * the maximum, work past the approved boundary, the rest past the bedtime (later) – that the shift made worse. A sleep, a meal and a
  * regeneration of the rest count to neither the day's end nor the bedtime (`lateByNature`, D737, T3715: they stand past them by their nature).
  */
@@ -34,7 +35,8 @@ import { atOf, idxOfLogical } from './grid'
 import { axisStartsOf, patchedDay, patchedPlan, planAxisStartsOf, restOf, shiftPatches, type DayChanged, type GroupDay } from './groupEdit'
 import type { Placed } from './forecast'
 import { groupOf, groupRootOf, plannedStart, type BlockPatch } from './parallel'
-import { ownMinuteIdx } from './pushApart'
+import { ownMinuteIdx, restStaysKind } from './pushApart'
+import { anchorsToHours } from './rigid'
 
 /** What a block of the rest lying on another is said for (D678, D684), in the order said: a fixed block, a protected one. */
 export type RestOnto = 'fixed' | 'protected'
@@ -140,13 +142,22 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
     target.set(r, t)
     edge = clamped ? t + length : floor
   }
-  const patches = shiftPatches(ctx.plan, take, 0, (id) => target.get(id) ?? null, (id) => plans.get(id) ?? null).map(({ id, patch }): BlockPatch => {
+  // A start the plan can hold: never past 03:59 (a later one would leave the day's file – T3720).
+  const held = (m: number | null | undefined): number | null => (m == null ? null : Math.min(m, PLAN_MAX))
+  const moved = shiftPatches(ctx.plan, take, 0, (id) => target.get(id) ?? null, (id) => held(plans.get(id))).map(({ id, patch }): BlockPatch => {
     const b = was.get(id)
     if (patch.startMin == null || !b) return { id, patch }
     // A block that followed another (D672, D677): an hour of its own – unless it stands beside a group's first block.
     const beside = 'alongside' in patch ? patch.alongside : b.alongside
     return b.anchor != null && !('anchor' in patch) && beside == null ? { id, patch: { ...patch, anchor: null } } : { id, patch }
   })
+  // T3721: a block of a kind that stays (a commute, a class, a lecture, a session – `restStaysKind`) „po bloku” of a block of the rest stays where it
+  // stood – its anchor becomes its hour there (as one not moved by „Przesuń o”, `anchorsToHours`; a begun, parked or cancelled one keeps its plan).
+  const infos = new Map(state.blocks.map((b) => [b.id, b]))
+  const staying = ctx.plan.filter((b) => b.anchor != null && !take.includes(b.id) && take.includes(b.anchor) && infos.get(b.id) != null && restStaysKind(infos.get(b.id)!)).map((b) => b.id)
+  const stood = axisStartsOf(day, staying, today)
+  const kept = staying.length ? anchorsToHours(ctx.plan, new Set(take), (id) => (stood.has(id) ? held(stood.get(id)) : null), state.facts) : []
+  const patches = [...moved, ...kept]
   let done = { raw: patchedDay(raw, date, ctx.plan, patches), plan: patchedPlan(ctx.plan, patches) }
   if (minutes < 0) return { ...done, pushed: [] }
   const startOf = (id: string) => {
@@ -301,7 +312,7 @@ function overOf(day: GroupDay, plan: readonly PlanBlock[], take: readonly string
   return null
 }
 
-/** A block of the rest lying on a fixed or protected one (D678): the pair (`key`), the kind of the other, the start said (index). */
+/** A block of the rest lying on a fixed or protected one (D678; a block of a kind that stays – as fixed, D739): the pair (`key`), the kind of the other, the start said (index). */
 interface Onto {
   key: string
   kind: RestOnto
@@ -311,7 +322,8 @@ interface Onto {
 
 /**
  * The blocks of the rest `ids` whose place in the plan (`plannedSpan`) meets a fixed or protected block in the foreground of the day `s` (not of
- * the rest, still on the axis – since D736 one before the rest, a begun one, a session, a lecture, a class of a „zjazd”) – each pair once. The
+ * the rest, still on the axis – since D736 one before the rest, a begun one, a session, a lecture, a class, a commute) – each pair once; a block
+ * of a kind that stays (`restStaysKind` – a commute, a class, a session, a lecture, a flexible one too) counts as a fixed one (D739, T3719). The
  * other block where the day `s` has it: begun – where it runs, else its plan (one „po bloku” of a block of the rest goes with its anchor; one the
  * forecast shows pushed by the rest – at its own hour still); the start said – where it began, else its plan's.
  */
@@ -321,7 +333,7 @@ function ontoOf(s: DayState, ids: ReadonlySet<string>): Map<string, Onto> {
   for (const p of s.forecast) {
     const b = p.block
     if (p.bg || b.bg || ids.has(b.id)) continue
-    const kind: RestOnto | null = b.fixed ? 'fixed' : b.protectedLife || b.rules.protected ? 'protected' : null
+    const kind: RestOnto | null = b.fixed || restStaysKind(b) ? 'fixed' : b.protectedLife || b.rules.protected ? 'protected' : null
     const startedAt = s.facts.blocks.get(b.id)?.startedAt ?? null
     const span = startedAt != null ? { start: p.from, end: p.to } : plannedSpan(b, byId)
     if (kind && span) stays.push({ id: b.id, kind, from: span.start, to: span.end, at: startedAt ?? span.start })

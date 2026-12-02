@@ -130,7 +130,8 @@ export interface Overrun {
  * its own hour in the foreground planned at or after its start – the first such block, and by how many minutes (from where the axis shows it:
  * what „Przesuń resztę dnia o…” moves it by to that end, D672). Since D736 a block of any kind the rest moves (`restShiftable` – a fixed, a
  * protected one too); one it does not move (a session – one waiting for „Zacznij” too –, a lecture, a class, a commute, a begun one) is no such
- * block; none – null.
+ * block; none – null. Nor is a buffer of decompression or the regeneration put in after a block with an hour of its own (T3722): the break after
+ * a block is no block it runs into (as before T3713).
  * The rest is moved only by a click.
  */
 export function overrunOf(state: DayState): Overrun | null {
@@ -140,7 +141,7 @@ export function overrunOf(state: DayState): Overrun | null {
   let onto: (typeof state.forecast)[number] | null = null
   for (const p of state.forecast) {
     const b = p.block
-    if (p.running || p.bg || b.id === run.block.id || b.anchor != null || b.start == null || b.start < started) continue
+    if (p.running || p.bg || b.id === run.block.id || b.anchor != null || b.start == null || b.start < started || b.decompress != null || b.restAfter === true) continue
     if (!restShiftable(b, state.facts) || p.from >= run.to) continue
     if (!onto || p.from < onto.from) onto = p
   }

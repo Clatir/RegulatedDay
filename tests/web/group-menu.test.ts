@@ -257,7 +257,7 @@ describe('„Przesuń resztę dnia o…” (N17, D584)', () => {
     expect(item(blockMenu([b('a', { pastDay: true }), b('b')], CTX, ON), 'block-menu-rest').disabled).toBeUndefined()
   })
 
-  it('kolumny (T2494): po zaznaczonych w ich dniach nic do przesunięcia – wyłączona z powodem (D736: zostają tylko zaczęte, sesje, wykłady, zjazdy); `restLeftIn` – od najwcześniejszego zaznaczonego', () => {
+  it('kolumny (T2494): po zaznaczonych w ich dniach nic do przesunięcia – wyłączona z powodem (D736–D739: zostają tylko zaczęte, sesje, wykłady, zajęcia i dojazdy); `restLeftIn` – od najwcześniejszego zaznaczonego', () => {
     const none = blockMenu([b('a', { restNone: true }), b('b', { restNone: true })], CTX, ON)
     expect(item(none, 'block-menu-rest').disabled).toBe('Po tych blokach nie ma bloków do przesunięcia (zaczęte, sesje, wykłady, zajęcia i dojazdy zostają)')
     expect(item(blockMenu([b('a', { restNone: true }), b('b')], CTX, ON), 'block-menu-rest').disabled).toBeUndefined()

@@ -30,7 +30,7 @@ export function stateOfWeek(state: HorizonBlock['state']): MenuState {
 /**
  * Whether „Przesuń resztę dnia o…” has a block to move on a day of the columns (N17, T2494 – their menu has no engine's verdict): from the earliest
  * of the selected blocks `ids` on (where the column draws it: a begun one where it began), a block the rest of the day moves (`HorizonBlock.pushable`
- * – the engine's rule `restShiftable`, D736: a block of any kind but a session, a lecture, a class of a „zjazd”, a begun or taken off one – a fixed
+ * – the engine's rule `restShiftable`, D736–D739: a block of any kind but a session, a lecture, a class, a commute, a begun or taken off one – a fixed
  * one selected moves itself; one without an hour of its own too, D672).
  */
 export function restLeftIn(day: { blocks: readonly GroupTile[] }, ids: readonly string[]): boolean {

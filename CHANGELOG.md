@@ -3,8 +3,9 @@
 ## 1.47.0
 „Przesuń resztę dnia o…” przesuwa cały dalszy plan – nie tylko bloki elastyczne.
 
-- „Przesuń resztę dnia o…” (menu bloku) i przycisk „Przesuń resztę o N min” w linii „Nachodzi na…” przesuwają o tyle samo każdy blok od zaznaczonego dalej: elastyczne, stałe, chronione (także sen i posiłki), w tle i czekające. Odstępy między nimi zostają.
-- Na miejscu zostają tylko sesje giełdowe, wykłady, zajęcia zjazdu i bloki już zaczęte.
+- „Przesuń resztę dnia o…” (menu bloku) i przycisk „Przesuń resztę o N min” w linii „Nachodzi na…” przesuwają o tyle samo każdy blok od zaznaczonego dalej: elastyczne, stałe, chronione (także sen, posiłki i regeneracja) i w tle. Odstępy między nimi zostają.
+- Na miejscu zostają tylko sesje giełdowe, wykłady, zajęcia (zjazdu, stacjonarne i zdalne), dojazdy i bloki już zaczęte.
+- Gdy przesunięty blok wejdzie na blok, który zostaje, linia ostrzega: „1 blok nakłada się na stały (14:00)”. Przesunięty sen, posiłek i regeneracja nie dają ostrzeżeń „za końcem doby” ani „po porze snu”.
 
 ## 1.46.0
 „Pokaż na skali” przy każdych czterech polach kosztu: jedno wydarzenie na tle innych, z suwakami jak w konfiguratorze. Na osiach – ile wydarzenie faktycznie męczyło według check-inów.
