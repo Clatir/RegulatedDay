@@ -7,9 +7,8 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-// TEL2 (scripts/mobile-aliases.mjs) hooks Node's modules (`fs`, `path`, `crypto`) up here: add
-//   import { mobileNodeAliases } from './scripts/mobile-aliases.mjs'
-// and put `...mobileNodeAliases(root)` first in `resolve.alias` below (the `define` of `process.platform` goes with it).
+// Node's modules (`fs`, `path`, `crypto`) are the phone's (T4060): one list with the Vitest project `mobile`.
+import { mobileNodeAliases } from './scripts/mobile-aliases.mjs'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const version = (JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { version: string }).version
@@ -48,10 +47,11 @@ export default defineConfig(({ mode }) => ({
   root: resolve(root, 'src/mobile'),
   base: './',
   resolve: {
-    alias: [{ find: '@shared', replacement: resolve(root, 'src/shared') }, { find: '@renderer', replacement: resolve(root, 'src/renderer') }]
+    alias: [...mobileNodeAliases(root), { find: '@shared', replacement: resolve(root, 'src/shared') }, { find: '@renderer', replacement: resolve(root, 'src/renderer') }]
   },
   define: {
-    __APP_VERSION__: JSON.stringify(version)
+    __APP_VERSION__: JSON.stringify(version),
+    'process.platform': JSON.stringify('ios')
   },
   plugins: [react(), tailwindcss(), cspPlugin(mode)],
   build: {
