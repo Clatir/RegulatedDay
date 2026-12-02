@@ -13,10 +13,12 @@ import { firstFixedStart, shiftedStart, unshiftedStart } from '@shared/engine/cr
 import type { DayContext, DayState } from '@shared/engine/day'
 import { idxOfLogical, logicalSpan } from '@shared/engine/grid'
 import { copiedBlock } from '@shared/engine/planEdit'
-import { groupPush, patchedPlan, pushedPlan, shiftPatches } from '@shared/engine/groupEdit'
-import { groupRootOf, plannedStart } from '@shared/engine/parallel'
+import { groupPush, looseAlong, patchedPlan, pushedPlan, shiftPatches } from '@shared/engine/groupEdit'
+import { groupRootOf, placePatch, plannedStart, type BlockPatch } from '@shared/engine/parallel'
+import { anchorsToHours } from '@shared/engine/rigid'
 import { copyHeads } from '@shared/engine/groupDrag'
 import { axisMoves, pushApart, withBlock, type PushHold } from '@shared/engine/pushApart'
+import { sameGroup, swapPatches, swapPlaces } from '@shared/engine/swap'
 import type { DaySnapshot } from '@shared/model/events'
 import { DRAG_STEP_MIN, MAX_BLOCK_MIN, MIN_BLOCK_MIN, templateCostsOn, templateDurationOn, withOwnTemplateDuration, type PlanBlock, type TemplateVersion } from '@shared/model/plan'
 import type { BlockSpan, DragEdge } from '../plan/Timeline'
@@ -44,6 +46,30 @@ export interface TemplateChange {
 
 /** The id in the version of each block the template put into the day. */
 const sources = (day: TemplateDay): Map<string, string> => new Map(day.ctx.plan.filter((b) => b.origin === 'template' && b.sourceId).map((b) => [b.id, b.sourceId!]))
+
+/**
+ * T3461: a patch of the day's block as the version writes it – the block it stands beside (`alongside`, D492) by its id in the version (`src`); one the
+ * version has not (a session of the layer) – the field left out (never an id of the day in the template's file).
+ */
+function inVersion(patch: Partial<PlanBlock>, src: ReadonlyMap<string, string>): Partial<PlanBlock> {
+  if (patch.alongside == null) return patch
+  const of = src.get(patch.alongside)
+  if (of) return { ...patch, alongside: of }
+  const { alongside: _gone, ...rest } = patch
+  return rest
+}
+
+/**
+ * D721 (D708 p. 3 on the axis of „Szablony”): the blocks „po bloku” of the moved ones (`moving` – their ids in the day) that do not move themselves – where
+ * the axis of the template shows them (its plan), with that hour instead of the anchor (in the day's hours).
+ */
+function heldAnchors(day: TemplateDay, moving: ReadonlySet<string>): BlockPatch[] {
+  const map = new Map(day.ctx.plan.map((b) => [b.id, b]))
+  return anchorsToHours(day.ctx.plan, moving, (id) => {
+    const b = map.get(id)
+    return b ? plannedStart(b, map) : null
+  })
+}
 
 type Placeable = Pick<PlanBlock, 'fixed' | 'anchor' | 'durationMin'>
 
@@ -85,7 +111,7 @@ function reshown(day: TemplateDay, onDay: (b: Placeable, startMin: number) => nu
  * its own start, unless the day's end holds it earlier – the blocks it pushes apart, each in the template's hours (`id` –
  * its id in the version; null: a new block), and every block whose place on the axis the change moves (the preview).
  */
-function inTemplate(day: TemplateDay, block: PlanBlock, patch: Partial<PlanBlock>, id: string | null, how: DragEdge | 'move' | 'new', atMin?: number, endMin?: number, stay: string | null = null): TemplateChange {
+function inTemplate(day: TemplateDay, block: PlanBlock, patch: Partial<PlanBlock>, id: string | null, how: DragEdge | 'move' | 'new', atMin?: number, endMin?: number, stay: string | null = null, held: readonly BlockPatch[] = []): TemplateChange {
   // Where the day shows a block put at a start (the nearest place it can – see above), by the changed plan's first fixed block.
   const { toTemplate, onDay, reach } = frameOf(day, withBlock(day.ctx.plan, block))
   const hold: PushHold = reach
@@ -97,17 +123,29 @@ function inTemplate(day: TemplateDay, block: PlanBlock, patch: Partial<PlanBlock
     for (let n = 0; n < (24 * 60) / DRAG_STEP_MIN && reach({ ...block, durationMin: length(k) }, k) !== k; n++) k -= DRAG_STEP_MIN
     put = { ...block, startMin: k, durationMin: length(k) }
   } else if (block.startMin != null) put = { ...block, startMin: reach(block, block.startMin) }
+  // D721, T3468: the other blocks the change writes (`held` – those „po bloku” of the moved one at their hours, the rest of a group it left) each where
+  // the day can show it (T3466 – as `templateShift`, D372).
+  const kept = held.map((o) => {
+    const b = { ...day.ctx.plan.find((x) => x.id === o.id)!, ...o.patch }
+    return o.patch.startMin != null && b.startMin != null ? { id: o.id, patch: { ...o.patch, startMin: reach(b, b.startMin) } } : o
+  })
   // The day after the change: every block of the template where the day's wake shows it with the changed plan's first fixed block.
-  const after = withBlock(reshown(day, onDay), put)
+  const after = patchedPlan(withBlock(reshown(day, onDay), put), kept)
   // D513: the block a copy was made of (`stay`, its id in the day) stands as a fixed one – a copy never changes it.
   const pushPlan = stay ? after.map((b) => (b.id === stay ? { ...b, fixed: true } : b)) : after
   const pushed = pushApart(day.ctx, day.state, pushPlan, put.id, { atMin, hold, onUnsettled }).filter((p) => p.id !== stay)
   const src = sources(day)
   const own: Partial<PlanBlock> = { ...patch, ...(patch.startMin != null || put.startMin !== block.startMin ? { startMin: toTemplate(put, put.startMin!) } : {}), ...(patch.durationMin != null ? { durationMin: put.durationMin } : {}) }
   const patches: TemplateChange['patches'] = id != null ? [{ id, patch: own }] : []
+  for (const o of kept) {
+    const of = src.get(o.id)
+    const b = after.find((x) => x.id === o.id)
+    if (of && b) patches.push({ id: of, patch: inVersion({ ...o.patch, ...(o.patch.startMin != null ? { startMin: toTemplate(b, o.patch.startMin) } : {}) }, src) })
+  }
+  // T3465: each pushed block as the push saw it (`after` – one kept at its hour has no anchor now: its minute of the day is unshifted by the wake).
   for (const p of pushed) {
     const of = src.get(p.id)
-    const b = day.ctx.plan.find((x) => x.id === p.id)
+    const b = after.find((x) => x.id === p.id)
     if (of && b) patches.push({ id: of, patch: { startMin: toTemplate(b, p.startMin) } })
   }
   // Every block whose place on the axis (its plan) moves – the block put, the pushed, those anchored to them, those the
@@ -140,7 +178,12 @@ function planSpan(day: TemplateDay, b: PlanBlock): BlockSpan {
 export function templateDrag(day: TemplateDay, id: string, span: BlockSpan, edge: DragEdge | null, shown: BlockSpan): TemplateChange | null {
   const dayId = [...sources(day)].find(([, of]) => of === id)?.[0]
   const c = dayId ? dragChange(day, dayId, span, edge, shown, false) : null
-  return c ? inTemplate(day, c.block, c.patch, id, edge ?? 'move', edge === 'end' ? shown.startMin : undefined, edge === 'top' ? span.endMin : undefined) : null
+  if (!c || !dayId) return null
+  // D721: a new start or length – the blocks „po bloku” after it stay where they stand, with their hours (as in „Dziś”, D708 p. 3). T3468: a new start of
+  // a block of a parallel group – it leaves it, the rest stays a group where it stands (D492, T1166 – `placePatch`, as `dragChange` counts it).
+  const held = 'startMin' in c.patch || 'durationMin' in c.patch ? heldAnchors(day, new Set([dayId])) : []
+  const left = placePatch(day.ctx.plan, dayId, c.patch).others
+  return inTemplate(day, c.block, c.patch, id, edge ?? 'move', edge === 'end' ? shown.startMin : undefined, edge === 'top' ? span.endMin : undefined, null, [...left, ...held])
 }
 
 /** A new block of the version from the grid (D366) at the hour clicked, with the blocks it pushes apart. */
@@ -176,9 +219,18 @@ export interface TemplatePatches {
  * „Przesuń o” ±N min of blocks of the version (D528) – `ids` the blocks of the day it makes (`judgeGroup` took them): each at its start
  * plus `minutes` on that day, at the nearest place the day can show it (as its drag, D372), with the blocks they push apart (D367 – the
  * others held where the change put them), all in the template's hours by their ids in the version. `preview` – also where the axis shows them.
+ * D721: a block „po bloku” of a moved one not among them nor `along` (the selected ones that go with their anchor) stays where it stands, with its hour.
  */
-export function templateShift(day: TemplateDay, ids: readonly string[], minutes: number, o: { preview?: boolean } = {}): TemplatePatches {
-  const shifted = shiftPatches(day.ctx.plan, ids, minutes)
+export function templateShift(day: TemplateDay, ids: readonly string[], minutes: number, o: { preview?: boolean; along?: readonly string[] } = {}): TemplatePatches {
+  // T3467: a selected block whose anchor stays (one „po bloku” not selected in the chain, kept at its hour) moves by the minutes too, with an hour.
+  const along = o.along ?? []
+  const map = new Map(day.ctx.plan.map((b) => [b.id, b]))
+  const loose = looseAlong(day.ctx.plan, ids, along, minutes, (id) => {
+    const b = map.get(id)
+    return b ? plannedStart(b, map) : null
+  })
+  const taken = [...ids, ...loose.map((p) => p.id)]
+  const shifted = [...shiftPatches(day.ctx.plan, ids, minutes), ...loose, ...heldAnchors(day, new Set([...ids, ...along]))]
   const { toTemplate, onDay, reach } = frameOf(day, patchedPlan(day.ctx.plan, shifted))
   // Each block put where the day can show it; every other block of the template where the day's wake shows it then.
   const put = shifted.map((p) => {
@@ -186,18 +238,19 @@ export function templateShift(day: TemplateDay, ids: readonly string[], minutes:
     return p.patch.startMin != null && b.startMin != null ? { id: p.id, patch: { ...p.patch, startMin: reach(b, b.startMin) } } : p
   })
   const after = patchedPlan(reshown(day, onDay), put)
-  const pushed = groupPush(day, after, new Set(ids), { hold: reach, onUnsettled })
+  const pushed = groupPush(day, after, new Set(taken), { hold: reach, onUnsettled })
   // A session of the version never moves by a shift (`judgeGroup`: „sesja”): the template's blocks only.
   const src = sources(day)
   const patches: TemplatePatches['patches'] = []
   for (const p of put) {
     const of = src.get(p.id)
     const b = after.find((x) => x.id === p.id)
-    if (of && b) patches.push({ id: of, patch: { ...p.patch, ...(p.patch.startMin != null ? { startMin: toTemplate(b, p.patch.startMin) } : {}) } })
+    if (of && b) patches.push({ id: of, patch: inVersion({ ...p.patch, ...(p.patch.startMin != null ? { startMin: toTemplate(b, p.patch.startMin) } : {}) }, src) })
   }
+  // T3465: each pushed block as the push saw it (`after`: one kept at its hour by D721 has no anchor any more).
   for (const p of pushed) {
     const of = src.get(p.id)
-    const b = day.ctx.plan.find((x) => x.id === p.id)
+    const b = after.find((x) => x.id === p.id)
     if (of && b) patches.push({ id: of, patch: { startMin: toTemplate(b, p.startMin) } })
   }
   const out: TemplatePatches = { patches, pushed: pushed.filter((p) => src.has(p.id)).length }
@@ -209,6 +262,52 @@ export function templateShift(day: TemplateDay, ids: readonly string[], minutes:
     }
   }
   return out
+}
+
+/**
+ * D720: blocks `a` and `b` of the version (their ids in it, each with the place its tile takes on the axis) swap places on the day it makes – the rule of
+ * the places (`swapPlaces`, each with its own length), each at the nearest place the day can show it (D372, as its drag) – in the template's hours, by
+ * their ids in the version. Only the two move: nothing pushed apart (D708); each leaves its group of parallel blocks (`swapPatches`, as a shift of the
+ * group – `templateShift`); a block „po bloku” of either not moved stays at its hour (D721, as in „Dziś”). Null – either is not a block of the version on
+ * this day, or the two are of one group (T3452).
+ */
+export function templateSwap(day: TemplateDay, a: { id: string; startMin: number; endMin: number }, b: { id: string; startMin: number; endMin: number }): TemplateChange | null {
+  const src = sources(day)
+  const dayIdOf = (of: string) => [...src].find(([, v]) => v === of)?.[0]
+  const da = dayIdOf(a.id)
+  const db = dayIdOf(b.id)
+  const plan = day.ctx.plan
+  const ba = plan.find((x) => x.id === da)
+  const bb = plan.find((x) => x.id === db)
+  if (!da || !db || !ba || !bb || da === db || sameGroup(plan, da, db)) return null
+  const date = day.ctx.date
+  const places = swapPlaces({ date, ...a, durationMin: ba.durationMin }, { date, ...b, durationMin: bb.durationMin })
+  // D721: the blocks „po bloku” of either that do not move stay where the axis shows them, with their hours (as in „Dziś”).
+  const map = new Map(plan.map((x) => [x.id, x]))
+  const shifted = swapPatches(plan, [{ id: da, startMin: places.a.startMin }, { id: db, startMin: places.b.startMin }], (id) => {
+    const x = map.get(id)
+    return x ? plannedStart(x, map) : null
+  })
+  const { toTemplate, onDay, reach } = frameOf(day, patchedPlan(plan, shifted))
+  // Each where the day can show it; every other block of the template where the day's wake shows it then.
+  const put = shifted.map((p) => {
+    const x = { ...plan.find((y) => y.id === p.id)!, ...p.patch }
+    return p.patch.startMin != null && x.startMin != null ? { id: p.id, patch: { ...p.patch, startMin: reach(x, x.startMin) } } : p
+  })
+  const after = patchedPlan(reshown(day, onDay), put)
+  const patches: TemplateChange['patches'] = []
+  for (const p of put) {
+    const of = src.get(p.id)
+    const x = after.find((y) => y.id === p.id)
+    if (of && x) patches.push({ id: of, patch: inVersion({ ...p.patch, ...(p.patch.startMin != null ? { startMin: toTemplate(x, p.patch.startMin) } : {}) }, src) })
+  }
+  const preview = new Map<string, BlockSpan>()
+  for (const [dayId, s] of axisMoves(day.ctx, day.state, after, 'plan')) {
+    const of = src.get(dayId)
+    if (of) preview.set(of, s)
+  }
+  const span = preview.get(a.id) ?? planSpan(day, after.find((x) => x.id === da)!)
+  return { put: null, patches, span, durationMin: ba.durationMin, preview, pushed: 0 }
 }
 
 /** The copies of a group of the version (D531 with Ctrl – D513 for each): the new blocks of the version, the others' fields, the pushed and the preview. */
@@ -274,7 +373,9 @@ export function templateGroupCopy(day: TemplateDay, ids: readonly string[], minu
 
 /** The version's blocks with the change laid on (each patch over the block as the version holds it then). */
 export function withTemplateChange(v: TemplateVersion, c: TemplateChange): PlanBlock[] {
-  const patches = new Map(c.patches.map((p) => [p.id, p.patch]))
+  // Two patches of one block (D721: one „po bloku” kept at its hour, then pushed apart) – both, the later over the earlier.
+  const patches = new Map<string, Partial<PlanBlock>>()
+  for (const p of c.patches) patches.set(p.id, { ...patches.get(p.id), ...p.patch })
   // D649: a length the axis gives (an edge, a drag of a group's member) is the block's on every day of the version – its steps of length go.
   const patched = (b: PlanBlock, p: Partial<PlanBlock>): PlanBlock => (p.durationMin != null ? withOwnTemplateDuration({ ...b, ...p }, p.durationMin) : { ...b, ...p })
   const blocks = v.blocks.map((b) => (patches.has(b.id) ? patched(b, patches.get(b.id)!) : b))

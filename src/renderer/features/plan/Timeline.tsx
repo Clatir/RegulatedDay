@@ -10,7 +10,9 @@
  * `parallelPreview` – „Równolegle z …”). Ctrl held when it is let go (D513, `onCopy`): the block stays, its copy stands there – the
  * cursor has „+” and a dashed tile shows the copy while Ctrl is held. A block of a selection of two and more (D531, `groupDrag`) drags the
  * whole group: every selected block moves by the same difference, each drawn at its new place dashed round while it is held, Esc ends it with
- * nothing changed; with Ctrl – the group's copy. A double click on a tile's name puts a field over it (N9, `rename`, `tileRename.tsx`).
+ * nothing changed; with Ctrl – the group's copy. A double click on a tile's name puts a field over it (N9, `rename`, `tileRename.tsx`). Grabbed by
+ * the right half of its tile (D720, `swapPreview`, `onSwap`; the cursor „⇄” over that half) and dropped onto another block, the two swap places – the
+ * target ringed, „⇄ Zamień z „…”” over the dragged one; dropped elsewhere it is the drag of the left half (D492 too).
  */
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { durationLabel, logicalClock } from '@shared/format'
@@ -38,7 +40,7 @@ import { CUTOFF_FILL, cutoffText, hasEnergy, SUPPOSED_TILE_TEXT } from './energy
 import { DEFAULT_NEW_BLOCK_MIN, DRAG_FROM_PX } from './gridCreate'
 import { NO_GRID, RangeBand, useGridCreate } from './gridDrag'
 import { ReserveCauseHint, ReserveRing, reserveTileProps, useReserveHint } from './ReserveCauseHint'
-import { inParallelZone, tileAt, tileLanes } from './parallelDrag'
+import { grabHalf, inParallelZone, SWAP_CURSOR, tileAt, tileLanes } from './parallelDrag'
 import type { CostAsk } from './costSave'
 import type { TileSource } from './costSourceSave'
 import type { OnScaleOpen } from '../costWizard/onScaleStore'
@@ -153,6 +155,15 @@ export interface ParallelHint {
   same?: boolean
 }
 
+/**
+ * D720: a block held by the right half of its tile over another block it may swap places with – the words over it („⇄ Zamień z „…””) and where it
+ * will stand after the swap (`span`: the hold after the drop).
+ */
+export interface SwapHint {
+  text: string
+  span: BlockSpan
+}
+
 /** The edge of a block dragged by its handle: the top one moves its start, the bottom one its end (D365). */
 export type DragEdge = 'top' | 'end'
 
@@ -265,11 +276,16 @@ interface Drag {
   copy: boolean
   /** A block of a selection of two and more dragged by its body (D531): the whole group goes (never beside another block). */
   group: boolean
+  /** D720: grabbed by the right half of its tile (the body, alone) – dropped onto a block that takes a swap (Ctrl not held), the two swap places. */
+  grabRight: boolean
+  /** D720: the block it is held over that takes the swap (`swapPreview`); null – no swap: a move, or D492's drop onto `onto`. Energy on trial: `TrialDrag.swap` (T3456). */
+  swapWith: string | null
 }
 
 /**
  * A drag in progress as the energy on trial sees it (N19): the block, the edge (null – the body), where it is held (`span`) and was grabbed
- * (`shown`), Ctrl (`copy`), the block it is over (`onto`, D492), and for a group (`group`) the minutes it moved by.
+ * (`shown`), Ctrl (`copy`), the block it is over (`onto`, D492; `swap` – the block it would swap places with, D720), and for a group (`group`) the
+ * minutes it moved by.
  */
 export interface TrialDrag {
   id: string
@@ -278,6 +294,7 @@ export interface TrialDrag {
   shown: BlockSpan
   copy: boolean
   onto: string | null
+  swap: string | null
   group: boolean
   minutes: number
 }
@@ -351,6 +368,8 @@ export function Timeline({
   pushPreview,
   parallelPreview,
   onParallel,
+  swapPreview,
+  onSwap,
   onCopy,
   groupDrag,
   attached,
@@ -432,6 +451,14 @@ export function Timeline({
    * asked (the day changed since the preview) – it goes back at once.
    */
   onParallel?: (id: string, target: string) => BlockSpan | false
+  /**
+   * D720: what the block `id` grabbed by the right half of its tile and dropped onto block `target` would do – they swap places (the words and where `id`
+   * will stand); null – `target` takes no swap (the drag stays a move, or D492's drop onto its right part). Asked while the pointer is over another tile.
+   * With `onSwap` – the gesture of the right half; left out – a tile has no halves (the wizard's axis).
+   */
+  swapPreview?: (id: string, target: string) => SwapHint | null
+  /** D720: the swap let go – the span `id` is held at until the day shows it, or false when nothing was asked (it goes back at once). */
+  onSwap?: (id: string, target: string) => BlockSpan | false
   /**
    * D513: a movable block dragged by its body and let go with Ctrl held – its copy at that start (logical minute); the block stays.
    * While Ctrl is held the preview (`pushPreview` with `copy`) is what the copy pushes apart and, under `COPY_SPAN_ID`, where the copy
@@ -543,7 +570,13 @@ export function Timeline({
       const d = dragRef.current
       if (e.key !== 'Control' || !d || d.dropped) return
       const copy = copyOn(d, e)
-      if (copy !== d.copy) setDrag({ ...d, copy, onto: copy ? null : d.onto })
+      // D720 (T3464): Ctrl let go over the block it was held over – the swap there again, from where the pointer stands (no move of it needed).
+      const at = lastAt.current
+      const again = !copy && d.moved && d.edge == null && !d.group && at != null
+      const swapWith = copy ? null : again && d.grabRight ? swapAtRef.current(d.id, at.x, at.y) : d.swapWith
+      // T3469: the same for D492's drop onto a block (grabbed by the left half).
+      const onto = copy ? null : again && !d.grabRight ? ontoAtRef.current(d.id, at.x, at.y) : d.onto
+      if (copy !== d.copy) setDrag({ ...d, copy, onto, swapWith })
     }
     // D531 (T1764): Esc while a group is held – moved or not yet past the 4 px – ends its gesture with nothing changed; it is the drag's alone
     // (heard first, in the capture phase): it never clears the selection under it, and the click after it is muted. N19 (T2581): the same for a block
@@ -612,10 +645,27 @@ export function Timeline({
     if (!of.has(target)) of.set(target, parallelPreview(id, target))
     return of.get(target) ?? null
   }
+  // D720: the swap with another block – counted once for each block the dragged one is over during one drag on one count of the day. While it is
+  // held the dragged block stays under the pointer and the target where it stands (ringed, T3455): drawn at its new place it would leave the pointer.
+  const swaps = useRef<{ items: TimelineItem[]; id: string; of: Map<string, SwapHint | null> } | null>(null)
+  const swapHintOf = (id: string, target: string): SwapHint | null => {
+    if (!swapPreview) return null
+    if (swaps.current?.items !== items || swaps.current.id !== id) swaps.current = { items, id, of: new Map() }
+    const of = swaps.current.of
+    if (!of.has(target)) of.set(target, swapPreview(id, target))
+    return of.get(target) ?? null
+  }
+  const swapsOn = !!swapPreview && !!onSwap
+  // D720 (T3464): where the pointer of a held block last was – Ctrl let go without a move counts the swap there.
+  const lastAt = useRef<{ x: number; y: number } | null>(null)
+  // D720 p. 5: the tile whose right half the pointer is over (no block held) – its cursor „⇄”.
+  const [swapOver, setSwapOver] = useState<string | null>(null)
   // Kept after the drop until the day shows it (the hold): the pushed blocks stay drawn where the drop puts them.
   const onto = drag?.moved ? drag.onto : null
+  const swapWith = drag?.moved ? drag.swapWith : null
+  const swapHint = drag && swapWith ? swapHintOf(drag.id, swapWith) : null
   const hint = drag && onto ? hintOf(drag.id, onto) : null
-  const pushKey = drag?.moved && pushPreview && !drag.onto && !drag.group ? `${drag.id}|${drag.edge ?? ''}|${drag.start}|${drag.end}|${drag.from}|${drag.fromEnd}|${drag.copy}` : null
+  const pushKey = drag?.moved && pushPreview && !drag.onto && !drag.swapWith && !drag.group ? `${drag.id}|${drag.edge ?? ''}|${drag.start}|${drag.end}|${drag.from}|${drag.fromEnd}|${drag.copy}` : null
   const pushedByMove = useMemo(
     () => (pushKey && drag ? (previewOf.current?.(drag.id, { startMin: drag.start, endMin: drag.end }, drag.edge, { startMin: drag.from, endMin: drag.fromEnd }, drag.copy) ?? null) : null),
     // The drag's place is in the key; a new count of the day brings new items.
@@ -653,11 +703,12 @@ export function Timeline({
   const trying = drag?.moved && !drag.dropped && energyTrial ? drag : null
   // A drop that writes nothing (back at its own place, a group moved by no minutes, a drop onto a block of its own group) has no trial: no caption. A drop
   // onto a block writes its place beside it (`alongside`) even where the block stands now – only the block's own group (`hint.same`) is nothing.
-  const stays = trying != null && dragShown != null && (trying.group ? trying.start === trying.from : trying.onto ? hint?.same === true : staysPut(dragShown, trying))
+  // D720: a swap always writes both blocks.
+  const stays = trying != null && dragShown != null && !trying.swapWith && (trying.group ? trying.start === trying.from : trying.onto ? hint?.same === true : staysPut(dragShown, trying))
   const tried = useTrialLowest(
     energyTrial?.day ?? null,
     trying && energyTrial && !stays
-      ? energyTrial.drag({ id: trying.id, edge: trying.edge, span: { startMin: trying.start, endMin: trying.end }, shown: { startMin: trying.from, endMin: trying.fromEnd }, copy: trying.copy, onto: trying.onto, group: trying.group, minutes: trying.start - trying.from })
+      ? energyTrial.drag({ id: trying.id, edge: trying.edge, span: { startMin: trying.start, endMin: trying.end }, shown: { startMin: trying.from, endMin: trying.fromEnd }, copy: trying.copy, onto: trying.onto, swap: trying.swapWith, group: trying.group, minutes: trying.start - trying.from })
       : null
   )
 
@@ -694,6 +745,17 @@ export function Timeline({
     const tile = parallelPreview ? tileAt(x, py, id) : null
     return tile && inParallelZone(x, py, tile.rect) && hintOf(id, tile.id) ? tile.id : null
   }
+
+  /** D720: the tile under the pointer at (`x`, `y`) that takes a swap with the dragged block `id` (any part of it), or null. */
+  const swapAt = (id: string, x: number, py: number): string | null => {
+    const tile = swapsOn ? tileAt(x, py, id) : null
+    return tile && swapHintOf(id, tile.id) ? tile.id : null
+  }
+  // The handlers of a hold are set up once for it: they read this render's `swapAt` and `ontoAt` (its day, its previews).
+  const swapAtRef = useRef(swapAt)
+  swapAtRef.current = swapAt
+  const ontoAtRef = useRef(ontoAt)
+  ontoAtRef.current = ontoAt
 
   /** D513: the drag `d` makes a copy – Ctrl held (`e`: the last event of the pointer or of the key), the body dragged, a copy taken here. */
   const copyOn = (d: Drag, e: { ctrlKey: boolean }): boolean => (!!onCopy || d.group) && d.edge == null && e.ctrlKey
@@ -801,6 +863,7 @@ export function Timeline({
         onPointerDown={(e) => {
           if (e.button !== 0) return
           pressed.current = { x: e.clientX, y: e.clientY }
+          if (swapOver != null) setSwapOver(null)
           if (i.reserve) reserveHint.hide(true)
           const at = (e.target as HTMLElement).dataset.edge
           const edge: DragEdge | null = at === 'top' && topEdge ? 'top' : at === 'end' && endEdge ? 'end' : null
@@ -809,11 +872,20 @@ export function Timeline({
           e.currentTarget.setPointerCapture(e.pointerId)
           const limits = (edge === 'end' && i.resize === 'end' ? edgeLimits?.(i.id) : null) ?? {}
           const group = edge == null && !!groupDrag?.has(i.id)
-          setDrag({ id: i.id, pointer: e.pointerId, y0: e.clientY, edge, from: i.startMin, fromEnd: i.endMin, start: i.startMin, end: i.endMin, limits, exact: edge === 'end' && i.movable !== true, moved: false, dropped: false, onto: null, copy: (!!onCopy || group) && edge == null && e.ctrlKey, group })
+          // D720: the body grabbed by the right half of the tile (never a group's – D531) – a swap when dropped onto a block that takes it.
+          const grabRight = swapsOn && edge == null && !group && grabHalf(e.clientX, e.currentTarget.getBoundingClientRect()) === 'right'
+          setDrag({ id: i.id, pointer: e.pointerId, y0: e.clientY, edge, from: i.startMin, fromEnd: i.endMin, start: i.startMin, end: i.endMin, limits, exact: edge === 'end' && i.movable !== true, moved: false, dropped: false, onto: null, copy: (!!onCopy || group) && edge == null && e.ctrlKey, group, grabRight, swapWith: null })
         }}
         onPointerMove={(e) => {
           const d = dragRef.current
+          // D720 p. 5: no block held – the cursor „⇄” over the right half of a tile that may be dragged.
+          if (!d && swapsOn) {
+            // T3462: never over a block of a selection of two and more (its drag is the group's, D531).
+            const right = draggable && !groupDrag?.has(i.id) && grabHalf(e.clientX, e.currentTarget.getBoundingClientRect()) === 'right'
+            if (right ? swapOver !== i.id : swapOver === i.id) setSwapOver(right ? i.id : null)
+          }
           if (!d || d.id !== i.id || d.pointer !== e.pointerId || d.dropped) return
+          lastAt.current = { x: e.clientX, y: e.clientY }
           const dy = e.clientY - d.y0
           if (!d.moved && Math.abs(dy) < DRAG_FROM_PX) return
           const span: BlockSpan =
@@ -825,10 +897,13 @@ export function Timeline({
                     const s = draggedStart(d.from, dy)
                     return { startMin: s, endMin: d.fromEnd + s - d.from }
                   })()
-          // D492: the body over the right part of another tile – a drop onto it; with Ctrl held (D513) – a copy to the hour, never beside.
+          // D492: the body over the right part of another tile – a drop onto it; with Ctrl held (D513) – a copy to the hour, never beside. D720: grabbed by
+          // the right half – over any part of a tile that takes a swap the swap wins (D492 only where none is taken).
           const copy = copyOn(d, e)
-          const over = d.edge == null && !copy && !d.group ? ontoAt(d.id, e.clientX, e.clientY) : null
-          if (!d.moved || span.startMin !== d.start || span.endMin !== d.end || over !== d.onto || copy !== d.copy) setDrag({ ...d, moved: true, start: span.startMin, end: span.endMin, onto: over, copy })
+          const swap = d.edge == null && !copy && !d.group && d.grabRight ? swapAt(d.id, e.clientX, e.clientY) : null
+          // T3460: D492 only when grabbed by the left half – the right one over a block that takes no swap (one of its own group too) is a move to the hour.
+          const over = !d.grabRight && d.edge == null && !copy && !d.group ? ontoAt(d.id, e.clientX, e.clientY) : null
+          if (!d.moved || span.startMin !== d.start || span.endMin !== d.end || over !== d.onto || swap !== d.swapWith || copy !== d.copy) setDrag({ ...d, moved: true, start: span.startMin, end: span.endMin, onto: over, swapWith: swap, copy })
         }}
         onPointerUp={(e) => {
           const d = dragRef.current
@@ -866,10 +941,20 @@ export function Timeline({
             setTimeout(() => (dropped.current = false), 0)
             return
           }
+          // D720: dropped onto a block it swaps places with – the two swap; held at its new place until the day shows it (nothing asked – back at once).
+          const swapped = d.moved && d.swapWith && onSwap && swapHintOf(d.id, d.swapWith) ? d.swapWith : null
           // D492: dropped onto another block – beside it (onto a block of its own group: nothing changes). What it does is read now,
           // for the drag as the last move left it (`dragRef`), not from the last render.
           const over = d.moved && d.onto && onParallel ? hintOf(d.id, d.onto) : null
-          if (d.moved && d.onto && over && onParallel) {
+          if (swapped) {
+            const asked = onSwap!(i.id, swapped)
+            if (!asked) setDrag(null)
+            else {
+              const held = { ...d, start: asked.startMin, end: asked.endMin, dropped: true }
+              setDrag(held)
+              setTimeout(() => dragRef.current === held && setDrag(null), DROP_HOLD_MS)
+            }
+          } else if (d.moved && d.onto && over && onParallel) {
             const asked = over.same ? false : onParallel(i.id, d.onto)
             // Nothing saved (its own group, or the day changed since the preview): the block goes back at once.
             if (!asked) setDrag(null)
@@ -904,13 +989,15 @@ export function Timeline({
           dragged && 'z-20 shadow-lg',
           dragged && (drag?.edge ? 'cursor-ns-resize' : 'cursor-grabbing'),
           copying && drag.id === i.id && 'cursor-copy',
-          // D492: the tile the dragged one is dropped onto is lit.
-          onto === i.id && 'ring-2 ring-lamp'
+          // D492: the tile the dragged one is dropped onto is lit; D720 – the one it swaps places with.
+          (onto === i.id || swapWith === i.id) && 'ring-2 ring-lamp'
         )}
         // Dimmed by its fill and edge, never its text (A8-05).
         style={{
           top,
           height: h,
+          // D720 p. 5: over the right half of a tile that may be dragged – „⇄” (no block held).
+          ...(swapOver === i.id && draggable && !drag && !groupDrag?.has(i.id) ? { cursor: SWAP_CURSOR } : {}),
           // Its lane across the column (D476): side by side with the tiles it overlaps, 2 px apart.
           left: `calc(${(lane.lane / lane.lanes) * 100}% + ${lane.lane ? 1 : 0}px)`,
           width: `calc(${100 / lane.lanes}% - ${lane.lanes > 1 ? 2 : 0}px)`,
@@ -933,6 +1020,8 @@ export function Timeline({
         data-group-moved={drag?.group && !drag.copy && drag.id !== i.id && groupShown?.moved.has(i.id) ? 'true' : undefined}
         data-dim={i.dim && !i.supposed ? 'on' : undefined}
         data-drop={dropOver === i.id ? 'on' : undefined}
+        data-swap-target={swapWith === i.id ? 'true' : undefined}
+        onPointerLeave={() => swapOver === i.id && setSwapOver(null)}
         {...(onAttachDrop && i.attach !== undefined ? tileDrop(i.id, onAttachDrop, dropOver, setDropOver) : {})}
       >
         {i.priority && <PriorityMark priority={i.priority} testId="block-priority" apart />}
@@ -1077,6 +1166,16 @@ export function Timeline({
             data-testid="parallel-hint"
           >
             {hint.text}
+          </div>
+        )}
+        {/* D720: the swap with the block it is held over – „⇄ Zamień z „…””. */}
+        {swapHint && dragShown && !drag?.dropped && (
+          <div
+            className="num pointer-events-none absolute right-3 z-30 -translate-y-full rounded-sm border border-line bg-bg/90 px-1.5 py-0.5 text-[11px] text-fg"
+            style={{ top: y(dragShown.startMin) }}
+            data-testid="swap-hint"
+          >
+            {swapHint.text}
           </div>
         )}
         {/* D365: the hours of an edge being dragged, and what the end costs. */}

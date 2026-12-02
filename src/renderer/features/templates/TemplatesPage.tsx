@@ -59,7 +59,9 @@ import { templateBlockPatch } from '@shared/model/templateSessions'
 import { axisSources } from './sessionChoices'
 import { sampleDay, templateDayOf, versionFrom } from './templateDay'
 import { SessionFields } from './SessionFields'
-import { templateAdd, templateCopy, templateDrag, templateStartAt, withTemplateChange, type TemplateChange } from './templatePush'
+import { templateAdd, templateCopy, templateDrag, templateStartAt, templateSwap, withTemplateChange, type TemplateChange } from './templatePush'
+import { swapHintText } from '@shared/engine/swap'
+import { swappedText } from '../today/dayActions'
 import { copyTemplateBlock } from '../plan/blockCopy'
 import { dragTemplateGroup, templateDragPreview } from '../plan/groupDrag'
 import { registerUndo, useUndoOff } from '../../lib/undoStack'
@@ -282,9 +284,10 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
    * A change of the axis (a block dragged, an edge, a new block) as one edit of the template, with the blocks it pushes
    * apart; when it pushed some, „Przesunięto N bloków · Cofnij”. Saved – true. `added` (the id of a block made on the empty axis, D366): one that
    * pushed none says „Dodano blok · Cofnij” (D563) – its undo takes that block out by id (`undoAddedBlock`), whatever was changed in the template
-   * since (the name typed in the panel); one that pushed some has the line.
+   * since (the name typed in the panel); one that pushed some has the line. `said` (D720: „Zamieniono: A ↔ B”) – a change that pushed none says it with
+   * „Cofnij” (the template as before it, while it stands as the change left it – `undoTemplatePush`).
    */
-  const saveChange = async (c: TemplateChange, added: string | null = null): Promise<boolean> => {
+  const saveChange = async (c: TemplateChange, added: string | null = null, said: string | null = null): Promise<boolean> => {
     const made: { before: RawRecord | null; after: RawRecord | null } = { before: null, after: null }
     const out = await tryUpdateRecord(rel, (raw) => {
       const t = templateFrom(raw)
@@ -313,6 +316,9 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
     else if (saved && added && made.before && made.after) {
       const done = { before: made.before, after: made.after }
       undoToast('Dodano blok', () => undoAddedBlock(template.id, added, done), { redo: true })
+    } else if (saved && said && made.before && made.after) {
+      const done = { before: made.before, after: made.after }
+      undoToast(said, () => undoTemplatePush(rel, done), { redo: true })
     }
     return saved
   }
@@ -350,6 +356,16 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
     const own = axis.items.map((i) => ({ ...i, id: byPlanId.get(i.id) ?? i.id, dim: !byPlanId.has(i.id), steps: undefined, movable: i.movable === true && byPlanId.has(i.id), cost: i.cost && { ...i.cost, edit: byPlanId.has(i.id), ...(mixed(i.id) ? { mixed: true as const } : {}) } }))
     return withAttachCounts(own, (id) => blocks.get(id) ?? null, attachPlace, attachments)
   }, [axis, byPlanId, version.blocks, attachPlace, attachments, from])
+  /** D720: the blocks of the version `id` and `target` (both dragged by their bodies – D305) swapping places, as the axis shows them; null – no swap there. */
+  const swapOf = (id: string, target: string): { c: TemplateChange; text: string; said: string } | null => {
+    const ia = items.find((i) => i.id === id)
+    const ib = items.find((i) => i.id === target)
+    const a = version.blocks.find((b) => b.id === id)
+    const b = version.blocks.find((x) => x.id === target)
+    if (!ia?.movable || !ib?.movable || !a || !b) return null
+    const c = templateSwap(model, ia, ib)
+    return c ? { c, text: swapHintText(blockName(b, names)), said: swappedText(blockName(a, names), blockName(b, names)) } : null
+  }
   const block = version.blocks.find((b) => b.id === selected) ?? null
   // D640: the cost of the version's days before a date inside it – to the start of the next version (the shown version's days only).
   const nextFrom = template.versions.find((v) => v.from > from)?.from ?? null
@@ -568,6 +584,18 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
               if (!c) return false
               void saveChange(c)
               return c.span
+            }}
+            // D720: grabbed by the right half of its tile and dropped onto another block of the version – the two swap places (one change of the version,
+            // „Zamieniono: A ↔ B · Cofnij”).
+            swapPreview={(id, target) => {
+              const s = swapOf(id, target)
+              return s ? { text: s.text, span: s.c.span } : null
+            }}
+            onSwap={(id, target) => {
+              const s = swapOf(id, target)
+              if (!s) return false
+              void saveChange(s.c, null, s.said)
+              return s.c.span
             }}
             // D513: dropped with Ctrl held – a copy of the block at that hour, a new block of the template (one „Cofnij” in the toast).
             onCopy={(id, startMin) => {

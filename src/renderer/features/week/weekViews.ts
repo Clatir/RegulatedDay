@@ -4,6 +4,8 @@
  * apart from the storage – the screens only draw what these give.
  */
 import { mayMoveBetween } from '@shared/engine/calendarViews'
+import { aheadDropOk } from '@shared/engine/moveAhead'
+import { swapHintText, swapPlaces, type SwapPlace } from '@shared/engine/swap'
 import { forecastPlace } from '@shared/engine/energy'
 import { groupEndMin, groupRootOf, PARALLEL_SAME_TEXT, parallelDrop, parallelFullText, parallelJoinText } from '@shared/engine/parallel'
 import type { HorizonBlock } from '@shared/engine/week'
@@ -119,6 +121,46 @@ export interface BlockDrop {
   why?: string
   /** Dropped onto a block of the column (D492): beside it, or after its full group; absent – a move to `startMin`. */
   onto?: WeekOnto
+  /** D720: grabbed by the right half and dropped onto a block of the column it swaps places with (`startMin` – where the dragged one goes); absent – none. */
+  swap?: WeekSwap
+}
+
+/**
+ * D720: a swap of two blocks of the columns – the block dropped onto (`target` of day `date`, its name `name`), the words over it (`text`, „⇄ Zamień z
+ * „…””), where the dragged one goes (`a`) and where the target goes (`b`); `durationMin` – the dragged one's length in its plan (what the swap writes and
+ * the band shows, T3463).
+ */
+export interface WeekSwap {
+  target: string
+  date: string
+  name: string
+  text: string
+  a: SwapPlace
+  b: SwapPlace
+  durationMin: number
+}
+
+/** D720: a block of the columns that takes part in a swap – dragged by its body (D305, D417 – `movable`) or gone by today (D706, begun too – T3454). */
+const swaps = (b: HorizonBlock): boolean => !b.outsidePlan && (b.movable === true || b.ahead === true)
+
+/**
+ * D720: block `from.block` of its day grabbed by the right half of its tile and held over block `onto.block` of its day – their swap: the rule of the
+ * places on where their tiles stand (`swapPlaces`, each with its plan's length; across days too). Null – no swap (the drag stays a move): either block
+ * cannot be dragged by its body, the same block, two blocks of one group of parallel blocks (T3452), a day gone
+ * by either goes to (`mayMoveBetween`, `today`), a block gone by of today that would go before now (`nowMin` – the logical minute now, D706, T3454).
+ */
+export function weekSwap(from: { date: string; block: HorizonBlock }, onto: { date: string; block: HorizonBlock }, today: string, nowMin: number, nameOf: (b: HorizonBlock) => string): WeekSwap | null {
+  const a = from.block
+  const b = onto.block
+  if ((a.id === b.id && from.date === onto.date) || !swaps(a) || !swaps(b)) return null
+  if (from.date === onto.date && (a.alongside ?? a.id) === (b.alongside ?? b.id)) return null
+  const length = (x: HorizonBlock) => x.durationMin ?? x.endMin - x.startMin
+  const places = swapPlaces({ date: from.date, startMin: a.startMin, endMin: a.endMin, durationMin: length(a) }, { date: onto.date, startMin: b.startMin, endMin: b.endMin, durationMin: length(b) })
+  if (!mayMoveBetween(from.date, places.a.date, today) || !mayMoveBetween(onto.date, places.b.date, today)) return null
+  const late = (x: HorizonBlock, p: SwapPlace) => x.movable !== true && p.date === today && !aheadDropOk(p.startMin, nowMin)
+  if (late(a, places.a) || late(b, places.b)) return null
+  const name = nameOf(b)
+  return { target: b.id, date: onto.date, name, text: swapHintText(name), a: places.a, b: places.b, durationMin: length(a) }
 }
 
 /** A drop onto a block of a column (D492): the block, where the dragged one would start, what is said; `same` – its own group, nothing changes. */
@@ -178,7 +220,8 @@ export function dropOn(index: number, startMin: number, from: string, to: string
 
 /** A drop that has not changed: nothing to draw again (the pointer moves a good deal more often than a minute of the grid). */
 export const sameDrop = (a: BlockDrop | null, b: BlockDrop | null): boolean =>
-  a === b || (a != null && b != null && a.index === b.index && a.startMin === b.startMin && a.denied === b.denied && a.why === b.why && a.onto?.target === b.onto?.target && a.onto?.text === b.onto?.text)
+  a === b ||
+  (a != null && b != null && a.index === b.index && a.startMin === b.startMin && a.denied === b.denied && a.why === b.why && a.onto?.target === b.onto?.target && a.onto?.text === b.onto?.text && a.swap?.target === b.swap?.target)
 
 /** What a drop that changes nothing is: the same day and the same start. */
 export const dropStays = (from: string, to: string, was: number, now: number): boolean => from === to && was === now

@@ -21,6 +21,21 @@ Konfigurator kosztów: zamiast wpisywać cztery liczby przy każdym wydarzeniu, 
 - Koszt ustawiony wcześniej ręcznie pokazuje „było N” i pyta „Zostaw” albo „Ustal od nowa”.
 - Podsumowanie „przed → po” z odznaczaniem wierszy i „drabinką” (wydarzenia puli od najlżejszego do najcięższego). „Zapisz N wydarzeń” zapisuje wszystko naraz, od daty z „Zmiana od”, z „Cofnij”. Do zapisu nic się nie zmienia.
 - „Przerwij – szkic zostaje” na każdym kroku i „Wznów konfigurator” – szkic jest w folderze danych, więc wznowisz go też na drugim komputerze. Następny przebieg zaczyna od wzorców z poprzedniego, a dawne miejsca widać na osi jako znak „ostatnio N”.
+## 1.44.0
+Zamiana bloków przeciągnięciem: chwyć blok za prawą połowę i upuść na inny – zamienią się miejscami.
+
+**Zamiana przeciągnięciem**
+- Blok chwycony w lewej połowie przeciąga się jak dotąd. Nad prawą połową kursor ⇄: przeciągnięty nad inny blok pokazuje na nim ramkę i „⇄ Zamień z „X””, a po puszczeniu oba zamieniają się miejscami. Na pustym miejscu albo nad blokiem, z którym zamiana nie jest możliwa – zwykłe przesunięcie.
+- Para trzyma brzegi: blok na wcześniejszym miejscu zaczyna się tam, gdzie zaczynało się to miejsce, a ten na późniejszym kończy się tam, gdzie się kończyło; długości bez zmian (A 9:00–10:00 i B 10:00–10:30 → B 9:00–9:30, A 9:30–10:30). Inne bloki się nie ruszają.
+- Działa na osi „Dziś” i „Szablonów” oraz w „Tygodniu” i „3 dniach” – także między dniami. Dzisiejszy miniony blok (także zaczęty albo skończony) zamienia się tylko na „teraz” albo później, a jego przebieg schodzi z dnia jak przy przeciągnięciu.
+- Dymek „Zamieniono: A ↔ B · Cofnij”; gdy zamienione leżą na innych blokach – linia z „Rozsuń”. Grupa zaznaczonych i kopia z Ctrl działają jak dotąd.
+
+**„Po bloku” zostaje na swojej godzinie także w „Szablonach”**
+- Gdy w szablonie przeciągasz, zamieniasz albo przesuwasz („Przesuń o…”) blok, do którego coś jest zakotwiczone, blok „po bloku” zostaje tam, gdzie stał – jak w „Dziś”. Reszta grupy równoległej, której pierwszy blok przeciągasz, też zostaje na miejscu.
+
+**Poprawki**
+- „Przesuń o…” i przeciągnięcie zaznaczonych: zaznaczony blok za niezaznaczonym blokiem „po bloku” przesuwa się razem z resztą zaznaczonych (dotąd stał).
+- Puszczenie Ctrl w trakcie przeciągania bez ruchu myszy przywraca podpowiedź „Równolegle z …”.
 
 ## 1.43.0
 Regeneracja po bloku zamiast buforów dekompresji: progi osobno dla G, E, B i C, przełącznik „auto / zawsze / nigdy” przy bloku, rutynie i podkategorii, a „Wstaw” kładzie zwykły blok Regeneracji. Czas „Odcinam się” widać na osi i pasach energii.

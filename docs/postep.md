@@ -74,7 +74,6 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     planowanym końcu przy starcie stałego – pauza), T3327 (stały zaczęty po oknie biegnie planowaną długość), T3283 (typowe długości kosztów wbudowanych; regeneracja 20 min), T-e3 (dni minione z obwódką),
     najniższa energia do końca osi (N3, N22, „Ułóż”, N19), T3349–T3355 (szczegóły KO), sesja/wykład/zjazd poza przeciąganiem minionych, wygląd „Odcinam się” (D702 – propozycje w artefakcie).
     **Uwagi na później:** `confirmWindows` z `fixedEndOf` bez testu (T3343); blok przesuwany usunięty przed „Rozsuń” (T3344); próg bufora 3 przy kosztach całości – bufor proponowany po większości bloków ≥ 45 min (T3289).
-
 18. **1.43.0 – PR do `main` (1.12):** gałąź `claude/1.43-bufory` (drzewo `E:\CC-Projekty\RD-144`, scalone z 1.42.0). Decyzje 1.12: D710 („Odcinam się” – wariant A),
     D711–D713 (progi regeneracji G/E/B/C, „Regeneracja po bloku: auto / zawsze / nigdy”, bufor = blok Regeneracji, bez przejścia po regeneracji), D714 (Pauza w panelu
     i menu kafelka; Zaparkuj = koniec + wiersz w rytuale), D715 (pasek po 04:00 – wczorajszy blok w tle nie trzyma paska; pytanie rano o zawieszony blok); poprawki
@@ -82,6 +81,13 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     + przegląd i kontrola końcowa (T3403–T3411). Testy na c1269d95: unit/web 7440, E2E 189/0 (17 pominiętych – tylko Windows CI). Lokalny instalator 1.43.0 w Pobranych (1.12 13:18).
     **Dalej:** CI Linux+Windows → scalenie → sprawdzić wydanie `v1.43.0` → odbiór; potem usunąć drzewa RD-139c, RD-141a, RD-142s, RD-142r, RD-143, RD-142, RD-144.
     **Do potwierdzenia:** wybory widoczne z przeglądów 1.43 (T3363–T3411) – lista w raporcie nocy/dnia.
+19. **1.44.0 – zamiana przeciągnięciem (D720, D721, T3450–T3472) – sesja równoległa 1.12.** Gałąź `claude/zamiana-blokow` (drzewo `E:\CC-Projekty\RD-zamiana`, scalone z `main` 1.43.0):
+    chwyt w prawej połowie bloku + upuszczenie na inny blok = zamiana (para trzyma brzegi); „Dziś”, „Szablony”, „Tydzień”, „3 dni” (także między dniami), minione zaczęte jak D706;
+    D721 – „po bloku” zostaje na godzinie także w „Szablonach” (przeciąganie, zamiana, „Przesuń o”); przy okazji T3467 (łańcuch „po bloku” przy „Przesuń o” w „Dziś”), T3468 (grupa w szablonie).
+    Przeglądy xhigh r1–r3 (r3 poprawione bez 4. rundy – D551). Lokalne instalatory `1.44.0-zamiana.1` / `.2` (`RD-zamiana\release`; `.2` bez poprawek r2–r3).
+    **Dalej:** po wydaniu `v1.43.0` – PR 1.44.0 z pełnym CI → scalenie → sprawdzić `v1.44.0` → odbiór ZB1–ZB4 w `docs/odbior.md`; potem usunąć drzewo RD-zamiana.
+    **Uwagi na później:** `unrunAfter` gubi tekst `back()` przy odmowie `unrun` (zamiana/przeniesienie zaczętego – częściowe cofnięcie bez słowa); `swappedDays` między dniami liczy nakładanie
+    dziś z przebiegiem zaczętego (bez `withoutRun`); panel bloku szablonu (start/długość) nie trzyma „po bloku” (D721 mówi o przeciąganiu); łańcuch „po bloku” (T3467) przy przeniesieniu na inny dzień – „zakotwiczony”.
 
 19. **1.45.0 – konfigurator kosztów (D722–D735, T3480–T3554): kod gotowy, czeka na `v1.44.0`.** Gałąź `claude/konfigurator-kosztow`, drzewo `.claude/worktrees/wkoszt`
     (od `main` 1.43.0; po wydaniu `v1.44.0` – scalić `origin/main`). PR dopiero, gdy `gh release list` pokaże `v1.44.0` jako Latest (PR #121 innej sesji).

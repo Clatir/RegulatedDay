@@ -78,10 +78,10 @@ import { hasEnergy } from '../plan/energyDraw'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
 import { blockFill } from '@shared/theme'
 import { begunIds } from '@shared/engine/facts'
-import { clickResize, moveBegunBlock, newBlocksToast, patchDayBlock, pushDayBlocks, putChange, removeDayBlock, saveDay, saveParallel, setDayWake, showMoveLine, tellFreed, type MoveLies } from './dayActions'
+import { clickResize, moveBegunBlock, newBlocksToast, patchDayBlock, pushDayBlocks, putChange, removeDayBlock, saveDay, saveParallel, saveSwap, setDayWake, showMoveLine, tellFreed, type MoveLies } from './dayActions'
 import { copyPreview } from '../plan/blockCopy'
 import { copyDayBlock } from '../week/weekMove'
-import { addChange, dragChange, moveOverlap, moveSpread, panelChange, parallelChange, parallelHint, planAfter, pushedSpans, pushedStarts, type DayChange } from './dayPush'
+import { addChange, daySwap, daySwapTrial, dragChange, moveOverlap, moveSpread, panelChange, parallelChange, parallelHint, planAfter, pushedSpans, pushedStarts, type DayChange, type DaySwap } from './dayPush'
 import { fixedOverlapText, overlapWords, SPREAD_LABEL } from '@shared/engine/rigid'
 import { aheadDropOk, unanchored, withoutRun } from '@shared/engine/moveAhead'
 import { BEFORE_NOW_TEXT } from '../week/weekViews'
@@ -590,14 +590,15 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    * D708: what a moved block lies on, counted before the save (the day as it is now): the words of the line and „Rozsuń” – the push apart of
    * before on a click (D367). Nothing under it – nothing to say.
    */
-  const liesOf = (c: DayChange, day: Pick<DayModel, 'ctx' | 'state'> = model): MoveLies => {
+  const liesOf = (c: DayChange, day: Pick<DayModel, 'ctx' | 'state'> = model, also: readonly string[] = []): MoveLies => {
     if (!pushes) return { text: null }
-    const overlap = moveOverlap(day, c, isToday ? 'forecast' : 'plan')
+    // D720: `also` – the other block a swap moved (neither lies on the other; „Rozsuń” holds both).
+    const overlap = moveOverlap(day, c, isToday ? 'forecast' : 'plan', also)
     const text = overlapWords(overlap)
     if (!text || !overlap.blocks.length) return { text }
-    const spread = moveSpread(day, c)
+    const spread = moveSpread(day, c, also)
     const after = planAfter(plan, c)
-    return { text, ...(spread.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays('today', [daySpread(date, after, spread, [c.block.id])]) } } : {}) }
+    return { text, ...(spread.length ? { act: { label: SPREAD_LABEL, run: () => spreadDays('today', [daySpread(date, after, spread, [c.block.id, ...also])]) } } : {}) }
   }
   /** D305, D708: a block moved by its body or an edge saved – only it moves; what it lies on said in the line of „Dziś” (`liesOf`). */
   const saveMove = async (c: DayChange) => {
@@ -656,6 +657,11 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   }
   /** Why a copy (Ctrl) of tile `id` may not stand at `startMin` (its ghost says it): a block gone by of today – before now. */
   const copyDeniedAt = (id: string, startMin: number): string | null => (isToday && axis.items.find((i) => i.id === id)?.ahead && !aheadDropOk(startMin, logicalMinuteOf(date, Date.now())) ? BEFORE_NOW_TEXT : null)
+  /**
+   * D720: the block `id` grabbed by the right half of its tile and dropped onto block `target` – they swap places (today and later, `daySwap`); null – no
+   * swap there (the drag stays a move, D492).
+   */
+  const swapOf = (id: string, target: string): DaySwap | null => (pushes ? daySwap(model, axis.items, id, target, logicalMinuteOf(date, Date.now()), (b) => blockName(b, names)) : null)
   const ontoShown = (id: string) => {
     const i = axis.items.find((x) => x.id === id)
     return i ? { startMin: i.startMin, endMin: i.endMin } : null
@@ -671,6 +677,11 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       const ids = group.sel.selected
       const via = isToday ? 'forecast' : 'plan'
       return { key: `g|${d.id}|${d.minutes}|${d.copy}|${ids.join(',')}`, change: () => { const plan = dragPreview(model, ids, d.minutes, today, { copy: d.copy, axis: via })?.plan; return plan ? { plan } : null } }
+    }
+    // D720: a swap – the plan with both blocks at their new places.
+    if (d.swap) {
+      const target = d.swap
+      return { key: `s|${d.id}|${target}`, change: () => { const s = swapOf(d.id, target); return s ? daySwapTrial(model, s) : null } }
     }
     if (d.onto) {
       const target = d.onto
@@ -1041,6 +1052,27 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
                       const span = parallelHint(model, c, ontoShown(id), isToday ? 'forecast' : 'plan')?.span
                       void saveParallel(date, raw, plan, c, openId, liesOf(c))
                       return span ?? { startMin: c.block.startMin ?? 0, endMin: (c.block.startMin ?? 0) + c.block.durationMin }
+                    }
+                  : undefined
+              }
+              // D720: grabbed by the right half of its tile and dropped onto another block – the two swap places (today and later).
+              swapPreview={
+                pushes
+                  ? (id, target) => {
+                      const s = swapOf(id, target)
+                      return s ? { text: s.text, span: s.span } : null
+                    }
+                  : undefined
+              }
+              onSwap={
+                pushes
+                  ? (id, target) => {
+                      const s = swapOf(id, target)
+                      if (!s) return false
+                      // D706 (T3454): a begun block gone by among them – what they lie on counted on the day without its run; its run leaves the day after the save.
+                      const counted = s.begun ? { ctx: model.ctx, state: withoutRun(model.state, s.begun) } : model
+                      void saveSwap(date, raw, plan, s.c, { other: s.other, names: s.names }, openId, liesOf(s.c, counted, [target]), s.begun)
+                      return s.span
                     }
                   : undefined
               }
