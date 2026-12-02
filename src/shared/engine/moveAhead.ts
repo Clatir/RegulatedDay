@@ -67,4 +67,7 @@ export function withoutRun(state: DayState, id: string): DayState {
  * The line after a block gone by moved (D706): „Przeniesiono: <nazwa> · przebieg zdjęty z dnia” (with „Cofnij” beside it); `ran` false – it had no run to
  * take off (it never began, or its start was taken back meanwhile): „Przeniesiono: <nazwa>”.
  */
-export const movedAheadText = (name: string, ran = true): string => (ran ? `Przeniesiono: ${name} · przebieg zdjęty z dnia` : `Przeniesiono: ${name}`)
+export const movedAheadText = (name: string, ran = true): string => runOffText(`Przeniesiono: ${name}`, ran)
+
+/** The words of a move of a block gone by (D706; D720 – a swap: „Zamieniono: A ↔ B”) with „ · przebieg zdjęty z dnia” when its run left the day (`ran`). */
+export const runOffText = (words: string, ran = true): string => (ran ? `${words} · przebieg zdjęty z dnia` : words)

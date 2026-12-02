@@ -5530,3 +5530,15 @@ Nie blokują odbioru.
 - **Jak sprawdzić:** na komputerze A dodaj kalendarz „Praca”, zanim OneDrive zsynchronizuje. Na B w tym samym czasie dodaj „Dom” z innym kolorem. Poczekaj na synchronizację. Sprawdź na obu komputerach: oba kalendarze są, w tej samej kolejności, bez pytania o konflikt. Potem na B uruchom starszą wersję (sprzed 1.18.0), zmień na niej coś innego w ustawieniach i sprawdź na obu komputerach, że kalendarze i przypisania kategorii zostały.
 - **Oczekiwany efekt:** kalendarze dodane na obu komputerach są oba, bez pytania, w tej samej kolejności; starsza wersja, która zmienia inne ustawienie, nie gubi kalendarzy ani przypisań kategorii; „Moje” zostaje pierwszy.
 - **Nie przechodzi, gdy:** po synchronizacji któryś kalendarz znika albo jest dwa razy; aplikacja pyta o konflikt przy samym dodaniu; kolejność różni się między komputerami; starsza wersja usuwa kalendarze albo przypisania kategorii do „Moje”; „Moje” znika.
+
+### ZB – zamiana przeciągnięciem (D720, D721; 1.44.0)
+- [ ] **ZB1 – chwyt lewą i prawą połową.** „Dziś”: blok chwycony w lewej połowie przesuwa się jak dotąd; nad prawą połową
+  kursor ⇄, przeciągnięty nad inny blok – ramka i „⇄ Zamień z „X””, po puszczeniu oba zamieniają się miejscami (A 9:00–10:00,
+  B 10:00–10:30 → B 9:00–9:30, A 9:30–10:30), dymek „Zamieniono: A ↔ B · Cofnij”, „Cofnij” przywraca. Błąd blokujący: zamiana
+  przy chwycie z lewej, blok równoległy („Równolegle z …”) przy chwycie z prawej, ruszony trzeci blok. Szybki rzut oka.
+- [ ] **ZB2 – „Tydzień” i „3 dni”, także między dniami.** Blok z dziś chwycony z prawej na blok jutra – oba zamieniają się
+  dniami i miejscami, jedno „Cofnij” przywraca oba dni. Błąd blokujący: blok zostaje w obu dniach albo znika. Szybki rzut oka.
+- [ ] **ZB3 – „Szablony” i „po bloku” (D721).** Praca 9:00–10:00, Kawa „po bloku Praca”; zamiana Praca ↔ Spacer 14:00 –
+  Kawa zostaje o 10:00 (z godziną); zwykłe przeciągnięcie Pracy – Kawa też zostaje. Błąd blokujący: Kawa jedzie z Pracą. Szybki rzut oka.
+- [ ] **ZB4 – miniony zaczęty (D706).** Dzisiejszy skończony blok chwycony z prawej na blok później – linia „Zamieniono: A ↔ B ·
+  przebieg zdjęty z dnia · Cofnij”, „Cofnij” przywraca przebieg i plan. Błąd blokujący: przebieg zostaje w dniu po zamianie. Szybki rzut oka.
