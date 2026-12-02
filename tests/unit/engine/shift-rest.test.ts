@@ -1188,3 +1188,38 @@ describe('przegląd 1.47.0 r4 (D739, T3723–T3727)', () => {
     ])
   })
 })
+
+describe('przegląd 1.47.0 r5 (T3728–T3730)', () => {
+  const dojazd = (id: string, at: string, min: number, o: Partial<PlanBlock> = {}): PlanBlock => flex(id, at, min, { categoryId: 'dojazd', variantId: 'dojazd', ...o })
+
+  it('1. łańcuch przez zaparkowany dojazd „po bloku” (jedzie z kotwicą bez zapisu): dojazd za nim zostaje z godziną (T3728)', () => {
+    const p = [flex('praca', '09:00', 60), dojazd('dj1', '09:00', 30, { startMin: null, anchor: 'praca' }), dojazd('dj2', '09:00', 30, { startMin: null, anchor: 'dj1' }), flex('z', '13:00', 30)]
+    const sc = scenario(p)
+    sc.raw({ k: 'block.park', block: 'dj1', at: sc.at('08:00'), rule: 'user' }, '08:00')
+    const c = shiftedRestDay(dayOf(sc, '08:10'), fileOf(DATE, p), ['praca'], 30, DATE)
+    expect(c.kept).toEqual(['dj2'])
+    expect(dayFileFrom(c.raw, DATE).blocks.find((b) => b.id === 'dj2')).toMatchObject({ startMin: lm('10:30'), anchor: null })
+    expect(dayFileFrom(c.raw, DATE).blocks.find((b) => b.id === 'dj1')).toMatchObject({ startMin: null, anchor: 'praca' })
+  })
+
+  it('2. blok reszty, którego start się nie zmienia (już na 03:59): dojazd „po bloku” niego zostaje z kotwicą, bez zapisu (T3729)', () => {
+    const p = [flex('z', '03:00', 10), flex('a', '03:59', 10), dojazd('dj', '03:00', 10, { startMin: null, anchor: 'a' })]
+    const s = scenario(p)
+    const ctx = s.contextAt(placeLogical(BEFORE, lm('12:00')), { snapshot: { ...s.snapshot, blocks: [] } })
+    const c = shiftedRestDay({ ctx, state: computeDay(ctx) }, fileOf(DATE, p), ['z'], 30, BEFORE, () => undefined)
+    expect(c.kept).toEqual([])
+    expect(dayFileFrom(c.raw, DATE).blocks.map((b) => [b.id, b.startMin, b.anchor])).toEqual([
+      ['z', lm('03:30'), null],
+      ['a', PLAN_MAX, null],
+      ['dj', null, 'a']
+    ])
+  })
+
+  it('3. blok zaczęty poza planem (posiłek, chroniony) – nakładanie na zaczęty bez ostrzeżenia (T3730)', () => {
+    const p = [flex('z', '13:00', 30)]
+    const d = dayOf(scenario(p).start('m', '12:00', { cat: 'posilek', min: 30 }), '12:05')
+    const c = shiftedRestDay(d, fileOf(DATE, p), ['z'], -45, DATE)
+    expect(startsOf(c.raw).z).toBe(lm('12:15'))
+    expect(c.over).toBeNull()
+  })
+})

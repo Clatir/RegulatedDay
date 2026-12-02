@@ -153,11 +153,19 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
     const beside = 'alongside' in patch ? patch.alongside : b.alongside
     return b.anchor != null && !('anchor' in patch) && beside == null ? { id, patch: { ...patch, anchor: null } } : { id, patch }
   })
-  const kept = keptOf(day, take, target, today, held)
-  const patches = [...moved, ...kept]
-  let done = { raw: patchedDay(raw, date, ctx.plan, patches), plan: patchedPlan(ctx.plan, patches) }
-  const keptIds = kept.map((p) => p.id)
-  if (minutes < 0) return { ...done, pushed: [], kept: keptIds }
+  // T3729: the blocks of the rest whose start really changes – their group's first block gets a start other than its plan's place (as the axis
+  // draws it); a target at the old minute (03:59 already, laid back on it) moves nothing.
+  const movingBy = (startOfRoot: (r: string) => number | null | undefined) =>
+    new Set(
+      take.filter((id) => {
+        const r = groupOf(ctx.plan, id)[0] ?? id
+        const s = startOfRoot(r)
+        return s != null && s !== plans.get(r)
+      })
+    )
+  const kept = keptOf(day, take, movingBy((r) => target.get(r)), today, held)
+  let done = { raw: patchedDay(raw, date, ctx.plan, [...moved, ...kept]), plan: patchedPlan(ctx.plan, [...moved, ...kept]) }
+  if (minutes < 0) return { ...done, pushed: [], kept: kept.map((p) => p.id) }
   const startOf = (id: string) => {
     const m = new Map(done.plan.map((b) => [b.id, b]))
     const b = m.get(id)
@@ -166,28 +174,33 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
   const heads = take.filter((id) => groupRootOf(new Map(done.plan.map((b) => [b.id, b])), id) == null)
   // Past the day's last start (03:59, T2492) the plan holds no later one: the blocks there are laid again in the rest's order (they meet in the
   // plan; the day shows them one after another past 04:00, said as „za końcem doby”) – never past 03:59.
-  if (heads.some((id) => (startOf(id) ?? Number.NEGATIVE_INFINITY) >= PLAN_MAX)) {
-    const after = computeDay({ ...ctx, plan: done.plan })
-    const shown = new Map(after.forecast.map((p) => [p.block.id, p]))
-    const fix = laidBack(day, shown, heads, startOf, lm, onUnsettled, after.blocks)
-    if (fix.length) done = { raw: patchedDay(done.raw, date, done.plan, fix), plan: patchedPlan(done.plan, fix) }
-  }
-  return { ...done, pushed: [], kept: keptIds }
+  if (!heads.some((id) => (startOf(id) ?? Number.NEGATIVE_INFINITY) >= PLAN_MAX)) return { ...done, pushed: [], kept: kept.map((p) => p.id) }
+  const after = computeDay({ ...ctx, plan: done.plan })
+  const shown = new Map(after.forecast.map((p) => [p.block.id, p]))
+  const fix = laidBack(day, shown, heads, startOf, lm, onUnsettled, after.blocks)
+  // A block laid back on its old minute moves nothing after all (T3729): the blocks kept for it are not – they keep their anchor (they stand there
+  // all the same, so the floor counted with them holds). The moving only shrink.
+  const fixed = new Map(fix.map((f) => [f.id, f.patch.startMin]))
+  const final = fix.length ? keptOf(day, take, movingBy((r) => fixed.get(r) ?? target.get(r)), today, held) : kept
+  const patches = [...moved, ...final]
+  done = { raw: patchedDay(raw, date, ctx.plan, patches), plan: patchedPlan(ctx.plan, patches) }
+  if (fix.length) done = { raw: patchedDay(done.raw, date, done.plan, fix), plan: patchedPlan(done.plan, fix) }
+  return { ...done, pushed: [], kept: final.map((p) => p.id) }
 }
 
 /**
  * T3721, T3724, T3726: a block of a kind that stays (a commute, a class, a lecture, a session – `restStaysKind`) „po bloku” of a block of the rest
- * that really moves (its group got a new start, `target`) – also through a chain of blocks that go with their anchor unwritten (the regeneration
- * put in after a block, a buffer, a parked or cancelled one „po bloku”) – stays where it stood: its anchor becomes its hour there (as one not moved
- * by „Przesuń o”, `anchorsToHours`), never past 03:59 (`held`). A begun, parked or cancelled one keeps its plan; one after a block of the rest that
- * keeps its place (never later than its plan) keeps its anchor; a chain through a block of a kind that stays (it stays itself) or a begun one ends.
+ * that really moves (`moving` – its start changes, T3729) – also through a chain of blocks that go with their anchor unwritten (the regeneration
+ * put in after a block, a buffer, a parked or cancelled one „po bloku” – of a kind that stays too, T3728) – stays where it stood: its anchor becomes
+ * its hour there (as one not moved by „Przesuń o”, `anchorsToHours`), never past 03:59 (`held`). A begun, parked or cancelled one keeps its plan;
+ * one after a block of the rest that keeps its place keeps its anchor; a chain through a block of a kind that stays (it stays itself – unless it is
+ * taken off) or a begun one ends.
  */
-function keptOf(day: GroupDay, take: readonly string[], target: ReadonlyMap<string, number>, today: string, held: (m: number | null | undefined) => number | null): BlockPatch[] {
+function keptOf(day: GroupDay, take: readonly string[], moving: ReadonlySet<string>, today: string, held: (m: number | null | undefined) => number | null): BlockPatch[] {
   const { ctx, state } = day
   const plan = new Map(ctx.plan.map((b) => [b.id, b]))
   const infos = new Map(state.blocks.map((b) => [b.id, b]))
   const taken = new Set(take)
-  const moving = new Set(take.filter((id) => target.has(groupOf(ctx.plan, id)[0] ?? id)))
   const off = (id: string) => {
     const f = state.facts.blocks.get(id)
     return f != null && (f.startedAt != null || f.parkedAt != null || f.cancelledAt != null)
@@ -198,7 +211,7 @@ function keptOf(day: GroupDay, take: readonly string[], target: ReadonlyMap<stri
     for (let depth = 0; a != null && depth < 40; depth++) {
       if (moving.has(a)) return true
       const info = infos.get(a)
-      if (taken.has(a) || !info || restStaysKind(info) || state.facts.blocks.get(a)?.startedAt != null) return false
+      if (taken.has(a) || !info || (restStaysKind(info) && !off(a)) || state.facts.blocks.get(a)?.startedAt != null) return false
       a = plan.get(a)?.anchor ?? null
     }
     return false
@@ -365,8 +378,8 @@ interface Onto {
 /**
  * The blocks of the rest `ids` whose place in the plan (`plannedSpan`) meets a fixed or protected block in the foreground of the day `s` (not of
  * the rest, still on the axis – since D736 one before the rest, a begun one, a session, a lecture, a class, a commute) – each pair once; a block
- * of a kind that stays (`restStaysKind` – a commute, a class, a session, a lecture, a flexible one too; of the plan – one begun outside it is a
- * begun one, T3723) counts as a fixed one (D739, T3719). The
+ * of a kind that stays (`restStaysKind` – a commute, a class, a session, a lecture, a flexible one too) counts as a fixed one (D739, T3719). Only
+ * blocks of the plan: one begun outside it („Pracuję”, a meal begun by hand) is a begun one – said of none (D684, T3723, T3730). The
  * other block where the day `s` has it: begun – where it runs, else its plan (one „po bloku” of a block of the rest goes with its anchor; one the
  * forecast shows pushed by the rest – at its own hour still); the start said – where it began, else its plan's.
  */
@@ -375,8 +388,8 @@ function ontoOf(s: DayState, ids: ReadonlySet<string>): Map<string, Onto> {
   const stays: Array<{ id: string; kind: RestOnto; from: number; to: number; at: number }> = []
   for (const p of s.forecast) {
     const b = p.block
-    if (p.bg || b.bg || ids.has(b.id)) continue
-    const kind: RestOnto | null = b.fixed || (b.inPlan && restStaysKind(b)) ? 'fixed' : b.protectedLife || b.rules.protected ? 'protected' : null
+    if (p.bg || b.bg || ids.has(b.id) || !b.inPlan) continue
+    const kind: RestOnto | null = b.fixed || restStaysKind(b) ? 'fixed' : b.protectedLife || b.rules.protected ? 'protected' : null
     const startedAt = s.facts.blocks.get(b.id)?.startedAt ?? null
     const span = startedAt != null ? { start: p.from, end: p.to } : plannedSpan(b, byId)
     if (kind && span) stays.push({ id: b.id, kind, from: span.start, to: span.end, at: startedAt ?? span.start })
