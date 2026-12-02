@@ -375,6 +375,29 @@ describe('przegląd xhigh r2 (T3603–T3608)', () => {
     expect(logged).toEqual([{ k: 'block.cost', day: TODAY, block: 'x', costs: c(15, 3, 3, 0) }, other])
   })
 
+  it('T3610: zapis samego zaczętego bloku (bez wpisów – `logNow` w turze) – `block.cost` przed zapisem innej drogi w ponownym odczycie widoku', async () => {
+    days[TODAY] = fileOf(TODAY, [flex('x', '04:30', 60)])
+    events[TODAY] = [started(TODAY, 'x', '04:30')]
+    const other: EventIn = { k: 'block.cost', day: TODAY, block: 'x', costs: c(1, 1, 1, 1) }
+    onReload = () => void logged.push(other)
+    expect(await applyOnScale(dayTarget({ ref: TODAY }), itemsNow(), values({ head: 15 }), 'block', { at: AT })).toBe(1)
+    expect(sent).toEqual([])
+    expect(logged).toEqual([{ k: 'block.cost', day: TODAY, block: 'x', costs: c(15, 3, 3, 0) }, other])
+  })
+
+  it('T3610: „Cofnij” zaczętego bloku z wpisami – `block.cost` z kosztem sprzed w tej samej turze co `edit`, przed zapisem innej drogi', async () => {
+    days[TODAY] = fileOf(TODAY, [flex('x', '04:30', 60)])
+    events[TODAY] = [started(TODAY, 'x', '04:30')]
+    await applyOnScale(dayTarget({ ref: TODAY }), itemsNow(), values({ head: 15 }, { 'c:inne': { head: 1 } }), 'block', { at: AT })
+    events[TODAY] = [...events[TODAY]!, ev(TODAY, 'block.cost', '04:40', { block: 'x', costs: c(15, 3, 3, 0) })]
+    logged.length = 0
+    const other: EventIn = { k: 'block.cost', day: TODAY, block: 'x', costs: c(1, 1, 1, 1) }
+    onReload = () => void logged.push(other)
+    await line('settings')!.undo()
+    expect(sent.at(-1)!.map((e) => e.rel)).toEqual(['rd.json'])
+    expect(logged).toEqual([{ k: 'block.cost', day: TODAY, block: 'x', costs: null }, other])
+  })
+
   it('T3608: „Cofnij” „od dziś” bez odczytu dzisiejszego dnia – linia zostaje, dymek bez „wybierz od jutra”', async () => {
     useSettingsFrom.setState({ mode: 'today', date: null })
     expect(await applyOnScale({ kind: 'item', key: 'c:analiza' }, itemsNow(), values({ head: 12 }), 'block', { at: AT })).toBe(1)

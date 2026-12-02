@@ -91,6 +91,12 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     podpowiedzią przywraca stary szkic (r1, nit); oś przy skali z 100 jako ostatnim słowem – asymetria ±100 (r1, nit); `package-lock.json` z wersją z `main` (T3552). E2E `decompress.spec.ts:129` („Odcinam się”, 1.43) pada uruchomiony po północy (01:00 – podpis „Odcięcie …” poza wzorcem `\d\d:\d\d`), poza diffem konfiguratora.
     **Dalej:** lokalny instalator `1.45.0-koszty.1` do Pobranych → po `v1.44.0` scalenie `origin/main` → PR z pełnym CI → scalenie → wydanie → 1.46.0 (D734, D735) do wydania.
 
+20. **1.46.0 – „Pokaż na skali” i podpowiedź z kalibracji (D734, D735; T3560–T3616): kod gotowy, czeka na 1.45.0.** Gałąź `claude/1.46-na-skali` (od `claude/konfigurator-kosztow`),
+    drzewo `.claude/worktrees/wskala`. K3 zapis i kalibracja (`wykonawca-opus`), K4 okno i przyciski (`wykonawca-sonnet`); przeglądy xhigh r1–r3 (r3 bez ważnych – bez r4, D551).
+    **Uwagi na później:** przycisk przy jednym zaznaczonym bloku w menu grupy (T3561 – na 1.47?); szacunek „faktycznie” po końcu okresu liczy do 28 podsumowań dni (pamięć 5 min);
+    `where: 'series'` gotowe, nieużywane (edytor serii bez pól kosztu). E2E w nocy (03:00–04:00): `allday.spec.ts:70` i `decompress.spec.ts:129` padają także na gałęzi 1.45 (zależne od godziny – wcześniej wieczorem zielone); testy 1.46: unit 7706, E2E 178/0 poza nimi.
+    **Dalej:** po scaleniu i wydaniu 1.45.0 – scalić `origin/main`, lokalny instalator `1.46.0`, PR z pełnym CI, scalenie, wydanie.
+
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
   niżej „Wszystkie punkty” – pełny opis każdego nieodebranego według etapu i numeru, z wersją przy nagłówku. Odebrany

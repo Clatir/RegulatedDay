@@ -71,6 +71,9 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.45.0-KK.4 Podsumowanie „przed → po”, odznaczanie, drabinka, „Zapisz N wydarzeń · Cofnij” (1.45.0)
    - [ ] 1.45.0-KK.5 „Przerwij – szkic zostaje” i „Wznów konfigurator”, także na drugim komputerze (1.45.0)
    - [ ] 1.45.0-KK.6 Drugi przebieg: „wzorce jak ostatnio” i znak „ostatnio N” na osi (1.45.0)
+   - [ ] 1.46.0-NS.1 „Pokaż na skali” z okienka kosztu kafelka – „Tylko ten blok” / źródło (1.46.0)
+   - [ ] 1.46.0-NS.2 „Pokaż na skali” w Ustawieniach, przy rutynie i w oknach edycji (1.46.0)
+   - [ ] 1.46.0-NS.3 Znak „faktycznie” z check-inów na osiach (1.46.0)
    - [ ] 1.39.0-A.1 Pasek: „Skończyłem: <nazwa>” przed i po planowanym końcu (1.39.0)
    - [ ] 1.39.0-A.2 Pasek przy 100 %: „Dalej: <nazwa>” i „Skończyłem: <nazwa>” w dwóch liniach (1.39.0)
    - [ ] 1.39.0-A.3 Linia „<nazwa> trwa dłużej niż plan” po 15 min (1.39.0)
@@ -3981,6 +3984,29 @@ Z plików strumieni; nie blokują odbioru.
 - **Stos Ctrl+Z (D):** zachowanie Ctrl+Z różni się od UX19 (po Ctrl+Z dymek z „Ponów”, `week.spec` poprawiony); D635–D639 poza pulą D610–D619 (koordynator); ponowienie N24 „Przywrócono” i zapomnianego komputera – gdy lista będzie się sama odświeżać; kopia Ctrl i miejsca cofane przez IPC – bez „Ponów”; suma prób „Cofnięto” bez osobnego testu.
 - **Przegląd PR końcowego (N3, low):** „Wstaw regenerację tutaj” – `planAfter` w `regenActions.ts` nie zdejmuje bufora `r.takes`; gdy bufor jest w planie bazowym, druga próba tej samej propozycji (drugi komputer, stary model) mówi „Plan zmienił się…” zamiast „już zrobione” – nic nie jest zapisywane. Poprawka: `planAfter(...).filter((b) => b.id !== r.takes?.id)` + test z buforem w planie bazowym.
 - **CI końcowe (N1, T2968):** „Bloki przy komputerze jednym ciągiem” pisze tylko prowadzący po ustaleniu (≥ 3 min od startu aplikacji) – blok, który kończy się w pierwszych ~3 min po starcie, dostaje zwykłe „Dalej?” zamiast ciągu. Zgodne z regułą prowadzącego; do decyzji, czy tak ma zostać.
+
+### 1.46.0 – „Pokaż na skali” i podpowiedź z kalibracji (D734, D735)
+
+#### 1.46.0-NS.1 „Pokaż na skali” z okienka kosztu kafelka – „Tylko ten blok” / źródło
+- [ ] Odebrane
+**Automatycznie:** `tests/e2e/on-scale.spec.ts`, `tests/web/on-scale-*.test.ts`, `tests/unit/engine/on-scale.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** w „Dziś” (potem w „Tygodniu” i „Szablonach”) kliknij liczbę kosztu kafelka → „Pokaż na skali”. Przesuń jego głowę i jedno inne wydarzenie. Wybierz „Tylko ten blok”, „Zapisz 2 wydarzenia”, potem „Cofnij”. Drugi raz – wybierz podkategorię.
+**Oczekiwany efekt:** okno „Na skali: <nazwa>” – blok na górze w ramce, pod nim inne wydarzenia tej puli z suwakami; po zapisie „Tylko ten blok” zmienia się tylko ten kafelek i drugie wydarzenie, linia „Zapisano koszty 2 wydarzeń · Cofnij”, „Cofnij” wraca oba; przy podkategorii – wszystkie jej bloki bez własnego kosztu. Klik obok okna przy zmianach go nie zamyka, Esc porzuca.
+**Nie przechodzi, gdy:** „Tylko ten blok” zmienia inne bloki; zapis podkategorii rusza blok z własnym kosztem; „Cofnij” nie przywraca; okno nie otwiera się z kafelka.
+
+#### 1.46.0-NS.2 „Pokaż na skali” w Ustawieniach, przy rutynie i w oknach edycji
+- [ ] Odebrane
+**Automatycznie:** `tests/e2e/on-scale.spec.ts` (Ustawienia), `tests/web/on-scale-buttons.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** Ustawienia → wiersz podkategorii i wariantu (też „jak podkategoria”) → „Pokaż na skali”; „Rutyny” → koszt rutyny; panel bloku → ✎ podkategorii → „Pokaż na skali”, przesuń jej liczbę i jedno inne wydarzenie, „Zapisz”, potem „Zapisz” formularza.
+**Oczekiwany efekt:** przycisk przy każdych czterech polach kosztu; w oknie edycji liczby tego wydarzenia wracają do formularza (zapisze je formularz), inne zapisują się od razu z „Cofnij”; nowy wariant nie pokazuje w oknie innych wariantów swojej podkategorii.
+**Nie przechodzi, gdy:** brak przycisku w którymś z tych miejsc; formularz nie dostaje liczb; zapis formularza i okna przykrywają się nawzajem (np. wariant wraca od jutra).
+
+#### 1.46.0-NS.3 Znak „faktycznie” z check-inów na osiach
+- [ ] Odebrane
+**Tylko Ty:** potrzebne Twoje check-iny i rytuały z ostatnich tygodni.
+**Jak sprawdzić:** konfigurator albo okno „Na skali”, wydarzenie, które robiłeś co najmniej 5 razy w dniach z check-inem i rytuałem; najedź na trójkącik pod osią. Wydarzenie rzadsze – ⓘ przy nazwie.
+**Oczekiwany efekt:** trójkącik w miejscu „faktycznie ok. N (z K bloków)”; po ustawieniu kosztu na tę liczbę i zapisie znak zostaje w tym samym miejscu; przy 1–4 blokach „za mało danych (3/5)”; nic nie zmienia się samo.
+**Nie przechodzi, gdy:** znak ucieka po każdym zapisie; liczba wyraźnie sprzeczna z Twoim odczuciem przy wielu blokach; znak przy wydarzeniu bez check-inów.
 
 ### 1.45.0 – konfigurator kosztów (D722–D735)
 

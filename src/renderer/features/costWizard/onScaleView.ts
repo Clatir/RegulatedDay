@@ -39,7 +39,7 @@ export function shownScale(row: Pick<WizardItem, 'key'>, values: OnScaleValues, 
   const own = pickedValue(values, row, it.key, pool)
   if (own != null) return own
   const inherited = it.origin === 'unset' && it.baseKey ? pickedValue(values, row, it.baseKey, pool) : null
-  // T3601: a block's numbers going to its source (`follow`) are the numbers of every event that costs as the source – the pools the plan really writes (T3603).
+  // T3601: a block's numbers going to its source (`follow`) are the numbers of every event that costs as the source – the pools the plan really writes (T3615).
   const viaSource = inherited == null && follow != null && it.origin === 'unset' && it.baseKey === follow.key ? (follow.pools[pool] ?? null) : null
   return inherited ?? viaSource ?? it.current[pool]
 }
@@ -122,14 +122,14 @@ export const asksChoice = (target: OnScaleTarget, items: readonly WizardItem[], 
  */
 export const savedChoice = (target: OnScaleTarget, items: readonly WizardItem[], chosen: BlockChoice, asks: boolean): BlockChoice => (sourceItem(target, items) ? (asks ? chosen : defaultChoice(target)) : 'block')
 
-/** T3601, T3603: the source a block's numbers go to and the pools the save really writes there. */
+/** T3601, T3615: the source a block's numbers go to and the pools the save really writes there. */
 export interface FollowedSource {
   key: string
   pools: Partial<Record<Pool, number>>
 }
 
 /**
- * T3601, T3603: with the saved choice 'source' the events costing as the source follow the block's numbers – only the pools the plan writes (`onScalePlan`: a pool at the
+ * T3601, T3615: with the saved choice 'source' the events costing as the source follow the block's numbers – only the pools the plan writes (`onScalePlan`: a pool at the
  * block's number now is no change, a number is rounded and kept in the range): `self` – the plan's four numbers of the target, `row` – the target's row. None – null.
  */
 export function followedSource(target: OnScaleTarget, saving: BlockChoice, self: Costs, row: Pick<WizardItem, 'current'>): FollowedSource | null {
@@ -139,8 +139,8 @@ export function followedSource(target: OnScaleTarget, saving: BlockChoice, self:
   return { key: target.sourceKey, pools }
 }
 
-/** T3604: the item the calibration's mark of the target's row is read for – an item itself; a block and a form – the item they take their cost from (what the calibration knows); none – null. */
-export const feltKeyOf = (target: OnScaleTarget): string | null => (target.kind === 'item' ? target.key : target.sourceKey)
+/** T3616: the item the calibration's mark of the target's row is read for – an item itself; a block – its source; a form – the item it edits, else the base of a new block (`base`); a new thing – none (what the calibration knows). */
+export const feltKeyOf = (target: OnScaleTarget): string | null => (target.kind === 'item' ? target.key : target.kind === 'block' ? target.sourceKey : (target.sourceKey ?? target.base ?? null))
 
 // --- the item key a block takes its cost from ---
 

@@ -72,7 +72,7 @@ describe('T3576: szacunek od kosztów w mocy w dniu dowodu', () => {
   it('dowody dnia niosą koszty swoich kluczy z ustawień dnia', () => {
     const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 } }).checkin('08:00', MID).ran('a', '09:00', '10:00')
     const at = dayEnd(DATE)
-    expect(costEvidence({ ...s.contextAt(at), now: at, asWritten: true }, s.stateAt(at, { asWritten: true }), true)!.costs).toEqual({ analiza: { head: 9, emotions: 3, senses: 3, body: 0 } })
+    expect(costEvidence({ ...s.contextAt(at), now: at, asWritten: true }, s.stateAt(at, { asWritten: true }), true)!.felt!.costs).toEqual({ analiza: { head: 9, emotions: 3, senses: 3, body: 0 } })
   })
 
   const evidenceOf = (s: Scenario) => costEvidence({ ...s.contextAt(dayEnd(DATE)), now: dayEnd(DATE), asWritten: true }, s.stateAt(dayEnd(DATE), { asWritten: true }), true)!
@@ -82,14 +82,14 @@ describe('T3576: szacunek od kosztów w mocy w dniu dowodu', () => {
     // The update day: its snapshot made by 1.39 (an hour), its events written by the rules of the whole cost while it lasted.
     for (const e of s.events as Array<{ v: number }>) e.v = 28
     expect(s.snapshot.hourly).toBe(true)
-    expect(evidenceOf(s).costs).toEqual({ analiza: { head: 9, emotions: 3, senses: 3, body: 0 } })
+    expect(evidenceOf(s).felt!.costs).toEqual({ analiza: { head: 9, emotions: 3, senses: 3, body: 0 } })
   })
 
   it('T3605: zmiana „od dziś” w dniu dowodu – koszty minut odcinka ważone udziałem (31 minut po 9, 29 po 19 – zmiana od minuty po swojej), nie koszt z końca dnia', () => {
     const s = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 } }).checkin('08:00', MID).ran('a', '09:00', '10:00')
     const changed = { ...s.settings, categories: { ...s.settings.categories, analiza: { ...s.settings.categories.analiza!, costs: { head: 19, emotions: 3, senses: 3, body: 0 } } } }
     s.raw({ k: 'day.snapshot', at: s.at('09:30'), dayType: 'zwykly', settings: changed, reason: 'today' }, '09:30')
-    expect(evidenceOf(s).costs!.analiza!.head).toBeCloseTo((31 * 9 + 29 * 19) / 60, 5)
+    expect(evidenceOf(s).felt!.costs!.analiza!.head).toBeCloseTo((31 * 9 + 29 * 19) / 60, 5)
   })
 })
 
@@ -110,9 +110,12 @@ describe('dowody: liczba bloków z check-inem (`CostEvidence.count`)', () => {
     const s = new Scenario({ date: DATE, plan: [block({ id: 'p', cat: 'analiza', at: '07:00', min: 30 }), block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 }), block({ id: 'a2', cat: 'analiza', at: '10:00', min: 30 }), block({ id: 'b', cat: 'inne', at: '11:00', min: 60 })], settings: { transitionBufferMin: 0 } })
     s.ran('p', '07:00', '07:30').checkin('08:00', MID).ran('a', '09:00', '10:00').ran('a2', '10:00', '10:30').ran('b', '11:00', '12:00')
     const e = evidence(s)
-    expect(e.count).toEqual({ analiza: 2, inne: 1 })
+    expect(e.felt!.count).toEqual({ analiza: 2, inne: 1 })
     // The shares as before (D695): a whole block is 1, half of one – a half.
     expect(e.blocks.analiza).toBeCloseTo(2, 10)
+    expect(e.felt!.blocks.analiza).toBeCloseTo(2, 10)
+    // The review's keying has no count (unchanged).
+    expect(e.count).toBeUndefined()
   })
 
   it('blok z kosztem zmienionym w biegu (własny, potem znów podkategorii) – jeden blok pod kluczem; same minuty własnego kosztu – żaden', () => {
@@ -122,12 +125,32 @@ describe('dowody: liczba bloków z check-inem (`CostEvidence.count`)', () => {
     change(s, '09:30', { head: 1, emotions: 1, senses: 1, body: 1 })
     change(s, '09:45', null)
     s.end('a', '10:00')
-    expect(evidence(s).count).toEqual({ analiza: 1 })
+    expect(evidence(s).felt!.count).toEqual({ analiza: 1 })
     const mine = new Scenario({ date: DATE, plan: [block({ id: 'a', cat: 'analiza', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 } })
     mine.checkin('08:00', MID).start('a', '09:00')
     change(mine, '09:00', { head: 1, emotions: 1, senses: 1, body: 1 })
     mine.end('a', '10:00')
-    expect(evidence(mine).count).toEqual({})
+    expect(evidence(mine).felt!.count).toEqual({})
+  })
+})
+
+describe('T3609: klucz minuty z ustawień tej minuty (szacunek); przegląd na kluczu z ustawień dnia (bez zmian)', () => {
+  const at = dayEnd(DATE)
+  const evidence = (s: Scenario) => costEvidence({ ...s.contextAt(at), now: at, asWritten: true }, s.stateAt(at, { asWritten: true }), true)!
+
+  it('wariant dostaje własny koszt „od dziś” w środku bloku: szacunek – podkategoria do zmiany, wariant po niej; przegląd – cały blok pod wariantem, jak dotąd', () => {
+    const s = new Scenario({ date: DATE, plan: [block({ id: 'w', cat: 'sprawy', variant: 'przy-komputerze', at: '09:00', min: 60 })], settings: { transitionBufferMin: 0 } }).checkin('08:00', MID).ran('w', '09:00', '10:00')
+    const own = { head: 5, emotions: 5, senses: 5, body: 5 }
+    const changed = { ...s.settings, categories: { ...s.settings.categories, sprawy: { ...s.settings.categories.sprawy!, variants: s.settings.categories.sprawy!.variants.map((v) => (v.id === 'przy-komputerze' ? { ...v, costs: own } : v)) } } }
+    s.raw({ k: 'day.snapshot', at: s.at('09:30'), dayType: 'zwykly', settings: changed, reason: 'today' }, '09:30').signal('glasses', '10:00')
+    const e = evidence(s)
+    expect(e.felt!.minutes).toEqual({ sprawy: 31, 'sprawy:przy-komputerze': 29 })
+    expect(e.felt!.count).toEqual({ sprawy: 1, 'sprawy:przy-komputerze': 1 })
+    expect(e.felt!.costs).toEqual({ sprawy: { head: 3, emotions: 3, senses: 3, body: 3 }, 'sprawy:przy-komputerze': own })
+    // The review's keying unchanged: the stretch's key from the day's settings.
+    expect(e.minutes).toEqual({ 'sprawy:przy-komputerze': 60 })
+    expect(Object.keys(e.residual)).toEqual(['sprawy:przy-komputerze'])
+    expect(Object.keys(e.felt!.residual).sort()).toEqual(['sprawy', 'sprawy:przy-komputerze'])
   })
 })
 

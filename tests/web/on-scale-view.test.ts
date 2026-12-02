@@ -107,7 +107,7 @@ describe('liczby wiersza', () => {
     }
   })
 
-  it('cel-blok z zapisem do źródła: pozycje bez własnego kosztu, idące za źródłem, pokazują liczby, które plan naprawdę zapisze (T3601, T3603)', () => {
+  it('cel-blok z zapisem do źródła: pozycje bez własnego kosztu, idące za źródłem, pokazują liczby, które plan naprawdę zapisze (T3601, T3615)', () => {
     // 30,4 zaokrąglone do 30, 150 przycięte do 100, pula równa obecnej (emocje 0) – bez zmiany, więc nie idzie do źródła.
     const values = { self: { head: 30.4, emotions: 0, senses: 150 }, others: {} }
     const follow = followedSource(BLOCK, 'source', onScalePlan(BLOCK, ITEMS, values, 'source').self, ROW)!
@@ -124,7 +124,7 @@ describe('liczby wiersza', () => {
     expect(scaleRowView(ROW, values, mail, 'head', d, follow)).toMatchObject({ value: 30, ghost: 15 })
   })
 
-  it('liczby bloku równe obecnym nie idą do źródła – wiersze za źródłem zostają jak są (T3603)', () => {
+  it('liczby bloku równe obecnym nie idą do źródła – wiersze za źródłem zostają jak są (T3615)', () => {
     const values = { self: { head: 20 }, others: {} }
     const follow = followedSource(BLOCK, 'source', onScalePlan(BLOCK, ITEMS, values, 'source').self, ROW)!
     expect(follow.pools).toEqual({})
@@ -207,11 +207,14 @@ describe('wybór dla bloku (D734)', () => {
     expect(followedSource({ kind: 'item', key: 'c:praca' }, 'source', self, ROW)).toBeNull()
   })
 
-  it('znak „faktycznie” celu: pozycja – jej klucz, blok i formularz – pozycja, z której biorą koszt; nowa rzecz – żaden (T3604)', () => {
+  it('znak „faktycznie” celu: pozycja – jej klucz, blok i formularz – pozycja, z której biorą koszt; nowa rzecz – żaden (T3616)', () => {
     expect(feltKeyOf({ kind: 'item', key: 'c:praca' })).toBe('c:praca')
     expect(feltKeyOf(BLOCK)).toBe('c:praca')
     expect(feltKeyOf({ kind: 'form', name: 'x', costs: c(0), sourceKey: 'v:praca/mail', typicalMin: 60 })).toBe('v:praca/mail')
     expect(feltKeyOf({ kind: 'form', name: 'Nowa', costs: c(0), sourceKey: null, typicalMin: 60 })).toBeNull()
+    // Nowy blok z bazą: znak bazy; edytowana pozycja ma pierwszeństwo.
+    expect(feltKeyOf({ kind: 'form', name: 'Nowy blok', costs: c(0), sourceKey: null, typicalMin: 60, base: 'v:praca/mail' })).toBe('v:praca/mail')
+    expect(feltKeyOf({ kind: 'form', name: 'x', costs: c(0), sourceKey: 'c:praca', typicalMin: 60, base: 'v:praca/mail' })).toBe('c:praca')
   })
 
   it('napis źródła: podkategoria, wariant albo rutyna – „wszystkie bloki bez własnego kosztu”', () => {

@@ -356,7 +356,7 @@ describe('formularz nowego wariantu (T3575)', () => {
   })
 })
 
-describe('znak „faktycznie” celu-bloku i formularza (T3604) i liczby za źródłem (T3603)', () => {
+describe('znak „faktycznie” celu-bloku i formularza (T3616) i liczby za źródłem (T3615)', () => {
   const BLK = 'b:day:2026-12-02::b3'
   const block = (over: Partial<Extract<OnScaleTarget, { kind: 'block' }>> = {}): OnScaleTarget => ({ kind: 'block', where: 'day', ref: TODAY, version: null, blockId: 'b3', name: 'Blok', sourceKey: first.key, costs: c(20), own: true, typicalMin: 45, ...over })
 

@@ -104,24 +104,33 @@ export function timeSamples(ctx: DayContext, state: DayState): TimeSample[] {
 }
 
 /**
- * A day's evidence of costs, by the costs a block ran with (`costKey`): the minutes in the foreground, the blocks they make (each minute a share of
- * its block – 1 / its whole length: its plan with „Przedłuż”, or all it ran when longer; a block at most 1, D695), and what the anchors put on them (units).
+ * Evidence of costs by keys (`costKey`): the minutes in the foreground, the blocks they make (each minute a share of its block – 1 / its whole length:
+ * its plan with „Przedłuż”, or all it ran when longer; a block at most 1, D695), and what the anchors put on them (units).
  */
-export interface CostEvidence {
+export interface KeyedEvidence {
   minutes: Record<string, number>
   blocks: Record<string, number>
   residual: Record<string, Costs>
   /**
    * 1.46.0 (D735 p. 4, T3565): the blocks with a minute of evidence under the key – each once (a block whose cost changed while it ran, once under
-   * each key it had). Only the felt costs read it (`feltCosts`); absent (an evidence made before it) – none counted.
+   * each key it had). Only the felt costs have it (`CostEvidence.felt`).
    */
   count?: Record<string, number>
   /**
    * 1.46.0, r1 (T3576, r2 T3605): the costs each key ran against that day – in each minute of evidence the whole cost of its settings then
    * (`wholeSettingsAt`), averaged by the minutes' shares (fractions); what the felt costs are counted from, so a later change of a cost never moves them;
-   * absent (an evidence made before it, a key without costs that day) – the costs in force now.
+   * absent (a key without costs that day) – the costs in force now. Only the felt costs have it.
    */
   costs?: Record<string, Costs>
+}
+
+/**
+ * A day's evidence of costs: keyed as the review has always keyed it (the key of a stretch from the day's settings, `state.settings` – the proposals,
+ * unchanged in 1.46.0, T3609), and `felt` – keyed by the settings of each minute (`wholeSettingsAt`, as its costs: a variant that gets or gives up its
+ * own costs „od dziś” is its own key only from that minute; T3609), with the blocks and the costs of each key – the felt costs read it.
+ */
+export interface CostEvidence extends KeyedEvidence {
+  felt?: KeyedEvidence
 }
 
 /**
@@ -171,7 +180,8 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
   const infos = new Map(state.blocks.map((b) => [b.id, b]))
   const wholeDay = wholeRulesDay(ctx.events, dayEnd(ctx.date))
   const dayGone = state.now >= g.length
-  const runs: Array<{ id: string; from: number; to: number; keys: Array<{ from: number; key: string | null }> }> = []
+  type Held = { categoryId: string; variantId: string | null; costs: Costs | null; routineCosts: Costs | null }
+  const runs: Array<{ id: string; from: number; to: number; keys: Array<{ from: number; key: string | null; held: Held }> }> = []
   const whole = new Map<string, number>()
   for (const f of state.facts.blocks.values()) {
     // D695, T3340: a day by the rules of the whole cost only (`wholeRulesDay` – as the energy counts it); a day before them – no evidence at all.
@@ -179,12 +189,11 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
     const planned = f.planned
     const ofBlock = changes.get(f.id) ?? []
     const start = startCostOf(infos.get(f.id) ?? { categoryId: planned.categoryId, variantId: planned.variantId, costs: null, routineCosts: null }, planned, ofBlock)
-    const keyOf = (held: { costs: Costs | null; routineCosts: Costs | null }) => costKey(state.settings, { categoryId: start.cat, variantId: start.variant, ...held })
-    let held = { costs: start.own, routineCosts: start.routine }
-    const keys = [{ from: Number.NEGATIVE_INFINITY, key: keyOf(held) }]
+    let held: Held = { categoryId: start.cat, variantId: start.variant, costs: start.own, routineCosts: start.routine }
+    const keys = [{ from: Number.NEGATIVE_INFINITY, key: costKey(state.settings, held), held }]
     for (const c of ofBlock) {
       held = c.routine ? { ...held, routineCosts: c.costs } : { ...held, costs: c.costs }
-      keys.push({ from: c.at, key: keyOf(held) })
+      keys.push({ from: c.at, key: costKey(state.settings, held), held })
     }
     // A run „odbył się” (`Run.byPlan` 'plan' – the ritual, D547, D655): the plan's minutes, no evidence; a run since („Zacznij jeszcze raz”) is. A meal
     // or a regeneration after an absence (`'auto'`, real times) stays evidence (the spec) – unlike `timeSamples`, which skips them: a sample of time
@@ -203,86 +212,114 @@ export function costEvidence(ctx: DayContext, state: DayState, energyOn: boolean
     whole.set(f.id, Math.max(1, ran, f.endedAt != null || dayGone ? 0 : length))
   }
   const blockAt: Array<string | null> = new Array(Math.max(0, now)).fill(null)
+  const heldAt: Array<Held | null> = new Array(Math.max(0, now)).fill(null)
   for (const r of runs.sort((a, b) => a.from - b.from)) {
     r.keys.forEach((s, i) => {
       const until = Math.min(r.to, now, r.keys[i + 1]?.from ?? Number.POSITIVE_INFINITY)
       for (let k = Math.max(r.from, from, s.from); k < until; k++) {
         fg[k] = s.key
         blockAt[k] = r.id
+        heldAt[k] = s.held
       }
     })
   }
-  const minutes: Record<string, number> = {}
-  // D695, D696: a block costs its whole whatever its length – a minute of the evidence is the share 1 / its whole length (`whole`), so a block counts
-  // at most 1, split between its keys (its cost changed while it ran) by its minutes under each.
-  const byBlock = new Map<string, Map<string, number>>()
-  // T3605 (r2): the costs each key had in each minute of evidence – the whole cost a block of it read then (`wholeSettingsAt`: an „od dziś” change from
-  // its minute, the update day's snapshot of an hour as the wholes), summed by the minute's share (1 / its block's whole length); per settings once.
-  const ran: Record<string, { sum: Costs; share: number }> = {}
+  // T3609: the felt costs' key of each minute from the settings of that minute (`wholeSettingsAt` – as its costs, T3605), and those costs; once per
+  // settings and stretch.
+  const fgFelt: Array<string | null> = new Array(Math.max(0, now)).fill(null)
+  const costAt: Array<Costs | null> = new Array(Math.max(0, now)).fill(null)
   let settingsNow: RulesSettings | null = null
-  const ofKey = new Map<string, Costs | null>()
+  const memo = new Map<Held, { key: string | null; costs: Costs | null }>()
   for (let k = from; k < now; k++) {
-    if (!fg[k]) continue
-    const key = fg[k]!
-    minutes[key] = (minutes[key] ?? 0) + 1
-    const mine = byBlock.get(blockAt[k]!) ?? new Map<string, number>()
-    mine.set(key, (mine.get(key) ?? 0) + 1)
-    byBlock.set(blockAt[k]!, mine)
+    const held = heldAt[k]
+    if (!held) continue
     const at = wholeSettingsAt(ctx.snapshot, state.facts, k)
     if (at !== settingsNow) {
       settingsNow = at
-      ofKey.clear()
+      memo.clear()
     }
-    if (!ofKey.has(key)) ofKey.set(key, costsOfKey(at, key))
-    const c = ofKey.get(key)
-    if (!c) continue
-    const share = 1 / whole.get(blockAt[k]!)!
-    const r = (ran[key] ??= { sum: { head: 0, emotions: 0, senses: 0, body: 0 }, share: 0 })
-    for (const p of POOLS) r.sum[p] += c[p] * share
-    r.share += share
+    let m = memo.get(held)
+    if (!m) {
+      const key = costKey(at, held)
+      m = { key, costs: key ? costsOfKey(at, key) : null }
+      memo.set(held, m)
+    }
+    fgFelt[k] = m.key
+    costAt[k] = m.costs
   }
-  const blocks: Record<string, number> = {}
-  const count: Record<string, number> = {}
-  for (const [id, mine] of byBlock)
-    for (const [key, n] of mine) {
-      blocks[key] = (blocks[key] ?? 0) + n / whole.get(id)!
-      count[key] = (count[key] ?? 0) + 1
+  /** The minutes, the blocks (by shares) and the blocks counted, and the anchors' residual of one keying of the minutes. */
+  function tally(keyAt: ReadonlyArray<string | null>): KeyedEvidence & { count: Record<string, number> } {
+    const minutes: Record<string, number> = {}
+    // D695, D696: a block costs its whole whatever its length – a minute of the evidence is the share 1 / its whole length (`whole`), so a block counts
+    // at most 1, split between its keys (its cost changed while it ran) by its minutes under each.
+    const byBlock = new Map<string, Map<string, number>>()
+    for (let k = from; k < now; k++) {
+      const key = keyAt[k]
+      if (!key) continue
+      minutes[key] = (minutes[key] ?? 0) + 1
+      const mine = byBlock.get(blockAt[k]!) ?? new Map<string, number>()
+      mine.set(key, (mine.get(key) ?? 0) + 1)
+      byBlock.set(blockAt[k]!, mine)
     }
-  const residual: Record<string, Costs> = {}
-  let since = from
-  let last: { at: number; since: number } | null = null
-  for (const e of events) {
-    const at = idxOf(g, e.at)
-    if (at < from || at > now) continue
-    // A later check-in sets the pools anew: what came before it is no part of the next anchor.
-    if (e.k === 'energy.checkin') {
-      since = Math.max(since, at)
-      continue
+    const blocks: Record<string, number> = {}
+    const count: Record<string, number> = {}
+    for (const [id, mine] of byBlock)
+      for (const [key, n] of mine) {
+        blocks[key] = (blocks[key] ?? 0) + n / whole.get(id)!
+        count[key] = (count[key] ?? 0) + 1
+      }
+    const residual: Record<string, Costs> = {}
+    let since = from
+    let last: { at: number; since: number } | null = null
+    for (const e of events) {
+      const at = idxOf(g, e.at)
+      if (at < from || at > now) continue
+      // A later check-in sets the pools anew: what came before it is no part of the next anchor.
+      if (e.k === 'energy.checkin') {
+        since = Math.max(since, at)
+        continue
+      }
+      if (e.k !== 'energy.signal' && e.k !== 'energy.relative') continue
+      const start: number = last && last.at === at ? last.since : Math.max(since, at - ANCHOR_WINDOW_MIN)
+      last = { at, since: start }
+      since = at
+      const window: Record<string, number> = {}
+      let total = 0
+      for (let k = start; k < at; k++) {
+        if (!keyAt[k]) continue
+        window[keyAt[k]!] = (window[keyAt[k]!] ?? 0) + 1
+        total++
+      }
+      if (!total) continue
+      const effect = anchorEffect(e, settingsAtMinute(ctx.snapshot, state.facts, at).settings.signalEffects)
+      for (const [key, min] of Object.entries(window)) {
+        const r = (residual[key] ??= { head: 0, emotions: 0, senses: 0, body: 0 })
+        for (const p of POOLS) r[p] += (effect[p] * min) / total
+      }
     }
-    if (e.k !== 'energy.signal' && e.k !== 'energy.relative') continue
-    const start: number = last && last.at === at ? last.since : Math.max(since, at - ANCHOR_WINDOW_MIN)
-    last = { at, since: start }
-    since = at
-    const window: Record<string, number> = {}
-    let total = 0
-    for (let k = start; k < at; k++) {
-      if (!fg[k]) continue
-      window[fg[k]!] = (window[fg[k]!] ?? 0) + 1
-      total++
-    }
-    if (!total) continue
-    const effect = anchorEffect(e, settingsAtMinute(ctx.snapshot, state.facts, at).settings.signalEffects)
-    for (const [key, min] of Object.entries(window)) {
-      const r = (residual[key] ??= { head: 0, emotions: 0, senses: 0, body: 0 })
-      for (const p of POOLS) r[p] += (effect[p] * min) / total
-    }
+    return { minutes, blocks, residual, count }
   }
-  // T3576, T3605: the costs each key ran against that day – the minutes' costs by their shares (a key with none – absent: the costs now count).
-  const costs = Object.fromEntries(
-    // Rounded to a millionth: the shares' sums never leave 8.999… of a cost of 9 all day.
-    Object.entries(ran).flatMap(([key, r]) => (r.share > 0 ? [[key, Object.fromEntries(POOLS.map((p) => [p, Math.round((r.sum[p] / r.share) * 1e6) / 1e6])) as unknown as Costs]] : []))
-  )
-  return { minutes, blocks, residual, count, costs }
+
+  /**
+   * T3576, T3605: the costs each felt key ran against that day – each minute's whole cost (`costAt`) by its share (1 / its block's whole length); a key
+   * with none – absent (the costs now count). Rounded to a millionth: the shares' sums never leave 8.999… of a cost of 9 all day.
+   */
+  function feltCostsOf(keyAt: ReadonlyArray<string | null>): Record<string, Costs> {
+    const ran: Record<string, { sum: Costs; share: number }> = {}
+    for (let k = from; k < now; k++) {
+      const key = keyAt[k]
+      const c = costAt[k]
+      if (!key || !c) continue
+      const share = 1 / whole.get(blockAt[k]!)!
+      const r = (ran[key] ??= { sum: { head: 0, emotions: 0, senses: 0, body: 0 }, share: 0 })
+      for (const p of POOLS) r.sum[p] += c[p] * share
+      r.share += share
+    }
+    return Object.fromEntries(Object.entries(ran).flatMap(([key, r]) => (r.share > 0 ? [[key, Object.fromEntries(POOLS.map((p) => [p, Math.round((r.sum[p] / r.share) * 1e6) / 1e6])) as unknown as Costs]] : [])))
+  }
+
+  // T3609: the review's keying as it has always been (the proposals unchanged); the felt costs' – by the minutes' settings, with their blocks and costs.
+  const review = tally(fg)
+  return { minutes: review.minutes, blocks: review.blocks, residual: review.residual, felt: { ...tally(fgFelt), costs: feltCostsOf(fgFelt) } }
 }
 
 export interface TimeProposal {
@@ -373,7 +410,7 @@ export function costProposals(days: readonly CostEvidence[], settings: RulesSett
  * in force now; the felt costs: the days' own, T3576) minus the residual its anchors put on it over the blocks of its evidence (`CostEvidence.blocks` – a
  * block counts at most 1), rounded; no step, no range.
  */
-function wantedCosts(from: Costs, withIt: readonly CostEvidence[], key: string, blocks: number): Costs {
+function wantedCosts(from: Costs, withIt: readonly KeyedEvidence[], key: string, blocks: number): Costs {
   const out = { ...from }
   for (const p of POOLS as readonly Pool[]) {
     const r = withIt.reduce((s, d) => s + (d.residual[key]?.[p] ?? 0), 0)
@@ -410,7 +447,9 @@ export interface FeltEstimate {
  * weighted by its blocks – a change of the cost since never moves the mark; the review's proposals stay against the costs now. A key with no costs in
  * force now (the subcategory gone, a variant without its own) – none (no row to mark).
  */
-export function feltCosts(days: readonly CostEvidence[], settings: RulesSettings): Record<string, FeltEstimate> {
+export function feltCosts(evidence: readonly CostEvidence[], settings: RulesSettings): Record<string, FeltEstimate> {
+  // T3609: the keying by the minutes' settings (`felt`); an evidence without it (one made by hand) – its own keys.
+  const days: KeyedEvidence[] = evidence.map((d) => d.felt ?? d)
   const keys = new Set(days.flatMap((d) => Object.keys(d.minutes)))
   const out: Array<[string, FeltEstimate]> = []
   for (const key of [...keys].sort()) {

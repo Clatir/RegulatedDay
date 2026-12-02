@@ -88,7 +88,7 @@ export function OnScaleDialog({ open, onClose }: { open: OnScaleOpen; onClose: (
       parentShown: !isTarget && it.parentKey != null && shownKeys.has(it.parentKey),
       tail: '',
       hint: hintValue(hint, it.key, pool, items),
-      // T3604: the target's mark is the one of the item it takes its cost from (a block's source, a form's edited item).
+      // T3616: the target's mark is the one of the item it takes its cost from (a block's source, a form's edited item).
       felt: feltFor == null ? null : feltMark(felt, feltFor, pool),
       view: scaleRowView(row, values, it, pool, draft, follow),
       plain: true,
