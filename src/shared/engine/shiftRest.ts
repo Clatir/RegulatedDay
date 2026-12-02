@@ -72,10 +72,13 @@ export interface RestShifted extends DayChanged {
  */
 function riddenBy(plan: ReadonlyMap<string, PlanBlock>, facts: DayFacts, take: ReadonlySet<string>, id: string): string | null {
   if (take.has(id) || facts.blocks.get(id)?.startedAt != null) return null
-  /** The block a block goes with: the first of its group it stands beside, else its anchor; undefined – beside one of the rest (left there). */
+  /**
+   * The block a block goes with: the first of its group it stands beside, else its anchor (one naming a block gone from the plan is no group's –
+   * its anchor, T3745); undefined – beside one of the rest (left there).
+   */
   const next = (x: string): string | null | undefined => {
     const b = plan.get(x)
-    if (b?.alongside != null) return take.has(b.alongside) ? undefined : b.alongside
+    if (b?.alongside != null && plan.has(b.alongside)) return take.has(b.alongside) ? undefined : b.alongside
     return b?.anchor ?? null
   }
   let a = next(id)
@@ -154,7 +157,7 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
   /**
    * T3740–T3743: how far a group of the rest reaches past its start on the axis (minutes): its longest block, or a block shown after it „po bloku”
    * (its riders, a block beside one – its group, a regeneration put in after it) – as the day shows them; one it shows not (a parked one up the
-   * chain) and one in the background hold nothing. The same for a group that keeps its place (D677: the next ones never before what stays).
+   * chain), one parked or cancelled itself (T3745) and one in the background hold nothing.
    */
   const reach = (r: string, members: readonly string[]): number => {
     const length = Math.max(...members.map((id) => was.get(id)?.durationMin ?? 0))
@@ -164,7 +167,8 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
     let end = length
     for (const b of ctx.plan) {
       const by = riddenBy(was, state.facts, taken, b.id)
-      if (by == null || !own.has(by) || infos.get(b.id)?.bg !== false) continue
+      const f = state.facts.blocks.get(b.id)
+      if (by == null || !own.has(by) || infos.get(b.id)?.bg !== false || f?.parkedAt != null || f?.cancelledAt != null) continue
       const span = shownSpan(b.id)
       if (span) end = Math.max(end, span.end - from)
     }
@@ -190,10 +194,10 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
     }
     const clamped = t < edge
     if (clamped) t = edge
-    // Never later than its plan: it keeps its place (and its anchor) – stood at the floor, it holds the next ones behind it as well, and
-    // what is shown after it „po bloku” (T3742).
+    // Never later than its plan: it keeps its place (and its anchor) – stood at the floor, it holds the next ones behind it as well (at its own
+    // end: a block after it „po bloku” stays where it is, one of the rest may lie on it, said – D677, D739, T3744).
     if (planned != null && t >= planned) {
-      edge = clamped ? Math.max(edge, at + reach(r, members)) : floor
+      edge = clamped ? Math.max(edge, at + Math.max(...members.map((id) => was.get(id)?.durationMin ?? 0))) : floor
       continue
     }
     target.set(r, t)
@@ -415,14 +419,17 @@ function ontoOf(s: DayState, ids: ReadonlySet<string>, riders: ReadonlySet<strin
   const out = new Map<string, Onto>()
   for (const b of s.blocks) {
     const rider = !ids.has(b.id)
-    if ((rider && !riders.has(b.id)) || b.bg) continue
-    // T3741: a rider as the day shows it – today the forecast's place (one it shows not – a parked one up its chain – is in no warning).
+    const f = s.facts.blocks.get(b.id)
+    if ((rider && !riders.has(b.id)) || b.bg || (rider && (f?.parkedAt != null || f?.cancelledAt != null))) continue
+    // T3741: a rider as the day shows it – today the forecast's place (one it shows not – a parked one up its chain – is in no warning); one
+    // parked or cancelled itself – in none either (T3745).
     const p = rider && isToday ? placed.get(b.id) : undefined
     if (rider && isToday && !p) continue
     const span = p ? { start: p.from, end: p.to } : plannedSpan(b, byId)
     if (!span) continue
     for (const x of stays) {
-      if (span.start >= x.to || span.end <= x.from) continue
+      // Never a block with itself (T3744): a rider today is where the forecast shows it, as a stay where its plan has it – they may differ.
+      if (x.id === b.id || span.start >= x.to || span.end <= x.from) continue
       const key = `${b.id}\n${x.id}`
       out.set(key, { key, kind: x.kind, rest: b.id, at: x.at })
     }

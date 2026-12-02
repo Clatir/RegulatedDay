@@ -75,19 +75,19 @@ linii – moduł Z1 (`src/shared/groupText.ts`); tu tylko dane.
   z widoku i dzień wersji (`templateDay.ts` `templateDayOf` – ta sama reguła co strona), jedna zmiana wersji od `from` (bez zmiany – bez wersji
   i „Cofnij”); usuń – odmowa przy `attachmentsUnread`; przesunięcie – `templateShift` (`frameOf`, `reshown` – wspólne z `inTemplate`; `preview` – podgląd przeciągania; `along` – D721: niewybrany „po bloku” zostaje z godziną; `alongside` po id wersji – T3461).
 
-## Reszta dnia – „Przesuń resztę dnia o…” (N17, D584, D672, D677, D678, D736–D739, D742, T2465–T2475, T2490–T2494, T3700–T3743)
+## Reszta dnia – „Przesuń resztę dnia o…” (N17, D584, D672, D677, D678, D736–D739, D742, T2465–T2475, T2490–T2494, T3700–T3745)
 - `restOf(day, ids, today)` (`restIn`) → `atMin`, `atIdx` (najwcześniejszy zaznaczony, każdego rodzaju: `axisStart`; trwający dziś = teraz; zaczęty poza planem
   albo skończony – prognoza albo `startedAt`; spoza prognozy – `planAxisIdx`, T3717) i `take` od `atIdx` – dziś po `from` prognozy (w tle niezaczęty – po planie,
   gdy plan nie minął, T3701, T3705), dzień przyszły po planie (T2491; „po bloku” za buforem kotwicy – `planAxisIdx`/`planAxisStart`, też w `axisStart`, T3707).
   `take` = `restShiftable` (`pushApart.ts`): każdy rodzaj (elastyczny, stały, chroniony, w tle), o własnej godzinie albo „po bloku”; nie `restKeepsKind` –
   `restStaysKind` (rodzaj „sesja”, też Twój i czekający; „zajęcia zdalne”; `lectureOrCommute` – wykład, dojazd i „Zajęcia”, warstwa wykładów, zjazdu, sesji;
   D737–D739, T3706, T3712, T3718) i bufor N7 / regeneracja po bloku (`restAfter`) „po bloku” (z godziną jadą o N, T3713); nie zaczęty, zaparkowany, odwołany.
-  Zostający rodzaj „po bloku” bloku reszty jedzie z kotwicą bez zapisu (D742, T3739); jeźdźcy ruszonego (`riddenBy`: przez zdjęte, bez zaczętych, blok obok jeźdźca – też, T3743) – reszta w `edge` i `over`, tak jak pokazuje ich dzień (dziś prognoza, T3740, T3741). Grupa jedzie cała – obok: `placeWhy` null i nie `restKeepsKind`
+  Zostający rodzaj „po bloku” bloku reszty jedzie z kotwicą bez zapisu (D742, T3739); jeźdźcy ruszonego (`riddenBy`: przez zdjęte, bez zaczętych, blok obok jeźdźca – też, T3743; zdjęty sam – nie liczy się, T3745) – reszta w `edge` i `over`, tak jak pokazuje ich dzień (dziś prognoza, T3740, T3741). Grupa jedzie cała – obok: `placeWhy` null i nie `restKeepsKind`
   (obok pierwszego bez godziny – „bez godziny” też jedzie). Dzień miniony – nic. `judgeGroup` 'shiftRest' przed „nie ma”; `ruleVerdicts.rest`.
 - `shiftedRestDay(day, raw, ids, minutes, today, onUnsettled, changes)` → `DayChanged` + `moved` (start albo kotwica zmienione – liczba linii) + `over`.
   `shifted` – sztywno (D672, D677): cel pierwszego bloku grupy = `axisStart` (bez `drawn`) ± N, najwyżej 03:59; `shiftPatches(…, 0, cel, stayAt)` – zostający poza
   grupą na miejscu grupy za buforem, ≤ 03:59 (T3716, T3720); kotwica → `anchor: null` (chyba że obok); bez `pushApart` (prognoza bez zmian, D683).
-  Wcześniej: granica = dziś `max(04:00, teraz)`, inny dzień 04:00; cel < `edge` staje na `edge`, `edge` = jego koniec (najdłuższy z grupy albo pokazanych po niej „po bloku”, `reach`; też dla grupy, która zostaje, D677, T3742), nieprzycięty – granica;
+  Wcześniej: granica = dziś `max(04:00, teraz)`, inny dzień 04:00; cel < `edge` staje na `edge`, `edge` = jego koniec (najdłuższy z grupy albo pokazanych po niej „po bloku”, `reach`; grupa, która zostaje – tylko jej koniec, T3744), nieprzycięty – granica;
   cel ≥ planu z osi (`planAxisStartsOf`, T3714) – grupa zostaje z kotwicą; grupa w tle – najwyżej na granicy, `edge` bez zmian (T3701).
   Później: za 03:59 (T2492) `laidBack` – ogon od pierwszej głowy na 03:59: najpóźniejsze starty po minucie w kolejności, nad podłogą (głowa przed ogonem; pokazany
   przed pierwszym z ogona w prognozie (T3708) blok, który zostaje – według planu, trwający według miejsca, „z głową” według klucza kotwicy; `infos` z planu po
