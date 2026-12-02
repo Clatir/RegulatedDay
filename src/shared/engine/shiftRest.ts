@@ -65,16 +65,24 @@ export interface RestShifted extends DayChanged {
 
 /**
  * T3740: the block of the rest `id` rides with (D742) – the first block of `take` up its chain of anchors, through blocks taken off (parked,
- * cancelled) and any other one going with its anchor; a begun block ends the chain (it stands where it ran). Null – none, or `id` begun or of the
- * rest itself. Its riders go with it unwritten and count as of the rest wherever the shift is judged (the edge, the warnings).
+ * cancelled) and any other one going with its anchor; a block beside another goes with that one (T3743 – its group); a begun block ends the chain
+ * (it stands where it ran), and so does one beside a block of the rest left of its group (it stays, T3716). Null – none, or `id` begun or of the
+ * rest itself. Its riders go with it unwritten and count as of the rest wherever the shift is judged (the edge, the warnings) – as the day shows
+ * them (T3741).
  */
 function riddenBy(plan: ReadonlyMap<string, PlanBlock>, facts: DayFacts, take: ReadonlySet<string>, id: string): string | null {
   if (take.has(id) || facts.blocks.get(id)?.startedAt != null) return null
-  let a = plan.get(id)?.anchor ?? null
+  /** The block a block goes with: the first of its group it stands beside, else its anchor; undefined – beside one of the rest (left there). */
+  const next = (x: string): string | null | undefined => {
+    const b = plan.get(x)
+    if (b?.alongside != null) return take.has(b.alongside) ? undefined : b.alongside
+    return b?.anchor ?? null
+  }
+  let a = next(id)
   for (let depth = 0; a != null && depth < 40; depth++) {
     if (take.has(a)) return a
     if (facts.blocks.get(a)?.startedAt != null) return null
-    a = plan.get(a)?.anchor ?? null
+    a = next(a)
   }
   return null
 }
@@ -102,7 +110,7 @@ export function shiftedRestDay(day: GroupDay, raw: Raw | null, ids: readonly str
   })
   // Nothing moved (all at the day's last start, all at their floor): the file as it is – no entry for a block of a template, no group left (T2492).
   if (!moved.length) return { raw: dayRaw(raw, date), plan: [...ctx.plan], pushed: [], moved: [], over: null }
-  return { raw: laid.raw, plan: laid.plan, pushed: done.pushed, moved, over: overOf(day, laid.plan, take, minutes > 0) }
+  return { raw: laid.raw, plan: laid.plan, pushed: done.pushed, moved, over: overOf(day, laid.plan, take, minutes > 0, today) }
 }
 
 /**
@@ -133,20 +141,31 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
   const floor = date === today ? Math.max(PLAN_MIN, lm(ownMinuteIdx(g, state.now))) : PLAN_MIN
   const taken = new Set(take)
   const infos = new Map(state.blocks.map((b) => [b.id, b]))
-  /** T3740: how far a group of the rest reaches past its start once it moves (minutes): its longest block, or a rider shown after it (D742). */
+  const placed = new Map(state.forecast.map((p) => [p.block.id, p]))
+  /** T3741: where the day shows a block (grid indices) – today the forecast's place (none: it shows none), a day to come its plan. */
+  const shownSpan = (id: string): { start: number; end: number } | null => {
+    if (date === today) {
+      const p = placed.get(id)
+      return p ? { start: p.from, end: p.to } : null
+    }
+    const info = infos.get(id)
+    return info ? plannedSpan(info, infos) : null
+  }
+  /**
+   * T3740–T3743: how far a group of the rest reaches past its start on the axis (minutes): its longest block, or a block shown after it „po bloku”
+   * (its riders, a block beside one – its group, a regeneration put in after it) – as the day shows them; one it shows not (a parked one up the
+   * chain) and one in the background hold nothing. The same for a group that keeps its place (D677: the next ones never before what stays).
+   */
   const reach = (r: string, members: readonly string[]): number => {
     const length = Math.max(...members.map((id) => was.get(id)?.durationMin ?? 0))
-    const root = infos.get(r)
-    const from = root ? plannedSpan(root, infos)?.start : undefined
+    const from = shownSpan(r)?.start
     if (from == null) return length
     const own = new Set(members)
     let end = length
     for (const b of ctx.plan) {
       const by = riddenBy(was, state.facts, taken, b.id)
-      const info = infos.get(b.id)
-      const f = state.facts.blocks.get(b.id)
-      if (by == null || !own.has(by) || !info || info.bg || f?.parkedAt != null || f?.cancelledAt != null) continue
-      const span = plannedSpan(info, infos)
+      if (by == null || !own.has(by) || infos.get(b.id)?.bg !== false) continue
+      const span = shownSpan(b.id)
       if (span) end = Math.max(end, span.end - from)
     }
     return end
@@ -171,10 +190,10 @@ function shifted(day: GroupDay, raw: Raw | null, take: readonly string[], minute
     }
     const clamped = t < edge
     if (clamped) t = edge
-    const length = Math.max(...members.map((id) => was.get(id)?.durationMin ?? 0))
-    // Never later than its plan: it keeps its place (and its anchor) – stood at the floor, it holds the next ones behind it as well.
+    // Never later than its plan: it keeps its place (and its anchor) – stood at the floor, it holds the next ones behind it as well, and
+    // what is shown after it „po bloku” (T3742).
     if (planned != null && t >= planned) {
-      edge = clamped ? Math.max(edge, at + length) : floor
+      edge = clamped ? Math.max(edge, at + reach(r, members)) : floor
       continue
     }
     target.set(r, t)
@@ -317,7 +336,7 @@ const lateByNature = (b: BlockInfo): boolean => b.rules.kind === 'meal' || b.isR
  * or a protected one (D672, D677, D678, D684) both ways, the limits of the day (the day's end, the maximum, the approved boundary, the bedtime)
  * only later. The day's end and the bedtime count the rest's blocks in the foreground but a sleep, a meal and a regeneration (`lateByNature`).
  */
-function overOf(day: GroupDay, plan: readonly PlanBlock[], take: readonly string[], later: boolean): RestOver | null {
+function overOf(day: GroupDay, plan: readonly PlanBlock[], take: readonly string[], later: boolean, today: string): RestOver | null {
   const before = day.state
   const after = computeDay({ ...day.ctx, plan: [...plan] })
   const g = after.grid
@@ -344,8 +363,9 @@ function overOf(day: GroupDay, plan: readonly PlanBlock[], take: readonly string
   const n = pastDay(after)
   if (later && n > pastDay(before)) return { kind: 'dayEnd', n }
   // On a block that stays – a block of the rest lies on one of the kind it did not lie on before (each day where its blocks stand then).
-  const had = ontoOf(before, ids, riders)
-  const fresh = [...ontoOf(after, ids, riders).values()].filter((x) => !had.has(x.key))
+  const isToday = day.ctx.date === today
+  const had = ontoOf(before, ids, riders, isToday)
+  const fresh = [...ontoOf(after, ids, riders, isToday).values()].filter((x) => !had.has(x.key))
   for (const kind of ONTO) {
     const hit = fresh.filter((x) => x.kind === kind)
     if (hit.length) return { kind, n: new Set(hit.map((x) => x.rest)).size, atMins: [...new Set(hit.map((x) => x.at))].sort((x, y) => x - y).map(lm) }
@@ -380,8 +400,9 @@ interface Onto {
  * other block where the day `s` has it: begun – where it runs, else its plan (one the forecast shows pushed by the rest – at its own hour still);
  * the start said – where it began, else its plan's.
  */
-function ontoOf(s: DayState, ids: ReadonlySet<string>, riders: ReadonlySet<string>): Map<string, Onto> {
+function ontoOf(s: DayState, ids: ReadonlySet<string>, riders: ReadonlySet<string>, isToday: boolean): Map<string, Onto> {
   const byId = new Map(s.blocks.map((b) => [b.id, b]))
+  const placed = new Map(s.forecast.map((p) => [p.block.id, p]))
   const stays: Array<{ id: string; kind: RestOnto; from: number; to: number; at: number }> = []
   for (const p of s.forecast) {
     const b = p.block
@@ -393,12 +414,15 @@ function ontoOf(s: DayState, ids: ReadonlySet<string>, riders: ReadonlySet<strin
   }
   const out = new Map<string, Onto>()
   for (const b of s.blocks) {
-    const f = s.facts.blocks.get(b.id)
-    if (!(ids.has(b.id) || riders.has(b.id)) || b.bg || f?.parkedAt != null || f?.cancelledAt != null) continue
-    const span = plannedSpan(b, byId)
+    const rider = !ids.has(b.id)
+    if ((rider && !riders.has(b.id)) || b.bg) continue
+    // T3741: a rider as the day shows it – today the forecast's place (one it shows not – a parked one up its chain – is in no warning).
+    const p = rider && isToday ? placed.get(b.id) : undefined
+    if (rider && isToday && !p) continue
+    const span = p ? { start: p.from, end: p.to } : plannedSpan(b, byId)
     if (!span) continue
     for (const x of stays) {
-      if (x.id === b.id || span.start >= x.to || span.end <= x.from) continue
+      if (span.start >= x.to || span.end <= x.from) continue
       const key = `${b.id}\n${x.id}`
       out.set(key, { key, kind: x.kind, rest: b.id, at: x.at })
     }
