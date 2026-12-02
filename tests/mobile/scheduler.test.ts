@@ -88,6 +88,25 @@ describe('harmonogram synchronizacji telefonu', () => {
     expect(engine.runs).toBe(2)
   })
 
+  it('prośba o przebieg w trakcie przebiegu, który się nie udał: następny dopiero po przerwie, nie od razu (przegląd TEL2, runda 2)', async () => {
+    let open!: () => void
+    engine.gate = new Promise<void>((r) => (open = r))
+    engine.fail = [new NetworkError()]
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    void sched.syncNow()
+    engine.gate = null
+    open()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sched.status.state).toBe('offline')
+    expect(engine.runs).toBe(1)
+    await vi.advanceTimersByTimeAsync(9_999)
+    expect(engine.runs).toBe(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(engine.runs).toBe(2)
+    expect(sched.status.state).toBe('idle')
+  })
+
   it('bez sieci: stan „offline” i ponowienia po 10, 30, 60, 120 s – co-30-sekundowe pytanie i zmiana tutaj czekają na przerwę; z siecią – zwykły rytm', async () => {
     engine.fail = [new NetworkError(), new NetworkError(), new NetworkError()]
     sched.start()

@@ -177,6 +177,40 @@ describe('lustro folderu na telefonie: system plików', () => {
     await vfs.rename('/rd/a', '/rd/c')
     expect(vfs.files()).toEqual(['/rd/c/x.json'])
   })
+
+  it('przeniesienia z OneDrive naraz (zamiana nazw, łańcuch): najpierw wszystkie źródła, potem cele – treść i znaczniki idą za plikiem, także po ponownym wczytaniu (przegląd TEL2, runda 2)', async () => {
+    const meta = (id: string) => ({ id, eTag: `"${id}"`, cTag: null })
+    await vfs.applyRemote('/rd/a.json', bytes('A'), meta('ia'))
+    await vfs.applyRemote('/rd/b.json', bytes('B'), meta('ib'))
+    await vfs.applyRemote('/rd/c.json', bytes('C'), meta('ic'))
+    await vfs.moveEntries([
+      { from: '/rd/a.json', to: '/rd/b.json' },
+      { from: '/rd/b.json', to: '/rd/a.json' },
+      { from: '/rd/c.json', to: '/rd/s/d.json' }
+    ])
+    expect(text(vfs.get('/rd/a.json')!.data)).toBe('B')
+    expect(vfs.get('/rd/a.json')!.meta!.id).toBe('ib')
+    expect(text(vfs.get('/rd/b.json')!.data)).toBe('A')
+    expect(vfs.get('/rd/c.json')).toBeUndefined()
+    expect(readdirSync('/rd/s')).toEqual(['d.json'])
+    await vfs.flushed()
+    const again = new Vfs(persistence)
+    await again.load()
+    expect(text(again.get('/rd/a.json')!.data)).toBe('B')
+    expect(text(again.get('/rd/b.json')!.data)).toBe('A')
+    expect(text(again.get('/rd/s/d.json')!.data)).toBe('C')
+    expect(again.get('/rd/c.json')).toBeUndefined()
+  })
+
+  it('zmiana tutaj połączona z wersją z OneDrive (keepJoined): nowy znacznik do wysłania, wcześniejsze wysłanie go nie zdejmuje', async () => {
+    await vfs.mkdir('/rd/log', { recursive: true })
+    await vfs.writeFile('/rd/log/p.jsonl', 'a\n')
+    const sent = vfs.get('/rd/log/p.jsonl')!.dirty
+    await vfs.keepJoined('/rd/log/p.jsonl', bytes('a\nb\n'), { id: 'ip', eTag: '"2"', cTag: null })
+    await vfs.markSynced('/rd/log/p.jsonl', sent, { id: 'ip', eTag: '"3"', cTag: null })
+    expect(vfs.get('/rd/log/p.jsonl')!.dirty).toBeGreaterThan(sent)
+    expect(text(vfs.get('/rd/log/p.jsonl')!.data)).toBe('a\nb\n')
+  })
 })
 
 describe('telefon: node:fs i node:fs/promises nad lustrem', () => {

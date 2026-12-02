@@ -1,8 +1,9 @@
 // adapted from FI tests/mobile/fakeGraph.ts @ adfd8dd
 // A fake OneDrive behind Microsoft Graph for the phone's tests (T4000): a drive in memory with the endpoints the sync
 // uses – items by path and id, children, delta with pages and links, downloads through links, uploads with If-Match and
-// conflict behaviour, upload sessions of large files (a simple upload over 4 MiB refused – 413), removals, folders, the
-// search (RD: the folders with `rd.json`, D811); throttling, failures and expired links on demand. The tests write the computer's side straight into the drive (`put`, `remove`, `rename`).
+// conflict behaviour, upload sessions of large files (a simple upload over 4 MiB refused – 413; a part sent again – 416, the
+// session's state and its cancelling), removals, folders, the search (RD: the folders with `rd.json`, D811); throttling,
+// failures (before a request or after it was done – the answer lost) and expired links on demand. The tests write the computer's side straight into the drive (`put`, `remove`, `rename`).
 import type { Http, HttpRequest, HttpResponse } from '../../src/mobile/sync/http'
 
 interface FakeItem {
@@ -24,6 +25,8 @@ interface UploadSession {
   behavior: string
   chunks: Uint8Array[]
   next: number
+  /** The file's size (known from the first part). */
+  total: number | null
 }
 
 const enc = new TextEncoder()
@@ -50,6 +53,7 @@ export class FakeDrive {
   readonly log: string[] = []
   private throttle: { count: number; status: number; retryAfter: number } | null = null
   private fail: Array<{ match: RegExp; status: number; times: number }> = []
+  private failDone: Array<{ match: RegExp; status: number; times: number }> = []
   /** No connection at all. */
   offline = false
   /** The access token the API accepts (401 for others). */
@@ -186,6 +190,11 @@ export class FakeDrive {
     this.fail.push({ match, status, times })
   }
 
+  /** The request is done, but its answer is lost: a server's error comes instead (`times` requests matching). */
+  failAfter(match: RegExp, status: number, times = 1): void {
+    this.failDone.push({ match, status, times })
+  }
+
   // ------------------------------------------------------------------ Graph
 
   /** The path of an item's folder as Graph gives it (`/drive/root:` or `/drive/root:/A/B`). */
@@ -237,6 +246,17 @@ export class FakeDrive {
   }
 
   readonly http: Http = async (req: HttpRequest) => {
+    const res = await this.handle(req)
+    const what = `${req.method} ${decodeURIComponent(new URL(req.url).pathname.replace(/^\/v1\.0/, ''))}`
+    for (const f of this.failDone)
+      if (f.times > 0 && f.match.test(what)) {
+        f.times--
+        return this.error(f.status, `lost${f.status}`)
+      }
+    return res
+  }
+
+  private async handle(req: HttpRequest): Promise<HttpResponse> {
     if (this.offline) throw new (await import('../../src/mobile/sync/http')).NetworkError()
     const url = new URL(req.url)
     const path = decodeURIComponent(url.pathname.replace(/^\/v1\.0/, ''))
@@ -251,7 +271,7 @@ export class FakeDrive {
       this.throttle.count--
       return this.error(this.throttle.status, 'activityLimitReached', { 'retry-after': String(this.throttle.retryAfter) })
     }
-    if (path.startsWith('/__upload/') && req.method === 'PUT') return this.uploadChunk(path.slice('/__upload/'.length), req)
+    if (path.startsWith('/__upload/')) return this.session(path.slice('/__upload/'.length), req)
     if (path.startsWith('/__download/')) {
       const it = this.items.get(path.slice('/__download/'.length))
       if (!it || it.deleted || !it.data) return this.error(404, 'itemNotFound')
@@ -322,15 +342,26 @@ export class FakeDrive {
     if (match && (!existing || match !== this.json(existing).eTag)) return this.error(412, 'preconditionFailed')
     if (!match && existing && behavior === 'fail') return this.error(409, 'nameAlreadyExists')
     const sid = `S${this.nextSession++}`
-    this.sessions.set(sid, { baseId, rel, match, behavior, chunks: [], next: 0 })
+    this.sessions.set(sid, { baseId, rel, match, behavior, chunks: [], next: 0, total: null })
     return this.ok(200, { uploadUrl: `${this.base}/__upload/${sid}`, expirationDateTime: '2099-01-01T00:00:00Z', nextExpectedRanges: ['0-'] })
   }
 
-  /** One part of a session (`Content-Range: bytes a-b/total`, no token – the URL is pre-authenticated). */
-  private uploadChunk(sid: string, req: HttpRequest): HttpResponse {
+  /** A session's address (no token – it is pre-authenticated): a part (PUT), its state (GET), its cancelling (DELETE). */
+  private session(sid: string, req: HttpRequest): HttpResponse {
     const session = this.sessions.get(sid)
     if (!session) return this.error(404, 'itemNotFound')
     if (req.headers?.Authorization) return this.error(401, 'unauthenticated')
+    if (req.method === 'DELETE') {
+      this.sessions.delete(sid)
+      return { status: 204, headers: {} }
+    }
+    if (req.method === 'GET') return this.ok(200, { expirationDateTime: '2099-01-01T00:00:00Z', nextExpectedRanges: [session.total == null ? `${session.next}-` : `${session.next}-${session.total - 1}`] })
+    if (req.method !== 'PUT') return this.error(405, 'methodNotAllowed')
+    return this.uploadChunk(sid, session, req)
+  }
+
+  /** One part of a session (`Content-Range: bytes a-b/total`): a range other than the next expected one – 416. */
+  private uploadChunk(sid: string, session: UploadSession, req: HttpRequest): HttpResponse {
     const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(req.headers?.['Content-Range'] ?? '')
     const bytes = typeof req.body === 'string' ? enc.encode(req.body) : new Uint8Array(req.body ?? new Uint8Array())
     if (!range || Number(range[1]) !== session.next || Number(range[2]) - Number(range[1]) + 1 !== bytes.length) return this.error(416, 'invalidRange')
@@ -338,6 +369,7 @@ export class FakeDrive {
     session.chunks.push(bytes)
     session.next += bytes.length
     const total = Number(range[3])
+    session.total = total
     if (session.next < total) return this.ok(202, { expirationDateTime: '2099-01-01T00:00:00Z', nextExpectedRanges: [`${session.next}-`] })
     this.sessions.delete(sid)
     const all = new Uint8Array(total)

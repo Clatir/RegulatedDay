@@ -109,7 +109,7 @@ export class SyncScheduler {
     )
   }
 
-  /** One run now (a run in progress: another right after it). */
+  /** One run now (a run in progress: another right after it – after the pause when that one failed). */
   syncNow(): Promise<void> {
     if (this.running) {
       this.again = true
@@ -117,10 +117,10 @@ export class SyncScheduler {
     }
     this.running = this.run().finally(() => {
       this.running = null
-      if (this.again && !this.stopped) {
-        this.again = false
-        void this.syncNow()
-      }
+      if (!this.again) return
+      this.again = false
+      // A failed run set a pause: the run asked for meanwhile goes with its retry (the timer at `nextAllowedAt`).
+      if (!this.stopped && Date.now() >= this.nextAllowedAt) void this.syncNow()
     })
     return this.running
   }

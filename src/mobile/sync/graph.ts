@@ -1,8 +1,8 @@
 // adapted from FI src/mobile/sync/graph.ts @ adfd8dd
 /**
  * Microsoft Graph for the phone's sync (T4000): the data folder on OneDrive – its item, its changes (delta), a file's
- * content, an upload with the version it replaces (If-Match; a file over 4 MiB through an upload session, in parts), a
- * removal. Throttling (429 / 503) waits as long as Graph says, a server's hiccup is tried again, an expired token is
+ * content, an upload with the version it replaces (If-Match; a file over 4 MiB through an upload session, in parts – a part
+ * taken whose answer was lost goes on from where the session stands, a session given up is cancelled), a removal. Throttling (429 / 503) waits as long as Graph says, a server's hiccup is tried again, an expired token is
  * renewed once.
  */
 import { NetworkError, type Http, type HttpResponse } from './http'
@@ -260,7 +260,8 @@ export class GraphClient {
 
   /**
    * A large file through an upload session (`createUploadSession` with the version it replaces, then its parts in order
-   * to the session's pre-authenticated address – no token): the same answers as `upload`.
+   * to the session's pre-authenticated address – no token): the same answers as `upload`. A part sent again after its
+   * answer was lost (416) goes on from where the session stands; a session given up is cancelled.
    */
   private async uploadInParts(folderId: string, rel: string, data: Uint8Array, opts: { ifMatch?: string | null; newOnly?: boolean }): Promise<{ ok: true; item: DriveItem } | { ok: false; status: 412 | 409 | 404 }> {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -271,16 +272,56 @@ export class GraphClient {
     if (res.status < 200 || res.status >= 300) throw errorOf(res)
     const url = (res.json as { uploadUrl?: string } | undefined)?.uploadUrl
     if (!url) throw new GraphError(502, 'noUploadUrl', 'OneDrive nie podał adresu wysyłania.')
-    for (let start = 0; start < data.length; start += UPLOAD_PART) {
-      const end = Math.min(start + UPLOAD_PART, data.length)
-      const part = await this.request('PUT', url, { body: data.subarray(start, end), headers: { 'Content-Range': `bytes ${start}-${end - 1}/${data.length}` }, auth: false })
-      if (part.status === 202) continue
-      if (part.status === 200 || part.status === 201) return { ok: true, item: part.json as DriveItem }
-      // The version or the name checked again when the last part lands.
-      if (part.status === 412 || part.status === 409) return { ok: false, status: part.status }
-      throw errorOf(part)
+    let landed = false
+    try {
+      let start = 0
+      while (start < data.length) {
+        const end = Math.min(start + UPLOAD_PART, data.length)
+        const part = await this.request('PUT', url, { body: data.subarray(start, end), headers: { 'Content-Range': `bytes ${start}-${end - 1}/${data.length}` }, auth: false })
+        if (part.status === 202) {
+          start = end
+          continue
+        }
+        if (part.status === 200 || part.status === 201) {
+          landed = true
+          return { ok: true, item: part.json as DriveItem }
+        }
+        // The version or the name checked again when the last part lands.
+        if (part.status === 412 || part.status === 409) return { ok: false, status: part.status }
+        // A part taken whose answer was lost (a server's error, sent again by `request`): the session tells what it still
+        // expects – on from there (only forward).
+        if (part.status === 416) {
+          const next = await this.sessionNext(url)
+          if (next != null && next > start && next < data.length) {
+            start = next
+            continue
+          }
+        }
+        throw errorOf(part)
+      }
+      throw new GraphError(502, 'uploadIncomplete', 'OneDrive nie potwierdził wysłania pliku.')
+    } finally {
+      // Given up (refused, an error, no connection): the session cancelled – it would keep the parts until it expires.
+      if (!landed) await this.cancelSession(url)
     }
-    throw new GraphError(502, 'uploadIncomplete', 'OneDrive nie potwierdził wysłania pliku.')
+  }
+
+  /** The first byte an upload session still expects (`nextExpectedRanges`); null – it cannot tell (gone, an error). */
+  private async sessionNext(url: string): Promise<number | null> {
+    const res = await this.request('GET', url, { auth: false })
+    if (res.status !== 200) return null
+    const first = (res.json as { nextExpectedRanges?: unknown } | undefined)?.nextExpectedRanges
+    const m = Array.isArray(first) && typeof first[0] === 'string' ? /^(\d+)-/.exec(first[0]) : null
+    return m ? Number(m[1]) : null
+  }
+
+  /** An upload session given up: cancelled once (its answer changes nothing – without it the session expires on its own). */
+  private async cancelSession(url: string): Promise<void> {
+    try {
+      await this.o.http({ method: 'DELETE', url, headers: {}, responseType: 'json' })
+    } catch {
+      /* no connection: the session expires on its own */
+    }
   }
 
   /** The folders of `rel` (a directory under the folder) made where missing; the last one's item. */

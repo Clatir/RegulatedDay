@@ -261,16 +261,41 @@ export class Vfs {
     return this.queue(p)
   }
 
-  /** A file moved on OneDrive (renamed, another folder): its content and marks go with it. */
-  moveEntry(from: string, to: string): Promise<void> {
-    const a = normalizeAbs(from)
-    const b = normalizeAbs(to)
-    const e = this.entries.get(a)
-    if (!e || a === b) return Promise.resolve()
-    this.entries.delete(a)
-    if (e.data) this.addDirs(parentOf(b))
-    this.entries.set(b, { ...e, path: b, mtimeMs: this.tick() })
-    return Promise.all([this.queue(a), this.queue(b)]).then(() => undefined)
+  /**
+   * Files moved on OneDrive (renamed, another folder), all of one pull at once – two names swapped, a chain A→B, B→C: every
+   * source taken out first, then every target written, so no move lands on a file another one still has to take away.
+   * Content and marks go with each file; what a target held otherwise is replaced (the sync engine keeps what of it must
+   * stay first).
+   */
+  moveEntries(moves: ReadonlyArray<{ from: string; to: string }>): Promise<void> {
+    const taken: Array<{ to: string; e: StoredEntry }> = []
+    const touched = new Set<string>()
+    for (const m of moves) {
+      const a = normalizeAbs(m.from)
+      const b = normalizeAbs(m.to)
+      const e = this.entries.get(a)
+      if (!e || a === b) continue
+      this.entries.delete(a)
+      touched.add(a)
+      taken.push({ to: b, e })
+    }
+    for (const { to, e } of taken) {
+      if (e.data) this.addDirs(parentOf(to))
+      this.entries.set(to, { ...e, path: to, mtimeMs: this.tick() })
+      touched.add(to)
+    }
+    return Promise.all([...touched].map((p) => this.queue(p))).then(() => undefined)
+  }
+
+  /**
+   * A change made here and not sent yet, joined with OneDrive's version (the phone's own log – its lines and OneDrive's):
+   * the joined bytes go up (a new mark – an upload of the older bytes on its way never clears it), OneDrive's item learned.
+   */
+  keepJoined(path: string, data: Uint8Array, meta: RemoteMeta | null): Promise<void> {
+    const p = normalizeAbs(path)
+    this.addDirs(parentOf(p))
+    this.entries.set(p, { path: p, data: new Uint8Array(data), mtimeMs: this.tick(), dirty: ++this.seq, meta })
+    return this.queue(p)
   }
 
   // ------------------------------------------------------------------ the file system (node/fs.ts)

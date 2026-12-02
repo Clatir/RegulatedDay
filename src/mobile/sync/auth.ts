@@ -137,32 +137,44 @@ export class TokenSource {
   }
 
   async token(): Promise<string> {
-    if (this.tokens && this.tokens.expiresAt - MARGIN_MS > this.now()) return this.tokens.accessToken
-    if (!(await this.renew())) throw new SignInError('Zaloguj się ponownie do OneDrive (Ustawienia telefonu).')
-    return this.tokens!.accessToken
+    const held = this.tokens
+    if (held && held.expiresAt - MARGIN_MS > this.now()) return held.accessToken
+    // Read after the renewal (signed out meanwhile – none): never a token that is not there.
+    const fresh = (await this.renew()) ? this.tokens : null
+    if (!fresh) throw new SignInError('Zaloguj się ponownie do OneDrive (Ustawienia telefonu).')
+    return fresh.accessToken
   }
 
   /**
-   * A new access token; false = the refresh token no longer works (sign in again) or the account was signed out (or
-   * another signed in) while it was renewed. Network and server errors are thrown.
+   * A new access token; false = the refresh token no longer works (sign in again). Signed out or in while it was renewed
+   * (a new generation): its outcome is not the account's now – the answer is whether the account now has a token (signed
+   * in again – true, the caller goes on with it; signed out – false). Network and server errors are thrown.
    */
   renew(): Promise<boolean> {
     if (this.renewing) return this.renewing
     const generation = this.generation
+    const replaced = () => generation !== this.generation
+    const current = () => this.tokens != null
     this.renewing = (async () => {
       try {
         const saved = await this.store.get()
-        if (!saved || generation !== this.generation) return false
+        if (replaced()) return current()
+        if (!saved) return false
         let tokens: Tokens
         try {
           tokens = await refreshTokens(this.http, this.tokenUrl, saved.clientId, saved.refreshToken, this.now())
         } catch (e) {
+          if (replaced()) return current()
           if (e instanceof SignInError) return false
           throw e
         }
-        if (generation !== this.generation) return false
+        if (replaced()) return current()
         this.tokens = tokens
-        if (tokens.refreshToken !== saved.refreshToken) await this.store.set({ ...saved, refreshToken: tokens.refreshToken })
+        if (tokens.refreshToken !== saved.refreshToken) {
+          await this.store.set({ ...saved, refreshToken: tokens.refreshToken })
+          // Signed out (or in) while it was kept: the generation now decides.
+          if (replaced()) return current()
+        }
         return true
       } finally {
         // One renewal at a time within a generation; a new one already let go of this one.
