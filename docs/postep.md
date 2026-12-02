@@ -89,20 +89,15 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     **Uwagi na później:** `unrunAfter` gubi tekst `back()` przy odmowie `unrun` (zamiana/przeniesienie zaczętego – częściowe cofnięcie bez słowa); `swappedDays` między dniami liczy nakładanie
     dziś z przebiegiem zaczętego (bez `withoutRun`); panel bloku szablonu (start/długość) nie trzyma „po bloku” (D721 mówi o przeciąganiu); łańcuch „po bloku” (T3467) przy przeniesieniu na inny dzień – „zakotwiczony”.
 
-19. **1.45.0 – konfigurator kosztów (D722–D735, T3480–T3554): kod gotowy, czeka na `v1.44.0`.** Gałąź `claude/konfigurator-kosztow`, drzewo `.claude/worktrees/wkoszt`
-    (od `main` 1.43.0; po wydaniu `v1.44.0` – scalić `origin/main`). PR dopiero, gdy `gh release list` pokaże `v1.44.0` jako Latest (PR #121 innej sesji).
-    K1 logika i zapis (`wykonawca-opus`), K2 ekrany (`wykonawca-sonnet`), kontrakt T3480. Przeglądy xhigh r1–r4 (D551: r4, bo r3 znalazła ważne; poprawki r4 sprawdził koordynator).
-    Testy przed r4-commitem: unit/web 7582, E2E 189/0 (18 pominiętych – tylko Windows CI). Odpowiedzi użytkownika 1.12: D732, D733, D735 (nieobecny do ~9 rano 2.12 – decyzje wg rekomendacji).
-    **Uwagi na później:** `tests/fs/attachments.test.ts` („usunięcie szablonu … Cofnij”) raz czerwony pod obciążeniem pełnego `npm test`, osobno 3× zielony; kopia konfliktowa z nowszą
-    podpowiedzią przywraca stary szkic (r1, nit); oś przy skali z 100 jako ostatnim słowem – asymetria ±100 (r1, nit); `package-lock.json` z wersją z `main` (T3552). E2E `decompress.spec.ts:129` („Odcinam się”, 1.43) pada uruchomiony po północy (01:00 – podpis „Odcięcie …” poza wzorcem `\d\d:\d\d`), poza diffem konfiguratora.
-    Lokalne instalatory w Pobranych: `1.45.0-koszty.1` (2.12 01:06), `1.46.0-skala.2` (1.44 + 1.45 + 1.46, 05:31). `origin/main` (1.44.0, PR #121 scalony, wydanie w CI od 05:16) scalony 2.12 05:20 – unit 7656, E2E 190/0.
-    **Dalej:** gdy `v1.44.0` Latest – PR z pełnym CI → scalenie → wydanie `v1.45.0` → 1.46.0 (wpis 20, gałąź `claude/1.46-na-skali`).
-
+19. **1.45.0 – konfigurator kosztów (D722–D735, T3480–T3554): SCALONE** 2.12 ~09:55 (PR #122, `main` 266e6bb2, CI PR zielone Linux + Windows); wydanie `v1.45.0` – run main 46844811340.
+    Przeglądy xhigh r1–r4. Lokalne instalatory: `1.45.0-koszty.1`, `1.46.0-skala.2` (1.44 + 1.45 + 1.46). Odbiór 1.45.0-KK.1–KK.6. Raport nocny z decyzjami „przyjęte bez pytania” – w rozmowie 2.12 rano
+    (lista T w `docs/decyzje-techniczne.md` T3480–T3554). **Uwagi na później:** `tests/fs/attachments.test.ts` niestabilny pod obciążeniem; kopia konfliktowa z nowszą podpowiedzią przywraca stary szkic;
+    asymetria osi ±100; `package-lock.json` – wersja głównego pakietu z 1.44 (T3552); E2E `allday.spec.ts:70`, `decompress.spec.ts:129` padają uruchomione 00:00–04:00.
 20. **1.46.0 – „Pokaż na skali” i podpowiedź z kalibracji (D734, D735; T3560–T3616): kod gotowy, czeka na 1.45.0.** Gałąź `claude/1.46-na-skali` (od `claude/konfigurator-kosztow`),
     drzewo `.claude/worktrees/wskala`. K3 zapis i kalibracja (`wykonawca-opus`), K4 okno i przyciski (`wykonawca-sonnet`); przeglądy xhigh r1–r3 (r3 bez ważnych – bez r4, D551).
     **Uwagi na później:** przycisk przy jednym zaznaczonym bloku w menu grupy (T3561 – na 1.47?); szacunek „faktycznie” po końcu okresu liczy do 28 podsumowań dni (pamięć 5 min);
     `where: 'series'` gotowe, nieużywane (edytor serii bez pól kosztu). E2E w nocy (03:00–04:00): `allday.spec.ts:70` i `decompress.spec.ts:129` padają także na gałęzi 1.45 (zależne od godziny – wcześniej wieczorem zielone); testy 1.46: unit 7706, E2E 178/0 poza nimi.
-    **Dalej:** po scaleniu i wydaniu 1.45.0 – scalić `origin/main`, lokalny instalator `1.46.0`, PR z pełnym CI, scalenie, wydanie.
+    `origin/main` z 1.45.0 scalony (2.12 ~10:00). **Dalej:** gdy `v1.45.0` Latest – PR z pełnym CI, scalenie, wydanie `v1.46.0`; potem usunąć drzewa `wkoszt`, `wskala`.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
