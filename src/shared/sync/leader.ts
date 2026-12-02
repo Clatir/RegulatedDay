@@ -10,9 +10,13 @@
  * at it follows it, and the older one gives way); a version with a recorded crash never counts as the newest.
  * Without a running OneDrive a computer does not take others for asleep for lack of changes; it keeps leading if it
  * leads, and takes over when it has presence in the last 150 s and no other computer had any in the last 10 min.
+ * The phone (D805, T4001) is one more device of the folder: it leads only while no PC is present (not closed, its file refreshed within
+ * 10 min) and only on the foreground (its presence „used” – off it, a phone counts as closed, `countsClosed`); a PC present always comes
+ * first – among PCs the rules above, phones neither lead, nor rival, nor have rules newer. A phone that led keeps its tasks till it hands
+ * them over to a PC (pointing at it once seen leading, T415), leaves the foreground, closes or goes silent. Every device decides the same.
  * Pure: the scheduler feeds it what the files and this computer's clock say.
  */
-import { FRESH_MS, type Presence } from './presence'
+import { FRESH_MS, countsClosed, deviceOf, type Device, type Presence, type PresenceState } from './presence'
 
 export const HANDOVER_MS = 150_000
 export const SILENT_MS = 10 * 60_000
@@ -37,6 +41,10 @@ export interface LeaderInput {
     crashed: boolean
     lastPresence: number | null
     oneDriveRunning: boolean
+    /** The device deciding (T4001); left out – a PC. */
+    device?: Device
+    /** Its own presence's state: a phone leads only on the foreground – „used” (D805); a PC's is not read. */
+    state?: PresenceState
   }
   peers: readonly Peer[]
   /** Who this computer took for the leader at its last decision (null at the start). */
@@ -67,14 +75,22 @@ function presenceTime(p: Peer, now: number): number | null {
 
 export function decideLeader(inp: LeaderInput): LeaderDecision {
   const { now, self } = inp
-  // Peers that count: not closed, and – unless OneDrive does not run here – refreshed within 10 min.
-  const awake = inp.peers.filter((p) => p.presence.state !== 'closed' && (!self.oneDriveRunning || now - p.fileSeenAt < SILENT_MS || p.fileSeenAt > now))
+  const selfDevice = self.device ?? 'pc'
+  // Peers that count: not closed (a phone off the foreground counts as closed), and – unless OneDrive does not run here – refreshed within 10 min.
+  const present = inp.peers.filter((p) => !countsClosed(p.presence) && (!self.oneDriveRunning || now - p.fileSeenAt < SILENT_MS || p.fileSeenAt > now))
+  // D805: with a PC present (this one, or another one awake) only PCs lead; without one, the phones on the foreground.
+  const pcHere = selfDevice === 'pc' || present.some((p) => deviceOf(p.presence) === 'pc')
+  const leadsHere = (d: Device) => d === (pcHere ? 'pc' : 'phone')
+  const selfMay = leadsHere(selfDevice) && (selfDevice === 'pc' || self.state === 'used')
+  // The rest of the rules run among those that may lead; phones present beside a PC only hold a lead they took before it came.
+  const awake = present.filter((p) => leadsHere(deviceOf(p.presence)))
+  const phones = present.filter((p) => !leadsHere(deviceOf(p.presence)))
   const byId = new Map(awake.map((p) => [p.presence.computer, p]))
   const selfTime = self.lastPresence
-  const times = new Map<string, number | null>([[self.computer, selfTime], ...awake.map((p) => [p.presence.computer, presenceTime(p, now)] as const)])
+  const times = new Map<string, number | null>([...(selfMay ? [[self.computer, selfTime] as const] : []), ...awake.map((p) => [p.presence.computer, presenceTime(p, now)] as const)])
 
   // The newest rules among computers whose version has no crash recorded (all of them when every one crashed).
-  const versions = [{ id: self.computer, v: self.rulesVersion, crashed: self.crashed }, ...awake.map((p) => ({ id: p.presence.computer, v: p.presence.rulesVersion, crashed: p.crashed }))]
+  const versions = [...(selfMay ? [{ id: self.computer, v: self.rulesVersion, crashed: self.crashed }] : []), ...awake.map((p) => ({ id: p.presence.computer, v: p.presence.rulesVersion, crashed: p.crashed }))]
   const sane = versions.filter((x) => !x.crashed)
   const newest = Math.max(...(sane.length ? sane : versions).map((x) => x.v))
   const versionOf = (id: string) => versions.find((x) => x.id === id)?.v ?? 0
@@ -113,24 +129,40 @@ export function decideLeader(inp: LeaderInput): LeaderDecision {
     const claimsNow = leader === self.computer || inp.peers.some((p) => p.presence.computer === leader && p.presence.seenLeader === leader)
     return { leader, iLead: leader === self.computer, why, claimed: claimsNow || (leader === inp.current && inp.currentClaimed === true) }
   }
+  /** The lowest id of those that point at themselves (lead). */
+  const claimer = (ps: readonly Peer[]): string | null => ps.filter((p) => p.presence.seenLeader === p.presence.computer).map((p) => p.presence.computer).sort()[0] ?? null
+  /** May a pointing at `id` hand the lead to it: never to a device that may not lead here (a phone while a PC is present). */
+  const mayTake = (id: string): boolean => {
+    if (id === self.computer) return selfMay
+    const p = inp.peers.find((x) => x.presence.computer === id)
+    return !p || leadsHere(deviceOf(p.presence))
+  }
+  // A phone present beside a PC that led before the PC came (the one this device takes for the leader; at the start – one pointing at itself).
+  const holder = inp.current == null ? claimer(phones) : (phones.find((p) => p.presence.computer === inp.current)?.presence.computer ?? null)
 
-  if (!awake.length) return decide(self.computer, 'żaden inny komputer nie ma świeżej obecności')
+  if (!awake.length && holder == null) return selfMay ? decide(self.computer, 'żaden inny komputer nie ma świeżej obecności') : decide(null, 'telefon poza pierwszym planem – nikt nie prowadzi')
 
   if (!self.oneDriveRunning) {
-    const othersSilent = awake.every((p) => {
+    const othersSilent = present.every((p) => {
       const t = presenceTime(p, now)
       return t == null || now - t >= SILENT_MS
     })
-    if (inp.current === self.computer) return decide(self.computer, 'OneDrive nie działa – prowadzi dalej')
-    if (selfTime != null && now - selfTime < HANDOVER_MS && othersSilent) return decide(self.computer, 'OneDrive nie działa – przejmuje, inne bez obecności od 10 min')
-    return decide(inp.current, 'OneDrive nie działa – nie uznaje innych za uśpione')
+    if (inp.current === self.computer && selfMay) return decide(self.computer, 'OneDrive nie działa – prowadzi dalej')
+    if (selfMay && selfTime != null && now - selfTime < HANDOVER_MS && othersSilent) return decide(self.computer, 'OneDrive nie działa – przejmuje, inne bez obecności od 10 min')
+    return decide(inp.current === self.computer ? null : inp.current, 'OneDrive nie działa – nie uznaje innych za uśpione')
   }
 
   let current = inp.current
   if (current == null) {
-    // At the start: a fresh peer that leads (points at itself) keeps leading; else the latest presence.
-    const claiming = awake.filter((p) => p.presence.seenLeader === p.presence.computer).map((p) => p.presence.computer).sort()
-    current = claiming[0] ?? latest()
+    // At the start: a fresh peer that leads (points at itself) keeps leading – a phone too, till it hands over; else the latest presence.
+    current = claimer(awake) ?? holder ?? latest()
+  }
+
+  if (current === self.computer && !selfMay) {
+    // A phone that led: a PC came (D805) or it left the foreground – it hands the lead over to the one that leads or came last (a PC
+    // without any presence yet too: the lowest id), or to nobody.
+    const to = claimer(awake) ?? latest() ?? [...byId.keys()].sort()[0] ?? null
+    return decide(to, pcHere ? 'telefon oddaje prowadzenie komputerowi' : 'telefon poza pierwszym planem oddaje prowadzenie')
   }
 
   if (current === self.computer) {
@@ -154,15 +186,19 @@ export function decideLeader(inp: LeaderInput): LeaderDecision {
   const leaderPeer = current ? inp.peers.find((p) => p.presence.computer === current) : undefined
   // At the start (no belief yet) a leader found by its own claim has claimed; later only a claim seen counts.
   const claimed = inp.current == null ? leaderPeer?.presence.seenLeader === current : inp.currentClaimed === true
-  const handedTo = claimed && leaderPeer?.presence.seenLeader && leaderPeer.presence.seenLeader !== current ? leaderPeer.presence.seenLeader : null
-  const closed = leaderPeer?.presence.state === 'closed'
+  const pointed = claimed && leaderPeer?.presence.seenLeader && leaderPeer.presence.seenLeader !== current ? leaderPeer.presence.seenLeader : null
+  // A phone pointing at another phone while a PC is present hands nothing over: the PC takes the lead as that phone leaves (D805).
+  const handedTo = pointed && mayTake(pointed) ? pointed : null
+  // A phone leader off the foreground has left the lead, as one closed (D805).
+  const closed = !!leaderPeer && countsClosed(leaderPeer.presence)
   const silent = !leaderPeer || now - leaderPeer.fileSeenAt >= SILENT_MS
   // The leader runs older rules while this one has the newest and presence: it gives way by itself (its own `mayLead`),
   // pointing at the latest present – taken over only then, as at any change of computers, so two never lead at once
   // while its file comes (A8-08); silent or closed – as below.
   if (handedTo) return decide(handedTo, current && !mayLead(current) ? 'prowadzący ze starszymi regułami oddał prowadzenie' : 'prowadzący oddał prowadzenie')
-  if (closed || silent) return decide(latest(current), closed ? 'prowadzący zamknięty' : 'prowadzący bez obecności od 10 min')
-  return decide(current, 'prowadzi inny komputer')
+  const phoneLeads = !!leaderPeer && deviceOf(leaderPeer.presence) === 'phone'
+  if (closed || silent) return decide(latest(current), closed ? (phoneLeads && leaderPeer.presence.state !== 'closed' ? 'telefon prowadzący zszedł z pierwszego planu' : 'prowadzący zamknięty') : 'prowadzący bez obecności od 10 min')
+  return decide(current, phoneLeads && pcHere ? 'prowadzi telefon – czeka, aż odda prowadzenie' : 'prowadzi inny komputer')
 }
 
 /**
@@ -172,14 +208,20 @@ export function decideLeader(inp: LeaderInput): LeaderDecision {
  * a lecture now; a tie goes to the leader, then to the lower id. Null: none (only the recording ones). Without OneDrive
  * running here no computer is taken for asleep for lack of changes (as for leading); a presence file without a „last
  * presence” (an app started again with nobody at it) has none, whenever this computer saw it change.
+ * D806: with a PC present (this one, or another one awake) the tones play on a PC – a phone stays silent; without one, on the phone with
+ * the latest presence. A phone off the foreground counts as closed (`countsClosed`).
  */
-export function soundComputer(inp: { now: number; self: { computer: string; lastPresence: number | null; soundPresence?: number | null }; peers: readonly Peer[]; leader: string | null; recorders: readonly string[]; oneDriveRunning: boolean }): string | null {
+export function soundComputer(inp: { now: number; self: { computer: string; lastPresence: number | null; soundPresence?: number | null; device?: Device }; peers: readonly Peer[]; leader: string | null; recorders: readonly string[]; oneDriveRunning: boolean }): string | null {
   const { now } = inp
   const NONE = Number.NEGATIVE_INFINITY
+  const awake = inp.peers.filter((p) => !countsClosed(p.presence) && !(inp.oneDriveRunning && now - p.fileSeenAt >= SILENT_MS && p.fileSeenAt <= now))
+  const selfDevice = inp.self.device ?? 'pc'
+  const pcHere = selfDevice === 'pc' || awake.some((p) => deviceOf(p.presence) === 'pc')
+  const plays = (d: Device) => !pcHere || d === 'pc'
   // The screen unlocked on the computer holding a passive block's sleep counts as a presence here only (D331).
-  const times = new Map<string, number>([[inp.self.computer, Math.max(inp.self.lastPresence ?? NONE, inp.self.soundPresence ?? NONE)]])
-  for (const p of inp.peers) {
-    if (p.presence.state === 'closed' || (inp.oneDriveRunning && now - p.fileSeenAt >= SILENT_MS && p.fileSeenAt <= now)) continue
+  const times = new Map<string, number>(plays(selfDevice) ? [[inp.self.computer, Math.max(inp.self.lastPresence ?? NONE, inp.self.soundPresence ?? NONE)]] : [])
+  for (const p of awake) {
+    if (!plays(deviceOf(p.presence))) continue
     const presence = (p.presence.lastPresence == null ? null : presenceTime(p, now)) ?? NONE
     const sound = p.presence.soundPresence == null ? NONE : Math.min(p.soundSeenAt ?? p.presence.soundPresence, now)
     times.set(p.presence.computer, Math.max(presence, sound))
@@ -200,12 +242,13 @@ export function soundComputer(inp: { now: number; self: { computer: string; last
 /**
  * The gate of the minutes (spec „Minuta jest zapisywana dopiero wtedy …”): the latest instant up to which every computer
  * with a fresh presence has written its presence after it, and the last event that presence names is already visible in
- * its log. A computer nobody uses writes its presence every 5 min, so minutes never wait for its events.
+ * its log. A computer nobody uses writes its presence every 5 min, so minutes never wait for its events. A phone off the foreground writes
+ * nothing till it comes back (D805): like a closed computer, never waited for.
  */
 export function minuteGate(now: number, day: string, peers: readonly Peer[], visibleLast: Readonly<Record<string, number>>): number {
   let gate = now
   for (const p of peers) {
-    if (p.presence.state === 'closed' || now - p.fileSeenAt >= FRESH_MS) continue
+    if (countsClosed(p.presence) || now - p.fileSeenAt >= FRESH_MS) continue
     const named = p.presence.lastEvents[day] ?? -1
     const visible = visibleLast[p.presence.computer] ?? -1
     // Its presence is after the minute only up to the moment this computer saw it written.

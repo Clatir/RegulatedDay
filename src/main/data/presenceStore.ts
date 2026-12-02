@@ -46,11 +46,12 @@ export class PresenceStore {
   readonly clockAhead = new Map<string, number>()
   problems: Array<{ file: string; why: string }> = []
 
+  /** `initial.device` – the device this one is (T4001); left out – a PC: the own file always names it. */
   constructor(
     private readonly o: { fs: DataFs; dataDir: string; computer: string; now: () => number },
     initial: Omit<Presence, 'writtenAt' | 'computer'>
   ) {
-    this.mine = { ...initial, computer: o.computer, writtenAt: o.now() }
+    this.mine = { ...initial, device: initial.device ?? 'pc', computer: o.computer, writtenAt: o.now() }
   }
 
   get own(): Presence {

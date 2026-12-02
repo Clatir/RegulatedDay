@@ -93,6 +93,8 @@ export interface HubOptions {
   computerName: string
   /** Windows' own id of this computer (its presence names it, A3-05). */
   windowsId?: () => string | null
+  /** The device (T4001; default – a PC): the phone's host opens the folder as „phone” (D809). */
+  device?: ServiceOptions['device']
   appVersion: string
   runId: string
   holidays: HolidayLookup
@@ -362,6 +364,7 @@ export class DataHub {
         computer: this.o.computer(),
         computerName: this.o.computerName,
         windowsId: this.o.windowsId?.() ?? null,
+        ...(this.o.device ? { device: this.o.device } : {}),
         appVersion: this.o.appVersion,
         runId: this.o.runId,
         holidays: this.o.holidays,

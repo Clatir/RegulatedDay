@@ -22,6 +22,7 @@ import type { DayTypeId } from './model/settings'
 import type { ZjazdDay, ZjazdWarning } from './import/zjazdy'
 import type { SeriesRule, SpecialDays } from './model/series'
 import type { SeriesPatch } from './engine/series'
+import type { Device } from './sync/presence'
 import type { AttachmentOwner } from './model/attachment'
 import type { IdentityKind } from './identity'
 import type { Rect } from './bounds'
@@ -447,9 +448,9 @@ export interface DataView {
   attachmentsMissing: string[]
   /**
    * Computers that have written a presence (for „komputer nagrywający”), this one first; another one still present carries
-   * the version of its app (D388: the warning under a long note).
+   * the version of its app (D388: the warning under a long note). A phone (`device: 'phone'`, T4001) is named „iPhone” (D800).
    */
-  computers: Array<{ id: string; name: string; appVersion?: string }>
+  computers: Array<{ id: string; name: string; appVersion?: string; device?: Device }>
   /** Own changes not yet in the folder (events and edits waiting for it, A3-07). */
   unsynced: number
   /** The data folder is not there now (its changes wait in the journal and the queue). */
@@ -485,6 +486,8 @@ export interface ComputerRow {
   state: string
   forgotten: boolean
   lastPresence: number | null
+  /** The device (T4001; left out – a PC): a phone is named „iPhone” (D800). */
+  device?: Device
 }
 
 /** Where the data of a folder moved: the new folder (as found from this computer), when and by which computer. */

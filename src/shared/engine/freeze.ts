@@ -10,7 +10,7 @@
  * nobody answered freezes as free (not a stationary „zjazd”).
  */
 import { compareEvents, isKnown, type AnyEvent, type CloseHow } from '../model/events'
-import type { Presence } from '../sync/presence'
+import { countsClosed, type Presence } from '../sync/presence'
 import { dayEnd, dayStart } from '../time/day'
 import { isIsoDate } from '../time/zone'
 import { computeDay, type DayContext, type DayState } from './day'
@@ -90,7 +90,8 @@ function waitingFor(inp: FreezeInput): string[] {
     // Last seen before the day began: waited for at most 24 h after its end.
     const stale = (p.lastPresence ?? 0) < start && (p.lastUse ?? 0) < start
     if (stale && inp.now >= end + STALE_WAIT_H * HOUR) continue
-    const after = p.writtenAt > end || p.state === 'closed'
+    // Closed – also a phone off the foreground (D805): it writes nothing till it comes back; only its last event is waited for.
+    const after = p.writtenAt > end || countsClosed(p)
     const named = p.lastEvents[inp.date] ?? -1
     if (!after || c.visibleLast < named) out.push(c.id)
   }

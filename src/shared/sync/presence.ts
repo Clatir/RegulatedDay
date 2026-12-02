@@ -15,6 +15,14 @@ export const FRESH_MS = 10 * 60_000
 
 export type PresenceState = 'used' | 'idle' | 'disconnect' | 'fewer' | 'closed'
 
+/**
+ * The kind of device a presence is of (T4001): a PC, or the phone (D800) – one more „computer” of the folder that is never a presence at
+ * the computer (D809). A file without it is a PC's (older versions).
+ */
+export type Device = 'pc' | 'phone'
+/** How the window names a phone (D800): a short name, whatever the phone calls itself. */
+export const PHONE_NAME = 'iPhone'
+
 export interface VersionRun {
   version: string
   firstRun: number
@@ -52,7 +60,21 @@ export interface Presence {
   lastEvents: Record<string, number>
   /** This computer's clock when it wrote the file. */
   writtenAt: number
+  /** The device (T4001); left out – a PC. `presenceFrom` always gives it. */
+  device?: Device
 }
+
+/** The device of a presence: a PC unless it says „phone”. */
+export const deviceOf = (p: { device?: Device }): Device => p.device ?? 'pc'
+
+/**
+ * Closed for the rules of computers – leading, the sound, the gate of minutes, freezing: „closed”, or a phone off the foreground (its
+ * state other than „used”, D805): it neither leads nor writes anything until it comes back, as an app closed.
+ */
+export const countsClosed = (p: { state: string; device?: Device }): boolean => p.state === 'closed' || (p.device === 'phone' && p.state !== 'used')
+
+/** The name the window gives a device: a phone – „iPhone” (D800); a PC – its own name, its id without one. */
+export const deviceName = (p: { name: string; computer: string; device?: Device }): string => (p.device === 'phone' ? PHONE_NAME : p.name || p.computer)
 
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -88,7 +110,8 @@ export function presenceFrom(raw: unknown): Presence | null {
     seenLeader: typeof raw.seenLeader === 'string' ? raw.seenLeader : null,
     settled: raw.settled === true,
     lastEvents,
-    writtenAt
+    writtenAt,
+    device: raw.device === 'phone' ? 'phone' : 'pc'
   }
 }
 

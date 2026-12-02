@@ -76,6 +76,14 @@ describe('kiedy prowadzący zamraża', () => {
     expect(freezeDecision({ ...base, computers: [self, { ...old, presence: presence({ writtenAt: END - H, state: 'closed' }) }] })).toMatchObject({ freeze: true })
   })
 
+  it('telefon w tle (D805) liczy się jak zamknięty: czeka tylko na jego ostatnie zdarzenie, nie na obecność po końcu dnia', () => {
+    const ph = (o: Partial<Presence>, visibleLast: number) => ({ id: 'iphone-a1b2c3', self: false, presence: presence({ computer: 'iphone-a1b2c3', device: 'phone', writtenAt: END - H, lastEvents: { [DATE]: 9 }, ...o }), visibleLast })
+    expect(freezeDecision({ ...base, computers: [self, ph({ state: 'idle' }, 9)] })).toMatchObject({ freeze: true, how: 'ready' })
+    expect(freezeDecision({ ...base, computers: [self, ph({ state: 'idle' }, 5)] })).toMatchObject({ freeze: false, why: 'czeka na zapisy: iphone-a1b2c3' })
+    // On the foreground (its last file before the day's end): it may still write – waited for like a PC.
+    expect(freezeDecision({ ...base, computers: [self, ph({ state: 'used' }, 9)] })).toMatchObject({ freeze: false })
+  })
+
   it('komputer widziany ostatnio przed początkiem dnia czeka najwyżej 24 h po końcu dnia', () => {
     const stale = { id: 'lap', self: false, presence: presence({ lastPresence: dayStart(DATE) - 5 * H, lastUse: dayStart(DATE) - 5 * H, writtenAt: dayStart(DATE) - 5 * H }), visibleLast: -1 }
     expect(freezeDecision({ ...base, openedAt: END, now: END + 23 * H, computers: [self, stale] })).toMatchObject({ freeze: false })
