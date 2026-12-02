@@ -104,9 +104,10 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 22. **Ciąg telefonu – RD na iPhone'a (D800–D813, T4000+) – W TOKU od 2.12 22:15.** Gałąź `claude/telefon` (drzewo `.claude/worktrees/wtel`, od `main` d5da1e52),
     plan i podział – `docs/plan.md` „Ciąg telefonu”. Użytkownik nieobecny do ok. 7:00 3.12 (D813): pytania według rekomendacji, sprawy wyglądu – graficzne
     podsumowanie (artefakt) na powrót. Jeden PR i jedno wydanie na końcu (D802). Rano użytkownik: rejestracja Azure (D807), AltServer + AltStore na PC i iPhonie.
-    Stan 3.12 ok. 0:00: T0, TEL7a (CI `ios` zielone – `.ipa` z run 46974314549), TEL2 i TEL1 scalone do `claude/telefon`; przeglądy xhigh
-    TEL1 (6 important) i TEL2 (10 important) → poprawki w drzewach `wtel1`/`wtel2` (wykonawcy); TEL3 (host) – drzewo `wtel3`, wykonawca.
-    Decyzje bez pytania: D814 (dzień tylko z telefonem = bez obecności – do potwierdzenia), D815, D816.
+    Stan 3.12 ok. 0:45: scalone do `claude/telefon` – T0, TEL7a (CI `ios` zielone), TEL1 + poprawki r1, TEL2 + poprawki r1, TEL3 (host;
+    8003 testy, E2E telefonu 5/5). W toku: poprawki r2 TEL1 (`wtel1`) i TEL2 (`wtel2`), przegląd xhigh TEL3, TEL4 (Dziś, powłoka – `wtel4`),
+    TEL5 (pozostałe ekrany – `wtel5`). Po nich: TEL6 (gesty), TEL7b (wydanie), pełne CI, podsumowanie graficzne na 7:00.
+    Decyzje bez pytania: D814 (dzień tylko z telefonem = bez obecności – do potwierdzenia), D815, D816, D817 (układ telefonu).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
