@@ -60,13 +60,14 @@ beforeEach(async () => {
   await engine.init()
 })
 
-/** The folder opened on the phone as the data folder of a computer (TEL1 adds the option `device: 'phone'` here). */
+/** The folder opened on the phone as the phone's data folder (`device: 'phone'`, T4010). */
 function open(): Promise<DataFolder> {
   return DataFolder.open({
     fs: nodeFs,
     dataDir: MIRROR,
     stateDir: STATE,
     computer: PHONE,
+    device: 'phone',
     computerName: 'iPhone',
     appVersion: '1.48.0',
     clock: { wall: () => now, mono: () => now },
@@ -97,6 +98,10 @@ describe('telefon: folder danych komputera nad lustrem OneDrive', () => {
     const folder = await open()
     const r = await folder.check()
     expect(r.problems).toEqual([])
+    // The phone writes no observation of its own (T4015, D809) – an event of the phone's goes through the journal.
+    expect((await folder.readDay(DAY)).events.some((e) => e.c === PHONE)).toBe(false)
+    folder.append({ day: DAY, dom: 'meta', k: 'observe.alive', at: now })
+    await folder.check()
     // The journal lives in the phone's state – never a file to upload.
     expect(vfs.get(`${STATE}/journal.v1.jsonl`)?.data?.length).toBeGreaterThan(0)
     expect(vfs.dirtyEntries().every((e) => e.path.startsWith(`${MIRROR}/`))).toBe(true)
@@ -104,12 +109,12 @@ describe('telefon: folder danych komputera nad lustrem OneDrive', () => {
     const day = await folder.readDay(DAY)
     expect(day.complete).toBe(true)
     expect(day.events.some((e) => e.c === 'pca')).toBe(true)
-    expect(day.events.some((e) => e.c === PHONE && e.k === 'observe.from')).toBe(true)
+    expect(day.events.some((e) => e.c === PHONE && e.k === 'observe.alive')).toBe(true)
 
     await engine.push()
-    expect(JSON.parse(onDrive(paths.presence(PHONE))!)).toMatchObject({ computer: PHONE, name: 'iPhone', appVersion: '1.48.0' })
+    expect(JSON.parse(onDrive(paths.presence(PHONE))!)).toMatchObject({ computer: PHONE, device: 'phone', name: 'iPhone', appVersion: '1.48.0' })
     const first = events(onDrive(paths.log(DAY, PHONE)))
-    expect(first.map((e) => e.k)).toContain('observe.from')
+    expect(first.map((e) => e.k)).toContain('observe.alive')
 
     // More events: the whole file goes again (Graph does not append), over the version there.
     now += 61_000
