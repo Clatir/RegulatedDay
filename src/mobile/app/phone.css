@@ -5,3 +5,45 @@
 @import '../../renderer/styles/index.css';
 @source '../../renderer';
 @source '..';
+
+/*
+ * Touch (TEL4, D813): the computers' small controls grow in the phone's window – buttons and fields to a finger's size (the sheets and
+ * the menu have their own). Under the window's `data-compact` only; the computers' styles stay as they are.
+ */
+[data-compact='true'] .btn {
+  min-height: 44px;
+}
+[data-compact='true'] .chip {
+  min-height: 36px;
+}
+[data-compact='true'] .input {
+  min-height: 44px;
+}
+/* The bar of the window (timer, „Start”, „+ Skrzynka”, „⋯”): its buttons are the timer's – a finger's size. */
+[data-compact='true'] header button {
+  min-height: 44px;
+  padding-inline: 12px;
+}
+[data-compact='true'] [data-testid='case-plan'] {
+  min-height: 44px;
+  padding-inline: 8px;
+}
+[data-testid='phone-quick-sheet'] .input {
+  min-height: 44px;
+  font-size: 16px;
+}
+[data-compact='true'] [data-testid='case-expand'] {
+  min-width: 36px;
+  min-height: 44px;
+}
+
+/* The toasts stand above the menu at the bottom, not under it (the menu is ~56 px and the home indicator's area). */
+[data-toast] {
+  bottom: calc(68px + env(safe-area-inset-bottom));
+  left: 12px;
+  align-items: stretch;
+}
+[data-toast] button {
+  min-height: 44px;
+  padding-inline: 10px;
+}

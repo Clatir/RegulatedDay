@@ -86,7 +86,8 @@ test('logowanie, wybór folderu, „Dziś” z dniem zapisanym przez komputer, z
   // The next week's notices given to iOS: „za 5 min” before tomorrow's fixed session (D806).
   await expect.poll(() => page.evaluate(() => window.__RD_NOTICES__?.planned.map((n) => n.title) ?? []), { timeout: 15_000 }).toContain('Sesja testowa o 15:00')
   // The phone's settings: the switch of notifications and the line for what only a computer sets (D812).
-  await page.getByTestId('phone-nav-phone').click()
+  await page.getByTestId('phone-nav-more').click()
+  await page.getByTestId('phone-more-phone').click()
   await expect(page.getByTestId('phone-settings-folder')).toContainText('Regulated Day')
   await expect(page.getByTestId('phone-pc-only')).toBeVisible()
   await page.getByTestId('phone-notify').click()

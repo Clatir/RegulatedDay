@@ -82,7 +82,14 @@ export function useHotkeys(): void {
   }, [])
 }
 
-function Header({ children }: { children: ReactNode }) {
+function Header({ children, compact }: { children: ReactNode; compact?: boolean }) {
+  // The phone (TEL4, D813): no name – the bar takes the whole width.
+  if (compact)
+    return (
+      <header className="flex shrink-0 items-center border-b border-line bg-bg px-2 py-1.5" data-testid="phone-header">
+        <div className="min-w-0 flex-1">{children}</div>
+      </header>
+    )
   return (
     <header className="flex shrink-0 items-center gap-3 border-b border-line bg-bg px-3 py-2">
       <span className="shrink-0 text-[15px] font-medium tracking-wide text-fg" data-testid="app-name">
@@ -134,7 +141,7 @@ export function App() {
     // Below 1024×700 (a small work area, the scale 150 %) the whole window scrolls vertically.
     <div className={compact ? 'flex h-full min-h-0 flex-col overflow-y-auto' : 'flex h-full min-h-[460px] flex-col overflow-y-auto'} data-testid="main-window" data-compact={compact ? 'true' : undefined}>
       {/* The same bar as in the icon's panel and on the desktop bar (the engine's view, a neutral line without a folder). */}
-      <Header>{view && <Bar view={view} mode="main" grows="down" />}</Header>
+      <Header compact={compact}>{view && <Bar view={view} mode="main" grows="down" />}</Header>
       <Banners />
       <QuestionsBanner />
       <ProblemsBanner />

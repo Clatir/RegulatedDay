@@ -38,6 +38,13 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   Ostrzeżenia wersji – `shared/phoneVersion.ts` (D810, D815: `PHONE_SUPPORT_FROM` 1.48.0). Start: `globals.ts` (Buffer, `process`) pierwszy,
   `phone.ts` (fazy, D811 – `findDataFolders` i potwierdzenie), `platform.ts` (Capacitor / atrapy `__RD_PHONE_TEST__`, `__RD_NOTICES__`),
   `app/` (`Connect`, `Shell` – `App` w `CompactContext`, `PhoneSettings`); style `app/phone.css` (`@source` renderera).
+- Powłoka i „Dziś” (TEL4, D813, T4200–T4249): `app/Shell.tsx` – dolne menu **Dziś · Tydzień · + · Sprawy · Więcej** (`phone-nav-*`; ≥ 44 px, `env(safe-area-inset-bottom)`, aktywna
+  pozycja `aria-current`; „Dziś” dotknięte na „Dziś” = `openDay(null)`), „+” = arkusz szybkiego wpisu z dołu (`QuickApp onSaved/onDone` – ten sam `quickAdd` co okno „Do skrzynki”; zapis zamyka
+  arkusz i daje dymek), „Więcej” = lista `MORE_PAGES` z `PAGE_LABEL` + „Telefon” + „Szukaj” (`openSearch`). `App` stale zamontowany (stan dnia i panelu przeżywa „Więcej” i ustawienia telefonu);
+  zmiana `ui.page`/`day` od środka (Ctrl K, „← Tydzień”) wraca na okno. Nagłówek okna bez napisu „Regulated Day” (`App Header compact`), pasek na całą szerokość. Panel bloku – arkusz od dołu
+  (`CompactPanel`/`BlockSheet`: „×”, tło, przesunięcie uchwytu w dół ≥ 90 px albo szybko; `[data-phone-sheet]` należy do `DRAFT_OWN`); panel boczny „Dziś” – zwijana sekcja „Dzień” pod osią
+  (`SidePanel compact`, domyślnie zwinięta, podsumowanie `daySummary`; karty rutyn poza zwinięciem). Zmiany w `src/renderer` tylko za `CompactContext`; powiększenie dotykowe i dymki nad menu –
+  `phone.css` (`[data-compact='true']`), bez zmian stylów komputera. Bez przeciągania bloków i spraw (TEL6). Testy: `tests/e2e-mobile/tel4.spec.ts` (`RD_SHOTS=<folder>` zapisuje zrzuty), `tests/web/tel4-today.test.ts`.
 - Build: `vite.mobile.config.mts` → `out/mobile`, Capacitor 8 (`ios/`, `app.regulatedday.ios`, T4130–T4132). Mac nie
   istnieje: `.ipa` i WebKit tylko w CI (`ios`, T4134); start telefonu musi wypisać `RD_PHONE_BOOT_OK`.
 - Testy: `tests/mobile` (Vitest `mobile`, `fakeGraph.ts` – `FakeDrive`, `fakeIdb.ts`; `host.test.ts` – host z `start` ze zegarem testu),
