@@ -40,6 +40,7 @@ import { DAYS_VIEW_MAX, type DaysView, type WeekView } from '@shared/engine/week
 import type { MonthView } from '@shared/engine/calendarViews'
 import { goalsPatchFrom, isMonth } from '@shared/model/goals'
 import { keptOnRestore, rdFrom, type RdFile } from '@shared/model/rd'
+import { deviceName, type Device } from '@shared/sync/presence'
 import { requestCounters } from '@shared/engine/requests'
 import type { AnyEvent } from '@shared/model/events'
 import { logicalDayOf, placeLogical, weekStart } from '@shared/time/day'
@@ -583,7 +584,7 @@ export class DataHub {
       computer: this.o.computer(),
       computerName: this.o.computerName,
       ...records,
-      computers: f?.computers ?? [{ id: this.o.computer(), name: this.o.computerName }],
+      computers: f?.computers ?? [this.selfRow()],
       unsynced: f?.unsynced ?? 0,
       away: f?.unavailable ?? false,
       backup: this.backupView(records.rd, f ? f.clock.now() : Date.now()),
@@ -1429,7 +1430,13 @@ export class DataHub {
 
   /** The computers of the folder for the settings (A3-13); without a folder only this one. */
   async computerList(): Promise<ComputerRow[]> {
-    return (await this.service?.folder?.computerList()) ?? [{ id: this.o.computer(), name: this.o.computerName, self: true, seenAt: null, state: 'used', forgotten: false, lastPresence: null }]
+    return (await this.service?.folder?.computerList()) ?? [{ ...this.selfRow(), self: true, seenAt: null, state: 'used', forgotten: false, lastPresence: null }]
+  }
+
+  /** This device without a folder open: named as the folder would name it (a phone – „iPhone”, T4018), with its device. */
+  private selfRow(): { id: string; name: string; device: Device } {
+    const device = this.o.device ?? 'pc'
+    return { id: this.o.computer(), name: deviceName({ name: this.o.computerName, computer: this.o.computer(), device }), device }
   }
 
   /** The days the morning shows to close, each with its ritual (from the ritual's first day, D320). */

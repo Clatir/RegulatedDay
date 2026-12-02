@@ -9,6 +9,7 @@ import { plDate } from '@shared/format'
 import { lectureJson } from '@shared/model/defaults'
 import { newId } from '@shared/model/ids'
 import type { LectureSeries } from '@shared/model/plan'
+import { recorderChoices } from '@shared/sync/presence'
 import { Choice, DateField, DurationField, EndField, TextField, TimeField } from '../../components/fields'
 import { Section } from '../../components/ui'
 import { saveRecord, tryRemoveRecord, updateRecord, useData } from '../../store/data'
@@ -64,7 +65,8 @@ function Lecture({ l, today }: { l: LectureSeries; today: string }) {
           className="w-[210px]"
           aria-label="Rodzaj"
         />
-        <Choice value={l.recorder ?? '-'} options={[{ value: '-', label: 'nagrywa: nie wskazano' }, ...computers.map((c) => ({ value: c.id, label: `nagrywa: ${c.name}` }))]} onChange={(v) => set({ recorder: v === '-' ? null : v })} className="w-[200px]" aria-label="Komputer nagrywający" />
+        {/* D816: no phone to choose (one chosen before stays shown). */}
+        <Choice value={l.recorder ?? '-'} options={[{ value: '-', label: 'nagrywa: nie wskazano' }, ...recorderChoices(computers, l.recorder ?? null).map((c) => ({ value: c.id, label: `nagrywa: ${c.name}` }))]} onChange={(v) => set({ recorder: v === '-' ? null : v })} className="w-[200px]" aria-label="Komputer nagrywający" />
         <span className="flex-1" />
         <button type="button" className="text-[12px] text-muted hover:text-rose" onClick={() => void remove()}>
           Usuń

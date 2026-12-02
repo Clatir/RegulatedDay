@@ -21,6 +21,14 @@ import { FRESH_MS, countsClosed, deviceOf, type Device, type Presence, type Pres
 export const HANDOVER_MS = 150_000
 export const SILENT_MS = 10 * 60_000
 
+/**
+ * A phone gone silent (T4028): its file unchanged for 10 min by this computer's clock while OneDrive runs here (without it nobody is taken for
+ * asleep for lack of changes). iOS may suspend the app before it writes „idle”: for the bar's lines, the freezing and the list of computers it
+ * is off the foreground, as one closed – never „Brak zmian z iPhone”, never 72 h of waiting. Leading already leaves a silent device out.
+ */
+export const phoneSilent = (p: { presence: { device?: Device }; fileSeenAt: number }, now: number, oneDriveRunning: boolean): boolean =>
+  deviceOf(p.presence) === 'phone' && oneDriveRunning && now - p.fileSeenAt >= SILENT_MS && p.fileSeenAt <= now
+
 export interface Peer {
   presence: Presence
   /** This computer's clock when it saw the peer's „last presence” change; null before it saw a change. */
@@ -143,7 +151,9 @@ export function decideLeader(inp: LeaderInput): LeaderDecision {
   if (!awake.length && holder == null) return selfMay ? decide(self.computer, 'żaden inny komputer nie ma świeżej obecności') : decide(null, 'telefon poza pierwszym planem – nikt nie prowadzi')
 
   if (!self.oneDriveRunning) {
-    const othersSilent = present.every((p) => {
+    // Only those that may lead here count – beside a PC, of the phones only the one leading (T4025): a phone in your hand never holds a PC back.
+    const others = holder == null ? awake : [...awake, ...phones.filter((p) => p.presence.computer === holder)]
+    const othersSilent = others.every((p) => {
       const t = presenceTime(p, now)
       return t == null || now - t >= SILENT_MS
     })
@@ -154,8 +164,10 @@ export function decideLeader(inp: LeaderInput): LeaderDecision {
 
   let current = inp.current
   if (current == null) {
-    // At the start: a fresh peer that leads (points at itself) keeps leading – a phone too, till it hands over; else the latest presence.
-    current = claimer(awake) ?? holder ?? latest()
+    // At the start: a fresh peer that leads (points at itself) keeps leading – a phone too, till it hands over; else the latest presence. A
+    // device that may not lead (a phone beside a PC) points at a PC even without any presence there – the lowest id, as when it hands the lead
+    // over: a PC that took it for the leader waits for its pointing (T4024).
+    current = claimer(awake) ?? holder ?? latest() ?? (selfMay ? null : ([...byId.keys()].sort()[0] ?? null))
   }
 
   if (current === self.computer && !selfMay) {
@@ -209,9 +221,17 @@ export function decideLeader(inp: LeaderInput): LeaderDecision {
  * running here no computer is taken for asleep for lack of changes (as for leading); a presence file without a „last
  * presence” (an app started again with nobody at it) has none, whenever this computer saw it change.
  * D806: with a PC present (this one, or another one awake) the tones play on a PC – a phone stays silent; without one, on the phone with
- * the latest presence. A phone off the foreground counts as closed (`countsClosed`).
+ * the latest presence. A phone off the foreground counts as closed (`countsClosed`), this one too (its `state`).
  */
-export function soundComputer(inp: { now: number; self: { computer: string; lastPresence: number | null; soundPresence?: number | null; device?: Device }; peers: readonly Peer[]; leader: string | null; recorders: readonly string[]; oneDriveRunning: boolean }): string | null {
+export function soundComputer(inp: {
+  now: number
+  /** `state` – its own presence's: a phone plays only on the foreground („used”, T4027); a PC's is not read. */
+  self: { computer: string; lastPresence: number | null; soundPresence?: number | null; device?: Device; state?: PresenceState }
+  peers: readonly Peer[]
+  leader: string | null
+  recorders: readonly string[]
+  oneDriveRunning: boolean
+}): string | null {
   const { now } = inp
   const NONE = Number.NEGATIVE_INFINITY
   const awake = inp.peers.filter((p) => !countsClosed(p.presence) && !(inp.oneDriveRunning && now - p.fileSeenAt >= SILENT_MS && p.fileSeenAt <= now))
@@ -219,7 +239,8 @@ export function soundComputer(inp: { now: number; self: { computer: string; last
   const pcHere = selfDevice === 'pc' || awake.some((p) => deviceOf(p.presence) === 'pc')
   const plays = (d: Device) => !pcHere || d === 'pc'
   // The screen unlocked on the computer holding a passive block's sleep counts as a presence here only (D331).
-  const times = new Map<string, number>(plays(selfDevice) ? [[inp.self.computer, Math.max(inp.self.lastPresence ?? NONE, inp.self.soundPresence ?? NONE)]] : [])
+  const selfPlays = plays(selfDevice) && (selfDevice === 'pc' || inp.self.state === 'used')
+  const times = new Map<string, number>(selfPlays ? [[inp.self.computer, Math.max(inp.self.lastPresence ?? NONE, inp.self.soundPresence ?? NONE)]] : [])
   for (const p of awake) {
     if (!plays(deviceOf(p.presence))) continue
     const presence = (p.presence.lastPresence == null ? null : presenceTime(p, now)) ?? NONE
@@ -243,14 +264,19 @@ export function soundComputer(inp: { now: number; self: { computer: string; last
  * The gate of the minutes (spec „Minuta jest zapisywana dopiero wtedy …”): the latest instant up to which every computer
  * with a fresh presence has written its presence after it, and the last event that presence names is already visible in
  * its log. A computer nobody uses writes its presence every 5 min, so minutes never wait for its events. A phone off the foreground writes
- * nothing till it comes back (D805): like a closed computer, never waited for.
+ * nothing till it comes back (D805): no presence after the minute is waited for – only the last event its presence names, which may come
+ * after the presence saying „idle” (T4023, as the freezing waits for it).
  */
 export function minuteGate(now: number, day: string, peers: readonly Peer[], visibleLast: Readonly<Record<string, number>>): number {
   let gate = now
   for (const p of peers) {
-    if (countsClosed(p.presence) || now - p.fileSeenAt >= FRESH_MS) continue
+    if (now - p.fileSeenAt >= FRESH_MS) continue
     const named = p.presence.lastEvents[day] ?? -1
     const visible = visibleLast[p.presence.computer] ?? -1
+    if (countsClosed(p.presence)) {
+      if (deviceOf(p.presence) === 'phone' && named > visible) gate = Number.NEGATIVE_INFINITY
+      continue
+    }
     // Its presence is after the minute only up to the moment this computer saw it written.
     const upTo = named > visible ? Number.NEGATIVE_INFINITY : Math.min(p.fileSeenAt, now)
     gate = Math.min(gate, upTo)

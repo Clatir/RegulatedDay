@@ -25,9 +25,11 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
 - Telefon (D805, D806, D809, D810, T4001): `DataFolder.open({ device: 'phone' })` (też `ServiceOptions`/`HubOptions.device`; domyślnie
   `'pc'`) – obecność z `device`, brak pola = PC (`presenceFrom`, `deviceOf`). Telefon nigdy nie jest obecnością przy komputerze: bez
   `observe.*`, `gap.*`, `presence.first`, `lastUse`/`lastOutsideInput`, `regenPresent` = false (`atComputer` w `folder.ts`). Telefon poza
-  pierwszym planem (stan ≠ `used`) liczy się jak zamknięty (`countsClosed`: prowadzenie, dźwięk, `minuteGate`, `waitingFor`, `mayFreeze`,
-  „Brak zmian z …”). `decideLeader`: przy obecnym PC prowadzą tylko PC (telefon bez reguł wersji i rywalizacji), telefon, który prowadził,
-  oddaje je wskazaniem PC (T415); bez PC – telefony na pierwszym planie (`self.state`). `soundComputer`: przy obecnym PC tylko PC.
+  pierwszym planem (stan ≠ `used`) liczy się jak zamknięty (`countsClosed`: prowadzenie, dźwięk – też własny `self.state`, `waitingFor`,
+  `mayFreeze`, „Brak zmian z …”, wiersz „w tle”); `minuteGate` nie czeka na jego obecność, ale czeka na jego ostatnie zdarzenie (T4023);
+  plik milczący 10 min (`phoneSilent`) – też jak zamknięty w `syncState`, `waitingFor` (`silent`) i liście (T4028). `decideLeader`: przy
+  obecnym PC prowadzą tylko PC (telefon bez reguł wersji, rywalizacji i `othersSilent`), telefon, który prowadził, oddaje je wskazaniem PC
+  (T415; bez obecności PC – najniższy id, T4024); bez PC – telefony na pierwszym planie (`self.state`). `soundComputer`: przy obecnym PC tylko PC.
   Nazwa w oknie – `deviceName` („iPhone”); `newerVersionPeer` (`sync/versions.ts`) – nowsza wersja na innym urządzeniu.
 - `main/data/fsio.ts` – `DataFs` (prawdziwy i w testach wadliwy); błąd listy = wyjątek („nieznane”), brak = [].
 - `main/data/eventLog.ts` – lokalny dziennik → log na OneDrive, `ensure` (brakujące zdarzenia, własne kopie
@@ -65,7 +67,9 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
 - Log: `log/RRRR/RRRR-MM-DD/<komputer>.jsonl`, linia = zdarzenie z `id c n t l v day dom k` + pola rodzaju.
   Działania automatyczne mają `id` wyliczone (`derivedId(dzień, reguła…)`): `day.create`, `hardend.pass`.
 - Obecność: `.presence/<komputer>.json` (`presenceFrom`), m.in. `lastPresence`, `state`, `seenLeader`, `settled`,
-  `lastEvents` (ostatnie zdarzenie dnia), `writtenAt`, `device` (`'pc'` / `'phone'`; telefon – id `iphone-<6 hex>`).
+  `lastEvents` (ostatnie zdarzenie dnia), `writtenAt`, `device` (`'pc'` / `'phone'`; telefon – id `iphone-<6 hex>`). Telefon: czas
+  pierwszego planu w `phonePresence`, `lastPresence` w pliku pusty (`presenceFile`, T4021) – PC sprzed obsługi telefonu nie odda mu
+  prowadzenia; w pamięci (`presenceFrom`) – `lastPresence` jak u PC.
 - Stan folderu na komputerze: `%APPDATA%\Regulated Day\folders\<sha1>\` – `journal.v1.jsonl`, `queue.v1.json`,
   `life.json`/`closing.json` (znacznik życia folderu).
 - Kopie: `backups/daily/RRRR-MM-DD.zip`, `backups/weekly/RRRR-Www.zip`.

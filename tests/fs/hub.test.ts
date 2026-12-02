@@ -204,6 +204,15 @@ describe('folder danych okna głównego (DataHub)', () => {
     expect(opened).toEqual(['0.3.0'])
   })
 
+  it('bez otwartego folderu telefon jest w widoku i na liście „iPhone” z urządzeniem; PC – swoją nazwą (D800, T4018)', async () => {
+    const { hub } = hubWith({ computer: () => 'iphone-a1b2c3', computerName: 'iPhone Testowy', device: 'phone' })
+    expect((await hub.view()).computers).toEqual([{ id: 'iphone-a1b2c3', name: 'iPhone', device: 'phone' }])
+    expect(await hub.computerList()).toEqual([{ id: 'iphone-a1b2c3', name: 'iPhone', self: true, seenAt: null, state: 'used', forgotten: false, lastPresence: null, device: 'phone' }])
+    const pc = hubWith().hub
+    expect((await pc.view()).computers).toEqual([{ id: 'pca', name: 'PC A', device: 'pc' }])
+    expect((await pc.computerList())[0]).toMatchObject({ id: 'pca', name: 'PC A', device: 'pc' })
+  })
+
   it('ustawienia komputera nieczytelne: folder nieznany (nie kreator); odczytane bez folderu – kreator', () => {
     const { hub } = hubWith()
     hub.unknownFolder('config.json nieczytelny')

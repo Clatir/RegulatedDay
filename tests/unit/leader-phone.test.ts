@@ -118,27 +118,53 @@ describe('telefon prowadzi tylko bez obecnego PC i na pierwszym planie (D805)', 
     expect(decideLeader(onPhone({ self: { oneDriveRunning: false }, current: PH, peers: [pc('pca', T - 3 * 3_600_000, T - 3 * 3_600_000, { state: 'idle' })] }))).toMatchObject({ iLead: false })
     expect(decideLeader(onPhone({ self: { oneDriveRunning: false, lastPresence: T - 10_000 }, current: 'pca', peers: [pc('pca', T - 3 * 3_600_000, T - 3 * 3_600_000, { state: 'closed' })] }))).toMatchObject({ iLead: true })
   })
+
+  it('telefon uruchomiony obok PC bez obecności, który czeka na niego jako prowadzącego, wskazuje PC (zapas: najniższy identyfikator)', () => {
+    // The PC took the phone for the leader (the phone's last file pointed at itself); the phone's app starts again, no PC has a presence yet.
+    const d = decideLeader(onPhone({ peers: [pc('pca', null, T - 20_000, { lastPresence: null, state: 'idle', seenLeader: PH })] }))
+    expect(d).toMatchObject({ leader: 'pca', iLead: false })
+    // Two such PCs: the lower id, as when the phone hands the lead over.
+    const two = decideLeader(onPhone({ peers: [pc('pcb', null, T - 20_000, { lastPresence: null, state: 'idle', seenLeader: PH }), pc('pca', null, T - 20_000, { lastPresence: null, state: 'idle', seenLeader: PH })] }))
+    expect(two).toMatchObject({ leader: 'pca', iLead: false })
+    // The PC, which took the phone for the leader (seen claiming), sees it point at it: it takes the lead.
+    expect(decideLeader(onPc({ current: PH, currentClaimed: true, self: { lastPresence: null }, peers: [phone(T - 5_000, T - 5_000, { seenLeader: 'pca' })] }))).toMatchObject({ leader: 'pca', iLead: true })
+  })
+
+  it('PC bez działającego OneDrive przejmuje mimo świeżej obecności telefonu, który nie prowadzi; telefon prowadzący nadal wstrzymuje przejęcie', () => {
+    // The other PC led and has had no presence for 3 h; the phone in your hand (not leading) does not count beside a PC.
+    const d = decideLeader(onPc({ current: 'pcb', currentClaimed: true, self: { oneDriveRunning: false, lastPresence: T - 10_000 }, peers: [pc('pcb', T - 3 * 3_600_000, T - 3 * 3_600_000, { state: 'idle', seenLeader: 'pcb' }), phone(T - 5_000, T - 5_000, { seenLeader: 'pcb' })] }))
+    expect(d).toMatchObject({ leader: 'pca', iLead: true })
+    // A phone that leads (before the PC came) with a fresh presence: the PC without OneDrive does not take it for asleep.
+    const held = decideLeader(onPc({ current: PH, currentClaimed: true, self: { oneDriveRunning: false, lastPresence: T - 10_000 }, peers: [phone(T - 5_000, T - 5_000, { seenLeader: PH })] }))
+    expect(held).toMatchObject({ leader: PH, iLead: false })
+  })
 })
 
 describe('dźwięk przy obecnym PC gra na PC (D806)', () => {
-  const sound = (self: { computer: string; lastPresence: number | null; device?: 'pc' | 'phone' }, peers: Peer[], recorders: string[] = []) => soundComputer({ now: T, self, peers, leader: 'pca', recorders, oneDriveRunning: true })
+  const sound = (self: { computer: string; lastPresence: number | null; device?: 'pc' | 'phone'; state?: Presence['state'] }, peers: Peer[], recorders: string[] = []) => soundComputer({ now: T, self, peers, leader: 'pca', recorders, oneDriveRunning: true })
 
   it('PC obecny – gra PC, choć telefon ma nowszą obecność; z obu stron', () => {
     expect(sound({ computer: 'pca', lastPresence: T - 30 * 60_000 }, [phone(T - 5_000, T - 5_000)])).toBe('pca')
-    expect(sound({ computer: PH, lastPresence: T - 5_000, device: 'phone' }, [pc('pca', T - 30 * 60_000, T - 60_000)])).toBe('pca')
+    expect(sound({ computer: PH, lastPresence: T - 5_000, device: 'phone', state: 'used' }, [pc('pca', T - 30 * 60_000, T - 60_000)])).toBe('pca')
   })
 
   it('bez obecnego PC (zamknięty, milczy od 10 min) gra telefon', () => {
-    expect(sound({ computer: PH, lastPresence: T - 5_000, device: 'phone' }, [pc('pca', T - 60_000, T - 60_000, { state: 'closed' })])).toBe(PH)
-    expect(sound({ computer: PH, lastPresence: T - 5_000, device: 'phone' }, [pc('pca', T - 60_000, T - 11 * 60_000)])).toBe(PH)
+    expect(sound({ computer: PH, lastPresence: T - 5_000, device: 'phone', state: 'used' }, [pc('pca', T - 60_000, T - 60_000, { state: 'closed' })])).toBe(PH)
+    expect(sound({ computer: PH, lastPresence: T - 5_000, device: 'phone', state: 'used' }, [pc('pca', T - 60_000, T - 11 * 60_000)])).toBe(PH)
   })
 
   it('PC nagrywający wykład – nikt nie gra (telefon przy obecnym PC nadal bez dźwięku)', () => {
-    expect(sound({ computer: PH, lastPresence: T - 5_000, device: 'phone' }, [pc('pca', T - 60_000, T - 60_000)], ['pca'])).toBeNull()
+    expect(sound({ computer: PH, lastPresence: T - 5_000, device: 'phone', state: 'used' }, [pc('pca', T - 60_000, T - 60_000)], ['pca'])).toBeNull()
   })
 
   it('telefon poza pierwszym planem nie gra', () => {
-    expect(sound({ computer: PH, lastPresence: T - 60_000, device: 'phone' }, [peer('iphone-ffffff', T - 5_000, T - 5_000, { device: 'phone', state: 'idle' })])).toBe(PH)
+    expect(sound({ computer: PH, lastPresence: T - 60_000, device: 'phone', state: 'used' }, [peer('iphone-ffffff', T - 5_000, T - 5_000, { device: 'phone', state: 'idle' })])).toBe(PH)
+  })
+
+  it('ten telefon poza pierwszym planem nie wybiera siebie (czyta własny stan)', () => {
+    expect(sound({ computer: PH, lastPresence: T - 5_000, device: 'phone', state: 'idle' }, [])).toBeNull()
+    // Another phone on the foreground plays, though this one had the newer presence.
+    expect(sound({ computer: PH, lastPresence: T - 5_000, device: 'phone', state: 'idle' }, [peer('iphone-ffffff', T - 60_000, T - 60_000, { device: 'phone' })])).toBe('iphone-ffffff')
   })
 })
 
@@ -153,5 +179,13 @@ describe('bramka minut i telefon', () => {
   it('telefon w tle niczego już nie zapisze – minuty na niego nie czekają (jak na zamknięty komputer)', () => {
     const p = phone(T - 5 * 60_000, T - 5 * 60_000, { state: 'idle', lastEvents: { [DAY]: 4 } })
     expect(minuteGate(T, DAY, [p], { [PH]: 4 })).toBe(T)
+  })
+
+  it('telefon w tle, którego ostatnie zdarzenie jeszcze nie dotarło – minuty czekają na nie (obecność „w tle” może przyjść przed logiem)', () => {
+    const p = phone(T - 60_000, T - 60_000, { state: 'idle', lastEvents: { [DAY]: 4 } })
+    expect(minuteGate(T, DAY, [p], { [PH]: 3 })).toBe(Number.NEGATIVE_INFINITY)
+    expect(minuteGate(T, DAY, [p], {})).toBe(Number.NEGATIVE_INFINITY)
+    // Its file unchanged for 10 min: as a computer not refreshing its presence – never waited for.
+    expect(minuteGate(T, DAY, [phone(T - 10 * 60_000, T - 10 * 60_000, { state: 'idle', lastEvents: { [DAY]: 4 } })], { [PH]: 3 })).toBe(T)
   })
 })

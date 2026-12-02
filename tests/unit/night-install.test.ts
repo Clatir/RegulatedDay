@@ -62,6 +62,18 @@ describe('dwa komputery', () => {
     expect(nightDecision(input({ ready: '0.3.1', peers: [crashed] }))).toMatchObject({ act: 'claim', version: '0.3.1' })
   })
 
+  it('telefon nie liczy się do kolejności komputerów: jego wersja (młoda, stara, z awarią) nie wstrzymuje PC i nie zastępuje 24 h na PC (T4020)', () => {
+    const phone = (firstRun: number, crashes = 0) => peer({ computer: 'iphone-a1b2c3', device: 'phone', appVersion: '0.3.0', versions: [{ version: '0.3.0', firstRun, lastRun: T0, crashes }] })
+    // The phone runs the new version for an hour: this PC is the first computer – it claims, as with no other.
+    expect(nightDecision(input({ peers: [phone(T0 - H)] }))).toMatchObject({ act: 'claim', version: '0.3.0' })
+    // For two days, or with a crash: neither the 24 h of another computer nor a crash of the version on a computer.
+    expect(nightDecision(input({ peers: [phone(T0 - 48 * H)] }))).toMatchObject({ act: 'claim' })
+    expect(nightDecision(input({ peers: [phone(T0 - 48 * H, 1)] }))).toMatchObject({ act: 'claim' })
+    // A PC beside it still holds as ever.
+    const pc = peer({ appVersion: '0.3.0', versions: [{ version: '0.3.0', firstRun: T0 - H, lastRun: T0, crashes: 0 }] })
+    expect(nightDecision(input({ peers: [phone(T0 - 48 * H), pc] }))).toMatchObject({ act: 'none', why: 'wersja 0.3.0 działa na innym komputerze krócej niż 24 h' })
+  })
+
   it('nieznane zdarzenia timera: instalacja bez czekania 24 h najnowszego wydania bez awarii', () => {
     const young = peer({ appVersion: '0.3.0', versions: [{ version: '0.3.0', firstRun: T0 - H, lastRun: T0, crashes: 0 }] })
     expect(nightDecision(input({ peers: [young], unknownTimerEvents: true }))).toMatchObject({ act: 'install', version: '0.3.0' })

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { classify, isConflictSuffix, paths } from '@shared/data/paths'
-import { countsClosed, deviceName, deviceOf, presenceFrom, type Presence } from '@shared/sync/presence'
+import { countsClosed, deviceName, deviceOf, presenceFile, presenceFrom, recorderChoices, type Presence } from '@shared/sync/presence'
 
 const raw = (o: Record<string, unknown> = {}) => ({ format: 1, computer: 'pca', name: 'PC A', appVersion: '1.47.0', state: 'used', writtenAt: 1_000, ...o })
 
@@ -35,9 +35,45 @@ describe('urządzenie w obecności (T4001)', () => {
   })
 
   it('w oknie telefon to „iPhone”, PC – jego nazwa (bez nazwy – identyfikator)', () => {
-    expect(deviceName({ name: 'iPhone Szymka', computer: 'iphone-a1b2c3', device: 'phone' })).toBe('iPhone')
+    expect(deviceName({ name: 'iPhone Testowy', computer: 'iphone-a1b2c3', device: 'phone' })).toBe('iPhone')
     expect(deviceName({ name: 'PC A', computer: 'pca' })).toBe('PC A')
     expect(deviceName({ name: '', computer: 'pca', device: 'pc' })).toBe('pca')
+  })
+})
+
+describe('obecność telefonu w pliku – PC sprzed obsługi telefonu nie widzi w niej obecności (T4021)', () => {
+  const own = (o: Partial<Presence> = {}): Presence => ({ ...presenceFrom(raw({ computer: 'iphone-a1b2c3', name: 'iPhone', device: 'phone' }))!, lastPresence: 5_000, ...o })
+
+  it('telefon zapisuje czas pierwszego planu w „phonePresence”, „lastPresence” zostaje puste; PC – bez zmian', () => {
+    expect(presenceFile(own())).toMatchObject({ device: 'phone', lastPresence: null, phonePresence: 5_000 })
+    const pc = presenceFile(own({ computer: 'pca', device: 'pc' }))
+    expect(pc).toMatchObject({ device: 'pc', lastPresence: 5_000 })
+    expect(pc).not.toHaveProperty('phonePresence')
+  })
+
+  it('nowy odczyt bierze obecność telefonu z „phonePresence” (zapis i odczyt w obie strony); stary odczyt (bez „device”) – brak obecności', () => {
+    const file = JSON.parse(JSON.stringify(presenceFile(own()))) as Record<string, unknown>
+    expect(presenceFrom(file)).toMatchObject({ device: 'phone', lastPresence: 5_000 })
+    expect(presenceFrom({ ...file, phonePresence: null })?.lastPresence).toBeNull()
+    // A PC's file never has it: its „lastPresence” as ever.
+    expect(presenceFrom(raw({ lastPresence: 7_000, phonePresence: 9_000 }))?.lastPresence).toBe(7_000)
+    // As a version before the phone reads it: a PC's file without a presence.
+    const asOld = { ...file }
+    delete asOld.device
+    expect(presenceFrom(asOld)?.lastPresence).toBeNull()
+  })
+})
+
+describe('„Komputer nagrywający” bez telefonu (D816)', () => {
+  const list = [
+    { id: 'pca', name: 'PC A', device: 'pc' as const },
+    { id: 'iphone-a1b2c3', name: 'iPhone', device: 'phone' as const },
+    { id: 'old', name: 'Stary' }
+  ]
+  it('tylko PC (także bez pola urządzenia); telefon już wybrany zostaje widoczny', () => {
+    expect(recorderChoices(list, null).map((c) => c.id)).toEqual(['pca', 'old'])
+    expect(recorderChoices(list, 'pca').map((c) => c.id)).toEqual(['pca', 'old'])
+    expect(recorderChoices(list, 'iphone-a1b2c3').map((c) => c.id)).toEqual(['pca', 'iphone-a1b2c3', 'old'])
   })
 })
 
