@@ -162,12 +162,55 @@ describe('logowanie do OneDrive', () => {
     expect(fresh).not.toBe(stale)
     await called
     answers[0]!(ok('a-stare', 'r-stare'))
-    expect(await stale).toBe(false)
+    // The old renewal's tokens dropped; its answer is the new sign-in's (it has a token – the caller goes on with it).
+    expect(await stale).toBe(true)
+    expect(await src.token()).toBe('n1')
     expect(store.saved).toEqual({ clientId: 'client-1', refreshToken: 'nr1', account: 'Nowe', accountId: null })
     answers[1]!(ok('n2', 'nr2'))
     expect(await fresh).toBe(true)
     expect(await src.token()).toBe('n2')
     expect(store.saved?.refreshToken).toBe('nr2')
+  })
+
+  it('odnowienie sprzed zalogowania kończy się po nowym logowaniu: token bieżącego konta, nie „zaloguj ponownie” (przegląd TEL2, runda 2)', async () => {
+    const store = memoryStore({ clientId: 'client-1', refreshToken: 'r0', account: 'Stare' })
+    const answers: Array<(r: HttpResponse) => void> = []
+    let asked!: () => void
+    const called = new Promise<void>((r) => (asked = r))
+    const http: Http = () =>
+      new Promise<HttpResponse>((r) => {
+        answers.push(r)
+        asked()
+      })
+    const src = new TokenSource(http, TOKEN_URL, store)
+    const waiting = src.token()
+    await called
+    await src.adopt('client-1', { accessToken: 'n1', refreshToken: 'nr1', expiresAt: Date.now() + 3600_000 }, 'Nowe')
+    answers[0]!(ok('a-stare', 'r-stare'))
+    expect(await waiting).toBe('n1')
+    expect(store.saved?.refreshToken).toBe('nr1')
+  })
+
+  it('wylogowanie w trakcie zapisu nowego tokenu odświeżania: „zaloguj ponownie”, nie błąd odczytu pustego tokenu (przegląd TEL2, runda 2)', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    let setCalled!: () => void
+    const setting = new Promise<void>((r) => (setCalled = r))
+    const store: AuthStore & { saved: SavedAuth | null } = {
+      saved: { clientId: 'client-1', refreshToken: 'r0', account: 'Ty' },
+      get: async () => store.saved,
+      set: async (a) => {
+        setCalled()
+        await gate
+        store.saved = a
+      }
+    }
+    const src = new TokenSource(endpoint([ok('a1', 'r1')]), TOKEN_URL, store)
+    const waiting = src.token()
+    await setting
+    src.forget()
+    release()
+    await expect(waiting).rejects.toThrow(SignInError)
   })
 
   it('bez zapisanego konta – false bez pytania Microsoft', async () => {

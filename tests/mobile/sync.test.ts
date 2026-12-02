@@ -408,9 +408,9 @@ describe('telefon: pliki na żądanie (załączniki, starsze logi)', () => {
     s.drive.put(`${FOLDER}/${paths.log(old, 'pcb')}`, 'b\n')
     await s.engine.pull()
     expect(local(paths.log(old, 'pca'))).toBeNull()
-    expect((await s.engine.fetchDir(paths.logDir(old))).sort()).toEqual([paths.log(old, 'pca'), paths.log(old, 'pcb')])
+    expect((await s.engine.fetchDir(paths.logDir(old))).files.sort()).toEqual([paths.log(old, 'pca'), paths.log(old, 'pcb')])
     expect(local(paths.log(old, 'pcb'))).toBe('b\n')
-    expect(await s.engine.fetchDir(paths.logDir('2025-01-01'))).toEqual([])
+    expect(await s.engine.fetchDir(paths.logDir('2025-01-01'))).toEqual({ files: [], failed: [] })
   })
 
   it('dodany na telefonie plik załącznika idzie na OneDrive', async () => {
@@ -663,9 +663,235 @@ describe('telefon: wersje i nagrobki (przegląd TEL2)', () => {
     expect(await s.engine.fetchFile('attachments/a1/zdjecie.jpg')).toBe(true)
     await s.vfs.rm(absOf('attachments/a1/zdjecie.jpg'))
     await s.engine.fetchFile('attachments/a1/zdjecie.jpg')
-    expect(await s.engine.fetchDir('attachments/a1')).toEqual([])
+    expect((await s.engine.fetchDir('attachments/a1')).files).toEqual([])
     expect(local('attachments/a1/zdjecie.jpg')).toBeNull()
     await s.engine.push()
     expect(s.drive.read(`${FOLDER}/attachments/a1/zdjecie.jpg`)).toBeNull()
+  })
+})
+
+describe('telefon: przeniesienia, zastąpienia i ponowienia w jednej delcie (przegląd TEL2, runda 2)', () => {
+  const R2 = paths.record('request', 'r2')
+  const R3 = paths.record('request', 'r3')
+  const R4 = paths.record('request', 'r4')
+  const R5 = paths.record('request', 'r5')
+  const idAt = (rel: string) => s.drive.find(`${FOLDER}/${rel}`)!.id
+
+  for (const reverse of [false, true]) {
+    it(`zamiana nazw dwóch plików (A↔B): każdy z treścią i id drugiego, następna zmiana trafia na swoją ścieżkę${reverse ? ' (delta w odwrotnej kolejności)' : ''}`, async () => {
+      s.drive.put(`${FOLDER}/${R2}`, record('dwa'))
+      s.drive.put(`${FOLDER}/${R3}`, record('trzy'))
+      await s.engine.pull()
+      s.drive.reverseDelta = reverse
+      s.drive.rename(`${FOLDER}/${R2}`, `${FOLDER}/requests/tmp.json`)
+      s.drive.rename(`${FOLDER}/${R3}`, `${FOLDER}/${R2}`)
+      s.drive.rename(`${FOLDER}/requests/tmp.json`, `${FOLDER}/${R3}`)
+      await s.engine.pull()
+      expect(local(R2)).toBe(record('trzy'))
+      expect(local(R3)).toBe(record('dwa'))
+      expect(s.vfs.get(absOf(R2))!.meta!.id).toBe(idAt(R2))
+      expect(s.vfs.get(absOf(R3))!.meta!.id).toBe(idAt(R3))
+      s.drive.put(`${FOLDER}/${R2}`, record('trzy-b'))
+      await s.engine.pull()
+      expect(local(R2)).toBe(record('trzy-b'))
+      expect(local(R3)).toBe(record('dwa'))
+    })
+
+    it(`łańcuch przeniesień (A→B, B→C) w jednej delcie${reverse ? ' (delta w odwrotnej kolejności)' : ''}`, async () => {
+      s.drive.put(`${FOLDER}/${R2}`, record('dwa'))
+      s.drive.put(`${FOLDER}/${R3}`, record('trzy'))
+      await s.engine.pull()
+      s.drive.reverseDelta = reverse
+      s.drive.rename(`${FOLDER}/${R3}`, `${FOLDER}/${R4}`)
+      s.drive.rename(`${FOLDER}/${R2}`, `${FOLDER}/${R3}`)
+      await s.engine.pull()
+      expect(local(R2)).toBeNull()
+      expect(local(R3)).toBe(record('dwa'))
+      expect(local(R4)).toBe(record('trzy'))
+      expect(s.vfs.get(absOf(R3))!.meta!.id).toBe(idAt(R3))
+      expect(s.vfs.get(absOf(R4))!.meta!.id).toBe(idAt(R4))
+    })
+  }
+
+  it('niewysłana zmiana telefonu w miejscu usuniętego pliku, na które przenosi się inny: zostaje jako kopia -IPHONE-, nadpisany element zapomniany', async () => {
+    s.drive.put(`${FOLDER}/${R2}`, record('dwa'))
+    await s.engine.pull()
+    const oldId = idAt(REQ)
+    await s.vfs.writeFile(absOf(REQ), record('telefon'))
+    s.drive.remove(`${FOLDER}/${REQ}`)
+    s.drive.rename(`${FOLDER}/${R2}`, `${FOLDER}/${REQ}`)
+    const res = await s.engine.pull()
+    const copy = 'requests/r1-IPHONE-20261021T101500.json'
+    expect(res.copies).toEqual([copy])
+    expect(local(REQ)).toBe(record('dwa'))
+    expect(local(copy)).toBe(record('telefon'))
+    expect(s.vfs.get(absOf(REQ))!.meta!.id).toBe(idAt(REQ))
+    expect(s.vfs.get(absOf(REQ))!.meta!.id).not.toBe(oldId)
+    await s.engine.push()
+    expect(s.drive.read(`${FOLDER}/${copy}`)).toBe(record('telefon'))
+    expect(s.drive.read(`${FOLDER}/${REQ}`)).toBe(record('dwa'))
+  })
+
+  it('niewysłana zmiana telefonu w miejscu usuniętego pliku, na które przenosi się inny ze zmienioną treścią: kopia -IPHONE-, potem nowa treść', async () => {
+    s.drive.put(`${FOLDER}/${R2}`, record('dwa'))
+    await s.engine.pull()
+    await s.vfs.writeFile(absOf(REQ), record('telefon'))
+    s.drive.remove(`${FOLDER}/${REQ}`)
+    s.drive.rename(`${FOLDER}/${R2}`, `${FOLDER}/${REQ}`)
+    s.drive.put(`${FOLDER}/${REQ}`, record('dwa zmienione'))
+    const res = await s.engine.pull()
+    const copy = 'requests/r1-IPHONE-20261021T101500.json'
+    expect(res.copies).toEqual([copy])
+    expect(local(copy)).toBe(record('telefon'))
+    expect(local(REQ)).toBe(record('dwa zmienione'))
+    expect(local(R2)).toBeNull()
+    expect(s.vfs.get(absOf(REQ))!.meta!.id).toBe(idAt(REQ))
+  })
+
+  it('nowy plik telefonu (jeszcze niewysłany) w miejscu, na które komputer przemianował inny: kopia, nie utrata', async () => {
+    s.drive.put(`${FOLDER}/${R2}`, record('dwa'))
+    await s.engine.pull()
+    await writeHere(R3, record('telefon'))
+    s.drive.rename(`${FOLDER}/${R2}`, `${FOLDER}/${R3}`)
+    const res = await s.engine.pull()
+    const copy = 'requests/r3-IPHONE-20261021T101500.json'
+    expect(res.copies).toEqual([copy])
+    expect(local(R3)).toBe(record('dwa'))
+    expect(local(copy)).toBe(record('telefon'))
+  })
+
+  it('własny log telefonu (niewysłany) w miejscu, na które przenosi się inny jego log: linie połączone, nic nie ginie', async () => {
+    await s.engine.pull()
+    const day2 = '2026-10-22'
+    await writeHere(paths.log(DAY, PHONE), 'a\n')
+    await s.engine.push()
+    await writeHere(paths.log(day2, PHONE), 'b\n')
+    s.drive.rename(`${FOLDER}/${paths.logDir(DAY)}`, `${FOLDER}/${paths.logDir(day2)}`)
+    const res = await s.engine.pull()
+    expect(res.copies).toEqual([])
+    expect(local(paths.log(day2, PHONE))).toBe('a\nb\n')
+    await s.engine.push()
+    expect(s.drive.read(`${FOLDER}/${paths.log(day2, PHONE)}`)).toBe('a\nb\n')
+    expect(s.engine.pending()).toBe(0)
+  })
+
+  it('plik zastąpiony nowym elementem, którego pobrania odmówiono: stary zostaje do przyjścia następcy, a gdy następca znika – znika i on', async () => {
+    await s.engine.pull()
+    s.drive.remove(`${FOLDER}/${REQ}`)
+    const next = s.drive.put(`${FOLDER}/${REQ}`, record('nowy'))
+    s.drive.failWhen(new RegExp(`^GET /__download/${next.id}`), 403, 2)
+    const first = await s.engine.pull()
+    expect(first.failed.map((f) => f.rel)).toEqual([REQ])
+    expect(local(REQ)).toBe(record('a'))
+    s.drive.remove(`${FOLDER}/${REQ}`)
+    const res = await s.engine.pull()
+    expect(local(REQ)).toBeNull()
+    expect(res.changed).toContain(REQ)
+  })
+
+  it('plik zastąpiony nowym elementem, którego pobrania odmówiono, a następca przeniesiony gdzie indziej: stary znika, następca na swojej ścieżce', async () => {
+    await s.engine.pull()
+    s.drive.remove(`${FOLDER}/${REQ}`)
+    const next = s.drive.put(`${FOLDER}/${REQ}`, record('nowy'))
+    s.drive.failWhen(new RegExp(`^GET /__download/${next.id}`), 403, 2)
+    await s.engine.pull()
+    s.drive.rename(`${FOLDER}/${REQ}`, `${FOLDER}/${R5}`)
+    await s.engine.pull()
+    expect(local(REQ)).toBeNull()
+    expect(local(R5)).toBe(record('nowy'))
+  })
+
+  it('ponowienie, którego OneDrive znowu nie daje (403 na samym elemencie): zgłoszenie ze ścieżką pliku, nie z id OneDrive', async () => {
+    await s.engine.pull()
+    const r7 = paths.record('request', 'r7')
+    const seven = s.drive.put(`${FOLDER}/${r7}`, record('siedem'))
+    s.drive.failWhen(new RegExp(`^GET /__download/${seven.id}`), 403, 2)
+    expect((await s.engine.pull()).failed.map((f) => f.rel)).toEqual([r7])
+    s.drive.failWhen(new RegExp(`^GET /me/drive/items/${seven.id}$`), 403, 1)
+    expect((await s.engine.pull()).failed.map((f) => f.rel)).toEqual([r7])
+    expect((await s.engine.pull()).failed).toEqual([])
+    expect(local(r7)).toBe(record('siedem'))
+  })
+
+  it('własny log z niewysłaną linią, a na OneDrive inna nowsza wersja (nie jego początek – lustro ze starszej kopii): linie połączone, nic nie ginie', async () => {
+    await s.engine.pull()
+    const log = paths.log(DAY, PHONE)
+    await writeHere(log, 'a\n')
+    await s.engine.push()
+    s.drive.put(`${FOLDER}/${log}`, 'a\nb\nc\n')
+    await s.vfs.appendFile(absOf(log), 'x\n')
+    const res = await s.engine.pull()
+    expect(res.copies).toEqual([])
+    expect(local(log)).toBe('a\nb\nc\nx\n')
+    expect(s.vfs.get(absOf(log))!.dirty).toBeGreaterThan(0)
+    await s.engine.push()
+    expect(s.drive.read(`${FOLDER}/${log}`)).toBe('a\nb\nc\nx\n')
+    expect(s.engine.pending()).toBe(0)
+    // Presence (.json): this phone's version stays.
+    const presence = paths.presence(PHONE)
+    await writeHere(presence, '{"n":1}')
+    await s.engine.push()
+    s.drive.put(`${FOLDER}/${presence}`, '{"stary":true}')
+    await s.vfs.writeFile(absOf(presence), '{"n":2}')
+    await s.engine.pull()
+    expect(local(presence)).toBe('{"n":2}')
+  })
+})
+
+describe('telefon: pobieranie na żądanie i sesja wysyłania (przegląd TEL2, runda 2)', () => {
+  it('fetchFile na pliku usuniętym tutaj (usunięcie niewysłane): false – pliku do czytania nie ma', async () => {
+    s.drive.put(`${FOLDER}/attachments/a1/zdjecie.jpg`, 'jpeg')
+    await s.engine.pull()
+    expect(await s.engine.fetchFile('attachments/a1/zdjecie.jpg')).toBe(true)
+    await s.vfs.rm(absOf('attachments/a1/zdjecie.jpg'))
+    expect(await s.engine.fetchFile('attachments/a1/zdjecie.jpg')).toBe(false)
+  })
+
+  it('folder na żądanie: plik odrzucony (403) zgłoszony, zniknięty w trakcie pominięty – pobrane zapisane', async () => {
+    const old = '2026-03-02'
+    s.drive.put(`${FOLDER}/${paths.log(old, 'pca')}`, 'a\n')
+    const b = s.drive.put(`${FOLDER}/${paths.log(old, 'pcb')}`, 'b\n')
+    const c = s.drive.put(`${FOLDER}/${paths.log(old, 'pcc')}`, 'c\n')
+    await s.engine.pull()
+    s.drive.failWhen(new RegExp(`^GET /__download/${b.id}`), 403, 2)
+    const engine = await engineFor(s, {
+      http: async (req) => {
+        if (req.url.includes(`__download/${c.id}`) && !c.deleted) s.drive.remove(`${FOLDER}/${paths.log(old, 'pcc')}`)
+        return s.drive.http(req)
+      }
+    })
+    const res = await engine.fetchDir(paths.logDir(old))
+    expect(res.files).toEqual([paths.log(old, 'pca')])
+    expect(res.failed).toEqual([expect.objectContaining({ rel: paths.log(old, 'pcb'), message: expect.stringMatching(/odmówił dostępu/) })])
+    expect(local(paths.log(old, 'pca'))).toBe('a\n')
+    expect(local(paths.log(old, 'pcb'))).toBeNull()
+  })
+
+  const bigFile = async () => {
+    await s.engine.pull()
+    const big = new Uint8Array(9 * 1024 * 1024).map((_, i) => i % 251)
+    const rel = 'attachments/a3/film.mp4'
+    await s.vfs.mkdir(absOf('attachments/a3'), { recursive: true })
+    await s.vfs.writeFile(absOf(rel), big)
+    return { big, rel }
+  }
+
+  it('sesja wysyłania: część przyjęta, a odpowiedź zginęła (503, ponowienie dostaje 416) – wysyłanie idzie dalej od miejsca, które podaje OneDrive', async () => {
+    const { big, rel } = await bigFile()
+    s.drive.failAfter(/^PUT \/__upload\//, 503, 1)
+    const res = await s.engine.push()
+    expect(res.failed).toEqual([])
+    expect(Buffer.from(s.drive.find(`${FOLDER}/${rel}`)!.data!).equals(big)).toBe(true)
+    expect(s.engine.pending()).toBe(0)
+  })
+
+  it('sesja wysyłania, z której telefon rezygnuje (część odrzucona): sesja anulowana (DELETE adresu sesji)', async () => {
+    const { rel } = await bigFile()
+    s.drive.failWhen(/^PUT \/__upload\//, 403, 1)
+    const res = await s.engine.push()
+    expect(res.failed.map((f) => f.rel)).toEqual([rel])
+    expect(s.drive.log.some((l) => /^DELETE \/__upload\//.test(l))).toBe(true)
+    expect(s.drive.sessions.size).toBe(0)
+    expect((await s.engine.push()).failed).toEqual([])
   })
 })
