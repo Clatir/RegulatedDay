@@ -1,5 +1,6 @@
-// The phone's web app loads (TEL7a): the page of `out/mobile` (built by `npm run build:mobile:e2e`) shows its title and
-// logs the line the simulator check of CI waits for. TEL3 replaces the page with the real host; the test then follows.
+// The phone's web app starts (TEL7a, TEL3): the page of `out/mobile` (built by `npm run build:mobile:e2e`) shows its first
+// connecting screen, logs the line the simulator check of CI waits for (T4134), keeps its content security policy and
+// logs no errors. Signing in and the data – `phone.spec.ts`.
 import { createServer, type Server } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
@@ -7,7 +8,7 @@ import { AddressInfo } from 'node:net'
 import { expect, test } from '@playwright/test'
 
 const OUT = join(process.cwd(), 'out', 'mobile')
-const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
+const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff' }
 
 let server: Server
 let base = ''
@@ -34,14 +35,14 @@ test.afterAll(async () => {
   await new Promise<void>((done) => server.close(() => done()))
 })
 
-test('the phone page loads, with the content security policy and no console errors', async ({ page }) => {
+test('the phone starts on its connecting screen, with the content security policy and no console errors', async ({ page }) => {
   const logs: string[] = []
   const errors: string[] = []
   page.on('console', (m) => (m.type() === 'error' ? errors : logs).push(m.text()))
   page.on('pageerror', (e) => errors.push(String(e)))
   await page.goto(`${base}/index.html`)
-  await expect(page.getByTestId('phone-title')).toHaveText('Regulated Day – telefon')
-  expect(logs).toContain('RD_PHONE_BOOT_OK')
+  await expect(page.getByTestId('phone-connect')).toContainText('Konto Microsoft z OneDrive')
+  await expect.poll(() => logs).toContain('RD_PHONE_BOOT_OK')
   expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')).toContain("script-src 'self'")
   expect(errors).toEqual([])
 })

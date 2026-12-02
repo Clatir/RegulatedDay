@@ -28,7 +28,8 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
   pierwszym planem (stan ≠ `used`) liczy się jak zamknięty (`countsClosed`: prowadzenie, dźwięk, `minuteGate`, `waitingFor`, `mayFreeze`,
   „Brak zmian z …”). `decideLeader`: przy obecnym PC prowadzą tylko PC (telefon bez reguł wersji i rywalizacji), telefon, który prowadził,
   oddaje je wskazaniem PC (T415); bez PC – telefony na pierwszym planie (`self.state`). `soundComputer`: przy obecnym PC tylko PC.
-  Nazwa w oknie – `deviceName` („iPhone”); `newerVersionPeer` (`sync/versions.ts`) – nowsza wersja na innym urządzeniu.
+  Nazwa w oknie – `deviceName` („iPhone”); `newerVersionPeer` (`sync/versions.ts`) – nowsza wersja na innym urządzeniu. `DataService` na
+  telefonie: obecność daje host (bez `InputTracker`), bez kopii dziennej i `lookAtBackups` (T4020). Obsługi danych okna – `data/dataApi.ts`.
 - `main/data/fsio.ts` – `DataFs` (prawdziwy i w testach wadliwy); błąd listy = wyjątek („nieznane”), brak = [].
 - `main/data/eventLog.ts` – lokalny dziennik → log na OneDrive, `ensure` (brakujące zdarzenia, własne kopie
   konfliktowe), `readDay` (wszystkie komputery, pamięć po rozmiarze i czasie modyfikacji).

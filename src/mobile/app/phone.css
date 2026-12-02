@@ -1,0 +1,7 @@
+/*
+ * The phone's styles (TEL3): the computers' renderer styles, with the classes of its screens – the phone's build has its root in
+ * `src/mobile`, so Tailwind is told where the renderer's files are – and of the phone's own screens.
+ */
+@import '../../renderer/styles/index.css';
+@source '../../renderer';
+@source '..';

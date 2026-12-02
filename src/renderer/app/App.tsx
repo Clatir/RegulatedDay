@@ -5,7 +5,7 @@
  * physical keys of the digits (any keyboard layout), Ctrl+, opens the settings, Ctrl+S commits the active field, Ctrl+N
  * creates a record in the current view (when it has records), Ctrl+K opens the search (D387), F1 the list of shortcuts (UX15).
  */
-import { useEffect, type ReactNode } from 'react'
+import { useContext, useEffect, type ReactNode } from 'react'
 import { navigate, openRitual, PAGES, useUi, type Page } from '../store/ui'
 import { useWidget } from '../store/widget'
 import { commitActiveField } from '../lib/commit'
@@ -41,6 +41,7 @@ import { patchWizard, useWizard, wizardShown } from '../features/wizard/wizardSt
 import { useData } from '../store/data'
 import { Banners } from './Banners'
 import { ProblemsBanner, QuestionsBanner } from './Questions'
+import { CompactContext } from '../components/compact'
 
 /** Screens that need the data folder (without it they point to the wizard). */
 const NEEDS_DATA = new Set<Page>(['today', 'calendar', 'week', 'requests', 'templates', 'routines', 'room', 'stats', 'history'])
@@ -119,6 +120,8 @@ export function App() {
   const status = useData((s) => s.view?.status ?? null)
   const wizardOpen = useWizard((s) => s.open)
   const wizardAsked = useWizard((s) => s.asked)
+  // The phone (TEL3): one column without the side menu – its own menu is at the bottom of its shell.
+  const compact = useContext(CompactContext)
   useHotkeys()
   useDeleteKey()
   useUndoKey()
@@ -129,7 +132,7 @@ export function App() {
   const wizard = wizardShown(wizardOpen, wizardAsked, status)
   return (
     // Below 1024×700 (a small work area, the scale 150 %) the whole window scrolls vertically.
-    <div className="flex h-full min-h-[460px] flex-col overflow-y-auto" data-testid="main-window">
+    <div className={compact ? 'flex h-full min-h-0 flex-col overflow-y-auto' : 'flex h-full min-h-[460px] flex-col overflow-y-auto'} data-testid="main-window" data-compact={compact ? 'true' : undefined}>
       {/* The same bar as in the icon's panel and on the desktop bar (the engine's view, a neutral line without a folder). */}
       <Header>{view && <Bar view={view} mode="main" grows="down" />}</Header>
       <Banners />
@@ -139,7 +142,7 @@ export function App() {
         <Wizard />
       ) : (
         <div className="flex min-h-0 flex-1">
-          <SideMenu page={page} />
+          {!compact && <SideMenu page={page} />}
           <main className="flex min-w-0 flex-1 flex-col overflow-y-auto" key={page} data-testid={`page-${page}`}>
             <PageView page={page} />
           </main>

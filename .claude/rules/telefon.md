@@ -24,7 +24,18 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
 - Synchronizacja `sync/` (Graph): zakres lustra `mirrored` (T4063 – 98 dni logów, `.history/.removed/`, załączniki na
   żądanie), pliki jednego urządzenia bez `If-Match`, rekordy z `If-Match`, konflikt → `-IPHONE-<czas>` (T4064), 404 delty
   = `RootGoneError` (T4065). Logowanie PKCE, `regulatedday://auth` (T4066). Wybór folderu – `sync/folders.ts` (D811, T4067).
+- Host (TEL3, T4160–T4199): `host/host.ts` `PhoneHost` = `window.rd` – `DataHub` z `device: 'phone'` nad `/rd` (stan `/state`), te same
+  obsługi danych co IPC PC (`main/data/dataApi.ts`, `DATA_CHANNELS` – nowy kanał danych dopisz tam, nie w `index.ts`), `WidgetEngine`
+  (pasek okna – timer); funkcje tylko PC – wartości neutralne (`PC_ONLY` przy kreatorze). Pierwszy plan: `keepUsed` (≤ co 60 s, dotyk),
+  tło: `toBackground` (`noteIdle`, `presence.tick(true)`, plan powiadomień), potem `vfs.flushed()` i wysłanie (`phone.ts`); logi dnia spoza
+  okna 98 dni – `fetchDayLogs` przed `dayData` (odmowa bez sieci), `weekView`/`daysView`/`monthView` (bez odmowy). Usługa na telefonie
+  (`service.ts`): bez próbek wejścia, kopii dziennej i patrzenia na kopie; bez pliku planu strażnika (`writeGuardPlan: false`).
+- Powiadomienia (D806): `shared/notifyPlan.ts` (`dayNotices` – „za 5 min” jak `widget.ts`, te same id; `plannedNotices` – 7 dni, ≤ 60,
+  ciche przy obecnym PC – `soundHere`); żywe z `WidgetEngine` (`notify` anuluje zaplanowane o tym kluczu); przełącznik `rd.phone.notify`.
+  Ostrzeżenia wersji – `shared/phoneVersion.ts` (D810, D815: `PHONE_SUPPORT_FROM` 1.48.0). Start: `globals.ts` (Buffer, `process`) pierwszy,
+  `phone.ts` (fazy, D811 – `findDataFolders` i potwierdzenie), `platform.ts` (Capacitor / atrapy `__RD_PHONE_TEST__`, `__RD_NOTICES__`),
+  `app/` (`Connect`, `Shell` – `App` w `CompactContext`, `PhoneSettings`); style `app/phone.css` (`@source` renderera).
 - Build: `vite.mobile.config.mts` → `out/mobile`, Capacitor 8 (`ios/`, `app.regulatedday.ios`, T4130–T4132). Mac nie
   istnieje: `.ipa` i WebKit tylko w CI (`ios`, T4134); start telefonu musi wypisać `RD_PHONE_BOOT_OK`.
-- Testy: `tests/mobile` (Vitest `mobile`, `fakeGraph.ts` – `FakeDrive`, `fakeIdb.ts`), E2E `tests/e2e-mobile`
-  (iPhone 13; Chromium, w CI także WebKit).
+- Testy: `tests/mobile` (Vitest `mobile`, `fakeGraph.ts` – `FakeDrive`, `fakeIdb.ts`; `host.test.ts` – host z `start` ze zegarem testu),
+  E2E `tests/e2e-mobile` (iPhone 13; Chromium, w CI także WebKit; `server.ts` – aplikacja i udawany OneDrive, `seedDrive`).

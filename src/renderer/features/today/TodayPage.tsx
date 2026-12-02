@@ -4,7 +4,7 @@
  * exception), getting up later, the change of the day's type, the exchange for a work block added after the approval,
  * moving and copying.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { durationLabel, logicalClock, plDate } from '@shared/format'
 import { clipText } from '@shared/engine/blockPaste'
 import { focusIn, useBlockClipboard } from '../../lib/useBlockClipboard'
@@ -26,6 +26,7 @@ import { logicalMinuteOf } from '@shared/time/day'
 import { addDays, weekday } from '@shared/time/zone'
 import { TimeField } from '../../components/fields'
 import { EmptyState, SIDE_PANEL_WIDTH, cx } from '../../components/ui'
+import { CompactContext } from '../../components/compact'
 import { commitActiveField } from '../../lib/commit'
 import { useOutsidePointer } from '../../lib/outside'
 import { useNow } from '../../lib/clock'
@@ -145,6 +146,8 @@ export function TodayPage() {
 }
 
 function DayView({ model, today, placed }: { model: DayModel; today: string; placed: PlacedDay }) {
+  // The phone (TEL3): no room beside the axis – the block's panel over it, the day's side panel not shown (its place – TEL4).
+  const compact = useContext(CompactContext)
   const { rd, routines, requests, series } = useData()
   const view = useData((s) => s.view)!
   const brightness = useMachine((s) => s.prefs.brightness)
@@ -909,7 +912,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
           ]}
         />
       </div>
-      <div className="flex min-h-0 flex-1">
+      <div className={cx('flex min-h-0 flex-1', compact && 'relative')}>
         <div className="min-w-0 flex-1 overflow-y-auto" ref={scrollRef} data-testid="day-scroll">
           <div className="flex flex-col gap-3 p-4">
             <AllDayLines page="today" />
@@ -1103,6 +1106,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             />
           </div>
         </div>
+        <CompactPanel compact={compact} open={block != null}>
         {block ? (
           <BlockEditor
             key={block.id}
@@ -1181,6 +1185,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
         ) : (
           <SidePanel model={model} names={names} routines={isToday} past={date < today} onSelect={setSelected} onMove={(b) => setDialog({ move: b })} cases={casesOn ? <CasesPanel drag={caseDrag} grab={grabCase} started={caseDragStarted} onPlan={planCaseNext} onSelected={(s) => void (panelSelected.current = s)} /> : undefined} />
         )}
+        </CompactPanel>
       </div>
       {exchange && (
         <ExchangeDialog
@@ -1206,6 +1211,19 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       {group.overlay}
     </div>
   )
+}
+
+/**
+ * The panel beside the axis (TEL3): on a computer as it is; on the phone (`CompactContext`) the block's panel over the whole axis and the
+ * day's side panel not shown – a narrow screen has no room beside the axis.
+ */
+function CompactPanel({ compact, open, children }: { compact: boolean; open: boolean; children: ReactNode }) {
+  if (!compact) return <>{children}</>
+  return open ? (
+    <div className="absolute inset-0 z-30 flex [&>aside]:w-full [&>aside]:border-l-0" data-testid="phone-block-panel">
+      {children}
+    </div>
+  ) : null
 }
 
 /** The hint under the side panel (D496): a bare click of the axis makes nothing in „Dziś”, a new block is a drag, „+ Blok” or Ctrl+N. */

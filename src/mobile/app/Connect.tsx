@@ -1,0 +1,175 @@
+// adapted from FI src/mobile/app/Connect.tsx @ adfd8dd
+/**
+ * The phone's connecting screens (TEL3): the Microsoft account (the app's own Azure registration built in – D807), the data
+ * folders found on its OneDrive with their devices, one confirmed (D811), and the folder's first copy.
+ */
+import { useState, type ReactNode } from 'react'
+import type { FoundFolder } from '../sync/folders'
+import { changeFolder, chooseFolder, retryFirstSync, searchFolders, signIn, signOut, usePhone } from '../phone'
+
+function Frame({ step, title, children }: { step?: string; title: string; children: ReactNode }) {
+  return (
+    <div className="flex h-full flex-col overflow-auto bg-bg px-5 pt-[max(2rem,env(safe-area-inset-top))] pb-8" data-testid="phone-connect">
+      <div className="mb-6">
+        <div className="text-[18px] font-medium tracking-wide text-fg-strong">Regulated Day</div>
+        <div className="text-[13px] text-muted">na telefonie · ten sam folder co na komputerze</div>
+      </div>
+      <div className="rounded-md border border-line bg-panel p-4">
+        {step && <div className="mb-1 text-[12px] text-muted">{step}</div>}
+        <h1 className="mb-3 text-[15px] font-medium text-fg-strong">{title}</h1>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function Message() {
+  const message = usePhone((s) => s.message)
+  return message ? (
+    <p className="mt-3 text-[13px] leading-snug text-rose" data-testid="phone-message">
+      {message}
+    </p>
+  ) : null
+}
+
+const BUTTON = 'h-[44px] w-full rounded-md border text-[14px] disabled:opacity-50'
+const PRIMARY = `${BUTTON} border-lamp bg-lamp-soft text-fg-strong`
+const SECONDARY = `${BUTTON} border-line-strong text-fg`
+
+export function Splash({ text }: { text: string }) {
+  return (
+    <div className="flex h-full items-center justify-center bg-bg text-[13px] text-muted" data-testid="phone-splash">
+      {text}
+    </div>
+  )
+}
+
+export function SignInScreen() {
+  const busy = usePhone((s) => s.busy)
+  const ready = usePhone((s) => s.clientReady)
+  return (
+    <Frame step="Krok 1 z 2" title="Konto Microsoft z OneDrive">
+      <p className="mb-3 text-[13px] leading-snug text-fg">
+        Zaloguj się kontem, na którego OneDrive jest folder danych Regulated Day. Telefon czyta i zapisuje ten sam folder co komputer.
+      </p>
+      {ready ? (
+        <button className={PRIMARY} disabled={busy} onClick={() => void signIn()} data-testid="phone-signin">
+          {busy ? 'Logowanie…' : 'Zaloguj w Microsoft'}
+        </button>
+      ) : (
+        <p className="rounded-md border border-line-strong p-3 text-[13px] leading-snug text-fg" data-testid="phone-no-client">
+          Ta wersja aplikacji nie ma jeszcze rejestracji w Azure, więc nie może się zalogować. Rejestrację robisz raz, na swoim koncie Microsoft – kroki w instrukcji „Regulated Day na iPhonie”; potem zbuduj aplikację z jej identyfikatorem klienta.
+        </p>
+      )}
+      <Message />
+      <p className="mt-4 text-[12px] leading-snug text-muted">Hasło wpisujesz tylko na stronie Microsoft; telefon dostaje dostęp do plików OneDrive.</p>
+    </Frame>
+  )
+}
+
+const dateText = (at: number): string => new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).format(at)
+
+function FolderCard({ f, index, chosen, onPick }: { f: FoundFolder; index: number; chosen: boolean; onPick: () => void }) {
+  const devices = f.devices.filter((d) => !d.forgotten)
+  return (
+    <button
+      className={`mb-2 block w-full rounded-md border p-3 text-left ${chosen ? 'border-lamp bg-lamp-soft' : 'border-line-strong'}`}
+      onClick={onPick}
+      aria-pressed={chosen}
+      data-testid={`phone-folder-${index}`}
+    >
+      <div className="text-[14px] font-medium text-fg-strong">{f.name}</div>
+      {f.path && <div className="text-[12px] text-muted">{f.path}</div>}
+      <div className="mt-1 text-[12px] leading-snug text-fg" data-testid={`phone-folder-${index}-devices`}>
+        {devices.length ? devices.map((d) => `${d.name} (${d.appVersion})`).join(' · ') : 'Bez komputerów'}
+      </div>
+      {devices[0] && <div className="text-[12px] text-muted">ostatnio używany: {dateText(devices[0].lastSeen)}</div>}
+    </button>
+  )
+}
+
+export function FolderScreen() {
+  const account = usePhone((s) => s.account)
+  const found = usePhone((s) => s.found)
+  const searching = usePhone((s) => s.searching)
+  const busy = usePhone((s) => s.busy)
+  const current = usePhone((s) => s.folder)
+  const [picked, setPicked] = useState<number | null>(null)
+  const index = picked ?? (found && found.length === 1 ? 0 : found?.findIndex((f) => f.id === current?.id) ?? -1)
+  const chosen = found && index != null && index >= 0 ? found[index] : undefined
+  return (
+    <Frame step="Krok 2 z 2" title="Folder danych na OneDrive">
+      {searching || found == null ? (
+        <p className="text-[13px] text-muted" data-testid="phone-folder-searching">
+          Szukam folderów z danymi Regulated Day…
+        </p>
+      ) : found.length === 0 ? (
+        <p className="mb-3 text-[13px] leading-snug text-fg" data-testid="phone-folder-none">
+          Na tym koncie nie znalazłem folderu z plikiem rd.json. Jeśli komputer założył go przed chwilą, OneDrive może go jeszcze nie widzieć – spróbuj za kilka minut.
+        </p>
+      ) : (
+        <>
+          <p className="mb-3 text-[13px] leading-snug text-fg">{found.length === 1 ? 'Znalazłem folder z danymi – sprawdź, czy to ten z komputera:' : 'Znalazłem kilka folderów z danymi – wybierz ten z komputera:'}</p>
+          {found.map((f, i) => (
+            <FolderCard key={f.id} f={f} index={i} chosen={i === index} onPick={() => setPicked(i)} />
+          ))}
+          <button className={`${PRIMARY} mt-1`} disabled={busy || !chosen} onClick={() => chosen && void chooseFolder(chosen)} data-testid="phone-folder-connect">
+            {busy ? 'Łączenie…' : 'Połącz z tym folderem'}
+          </button>
+        </>
+      )}
+      {!searching && found != null && (
+        <button className={`${SECONDARY} mt-2`} onClick={() => void searchFolders()} data-testid="phone-folder-search">
+          Szukaj ponownie
+        </button>
+      )}
+      <Message />
+      {account && (
+        <p className="mt-4 text-[12px] text-muted">
+          Konto: <span className="text-fg">{account}</span> ·{' '}
+          <button className="text-accent underline" onClick={() => void signOut()} data-testid="phone-signout">
+            wyloguj
+          </button>
+        </p>
+      )}
+    </Frame>
+  )
+}
+
+export function FirstSyncScreen() {
+  const sync = usePhone((s) => s.sync)
+  const folder = usePhone((s) => s.folder)
+  const failed = sync.state === 'error' || sync.state === 'offline' || sync.state === 'auth'
+  const p = sync.progress
+  const pct = p && p.total ? Math.round((p.done / p.total) * 100) : 0
+  return (
+    <Frame title={failed ? 'Pobieranie przerwane' : 'Pierwsza kopia folderu'}>
+      <p className="mb-3 text-[13px] leading-snug text-fg">
+        {failed ? 'Pobrane pliki zostają na telefonie – kolejna próba dokończy resztę.' : `Telefon pobiera folder „${folder?.name ?? ''}” z OneDrive. Przy dużej historii trwa to kilka minut; potem działa także bez sieci.`}
+      </p>
+      {!failed && (
+        <div data-testid="phone-first-sync">
+          <div className="mb-1 h-[6px] w-full rounded-full bg-raised">
+            <div className="h-full rounded-full bg-lamp transition-[width] duration-150" style={{ width: `${pct}%` }} />
+          </div>
+          <div className="text-[12px] text-muted">{p && p.total ? `${p.done} z ${p.total} plików` : 'Lista plików…'}</div>
+        </div>
+      )}
+      {failed && (
+        <>
+          <p className="mb-3 text-[13px] text-rose" data-testid="phone-message">
+            {sync.message}
+          </p>
+          <div className="flex gap-2">
+            <button className={PRIMARY} onClick={() => void retryFirstSync()} data-testid="phone-retry">
+              Spróbuj ponownie
+            </button>
+            <button className={SECONDARY} onClick={changeFolder}>
+              Inny folder
+            </button>
+          </div>
+        </>
+      )}
+    </Frame>
+  )
+}

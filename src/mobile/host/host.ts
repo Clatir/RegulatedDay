@@ -1,0 +1,611 @@
+// adapted from FI src/mobile/host/host.ts @ adfd8dd
+/**
+ * The phone's `window.rd` (TEL3, T4160–T4166): what the main process of a computer does, in the app's web view – the data hub
+ * of the computers (`main/data/hub.ts`, the same `dataApi` as the computer's IPC) over the mirror of OneDrive, opened as the
+ * phone (`device: 'phone'`, D809), the bar's engine (`main/widget.ts` – the timer of the main window), this phone's presence
+ * on the foreground (T4011), the notifications – live while the app is open, planned ahead for iOS (D806). The computers'
+ * renderer runs over it unchanged; what only a computer does (the desktop bar, the autostart, the updates, the helper, the
+ * logs, the dialogs of Windows) answers with a neutral value, never an error.
+ */
+import { existsSync } from 'node:fs'
+import type { AppInfo, AutostartState, BarScreens, QuickAddManyResult, QuickAddResult, QuickShortcut, RdApi, WidgetActResult } from '@shared/api'
+import { blockName } from '@shared/blockName'
+import { marketDay } from '@shared/calendar/holidays'
+import { paths, SETTINGS_FILE } from '@shared/data/paths'
+import { snapshotOf } from '@shared/engine/context'
+import { casesFrom } from '@shared/engine/cases'
+import { DEFAULT_MACHINE_PREFS, machinePrefsFrom, NOTICE_KINDS, patchMachinePrefs, type MachinePrefs, type NoticeKind } from '@shared/machine'
+import { rdFrom } from '@shared/model/rd'
+import { routineFrom, type Routine } from '@shared/model/routines'
+import { safeLinkUrl } from '@shared/noteLink'
+import { dayNotices, plannedNotices, PLAN_DAYS, type NoticeCandidate, type PlannedNotice } from '@shared/notifyPlan'
+import { phoneVersionWarning, type PhoneVersionWarning } from '@shared/phoneVersion'
+import { quickListSavedText } from '@shared/quickList'
+import { logicalDayOf, weekStart } from '@shared/time/day'
+import { addDays, isIsoDate } from '@shared/time/zone'
+import { UPDATES_OFF } from '@shared/updateView'
+import { noFolderView, type WidgetView } from '@shared/widget'
+import { dataApi, type DataApi } from '../../main/data/dataApi'
+import type { DataFolder } from '../../main/data/folder'
+import { DataHub, type HubOptions } from '../../main/data/hub'
+import { planArrangedIpc, planPushedIpc, WidgetEngine } from '../../main/widget'
+import { LOG_WINDOW_DAYS, MIRROR } from '../sync/engine'
+
+/** What only a computer does. */
+export const PC_ONLY = 'To zrobisz na komputerze – na telefonie tej funkcji nie ma.'
+/** The phone's name in the folder (T4018: the window calls every phone „iPhone”). */
+export const PHONE_NAME = 'iPhone'
+/** The phone's own state of the folder (journal, queue, life marker – T4062): in the mirror's database, never synced. */
+export const STATE_ROOT = '/state'
+/** In use on the foreground: its presence „used” refreshed this often at most (T4011). */
+export const USE_EVERY_MS = 60_000
+/** The notices planned again this long after a change of the data (several changes – one plan). */
+export const PLAN_DEBOUNCE_MS = 1500
+/** … and this often while the app is open (a new day, a block begun on a computer). */
+export const REPLAN_EVERY_MS = 10 * 60_000
+
+const ID_KEY = 'rd.phone.id'
+const PREFS_KEY = 'rd.phone.prefs'
+const NOTIFY_KEY = 'rd.phone.notify'
+const PHONE_ID = /^iphone-[0-9a-f]{6}$/
+
+/** This phone's small values (Capacitor Preferences; localStorage in the browser). */
+export interface KeyValue {
+  get(key: string): Promise<string | null>
+  set(key: string, value: string): Promise<void>
+  remove(key: string): Promise<void>
+}
+
+/** A notification of iOS: at once (the open app's engine) or planned (`PlannedNotice`). */
+export interface PhoneNotice {
+  key: string
+  title: string
+  body: string
+  silent: boolean
+  line: string | null
+  day: string | null
+}
+
+export interface Notifications {
+  /** At once (a planned one of the same key is cancelled – one of them, never both). */
+  show(n: PhoneNotice): Promise<void>
+  /** The planned ones replaced by these. */
+  plan(list: readonly PlannedNotice[]): Promise<void>
+  onTap(cb: (n: { line: string | null; day: string | null }) => void): void
+}
+
+export interface HostDeps {
+  version: string
+  kv: KeyValue
+  notifications: Notifications
+  openUrl: (url: string) => Promise<void>
+  copyText?: (text: string) => Promise<void>
+  /** The time (tests). */
+  now?: () => number
+  /** The run's id in the folder's life marker. */
+  runId?: string
+  log?: (level: 'info' | 'warn' | 'error', msg: string, e?: unknown) => void
+  /** The folder's start (tests: the clocks and timers driven by hand). */
+  start?: HubOptions['start']
+  /** A new id of a phone (tests). */
+  newId?: () => string
+}
+
+type Listener<A extends unknown[]> = (...args: A) => void
+
+class Emitter<A extends unknown[]> {
+  private readonly set = new Set<Listener<A>>()
+  on(cb: Listener<A>): () => void {
+    this.set.add(cb)
+    return () => this.set.delete(cb)
+  }
+  emit(...args: A): void {
+    for (const cb of [...this.set]) {
+      try {
+        cb(...args)
+      } catch (e) {
+        console.error(e)
+      }
+    }
+  }
+}
+
+const NONE = (): (() => void) => () => undefined
+
+/** A new phone's id (T4001): `iphone-` and 6 hex characters. */
+export function newPhoneId(): string {
+  const b = new Uint8Array(3)
+  globalThis.crypto.getRandomValues(b)
+  return `iphone-${[...b].map((x) => x.toString(16).padStart(2, '0')).join('')}`
+}
+
+/** The day's logs lie outside the mirror's window (T4063): older than `LOG_WINDOW_DAYS` before `today`. */
+export const outsideLogWindow = (date: string, today: string): boolean => isIsoDate(date) && date < addDays(today, -LOG_WINDOW_DAYS)
+
+/** The folder of a day's logs (`log/RRRR/RRRR-MM-DD`). */
+export const dayLogDir = (date: string): string => paths.log(date, 'x').replace(/\/x\.jsonl$/, '')
+
+export class PhoneHost {
+  hub: DataHub | null = null
+  widget: WidgetEngine | null = null
+  computerId = ''
+  prefs: MachinePrefs = DEFAULT_MACHINE_PREFS
+  /** „Powiadomienia na telefonie” (D806: on by default). */
+  notifyOn = true
+  /** The app in front (iOS: not suspended). */
+  foreground = true
+  /** The sync reaches OneDrive (its silence of a presence means absence only then). */
+  online = true
+  /** A day's logs outside the mirror's window fetched before its read (T4063; set by the start once the sync runs). */
+  fetchDayLogs: ((dir: string) => Promise<unknown>) | null = null
+
+  readonly dataChanged = new Emitter<[]>()
+  readonly widgetOut = new Emitter<[WidgetView]>()
+  readonly prefsOut = new Emitter<[MachinePrefs]>()
+  readonly navigateOut = new Emitter<[string]>()
+  readonly versionOut = new Emitter<[PhoneVersionWarning | null]>()
+  /** The phone's own settings changed (its screen reads them again). */
+  readonly phoneOut = new Emitter<[]>()
+
+  readonly api: RdApi
+  private readonly data: DataApi
+  private readonly now: () => number
+  /** The open folder's work started (`opened`). */
+  private running = false
+  private lastUse = Number.NEGATIVE_INFINITY
+  private useTimer: ReturnType<typeof setInterval> | null = null
+  private planTimer: ReturnType<typeof setTimeout> | null = null
+  private replanTimer: ReturnType<typeof setInterval> | null = null
+  private planning: Promise<PlannedNotice[]> | null = null
+  private fetchedDirs = new Set<string>()
+  private version: PhoneVersionWarning | null = null
+  private versionKey = ''
+  private readonly log: NonNullable<HostDeps['log']>
+
+  constructor(private readonly d: HostDeps) {
+    this.now = d.now ?? Date.now
+    this.log = d.log ?? ((level, msg, e) => console[level === 'info' ? 'log' : level](msg, e ?? ''))
+    this.data = dataApi({ hub: () => this.needHub(), log: this.log })
+    d.notifications.onTap(() => this.navigateOut.emit('today'))
+    this.api = this.buildApi()
+  }
+
+  /** The app's version on this phone. */
+  get appVersion(): string {
+    return this.d.version
+  }
+
+  /** This phone's id (made once, T4001), its preferences and its switch of notifications – kept between runs. */
+  async load(): Promise<void> {
+    const id = await this.d.kv.get(ID_KEY)
+    if (id && PHONE_ID.test(id)) this.computerId = id
+    else {
+      this.computerId = (this.d.newId ?? newPhoneId)()
+      await this.d.kv.set(ID_KEY, this.computerId)
+    }
+    let raw: unknown = null
+    try {
+      raw = JSON.parse((await this.d.kv.get(PREFS_KEY)) ?? 'null')
+    } catch {
+      raw = null
+    }
+    this.prefs = machinePrefsFrom(raw)
+    this.notifyOn = (await this.d.kv.get(NOTIFY_KEY)) !== '0'
+  }
+
+  // ------------------------------------------------------------------ the folder
+
+  /** The mirror holds a data folder (rd.json came with the first copy). */
+  hasFolder(): boolean {
+    return existsSync(`${MIRROR}/${SETTINGS_FILE}`)
+  }
+
+  /** The folder of the computers this phone works with, or null (not opened, failed). */
+  folder(): DataFolder | null {
+    return this.hub?.service?.folder ?? null
+  }
+
+  private needHub(): DataHub {
+    if (!this.hub) throw new Error('Folder danych nie jest jeszcze gotowy – trwa pierwsza synchronizacja z OneDrive.')
+    return this.hub
+  }
+
+  /** The data hub over the mirror, opened as the phone (once; again after `close`). False – the folder did not open. */
+  async open(): Promise<boolean> {
+    if (this.hub?.status === 'open') return true
+    if (!this.hub) {
+      this.hub = new DataHub({
+        userData: STATE_ROOT,
+        computer: () => this.computerId,
+        computerName: PHONE_NAME,
+        device: 'phone',
+        appVersion: this.d.version,
+        runId: this.d.runId ?? newPhoneId().slice(7),
+        holidays: marketDay,
+        // The phone's presence is the host's (T4011) – no system's idle time here.
+        idleSeconds: () => 0,
+        appFocused: () => true,
+        // A silent presence means an absent device only while the sync reaches OneDrive.
+        oneDriveRunning: () => this.online,
+        log: this.log,
+        // T4020: no plan file for a guard, no backups (the computers make them), no backup before an update.
+        writeGuardPlan: false,
+        extraBackupDir: () => null,
+        previousVersion: () => null,
+        onChange: () => this.onDataChange(),
+        ...(this.d.start ? { start: this.d.start } : {}),
+        ritualScreens: true,
+        gameScreens: true,
+        attachments: {
+          shell: { openPath: async () => PC_ONLY, showItemInFolder: () => undefined, openExternal: (url) => this.d.openUrl(url) },
+          fetchMeta: async () => null
+        }
+      })
+      this.widget = new WidgetEngine({
+        folder: () => this.folder(),
+        folderStatus: () => (this.hub?.status === 'opening' ? 'opening' : this.hub?.status === 'failed' ? 'failed' : 'none'),
+        timer: (click) => this.needHub().timer(click),
+        edit: (entries) => this.needHub().edit(entries),
+        cost: (c) => this.needHub().barCost(c),
+        answer: (id, a, value) => this.needHub().answer(id, a, value),
+        check: () => void this.hub?.service?.tick(),
+        seen: (ids, how) => this.hub?.seen(ids, how) ?? Promise.resolve(0),
+        clickedApp: () => this.hub?.clickedApp(),
+        modePrefs: () => ({ sessionMode: this.prefs.sessionMode, classMode: this.prefs.classMode }),
+        notices: () => this.noticeKinds(),
+        notify: (n) => {
+          if (!this.notifyOn) return false
+          const silent = !this.soundHere()
+          void this.d.notifications.show({ key: n.id, title: n.title, body: n.body, silent, line: n.line, day: n.day }).catch((e) => this.log('warn', 'powiadomienie nie udało się', e))
+          return true
+        },
+        present: () => this.foreground,
+        showMain: (page) => {
+          if (page) this.navigateOut.emit(page)
+        },
+        emit: (view) => this.widgetOut.emit(view),
+        log: this.log,
+        now: this.now,
+        backup: () => null,
+        quickAdd: (title) => this.needHub().quickAdd(title),
+        quickUndo: (batch) => this.needHub().quickUndo(batch)
+      })
+    }
+    const ok = await this.hub.open(MIRROR)
+    if (ok) this.opened()
+    return ok
+  }
+
+  /** The folder open (at once, or by the hub's own retry after a failed opening): the bar, the presence, the plan of notices. */
+  private opened(): void {
+    if (this.running) return
+    this.running = true
+    this.widget?.start()
+    this.keepUsed(true)
+    if (this.foreground) this.startUse()
+    this.schedulePlan()
+  }
+
+  /** Signed out, another folder: nothing of this one any more (a closed hub never opens again – a new one does). */
+  async close(): Promise<void> {
+    this.running = false
+    this.stopUse()
+    if (this.planTimer) clearTimeout(this.planTimer)
+    this.planTimer = null
+    this.widget?.stop()
+    this.widget = null
+    const hub = this.hub
+    this.hub = null
+    this.fetchedDirs.clear()
+    if (hub) await hub.close('quit')
+  }
+
+  /** The folder read again now (after the sync brought changes; back in front). */
+  check(): Promise<void> {
+    return this.hub?.service?.tick() ?? Promise.resolve()
+  }
+
+  /** The sync's changes written to the mirror: the folder looks at them now (`SyncEngine` `apply`). */
+  applyExternal = async (rels: string[], write: () => Promise<void>): Promise<void> => {
+    await write()
+    if (rels.length) void this.check()
+  }
+
+  private onDataChange(): void {
+    if (this.hub?.status === 'open') this.opened()
+    this.dataChanged.emit()
+    void this.widget?.refresh()
+    this.updateVersion()
+    this.schedulePlan()
+  }
+
+  // ------------------------------------------------------------------ presence and the foreground (T4011)
+
+  /** The bar's tones and the notifications' sound are this phone's (D806, T4014: never while a computer is present). */
+  soundHere(): boolean {
+    const f = this.folder()
+    return !!f && f.soundHere([])
+  }
+
+  /** In use on the foreground: „used” at most every minute (forced – at once, the app back in front). */
+  keepUsed(force = false): void {
+    const f = this.folder()
+    if (!f || !this.foreground) return
+    const now = this.now()
+    if (!force && now - this.lastUse < USE_EVERY_MS) return
+    this.lastUse = now
+    f.noteInput(now, false)
+  }
+
+  /** A touch of the screen. */
+  touch(): void {
+    this.keepUsed()
+  }
+
+  private startUse(): void {
+    this.stopUse()
+    this.useTimer = setInterval(() => this.keepUsed(), USE_EVERY_MS)
+    this.replanTimer = setInterval(() => this.schedulePlan(), REPLAN_EVERY_MS)
+  }
+
+  private stopUse(): void {
+    if (this.useTimer) clearInterval(this.useTimer)
+    if (this.replanTimer) clearInterval(this.replanTimer)
+    this.useTimer = null
+    this.replanTimer = null
+  }
+
+  /**
+   * Off the foreground (T4011): idle now, the presence written at once (the computers see the phone „in the background” – it
+   * leads no more), the notices planned for the time iOS keeps the app asleep. The caller then waits for the mirror and sends.
+   */
+  async toBackground(): Promise<void> {
+    this.foreground = false
+    this.stopUse()
+    const f = this.folder()
+    if (f) {
+      f.noteIdle()
+      await f.presence.tick(true).catch((e) => this.log('warn', 'obecność telefonu nie zapisała się przed tłem', e))
+    }
+    await this.planNotices().catch((e) => this.log('warn', 'plan powiadomień nie zapisał się', e))
+  }
+
+  /** Back on the foreground: in use at once; the folder checks after the sync's pull (`check`). */
+  toForeground(): void {
+    this.foreground = true
+    if (!this.folder()) return
+    this.lastUse = Number.NEGATIVE_INFINITY
+    this.keepUsed(true)
+    this.startUse()
+    this.schedulePlan()
+  }
+
+  // ------------------------------------------------------------------ versions (D810, D815)
+
+  versionWarning(): PhoneVersionWarning | null {
+    return this.version
+  }
+
+  private updateVersion(): void {
+    const f = this.folder()
+    const w = f ? phoneVersionWarning({ appVersion: this.d.version }, f.presence.all(), this.now()) : null
+    const key = w ? `${w.kind}|${w.name}|${w.appVersion}` : ''
+    if (key === this.versionKey) return
+    this.versionKey = key
+    this.version = w
+    this.versionOut.emit(w)
+  }
+
+  // ------------------------------------------------------------------ notifications planned ahead (D806)
+
+  private noticeKinds(): Record<NoticeKind, boolean> {
+    return Object.fromEntries(NOTICE_KINDS.map((k) => [k, this.notifyOn && this.prefs.notices[k]])) as Record<NoticeKind, boolean>
+  }
+
+  /** „Powiadomienia na telefonie”: kept, the plan for iOS made again (off – emptied). */
+  async setNotify(on: boolean): Promise<void> {
+    this.notifyOn = on
+    await this.d.kv.set(NOTIFY_KEY, on ? '1' : '0')
+    this.phoneOut.emit()
+    void this.widget?.refresh()
+    await this.planNotices()
+  }
+
+  private schedulePlan(): void {
+    if (this.planTimer) clearTimeout(this.planTimer)
+    this.planTimer = setTimeout(() => {
+      this.planTimer = null
+      void this.planNotices().catch((e) => this.log('warn', 'plan powiadomień nie zapisał się', e))
+    }, PLAN_DEBOUNCE_MS)
+  }
+
+  /** The next week's notices given to iOS now (one plan at a time; a later ask waits for it and plans again). */
+  planNotices(): Promise<PlannedNotice[]> {
+    const run = (this.planning ?? Promise.resolve([] as PlannedNotice[])).catch(() => []).then(() => this.planNow())
+    this.planning = run
+    return run
+  }
+
+  private async planNow(): Promise<PlannedNotice[]> {
+    const f = this.folder()
+    if (!f) return []
+    const on = this.notifyOn && this.prefs.notices.start5
+    const candidates = on ? await this.noticeCandidates(f) : []
+    const list = plannedNotices({ now: this.now(), candidates, on, sound: this.soundHere() })
+    await this.d.notifications.plan(list)
+    return list
+  }
+
+  /** The notices of the next `PLAN_DAYS` days by their plans as the window sees them (your queued edits too); a day not readable – none of it. */
+  private async noticeCandidates(f: DataFolder): Promise<NoticeCandidate[]> {
+    const today = logicalDayOf(f.clock.now())
+    const inp = await f.inputs(true)
+    const rd = rdFrom(await f.recordView(SETTINGS_FILE).catch(() => undefined))
+    const routines = (await f.collection('routine').catch(() => [])).map(routineFrom).filter((x): x is Routine => !!x)
+    const requests = casesFrom(await f.collection('request').catch(() => []))
+    const out: NoticeCandidate[] = []
+    for (let i = 0; i < PLAN_DAYS; i++) {
+      const date = addDays(today, i)
+      try {
+        const dayFile = await f.dayFile(date, true)
+        const events = i === 0 ? (await f.readDay(date)).events : []
+        const snapshot = snapshotOf(inp, { date, events, dayFile, nextFile: null }, marketDay, null).snapshot
+        out.push(...dayNotices({ date, snapshot, dayFile, events, name: (b) => blockName(b, { rd, settings: snapshot.settings, routines, requests }) }))
+      } catch (e) {
+        this.log('warn', `powiadomienia dnia ${date} nieplanowane – dzień nieczytelny`, e)
+      }
+    }
+    return out
+  }
+
+  // ------------------------------------------------------------------ the logs outside the mirror (T4063)
+
+  /**
+   * The logs of days older than the mirror's window, fetched from OneDrive before the day is read – else the day would look
+   * empty. `strict`: a day read alone fails without them (the window says it cannot read it now); a view of several days goes on.
+   */
+  private async ensureLogs(dates: readonly string[], strict: boolean): Promise<void> {
+    const f = this.folder()
+    const fetch = this.fetchDayLogs
+    if (!f || !fetch) return
+    const today = logicalDayOf(f.clock.now())
+    for (const date of dates) {
+      if (!outsideLogWindow(date, today)) continue
+      const dir = dayLogDir(date)
+      if (this.fetchedDirs.has(dir)) continue
+      try {
+        await fetch(dir)
+        this.fetchedDirs.add(dir)
+      } catch (e) {
+        if (strict) throw new Error(`Logi dnia ${date} są tylko na OneDrive – połącz się z internetem, żeby je pobrać.`)
+        this.log('warn', `logi dnia ${date} niepobrane`, e)
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ this phone's preferences
+
+  private async savePrefs(next: MachinePrefs): Promise<MachinePrefs> {
+    this.prefs = next
+    this.prefsOut.emit(next)
+    await this.d.kv.set(PREFS_KEY, JSON.stringify(next))
+    void this.widget?.refresh()
+    return next
+  }
+
+  // ------------------------------------------------------------------ window.rd
+
+  private appInfo(): AppInfo {
+    return { version: this.d.version, electron: '', identity: 'production', name: 'Regulated Day', userData: '', computerId: this.computerId, helper: { state: 'off', note: null }, platform: 'ios', nightInstall: false }
+  }
+
+  private buildApi(): RdApi {
+    // A call's error as a rejected promise (never thrown at once – the window awaits every call).
+    const call =
+      <A extends unknown[], R>(fn: (...args: A) => Promise<R> | R) =>
+      async (...args: A): Promise<R> =>
+        fn(...args)
+    const data = this.data
+    const updates = () => UPDATES_OFF(this.d.version, 'Na telefonie nowe wersje instaluje AltStore.')
+    const autostart: AutostartState = { supported: false, switchedOn: false, willStart: false, disabledInTaskManager: false }
+    const screens: BarScreens = { displays: [], bar: { bounds: { x: 0, y: 0, width: 0, height: 0 }, display: 0, spot: null } }
+    const shortcut: QuickShortcut = { key: null, state: 'off' }
+    const byData = Object.fromEntries(Object.entries(data).map(([name, fn]) => [name, call(fn as (...a: unknown[]) => unknown)])) as unknown as DataApi
+    const api: RdApi = {
+      view: 'main',
+      ...byData,
+      // T4063: a day's logs outside the mirror's window come before the day is read.
+      dayData: call(async (date: string, retry?: number) => {
+        await this.ensureLogs([String(date)], true)
+        return data.dayData(date, retry)
+      }),
+      weekView: call(async (date: string) => {
+        const day = String(date)
+        await this.ensureLogs(isIsoDate(day) ? Array.from({ length: 7 }, (_, i) => addDays(weekStart(day), i)) : [], false)
+        return data.weekView(date)
+      }),
+      monthView: call(async (month: string) => {
+        const m = String(month)
+        await this.ensureLogs(/^\d{4}-\d{2}$/.test(m) ? Array.from({ length: 31 }, (_, i) => `${m}-${String(i + 1).padStart(2, '0')}`).filter(isIsoDate) : [], false)
+        return data.monthView(month)
+      }),
+      daysView: call(async (dates: string[], opts?: { energy?: boolean }) => {
+        await this.ensureLogs(Array.isArray(dates) ? dates.map(String) : [], false)
+        return data.daysView(dates, opts)
+      }),
+      appInfo: call(() => this.appInfo()),
+      setNightInstall: call(() => this.appInfo()),
+      prefs: call(() => this.prefs),
+      setPrefs: call((patch: Partial<MachinePrefs>) => this.savePrefs(patchMachinePrefs(this.prefs, patch))),
+      onPrefs: (cb) => this.prefsOut.on(cb),
+      autostart: call(() => autostart),
+      setAutostart: call(() => autostart),
+      openLogs: call(() => undefined),
+      widget: call(() => this.widget?.current() ?? noFolderView(this.hub?.status === 'failed' ? 'failed' : 'opening')),
+      onWidget: (cb) => this.widgetOut.on(cb),
+      widgetAction: call(async (action: string, arg?: string): Promise<WidgetActResult | null> => (this.widget ? this.widget.act(String(action), typeof arg === 'string' ? arg.slice(0, 200) : undefined, 'main') : null)),
+      barLayout: () => undefined,
+      barDrag: () => undefined,
+      barScreens: call(() => screens),
+      placeBar: call(() => screens),
+      panelTouch: () => undefined,
+      panelClose: () => undefined,
+      barClose: () => undefined,
+      barAction: call(() => undefined),
+      update: call(updates),
+      onUpdate: NONE,
+      updateAction: call(updates),
+      onNavigate: (cb) => this.navigateOut.on(cb),
+      showMain: (page) => {
+        if (typeof page === 'string') this.navigateOut.emit(page)
+      },
+      copyText: call(async (text: string) => {
+        if (typeof text === 'string') await (this.d.copyText ?? ((t: string) => navigator.clipboard.writeText(t)))(text.slice(0, 200_000))
+      }),
+      onPanelTarget: NONE,
+      onBarGrows: NONE,
+      onBarDragOver: NONE,
+      onData: (cb) => this.dataChanged.on(cb),
+      planPushed: call((day: string, count: number, entry, made, line?: boolean) => {
+        if (this.widget) planPushedIpc(this.widget, this.log, day, count, entry, made, line)
+      }),
+      planArranged: call((day: string, label: string, entry, made) => {
+        if (this.widget) planArrangedIpc(this.widget, this.log, day, label, entry, made)
+      }),
+      folderDefault: call(() => MIRROR),
+      folderPick: call(() => null),
+      folderProbe: call((path: string) => DataHub.probe(String(path))),
+      wizardFinish: call(() => ({ ok: false, error: PC_ONLY })),
+      pinFolder: call(() => ({ ok: false, error: PC_ONLY })),
+      openSystemSettings: call(() => undefined),
+      openDataFolder: call(() => undefined),
+      // A link of a note (D388, T663): only http and https leave the app.
+      openLink: call(async (url: string) => {
+        const safe = typeof url === 'string' ? safeLinkUrl(url) : null
+        if (safe) await this.d.openUrl(safe)
+      }),
+      // Seen only in front (D231: the window on the foreground, with presence).
+      seen: (ids) => {
+        if (!this.foreground || !Array.isArray(ids)) return
+        void this.hub?.seen(ids.filter((x): x is string => typeof x === 'string'), 'main').catch((e) => this.log('warn', 'zapis zobaczenia pytania nie udał się', e))
+      },
+      exportCsv: call(() => null),
+      restoreWhole: call(() => null),
+      onSound: NONE,
+      zjazdyRead: call(() => null),
+      pathForFile: () => '',
+      attachPick: call(() => ({ ids: [], failed: [] })),
+      quickAdd: call((title: string): Promise<QuickAddResult> => this.needHub().quickAdd(typeof title === 'string' ? title.slice(0, 1000) : '')),
+      quickAddMany: call(async (lines: string[]): Promise<QuickAddManyResult> => {
+        const r = await this.needHub().quickAddMany(Array.isArray(lines) ? lines.map((x) => (typeof x === 'string' ? x.slice(0, 1000) : '')).slice(0, 500) : [])
+        if (r.ok) void this.widget?.quickListSaid(quickListSavedText(r.count, { notPlaced: r.notPlaced, ...(r.asked ? { asked: true } : {}) }), r.batch)
+        return r
+      }),
+      quickClose: () => undefined,
+      onQuickShown: NONE,
+      quickShortcut: call(() => shortcut),
+      onQuickShortcut: NONE
+    }
+    return api
+  }
+}

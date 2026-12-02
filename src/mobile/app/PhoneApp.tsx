@@ -1,0 +1,33 @@
+// adapted from FI src/mobile/app/PhoneApp.tsx @ adfd8dd
+/** The phone's app (TEL3): the connecting screens until the folder is on the phone, then the window. */
+import '@fontsource/outfit/latin-400.css'
+import '@fontsource/outfit/latin-ext-400.css'
+import '@fontsource/outfit/latin-500.css'
+import '@fontsource/outfit/latin-ext-500.css'
+import '@fontsource/dm-mono/latin-400.css'
+import '@fontsource/dm-mono/latin-ext-400.css'
+import './phone.css'
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import { usePhone } from '../phone'
+import { FirstSyncScreen, FolderScreen, SignInScreen, Splash } from './Connect'
+import { Shell } from './Shell'
+
+function PhoneApp() {
+  const phase = usePhone((s) => s.phase)
+  if (phase === 'starting') return <Splash text="Uruchamianie…" />
+  if (phase === 'signin') return <SignInScreen />
+  if (phase === 'folder') return <FolderScreen />
+  if (phase === 'first-sync') return <FirstSyncScreen />
+  return <Shell />
+}
+
+export function mount(): void {
+  createRoot(document.getElementById('root') as HTMLElement).render(
+    <StrictMode>
+      <PhoneApp />
+    </StrictMode>
+  )
+  // The simulator's check of the build (CI, T4134) waits for this line in the system log.
+  console.log('RD_PHONE_BOOT_OK')
+}

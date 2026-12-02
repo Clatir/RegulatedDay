@@ -17,24 +17,18 @@ import {
   type AppInfo,
   type BarLayout,
   type BarScreens,
-  type EditEntry,
-  type EventIn,
   type QuickAddManyResult,
   type QuickAddResult,
   type SystemSettingsPage,
-  type TimerIn,
   type BarActionId,
   type UpdateAction,
   type ViewKind,
   type WidgetAction,
   type WizardFinish
 } from '@shared/api'
-import type { RitualValue } from '@shared/engine/ritual'
-import type { CloseHow } from '@shared/model/events'
 import type { BarSpot, MachinePrefs } from '@shared/machine'
 import { quickListSavedText } from '@shared/quickList'
 import { quitNotice } from '@shared/sync/syncLines'
-import { MAX_STEPS, ROUTINE_VERSIONS } from '@shared/model/routines'
 import { BAR_SPOTS, patchMachinePrefs } from '@shared/machine'
 import { displayAt, type DisplayInfo, type Rect } from '@shared/bounds'
 import { barRect, barWidth, draggedBounds, dragHolds, panelDisplay, panelRect, placementAfterDrag, spotPlacement } from '@shared/placement'
@@ -71,6 +65,7 @@ import { NightInstaller } from './update/night'
 import { marketDay } from '@shared/calendar/holidays'
 import { type DataService } from './data/service'
 import { DataHub } from './data/hub'
+import { DATA_CHANNELS, dataApi } from './data/dataApi'
 import { PowerKeeper } from './power'
 import { OneDriveWatch } from './onedrive'
 import { planArrangedIpc, planPushedIpc, toneOnChange, WidgetEngine } from './widget'
@@ -511,49 +506,6 @@ function onHelperEvent(m: HelperMessage): void {
   }
 }
 
-const TIMER_ACTIONS = new Set(['start', 'startNew', 'pause', 'next', 'extend', 'workEnd', 'finish', 'cancel', 'park', 'confirm', 'undo', 'undoApproval', 'cutOff', 'back', 'fewer', 'better', 'drink', 'restart', 'mark', 'requestNow', 'requestEnd', 'requestAfter', 'routineDone', 'routineUndo', 'removeBegun', 'undoRemove', 'resize', 'front', 'stepsFinish', 'undoStepsFinish', 'finishAt', 'undoFinishAt', 'unrun', 'rerun'])
-
-/** A value of a ritual's answer from a window: an instant, a person (≤ 64 characters), a stretch [from, to) – else none. */
-function ritualValue(v: unknown): RitualValue {
-  if (typeof v === 'number' && Number.isFinite(v)) return v
-  if (typeof v === 'string' && v.length <= 64) return v
-  if (v && typeof v === 'object') {
-    const s = v as { from?: unknown; to?: unknown }
-    if (typeof s.from === 'number' && typeof s.to === 'number' && Number.isFinite(s.from) && Number.isFinite(s.to)) return { from: s.from, to: s.to }
-  }
-  return null
-}
-
-/** A click of the timer from a window, only with the fields an action takes (anything else is dropped). */
-function timerIn(c: TimerIn): TimerIn {
-  if (!c || typeof c !== 'object' || !TIMER_ACTIONS.has(String(c.a))) throw new Error('nieznane działanie timera')
-  const str = (v: unknown) => (typeof v === 'string' && v.length <= 64 ? v : undefined)
-  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
-  return {
-    a: String(c.a),
-    day: str(c.day),
-    block: str(c.block),
-    minutes: num(c.minutes),
-    done: typeof c.done === 'boolean' ? c.done : undefined,
-    confirm: c.confirm === true,
-    categoryId: str(c.categoryId),
-    durationMin: num(c.durationMin),
-    variantId: str(c.variantId) ?? null,
-    target: str(c.target),
-    question: str(c.question),
-    answer: str(c.answer),
-    request: str(c.request),
-    person: str(c.person) ?? null,
-    urgent: c.urgent === true,
-    estimateMin: num(c.estimateMin) ?? null,
-    from: num(c.from),
-    to: num(c.to),
-    // A routine ticked off in „Dziś” (D328): its version and at most 40 step ids.
-    version: ROUTINE_VERSIONS.find((v) => v === c.version),
-    steps: Array.isArray(c.steps) ? c.steps.map(str).filter((s): s is string => !!s).slice(0, MAX_STEPS) : undefined
-  }
-}
-
 /** The data folder of this computer: RD_DATA_DIR (tests, the developer), else the wizard's choice; none – the wizard. */
 const dataFolderNow = (): string | null => process.env.RD_DATA_DIR || config.get().dataFolder
 
@@ -976,67 +928,18 @@ function registerIpc(): void {
   handle(CH.update, () => updates!.view())
   handle(CH.updateAction, (_e, action: UpdateAction) => updates!.action(action))
 
-  // The data folder for the main window (E3).
+  // The data folder for the main window (E3): the plain calls of the data hub, the same as the phone's `window.rd` (TEL3, T4160).
   const needHub = (): DataHub => {
     if (!hub) throw new Error('Aplikacja jeszcze się uruchamia.')
     return hub
   }
-  handle(CH.dataView, () => needHub().view())
-  handle(CH.dayData, (_e, date: string, retry?: unknown) => {
-    // 1.43.0: the window tries a failed read of a day again (the failure itself is in the log of `handle`); only the try's number, no data.
-    if (typeof retry === 'number' && retry > 0) log('info', `okno: odczyt dnia ponowiony po błędzie (próba ${Math.min(9, Math.floor(retry)) + 1})`)
-    return needHub().day(String(date))
-  })
-  handle(CH.dayFiles, (_e, dates: string[]) => needHub().dayFiles(Array.isArray(dates) ? dates.map(String) : []))
-  handle(CH.dayDatesFrom, (_e, from: string) => needHub().dayDatesFrom(String(from)))
-  handle(CH.edit, (_e, entries: EditEntry[]) => needHub().edit(Array.isArray(entries) ? entries : []))
+  const data = dataApi({ hub: needHub, log })
+  for (const name of DATA_CHANNELS) handle(CH[name], (_e, ...args: unknown[]) => (data[name] as (...a: unknown[]) => unknown)(...args))
   // D367: blocks pushed apart, saved by the window – the bar's „Przesunięto N bloków · Cofnij” and the marker's trigger;
   // the answer never waits for the bar to be counted again.
   handle(CH.planPushed, (_e, day: unknown, count: unknown, entry: unknown, made: unknown, line: unknown) => planPushedIpc(widget, log, day, count, entry, made, line))
   // D369: „Ułóż pod energię” saved by the morning plan – the bar's „Przestawiono: … · Cofnij” (no wait for the bar).
   handle(CH.planArranged, (_e, day: unknown, label: unknown, entry: unknown, made: unknown) => planArrangedIpc(widget, log, day, label, entry, made))
-  handle(CH.logEvents, (_e, events: EventIn[]) => needHub().events(Array.isArray(events) ? events : []))
-  handle(CH.resolve, (_e, id: string, choice: 'mine' | 'theirs') => needHub().resolve(String(id), choice === 'theirs' ? 'theirs' : 'mine'))
-  handle(CH.monthEvents, (_e, month: string, kinds: string[]) => needHub().monthEvents(String(month), Array.isArray(kinds) ? kinds.map(String) : []))
-  handle(CH.requestCounters, () => needHub().requestCounters())
-  handle(CH.timer, (_e, click: TimerIn) => needHub().timer(timerIn(click)))
-  // The closing ritual (D318): a day's rows, an answer to one, the close; the morning's days to close.
-  handle(CH.ritual, (_e, day: unknown) => needHub().ritual(String(day)))
-  handle(CH.ritualAnswer, (_e, day: unknown, row: unknown, choice: unknown, value: unknown, item: unknown) => needHub().ritualAnswer(String(day), String(row), String(choice), ritualValue(value), typeof item === 'string' ? item : null))
-  handle(CH.closeDay, (_e, day: unknown, how: unknown) => needHub().closeDay(String(day), String(how) as CloseHow))
-  // The ids a window sends (of events, of blocks): only strings – a repeat is the engine's to drop (`groupLogDrafts`, `closeUndoEvents`).
-  const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
-  handle(CH.undoClose, (_e, day: unknown, ids: unknown) => needHub().undoClose(String(day), strings(ids)))
-  // D528, D529: „Odwołaj” / „Zaparkuj” of a group of blocks and its „Cofnij”.
-  handle(CH.groupLog, (_e, day: unknown, kind: unknown, ids: unknown) =>
-    kind === 'park' || kind === 'cancel' ? needHub().groupLog(String(day), kind, strings(ids)) : { ok: false, why: 'nieznana zmiana', confirm: null, written: [], taken: [], skipped: [] }
-  )
-  handle(CH.undoGroupLog, (_e, day: unknown, ids: unknown) => needHub().undoGroupLog(String(day), strings(ids)))
-  // D655: „Potwierdź minione wg planu” and its „Cofnij”.
-  handle(CH.confirmPast, (_e, day: unknown, ids: unknown) => needHub().confirmPast(String(day), strings(ids)))
-  handle(CH.undoConfirmPast, (_e, day: unknown, ids: unknown) => needHub().undoConfirmPast(String(day), strings(ids)))
-  // D547, D550: „Zastosuj szablon” – the days' files and the facts of its blocks gone by in one step, and its „Cofnij”.
-  const plain = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : [])
-  const entryAt = (v: unknown): number | null => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : null)
-  const pendingOf = (a: Record<string, unknown>) => (typeof a.pending === 'string' ? { pending: a.pending } : {})
-  const choiceOf = (v: unknown) => {
-    const c = v && typeof v === 'object' ? (v as Record<string, unknown>) : null
-    return c && (c.hours === 'plan' || c.hours === 'now') && (c.past === 'done' || c.past === 'skip') ? { hours: c.hours as 'plan' | 'now', past: c.past as 'done' | 'skip' } : null
-  }
-  handle(CH.applyTemplateDays, (_e, entries: unknown, asks: unknown) =>
-    needHub().applyTemplateDays(Array.isArray(entries) ? (entries as EditEntry[]) : [], plain(asks).flatMap((a) => (entryAt(a.entry) == null ? [] : [{ day: String(a.day), ids: strings(a.ids), entry: entryAt(a.entry)!, ...(typeof a.template === 'string' ? { template: a.template } : {}), ...(choiceOf(a.choice) ? { choice: choiceOf(a.choice)! } : {}) }])))
-  )
-  handle(CH.judgeTemplateUndo, (_e, asks: unknown) => needHub().judgeTemplateUndo(plain(asks).map((a) => ({ day: String(a.day), written: strings(a.written), ...pendingOf(a) }))))
-  handle(CH.undoTemplateDays, (_e, entries: unknown, asks: unknown, kept: unknown) =>
-    needHub().undoTemplateDays(
-      Array.isArray(entries) ? (entries as EditEntry[]) : [],
-      plain(asks).map((a) => ({ day: String(a.day), written: strings(a.written), entry: entryAt(a.entry), ...pendingOf(a) })),
-      plain(kept).map((k) => ({ day: String(k.day), blocks: strings(k.blocks) }))
-    )
-  )
-  handle(CH.dayRuns, (_e, day: unknown) => needHub().dayRuns(String(day)))
-  handle(CH.unclosedDays, () => needHub().unclosedDays())
-  handle(CH.computerList, () => needHub().computerList())
   // A folder picked in a window of Windows over the window that asked (the wizard's data folder, „Dane” in the settings).
   const pickDir = async (e: Electron.IpcMainInvokeEvent, title: string, defaultPath?: string): Promise<string | null> => {
     const win = BrowserWindow.fromWebContents(e.sender)
@@ -1066,16 +969,6 @@ function registerIpc(): void {
     if (!read.ok) return { ok: false, error: read.error }
     return { ok: true, preview: await needHub().zjazdyPreview(read) }
   })
-  handle(CH.zjazdySave, async (_e, days: unknown) => {
-    const out = await needHub().zjazdySave(Array.isArray(days) ? days : [])
-    log('info', `import zjazdów: zapisane ${out.saved.length} dni, z pytaniem ${out.questions.length}, pominięte ${out.skipped.length}`)
-    return out
-  })
-  handle(CH.zjazdyUndo, async (_e, undo: unknown) => {
-    const out = await needHub().zjazdyUndo(Array.isArray(undo) ? undo : [])
-    log('info', `import zjazdów cofnięty: ${out.saved.length} dni, z pytaniem ${out.questions.length}, pominięte ${out.skipped.length}`)
-    return out
-  })
   handle(CH.exportCsv, async (e, from: unknown, to: unknown) => {
     const dir = await pickDir(e, 'Folder na eksport CSV')
     if (!dir) return null
@@ -1085,9 +978,6 @@ function registerIpc(): void {
     const files = await needHub().exportCsv(String(from), String(to), dir)
     return { dir, files: files.length }
   })
-  handle(CH.backups, () => needHub().backups())
-  handle(CH.backupContents, (_e, path: unknown) => needHub().backupContents(String(path)))
-  handle(CH.restoreRecords, (_e, path: unknown, rels: unknown) => needHub().restoreRecords(String(path), Array.isArray(rels) ? rels.map(String) : []))
   handle(CH.restoreWhole, async (e, path: unknown) => {
     const dir = await pickDir(e, 'Pusty folder na przywróconą kopię')
     if (!dir) return null
@@ -1100,25 +990,6 @@ function registerIpc(): void {
       return { ok: false, restored: false, to: null, error: err instanceof Error ? err.message : String(err) }
     }
   })
-  handle(CH.moveTo, (_e, dir: unknown) => needHub().moveTo(String(dir)))
-  handle(CH.game, () => needHub().game())
-  handle(CH.celebrated, (_e, keys: unknown) => needHub().celebrated(Array.isArray(keys) ? keys.map(String) : []))
-  handle(CH.sideB, () => needHub().sideB())
-  // 1.46.0: `{ felt: true }` from the dialog „Na skali” – anything else from the window is the plain calibration.
-  handle(CH.calibration, (_e, o: unknown) => needHub().calibration({ felt: !!o && typeof o === 'object' && (o as { felt?: unknown }).felt === true }))
-  handle(CH.stats, (_e, period: unknown) => needHub().stats(period === '3m' || period === 'all' ? period : '4w'))
-  handle(CH.durationHistory, () => needHub().durationHistory())
-  handle(CH.searchDays, () => needHub().searchDays())
-  handle(CH.seriesCreate, (_e, input: unknown) => needHub().seriesCreate(input))
-  handle(CH.seriesChange, (_e, target: unknown, scope: unknown, patch: unknown) => needHub().seriesChange(target, scope, patch))
-  handle(CH.seriesRemove, (_e, target: unknown, scope: unknown) => needHub().seriesRemove(target, scope))
-  handle(CH.seriesEnd, (_e, seriesId: unknown, last: unknown) => needHub().seriesEnd(seriesId, last))
-  handle(CH.seriesAnswer, (_e, date: unknown, blockId: unknown, keep: unknown) => needHub().seriesAnswer(date, blockId, keep))
-  handle(CH.seriesUndo, (_e, undo: unknown) => needHub().seriesUndo(undo))
-  // Attachments of blocks (D410): the window names an attachment by its id – a path or an address to open never comes from it.
-  handle(CH.attachFiles, (_e, owner: unknown, paths: unknown) => needHub().prepareFiles(owner, paths))
-  handle(CH.attachCommit, (_e, ids: unknown) => needHub().commitFiles(ids))
-  handle(CH.attachCopy, (_e, owner: unknown, ids: unknown) => needHub().prepareCopies(owner, ids))
   handle(CH.attachPick, async (e, owner: unknown) => {
     const win = BrowserWindow.fromWebContents(e.sender)
     const opts = { title: 'Dołącz plik', properties: ['openFile', 'multiSelections'] as Array<'openFile' | 'multiSelections'> }
@@ -1127,10 +998,6 @@ function registerIpc(): void {
     const r = fromTest ? { canceled: false, filePaths: fromTest } : win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
     return r.canceled || !r.filePaths.length ? { ids: [], failed: [] } : needHub().prepareFiles(owner, r.filePaths)
   })
-  handle(CH.addLink, (_e, owner: unknown, url: unknown) => needHub().addLink(owner, url))
-  handle(CH.openAttachment, (_e, id: unknown) => needHub().openAttachment(id))
-  handle(CH.openAttachments, (_e, ids: unknown) => needHub().openAttachments(ids))
-  handle(CH.showAttachment, (_e, id: unknown) => needHub().showAttachment(id))
   // „Sprawy” (D383–D385, D402): the quick capture – saved from „Do skrzynki”, the window hides; its shortcut for the settings.
   handle(CH.quickAdd, async (e, title: unknown) => {
     const r = await quickAdd(typeof title === 'string' ? title.slice(0, 1000) : '')
@@ -1152,21 +1019,9 @@ function registerIpc(): void {
     }
     return r
   })
-  handle(CH.quickUndo, (_e, batch: unknown) => needHub().quickUndo(batch))
   ipcMain.on(CH.quickClose, () => quick?.close('Esc'))
-  handle(CH.quickToday, () => needHub().quickClock())
-  handle(CH.quickCategories, () => needHub().quickCategories())
   // The settings ask for its state (opened, T759): one Windows refused is tried again first.
   handle(CH.quickShortcut, () => quick?.retry() ?? { key: shortcutOf(prefs()), state: 'off' })
-  handle(CH.casesRitual, (_e, day: unknown) => needHub().casesRitual(String(day)))
-  handle(CH.caseDays, (_e, dates: unknown) => needHub().caseDays(Array.isArray(dates) ? dates.map(String) : []))
-  // „Tydzień” and the month's goals (D356).
-  handle(CH.weekView, (_e, date: unknown) => needHub().weekView(String(date)))
-  handle(CH.daysView, (_e, dates: unknown, opts: unknown) => needHub().daysView(dates, opts))
-  handle(CH.monthView, (_e, month: unknown) => needHub().monthView(month))
-  handle(CH.goals, (_e, month: unknown) => needHub().goals(String(month)))
-  handle(CH.setGoals, (_e, month: unknown, patch: unknown) => needHub().setGoals(month, patch))
-  handle(CH.answer, (_e, id: string, answer: string, value: number | null) => needHub().answer(String(id), String(answer), typeof value === 'number' && Number.isFinite(value) ? value : null))
   ipcMain.on(CH.seen, (e, ids: unknown) => {
     // Seen only in the main window in the foreground (spec D231); the panel counts while it is open (E4b).
     const view = viewOf(e.sender)
@@ -1174,10 +1029,6 @@ function registerIpc(): void {
     if (!shown || !Array.isArray(ids)) return
     void hub?.seen(ids.filter((x): x is string => typeof x === 'string'), view === 'panel' ? 'panel' : 'main').catch((err) => log('warn', 'zapis zobaczenia pytania nie udał się', err))
   })
-  handle(CH.historyList, () => needHub().historyList())
-  handle(CH.historyVersions, (_e, kind: string, id: string) => needHub().historyVersions(String(kind), String(id)))
-  handle(CH.historyRestore, (_e, kind: string, id: string, file: string) => needHub().historyRestore(String(kind), String(id), String(file)))
-  handle(CH.historyRemoved, () => needHub().historyRemoved())
   handle(CH.folderDefault, () => dataFolderNow() ?? DataHub.defaultFolder(app.getPath('documents')))
   handle(CH.folderPick, (e, current: string | null) => pickDir(e, 'Folder danych Regulated Day', typeof current === 'string' ? current : undefined))
   handle(CH.folderProbe, (_e, path: string) => DataHub.probe(String(path)))
