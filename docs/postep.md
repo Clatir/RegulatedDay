@@ -83,12 +83,13 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     **Dalej:** CI Linux+Windows → scalenie → sprawdzić wydanie `v1.43.0` → odbiór; potem usunąć drzewa RD-139c, RD-141a, RD-142s, RD-142r, RD-143, RD-142, RD-144.
     **Do potwierdzenia:** wybory widoczne z przeglądów 1.43 (T3363–T3411) – lista w raporcie nocy/dnia.
 
-19. **1.45.0 – konfigurator kosztów (D722–D734, T3480–T3549): W TOKU** (sesja równoległa, 1.12). Gałąź `claude/konfigurator-kosztow`, drzewo `.claude/worktrees/wkoszt`
-    (od `main` 1.43.0; po wydaniu `v1.44.0` – scalić `origin/main`, wersja 1.45.0). PR dopiero, gdy `gh release list` pokaże `v1.44.0` jako Latest (PR #121 innej sesji).
-    Plan: `docs/plan.md` „Paczka 1.45.0” – K1 logika i zapis (`wykonawca-opus`), K2 ekrany (`wykonawca-sonnet`), kontrakt typów T3480. Odpowiedzi użytkownika 1.12: D732
-    (sekcja „Kategorie”, szkic w folderze danych, „· 1 h (domyślnie)”, „ręcznie” = inny niż startowy), D733 (szukaj, Ctrl K, drabinka), D734 (1.46.0: konfigurator jednego
-    wydarzenia, podpowiedź z kalibracji). **Dalej:** raporty K1/K2 → testy → `/code-review` (xhigh zapis, high ekrany) → commit → lokalny instalator `1.45.0-koszty.1`
-    do Pobranych (przed CI) → po `v1.44.0` scalenie `origin/main` → PR z pełnym CI → scalenie → wydanie → 1.46.0.
+19. **1.45.0 – konfigurator kosztów (D722–D735, T3480–T3554): kod gotowy, czeka na `v1.44.0`.** Gałąź `claude/konfigurator-kosztow`, drzewo `.claude/worktrees/wkoszt`
+    (od `main` 1.43.0; po wydaniu `v1.44.0` – scalić `origin/main`). PR dopiero, gdy `gh release list` pokaże `v1.44.0` jako Latest (PR #121 innej sesji).
+    K1 logika i zapis (`wykonawca-opus`), K2 ekrany (`wykonawca-sonnet`), kontrakt T3480. Przeglądy xhigh r1–r4 (D551: r4, bo r3 znalazła ważne; poprawki r4 sprawdził koordynator).
+    Testy przed r4-commitem: unit/web 7582, E2E 189/0 (18 pominiętych – tylko Windows CI). Odpowiedzi użytkownika 1.12: D732, D733, D735 (nieobecny do ~9 rano 2.12 – decyzje wg rekomendacji).
+    **Uwagi na później:** `tests/fs/attachments.test.ts` („usunięcie szablonu … Cofnij”) raz czerwony pod obciążeniem pełnego `npm test`, osobno 3× zielony; kopia konfliktowa z nowszą
+    podpowiedzią przywraca stary szkic (r1, nit); oś przy skali z 100 jako ostatnim słowem – asymetria ±100 (r1, nit); `package-lock.json` z wersją z `main` (T3552). E2E `decompress.spec.ts:129` („Odcinam się”, 1.43) pada uruchomiony po północy (01:00 – podpis „Odcięcie …” poza wzorcem `\d\d:\d\d`), poza diffem konfiguratora.
+    **Dalej:** lokalny instalator `1.45.0-koszty.1` do Pobranych → po `v1.44.0` scalenie `origin/main` → PR z pełnym CI → scalenie → wydanie → 1.46.0 (D734, D735) do wydania.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

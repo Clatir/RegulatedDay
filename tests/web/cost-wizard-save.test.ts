@@ -16,7 +16,7 @@ import { rdFrom } from '@shared/model/rd'
 import { routineFrom } from '@shared/model/routines'
 import { settingsOn } from '@shared/model/settings'
 import { addDays } from '@shared/time/zone'
-import { applyWizard, COVERED_TEXT, DRAFT_KEPT_TEXT, dropDraft, saveDraft, saveScale, storedFrom, useWizardStored, wizardLineText, type WizardStored } from '@renderer/features/costWizard/costWizardSave'
+import { applyWizard, DRAFT_KEPT_TEXT, dropDraft, saveDraft, saveScale, storedFrom, useWizardStored, wizardLineText, type WizardStored } from '@renderer/features/costWizard/costWizardSave'
 import { resetSettingsFrom, saveSettingsFrom } from '@renderer/features/settings/settingsStore'
 import { fieldText } from '@renderer/lib/recordText'
 import { BROKEN_FILE_TEXT, reloadData, useData } from '@renderer/store/data'
@@ -317,17 +317,22 @@ describe('jeden zapis kosztów i „Cofnij” (D729, T3485)', () => {
     }
   })
 
-  it('T3550: zmiana z innego komputera (ta sama data „od”, zegar 2 dni z przodu) przykrywa zapis – linia to mówi, nie liczy ich, „Cofnij” ich nie dotyczy', async () => {
+  it('T3554: zapis przykryty przez późniejszą zmianę (ta sama data „od”, zegar 2 dni z przodu) – liczy się jak zapisany, linia to mówi, „Cofnij” przywraca i jego; podpowiedź bez niego', async () => {
     const t0 = Date.now()
     rdJson = { ...rdJson, settings: [{ id: 'z', from: TOMORROW, at: null, made: t0 + 2 * 86_400_000, patch: { categories: { inne: { costs: c(4, 4, 4, 4) } } } }] }
     await reloadData()
-    expect(await applyWizard(itemsNow(), draft({ values: { 'c:inne': { emotions: 8 }, 'r:r1': { head: -2 } } }))).toBe(1)
+    await saveDraft(draft())
+    expect(await applyWizard(itemsNow(), draft({ values: { 'c:inne': { emotions: 8 }, 'r:r1': { head: -2 } } }))).toBe(2)
     expect(settingsOn(rdFrom(rdJson).settings, TOMORROW).categories.inne!.costs).toEqual(c(4, 4, 4, 4))
-    expect(useGroupLine.getState().lines.settings?.text).toBe('Zapisano koszty 1 wydarzenia · 1 przykryte przez zmianę z innego komputera')
+    expect(useGroupLine.getState().lines.settings?.text).toBe('Zapisano koszty 2 wydarzeń · 1 przykryte przez późniejszą zmianę')
+    const cw = rdJson.costWizard as { draft?: unknown; hint: { values: unknown } }
+    expect(cw.draft).toBeUndefined()
+    expect(cw.hint.values).toEqual({ 'r:r1': { head: -2 } })
     const changes = (rdJson.settings as unknown[]).length
     expect(typeof (await useGroupLine.getState().lines.settings!.undo())).toBe('symbol')
-    // Only the routine went back: no change of the settings for the covered subcategory.
-    expect((rdJson.settings as unknown[]).length).toBe(changes)
+    // Both back: the routine, and the configurator's layer of the covered subcategory (a change of its own, its cost before).
+    expect((rdJson.settings as unknown[]).length).toBe(changes + 1)
+    expect(lastChange().patch.categories.inne!.costs).toEqual(c(4, 4, 4, 4))
     expect('costs' in routineRaw('r1')).toBe(false)
   })
 
@@ -343,16 +348,16 @@ describe('jeden zapis kosztów i „Cofnij” (D729, T3485)', () => {
     expect(useGroupLine.getState().lines.settings?.text).toBe('Zapisano koszty 1 wydarzenia')
   })
 
-  it('T3550: wszystko przykryte – bez linii „Cofnij”, dymek mówi dlaczego; szkic zostaje', async () => {
+  it('T3554: wszystko przykryte – też linia z „Cofnij”, bez osobnego dymku; szkic usunięty', async () => {
     const t0 = Date.now()
     rdJson = { ...rdJson, settings: [{ id: 'z', from: TOMORROW, at: null, made: t0 + 2 * 86_400_000, patch: { categories: { inne: { costs: c(4, 4, 4, 4) } } } }] }
     await reloadData()
     const d = draft({ values: { 'c:inne': { emotions: 8 } } })
     await saveDraft(d)
-    expect(await applyWizard(itemsNow(), d)).toBe(0)
-    expect(useGroupLine.getState().lines.settings).toBeUndefined()
-    expect(useUi.getState().toasts.map((t) => t.text)).toContain(COVERED_TEXT(1))
-    expect((rdJson.costWizard as Record<string, unknown>).draft).toEqual(d)
+    expect(await applyWizard(itemsNow(), d)).toBe(1)
+    expect(useGroupLine.getState().lines.settings?.text).toBe('Zapisano koszty 1 wydarzenia · 1 przykryte przez późniejszą zmianę')
+    expect(useUi.getState().toasts).toEqual([])
+    expect((rdJson.costWizard as Record<string, unknown>).draft).toBeUndefined()
   })
 
   it('T3547 (r3): koszty zapisane, szkic nie – jeden dymek: pytanie kolejki nie mówi osobno; uszkodzony plik – tylko jego powód', async () => {
@@ -366,6 +371,14 @@ describe('jeden zapis kosztów i „Cofnij” (D729, T3485)', () => {
     answer = (list) => list.map((e) => (e.edits.some((x) => x.path[0] === 'costWizard') ? { status: 'broken' as const } : { status: 'applied' as const }))
     await applyWizard(itemsNow(), draft({ values: { 'c:projekty': { head: 1 } } }))
     expect(useUi.getState().toasts.map((t) => t.text)).toEqual([BROKEN_FILE_TEXT])
+  })
+
+  it('T3547 (r4): szkic i podpowiedź nie wysłane (odmowa przed kolejką) – też dymek o szkicu', async () => {
+    const rd = (window as unknown as { rd: Partial<RdApi> }).rd
+    const plain = rd.edit!
+    rd.edit = (list) => (list.some((e) => e.edits.some((x) => x.path[0] === 'costWizard')) ? Promise.reject(new Error('kolejka niedostępna')) : plain(list))
+    expect(await applyWizard(itemsNow(), run())).toBe(3)
+    expect(useUi.getState().toasts.map((t) => t.text)).toContain(DRAFT_KEPT_TEXT)
   })
 
   it('odmiana linii (jak `costsCount`)', () => {

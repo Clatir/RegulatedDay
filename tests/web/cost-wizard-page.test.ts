@@ -117,7 +117,7 @@ describe('okno konfiguratora i polecenia Ctrl K strony Ustawień', () => {
     expect(savedDrafts).toHaveLength(0)
   })
 
-  it('wybór z Ctrl K w trakcie „Zapisz N wydarzeń” nie przepada: czeka na koniec zapisu; zapis zamknął okno – wykonuje się zaraz po nim (T3547)', async () => {
+  it('wybór z Ctrl K w trakcie „Zapisz N wydarzeń” nie przepada: czeka na koniec zapisu; zapis zamknął okno – wykonuje się zaraz po nim (T3551)', async () => {
     freezeDraft(true)
     await pick({ kind: 'command', id: COST_SCALE_COMMAND })
     // Zapis kosztów trwa: okno stoi, polecenie czeka.
@@ -132,7 +132,7 @@ describe('okno konfiguratora i polecenia Ctrl K strony Ustawień', () => {
     expect(savedDrafts).toHaveLength(0)
   })
 
-  it('zapis kosztów nic nie zapisał: po jego końcu szkic zapisany, okno zamknięte i polecenie wykonane (T3547)', async () => {
+  it('zapis kosztów nic nie zapisał: po jego końcu szkic zapisany, okno zamknięte i polecenie wykonane (T3551)', async () => {
     freezeDraft(true)
     await pick({ kind: 'command', id: COST_SCALE_COMMAND })
     expect(q('cost-wizard')).not.toBeNull()
@@ -157,7 +157,7 @@ describe('okno konfiguratora i polecenia Ctrl K strony Ustawień', () => {
     expect(savedDrafts).toHaveLength(2)
   })
 
-  it('wyjście ze strony Ustawień z otwartym oknem zapisuje szkic; okno żyje dalej i zapisuje przy utracie fokusu bez zamontowanej strony (T3550)', async () => {
+  it('wyjście ze strony Ustawień z otwartym oknem zapisuje szkic; okno żyje dalej i zapisuje przy utracie fokusu bez zamontowanej strony (T3551)', async () => {
     act(() => changeDraft((d) => ({ ...d, unticked: ['x'] })))
     expect(savedDrafts).toHaveLength(0)
     await act(async () => root!.render(createElement('div')))

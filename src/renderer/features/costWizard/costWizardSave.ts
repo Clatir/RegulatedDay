@@ -35,9 +35,9 @@ import {
 } from '@shared/engine/costWizard'
 import { countLabel, plural } from '@shared/format'
 import { sameCosts } from '@shared/model/blockCosts'
-import { POOLS, type Pool } from '@shared/model/categories'
+import { POOLS, type Costs, type Pool } from '@shared/model/categories'
 import { settingsOn } from '@shared/model/settings'
-import { editNotice, editOf, isSaved, logEvents, outcomeFate, rawRecord, trySaveWith, useData, type OutcomeFate, type SendState } from '../../store/data'
+import { editOf, isSaved, logEvents, outcomeFate, rawRecord, trySaveWith, useData, type OutcomeFate } from '../../store/data'
 import { showGroupLine, UndoNotDone, undoneWith, type GroupAnswer } from '../../store/groupLine'
 import { toast } from '../../store/ui'
 import { scaleKeptText, snapshotType, type ScaleFrom } from '../settings/costScale'
@@ -132,35 +132,33 @@ export async function dropDraft(): Promise<boolean> {
 /** T3547: the costs saved, the draft's removal and the hint not (a question, a refusal, an answer not known) – the way to remove the draft. */
 export const DRAFT_KEPT_TEXT = 'Koszty zapisane. Szkic i podpowiedź tego przebiegu nie zapisały się – w Ustawieniach „Konfigurator kosztów” → „Zacznij od nowa” usunie szkic.'
 
-/** T3550: every cost saved to the settings lies under a change of another computer (the same date „od”, its clock ahead) – none of them counts. */
-export const COVERED_TEXT = (n: number): string => `Zapisane koszty ${countLabel(n, 'wydarzenia', 'wydarzeń', 'wydarzeń')} przykryła zmiana z innego komputera (z tą samą datą „od”) – obowiązują jej liczby.`
-
 /**
- * „Zapisano koszty 3 wydarzeń” (as `costsCount`: 1 wydarzenia, 2 / 5 wydarzeń); the items not saved (a question, a refusal) after it, and those saved
- * but covered by a change of another computer (T3550).
+ * „Zapisano koszty 3 wydarzeń” (as `costsCount`: 1 wydarzenia, 2 / 5 wydarzeń – those covered among them); the items not saved (a question, a refusal)
+ * after it, and those saved but covered by a later change (T3554 – of another computer, or of this one after its clock went back).
  */
 export function wizardLineText(n: number, unsaved = 0, covered = 0): string {
   return [
     `Zapisano koszty ${countLabel(n, 'wydarzenia', 'wydarzeń', 'wydarzeń')}`,
     ...(unsaved ? [`${unsaved} ${plural(unsaved, 'niezapisane', 'niezapisane', 'niezapisanych')}`] : []),
-    ...(covered ? [`${covered} ${plural(covered, 'przykryte', 'przykryte', 'przykrytych')} przez zmianę z innego komputera`] : [])
+    ...(covered ? [`${covered} ${plural(covered, 'przykryte', 'przykryte', 'przykrytych')} przez późniejszą zmianę`] : [])
   ].join(' · ')
 }
 
 /**
- * T3550: the saved items of the settings whose cost the settings in force from the change's date do not have now – a change of another computer
- * from the same date with a `made` of its clock ahead lies over the configurator's (`changeOrder`). A routine has no dated layers – never.
+ * T3550, T3554: the saved items of the settings whose cost the settings in force from the change's date do not have now – a later change from the same
+ * date (`changeOrder`: another computer's clock ahead, this one's set back) lies over the configurator's. By key, the cost they show now (what „Cofnij”
+ * finds them at as the save left them). A routine has no dated layers – never.
  */
-function coveredOf(saved: readonly WizardSaved[], f: ScaleFrom, made: number): Set<WizardSaved> {
+function coveredOf(saved: readonly WizardSaved[], f: ScaleFrom, made: number): Map<string, Costs | null> {
   const changes = useData.getState().rd.settings
-  const out = new Set<WizardSaved>()
+  const out = new Map<string, Costs | null>()
   // The view read again after the save must hold this change (the same date, instant and `made`) – a view not read (its read failed) tells nothing.
   if (!changes.some((c) => c.from === f.from && c.at === f.at && c.made === made)) return out
   const s = settingsOn(changes, f.from, f.at)
   for (const it of saved) {
     if (it.kind === 'routine') continue
     const now = it.kind === 'category' ? s.categories[it.id]?.costs : s.categories[it.id]?.variants.find((v) => v.id === it.sub)?.costs
-    if (!now || !sameCosts(now, it.after)) out.add(it)
+    if (!now || !sameCosts(now, it.after)) out.set(it.key, now ?? null)
   }
   return out
 }
@@ -247,20 +245,20 @@ export async function applyWizard(items: readonly WizardItem[], draft: WizardDra
   if (type === undefined) return null
   const shown = new Set(items.map((i) => i.key))
   let saved: WizardSaved[] = []
-  let hint: WizardHint | null = null
   let entries: Entries = { list: [], settings: null, routines: new Map() }
   const absent = new Set<string>()
   let made = 0
+  let rows: SummaryRow[] = []
+  const savedAt = new Date().toISOString()
   const out = await trySaveWith(() => {
     const s = useData.getState()
     const settings = settingsOn(s.rd.settings, f.from, f.at)
     const now = wizardItems(wizardSourcesOf(settings, s.rd, s.routines)).filter((it) => shown.has(it.key))
-    const rows = summaryRows(now, draft)
+    rows = summaryRows(now, draft)
     const plan = wizardWrite(rows, settings, s.routines)
     saved = plan.saved
     absent.clear()
     for (const r of plan.write.routines) if (!('costs' in (rawRecord(paths.record('routine', r.id)) ?? { costs: null }))) absent.add(r.id)
-    hint = hintOf(draft, rows, new Date().toISOString())
     // Its `made` – the clock in the save's turn, as every change of the settings (r2: never after a `made` of another computer's clock ahead,
     // which would put this change over the ordinary ones made after it; such a change over this one is said – T3550).
     made = Date.now()
@@ -274,30 +272,26 @@ export async function applyWizard(items: readonly WizardItem[], draft: WizardDra
   }
   const done = saved.filter((it) => fateOf(it, entries, out) === 'saved')
   if (type && entries.settings != null && outcomeFate(out[entries.settings]) === 'saved') await logEvents([{ k: 'day.snapshot', day: f.from, at: f.at!, dayType: type, reason: 'today' }])
-  // T3550: what lies under a change of another computer counts as nothing – neither in the line nor in its „Cofnij”.
+  if (!done.length) return 0
+  // T3554: what lies under a later change is saved all the same – counted, its draft goes, its „Cofnij” takes it back (from the cost it shows
+  // now – as the save left it); only the hint leaves it out (the next run's mark would be a cost that never showed).
   const covered = coveredOf(done, f, made)
-  const live = done.filter((it) => !covered.has(it))
-  if (!live.length) {
-    if (covered.size) toast(COVERED_TEXT(covered.size), 'error', 8000)
-    return 0
-  }
+  const undoable = done.map((it) => (covered.has(it.key) ? { ...it, after: covered.get(it.key) ?? it.after } : it))
   // The run is saved (some of it at least – the rest is a question of the queue): its draft goes, its hint stays for the next one.
-  await dropRun(hint)
+  await dropRun(hintOf(draft, rows.filter((r) => !covered.has(r.key)), savedAt))
   // Its „Cofnij” reads the day's snapshot before its save and may write the log: it is not done again (Ctrl+Y, N23).
-  showGroupLine('settings', { text: wizardLineText(live.length, saved.length - done.length, covered.size), undo: undoOf(f, live, absent, made) })
-  return live.length
+  showGroupLine('settings', { text: wizardLineText(done.length, saved.length - done.length, covered.size), undo: undoOf(f, undoable, absent, made) })
+  return done.length
 }
 
 /**
- * The draft removed and the hint written after the costs (T3535). Not saved – one toast (T3547): the queue's question and an answer not known are
- * said here (`saysPending`), a reason the save gave already (not sent, a broken file) is not said twice.
+ * The draft removed and the hint written after the costs (T3535). Not saved – `DRAFT_KEPT_TEXT` always (T3547, r4), but for a broken file: its reason
+ * only (the queue's question and an answer not known are not said apart – `saysPending`).
  */
-async function dropRun(hint: WizardHint | null): Promise<void> {
-  const state: SendState = { afterSend: false, saysPending: true }
-  const out = await trySaveWith(() => [wizardEntry(rawRecord(paths.settings), { draft: undefined, hint })], state)
-  if (isSaved(out)) return
-  const said = out == null ? !state.afterSend : editNotice(out.filter((o) => o.status !== 'conflict' && o.status !== 'removedElsewhere' && o.status !== 'changedElsewhere')) != null
-  if (!said) toast(DRAFT_KEPT_TEXT, 'error', 8000)
+async function dropRun(hint: WizardHint): Promise<void> {
+  const out = await trySaveWith(() => [wizardEntry(rawRecord(paths.settings), { draft: undefined, hint })], { afterSend: false, saysPending: true })
+  if (isSaved(out) || out?.some((o) => o.status === 'broken')) return
+  toast(DRAFT_KEPT_TEXT, 'error', 8000)
 }
 
 /**

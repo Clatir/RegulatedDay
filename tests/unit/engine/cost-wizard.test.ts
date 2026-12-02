@@ -400,15 +400,15 @@ describe('podsumowanie (D728, D729, T3481)', () => {
     expect([quiet.writes, quiet.copied]).toEqual([false, []])
   })
 
-  it('T3548 (r3): `copied` tylko przy bazie – rutyna bez podkategorii rodzaju „rutyna” nic nie dziedziczy, więc nic nie kopiuje', () => {
+  it('T3548 (r3, r4): `copied` przy bazie, także zarchiwizowanej (rutyna dalej liczy jej koszt); puste tylko, gdy nie ma żadnej podkategorii rodzaju „rutyna”', () => {
     const lone = items(settings({ rutyny: { kind: 'other' } }), [routine('r1', 'Poranek', null)])
     expect(byKey(lone, 'r:r1').baseKey).toBeUndefined()
     const row = summaryRows(lone, draft({ values: { 'r:r1': { head: 5 } } })).find((r) => r.key === 'r:r1')!
     expect(row).toMatchObject({ after: c(5, 0, 0, 0), changed: ['head'], writes: true, copied: [] })
-    // A base the list does not have (archived): nothing to follow either.
+    // Its base archived (`rutyny`): it still costs as it – the pools taken over stop following it.
     const gone = items(settings(), [routine('r1', 'Poranek', null)], { categories: { rutyny: { archived: true } } })
     expect(byKey(gone, 'r:r1').baseKey).toBe('c:rutyny')
-    expect(summaryRows(gone, draft({ values: { 'r:r1': { head: 5 } } })).find((r) => r.key === 'r:r1')!.copied).toEqual([])
+    expect(summaryRows(gone, draft({ values: { 'r:r1': { head: 5 } } })).find((r) => r.key === 'r:r1')).toMatchObject({ after: c(5, 0, 3, 3), changed: ['head'], copied: ['emotions', 'senses', 'body'] })
   })
 
   it('drabinka (D733): od najlżejszej (najmocniej regenerującej) do najcięższej po „po”, remis – kolejność listy', () => {

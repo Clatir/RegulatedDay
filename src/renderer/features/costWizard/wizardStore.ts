@@ -3,10 +3,10 @@
  * on a change of the step, on „Przerwij”, on Esc, when the window loses the focus or is hidden (`flushDraft`: leaving by the icon starts with a click
  * outside it); after a change of an answer 1,5 s after the first change following a quiet 15 s (`DRAFT_SAVE_MS`), the next ones gathered into one
  * save 15 s after the last one that went out (`DRAFT_SAVE_GAP_MS`, T3533, T3546 – rd.json is a file in a synced folder, not written at every key). A save
- * that failed (its toast said why) is tried again after 1,5 s, 15 s and 60 s (`RETRY_MS`) and then left until the next change or the next `flushDraft`.
+ * that failed (its toast said why) is tried again after 1,5 s, 15 s and 60 s (`RETRY_MS`, T3551 – counted until a save succeeds, changes do not start it over) and then
+ * left: the next change or `flushDraft` makes one more try, no retries follow it.
  * The save of the costs (`saveCosts`) closes the window with nothing more to write (the draft is gone from the file).
  * The timer and the listeners of the window's focus live here, not in a screen: leaving the page of the settings with the window open does not lose the answers.
- * The timer lives here, not in a screen: leaving the page of the settings with the window open does not lose the answers.
  */
 import { create } from 'zustand'
 import { DEFAULT_SCALE, newDraft, type WizardDraft, type WizardItem, type WizardStep } from '@shared/engine/costWizard'
@@ -15,7 +15,7 @@ import { applyWizard, dropDraft, saveDraft, type WizardStored } from './costWiza
 export const DRAFT_SAVE_MS = 1500
 /** The least time between two saves of the draft while the answers go on (a step change, „Przerwij”, losing the focus and closing always save at once). */
 export const DRAFT_SAVE_GAP_MS = 15_000
-/** The waits before the retries of a draft that was not saved: three, then the draft waits for the next change (T3549). */
+/** The waits before the retries of a draft that was not saved: three, counted until a save succeeds; then none follows a failure (T3551). */
 export const RETRY_MS: readonly number[] = [1500, 15_000, 60_000]
 
 interface WizardState {
@@ -45,6 +45,8 @@ let dirty = false
 let thaw: Array<() => void> = []
 /** The one pause under way (several Esc or „Przerwij” in the middle of a save are one). */
 let pausing: Promise<void> | null = null
+/** The step was changed while the costs were being saved: the draft goes out at once when the save ends without writing (not after the gap). */
+let stepPending = false
 
 function stopTimer(): void {
   if (timer != null) clearTimeout(timer)
@@ -98,6 +100,7 @@ export function openWizard(draft: WizardDraft): void {
   lastWrite = null
   dirty = false
   failures = 0
+  stepPending = false
   stopTimer()
   listen(true)
   useWizard.setState({ open: true, draft })
@@ -110,7 +113,6 @@ export function changeDraft(fn: (d: WizardDraft) => WizardDraft): void {
   const next = fn(draft)
   if (next === draft) return
   dirty = true
-  failures = 0
   useWizard.setState({ draft: next })
   schedule()
 }
@@ -120,7 +122,6 @@ export function flushDraft(): void {
   const { draft } = useWizard.getState()
   if (!draft || frozen || !dirty) return
   stopTimer()
-  failures = 0
   void write(draft)
 }
 
@@ -132,12 +133,21 @@ export function freezeDraft(on: boolean): void {
   frozen = on
   stopTimer()
   if (!on) {
+    const paused = thaw.length > 0
     for (const r of thaw.splice(0)) r()
-    if (useWizard.getState().draft && dirty) schedule()
+    const { draft } = useWizard.getState()
+    // A pause waiting for the end writes the draft itself; else a step changed meanwhile goes out at once, an answer after the gap.
+    if (draft && dirty && !paused) {
+      if (stepPending) {
+        stopTimer()
+        void write(draft)
+      } else schedule()
+    }
+    stepPending = false
   }
 }
 
-/** The window's focus and visibility, watched while the window is open (it lives on when the page of the settings is left): losing either saves the draft at once (T3546, T3550). */
+/** The window's focus and visibility, watched while the window is open (it lives on when the page of the settings is left): losing either saves the draft at once (T3546, T3551). */
 const onBlur = (): void => flushDraft()
 const onVisibility = (): void => {
   if (document.visibilityState === 'hidden') flushDraft()
@@ -158,7 +168,8 @@ export function goToStep(step: WizardStep): void {
   const next = { ...draft, step }
   useWizard.setState({ draft: next })
   stopTimer()
-  failures = 0
+  // In the middle of the save of the costs the step is remembered: after it, it is saved at once (`freezeDraft(false)`), like any change of the step.
+  if (frozen) stepPending = true
   void write(next)
 }
 
@@ -179,8 +190,10 @@ export function pauseWizard(): Promise<void> {
     const { draft } = useWizard.getState()
     if (!draft) return
     stopTimer()
-    failures = 0
     await write(draft)
+    // A change came while it was written (an answer clicked meanwhile): the newest draft goes out too, then the window closes.
+    const latest = useWizard.getState().draft
+    if (latest && latest !== draft) await write(latest)
     finishWizard()
   }
   // One pause for all the asks meanwhile (Esc pressed again, „Przerwij”, a command of Ctrl K): one save of the draft.
@@ -196,6 +209,7 @@ export function finishWizard(): void {
   lastWrite = null
   dirty = false
   failures = 0
+  stepPending = false
   stopTimer()
   listen(false)
   useWizard.setState({ open: false, draft: null })
