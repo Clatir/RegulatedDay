@@ -77,7 +77,7 @@ export const DB_WAIT_MS = 10_000
 /** Giving the copy up waits this long at most for the folder to close (T4671): a close that hangs never keeps the screen waiting. */
 export const GIVE_UP_CLOSE_MS = 5_000
 /** The copy in memory alone (T4733) – said, never silent. */
-export const MEMORY_ONLY_TEXT = 'Nie udało się wyczyścić pamięci aplikacji – kopia folderu jest tymczasowa: zmiany niewysłane na OneDrive przepadną po zamknięciu aplikacji.'
+export const MEMORY_ONLY_TEXT = 'Pamięć aplikacji jest niedostępna – kopia folderu jest tymczasowa: zmiany niewysłane na OneDrive przepadną po zamknięciu aplikacji.'
 
 const IDLE: SyncStatus = { state: 'idle', pending: 0, lastSync: null, message: null, progress: null, copies: [], failed: [] }
 
