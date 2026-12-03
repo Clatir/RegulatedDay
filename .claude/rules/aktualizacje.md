@@ -6,6 +6,7 @@ paths:
   - "resources/installer.nsh"
   - "scripts/manifest.cjs"
   - "tests/update/**"
+  - "scripts/altstore-source.mjs"
 ---
 
 # Aktualizacje, strażnik, pomocnik instalacji (E0)
@@ -102,3 +103,10 @@ między dwoma odczytami w odstępie 6 s; zawieszony = plik zajęty i licznik sto
   Dla paska liczą się Progman, okno ikon i te, które na niego nachodzą (`Counts`); pod najniższym nic się nie liczy, pod
   oknem pulpitu zakrywającym pasek też nie – chyba że pierwszy plan (nie klasy pulpitu) leży pod nim. Reguły (`BarKeeper`
   przez `IWindowDesk`, zapis też przez nie) sprawdza bez pulpitu samotest (`SelfTestWindows`, `windowOrderWrong`).
+
+## Wydanie telefonu (T4340, D800, D801)
+- Wydanie GitHub tworzy zadanie `windows` (instalator, manifest, `SHA256SUMS.txt`); zadanie `ios-release` (po `windows` i `ios`,
+  tylko push na gałąź domyślną) dołącza do TEGO SAMEGO wydania `Regulated-Day.ipa`, `altstore.json` (`scripts/altstore-source.mjs`) i swoją
+  linię w `SHA256SUMS.txt`. Aktualizacja PC czyta zasoby po nazwie, sumy po nazwie pliku – `.ipa` nie wchodzi do manifestu
+  (`parseReleases`, `parseChecksums`). Nie dołącza `.ipa`, gdy wydanie już ją ma albo zmienna repozytorium `RD_CLIENT_ID` nie jest
+  GUID-em (telefon nie ma pola na identyfikator, D807); ponowne uruchomienie przebiegu dołącza brakującą. Instrukcja: `docs/iphone.md`.
