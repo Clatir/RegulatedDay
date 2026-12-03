@@ -210,6 +210,16 @@ describe('dziennik synchronizacji – wpisy (D840)', () => {
     expect(scrub('x'.repeat(1000)).length).toBe(400)
   })
 
+  it('T4721: błąd parsera JSON w postaci JavaScriptCore (iOS) – bez treści pliku; SyntaxError bez swojego tekstu', () => {
+    const jsc = new SyntaxError('JSON Parse error: Unexpected identifier "tajna notatka"')
+    expect(errorLine(jsc)).not.toContain('tajna')
+    expect(errorLine(jsc, 'requests/a.json')).toContain('requests/a.json')
+    expect(errorLine(new SyntaxError("Unexpected token 'z', \"zakupy\" is not valid JSON"))).not.toContain('zakupy')
+    // Wrapped in another error's words (the sync's state not read): its quote goes too.
+    expect(scrub('Stan synchronizacji nie wczytał się: JSON Parse error: Unexpected identifier "tajna notatka"')).not.toContain('tajna')
+    expect(scrub('JSON Parse error: Unterminated string')).toContain('JSON Parse error')
+  })
+
   it('błąd Graph z kodem i plikiem; ten sam błąd z rzędu – jeden wpis z licznikiem; najwyżej 200 wpisów', async () => {
     expect(errorLine(new GraphError(403, 'accessDenied', 'Access denied'), 'requests/a.json')).toBe('requests/a.json: Graph 403 accessDenied – Access denied')
     const s = store()

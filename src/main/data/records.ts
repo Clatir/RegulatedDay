@@ -40,6 +40,11 @@ export { historyKey }
 
 export class RecordStore {
   readonly problems = new Map<string, string>()
+  /**
+   * Records whose file this run read or wrote (T4714): known to have been in the folder – a phone's copy of one gone now is kept
+   * in its history (D889); of one never seen here (its file not come from OneDrive yet) – it waits.
+   */
+  private readonly seen = new Set<string>()
 
   /** `written`: a record this computer wrote or removed – every write of a record's file here goes through it. */
   constructor(private readonly o: { fs: DataFs; dataDir: string; computer: string; history: RecordHistory; now: () => number; written?: Written }) {}
@@ -56,10 +61,12 @@ export class RecordStore {
       const value = JSON.parse(bytes.toString('utf8')) as unknown
       if (!isPlain(value)) throw new Error('nie obiekt')
       this.problems.delete(rel)
+      this.seen.add(rel)
       return { status: 'ok', value }
     } catch (e) {
       const why = `${BROKEN_WHY}: ${e instanceof Error ? e.message : String(e)}`
       this.problems.set(rel, why)
+      this.seen.add(rel)
       return { status: 'broken', why }
     }
   }
@@ -99,6 +106,7 @@ export class RecordStore {
     try {
       await this.o.fs.writeAtomic(join(this.o.dataDir, rel), text)
       done = true
+      this.seen.add(rel)
     } finally {
       // As a read of the file would give it (JSON drops what it cannot hold).
       this.o.written?.(rel, done ? { value: JSON.parse(text) as Record<string, unknown>, before } : undefined)
@@ -156,11 +164,14 @@ export class RecordStore {
       // (Other copies kept on the way never count – a second copy of the record finds the deletion still.) A copy whose
       // content could not be kept stays where it is, tried again later. A phone's copy (`-IPHONE-`, D889) never brings back
       // a record whose file is gone otherwise either (moved out of the data folder, deleted in Explorer – D885): the phone's
-      // change goes to the record's history (`kept` – the window says so), to be restored from there.
+      // change goes to the record's history (`kept` – the window says so), to be restored from there – only of a record known
+      // to have been in the folder (its file seen by this run, versions in its history); one never seen here may be a file
+      // OneDrive has not brought yet (the copy came first): the copy waits, joined once the file is there (T4714).
       const c = classify(canonicalRel)
       const key = c ? historyKey(c) : null
       const removed = !!key && (await this.o.history.lastReason(key.kind, key.id, ['conflict'])) === 'delete'
       const phone = !removed && isPhoneCopy(copyRel)
+      if (phone && !(this.seen.has(canonicalRel) || (!!key && (await this.o.history.lastReason(key.kind, key.id)) != null))) return { joined: false, conflicts: [] }
       if (key && (removed || phone)) {
         if (!(await this.o.history.snapshot(key.kind, key.id, copy.value, 'conflict'))) return { joined: false, conflicts: [] }
         await this.drop(copyRel, copy.value)

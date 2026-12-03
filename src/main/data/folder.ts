@@ -80,7 +80,7 @@ import { EditQueue, type Outcome, type QueuedEdit } from './editQueue'
 import { sessionFixEdits, sessionMoveEdits } from './sessionMove'
 import { EventLog, type DayRead, type EventDraft } from './eventLog'
 import { isRootGone, rootGuarded, type DataFs } from './fsio'
-import { NO_REMOTE_HISTORY, RecordHistory } from './history'
+import { HISTORY_AWAY, NO_REMOTE_HISTORY, RecordHistory } from './history'
 import { PresenceStore, stillForgotten } from './presenceStore'
 import { RecordStore } from './records'
 import { nodeAttachmentFiles, type AttachmentFiles } from './attachments'
@@ -3780,26 +3780,46 @@ export class DataFolder {
       }
       for (const c of copies) {
         seen.add(c.copy)
-        if (this.device === 'phone' && (await this.records.read(c.canonical)).status === 'missing') {
-          // A phone's copy of a record gone from the data folder (D885) stays for a computer to keep in the history (D889).
-          if (isPhoneCopy(c.copy)) continue
-          // Whether the record was removed on purpose is in its history on OneDrive (D837): fetched now, before the copy is
-          // joined (outside the queue's turn – the fetch takes one); not now (no connection) – the copy waits.
-          const k = classify(c.canonical)
-          if (!k || !(await this.history.fetched(historyKey(k).kind, historyKey(k).id, true))) continue
-        }
-        const r = await this.queue.exclusive(() => this.records.joinCopy(c.copy, c.canonical))
+        const r = await this.joinOne(c.copy, c.canonical)
+        if (r === 'waits') continue
         if (r.joined) this.copyConflicts.delete(c.copy)
         else if (r.conflicts.length) this.copyConflicts.set(c.copy, { canonical: c.canonical, conflicts: r.conflicts })
-        if (r.kept) {
-          this.phoneKept.push({ rel: c.canonical, at: this.clock.now() })
-          this.o.log?.('info', `kopia z telefonu ${c.copy}: rekordu nie ma w folderze danych – zmiana w historii (D889)`)
-        }
       }
     }
     // A question goes only when its folder was looked at and the copy is not there any more (joined, removed).
     const dirOf = (rel: string) => (rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '')
     for (const k of [...this.copyConflicts.keys()]) if (scanned.has(dirOf(k)) && !seen.has(k)) this.copyConflicts.delete(k)
+  }
+
+  /**
+   * One conflict copy joined into its file in a turn of the queue (`answer` – your answer to its question; the joining and
+   * the answer the same way, T4713). A phone decides in that turn whether the file is there (T4715 – a change of the sync laid
+   * between a look outside the turn and the turn would go unseen): missing – its own copy (`-IPHONE-`, D885) waits for a
+   * computer to keep it in the history (D889); another copy waits for the record's history fetched from OneDrive now (D837,
+   * outside the turn – the fetch takes one), then a second turn decides again. 'waits' – not joined now (no connection, its
+   * own copy), tried again later. A phone's change kept in the history (`kept`) is said by the window (D889).
+   */
+  private async joinOne(copy: string, canonical: string, answer?: (c: MergeConflict) => 'mine' | 'theirs'): Promise<Awaited<ReturnType<RecordStore['joinCopy']>> | 'waits'> {
+    const turn = (fetched: boolean) =>
+      this.queue.exclusive(async () => {
+        if (this.device === 'phone' && (await this.records.read(canonical)).status === 'missing') {
+          if (isPhoneCopy(copy)) return 'waits' as const
+          if (!fetched) return 'fetch' as const
+        }
+        return this.records.joinCopy(copy, canonical, answer)
+      })
+    let r = await turn(false)
+    if (r === 'fetch') {
+      const k = classify(canonical)
+      if (!k || !(await this.history.fetched(historyKey(k).kind, historyKey(k).id, true))) return 'waits'
+      r = await turn(true)
+    }
+    if (r === 'fetch' || r === 'waits') return 'waits'
+    if (r.kept) {
+      this.phoneKept.push({ rel: canonical, at: this.clock.now() })
+      this.o.log?.('info', `kopia z telefonu ${copy}: rekordu nie ma w folderze danych – zmiana w historii (D889)`)
+    }
+    return r
   }
 
   /**
@@ -3854,11 +3874,19 @@ export class DataFolder {
     return [...this.phoneKept]
   }
 
-  /** Your answer to a conflict copy: „mine” – the file's values, „theirs” – the copy's; then the copy goes. */
+  /**
+   * Your answer to a conflict copy: „mine” – the file's values, „theirs” – the copy's; then the copy goes. Joined as `joinCopies`
+   * joins (`joinOne`, T4713): a phone without the history of a record whose file is gone now – `HISTORY_AWAY` (the question
+   * stays); its own copy of such a record waits for a computer.
+   */
   async resolveCopy(copyRel: string, choice: 'mine' | 'theirs'): Promise<void> {
     const q = this.copyConflicts.get(copyRel)
     if (!q) return
-    const r = await this.queue.exclusive(() => this.records.joinCopy(copyRel, q.canonical, () => choice))
+    const r = await this.joinOne(copyRel, q.canonical, () => choice)
+    if (r === 'waits') {
+      if (this.device === 'phone' && !isPhoneCopy(copyRel)) throw new Error(HISTORY_AWAY)
+      return
+    }
     if (r.joined) this.copyConflicts.delete(copyRel)
   }
 

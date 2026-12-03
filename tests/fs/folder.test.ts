@@ -416,6 +416,44 @@ describe('folder danych', () => {
     expect(f.folder.keptFromPhone().map((k) => k.rel)).toEqual([rel])
   })
 
+  it('T4714: kopia -IPHONE- rekordu, którego ten komputer nie widział (plik jeszcze nie przyszedł z OneDrive), czeka – nie idzie do historii; po pliku – zwykłe łączenie', async () => {
+    const f = await make()
+    await f.advance(1)
+    const rel = paths.record('request', 'r5')
+    const copy = 'requests/r5-IPHONE-20261021T101500.json'
+    mkdirSync(join(dataDir, 'requests'), { recursive: true })
+    writeFileSync(join(dataDir, copy), JSON.stringify({ id: 'r5', title: 'z telefonu' }))
+    f.now += 61_000
+    await f.advance(1)
+    expect(existsSync(join(dataDir, copy))).toBe(true)
+    expect(existsSync(join(dataDir, rel))).toBe(false)
+    expect(await f.folder.history.list('request', 'r5')).toEqual([])
+    expect(f.folder.keptFromPhone()).toEqual([])
+    // The record's file comes (OneDrive brought it after the copy): joined as any copy – a different field is a question.
+    writeFileSync(join(dataDir, rel), JSON.stringify({ id: 'r5', title: 'z komputera' }))
+    f.now += 61_000
+    await f.advance(1)
+    expect(f.folder.copyConflicts.get(copy)?.conflicts.map((c) => c.path)).toEqual([['title']])
+    expect(f.folder.keptFromPhone()).toEqual([])
+  })
+
+  it('T4713: odpowiedź na pytanie o kopię -IPHONE- rekordu, który potem wyniesiono z folderu – zmiana w historii z informacją (D889)', async () => {
+    const f = await make()
+    const rel = paths.record('request', 'r1')
+    await f.folder.edit([{ rel, create: true, edits: [{ path: ['id'], base: undefined, value: 'r1' }, { path: ['title'], base: undefined, value: 'zakupy' }] }])
+    await f.advance(1)
+    const copy = 'requests/r1-IPHONE-20261021T101500.json'
+    writeFileSync(join(dataDir, copy), JSON.stringify({ id: 'r1', title: 'zakupy i apteka' }))
+    f.now += 61_000
+    await f.advance(1)
+    expect(f.folder.copyConflicts.get(copy)?.conflicts.map((c) => c.path)).toEqual([['title']])
+    renameSync(join(dataDir, rel), join(root, 'r1-wyniesiony.json'))
+    await f.folder.resolveCopy(copy, 'theirs')
+    expect(existsSync(join(dataDir, rel))).toBe(false)
+    expect(existsSync(join(dataDir, copy))).toBe(false)
+    expect(f.folder.keptFromPhone().map((k) => k.rel)).toEqual([rel])
+  })
+
   it('stare zdarzenie innego komputera z zegara, który był rok z przodu, nie wstrzymuje zadań, gdy jego nowsze są zgodne', async () => {
     const f = await make()
     mkdirSync(join(dataDir, paths.logDir(DAY)), { recursive: true })

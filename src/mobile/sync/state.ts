@@ -16,6 +16,10 @@ export interface SyncPersistence {
   saveFolders(puts: readonly FolderNode[], deletes: readonly string[]): Promise<void>
   get<T>(key: string): Promise<T | undefined>
   set(key: string, value: unknown): Promise<void>
+  /** Every value whose key starts with `prefix` (key → value) – the list of versions of records kept per record (T4719). */
+  getUnder<T>(prefix: string): Promise<Map<string, T>>
+  /** Many values at once, in one write (undefined – the key goes). */
+  setMany(entries: ReadonlyArray<readonly [string, unknown]>): Promise<void>
   clear(): Promise<void>
 }
 
@@ -35,6 +39,14 @@ export class MemorySyncPersistence implements SyncPersistence {
   async set(key: string, value: unknown): Promise<void> {
     if (value === undefined) this.kv.delete(key)
     else this.kv.set(key, structuredClone(value))
+  }
+  async getUnder<T>(prefix: string): Promise<Map<string, T>> {
+    const out = new Map<string, T>()
+    for (const [k, v] of this.kv) if (k.startsWith(prefix)) out.set(k, structuredClone(v) as T)
+    return out
+  }
+  async setMany(entries: ReadonlyArray<readonly [string, unknown]>): Promise<void> {
+    for (const [k, v] of entries) await this.set(k, v)
   }
   async clear(): Promise<void> {
     this.folders.clear()

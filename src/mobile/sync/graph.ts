@@ -123,15 +123,6 @@ export class UploadBodyTimeout extends TimeoutError {
   }
 }
 
-/** A content's PUT: its `TimeoutError` – `UploadBodyTimeout`. */
-async function sendingBody<T>(put: () => Promise<T>): Promise<T> {
-  try {
-    return await put()
-  } catch (e) {
-    if (e instanceof TimeoutError && !(e instanceof UploadBodyTimeout)) throw new UploadBodyTimeout(e.message)
-    throw e
-  }
-}
 
 /** OneDrive limits the requests now (429, or 503 with `Retry-After`): nothing more is asked of it in this run. */
 export const isThrottled = (e: unknown): boolean => e instanceof GraphError && (e.status === 429 || (e.status === 503 && e.retryAfter != null))
@@ -201,13 +192,23 @@ export class GraphClient {
     return /^https?:\/\//.test(pathOrUrl) ? pathOrUrl : `${this.base}${pathOrUrl}`
   }
 
-  /** One request with the token, the waits Graph asks for and one renewal of the token. */
-  async request(method: 'GET' | 'PUT' | 'POST' | 'DELETE', pathOrUrl: string, opts: { body?: Uint8Array | string; headers?: Record<string, string>; bytes?: boolean; auth?: boolean } = {}): Promise<HttpResponse> {
+  /**
+   * One request with the token, the waits Graph asks for and one renewal of the token. `content` – a file's content sent (the
+   * simple upload's PUT, a part of a session): no answer in time to that HTTP request alone is `UploadBodyTimeout` (P-14) – the
+   * token's or its renewal's is no connection as any (T4720).
+   */
+  async request(method: 'GET' | 'PUT' | 'POST' | 'DELETE', pathOrUrl: string, opts: { body?: Uint8Array | string; headers?: Record<string, string>; bytes?: boolean; auth?: boolean; content?: boolean } = {}): Promise<HttpResponse> {
     let renewed = false
     for (let attempt = 0; ; attempt++) {
       const headers: Record<string, string> = { ...(opts.headers ?? {}) }
       if (opts.auth !== false) headers.Authorization = `Bearer ${await this.o.token()}`
-      const res = await this.o.http({ method, url: this.url(pathOrUrl), headers, body: opts.body, responseType: opts.bytes ? 'bytes' : 'json' })
+      let res: HttpResponse
+      try {
+        res = await this.o.http({ method, url: this.url(pathOrUrl), headers, body: opts.body, responseType: opts.bytes ? 'bytes' : 'json' })
+      } catch (e) {
+        if (opts.content && e instanceof TimeoutError && !(e instanceof UploadBodyTimeout)) throw new UploadBodyTimeout(e.message)
+        throw e
+      }
       if (res.status === 401 && opts.auth !== false && !renewed) {
         renewed = true
         if (await this.o.renew()) continue
@@ -354,7 +355,7 @@ export class GraphClient {
     const behavior = opts.newOnly ? 'fail' : 'replace'
     const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' }
     if (opts.ifMatch) headers['If-Match'] = opts.ifMatch
-    const res = await sendingBody(() => this.request('PUT', `/me/drive/items/${folderId}:/${encodePath(rel)}:/content?@microsoft.graph.conflictBehavior=${behavior}`, { body: data, headers }))
+    const res = await this.request('PUT', `/me/drive/items/${folderId}:/${encodePath(rel)}:/content?@microsoft.graph.conflictBehavior=${behavior}`, { body: data, headers, content: true })
     if (res.status === 412 || res.status === 409 || res.status === 404) return { ok: false, status: res.status }
     if (res.status < 200 || res.status >= 300) throw errorOf(res)
     return { ok: true, item: normalItem(res.json as DriveItem) }
@@ -379,7 +380,7 @@ export class GraphClient {
       let start = 0
       while (start < data.length) {
         const end = Math.min(start + UPLOAD_PART, data.length)
-        const part = await sendingBody(() => this.request('PUT', url, { body: data.subarray(start, end), headers: { 'Content-Range': `bytes ${start}-${end - 1}/${data.length}` }, auth: false }))
+        const part = await this.request('PUT', url, { body: data.subarray(start, end), headers: { 'Content-Range': `bytes ${start}-${end - 1}/${data.length}` }, auth: false, content: true })
         if (part.status === 202) {
           start = end
           continue

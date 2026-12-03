@@ -202,8 +202,11 @@ export async function startPhone(host: PhoneHost, platform: Platform): Promise<v
   // The folder that did not open at the start opened later (the hub's own retry): its message goes.
   host.openedOut.on(() => {
     const c = need()
+    const late = c.openMessage != null
     if (c.openMessage && usePhone.getState().message === c.openMessage) set({ message: null })
     c.openMessage = null
+    // Opened only now: the copy that vanished, kept unsaid while the opening's message stood, is said now (D851, T4717).
+    if (late) void sayCopyGone(c)
   })
   // A touch keeps the phone „used” on the foreground (T4011).
   document.addEventListener('pointerdown', () => host.touch(), { capture: true, passive: true })
@@ -225,7 +228,8 @@ export async function startPhone(host: PhoneHost, platform: Platform): Promise<v
   // (no pull went through yet – P-11, D838): its screen again, finished before „Dziś”. A copy gone from the storage (D851): made again, said.
   if (await copyDone(files, state, host)) {
     if ((await platform.kv.get(COPIED_KEY)) !== folder.id) await platform.kv.set(COPIED_KEY, folder.id)
-    await openFolder(folder)
+    // A copy made again earlier whose word was not said then (the folder did not open – T4717): said now.
+    if (await openFolder(folder)) await sayCopyGone(need())
     return
   }
   if (db && !files.files().length && (await platform.kv.get(COPIED_KEY)) === folder.id) {
@@ -323,7 +327,7 @@ async function stopSync(): Promise<SyncScheduler | null> {
 async function startSync(folder: PhoneFolder): Promise<void> {
   const c = need()
   await stopSync()
-  const engine = new SyncEngine({ vfs: c.vfs, graph: c.graph, state: c.state, rootId: folder.id, apply: c.host.applyExternal })
+  const engine = new SyncEngine({ vfs: c.vfs, graph: c.graph, state: c.state, rootId: folder.id, apply: c.host.applyExternal, computer: c.host.computerId })
   c.engine = engine
   // T4063: a day's logs older than the mirror's window, fetched before the day is read.
   c.host.fetchDayLogs = (dir) => engine.fetchDir(dir)
@@ -332,7 +336,7 @@ async function startSync(folder: PhoneFolder): Promise<void> {
   // D844: what was fetched on demand stays 30 days from its last opening.
   c.host.touchFiles = (rels) => engine.touch(rels)
   // D837: the history of records on OneDrive – its names as listed, a record's versions fetched on demand.
-  c.host.historySource = { names: (kind, id) => engine.historyNames(kind, id), all: () => engine.historyRecords(), fetch: (kind, id) => engine.fetchHistory(kind, id) }
+  c.host.historySource = { names: (kind, id) => engine.historyNames(kind, id), all: () => engine.historyRecords(), fetch: (kind, id) => engine.fetchHistory(kind, id), known: () => engine.historyKnown() }
   // The sync's state read before every run until it was read once – a failed read is said and tried again by the next run
   // as any failure of a run (T4186).
   let ready: Promise<void> | null = null
@@ -542,7 +546,7 @@ async function firstSync(folder: PhoneFolder): Promise<boolean> {
     // bring nothing again – the folder is listed whole and compared (files of the same version stay, nothing here is
     // cleared). A copy broken off (no delta link yet) goes on from what it fetched anyway.
     if (!c.host.hasFolder()) await c.state.set('deltaLink', undefined)
-    const engine = new SyncEngine({ vfs: c.vfs, graph: c.graph, state: c.state, rootId: folder.id })
+    const engine = new SyncEngine({ vfs: c.vfs, graph: c.graph, state: c.state, rootId: folder.id, computer: c.host.computerId })
     await engine.init()
     const res = await engine.pull((done, total) => set({ sync: { ...IDLE, state: 'syncing', progress: { done, total } } }))
     // `rd.json` listed, but OneDrive did not give it: its own reason, not „check the folder on the computer”.
@@ -552,15 +556,26 @@ async function firstSync(folder: PhoneFolder): Promise<boolean> {
     await c.platform.kv.set(COPIED_KEY, folder.id)
     const opened = await openFolder(folder)
     // D851: the copy that vanished is here again – said once (the possible loss of changes not sent before).
-    if ((await c.platform.kv.get(COPY_GONE_KEY)) != null) {
-      await c.platform.kv.remove(COPY_GONE_KEY)
-      if (!usePhone.getState().message) set({ message: COPY_GONE })
-    }
+    if (opened) await sayCopyGone(c)
     return opened
   } catch (e) {
     noteError(e)
     set({ sync: { ...IDLE, state: e instanceof NetworkError ? 'offline' : 'error', message: messageOf(e) }, message: messageOf(e) })
     return false
+  }
+}
+
+/**
+ * D851: the copy found gone and made again is said in `message` – only once the folder is open and no other message stands
+ * (T4717): its key goes only then, else it waits for the next opening (the hub's own retry, the next start).
+ */
+async function sayCopyGone(c: Ctx): Promise<void> {
+  try {
+    if ((await c.platform.kv.get(COPY_GONE_KEY)) == null || usePhone.getState().message) return
+    set({ message: COPY_GONE })
+    await c.platform.kv.remove(COPY_GONE_KEY)
+  } catch (e) {
+    console.warn('informacja o zniknięciu kopii nie została zapisana', e)
   }
 }
 

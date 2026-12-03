@@ -56,6 +56,10 @@ class FakeStore {
   getAll(): FakeRequest {
     return this.answer(() => [...this.data().rows.values()].map((v) => structuredClone(v)))
   }
+  /** In the order of `getAll` (IndexedDB: both by key). */
+  getAllKeys(): FakeRequest {
+    return this.answer(() => [...this.data().rows.keys()])
+  }
 }
 
 class FakeTransaction {

@@ -155,6 +155,21 @@ export function historyKey(c: Classified): { kind: string; id: string } {
   return { kind: c.kind, id: c.id ?? c.date ?? c.computer ?? 'rd' }
 }
 
+const historySafe = (s: string) => s.replace(/[^0-9A-Za-z_-]/g, '')
+
+/** A record's folder of versions (`.history/<kind>/<id>`, `main/data/history.ts`): only letters, digits, `_` and `-` of each. */
+export function historyDir(kind: string, id: string): string {
+  return `${HISTORY_DIR}/${historySafe(kind)}/${historySafe(id)}`
+}
+
+/**
+ * The name of a version kept at `at` (`<time>_<reason>_<rand>.json`, the time – ISO without its separators): the history of a
+ * computer and the versions a phone keeps (D837, T4716) – one form, read by the time and the reason.
+ */
+export function historyName(at: number, reason: string, rand: string): string {
+  return `${new Date(at).toISOString().replace(/[-:.]/g, '')}_${reason}_${rand}.json`
+}
+
 /** Reject absolute paths and traversal; a normalised posix relative path or null. */
 export function sanitizeRelPath(rel: string): string | null {
   const p = toPosix(rel).replace(/^\.\/+/, '')

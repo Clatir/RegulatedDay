@@ -17,12 +17,12 @@ paths:
   - "tests/mobile/fakeIdb.ts"
 ---
 
-# iPhone: synchronizacja z OneDrive i lustro (T4000–T4099, T4400–T4439, T4680–T4689, T4700–T4710)
+# iPhone: synchronizacja z OneDrive i lustro (T4000–T4099, T4400–T4439, T4680–T4689, T4700–T4724)
 
 Reszta telefonu – reguły `telefon.md`.
 
 - Synchronizacja `sync/` (Graph): zakres lustra `mirrored` (T4063 – 98 dni logów, `.history/.removed/`, załączniki na
-  żądanie; wersje rekordów `.history/<rodzaj>/<id>/` – nazwy z delty w `historyIndex`, treść na żądanie, wysyłane – D837, T4686),
+  żądanie; wersje rekordów `.history/<rodzaj>/<id>/` – nazwy z delty w `historyIndex` (kv na rekord – T4719), treść na żądanie, wysyłane – D837, T4686),
   pliki jednego urządzenia z `If-Match` znanej wersji (412 → `joinOwn`, T4402), bez znanego elementu – jako nowy plik
   (`newOnly`, 409 → łączenie, nigdy `replace` bez `If-Match` – T4424), rekordy z `If-Match`, `push` – od najstarszej zmiany, własna
   obecność `.presence/` na końcu (po logach, T4045), konflikt → `-IPHONE-<czas>` (T4064), 404 delty = `RootGoneError` (T4065).
@@ -62,9 +62,14 @@ Reszta telefonu – reguły `telefon.md`.
   (`inFolder`, zawsze z OneDrive); w folderze – zmiana czeka na pobranie, usunięcie idzie na niego; poza nim albo w Koszu – zmieniony
   rekord/ustawienia nie wraca: kopia `-IPHONE-` obok (`leaveCopy`), rekord znika z lustra, `LeftRecord` w `left` → toast `LeftNotice`
   w powłoce. To samo, gdy pobranie zdejmuje zmieniony rekord (`dropRemote`). Własne pliki telefonu – jak dotąd nowy plik. Bez kopii,
-  gdy treść = `base` (T4704); kopia w najbliższym istniejącym folderze (T4705); usunięcie pliku przeniesionego i zmienionego – nagrobek
-  czeka na pobranie (T4709). Komputer: kopia `-IPHONE-` rekordu bez pliku → historia, nie rekord (D889, T4439).
+  gdy treść = `base` (T4704); folder rekordu też zniknął – wersja `conflict` w historii rekordu, kopii nigdzie (`keepInHistory`,
+  `LeftRecord.history`, T4716); usunięcie pliku przeniesionego i zmienionego – nagrobek czeka na pobranie (T4709); czekające
+  (`DEFERRED`) nie liczą się do `sent` (T4718). Komputer: kopia `-IPHONE-` rekordu bez pliku → historia, nie rekord (D889, T4439).
 - Gr. 3 (T4680–T4689): pierwsza kopia pełna = `rd.json` + `lastPull`, inaczej jej ekran przed „Dziś” (`runFirstSync`, jedna naraz;
   wznowienie przy powrocie i `onOnline` – D838, D855); `navigator.storage.persist()`, kv `rd.phone.copied`/`copyGone` → `COPY_GONE`
   (D851); `storageText` – przyczyna błędu zapisu (D853); `sweep` – pliki na żądanie nieotwierane 30 dni znikają z lustra (D844);
   historia: `RecordHistory.remote` ← `host.historySource` (silnik), `fetched()` przed `list`/łączeniem kopii bez pliku (D837).
+- Przegląd gr. 3 (T4711–T4724): `historyKnown()` – bez `historyListed` pełna lista folderu w najbliższym pobraniu (T4711); błąd
+  pobrania cofa `historyIndex` (T4712); `COPY_GONE` dopiero po otwarciu folderu (T4717); `UploadBodyTimeout` tylko z HTTP treści
+  (`content: true`, T4720); `SyntaxError` w logu bez treści, `JSON Parse error:` ucięty (T4721); `touch` – jeden zapis naraz (T4722);
+  `mirroredDir` – foldery wersji (T4723); ścieżka i nazwa wersji – `historyDir`/`historyName` (T4724).

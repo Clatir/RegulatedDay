@@ -63,8 +63,8 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
 - `main/data/service.ts` – w procesie głównym: folder + `Scheduler` + znacznik życia folderu + kopia dzienna + plik
   planu dla strażnika. `main/data/backup.ts`, `zip.ts` – kopie ZIP (z FI). `main/engine/scheduler.ts` – terminy.
 - E3: `main/data/hub.ts` – folder dla okna (reguły `interfejs.md`); w `folder.ts`: `recordView` (plik + kolejka),
-  `edit`, `userEvents`, `monthEvents`, `joinCopies` (kopie konfliktowe co 60 s → `copyConflicts`; `-IPHONE-` bez pliku → historia, T4439),
-  `resolveCopy`; `EditQueue`: `overlay`, `questions`, `resolve`, nakładanie po kolei; `history.records()`;
+  `edit`, `userEvents`, `monthEvents`, `joinCopies` (kopie konfliktowe co 60 s → `copyConflicts`; `-IPHONE-` bez pliku → historia, T4439, tylko gdy rekord
+  był – `seen` albo wersja, T4714), `resolveCopy` (oba przez `joinOne` – brak pliku sprawdzany w turze łączenia, T4713, T4715); `EditQueue`: `overlay`, `questions`, `resolve`, nakładanie po kolei; `history.records()`;
   `backup.createUpdateBackup` (kopia przed aktualizacją, `backups/aktualizacje/`).
 
 ## Formaty

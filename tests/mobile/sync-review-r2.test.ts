@@ -217,31 +217,7 @@ describe('5 i 6: kopia rekordu zostawionego (D885)', () => {
     expect(local(REQ)).toBeNull()
   })
 
-  it('folder rekordu usunięty na komputerze (pobranie): kopia w najbliższym istniejącym folderze, folder nie wraca', async () => {
-    drive.put(`${FOLDER}/days/2026/${DAY}.json`, '{"schema":1}\n')
-    const engine = await engineFor()
-    await engine.pull()
-    await vfs.writeFile(absOf(`days/2026/${DAY}.json`), '{"schema":1,"x":1}\n')
-    drive.remove(`${FOLDER}/days/2026`)
-    const pulled = await engine.pull()
-    expect(pulled.left).toEqual([{ rel: `days/2026/${DAY}.json`, copy: `days/${DAY}-IPHONE-20261021T101500.json` }])
-    await engine.push()
-    expect(drive.find(`${FOLDER}/days/2026`)).toBeFalsy()
-    expect(drive.read(`${FOLDER}/days/${DAY}-IPHONE-20261021T101500.json`)).toBe('{"schema":1,"x":1}\n')
-  })
-
-  it('to samo przy wysłaniu przed pobraniem: kopia w najbliższym folderze na OneDrive', async () => {
-    drive.put(`${FOLDER}/days/2026/${DAY}.json`, '{"schema":1}\n')
-    const engine = await engineFor()
-    await engine.pull()
-    await vfs.writeFile(absOf(`days/2026/${DAY}.json`), '{"schema":1,"x":1}\n')
-    drive.remove(`${FOLDER}/days/2026`)
-    const pushed = await engine.push()
-    expect(pushed.left).toEqual([{ rel: `days/2026/${DAY}.json`, copy: `days/${DAY}-IPHONE-20261021T101500.json` }])
-    await engine.push()
-    expect(drive.find(`${FOLDER}/days/2026`)).toBeFalsy()
-    expect(drive.read(`${FOLDER}/days/${DAY}-IPHONE-20261021T101500.json`)).toBe('{"schema":1,"x":1}\n')
-  })
+  // The record's folder removed too: its change goes to the record's history (T4716) – sync-review-r3.test.ts.
 })
 
 describe('10: usunięcie pliku przeniesionego i zmienionego na komputerze', () => {

@@ -192,7 +192,8 @@ export class PhoneHost {
   private readonly historyRemote: HistoryRemote = {
     names: (kind, id) => this.historySource?.names(kind, id) ?? [],
     all: () => this.historySource?.all() ?? [],
-    fetch: (kind, id) => this.historySource?.fetch(kind, id) ?? Promise.resolve(false)
+    fetch: (kind, id) => this.historySource?.fetch(kind, id) ?? Promise.resolve(false),
+    known: () => this.historySource?.known() ?? false
   }
 
   readonly dataChanged = new Emitter<[]>()
@@ -685,11 +686,12 @@ export class PhoneHost {
     const fetch = this.fetchDayLogs
     if (!f || !fetch) return
     const today = logicalDayOf(f.clock.now())
+    const dirs = dates.filter((date) => outsideLogWindow(date, today)).map(dayLogDir)
+    // Read now: the days' logs stay on the phone 30 days from now (D844) – all of them in one call (T4722).
+    if (dirs.length) this.touchFiles?.(dirs)
     for (const date of dates) {
       if (!outsideLogWindow(date, today)) continue
       const dir = dayLogDir(date)
-      // Read now: the day's logs stay on the phone 30 days from now (D844).
-      this.touchFiles?.([dir])
       if (this.fetchedDirs.has(dir)) continue
       try {
         // A log refused by OneDrive leaves the day partial: not fetched (T4088) – tried again at the next read.

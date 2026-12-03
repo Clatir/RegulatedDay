@@ -243,10 +243,30 @@ export class IdbSyncPersistence implements SyncPersistence {
     return this.db.run(async (db) => (await request(db.transaction('kv', 'readonly').objectStore('kv').get(key))) as T | undefined)
   }
   set(key: string, value: unknown): Promise<void> {
+    return this.setMany([[key, value]])
+  }
+  getUnder<T>(prefix: string): Promise<Map<string, T>> {
+    return this.db.run(async (db) => {
+      const store = db.transaction('kv', 'readonly').objectStore('kv')
+      // The store's keys and values in one transaction – both in the order of the keys; the small values of the sync and the
+      // lists of versions only (read once, at the engine's start).
+      const [keys, values] = await Promise.all([request(store.getAllKeys()), request(store.getAll())])
+      const out = new Map<string, T>()
+      keys.forEach((k, i) => {
+        if (typeof k === 'string' && k.startsWith(prefix)) out.set(k, values[i] as T)
+      })
+      return out
+    })
+  }
+  setMany(entries: ReadonlyArray<readonly [string, unknown]>): Promise<void> {
+    if (!entries.length) return Promise.resolve()
     return this.db.run(async (db) => {
       const tx = db.transaction('kv', 'readwrite')
-      if (value === undefined) tx.objectStore('kv').delete(key)
-      else tx.objectStore('kv').put(value, key)
+      const store = tx.objectStore('kv')
+      for (const [key, value] of entries) {
+        if (value === undefined) store.delete(key)
+        else store.put(value, key)
+      }
       await done(tx)
     })
   }

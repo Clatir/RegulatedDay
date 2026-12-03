@@ -11,7 +11,7 @@ import { placeLogical } from '@shared/time/day'
 import { DataFolder } from '../../src/main/data/folder'
 import { DataService, type ServiceOptions } from '../../src/main/data/service'
 import { nodeFs } from '../../src/main/data/fsio'
-import { HISTORY_AWAY, type HistoryRemote } from '../../src/main/data/history'
+import { HISTORY_AWAY, NO_REMOTE_HISTORY, type HistoryRemote } from '../../src/main/data/history'
 import { useVfs } from '../../src/mobile/node/fs'
 import { GraphClient } from '../../src/mobile/sync/graph'
 import { MIRROR, SyncEngine, absOf, syncedPath } from '../../src/mobile/sync/engine'
@@ -40,7 +40,7 @@ const pcPresence = (at: number) => JSON.stringify({ format: 1, computer: 'pca', 
 const snapshot = (reason: string, record: unknown, at: number) => JSON.stringify({ savedAt: at, savedBy: 'pca', reason, record }, null, 2)
 
 /** What the phone's host gives its folder's history (`phone.ts` – the sync engine's names and fetch). */
-const remoteOf = (e: SyncEngine): HistoryRemote => ({ names: (k, i) => e.historyNames(k, i), all: () => e.historyRecords(), fetch: (k, i) => e.fetchHistory(k, i) })
+const remoteOf = (e: SyncEngine): HistoryRemote => ({ names: (k, i) => e.historyNames(k, i), all: () => e.historyRecords(), fetch: (k, i) => e.fetchHistory(k, i), known: () => e.historyKnown() })
 
 beforeEach(async () => {
   now = placeLogical(DAY, 10 * 60)
@@ -181,6 +181,86 @@ describe('FS-5: migawki telefonu na OneDrive (D837)', () => {
     const again = new SyncEngine({ vfs, graph: new GraphClient({ http: drive.http, token: async () => drive.token, renew: async () => false, base: drive.base, sleep: async () => undefined }), state, rootId: drive.find(FOLDER)!.id, now: () => now })
     await again.init()
     expect(again.historyRecords()).toEqual([{ kind: 'request', id: 'r1', names: ['20261021T070000000Z_edit_cd34.json'] }])
+  })
+})
+
+describe('przegląd TELN1 gr. 3 (xhigh): historia nieznana, odpowiedź na kopię, decyzja w turze kolejki', () => {
+  const versionsCleared = () => {
+    for (const k of [...state.kv.keys()]) if (k.startsWith('history')) state.kv.delete(k)
+  }
+
+  it('T4711: lista wersji jeszcze nieznana (starsze lustro, synchronizacja nie ruszyła): historia nie jest „bez wersji” – pobierana, bez sieci niepełna', async () => {
+    drive.put(`${FOLDER}/.history/request/r1/20261021T070000000Z_delete_cd34.json`, snapshot('delete', FULL, now - 3_600_000))
+    await engine.pull()
+    // An earlier version of the app listed no versions of records: its state without them.
+    versionsCleared()
+    const old = new SyncEngine({ vfs, graph: new GraphClient({ http: drive.http, token: async () => drive.token, renew: async () => false, base: drive.base, sleep: async () => undefined }), state, rootId: drive.find(FOLDER)!.id, now: () => now })
+    await old.init()
+    const folder = await open(remoteOf(old))
+    drive.offline = true
+    expect(await folder.history.fetched('request', 'r1')).toBe(false)
+    expect((await folder.removedItems()).complete).toBe(false)
+    // The phone's folder before its sync runs (nothing known there): the same.
+    folder.history.remote = NO_REMOTE_HISTORY
+    expect(await folder.history.fetched('request', 'r1')).toBe(false)
+    folder.history.remote = remoteOf(old)
+    drive.offline = false
+    expect(await folder.history.fetched('request', 'r1')).toBe(true)
+    expect((await folder.history.list('request', 'r1')).map((v) => v.reason)).toEqual(['delete'])
+    await folder.close()
+  })
+
+  it('T4713: odpowiedź na pytanie o kopię, gdy pliku rekordu już nie ma – telefon najpierw pobiera historię (usunięty na komputerze – nie wraca); bez sieci – HISTORY_AWAY', async () => {
+    drive.put(`${FOLDER}/${REQ}`, JSON.stringify({ schema: 1, id: 'r1', note: 'a' }))
+    drive.put(`${FOLDER}/${COPY}`, JSON.stringify({ schema: 1, id: 'r1', note: 'b' }))
+    await engine.pull()
+    const folder = await open()
+    await folder.check()
+    expect(folder.copyConflicts.get(COPY)?.conflicts.map((c) => c.path)).toEqual([['note']])
+    // The computer removes the record: its file goes first, the version of the removal reaches OneDrive after this phone's pull.
+    drive.remove(`${FOLDER}/${REQ}`)
+    await engine.pull()
+    drive.put(`${FOLDER}/.history/request/r1/20261021T080500000Z_delete_ab.json`, snapshot('delete', { schema: 1, id: 'r1', note: 'a' }, now))
+    drive.offline = true
+    await expect(folder.resolveCopy(COPY, 'theirs')).rejects.toThrow(HISTORY_AWAY)
+    expect(folder.copyConflicts.has(COPY)).toBe(true)
+    drive.offline = false
+    await folder.resolveCopy(COPY, 'theirs')
+    expect(vfs.get(absOf(REQ))?.data ?? null).toBeNull()
+    expect(vfs.get(absOf(COPY))?.data ?? null).toBeNull()
+    expect(folder.copyConflicts.has(COPY)).toBe(false)
+    await folder.close()
+  })
+
+  it('T4715: plik rekordu znika z lustra między sprawdzeniem a łączeniem – decyzja w turze kolejki: własna kopia telefonu czeka (nie idzie do historii)', async () => {
+    drive.put(`${FOLDER}/${REQ}`, JSON.stringify({ schema: 1, id: 'r1', note: 'a' }))
+    await engine.pull()
+    const own = 'requests/r1-IPHONE-20261021T095900.json'
+    await nodeFs.writeAtomic(`${MIRROR}/${own}`, JSON.stringify({ schema: 1, id: 'r1', note: 'z telefonu' }))
+    const folder = await open()
+    // The sync's removal of the record (a computer moved it out) lands right after the folder looked at the file – in the queue's
+    // next turn, as `applyExternal` lays it.
+    let armed = false
+    const list = folder.records.conflictCopies.bind(folder.records)
+    folder.records.conflictCopies = async (dir) => {
+      if (dir === 'requests') armed = true
+      return list(dir)
+    }
+    const read = folder.records.read.bind(folder.records)
+    folder.records.read = async (rel) => {
+      const r = await read(rel)
+      if (armed && rel === REQ && r.status === 'ok') {
+        armed = false
+        void folder.queue.exclusive(() => vfs.applyRemote(absOf(REQ), null, null))
+      }
+      return r
+    }
+    await folder.check()
+    await folder.queue.exclusive(async () => undefined)
+    expect(vfs.get(absOf(REQ))?.data ?? null).toBeNull()
+    expect(vfs.get(absOf(own))?.data).toBeTruthy()
+    expect(vfs.files().some((p) => p.includes('/.history/request/r1/') && p.includes('_conflict_'))).toBe(false)
+    await folder.close()
   })
 })
 

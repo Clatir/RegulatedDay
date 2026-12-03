@@ -31,6 +31,8 @@ let deltaAsked: number
 let front: (f: boolean) => void
 let online: (() => void) | null
 let persist: ReturnType<typeof vi.fn>
+/** The data folder's opening fails (the hub's start refused). */
+let failStart: boolean
 
 const presence = (computer: string, state: string, at: number) => JSON.stringify({ format: 1, computer, name: computer.toUpperCase(), appVersion: '1.48.0', rulesVersion: 1, lastPresence: at, state, seenLeader: computer, settled: true, lastEvents: {}, writtenAt: at })
 
@@ -80,7 +82,7 @@ async function boot(): Promise<void> {
     kv: platform().kv,
     notifications: platform().notifications,
     openUrl: async () => undefined,
-    start: (o: ServiceOptions) => DataService.start({ ...o, timers: { set: () => 0, clear: () => undefined } }),
+    start: (o: ServiceOptions) => (failStart ? Promise.reject(new Error('folder jest niedostępny')) : DataService.start({ ...o, timers: { set: () => 0, clear: () => undefined } })),
     log: () => undefined,
     newId: () => PHONE
   })
@@ -125,6 +127,7 @@ beforeEach(async () => {
   persist = vi.fn(async () => true)
   vi.stubGlobal('navigator', { storage: { persist } })
   kv = new Map()
+  failStart = false
   downloadsLeft = null
   deltaGate = null
   deltaAsked = 0
@@ -259,5 +262,45 @@ describe('D851: trwała pamięć i kopia, która zniknęła', () => {
     await phone.startPhone(host, platform())
     expect(state().phase).toBe('ready')
     expect(state().message).toBeNull()
+  })
+
+  it('T4717: folder po nowej kopii się nie otworzył (komunikat zajęty) – informacja o zniknięciu kopii czeka i jest przy następnym otwarciu', async () => {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state().found?.length).toBe(1))
+    expect(await phone.chooseFolder(state().found![0]!)).toBe(true)
+    await host.close()
+    fake = new FakeIdb()
+    await boot()
+    failStart = true
+    await phone.startPhone(host, platform())
+    expect(await mirrorRequests()).toBe(REQUESTS)
+    expect(state().message).toMatch(/nie otworzył się/)
+    // The next start opens the folder: the word of the copy that vanished is said then (never lost unseen).
+    await new Promise((r) => setTimeout(r, 50))
+    failStart = false
+    await boot()
+    await phone.startPhone(host, platform())
+    expect(state().phase).toBe('ready')
+    expect(state().message).toBe(phone.COPY_GONE)
+  })
+
+  it('T4717: folder otwarty dopiero przy ponowieniu huba – wtedy informacja o zniknięciu kopii', async () => {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state().found?.length).toBe(1))
+    expect(await phone.chooseFolder(state().found![0]!)).toBe(true)
+    await host.close()
+    fake = new FakeIdb()
+    await boot()
+    failStart = true
+    await phone.startPhone(host, platform())
+    expect(state().message).toMatch(/nie otworzył się/)
+    failStart = false
+    // The hub's own retry (every 30 s) opens it.
+    expect(await host.hub!.open('/rd')).toBe(true)
+    await host.hub!.changed()
+    await vi.waitFor(() => expect(state().message).toBe(phone.COPY_GONE))
+    expect(kv.has('rd.phone.copyGone')).toBe(false)
   })
 })

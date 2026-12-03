@@ -30,7 +30,8 @@ export interface SyncLogEntry {
 
 /**
  * What may never reach the log (D840): tokens (a bearer, the token's fields of a URL or a form, a JWT), a key of a URL, and a
- * file's content quoted by a parser's error (`… "<text>" is not valid JSON`).
+ * file's content quoted by a parser's error (V8: `… "<text>" is not valid JSON`; JavaScriptCore of iOS: `JSON Parse error: …` –
+ * the rest of its line goes, T4721).
  */
 export function scrub(text: string): string {
   return text
@@ -39,6 +40,7 @@ export function scrub(text: string): string {
     .replace(/"(access_token|refresh_token|id_token)"\s*:\s*"[^"]*"/gi, '"$1":"***"')
     .replace(/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/g, '***')
     .replace(/(Unexpected token[^,]*,\s*)?"(?:[^"\\]|\\.)*"\s+is not valid JSON/g, '(treść pliku pominięta) is not valid JSON')
+    .replace(/JSON Parse error:[^\n]*/g, 'JSON Parse error: (treść pliku pominięta)')
     .slice(0, TEXT_MAX)
 }
 
@@ -54,6 +56,8 @@ export function errorLine(e: unknown, rel?: string): string {
     const why = cause && typeof cause === 'object' ? `${String(cause.name ?? '')} ${String(cause.message ?? '')}`.trim() : ''
     return scrub(`${file}pamięć telefonu${e.lost ? ' (dostęp odcięty)' : ''} – ${e.message}${why ? ` [${why}]` : ''}`)
   }
+  // A parser's error quotes the file it read, in a form of each engine – never its words (T4721).
+  if (e instanceof SyntaxError) return scrub(`${file}${e.name}: błąd odczytu JSON (treść pliku pominięta)`)
   if (e instanceof Error) return scrub(`${file}${e.name}: ${e.message}`)
   return scrub(`${file}${String(e)}`)
 }
