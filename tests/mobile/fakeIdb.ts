@@ -10,6 +10,7 @@ class FakeRequest<T = unknown> {
   onsuccess: Handler = null
   onerror: Handler = null
   onupgradeneeded: Handler = null
+  onblocked: Handler = null
 }
 
 interface StoreData {
@@ -98,15 +99,34 @@ class FakeDb {
     if (abort) this.factory.abortNext = false
     return new FakeTransaction(this, abort)
   }
+  close(): void {
+    /* nothing held open in the fake */
+  }
 }
 
 export class FakeIdb {
   private readonly dbs = new Map<string, FakeDb>()
   /** The next write transaction aborts (a full disk). */
   abortNext = false
+  /** `deleteDatabase` fails (WebKit's IndexedDB server in trouble). */
+  failDelete = false
 
   names(): string[] {
     return [...this.dbs.keys()]
+  }
+
+  deleteDatabase(name: string): FakeRequest<undefined> {
+    const r = new FakeRequest<undefined>()
+    setTimeout(() => {
+      if (this.failDelete) {
+        r.error = new Error('UnknownError: deleteDatabase')
+        r.onerror?.()
+        return
+      }
+      this.dbs.delete(name)
+      r.onsuccess?.()
+    }, 0)
+    return r
   }
 
   open(name: string, version: number): FakeRequest<FakeDb> {

@@ -12,7 +12,7 @@ paths:
   - "ios/App/App/**"
 ---
 
-# Telefon – logowanie, start, wylogowanie, wtyczka RdNative (TELN2, T4447–T4459, T4660–T4679)
+# Telefon – logowanie, start, wylogowanie, wtyczka RdNative (TELN2, T4447–T4459, T4660–T4679, T4730–T4736)
 
 - Wtyczka `RdNative` (`ios/App/App/RdNative.swift`, dopisana w `project.pbxproj`): rejestruje ją `RdBridgeViewController.capacitorDidLoad`
   (`SceneDelegate` – korzeń okna); JS – `native.ts` (`registerPlugin` leniwie: testy z atrapą `@capacitor/core` bez niego działają). Metody:
@@ -23,8 +23,9 @@ paths:
   tokenu (T4675: `get`/`account()` biorą konto z wpisu, gdy go podaje); czyje to konto – też `rd.phone.account` w `kv`, zapisywane przed
   tokenem (T4458: wraca z kopią zapasową razem z folderem, pęk nie – `signIn` sprawdza konto przez `account()`, T4183). Zapis do pęku
   nieudany (np. brak uprawnienia w podpisie AltStore) – `rd.phone.auth` w `kv` z ostrzeżeniem; `get` czyta najpierw `kv` (nowszy, T4459).
-  `set(null)` usuwa najpierw kopię z `kv`, potem pęk; gdy pęk odmawia – znak `rd.phone.signedOut` tylko nad tokenem w pęku (`get` daje
-  null, `settleSecret` ponawia usunięcie; T4660, T4674). Logowanie przy znaku: token najpierw do `kv`, potem zdjęcie znaku, potem pęk –
+  `set(null)`: najpierw znak `rd.phone.signedOut`, potem usunięcie kopii z `kv`, potem pęk; znak zdejmowany tylko po usunięciu z pęku –
+  gdy pęk odmawia, zostaje nad tokenem w pęku (`get` daje null, `settleSecret` ponawia usunięcie; T4660, T4674, T4735). Odczyt bez zmian:
+  kopia z `kv`, znak, pęk – przerwane wylogowanie nigdy nie wskrzesza starszego tokenu z pęku. Logowanie przy znaku: token najpierw do `kv`, potem zdjęcie znaku, potem pęk –
   przerwanie nigdzie nie kasuje nowego tokenu (T4674). `settleSecret` przy starcie (`startPhone`): `rd.phone.auth` z Preferences
   przeniesiony do pęku (i znak zdjęty); konto z wpisu pęku przepisane do `rd.phone.account`, gdy go brak albo inne (T4676); brak
   znacznika `rd.phone.secret` = nowa instalacja – pęk (przeżywa usunięcie aplikacji) wyczyszczony. Przeglądarka i testy – bez `secret`.
@@ -41,13 +42,17 @@ paths:
 - Start nieudany (D852, T4450): faza `failed` (`startFailed` z `catch` w `main.tsx`) – `StartFailedScreen`, „Spróbuj ponownie” (`retryStart`
   = przeładowanie); kopia folderu i zmiany nie są usuwane. D890 (T4664): zdanie o kopii tylko przy `rd.phone.folder`; licznik
   `rd.phone.startFailures` (udany `startPhone` go zdejmuje) – od drugiej próby `phone-start-other` / `phone-start-signout` z ostrzeżeniem,
-  pierwsze dotknięcie pyta (`-confirm`, „… – kopia folderu zniknie z telefonu”), w trakcie przyciski nieczynne (T4673): `giveUpCopy` –
-  znak `rd.phone.dropCopy`, `host.close` (najwyżej `GIVE_UP_CLOSE_MS`), bez folderu (i logowania), przeładowanie; krok nieudany przed
-  usunięciem folderu zdejmuje znak (T4671). `storage` przy znaku czyści IndexedDB przed odczytem – poza zapasem „lustro w pamięci”:
-  błąd czyszczenia = nieudany start (T4672).
+  pierwsze dotknięcie pyta (`-confirm`, „… – kopia folderu zniknie z telefonu”), w trakcie przyciski nieczynne – po udanym aż do
+  przeładowania (`giveUpCopy` zwraca `true`; T4673, T4734): `giveUpCopy` – znak `rd.phone.dropCopy`, `host.close` (najwyżej
+  `GIVE_UP_CLOSE_MS`), usunięcie `rd.phone.folder` (nieudane zdejmuje znak – T4671), dopiero potem wylogowanie (nieudane: znak zostaje,
+  przyczyna na ekranie, bez przeładowania – T4731), przeładowanie. `storage` przy znaku czyści IndexedDB przed odczytem i woła
+  `host.forgetCopy` (znaki dni + pusty plan iOS – T4730, T4732); błąd czyszczenia = nieudany start (T4672), licznik `rd.phone.dropFailures`;
+  od `DROP_CLEAR_TRIES` (2) – `deletePhoneDb` (najwyżej `DROP_DELETE_MS`) i nowa baza; i to nieudane – lustro w pamięci z
+  `memoryOnly` (`MemoryOnlyBanner` `phone-memory-only` w `Frame` i `Shell`, `MEMORY_ONLY_TEXT`), znak zostaje (T4733).
 - Stary dzień bez sieci (D854, T4451): `ensureLogs` przy odczycie z granicą nie odmawia, gdy logi dnia były w lustrze w całości przed
   pobieraniem (`logsWhole` przed `fetch`, T4457: logi w folderze dnia i brak znaku `rd.phone.partialLogs` – dzień znaczony przed
-  pobraniem, zdejmowany po pobraniu bez odmów; też w „Pobierz”, które dni ze znakiem proponuje znowu; T4667), a pobieranie padło na
+  pobraniem, zdejmowany po pobraniu bez odmów; też w „Pobierz”, które dni ze znakiem proponuje znowu; T4667; `close` zostawia znaki
+  i `rd.phone.noLogs`, usuwa je `forgetCopy` dopiero z kopią – `forgetMirror` po `vfs.reset`, `storage` przy porzuceniu; T4730), a pobieranie padło na
   cokolwiek poza odmową pliku (T4668; 424 `noDownloadUrl` to nie odmowa); log odmówiony (`failed`, 403/423) – odmowa zawsze (T4088),
   „OneDrive odmówił N z logów dnia …” (T4669). Dzień nie trafia do `fetchedDirs` (następny odczyt z siecią pobiera go znowu).
 - Dotknięcie powiadomienia (D859, T4453): `tapped` – „Dziś” bez panelu linii, `sighting` na 10 min; `sight()` przy każdym widoku paska:
@@ -64,4 +69,4 @@ paths:
   sprawdzić, że woła `permission()` (T4678).
 - Testy: `tests/mobile/phone-auth-storage`, `platform-native`, `phone-signout-folder`, `phone-signout-screens`, `phone-first-connect`,
   `phone-start-failed`, `host-old-day-offline`, `host-notice-tap`, `host-signing`, `phone-settings-signing`, `host-close` (T4445, T4446),
-  `notice-permission` (D892); przegląd r2 – T4679.
+  `notice-permission` (D892); przegląd r2 – T4679, r3 – T4736.

@@ -24,8 +24,8 @@ export const SECRET_MARK_KEY = 'rd.phone.secret'
 export const ACCOUNT_KEY = 'rd.phone.account'
 /**
  * Signed out while the keychain refused to remove the token (T4660): the keychain's token is no sign-in – never read, removed at
- * the next start. Only the keychain's: the values' copy is always newer (signing out removes it first, signing in again writes the
- * new token there before the mark goes – T4674).
+ * the next start. Only the keychain's: the values' copy is always newer (read before the mark; signing out writes the mark first,
+ * then removes the copy – T4735; signing in again writes the new token there before the mark goes – T4674).
  */
 export const SIGNED_OUT_KEY = 'rd.phone.signedOut'
 
@@ -70,8 +70,8 @@ const warn = (msg: string, e: unknown): void => console.warn(msg, e)
 /**
  * The sign-in read and written. The token: in the keychain; in the phone's values only when the keychain refused its newest
  * write – read first then (the keychain's copy is older, T4459). Whose it is: the token's item's own, the phone's values when the
- * item does not say it (T4458, T4675). Signing out never fails for the keychain: one that refuses to remove the token leaves the
- * mark `SIGNED_OUT_KEY` (T4660) over the keychain's token.
+ * item does not say it (T4458, T4675). Signing out never fails for the keychain: the mark `SIGNED_OUT_KEY` comes first and stays
+ * over the keychain's token when it refuses to remove it (T4660, T4735).
  */
 export function authStore(kv: KeyValue, secret: KeyValue | undefined): PhoneAuthStore {
   if (!secret) {
@@ -109,12 +109,20 @@ export function authStore(kv: KeyValue, secret: KeyValue | undefined): PhoneAuth
     get,
     set: async (a) => {
       if (!a) {
-        // The values' copy first: the mark below stands over the keychain's token alone (T4674).
+        // The mark first (T4735): from here the keychain's token – older than the values' copy, maybe another account's – is no
+        // sign-in, wherever the sign-out stops; the values' copy (read before the mark) next, then the keychain. The mark goes only
+        // once the keychain removed the token – refused, it stays over it (T4660).
+        await kv.set(SIGNED_OUT_KEY, '1')
         await kv.remove(AUTH_KEY)
-        await secret.remove(AUTH_KEY).catch(async (e: unknown) => {
-          warn('pęk kluczy nie usunął logowania – zostaje znak wylogowania', e)
-          await kv.set(SIGNED_OUT_KEY, '1')
-        })
+        const removed = await secret.remove(AUTH_KEY).then(
+          () => true,
+          (e: unknown) => {
+            warn('pęk kluczy nie usunął logowania – zostaje znak wylogowania', e)
+            return false
+          }
+        )
+        // A mark left over an empty keychain is harmless: the next start or sign-in takes it.
+        if (removed) await kv.remove(SIGNED_OUT_KEY).catch((e: unknown) => warn('znak wylogowania nie zniknął', e))
         await kv.remove(ACCOUNT_KEY)
         return
       }

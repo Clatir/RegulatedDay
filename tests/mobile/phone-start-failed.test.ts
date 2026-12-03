@@ -270,3 +270,144 @@ describe('przegląd TELN2 r2: porzucenie kopii po nieudanym starcie (T4671–T46
   })
 })
 
+describe('przegląd TELN2 r3: porzucenie kopii – znaki dni, kolejność wylogowania, zamknięcie przerwane, czyszczenie bez wyjścia (T4730–T4736)', () => {
+  const button = (root: HTMLElement, id: string) => root.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)
+  const PARTIAL = JSON.stringify(['2026-06-01'])
+  const NO_LOGS = JSON.stringify(['2026-05-01'])
+
+  it('porzucenie nieudane (folder nie usunięty): znaki dni pobranych w części i dni bez logów zostają z kopią (T4730)', async () => {
+    kv.set('rd.phone.folder', FOLDER)
+    kv.set('rd.phone.startFailures', '1')
+    kv.set('rd.phone.partialLogs', PARTIAL)
+    kv.set('rd.phone.noLogs', NO_LOGS)
+    await failedStart()
+    refuseRemove.add('rd.phone.folder')
+    const { giveUpCopy } = await import('../../src/mobile/phone')
+    await act(async () => void (await giveUpCopy('folder')))
+    expect(reload).not.toHaveBeenCalled()
+    expect(kv.get('rd.phone.folder')).toBe(FOLDER)
+    // The copy stays – read again by „Spróbuj ponownie” with its marks: a day fetched in part is never read as whole.
+    expect(kv.get('rd.phone.partialLogs')).toBe(PARTIAL)
+    expect(kv.get('rd.phone.noLogs')).toBe(NO_LOGS)
+  })
+
+  it('„Wyloguj” pada przy usuwaniu folderu: logowanie zostaje – folder i kopia nadal z kontem do sprawdzenia przy logowaniu (T4731, T4183)', async () => {
+    kv.set('rd.phone.folder', FOLDER)
+    kv.set('rd.phone.auth', AUTH)
+    kv.set('rd.phone.startFailures', '1')
+    await failedStart()
+    refuseRemove.add('rd.phone.folder')
+    const { giveUpCopy, usePhone } = await import('../../src/mobile/phone')
+    await act(async () => void (await giveUpCopy('signout')))
+    expect(reload).not.toHaveBeenCalled()
+    expect(kv.get('rd.phone.folder')).toBe(FOLDER)
+    expect(kv.get('rd.phone.auth')).toBe(AUTH)
+    expect(kv.has('rd.phone.dropCopy')).toBe(false)
+    expect(usePhone.getState().message).toMatch(/Preferences/)
+  })
+
+  it('„Wyloguj”: folder usunięty, a wylogowanie pada – znak porzucenia zostaje (kopia czyszczona przy następnym starcie), przyczyna na ekranie, bez przeładowania (T4731)', async () => {
+    kv.set('rd.phone.folder', FOLDER)
+    kv.set('rd.phone.auth', AUTH)
+    kv.set('rd.phone.startFailures', '1')
+    const root = await failedStart()
+    refuseRemove.add('rd.phone.auth')
+    act(() => button(root, 'phone-start-signout')!.click())
+    await act(async () => button(root, 'phone-start-signout-confirm')!.click())
+    const { usePhone } = await import('../../src/mobile/phone')
+    await vi.waitFor(() => expect(usePhone.getState().message).toMatch(/Preferences/))
+    expect(reload).not.toHaveBeenCalled()
+    expect(kv.has('rd.phone.folder')).toBe(false)
+    expect(kv.get('rd.phone.dropCopy')).toBe('1')
+    // The folder forgotten: the screen no longer says its copy stays; „Wyloguj” can be tried again.
+    expect(usePhone.getState().folder).toBeNull()
+    expect(root.textContent).not.toContain('Kopia folderu i zmiany zostają na telefonie')
+    expect(button(root, 'phone-start-signout')!.disabled).toBe(false)
+  })
+
+  it('zamknięcie folderu nie zdążyło przed przeładowaniem: następny start z porzuconą kopią opróżnia plan powiadomień iOS i usuwa znaki dni (T4732)', async () => {
+    const { FakeIdb } = await import('./fakeIdb')
+    vi.stubGlobal('indexedDB', new FakeIdb())
+    kv.set('rd.phone.dropCopy', '1')
+    kv.set('rd.phone.partialLogs', PARTIAL)
+    kv.set('rd.phone.noLogs', NO_LOGS)
+    const plan = vi.spyOn(stub.notifications, 'plan')
+    const { usePhone } = await import('../../src/mobile/phone')
+    await act(async () => {
+      await import('../../src/mobile/main')
+    })
+    await vi.waitFor(() => expect(usePhone.getState().phase).toBe('signin'), { timeout: 10_000 })
+    expect(plan).toHaveBeenCalledWith([])
+    expect(kv.has('rd.phone.partialLogs')).toBe(false)
+    expect(kv.has('rd.phone.noLogs')).toBe(false)
+    expect(kv.has('rd.phone.dropCopy')).toBe(false)
+  })
+
+  it('czyszczenie porzuconej kopii pada drugi raz z rzędu: baza IndexedDB usunięta w całości, start idzie dalej na pustej (T4733)', async () => {
+    const { FakeIdb } = await import('./fakeIdb')
+    const factory = new FakeIdb()
+    vi.stubGlobal('indexedDB', factory)
+    let idb = await import('../../src/mobile/vfs/idb')
+    const db = await idb.openPhoneDb()
+    await new idb.IdbVfsPersistence(db).write([{ path: '/rd/rd.json', data: new TextEncoder().encode('{}'), mtimeMs: 1, meta: null, dirty: 1 }], [])
+    vi.spyOn(idb.IdbVfsPersistence.prototype, 'clear').mockRejectedValue(new Error('UnknownError: clear'))
+    kv.set('rd.phone.dropCopy', '1')
+    let phone = await import('../../src/mobile/phone')
+    await act(async () => {
+      await import('../../src/mobile/main')
+    })
+    // The first failure: the failed start's screen, as before (T4672) – counted.
+    await vi.waitFor(() => expect(phone.usePhone.getState().phase).toBe('failed'), { timeout: 10_000 })
+    expect(kv.get('rd.phone.dropFailures')).toBe('1')
+    // „Spróbuj ponownie” (a reload – the modules fresh, the values and IndexedDB as they are): the clearing fails again – the
+    // database goes whole.
+    vi.resetModules()
+    document.body.innerHTML = '<div id="root"></div>'
+    idb = await import('../../src/mobile/vfs/idb')
+    vi.spyOn(idb.IdbVfsPersistence.prototype, 'clear').mockRejectedValue(new Error('UnknownError: clear'))
+    phone = await import('../../src/mobile/phone')
+    await act(async () => {
+      await import('../../src/mobile/main')
+    })
+    await vi.waitFor(() => expect(phone.usePhone.getState().phase).toBe('signin'), { timeout: 10_000 })
+    expect(await new idb.IdbVfsPersistence(await idb.openPhoneDb()).load()).toEqual([])
+    expect(kv.has('rd.phone.dropCopy')).toBe(false)
+    expect(kv.has('rd.phone.dropFailures')).toBe(false)
+    expect(phone.usePhone.getState().memoryOnly).toBe(false)
+  })
+
+  it('baza nie daje się ani wyczyścić, ani usunąć: kopia tylko w pamięci z widocznym komunikatem, że zmiany nie zostaną zachowane – nie po cichu (T4733)', async () => {
+    const { FakeIdb } = await import('./fakeIdb')
+    const factory = new FakeIdb()
+    factory.failDelete = true
+    vi.stubGlobal('indexedDB', factory)
+    const idb = await import('../../src/mobile/vfs/idb')
+    vi.spyOn(idb.IdbVfsPersistence.prototype, 'clear').mockRejectedValue(new Error('UnknownError: clear'))
+    kv.set('rd.phone.dropCopy', '1')
+    kv.set('rd.phone.dropFailures', '1')
+    const { usePhone, MEMORY_ONLY_TEXT } = await import('../../src/mobile/phone')
+    await act(async () => {
+      await import('../../src/mobile/main')
+    })
+    await vi.waitFor(() => expect(usePhone.getState().phase).toBe('signin'), { timeout: 10_000 })
+    await act(async () => undefined)
+    expect(usePhone.getState().memoryOnly).toBe(true)
+    expect(document.querySelector('[data-testid="phone-memory-only"]')?.textContent).toBe(MEMORY_ONLY_TEXT)
+    expect(MEMORY_ONLY_TEXT).toMatch(/przepadną/)
+    // Tried again at the next start (the old copy is never read while the mark stands).
+    expect(kv.get('rd.phone.dropCopy')).toBe('1')
+  })
+
+  it('porzucenie udane: przyciski zostają nieczynne do przeładowania (T4734)', async () => {
+    kv.set('rd.phone.folder', FOLDER)
+    kv.set('rd.phone.startFailures', '1')
+    const root = await failedStart()
+    act(() => button(root, 'phone-start-other')!.click())
+    await act(async () => button(root, 'phone-start-other-confirm')!.click())
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    await act(async () => undefined)
+    expect(button(root, 'phone-start-retry')!.disabled).toBe(true)
+    expect(button(root, 'phone-start-other-confirm')!.disabled).toBe(true)
+    expect(button(root, 'phone-start-signout')!.disabled).toBe(true)
+  })
+})

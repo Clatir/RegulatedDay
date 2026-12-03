@@ -273,7 +273,7 @@ export class PhoneHost {
   private fetchedDirs = new Set<string>()
   /** The days older than the mirror's window OneDrive has no logs of (`NO_LOGS_KEY`, T4190). */
   private noLogs = new Set<string>()
-  /** The days whose logs' fetch did not end whole (`PARTIAL_LOGS_KEY`, T4667): their logs here are no day to read. */
+  /** The days whose logs' fetch did not end whole (`PARTIAL_LOGS_KEY`, T4667): their logs here are no day to read. Kept over a close (T4730). */
   private partial = new Set<string>()
   /** The user's „Pobierz” of the older days' logs under way (T4190), the days it has still to fetch, its last failure. */
   private oldFetch: Promise<void> | null = null
@@ -475,11 +475,20 @@ export class PhoneHost {
     this.oldFetch = null
     this.oldLeft = null
     this.oldError = null
+    // The days' marks (`noLogs`, `partial`) stay: the copy may stay too (a give-up that failed – T4730); `forgetCopy` takes them.
+  }
+
+  /**
+   * The copy cleared (`phone.ts`: another folder, signed out – after the mirror's reset; a copy given up – at the next start, D890):
+   * its days' marks go with it (T4190, T4667) – only then, never with a close whose copy stays (T4730). iOS's plan emptied as `close`
+   * does – a give-up's close the reload cut off left it (T4732). Failures only said: a mark left is a day offered again, no data lost.
+   */
+  async forgetCopy(): Promise<void> {
     this.noLogs = new Set()
     await this.d.kv.remove(NO_LOGS_KEY).catch((e) => this.log('warn', 'lista dni bez logów nie wyczyściła się', e))
-    // The copy goes with the folder: its days fetched in part too (T4667).
     this.partial = new Set()
     await this.d.kv.remove(PARTIAL_LOGS_KEY).catch((e) => this.log('warn', 'lista dni pobranych w części nie wyczyściła się', e))
+    await this.givePlanInTurn([]).catch((e) => this.log('warn', 'plan powiadomień nie wyczyścił się', e))
   }
 
   /** The folder read again now (after the sync brought changes; back in front). */

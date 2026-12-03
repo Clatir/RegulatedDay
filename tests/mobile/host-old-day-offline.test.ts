@@ -27,6 +27,8 @@ let host: PhoneHost | null
 let kv: Map<string, string>
 /** Downloads of files let through before the connection drops (null – no drop). */
 let downloadsLeft: number | null
+/** The plans given to iOS. */
+let plans: unknown[]
 
 const presence = (computer: string, at: number) =>
   JSON.stringify({ format: 1, computer, name: computer.toUpperCase(), appVersion: '1.48.0', rulesVersion: 1, lastPresence: at, state: 'idle', seenLeader: computer, settled: true, lastEvents: {}, writtenAt: at })
@@ -39,7 +41,7 @@ async function openHost(pull = true): Promise<PhoneHost> {
   host = new PhoneHost({
     version: '1.48.0',
     kv: { get: async (k) => kv.get(k) ?? null, set: async (k, v) => void kv.set(k, v), remove: async (k) => void kv.delete(k) },
-    notifications: { show: async () => true, plan: async () => undefined, onTap: () => undefined, permissionState: async () => 'granted' },
+    notifications: { show: async () => true, plan: async (list) => void plans.push(list), onTap: () => undefined, permissionState: async () => 'granted' },
     openUrl: async () => undefined,
     now: () => now,
     start,
@@ -63,6 +65,7 @@ beforeEach(async () => {
   await vfs.load()
   useVfs(vfs)
   downloadsLeft = null
+  plans = []
   const http: typeof drive.http = async (req) => {
     if (downloadsLeft != null && req.url.includes('/__download/') && downloadsLeft-- <= 0) throw new NetworkError()
     return drive.http(req)
@@ -245,5 +248,28 @@ describe('przegląd TELN2 r2: logi dnia pobrane w części, OneDrive bez odmowy 
     const read = h.api.dayData(old)
     await expect(read).rejects.toThrow(`OneDrive odmówił 1 z logów dnia ${old} – spróbuj ponownie później.`)
     await expect(h.api.dayData(old)).rejects.not.toThrow(/połącz się z internetem/)
+  })
+})
+
+describe('przegląd TELN2 r3: znaki dni idą tylko z kopią (T4730)', () => {
+  it('zamknięcie folderu zostawia znaki dni (kopia może zostać – porzucenie nieudane); usuwa je dopiero wyczyszczenie kopii (`forgetCopy`), które opróżnia też plan iOS', async () => {
+    const old = addDays(DAY, -120)
+    drive.put(`${FOLDER}/${paths.day(old)}`, JSON.stringify({ schema: 1, date: old, wakeMin: 420, blocks: [] }))
+    drive.put(`${FOLDER}/${paths.log(old, 'pca')}`, `${JSON.stringify({ k: 'app.start', at: placeLogical(old, 8 * 60) })}\n`)
+    drive.put(`${FOLDER}/${paths.log(old, 'pcb')}`, `${JSON.stringify({ k: 'app.start', at: placeLogical(old, 9 * 60) })}\n`)
+    const h = await openHost()
+    downloadsLeft = 1
+    expect(await h.fetchOldLogs()).toMatchObject({ error: OLD_LOGS_FAILED })
+    const partial = kv.get('rd.phone.partialLogs')
+    expect(JSON.parse(partial!)).toEqual([old])
+    kv.set('rd.phone.noLogs', JSON.stringify([addDays(DAY, -200)]))
+    await h.close()
+    expect(kv.get('rd.phone.partialLogs')).toBe(partial)
+    expect(kv.has('rd.phone.noLogs')).toBe(true)
+    plans = []
+    await h.forgetCopy()
+    expect(kv.has('rd.phone.partialLogs')).toBe(false)
+    expect(kv.has('rd.phone.noLogs')).toBe(false)
+    expect(plans).toEqual([[]])
   })
 })

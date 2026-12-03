@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from 'react'
 import type { FoundFolder } from '../sync/folders'
 import { idOf } from '../sync/graph'
-import { backToFolder, changeFolder, chooseFolder, dropDiscard, giveUpCopy, retryFirstSync, retryStart, searchFolders, signIn, usePhone } from '../phone'
+import { MEMORY_ONLY_TEXT, backToFolder, changeFolder, chooseFolder, dropDiscard, giveUpCopy, retryFirstSync, retryStart, searchFolders, signIn, usePhone } from '../phone'
 import { SignOutButton } from './SignOut'
 
 function Frame({ step, title, children }: { step?: string; title: string; children: ReactNode }) {
@@ -16,6 +16,7 @@ function Frame({ step, title, children }: { step?: string; title: string; childr
         <div className="text-[18px] font-medium tracking-wide text-fg-strong">Regulated Day</div>
         <div className="text-[13px] text-muted">na telefonie · ten sam folder co na komputerze</div>
       </div>
+      <MemoryOnlyBanner className="mb-3 rounded-md border border-rose p-3 text-[13px] leading-snug text-rose" />
       <div className="rounded-md border border-line bg-panel p-4">
         {step && <div className="mb-1 text-[12px] text-muted">{step}</div>}
         <h1 className="mb-3 text-[15px] font-medium text-fg-strong">{title}</h1>
@@ -23,6 +24,16 @@ function Frame({ step, title, children }: { step?: string; title: string; childr
       </div>
     </div>
   )
+}
+
+/** The copy in memory alone (T4733): said on every screen – the connecting ones and the window's – for as long as the app runs. */
+export function MemoryOnlyBanner({ className }: { className: string }) {
+  const on = usePhone((s) => s.memoryOnly)
+  return on ? (
+    <p className={className} role="alert" data-testid="phone-memory-only">
+      {MEMORY_ONLY_TEXT}
+    </p>
+  ) : null
 }
 
 function Message() {
@@ -59,12 +70,15 @@ export function StartFailedScreen() {
   const [going, setGoing] = useState(false)
   const giveUp = async (how: 'folder' | 'signout'): Promise<void> => {
     setGoing(true)
+    let reloading = false
     try {
-      // Given up – the app starts afresh (the page reloads); not – its cause on the screen.
-      await giveUpCopy(how)
+      // Given up – the app starts afresh (the page reloads; nothing here to touch meanwhile – T4734); not – its cause on the screen.
+      reloading = await giveUpCopy(how)
     } finally {
-      setGoing(false)
-      setAsked(null)
+      if (!reloading) {
+        setGoing(false)
+        setAsked(null)
+      }
     }
   }
   const choice = (how: 'folder' | 'signout', label: string, id: string, className: string) =>
