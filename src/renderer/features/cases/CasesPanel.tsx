@@ -25,9 +25,10 @@ import { ownControl, type PointerDragState } from './usePointerDrag'
 
 /**
  * `onSelected` hears the selection of the panel whenever it changes (in the order shown): the page of the axis, which holds the drag, asks it at the
- * drop and for the ghost what a drag of a sprawa carries (`carriedBy` – the one rule).
+ * drop and for the ghost what a drag of a sprawa carries (`carriedBy` – the one rule). `draggable` false (the phone's „Dzień”, TEL4: no dragging over the
+ * axis there) – a row is not grabbed and does not stop the touch scrolling the page.
  */
-export function CasesPanel({ drag, grab, started, onPlan, onSelected, view = 'today', hint = 'Przeciągnij sprawę na oś albo kliknij „Zaplanuj”.', planTitle = 'Postaw w najbliższym wolnym miejscu osi' }: { drag: PointerDragState<unknown> | null; grab: (id: string, e: React.PointerEvent) => void; started?: { current: boolean }; onPlan: (item: CaseItem) => void; onSelected?: (selected: readonly CaseItem[]) => void; view?: GroupView; hint?: string; planTitle?: string }) {
+export function CasesPanel({ drag, grab, draggable = true, started, onPlan, onSelected, view = 'today', hint = 'Przeciągnij sprawę na oś albo kliknij „Zaplanuj”.', planTitle = 'Postaw w najbliższym wolnym miejscu osi' }: { drag: PointerDragState<unknown> | null; grab: (id: string, e: React.PointerEvent) => void; draggable?: boolean; started?: { current: boolean }; onPlan: (item: CaseItem) => void; onSelected?: (selected: readonly CaseItem[]) => void; view?: GroupView; hint?: string; planTitle?: string }) {
   const rd = useData((s) => s.rd)
   const { items, today } = useCases()
   // Requests belong to their module (spec „Moduły”): switched off, the panel holds the tasks' alone, as the page does.
@@ -61,9 +62,10 @@ export function CasesPanel({ drag, grab, started, onPlan, onSelected, view = 'to
         key={x.record.id}
         {...(removeGroupOf && group.sel.isSelected(x.record.id) ? deleteMark('case', x.record.id) : { tabIndex: -1 })}
         {...group.rowProps(x)}
-        className={cx('relative flex cursor-grab touch-none select-none flex-col gap-0.5 rounded border px-2 py-1.5', DEL_RING, group.sel.isSelected(x.record.id) ? 'border-lamp bg-lamp-soft' : 'border-line bg-bg', (drag?.id === x.record.id || carried?.some((c) => c.record.id === x.record.id)) && 'opacity-50')}
+        className={cx('relative flex select-none flex-col gap-0.5 rounded border px-2 py-1.5', draggable && 'cursor-grab touch-none', DEL_RING, group.sel.isSelected(x.record.id) ? 'border-lamp bg-lamp-soft' : 'border-line bg-bg', (drag?.id === x.record.id || carried?.some((c) => c.record.id === x.record.id)) && 'opacity-50')}
         onPointerDown={(e) => {
           // Not a text selection of the row's words while it is dragged.
+          if (!draggable) return
           if (e.button === 0 && !ownControl(e.target)) e.preventDefault()
           grab(x.record.id, e)
         }}

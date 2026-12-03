@@ -12,7 +12,7 @@ import type { Routine } from '@shared/model/routines'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { rdFrom } from '@shared/model/rd'
 import { installEscape } from '@renderer/lib/escape'
-import { CompactPanel, daySummary, SidePanel } from '@renderer/features/today/TodayPage'
+import { CompactPanel, foldSummary, SidePanel } from '@renderer/features/today/TodayPage'
 import { useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
 import { QuickApp } from '@renderer/widget/QuickApp'
@@ -65,13 +65,17 @@ const side = (compact: boolean) => {
 }
 
 describe('„Dzień” pod osią (D813)', () => {
-  it('daySummary: liczba ostrzeżeń w jednej linii, odmiana, zaparkowane', () => {
-    expect(daySummary(0, 0)).toBe('bez ostrzeżeń')
-    expect(daySummary(1, 0)).toBe('1 ostrzeżenie')
-    expect(daySummary(2, 0)).toBe('2 ostrzeżenia')
-    expect(daySummary(4, 0)).toBe('4 ostrzeżenia')
-    expect(daySummary(5, 0)).toBe('5 ostrzeżeń')
-    expect(daySummary(2, 3)).toBe('2 ostrzeżenia · zaparkowane: 3')
+  it('foldSummary: liczba ostrzeżeń w jednej linii, pełna odmiana (2–4 poza 12–14), zaparkowane', () => {
+    expect(foldSummary(0, 0)).toBe('bez ostrzeżeń')
+    expect(foldSummary(1, 0)).toBe('1 ostrzeżenie')
+    expect(foldSummary(2, 0)).toBe('2 ostrzeżenia')
+    expect(foldSummary(4, 0)).toBe('4 ostrzeżenia')
+    expect(foldSummary(5, 0)).toBe('5 ostrzeżeń')
+    expect(foldSummary(12, 0)).toBe('12 ostrzeżeń')
+    expect(foldSummary(14, 0)).toBe('14 ostrzeżeń')
+    expect(foldSummary(21, 0)).toBe('21 ostrzeżeń')
+    expect(foldSummary(22, 0)).toBe('22 ostrzeżenia')
+    expect(foldSummary(2, 3)).toBe('2 ostrzeżenia · zaparkowane: 3')
   })
 
   it('zwinięta na starcie, z podsumowaniem; dotknięcie rozwija ostrzeżenia i „Dzień w liczbach”, ponowne zwija; karty rutyn poza zwinięciem', async () => {
@@ -118,6 +122,44 @@ describe('panel bloku jako arkusz (D813)', () => {
     host!.remove()
     await render(createElement(CompactPanel, { compact: true, open: false, onClose: close, children: createElement('aside', null, 'panel') }))
     expect(q('phone-block-sheet')).toBeNull()
+  })
+
+  /** A touch of the grip: pointer events on the element (jsdom has no capture of the pointer). */
+  const point = (el: Element, type: 'pointerdown' | 'pointermove' | 'pointerup', y: number) =>
+    act(async () => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientY: y, button: 0 })
+      Object.defineProperty(e, 'pointerId', { value: 7 })
+      el.dispatchEvent(e)
+    })
+  const sheet = () => q('phone-block-sheet')!.querySelector<HTMLElement>('[data-phone-sheet]')!
+
+  it('przeciągnięcie uchwytu ponad próg, gdy zamknięcie odmówi (szkic pyta, zapis odmówiony): arkusz wraca na miejsce', async () => {
+    HTMLElement.prototype.setPointerCapture ??= () => undefined
+    const close = vi.fn(() => Promise.resolve(false))
+    await render(createElement(CompactPanel, { compact: true, open: true, onClose: close, children: createElement('aside', null, 'panel') }))
+    const grip = q('phone-sheet-grip')!
+    await point(grip, 'pointerdown', 100)
+    await point(grip, 'pointermove', 220)
+    expect(sheet().style.transform).toBe('translateY(120px)')
+    await point(grip, 'pointerup', 220)
+    expect(close).toHaveBeenCalledTimes(1)
+    expect(sheet().style.transform).toBe('')
+  })
+
+  it('animacja wejścia nie wraca w czasie przeciągania ani po krótkim przeciągnięciu (arkusz nie miga)', async () => {
+    HTMLElement.prototype.setPointerCapture ??= () => undefined
+    const close = vi.fn()
+    await render(createElement(CompactPanel, { compact: true, open: true, onClose: close, children: createElement('aside', null, 'panel') }))
+    const grip = q('phone-sheet-grip')!
+    expect(sheet().className).toContain('animate-slide-up')
+    await point(grip, 'pointerdown', 100)
+    await point(grip, 'pointermove', 120)
+    // Dropping the class while it is dragged and putting it back would play the entry again (a blink).
+    expect(sheet().className).toContain('animate-slide-up')
+    await point(grip, 'pointerup', 120)
+    expect(close).not.toHaveBeenCalled()
+    expect(sheet().style.transform).toBe('')
+    expect(sheet().className).toContain('animate-slide-up')
   })
 
   it('na komputerze panel stoi jak stał – bez arkusza', async () => {
