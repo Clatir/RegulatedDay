@@ -450,3 +450,14 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4347 | `gh release view`: „release not found” to pominięcie, każdy inny błąd – czerwono. |
 | T4348 | Notatki `altstore.json` z treści wydania (`gh release view --json body`). |
 | T4349 | `docs/iphone.md`: synchronizacja iTunes przez Wi-Fi wymagana do odnawiania podpisu bez kabla; AltStore 2.x „Sources → +”, odświeżanie pociągnięciem. |
+| T4190 | Logi dni starszych niż 98 dni tylko na żądanie (D820): `stats('all')`/`searchDays` nic nie pobierają; linia „Dni starsze niż 98 dni: dane z komputera nie są jeszcze na telefonie – Pobierz (N dni)” w gałęziach kompaktowych Statystyk („Od początku”) i szukania (`OldLogsLine`), opcjonalne `oldLogs`/`fetchOldLogs`/`onOldLogs` w `RdApi`; dni bez logów na OneDrive w kv `rd.phone.noLogs` (czyszczone w `close()`); zastępuje część T4187. |
+| T4191 | `PhoneHost.close()` podbija licznik `gen` i czeka na dzień właśnie pobierany; pętla sprawdza `gen` przed pobraniem i po nim. |
+| T4192 | `pendingChanges()` bez własnej obecności telefonu; własny log liczy się dalej (zdarzenia użytkownika). |
+| T4193 | Odmowa powiadomień iOS trójwartościowa (`null` – nieznana): powiadomienie pokazane, `notify` → false, „pokazane” dopiero po przyjęciu przez iOS (`lateShown`); w drodze – bez drugiego. |
+| T4194 | Pytanie o utratę zmian przy `sync.state === 'auth'`: „Zaloguj się ponownie, żeby wysłać zmiany” i „Zaloguj ponownie” zamiast odrzucenia. |
+| T4195 | Komunikat „Folder danych nie otworzył się” zostaje po „Inny folder” → „Wróć”, póki hub nie jest 'open'. |
+| T4196 | Przy pytaniu o utratę zmian „Spróbuj ponownie” przed przyciskiem odrzucenia; dotknięcie karty folderu zdejmuje pytanie. |
+| T4197 | Obecność „used” sprawdzana co `USE_EVERY_MS / 2` (15 s) – najwyżej ~45 s wobec 60 s `hub.seen`. |
+| T4198 | Mapa `planned` w kv `rd.phone.planned` (doba), wczytywana w `load()` – bez drugiego pokazania po zimnym starcie. Klucze Preferences (uzupełnia T4169): też `rd.phone.planned`, `rd.phone.noLogs`. |
+| T4199 | `savePrefs` przeplanowuje powiadomienia iOS (`schedulePlan`). |
+| T4093 | `SyncScheduler.syncNow` kończy się z przebiegiem zamówionym (w trakcie innego – z następnym); zatrzymany harmonogram nie startuje przebiegu zamówionego; `foreground(false)` wysyła tylko bieżącym harmonogramem; `forgetMirror` po ostatnim przebiegu jeszcze raz `stop()`. |
