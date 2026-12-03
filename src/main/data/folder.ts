@@ -72,7 +72,7 @@ import { sessionsMoved } from '@shared/model/sessionMigration'
 import { daySettings, snapshotSettings } from '@shared/model/templateSessions'
 import { decideLeader, minuteGate, phoneSilent, SILENT_MS, soundComputer, type LeaderDecision, type Peer } from '@shared/sync/leader'
 import type { SyncState } from '@shared/sync/syncLines'
-import { countsClosed, deviceName, deviceOf, type Device, type Presence } from '@shared/sync/presence'
+import { countsClosed, deviceName, deviceOf, PRESENCE_IDLE_EVERY_MS, type Device, type Presence } from '@shared/sync/presence'
 import { Settle, type SettleReason } from '@shared/sync/settle'
 import { logicalDayOf } from '@shared/time/day'
 import { addDays, isIsoDate } from '@shared/time/zone'
@@ -96,10 +96,17 @@ export const PHONE_KEPT_MS = 10 * 60_000
 
 /**
  * A phone's copy (`-IPHONE-`) of a record never seen here whose file is missing (T4714) waits this long for the file, then its change
- * goes to the record's history all the same (D889, T4727) – counted only while this computer is settled and OneDrive runs (after a
- * start or a wake OneDrive brings the files first).
+ * goes to the record's history all the same (D889, T4727) – counted only while this computer is settled, the OneDrive process runs
+ * and OneDrive is seen bringing files here (`PHONE_COPY_DELIVERY_MS`, T4753); otherwise counted again from the next look.
  */
 export const PHONE_COPY_WAIT_MS = 10 * 60_000
+
+/**
+ * OneDrive brings files here while another device's presence file was seen changing within this long (T4753): a device on refreshes it
+ * at least every `PRESENCE_IDLE_EVERY_MS`, plus a minute on the way. Without one (offline, OneDrive paused, nobody else on) a phone's
+ * copy waits on – it stays in the folder, nothing is lost.
+ */
+export const PHONE_COPY_DELIVERY_MS = PRESENCE_IDLE_EVERY_MS + 60_000
 
 /** What the main window may write to a day's log, and what each concerns (spec „Każde zdarzenie podaje, czego dotyczy”). */
 const USER_EVENTS: Record<string, Domain> = {
@@ -516,6 +523,8 @@ export class DataFolder {
   private readonly phoneKept: Array<{ rel: string; at: number }> = []
   /** Phones' copies waiting here for their record's file (T4727): copy → since when (this run, while settled – `PHONE_COPY_WAIT_MS`). */
   private readonly phoneWaits = new Map<string, number>()
+  /** When this run last saw another device's presence file change (T4753): OneDrive brings files here – `PHONE_COPY_DELIVERY_MS`. */
+  private deliveredAt: number | null = null
   /** The files of each day a freeze waits on: what they held at the last look and since when (spec: quiet for 1 min). */
   private readonly dayQuiet = new Map<string, { sig: string; since: number }>()
   /** Days known frozen (never read again for the freeze), and days whose freeze failed – tried again after this. */
@@ -1485,7 +1494,10 @@ export class DataFolder {
       this.peers = await this.presence.scan()
       this.peersScanned = true
       for (const p of this.peers) {
-        if (this.lastSeenPeers.get(p.presence.computer) !== p.fileSeenAt) this.settle.changeSeen(now)
+        const before = this.lastSeenPeers.get(p.presence.computer)
+        if (before !== p.fileSeenAt) this.settle.changeSeen(now)
+        // Seen changing in this run (not the first read): OneDrive brings files here now (T4753).
+        if (before != null && before !== p.fileSeenAt) this.deliveredAt = now
         this.lastSeenPeers.set(p.presence.computer, p.fileSeenAt)
         if (now - p.fileSeenAt < SILENT_MS) this.freshSeen.add(p.presence.computer)
       }
@@ -3809,13 +3821,18 @@ export class DataFolder {
    * outside the turn – the fetch takes one), then a second turn decides again. 'waits' – not joined now (no connection, its
    * own copy), tried again later. A phone's change kept in the history (`kept`) is said by the window (D889). A computer: a phone's
    * copy of a record never seen here waits for its file (`waits`, T4714) at most `PHONE_COPY_WAIT_MS` of this computer settled with
-   * OneDrive running (counted from the first such look – `phoneWaits`), then it is kept in the history all the same (T4727).
+   * the OneDrive process running and OneDrive bringing files (`PHONE_COPY_DELIVERY_MS`, T4753, T4756; counted from the first such look –
+   * `phoneWaits`), then the leader keeps it in the history all the same (T4727, T4754).
    */
   private async joinOne(copy: string, canonical: string, answer?: (c: MergeConflict) => 'mine' | 'theirs'): Promise<Awaited<ReturnType<RecordStore['joinCopy']>> | 'waits'> {
     const now = this.clock.now()
-    const counts = this.device !== 'phone' && this.o.oneDriveRunning() && this.settle.settled(now)
+    const delivering = this.deliveredAt != null && now - this.deliveredAt < PHONE_COPY_DELIVERY_MS
+    // The process's last answer, as the settling counts it (T4756) – not the lagging `oneDriveRunning`.
+    const counts = this.device !== 'phone' && (this.o.oneDriveProcess ?? this.o.oneDriveRunning)() && this.settle.settled(now) && delivering
     const since = this.phoneWaits.get(copy)
-    const waited = counts && since != null && now - since >= PHONE_COPY_WAIT_MS
+    // Only the leader keeps it after the wait (T4754): every computer looks at the copies – two would put the change in the history twice.
+    // Another keeps waiting (its count goes on) – the copy is gone once the leader's removal comes, or it keeps it on taking the lead.
+    const waited = counts && this.leader.iLead && since != null && now - since >= PHONE_COPY_WAIT_MS
     const turn = (fetched: boolean) =>
       this.queue.exclusive(async () => {
         if (this.device === 'phone' && (await this.records.read(canonical)).status === 'missing') {
@@ -3839,7 +3856,8 @@ export class DataFolder {
     this.phoneWaits.delete(copy)
     if (r.kept) {
       this.phoneKept.push({ rel: canonical, at: this.clock.now() })
-      if (waited) this.o.log?.('warn', `kopia z telefonu ${copy}: pliku rekordu nie było w folderze danych przez ${PHONE_COPY_WAIT_MS / 60_000} min – zmiana w historii (D889, T4727)`)
+      // Said by what decided (T4757): the wait over, or the record known to have been here (also when the wait was over then).
+      if (r.kept === 'waited') this.o.log?.('warn', `kopia z telefonu ${copy}: pliku rekordu nie było w folderze danych przez ${PHONE_COPY_WAIT_MS / 60_000} min – zmiana w historii (D889, T4727)`)
       else this.o.log?.('info', `kopia z telefonu ${copy}: rekordu nie ma w folderze danych – zmiana w historii (D889)`)
     }
     return r

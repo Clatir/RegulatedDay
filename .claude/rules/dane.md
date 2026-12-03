@@ -64,7 +64,7 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
   planu dla strażnika. `main/data/backup.ts`, `zip.ts` – kopie ZIP (z FI). `main/engine/scheduler.ts` – terminy.
 - E3: `main/data/hub.ts` – folder dla okna (reguły `interfejs.md`); w `folder.ts`: `recordView` (plik + kolejka),
   `edit`, `userEvents`, `monthEvents`, `joinCopies` (kopie konfliktowe co 60 s → `copyConflicts`; `-IPHONE-` bez pliku → historia, T4439, tylko gdy rekord
-  był – `seen` albo ostatnia wersja `delete`/`archive`, T4725; inaczej czeka ≤ 10 min ustalonego, T4727), `resolveCopy` (oba przez `joinOne` – brak pliku w turze łączenia, T4713, T4715; telefon – `PHONE_COPY_LATER`, T4750); `EditQueue`: `overlay`, `questions`, `resolve`, nakładanie po kolei; `history.records()`;
+  był – `seen` albo ostatnia wersja `delete`/`archive`, T4725; inaczej czeka 10 min ustalonego, gdy OneDrive przynosi pliki (`deliveredAt`), potem prowadzący – T4727, T4753–T4757), `resolveCopy` (oba przez `joinOne` – brak pliku w turze łączenia, T4713, T4715; telefon – `PHONE_COPY_LATER`, T4750); `EditQueue`: `overlay`, `questions`, `resolve`, nakładanie po kolei; `history.records()`;
   `backup.createUpdateBackup` (kopia przed aktualizacją, `backups/aktualizacje/`).
 
 ## Formaty

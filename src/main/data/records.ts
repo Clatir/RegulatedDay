@@ -155,7 +155,7 @@ export class RecordStore {
    * has are taken, the same ones stay, and fields with different values on both sides are the conflicts left to ask
    * (then nothing is written and the copy stays). Both versions go to the history.
    */
-  async joinCopy(copyRel: string, canonicalRel: string, answer?: (c: MergeConflict) => 'mine' | 'theirs', waited = false): Promise<{ joined: boolean; conflicts: MergeConflict[]; kept?: boolean; waits?: boolean }> {
+  async joinCopy(copyRel: string, canonicalRel: string, answer?: (c: MergeConflict) => 'mine' | 'theirs', waited = false): Promise<{ joined: boolean; conflicts: MergeConflict[]; kept?: true | 'waited'; waits?: boolean }> {
     const [copy, canon] = await Promise.all([this.read(copyRel), this.read(canonicalRel)])
     if (copy.status !== 'ok') return { joined: false, conflicts: [] }
     if (canon.status === 'missing') {
@@ -168,17 +168,22 @@ export class RecordStore {
       // to have been in the folder: its file seen by this run, or its last version a removal (a series archived – D381); any
       // other version proves nothing (a phone's edit sends the version before it first – T4725). One not known so may be a file
       // OneDrive has not brought yet (the copy came first): the copy waits (`waits`), joined once the file is there (T4714) –
-      // or kept in the history all the same once its wait is over (`waited`, the folder counts it – T4727).
+      // or kept in the history all the same once its wait is over (`waited`, the folder counts it – T4727; `kept: 'waited'` –
+      // that decided, not a record known, T4757).
       const c = classify(canonicalRel)
       const key = c ? historyKey(c) : null
       const last = key ? await this.o.history.lastReason(key.kind, key.id, ['conflict']) : null
       const removed = last === 'delete'
       const phone = !removed && isPhoneCopy(copyRel)
-      if (phone && !waited && !this.seen.has(canonicalRel) && last !== 'archive') return { joined: false, conflicts: [], waits: true }
+      const known = this.seen.has(canonicalRel) || last === 'archive'
+      if (phone && !waited && !known) return { joined: false, conflicts: [], waits: true }
       if (key && (removed || phone)) {
+        // The copy looked at again right before its version is kept (T4755): another computer's removal of it may have come while the
+        // history was read – kept there already, not twice.
+        if ((await this.read(copyRel)).status !== 'ok') return { joined: false, conflicts: [] }
         if (!(await this.o.history.snapshot(key.kind, key.id, copy.value, 'conflict'))) return { joined: false, conflicts: [] }
         await this.drop(copyRel, copy.value)
-        return { joined: true, conflicts: [], ...(phone ? { kept: true } : {}) }
+        return { joined: true, conflicts: [], ...(phone ? { kept: known ? (true as const) : ('waited' as const) } : {}) }
       }
       await this.put(canonicalRel, copy.value, null)
       await this.drop(copyRel, copy.value)

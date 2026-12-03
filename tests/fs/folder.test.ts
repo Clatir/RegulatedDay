@@ -12,7 +12,7 @@ import { marketDay } from '@shared/calendar/holidays'
 import { eventLine, readLogText } from '@shared/data/logText'
 import { paths } from '@shared/data/paths'
 import { quitNotice } from '@shared/sync/syncLines'
-import type { AnyEvent } from '@shared/model/events'
+import { RULES_VERSION, type AnyEvent } from '@shared/model/events'
 import { logicalDayOf, placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { DataFolder, LIST_TRUST_MS } from '../../src/main/data/folder'
@@ -60,6 +60,22 @@ async function make(o: { fs?: DataFs; at?: string; oneDriveProcess?: () => boole
     return last
   }
   return { folder, advance, get now() { return now }, set now(v: number) { now = v } }
+}
+
+const PHONE = 'iphone-a1b2c3'
+
+/** Another device's presence file written now (`writtenAt` – it changed: OneDrive brought it here). */
+function peerPresence(computer: string, at: number, o: Record<string, unknown> = {}): void {
+  mkdirSync(join(dataDir, '.presence'), { recursive: true })
+  writeFileSync(join(dataDir, paths.presence(computer)), JSON.stringify({ format: 1, computer, name: computer, appVersion: '0.2.0', rulesVersion: RULES_VERSION, versions: [], lastPresence: null, lastUse: null, state: 'used', seenLeader: 'pca', settled: true, lastEvents: {}, writtenAt: at, ...o }))
+}
+
+/** `min` minutes of checks, `each` before every minute (e.g. a peer's presence refreshed). */
+async function minutes(f: { advance: (min: number) => Promise<unknown> }, min: number, each?: () => void): Promise<void> {
+  for (let i = 0; i < min; i++) {
+    each?.()
+    await f.advance(1)
+  }
 }
 
 const events = (day = DAY, computer = 'pca'): AnyEvent[] => {
@@ -473,23 +489,135 @@ describe('folder danych', () => {
   it('T4727: kopia -IPHONE- rekordu niewidzianego, którego plik nie przychodzi – po 10 min ustalonego komputera zmiana idzie do historii z informacją i wpisem w dzienniku', async () => {
     const lines: string[] = []
     const f = await make({ log: (_level, msg) => lines.push(msg) })
+    // The phone in use refreshes its presence every minute: OneDrive brings files here (T4753).
+    const phone = () => peerPresence(PHONE, f.now, { device: 'phone', phonePresence: f.now })
     // Settled after the start first (at most 10 min): the wait is counted only then.
-    for (let i = 0; i < 15 && !(await f.advance(1)).settled; i++);
+    for (let i = 0; i < 15; i++) {
+      phone()
+      if ((await f.advance(1)).settled) break
+    }
     const rel = paths.record('request', 'r5')
     const copy = 'requests/r5-IPHONE-20261021T101500.json'
     mkdirSync(join(dataDir, 'requests'), { recursive: true })
     writeFileSync(join(dataDir, copy), JSON.stringify({ id: 'r5', title: 'z telefonu' }))
     // Seen at the next look of copies, 9 min after it: the copy still waits.
-    await f.advance(1)
-    await f.advance(9)
+    await minutes(f, 10, phone)
     expect(existsSync(join(dataDir, copy))).toBe(true)
     expect(f.folder.keptFromPhone()).toEqual([])
-    await f.advance(1)
+    await minutes(f, 1, phone)
     expect(existsSync(join(dataDir, copy))).toBe(false)
     expect(existsSync(join(dataDir, rel))).toBe(false)
     expect((await f.folder.history.list('request', 'r5')).map((s) => [s.reason, (s.record as { title: string }).title])).toEqual([['conflict', 'z telefonu']])
     expect(f.folder.keptFromPhone().map((k) => k.rel)).toEqual([rel])
     expect(lines.some((l) => l.includes(copy) && l.includes('10 min'))).toBe(true)
+  })
+
+  it('T4753: czekanie kopii -IPHONE- liczy się tylko, gdy OneDrive coś tu przynosi (świeża obecność innego urządzenia) – bez tego kopia czeka dalej, po przerwie liczenie od nowa', async () => {
+    const f = await make()
+    for (let i = 0; i < 15 && !(await f.advance(1)).settled; i++);
+    const rel = paths.record('request', 'r5')
+    const copy = 'requests/r5-IPHONE-20261021T101500.json'
+    mkdirSync(join(dataDir, 'requests'), { recursive: true })
+    writeFileSync(join(dataDir, copy), JSON.stringify({ id: 'r5', title: 'z telefonu' }))
+    // No other device's file changes here (the computer offline, OneDrive paused): 15 min – the copy stays.
+    await minutes(f, 15)
+    expect(existsSync(join(dataDir, copy))).toBe(true)
+    expect(f.folder.keptFromPhone()).toEqual([])
+    expect(await f.folder.history.list('request', 'r5')).toEqual([])
+    // The phone's presence comes for 3 min, then nothing for 12 min: the wait starts again – the copy stays.
+    const phone = () => peerPresence(PHONE, f.now, { device: 'phone', phonePresence: f.now })
+    await minutes(f, 3, phone)
+    await minutes(f, 12)
+    expect(existsSync(join(dataDir, copy))).toBe(true)
+    expect(f.folder.keptFromPhone()).toEqual([])
+    // Delivering again: 10 min of it – then the change goes to the history.
+    await minutes(f, 8, phone)
+    expect(existsSync(join(dataDir, copy))).toBe(true)
+    await minutes(f, 3, phone)
+    expect(existsSync(join(dataDir, copy))).toBe(false)
+    expect(f.folder.keptFromPhone().map((k) => k.rel)).toEqual([rel])
+  })
+
+  it('T4754: po czekaniu kopię -IPHONE- zachowuje w historii tylko prowadzący – inny komputer czeka dalej (bez podwójnych wersji)', async () => {
+    const f = await make()
+    // Another computer leads (its presence names itself, refreshed every minute – OneDrive brings files here).
+    let state = 'used'
+    const leader = () => peerPresence('pcb', f.now, { lastPresence: f.now, lastUse: f.now, seenLeader: 'pcb', state })
+    for (let i = 0; i < 15; i++) {
+      leader()
+      if ((await f.advance(1)).settled) break
+    }
+    expect(f.folder.leader.leader).toBe('pcb')
+    const rel = paths.record('request', 'r5')
+    const copy = 'requests/r5-IPHONE-20261021T101500.json'
+    mkdirSync(join(dataDir, 'requests'), { recursive: true })
+    writeFileSync(join(dataDir, copy), JSON.stringify({ id: 'r5', title: 'z telefonu' }))
+    await minutes(f, 15, leader)
+    expect(existsSync(join(dataDir, copy))).toBe(true)
+    expect(f.folder.keptFromPhone()).toEqual([])
+    expect(await f.folder.history.list('request', 'r5')).toEqual([])
+    // The leader closes: this computer leads – its wait is over, the change goes to the history.
+    state = 'closed'
+    await minutes(f, 2, leader)
+    expect(f.folder.leader.iLead).toBe(true)
+    expect(existsSync(join(dataDir, copy))).toBe(false)
+    expect(f.folder.keptFromPhone().map((k) => k.rel)).toEqual([rel])
+  })
+
+  it('T4756: czekanie kopii -IPHONE- liczy się po ostatniej odpowiedzi o procesie OneDrive (jak stan nieustalony), nie po opóźnionym „OneDrive działa”', async () => {
+    // The process stopped (its last answer); `oneDriveRunning` still says it runs (its 5 min).
+    const f = await make({ oneDriveProcess: () => false })
+    const phone = () => peerPresence(PHONE, f.now, { device: 'phone', phonePresence: f.now })
+    for (let i = 0; i < 15; i++) {
+      phone()
+      if ((await f.advance(1)).settled) break
+    }
+    const copy = 'requests/r5-IPHONE-20261021T101500.json'
+    mkdirSync(join(dataDir, 'requests'), { recursive: true })
+    writeFileSync(join(dataDir, copy), JSON.stringify({ id: 'r5', title: 'z telefonu' }))
+    await minutes(f, 15, phone)
+    expect(existsSync(join(dataDir, copy))).toBe(true)
+    expect(f.folder.keptFromPhone()).toEqual([])
+  })
+
+  it('T4757: wpis w dzienniku mówi, co rozstrzygnęło – rekord znany (wersja archiwum przyszła w ostatniej chwili) to nie „10 min czekania”', async () => {
+    const lines: string[] = []
+    const f = await make({ log: (_level, msg) => lines.push(msg) })
+    const phone = () => peerPresence(PHONE, f.now, { device: 'phone', phonePresence: f.now })
+    for (let i = 0; i < 15; i++) {
+      phone()
+      if ((await f.advance(1)).settled) break
+    }
+    const series = paths.record('series', 's1')
+    const copy = 'series/s1-IPHONE-20261021T101500.json'
+    mkdirSync(join(dataDir, 'series'), { recursive: true })
+    writeFileSync(join(dataDir, copy), JSON.stringify({ id: 's1', title: 'seria z telefonu' }))
+    await minutes(f, 10, phone)
+    expect(existsSync(join(dataDir, copy))).toBe(true)
+    // The series' archiving (a removal – D381) comes just before the look that ends the wait: the record is known – that decides.
+    await f.folder.history.snapshot('series', 's1', { id: 's1', title: 'seria' }, 'archive')
+    await minutes(f, 1, phone)
+    expect(existsSync(join(dataDir, copy))).toBe(false)
+    expect(f.folder.keptFromPhone().map((k) => k.rel)).toEqual([series])
+    expect(lines.filter((l) => l.includes(copy))).toEqual([`kopia z telefonu ${copy}: rekordu nie ma w folderze danych – zmiana w historii (D889)`])
+  })
+
+  it('T4755: kopia -IPHONE- usunięta przez inny komputer w trakcie łączenia (przed migawką) – nic nie idzie do historii, nic nie jest zachowane', async () => {
+    const f = await make()
+    await f.advance(1)
+    const rel = paths.record('request', 'r5')
+    const copy = 'requests/r5-IPHONE-20261021T101500.json'
+    mkdirSync(join(dataDir, 'requests'), { recursive: true })
+    writeFileSync(join(dataDir, copy), JSON.stringify({ id: 'r5', title: 'z telefonu' }))
+    // The other computer's removal comes while this one reads the record's history.
+    const h = f.folder.history
+    const lastReason = h.lastReason.bind(h)
+    h.lastReason = async (...a: Parameters<typeof h.lastReason>) => {
+      rmSync(join(dataDir, copy), { force: true })
+      return lastReason(...a)
+    }
+    expect(await f.folder.records.joinCopy(copy, rel, undefined, true)).toEqual({ joined: false, conflicts: [] })
+    expect(await h.list('request', 'r5')).toEqual([])
   })
 
   it('T4713: odpowiedź na pytanie o kopię -IPHONE- rekordu, który potem wyniesiono z folderu – zmiana w historii z informacją (D889)', async () => {
