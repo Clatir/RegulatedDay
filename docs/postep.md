@@ -109,10 +109,10 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     (P-1 critical, P-2…P-6 high), testy w `docs/przeglad-telefonu-testy/`, odpowiedzi użytkownika – D834–D849, OneDrive sprawdzony skryptem; P-44 – licznik AltStore jest.
     Pozostałe pytania – D850–D882 (3.12 17:15); chowanie paneli „Dziś” – D883, zadanie TELN4 (`docs/dzis-chowanie-paneli.md`).
     **Naprawy W TOKU (od 3.12 ok. 18:15, PC, koordynuje sesja `wtel`):** drzewa `.claude/worktrees/wn1…wn4` (gałęzie `claude/telefon-n1…n3`,
-    `-n3b` → scalana do `-n3`). Stan 3.12 20:45: n1 c69aee02 (TELN1 gr. 1–2 + poprawki 2 przeglądów; w toku gr. 3 P-18, P-17, P-16, P-19, P-11, D851,
-    D853, D855, D889 + uwagi rundy 2 `scratchpad/review-teln1-r2.md` – w razie utraty: przegląd xhigh ac630cda..c69aee02 jeszcze raz);
-    n2 a1d996e3 (TELN2 całe + poprawki; runda 2 przeglądu w toku); n3 2b551921 (TELN3 gr. 1, 2, 4, P-6, D884; poprawki przeglądu w toku);
-    n3b f2602160 (TELN3 gr. 3 + D886–D888, D893, D894; poprawki rundy 2 w toku). Odpowiedzi użytkownika 3.12 wieczór: D885–D895.
+    `-n3b` → scalona do `-n3`, `-n4` = TELN4 w drzewie `wn5`). Stan 3.12 22:30: **n2 scalona** (a9b38571, 4 rundy przeglądu);
+    n3 681d7ce5 (TELN3 całe + n3b; ostatnie drobne poprawki w toku, potem scalenie); n1 20681b22 (TELN1 całe; poprawki rundy 2 gr. 3 w toku,
+    potem scalenie bez dalszych rund); n4 (TELN4, D883) w toku od 681d7ce5. Odpowiedzi użytkownika: D885–D895; przyjęte bez pytania: D896, D897
+    + lista w `scratchpad/nocne-decyzje.md` (raport poranny – cron 6:12 4.12, graficzny, gotowy na 7:00).
     Scalanie do `claude/telefon`: n2 → n3 (z n3b) → n1 (przy n2+n3: `notifyNow` w n3 ustawia 'denied', gdy `show` daje false – po D892 czytać
     `permissionState`), potem TELN4, pełne testy, CI z `.ipa`, lokalny `.ipa` do Pobranych, CHANGELOG 1.48.0, PR → `main` i wydanie –
     **użytkownik zgodził się wydać bez czekania na niego** (3.12 20:05). Strażnik wznowienia: cron sesji co godzinę (:17).
