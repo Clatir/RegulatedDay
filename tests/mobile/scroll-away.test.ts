@@ -153,11 +153,26 @@ async function mount(tab = 'main', children?: ReactNode): Promise<void> {
   await act(async () => root!.render(createElement(Probe, { tab, children })))
 }
 const touchAt = (target: EventTarget, type: string) => act(() => void target.dispatchEvent(new Event(type, { bubbles: true })))
-/** A touch event with its list of the fingers on the screen (`touches.length`). */
-function fingersAt(target: EventTarget, type: string, fingers: number): void {
+/** A touch event with its list of the fingers on the screen (`touches.length`; `at` – where the first one is). */
+function fingersAt(target: EventTarget, type: string, fingers: number, at?: { x: number; y: number }): void {
   const e = new Event(type, { bubbles: true })
-  Object.defineProperty(e, 'touches', { value: { length: fingers } })
+  Object.defineProperty(e, 'touches', { value: { length: fingers, 0: at && fingers > 0 ? { clientX: at.x, clientY: at.y } : undefined } })
   act(() => void target.dispatchEvent(e))
+}
+/** The window's monotonic clock in the test's hands (`now.at`), from 10 s. */
+function handClock(): { at: number; off: () => void } {
+  const now = { at: 10_000, off: () => undefined as void }
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now.at)
+  now.off = () => clock.mockRestore()
+  return now
+}
+/** `el` scrolled `px` down a frame (16 ms) at a time, `n` frames – a momentum's or a smooth scroll's own scrolls (no finger). */
+function frames(el: HTMLElement, now: { at: number }, n: number, px: number): void {
+  for (let i = 0; i < n; i++) {
+    now.at += 16
+    Object.defineProperty(el, 'scrollTop', { configurable: true, value: el.scrollTop + px })
+    act(() => void el.dispatchEvent(new Event('scroll')))
+  }
 }
 /** The next frame (the top comes back after a lift on it). */
 const nextFrame = () => act(async () => void (await new Promise((done) => requestAnimationFrame(() => done(null)))))
@@ -478,6 +493,132 @@ describe('useScrollAway – jeden nasłuch na korzeniu powłoki (D830)', () => {
     touchAt(box(), 'touchmove')
     act(() => void document.dispatchEvent(new Event('visibilitychange')))
     scrollTo(box(), 900, false)
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+  })
+
+  it('rozpęd po krótkim ruchu palca liczy się dłużej niż AWAY_MOVE_MS od ostatniego ruchu (przegląd, runda 4)', async () => {
+    await mount()
+    const now = handClock()
+    try {
+      scrollTo(box(), 0, false)
+      // A pan of 5 px, the lift 8 ms later; then the momentum, 2 px a frame.
+      fingersAt(box(), 'touchstart', 1, { x: 100, y: 400 })
+      fingersAt(box(), 'touchmove', 1, { x: 100, y: 380 })
+      scrollTo(box(), 5, false)
+      now.at += 8
+      fingersAt(box(), 'touchend', 0)
+      frames(box(), now, 60, 2)
+      expect(usePhoneChrome.getState().hidden).toBe(true)
+    } finally {
+      now.off()
+    }
+  })
+
+  it('płynne przewinięcie kółkiem (klatka po klatce, dłużej niż AWAY_MOVE_MS) chowa (przegląd, runda 4)', async () => {
+    await mount()
+    const now = handClock()
+    try {
+      scrollTo(box(), 0, false)
+      act(() => void box().dispatchEvent(new Event('wheel', { bubbles: true })))
+      frames(box(), now, 60, 2)
+      expect(usePhoneChrome.getState().hidden).toBe(true)
+    } finally {
+      now.off()
+    }
+  })
+
+  it('dotknięcie z drżeniem palca (ruch < AWAY_SLOP_PX) nic nie chowa – ani przewinięcie z kodu w trakcie (fokus), ani po nim (przegląd, runda 4)', async () => {
+    await mount()
+    scrollTo(box(), 0, false)
+    fingersAt(box(), 'touchstart', 1, { x: 100, y: 100 })
+    fingersAt(box(), 'touchmove', 1, { x: 103, y: 104 })
+    // The focus scrolls the field into view while the finger is down.
+    scrollTo(box(), 400, false)
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+    fingersAt(box(), 'touchend', 0)
+    // The click's handler scrolls (a section into view) right after the lift.
+    scrollTo(box(), 800, false)
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+  })
+
+  it('drżenie bez progu (palec ruszył się, puszczony) – przewinięcie z kodu z obsługi kliku tuż po nim nic nie chowa (przegląd, runda 4)', async () => {
+    await mount()
+    scrollTo(box(), 0, false)
+    touchAt(box(), 'touchstart')
+    touchAt(box(), 'touchmove')
+    touchAt(box(), 'touchend')
+    scrollTo(box(), 400, false)
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+  })
+
+  it('dotknięcie poza treścią w trakcie rozpędu nie zatrzymuje go (przegląd, runda 4)', async () => {
+    await mount()
+    const outside = document.createElement('nav')
+    document.body.append(outside)
+    const now = handClock()
+    try {
+      scrollTo(box(), 0, false)
+      touchAt(box(), 'touchstart')
+      touchAt(box(), 'touchmove')
+      scrollTo(box(), 5, false)
+      touchAt(box(), 'touchend')
+      frames(box(), now, 3, 2)
+      // A tap on a banner (outside the content) while the axis glides on.
+      touchAt(outside, 'touchstart')
+      touchAt(outside, 'touchend')
+      frames(box(), now, 30, 2)
+      expect(usePhoneChrome.getState().hidden).toBe(true)
+    } finally {
+      now.off()
+    }
+  })
+
+  it('drugi palec nie kasuje ruchu pierwszego – po puszczeniu obu rozpęd pierwszego chowa (przegląd, runda 4)', async () => {
+    await mount()
+    const outside = document.createElement('nav')
+    document.body.append(outside)
+    const now = handClock()
+    try {
+      scrollTo(box(), 0, false)
+      fingersAt(box(), 'touchstart', 1, { x: 100, y: 400 })
+      fingersAt(box(), 'touchmove', 1, { x: 100, y: 370 })
+      scrollTo(box(), 5, false)
+      fingersAt(outside, 'touchstart', 2, { x: 100, y: 370 })
+      fingersAt(outside, 'touchend', 1, { x: 100, y: 370 })
+      fingersAt(box(), 'touchend', 0)
+      frames(box(), now, 30, 2)
+      expect(usePhoneChrome.getState().hidden).toBe(true)
+    } finally {
+      now.off()
+    }
+  })
+
+  it('góra wraca dopiero po puszczeniu ostatniego palca – nie po pierwszym z dwóch (przegląd, runda 4)', async () => {
+    await mount()
+    scrollTo(box(), 0)
+    scrollTo(box(), 400)
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+    Object.defineProperty(box(), 'scrollHeight', { configurable: true, value: 600 })
+    fingersAt(box(), 'touchstart', 1)
+    fingersAt(box(), 'touchstart', 2)
+    fingersAt(box(), 'touchend', 1)
+    await nextFrame()
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+    fingersAt(box(), 'touchend', 0)
+    await nextFrame()
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+  })
+
+  it('oś zastąpiona pustym stanem pod palcem – góra wraca po jego puszczeniu, nie pod nim (przegląd, runda 4)', async () => {
+    await mount()
+    scrollTo(box(), 0)
+    scrollTo(box(), 400)
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+    fingersAt(box(), 'touchstart', 1)
+    await act(async () => root!.render(createElement(Probe, { tab: 'main', scroll: false })))
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+    fingersAt(document.querySelector('[data-testid="root"]')!, 'touchend', 0)
+    await nextFrame()
     expect(usePhoneChrome.getState().hidden).toBe(false)
   })
 

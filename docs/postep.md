@@ -112,11 +112,15 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     w dwóch wielkościach liter; poprawka T4373–T4375 (commity aae8a71e → 75cd346a, `/code-review` xhigh cztery rundy – runda 4 dozwolona po
     ważnych uwagach rundy 3; otwarte sprawy zer wiodących i znaczników wersji → `docs/przeglad-telefonu.md`). CI: run 47082492450 (workflow_dispatch,
     75cd346a). `.ipa` w Pobranych zbudowana lokalnie: natywna część z CI f8db87ad + `public/` z 75cd346a (skrypt w notatkach sesji – podmiana
-    `Payload/App.app/public/` w zipie; natywny kod się nie zmienił).
-    Dalej: użytkownik – instalacja nowej `.ipa` (AltServer: Shift + klik → Sideload .ipa), pierwsza kopia, odbiór TEL-x (`docs/odbior.md`);
-    **gruntowny przegląd całego ciągu według `docs/przeglad-telefonu.md`** (polecenie użytkownika 3.12, w nowej sesji po `/clear`); potem
+    `Payload/App.app/public/` w zipie; natywny kod się nie zmienił). Pierwsza kopia na prawdziwym OneDrive przeszła (3.12 ok. 12:30).
+    Uwagi użytkownika z telefonu (3.12): D826–D832 – „×” na banerach (wersja, komunikat), „Co nowego” zwinięte, pasek „Teraz” w jednej linii
+    („Skończyłem”), chowanie góry przy przewijaniu (też rozpęd); T4376–T4389, commity 4d0dcf33 → (runda 4), `/code-review` xhigh cztery rundy
+    (limit), `.ipa` w Pobranych z najnowszym kodem. Plan przeglądu dostał obszar X (UX i UI funkcjonalnie, Opus + Fable); przegląd – osobna sesja
+    na gałęzi `claude/przeglad-telefonu` (drzewo `wprzeglad`), naprawy od T4390.
+    Dalej: użytkownik – odbiór D826–D832 na iPhonie (chowanie góry: czy WKWebView daje `touchmove` przy przewijaniu – T4388) i TEL-x (`docs/odbior.md`);
+    **gruntowny przegląd całego ciągu według `docs/przeglad-telefonu.md`** (polecenie użytkownika 3.12, osobna sesja); potem
     naprawy, CHANGELOG 1.48.0 (propozycja w raporcie TEL7b), PR `claude/telefon` → `main` i wydanie.
-    Uwagi na później: `keydown` jako działanie (T4046), PC `noteInput` – `firstPresence` przed zapisem; „Kopiuj tutaj” po upuszczeniu (TEL6).
+    Uwagi na później: `keydown` jako działanie (T4046), PC `noteInput` – `firstPresence` przed zapisem; „Kopiuj tutaj” po upuszczeniu (TEL6); `docs/decyzje-techniczne.md` 199 / 200 KB – przy następnym bloku T przenieść starsze do archiwum; `tests/fs/attachments.test.ts` i `tests/mobile/host.test.ts` (ponowienie powiadomienia) niestabilne pod obciążeniem.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

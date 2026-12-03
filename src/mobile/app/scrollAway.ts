@@ -6,9 +6,10 @@
  * `awayStep` – the pure machine. Hysteresis: away after `AWAY_HIDE_PX` down from the highest point since it was last on view, back after
  * `AWAY_SHOW_PX` up from the lowest since it went – a finger's small back-and-forth never flickers; at the top (≤ `AWAY_TOP_PX`) always back.
  * Content that scrolls less than `AWAY_ROOM_PX` keeps it (nothing to win, and nothing to scroll back with). Only a scroll of a finger counts:
- * one within `AWAY_MOVE_MS` of a finger's move (`touchmove`) or a wheel – no count of fingers, so an end of a touch nobody heard changes
- * nothing –, and the momentum after the lift of a touch that moved (D831 – as Safari; `flingStep`: the element the finger scrolled, scrolls
- * coming without a pause longer than `AWAY_FLING_GAP_MS`, `AWAY_FLING_MS` at most, the next touch ends it) – a wheel's the same way. The axis set to
+ * one within `AWAY_MOVE_MS` of a finger's move (`touchmove` past `AWAY_SLOP_PX` from where it went down – a tap's jitter is none) or a
+ * wheel – no count of fingers, so an end of a touch nobody heard changes nothing; the last finger's lift ends it –, and the momentum after
+ * the lift of a touch that moved (D831 – as Safari; `flingStep`: the element the finger scrolled, scrolls coming without a pause longer
+ * than `AWAY_FLING_GAP_MS`, `AWAY_FLING_MS` at most, a touch on that element ends it) – a wheel's the same way. The axis set to
  * „now” by the code, a tile scrolled into view before a tap (a tap scrolls nothing: no momentum), a position restored, an element seen for
  * the first time only re-anchor; so does a scroll sideways (`scrollTop` unchanged) and one of an element with no more than `AWAY_TOP_PX`
  * to scroll up and down (a strip swiped sideways, rounding). After each change the layout settles for `AWAY_SETTLE_MS`: the content grew or shrank by
@@ -32,6 +33,8 @@ export const AWAY_FLING_GAP_MS = 120
 export const AWAY_FLING_MS = 2000
 /** A scroll this close after a finger's move (`touchmove`, every frame of a pan) or a wheel is theirs. */
 export const AWAY_MOVE_MS = 150
+/** A finger's move counts past this distance from where it went down – a tap's jitter does not. */
+export const AWAY_SLOP_PX = 10
 
 /** `anchor` – the extreme point of the current direction (the highest while on view, the lowest while away); `quietUntil` – the settling's end. */
 export interface Away {
@@ -116,8 +119,12 @@ export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, 
     // What keeps the top away: the element whose finger's scroll took it away or kept it away (moved up or down, with room to scroll – a
     // strip swiped sideways never; a sheet's or a panel's own scroll, which holds the state, never).
     let hider: Element | null = null
-    // The last move of a finger or a wheel; whether this touch moved and what it scrolled; the momentum it left.
+    // The last move of a finger or a wheel; a touch on the screen; where its first finger went down and whether it moved past the slop;
+    // whether this touch moved and what it scrolled; the momentum it left.
     let movedAt = -Infinity
+    let touching = false
+    let from: { x: number; y: number } | null = null
+    let panning = false
     let touchMoved = false
     let scrolled: EventTarget | null = null
     let fling: Fling | null = null
@@ -135,28 +142,51 @@ export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, 
       hider = null
       setChromeHidden(false)
     }
-    const touchStart = () => {
-      // A finger down stops the momentum (iOS stops the scroll under it).
-      fling = null
+    const touchStart = (e: Event) => {
+      touching = true
+      // A finger down on the momentum's element stops it (iOS stops the scroll under it); one elsewhere (the bottom menu) leaves it.
+      const on = e.target
+      if (fling && on instanceof Node && (fling.el instanceof Node ? fling.el : el).contains(on)) fling = null
+      // The first finger begins the touch; another one keeps what the first did.
+      if ((fingersOf(e) ?? 1) > 1) return
+      from = pointOf(e)
+      panning = false
       touchMoved = false
       scrolled = null
     }
-    const touchMove = () => {
+    const touchMove = (e: Event) => {
+      if (!panning) {
+        const p = pointOf(e)
+        if (p && from && Math.hypot(p.x - from.x, p.y - from.y) < AWAY_SLOP_PX) return
+        panning = true
+      }
       movedAt = performance.now()
       touchMoved = true
     }
-    const touchEnd = () => {
-      // The lift: a touch that moved and scrolled leaves its momentum; a tap leaves none. The top comes back (if it should) after the lift –
-      // never under a finger going down (the content would jump and the tap hit something else).
-      fling = touchMoved && scrolled ? flingFrom(scrolled, performance.now()) : null
+    const touchEnd = (e: Event) => {
+      // Another finger still down: its pan goes on.
+      if ((fingersOf(e) ?? 0) > 0) return
+      // The last lift: a touch that moved and scrolled leaves its momentum (the scrolls after it are the momentum's); a tap leaves none (one
+      // elsewhere leaves the momentum going). The top comes back (if it should) after the lift – never under a finger going down (the content
+      // would jump and the tap hit something else).
+      if (touchMoved && scrolled) fling = flingFrom(scrolled, performance.now())
+      movedAt = -Infinity
+      touching = false
+      panning = false
       touchMoved = false
       scrolled = null
       win.cancelAnimationFrame(frame)
-      frame = win.requestAnimationFrame(recheck)
+      frame = win.requestAnimationFrame(() => {
+        if (!touching) recheck()
+      })
     }
     const away = () => {
       movedAt = -Infinity
-      touchStart()
+      touching = false
+      panning = false
+      touchMoved = false
+      scrolled = null
+      fling = null
     }
     const wheeled = () => {
       movedAt = performance.now()
@@ -173,9 +203,12 @@ export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, 
       const known = t === last && shown === state.hidden
       if (shown !== state.hidden) state = { ...state, hidden: shown }
       const hold = holding()
+      // The momentum goes on with each of its scrolls – also those a wheel's own move counts already (its smooth scroll).
+      const step = flingStep(fling, t, at)
+      fling = step.fling
       let user = at - movedAt <= AWAY_MOVE_MS
       if (user) scrolled = t
-      else ({ fling, user } = flingStep(fling, t, at))
+      else user = step.user
       const moved = known && to !== lastTop
       state = awayStep(state, { from: known ? lastTop : null, to, max, at, user, hold })
       last = t
@@ -186,8 +219,10 @@ export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, 
       if (t === hider && !scrolls(t)) recheck()
     }
     // While away: any change of the page (the content's element replaced, a sheet or a menu outside the content closed, a tile let go) may
-    // be the end of what kept the top away or held it.
-    const watch = new MutationObserver(recheck)
+    // be the end of what kept the top away or held it – checked at once, or at the lift of a touch on the screen.
+    const watch = new MutationObserver(() => {
+      if (!touching) recheck()
+    })
     const watching = (hidden: boolean) => {
       watch.disconnect()
       if (hidden) watch.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-held'] })
@@ -195,7 +230,6 @@ export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, 
     watching(usePhoneChrome.getState().hidden)
     const offChrome = usePhoneChrome.subscribe((s, prev) => {
       if (s.hidden !== prev.hidden) watching(s.hidden)
-      if (s.barOpen !== prev.barOpen) recheck()
     })
     const opts = { capture: true, passive: true } as const
     el.addEventListener('scroll', onScroll, opts)
@@ -226,6 +260,14 @@ export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, 
 }
 
 const ENDS = ['touchend', 'touchcancel'] as const
+
+/** The fingers on the screen after a touch event (its `touches`); none known – null. */
+const fingersOf = (e: Event): number | null => ('touches' in e ? (e as TouchEvent).touches.length : null)
+/** Where its first finger is; none known – null. */
+function pointOf(e: Event): { x: number; y: number } | null {
+  const t = 'touches' in e ? (e as TouchEvent).touches[0] : undefined
+  return t ? { x: t.clientX, y: t.clientY } : null
+}
 
 /** An element with room to scroll up and down – one with `AWAY_TOP_PX` or less (a strip swiped sideways, rounding) has none. */
 const scrolls = (e: Element): boolean => e.scrollHeight - e.clientHeight > AWAY_TOP_PX
