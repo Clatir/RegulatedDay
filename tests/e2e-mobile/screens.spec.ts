@@ -195,6 +195,33 @@ test('Ustawienia: wspólne edytowalne, bez sekcji tylko komputera – jedna lini
   await expect(page.getByTestId('settings-computers')).toContainText('ten telefon')
 })
 
+/**
+ * A point of the column `date` where a tap meets nothing but the column: no tile, not the sticky head, the nav, the energy strip – found from
+ * the page itself (`elementFromPoint`, the box that scrolls the columns moved step by step, 16 px of clear space around), so the test does not depend on the hour it
+ * runs at (the axis opens scrolled to „now”, a day's tiles stand where its plan puts them).
+ */
+async function emptySpot(page: Page, date: string): Promise<{ x: number; y: number }> {
+  const spot = await page.evaluate((date) => {
+    const col = document.querySelector<HTMLElement>(`[data-week-col="${date}"]`)!
+    let scroll: HTMLElement | null = col.parentElement
+    while (scroll && !['auto', 'scroll'].includes(getComputedStyle(scroll).overflowY)) scroll = scroll.parentElement
+    if (!scroll) return null
+    const r = col.getBoundingClientRect()
+    const x = Math.round(r.x + r.width / 2)
+    const free = (y: number): boolean => {
+      const el = document.elementFromPoint(x, y)
+      return el !== null && col.contains(el) && !el.closest('[data-tile-id], [data-testid^="week-energy"]')
+    }
+    for (let top = 0; top <= scroll.scrollHeight; top += 100) {
+      scroll.scrollTop = top
+      for (let y = 16; y < window.innerHeight - 16; y += 4) if ([-16, -8, 0, 8, 16].every((d) => free(y + d))) return { x, y }
+    }
+    return null
+  }, date)
+  expect(spot, 'a free hour in the column of ' + date).not.toBeNull()
+  return spot!
+}
+
 test('Tydzień: „3 dni” najpierw, tydzień przewija się w bok, nowy blok to arkusz z „Dodaj”', async ({ page }) => {
   await open(page)
   await page.setViewportSize({ width: 390, height: 844 })
@@ -213,10 +240,11 @@ test('Tydzień: „3 dni” najpierw, tydzień przewija się w bok, nowy blok to
   await checkScreen(page, 'week-agenda', 390)
   // A tap on an empty hour of „3 dni”: the small window is a sheet from the bottom, with its own „Dodaj”.
   await page.getByTestId('week-mode-3days').click()
-  const column = page.locator('[data-week-col]').nth(2)
-  const box = (await column.boundingBox())!
-  // Tomorrow's column has no block: a tap on its empty hour in the middle of the screen.
-  await page.mouse.click(box.x + box.width / 2, 420)
+  // „3 dni” stands on today in the middle: the third column is tomorrow's. A tap on an empty hour of it – found, not fixed (its sessions and the
+  // series' block stand where the plan puts them, the axis is scrolled by the hour of the day).
+  await expect(page.locator('[data-week-col]').nth(2)).toHaveAttribute('data-week-col', addDays(today, 1))
+  const spot = await emptySpot(page, addDays(today, 1))
+  await page.mouse.click(spot.x, spot.y)
   const sheet = page.getByTestId('week-new')
   await expect(sheet).toBeVisible()
   await expect(sheet).toHaveAttribute('data-sheet', 'sheet')

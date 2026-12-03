@@ -330,7 +330,8 @@ test('„3 dni”: przytrzymanie i przeniesienie bloku na następny dzień; „C
   await shot(page, 'tydzien')
   await f.up()
   await expect.poll(() => startsOn(after)).toEqual({ a: 840 })
-  expect(startsOn(tomorrow)).toEqual({ b: 900, c: 1020 })
+  // Two files, written one after the other (the target first): the source is awaited too, not read at once.
+  await expect.poll(() => startsOn(tomorrow)).toEqual({ b: 900, c: 1020 })
   await page.getByTestId('week-pushed-undo').click()
   await expect.poll(() => startsOn(tomorrow)).toEqual({ a: 840, b: 900, c: 1020 })
 })
