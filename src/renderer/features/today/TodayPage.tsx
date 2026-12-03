@@ -5,7 +5,7 @@
  * moving and copying.
  */
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { durationLabel, logicalClock, plDate } from '@shared/format'
+import { durationLabel, logicalClock, plDate, plural } from '@shared/format'
 import { clipText } from '@shared/engine/blockPaste'
 import { focusIn, useBlockClipboard } from '../../lib/useBlockClipboard'
 import { clipCopiedText, COPY_BEFORE_NOW_TEXT, pasteBlocks } from '../plan/blockPaste'
@@ -837,10 +837,11 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   }
   /** The panel closed („Zamknij”, Esc): a new block left first – the panel stays when it is not saved (the exchange asks). */
   const closePanel = () =>
-    void leaveDraft().then((left) => {
-      if (!left) return
+    leaveDraft().then((left) => {
+      if (!left) return false
       setDraft(null)
       setSelected(null)
+      return true
     })
   const leaving = useRef(leaveDraft)
   leaving.current = leaveDraft
@@ -860,7 +861,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       onSelect={setSelected}
       onMove={(b) => setDialog({ move: b })}
       compact={compact}
-      cases={casesOn ? <CasesPanel drag={caseDrag} grab={grabCase} started={caseDragStarted} onPlan={planCaseNext} onSelected={(s) => void (panelSelected.current = s)} hint={compact ? COMPACT_CASES_HINT : undefined} /> : undefined}
+      cases={casesOn ? <CasesPanel drag={caseDrag} grab={grabCase} draggable={!compact} started={caseDragStarted} onPlan={planCaseNext} onSelected={(s) => void (panelSelected.current = s)} hint={compact ? COMPACT_CASES_HINT : undefined} /> : undefined}
     />
   )
   const typeColor = DAY_TYPE_COLORS[currentType]
@@ -1244,7 +1245,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
  * (TEL4, D813) over the axis – closed by „×”, a drag of its top edge down, a tap on the dark backdrop or Esc; the day's side panel is the
  * folded „Dzień” under the axis (`SidePanel compact`), not here.
  */
-export function CompactPanel({ compact, open, onClose, children }: { compact: boolean; open: boolean; onClose: () => void; children: ReactNode }) {
+export function CompactPanel({ compact, open, onClose, children }: { compact: boolean; open: boolean; onClose: () => void | Promise<boolean>; children: ReactNode }) {
   if (!compact) return <>{children}</>
   return open ? <BlockSheet onClose={onClose}>{children}</BlockSheet> : null
 }
@@ -1253,15 +1254,28 @@ export function CompactPanel({ compact, open, onClose, children }: { compact: bo
 const SHEET_CLOSE_PX = 90
 const SHEET_FLICK = 0.6
 
-function BlockSheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+/**
+ * `onClose` may answer later whether the sheet really closed (false – the draft asks or the save was refused: the panel stays, so does the sheet –
+ * a dragged one goes back). The class of the entry's animation stays whole time (put back after a drag it would play again – a blink); the way
+ * back is a transition.
+ */
+function BlockSheet({ onClose, children }: { onClose: () => void | Promise<boolean>; children: ReactNode }) {
   const [dy, setDy] = useState(0)
+  const [dragging, setDragging] = useState(false)
   const grab = useRef<{ y: number; at: number; id: number } | null>(null)
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
   return (
     <div className="fixed inset-0 z-40 flex flex-col justify-end" data-testid="phone-block-sheet">
       <div className="absolute inset-0 bg-black/50" onClick={onClose} data-testid="phone-sheet-backdrop" />
       <div
-        className={cx('relative flex max-h-[90%] flex-col rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl', dy === 0 && 'animate-slide-up')}
-        style={dy ? { transform: `translateY(${dy}px)` } : undefined}
+        className={cx('relative flex max-h-[90%] flex-col rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl animate-slide-up transition-transform duration-150')}
+        style={{ transform: dy ? `translateY(${dy}px)` : undefined, transition: dragging ? 'none' : undefined }}
         data-phone-sheet=""
       >
         <div className="flex shrink-0 items-center">
@@ -1271,6 +1285,7 @@ function BlockSheet({ onClose, children }: { onClose: () => void; children: Reac
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId)
               grab.current = { y: e.clientY, at: e.timeStamp, id: e.pointerId }
+              setDragging(true)
             }}
             onPointerMove={(e) => {
               if (grab.current?.id === e.pointerId) setDy(Math.max(0, e.clientY - grab.current.y))
@@ -1279,12 +1294,18 @@ function BlockSheet({ onClose, children }: { onClose: () => void; children: Reac
               const g = grab.current
               grab.current = null
               if (!g || g.id !== e.pointerId) return
+              setDragging(false)
               const d = e.clientY - g.y
-              if (d > SHEET_CLOSE_PX || (d > 30 && d / Math.max(1, e.timeStamp - g.at) > SHEET_FLICK)) onClose()
-              else setDy(0)
+              if (d > SHEET_CLOSE_PX || (d > 30 && d / Math.max(1, e.timeStamp - g.at) > SHEET_FLICK)) {
+                // Closing goes through the panel's rule; a sheet that stays open goes back to its place.
+                void Promise.resolve(onClose()).then((closed) => {
+                  if (closed === false && alive.current) setDy(0)
+                })
+              } else setDy(0)
             }}
             onPointerCancel={() => {
               grab.current = null
+              setDragging(false)
               setDy(0)
             }}
             data-testid="phone-sheet-grip"
@@ -1354,7 +1375,7 @@ export function SidePanel({ model, names, routines, past, onSelect, onMove, case
             </span>
             <span className="shrink-0 text-[13px] font-medium">Dzień</span>
             <span className="min-w-0 flex-1 truncate text-muted" data-testid="day-fold-summary">
-              {daySummary(warnings.length, parked.length)}
+              {foldSummary(warnings.length, parked.length)}
             </span>
           </button>
           {open && (
@@ -1375,8 +1396,8 @@ export function SidePanel({ model, names, routines, past, onSelect, onMove, case
 }
 
 /** The phone's „Dzień” fold in one line (TEL4): the warnings of the day, the parked blocks. */
-export function daySummary(warnings: number, parked: number): string {
-  const w = warnings === 0 ? 'bez ostrzeżeń' : warnings === 1 ? '1 ostrzeżenie' : warnings < 5 ? `${warnings} ostrzeżenia` : `${warnings} ostrzeżeń`
+export function foldSummary(warnings: number, parked: number): string {
+  const w = warnings === 0 ? 'bez ostrzeżeń' : `${warnings} ${plural(warnings, 'ostrzeżenie', 'ostrzeżenia', 'ostrzeżeń')}`
   return parked > 0 ? `${w} · zaparkowane: ${parked}` : w
 }
 

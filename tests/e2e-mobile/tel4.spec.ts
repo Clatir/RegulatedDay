@@ -198,6 +198,77 @@ test('szybki wpis: „+” otwiera arkusz, Enter zapisuje sprawę w Skrzynce i z
   await expect(sheet).toHaveCount(0)
 })
 
+test('szybki wpis z „Więcej”: dymek „Dodano do Skrzynki” jest widoczny (jeden), zakładka się nie zmienia; tło szybkiego wpisu ma własny znacznik', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  await page.getByTestId('phone-nav-more').click()
+  await expect(page.getByTestId('phone-more')).toBeVisible()
+  await page.getByTestId('phone-nav-quick').click()
+  const sheet = page.getByTestId('phone-quick-sheet')
+  await expect(sheet).toBeVisible()
+  // The backdrop of the quick entry is its own (the block's sheet has `phone-sheet-backdrop`).
+  await expect(page.getByTestId('phone-sheet-backdrop')).toHaveCount(0)
+  await page.getByTestId('quick-title').fill('Kupić klej')
+  await page.getByTestId('quick-title').press('Enter')
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText('Dodano do Skrzynki: Kupić klej')).toBeVisible()
+  await expect(page.locator('[data-toast]')).toHaveCount(1)
+  await expect(page.getByTestId('phone-more')).toBeVisible()
+  // A tap on the dark backdrop closes the sheet without a write.
+  await page.getByTestId('phone-nav-quick').click()
+  await expect(sheet).toBeVisible()
+  await page.getByTestId('phone-quick-backdrop').click({ position: { x: 20, y: 20 } })
+  await expect(sheet).toHaveCount(0)
+})
+
+test('„Dziś” z „Więcej” wraca do okna bez gubienia otwartego dnia; „Dziś” na „Dziś” – do dzisiaj', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  const title = page.getByTestId('day-title')
+  const todayTitle = await title.innerText()
+  await page.getByTestId('day-next').click()
+  await expect(title).not.toHaveText(todayTitle)
+  const tomorrowTitle = await title.innerText()
+  await page.getByTestId('phone-nav-more').click()
+  await page.getByTestId('phone-nav-today').click()
+  await expect(page.getByTestId('phone-nav-today')).toHaveAttribute('aria-current', 'page')
+  await expect(title).toHaveText(tomorrowTitle)
+  // „Dziś” tapped on „Dziś”: today.
+  await page.getByTestId('phone-nav-today').click()
+  await expect(title).toHaveText(todayTitle)
+})
+
+test('dotknięcie powiadomienia przy otwartym szybkim wpisie nie kasuje wpisanego tekstu', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  await page.getByTestId('phone-nav-more').click()
+  await page.getByTestId('phone-nav-quick').click()
+  await page.getByTestId('quick-title').fill('Wpis w toku')
+  await page.evaluate(() => window.rd.showMain('today'))
+  // The window comes to the front, the sheet and its text stay.
+  await expect(page.getByTestId('phone-more')).toHaveCount(0)
+  await expect(page.getByTestId('phone-quick-sheet')).toBeVisible()
+  await expect(page.getByTestId('quick-title')).toHaveValue('Wpis w toku')
+})
+
+test('sprawy w „Dzień” na telefonie nie dają się przeciągać (przewijanie palcem nie jest wyłączone)', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  const fold = page.getByTestId('day-fold')
+  await fold.scrollIntoViewIfNeeded()
+  await fold.click()
+  const chip = page.getByTestId('day-fold-body').getByTestId('case-chip').first()
+  await chip.scrollIntoViewIfNeeded()
+  expect(await chip.evaluate((el) => getComputedStyle(el).touchAction)).not.toBe('none')
+  const b = (await chip.boundingBox())!
+  await page.mouse.move(b.x + 20, b.y + b.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(b.x + 20, b.y + b.height / 2 - 60, { steps: 6 })
+  // No ghost of a dragged sprawa follows the finger.
+  await expect(page.getByTestId('case-drag')).toHaveCount(0)
+  await page.mouse.up()
+})
+
 test('sekcja „Dzień” pod osią: zwinięta z podsumowaniem w jednej linii, rozwija się dotknięciem', async ({ page }) => {
   await prepare(page)
   await connect(page)

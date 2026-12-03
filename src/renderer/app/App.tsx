@@ -160,7 +160,8 @@ export function App() {
       <SeriesScopeDialog />
       <OnScaleHost />
       <DeleteDialog />
-      <Toasts />
+      {/* The phone's shell shows them itself (outside this window, which is hidden under „Więcej”). */}
+      {!compact && <Toasts />}
       <Celebration />
     </div>
   )

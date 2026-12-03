@@ -11,6 +11,7 @@ import { create } from 'zustand'
 import { App } from '@renderer/app/App'
 import { PAGE_LABEL, SEARCH_LABEL } from '@renderer/app/pages'
 import { CompactContext } from '@renderer/components/compact'
+import { Toasts } from '@renderer/components/Toasts'
 import { cx } from '@renderer/components/ui'
 import { commitActiveField } from '@renderer/lib/commit'
 import { installEscape, useEscapeLayer } from '@renderer/lib/escape'
@@ -41,11 +42,12 @@ export function setPhoneTab(tab: PhoneTab): void {
   usePhoneTab.setState({ tab })
 }
 
-/** A screen of the window: from any tab; „Dziś” tapped on „Dziś” brings today back (the day chosen is left). */
+/** A screen of the window: from any tab; „Dziś” tapped on „Dziś” (the window in front) brings today back – from „Więcej” it only brings the window. */
 export function goPage(page: Page): void {
   commitActiveField()
+  const inFront = usePhoneTab.getState().tab === 'main'
   usePhoneTab.setState({ tab: 'main' })
-  if (page === 'today' && useUi.getState().page === 'today') openDay(null)
+  if (page === 'today' && inFront && useUi.getState().page === 'today') openDay(null)
   else navigate(page)
 }
 
@@ -182,7 +184,7 @@ function QuickSheet() {
   if (!open) return null
   return (
     <div className="fixed inset-0 z-40 flex flex-col justify-end" data-testid="phone-quick-sheet">
-      <div className="absolute inset-0 bg-black/50" onClick={closeQuick} data-testid="phone-sheet-backdrop" />
+      <div className="absolute inset-0 bg-black/50" onClick={closeQuick} data-testid="phone-quick-backdrop" />
       <div className="relative animate-slide-up rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl">
         <div className="flex items-center justify-between pl-4">
           <h2 className="text-[14px] font-medium">Szybki wpis</h2>
@@ -209,8 +211,8 @@ export function Shell() {
   const message = usePhone((s) => s.message)
   useEffect(() => {
     boot()
-    // A notification's tap, a screen asked for: the window in front.
-    const off = phoneHost().navigateOut.on(() => usePhoneTab.setState({ tab: 'main', quick: false }))
+    // A notification's tap, a screen asked for: the window in front (an open quick entry stays with its text).
+    const off = phoneHost().navigateOut.on(() => usePhoneTab.setState({ tab: 'main' }))
     // A screen changed from inside (the search's pick, „← Tydzień”, a day opened): the window in front.
     const unsub = useUi.subscribe((s, prev) => {
       if (s.page !== prev.page || s.day !== prev.day) usePhoneTab.setState({ tab: 'main' })
@@ -241,6 +243,8 @@ export function Shell() {
       {tab === 'phone' && <PhoneSettings />}
       <BottomNav />
       <QuickSheet />
+      {/* Outside the hidden window: the messages are seen under „Więcej” and the phone's settings too (the quick entry's „Dodano do Skrzynki”). */}
+      <Toasts />
     </div>
   )
 }
