@@ -174,6 +174,45 @@ for (const size of [{ w: 390, h: 844 }, { w: 375, h: 667 }]) {
   })
 }
 
+// T4372: WebKit of Apple (an iPhone, macOS) ignores the height of a native `<select>` (28 px with `min-height: 44px`) – the phone's selects
+// draw themselves (`appearance: none`), so the height is a CSS one on every engine. The computed style is what Windows can check.
+test('pola wyboru w trybie telefonu: własny wygląd (appearance none), min. 44 px, 16 px czcionki, strzałka (T4372)', async ({ page }) => {
+  await open(page)
+  await page.setViewportSize({ width: 375, height: 667 })
+  await page.keyboard.press('Control+Comma')
+  await expect(page.getByTestId('page-settings')).toBeVisible()
+  const selects = page.locator('main select:visible')
+  expect(await selects.count()).toBeGreaterThan(0)
+  if (SHOTS) {
+    mkdirSync(SHOTS, { recursive: true })
+    await selects.first().scrollIntoViewIfNeeded()
+    await page.screenshot({ path: join(SHOTS, 'tel5-select-375.png') })
+  }
+  const found = await selects.evaluateAll((els) =>
+    els.map((el) => {
+      const s = getComputedStyle(el)
+      return {
+        appearance: s.appearance,
+        webkit: (s as CSSStyleDeclaration & { webkitAppearance: string }).webkitAppearance,
+        minHeight: s.minHeight,
+        fontSize: s.fontSize,
+        arrow: s.backgroundImage.startsWith('url('),
+        pad: parseFloat(s.paddingRight),
+        height: el.getBoundingClientRect().height
+      }
+    })
+  )
+  for (const f of found) {
+    expect(f.appearance).toBe('none')
+    expect(f.webkit).toBe('none')
+    expect(f.minHeight).toBe('44px')
+    expect(f.fontSize).toBe('16px')
+    expect(f.arrow).toBe(true)
+    expect(f.pad).toBeGreaterThanOrEqual(32)
+    expect(f.height).toBeGreaterThanOrEqual(43.5)
+  }
+})
+
 test('Ustawienia: wspólne edytowalne, bez sekcji tylko komputera – jedna linia „na komputerze” (D812)', async ({ page }) => {
   await open(page)
   await page.setViewportSize({ width: 375, height: 667 })

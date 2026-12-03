@@ -67,6 +67,39 @@ html[data-phone] textarea,
 html[data-phone] select {
   font-size: 16px;
 }
+/*
+ * A select draws itself (T4372): WebKit of Apple (an iPhone) ignores the height of a native one (28 px under `min-height: 44px`), so the
+ * target was too small to hit. Without the native look the height is CSS's on every engine; the look is the `.input`'s – same fill,
+ * border and radius – and the arrow a chevron of the text's colour (`--color-fg`, #eee3d6: it holds on every brightness – the
+ * brightness moves the fills, never the text) in the padding on the right. Text longer than the field is cut with „…”, not wrapped.
+ */
+html[data-phone] select {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 36px 0 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 4px;
+  background-color: var(--color-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23eee3d6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 12px 8px;
+  color: var(--color-fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+html[data-phone] select:focus {
+  border-color: var(--color-accent);
+}
+html[data-phone] select[aria-invalid='true'] {
+  border-color: var(--color-rose);
+}
+html[data-phone] select:disabled {
+  opacity: 0.5;
+}
 /* Nothing is wider than the screen: fields and their shells take the row at most. */
 html[data-phone] .input,
 html[data-phone] .field-shell,
