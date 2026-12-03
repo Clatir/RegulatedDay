@@ -238,7 +238,7 @@ export class SyncEngine {
   private paths = new Map<string, string | null>()
   private readonly now: () => number
   private readonly parallel: number
-  /** The folder's id in the form of the client's items (`idOf`, T4373) – compared; its requests use `d.rootId` as Graph gave it. */
+  /** The folder's id in the form of the client's items (`idOf`, T4373) – a folder chosen before keeps it as it came. */
   private readonly rootId: string
 
   constructor(private readonly d: EngineDeps) {
@@ -448,7 +448,7 @@ export class SyncEngine {
     for (;;) {
       let page
       try {
-        page = await this.d.graph.delta(this.d.rootId, link)
+        page = await this.d.graph.delta(this.rootId, link)
       } catch (e) {
         // The link too old (410 resyncRequired): the whole folder listed again and compared.
         if (e instanceof GraphError && e.status === 410 && link) {
@@ -738,12 +738,12 @@ export class SyncEngine {
     // The phone's own files: written whole over whatever is there (a log too – Graph does not append, T4001).
     const own = isOwnFile(rel)
     const opts = { ifMatch: own ? null : (e.meta?.eTag ?? null), newOnly: !own && !e.meta }
-    let res = await this.d.graph.upload(this.d.rootId, rel, e.data!, opts)
+    let res = await this.d.graph.upload(this.rootId, rel, e.data!, opts)
     if (!res.ok && res.status === 404) {
       // A folder of the path missing there (a new day of logs, a new year of days): made, then the upload again.
       const dir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : ''
-      if (dir) await this.d.graph.ensureFolders(this.d.rootId, dir)
-      res = await this.d.graph.upload(this.d.rootId, rel, e.data!, opts)
+      if (dir) await this.d.graph.ensureFolders(this.rootId, dir)
+      res = await this.d.graph.upload(this.rootId, rel, e.data!, opts)
     }
     if (res.ok) {
       const meta = metaOf(res.item)
@@ -767,7 +767,7 @@ export class SyncEngine {
    */
   private async resolveConflict(rel: string, e: StoredEntry, copies: string[], again: boolean): Promise<void> {
     const abs = absOf(rel)
-    const remote = await this.d.graph.itemUnder(this.d.rootId, rel)
+    const remote = await this.d.graph.itemUnder(this.rootId, rel)
     if (!remote) {
       // Gone there meanwhile: this phone's version goes up as a new file next time.
       await this.d.vfs.setMeta(abs, null)
@@ -799,7 +799,7 @@ export class SyncEngine {
       return
     }
     // Changed there since it was read here: that version comes back (nothing a computer wrote is removed unseen).
-    const remote = await this.d.graph.itemUnder(this.d.rootId, rel)
+    const remote = await this.d.graph.itemUnder(this.rootId, rel)
     if (!remote) {
       await this.d.vfs.markSynced(abs, e.dirty, null)
       return
@@ -818,7 +818,7 @@ export class SyncEngine {
    */
   async fetchFile(rel: string): Promise<boolean> {
     if (this.removedHere(rel)) return false
-    const item = await this.d.graph.itemUnder(this.d.rootId, rel)
+    const item = await this.d.graph.itemUnder(this.rootId, rel)
     if (!item || !item.file) return false
     const { failed } = await this.fetchItems([{ item, rel }])
     if (failed.length) throw failed[0]!.error
@@ -832,7 +832,7 @@ export class SyncEngine {
    * not listed, one gone meanwhile neither.
    */
   async fetchDir(rel: string): Promise<FetchResult> {
-    const dir = await this.d.graph.itemUnder(this.d.rootId, rel)
+    const dir = await this.d.graph.itemUnder(this.rootId, rel)
     if (!dir || !dir.folder) return { files: [], failed: [] }
     const files = (await this.d.graph.children(dir.id)).filter((it) => it.file && it.name && !it.name.includes('.tmp-'))
     const wanted = files.map((item) => ({ item, rel: `${rel}/${item.name!}` }))

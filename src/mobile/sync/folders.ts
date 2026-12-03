@@ -68,8 +68,7 @@ async function describe(graph: GraphClient, folder: DriveItem, settings: DriveIt
       devices.push({ id: p.computer, name: p.name, appVersion: p.appVersion, lastSeen: p.lastPresence ?? p.writtenAt, forgotten: !!was && stillForgotten(was.lastPresence, p.lastPresence) })
     }
   devices.sort((a, b) => b.lastSeen - a.lastSeen || (a.id < b.id ? -1 : 1))
-  // The folder's id as Graph gave it (its requests name it so after a restart too – T4373); compared by `idOf`.
-  return { id: graph.rawId(folder.id), name: folder.name ?? '', path: placeOf(folder), devices, settingsRead: rd !== undefined }
+  return { id: folder.id, name: folder.name ?? '', path: placeOf(folder), devices, settingsRead: rd !== undefined }
 }
 
 /**

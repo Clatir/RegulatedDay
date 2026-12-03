@@ -37,14 +37,14 @@ export interface DeltaPage {
 }
 
 /**
- * An item's id as the sync keeps and compares it (T4373): OneDrive Personal gives the same item's id in upper case in one
- * answer and in lower case in another (since 2025 – the drive's part of the id, `D4648F06C91D9D3D!123` /
- * `d4648f06c91d9d3d!123`; the delta's `parentReference.id` against the item's own `id`), and the drive's part with or
- * without its leading zeros – compared as they came, the files of the data folder never found their folder and the first
- * copy came without `rd.json`. One form: lower case, the drive's part padded to its 16 hex digits (the form OneDrive gives
- * most); other ids (new `…!s…` parts, business ids) only in lower case.
+ * An item's id as the sync keeps, compares and sends it (T4373): OneDrive Personal gives the same item's id in upper case
+ * in one answer and in lower case in another (since 2025 – the drive's part of the id, `D4648F06C91D9D3D!123` /
+ * `d4648f06c91d9d3d!123`; the delta's `parentReference.id` against the item's own `id`) – compared as they came, the files
+ * of the data folder never found their folder and the first copy came without `rd.json`. Lower case: a form Graph itself
+ * gives (its delta), so one it takes in a request. The drive's part with or without a leading zero (reported for some
+ * accounts) is not joined – unconfirmed, to be checked on a real account (`docs/przeglad-telefonu.md`).
  */
-export const idOf = (id: string): string => id.toLowerCase().replace(/^([0-9a-f]{1,15})(?=!)/, (drive) => drive.padStart(16, '0'))
+export const idOf = (id: string): string => id.toLowerCase()
 
 /** An item with its ids (its own, its parent's, the drive's) in one case – every item the client gives (T4373). */
 export function normalItem<T extends DriveItem>(it: T): T {
@@ -59,6 +59,8 @@ export function normalItem<T extends DriveItem>(it: T): T {
   }
   return out
 }
+
+const normalItemOrNull = (it: DriveItem | null | undefined): DriveItem | null => (it ? normalItem(it) : null)
 
 /** Graph's answer to a request that is not a success. */
 export class GraphError extends Error {
@@ -145,11 +147,6 @@ function errorOf(res: HttpResponse): GraphError {
 }
 
 export class GraphClient {
-  /**
-   * The ids as Graph gave them, by their form of comparison (`idOf`, T4373): a request names an item in the form Graph gave
-   * it (the drive's part padded or lower case is compared here, never sent unless Graph gave it so).
-   */
-  private readonly raw = new Map<string, string>()
   private readonly base: string
   private readonly sleep: (ms: number) => Promise<void>
   private readonly retries: number
@@ -158,25 +155,6 @@ export class GraphClient {
     this.base = (o.base ?? GRAPH_BASE).replace(/\/$/, '')
     this.sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)))
     this.retries = o.retries ?? 4
-  }
-
-  /** An item of an answer in the form of comparison; the ids as they came kept for the requests. */
-  private norm<T extends DriveItem>(it: T): T {
-    if (it && typeof it === 'object') {
-      if (typeof it.id === 'string') this.raw.set(idOf(it.id), it.id)
-      const pid = it.parentReference?.id
-      if (typeof pid === 'string') this.raw.set(idOf(pid), pid)
-    }
-    return normalItem(it)
-  }
-
-  private normOrNull(it: DriveItem | null | undefined): DriveItem | null {
-    return it ? this.norm(it) : null
-  }
-
-  /** An id for a request: as Graph gave it, when it did in this run; else as it is (a folder chosen keeps Graph's form). */
-  rawId(id: string): string {
-    return this.raw.get(idOf(id)) ?? id
   }
 
   private url(pathOrUrl: string): string {
@@ -223,24 +201,24 @@ export class GraphClient {
     const res = await this.request('GET', clean ? `/me/drive/root:/${clean}` : '/me/drive/root')
     if (res.status === 404) return null
     if (res.status < 200 || res.status >= 300) throw errorOf(res)
-    return this.normOrNull(res.json as DriveItem)
+    return normalItemOrNull(res.json as DriveItem)
   }
 
   /** An item by its path under a folder (null = none there). */
   async itemUnder(folderId: string, rel: string): Promise<DriveItem | null> {
-    const res = await this.request('GET', `/me/drive/items/${this.rawId(folderId)}:/${encodePath(rel)}`)
+    const res = await this.request('GET', `/me/drive/items/${folderId}:/${encodePath(rel)}`)
     if (res.status === 404) return null
     if (res.status < 200 || res.status >= 300) throw errorOf(res)
-    return this.normOrNull(res.json as DriveItem)
+    return normalItemOrNull(res.json as DriveItem)
   }
 
   /** The folder's direct children (the folder picker). */
   async children(folderId: string): Promise<DriveItem[]> {
     const out: DriveItem[] = []
-    let next: string | undefined = `/me/drive/items/${this.rawId(folderId)}/children?$top=200`
+    let next: string | undefined = `/me/drive/items/${folderId}/children?$top=200`
     while (next) {
       const page: { value: DriveItem[]; '@odata.nextLink'?: string } = await this.json('GET', next)
-      out.push(...page.value.map((it) => this.norm(it)))
+      out.push(...page.value.map((it) => normalItem(it)))
       next = page['@odata.nextLink']
     }
     return out
@@ -248,10 +226,10 @@ export class GraphClient {
 
   /** An item by its id (null = gone). */
   async item(id: string): Promise<DriveItem | null> {
-    const res = await this.request('GET', `/me/drive/items/${encodeURIComponent(this.rawId(id))}`)
+    const res = await this.request('GET', `/me/drive/items/${encodeURIComponent(id)}`)
     if (res.status === 404) return null
     if (res.status < 200 || res.status >= 300) throw errorOf(res)
-    return this.normOrNull(res.json as DriveItem)
+    return normalItemOrNull(res.json as DriveItem)
   }
 
   /** The drive's items OneDrive's search finds for `q` (names and contents – the caller picks; every page). */
@@ -260,7 +238,7 @@ export class GraphClient {
     let next: string | undefined = `/me/drive/root/search(q='${encodeURIComponent(q.replace(/'/g, "''"))}')?$top=200`
     while (next) {
       const page: { value: DriveItem[]; '@odata.nextLink'?: string } = await this.json('GET', next)
-      out.push(...page.value.map((it) => this.norm(it)))
+      out.push(...page.value.map((it) => normalItem(it)))
       next = page['@odata.nextLink']
     }
     return out
@@ -268,10 +246,10 @@ export class GraphClient {
 
   /** One page of the folder's changes: from the start (no link) or since the last delta link. */
   async delta(folderId: string, link?: string | null): Promise<DeltaPage> {
-    const page = await this.json<DeltaPage>('GET', link ?? `/me/drive/items/${this.rawId(folderId)}/delta`)
+    const page = await this.json<DeltaPage>('GET', link ?? `/me/drive/items/${folderId}/delta`)
     // An answer without its list is never „nothing there” (a full listing would take every file for removed).
     if (!page || !Array.isArray(page.value)) throw new GraphError(502, 'badDelta', 'OneDrive odpowiedział niepełną listą zmian.')
-    return { ...page, value: page.value.map((it) => this.norm(it)) }
+    return { ...page, value: page.value.map((it) => normalItem(it)) }
   }
 
   /**
@@ -283,7 +261,7 @@ export class GraphClient {
     let link = item['@microsoft.graph.downloadUrl']
     for (let attempt = 0; attempt < 2; attempt++) {
       if (!link) {
-        const fresh = await this.json<DriveItem>('GET', `/me/drive/items/${this.rawId(item.id)}`)
+        const fresh = await this.json<DriveItem>('GET', `/me/drive/items/${item.id}`)
         link = fresh['@microsoft.graph.downloadUrl']
         if (!link) return this.content(item.id)
       }
@@ -307,7 +285,7 @@ export class GraphClient {
   private async content(id: string): Promise<Uint8Array> {
     let res: HttpResponse
     try {
-      res = await this.request('GET', `/me/drive/items/${this.rawId(id)}/content`, { bytes: true })
+      res = await this.request('GET', `/me/drive/items/${id}/content`, { bytes: true })
     } catch (e) {
       if (e instanceof NetworkError) throw new GraphError(424, 'noDownloadUrl', 'OneDrive nie podał adresu pliku.')
       throw e
@@ -326,10 +304,10 @@ export class GraphClient {
     const behavior = opts.newOnly ? 'fail' : 'replace'
     const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' }
     if (opts.ifMatch) headers['If-Match'] = opts.ifMatch
-    const res = await this.request('PUT', `/me/drive/items/${this.rawId(folderId)}:/${encodePath(rel)}:/content?@microsoft.graph.conflictBehavior=${behavior}`, { body: data, headers })
+    const res = await this.request('PUT', `/me/drive/items/${folderId}:/${encodePath(rel)}:/content?@microsoft.graph.conflictBehavior=${behavior}`, { body: data, headers })
     if (res.status === 412 || res.status === 409 || res.status === 404) return { ok: false, status: res.status }
     if (res.status < 200 || res.status >= 300) throw errorOf(res)
-    return { ok: true, item: this.norm(res.json as DriveItem) }
+    return { ok: true, item: normalItem(res.json as DriveItem) }
   }
 
   /**
@@ -341,7 +319,7 @@ export class GraphClient {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (opts.ifMatch) headers['If-Match'] = opts.ifMatch
     const body = JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': opts.newOnly ? 'fail' : 'replace' } })
-    const res = await this.request('POST', `/me/drive/items/${this.rawId(folderId)}:/${encodePath(rel)}:/createUploadSession`, { body, headers })
+    const res = await this.request('POST', `/me/drive/items/${folderId}:/${encodePath(rel)}:/createUploadSession`, { body, headers })
     if (res.status === 412 || res.status === 409 || res.status === 404) return { ok: false, status: res.status }
     if (res.status < 200 || res.status >= 300) throw errorOf(res)
     const url = (res.json as { uploadUrl?: string } | undefined)?.uploadUrl
@@ -358,7 +336,7 @@ export class GraphClient {
         }
         if (part.status === 200 || part.status === 201) {
           landed = true
-          return { ok: true, item: this.norm(part.json as DriveItem) }
+          return { ok: true, item: normalItem(part.json as DriveItem) }
         }
         // The version or the name checked again when the last part lands.
         if (part.status === 412 || part.status === 409) return { ok: false, status: part.status }
@@ -407,14 +385,14 @@ export class GraphClient {
       const sub = parts.slice(0, i + 1).join('/')
       item = await this.itemUnder(folderId, sub)
       if (!item) {
-        const res = await this.request('POST', `/me/drive/items/${this.rawId(parent)}/children`, {
+        const res = await this.request('POST', `/me/drive/items/${parent}/children`, {
           body: JSON.stringify({ name: parts[i], folder: {}, '@microsoft.graph.conflictBehavior': 'fail' }),
           headers: { 'Content-Type': 'application/json' }
         })
         // Made meanwhile by someone else: take theirs.
         if (res.status === 409) item = await this.itemUnder(folderId, sub)
         else if (res.status < 200 || res.status >= 300) throw errorOf(res)
-        else item = this.norm(res.json as DriveItem)
+        else item = normalItem(res.json as DriveItem)
       }
       if (!item) throw new GraphError(404, 'itemNotFound', `Nie udało się utworzyć folderu ${sub} na OneDrive.`)
       parent = item.id
@@ -424,7 +402,7 @@ export class GraphClient {
 
   /** A file removed (to OneDrive's recycle bin) – only the version `ifMatch`; 412 = it changed there meanwhile. */
   async remove(itemId: string, ifMatch: string | null): Promise<'ok' | 'changed' | 'gone'> {
-    const res = await this.request('DELETE', `/me/drive/items/${this.rawId(itemId)}`, { headers: ifMatch ? { 'If-Match': ifMatch } : {} })
+    const res = await this.request('DELETE', `/me/drive/items/${itemId}`, { headers: ifMatch ? { 'If-Match': ifMatch } : {} })
     if (res.status === 204 || res.status === 200) return 'ok'
     if (res.status === 404) return 'gone'
     if (res.status === 412) return 'changed'

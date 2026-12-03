@@ -186,9 +186,8 @@ describe('telefon: pierwsza kopia folderu z OneDrive', () => {
     expect((await s.state.loadFolders()).every((f) => f.id === idOf(f.id))).toBe(true)
   })
 
-  it('identyfikator: wielkość liter i zera wiodące części dysku bez znaczenia; nowe identyfikatory bez zmian (T4373)', () => {
-    expect(idOf('0D4648F06C91D9D3!123')).toBe('0d4648f06c91d9d3!123')
-    expect(idOf('d4648f06c91d9d3!123')).toBe('0d4648f06c91d9d3!123')
+  it('identyfikator: bez wielkości liter; zera wiodące części dysku nie są zgadywane (T4373)', () => {
+    expect(idOf('D4648F06C91D9D3D!123')).toBe(idOf('d4648f06c91d9d3d!123'))
     expect(idOf('D4648F06C91D9D3D!s1A2b')).toBe('d4648f06c91d9d3d!s1a2b')
     expect(idOf('01BYE5RZ6QN3ZWBTUFOFD3GSPGOHDJD36K')).toBe('01bye5rz6qn3zwbtufofd3gspgohdjd36k')
   })
@@ -197,23 +196,13 @@ describe('telefon: pierwsza kopia folderu z OneDrive', () => {
     const tag = (text: string) => `a${btoa(text)}`
     expect(sameTag(tag('D4648F06C91D9D3D!54927.3'), tag('d4648f06c91d9d3d!54927.3'))).toBe(true)
     expect(sameTag(tag('D4648F06C91D9D3D!54927.3'), tag('d4648f06c91d9d3d!54927.4'))).toBe(false)
-    // The cTag: a prefix before the id, the drive's part with or without its leading zero.
-    expect(sameTag(tag('t:0D4648F06C91D9D3!12.637'), tag('t:d4648f06c91d9d3!12.637'))).toBe(true)
+    // The cTag: a prefix before the id.
+    expect(sameTag(tag('t:0D4648F06C91D9D3!12.637'), tag('t:0d4648f06c91d9d3!12.637'))).toBe(true)
     expect(sameTag(tag('t:0D4648F06C91D9D3!12.637'), tag('t:0D4648F06C91D9D3!12.638'))).toBe(false)
     // A GUID's tag: its case means nothing; other tags as they came.
     expect(sameTag('"c:{AC2EB2D3-11AA-4F00-9B1C-0123456789AB},5"', '"c:{ac2eb2d3-11aa-4f00-9b1c-0123456789ab},5"')).toBe(true)
     expect(sameTag('"{ITEM-1},2"', '"{ITEM-1},2"')).toBe(true)
     expect(sameTag('"{ITEM-1},2"', '"{item-1},2"')).toBe(false)
-  })
-
-  it('żądania podają identyfikator w postaci od Graph, porównanie – w postaci idOf (przegląd T4373)', async () => {
-    const urls: string[] = []
-    const graph = new GraphClient({ http: async (req) => (urls.push(req.url), s.drive.http(req)), token: async () => s.drive.token, renew: async () => false, base: s.drive.base })
-    const folder = (await graph.item(s.rootId))!
-    expect(folder.id).toBe(idOf(s.rootId))
-    expect(graph.rawId(folder.id)).toBe(s.rootId)
-    await graph.children(folder.id)
-    expect(urls.at(-1)).toContain(`/items/${s.rootId}/children`)
   })
 
   it('migracja starego stanu: bliźniak folderu w nowej postaci wygrywa; link delty skasowany przed zapisem (przegląd T4373)', async () => {

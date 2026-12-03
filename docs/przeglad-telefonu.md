@@ -46,6 +46,11 @@ Poza zakresem: kod PC, którego gałąź nie zmienia (przeglądany w poprzednich
      (wielkość liter identyfikatorów, brak `downloadUrl`, przekierowania `/content` i CORS, `Retry-After`, 410
      `resyncRequired`, pliki w trakcie wysyłania przez OneDrive na PC, nazwy z polskimi znakami, limit 4 MiB, wygaśnięcie
      tokenu po 24 h / 90 dniach, iOS zabijający aplikację w tle, brak pamięci IndexedDB);
+   - otwarte po poprawce pierwszej kopii (T4373–T4375, cztery rundy `/code-review` 3.12): część dysku identyfikatora
+     z zerem wiodącym albo bez (rclone, abraunegg) – czy Graph przyjmuje obie postacie w żądaniach i jak porównywać bez
+     wysyłania postaci, której Graph nie dał (rundy 3–4 odrzuciły dopełnianie i pamiętanie postaci „od Graph” w pamięci);
+     czy `eTag`/`cTag` i `If-Match` zmieniają postać między odpowiedziami (fałszywe kopie `-IPHONE-`) – sprawdzić na
+     prawdziwych odpowiedziach konta użytkownika (Graph Explorer albo log diagnostyczny telefonu);
    - utrata lub podwojenie danych: konflikty `-IPHONE-`, usunięcia, przeniesienia, przerwany przebieg, dwa urządzenia
      naraz, telefon offline przez wiele dni, starsza wersja na jednym z urządzeń;
    - zachowanie PC bez telefonu jest identyczne jak w 1.47 (regresje);
