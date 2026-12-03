@@ -351,3 +351,36 @@ którą zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-
 | D847 | Telefon: szybki wpis „+” ma przycisk „Dodaj” przy polu i klawisz „Wyślij” na klawiaturze, podpowiedź bez Enter/Esc; wpisany tekst przeżywa zamknięcie arkusza (jak na PC); po wklejeniu listy – przyciski „Dodaj N” i „Jeden tytuł”. Decyzja użytkownika (3.12, przegląd telefonu – P-26) |
 | D848 | Telefon: nagłówek „Dziś” to jeden stały wiersz „‹ data › ⋯”; typ dnia, pobudka i „+ Blok” są pierwszym wierszem przewijanej treści; bez nieczynnego „Dziś” (tę rolę pełni dolne menu). Decyzja użytkownika (3.12, przegląd telefonu – P-28) |
 | D849 | Telefon: długi komunikat synchronizacji – w linii krótki stan, pod nią pełny tekst z przyciskiem działania (z „×” jak D828/D832); strona nie przewija się w bok. Decyzja użytkownika (3.12, przegląd telefonu – P-23) |
+| D850 | Telefon: „N zmian przepadnie” (wylogowanie, zmiana folderu) liczy też edycje czekające na odpowiedź i zapisy z dziennika. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – FV-12, H-7) |
+| D851 | Telefon: telefon prosi iOS o trwałą pamięć; gdy kopia zniknęła – komunikat o możliwej utracie niewysłanych zmian. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – V-8, FV-10, H-13) |
+| D852 | Telefon: błąd odczytu kopii przy starcie – ekran „Nie udało się wczytać kopii folderu” z przyczyną i „Spróbuj ponownie”, bez kasowania kopii. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – P-36 / H-4) |
+| D853 | Telefon: błąd zapisu na telefonie – polski komunikat z przyczyną (np. „Brak miejsca w pamięci telefonu – zwolnij miejsce, zmiany czekają”). Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – FV-9) |
+| D854 | Telefon: bez sieci stary dzień liczony z kopii, gdy telefon ma jego logi; odmowa tylko bez logów (bez dopisku). Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – P-35 / H-2) |
+| D855 | Telefon: przerwana pierwsza kopia wznawia się sama przy powrocie do aplikacji i po powrocie sieci (uzupełnia D838). Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – X-16) |
+| D856 | Telefon: instrukcja zostawia krok 4 („przepływy klienta publicznego” włączone) – wbrew rekomendacji. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – A-7) |
+| D857 | Telefon: logowanie w 1.48.0 bez zmian; ASWebAuthenticationSession – „Uwagi na później”. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – A-8) |
+| D858 | Telefon: powiadomienia „za 5 min” na telefonie pomijane w trakcie zajęć i dojazdu – jak na PC (D236); wbrew rekomendacji. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – PK-4) |
+| D859 | Telefon: dotknięcie powiadomienia – tylko zapis zobaczenia, „Dziś” bez otwierania panelu na linii; wbrew rekomendacji. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – H-10) |
+| D860 | Telefon: link `mailto:` otwiera Pocztę iOS. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – H-11) |
+| D861 | Telefon: „Podpis ważny do …” w Więcej → Telefon i synchronizacja + powiadomienie dzień przed wygaśnięciem podpisu AltStore. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – X-18) |
+| D862 | Telefon: „Cofnij ostatnią zmianę” w menu „⋯” + dymek „Cofnij” 20 s na telefonie. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – P-29 / FX-13) |
+| D863 | Telefon: pole „Rozmiar tekstu” 100 / 115 / 130 % w ustawieniach telefonu. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – P-30 / FX-14) |
+| D864 | Telefon: komórka Kalendarza jak w Kalendarzu iOS: numer, kolor typu, kropki; dotknięcie – lista dnia pod siatką z „Otwórz dzień”. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – P-31 / FX-15) |
+| D865 | Telefon: wiersz kroku: nazwa na całą szerokość, czas / strzałki / „×” tylko przy dotkniętym kroku. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – P-32 / FX-16) |
+| D866 | Telefon: na telefonie bez wzmianek o klawiszach i myszy; „Skróty klawiszowe” ukryte. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – P-39) |
+| D867 | Telefon: wygasłe logowanie – baner „Zaloguj ponownie” na każdym ekranie do zalogowania. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – P-40 / FX-11) |
+| D868 | Telefon: linia paska „Teraz” o łączności zostaje na telefonie ze słowami „Telefon nie łączy się teraz z OneDrive” i z „×” (słowa użytkownika: „opcja nr dwa, ale z możliwością zamknięcia banera przez X”); wbrew rekomendacji. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – P-41 / FX-7) |
+| D869 | Telefon: „Start” i „Usuń” na górze menu po przytrzymaniu bloku – menu wspólne, więc zmienia też PC (zastępuje w tej części D528); arkusz bloku bez zmian; wybór świadomy, wbrew rekomendacji. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – P-42 / FX-4) |
+| D870 | Telefon: w trybie „Zaznacz” przytrzymanie dodaje blok do zaznaczenia i otwiera menu „Działania” całości. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – U-4) |
+| D871 | Telefon: wyjście z okna (Telefon, Więcej) kończy tryb „Zaznacz” i czyści zaznaczenie. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – U-5) |
+| D872 | Telefon: automatyczny fokus tylko w oknach, których celem jest wpisanie tekstu; w pozostałych bez – wbrew rekomendacji. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – U-6) |
+| D873 | Telefon: poprawna odmiana liczebników (1 zmiana, 2 zmiany, 5 zmian). Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – FX-9, X-11) |
+| D874 | Telefon: Agenda: nazwa na całą szerokość, podkategoria pod nią. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – FX-17) |
+| D875 | Telefon: Tydzień na telefonie: cele w jednej linii, legenda pod „?”, „Skopiuj tydzień do…” w „⋯”. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – FX-18) |
+| D876 | Telefon: ekran „Telefon i synchronizacja” (zamiast „Telefon”) + „Anuluj” przy potwierdzeniu wylogowania; instrukcja i komunikaty dopasowane. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – FX-19, U-11, X-20) |
+| D877 | Telefon: dotknięcie sprawy ją rozwija; tytuł edytowany w rozwinięciu. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – FX-20) |
+| D878 | Telefon: pole wyboru „zrobione” w wierszu sprawy. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – X-17) |
+| D879 | Telefon: plan poranny na telefonie zwinięty: „Plan poranny · do zrobienia ▸”. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – X-9) |
+| D880 | Telefon: klawiatura cyfr dla godzin i długości teraz; reszta pól po odbiorze na iPhonie. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – FX-21) |
+| D881 | Telefon: „Synchronizacja…” w linii dopiero po 1 s albo na żądanie (bez mrugania co 30 s). Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – X-21) |
+| D882 | Telefon: poprawić oba drobiazgi rysunku z raportu. Decyzja użytkownika (3.12 ok. 17:15, przegląd telefonu – FX-23) |
