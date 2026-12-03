@@ -5,7 +5,7 @@
  */
 import { useState, type ReactNode } from 'react'
 import type { FoundFolder } from '../sync/folders'
-import { backToFolder, changeFolder, chooseFolder, retryFirstSync, searchFolders, signIn, signOut, usePhone } from '../phone'
+import { backToFolder, changeFolder, chooseFolder, dropDiscard, retryFirstSync, searchFolders, signIn, signOut, usePhone } from '../phone'
 
 function Frame({ step, title, children }: { step?: string; title: string; children: ReactNode }) {
   return (
@@ -96,6 +96,7 @@ export function FolderScreen() {
   const current = usePhone((s) => s.folder)
   const discard = usePhone((s) => s.discard)
   const back = usePhone((s) => s.back)
+  const signedOut = usePhone((s) => s.sync.state === 'auth')
   const [picked, setPicked] = useState<number | null>(null)
   const index = picked ?? (found && found.length === 1 ? 0 : found?.findIndex((f) => f.id === current?.id) ?? -1)
   const chosen = found && index != null && index >= 0 ? found[index] : undefined
@@ -115,14 +116,38 @@ export function FolderScreen() {
         <>
           <p className="mb-3 text-[13px] leading-snug text-fg">{found.length === 1 ? 'Znalazłem folder z danymi – sprawdź, czy to ten z komputera:' : 'Znalazłem kilka folderów z danymi – wybierz ten z komputera:'}</p>
           {found.map((f, i) => (
-            <FolderCard key={f.id} f={f} index={i} chosen={i === index} onPick={() => setPicked(i)} />
+            <FolderCard
+              key={f.id}
+              f={f}
+              index={i}
+              chosen={i === index}
+              onPick={() => {
+                setPicked(i)
+                // The question was about the choice made before (T4196): asked again once a folder is chosen.
+                dropDiscard()
+              }}
+            />
           ))}
-          {losing > 0 ? (
+          {losing > 0 && signedOut ? (
+            // The sign-in expired (T4194): the changes go up once signed in again – no offer to lose them.
             <>
               <p className="mb-2 text-[13px] leading-snug text-rose" data-testid="phone-folder-pending">
-                Na telefonie czeka {losing} zmian, których nie udało się wysłać na OneDrive. Po zmianie folderu przepadną – połącz się z internetem albo zostań przy obecnym folderze.
+                Na telefonie czeka {losing} zmian, których nie udało się wysłać na OneDrive. Zaloguj się ponownie, żeby wysłać zmiany.
               </p>
-              <button className={`${BUTTON} mt-1 border-rose text-rose`} disabled={busy} onClick={() => chosen && void chooseFolder(chosen, { discard: true })} data-testid="phone-folder-discard">
+              <button className={`${PRIMARY} mt-1`} disabled={busy} onClick={() => void signIn()} data-testid="phone-folder-signin">
+                {busy ? 'Logowanie…' : 'Zaloguj ponownie'}
+              </button>
+            </>
+          ) : losing > 0 ? (
+            <>
+              <p className="mb-2 text-[13px] leading-snug text-rose" data-testid="phone-folder-pending">
+                Na telefonie czeka {losing} zmian, których nie udało się wysłać na OneDrive. Po zmianie folderu przepadną – połącz się z internetem i spróbuj ponownie albo zostań przy obecnym folderze.
+              </p>
+              {/* The safe way first (T4196): the changes sent again, the folder changed only once they went up. */}
+              <button className={`${PRIMARY} mt-1`} disabled={busy} onClick={() => chosen && void chooseFolder(chosen)} data-testid="phone-folder-retry">
+                {busy ? 'Łączenie…' : 'Spróbuj ponownie'}
+              </button>
+              <button className={`${BUTTON} mt-2 border-rose text-rose`} disabled={busy} onClick={() => chosen && void chooseFolder(chosen, { discard: true })} data-testid="phone-folder-discard">
                 {busy ? 'Łączenie…' : `Połącz – ${losing} zmian przepadnie`}
               </button>
             </>

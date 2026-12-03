@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactEle
 import type { SearchCorpus } from '@shared/api'
 import { buildIndex, hitView, queryWords, searchIndex, type GroupId, type Range, type SearchRecord } from '@shared/search'
 import { useCompact } from '../../components/compact'
+import { OldLogsLine } from '../../components/OldLogsLine'
 import { EmptyState, cx } from '../../components/ui'
 import { onModal, useEscapeLayer } from '../../lib/escape'
 import { DIALOG_BACKDROP } from '../../lib/outside'
@@ -45,6 +46,8 @@ function PaletteBody() {
   const [opened, setOpened] = useState<ReadonlySet<GroupId>>(new Set())
   const [active, setActive] = useState(0)
   const [days, setDays] = useState<Days>('loading')
+  // The phone (T4190): the days read again once the older days' logs came („Pobierz”); a computer reads them once.
+  const [reads, setReads] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const { rd, templates, requests, routines, seriesPlans, allDay } = useData()
@@ -72,7 +75,7 @@ function PaletteBody() {
     return () => {
       gone = true
     }
-  }, [])
+  }, [reads])
   const records = useMemo(
     () => searchRecords({ today, rd, templates, requests, routines, series: seriesPlans, allDay, blocks: typeof days === 'object' ? days.blocks : [], pageLabel: PAGE_LABEL, pageKeys: compact ? () => null : pageKeys, phone: compact }),
     [today, rd, templates, requests, routines, seriesPlans, allDay, days, compact]
@@ -155,6 +158,7 @@ function PaletteBody() {
           </button>
         )}
         </div>
+        {compact && <OldLogsLine className="shrink-0 border-b border-line px-4 py-1.5" onFetched={() => setReads((x) => x + 1)} testId="search-old-logs" />}
         <div id="search-list" ref={list} role="listbox" className="min-h-0 flex-1 overflow-y-auto py-1" data-testid="search-results">
           {qw.length > 0 && rows.length === 0 && (
             <EmptyState why={`Nic nie pasuje do „${query.trim()}”. Szukam po początkach słów – bez ogonków i wielkości liter, ale bez literówek. Spróbuj początku innego słowa.`} data-testid="search-empty" />
