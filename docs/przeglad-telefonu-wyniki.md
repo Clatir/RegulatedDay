@@ -313,6 +313,26 @@ P-26 D847, P-28 D848, P-23 D849.
 | 15 | P-28 | Jak zmniejszyć nagłówek dnia w „Dziś”? | **Jeden stały wiersz „‹ data › ⋯”; typ, pobudka i „+ Blok” przewijają się z treścią** · jeden wiersz, pobudka i „+ Blok” w „⋯” · nagłówek chowa się przy przewijaniu (rozszerza D830) · tylko puste odstępy i nieczynne „Dziś” |
 | 16 | P-23 | Jak pokazywać długi komunikat synchronizacji? | **Krótki stan w linii + pełny tekst z przyciskiem pod nią** (zgrać z „×” z D828) · linia w 2–3 wierszach · wielokropek, pełny tekst w Więcej → Telefon |
 
+### Odpowiedzi użytkownika na pozostałe pytania (3.12 ok. 17:15)
+
+Zadane klikalnie, każde osobno; do wpisania jako D od D850 przez sesję napraw na PC (koordynuje TELN1–TELN3). Wariant
+rekomendowany, chyba że zaznaczono **inaczej**:
+FV-12 + H-7 – liczyć też edycje czekające na odpowiedź i dziennik · V-8/FV-10/H-13 – prośba o trwałą pamięć + komunikat
+o zniknięciu kopii · P-36 – ekran błędu z „Spróbuj ponownie” (bez kasowania) · FV-9 – polski komunikat z przyczyną ·
+P-35 – stary dzień z kopii, gdy logi są (bez dopisku) · X-16 – samoczynne wznowienie pierwszej kopii · **A-7 – zostawić
+krok 4** (przepływy klienta publicznego włączone) · A-8 – ASWebAuthenticationSession po 1.48.0 · **PK-4 – jak na PC
+(pomijać w zajęciach i dojeździe)** · **H-10 – tylko zapis zobaczenia** · H-11 – mailto w Poczcie iOS · X-18 – „Podpis
+ważny do …” + powiadomienie dzień wcześniej · P-29 – „Cofnij ostatnią zmianę” w „⋯” + dymek 20 s · P-30 – „Rozmiar
+tekstu” 100/115/130 % · P-31 – komórka jak Kalendarz iOS, lista dnia pod siatką · P-32 – nazwa kroku na całą szerokość ·
+P-39 – usunąć wzmianki o klawiszach i myszy, ukryć „Skróty klawiszowe” · P-40 – baner „Zaloguj ponownie” do zalogowania ·
+**P-41 – linia zostaje: „Telefon nie łączy się teraz z OneDrive” z „×”** · **P-42 – „Start” i „Usuń” na górze menu po
+przytrzymaniu (menu wspólne – zmienia też PC, D528)** · U-4 – przytrzymanie dodaje do zaznaczenia, menu całości · U-5 –
+wyjście z okna kończy „Zaznacz” · **U-6 – auto-fokus tylko w oknach do wpisywania** · FX-9/X-11 – poprawna odmiana ·
+FX-17 – nazwa, pod nią podkategoria · FX-18 – cele w linii, legenda pod „?”, „Skopiuj tydzień do…” w „⋯” · FX-19/U-11/X-20 –
+„Telefon i synchronizacja” + „Anuluj” · FX-20 – dotknięcie rozwija sprawę · X-17 – pole „zrobione” w wierszu · X-9 –
+zwinięta linia „Plan poranny” · FX-21 – klawiatura cyfr dla godzin i długości · X-21 – „Synchronizacja…” po 1 s ·
+FX-23 – poprawić oba drobiazgi.
+
 ### Pozostałe pytania (przy naprawie danego ekranu)
 
 | P / id | Pytanie | Warianty (pierwszy – rekomendowany) |
