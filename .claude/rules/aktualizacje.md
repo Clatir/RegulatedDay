@@ -105,8 +105,16 @@ między dwoma odczytami w odstępie 6 s; zawieszony = plik zajęty i licznik sto
   przez `IWindowDesk`, zapis też przez nie) sprawdza bez pulpitu samotest (`SelfTestWindows`, `windowOrderWrong`).
 
 ## Wydanie telefonu (T4340, D800, D801)
-- Wydanie GitHub tworzy zadanie `windows` (instalator, manifest, `SHA256SUMS.txt`); zadanie `ios-release` (po `windows` i `ios`,
-  tylko push na gałąź domyślną) dołącza do TEGO SAMEGO wydania `Regulated-Day.ipa`, `altstore.json` (`scripts/altstore-source.mjs`) i swoją
-  linię w `SHA256SUMS.txt`. Aktualizacja PC czyta zasoby po nazwie, sumy po nazwie pliku – `.ipa` nie wchodzi do manifestu
-  (`parseReleases`, `parseChecksums`). Nie dołącza `.ipa`, gdy wydanie już ją ma albo zmienna repozytorium `RD_CLIENT_ID` nie jest
-  GUID-em (telefon nie ma pola na identyfikator, D807); ponowne uruchomienie przebiegu dołącza brakującą. Instrukcja: `docs/iphone.md`.
+- Wydanie GitHub tworzy zadanie `windows` (instalator, manifest, `SHA256SUMS.txt`). Aktualizacja PC (`parseReleases`: zasoby po nazwie,
+  pomija wydania `draft` i `prerelease`; `updater`: sumy po nazwie pliku z `SHA256SUMS.txt`) **nie może się zepsuć nawet na chwilę** (T4344):
+  zadanie `ios-release` (po `windows` i `ios`, tylko push na gałąź domyślną) nie zmienia `SHA256SUMS.txt` ani zasobów PC i nie robi na nich
+  `--clobber`. Dołącza do wydania `v<wersja>` tylko `SHA256SUMS-ipa.txt` (najpierw) i `Regulated-Day.ipa` (na końcu); strażnik powtórzenia
+  liczy dołączenie za pełne dopiero z obiema.
+- Dołącza tylko, gdy wydanie istnieje („release not found” = nic do zrobienia, inny błąd `gh` = czerwono), jego tag `v<wersja>` to commit
+  tego przebiegu (`gh api …/commits/<tag>` = `GITHUB_SHA`, T4346) i zadanie `ios` oznaczyło budowę znacznikiem `client-id-ok` (`ok`, gdy
+  `VITE_RD_CLIENT_ID` był GUID-em; znacznik jest w artefakcie `Regulated-Day-ipa-<sha>`, nie liczy się zmienna z chwili wydania, T4345;
+  telefon nie ma pola na identyfikator, D807). Brak znacznika: czerwono z komunikatem „uruchom ponownie WSZYSTKIE zadania”.
+- Źródło AltStore (`scripts/altstore-source.mjs`: `downloadURL` do `.ipa` w `v<wersja>`, `size`, `sha256`, notatki z treści wydania) leży
+  w osobnym wydaniu o stałym tagu `altstore` (prerelease, nie „latest”; PC je pomija): `releases/download/altstore/altstore.json`.
+  Podmieniane po dołączeniu `.ipa`, tylko nowszą wersją niż ta w źródle (`sort -V`). Instrukcja: `docs/iphone.md`.
+  Test: `tests/unit/altstore-source.test.ts` (zadanie CI tekstowo i skrypt kroku przeciw atrapie `gh`).

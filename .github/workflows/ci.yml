@@ -251,7 +251,11 @@ jobs:
           npm run build:mobile:e2e
           RD_PHONE_BROWSER=webkit npx playwright test -c playwright.mobile.config.ts
       - name: Web app for the phone
-        run: npm run build:mobile
+        run: |
+          # What the build below reads: ios-release judges the .ipa by this marker, not by the variable of its own moment (T4345).
+          mkdir -p dist
+          if echo "$VITE_RD_CLIENT_ID" | grep -Eiq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'; then echo ok > dist/client-id-ok; else echo no > dist/client-id-ok; fi
+          npm run build:mobile
         env:
           # The Azure app registration's client id built in (D807; optional – the user can type it): a variable of the repository.
           VITE_RD_CLIENT_ID: ${{ vars.RD_CLIENT_ID }}
@@ -297,8 +301,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Regulated-Day-ipa-${{ github.sha }}
-          path: dist/Regulated-Day.ipa
+          path: |
+            dist/Regulated-Day.ipa
+            dist/client-id-ok
           if-no-files-found: error
+          # A re-run of all jobs (a client id set after the build) replaces the artifact of the first attempt.
+          overwrite: true
           retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
@@ -311,10 +319,13 @@ jobs:
             test-results/
           retention-days: 3
 
-  # The iPhone's app joins the release the Windows job published (D800, D801, T4340): `Regulated-Day.ipa`, `altstore.json` (the
-  # AltStore source the user adds once) and its line in SHA256SUMS.txt. The PC's update reads the installer, its manifest and
-  # SHA256SUMS.txt by name and the sums by file name, so the extra files and line do not touch it. Not every push publishes: the
-  # job attaches only to a version that is released and has no .ipa yet (a re-run of the workflow attaches a missed one).
+  # The iPhone's app joins the release the Windows job published (D800, D801, T4340): `Regulated-Day.ipa` and its sum in
+  # `SHA256SUMS-ipa.txt`. The PC's update (parseReleases, SHA256SUMS.txt) reads its three files by name, so this job never
+  # touches them: no SHA256SUMS.txt rewrite, no --clobber on anything of the PC's (T4344). The AltStore source (`altstore.json`)
+  # lives apart, in the release with the fixed tag `altstore` – a prerelease, which the PC's update skips and "latest" never
+  # is (T4345) – and is replaced only after the .ipa is attached; its downloadURL points at the .ipa of v<version>. Not every
+  # push publishes: the job attaches only to a version that is released, whose tag is this commit and which has no .ipa yet
+  # (T4346); a re-run of the workflow attaches a missed one and repairs a missed source.
   ios-release:
     name: Wydanie – plik .ipa i źródło AltStore
     needs: [windows, ios]
@@ -332,20 +343,68 @@ jobs:
           name: Regulated-Day-ipa-${{ github.sha }}
           path: dist
       - name: Attach to v<version>
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          # The phone has no field for it: an .ipa without the Azure client id could not sign in (D807, T4131).
-          CLIENT_ID: ${{ vars.RD_CLIENT_ID }}
         run: |
           version=$(node -p "require('./package.json').version")
-          if ! gh release view "v$version" > /dev/null 2>&1; then echo "v$version not published – nothing to attach."; exit 0; fi
-          if gh release view "v$version" --json assets -q '.assets[].name' | grep -qx 'Regulated-Day.ipa'; then echo "v$version has its .ipa already."; exit 0; fi
-          if ! echo "$CLIENT_ID" | grep -Eiq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'; then
-            echo "::error::Zmienna repozytorium RD_CLIENT_ID jest pusta albo nie jest GUID-em – .ipa nie umiałaby się zalogować. Ustaw ją (docs/iphone.md, część 1) i uruchom ponownie to zadanie."
-            exit 1
+          tag="v$version"
+
+          # Assets of a release, one name per line. Return 3 = "release not found" (nothing to do); any other failure of gh is an error.
+          release_assets() {
+            local out
+            if out=$(gh release view "$1" --json assets -q '.assets[].name' 2>&1); then printf '%s\n' "$out"; return 0; fi
+            if grep -qi 'release not found' <<< "$out"; then return 3; fi
+            printf '%s\n' "$out" >&2
+            return 1
+          }
+
+          rc=0; assets=$(release_assets "$tag") || rc=$?
+          if [ "$rc" -eq 3 ]; then echo "$tag not published – nothing to attach."; exit 0; fi
+          if [ "$rc" -ne 0 ]; then echo "::error::gh release view $tag failed."; exit 1; fi
+
+          # The tag is made by the Windows job at its commit: an .ipa of another commit does not belong to this release.
+          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" -q .sha)
+          if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+            echo "$tag is commit $tag_sha, this run built $GITHUB_SHA – the .ipa of another commit is not attached."
+            exit 0
           fi
-          node scripts/release-notes.mjs "$version" > notes.md
+
+          if grep -qx 'Regulated-Day.ipa' <<< "$assets" && grep -qx 'SHA256SUMS-ipa.txt' <<< "$assets"; then
+            echo "$tag has its .ipa already."
+            # The source is built from the attached file, not from this run's build.
+            gh release download "$tag" -p Regulated-Day.ipa -D dist --clobber
+          else
+            # The phone has no field for the Azure client id: an .ipa built without it could not sign in (D807, T4131). The `ios` job
+            # marks what it built – the variable of this moment may be another one (set after the build).
+            if [ "$(cat dist/client-id-ok 2>/dev/null || true)" != "ok" ]; then
+              echo "::error::.ipa zbudowano bez identyfikatora aplikacji Azure i nie umiałaby się zalogować – ustaw zmienną RD_CLIENT_ID i uruchom ponownie WSZYSTKIE zadania (Re-run all jobs); docs/iphone.md, część 1."
+              exit 1
+            fi
+            (cd dist && sha256sum Regulated-Day.ipa > SHA256SUMS-ipa.txt && cat SHA256SUMS-ipa.txt)
+            gh release upload "$tag" dist/SHA256SUMS-ipa.txt --clobber
+            gh release upload "$tag" dist/Regulated-Day.ipa
+          fi
+
+          # The source at its fixed address; replaced only by a newer version than the one it lists.
+          rc=0; source_assets=$(release_assets altstore) || rc=$?
+          if [ "$rc" -eq 3 ]; then
+            gh release create altstore --prerelease --latest=false --target "$GITHUB_SHA" --title "Źródło AltStore (nie wersja aplikacji)" \
+              --notes "Źródło AltStore telefonu: plik altstore.json pod stałym adresem. Nie jest wersją aplikacji – pobierania .ipa są w wydaniach v<wersja>. Instrukcja: docs/iphone.md."
+            source_assets=''
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error::gh release view altstore failed."; exit 1
+          fi
+          current=''
+          if grep -qx 'altstore.json' <<< "$source_assets"; then
+            gh release download altstore -p altstore.json -D current --clobber
+            current=$(node -p "JSON.parse(require('fs').readFileSync('current/altstore.json', 'utf8')).apps[0].versions[0].version" 2>/dev/null || true)
+          fi
+          if [ "$current" = "$version" ]; then echo "The source lists $version already."; exit 0; fi
+          if [ -n "$current" ] && [ "$(printf '%s\n%s\n' "$current" "$version" | sort -V | tail -n 1)" = "$current" ]; then
+            echo "The source lists $current, newer than $version – left as it is."
+            exit 0
+          fi
+          gh release view "$tag" --json body -q .body > notes.md
           node scripts/altstore-source.mjs "$version" dist/Regulated-Day.ipa "$GITHUB_REPOSITORY" notes.md > dist/altstore.json
-          gh release download "v$version" -p SHA256SUMS.txt -D dist --clobber
-          (cd dist && sha256sum Regulated-Day.ipa >> SHA256SUMS.txt && cat SHA256SUMS.txt)
-          gh release upload "v$version" dist/Regulated-Day.ipa dist/altstore.json dist/SHA256SUMS.txt --clobber
+          gh release upload altstore dist/altstore.json --clobber

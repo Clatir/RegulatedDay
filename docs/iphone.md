@@ -38,9 +38,11 @@ budowania. Masz dwie drogi:
 - **Sam:** w repozytorium na GitHubie → Settings → Secrets and variables → Actions → zakładka **Variables** → New
   repository variable: nazwa `RD_CLIENT_ID`, wartość – skopiowany identyfikator.
 
-Zrób to **przed** wydaniem z telefonem. Zadanie wydania nie dołączy `.ipa`, gdy zmienna jest pusta (plik bez
-identyfikatora nie umiałby się zalogować) – po ustawieniu zmiennej wystarczy uruchomić ponownie ostatni przebieg CI
-(Actions → przebieg na `main` → Re-run all jobs).
+Zrób to **przed** wydaniem z telefonem. Budowa zapisuje w artefakcie znacznik, czy w chwili budowy zmienna była
+identyfikatorem. Zadanie wydania nie dołączy `.ipa` bez tego znacznika (plik bez identyfikatora nie umiałby się
+zalogować) i pokaże błąd „ustaw zmienną `RD_CLIENT_ID` i uruchom ponownie WSZYSTKIE zadania”. Po ustawieniu zmiennej
+uruchom więc ponownie **wszystkie** zadania ostatniego przebiegu CI (Actions → przebieg na `main` → **Re-run all
+jobs**): samo ponowienie zadania wydania nie wystarczy, bo `.ipa` trzeba zbudować od nowa z identyfikatorem.
 
 ## 2. Raz: AltStore na Windows i iPhonie (D801)
 
@@ -49,8 +51,9 @@ identyfikatora nie umiałby się zalogować) – po ustawieniu zmiennej wystarcz
    (AltStore zgłosi, że nie znajduje iTunes albo iCloud).
 2. Zainstaluj **AltServer** ze strony altstore.io i uruchom go – pojawi się ikona w zasobniku (przy zegarze). Zostaw
    AltServer uruchomiony; będzie odnawiał podpis (część 4).
-3. Podłącz iPhone'a **kablem**, odblokuj go i dotknij „Ufaj temu komputerowi”. W iTunes możesz włączyć „Synchronizuj
-   przez Wi-Fi” dla tego iPhone'a – dzięki temu AltServer odnowi podpis później bez kabla.
+3. Podłącz iPhone'a **kablem**, odblokuj go i dotknij „Ufaj temu komputerowi”. W iTunes wybierz ikonę iPhone'a →
+   Podsumowanie → zaznacz **„Synchronizuj z tym iPhone'em przez Wi-Fi”** i zatwierdź (Zastosuj). To jest **wymagane**:
+   bez tej opcji AltServer na Windows nie widzi iPhone'a w sieci i odnowi podpis (część 4) tylko po podłączeniu kabla.
 4. Kliknij ikonę AltServer w zasobniku → **Install AltStore** → wybierz swój iPhone. Podaj swoje Apple ID i hasło (do
    podpisywania; AltServer wysyła je tylko do Apple). Gdy Apple prosi o hasło aplikacji lub kod, podaj go.
 5. Na iPhonie włącz **Tryb dewelopera** (iOS 16 i nowszy): Ustawienia → Prywatność i ochrona → Tryb dewelopera → włącz.
@@ -63,20 +66,25 @@ identyfikatora nie umiałby się zalogować) – po ustawieniu zmiennej wystarcz
 
 **Z wydania (gdy jest już wydanie z telefonem):**
 
-1. Na iPhonie otwórz AltStore → **Browse** → **Sources** → **+** i dodaj źródło:
+1. Na iPhonie otwórz AltStore → zakładka **Sources** → **+** (AltStore 2.x; w starszym układzie 1.x: **Browse** →
+   **Sources** → **+**) i dodaj źródło:
 
-   `https://github.com/Clatir/RegulatedDay/releases/latest/download/altstore.json`
+   `https://github.com/Clatir/RegulatedDay/releases/download/altstore/altstore.json`
+
+   Adres jest stały: wskazuje osobne wydanie „Źródło AltStore” (tag `altstore`, oznaczone jako wersja wstępna – nie jest
+   wersją aplikacji i nie dotyczy aktualizacji na komputerze). Plik `.ipa` AltStore pobiera z wydania danej wersji.
 
 2. W źródle „Regulated Day” wybierz **Free** (albo **Install**). AltStore pobierze `.ipa` z wydania na GitHubie, podpisze
    ją Twoim Apple ID i zainstaluje.
-3. Nowe wersje pokazuje AltStore → **My Apps** → **Update**. Wydanie ma instalator `.exe` dla Windows i
-   `Regulated-Day.ipa` dla iPhone'a; `SHA256SUMS.txt` zawiera sumy wszystkich plików.
+3. Nowe wersje pokazuje AltStore → **My Apps** → **Update**. Wydanie ma instalator `.exe` dla Windows z manifestem i
+   `SHA256SUMS.txt` (sumy plików dla Windows) oraz `Regulated-Day.ipa` dla iPhone'a z sumą w osobnym pliku
+   `SHA256SUMS-ipa.txt`; ta sama suma jest w polu `sha256` źródła AltStore.
 
 **Przed pierwszym wydaniem (próbna wersja z CI):**
 
 1. Na komputerze: GitHub → repozytorium → **Actions** → przebieg CI (zielony) → sekcja **Artifacts** → pobierz
    `Regulated-Day-ipa-<sha>` (to ZIP z `Regulated-Day.ipa`; artefakty żyją 7 dni; wymaga zalogowania do GitHuba).
-   Rozpakuj ZIP.
+   Rozpakuj ZIP (poza `.ipa` jest w nim mały plik `client-id-ok` – znacznik budowy, zignoruj go).
 2. Zainstaluj plik: ikona AltServer w zasobniku → **Sideload .ipa…** → wskaż `Regulated-Day.ipa` → swój iPhone. Albo
    zapisz plik na iPhone'a (np. na OneDrive i otwórz go w aplikacji Pliki) i w AltStore: **My Apps** → **+** →
    wybierz plik.
@@ -89,9 +97,10 @@ Darmowe Apple ID podpisuje aplikacje na **7 dni**. Po tym czasie aplikacja przes
 bezpieczne – leżą na OneDrive i w pamięci aplikacji).
 
 - AltStore odnawia podpis **sam**, gdy AltServer działa na komputerze, a komputer i iPhone są w tej samej sieci Wi-Fi
-  (albo iPhone jest podłączony kablem). Komputer musi być włączony; zostaw AltServer w zasobniku (autostart: menu
-  AltServer → **Launch at Login**).
-- Ręcznie: AltStore → **My Apps** → **Refresh All** (ten sam warunek: AltServer w zasobniku, ta sama sieć). Zrób to
+  **i** w iTunes jest włączone „Synchronizuj z tym iPhone'em przez Wi-Fi” (część 2, krok 3) – inaczej AltServer na
+  Windows odnowi podpis tylko przy podłączonym kablu. Komputer musi być włączony; zostaw AltServer w zasobniku
+  (autostart: menu AltServer → **Launch at Login**).
+- Ręcznie: AltStore → **My Apps** → **Refresh All** (ten sam warunek: AltServer w zasobniku, ta sama sieć, synchronizacja przez Wi-Fi w iTunes). Zrób to
   w dniu, w którym zobaczysz „1 dzień” przy aplikacji, nie dopiero po wygaśnięciu.
 - **Limit:** darmowe Apple ID pozwala na **3 aplikacje** podpisane naraz; sam AltStore liczy się jako jedna, więc
   Regulated Day to druga. Jeśli instalujesz inne aplikacje przez AltStore, usuń te, których nie używasz.
@@ -155,14 +164,14 @@ telefonu usuwa z telefonu konto i kopię folderu (nie rusza OneDrive).
 
 | Objaw | Co zrobić |
 | --- | --- |
-| Aplikacja nie startuje po tygodniu | Wygasł podpis. AltStore → My Apps → Refresh All z AltServerem w zasobniku i tą samą siecią Wi-Fi (albo kabel). Nie traci się danych. |
+| Aplikacja nie startuje po tygodniu | Wygasł podpis. Najpewniej: podłącz iPhone'a kablem, AltServer w zasobniku → AltStore → My Apps → Refresh All. Żeby się nie powtarzało: w iTunes włącz „Synchronizuj z tym iPhone'em przez Wi-Fi” (część 2, krok 3) i trzymaj komputer w tej samej sieci Wi-Fi co iPhone. Nie traci się danych. |
 | AltStore zgłasza brak iTunes / iCloud | Zainstalowano wersje z Microsoft Store. Odinstaluj je i zainstaluj wersje ze strony Apple (część 2). |
 | Brak opcji „Tryb dewelopera” | Zainstaluj najpierw AltStore na iPhonie (część 2, krok 4); opcja pojawia się dopiero po aplikacji spoza App Store. |
-| „Ta wersja aplikacji nie ma jeszcze rejestracji w Azure” | `.ipa` zbudowano bez identyfikatora. Ustaw `RD_CLIENT_ID` (część 1), uruchom ponownie przebieg CI i zainstaluj nową `.ipa`. |
+| „Ta wersja aplikacji nie ma jeszcze rejestracji w Azure” | `.ipa` zbudowano bez identyfikatora. Ustaw `RD_CLIENT_ID` (część 1), uruchom ponownie wszystkie zadania przebiegu CI (Re-run all jobs) i zainstaluj nową `.ipa`. |
 | Logowanie kończy się błędem „AADSTS…” albo „redirect URI” | W rejestracji sprawdź adres przekierowania `regulatedday://auth` (platforma „Aplikacje mobilne i klasyczne”) i „Zezwalaj na przepływy klienta publicznego” = Tak (część 1, kroki 3–4). |
 | Logowanie wraca bez zalogowania | Odrzuciłeś zgodę albo wybrałeś inne konto Microsoft niż to z OneDrive z danymi – wyloguj się i zaloguj właściwym. |
 | „Na tym koncie nie znalazłem folderu z plikiem rd.json” | To inne konto Microsoft niż na komputerze albo OneDrive jeszcze nie zaindeksował nowego folderu (kilka minut) – „Szukaj ponownie”. Folder zakłada komputer; sprawdź go w Ustawieniach komputera. |
 | „Zaloguj ponownie” na pasku | Microsoft unieważnił logowanie (zmiana hasła, długa przerwa). Więcej → Telefon → zaloguj ponownie. |
 | Brak powiadomień | Ustawienia iOS → Regulated Day → Powiadomienia (zezwól), włącznik w Więcej → Telefon, i otwórz aplikację, żeby zaplanowała kolejne dni. Cisza przy obecnym komputerze jest zamierzona (D806). |
 | Kopie `-IPHONE-` w folderze | Konflikt z komputerem – RD pyta o niego na komputerze; wybierz wersję albo scal. |
-| „Jest już wydanie, ale w AltStore brak aplikacji” | Wydanie dostaje `.ipa` po zakończeniu budowy telefonu, po wydaniu na Windows; odczekaj i odśwież źródło (AltStore → Browse → Sources → pociągnij w dół). |
+| „Jest już wydanie, ale w AltStore brak aplikacji” | Wydanie dostaje `.ipa` po zakończeniu budowy telefonu, po wydaniu na Windows; odczekaj i odśwież źródło (AltStore 2.x: zakładka Sources → pociągnij w dół; w 1.x: Browse → Sources). Źródło zmienia się dopiero po dołączeniu `.ipa`; gdy zadanie wydania jest czerwone, sprawdź w nim komunikat (najczęściej brak `RD_CLIENT_ID`, część 1). |
