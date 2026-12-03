@@ -390,3 +390,10 @@ którą zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-
 | D886 | Telefon: odznaczona sprawa z „Zrobione” wraca do listy, z której przyszła (telefon pamięta listę sprzed zrobienia). Zastępuje część D878 (dotąd wracała do „Dziś”). Decyzja użytkownika (3.12) |
 | D887 | Telefon: wiersz kroku pokazuje mały czas pod nazwą także bez dotknięcia; strzałki i „×” dalej tylko przy dotkniętym kroku. Zastępuje część D865. Decyzja użytkownika (3.12) |
 | D888 | Telefon: plan poranny jest zwinięty, chyba że czeka check-in albo pytanie planu – wtedy sam się rozwija. Zastępuje część D879. Decyzja użytkownika (3.12) |
+| D889 | Komputer: kopia `-IPHONE-` rekordu, którego plik przeniesiono poza folder danych (bez „Usuń” w RD), nie wskrzesza rekordu – zmiana z telefonu trafia do historii rekordu (do przywrócenia) z krótką informacją. Uzupełnia D885 po stronie komputera. Decyzja użytkownika (3.12) |
+| D890 | Telefon: ekran nieudanego startu (D852) po drugiej nieudanej próbie pokazuje też „Inny folder” i „Wyloguj” z ostrzeżeniem, że niewysłane zmiany mogą przepaść. Uzupełnia D852. Decyzja użytkownika (3.12) |
+| D891 | Telefon: przypomnienie o podpisie (D861) mówi „Podpis RD może wygasnąć jutro – jeśli AltStore go nie odświeżył, otwórz AltStore”; termin podpisu czytany od nowa po każdym otwarciu RD. Zmienia treść z D861. Decyzja użytkownika (3.12) |
+| D892 | Telefon: o zgodę na powiadomienia pyta tylko karta „Włącz powiadomienia” (D842); bez zgody RD nie planuje powiadomień i nie wywołuje pytania iOS. Uzupełnia D842. Decyzja użytkownika (3.12) |
+| D893 | Telefon, Kalendarz: komórka dnia przy więcej niż 3 pozycjach pokazuje obok kropek małe „+N”. Uzupełnia D864. Decyzja użytkownika (3.12) |
+| D894 | Telefon: pola godziny i długości z klawiaturą cyfr mają podpowiedzi pisane cyframi („np. 705”, „np. 90”) i pod polem podgląd, jak RD rozumie wpis („= 7:05”, „= 1 h 30 min”). Uzupełnia D880. Decyzja użytkownika (3.12) |
+| D895 | Telefon, „Dziś”: do dzisiejszej daty wraca dotknięcie daty w nagłówku i ponowne dotknięcie zakładki „Dziś”; przycisku „Dziś” w nagłówku nie ma. Uzupełnia D848. Decyzja użytkownika (3.12) |
