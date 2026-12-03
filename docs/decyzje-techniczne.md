@@ -379,3 +379,20 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4204 | `SidePanel compact`: zwijana sekcja „Dzień” pod osią (`daySummary` – ostrzeżenia, zaparkowane); `RoutineCards` poza zwinięciem; `CasesPanel` z „Zaplanuj” zamiast przeciągania. |
 | T4205 | Dotyk: reguły `phone.css` pod `[data-compact='true']` (≥ 44 px przyciski i pola, 36 px chipy); style PC bez zmian; nowe kontrolki renderera – przez te reguły. |
 | T4206 | `CasesPage` kompaktowo: wiersz sprawy w dwóch liniach (tytuł; szacunek, znaczniki, „Zaplanuj…”, ⋯). |
+| T4250 | `useCompact()` i wariant Tailwinda `phone:` (= `html[data-phone]`, ustawiany w `PhoneApp.mount`): ekrany układają się pod telefon gałęziami `useCompact()` albo klasami `phone:`; okno komputera nigdy nie ma atrybutu. |
+| T4251 | `components/sheet.tsx`: `Sheet` (arkusz od dołu / pełny ekran) i `PhonePanel` (panel obok ekranu jako nakładka); `Dialog` na telefonie to `Sheet`. |
+| T4252 | `phone.css` (poza warstwą): min. 44 px dla przycisków, pól i `select`; 16 px w polach (iOS nie powiększa); `Field` – etykieta nad polem; wyjątki `data-dense` (kafelki osi), `data-hit` (mały znak z polem dotyku), `data-hscroll` (własne przewijanie w bok); obok reguł TEL4 pod `[data-compact='true']`. |
+| T4253 | Tydzień na telefonie: bez zapamiętanego widoku – „3 dni”; „Tydzień” w przewijaniu własnym (kolumna ≥ 96 px, oś godzin przylepiona); panel „Sprawy” obok kolumn ukryty. |
+| T4254 | `NewBlockPopover` na telefonie: arkusz u dołu z „Dodaj”; zapis także po dotknięciu poza arkuszem. |
+| T4255 | Kalendarz na telefonie: „Zaznacz dni” (dotknięcie zaznacza – `useSelection`), paski bloków bez tekstu, PDF zjazdów – „na komputerze”. |
+| T4256 | `SettingsSectionInfo.pcOnly` (pasek, powiadomienia Windows, „Ten komputer”, Dane, Aktualizacje, Informacje): `settingsItems`/`settingRecords(…, phone)` pomijają je, `PC_ONLY_LINE` zamiast nich; spis zwinięty. |
+| T4257 | Typy dni w Ustawieniach na telefonie: karta na typ zamiast tabeli. |
+| T4258 | Szukanie na telefonie: pełny ekran z „Zamknij”, bez podpowiedzi klawiszy i sekcji komputera. |
+| T4259 | Pomoc na telefonie: „Jak to działa” bez listy skrótów. |
+| T4260 | Szablony na telefonie: lista albo edytor (`templates-back`); panel bloku szablonu – `PhonePanel`. |
+| T4261 | Rutyny na telefonie: lista albo edytor (`routines-back`), wersje kroków jedna pod drugą. |
+| T4262 | Historia na telefonie: lista albo wersje rekordu (`history-back`), różnice pod sobą. |
+| T4263 | Statystyki na telefonie: tabele jako karty, wykresy SVG 560 px w przewijaniu własnym. |
+| T4264 | Serie na telefonie: formularz, pod nim panel bloku, jedna kolumna. |
+| T4265 | Załączniki na telefonie: `PhoneHost.ensureAttachment` pobiera plik (`host.fetchFile` ← `engine.fetchFile`), podgląd w aplikacji (obraz, PDF, tekst – `app/filePreview.tsx`, `host/preview.ts`), reszta „na komputerze”; dodawanie plików, „Pokaż w folderze” i miniatury ukryte (dodawanie z aparatu – po pierwszym wydaniu, wtyczka `@capacitor/camera`). |
+| T4266 | Kroki na telefonie: strzałki ↑↓ zamiast uchwytu przeciągania; notatka bez podpowiedzi „Esc”; pole wyboru 44 px. |
