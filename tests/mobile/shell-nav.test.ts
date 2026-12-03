@@ -4,7 +4,8 @@
 // stay as they were; tapped on the window itself, „Dziś” brings today back as before.
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { onLeaveBlockDraft, useUi } from '@renderer/store/ui'
-import { goPage, usePhoneTab } from '../../src/mobile/app/Shell'
+import { closeSearch, useSearch } from '@renderer/features/search/searchStore'
+import { goPage, showSearch, usePhoneTab } from '../../src/mobile/app/Shell'
 
 let left: Mock<() => void>
 let off: () => void
@@ -17,6 +18,7 @@ beforeEach(() => {
 afterEach(() => {
   off()
   usePhoneTab.setState({ tab: 'main' })
+  closeSearch()
 })
 
 const FROM = { page: 'week', label: '← Tydzień' } as unknown as ReturnType<typeof useUi.getState>['from']
@@ -51,5 +53,19 @@ describe('dolne menu telefonu: ekran, który okno już pokazuje (przegląd TEL3,
     goPage('today')
     expect(useUi.getState()).toMatchObject({ page: 'today', day: null })
     expect(left).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('„Szukaj” w dolnym menu (D823)', () => {
+  it('z „Więcej” i z ustawień telefonu: okno na wierzch i paleta otwarta; ekran okna się nie zmienia', () => {
+    for (const tab of ['more', 'phone'] as const) {
+      closeSearch()
+      useUi.setState({ page: 'week', from: FROM, pick: PICK })
+      usePhoneTab.setState({ tab })
+      showSearch()
+      expect(usePhoneTab.getState().tab).toBe('main')
+      expect(useSearch.getState().open).toBe(true)
+      expect(useUi.getState()).toMatchObject({ page: 'week', from: FROM, pick: PICK })
+    }
   })
 })
