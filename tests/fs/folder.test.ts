@@ -35,7 +35,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 /** A folder on a fake clock, with an optional faulty file system. */
-async function make(o: { fs?: DataFs; at?: string; oneDriveProcess?: () => boolean } = {}) {
+async function make(o: { fs?: DataFs; at?: string; oneDriveProcess?: () => boolean; log?: (level: 'info' | 'warn' | 'error', msg: string) => void } = {}) {
   let now = placeLogical(DAY, Number((o.at ?? '10:00').split(':')[0]) * 60 + Number((o.at ?? '10:00').split(':')[1]))
   const folder = await DataFolder.open({
     fs: o.fs ?? nodeFs,
@@ -47,7 +47,8 @@ async function make(o: { fs?: DataFs; at?: string; oneDriveProcess?: () => boole
     clock: { wall: () => now, mono: () => now },
     holidays: marketDay,
     oneDriveRunning: () => true,
-    ...(o.oneDriveProcess ? { oneDriveProcess: o.oneDriveProcess } : {})
+    ...(o.oneDriveProcess ? { oneDriveProcess: o.oneDriveProcess } : {}),
+    ...(o.log ? { log: o.log } : {})
   })
   const advance = async (min: number) => {
     let last = await folder.check()
@@ -435,6 +436,60 @@ describe('folder danych', () => {
     await f.advance(1)
     expect(f.folder.copyConflicts.get(copy)?.conflicts.map((c) => c.path)).toEqual([['title']])
     expect(f.folder.keptFromPhone()).toEqual([])
+  })
+
+  it('T4725: kopia -IPHONE- rekordu niewidzianego tu, którego historia ma tylko wersje edycji (telefon wysłał je przed kopią) – czeka; wersja archiwum – historia', async () => {
+    const f = await make()
+    await f.advance(1)
+    const rel = paths.record('request', 'r5')
+    const copy = 'requests/r5-IPHONE-20261021T101500.json'
+    // The phone's edit sends the version before it first: the record's history came, its file not yet.
+    await f.folder.history.snapshot('request', 'r5', { id: 'r5', title: 'stary' }, 'edit')
+    mkdirSync(join(dataDir, 'requests'), { recursive: true })
+    writeFileSync(join(dataDir, copy), JSON.stringify({ id: 'r5', title: 'z telefonu' }))
+    f.now += 61_000
+    await f.advance(1)
+    expect(existsSync(join(dataDir, copy))).toBe(true)
+    expect(f.folder.keptFromPhone()).toEqual([])
+    expect((await f.folder.history.list('request', 'r5')).map((s) => s.reason)).toEqual(['edit'])
+    // The record's file comes: joined as any copy (a different field is a question).
+    writeFileSync(join(dataDir, rel), JSON.stringify({ id: 'r5', title: 'z komputera' }))
+    f.now += 61_000
+    await f.advance(1)
+    expect(f.folder.copyConflicts.get(copy)?.conflicts.map((c) => c.path)).toEqual([['title']])
+    // A series whose last version is its archiving (a removal – D381), its file gone: the phone's change goes to its history.
+    const series = paths.record('series', 's1')
+    const seriesCopy = 'series/s1-IPHONE-20261021T101500.json'
+    await f.folder.history.snapshot('series', 's1', { id: 's1', title: 'seria' }, 'archive')
+    mkdirSync(join(dataDir, 'series'), { recursive: true })
+    writeFileSync(join(dataDir, seriesCopy), JSON.stringify({ id: 's1', title: 'seria z telefonu' }))
+    f.now += 61_000
+    await f.advance(1)
+    expect(existsSync(join(dataDir, seriesCopy))).toBe(false)
+    expect(existsSync(join(dataDir, series))).toBe(false)
+    expect(f.folder.keptFromPhone().map((k) => k.rel)).toEqual([series])
+  })
+
+  it('T4727: kopia -IPHONE- rekordu niewidzianego, którego plik nie przychodzi – po 10 min ustalonego komputera zmiana idzie do historii z informacją i wpisem w dzienniku', async () => {
+    const lines: string[] = []
+    const f = await make({ log: (_level, msg) => lines.push(msg) })
+    // Settled after the start first (at most 10 min): the wait is counted only then.
+    for (let i = 0; i < 15 && !(await f.advance(1)).settled; i++);
+    const rel = paths.record('request', 'r5')
+    const copy = 'requests/r5-IPHONE-20261021T101500.json'
+    mkdirSync(join(dataDir, 'requests'), { recursive: true })
+    writeFileSync(join(dataDir, copy), JSON.stringify({ id: 'r5', title: 'z telefonu' }))
+    // Seen at the next look of copies, 9 min after it: the copy still waits.
+    await f.advance(1)
+    await f.advance(9)
+    expect(existsSync(join(dataDir, copy))).toBe(true)
+    expect(f.folder.keptFromPhone()).toEqual([])
+    await f.advance(1)
+    expect(existsSync(join(dataDir, copy))).toBe(false)
+    expect(existsSync(join(dataDir, rel))).toBe(false)
+    expect((await f.folder.history.list('request', 'r5')).map((s) => [s.reason, (s.record as { title: string }).title])).toEqual([['conflict', 'z telefonu']])
+    expect(f.folder.keptFromPhone().map((k) => k.rel)).toEqual([rel])
+    expect(lines.some((l) => l.includes(copy) && l.includes('10 min'))).toBe(true)
   })
 
   it('T4713: odpowiedź na pytanie o kopię -IPHONE- rekordu, który potem wyniesiono z folderu – zmiana w historii z informacją (D889)', async () => {

@@ -17,7 +17,7 @@ paths:
   - "tests/mobile/fakeIdb.ts"
 ---
 
-# iPhone: synchronizacja z OneDrive i lustro (T4000–T4099, T4400–T4439, T4680–T4689, T4700–T4724)
+# iPhone: synchronizacja z OneDrive i lustro (T4000–T4099, T4400–T4439, T4680–T4689, T4700–T4729, T4750–T4752)
 
 Reszta telefonu – reguły `telefon.md`.
 
@@ -73,3 +73,8 @@ Reszta telefonu – reguły `telefon.md`.
   pobrania cofa `historyIndex` (T4712); `COPY_GONE` dopiero po otwarciu folderu (T4717); `UploadBodyTimeout` tylko z HTTP treści
   (`content: true`, T4720); `SyntaxError` w logu bez treści, `JSON Parse error:` ucięty (T4721); `touch` – jeden zapis naraz (T4722);
   `mirroredDir` – foldery wersji (T4723); ścieżka i nazwa wersji – `historyDir`/`historyName` (T4724).
+- Runda 3 (T4725–T4729, T4750–T4752): błąd pobrania po zapisie stanu nie cofa pamięci (`PullSaved`: drzewo po `saveFolders`,
+  wersje po `setMany` – T4726); nowa kopia `-IPHONE-` w folderze, którego na OneDrive już nie ma – przed wysłaniem do historii
+  rekordu (`copyToHistory`, `DEFERRED`; OneDrive sam zakłada foldery ścieżki – T4728); `saveOpened` zdejmuje `openedSaving` w
+  obietnicy zapisu (T4729); własna kopia czekająca na komputer – odpowiedź `PHONE_COPY_LATER`, pytanie znika (T4750); `leftText` –
+  kopie i historia osobno (T4751); `getUnder` – `IDBKeyRange.bound` (atrapa `fakeIdb` też, T4752).

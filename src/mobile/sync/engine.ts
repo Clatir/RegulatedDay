@@ -17,7 +17,7 @@
  * stays a copy `-IPHONE-` beside it – its folder gone too, a version in the record's history (T4716) – told to the user (D885,
  * `LeftRecord`).
  */
-import { BACKUPS_DIR, HISTORY_DIR, PHONE_COPY_MARK, PRESENCE_DIR, attachmentFileOf, classify, historyDir, historyKey, historyName } from '@shared/data/paths'
+import { BACKUPS_DIR, HISTORY_DIR, PHONE_COPY_MARK, PRESENCE_DIR, attachmentFileOf, classify, historyDir, historyKey, historyName, isPhoneCopy } from '@shared/data/paths'
 import { logicalDayOf } from '@shared/time/day'
 import { PL_ZONE, addDays, wallOf } from '@shared/time/zone'
 import { randomBytes, sha1Hex } from '../node/crypto'
@@ -411,6 +411,12 @@ const failure = (rel: string, error: GraphError): FailedFile => ({ rel, message:
 const DEFERRED = 'deferred' as const
 type Pushed = typeof DEFERRED | void
 
+/** What a pull kept in the state already (T4726): the folder tree (`saveFolders`), the lists of versions (`setMany`). */
+interface PullSaved {
+  folders: boolean
+  versions: boolean
+}
+
 export class SyncEngine {
   private readonly folders = new Map<string, FolderNode>()
   /** File item id → its path (from the mirror's marks and the pulls). */
@@ -529,18 +535,23 @@ export class SyncEngine {
     if (any) this.saveOpened()
   }
 
-  /** The times of opening written: one write at a time, the changes made meanwhile together after it (T4722). */
+  /**
+   * The times of opening written: one write at a time, the changes made meanwhile together after it (T4722). The write counts as
+   * done in the same step its loop finds nothing more (T4729): a touch right after starts a new one, never lost in between.
+   */
   private saveOpened(): void {
     this.openedDirty = true
     if (this.openedSaving) return
     this.openedSaving = (async () => {
+      // Each write begins in a later step (even one that throws at once): `openedSaving` is this promise when it is cleared.
       while (this.openedDirty) {
         this.openedDirty = false
-        await this.d.state.set(OPENED_KEY, Object.fromEntries(this.openedAt)).catch(() => undefined)
+        await Promise.resolve()
+          .then(() => this.d.state.set(OPENED_KEY, Object.fromEntries(this.openedAt)))
+          .catch(() => undefined)
       }
-    })().finally(() => {
       this.openedSaving = null
-    })
+    })()
   }
 
   /**
@@ -812,6 +823,25 @@ export class SyncEngine {
   }
 
   /**
+   * A copy of this phone's (`-IPHONE-`) whose record's folder is gone on OneDrive before the copy went up (D897, T4728): its content
+   * goes to the record's history (`keepInHistory`) and the copy from the mirror (never on OneDrive – no tombstone), in the folder's
+   * turn of its path; `left` says so of the record. Nothing sent (`DEFERRED`): the version goes up with the next push.
+   */
+  private async copyToHistory(rel: string, left: LeftRecord[]): Promise<Pushed> {
+    const record = classify(rel)!.canonical
+    await this.write([rel], async () => {
+      const now = this.d.vfs.get(absOf(rel))
+      // Joined or removed here meanwhile, sent by now, the mirror cleared: nothing to keep.
+      if (!now?.data || now.meta) return
+      const version = this.keepInHistory(record, now.data)
+      const gone = this.d.vfs.applyRemote(absOf(rel), null, null)
+      left.push({ rel: record, copy: version.rel, history: true })
+      await memoryFirst(Promise.all([version.write, gone]).then(() => undefined))
+    })
+    return DEFERRED
+  }
+
+  /**
    * An item still in the data folder (anywhere under it – its parents asked for up to the folder or the drive's root): a file
    * moved by a computer, found by its id (P-13). Gone (null, the recycle bin) or out of the data folder – false.
    */
@@ -894,20 +924,26 @@ export class SyncEngine {
    * The folder tree changes in memory with this pull and is kept (`saveFolders`) only at its end: a pull that fails leaves the
    * tree as it was – the same changes come again (the delta link is not kept either). The list of versions of records the same
    * (T4712 – the changes coming again change it again, and it is kept then). What memory took of them already is skipped then;
-   * its IndexedDB write goes again before anything is kept as done (`Vfs.flushed`, P-3).
+   * its IndexedDB write goes again before anything is kept as done (`Vfs.flushed`, P-3). Each goes back only when it failed before
+   * its own write to the state (`saved`, T4726): kept there, memory stays as the state is (the next start reads it so).
    */
   private async pullFrom(listing: { items: DriveItem[]; full: boolean; deltaLink: string | null }, today: string, progress?: (done: number, total: number) => void, sink?: RunSink, listNew = true): Promise<PullResult> {
     const tree = new Map(this.folders)
     const versions = new Map(this.historyIndex)
     const did: RunSink = { copies: [], left: [] }
+    const saved: PullSaved = { folders: false, versions: false }
     try {
-      return await this.applyChanges(listing.items, listing.full, listing.deltaLink, today, progress, did, listNew)
+      return await this.applyChanges(listing.items, listing.full, listing.deltaLink, today, progress, did, listNew, saved)
     } catch (e) {
-      this.folders.clear()
-      for (const [id, f] of tree) this.folders.set(id, f)
-      this.paths = new Map()
-      this.historyIndex.clear()
-      for (const [id, rel] of versions) this.historyIndex.set(id, rel)
+      if (!saved.folders) {
+        this.folders.clear()
+        for (const [id, f] of tree) this.folders.set(id, f)
+        this.paths = new Map()
+      }
+      if (!saved.versions) {
+        this.historyIndex.clear()
+        for (const [id, rel] of versions) this.historyIndex.set(id, rel)
+      }
       throw e
     } finally {
       sink?.copies.push(...did.copies)
@@ -1019,7 +1055,7 @@ export class SyncEngine {
     return { items: out, skipped }
   }
 
-  private async applyChanges(listed: DriveItem[], full: boolean, deltaLink: string | null, today: string, progress: ((done: number, total: number) => void) | undefined, did: RunSink, listNew: boolean): Promise<PullResult> {
+  private async applyChanges(listed: DriveItem[], full: boolean, deltaLink: string | null, today: string, progress: ((done: number, total: number) => void) | undefined, did: RunSink, listNew: boolean, saved: PullSaved): Promise<PullResult> {
     const rootId = this.rootId
     let items = lastOccurrences(listed)
     /**
@@ -1370,6 +1406,7 @@ export class SyncEngine {
       folderPuts.filter((f) => this.folders.has(f.id)),
       [...folderDeletes]
     )
+    saved.folders = true
     if (retry.size || retryBefore.length) await this.d.state.set(RETRY_KEY, retry.size ? [...retry.values()] : undefined)
     // The lists of the records whose versions changed (T4719), and – listed whole – that the names are all of them (T4711).
     const lists = new Map<string, Record<string, string>>([...versionsOf].map((r) => [r, {}]))
@@ -1380,6 +1417,7 @@ export class SyncEngine {
     const versionWrites: Array<readonly [string, unknown]> = [...lists].map(([r, list]) => [`${HISTORY_PREFIX}${r}`, Object.keys(list).length ? list : undefined] as const)
     if (full && !this.historyListed) versionWrites.push([HISTORY_LISTED_KEY, true])
     await this.d.state.setMany(versionWrites)
+    saved.versions = true
     if (full) this.historyListed = true
     if (deltaLink && (full || !unplaced)) await this.d.state.set('deltaLink', deltaLink)
     if (full) await this.d.state.set(FULL_KEY, new Date(this.now()).toISOString())
@@ -1449,6 +1487,10 @@ export class SyncEngine {
     // none known – as a new file: OneDrive's ahead of the mirror (a write to IndexedDB lost, P-3; an upload whose answer was
     // lost) is joined first (412, 409 → `resolveConflict`, `joinOwn`) – never replaced unseen.
     const opts = { ifMatch: e.meta?.eTag ?? null, newOnly: !e.meta }
+    // A copy of this phone's (`-IPHONE-`) not sent yet whose record's folder a computer removed meanwhile (moved out, deleted):
+    // its change goes to the record's history (D897, T4728) – an upload would make that folder again (OneDrive makes the folders
+    // of a path; a stricter server's 404 – `ensureFolders`). Asked on OneDrive first (a copy is rare – one request).
+    if (!e.meta && isPhoneCopy(rel) && dirOf(rel) && !(await this.folderThere(rel))) return this.copyToHistory(rel, left)
     // A record's upload known before it goes (P-2): a version there with this content is this phone's, its answer lost. Its
     // IndexedDB write goes first (kept in milliseconds – the upload takes longer); the upload never waits for it (a storage
     // gone or slow, D834 – the background has ~30 s), nor for the mark after it.

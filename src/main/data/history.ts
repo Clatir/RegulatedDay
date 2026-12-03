@@ -75,6 +75,12 @@ export const NO_REMOTE_HISTORY: HistoryRemote = { names: () => [], all: () => []
 /** D837: a record's history is on OneDrive and this phone could not fetch it now. */
 export const HISTORY_AWAY = 'Historii tego rekordu nie ma jeszcze na telefonie – połącz się z siecią, żeby pobrać ją z OneDrive.'
 
+/**
+ * A phone's answer to the question of its own copy (`-IPHONE-`) of a record whose file left the mirror since (T4750): the question
+ * goes, the copy waits for a computer to keep it in the record's history (D889).
+ */
+export const PHONE_COPY_LATER = 'Komputer zachowa tę zmianę w Historii rekordu, gdy znów będzie połączony.'
+
 /** The time a version's file name starts with (`stamp`), 0 when it cannot be read. */
 function stampTime(name: string): number {
   const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z/.exec(name)

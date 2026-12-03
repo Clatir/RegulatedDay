@@ -11,7 +11,7 @@ import { placeLogical } from '@shared/time/day'
 import { DataFolder } from '../../src/main/data/folder'
 import { DataService, type ServiceOptions } from '../../src/main/data/service'
 import { nodeFs } from '../../src/main/data/fsio'
-import { HISTORY_AWAY, NO_REMOTE_HISTORY, type HistoryRemote } from '../../src/main/data/history'
+import { HISTORY_AWAY, NO_REMOTE_HISTORY, PHONE_COPY_LATER, type HistoryRemote } from '../../src/main/data/history'
 import { useVfs } from '../../src/mobile/node/fs'
 import { GraphClient } from '../../src/mobile/sync/graph'
 import { MIRROR, SyncEngine, absOf, syncedPath } from '../../src/mobile/sync/engine'
@@ -260,6 +260,29 @@ describe('przegląd TELN1 gr. 3 (xhigh): historia nieznana, odpowiedź na kopię
     expect(vfs.get(absOf(REQ))?.data ?? null).toBeNull()
     expect(vfs.get(absOf(own))?.data).toBeTruthy()
     expect(vfs.files().some((p) => p.includes('/.history/request/r1/') && p.includes('_conflict_'))).toBe(false)
+    await folder.close()
+  })
+})
+
+describe('przegląd TELN1 gr. 3, runda 3: odpowiedź na własną kopię telefonu', () => {
+  it('T4750: pytanie o własną kopię -IPHONE- rekordu, którego plik potem zniknął z lustra – odpowiedź mówi, że zmianę zachowa komputer; pytanie znika i nie wraca', async () => {
+    drive.put(`${FOLDER}/${REQ}`, JSON.stringify({ schema: 1, id: 'r1', note: 'a' }))
+    await engine.pull()
+    const own = 'requests/r1-IPHONE-20261021T095900.json'
+    await nodeFs.writeAtomic(`${MIRROR}/${own}`, JSON.stringify({ schema: 1, id: 'r1', note: 'z telefonu' }))
+    const folder = await open()
+    await folder.check()
+    expect(folder.copyConflicts.get(own)?.conflicts.map((c) => c.path)).toEqual([['note']])
+    // A computer moved the record out of the data folder: gone from the mirror with the next pull.
+    drive.remove(`${FOLDER}/${REQ}`)
+    await engine.pull()
+    expect(await folder.resolveCopy(own, 'theirs')).toBe(PHONE_COPY_LATER)
+    expect(folder.copyConflicts.has(own)).toBe(false)
+    // The copy stays for a computer to keep in the record's history (D889).
+    expect(vfs.get(absOf(own))?.data).toBeTruthy()
+    now += 61_000
+    await folder.check()
+    expect(folder.copyConflicts.has(own)).toBe(false)
     await folder.close()
   })
 })

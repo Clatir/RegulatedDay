@@ -84,8 +84,9 @@ function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; on
   const requests = useData((s) => s.requests)
   const answer = async (q: EditQuestion, choice: 'mine' | 'theirs') => {
     try {
-      await window.rd.resolve(q.id, choice)
+      const said = await window.rd.resolve(q.id, choice)
       await reloadData()
+      if (said) toast(said, 'info', 8000)
     } catch (e) {
       toast(`Nie udało się: ${e instanceof Error ? e.message : String(e)}`, 'error')
     }
@@ -95,14 +96,17 @@ function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; on
   const newer = () =>
     run(async () => {
       const failed: string[] = []
+      const said = new Set<string>()
       for (const { id, choice } of newerChoices(questions)) {
         try {
-          await window.rd.resolve(id, choice)
+          const s = await window.rd.resolve(id, choice)
+          if (s) said.add(s)
         } catch (e) {
           failed.push(e instanceof Error ? e.message : String(e))
         }
       }
       await reloadData()
+      for (const s of said) toast(s, 'info', 8000)
       if (failed.length) toast(`Nie udało się odpowiedzieć na ${countLabel(failed.length, 'pytanie', 'pytania', 'pytań')}: ${failed[0]}`, 'error', 8000)
       else onClose()
     })

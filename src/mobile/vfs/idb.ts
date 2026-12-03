@@ -248,9 +248,9 @@ export class IdbSyncPersistence implements SyncPersistence {
   getUnder<T>(prefix: string): Promise<Map<string, T>> {
     return this.db.run(async (db) => {
       const store = db.transaction('kv', 'readonly').objectStore('kv')
-      // The store's keys and values in one transaction – both in the order of the keys; the small values of the sync and the
-      // lists of versions only (read once, at the engine's start).
-      const [keys, values] = await Promise.all([request(store.getAllKeys()), request(store.getAll())])
+      // The keys and values under the prefix only (a range of keys, T4752) in one transaction – both in the order of the keys.
+      const range = IDBKeyRange.bound(prefix, `${prefix}\uffff`)
+      const [keys, values] = await Promise.all([request(store.getAllKeys(range)), request(store.getAll(range))])
       const out = new Map<string, T>()
       keys.forEach((k, i) => {
         if (typeof k === 'string' && k.startsWith(prefix)) out.set(k, values[i] as T)

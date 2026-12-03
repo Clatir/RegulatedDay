@@ -1590,12 +1590,13 @@ export class DataHub {
     this.service?.clickedApp()
   }
 
-  async resolve(id: string, choice: 'mine' | 'theirs'): Promise<void> {
+  /** Your answer to a question; what the window says then (a phone's own copy waiting for a computer – T4750), none – nothing. */
+  async resolve(id: string, choice: 'mine' | 'theirs'): Promise<string | void> {
     const f = this.need()
     if (id.startsWith(COPY_PREFIX)) {
-      await f.resolveCopy(id.slice(COPY_PREFIX.length), choice)
+      const said = await f.resolveCopy(id.slice(COPY_PREFIX.length), choice)
       this.changed()
-      return
+      return said ?? undefined
     }
     const q = f.queue.questions().find((x) => x.edit.id === id)
     let restoreFrom: RawRecord | undefined

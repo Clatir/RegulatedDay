@@ -1058,7 +1058,8 @@ export interface RdApi {
   planArranged(day: string, label: string, entry: EditEntry, made: RawRecord | null): Promise<void>
   /** The window's events written to the day's log: the ids of those written, in their order (none – a bridge that does not say, as stubs). */
   logEvents(events: EventIn[]): Promise<string[] | void>
-  resolve(id: string, choice: 'mine' | 'theirs'): Promise<void>
+  /** Your answer to a question: a notice the window shows then (T4750 – a phone's own copy kept later by a computer), none – nothing. */
+  resolve(id: string, choice: 'mine' | 'theirs'): Promise<string | void>
   /** The events of every day of a month (kinds asked) – e.g. the exceptions of the boundary this month. */
   monthEvents(month: string, kinds: string[]): Promise<unknown[]>
   requestCounters(): Promise<RequestCounters>

@@ -59,14 +59,21 @@ function failedText(failed: readonly FailedFile[]): string | null {
 
 /**
  * The records a run left as copies (D885) in one short line – the toast of the phone's shell; a record whose folder went too –
- * its change in the record's history (T4716).
+ * its change in the record's history (T4716). Both kinds in one run – a sentence for each, counted apart, in the order of the
+ * first of each (T4751).
  */
 export function leftText(left: readonly LeftRecord[]): string | null {
   if (!left.length) return null
-  const first = left[0]!
-  const more = left.length > 1 ? ` (i ${left.length - 1} więcej)` : ''
-  if (first.history) return `${first.rel} zniknął z folderu danych na komputerze razem ze swoim folderem (przeniesiony albo usunięty) – zmiana z telefonu jest w Historii rekordu${more}.`
-  return `${first.rel} zniknął z folderu danych na komputerze (przeniesiony albo usunięty) – zmiana z telefonu została jako kopia ${first.copy}${more}.`
+  const more = (n: number) => (n > 1 ? ` (i ${n - 1} więcej)` : '')
+  const said = (kept: boolean): string | null => {
+    const all = left.filter((l) => !!l.history === kept)
+    const first = all[0]
+    if (!first) return null
+    if (kept) return `${first.rel} zniknął z folderu danych na komputerze razem ze swoim folderem (przeniesiony albo usunięty) – zmiana z telefonu jest w Historii rekordu${more(all.length)}.`
+    return `${first.rel} zniknął z folderu danych na komputerze (przeniesiony albo usunięty) – zmiana z telefonu została jako kopia ${first.copy}${more(all.length)}.`
+  }
+  const firstKept = !!left[0]!.history
+  return [said(firstKept), said(!firstKept)].filter((s): s is string => s != null).join(' ')
 }
 
 /**
