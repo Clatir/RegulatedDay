@@ -12,20 +12,22 @@ paths:
   - "ios/App/App/**"
 ---
 
-# Telefon – logowanie, start, wylogowanie, wtyczka RdNative (TELN2, T4447–T4459, T4660–T4666)
+# Telefon – logowanie, start, wylogowanie, wtyczka RdNative (TELN2, T4447–T4459, T4660–T4679)
 
 - Wtyczka `RdNative` (`ios/App/App/RdNative.swift`, dopisana w `project.pbxproj`): rejestruje ją `RdBridgeViewController.capacitorDidLoad`
   (`SceneDelegate` – korzeń okna); JS – `native.ts` (`registerPlugin` leniwie: testy z atrapą `@capacitor/core` bez niego działają). Metody:
   `secretGet/Set/Remove` (pęk kluczy, `AfterFirstUnlockThisDeviceOnly`), `openExternal` (`UIApplication.open`), `signing`
   (`ExpirationDate` z `embedded.mobileprovision`). Nowa metoda – w `pluginMethods` Swift i w `RdNativePlugin`; Swift bez zależności,
   kompiluje go tylko CI (`ios`); bez nowych pakietów npm.
-- Token (P-37, T4447): `authStore(kv, secret)` (`authStore.ts`) – w pęku kluczy (`Platform.secret`) tylko `clientId` i `refreshToken`;
-  czyje to konto (`account`, `accountId`) – `rd.phone.account` w `kv` (T4458: wraca z kopią zapasową razem z folderem, pęk nie – `signIn`
-  sprawdza konto przez `account()`, T4183). Zapis do pęku nieudany (np. brak uprawnienia w podpisie AltStore) – `rd.phone.auth` w `kv`
-  z ostrzeżeniem; `get` czyta najpierw `kv` (nowszy, T4459). `set(null)`, gdy pęk odmawia usunięcia – znak `rd.phone.signedOut` (`get`
-  daje null, `settleSecret` ponawia usunięcie, logowanie zdejmuje znak; T4660). `settleSecret` przy starcie (`startPhone`): `rd.phone.auth`
-  z Preferences przeniesiony do pęku; brak znacznika `rd.phone.secret` = nowa instalacja – pęk (przeżywa usunięcie aplikacji) wyczyszczony.
-  Przeglądarka i testy – bez `secret`, jak dotąd.
+- Token (P-37, T4447): `authStore(kv, secret)` (`authStore.ts`) – w pęku kluczy (`Platform.secret`) `clientId`, `refreshToken` i konto
+  tokenu (T4675: `get`/`account()` biorą konto z wpisu, gdy go podaje); czyje to konto – też `rd.phone.account` w `kv`, zapisywane przed
+  tokenem (T4458: wraca z kopią zapasową razem z folderem, pęk nie – `signIn` sprawdza konto przez `account()`, T4183). Zapis do pęku
+  nieudany (np. brak uprawnienia w podpisie AltStore) – `rd.phone.auth` w `kv` z ostrzeżeniem; `get` czyta najpierw `kv` (nowszy, T4459).
+  `set(null)` usuwa najpierw kopię z `kv`, potem pęk; gdy pęk odmawia – znak `rd.phone.signedOut` tylko nad tokenem w pęku (`get` daje
+  null, `settleSecret` ponawia usunięcie; T4660, T4674). Logowanie przy znaku: token najpierw do `kv`, potem zdjęcie znaku, potem pęk –
+  przerwanie nigdzie nie kasuje nowego tokenu (T4674). `settleSecret` przy starcie (`startPhone`): `rd.phone.auth` z Preferences
+  przeniesiony do pęku (i znak zdjęty); konto z wpisu pęku przepisane do `rd.phone.account`, gdy go brak albo inne (T4676); brak
+  znacznika `rd.phone.secret` = nowa instalacja – pęk (przeżywa usunięcie aplikacji) wyczyszczony. Przeglądarka i testy – bez `secret`.
 - Wylogowanie (D835, D850, T4448): jeden `SignOutButton` (`app/SignOut.tsx`; ekran folderu `phone-folder-signout`, Więcej → Telefon
   `phone-signout`): bez folderu – od razu; inaczej pierwsze dotknięcie pyta (`-confirm`: „N zmian przepadnie” albo „kopia folderu zniknie”,
   przy `auth` albo `expired` i zmianach – też „Zaloguj ponownie”, T4663). `signOut({ lose })` robi ostatni przebieg i zwraca nową liczbę, gdy zmian jest więcej
@@ -34,25 +36,32 @@ paths:
 - Logowanie wygasłe, szukanie folderu (D841, T4449): `PhoneState.expired`, `connectMessage`/`EXPIRED_TEXT`; ekran folderu: szukanie
   nieudane (`found` null) – „Szukaj ponownie” (`phone-folder-search`) i przy wygaśnięciu „Zaloguj ponownie” (`phone-folder-relogin`);
   `searchAgain` przy powrocie na pierwszy plan; pierwsze pobranie przy `auth` – `phone-first-signin`, `signIn` w fazie `first-sync`
-  wznawia `firstSync`. Ponawianie 5xx/429 – `GraphClient.request` (do 4 razy).
+  wznawia `firstSync`. `expired` zdejmuje też udany przebieg (`syncing` → `idle`) i udana pierwsza kopia (T4677). Ponawianie 5xx/429 –
+  `GraphClient.request` (do 4 razy).
 - Start nieudany (D852, T4450): faza `failed` (`startFailed` z `catch` w `main.tsx`) – `StartFailedScreen`, „Spróbuj ponownie” (`retryStart`
   = przeładowanie); kopia folderu i zmiany nie są usuwane. D890 (T4664): zdanie o kopii tylko przy `rd.phone.folder`; licznik
-  `rd.phone.startFailures` (udany `startPhone` go zdejmuje) – od drugiej próby `phone-start-other` / `phone-start-signout` z ostrzeżeniem:
-  `giveUpCopy` – znak `rd.phone.dropCopy` (`storage` czyści IndexedDB przed odczytem), `host.close`, bez folderu (i logowania), przeładowanie.
-- Stary dzień bez sieci (D854, T4451): `ensureLogs` przy odczycie z granicą nie odmawia, gdy logi dnia były w lustrze przed pobieraniem
-  (`logsHere` sprawdzane przed `fetch`, T4457), a pobieranie padło na `NetworkError`/`AuthError`/`SignInError` (`unreachable`); log odmówiony
-  (`failed`, 403/423) – odmowa zawsze (T4088). Dzień nie trafia do `fetchedDirs` (następny odczyt z siecią pobiera go znowu).
+  `rd.phone.startFailures` (udany `startPhone` go zdejmuje) – od drugiej próby `phone-start-other` / `phone-start-signout` z ostrzeżeniem,
+  pierwsze dotknięcie pyta (`-confirm`, „… – kopia folderu zniknie z telefonu”), w trakcie przyciski nieczynne (T4673): `giveUpCopy` –
+  znak `rd.phone.dropCopy`, `host.close` (najwyżej `GIVE_UP_CLOSE_MS`), bez folderu (i logowania), przeładowanie; krok nieudany przed
+  usunięciem folderu zdejmuje znak (T4671). `storage` przy znaku czyści IndexedDB przed odczytem – poza zapasem „lustro w pamięci”:
+  błąd czyszczenia = nieudany start (T4672).
+- Stary dzień bez sieci (D854, T4451): `ensureLogs` przy odczycie z granicą nie odmawia, gdy logi dnia były w lustrze w całości przed
+  pobieraniem (`logsWhole` przed `fetch`, T4457: logi w folderze dnia i brak znaku `rd.phone.partialLogs` – dzień znaczony przed
+  pobraniem, zdejmowany po pobraniu bez odmów; też w „Pobierz”, które dni ze znakiem proponuje znowu; T4667), a pobieranie padło na
+  cokolwiek poza odmową pliku (T4668; 424 `noDownloadUrl` to nie odmowa); log odmówiony (`failed`, 403/423) – odmowa zawsze (T4088),
+  „OneDrive odmówił N z logów dnia …” (T4669). Dzień nie trafia do `fetchedDirs` (następny odczyt z siecią pobiera go znowu).
 - Dotknięcie powiadomienia (D859, T4453): `tapped` – „Dziś” bez panelu linii, `sighting` na 10 min; `sight()` przy każdym widoku paska:
   `widget.notificationSighting(line)` → `hub.seen(ids, 'notification')` (też gdy folder otwiera się po dotknięciu).
 - Adresy (D860, T4454): `openNative` – http(s) w `Browser`, inne (`mailto:`) – `RdNative.openExternal`; nic nie otworzyło – `NO_APP_TEXT`;
   odrzucenie wtyczki (angielski tekst) – `OPEN_FAILED_TEXT` (T4665).
 - Podpis AltStore (D861, T4455): `Platform.signingExpiry` → `HostDeps.signing` (`readSigning` w `load` i przy każdym `toForeground` – D891,
-  T4662; zmiana – `phoneOut` i nowy plan; błąd = null) → `host.signingExpiry`; `givePlan` dokleja `signing:<chwila>` dobę przed
+  T4662; zmiana – `phoneOut` i nowy plan; błąd – znany termin zostaje, T4670) → `host.signingExpiry`; `givePlan` dokleja `signing:<chwila>` dobę przed
   (`SIGNING_AHEAD_MS`; z dźwiękiem, „Podpis RD może wygasnąć jutro” / „Jeśli AltStore go nie odświeżył, otwórz AltStore.”, tylko przy
   `notifyOn` i przyszłej chwili – plan daje tylko otwarty folder); `signingLine` – „Podpis ważny do …” (`phone-signing`, czerwony w ostatniej
   dobie). Bez profilu – nic.
 - Zgoda na powiadomienia (D892, T4661): pyta tylko karta (`permission` platformy); `show` i `plan` natywne sprawdzają `checkPermissions`
-  (nigdy `requestPermissions`); `givePlan` bez `granted` daje iOS pusty plan i nie wpisuje nic do `planned`.
+  (nigdy `requestPermissions`); `givePlan` bez `granted` daje iOS pusty plan i nie wpisuje nic do `planned`. Kartę daje TELN3 – po scaleniu
+  sprawdzić, że woła `permission()` (T4678).
 - Testy: `tests/mobile/phone-auth-storage`, `platform-native`, `phone-signout-folder`, `phone-signout-screens`, `phone-first-connect`,
   `phone-start-failed`, `host-old-day-offline`, `host-notice-tap`, `host-signing`, `phone-settings-signing`, `host-close` (T4445, T4446),
-  `notice-permission` (D892).
+  `notice-permission` (D892); przegląd r2 – T4679.

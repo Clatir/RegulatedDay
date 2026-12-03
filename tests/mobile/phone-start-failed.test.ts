@@ -10,11 +10,20 @@ import type { Platform } from '../../src/mobile/platform'
 
 const CLIENT = '0a1b2c3d-1111-2222-3333-444455556666'
 const kv = new Map<string, string>()
+/** Keys whose removal fails (the phone's values refuse it). */
+const refuseRemove = new Set<string>()
 
 const stub: Platform = {
   native: false,
   version: '1.48.0',
-  kv: { get: async (k) => kv.get(k) ?? null, set: async (k, v) => void kv.set(k, v), remove: async (k) => void kv.delete(k) },
+  kv: {
+    get: async (k) => kv.get(k) ?? null,
+    set: async (k, v) => void kv.set(k, v),
+    remove: async (k) => {
+      if (refuseRemove.has(k)) throw new Error('Preferences: zapis nie powiódł się')
+      kv.delete(k)
+    }
+  },
   notifications: { show: async () => true, plan: async () => undefined, onTap: () => undefined, permissionState: async () => 'granted', permission: async () => true },
   openUrl: async () => undefined,
   copyText: async () => undefined,
@@ -46,6 +55,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.resetModules()
   kv.clear()
+  refuseRemove.clear()
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -136,7 +146,9 @@ describe('D890: ekran nieudanego startu', () => {
     kv.set('rd.phone.auth', AUTH)
     kv.set('rd.phone.startFailures', '1')
     const root = await failedStart()
-    await act(async () => root.querySelector<HTMLButtonElement>('[data-testid="phone-start-other"]')!.click())
+    // D835-like: the first touch asks (T4673), the second gives the copy up.
+    act(() => root.querySelector<HTMLButtonElement>('[data-testid="phone-start-other"]')!.click())
+    await act(async () => root.querySelector<HTMLButtonElement>('[data-testid="phone-start-other-confirm"]')!.click())
     await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
     expect(kv.has('rd.phone.folder')).toBe(false)
     expect(kv.get('rd.phone.auth')).toBe(AUTH)
@@ -148,7 +160,8 @@ describe('D890: ekran nieudanego startu', () => {
     kv.set('rd.phone.auth', AUTH)
     kv.set('rd.phone.startFailures', '1')
     const root = await failedStart()
-    await act(async () => root.querySelector<HTMLButtonElement>('[data-testid="phone-start-signout"]')!.click())
+    act(() => root.querySelector<HTMLButtonElement>('[data-testid="phone-start-signout"]')!.click())
+    await act(async () => root.querySelector<HTMLButtonElement>('[data-testid="phone-start-signout-confirm"]')!.click())
     await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
     expect(kv.has('rd.phone.folder')).toBe(false)
     expect(kv.has('rd.phone.auth')).toBe(false)
@@ -176,3 +189,84 @@ describe('D890: ekran nieudanego startu', () => {
     expect(kv.has('rd.phone.dropCopy')).toBe(false)
   })
 })
+
+describe('przegląd TELN2 r2: porzucenie kopii po nieudanym starcie (T4671–T4673)', () => {
+  const button = (root: HTMLElement, id: string) => root.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)
+
+  it('„Wyloguj” pada po drodze (folder nie usunięty): znak porzucenia kopii zdjęty – „Spróbuj ponownie” nie czyści kopii; przyczyna na ekranie', async () => {
+    kv.set('rd.phone.folder', FOLDER)
+    kv.set('rd.phone.auth', AUTH)
+    kv.set('rd.phone.startFailures', '1')
+    await failedStart()
+    refuseRemove.add('rd.phone.folder')
+    const { giveUpCopy, usePhone } = await import('../../src/mobile/phone')
+    await act(async () => giveUpCopy('signout'))
+    expect(reload).not.toHaveBeenCalled()
+    expect(kv.get('rd.phone.folder')).toBe(FOLDER)
+    expect(kv.has('rd.phone.dropCopy')).toBe(false)
+    expect(usePhone.getState().message).toMatch(/Preferences/)
+  })
+
+  it('zamknięcie folderu wisi: porzucenie nie czeka na nie dłużej niż chwilę – folder zapomniany, start od nowa', async () => {
+    kv.set('rd.phone.folder', FOLDER)
+    kv.set('rd.phone.startFailures', '1')
+    const { PhoneHost } = await import('../../src/mobile/host/host')
+    vi.spyOn(PhoneHost.prototype, 'close').mockImplementation(() => new Promise<void>(() => undefined))
+    await failedStart()
+    const { giveUpCopy, GIVE_UP_CLOSE_MS } = await import('../../src/mobile/phone')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      void giveUpCopy('folder')
+      await vi.advanceTimersByTimeAsync(GIVE_UP_CLOSE_MS)
+    } finally {
+      vi.useRealTimers()
+    }
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    expect(kv.has('rd.phone.folder')).toBe(false)
+    expect(kv.get('rd.phone.dropCopy')).toBe('1')
+  })
+
+  it('kopia porzucona, a jej czyszczenie w IndexedDB pada: ekran nieudanego startu (nie lustro w pamięci po cichu)', async () => {
+    const { FakeIdb } = await import('./fakeIdb')
+    vi.stubGlobal('indexedDB', new FakeIdb())
+    const { IdbVfsPersistence } = await import('../../src/mobile/vfs/idb')
+    vi.spyOn(IdbVfsPersistence.prototype, 'clear').mockRejectedValue(new Error('UnknownError: clear'))
+    kv.set('rd.phone.dropCopy', '1')
+    const { usePhone } = await import('../../src/mobile/phone')
+    await act(async () => {
+      await import('../../src/mobile/main')
+    })
+    await vi.waitFor(() => expect(usePhone.getState().phase).toBe('failed'), { timeout: 10_000 })
+    expect(usePhone.getState().message).toMatch(/UnknownError: clear/)
+    // Tried again at the next start.
+    expect(kv.get('rd.phone.dropCopy')).toBe('1')
+  })
+
+  it('„Inny folder” i „Wyloguj”: pierwsze dotknięcie tylko pyta (jak D835), drugie porzuca kopię; w trakcie przyciski nieczynne', async () => {
+    kv.set('rd.phone.folder', FOLDER)
+    kv.set('rd.phone.auth', AUTH)
+    kv.set('rd.phone.startFailures', '1')
+    const { PhoneHost } = await import('../../src/mobile/host/host')
+    let closed!: () => void
+    vi.spyOn(PhoneHost.prototype, 'close').mockImplementation(() => new Promise<void>((r) => (closed = r)))
+    const root = await failedStart()
+    act(() => button(root, 'phone-start-other')!.click())
+    expect(reload).not.toHaveBeenCalled()
+    expect(kv.has('rd.phone.dropCopy')).toBe(false)
+    expect(kv.get('rd.phone.folder')).toBe(FOLDER)
+    expect(button(root, 'phone-start-other-confirm')?.textContent).toBe('Inny folder – kopia folderu zniknie z telefonu')
+    // The other one asked instead: its own question.
+    act(() => button(root, 'phone-start-signout')!.click())
+    expect(button(root, 'phone-start-other-confirm')).toBeNull()
+    expect(button(root, 'phone-start-signout-confirm')?.textContent).toBe('Wyloguj – kopia folderu zniknie z telefonu')
+    await act(async () => button(root, 'phone-start-signout-confirm')!.click())
+    // Giving up under way: nothing to touch twice, no „Spróbuj ponownie” over the copy being given up.
+    expect(button(root, 'phone-start-retry')!.disabled).toBe(true)
+    expect(button(root, 'phone-start-other')!.disabled).toBe(true)
+    expect(button(root, 'phone-start-signout-confirm')!.disabled).toBe(true)
+    await act(async () => closed())
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    expect(kv.has('rd.phone.auth')).toBe(false)
+  })
+})
+

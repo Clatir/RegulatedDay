@@ -185,9 +185,9 @@ describe('P-37 po przeglądzie: konto poza pękiem kluczy, kolejność zapisu, w
   it('kopia zapasowa przywrócona (folder w kv, pęk kluczy pusty): logowanie innym kontem odmówione – folder jest konta pierwszego', async () => {
     await phone.startPhone(host, platform())
     expect(await phone.signIn()).toBe(true)
-    // The folder chosen (as `chooseFolder` keeps it); the account's id is in the phone's values, the token alone in the keychain.
+    // The folder chosen (as `chooseFolder` keeps it); the account's id is in the phone's values (and with the token – T4675).
     kv.set('rd.phone.folder', JSON.stringify({ id: drive.find(A)!.id, name: 'Regulated Day', path: A }))
-    expect(JSON.parse(keychain.get(AUTH)!)).not.toHaveProperty('accountId')
+    expect(JSON.parse(kv.get('rd.phone.account')!)).toEqual({ account: 'konto@example.com', accountId: 'user-1' })
     // A backup restored on a new iPhone: the values (and the mark) come back, the keychain's item (this device only) does not.
     keychain.clear()
     const again = await restart()
@@ -234,3 +234,97 @@ describe('P-37 po przeglądzie: konto poza pękiem kluczy, kolejność zapisu, w
     expect(keychain.has(AUTH)).toBe(false)
   })
 })
+
+describe('P-37 po przeglądzie r2: przerwany zapis logowania, konto razem z tokenem (T4674–T4676)', () => {
+  const B = { clientId: CLIENT, refreshToken: 'refresh-B', account: 'ktos@example.com', accountId: 'user-2' }
+
+  /**
+   * The phone's values and the keychain whose `at`-th write (counted from 0 over both) ends the app: that write and every one after it
+   * fail – nothing more is written (iOS ended the app there).
+   */
+  function ending(at: number): { values: KeyValue; secret: KeyValue; ended: () => boolean } {
+    let n = 0
+    let dead = false
+    const step = (): void => {
+      if (dead || n++ === at) {
+        dead = true
+        throw new Error('aplikacja zakończona')
+      }
+    }
+    return {
+      values: { get: async (k) => kv.get(k) ?? null, set: async (k, v) => (step(), void kv.set(k, v)), remove: async (k) => (step(), void kv.delete(k)) },
+      secret: {
+        get: async (k) => keychain.get(k) ?? null,
+        set: async (k, v) => (step(), void keychain.set(k, v)),
+        remove: async (k) => {
+          step()
+          if (keychainRemoveFails) throw new Error('Keychain removal failed (-25308)')
+          keychain.delete(k)
+        }
+      },
+      ended: () => dead
+    }
+  }
+
+  it('logowanie po wylogowaniu z odmową pęku, przerwane w dowolnym miejscu: po starcie nigdy wylogowany token, a nowy – gdy już był w pęku', async () => {
+    const { authStore, settleSecret } = await import('../../src/mobile/authStore')
+    for (let at = 0; at < 8; at++) {
+      kv.clear()
+      keychain.clear()
+      kv.set(MARK, '1')
+      const plain = authStore(values(kv), platform().secret)
+      await plain.set({ clientId: CLIENT, refreshToken: 'refresh-A', account: 'konto@example.com', accountId: 'user-1' })
+      keychainRemoveFails = true
+      await plain.set(null)
+      keychainRemoveFails = false
+      expect(await plain.get()).toBeNull()
+      // Signed in again (another account) – the app ended at the `at`-th write.
+      const io = ending(at)
+      await authStore(io.values, io.secret)
+        .set(B)
+        .catch(() => undefined)
+      const inKeychain = JSON.parse(keychain.get(AUTH) ?? 'null')?.refreshToken ?? null
+      // The next start.
+      await settleSecret(values(kv), platform().secret)
+      const got = await authStore(values(kv), platform().secret).get()
+      expect([null, 'refresh-B'], `zakończona przy zapisie ${at}`).toContain(got?.refreshToken ?? null)
+      if (inKeychain === 'refresh-B' || !io.ended()) expect(got, `zakończona przy zapisie ${at}`).toMatchObject({ refreshToken: 'refresh-B', accountId: 'user-2' })
+      expect(leaked(), `zakończona przy zapisie ${at}`).toEqual([])
+    }
+  })
+
+  it('nowe konto zapisane, token nie (pęk odmawia, zapis awaryjny przerwany): token i konto zostają jednego konta', async () => {
+    const { authStore } = await import('../../src/mobile/authStore')
+    kv.set(MARK, '1')
+    const store = authStore(values(kv), platform().secret)
+    await store.set({ clientId: CLIENT, refreshToken: 'refresh-A', account: 'konto@example.com', accountId: 'user-1' })
+    refuse = true
+    const io = ending(1)
+    await expect(authStore(io.values, { ...io.secret, set: platform().secret!.set }).set(B)).rejects.toThrow()
+    const again = authStore(values(kv), platform().secret)
+    expect(await again.get()).toMatchObject({ refreshToken: 'refresh-A', account: 'konto@example.com', accountId: 'user-1' })
+    expect(await again.account()).toEqual({ account: 'konto@example.com', accountId: 'user-1' })
+  })
+
+  it('nowe konto zapisane, aplikacja zakończona przed tokenem: po starcie token i konto jednego konta, także w wartościach telefonu', async () => {
+    const { authStore, settleSecret } = await import('../../src/mobile/authStore')
+    kv.set(MARK, '1')
+    await authStore(values(kv), platform().secret).set({ clientId: CLIENT, refreshToken: 'refresh-A', account: 'konto@example.com', accountId: 'user-1' })
+    const io = ending(1)
+    await expect(authStore(io.values, io.secret).set(B)).rejects.toThrow()
+    await settleSecret(values(kv), platform().secret)
+    const again = authStore(values(kv), platform().secret)
+    expect(await again.get()).toMatchObject({ refreshToken: 'refresh-A', accountId: 'user-1' })
+    // A backup restored later (the keychain's item gone): whose the folder is stays the token's account.
+    expect(JSON.parse(kv.get('rd.phone.account') ?? 'null')).toEqual({ account: 'konto@example.com', accountId: 'user-1' })
+  })
+
+  it('wpis pęku sprzed T4458 (z kontem), bez rd.phone.account w wartościach: start przepisuje konto', async () => {
+    keychain.set(AUTH, saved('refresh-1'))
+    kv.set(MARK, '1')
+    await phone.startPhone(host, platform())
+    expect(phone.usePhone.getState()).toMatchObject({ phase: 'folder', account: 'konto@example.com' })
+    expect(JSON.parse(kv.get('rd.phone.account') ?? 'null')).toEqual({ account: 'konto@example.com', accountId: 'user-1' })
+  })
+})
+

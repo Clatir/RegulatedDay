@@ -256,8 +256,9 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
       return { files: [], failed: [{ rel: `${dir}/pcb.jsonl` }] }
     }
     const oldest = addDays(DAY, -300)
-    await expect(h.api.dayData(oldest)).rejects.toThrow('połącz się z internetem')
-    await expect(h.api.dayData(oldest)).rejects.toThrow('połącz się z internetem')
+    // Said as OneDrive's refusal, not the network's (T4669).
+    await expect(h.api.dayData(oldest)).rejects.toThrow(`OneDrive odmówił 1 z logów dnia ${oldest}`)
+    await expect(h.api.dayData(oldest)).rejects.toThrow(`OneDrive odmówił 1 z logów dnia ${oldest}`)
     expect(refused).toEqual([dayLogDir(oldest), dayLogDir(oldest)])
     // A view of several days goes on without them.
     await expect(h.api.daysView([older])).resolves.toBeDefined()

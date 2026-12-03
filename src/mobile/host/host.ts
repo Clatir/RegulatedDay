@@ -32,10 +32,8 @@ import type { DataFolder } from '../../main/data/folder'
 import { ATTACH_MAX, GONE_TEXT, nodeAttachmentFiles, openAttachment } from '../../main/data/attachments'
 import { DataHub, type HubOptions } from '../../main/data/hub'
 import { planArrangedIpc, planPushedIpc, WidgetEngine } from '../../main/widget'
-import { SignInError } from '../sync/auth'
 import { FetchesEndedError, LOG_WINDOW_DAYS, MIRROR } from '../sync/engine'
-import { AuthError } from '../sync/graph'
-import { NetworkError } from '../sync/http'
+import { GraphError, isItemError } from '../sync/graph'
 import { NO_PREVIEW_TEXT, PREVIEW_MAX_BYTES, previewOf, tooBigText, type PreviewFile } from './preview'
 
 /** What only a computer does. */
@@ -62,6 +60,11 @@ const NOTIFY_KEY = 'rd.phone.notify'
 const PLANNED_KEY = 'rd.phone.planned'
 /** The days older than the mirror's window OneDrive has no logs of (T4190): never offered to fetch again. */
 const NO_LOGS_KEY = 'rd.phone.noLogs'
+/**
+ * The days older than the mirror's window whose logs' fetch did not end whole (T4667): marked before it, taken off once one ends
+ * whole – a fetch broken off (no network, a log refused, iOS ending the app) leaves only a part of the day's logs here.
+ */
+const PARTIAL_LOGS_KEY = 'rd.phone.partialLogs'
 /** No folder open here (the first copy, another folder being copied). */
 const NOT_READY = 'Folder danych nie jest jeszcze gotowy – trwa pierwsza synchronizacja z OneDrive.'
 /** „Pobierz” of the older days stopped (no connection, a log refused). */
@@ -173,8 +176,28 @@ export function signingLine(at: number | null, now: number): { text: string; soo
 /** The day's logs lie outside the mirror's window (T4063): older than `LOG_WINDOW_DAYS` before `today`. */
 export const outsideLogWindow = (date: string, today: string): boolean => isIsoDate(date) && date < addDays(today, -LOG_WINDOW_DAYS)
 
-/** OneDrive not reached – no connection, or the sign-in refused (D854, T4457); a file OneDrive refused is no such error. */
-const unreachable = (e: unknown): boolean => e instanceof NetworkError || e instanceof AuthError || e instanceof SignInError
+/**
+ * OneDrive refused a file (403, 423 … – T4088), never one whose link it did not give (424 `noDownloadUrl`: the network or the
+ * WebView's CORS on its `/content`, T4374) – that is OneDrive not reached, as no connection, its 5xx and 429 after the retries and
+ * the sign-in's server (T4668).
+ */
+const refusedFile = (e: unknown): boolean => isItemError(e) && e.status !== 424
+
+/** A file of a day's fetch OneDrive did not give: refused (T4088) – unless it gave no link to it (424, T4668). */
+const refusedEntry = (x: unknown): boolean => {
+  const e = (x as { error?: unknown } | null)?.error
+  return !(e instanceof GraphError && e.status === 424)
+}
+
+/** Logs of a day OneDrive refused (T4088, T4669): the day is never read without them; said as OneDrive's refusal, not the network's. */
+class LogsRefusedError extends Error {
+  constructor(date: string, count: number | null) {
+    super(count ? `OneDrive odmówił ${count} z logów dnia ${date} – spróbuj ponownie później.` : `OneDrive odmówił logów dnia ${date} – spróbuj ponownie później.`)
+  }
+}
+
+/** A failure of one day's fetch: OneDrive's refusal of its logs, or OneDrive not reached (T4668: every other error). */
+const refusalOf = (e: unknown, date: string): LogsRefusedError | null => (e instanceof LogsRefusedError ? e : refusedFile(e) ? new LogsRefusedError(date, null) : null)
 
 /** A list kept in the phone's values, as written (anything else – none). */
 function keptList(raw: string | null): unknown[] {
@@ -250,6 +273,8 @@ export class PhoneHost {
   private fetchedDirs = new Set<string>()
   /** The days older than the mirror's window OneDrive has no logs of (`NO_LOGS_KEY`, T4190). */
   private noLogs = new Set<string>()
+  /** The days whose logs' fetch did not end whole (`PARTIAL_LOGS_KEY`, T4667): their logs here are no day to read. */
+  private partial = new Set<string>()
   /** The user's „Pobierz” of the older days' logs under way (T4190), the days it has still to fetch, its last failure. */
   private oldFetch: Promise<void> | null = null
   private oldLeft: number | null = null
@@ -296,15 +321,24 @@ export class PhoneHost {
       keptList(await this.d.kv.get(PLANNED_KEY)).filter((x): x is [string, number] => Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'number' && now - x[1] < DAY_MS)
     )
     this.noLogs = new Set(keptList(await this.d.kv.get(NO_LOGS_KEY)).filter((x): x is string => typeof x === 'string' && isIsoDate(x)))
+    this.partial = new Set(keptList(await this.d.kv.get(PARTIAL_LOGS_KEY)).filter((x): x is string => typeof x === 'string' && isIsoDate(x)))
     await this.readSigning()
   }
 
   /**
    * When the app's signature expires, read again (D861; D891 – at the start and every return to the front: AltStore may have signed
-   * the app again meanwhile); never in the start's way – not known when the profile cannot be read. Changed: Więcej → Telefon hears it.
+   * the app again meanwhile); never in the start's way. A read that fails keeps the date known before (T4670) – none known: none.
+   * Changed: Więcej → Telefon hears it.
    */
   private async readSigning(): Promise<boolean> {
-    const at = this.d.signing ? await this.d.signing().catch((e: unknown) => (this.log('warn', 'podpis aplikacji nieczytelny', e), null)) : null
+    if (!this.d.signing) return false
+    let at: number | null
+    try {
+      at = await this.d.signing()
+    } catch (e) {
+      this.log('warn', 'podpis aplikacji nieczytelny', e)
+      return false
+    }
     if (at === this.signingExpiry) return false
     this.signingExpiry = at
     this.phoneOut.emit()
@@ -443,6 +477,9 @@ export class PhoneHost {
     this.oldError = null
     this.noLogs = new Set()
     await this.d.kv.remove(NO_LOGS_KEY).catch((e) => this.log('warn', 'lista dni bez logów nie wyczyściła się', e))
+    // The copy goes with the folder: its days fetched in part too (T4667).
+    this.partial = new Set()
+    await this.d.kv.remove(PARTIAL_LOGS_KEY).catch((e) => this.log('warn', 'lista dni pobranych w części nie wyczyściła się', e))
   }
 
   /** The folder read again now (after the sync brought changes; back in front). */
@@ -779,42 +816,72 @@ export class PhoneHost {
     if (!f || !fetch) return
     const today = logicalDayOf(f.clock.now())
     const gen = this.gen
+    const todo = dates.filter((date) => outsideLogWindow(date, today) && !this.fetchedDirs.has(dayLogDir(date)))
+    if (!todo.length) return
+    // D854: the days whose logs the phone had whole before these fetches (fetched while the day was in the window, or by a fetch
+    // that ended whole) – looked at before them: a fetch broken off midway leaves a part of them, never a day to read (T4457). The
+    // others marked before their fetch – one broken off, or the app ended by iOS meanwhile, leaves them marked (T4667).
+    const whole = new Set(todo.filter((date) => this.logsWhole(date)))
+    await this.markPartial(todo.filter((date) => !whole.has(date)), gen)
     // The engine's fetches ended (`stopSync`, the folder closing – T4446): as the folder closed, never a network's failure.
     let ended = false
-    for (const date of dates) {
-      if (!outsideLogWindow(date, today)) continue
-      const dir = dayLogDir(date)
-      if (this.fetchedDirs.has(dir)) continue
-      // D854: the phone had the day's logs before this fetch (fetched while the day was in the window, or by „Pobierz”) – looked
-      // at before it: a fetch broken off midway leaves a part of them, never a day to read (T4457).
-      const here = strict && this.logsHere(dir)
-      try {
-        // A log refused by OneDrive leaves the day partial: not fetched (T4088) – tried again at the next read.
-        const { failed } = await fetch(dir)
-        if (gen !== this.gen) break
-        if (failed.length > 0) throw new Error(`${failed.length} z logów dnia odmówione`)
-        this.fetchedDirs.add(dir)
-      } catch (e) {
-        if (gen !== this.gen) break
-        if (e instanceof FetchesEndedError) {
-          ended = true
-          break
+    let done = false
+    try {
+      for (const date of todo) {
+        const dir = dayLogDir(date)
+        if (this.fetchedDirs.has(dir)) continue
+        try {
+          const { failed } = await fetch(dir)
+          if (gen !== this.gen) break
+          // A log refused by OneDrive leaves the day partial: not fetched (T4088) – tried again at the next read; a link OneDrive did
+          // not give (424) is OneDrive not reached (T4668).
+          const refused = failed.filter(refusedEntry).length
+          if (refused > 0) throw new LogsRefusedError(date, refused)
+          if (failed.length > 0) throw new Error(`logi dnia ${date} bez adresu pobrania`)
+          this.fetchedDirs.add(dir)
+          done = this.partial.delete(date) || done
+        } catch (e) {
+          if (gen !== this.gen) break
+          if (e instanceof FetchesEndedError) {
+            ended = true
+            break
+          }
+          // OneDrive not reached (no connection, its trouble, the sign-in – T4668) with the day's logs here whole before: the day from
+          // the copy, without a note; not counted as fetched (the next read fetches it again). A log OneDrive refused – never (the
+          // copy may lack it, T4088), said as its refusal (T4669).
+          const refused = refusalOf(e, date)
+          if (strict && refused) throw refused
+          if (strict && !whole.has(date)) throw new Error(`Logi dnia ${date} są tylko na OneDrive – połącz się z internetem, żeby je pobrać.`)
+          this.log('warn', `logi dnia ${date} niepobrane`, e)
         }
-        // No connection (or the sign-in refused) with the day's logs here before: the day from the copy, without a note; not
-        // counted as fetched (the next read with a connection fetches it again). A log OneDrive refused – never (the copy may lack it).
-        if (strict && !(here && unreachable(e))) throw new Error(`Logi dnia ${date} są tylko na OneDrive – połącz się z internetem, żeby je pobrać.`)
-        this.log('warn', `logi dnia ${date} niepobrane`, e)
       }
+    } finally {
+      if (done) await this.keepPartial(gen)
     }
     // The folder closed meanwhile (another folder, signed out – P-20): nothing more of it, its fetched days never counted for the
     // next one, and the read goes no further – a folder opened by then is not read without its own logs.
     if (ended || gen !== this.gen) throw new Error(NOT_READY)
   }
 
-  /** The mirror holds logs of a day's folder (`log/RRRR/RRRR-MM-DD`). */
-  private logsHere(dir: string): boolean {
-    const abs = `${MIRROR}/${dir}`
+  /** The mirror holds a day's logs whole (T4457, T4667): logs in its folder (`log/RRRR/RRRR-MM-DD`), no fetch of them broken off. */
+  private logsWhole(date: string): boolean {
+    if (this.partial.has(date)) return false
+    const abs = `${MIRROR}/${dayLogDir(date)}`
     return existsSync(abs) && (readdirSync(abs) as string[]).some((name) => name.endsWith('.jsonl'))
+  }
+
+  /** Days marked as fetched in part before their fetch (T4667) – kept at once: iOS may end the app during it. */
+  private async markPartial(dates: readonly string[], gen: number): Promise<void> {
+    const fresh = dates.filter((date) => !this.partial.has(date))
+    if (!fresh.length) return
+    for (const date of fresh) this.partial.add(date)
+    await this.keepPartial(gen)
+  }
+
+  /** The days fetched in part kept in the phone's values (T4667); a closed folder's – never (its copy goes). */
+  private async keepPartial(gen: number): Promise<void> {
+    if (gen !== this.gen) return
+    await this.d.kv.set(PARTIAL_LOGS_KEY, JSON.stringify([...this.partial])).catch((e) => this.log('warn', 'lista dni pobranych w części nie zapisała się', e))
   }
 
   // ------------------------------------------------------------------ attachments' files (TEL5, T4265)
@@ -898,7 +965,8 @@ export class PhoneHost {
         const date = name.replace(/\.json$/, '')
         if (name !== `${date}.json` || !outsideLogWindow(date, today)) continue
         const dir = dayLogDir(date)
-        if (!this.noLogs.has(date) && !this.fetchedDirs.has(dir) && !existsSync(`${MIRROR}/${dir}`)) out.push(date)
+        // A day fetched in part (T4667) – offered again.
+        if (!this.noLogs.has(date) && !this.fetchedDirs.has(dir) && (this.partial.has(date) || !existsSync(`${MIRROR}/${dir}`))) out.push(date)
       }
     }
     return out.sort().reverse()
@@ -943,16 +1011,21 @@ export class PhoneHost {
     this.oldLeft = days.length
     let got = 0
     let none = false
+    // Days fetched whole taken off the marks (T4667): kept with the next day's mark, and at the end.
+    let left = false
     try {
       for (const date of days) {
         // The folder closed meanwhile: nothing more of it (its copy goes now).
         if (gen !== this.gen) return
         const dir = dayLogDir(date)
+        // Marked before its fetch (T4667): one broken off – or iOS ending the app – leaves it to fetch again, never a day to read.
+        await this.markPartial([date], gen)
         const { files, failed } = await fetch(dir)
         if (gen !== this.gen) return
         // A log refused by OneDrive leaves the day partial: not fetched (T4088) – asked again at the next „Pobierz”.
         if (failed.length > 0) throw new Error(`${failed.length} z logów dnia ${date} odmówione`)
         this.fetchedDirs.add(dir)
+        if (this.partial.delete(date)) left = true
         if (files.length) got++
         else {
           this.noLogs.add(date)
@@ -968,6 +1041,7 @@ export class PhoneHost {
       this.log('warn', 'logi starszych dni niepobrane', e)
     } finally {
       if (none && gen === this.gen) await this.d.kv.set(NO_LOGS_KEY, JSON.stringify([...this.noLogs])).catch((e) => this.log('warn', 'lista dni bez logów nie zapisała się', e))
+      if (left) await this.keepPartial(gen)
     }
     // The screens read again (the days' logs came).
     if (got > 0 && gen === this.gen && this.folder()) this.dataChanged.emit()

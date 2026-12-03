@@ -65,6 +65,8 @@ const FOLDER_KEY = 'rd.phone.folder'
 const START_FAILS_KEY = 'rd.phone.startFailures'
 /** The copy given up on the failed start's screen (D890): cleared at the next start before it is read. */
 const DROP_COPY_KEY = 'rd.phone.dropCopy'
+/** Giving the copy up waits this long at most for the folder to close (T4671): a close that hangs never keeps the screen waiting. */
+export const GIVE_UP_CLOSE_MS = 5_000
 
 const IDLE: SyncStatus = { state: 'idle', pending: 0, lastSync: null, message: null, progress: null, copies: [], failed: [] }
 
@@ -101,23 +103,25 @@ const authStore = (platform: Platform): PhoneAuthStore => keptAuth(platform.kv, 
 
 /**
  * The mirror's own storage: IndexedDB, or memory when the browser refuses it (a private window). A copy given up on the failed
- * start's screen (D890) is cleared first, never read – its files never mix with another folder's first copy.
+ * start's screen (D890) is cleared first, never read – its files never mix with another folder's first copy; a clearing that fails
+ * fails the start (T4672: the failed start's screen, the mark kept for the next one) – never a copy in memory alone.
  */
 async function storage(kv: KeyValue): Promise<{ files: Vfs; state: SyncPersistence }> {
+  let db: Awaited<ReturnType<typeof openPhoneDb>>
   try {
-    const db = await openPhoneDb()
-    const files = new IdbVfsPersistence(db)
-    const state = new IdbSyncPersistence(db)
-    if ((await kv.get(DROP_COPY_KEY)) === '1') {
-      await files.clear()
-      await state.clear()
-      await kv.remove(DROP_COPY_KEY)
-    }
-    return { files: new Vfs(files, { synced: syncedPath }), state }
+    db = await openPhoneDb()
   } catch (e) {
     console.warn('IndexedDB niedostępne – lustro tylko w pamięci', e)
     return { files: new Vfs(new MemoryPersistence(), { synced: syncedPath }), state: new MemorySyncPersistence() }
   }
+  const files = new IdbVfsPersistence(db)
+  const state = new IdbSyncPersistence(db)
+  if ((await kv.get(DROP_COPY_KEY)) === '1') {
+    await files.clear()
+    await state.clear()
+    await kv.remove(DROP_COPY_KEY)
+  }
+  return { files: new Vfs(files, { synced: syncedPath }), state }
 }
 
 /** The start: the mirror, the account and the folder as they were; the folder opens from the mirror at once (also offline). */
@@ -192,22 +196,38 @@ export async function startFailed(e: unknown): Promise<void> {
 /**
  * The copy given up on the failed start's screen (D890, from the second failed start): „Inny folder” – the folder forgotten, the
  * sign-in kept; „Wyloguj” – the sign-in too. The copy – its changes not sent too (the screen warns) – is cleared at the next start
- * before it is read (`DROP_COPY_KEY`); iOS's plan of its notices emptied (`close`); the app starts afresh.
+ * before it is read (`DROP_COPY_KEY`); iOS's plan of its notices emptied (`close`, waited for `GIVE_UP_CLOSE_MS` at most); the app
+ * starts afresh. The mark comes first (a folder forgotten without it would have its first copy over the old one's files); a step that
+ * fails before the folder is forgotten takes it off again (T4671) – nothing given up, „Spróbuj ponownie” reads the copy as it was.
  */
 export async function giveUpCopy(how: 'folder' | 'signout'): Promise<void> {
   const b = boot
   if (!b) return
+  const kv = b.platform.kv
   try {
-    await b.platform.kv.set(DROP_COPY_KEY, '1')
-    await b.host.close().catch((e: unknown) => console.warn('folder nie zamknął się', e))
-    if (how === 'signout') await authStore(b.platform).set(null)
-    await b.platform.kv.remove(FOLDER_KEY)
-    await b.platform.kv.remove(START_FAILS_KEY)
+    await kv.set(DROP_COPY_KEY, '1')
   } catch (e) {
     set({ message: messageOf(e) })
     return
   }
+  try {
+    await within(b.host.close().catch((e: unknown) => console.warn('folder nie zamknął się', e)), GIVE_UP_CLOSE_MS)
+    if (how === 'signout') await authStore(b.platform).set(null)
+    await kv.remove(FOLDER_KEY)
+  } catch (e) {
+    await kv.remove(DROP_COPY_KEY).catch((err: unknown) => console.warn('znak porzucenia kopii nie zniknął', err))
+    set({ message: messageOf(e) })
+    return
+  }
+  // Given up: the count of failed starts goes with the copy (a failure here only shows the screen's later buttons a start sooner).
+  await kv.remove(START_FAILS_KEY).catch((e: unknown) => console.warn('licznik nieudanych startów nie wyczyścił się', e))
   location.reload()
+}
+
+/** A promise waited for `ms` at most (then the caller goes on – its work, if any, goes on unawaited). */
+function within(p: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([p.then(() => undefined), new Promise<void>((r) => (timer = setTimeout(r, ms)))]).finally(() => clearTimeout(timer))
 }
 
 /** „Spróbuj ponownie” after a failed start: the app's start again, from nothing (no listener of the failed one stays). */
@@ -287,7 +307,9 @@ async function startSync(folder: PhoneFolder): Promise<void> {
     onStatus: (sync) => {
       // A presence silent while OneDrive cannot be reached is no absence (the folder's `oneDriveRunning`).
       c.host.online = sync.state !== 'offline' && sync.state !== 'auth' && sync.state !== 'error'
-      set({ sync })
+      // A run that went through: the sign-in works – a refusal said by the folders' search or the first copy is past (T4677).
+      const through = sync.state === 'idle' && usePhone.getState().sync.state === 'syncing'
+      set(through ? { sync, expired: false } : { sync })
     }
   })
   c.engine = engine
@@ -492,7 +514,8 @@ async function firstSync(folder: PhoneFolder): Promise<boolean> {
     // `rd.json` listed, but OneDrive did not give it: its own reason, not „check the folder on the computer”.
     const refused = res.failed.find((f) => f.rel === SETTINGS_FILE)
     if (!c.host.hasFolder()) throw new Error(refused ? `Nie udało się pobrać rd.json: ${refused.message}` : 'Po pobraniu w folderze nie ma pliku rd.json – sprawdź folder na komputerze.')
-    set({ sync: { ...IDLE, lastSync: new Date().toISOString() } })
+    // The copy went through: the sign-in works (T4677).
+    set({ sync: { ...IDLE, lastSync: new Date().toISOString() }, expired: false })
     return openFolder(folder)
   } catch (e) {
     // The sign-in refused: 'auth' as the scheduler says it (T4182), „Zaloguj ponownie” on the screen (D841).

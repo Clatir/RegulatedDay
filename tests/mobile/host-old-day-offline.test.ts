@@ -7,12 +7,12 @@ import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { DataService, type ServiceOptions } from '../../src/main/data/service'
 import { useVfs } from '../../src/mobile/node/fs'
-import { GraphClient } from '../../src/mobile/sync/graph'
+import { GraphClient, GraphError } from '../../src/mobile/sync/graph'
 import { NetworkError } from '../../src/mobile/sync/http'
 import { SyncEngine, absOf, syncedPath } from '../../src/mobile/sync/engine'
 import { MemorySyncPersistence } from '../../src/mobile/sync/state'
 import { MemoryPersistence, Vfs } from '../../src/mobile/vfs/vfs'
-import { PhoneHost, outsideLogWindow } from '../../src/mobile/host/host'
+import { OLD_LOGS_FAILED, PhoneHost, outsideLogWindow } from '../../src/mobile/host/host'
 import { FakeDrive } from './fakeGraph'
 
 const DAY = '2026-10-21'
@@ -23,6 +23,8 @@ let vfs: Vfs
 let engine: SyncEngine
 let now: number
 let host: PhoneHost | null
+/** The phone's values – the same over a start of the app again (`openHost(false)`). */
+let kv: Map<string, string>
 /** Downloads of files let through before the connection drops (null – no drop). */
 let downloadsLeft: number | null
 
@@ -31,9 +33,9 @@ const presence = (computer: string, at: number) =>
 
 const start = (o: ServiceOptions) => DataService.start({ ...o, clock: { wall: () => now, mono: () => now }, timers: { set: () => 0, clear: () => undefined } })
 
-async function openHost(): Promise<PhoneHost> {
-  await engine.pull()
-  const kv = new Map<string, string>()
+/** The folder opened on the phone; `pull` false – the app started again (iOS ended it) over the same mirror and values, no pull first. */
+async function openHost(pull = true): Promise<PhoneHost> {
+  if (pull) await engine.pull()
   host = new PhoneHost({
     version: '1.48.0',
     kv: { get: async (k) => kv.get(k) ?? null, set: async (k, v) => void kv.set(k, v), remove: async (k) => void kv.delete(k) },
@@ -53,6 +55,7 @@ async function openHost(): Promise<PhoneHost> {
 beforeEach(async () => {
   now = placeLogical(DAY, 10 * 60)
   host = null
+  kv = new Map()
   drive = new FakeDrive()
   drive.put(`${FOLDER}/rd.json`, JSON.stringify({ schema: 1, settings: [] }))
   drive.put(`${FOLDER}/.presence/pca.json`, presence('pca', now - 3 * 3_600_000))
@@ -143,6 +146,104 @@ describe('P-35: dzień spoza okna 98 dni bez sieci', () => {
     drive.put(`${FOLDER}/${paths.log(old, 'pcb')}`, `${JSON.stringify({ k: 'app.start', at: placeLogical(old, 9 * 60) })}
 `)
     drive.failWhen(/^GET \/__download\//, 403, 5)
-    await expect(h.api.dayData(old)).rejects.toThrow(/Logi dnia/)
+    await expect(h.api.dayData(old)).rejects.toThrow(/OneDrive odmówił 1 z logów dnia/)
+  })
+})
+
+describe('przegląd TELN2 r2: logi dnia pobrane w części, OneDrive bez odmowy pliku (T4667–T4669)', () => {
+  const log = (date: string, computer: string, minute: number) => `${JSON.stringify({ k: 'app.start', at: placeLogical(date, minute) })}\n`
+
+  it('pobieranie przerwane w połowie, potem nowy start aplikacji bez sieci: odmowa – część logów z przerwanego pobierania nie jest „logami w telefonie”', async () => {
+    const old = addDays(DAY, -120)
+    drive.put(`${FOLDER}/${paths.log(old, 'pca')}`, log(old, 'pca', 8 * 60))
+    drive.put(`${FOLDER}/${paths.log(old, 'pcb')}`, log(old, 'pcb', 9 * 60))
+    const first = await openHost()
+    downloadsLeft = 1
+    await expect(first.api.dayData(old)).rejects.toThrow(/tylko na OneDrive/)
+    expect([paths.log(old, 'pca'), paths.log(old, 'pcb')].filter((rel) => vfs.get(absOf(rel))?.data)).toHaveLength(1)
+    // iOS ended the app; it starts again without a network.
+    downloadsLeft = null
+    drive.offline = true
+    const again = await openHost(false)
+    await expect(again.api.dayData(old)).rejects.toThrow(/tylko na OneDrive/)
+  })
+
+  it('log odmówiony przez OneDrive przy pierwszym pobraniu, potem nowy start bez sieci: odmowa (dzień bez tamtego logu)', async () => {
+    const old = addDays(DAY, -120)
+    drive.put(`${FOLDER}/${paths.log(old, 'pca')}`, log(old, 'pca', 8 * 60))
+    drive.put(`${FOLDER}/${paths.log(old, 'pcb')}`, log(old, 'pcb', 9 * 60))
+    const first = await openHost()
+    // pcb's log refused (its link and the fresh one), pca's comes.
+    drive.failWhen(new RegExp(`^GET /__download/${drive.find(`${FOLDER}/${paths.log(old, 'pcb')}`)!.id}`, 'i'), 403, 2)
+    await expect(first.api.dayData(old)).rejects.toThrow()
+    expect(vfs.get(absOf(paths.log(old, 'pca')))?.data).toBeTruthy()
+    drive.offline = true
+    const again = await openHost(false)
+    await expect(again.api.dayData(old)).rejects.toThrow(/tylko na OneDrive/)
+  })
+
+  it('„Pobierz” przerwane w połowie dnia: dzień zostaje do pobrania, a bez sieci po nowym starcie nie jest czytany z części logów', async () => {
+    const old = addDays(DAY, -120)
+    drive.put(`${FOLDER}/${paths.day(old)}`, JSON.stringify({ schema: 1, date: old, wakeMin: 420, blocks: [] }))
+    drive.put(`${FOLDER}/${paths.log(old, 'pca')}`, log(old, 'pca', 8 * 60))
+    drive.put(`${FOLDER}/${paths.log(old, 'pcb')}`, log(old, 'pcb', 9 * 60))
+    const first = await openHost()
+    expect(first.oldLogs().days).toBe(1)
+    downloadsLeft = 1
+    expect(await first.fetchOldLogs()).toMatchObject({ error: OLD_LOGS_FAILED })
+    // The day's logs are not all here: „Pobierz” offers it still.
+    expect(first.oldLogs().days).toBe(1)
+    downloadsLeft = null
+    drive.offline = true
+    const again = await openHost(false)
+    expect(again.oldLogs().days).toBe(1)
+    await expect(again.api.dayData(old)).rejects.toThrow(/tylko na OneDrive/)
+    // With the network back, „Pobierz” fetches it whole – read from the copy without a network afterwards.
+    drive.offline = false
+    expect(await again.fetchOldLogs()).toMatchObject({ days: 0, error: null })
+    drive.offline = true
+    const third = await openHost(false)
+    await expect(third.api.dayData(old)).resolves.toBeDefined()
+  })
+
+  it('OneDrive chwilowo nie działa (503 po ponowieniach) przy sieci: dzień z logami w telefonie czytany z kopii', async () => {
+    const old = addDays(DAY, -99)
+    drive.put(`${FOLDER}/${paths.log(old, 'pca')}`, log(old, 'pca', 8 * 60))
+    now = placeLogical(addDays(DAY, -2), 10 * 60)
+    await engine.pull()
+    now = placeLogical(DAY, 10 * 60)
+    const h = await openHost()
+    drive.failWhen(/children/, 503, 10)
+    await expect(h.api.dayData(old)).resolves.toBeDefined()
+  })
+
+  it('serwer logowania Microsoft chwilowo nie działa (429) albo OneDrive nie podał adresu pliku (424): dzień z logami w telefonie czytany z kopii', async () => {
+    const old = addDays(DAY, -99)
+    drive.put(`${FOLDER}/${paths.log(old, 'pca')}`, log(old, 'pca', 8 * 60))
+    now = placeLogical(addDays(DAY, -2), 10 * 60)
+    await engine.pull()
+    now = placeLogical(DAY, 10 * 60)
+    const h = await openHost()
+    h.fetchDayLogs = async () => {
+      throw new Error('Logowanie Microsoft chwilowo nie odpowiada (błąd 429) – spróbuj ponownie za chwilę.')
+    }
+    await expect(h.api.dayData(old)).resolves.toBeDefined()
+    const rel = paths.log(old, 'pcb')
+    h.fetchDayLogs = async () => ({ files: [], failed: [{ rel, message: 'OneDrive nie podał adresu pliku.', error: new GraphError(424, 'noDownloadUrl', 'OneDrive nie podał adresu pliku.') }] })
+    await expect(h.api.dayData(old)).resolves.toBeDefined()
+  })
+
+  it('log odmówiony przez OneDrive (403) przy sieci: komunikat mówi o odmowie, nie o braku internetu', async () => {
+    const old = addDays(DAY, -99)
+    drive.put(`${FOLDER}/${paths.log(old, 'pca')}`, log(old, 'pca', 8 * 60))
+    now = placeLogical(addDays(DAY, -2), 10 * 60)
+    await engine.pull()
+    now = placeLogical(DAY, 10 * 60)
+    const h = await openHost()
+    drive.put(`${FOLDER}/${paths.log(old, 'pcb')}`, log(old, 'pcb', 9 * 60))
+    drive.failWhen(/^GET \/__download\//, 403, 5)
+    const read = h.api.dayData(old)
+    await expect(read).rejects.toThrow(`OneDrive odmówił 1 z logów dnia ${old} – spróbuj ponownie później.`)
+    await expect(h.api.dayData(old)).rejects.not.toThrow(/połącz się z internetem/)
   })
 })

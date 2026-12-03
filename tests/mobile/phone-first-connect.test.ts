@@ -203,3 +203,34 @@ describe('P-21 (b): nieudane szukanie folderów', () => {
     await vi.waitFor(() => expect(state().found?.length).toBe(2), { timeout: 10_000 })
   })
 })
+
+describe('przegląd TELN2 r2: odmowa logowania minęła (T4677)', () => {
+  it('pierwsza kopia odmówiona przez logowanie (401), ponowiona z powodzeniem: logowanie nie jest już „wygasłe”', async () => {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state().found?.length).toBe(2))
+    // OneDrive refuses the token twice (and the renewed one): the first copy stops on the sign-in.
+    drive.failWhen(/delta/, 401, 2)
+    expect(await phone.chooseFolder(state().found!.find((f) => f.path === A)!)).toBe(false)
+    expect(state()).toMatchObject({ phase: 'first-sync', expired: true })
+    expect(await phone.retryFirstSync()).toBe(true)
+    expect(state()).toMatchObject({ phase: 'ready', expired: false })
+  })
+
+  it('szukanie folderów odmówione przez logowanie, „Wróć” do folderu, przebieg synchronizacji udany: „Zaloguj ponownie” znika', async () => {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state().found?.length).toBe(2))
+    expect(await phone.chooseFolder(state().found!.find((f) => f.path === A)!)).toBe(true)
+    expect(state().phase).toBe('ready')
+    drive.failWhen(/search/, 401, 2)
+    phone.changeFolder()
+    await vi.waitFor(() => expect(state()).toMatchObject({ searching: false, expired: true }))
+    phone.backToFolder()
+    expect(state()).toMatchObject({ phase: 'ready', expired: true })
+    await phone.syncNow()
+    expect(state().sync.state).toBe('idle')
+    expect(state().expired).toBe(false)
+  })
+})
+

@@ -108,6 +108,24 @@ describe('D861: podpis aplikacji z AltStore', () => {
     expect(signingIn(planned.at(-1))).toEqual([])
   })
 
+  it('odczyt podpisu zawodzi po powrocie na pierwszy plan: znany termin zostaje (T4670)', async () => {
+    const expires = now + 3 * 24 * H
+    let fails = false
+    const h = await openHost(async () => {
+      if (fails) throw new Error('profil nieczytelny')
+      return expires
+    })
+    expect(h.signingExpiry).toBe(expires)
+    fails = true
+    let told = 0
+    h.phoneOut.on(() => told++)
+    h.toForeground()
+    // The read failed: the date known before stays (Więcej → Telefon and the plan keep it), nothing said as changed.
+    await new Promise((r) => setTimeout(r, 0))
+    await vi.waitFor(() => expect(told).toBe(0))
+    expect(h.signingExpiry).toBe(expires)
+  })
+
   it('odczyt podpisu, który zawodzi, nie zatrzymuje startu', async () => {
     const h = await openHost(async () => {
       throw new Error('profil nieczytelny')

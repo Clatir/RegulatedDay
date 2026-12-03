@@ -154,7 +154,8 @@ function nativePlatform(version: string): Platform {
     onTap: (cb) => {
       tap = cb
     },
-    // Allowed, refused in iOS's settings – or not asked yet (`prompt`, also `prompt-with-rationale`): the first notice asks (T4361).
+    // Allowed, refused in iOS's settings – or not asked yet (`prompt`, also `prompt-with-rationale`): only the settings' card asks
+    // („Włącz powiadomienia” – `permission`, D892, T4661); a notice never does.
     permissionState: async (): Promise<NoticePermission> => {
       const display = (await LocalNotifications.checkPermissions()).display
       return display === 'granted' || display === 'denied' ? display : 'prompt'

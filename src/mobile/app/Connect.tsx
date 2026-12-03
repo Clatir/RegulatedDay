@@ -49,15 +49,38 @@ export function Splash({ text }: { text: string }) {
 /**
  * The start failed – the copy of the folder not read (D852): the cause and „Spróbuj ponownie”; the copy stays as it is (said only
  * with a folder chosen – D890). From the second failed start (D890): „Inny folder” and „Wyloguj” too, with the warning – they give
- * the copy up.
+ * the copy up: the first touch asks („… – kopia folderu zniknie z telefonu”, as D835), the second does it; while it is done nothing
+ * here can be touched (T4673).
  */
 export function StartFailedScreen() {
   const kept = usePhone((s) => !!s.folder)
   const again = usePhone((s) => s.startFailures >= 2)
+  const [asked, setAsked] = useState<'folder' | 'signout' | null>(null)
+  const [going, setGoing] = useState(false)
+  const giveUp = async (how: 'folder' | 'signout'): Promise<void> => {
+    setGoing(true)
+    try {
+      // Given up – the app starts afresh (the page reloads); not – its cause on the screen.
+      await giveUpCopy(how)
+    } finally {
+      setGoing(false)
+      setAsked(null)
+    }
+  }
+  const choice = (how: 'folder' | 'signout', label: string, id: string, className: string) =>
+    asked === how ? (
+      <button className={className} disabled={going} onClick={() => void giveUp(how)} data-testid={`${id}-confirm`}>
+        {label} – kopia folderu zniknie z telefonu
+      </button>
+    ) : (
+      <button className={className} disabled={going} onClick={() => setAsked(how)} data-testid={id}>
+        {label}
+      </button>
+    )
   return (
     <Frame title="Nie udało się wczytać kopii folderu">
       {kept && <p className="mb-3 text-[13px] leading-snug text-fg">Kopia folderu i zmiany zostają na telefonie – nic nie zostało usunięte.</p>}
-      <button className={PRIMARY} onClick={retryStart} data-testid="phone-start-retry">
+      <button className={PRIMARY} disabled={going} onClick={retryStart} data-testid="phone-start-retry">
         Spróbuj ponownie
       </button>
       {again && (
@@ -65,12 +88,8 @@ export function StartFailedScreen() {
           <p className="mt-3 mb-2 text-[13px] leading-snug text-rose" data-testid="phone-start-warning">
             „Inny folder” i „Wyloguj” usuwają kopię folderu z telefonu – niewysłane zmiany mogą przepaść.
           </p>
-          <button className={SECONDARY} onClick={() => void giveUpCopy('folder')} data-testid="phone-start-other">
-            Inny folder
-          </button>
-          <button className={`${BUTTON} mt-2 border-rose text-rose`} onClick={() => void giveUpCopy('signout')} data-testid="phone-start-signout">
-            Wyloguj
-          </button>
+          {choice('folder', 'Inny folder', 'phone-start-other', SECONDARY)}
+          {choice('signout', 'Wyloguj', 'phone-start-signout', `${BUTTON} mt-2 border-rose text-rose`)}
         </>
       )}
       <Message />
