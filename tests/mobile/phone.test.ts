@@ -46,7 +46,7 @@ function platform(): Platform {
         if (planGate) await planGate
       },
       onTap: () => undefined,
-      blocked: async () => false,
+      permissionState: async () => 'granted',
       permission: async () => true
     },
     openUrl: async () => undefined,
@@ -334,6 +334,22 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
     expect(await phone.chooseFolder(foundAt(B))).toBe(false)
     // Nothing of the user's to lose: the copy goes, the first copy of the other one waits for the connection.
     expect(state()).toMatchObject({ discard: null, phase: 'first-sync', folder: { path: B } })
+  })
+
+  it('liczba niewysłanych zmian jedna: linia synchronizacji liczy jak pytanie przed innym folderem – bez obecności telefonu (przegląd TEL3, runda 3)', async () => {
+    await connect()
+    drive.offline = true
+    // Only the phone's own presence waits: no change of the user's.
+    await host.folder()!.presence.tick(true)
+    await phone.syncNow()
+    expect(state().sync.state).toBe('offline')
+    expect(phone.pendingChanges()).toBe(0)
+    expect(state().sync.pending).toBe(0)
+    // A change of the user's: both count it.
+    expect((await host.api.quickAdd('Kupić baterie')).ok).toBe(true)
+    await phone.syncNow()
+    expect(phone.pendingChanges()).toBeGreaterThan(0)
+    expect(state().sync.pending).toBe(phone.pendingChanges())
   })
 
   it('ponowne logowanie z ekranu folderu (zmiany czekały na logowanie): zostaje na wyborze folderu, pytanie zdjęte (przegląd TEL3, runda 2)', async () => {

@@ -1297,10 +1297,16 @@ function BlockSheet({ onClose, children }: { onClose: () => void | Promise<boole
               setDragging(false)
               const d = e.clientY - g.y
               if (d > SHEET_CLOSE_PX || (d > 30 && d / Math.max(1, e.timeStamp - g.at) > SHEET_FLICK)) {
-                // Closing goes through the panel's rule; a sheet that stays open goes back to its place.
-                void Promise.resolve(onClose()).then((closed) => {
-                  if (closed === false && alive.current) setDy(0)
-                })
+                // Closing goes through the panel's rule; a sheet that stays open goes back to its place – also when closing failed
+                // (its error is the panel's to say; no rejection left unhandled, T4368).
+                void new Promise<void | boolean>((done) => done(onClose())).then(
+                  (closed) => {
+                    if (closed === false && alive.current) setDy(0)
+                  },
+                  () => {
+                    if (alive.current) setDy(0)
+                  }
+                )
               } else setDy(0)
             }}
             onPointerCancel={() => {

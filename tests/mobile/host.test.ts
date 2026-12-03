@@ -15,6 +15,7 @@ import { MIRROR, SyncEngine, absOf, syncedPath } from '../../src/mobile/sync/eng
 import { MemorySyncPersistence } from '../../src/mobile/sync/state'
 import { MemoryPersistence, Vfs } from '../../src/mobile/vfs/vfs'
 import { PC_ONLY, PhoneHost, USE_EVERY_MS, dayLogDir, outsideLogWindow, type KeyValue, type PhoneNotice } from '../../src/mobile/host/host'
+import type { OldLogs } from '@shared/api'
 import type { AnyEvent } from '@shared/model/events'
 import { FakeDrive } from './fakeGraph'
 
@@ -61,9 +62,9 @@ function makeHost(startWith: (o: ServiceOptions) => Promise<DataService> = start
       },
       plan: async (list) => void planned.push([...list]),
       onTap: () => undefined,
-      blocked: async () => {
+      permissionState: async () => {
         if (blockedGate) await blockedGate
-        return !allowed
+        return allowed ? 'granted' : 'denied'
       }
     },
     openUrl: async () => undefined,
@@ -438,6 +439,22 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
     expect(await again.api.oldLogs!()).toMatchObject({ days: 0 })
   })
 
+  it('„Pobierz” starszych dni, gdy synchronizacja nie działa: powód w stanie linii, nie cisza (przegląd TEL3, runda 3)', async () => {
+    const old = addDays(DAY, -150)
+    drive.put(`${FOLDER}/${paths.day(old)}`, JSON.stringify({ schema: 1, date: old, wakeMin: 420, blocks: [] }))
+    const h = await openHost()
+    // No sync engine yet (its fetch not set): nothing can be fetched.
+    expect(h.fetchDayLogs).toBeNull()
+    const seen: OldLogs[] = []
+    h.api.onOldLogs!((s) => seen.push(s))
+    const after = await h.api.fetchOldLogs!()
+    expect(after).toMatchObject({ days: 1, fetching: false, error: expect.stringMatching(/Synchronizacja z OneDrive/) })
+    expect(seen.at(-1)).toEqual(after)
+    // The sync running: the next „Pobierz” fetches – the reason goes.
+    h.fetchDayLogs = async (dir) => engine.fetchDir(dir)
+    expect(await h.api.fetchOldLogs!()).toEqual({ days: 0, windowDays: 98, fetching: false, error: null })
+  })
+
   it('iOS jeszcze nie powiedział, czy powiadomienia wolno: odmowa przy pierwszym pokazaniu nie zapisuje „pokazane” (przegląd TEL3, runda 2)', async () => {
     allowed = false
     let answer!: () => void
@@ -466,6 +483,28 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
     now += 15_000
     await h.widget!.refresh()
     expect(await start5Shown(h)).toEqual([])
+    show()
+    await vi.waitFor(async () => expect(await start5Shown(h)).toHaveLength(1))
+    now += 15_000
+    await h.widget!.refresh()
+    expect(shown.map((n) => n.key)).toEqual([expect.stringContaining(':start5:s1:')])
+    expect(await start5Shown(h)).toHaveLength(1)
+  })
+
+  it('odpowiedź iOS przyszła, gdy pierwsze pokazanie jeszcze w drodze: odświeżenie nie pokazuje drugiego (przegląd TEL3, runda 3)', async () => {
+    let answer!: () => void
+    blockedGate = new Promise<void>((r) => (answer = r))
+    let show!: () => void
+    showGate = new Promise<void>((r) => (show = r))
+    const h = await openHost()
+    now = placeLogical(DAY, 15 * 60 + 26)
+    await h.check()
+    await h.widget!.refresh()
+    // iOS says now that it allows them (the user allowed them at the question of the first showing, still on its way).
+    answer()
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+    now += 15_000
+    await h.widget!.refresh()
     show()
     await vi.waitFor(async () => expect(await start5Shown(h)).toHaveLength(1))
     now += 15_000

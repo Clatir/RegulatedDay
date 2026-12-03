@@ -42,12 +42,18 @@ export function setPhoneTab(tab: PhoneTab): void {
   usePhoneTab.setState({ tab })
 }
 
-/** A screen of the window: from any tab; „Dziś” tapped on „Dziś” (the window in front) brings today back – from „Więcej” it only brings the window. */
+/**
+ * A screen of the window: from any tab; „Dziś” tapped on „Dziś” (the window in front) brings today back. From „Więcej” or the
+ * phone's settings a screen the window already shows only brings the window (T4369): the day, a new block's draft, the way back
+ * and the search's pick stay as they were.
+ */
 export function goPage(page: Page): void {
   commitActiveField()
   const inFront = usePhoneTab.getState().tab === 'main'
   usePhoneTab.setState({ tab: 'main' })
-  if (page === 'today' && inFront && useUi.getState().page === 'today') openDay(null)
+  const here = useUi.getState().page === page
+  if (here && !inFront) return
+  if (page === 'today' && here) openDay(null)
   else navigate(page)
 }
 

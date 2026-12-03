@@ -111,7 +111,9 @@ między dwoma odczytami w odstępie 6 s; zawieszony = plik zajęty i licznik sto
   `--clobber`. Dołącza do wydania `v<wersja>` tylko `SHA256SUMS-ipa.txt` (najpierw) i `Regulated-Day.ipa` (na końcu); strażnik powtórzenia
   liczy dołączenie za pełne dopiero z obiema.
 - Dołącza tylko, gdy wydanie istnieje („release not found” = nic do zrobienia, inny błąd `gh` = czerwono), jego tag `v<wersja>` to commit
-  tego przebiegu (`gh api …/commits/<tag>` = `GITHUB_SHA`, T4346) i zadanie `ios` oznaczyło budowę znacznikiem `client-id-ok` (`ok`, gdy
+  tego przebiegu (`gh api …/commits/<tag>` = `GITHUB_SHA`, T4346; tag innego commitu bez `.ipa` w wydaniu – `::warning::` „uruchom ponownie
+  przebieg CI commita <sha>”, T4364; `concurrency.cancel-in-progress` tylko dla PR – push na `main` nie przerywa trwającego przebiegu, nowszy
+  czeka) i zadanie `ios` oznaczyło budowę znacznikiem `client-id-ok` (`ok`, gdy
   `VITE_RD_CLIENT_ID` był GUID-em; znacznik jest w artefakcie `Regulated-Day-ipa-<sha>`, nie liczy się zmienna z chwili wydania, T4345;
   telefon nie ma pola na identyfikator, D807). Brak znacznika: czerwono z komunikatem „uruchom ponownie WSZYSTKIE zadania”.
 - Źródło AltStore (`scripts/altstore-source.mjs`: `downloadURL` do `.ipa` w `v<wersja>`, `size`, `sha256`, notatki z treści wydania) leży

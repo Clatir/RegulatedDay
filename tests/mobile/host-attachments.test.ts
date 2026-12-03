@@ -45,7 +45,7 @@ async function openHost(): Promise<PhoneHost> {
   host = new PhoneHost({
     version: '1.48.0',
     kv: store(),
-    notifications: { show: async () => true, blocked: async () => false, plan: async () => undefined, onTap: () => undefined },
+    notifications: { show: async () => true, permissionState: async () => 'granted', plan: async () => undefined, onTap: () => undefined },
     openUrl: async () => undefined,
     now: () => now,
     start,
@@ -166,6 +166,35 @@ describe('„Otwórz wszystko” na telefonie (T4267)', () => {
     await expect(nav.load(2)).rejects.toThrow('połącz się z internetem')
     // Nothing else was shown meanwhile (the preview is one, its own buttons move it).
     expect(shown).toHaveLength(1)
+  })
+
+  it('wczytania nakładają się (szybkie ‹ ›, pojedynczy załącznik w trakcie): każde dostaje swój plik, nic nie ginie (przegląd TEL3, runda 3)', async () => {
+    attach('a1', 'foto.png', 'PNG1')
+    attach('a2', 'notatki.txt', 'drugi')
+    attach('a3', 'trzeci.txt', 'trzeci')
+    attach('a4', 'osobny.png', 'PNG4')
+    const h = await openHost()
+    await h.api.openAttachments(['a1', 'a2', 'a3'])
+    const nav = shown[0]!.nav!
+    // The third file waits for OneDrive; the second comes at once – while the third is still loading.
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const real = h.fetchFile!
+    h.fetchFile = async (rel) => {
+      if (rel.includes('a3/')) await gate
+      return real(rel)
+    }
+    const second = nav.load(1)
+    const third = nav.load(2)
+    await expect(second).resolves.toMatchObject({ name: 'notatki.txt' })
+    // A single attachment opened meanwhile goes to the app's preview, not to a load under way.
+    expect(await h.api.openAttachment('a4')).toMatchObject({ ok: true })
+    expect(shown.map((f) => f.name)).toEqual(['foto.png', 'osobny.png'])
+    release()
+    const got = await third
+    expect(got.name).toBe('trzeci.txt')
+    expect(new TextDecoder().decode(got.bytes)).toBe('trzeci')
+    expect(shown).toHaveLength(2)
   })
 
   it('jeden obsługiwany plik – podgląd bez przycisków ‹ ›', async () => {

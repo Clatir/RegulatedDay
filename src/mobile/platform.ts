@@ -10,7 +10,7 @@ import { Capacitor, CapacitorHttp } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { Preferences } from '@capacitor/preferences'
 import type { PlannedNotice } from '@shared/notifyPlan'
-import type { KeyValue, Notifications, PhoneNotice } from './host/host'
+import type { KeyValue, NoticePermission, Notifications, PhoneNotice } from './host/host'
 import { AUTHORITY, REDIRECT_URI } from './sync/auth'
 import { clientIdFrom, RD_AZURE_CLIENT_ID } from './sync/config'
 import { GRAPH_BASE } from './sync/graph'
@@ -110,8 +110,11 @@ function nativePlatform(version: string): Platform {
     onTap: (cb) => {
       tap = cb
     },
-    // Refused in iOS's settings (not asked yet – the first notice asks).
-    blocked: async () => (await LocalNotifications.checkPermissions()).display === 'denied',
+    // Allowed, refused in iOS's settings – or not asked yet (`prompt`, also `prompt-with-rationale`): the first notice asks (T4361).
+    permissionState: async (): Promise<NoticePermission> => {
+      const display = (await LocalNotifications.checkPermissions()).display
+      return display === 'granted' || display === 'denied' ? display : 'prompt'
+    },
     permission
   }
   return {
@@ -178,7 +181,7 @@ function webPlatform(cfg: PhoneTestConfig, version: string): Platform {
       onTap: (cb) => {
         tap = cb
       },
-      blocked: async () => false,
+      permissionState: async () => 'granted',
       permission: async () => true
     },
     openUrl: async (url) => void window.open(url, '_blank'),

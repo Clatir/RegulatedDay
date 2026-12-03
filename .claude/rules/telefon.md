@@ -43,26 +43,29 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   `vfs.flushed()` i wysłanie (`phone.ts`; `turn` – powrót w trakcie nie zatrzymuje harmonogramu, T4177). Logi dnia spoza okna 98 dni –
   `fetchDayLogs` przed `dayData` (odmowa bez sieci), przed `weekView`/`daysView`/`monthView`/`ritual`/`casesRitual`/`dayRuns`/`caseDays`/
   `monthEvents` (bez odmowy); bez granic (`stats('all')`, `searchDays`) – nic samo: linia „Dni starsze niż 98 dni…” z „Pobierz (N dni)” (`components/OldLogsLine`
-  w gałęziach kompaktowych `StatsPage` i `Palette`; `oldLogs`/`fetchOldLogs`/`onOldLogs` – opcjonalne w `RdApi`, tylko telefon), dni bez logów
+  w gałęziach kompaktowych `StatsPage` i `Palette`, czyta liczbę od nowa przy `onData`; bez synchronizacji „Pobierz” mówi `OLD_LOGS_NO_SYNC`, odrzucone wywołanie –
+  `OLD_LOGS_REFUSED`, T4366; `oldLogs`/`fetchOldLogs`/`onOldLogs` – opcjonalne w `RdApi`, tylko telefon), dni bez logów
   na OneDrive w `rd.phone.noLogs`; `close()` przerywa pobieranie (licznik `gen`) i czeka na pobierany dzień (T4190, T4191). `phone.ts`: jeden silnik synchronizacji naraz (`stopSync` czeka na przebieg; tło wysyła tylko harmonogramem wciąż bieżącym); `forgetMirror` –
   stop, `host.close`, ostatni przebieg (obecność „closed”), stop jeszcze raz, dopiero `vfs.reset`; inny folder z niewysłanymi zmianami (po pełnym
-  przebiegu, bez własnej obecności – `pendingChanges`) – `discard` (pytanie, „Spróbuj ponownie”; przy `auth` – „Zaloguj ponownie” zamiast odrzucenia;
+  przebiegu, bez własnej obecności – `pendingChanges` = `engine.pending()`, ta sama liczba co linia synchronizacji, T4365) – `discard` (pytanie, „Spróbuj ponownie”; przy `auth` – „Zaloguj ponownie” zamiast odrzucenia;
   dotknięcie karty zdejmuje pytanie), ten sam – powrót, „Wróć” (komunikat folderu, który się nie otworzył, zostaje) (T4178, T4179, T4192–T4196); stan synchronizacji czytany w `beforeRun` (T4186); `/me` nieczytelne przy folderze – odmowa (T4183). Usługa na telefonie
   (`service.ts`): bez próbek wejścia, kopii dziennej i patrzenia na kopie; bez pliku planu strażnika (`writeGuardPlan: false`).
 - Powiadomienia (D806): `shared/notifyPlan.ts` (`dayNotices` – „za 5 min” jak `widget.ts`, te same id; `plannedNotices` – 7 dni, ≤ 60,
   ciche przy obecnym PC – `soundHere` – i dalsze niż 12 h – `SOUND_AHEAD_MS`, T4189); żywe z `WidgetEngine` (`notifyNow`: zaplanowane z minioną
-  chwilą pokazał iOS – bez drugiego (mapa `planned` w `rd.phone.planned`, T4198); iOS odmawia (`blocked`, `show` → false) – false / `onFailed`, nie „pokazane”;
-  odpowiedź iOS nieznana (`noticesBlocked` null – otwarcie, powrót) – pokazuje, „pokazane” dopiero po przyjęciu (`lateShown`, T4193); `show` anuluje zaplanowane
+  chwilą pokazał iOS – bez drugiego (mapa `planned` w `rd.phone.planned`, T4198); iOS odmawia (`permissionState` `denied`, `show` → false) – false / `onFailed`, nie „pokazane”;
+  odpowiedź iOS nieznana (`noticesBlocked` null – otwarcie, powrót, `prompt` = jeszcze nie pytano, T4361) – pokazuje, „pokazane” dopiero po przyjęciu (`lateShown`, T4193);
+  w drodze (`showing`) – bez drugiego, cokolwiek iOS powie w międzyczasie (T4361); `show` anuluje zaplanowane
   o tym kluczu); `close()` i wyłączenie bez folderu – `plan([])` (T4176, T4180, T4181); przełącznik `rd.phone.notify`; zmiana `prefs` – nowy plan.
   Ostrzeżenia wersji – `shared/phoneVersion.ts` (D810, D815: `PHONE_SUPPORT_FROM` 1.48.0). Start: `globals.ts` (Buffer, `process`) pierwszy,
   `main.tsx` montuje ekrany przed `startPhone` (`RD_PHONE_BOOT_OK` po pierwszym pokazaniu, T4184), `phone.ts` (fazy, D811 –
   `findDataFolders` i potwierdzenie), `platform.ts` (Capacitor / atrapy `__RD_PHONE_TEST__`, `__RD_NOTICES__`),
   `app/` (`Connect`, `Shell` – `App` w `CompactContext`, `PhoneSettings`); style `app/phone.css` (`@source` renderera).
 - Powłoka i „Dziś” (TEL4, D813, T4200–T4249): `app/Shell.tsx` – dolne menu **Dziś · Tydzień · + · Sprawy · Więcej** (`phone-nav-*`; ≥ 44 px, `env(safe-area-inset-bottom)`, aktywna
-  pozycja `aria-current`; „Dziś” dotknięte na „Dziś” przy oknie na wierzchu = `openDay(null)`; z „Więcej”/„Telefon” tylko przynosi okno – dzień zostaje), „+” = arkusz szybkiego wpisu z dołu (`QuickApp onSaved/onDone` – ten sam `quickAdd` co okno „Do skrzynki”; zapis zamyka
+  pozycja `aria-current`; „Dziś” dotknięte na „Dziś” przy oknie na wierzchu = `openDay(null)`; ekran, który okno już pokazuje, z „Więcej”/„Telefon” tylko przynosi
+  okno – bez `navigate`: dzień, szkic, `from` i `pick` zostają, T4369), „+” = arkusz szybkiego wpisu z dołu (`QuickApp onSaved/onDone` – ten sam `quickAdd` co okno „Do skrzynki”; zapis zamyka
   arkusz i daje dymek; tło `phone-quick-backdrop`; dotknięcie powiadomienia go nie zamyka), „Więcej” = lista `MORE_PAGES` z `PAGE_LABEL` + „Telefon” + „Szukaj” (`openSearch`). `App` stale zamontowany (stan dnia i panelu przeżywa „Więcej” i ustawienia telefonu);
   zmiana `ui.page`/`day` od środka (Ctrl K, „← Tydzień”) wraca na okno. Nagłówek okna bez napisu „Regulated Day” (`App Header compact`), pasek na całą szerokość. Panel bloku – arkusz od dołu
-  (`CompactPanel`/`BlockSheet`: „×”, tło, przesunięcie uchwytu w dół ≥ 90 px albo szybko – gdy `closePanel` nie zamyka (szkic pyta), arkusz wraca; klasa animacji wejścia stała; `[data-phone-sheet]` należy do `DRAFT_OWN`); panel boczny „Dziś” – zwijana sekcja „Dzień” pod osią
+  (`CompactPanel`/`BlockSheet`: „×”, tło, przesunięcie uchwytu w dół ≥ 90 px albo szybko – gdy `closePanel` nie zamyka (szkic pyta) albo odrzuca, arkusz wraca, T4368; klasa animacji wejścia stała; `[data-phone-sheet]` należy do `DRAFT_OWN`); panel boczny „Dziś” – zwijana sekcja „Dzień” pod osią
   (`SidePanel compact`, domyślnie zwinięta, podsumowanie `foldSummary` (`plural`); karty rutyn poza zwinięciem; sprawy w niej bez przeciągania – `CasesPanel draggable={false}`). Zmiany w `src/renderer` tylko za `CompactContext`; powiększenie dotykowe i dymki nad menu –
   `phone.css` (`[data-compact='true']`), bez zmian stylów komputera; `Toasts` rysuje `Shell` (poza ukrytym `App`; `App` za `CompactContext` ich nie rysuje). Sprawy w „Dzień” bez przeciągania (bloki – TEL6 niżej). Testy: `tests/e2e-mobile/tel4.spec.ts` (`RD_SHOTS=<folder>` zapisuje zrzuty), `tests/web/tel4-today.test.ts`.
 - Build: `vite.mobile.config.mts` → `out/mobile`, Capacitor 8 (`ios/`, `app.regulatedday.ios`, T4130–T4132). Mac nie
@@ -79,7 +82,9 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   pola komputera w nich – `SettingField.pcOnly` / `useCompact()` (T4267); wybór ze spisu zamyka go przed przewinięciem; typy dni jako karty, spis zwinięty. Statystyki: tabele jako karty, wykresy w przewijaniu własnym. Kroki: strzałki zamiast uchwytu.
   Załącznik (T4265): `PhoneHost.ensureAttachment` pobiera plik (`host.fetchFile` ← `engine.fetchFile`), `showFileAt` pokazuje obraz / PDF / tekst w nakładce (`app/filePreview.tsx`, `host/preview.ts`);
   dodawanie plików i „Pokaż w folderze” – ukryte („na komputerze”). Przed pobraniem: plik już w lustrze – bez sieci, bez podglądu (`previewOf`) albo > `PREVIEW_MAX_BYTES` – odmowa z rekordu (T4267);
-  „Otwórz wszystko” = `openMany`: najwyżej `ATTACH_MAX`, jeden podgląd z ‹ › (`PreviewFile.nav`, plik pobierany przy wejściu), linki pominięte; PDF – `app/PdfView.tsx` (pdf.js, strona po stronie na płótnie), tekst ucięty – `previewText`. Test: `tests/e2e-mobile/screens.spec.ts` (`RD_SHOTS=<folder>` – zrzuty), `tests/web/phone-screens.test.ts`.
+  „Otwórz wszystko” = `openMany`: najwyżej `ATTACH_MAX`, jeden podgląd z ‹ › (`PreviewFile.nav`, plik pobierany przy wejściu; `loadPreview` – `openAttachment` huba z powłoką
+  tego wczytania, bez wspólnego ujścia, T4362), linki pominięte; PDF – `app/PdfView.tsx` (pdf.js, strona po stronie na płótnie; `canvasRatio` – płótno < `CANVAS_MAX_PX`
+  16 777 216, najpierw gęstość ekranu; strona, która się nie narysowała – `pdf-page-failed` w jej miejscu, T4363), tekst ucięty – `previewText`; rozmiar za duży – MB z jednym miejscem, w górę (T4367). Test: `tests/e2e-mobile/screens.spec.ts` (`RD_SHOTS=<folder>` – zrzuty), `tests/web/phone-screens.test.ts`.
 - Gesty dotykowe (TEL6, D813, T4300–T4339): jeden hak `renderer/lib/usePressGesture.ts` (`PressMachine` – czysta maszyna faz; `usePressGesture(compact)`) – tylko `useCompact()` i `pointerType === 'touch'`, mysz i PC bez zmian
   (każde sprawdzenie `pointerType === 'touch'` w ekranach – z bramką `compact`, ekran dotykowy Windows jak dotąd).
   Dotknięcie = klik; ruch > `HOLD_SLOP_PX` (8) przed `HOLD_MS` (450) = przewijanie przeglądarki (kafelek `touch-action: pan-y`, kolumny `pan-x pan-y`); przytrzymanie = chwyt (`data-held`, `touch-action: none`,
