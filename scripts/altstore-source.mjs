@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // adapted from FI scripts/altstore-source.mjs @ e2cd030
-// The AltStore source of the phone's app (T4340): `altstore.json` of a release – AltStore (or SideStore) added once with
-// https://github.com/<repo>/releases/latest/download/altstore.json shows each new version and installs its .ipa.
+// The AltStore source of the phone's app (T4340, T4345): `altstore.json` kept in the release with the fixed tag `altstore` (a
+// prerelease: the PC's update never reads it, and the address does not depend on "latest") – AltStore (or SideStore) added once with
+// https://github.com/<repo>/releases/download/altstore/altstore.json shows each new version and installs its .ipa from the release v<version>.
 // node scripts/altstore-source.mjs <version> <ipa> <owner/repo> [notes.md] > altstore.json
-import { readFileSync, statSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 
 const [version, ipa, repo, notesFile] = process.argv.slice(2)
 if (!version || !ipa || !repo) {
@@ -33,7 +35,9 @@ const plain = (md) => {
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .trim()
 }
-const notes = notesFile ? plain(readFileSync(notesFile, 'utf8')) : `Regulated Day ${version}`
+const fallback = `Regulated Day ${version}`
+const notes = (notesFile ? plain(readFileSync(notesFile, 'utf8')) : '') || fallback
+const bytes = readFileSync(ipa)
 const source = {
   name: 'Regulated Day',
   identifier: 'app.regulatedday.source',
@@ -56,7 +60,8 @@ const source = {
           date: new Date().toISOString().slice(0, 10),
           localizedDescription: notes,
           downloadURL: `https://github.com/${repo}/releases/download/v${version}/Regulated-Day.ipa`,
-          size: statSync(ipa).size,
+          size: bytes.length,
+          sha256: createHash('sha256').update(bytes).digest('hex'),
           minOSVersion: '16.0'
         }
       ],
