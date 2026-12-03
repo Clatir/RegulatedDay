@@ -12,13 +12,18 @@ const CLIENT = '0a1b2c3d-1111-2222-3333-444455556666'
 const kv = new Map<string, string>()
 /** Keys whose removal fails (the phone's values refuse it). */
 const refuseRemove = new Set<string>()
+/** Keys whose write fails. */
+const refuseSet = new Set<string>()
 
 const stub: Platform = {
   native: false,
   version: '1.48.0',
   kv: {
     get: async (k) => kv.get(k) ?? null,
-    set: async (k, v) => void kv.set(k, v),
+    set: async (k, v) => {
+      if (refuseSet.has(k)) throw new Error('Preferences: zapis nie powiódł się')
+      kv.set(k, v)
+    },
     remove: async (k) => {
       if (refuseRemove.has(k)) throw new Error('Preferences: zapis nie powiódł się')
       kv.delete(k)
@@ -56,6 +61,8 @@ beforeEach(() => {
   vi.resetModules()
   kv.clear()
   refuseRemove.clear()
+  refuseSet.clear()
+  delete stub.signingExpiry
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -409,5 +416,157 @@ describe('przegląd TELN2 r3: porzucenie kopii – znaki dni, kolejność wylogo
     expect(button(root, 'phone-start-retry')!.disabled).toBe(true)
     expect(button(root, 'phone-start-other-confirm')!.disabled).toBe(true)
     expect(button(root, 'phone-start-signout')!.disabled).toBe(true)
+  })
+})
+
+describe('przegląd TELN2 r4: porzucona kopia – plan podpisu, baza bez odpowiedzi, licznik czyszczeń (T4737–T4744)', () => {
+  const PARTIAL = JSON.stringify(['2026-06-01'])
+  const NO_LOGS = JSON.stringify(['2026-05-01'])
+  const H = 3_600_000
+
+  /** The app's start with the timers faked (IndexedDB that never answers): the time moved on until `done` or 2 min. */
+  async function startTimed(done: () => boolean): Promise<void> {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await act(async () => {
+        await import('../../src/mobile/main')
+      })
+      for (let i = 0; i < 120 && !done(); i++) await vi.advanceTimersByTimeAsync(1_000)
+    } finally {
+      vi.useRealTimers()
+    }
+    await act(async () => undefined)
+  }
+
+  it('porzucona kopia wyczyszczona przy starcie: plan iOS zostaje z powiadomieniem o podpisie (D861) – znaki dni zapomniane po wczytaniu hosta (T4737)', async () => {
+    const { FakeIdb } = await import('./fakeIdb')
+    vi.stubGlobal('indexedDB', new FakeIdb())
+    const expires = Date.now() + 3 * 24 * H
+    stub.signingExpiry = async () => expires
+    kv.set('rd.phone.dropCopy', '1')
+    kv.set('rd.phone.partialLogs', PARTIAL)
+    kv.set('rd.phone.noLogs', NO_LOGS)
+    const plan = vi.spyOn(stub.notifications, 'plan')
+    const { usePhone } = await import('../../src/mobile/phone')
+    await act(async () => {
+      await import('../../src/mobile/main')
+    })
+    await vi.waitFor(() => expect(usePhone.getState().phase).toBe('signin'), { timeout: 10_000 })
+    await vi.waitFor(() => expect(plan).toHaveBeenCalled())
+    expect(plan.mock.calls.at(-1)![0].map((n) => n.key)).toEqual([`signing:${expires}`])
+    expect(kv.has('rd.phone.partialLogs')).toBe(false)
+    expect(kv.has('rd.phone.noLogs')).toBe(false)
+    expect(kv.has('rd.phone.dropCopy')).toBe(false)
+  })
+
+  it('baza telefonu się nie otwiera, a kopia porzucona: znaki dni zapomniane, kopia w pamięci z komunikatem, znak porzucenia zostaje (T4739)', async () => {
+    vi.stubGlobal('indexedDB', {
+      open: () => {
+        throw new Error('UnknownError: open')
+      }
+    })
+    kv.set('rd.phone.dropCopy', '1')
+    kv.set('rd.phone.partialLogs', PARTIAL)
+    kv.set('rd.phone.noLogs', NO_LOGS)
+    const { usePhone, MEMORY_ONLY_TEXT } = await import('../../src/mobile/phone')
+    await act(async () => {
+      await import('../../src/mobile/main')
+    })
+    await vi.waitFor(() => expect(usePhone.getState().phase).toBe('signin'), { timeout: 10_000 })
+    await act(async () => undefined)
+    expect(kv.has('rd.phone.partialLogs')).toBe(false)
+    expect(kv.has('rd.phone.noLogs')).toBe(false)
+    expect(usePhone.getState().memoryOnly).toBe(true)
+    expect(document.querySelector('[data-testid="phone-memory-only"]')?.textContent).toBe(MEMORY_ONLY_TEXT)
+    expect(kv.get('rd.phone.dropCopy')).toBe('1')
+  })
+
+  it('baza telefonu się nie otwiera (bez porzuconej kopii): kopia w pamięci z komunikatem, nie po cichu (T4739)', async () => {
+    vi.stubGlobal('indexedDB', {
+      open: () => {
+        throw new Error('UnknownError: open')
+      }
+    })
+    const { usePhone } = await import('../../src/mobile/phone')
+    await act(async () => {
+      await import('../../src/mobile/main')
+    })
+    await vi.waitFor(() => expect(usePhone.getState().phase).toBe('signin'), { timeout: 10_000 })
+    await act(async () => undefined)
+    expect(usePhone.getState().memoryOnly).toBe(true)
+    expect(document.querySelector('[data-testid="phone-memory-only"]')).not.toBeNull()
+  })
+
+  it('baza usunięta, a jej ponowne otwarcie nie odpowiada: start nie wisi – kopia w pamięci z komunikatem (T4740)', async () => {
+    const { FakeIdb } = await import('./fakeIdb')
+    const factory = new FakeIdb()
+    // The start's open answers, the one after the deletion never does.
+    factory.hangOpenFrom = 1
+    vi.stubGlobal('indexedDB', factory)
+    const idb = await import('../../src/mobile/vfs/idb')
+    vi.spyOn(idb.IdbVfsPersistence.prototype, 'clear').mockRejectedValue(new Error('UnknownError: clear'))
+    kv.set('rd.phone.dropCopy', '1')
+    kv.set('rd.phone.dropFailures', '1')
+    const { usePhone } = await import('../../src/mobile/phone')
+    await startTimed(() => usePhone.getState().phase !== 'starting')
+    expect(usePhone.getState().phase).toBe('signin')
+    expect(usePhone.getState().memoryOnly).toBe(true)
+    expect(kv.get('rd.phone.dropCopy')).toBe('1')
+  })
+
+  it('pierwsze otwarcie bazy nie odpowiada: start nie wisi – kopia w pamięci z komunikatem (T4744)', async () => {
+    const { FakeIdb } = await import('./fakeIdb')
+    const factory = new FakeIdb()
+    factory.hangOpenFrom = 0
+    vi.stubGlobal('indexedDB', factory)
+    const { usePhone } = await import('../../src/mobile/phone')
+    await startTimed(() => usePhone.getState().phase !== 'starting')
+    expect(usePhone.getState().phase).toBe('signin')
+    expect(usePhone.getState().memoryOnly).toBe(true)
+  })
+
+  it('czyszczenie porzuconej kopii nie odpowiada: liczone jak nieudane – ekran nieudanego startu, licznik 1 (T4744)', async () => {
+    const { FakeIdb } = await import('./fakeIdb')
+    vi.stubGlobal('indexedDB', new FakeIdb())
+    const idb = await import('../../src/mobile/vfs/idb')
+    vi.spyOn(idb.IdbVfsPersistence.prototype, 'clear').mockImplementation(() => new Promise<void>(() => undefined))
+    kv.set('rd.phone.dropCopy', '1')
+    const { usePhone } = await import('../../src/mobile/phone')
+    await startTimed(() => usePhone.getState().phase !== 'starting')
+    expect(usePhone.getState().phase).toBe('failed')
+    expect(kv.get('rd.phone.dropFailures')).toBe('1')
+    expect(kv.get('rd.phone.dropCopy')).toBe('1')
+  })
+
+  it('nowe porzucenie zeruje licznik nieudanych czyszczeń poprzedniego (T4743)', async () => {
+    kv.set('rd.phone.folder', FOLDER)
+    kv.set('rd.phone.startFailures', '1')
+    kv.set('rd.phone.dropFailures', '1')
+    await failedStart()
+    const { giveUpCopy } = await import('../../src/mobile/phone')
+    await act(async () => void (await giveUpCopy('folder')))
+    expect(reload).toHaveBeenCalledOnce()
+    expect(kv.get('rd.phone.dropCopy')).toBe('1')
+    expect(kv.has('rd.phone.dropFailures')).toBe(false)
+  })
+
+  it('licznik nieudanych czyszczeń nie zapisuje się: liczone jak ostatnia próba – baza usunięta, start idzie dalej (T4743)', async () => {
+    const { FakeIdb } = await import('./fakeIdb')
+    vi.stubGlobal('indexedDB', new FakeIdb())
+    const idb = await import('../../src/mobile/vfs/idb')
+    const db = await idb.openPhoneDb()
+    await new idb.IdbVfsPersistence(db).write([{ path: '/rd/rd.json', data: new TextEncoder().encode('{}'), mtimeMs: 1, meta: null, dirty: 1 }], [])
+    vi.spyOn(idb.IdbVfsPersistence.prototype, 'clear').mockRejectedValue(new Error('UnknownError: clear'))
+    kv.set('rd.phone.dropCopy', '1')
+    refuseSet.add('rd.phone.dropFailures')
+    const { usePhone } = await import('../../src/mobile/phone')
+    await act(async () => {
+      await import('../../src/mobile/main')
+    })
+    await vi.waitFor(() => expect(usePhone.getState().phase).toBe('signin'), { timeout: 10_000 })
+    expect(usePhone.getState().memoryOnly).toBe(false)
+    vi.mocked(idb.IdbVfsPersistence.prototype.clear).mockRestore()
+    expect(await new idb.IdbVfsPersistence(await idb.openPhoneDb()).load()).toEqual([])
+    expect(kv.has('rd.phone.dropCopy')).toBe(false)
   })
 })

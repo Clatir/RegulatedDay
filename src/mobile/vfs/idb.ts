@@ -38,14 +38,15 @@ export async function openPhoneDb(name = PHONE_DB, factory: IDBFactory = indexed
 
 /**
  * The phone's database deleted whole (a copy given up whose clearing keeps failing – T4733); the caller closes its connection first.
- * Another connection holding it (`blocked`) – a failure, never a wait with no end.
+ * Another connection holding it (`blocked` – one still closing, a transaction of it under way) – the deletion goes on once it closes
+ * (T4741): waited for, the caller bounds the wait (`phone.ts` `DROP_DELETE_MS`).
  */
 export function deletePhoneDb(name = PHONE_DB, factory: IDBFactory = indexedDB): Promise<void> {
   return new Promise((resolve, reject) => {
     const r = factory.deleteDatabase(name)
     r.onsuccess = () => resolve()
     r.onerror = () => reject(r.error ?? new Error('IndexedDB'))
-    r.onblocked = () => reject(new Error('IndexedDB: baza danych jest w użyciu'))
+    r.onblocked = () => console.warn('IndexedDB: baza telefonu jeszcze w użyciu – usuwanie czeka na jej zamknięcie')
   })
 }
 

@@ -361,6 +361,47 @@ describe('P-37 po przeglądzie r2: przerwany zapis logowania, konto razem z toke
     expect(keychain.has(AUTH)).toBe(false)
   })
 
+  it('znak wylogowania nie zapisuje się, a pęk usuwa token: wylogowanie przechodzi (T4742)', async () => {
+    const { authStore } = await import('../../src/mobile/authStore')
+    kv.set(MARK, '1')
+    await authStore(values(kv), platform().secret).set({ clientId: CLIENT, refreshToken: 'refresh-A', account: 'konto@example.com', accountId: 'user-1' })
+    const noMark: KeyValue = {
+      ...values(kv),
+      set: async (k, v) => {
+        if (k === 'rd.phone.signedOut') throw new Error('Preferences: zapis nie powiódł się')
+        kv.set(k, v)
+      }
+    }
+    const store = authStore(noMark, platform().secret)
+    await expect(store.set(null)).resolves.toBeUndefined()
+    expect(keychain.has(AUTH)).toBe(false)
+    expect(kv.has(AUTH)).toBe(false)
+    expect(kv.has('rd.phone.account')).toBe(false)
+    expect(await store.get()).toBeNull()
+  })
+
+  it('znak wylogowania nie zapisuje się i pęk odmawia usunięcia: wylogowanie pada, logowanie zostaje całe (konto, nowszy token z wartości) (T4742)', async () => {
+    const { authStore } = await import('../../src/mobile/authStore')
+    kv.set(MARK, '1')
+    // The keychain refused the newest write (T4459): the values hold the newer token.
+    keychain.set(AUTH, saved('refresh-old'))
+    kv.set(AUTH, saved('refresh-new'))
+    kv.set('rd.phone.account', JSON.stringify({ account: 'konto@example.com', accountId: 'user-1' }))
+    const noMark: KeyValue = {
+      ...values(kv),
+      set: async (k, v) => {
+        if (k === 'rd.phone.signedOut') throw new Error('Preferences: zapis nie powiódł się')
+        kv.set(k, v)
+      }
+    }
+    keychainRemoveFails = true
+    const store = authStore(noMark, platform().secret)
+    await expect(store.set(null)).rejects.toThrow(/Preferences/)
+    // Never the keychain's older token: the sign-in stays as it was – the newer one, whose it is kept (T4183).
+    expect((await store.get())?.refreshToken).toBe('refresh-new')
+    expect(JSON.parse(kv.get('rd.phone.account') ?? 'null')).toEqual({ account: 'konto@example.com', accountId: 'user-1' })
+  })
+
   it('wpis pęku sprzed T4458 (z kontem), bez rd.phone.account w wartościach: start przepisuje konto', async () => {
     keychain.set(AUTH, saved('refresh-1'))
     kv.set(MARK, '1')

@@ -110,6 +110,11 @@ export class FakeIdb {
   abortNext = false
   /** `deleteDatabase` fails (WebKit's IndexedDB server in trouble). */
   failDelete = false
+  /** `deleteDatabase` says `blocked` first (another connection still closing), then succeeds. */
+  blockDelete = false
+  /** The opens from this count on never answer (counted from 0 over every `open`; null – all answer). */
+  hangOpenFrom: number | null = null
+  private opens = 0
 
   names(): string[] {
     return [...this.dbs.keys()]
@@ -123,14 +128,19 @@ export class FakeIdb {
         r.onerror?.()
         return
       }
-      this.dbs.delete(name)
-      r.onsuccess?.()
+      if (this.blockDelete) r.onblocked?.()
+      setTimeout(() => {
+        this.dbs.delete(name)
+        r.onsuccess?.()
+      }, 0)
     }, 0)
     return r
   }
 
   open(name: string, version: number): FakeRequest<FakeDb> {
     const r = new FakeRequest<FakeDb>()
+    const n = this.opens++
+    if (this.hangOpenFrom != null && n >= this.hangOpenFrom) return r
     setTimeout(() => {
       let db = this.dbs.get(name)
       if (!db) this.dbs.set(name, (db = new FakeDb(this)))

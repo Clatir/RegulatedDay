@@ -479,9 +479,12 @@ export class PhoneHost {
   }
 
   /**
-   * The copy cleared (`phone.ts`: another folder, signed out – after the mirror's reset; a copy given up – at the next start, D890):
-   * its days' marks go with it (T4190, T4667) – only then, never with a close whose copy stays (T4730). iOS's plan emptied as `close`
-   * does – a give-up's close the reload cut off left it (T4732). Failures only said: a mark left is a day offered again, no data lost.
+   * The copy cleared (`phone.ts`: another folder, signed out – after the mirror's reset; a copy given up – at the next start after
+   * `load`, D890, T4737): its days' marks go with it (T4190, T4667) – only then, never with a close whose copy stays (T4730). iOS's
+   * plan emptied as `close` does – a give-up's close the reload cut off left it (T4732); the signature's notice stays in it (D861).
+   * Failures only said: a `partial` mark left only has its day fetched again; a `noLogs` one keeps its day out of the older days'
+   * fetch (`oldLogDays`) for good – the next folder's logs of it never fetched – till a later forget takes it (a give-up's runs at every
+   * start while its mark stands).
    */
   async forgetCopy(): Promise<void> {
     this.noLogs = new Set()
@@ -726,8 +729,10 @@ export class PhoneHost {
     const f = this.folder()
     const on = this.notifyOn && this.prefs.notices.start5
     if (!f) {
-      // Switched off with no folder open: nothing of an earlier plan stays (T4180).
-      if (!on) await this.givePlan([])
+      // Switched off with no folder open: nothing of an earlier plan stays (T4180). No folder's copy here (signed out, another
+      // folder, a copy given up): no folder's notices to keep – the signature's alone (D861, T4738). A copy not open yet (opening,
+      // failed) – the plan made before stays, its notices come.
+      if (!on || !this.hasFolder()) await this.givePlan([])
       return []
     }
     const candidates = on ? await this.noticeCandidates(f) : []

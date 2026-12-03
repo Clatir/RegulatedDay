@@ -71,7 +71,8 @@ const warn = (msg: string, e: unknown): void => console.warn(msg, e)
  * The sign-in read and written. The token: in the keychain; in the phone's values only when the keychain refused its newest
  * write – read first then (the keychain's copy is older, T4459). Whose it is: the token's item's own, the phone's values when the
  * item does not say it (T4458, T4675). Signing out never fails for the keychain: the mark `SIGNED_OUT_KEY` comes first and stays
- * over the keychain's token when it refuses to remove it (T4660, T4735).
+ * over the keychain's token when it refuses to remove it (T4660, T4735); a mark that does not write fails it only with the keychain
+ * refusing too (T4742).
  */
 export function authStore(kv: KeyValue, secret: KeyValue | undefined): PhoneAuthStore {
   if (!secret) {
@@ -111,9 +112,17 @@ export function authStore(kv: KeyValue, secret: KeyValue | undefined): PhoneAuth
       if (!a) {
         // The mark first (T4735): from here the keychain's token – older than the values' copy, maybe another account's – is no
         // sign-in, wherever the sign-out stops; the values' copy (read before the mark) next, then the keychain. The mark goes only
-        // once the keychain removed the token – refused, it stays over it (T4660).
-        await kv.set(SIGNED_OUT_KEY, '1')
-        await kv.remove(AUTH_KEY)
+        // once the keychain removed the token – refused, it stays over it (T4660). A mark that does not write (T4742) is needed only
+        // when the keychain refuses: the keychain goes first then, the values' (newer) copy after it – a stop between leaves the newer
+        // token, never the keychain's; the keychain refusing too – the sign-out fails, the sign-in kept whole (whose it is too).
+        let markError: Error | null = null
+        try {
+          await kv.set(SIGNED_OUT_KEY, '1')
+        } catch (e) {
+          warn('znak wylogowania nie zapisał się', e)
+          markError = e instanceof Error ? e : new Error(String(e))
+        }
+        if (!markError) await kv.remove(AUTH_KEY)
         const removed = await secret.remove(AUTH_KEY).then(
           () => true,
           (e: unknown) => {
@@ -121,8 +130,12 @@ export function authStore(kv: KeyValue, secret: KeyValue | undefined): PhoneAuth
             return false
           }
         )
+        if (markError) {
+          if (!removed) throw markError
+          await kv.remove(AUTH_KEY)
+        }
         // A mark left over an empty keychain is harmless: the next start or sign-in takes it.
-        if (removed) await kv.remove(SIGNED_OUT_KEY).catch((e: unknown) => warn('znak wylogowania nie zniknął', e))
+        else if (removed) await kv.remove(SIGNED_OUT_KEY).catch((e: unknown) => warn('znak wylogowania nie zniknął', e))
         await kv.remove(ACCOUNT_KEY)
         return
       }

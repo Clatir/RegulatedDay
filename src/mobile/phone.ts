@@ -72,6 +72,8 @@ const DROP_FAILS_KEY = 'rd.phone.dropFailures'
 export const DROP_CLEAR_TRIES = 2
 /** Deleting the database waits this long at most (T4733): IndexedDB in trouble may never answer – the start never hangs on it. */
 export const DROP_DELETE_MS = 5_000
+/** The start's opening of the database and a given-up copy's clearing wait this long at most (T4744) – as the deletion's. */
+export const DB_WAIT_MS = 10_000
 /** Giving the copy up waits this long at most for the folder to close (T4671): a close that hangs never keeps the screen waiting. */
 export const GIVE_UP_CLOSE_MS = 5_000
 /** The copy in memory alone (T4733) – said, never silent. */
@@ -113,55 +115,86 @@ const authStore = (platform: Platform): PhoneAuthStore => keptAuth(platform.kv, 
 const inMemory = (): { files: Vfs; state: SyncPersistence } => ({ files: new Vfs(new MemoryPersistence(), { synced: syncedPath }), state: new MemorySyncPersistence() })
 
 /**
- * The mirror's own storage: IndexedDB, or memory when the browser refuses it (a private window). A copy given up on the failed
- * start's screen (D890) is cleared first, never read – its files never mix with another folder's first copy; with it its days' marks
- * and iOS's plan of its notices go (`forgetCopy` – a give-up's close the reload cut off, T4732). A clearing that fails fails the start
- * (T4672: the failed start's screen, the mark kept for the next one); failing again – the database deleted whole (`dropCopy`, T4733);
- * not deleted either – the copy in memory, said on every screen (`memoryOnly`), the mark kept: never a given-up copy read.
+ * The mirror's storage and a given-up copy's fate (D890): `cleared` – its files and the sync's state gone, `memory` – neither cleared
+ * nor deleted (or the database not opened): the mark stays. Its days' marks and iOS's plan go once the host has loaded (`start`, T4737).
  */
-async function storage(host: PhoneHost, kv: KeyValue): Promise<{ files: Vfs; state: SyncPersistence }> {
-  let db: IDBDatabase
-  try {
-    db = await openPhoneDb()
-  } catch (e) {
-    console.warn('IndexedDB niedostępne – lustro tylko w pamięci', e)
-    return inMemory()
-  }
-  if ((await kv.get(DROP_COPY_KEY)) === '1') {
-    const cleared = await dropCopy(db, kv)
-    await host.forgetCopy()
-    if (!cleared) {
-      set({ memoryOnly: true })
-      return inMemory()
-    }
-    db = cleared
-    await kv.remove(DROP_FAILS_KEY).catch((e: unknown) => console.warn('licznik nieudanych czyszczeń kopii nie zniknął', e))
-    await kv.remove(DROP_COPY_KEY)
-  }
-  return { files: new Vfs(new IdbVfsPersistence(db), { synced: syncedPath }), state: new IdbSyncPersistence(db) }
+interface Storage {
+  files: Vfs
+  state: SyncPersistence
+  dropped: 'cleared' | 'memory' | null
 }
 
 /**
- * A given-up copy cleared (D890): its files and the sync's state. A clearing that fails fails the start (T4672) – counted; the
- * `DROP_CLEAR_TRIES`-th in a row deletes the database whole and opens it anew (T4733). Null – not deleted either.
+ * The mirror's own storage: IndexedDB, or memory when it does not open (a private window; no answer in `DB_WAIT_MS` – T4744) – said
+ * on every screen (`memoryOnly`, T4739). A copy given up on the failed start's screen (D890) is cleared first, never read – its files
+ * never mix with another folder's first copy. A clearing that fails (or never ends – T4744) fails the start (T4672: the failed start's
+ * screen, the mark kept for the next one); failing again – the database deleted whole (`dropCopy`, T4733); not deleted either – the
+ * copy in memory, said on every screen, the mark kept: never a given-up copy read.
+ */
+async function storage(kv: KeyValue): Promise<Storage> {
+  const db = await openWithin(DB_WAIT_MS).catch((e: unknown) => {
+    console.warn('IndexedDB niedostępne – lustro tylko w pamięci', e)
+    return null
+  })
+  // A given-up copy whose database did not open is not read either: its days' marks go all the same (T4739).
+  const dropping = (await kv.get(DROP_COPY_KEY)) === '1'
+  if (!db) {
+    set({ memoryOnly: true })
+    return { ...inMemory(), dropped: dropping ? 'memory' : null }
+  }
+  if (!dropping) return { files: new Vfs(new IdbVfsPersistence(db), { synced: syncedPath }), state: new IdbSyncPersistence(db), dropped: null }
+  const cleared = await dropCopy(db, kv)
+  if (!cleared) {
+    set({ memoryOnly: true })
+    return { ...inMemory(), dropped: 'memory' }
+  }
+  return { files: new Vfs(new IdbVfsPersistence(cleared), { synced: syncedPath }), state: new IdbSyncPersistence(cleared), dropped: 'cleared' }
+}
+
+/** The phone's database opened, `ms` at most (T4740, T4744); one opened later is closed – no start gone on holds it. */
+function openWithin(ms: number): Promise<IDBDatabase> {
+  const opening = openPhoneDb()
+  return timed(opening, ms, 'IndexedDB: baza telefonu nie otworzyła się').catch((e: unknown) => {
+    void opening.then(
+      (late) => late.close(),
+      () => undefined
+    )
+    throw e
+  })
+}
+
+/**
+ * A given-up copy cleared (D890): its files and the sync's state, `DB_WAIT_MS` at most (T4744). A clearing that fails fails the start
+ * (T4672) – counted; the `DROP_CLEAR_TRIES`-th in a row – or a count that does not write (T4743) – deletes the database whole and
+ * opens it anew (T4733, each `DROP_DELETE_MS` at most – T4740). Null – not deleted either.
  */
 async function dropCopy(db: IDBDatabase, kv: KeyValue): Promise<IDBDatabase | null> {
   try {
-    await new IdbVfsPersistence(db).clear()
-    await new IdbSyncPersistence(db).clear()
+    const clear = async (): Promise<void> => {
+      await new IdbVfsPersistence(db).clear()
+      await new IdbSyncPersistence(db).clear()
+    }
+    await timed(clear(), DB_WAIT_MS, 'IndexedDB: czyszczenie kopii nie skończyło się')
     return db
   } catch (e) {
     const fails = (Number(await kv.get(DROP_FAILS_KEY).catch(() => null)) || 0) + 1
     if (fails < DROP_CLEAR_TRIES) {
-      await kv.set(DROP_FAILS_KEY, String(fails)).catch((err: unknown) => console.warn('licznik nieudanych czyszczeń kopii nie zapisał się', err))
-      throw e
+      const counted = await kv.set(DROP_FAILS_KEY, String(fails)).then(
+        () => true,
+        (err: unknown) => {
+          console.warn('licznik nieudanych czyszczeń kopii nie zapisał się', err)
+          return false
+        }
+      )
+      // Not counted: the next start would count from nothing again – the failed start's screen for good; the database goes now.
+      if (counted) throw e
     }
     console.warn('kopia porzucona znowu się nie wyczyściła – baza telefonu usuwana w całości', e)
   }
   db.close()
   try {
     await timed(deletePhoneDb(), DROP_DELETE_MS, 'IndexedDB: usuwanie bazy nie skończyło się')
-    return await openPhoneDb()
+    return await openWithin(DROP_DELETE_MS)
   } catch (e) {
     console.warn('baza telefonu nie usunęła się – kopia tylko w pamięci', e)
     return null
@@ -177,10 +210,20 @@ export async function startPhone(host: PhoneHost, platform: Platform): Promise<v
 }
 
 async function start(host: PhoneHost, platform: Platform): Promise<void> {
-  const { files, state } = await storage(host, platform.kv)
+  const { files, state, dropped } = await storage(platform.kv)
   await files.load()
   useVfs(files)
   await host.load()
+  if (dropped) {
+    // The given-up copy's days' marks and iOS's plan (a give-up's close the reload cut off – T4732) go only now: `load` read the marks
+    // first and the signature's date – the emptied plan keeps its notice (D861, T4737). Its mark goes after them: a start stopped
+    // before clears the (empty) copy and forgets them again.
+    await host.forgetCopy()
+    if (dropped === 'cleared') {
+      await platform.kv.remove(DROP_FAILS_KEY).catch((e: unknown) => console.warn('licznik nieudanych czyszczeń kopii nie zniknął', e))
+      await platform.kv.remove(DROP_COPY_KEY)
+    }
+  }
   const auths = authStore(platform)
   const tokens = new TokenSource(platform.tokenHttp, `${platform.authority}/token`, auths)
   const graph = new GraphClient({ http: platform.graphHttp, token: () => tokens.token(), renew: () => tokens.renew(), base: platform.graphBase })
@@ -240,7 +283,7 @@ export async function startFailed(e: unknown): Promise<void> {
 /**
  * The copy given up on the failed start's screen (D890, from the second failed start): „Inny folder” – the folder forgotten, the
  * sign-in kept; „Wyloguj” – the sign-in too. The copy – its changes not sent too (the screen warns) – is cleared at the next start
- * before it is read (`DROP_COPY_KEY`) with its days' marks and iOS's plan of its notices (`storage` – `forgetCopy`, T4730, T4732;
+ * before it is read (`DROP_COPY_KEY`) with its days' marks and iOS's plan of its notices (`start` – `forgetCopy`, T4730, T4732, T4737;
  * `close` here waited for `GIVE_UP_CLOSE_MS` at most); the app starts afresh. The mark comes first (a folder forgotten without it would
  * have its first copy over the old one's files); the folder forgotten next – failing, the mark goes again (T4671): nothing given up,
  * „Spróbuj ponownie” reads the copy as it was. The sign-in only after the folder (T4731): a folder kept is never left without whose it
@@ -256,6 +299,8 @@ export async function giveUpCopy(how: 'folder' | 'signout'): Promise<boolean> {
     set({ message: messageOf(e) })
     return false
   }
+  // A new give-up counts its clearings anew (T4743): a count left by an earlier one would delete the database at the first failure.
+  await kv.remove(DROP_FAILS_KEY).catch((e: unknown) => console.warn('licznik nieudanych czyszczeń kopii nie zniknął', e))
   await within(b.host.close().catch((e: unknown) => console.warn('folder nie zamknął się', e)), GIVE_UP_CLOSE_MS)
   try {
     await kv.remove(FOLDER_KEY)
