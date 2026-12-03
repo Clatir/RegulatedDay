@@ -12,7 +12,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { onModal } from '@renderer/lib/escape'
 import { setBarOpen, usePhoneChrome } from '@renderer/store/phoneChrome'
-import { AWAY_FLING_GAP_MS, AWAY_FLING_MS, AWAY_HIDE_PX, AWAY_ROOM_PX, AWAY_SETTLE_MS, AWAY_SHOW_PX, AWAY_START, awayStep, flingFrom, flingStep, useScrollAway, type Away, type AwaySample, type Fling } from '../../src/mobile/app/scrollAway'
+import { AWAY_FLING_GAP_MS, AWAY_FLING_MS, AWAY_HIDE_PX, AWAY_ROOM_PX, AWAY_SETTLE_MS, AWAY_SHOW_PX, AWAY_START, AWAY_TOP_PX, awayStep, flingFrom, flingStep, useScrollAway, type Away, type AwaySample, type Fling } from '../../src/mobile/app/scrollAway'
 
 const sample = (over: Partial<AwaySample>): AwaySample => ({ from: 0, to: 0, max: 2000, at: 10_000, user: true, hold: false, ...over })
 /** One finger's scroll through the positions, 16 ms apart, starting at `at`. */
@@ -67,6 +67,14 @@ describe('awayStep (D830)', () => {
     expect(run(AWAY_START, [0, 600], { user: false }).hidden).toBe(false)
     expect(awayStep(AWAY_START, sample({ from: null, to: 900 })).hidden).toBe(false)
     expect(awayStep(AWAY_START, sample({ from: null, to: 900 })).anchor).toBe(900)
+  })
+
+  it('element z zapasem w pionie ≤ AWAY_TOP_PX (pasek przesuwany w bok) tylko kotwiczy – nie pokazuje góry (przegląd, runda 2)', () => {
+    const hidden = run(AWAY_START, [300, 400])
+    expect(hidden.hidden).toBe(true)
+    const later = hidden.quietUntil + 1
+    expect(awayStep(hidden, sample({ from: 2, to: 0, max: AWAY_TOP_PX, at: later })).hidden).toBe(true)
+    expect(awayStep(hidden, sample({ from: 0, to: 2, max: 2, at: later })).hidden).toBe(true)
   })
 
   it('przewijanie w bok (scrollTop bez zmian) nic nie zmienia – także na górze', () => {
@@ -263,29 +271,65 @@ describe('useScrollAway – jeden nasłuch na korzeniu powłoki (D830)', () => {
     expect(usePhoneChrome.getState().hidden).toBe(false)
   })
 
-  it('pasek przewinięty w bok, gdy góra schowana, nie przywraca jej przy zmianie treści', async () => {
+  it('arkusz otwarty nad schowaną górą: jego przewijanie jej nie przejmuje – zamknięty arkusz nie przywraca góry; pod nim nic nie wraca (przegląd, runda 2)', async () => {
+    const sheet = createElement('div', { 'data-phone-sheet': '' }, createElement('div', { 'data-testid': 'sheet-body' }))
+    const draw = (children?: ReactNode, scroll = true) => act(async () => root!.render(createElement(Probe, { tab: 'main', children, scroll })))
+    await mount()
+    scrollTo(box(), 0)
+    scrollTo(box(), 400)
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+    // The block's sheet over the axis: its body scrolls by a finger.
+    await draw(sheet)
+    const body = document.querySelector<HTMLElement>('[data-testid="sheet-body"]')!
+    scrollTo(body, 0)
+    scrollTo(body, 200)
+    // Closed: the axis is still down – the top stays away.
+    await draw()
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+    // The sheet again; under it the axis gives way to an empty state: nothing comes back under the sheet – it does when the sheet closes.
+    await draw(sheet)
+    await draw(sheet, false)
+    touchAt(document.querySelector('[data-testid="sheet-body"]')!, 'touchstart')
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+    await draw(undefined, false)
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+  })
+
+  it('pasek przesuwany w bok (pionowo 2 px zapasu), gdy góra schowana, nie przywraca jej przy zmianie treści (przegląd, runda 2)', async () => {
     await mount('main', createElement('div', { 'data-testid': 'strip' }))
     scrollTo(box(), 0)
     scrollTo(box(), 400)
     const strip = document.querySelector<HTMLElement>('[data-testid="strip"]')!
-    Object.defineProperty(strip, 'scrollHeight', { configurable: true, value: 40 })
+    Object.defineProperty(strip, 'scrollHeight', { configurable: true, value: 42 })
     Object.defineProperty(strip, 'clientHeight', { configurable: true, value: 40 })
+    const at = (top: number) => {
+      Object.defineProperty(strip, 'scrollTop', { configurable: true, value: top })
+      act(() => void strip.dispatchEvent(new Event('scroll')))
+    }
+    // Sideways (its `scrollTop` the same), then the 2 px it has up and down.
     touchAt(strip, 'touchstart')
-    act(() => void strip.dispatchEvent(new Event('scroll')))
+    at(0)
+    at(0)
+    at(2)
     touchAt(strip, 'touchend')
     await act(async () => void strip.append(document.createElement('span')))
+    touchAt(strip, 'touchstart')
+    touchAt(strip, 'touchend')
     expect(usePhoneChrome.getState().hidden).toBe(true)
   })
 
-  it('koniec dotyku poza treścią (okno go słyszy) i przejście aplikacji w tło zerują palce – przewinięcie z kodu potem nic nie chowa (przegląd, runda 1)', async () => {
+  it('koniec dotyku elementu, który zniknął w trakcie (słyszy go tylko on sam), i przejście aplikacji w tło zerują palce – przewinięcie z kodu potem nic nie chowa (przegląd, rundy 1–2)', async () => {
     await mount()
     scrollTo(box(), 0, false)
-    touchAt(box(), 'touchstart')
-    // The finger lifted where the content does not hear it.
-    touchAt(window, 'touchend')
+    // The finger down on an element that leaves the page before the lift: its `touchend` reaches no ancestor and no window.
+    const gone = document.createElement('span')
+    document.querySelector('[data-testid="root"]')!.append(gone)
+    touchAt(gone, 'touchstart')
+    await act(async () => void gone.remove())
+    touchAt(gone, 'touchend')
     scrollTo(box(), 400, false)
     expect(usePhoneChrome.getState().hidden).toBe(false)
-    // A touch whose end nobody heard (its element gone); the app went to the background and back.
+    // A touch whose end nobody heard; the app went to the background and back.
     touchAt(box(), 'touchstart')
     act(() => void document.dispatchEvent(new Event('visibilitychange')))
     scrollTo(box(), 900, false)

@@ -9,9 +9,11 @@
  * while it is on the screen, and its momentum after the lift (D831 – as Safari; `flingStep`: the element the finger scrolled, scrolls coming
  * without a pause longer than `AWAY_FLING_GAP_MS`, `AWAY_FLING_MS` at most, the next touch ends it) – a wheel's the same way. The axis set to
  * „now” by the code, a tile scrolled into view before a tap (a tap scrolls nothing: no momentum), a position restored, an element seen for
- * the first time only re-anchor; so does a scroll sideways (`scrollTop` unchanged). After each change the layout settles for `AWAY_SETTLE_MS`: the content grew or shrank by
+ * the first time only re-anchor; so does a scroll sideways (`scrollTop` unchanged) and one of an element with no more than `AWAY_TOP_PX`
+ * to scroll up and down (a strip swiped sideways, rounding). After each change the layout settles for `AWAY_SETTLE_MS`: the content grew or shrank by
  * the strip's height and the browser may clamp its position (at the end of the content) – that is no finger's scroll back. Something open
- * over the content (a sheet, a dialog, a held tile, the unfolded bar) holds it as it is: nothing goes and nothing comes back under it.
+ * over the content (a sheet, a dialog, a held tile) holds it as it is: nothing goes and nothing comes back under it; what the window has
+ * open (its dialogs, the unfolded bar) – only while the window is in front, never under „Więcej” or „Telefon”.
  */
 import { useEffect, useRef, type RefObject } from 'react'
 import { modalOpen } from '@renderer/lib/escape'
@@ -51,7 +53,7 @@ export interface AwaySample {
 }
 
 export function awayStep(s: Away, x: AwaySample): Away {
-  if (x.from == null || x.hold) return { ...s, anchor: x.to }
+  if (x.from == null || x.hold || x.max <= AWAY_TOP_PX) return { ...s, anchor: x.to }
   if (x.to === x.from) return s
   if (x.to <= AWAY_TOP_PX) return s.hidden ? { hidden: false, anchor: x.to, quietUntil: x.at + AWAY_SETTLE_MS } : { ...s, anchor: x.to }
   if (x.at < s.quietUntil || !x.user) return { ...s, anchor: x.to }
@@ -102,21 +104,36 @@ export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, 
   tabNow.current = tab
   useEffect(() => {
     const el = root.current
-    const win = el?.ownerDocument.defaultView
-    if (!el || !win) return
+    if (!el) return
     let state = AWAY_START
     let last: EventTarget | null = null
     let lastTop = 0
-    // What took the top away (the last element that scrolled with room to scroll down while it was away – a strip swiped sideways has none).
+    // What keeps the top away: the element whose finger's scroll took it away or kept it away (moved up or down, with room to scroll – a
+    // strip swiped sideways never; a sheet's or a panel's own scroll, which holds the state, never).
     let hider: Element | null = null
-    // Fingers on the screen now; what this touch scrolled; the momentum it left. The end of a touch is heard by the whole window (a finger
-    // lifted outside the content); one never heard (its element gone from the page) is set right by the next touch's own list and by the
-    // app going to the background (`visibilitychange`).
+    // Fingers on the screen now; what this touch scrolled; the momentum it left.
     let fingers = 0
     let scrolled: EventTarget | null = null
     let fling: Fling | null = null
+    // A touch's end goes to the element it started on – also when that one left the page meanwhile (then nothing above it hears the end):
+    // each touch listens to its own element until its end (`ends` – the touches not ended yet). A touch begun outside the content is
+    // counted by the next touch's own list; the app going to the background (`visibilitychange`) starts from no finger.
+    const ends = new Set<AbortController>()
     const touch = (e: Event) => {
-      if (e.type === 'touchstart') recheck()
+      if (e.type === 'touchstart') {
+        recheck()
+        const own = e.target
+        if (own) {
+          const done = new AbortController()
+          const end = (ev: Event) => {
+            done.abort()
+            ends.delete(done)
+            touch(ev)
+          }
+          for (const type of ENDS) own.addEventListener(type, end, { passive: true, signal: done.signal })
+          ends.add(done)
+        }
+      }
       const before = fingers
       fingers = 'touches' in e ? (e as TouchEvent).touches.length : e.type === 'touchstart' ? fingers + 1 : 0
       if (e.type === 'touchstart') {
@@ -135,6 +152,10 @@ export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, 
       fling = null
     }
     const wheeled = () => void (fling = flingFrom(null, performance.now()))
+    const holding = (): boolean => {
+      const inWindow = tabNow.current === 'main'
+      return heldNow.current() || (inWindow && (usePhoneChrome.getState().barOpen || modalOpen())) || shownHolder(el.ownerDocument, inWindow)
+    }
     const onScroll = (e: Event) => {
       const t = e.target
       if (!(t instanceof Element)) return
@@ -145,22 +166,23 @@ export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, 
       const shown = usePhoneChrome.getState().hidden
       const known = t === last && shown === state.hidden
       if (shown !== state.hidden) state = { ...state, hidden: shown }
-      const inWindow = tabNow.current === 'main'
-      const hold = heldNow.current() || (inWindow && (usePhoneChrome.getState().barOpen || modalOpen())) || shownHolder(el.ownerDocument, inWindow)
+      const hold = holding()
       let user = fingers > 0
       if (user) scrolled = t
       else ({ fling, user } = flingStep(fling, t, at))
+      const moved = known && to !== lastTop
       state = awayStep(state, { from: known ? lastTop : null, to, max, at, user, hold })
       last = t
       lastTop = to
-      if (state.hidden && max > 0) hider = t
+      if (state.hidden && moved && user && !hold && scrolls(t)) hider = t
       setChromeHidden(state.hidden)
     }
-    // What took the top away gone (an empty state in place of the day's axis, a folder failed) or scrolling no more: no scroll could bring
-    // the top back – it comes back itself. Checked on a change of the content and on a touch, only while away (it reads the layout).
+    // What keeps the top away gone (an empty state in place of the day's axis, a folder failed) or scrolling no more: no scroll could bring
+    // the top back – it comes back itself. Checked on a change of the content and on a touch, only while away and nothing holds it (it
+    // reads the layout).
     const recheck = () => {
       if (!usePhoneChrome.getState().hidden || !hider) return
-      if (hider.isConnected && hider.scrollHeight - hider.clientHeight > AWAY_TOP_PX) return
+      if ((hider.isConnected && scrolls(hider)) || holding()) return
       hider = null
       setChromeHidden(false)
     }
@@ -169,8 +191,6 @@ export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, 
     const opts = { capture: true, passive: true } as const
     el.addEventListener('scroll', onScroll, opts)
     el.addEventListener('touchstart', touch, opts)
-    // The end of a touch anywhere – also one whose element left the content.
-    for (const type of ENDS) win.addEventListener(type, touch, opts)
     el.ownerDocument.addEventListener('visibilitychange', away)
     el.addEventListener('wheel', wheeled, opts)
     // A new screen or day of the window starts at its top: everything back.
@@ -182,7 +202,8 @@ export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, 
       watch.disconnect()
       el.removeEventListener('scroll', onScroll, opts)
       el.removeEventListener('touchstart', touch, opts)
-      for (const type of ENDS) win.removeEventListener(type, touch, opts)
+      for (const done of ends) done.abort()
+      ends.clear()
       el.ownerDocument.removeEventListener('visibilitychange', away)
       el.removeEventListener('wheel', wheeled, opts)
     }
@@ -191,3 +212,6 @@ export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, 
 }
 
 const ENDS = ['touchend', 'touchcancel'] as const
+
+/** An element with room to scroll up and down – one with `AWAY_TOP_PX` or less (a strip swiped sideways, rounding) has none. */
+const scrolls = (e: Element): boolean => e.scrollHeight - e.clientHeight > AWAY_TOP_PX
