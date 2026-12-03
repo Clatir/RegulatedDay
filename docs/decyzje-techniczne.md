@@ -402,3 +402,19 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4210 | `navigateOut` (dotknięcie powiadomienia) nie zamyka szybkiego wpisu. |
 | T4211 | `CasesPanel draggable` – w sekcji „Dzień” na telefonie bez przeciągania i bez `touch-none` (przewijanie palcem). |
 | T4212 | `foldSummary` z `plural` (`@shared/format`); szybki wpis ma `phone-quick-backdrop`. |
+| T4176 | Powiadomienie zaplanowane dla iOS, którego chwila minęła (iOS już pokazał): silnik paska go nie pokazuje drugi raz i zwraca true (`planned`, pamięć przez dobę). |
+| T4177 | Tło→pierwszy plan w trakcie wysyłania: licznik `turn`; koniec wysyłania „przed tłem” nie zatrzymuje harmonogramu, gdy w międzyczasie był powrót. |
+| T4178 | Inny folder: najpierw `syncNow`, przy niewysłanych zmianach pytanie („Połącz – N zmian przepadnie”); ten sam folder z lustrem – powrót do 'ready'; „Wróć” na ekranie folderu. |
+| T4179 | `SyncScheduler.stop()` czeka na trwający przebieg; jeden silnik naraz (`stopSync` przed `startSync`/`firstSync`); `forgetMirror`: stop → `host.close` → ostatni przebieg (obecność „closed”) → `vfs.reset`. |
+| T4180 | Plan iOS czyszczony w `close()` i przy wyłączeniu bez folderu; plan folderu zamkniętego w trakcie liczenia nie idzie do iOS. |
+| T4181 | `Notifications.show` → boolean, `blocked()` sprawdzane przy otwarciu i powrocie; przy odmowie iOS `notify` zwraca false (bez `notice.shown`), odmowa albo błąd → `onFailed`. |
+| T4182 | „Zaloguj ponownie” w ustawieniach telefonu przy stanie `auth`. |
+| T4183 | `/me` nieczytelne przy zachowanym folderze – odmowa „spróbuj ponownie”; `accountId` wyłącznie z `me.id`. |
+| T4184 | `main.tsx` montuje ekrany przed `startPhone`; `RD_PHONE_BOOT_OK` po pierwszym pokazaniu (`useEffect` w `PhoneApp`). |
+| T4185 | Komunikat „Folder danych nie otworzył się” znika, gdy ponowienie huba otworzy folder (`openedOut`). |
+| T4186 | `engine.init` w `beforeRun` harmonogramu aż do udanego odczytu; błąd → stan 'error' i ponowienie; harmonogram zastąpiony przed odczytem nie startuje. |
+| T4187 | Logi dni spoza okna przed `ritual`/`casesRitual`/`dayRuns`/`caseDays`/`monthEvents` (bez odmowy); `stats('all')` i `searchDays` – pobieranie w tle (`backfillLogs`), szukanie `complete: false` do końca. |
+| T4188 | `USE_EVERY_MS` = 30 s, obecność „used” stemplowana zegarem folderu (tym, którym mierzy `hub.seen`). |
+| T4189 | Dźwięk w planie iOS tylko w najbliższych 12 h (`SOUND_AHEAD_MS`); dalsze powiadomienia ciche (D806). |
+| T4091 | Zamiatanie sierot: zastąpiony X zostaje, gdy wrócił (w `seen` delty, przeniesiony albo `byId` ≠ `r.rel`). |
+| T4092 | `syncNow(force = true)`: przebieg wymuszony (start, powrót, „teraz”, `resume`) zamówiony w trakcie nieudanego rusza od razu; interwał, zmiana i ponowienie czekają na `nextAllowedAt` (uzupełnia T4089). |
