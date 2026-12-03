@@ -58,6 +58,7 @@ import type { DayRead } from './eventLog'
 import { UnknownRecordError, type DataFolder, type EditIn, type StepOutcome, type TimerClick } from './folder'
 import type { DayRun } from '@shared/engine/templateApply'
 import { nodeFs, type DataFs } from './fsio'
+import { HISTORY_AWAY } from './history'
 import { historyKey } from './records'
 import { seriesAnswer, seriesChange, seriesCreate, seriesEnd, seriesRemove, seriesUndo, type SeriesIo } from './series'
 import { DataService, STOP_TIMEOUT_MS, type ServiceOptions } from './service'
@@ -493,7 +494,7 @@ export class DataHub {
     const days = await Promise.all([-1, 0, 1].map((d) => f.recordView(paths.day(addDays(today, d))).catch((e: unknown) => `?${String(e)}`)))
     // The marker „przeniesiono do …” OneDrive brings from another computer shows without any other change.
     const moved = await this.movedTo()
-    return `${head}|${today}|${JSON.stringify(await this.records())}|${JSON.stringify(days)}|${read.events.length}|${f.unsynced}|${f.unavailable}|${JSON.stringify(this.service?.backup ?? null)}|${f.queue.questions().length}|${f.copyConflicts.size}|${f.leader.leader}|${JSON.stringify(moved)}|${f.computers.map((c) => `${c.id}:${c.appVersion ?? ''}`).join(',')}`
+    return `${head}|${today}|${JSON.stringify(await this.records())}|${JSON.stringify(days)}|${read.events.length}|${f.unsynced}|${f.unavailable}|${JSON.stringify(this.service?.backup ?? null)}|${f.queue.questions().length}|${f.copyConflicts.size}|${JSON.stringify(f.keptFromPhone())}|${f.leader.leader}|${JSON.stringify(moved)}|${f.computers.map((c) => `${c.id}:${c.appVersion ?? ''}`).join(',')}`
   }
 
   private async records(): Promise<Pick<DataView, 'rd' | 'templates' | 'lectures' | 'requests' | 'routines' | 'series' | 'seriesDays' | 'allDay' | 'attachments' | 'attachmentsUnread' | 'attachmentsMissing'>> {
@@ -594,7 +595,8 @@ export class DataHub {
       today: logicalDayOf(f ? f.clock.now() : Date.now()),
       calibration: f ? await f.calibrating() : false,
       moved: f ? await this.movedTo() : null,
-      pendingMove: this.pendingMove()
+      pendingMove: this.pendingMove(),
+      phoneKept: f?.keptFromPhone() ?? []
     }
   }
 
@@ -1597,11 +1599,13 @@ export class DataHub {
     }
     const q = f.queue.questions().find((x) => x.edit.id === id)
     let restoreFrom: RawRecord | undefined
-    // A record removed elsewhere comes back from its last version in the history, your fields laid over it.
+    // A record removed elsewhere comes back from its last version in the history, your fields laid over it. A phone fetches
+    // the history from OneDrive first (D837); not now – the question stays (never a record of your fields alone).
     if (q && q.outcome.status === 'removedElsewhere' && choice === 'mine') {
       const c = classify(q.edit.rel)
       if (c) {
         const { kind, id: rid } = historyKey(c)
+        if (!(await f.history.fetched(kind, rid))) throw new Error(HISTORY_AWAY)
         const last = (await f.history.list(kind, rid))[0]
         if (isPlain(last?.record)) restoreFrom = last.record
       }
@@ -1646,6 +1650,8 @@ export class DataHub {
   }
 
   async historyVersions(kind: string, id: string): Promise<HistoryVersion[]> {
+    // A phone: the record's versions on OneDrive fetched first (D837); not now – said, never a part of them.
+    if (!(await this.need().history.fetched(kind, id))) throw new Error(HISTORY_AWAY)
     return (await this.need().history.list(kind, id)).map((v) => ({ file: v.file, savedAt: v.savedAt, savedBy: v.savedBy, reason: v.reason, record: v.record }))
   }
 
@@ -1659,6 +1665,7 @@ export class DataHub {
     const f = this.need()
     const rel = relOf(kind, id)
     if (!rel) throw new Error('nieznany rekord')
+    if (!(await f.history.fetched(kind, id))) throw new Error(HISTORY_AWAY)
     const v = (await f.history.list(kind, id)).find((x) => x.file === file)
     if (!v || !isPlain(v.record)) throw new Error('nie ma takiej wersji')
     const entry = await this.restoreEntry(rel, v.record)

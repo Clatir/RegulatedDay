@@ -1,15 +1,6 @@
-// Docelowy katalog: tests/mobile/ (np. tests/mobile/sync-log.test.ts; importy względne jak z tests/mobile – `./fakeGraph`).
-// Uruchomienie: npx vitest run tests/mobile/sync-log.test.ts --reporter=dot
-// Na fa5417cc pada (2/2), sprawdzenia pomocnicze (plik pominięty, polski komunikat, stan bez kodu błędu) przechodzą:
-//   AssertionError: expected 'rd.phone.id=iphone-a1b2c3\nrd.phone.a…' to contain 'fail403'
-//   AssertionError: expected 'rd.phone.id=iphone-a1b2c3\nrd.phone.a…' to contain 'fail400'
-// S-11: `phone.ts` tworzy `SyncScheduler` bez `onError` – surowy błąd Graph (status, kod, tekst) pliku odrzuconego
-// i przebiegu przerwanego nie trafia nigdzie (T4081 zakłada „surowy błąd do onError”). Asercje sprawdzają tylko, że kod
-// błędu Graph zostaje w pamięci telefonu (kv) między uruchomieniami; nazwa klucza i postać wpisu – według poprawki.
-// Uwaga dla poprawki: kv trzyma też `rd.phone.auth` z tokenem odświeżania – dziennik do kopiowania nie może go zawierać.
-// The phone's start and connection (TEL3, `phone.ts`) over the fake OneDrive: the folder chosen again or another one, the
-// background and the front in a quick switch, signing out while the sync runs, signing in again with `/me` unreadable, a
-// folder opened by the hub's retry, the sync's state that would not load (review TEL3, round 1).
+// P-16 (przegląd telefonu – S-11, D840): dziennik synchronizacji na telefonie. Surowy błąd Graph (status, kod, tekst) pliku
+// odrzuconego i przebiegu przerwanego trafia do dziennika w pamięci telefonu (kv `rd.phone.syncLog`, ok. 200 wpisów), nigdy do
+// stanu ekranów ani z tokenem (kv trzyma też `rd.phone.auth`) czy treścią pliku.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paths } from '@shared/data/paths'
 import type * as PhoneModule from '../../src/mobile/phone'
@@ -18,6 +9,9 @@ import type { Platform } from '../../src/mobile/platform'
 import type { ServiceOptions } from '../../src/main/data/service'
 import type { HttpRequest } from '../../src/mobile/sync/http'
 import { REDIRECT_URI } from '../../src/mobile/sync/auth'
+import { GraphError } from '../../src/mobile/sync/graph'
+import { NetworkError } from '../../src/mobile/sync/http'
+import { SYNC_LOG_KEY, SYNC_LOG_MAX, SyncLog, errorLine, logText, scrub, useSyncLog } from '../../src/mobile/syncLog'
 import { FakeDrive } from './fakeGraph'
 
 const A = 'Dokumenty/Regulated Day'
@@ -186,5 +180,55 @@ describe('S-11: dziennik synchronizacji na telefonie (T4081 – surowy błąd do
     // Nothing of the error but its Polish text – not in the state, not in kv.
     expect(JSON.stringify(state())).not.toContain('fail400')
     expect(kept()).toContain('fail400')
+  })
+
+  it('dziennik nie trzyma tokenu: wpisy w kv `rd.phone.syncLog` bez tokenu logowania', async () => {
+    await connect()
+    drive.failWhen(/\/delta$/, 400, 50)
+    await phone.syncNow()
+    await vi.waitFor(() => expect(state().sync.state).toBe('error'))
+    const auth = JSON.parse(kv.get('rd.phone.auth') ?? '{}') as { refreshToken?: string; accessToken?: string }
+    const log = kv.get(SYNC_LOG_KEY) ?? ''
+    expect(log).toContain('fail400')
+    for (const t of [auth.refreshToken, auth.accessToken]) if (t) expect(log).not.toContain(t)
+    // The screen's list (its own store, apart from `usePhone`) has it too.
+    const shown = (await import('../../src/mobile/syncLog')).useSyncLog.getState().entries
+    expect(shown.some((e) => e.text.includes('Graph 400 fail400'))).toBe(true)
+  })
+})
+
+describe('dziennik synchronizacji – wpisy (D840)', () => {
+  const store = () => {
+    const m = new Map<string, string>()
+    return { m, get: async (k: string) => m.get(k) ?? null, set: async (k: string, v: string) => void m.set(k, v) }
+  }
+
+  it('bez tokenów i treści pliku: Bearer, pola tokenu, JWT, cytat parsera JSON', () => {
+    const jwt = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlLWhlcmU'
+    const out = scrub(`Bearer abc.def refresh_token=SEKRET1&code=SEKRET2 {"access_token":"SEKRET3"} ${jwt} Unexpected token 'x', "tajna notatka" is not valid JSON`)
+    for (const secret of ['abc.def', 'SEKRET1', 'SEKRET2', 'SEKRET3', jwt, 'tajna notatka']) expect(out).not.toContain(secret)
+    expect(scrub('x'.repeat(1000)).length).toBe(400)
+  })
+
+  it('błąd Graph z kodem i plikiem; ten sam błąd z rzędu – jeden wpis z licznikiem; najwyżej 200 wpisów', async () => {
+    expect(errorLine(new GraphError(403, 'accessDenied', 'Access denied'), 'requests/a.json')).toBe('requests/a.json: Graph 403 accessDenied – Access denied')
+    const s = store()
+    let now = 1_000
+    useSyncLog.setState({ entries: [] })
+    const log = new SyncLog(s, () => now)
+    await log.load()
+    log.add(new NetworkError())
+    now += 10_000
+    log.add(new NetworkError())
+    expect(useSyncLog.getState().entries).toMatchObject([{ count: 2, at: 11_000 }])
+    for (let i = 0; i < SYNC_LOG_MAX + 5; i++) log.add(new GraphError(500, `e${i}`, 'x'))
+    await log.saved()
+    const kept = JSON.parse(s.m.get(SYNC_LOG_KEY)!) as unknown[]
+    expect(kept.length).toBe(SYNC_LOG_MAX)
+    expect(logText(useSyncLog.getState().entries).split('\n')[0]).toContain(`e${SYNC_LOG_MAX + 4}`)
+    // The next start reads them back.
+    useSyncLog.setState({ entries: [] })
+    await new SyncLog(s, () => now).load()
+    expect(useSyncLog.getState().entries.length).toBe(SYNC_LOG_MAX)
   })
 })

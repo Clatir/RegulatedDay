@@ -7,7 +7,7 @@
  * (E3 asks, „Przyjmij nowsze” answers many at once). Fields this version does not know stay in the file.
  */
 import { join } from 'node:path'
-import { BROKEN_WHY, classify, historyKey, paths } from '@shared/data/paths'
+import { BROKEN_WHY, classify, historyKey, isPhoneCopy, paths } from '@shared/data/paths'
 import { deepEqual, merge3, type MergeConflict } from '@shared/data/merge'
 import { dayRemovals, type RemovalMarks } from '@shared/data/removed'
 import { earlierOnce, laterWins, quietChange } from '@shared/model/rd'
@@ -147,19 +147,26 @@ export class RecordStore {
    * has are taken, the same ones stay, and fields with different values on both sides are the conflicts left to ask
    * (then nothing is written and the copy stays). Both versions go to the history.
    */
-  async joinCopy(copyRel: string, canonicalRel: string, answer?: (c: MergeConflict) => 'mine' | 'theirs'): Promise<{ joined: boolean; conflicts: MergeConflict[] }> {
+  async joinCopy(copyRel: string, canonicalRel: string, answer?: (c: MergeConflict) => 'mine' | 'theirs'): Promise<{ joined: boolean; conflicts: MergeConflict[]; kept?: boolean }> {
     const [copy, canon] = await Promise.all([this.read(copyRel), this.read(canonicalRel)])
     if (copy.status !== 'ok') return { joined: false, conflicts: [] }
     if (canon.status === 'missing') {
       // The record was removed on purpose (its last version in the history is the deletion): it stays removed and the
       // copy's content goes to the history – a copy never brings back quietly a record removed (spec, A3-11).
       // (Other copies kept on the way never count – a second copy of the record finds the deletion still.) A copy whose
-      // content could not be kept stays where it is, tried again later.
+      // content could not be kept stays where it is, tried again later. A phone's copy (`-IPHONE-`, D889) never brings back
+      // a record whose file is gone otherwise either (moved out of the data folder, deleted in Explorer – D885): the phone's
+      // change goes to the record's history (`kept` – the window says so), to be restored from there.
       const c = classify(canonicalRel)
       const key = c ? historyKey(c) : null
-      if (key && (await this.o.history.lastReason(key.kind, key.id, ['conflict'])) === 'delete') {
+      const removed = !!key && (await this.o.history.lastReason(key.kind, key.id, ['conflict'])) === 'delete'
+      const phone = !removed && isPhoneCopy(copyRel)
+      if (key && (removed || phone)) {
         if (!(await this.o.history.snapshot(key.kind, key.id, copy.value, 'conflict'))) return { joined: false, conflicts: [] }
-      } else await this.put(canonicalRel, copy.value, null)
+        await this.drop(copyRel, copy.value)
+        return { joined: true, conflicts: [], ...(phone ? { kept: true } : {}) }
+      }
+      await this.put(canonicalRel, copy.value, null)
       await this.drop(copyRel, copy.value)
       return { joined: true, conflicts: [] }
     }

@@ -392,6 +392,30 @@ describe('folder danych', () => {
     expect(existsSync(join(dataDir, rel))).toBe(false)
   })
 
+  it('D889: kopia -IPHONE- rekordu przeniesionego poza folder danych (bez „Usuń”) nie wskrzesza go – zmiana z telefonu idzie do historii z informacją', async () => {
+    const f = await make()
+    const rel = paths.record('request', 'r1')
+    await f.folder.edit([{ rel, create: true, edits: [{ path: ['id'], base: undefined, value: 'r1' }, { path: ['title'], base: undefined, value: 'zakupy' }] }])
+    await f.advance(1)
+    // Moved out of the data folder in Explorer: no removal of RD, no `delete` in the history.
+    renameSync(join(dataDir, rel), join(root, 'r1-wyniesiony.json'))
+    const copy = 'requests/r1-IPHONE-20261021T101500.json'
+    writeFileSync(join(dataDir, copy), JSON.stringify({ id: 'r1', title: 'zakupy i apteka' }))
+    f.now += 61_000
+    await f.advance(1)
+    expect(existsSync(join(dataDir, rel))).toBe(false)
+    expect(existsSync(join(dataDir, copy))).toBe(false)
+    expect((await f.folder.history.list('request', 'r1')).some((s) => s.reason === 'conflict' && (s.record as { title: string }).title === 'zakupy i apteka')).toBe(true)
+    expect(f.folder.keptFromPhone().map((k) => k.rel)).toEqual([rel])
+    // OneDrive's own copy of a computer (no phone): as before – the record comes from it (no removal in the history).
+    const rel2 = paths.record('request', 'r2')
+    writeFileSync(join(dataDir, 'requests', 'r2-LAPTOP.json'), JSON.stringify({ id: 'r2', title: 'poczta' }))
+    f.now += 61_000
+    await f.advance(1)
+    expect(JSON.parse(readFileSync(join(dataDir, rel2), 'utf8')).title).toBe('poczta')
+    expect(f.folder.keptFromPhone().map((k) => k.rel)).toEqual([rel])
+  })
+
   it('stare zdarzenie innego komputera z zegara, który był rok z przodu, nie wstrzymuje zadań, gdy jego nowsze są zgodne', async () => {
     const f = await make()
     mkdirSync(join(dataDir, paths.logDir(DAY)), { recursive: true })

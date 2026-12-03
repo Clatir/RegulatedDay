@@ -116,7 +116,10 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
    folderem**; przy kilku wybierz właściwy z listy. Folderu nie zakładasz na telefonie – zakłada go komputer.
 3. **Pierwsza kopia.** Telefon pobiera folder (plan, ustawienia, ostatnie 98 dni dzienników); pasek pokazuje postęp.
    Starsze dni i załączniki pobiera na żądanie. Potem otwiera się „Dziś”. Od tej chwili aplikacja startuje z kopii
-   w telefonie, także bez sieci.
+   w telefonie, także bez sieci. Gdy pierwsza kopia się przerwie (zamknięta aplikacja, brak sieci), po ponownym
+   uruchomieniu wraca jej ekran z postępem i kończy pobieranie przed „Dziś”; bez sieci – „Spróbuj ponownie”, a po powrocie
+   do aplikacji albo sieci kopia wznawia się sama (D838, D855). Telefon prosi iOS o trwałą pamięć; gdy iOS mimo to usunie
+   kopię, telefon pobiera ją od nowa i mówi, że zmiany niewysłane wcześniej mogły przepaść (D851).
 4. **Powiadomienia (D806, D819).** W Więcej → **Telefon** → „Powiadomienia na telefonie” – włącz, a iOS zapyta o zgodę.
    Telefon planuje z wyprzedzeniem zwykłe powiadomienia (np. „za 5 min” przed blokiem); plan odświeża się przy
    każdym przejściu w tło i co 10 minut na pierwszym planie, więc **otwórz aplikację co kilka dni**. Dźwięk jest tylko
@@ -152,7 +155,17 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
 - Bez sieci zmiany zapisują się w telefonie i wysyłają, gdy sieć wróci. Przed zmianą folderu telefon ostrzega o
   zmianach, które nie zdążyły wyjść.
 - **Konflikt:** gdy plik zmienił się na OneDrive, a telefon ma swoją zmianę, nic nie przepada – wersja z telefonu
-  trafia obok jako kopia z końcówką `-IPHONE-<czas>`, a RD pyta o nią jak o zmianę z drugiego komputera.
+  trafia obok jako kopia z końcówką `-IPHONE-<czas>`, a RD pyta o nią jak o zmianę z drugiego komputera. Gdy rekordu
+  nie ma już w folderze danych (przeniesiony albo usunięty poza RD), komputer nie przywraca go z takiej kopii – zmiana
+  z telefonu trafia do Historii rekordu, z krótką informacją (D885, D889).
+- **Historia (D837):** ta sama na telefonie i komputerach – telefon wysyła swoje wersje na OneDrive, a wersje rekordu
+  pobiera, gdy je otwierasz (Historia, „Ostatnio usunięte”, przywracanie). Bez sieci wersji, których telefon jeszcze nie
+  ma, nie otworzysz, a łączenie kopii konfliktowej rekordu, którego pliku nie ma, czeka na sieć.
+- **Miejsce w telefonie (D844):** załączniki i dni starsze niż 98 dni, nieotwierane na telefonie od 30 dni, znikają
+  z telefonu (nie z OneDrive) i pobierają się znowu przy otwarciu, gdy jest sieć.
+- **Błędy:** błąd zapisu w pamięci telefonu podaje przyczynę (np. „Brak miejsca w pamięci telefonu – zwolnij miejsce,
+  zmiany czekają”, D853). Więcej → **Telefon** → „Dziennik synchronizacji” – ok. 200 ostatnich błędów synchronizacji
+  (bez tokenów i treści plików) z przyciskiem „Kopiuj” do schowka (D840).
 
 ## Prywatność
 

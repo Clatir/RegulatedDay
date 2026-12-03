@@ -8,10 +8,10 @@
  * and the return to the front do not); a sign-in needed stops it until the user signs in again. Graph's errors are told in
  * Polish (`graphErrorText`), the error itself goes to `onError` (the log).
  */
-import { AuthError, GraphError, graphErrorText, isThrottled } from './graph'
+import { AuthError, GraphError, UPLOAD_TIMEOUT, graphErrorText, isThrottled } from './graph'
 import { NetworkError } from './http'
 import { SignInError } from './auth'
-import { RootGoneError, UnkeptPushError, type FailedFile, type LeftRecord, type PullResult, type PushResult, type SyncEngine } from './engine'
+import { RootGoneError, UnkeptPushError, type FailedFile, type LeftRecord, type PullResult, type PushResult, type RunSink, type SyncEngine } from './engine'
 
 export type SyncState = 'idle' | 'syncing' | 'offline' | 'auth' | 'error'
 
@@ -40,8 +40,8 @@ export interface SchedulerOptions {
   onStatus?: (s: SyncStatus) => void
   /** Before each run: the data store's saves in flight finish first (their files go up in this run). */
   beforeRun?: () => Promise<void>
-  /** A run failed or skipped files: the error as it came (Graph's own text) for the log. */
-  onError?: (e: unknown) => void
+  /** A run failed or skipped files: the error as it came (Graph's own text) for the log (P-16) – a file's with its path. */
+  onError?: (e: unknown, rel?: string) => void
   /**
    * `beforeRun` failed with this – the changes made here go up all the same (the phone's storage, D834); any other failure of
    * it – nothing is sent in that run (the engine's state was never read).
@@ -179,18 +179,25 @@ export class SyncScheduler {
   private async run(pushFirst: boolean): Promise<void> {
     if (this.status.state === 'auth') return
     this.set({ state: 'syncing', message: null })
-    // What the run's pull and pushes did – told also when the run fails after them (the phone's storage, D834).
+    // What the run's pull and pushes did – told also when the run fails after them (the phone's storage, D834; the records left as
+    // copies and their copies come into `sink` as the engine makes them – a pull or push failing after them never loses them).
     const copies: string[] = []
     const failed: FailedFile[] = []
     const left: LeftRecord[] = []
+    const sink: RunSink = { copies, left }
     const took = (r: PullResult | PushResult): void => {
-      copies.push(...r.copies)
-      failed.push(...r.failed)
-      left.push(...r.left)
+      for (const c of r.copies) if (!copies.includes(c)) copies.push(c)
+      for (const l of r.left) if (!left.some((x) => x.rel === l.rel && x.copy === l.copy)) left.push(l)
+      // A file refused by the push before the pull and again after it (the background, P-13): once – its latest refusal.
+      for (const f of r.failed) {
+        const i = failed.findIndex((x) => x.rel === f.rel)
+        if (i >= 0) failed.splice(i, 1)
+        failed.push(f)
+      }
     }
     const push = async (): Promise<void> => {
       try {
-        took(await this.engine.push())
+        took(await this.engine.push(sink))
       } catch (e) {
         // Sent, its marks not kept (P-1, D834): its copies and refused files all the same.
         if (e instanceof UnkeptPushError) took(e.result)
@@ -210,7 +217,7 @@ export class SyncScheduler {
             earlyFailed = true
             throw e
           })
-        took(await this.engine.pull((done, total) => this.set({ progress: total > 20 ? { done, total } : null })))
+        took(await this.engine.pull((done, total) => this.set({ progress: total > 20 ? { done, total } : null }), sink))
       } catch (e) {
         // The pull failed (a file OneDrive keeps refusing with 5xx, the phone's storage – P-1, D834, P-12): the changes made here
         // go up anyway (`If-Match` keeps OneDrive's newer versions) – not without a connection or a sign-in, nor into a folder
@@ -223,15 +230,18 @@ export class SyncScheduler {
         throw e
       }
       await push()
-      this.failures = 0
-      this.nextAllowedAt = 0
-      for (const f of failed) this.o.onError?.(f.error)
+      for (const f of failed) this.o.onError?.(f.error, f.rel)
       this.set({ state: 'idle', progress: null, lastSync: new Date().toISOString(), pending: this.engine.pending(), copies, failed, left, message: failedText(failed) })
+      // Only large files that did not make it in time (a slow uplink or a connection dying – P-14): the pause grows as after a
+      // failure – the next run would wait as long for them again.
+      if (failed.length && failed.every((f) => f.error instanceof GraphError && f.error.code === UPLOAD_TIMEOUT)) this.pause(null)
+      else {
+        this.failures = 0
+        this.nextAllowedAt = 0
+      }
     } catch (e) {
       this.o.onError?.(e)
-      for (const f of failed) this.o.onError?.(f.error)
-      this.failures++
-      const wait = this.backoff[Math.min(this.failures - 1, this.backoff.length - 1)]!
+      for (const f of failed) this.o.onError?.(f.error, f.rel)
       const done = { progress: null, pending: this.engine.pending(), copies, failed, left }
       if (e instanceof AuthError || e instanceof SignInError) {
         this.set({ ...done, state: 'auth', message: e.message })
@@ -245,14 +255,25 @@ export class SyncScheduler {
         const msg = e instanceof GraphError ? graphErrorText(e) : e instanceof Error ? e.message : String(e)
         this.set({ ...done, state: 'error', message: msg })
       }
-      this.nextAllowedAt = Date.now() + wait
-      if (!this.stopped) {
-        if (this.timer) clearTimeout(this.timer)
-        this.timer = setTimeout(() => {
-          this.timer = null
-          void this.syncNow(false)
-        }, wait)
-      }
+      this.pause(e)
+    }
+  }
+
+  /**
+   * The pause after a failed run (`backoffMs`, longer each time): no run of the interval or of a change before it ends, the retry
+   * then. OneDrive limiting the requests (`isThrottled`) – at least as long as it asked (`Retry-After`).
+   */
+  private pause(e: unknown): void {
+    this.failures++
+    let wait = this.backoff[Math.min(this.failures - 1, this.backoff.length - 1)]!
+    if (isThrottled(e)) wait = Math.max(wait, ((e as GraphError).retryAfter ?? 0) * 1000)
+    this.nextAllowedAt = Date.now() + wait
+    if (!this.stopped) {
+      if (this.timer) clearTimeout(this.timer)
+      this.timer = setTimeout(() => {
+        this.timer = null
+        void this.syncNow(false)
+      }, wait)
     }
   }
 

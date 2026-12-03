@@ -112,6 +112,27 @@ export function graphErrorText(e: GraphError): string {
 /** A large file's upload given up for no answer in time (`TimeoutError`): that file's failure – the next changes still go. */
 export const UPLOAD_TIMEOUT = 'uploadTimeout'
 
+/**
+ * No answer in time to a file's content sent (the simple upload's PUT, a part of an upload session) – not to the requests
+ * around it (the session made, asked where it stands): only this one can be a slow uplink rather than no connection (P-14).
+ */
+export class UploadBodyTimeout extends TimeoutError {
+  constructor(message?: string) {
+    super(message)
+    this.name = 'UploadBodyTimeout'
+  }
+}
+
+/** A content's PUT: its `TimeoutError` – `UploadBodyTimeout`. */
+async function sendingBody<T>(put: () => Promise<T>): Promise<T> {
+  try {
+    return await put()
+  } catch (e) {
+    if (e instanceof TimeoutError && !(e instanceof UploadBodyTimeout)) throw new UploadBodyTimeout(e.message)
+    throw e
+  }
+}
+
 /** OneDrive limits the requests now (429, or 503 with `Retry-After`): nothing more is asked of it in this run. */
 export const isThrottled = (e: unknown): boolean => e instanceof GraphError && (e.status === 429 || (e.status === 503 && e.retryAfter != null))
 
@@ -149,14 +170,14 @@ const encodePath = (rel: string) =>
     .map((s) => encodeURIComponent(s))
     .join('/')
 
-/** `Retry-After` in seconds (a number or an HTTP date); null – none given. */
+/** `Retry-After` in seconds (a number or an HTTP date); null – none given, or none that can be read (never „at once”). */
 function retryAfterOf(res: HttpResponse): number | null {
   const raw = res.headers['retry-after']?.trim()
   if (!raw) return null
   const s = Number(raw)
   if (Number.isFinite(s)) return Math.max(0, s)
   const at = Date.parse(raw)
-  return Number.isFinite(at) ? Math.max(0, Math.round((at - Date.now()) / 1000)) : 0
+  return Number.isFinite(at) ? Math.max(0, Math.round((at - Date.now()) / 1000)) : null
 }
 
 function errorOf(res: HttpResponse): GraphError {
@@ -333,7 +354,7 @@ export class GraphClient {
     const behavior = opts.newOnly ? 'fail' : 'replace'
     const headers: Record<string, string> = { 'Content-Type': 'application/octet-stream' }
     if (opts.ifMatch) headers['If-Match'] = opts.ifMatch
-    const res = await this.request('PUT', `/me/drive/items/${folderId}:/${encodePath(rel)}:/content?@microsoft.graph.conflictBehavior=${behavior}`, { body: data, headers })
+    const res = await sendingBody(() => this.request('PUT', `/me/drive/items/${folderId}:/${encodePath(rel)}:/content?@microsoft.graph.conflictBehavior=${behavior}`, { body: data, headers }))
     if (res.status === 412 || res.status === 409 || res.status === 404) return { ok: false, status: res.status }
     if (res.status < 200 || res.status >= 300) throw errorOf(res)
     return { ok: true, item: normalItem(res.json as DriveItem) }
@@ -358,7 +379,7 @@ export class GraphClient {
       let start = 0
       while (start < data.length) {
         const end = Math.min(start + UPLOAD_PART, data.length)
-        const part = await this.request('PUT', url, { body: data.subarray(start, end), headers: { 'Content-Range': `bytes ${start}-${end - 1}/${data.length}` }, auth: false })
+        const part = await sendingBody(() => this.request('PUT', url, { body: data.subarray(start, end), headers: { 'Content-Range': `bytes ${start}-${end - 1}/${data.length}` }, auth: false }))
         if (part.status === 202) {
           start = end
           continue

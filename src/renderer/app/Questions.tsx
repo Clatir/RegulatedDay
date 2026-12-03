@@ -3,7 +3,7 @@
  * too, or the record was removed on another computer – never decided quietly. Each one: „Zostaw moje” or „Przyjmij z
  * innego komputera”; „Przyjmij nowsze” answers all of them at once by the time of each change.
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { EditQuestion } from '@shared/api'
 import { countLabel, plural } from '@shared/format'
 import { dayFileFrom } from '@shared/model/plan'
@@ -37,6 +37,29 @@ export function ProblemsBanner() {
       ))}
     </div>
   )
+}
+
+/** The notices of a phone's change kept in the history (D889) already shown in this window: `<rel>@<at>`. */
+const keptShown = new Set<string>()
+
+/** The words of a phone's change of a record gone from the data folder, kept in its history (D889). */
+export function phoneKeptText(title: string): string {
+  return `Zmiana z telefonu: ${title} – tego pliku nie ma w folderze danych (przeniesiony albo usunięty poza RD), więc rekord nie wrócił. Zmiana jest w Historii.`
+}
+
+/** D889: a phone's change of a record gone from the data folder went to its history – said once, with „Historia”. */
+export function PhoneKeptNotice() {
+  const kept = useData((s) => s.view?.phoneKept)
+  const requests = useData((s) => s.requests)
+  useEffect(() => {
+    for (const k of kept ?? []) {
+      const key = `${k.rel}@${k.at}`
+      if (keptShown.has(key)) continue
+      keptShown.add(key)
+      toast(phoneKeptText(recordTitle(k.rel, requests)), 'info', 12_000, historyKeyOfRel(k.rel) ? { label: 'Historia', run: () => openHistoryOf(k.rel) } : undefined)
+    }
+  }, [kept, requests])
+  return null
 }
 
 export function QuestionsBanner() {

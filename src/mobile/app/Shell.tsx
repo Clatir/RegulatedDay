@@ -29,6 +29,7 @@ import { usePhoneChrome } from '@renderer/store/phoneChrome'
 import { dismissMessage, dismissNotes, dismissStorage, dismissVersionWarning, useBanners, WHATS_NEW_EMPTY } from '../banners'
 import { phoneHost } from '../hostRef'
 import { usePhone } from '../phone'
+import type { LeftRecord } from '../sync/engine'
 import { leftText } from '../sync/scheduler'
 import { PhoneSettings, syncText } from './PhoneSettings'
 import { useScrollAway } from './scrollAway'
@@ -105,15 +106,20 @@ function SyncLine() {
  */
 export function LeftNotice() {
   const left = usePhone((s) => s.sync.left)
-  const told = useRef(left)
   useEffect(() => {
-    if (left === told.current) return
-    told.current = left
+    if (left === leftTold) return
+    leftTold = left
     const text = leftText(left)
     if (text) toast(text, 'info', 10_000)
   }, [left])
   return null
 }
+
+/**
+ * The run's list of records left as copies already told (its array – one for each run): kept beyond the shell's mount, so a run
+ * before it (the first copy, a screen without the shell) is told once it mounts, and never twice.
+ */
+let leftTold: readonly LeftRecord[] | null = null
 
 /** „×” of the banners at the top (D826, D828, D829): a touch target of 44 px. */
 function DismissButton({ onClick, testId }: { onClick: () => void; testId: string }) {

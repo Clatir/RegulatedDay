@@ -80,6 +80,15 @@ export function isConflictSuffix(rest: string): boolean {
   return /^-[A-Za-z0-9][A-Za-z0-9-]*$/.test(rest) && /[A-Z]/.test(rest)
 }
 
+/** The mark of a phone's conflict copies (upper case: a computer tells it from an id – `isConflictSuffix`; T4001, T4064). */
+export const PHONE_COPY_MARK = 'IPHONE'
+
+/** A phone's conflict copy of a record or the settings: `<nazwa>-IPHONE-<RRRRMMDDTHHMMSS>[-n].json` (T4064, D885, D889). */
+export function isPhoneCopy(rel: string): boolean {
+  const p = toPosix(rel)
+  return !!classify(p)?.conflict && new RegExp(`-${PHONE_COPY_MARK}-\\d{8}T\\d{6}(?:-\\d+)?\\.json$`).test(p)
+}
+
 interface Pattern {
   kind: FileKind
   re: RegExp

@@ -275,4 +275,18 @@ describe('rekord zniknął z folderu danych na komputerze, zmieniony na telefoni
     act(() => usePhone.setState({ sync: { ...idle, left: [] } }))
     expect(texts()).toHaveLength(1)
   })
+
+  it('przebieg przed pokazaniem powłoki (pierwsza kopia): komunikat, gdy powłoka się pojawi – raz, także po ponownym zamontowaniu', () => {
+    const idle = usePhone.getState().sync
+    useUi.setState({ toasts: [] })
+    const left = [{ rel: 'requests/r3.json', copy: 'requests/r3-IPHONE-20261021T101500.json' }]
+    usePhone.setState({ sync: { ...idle, left } })
+    render(LeftNotice)
+    const texts = () => useUi.getState().toasts.map((t) => t.text)
+    expect(texts()).toHaveLength(1)
+    expect(texts()[0]).toContain('requests/r3.json')
+    act(() => root?.unmount())
+    render(LeftNotice)
+    expect(texts()).toHaveLength(1)
+  })
 })

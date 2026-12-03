@@ -131,8 +131,9 @@ describe('P-1 (T-3): połączenie z IndexedDB utracone (iOS)', () => {
     const factory = fake as unknown as IDBFactory
     let opened = 0
     const handle = new PhoneDb(await openPhoneDb(PHONE_DB, factory), () => (opened++, openPhoneDb(PHONE_DB, factory)))
-    fake.abortNext = true
-    await expect(new IdbVfsPersistence(handle).write([entry('/rd/b.json')], [])).rejects.toMatchObject({ name: 'StorageError', lost: false, message: expect.stringMatching(/brak miejsca/) })
+    // WebKit's abort of a full disk carries `QuotaExceededError` (D853 – its words).
+    fake.abortNext = Object.assign(new Error('quota'), { name: 'QuotaExceededError' })
+    await expect(new IdbVfsPersistence(handle).write([entry('/rd/b.json')], [])).rejects.toMatchObject({ name: 'StorageError', lost: false, message: expect.stringMatching(/Brak miejsca/) })
     expect(opened).toBe(0)
   })
 })

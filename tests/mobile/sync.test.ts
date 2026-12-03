@@ -109,13 +109,17 @@ describe('telefon: co trzyma lustro (T4002)', () => {
     expect(LOG_WINDOW_DAYS).toBe(98)
   })
 
-  it('w górę idzie każdy log i dodany tu plik załącznika; stan telefonu i reszta historii nigdy', () => {
+  it('w górę idzie każdy log, dodany tu plik załącznika i wersja rekordu z historii (D837); stan telefonu nigdy', () => {
     expect(uploaded(paths.log('2025-01-01', PHONE))).toBe(true)
     expect(uploaded('attachments/a1/zdjecie.jpg')).toBe(true)
-    expect(uploaded('.history/request/r1/a.json')).toBe(false)
+    expect(uploaded('.history/request/r1/a.json')).toBe(true)
+    // Versions of records: on demand (their names from the delta), never kept whole by the pulls.
+    expect(mirrored('.history/request/r1/a.json', DAY)).toBe(false)
+    expect(uploaded('.history/request/.r1/a.json')).toBe(false)
+    expect(uploaded('.history/request/r1/x/a.json')).toBe(false)
     expect(syncedPath(absOf(REQ))).toBe(true)
     expect(syncedPath('/state/rd/journal.v1.jsonl')).toBe(false)
-    expect(syncedPath(absOf('.history/day/2026-10-21/a.json'))).toBe(false)
+    expect(syncedPath(absOf('.history/day/2026-10-21/a.json'))).toBe(true)
   })
 
   it('pliki jednego urządzenia (obecność, log, oceny, notatki usunięć) idą w całości; rekordy z wersją, którą zastępują', () => {
@@ -123,6 +127,7 @@ describe('telefon: co trzyma lustro (T4002)', () => {
     expect(isOwnFile(paths.log(DAY, PHONE))).toBe(true)
     expect(isOwnFile(paths.grades('2026', PHONE))).toBe(true)
     expect(isOwnFile('.history/.removed/a.json')).toBe(true)
+    expect(isOwnFile('.history/request/r1/20261021T080000000Z_edit_ab12.json')).toBe(true)
     expect(isOwnFile(REQ)).toBe(false)
     expect(isOwnFile('rd.json')).toBe(false)
     expect(isOwnFile('attachments/a1/zdjecie.jpg')).toBe(false)

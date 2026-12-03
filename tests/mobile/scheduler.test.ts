@@ -2,7 +2,7 @@
 // changes – one run), one run at a time; without a connection it waits longer each time, a sign-in needed stops it until the
 // user signs in again (Microsoft's passing trouble never does – `auth.test.ts`), a folder gone stops it with its message.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AuthError, GraphError, graphErrorText } from '../../src/mobile/sync/graph'
+import { AuthError, GraphError, UPLOAD_TIMEOUT, graphErrorText } from '../../src/mobile/sync/graph'
 import { NetworkError } from '../../src/mobile/sync/http'
 import { RootGoneError, UnkeptPushError, type FailedFile, type SyncEngine } from '../../src/mobile/sync/engine'
 import { SyncScheduler, type SyncStatus } from '../../src/mobile/sync/scheduler'
@@ -424,5 +424,62 @@ describe('harmonogram synchronizacji telefonu', () => {
         expect({ error: e.name, state: sched.status.state }).toEqual({ error: e.name, state })
       }
     })
+  })
+})
+
+describe('przegląd TELN1, runda 2: harmonogram', () => {
+  const slow = (rel: string): FailedFile => ({ rel, message: 'Plik nie zdążył się wysłać (wolne połączenie) – spróbuję ponownie.', error: new GraphError(499, UPLOAD_TIMEOUT, `${rel}: x`) })
+
+  it('1: przebieg, w którym tylko duże pliki nie zdążyły się wysłać – przerwa rośnie jak po błędzie (nie co 30 s od nowa)', async () => {
+    engine.failed = [slow('attachments/a1/foto.jpg')] as never
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(engine.runs).toBe(1)
+    expect(sched.status).toMatchObject({ state: 'idle', failed: [{ rel: 'attachments/a1/foto.jpg' }] })
+    // The pause after it (10 s), then 30 s: the interval's 30 s waits for it.
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(engine.runs).toBe(2)
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(engine.runs).toBe(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(engine.runs).toBe(3)
+    // Through: the usual rhythm again.
+    engine.failed = []
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(engine.runs).toBe(4)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(engine.runs).toBe(5)
+  })
+
+  it('2: rekordy zostawione jako kopie (D885) w przebiegu, który padł po nich – w stanie przebiegu', async () => {
+    const leftOne = { rel: 'requests/r1.json', copy: 'requests/r1-IPHONE-20261021T101500.json' }
+    engine.pull = async (_progress?: unknown, sink?: { copies: string[]; left: Array<{ rel: string; copy: string }> }) => {
+      engine.runs++
+      sink?.copies.push(leftOne.copy)
+      sink?.left.push(leftOne)
+      throw new NetworkError()
+    }
+    await sched.syncNow()
+    expect(sched.status).toMatchObject({ state: 'offline', left: [leftOne], copies: [leftOne.copy] })
+  })
+
+  it('7: plik odrzucony w wysłaniu przed pobraniem i po nim (zejście w tło) – raz, z ostatnim błędem', async () => {
+    const first = { rel: 'requests/r1.json', message: 'pierwszy', error: new GraphError(403, 'accessDenied', 'x') }
+    const second = { rel: 'requests/r1.json', message: 'drugi', error: new GraphError(403, 'accessDenied', 'y') }
+    let pushes = 0
+    engine.push = async () => (engine.calls.push('push'), { sent: 0, copies: [], failed: [++pushes === 1 ? first : second], left: [] })
+    await sched.syncNow(true, true)
+    expect(sched.status.failed.map((f) => f.message)).toEqual(['drugi'])
+  })
+
+  it('11: OneDrive ogranicza żądania (429 z Retry-After 300 s): następny przebieg nie wcześniej niż po 300 s', async () => {
+    engine.fail = [new GraphError(429, 'tooManyRequests', 'x', 300)]
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(engine.runs).toBe(1)
+    await vi.advanceTimersByTimeAsync(299_999)
+    expect(engine.runs).toBe(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(engine.runs).toBeGreaterThanOrEqual(2)
   })
 })

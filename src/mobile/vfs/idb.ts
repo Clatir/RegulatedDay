@@ -31,7 +31,8 @@ function done(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve()
     tx.onerror = () => reject(tx.error ?? new Error('IndexedDB'))
-    tx.onabort = () => reject(tx.error ?? new Error('IndexedDB: zapis przerwany (brak miejsca?)'))
+    // Aborted with no error of its own (iOS broke it off): an `AbortError`, its words say so (D853).
+    tx.onabort = () => reject(tx.error ?? Object.assign(new Error('IndexedDB: zapis przerwany'), { name: 'AbortError' }))
   })
 }
 
@@ -52,16 +53,33 @@ const isConnectionLost = (e: unknown): boolean => {
   return name === 'UnknownError' || name === 'InvalidStateError'
 }
 
+/** The name of IndexedDB's error of a failure (a `DOMException` – `QuotaExceededError`, `AbortError`…), '' – none. */
+const errorName = (e: unknown): string => (typeof e === 'object' && e !== null && typeof (e as { name?: unknown }).name === 'string' ? (e as { name: string }).name : '')
+
+/**
+ * The words of the phone's storage refusing, with its cause (D853): no space left, a write broken off (iOS suspended the app), the
+ * storage taken away – the changes wait in memory and go to OneDrive all the same.
+ */
+export function storageText(cause: unknown, lost: boolean): string {
+  if (lost) return 'Pamięć telefonu nie zapisuje zmian (iOS odciął do niej dostęp) – zmiany idą na OneDrive.'
+  const name = errorName(cause)
+  if (name === 'QuotaExceededError' || (cause as { code?: unknown } | null)?.code === 22) return 'Brak miejsca w pamięci telefonu – zwolnij miejsce, zmiany czekają.'
+  if (name === 'AbortError') return 'Zapis w pamięci telefonu został przerwany (iOS wstrzymał aplikację) – zmiany czekają i zapiszą się ponownie.'
+  if (name === 'VersionError' || name === 'DataError' || name === 'DataCloneError') return `Pamięć telefonu odrzuciła zapis (${name}) – zmiany czekają i idą na OneDrive.`
+  return `Pamięć telefonu nie zapisała zmian${name ? ` (${name})` : ''} – zmiany czekają i idą na OneDrive.`
+}
+
 /**
  * The phone's storage refused (P-1): `lost` – the connection gone and no new one works (iOS took the storage away), else the
- * write itself failed (a full phone, an aborted transaction). The memory still has every change; the sync sends it.
+ * write itself failed (a full phone, an aborted transaction – its cause in the words, D853). The memory still has every change;
+ * the sync sends it.
  */
 export class StorageError extends Error {
   constructor(
     override readonly cause: unknown,
     readonly lost: boolean
   ) {
-    super(lost ? 'Pamięć telefonu nie zapisuje zmian (iOS odciął do niej dostęp) – zmiany idą na OneDrive.' : 'Pamięć telefonu nie zapisała zmian (brak miejsca?) – zmiany idą na OneDrive.')
+    super(storageText(cause, lost))
     this.name = 'StorageError'
   }
 }

@@ -29,6 +29,7 @@ import { UPDATES_OFF } from '@shared/updateView'
 import { noFolderView, type WidgetView } from '@shared/widget'
 import { dataApi, type DataApi } from '../../main/data/dataApi'
 import type { DataFolder } from '../../main/data/folder'
+import type { HistoryRemote } from '../../main/data/history'
 import { ATTACH_MAX, GONE_TEXT, nodeAttachmentFiles, openAttachment } from '../../main/data/attachments'
 import { DataHub, type HubOptions } from '../../main/data/hub'
 import { planArrangedIpc, planPushedIpc, WidgetEngine } from '../../main/widget'
@@ -180,6 +181,19 @@ export class PhoneHost {
   fetchDayLogs: ((dir: string) => Promise<{ files: readonly string[]; failed: readonly unknown[] }>) | null = null
   /** One file of the folder fetched from OneDrive now (an attachment's, T4265; set by the start once the sync runs); false – not there. */
   fetchFile: ((rel: string) => Promise<boolean>) | null = null
+  /**
+   * Files fetched on demand opened now (D844 – an attachment's file, an older day's folder of logs): they stay on the phone 30 days
+   * from now (the sync engine's `touch`; set by the start once the sync runs).
+   */
+  touchFiles: ((rels: string[]) => void) | null = null
+  /** The history of records on OneDrive (D837 – the sync engine's names and fetch; set by the start once the sync runs). */
+  historySource: HistoryRemote | null = null
+  /** What the open folder's history asks (`RecordHistory.remote`): the current `historySource`; none yet – nothing known, not fetched. */
+  private readonly historyRemote: HistoryRemote = {
+    names: (kind, id) => this.historySource?.names(kind, id) ?? [],
+    all: () => this.historySource?.all() ?? [],
+    fetch: (kind, id) => this.historySource?.fetch(kind, id) ?? Promise.resolve(false)
+  }
 
   readonly dataChanged = new Emitter<[]>()
   readonly widgetOut = new Emitter<[WidgetView]>()
@@ -271,9 +285,11 @@ export class PhoneHost {
     return existsSync(`${MIRROR}/${SETTINGS_FILE}`)
   }
 
-  /** The folder of the computers this phone works with, or null (not opened, failed). */
+  /** The folder of the computers this phone works with, or null (not opened, failed). Its history knows OneDrive's (D837). */
   folder(): DataFolder | null {
-    return this.hub?.service?.folder ?? null
+    const f = this.hub?.service?.folder ?? null
+    if (f && f.history.remote !== this.historyRemote) f.history.remote = this.historyRemote
+    return f
   }
 
   private needHub(): DataHub {
@@ -344,6 +360,8 @@ export class PhoneHost {
 
   /** The folder open (at once, or by the hub's own retry after a failed opening): the bar, the presence, the plan of notices. */
   private opened(): void {
+    // The folder's history asks OneDrive's from now on (D837).
+    this.folder()
     if (this.running) return
     this.running = true
     this.checkNotices()
@@ -395,6 +413,11 @@ export class PhoneHost {
     const queue = this.folder()?.queue
     if (queue) await queue.exclusive(write)
     else await write()
+    // A day's logs gone from the phone (D844 – not opened for long): fetched again at the day's next read.
+    for (const rel of rels) {
+      const dir = rel.slice(0, rel.lastIndexOf('/'))
+      if (this.fetchedDirs.has(dir) && !existsSync(`${MIRROR}/${rel}`)) this.fetchedDirs.delete(dir)
+    }
     if (rels.length) void this.check()
   }
 
@@ -665,6 +688,8 @@ export class PhoneHost {
     for (const date of dates) {
       if (!outsideLogWindow(date, today)) continue
       const dir = dayLogDir(date)
+      // Read now: the day's logs stay on the phone 30 days from now (D844).
+      this.touchFiles?.([dir])
       if (this.fetchedDirs.has(dir)) continue
       try {
         // A log refused by OneDrive leaves the day partial: not fetched (T4088) – tried again at the next read.
@@ -727,7 +752,11 @@ export class PhoneHost {
     if (!a || !rel) return null
     const refused = this.refusal(a)
     if (refused) return refused
-    if (existsSync(`${MIRROR}/${rel}`)) return null
+    if (existsSync(`${MIRROR}/${rel}`)) {
+      // Opened now: it stays on the phone 30 days from now (D844; one fetched again – by the fetch).
+      this.touchFiles?.([rel])
+      return null
+    }
     try {
       await fetch(rel)
       return null

@@ -204,3 +204,21 @@ describe('telefon: folder danych komputera nad lustrem OneDrive', () => {
     await reopened.close()
   })
 })
+
+describe('telefon: własna kopia -IPHONE- rekordu, którego plik zniknął (D885, D889)', () => {
+  it('folder telefonu nie łączy jej w rekord – kopia czeka na komputer (ten zapisze ją w historii)', async () => {
+    await engine.pull()
+    const copy = 'requests/r9-IPHONE-20261021T095900.json'
+    await nodeFs.writeAtomic(`${MIRROR}/${copy}`, JSON.stringify({ schema: 1, id: 'r9', note: 'z telefonu' }))
+    const folder = await open()
+    await folder.check()
+    now += 61_000
+    await folder.check()
+    expect(local(paths.record('request', 'r9'))).toBeNull()
+    expect(local(copy)).not.toBeNull()
+    await engine.push()
+    expect(onDrive(paths.record('request', 'r9'))).toBeNull()
+    expect(onDrive(copy)).not.toBeNull()
+    await folder.close()
+  })
+})

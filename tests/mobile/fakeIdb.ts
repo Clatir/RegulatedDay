@@ -66,10 +66,12 @@ class FakeTransaction {
   onabort: Handler = null
   constructor(
     readonly db: FakeDb,
-    abort: boolean
+    abort: boolean | Error
   ) {
     setTimeout(() => {
       if (abort) {
+        // The transaction's error as WebKit gives it (a full disk – `QuotaExceededError`); none – aborted by itself.
+        if (abort instanceof Error) this.error = abort
         this.onabort?.()
         return
       }
@@ -94,7 +96,7 @@ class FakeDb {
     this.stores.set(name, { keyPath: opts.keyPath ?? null, rows: new Map() })
   }
   transaction(_names: string | string[], mode: 'readonly' | 'readwrite' = 'readonly'): FakeTransaction {
-    const abort = mode === 'readwrite' && this.factory.abortNext
+    const abort = mode === 'readwrite' ? this.factory.abortNext : false
     if (abort) this.factory.abortNext = false
     return new FakeTransaction(this, abort)
   }
@@ -102,8 +104,8 @@ class FakeDb {
 
 export class FakeIdb {
   private readonly dbs = new Map<string, FakeDb>()
-  /** The next write transaction aborts (a full disk). */
-  abortNext = false
+  /** The next write transaction aborts (a full disk) – with this error as the transaction's (`tx.error`) when one is given. */
+  abortNext: boolean | Error = false
 
   names(): string[] {
     return [...this.dbs.keys()]

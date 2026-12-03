@@ -10,16 +10,20 @@ paths:
   - "tests/mobile/scheduler.test.ts"
   - "tests/mobile/http-timeout.test.ts"
   - "tests/mobile/phone-storage*.test.ts"
+  - "tests/mobile/phone-first-copy.test.ts"
+  - "tests/mobile/history-sync.test.ts"
+  - "tests/mobile/storage-message.test.ts"
   - "tests/mobile/fakeGraph.ts"
   - "tests/mobile/fakeIdb.ts"
 ---
 
-# iPhone: synchronizacja z OneDrive i lustro (T4000–T4099, T4400–T4439)
+# iPhone: synchronizacja z OneDrive i lustro (T4000–T4099, T4400–T4439, T4680–T4689, T4700–T4710)
 
 Reszta telefonu – reguły `telefon.md`.
 
 - Synchronizacja `sync/` (Graph): zakres lustra `mirrored` (T4063 – 98 dni logów, `.history/.removed/`, załączniki na
-  żądanie), pliki jednego urządzenia z `If-Match` znanej wersji (412 → `joinOwn`, T4402), bez znanego elementu – jako nowy plik
+  żądanie; wersje rekordów `.history/<rodzaj>/<id>/` – nazwy z delty w `historyIndex`, treść na żądanie, wysyłane – D837, T4686),
+  pliki jednego urządzenia z `If-Match` znanej wersji (412 → `joinOwn`, T4402), bez znanego elementu – jako nowy plik
   (`newOnly`, 409 → łączenie, nigdy `replace` bez `If-Match` – T4424), rekordy z `If-Match`, `push` – od najstarszej zmiany, własna
   obecność `.presence/` na końcu (po logach, T4045), konflikt → `-IPHONE-<czas>` (T4064), 404 delty = `RootGoneError` (T4065).
   Logowanie PKCE, `regulatedday://auth`, klient `VITE_RD_CLIENT_ID` (T4066, T4069). Wybór folderu – `sync/folders.ts` (D811, T4067).
@@ -34,7 +38,9 @@ Reszta telefonu – reguły `telefon.md`.
   Po nieudanym pobraniu i tak `push` (`sendsAnyway`: nie przy braku sieci, logowania, folderu ani ograniczeniu żądań – 429, 503 z
   `Retry-After`, `isThrottled` – T4415, T4431); nieudane `beforeRun` – bez `push`, chyba że `sendsUnready` (telefon: `StorageError`,
   T4432); tło – `syncNow(true, true)` (najpierw `push`, T4416). Stan przebiegu zbiera `copies`, `failed` i `left` z pobrania i wysłań
-  (też przy błędzie – `UnkeptPushError.result`, T4423).
+  (też przy błędzie – `UnkeptPushError.result`, T4423; zbiornik `RunSink` – T4701; pominięte raz na ścieżkę – T4706). Przerwa
+  `pause()`: po błędzie, po przebiegu z samymi `uploadTimeout` (T4700), przy ograniczeniu ≥ `Retry-After` (T4710). `onError(e, rel)` →
+  dziennik `syncLog.ts` (D840, T4680).
 - Pamięć telefonu (P-1, P-3, D834): ścieżka odrzucona przez IndexedDB wraca – we własnej transakcji, z kolejnymi zapisami najwyżej
   `RETRY_WITH_WRITES` razy, potem przy `flushed()` (T4400, T4419); `pull`/`push` zapisują foldery, link i `lastPush` dopiero po
   `flushed()` (T4401); kroki synchronizacji zmieniają najpierw pamięć, błąd bazy ich nie zatrzymuje (`memoryFirst`), znaki wysłania
@@ -48,9 +54,17 @@ Reszta telefonu – reguły `telefon.md`.
   jednego pliku naraz, IndexedDB po nich; 412 usunięcia z tym samym cTag – DELETE ponowiony; delta – ostatnie wystąpienie id, bez
   znanego rodzica nic nie znika (link stoi). Nowy folder bez plików w delcie – `children` (odmowa 4xx – folder pominięty, link stoi;
   więcej niż `NEW_FOLDERS_LISTED` – pełna lista, T4430). Pełna lista co dobę (`lastFull`; nieudana – następna po `FULL_RETRY_MS`, w tym
-  czasie zapisany link – T4428), zdejmuje foldery, których nie ma (T4429). `fetchHttp` – limit 60 s + 1 s na 4 KiB treści, `TimeoutError`
-  (duży plik wysłany za wolno – błąd pliku, T4433; `/content` – brak połączenia, nie 424, T4434); pula pobrań staje po 1. błędzie.
+  czasie zapisany link – T4428; wiele nowych folderów też przez `fullAllowed`, w przerwie bez nich – T4703), zdejmuje foldery, których
+  nie ma (T4429); odmowa podfolderu cofa nowy folder z delty (T4702). `fetchHttp` – limit 60 s + 1 s na 4 KiB treści, `TimeoutError`
+  (duży plik wysłany za wolno – błąd pliku tylko `UploadBodyTimeout` i raz na wysłanie, T4433, T4700; `/content` – brak połączenia,
+  nie 424, T4434); pula pobrań staje po 1. błędzie. `retryAfterOf` nieczytelne – null (T4708).
 - D885 (T4435, T4436): brak pliku pod ścieżką przy wysłaniu ze znanym elementem – szukany po id i rodzicach aż do folderu danych
   (`inFolder`, zawsze z OneDrive); w folderze – zmiana czeka na pobranie, usunięcie idzie na niego; poza nim albo w Koszu – zmieniony
   rekord/ustawienia nie wraca: kopia `-IPHONE-` obok (`leaveCopy`), rekord znika z lustra, `LeftRecord` w `left` → toast `LeftNotice`
-  w powłoce. To samo, gdy pobranie zdejmuje zmieniony rekord (`dropRemote`). Własne pliki telefonu – jak dotąd nowy plik.
+  w powłoce. To samo, gdy pobranie zdejmuje zmieniony rekord (`dropRemote`). Własne pliki telefonu – jak dotąd nowy plik. Bez kopii,
+  gdy treść = `base` (T4704); kopia w najbliższym istniejącym folderze (T4705); usunięcie pliku przeniesionego i zmienionego – nagrobek
+  czeka na pobranie (T4709). Komputer: kopia `-IPHONE-` rekordu bez pliku → historia, nie rekord (D889, T4439).
+- Gr. 3 (T4680–T4689): pierwsza kopia pełna = `rd.json` + `lastPull`, inaczej jej ekran przed „Dziś” (`runFirstSync`, jedna naraz;
+  wznowienie przy powrocie i `onOnline` – D838, D855); `navigator.storage.persist()`, kv `rd.phone.copied`/`copyGone` → `COPY_GONE`
+  (D851); `storageText` – przyczyna błędu zapisu (D853); `sweep` – pliki na żądanie nieotwierane 30 dni znikają z lustra (D844);
+  historia: `RecordHistory.remote` ← `host.historySource` (silnik), `fetched()` przed `list`/łączeniem kopii bez pliku (D837).

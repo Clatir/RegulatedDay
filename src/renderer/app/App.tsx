@@ -43,7 +43,7 @@ import { Wizard } from '../features/wizard/Wizard'
 import { patchWizard, useWizard, wizardShown } from '../features/wizard/wizardStore'
 import { useData } from '../store/data'
 import { Banners } from './Banners'
-import { ProblemsBanner, QuestionsBanner } from './Questions'
+import { PhoneKeptNotice, ProblemsBanner, QuestionsBanner } from './Questions'
 import { CompactContext } from '../components/compact'
 
 /** Screens that need the data folder (without it they point to the wizard). */
@@ -158,6 +158,7 @@ export function App() {
       <Banners />
       <QuestionsBanner />
       <ProblemsBanner />
+      <PhoneKeptNotice />
       {wizard ? (
         <Wizard />
       ) : (

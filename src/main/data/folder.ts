@@ -16,7 +16,7 @@ import { writeFileAtomic } from '../datastore/atomic'
 import type { ComputerRow, RemovedItem, RemovedList, SearchCorpus } from '@shared/api'
 import { EventClock, type ClockSources } from '@shared/data/clock'
 import { inverseEdit, sameContentAs, setAt, type MergeConflict } from '@shared/data/merge'
-import { classify, paths, ID_COLLECTIONS } from '@shared/data/paths'
+import { classify, historyKey, isPhoneCopy, paths, ID_COLLECTIONS } from '@shared/data/paths'
 import { readLogText } from '@shared/data/logText'
 import { dayBlocks, dayRaw, isRaw as isPlainRecord } from '@shared/data/dayEdits'
 import { REMOVED_KINDS, REMOVED_MS, removalMarks, removedWith, restoredDay, type DayRemoval } from '@shared/data/removed'
@@ -80,7 +80,7 @@ import { EditQueue, type Outcome, type QueuedEdit } from './editQueue'
 import { sessionFixEdits, sessionMoveEdits } from './sessionMove'
 import { EventLog, type DayRead, type EventDraft } from './eventLog'
 import { isRootGone, rootGuarded, type DataFs } from './fsio'
-import { RecordHistory } from './history'
+import { NO_REMOTE_HISTORY, RecordHistory } from './history'
 import { PresenceStore, stillForgotten } from './presenceStore'
 import { RecordStore } from './records'
 import { nodeAttachmentFiles, type AttachmentFiles } from './attachments'
@@ -90,6 +90,9 @@ import { mapLimit } from '../datastore/concurrency'
 export const OBSERVE_EVERY_MS = 5 * 60_000
 /** The leader looks for attachments to delete this often (T806). */
 export const ATTACHMENT_SWEEP_MS = 60 * 60_000
+
+/** How long the window may still say that a phone's change of a record gone from the data folder went to its history (D889). */
+export const PHONE_KEPT_MS = 10 * 60_000
 
 /** What the main window may write to a day's log, and what each concerns (spec „Każde zdarzenie podaje, czego dotyczy”). */
 const USER_EVENTS: Record<string, Domain> = {
@@ -502,6 +505,8 @@ export class DataFolder {
   private lastCopyScan = 0
   /** Conflict copies with fields different on both sides (copy → the file and the fields). */
   readonly copyConflicts = new Map<string, { canonical: string; conflicts: MergeConflict[] }>()
+  /** Phones' changes of records gone from the data folder, kept in their history (D889): for the window's notice, `PHONE_KEPT_MS`. */
+  private readonly phoneKept: Array<{ rel: string; at: number }> = []
   /** The files of each day a freeze waits on: what they held at the last look and since when (spec: quiet for 1 min). */
   private readonly dayQuiet = new Map<string, { sig: string; since: number }>()
   /** Days known frozen (never read again for the freeze), and days whose freeze failed – tried again after this. */
@@ -562,6 +567,8 @@ export class DataFolder {
     const now = () => this.clock.now()
     this.log = new EventLog({ fs: o.fs, dataDir: o.dataDir, stateDir: o.stateDir, computer: o.computer, clock: this.clock, rulesVersion: this.rulesVersion })
     this.history = new RecordHistory({ fs: o.fs, dataDir: o.dataDir, computer: o.computer, now })
+    // A phone keeps no history of its own (D837): until its host gives OneDrive's, none is known nor fetched (never „none”).
+    if (this.device === 'phone') this.history.remote = NO_REMOTE_HISTORY
     this.records = new RecordStore({
       fs: o.fs,
       dataDir: o.dataDir,
@@ -3773,9 +3780,21 @@ export class DataFolder {
       }
       for (const c of copies) {
         seen.add(c.copy)
+        if (this.device === 'phone' && (await this.records.read(c.canonical)).status === 'missing') {
+          // A phone's copy of a record gone from the data folder (D885) stays for a computer to keep in the history (D889).
+          if (isPhoneCopy(c.copy)) continue
+          // Whether the record was removed on purpose is in its history on OneDrive (D837): fetched now, before the copy is
+          // joined (outside the queue's turn – the fetch takes one); not now (no connection) – the copy waits.
+          const k = classify(c.canonical)
+          if (!k || !(await this.history.fetched(historyKey(k).kind, historyKey(k).id, true))) continue
+        }
         const r = await this.queue.exclusive(() => this.records.joinCopy(c.copy, c.canonical))
         if (r.joined) this.copyConflicts.delete(c.copy)
         else if (r.conflicts.length) this.copyConflicts.set(c.copy, { canonical: c.canonical, conflicts: r.conflicts })
+        if (r.kept) {
+          this.phoneKept.push({ rel: c.canonical, at: this.clock.now() })
+          this.o.log?.('info', `kopia z telefonu ${c.copy}: rekordu nie ma w folderze danych – zmiana w historii (D889)`)
+        }
       }
     }
     // A question goes only when its folder was looked at and the copy is not there any more (joined, removed).
@@ -3788,9 +3807,12 @@ export class DataFolder {
    * days ago or more – its folder attachments/<id>/ first, then the record (its last version stays in the history). A
    * listing that fails deletes nothing (unknown is never empty); a record that cannot be read now, is broken, or has an
    * edit of this computer still in the queue („Cofnij”) is left; each is read again before it goes, beside the queue
-   * (`queue.exclusive`). Answers how many went.
+   * (`queue.exclusive`). Answers how many went. Only a computer sweeps (P-18): a phone that leads (D805) has the files only on
+   * demand (T4063) – a folder it cannot see would be „removed” while its file stays on OneDrive with no record for good; record
+   * and file stay both until a computer leads.
    */
   async attachmentSweep(now = this.clock.now(), problems: string[] = []): Promise<number> {
+    if (this.device === 'phone') return 0
     if (this.lastAttachmentSweep != null && now - this.lastAttachmentSweep < ATTACHMENT_SWEEP_MS) return 0
     const dir = ID_COLLECTIONS.attachment
     // Tried again in an hour also after a listing that failed (no warning every 15 s; 30 days are not counted to the minute).
@@ -3821,6 +3843,15 @@ export class DataFolder {
     }
     if (gone) this.o.log?.('info', `załączniki: usunięto ${gone} (30 dni po usunięciu)`)
     return gone
+  }
+
+  /**
+   * The records whose file was gone from the data folder when a phone's change of them came (D889): kept in their history, said by
+   * the window once – those of the last `PHONE_KEPT_MS`.
+   */
+  keptFromPhone(now = this.clock.now()): Array<{ rel: string; at: number }> {
+    while (this.phoneKept.length && now - this.phoneKept[0]!.at > PHONE_KEPT_MS) this.phoneKept.shift()
+    return [...this.phoneKept]
   }
 
   /** Your answer to a conflict copy: „mine” – the file's values, „theirs” – the copy's; then the copy goes. */
