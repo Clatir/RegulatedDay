@@ -130,8 +130,24 @@ function joinOwn(rel: string, local: Uint8Array, remote: Uint8Array, sameItem: b
 const metaOf = (item: DriveItem): RemoteMeta => ({ id: item.id, eTag: item.eTag ?? '', cTag: item.cTag ?? null })
 
 /** The same content as known (cTag – a rename changes only the eTag). */
-/** Two version tags of one item: they hold its id – compared without the case of letters (T4373). */
-const sameTag = (a: string | undefined, b: string | undefined): boolean => a === b || (a != null && b != null && a.toLowerCase() === b.toLowerCase())
+/**
+ * A version tag in the form it is compared in (T4373): OneDrive Personal's tag is `a` + base64 of `<id>.<version>` – the
+ * id given in one case or the other changes the whole base64; decoded, its id in `idOf`'s form. Other tags as they came.
+ */
+export function tagKey(tag: string): string {
+  const m = /^"?a([A-Za-z0-9+/_-]+=*)"?$/.exec(tag)
+  if (!m) return tag
+  try {
+    const text = atob(m[1]!.replace(/-/g, '+').replace(/_/g, '/'))
+    const v = /^(.+)\.(\d+)$/.exec(text)
+    return v && v[1]!.includes('!') ? `a:${idOf(v[1]!)}.${v[2]}` : tag
+  } catch {
+    return tag
+  }
+}
+
+/** Two version tags of one item (`tagKey`). */
+export const sameTag = (a: string | undefined, b: string | undefined): boolean => a === b || (a != null && b != null && tagKey(a) === tagKey(b))
 const sameVersion = (meta: RemoteMeta, item: DriveItem): boolean => (item.cTag && meta.cTag ? sameTag(item.cTag, meta.cTag) : sameTag(item.eTag, meta.eTag))
 
 /** The files whose download OneDrive refused (`RetryDownload[]`): tried again in the next pull, the delta does not bring them again. */
@@ -246,19 +262,29 @@ export class SyncEngine {
    */
   private async normalizeIds(): Promise<void> {
     const folders = await this.d.state.loadFolders()
-    const stale = folders.filter((f) => f.id !== idOf(f.id) || (f.parentId != null && f.parentId !== idOf(f.parentId)))
+    const isStale = (f: FolderNode) => f.id !== idOf(f.id) || (f.parentId != null && f.parentId !== idOf(f.parentId))
+    const stale = folders.filter(isStale)
+    // A folder kept already in the new form wins over its twin in the old one (it came later).
+    const current = new Set(folders.filter((f) => !isStale(f)).map((f) => f.id))
+    let found = stale.length > 0
     if (stale.length)
       await this.d.state.saveFolders(
-        stale.map((f) => ({ ...f, id: idOf(f.id), parentId: f.parentId == null ? null : idOf(f.parentId) })),
+        stale.filter((f) => !current.has(idOf(f.id))).map((f) => ({ ...f, id: idOf(f.id), parentId: f.parentId == null ? null : idOf(f.parentId) })),
         stale.filter((f) => f.id !== idOf(f.id)).map((f) => f.id)
       )
-    for (const e of this.d.vfs.entriesUnder(MIRROR)) if (e.meta && e.meta.id !== idOf(e.meta.id)) await this.d.vfs.setMeta(e.path, { ...e.meta, id: idOf(e.meta.id) })
+    for (const e of this.d.vfs.entriesUnder(MIRROR))
+      if (e.meta && e.meta.id !== idOf(e.meta.id)) {
+        found = true
+        await this.d.vfs.setMeta(e.path, { ...e.meta, id: idOf(e.meta.id) })
+      }
     const retry = (await this.d.state.get<RetryDownload[]>(RETRY_KEY)) ?? []
     if (retry.some((r) => r.id !== idOf(r.id) || (r.replaced != null && r.replaced !== idOf(r.replaced))))
       await this.d.state.set(
         RETRY_KEY,
         retry.map((r) => ({ ...r, id: idOf(r.id), ...(r.replaced != null ? { replaced: idOf(r.replaced) } : {}) }))
       )
+    // The changes the old form could not place were passed by its delta link: the next pull lists the folder whole.
+    if (found) await this.d.state.set('deltaLink', undefined)
   }
 
   /**

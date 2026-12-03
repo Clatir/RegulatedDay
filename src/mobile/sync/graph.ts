@@ -41,9 +41,10 @@ export interface DeltaPage {
  * answer and in lower case in another (since 2025 – the drive's part of the id, `D4648F06C91D9D3D!123` /
  * `d4648f06c91d9d3d!123`; the delta's `parentReference.id` against the item's own `id`), and the drive's part with or
  * without its leading zeros – compared as they came, the files of the data folder never found their folder and the first
- * copy came without `rd.json`. Graph gives (and so takes) every one of these forms.
+ * copy came without `rd.json`. One form: lower case, the drive's part padded to its 16 hex digits (the form OneDrive gives
+ * most); other ids (new `…!s…` parts, business ids) only in lower case.
  */
-export const idOf = (id: string): string => id.toLowerCase().replace(/^0+(?=[0-9a-f]+!)/, '')
+export const idOf = (id: string): string => id.toLowerCase().replace(/^([0-9a-f]{1,15})(?=!)/, (drive) => drive.padStart(16, '0'))
 
 /** An item with its ids (its own, its parent's, the drive's) in one case – every item the client gives (T4373). */
 export function normalItem<T extends DriveItem>(it: T): T {
@@ -84,7 +85,7 @@ export function graphErrorText(e: GraphError): string {
   if (e.status === 507 || FULL_CODES.has(e.code)) return 'Brak miejsca na OneDrive – zwolnij miejsce, a zmiany pójdą same.'
   if (e.status === 429) return 'OneDrive ogranicza liczbę żądań – spróbuję ponownie za chwilę.'
   // The file there, its content not given (T4374): a file's error tried again – never „gone” (a 404 would drop it here).
-  if (e.code === 'noDownloadUrl') return 'OneDrive nie podał treści pliku – spróbuję ponownie przy następnej synchronizacji.'
+  if (e.code === 'noDownloadUrl') return 'OneDrive nie podał treści pliku.'
   if (e.status >= 500) return `OneDrive chwilowo nie działa (błąd ${e.status}) – spróbuję ponownie.`
   switch (e.status) {
     case 400:
@@ -246,7 +247,9 @@ export class GraphClient {
   /** One page of the folder's changes: from the start (no link) or since the last delta link. */
   async delta(folderId: string, link?: string | null): Promise<DeltaPage> {
     const page = await this.json<DeltaPage>('GET', link ?? `/me/drive/items/${folderId}/delta`)
-    return { ...page, value: (page.value ?? []).map((it) => normalItem(it)) }
+    // An answer without its list is never „nothing there” (a full listing would take every file for removed).
+    if (!page || !Array.isArray(page.value)) throw new GraphError(502, 'badDelta', 'OneDrive odpowiedział niepełną listą zmian.')
+    return { ...page, value: page.value.map((it) => normalItem(it)) }
   }
 
   /**

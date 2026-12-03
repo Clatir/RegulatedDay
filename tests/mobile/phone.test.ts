@@ -212,7 +212,7 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
     expect(state().phase).toBe('ready')
   })
 
-  it('pierwsza kopia bez rd.json, a w kopii zmiana telefonu: ponowienie niczego nie czyści (przegląd T4375)', async () => {
+  it('pierwsza kopia bez rd.json, a w kopii zmiana telefonu: ponowienie niczego nie czyści, folder przychodzi (przegląd T4375)', async () => {
     await signedIn()
     const rd = drive.find(`${A}/rd.json`)!.id
     drive.hiddenFromDelta.add(rd)
@@ -221,8 +221,17 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
     fs.mkdirSync('/rd/requests', { recursive: true })
     fs.writeFileSync('/rd/requests/z-telefonu.json', '{"id":"z-telefonu"}')
     drive.hiddenFromDelta.delete(rd)
-    expect(await phone.retryFirstSync()).toBe(false)
+    expect(await phone.retryFirstSync()).toBe(true)
     expect(fs.existsSync('/rd/requests/z-telefonu.json')).toBe(true)
+    expect(host.hasFolder()).toBe(true)
+  })
+
+  it('rd.json na liście, ale OneDrive go nie dał: powód odmowy, nie „sprawdź folder na komputerze” (przegląd T4374)', async () => {
+    await signedIn()
+    const rd = drive.find(`${A}/rd.json`)!.id
+    drive.failWhen(new RegExp(`^GET /__download/${rd}$`), 403, 10)
+    expect(await phone.chooseFolder(foundAt(A))).toBe(false)
+    expect(state().message).toMatch(/^Nie udało się pobrać rd\.json: OneDrive odmówił dostępu/)
   })
 
   it('folder zapamiętany z identyfikatorem wielkimi literami i ten sam z listy: powrót do niego, bez nowej kopii (T4373)', async () => {

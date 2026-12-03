@@ -61,6 +61,15 @@ describe('ekrany połączenia telefonu (przegląd TEL3)', () => {
     expect(byId('phone-signin-again')).toBeNull()
   })
 
+  it('folder otwarty zapamiętany z identyfikatorem wielkimi literami: na liście zaznaczony ten sam (T4373)', () => {
+    const a = folder('d4648f06c91d9d3d!1', 'Dokumenty/Regulated Day')
+    const b = folder('d4648f06c91d9d3d!2', 'Archiwum/RD stary')
+    usePhone.setState({ phase: 'folder', account: 'konto@example.com', folder: { id: 'D4648F06C91D9D3D!1', name: a.name, path: a.path }, found: [a, b], searching: false, busy: false, message: null, discard: null, back: true, sync: { ...SYNC, state: 'idle', message: null } })
+    render(FolderScreen)
+    expect(byId('phone-folder-0')?.getAttribute('aria-pressed')).toBe('true')
+    expect(byId('phone-folder-1')?.getAttribute('aria-pressed')).toBe('false')
+  })
+
   it('inny folder z niewysłanymi zmianami: liczba zmian i „Połącz – N zmian przepadnie” (potwierdzenie); „Wróć” do otwartego folderu', () => {
     const a = folder('A', 'Dokumenty/Regulated Day')
     const b = folder('B', 'Archiwum/RD stary')

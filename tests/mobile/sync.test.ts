@@ -11,7 +11,7 @@ import { MemorySyncPersistence } from '../../src/mobile/sync/state'
 import { GraphClient, idOf } from '../../src/mobile/sync/graph'
 import type { Http } from '../../src/mobile/sync/http'
 import { NetworkError } from '../../src/mobile/sync/http'
-import { LOG_WINDOW_DAYS, MIRROR, RootGoneError, SyncEngine, absOf, copyStamp, isOwnFile, mirrored, syncedPath, uploaded } from '../../src/mobile/sync/engine'
+import { LOG_WINDOW_DAYS, MIRROR, RootGoneError, SyncEngine, absOf, copyStamp, isOwnFile, mirrored, sameTag, syncedPath, uploaded } from '../../src/mobile/sync/engine'
 import { FakeDrive } from './fakeGraph'
 
 const DAY = '2026-10-21'
@@ -173,6 +173,8 @@ describe('telefon: pierwsza kopia folderu z OneDrive', () => {
     for (const e of s.vfs.entriesUnder(MIRROR)) if (e.meta) await s.vfs.setMeta(e.path, { ...e.meta, id: up(e.meta.id) })
     s.drive.personal = true
     const engine = await engineFor(s)
+    // What the old form passed by is listed again: the next pull is a whole one.
+    expect(await s.state.get('deltaLink')).toBeUndefined()
     s.drive.put(`${FOLDER}/days/2026/a.json`, '{"b":1}')
     s.drive.rename(`${FOLDER}/${REQ}`, `${FOLDER}/${paths.record("request", "r2")}`)
     s.drive.remove(`${FOLDER}/.presence/pca.json`)
@@ -185,9 +187,28 @@ describe('telefon: pierwsza kopia folderu z OneDrive', () => {
   })
 
   it('identyfikator: wielkość liter i zera wiodące części dysku bez znaczenia; nowe identyfikatory bez zmian (T4373)', () => {
-    expect(idOf('0D4648F06C91D9D3!123')).toBe(idOf('d4648f06c91d9d3!123'))
+    expect(idOf('0D4648F06C91D9D3!123')).toBe('0d4648f06c91d9d3!123')
+    expect(idOf('d4648f06c91d9d3!123')).toBe('0d4648f06c91d9d3!123')
     expect(idOf('D4648F06C91D9D3D!s1A2b')).toBe('d4648f06c91d9d3d!s1a2b')
     expect(idOf('01BYE5RZ6QN3ZWBTUFOFD3GSPGOHDJD36K')).toBe('01bye5rz6qn3zwbtufofd3gspgohdjd36k')
+  })
+
+  it('znacznik wersji OneDrive Personal (a + base64 „id.wersja”): ten sam przy innej wielkości liter id; inna wersja – inny (przegląd T4373)', () => {
+    const tag = (text: string) => `a${btoa(text)}`
+    expect(sameTag(tag('D4648F06C91D9D3D!54927.3'), tag('d4648f06c91d9d3d!54927.3'))).toBe(true)
+    expect(sameTag(tag('D4648F06C91D9D3D!54927.3'), tag('d4648f06c91d9d3d!54927.4'))).toBe(false)
+    expect(sameTag('"{ITEM-1},2"', '"{ITEM-1},2"')).toBe(true)
+    expect(sameTag('"{ITEM-1},2"', '"{item-1},2"')).toBe(false)
+  })
+
+  it('strona delty bez listy: przebieg staje, nic nie znika z kopii (przegląd T4373)', async () => {
+    await s.engine.pull()
+    const before = mirrorFiles()
+    const empty: Http = async (req) => (/\/delta$/.test(new URL(req.url).pathname) ? { status: 200, headers: { 'content-type': 'application/json' }, json: {} } : s.drive.http(req))
+    await s.state.set('deltaLink', undefined)
+    const engine = await engineFor(s, { http: empty })
+    await expect(engine.pull()).rejects.toMatchObject({ code: 'badDelta' })
+    expect(mirrorFiles()).toEqual(before)
   })
 
   it('plik bez linku pobrania ani w elemencie: treść przez /content z tokenem (T4374)', async () => {

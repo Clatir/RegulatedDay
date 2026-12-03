@@ -8,6 +8,7 @@
  */
 import { create } from 'zustand'
 import type { PhoneVersionWarning } from '@shared/phoneVersion'
+import { SETTINGS_FILE } from '@shared/data/paths'
 import { useVfs } from './node/fs'
 import { MemoryPersistence, Vfs } from './vfs/vfs'
 import { IdbSyncPersistence, IdbVfsPersistence, openPhoneDb } from './vfs/idb'
@@ -388,18 +389,16 @@ async function firstSync(folder: PhoneFolder): Promise<boolean> {
   // A sync still running over the mirror (a first copy that failed and its folder's) ends first.
   await stopSync()
   try {
-    // A copy listed whole before that brought no `rd.json` (the ids in two cases, T4373; T4375): its marks and its delta
-    // link would bring nothing again – it starts anew. Only a copy never opened and with nothing to send: a copy broken
-    // off (no delta link yet) goes on from what it fetched; a folder open, or with changes of this phone, is never cleared
-    // here (another folder and signing out ask first – T4178).
-    if (!c.host.hasFolder() && !c.host.hub && c.vfs.dirtyEntries().length === 0 && (await c.state.get<string>('deltaLink'))) {
-      await c.vfs.reset()
-      await c.state.clear()
-    }
+    // A copy whose earlier pull went through without `rd.json` (the ids in two cases, T4373; T4375): its delta link would
+    // bring nothing again – the folder is listed whole and compared (files of the same version stay, nothing here is
+    // cleared). A copy broken off (no delta link yet) goes on from what it fetched anyway.
+    if (!c.host.hasFolder()) await c.state.set('deltaLink', undefined)
     const engine = new SyncEngine({ vfs: c.vfs, graph: c.graph, state: c.state, rootId: folder.id })
     await engine.init()
-    await engine.pull((done, total) => set({ sync: { ...IDLE, state: 'syncing', progress: { done, total } } }))
-    if (!c.host.hasFolder()) throw new Error('Po pobraniu w folderze nie ma pliku rd.json – sprawdź folder na komputerze.')
+    const res = await engine.pull((done, total) => set({ sync: { ...IDLE, state: 'syncing', progress: { done, total } } }))
+    // `rd.json` listed, but OneDrive did not give it: its own reason, not „check the folder on the computer”.
+    const refused = res.failed.find((f) => f.rel === SETTINGS_FILE)
+    if (!c.host.hasFolder()) throw new Error(refused ? `Nie udało się pobrać rd.json: ${refused.message}` : 'Po pobraniu w folderze nie ma pliku rd.json – sprawdź folder na komputerze.')
     set({ sync: { ...IDLE, lastSync: new Date().toISOString() } })
     return openFolder(folder)
   } catch (e) {
