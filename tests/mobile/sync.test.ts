@@ -197,8 +197,44 @@ describe('telefon: pierwsza kopia folderu z OneDrive', () => {
     const tag = (text: string) => `a${btoa(text)}`
     expect(sameTag(tag('D4648F06C91D9D3D!54927.3'), tag('d4648f06c91d9d3d!54927.3'))).toBe(true)
     expect(sameTag(tag('D4648F06C91D9D3D!54927.3'), tag('d4648f06c91d9d3d!54927.4'))).toBe(false)
+    // The cTag: a prefix before the id, the drive's part with or without its leading zero.
+    expect(sameTag(tag('t:0D4648F06C91D9D3!12.637'), tag('t:d4648f06c91d9d3!12.637'))).toBe(true)
+    expect(sameTag(tag('t:0D4648F06C91D9D3!12.637'), tag('t:0D4648F06C91D9D3!12.638'))).toBe(false)
+    // A GUID's tag: its case means nothing; other tags as they came.
+    expect(sameTag('"c:{AC2EB2D3-11AA-4F00-9B1C-0123456789AB},5"', '"c:{ac2eb2d3-11aa-4f00-9b1c-0123456789ab},5"')).toBe(true)
     expect(sameTag('"{ITEM-1},2"', '"{ITEM-1},2"')).toBe(true)
     expect(sameTag('"{ITEM-1},2"', '"{item-1},2"')).toBe(false)
+  })
+
+  it('żądania podają identyfikator w postaci od Graph, porównanie – w postaci idOf (przegląd T4373)', async () => {
+    const urls: string[] = []
+    const graph = new GraphClient({ http: async (req) => (urls.push(req.url), s.drive.http(req)), token: async () => s.drive.token, renew: async () => false, base: s.drive.base })
+    const folder = (await graph.item(s.rootId))!
+    expect(folder.id).toBe(idOf(s.rootId))
+    expect(graph.rawId(folder.id)).toBe(s.rootId)
+    await graph.children(folder.id)
+    expect(urls.at(-1)).toContain(`/items/${s.rootId}/children`)
+  })
+
+  it('migracja starego stanu: bliźniak folderu w nowej postaci wygrywa; link delty skasowany przed zapisem (przegląd T4373)', async () => {
+    s.drive.put(`${FOLDER}/days/2026/a.json`, '{}')
+    await s.engine.pull()
+    const days = (await s.state.loadFolders()).find((f) => f.name === '2026')!
+    // The old form of the same folder with an outdated parent, beside the new one.
+    await s.state.saveFolders([{ ...days, id: days.id.toUpperCase(), name: 'stary' }], [])
+    const failing = Object.assign(Object.create(Object.getPrototypeOf(s.state)) as MemorySyncPersistence, s.state)
+    failing.saveFolders = async () => {
+      throw new Error('zabity w trakcie')
+    }
+    await expect(engineFor({ ...s, state: failing })).rejects.toThrow('zabity')
+    expect(await s.state.get('deltaLink')).toBeUndefined()
+    const engine = await engineFor(s)
+    const after = await s.state.loadFolders()
+    expect(after.filter((f) => f.id === days.id)).toEqual([days])
+    expect(after.some((f) => f.id !== idOf(f.id))).toBe(false)
+    s.drive.put(`${FOLDER}/days/2026/a.json`, '{"c":1}')
+    await engine.pull()
+    expect(local('days/2026/a.json')).toBe('{"c":1}')
   })
 
   it('strona delty bez listy: przebieg staje, nic nie znika z kopii (przegląd T4373)', async () => {

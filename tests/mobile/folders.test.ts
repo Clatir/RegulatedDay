@@ -1,7 +1,7 @@
 // The data folders on the account's OneDrive (D811): every folder holding `rd.json` with its name, its place and its
 // devices from `.presence/` (forgotten ones marked), the most recently used first; nothing else is a data folder.
 import { describe, expect, it } from 'vitest'
-import { GraphClient, idOf } from '../../src/mobile/sync/graph'
+import { GraphClient } from '../../src/mobile/sync/graph'
 import { findDataFolders } from '../../src/mobile/sync/folders'
 import { FakeDrive } from './fakeGraph'
 
@@ -34,7 +34,7 @@ describe('wybór folderu danych na telefonie (D811)', () => {
       ['RD stary', 'Kopia/RD stary'],
       ['Nowy', 'Nowy']
     ])
-    expect(found[0]!.id).toBe(idOf(drive.find('Dokumenty/Regulated Day')!.id))
+    expect(found[0]!.id).toBe(drive.find('Dokumenty/Regulated Day')!.id)
     expect(found[0]!.settingsRead).toBe(true)
     expect(found[0]!.devices).toEqual([
       { id: 'desktop-a1', name: 'Komputer w domu', appVersion: '1.47.0', lastSeen: 9000, forgotten: false },
