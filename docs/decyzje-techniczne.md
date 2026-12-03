@@ -462,3 +462,11 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4199 | `savePrefs` przeplanowuje powiadomienia iOS (`schedulePlan`). |
 | T4093 | `SyncScheduler.syncNow` kończy się z przebiegiem zamówionym (w trakcie innego – z następnym); zatrzymany harmonogram nie startuje przebiegu zamówionego; `foreground(false)` wysyła tylko bieżącym harmonogramem; `forgetMirror` po ostatnim przebiegu jeszcze raz `stop()`. |
 | T4360 | `allday.spec.ts` „budżet dnia bez zmian” padał w nocy niezależnie od ciągu telefonu: przy `seedAwake` (pora snu 03:59, minimum 90 min) od ok. 02:00 do 04:00 twardy koniec jest poza zasięgiem i `day-summary` nie ma „pula projektów”, a `poolMin` z T2885 miało wyrażenie bez odwrotnych ukośników. Porównanie w `tests/fixtures/budgetLine.ts` (`budgetKept`), test `tests/unit/e2e-budget-line.test.ts` – o każdej porze. Podpis odcięcia w `decompress.spec.ts` po północy z „+1”. |
+| T4314 | Przytrzymanie, które nic nie chwyta (`onHold` → false: blok, który się nie przesuwa, poza planem, dzień Kalendarza), zostaje przytrzymaniem: ruch nie przeciąga ani nie przewija przy krawędzi, puszczenie = menu. |
+| T4315 | Naciśnięcie anulowane, gdy kafelek zniknął (koniec palca na odłączonym kafelku, `lostpointercapture`, ruch/puszczenie po odłączeniu, `pointerdown` innego palca przy odłączonym kafelku albo tego samego `pointerId`); ekrany zdejmują chwyt na `onEnd('cancel')`. |
+| T4316 | Niepasywny `touchmove` na korzeniu ekranu (`press.area`, callback `ref` React 19 ze sprzątaniem) zamiast okna; stan chwytu osobno w każdym haku, bez liczników globalnych; nowy ekran z `usePressGesture` daje `ref={press.area}` na korzeniu. |
+| T4317 | Po przytrzymaniu połykany tylko klik palca; klik klawiatury (`detail` 0) przechodzi. |
+| T4318 | Tryb zaznaczania kończy zmiana zakresu (stan czyszczony w renderze); powrót do zakresu go nie wznawia. |
+| T4319 | Arkusz menu: warstwa Esc na każdy poziom; ścieżka podmenu jako kroki `{index, testId ?? label}` odnajdywane w bieżących pozycjach (brak – powrót do ostatniego istniejącego poziomu); klucze wierszy z kluczem poziomu. |
+| T4320 | Każde sprawdzenie `pointerType === 'touch'` w ekranach jest za bramką `compact` – ekran dotykowy Windows jak przed TEL6. |
+| T4321 | Zrzuty E2E telefonu czekają na koniec skończonych animacji (`document.getAnimations()`), bez stałego opóźnienia. |
