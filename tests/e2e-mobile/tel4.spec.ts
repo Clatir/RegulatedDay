@@ -398,6 +398,7 @@ test('przewinięcie osi palcem w dół chowa linię synchronizacji i pasek, w g�
       const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
       el.dispatchEvent(new Event('touchstart', { bubbles: true }))
       for (let i = 0; i < 6; i++) {
+        el.dispatchEvent(new Event('touchmove', { bubbles: true }))
         el.scrollTop += by / 6
         await frame()
       }
@@ -438,6 +439,7 @@ test('przewinięcie osi palcem w dół chowa linię synchronizacji i pasek, w g�
   await scroll.evaluate(async (el) => {
     const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
     el.dispatchEvent(new Event('touchstart', { bubbles: true }))
+    el.dispatchEvent(new Event('touchmove', { bubbles: true }))
     el.scrollTop += 10
     await frame()
     el.dispatchEvent(new Event('touchend', { bubbles: true }))
@@ -479,22 +481,25 @@ test('prawdziwe dotknięcia (Chromium, CDP): pan palcem chowa, w dół – wraca
       return sync.getAttribute('data-away')
     })
     .toBe('off')
-  // Two fingers down; one lifted (`touchend` with one finger still in `touches`): the page's scroll meanwhile is the finger's that stays.
+  // Two fingers down; one lifted (a real `touchend`): the moves of the finger that stays still make the scroll a finger's (the axis moved
+  // with them, a frame a step – whether the browser pans after a two-finger start or not).
   await send('touchStart', [
     { x, y: low, id: 0 },
     { x: x - 60, y: low, id: 1 }
   ])
   await send('touchMove', [{ x, y: low, id: 0 }])
+  let y = low
   // (Again till the layout settled after the top came back.)
   await expect
     .poll(async () => {
-      await scroll.evaluate(async (el) => {
-        const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
-        for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 8; i++) {
+        y -= 4
+        await send('touchMove', [{ x, y, id: 0 }])
+        await scroll.evaluate(async (el) => {
           el.scrollTop += 10
-          await frame()
-        }
-      })
+          await new Promise((r) => requestAnimationFrame(() => r(null)))
+        })
+      }
       return sync.getAttribute('data-away')
     })
     .toBe('on')

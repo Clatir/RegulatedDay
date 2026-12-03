@@ -6,8 +6,9 @@
  * `awayStep` – the pure machine. Hysteresis: away after `AWAY_HIDE_PX` down from the highest point since it was last on view, back after
  * `AWAY_SHOW_PX` up from the lowest since it went – a finger's small back-and-forth never flickers; at the top (≤ `AWAY_TOP_PX`) always back.
  * Content that scrolls less than `AWAY_ROOM_PX` keeps it (nothing to win, and nothing to scroll back with). Only a scroll of a finger counts:
- * while it is on the screen, and its momentum after the lift (D831 – as Safari; `flingStep`: the element the finger scrolled, scrolls coming
- * without a pause longer than `AWAY_FLING_GAP_MS`, `AWAY_FLING_MS` at most, the next touch ends it) – a wheel's the same way. The axis set to
+ * one within `AWAY_MOVE_MS` of a finger's move (`touchmove`) or a wheel – no count of fingers, so an end of a touch nobody heard changes
+ * nothing –, and the momentum after the lift of a touch that moved (D831 – as Safari; `flingStep`: the element the finger scrolled, scrolls
+ * coming without a pause longer than `AWAY_FLING_GAP_MS`, `AWAY_FLING_MS` at most, the next touch ends it) – a wheel's the same way. The axis set to
  * „now” by the code, a tile scrolled into view before a tap (a tap scrolls nothing: no momentum), a position restored, an element seen for
  * the first time only re-anchor; so does a scroll sideways (`scrollTop` unchanged) and one of an element with no more than `AWAY_TOP_PX`
  * to scroll up and down (a strip swiped sideways, rounding). After each change the layout settles for `AWAY_SETTLE_MS`: the content grew or shrank by
@@ -29,6 +30,8 @@ export const AWAY_SETTLE_MS = 300
 export const AWAY_FLING_GAP_MS = 120
 /** …and this long at most (iOS slows a flick down within ~1–2 s). */
 export const AWAY_FLING_MS = 2000
+/** A scroll this close after a finger's move (`touchmove`, every frame of a pan) or a wheel is theirs. */
+export const AWAY_MOVE_MS = 150
 
 /** `anchor` – the extreme point of the current direction (the highest while on view, the lowest while away); `quietUntil` – the settling's end. */
 export interface Away {
@@ -77,7 +80,7 @@ export interface Fling {
 export const flingFrom = (el: EventTarget | null, at: number): Fling => ({ el, at, until: at + AWAY_FLING_MS })
 
 /**
- * A scroll of `el` at `at` without a finger on the screen: the fling's (`user` – it goes on, its `at` moved) or not. The fling ends at a pause
+ * A scroll of `el` at `at` not right after a finger's move (`AWAY_MOVE_MS`): the fling's (`user` – it goes on, its `at` moved) or not. The fling ends at a pause
  * longer than `AWAY_FLING_GAP_MS` (the velocity stopped) and past `until`; another element's scroll (the code's) is not its, the fling stays.
  */
 export function flingStep(f: Fling | null, el: EventTarget, at: number): { fling: Fling | null; user: boolean } {
@@ -104,57 +107,60 @@ export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, 
   tabNow.current = tab
   useEffect(() => {
     const el = root.current
-    if (!el) return
+    const doc = el?.ownerDocument
+    const win = doc?.defaultView
+    if (!el || !doc || !win) return
     let state = AWAY_START
     let last: EventTarget | null = null
     let lastTop = 0
     // What keeps the top away: the element whose finger's scroll took it away or kept it away (moved up or down, with room to scroll – a
     // strip swiped sideways never; a sheet's or a panel's own scroll, which holds the state, never).
     let hider: Element | null = null
-    // Fingers on the screen now; what this touch scrolled; the momentum it left.
-    let fingers = 0
+    // The last move of a finger or a wheel; whether this touch moved and what it scrolled; the momentum it left.
+    let movedAt = -Infinity
+    let touchMoved = false
     let scrolled: EventTarget | null = null
     let fling: Fling | null = null
-    // A touch's end goes to the element it started on – also when that one left the page meanwhile (then nothing above it hears the end):
-    // each touch listens to its own element until its end (`ends` – the touches not ended yet). A touch begun outside the content is
-    // counted by the next touch's own list; the app going to the background (`visibilitychange`) starts from no finger.
-    const ends = new Set<AbortController>()
-    const touch = (e: Event) => {
-      if (e.type === 'touchstart') {
-        recheck()
-        const own = e.target
-        if (own) {
-          const done = new AbortController()
-          const end = (ev: Event) => {
-            done.abort()
-            ends.delete(done)
-            touch(ev)
-          }
-          for (const type of ENDS) own.addEventListener(type, end, { passive: true, signal: done.signal })
-          ends.add(done)
-        }
-      }
-      const before = fingers
-      fingers = 'touches' in e ? (e as TouchEvent).touches.length : e.type === 'touchstart' ? fingers + 1 : 0
-      if (e.type === 'touchstart') {
-        // A finger down stops the momentum (iOS stops the scroll under it).
-        fling = null
-        if (before === 0) scrolled = null
-      } else if (fingers === 0 && before > 0) {
-        // The lift: a finger that scrolled leaves its momentum; a tap leaves none.
-        fling = scrolled ? flingFrom(scrolled, performance.now()) : null
-        scrolled = null
-      }
-    }
-    const away = () => {
-      fingers = 0
-      scrolled = null
-      fling = null
-    }
-    const wheeled = () => void (fling = flingFrom(null, performance.now()))
+    let frame = 0
     const holding = (): boolean => {
       const inWindow = tabNow.current === 'main'
-      return heldNow.current() || (inWindow && (usePhoneChrome.getState().barOpen || modalOpen())) || shownHolder(el.ownerDocument, inWindow)
+      return heldNow.current() || (inWindow && (usePhoneChrome.getState().barOpen || modalOpen())) || shownHolder(doc, inWindow)
+    }
+    // What keeps the top away gone (an empty state in place of the day's axis, a folder failed) or scrolling no more (cut by the keyboard's
+    // or a banner's change, a rotation): no scroll could bring the top back – it comes back itself, once nothing holds it (it reads the
+    // layout – only while away).
+    const recheck = () => {
+      if (!usePhoneChrome.getState().hidden || !hider) return
+      if ((hider.isConnected && scrolls(hider)) || holding()) return
+      hider = null
+      setChromeHidden(false)
+    }
+    const touchStart = () => {
+      // A finger down stops the momentum (iOS stops the scroll under it).
+      fling = null
+      touchMoved = false
+      scrolled = null
+    }
+    const touchMove = () => {
+      movedAt = performance.now()
+      touchMoved = true
+    }
+    const touchEnd = () => {
+      // The lift: a touch that moved and scrolled leaves its momentum; a tap leaves none. The top comes back (if it should) after the lift –
+      // never under a finger going down (the content would jump and the tap hit something else).
+      fling = touchMoved && scrolled ? flingFrom(scrolled, performance.now()) : null
+      touchMoved = false
+      scrolled = null
+      win.cancelAnimationFrame(frame)
+      frame = win.requestAnimationFrame(recheck)
+    }
+    const away = () => {
+      movedAt = -Infinity
+      touchStart()
+    }
+    const wheeled = () => {
+      movedAt = performance.now()
+      fling = flingFrom(null, movedAt)
     }
     const onScroll = (e: Event) => {
       const t = e.target
@@ -167,7 +173,7 @@ export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, 
       const known = t === last && shown === state.hidden
       if (shown !== state.hidden) state = { ...state, hidden: shown }
       const hold = holding()
-      let user = fingers > 0
+      let user = at - movedAt <= AWAY_MOVE_MS
       if (user) scrolled = t
       else ({ fling, user } = flingStep(fling, t, at))
       const moved = known && to !== lastTop
@@ -176,35 +182,43 @@ export function useScrollAway(root: RefObject<HTMLElement | null>, tab: string, 
       lastTop = to
       if (state.hidden && moved && user && !hold && scrolls(t)) hider = t
       setChromeHidden(state.hidden)
+      // What keeps the top away cut to no room: its own (clamped) scroll brings the top back.
+      if (t === hider && !scrolls(t)) recheck()
     }
-    // What keeps the top away gone (an empty state in place of the day's axis, a folder failed) or scrolling no more: no scroll could bring
-    // the top back – it comes back itself. Checked on a change of the content and on a touch, only while away and nothing holds it (it
-    // reads the layout).
-    const recheck = () => {
-      if (!usePhoneChrome.getState().hidden || !hider) return
-      if ((hider.isConnected && scrolls(hider)) || holding()) return
-      hider = null
-      setChromeHidden(false)
-    }
+    // While away: any change of the page (the content's element replaced, a sheet or a menu outside the content closed, a tile let go) may
+    // be the end of what kept the top away or held it.
     const watch = new MutationObserver(recheck)
-    watch.observe(el, { childList: true, subtree: true })
+    const watching = (hidden: boolean) => {
+      watch.disconnect()
+      if (hidden) watch.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-held'] })
+    }
+    watching(usePhoneChrome.getState().hidden)
+    const offChrome = usePhoneChrome.subscribe((s, prev) => {
+      if (s.hidden !== prev.hidden) watching(s.hidden)
+      if (s.barOpen !== prev.barOpen) recheck()
+    })
     const opts = { capture: true, passive: true } as const
     el.addEventListener('scroll', onScroll, opts)
-    el.addEventListener('touchstart', touch, opts)
-    el.ownerDocument.addEventListener('visibilitychange', away)
+    // Touches anywhere (also begun outside the content – the bottom menu, a sheet in a portal): the window hears them in the capture phase.
+    win.addEventListener('touchstart', touchStart, opts)
+    win.addEventListener('touchmove', touchMove, opts)
+    for (const type of ENDS) win.addEventListener(type, touchEnd, opts)
+    doc.addEventListener('visibilitychange', away)
     el.addEventListener('wheel', wheeled, opts)
     // A new screen or day of the window starts at its top: everything back.
-    const off = useUi.subscribe((s, prev) => {
+    const offUi = useUi.subscribe((s, prev) => {
       if (s.page !== prev.page || s.day !== prev.day) setChromeHidden(false)
     })
     return () => {
-      off()
+      offUi()
+      offChrome()
       watch.disconnect()
+      win.cancelAnimationFrame(frame)
       el.removeEventListener('scroll', onScroll, opts)
-      el.removeEventListener('touchstart', touch, opts)
-      for (const done of ends) done.abort()
-      ends.clear()
-      el.ownerDocument.removeEventListener('visibilitychange', away)
+      win.removeEventListener('touchstart', touchStart, opts)
+      win.removeEventListener('touchmove', touchMove, opts)
+      for (const type of ENDS) win.removeEventListener(type, touchEnd, opts)
+      doc.removeEventListener('visibilitychange', away)
       el.removeEventListener('wheel', wheeled, opts)
     }
   }, [root])

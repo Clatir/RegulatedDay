@@ -140,9 +140,9 @@ afterEach(() => {
 })
 
 /** The shell's content: an element that scrolls (`scroll` false – an empty state in its place) and what is open over it (`children`). */
-function Probe({ tab, children, scroll = true }: { tab: string; children?: ReactNode; scroll?: boolean }) {
+function Probe({ tab, children, scroll = true, held }: { tab: string; children?: ReactNode; scroll?: boolean; held?: () => boolean }) {
   const ref = useRef<HTMLDivElement>(null)
-  useScrollAway(ref, tab)
+  useScrollAway(ref, tab, held)
   return createElement('div', { ref, 'data-testid': 'root' }, scroll ? createElement('div', { 'data-testid': 'scroll' }) : createElement('p', null, 'Pusto'), children)
 }
 
@@ -153,14 +153,29 @@ async function mount(tab = 'main', children?: ReactNode): Promise<void> {
   await act(async () => root!.render(createElement(Probe, { tab, children })))
 }
 const touchAt = (target: EventTarget, type: string) => act(() => void target.dispatchEvent(new Event(type, { bubbles: true })))
+/** A touch event with its list of the fingers on the screen (`touches.length`). */
+function fingersAt(target: EventTarget, type: string, fingers: number): void {
+  const e = new Event(type, { bubbles: true })
+  Object.defineProperty(e, 'touches', { value: { length: fingers } })
+  act(() => void target.dispatchEvent(e))
+}
+/** The next frame (the top comes back after a lift on it). */
+const nextFrame = () => act(async () => void (await new Promise((done) => requestAnimationFrame(() => done(null)))))
+/** The window's monotonic clock moved `ms` on from now (a finger's move long past, the layout settled). */
+function later(ms: number): () => void {
+  const at = performance.now() + ms
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => at)
+  return () => clock.mockRestore()
+}
 const box = () => document.querySelector<HTMLElement>('[data-testid="scroll"]')!
-/** The content scrolled to `top` (jsdom has no layout: the sizes are the element's own); `finger` – a finger on the screen meanwhile. */
+/** The content scrolled to `top` (jsdom has no layout: the sizes are the element's own); `finger` – by a finger's move (a pan). */
 function scrollTo(el: HTMLElement, top: number, finger = true): void {
   Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 3000 })
   Object.defineProperty(el, 'clientHeight', { configurable: true, value: 600 })
   Object.defineProperty(el, 'scrollTop', { configurable: true, value: top })
   act(() => {
     if (finger) el.dispatchEvent(new Event('touchstart', { bubbles: true }))
+    if (finger) el.dispatchEvent(new Event('touchmove', { bubbles: true }))
     el.dispatchEvent(new Event('scroll'))
     if (finger) el.dispatchEvent(new Event('touchend', { bubbles: true }))
   })
@@ -194,11 +209,60 @@ describe('useScrollAway – jeden nasłuch na korzeniu powłoki (D830)', () => {
   it('rozpęd po puszczeniu palca, który przewijał, chowa jak sam palec (D831)', async () => {
     await mount()
     scrollTo(box(), 0, false)
-    act(() => void box().dispatchEvent(new Event('touchstart', { bubbles: true })))
+    touchAt(box(), 'touchstart')
+    touchAt(box(), 'touchmove')
     scrollTo(box(), 20, false)
-    act(() => void box().dispatchEvent(new Event('touchend', { bubbles: true })))
+    touchAt(box(), 'touchend')
     expect(usePhoneChrome.getState().hidden).toBe(false)
     // The finger is off; the content goes on by its momentum.
+    scrollTo(box(), 120, false)
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+  })
+
+  it('dotyk bez ruchu nie zostawia rozpędu – przewinięcie z kodu w trakcie i po nim nic nie chowa', async () => {
+    await mount()
+    scrollTo(box(), 0, false)
+    touchAt(box(), 'touchstart')
+    scrollTo(box(), 300, false)
+    touchAt(box(), 'touchend')
+    scrollTo(box(), 600, false)
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+  })
+
+  it('dwa palce na tym samym elemencie, jeden podniesiony, potem drugi – przewinięcie z kodu nic nie chowa (przegląd, runda 3)', async () => {
+    await mount()
+    scrollTo(box(), 0, false)
+    fingersAt(box(), 'touchstart', 1)
+    fingersAt(box(), 'touchstart', 2)
+    fingersAt(box(), 'touchend', 1)
+    fingersAt(box(), 'touchend', 0)
+    scrollTo(box(), 400, false)
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+  })
+
+  it('dotyk zaczęty poza treścią (dolne menu, arkusz w portalu), palec z treści podniesiony pierwszy – przewinięcie z kodu nic nie chowa (przegląd, runda 3)', async () => {
+    await mount()
+    const outside = document.createElement('nav')
+    document.body.append(outside)
+    scrollTo(box(), 0, false)
+    fingersAt(outside, 'touchstart', 1)
+    fingersAt(box(), 'touchstart', 2)
+    fingersAt(box(), 'touchend', 1)
+    fingersAt(outside, 'touchend', 0)
+    scrollTo(box(), 400, false)
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+  })
+
+  it('palec z treści przewija, drugi poza nią – przewinięcie palca chowa, także gdy palec z treści podniesiony pierwszy (rozpęd)', async () => {
+    await mount()
+    const outside = document.createElement('nav')
+    document.body.append(outside)
+    scrollTo(box(), 0, false)
+    fingersAt(outside, 'touchstart', 1)
+    fingersAt(box(), 'touchstart', 2)
+    touchAt(box(), 'touchmove')
+    scrollTo(box(), 20, false)
+    fingersAt(box(), 'touchend', 1)
     scrollTo(box(), 120, false)
     expect(usePhoneChrome.getState().hidden).toBe(true)
   })
@@ -267,7 +331,49 @@ describe('useScrollAway – jeden nasłuch na korzeniu powłoki (D830)', () => {
     }
     expect(usePhoneChrome.getState().hidden).toBe(true)
     Object.defineProperty(box(), 'scrollHeight', { configurable: true, value: 600 })
+    // Not under the finger going down (the content would jump under it) – after its lift, on the next frame (przegląd, runda 3).
     touchAt(box(), 'touchstart')
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+    touchAt(box(), 'touchend')
+    await nextFrame()
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+  })
+
+  it('to, co trzyma górę, przycięte do braku zapasu (klawiatura, obrót) – jego przewinięcie (przycięte) pokazuje górę (przegląd, runda 3)', async () => {
+    await mount()
+    scrollTo(box(), 0)
+    scrollTo(box(), 400)
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+    const done = later(AWAY_SETTLE_MS + AWAY_FLING_MS + 1)
+    try {
+      Object.defineProperty(box(), 'scrollHeight', { configurable: true, value: 602 })
+      Object.defineProperty(box(), 'scrollTop', { configurable: true, value: 2 })
+      act(() => void box().dispatchEvent(new Event('scroll')))
+    } finally {
+      done()
+    }
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+  })
+
+  it('oś zniknęła pod szybkim wpisem (poza treścią) – góra wraca, gdy szybki wpis się zamknie (przegląd, runda 3)', async () => {
+    let quick = false
+    const held = () => quick
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    const draw = (scroll: boolean) => act(async () => root!.render(createElement(Probe, { tab: 'main', scroll, held })))
+    await draw(true)
+    scrollTo(box(), 0)
+    scrollTo(box(), 400)
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+    // The quick entry's sheet (the shell's own, outside the content) opens; under it the axis gives way to an empty state.
+    const sheet = document.createElement('div')
+    quick = true
+    await act(async () => void document.body.append(sheet))
+    await draw(false)
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+    quick = false
+    await act(async () => void sheet.remove())
     expect(usePhoneChrome.getState().hidden).toBe(false)
   })
 
@@ -290,6 +396,8 @@ describe('useScrollAway – jeden nasłuch na korzeniu powłoki (D830)', () => {
     await draw(sheet)
     await draw(sheet, false)
     touchAt(document.querySelector('[data-testid="sheet-body"]')!, 'touchstart')
+    touchAt(document.querySelector('[data-testid="sheet-body"]')!, 'touchend')
+    await nextFrame()
     expect(usePhoneChrome.getState().hidden).toBe(true)
     await draw(undefined, false)
     expect(usePhoneChrome.getState().hidden).toBe(false)
@@ -308,17 +416,53 @@ describe('useScrollAway – jeden nasłuch na korzeniu powłoki (D830)', () => {
     }
     // Sideways (its `scrollTop` the same), then the 2 px it has up and down.
     touchAt(strip, 'touchstart')
+    touchAt(strip, 'touchmove')
     at(0)
     at(0)
+    touchAt(strip, 'touchmove')
     at(2)
     touchAt(strip, 'touchend')
     await act(async () => void strip.append(document.createElement('span')))
     touchAt(strip, 'touchstart')
     touchAt(strip, 'touchend')
+    await nextFrame()
     expect(usePhoneChrome.getState().hidden).toBe(true)
   })
 
-  it('koniec dotyku elementu, który zniknął w trakcie (słyszy go tylko on sam), i przejście aplikacji w tło zerują palce – przewinięcie z kodu potem nic nie chowa (przegląd, rundy 1–2)', async () => {
+  it('element z zapasem przesuwany palcem w bok, gdy góra schowana, potem zniknął – góra zostaje (przegląd, runda 3)', async () => {
+    const side = createElement('div', { 'data-testid': 'side' })
+    const draw = (children?: ReactNode) => act(async () => root!.render(createElement(Probe, { tab: 'main', children })))
+    await mount('main', side)
+    scrollTo(box(), 0)
+    scrollTo(box(), 400)
+    const el = document.querySelector<HTMLElement>('[data-testid="side"]')!
+    // A finger moves it sideways: its `scrollTop` stays.
+    scrollTo(el, 100)
+    scrollTo(el, 100)
+    await draw()
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+  })
+
+  it('element z zapasem przewinięty z kodu, gdy góra schowana, potem zniknął – góra zostaje (przegląd, runda 3)', async () => {
+    const side = createElement('div', { 'data-testid': 'side' })
+    const draw = (children?: ReactNode) => act(async () => root!.render(createElement(Probe, { tab: 'main', children })))
+    await mount('main', side)
+    scrollTo(box(), 0)
+    scrollTo(box(), 400)
+    const el = document.querySelector<HTMLElement>('[data-testid="side"]')!
+    // Long after the finger: the code scrolls it (a tile into view).
+    const done = later(AWAY_FLING_MS + 1)
+    try {
+      scrollTo(el, 100, false)
+      scrollTo(el, 300, false)
+    } finally {
+      done()
+    }
+    await draw()
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+  })
+
+  it('koniec dotyku, którego nikt nie usłyszał (element zniknął), i przejście aplikacji w tło – przewinięcie z kodu potem nic nie chowa (przegląd, rundy 1–3)', async () => {
     await mount()
     scrollTo(box(), 0, false)
     // The finger down on an element that leaves the page before the lift: its `touchend` reaches no ancestor and no window.
@@ -329,8 +473,9 @@ describe('useScrollAway – jeden nasłuch na korzeniu powłoki (D830)', () => {
     touchAt(gone, 'touchend')
     scrollTo(box(), 400, false)
     expect(usePhoneChrome.getState().hidden).toBe(false)
-    // A touch whose end nobody heard; the app went to the background and back.
+    // A finger moved, then the app went to the background (its lift never heard) and back.
     touchAt(box(), 'touchstart')
+    touchAt(box(), 'touchmove')
     act(() => void document.dispatchEvent(new Event('visibilitychange')))
     scrollTo(box(), 900, false)
     expect(usePhoneChrome.getState().hidden).toBe(false)
