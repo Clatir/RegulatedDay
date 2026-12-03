@@ -30,6 +30,15 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000). Przegląd: xhigh – synchronizacja
 | TEL6 | D802 | Gesty: przeciąganie i rozciąganie bloków, zaznaczanie grupowe (przytrzymanie), cofanie | `wykonawca-opus` | T4300–T4339 | E2E dotyku |
 | TEL7b | D801, D807 | Wydanie: `ios-release` (`.ipa`, `altstore.json`), `docs/iphone.md` (AltStore, Azure), lista odbioru na telefonie | `wykonawca-sonnet` | T4340–T4359 | wydanie z `.ipa` |
 
+## Paczka po 1.48.0 – aktualizacja telefonu bez AltServera (D833)
+
+Po wydaniu 1.48.0 (źródło AltStore działa od niego). Jedna sesja; T z nowego bloku (zarezerwować w `docs/decyzje-techniczne.md`).
+
+| Zadanie | Decyzje | Co | Wykonawca | T | Gotowe, gdy |
+|---|---|---|---|---|---|
+| UPD1 | D833 | CI: paczka `public/` jako zip + podpis Ed25519 (klucz prywatny w sekrecie GitHub) i manifest (wersja, minimalna wersja natywna, skrót) w wydaniu; klucz publiczny wbudowany w `.ipa` | `wykonawca-opus` | – | wydanie ma paczkę, podpis i manifest; test weryfikacji |
+| UPD2 | D833 | Telefon: sprawdzenie manifestu przy starcie/powrocie, pobranie, weryfikacja podpisu i skrótu, zapis w danych aplikacji, przełączenie ścieżki serwera Capacitor przy następnym starcie; brak `RD_PHONE_BOOT_OK` po starcie → powrót do poprzedniej; natywna wersja za stara → tylko informacja „zaktualizuj w AltStore” | `wykonawca-opus` | – | testy unit (podpis, wybór paczki, powrót), E2E na symulatorze w CI; `/code-review` xhigh |
+
 ## Paczka 1.45.0 – konfigurator kosztów (D722–D734)
 
 Gałąź `claude/konfigurator-kosztow` (drzewo `.claude/worktrees/wkoszt`); PR dopiero, gdy `v1.44.0` jest Latest (inna sesja kończy PR #121). Kontrakt typów
