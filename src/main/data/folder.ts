@@ -3855,10 +3855,15 @@ export class DataFolder {
     }
   }
 
-  /** The bar's tones play here (spec „Włączony dźwięk gra na jednym komputerze”, A8-04); `recorders` – recording a lecture now. */
-  soundHere(recorders: readonly string[], now = this.clock.now()): boolean {
+  /**
+   * The bar's tones play here (spec „Włączony dźwięk gra na jednym komputerze”, A8-04); `recorders` – recording a lecture now.
+   * `asUsed` – this phone counted as in use whatever its state (the notices planned for iOS, given as it leaves the foreground:
+   * they ring while it lies locked unless a computer present has the sound – D806, D819; P-4).
+   */
+  soundHere(recorders: readonly string[], now = this.clock.now(), opts: { asUsed?: boolean } = {}): boolean {
     const own = this.presence.own
-    return soundComputer({ now, self: { computer: this.o.computer, lastPresence: own.lastPresence, soundPresence: own.soundPresence, device: this.device, state: own.state }, peers: this.peers, leader: this.leader.leader, recorders, oneDriveRunning: this.o.oneDriveRunning() }) === this.o.computer
+    const state = opts.asUsed ? 'used' : own.state
+    return soundComputer({ now, self: { computer: this.o.computer, lastPresence: own.lastPresence, soundPresence: own.soundPresence, device: this.device, state }, peers: this.peers, leader: this.leader.leader, recorders, oneDriveRunning: this.o.oneDriveRunning() }) === this.o.computer
   }
 
   /**

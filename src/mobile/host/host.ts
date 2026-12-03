@@ -59,6 +59,8 @@ const NOTIFY_KEY = 'rd.phone.notify'
 const PLANNED_KEY = 'rd.phone.planned'
 /** The days older than the mirror's window OneDrive has no logs of (T4190): never offered to fetch again. */
 const NO_LOGS_KEY = 'rd.phone.noLogs'
+/** No folder open here (the first copy, another folder being copied). */
+const NOT_READY = 'Folder danych nie jest jeszcze gotowy – trwa pierwsza synchronizacja z OneDrive.'
 /** „Pobierz” of the older days stopped (no connection, a log refused). */
 export const OLD_LOGS_FAILED = 'Nie wszystkie dni się pobrały – połącz się z internetem i spróbuj ponownie.'
 /** „Pobierz” of the older days while no sync runs (signing in, another folder being chosen – T4366). */
@@ -224,6 +226,8 @@ export class PhoneHost {
   private oldError: string | null = null
   /** Each close of the folder counts: work of a folder closed meanwhile stops (T4191). */
   private gen = 0
+  /** The fetches of a day's logs and of an attachment's file under way (`close` waits for them – P-20). */
+  private fetches = new Set<Promise<unknown>>()
   private version: PhoneVersionWarning | null = null
   private versionKey = ''
   private readonly log: NonNullable<HostDeps['log']>
@@ -277,7 +281,7 @@ export class PhoneHost {
   }
 
   private needHub(): DataHub {
-    if (!this.hub) throw new Error('Folder danych nie jest jeszcze gotowy – trwa pierwsza synchronizacja z OneDrive.')
+    if (!this.hub) throw new Error(NOT_READY)
     return this.hub
   }
 
@@ -372,7 +376,8 @@ export class PhoneHost {
     // Nothing of this folder's plan stays with iOS (signed out, another folder – T4180); after a plan on its way.
     await this.givePlanInTurn([]).catch((e) => this.log('warn', 'plan powiadomień nie wyczyścił się', e))
     // The older days' fetch stops after the day under way – which ends first: nothing of it lands in the next folder's copy (T4191).
-    await this.oldFetch
+    // So do a day's logs and an attachment's file fetched for a read (P-20): the copy is cleared only after them.
+    await Promise.allSettled([this.oldFetch, ...this.fetches])
     this.oldFetch = null
     this.oldLeft = null
     this.oldError = null
@@ -405,6 +410,16 @@ export class PhoneHost {
   soundHere(): boolean {
     const f = this.folder()
     return !!f && f.soundHere([])
+  }
+
+  /**
+   * The sound of the notices planned for iOS (D806, D819, P-4): as if this phone were in use – iOS shows them while the app
+   * sleeps, and the plan given as it leaves the foreground (its presence idle by then) or made again in the background replaces
+   * the one made in front. Silent only while a computer present (or another phone in use later) has the sound. The live
+   * notices and the bar's tones keep `soundHere` (T4027).
+   */
+  private planSound(f: DataFolder): boolean {
+    return f.soundHere([], f.clock.now(), { asUsed: true })
   }
 
   /**
@@ -583,7 +598,7 @@ export class PhoneHost {
     const candidates = on ? await this.noticeCandidates(f) : []
     // The folder closed meanwhile (signed out, another folder): its plan is never given – `close` emptied it.
     if (this.folder() !== f) return []
-    const list = plannedNotices({ now: this.now(), candidates, on, sound: this.soundHere() })
+    const list = plannedNotices({ now: this.now(), candidates, on, sound: this.planSound(f) })
     await this.givePlan(list)
     return list
   }
@@ -655,20 +670,34 @@ export class PhoneHost {
     const fetch = this.fetchDayLogs
     if (!f || !fetch) return
     const today = logicalDayOf(f.clock.now())
+    const gen = this.gen
     for (const date of dates) {
       if (!outsideLogWindow(date, today)) continue
       const dir = dayLogDir(date)
       if (this.fetchedDirs.has(dir)) continue
       try {
         // A log refused by OneDrive leaves the day partial: not fetched (T4088) – tried again at the next read.
-        const { failed } = await fetch(dir)
+        const { failed } = await this.tracked(fetch(dir))
+        if (gen !== this.gen) break
         if (failed.length > 0) throw new Error(`${failed.length} z logów dnia odmówione`)
         this.fetchedDirs.add(dir)
       } catch (e) {
+        if (gen !== this.gen) break
         if (strict) throw new Error(`Logi dnia ${date} są tylko na OneDrive – połącz się z internetem, żeby je pobrać.`)
         this.log('warn', `logi dnia ${date} niepobrane`, e)
       }
     }
+    // The folder closed meanwhile (another folder, signed out – P-20): nothing more of it, its fetched days never counted for the
+    // next one, and the read goes no further – a folder opened by then is not read without its own logs.
+    if (gen !== this.gen) throw new Error(NOT_READY)
+  }
+
+  /** A fetch for a read, kept till it ends: `close` waits for it (P-20). */
+  private tracked<T>(p: Promise<T>): Promise<T> {
+    this.fetches.add(p)
+    const done = (): void => void this.fetches.delete(p)
+    p.then(done, done)
+    return p
   }
 
   // ------------------------------------------------------------------ attachments' files (TEL5, T4265)
@@ -715,19 +744,24 @@ export class PhoneHost {
   private async ensureAttachment(id: unknown): Promise<AttachmentOpen | null> {
     const fetch = this.fetchFile
     if (!fetch || typeof id !== 'string') return null
+    const gen = this.gen
     const a = await this.attachmentOf(id)
     const rel = a ? attachmentFileRel(a) : null
     if (!a || !rel) return null
     const refused = this.refusal(a)
     if (refused) return refused
     if (existsSync(`${MIRROR}/${rel}`)) return null
+    // The folder closed meanwhile (P-20): nothing fetched for it any more, nothing opened from the next one.
+    if (gen !== this.gen) throw new Error(NOT_READY)
     try {
-      await fetch(rel)
-      return null
+      await this.tracked(fetch(rel))
     } catch (e) {
+      if (gen !== this.gen) throw new Error(NOT_READY)
       this.log('warn', `plik załącznika ${id} niepobrany`, e)
       return { id, ok: false, how: null, code: 'failed', text: 'Plik jest tylko na OneDrive – połącz się z internetem, żeby go pobrać.' }
     }
+    if (gen !== this.gen) throw new Error(NOT_READY)
+    return null
   }
 
   /**

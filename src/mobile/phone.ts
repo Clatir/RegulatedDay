@@ -190,10 +190,13 @@ async function readFolder(platform: Platform): Promise<PhoneFolder | null> {
 async function stopSync(): Promise<SyncScheduler | null> {
   const c = need()
   const scheduler = c.scheduler
+  const engine = c.engine
   c.scheduler = null
   c.engine = null
   c.host.fetchDayLogs = null
   c.host.fetchFile = null
+  // A day's logs or an attachment's file it fetches now writes nothing into the mirror after this (P-20).
+  await engine?.endFetches()
   await scheduler?.stop()
   return scheduler
 }

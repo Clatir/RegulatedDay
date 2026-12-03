@@ -3,6 +3,8 @@
 // folder opened by the hub's retry, the sync's state that would not load (review TEL3, round 1).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paths } from '@shared/data/paths'
+import { logicalDayOf } from '@shared/time/day'
+import { addDays } from '@shared/time/zone'
 import type * as PhoneModule from '../../src/mobile/phone'
 import type { PhoneHost } from '../../src/mobile/host/host'
 import type { Platform } from '../../src/mobile/platform'
@@ -460,5 +462,46 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
     await out
     await vi.advanceTimersByTimeAsync(0)
     expect(starts).not.toHaveBeenCalled()
+  })
+
+  it('inny folder w trakcie pobierania logów starego dnia: zatrzymany silnik nic nie zapisuje, zmiana czeka na pobieranie, dzień B pobiera swoje logi (przegląd telefonu P-20)', async () => {
+    const { SyncEngine } = await import('../../src/mobile/sync/engine')
+    const ends = vi.spyOn(SyncEngine.prototype, 'endFetches')
+    const old = addDays(logicalDayOf(Date.now()), -150)
+    const line = `${JSON.stringify({ k: 'app.start', at: Date.now() })}
+`
+    for (const folder of [A, B]) drive.put(`${folder}/${paths.day(old)}`, JSON.stringify({ schema: 1, date: old, wakeMin: 420, blocks: [] }))
+    drive.put(`${A}/${paths.log(old, 'pca')}`, line)
+    const logB = drive.put(`${B}/${paths.log(old, 'pcb')}`, line)
+    await connect()
+    const release = holdRequests(/__download/)
+    const reading = host.api.dayData(old).then(
+      () => 'wczytany',
+      (e: Error) => e.message
+    )
+    let chosen: boolean | null = null
+    let choosing: Promise<unknown> = Promise.resolve()
+    try {
+      await vi.waitFor(() => expect(held).toBe(1))
+      phone.changeFolder()
+      await vi.waitFor(() => expect(state().found?.length).toBe(2))
+      choosing = phone.chooseFolder(foundAt(B)).then((ok) => (chosen = ok))
+      // The sync of A stopped – its fetch under way writes nothing more; the copy of A goes only after it.
+      await vi.waitFor(() => expect(ends).toHaveBeenCalledOnce())
+      await vi.waitFor(() => expect(host.hub).toBeNull())
+      for (let i = 0; i < 20; i++) await Promise.resolve()
+      expect(chosen).toBeNull()
+      expect(host.hasFolder()).toBe(true)
+    } finally {
+      release()
+    }
+    await choosing
+    expect(chosen).toBe(true)
+    expect(await reading).toMatch(/nie jest jeszcze gotowy/)
+    expect(state()).toMatchObject({ phase: 'ready', folder: { path: B } })
+    // B's old day: its own logs fetched at its read.
+    drive.log.length = 0
+    await host.api.dayData(old)
+    expect(drive.log.filter((l) => l.includes('__download'))).toEqual([expect.stringContaining(logB.id)])
   })
 })

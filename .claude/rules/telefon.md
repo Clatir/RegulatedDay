@@ -24,7 +24,8 @@ paths:
 
 Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from FI <ścieżka> @ adfd8dd`.
 
-- Telefon to kolejny komputer w folderze danych (T4001): id `iphone-<6 hex>`, własny log i obecność z `device: 'phone'`;
+- Telefon to kolejny komputer w folderze danych (T4001): id `iphone-<6 hex>`, własny log i obecność z `device: 'phone'` (w pliku dla PC ≤ 1.47:
+  `lastPresence` pusty, `lastUse`, `versions` z `firstRun` 0 – nie wstrzymuje ich nocy, T4021, T4032, T4443);
   prowadzi tylko na pierwszym planie i bez obecnego PC (D805); nie daje obecności „przy komputerze” (D809), ale działanie na nim to
   obecność w dniu (`presence.first`, D822).
 - Kod `src/main/data` działa bez zmian w WebView nad lustrem (`vfs/vfs.ts` w pamięci + `vfs/idb.ts`, baza `rd-phone`;
@@ -51,13 +52,15 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   `monthEvents` (bez odmowy); bez granic (`stats('all')`, `searchDays`) – nic samo: linia „Dni starsze niż 98 dni…” z „Pobierz (N dni)” (`components/OldLogsLine`
   w gałęziach kompaktowych `StatsPage` i `Palette`, czyta liczbę od nowa przy `onData`; bez synchronizacji „Pobierz” mówi `OLD_LOGS_NO_SYNC`, odrzucone wywołanie –
   `OLD_LOGS_REFUSED`, T4366; `oldLogs`/`fetchOldLogs`/`onOldLogs` – opcjonalne w `RdApi`, tylko telefon), dni bez logów
-  na OneDrive w `rd.phone.noLogs`; `close()` przerywa pobieranie (licznik `gen`) i czeka na pobierany dzień (T4190, T4191). `phone.ts`: jeden silnik synchronizacji naraz (`stopSync` czeka na przebieg; tło wysyła tylko harmonogramem wciąż bieżącym); `forgetMirror` –
+  na OneDrive w `rd.phone.noLogs`; `close()` przerywa pobieranie (licznik `gen`) i czeka na pobierany dzień (T4190, T4191) oraz na logi dnia i plik załącznika
+  pobierane przy odczycie (`tracked`; po zmianie `gen` – nic do `fetchedDirs`, odczyt odmawia `NOT_READY`, T4441). `phone.ts`: jeden silnik synchronizacji naraz (`stopSync` – `engine.endFetches()`: pobranie na żądanie
+  zatrzymanego silnika nic nie zapisuje do lustra, `FetchesEndedError`, T4442; czeka na przebieg; tło wysyła tylko harmonogramem wciąż bieżącym); `forgetMirror` –
   stop, `host.close`, ostatni przebieg (obecność „closed”), stop jeszcze raz, dopiero `vfs.reset`; inny folder z niewysłanymi zmianami (po pełnym
   przebiegu, bez własnej obecności – `pendingChanges` = `engine.pending()`, ta sama liczba co linia synchronizacji, T4365) – `discard` (pytanie, „Spróbuj ponownie”; przy `auth` – „Zaloguj ponownie” zamiast odrzucenia;
   dotknięcie karty zdejmuje pytanie), ten sam – powrót, „Wróć” (komunikat folderu, który się nie otworzył, zostaje) (T4178, T4179, T4192–T4196); stan synchronizacji czytany w `beforeRun` (T4186); `/me` nieczytelne przy folderze – odmowa (T4183). Usługa na telefonie
   (`service.ts`): bez próbek wejścia, kopii dziennej i patrzenia na kopie; bez pliku planu strażnika (`writeGuardPlan: false`).
 - Powiadomienia (D806): `shared/notifyPlan.ts` (`dayNotices` – „za 5 min” jak `widget.ts`, te same id; `plannedNotices` – 7 dni, ≤ 60,
-  ciche przy obecnym PC – `soundHere` – i dalsze niż 12 h – `SOUND_AHEAD_MS`, T4189); żywe z `WidgetEngine` (`notifyNow`: zaplanowane z minioną
+  ciche przy obecnym PC – `planSound`: `soundHere` z telefonem jak „used”, plan z tła dzwoni bez PC, T4440 – i dalsze niż 12 h – `SOUND_AHEAD_MS`, T4189); żywe z `WidgetEngine` (`notifyNow`: zaplanowane z minioną
   chwilą pokazał iOS – bez drugiego (mapa `planned` w `rd.phone.planned`, T4198); iOS odmawia (`permissionState` `denied`, `show` → false) – false / `onFailed`, nie „pokazane”;
   odpowiedź iOS nieznana (`noticesBlocked` null – otwarcie, powrót, `prompt` = jeszcze nie pytano, T4361) – pokazuje, „pokazane” dopiero po przyjęciu (`lateShown`, T4193);
   w drodze (`showing`) – bez drugiego, cokolwiek iOS powie w międzyczasie (T4361); `show` anuluje zaplanowane

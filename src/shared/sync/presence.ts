@@ -86,15 +86,20 @@ export const deviceName = (p: { name: string; computer: string; device?: Device 
  */
 export const recorderChoices = <T extends { id: string; device?: Device }>(computers: readonly T[], chosen: string | null): T[] => computers.filter((c) => c.device !== 'phone' || c.id === chosen)
 
+/** A phone's run of its version in its file, for the versions before the phone (P-38): from the beginning of time, never a crash. */
+const PHONE_RUN = { firstRun: 0, lastRun: 0, crashes: 0 } as const
+
 /**
  * The presence as its file holds it (T4021). A phone keeps its last input on the foreground in `phonePresence` and leaves `lastPresence` empty:
  * a PC of a version before the phone knows no `device` and takes every presence file for a PC's – a phone's time there would make it hand the
  * lead and the sound over to the phone, which takes neither while a PC is present (D805, D806). `presenceFrom` reads it back.
  * The same time goes to `lastUse` (T4032): such a PC reads it only in its freezing („seen before the day began” – not waited for after 24 h),
  * never in leading or the sound – without it, it would freeze a day without the phone's last event. In memory a phone has no use (D809).
+ * Its version as run since long before (`PHONE_RUN`, P-38): such a PC takes its version for a computer's – one with no run of it would hold
+ * its night installation of that version every night (T4020 – a phone holds none); a run of it 24 h old lets it install.
  */
 export function presenceFile(p: Presence): Record<string, unknown> {
-  return p.device === 'phone' ? { ...p, lastPresence: null, phonePresence: p.lastPresence, lastUse: p.lastPresence } : { ...p }
+  return p.device === 'phone' ? { ...p, lastPresence: null, phonePresence: p.lastPresence, lastUse: p.lastPresence, versions: [{ version: p.appVersion, ...PHONE_RUN }] } : { ...p }
 }
 
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)

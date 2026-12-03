@@ -281,6 +281,32 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
     expect(shown).toEqual([])
   })
 
+  it('plan iOS przy zejściu w tło i w tle: bez komputera „za 5 min” z dźwiękiem, przy obecnym cichy (D806, D819; przegląd telefonu P-4)', async () => {
+    const start5 = (list: readonly PlannedNotice[]) => list.find((n) => n.key.includes(':start5:s1:'))
+    const h = await openHost()
+    expect(start5(await h.planNotices())).toMatchObject({ silent: false })
+    // Hidden at 10:00 – the plan iOS keeps while the phone lies locked: the session at 15:30, no computer present.
+    await h.toBackground()
+    expect(h.folder()!.presence.own.state).toBe('idle')
+    expect(start5(planned.at(-1)!)).toMatchObject({ silent: false })
+    // The live sound (the bar's engine, its tones) stays the foreground's only (T4027).
+    expect(h.soundHere()).toBe(false)
+    // A plan made again in the background (a change of the data, the plan's timer) – the same.
+    expect(start5(await h.planNotices())).toMatchObject({ silent: false })
+    // Front, then background again.
+    h.toForeground()
+    await h.toBackground()
+    expect(start5(planned.at(-1)!)).toMatchObject({ silent: false })
+    // A computer present: the sound is its – the plan from the background silent whole.
+    drive.put(`${FOLDER}/.presence/pca.json`, presence('pca', '1.48.0', 'used', now))
+    await engine.pull()
+    h.toForeground()
+    await h.check()
+    await h.toBackground()
+    expect(planned.at(-1)!.length).toBeGreaterThan(0)
+    expect(planned.at(-1)!.every((n) => n.silent)).toBe(true)
+  })
+
   it('ostrzeżenie o wersji: obecny komputer sprzed obsługi telefonu (D815), nowsza wersja gdzie indziej (D810)', async () => {
     const h = await openHost()
     const seen: Array<string | null> = []
