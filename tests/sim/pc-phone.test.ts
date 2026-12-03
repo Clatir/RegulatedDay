@@ -2,7 +2,8 @@
  * A PC and the phone share the data folder through the simulated OneDrive (D800, D805, D809, T4001; delays of the sync, no faults – the
  * faults are the two computers' test): the phone leads only on the foreground with no PC present – it makes the day while the PC is
  * closed, the PC back takes the lead over from it (once the phone has handed it over, never two at once) and makes no second day; a phone
- * in the background leads nothing and the PC, started later, makes the day itself; the phone's files are no use of a computer.
+ * in the background leads nothing and the PC, started later, makes the day itself; the phone's files are no use of a computer – only its
+ * first presence of the day (D822).
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -23,8 +24,11 @@ const at = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map(Number) as [number, number]
   return placeLogical(DATE, h * 60 + m)
 }
-/** Kinds that say a computer was observed, had input or use, or its first presence of the day (spec „Użycie komputera”). */
-const AT_COMPUTER = new Set(['observe.from', 'observe.alive', 'observe.to', 'gap.open', 'gap.close', 'presence.first'])
+/**
+ * Kinds that say a computer was observed or had input or use (spec „Użycie komputera”) – never the phone's. Its first presence of the day is
+ * no use of a computer (D822): the phone writes it.
+ */
+const AT_COMPUTER = new Set(['observe.from', 'observe.alive', 'observe.to', 'gap.open', 'gap.close'])
 
 const template: Template = {
   id: 'zwykly',
@@ -149,6 +153,7 @@ describe('PC i telefon w jednym folderze (D805, D809)', () => {
     // The phone on the foreground: the only device present – it leads and makes the day.
     await w.open(phone)
     phone.used = true
+    const front = w.now
     await w.run(at('07:05'))
     const phoneDay = (await phone.folder!.readDay(DATE)).events.filter((e) => e.k === 'day.create')
     expect(phoneDay).toHaveLength(1)
@@ -181,9 +186,11 @@ describe('PC i telefon w jednym folderze (D805, D809)', () => {
       expect(evs).toHaveLength(1)
       expect(evs[0]!.c).toBe(PH)
     }
-    // The phone's log: no use of a computer, and the PC's activity has only the PC (D809).
+    // The phone's log: no use of a computer, only its first presence of the day (D822) – its first moment on the foreground; the PC's
+    // activity has only the PC (D809).
     const read = await pc.folder!.readDay(DATE)
     expect(read.events.filter((e) => e.c === PH && AT_COMPUTER.has(e.k))).toEqual([])
+    expect(read.events.filter((e) => e.c === PH && e.k === 'presence.first').map((e) => (e as { at: number }).at)).toEqual([front])
     expect(read.events.some((e) => e.c === 'pca' && e.k === 'observe.from')).toBe(true)
     expect(activityOf(read.events, dayStart(DATE), w.now, 'pca').computers.map((c) => c.c)).toEqual(['pca'])
     // The phone's presence: on the foreground the whole time, never an input outside the app.

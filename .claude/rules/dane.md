@@ -22,9 +22,11 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
 - `shared/sync/presence.ts`, `leader.ts` (`decideLeader`, `minuteGate`, `soundComputer` – dźwięk na jednym komputerze),
   `settle.ts` (stan „nieustalony”), `syncLines.ts` (ciche linie: OneDrive, zegar, „Brak zmian z …”, bateria – `folder.syncState`).
   Zapomniane komputery: `rd.json` `forgotten` (id → „ostatnia obecność”) – `PresenceStore.isForgotten`, `computerList`.
-- Telefon (D805, D806, D809, D810, T4001): `DataFolder.open({ device: 'phone' })` (też `ServiceOptions`/`HubOptions.device`; domyślnie
+- Telefon (D805, D806, D809, D810, D822, T4001): `DataFolder.open({ device: 'phone' })` (też `ServiceOptions`/`HubOptions.device`; domyślnie
   `'pc'`) – obecność z `device`, brak pola = PC (`presenceFrom`, `deviceOf`). Telefon nigdy nie jest obecnością przy komputerze: bez
-  `observe.*`, `gap.*`, `presence.first`, `lastUse`/`lastOutsideInput`, `regenPresent` = false (`atComputer` w `folder.ts`). Telefon poza
+  `observe.*`, `gap.*`, `lastUse`/`lastOutsideInput`, `regenPresent` = false (`atComputer` w `folder.ts`). `presence.first` pisze (D822:
+  `noteInput` hosta na pierwszym planie, raz w dobie) – obecność w dniu dla rytuału, zamrażania, podsumowań, okna korekty i „Reakcji na
+  rezerwę”, czytana tak samo przez każdą wersję (bez `RULES_VERSION`); energia, regeneracja i aktywność czytają tylko `observe.*`/`gap.*`. Telefon poza
   pierwszym planem (stan ≠ `used`) liczy się jak zamknięty (`countsClosed`: prowadzenie, dźwięk – też własny `self.state`, `waitingFor`,
   `mayFreeze`, „Brak zmian z …”, wiersz „w tle”); `minuteGate` nie czeka na jego obecność, ale czeka na jego ostatnie zdarzenie (T4023);
   plik milczący 10 min (`phoneSilent`) – też jak zamknięty w `syncState`, `waitingFor` (`silent`) i liście (T4028). `decideLeader`: przy
