@@ -104,10 +104,11 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 22. **Ciąg telefonu – RD na iPhone'a (D800–D813, T4000+) – W TOKU od 2.12 22:15.** Gałąź `claude/telefon` (drzewo `.claude/worktrees/wtel`, od `main` d5da1e52),
     plan i podział – `docs/plan.md` „Ciąg telefonu”. Użytkownik nieobecny do ok. 7:00 3.12 (D813): pytania według rekomendacji, sprawy wyglądu – graficzne
     podsumowanie (artefakt) na powrót. Jeden PR i jedno wydanie na końcu (D802). Rano użytkownik: rejestracja Azure (D807), AltServer + AltStore na PC i iPhonie.
-    Stan 3.12 ok. 0:45: scalone do `claude/telefon` – T0, TEL7a (CI `ios` zielone), TEL1 + poprawki r1, TEL2 + poprawki r1, TEL3 (host;
-    8003 testy, E2E telefonu 5/5). W toku: poprawki r2 TEL1 (`wtel1`) i TEL2 (`wtel2`), przegląd xhigh TEL3, TEL4 (Dziś, powłoka – `wtel4`),
-    TEL5 (pozostałe ekrany – `wtel5`). Po nich: TEL6 (gesty), TEL7b (wydanie), pełne CI, podsumowanie graficzne na 7:00.
-    Decyzje bez pytania: D814 (dzień tylko z telefonem = bez obecności – do potwierdzenia), D815, D816, D817 (układ telefonu).
+    Stan 3.12 ok. 3:00: wszystkie zadania TEL0–TEL7b zrobione i scalone do `claude/telefon` (8130+ testów, E2E telefonu 38/38), przeglądy:
+    TEL1/TEL2 – 3 rundy, TEL3 – 3 rundy, TEL4/TEL5/TEL7b – 2 rundy, TEL6 – 1 runda; w toku: poprawki TEL6 (`wtel6`), poprawki ostatniej rundy
+    (`wfix`), CI run 47015324758. Potem: pełne CI (Linux, Windows, `ios` z `.ipa`), podsumowanie graficzne na 7:00, PR dopiero po odbiorze
+    i rejestracji Azure (`RD_CLIENT_ID` przed scaleniem – T4342/T4345). Testy E2E naprawione przy okazji: `decompress` (+1 po północy), `allday` (T4360).
+    Decyzje bez pytania do potwierdzenia: D814, D815, D816, D817, D818 (część zmieniona T4267), D819 (cisza > 12 h), D820, D821 (gesty).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
