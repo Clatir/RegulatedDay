@@ -54,10 +54,36 @@ class FakeStore {
   get(key: string): FakeRequest {
     return this.answer(() => structuredClone(this.data().rows.get(key)))
   }
-  getAll(): FakeRequest {
-    return this.answer(() => [...this.data().rows.values()].map((v) => structuredClone(v)))
+  /** The rows in a key range (`IDBKeyRange.bound`; none – all), counted in `FakeIdb.rowsRead`. */
+  private rows(query?: { includes(key: string): boolean }): Array<[string, unknown]> {
+    const out = [...this.data().rows].filter(([k]) => !query || query.includes(k))
+    this.tx.db.factory.rowsRead += out.length
+    return out
+  }
+  getAll(query?: { includes(key: string): boolean }): FakeRequest {
+    return this.answer(() => this.rows(query).map(([, v]) => structuredClone(v)))
+  }
+  /** In the order of `getAll` (IndexedDB: both by key). */
+  getAllKeys(query?: { includes(key: string): boolean }): FakeRequest {
+    return this.answer(() => this.rows(query).map(([k]) => k))
   }
 }
+
+/** `IDBKeyRange.bound` as `idb.ts` uses it (Node has no IndexedDB): string keys from `lower` to `upper`, both in. */
+class FakeKeyRange {
+  constructor(
+    readonly lower: string,
+    readonly upper: string
+  ) {}
+  static bound(lower: string, upper: string): FakeKeyRange {
+    return new FakeKeyRange(lower, upper)
+  }
+  includes(key: string): boolean {
+    return key >= this.lower && key <= this.upper
+  }
+}
+const scope = globalThis as { IDBKeyRange?: unknown }
+if (scope.IDBKeyRange === undefined) scope.IDBKeyRange = FakeKeyRange
 
 class FakeTransaction {
   readonly ops: Array<() => void> = []
@@ -67,10 +93,12 @@ class FakeTransaction {
   onabort: Handler = null
   constructor(
     readonly db: FakeDb,
-    abort: boolean
+    abort: boolean | Error
   ) {
     setTimeout(() => {
       if (abort) {
+        // The transaction's error as WebKit gives it (a full disk – `QuotaExceededError`); none – aborted by itself.
+        if (abort instanceof Error) this.error = abort
         this.onabort?.()
         return
       }
@@ -87,7 +115,7 @@ class FakeTransaction {
 class FakeDb {
   readonly stores = new Map<string, StoreData>()
   version = 0
-  constructor(private readonly factory: FakeIdb) {}
+  constructor(readonly factory: FakeIdb) {}
   get objectStoreNames(): { contains(name: string): boolean } {
     return { contains: (name: string) => this.stores.has(name) }
   }
@@ -95,7 +123,7 @@ class FakeDb {
     this.stores.set(name, { keyPath: opts.keyPath ?? null, rows: new Map() })
   }
   transaction(_names: string | string[], mode: 'readonly' | 'readwrite' = 'readonly'): FakeTransaction {
-    const abort = mode === 'readwrite' && this.factory.abortNext
+    const abort = mode === 'readwrite' ? this.factory.abortNext : false
     if (abort) this.factory.abortNext = false
     return new FakeTransaction(this, abort)
   }
@@ -106,8 +134,10 @@ class FakeDb {
 
 export class FakeIdb {
   private readonly dbs = new Map<string, FakeDb>()
-  /** The next write transaction aborts (a full disk). */
-  abortNext = false
+  /** The next write transaction aborts (a full disk) – with this error as the transaction's (`tx.error`) when one is given. */
+  abortNext: boolean | Error = false
+  /** Rows handed out by `getAll` and `getAllKeys` (each row once per call). */
+  rowsRead = 0
   /** `deleteDatabase` fails (WebKit's IndexedDB server in trouble). */
   failDelete = false
   /** `deleteDatabase` says `blocked` first (another connection still closing), then succeeds. */

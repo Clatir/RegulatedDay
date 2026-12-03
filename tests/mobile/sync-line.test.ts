@@ -19,7 +19,7 @@ vi.mock('../../src/mobile/phone', async (orig) => ({
 }))
 
 const LONG = 'Folder danych został usunięty albo przeniesiony na OneDrive (np. do Kosza na komputerze) – otwórz Regulated Day na komputerze albo wybierz folder jeszcze raz.'
-const SYNC = { pending: 0, lastSync: '2026-12-03T09:15:00.000Z', progress: null, copies: [], failed: [] }
+const SYNC = { pending: 0, lastSync: '2026-12-03T09:15:00.000Z', progress: null, copies: [], failed: [], left: [] }
 const F = (rel: string) => ({ rel, message: 'Plik jest zablokowany na OneDrive.', error: new Error('423') }) as never
 
 beforeAll(() => {

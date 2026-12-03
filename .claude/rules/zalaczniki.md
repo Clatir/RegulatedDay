@@ -57,8 +57,8 @@ paths:
 - `seriesUndo` (T843, T921, T925): załącznik wraca tylko z plikami, w których zmiana dotknęła jego bloku (`standsOn`,
   `touchedBlocks`; plik równy stanowi sprzed zmiany – wrócił; plik ponad limit 400 – nie wraca); załączniki do 2000.
 - `ownerAlive` (T844, T847): szablon – `templateBlockAlive` od jutra; seria – bez `archived`.
-- Sprzątanie: prowadzący, `folder.attachmentSweep` (co godzinę, 30 dni, `queue.exclusive`, błąd listy = nic). Folderu bez
-  rekordu nigdy nie kasuje (T806).
+- Sprzątanie: prowadzący komputer, `folder.attachmentSweep` (co godzinę, 30 dni, `queue.exclusive`, błąd listy = nic). Folderu bez
+  rekordu nigdy nie kasuje (T806). Telefon prowadzący nie sprząta (P-18, T4438 – plik zna tylko na żądanie).
 
 ## Kopie zapasowe (T809)
 - Dzienna: rekordy. Tygodniowa (`promoteWeek` → `weeklyWithFiles`) i przed aktualizacją: też pliki, strumieniowo

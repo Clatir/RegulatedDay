@@ -55,7 +55,8 @@ paths:
   start (T4672), licznik `rd.phone.dropFailures`; od `DROP_CLEAR_TRIES` (2) albo licznik niezapisany (T4743) – `deletePhoneDb`
   (`blocked` czeka – T4741) i nowa baza, każde najwyżej `DROP_DELETE_MS` (T4740); i to nieudane – lustro w pamięci z `memoryOnly`
   (`MemoryOnlyBanner` `phone-memory-only` w `Frame` i `Shell`, `MEMORY_ONLY_TEXT`), znak zostaje (T4733). Baza się nie otwiera
-  (błąd albo `DB_WAIT_MS`) – też `memoryOnly`, ze znakiem porzucenia też `forgetCopy` (T4739).
+  (błąd albo `DB_WAIT_MS`) – też `memoryOnly`, ze znakiem porzucenia też `forgetCopy` (T4739). Otwarta baza idzie dalej przez `PhoneDb`
+  (`inDb`, reguły `telefon-sync.md`); porzucenie zdejmuje też `rd.phone.copied`/`copyGone` (T4782, T4780).
 - Stary dzień bez sieci (D854, T4451): `ensureLogs` przy odczycie z granicą nie odmawia, gdy logi dnia były w lustrze w całości przed
   pobieraniem (`logsWhole` przed `fetch`, T4457: logi w folderze dnia i brak znaku `rd.phone.partialLogs` – dzień znaczony przed
   pobraniem, zdejmowany po pobraniu bez odmów; też w „Pobierz”, które dni ze znakiem proponuje znowu; T4667; `close` zostawia znaki

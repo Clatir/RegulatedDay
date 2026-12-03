@@ -284,6 +284,20 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
     await expect(h.api.daysView([older])).resolves.toBeDefined()
   })
 
+  it('T4722: widok wielu starszych dni – czasy otwarcia ich logów zapisane jednym wywołaniem (nie dniem po dniu)', async () => {
+    const h = await openHost()
+    const touched: string[][] = []
+    h.touchFiles = (rels) => touched.push([...rels])
+    h.fetchDayLogs = async () => ({ files: [], failed: [] })
+    const may = Array.from({ length: 31 }, (_, i) => `2026-05-${String(i + 1).padStart(2, '0')}`)
+    await h.api.monthView('2026-05')
+    expect(touched).toEqual([may.map(dayLogDir)])
+    // Days inside the mirror's window are never „opened” files.
+    touched.length = 0
+    await h.api.daysView([DAY])
+    expect(touched).toEqual([])
+  })
+
   it('powiadomienia na tydzień: „za 5 min” przed stałą sesją, z dźwiękiem bez komputera, ciche przy obecnym (D806)', async () => {
     const h = await openHost()
     const list = await h.planNotices()

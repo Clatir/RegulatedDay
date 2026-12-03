@@ -29,6 +29,7 @@ import { UPDATES_OFF } from '@shared/updateView'
 import { noFolderView, type WidgetView } from '@shared/widget'
 import { dataApi, type DataApi } from '../../main/data/dataApi'
 import type { DataFolder } from '../../main/data/folder'
+import type { HistoryRemote } from '../../main/data/history'
 import { ATTACH_MAX, GONE_TEXT, nodeAttachmentFiles, openAttachment } from '../../main/data/attachments'
 import { DataHub, type HubOptions } from '../../main/data/hub'
 import { planArrangedIpc, planPushedIpc, WidgetEngine } from '../../main/widget'
@@ -237,6 +238,20 @@ export class PhoneHost {
   fetchDayLogs: ((dir: string) => Promise<{ files: readonly string[]; failed: readonly unknown[] }>) | null = null
   /** One file of the folder fetched from OneDrive now (an attachment's, T4265; set by the start once the sync runs); false – not there. */
   fetchFile: ((rel: string) => Promise<boolean>) | null = null
+  /**
+   * Files fetched on demand opened now (D844 – an attachment's file, an older day's folder of logs): they stay on the phone 30 days
+   * from now (the sync engine's `touch`; set by the start once the sync runs).
+   */
+  touchFiles: ((rels: string[]) => void) | null = null
+  /** The history of records on OneDrive (D837 – the sync engine's names and fetch; set by the start once the sync runs). */
+  historySource: HistoryRemote | null = null
+  /** What the open folder's history asks (`RecordHistory.remote`): the current `historySource`; none yet – nothing known, not fetched. */
+  private readonly historyRemote: HistoryRemote = {
+    names: (kind, id) => this.historySource?.names(kind, id) ?? [],
+    all: () => this.historySource?.all() ?? [],
+    fetch: (kind, id) => this.historySource?.fetch(kind, id) ?? Promise.resolve(false),
+    known: () => this.historySource?.known() ?? false
+  }
 
   readonly dataChanged = new Emitter<[]>()
   readonly widgetOut = new Emitter<[WidgetView]>()
@@ -356,9 +371,11 @@ export class PhoneHost {
     return existsSync(`${MIRROR}/${SETTINGS_FILE}`)
   }
 
-  /** The folder of the computers this phone works with, or null (not opened, failed). */
+  /** The folder of the computers this phone works with, or null (not opened, failed). Its history knows OneDrive's (D837). */
   folder(): DataFolder | null {
-    return this.hub?.service?.folder ?? null
+    const f = this.hub?.service?.folder ?? null
+    if (f && f.history.remote !== this.historyRemote) f.history.remote = this.historyRemote
+    return f
   }
 
   /**
@@ -442,6 +459,8 @@ export class PhoneHost {
 
   /** The folder open (at once, or by the hub's own retry after a failed opening): the bar, the presence, the plan of notices. */
   private opened(): void {
+    // The folder's history asks OneDrive's from now on (D837).
+    this.folder()
     if (this.running) return
     this.running = true
     this.checkNotices()
@@ -504,9 +523,21 @@ export class PhoneHost {
     return this.hub?.service?.tick() ?? Promise.resolve()
   }
 
-  /** The sync's changes written to the mirror: the folder looks at them now (`SyncEngine` `apply`). */
+  /**
+   * The sync's changes written to the mirror: the folder looks at them now (`SyncEngine` `apply`). Written in the turn of the
+   * folder's queue of edits (P-9, A3-03) – never between an edit's read of a record and its write; no folder open – at once.
+   * The folder's look after the turn (its run of the queue would wait for this write). The sync's fetches on demand
+   * (`fetchDayLogs`, `fetchFile`) come only from this host's calls before the folder's, never from inside a run of the queue.
+   */
   applyExternal = async (rels: string[], write: () => Promise<void>): Promise<void> => {
-    await write()
+    const queue = this.folder()?.queue
+    if (queue) await queue.exclusive(write)
+    else await write()
+    // A day's logs gone from the phone (D844 – not opened for long): fetched again at the day's next read.
+    for (const rel of rels) {
+      const dir = rel.slice(0, rel.lastIndexOf('/'))
+      if (this.fetchedDirs.has(dir) && !existsSync(`${MIRROR}/${rel}`)) this.fetchedDirs.delete(dir)
+    }
     if (rels.length) void this.check()
   }
 
@@ -870,6 +901,9 @@ export class PhoneHost {
     if (!f || !fetch) return
     const today = logicalDayOf(f.clock.now())
     const gen = this.gen
+    const dirs = dates.filter((date) => outsideLogWindow(date, today)).map(dayLogDir)
+    // Read now: the days' logs stay on the phone 30 days from now (D844) – all of them in one call (T4722).
+    if (dirs.length) this.touchFiles?.(dirs)
     const todo = dates.filter((date) => outsideLogWindow(date, today) && !this.fetchedDirs.has(dayLogDir(date)))
     if (!todo.length) return
     // D854: the days whose logs the phone had whole before these fetches (fetched while the day was in the window, or by a fetch
@@ -988,7 +1022,11 @@ export class PhoneHost {
     if (!a || !rel) return null
     const refused = this.refusal(a)
     if (refused) return refused
-    if (existsSync(`${MIRROR}/${rel}`)) return null
+    if (existsSync(`${MIRROR}/${rel}`)) {
+      // Opened now: it stays on the phone 30 days from now (D844; one fetched again – by the fetch).
+      this.touchFiles?.([rel])
+      return null
+    }
     // The folder closed meanwhile (P-20): nothing fetched for it any more, nothing opened from the next one.
     if (gen !== this.gen) throw new Error(NOT_READY)
     try {

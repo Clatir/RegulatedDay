@@ -53,7 +53,7 @@ const render = (screen: FunctionComponent) =>
   })
 
 const byId = (id: string) => el.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)
-const SYNC = { lastSync: null, progress: null, copies: [], failed: [] }
+const SYNC = { lastSync: null, progress: null, copies: [], failed: [], left: [] }
 const folder = (id: string, path: string): FoundFolder => ({ id, name: path.split('/').pop()!, path, devices: [], settingsRead: true })
 const a = folder('A', 'Dokumenty/Regulated Day')
 const b = folder('B', 'Archiwum/RD stary')

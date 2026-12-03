@@ -6,7 +6,7 @@
  * its buttons too („Zostaw: ten telefon” / „Przyjmij: PC-DOM”, T4654). The phone's window never says „innego komputera” – both
  * versions may be this phone's (its copy and its later save).
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { EditQuestion } from '@shared/api'
 import { countLabel, plural } from '@shared/format'
 import { dayFileFrom } from '@shared/model/plan'
@@ -43,6 +43,29 @@ export function ProblemsBanner() {
   )
 }
 
+/** The notices of a phone's change kept in the history (D889) already shown in this window: `<rel>@<at>`. */
+const keptShown = new Set<string>()
+
+/** The words of a phone's change of a record gone from the data folder, kept in its history (D889). */
+export function phoneKeptText(title: string): string {
+  return `Zmiana z telefonu: ${title} – tego pliku nie ma w folderze danych (przeniesiony albo usunięty poza RD), więc rekord nie wrócił. Zmiana jest w Historii.`
+}
+
+/** D889: a phone's change of a record gone from the data folder went to its history – said once, with „Historia”. */
+export function PhoneKeptNotice() {
+  const kept = useData((s) => s.view?.phoneKept)
+  const requests = useData((s) => s.requests)
+  useEffect(() => {
+    for (const k of kept ?? []) {
+      const key = `${k.rel}@${k.at}`
+      if (keptShown.has(key)) continue
+      keptShown.add(key)
+      toast(phoneKeptText(recordTitle(k.rel, requests)), 'info', 12_000, historyKeyOfRel(k.rel) ? { label: 'Historia', run: () => openHistoryOf(k.rel) } : undefined)
+    }
+  }, [kept, requests])
+  return null
+}
+
 export function QuestionsBanner() {
   const questions = useData((s) => s.view?.questions ?? NONE)
   const [open, setOpen] = useState(false)
@@ -66,8 +89,9 @@ function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; on
   const requests = useData((s) => s.requests)
   const answer = async (q: EditQuestion, choice: 'mine' | 'theirs') => {
     try {
-      await window.rd.resolve(q.id, choice)
+      const said = await window.rd.resolve(q.id, choice)
       await reloadData()
+      if (said) toast(said, 'info', 8000)
     } catch (e) {
       toast(`Nie udało się: ${e instanceof Error ? e.message : String(e)}`, 'error')
     }
@@ -77,14 +101,17 @@ function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; on
   const newer = () =>
     run(async () => {
       const failed: string[] = []
+      const said = new Set<string>()
       for (const { id, choice } of newerChoices(questions)) {
         try {
-          await window.rd.resolve(id, choice)
+          const s = await window.rd.resolve(id, choice)
+          if (s) said.add(s)
         } catch (e) {
           failed.push(e instanceof Error ? e.message : String(e))
         }
       }
       await reloadData()
+      for (const s of said) toast(s, 'info', 8000)
       if (failed.length) toast(`Nie udało się odpowiedzieć na ${countLabel(failed.length, 'pytanie', 'pytania', 'pytań')}: ${failed[0]}`, 'error', 8000)
       else onClose()
     })

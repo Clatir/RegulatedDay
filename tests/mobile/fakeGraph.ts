@@ -418,6 +418,8 @@ export class FakeDrive {
     for (const part of parts) {
       let next = this.childOf(parent.id, part)
       if (!next) {
+        // A precondition that fails changes nothing (RFC 9110 – no folders made for a file that is not there).
+        if (match) return this.error(412, 'preconditionFailed')
         if (!this.autoFolders) return this.error(404, 'itemNotFound')
         next = { id: this.id(), name: part, parentId: parent.id, folder: true, data: null, version: 1, content: 1, deleted: false, changed: ++this.seq }
         this.items.set(next.id, next)

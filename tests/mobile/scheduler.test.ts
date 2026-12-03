@@ -2,9 +2,9 @@
 // changes – one run), one run at a time; without a connection it waits longer each time, a sign-in needed stops it until the
 // user signs in again (Microsoft's passing trouble never does – `auth.test.ts`), a folder gone stops it with its message.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AuthError, GraphError, graphErrorText } from '../../src/mobile/sync/graph'
+import { AuthError, GraphError, UPLOAD_TIMEOUT, graphErrorText } from '../../src/mobile/sync/graph'
 import { NetworkError } from '../../src/mobile/sync/http'
-import { RootGoneError, type SyncEngine } from '../../src/mobile/sync/engine'
+import { RootGoneError, UnkeptPushError, type FailedFile, type SyncEngine } from '../../src/mobile/sync/engine'
 import { SyncScheduler, type SyncStatus } from '../../src/mobile/sync/scheduler'
 
 class StubEngine {
@@ -13,15 +13,19 @@ class StubEngine {
   failed: Array<{ rel: string; message: string }> = []
   waiting = 0
   gate: Promise<void> | null = null
+  /** The engine's calls in their order. */
+  calls: string[] = []
   async pull() {
     this.runs++
+    this.calls.push('pull')
     if (this.gate) await this.gate
     const e = this.fail.shift()
     if (e) throw e
-    return { changed: [], copies: ['requests/r1-IPHONE-20261021T101500.json'], failed: [] }
+    return { changed: [] as string[], copies: ['requests/r1-IPHONE-20261021T101500.json'], failed: [] as Array<{ rel: string; message: string }>, left: [] as Array<{ rel: string; copy: string }> }
   }
-  async push() {
-    return { sent: 0, copies: [], failed: this.failed }
+  async push(): Promise<{ sent: number; copies: string[]; failed: Array<{ rel: string; message: string }>; left: Array<{ rel: string; copy: string }> }> {
+    this.calls.push('push')
+    return { sent: 0, copies: [], failed: this.failed, left: [] }
   }
   pending() {
     return this.waiting
@@ -270,5 +274,212 @@ describe('harmonogram synchronizacji telefonu', () => {
     engine.failed = []
     await sched.syncNow()
     expect(sched.status).toMatchObject({ state: 'idle', failed: [], message: null })
+  })
+
+  it('P-12: pobieranie nieudane (błąd OneDrive, pamięć telefonu, inny) – zmiany i tak idą; bez sieci, logowania i folderu – nie', async () => {
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    for (const [e, sends] of [
+      [new GraphError(500, 'generalException', 'boom'), true],
+      [new Error('Stan synchronizacji nie wczytał się'), true],
+      [new NetworkError(), false],
+      [new AuthError(), false],
+      [new RootGoneError(), false]
+    ] as const) {
+      sched.resume()
+      await vi.advanceTimersByTimeAsync(0)
+      engine.calls = []
+      engine.fail = [e]
+      await sched.syncNow()
+      expect({ error: e.name, calls: engine.calls }).toEqual({ error: e.name, calls: sends ? ['pull', 'push'] : ['pull'] })
+      expect(sched.status.state).not.toBe('idle')
+    }
+  })
+
+  it('P-13: zejście w tło – najpierw wysłanie, potem pobranie i wysłanie reszty; zamówione w trakcie przebiegu – w następnym', async () => {
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    engine.calls = []
+    await sched.syncNow(true, true)
+    expect(engine.calls).toEqual(['push', 'pull', 'push'])
+    // Asked for during a run: the run after it sends first.
+    let open!: () => void
+    engine.gate = new Promise<void>((r) => (open = r))
+    engine.calls = []
+    const running = sched.syncNow()
+    const background = sched.syncNow(true, true)
+    engine.gate = null
+    open()
+    await running
+    await background
+    expect(engine.calls).toEqual(['pull', 'push', 'push', 'pull', 'push'])
+  })
+
+  it('P-13: wysłanie przed pobraniem nieudane – bez drugiej próby w tym przebiegu, stan błędu', async () => {
+    engine.push = async () => {
+      engine.calls.push('push')
+      throw new GraphError(503, 'serviceNotAvailable', 'down')
+    }
+    await sched.syncNow(true, true)
+    expect(engine.calls).toEqual(['push'])
+    expect(sched.status).toMatchObject({ state: 'error', message: 'OneDrive chwilowo nie działa (błąd 503) – spróbuję ponownie.' })
+  })
+
+  it('rekordy zostawione jako kopie (D885) z pobrania i wysłania – w stanie przebiegu; następny przebieg bez nich ich nie ma', async () => {
+    const fromPull = { rel: 'requests/r1.json', copy: 'requests/r1-IPHONE-20261021T101500.json' }
+    const fromPush = { rel: 'requests/r2.json', copy: 'requests/r2-IPHONE-20261021T101500.json' }
+    const pull = engine.pull.bind(engine)
+    engine.pull = async () => ({ ...(await pull()), left: [fromPull] })
+    engine.push = async () => (engine.calls.push('push'), { sent: 1, copies: [fromPush.copy], failed: [], left: [fromPush] })
+    await sched.syncNow()
+    expect(sched.status).toMatchObject({ state: 'idle', left: [fromPull, fromPush] })
+    engine.pull = pull
+    engine.push = async () => (engine.calls.push('push'), { sent: 0, copies: [], failed: [], left: [] })
+    await sched.syncNow()
+    expect(sched.status.left).toEqual([])
+  })
+
+  it('pobieranie ograniczone przez OneDrive (429, 503 z Retry-After): bez wysłania w tym przebiegu; 503 bez Retry-After – wysłanie idzie', async () => {
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    for (const [e, sends] of [
+      [new GraphError(429, 'activityLimitReached', 'slow down', 30), false],
+      [new GraphError(503, 'serviceNotAvailable', 'busy', 60), false],
+      [new GraphError(503, 'serviceNotAvailable', 'down'), true]
+    ] as const) {
+      sched.resume()
+      await vi.advanceTimersByTimeAsync(0)
+      engine.calls = []
+      engine.fail = [e]
+      await sched.syncNow()
+      expect({ status: e.status, calls: engine.calls }).toEqual({ status: e.status, calls: sends ? ['pull', 'push'] : ['pull'] })
+    }
+  })
+
+  it('stan synchronizacji nie wczytał się (beforeRun): bez wysłania – chyba że opcja mówi inaczej (pamięć telefonu, D834)', async () => {
+    let fail: Error | null = new Error('Stan synchronizacji nie wczytał się: zepsuty')
+    const lost = Object.assign(new Error('Pamięć telefonu nie zapisuje zmian'), { name: 'StorageError' })
+    sched = new SyncScheduler(engine as unknown as SyncEngine, {
+      beforeRun: async () => {
+        if (fail) throw fail
+      },
+      sendsUnready: (e) => e === lost
+    })
+    engine.calls = []
+    await sched.syncNow()
+    expect(engine.calls).toEqual([])
+    expect(sched.status.state).toBe('error')
+    fail = lost
+    sched.resume()
+    await vi.advanceTimersByTimeAsync(0)
+    engine.calls = []
+    await sched.syncNow()
+    expect(engine.calls).toEqual(['push'])
+  })
+
+  describe('pamięć telefonu odmawia (D834): wysłanie mimo to', () => {
+    const STORAGE = 'Pamięć telefonu nie zapisała zmian (brak miejsca?) – zmiany idą na OneDrive.'
+    const storage = () => Object.assign(new Error(STORAGE), { name: 'StorageError' })
+    const COPY = 'requests/r1-IPHONE-20261021T101600.json'
+    const locked: FailedFile = { rel: 'requests/r2.json', message: 'Plik jest zablokowany na OneDrive (otwarty gdzie indziej) – spróbuję ponownie.', error: new GraphError(423, 'locked', 'locked') }
+    let errors: unknown[]
+
+    beforeEach(() => {
+      errors = []
+      sched = new SyncScheduler(engine as unknown as SyncEngine, { onStatus: (st) => states.push(st), onError: (e) => errors.push(e) })
+    })
+
+    it('pobranie nieudane, wysłanie po nim: jego kopie i pominięte pliki w stanie błędu (i w dzienniku)', async () => {
+      engine.push = async () => {
+        engine.calls.push('push')
+        return { sent: 2, copies: [COPY], failed: [locked], left: [] }
+      }
+      engine.fail = [storage()]
+      await sched.syncNow()
+      expect(sched.status).toMatchObject({ state: 'error', message: STORAGE, copies: [COPY], failed: [locked] })
+      expect(errors).toContain(locked.error)
+    })
+
+    it('wysłanie doszło, jego znaki niezapisane (koniec odrzucony): kopie i pominięte pliki w stanie błędu', async () => {
+      engine.push = async () => {
+        engine.calls.push('push')
+        throw new UnkeptPushError(storage(), { sent: 2, copies: [COPY], failed: [locked], left: [] })
+      }
+      await sched.syncNow()
+      expect(sched.status).toMatchObject({ state: 'error', message: STORAGE, failed: [locked] })
+      expect(sched.status.copies).toEqual(['requests/r1-IPHONE-20261021T101500.json', COPY])
+    })
+
+    it('wysłanie po nieudanym pobraniu bez sieci albo bez logowania: ten stan, nie błąd pobrania', async () => {
+      for (const [e, state] of [
+        [new NetworkError(), 'offline'],
+        [new AuthError(), 'auth']
+      ] as const) {
+        sched.resume()
+        engine.fail = [storage()]
+        engine.push = async () => {
+          throw e
+        }
+        await sched.syncNow()
+        expect({ error: e.name, state: sched.status.state }).toEqual({ error: e.name, state })
+      }
+    })
+  })
+})
+
+describe('przegląd TELN1, runda 2: harmonogram', () => {
+  const slow = (rel: string): FailedFile => ({ rel, message: 'Plik nie zdążył się wysłać (wolne połączenie) – spróbuję ponownie.', error: new GraphError(499, UPLOAD_TIMEOUT, `${rel}: x`) })
+
+  it('1: przebieg, w którym tylko duże pliki nie zdążyły się wysłać – przerwa rośnie jak po błędzie (nie co 30 s od nowa)', async () => {
+    engine.failed = [slow('attachments/a1/foto.jpg')] as never
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(engine.runs).toBe(1)
+    expect(sched.status).toMatchObject({ state: 'idle', failed: [{ rel: 'attachments/a1/foto.jpg' }] })
+    // The pause after it (10 s), then 30 s: the interval's 30 s waits for it.
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(engine.runs).toBe(2)
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(engine.runs).toBe(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(engine.runs).toBe(3)
+    // Through: the usual rhythm again.
+    engine.failed = []
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(engine.runs).toBe(4)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(engine.runs).toBe(5)
+  })
+
+  it('2: rekordy zostawione jako kopie (D885) w przebiegu, który padł po nich – w stanie przebiegu', async () => {
+    const leftOne = { rel: 'requests/r1.json', copy: 'requests/r1-IPHONE-20261021T101500.json' }
+    engine.pull = async (_progress?: unknown, sink?: { copies: string[]; left: Array<{ rel: string; copy: string }> }) => {
+      engine.runs++
+      sink?.copies.push(leftOne.copy)
+      sink?.left.push(leftOne)
+      throw new NetworkError()
+    }
+    await sched.syncNow()
+    expect(sched.status).toMatchObject({ state: 'offline', left: [leftOne], copies: [leftOne.copy] })
+  })
+
+  it('7: plik odrzucony w wysłaniu przed pobraniem i po nim (zejście w tło) – raz, z ostatnim błędem', async () => {
+    const first = { rel: 'requests/r1.json', message: 'pierwszy', error: new GraphError(403, 'accessDenied', 'x') }
+    const second = { rel: 'requests/r1.json', message: 'drugi', error: new GraphError(403, 'accessDenied', 'y') }
+    let pushes = 0
+    engine.push = async () => (engine.calls.push('push'), { sent: 0, copies: [], failed: [++pushes === 1 ? first : second], left: [] })
+    await sched.syncNow(true, true)
+    expect(sched.status.failed.map((f) => f.message)).toEqual(['drugi'])
+  })
+
+  it('11: OneDrive ogranicza żądania (429 z Retry-After 300 s): następny przebieg nie wcześniej niż po 300 s', async () => {
+    engine.fail = [new GraphError(429, 'tooManyRequests', 'x', 300)]
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(engine.runs).toBe(1)
+    await vi.advanceTimersByTimeAsync(299_999)
+    expect(engine.runs).toBe(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(engine.runs).toBeGreaterThanOrEqual(2)
   })
 })

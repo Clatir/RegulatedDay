@@ -472,6 +472,11 @@ export interface DataView {
   moved: MovedTo | null
   /** A whole backup restored here into a folder that did not open: this computer stayed in its folder („Spróbuj ponownie”). */
   pendingMove: { to: string; error: string } | null
+  /**
+   * Records whose file was gone from the data folder (moved out, deleted in Explorer) when a phone's change of them came (D889): the
+   * change kept in the record's history, not the record made again – the window says it once (the last 10 min).
+   */
+  phoneKept?: Array<{ rel: string; at: number }>
 }
 
 /**
@@ -1063,7 +1068,8 @@ export interface RdApi {
   planArranged(day: string, label: string, entry: EditEntry, made: RawRecord | null): Promise<void>
   /** The window's events written to the day's log: the ids of those written, in their order (none – a bridge that does not say, as stubs). */
   logEvents(events: EventIn[]): Promise<string[] | void>
-  resolve(id: string, choice: 'mine' | 'theirs'): Promise<void>
+  /** Your answer to a question: a notice the window shows then (T4750 – a phone's own copy kept later by a computer), none – nothing. */
+  resolve(id: string, choice: 'mine' | 'theirs'): Promise<string | void>
   /** The events of every day of a month (kinds asked) – e.g. the exceptions of the boundary this month. */
   monthEvents(month: string, kinds: string[]): Promise<unknown[]>
   requestCounters(): Promise<RequestCounters>

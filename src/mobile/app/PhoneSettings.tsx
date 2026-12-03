@@ -12,6 +12,7 @@ import { phoneHost } from '../hostRef'
 import { changeFolder, syncNow, usePhone } from '../phone'
 import { setTextSize, TEXT_SIZES, useTextSize } from '../textSize'
 import { SignOutButton } from './SignOut'
+import { SyncLogSection } from './SyncLogSection'
 
 const SECTION = 'mb-3 rounded-md border border-line bg-panel p-4'
 const BUTTON = 'h-[40px] rounded-md border border-line-strong px-3 text-[13px] text-fg disabled:opacity-50'
@@ -117,6 +118,7 @@ export function PhoneSettings() {
             Synchronizuj teraz
           </button>
         </div>
+        <SyncLogSection />
       </section>
       <section className={SECTION}>
         <h2 className="mb-2 text-[14px] font-medium text-fg-strong">Powiadomienia</h2>

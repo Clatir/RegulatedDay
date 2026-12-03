@@ -51,7 +51,7 @@ const render = (screen: FunctionComponent) =>
   })
 const byId = (id: string) => el.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)
 const signIns = () => [...el.querySelectorAll('button')].filter((b) => b.textContent === 'Zaloguj ponownie')
-const SYNC = { pending: 2, lastSync: null, progress: null, copies: [], failed: [] }
+const SYNC = { pending: 2, lastSync: null, progress: null, copies: [], failed: [], left: [] }
 const a: FoundFolder = { id: 'A', name: 'Regulated Day', path: 'Dokumenty/Regulated Day', devices: [], settingsRead: true }
 const b: FoundFolder = { id: 'B', name: 'RD stary', path: 'Archiwum/RD stary', devices: [], settingsRead: true }
 const OPEN = { id: 'A', name: a.name, path: a.path }

@@ -9,10 +9,10 @@ import { syncText } from '../../src/mobile/app/PhoneSettings'
 const refused = new GraphError(403, 'accessDenied', 'Access denied')
 class PullRefusedEngine {
   async pull() {
-    return { changed: [], copies: [], failed: [{ rel: 'tasks/t9.json', message: graphErrorText(refused), error: refused }] }
+    return { changed: [], copies: [], left: [], failed: [{ rel: 'tasks/t9.json', message: graphErrorText(refused), error: refused }] }
   }
   async push() {
-    return { sent: 0, copies: [], failed: [] }
+    return { sent: 0, copies: [], left: [], failed: [] }
   }
   pending() {
     return 0

@@ -59,6 +59,8 @@ export interface Platform {
   /** Microsoft's sign-in page shown; resolves with the redirect (`regulatedday://auth?…`). */
   signIn(url: string): Promise<string>
   onForeground(cb: (front: boolean) => void): void
+  /** The network back (the WebView's `online`): a first copy broken off goes on by itself (D855). */
+  onOnline?(cb: () => void): void
   /** The Azure registration built into the app (D807, T4066): its client id, or the placeholder (`clientIdReady` false). */
   clientId: string
 }
@@ -198,6 +200,7 @@ function nativePlatform(version: string): Platform {
     onForeground: (cb) => {
       void App.addListener('appStateChange', ({ isActive }) => cb(isActive))
     },
+    onOnline: (cb) => window.addEventListener('online', () => cb()),
     clientId: builtClientId()
   }
 }
@@ -242,6 +245,7 @@ function webPlatform(cfg: PhoneTestConfig, version: string): Platform {
       return `${REDIRECT_URI}?code=${encodeURIComponent(cfg.code ?? 'code-1')}&state=${encodeURIComponent(state)}`
     },
     onForeground: (cb) => document.addEventListener('visibilitychange', () => cb(document.visibilityState === 'visible')),
+    onOnline: (cb) => window.addEventListener('online', () => cb()),
     clientId: cfg.clientId ? clientIdFrom(cfg.clientId) : builtClientId()
   }
 }

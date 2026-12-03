@@ -7,7 +7,7 @@
  * (E3 asks, „Przyjmij nowsze” answers many at once). Fields this version does not know stay in the file.
  */
 import { join } from 'node:path'
-import { BROKEN_WHY, classify, historyKey, paths } from '@shared/data/paths'
+import { BROKEN_WHY, classify, historyKey, isPhoneCopy, paths } from '@shared/data/paths'
 import { deepEqual, merge3, type MergeConflict } from '@shared/data/merge'
 import { dayRemovals, type RemovalMarks } from '@shared/data/removed'
 import { earlierOnce, laterWins, quietChange } from '@shared/model/rd'
@@ -40,6 +40,11 @@ export { historyKey }
 
 export class RecordStore {
   readonly problems = new Map<string, string>()
+  /**
+   * Records whose file this run read or wrote (T4714): known to have been in the folder – a phone's copy of one gone now is kept
+   * in its history (D889); of one never seen here (its file not come from OneDrive yet) – it waits.
+   */
+  private readonly seen = new Set<string>()
 
   /** `written`: a record this computer wrote or removed – every write of a record's file here goes through it. */
   constructor(private readonly o: { fs: DataFs; dataDir: string; computer: string; history: RecordHistory; now: () => number; written?: Written }) {}
@@ -56,10 +61,12 @@ export class RecordStore {
       const value = JSON.parse(bytes.toString('utf8')) as unknown
       if (!isPlain(value)) throw new Error('nie obiekt')
       this.problems.delete(rel)
+      this.seen.add(rel)
       return { status: 'ok', value }
     } catch (e) {
       const why = `${BROKEN_WHY}: ${e instanceof Error ? e.message : String(e)}`
       this.problems.set(rel, why)
+      this.seen.add(rel)
       return { status: 'broken', why }
     }
   }
@@ -99,6 +106,7 @@ export class RecordStore {
     try {
       await this.o.fs.writeAtomic(join(this.o.dataDir, rel), text)
       done = true
+      this.seen.add(rel)
     } finally {
       // As a read of the file would give it (JSON drops what it cannot hold).
       this.o.written?.(rel, done ? { value: JSON.parse(text) as Record<string, unknown>, before } : undefined)
@@ -147,19 +155,37 @@ export class RecordStore {
    * has are taken, the same ones stay, and fields with different values on both sides are the conflicts left to ask
    * (then nothing is written and the copy stays). Both versions go to the history.
    */
-  async joinCopy(copyRel: string, canonicalRel: string, answer?: (c: MergeConflict) => 'mine' | 'theirs'): Promise<{ joined: boolean; conflicts: MergeConflict[] }> {
+  async joinCopy(copyRel: string, canonicalRel: string, answer?: (c: MergeConflict) => 'mine' | 'theirs', waited = false): Promise<{ joined: boolean; conflicts: MergeConflict[]; kept?: true | 'waited'; waits?: boolean }> {
     const [copy, canon] = await Promise.all([this.read(copyRel), this.read(canonicalRel)])
     if (copy.status !== 'ok') return { joined: false, conflicts: [] }
     if (canon.status === 'missing') {
       // The record was removed on purpose (its last version in the history is the deletion): it stays removed and the
       // copy's content goes to the history – a copy never brings back quietly a record removed (spec, A3-11).
       // (Other copies kept on the way never count – a second copy of the record finds the deletion still.) A copy whose
-      // content could not be kept stays where it is, tried again later.
+      // content could not be kept stays where it is, tried again later. A phone's copy (`-IPHONE-`, D889) never brings back
+      // a record whose file is gone otherwise either (moved out of the data folder, deleted in Explorer – D885): the phone's
+      // change goes to the record's history (`kept` – the window says so), to be restored from there – only of a record known
+      // to have been in the folder: its file seen by this run, or its last version a removal (a series archived – D381); any
+      // other version proves nothing (a phone's edit sends the version before it first – T4725). One not known so may be a file
+      // OneDrive has not brought yet (the copy came first): the copy waits (`waits`), joined once the file is there (T4714) –
+      // or kept in the history all the same once its wait is over (`waited`, the folder counts it – T4727; `kept: 'waited'` –
+      // that decided, not a record known, T4757).
       const c = classify(canonicalRel)
       const key = c ? historyKey(c) : null
-      if (key && (await this.o.history.lastReason(key.kind, key.id, ['conflict'])) === 'delete') {
+      const last = key ? await this.o.history.lastReason(key.kind, key.id, ['conflict']) : null
+      const removed = last === 'delete'
+      const phone = !removed && isPhoneCopy(copyRel)
+      const known = this.seen.has(canonicalRel) || last === 'archive'
+      if (phone && !waited && !known) return { joined: false, conflicts: [], waits: true }
+      if (key && (removed || phone)) {
+        // The copy looked at again right before its version is kept (T4755): another computer's removal of it may have come while the
+        // history was read – kept there already, not twice.
+        if ((await this.read(copyRel)).status !== 'ok') return { joined: false, conflicts: [] }
         if (!(await this.o.history.snapshot(key.kind, key.id, copy.value, 'conflict'))) return { joined: false, conflicts: [] }
-      } else await this.put(canonicalRel, copy.value, null)
+        await this.drop(copyRel, copy.value)
+        return { joined: true, conflicts: [], ...(phone ? { kept: known ? (true as const) : ('waited' as const) } : {}) }
+      }
+      await this.put(canonicalRel, copy.value, null)
       await this.drop(copyRel, copy.value)
       return { joined: true, conflicts: [] }
     }

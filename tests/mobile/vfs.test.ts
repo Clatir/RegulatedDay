@@ -383,8 +383,9 @@ describe('lustro w IndexedDB („rd-phone”)', () => {
   it('przerwany zapis (brak miejsca) odrzuca obietnicę zapisu', async () => {
     const factory = new FakeIdb()
     const db = await openPhoneDb(PHONE_DB, factory as unknown as IDBFactory)
-    factory.abortNext = true
-    await expect(new IdbVfsPersistence(db).write([{ path: '/rd/a.json', data: bytes('a'), mtimeMs: 1, dirty: 1, meta: null }], [])).rejects.toThrow(/brak miejsca/)
+    // WebKit's abort of a full disk carries `QuotaExceededError` (D853 – its words).
+    factory.abortNext = Object.assign(new Error('quota'), { name: 'QuotaExceededError' })
+    await expect(new IdbVfsPersistence(db).write([{ path: '/rd/a.json', data: bytes('a'), mtimeMs: 1, dirty: 1, meta: null }], [])).rejects.toThrow(/Brak miejsca/)
   })
 })
 

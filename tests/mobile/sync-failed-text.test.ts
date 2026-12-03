@@ -37,7 +37,7 @@ describe('FX-8: plik, którego OneDrive nie przyjął (T4081 – stan idle z fai
   })
 
   it('ustawienia telefonu pokazują przyczynę odmowy', () => {
-    usePhone.setState({ account: 'konto@example.com', busy: false, sync: { state: 'idle', pending: 1, lastSync: LAST, progress: null, copies: [], failed: FAILED as never, message: MSG } })
+    usePhone.setState({ account: 'konto@example.com', busy: false, sync: { state: 'idle', pending: 1, lastSync: LAST, progress: null, copies: [], failed: FAILED as never, left: [], message: MSG } })
     el = document.createElement('div')
     document.body.appendChild(el)
     act(() => {

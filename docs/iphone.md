@@ -125,7 +125,10 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
    folderem**; przy kilku wybierz właściwy z listy. Folderu nie zakładasz na telefonie – zakłada go komputer.
 3. **Pierwsza kopia.** Telefon pobiera folder (plan, ustawienia, ostatnie 98 dni dzienników); pasek pokazuje postęp.
    Starsze dni i załączniki pobiera na żądanie. Potem otwiera się „Dziś”. Od tej chwili aplikacja startuje z kopii
-   w telefonie, także bez sieci.
+   w telefonie, także bez sieci. Gdy pierwsza kopia się przerwie (zamknięta aplikacja, brak sieci), po ponownym
+   uruchomieniu wraca jej ekran z postępem i kończy pobieranie przed „Dziś”; bez sieci – „Spróbuj ponownie”, a po powrocie
+   do aplikacji albo sieci kopia wznawia się sama (D838, D855). Telefon prosi iOS o trwałą pamięć; gdy iOS mimo to usunie
+   kopię, telefon pobiera ją od nowa i mówi, że zmiany niewysłane wcześniej mogły przepaść (D851).
 4. **Powiadomienia (D806, D819, D842).** W Więcej → **Telefon i synchronizacja** → „Powiadomienia na telefonie” – włącz; gdy iOS jeszcze nie pytał,
    karta z przyciskiem „Zezwól na powiadomienia” wywoła jego pytanie o zgodę. Po odmowie iOS pod przełącznikiem stoi zdanie z drogą:
    Ustawienia iOS › Powiadomienia › Regulated Day (iOS pyta tylko raz). O zgodę pyta tylko ta karta; bez zgody aplikacja
@@ -167,7 +170,17 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
 - **Konflikt:** gdy plik zmienił się na OneDrive, a telefon ma swoją zmianę, nic nie przepada – wersja z telefonu
   trafia obok jako kopia z końcówką `-IPHONE-<czas>`, a RD pyta, którą wersję zostawić – na telefonie i na komputerze,
   odpowiedź na jednym wystarczy. Na telefonie wersje są podpisane „ten telefon” i nazwą komputera, a „Zostaw moje”
-  zostawia zmianę z telefonu; na komputerze „tutaj” to wersja komputera, a „tam” – telefonu.
+  zostawia zmianę z telefonu; na komputerze „tutaj” to wersja komputera, a „tam” – telefonu. Gdy rekordu
+  nie ma już w folderze danych (przeniesiony albo usunięty poza RD), komputer nie przywraca go z takiej kopii – zmiana
+  z telefonu trafia do Historii rekordu, z krótką informacją (D885, D889).
+- **Historia (D837):** ta sama na telefonie i komputerach – telefon wysyła swoje wersje na OneDrive, a wersje rekordu
+  pobiera, gdy je otwierasz (Historia, „Ostatnio usunięte”, przywracanie). Bez sieci wersji, których telefon jeszcze nie
+  ma, nie otworzysz, a łączenie kopii konfliktowej rekordu, którego pliku nie ma, czeka na sieć.
+- **Miejsce w telefonie (D844):** załączniki i dni starsze niż 98 dni, nieotwierane na telefonie od 30 dni, znikają
+  z telefonu (nie z OneDrive) i pobierają się znowu przy otwarciu, gdy jest sieć.
+- **Błędy:** błąd zapisu w pamięci telefonu podaje przyczynę (np. „Brak miejsca w pamięci telefonu – zwolnij miejsce,
+  zmiany czekają”, D853). Więcej → **Telefon i synchronizacja** → „Dziennik synchronizacji” – ok. 200 ostatnich błędów
+  synchronizacji (bez tokenów i treści plików) z przyciskiem „Kopiuj” do schowka (D840).
 
 ## Prywatność
 
@@ -192,6 +205,8 @@ pierwsze mówi, ile niewysłanych zmian telefonu przepadnie, i daje „Anuluj”
 | „Zaloguj ponownie” na pasku | Microsoft unieważnił logowanie (zmiana hasła, długa przerwa). Dotknij „Zaloguj ponownie” na banerze u góry ekranu (D867); Więcej → Telefon i synchronizacja mówi tylko stan. Na ekranie wyboru folderu i pierwszego pobierania ten sam przycisk stoi pod tekstem – po zalogowaniu aplikacja wraca do przerwanego kroku (D841). |
 | „Nie udało się wczytać kopii folderu” | Pamięć aplikacji nie dała się odczytać przy starcie. „Spróbuj ponownie”; kopia folderu i niewysłane zmiany zostają na telefonie. Gdy i druga próba się nie uda, ekran daje też „Inny folder” i „Wyloguj” – oba usuwają kopię folderu z telefonu, więc niewysłane zmiany mogą przepaść; pierwsze dotknięcie tylko pyta, drugie usuwa (D890). |
 | „Pamięć aplikacji jest niedostępna – kopia folderu jest tymczasowa…” | Pamięci aplikacji (IndexedDB) nie da się użyć (także gdy nie otwiera się przy starcie) albo usuwanej kopii folderu nie dało się wyczyścić. Aplikacja działa na kopii tylko do zamknięcia – zmiany, które nie zdążą się wysłać na OneDrive, przepadną. Przy następnym uruchomieniu spróbuje znowu; gdy komunikat wraca, usuń aplikację i zainstaluj ją ponownie (D896, T4733). |
+| „Pamięć telefonu nie działa – zmiany zapisują się tylko na OneDrive…” | iOS odciął aplikacji pamięć w trakcie pracy i nie dała się otworzyć ponownie. Zmiany i tak poszły na OneDrive; gdy nic już nie czeka, zamknij aplikację i otwórz ją ponownie. Pasek znika sam, gdy pamięć znowu działa (D834). Gdy pamięć nie otworzyła się już przy starcie – zamiast paska stoi komunikat „Pamięć aplikacji jest niedostępna…” (D896). |
+| „Kopia folderu zniknęła z pamięci telefonu…” | iOS usunął kopię folderu (mało miejsca); telefon pobrał ją od nowa z OneDrive. Zmiany niewysłane przed tym mogły przepaść – sprawdź ostatnie zmiany z telefonu (D851). |
 | Brak powiadomień | Gdy iOS jeszcze nie pytał: karta „Zezwól na powiadomienia” w Więcej → Telefon i synchronizacja – tylko ona wywołuje pytanie iOS, a bez zgody aplikacja nic nie planuje (D892). Po odmowie: Ustawienia iOS → Regulated Day → Powiadomienia (zezwól). Do tego włącznik w Więcej → Telefon i synchronizacja i otwarcie aplikacji, żeby zaplanowała kolejne dni. Cisza przy obecnym komputerze jest zamierzona (D806). |
 | Kopie `-IPHONE-` w folderze | Konflikt z komputerem – RD pyta o niego na komputerze (pasek „…spotkała się ze zmianą z innego komputera” → „Pokaż”) i na telefonie (baner „…spotkała się z inną zmianą” → okno „Zmiany do rozstrzygnięcia”); wybierz wersję albo „Przyjmij nowsze”. Kopia znika po odpowiedzi. |
 | „Jest już wydanie, ale w AltStore brak aplikacji” | Wydanie dostaje `.ipa` po zakończeniu budowy telefonu, po wydaniu na Windows; odczekaj i odśwież źródło (AltStore 2.x: zakładka Sources → pociągnij w dół; w 1.x: Browse → Sources). Źródło zmienia się dopiero po dołączeniu `.ipa`; gdy zadanie wydania jest czerwone, sprawdź w nim komunikat (najczęściej brak `RD_CLIENT_ID`, część 1). |

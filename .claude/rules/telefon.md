@@ -31,17 +31,7 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
 - Kod `src/main/data` działa bez zmian w WebView nad lustrem (`vfs/vfs.ts` w pamięci + `vfs/idb.ts`, baza `rd-phone`;
   folder pod `/rd`, stan folderu pod `/state`, T4061, T4062). Moduły Node – `src/mobile/node/` przez aliasy
   `scripts/mobile-aliases.mjs` (build i Vitest `mobile`); `zlib`, strumienie, `child_process` – „nie działa na telefonie”.
-- Synchronizacja `sync/` (Graph): zakres lustra `mirrored` (T4063 – 98 dni logów, `.history/.removed/`, załączniki na
-  żądanie), pliki jednego urządzenia bez `If-Match`, rekordy z `If-Match`, `push` – od najstarszej zmiany, własna obecność `.presence/` na końcu (po logach, T4045), konflikt → `-IPHONE-<czas>` (T4064; pytanie o nią – `dane.md`, D836), 404 delty
-  = `RootGoneError` (T4065). Logowanie PKCE, `regulatedday://auth`, klient `VITE_RD_CLIENT_ID` (T4066, T4069). Wybór folderu –
-  `sync/folders.ts` (D811, T4067). Pobranie: drzewo folderów tylko z udanym końcem, pliki rozstrzygane po id (T4070–T4072);
-  błąd jednego pliku pominięty i zgłoszony, pobranie ponawiane (`retryDownloads`), > 4 MiB – sesja wysyłania (T4073, T4074);
-  własny plik z niewysłaną zmianą – bajty telefonu przy zgubionej odpowiedzi, inaczej log łączony liniami (T4086); przeniesienia
-  dwufazowe, cel z niewysłaną zmianą – kopia lub łączenie (T4083, T4084); `retryDownloads` z `rel` i `replaced` (T4085; zastąpiony, który
-  wrócił – w delcie, przeniesiony albo nie na `rel` – zostaje, T4091); 412 z tym samym cTag – bez kopii (T4077); `fetchDir` → `{ files,
-  failed }` (T4088). Harmonogram: `syncNow(force = true)` – start, powrót, „teraz”, `resume` od razu także po nieudanym; interwał, zmiana
-  i ponowienie (`false`) czekają na `nextAllowedAt` (T4089, T4092); `stop()` czeka na trwający przebieg; obietnica `syncNow` kończy się
-  z przebiegiem zamówionym (w trakcie innego – z następnym), po `stop()` zamówiony w trakcie już nie rusza (T4093).
+- Synchronizacja (`sync/`), lustro i pamięć telefonu (`vfs/`, D834, D885) – reguły `telefon-sync.md`.
 - Host (TEL3, T4160–T4199): `host/host.ts` `PhoneHost` = `window.rd` – `DataHub` z `device: 'phone'` nad `/rd` (stan `/state`), te same
   obsługi danych co IPC PC (`main/data/dataApi.ts`, `DATA_CHANNELS` – nowy kanał danych dopisz tam, nie w `index.ts`), `WidgetEngine`
   (pasek okna – timer); funkcje tylko PC – wartości neutralne (`PC_ONLY` przy kreatorze). Pierwszy plan: `keepUsed` (≤ co 30 s, sprawdzane co 15 s, zegarem
@@ -91,7 +81,7 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   niewidoczne (pasek, Dane, Aktualizacje, Informacje), jedna linia `PC_ONLY_LINE`; „Powiadomienia” (rodzaje `prefs.notices`) i „Wygląd” (jasność, animacje) zostają pod `phoneTitle`,
   pola komputera w nich – `SettingField.pcOnly` / `useCompact()` (T4267); wybór ze spisu zamyka go przed przewinięciem; typy dni jako karty, spis zwinięty. Statystyki: tabele jako karty, wykresy w przewijaniu własnym. Kroki: strzałki zamiast uchwytu.
   Załącznik (T4265): `PhoneHost.ensureAttachment` pobiera plik (`host.fetchFile` ← `engine.fetchFile`), `showFileAt` pokazuje obraz / PDF / tekst w nakładce (`app/filePreview.tsx`, `host/preview.ts`);
-  dodawanie plików i „Pokaż w folderze” – ukryte („na komputerze”). Przed pobraniem: plik już w lustrze – bez sieci, bez podglądu (`previewOf`) albo > `PREVIEW_MAX_BYTES` – odmowa z rekordu (T4267);
+  dodawanie plików i „Pokaż w folderze” – ukryte („na komputerze”). Otwarcie odświeża 30 dni na telefonie (`host.touchFiles`, D844, T4685); sprzątanie załączników – tylko komputer (T4438). Przed pobraniem: plik już w lustrze – bez sieci, bez podglądu (`previewOf`) albo > `PREVIEW_MAX_BYTES` – odmowa z rekordu (T4267);
   „Otwórz wszystko” = `openMany`: najwyżej `ATTACH_MAX`, jeden podgląd z ‹ › (`PreviewFile.nav`, plik pobierany przy wejściu; `loadPreview` – `openAttachment` huba z powłoką
   tego wczytania, bez wspólnego ujścia, T4362), linki pominięte; PDF – `app/PdfView.tsx` (pdf.js, strona po stronie na płótnie; `canvasRatio` – płótno < `CANVAS_MAX_PX`
   16 777 216, najpierw gęstość ekranu; strona, która się nie narysowała – `pdf-page-failed` w jej miejscu, T4363), tekst ucięty – `previewText`; rozmiar za duży – MB z jednym miejscem, w górę (T4367). Test: `tests/e2e-mobile/screens.spec.ts` (`RD_SHOTS=<folder>` – zrzuty), `tests/web/phone-screens.test.ts`.
@@ -107,6 +97,8 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   Esc – jeden poziom (warstwa Esc na poziom); ścieżka podmenu = kroki (miejsce + `testId`/nazwa) rozwiązywane z bieżących pozycji (`sheetLevels`), wiersze z kluczem poziomu).
   „Zaznacz” (`block-menu-pick`, `BlockGroupMenu onPickMode`) – tryb zaznaczania (`usePickMode(scope)`: `useAxisGroup`, `useWeekGroup({ pick: true })` w `DayGrid`; zmiana zakresu go kończy, powrót nie przywraca): dotknięcie = Ctrl+klik, pasek `PickBar` (`pick-bar`: napis, „Działania” – menu zaznaczenia, „Gotowe” – koniec i czyszczenie) na miejscu dolnego menu.
   Koszt na kafelku na telefonie nie otwiera okienka (`TileCost` z `place` – tylko napis). Kalendarz: przytrzymanie dnia = menu dni. Testy: `tests/web/press-gesture.test.ts`, `tests/web/tel6-touch.test.ts`, E2E `tests/e2e-mobile/tel6.spec.ts` (Chromium – prawdziwy dotyk CDP `Input.dispatchTouchEvent`, WebKit – zdarzenia `pointer*` z `pointerType: 'touch'`, palce `pointerId` 2 i 3 – nigdy 1, id myszy: WebKit po przewinięciu wysyła `pointermove` myszy; `RD_SHOTS`).
+- Więcej → „Telefon i synchronizacja”: zwinięty „Dziennik synchronizacji” (`app/SyncLogSection.tsx`, `syncLog.ts` – `useSyncLog`, „Kopiuj”; D840, T4680). Pierwsza kopia przerwana –
+  ekran `FirstSyncScreen` wraca i wznawia się sam (D838, D855, T4682, T4683); kopia, która zniknęła – `COPY_GONE` w `message` (D851, T4684). Testy: `tests/mobile/sync-log*.test.ts`, `phone-first-copy.test.ts`.
 - Banery u góry `Shell.tsx` z „×” (D826, D828, D829; T4376–T4381, `banners.ts`): `VersionBanner` – zamknięty po `versionWarningKey` (rodzaj, urządzenie, wersje – nie tekst), pamiętany w `rd.phone.warnDismissed`;
   `MessageBanner` – czerwony komunikat, tylko w pamięci, „×” gasi tylko trwający (zmiana `message` – pusty albo inny – zeruje go w `banners.ts`, T4382); `NotesBanner` – „Co nowego w wersji X ▸” po zmianie wersji (pierwsza instalacja bez), `rd.phone.notesSeen`, opis z budowy
   (`__APP_NOTES__` ← `versionNotes`, nie cały CHANGELOG). „×” 44 px, `aria-label="Zamknij"`. `loadBanners` nie wstrzymuje startu – banery czekają na `loaded`. Testy: `tests/mobile/phone-banners.test.ts`, `phone-main.test.ts`, `tests/unit/changelog-notes.test.ts`.

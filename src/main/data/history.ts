@@ -8,7 +8,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
-import { HISTORY_DIR } from '@shared/data/paths'
+import { HISTORY_DIR, historyDir, historyName } from '@shared/data/paths'
 import { REMOVED_MS, type DayRemoval } from '@shared/data/removed'
 import type { DataFs } from './fsio'
 
@@ -48,8 +48,38 @@ export interface Removal {
   takenBy?: Record<string, string>
 }
 
-const safe = (s: string) => s.replace(/[^0-9A-Za-z_-]/g, '')
-const stamp = (ms: number) => new Date(ms).toISOString().replace(/[-:.]/g, '')
+/**
+ * The history of records on OneDrive as a phone knows it (D837 – the phone keeps no copy of it, T4002): the names of the
+ * versions from the sync's listing (nothing read), their content brought into the folder on demand.
+ */
+export interface HistoryRemote {
+  /** The names of a record's versions there (`<time>_<reason>_<rand>.json`) as last listed; none known – none. */
+  names(kind: string, id: string): string[]
+  /** Every record with versions there, as last listed. */
+  all(): Array<{ kind: string; id: string; names: string[] }>
+  /**
+   * A record's versions brought into the folder now (the names listed there afresh); false – not now (no connection, no sync
+   * running): unknown. Never from inside a turn of the folder's queue (its writes take one).
+   */
+  fetch(kind: string, id: string): Promise<boolean>
+  /**
+   * The names are of every version there (a listing of the whole folder kept since – T4711); false – not listed yet (an older
+   * mirror, no sync running): a record with no names may have versions there all the same – never „none”.
+   */
+  known(): boolean
+}
+
+/** A phone's history before its sync runs (D837): nothing known there, nothing fetched now. */
+export const NO_REMOTE_HISTORY: HistoryRemote = { names: () => [], all: () => [], fetch: async () => false, known: () => false }
+
+/** D837: a record's history is on OneDrive and this phone could not fetch it now. */
+export const HISTORY_AWAY = 'Historii tego rekordu nie ma jeszcze na telefonie – połącz się z siecią, żeby pobrać ją z OneDrive.'
+
+/**
+ * A phone's answer to the question of its own copy (`-IPHONE-`) of a record whose file left the mirror since (T4750): the question
+ * goes, the copy waits for a computer to keep it in the record's history (D889).
+ */
+export const PHONE_COPY_LATER = 'Komputer zachowa tę zmianę w Historii rekordu, gdy znów będzie połączony.'
 
 /** The time a version's file name starts with (`stamp`), 0 when it cannot be read. */
 function stampTime(name: string): number {
@@ -59,13 +89,55 @@ function stampTime(name: string): number {
 
 export class RecordHistory {
   private readonly last = new Map<string, number>()
+  /**
+   * The history on OneDrive (D837; a phone – set by its host once its sync runs; a computer – none, its folder has it all):
+   * its names join the folder's own, a record's versions are fetched before they are read.
+   */
+  remote: HistoryRemote | null = null
+  /** A record's names on OneDrive when they were last fetched whole (`kind/id` → the names): no fetch again for the same. */
+  private readonly fetchedNames = new Map<string, string>()
 
   constructor(
     private readonly o: { fs: DataFs; dataDir: string; computer: string; now: () => number; failed?: (e: unknown) => void }
   ) {}
 
+  /**
+   * A record's versions all in the folder (D837): a computer – always; a phone – those listed on OneDrive here already or
+   * fetched now (`fresh` – fetched now in any case: OneDrive's state now, not the last listing's). The names there not known
+   * yet (`HistoryRemote.known` – an older mirror, no sync running; T4711): fetched now, as `fresh`. false – not fetched now
+   * (no connection, no sync yet): the history is not whole.
+   */
+  async fetched(kind: string, id: string, fresh = false): Promise<boolean> {
+    const remote = this.remote
+    if (!remote) return true
+    const key = `${kind}/${id}`
+    if (!fresh) {
+      const there = remote.names(kind, id)
+      if (this.fetchedNames.get(key) === there.join('|')) return true
+      if (remote.known()) {
+        const here = new Set(await this.names(this.dir(kind, id)))
+        if (there.every((n) => here.has(n))) return true
+      }
+    }
+    let ok = false
+    try {
+      ok = await remote.fetch(kind, id)
+    } catch {
+      ok = false
+    }
+    if (ok) this.fetchedNames.set(key, remote.names(kind, id).join('|'))
+    return ok
+  }
+
+  /** The names of a record's versions in the folder and – on a phone – on OneDrive (D837), in order. */
+  private async allNames(kind: string, id: string, unread?: () => void): Promise<string[]> {
+    const here = await this.names(this.dir(kind, id), unread)
+    const there = this.remote?.names(kind, id) ?? []
+    return there.length ? [...new Set([...here, ...there])].sort() : here
+  }
+
   private dir(kind: string, id: string): string {
-    return join(this.o.dataDir, HISTORY_DIR, safe(kind), safe(id))
+    return join(this.o.dataDir, ...historyDir(kind, id).split('/'))
   }
 
   /**
@@ -80,7 +152,7 @@ export class RecordHistory {
         const last = this.last.get(key)
         if (last != null && now - last < EDIT_MERGE_MS) return null
       }
-      const name = `${stamp(now)}_${reason}_${randomBytes(2).toString('hex')}.json`
+      const name = historyName(now, reason, randomBytes(2).toString('hex'))
       const file = join(this.dir(kind, id), name)
       const body: Snapshot = { savedAt: now, savedBy: this.o.computer, reason, record, ...(at != null ? { at } : {}), ...(taken && Object.keys(taken).length ? { taken } : {}) }
       await this.o.fs.writeAtomic(file, `${JSON.stringify(body, null, 2)}\n`)
@@ -108,7 +180,7 @@ export class RecordHistory {
    * conflict copies kept on the way); null – no other version.
    */
   async lastReason(kind: string, id: string, ignore: readonly HistoryReason[] = []): Promise<HistoryReason | null> {
-    for (const name of (await this.names(this.dir(kind, id))).reverse()) {
+    for (const name of (await this.allNames(kind, id)).reverse()) {
       const reason = name.split('_')[1] as HistoryReason | undefined
       if (reason && !ignore.includes(reason)) return reason
     }
@@ -123,17 +195,30 @@ export class RecordHistory {
   /**
    * Every record with versions kept: its kind and id, how many and the newest one's time (from the file names – nothing
    * is read). Listed on demand only (the history screen), never at the start. `only` – only these kinds are looked at (the
-   * others never listed). A folder that cannot be listed now is passed over and said to `unread` (the list is not whole then).
+   * others never listed). A folder that cannot be listed now is passed over and said to `unread` (the list is not whole then),
+   * as a phone's names on OneDrive not known yet.
    */
   async records(unread?: () => void, only?: readonly string[]): Promise<Array<{ kind: string; id: string; versions: number; last: number }>> {
     const root = join(this.o.dataDir, HISTORY_DIR)
     const out: Array<{ kind: string; id: string; versions: number; last: number }> = []
+    // A phone: the records with versions on OneDrive too (D837), their names joined with the folder's own; those names not known
+    // yet (T4711) – the list is not whole.
+    if (this.remote && !this.remote.known()) unread?.()
+    const there = new Map<string, string[]>()
+    for (const r of this.remote?.all() ?? []) if (r.names.length && !r.kind.startsWith('.') && (!only || only.includes(r.kind))) there.set(`${r.kind}/${r.id}`, r.names)
+    const joined = (): typeof out => {
+      for (const [key, names] of there) {
+        const [kind, id] = key.split('/') as [string, string]
+        out.push({ kind, id, versions: names.length, last: stampTime([...names].sort().at(-1)!) })
+      }
+      return out.sort((a, b) => b.last - a.last)
+    }
     let kinds: Array<{ name: string; dir: boolean }>
     try {
       kinds = await this.o.fs.list(root)
     } catch {
       unread?.()
-      return []
+      return joined()
     }
     for (const k of kinds) {
       if (!k.dir || k.name.startsWith('.') || (only && !only.includes(k.name))) continue
@@ -146,12 +231,16 @@ export class RecordHistory {
       }
       for (const i of ids) {
         if (!i.dir) continue
-        const names = await this.names(join(root, k.name, i.name), unread)
+        const key = `${k.name}/${i.name}`
+        const remote = there.get(key)
+        there.delete(key)
+        const local = await this.names(join(root, k.name, i.name), unread)
+        const names = remote ? [...new Set([...local, ...remote])].sort() : local
         if (!names.length) continue
         out.push({ kind: k.name, id: i.name, versions: names.length, last: stampTime(names.at(-1)!) })
       }
     }
-    return out.sort((a, b) => b.last - a.last)
+    return joined()
   }
 
   /**
@@ -166,7 +255,7 @@ export class RecordHistory {
       const dir = join(this.o.dataDir, HISTORY_DIR, REMOVED_DIR)
       const { taken, takenBy } = marks
       const body: Removal = { savedAt: at, savedBy: this.o.computer, date, removed: [...removed], ...(taken && Object.keys(taken).length ? { taken } : {}), ...(takenBy && Object.keys(takenBy).length ? { takenBy } : {}) }
-      await this.o.fs.writeAtomic(join(dir, `${stamp(at)}_delete_${randomBytes(4).toString('hex')}.json`), `${JSON.stringify(body, null, 2)}\n`)
+      await this.o.fs.writeAtomic(join(dir, historyName(at, 'delete', randomBytes(4).toString('hex'))), `${JSON.stringify(body, null, 2)}\n`)
       for (const n of await this.names(dir)) if (stampTime(n) < now - REMOVED_MS) await this.o.fs.remove(join(dir, n)).catch(() => undefined)
     } catch (e) {
       this.o.failed?.(e)
@@ -205,8 +294,13 @@ export class RecordHistory {
     }
   }
 
-  /** Versions of a record, newest first (broken ones skipped; one that cannot be read now – skipped and said to `unread`). */
+  /**
+   * Versions of a record, newest first (broken ones skipped; one that cannot be read now – skipped and said to `unread`). A
+   * phone fetches the record's versions on OneDrive first (D837); not now – those it has, `unread` said (the list not whole).
+   * Never from inside a turn of the folder's queue on a phone (`HistoryRemote.fetch`).
+   */
   async list(kind: string, id: string, unread?: () => void): Promise<Array<Snapshot & { file: string }>> {
+    if (!(await this.fetched(kind, id))) unread?.()
     const dir = this.dir(kind, id)
     const out: Array<Snapshot & { file: string }> = []
     for (const name of (await this.names(dir, unread)).reverse()) {

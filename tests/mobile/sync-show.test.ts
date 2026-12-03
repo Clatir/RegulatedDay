@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SYNC_SHOW_MS, SyncShow } from '../../src/mobile/syncShow'
 import type { SyncStatus } from '../../src/mobile/sync/scheduler'
 
-const st = (o: Partial<SyncStatus> = {}): SyncStatus => ({ state: 'idle', pending: 0, lastSync: '2026-12-03T09:15:00.000Z', message: null, progress: null, copies: [], failed: [], ...o })
+const st = (o: Partial<SyncStatus> = {}): SyncStatus => ({ state: 'idle', pending: 0, lastSync: '2026-12-03T09:15:00.000Z', message: null, progress: null, copies: [], failed: [], left: [], ...o })
 
 let seen: SyncStatus[]
 let show: SyncShow

@@ -109,13 +109,17 @@ describe('telefon: co trzyma lustro (T4002)', () => {
     expect(LOG_WINDOW_DAYS).toBe(98)
   })
 
-  it('w górę idzie każdy log i dodany tu plik załącznika; stan telefonu i reszta historii nigdy', () => {
+  it('w górę idzie każdy log, dodany tu plik załącznika i wersja rekordu z historii (D837); stan telefonu nigdy', () => {
     expect(uploaded(paths.log('2025-01-01', PHONE))).toBe(true)
     expect(uploaded('attachments/a1/zdjecie.jpg')).toBe(true)
-    expect(uploaded('.history/request/r1/a.json')).toBe(false)
+    expect(uploaded('.history/request/r1/a.json')).toBe(true)
+    // Versions of records: on demand (their names from the delta), never kept whole by the pulls.
+    expect(mirrored('.history/request/r1/a.json', DAY)).toBe(false)
+    expect(uploaded('.history/request/.r1/a.json')).toBe(false)
+    expect(uploaded('.history/request/r1/x/a.json')).toBe(false)
     expect(syncedPath(absOf(REQ))).toBe(true)
     expect(syncedPath('/state/rd/journal.v1.jsonl')).toBe(false)
-    expect(syncedPath(absOf('.history/day/2026-10-21/a.json'))).toBe(false)
+    expect(syncedPath(absOf('.history/day/2026-10-21/a.json'))).toBe(true)
   })
 
   it('pliki jednego urządzenia (obecność, log, oceny, notatki usunięć) idą w całości; rekordy z wersją, którą zastępują', () => {
@@ -123,6 +127,7 @@ describe('telefon: co trzyma lustro (T4002)', () => {
     expect(isOwnFile(paths.log(DAY, PHONE))).toBe(true)
     expect(isOwnFile(paths.grades('2026', PHONE))).toBe(true)
     expect(isOwnFile('.history/.removed/a.json')).toBe(true)
+    expect(isOwnFile('.history/request/r1/20261021T080000000Z_edit_ab12.json')).toBe(true)
     expect(isOwnFile(REQ)).toBe(false)
     expect(isOwnFile('rd.json')).toBe(false)
     expect(isOwnFile('attachments/a1/zdjecie.jpg')).toBe(false)
@@ -451,17 +456,20 @@ describe('telefon: zmiany z telefonu na OneDrive', () => {
     expect(local(REQ)).toBe(record('komputer'))
   })
 
-  it('usunięty na komputerze, zmieniony na telefonie: zostaje i wraca na OneDrive jako nowy plik', async () => {
+  it('usunięty na komputerze, zmieniony na telefonie: nie wraca – zmiana zostaje kopią -IPHONE- na OneDrive (D885)', async () => {
     await s.engine.pull()
     await s.vfs.writeFile(absOf(REQ), record('telefon'))
     s.drive.remove(`${FOLDER}/${REQ}`)
-    await s.engine.pull()
-    expect(local(REQ)).toBe(record('telefon'))
+    const res = await s.engine.pull()
+    const copy = 'requests/r1-IPHONE-20261021T101500.json'
+    expect(res.left).toEqual([{ rel: REQ, copy }])
+    expect(local(REQ)).toBeNull()
     await s.engine.push()
-    expect(s.drive.read(`${FOLDER}/${REQ}`)).toBe(record('telefon'))
+    expect(s.drive.read(`${FOLDER}/${REQ}`)).toBeNull()
+    expect(s.drive.read(`${FOLDER}/${copy}`)).toBe(record('telefon'))
   })
 
-  it('własne pliki telefonu (obecność, log) idą w całości bez If-Match – także gdy wersja na OneDrive jest inna; bez kopii', async () => {
+  it('własne pliki telefonu (obecność, log) idą w całości z If-Match znanej wersji; inna wersja na OneDrive (lustro za nią) – log połączony liniami, obecność telefonu, bez kopii (P-3)', async () => {
     await s.engine.pull()
     const matches: Array<string | undefined> = []
     const engine = await engineFor(s, { http: async (req) => (req.method === 'PUT' && matches.push(req.headers?.['If-Match']), s.drive.http(req)) })
@@ -470,16 +478,24 @@ describe('telefon: zmiany z telefonu na OneDrive', () => {
     await writeHere(log, '{"n":0}\n')
     await engine.push()
     expect(s.drive.read(`${FOLDER}/${log}`)).toBe('{"n":0}\n')
-    // Someone put another version there (a restored backup): the phone's whole log goes over it.
+    // New files: no version to replace.
+    expect(matches).toEqual([undefined, undefined])
+    // Another version there the mirror does not know (a write to IndexedDB lost, a restored backup): nothing of it is lost –
+    // the log joined by line, the presence this phone's.
     s.drive.put(`${FOLDER}/${log}`, 'inny\n')
     s.drive.put(`${FOLDER}/${paths.presence(PHONE)}`, '{"stary":true}')
     await s.vfs.appendFile(absOf(log), '{"n":1}\n')
     await s.vfs.writeFile(absOf(paths.presence(PHONE)), '{"computer":"iphone-abc123","n":2}')
+    matches.length = 0
     const res = await engine.push()
     expect(res.copies).toEqual([])
-    expect(s.drive.read(`${FOLDER}/${log}`)).toBe('{"n":0}\n{"n":1}\n')
+    expect(s.drive.read(`${FOLDER}/${log}`)).toBe('inny\n{"n":0}\n{"n":1}\n')
     expect(s.drive.read(`${FOLDER}/${paths.presence(PHONE)}`)).toBe('{"computer":"iphone-abc123","n":2}')
-    expect(matches.every((m) => m === undefined)).toBe(true)
+    expect(local(log)).toBe('inny\n{"n":0}\n{"n":1}\n')
+    // Each sent over a version: refused (412), joined, sent again over OneDrive's.
+    expect(matches).toHaveLength(4)
+    expect(matches.every((m) => typeof m === 'string' && m.length > 0)).toBe(true)
+    expect(engine.pending()).toBe(0)
   })
 
   it('brakujący folder nowego dnia logów powstaje (serwer bez tworzenia folderów)', async () => {

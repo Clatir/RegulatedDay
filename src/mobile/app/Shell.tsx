@@ -27,9 +27,11 @@ import { quickSavedText } from '@shared/quickSaid'
 import { QuickApp } from '@renderer/widget/QuickApp'
 import { ScrollAway } from '@renderer/components/ScrollAway'
 import { leaveWindow, usePhoneChrome } from '@renderer/store/phoneChrome'
-import { dismissMessage, dismissNotes, dismissSyncMessage, dismissVersionWarning, useBanners, WHATS_NEW_EMPTY } from '../banners'
+import { dismissMessage, dismissNotes, dismissStorage, dismissSyncMessage, dismissVersionWarning, useBanners, WHATS_NEW_EMPTY } from '../banners'
 import { phoneHost } from '../hostRef'
 import { signIn, signInNeeded, syncNow, usePhone } from '../phone'
+import type { LeftRecord } from '../sync/engine'
+import { leftText } from '../sync/scheduler'
 import { MemoryOnlyBanner } from './Connect'
 import { authText, PhoneSettings, syncLine } from './PhoneSettings'
 import { useScrollAway } from './scrollAway'
@@ -109,6 +111,27 @@ export function SyncLine() {
   )
 }
 
+/**
+ * D885: a run that left records as copies (gone from the data folder on a computer, changed here) says it once – a toast of
+ * its own, whatever screen is open. Rendered outside the hidden window.
+ */
+export function LeftNotice() {
+  const left = usePhone((s) => s.sync.left)
+  useEffect(() => {
+    if (left === leftTold) return
+    leftTold = left
+    const text = leftText(left)
+    if (text) toast(text, 'info', 10_000)
+  }, [left])
+  return null
+}
+
+/**
+ * The run's list of records left as copies already told (its array – one for each run): kept beyond the shell's mount, so a run
+ * before it (the first copy, a screen without the shell) is told once it mounts, and never twice.
+ */
+let leftTold: readonly LeftRecord[] | null = null
+
 /** „×” of the banners at the top (D826, D828, D829): a touch target of 44 px. */
 function DismissButton({ onClick, testId }: { onClick: () => void; testId: string }) {
   return (
@@ -157,15 +180,31 @@ export function NotesBanner() {
   )
 }
 
-/** The red message under the sync line; „×” (D828) hides it while it stands – a message changed or gone and back shows again (T4382, `banners.ts`). */
+/**
+ * The bar of the phone's storage (D834): its own line under the memory-only one (T4778) – both say what the phone's memory does –
+ * closed with „×” as the red message (`banners.ts`).
+ */
+export function StorageBanner() {
+  const storage = usePhone((s) => s.storageBar)
+  const dismissed = useBanners((s) => s.storageDismissed)
+  return storage && storage !== dismissed ? <RedLine text={storage} testId="phone-storage" onDismiss={() => dismissStorage(storage)} /> : null
+}
+
+/**
+ * The red message under the sync line; „×” (D828) hides it while it stands – a message changed or gone and back shows again
+ * (T4382, `banners.ts`).
+ */
 export function MessageBanner() {
   const message = usePhone((s) => s.message)
   const dismissed = useBanners((s) => s.messageDismissed)
-  if (!message || message === dismissed) return null
+  return message && message !== dismissed ? <RedLine text={message} testId="phone-message" onDismiss={() => dismissMessage(message)} /> : null
+}
+
+function RedLine({ text, testId, onDismiss }: { text: string; testId: string; onDismiss: () => void }) {
   return (
-    <div className="flex shrink-0 items-start border-b border-line pl-3 text-[12.5px] text-rose" data-testid="phone-message">
-      <span className="min-w-0 flex-1 py-2">{message}</span>
-      <DismissButton onClick={() => dismissMessage(message)} testId="phone-message-dismiss" />
+    <div className="flex shrink-0 items-start border-b border-line pl-3 text-[12.5px] text-rose" data-testid={testId}>
+      <span className="min-w-0 flex-1 py-2">{text}</span>
+      <DismissButton onClick={onDismiss} testId={`${testId}-dismiss`} />
     </div>
   )
 }
@@ -368,6 +407,7 @@ export function Shell() {
       </div>
       {/* T4733: the copy in memory alone – no „×”, it lasts as long as the app runs. */}
       <MemoryOnlyBanner className="shrink-0 border-b border-line px-3 py-2 text-[12.5px] leading-snug text-rose" />
+      <StorageBanner />
       <VersionBanner />
       <NotesBanner />
       <MessageBanner />
@@ -386,6 +426,7 @@ export function Shell() {
       <BottomNav />
       <QuickSheet />
       {/* Outside the hidden window: the messages are seen under „Więcej” and the phone's settings too (the quick entry's „Dodano do Skrzynki”). */}
+      <LeftNotice />
       <Toasts />
     </div>
   )

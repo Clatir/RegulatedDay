@@ -12,6 +12,7 @@ import type { ServiceOptions } from '../../src/main/data/service'
 import type { HttpRequest } from '../../src/mobile/sync/http'
 import { REDIRECT_URI } from '../../src/mobile/sync/auth'
 import { FakeDrive } from './fakeGraph'
+import { FakeIdb } from './fakeIdb'
 
 const A = 'Dokumenty/Regulated Day'
 const B = 'Archiwum/RD stary'
@@ -113,6 +114,8 @@ beforeEach(async () => {
   reload = vi.fn()
   ;(globalThis as { document?: unknown }).document = { addEventListener: () => undefined }
   ;(globalThis as { location?: unknown }).location = { reload }
+  // The phone's IndexedDB (without it the mirror lives in memory and the red bar asks for a restart – D834).
+  ;(globalThis as { indexedDB?: unknown }).indexedDB = new FakeIdb()
   kv = new Map()
   hold = null
   holdMatch = /$^/
@@ -151,6 +154,7 @@ afterEach(async () => {
     /* a test that left no phone to sign out */
   }
   await host.close()
+  delete (globalThis as { indexedDB?: unknown }).indexedDB
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -318,6 +322,9 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
     await out
     expect(host.hasFolder()).toBe(false)
     expect(reload).toHaveBeenCalledOnce()
+    // The timers of the other tests again (the phone's IndexedDB answers in the next turn).
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   })
 
   it('ponowne logowanie z folderem, gdy /me nie odpowiada: odmowa „spróbuj ponownie”, konto nie zgadywane', async () => {
@@ -467,6 +474,10 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
     noon.setHours(12, 0, 0, 0)
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: noon, shouldAdvanceTime: true })
     await connect()
+    // The scheduler's own start (after the sync's state is read – slower since TELN1's engine reads more of it) asks a run of its own:
+    // two runs asked for here leave none of it for the offline run below (T4781).
+    await phone.syncNow()
+    await phone.syncNow()
     const line = async () => (await host.api.widget()).lines.find((l) => l.id === 'sync:onedrive')
     drive.offline = true
     await phone.syncNow()

@@ -89,8 +89,9 @@ export const PHONE_COPY_MARK = 'IPHONE'
 const PHONE_COPY_SUFFIX = new RegExp(`^-${PHONE_COPY_MARK}-\\d{8}T\\d{6}(?:-\\d+)?$`)
 
 /**
- * A conflict copy the phone made of its own version (D836, T4480): the phone's mark with the time after the file's name. A
- * computer's OneDrive copy („-DESKTOP-ABC”, „ (1)”) – even of a computer named „IPHONE” (no time) – is not one.
+ * A conflict copy the phone made of its own version of a record or the settings (D836, T4480; the computer keeps it in history –
+ * D885, D889): the phone's mark with the time after the file's name. A computer's OneDrive copy („-DESKTOP-ABC”, „ (1)”) – even
+ * of a computer named „IPHONE” (no time) – is not one.
  */
 export function isPhoneCopy(rel: string): boolean {
   const c = classify(rel)
@@ -167,6 +168,21 @@ export function classify(rel: string): Classified | null {
 /** The history's key of a record: its kind and id (a day by its date, rd.json as „rd”). */
 export function historyKey(c: Classified): { kind: string; id: string } {
   return { kind: c.kind, id: c.id ?? c.date ?? c.computer ?? 'rd' }
+}
+
+const historySafe = (s: string) => s.replace(/[^0-9A-Za-z_-]/g, '')
+
+/** A record's folder of versions (`.history/<kind>/<id>`, `main/data/history.ts`): only letters, digits, `_` and `-` of each. */
+export function historyDir(kind: string, id: string): string {
+  return `${HISTORY_DIR}/${historySafe(kind)}/${historySafe(id)}`
+}
+
+/**
+ * The name of a version kept at `at` (`<time>_<reason>_<rand>.json`, the time – ISO without its separators): the history of a
+ * computer and the versions a phone keeps (D837, T4716) – one form, read by the time and the reason.
+ */
+export function historyName(at: number, reason: string, rand: string): string {
+  return `${new Date(at).toISOString().replace(/[-:.]/g, '')}_${reason}_${rand}.json`
 }
 
 /** Reject absolute paths and traversal; a normalised posix relative path or null. */

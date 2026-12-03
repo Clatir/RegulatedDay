@@ -22,7 +22,7 @@ let el: HTMLElement
 beforeEach(() => {
   el = document.createElement('div')
   document.body.appendChild(el)
-  usePhone.setState({ account: 'konto@example.com', folder: { id: 'A', name: 'Regulated Day', path: 'Dokumenty/Regulated Day' }, busy: false, sync: { state: 'idle', pending: 0, lastSync: null, message: null, progress: null, copies: [], failed: [] } })
+  usePhone.setState({ account: 'konto@example.com', folder: { id: 'A', name: 'Regulated Day', path: 'Dokumenty/Regulated Day' }, busy: false, sync: { state: 'idle', pending: 0, lastSync: null, message: null, progress: null, copies: [], failed: [], left: [] } })
 })
 afterEach(() => {
   act(() => root?.unmount())

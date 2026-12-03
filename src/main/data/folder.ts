@@ -16,7 +16,7 @@ import { writeFileAtomic } from '../datastore/atomic'
 import type { ComputerRow, RemovedItem, RemovedList, SearchCorpus } from '@shared/api'
 import { EventClock, type ClockSources } from '@shared/data/clock'
 import { inverseEdit, sameContentAs, setAt, type MergeConflict } from '@shared/data/merge'
-import { classify, paths, ID_COLLECTIONS } from '@shared/data/paths'
+import { classify, historyKey, isPhoneCopy, paths, ID_COLLECTIONS } from '@shared/data/paths'
 import { readLogText } from '@shared/data/logText'
 import { dayBlocks, dayRaw, isRaw as isPlainRecord } from '@shared/data/dayEdits'
 import { REMOVED_KINDS, REMOVED_MS, removalMarks, removedWith, restoredDay, type DayRemoval } from '@shared/data/removed'
@@ -72,7 +72,7 @@ import { sessionsMoved } from '@shared/model/sessionMigration'
 import { daySettings, snapshotSettings } from '@shared/model/templateSessions'
 import { decideLeader, minuteGate, phoneSilent, SILENT_MS, soundComputer, type LeaderDecision, type Peer } from '@shared/sync/leader'
 import type { SyncState } from '@shared/sync/syncLines'
-import { countsClosed, deviceName, deviceOf, type Device, type Presence } from '@shared/sync/presence'
+import { countsClosed, deviceName, deviceOf, PRESENCE_IDLE_EVERY_MS, type Device, type Presence } from '@shared/sync/presence'
 import { Settle, type SettleReason } from '@shared/sync/settle'
 import { logicalDayOf } from '@shared/time/day'
 import { addDays, isIsoDate } from '@shared/time/zone'
@@ -80,7 +80,7 @@ import { EditQueue, type Outcome, type QueuedEdit } from './editQueue'
 import { sessionFixEdits, sessionMoveEdits } from './sessionMove'
 import { EventLog, type DayRead, type EventDraft } from './eventLog'
 import { isRootGone, rootGuarded, type DataFs } from './fsio'
-import { RecordHistory } from './history'
+import { HISTORY_AWAY, NO_REMOTE_HISTORY, PHONE_COPY_LATER, RecordHistory } from './history'
 import { PresenceStore, stillForgotten } from './presenceStore'
 import { RecordStore } from './records'
 import { nodeAttachmentFiles, type AttachmentFiles } from './attachments'
@@ -90,6 +90,23 @@ import { mapLimit } from '../datastore/concurrency'
 export const OBSERVE_EVERY_MS = 5 * 60_000
 /** The leader looks for attachments to delete this often (T806). */
 export const ATTACHMENT_SWEEP_MS = 60 * 60_000
+
+/** How long the window may still say that a phone's change of a record gone from the data folder went to its history (D889). */
+export const PHONE_KEPT_MS = 10 * 60_000
+
+/**
+ * A phone's copy (`-IPHONE-`) of a record never seen here whose file is missing (T4714) waits this long for the file, then its change
+ * goes to the record's history all the same (D889, T4727) – counted only while this computer is settled, the OneDrive process runs
+ * and OneDrive is seen bringing files here (`PHONE_COPY_DELIVERY_MS`, T4753); otherwise counted again from the next look.
+ */
+export const PHONE_COPY_WAIT_MS = 10 * 60_000
+
+/**
+ * OneDrive brings files here while another device's presence file was seen changing within this long (T4753): a device on refreshes it
+ * at least every `PRESENCE_IDLE_EVERY_MS`, plus a minute on the way. Without one (offline, OneDrive paused, nobody else on) a phone's
+ * copy waits on – it stays in the folder, nothing is lost.
+ */
+export const PHONE_COPY_DELIVERY_MS = PRESENCE_IDLE_EVERY_MS + 60_000
 
 /** What the main window may write to a day's log, and what each concerns (spec „Każde zdarzenie podaje, czego dotyczy”). */
 const USER_EVENTS: Record<string, Domain> = {
@@ -502,6 +519,12 @@ export class DataFolder {
   private lastCopyScan = 0
   /** Conflict copies with fields different on both sides (copy → the file and the fields). */
   readonly copyConflicts = new Map<string, { canonical: string; conflicts: MergeConflict[] }>()
+  /** Phones' changes of records gone from the data folder, kept in their history (D889): for the window's notice, `PHONE_KEPT_MS`. */
+  private readonly phoneKept: Array<{ rel: string; at: number }> = []
+  /** Phones' copies waiting here for their record's file (T4727): copy → since when (this run, while settled – `PHONE_COPY_WAIT_MS`). */
+  private readonly phoneWaits = new Map<string, number>()
+  /** When this run last saw another device's presence file change (T4753): OneDrive brings files here – `PHONE_COPY_DELIVERY_MS`. */
+  private deliveredAt: number | null = null
   /** The files of each day a freeze waits on: what they held at the last look and since when (spec: quiet for 1 min). */
   private readonly dayQuiet = new Map<string, { sig: string; since: number }>()
   /** Days known frozen (never read again for the freeze), and days whose freeze failed – tried again after this. */
@@ -562,6 +585,8 @@ export class DataFolder {
     const now = () => this.clock.now()
     this.log = new EventLog({ fs: o.fs, dataDir: o.dataDir, stateDir: o.stateDir, computer: o.computer, clock: this.clock, rulesVersion: this.rulesVersion })
     this.history = new RecordHistory({ fs: o.fs, dataDir: o.dataDir, computer: o.computer, now })
+    // A phone keeps no history of its own (D837): until its host gives OneDrive's, none is known nor fetched (never „none”).
+    if (this.device === 'phone') this.history.remote = NO_REMOTE_HISTORY
     this.records = new RecordStore({
       fs: o.fs,
       dataDir: o.dataDir,
@@ -1469,7 +1494,10 @@ export class DataFolder {
       this.peers = await this.presence.scan()
       this.peersScanned = true
       for (const p of this.peers) {
-        if (this.lastSeenPeers.get(p.presence.computer) !== p.fileSeenAt) this.settle.changeSeen(now)
+        const before = this.lastSeenPeers.get(p.presence.computer)
+        if (before !== p.fileSeenAt) this.settle.changeSeen(now)
+        // Seen changing in this run (not the first read): OneDrive brings files here now (T4753).
+        if (before != null && before !== p.fileSeenAt) this.deliveredAt = now
         this.lastSeenPeers.set(p.presence.computer, p.fileSeenAt)
         if (now - p.fileSeenAt < SILENT_MS) this.freshSeen.add(p.presence.computer)
       }
@@ -3773,7 +3801,8 @@ export class DataFolder {
       }
       for (const c of copies) {
         seen.add(c.copy)
-        const r = await this.queue.exclusive(() => this.records.joinCopy(c.copy, c.canonical))
+        const r = await this.joinOne(c.copy, c.canonical)
+        if (r === 'waits') continue
         if (r.joined) this.copyConflicts.delete(c.copy)
         else if (r.conflicts.length) this.copyConflicts.set(c.copy, { canonical: c.canonical, conflicts: r.conflicts })
       }
@@ -3781,6 +3810,57 @@ export class DataFolder {
     // A question goes only when its folder was looked at and the copy is not there any more (joined, removed).
     const dirOf = (rel: string) => (rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '')
     for (const k of [...this.copyConflicts.keys()]) if (scanned.has(dirOf(k)) && !seen.has(k)) this.copyConflicts.delete(k)
+    for (const k of [...this.phoneWaits.keys()]) if (scanned.has(dirOf(k)) && !seen.has(k)) this.phoneWaits.delete(k)
+  }
+
+  /**
+   * One conflict copy joined into its file in a turn of the queue (`answer` – your answer to its question; the joining and
+   * the answer the same way, T4713). A phone decides in that turn whether the file is there (T4715 – a change of the sync laid
+   * between a look outside the turn and the turn would go unseen): missing – its own copy (`-IPHONE-`, D885) waits for a
+   * computer to keep it in the history (D889); another copy waits for the record's history fetched from OneDrive now (D837,
+   * outside the turn – the fetch takes one), then a second turn decides again. 'waits' – not joined now (no connection, its
+   * own copy), tried again later. A phone's change kept in the history (`kept`) is said by the window (D889). A computer: a phone's
+   * copy of a record never seen here waits for its file (`waits`, T4714) at most `PHONE_COPY_WAIT_MS` of this computer settled with
+   * the OneDrive process running and OneDrive bringing files (`PHONE_COPY_DELIVERY_MS`, T4753, T4756; counted from the first such look –
+   * `phoneWaits`), then the leader keeps it in the history all the same (T4727, T4754).
+   */
+  private async joinOne(copy: string, canonical: string, answer?: (c: MergeConflict) => 'mine' | 'theirs'): Promise<Awaited<ReturnType<RecordStore['joinCopy']>> | 'waits'> {
+    const now = this.clock.now()
+    const delivering = this.deliveredAt != null && now - this.deliveredAt < PHONE_COPY_DELIVERY_MS
+    // The process's last answer, as the settling counts it (T4756) – not the lagging `oneDriveRunning`.
+    const counts = this.device !== 'phone' && (this.o.oneDriveProcess ?? this.o.oneDriveRunning)() && this.settle.settled(now) && delivering
+    const since = this.phoneWaits.get(copy)
+    // Only the leader keeps it after the wait (T4754): every computer looks at the copies – two would put the change in the history twice.
+    // Another keeps waiting (its count goes on) – the copy is gone once the leader's removal comes, or it keeps it on taking the lead.
+    const waited = counts && this.leader.iLead && since != null && now - since >= PHONE_COPY_WAIT_MS
+    const turn = (fetched: boolean) =>
+      this.queue.exclusive(async () => {
+        if (this.device === 'phone' && (await this.records.read(canonical)).status === 'missing') {
+          if (isPhoneCopy(copy)) return 'waits' as const
+          if (!fetched) return 'fetch' as const
+        }
+        return this.records.joinCopy(copy, canonical, answer, waited)
+      })
+    let r = await turn(false)
+    if (r === 'fetch') {
+      const k = classify(canonical)
+      if (!k || !(await this.history.fetched(historyKey(k).kind, historyKey(k).id, true))) return 'waits'
+      r = await turn(true)
+    }
+    if (r === 'fetch' || r === 'waits') return 'waits'
+    if (r.waits) {
+      // Not settled, OneDrive not running: the wait starts again from the next look that counts.
+      if (!counts || since == null) this.phoneWaits.set(copy, now)
+      return 'waits'
+    }
+    this.phoneWaits.delete(copy)
+    if (r.kept) {
+      this.phoneKept.push({ rel: canonical, at: this.clock.now() })
+      // Said by what decided (T4757): the wait over, or the record known to have been here (also when the wait was over then).
+      if (r.kept === 'waited') this.o.log?.('warn', `kopia z telefonu ${copy}: pliku rekordu nie było w folderze danych przez ${PHONE_COPY_WAIT_MS / 60_000} min – zmiana w historii (D889, T4727)`)
+      else this.o.log?.('info', `kopia z telefonu ${copy}: rekordu nie ma w folderze danych – zmiana w historii (D889)`)
+    }
+    return r
   }
 
   /**
@@ -3788,9 +3868,12 @@ export class DataFolder {
    * days ago or more – its folder attachments/<id>/ first, then the record (its last version stays in the history). A
    * listing that fails deletes nothing (unknown is never empty); a record that cannot be read now, is broken, or has an
    * edit of this computer still in the queue („Cofnij”) is left; each is read again before it goes, beside the queue
-   * (`queue.exclusive`). Answers how many went.
+   * (`queue.exclusive`). Answers how many went. Only a computer sweeps (P-18): a phone that leads (D805) has the files only on
+   * demand (T4063) – a folder it cannot see would be „removed” while its file stays on OneDrive with no record for good; record
+   * and file stay both until a computer leads.
    */
   async attachmentSweep(now = this.clock.now(), problems: string[] = []): Promise<number> {
+    if (this.device === 'phone') return 0
     if (this.lastAttachmentSweep != null && now - this.lastAttachmentSweep < ATTACHMENT_SWEEP_MS) return 0
     const dir = ID_COLLECTIONS.attachment
     // Tried again in an hour also after a listing that failed (no warning every 15 s; 30 days are not counted to the minute).
@@ -3823,12 +3906,35 @@ export class DataFolder {
     return gone
   }
 
-  /** Your answer to a conflict copy: „mine” – the file's values, „theirs” – the copy's; then the copy goes. */
-  async resolveCopy(copyRel: string, choice: 'mine' | 'theirs'): Promise<void> {
+  /**
+   * The records whose file was gone from the data folder when a phone's change of them came (D889): kept in their history, said by
+   * the window once – those of the last `PHONE_KEPT_MS`.
+   */
+  keptFromPhone(now = this.clock.now()): Array<{ rel: string; at: number }> {
+    while (this.phoneKept.length && now - this.phoneKept[0]!.at > PHONE_KEPT_MS) this.phoneKept.shift()
+    return [...this.phoneKept]
+  }
+
+  /**
+   * Your answer to a conflict copy: „mine” – the file's values, „theirs” – the copy's; then the copy goes. Joined as `joinCopies`
+   * joins (`joinOne`, T4713): a phone without the history of a record whose file is gone now – `HISTORY_AWAY` (the question
+   * stays); its own copy of such a record waits for a computer – the question goes and the answer says so (`PHONE_COPY_LATER`,
+   * T4750; the next looks leave the waiting copy without one). Answers what the window says then (null – nothing).
+   */
+  async resolveCopy(copyRel: string, choice: 'mine' | 'theirs'): Promise<string | null> {
     const q = this.copyConflicts.get(copyRel)
-    if (!q) return
-    const r = await this.queue.exclusive(() => this.records.joinCopy(copyRel, q.canonical, () => choice))
+    if (!q) return null
+    const r = await this.joinOne(copyRel, q.canonical, () => choice)
+    if (r === 'waits') {
+      if (this.device === 'phone' && !isPhoneCopy(copyRel)) throw new Error(HISTORY_AWAY)
+      if (this.device === 'phone') {
+        this.copyConflicts.delete(copyRel)
+        return PHONE_COPY_LATER
+      }
+      return null
+    }
     if (r.joined) this.copyConflicts.delete(copyRel)
+    return null
   }
 
   /**

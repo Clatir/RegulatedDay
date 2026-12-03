@@ -47,7 +47,7 @@ const render = (screen: FunctionComponent) =>
   })
 
 const byId = (id: string) => el.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)
-const SYNC = { pending: 0, lastSync: null, progress: null, copies: [], failed: [] }
+const SYNC = { pending: 0, lastSync: null, progress: null, copies: [], failed: [], left: [] }
 const folder = (id: string, path: string): FoundFolder => ({ id, name: path.split('/').pop()!, path, devices: [], settingsRead: true })
 
 describe('ekrany połączenia telefonu (przegląd TEL3)', () => {

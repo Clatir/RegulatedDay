@@ -34,7 +34,7 @@ afterEach(() => {
   el.remove()
 })
 const byId = (id: string) => el.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)
-const SYNC = { pending: 0, lastSync: null, progress: null, copies: [], failed: [] }
+const SYNC = { pending: 0, lastSync: null, progress: null, copies: [], failed: [], left: [] }
 /** The settings stand over an open folder (`SignOutButton` asks only with a copy on the phone, D835). */
 const FOLDER = { id: 'A', name: 'Regulated Day', path: 'Dokumenty/Regulated Day' }
 
