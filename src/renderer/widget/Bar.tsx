@@ -34,6 +34,7 @@ import { useQuickToday } from './quickToday'
 import { usePasteList } from './usePasteList'
 import { pressFromMove, releasedUnheard, type GripState } from './barGrip'
 import { freeSpot, secondRelease, type BarRelease } from './barDouble'
+import { phoneMain } from './phoneLine'
 
 export type BarMode = 'main' | 'panel' | 'desktop'
 type Unfold = 'request' | 'signals' | 'more' | 'extend' | 'variants' | 'routine' | 'quick' | 'parallel' | 'cost' | null
@@ -78,8 +79,9 @@ const ButtonClicks = createContext<{ current: LastClick } | null>(null)
  * row of a block of work stays one line of the desktop bar. `fit="wrap"` – two such labels in the row („Dalej: <nazwa>” and „Skończyłem:
  * <nazwa>”, D666, D673): each as long as its label (cut only to the line's width) – the row may go on in a second line, the names readable. `onAct` hears whether Shift was held (the click's own state of the key – also on
  * the desktop bar, which never has the focus: „Koszt ▸” steps by 10 with it, D585). `disabled`: it does nothing (the end of a cost's range).
+ * `className` – the phone's folded line only (a finger's size, D827); `main` – its data attribute there (which action, for the tests).
  */
-function BarButton({ mode, onAct, children, testId, pressed, accent, label, repeat, fit, disabled }: { mode: BarMode; onAct: (how: { shift: boolean }) => void; children: ReactNode; testId?: string; pressed?: boolean; accent?: boolean; label?: string; repeat?: boolean; fit?: boolean | 'wrap'; disabled?: boolean }) {
+function BarButton({ mode, onAct, children, testId, pressed, accent, label, repeat, fit, disabled, className, main }: { mode: BarMode; onAct: (how: { shift: boolean }) => void; children: ReactNode; testId?: string; pressed?: boolean; accent?: boolean; label?: string; repeat?: boolean; fit?: boolean | 'wrap'; disabled?: boolean; className?: string; main?: string }) {
   const last = useContext(ButtonClicks)
   /** This click again on the button clicked just before (a step clicked quickly once more). */
   const again = (button: EventTarget) => !last || last.current.button === button
@@ -108,6 +110,7 @@ function BarButton({ mode, onAct, children, testId, pressed, accent, label, repe
     <button
       type="button"
       data-testid={testId}
+      data-main={main}
       aria-pressed={pressed}
       aria-label={label}
       disabled={disabled}
@@ -117,7 +120,8 @@ function BarButton({ mode, onAct, children, testId, pressed, accent, label, repe
         // width breaks them – a line of its own at most, cut only there.
         fit === 'wrap' ? 'max-w-full min-w-[4.5rem] flex-[0_1_auto] overflow-hidden' : fit ? 'max-w-max min-w-[4.5rem] flex-[1_1_0%] overflow-hidden' : 'shrink-0',
         accent ? 'border-lamp/60 text-fg' : 'border-line-strong text-fg',
-        disabled ? 'bg-transparent opacity-40' : pressed ? 'bg-raised' : 'bg-transparent hover:bg-hover'
+        disabled ? 'bg-transparent opacity-40' : pressed ? 'bg-raised' : 'bg-transparent hover:bg-hover',
+        className
       )}
       {...props}
     >
@@ -355,14 +359,23 @@ function elapsed(ms: number): string {
   return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
 }
 
+/** The words of a request running now (D312, D564 P20): „Pilne · Mama · 0:12 z 30 min”, „Prośba: Ola · 0:04” – the bar's and the phone's line's. */
+function RequestWords({ run, now }: { run: RunningRequest; now: number }) {
+  return (
+    <>
+      {run.mode === 'urgent' ? `Pilne · ${run.person}` : `Prośba: ${run.person}`} · <span className="num">{elapsed(now - run.from)}</span>
+      {run.mode === 'urgent' && run.estimateMin != null ? ` z ${run.estimateMin} min` : ''}
+    </>
+  )
+}
+
 /** The request running now, in place of the block (D312): „Pilne · Mama · 0:12 z 30 min · Koniec”, „Prośba: Ola · 0:04 · Koniec” (D564 P20). */
 function RequestLine({ run, mode, now, before }: { run: RunningRequest; mode: BarMode; now: number; before?: ReactNode }) {
   return (
     <span className="flex min-w-[120px] flex-1 items-center gap-1.5" data-testid="bar-request">
       {before}
       <span className="min-w-0 truncate text-fg">
-        {run.mode === 'urgent' ? `Pilne · ${run.person}` : `Prośba: ${run.person}`} · <span className="num">{elapsed(now - run.from)}</span>
-        {run.mode === 'urgent' && run.estimateMin != null ? ` z ${run.estimateMin} min` : ''}
+        <RequestWords run={run} now={now} />
       </span>
       <BarButton mode={mode} accent testId="bar-request-end" onAct={() => act('requestEnd')}>
         Koniec
@@ -888,19 +901,113 @@ interface BarProps {
   onUnfold?: (unfolded: boolean) => void
   /** The icon's panel's count of its openings: each new one folds what stayed unfolded when it hid (C8). */
   opening?: number
+  /**
+   * The phone's window only (D827): folded (`open` false) the bar is one line – what runs, its time, one button (`PhoneLine`) – and a tap of
+   * the line asks `toggle(true)`; unfolded it is the full bar with „Zwiń” under it (`toggle(false)`). Absent – the bar as ever (a computer).
+   */
+  fold?: { open: boolean; toggle: (open: boolean) => void }
 }
 
-/** The bar with its own memory of the last click on a button (the second click of a double click on a button, C8). */
+/**
+ * The bar with its own memory of the last click on a button (the second click of a double click on a button, C8) and of the moment its
+ * view reached the window: the view's terms (the cost waiting for „Potwierdź”, the note) count from it on the window's monotonic clock –
+ * one stamp for the phone's line and its full bar (D827), so folding or unfolding never starts a term again.
+ */
 export function Bar(props: BarProps) {
   const clicks = useRef<LastClick>({ button: null, release: null })
+  const received = useRef<{ view: WidgetView; at: number }>({ view: props.view, at: performance.now() })
+  if (received.current.view !== props.view) received.current = { view: props.view, at: performance.now() }
+  const receivedAt = received.current.at
+  const { fold } = props
   return (
     <ButtonClicks.Provider value={clicks}>
-      <BarView {...props} />
+      {fold && !fold.open ? <PhoneLine view={props.view} receivedAt={receivedAt} open={() => fold.toggle(true)} /> : <BarView {...props} receivedAt={receivedAt} />}
+      {fold?.open && (
+        <button type="button" className="flex min-h-[44px] w-full items-center justify-center gap-1 text-[12.5px] text-muted" aria-expanded="true" onClick={() => fold.toggle(false)} data-testid="bar-phone-close">
+          Zwiń <span aria-hidden="true">▴</span>
+        </button>
+      )}
     </ButtonClicks.Provider>
   )
 }
 
-function BarView({ view, mode, grows = 'up', onUnfold, opening }: BarProps) {
+/**
+ * The phone's bar folded (D827): one line – the block's name (the request's words while one runs, the line of „Odcinam się”, of a missing
+ * day), its countdown as the full bar has it, and one button (`phoneMain`); the icon's dot (D240) says the full bar asks something. A tap
+ * of the line (not of its button) unfolds the full bar. A refusal of a click (`note`) stands in the line in place of the name while it
+ * holds – the line never wraps. Not seen: the questions count as seen only in the full bar (`useSeen`), whose lines say them.
+ */
+function PhoneLine({ view, receivedAt, open }: { view: WidgetView; receivedAt: number; open: () => void }) {
+  const now = useNow()
+  const brightness = useMachine((s) => s.prefs.brightness)
+  // The terms of the view (the cost waiting, the note) count from the moment this view reached the window (`Bar`), as in the full bar.
+  const holds = (left: number) => termHolds(receivedAt, left, performance.now())
+  const pending = view.pending && holds(view.pending.left) ? view.pending : null
+  const note = view.note && holds(view.note.left) ? view.note : null
+  const main = phoneMain(view, pending)
+  const block = view.block
+  const run = view.requests.running
+  const left = block ? (block.endsAt ?? now) - now : 0
+  // The time only beside the block's name – a request's words have their own, the other lines none.
+  const timed = !note && !view.hidden && view.day != null && !run && block
+  const words = note ? (
+    note.text
+  ) : view.hidden ? (
+    view.stateLine
+  ) : view.day == null ? (
+    view.lines[0]?.text
+  ) : run ? (
+    <RequestWords run={run} now={now} />
+  ) : block ? (
+    block.name
+  ) : view.night ? (
+    clockOf(now)
+  ) : (
+    'Bez bloku'
+  )
+  const big = 'min-h-[44px]'
+  return (
+    <div
+      className="flex min-w-0 items-center gap-1.5 rounded-md border border-line pr-1"
+      style={view.hidden ? undefined : { background: barBackground(view.tone, view.warn, view.quiet, brightness, TONE_SETS[view.toneSet].tones), boxShadow: `inset 4px 0 0 ${view.color}` }}
+      data-testid="bar-phone-line"
+      data-tone={view.tone}
+      data-warn={view.warn}
+    >
+      <button type="button" className={cx('flex min-w-0 flex-1 items-center gap-2 pl-3 text-left', big)} aria-expanded="false" onClick={open} data-testid="bar-phone-open">
+        {view.dot && <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-fg" data-testid="bar-phone-dot" />}
+        <span className={cx('min-w-0 truncate', note && !note.ok ? 'text-rose' : 'text-fg')} data-testid="bar-phone-text">
+          {words}
+        </span>
+        {timed && (
+          <span className={cx('num shrink-0 text-[14px]', left < 0 ? 'text-rose' : 'text-fg')} data-testid="bar-phone-time">
+            {left < 0 ? `+${Math.floor(-left / 60_000)} min` : countdown(left)}
+          </span>
+        )}
+        <span className="ml-auto shrink-0 text-[12px] text-muted" aria-hidden="true">
+          ▾
+        </span>
+      </button>
+      {main?.kind === 'confirm' && (
+        <>
+          <BarButton mode="main" testId="bar-phone-confirm" accent fit className={big} onAct={() => act('confirm')}>
+            {main.text} · Potwierdź
+          </BarButton>
+          <BarButton mode="main" testId="bar-phone-cancel" className={big} onAct={() => act('cancelPending')}>
+            Anuluj
+          </BarButton>
+        </>
+      )}
+      {main?.kind === 'act' && (
+        <BarButton mode="main" testId="bar-phone-main" main={main.id} accent={main.accent} label={main.aria} fit className={big} onAct={() => act(main.action, main.arg)}>
+          {main.label}
+        </BarButton>
+      )}
+    </div>
+  )
+}
+
+function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt }: BarProps & { receivedAt: number }) {
   const now = useNow()
   const brightness = useMachine((s) => s.prefs.brightness)
   const pulse = useMachine((s) => s.prefs.barPulse)
@@ -967,10 +1074,8 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening }: BarProps) {
   const costOpen = unfold === 'cost' && view.cost?.block === costFor ? view.cost : null
   const running = view.requests.running
   const { shown: shownLines, extra } = barLines(view.lines, quiet)
-  // The terms of the view (the cost waiting, the note) count from the moment this view reached the window, on its own monotonic clock.
-  const received = useRef<{ view: WidgetView; at: number }>({ view, at: performance.now() })
-  if (received.current.view !== view) received.current = { view, at: performance.now() }
-  const holds = (left: number) => termHolds(received.current.at, left, performance.now())
+  // The terms of the view (the cost waiting, the note) count from the moment this view reached the window (`Bar`), on its own monotonic clock.
+  const holds = (left: number) => termHolds(receivedAt, left, performance.now())
   const pending = view.pending && holds(view.pending.left) ? view.pending : null
   useSeen(view, mode, unfold === 'more' ? view.lines : shownLines)
   // „Dalej?” answers „Dalej”, „Przedłuż” (and „Koniec pracy” after the last work) itself: the row under it leaves them out (C5) –

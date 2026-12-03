@@ -14,6 +14,10 @@ paths:
   - "src/renderer/components/touchBars.tsx"
   - "tests/web/press-gesture.test.ts"
   - "tests/web/tel6-touch.test.ts"
+  - "src/renderer/widget/phoneLine.ts"
+  - "src/renderer/store/phoneChrome.ts"
+  - "src/renderer/components/ScrollAway.tsx"
+  - "tests/web/phone-bar*.test.ts"
 ---
 
 # iPhone (D800–D813, ciąg telefonu)
@@ -99,3 +103,11 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   Esc – jeden poziom (warstwa Esc na poziom); ścieżka podmenu = kroki (miejsce + `testId`/nazwa) rozwiązywane z bieżących pozycji (`sheetLevels`), wiersze z kluczem poziomu).
   „Zaznacz” (`block-menu-pick`, `BlockGroupMenu onPickMode`) – tryb zaznaczania (`usePickMode(scope)`: `useAxisGroup`, `useWeekGroup({ pick: true })` w `DayGrid`; zmiana zakresu go kończy, powrót nie przywraca): dotknięcie = Ctrl+klik, pasek `PickBar` (`pick-bar`: napis, „Działania” – menu zaznaczenia, „Gotowe” – koniec i czyszczenie) na miejscu dolnego menu.
   Koszt na kafelku na telefonie nie otwiera okienka (`TileCost` z `place` – tylko napis). Kalendarz: przytrzymanie dnia = menu dni. Testy: `tests/web/press-gesture.test.ts`, `tests/web/tel6-touch.test.ts`, E2E `tests/e2e-mobile/tel6.spec.ts` (Chromium – prawdziwy dotyk CDP `Input.dispatchTouchEvent`, WebKit – zdarzenia `pointer*` z `pointerType: 'touch'`, palce `pointerId` 2 i 3 – nigdy 1, id myszy: WebKit po przewinięciu wysyła `pointermove` myszy; `RD_SHOTS`).
+- Banery u góry `Shell.tsx` z „×” (D826, D828, D829; T4376–T4381, `banners.ts`): `VersionBanner` – zamknięty po `versionWarningKey` (rodzaj, urządzenie, wersje – nie tekst), pamiętany w `rd.phone.warnDismissed`;
+  `MessageBanner` – czerwony komunikat, tylko w pamięci, „×” gasi tylko trwający (zmiana `message` – pusty albo inny – zeruje go w `banners.ts`, T4382); `NotesBanner` – „Co nowego w wersji X ▸” po zmianie wersji (pierwsza instalacja bez), `rd.phone.notesSeen`, opis z budowy
+  (`__APP_NOTES__` ← `versionNotes`, nie cały CHANGELOG). „×” 44 px, `aria-label="Zamknij"`. `loadBanners` nie wstrzymuje startu – banery czekają na `loaded`. Testy: `tests/mobile/phone-banners.test.ts`, `phone-main.test.ts`, `tests/unit/changelog-notes.test.ts`.
+- Pasek „Teraz” i chowanie góry (D827, D830, D831; T4383–T4389): `Bar fold` tylko z `App` za `CompactContext` (`WindowHead` → `PhoneHead`) – zwinięty
+  `PhoneLine` (nazwa, odliczanie, jeden przycisk `phoneMain`: przy bloku z przodu „Skończyłem”; `bar-phone-open`, `bar-phone-main`), rozwinięty pełny pasek
+  z „Zwiń” (`bar-phone-close`); terminy widoku od jednej chwili dotarcia w `Bar`; stan `usePhoneChrome` (pamięć, start zwinięty). Przewinięcie treści palcem i jego rozpęd (`flingStep`) chowa linię synchronizacji i nagłówek
+  (`useScrollAway` na `phone-content`, czysta `awayStep`; `ScrollAway` zwija miejsce, `scrollTop` bez zmian); arkusz, okno, chwyt, rozwinięty pasek trzymają
+  stan – to z okna (`data-phone-window`, `modalOpen`, pasek) tylko, gdy okno z przodu; element, który palcem trzyma górę schowaną (nie arkusz ani pasek w bok), zniknął albo nie przewija się – góra wraca, gdy nic nie trzyma stanu (nigdy pod opuszczanym palcem); „palec” = przewinięcie ≤ 150 ms po `touchmove` (> 10 px od dotknięcia, do puszczenia ostatniego palca) albo kółku i rozpęd dotyku, który się ruszył – bez licznika palców, dotyk słucha `window`. PC bez `fold` – znaczniki pilnuje `tests/web/phone-bar-pc.test.ts`. Testy: `tests/web/phone-bar.test.ts`, `tests/mobile/scroll-away.test.ts`, E2E `tel4.spec.ts`.

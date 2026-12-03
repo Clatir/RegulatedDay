@@ -98,7 +98,7 @@ zmieniają zachowanie widoczne dla użytkownika – idą do napraw dopiero po je
 | P-41 | X | minor | FX-7 | `src/shared/sync/syncLines.ts:64`; `src/main/widget.ts:710`; `src/mobile/host/host.ts:300`; `src/mobile/phone.ts:222` | Bez sieci, przy wygasłym logowaniu albo błędzie pasek „Teraz” na telefonie mówi „OneDrive nie działa na tym komputerze” (stan podaje już linia synchronizacji; telefon to „ten telefon” – D816). Podobnie `sync:clock` („…sprawdź czas w Windows”). **[pytanie]** | zarys: `tests/mobile/host.test.ts` – host offline bez linii „na tym komputerze” | sonnet | 3 |
 | P-42 | X | minor | FX-4 | `src/renderer/features/plan/BlockEditor.tsx:404`; `src/renderer/features/today/TodayPage.tsx:1186-1210` (BlockSheet ok. 1280-1330) | „Start”, „Przenieś na…”, „Usuń” są na końcu przewijanego arkusza bloku (treść 1,9–2,6 wysokości widocznego arkusza – jedno–półtora przewinięcia); menu po przytrzymaniu nie ma „Start” (menu wspólne z PC – D528). **[pytanie]** | zarys po decyzji | sonnet | 3 |
 | P-43 | R | minor | R-1 | `.github/workflows/ci.yml:266-275` | Krok „Build the .ipa” bez `shell: bash` = `bash -e` bez pipefail: `xcodebuild … \| tail -n 40` ukrywa kod 65, a `test -d App.app` przepuszcza paczkę bez pliku wykonywalnego. Błąd tylko dla Release/iphoneos trafia do wydania i źródła AltStore bez możliwości podmiany. | `R-1.test.ts` | sonnet | 3 |
-| P-44 | R | minor | R-2 | `docs/iphone.md:83-91`, `:96-104`, `:167` | Instrukcja poleca najpierw AltServer „Sideload .ipa” – takiej aplikacji nie ma w My Apps, AltStore jej nie odnawia ani nie aktualizuje (notatki AltServer 1.5). Użytkownik tak zainstalował .ipa 3.12 (`postep.md:116`): ok. 10.12 aplikacja przestanie się uruchamiać, a „Refresh All” nie pomoże. | `R-2.test.ts` | sonnet | 3 |
+| P-44 | R | minor | R-2 | `docs/iphone.md:83-91`, `:96-104`, `:167` | Instrukcja poleca najpierw AltServer „Sideload .ipa” – takiej aplikacji nie ma w My Apps, AltStore jej nie odnawia ani nie aktualizuje (notatki AltServer 1.5). Ryzyko dla każdego, kto tak zainstaluje (u użytkownika 3.12 licznik w My Apps jest – aplikacja odnawiana). | `R-2.test.ts` | sonnet | 3 |
 | P-45 | S | medium | sprawdzenie na koncie 3.12 | `src/mobile/sync/folders.ts:78-90` (findDataFolders); `src/mobile/sync/graph.ts:238` (search); `src/mobile/phone.ts:337-346` | Prawdziwe wyszukiwanie OneDrive zwróciło **500** `generalException` „Error Calling Substrate Search”; ta sama prośba w następnym uruchomieniu, kilka minut później – 200 z wynikiem (jedna odpowiedź 500, więc częstość nieznana). Telefon szuka folderów danych wyłącznie wyszukiwaniem, bez ponowienia przy 5xx: pierwsze łączenie kończy się błędem (a dziś – P-21 (b) – ekranem bez wyjścia). Poprawka: ponowienie 5xx w `search` (jak inne GET) i „Szukaj ponownie” z P-21. | zarys: `folders.test.ts` – `FakeDrive` odpowiada 500 na pierwsze `search`, `findDataFolders` znajduje folder | sonnet | 2 |
 | P-46 | S | medium | T-6 (sprawdzenie na koncie 3.12) | `src/mobile/sync/engine.ts:473-560` (applyChanges), `:444-470` (listChanges) | Delta folderu na OneDrive Personal: plik przeniesiony **poza** folder danych nie przychodzi wcale (ani `deleted`, ani z obcym rodzicem); folder przeniesiony **do środka** przychodzi bez swoich plików. Telefon trzyma ducha (edycja wskrzesza plik na OneDrive) albo nie widzi przeniesionych plików – aż do 410 albo ponownej kopii (pełna lista je wyrównuje). Folder przywrócony z Kosza przychodzi z plikami. Rzadkie w RD (ręczne przenoszenie w OneDrive). Poprawka: folder nowy dla lustra z delty → `fetchDir` jego zawartości; pełna lista bez linku raz na dobę. | zarys: `sync.test.ts` – `FakeDrive` przenosi folder z plikiem do środka; po pull plik w lustrze | opus | 1 |
 
@@ -256,7 +256,7 @@ Po sprawdzeniu 3.12 zostają tylko U-2 i H-5 (kroki 9–10 na iPhonie); S-7, T-4
 
 ### B. Potwierdzone, ale waga albo kształt poprawki zależy od sprawdzenia
 
-- **P-44 – pilne:** AltStore → My Apps – czy jest tam „Regulated Day” z licznikiem dni. Jeśli nie, aplikacja z
+- **P-44 – sprawdzone 3.12:** u użytkownika licznik dni jest (aplikacja odnawiana przez AltStore), więc nic pilnego; zostaje poprawka instrukcji. Pierwotnie: AltStore → My Apps – czy jest tam „Regulated Day” z licznikiem dni. Jeśli nie, aplikacja z
   3.12 przestanie się uruchamiać ok. 10.12; zainstalować `.ipa` przez My Apps → + na starą aplikację, bez usuwania
   (dane zostają) i sprawdzić, że na ekranie jest jedna ikona i otwiera się „Dziś” bez ponownej pierwszej kopii.
 - **P-1:** wersja iOS (czy zawiera poprawkę WebKit 309386); częstość – dopiero z dziennikiem P-16 (wpisy przy
@@ -288,8 +288,9 @@ P-21 przyciski na ekranach i samoczynne ponowienie · P-27 karta i linia odmowy 
 urządzenie (jak D810) · P-19 usuwać z telefonu po 30 dniach bez otwierania · P-24 „Dodaj”/„Odrzuć”, nietknięty szkic
 znika (zmienia D461 na telefonie) · P-25 „×” i ściągnięcie · P-26 „Dodaj” i tekst zostaje · P-28 jeden stały wiersz,
 reszta przewija się z treścią · P-23 krótki stan w linii i pełny tekst z przyciskiem pod nią.
-Do wpisania jako D przez pierwszą sesję napraw, która je realizuje – kolejne wolne numery na `claude/telefon` w chwili
-wpisu (3.12 po południu najwyższa to D832; P-24 wskazuje, że zastępuje D461 na telefonie).
+Wpisane jako **D834–D849** (`docs/decyzje.md`, przy scalaniu do `claude/telefon` 3.12): P-1 D834, P-5 D835, P-6 D836, P-17 D837,
+P-11 D838, P-22 D839, P-16 D840, P-21 D841, P-27 D842, P-33 D843, P-19 D844, P-24 D845 (zastępuje D461 na telefonie), P-25 D846,
+P-26 D847, P-28 D848, P-23 D849.
 
 ### W klikalnym zapytaniu (waga ≥ medium)
 
@@ -482,7 +483,8 @@ scalania; **T4400–T4439** – sesja 1; **T4440–T4459** – sesja 2; **T4460�
 Pierwsza sesja, która pisze do `docs/decyzje-techniczne.md`, dopisuje tę rezerwację przy T4000. Odpowiedzi użytkownika
 (wyżej) – jako nowe D; P-24 zastępuje D461 na telefonie.
 
-**Przed sesjami – koordynator scalania (jedna sesja, scalenie po zgodzie użytkownika):**
+**Przed sesjami – koordynator scalania (jedna sesja, scalenie po zgodzie użytkownika)** – zrobione 3.12: scalenie, D834–D849,
+podział rejestru T (T4390, `docs/decyzje-techniczne-T3000-T3999.md`); `docs/postep.md` zarchiwizowała wcześniej sesja D826–D832:
 1. scalić `claude/przeglad-telefonu` do `claude/telefon` – bez tego gałęzie sesji nie mają raportu, testów ani wpisów
    TELN w `docs/plan.md`;
 2. wpisać 16 odpowiedzi jako D (kolejne wolne) i rezerwację T4390–T4499 przy T4000 w `docs/decyzje-techniczne.md` –
@@ -552,7 +554,7 @@ U-2, T-4, T-6 – do sprawdzenia). Wykonawca: `wykonawca-sonnet`, poza P-6 i P-3
 (xhigh dla P-6). Szacunek: ok. 12–18 h, w tym ok. 3 h bez czekania na odpowiedzi.
 
 Kolejność:
-1. Bez pytania: P-44 (instrukcja – **pilne**, podpis ok. 10.12), P-43 (`shell: bash`, `test -x App`), części techniczne
+1. Bez pytania: P-44 (instrukcja; u użytkownika licznik jest – nie pilne), P-43 (`shell: bash`, `test -x App`), części techniczne
    P-23 (bez przewijania strony w bok), P-31 (nachodzenie numeru na kropkę), P-24 (podpowiedź bez „Esc”), P-28 (puste
    odstępy 16 pt), P-39 (pusta paleta i pomoc – T4258/T4259).
 2. Według odpowiedzi 3.12: P-6, P-22, P-23, P-24, P-25, P-26, P-27, P-28, P-33.

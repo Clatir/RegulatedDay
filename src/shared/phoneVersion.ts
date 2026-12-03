@@ -13,6 +13,12 @@ export const PHONE_SUPPORT_FROM = '1.48.0'
 
 export type PhoneVersionWarning = { kind: 'newer'; name: string; appVersion: string; text: string } | { kind: 'old'; name: string; appVersion: string; text: string }
 
+/**
+ * What a warning is, for „×” (D826): its kind, the device and its version, and the phone's own version – never its text. A warning
+ * closed stays closed until another one (another pair of versions) shows; the same one coming back after a pause stays closed.
+ */
+export const versionWarningKey = (w: PhoneVersionWarning, selfVersion: string): string => `${w.kind}|${w.name}|${w.appVersion}|${selfVersion}`
+
 type Seen = ReadonlyArray<{ presence: Presence; fileSeenAt: number; forgotten?: boolean }>
 
 /** A computer present now (not closed, its file changed within 10 min, not forgotten) running a version before `PHONE_SUPPORT_FROM`. */

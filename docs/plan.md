@@ -30,7 +30,7 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000). Przegląd: xhigh – synchronizacja
 | TEL6 | D802 | Gesty: przeciąganie i rozciąganie bloków, zaznaczanie grupowe (przytrzymanie), cofanie | `wykonawca-opus` | T4300–T4339 | E2E dotyku |
 | TEL7b | D801, D807 | Wydanie: `ios-release` (`.ipa`, `altstore.json`), `docs/iphone.md` (AltStore, Azure), lista odbioru na telefonie | `wykonawca-sonnet` | T4340–T4359 | wydanie z `.ipa` |
 
-**Naprawy po gruntownym przeglądzie** (`docs/przeglad-telefonu-wyniki.md`, gałąź `claude/przeglad-telefonu`; P-1…P-44,
+**Naprawy po gruntownym przeglądzie** (`docs/przeglad-telefonu-wyniki.md`, scalony do `claude/telefon`; P-1…P-46,
 testy, które dziś padają – `docs/przeglad-telefonu-testy/`; odpowiedzi użytkownika 3.12 – w raporcie). Trzy sesje
 równolegle, każda na gałęzi od najnowszego `claude/telefon` we własnym drzewie (bez junction, własne `npm ci`);
 scalanie do `claude/telefon` po kolei 1 → 2 → 3, każda kolejna najpierw łączy `claude/telefon` do siebie.
@@ -39,12 +39,21 @@ scalanie do `claude/telefon` po kolei 1 → 2 → 3, każda kolejna najpierw ł�
 |---|---|---|---|---|---|
 | TELN1 | S+V: P-3, P-1, P-2, P-10, P-9, P-7, P-8 + P-34 + P-46, P-12 + P-13, P-14, P-15, P-18, P-17, P-16, P-19, P-11 (kolejność z raportu) | `wykonawca-opus`; `/code-review` xhigh | T4400–T4439 | 16–22 h | testy z kolumny „Test” raportu (pliki według id recenzenta; zarys → nowy test) w `tests/` zielone, `npm test` + `typecheck`, `/code-review` ≤ 3 rundy, scalone |
 | TELN2 | H+A+P: P-4, P-20, P-38, P-37, P-5, P-21 + P-45; P-36, P-35 – po odpowiedzi na ich pytania („Pozostałe pytania” w raporcie) | `wykonawca-opus` (P-35, P-36, P-45 – `-sonnet`); xhigh host/powiadomienia, high reszta | T4440–T4459 | 7–10 h | jak TELN1 |
-| TELN3 | U+X+R+T+D: najpierw P-44 (**pilne** – instrukcja AltStore), P-43, części techniczne; potem P-6, P-22…P-28, P-33 (odpowiedzi 3.12); P-29…P-32, P-39…P-42 – po odpowiedzi na ich pytania | `wykonawca-sonnet` (P-6, P-30 – `-opus`); high, xhigh dla P-6 | T4460–T4489 | 12–18 h | jak TELN1 + E2E telefonu (Chromium i WebKit) zmienionych ekranów |
+| TELN3 | U+X+R+T+D: najpierw P-44 (instrukcja AltStore; u użytkownika licznik jest – nie pilne), P-43, części techniczne; potem P-6, P-22…P-28, P-33 (odpowiedzi 3.12); P-29…P-32, P-39…P-42 – po odpowiedzi na ich pytania | `wykonawca-sonnet` (P-6, P-30 – `-opus`); high, xhigh dla P-6 | T4460–T4489 | 12–18 h | jak TELN1 + E2E telefonu (Chromium i WebKit) zmienionych ekranów |
 
 Przed TELN1–TELN3: koordynator scalania – kroki 1–4 z raportu („Podział napraw”: scalić `claude/przeglad-telefonu` do
 `claude/telefon` po zgodzie użytkownika, 16 odpowiedzi jako D i rezerwacja T raz, podział `docs/decyzje-techniczne.md`,
 archiwum `docs/postep.md`). Sprawdzenie na prawdziwym OneDrive (kroki 1–8) – zrobione 3.12 skryptem (wyniki w raporcie);
-na iPhonie zostają kroki 9–10 (U-2, H-5). T4390–T4399 – koordynator scalania; T4490–T4499 – zapas.
+na iPhonie zostają kroki 9–10 (U-2, H-5). T4390–T4399 – koordynator scalania; T4490–T4499 – zapas; UPD1–UPD2 (D833) – od T4500.
+
+## Paczka po 1.48.0 – aktualizacja telefonu bez AltServera (D833)
+
+Po wydaniu 1.48.0 (źródło AltStore działa od niego). Jedna sesja; T od T4500 (rezerwacja przy T4000).
+
+| Zadanie | Decyzje | Co | Wykonawca | T | Gotowe, gdy |
+|---|---|---|---|---|---|
+| UPD1 | D833 | CI: paczka `public/` jako zip + podpis Ed25519 (klucz prywatny w sekrecie GitHub) i manifest (wersja, minimalna wersja natywna, skrót) w wydaniu; klucz publiczny wbudowany w `.ipa` | `wykonawca-opus` | – | wydanie ma paczkę, podpis i manifest; test weryfikacji |
+| UPD2 | D833 | Telefon: sprawdzenie manifestu przy starcie/powrocie, pobranie, weryfikacja podpisu i skrótu, zapis w danych aplikacji, przełączenie ścieżki serwera Capacitor przy następnym starcie; brak `RD_PHONE_BOOT_OK` po starcie → powrót do poprzedniej; natywna wersja za stara → tylko informacja „zaktualizuj w AltStore” | `wykonawca-opus` | – | testy unit (podpis, wybór paczki, powrót), E2E na symulatorze w CI; `/code-review` xhigh |
 
 ## Paczka 1.45.0 – konfigurator kosztów (D722–D734)
 

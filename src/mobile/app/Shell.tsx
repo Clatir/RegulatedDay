@@ -6,7 +6,7 @@
  * palette on the full screen) · Więcej (the other screens and the phone's own settings). The window stays mounted under „Więcej” and the settings: its state
  * (the day shown, an open panel) is kept.
  */
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { App } from '@renderer/app/App'
 import { PAGE_LABEL, SEARCH_LABEL } from '@renderer/app/pages'
@@ -21,11 +21,16 @@ import { loadMachinePrefs } from '@renderer/store/machine'
 import { loadUpdate } from '@renderer/store/update'
 import { loadWidget } from '@renderer/store/widget'
 import { navigate, openDay, toast, useUi, type Page } from '@renderer/store/ui'
+import { versionWarningKey } from '@shared/phoneVersion'
 import { quickSavedText } from '@shared/quickSaid'
 import { QuickApp } from '@renderer/widget/QuickApp'
+import { ScrollAway } from '@renderer/components/ScrollAway'
+import { usePhoneChrome } from '@renderer/store/phoneChrome'
+import { dismissMessage, dismissNotes, dismissVersionWarning, useBanners, WHATS_NEW_EMPTY } from '../banners'
 import { phoneHost } from '../hostRef'
 import { usePhone } from '../phone'
 import { PhoneSettings, syncText } from './PhoneSettings'
+import { useScrollAway } from './scrollAway'
 
 /** `main` – the window („Dziś” and the other screens); `more` – the list of „Więcej”; `phone` – the phone's own settings. */
 export type PhoneTab = 'main' | 'more' | 'phone'
@@ -93,13 +98,63 @@ function SyncLine() {
   )
 }
 
-/** D813: a bar at the top for as long as the problem lasts – no „×”. */
-function VersionBanner() {
-  const w = usePhone((s) => s.version)
-  if (!w) return null
+/** „×” of the banners at the top (D826, D828, D829): a touch target of 44 px. */
+function DismissButton({ onClick, testId }: { onClick: () => void; testId: string }) {
   return (
-    <div className="shrink-0 border-b border-line bg-lamp-soft px-3 py-2 text-[12.5px] leading-snug text-fg" role="status" data-testid="phone-version-banner" data-kind={w.kind}>
-      {w.text}
+    <button className="flex h-[44px] w-[44px] shrink-0 items-center justify-center text-[22px] leading-none text-fg" aria-label="Zamknij" onClick={onClick} data-testid={testId}>
+      ×
+    </button>
+  )
+}
+
+/** D813: a bar at the top for as long as the problem lasts; „×” (D826) hides it until another pair of versions (`versionWarningKey`). */
+export function VersionBanner() {
+  const w = usePhone((s) => s.version)
+  const dismissed = useBanners((s) => s.warnDismissed)
+  const loaded = useBanners((s) => s.loaded)
+  if (!w || !loaded) return null
+  const key = versionWarningKey(w, phoneHost().appVersion)
+  if (key === dismissed) return null
+  return (
+    <div className="flex shrink-0 items-start border-b border-line bg-lamp-soft pl-3 text-[12.5px] leading-snug text-fg" role="status" data-testid="phone-version-banner" data-kind={w.kind}>
+      <span className="min-w-0 flex-1 py-2">{w.text}</span>
+      <DismissButton onClick={() => dismissVersionWarning(key)} testId="phone-version-dismiss" />
+    </div>
+  )
+}
+
+/** „Co nowego w wersji X ▸” after the app's update (D829): one line, a tap opens the notes, „×” closes them for this version. */
+export function NotesBanner() {
+  const notes = useBanners((s) => s.notes)
+  const loaded = useBanners((s) => s.loaded)
+  const [open, setOpen] = useState(false)
+  if (!notes || !loaded) return null
+  return (
+    <div className="shrink-0 border-b border-line bg-panel text-[12.5px]" data-testid="phone-whats-new">
+      <div className="flex items-center">
+        <button className="flex min-h-[44px] min-w-0 flex-1 items-center px-3 text-left font-medium text-lamp" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="phone-whats-new-toggle">
+          {`Co nowego w wersji ${notes.version} ${open ? '▾' : '▸'}`}
+        </button>
+        <DismissButton onClick={dismissNotes} testId="phone-whats-new-dismiss" />
+      </div>
+      {open && (
+        <div className="max-h-[40vh] overflow-y-auto px-3 pb-2.5 leading-relaxed whitespace-pre-wrap text-fg" data-testid="phone-whats-new-notes">
+          {notes.text || WHATS_NEW_EMPTY}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The red message under the sync line; „×” (D828) hides it while it stands – a message changed or gone and back shows again (T4382, `banners.ts`). */
+export function MessageBanner() {
+  const message = usePhone((s) => s.message)
+  const dismissed = useBanners((s) => s.messageDismissed)
+  if (!message || message === dismissed) return null
+  return (
+    <div className="flex shrink-0 items-start border-b border-line pl-3 text-[12.5px] text-rose" data-testid="phone-message">
+      <span className="min-w-0 flex-1 py-2">{message}</span>
+      <DismissButton onClick={() => dismissMessage(message)} testId="phone-message-dismiss" />
     </div>
   )
 }
@@ -220,7 +275,10 @@ function QuickSheet() {
 
 export function Shell() {
   const tab = usePhoneTab((s) => s.tab)
-  const message = usePhone((s) => s.message)
+  // D830: the content's scroll takes the sync line and the bar „Teraz” away and back; the quick entry's sheet holds them.
+  const content = useRef<HTMLDivElement>(null)
+  useScrollAway(content, tab, () => usePhoneTab.getState().quick)
+  const away = usePhoneChrome((s) => s.hidden)
   useEffect(() => {
     boot()
     // A notification's tap, a screen asked for: the window in front (an open quick entry stays with its text).
@@ -236,23 +294,28 @@ export function Shell() {
   }, [])
   return (
     <div className="flex h-full flex-col bg-bg" data-testid="phone-shell">
-      <div className="flex shrink-0 items-center px-3 pt-[env(safe-area-inset-top)]">
-        <SyncLine />
+      {/* D830: the sync line goes away while the content scrolls down – the safe area of the status bar stays. */}
+      <div className="shrink-0 pt-[env(safe-area-inset-top)]">
+        <ScrollAway hidden={away} data-testid="phone-sync-away">
+          <div className="flex items-center px-3">
+            <SyncLine />
+          </div>
+        </ScrollAway>
       </div>
       <VersionBanner />
-      {message && (
-        <div className="shrink-0 border-b border-line px-3 py-2 text-[12.5px] text-rose" data-testid="phone-message">
-          {message}
+      <NotesBanner />
+      <MessageBanner />
+      {/* The content (D830: its scrolls – not a banner's – take the top away). */}
+      <div ref={content} className="flex min-h-0 flex-1 flex-col" data-testid="phone-content">
+        {/* The window stays mounted: its state (the day shown, an open panel) is kept under „Więcej” and the phone's settings. */}
+        <div className={cx('min-h-0 flex-1', tab !== 'main' && 'hidden')} data-phone-window="">
+          <CompactContext.Provider value>
+            <App />
+          </CompactContext.Provider>
         </div>
-      )}
-      {/* The window stays mounted: its state (the day shown, an open panel) is kept under „Więcej” and the phone's settings. */}
-      <div className={cx('min-h-0 flex-1', tab !== 'main' && 'hidden')}>
-        <CompactContext.Provider value>
-          <App />
-        </CompactContext.Provider>
+        {tab === 'more' && <MoreScreen />}
+        {tab === 'phone' && <PhoneSettings />}
       </div>
-      {tab === 'more' && <MoreScreen />}
-      {tab === 'phone' && <PhoneSettings />}
       <BottomNav />
       <QuickSheet />
       {/* Outside the hidden window: the messages are seen under „Więcej” and the phone's settings too (the quick entry's „Dodano do Skrzynki”). */}
