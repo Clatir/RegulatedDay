@@ -77,7 +77,7 @@ Poza zakresem: kod PC, którego gałąź nie zmienia (przeglądany w poprzednich
    użytkownika – klikalne, z rekomendacją (bez zgody hurtem).
 5. **Naprawy.** Zadania w `docs/plan.md` z kolumną „Wykonawca” (`.claude/agents/wykonawca-*`: S/V/A/P → `wykonawca-opus`,
    H/R/T → `wykonawca-opus` lub `-sonnet` według przyczyny, U/D → `wykonawca-sonnet`). Każda poprawka z testem, który na
-   starym kodzie pada; T-decyzje od **T4376** (zakres T4000–T4399; gdy zabraknie – zarezerwować nowy blok w `docs/decyzje-techniczne.md`).
+   starym kodzie pada; T-decyzje od **T4390** (T4376–T4389 – zmiany D826–D830) (zakres T4000–T4399; gdy zabraknie – zarezerwować nowy blok w `docs/decyzje-techniczne.md`).
    Podział na sesje: **jedna sesja przeglądu** (workflow), potem **2–3 sesje napraw** równolegle na osobnych gałęziach od
    `claude/telefon` w osobnych drzewach (bez junction, własne `npm ci`): sesja 1 – S+V, sesja 2 – H+A+P, sesja 3 – U+X+R+T+D (X dopiero po odpowiedziach użytkownika);
    „gotowe, gdy”: testy lokalne zielone, `/code-review` na poprawkach (najwyżej 3 rundy), scalone do `claude/telefon`.
