@@ -2,7 +2,7 @@
 // (`Platform.signingExpiry`, `RdNative.signing`), a notification a day before it in the plan given to iOS (with sound: the phone's
 // own, never a computer's), none with the phone's notifications off or the day before passed; „Podpis ważny do …” in
 // Więcej → Telefon (red within the last day).
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PlannedNotice } from '@shared/notifyPlan'
 import { placeLogical } from '@shared/time/day'
 import { DataService, type ServiceOptions } from '../../src/main/data/service'
@@ -71,8 +71,24 @@ describe('D861: podpis aplikacji z AltStore', () => {
     expect(h.signingExpiry).toBe(expires)
     await h.planNotices()
     const [n] = signingIn(planned.at(-1))
-    expect(n).toMatchObject({ at: expires - 24 * H, silent: false, line: null, title: 'Podpis aplikacji wygasa jutro' })
-    expect(n!.body).toContain('AltStore')
+    // D891: AltStore may have refreshed it meanwhile (its own background refresh) – said as „może”, with what to do.
+    expect(n).toMatchObject({ at: expires - 24 * H, silent: false, line: null, title: 'Podpis RD może wygasnąć jutro', body: 'Jeśli AltStore go nie odświeżył, otwórz AltStore.' })
+  })
+
+  it('D891: termin podpisu czytany od nowa po powrocie na pierwszy plan (AltStore odświeżył podpis) – plan z nowym terminem', async () => {
+    let expires = now + 3 * 24 * H
+    const h = await openHost(async () => expires)
+    await h.planNotices()
+    expect(signingIn(planned.at(-1)).map((n) => n.key)).toEqual([`signing:${expires}`])
+    // AltStore signed the app again in the background: 7 days more.
+    expires = now + 7 * 24 * H
+    let told = 0
+    h.phoneOut.on(() => told++)
+    h.toForeground()
+    await vi.waitFor(() => expect(h.signingExpiry).toBe(expires))
+    // Więcej → Telefon hears it („Podpis ważny do …”).
+    expect(told).toBeGreaterThan(0)
+    await vi.waitFor(() => expect(signingIn(planned.at(-1)).map((n) => n.key)).toEqual([`signing:${expires}`]), { timeout: 5_000 })
   })
 
   it('bez powiadomień telefonu, bez znanego podpisu albo w ostatniej dobie – bez powiadomienia o podpisie', async () => {

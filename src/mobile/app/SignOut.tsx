@@ -10,7 +10,8 @@ import { pendingChanges, signIn, signOut, usePhone } from '../phone'
 
 export function SignOutButton({ testId, className, primary, danger, label = 'Wyloguj' }: { testId: string; className: string; primary: string; danger: string; label?: string }) {
   const hasCopy = usePhone((s) => !!s.folder)
-  const expired = usePhone((s) => s.sync.state === 'auth')
+  // The sign-in refused by the sync's run or by the folders' search (D841) – as the folder's screen says it.
+  const expired = usePhone((s) => s.sync.state === 'auth' || s.expired)
   const busy = usePhone((s) => s.busy)
   const [asked, setAsked] = useState<number | null>(null)
   const [going, setGoing] = useState(false)

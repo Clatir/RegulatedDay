@@ -7,6 +7,8 @@ const native = vi.hoisted(() => ({
   browser: [] as string[],
   external: [] as string[],
   opened: true,
+  /** The plugin's own (English) rejection – a build without `RdNative`, an address iOS cannot parse. */
+  reject: null as string | null,
   keychain: new Map<string, string>(),
   expiresAt: null as number | null
 }))
@@ -18,6 +20,7 @@ vi.mock('@capacitor/core', () => ({
     if (name !== 'RdNative') throw new Error(`unknown plugin ${name}`)
     return {
       openExternal: async ({ url }: { url: string }) => {
+        if (native.reject) throw new Error(native.reject)
         native.external.push(url)
         return { opened: native.opened }
       },
@@ -30,13 +33,23 @@ vi.mock('@capacitor/core', () => ({
 }))
 vi.mock('@capacitor/local-notifications', () => ({ LocalNotifications: { addListener: async () => ({ remove: async () => undefined }) } }))
 vi.mock('@capacitor/app', () => ({ App: { addListener: async () => ({ remove: async () => undefined }) } }))
-vi.mock('@capacitor/browser', () => ({ Browser: { open: async ({ url }: { url: string }) => void native.browser.push(url), close: async () => undefined, addListener: async () => ({ remove: async () => undefined }) } }))
+vi.mock('@capacitor/browser', () => ({
+  Browser: {
+    open: async ({ url }: { url: string }) => {
+      if (native.reject) throw new Error(native.reject)
+      native.browser.push(url)
+    },
+    close: async () => undefined,
+    addListener: async () => ({ remove: async () => undefined })
+  }
+}))
 vi.mock('@capacitor/preferences', () => ({ Preferences: { get: async () => ({ value: null }), set: async () => undefined, remove: async () => undefined } }))
 
 beforeEach(() => {
   native.browser = []
   native.external = []
   native.opened = true
+  native.reject = null
   native.keychain = new Map()
   native.expiresAt = null
   vi.stubGlobal('window', { __RD_PHONE_TEST__: { version: '1.48.0' } })
@@ -58,6 +71,20 @@ describe('D860: adres mailto: na iPhonie', () => {
     const p = await platform()
     const { NO_APP_TEXT } = await import('../../src/mobile/platform')
     await expect(p.openUrl('mailto:ktos@example.com')).rejects.toThrow(NO_APP_TEXT)
+  })
+
+  it('wtyczka odrzuca adres po angielsku (brak RdNative w buildzie, adres nieczytelny dla iOS) – błąd po polsku, nie jej tekst', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const p = await platform()
+    const { OPEN_FAILED_TEXT } = await import('../../src/mobile/platform')
+    const said = async (url: string): Promise<string> => ((await p.openUrl(url).then(() => null, (e: unknown) => e)) as Error).message
+    native.reject = 'Must provide an address'
+    expect(await said('mailto:ktos@example.com')).toBe(OPEN_FAILED_TEXT)
+    native.reject = '"RdNative" plugin is not implemented on ios'
+    expect(await said('mailto:ktos@example.com')).toBe(OPEN_FAILED_TEXT)
+    native.reject = 'Invalid URL'
+    expect(await said('https://example.com/a')).toBe(OPEN_FAILED_TEXT)
+    expect(OPEN_FAILED_TEXT).toMatch(/^iPhone/)
   })
 })
 

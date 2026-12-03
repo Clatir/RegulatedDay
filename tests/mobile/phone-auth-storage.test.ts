@@ -22,6 +22,8 @@ let kv: Map<string, string>
 let keychain: Map<string, string>
 /** The keychain refuses writes (a build without its entitlement). */
 let refuse: boolean
+/** The keychain refuses to remove its item. */
+let keychainRemoveFails: boolean
 let phone: typeof PhoneModule
 let host: PhoneHost
 
@@ -35,6 +37,10 @@ function platform(withSecret = true): Platform {
     set: async (k, v) => {
       if (refuse) throw new Error('Keychain write failed (-34018)')
       keychain.set(k, v)
+    },
+    remove: async (k) => {
+      if (keychainRemoveFails) throw new Error('Keychain removal failed (-25308)')
+      keychain.delete(k)
     }
   }
   return {
@@ -68,6 +74,7 @@ beforeEach(async () => {
   kv = new Map()
   keychain = new Map()
   refuse = false
+  keychainRemoveFails = false
   drive = new FakeDrive()
   drive.put(`${A}/rd.json`, JSON.stringify({ schema: 1, settings: [] }))
   drive.put(`${A}/.presence/pca.json`, presence('pca', Date.now() - 3 * 3_600_000))
@@ -91,7 +98,9 @@ describe('P-37: token odświeżania w pęku kluczy, nie w Preferences', () => {
     expect(phone.usePhone.getState().phase).toBe('signin')
     expect(await phone.signIn()).toBe(true)
     expect(leaked()).toEqual([])
-    expect(JSON.parse(keychain.get(AUTH) ?? 'null')).toMatchObject({ refreshToken: expect.any(String), account: expect.any(String) })
+    expect(JSON.parse(keychain.get(AUTH) ?? 'null')).toMatchObject({ refreshToken: expect.any(String) })
+    // Whose it is – in the phone's values (T4458): they come back with a restored backup, the keychain's item does not.
+    expect(JSON.parse(kv.get('rd.phone.account') ?? 'null')).toEqual({ account: 'konto@example.com', accountId: 'user-1' })
     // This install's mark: the next start keeps the keychain's sign-in.
     expect(kv.get(MARK)).toBe('1')
   })
@@ -103,6 +112,7 @@ describe('P-37: token odświeżania w pęku kluczy, nie w Preferences', () => {
     expect(phone.usePhone.getState()).toMatchObject({ phase: 'folder', account: 'konto@example.com' })
     expect(leaked()).toEqual([])
     expect(JSON.parse(keychain.get(AUTH)!)).toMatchObject({ refreshToken: 'refresh-1' })
+    expect(JSON.parse(kv.get('rd.phone.account')!)).toEqual({ account: 'konto@example.com', accountId: 'user-1' })
   })
 
   it('pęk kluczy po usuniętej instalacji (kv puste, bez znaku instalacji): logowanie zapomniane, aplikacja startuje wylogowana', async () => {
@@ -148,5 +158,79 @@ describe('P-37: token odświeżania w pęku kluczy, nie w Preferences', () => {
     expect(await phone.signIn()).toBe(true)
     expect(leaked()).toEqual([AUTH])
     expect(kv.has(MARK)).toBe(false)
+  })
+})
+
+describe('P-37 po przeglądzie: konto poza pękiem kluczy, kolejność zapisu, wylogowanie mimo odmowy pęku', () => {
+  /** The app's start again (a reload, an update, a restored backup): the modules fresh, the values and the keychain as they are. */
+  async function restart(): Promise<typeof PhoneModule> {
+    await host.close()
+    vi.resetModules()
+    const again = (await import('../../src/mobile/phone')) as typeof PhoneModule
+    const { PhoneHost } = await import('../../src/mobile/host/host')
+    const { DataService } = await import('../../src/main/data/service')
+    host = new PhoneHost({
+      version: '1.48.0',
+      kv: values(kv),
+      notifications: platform().notifications,
+      openUrl: async () => undefined,
+      start: (o: ServiceOptions) => DataService.start({ ...o, timers: { set: () => 0, clear: () => undefined } }),
+      log: () => undefined,
+      newId: () => PHONE
+    })
+    await again.startPhone(host, platform())
+    return again
+  }
+
+  it('kopia zapasowa przywrócona (folder w kv, pęk kluczy pusty): logowanie innym kontem odmówione – folder jest konta pierwszego', async () => {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    // The folder chosen (as `chooseFolder` keeps it); the account's id is in the phone's values, the token alone in the keychain.
+    kv.set('rd.phone.folder', JSON.stringify({ id: drive.find(A)!.id, name: 'Regulated Day', path: A }))
+    expect(JSON.parse(keychain.get(AUTH)!)).not.toHaveProperty('accountId')
+    // A backup restored on a new iPhone: the values (and the mark) come back, the keychain's item (this device only) does not.
+    keychain.clear()
+    const again = await restart()
+    expect(again.usePhone.getState()).toMatchObject({ phase: 'signin', folder: { path: A } })
+    drive.userId = 'user-2'
+    expect(await again.signIn()).toBe(false)
+    expect(again.usePhone.getState().message).toMatch(/folder „Regulated Day” jest na koncie konto@example\.com/)
+    // Nothing of the other account kept.
+    expect(keychain.has(AUTH)).toBe(false)
+  })
+
+  it('kopia zapasowa przywrócona, to samo konto: logowanie przechodzi', async () => {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    kv.set('rd.phone.folder', JSON.stringify({ id: drive.find(A)!.id, name: 'Regulated Day', path: A }))
+    keychain.clear()
+    const again = await restart()
+    expect(await again.signIn()).toBe(true)
+    expect(again.usePhone.getState().account).toBe('konto@example.com')
+  })
+
+  it('pęk kluczy odmawia zapisu nowszego tokenu: odczyt daje nowszy (z kv), nie stary z pęku', async () => {
+    const { authStore } = await import('../../src/mobile/authStore')
+    const store = authStore(values(kv), platform().secret)
+    await store.set({ clientId: CLIENT, refreshToken: 'refresh-1', account: 'konto@example.com', accountId: 'user-1' })
+    refuse = true
+    // The token renewed (Microsoft rotates it) while the keychain refuses writes.
+    await store.set({ clientId: CLIENT, refreshToken: 'refresh-2', account: 'konto@example.com', accountId: 'user-1' })
+    expect(await store.get()).toMatchObject({ refreshToken: 'refresh-2', account: 'konto@example.com', accountId: 'user-1' })
+  })
+
+  it('pęk kluczy odmawia usunięcia przy wylogowaniu: po przeładowaniu aplikacja jest wylogowana', async () => {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    keychainRemoveFails = true
+    expect(await phone.signOut()).toBeNull()
+    expect(location.reload).toHaveBeenCalledOnce()
+    // The keychain's item stayed (it refused) – the app still starts signed out.
+    expect(keychain.has(AUTH)).toBe(true)
+    keychainRemoveFails = false
+    const again = await restart()
+    expect(again.usePhone.getState()).toMatchObject({ phase: 'signin', account: null })
+    // The keychain's item removed at that start (tried again).
+    expect(keychain.has(AUTH)).toBe(false)
   })
 })

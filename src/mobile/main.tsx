@@ -37,6 +37,6 @@ void (async () => {
   } catch (e) {
     console.error('start telefonu', e)
     // The copy not read (D852): its own screen with the cause and „Spróbuj ponownie” – never the sign-in's.
-    startFailed(e)
+    await startFailed(e)
   }
 })()

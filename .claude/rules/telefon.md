@@ -62,7 +62,7 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
 - Powiadomienia (D806): `shared/notifyPlan.ts` (`dayNotices` – „za 5 min” jak `widget.ts`, te same id, bez w czasie zajęć i dojazdu – D858; `plannedNotices` – 7 dni, ≤ 60,
   ciche przy obecnym PC – `planSound`: `soundHere` z telefonem jak „used”, plan z tła dzwoni bez PC, T4440 – i dalsze niż 12 h – `SOUND_AHEAD_MS`, T4189); żywe z `WidgetEngine` (`notifyNow`: zaplanowane z minioną
   chwilą pokazał iOS – bez drugiego (mapa `planned` w `rd.phone.planned`, T4198); iOS odmawia (`permissionState` `denied`, `show` → false) – false / `onFailed`, nie „pokazane”;
-  odpowiedź iOS nieznana (`noticesBlocked` null – otwarcie, powrót, `prompt` = jeszcze nie pytano, T4361) – pokazuje, „pokazane” dopiero po przyjęciu (`lateShown`, T4193);
+  odpowiedź iOS nieznana (`noticesBlocked` null – otwarcie, powrót, T4361) – pokazuje, „pokazane” dopiero po przyjęciu (`lateShown`, T4193); `show`/`plan` nie pytają iOS (D892, T4661);
   w drodze (`showing`) – bez drugiego, cokolwiek iOS powie w międzyczasie (T4361); `show` anuluje zaplanowane
   o tym kluczu); `close()` i wyłączenie bez folderu – `plan([])` (T4176, T4180, T4181); przełącznik `rd.phone.notify`; zmiana `prefs` – nowy plan.
   Ostrzeżenia wersji – `shared/phoneVersion.ts` (D810, D815: `PHONE_SUPPORT_FROM` 1.48.0). Start: `globals.ts` (Buffer, `process`) pierwszy,

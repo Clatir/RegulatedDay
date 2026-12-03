@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from 'react'
 import type { FoundFolder } from '../sync/folders'
 import { idOf } from '../sync/graph'
-import { backToFolder, changeFolder, chooseFolder, dropDiscard, retryFirstSync, retryStart, searchFolders, signIn, usePhone } from '../phone'
+import { backToFolder, changeFolder, chooseFolder, dropDiscard, giveUpCopy, retryFirstSync, retryStart, searchFolders, signIn, usePhone } from '../phone'
 import { SignOutButton } from './SignOut'
 
 function Frame({ step, title, children }: { step?: string; title: string; children: ReactNode }) {
@@ -46,14 +46,33 @@ export function Splash({ text }: { text: string }) {
   )
 }
 
-/** The start failed – the copy of the folder not read (D852): the cause and „Spróbuj ponownie”; the copy stays as it is. */
+/**
+ * The start failed – the copy of the folder not read (D852): the cause and „Spróbuj ponownie”; the copy stays as it is (said only
+ * with a folder chosen – D890). From the second failed start (D890): „Inny folder” and „Wyloguj” too, with the warning – they give
+ * the copy up.
+ */
 export function StartFailedScreen() {
+  const kept = usePhone((s) => !!s.folder)
+  const again = usePhone((s) => s.startFailures >= 2)
   return (
     <Frame title="Nie udało się wczytać kopii folderu">
-      <p className="mb-3 text-[13px] leading-snug text-fg">Kopia folderu i zmiany zostają na telefonie – nic nie zostało usunięte.</p>
+      {kept && <p className="mb-3 text-[13px] leading-snug text-fg">Kopia folderu i zmiany zostają na telefonie – nic nie zostało usunięte.</p>}
       <button className={PRIMARY} onClick={retryStart} data-testid="phone-start-retry">
         Spróbuj ponownie
       </button>
+      {again && (
+        <>
+          <p className="mt-3 mb-2 text-[13px] leading-snug text-rose" data-testid="phone-start-warning">
+            „Inny folder” i „Wyloguj” usuwają kopię folderu z telefonu – niewysłane zmiany mogą przepaść.
+          </p>
+          <button className={SECONDARY} onClick={() => void giveUpCopy('folder')} data-testid="phone-start-other">
+            Inny folder
+          </button>
+          <button className={`${BUTTON} mt-2 border-rose text-rose`} onClick={() => void giveUpCopy('signout')} data-testid="phone-start-signout">
+            Wyloguj
+          </button>
+        </>
+      )}
       <Message />
     </Frame>
   )

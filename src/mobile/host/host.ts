@@ -32,7 +32,10 @@ import type { DataFolder } from '../../main/data/folder'
 import { ATTACH_MAX, GONE_TEXT, nodeAttachmentFiles, openAttachment } from '../../main/data/attachments'
 import { DataHub, type HubOptions } from '../../main/data/hub'
 import { planArrangedIpc, planPushedIpc, WidgetEngine } from '../../main/widget'
+import { SignInError } from '../sync/auth'
 import { FetchesEndedError, LOG_WINDOW_DAYS, MIRROR } from '../sync/engine'
+import { AuthError } from '../sync/graph'
+import { NetworkError } from '../sync/http'
 import { NO_PREVIEW_TEXT, PREVIEW_MAX_BYTES, previewOf, tooBigText, type PreviewFile } from './preview'
 
 /** What only a computer does. */
@@ -87,7 +90,7 @@ export interface PhoneNotice {
   day: string | null
 }
 
-/** iOS's permission of the app's notifications: allowed, refused – or `prompt`, the user not asked yet (the first notice asks). */
+/** iOS's permission of the app's notifications: allowed, refused – or `prompt`, the user not asked yet (only the settings' card asks – D892). */
 export type NoticePermission = 'granted' | 'denied' | 'prompt'
 
 export interface Notifications {
@@ -169,6 +172,9 @@ export function signingLine(at: number | null, now: number): { text: string; soo
 
 /** The day's logs lie outside the mirror's window (T4063): older than `LOG_WINDOW_DAYS` before `today`. */
 export const outsideLogWindow = (date: string, today: string): boolean => isIsoDate(date) && date < addDays(today, -LOG_WINDOW_DAYS)
+
+/** OneDrive not reached – no connection, or the sign-in refused (D854, T4457); a file OneDrive refused is no such error. */
+const unreachable = (e: unknown): boolean => e instanceof NetworkError || e instanceof AuthError || e instanceof SignInError
 
 /** A list kept in the phone's values, as written (anything else – none). */
 function keptList(raw: string | null): unknown[] {
@@ -290,8 +296,19 @@ export class PhoneHost {
       keptList(await this.d.kv.get(PLANNED_KEY)).filter((x): x is [string, number] => Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'number' && now - x[1] < DAY_MS)
     )
     this.noLogs = new Set(keptList(await this.d.kv.get(NO_LOGS_KEY)).filter((x): x is string => typeof x === 'string' && isIsoDate(x)))
-    // D861: never in the start's way – not known when the profile cannot be read.
-    this.signingExpiry = this.d.signing ? await this.d.signing().catch((e: unknown) => (this.log('warn', 'podpis aplikacji nieczytelny', e), null)) : null
+    await this.readSigning()
+  }
+
+  /**
+   * When the app's signature expires, read again (D861; D891 – at the start and every return to the front: AltStore may have signed
+   * the app again meanwhile); never in the start's way – not known when the profile cannot be read. Changed: Więcej → Telefon hears it.
+   */
+  private async readSigning(): Promise<boolean> {
+    const at = this.d.signing ? await this.d.signing().catch((e: unknown) => (this.log('warn', 'podpis aplikacji nieczytelny', e), null)) : null
+    if (at === this.signingExpiry) return false
+    this.signingExpiry = at
+    this.phoneOut.emit()
+    return true
   }
 
   // ------------------------------------------------------------------ the folder
@@ -547,6 +564,10 @@ export class PhoneHost {
   /** Back on the foreground: in use at once; the folder checks after the sync's pull (`check`). */
   toForeground(): void {
     this.foreground = true
+    // D891: the signature's expiry read again – its notice planned anew with it (the plan's moment of its own).
+    void this.readSigning().then((changed) => {
+      if (changed) this.schedulePlan()
+    })
     if (!this.folder()) return
     // The user may have changed it in iOS meanwhile: not known till iOS says (T4193).
     this.noticesBlocked = null
@@ -583,9 +604,9 @@ export class PhoneHost {
    * A notice of the bar's engine at its moment (T4162). Given to iOS in the plan and its moment come – iOS showed it (in
    * front too): not again (T4176, also after a cold start – T4198). Refused by iOS, or showing it failed: false / `onFailed` –
    * never written as shown while nothing was (a computer shows it; the engine's one retry – T4181). iOS's answer not known yet
-   * (the first showing asks the user): shown, but false – written as shown only once iOS took it, at the engine's next look
-   * (`lateShown`, a refresh at once), never while it may still refuse (T4193). One on its way is never shown again before it
-   * arrives – whatever iOS said meanwhile (T4361).
+   * (read again at the opening and the return to the front; a showing never asks – D892): shown, but false – written as shown
+   * only once iOS took it, at the engine's next look (`lateShown`, a refresh at once), never while it may still refuse (T4193).
+   * One on its way is never shown again before it arrives – whatever iOS said meanwhile (T4361).
    */
   private notifyNow(n: { id: string; title: string; body: string; line: string | null; day: string | null }, onFailed?: () => void): boolean {
     if (!this.notifyOn || this.noticesBlocked === true) return false
@@ -619,7 +640,8 @@ export class PhoneHost {
 
   /**
    * Whether iOS refuses the app's notifications (the opening, the return to the front – the user may change it meanwhile). Not
-   * asked yet (`prompt`) is not known: the first notice asks, and only its answer says (T4361).
+   * asked yet (`prompt`) is not known: a notice shown then is refused (only the settings' card asks iOS – D892), its answer says
+   * (T4361).
    */
   private checkNotices(): void {
     void this.d.notifications.permissionState().then(
@@ -688,13 +710,18 @@ export class PhoneHost {
    */
   private async givePlan(list: readonly PlannedNotice[]): Promise<void> {
     // The signature's notice (D861) goes with every plan – iOS's plan is replaced whole.
-    await this.d.notifications.plan([...list, ...this.signingNotices()])
+    const all = [...list, ...this.signingNotices()]
+    // D892: not allowed in iOS (refused, or not asked yet – only the settings' card asks) – nothing planned, iOS's plan emptied, and
+    // none of it ever counted as shown by iOS at its moment (T4661).
+    const allowed = all.length === 0 || (await this.d.notifications.permissionState().then((p) => p === 'granted', () => false))
+    const given = allowed ? list : []
+    await this.d.notifications.plan(allowed ? all : [])
     if (!this.folder()) {
       this.planned = new Map()
       return this.keepPlanned()
     }
     const now = this.now()
-    const next = new Map(list.map((n) => [n.key, n.at]))
+    const next = new Map(given.map((n) => [n.key, n.at]))
     for (const [key, at] of this.planned) if (at <= now && now - at < DAY_MS && !next.has(key)) next.set(key, at)
     this.planned = next
     return this.keepPlanned()
@@ -714,7 +741,8 @@ export class PhoneHost {
     if (!this.notifyOn || exp == null) return []
     const at = exp - SIGNING_AHEAD_MS
     if (at <= this.now()) return []
-    return [{ key: `signing:${exp}`, at, title: 'Podpis aplikacji wygasa jutro', body: `Odśwież Regulated Day w AltStore przed ${signingClock(exp)} – potem aplikacja się nie uruchomi.`, silent: false, line: null, day: logicalDayOf(at) }]
+    // D891: AltStore refreshes the signature in the background by itself – „may”, and what to do when it did not.
+    return [{ key: `signing:${exp}`, at, title: 'Podpis RD może wygasnąć jutro', body: 'Jeśli AltStore go nie odświeżył, otwórz AltStore.', silent: false, line: null, day: logicalDayOf(at) }]
   }
 
   /** The notices of the next `PLAN_DAYS` days by their plans as the window sees them (your queued edits too); a day not readable – none of it. */
@@ -757,6 +785,9 @@ export class PhoneHost {
       if (!outsideLogWindow(date, today)) continue
       const dir = dayLogDir(date)
       if (this.fetchedDirs.has(dir)) continue
+      // D854: the phone had the day's logs before this fetch (fetched while the day was in the window, or by „Pobierz”) – looked
+      // at before it: a fetch broken off midway leaves a part of them, never a day to read (T4457).
+      const here = strict && this.logsHere(dir)
       try {
         // A log refused by OneDrive leaves the day partial: not fetched (T4088) – tried again at the next read.
         const { failed } = await fetch(dir)
@@ -769,9 +800,9 @@ export class PhoneHost {
           ended = true
           break
         }
-        // D854: the phone has the day's logs (fetched while the day was in the window, or by „Pobierz”) – the day from the copy,
-        // without a note; not counted as fetched (the next read with a connection fetches it again).
-        if (strict && !this.logsHere(dir)) throw new Error(`Logi dnia ${date} są tylko na OneDrive – połącz się z internetem, żeby je pobrać.`)
+        // No connection (or the sign-in refused) with the day's logs here before: the day from the copy, without a note; not
+        // counted as fetched (the next read with a connection fetches it again). A log OneDrive refused – never (the copy may lack it).
+        if (strict && !(here && unreachable(e))) throw new Error(`Logi dnia ${date} są tylko na OneDrive – połącz się z internetem, żeby je pobrać.`)
         this.log('warn', `logi dnia ${date} niepobrane`, e)
       }
     }

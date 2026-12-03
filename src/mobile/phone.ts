@@ -17,11 +17,11 @@ import { AuthError, GraphClient, GraphError, idOf } from './sync/graph'
 import { NetworkError } from './sync/http'
 import { SyncEngine, syncedPath } from './sync/engine'
 import { SyncScheduler, type SyncStatus } from './sync/scheduler'
-import { SignInError, TokenSource, authorizeUrl, codeFromRedirect, exchangeCode, pkce, randomString, type AuthStore } from './sync/auth'
+import { SignInError, TokenSource, authorizeUrl, codeFromRedirect, exchangeCode, pkce, randomString } from './sync/auth'
 import { clientIdReady } from './sync/config'
 import { findDataFolders, type FoundFolder } from './sync/folders'
-import type { PhoneHost } from './host/host'
-import { authStore as keptAuth, settleSecret } from './authStore'
+import type { KeyValue, PhoneHost } from './host/host'
+import { authStore as keptAuth, settleSecret, type PhoneAuthStore } from './authStore'
 import type { Platform } from './platform'
 
 /** `failed` – the start itself failed (the copy not read, D852): its cause and „Spróbuj ponownie”. */
@@ -56,13 +56,19 @@ export interface PhoneState {
   back: boolean
   /** The sign-in refused on the connecting screens – the search, the first copy (D841): „Zaloguj ponownie” there. */
   expired: boolean
+  /** Failed starts in a row (D890): from the second the failed start's screen offers „Inny folder” and „Wyloguj” too. */
+  startFailures: number
 }
 
 const FOLDER_KEY = 'rd.phone.folder'
+/** Failed starts in a row (D890), kept over the reloads of „Spróbuj ponownie”; a start that went through takes it away. */
+const START_FAILS_KEY = 'rd.phone.startFailures'
+/** The copy given up on the failed start's screen (D890): cleared at the next start before it is read. */
+const DROP_COPY_KEY = 'rd.phone.dropCopy'
 
 const IDLE: SyncStatus = { state: 'idle', pending: 0, lastSync: null, message: null, progress: null, copies: [], failed: [] }
 
-export const usePhone = create<PhoneState>(() => ({ phase: 'starting', account: null, clientReady: false, folder: null, found: null, searching: false, sync: IDLE, version: null, message: null, busy: false, discard: null, back: false, expired: false }))
+export const usePhone = create<PhoneState>(() => ({ phase: 'starting', account: null, clientReady: false, folder: null, found: null, searching: false, sync: IDLE, version: null, message: null, busy: false, discard: null, back: false, expired: false, startFailures: 0 }))
 
 interface Ctx {
   host: PhoneHost
@@ -80,6 +86,8 @@ interface Ctx {
 }
 
 let ctx: Ctx | null = null
+/** The start's host and platform – also when the start failed before `ctx` (the failed start's screen, D890). */
+let boot: { host: PhoneHost; platform: Platform } | null = null
 
 function need(): Ctx {
   if (!ctx) throw new Error('Telefon jeszcze się uruchamia.')
@@ -89,13 +97,23 @@ function need(): Ctx {
 const set = (patch: Partial<PhoneState>) => usePhone.setState(patch)
 
 /** The sign-in: in the iOS keychain on the iPhone (P-37), in the phone's values in the browser. */
-const authStore = (platform: Platform): AuthStore => keptAuth(platform.kv, platform.secret)
+const authStore = (platform: Platform): PhoneAuthStore => keptAuth(platform.kv, platform.secret)
 
-/** The mirror's own storage: IndexedDB, or memory when the browser refuses it (a private window). */
-async function storage(): Promise<{ files: Vfs; state: SyncPersistence }> {
+/**
+ * The mirror's own storage: IndexedDB, or memory when the browser refuses it (a private window). A copy given up on the failed
+ * start's screen (D890) is cleared first, never read – its files never mix with another folder's first copy.
+ */
+async function storage(kv: KeyValue): Promise<{ files: Vfs; state: SyncPersistence }> {
   try {
     const db = await openPhoneDb()
-    return { files: new Vfs(new IdbVfsPersistence(db), { synced: syncedPath }), state: new IdbSyncPersistence(db) }
+    const files = new IdbVfsPersistence(db)
+    const state = new IdbSyncPersistence(db)
+    if ((await kv.get(DROP_COPY_KEY)) === '1') {
+      await files.clear()
+      await state.clear()
+      await kv.remove(DROP_COPY_KEY)
+    }
+    return { files: new Vfs(files, { synced: syncedPath }), state }
   } catch (e) {
     console.warn('IndexedDB niedostępne – lustro tylko w pamięci', e)
     return { files: new Vfs(new MemoryPersistence(), { synced: syncedPath }), state: new MemorySyncPersistence() }
@@ -104,7 +122,14 @@ async function storage(): Promise<{ files: Vfs; state: SyncPersistence }> {
 
 /** The start: the mirror, the account and the folder as they were; the folder opens from the mirror at once (also offline). */
 export async function startPhone(host: PhoneHost, platform: Platform): Promise<void> {
-  const { files, state } = await storage()
+  boot = { host, platform }
+  await start(host, platform)
+  // Started: the failed starts' count goes (D890).
+  await platform.kv.remove(START_FAILS_KEY).catch((e: unknown) => console.warn('licznik nieudanych startów nie wyczyścił się', e))
+}
+
+async function start(host: PhoneHost, platform: Platform): Promise<void> {
+  const { files, state } = await storage(platform.kv)
   await files.load()
   useVfs(files)
   await host.load()
@@ -143,9 +168,46 @@ export async function startPhone(host: PhoneHost, platform: Platform): Promise<v
   await firstSync(folder)
 }
 
-/** The start failed (D852): said with its cause; nothing of the copy is touched. */
-export function startFailed(e: unknown): void {
-  set({ phase: 'failed', message: e instanceof Error ? e.message : String(e) })
+/**
+ * The start failed (D852): said with its cause; nothing of the copy is touched. Counted (D890) – the second in a row offers
+ * „Inny folder” and „Wyloguj” too; the folder chosen (`rd.phone.folder`) – the screen says its copy stays.
+ */
+export async function startFailed(e: unknown): Promise<void> {
+  const message = e instanceof Error ? e.message : String(e)
+  const platform = boot?.platform
+  let startFailures = 1
+  let folder: PhoneFolder | null = null
+  if (platform) {
+    try {
+      startFailures = (Number(await platform.kv.get(START_FAILS_KEY)) || 0) + 1
+      await platform.kv.set(START_FAILS_KEY, String(startFailures))
+    } catch (err) {
+      console.warn('licznik nieudanych startów nie zapisał się', err)
+    }
+    folder = await readFolder(platform).catch(() => null)
+  }
+  set({ phase: 'failed', message, startFailures, folder })
+}
+
+/**
+ * The copy given up on the failed start's screen (D890, from the second failed start): „Inny folder” – the folder forgotten, the
+ * sign-in kept; „Wyloguj” – the sign-in too. The copy – its changes not sent too (the screen warns) – is cleared at the next start
+ * before it is read (`DROP_COPY_KEY`); iOS's plan of its notices emptied (`close`); the app starts afresh.
+ */
+export async function giveUpCopy(how: 'folder' | 'signout'): Promise<void> {
+  const b = boot
+  if (!b) return
+  try {
+    await b.platform.kv.set(DROP_COPY_KEY, '1')
+    await b.host.close().catch((e: unknown) => console.warn('folder nie zamknął się', e))
+    if (how === 'signout') await authStore(b.platform).set(null)
+    await b.platform.kv.remove(FOLDER_KEY)
+    await b.platform.kv.remove(START_FAILS_KEY)
+  } catch (e) {
+    set({ message: messageOf(e) })
+    return
+  }
+  location.reload()
 }
 
 /** „Spróbuj ponownie” after a failed start: the app's start again, from nothing (no listener of the failed one stays). */
@@ -311,7 +373,8 @@ export async function signIn(): Promise<boolean> {
       /* the name is for the screen; with a folder kept the account must be known (below) */
     }
     const account = me?.userPrincipalName ?? me?.mail ?? me?.displayName ?? null
-    const before = await authStore(c.platform).get()
+    // Whose the folder is: kept in the phone's values – also when the token is gone (a backup restored, T4458).
+    const before = await authStore(c.platform).account()
     const kept = usePhone.getState().folder
     // A folder kept: who signed in must be known – the account of the new tokens is never taken from before (T4183).
     if (kept && !me?.id) {

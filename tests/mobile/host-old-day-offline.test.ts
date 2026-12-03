@@ -8,6 +8,7 @@ import { addDays } from '@shared/time/zone'
 import { DataService, type ServiceOptions } from '../../src/main/data/service'
 import { useVfs } from '../../src/mobile/node/fs'
 import { GraphClient } from '../../src/mobile/sync/graph'
+import { NetworkError } from '../../src/mobile/sync/http'
 import { SyncEngine, absOf, syncedPath } from '../../src/mobile/sync/engine'
 import { MemorySyncPersistence } from '../../src/mobile/sync/state'
 import { MemoryPersistence, Vfs } from '../../src/mobile/vfs/vfs'
@@ -22,6 +23,8 @@ let vfs: Vfs
 let engine: SyncEngine
 let now: number
 let host: PhoneHost | null
+/** Downloads of files let through before the connection drops (null – no drop). */
+let downloadsLeft: number | null
 
 const presence = (computer: string, at: number) =>
   JSON.stringify({ format: 1, computer, name: computer.toUpperCase(), appVersion: '1.48.0', rulesVersion: 1, lastPresence: at, state: 'idle', seenLeader: computer, settled: true, lastEvents: {}, writtenAt: at })
@@ -56,7 +59,12 @@ beforeEach(async () => {
   vfs = new Vfs(new MemoryPersistence(), { synced: syncedPath })
   await vfs.load()
   useVfs(vfs)
-  const graph = new GraphClient({ http: drive.http, token: async () => drive.token, renew: async () => false, base: drive.base, sleep: async () => undefined })
+  downloadsLeft = null
+  const http: typeof drive.http = async (req) => {
+    if (downloadsLeft != null && req.url.includes('/__download/') && downloadsLeft-- <= 0) throw new NetworkError()
+    return drive.http(req)
+  }
+  const graph = new GraphClient({ http, token: async () => drive.token, renew: async () => false, base: drive.base, sleep: async () => undefined })
   engine = new SyncEngine({ vfs, graph, state: new MemorySyncPersistence(), rootId: drive.find(FOLDER)!.id, now: () => now })
   await engine.init()
 })
@@ -108,5 +116,33 @@ describe('P-35: dzień spoza okna 98 dni bez sieci', () => {
     drive.put(`${FOLDER}/${paths.log(old, 'pcb')}`, `${JSON.stringify({ k: 'app.start', at: placeLogical(old, 9 * 60) })}\n`)
     await h.api.dayData(old)
     expect(vfs.get(absOf(paths.log(old, 'pcb')))?.data).toBeTruthy()
+  })
+
+  it('pobieranie przerwane w połowie (sieć zniknęła po pierwszym logu), a wcześniej logów dnia w telefonie nie było: odmowa, nie dzień z części logów', async () => {
+    const old = addDays(DAY, -120)
+    drive.put(`${FOLDER}/${paths.log(old, 'pca')}`, `${JSON.stringify({ k: 'app.start', at: placeLogical(old, 8 * 60) })}
+`)
+    drive.put(`${FOLDER}/${paths.log(old, 'pcb')}`, `${JSON.stringify({ k: 'app.start', at: placeLogical(old, 9 * 60) })}
+`)
+    const h = await openHost()
+    downloadsLeft = 1
+    await expect(h.api.dayData(old)).rejects.toThrow(/tylko na OneDrive/)
+    // One of the logs came before the drop – the day is still not read from it.
+    expect([paths.log(old, 'pca'), paths.log(old, 'pcb')].filter((rel) => vfs.get(absOf(rel))?.data)).toHaveLength(1)
+  })
+
+  it('log odmówiony przez OneDrive (403) przy sieci – odmowa także z logami dnia w telefonie (T4088: kopia może go nie mieć)', async () => {
+    const old = addDays(DAY, -99)
+    drive.put(`${FOLDER}/${paths.log(old, 'pca')}`, `${JSON.stringify({ k: 'app.start', at: placeLogical(old, 8 * 60) })}
+`)
+    now = placeLogical(addDays(DAY, -2), 10 * 60)
+    await engine.pull()
+    now = placeLogical(DAY, 10 * 60)
+    const h = await openHost()
+    // Another computer's log of that day on OneDrive, refused to this account.
+    drive.put(`${FOLDER}/${paths.log(old, 'pcb')}`, `${JSON.stringify({ k: 'app.start', at: placeLogical(old, 9 * 60) })}
+`)
+    drive.failWhen(/^GET \/__download\//, 403, 5)
+    await expect(h.api.dayData(old)).rejects.toThrow(/Logi dnia/)
   })
 })

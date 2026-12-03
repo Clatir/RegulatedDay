@@ -68,6 +68,7 @@ function folderScreen(state: 'offline' | 'auth' | 'idle', withCopy = true): void
     message: null,
     discard: null,
     back: withCopy,
+    expired: false,
     sync: { ...SYNC, state, pending: 3, message: null }
   })
   render(FolderScreen)
@@ -95,6 +96,16 @@ describe('P-5: wylogowanie z ekranu folderu jak w ustawieniach telefonu', () => 
     act(() => byId('phone-folder-signout-signin')!.click())
     expect(signIn).toHaveBeenCalledOnce()
     expect(signOut).not.toHaveBeenCalled()
+  })
+
+  it('logowanie wygasło przy szukaniu folderu (expired, przebieg nie w stanie auth): też „Zaloguj ponownie” przed „Wyloguj”', () => {
+    folderScreen('offline')
+    // The folders' search was refused with the sign-in (D841) – the sync's line still says the last run's state.
+    act(() => usePhone.setState({ expired: true }))
+    act(() => byId('phone-folder-signout')!.click())
+    const buttons = [...el.querySelectorAll('button')].map((x) => x.getAttribute('data-testid'))
+    expect(buttons.indexOf('phone-folder-signout-signin')).toBeGreaterThanOrEqual(0)
+    expect(buttons.indexOf('phone-folder-signout-signin')).toBeLessThan(buttons.indexOf('phone-folder-signout-confirm'))
   })
 
   it('bez zmian: pytanie „kopia folderu zniknie z telefonu”', () => {
