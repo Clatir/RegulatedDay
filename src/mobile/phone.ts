@@ -15,8 +15,8 @@ import { IdbSyncPersistence, IdbVfsPersistence, PhoneDb, StorageError } from './
 import { MemorySyncPersistence, type SyncPersistence } from './sync/state'
 import { AuthError, GraphClient, GraphError, idOf } from './sync/graph'
 import { NetworkError } from './sync/http'
-import { SyncEngine, syncedPath } from './sync/engine'
-import { SyncScheduler, type SyncStatus } from './sync/scheduler'
+import { SyncEngine, UnkeptPushError, syncedPath } from './sync/engine'
+import { SyncScheduler, type SyncState, type SyncStatus } from './sync/scheduler'
 import { SignInError, TokenSource, authorizeUrl, codeFromRedirect, exchangeCode, pkce, randomString, type AuthStore, type SavedAuth } from './sync/auth'
 import { clientIdReady } from './sync/config'
 import { findDataFolders, type FoundFolder } from './sync/folders'
@@ -47,6 +47,8 @@ export interface PhoneState {
   version: PhoneVersionWarning | null
   /** The last problem of the connecting screens. */
   message: string | null
+  /** D834: the red bar of the phone's storage that does not work (`STORAGE_RESTART`) – its own, beside `message`. */
+  storageBar: string | null
   busy: boolean
   /** Another folder chosen while changes made here could not go up: they would be lost – asked first (T4178). */
   discard: { id: string; pending: number } | null
@@ -63,15 +65,17 @@ const FOLDER_KEY = 'rd.phone.folder'
  */
 export const STORAGE_RESTART = 'Pamięć telefonu nie działa – zmiany zapisują się tylko na OneDrive. Nic już nie czeka na wysłanie: zamknij aplikację i otwórz ją ponownie.'
 
-const IDLE: SyncStatus = { state: 'idle', pending: 0, lastSync: null, message: null, progress: null, copies: [], failed: [] }
+const IDLE: SyncStatus = { state: 'idle', pending: 0, lastSync: null, message: null, progress: null, copies: [], failed: [], left: [] }
 
-export const usePhone = create<PhoneState>(() => ({ phase: 'starting', account: null, clientReady: false, folder: null, found: null, searching: false, sync: IDLE, version: null, message: null, busy: false, discard: null, back: false }))
+export const usePhone = create<PhoneState>(() => ({ phase: 'starting', account: null, clientReady: false, folder: null, found: null, searching: false, sync: IDLE, version: null, message: null, storageBar: null, busy: false, discard: null, back: false }))
 
 interface Ctx {
   host: PhoneHost
   platform: Platform
   vfs: Vfs
   state: SyncPersistence
+  /** The connection to the phone's storage (null – memory only since the start). */
+  db: PhoneDb | null
   tokens: TokenSource
   graph: GraphClient
   engine: SyncEngine | null
@@ -124,23 +128,25 @@ async function storage(): Promise<{ db: PhoneDb | null; files: Vfs; state: SyncP
   }
 }
 
+/** The phone's storage gone even over a new connection (`StorageError.lost`; a push whose marks it did not keep for that). */
+const storageLost = (e: unknown): boolean => (e instanceof UnkeptPushError ? storageLost(e.cause) : e instanceof StorageError && e.lost)
+
 /** A write of the phone's storage failed even over a new connection (`Vfs` `onPersistError`): its access is gone (D834). */
 function storageFailed(e: unknown): void {
   console.error('pamięć telefonu nie zapisała zmian', e)
-  if (ctx && e instanceof StorageError && e.lost) ctx.storage = 'lost'
+  if (ctx && storageLost(e)) ctx.storage = 'lost'
 }
 
 /**
- * D834: the storage does not work – once nothing waits to go up, the red bar asks for a restart; a run that went through
- * (its changes kept – the storage works again) takes it away.
+ * D834: the storage does not work – once nothing waits to go up, its own red bar asks for a restart (`storageBar` – the
+ * connecting screens' messages never hide nor clear it); a run that went through (`ended` idle – its changes kept, the
+ * storage works again) takes it away – not the line's other updates (a change made here, `kick`).
  */
-function storageMessage(c: Ctx, sync: SyncStatus): void {
+function showStorage(c: Ctx, sync: SyncStatus, ended: boolean): void {
   if (sync.state === 'syncing') return
-  if (sync.state === 'idle' && c.storage === 'lost') c.storage = 'ok'
-  const ask = c.storage !== 'ok' && sync.pending === 0
-  const now = usePhone.getState().message
-  if (ask && now !== STORAGE_RESTART) set({ message: STORAGE_RESTART })
-  else if (!ask && now === STORAGE_RESTART) set({ message: null })
+  if (ended && sync.state === 'idle' && c.storage === 'lost') c.storage = 'ok'
+  const bar = c.storage !== 'ok' && sync.pending === 0 ? STORAGE_RESTART : null
+  if (usePhone.getState().storageBar !== bar) set({ storageBar: bar })
 }
 
 /** The start: the mirror, the account and the folder as they were; the folder opens from the mirror at once (also offline). */
@@ -152,7 +158,7 @@ export async function startPhone(host: PhoneHost, platform: Platform): Promise<v
   const auths = authStore(platform)
   const tokens = new TokenSource(platform.tokenHttp, `${platform.authority}/token`, auths)
   const graph = new GraphClient({ http: platform.graphHttp, token: () => tokens.token(), renew: () => tokens.renew(), base: platform.graphBase })
-  ctx = { host, platform, vfs: files, state, tokens, graph, engine: null, scheduler: null, turn: 0, openMessage: null, storage: db ? 'ok' : 'memory' }
+  ctx = { host, platform, vfs: files, state, db, tokens, graph, engine: null, scheduler: null, turn: 0, openMessage: null, storage: db ? 'ok' : 'memory' }
   // A change made here goes up after a moment (the scheduler of the folder open now).
   files.onLocalChange(() => ctx?.scheduler?.kick())
   host.versionOut.on((version) => set({ version }))
@@ -169,7 +175,7 @@ export async function startPhone(host: PhoneHost, platform: Platform): Promise<v
   const folder = await readFolder(platform)
   set({ account: saved?.account ?? null, clientReady: clientIdReady(platform.clientId), folder })
   // The storage did not open: said at once (nothing waits yet – D834), the app works from memory and OneDrive.
-  if (!db) set({ message: STORAGE_RESTART })
+  if (!db) set({ storageBar: STORAGE_RESTART })
   if (!saved) return set({ phase: 'signin' })
   if (!folder) {
     set({ phase: 'folder' })
@@ -189,6 +195,8 @@ async function foreground(front: boolean): Promise<void> {
   const c = need()
   const turn = ++c.turn
   if (front) {
+    // Back in front: the phone's storage gone before is tried again at its first write (D834).
+    c.db?.retry()
     c.host.toForeground()
     c.scheduler?.start()
     void c.host.check()
@@ -246,15 +254,32 @@ async function startSync(folder: PhoneFolder): Promise<void> {
   const init = (): Promise<void> =>
     (ready ??= engine.init().catch((e: unknown) => {
       ready = null
+      // The phone's storage in its own words (D834: the run still sends, the bar knows it).
+      if (e instanceof StorageError) throw e
       throw new Error(`Stan synchronizacji nie wczytał się: ${messageOf(e)}`)
     }))
+  // The line's state before its update: a run ends when it leaves „syncing”.
+  let was: SyncState = 'idle'
   const scheduler = new SyncScheduler(engine, {
-    beforeRun: init,
+    // Each run tries the phone's storage gone again (a new connection – once, `PhoneDb`), then reads the sync's state.
+    beforeRun: () => {
+      c.db?.retry()
+      return init()
+    },
+    // The sync's state not read for the phone's storage: the changes made here go up all the same (D834); for anything else
+    // nothing is sent on an engine whose state was never read.
+    sendsUnready: (e) => e instanceof StorageError,
+    // The storage gone, found by the sync's own state too (its read or write – no write of the mirror may follow, D834).
+    onError: (e) => {
+      if (storageLost(e)) c.storage = 'lost'
+    },
     onStatus: (sync) => {
+      const ended = was === 'syncing' && sync.state !== 'syncing'
+      was = sync.state
       // A presence silent while OneDrive cannot be reached is no absence (the folder's `oneDriveRunning`).
       c.host.online = sync.state !== 'offline' && sync.state !== 'auth' && sync.state !== 'error'
       set({ sync })
-      storageMessage(c, sync)
+      showStorage(c, sync, ended)
     }
   })
   c.engine = engine
@@ -271,6 +296,7 @@ async function startSync(folder: PhoneFolder): Promise<void> {
     (e: unknown) => {
       if (c.scheduler !== scheduler) return
       console.error('stan synchronizacji nie wczytał się', e)
+      if (storageLost(e)) c.storage = 'lost'
       // Said, never „zsynchronizowano”; the first run reads it again (`beforeRun`) – its failure retried after a pause.
       set({ sync: { ...usePhone.getState().sync, state: 'error', progress: null, message: e instanceof Error ? e.message : String(e) } })
       if (c.host.foreground) scheduler.start()

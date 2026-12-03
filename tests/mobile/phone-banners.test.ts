@@ -9,7 +9,8 @@ import type { KeyValue } from '../../src/mobile/host/host'
 import { setPhoneHost } from '../../src/mobile/hostRef'
 import { usePhone } from '../../src/mobile/phone'
 import { loadBanners, resetBanners, WHATS_NEW_EMPTY } from '../../src/mobile/banners'
-import { MessageBanner, NotesBanner, VersionBanner } from '../../src/mobile/app/Shell'
+import { LeftNotice, MessageBanner, NotesBanner, VersionBanner } from '../../src/mobile/app/Shell'
+import { useUi } from '../../src/renderer/store/ui'
 
 let appVersion = '1.48.0'
 
@@ -29,7 +30,7 @@ function memoryKv(init: Record<string, string> = {}): KeyValue & { map: Map<stri
 beforeEach(() => {
   appVersion = '1.48.0'
   resetBanners()
-  usePhone.setState({ version: null, message: null })
+  usePhone.setState({ version: null, message: null, storageBar: null })
   el = document.createElement('div')
   document.body.appendChild(el)
 })
@@ -138,6 +139,22 @@ describe('czerwony komunikat z „×” (D828)', () => {
     expect(byId('phone-message')?.textContent).toContain('Folder danych nie otworzył się.')
   })
 
+  it('pasek pamięci telefonu (D834) – własna linia obok komunikatu, każda ze swoim „×”', () => {
+    const BAR = 'Pamięć telefonu nie działa – zmiany zapisują się tylko na OneDrive.'
+    usePhone.setState({ message: 'Folder danych nie otworzył się.', storageBar: BAR })
+    render(MessageBanner)
+    expect(byId('phone-storage')?.textContent).toContain(BAR)
+    expect(byId('phone-message')?.textContent).toContain('Folder danych nie otworzył się.')
+    click('phone-message-dismiss')
+    expect(byId('phone-storage')?.textContent).toContain(BAR)
+    click('phone-storage-dismiss')
+    expect(byId('phone-storage')).toBeNull()
+    // Gone and back: a new occurrence.
+    act(() => usePhone.setState({ storageBar: null }))
+    act(() => usePhone.setState({ storageBar: BAR }))
+    expect(byId('phone-storage')?.textContent).toContain(BAR)
+  })
+
   it('A, inny B, znowu A – zamknięte A wraca (każda zmiana kończy zamknięty przypadek)', () => {
     usePhone.setState({ message: 'Folder danych nie otworzył się.' })
     render(MessageBanner)
@@ -236,5 +253,26 @@ describe('„Co nowego w wersji X ▸” (D829)', () => {
     act(() => resetBanners())
     await load(memoryKv({ 'rd.phone.notesSeen': '1.50.0' }), '1.48.0', 'X')
     expect(byId('phone-whats-new')).toBeNull()
+  })
+})
+
+describe('rekord zniknął z folderu danych na komputerze, zmieniony na telefonie (D885)', () => {
+  it('przebieg, który zostawił kopię: jeden krótki komunikat; następne stany tego samego przebiegu – bez powtórzenia', () => {
+    const idle = usePhone.getState().sync
+    useUi.setState({ toasts: [] })
+    render(LeftNotice)
+    expect(useUi.getState().toasts).toEqual([])
+    const left = [{ rel: 'requests/r1.json', copy: 'requests/r1-IPHONE-20261021T101500.json' }]
+    act(() => usePhone.setState({ sync: { ...idle, left } }))
+    const texts = () => useUi.getState().toasts.map((t) => t.text)
+    expect(texts()).toHaveLength(1)
+    expect(texts()[0]).toContain('requests/r1.json')
+    expect(texts()[0]).toContain('requests/r1-IPHONE-20261021T101500.json')
+    // The line's next updates (a change made here, the next run starting) keep the same list: said once.
+    act(() => usePhone.setState({ sync: { ...usePhone.getState().sync, pending: 1 } }))
+    act(() => usePhone.setState({ sync: { ...usePhone.getState().sync, state: 'syncing' } }))
+    expect(texts()).toHaveLength(1)
+    act(() => usePhone.setState({ sync: { ...idle, left: [] } }))
+    expect(texts()).toHaveLength(1)
   })
 })

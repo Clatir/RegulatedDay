@@ -94,6 +94,38 @@ describe('P-1 (T-3): połączenie z IndexedDB utracone (iOS)', () => {
     await expect(new IdbVfsPersistence(hanging).write([entry('/rd/c.json')], [])).rejects.toMatchObject({ name: 'StorageError', lost: true })
   })
 
+  it('nowe połączenie się nie otwiera: pamiętane – kolejne prace odmawiają od razu, bez nowej próby; retry() albo czas – jedna nowa', async () => {
+    const factory = new FakeIdb() as unknown as IDBFactory
+    const { db, lose } = holdable(await openPhoneDb(PHONE_DB, factory))
+    let opened = 0
+    let works = false
+    const handle = new PhoneDb(db, () => (opened++, works ? openPhoneDb(PHONE_DB, factory) : new Promise<IDBDatabase>(() => undefined)), 20, 60_000)
+    lose()
+    const files = new IdbVfsPersistence(handle)
+    await expect(files.write([entry('/rd/a.json')], [])).rejects.toMatchObject({ name: 'StorageError', lost: true })
+    expect(opened).toBe(1)
+    // Every later work of the mirror and of the sync's state: refused at once (no 5 s each – the background has ~30 s).
+    await expect(files.write([entry('/rd/b.json')], [])).rejects.toMatchObject({ name: 'StorageError', lost: true })
+    await expect(new IdbSyncPersistence(handle).set('deltaLink', 'x')).rejects.toMatchObject({ name: 'StorageError', lost: true })
+    expect(opened).toBe(1)
+    // The next run of the sync (the return to the front) tries once more – the storage works again.
+    works = true
+    handle.retry()
+    await expect(files.write([entry('/rd/c.json')], [])).resolves.toBeUndefined()
+    expect(opened).toBe(2)
+    // Without `retry()`: a new try once the pause is over.
+    const timed = holdable(await openPhoneDb(PHONE_DB, factory))
+    let again = 0
+    const later = new PhoneDb(timed.db, () => (again++, new Promise<IDBDatabase>(() => undefined)), 5, 30)
+    timed.lose()
+    await expect(new IdbVfsPersistence(later).write([entry('/rd/d.json')], [])).rejects.toMatchObject({ lost: true })
+    await expect(new IdbVfsPersistence(later).write([entry('/rd/d.json')], [])).rejects.toMatchObject({ lost: true })
+    expect(again).toBe(1)
+    await new Promise((r) => setTimeout(r, 40))
+    await expect(new IdbVfsPersistence(later).write([entry('/rd/d.json')], [])).rejects.toMatchObject({ lost: true })
+    expect(again).toBe(2)
+  })
+
   it('zapis przerwany bez utraty połączenia (brak miejsca): StorageError bez „lost”, bez ponownego otwierania', async () => {
     const fake = new FakeIdb()
     const factory = fake as unknown as IDBFactory

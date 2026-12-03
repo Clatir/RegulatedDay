@@ -6,8 +6,8 @@ import { useVfs } from '../../src/mobile/node/fs'
 import { MemoryPersistence, Vfs } from '../../src/mobile/vfs/vfs'
 import { MemorySyncPersistence } from '../../src/mobile/sync/state'
 import { GraphClient } from '../../src/mobile/sync/graph'
-import { REPLY_MS, fetchHttp, NetworkError } from '../../src/mobile/sync/http'
-import { SyncEngine, syncedPath } from '../../src/mobile/sync/engine'
+import { REPLY_MS, fetchHttp, NetworkError, TimeoutError, type Http } from '../../src/mobile/sync/http'
+import { SyncEngine, absOf, syncedPath } from '../../src/mobile/sync/engine'
 import { SyncScheduler } from '../../src/mobile/sync/scheduler'
 import { FakeDrive } from './fakeGraph'
 
@@ -175,5 +175,75 @@ describe('P-14 (FS-8): żądanie bez odpowiedzi nie zatrzymuje synchronizacji na
     )
     await vi.advanceTimersByTimeAsync(REPLY_MS + 30_000)
     expect(outcome).toMatchObject({ status: 201, json: { id: 'x' } })
+  })
+
+  it('fetchHttp: wysyłanie 4 MiB po wolnym łączu (ok. 5 KiB/s) dochodzi – nie jest przerywane co raz', async () => {
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit = {}) => {
+      return new Promise<Response>((resolve, reject) => {
+        const t = setTimeout(() => resolve(new Response(JSON.stringify({ id: 'x' }), { status: 201, headers: { 'content-type': 'application/json' } })), 800_000)
+        init.signal?.addEventListener('abort', () => {
+          clearTimeout(t)
+          reject(new DOMException('The operation was aborted.', 'AbortError'))
+        })
+      })
+    })
+    let outcome: unknown = 'w toku'
+    void fetchHttp({ method: 'PUT', url: `${drive.base}/me/drive/items/x:/a.bin:/content`, body: new Uint8Array(4 * 1024 * 1024) }).then(
+      (r) => (outcome = r),
+      (e: unknown) => (outcome = e)
+    )
+    await vi.advanceTimersByTimeAsync(800_000)
+    expect(outcome).toMatchObject({ status: 201, json: { id: 'x' } })
+  })
+
+  it('fetchHttp: brak odpowiedzi w czasie – TimeoutError (rodzaj NetworkError)', async () => {
+    vi.stubGlobal('fetch', fetchOver(drive, () => true).fn)
+    let outcome: unknown = 'w toku'
+    void fetchHttp({ method: 'GET', url: `${drive.base}/me/drive/root` }).then(
+      () => (outcome = 'odpowiedź'),
+      (e: unknown) => (outcome = e)
+    )
+    await vi.advanceTimersByTimeAsync(REPLY_MS)
+    expect(outcome).toBeInstanceOf(TimeoutError)
+    expect(outcome).toBeInstanceOf(NetworkError)
+  })
+})
+
+describe('wysyłanie i pobieranie, które nie zdążyło', () => {
+  it('duży plik nie zdążył się wysłać (wolne łącze): błąd tego pliku, następne zmiany idą', async () => {
+    vi.useRealTimers()
+    const BIG = 'attachments/a1/zdjecie.jpg'
+    const REQ = 'requests/r1.json'
+    const http: Http = async (req) => {
+      if (req.method === 'PUT' && req.url.includes('zdjecie.jpg')) throw new TimeoutError()
+      return drive.http(req)
+    }
+    const graph = new GraphClient({ http, token: async () => drive.token, renew: async () => false, base: drive.base, sleep: async () => undefined })
+    const engine = new SyncEngine({ vfs, graph, state: new MemorySyncPersistence(), rootId })
+    await engine.init()
+    await engine.pull()
+    vfs.mkdirSync(absOf('attachments/a1'), { recursive: true })
+    vfs.mkdirSync(absOf('requests'), { recursive: true })
+    vfs.writeFileSync(absOf(BIG), new Uint8Array(1024 * 1024))
+    vfs.writeFileSync(absOf(REQ), `${JSON.stringify({ schema: 1, id: 'r1' })}
+`)
+    const res = await engine.push()
+    expect(res.failed.map((f) => f.rel)).toEqual([BIG])
+    expect(res.failed[0]!.message).toMatch(/wolne połączenie/)
+    expect(drive.read(`${FOLDER}/${REQ}`)).toBe(`${JSON.stringify({ schema: 1, id: 'r1' })}
+`)
+    expect(engine.pending()).toBe(1)
+  })
+
+  it('treść pliku przez /content nie przyszła w czasie: brak połączenia (przebieg staje), nie „OneDrive nie podał adresu”', async () => {
+    vi.useRealTimers()
+    const http: Http = async (req) => {
+      const u = new URL(req.url)
+      if (u.pathname.endsWith('/items/X1')) return { status: 200, headers: { 'content-type': 'application/json' }, json: { id: 'X1', name: 'a.json', file: {} } }
+      if (u.pathname.endsWith('/items/X1/content')) throw new TimeoutError()
+      return drive.http(req)
+    }
+    const graph = new GraphClient({ http, token: async () => drive.token, renew: async () => false, base: drive.base, sleep: async () => undefined })
+    await expect(graph.read({ id: 'X1', name: 'a.json', file: {} } as never)).rejects.toBeInstanceOf(TimeoutError)
   })
 })

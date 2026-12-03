@@ -1,5 +1,6 @@
-// P-3 (review of the phone, T-2): the mirror's IndexedDB write failed once during a pull – the next pull writes it again
-// before the delta link moves: a computer's change stays, a removed record never comes back (nor goes up again).
+// P-3 (review of the phone, T-2): the mirror's IndexedDB write failed once during a pull – written again before the delta link
+// moves (the pull's end, `Vfs.flushed`; the pull's work in memory goes on meanwhile – D834): a computer's change stays, a removed
+// record never comes back (nor goes up again).
 import { beforeEach, describe, expect, it } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
@@ -63,7 +64,8 @@ describe('P-3 (T-2): zapis lustra w IndexedDB nie udał się raz w trakcie pobie
   it('zmiana z komputera: po następnym przebiegu i restarcie jest w kopii', async () => {
     drive.put(`${FOLDER}/${REQ}`, record('b'))
     persistence.failNext = new Error('QuotaExceededError')
-    await expect(engine.pull()).rejects.toThrow('QuotaExceededError')
+    await engine.pull()
+    expect(persistence.failNext).toBeNull()
     await engine.pull()
     expect(localIn(vfs, REQ)).toBe(record('b'))
     const r = await restart()
@@ -74,7 +76,8 @@ describe('P-3 (T-2): zapis lustra w IndexedDB nie udał się raz w trakcie pobie
   it('rekord usunięty na komputerze: po następnym przebiegu i restarcie nie wraca', async () => {
     drive.remove(`${FOLDER}/${REQ}`)
     persistence.failNext = new Error('QuotaExceededError')
-    await expect(engine.pull()).rejects.toThrow('QuotaExceededError')
+    await engine.pull()
+    expect(persistence.failNext).toBeNull()
     await engine.pull()
     expect(localIn(vfs, REQ)).toBeNull()
     const r = await restart()
@@ -85,7 +88,8 @@ describe('P-3 (T-2): zapis lustra w IndexedDB nie udał się raz w trakcie pobie
   it('rekord usunięty na komputerze, po restarcie edytowany tutaj: nie wraca na OneDrive', async () => {
     drive.remove(`${FOLDER}/${REQ}`)
     persistence.failNext = new Error('QuotaExceededError')
-    await expect(engine.pull()).rejects.toThrow('QuotaExceededError')
+    await engine.pull()
+    expect(persistence.failNext).toBeNull()
     await engine.pull()
     const r = await restart()
     await r.engine.pull()

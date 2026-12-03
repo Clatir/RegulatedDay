@@ -72,6 +72,26 @@ describe('P-2 (FS-1): własne wysłanie i treść bazowa rekordu', () => {
     expect(drive.read(`${FOLDER}/${REQ}`)).toBe(record('telefon 2'))
   })
 
+  it('(a) jak wyżej, ale od razu wysłanie (zejście w tło – 412 na starym znaczniku): bez kopii, na OneDrive najnowsza wersja telefonu', async () => {
+    const first = await engineFor()
+    await first.pull()
+    await vfs.writeFile(absOf(REQ), record('telefon 1'))
+    const http = drive.http
+    const lossy = await engineFor(async (req) => {
+      const res = await http(req)
+      if (req.method === 'PUT' && req.url.includes('r1.json')) throw new NetworkError('odpowiedź zginęła')
+      return res
+    })
+    await expect(lossy.push()).rejects.toBeInstanceOf(NetworkError)
+    await vfs.writeFile(absOf(REQ), record('telefon 2'))
+    const engine = await engineFor()
+    const pushed = await engine.push()
+    expect(pushed.copies).toEqual([])
+    expect(local(REQ)).toBe(record('telefon 2'))
+    expect(drive.read(`${FOLDER}/${REQ}`)).toBe(record('telefon 2'))
+    expect(engine.pending()).toBe(0)
+  })
+
   it('(b) OneDrive Personal: komputer zapisuje między listą delty a pobraniem, telefon zmienia pobraną treść: bez kopii', async () => {
     drive.personal = true
     const first = await engineFor()
@@ -145,5 +165,82 @@ describe('P-2: usunięcie po zgubionej odpowiedzi wysłania', () => {
     await engine.push()
     expect(drive.read(`${FOLDER}/${REQ}`)).toBe(record('komputer'))
     expect(local(REQ)).toBe(record('komputer'))
+  })
+})
+
+describe('P-2: nowy rekord telefonu – pierwsze wysłanie doszło, odpowiedź zginęła', () => {
+  const R2 = paths.record('request', 'r2')
+  const fresh = (note: string) => `${JSON.stringify({ schema: 1, id: 'r2', note })}\n`
+
+  /** A record made here goes up as a new file (no item known yet); the upload lands, its answer is lost. */
+  async function createdWithLostAnswer(): Promise<void> {
+    const first = await engineFor()
+    await first.pull()
+    await vfs.writeFile(absOf(R2), fresh('telefon 1'))
+    const http = drive.http
+    const lossy = await engineFor(async (req) => {
+      const res = await http(req)
+      if (req.method === 'PUT' && req.url.includes('r2.json')) throw new NetworkError('odpowiedź zginęła')
+      return res
+    })
+    await expect(lossy.push()).rejects.toBeInstanceOf(NetworkError)
+    expect(drive.read(`${FOLDER}/${R2}`)).toBe(fresh('telefon 1'))
+  }
+
+  it('druga zmiana przed pobraniem: bez kopii, na OneDrive najnowsza wersja telefonu', async () => {
+    await createdWithLostAnswer()
+    await vfs.writeFile(absOf(R2), fresh('telefon 2'))
+    const engine = await engineFor()
+    const pulled = await engine.pull()
+    const pushed = await engine.push()
+    expect([...pulled.copies, ...pushed.copies]).toEqual([])
+    expect(local(R2)).toBe(fresh('telefon 2'))
+    expect(drive.read(`${FOLDER}/${R2}`)).toBe(fresh('telefon 2'))
+  })
+
+  it('druga zmiana, od razu wysłanie (plik już jest – 409): bez kopii, na OneDrive najnowsza wersja telefonu', async () => {
+    await createdWithLostAnswer()
+    await vfs.writeFile(absOf(R2), fresh('telefon 2'))
+    const engine = await engineFor()
+    const pushed = await engine.push()
+    expect(pushed.copies).toEqual([])
+    expect(local(R2)).toBe(fresh('telefon 2'))
+    expect(drive.read(`${FOLDER}/${R2}`)).toBe(fresh('telefon 2'))
+    expect(engine.pending()).toBe(0)
+  })
+
+  it('usunięty tu przed pobraniem: nie wraca – usunięty też na OneDrive', async () => {
+    await createdWithLostAnswer()
+    await vfs.rm(absOf(R2))
+    const engine = await engineFor()
+    const pulled = await engine.pull()
+    expect(local(R2)).toBeNull()
+    const pushed = await engine.push()
+    expect([...pulled.copies, ...pushed.copies]).toEqual([])
+    expect(drive.read(`${FOLDER}/${R2}`)).toBeNull()
+    expect(engine.pending()).toBe(0)
+    await engine.pull()
+    expect(local(R2)).toBeNull()
+  })
+
+  it('usunięty tu, od razu wysłanie: usunięty na OneDrive, nie wraca', async () => {
+    await createdWithLostAnswer()
+    await vfs.rm(absOf(R2))
+    const engine = await engineFor()
+    await engine.push()
+    expect(drive.read(`${FOLDER}/${R2}`)).toBeNull()
+    expect(engine.pending()).toBe(0)
+    await engine.pull()
+    expect(local(R2)).toBeNull()
+  })
+
+  it('kontrola: komputer zmienił nowy rekord po wysłaniu telefonu – usunięcie z telefonu go nie kasuje (wraca)', async () => {
+    await createdWithLostAnswer()
+    await vfs.rm(absOf(R2))
+    drive.put(`${FOLDER}/${R2}`, fresh('komputer'))
+    const engine = await engineFor()
+    await engine.push()
+    expect(drive.read(`${FOLDER}/${R2}`)).toBe(fresh('komputer'))
+    expect(local(R2)).toBe(fresh('komputer'))
   })
 })

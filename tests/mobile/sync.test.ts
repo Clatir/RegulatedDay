@@ -451,14 +451,17 @@ describe('telefon: zmiany z telefonu na OneDrive', () => {
     expect(local(REQ)).toBe(record('komputer'))
   })
 
-  it('usunięty na komputerze, zmieniony na telefonie: zostaje i wraca na OneDrive jako nowy plik', async () => {
+  it('usunięty na komputerze, zmieniony na telefonie: nie wraca – zmiana zostaje kopią -IPHONE- na OneDrive (D885)', async () => {
     await s.engine.pull()
     await s.vfs.writeFile(absOf(REQ), record('telefon'))
     s.drive.remove(`${FOLDER}/${REQ}`)
-    await s.engine.pull()
-    expect(local(REQ)).toBe(record('telefon'))
+    const res = await s.engine.pull()
+    const copy = 'requests/r1-IPHONE-20261021T101500.json'
+    expect(res.left).toEqual([{ rel: REQ, copy }])
+    expect(local(REQ)).toBeNull()
     await s.engine.push()
-    expect(s.drive.read(`${FOLDER}/${REQ}`)).toBe(record('telefon'))
+    expect(s.drive.read(`${FOLDER}/${REQ}`)).toBeNull()
+    expect(s.drive.read(`${FOLDER}/${copy}`)).toBe(record('telefon'))
   })
 
   it('własne pliki telefonu (obecność, log) idą w całości z If-Match znanej wersji; inna wersja na OneDrive (lustro za nią) – log połączony liniami, obecność telefonu, bez kopii (P-3)', async () => {

@@ -17,6 +17,11 @@ import { REDIRECT_URI } from '../../src/mobile/sync/auth'
 import { FakeDrive } from './fakeGraph'
 
 const FILES = 12
+
+/** Everything the answers just given set going has run (their promise chains – no timer of a fixed length). */
+const drained = async (): Promise<void> => {
+  for (let i = 0; i < 3; i++) await new Promise<void>((r) => setImmediate(r))
+}
 const record = (i: number) => `${JSON.stringify({ schema: 1, id: `r${i}`, note: 'x' })}\n`
 
 /** Downloads: the first one asked for answers 500 every time; the others wait for the gate. */
@@ -63,7 +68,7 @@ describe('P-15 (S-9) silnik: postęp po odrzuceniu pull()', () => {
     open()
     // Every download still under way ends (the workers take the rest of the batch too).
     await vi.waitFor(() => expect(c.finished).toBe(c.started))
-    await new Promise((r) => setTimeout(r, 20))
+    await drained()
     expect(c.finished).toBe(c.started)
     expect(after).toEqual([])
   })
@@ -149,7 +154,7 @@ describe('P-15 (S-9) telefon: pierwsza kopia', () => {
     expect(state().sync.state).toBe('error')
     open()
     await vi.waitFor(() => expect(c.finished).toBe(c.started))
-    await new Promise((r) => setTimeout(r, 20))
+    await drained()
     expect(state().phase).toBe('first-sync')
     expect(state().sync).toMatchObject({ state: 'error' })
   })

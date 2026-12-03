@@ -79,8 +79,9 @@ describe('P-3 (FV-2): nieudana paczka zapisu do IndexedDB', () => {
     await first.vfs.flushed()
     s.drive.put(`${FOLDER}/${REQ}`, record('a'))
     s.persistence.failPath = absOf(REQ)
-    await expect(first.engine.pull()).rejects.toThrow('QuotaExceededError')
-    // The scheduler tries again: the file is in memory with OneDrive's version – skipped, its write goes again, then the link.
+    // The write fails; the pull goes on in memory and writes it again at its end – only then the link.
+    await first.engine.pull()
+    // The next run: the file is in memory with OneDrive's version – skipped.
     await first.engine.pull()
     await first.vfs.flushed()
     expect(s.persistence.failures).toBe(1)
@@ -99,7 +100,8 @@ describe('P-3 (FV-2): nieudana paczka zapisu do IndexedDB', () => {
     expect(files(first.vfs)).toEqual(['rd.json', REQ].sort())
     s.drive.remove(`${FOLDER}/${REQ}`)
     s.persistence.failPath = absOf(REQ)
-    await expect(first.engine.pull()).rejects.toThrow('QuotaExceededError')
+    await first.engine.pull()
+    expect(s.persistence.failures).toBe(1)
     await first.engine.pull()
     await first.vfs.flushed()
     expect(files(first.vfs)).toEqual(['rd.json'])

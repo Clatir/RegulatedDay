@@ -17,6 +17,9 @@ const VERSION = 1
 /** How long a new connection may take to open before the storage counts as gone. */
 export const REOPEN_MS = 5000
 
+/** The storage gone (no new connection): every work refused at once for this long – or until `PhoneDb.retry()`. */
+export const LOST_RETRY_MS = 30_000
+
 function request<T>(r: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     r.onsuccess = () => resolve(r.result)
@@ -66,22 +69,32 @@ export class StorageError extends Error {
 /**
  * The connection to the phone's database, shared by the mirror and the sync's state: each piece of work runs on the
  * connection held now; one that finds it lost (or closed by the browser – `onclose`) runs once more over a new one. One new
- * connection at a time for every caller; none within `REOPEN_MS` – `StorageError` (`lost`).
+ * connection at a time for every caller; none within `REOPEN_MS` – `StorageError` (`lost`), remembered: every work refused
+ * at once for `LOST_RETRY_MS` or until `retry()` (the sync's next run) – a write waits 5 s for a new connection once, never
+ * one after another (the background has ~30 s).
  */
 export class PhoneDb {
   private db: IDBDatabase
   /** The held connection closed by the browser: the next work opens a new one first. */
   private closed = false
   private opening: Promise<IDBDatabase> | null = null
+  /** No new connection opened (the storage gone): when, and why. */
+  private gone: { at: number; error: StorageError } | null = null
 
   constructor(
     db: IDBDatabase,
     /** A new connection (null – none can be opened: a connection given as it is). */
     private readonly reopen: (() => Promise<IDBDatabase>) | null = null,
-    private readonly reopenMs = REOPEN_MS
+    private readonly reopenMs = REOPEN_MS,
+    private readonly retryMs = LOST_RETRY_MS
   ) {
     this.db = db
     this.watch(db)
+  }
+
+  /** The storage gone: the next work tries a new connection again (the sync's run, the return to the front). */
+  retry(): void {
+    this.gone = null
   }
 
   static async open(name = PHONE_DB, factory: IDBFactory = indexedDB): Promise<PhoneDb> {
@@ -100,6 +113,10 @@ export class PhoneDb {
 
   /** One transaction's work: the connection lost – once more over a new one. Any failure – `StorageError`. */
   async run<T>(work: (db: IDBDatabase) => Promise<T>): Promise<T> {
+    if (this.gone) {
+      if (Date.now() - this.gone.at < this.retryMs) throw this.gone.error
+      this.gone = null
+    }
     let db = this.closed ? await this.renew(this.db) : this.db
     try {
       return await work(db)
@@ -110,7 +127,10 @@ export class PhoneDb {
     try {
       return await work(db)
     } catch (e) {
-      throw new StorageError(e, isConnectionLost(e))
+      const error = new StorageError(e, isConnectionLost(e))
+      // A new connection lost too (WebKit before 309386: no connection works any more) – as none opened.
+      if (error.lost) this.gone = { at: Date.now(), error }
+      throw error
     }
   }
 
@@ -136,7 +156,9 @@ export class PhoneDb {
     } catch (e) {
       // One that opens after the time is up is never used.
       opening.then((d) => d.close(), () => undefined).catch(() => undefined)
-      throw new StorageError(e, true)
+      const error = new StorageError(e, true)
+      this.gone = { at: Date.now(), error }
+      throw error
     } finally {
       if (timer) clearTimeout(timer)
     }

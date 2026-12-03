@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthError, GraphError, graphErrorText } from '../../src/mobile/sync/graph'
 import { NetworkError } from '../../src/mobile/sync/http'
-import { RootGoneError, type SyncEngine } from '../../src/mobile/sync/engine'
+import { RootGoneError, UnkeptPushError, type FailedFile, type SyncEngine } from '../../src/mobile/sync/engine'
 import { SyncScheduler, type SyncStatus } from '../../src/mobile/sync/scheduler'
 
 class StubEngine {
@@ -21,11 +21,11 @@ class StubEngine {
     if (this.gate) await this.gate
     const e = this.fail.shift()
     if (e) throw e
-    return { changed: [], copies: ['requests/r1-IPHONE-20261021T101500.json'], failed: [] }
+    return { changed: [] as string[], copies: ['requests/r1-IPHONE-20261021T101500.json'], failed: [] as Array<{ rel: string; message: string }>, left: [] as Array<{ rel: string; copy: string }> }
   }
-  async push() {
+  async push(): Promise<{ sent: number; copies: string[]; failed: Array<{ rel: string; message: string }>; left: Array<{ rel: string; copy: string }> }> {
     this.calls.push('push')
-    return { sent: 0, copies: [], failed: this.failed }
+    return { sent: 0, copies: [], failed: this.failed, left: [] }
   }
   pending() {
     return this.waiting
@@ -323,5 +323,106 @@ describe('harmonogram synchronizacji telefonu', () => {
     await sched.syncNow(true, true)
     expect(engine.calls).toEqual(['push'])
     expect(sched.status).toMatchObject({ state: 'error', message: 'OneDrive chwilowo nie działa (błąd 503) – spróbuję ponownie.' })
+  })
+
+  it('rekordy zostawione jako kopie (D885) z pobrania i wysłania – w stanie przebiegu; następny przebieg bez nich ich nie ma', async () => {
+    const fromPull = { rel: 'requests/r1.json', copy: 'requests/r1-IPHONE-20261021T101500.json' }
+    const fromPush = { rel: 'requests/r2.json', copy: 'requests/r2-IPHONE-20261021T101500.json' }
+    const pull = engine.pull.bind(engine)
+    engine.pull = async () => ({ ...(await pull()), left: [fromPull] })
+    engine.push = async () => (engine.calls.push('push'), { sent: 1, copies: [fromPush.copy], failed: [], left: [fromPush] })
+    await sched.syncNow()
+    expect(sched.status).toMatchObject({ state: 'idle', left: [fromPull, fromPush] })
+    engine.pull = pull
+    engine.push = async () => (engine.calls.push('push'), { sent: 0, copies: [], failed: [], left: [] })
+    await sched.syncNow()
+    expect(sched.status.left).toEqual([])
+  })
+
+  it('pobieranie ograniczone przez OneDrive (429, 503 z Retry-After): bez wysłania w tym przebiegu; 503 bez Retry-After – wysłanie idzie', async () => {
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    for (const [e, sends] of [
+      [new GraphError(429, 'activityLimitReached', 'slow down', 30), false],
+      [new GraphError(503, 'serviceNotAvailable', 'busy', 60), false],
+      [new GraphError(503, 'serviceNotAvailable', 'down'), true]
+    ] as const) {
+      sched.resume()
+      await vi.advanceTimersByTimeAsync(0)
+      engine.calls = []
+      engine.fail = [e]
+      await sched.syncNow()
+      expect({ status: e.status, calls: engine.calls }).toEqual({ status: e.status, calls: sends ? ['pull', 'push'] : ['pull'] })
+    }
+  })
+
+  it('stan synchronizacji nie wczytał się (beforeRun): bez wysłania – chyba że opcja mówi inaczej (pamięć telefonu, D834)', async () => {
+    let fail: Error | null = new Error('Stan synchronizacji nie wczytał się: zepsuty')
+    const lost = Object.assign(new Error('Pamięć telefonu nie zapisuje zmian'), { name: 'StorageError' })
+    sched = new SyncScheduler(engine as unknown as SyncEngine, {
+      beforeRun: async () => {
+        if (fail) throw fail
+      },
+      sendsUnready: (e) => e === lost
+    })
+    engine.calls = []
+    await sched.syncNow()
+    expect(engine.calls).toEqual([])
+    expect(sched.status.state).toBe('error')
+    fail = lost
+    sched.resume()
+    await vi.advanceTimersByTimeAsync(0)
+    engine.calls = []
+    await sched.syncNow()
+    expect(engine.calls).toEqual(['push'])
+  })
+
+  describe('pamięć telefonu odmawia (D834): wysłanie mimo to', () => {
+    const STORAGE = 'Pamięć telefonu nie zapisała zmian (brak miejsca?) – zmiany idą na OneDrive.'
+    const storage = () => Object.assign(new Error(STORAGE), { name: 'StorageError' })
+    const COPY = 'requests/r1-IPHONE-20261021T101600.json'
+    const locked: FailedFile = { rel: 'requests/r2.json', message: 'Plik jest zablokowany na OneDrive (otwarty gdzie indziej) – spróbuję ponownie.', error: new GraphError(423, 'locked', 'locked') }
+    let errors: unknown[]
+
+    beforeEach(() => {
+      errors = []
+      sched = new SyncScheduler(engine as unknown as SyncEngine, { onStatus: (st) => states.push(st), onError: (e) => errors.push(e) })
+    })
+
+    it('pobranie nieudane, wysłanie po nim: jego kopie i pominięte pliki w stanie błędu (i w dzienniku)', async () => {
+      engine.push = async () => {
+        engine.calls.push('push')
+        return { sent: 2, copies: [COPY], failed: [locked], left: [] }
+      }
+      engine.fail = [storage()]
+      await sched.syncNow()
+      expect(sched.status).toMatchObject({ state: 'error', message: STORAGE, copies: [COPY], failed: [locked] })
+      expect(errors).toContain(locked.error)
+    })
+
+    it('wysłanie doszło, jego znaki niezapisane (koniec odrzucony): kopie i pominięte pliki w stanie błędu', async () => {
+      engine.push = async () => {
+        engine.calls.push('push')
+        throw new UnkeptPushError(storage(), { sent: 2, copies: [COPY], failed: [locked], left: [] })
+      }
+      await sched.syncNow()
+      expect(sched.status).toMatchObject({ state: 'error', message: STORAGE, failed: [locked] })
+      expect(sched.status.copies).toEqual(['requests/r1-IPHONE-20261021T101500.json', COPY])
+    })
+
+    it('wysłanie po nieudanym pobraniu bez sieci albo bez logowania: ten stan, nie błąd pobrania', async () => {
+      for (const [e, state] of [
+        [new NetworkError(), 'offline'],
+        [new AuthError(), 'auth']
+      ] as const) {
+        sched.resume()
+        engine.fail = [storage()]
+        engine.push = async () => {
+          throw e
+        }
+        await sched.syncNow()
+        expect({ error: e.name, state: sched.status.state }).toEqual({ error: e.name, state })
+      }
+    })
   })
 })

@@ -24,13 +24,24 @@ function Frame({ step, title, children }: { step?: string; title: string; childr
   )
 }
 
+/** The connecting screen's problem – and the bar of the phone's storage (D834), its own line. */
 function Message() {
   const message = usePhone((s) => s.message)
-  return message ? (
-    <p className="mt-3 text-[13px] leading-snug text-rose" data-testid="phone-message">
-      {message}
-    </p>
-  ) : null
+  const storage = usePhone((s) => s.storageBar)
+  return (
+    <>
+      {storage && (
+        <p className="mt-3 text-[13px] leading-snug text-rose" data-testid="phone-storage">
+          {storage}
+        </p>
+      )}
+      {message && (
+        <p className="mt-3 text-[13px] leading-snug text-rose" data-testid="phone-message">
+          {message}
+        </p>
+      )}
+    </>
+  )
 }
 
 const BUTTON = 'h-[44px] w-full rounded-md border text-[14px] disabled:opacity-50'

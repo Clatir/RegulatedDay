@@ -11,7 +11,7 @@ import { MemoryPersistence, Vfs } from '../../src/mobile/vfs/vfs'
 import { MemorySyncPersistence } from '../../src/mobile/sync/state'
 import { GraphClient } from '../../src/mobile/sync/graph'
 import type { Http } from '../../src/mobile/sync/http'
-import { FULL_EVERY_MS, SyncEngine, absOf, syncedPath } from '../../src/mobile/sync/engine'
+import { FULL_EVERY_MS, FULL_RETRY_MS, NEW_FOLDERS_LISTED, SyncEngine, absOf, syncedPath } from '../../src/mobile/sync/engine'
 import { FakeDrive } from './fakeGraph'
 
 const DAY = '2026-10-21'
@@ -204,5 +204,96 @@ describe('P-46 (T-6): zmiany zakresu folderu danych', () => {
     const children = drive.log.slice(listed).filter((l) => /\/children/.test(l))
     expect(children).toHaveLength(2)
     expect(children.some((l) => l.includes(drive.find(`${FOLDER}/backups/daily`)!.id))).toBe(false)
+  })
+
+  it('folder wyniesiony z folderu danych i wniesiony z powrotem po pełnej liście: jego pliki wracają od razu', async () => {
+    const engine = await engineFor()
+    await engine.pull()
+    drive.rename(`${FOLDER}/requests`, 'Inne/requests')
+    await engine.pull()
+    now += FULL_EVERY_MS
+    await engine.pull()
+    expect(local(REQ)).toBeNull()
+    drive.rename('Inne/requests', `${FOLDER}/requests`)
+    await engine.pull()
+    expect(local(REQ)).toBe(record('a'))
+  })
+})
+
+const fail500 = { status: 500, headers: { 'content-type': 'application/json' }, json: { error: { code: 'generalException', message: 'boom' } } }
+
+describe('P-46: pełna lista co dobę bez burzy żądań', () => {
+  it('nieudana pełna lista: następne pobrania idą zapisanym linkiem (zmiany przychodzą), pełna lista znowu dopiero po przerwie', async () => {
+    let refuseFull = false
+    let fullTries = 0
+    let fulls = 0
+    const http: Http = async (req) => {
+      const u = new URL(req.url)
+      const whole = /\/delta$/.test(u.pathname) && !u.searchParams.has('token')
+      if (whole) fulls++
+      if (refuseFull && whole) {
+        fullTries++
+        return fail500
+      }
+      return drive.http(req)
+    }
+    const engine = await engineFor(http)
+    await engine.pull()
+    now += FULL_EVERY_MS
+    refuseFull = true
+    await expect(engine.pull()).rejects.toMatchObject({ status: 500 })
+    const tried = fullTries
+    expect(tried).toBeGreaterThan(0)
+    // The computer changes a record: the next pulls (the scheduler's 30 s, its retries) bring it with the saved link.
+    drive.put(`${FOLDER}/${REQ}`, record('b'))
+    await engine.pull()
+    await engine.pull()
+    expect(local(REQ)).toBe(record('b'))
+    expect(fullTries).toBe(tried)
+    // After the pause: the whole folder listed again (and, when it goes through, not again for a day).
+    now += FULL_RETRY_MS
+    refuseFull = false
+    drive.rename(`${FOLDER}/${REQ}`, 'Inne/r1.json')
+    await engine.pull()
+    expect(local(REQ)).toBeNull()
+    const listed = fulls
+    await engine.pull()
+    expect(fulls).toBe(listed)
+  })
+})
+
+describe('P-46: nowe foldery w delcie', () => {
+  it('lista dzieci nowego folderu odmówiona (403): pobranie idzie dalej, link delty stoi – następne pobranie bierze folder', async () => {
+    drive.put('Kopia/projekt/a.json', '{"a":1}')
+    let refuse = false
+    const engine = await engineFor(async (req) => {
+      const u = new URL(req.url)
+      if (refuse && /\/children$/.test(u.pathname)) return { status: 403, headers: { 'content-type': 'application/json' }, json: { error: { code: 'accessDenied', message: 'no' } } }
+      return drive.http(req)
+    })
+    await engine.pull()
+    const link = await state.get('deltaLink')
+    drive.rename('Kopia/projekt', `${FOLDER}/projekt`)
+    drive.put(`${FOLDER}/${REQ}`, record('b'))
+    refuse = true
+    await engine.pull()
+    expect(local(REQ)).toBe(record('b'))
+    expect(await state.get('deltaLink')).toBe(link)
+    refuse = false
+    await engine.pull()
+    expect(local('projekt/a.json')).toBe('{"a":1}')
+  })
+
+  it('wiele nowych folderów naraz: zamiast listy dzieci każdego – jedna pełna lista folderu', async () => {
+    const n = NEW_FOLDERS_LISTED + 5
+    for (let i = 0; i < n; i++) drive.put(`Kopia/p${i}/a.json`, `{"p":${i}}`)
+    const engine = await engineFor()
+    await engine.pull()
+    for (let i = 0; i < n; i++) drive.rename(`Kopia/p${i}`, `${FOLDER}/p${i}`)
+    const from = drive.log.length
+    await engine.pull()
+    const asked = drive.log.slice(from)
+    expect(asked.filter((l) => /\/children$/.test(l)).length).toBeLessThanOrEqual(NEW_FOLDERS_LISTED)
+    for (let i = 0; i < n; i++) expect(local(`p${i}/a.json`)).toBe(`{"p":${i}}`)
   })
 })

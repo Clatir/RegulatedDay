@@ -26,9 +26,10 @@ import { quickSavedText } from '@shared/quickSaid'
 import { QuickApp } from '@renderer/widget/QuickApp'
 import { ScrollAway } from '@renderer/components/ScrollAway'
 import { usePhoneChrome } from '@renderer/store/phoneChrome'
-import { dismissMessage, dismissNotes, dismissVersionWarning, useBanners, WHATS_NEW_EMPTY } from '../banners'
+import { dismissMessage, dismissNotes, dismissStorage, dismissVersionWarning, useBanners, WHATS_NEW_EMPTY } from '../banners'
 import { phoneHost } from '../hostRef'
 import { usePhone } from '../phone'
+import { leftText } from '../sync/scheduler'
 import { PhoneSettings, syncText } from './PhoneSettings'
 import { useScrollAway } from './scrollAway'
 
@@ -98,6 +99,22 @@ function SyncLine() {
   )
 }
 
+/**
+ * D885: a run that left records as copies (gone from the data folder on a computer, changed here) says it once – a toast of
+ * its own, whatever screen is open. Rendered outside the hidden window.
+ */
+export function LeftNotice() {
+  const left = usePhone((s) => s.sync.left)
+  const told = useRef(left)
+  useEffect(() => {
+    if (left === told.current) return
+    told.current = left
+    const text = leftText(left)
+    if (text) toast(text, 'info', 10_000)
+  }, [left])
+  return null
+}
+
 /** „×” of the banners at the top (D826, D828, D829): a touch target of 44 px. */
 function DismissButton({ onClick, testId }: { onClick: () => void; testId: string }) {
   return (
@@ -146,15 +163,28 @@ export function NotesBanner() {
   )
 }
 
-/** The red message under the sync line; „×” (D828) hides it while it stands – a message changed or gone and back shows again (T4382, `banners.ts`). */
+/**
+ * The red message under the sync line; „×” (D828) hides it while it stands – a message changed or gone and back shows again
+ * (T4382, `banners.ts`). Above it the bar of the phone's storage (D834) – its own line, closed the same way.
+ */
 export function MessageBanner() {
   const message = usePhone((s) => s.message)
+  const storage = usePhone((s) => s.storageBar)
   const dismissed = useBanners((s) => s.messageDismissed)
-  if (!message || message === dismissed) return null
+  const storageDismissed = useBanners((s) => s.storageDismissed)
   return (
-    <div className="flex shrink-0 items-start border-b border-line pl-3 text-[12.5px] text-rose" data-testid="phone-message">
-      <span className="min-w-0 flex-1 py-2">{message}</span>
-      <DismissButton onClick={() => dismissMessage(message)} testId="phone-message-dismiss" />
+    <>
+      {storage && storage !== storageDismissed && <RedLine text={storage} testId="phone-storage" onDismiss={() => dismissStorage(storage)} />}
+      {message && message !== dismissed && <RedLine text={message} testId="phone-message" onDismiss={() => dismissMessage(message)} />}
+    </>
+  )
+}
+
+function RedLine({ text, testId, onDismiss }: { text: string; testId: string; onDismiss: () => void }) {
+  return (
+    <div className="flex shrink-0 items-start border-b border-line pl-3 text-[12.5px] text-rose" data-testid={testId}>
+      <span className="min-w-0 flex-1 py-2">{text}</span>
+      <DismissButton onClick={onDismiss} testId={`${testId}-dismiss`} />
     </div>
   )
 }
@@ -319,6 +349,7 @@ export function Shell() {
       <BottomNav />
       <QuickSheet />
       {/* Outside the hidden window: the messages are seen under „Więcej” and the phone's settings too (the quick entry's „Dodano do Skrzynki”). */}
+      <LeftNotice />
       <Toasts />
     </div>
   )

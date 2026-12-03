@@ -31,6 +31,17 @@ export class NetworkError extends Error {
   }
 }
 
+/**
+ * A request given up for no answer in time (`fetchHttp`, P-14): no connection as any other – but never a refusal of the item
+ * asked for (`GraphClient.content`), and a large file's upload that did not make it is that file's failure (the engine's push).
+ */
+export class TimeoutError extends NetworkError {
+  constructor(message = TIMEOUT_TEXT) {
+    super(message)
+    this.name = 'TimeoutError'
+  }
+}
+
 function lowerHeaders(h: Headers | Record<string, string> | undefined): Record<string, string> {
   const out: Record<string, string> = {}
   if (!h) return out
@@ -42,14 +53,17 @@ function lowerHeaders(h: Headers | Record<string, string> | undefined): Record<s
   return out
 }
 
+const TIMEOUT_TEXT = 'Brak odpowiedzi OneDrive (połączenie zerwane albo bardzo wolne).'
+
 const isJson = (headers: Record<string, string>) => /json/i.test(headers['content-type'] ?? '')
 
 /** The longest wait for an answer to begin (P-14), and for the next bytes of its body. */
 export const REPLY_MS = 60_000
-/** The slowest upload still waited for: one more second for every this many bytes of a request's body (P-14). */
-export const UPLOAD_BYTES_PER_S = 16 * 1024
-
-const TIMEOUT_TEXT = 'Brak odpowiedzi OneDrive (połączenie zerwane albo bardzo wolne).'
+/**
+ * The slowest upload still waited for: one more second for every this many bytes of a request's body (P-14) – a mobile uplink
+ * of a weak signal sends a few KiB a second; a part of 3.2 MiB (`UPLOAD_PART`) waits up to ~14 min.
+ */
+export const UPLOAD_BYTES_PER_S = 4 * 1024
 
 /** An answer's body, read while its bytes keep coming: `arm` before each read (no bytes in time – the request is aborted). */
 async function bodyOf(res: Response, arm: () => void): Promise<Uint8Array> {
@@ -76,7 +90,8 @@ async function bodyOf(res: Response, arm: () => void): Promise<Uint8Array> {
 /**
  * `fetch` (WKWebView on the phone, the tests' browser and Node). A connection dead without an error never holds the sync
  * (P-14 – WebKit's own limit on iOS is endless): no answer within `REPLY_MS` (and a second more per `UPLOAD_BYTES_PER_S` of the
- * body sent), or no bytes of its body for `REPLY_MS` – the request is aborted, a `NetworkError` (as a body that breaks off).
+ * body sent), or no bytes of its body for `REPLY_MS` – the request is aborted, a `TimeoutError` (a `NetworkError`, as a body
+ * that breaks off).
  */
 export const fetchHttp: Http = async (req) => {
   const ctrl = new AbortController()
@@ -92,7 +107,7 @@ export const fetchHttp: Http = async (req) => {
       arm(REPLY_MS + Math.ceil(sent / UPLOAD_BYTES_PER_S) * 1000)
       res = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body as BodyInit | undefined, redirect: 'follow', signal: ctrl.signal })
     } catch (e) {
-      if (ctrl.signal.aborted) throw new NetworkError(TIMEOUT_TEXT)
+      if (ctrl.signal.aborted) throw new TimeoutError()
       throw new NetworkError(e instanceof Error ? `Brak połączenia (${e.message}).` : undefined)
     }
     const headers = lowerHeaders(res.headers)
@@ -100,7 +115,7 @@ export const fetchHttp: Http = async (req) => {
     try {
       buf = await bodyOf(res, () => arm(REPLY_MS))
     } catch (e) {
-      if (ctrl.signal.aborted) throw new NetworkError(TIMEOUT_TEXT)
+      if (ctrl.signal.aborted) throw new TimeoutError()
       throw new NetworkError(e instanceof Error ? `Połączenie przerwane (${e.message}).` : undefined)
     }
     return answerOf(req, res.status, headers, buf)

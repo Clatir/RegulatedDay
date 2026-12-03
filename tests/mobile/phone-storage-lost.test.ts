@@ -53,6 +53,13 @@ const state = () => phone.usePhone.getState()
 const deltas = () => drive.log.filter((l) => /\/delta$/.test(l)).length
 const settled = () => vi.waitFor(() => expect(state().sync).toMatchObject({ state: 'idle', progress: null }), { timeout: 10_000 })
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms))
+/** The red bars shown: the connecting screens' message and the storage's own bar (D834). */
+const bars = () => [state().message, state().storageBar]
+/** No run of the sync under way (the runs a change asked for 1,5 s later – done too). */
+const quiet = async () => {
+  await tick(1600)
+  await vi.waitFor(() => expect(state().sync.state).not.toBe('syncing'), { timeout: 10_000 })
+}
 
 async function load(): Promise<void> {
   vi.resetModules()
@@ -165,18 +172,119 @@ describe('P-1 (FV-1): połączenie z IndexedDB zerwane w tle', () => {
     const sync = state().sync
     expect(sync).toMatchObject({ state: 'error', pending: 0 })
     expect(sync.message).toMatch(/^Pamięć telefonu/)
-    expect(state().message).toBe(phone.STORAGE_RESTART)
+    expect(bars()).toContain(phone.STORAGE_RESTART)
     // The storage works again (a new connection): the next run keeps what memory has, the bar goes.
     lost = false
     await phone.syncNow()
     expect(state().sync.state).toBe('idle')
-    expect(state().message).toBeNull()
+    expect(bars()).toEqual([null, null])
     expect(await inDb(TITLE)).toBe(true)
   }, 60_000)
 
   it('pamięć nie otworzyła się przy starcie: lustro w pamięci od razu z czerwonym paskiem (D834)', async () => {
     delete (globalThis as { indexedDB?: unknown }).indexedDB
     await phone.startPhone(host, platform())
-    expect(state().message).toBe(phone.STORAGE_RESTART)
+    expect(bars()).toContain(phone.STORAGE_RESTART)
   })
+})
+
+describe('D834: pasek pamięci obok innych komunikatów', () => {
+  async function connected(): Promise<void> {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state().found?.length).toBe(1))
+    expect(await phone.chooseFolder(state().found![0]!)).toBe(true)
+    await settled()
+    await quiet()
+  }
+
+  it('pamięć nie otworzyła się przy starcie: pasek zostaje po zalogowaniu i otwarciu folderu', async () => {
+    delete (globalThis as { indexedDB?: unknown }).indexedDB
+    await phone.startPhone(host, platform())
+    expect(bars()).toContain(phone.STORAGE_RESTART)
+    expect(await phone.signIn()).toBe(true)
+    expect(bars()).toContain(phone.STORAGE_RESTART)
+    await vi.waitFor(() => expect(state().found?.length).toBe(1))
+    expect(await phone.chooseFolder(state().found![0]!)).toBe(true)
+    expect(state().phase).toBe('ready')
+    expect(bars()).toContain(phone.STORAGE_RESTART)
+  }, 60_000)
+
+  it('inny komunikat stoi: pasek pamięci go nie zastępuje ani nie gasi', async () => {
+    await connected()
+    const OTHER = 'Folder danych nie otworzył się.'
+    phone.usePhone.setState({ message: OTHER })
+    lost = true
+    expect((await host.api.quickAdd(TITLE)).ok).toBe(true)
+    await phone.syncNow().catch(() => undefined)
+    await quiet()
+    await phone.syncNow().catch(() => undefined)
+    await quiet()
+    expect(state().sync).toMatchObject({ state: 'error', pending: 0 })
+    expect(bars()).toEqual([OTHER, phone.STORAGE_RESTART])
+    lost = false
+    await phone.syncNow()
+    await quiet()
+    expect(bars()).toEqual([OTHER, null])
+  }, 60_000)
+
+  it('pamięć odcięta, a zauważa to tylko stan synchronizacji (nic nie czeka, żaden zapis lustra): pasek', async () => {
+    await connected()
+    lost = true
+    await phone.syncNow()
+    await quiet()
+    expect(state().sync.state).toBe('error')
+    expect(bars()).toContain(phone.STORAGE_RESTART)
+  }, 60_000)
+
+  it('stan synchronizacji nie wczytał się, bo pamięć odcięta: komunikat pamięci (bez „Stan synchronizacji…” przed nim)', async () => {
+    await connected()
+    // iOS ends the app; the next start finds the storage working for the mirror's load, then lost before the sync's state.
+    await host.close()
+    await load()
+    const plat = platform()
+    const get = plat.kv.get
+    plat.kv.get = async (k) => {
+      if (k === 'rd.phone.folder') lost = true
+      return get(k)
+    }
+    await phone.startPhone(host, plat)
+    await phone.syncNow()
+    await quiet()
+    expect(state().sync.message).toMatch(/^Pamięć telefonu/)
+    expect(bars()).toContain(phone.STORAGE_RESTART)
+  }, 60_000)
+
+  it('stan synchronizacji nie wczytał się, bo pamięć odcięta: zmiana zrobiona tutaj i tak idzie na OneDrive (D834)', async () => {
+    await connected()
+    await host.close()
+    await load()
+    const plat = platform()
+    const get = plat.kv.get
+    plat.kv.get = async (k) => {
+      if (k === 'rd.phone.folder') lost = true
+      return get(k)
+    }
+    await phone.startPhone(host, plat)
+    expect((await host.api.quickAdd(TITLE)).ok).toBe(true)
+    await phone.syncNow().catch(() => undefined)
+    await quiet()
+    expect(state().sync.message).toMatch(/^Pamięć telefonu/)
+    expect(onDrive(TITLE)).toBe(true)
+  }, 60_000)
+
+  it('zapis lustra nieudany między przebiegami, potem zmiana bez niczego do wysłania (obecność): pasek, nie „pamięć znowu działa”', async () => {
+    await connected()
+    const fs = await import('../../src/mobile/node/fs')
+    const own = `/rd/.presence/${PHONE}.json`
+    const told = () => vi.mocked(console.error).mock.calls.filter((c) => c[0] === 'pamięć telefonu nie zapisała zmian').length
+    lost = true
+    fs.writeFileSync(own, presence(PHONE, 'used', Date.now()))
+    await vi.waitFor(() => expect(told()).toBeGreaterThan(0))
+    await tick(20)
+    // A change not counted as waiting (the phone's presence): the line's update is no run that went through.
+    fs.writeFileSync(own, presence(PHONE, 'used', Date.now() + 1))
+    expect(state().sync).toMatchObject({ state: 'idle', pending: 0 })
+    expect(bars()).toContain(phone.STORAGE_RESTART)
+  }, 60_000)
 })

@@ -5,7 +5,7 @@
  * taken whose answer was lost goes on from where the session stands, a session given up is cancelled), a removal. Throttling (429 / 503) waits as long as Graph says, a server's hiccup is tried again, an expired token is
  * renewed once.
  */
-import { NetworkError, type Http, type HttpResponse } from './http'
+import { NetworkError, TimeoutError, type Http, type HttpResponse } from './http'
 
 export const GRAPH_BASE = 'https://graph.microsoft.com/v1.0'
 
@@ -67,7 +67,9 @@ export class GraphError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
-    message: string
+    message: string,
+    /** The wait OneDrive asked for (`Retry-After`, seconds; null – none asked): throttled (429, 503 with it). */
+    readonly retryAfter: number | null = null
   ) {
     super(message)
     this.name = 'GraphError'
@@ -86,6 +88,7 @@ export function graphErrorText(e: GraphError): string {
   if (e.status === 429) return 'OneDrive ogranicza liczbę żądań – spróbuję ponownie za chwilę.'
   // The file there, its content not given (T4374): a file's error tried again – never „gone” (a 404 would drop it here).
   if (e.code === 'noDownloadUrl') return 'OneDrive nie podał treści pliku.'
+  if (e.code === UPLOAD_TIMEOUT) return 'Plik nie zdążył się wysłać (wolne połączenie) – spróbuję ponownie.'
   if (e.status >= 500) return `OneDrive chwilowo nie działa (błąd ${e.status}) – spróbuję ponownie.`
   switch (e.status) {
     case 400:
@@ -105,6 +108,12 @@ export function graphErrorText(e: GraphError): string {
       return `OneDrive odpowiedział błędem ${e.status}.`
   }
 }
+
+/** A large file's upload given up for no answer in time (`TimeoutError`): that file's failure – the next changes still go. */
+export const UPLOAD_TIMEOUT = 'uploadTimeout'
+
+/** OneDrive limits the requests now (429, or 503 with `Retry-After`): nothing more is asked of it in this run. */
+export const isThrottled = (e: unknown): boolean => e instanceof GraphError && (e.status === 429 || (e.status === 503 && e.retryAfter != null))
 
 /**
  * A failure of one file only (refused, too large, locked, gone – 4xx): the run reports it and goes on with the rest.
@@ -140,10 +149,20 @@ const encodePath = (rel: string) =>
     .map((s) => encodeURIComponent(s))
     .join('/')
 
+/** `Retry-After` in seconds (a number or an HTTP date); null – none given. */
+function retryAfterOf(res: HttpResponse): number | null {
+  const raw = res.headers['retry-after']?.trim()
+  if (!raw) return null
+  const s = Number(raw)
+  if (Number.isFinite(s)) return Math.max(0, s)
+  const at = Date.parse(raw)
+  return Number.isFinite(at) ? Math.max(0, Math.round((at - Date.now()) / 1000)) : 0
+}
+
 function errorOf(res: HttpResponse): GraphError {
   const body = res.json as { error?: { code?: string; message?: string } } | undefined
   const code = body?.error?.code ?? `http${res.status}`
-  return new GraphError(res.status, code, body?.error?.message ?? `OneDrive odpowiedział błędem ${res.status}.`)
+  return new GraphError(res.status, code, body?.error?.message ?? `OneDrive odpowiedział błędem ${res.status}.`, retryAfterOf(res))
 }
 
 export class GraphClient {
@@ -289,14 +308,15 @@ export class GraphClient {
   /**
    * A file's content through Graph (`/content` – a redirect to the file followed), with the token (T4374). The redirect
    * may be refused to the WebView (CORS): the file's error then (tried again in the next pull), never „no connection” –
-   * the item was just read, and a pull stopped for one file would never sync the others.
+   * the item was just read, and a pull stopped for one file would never sync the others. No answer in time (`TimeoutError`)
+   * is no refusal: the connection – the pull stops as for any request.
    */
   private async content(id: string): Promise<Uint8Array> {
     let res: HttpResponse
     try {
       res = await this.request('GET', `/me/drive/items/${id}/content`, { bytes: true })
     } catch (e) {
-      if (e instanceof NetworkError) throw new GraphError(424, 'noDownloadUrl', 'OneDrive nie podał adresu pliku.')
+      if (e instanceof NetworkError && !(e instanceof TimeoutError)) throw new GraphError(424, 'noDownloadUrl', 'OneDrive nie podał adresu pliku.')
       throw e
     }
     if (res.status >= 200 && res.status < 300 && res.bytes) return res.bytes

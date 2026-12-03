@@ -23,19 +23,22 @@ export interface BannersState {
   warnDismissed: string | null
   /** The text of the red message closed with „×” while it stands (in memory – a start of the app begins with the connection's own state). */
   messageDismissed: string | null
+  /** The same for the bar of the phone's storage (D834, its own beside the message). */
+  storageDismissed: string | null
   /** „Co nowego” of this version, until it is closed. */
   notes: { version: string; text: string } | null
 }
 
-const FRESH: BannersState = { loaded: false, warnDismissed: null, messageDismissed: null, notes: null }
+const FRESH: BannersState = { loaded: false, warnDismissed: null, messageDismissed: null, storageDismissed: null, notes: null }
 
 export const useBanners = create<BannersState>(() => FRESH)
 
 // T4382: the closed message's occurrence ends when the message changes – gone (the same error after „Spróbuj ponownie” is a new one) or
 // another text; heard here, not by the banner, so also while the shell is not on the screen (the phone's start, the sign-in).
 usePhone.subscribe((s, prev) => {
-  const closed = useBanners.getState().messageDismissed
-  if (s.message !== prev.message && closed !== null && s.message !== closed) useBanners.setState({ messageDismissed: null })
+  const { messageDismissed, storageDismissed } = useBanners.getState()
+  if (s.message !== prev.message && messageDismissed !== null && s.message !== messageDismissed) useBanners.setState({ messageDismissed: null })
+  if (s.storageBar !== prev.storageBar && storageDismissed !== null && s.storageBar !== storageDismissed) useBanners.setState({ storageDismissed: null })
 })
 
 let store: KeyValue | null = null
@@ -74,6 +77,10 @@ export function dismissVersionWarning(key: string): void {
 
 export function dismissMessage(text: string): void {
   useBanners.setState({ messageDismissed: text })
+}
+
+export function dismissStorage(text: string): void {
+  useBanners.setState({ storageDismissed: text })
 }
 
 export function dismissNotes(): void {

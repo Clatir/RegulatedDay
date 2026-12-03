@@ -2,16 +2,16 @@
 /**
  * When the phone syncs (T4000): a change made here goes up after a moment, OneDrive is asked every half minute while the
  * app is in front, at its return to the front and on demand; one run at a time (pull, then push – also when the pull failed
- * otherwise than for the connection or the sign-in: the changes made here never wait for a file OneDrive will not give,
- * D834, P-12; going to the background – push first, P-13). Without a connection
+ * otherwise than for the connection, the sign-in or OneDrive's limit of requests: the changes made here never wait for a file
+ * OneDrive will not give, D834, P-12; going to the background – push first, P-13). Without a connection
  * it waits longer each time – the half-minute asking and a change made here wait for the pause too (only the user's „now”
  * and the return to the front do not); a sign-in needed stops it until the user signs in again. Graph's errors are told in
  * Polish (`graphErrorText`), the error itself goes to `onError` (the log).
  */
-import { AuthError, GraphError, graphErrorText } from './graph'
+import { AuthError, GraphError, graphErrorText, isThrottled } from './graph'
 import { NetworkError } from './http'
 import { SignInError } from './auth'
-import { RootGoneError, type FailedFile, type PullResult, type PushResult, type SyncEngine } from './engine'
+import { RootGoneError, UnkeptPushError, type FailedFile, type LeftRecord, type PullResult, type PushResult, type SyncEngine } from './engine'
 
 export type SyncState = 'idle' | 'syncing' | 'offline' | 'auth' | 'error'
 
@@ -28,6 +28,8 @@ export interface SyncStatus {
   copies: string[]
   /** Files OneDrive refused in the latest run (the rest went through; they are tried again in the next one). */
   failed: FailedFile[]
+  /** Records gone from the data folder on a computer whose change here stayed a copy – the latest run's (D885, `leftText`). */
+  left: LeftRecord[]
 }
 
 export interface SchedulerOptions {
@@ -40,6 +42,11 @@ export interface SchedulerOptions {
   beforeRun?: () => Promise<void>
   /** A run failed or skipped files: the error as it came (Graph's own text) for the log. */
   onError?: (e: unknown) => void
+  /**
+   * `beforeRun` failed with this – the changes made here go up all the same (the phone's storage, D834); any other failure of
+   * it – nothing is sent in that run (the engine's state was never read).
+   */
+  sendsUnready?: (e: unknown) => boolean
 }
 
 /** The files a run skipped, in one line of the status. */
@@ -50,11 +57,22 @@ function failedText(failed: readonly FailedFile[]): string | null {
   return `Nie udało się zsynchronizować ${failed.length} ${failed.length === 1 ? 'pliku' : 'plików'}: ${first.rel} – ${first.message}${more}`
 }
 
-/** A pull's failure after which the changes made here still go up (P-12): any but no connection, the sign-in and the folder gone. */
-const sendsAnyway = (e: unknown): boolean => !(e instanceof NetworkError || e instanceof AuthError || e instanceof SignInError || e instanceof RootGoneError)
+/** The records a run left as copies (D885) in one short line – the toast of the phone's shell. */
+export function leftText(left: readonly LeftRecord[]): string | null {
+  if (!left.length) return null
+  const first = left[0]!
+  const more = left.length > 1 ? ` (i ${left.length - 1} więcej)` : ''
+  return `${first.rel} zniknął z folderu danych na komputerze (przeniesiony albo usunięty) – zmiana z telefonu została jako kopia ${first.copy}${more}.`
+}
+
+/**
+ * A pull's failure after which the changes made here still go up (P-12): any but no connection, the sign-in, the folder gone
+ * and OneDrive limiting the requests (429, 503 with `Retry-After` – the push would only double the load and wait as long).
+ */
+const sendsAnyway = (e: unknown): boolean => !(e instanceof NetworkError || e instanceof AuthError || e instanceof SignInError || e instanceof RootGoneError || isThrottled(e))
 
 export class SyncScheduler {
-  status: SyncStatus = { state: 'idle', pending: 0, lastSync: null, message: null, progress: null, copies: [], failed: [] }
+  status: SyncStatus = { state: 'idle', pending: 0, lastSync: null, message: null, progress: null, copies: [], failed: [], left: [] }
   private timer: ReturnType<typeof setTimeout> | null = null
   private interval: ReturnType<typeof setInterval> | null = null
   private running: Promise<void> | null = null
@@ -161,46 +179,71 @@ export class SyncScheduler {
   private async run(pushFirst: boolean): Promise<void> {
     if (this.status.state === 'auth') return
     this.set({ state: 'syncing', message: null })
+    // What the run's pull and pushes did – told also when the run fails after them (the phone's storage, D834).
+    const copies: string[] = []
+    const failed: FailedFile[] = []
+    const left: LeftRecord[] = []
+    const took = (r: PullResult | PushResult): void => {
+      copies.push(...r.copies)
+      failed.push(...r.failed)
+      left.push(...r.left)
+    }
+    const push = async (): Promise<void> => {
+      try {
+        took(await this.engine.push())
+      } catch (e) {
+        // Sent, its marks not kept (P-1, D834): its copies and refused files all the same.
+        if (e instanceof UnkeptPushError) took(e.result)
+        throw e
+      }
+    }
     try {
-      let pulled: PullResult
-      let early: PushResult | null = null
       let earlyFailed = false
       try {
-        await this.o.beforeRun?.()
+        // The engine's state not read (`beforeRun`): nothing sent on it – unless the failure says otherwise (the storage, D834).
+        await this.o.beforeRun?.().catch((e: unknown) => {
+          if (!this.o.sendsUnready?.(e)) earlyFailed = true
+          throw e
+        })
         if (pushFirst)
-          early = await this.engine.push().catch((e: unknown) => {
+          await push().catch((e: unknown) => {
             earlyFailed = true
             throw e
           })
-        pulled = await this.engine.pull((done, total) => this.set({ progress: total > 20 ? { done, total } : null }))
+        took(await this.engine.pull((done, total) => this.set({ progress: total > 20 ? { done, total } : null })))
       } catch (e) {
         // The pull failed (a file OneDrive keeps refusing with 5xx, the phone's storage – P-1, D834, P-12): the changes made here
         // go up anyway (`If-Match` keeps OneDrive's newer versions) – not without a connection or a sign-in, nor into a folder
-        // gone; the run still fails with the pull's error.
-        if (!earlyFailed && sendsAnyway(e)) await this.engine.push().catch(() => undefined)
+        // gone, nor while OneDrive limits the requests; the run still fails with the pull's error – or with the push's, when that
+        // one found no connection or sign-in.
+        if (!earlyFailed && sendsAnyway(e))
+          await push().catch((pe: unknown) => {
+            if (!sendsAnyway(pe)) throw pe
+          })
         throw e
       }
-      const pushed = await this.engine.push()
+      await push()
       this.failures = 0
       this.nextAllowedAt = 0
-      const failed = [...pulled.failed, ...pushed.failed]
       for (const f of failed) this.o.onError?.(f.error)
-      this.set({ state: 'idle', progress: null, lastSync: new Date().toISOString(), pending: this.engine.pending(), copies: [...(early?.copies ?? []), ...pulled.copies, ...pushed.copies], failed, message: failedText(failed) })
+      this.set({ state: 'idle', progress: null, lastSync: new Date().toISOString(), pending: this.engine.pending(), copies, failed, left, message: failedText(failed) })
     } catch (e) {
       this.o.onError?.(e)
+      for (const f of failed) this.o.onError?.(f.error)
       this.failures++
       const wait = this.backoff[Math.min(this.failures - 1, this.backoff.length - 1)]!
+      const done = { progress: null, pending: this.engine.pending(), copies, failed, left }
       if (e instanceof AuthError || e instanceof SignInError) {
-        this.set({ state: 'auth', progress: null, pending: this.engine.pending(), message: e.message })
+        this.set({ ...done, state: 'auth', message: e.message })
         return
       }
-      if (e instanceof NetworkError) this.set({ state: 'offline', progress: null, pending: this.engine.pending(), message: 'Brak połączenia – zmiany czekają na telefonie i pójdą, gdy wróci sieć.' })
+      if (e instanceof NetworkError) this.set({ ...done, state: 'offline', message: 'Brak połączenia – zmiany czekają na telefonie i pójdą, gdy wróci sieć.' })
       else if (e instanceof RootGoneError) {
-        this.set({ state: 'error', progress: null, pending: this.engine.pending(), message: e.message })
+        this.set({ ...done, state: 'error', message: e.message })
         return
       } else {
         const msg = e instanceof GraphError ? graphErrorText(e) : e instanceof Error ? e.message : String(e)
-        this.set({ state: 'error', progress: null, pending: this.engine.pending(), message: msg })
+        this.set({ ...done, state: 'error', message: msg })
       }
       this.nextAllowedAt = Date.now() + wait
       if (!this.stopped) {
