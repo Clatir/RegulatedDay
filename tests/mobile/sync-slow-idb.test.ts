@@ -1,14 +1,7 @@
-// FS-6 – docelowo: tests/mobile/ (np. dopisać do tests/mobile/sync.test.ts i tests/mobile/host.test.ts; importy jak z tego katalogu).
-// Uruchomienie: npx vitest run tests/mobile/<plik>.test.ts --reporter=dot
-// Wolny zapis IndexedDB (jak na iOS – milisekundy) modeluje SlowIdb: jeden zapis czeka na release().
-// Na fa5417cc padają oba przypadki:
-//   (a) AssertionError: expected [ …(2) ] to include '{"schema":1,"id":"r1","note":"telefon…'
-//       (plik = wersja komputera z dirty 0, kopia -IPHONE- = „telefon 1”; druga zmiana telefonu nigdzie – takeRemote
-//       czeka na zapis kopii, potem applyRemote kładzie OneDrive na nowszą zmianę)
-//   (c) AssertionError: {"status":"applied","wakeMin":450,"w1":60,"copies":[]}: expected false to be true
-//       (kolejka edycji czyta dzień, czeka na migawkę historii; w tym czasie pobranie kładzie wersję komputera (w1 = 90);
-//       zapis kolejki ją nadpisuje i dziedziczy jej eTag – If-Match przechodzi, zmiana komputera ginie bez kopii i pytania;
-//       PhoneHost.applyExternal nie idzie przez queue.exclusive)
+// Review of the phone, FS-6: IndexedDB as slow as on iOS (milliseconds) – `SlowIdb` holds one write until `release()`.
+// (a) P-10: `takeRemote` – a change of the phone laid while the -IPHONE- copy's write waits stays (in the file, to send).
+// (c) P-9: the sync's writes go in the turn of the folder's queue of edits (`PhoneHost.applyExternal` – `queue.exclusive`):
+// an edit's read and write of a record never have the computer's version laid in between (its change lost without a copy).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
@@ -54,7 +47,7 @@ let now: number
 
 const graphOf = () => new GraphClient({ http: drive.http, token: async () => drive.token, renew: async () => false, base: drive.base, sleep: async () => undefined })
 
-describe('FS-6 (a): takeRemote – zmiana telefonu w czasie zapisu kopii -IPHONE-', () => {
+describe('P-10 (FS-6 a): takeRemote – zmiana telefonu w czasie zapisu kopii -IPHONE-', () => {
   const FOLDER = 'Regulated Day'
   const REQ = paths.record('request', 'r1')
   const record = (note: string) => `${JSON.stringify({ schema: 1, id: 'r1', note })}\n`
@@ -92,12 +85,12 @@ describe('FS-6 (a): takeRemote – zmiana telefonu w czasie zapisu kopii -IPHONE
       const e = vfs.get(absOf(rel))
       return e?.data ? dec.decode(e.data) : null
     })
-    // On fa5417cc: the file is the computer's (dirty 0 – nothing to send), the copy the first change; „telefon 2” nowhere.
+    // Before P-10: the file was the computer's (dirty 0 – nothing to send), the copy the first change; „telefon 2” nowhere.
     expect(texts).toContain(record('telefon 2'))
   })
 })
 
-describe('FS-6 (c): kolejka edycji telefonu i pobranie zmiany komputera tego samego rekordu', () => {
+describe('P-9 (FS-6 c): kolejka edycji telefonu i pobranie zmiany komputera tego samego rekordu', () => {
   const FOLDER = 'Dokumenty/Regulated Day'
   let kv: Map<string, string>
   let host: PhoneHost | null = null
@@ -142,8 +135,19 @@ describe('FS-6 (c): kolejka edycji telefonu i pobranie zmiany komputera tego sam
       newId: () => 'iphone-a1b2c3'
     })
     const h = host
-    // As phone.ts startSync: the sync's writes go through the host (`apply: host.applyExternal`).
-    const engine = new SyncEngine({ vfs, graph: graphOf(), state: new MemorySyncPersistence(), rootId: drive.find(FOLDER)!.id, now: () => now, apply: h.applyExternal })
+    // As phone.ts startSync: the sync's writes go through the host (`apply: host.applyExternal`); `asked` – the sync wants to write.
+    let asked = 0
+    const engine = new SyncEngine({
+      vfs,
+      graph: graphOf(),
+      state: new MemorySyncPersistence(),
+      rootId: drive.find(FOLDER)!.id,
+      now: () => now,
+      apply: (rels, write) => {
+        asked++
+        return h.applyExternal(rels, write)
+      }
+    })
     await engine.init()
     await engine.pull()
     await h.load()
@@ -156,9 +160,11 @@ describe('FS-6 (c): kolejka edycji telefonu i pobranie zmiany komputera tego sam
     idb.holdWhen = (p) => p.startsWith('/rd/.history/')
     const editing = h.api.edit([{ rel, edits: [{ path: ['wakeMin'], base: 420, value: 450 }] }])
     await vi.waitFor(() => expect(idb.held).toBe(1))
-    // The sync's pull runs now: the computer's version lands in the mirror (memory at once).
+    // The sync's pull runs now and asks to lay the computer's version (before P-9: laid in memory at once, between the queue's
+    // read of the day and its write; now it waits for the queue's turn).
+    const before = asked
     const pulling = engine.pull()
-    await vi.waitFor(() => expect(dec.decode(vfs.get(absOf(rel))!.data!)).toContain('"durationMin":90'))
+    await vi.waitFor(() => expect(asked).toBeGreaterThan(before))
     idb.release()
     const [out] = await editing
     const pulled = await pulling
@@ -170,7 +176,7 @@ describe('FS-6 (c): kolejka edycji telefonu i pobranie zmiany komputera tego sam
     const bothInFile = remote.wakeMin === 450 && remote.blocks[0]!.durationMin === 90
     const nothingLost = bothInFile || copies.length > 0 || pulled.copies.length > 0 || out!.status === 'conflict'
     const seen = JSON.stringify({ status: out!.status, wakeMin: remote.wakeMin, w1: remote.blocks[0]!.durationMin, copies })
-    // On fa5417cc: {"status":"applied","wakeMin":450,"w1":60,"copies":[]} – the computer's 90 gone, no copy, no question.
+    // Before P-9: {"status":"applied","wakeMin":450,"w1":60,"copies":[]} – the computer's 90 gone, no copy, no question.
     expect(nothingLost, seen).toBe(true)
   })
 })

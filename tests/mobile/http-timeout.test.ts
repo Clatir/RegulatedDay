@@ -1,17 +1,12 @@
-// Docelowo: tests/mobile/fs8-request-timeout.test.ts (projekt vitest „mobile”; importy względne jak z tests/mobile/).
-// Uruchomienie: npx vitest run tests/mobile/fs8-request-timeout.test.ts --reporter=dot
-// Na fa5417cc (kontrola przechodzi, trzy pozostałe padają):
-//   × fetchHttp: żądanie, na które nic nie przychodzi, …  → expected 'w toku' to be an instance of NetworkError
-//   × harmonogram: zawieszona delta – po 5 min stan nie „syncing” …  → expected 'syncing' not to be 'syncing'
-//   × „Inny folder” i „Wyloguj” (stopSync → stop()) …  → expected false to be true
-// FS-8: an HTTP request of the sync that never ends (a connection dead without an error – WKWebView's own timeout on iOS is
-// INT_MAX, `fetch` has none) must not hold the sync, nor `stop()` (another folder, signing out) for ever.
+// P-14 (review of the phone, FS-8): an HTTP request of the sync that never ends (a connection dead without an error – WebKit's
+// own limit on iOS is endless, `fetch` has none) never holds the sync nor `stop()` (another folder, signing out): `fetchHttp`
+// aborts it – no answer within `REPLY_MS` (more for a large body), no bytes of a body for `REPLY_MS` – as a `NetworkError`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useVfs } from '../../src/mobile/node/fs'
 import { MemoryPersistence, Vfs } from '../../src/mobile/vfs/vfs'
 import { MemorySyncPersistence } from '../../src/mobile/sync/state'
 import { GraphClient } from '../../src/mobile/sync/graph'
-import { fetchHttp, NetworkError } from '../../src/mobile/sync/http'
+import { REPLY_MS, fetchHttp, NetworkError } from '../../src/mobile/sync/http'
 import { SyncEngine, syncedPath } from '../../src/mobile/sync/engine'
 import { SyncScheduler } from '../../src/mobile/sync/scheduler'
 import { FakeDrive } from './fakeGraph'
@@ -68,7 +63,7 @@ async function engineOver(): Promise<SyncEngine> {
   return engine
 }
 
-describe('FS-8: żądanie bez odpowiedzi nie zatrzymuje synchronizacji na zawsze', () => {
+describe('P-14 (FS-8): żądanie bez odpowiedzi nie zatrzymuje synchronizacji na zawsze', () => {
   it('kontrola: bez zawieszenia przebieg przez fetchHttp i atrapę OneDrive przechodzi', async () => {
     const f = fetchOver(drive, () => false)
     vi.stubGlobal('fetch', f.fn)
@@ -134,5 +129,51 @@ describe('FS-8: żądanie bez odpowiedzi nie zatrzymuje synchronizacji na zawsze
     void sched.stop().then(() => (stopped = true))
     await vi.advanceTimersByTimeAsync(5 * 60_000)
     expect(stopped).toBe(true)
+  })
+
+  it('fetchHttp: odpowiedź zaczęta, a jej treść staje – NetworkError po REPLY_MS bez nowych bajtów, nie surowy błąd WebKit', async () => {
+    let pull!: ReadableStreamDefaultController<Uint8Array>
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit = {}) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          pull = c
+          init.signal?.addEventListener('abort', () => c.error(new DOMException('The operation was aborted.', 'AbortError')))
+        }
+      })
+      return new Response(body, { status: 200, headers: { 'content-type': 'application/octet-stream' } })
+    })
+    let outcome: unknown = 'w toku'
+    void fetchHttp({ method: 'GET', url: `${drive.base}/__download/x`, responseType: 'bytes' }).then(
+      (r) => (outcome = r),
+      (e: unknown) => (outcome = e)
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    // Bytes keep coming for longer than the limit in all: no abort while they come.
+    for (let i = 0; i < 3; i++) {
+      pull.enqueue(new Uint8Array([i]))
+      await vi.advanceTimersByTimeAsync(REPLY_MS - 1000)
+    }
+    expect(outcome).toBe('w toku')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(outcome).toBeInstanceOf(NetworkError)
+  })
+
+  it('fetchHttp: duże wysyłanie czeka dłużej niż REPLY_MS na odpowiedź (sekunda na 16 KiB treści)', async () => {
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit = {}) => {
+      return new Promise<Response>((resolve, reject) => {
+        const t = setTimeout(() => resolve(new Response(JSON.stringify({ id: 'x' }), { status: 201, headers: { 'content-type': 'application/json' } })), REPLY_MS + 30_000)
+        init.signal?.addEventListener('abort', () => {
+          clearTimeout(t)
+          reject(new DOMException('The operation was aborted.', 'AbortError'))
+        })
+      })
+    })
+    let outcome: unknown = 'w toku'
+    void fetchHttp({ method: 'PUT', url: `${drive.base}/me/drive/items/x:/a.bin:/content`, body: new Uint8Array(1024 * 1024) }).then(
+      (r) => (outcome = r),
+      (e: unknown) => (outcome = e)
+    )
+    await vi.advanceTimersByTimeAsync(REPLY_MS + 30_000)
+    expect(outcome).toMatchObject({ status: 201, json: { id: 'x' } })
   })
 })

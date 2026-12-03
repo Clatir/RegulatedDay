@@ -1,14 +1,6 @@
-// Docelowy katalog: tests/mobile/ (np. jako tests/mobile/phone-tlo.test.ts albo nowy `it` w tests/mobile/phone.test.ts –
-// cały szkielet poniżej to kopia nagłówka phone.test.ts; importy względne jak z tests/mobile/).
-// Uruchomienie: npx vitest run tests/mobile/<plik>.test.ts --reporter=dot
-// Na fa5417cc pada:
-//   AssertionError: zmiana i obecność „idle” na OneDrive przed pobieraniem zmian komputera: expected false to be true
-// (po zwolnieniu pobierań ten sam przebieg wysyła zmianę i obecność – błąd to kolejność pull → push w przebiegu „w tło”;
-// z push przed pull, zasymulowanym w SyncEngine.prototype.pull, test przechodzi).
-// Znalezisko S-10 (przegląd telefonu).
-// The phone's start and connection (TEL3, `phone.ts`) over the fake OneDrive: the folder chosen again or another one, the
-// background and the front in a quick switch, signing out while the sync runs, signing in again with `/me` unreadable, a
-// folder opened by the hub's retry, the sync's state that would not load (review TEL3, round 1).
+// P-13 (review of the phone, S-10): going to the background the run sends first (the change and the presence „idle”), then
+// pulls – iOS may suspend the app any moment, the fetches of the computers' changes (two requests a file on Personal) wait.
+// The phone's start as in `phone.test.ts` over the fake OneDrive.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paths } from '@shared/data/paths'
 import type * as PhoneModule from '../../src/mobile/phone'
@@ -159,7 +151,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-describe('S-10: przejście w tło', () => {
+describe('P-13 (S-10): przejście w tło', () => {
   it('zmiana telefonu i obecność „w tle” idą na OneDrive, zanim przebieg czeka na pobieranie zmian komputera', async () => {
     await connect()
     // The computer wrote meanwhile (its presence): the background's pull has a file to fetch.
@@ -182,7 +174,7 @@ describe('S-10: przejście w tło', () => {
       beforePull = false
     }
     release()
-    // The same run sends them once the fetches end (the order is the fault, not the sending).
+    // Before P-13: the same run sent them only once the fetches ended.
     await vi.waitFor(up, { timeout: 10_000 })
     expect(beforePull, 'zmiana i obecność „idle” na OneDrive przed pobieraniem zmian komputera').toBe(true)
   })

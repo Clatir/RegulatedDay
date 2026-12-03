@@ -45,6 +45,10 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   foldery, link i `lastPush` dopiero po nim (T4400, T4401); jedno połączenie `PhoneDb` otwierane ponownie, `StorageError` po polsku (T4403);
   pamięć nie działa – przebieg i tak wysyła, czerwony pasek `STORAGE_RESTART`, gdy nic nie czeka (T4404, T4405). Rekordy: `base`/`sent`
   (SHA-1) – wersja z OneDrive równa jednej z nich to nie zmiana innego urządzenia, bez kopii; `GraphClient.read` – meta przeczytanej wersji (T4406, T4407).
+- Wyścigi i zakres (T4408–T4418): zapis synchronizacji w turze kolejki (`applyExternal` → `queue.exclusive`), zmiany pamięci jednego pliku
+  naraz, IndexedDB po nich; 412 usunięcia z tym samym cTag – DELETE ponowiony; delta – ostatnie wystąpienie id, bez znanego rodzica
+  nic nie znika (link stoi), nowy folder bez plików w delcie – `children`, pełna lista co dobę (`lastFull`); po nieudanym pobraniu i tak
+  `push` (nie: sieć, logowanie, folder), tło – `syncNow(true, true)` (najpierw `push`); `fetchHttp` – limit 60 s; pula pobrań staje po 1. błędzie.
 - Host (TEL3, T4160–T4199): `host/host.ts` `PhoneHost` = `window.rd` – `DataHub` z `device: 'phone'` nad `/rd` (stan `/state`), te same
   obsługi danych co IPC PC (`main/data/dataApi.ts`, `DATA_CHANNELS` – nowy kanał danych dopisz tam, nie w `index.ts`), `WidgetEngine`
   (pasek okna – timer); funkcje tylko PC – wartości neutralne (`PC_ONLY` przy kreatorze). Pierwszy plan: `keepUsed` (≤ co 30 s, sprawdzane co 15 s, zegarem

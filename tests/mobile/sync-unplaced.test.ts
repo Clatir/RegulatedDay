@@ -1,18 +1,8 @@
-// Docelowo: tests/mobile/ (np. tests/mobile/sync-unplaced.test.ts albo dopisać do tests/mobile/sync.test.ts; owijkę http
-// można zastąpić pokrętłem FakeDrive, np. `otherParentForm`). Przyczyna (zmiana postaci id w odpowiedziach Graph w trakcie
-// życia kopii – zero wiodące części dysku, abraunegg #3072; wielkość liter od 06.2025, T4373; format id korzenia 2024) jest
-// odtworzona owijką – test dotyczy obsługi elementu, którego nie da się umieścić, nie samej postaci id.
-// Uruchomienie: npx vitest run tests/mobile/sync-unplaced.test.ts --reporter=dot
-// Na fa5417cc: kontrola przechodzi, a), b), c) padają:
-//   a) AssertionError: expected { error: null, …(2) } to match object { changed: [] }
-//      + "changed": [ "requests/r1.json" ]   (plik z listy uznany za usunięty na OneDrive – dropRemote zdejmuje go z lustra)
-//   b) AssertionError: expected '{"schema":1,"id":"r1","note":"a"}\n' to be '{"schema":1,"id":"r1","note":"kompute…'
-//      (zmiana pominięta – `continue` przy rel == null – a link delty zapisany: zwykły przebieg już jej nie przynosi)
-//   c) AssertionError: expected { error: null, req: null } to match object { Object (req) }
-//      AssertionError: expected null to be '{"schema":1,"id":"r1","note":"b"}\n'
-//      (folder z rodzicem w innej postaci: relocated → now null usuwa cały podkatalog w delcie przyrostowej, a zapisane
-//       drzewo folderów zostaje zatrute – kolejna zmiana pliku w nim też nie przychodzi; w prawdziwym Graph folder
-//       przodka wraca przy następnej zmianie w nim, ale niezmienione pliki podkatalogu zostają poza lustrem do pełnej listy)
+// P-8 (review of the phone, S-4): an item of the delta whose parent is in no known place (its id in another form in one
+// answer – a leading zero of the drive's part, abraunegg #3072; the case of the ids, T4373) – reproduced by a wrapper of the
+// answers. Its file is counted as listed (a whole listing never takes it out of the mirror), its change waits with the delta's
+// link where it was, a folder changed to no known place keeps its subtree. Real OneDrive Personal (3.12): every parent of the
+// delta known – the forms agree.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
@@ -92,7 +82,7 @@ function otherParent(parentId: string, extra: () => Array<Record<string, unknown
   }
 }
 
-describe('przegląd S-4: element delty bez znanego folderu nadrzędnego', () => {
+describe('P-8 (S-4): element delty bez znanego folderu nadrzędnego', () => {
   it('kontrola: owijka bez zmiany postaci – pełna lista i delta przyrostowa jak zwykle', async () => {
     await (await engineWith()).pull()
     await state.set('deltaLink', undefined)

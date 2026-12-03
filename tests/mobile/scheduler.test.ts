@@ -13,14 +13,18 @@ class StubEngine {
   failed: Array<{ rel: string; message: string }> = []
   waiting = 0
   gate: Promise<void> | null = null
+  /** The engine's calls in their order. */
+  calls: string[] = []
   async pull() {
     this.runs++
+    this.calls.push('pull')
     if (this.gate) await this.gate
     const e = this.fail.shift()
     if (e) throw e
     return { changed: [], copies: ['requests/r1-IPHONE-20261021T101500.json'], failed: [] }
   }
   async push() {
+    this.calls.push('push')
     return { sent: 0, copies: [], failed: this.failed }
   }
   pending() {
@@ -270,5 +274,54 @@ describe('harmonogram synchronizacji telefonu', () => {
     engine.failed = []
     await sched.syncNow()
     expect(sched.status).toMatchObject({ state: 'idle', failed: [], message: null })
+  })
+
+  it('P-12: pobieranie nieudane (błąd OneDrive, pamięć telefonu, inny) – zmiany i tak idą; bez sieci, logowania i folderu – nie', async () => {
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    for (const [e, sends] of [
+      [new GraphError(500, 'generalException', 'boom'), true],
+      [new Error('Stan synchronizacji nie wczytał się'), true],
+      [new NetworkError(), false],
+      [new AuthError(), false],
+      [new RootGoneError(), false]
+    ] as const) {
+      sched.resume()
+      await vi.advanceTimersByTimeAsync(0)
+      engine.calls = []
+      engine.fail = [e]
+      await sched.syncNow()
+      expect({ error: e.name, calls: engine.calls }).toEqual({ error: e.name, calls: sends ? ['pull', 'push'] : ['pull'] })
+      expect(sched.status.state).not.toBe('idle')
+    }
+  })
+
+  it('P-13: zejście w tło – najpierw wysłanie, potem pobranie i wysłanie reszty; zamówione w trakcie przebiegu – w następnym', async () => {
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    engine.calls = []
+    await sched.syncNow(true, true)
+    expect(engine.calls).toEqual(['push', 'pull', 'push'])
+    // Asked for during a run: the run after it sends first.
+    let open!: () => void
+    engine.gate = new Promise<void>((r) => (open = r))
+    engine.calls = []
+    const running = sched.syncNow()
+    const background = sched.syncNow(true, true)
+    engine.gate = null
+    open()
+    await running
+    await background
+    expect(engine.calls).toEqual(['pull', 'push', 'push', 'pull', 'push'])
+  })
+
+  it('P-13: wysłanie przed pobraniem nieudane – bez drugiej próby w tym przebiegu, stan błędu', async () => {
+    engine.push = async () => {
+      engine.calls.push('push')
+      throw new GraphError(503, 'serviceNotAvailable', 'down')
+    }
+    await sched.syncNow(true, true)
+    expect(engine.calls).toEqual(['push'])
+    expect(sched.status).toMatchObject({ state: 'error', message: 'OneDrive chwilowo nie działa (błąd 503) – spróbuję ponownie.' })
   })
 })

@@ -1,19 +1,14 @@
-// S-1 – docelowo: tests/mobile/ (np. dopisać do tests/mobile/host.test.ts albo osobny tests/mobile/host-sync-queue.test.ts;
-// importy jak z tego katalogu).
-// Uruchomienie: npx vitest run tests/mobile/<plik>.test.ts --reporter=dot
-// Na fa5417cc pada:
-//   Error: expect(received).toSatisfy()
-//   Received: { "asked": { "lateWake": "yes" }, "copies": [], "wakeMin": 420 }
-//   (zmiana komputera wakeMin 420 → 480 znika z OneDrive: wpis kolejki telefonu zbudowany ze starej treści zapisuje się
-//    na wersję komputera położoną przez synchronizację w trakcie zapisu migawki historii; push z If-Match = eTag komputera
-//    przechodzi, bez kopii -IPHONE- i bez pytania)
+// P-9 (review of the phone, S-1): the sync's writes go in the turn of the folder's queue of edits (`PhoneHost.applyExternal` –
+// `queue.exclusive`, A3-03). Before: an edit read the day, waited for its history's IndexedDB write, the sync laid the
+// computer's version (its eTag) meanwhile, the edit wrote its old content over it – the push went through, the computer's
+// change was lost without a copy or a question.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
 import { DataService, type ServiceOptions } from '../../src/main/data/service'
 import { useVfs } from '../../src/mobile/node/fs'
 import { GraphClient } from '../../src/mobile/sync/graph'
-import { SyncEngine, absOf, syncedPath } from '../../src/mobile/sync/engine'
+import { SyncEngine, syncedPath } from '../../src/mobile/sync/engine'
 import { MemorySyncPersistence } from '../../src/mobile/sync/state'
 import { MemoryPersistence, Vfs, type StoredEntry } from '../../src/mobile/vfs/vfs'
 import { PhoneHost, type KeyValue } from '../../src/mobile/host/host'
@@ -21,7 +16,6 @@ import { FakeDrive } from './fakeGraph'
 
 const DAY = '2026-10-21'
 const FOLDER = 'Dokumenty/Regulated Day'
-const dec = new TextDecoder()
 
 /** IndexedDB of the mirror: a write of a history version waits for `gate` while it is set (a slow IndexedDB). */
 class GatedPersistence extends MemoryPersistence {
@@ -43,6 +37,8 @@ let engine: SyncEngine
 let now: number
 let kv: Map<string, string>
 let host: PhoneHost | null
+/** The sync asked to write (`apply`). */
+let asked: number
 
 const store = (): KeyValue => ({ get: async (k) => kv.get(k) ?? null, set: async (k, v) => void kv.set(k, v), remove: async (k) => void kv.delete(k) })
 const start = (o: ServiceOptions) => DataService.start({ ...o, clock: { wall: () => now, mono: () => now }, timers: { set: () => 0, clear: () => undefined } })
@@ -59,6 +55,7 @@ beforeEach(async () => {
   now = placeLogical(DAY, 10 * 60)
   kv = new Map()
   host = null
+  asked = 0
   drive = new FakeDrive()
   drive.put(`${FOLDER}/rd.json`, JSON.stringify({ schema: 1, settings: [] }))
   drive.put(`${FOLDER}/${paths.day(DAY)}`, dayFile(420))
@@ -74,7 +71,10 @@ beforeEach(async () => {
     state: new MemorySyncPersistence(),
     rootId: drive.find(FOLDER)!.id,
     now: () => now,
-    apply: (rels, write) => (host ? host.applyExternal(rels, write) : write())
+    apply: (rels, write) => {
+      asked++
+      return host ? host.applyExternal(rels, write) : write()
+    }
   })
   await engine.init()
 })
@@ -84,7 +84,7 @@ afterEach(async () => {
   await host?.close()
 })
 
-describe('S-1: zapis synchronizacji między odczytem a zapisem wpisu kolejki edycji', () => {
+describe('P-9 (S-1): zapis synchronizacji między odczytem a zapisem wpisu kolejki edycji', () => {
   it('komputer zmienia wakeMin, telefon w tej samej chwili inne pole dnia: na OneDrive oba albo kopia -IPHONE-', async () => {
     await engine.pull()
     host = new PhoneHost({
@@ -113,9 +113,11 @@ describe('S-1: zapis synchronizacji między odczytem a zapisem wpisu kolejki edy
     const editing = host.api.edit([{ rel, edits: [{ path: ['asked', 'lateWake'], base: undefined, value: 'yes' }] }])
     await vi.waitFor(() => expect(persistence.heldHistory).toBeGreaterThan(0))
 
-    // Meanwhile a sync run lays the computer's version in the mirror.
+    // Meanwhile a sync run asks to lay the computer's version in the mirror (before P-9: laid at once, between the edit's
+    // read of the day and its write; now in the queue's turn, after the edit).
+    const before = asked
     const pulling = engine.pull()
-    await vi.waitFor(() => expect(JSON.parse(dec.decode(vfs.get(absOf(rel))!.data!)).wakeMin).toBe(480))
+    await vi.waitFor(() => expect(asked).toBeGreaterThan(before))
 
     // IndexedDB done: the queue writes its record, the sync goes on.
     release()

@@ -1,13 +1,6 @@
-// Docelowo: tests/mobile/ (np. tests/mobile/sync-abort.test.ts albo dopisać pierwszy przypadek do tests/mobile/sync.test.ts,
-// drugi do tests/mobile/phone.test.ts – ta sama atrapa OneDrive)
-// Uruchomienie: npx vitest run tests/mobile/sync-abort.test.ts --reporter=dot
-// Na fa5417cc padają oba przypadki:
-//   silnik:  AssertionError: expected [ [ 1, 13 ], [ 2, 13 ], …(10) ] to deeply equal []   (12 wywołań postępu po odrzuceniu pull())
-//   telefon: AssertionError: expected { state: 'syncing', pending: +0, …(5) } to match object { state: 'error' }
-// Przegląd S-9: pierwsze pobranie odpowiada 500 (po 4 ponowieniach GraphError 500 zatrzymuje przebieg), pozostałe 7 wątków
-// czeka na bramkę. Promise.all odrzuca, firstSync ustawia sync.state 'error' (ekran „Pobieranie przerwane” ze „Spróbuj
-// ponownie”). Po zwolnieniu bramki wątki kończą swoje pliki i biorą resztę partii, a każdy woła progress – callback
-// firstSync ustawia { state: 'syncing', progress } i ekran wraca do paska bez przycisku, bez dalszego ruchu.
+// P-15 (review of the phone, S-9): a download that stops the pull (500 after the retries) stops the whole pool – the pull is
+// rejected at once, the downloads still under way take no other file and call no progress: the first copy's screen stays in
+// its error with „Spróbuj ponownie” (before: the other workers' progress set it back to „N z M” without a button).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { useVfs } from '../../src/mobile/node/fs'
@@ -46,7 +39,7 @@ function failingDownloads(drive: FakeDrive) {
   return { http, open, c }
 }
 
-describe('S-9 silnik: postęp po odrzuceniu pull()', () => {
+describe('P-15 (S-9) silnik: postęp po odrzuceniu pull()', () => {
   it('po błędzie zatrzymującym przebieg (500 po ponowieniach) pozostałe wątki nie wołają postępu', async () => {
     const drive = new FakeDrive()
     drive.put('Regulated Day/rd.json', '{"schema":1,"settings":[]}')
@@ -82,7 +75,7 @@ const A = 'Dokumenty/Regulated Day'
 const CLIENT = '0a1b2c3d-1111-2222-3333-444455556666'
 const PHONE = 'iphone-a1b2c3'
 
-describe('S-9 telefon: pierwsza kopia', () => {
+describe('P-15 (S-9) telefon: pierwsza kopia', () => {
   let drive: FakeDrive
   let kv: Map<string, string>
   let phone: typeof PhoneModule

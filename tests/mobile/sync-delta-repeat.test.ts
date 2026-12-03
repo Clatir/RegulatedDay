@@ -1,12 +1,7 @@
-// Docelowo: tests/mobile/ (np. tests/mobile/sync-delta-repeat.test.ts albo dopisać do tests/mobile/sync.test.ts – ta sama atrapa FakeDrive)
-// Uruchomienie: npx vitest run tests/mobile/sync-delta-repeat.test.ts --reporter=dot
-// Na fa5417cc pada w obu przypadkach:
-//   AssertionError: expected [ 'requests/r1.json', …(1) ] to deeply equal [ 'requests/r2.json' ]
-//   + "requests/r1.json" (duch pod starą nazwą, meta z id elementu r2.json)
-// (drugi przypadek: duch zostaje także po pełnej liście po 410 – seen ma jego id OneDrive).
-// Przegląd T-5: ten sam element dwa razy w jednej delcie (Graph: „The same item may appear more than once in a delta feed…
-// You should use the last occurrence you see”). Plik zmieniony, potem przemianowany na komputerze w trakcie stronicowania delty:
-// wcześniejsza strona podaje go pod starą nazwą z nową treścią, późniejsza – pod nową nazwą.
+// P-34 (review of the phone, T-5): the same item more than once in one delta (Graph: „The same item may appear more than once
+// in a delta feed… You should use the last occurrence you see”) – a file changed, then renamed on a computer while the delta
+// is paged: an earlier page gives it under the old name with the new content, a later one under the new name. Only the last
+// occurrence counts: no ghost under the old name (it survived a whole listing too – `seen` had its id).
 import { beforeEach, describe, expect, it } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
@@ -75,7 +70,7 @@ beforeEach(async () => {
   rootId = drive.find(FOLDER)!.id
 })
 
-describe('przegląd T-5: ten sam element dwa razy w delcie', () => {
+describe('P-34 (T-5): ten sam element dwa razy w delcie', () => {
   it('przemianowany i zmieniony (wcześniejsze wystąpienie pod starą nazwą): jeden plik pod ostatnią ścieżką', async () => {
     const engine = await engineFor(repeatEarlier('r2.json', 'r1.json'))
     await engine.pull()

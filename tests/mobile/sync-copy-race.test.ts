@@ -1,11 +1,6 @@
-// Docelowy katalog: tests/mobile/ (np. tests/mobile/sync-copy-race.test.ts albo dopisać do tests/mobile/sync.test.ts).
-// Uruchomienie: npx vitest run tests/mobile/<plik>.test.ts --reporter=dot
-// Na fa5417cc oba testy padają:
-//   takeRemote: AssertionError: expected [] to not deeply equal []  (kopia -IPHONE- ma „telefon 1”, plik „komputer” z dirty 0,
-//               „telefon 2” nie ma nigdzie w lustrze)
-//   moveFiles:  AssertionError: expected [] to not deeply equal []  (kopia „telefon 1”, plik „dwa”, „telefon 2” nigdzie)
-// S-2: takeRemote and moveFiles wait for the IndexedDB write of the -IPHONE- copy before laying OneDrive's version –
-// a change of the same file made in that pause (the edit queue laying an edit, any write of the data folder) is lost.
+// P-10 (review of the phone, S-2): `takeRemote` and `moveFiles` lay the -IPHONE- copy and OneDrive's version in one turn,
+// their IndexedDB writes awaited after – a change of the same file made while the copy's write waits (the queue laying an
+// edit, any write of the data folder) is never laid over: it stays a change made here.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
@@ -64,7 +59,7 @@ function editDuringCopyWrite(rel: string, text: string): { done: () => boolean }
 
 const contents = () => vfs.files().map((p) => ({ rel: p.slice(MIRROR.length + 1), text: dec.decode(vfs.get(p)!.data!) }))
 
-describe('S-2: zmiana telefonu w przerwie zapisu kopii -IPHONE- nie ginie', () => {
+describe('P-10 (S-2): zmiana telefonu w przerwie zapisu kopii -IPHONE- nie ginie', () => {
   it('takeRemote (pull, konflikt rekordu): „telefon 2” zapisany w czasie zapisu kopii zostaje w lustrze', async () => {
     await engine.pull()
     await vfs.writeFile(absOf(REQ), record('telefon 1'))
@@ -73,7 +68,7 @@ describe('S-2: zmiana telefonu w przerwie zapisu kopii -IPHONE- nie ginie', () =
     const res = await engine.pull()
     expect(hook.done()).toBe(true)
     expect(res.copies).toEqual(['requests/r1-IPHONE-20261021T101500.json'])
-    // Today: the copy holds „telefon 1”, the file „komputer”, „telefon 2” nowhere and nothing left to send.
+    // Before P-10: the copy held „telefon 1”, the file „komputer”, „telefon 2” nowhere and nothing left to send.
     expect(contents().filter((c) => c.text === record('telefon 2'))).not.toEqual([])
   })
 

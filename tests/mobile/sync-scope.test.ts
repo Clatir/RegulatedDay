@@ -1,16 +1,8 @@
-// Docelowy katalog: tests/mobile/ (np. tests/mobile/sync-scope.test.ts albo dopisać do tests/mobile/sync.test.ts).
-// Uruchomienie: npx vitest run tests/mobile/<plik>.test.ts --reporter=dot
-// Na fa5417cc: 6 z 7 pada (kontrola – delta podaje też pliki folderu – przechodzi):
-//   folder przywrócony z Kosza (delta podaje tylko folder) / po ponownym uruchomieniu:
-//     AssertionError: expected null to be '{"schema":1,"id":"r1","note":"a"}\n' // Object.is equality
-//   folder przeniesiony z zewnątrz: AssertionError: expected null to be '{"schema":1,"id":"r1","note":"z kopii…'
-//   plik przeniesiony na zewnątrz (z rodzicem spoza drzewa / niezgłoszony):
-//     AssertionError: expected '{"schema":1,"id":"r1","note":"a"}\n' to be null
-//   duch pliku: AssertionError: expected '{"schema":1,"id":"r1","note":"telefon…' to be null
-// Przesłanka: atrapa (restore/rename) zmienia tylko sam element – czy prawdziwa delta OneDrive Personal podaje dzieci
-// folderu przywróconego/przeniesionego do środka i jak podaje plik przeniesiony na zewnątrz, wymaga sprawdzenia w Graph Explorer.
-// Przegląd telefonu, znalezisko T-6: zmiany zakresu folderu danych (folder przywrócony z Kosza / przeniesiony do środka,
-// plik przeniesiony na zewnątrz). Atrapa: restore()/rename() zmieniają tylko sam element – dzieci folderu nie są w delcie.
+// P-46 (review of the phone, T-6): the data folder's scope changed on OneDrive. Real OneDrive Personal (3.12): a folder moved
+// in comes in the delta without its files, a folder back from the recycle bin – with them, a file moved out never comes (no
+// `deleted`, no foreign parent). The fake's `restore`/`rename` change only the item itself (`restoreSubtreeQuietly` – its
+// children quietly back). A folder new to the mirror whose files the delta lacks is listed (`children`); the whole folder is
+// listed at least once a day (`FULL_EVERY_MS`) – a file moved out leaves the mirror then.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
@@ -19,7 +11,7 @@ import { MemoryPersistence, Vfs } from '../../src/mobile/vfs/vfs'
 import { MemorySyncPersistence } from '../../src/mobile/sync/state'
 import { GraphClient } from '../../src/mobile/sync/graph'
 import type { Http } from '../../src/mobile/sync/http'
-import { SyncEngine, absOf, syncedPath } from '../../src/mobile/sync/engine'
+import { FULL_EVERY_MS, SyncEngine, absOf, syncedPath } from '../../src/mobile/sync/engine'
 import { FakeDrive } from './fakeGraph'
 
 const DAY = '2026-10-21'
@@ -33,15 +25,18 @@ let drive: FakeDrive
 let vfs: Vfs
 let state: MemorySyncPersistence
 let rootId: string
+/** The phone's clock (a day later – the daily listing of the whole folder). */
+let now: number
 
 async function engineFor(http?: Http): Promise<SyncEngine> {
   const graph = new GraphClient({ http: http ?? drive.http, token: async () => drive.token, renew: async () => false, base: drive.base, sleep: async () => undefined })
-  const engine = new SyncEngine({ vfs, graph, state, rootId, now: () => NOW })
+  const engine = new SyncEngine({ vfs, graph, state, rootId, now: () => now })
   await engine.init()
   return engine
 }
 
 beforeEach(async () => {
+  now = NOW
   drive = new FakeDrive()
   drive.put(`${FOLDER}/rd.json`, '{"schema":1,"settings":[]}')
   drive.put(`${FOLDER}/${REQ}`, record('a'))
@@ -71,7 +66,7 @@ function restoreSubtreeQuietly(folderId: string): void {
   }
 }
 
-describe('T-6: zmiany zakresu folderu danych', () => {
+describe('P-46 (T-6): zmiany zakresu folderu danych', () => {
   it('kontrola: folder przywrócony z Kosza, delta podaje też jego pliki – plik wraca do lustra', async () => {
     const engine = await engineFor()
     await engine.pull()
@@ -127,7 +122,7 @@ describe('T-6: zmiany zakresu folderu danych', () => {
     expect(local(REQ)).toBe(record('z kopii'))
   })
 
-  it('plik przeniesiony poza folder danych, delta podaje go z rodzicem spoza drzewa: znika z lustra', async () => {
+  it('plik przeniesiony poza folder danych, delta podaje go z rodzicem spoza drzewa (nie na prawdziwym koncie): zostaje do pełnej listy, potem znika z lustra', async () => {
     let inject: Record<string, unknown> | null = null
     const http: Http = async (req) => {
       const res = await drive.http(req)
@@ -147,26 +142,67 @@ describe('T-6: zmiany zakresu folderu danych', () => {
     expect((inject.parentReference as { id: string }).id).toBe(drive.find('Inne')!.id)
     await engine.pull()
     expect(inject).toBeNull()
+    // In no known place (P-8): kept, the delta's link where it was.
+    expect(local(REQ)).toBe(record('a'))
+    now += FULL_EVERY_MS
+    await engine.pull()
     expect(local(REQ)).toBeNull()
+    expect(drive.read('Inne/r1.json')).toBe(record('a'))
   })
 
-  it('plik przeniesiony poza folder danych, delta go nie podaje: znika z lustra', async () => {
+  it('plik przeniesiony poza folder danych, delta go nie podaje (jak prawdziwe konto): znika z lustra przy pełnej liście po dobie', async () => {
     const engine = await engineFor()
     await engine.pull()
     drive.rename(`${FOLDER}/${REQ}`, 'Inne/r1.json')
     await engine.pull()
+    now += FULL_EVERY_MS - 60_000
+    await engine.pull()
+    expect(local(REQ)).toBe(record('a'))
+    now += 60_000
+    await engine.pull()
     expect(local(REQ)).toBeNull()
   })
 
-  it('duch pliku przeniesionego na zewnątrz: zmiana na telefonie wraca na OneDrive jako nowy plik na starej ścieżce', async () => {
+  it('duch pliku przeniesionego na zewnątrz: po dobie zdjęty z lustra – nic nie wraca do folderu danych', async () => {
     const engine = await engineFor()
     await engine.pull()
     drive.rename(`${FOLDER}/${REQ}`, 'Inne/r1.json')
     await engine.pull()
-    await vfs.writeFile(absOf(REQ), record('telefon'))
-    await engine.push()
+    now += FULL_EVERY_MS
+    await engine.pull()
+    expect(vfs.get(absOf(REQ))).toBeUndefined()
     await engine.push()
     // The file the user moved out stays where it went; nothing comes back into the data folder.
     expect(drive.read(`${FOLDER}/${REQ}`)).toBeNull()
+    expect(drive.read('Inne/r1.json')).toBe(record('a'))
+  })
+
+  it('folder nowy dla lustra z wszystkimi plikami w delcie (nowy dzień logów, folder z Kosza z plikami): bez listy jego dzieci', async () => {
+    const engine = await engineFor()
+    await engine.pull()
+    drive.put(`${FOLDER}/requests2/r9.json`, record('nowy'))
+    const before = drive.log.filter((l) => /\/children/.test(l)).length
+    await engine.pull()
+    expect(local('requests2/r9.json')).toBe(record('nowy'))
+    expect(drive.log.filter((l) => /\/children/.test(l)).length).toBe(before)
+  })
+
+  it('folder przeniesiony do środka z podfolderem: pliki obu przychodzą, folder kopii zapasowych nie jest listowany', async () => {
+    drive.put('Kopia/requests/r1.json', record('z kopii'))
+    drive.put('Kopia/requests/sub/r2.json', record('głębiej'))
+    drive.put('Stare/daily/2026-01-01.zip', 'zip')
+    const engine = await engineFor()
+    await engine.pull()
+    drive.remove(`${FOLDER}/requests`)
+    await engine.pull()
+    drive.rename('Kopia/requests', `${FOLDER}/requests`)
+    drive.rename('Stare/daily', `${FOLDER}/backups/daily`)
+    const listed = drive.log.length
+    await engine.pull()
+    expect(local(REQ)).toBe(record('z kopii'))
+    expect(local('requests/sub/r2.json')).toBe(record('głębiej'))
+    const children = drive.log.slice(listed).filter((l) => /\/children/.test(l))
+    expect(children).toHaveLength(2)
+    expect(children.some((l) => l.includes(drive.find(`${FOLDER}/backups/daily`)!.id))).toBe(false)
   })
 })

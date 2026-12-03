@@ -1,12 +1,6 @@
-// Docelowy katalog: tests/mobile/ (osobny plik, np. tests/mobile/sync-race.test.ts, albo dwa przypadki w tests/mobile/sync.test.ts)
-// Uruchomienie: npx vitest run tests/mobile/<plik>.test.ts --reporter=dot
-// Na fa5417cc padają oba przypadki:
-//   AssertionError: expected false to be true // Object.is equality
-//   1) pobranie: REQ = {"note":"komputer"}, dirty 0, kopia r1-IPHONE-… = „telefon 1”, „telefon 2” nie ma nigdzie
-//   2) odrzucone usunięcie: REQ = {"note":"komputer"}, dirty 0, bez kopii – „telefon przywrócony” nie ma nigdzie
-// Przyczyna: SyncEngine.takeRemote czyta wpis `e` przed `await vfs.writeFile(kopia)` (czeka na IndexedDB – makrozadanie),
-// po nim woła `applyRemote` bez sprawdzenia, czy `dirty` się zmienił; pushRemoval po itemUnder + download woła
-// `applyRemote` bez ponownego odczytu wpisu. Vfs.applyRemote ustawia dirty 0 bezwarunkowo.
+// P-10 (review of the phone, FV-3): a change made here while the sync waits (the copy's IndexedDB write, OneDrive's answer to
+// a refused removal) is never laid over by OneDrive's version: `takeRemote` lays everything in one turn, `pushRemoval` looks
+// at the file again in the folder's turn – one written here again is a change over that version (a copy -IPHONE- beside it).
 import { beforeEach, describe, expect, it } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
@@ -80,7 +74,7 @@ const atomicWrite = (rel: string, content: string) => {
   void vfs.renameSync(tmp, absOf(rel))
 }
 
-describe('FV-3: zmiana na telefonie w trakcie pracy synchronizacji', () => {
+describe('P-10 (FV-3): zmiana na telefonie w trakcie pracy synchronizacji', () => {
   it('pobranie: druga zmiana rekordu zapisana, gdy kopia -IPHONE- czeka na IndexedDB, nie ginie', async () => {
     const engine = await engineFor()
     await engine.pull()

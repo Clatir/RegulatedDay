@@ -201,8 +201,8 @@ async function foreground(front: boolean): Promise<void> {
     // A write IndexedDB refused never keeps the changes from going up (P-3: it is tried again with the next one).
     await c.vfs.flushed().catch(() => undefined)
     // Another folder or signing out stopped this sync meanwhile: its own last run sends these (never a second over the
-    // copy being cleared).
-    if (scheduler && c.scheduler === scheduler) await scheduler.syncNow()
+    // copy being cleared). The changes and the presence go up before the pull (P-13): iOS may suspend the app any moment.
+    if (scheduler && c.scheduler === scheduler) await scheduler.syncNow(true, true)
   } finally {
     // Back in front meanwhile (a quick switch): the front's asking goes on (T4177).
     if (turn === c.turn) await scheduler?.stop()

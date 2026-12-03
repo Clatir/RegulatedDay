@@ -1,13 +1,6 @@
-// Docelowo: tests/mobile/ (np. tests/mobile/sync-tags.test.ts albo dopisać do tests/mobile/sync.test.ts – ta sama atrapa OneDrive)
-// Uruchomienie: npx vitest run tests/mobile/sync-tags.test.ts --reporter=dot
-// Na fa5417cc: obie kontrole przechodzą (ta sama postać; różna tylko wielkość liter – T4373), padają dwa przypadki:
-//   (c) delta bez zera wiodącego w części dysku znacznika, odpowiedź PUT z zerem:
-//       AssertionError: expected [ Array(1) ] to deeply equal []  (+ "requests/r1-IPHONE-20261021T101500.json")
-//   (d) 412 po zmianie samych metadanych, GET elementu podaje cTag w innej postaci niż odpowiedź PUT:
-//       AssertionError: expected [ Array(1) ] to deeply equal []  (+ "requests/r1-IPHONE-20261021T101500.json")
-// Uwaga: test pokazuje mechanizm (tożsamość treści = sam cTag przez `tagKey`). Czy prawdziwy OneDrive Personal podaje
-// ten sam cTag w różnych postaciach między PUT, deltą i GET – niepotwierdzone (realCheck w raporcie FS-9).
-// FS-9 (przegląd telefonu): ten sam cTag w innej postaci w odpowiedzi wysłania, w delcie i w elemencie – fałszywa kopia -IPHONE-.
+// Review of the phone, FS-9 (closed by P-2, T4406/T4407): the same cTag in another form in the upload's answer, the delta and
+// the item – never a false copy -IPHONE- (the content's base and the own upload's hash, and the item the content was read through).
+// Real OneDrive Personal (3.12): ids and tags the same character by character in every answer – a guard of the mechanism.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
@@ -97,7 +90,7 @@ const editPushEditRun = async (engine: SyncEngine) => {
   return [...pulled.copies, ...pushed.copies]
 }
 
-describe('FS-9: postać cTag różna między odpowiedziami', () => {
+describe('FS-9 (P-2): postać cTag różna między odpowiedziami', () => {
   it('kontrola: ta sama postać cTag w delcie i w odpowiedzi wysłania – bez kopii', async () => {
     const engine = await engineFor(tagged('0D4648F06C91D9D3', '0D4648F06C91D9D3'))
     expect(await editPushEditRun(engine)).toEqual([])

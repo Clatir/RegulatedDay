@@ -385,9 +385,16 @@ export class PhoneHost {
     return this.hub?.service?.tick() ?? Promise.resolve()
   }
 
-  /** The sync's changes written to the mirror: the folder looks at them now (`SyncEngine` `apply`). */
+  /**
+   * The sync's changes written to the mirror: the folder looks at them now (`SyncEngine` `apply`). Written in the turn of the
+   * folder's queue of edits (P-9, A3-03) – never between an edit's read of a record and its write; no folder open – at once.
+   * The folder's look after the turn (its run of the queue would wait for this write). The sync's fetches on demand
+   * (`fetchDayLogs`, `fetchFile`) come only from this host's calls before the folder's, never from inside a run of the queue.
+   */
   applyExternal = async (rels: string[], write: () => Promise<void>): Promise<void> => {
-    await write()
+    const queue = this.folder()?.queue
+    if (queue) await queue.exclusive(write)
+    else await write()
     if (rels.length) void this.check()
   }
 

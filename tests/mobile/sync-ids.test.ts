@@ -1,18 +1,6 @@
-// Docelowo: tests/mobile/ (np. tests/mobile/sync-ids.test.ts obok przypadku B z T-4 albo dopisać do tests/mobile/sync.test.ts;
-// lepiej jako pokrętło FakeDrive zamiast owijki http). UWAGA: rozjazd postaci parentReference.id i id folderu (tu zero
-// wiodące) to HIPOTEZA o OneDrive Personal – po T4373 (wielkość liter) niepotwierdzona; test sprawdza tylko, że silnik
-// nie gubi danych po cichu, gdy folderu pliku nie da się ustalić. Włączyć do zestawu w postaci zgodnej z poprawką.
-// Uruchomienie: npx vitest run tests/mobile/sync-ids.test.ts --reporter=dot
-// Na fa5417cc padają wszystkie trzy (ten sam plik bez rozjazdu id – `skewed = null` w beforeEach – przechodzi 3/3):
-//   1) AssertionError: {"threw":false,"failed":[],"linkMoved":true,"local":null}: expected false to be true
-//      (nowy requests/r2.json z komputera nie przychodzi, przebieg „udany”, deltaLink przesunięty – plik nie wróci)
-//   2) AssertionError: expected { threw: false, files: [ …(2) ] } to deeply equal { threw: false, files: [ …(3) ] }
-//      (pełna lista po utracie linku: requests/r1.json znika z lustra telefonu, na OneDrive zostaje)
-//   3) AssertionError: expected { …(3) } to deeply equal { copies: [], failed: [], …(1) }
-//      (+ copies: ["requests/r1-IPHONE-20261021T101500.json"], drive: note "a" – niewysłana zmiana r1 traci znacznik,
-//       idzie jako nowy plik, 409 i ląduje w kopii -IPHONE-, a na OneDrive zostaje stara treść)
-// Przegląd FS-3: element delty, którego folderu nie da się ustalić (parentReference.id w innej postaci niż id folderu) –
-// po cichu pominięty, link delty idzie dalej; w pełnej liście pliki takiego folderu znikają z lustra.
+// P-8 (review of the phone, FS-3): a file of the delta whose folder cannot be placed (`parentReference.id` in another form than
+// the folder's id – here a leading zero; a hypothesis, the real account's forms agree, 3.12) – never lost silently: the delta's
+// link stays where it was (the change comes when the forms agree again), a whole listing keeps the file and its change.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
@@ -78,8 +66,8 @@ beforeEach(async () => {
   skewed = drive.find(`${FOLDER}/requests`)!.id
 })
 
-describe('przegląd FS-3: plik delty bez ustalonego folderu', () => {
-  it('przyrostowo: nowy plik w folderze, którego id nie pasuje – pobrany albo przebieg nieudany i link bez zmian', async () => {
+describe('P-8 (FS-3): plik delty bez ustalonego folderu', () => {
+  it('przyrostowo: nowy plik w folderze, którego id nie pasuje – pobrany albo link bez zmian (przyjdzie, gdy postać się zgodzi)', async () => {
     drive.put(`${FOLDER}/${REQ2}`, record('r2', 'z komputera'))
     const linkBefore = await state.get<string>('deltaLink')
     let threw = false
@@ -92,9 +80,14 @@ describe('przegląd FS-3: plik delty bez ustalonego folderu', () => {
     const linkMoved = (await state.get<string>('deltaLink')) !== linkBefore
     const got = vfs.get(absOf(REQ2))?.data
     const local = got ? dec.decode(got) : null
-    // Either the file came, or the run said so (thrown / failed) and kept the link to try again.
-    const ok = local === record('r2', 'z komputera') || ((threw || failed.length > 0) && !linkMoved)
+    // Either the file came, or the link stayed where it was – the next pull asks for the same changes again.
+    const ok = local === record('r2', 'z komputera') || !linkMoved
     expect(ok, JSON.stringify({ threw, failed, linkMoved, local })).toBe(true)
+    // The ids in one form again: the file comes now.
+    skewed = null
+    await engine.pull()
+    const now = vfs.get(absOf(REQ2))?.data
+    expect(now ? dec.decode(now) : null).toBe(record('r2', 'z komputera'))
   })
 
   it('pełna lista (po 410): plik folderu, którego id nie pasuje, nie znika z lustra', async () => {
