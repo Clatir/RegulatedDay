@@ -104,11 +104,12 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 22. **Ciąg telefonu – RD na iPhone'a (D800–D813, T4000+) – W TOKU od 2.12 22:15.** Gałąź `claude/telefon` (drzewo `.claude/worktrees/wtel`, od `main` d5da1e52),
     plan i podział – `docs/plan.md` „Ciąg telefonu”. Użytkownik nieobecny do ok. 7:00 3.12 (D813): pytania według rekomendacji, sprawy wyglądu – graficzne
     podsumowanie (artefakt) na powrót. Jeden PR i jedno wydanie na końcu (D802). Rano użytkownik: rejestracja Azure (D807), AltServer + AltStore na PC i iPhonie.
-    Stan 3.12 ok. 3:00: wszystkie zadania TEL0–TEL7b zrobione i scalone do `claude/telefon` (8130+ testów, E2E telefonu 38/38), przeglądy:
-    TEL1/TEL2 – 3 rundy, TEL3 – 3 rundy, TEL4/TEL5/TEL7b – 2 rundy, TEL6 – 1 runda; w toku: poprawki TEL6 (`wtel6`), poprawki ostatniej rundy
-    (`wfix`), CI run 47015324758. Potem: pełne CI (Linux, Windows, `ios` z `.ipa`), podsumowanie graficzne na 7:00, PR dopiero po odbiorze
-    i rejestracji Azure (`RD_CLIENT_ID` przed scaleniem – T4342/T4345). Testy E2E naprawione przy okazji: `decompress` (+1 po północy), `allday` (T4360).
-    Decyzje bez pytania do potwierdzenia: D814, D815, D816, D817, D818 (część zmieniona T4267), D819 (cisza > 12 h), D820, D821 (gesty).
+    Stan 3.12 ok. 7:40: cały port gotowy na `claude/telefon`; CI zielone na wszystkich systemach (run 47038418743: Linux, Windows, macOS –
+    WebKit, `.ipa`, start w symulatorze). Użytkownik (3.12 rano): D822 (działanie na telefonie = obecność w dniu), D823 (Szukaj jako szósta pozycja
+    menu), D824 (nocne decyzje zatwierdzone), D825 (rezerwa i licznik zmian). Podsumowanie: https://claude.ai/artifact/DgguCSLkdxcfVEszHjp7w7.
+    Dalej: użytkownik – rejestracja Azure (identyfikator klienta → `gh variable set RD_CLIENT_ID`), AltServer/AltStore, instalacja `.ipa` z artefaktu
+    CI, odbiór TEL-x (`docs/odbior.md`); potem CHANGELOG 1.48.0 (propozycja w raporcie TEL7b), PR `claude/telefon` → `main` i wydanie.
+    Uwagi na później: `keydown` jako działanie (T4046), PC `noteInput` – `firstPresence` przed zapisem; „Kopiuj tutaj” po upuszczeniu (TEL6).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

@@ -495,3 +495,7 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4043 | `reserveReaction` czyta `presence.first` jako pierwsze użycie – działanie na telefonie się liczy. |
 | T4044 | Niewysłana linia `presence.first` w logu telefonu liczy się w `pending()` jak inne linie logu. |
 | T4045 | Telefon z `presence.first` w dniu ma w nim zdarzenie: PC liczy jego wersję reguł w `mayFreeze` (T4033), `minuteGate` czeka na jego ostatnie zdarzenie (T4034). |
+| T4046 | Telefon zapisuje `presence.first` tylko z działania: `PhoneHost.touch` → `DataFolder.noteFirstPresence` od razu; otwarcie, powrót i odświeżanie „used” – `noteInput(…, { firstPresence: false })`, tylko obecność (zmienia T4040). |
+| T4047 | Na telefonie `noteInput` najpierw aktualizuje obecność, potem pierwszą obecność dnia; błąd dziennika → `warn`, bez wyjątku, dzień w `firstPresence` dopiero po udanym zapisie (ponowienie przy następnym działaniu); PC bez zmian. |
+| T4048 | `PhoneHost.toBackground` zapisuje log (`log.flush()`) przed obecnością (`presence.tick(true)`). |
+| T4049 | `SyncEngine.push` wysyła własny plik `.presence/` po wszystkich innych zmianach – przerwany przebieg nie zostawia na OneDrive obecności przed logiem, który wskazuje (T4045). Specyfikacja uzupełniona o D822/D825 (Dzień bez obecności, Obecność przy komputerze, okno korekty, „Reakcja na rezerwę”, T142). |
