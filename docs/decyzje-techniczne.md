@@ -470,3 +470,12 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4319 | Arkusz menu: warstwa Esc na każdy poziom; ścieżka podmenu jako kroki `{index, testId ?? label}` odnajdywane w bieżących pozycjach (brak – powrót do ostatniego istniejącego poziomu); klucze wierszy z kluczem poziomu. |
 | T4320 | Każde sprawdzenie `pointerType === 'touch'` w ekranach jest za bramką `compact` – ekran dotykowy Windows jak przed TEL6. |
 | T4321 | Zrzuty E2E telefonu czekają na koniec skończonych animacji (`document.getAnimations()`), bez stałego opóźnienia. |
+| T4361 | Zgoda iOS na powiadomienia trójwartościowa (`permissionState`: granted/denied/prompt); `prompt` = nieznana (`noticesBlocked` null), strażnik `showing` niezależnie od stanu; uzupełnia T4193. |
+| T4362 | `loadPreview` otwiera załącznik regułami huba (`openAttachment`) z powłoką własnego wczytania – bez wspólnego ujścia (`sink`). |
+| T4363 | PDF: płótno < 16 777 216 px (`canvasRatio` – najpierw gęstość ekranu, także < 1; rozmiar powiększenia zostaje); błąd rysowania strony – komunikat w jej miejscu. |
+| T4364 | `ios-release`: tag innego commitu bez `.ipa` – `::warning::` „uruchom ponownie przebieg CI commita <sha>”; `concurrency.cancel-in-progress` tylko dla `pull_request` (push na `main` czeka na trwający przebieg – wydanie nie zostaje bez `.ipa`). |
+| T4365 | `SyncEngine.pending()` bez obecności – jedna liczba dla linii synchronizacji i `pendingChanges`. |
+| T4366 | „Pobierz” starszych dni bez synchronizacji – „Synchronizacja z OneDrive jeszcze nie działa – spróbuj ponownie za chwilę.”; odrzucone – „Pobieranie się nie zaczęło – spróbuj ponownie.”; `OldLogsLine` czyta od nowa przy `onData`. |
+| T4367 | `tooBigText`: MB z jednym miejscem po przecinku, zaokrąglone w górę. |
+| T4368 | `BlockSheet`: odrzucenie `onClose()` – arkusz wraca (`setDy(0)`). |
+| T4369 | Telefon: ekran, który okno już pokazuje, wybrany z „Więcej”/„Telefon” tylko przynosi okno (bez `navigate`; dzień, szkic, `from`, `pick` zostają). |
