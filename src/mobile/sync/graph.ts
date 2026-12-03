@@ -5,6 +5,7 @@
  * taken whose answer was lost goes on from where the session stands, a session given up is cancelled), a removal. Throttling (429 / 503) waits as long as Graph says, a server's hiccup is tried again, an expired token is
  * renewed once.
  */
+import { SIGN_IN_AGAIN_TEXT } from './config'
 import { NetworkError, type Http, type HttpResponse } from './http'
 
 export const GRAPH_BASE = 'https://graph.microsoft.com/v1.0'
@@ -114,7 +115,7 @@ export const isItemError = (e: unknown): e is GraphError => e instanceof GraphEr
 
 /** The account must sign in again (the refresh token revoked or expired). */
 export class AuthError extends Error {
-  constructor(message = 'Zaloguj się ponownie do OneDrive (Więcej → Telefon i synchronizacja).') {
+  constructor(message = SIGN_IN_AGAIN_TEXT) {
     super(message)
     this.name = 'AuthError'
   }

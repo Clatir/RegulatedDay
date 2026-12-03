@@ -135,7 +135,9 @@ beforeEach(async () => {
     // The folder's own checks only when a test asks (`check`).
     start: (o: ServiceOptions) => (startFails ? Promise.reject(new Error('folder jest niedostępny')) : DataService.start({ ...o, timers: { set: () => 0, clear: () => undefined } })),
     log: () => undefined,
-    newId: () => PHONE
+    newId: () => PHONE,
+    // Read at every call, not once: a test that fakes `Date` (the night's quiet of the bar) is followed.
+    now: () => Date.now()
   })
 }, 60_000)
 
@@ -458,6 +460,10 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
   })
 
   it('linia „Telefon nie łączy się teraz z OneDrive” zamknięta „×”: ponowienie, które nie dotarło do OneDrive, jej nie przywraca (D868, przegląd TELN3)', async () => {
+    // The bar leaves the sync lines out at night (`syncView`; T4662): the clock stands at noon of today, whatever the time of the run (it goes on from there).
+    const noon = new Date()
+    noon.setHours(12, 0, 0, 0)
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: noon, shouldAdvanceTime: true })
     await connect()
     const line = async () => (await host.api.widget()).lines.find((l) => l.id === 'sync:onedrive')
     drive.offline = true
@@ -489,6 +495,31 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
     await phone.syncNow()
     await host.widget!.refresh()
     expect((await line())?.text, 'the connection came back and went again: the line again').toBe('Telefon nie łączy się teraz z OneDrive')
+  })
+
+  it('logowanie wygasło poza przebiegiem harmonogramu („Inny folder” szuka folderów, pierwsza kopia): stan „auth” – baner i przyciski „Zaloguj ponownie” (D867, przegląd TELN3, T4666)', async () => {
+    await connect()
+    // The account's refresh token is revoked: the next token cannot be renewed.
+    drive.refresh.clear()
+    drive.token = 'token-revoked'
+    phone.changeFolder()
+    await vi.waitFor(() => expect(state().searching).toBe(false))
+    expect(state().message).toBe('Zaloguj się ponownie do OneDrive – dotknij „Zaloguj ponownie”.')
+    expect(state().sync.state, 'the state the sign-in banner and the buttons read').toBe('auth')
+    // Signed in again: the state goes, the folder's screen goes on.
+    drive.refresh.set('refresh-1', 'token-1')
+    drive.token = 'token-1'
+    expect(await phone.signIn()).toBe(true)
+    expect(state().sync.state).not.toBe('auth')
+  })
+
+  it('pierwsza kopia przerwana wygasłym logowaniem: stan „auth” (nie „error”) – przycisk „Zaloguj ponownie” zamiast ponowienia (D867, T4666)', async () => {
+    await signedIn()
+    drive.refresh.clear()
+    drive.token = 'token-revoked'
+    expect(await phone.chooseFolder(foundAt(A))).toBe(false)
+    expect(state().sync.state).toBe('auth')
+    expect(state().message).toBe('Zaloguj się ponownie do OneDrive – dotknij „Zaloguj ponownie”.')
   })
 
   it('synchronizacja zastąpiona przed wczytaniem stanu (wylogowanie): nie rusza potem sama', async () => {

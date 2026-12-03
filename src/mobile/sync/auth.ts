@@ -5,7 +5,7 @@
  * `config.ts`). The refresh token stays on the phone (the app's own storage); the access token only in memory. Microsoft's
  * passing trouble (429, 5xx) and no network never sign out – only a refused refresh token does.
  */
-import { REDIRECT_URI, SCOPES } from './config'
+import { REDIRECT_URI, SCOPES, SIGN_IN_AGAIN_TEXT } from './config'
 import type { Http } from './http'
 
 export const AUTHORITY = 'https://login.microsoftonline.com/consumers/oauth2/v2.0'
@@ -141,7 +141,7 @@ export class TokenSource {
     if (held && held.expiresAt - MARGIN_MS > this.now()) return held.accessToken
     // Read after the renewal (signed out meanwhile – none): never a token that is not there.
     const fresh = (await this.renew()) ? this.tokens : null
-    if (!fresh) throw new SignInError('Zaloguj się ponownie do OneDrive (Więcej → Telefon i synchronizacja).')
+    if (!fresh) throw new SignInError(SIGN_IN_AGAIN_TEXT)
     return fresh.accessToken
   }
 

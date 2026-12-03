@@ -283,6 +283,17 @@ function messageOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
+/**
+ * A failure outside the scheduler's runs (the folders' search, the first copy, the choice of a folder) that says the sign-in expired: the state the
+ * banner „Zaloguj ponownie” and the buttons of the connection screens read (`sync.state` „auth”, D867, T4666) – the scheduler sets it in its runs by
+ * itself. Returns whether it was one.
+ */
+function authLost(e: unknown): boolean {
+  if (!(e instanceof AuthError || e instanceof SignInError)) return false
+  set({ sync: { ...usePhone.getState().sync, state: 'auth', progress: null, pending: pendingChanges() } })
+  return true
+}
+
 /** Microsoft's sign-in with the app's own registration (D807): the id built into the app. */
 export async function signIn(): Promise<boolean> {
   const c = need()
@@ -325,6 +336,8 @@ export async function signIn(): Promise<boolean> {
     }
     await c.tokens.adopt(id, tokens, account, me?.id ?? null)
     set({ account })
+    // Signed in again: the „auth” of a failure outside the scheduler's runs (`authLost`) goes – the scheduler's own goes in its `resume`.
+    if (usePhone.getState().sync.state === 'auth') set({ sync: { ...usePhone.getState().sync, state: 'idle', message: null } })
     c.scheduler?.resume()
     if (kept && c.host.hasFolder()) {
       set({ busy: false })
@@ -352,6 +365,7 @@ export async function searchFolders(): Promise<void> {
     const found = await findDataFolders(c.graph)
     set({ found, searching: false })
   } catch (e) {
+    authLost(e)
     set({ searching: false, message: messageOf(e) })
   }
 }
@@ -388,6 +402,7 @@ export async function chooseFolder(found: FoundFolder, opts: { discard?: boolean
     set({ folder, busy: false, discard: null, back: false })
     return firstSync(folder)
   } catch (e) {
+    authLost(e)
     set({ busy: false, message: messageOf(e) })
     return false
   }
@@ -413,7 +428,9 @@ async function firstSync(folder: PhoneFolder): Promise<boolean> {
     set({ sync: { ...IDLE, lastSync: new Date().toISOString() } })
     return openFolder(folder)
   } catch (e) {
-    set({ sync: { ...IDLE, state: e instanceof NetworkError ? 'offline' : 'error', message: messageOf(e) }, message: messageOf(e) })
+    // The sign-in expired (D867, T4666): „auth” – the screen offers „Zaloguj ponownie”, not a retry that would fail the same way.
+    const auth = e instanceof AuthError || e instanceof SignInError
+    set({ sync: { ...IDLE, state: auth ? 'auth' : e instanceof NetworkError ? 'offline' : 'error', message: messageOf(e) }, message: messageOf(e) })
     return false
   }
 }

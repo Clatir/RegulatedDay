@@ -114,7 +114,7 @@ function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; on
           {q.kind === 'changed' && <span>{phone ? 'Ten rekord usunąłeś, a w tym czasie go zmieniono.' : 'Ten rekord usunąłeś tutaj, a na innym komputerze go w tym czasie zmieniono.'}</span>}
           {q.kind === 'broken' && <span>Plik jest uszkodzony – przywróć go z historii; Twoja zmiana czeka.</span>}
           {q.kind === 'broken' && historyKeyOfRel(q.rel) && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 className="btn"
@@ -143,7 +143,7 @@ function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; on
               </div>
             ))}
           {q.kind !== 'broken' && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button type="button" className="btn" onClick={() => void answer(q, 'mine')}>
                 {q.kind === 'removed' ? 'Przywróć z moją zmianą' : q.kind === 'changed' ? 'Usuń mimo to' : q.sides ? `Zostaw: ${q.sides.mine}` : 'Zostaw moje'}
               </button>

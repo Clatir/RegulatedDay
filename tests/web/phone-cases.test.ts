@@ -255,6 +255,30 @@ describe('sprawa na telefonie (D877, D878)', () => {
     await settle()
     expect(JSON.parse(localStorage.getItem('rd.caseDoneFrom') ?? '{}')).toEqual({})
   })
+  it('D886: wyjście z „Zrobione” odrzucone przy zapisie (konflikt) nie puszcza pamięci listy – pole i menu „Przywróć” (przegląd TELN3, T4667)', async () => {
+    const s = stub([task('a', 1, { list: 'week' } as never), task('b', 2, { list: 'someday' } as never)])
+    await render(true)
+    await click(q('case-done-check', row('a'))!)
+    await click(q('case-done-check', row('b'))!)
+    await settle()
+    expect(Object.keys(JSON.parse(localStorage.getItem('rd.caseDoneFrom')!))).toEqual(['a', 'b'])
+    // The folder refuses the writes: the sprawy stay in „Zrobione”, and so does the memory of their lists.
+    const rd = (window as unknown as { rd: Partial<RdApi> }).rd
+    const edit = rd.edit!
+    rd.edit = async (entries) => entries.map(() => ({ status: 'conflict' as const }))
+    await click(q('case-done-check', row('a'))!)
+    await settle()
+    await hold(row('b'))
+    await click(q('cases-menu-restore')!)
+    await settle()
+    expect(Object.keys(JSON.parse(localStorage.getItem('rd.caseDoneFrom')!)), 'nothing was saved – nothing forgotten').toEqual(['a', 'b'])
+    // The writes go through again: the box takes „a” back to the list it came from, and lets it go.
+    rd.edit = edit
+    await click(q('case-done-check', row('a'))!)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('week')
+    expect(Object.keys(JSON.parse(localStorage.getItem('rd.caseDoneFrom')!))).toEqual(['b'])
+  })
   it('D886: „Zrobione” i „Tak” rytuału na telefonie pamiętają listę (przegląd TELN3)', async () => {
     const s = stub([task('a', 1, { list: 'today' } as never), task('b', 2, { list: 'week' } as never)])
     const rd = (window as unknown as { rd: Partial<RdApi> }).rd

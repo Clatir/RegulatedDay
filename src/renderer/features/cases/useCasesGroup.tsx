@@ -22,7 +22,7 @@ import { useData } from '../../store/data'
 import type { GroupView } from '../../store/groupLine'
 import { groupedCategoryOptions } from '../plan/blockView'
 import { CASE_VERB, casesMenu, casesMenuTitle, removeCasesTarget, removeGroup, showCasesLine } from './groupActions'
-import { noteCaseMove } from './doneFrom'
+import { movedNoting } from './doneFrom'
 import { PlanGroupDialog } from './PlanGroupDialog'
 import { ownControl } from './usePointerDrag'
 
@@ -150,7 +150,10 @@ export function useCasesGroup(o: CasesGroupOptions): CasesGroup {
   const act = async (verb: string, run: () => Promise<GroupResult>) => showCasesLine(o.view, verb, await run())
   // The phone (D886, T4619): the menu's moves to and out of „Zrobione” keep the memory of the lists as the row's box does.
   const compact = useCompact()
-  const note = (ids: readonly string[], to: CaseList) => compact && noteCaseMove(itemsOf(ids).map((x) => ({ id: x.record.id, list: x.list })), to)
+  const noting = (ids: readonly string[], to: CaseList, run: () => Promise<GroupResult>): (() => Promise<GroupResult>) => {
+    const items = itemsOf(ids).map((x) => ({ id: x.record.id, list: x.list }))
+    return compact ? () => movedNoting(items, to, run) : run
+  }
   const overlay = (
     <>
       {menu && (
@@ -159,11 +162,11 @@ export function useCasesGroup(o: CasesGroupOptions): CasesGroup {
           at={menu.at}
           onClose={() => setMenu(null)}
           items={casesMenu(itemsOf(menu.ids), groups, {
-            list: (l) => void (guarded(menu.ids, l) || (note(menu.ids, l), act(CASE_VERB.moved, () => moveCases(menu.ids, l)))),
+            list: (l) => void (guarded(menu.ids, l) || act(CASE_VERB.moved, noting(menu.ids, l, () => moveCases(menu.ids, l)))),
             category: (c) => void act(CASE_VERB.changed, () => categoryCases(menu.ids, c)),
             estimate: (m) => void act(CASE_VERB.changed, () => estimateCases(menu.ids, m)),
-            done: () => void (guarded(menu.ids, 'done') || (note(menu.ids, 'done'), act(CASE_VERB.done, () => doneCases(menu.ids)))),
-            restore: () => void (note(menu.ids, 'inbox'), act(CASE_VERB.restored, () => restoreCases(menu.ids))),
+            done: () => void (guarded(menu.ids, 'done') || act(CASE_VERB.done, noting(menu.ids, 'done', () => doneCases(menu.ids)))),
+            restore: () => void act(CASE_VERB.restored, noting(menu.ids, 'inbox', () => restoreCases(menu.ids))),
             plan: () => setPlanning(menu.ids),
             remove: () => void removeGroup(o.view, menu.ids)
           })}

@@ -10,7 +10,7 @@ import type { FoundFolder } from '../../src/mobile/sync/folders'
 import { setPhoneHost } from '../../src/mobile/hostRef'
 import { backToFolder, chooseFolder, signIn, usePhone } from '../../src/mobile/phone'
 import { PhoneSettings } from '../../src/mobile/app/PhoneSettings'
-import { FolderScreen } from '../../src/mobile/app/Connect'
+import { FirstSyncScreen, FolderScreen } from '../../src/mobile/app/Connect'
 
 vi.mock('../../src/mobile/phone', async (orig) => ({
   ...(await orig<typeof import('../../src/mobile/phone')>()),
@@ -52,7 +52,7 @@ const folder = (id: string, path: string): FoundFolder => ({ id, name: path.spli
 
 describe('ekrany połączenia telefonu (przegląd TEL3)', () => {
   it('logowanie wygasło (stan „auth”): ustawienia mówią stan bez odsyłania do „Ustawień telefonu”; przycisk logowania ma baner u góry (D867)', () => {
-    usePhone.setState({ account: 'konto@example.com', busy: false, sync: { ...SYNC, state: 'auth', message: 'Zaloguj się ponownie do OneDrive (Więcej → Telefon i synchronizacja).' } })
+    usePhone.setState({ account: 'konto@example.com', busy: false, sync: { ...SYNC, state: 'auth', message: 'Zaloguj się ponownie do OneDrive – dotknij „Zaloguj ponownie”.' } })
     render(PhoneSettings)
     expect(byId('phone-sync-text')?.textContent).toBe('Logowanie do OneDrive wygasło – zaloguj się ponownie.')
     expect(byId('phone-signin-again')).toBeNull()
@@ -109,7 +109,7 @@ describe('ekrany połączenia telefonu (przegląd TEL3)', () => {
   it('pytanie o utratę zmian przy wygasłym logowaniu: „Zaloguj ponownie” zamiast odrzucenia zmian (przegląd TEL3, runda 2)', () => {
     const a = folder('A', 'Dokumenty/Regulated Day')
     const b = folder('B', 'Archiwum/RD stary')
-    usePhone.setState({ phase: 'folder', account: 'konto@example.com', folder: { id: 'A', name: a.name, path: a.path }, found: [a, b], searching: false, busy: false, message: null, discard: null, back: true, sync: { ...SYNC, state: 'auth', message: 'Zaloguj się ponownie do OneDrive (Więcej → Telefon i synchronizacja).' } })
+    usePhone.setState({ phase: 'folder', account: 'konto@example.com', folder: { id: 'A', name: a.name, path: a.path }, found: [a, b], searching: false, busy: false, message: null, discard: null, back: true, sync: { ...SYNC, state: 'auth', message: 'Zaloguj się ponownie do OneDrive – dotknij „Zaloguj ponownie”.' } })
     render(FolderScreen)
     act(() => byId('phone-folder-1')!.click())
     act(() => usePhone.setState({ discard: { id: 'B', pending: 4 } }))
@@ -117,6 +117,23 @@ describe('ekrany połączenia telefonu (przegląd TEL3)', () => {
     expect(byId('phone-folder-discard')).toBeNull()
     expect(byId('phone-folder-signin')?.textContent).toBe('Zaloguj ponownie')
     act(() => byId('phone-folder-signin')!.click())
+    expect(signIn).toHaveBeenCalledOnce()
+  })
+
+  it('logowanie wygasło na ekranie folderów (szukanie folderów nie poszło, nic nie czeka na telefonie): „Zaloguj ponownie” jest na ekranie (D867, T4666)', () => {
+    usePhone.setState({ phase: 'folder', account: 'konto@example.com', folder: null, found: null, searching: false, busy: false, message: 'Zaloguj się ponownie do OneDrive – dotknij „Zaloguj ponownie”.', discard: null, back: false, sync: { ...SYNC, state: 'auth', message: null } })
+    render(FolderScreen)
+    expect(byId('phone-folder-signin')?.textContent).toBe('Zaloguj ponownie')
+    act(() => byId('phone-folder-signin')!.click())
+    expect(signIn).toHaveBeenCalledOnce()
+  })
+
+  it('pierwsza kopia przerwana wygasłym logowaniem: „Zaloguj ponownie” zamiast „Spróbuj ponownie” (D867, T4666)', () => {
+    usePhone.setState({ phase: 'first-sync', account: 'konto@example.com', folder: { id: 'A', name: 'Regulated Day', path: 'Dokumenty/Regulated Day' }, busy: false, message: null, sync: { ...SYNC, state: 'auth', message: 'Zaloguj się ponownie do OneDrive – dotknij „Zaloguj ponownie”.' } })
+    render(FirstSyncScreen)
+    expect(byId('phone-retry')).toBeNull()
+    expect(byId('phone-first-signin')?.textContent).toBe('Zaloguj ponownie')
+    act(() => byId('phone-first-signin')!.click())
     expect(signIn).toHaveBeenCalledOnce()
   })
 })

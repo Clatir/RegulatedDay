@@ -74,6 +74,21 @@ export function noteCaseMove(items: ReadonlyArray<{ id: string; list: CaseList }
 }
 
 /**
+ * `move` (a write of the move: `moveCase`, `moveCases`, `restoreCases`…) with the phone's memory kept (T4667): a move to „Zrobione” remembers the lists
+ * first (the box shows the sprawa done at once); a move out of it lets them go only once the move is saved – a write the folder refused or that failed
+ * would leave the sprawa in „Zrobione” without its list (a later „odznacz” would take it to „Dziś”); a sprawa a group move left out (`skipped`) keeps its own.
+ */
+export async function movedNoting<R extends { saved: boolean; skipped?: ReadonlyArray<{ id: string }> }>(items: ReadonlyArray<{ id: string; list: CaseList }>, to: CaseList, move: () => Promise<R>): Promise<R> {
+  if (to === 'done') noteCaseMove(items, to)
+  const r = await move()
+  if (to !== 'done' && r.saved) {
+    const left = new Set((r.skipped ?? []).map((x) => x.id))
+    noteCaseMove(items.filter((x) => !left.has(x.id)), to)
+  }
+  return r
+}
+
+/**
  * The list to take the sprawa `id` back to from „Zrobione” (D886): its remembered one, „Dziś” when none – or when the record's `doneAt` is not the
  * done remembered (done anew elsewhere, T4620). Not let go here – a move that is asked about first (`ask`) may not happen; the move out of „Zrobione”
  * lets it go (`noteCaseMove`), the oldest fall out of the memory.

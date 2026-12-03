@@ -114,6 +114,23 @@ describe('telefon: przyciski i okno nazwami urządzeń, bez „innego komputera�
   })
 })
 
+describe('rzędy przycisków pytania zawijają się (przegląd TELN3, T4664)', () => {
+  it('odpowiedzi z długimi nazwami urządzeń ("Zostaw: …", "Przyjmij: …") i „Historia” uszkodzonego pliku – rząd `flex-wrap`, nie wypychają okna na wąskim telefonie', async () => {
+    await dialogText(
+      [
+        question({ sides: { mine: 'iPhone Szymona z bardzo długą nazwą', theirs: 'KOMPUTER-W-PRACOWNI-NA-PIĘTRZE' } }),
+        question({ id: 'e4', rel: 'requests/r2.json', kind: 'broken', fields: [] })
+      ],
+      true
+    )
+    for (const label of ['Zostaw: iPhone Szymona z bardzo długą nazwą', 'Przyjmij: KOMPUTER-W-PRACOWNI-NA-PIĘTRZE', 'Historia']) {
+      const row = [...document.querySelectorAll('[data-testid="questions"] button')].find((b) => b.textContent === label)?.parentElement
+      expect(row, label).toBeTruthy()
+      expect(row!.classList.contains('flex-wrap'), `${label}: rząd przycisków zawija się`).toBe(true)
+    }
+  })
+})
+
 describe('„Przyjmij nowsze” (T4487)', () => {
   it('wybór folderu (`newer`) ma pierwszeństwo przed czasami; bez niego – „tam” tylko, gdy ściśle później', () => {
     expect(newerChoices([question({ at: 5, theirsAt: 5, newer: 'theirs' })])).toEqual([{ id: question().id, choice: 'theirs' }])

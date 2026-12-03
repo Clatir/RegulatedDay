@@ -34,7 +34,7 @@ import { useBusy } from '../../lib/busy'
 import { useNow } from '../../lib/clock'
 import { useNewShortcut } from '../../lib/escape'
 import { DEL_RING, deleteMark, removeTarget, useDeleteResolver, useDeleteSelected, type DeleteTarget } from '../../lib/deleteKey'
-import { doneFromOf, noteCaseMove } from './doneFrom'
+import { doneFromOf, movedNoting } from './doneFrom'
 import { caseAnswer, changeCase, createRequest, createTask, moveCase, removeCase, undoCaseStep, useCases } from '../../store/cases'
 import { addPerson, saveRd, useData } from '../../store/data'
 import { useDayCount } from '../../store/day'
@@ -400,8 +400,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   const moveTo = (list: CaseList) => {
     if (list === x.list || ask(list)) return
     // The phone (D886): the list before „Zrobione” is remembered, the box unchecked there takes the sprawa back to it (and lets it go, T4619).
-    if (compact) noteCaseMove([{ id: r.id, list: x.list }], list)
-    void moveCase(r.id, list)
+    void (compact ? movedNoting([{ id: r.id, list: x.list }], list, () => moveCase(r.id, list)) : moveCase(r.id, list))
   }
   // The menu of the right button moves a sprawa through the group (`useCasesGroup`): this row takes the move over when there is something to ask.
   const guard = useRef(ask)
@@ -535,8 +534,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
                     setRepeating(false)
                     if (target) {
                       // The move asked about first (D886, T4619): the phone's memory of „Zrobione” as for any move.
-                      if (compact) noteCaseMove([{ id: r.id, list: x.list }], target)
-                      void moveCase(r.id, target)
+                      void (compact ? movedNoting([{ id: r.id, list: x.list }], target, () => moveCase(r.id, target)) : moveCase(r.id, target))
                     }
                   }
                 })
@@ -547,8 +545,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
               setMoveAfter(null)
               setRepeating(false)
               if (target) {
-                if (compact) noteCaseMove([{ id: r.id, list: x.list }], target)
-                void moveCase(r.id, target)
+                void (compact ? movedNoting([{ id: r.id, list: x.list }], target, () => moveCase(r.id, target)) : moveCase(r.id, target))
               }
             }}
             onClose={() => !askBusy && (setAsking(false), setMoveAfter(null))}

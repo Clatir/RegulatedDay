@@ -160,6 +160,12 @@ export function FolderScreen() {
           )}
         </>
       )}
+      {/* The sign-in expired (a search that failed, nothing waiting to go up): this screen has no banner – its button is here (D867, T4666). */}
+      {signedOut && !(losing > 0) && (
+        <button className={`${PRIMARY} mt-2`} disabled={busy} onClick={() => void signIn()} data-testid="phone-folder-signin">
+          {busy ? 'Logowanie…' : 'Zaloguj ponownie'}
+        </button>
+      )}
       {!searching && found != null && (
         <button className={`${SECONDARY} mt-2`} onClick={() => void searchFolders()} data-testid="phone-folder-search">
           Szukaj ponownie
@@ -185,6 +191,7 @@ export function FolderScreen() {
 
 export function FirstSyncScreen() {
   const sync = usePhone((s) => s.sync)
+  const busy = usePhone((s) => s.busy)
   const folder = usePhone((s) => s.folder)
   const failed = sync.state === 'error' || sync.state === 'offline' || sync.state === 'auth'
   const p = sync.progress
@@ -208,9 +215,15 @@ export function FirstSyncScreen() {
             {sync.message}
           </p>
           <div className="flex gap-2">
-            <button className={PRIMARY} onClick={() => void retryFirstSync()} data-testid="phone-retry">
-              Spróbuj ponownie
-            </button>
+            {sync.state === 'auth' ? (
+              <button className={PRIMARY} disabled={busy} onClick={() => void signIn()} data-testid="phone-first-signin">
+                {busy ? 'Logowanie…' : 'Zaloguj ponownie'}
+              </button>
+            ) : (
+              <button className={PRIMARY} onClick={() => void retryFirstSync()} data-testid="phone-retry">
+                Spróbuj ponownie
+              </button>
+            )}
             <button className={SECONDARY} onClick={changeFolder}>
               Inny folder
             </button>
