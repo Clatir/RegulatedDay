@@ -8,18 +8,21 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { edgeSpeed, HOLD_MS, HOLD_SLOP_PX, MUTE_CLICK_MS, PressMachine, SCROLL_MAX_PX, SCROLL_ZONE_PX, touchEdgeAt, usePressGesture, type PressEnd, type PressGesture } from '@renderer/lib/usePressGesture'
+import { edgeSpeed, HOLD_MS, HOLD_SLOP_PX, MUTE_CLICK_MS, PressMachine, SCROLL_MAX_PX, SCROLL_ZONE_PX, touchEdgeAt, usePressGesture, type PressEnd, type PressGesture, type PressStart } from '@renderer/lib/usePressGesture'
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
 beforeEach(() => vi.useFakeTimers())
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
 
 function machine() {
   const log: string[] = []
   const m = new PressMachine({
-    onHold: (at) => log.push(`hold ${at.x},${at.y}`),
+    onHold: (at) => (log.push(`hold ${at.x},${at.y}`), true),
     onMenu: (at) => log.push(`menu ${at.x},${at.y}`),
     onDrag: (at) => log.push(`drag ${at.x},${at.y}`),
     onEnd: (how: PressEnd) => log.push(`end ${how}`)
@@ -70,6 +73,16 @@ describe('przytrzymanie (PressMachine)', () => {
     expect(m.move(1, { x: 10, y: 160 })).toBe('dragging')
     expect(m.up(1)).toBe('drop')
     expect(log).toEqual(['hold 10,100', 'drag 10,109', 'end drop'])
+  })
+
+  it('przytrzymanie, które niczego nie chwyta (`onHold` → false) – ruch nie przeciąga; puszczenie – menu', () => {
+    const log: string[] = []
+    const m = new PressMachine({ onHold: () => (log.push('hold'), false), onMenu: (at) => log.push(`menu ${at.x},${at.y}`), onDrag: () => log.push('drag'), onEnd: (how) => log.push(`end ${how}`) })
+    m.down(1, { x: 10, y: 100 })
+    vi.advanceTimersByTime(HOLD_MS)
+    expect(m.move(1, { x: 10, y: 160 })).toBe('held')
+    expect(m.up(1)).toBe('menu')
+    expect(log).toEqual(['hold', 'menu 10,100', 'end menu'])
   })
 
   it('przeglądarka zabrała dotyk (pointercancel): przed chwytem – przewijanie, po chwycie – anulowane; inny palec nie jest tym naciśnięciem', () => {
@@ -127,11 +140,12 @@ describe('hak usePressGesture', () => {
     root = host = null
   })
 
+  /** The hook in a screen whose root (`press.area`, the probe) holds the tiles. */
   function mount(enabled: boolean): PressGesture {
     let api: PressGesture | null = null
     function Probe() {
       api = usePressGesture(enabled)
-      return createElement('div', { 'data-testid': 'probe' })
+      return createElement('div', { 'data-testid': 'probe', ref: api.area })
     }
     host = document.createElement('div')
     document.body.append(host)
@@ -139,28 +153,41 @@ describe('hak usePressGesture', () => {
     act(() => root!.render(createElement(Probe)))
     return api!
   }
-  const fire = (type: string, x: number, y: number, pointerId = 1) => {
+  /** A tile of the screen (inside its root). */
+  const tile = (touchAction = '') => {
+    const el = document.createElement('button')
+    el.style.touchAction = touchAction
+    document.querySelector('[data-testid="probe"]')!.append(el)
+    return el
+  }
+  const fire = (type: string, x: number, y: number, pointerId = 1, target: EventTarget = window) => {
     const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, buttons: type === 'pointerup' ? 0 : 1 })
     Object.defineProperties(e, { pointerId: { value: pointerId }, pointerType: { value: 'touch' } })
-    act(() => void window.dispatchEvent(e))
+    act(() => void target.dispatchEvent(e))
     return e
   }
-  const touchMove = () => {
+  /** A finger's move over `target` (it starts on a tile of the screen): true – the browser's pan cancelled. */
+  const touchMove = (target: EventTarget) => {
     const e = new Event('touchmove', { bubbles: true, cancelable: true })
-    window.dispatchEvent(e)
+    target.dispatchEvent(e)
     return e.defaultPrevented
+  }
+  /** The click a browser sends after a finger (its `detail` 1); `detail` 0 – the keyboard's. */
+  const clickOf = (detail = 1) => new MouseEvent('click', { bubbles: true, cancelable: true, detail })
+  const held = (press: PressGesture, el: HTMLElement, o: Partial<PressStart> = {}) => {
+    expect(press.start({ pointerId: 1, pointerType: 'touch', clientX: 10, clientY: 100 }, { el, axes: 'y', onHold: () => true, ...o })).toBe(true)
+    act(() => void vi.advanceTimersByTime(HOLD_MS))
+    expect(press.phase()).toBe('held')
   }
 
   it('dotyk w oknie telefonu: chwyt blokuje przesuwanie widoku (touch-action none, touchmove anulowany), puszczenie – menu, kolejny klik połknięty', () => {
     const press = mount(true)
-    const el = document.createElement('button')
-    el.style.touchAction = 'pan-y'
-    document.body.append(el)
-    const onHold = vi.fn()
+    const el = tile('pan-y')
+    const onHold = vi.fn(() => true)
     const onMenu = vi.fn()
     expect(press.start({ pointerId: 1, pointerType: 'touch', clientX: 10, clientY: 100 }, { el, axes: 'y', onHold, onMenu })).toBe(true)
     // Before the grab the browser's pan goes on.
-    expect(touchMove()).toBe(false)
+    expect(touchMove(el)).toBe(false)
     // Chrome's long press: no menu of its own while the finger is down.
     const menuEvent = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
     el.dispatchEvent(menuEvent)
@@ -169,46 +196,55 @@ describe('hak usePressGesture', () => {
     expect(onHold).toHaveBeenCalledWith({ x: 10, y: 100 })
     expect(press.phase()).toBe('held')
     expect(el.style.touchAction).toBe('none')
-    expect(touchMove()).toBe(true)
+    expect(touchMove(el)).toBe(true)
     fire('pointerup', 10, 100)
     expect(onMenu).toHaveBeenCalledWith({ x: 10, y: 100 })
     expect(press.phase()).toBe('idle')
     expect(el.style.touchAction).toBe('pan-y')
-    expect(touchMove()).toBe(false)
+    expect(touchMove(el)).toBe(false)
     // The click the browser may still send after the held finger lands on nothing.
     const onClick = vi.fn()
     el.addEventListener('click', onClick)
-    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    el.dispatchEvent(clickOf())
     expect(onClick).not.toHaveBeenCalled()
     // The next one is a click again.
-    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    el.dispatchEvent(clickOf())
     expect(onClick).toHaveBeenCalledTimes(1)
-    el.remove()
   })
 
   it('połykanie kliku kończy następne naciśnięcie albo upływ czasu', () => {
     const press = mount(true)
-    const el = document.createElement('button')
-    document.body.append(el)
-    press.start({ pointerId: 1, pointerType: 'touch', clientX: 10, clientY: 100 }, { el, axes: 'y', onHold: () => undefined })
-    act(() => void vi.advanceTimersByTime(HOLD_MS))
+    const el = tile()
+    held(press, el)
     fire('pointerup', 10, 100)
     act(() => void vi.advanceTimersByTime(MUTE_CLICK_MS))
     const onClick = vi.fn()
     el.addEventListener('click', onClick)
-    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    el.dispatchEvent(clickOf())
     expect(onClick).toHaveBeenCalledTimes(1)
-    el.remove()
+  })
+
+  it('klik klawiatury (`detail` 0) po przytrzymaniu nie jest połykany; klik palca – tak', () => {
+    const press = mount(true)
+    const el = tile()
+    held(press, el)
+    fire('pointerup', 10, 100)
+    const onClick = vi.fn()
+    el.addEventListener('click', onClick)
+    el.dispatchEvent(clickOf(0))
+    expect(onClick).toHaveBeenCalledTimes(1)
+    // The finger's click is still muted.
+    el.dispatchEvent(clickOf())
+    expect(onClick).toHaveBeenCalledTimes(1)
   })
 
   it('ruch palca po chwycie – przeciąganie (`onDrag`), puszczenie – upuszczenie bez menu', () => {
     const press = mount(true)
-    const el = document.createElement('button')
-    document.body.append(el)
+    const el = tile()
     const onDrag = vi.fn()
     const onMenu = vi.fn()
     const onEnd = vi.fn()
-    press.start({ pointerId: 7, pointerType: 'touch', clientX: 10, clientY: 100 }, { el, axes: 'y', onHold: () => undefined, onDrag, onMenu, onEnd })
+    press.start({ pointerId: 7, pointerType: 'touch', clientX: 10, clientY: 100 }, { el, axes: 'y', onHold: () => true, onDrag, onMenu, onEnd })
     act(() => void vi.advanceTimersByTime(HOLD_MS))
     fire('pointermove', 10, 140, 7)
     expect(onDrag).toHaveBeenCalledWith({ x: 10, y: 140 })
@@ -216,32 +252,127 @@ describe('hak usePressGesture', () => {
     fire('pointerup', 10, 140, 7)
     expect(onMenu).not.toHaveBeenCalled()
     expect(onEnd).toHaveBeenCalledWith('drop')
-    el.remove()
+  })
+
+  it('przytrzymanie, które niczego nie chwyta – ruch palca nie przeciąga i nie przewija przy krawędzi; puszczenie – menu', () => {
+    const press = mount(true)
+    const el = tile()
+    const onDrag = vi.fn()
+    const onMenu = vi.fn()
+    const frame = vi.spyOn(window, 'requestAnimationFrame')
+    held(press, el, { onHold: () => false, onDrag, onMenu })
+    // Down to the bottom edge of the window and kept there.
+    fire('pointermove', 10, 100 + HOLD_SLOP_PX * 4)
+    fire('pointermove', 10, window.innerHeight)
+    expect(press.phase()).toBe('held')
+    expect(onDrag).not.toHaveBeenCalled()
+    expect(frame).not.toHaveBeenCalled()
+    // The pan stays cancelled while the finger is down.
+    expect(touchMove(el)).toBe(true)
+    fire('pointerup', 10, window.innerHeight)
+    expect(onMenu).toHaveBeenCalledWith({ x: 10, y: 100 })
   })
 
   it('ruch przed chwytem – przewijanie: nic się nie dzieje, touchmove nie jest anulowany', () => {
     const press = mount(true)
-    const el = document.createElement('button')
-    document.body.append(el)
-    const onHold = vi.fn()
+    const el = tile()
+    const onHold = vi.fn(() => true)
     const onEnd = vi.fn()
     press.start({ pointerId: 1, pointerType: 'touch', clientX: 10, clientY: 100 }, { el, axes: 'y', onHold, onEnd })
     fire('pointermove', 10, 130)
     act(() => void vi.advanceTimersByTime(HOLD_MS * 2))
     expect(onHold).not.toHaveBeenCalled()
     expect(onEnd).toHaveBeenCalledWith('scroll')
-    expect(touchMove()).toBe(false)
-    el.remove()
+    expect(touchMove(el)).toBe(false)
+  })
+
+  it('touchmove anulowany tylko w ekranie z gestem (jego korzeń `area`), nie w całym oknie', () => {
+    const press = mount(true)
+    const el = tile()
+    held(press, el)
+    expect(touchMove(el)).toBe(true)
+    // A touch begun elsewhere (the bottom menu, a sheet) – its pan is the browser's.
+    const other = document.createElement('div')
+    document.body.append(other)
+    expect(touchMove(other)).toBe(false)
+    other.remove()
+  })
+
+  describe('kafelek zniknął w trakcie naciśnięcia (synchronizacja) – naciśnięcie się kończy', () => {
+    it('`touchend` na odłączonym kafelku (iOS nie niesie go do okna): naciśnięcie anulowane, widok znów się przewija, następne naciśnięcie działa', () => {
+      const press = mount(true)
+      const el = tile()
+      const onEnd = vi.fn()
+      const onMenu = vi.fn()
+      held(press, el, { onEnd, onMenu })
+      el.remove()
+      act(() => void el.dispatchEvent(new Event('touchend', { bubbles: true })))
+      expect(press.phase()).toBe('idle')
+      expect(onEnd).toHaveBeenCalledWith('cancel')
+      // No menu of a block that is gone.
+      expect(onMenu).not.toHaveBeenCalled()
+      const next = tile()
+      expect(touchMove(next)).toBe(false)
+      held(press, next)
+      expect(touchMove(next)).toBe(true)
+      fire('pointerup', 10, 100)
+      expect(touchMove(next)).toBe(false)
+    })
+
+    it('`touchcancel` i `pointerup` na odłączonym kafelku – też', () => {
+      const press = mount(true)
+      const a = tile()
+      held(press, a)
+      a.remove()
+      act(() => void a.dispatchEvent(new Event('touchcancel', { bubbles: true })))
+      expect(press.phase()).toBe('idle')
+      const b = tile()
+      held(press, b)
+      b.remove()
+      fire('pointerup', 10, 100, 1, b)
+      expect(press.phase()).toBe('idle')
+    })
+
+    it('`lostpointercapture` (dokument dostaje go, gdy cel przechwycenia zniknął): naciśnięcie anulowane; na kafelku, który jest – nic', () => {
+      const press = mount(true)
+      const el = tile()
+      held(press, el)
+      // A capture moved within the tile (the screen captures the pointer on its tile) – the press goes on.
+      fire('lostpointercapture', 10, 100, 1, el)
+      expect(press.phase()).toBe('held')
+      el.remove()
+      fire('lostpointercapture', 10, 100, 1, document)
+      expect(press.phase()).toBe('idle')
+      expect(touchMove(tile())).toBe(false)
+    })
+
+    it('nowe naciśnięcie palca przy żywym starym: kafelek odłączony albo ten sam palec (jego puszczenie zginęło) – stare się kończy; drugi palec przy chwycie („Kopiuj”) – nie', () => {
+      const press = mount(true)
+      const el = tile()
+      held(press, el)
+      // „Kopiuj” of the grab: another finger while the block is held.
+      fire('pointerdown', 200, 20, 2, document.body)
+      expect(press.phase()).toBe('held')
+      el.remove()
+      fire('pointerdown', 200, 20, 3, document.body)
+      expect(press.phase()).toBe('idle')
+      const next = tile()
+      held(press, next)
+      // The same finger down again: its release was never heard.
+      fire('pointerdown', 50, 50, 1, document.body)
+      expect(press.phase()).toBe('idle')
+      expect(touchMove(next)).toBe(false)
+    })
   })
 
   it('mysz i okno komputera nie biorą gestu (start – false)', () => {
     const el = document.createElement('button')
     const phone = mount(true)
-    expect(phone.start({ pointerId: 1, pointerType: 'mouse', clientX: 0, clientY: 0 }, { el, axes: 'y', onHold: () => undefined })).toBe(false)
+    expect(phone.start({ pointerId: 1, pointerType: 'mouse', clientX: 0, clientY: 0 }, { el, axes: 'y', onHold: () => true })).toBe(false)
     act(() => root?.unmount())
     host?.remove()
     const pc = mount(false)
-    expect(pc.start({ pointerId: 1, pointerType: 'touch', clientX: 0, clientY: 0 }, { el, axes: 'y', onHold: () => undefined })).toBe(false)
+    expect(pc.start({ pointerId: 1, pointerType: 'touch', clientX: 0, clientY: 0 }, { el, axes: 'y', onHold: () => true })).toBe(false)
     expect(pc.phase()).toBe('idle')
   })
 })

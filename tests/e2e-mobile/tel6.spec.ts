@@ -54,8 +54,9 @@ async function tomorrowAxis(page: Page): Promise<void> {
 
 async function shot(page: Page, name: string): Promise<void> {
   if (!SHOTS) return
-  // The slide-in of a sheet (160 ms) is over before the picture; the pictures are not part of the checks.
-  await page.waitForTimeout(300)
+  // The slide-in of a sheet (160 ms) is over before the picture – every animation of the page that ends has ended (no fixed wait); the pictures are not
+  // part of the checks.
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity))
   await page.screenshot({ path: `${SHOTS}/tel6-${name}.png` })
 }
 

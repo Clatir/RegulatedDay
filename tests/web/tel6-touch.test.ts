@@ -16,7 +16,8 @@ import { rdFrom } from '@shared/model/rd'
 import { settingsOn } from '@shared/model/settings'
 import { CompactContext } from '@renderer/components/compact'
 import { ContextMenu, type MenuEntry } from '@renderer/components/ContextMenu'
-import { PICK_HINT } from '@renderer/components/touchBars'
+import { PICK_HINT, usePickMode } from '@renderer/components/touchBars'
+import { SWAP_CURSOR } from '@renderer/features/plan/parallelDrag'
 import { installEscape } from '@renderer/lib/escape'
 import { useSelection } from '@renderer/lib/useSelection'
 import { MonthGrid } from '@renderer/features/calendar/MonthGrid'
@@ -420,6 +421,235 @@ describe('Kalendarz na telefonie: przytrzymanie dnia – menu dni (TEL6)', () =>
     hold()
     touch(cell, 'pointerup', 30, 30)
     expect(onContext).toHaveBeenCalledWith(['2026-11-18'], { x: 30, y: 30 })
+  })
+})
+
+describe('poprawki po przeglądzie TEL6', () => {
+  /** A finger's move over `target` (it began on a tile): true – the browser's pan cancelled. */
+  const touchMove = (target: EventTarget) => {
+    const e = new Event('touchmove', { bubbles: true, cancelable: true })
+    target.dispatchEvent(e)
+    return e.defaultPrevented
+  }
+  const escape = () => act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+
+  it('tryb zaznaczania kończy zmiana zakresu (dnia, tygodnia) – powrót do zakresu, w którym go włączono, nie przywraca go', () => {
+    let pick: ReturnType<typeof usePickMode> | null = null
+    function Probe({ scope }: { scope: string }) {
+      pick = usePickMode(scope)
+      return null
+    }
+    mount(createElement(Probe, { scope: '2026-11-18' }))
+    act(() => pick!.start())
+    expect(pick!.picking).toBe(true)
+    act(() => root!.render(createElement(CompactContext.Provider, { value: true }, createElement(Probe, { scope: '2026-11-19' }))))
+    expect(pick!.picking).toBe(false)
+    act(() => root!.render(createElement(CompactContext.Provider, { value: true }, createElement(Probe, { scope: '2026-11-18' }))))
+    expect(pick!.picking).toBe(false)
+  })
+
+  it('oś: kafelek chwyconego bloku znika (synchronizacja) – chwyt się kończy („Kopiuj” znika), następny blok da się chwycić', () => {
+    const onCopy = vi.fn()
+    const b: TimelineItem = { ...item, id: 'b', startMin: 720, endMin: 780, title: 'B' }
+    mount(axis({ onCopy, items: [item, b] }))
+    const a = tileA()
+    touch(a, 'pointerdown', 50, 100)
+    hold()
+    expect(q('grab-copy')).not.toBeNull()
+    // The day read anew without „a”.
+    act(() => root!.render(createElement(CompactContext.Provider, { value: true }, axis({ onCopy, items: [b] }))))
+    expect(a.isConnected).toBe(false)
+    // iOS sends the finger's end to the tile it began on – gone from the page, so never to the window.
+    act(() => void a.dispatchEvent(new Event('touchend', { bubbles: true })))
+    expect(q('grab-copy')).toBeNull()
+    expect(touchMove(q('block-b')!)).toBe(false)
+    touch(q('block-b')!, 'pointerdown', 50, 300, 2)
+    hold()
+    expect(q('block-b')!.getAttribute('data-held')).toBe('true')
+    expect(onCopy).not.toHaveBeenCalled()
+  })
+
+  it('oś: przytrzymanie bloku, który się nie przesuwa, i ruch palca – nic nie jedzie, puszczenie to menu', () => {
+    const onContext = vi.fn()
+    const onMove = vi.fn()
+    mount(axis({ items: [{ ...item, movable: false }], onContext, onMove }))
+    touch(tileA(), 'pointerdown', 50, 100)
+    hold()
+    touch(tileA(), 'pointermove', 50, 130)
+    touch(tileA(), 'pointermove', 50, 160)
+    touch(tileA(), 'pointerup', 50, 160)
+    expect(onContext).toHaveBeenCalledWith('a', { x: 50, y: 100 })
+    expect(onMove).not.toHaveBeenCalled()
+  })
+
+  it('touchmove anulowany tylko w ekranie z chwytem (oś), nie poza nim', () => {
+    mount(axis({}))
+    touch(tileA(), 'pointerdown', 50, 100)
+    hold()
+    expect(touchMove(tileA())).toBe(true)
+    expect(touchMove(document.body)).toBe(false)
+    touch(tileA(), 'pointerup', 50, 100)
+  })
+
+  it('komputer z ekranem dotykowym: palec nad prawą połową kafelka osi – kursor ⇄ jak dotąd (bramka `compact`)', () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.getAttribute('data-testid') === 'block-a' ? rect(0, 0, 200, 100) : rect(0, 0, 0, 0)
+    })
+    const swap = { swapPreview: () => null, onSwap: () => false as const }
+    mount(createElement(Timeline, { items: [item], markers: [], selected: null, onSelect: () => undefined, onMove: () => undefined, from: 360, to: 1320, ...swap } as Parameters<typeof Timeline>[0]), false)
+    touch(tileA(), 'pointermove', 150, 10)
+    expect(tileA().style.cursor).toBe(SWAP_CURSOR)
+  })
+
+  describe('menu jako arkusz – poziomy podmenu', () => {
+    function Host({ items }: { items: () => MenuEntry[] }) {
+      const [open, setOpen] = useState(true)
+      return open ? createElement(ContextMenu, { title: 'Zmień 1 blok', at: { x: 10, y: 10 }, items: items(), onClose: () => setOpen(false), testId: 'm' }) : null
+    }
+
+    it('Esc w podmenu drugiego poziomu wraca o jeden poziom, potem o kolejny, dopiero potem zamyka arkusz', () => {
+      const items = (): MenuEntry[] => [{ label: 'Przesuń o…', testId: 'm-shift', submenu: [{ label: 'później', testId: 'm-later', submenu: [{ label: 'o 15 min', testId: 'm-later-15', onPick: () => undefined }] }] }]
+      mount(createElement(Host, { items }))
+      click(q('m-shift')!)
+      click(q('m-later')!)
+      expect(q('m-later-menu')).not.toBeNull()
+      escape()
+      expect(q('m-later-menu')).toBeNull()
+      expect(q('m-shift-menu')).not.toBeNull()
+      escape()
+      expect(q('m-shift-menu')).toBeNull()
+      expect(q('m')).not.toBeNull()
+      escape()
+      expect(q('m-sheet')).toBeNull()
+    })
+
+    it('podmenu pokazuje bieżące pozycje menu (zmiana po wyborze z `keepOpen` widać od razu)', () => {
+      function Live() {
+        const [on, setOn] = useState(false)
+        const items = (): MenuEntry[] => [{ label: 'Opcje', testId: 'm-opts', submenu: [{ label: 'Przyciągaj', testId: 'm-snap', keepOpen: true, onPick: () => setOn((v) => !v), ...(on ? { check: 'all' as const } : {}) }] }]
+        return createElement(Host, { items })
+      }
+      mount(createElement(Live))
+      click(q('m-opts')!)
+      expect(q('m-snap')!.getAttribute('aria-checked')).toBeNull()
+      click(q('m-snap')!)
+      expect(q('m-snap')!.getAttribute('aria-checked')).toBe('true')
+    })
+
+    it('podmenu, którego pozycji już nie ma w menu – arkusz wraca do poziomu, który jest', () => {
+      function Live() {
+        const [gone, setGone] = useState(false)
+        const items = (): MenuEntry[] => [{ label: 'Odwołaj', testId: 'm-cancel', onPick: () => undefined }, ...(gone ? [] : [{ label: 'Opcje', testId: 'm-opts', submenu: [{ label: 'Usuń opcje', testId: 'm-drop', keepOpen: true, onPick: () => setGone(true) }] }])]
+        return createElement(Host, { items })
+      }
+      mount(createElement(Live))
+      click(q('m-opts')!)
+      click(q('m-drop')!)
+      expect(q('m-opts-menu')).toBeNull()
+      expect(q('m')).not.toBeNull()
+      expect(q('m-cancel')).not.toBeNull()
+    })
+
+    it('pole podmenu w tym samym miejscu co pole menu nie przejmuje wpisanego tekstu (wiersze z kluczem poziomu)', () => {
+      const items = (): MenuEntry[] => [
+        { kind: 'field', label: 'Własna', testId: 'f-root', onSubmit: () => undefined },
+        { label: 'Więcej', testId: 'm-more', submenu: [{ kind: 'field', label: 'Inna', testId: 'f-sub', onSubmit: () => undefined }] }
+      ]
+      mount(createElement(Host, { items }))
+      ;(q('f-root') as HTMLInputElement).value = '45'
+      click(q('m-more')!)
+      expect((q('f-sub') as HTMLInputElement).value).toBe('')
+    })
+  })
+})
+
+describe('kolumny i Kalendarz – poprawki po przeglądzie TEL6', () => {
+  const TODAY = '2026-11-18'
+  const DATES = ['2026-11-17', TODAY, '2026-11-19']
+  const COL_TOP = 100
+  const colLeft = (i: number) => 60 + i * 100
+  const named = { categoryId: 'inne', variantId: null, routine: null, requests: [], note: '', origin: 'user' as const, sourceId: null }
+  const block = (id: string, startMin: number, endMin: number, o: Partial<HorizonBlock> = {}): HorizonBlock => ({ id, named, categoryId: 'inne', startMin, endMin, state: 'planned', outsidePlan: false, background: false, ...o })
+  const day = (date: string, blocks: HorizonBlock[]): HorizonDay => ({ date, when: date < TODAY ? 'past' : date === TODAY ? 'today' : 'future', read: 'full', dayType: null, templateId: null, frozen: false, blocks, wakeMin: null, bedtimeMin: null, boundary: null, extensionMin: 0, regen: null, studyMin: 0, sessions: { clean: 0, extended: 0, outsidePlan: 0 }, energy: null, budget: null })
+  const days = (): HorizonDay[] => [day(DATES[0]!, []), day(TODAY, [block('a', 600, 660, { movable: true })]), day(DATES[2]!, [block('f', 840, 900, { fixed: true })])]
+  const ppm = THREE_DAYS_PPM
+  const aTop = COL_TOP + (600 - 360) * ppm
+  const touchMove = (target: EventTarget) => {
+    const e = new Event('touchmove', { bubbles: true, cancelable: true })
+    target.dispatchEvent(e)
+    return e.defaultPrevented
+  }
+  beforeEach(() => {
+    useData.setState({ view: { today: TODAY, allDay: [], computers: [] } as unknown as DataView })
+    useUi.setState({ page: 'week', day: null, toasts: [] })
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const id = this.getAttribute('data-testid') ?? ''
+      if (id === 'week-body') return rect(60, COL_TOP, 400, 2000)
+      const col = DATES.findIndex((d) => id === `week-col-${d}`)
+      if (col >= 0) return rect(colLeft(col), COL_TOP, 96, 2000)
+      if (id === `week-block-${TODAY}-a`) return rect(colLeft(1), aTop, 96, 60 * ppm)
+      return rect(0, 0, 0, 0)
+    })
+  })
+  afterEach(() => useWeekPush.setState({ line: null }))
+  const grid = () => createElement(DayGrid, { days: days(), from: 360, to: 1320, ppm, mode: '3days', openCard: null, onCardOpened: () => undefined })
+
+  it('przytrzymanie bloku stałego i ruch palca – nic nie jedzie, puszczenie to menu bloku', () => {
+    mount(grid())
+    const f = q(`week-block-${DATES[2]}-f`)!
+    touch(f, 'pointerdown', colLeft(2) + 20, 300)
+    hold()
+    expect(touchMove(f)).toBe(true)
+    touch(window, 'pointermove', colLeft(2) + 20, 340)
+    touch(window, 'pointermove', colLeft(1) + 20, 380)
+    expect(q('week-drop')).toBeNull()
+    touch(window, 'pointerup', colLeft(1) + 20, 380)
+    expect(q('block-menu-sheet')).not.toBeNull()
+    expect(moveWeekBlock).not.toHaveBeenCalled()
+    expect(touchMove(document.body)).toBe(false)
+  })
+
+  it('kafelek przeciąganego bloku znika (synchronizacja) – przeciąganie się kończy (pasmo i „Kopiuj” znikają), nic nie jest zapisane', () => {
+    mount(grid())
+    const a = q(`week-block-${TODAY}-a`)!
+    touch(a, 'pointerdown', colLeft(1) + 20, aTop + 8)
+    hold()
+    touch(window, 'pointermove', colLeft(1) + 20, aTop + 30)
+    touch(window, 'pointermove', colLeft(2) + 20, aTop + 120 * ppm + 8)
+    expect(q('week-drop')).not.toBeNull()
+    expect(q('grab-copy')).not.toBeNull()
+    // The days read anew: „a” is gone from today.
+    const without = days().map((d) => (d.date === TODAY ? { ...d, blocks: [] } : d))
+    act(() => root!.render(createElement(CompactContext.Provider, { value: true }, createElement(DayGrid, { days: without, from: 360, to: 1320, ppm, mode: '3days', openCard: null, onCardOpened: () => undefined }))))
+    expect(a.isConnected).toBe(false)
+    act(() => void a.dispatchEvent(new Event('touchend', { bubbles: true })))
+    expect(q('week-drop')).toBeNull()
+    expect(q('grab-copy')).toBeNull()
+    expect(q('week-grid')!.getAttribute('data-dragging')).toBeNull()
+    expect(moveWeekBlock).not.toHaveBeenCalled()
+  })
+
+  it('komputer z ekranem dotykowym: palec nad prawą połową bloku w kolumnach – kursor ⇄ jak dotąd (bramka `compact`)', () => {
+    mount(grid(), false)
+    const a = q(`week-block-${TODAY}-a`)!
+    touch(a, 'pointermove', colLeft(1) + 70, aTop + 8)
+    expect(a.style.cursor).toBe(SWAP_CURSOR)
+  })
+
+  it('Kalendarz: przytrzymany dzień anuluje touchmove w siatce miesiąca, nie poza nią', () => {
+    function Month() {
+      const selection = useSelection({ order: ['2026-11-17', '2026-11-18'], arrows: 'grid' })
+      return createElement(MonthGrid, { month: '2026-11', today: '2026-11-18', selection, onContext: () => undefined, onOpen: () => undefined, cell: () => ({ tone: null, marks: null }) })
+    }
+    mount(createElement(Month))
+    const cell = q('day-2026-11-18')!
+    touch(cell, 'pointerdown', 30, 30)
+    expect(touchMove(cell)).toBe(false)
+    hold()
+    expect(touchMove(cell)).toBe(true)
+    expect(touchMove(document.body)).toBe(false)
+    touch(cell, 'pointerup', 30, 30)
+    expect(touchMove(cell)).toBe(false)
   })
 })
 

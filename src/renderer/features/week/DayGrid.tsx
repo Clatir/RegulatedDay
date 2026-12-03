@@ -569,10 +569,13 @@ export function DayGrid({
       el,
       axes: 'xy',
       onHold: (at) => {
-        if (!moves) return
+        // A block that does not move (or a drag, a save going on): the hold stays a hold – its release is the menu.
+        if (!moves) return false
         touchCopy.current = false
         setCopySwitch(false)
-        if (liftBlock(b, date, col, { button: 0, ctrlKey: false, pointerId, clientX: at.x, clientY: at.y, rect: el.getBoundingClientRect(), touch: true })) setHeldKey(blockKey(date, b.id))
+        const lifted = liftBlock(b, date, col, { button: 0, ctrlKey: false, pointerId, clientX: at.x, clientY: at.y, rect: el.getBoundingClientRect(), touch: true })
+        if (lifted) setHeldKey(blockKey(date, b.id))
+        return lifted
       },
       onMenu: (at) => {
         if (lift.current?.touch) {
@@ -581,7 +584,15 @@ export function DayGrid({
         }
         group.context(date, b.id, at)
       },
-      onScroll: () => rerun.current?.()
+      onScroll: () => rerun.current?.(),
+      // The press cancelled (the browser took the touch, the tile gone from the page – its release never comes to the window): the lift with it.
+      onEnd: (how) => {
+        const h = lift.current
+        if (how !== 'cancel' || !h?.touch || h.pointer !== pointerId) return
+        if (h.moved) muteClick()
+        stop()
+        clearDrops()
+      }
     })
   }
   /** A block grabbed at `e` (the mouse's press, or a finger's hold): its drag set up – false when it may not be (no block that moves, a drag or a save going on). */
@@ -773,6 +784,7 @@ export function DayGrid({
   const refusing = drop?.at.denied === true && flight != null
   return (
     <div
+      ref={press.area}
       className={cx('flex select-none flex-col', flight != null && (refusing ? '[&_*]:cursor-not-allowed!' : copying ? '[&_*]:cursor-copy!' : '[&_*]:cursor-grabbing!'))}
       data-testid="week-grid"
       // D707: the day under the pointer (a column or its heading) – where Ctrl+V pastes.
@@ -1221,8 +1233,9 @@ export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve,
         grab?.down(e)
       }}
       onPointerMove={(e) => {
-        // T3470: no cursor „⇄” here now (a block of a selection of two and more, one that does not drag, a finger – TEL6) – none kept for later either.
-        if (!swaps || !grab || !(b.movable || b.ahead) || e.pointerType === 'touch') {
+        // T3470: no cursor „⇄” here now (a block of a selection of two and more, one that does not drag, a finger on the phone – TEL6; a computer's touch
+        // screen as before) – none kept for later either.
+        if (!swaps || !grab || !(b.movable || b.ahead) || (compact && e.pointerType === 'touch')) {
           if (swapHalf) setSwapHalf(false)
           return
         }
