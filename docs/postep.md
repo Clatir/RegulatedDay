@@ -107,8 +107,13 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     Stan 3.12 ok. 7:40: cały port gotowy na `claude/telefon`; CI zielone na wszystkich systemach (run 47038418743: Linux, Windows, macOS –
     WebKit, `.ipa`, start w symulatorze). Użytkownik (3.12 rano): D822 (działanie na telefonie = obecność w dniu), D823 (Szukaj jako szósta pozycja
     menu), D824 (nocne decyzje zatwierdzone), D825 (rezerwa i licznik zmian). Podsumowanie: https://claude.ai/artifact/DgguCSLkdxcfVEszHjp7w7.
-    Dalej: użytkownik – rejestracja Azure (identyfikator klienta → `gh variable set RD_CLIENT_ID`), AltServer/AltStore, instalacja `.ipa` z artefaktu
-    CI, odbiór TEL-x (`docs/odbior.md`); potem CHANGELOG 1.48.0 (propozycja w raporcie TEL7b), PR `claude/telefon` → `main` i wydanie.
+    Stan 3.12 ok. 11:00: rejestracja Azure zrobiona (katalog „Default Directory”, konta osobiste; `RD_CLIENT_ID` ustawione), AltServer + AltStore
+    zainstalowane, `.ipa` na iPhonie. Pierwsza kopia z prawdziwego OneDrive padła („nie ma pliku rd.json”) – identyfikatory OneDrive Personal
+    w dwóch wielkościach liter; poprawka T4373–T4375 (commit aae8a71e, `/code-review` xhigh runda 1 – 5 ważnych uwag poprawionych; runda 2 w toku),
+    CI z nową `.ipa`: run 47076526490 (workflow_dispatch). Lokalna kopia `.ipa` → `C:\Users\Szymon\Downloads\Regulated-Day.ipa`.
+    Dalej: użytkownik – instalacja nowej `.ipa` (AltServer: Shift + klik → Sideload .ipa), pierwsza kopia, odbiór TEL-x (`docs/odbior.md`);
+    **gruntowny przegląd całego ciągu według `docs/przeglad-telefonu.md`** (polecenie użytkownika 3.12, w nowej sesji po `/clear`); potem
+    naprawy, CHANGELOG 1.48.0 (propozycja w raporcie TEL7b), PR `claude/telefon` → `main` i wydanie.
     Uwagi na później: `keydown` jako działanie (T4046), PC `noteInput` – `firstPresence` przed zapisem; „Kopiuj tutaj” po upuszczeniu (TEL6).
 
 ## Do odbioru na Windows
