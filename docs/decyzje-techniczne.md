@@ -418,3 +418,11 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4189 | Dźwięk w planie iOS tylko w najbliższych 12 h (`SOUND_AHEAD_MS`); dalsze powiadomienia ciche (D806). |
 | T4091 | Zamiatanie sierot: zastąpiony X zostaje, gdy wrócił (w `seen` delty, przeniesiony albo `byId` ≠ `r.rel`). |
 | T4092 | `syncNow(force = true)`: przebieg wymuszony (start, powrót, „teraz”, `resume`) zamówiony w trakcie nieudanego rusza od razu; interwał, zmiana i ponowienie czekają na `nextAllowedAt` (uzupełnia T4089). |
+| T4267 | Ustawienia na telefonie (zmienia część D818 po przeglądzie – zgodnie z D812): zostają „Powiadomienia” (rodzaje, bez dźwięku i Windows) i „Wygląd” (jasność, animacje); pola tylko komputera ukryte pojedynczo (`SettingField.pcOnly`, `phoneTitle`); `PC_ONLY_LINE` – „Na komputerze: pasek, autostart, skrót szybkiego zapisu, skala, kopie, aktualizacje.” |
+| T4268 | `ensureAttachment`: brak podglądu (`previewOf`) → odmowa; ponad 25 MB (`PREVIEW_MAX_BYTES`) → odmowa; plik w lustrze → bez sieci; dopiero potem pobranie. |
+| T4269 | „Otwórz wszystko” na telefonie = `openMany`: limit `ATTACH_MAX`, jeden podgląd z ‹ ›, plik pobierany przy wejściu (`PreviewFile.nav`); linki, pliki bez podglądu, za duże i nieistniejące – odpowiedź z powodem. |
+| T4270 | PDF w podglądzie telefonu: pdf.js (`pdfjs-dist/legacy`) na płótnie, jedna strona naraz, zoom 1×–3×, ładowanie leniwe, worker przez `globalThis.pdfjsWorker` (bez zmian CSP). |
+| T4271 | `previewText` (`stream: true`, limit 1 MB, linia „Plik ucięty – całość na komputerze.”). |
+| T4272 | `PhoneScroll` (Tydzień na telefonie) ma stałą wysokość `PHONE_SCROLL_HEIGHT`; nagłówek dni `sticky` w tym kontenerze. |
+| T4273 | Wybór ze zwiniętego spisu ustawień: zamknij, potem przewiń po `requestAnimationFrame`. |
+| T4274 | Tło szukania nie zamyka go w trybie kompaktowym. |
