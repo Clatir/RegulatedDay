@@ -933,7 +933,8 @@ export function Timeline({
               el,
               axes: 'y',
               onHold: (at) => {
-                if (!grabs) return
+                // Nothing to grab (a block that does not move, a zone of no edge): the hold stays a hold – its release is the menu.
+                if (!grabs) return false
                 try {
                   el.setPointerCapture(pointer)
                 } catch {
@@ -945,6 +946,7 @@ export function Timeline({
                 const limits = (edge === 'end' && i.resize === 'end' ? edgeLimits?.(i.id) : null) ?? {}
                 const group = edge == null && !!groupDrag?.has(i.id)
                 setDrag({ id: i.id, pointer, y0: at.y, edge, from: i.startMin, fromEnd: i.endMin, start: i.startMin, end: i.endMin, limits, exact: edge === 'end' && i.movable !== true, moved: false, dropped: false, onto: null, copy: false, group, grabRight: false, swapWith: null, touch: true })
+                return true
               },
               ...(onContext
                 ? {
@@ -959,6 +961,11 @@ export function Timeline({
                 const d = dragRef.current
                 const at = lastAt.current
                 if (d?.touch && !d.dropped && at) dragMoveRef.current(d, at.x, at.y, false)
+              },
+              // The press cancelled (the browser took the touch, the tile gone from the page – its release never comes here): the grab with it.
+              onEnd: (how) => {
+                const d = dragRef.current
+                if (how === 'cancel' && d?.touch && d.pointer === pointer && !d.dropped) setDrag(null)
               }
             })
             return
@@ -979,8 +986,9 @@ export function Timeline({
         }}
         onPointerMove={(e) => {
           const d = dragRef.current
-          // D720 p. 5: no block held – the cursor „⇄” over the right half of a tile that may be dragged (a mouse's: a finger has no cursor).
-          if (!d && swapsOn && e.pointerType !== 'touch') {
+          // D720 p. 5: no block held – the cursor „⇄” over the right half of a tile that may be dragged (on the phone a finger has no cursor; a computer's
+          // touch screen as before).
+          if (!d && swapsOn && !(compact && e.pointerType === 'touch')) {
             // T3462: never over a block of a selection of two and more (its drag is the group's, D531).
             const right = draggable && !groupDrag?.has(i.id) && grabHalf(e.clientX, e.currentTarget.getBoundingClientRect()) === 'right'
             if (right ? swapOver !== i.id : swapOver === i.id) setSwapOver(right ? i.id : null)
@@ -1190,7 +1198,7 @@ export function Timeline({
   }
 
   return (
-    <div className={cx('flex select-none', copying && '[&_*]:cursor-copy!')} data-testid={rest['data-testid'] ?? 'timeline'} data-axis="true" data-copying={copying ? 'true' : undefined}>
+    <div ref={press.area} className={cx('flex select-none', copying && '[&_*]:cursor-copy!')} data-testid={rest['data-testid'] ?? 'timeline'} data-axis="true" data-copying={copying ? 'true' : undefined}>
       {/* Hours. */}
       <div className="relative w-[46px] shrink-0" style={{ height }} data-testid="timeline-hours" {...gridBind}>
         {hours.map((h) => (

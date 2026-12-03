@@ -10,7 +10,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { isEditable } from '../lib/deleteKey'
-import { handleEscape, onModal, useEscapeLayer } from '../lib/escape'
+import { handleEscape, onEscapeLayer, onModal, useEscapeLayer } from '../lib/escape'
 import { useOutsidePointer } from '../lib/outside'
 import { useCompact } from './compact'
 import { Sheet, SHEET_BACKDROP } from './sheet'
@@ -164,26 +164,65 @@ export function ContextMenu({
   return createPortal(<MenuList label={label ?? title} title={title} entries={items} anchor={{ at }} closeAll={onClose} focusFirst testId={testId} />, document.body)
 }
 
+/** A step of the sheet into a submenu: the entry's place in its list and its name (its test id, or its label) – found again in the menu's entries of now. */
+interface SheetStep {
+  index: number
+  key: string
+}
+type SubmenuItem = MenuItem & { submenu: readonly MenuEntry[] }
+const opens = (e: MenuEntry | undefined): e is SubmenuItem => e != null && e.kind !== 'separator' && e.kind !== 'field' && e.submenu != null
+const stepKey = (e: MenuItem): string => e.testId ?? e.label
+
+/**
+ * The submenus the steps of the sheet lead to through `entries` as they are now (a pick with `keepOpen` may change them): an entry at its place, else
+ * the one of its name; a step whose entry is gone (or opens nothing now) ends the way there.
+ */
+function sheetLevels(entries: readonly MenuEntry[], path: readonly SheetStep[]): SubmenuItem[] {
+  const levels: SubmenuItem[] = []
+  let list = entries
+  for (const step of path) {
+    const at = list[step.index]
+    const e = opens(at) && stepKey(at) === step.key ? at : list.find((x): x is SubmenuItem => opens(x) && stepKey(x) === step.key)
+    if (!e) break
+    levels.push(e)
+    list = e.submenu
+  }
+  return levels
+}
+
 /**
  * The menu on the phone (TEL6): a sheet from the bottom over a dark backdrop (a tap on it closes), every entry a finger's row (≥ 44 px), the
- * reason of a disabled one said under it (a finger has no tooltip), a submenu in its place with „‹ Wstecz” (Esc too), a field with its own „OK”.
- * The same test ids as the computer's list: the root `testId`, the submenu `<entry>-menu`.
+ * reason of a disabled one said under it (a finger has no tooltip), a submenu in its place with „‹ Wstecz” (Esc too – one level a press), a field
+ * with its own „OK”. The same test ids as the computer's list: the root `testId`, the submenu `<entry>-menu`.
  */
 function SheetMenu({ label, title, entries, closeAll, testId }: { label: string; title?: string; entries: readonly MenuEntry[]; closeAll: () => void; testId: string }) {
-  const [path, setPath] = useState<Array<{ label: string; entries: readonly MenuEntry[]; testId?: string }>>([])
+  const [path, setPath] = useState<SheetStep[]>([])
   const [error, setError] = useState<{ index: number; text: string } | null>(null)
-  const sub = path.at(-1)
-  const list = sub?.entries ?? entries
+  const levels = sheetLevels(entries, path)
+  // An entry on the way gone from the menu: the sheet stays at the last submenu that is there.
+  if (levels.length < path.length) {
+    setPath(path.slice(0, levels.length))
+    setError(null)
+  }
+  const sub = levels.at(-1)
+  const list = sub?.submenu ?? entries
+  const depth = levels.length
+  // The rows of a level are its own (a field of a submenu never takes the text typed into the one at its place a level up).
+  const level = levels.map(stepKey).join('›')
   const back = () => {
     setError(null)
     setPath((p) => p.slice(0, -1))
   }
-  useEscapeLayer(sub != null, back)
-  const pick = (e: MenuItem) => {
+  // Esc – one level back: a layer of the Esc order for every level (the layer an Esc takes goes with it – the level it leads back to brings its own).
+  useEffect(() => {
+    if (depth === 0) return
+    return onEscapeLayer(back)
+  }, [depth])
+  const pick = (e: MenuItem, index: number) => {
     if (e.disabled) return
     if (e.submenu) {
       setError(null)
-      return setPath((p) => [...p, { label: e.label, entries: e.submenu!, ...(e.testId ? { testId: e.testId } : {}) }])
+      return setPath((p) => [...p, { index, key: stepKey(e) }])
     }
     e.onPick?.()
     if (!e.keepOpen) closeAll()
@@ -225,11 +264,11 @@ function SheetMenu({ label, title, entries, closeAll, testId }: { label: string;
             </button>
           )}
           {list.map((e, i) => {
-            if (e.kind === 'separator') return <div key={i} role="separator" className="my-1 border-t border-line" />
+            if (e.kind === 'separator') return <div key={`${level}:${i}`} role="separator" className="my-1 border-t border-line" />
             if (e.kind === 'field') {
               return (
                 <form
-                  key={i}
+                  key={`${level}:${i}`}
                   role="none"
                   className={cx('flex flex-col gap-1 px-2 py-1', e.disabled && 'text-muted')}
                   onSubmit={(ev) => {
@@ -256,7 +295,7 @@ function SheetMenu({ label, title, entries, closeAll, testId }: { label: string;
             }
             return (
               <button
-                key={i}
+                key={`${level}:${i}`}
                 type="button"
                 role={e.check ? 'menuitemcheckbox' : 'menuitem'}
                 aria-checked={e.check ? (e.check === 'all' ? true : 'mixed') : undefined}
@@ -264,7 +303,7 @@ function SheetMenu({ label, title, entries, closeAll, testId }: { label: string;
                 aria-haspopup={e.submenu ? 'menu' : undefined}
                 data-testid={e.testId}
                 className={cx(row, e.disabled ? 'text-muted' : 'active:bg-raised')}
-                onClick={() => pick(e)}
+                onClick={() => pick(e, i)}
               >
                 <span className="w-4 shrink-0 text-center" aria-hidden="true">
                   {e.check === 'all' ? '✓' : e.check === 'some' ? '—' : ''}

@@ -122,7 +122,7 @@ export function MonthGrid({
     return out
   }
   return (
-    <div className="flex flex-col gap-1" data-testid={rest['data-testid'] ?? 'month-grid'} onMouseLeave={() => setDrag(null)} onMouseUp={() => setDrag(null)}>
+    <div ref={press.area} className="flex flex-col gap-1" data-testid={rest['data-testid'] ?? 'month-grid'} onMouseLeave={() => setDrag(null)} onMouseUp={() => setDrag(null)}>
       <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-muted">
         {WEEKDAY_SHORT.map((w) => (
           <span key={w}>{w}</span>
@@ -144,7 +144,8 @@ export function MonthGrid({
               {...(selection && onContext ? menuBind((at) => onContext(selection.onItemContext(d), at)) : {})}
               onPointerDown={(e) => {
                 if (!selection || !onContext) return
-                press.start(e, { el: e.currentTarget, axes: 'y', onHold: () => undefined, onMenu: (at) => onContext(selection.onItemContext(d), at) })
+                // A day is never grabbed: the hold's release is its menu.
+                press.start(e, { el: e.currentTarget, axes: 'y', onHold: () => false, onMenu: (at) => onContext(selection.onItemContext(d), at) })
               }}
               onMouseDown={(e) => {
                 if (e.button !== 0) return

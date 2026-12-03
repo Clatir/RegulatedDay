@@ -2,15 +2,17 @@
  * The phone's touch on a block (TEL6, D813): the one press gesture of the axis of „Dziś”, of „Szablony” and of the columns of „Tydzień” / „3 dni”.
  * A tap is a click (the browser's own); a finger moved before the hold scrolls the view (the browser's pan – a block never moves); a finger
  * held still `HOLD_MS` (no more than `HOLD_SLOP_PX` off) is the grab – from then on the finger drags the block (the screen's own drag, the same
- * rules and save as the mouse on a computer), and let go without a move it is the menu of the right button. While a block is grabbed the view
- * scrolls at its edges (`edgeSpeed`). Only a touch of the phone's window (`pointerType === 'touch'` inside `CompactContext`): the mouse, and
- * every computer, go the old way.
+ * rules and save as the mouse on a computer), and let go without a move it is the menu of the right button. A hold on what does not move (`onHold`
+ * answers false) stays a hold: the finger's moves drag nothing, its release is the menu. While a block is grabbed the view scrolls at its edges
+ * (`edgeSpeed`). Only a touch of the phone's window (`pointerType === 'touch'` inside `CompactContext`): the mouse, and every computer, go the old way.
  *
  * The browser keeps the pan until the grab: the tile has `touch-action: pan-y` (`pan-x pan-y` in the columns) and the moves are left alone;
- * from the grab on `touch-action` is `none` and a window `touchmove` listener (not passive – iOS needs one from the start, see `holdTouch`)
- * cancels the pan. The click a browser may send after a held finger is swallowed (`muteClick`), so is its `contextmenu` (Chrome's long press).
+ * from the grab on `touch-action` is `none` and a `touchmove` listener on the screen's root (`PressGesture.area` – not passive, there from the
+ * mount: iOS and Chrome cancel a pan only from a listener that was there before the touch began) cancels the pan. The click a browser may send
+ * after a held finger is swallowed (`muteClick`), so is its `contextmenu` (Chrome's long press). A press whose tile is gone from the page (the day
+ * read anew) ends at the first sign of it – the browser sends the finger's end to the tile it began on, never to the window.
  */
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, type RefCallback } from 'react'
 
 /** How long a still finger makes a grab (ms). */
 export const HOLD_MS = 450
@@ -25,20 +27,25 @@ export const SCROLL_MAX_PX = 14
 export const MUTE_CLICK_MS = 700
 /** The mouse's events of a tap the browser makes after a touch – none of them is the held finger's. */
 const MUTED = ['mousedown', 'mouseup', 'click'] as const
+/** The ends of a finger the pressed tile hears itself (a tile gone from the page gets them – the window does not). */
+const TILE_ENDS = ['pointerup', 'pointercancel', 'touchend', 'touchcancel'] as const
 
 export interface Point {
   x: number
   y: number
 }
 
-/** `pressing` – down, waiting for the hold; `held` – grabbed, not moved; `dragging` – grabbed and moved past the slop. */
+/** `pressing` – down, waiting for the hold; `held` – held (grabbed and not moved past the slop, or nothing to grab); `dragging` – grabbed and moved past the slop. */
 export type PressPhase = 'idle' | 'pressing' | 'held' | 'dragging'
 /** How a press ended: a tap (up before the hold), a scroll (moved before it, or the browser took it), the menu, a drop, or cancelled after the hold. */
 export type PressEnd = 'tap' | 'scroll' | 'menu' | 'drop' | 'cancel'
 
 export interface PressEvents {
-  /** The grab: the finger held still `HOLD_MS` at `at`. */
-  onHold: (at: Point) => void
+  /**
+   * The finger held still `HOLD_MS` at `at`: true – the screen grabbed something (a move past the slop drags it); false – nothing to grab (a block that
+   * does not move, a day of the month): the hold stays a hold – its moves drag nothing, its release is the menu.
+   */
+  onHold: (at: Point) => boolean
   /** Let go after the grab without a move past the slop – the menu of the right button (left out: nothing). */
   onMenu?: (at: Point) => void
   /** The finger moved past the slop after the grab: the drag begins (the screen's drag reads the pointer's moves itself). */
@@ -59,6 +66,7 @@ export class PressMachine {
   private from: Point = { x: 0, y: 0 }
   private last: Point = { x: 0, y: 0 }
   private holdAt: Point | null = null
+  private grabbed = false
   private timer: ReturnType<typeof setTimeout> | null = null
 
   constructor(
@@ -74,22 +82,23 @@ export class PressMachine {
     this.from = at
     this.last = at
     this.holdAt = null
+    this.grabbed = false
     this.timer = setTimeout(() => {
       this.timer = null
       if (this.phase !== 'pressing') return
       this.phase = 'held'
       this.holdAt = this.last
-      this.on.onHold(this.last)
+      this.grabbed = this.on.onHold(this.last)
     }, this.o.holdMs)
     return true
   }
 
-  /** The finger moved: before the grab, past the slop – a scroll (the press is over); after it, past the slop – the drag. */
+  /** The finger moved: before the grab, past the slop – a scroll (the press is over); after it, past the slop – the drag (a hold that grabbed nothing stays held). */
   move(pointer: number, at: Point): PressPhase {
     if (pointer !== this.pointer) return this.phase
     this.last = at
     if (this.phase === 'pressing' && far(at, this.from, this.o.slop)) this.finish('scroll')
-    else if (this.phase === 'held' && this.holdAt && far(at, this.holdAt, this.o.slop)) {
+    else if (this.phase === 'held' && this.grabbed && this.holdAt && far(at, this.holdAt, this.o.slop)) {
       this.phase = 'dragging'
       this.on.onDrag?.(at)
     }
@@ -117,6 +126,7 @@ export class PressMachine {
     this.phase = 'idle'
     this.pointer = null
     this.holdAt = null
+    this.grabbed = false
     this.on.onEnd?.(how)
   }
 }
@@ -154,23 +164,6 @@ export function scrollBox(el: HTMLElement, axis: 'x' | 'y'): HTMLElement | null 
   return null
 }
 
-// One window listener for every grab (iOS cancels a pan only from a `touchmove` listener that was there before the touch began – it stays
-// installed while any screen with the gesture is mounted, and cancels only while a block is held).
-let holds = 0
-let users = 0
-const holdTouch = (e: TouchEvent): void => {
-  if (holds > 0 && e.cancelable) e.preventDefault()
-}
-function useTouchHolder(enabled: boolean): void {
-  useEffect(() => {
-    if (!enabled) return
-    if (users++ === 0) window.addEventListener('touchmove', holdTouch, { passive: false })
-    return () => {
-      if (--users === 0) window.removeEventListener('touchmove', holdTouch)
-    }
-  }, [enabled])
-}
-
 /** What a screen gives for a press it starts (`PressGesture.start`). */
 export interface PressStart extends PressEvents {
   /** The tile pressed: its `touch-action` is `none` while it is held; its scrolling ancestors scroll at their edges. */
@@ -182,6 +175,11 @@ export interface PressStart extends PressEvents {
 }
 
 export interface PressGesture {
+  /**
+   * The screen's root (its `ref`), an ancestor of every tile it presses: its `touchmove` listener (not passive, there from the mount – iOS and Chrome cancel
+   * a pan only from a listener that was there before the touch began) cancels the pan while a tile is held – only the touches of this screen wait for it.
+   */
+  area: RefCallback<HTMLElement>
   /** A touch of the phone on a block: the press is the gesture's (true) – the screen takes no mouse path for it; false – not a touch, or a press goes on. */
   start: (e: { pointerId: number; pointerType: string; clientX: number; clientY: number }, s: PressStart) => boolean
   phase: () => PressPhase
@@ -193,8 +191,20 @@ export interface PressGesture {
 
 /** The press gesture of a screen (on only inside the phone's window – `enabled`); one finger at a time. */
 export function usePressGesture(enabled: boolean): PressGesture {
-  useTouchHolder(enabled)
   const live = useRef<{ machine: PressMachine; off: () => void; scrolled: () => Point } | null>(null)
+  // A tile of this screen is held: the pan of its touch is cancelled.
+  const holding = useRef(false)
+  const area = useCallback<RefCallback<HTMLElement>>(
+    (el) => {
+      if (!enabled || !el) return
+      const holdTouch = (e: TouchEvent) => {
+        if (holding.current && e.cancelable) e.preventDefault()
+      }
+      el.addEventListener('touchmove', holdTouch, { passive: false })
+      return () => el.removeEventListener('touchmove', holdTouch)
+    },
+    [enabled]
+  )
   const mute = useRef<(() => void) | null>(null)
   useEffect(
     () => () => {
@@ -212,6 +222,8 @@ export function usePressGesture(enabled: boolean): PressGesture {
   const muteClick = () => {
     mute.current?.()
     const swallow = (e: MouseEvent) => {
+      // The keyboard's click (Enter, Space – no pointer) is no finger's.
+      if (e.type === 'click' && e.detail === 0) return
       e.preventDefault()
       e.stopPropagation()
       if (e.type === 'click') done()
@@ -229,6 +241,7 @@ export function usePressGesture(enabled: boolean): PressGesture {
   }
   const api = useRef<PressGesture | null>(null)
   api.current ??= {
+    area,
     phase: () => live.current?.machine.phase ?? 'idle',
     scrolled: () => live.current?.scrolled() ?? { x: 0, y: 0 },
     cancel: () => live.current?.machine.cancel(),
@@ -271,17 +284,17 @@ export function usePressGesture(enabled: boolean): PressGesture {
       const machine = new PressMachine({
         onHold: (at) => {
           held = true
-          holds++
+          holding.current = true
           base = { x: boxes.x?.scrollLeft ?? 0, y: boxes.y?.scrollTop ?? 0 }
           s.el.style.touchAction = 'none'
-          s.onHold(at)
+          return s.onHold(at)
         },
         onMenu: s.onMenu,
         onDrag: s.onDrag,
         onEnd: (how) => {
           off()
           if (held) {
-            holds--
+            holding.current = false
             s.el.style.touchAction = touchAction
             muteClick()
           }
@@ -289,14 +302,38 @@ export function usePressGesture(enabled: boolean): PressGesture {
           s.onEnd?.(how)
         }
       })
+      /**
+       * The tile gone from the page while pressed (the day read anew – a sync): the press is cancelled (no menu, no drop of a block that is not there).
+       * The browser sends the finger's end to the tile it began on – detached, so never to the window: the tile's own listeners hear it.
+       */
+      const gone = (): boolean => {
+        if (s.el.isConnected) return false
+        machine.cancel()
+        return true
+      }
       // The window's listeners in the capture phase: the machine knows the phase of a move before the screen's handlers read it.
       const move = (ev: PointerEvent) => {
-        if (ev.pointerId !== machine.pointer) return
+        if (ev.pointerId !== machine.pointer || gone()) return
         finger = { x: ev.clientX, y: ev.clientY }
         if (machine.move(ev.pointerId, finger) === 'dragging' && frame == null) frame = requestAnimationFrame(scrollStep)
       }
-      const up = (ev: PointerEvent) => void machine.up(ev.pointerId)
+      const up = (ev: PointerEvent) => {
+        if (ev.pointerId === machine.pointer && !gone()) machine.up(ev.pointerId)
+      }
       const cancel = (ev: PointerEvent) => machine.cancel(ev.pointerId)
+      // The capture of a removed tile is lost to the document (Chrome); a capture moved within a tile that is there – nothing.
+      const lost = (ev: PointerEvent) => {
+        if (ev.pointerId === machine.pointer) gone()
+      }
+      // Another finger down: the press goes on („Kopiuj” of a grab), unless its tile is gone; the same finger down again – its release was never heard.
+      const down = (ev: PointerEvent) => {
+        if (ev.pointerType !== 'touch') return
+        if (ev.pointerId === machine.pointer) machine.cancel()
+        else gone()
+      }
+      const ended = (ev: Event) => {
+        if (!('pointerId' in ev) || ev.pointerId === machine.pointer) gone()
+      }
       // Chrome's long press is a `contextmenu` (a phone's has none): the gesture's menu is the screen's own, at the release.
       const menu = (ev: Event) => {
         ev.preventDefault()
@@ -305,19 +342,26 @@ export function usePressGesture(enabled: boolean): PressGesture {
       window.addEventListener('pointermove', move, true)
       window.addEventListener('pointerup', up, true)
       window.addEventListener('pointercancel', cancel, true)
+      window.addEventListener('lostpointercapture', lost, true)
+      window.addEventListener('pointerdown', down, true)
       window.addEventListener('contextmenu', menu, true)
+      for (const type of TILE_ENDS) s.el.addEventListener(type, ended)
       const off = () => {
         if (frame != null) cancelAnimationFrame(frame)
         frame = null
         window.removeEventListener('pointermove', move, true)
         window.removeEventListener('pointerup', up, true)
         window.removeEventListener('pointercancel', cancel, true)
+        window.removeEventListener('lostpointercapture', lost, true)
+        window.removeEventListener('pointerdown', down, true)
         window.removeEventListener('contextmenu', menu, true)
+        for (const type of TILE_ENDS) s.el.removeEventListener(type, ended)
       }
       live.current = { machine, off, scrolled }
       machine.down(e.pointerId, finger)
       return true
     }
   }
+  api.current.area = area
   return api.current
 }

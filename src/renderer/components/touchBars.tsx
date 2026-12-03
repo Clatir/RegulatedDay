@@ -46,10 +46,12 @@ export function CopyToggle({ on, onChange }: { on: boolean; onChange: (on: boole
   )
 }
 
-/** The pick mode of a screen (TEL6): on for its `scope` only – another day or week ends it. */
+/** The pick mode of a screen (TEL6): on for its `scope` only – another day or week ends it (back on the day it was started in, it stays off). */
 export function usePickMode(scope: string): { picking: boolean; start: () => void; stop: () => void } {
   const compact = useCompact()
   const [on, setOn] = useState<string | null>(null)
+  // The scope changed: the mode is over (set in the render – no frame of the mode on the other scope).
+  if (on != null && on !== scope) setOn(null)
   return { picking: compact && on === scope, start: () => setOn(scope), stop: () => setOn(null) }
 }
 
