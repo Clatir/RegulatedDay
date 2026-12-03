@@ -1,18 +1,9 @@
 // @vitest-environment jsdom
-// Przegląd telefonu H-4: nieudany odczyt lustra (IndexedDB) przy starcie telefonu kończy się ślepym zaułkiem.
-// Docelowy katalog: tests/mobile/ (np. tests/mobile/phone-start-failed.test.ts; importy względne jak z tests/mobile/).
-// Uruchomienie: npx vitest run tests/mobile/phone-start-failed.test.ts --reporter=dot
-// Na fa5417cc pada:
-//   AssertionError: expected 0 to be greater than 0
-//   ❯ expect(root.querySelectorAll('button').length).toBeGreaterThan(0)
-// (po dodaniu przycisku pada następna asercja: `phone-no-client` – „Ta wersja aplikacji nie ma jeszcze rejestracji w Azure…”
-// pokazane w buildzie z identyfikatorem klienta).
-// Przyczyna: src/mobile/phone.ts startPhone – `await files.load()` (i `host.load()`) przed `ctx = …` i przed
-// `set({ clientReady })`; src/mobile/main.tsx:22-27 – catch ustawia tylko `phase: 'signin'` z komunikatem błędu. `clientReady`
-// zostaje domyślne `false`, więc SignInScreen (src/mobile/app/Connect.tsx) zamiast „Zaloguj w Microsoft” pokazuje
-// `phone-no-client` i treść błędu – bez żadnego przycisku (brak „Spróbuj ponownie”). Gdyby przycisk był, signIn() i tak
-// rzuciłby „Telefon jeszcze się uruchamia.” (need() poza try).
-// Prawdziwy `main.tsx` z prawdziwymi ekranami; atrapy: platforma (Capacitor) i okno folderu (Shell).
+// P-36 (review H-4; D852): the mirror's read failing at the phone's start (the database opened, its first read failed – WebKit's
+// „UnknownError” of the IndexedDB server) – a screen „Nie udało się wczytać kopii folderu” with the cause and „Spróbuj ponownie”
+// (the start again), never the sign-in's screen saying the build has no Azure registration (it would send the user to rebuild or
+// reinstall the app – the copy lost); nothing of the copy deleted. The real `main.tsx` with the real screens; stand-ins: the
+// platform (Capacitor) and the folder's window (Shell).
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Platform } from '../../src/mobile/platform'
@@ -45,35 +36,48 @@ vi.mock('../../src/mobile/platform', () => ({ createPlatform: () => stub }))
 // The open folder's window is not under test (the start fails before it).
 vi.mock('../../src/mobile/app/Shell', () => ({ Shell: () => null }))
 
+let reload: ReturnType<typeof vi.fn>
+
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   vi.spyOn(console, 'log').mockImplementation(() => undefined)
+  reload = vi.fn()
+  Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true, writable: true })
   document.body.innerHTML = '<div id="root"></div>'
+  // The build's notes of the version (`__APP_NOTES__`) – none in the tests.
+  window.__RD_PHONE_TEST__ = { notes: '' }
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('H-4: start telefonu, gdy odczyt lustra z IndexedDB zawodzi', () => {
-  it('ekran po nieudanym starcie daje wyjście (przycisk) i nie twierdzi, że wersja nie ma rejestracji w Azure', async () => {
+describe('P-36: start telefonu, gdy odczyt kopii folderu z IndexedDB zawodzi', () => {
+  it('ekran „Nie udało się wczytać kopii folderu” z przyczyną i „Spróbuj ponownie” (start od nowa), bez ekranu „brak rejestracji w Azure”', async () => {
     const { Vfs } = await import('../../src/mobile/vfs/vfs')
+    const reset = vi.spyOn(Vfs.prototype, 'reset')
     // WebKit: the database opens, its first read fails (UnknownError of the IndexedDB server).
     vi.spyOn(Vfs.prototype, 'load').mockRejectedValue(new Error('UnknownError: An internal error was encountered in the Indexed Database server'))
     const { usePhone } = await import('../../src/mobile/phone')
     await act(async () => {
       await import('../../src/mobile/main')
     })
-    await vi.waitFor(() => expect(usePhone.getState().phase).toBe('signin'))
+    await vi.waitFor(() => expect(usePhone.getState().phase).toBe('failed'))
     await act(async () => undefined)
     const root = document.getElementById('root')!
-    // The error is said on the screen…
+    expect(root.textContent).toContain('Nie udało się wczytać kopii folderu')
+    // The cause is said on the screen…
     expect(root.querySelector('[data-testid="phone-message"]')?.textContent).toContain('UnknownError')
-    // A way out: some button on the screen (a retry of the start, or the sign-in that works).
-    expect(root.querySelectorAll('button').length).toBeGreaterThan(0)
-    // …and the build has its client id: the screen must not say it has none (it would send the user to rebuild the app).
+    // …the build has its client id: the screen never says it has none.
     expect(root.querySelector('[data-testid="phone-no-client"]')).toBeNull()
+    // „Spróbuj ponownie” starts the app again; nothing of the copy is deleted.
+    const retry = root.querySelector<HTMLButtonElement>('[data-testid="phone-start-retry"]')!
+    expect(retry.textContent).toBe('Spróbuj ponownie')
+    act(() => retry.click())
+    expect(reload).toHaveBeenCalledOnce()
+    expect(reset).not.toHaveBeenCalled()
+    expect(root.querySelectorAll('button')).toHaveLength(1)
   })
 })

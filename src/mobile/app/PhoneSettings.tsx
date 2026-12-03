@@ -3,10 +3,12 @@
  * The phone's own settings (TEL3): the account and the folder, the sync, „Powiadomienia na telefonie” (D806 – on by default),
  * and one line for the settings only a computer has (D812). The shared settings are the computers' screens (TEL5).
  */
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useReducer } from 'react'
 import { Toggle } from '@renderer/components/ui'
+import { signingLine } from '../host/host'
 import { phoneHost } from '../hostRef'
-import { changeFolder, pendingChanges, signIn, signOut, syncNow, usePhone } from '../phone'
+import { changeFolder, signIn, syncNow, usePhone } from '../phone'
+import { SignOutButton } from './SignOut'
 
 const SECTION = 'mb-3 rounded-md border border-line bg-panel p-4'
 const BUTTON = 'h-[40px] rounded-md border border-line-strong px-3 text-[13px] text-fg disabled:opacity-50'
@@ -29,8 +31,7 @@ export function PhoneSettings() {
   const host = phoneHost()
   const [, refresh] = useReducer((n: number) => n + 1, 0)
   useEffect(() => host.phoneOut.on(refresh), [host])
-  const [confirmOut, setConfirmOut] = useState(false)
-  const pending = confirmOut ? pendingChanges() : 0
+  const signing = signingLine(host.signingExpiry, Date.now())
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3" data-testid="phone-settings">
       <section className={SECTION}>
@@ -44,15 +45,7 @@ export function PhoneSettings() {
           <button className={BUTTON} onClick={changeFolder} data-testid="phone-change-folder">
             Inny folder
           </button>
-          {confirmOut ? (
-            <button className={`${BUTTON} border-rose text-rose`} onClick={() => void signOut()} data-testid="phone-signout-confirm">
-              {pending ? `Wyloguj – ${pending} zmian przepadnie` : 'Wyloguj – kopia folderu zniknie z telefonu'}
-            </button>
-          ) : (
-            <button className={BUTTON} onClick={() => setConfirmOut(true)} data-testid="phone-signout">
-              Wyloguj
-            </button>
-          )}
+          <SignOutButton testId="phone-signout" className={BUTTON} primary={PRIMARY} danger={`${BUTTON} border-rose text-rose`} />
         </div>
       </section>
       <section className={SECTION}>
@@ -84,6 +77,12 @@ export function PhoneSettings() {
           Pasek pulpitu, uruchamianie z Windows, kopie zapasowe i aktualizacje ustawiasz na komputerze.
         </p>
         <p className="mt-2 text-[12px] text-muted">Regulated Day {host.appVersion} · iPhone</p>
+        {/* D861: AltStore's signature – the app stops starting after it. */}
+        {signing && (
+          <p className={`mt-1 text-[12px] ${signing.soon ? 'text-rose' : 'text-muted'}`} data-testid="phone-signing">
+            {signing.text}
+          </p>
+        )}
       </section>
     </div>
   )

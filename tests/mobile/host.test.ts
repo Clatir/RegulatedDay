@@ -398,7 +398,7 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
     await expect(h.api.ritual(addDays(DAY, -200))).resolves.toBeDefined()
   })
 
-  it('zamknięcie folderu w trakcie pobierania logów starszych dni: przerywa je i czeka na pobierany dzień – nic dalej (przegląd TEL3, runda 2)', async () => {
+  it('zamknięcie folderu w trakcie pobierania logów starszych dni: przerywa je bez czekania na pobierany dzień – nic dalej (przegląd TEL3, runda 2; T4445)', async () => {
     const days = [addDays(DAY, -150), addDays(DAY, -151)]
     for (const d of days) drive.put(`${FOLDER}/${paths.day(d)}`, JSON.stringify({ schema: 1, date: d, wakeMin: 420, blocks: [] }))
     const h = await openHost()
@@ -410,16 +410,14 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
       await gate
       return { files: [], failed: [] }
     }
-    void h.api.fetchOldLogs!()
+    const fetching = h.api.fetchOldLogs!()
     await vi.waitFor(() => expect(asked).toHaveLength(1))
-    let closed = false
-    const closing = h.close().then(() => (closed = true))
-    // The folder closed and its plan for iOS emptied – the close still waits for the day being fetched.
-    await vi.waitFor(() => expect(planned.at(-1)).toEqual([]))
-    for (let i = 0; i < 20; i++) await Promise.resolve()
-    expect(closed).toBe(false)
+    // The folder closes (its plan for iOS emptied) while the day is still fetched – never waited for (T4445).
+    await h.close()
+    expect(planned.at(-1)).toEqual([])
     release()
-    await closing
+    await fetching
+    // Nothing more of the closed folder: no next day, no day remembered as without logs.
     expect(asked).toEqual([dayLogDir(days[0]!)])
     expect(kv.has('rd.phone.noLogs')).toBe(false)
   })

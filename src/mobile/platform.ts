@@ -1,7 +1,8 @@
 // adapted from FI src/mobile/platform.ts @ adfd8dd
 /**
  * The phone's platform (TEL3): on the iPhone Capacitor's plugins (Preferences, LocalNotifications, App, Browser, the native
- * HTTP for the token); in the browser of the tests and of `npm run dev:mobile` their stand-ins (localStorage, a list of
+ * HTTP for the token) and the app's own (`native.ts` – the keychain, mailto:, the signature's expiry); in the browser of the
+ * tests and of `npm run dev:mobile` their stand-ins (localStorage, a list of
  * notices, a fake sign-in, `fetch` to the fake OneDrive – `window.__RD_PHONE_TEST__`).
  */
 import { App } from '@capacitor/app'
@@ -13,6 +14,7 @@ import type { PlannedNotice } from '@shared/notifyPlan'
 import type { KeyValue, NoticePermission, Notifications, PhoneNotice } from './host/host'
 import { AUTHORITY, REDIRECT_URI } from './sync/auth'
 import { clientIdFrom, RD_AZURE_CLIENT_ID } from './sync/config'
+import { rdNative } from './native'
 import { GRAPH_BASE } from './sync/graph'
 import { capacitorHttp, fetchHttp, type Http } from './sync/http'
 
@@ -41,6 +43,10 @@ export interface Platform {
   native: boolean
   version: string
   kv: KeyValue
+  /** The sign-in's token (P-37): the iOS keychain; none – the phone's values (`kv`; the browser and the tests). */
+  secret?: KeyValue
+  /** When the app's signature expires (AltStore's profile, D861; ms); null – not known (no profile, the browser). */
+  signingExpiry?: () => Promise<number | null>
   notifications: Notifications & { permission(): Promise<boolean> }
   openUrl(url: string): Promise<void>
   copyText(text: string): Promise<void>
@@ -72,6 +78,29 @@ const SYSTEM_SOUND = 'default'
 
 const copyText = async (text: string): Promise<void> => {
   await navigator.clipboard.writeText(text)
+}
+
+/** Capacitor's Browser shows only web pages (another address – its English error, H-11). */
+const webPage = (url: string): boolean => /^https?:/i.test(url)
+
+/** An address iOS has no app for (no Mail installed). */
+export const NO_APP_TEXT = 'iPhone nie ma aplikacji, która otworzy ten adres.'
+
+/** An address opened on the iPhone: a web page in the app's browser, another (mailto: – D860) in iOS's app for it (Mail). */
+export async function openNative(url: string): Promise<void> {
+  if (webPage(url)) return void (await Browser.open({ url }))
+  if (!(await rdNative().openExternal({ url })).opened) throw new Error(NO_APP_TEXT)
+}
+
+const keychain: KeyValue = {
+  get: async (key) => (await rdNative().secretGet({ key })).value ?? null,
+  set: async (key, value) => void (await rdNative().secretSet({ key, value })),
+  remove: async (key) => void (await rdNative().secretRemove({ key }))
+}
+
+const signingExpiry = async (): Promise<number | null> => {
+  const at = (await rdNative().signing()).expiresAt
+  return typeof at === 'number' && Number.isFinite(at) ? at : null
 }
 
 function nativePlatform(version: string): Platform {
@@ -123,8 +152,10 @@ function nativePlatform(version: string): Platform {
     native: true,
     version,
     kv,
+    secret: keychain,
+    signingExpiry,
     notifications,
-    openUrl: async (url) => void (await Browser.open({ url })),
+    openUrl: openNative,
     copyText,
     graphHttp: fetchHttp,
     tokenHttp: capacitorHttp((opts) => CapacitorHttp.request(opts as unknown as Parameters<typeof CapacitorHttp.request>[0]) as Promise<{ status: number; headers: Record<string, string>; data: unknown }>),

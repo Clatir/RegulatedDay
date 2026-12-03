@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import { nightDecision, nightReady, peerVersionsOf, RUN_BEFORE_NEXT_MS, type NightInput, type NightState, type PeerVersions } from '@shared/nightInstall'
 import { presenceFile, presenceFrom, type Presence } from '@shared/sync/presence'
+import { compareVersions } from '@shared/update'
 import { NightInstaller } from '../../src/main/update/night'
 
 const H = 3_600_000
@@ -77,10 +78,11 @@ describe('dwa komputery', () => {
 
   it('obecność z folderu → wersje komputera: urządzenie z pliku (telefon – „phone”, plik bez pola – PC); telefon z 48 h nowej wersji nie zastępuje 24 h na PC (T4035)', () => {
     const file = (o: Record<string, unknown>) => presenceFrom({ format: 1, appVersion: '0.3.0', versions: [{ version: '0.3.0', firstRun: T0 - 48 * H, lastRun: T0, crashes: 0 }], installing: '0.3.0', state: 'idle', writtenAt: T0, ...o })!
-    const ph = peerVersionsOf(file({ computer: 'iphone-a1b2c3', device: 'phone' }))
-    expect(ph).toEqual({ computer: 'iphone-a1b2c3', appVersion: '0.3.0', versions: [{ version: '0.3.0', firstRun: T0 - 48 * H, lastRun: T0, crashes: 0 }], installing: '0.3.0', device: 'phone' })
+    // A phone's runs of versions are never read (T4443) – kept none in memory, as the phone keeps them.
+    expect(peerVersionsOf(file({ computer: 'iphone-a1b2c3', device: 'phone' }))).toEqual({ computer: 'iphone-a1b2c3', appVersion: '0.3.0', versions: [], installing: '0.3.0', device: 'phone' })
+    const ph = { ...peerVersionsOf(file({ computer: 'iphone-a1b2c3', device: 'phone' })), versions: [{ version: '0.3.0', firstRun: T0 - 48 * H, lastRun: T0, crashes: 0 }] }
     expect(peerVersionsOf(file({ computer: 'pca' }))).toMatchObject({ computer: 'pca', device: 'pc' })
-    // Through the mapping: the phone neither stands for the 24 h nor claims the first install – this PC is the first.
+    // Through the mapping (and with a run of the version, were one there): the phone neither stands for the 24 h nor claims the first install – this PC is the first.
     expect(nightDecision(input({ peers: [ph] }))).toMatchObject({ act: 'claim', version: '0.3.0' })
     expect(nightDecision(input({ peers: [peerVersionsOf(file({ computer: 'pca' }))] }))).toMatchObject({ act: 'install' })
   })
@@ -102,7 +104,7 @@ describe('dwa komputery', () => {
   })
 })
 
-describe('PC sprzed obsługi telefonu (≤ 1.47) a telefon w folderze (przegląd telefonu P-38)', () => {
+describe('PC sprzed obsługi telefonu (≤ 1.47) a telefon w folderze (przegląd telefonu P-38, T4443)', () => {
   /** The phone's presence as its host keeps it: no runs of versions of its own (`folder.ts`), last seen a week before. */
   const phone: Presence = {
     ...presenceFrom({ format: 1, computer: 'iphone-a1b2c3', name: 'iPhone', appVersion: '0.3.0', state: 'idle', writtenAt: T0 - 7 * 24 * H, device: 'phone' })!,
@@ -116,11 +118,29 @@ describe('PC sprzed obsługi telefonu (≤ 1.47) a telefon w folderze (przegląd
     return { computer: read.computer, appVersion: read.appVersion, versions: read.versions, installing: read.installing }
   }
 
-  it('telefon z nową wersją nie wstrzymuje nocy takiego PC – ani pierwszej, ani po 30 dniach (T4020 dla starszych wersji)', () => {
-    // Without the phone it is the first computer.
-    expect(nightDecision(input()).act).toBe('claim')
-    const peer = asOldPcSeesIt(phone)
-    for (const days of [0, 1, 7, 30]) expect(nightDecision(input({ peers: [peer], state: night({ now: T0 + days * 24 * H }) })), `po ${days} dniach`).toMatchObject({ act: 'install', version: '0.3.0' })
+  it('telefon z nową wersją jest dla nocy takiego PC nikim – ani nie wstrzymuje, ani nie zmusza do instalacji (T4020 dla starszych wersji)', () => {
+    const old = asOldPcSeesIt(phone)
+    // Its version never a release's (the release's precedence kept – a PC's „older computers” compare as before); no runs of it.
+    expect(old.appVersion).not.toBe('0.3.0')
+    expect(compareVersions(old.appVersion, '0.3.0')).toBe(0)
+    expect(old.versions).toEqual([])
+    for (const days of [0, 1, 7, 30]) {
+      const state = night({ now: T0 + days * 24 * H })
+      // Alone – the first computer (its random wait), as without the phone; never held night after night.
+      expect(nightDecision(input({ peers: [old], state })), `po ${days} dniach`).toEqual(nightDecision(input({ state })))
+      expect(nightDecision(input({ peers: [old], state })).act).toBe('claim')
+    }
+    // Another PC runs the version for an hour: it waits for its 24 h – the phone never stands for them.
+    const pc = peer({ appVersion: '0.3.0', versions: [{ version: '0.3.0', firstRun: T0 - H, lastRun: T0, crashes: 0 }] })
+    expect(nightDecision(input({ peers: [old, pc] }))).toMatchObject({ act: 'none', why: 'wersja 0.3.0 działa na innym komputerze krócej niż 24 h' })
+  })
+
+  it('odczyt od 1.48: wersja telefonu z jego pola, bez przebiegów wersji (w pamięci – jak telefon je trzyma); plik telefonu sprzed tej zmiany – jego „appVersion”', () => {
+    const file = JSON.parse(JSON.stringify(presenceFile(phone))) as Record<string, unknown>
+    expect(presenceFrom(file)).toMatchObject({ device: 'phone', appVersion: '0.3.0', versions: [] })
+    expect(presenceFrom({ ...file, appVersion: '0.3.0', phoneVersion: undefined })).toMatchObject({ appVersion: '0.3.0', versions: [] })
+    // A run written by a phone's earlier build (firstRun 0) is never a phone's run in memory.
+    expect(presenceFrom({ ...file, versions: [{ version: '0.3.0', firstRun: 0, lastRun: 0, crashes: 0 }] })?.versions).toEqual([])
   })
 
   it('odczyt z urządzeniem (od 1.48) bez zmian: telefon pominięty – ten PC pierwszy, PC obok z wersją od godziny wstrzymuje (T4020, T4035)', () => {

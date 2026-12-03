@@ -1,14 +1,8 @@
 // @vitest-environment jsdom
-// Docelowo: tests/mobile/ (np. tests/mobile/phone-signout-folder.test.ts albo dopisać do tests/mobile/phone.test.ts – ta sama atrapa OneDrive)
-// Uruchomienie: npx vitest run tests/mobile/phone-signout-folder.test.ts --reporter=dot
-// Na fa5417cc pada w obu przypadkach (offline i auth):
-//   AssertionError: expected "vi.fn()" to not be called at all, but actually been called 1 times
-//   ❯ expect(reload).not.toHaveBeenCalled()
-// (jedno dotknięcie „wyloguj” = signOut(): zmiana „Kupić baterie” nie trafia na OneDrive, host.hasFolder() === false,
-//  pendingChanges() === 0, klucze rd.phone.folder i rd.phone.auth usunięte – zmiany przepadły bez pytania).
-// Przegląd A-1: „wyloguj” na ekranie folderu (Więcej → Telefon → „Inny folder”) przy niewysłanych zmianach (bez sieci;
-// logowanie wygasło) – prawdziwy phone.ts nad atrapą OneDrive, prawdziwy FolderScreen. Oczekiwane (D825 p. 2, jak
-// „Wyloguj – N zmian przepadnie” w ustawieniach telefonu): pierwsze dotknięcie pyta z liczbą zmian, kopia zostaje.
+// P-5 (review A-1, D-2; D825 p. 2, D835) and D850 (FV-12, H-7): „wyloguj” on the folder's screen (Więcej → Telefon → „Inny
+// folder”) asks like „Wyloguj” in the phone's settings – the first touch says how many changes would be lost, the copy and the
+// changes stay; the number counts the folder's queue and journal too; more changes left after the last run – asked again; the
+// first connection (no copy) – one touch. The real `phone.ts` over the fake OneDrive, the real `FolderScreen`.
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -17,6 +11,7 @@ import type * as ConnectModule from '../../src/mobile/app/Connect'
 import type { PhoneHost } from '../../src/mobile/host/host'
 import type { Platform } from '../../src/mobile/platform'
 import type { ServiceOptions } from '../../src/main/data/service'
+import type { QueuedEdit } from '../../src/main/data/editQueue'
 import { REDIRECT_URI } from '../../src/mobile/sync/auth'
 import { FakeDrive } from './fakeGraph'
 
@@ -24,6 +19,7 @@ const A = 'Dokumenty/Regulated Day'
 const B = 'Archiwum/RD stary'
 const CLIENT = '0a1b2c3d-1111-2222-3333-444455556666'
 const PHONE = 'iphone-a1b2c3'
+const FOLDER_KEY = 'rd.phone.folder'
 
 let drive: FakeDrive
 let kv: Map<string, string>
@@ -56,6 +52,11 @@ function platform(): Platform {
 
 const state = () => phone.usePhone.getState()
 const byId = (id: string) => el.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)
+const render = () =>
+  act(() => {
+    root = createRoot(el)
+    root.render(createElement(connect.FolderScreen))
+  })
 
 beforeEach(async () => {
   vi.resetModules()
@@ -93,11 +94,6 @@ afterEach(async () => {
   act(() => root?.unmount())
   root = null
   el.remove()
-  try {
-    if (state().phase !== 'starting') await phone.signOut()
-  } catch {
-    /* nothing to sign out */
-  }
   await host.close()
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -115,9 +111,9 @@ async function openFolderScreen(): Promise<void> {
   expect(state()).toMatchObject({ phase: 'folder', back: true, account: expect.any(String) })
 }
 
-describe('przegląd A-1: „wyloguj” na ekranie folderu przy niewysłanych zmianach', () => {
+describe('P-5: „wyloguj” na ekranie folderu przy niewysłanych zmianach', () => {
   for (const cause of ['offline', 'auth'] as const) {
-    it(`${cause}: pierwsze dotknięcie „wyloguj” pyta z liczbą zmian – kopia i zmiany zostają na telefonie`, async () => {
+    it(`${cause}: pierwsze dotknięcie pyta z liczbą zmian – kopia, folder i zmiany zostają na telefonie`, async () => {
       await openFolderScreen()
       if (cause === 'offline') drive.offline = true
       else {
@@ -130,19 +126,80 @@ describe('przegląd A-1: „wyloguj” na ekranie folderu przy niewysłanych zmi
       await phone.syncNow()
       await vi.waitFor(() => expect(state().sync.state).toBe(cause))
       const pending = phone.pendingChanges()
-      expect(pending).toBeGreaterThan(0)
-      act(() => {
-        root = createRoot(el)
-        root.render(createElement(connect.FolderScreen))
-      })
-      // The link „wyloguj” under the list (the same test id as the first step in the phone's settings).
-      expect(byId('phone-signout')?.textContent?.trim()).toBe('wyloguj')
-      await act(async () => byId('phone-signout')!.click())
-      // Settled: either signed out (reload) or a question shown.
-      await vi.waitFor(() => expect(reload.mock.calls.length > 0 || (el.textContent ?? '').includes('przepadnie')).toBe(true), { timeout: 10_000 })
+      render()
+      expect(byId('phone-folder-signout')?.textContent?.trim()).toBe('wyloguj')
+      await act(async () => byId('phone-folder-signout')!.click())
       expect(reload).not.toHaveBeenCalled()
+      expect(kv.has(FOLDER_KEY)).toBe(true)
       expect(host.hasFolder()).toBe(true)
-      expect(el.textContent).toContain(`${pending} zmian przepadnie`)
-    })
+      expect(byId('phone-folder-signout-confirm')?.textContent).toBe(`Wyloguj – ${pending} zmian przepadnie`)
+      // The sign-in expired: „Zaloguj ponownie” first (D835); offline – none.
+      expect(!!byId('phone-folder-signout-signin')).toBe(cause === 'auth')
+      // The second touch signs out (the changes lost, as asked).
+      await act(async () => byId('phone-folder-signout-confirm')!.click())
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce(), { timeout: 10_000 })
+      expect(kv.has(FOLDER_KEY)).toBe(false)
+    }, 60_000)
   }
+
+  it('bez zmian: pierwsze dotknięcie – „Wyloguj – kopia folderu zniknie z telefonu”, drugie wylogowuje', async () => {
+    await openFolderScreen()
+    render()
+    await act(async () => byId('phone-folder-signout')!.click())
+    expect(reload).not.toHaveBeenCalled()
+    expect(byId('phone-folder-signout-confirm')?.textContent).toBe('Wyloguj – kopia folderu zniknie z telefonu')
+    await act(async () => byId('phone-folder-signout-confirm')!.click())
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce(), { timeout: 10_000 })
+  }, 60_000)
+
+  it('pierwsze łączenie (bez kopii folderu): jedno dotknięcie wylogowuje', async () => {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state().found?.length).toBe(2))
+    expect(state().folder).toBeNull()
+    render()
+    await act(async () => byId('phone-folder-signout')!.click())
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce(), { timeout: 10_000 })
+  }, 60_000)
+
+  it('więcej zmian po ostatnim przebiegu niż w pytaniu: nic nie wylogowane, pytanie z nową liczbą', async () => {
+    await openFolderScreen()
+    drive.offline = true
+    render()
+    await act(async () => byId('phone-folder-signout')!.click())
+    expect(byId('phone-folder-signout-confirm')?.textContent).toBe('Wyloguj – kopia folderu zniknie z telefonu')
+    // A change made after the question (it would be lost without being asked about).
+    expect((await host.api.quickAdd('Kupić baterie')).ok).toBe(true)
+    await vi.waitFor(() => expect(phone.pendingChanges()).toBeGreaterThan(0))
+    await act(async () => byId('phone-folder-signout-confirm')!.click())
+    await vi.waitFor(() => expect(byId('phone-folder-signout-confirm')?.textContent).toMatch(/^Wyloguj – \d+ zmian przepadnie$/), { timeout: 10_000 })
+    expect(reload).not.toHaveBeenCalled()
+    expect(host.hasFolder()).toBe(true)
+    expect(kv.has(FOLDER_KEY)).toBe(true)
+  }, 60_000)
+
+  it('komunikat „inne konto” podaje, ile zmian przepadnie przy wylogowaniu', async () => {
+    await openFolderScreen()
+    drive.offline = true
+    expect((await host.api.quickAdd('Kupić baterie')).ok).toBe(true)
+    await phone.syncNow()
+    const pending = phone.pendingChanges()
+    expect(pending).toBeGreaterThan(0)
+    drive.offline = false
+    // Signed in again with another account (another `/me` id).
+    drive.userId = 'user-2'
+    expect(await phone.signIn()).toBe(false)
+    expect(state().message).toContain(`albo wyloguj (${pending} zmian przepadnie)`)
+  }, 60_000)
+})
+
+describe('D850: „N zmian przepadnie” liczy też kolejkę edycji i dziennik', () => {
+  it('pendingChanges = zmiany synchronizacji + edycje w kolejce (także czekające na odpowiedź) + zdarzenia dziennika poza logiem', async () => {
+    await openFolderScreen()
+    const base = phone.pendingChanges()
+    const f = host.folder()!
+    vi.spyOn(f.log, 'pendingEvents', 'get').mockReturnValue(2)
+    vi.spyOn(f.queue, 'pending', 'get').mockReturnValue([{ id: 'q1' }, { id: 'q2' }, { id: 'q3' }] as unknown as QueuedEdit[])
+    expect(phone.pendingChanges()).toBe(base + 5)
+  }, 60_000)
 })

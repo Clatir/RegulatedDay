@@ -464,17 +464,18 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
     expect(starts).not.toHaveBeenCalled()
   })
 
-  it('inny folder w trakcie pobierania logów starego dnia: zatrzymany silnik nic nie zapisuje, zmiana czeka na pobieranie, dzień B pobiera swoje logi (przegląd telefonu P-20)', async () => {
+  it('inny folder w trakcie pobierania logów starego dnia: zatrzymany silnik nic nie zapisuje, zmiana nie czeka na pobieranie, dzień B pobiera swoje logi (przegląd telefonu P-20, T4445)', async () => {
     const { SyncEngine } = await import('../../src/mobile/sync/engine')
     const ends = vi.spyOn(SyncEngine.prototype, 'endFetches')
     const old = addDays(logicalDayOf(Date.now()), -150)
     const line = `${JSON.stringify({ k: 'app.start', at: Date.now() })}
 `
     for (const folder of [A, B]) drive.put(`${folder}/${paths.day(old)}`, JSON.stringify({ schema: 1, date: old, wakeMin: 420, blocks: [] }))
-    drive.put(`${A}/${paths.log(old, 'pca')}`, line)
+    const logA = drive.put(`${A}/${paths.log(old, 'pca')}`, line)
     const logB = drive.put(`${B}/${paths.log(old, 'pcb')}`, line)
     await connect()
-    const release = holdRequests(/__download/)
+    // Only A's old log hangs (a slow link): B's first copy downloads meanwhile.
+    const release = holdRequests(new RegExp(`__download/${logA.id}`))
     const reading = host.api.dayData(old).then(
       () => 'wczytany',
       (e: Error) => e.message
@@ -486,18 +487,18 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
       phone.changeFolder()
       await vi.waitFor(() => expect(state().found?.length).toBe(2))
       choosing = phone.chooseFolder(foundAt(B)).then((ok) => (chosen = ok))
-      // The sync of A stopped – its fetch under way writes nothing more; the copy of A goes only after it.
+      // The sync of A stopped – its fetch under way writes nothing more; the change goes on without waiting for it (T4445).
       await vi.waitFor(() => expect(ends).toHaveBeenCalledOnce())
-      await vi.waitFor(() => expect(host.hub).toBeNull())
-      for (let i = 0; i < 20; i++) await Promise.resolve()
-      expect(chosen).toBeNull()
-      expect(host.hasFolder()).toBe(true)
+      await choosing
+      expect(chosen).toBe(true)
+      expect(held).toBe(1)
     } finally {
       release()
     }
-    await choosing
-    expect(chosen).toBe(true)
     expect(await reading).toMatch(/nie jest jeszcze gotowy/)
+    // Nothing of A's log in B's copy.
+    const nodeFs = await import('../../src/mobile/node/fs')
+    expect(nodeFs.existsSync(`/rd/${paths.log(old, 'pca')}`)).toBe(false)
     expect(state()).toMatchObject({ phase: 'ready', folder: { path: B } })
     // B's old day: its own logs fetched at its read.
     drive.log.length = 0

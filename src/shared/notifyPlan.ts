@@ -69,7 +69,9 @@ export interface DayNoticeInput {
 
 /**
  * The notices one day's plan foretells, as `main/widget.ts` words them: 5 min before a block of the plan waiting for „Zacznij”,
- * a remote class or the commute – not begun, parked or cancelled, not shown already (the day's `notice.shown`).
+ * a remote class or the commute – not begun, parked or cancelled, not shown already (the day's `notice.shown`), and none whose
+ * moment falls in a class or the commute (D858, as a computer – D236: `notices` stays silent while one runs) – by their planned
+ * spans, those not cancelled, parked or ended.
  */
 export function dayNotices(i: DayNoticeInput): NoticeCandidate[] {
   const grid = gridOf(i.date)
@@ -78,6 +80,14 @@ export function dayNotices(i: DayNoticeInput): NoticeCandidate[] {
   const shown = new Set(i.events.filter((e) => e.k === 'notice.shown').map((e) => (e as unknown as { notice: string }).notice))
   const infos = blockInfos(grid, plan, facts, i.snapshot.settings, NO_ROUTINE_COSTS)
   const byId = new Map(infos.map((b) => [b.id, b]))
+  // The classes and the commute of the plan (`widget.ts` `inClass`: class mode or the commute) still ahead or running: [from, to).
+  const quiet: Array<[number, number]> = []
+  for (const b of infos) {
+    const f = facts.blocks.get(b.id)
+    if (!b.inPlan || !(b.rules.classMode || b.rules.kind === 'commute') || (f && (f.endedAt != null || f.parkedAt != null || f.cancelledAt != null))) continue
+    const span = plannedSpan(b, byId)
+    if (span) quiet.push([atOf(grid, span.start), atOf(grid, span.end)])
+  }
   const out: NoticeCandidate[] = []
   for (const b of infos) {
     const f = facts.blocks.get(b.id)
@@ -89,8 +99,10 @@ export function dayNotices(i: DayNoticeInput): NoticeCandidate[] {
     const key = start5Key(i.date, b.id, span.start)
     if (shown.has(key)) continue
     const start = atOf(grid, span.start)
+    const at = start - START_AHEAD_MS
+    if (quiet.some(([from, to]) => at >= from && at < to)) continue
     const p = plan.find((x) => x.id === b.id)
-    out.push({ key, day: i.date, at: start - START_AHEAD_MS, title: `${p ? i.name(p) : b.categoryId} o ${clockOf(start)}`, body: b.waits ? 'Za 5 min – „Zacznij” czeka w pasku.' : 'Za 5 min.', line: `wait:${b.id}`})
+    out.push({ key, day: i.date, at, title: `${p ? i.name(p) : b.categoryId} o ${clockOf(start)}`, body: b.waits ? 'Za 5 min – „Zacznij” czeka w pasku.' : 'Za 5 min.', line: `wait:${b.id}`})
   }
   return out
 }

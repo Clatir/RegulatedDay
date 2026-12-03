@@ -17,13 +17,15 @@ import { AuthError, GraphClient, GraphError, idOf } from './sync/graph'
 import { NetworkError } from './sync/http'
 import { SyncEngine, syncedPath } from './sync/engine'
 import { SyncScheduler, type SyncStatus } from './sync/scheduler'
-import { SignInError, TokenSource, authorizeUrl, codeFromRedirect, exchangeCode, pkce, randomString, type AuthStore, type SavedAuth } from './sync/auth'
+import { SignInError, TokenSource, authorizeUrl, codeFromRedirect, exchangeCode, pkce, randomString, type AuthStore } from './sync/auth'
 import { clientIdReady } from './sync/config'
 import { findDataFolders, type FoundFolder } from './sync/folders'
 import type { PhoneHost } from './host/host'
+import { authStore as keptAuth, settleSecret } from './authStore'
 import type { Platform } from './platform'
 
-export type PhonePhase = 'starting' | 'signin' | 'folder' | 'first-sync' | 'ready'
+/** `failed` – the start itself failed (the copy not read, D852): its cause and „Spróbuj ponownie”. */
+export type PhonePhase = 'starting' | 'failed' | 'signin' | 'folder' | 'first-sync' | 'ready'
 
 export interface PhoneFolder {
   /** The folder's OneDrive item (the sync's root). */
@@ -52,14 +54,15 @@ export interface PhoneState {
   discard: { id: string; pending: number } | null
   /** The folder's screen opened from the open folder („Inny folder”): „Wróć” goes back to it (T4178). */
   back: boolean
+  /** The sign-in refused on the connecting screens – the search, the first copy (D841): „Zaloguj ponownie” there. */
+  expired: boolean
 }
 
-const AUTH_KEY = 'rd.phone.auth'
 const FOLDER_KEY = 'rd.phone.folder'
 
 const IDLE: SyncStatus = { state: 'idle', pending: 0, lastSync: null, message: null, progress: null, copies: [], failed: [] }
 
-export const usePhone = create<PhoneState>(() => ({ phase: 'starting', account: null, clientReady: false, folder: null, found: null, searching: false, sync: IDLE, version: null, message: null, busy: false, discard: null, back: false }))
+export const usePhone = create<PhoneState>(() => ({ phase: 'starting', account: null, clientReady: false, folder: null, found: null, searching: false, sync: IDLE, version: null, message: null, busy: false, discard: null, back: false, expired: false }))
 
 interface Ctx {
   host: PhoneHost
@@ -85,22 +88,8 @@ function need(): Ctx {
 
 const set = (patch: Partial<PhoneState>) => usePhone.setState(patch)
 
-function authStore(platform: Platform): AuthStore {
-  return {
-    get: async () => {
-      const raw = await platform.kv.get(AUTH_KEY)
-      try {
-        return raw ? (JSON.parse(raw) as SavedAuth) : null
-      } catch {
-        return null
-      }
-    },
-    set: async (a) => {
-      if (a) await platform.kv.set(AUTH_KEY, JSON.stringify(a))
-      else await platform.kv.remove(AUTH_KEY)
-    }
-  }
-}
+/** The sign-in: in the iOS keychain on the iPhone (P-37), in the phone's values in the browser. */
+const authStore = (platform: Platform): AuthStore => keptAuth(platform.kv, platform.secret)
 
 /** The mirror's own storage: IndexedDB, or memory when the browser refuses it (a private window). */
 async function storage(): Promise<{ files: Vfs; state: SyncPersistence }> {
@@ -135,6 +124,8 @@ export async function startPhone(host: PhoneHost, platform: Platform): Promise<v
   // A touch keeps the phone „used” on the foreground (T4011).
   document.addEventListener('pointerdown', () => host.touch(), { capture: true, passive: true })
   platform.onForeground((front) => void foreground(front))
+  // P-37: a sign-in of a version before moved to the keychain, one left there by a removed install forgotten.
+  await settleSecret(platform.kv, platform.secret)
   const saved = await auths.get()
   const folder = await readFolder(platform)
   set({ account: saved?.account ?? null, clientReady: clientIdReady(platform.clientId), folder })
@@ -152,6 +143,16 @@ export async function startPhone(host: PhoneHost, platform: Platform): Promise<v
   await firstSync(folder)
 }
 
+/** The start failed (D852): said with its cause; nothing of the copy is touched. */
+export function startFailed(e: unknown): void {
+  set({ phase: 'failed', message: e instanceof Error ? e.message : String(e) })
+}
+
+/** „Spróbuj ponownie” after a failed start: the app's start again, from nothing (no listener of the failed one stays). */
+export function retryStart(): void {
+  location.reload()
+}
+
 /** iOS: the app in front or not (T4011). */
 async function foreground(front: boolean): Promise<void> {
   const c = need()
@@ -160,6 +161,7 @@ async function foreground(front: boolean): Promise<void> {
     c.host.toForeground()
     c.scheduler?.start()
     void c.host.check()
+    searchAgain()
     return
   }
   // Going to the background: idle and the presence written, the mirror stored, the changes sent while iOS still lets the app run.
@@ -268,6 +270,16 @@ function readyMessage(c: Ctx): string | null {
   return c.openMessage && c.host.hub?.status !== 'open' ? c.openMessage : null
 }
 
+/** The sign-in refused – the token renewed no more (as the scheduler's 'auth', T4182). */
+const isExpired = (e: unknown): boolean => e instanceof AuthError || e instanceof SignInError
+
+/** The connecting screens have no phone's settings to send to (D841): their own „Zaloguj ponownie” is said. */
+export const EXPIRED_TEXT = 'Logowanie do OneDrive wygasło – zaloguj się ponownie.'
+const connectMessage = (e: unknown): string => (isExpired(e) ? EXPIRED_TEXT : messageOf(e))
+
+/** What signing out would lose (D835): the changes waiting, or the copy alone. */
+const lostText = (pending: number): string => (pending > 0 ? `${pending} zmian przepadnie` : 'kopia folderu zniknie z telefonu')
+
 function messageOf(e: unknown): string {
   if (e instanceof NetworkError) return 'Brak połączenia z internetem – połącz się i spróbuj ponownie.'
   if (e instanceof AuthError || e instanceof SignInError) return e.message
@@ -311,20 +323,29 @@ export async function signIn(): Promise<boolean> {
     if (kept && before?.accountId && me?.id && me.id !== before.accountId) {
       set({
         busy: false,
-        message: `Zalogowano kontem ${account ?? 'innym'}, a folder „${kept.name}” jest na koncie ${before.account ?? 'poprzednim'}. Zaloguj się tamtym kontem – albo wyloguj (kopia folderu zniknie z telefonu).`
+        message: `Zalogowano kontem ${account ?? 'innym'}, a folder „${kept.name}” jest na koncie ${before.account ?? 'poprzednim'}. Zaloguj się tamtym kontem – albo wyloguj (${lostText(pendingChanges())}).`
       })
       return false
     }
     await c.tokens.adopt(id, tokens, account, me?.id ?? null)
-    set({ account })
+    set({ account, expired: false })
     c.scheduler?.resume()
     if (kept && c.host.hasFolder()) {
       set({ busy: false })
       if (!c.host.hub) await openFolder(kept)
       // Signed in again on the folder's screen (the changes that could not go up before another folder, T4194): the choice
       // goes on there, asked again once the changes had their run.
-      else if (usePhone.getState().phase === 'folder') set({ discard: null })
-      else set({ phase: 'ready' })
+      else if (usePhone.getState().phase === 'folder') {
+        set({ discard: null })
+        // The search refused with the sign-in (D841): searched again now.
+        if (usePhone.getState().found == null) void searchFolders()
+      } else set({ phase: 'ready' })
+      return true
+    }
+    // Signed in again on the first copy's screen (D841): the copy goes on from what it fetched.
+    if (kept && usePhone.getState().phase === 'first-sync') {
+      set({ busy: false })
+      void firstSync(kept)
       return true
     }
     set({ phase: 'folder', busy: false })
@@ -342,10 +363,16 @@ export async function searchFolders(): Promise<void> {
   set({ searching: true, message: null, discard: null })
   try {
     const found = await findDataFolders(c.graph)
-    set({ found, searching: false })
+    set({ found, searching: false, expired: false })
   } catch (e) {
-    set({ searching: false, message: messageOf(e) })
+    set({ searching: false, message: connectMessage(e), expired: isExpired(e) })
   }
+}
+
+/** Back in front on the folder's screen whose search failed (no network, OneDrive's error): searched again by itself (D841). */
+function searchAgain(): void {
+  const s = usePhone.getState()
+  if (s.phase === 'folder' && !s.searching && s.found == null && !s.expired) void searchFolders()
 }
 
 /**
@@ -405,7 +432,9 @@ async function firstSync(folder: PhoneFolder): Promise<boolean> {
     set({ sync: { ...IDLE, lastSync: new Date().toISOString() } })
     return openFolder(folder)
   } catch (e) {
-    set({ sync: { ...IDLE, state: e instanceof NetworkError ? 'offline' : 'error', message: messageOf(e) }, message: messageOf(e) })
+    // The sign-in refused: 'auth' as the scheduler says it (T4182), „Zaloguj ponownie” on the screen (D841).
+    const message = connectMessage(e)
+    set({ sync: { ...IDLE, state: e instanceof NetworkError ? 'offline' : isExpired(e) ? 'auth' : 'error', message }, message, expired: isExpired(e) })
     return false
   }
 }
@@ -440,22 +469,34 @@ async function forgetMirror(): Promise<void> {
 }
 
 /**
- * Changes not on OneDrive yet (signing out, another folder would lose them) – the sync engine's one count, the same the sync's
- * line shows (T4365). The phone's own file of presence (`.presence/`) is not one – it is written again at every opening (a touch writes it
- * any moment, T4192); the day's first presence, a line of its log, is (D825, T4044).
+ * Changes not on OneDrive yet (signing out, another folder would lose them): the sync engine's count – the one the sync's line
+ * shows (T4365) – and the folder's own not in the mirror's files yet, the edits waiting in its queue (an answer too) and the
+ * journal's events (D850). The phone's own file of presence (`.presence/`) is not one – it is written again at every opening (a
+ * touch writes it any moment, T4192); the day's first presence, a line of its log, is (D825, T4044).
  */
 export function pendingChanges(): number {
-  return need().engine?.pending() ?? 0
+  const c = need()
+  return (c.engine?.pending() ?? 0) + c.host.unsentHere()
 }
 
-/** Signed out: the account, the folder and the copy gone from the phone; the app starts afresh. */
-export async function signOut(): Promise<void> {
+/**
+ * Signed out: the account, the folder and the copy gone from the phone; the app starts afresh. `lose` – the changes the question
+ * said would be lost (D835): the whole run asked for now goes first, and more left after it – nothing signed out, their number
+ * back to ask again (as `chooseFolder`).
+ */
+export async function signOut(opts: { lose?: number } = {}): Promise<number | null> {
   const c = need()
+  if (opts.lose != null && c.scheduler) {
+    await syncNow()
+    const pending = pendingChanges()
+    if (pending > opts.lose) return pending
+  }
   await forgetMirror()
   c.tokens.forget()
   await authStore(c.platform).set(null)
   await c.platform.kv.remove(FOLDER_KEY)
   location.reload()
+  return null
 }
 
 /** Another folder: back to the folder's screen (the copy goes once another folder is confirmed). */

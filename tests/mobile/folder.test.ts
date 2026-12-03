@@ -112,7 +112,8 @@ describe('telefon: folder danych komputera nad lustrem OneDrive', () => {
     expect(day.events.some((e) => e.c === PHONE && e.k === 'observe.alive')).toBe(true)
 
     await engine.push()
-    expect(JSON.parse(onDrive(paths.presence(PHONE))!)).toMatchObject({ computer: PHONE, device: 'phone', name: 'iPhone', appVersion: '1.48.0' })
+    // The version for PCs before the phone never a release's (T4443); its own field holds it.
+    expect(JSON.parse(onDrive(paths.presence(PHONE))!)).toMatchObject({ computer: PHONE, device: 'phone', name: 'iPhone', appVersion: '1.48.0+iphone', phoneVersion: '1.48.0', versions: [] })
     const first = events(onDrive(paths.log(DAY, PHONE)))
     expect(first.map((e) => e.k)).toContain('observe.alive')
 

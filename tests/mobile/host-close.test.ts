@@ -1,6 +1,8 @@
 // The phone's folder closed (another folder, signed out – T4179) while a read fetches from OneDrive (przegląd telefonu P-20,
-// H-3): `close()` waits for a day's logs and an attachment's file under way, the days fetched for the closed folder never count
-// for the next one (`gen`), and nothing of the closed folder lands in the next one's copy.
+// H-3; review of TELN2, T4445, T4446): as `forgetMirror` does it – the engine's fetches ended first (`endFetches`), then `close()`,
+// which never waits for a download under way (a large attachment on a slow link); the days fetched for the closed folder never
+// count for the next one (`gen`), nothing of the closed folder lands in the next one's copy, and a fetch the ended engine refuses
+// is said as the folder closing – never as a network's failure.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { attachmentJson, extOf } from '@shared/model/attachment'
@@ -33,6 +35,8 @@ let shown: PreviewFile[]
 /** Downloads wait for it while set (a slow network). */
 let hold: Promise<void> | null
 let held: string[]
+/** The held downloads let go (also by `afterEach` – a failed assertion never leaves them hanging). */
+let release: (() => void) | null
 
 const store = (): KeyValue => ({ get: async (k) => kv.get(k) ?? null, set: async (k, v) => void kv.set(k, v), remove: async (k) => void kv.delete(k) })
 const start = (o: ServiceOptions) => DataService.start({ ...o, clock: { wall: () => now, mono: () => now }, timers: { set: () => 0, clear: () => undefined } })
@@ -83,15 +87,25 @@ async function openOnA(): Promise<{ h: PhoneHost; engineA: SyncEngine }> {
 
 /** The downloads hang from now till the returned release. */
 function slowNetwork(): () => void {
-  let release!: () => void
-  hold = new Promise<void>((r) => (release = r))
+  let open!: () => void
+  hold = new Promise<void>((r) => (open = r))
+  release = () => {
+    hold = null
+    open()
+  }
   return release
 }
 
-/** `close` started (as `forgetMirror` does after `stopSync`) – with a flag set once it ended. */
-function startClose(h: PhoneHost): { closing: Promise<void>; closed: () => boolean } {
+/** `stopSync` as `phone.ts` does it: the pointers gone, the engine's fetches ended (none writes into the mirror any more). */
+async function stopSync(h: PhoneHost, engine: SyncEngine): Promise<void> {
   h.fetchDayLogs = null
   h.fetchFile = null
+  await engine.endFetches()
+}
+
+/** `close` started (as `forgetMirror` does after `stopSync`) – with a flag set once it ended. */
+async function startClose(h: PhoneHost, engine: SyncEngine): Promise<{ closing: Promise<void>; closed: () => boolean }> {
+  await stopSync(h, engine)
   let done = false
   const closing = h.close().then(() => void (done = true))
   return { closing, closed: () => done }
@@ -124,6 +138,7 @@ beforeEach(async () => {
   shown = []
   hold = null
   held = []
+  release = null
   drive = new FakeDrive()
   for (const f of [A, B]) {
     drive.put(`${f}/rd.json`, JSON.stringify({ schema: 1, settings: [] }))
@@ -143,28 +158,28 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  hold = null
+  release?.()
   await host?.close()
 })
 
 describe('zamknięcie folderu w trakcie pobierania na żądanie (przegląd telefonu P-20)', () => {
-  it('logi starego dnia pobierane przy odczycie: close() czeka na nie – nic z folderu A w kopii B, dzień B pobiera swoje logi', async () => {
-    const { h } = await openOnA()
-    const release = slowNetwork()
+  it('logi starego dnia pobierane przy odczycie: close() nie czeka na pobieranie – nic z folderu A w kopii B, dzień B pobiera swoje logi', async () => {
+    const { h, engineA } = await openOnA()
+    const go = slowNetwork()
     const reading = h.api.dayData(OLD).then(
       () => 'wczytany',
       (e: Error) => e.message
     )
     await vi.waitFor(() => expect(held).toHaveLength(1))
-    const { closing, closed } = startClose(h)
-    // The folder closed and its plan for iOS emptied – the close still waits for the day's logs being fetched.
-    await vi.waitFor(() => expect(planned.at(-1)).toEqual([]))
-    for (let i = 0; i < 20; i++) await Promise.resolve()
-    expect(closed()).toBe(false)
-    release()
+    const { closing, closed } = await startClose(h, engineA)
+    // The folder closed while the day's logs still download (T4445).
     await closing
-    // The read of the closed folder goes no further.
+    expect(closed()).toBe(true)
+    expect(planned.at(-1)).toEqual([])
+    go()
+    // The read of the closed folder goes no further; the bytes that came never land in the mirror.
     expect(await reading).toMatch(/nie jest jeszcze gotowy/)
+    expect(vfs.get(absOf(paths.log(OLD, 'pca')))?.data).toBeFalsy()
     const asked = await switchToB(h)
     await h.api.dayData(OLD)
     expect(asked).toEqual([dayLogDir(OLD)])
@@ -172,13 +187,13 @@ describe('zamknięcie folderu w trakcie pobierania na żądanie (przegląd telef
   })
 
   it('pobieranie logów dnia skończone po zamknięciu folderu: dzień nie liczy się jako pobrany dla następnego folderu (gen)', async () => {
-    const { h } = await openOnA()
-    const release = slowNetwork()
+    const { h, engineA } = await openOnA()
+    const go = slowNetwork()
     const reading = h.api.dayData(OLD).catch(() => undefined)
     await vi.waitFor(() => expect(held).toHaveLength(1))
-    const { closing } = startClose(h)
-    release()
+    const { closing } = await startClose(h, engineA)
     await closing
+    go()
     await reading
     const asked = await switchToB(h)
     await h.api.dayData(OLD)
@@ -186,21 +201,64 @@ describe('zamknięcie folderu w trakcie pobierania na żądanie (przegląd telef
     expect(vfs.get(absOf(paths.log(OLD, 'pcb')))?.data).toBeTruthy()
   })
 
-  it('plik załącznika pobierany przy otwarciu: close() czeka na niego, plik zamkniętego folderu nie pokazany', async () => {
-    const { h } = await openOnA()
-    const release = slowNetwork()
+  it('plik załącznika pobierany przy otwarciu (wolne łącze): close() nie czeka na niego, plik zamkniętego folderu nie pokazany ani zapisany', async () => {
+    const { h, engineA } = await openOnA()
+    const go = slowNetwork()
     const opening = h.api.openAttachment('a1').then(
       (r) => (r.ok ? 'otwarty' : r.text),
       (e: Error) => e.message
     )
     await vi.waitFor(() => expect(held).toHaveLength(1))
-    const { closing, closed } = startClose(h)
-    await vi.waitFor(() => expect(planned.at(-1)).toEqual([]))
-    for (let i = 0; i < 20; i++) await Promise.resolve()
-    expect(closed()).toBe(false)
-    release()
+    const { closing, closed } = await startClose(h, engineA)
     await closing
+    expect(closed()).toBe(true)
+    go()
     expect(await opening).toMatch(/nie jest jeszcze gotowy/)
     expect(shown).toEqual([])
+    expect(vfs.get(absOf('attachments/a1/foto.png'))?.data).toBeFalsy()
+  })
+})
+
+describe('pobieranie skończone między końcem pobrań silnika a zamknięciem folderu (T4446)', () => {
+  it('logi dnia: odczyt mówi „folder nie jest gotowy”, nie „połącz się z internetem”', async () => {
+    const { h, engineA } = await openOnA()
+    const go = slowNetwork()
+    const reading = h.api.dayData(OLD).then(
+      () => 'wczytany',
+      (e: Error) => e.message
+    )
+    await vi.waitFor(() => expect(held).toHaveLength(1))
+    await stopSync(h, engineA)
+    go()
+    const text = await reading
+    expect(text).toMatch(/nie jest jeszcze gotowy/)
+    expect(text).not.toMatch(/internetem/)
+  })
+
+  it('plik załącznika: bez odpowiedzi „połącz się z internetem” (code failed)', async () => {
+    const { h, engineA } = await openOnA()
+    const go = slowNetwork()
+    const opening = h.api.openAttachment('a1').then(
+      (r) => (r.ok ? 'otwarty' : `${r.code}: ${r.text}`),
+      (e: Error) => e.message
+    )
+    await vi.waitFor(() => expect(held).toHaveLength(1))
+    await stopSync(h, engineA)
+    go()
+    const text = await opening
+    expect(text).toMatch(/nie jest jeszcze gotowy/)
+    expect(text).not.toMatch(/internetem/)
+  })
+
+  it('„Pobierz” starszych dni: bez komunikatu o nieudanym pobraniu na ekranie', async () => {
+    const { h, engineA } = await openOnA()
+    const go = slowNetwork()
+    const fetching = h.fetchOldLogs()
+    await vi.waitFor(() => expect(held).toHaveLength(1))
+    await stopSync(h, engineA)
+    go()
+    const after = await fetching
+    expect(after.error).toBeNull()
+    expect(h.oldLogs().error).toBeNull()
   })
 })
