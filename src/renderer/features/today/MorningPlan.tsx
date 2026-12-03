@@ -6,7 +6,7 @@
  * are not here: the side panel and the block's panel have them (D563 P10). „Gorszy dzień” (D587) – its button in the header always, its
  * proposal at the top of the plan (`WorseDay.tsx`). Every step can be skipped; nothing is blocked.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { marketDay } from '@shared/calendar/holidays'
 import { setAsked, setCancelled, setSessionAnswer } from '@shared/data/dayEdits'
 import { dueBadge } from '@shared/engine/caseDates'
@@ -28,6 +28,7 @@ import { seriesAskText } from '@shared/seriesText'
 import { monthOfDate } from '@shared/model/goals'
 import { logicalMinuteOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
+import { useCompact } from '../../components/compact'
 import { Segmented, cx } from '../../components/ui'
 import { morningAllDayLine } from './morningAllDay'
 import { CalibrationCard } from '../calibration/CalibrationEntry'
@@ -87,11 +88,21 @@ const EXCEPTION_REASONS = ['NFP', 'CPI', 'FOMC', 'inne dane']
 type Busy = ReturnType<typeof useBusy>
 
 export function MorningPlan({ model, names }: { model: DayModel; names: Names }) {
+  // The phone (D888, T4621): the fold and the opening by itself are of one day – another day starts them anew (a fold of yesterday is no fold of today).
+  const compact = useCompact()
+  return <MorningCard key={compact ? model.date : 'computer'} model={model} names={names} />
+}
+
+function MorningCard({ model, names }: { model: DayModel; names: Names }) {
   const busy = useBusy()
   const s = model.state
   // The approval in force is yours (not one the first work block made, nor one opened again by „Cofnij”).
   const approvedByYou = s.boundary.approved != null && !s.boundary.auto
-  const [open, setOpen] = useState(!approvedByYou)
+  // The phone (D879, X-9, T4608): the card starts folded – „Plan poranny · do zrobienia ▸”; opened, it covered the axis on opening „Dziś”.
+  const compact = useCompact()
+  // D888 (T4618): unless a check-in or a question of the plan waits – then it opens by itself (when one comes later too), never against a fold of yours.
+  // The plan's questions are read once (`PlanAsksProbe`) – the step of the plan takes them (T4622).
+  const [planAsks, setPlanAsks] = useState(false)
   const energyOn = names.rd.general.modules.energy
   const needCheckin = energyOn && model.energy.checkinAt == null
   const checkinSkipped = useUi((u) => u.checkinSkipped)
@@ -116,20 +127,42 @@ export function MorningPlan({ model, names }: { model: DayModel; names: Names })
   const month = monthOfDate(model.date)
   const goalsClosed = useUi((u) => u.goalsClosed)
   const goals = goalsStepOpen(names.rd.goals[month], month, goalsClosed, approvedByYou)
+  // „Strona B” and „Cele” are steps, not questions to answer now: they wait folded (D888 names the check-in and the plan's questions). A plan approved by you
+  // has answered its morning: a question of a day ahead (a holiday in 5 days) waits in the plan's step, it does not open the card at every visit (T4623).
+  const waiting = compact && (checkin || (planAsks && !approvedByYou))
+  const [open, setOpen] = useState(compact ? waiting : !approvedByYou)
+  // Opened by a check-in that waits: its step first, before „Strona B” and „Cele” (T4623).
+  const [byCheckin, setByCheckin] = useState(compact && checkin)
+  const folded = useRef(false)
+  useEffect(() => {
+    if (!waiting || folded.current) return
+    setOpen(true)
+    if (checkin) setByCheckin(true)
+  }, [waiting, checkin])
   // Today's all-day events: one information line under the header – no question, no step (D405).
   const allDayLine = morningAllDayLine(useData((d) => d.allDay), model.date)
+  // The card's step; `asks` – the plan's questions read already (the phone), null – the plan's step reads them itself (a computer).
+  const step = (asks: PlanAsks | null) => {
+    if (checkin && byCheckin) return <Checkin key={model.date} model={model} hint={hint} />
+    if (sideB) return <SideBStep model={model} />
+    if (goals) return <GoalsStep key={month} month={month} />
+    if (checkin) return <Checkin key={model.date} model={model} hint={hint} />
+    return asks ? <Plan model={model} names={names} busy={busy} asks={asks} /> : <OwnPlan model={model} names={names} busy={busy} />
+  }
   return (
     <section className="rounded-lg border border-line bg-panel" data-testid="morning-plan" data-prompt-card={approvedByYou ? undefined : 'true'}>
-      <MorningHeader model={model} open={open} plan={!sideB && !goals && !checkin} onToggle={() => setOpen(!open)} busy={busy} />
+      <MorningHeader model={model} open={open} plan={!sideB && !goals && !checkin} onToggle={() => (setOpen(!open), (folded.current = open))} busy={busy} />
       {allDayLine && (
         <div className="px-4 pb-2.5 text-[12.5px] text-muted" data-testid="morning-allday">
           {allDayLine}
         </div>
       )}
-      {open && (
-        <div className="flex flex-col gap-3 border-t border-line px-4 py-3">
-          {sideB ? <SideBStep model={model} /> : goals ? <GoalsStep key={month} month={month} /> : checkin ? <Checkin key={model.date} model={model} hint={hint} /> : <Plan model={model} names={names} busy={busy} />}
-        </div>
+      {compact ? (
+        <PlanAsksProbe model={model} onWaiting={setPlanAsks}>
+          {(asks) => open && <div className="flex flex-col gap-3 border-t border-line px-4 py-3">{step(asks)}</div>}
+        </PlanAsksProbe>
+      ) : (
+        open && <div className="flex flex-col gap-3 border-t border-line px-4 py-3">{step(null)}</div>
       )}
     </section>
   )
@@ -149,6 +182,7 @@ export function approveEvents(model: DayModel): Parameters<typeof logEvents>[0] 
  */
 export function MorningHeader({ model, open, plan, onToggle, busy: shared }: { model: DayModel; open: boolean; plan: boolean; onToggle: () => void; busy?: Busy }) {
   const own = useBusy()
+  const compact = useCompact()
   const [busy, run] = shared ?? own
   const approvedByYou = model.state.boundary.approved != null && !model.state.boundary.auto
   const approve = plan ? approveEvents(model) : null
@@ -158,7 +192,7 @@ export function MorningHeader({ model, open, plan, onToggle, busy: shared }: { m
         <span className="text-[13px] font-medium">Plan poranny</span>
         <span className="text-[12px] text-muted">{approvedByYou ? 'zatwierdzony' : 'do zrobienia'}</span>
         <span className="flex-1" />
-        <span className="text-muted">{open ? '▴' : '▾'}</span>
+        <span className="text-muted">{open ? '▴' : compact ? '▸' : '▾'}</span>
       </button>
       {/* „Gorszy dzień” (D587): always, while the card stands – whatever the step; accepted – its mark with „Cofnij”. */}
       <WorseDayHead model={model} busy={shared ?? own} />
@@ -254,12 +288,14 @@ export function Checkin({ model, onSkip, hint: given = null }: { model: DayModel
   )
 }
 
-function Plan({ model, names, busy: approving }: { model: DayModel; names: Names; busy: Busy }) {
+/**
+ * What the plan step asks and tells of the days ahead (`Plan` shows it; the phone's folded card counts the questions of it, D888, T4618): the sessions asked,
+ * the holidays, the series on a day of a kind that asks, and the two notices. The files of the week around the day are read here.
+ */
+function usePlanAsks(model: DayModel) {
   const { templates, lectures, series, seriesPlans, rd } = useData()
   const date = model.date
   const s = model.state
-  const g = s.grid
-  const lm = (idx: number) => logicalClock(logicalMinuteOf(date, atOf(g, idx)))
   const dates = useMemo(() => Array.from({ length: 9 }, (_, i) => addDays(date, i - 1)), [date])
   const raws = useDayFiles(dates)
   const inputs: MorningInputs | null = useMemo(
@@ -275,9 +311,7 @@ function Plan({ model, names, busy: approving }: { model: DayModel; names: Names
       },
     [raws, date, rd.settings, templates, lectures, seriesPlans, model.dayFile]
   )
-  const raw = model.data.dayFile
   const currentType = s.facts.snapshots.at(-1)?.dayType ?? model.snapshot.dayType
-  const yesterday = fromYesterday(model.ctx.plan, date)
   const sessionsAsk = sessionQuestions(model.snapshot, model.dayFile, date)
   // Each of these counts days of the week ahead: once per change of the data, not at every render.
   const ahead = useMemo(
@@ -287,9 +321,46 @@ function Plan({ model, names, busy: approving }: { model: DayModel; names: Names
         : { holidays: [], lighter: false, shift: null },
     [inputs, currentType]
   )
-  const { holidays, lighter, shift } = ahead
   // D382: an occurrence of a series on a „zjazd” or a day of regeneration (its field „W dni szczególne” says „pytaj”) – kept or called off for the day.
   const seriesAsk = seriesQuestions(series, model.ctx.plan, model.dayFile, currentType, date)
+  // D715 (2): yesterday – its blocks left running behind (`BehindQuestions`).
+  const before = useDay(addDays(date, -1))
+  return { raws, currentType, sessionsAsk, seriesAsk, before, ...ahead }
+}
+
+type PlanAsks = ReturnType<typeof usePlanAsks>
+
+/**
+ * D888 (T4618): the questions of the plan that wait for an answer (the sessions, the holidays, the series, a block left behind from yesterday) – the phone's
+ * folded card opens by itself while any waits. Mounted only on the phone (it reads the week's files and yesterday on its own).
+ */
+function PlanAsksProbe({ model, onWaiting, children }: { model: DayModel; onWaiting: (waiting: boolean) => void; children: (asks: PlanAsks) => ReactNode }) {
+  const asks = usePlanAsks(model)
+  const { sessionsAsk, holidays, seriesAsk, before } = asks
+  const begunToday = [...model.state.facts.blocks.values()].some((f) => f.startedAt != null)
+  const behind = before ? behindQuestions(before.state, model.dayFile?.asked ?? NO_ASKED, begunToday).length : 0
+  const waiting = sessionsAsk.length + holidays.length + seriesAsk.length + behind > 0
+  useEffect(() => {
+    onWaiting(waiting)
+  }, [waiting, onWaiting])
+  // The step of the plan (when the card is open) takes these – read once, not again by the step (T4622).
+  return <>{children(asks)}</>
+}
+
+/** The plan's step reading its questions itself – a computer (the card mounts it only open). */
+function OwnPlan({ model, names, busy }: { model: DayModel; names: Names; busy: Busy }) {
+  return <Plan model={model} names={names} busy={busy} asks={usePlanAsks(model)} />
+}
+
+function Plan({ model, names, busy: approving, asks }: { model: DayModel; names: Names; busy: Busy; asks: PlanAsks }) {
+  const rd = useData((d) => d.rd)
+  const date = model.date
+  const s = model.state
+  const g = s.grid
+  const lm = (idx: number) => logicalClock(logicalMinuteOf(date, atOf(g, idx)))
+  const { raws, currentType, sessionsAsk, holidays, lighter, shift, seriesAsk, before } = asks
+  const raw = model.data.dayFile
+  const yesterday = fromYesterday(model.ctx.plan, date)
   // D384: the step of requests offers the requests not done and not planned (not those of „Kiedyś / Może”) and the tasks of
   // „Dziś” (`morningCases`); the requests chosen make one block, each task its own.
   const { items: caseItems, today: caseToday } = useCases()
@@ -354,7 +425,7 @@ function Plan({ model, names, busy: approving }: { model: DayModel; names: Names
           Z wczoraj: {yesterday.map((b) => blockName(b, names)).join(', ')} (+{durationLabel(yesterday.reduce((m, b) => m + b.durationMin, 0))})
         </Card>
       )}
-      <BehindBefore model={model} names={names} />
+      <BehindQuestions model={model} names={names} before={before} />
       {sessionsAsk.map((x) => (
         <Card key={x.id} data-testid={`ask-session-${x.id}`}>
           <span className="flex-1">Sesja {x.name} dziś?</span>
@@ -525,7 +596,11 @@ function EnergyOrder({ model, names }: { model: DayModel; names: Names }) {
  * the block's day; its line „Zakończono o HH:MM · Cofnij”); „Zostaw” – nothing written of the block, the answer in today's `asked` (asked once).
  */
 export function BehindBefore({ model, names }: { model: DayModel; names: Names }) {
-  const before = useDay(addDays(model.date, -1))
+  return <BehindQuestions model={model} names={names} before={useDay(addDays(model.date, -1))} />
+}
+
+/** `BehindBefore` over yesterday read already (`before`; null – not yet). */
+function BehindQuestions({ model, names, before }: { model: DayModel; names: Names; before: DayModel | null }) {
   const [busy, run] = useBusy()
   if (!before) return null
   // Review xhigh r4: once something has begun today, yesterday's block in front holds the bar no more – it is asked of too.

@@ -6,6 +6,7 @@
 import { useEffect, useReducer, useState } from 'react'
 import { Segmented, Toggle } from '@renderer/components/ui'
 import { reopenSyncMessage } from '../banners'
+import { changesLost, changesWait } from '../changeText'
 import { phoneHost } from '../hostRef'
 import { changeFolder, pendingChanges, signOut, syncNow, usePhone } from '../phone'
 import { setTextSize, TEXT_SIZES, useTextSize } from '../textSize'
@@ -37,7 +38,8 @@ export const waitingText = (pending: number): string => `Zmiany czekające na te
 /** The sync's state in full – the settings' text: a message of the run (a refused file – the cause, T4081) before the quiet states. */
 export function syncText(s: SyncShown): string {
   if (s.state === 'syncing') return 'Synchronizacja…'
-  if (s.state === 'offline') return s.pending ? `Bez sieci – ${s.pending} zmian czeka na telefonie.` : 'Bez sieci.'
+  // D873 (T4601): the number with the noun's and the verb's right form – „1 zmiana czeka”, „2 zmiany czekają”, „5 zmian czeka”.
+  if (s.state === 'offline') return s.pending ? `Bez sieci – ${changesWait(s.pending)} na telefonie.` : 'Bez sieci.'
   if (s.state === 'auth') return authText(s.pending)
   if (s.state === 'error') return s.message ?? 'Błąd synchronizacji.'
   const waiting = s.pending ? waitingText(s.pending) : null
@@ -87,9 +89,15 @@ export function PhoneSettings() {
             Inny folder
           </button>
           {confirmOut ? (
-            <button className={`${BUTTON} border-rose text-rose`} onClick={() => void signOut()} data-testid="phone-signout-confirm">
-              {pending ? `Wyloguj – ${pending} zmian przepadnie` : 'Wyloguj – kopia folderu zniknie z telefonu'}
-            </button>
+            <>
+              <button className={`${BUTTON} border-rose text-rose`} onClick={() => void signOut()} data-testid="phone-signout-confirm">
+                {pending ? `Wyloguj – ${changesLost(pending)}` : 'Wyloguj – kopia folderu zniknie z telefonu'}
+              </button>
+              {/* D876 (FX-19, U-11): the armed „Wyloguj” can be put down without leaving the screen. */}
+              <button className={BUTTON} onClick={() => setConfirmOut(false)} data-testid="phone-signout-cancel">
+                Anuluj
+              </button>
+            </>
           ) : (
             <button className={BUTTON} onClick={() => setConfirmOut(true)} data-testid="phone-signout">
               Wyloguj

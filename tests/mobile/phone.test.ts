@@ -152,6 +152,23 @@ afterEach(async () => {
 })
 
 describe('telefon: start i połączenie (przegląd TEL3)', () => {
+  it('przebieg z interwału: „Synchronizacja…” w stanie telefonu dopiero po sekundzie; „Synchronizuj teraz” – od razu (D881, X-21)', async () => {
+    await connect()
+    const release = holdRequests(/\/delta/)
+    await vi.advanceTimersByTimeAsync(30_000)
+    await vi.waitFor(() => expect(held).toBe(1))
+    expect(state().sync.state).toBe('idle')
+    await vi.waitFor(() => expect(state().sync.state).toBe('syncing'), { timeout: 5000 })
+    release()
+    await settled()
+    const release2 = holdRequests(/\/delta/)
+    const asked = phone.syncNow()
+    await vi.waitFor(() => expect(held).toBe(1))
+    expect(state().sync.state).toBe('syncing')
+    release2()
+    await asked
+  })
+
   it('szybko tło i z powrotem: koniec wysyłania „przed tłem” nie zatrzymuje synchronizacji pierwszego planu', async () => {
     await connect()
     const before = deltas()

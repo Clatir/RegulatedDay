@@ -289,6 +289,8 @@ export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, act
   // An error that stays is never made to go by the same words as a refusal.
   const keeps = stays || (same != null && pinned(same))
   const id = same?.id ?? nextToast++
+  // The phone keeps a „Cofnij” longer (D862, T4600): a finger needs more time than a mouse.
+  if (action?.label === 'Cofnij' && ms > 0 && onPhone()) ms = Math.max(ms, UNDO_PHONE_MS)
   const time = keeps ? 0 : ms
   clearTimeout(timers.get(id))
   timers.delete(id)
@@ -335,6 +337,9 @@ export const refusalToast = (text: string, ms: number): number => toast(text, 'e
 
 /** How long a deletion can be undone (spec „Usuwanie”). */
 export const UNDO_MS = 10_000
+/** The same on the phone (D862, T4600): 20 s – the main window of the phone has `html[data-phone]` (`PhoneApp.mount`). */
+export const UNDO_PHONE_MS = 20_000
+const onPhone = (): boolean => typeof document !== 'undefined' && document.documentElement?.dataset?.phone !== undefined
 
 /**
  * A deletion done: its message with „Cofnij” for 10 s – and the change on the window's stack (Ctrl+Z, N23). `redo` – its undo writes only edits

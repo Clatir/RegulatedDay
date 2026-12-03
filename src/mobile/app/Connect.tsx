@@ -6,6 +6,7 @@
 import { useState, type ReactNode } from 'react'
 import type { FoundFolder } from '../sync/folders'
 import { idOf } from '../sync/graph'
+import { changesGo, changesLost, changesWhich, filesOf, waitingChanges } from '../changeText'
 import { backToFolder, changeFolder, chooseFolder, dropDiscard, retryFirstSync, searchFolders, signIn, signOut, usePhone } from '../phone'
 
 function Frame({ step, title, children }: { step?: string; title: string; children: ReactNode }) {
@@ -133,7 +134,7 @@ export function FolderScreen() {
             // The sign-in expired (T4194): the changes go up once signed in again – no offer to lose them.
             <>
               <p className="mb-2 text-[13px] leading-snug text-rose" data-testid="phone-folder-pending">
-                Na telefonie czeka {losing} zmian, których nie udało się wysłać na OneDrive. Zaloguj się ponownie, żeby wysłać zmiany.
+                Na telefonie {waitingChanges(losing)}, {changesWhich(losing)} nie udało się wysłać na OneDrive. Zaloguj się ponownie, żeby wysłać zmiany.
               </p>
               <button className={`${PRIMARY} mt-1`} disabled={busy} onClick={() => void signIn()} data-testid="phone-folder-signin">
                 {busy ? 'Logowanie…' : 'Zaloguj ponownie'}
@@ -142,14 +143,14 @@ export function FolderScreen() {
           ) : losing > 0 ? (
             <>
               <p className="mb-2 text-[13px] leading-snug text-rose" data-testid="phone-folder-pending">
-                Na telefonie czeka {losing} zmian, których nie udało się wysłać na OneDrive. Po zmianie folderu przepadną – połącz się z internetem i spróbuj ponownie albo zostań przy obecnym folderze.
+                Na telefonie {waitingChanges(losing)}, {changesWhich(losing)} nie udało się wysłać na OneDrive. Po zmianie folderu {changesGo(losing)} – połącz się z internetem i spróbuj ponownie albo zostań przy obecnym folderze.
               </p>
               {/* The safe way first (T4196): the changes sent again, the folder changed only once they went up. */}
               <button className={`${PRIMARY} mt-1`} disabled={busy} onClick={() => chosen && void chooseFolder(chosen)} data-testid="phone-folder-retry">
                 {busy ? 'Łączenie…' : 'Spróbuj ponownie'}
               </button>
               <button className={`${BUTTON} mt-2 border-rose text-rose`} disabled={busy} onClick={() => chosen && void chooseFolder(chosen, { discard: true })} data-testid="phone-folder-discard">
-                {busy ? 'Łączenie…' : `Połącz – ${losing} zmian przepadnie`}
+                {busy ? 'Łączenie…' : `Połącz – ${changesLost(losing)}`}
               </button>
             </>
           ) : (
@@ -198,7 +199,7 @@ export function FirstSyncScreen() {
           <div className="mb-1 h-[6px] w-full rounded-full bg-raised">
             <div className="h-full rounded-full bg-lamp transition-[width] duration-150" style={{ width: `${pct}%` }} />
           </div>
-          <div className="text-[12px] text-muted">{p && p.total ? `${p.done} z ${p.total} plików` : 'Lista plików…'}</div>
+          <div className="text-[12px] text-muted">{p && p.total ? `${p.done} z ${p.total} ${filesOf(p.total)}` : 'Lista plików…'}</div>
         </div>
       )}
       {failed && (

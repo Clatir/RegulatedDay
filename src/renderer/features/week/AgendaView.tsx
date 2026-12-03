@@ -9,6 +9,7 @@ import { logicalClock } from '@shared/format'
 import { rangeText } from '@shared/model/allDay'
 import { settingsOn } from '@shared/model/settings'
 import { ALL_DAY_COLOR_HEX } from '@shared/theme'
+import { useCompact } from '../../components/compact'
 import { menuBind } from '../../components/ContextMenu'
 import { cx } from '../../components/ui'
 import { useData } from '../../store/data'
@@ -35,6 +36,8 @@ export function AgendaView({ agenda, hiddenByDate, today, group }: { agenda: rea
 function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; hidden: number; today: string; names: Names; group: WeekGroup }) {
   // A day that cannot be read now has no blocks to show – its all-day events (not part of any day's count) still are (as in the month).
   const unknown = day.read === 'unknown'
+  // The phone (D874, T4604): the name has the whole width of the row, the category under it – a column of 150 px took the name's room.
+  const compact = useCompact()
   const empty = day.allDay.length === 0 && day.blocks.length === 0
   return (
     <section className={cx('rounded border px-3 py-2', day.date === today ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')} data-testid={`agenda-day-${day.date}`} data-when={day.when}>
@@ -78,6 +81,8 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
           )}
           {day.blocks.map((b) => {
             const row = agendaRow(b, names)
+            // A block named after its category would say it twice.
+            const category = (row.name.startsWith('+ ') ? row.name.slice(2) : row.name) === row.category ? '' : row.category
             const marked = group.isMarked(day.date, b.id)
             return (
               <li key={b.id}>
@@ -90,22 +95,33 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
                   }}
                   // The right button and the menu key: the menu of the selection (this block is put into it first).
                   {...menuBind((at) => group.context(day.date, b.id, at))}
-                  className={cx('grid w-full grid-cols-[48px_minmax(0,1fr)_auto_minmax(0,150px)] items-center gap-2 rounded border-l-[3px] px-1.5 py-0.5 text-left text-[12.5px] hover:bg-hover', marked && 'ring-2 ring-lamp')}
+                  className={cx(
+                    'grid w-full items-center gap-2 rounded border-l-[3px] px-1.5 py-0.5 text-left text-[12.5px] hover:bg-hover',
+                    compact ? 'grid-cols-[48px_minmax(0,1fr)_auto]' : 'grid-cols-[48px_minmax(0,1fr)_auto_minmax(0,150px)]',
+                    marked && 'ring-2 ring-lamp'
+                  )}
                   style={{ borderLeftColor: blockColor(b.categoryId, names) }}
                   data-testid={`agenda-block-${day.date}-${b.id}`}
                   data-state={b.state}
                   data-marked={marked ? 'true' : undefined}
                 >
                   <span className="num text-fg">{logicalClock(b.startMin)}</span>
-                  <span className="min-w-0 truncate text-fg">
+                  <span className={cx('min-w-0 text-fg', compact ? 'break-words' : 'truncate')} data-testid="agenda-name">
                     {row.name}
                     {b.state !== 'planned' && <span className="ml-1 text-muted">{`· ${blockStateText(b.state, b.outsidePlan)}`}</span>}
                   </span>
                   <span className="num text-muted">{row.length}</span>
-                  <span className="min-w-0 truncate text-muted" data-testid="agenda-category">
-                    {/* A block named after its category would say it twice. */}
-                    {(row.name.startsWith('+ ') ? row.name.slice(2) : row.name) === row.category ? '' : row.category}
-                  </span>
+                  {compact ? (
+                    category && (
+                      <span className="col-span-2 col-start-2 min-w-0 break-words text-[11.5px] text-muted" data-testid="agenda-category">
+                        {category}
+                      </span>
+                    )
+                  ) : (
+                    <span className="min-w-0 truncate text-muted" data-testid="agenda-category">
+                      {category}
+                    </span>
+                  )}
                 </button>
               </li>
             )

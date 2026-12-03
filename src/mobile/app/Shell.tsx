@@ -295,7 +295,7 @@ function MoreScreen() {
       {MORE_PAGES.map((p) => (
         <MoreItem key={p} onClick={() => goPage(p)} label={PAGE_LABEL[p]} testId={`phone-more-${p}`} />
       ))}
-      <MoreItem onClick={() => setPhoneTab('phone')} label="Telefon" testId="phone-more-phone" />
+      <MoreItem onClick={() => setPhoneTab('phone')} label="Telefon i synchronizacja" testId="phone-more-phone" />
     </div>
   )
 }

@@ -21,6 +21,7 @@ import { SignInError, TokenSource, authorizeUrl, codeFromRedirect, exchangeCode,
 import { clientIdReady } from './sync/config'
 import { findDataFolders, type FoundFolder } from './sync/folders'
 import type { PhoneHost } from './host/host'
+import { SyncShow } from './syncShow'
 import type { Platform } from './platform'
 
 export type PhonePhase = 'starting' | 'signin' | 'folder' | 'first-sync' | 'ready'
@@ -84,6 +85,8 @@ function need(): Ctx {
 }
 
 const set = (patch: Partial<PhoneState>) => usePhone.setState(patch)
+/** What the screens read of the scheduler's runs: „Synchronizacja…” after a second (D881, T4610). */
+const show = new SyncShow((sync) => set({ sync }))
 
 function authStore(platform: Platform): AuthStore {
   return {
@@ -195,6 +198,7 @@ async function stopSync(): Promise<SyncScheduler | null> {
   c.host.fetchDayLogs = null
   c.host.fetchFile = null
   await scheduler?.stop()
+  show.reset()
   return scheduler
 }
 
@@ -223,10 +227,11 @@ async function startSync(folder: PhoneFolder): Promise<void> {
       // A presence silent while OneDrive cannot be reached is no absence (the folder's `oneDriveRunning`). Back only once a
       // run reached OneDrive (D868, T4652): a retry still without the connection („syncing” after „offline”) or the
       // „idle” of signing in again keep it down – the line of the connection closed by „×” never comes back meanwhile.
+      // Read from the scheduler's own states – the screens' (`show`, D881) may hold a short run back.
       const reached = sync.state === 'idle' && was === 'syncing'
       c.host.online = reached || ((sync.state === 'idle' || sync.state === 'syncing') && c.host.online)
       was = sync.state
-      set({ sync })
+      show.feed(sync)
     }
   })
   c.engine = engine
@@ -419,8 +424,14 @@ export function retryFirstSync(): Promise<boolean> {
   return folder ? firstSync(folder) : Promise.resolve(false)
 }
 
-export function syncNow(): Promise<void> {
-  return need().scheduler?.syncNow() ?? Promise.resolve()
+export async function syncNow(): Promise<void> {
+  // Asked for (the button, a change of folder): the line says „Synchronizacja…” at once, not after the second (D881).
+  show.demand()
+  try {
+    await need().scheduler?.syncNow()
+  } finally {
+    show.release()
+  }
 }
 
 /**

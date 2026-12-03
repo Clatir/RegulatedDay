@@ -8,6 +8,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { countLabel } from '@shared/format'
 import { weekStart } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
+import { useCompact } from '../../components/compact'
 import { ContextMenu, menuPoint, type MenuEntry } from '../../components/ContextMenu'
 import { useBusy } from '../../lib/busy'
 import { toast } from '../../store/ui'
@@ -123,8 +124,11 @@ export function WeekCopyButton({ week, today }: { week: string; today: string })
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [picking, setPicking] = useState(false)
   const flow = useWeekCopyFlow()
+  // The phone (D875, T4605): the button is a „⋯” of the heading, the copy one entry of its menu (the weeks as its submenu) – the heading has room for the week.
+  const compact = useCompact()
   const from: WeekCopyFrom = { dates: weekDays(week) }
   const go = (weeks: string[]) => flow.start(from, weeks)
+  const choices = weekChoices(week, (w) => void go(w), () => setPicking(true), 'week-copy-next')
   return (
     <>
       <button
@@ -133,13 +137,22 @@ export function WeekCopyButton({ week, today }: { week: string; today: string })
         className="btn"
         disabled={flow.busy}
         aria-haspopup="menu"
+        aria-label={compact ? 'Więcej' : undefined}
         title="Skopiuj bloki tego tygodnia na te same dni innych tygodni"
         onClick={(e) => setMenu(menuPoint(e.detail === 0 ? null : e, button.current))}
-        data-testid="week-copy"
+        data-testid={compact ? 'week-menu' : 'week-copy'}
       >
-        Skopiuj tydzień do…
+        {compact ? '⋯' : 'Skopiuj tydzień do…'}
       </button>
-      {menu && <ContextMenu title={`Skopiuj tydzień ${weekTitle(week)}`} at={menu} items={weekChoices(week, (w) => void go(w), () => setPicking(true), 'week-copy-next')} onClose={() => setMenu(null)} testId="week-copy-menu" />}
+      {menu && (
+        <ContextMenu
+          title={`Skopiuj tydzień ${weekTitle(week)}`}
+          at={menu}
+          items={compact ? [{ label: 'Skopiuj tydzień do…', submenu: choices, testId: 'week-copy' }] : choices}
+          onClose={() => setMenu(null)}
+          testId="week-copy-menu"
+        />
+      )}
       {picking && (
         <WeeksDialog
           week={week}
