@@ -1,7 +1,8 @@
 // adapted from FI src/mobile/sync/scheduler.ts @ adfd8dd
 /**
  * When the phone syncs (T4000): a change made here goes up after a moment, OneDrive is asked every half minute while the
- * app is in front, at its return to the front and on demand; one run at a time (pull, then push). Without a connection
+ * app is in front, at its return to the front and on demand; one run at a time (pull, then push – also when the phone's
+ * storage refused the pull: the changes in memory go up, D834). Without a connection
  * it waits longer each time – the half-minute asking and a change made here wait for the pause too (only the user's „now”
  * and the return to the front do not); a sign-in needed stops it until the user signs in again. Graph's errors are told in
  * Polish (`graphErrorText`), the error itself goes to `onError` (the log).
@@ -9,7 +10,8 @@
 import { AuthError, GraphError, graphErrorText } from './graph'
 import { NetworkError } from './http'
 import { SignInError } from './auth'
-import { RootGoneError, type FailedFile, type SyncEngine } from './engine'
+import { StorageError } from '../vfs/idb'
+import { RootGoneError, type FailedFile, type PullResult, type SyncEngine } from './engine'
 
 export type SyncState = 'idle' | 'syncing' | 'offline' | 'auth' | 'error'
 
@@ -149,8 +151,15 @@ export class SyncScheduler {
     if (this.status.state === 'auth') return
     this.set({ state: 'syncing', message: null })
     try {
-      await this.o.beforeRun?.()
-      const pulled = await this.engine.pull((done, total) => this.set({ progress: total > 20 ? { done, total } : null }))
+      let pulled: PullResult
+      try {
+        await this.o.beforeRun?.()
+        pulled = await this.engine.pull((done, total) => this.set({ progress: total > 20 ? { done, total } : null }))
+      } catch (e) {
+        // The phone's storage refused (P-1, D834): the changes held in memory go up anyway – the run still fails with it.
+        if (e instanceof StorageError) await this.engine.push().catch(() => undefined)
+        throw e
+      }
       const pushed = await this.engine.push()
       this.failures = 0
       this.nextAllowedAt = 0

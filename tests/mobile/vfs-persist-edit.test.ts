@@ -1,9 +1,5 @@
-// Docelowy katalog: tests/mobile/ (np. tests/mobile/vfs-persist-edit.test.ts; importy względne jak z tests/mobile).
-// Uruchomienie: npx vitest run tests/mobile/<plik>.test.ts --reporter=dot
-// Na fa5417cc pada:
-//  AssertionError: expected { note: 'a', dirty: false } to deeply equal { note: 'z telefonu', dirty: true }
-// V-2: a failed IndexedDB write of a record is never retried nor undone in memory – the edit queue then finds the new value
-// in memory, takes the entry for applied and stores the queue empty; after a restart (no network meanwhile) the edit is gone.
+// P-3 (review of the phone, V-2): a record's IndexedDB write that failed once goes again – the edit queue, which finds the
+// new value in memory and clears itself, never loses the edit at the next start (no network meanwhile).
 import { beforeEach, describe, expect, it } from 'vitest'
 import { marketDay } from '@shared/calendar/holidays'
 import { eventLine } from '@shared/data/logText'
@@ -85,7 +81,7 @@ const local = (rel: string) => {
 
 
 
-describe('V-2: nieudany zapis do IndexedDB', () => {
+describe('P-3 (V-2): nieudany zapis do IndexedDB', () => {
   it('edycja, której zapis rekordu do bazy padł raz, nie znika po restarcie bez sieci', async () => {
     await engine.pull()
     const folder = await open()

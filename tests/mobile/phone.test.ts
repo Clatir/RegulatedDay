@@ -10,6 +10,7 @@ import type { ServiceOptions } from '../../src/main/data/service'
 import type { HttpRequest } from '../../src/mobile/sync/http'
 import { REDIRECT_URI } from '../../src/mobile/sync/auth'
 import { FakeDrive } from './fakeGraph'
+import { FakeIdb } from './fakeIdb'
 
 const A = 'Dokumenty/Regulated Day'
 const B = 'Archiwum/RD stary'
@@ -111,6 +112,8 @@ beforeEach(async () => {
   reload = vi.fn()
   ;(globalThis as { document?: unknown }).document = { addEventListener: () => undefined }
   ;(globalThis as { location?: unknown }).location = { reload }
+  // The phone's IndexedDB (without it the mirror lives in memory and the red bar asks for a restart – D834).
+  ;(globalThis as { indexedDB?: unknown }).indexedDB = new FakeIdb()
   kv = new Map()
   hold = null
   holdMatch = /$^/
@@ -147,6 +150,7 @@ afterEach(async () => {
     /* a test that left no phone to sign out */
   }
   await host.close()
+  delete (globalThis as { indexedDB?: unknown }).indexedDB
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
@@ -297,6 +301,9 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
     await out
     expect(host.hasFolder()).toBe(false)
     expect(reload).toHaveBeenCalledOnce()
+    // The timers of the other tests again (the phone's IndexedDB answers in the next turn).
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   })
 
   it('ponowne logowanie z folderem, gdy /me nie odpowiada: odmowa „spróbuj ponownie”, konto nie zgadywane', async () => {

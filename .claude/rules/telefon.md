@@ -31,7 +31,7 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   folder pod `/rd`, stan folderu pod `/state`, T4061, T4062). Moduły Node – `src/mobile/node/` przez aliasy
   `scripts/mobile-aliases.mjs` (build i Vitest `mobile`); `zlib`, strumienie, `child_process` – „nie działa na telefonie”.
 - Synchronizacja `sync/` (Graph): zakres lustra `mirrored` (T4063 – 98 dni logów, `.history/.removed/`, załączniki na
-  żądanie), pliki jednego urządzenia bez `If-Match`, rekordy z `If-Match`, `push` – od najstarszej zmiany, własna obecność `.presence/` na końcu (po logach, T4045), konflikt → `-IPHONE-<czas>` (T4064), 404 delty
+  żądanie), pliki jednego urządzenia z `If-Match` znanej wersji (412 → `joinOwn`, T4402), rekordy z `If-Match`, `push` – od najstarszej zmiany, własna obecność `.presence/` na końcu (po logach, T4045), konflikt → `-IPHONE-<czas>` (T4064), 404 delty
   = `RootGoneError` (T4065). Logowanie PKCE, `regulatedday://auth`, klient `VITE_RD_CLIENT_ID` (T4066, T4069). Wybór folderu –
   `sync/folders.ts` (D811, T4067). Pobranie: drzewo folderów tylko z udanym końcem, pliki rozstrzygane po id (T4070–T4072);
   błąd jednego pliku pominięty i zgłoszony, pobranie ponawiane (`retryDownloads`), > 4 MiB – sesja wysyłania (T4073, T4074);
@@ -41,6 +41,10 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   failed }` (T4088). Harmonogram: `syncNow(force = true)` – start, powrót, „teraz”, `resume` od razu także po nieudanym; interwał, zmiana
   i ponowienie (`false`) czekają na `nextAllowedAt` (T4089, T4092); `stop()` czeka na trwający przebieg; obietnica `syncNow` kończy się
   z przebiegiem zamówionym (w trakcie innego – z następnym), po `stop()` zamówiony w trakcie już nie rusza (T4093).
+- Pamięć telefonu (P-1, P-3, D834): nieudana paczka IndexedDB wraca do kolejki, `flushed()` ponawia i odrzuca – `pull`/`push` zapisują
+  foldery, link i `lastPush` dopiero po nim (T4400, T4401); jedno połączenie `PhoneDb` otwierane ponownie, `StorageError` po polsku (T4403);
+  pamięć nie działa – przebieg i tak wysyła, czerwony pasek `STORAGE_RESTART`, gdy nic nie czeka (T4404, T4405). Rekordy: `base`/`sent`
+  (SHA-1) – wersja z OneDrive równa jednej z nich to nie zmiana innego urządzenia, bez kopii; `GraphClient.read` – meta przeczytanej wersji (T4406, T4407).
 - Host (TEL3, T4160–T4199): `host/host.ts` `PhoneHost` = `window.rd` – `DataHub` z `device: 'phone'` nad `/rd` (stan `/state`), te same
   obsługi danych co IPC PC (`main/data/dataApi.ts`, `DATA_CHANNELS` – nowy kanał danych dopisz tam, nie w `index.ts`), `WidgetEngine`
   (pasek okna – timer); funkcje tylko PC – wartości neutralne (`PC_ONLY` przy kreatorze). Pierwszy plan: `keepUsed` (≤ co 30 s, sprawdzane co 15 s, zegarem

@@ -1,13 +1,6 @@
-// Docelowy katalog: tests/mobile/ (np. tests/mobile/vfs-persist-delta.test.ts; importy względne jak z tests/mobile).
-// Uruchomienie: npx vitest run tests/mobile/<plik>.test.ts --reporter=dot
-// Na fa5417cc padają oba:
-//  (a) AssertionError: expected '{"schema":1,"id":"r1","note":"a"}\n' to be '{"schema":1,"id":"r1","note":"kompute…'
-//      (po restarcie lustro ma starą wersję rekordu, delta jej już nie przyniesie – ta sama przyczyna co FV-2/T-2)
-//  (b) AssertionError: expected '{"n":1}\n{"n":3}\n' to contain '{"n":2}'
-//      (własny log telefonu wysłany bez If-Match ze starego lustra kasuje na OneDrive linię {"n":2})
-// Przyczyna: Vfs.queue czyści `pending` przed zapisem i nie ponawia ścieżek nieudanej paczki, flushed() połyka błąd;
-// SyncEngine.applyChanges pomija plik po meta w pamięci i zapisuje deltaLink; pushFile własnych plików – ifMatch: null.
-// FS-2: a failed IndexedDB write of the mirror never stops the delta link; after a restart the mirror is older than OneDrive.
+// P-3 (review of the phone, FS-2): a failed IndexedDB write of the mirror never lets the delta link move past it – after a
+// restart the mirror has OneDrive's version; the phone's own log goes up over the version it knows (If-Match), so a mirror
+// behind OneDrive (a push before any pull) never takes a line away there. P-1: a mark that cannot be kept never stops a push.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
@@ -71,7 +64,7 @@ beforeEach(() => {
   rootId = drive.find(FOLDER)!.id
 })
 
-describe('FS-2: nieudany zapis lustra a link delty', () => {
+describe('P-3 (FS-2): nieudany zapis lustra a link delty', () => {
   it('(a) jeden nieudany zapis zmienionego rekordu: po restarcie lustro ma wersję z OneDrive', async () => {
     const a = await start()
     await a.engine.pull()
@@ -80,7 +73,7 @@ describe('FS-2: nieudany zapis lustra a link delty', () => {
     persistence.broken = true
     await expect(a.engine.pull()).rejects.toThrow('QuotaExceededError')
     persistence.broken = false
-    // The scheduler's retry: the record in memory has OneDrive's version – skipped, the link saved.
+    // The scheduler's retry: the record in memory has OneDrive's version – skipped, its write goes again, then the link.
     await a.engine.pull()
     await a.vfs.flushed()
     expect(text(a.vfs, REQ)).toBe(record('komputer'))
@@ -90,7 +83,11 @@ describe('FS-2: nieudany zapis lustra a link delty', () => {
     expect(text(b.vfs, REQ)).toBe(record('komputer'))
   })
 
-  it('(b) zapisy plików nie dochodzą: własny log wysłany z pamięci, po restarcie wysłanie bez If-Match kasuje linię na OneDrive', async () => {
+  /**
+   * The phone's log sent from memory while the store refuses every write of the mirror (a full iPhone), then space freed
+   * and the app ended: the next start reads the log without its last line, OneDrive has it.
+   */
+  async function logSentWhileBroken(): Promise<{ vfs: Vfs; engine: SyncEngine }> {
     const a = await start()
     await a.engine.pull()
     a.vfs.mkdirSync(absOf(paths.logDir(DAY)), { recursive: true })
@@ -98,31 +95,62 @@ describe('FS-2: nieudany zapis lustra a link delty', () => {
     await a.vfs.flushed()
     await a.engine.push()
     await a.engine.pull()
-    await a.vfs.flushed()
     expect(drive.read(`${FOLDER}/${LOG}`)).toBe('{"n":1}\n')
     // The iPhone full: the mirror's writes fail (the synchronous append – nobody told).
     persistence.broken = true
     a.vfs.appendFileSync(absOf(LOG), '{"n":2}\n')
     await tick()
-    await a.vfs.flushed()
-    // A run: the pull has nothing to write, the push sends the log from memory (its mark gone in memory, the store refuses).
-    await a.engine.pull()
+    await expect(a.vfs.flushed()).rejects.toThrow('QuotaExceededError')
+    // A run: the pull never moves on while the store is behind memory; the push sends the log from memory.
+    await expect(a.engine.pull()).rejects.toThrow('QuotaExceededError')
     await a.engine.push().catch(() => undefined)
     expect(drive.read(`${FOLDER}/${LOG}`)).toBe('{"n":1}\n{"n":2}\n')
-    // The next runs: the echo of the upload skipped by its meta in memory – the delta link moves past it.
-    await a.engine.pull()
-    await a.engine.pull()
-    await a.vfs.flushed()
+    // The echo of the upload, its meta in memory already: still no delta link past it.
+    await expect(a.engine.pull()).rejects.toThrow('QuotaExceededError')
     expect(persistence.refused).toBeGreaterThan(0)
     // Space freed; iOS ends the app; the next start from the store.
     persistence.broken = false
     const b = await start()
+    expect(text(b.vfs, LOG)).toBe('{"n":1}\n')
+    return b
+  }
+
+  it('(b) zapisy plików nie dochodzą, własny log wysłany z pamięci: po restarcie pobranie przynosi brakującą linię, nic nie ginie na OneDrive', async () => {
+    const b = await logSentWhileBroken()
     await b.engine.pull()
+    expect(text(b.vfs, LOG)).toBe('{"n":1}\n{"n":2}\n')
     b.vfs.appendFileSync(absOf(LOG), '{"n":3}\n')
     await b.vfs.flushed()
     await b.engine.pull()
     await b.engine.push()
-    // The line {"n":2} must stay on OneDrive.
-    expect(drive.read(`${FOLDER}/${LOG}`)).toContain('{"n":2}')
+    expect(drive.read(`${FOLDER}/${LOG}`)).toBe('{"n":1}\n{"n":2}\n{"n":3}\n')
+  })
+
+  it('(c) jak (b), ale wysłanie przed pobraniem (zejście w tło): log idzie na znaną wersję – linia z OneDrive zostaje', async () => {
+    const b = await logSentWhileBroken()
+    b.vfs.appendFileSync(absOf(LOG), '{"n":3}\n')
+    await b.vfs.flushed()
+    const res = await b.engine.push()
+    expect(res.copies).toEqual([])
+    expect(drive.read(`${FOLDER}/${LOG}`)).toBe('{"n":1}\n{"n":2}\n{"n":3}\n')
+    expect(text(b.vfs, LOG)).toBe('{"n":1}\n{"n":2}\n{"n":3}\n')
+    expect(b.engine.pending()).toBe(0)
+  })
+})
+
+describe('P-1: pamięć telefonu odmawia zapisu w trakcie wysyłania (D834)', () => {
+  it('jedno wysłanie niesie wszystkie zmiany – nieudany zapis znaku po wysłaniu nie zatrzymuje następnych; odrzuca dopiero na końcu', async () => {
+    const R2 = paths.record('request', 'r2')
+    const a = await start()
+    await a.engine.pull()
+    a.vfs.writeFileSync(absOf(REQ), record('telefon'))
+    a.vfs.writeFileSync(absOf(R2), `${JSON.stringify({ schema: 1, id: 'r2' })}\n`)
+    await a.vfs.flushed()
+    // The phone's storage gone: every write of a mark fails (memory has it).
+    persistence.broken = true
+    await expect(a.engine.push()).rejects.toThrow('QuotaExceededError')
+    expect(drive.read(`${FOLDER}/${REQ}`)).toBe(record('telefon'))
+    expect(drive.read(`${FOLDER}/${R2}`)).toBe(`${JSON.stringify({ schema: 1, id: 'r2' })}\n`)
+    expect(a.engine.pending()).toBe(0)
   })
 })

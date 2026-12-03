@@ -1,10 +1,5 @@
-// Docelowy katalog: tests/mobile/ (np. tests/mobile/vfs-persist-retry.test.ts; importy względne jak z tests/mobile).
-// Uruchomienie: npx vitest run tests/mobile/<plik>.test.ts --reporter=dot
-// Na fa5417cc padają wszystkie trzy:
-//  1) AssertionError: expected [ '/rd/b.json' ] to deeply equal [ '/rd/a.json', '/rd/b.json' ]
-//  2) AssertionError: expected [ 'rd.json' ] to deeply equal [ 'rd.json', 'requests/r1.json' ]
-//  3) AssertionError: expected [ 'rd.json', 'requests/r1.json' ] to deeply equal [ 'rd.json' ]
-// FV-2: a failed IndexedDB batch is never written again; flushed() hides it; the delta link goes on.
+// P-3 (review of the phone, FV-2): a batch of IndexedDB that failed goes again with the next write (`flushed()` asks for it);
+// a pull never saves the delta link while a file of it is not kept – after a restart the mirror has what OneDrive has.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
@@ -65,7 +60,7 @@ beforeEach(() => {
   s = { drive, persistence: new FailOnce(), state: new MemorySyncPersistence(), rootId: drive.find(FOLDER)!.id }
 })
 
-describe('FV-2: nieudana paczka zapisu do IndexedDB', () => {
+describe('P-3 (FV-2): nieudana paczka zapisu do IndexedDB', () => {
   it('Vfs: nieudana paczka wraca do kolejki – po następnym udanym zapisie baza ma oba pliki', async () => {
     const p = new MemoryPersistence()
     const vfs = new Vfs(p, { synced: (x) => x.startsWith('/rd/') })
@@ -85,7 +80,7 @@ describe('FV-2: nieudana paczka zapisu do IndexedDB', () => {
     s.drive.put(`${FOLDER}/${REQ}`, record('a'))
     s.persistence.failPath = absOf(REQ)
     await expect(first.engine.pull()).rejects.toThrow('QuotaExceededError')
-    // The scheduler tries again: the file is in memory with OneDrive's version – skipped, the link saved.
+    // The scheduler tries again: the file is in memory with OneDrive's version – skipped, its write goes again, then the link.
     await first.engine.pull()
     await first.vfs.flushed()
     expect(s.persistence.failures).toBe(1)

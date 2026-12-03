@@ -1,11 +1,5 @@
-// Docelowy katalog: tests/mobile/ (np. tests/mobile/vfs-persist-pull.test.ts; importy względne jak z tests/mobile).
-// Uruchomienie: npx vitest run tests/mobile/<plik>.test.ts --reporter=dot
-// Na fa5417cc padają wszystkie trzy (pamięć przed restartem ma 'b' / brak rekordu – asercje przed restartem przechodzą):
-//  1) AssertionError: expected '{"schema":1,"id":"r1","note":"a"}\n' to be '{"schema":1,"id":"r1","note":"b"}\n'
-//  2) AssertionError: expected '{"schema":1,"id":"r1","note":"a"}\n' to be null
-//  3) AssertionError: expected '{"schema":1,"id":"r1","note":"edytowa…' to be null
-// T-2 (ta sama przyczyna co FV-2): Vfs.queue nie oddaje ścieżek nieudanej paczki do `pending`, flushed() połyka błąd,
-// SyncEngine.applyChanges pomija plik po meta w pamięci i zapisuje deltaLink.
+// P-3 (review of the phone, T-2): the mirror's IndexedDB write failed once during a pull – the next pull writes it again
+// before the delta link moves: a computer's change stays, a removed record never comes back (nor goes up again).
 import { beforeEach, describe, expect, it } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
@@ -65,7 +59,7 @@ beforeEach(async () => {
   await vfs.flushed()
 })
 
-describe('przegląd T-2: zapis lustra w IndexedDB nie udał się raz w trakcie pobierania', () => {
+describe('P-3 (T-2): zapis lustra w IndexedDB nie udał się raz w trakcie pobierania', () => {
   it('zmiana z komputera: po następnym przebiegu i restarcie jest w kopii', async () => {
     drive.put(`${FOLDER}/${REQ}`, record('b'))
     persistence.failNext = new Error('QuotaExceededError')

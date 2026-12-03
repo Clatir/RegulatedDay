@@ -3,12 +3,19 @@
  * The phone's IndexedDB (T4000): the mirror's files with their marks for the upload (also the phone's own state of the
  * folder – its journal and queue of edits), the OneDrive folders and the sync's small values – one database `rd-phone`,
  * each write one transaction (a file and its mark never apart).
+ *
+ * Changed against FI (P-1, D834): one connection for both stores (`PhoneDb`), opened again when iOS takes it away – WebKit's
+ * network process killed while the app is in the background leaves every later transaction of the old connection failing
+ * (WebKit 273827, 277615; after 309386 only a new `open` works). A failure is said in Polish (`StorageError`).
  */
 import type { FolderNode, SyncPersistence } from '../sync/state'
 import type { StoredEntry, VfsPersistence } from './vfs'
 
 export const PHONE_DB = 'rd-phone'
 const VERSION = 1
+
+/** How long a new connection may take to open before the storage counts as gone. */
+export const REOPEN_MS = 5000
 
 function request<T>(r: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -36,54 +43,179 @@ export async function openPhoneDb(name = PHONE_DB, factory: IDBFactory = indexed
   return request(open)
 }
 
+/** What WebKit says of a connection whose server is gone (`UnknownError`) or that is closed (`InvalidStateError`). */
+const isConnectionLost = (e: unknown): boolean => {
+  const name = typeof e === 'object' && e !== null ? (e as { name?: unknown }).name : null
+  return name === 'UnknownError' || name === 'InvalidStateError'
+}
+
+/**
+ * The phone's storage refused (P-1): `lost` – the connection gone and no new one works (iOS took the storage away), else the
+ * write itself failed (a full phone, an aborted transaction). The memory still has every change; the sync sends it.
+ */
+export class StorageError extends Error {
+  constructor(
+    override readonly cause: unknown,
+    readonly lost: boolean
+  ) {
+    super(lost ? 'Pamięć telefonu nie zapisuje zmian (iOS odciął do niej dostęp) – zmiany idą na OneDrive.' : 'Pamięć telefonu nie zapisała zmian (brak miejsca?) – zmiany idą na OneDrive.')
+    this.name = 'StorageError'
+  }
+}
+
+/**
+ * The connection to the phone's database, shared by the mirror and the sync's state: each piece of work runs on the
+ * connection held now; one that finds it lost (or closed by the browser – `onclose`) runs once more over a new one. One new
+ * connection at a time for every caller; none within `REOPEN_MS` – `StorageError` (`lost`).
+ */
+export class PhoneDb {
+  private db: IDBDatabase
+  /** The held connection closed by the browser: the next work opens a new one first. */
+  private closed = false
+  private opening: Promise<IDBDatabase> | null = null
+
+  constructor(
+    db: IDBDatabase,
+    /** A new connection (null – none can be opened: a connection given as it is). */
+    private readonly reopen: (() => Promise<IDBDatabase>) | null = null,
+    private readonly reopenMs = REOPEN_MS
+  ) {
+    this.db = db
+    this.watch(db)
+  }
+
+  static async open(name = PHONE_DB, factory: IDBFactory = indexedDB): Promise<PhoneDb> {
+    return new PhoneDb(await openPhoneDb(name, factory), () => openPhoneDb(name, factory))
+  }
+
+  private watch(db: IDBDatabase): void {
+    try {
+      db.onclose = () => {
+        if (this.db === db) this.closed = true
+      }
+    } catch {
+      /* a connection without the event: its loss is found by the next work */
+    }
+  }
+
+  /** One transaction's work: the connection lost – once more over a new one. Any failure – `StorageError`. */
+  async run<T>(work: (db: IDBDatabase) => Promise<T>): Promise<T> {
+    let db = this.closed ? await this.renew(this.db) : this.db
+    try {
+      return await work(db)
+    } catch (e) {
+      if (!isConnectionLost(e)) throw new StorageError(e, false)
+      db = await this.renew(db)
+    }
+    try {
+      return await work(db)
+    } catch (e) {
+      throw new StorageError(e, isConnectionLost(e))
+    }
+  }
+
+  /** A new connection instead of `failed` (another caller's already – that one). */
+  private renew(failed: IDBDatabase): Promise<IDBDatabase> {
+    if (this.db !== failed && !this.closed) return Promise.resolve(this.db)
+    this.opening ??= this.openNew().finally(() => {
+      this.opening = null
+    })
+    return this.opening
+  }
+
+  private async openNew(): Promise<IDBDatabase> {
+    if (!this.reopen) throw new StorageError(null, true)
+    const opening = this.reopen()
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('IndexedDB: brak odpowiedzi')), this.reopenMs)
+    })
+    let db: IDBDatabase
+    try {
+      db = await Promise.race([opening, late])
+    } catch (e) {
+      // One that opens after the time is up is never used.
+      opening.then((d) => d.close(), () => undefined).catch(() => undefined)
+      throw new StorageError(e, true)
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
+    const old = this.db
+    this.db = db
+    this.closed = false
+    this.watch(db)
+    try {
+      old.close()
+    } catch {
+      /* the old connection is gone anyway */
+    }
+    return db
+  }
+}
+
+const handleOf = (db: PhoneDb | IDBDatabase): PhoneDb => (db instanceof PhoneDb ? db : new PhoneDb(db))
+
 export class IdbVfsPersistence implements VfsPersistence {
-  constructor(private readonly db: IDBDatabase) {}
-  async load(): Promise<StoredEntry[]> {
-    const tx = this.db.transaction('entries', 'readonly')
-    return request(tx.objectStore('entries').getAll() as IDBRequest<StoredEntry[]>)
+  private readonly db: PhoneDb
+  constructor(db: PhoneDb | IDBDatabase) {
+    this.db = handleOf(db)
   }
-  async write(puts: readonly StoredEntry[], deletes: readonly string[]): Promise<void> {
-    const tx = this.db.transaction('entries', 'readwrite')
-    const store = tx.objectStore('entries')
-    for (const e of puts) store.put(e)
-    for (const p of deletes) store.delete(p)
-    await done(tx)
+  load(): Promise<StoredEntry[]> {
+    return this.db.run((db) => request(db.transaction('entries', 'readonly').objectStore('entries').getAll() as IDBRequest<StoredEntry[]>))
   }
-  async clear(): Promise<void> {
-    const tx = this.db.transaction('entries', 'readwrite')
-    tx.objectStore('entries').clear()
-    await done(tx)
+  write(puts: readonly StoredEntry[], deletes: readonly string[]): Promise<void> {
+    return this.db.run(async (db) => {
+      const tx = db.transaction('entries', 'readwrite')
+      const store = tx.objectStore('entries')
+      for (const e of puts) store.put(e)
+      for (const p of deletes) store.delete(p)
+      await done(tx)
+    })
+  }
+  clear(): Promise<void> {
+    return this.db.run(async (db) => {
+      const tx = db.transaction('entries', 'readwrite')
+      tx.objectStore('entries').clear()
+      await done(tx)
+    })
   }
 }
 
 export class IdbSyncPersistence implements SyncPersistence {
-  constructor(private readonly db: IDBDatabase) {}
-  async loadFolders(): Promise<FolderNode[]> {
-    const tx = this.db.transaction('folders', 'readonly')
-    return request(tx.objectStore('folders').getAll() as IDBRequest<FolderNode[]>)
+  private readonly db: PhoneDb
+  constructor(db: PhoneDb | IDBDatabase) {
+    this.db = handleOf(db)
+  }
+  loadFolders(): Promise<FolderNode[]> {
+    return this.db.run((db) => request(db.transaction('folders', 'readonly').objectStore('folders').getAll() as IDBRequest<FolderNode[]>))
   }
   async saveFolders(puts: readonly FolderNode[], deletes: readonly string[]): Promise<void> {
     if (!puts.length && !deletes.length) return
-    const tx = this.db.transaction('folders', 'readwrite')
-    const store = tx.objectStore('folders')
-    for (const f of puts) store.put(f)
-    for (const id of deletes) store.delete(id)
-    await done(tx)
+    await this.db.run(async (db) => {
+      const tx = db.transaction('folders', 'readwrite')
+      const store = tx.objectStore('folders')
+      for (const f of puts) store.put(f)
+      for (const id of deletes) store.delete(id)
+      await done(tx)
+    })
   }
-  async get<T>(key: string): Promise<T | undefined> {
-    const tx = this.db.transaction('kv', 'readonly')
-    return (await request(tx.objectStore('kv').get(key))) as T | undefined
+  get<T>(key: string): Promise<T | undefined> {
+    return this.db.run(async (db) => (await request(db.transaction('kv', 'readonly').objectStore('kv').get(key))) as T | undefined)
   }
-  async set(key: string, value: unknown): Promise<void> {
-    const tx = this.db.transaction('kv', 'readwrite')
-    if (value === undefined) tx.objectStore('kv').delete(key)
-    else tx.objectStore('kv').put(value, key)
-    await done(tx)
+  set(key: string, value: unknown): Promise<void> {
+    return this.db.run(async (db) => {
+      const tx = db.transaction('kv', 'readwrite')
+      if (value === undefined) tx.objectStore('kv').delete(key)
+      else tx.objectStore('kv').put(value, key)
+      await done(tx)
+    })
   }
-  async clear(): Promise<void> {
-    const tx = this.db.transaction(['folders', 'kv'], 'readwrite')
-    tx.objectStore('folders').clear()
-    tx.objectStore('kv').clear()
-    await done(tx)
+  clear(): Promise<void> {
+    return this.db.run(async (db) => {
+      const tx = db.transaction(['folders', 'kv'], 'readwrite')
+      tx.objectStore('folders').clear()
+      tx.objectStore('kv').clear()
+      await done(tx)
+    })
   }
 }

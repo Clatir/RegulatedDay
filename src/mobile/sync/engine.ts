@@ -9,13 +9,15 @@
  *
  * Changed against FI: RD's files (T4002) – records `.json`, the logs `.jsonl` of the last `LOG_WINDOW_DAYS` days (older ones
  * and the attachments' files only on demand – `fetchFile`, `fetchDir`), the grades, `.presence/` and the notes of removals
- * `.history/.removed/`; the phone's own files (its presence, log, grades and notes) go up whole over whatever is there –
- * Graph cannot append, and no other device writes them (T4001). A file OneDrive refuses (too large for one request – an
+ * `.history/.removed/`; the phone's own files (its presence, log, grades and notes) go up whole – Graph cannot append, and
+ * no other device writes them (T4001) – over the version this phone knows: a newer one there (the mirror behind OneDrive)
+ * is joined first. A file OneDrive refuses (too large for one request – an
  * upload session then, locked, no access) is reported and skipped, the rest of the run goes on.
  */
 import { BACKUPS_DIR, HISTORY_DIR, PRESENCE_DIR, attachmentFileOf, classify } from '@shared/data/paths'
 import { logicalDayOf } from '@shared/time/day'
 import { PL_ZONE, addDays, wallOf } from '@shared/time/zone'
+import { sha1Hex } from '../node/crypto'
 import type { Vfs, RemoteMeta, StoredEntry } from '../vfs/vfs'
 import { GraphError, graphErrorText, idOf, isItemError, type DriveItem, type GraphClient } from './graph'
 import type { FolderNode, SyncPersistence } from './state'
@@ -87,6 +89,19 @@ export function isOwnFile(rel: string): boolean {
 
 /** A record or the settings: a conflict keeps the phone's version beside OneDrive's as a copy. */
 const isDataFile = (rel: string): boolean => placeOf(rel) === 'file' && classify(rel) != null
+
+/** The hash of a content in step with OneDrive (`StoredEntry.base`, P-2): kept for records and the settings only. */
+const baseOf = (rel: string, bytes: Uint8Array): string | null => (isDataFile(rel) ? sha1Hex(bytes) : null)
+
+/**
+ * OneDrive's version of a record with a change made here (or removed here) is no other device's change (P-2): the same item
+ * with the content the change was made on (`base`) or this phone's own upload whose answer was lost (`sent`).
+ */
+function ownVersion(rel: string, e: StoredEntry, meta: RemoteMeta, bytes: Uint8Array): string | null {
+  if (!isDataFile(rel) || e.meta?.id !== meta.id || (e.base == null && e.sent == null)) return null
+  const hash = sha1Hex(bytes)
+  return hash === e.base || hash === e.sent ? hash : null
+}
 
 /** The phone's clock in the copy's name: `RRRRMMDDTHHMMSS` of the app's zone (as the day's files – no zone letter). */
 export function copyStamp(at: number): string {
@@ -229,6 +244,12 @@ export interface EngineDeps {
 
 const BATCH = 50
 
+/**
+ * The IndexedDB write of a push's mark (`markSynced`, `setSent` – memory has it at once): its failure never stops the other
+ * changes from going up (P-1, D834) – the push's end (`Vfs.flushed`) says it, the write goes again with the next one.
+ */
+const markedLater = (write: Promise<void>): Promise<void> => write.catch(() => undefined)
+
 const failure = (rel: string, error: GraphError): FailedFile => ({ rel, message: graphErrorText(error), error })
 
 export class SyncEngine {
@@ -342,8 +363,9 @@ export class SyncEngine {
    * the phone's own file (its log, presence, grades, notes – no other device writes it) – the version learned, the change
    * stays and goes up whole over it: as it is when OneDrive's is its start (an upload whose answer was lost), else a log
    * joined with OneDrive's by line (`joinOwn` – a mirror older than OneDrive never takes lines away), a removal made here
-   * as it is; another content of a record or the settings – this phone's version is kept as a copy and OneDrive's
-   * becomes the file.
+   * as it is; a record's or the settings' version that is the content the change (or removal) was made on or this phone's
+   * own upload whose answer was lost (`base`, `sent` – P-2) – only its item learned, the change goes over it; another content
+   * of a record or the settings – this phone's version is kept as a copy and OneDrive's becomes the file.
    */
   private async takeRemote(rel: string, bytes: Uint8Array, meta: RemoteMeta, copies: string[]): Promise<void> {
     const abs = absOf(rel)
@@ -352,7 +374,14 @@ export class SyncEngine {
     if (e?.meta && e.meta.id !== meta.id && this.byId.get(e.meta.id) === rel) this.byId.delete(e.meta.id)
     if (e && e.dirty > 0) {
       if (e.data && sameBytes(e.data, bytes)) {
-        await this.d.vfs.markSynced(abs, e.dirty, meta)
+        await this.d.vfs.markSynced(abs, e.dirty, meta, baseOf(rel, bytes))
+        this.byId.set(meta.id, rel)
+        return
+      }
+      // A record's version there the change made here was made on, or its own upload (P-2): no copy – only the item learned.
+      const own = ownVersion(rel, e, meta, bytes)
+      if (own) {
+        await this.d.vfs.rebase(abs, meta, own)
         this.byId.set(meta.id, rel)
         return
       }
@@ -372,7 +401,7 @@ export class SyncEngine {
         copies.push(copy)
       }
     }
-    await this.d.vfs.applyRemote(abs, bytes, meta)
+    await this.d.vfs.applyRemote(abs, bytes, meta, baseOf(rel, bytes))
     this.byId.set(meta.id, rel)
   }
 
@@ -428,7 +457,8 @@ export class SyncEngine {
     const today = logicalDayOf(this.now())
     const { items, full, deltaLink } = await this.listChanges()
     // The folder tree changes in memory with this pull and is kept (`saveFolders`) only at its end: a pull that fails
-    // leaves the tree as it was – the same changes come again (the delta link is not kept either) and are applied whole.
+    // leaves the tree as it was – the same changes come again (the delta link is not kept either). What memory took of them
+    // already is skipped then; its IndexedDB write goes again before anything is kept as done (`Vfs.flushed`, P-3).
     const tree = new Map(this.folders)
     try {
       return await this.applyChanges(items, full, deltaLink, today, progress)
@@ -630,14 +660,14 @@ export class SyncEngine {
     progress?.(0, downloads.length)
     for (let i = 0; i < downloads.length; i += BATCH) {
       const batch = downloads.slice(i, i + BATCH)
-      const got = new Array<Uint8Array | 'gone' | 'failed'>(batch.length).fill('failed')
+      const got = new Array<{ bytes: Uint8Array; item: DriveItem } | 'gone' | 'failed'>(batch.length).fill('failed')
       let next = 0
       const worker = async () => {
         while (next < batch.length) {
           const k = next++
           const { item, rel } = batch[k]!
           try {
-            got[k] = await this.d.graph.download(item)
+            got[k] = await this.d.graph.read(item)
           } catch (e) {
             // Gone meanwhile: the next pull reports its removal (a file it replaced goes now).
             if (e instanceof GraphError && (e.status === 404 || e.status === 410)) got[k] = 'gone'
@@ -652,15 +682,16 @@ export class SyncEngine {
         }
       }
       await Promise.all(Array.from({ length: Math.min(this.parallel, batch.length) }, worker))
-      const rels = batch.filter((b, k) => got[k] instanceof Uint8Array || (got[k] === 'gone' && replaced.has(b.rel))).map((b) => b.rel)
+      const rels = batch.filter((b, k) => typeof got[k] === 'object' || (got[k] === 'gone' && replaced.has(b.rel))).map((b) => b.rel)
       if (!rels.length) continue
       const before = copies.length
       await this.write(rels, async () => {
         for (let k = 0; k < batch.length; k++) {
-          const bytes = got[k]
-          const { item, rel } = batch[k]!
-          if (bytes instanceof Uint8Array) await this.takeRemote(rel, bytes, metaOf(item), copies)
-          else if (bytes === 'gone' && replaced.has(rel)) await this.dropRemote(rel)
+          const read = got[k]
+          const { rel } = batch[k]!
+          // The tags of the version read (written there after the delta listed it – its own, P-2).
+          if (typeof read === 'object') await this.takeRemote(rel, read.bytes, metaOf(read.item), copies)
+          else if (read === 'gone' && replaced.has(rel)) await this.dropRemote(rel)
         }
       })
       // The copies made in this batch are read by the folder too.
@@ -687,11 +718,13 @@ export class SyncEngine {
       changed.push(...orphans)
     }
 
+    // Every file of this pull kept in IndexedDB first (P-3): the folders, the downloads to try again and the delta link
+    // never run ahead of the mirror the next start finds – a write that failed rejects the pull.
+    await this.d.vfs.flushed()
     await this.d.state.saveFolders(
       folderPuts.filter((f) => this.folders.has(f.id)),
       [...folderDeletes]
     )
-    await this.d.vfs.flushed()
     if (retry.size || retryBefore.length) await this.d.state.set(RETRY_KEY, retry.size ? [...retry.values()] : undefined)
     if (deltaLink) await this.d.state.set('deltaLink', deltaLink)
     await this.d.state.set('lastPull', new Date(this.now()).toISOString())
@@ -728,6 +761,7 @@ export class SyncEngine {
         failed.push(failure(rel, err))
       }
     }
+    // The marks of the sent changes kept in IndexedDB before the push counts as done (P-3).
     await this.d.vfs.flushed()
     if (sent) await this.d.state.set('lastPush', new Date(this.now()).toISOString())
     return { sent, copies, failed }
@@ -735,9 +769,13 @@ export class SyncEngine {
 
   private async pushFile(rel: string, e: StoredEntry, copies: string[], again = false): Promise<void> {
     const abs = absOf(rel)
-    // The phone's own files: written whole over whatever is there (a log too – Graph does not append, T4001).
+    // The phone's own files: written whole (a log too – Graph does not append, T4001) over the version this phone knows –
+    // OneDrive's ahead of the mirror (a write to IndexedDB lost, P-3) is joined first (412 → `resolveConflict`, `joinOwn`).
     const own = isOwnFile(rel)
-    const opts = { ifMatch: own ? null : (e.meta?.eTag ?? null), newOnly: !own && !e.meta }
+    const opts = { ifMatch: e.meta?.eTag ?? null, newOnly: !own && !e.meta }
+    // A record's upload known before it goes (P-2): a version there with this content is this phone's, its answer lost.
+    const hash = baseOf(rel, e.data!)
+    if (hash) await markedLater(this.d.vfs.setSent(abs, hash))
     let res = await this.d.graph.upload(this.rootId, rel, e.data!, opts)
     if (!res.ok && res.status === 404) {
       // A folder of the path missing there (a new day of logs, a new year of days): made, then the upload again.
@@ -754,7 +792,7 @@ export class SyncEngine {
         this.byId.delete(meta.id)
         return
       }
-      await this.d.vfs.markSynced(abs, e.dirty, meta)
+      await markedLater(this.d.vfs.markSynced(abs, e.dirty, meta, hash))
       return
     }
     if (res.status === 404) throw new GraphError(404, 'itemNotFound', `Nie udało się wysłać ${rel} – brak folderu na OneDrive.`)
@@ -762,8 +800,9 @@ export class SyncEngine {
   }
 
   /**
-   * The upload refused – the file changed (or appeared) there since: OneDrive's version here, this phone's as a copy.
-   * Only its eTag changed there (renamed and back, its details – the same content, cTag): the change goes again over it.
+   * The upload refused – the file changed (or appeared) there since: OneDrive's version here, this phone's as a copy; a change
+   * kept over it (`takeRemote`: the phone's own file joined with it, a record's version this phone's own – P-2) is sent again at
+   * once. Only its eTag changed there (renamed and back, its details – the same content, cTag): the change goes again over it.
    */
   private async resolveConflict(rel: string, e: StoredEntry, copies: string[], again: boolean): Promise<void> {
     const abs = absOf(rel)
@@ -780,34 +819,51 @@ export class SyncEngine {
       if (fresh && fresh.dirty > 0 && fresh.data) await this.pushFile(rel, fresh, copies, true)
       return
     }
-    const bytes = await this.d.graph.download(remote)
+    const read = await this.d.graph.read(remote)
     const before = copies.length
-    await this.write([rel], () => this.takeRemote(rel, bytes, metaOf(remote), copies))
+    await this.write([rel], () => this.takeRemote(rel, read.bytes, metaOf(read.item), copies))
     if (copies.length > before && this.d.apply) await this.write(copies.slice(before), async () => undefined)
+    // The change kept over OneDrive's version (the phone's own file joined with it; a record's version this phone's – P-2):
+    // it goes up over it now (once – a second 412 waits for the next run).
+    if (!again) {
+      const fresh = this.d.vfs.get(abs)
+      if (fresh && fresh.dirty > 0 && fresh.data) await this.pushFile(rel, fresh, copies, true)
+    }
   }
 
   private async pushRemoval(rel: string, e: StoredEntry): Promise<void> {
     const abs = absOf(rel)
     if (!e.meta) {
-      await this.d.vfs.markSynced(abs, e.dirty, null)
+      await markedLater(this.d.vfs.markSynced(abs, e.dirty, null))
       return
     }
     const r = await this.d.graph.remove(e.meta.id, e.meta.eTag || null)
     if (r === 'ok' || r === 'gone') {
       this.byId.delete(e.meta.id)
-      await this.d.vfs.markSynced(abs, e.dirty, null)
+      await markedLater(this.d.vfs.markSynced(abs, e.dirty, null))
       return
     }
     // Changed there since it was read here: that version comes back (nothing a computer wrote is removed unseen).
     const remote = await this.d.graph.itemUnder(this.rootId, rel)
     if (!remote) {
-      await this.d.vfs.markSynced(abs, e.dirty, null)
+      await markedLater(this.d.vfs.markSynced(abs, e.dirty, null))
       return
     }
-    const bytes = await this.d.graph.download(remote)
+    const read = await this.d.graph.read(remote)
+    const meta = metaOf(read.item)
+    // A record there with the content it was removed on, or this phone's own upload whose answer was lost (P-2): no other
+    // device's change – removed over that version (once).
+    if (ownVersion(rel, e, meta, read.bytes)) {
+      const again = await this.d.graph.remove(meta.id, meta.eTag || null)
+      if (again === 'ok' || again === 'gone') {
+        this.byId.delete(meta.id)
+        await markedLater(this.d.vfs.markSynced(abs, e.dirty, null))
+        return
+      }
+    }
     await this.write([rel], async () => {
-      await this.d.vfs.applyRemote(abs, bytes, metaOf(remote))
-      this.byId.set(remote.id, rel)
+      await this.d.vfs.applyRemote(abs, read.bytes, meta, baseOf(rel, read.bytes))
+      this.byId.set(meta.id, rel)
     })
   }
 
@@ -862,7 +918,8 @@ export class SyncEngine {
     let stop: { error: unknown } | null = null
     for (const w of fresh) {
       try {
-        got.push({ ...w, bytes: await this.d.graph.download(w.item) })
+        const read = await this.d.graph.read(w.item)
+        got.push({ rel: w.rel, item: read.item, bytes: read.bytes })
       } catch (e) {
         if (e instanceof GraphError && (e.status === 404 || e.status === 410)) continue
         if (isItemError(e)) failed.push(failure(w.rel, e))

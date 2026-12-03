@@ -258,15 +258,24 @@ export class GraphClient {
    * without a link from that either – its `/content` with the token.
    */
   async download(item: DriveItem): Promise<Uint8Array> {
+    return (await this.read(item)).bytes
+  }
+
+  /**
+   * A file's content (`download`) with the item it was read by (P-2): the one given, or the one read again for its link –
+   * a version written there since the given one was listed comes with its own tags.
+   */
+  async read(item: DriveItem): Promise<{ bytes: Uint8Array; item: DriveItem }> {
     let link = item['@microsoft.graph.downloadUrl']
+    let current = item
     for (let attempt = 0; attempt < 2; attempt++) {
       if (!link) {
-        const fresh = await this.json<DriveItem>('GET', `/me/drive/items/${item.id}`)
-        link = fresh['@microsoft.graph.downloadUrl']
-        if (!link) return this.content(item.id)
+        current = normalItem(await this.json<DriveItem>('GET', `/me/drive/items/${item.id}`))
+        link = current['@microsoft.graph.downloadUrl']
+        if (!link) return { bytes: await this.content(item.id), item: current }
       }
       const res = await this.request('GET', link, { bytes: true, auth: false })
-      if (res.status >= 200 && res.status < 300 && res.bytes) return res.bytes
+      if (res.status >= 200 && res.status < 300 && res.bytes) return { bytes: res.bytes, item: current }
       // The link expired (it lives about an hour): a fresh one once.
       if ((res.status === 401 || res.status === 403 || res.status === 404 || res.status === 410) && attempt === 0) {
         link = undefined

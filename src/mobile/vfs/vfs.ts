@@ -12,6 +12,9 @@
  * write with Node's synchronous calls (`appendFileSync`, `openSync`/`writeSync`, `renameSync`). The memory changes at
  * once; the IndexedDB write follows in the next turn (`flushed()` waits for it, a failure goes to `onPersistError` – the
  * asynchronous calls also reject with it). `appendFile` for the logs.
+ *
+ * A failed write (a transaction aborted when iOS suspends the app, a full phone) is never lost (P-3): its paths go again,
+ * as memory has them then, with the next write – `flushed()` asks for it and rejects while one of them is still not kept.
  */
 
 export interface RemoteMeta {
@@ -31,6 +34,13 @@ export interface StoredEntry {
   dirty: number
   /** The OneDrive item this path was last synced with (null = never). */
   meta: RemoteMeta | null
+  /**
+   * The SHA-1 of the content last in step with OneDrive – taken from it or sent and confirmed (null / missing = not kept:
+   * only records and settings keep it, `sync/engine.ts`). OneDrive's version with it is no other device's change (P-2).
+   */
+  base?: string | null
+  /** The SHA-1 of the content whose upload went out last, unconfirmed (its answer may be lost – P-2). */
+  sent?: string | null
 }
 
 export interface VfsPersistence {
@@ -153,6 +163,9 @@ export class Vfs {
   /** Directories made here or holding a file (a removed file's directory stays, like on a disk). */
   private readonly dirs = new Set<string>(['/'])
   private readonly pending = new Set<string>()
+  /** Paths whose last IndexedDB write failed (back in `pending` until a write of them goes through) and that failure. */
+  private readonly unsaved = new Set<string>()
+  private failure: unknown = null
   private scheduled: Promise<void> | null = null
   private chain: Promise<void> = Promise.resolve()
   private clock = 0
@@ -183,11 +196,14 @@ export class Vfs {
 
   /** Everything forgotten (the account signed out, another folder chosen). */
   async reset(): Promise<void> {
-    await this.flushed()
+    // The writes under way end first (a failed one is cleared below with everything else).
+    await this.flushed().catch(() => undefined)
     this.entries.clear()
     this.dirs.clear()
     this.dirs.add('/')
     this.pending.clear()
+    this.unsaved.clear()
+    this.failure = null
     await this.persistence.clear()
   }
 
@@ -196,9 +212,22 @@ export class Vfs {
     return () => this.listeners.delete(cb)
   }
 
-  /** Every write so far kept in IndexedDB (or failed – told to `onPersistError`). */
+  /**
+   * Every write so far kept in IndexedDB. The paths of a write that failed (told to `onPersistError`) are written again now;
+   * one still not kept – rejected with that failure (P-3: nothing moves past a change the next start would not find).
+   */
   flushed(): Promise<void> {
-    return (this.scheduled ?? Promise.resolve()).catch(() => undefined).then(() => this.chain)
+    const settle = (): Promise<void> => {
+      // A failed batch's paths wait in `pending` without a write of their own.
+      if (this.pending.size) void this.schedule()
+      return (this.scheduled ?? Promise.resolve()).catch(() => undefined).then(() => this.chain)
+    }
+    // A write that failed while waiting (a transaction aborted once) gets one more try before the answer.
+    return settle()
+      .then(() => (this.unsaved.size ? settle() : undefined))
+      .then(() => {
+        if (this.unsaved.size) throw this.failure
+      })
   }
 
   // ------------------------------------------------------------------ the sync engine's side
@@ -219,10 +248,10 @@ export class Vfs {
   }
 
   /**
-   * OneDrive's version of a path (null = removed there): written without a mark for upload. Directories are made as
-   * needed; a removal leaves no tombstone.
+   * OneDrive's version of a path (null = removed there): written without a mark for upload (`base` – its hash, kept for
+   * records and settings). Directories are made as needed; a removal leaves no tombstone.
    */
-  applyRemote(path: string, data: Uint8Array | null, meta: RemoteMeta | null): Promise<void> {
+  applyRemote(path: string, data: Uint8Array | null, meta: RemoteMeta | null, base: string | null = null): Promise<void> {
     const p = normalizeAbs(path)
     if (data == null) {
       if (!this.entries.has(p)) return Promise.resolve()
@@ -230,12 +259,15 @@ export class Vfs {
       return this.queue(p)
     }
     this.addDirs(parentOf(p))
-    this.entries.set(p, { path: p, data: new Uint8Array(data), mtimeMs: this.tick(), dirty: 0, meta })
+    this.entries.set(p, { path: p, data: new Uint8Array(data), mtimeMs: this.tick(), dirty: 0, meta, base, sent: null })
     return this.queue(p)
   }
 
-  /** The upload of a change done: the mark goes – unless the path changed again meanwhile (`seq` older). */
-  markSynced(path: string, seq: number, meta: RemoteMeta | null): Promise<void> {
+  /**
+   * The upload of a change done (`base` – the hash of what went up): the mark goes – unless the path changed again meanwhile
+   * (`seq` older).
+   */
+  markSynced(path: string, seq: number, meta: RemoteMeta | null, base: string | null = null): Promise<void> {
     const p = normalizeAbs(path)
     const e = this.entries.get(p)
     if (!e) return Promise.resolve()
@@ -248,7 +280,28 @@ export class Vfs {
       } else this.entries.delete(p)
       return this.queue(p)
     }
-    this.entries.set(p, { ...e, dirty: e.dirty === seq ? 0 : e.dirty, meta })
+    this.entries.set(p, { ...e, dirty: e.dirty === seq ? 0 : e.dirty, meta, base, sent: null })
+    return this.queue(p)
+  }
+
+  /** An upload about to go (the hash of its content): kept before it goes – its answer may never come (P-2). */
+  setSent(path: string, sent: string): Promise<void> {
+    const p = normalizeAbs(path)
+    const e = this.entries.get(p)
+    if (!e) return Promise.resolve()
+    this.entries.set(p, { ...e, sent })
+    return this.queue(p)
+  }
+
+  /**
+   * OneDrive's version is the content the change made here was made on, or this phone's own upload (P-2): its item learned
+   * and its hash the new base, the change (or the removal) stays to go over it.
+   */
+  rebase(path: string, meta: RemoteMeta, base: string): Promise<void> {
+    const p = normalizeAbs(path)
+    const e = this.entries.get(p)
+    if (!e) return Promise.resolve()
+    this.entries.set(p, { ...e, meta, base, sent: null })
     return this.queue(p)
   }
 
@@ -294,7 +347,8 @@ export class Vfs {
   keepJoined(path: string, data: Uint8Array, meta: RemoteMeta | null): Promise<void> {
     const p = normalizeAbs(path)
     this.addDirs(parentOf(p))
-    this.entries.set(p, { path: p, data: new Uint8Array(data), mtimeMs: this.tick(), dirty: ++this.seq, meta })
+    const prev = this.entries.get(p)
+    this.entries.set(p, { path: p, data: new Uint8Array(data), mtimeMs: this.tick(), dirty: ++this.seq, meta, base: prev?.base ?? null, sent: prev?.sent ?? null })
     return this.queue(p)
   }
 
@@ -326,6 +380,11 @@ export class Vfs {
   private queue(p: string): Promise<void> {
     if (isTempPath(p)) return Promise.resolve()
     this.pending.add(p)
+    return this.schedule()
+  }
+
+  /** The next batch of IndexedDB in the next turn: every pending path as memory has it when the batch is made. */
+  private schedule(): Promise<void> {
     if (!this.scheduled)
       this.scheduled = new Promise<void>((r) => setTimeout(r, 0)).then(() => {
         this.scheduled = null
@@ -340,14 +399,24 @@ export class Vfs {
         }
         const run = this.chain.then(() => this.persistence.write(puts, deletes))
         // One failed write never blocks the next ones (each caller is told of its own; the synchronous ones through
-        // `onPersistError` – its own failure never stops the chain either).
-        this.chain = run.catch((e: unknown) => {
-          try {
-            this.opts.onPersistError?.(e)
-          } catch {
-            /* the handler's failure: the next writes go on */
+        // `onPersistError` – its own failure never stops the chain either). Its paths go again with the next batch (P-3).
+        this.chain = run.then(
+          () => {
+            for (const path of paths) this.unsaved.delete(path)
+          },
+          (e: unknown) => {
+            for (const path of paths) {
+              this.pending.add(path)
+              this.unsaved.add(path)
+            }
+            this.failure = e
+            try {
+              this.opts.onPersistError?.(e)
+            } catch {
+              /* the handler's failure: the next writes go on */
+            }
           }
-        })
+        )
         return run
       })
     return this.scheduled
@@ -362,7 +431,7 @@ export class Vfs {
   private writeLocal(p: string, data: Uint8Array): Promise<void> {
     const prev = this.entries.get(p)
     const track = this.synced(p) && !isTempPath(p)
-    this.entries.set(p, { path: p, data, mtimeMs: this.tick(), dirty: track ? ++this.seq : (prev?.dirty ?? 0), meta: prev?.meta ?? null })
+    this.entries.set(p, { path: p, data, mtimeMs: this.tick(), dirty: track ? ++this.seq : (prev?.dirty ?? 0), meta: prev?.meta ?? null, base: prev?.base ?? null, sent: prev?.sent ?? null })
     if (track) this.tell({ path: p, removed: false })
     return this.queue(p)
   }

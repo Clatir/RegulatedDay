@@ -11,7 +11,7 @@ import type { PhoneVersionWarning } from '@shared/phoneVersion'
 import { SETTINGS_FILE } from '@shared/data/paths'
 import { useVfs } from './node/fs'
 import { MemoryPersistence, Vfs } from './vfs/vfs'
-import { IdbSyncPersistence, IdbVfsPersistence, openPhoneDb } from './vfs/idb'
+import { IdbSyncPersistence, IdbVfsPersistence, PhoneDb, StorageError } from './vfs/idb'
 import { MemorySyncPersistence, type SyncPersistence } from './sync/state'
 import { AuthError, GraphClient, GraphError, idOf } from './sync/graph'
 import { NetworkError } from './sync/http'
@@ -57,6 +57,12 @@ export interface PhoneState {
 const AUTH_KEY = 'rd.phone.auth'
 const FOLDER_KEY = 'rd.phone.folder'
 
+/**
+ * D834: the phone's storage does not work (iOS took it away and it would not open again, or it did not open at the start)
+ * and nothing waits to go up any more – the red bar asks for a restart.
+ */
+export const STORAGE_RESTART = 'Pamięć telefonu nie działa – zmiany zapisują się tylko na OneDrive. Nic już nie czeka na wysłanie: zamknij aplikację i otwórz ją ponownie.'
+
 const IDLE: SyncStatus = { state: 'idle', pending: 0, lastSync: null, message: null, progress: null, copies: [], failed: [] }
 
 export const usePhone = create<PhoneState>(() => ({ phase: 'starting', account: null, clientReady: false, folder: null, found: null, searching: false, sync: IDLE, version: null, message: null, busy: false, discard: null, back: false }))
@@ -74,6 +80,8 @@ interface Ctx {
   turn: number
   /** The message of a folder that did not open – it goes once the hub's own retry opens it (T4185). */
   openMessage: string | null
+  /** The phone's storage: works, its access lost (a write failed even over a new connection), memory only since the start. */
+  storage: 'ok' | 'lost' | 'memory'
 }
 
 let ctx: Ctx | null = null
@@ -102,27 +110,49 @@ function authStore(platform: Platform): AuthStore {
   }
 }
 
-/** The mirror's own storage: IndexedDB, or memory when the browser refuses it (a private window). */
-async function storage(): Promise<{ files: Vfs; state: SyncPersistence }> {
+/**
+ * The mirror's own storage: IndexedDB over one connection opened again when iOS takes it away (`PhoneDb`, P-1), or memory
+ * when the browser refuses it (a private window) – said like a lost storage (D834).
+ */
+async function storage(): Promise<{ db: PhoneDb | null; files: Vfs; state: SyncPersistence }> {
   try {
-    const db = await openPhoneDb()
-    return { files: new Vfs(new IdbVfsPersistence(db), { synced: syncedPath }), state: new IdbSyncPersistence(db) }
+    const db = await PhoneDb.open()
+    return { db, files: new Vfs(new IdbVfsPersistence(db), { synced: syncedPath, onPersistError: storageFailed }), state: new IdbSyncPersistence(db) }
   } catch (e) {
     console.warn('IndexedDB niedostępne – lustro tylko w pamięci', e)
-    return { files: new Vfs(new MemoryPersistence(), { synced: syncedPath }), state: new MemorySyncPersistence() }
+    return { db: null, files: new Vfs(new MemoryPersistence(), { synced: syncedPath }), state: new MemorySyncPersistence() }
   }
+}
+
+/** A write of the phone's storage failed even over a new connection (`Vfs` `onPersistError`): its access is gone (D834). */
+function storageFailed(e: unknown): void {
+  console.error('pamięć telefonu nie zapisała zmian', e)
+  if (ctx && e instanceof StorageError && e.lost) ctx.storage = 'lost'
+}
+
+/**
+ * D834: the storage does not work – once nothing waits to go up, the red bar asks for a restart; a run that went through
+ * (its changes kept – the storage works again) takes it away.
+ */
+function storageMessage(c: Ctx, sync: SyncStatus): void {
+  if (sync.state === 'syncing') return
+  if (sync.state === 'idle' && c.storage === 'lost') c.storage = 'ok'
+  const ask = c.storage !== 'ok' && sync.pending === 0
+  const now = usePhone.getState().message
+  if (ask && now !== STORAGE_RESTART) set({ message: STORAGE_RESTART })
+  else if (!ask && now === STORAGE_RESTART) set({ message: null })
 }
 
 /** The start: the mirror, the account and the folder as they were; the folder opens from the mirror at once (also offline). */
 export async function startPhone(host: PhoneHost, platform: Platform): Promise<void> {
-  const { files, state } = await storage()
+  const { db, files, state } = await storage()
   await files.load()
   useVfs(files)
   await host.load()
   const auths = authStore(platform)
   const tokens = new TokenSource(platform.tokenHttp, `${platform.authority}/token`, auths)
   const graph = new GraphClient({ http: platform.graphHttp, token: () => tokens.token(), renew: () => tokens.renew(), base: platform.graphBase })
-  ctx = { host, platform, vfs: files, state, tokens, graph, engine: null, scheduler: null, turn: 0, openMessage: null }
+  ctx = { host, platform, vfs: files, state, tokens, graph, engine: null, scheduler: null, turn: 0, openMessage: null, storage: db ? 'ok' : 'memory' }
   // A change made here goes up after a moment (the scheduler of the folder open now).
   files.onLocalChange(() => ctx?.scheduler?.kick())
   host.versionOut.on((version) => set({ version }))
@@ -138,6 +168,8 @@ export async function startPhone(host: PhoneHost, platform: Platform): Promise<v
   const saved = await auths.get()
   const folder = await readFolder(platform)
   set({ account: saved?.account ?? null, clientReady: clientIdReady(platform.clientId), folder })
+  // The storage did not open: said at once (nothing waits yet – D834), the app works from memory and OneDrive.
+  if (!db) set({ message: STORAGE_RESTART })
   if (!saved) return set({ phase: 'signin' })
   if (!folder) {
     set({ phase: 'folder' })
@@ -166,7 +198,8 @@ async function foreground(front: boolean): Promise<void> {
   const scheduler = c.scheduler
   try {
     await c.host.toBackground()
-    await c.vfs.flushed()
+    // A write IndexedDB refused never keeps the changes from going up (P-3: it is tried again with the next one).
+    await c.vfs.flushed().catch(() => undefined)
     // Another folder or signing out stopped this sync meanwhile: its own last run sends these (never a second over the
     // copy being cleared).
     if (scheduler && c.scheduler === scheduler) await scheduler.syncNow()
@@ -221,6 +254,7 @@ async function startSync(folder: PhoneFolder): Promise<void> {
       // A presence silent while OneDrive cannot be reached is no absence (the folder's `oneDriveRunning`).
       c.host.online = sync.state !== 'offline' && sync.state !== 'auth' && sync.state !== 'error'
       set({ sync })
+      storageMessage(c, sync)
     }
   })
   c.engine = engine
@@ -427,7 +461,7 @@ async function forgetMirror(): Promise<void> {
   const scheduler = await stopSync()
   await c.host.close()
   if (scheduler) {
-    await c.vfs.flushed()
+    await c.vfs.flushed().catch(() => undefined)
     await scheduler.syncNow()
     // Nothing of this sync runs once the copy is cleared (a run someone holding it asked for meanwhile ended first).
     await scheduler.stop()

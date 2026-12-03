@@ -1,12 +1,6 @@
-// Docelowo: tests/mobile/ (dopisać do tests/mobile/sync.test.ts – ta sama atrapa OneDrive, albo osobny tests/mobile/sync-meta-race.test.ts)
-// Uruchomienie: npx vitest run tests/mobile/sync-meta-race.test.ts --reporter=dot
-// Na fa5417cc pada wszystkie 6 przypadków (3 tryby × pull+push / sam push), po sprawdzeniu, że lustro ma „komputer 2”:
-//   AssertionError: expected [ Array(1) ] to deeply equal []
-//   + [ "requests/r1-IPHONE-20261021T101500.json" ]
-//   ❯ expect([...pulled.copies, ...pushed.copies]).toEqual([])   /   ❯ expect(pushed.copies).toEqual([])
-// (bajty v2 zapisane w lustrze ze znacznikiem eTag/cTag v1 z delty – GraphClient.download porzuca świeżo przeczytany
-//  element; następna edycja telefonu na v2 kończy się kopią -IPHONE- zamiast wysłania).
-// Przegląd S-8: komputer zapisuje R w chwili, gdy telefon (po wylistowaniu delty z R w v1) czyta element albo treść R.
+// P-2 (review of the phone, S-8): a computer writes R the moment the phone (after the delta listed R in v1) reads R's item or
+// content – the bytes of v2 are kept with the tags of the item they were read by (`GraphClient.read`) or with their hash as the
+// base: the phone's next change of v2 goes up without a copy `-IPHONE-`.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
@@ -64,7 +58,7 @@ async function racyEngine(): Promise<{ engine: SyncEngine; raced: () => boolean 
   return { engine, raced: () => raced }
 }
 
-describe('przegląd S-8: plik zmieniony na komputerze między listą delty a pobraniem', () => {
+describe('P-2 (S-8): plik zmieniony na komputerze między listą delty a pobraniem', () => {
   for (const mode of ['personal (delta bez linku)', 'link z delty (wygasa przy nowej wersji)', 'link z delty (daje bieżącą treść)'] as const) {
     it(`zmiana telefonu na nowszej wersji idzie bez kopii -IPHONE- – pull, potem push – ${mode}`, async () => {
       if (mode.startsWith('personal')) drive.personal = true
@@ -95,4 +89,22 @@ describe('przegląd S-8: plik zmieniony na komputerze między listą delty a pob
       expect(drive.read(`${FOLDER}/${REQ}`)).toBe(record('telefon'))
     })
   }
+})
+
+describe('P-2: znaczniki wersji przeczytanej przy pobraniu', () => {
+  for (const mode of ['personal (delta bez linku)', 'link z delty (wygasa przy nowej wersji)'] as const)
+    it(`lustro ma znaczniki wersji, którą przeczytało (element czytany dla linku) – zmiana idzie jednym wysłaniem, bez 412 – ${mode}`, async () => {
+      if (mode.startsWith('personal')) drive.personal = true
+      const { engine, raced } = await racyEngine()
+      await engine.pull()
+      expect(raced()).toBe(true)
+      const now = drive.find(`${FOLDER}/${REQ}`)!
+      expect(vfs.get(absOf(REQ))!.meta).toMatchObject({ id: now.id.toLowerCase(), eTag: `"{${now.id}},${now.version}"` })
+      await vfs.writeFile(absOf(REQ), record('telefon'))
+      const puts = () => drive.log.filter((l) => l.startsWith('PUT ') && l.includes('r1.json')).length
+      const before = puts()
+      await engine.push()
+      expect(puts() - before).toBe(1)
+      expect(drive.read(`${FOLDER}/${REQ}`)).toBe(record('telefon'))
+    })
 })

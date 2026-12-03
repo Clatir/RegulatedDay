@@ -1,16 +1,7 @@
-// Docelowo: tests/mobile/ (np. tests/mobile/phone-storage.test.ts – prawdziwy phone.ts, idb.ts i atrapa OneDrive)
-// Uruchomienie: npx vitest run tests/mobile/phone-storage.test.ts --reporter=dot
-// Na fa5417cc padają oba przypadki:
-//   1) AssertionError: expected '{"schema":1,"id":"r1","note":"a"}\n' to be '{"schema":1,"id":"r1","note":"rano"}\n'
-//      (przebieg pada na odczycie linku delty, push nie rusza; linia: „Connection to Indexed Database server lost.
-//       Refresh the page to try again”)
-//   2) AssertionError: expected [ …(2) ] to include '{"schema":1,"id":"r1","note":"rano"}\n'
-//      (zmiany nie ma ani w IndexedDB, ani na OneDrive – następny start ją gubi)
-// Kontrola: ten sam test bez `dead = true` przechodzi (różnica wyłącznie w utracie połączenia).
-// Przegląd V-1: proces sieciowy WebKit (IndexedDB) zabity, gdy aplikacja była w tle (WebKit 277615 → 309386).
-// Review V-1: WebKit's network process (IndexedDB) killed while the app was in the background – every later transaction of
-// the connection opened at the start fails with „UnknownError: Connection to Indexed Database server lost”. A change made
-// after the return to the front must still reach OneDrive (the mirror in memory has it) – and not live only in memory.
+// P-1 (review of the phone, V-1): WebKit's network process (IndexedDB) killed while the app was in the background – every
+// later transaction of the connection opened at the start fails with „UnknownError: Connection to Indexed Database server
+// lost” (WebKit 277615 → 309386: a new `open` works). The phone opens its database again (D834): a change made after the
+// return reaches OneDrive and IndexedDB, the line never shows WebKit's English text. Real phone.ts and idb.ts over FakeIdb.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { paths } from '@shared/data/paths'
 import type * as PhoneModule from '../../src/mobile/phone'
@@ -156,7 +147,7 @@ afterEach(async () => {
   delete (globalThis as { indexedDB?: unknown }).indexedDB
 })
 
-it('V-1: IndexedDB connection lost in the background – a change made after the return still goes to OneDrive and the line says it in Polish', async () => {
+it('P-1 (V-1): IndexedDB connection lost in the background – a change made after the return still goes to OneDrive and the line says it in Polish', async () => {
   await phone.startPhone(host, platform())
   expect(await phone.signIn()).toBe(true)
   await vi.waitFor(() => expect(state().found?.length).toBe(2))
@@ -178,12 +169,14 @@ it('V-1: IndexedDB connection lost in the background – a change made after the
   await phone.syncNow()
 
   const status = state().sync
-  // On fa5417cc: the run fails at the delta link's read – the push never starts; the line shows WebKit's English text.
   expect(drive.read(`${A}/${REQ}`)).toBe(changed)
   expect(status.message ?? '').not.toContain('Refresh the page')
+  // A new connection took over: the run went through, nothing asks for a restart.
+  expect(status.state).toBe('idle')
+  expect(state().message).toBeNull()
 })
 
-it('V-1: after the connection is lost, a change made here is neither in IndexedDB nor on OneDrive – the next start loses it', async () => {
+it('P-1 (V-1): after the connection is lost, a change made here is in IndexedDB (over a new connection) and on OneDrive – the next start has it', async () => {
   await phone.startPhone(host, platform())
   expect(await phone.signIn()).toBe(true)
   await vi.waitFor(() => expect(state().found?.length).toBe(2))
@@ -204,6 +197,5 @@ it('V-1: after the connection is lost, a change made here is neither in IndexedD
   const kept = (await new IdbVfsPersistence(fresh).load()).find((e) => e.path === `/rd/${REQ}`)
   const inDb = kept?.data ? new TextDecoder().decode(kept.data) : null
   const onDrive = drive.read(`${A}/${REQ}`)
-  // The change survives in at least one place (IndexedDB or OneDrive).
-  expect([inDb, onDrive]).toContain(changed)
+  expect({ inDb, onDrive }).toEqual({ inDb: changed, onDrive: changed })
 })

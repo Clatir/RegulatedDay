@@ -1,11 +1,5 @@
-// Docelowo: tests/mobile/ (np. tests/mobile/sync-base.test.ts albo dopisać do tests/mobile/sync.test.ts – ta sama atrapa OneDrive)
-// Uruchomienie: npx vitest run tests/mobile/sync-base.test.ts --reporter=dot
-// Na fa5417cc padają oba przypadki:
-//   (a) AssertionError: expected [ Array(1) ] to deeply equal []  (+ "requests/r1-IPHONE-20261021T101500.json")
-//       stan po pull: plik r1 = „telefon 1” (cofnięty), kopia = „telefon 2”, OneDrive = „telefon 1”
-//   (b) AssertionError: expected [ Array(1) ] to deeply equal []  (+ "requests/r1-IPHONE-20261021T101500.json")
-//       stan po pull: plik r1 = „komputer 2”, kopia = „telefon na komputer 2” – zmiana zrobiona dokładnie na treści z OneDrive
-// FS-1 (przegląd telefonu): telefon nie rozpoznaje własnego wysłania ani treści bazowej – fałszywa kopia -IPHONE-.
+// P-2 (review of the phone, FS-1): the phone knows its own upload whose answer was lost (`sent`) and the content its change
+// was made on (`base`) – neither is another device's change: no false copy `-IPHONE-`, the newest change goes up.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
@@ -53,7 +47,7 @@ beforeEach(async () => {
   rootId = drive.find(FOLDER)!.id
 })
 
-describe('FS-1: własne wysłanie i treść bazowa rekordu', () => {
+describe('P-2 (FS-1): własne wysłanie i treść bazowa rekordu', () => {
   it('(a) PUT doszedł, odpowiedź zginęła, druga zmiana przed pobraniem: bez kopii, na OneDrive najnowsza wersja telefonu', async () => {
     const first = await engineFor()
     await first.pull()
@@ -104,5 +98,52 @@ describe('FS-1: własne wysłanie i treść bazowa rekordu', () => {
     const pushed = await engine.push()
     expect([...pulled.copies, ...pushed.copies]).toEqual([])
     expect(drive.read(`${FOLDER}/${REQ}`)).toBe(record('telefon na komputer 2'))
+  })
+})
+
+describe('P-2: usunięcie po zgubionej odpowiedzi wysłania', () => {
+  /** The record's upload lands on OneDrive, its answer is lost; offline, the user removes the record. */
+  async function removedAfterLostAnswer(): Promise<void> {
+    const first = await engineFor()
+    await first.pull()
+    await vfs.writeFile(absOf(REQ), record('telefon 1'))
+    const http = drive.http
+    const lossy = await engineFor(async (req) => {
+      const res = await http(req)
+      if (req.method === 'PUT' && req.url.includes('r1.json')) throw new NetworkError('odpowiedź zginęła')
+      return res
+    })
+    await expect(lossy.push()).rejects.toBeInstanceOf(NetworkError)
+    expect(drive.read(`${FOLDER}/${REQ}`)).toBe(record('telefon 1'))
+    await vfs.rm(absOf(REQ))
+  }
+
+  it('pobranie, potem wysłanie: rekord nie wraca – usunięcie idzie na wersję, którą wysłał telefon', async () => {
+    await removedAfterLostAnswer()
+    const engine = await engineFor()
+    const pulled = await engine.pull()
+    expect(local(REQ)).toBeNull()
+    const pushed = await engine.push()
+    expect([...pulled.copies, ...pushed.copies]).toEqual([])
+    expect(drive.read(`${FOLDER}/${REQ}`)).toBeNull()
+    expect(engine.pending()).toBe(0)
+  })
+
+  it('od razu wysłanie (412 na starym znaczniku): rekord nie wraca – usunięcie powtórzone na wersji telefonu', async () => {
+    await removedAfterLostAnswer()
+    const engine = await engineFor()
+    await engine.push()
+    expect(drive.read(`${FOLDER}/${REQ}`)).toBeNull()
+    expect(local(REQ)).toBeNull()
+    expect(engine.pending()).toBe(0)
+  })
+
+  it('kontrola: komputer zmienił rekord po wysłaniu telefonu – usunięcie z telefonu nie kasuje jego wersji (wraca)', async () => {
+    await removedAfterLostAnswer()
+    drive.put(`${FOLDER}/${REQ}`, record('komputer'))
+    const engine = await engineFor()
+    await engine.push()
+    expect(drive.read(`${FOLDER}/${REQ}`)).toBe(record('komputer'))
+    expect(local(REQ)).toBe(record('komputer'))
   })
 })

@@ -1,15 +1,7 @@
-// Przegląd telefonu FV-1: połączenie z IndexedDB zerwane w tle (WebKit 273827/277615, dup. 309386 – proces sieciowy
-// WebKit zabity przy braku pamięci, „UnknownError: Connection to Indexed Database server lost”) – telefon nie otwiera bazy
-// ponownie ani nie wysyła zmian z pamięci; zmiana zrobiona po powrocie nie trafia ani na OneDrive, ani do bazy.
-// Docelowy katalog: tests/mobile/ (oprawa z tests/mobile/phone.test.ts, udawana baza z tests/mobile/fakeIdb.ts; tu
-// skopiowana, by plik działał samodzielnie). Zerwanie: transaction() na trzymanym połączeniu rzuca UnknownError.
-// Uruchomienie: npx vitest run tests/mobile/fv1-idb-zerwane.test.ts --reporter=dot
-// Na fa5417cc pada:
-//   AssertionError: zmiana „Kupić baterie po powrocie” zginęła: nie ma jej ani na OneDrive, ani w IndexedDB:
-//   expected false to be true
-// (quickAdd zwraca ok:true; linia synchronizacji: state 'error', message 'Connection to Indexed Database server lost.
-// Refresh the page to try again', pending 1). Przyczyna: phone.ts storage() otwiera bazę raz i nie podpina
-// onPersistError; scheduler.run() woła pull() przed push(), a pull() zaczyna od state.get('deltaLink') (engine.ts:445).
+// P-1 (review of the phone, FV-1): the phone's IndexedDB lost for good (every transaction of every connection fails – WebKit's
+// network process gone, 273827/277615): a change made after the return still goes to OneDrive (D834 – the push goes when the
+// storage refuses), then the red bar asks for a restart; a storage that works again takes it away. A storage that did not
+// open at the start is said at once. Real phone.ts and idb.ts over FakeIdb.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as PhoneModule from '../../src/mobile/phone'
 import type { PhoneHost } from '../../src/mobile/host/host'
@@ -127,8 +119,9 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-describe('FV-1: połączenie z IndexedDB zerwane w tle', () => {
-  it('zmiana po powrocie idzie na OneDrive albo zostaje w bazie po ponownym starcie', async () => {
+describe('P-1 (FV-1): połączenie z IndexedDB zerwane w tle', () => {
+  /** Connected, to the background (everything sent), the storage lost for good, back in front: a task added. */
+  async function addedAfterLoss(): Promise<{ ok: boolean }> {
     await phone.startPhone(host, platform())
     expect(await phone.signIn()).toBe(true)
     await vi.waitFor(() => expect(state().found?.length).toBe(1))
@@ -152,9 +145,12 @@ describe('FV-1: połączenie z IndexedDB zerwane w tle', () => {
     await phone.syncNow().catch(() => undefined)
     await tick(2000)
     await phone.syncNow().catch(() => undefined)
-    const sync = state().sync
-    const sent = onDrive(TITLE)
+    return added
+  }
 
+  it('zmiana po powrocie idzie na OneDrive albo zostaje w bazie po ponownym starcie', async () => {
+    const added = await addedAfterLoss()
+    const sent = onDrive(TITLE)
     // iOS kills the app (or the user closes it after the error): a new start with a working connection.
     lost = false
     const kept = await inDb(TITLE)
@@ -162,4 +158,25 @@ describe('FV-1: połączenie z IndexedDB zerwane w tle', () => {
     // Either sent or kept – otherwise the change is gone.
     expect(sent || kept, `zmiana „${TITLE}” zginęła: nie ma jej ani na OneDrive, ani w IndexedDB`).toBe(true)
   }, 60_000)
+
+  it('D834: pamięć nie wraca – zmiany idą na OneDrive, potem czerwony pasek „zamknij i otwórz”; pamięć działa znowu – pasek znika', async () => {
+    await addedAfterLoss()
+    expect(onDrive(TITLE)).toBe(true)
+    const sync = state().sync
+    expect(sync).toMatchObject({ state: 'error', pending: 0 })
+    expect(sync.message).toMatch(/^Pamięć telefonu/)
+    expect(state().message).toBe(phone.STORAGE_RESTART)
+    // The storage works again (a new connection): the next run keeps what memory has, the bar goes.
+    lost = false
+    await phone.syncNow()
+    expect(state().sync.state).toBe('idle')
+    expect(state().message).toBeNull()
+    expect(await inDb(TITLE)).toBe(true)
+  }, 60_000)
+
+  it('pamięć nie otworzyła się przy starcie: lustro w pamięci od razu z czerwonym paskiem (D834)', async () => {
+    delete (globalThis as { indexedDB?: unknown }).indexedDB
+    await phone.startPhone(host, platform())
+    expect(state().message).toBe(phone.STORAGE_RESTART)
+  })
 })
