@@ -482,13 +482,15 @@ describe('poprawki po przeglądzie TEL6', () => {
     expect(onMove).not.toHaveBeenCalled()
   })
 
-  it('touchmove anulowany tylko w ekranie z chwytem (oś), nie poza nim', () => {
+  it('touchmove poza ekranem z chwytem (osią) – przeglądarki, gdy nic nie jest chwycone; w chwycie anulowany i tam (drugi palec)', () => {
     mount(axis({}))
     touch(tileA(), 'pointerdown', 50, 100)
+    expect(touchMove(document.body)).toBe(false)
     hold()
     expect(touchMove(tileA())).toBe(true)
-    expect(touchMove(document.body)).toBe(false)
+    expect(touchMove(document.body)).toBe(true)
     touch(tileA(), 'pointerup', 50, 100)
+    expect(touchMove(document.body)).toBe(false)
   })
 
   it('komputer z ekranem dotykowym: palec nad prawą połową kafelka osi – kursor ⇄ jak dotąd (bramka `compact`)', () => {
@@ -636,7 +638,7 @@ describe('kolumny i Kalendarz – poprawki po przeglądzie TEL6', () => {
     expect(a.style.cursor).toBe(SWAP_CURSOR)
   })
 
-  it('Kalendarz: przytrzymany dzień anuluje touchmove w siatce miesiąca, nie poza nią', () => {
+  it('Kalendarz: przytrzymany dzień anuluje touchmove w siatce miesiąca i poza nią (drugi palec); bez przytrzymania – nic', () => {
     function Month() {
       const selection = useSelection({ order: ['2026-11-17', '2026-11-18'], arrows: 'grid' })
       return createElement(MonthGrid, { month: '2026-11', today: '2026-11-18', selection, onContext: () => undefined, onOpen: () => undefined, cell: () => ({ tone: null, marks: null }) })
@@ -645,11 +647,100 @@ describe('kolumny i Kalendarz – poprawki po przeglądzie TEL6', () => {
     const cell = q('day-2026-11-18')!
     touch(cell, 'pointerdown', 30, 30)
     expect(touchMove(cell)).toBe(false)
+    expect(touchMove(document.body)).toBe(false)
     hold()
     expect(touchMove(cell)).toBe(true)
-    expect(touchMove(document.body)).toBe(false)
+    expect(touchMove(document.body)).toBe(true)
     touch(cell, 'pointerup', 30, 30)
     expect(touchMove(cell)).toBe(false)
+    expect(touchMove(document.body)).toBe(false)
+  })
+})
+
+describe('poprawki drugiej rundy przeglądu TEL6', () => {
+  const TODAY = '2026-11-18'
+  const DATES = ['2026-11-17', TODAY, '2026-11-19']
+  const COL_TOP = 100
+  const colLeft = (i: number) => 60 + i * 100
+  const named = { categoryId: 'inne', variantId: null, routine: null, requests: [], note: '', origin: 'user' as const, sourceId: null }
+  const block = (id: string, startMin: number, endMin: number, o: Partial<HorizonBlock> = {}): HorizonBlock => ({ id, named, categoryId: 'inne', startMin, endMin, state: 'planned', outsidePlan: false, background: false, ...o })
+  const day = (date: string, blocks: HorizonBlock[]): HorizonDay => ({ date, when: date < TODAY ? 'past' : date === TODAY ? 'today' : 'future', read: 'full', dayType: null, templateId: null, frozen: false, blocks, wakeMin: null, bedtimeMin: null, boundary: null, extensionMin: 0, regen: null, studyMin: 0, sessions: { clean: 0, extended: 0, outsidePlan: 0 }, energy: null, budget: null })
+  const days = (): HorizonDay[] => [day(DATES[0]!, []), day(TODAY, [block('a', 600, 660, { movable: true })]), day(DATES[2]!, [block('f', 840, 900, { fixed: true })])]
+  const ppm = THREE_DAYS_PPM
+  const aTop = COL_TOP + (600 - 360) * ppm
+  // How far the columns are scrolled sideways (px; a positive shift – the columns moved to the right).
+  let shift = 0
+  beforeEach(() => {
+    shift = 0
+    vi.mocked(moveWeekBlock).mockReset()
+    vi.mocked(moveWeekBlock).mockResolvedValue({ status: 'saved', push: null, pushed: 0 })
+    useData.setState({ view: { today: TODAY, allDay: [], computers: [] } as unknown as DataView })
+    useUi.setState({ page: 'week', day: null, toasts: [] })
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const id = this.getAttribute('data-testid') ?? ''
+      if (id === 'week-body') return rect(60 + shift, COL_TOP, 400, 2000)
+      const col = DATES.findIndex((d) => id === `week-col-${d}`)
+      if (col >= 0) return rect(colLeft(col) + shift, COL_TOP, 96, 2000)
+      if (id === `week-block-${TODAY}-a`) return rect(colLeft(1) + shift, aTop, 96, 60 * ppm)
+      return rect(0, 0, 0, 0)
+    })
+  })
+  afterEach(() => useWeekPush.setState({ line: null }))
+  const grid = () => createElement(DayGrid, { days: days(), from: 360, to: 1320, ppm, mode: '3days', openCard: null, onCardOpened: () => undefined })
+  /** Block „a” of today held and dragged to tomorrow two hours later (the band there). */
+  const dragAToTomorrow = () => {
+    touch(q(`week-block-${TODAY}-a`)!, 'pointerdown', colLeft(1) + 20, aTop + 8)
+    hold()
+    touch(window, 'pointermove', colLeft(1) + 20, aTop + 30)
+    touch(window, 'pointermove', colLeft(2) + 20, aTop + 120 * ppm + 8)
+    expect(q('week-drop')!.getAttribute('data-start')).toBe('720')
+  }
+
+  it('kolumny: chwyt przeciąganego bloku zakończony nowym palcem (ten sam palec jeszcze raz – jego puszczenie zginęło) – nic nie zapisane, dotknięcie bloku otwiera jego dzień', () => {
+    mount(grid())
+    dragAToTomorrow()
+    const f = q(`week-block-${DATES[2]}-f`)!
+    touch(f, 'pointerdown', colLeft(2) + 20, 300)
+    expect(q('week-drop')).toBeNull()
+    expect(q('week-grid')!.getAttribute('data-dragging')).toBeNull()
+    touch(f, 'pointerup', colLeft(2) + 20, 300)
+    click(f, { clientX: colLeft(2) + 20, clientY: 300 })
+    expect(useUi.getState().page).toBe('today')
+    expect(useUi.getState().day).toBe(DATES[2])
+    expect(moveWeekBlock).not.toHaveBeenCalled()
+  })
+
+  it('oś: chwyt zakończony nowym palcem (ten sam palec jeszcze raz) – nic nie przesunięte, dotknięcie innego bloku go otwiera', () => {
+    const onSelect = vi.fn()
+    const onMove = vi.fn()
+    const onCopy = vi.fn()
+    const b: TimelineItem = { ...item, id: 'b', startMin: 720, endMin: 780, title: 'B' }
+    mount(axis({ onSelect, onMove, onCopy, items: [item, b] }))
+    touch(tileA(), 'pointerdown', 50, 100)
+    hold()
+    touch(tileA(), 'pointermove', 50, 120)
+    touch(tileA(), 'pointermove', 50, 155)
+    expect(q('grab-copy')).not.toBeNull()
+    const tb = q('block-b')!
+    touch(tb, 'pointerdown', 50, 300)
+    expect(q('grab-copy')).toBeNull()
+    touch(tb, 'pointerup', 50, 300)
+    click(tb, { clientX: 50, clientY: 300 })
+    expect(onSelect).toHaveBeenCalledWith('b', { ctrl: false, shift: false })
+    expect(onMove).not.toHaveBeenCalled()
+    expect(onCopy).not.toHaveBeenCalled()
+  })
+
+  it('kolumny przewinięte w trakcie chwytu nie przy krawędzi (np. drugim palcem) – czytane od nowa: upuszczenie na dzień pod palcem', async () => {
+    mount(grid())
+    dragAToTomorrow()
+    // The columns scrolled 100 px to the right: today's column is now under the finger.
+    shift = 100
+    act(() => void q('week-body')!.dispatchEvent(new Event('scroll')))
+    touch(window, 'pointermove', colLeft(2) + 20, aTop + 120 * ppm + 9)
+    touch(window, 'pointerup', colLeft(2) + 20, aTop + 120 * ppm + 9)
+    expect(moveWeekBlock).toHaveBeenCalledWith(expect.objectContaining({ blockId: 'a', from: TODAY, to: TODAY, startMin: 720 }))
+    await act(async () => undefined)
   })
 })
 

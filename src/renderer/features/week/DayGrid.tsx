@@ -349,8 +349,8 @@ export function DayGrid({
   }, [byKey, openWait.waiting])
   /** The rectangle a column has on the screen; null when it is not there. */
   const columnRect = (i: number): DOMRect | null => bodyRef.current?.querySelector(`[data-testid="week-col-${days[i]?.date}"]`)?.getBoundingClientRect() ?? null
-  // The columns do not move while a drag goes on: their rectangles are read once, when the pointer first asks – with the
-  // column's distance from the top of the grid's body (`off`), so that a page scrolled meanwhile is followed by one read of the body.
+  // The columns' rectangles are read when the pointer first asks – with the column's distance from the top of the grid's body (`off`), so that a page
+  // scrolled meanwhile is followed by one read of the body – and anew after any scroll while a block is held (`liftBlock`: sideways too).
   type ColumnBox = { left: number; right: number; off: number }
   const rects = useRef<ColumnBox[] | null>(null)
   const readRects = (): ColumnBox[] => {
@@ -585,11 +585,12 @@ export function DayGrid({
         group.context(date, b.id, at)
       },
       onScroll: () => rerun.current?.(),
-      // The press cancelled (the browser took the touch, the tile gone from the page – its release never comes to the window): the lift with it.
-      onEnd: (how) => {
+      // The press cancelled (the browser took the touch, the tile gone from the page – its release never comes to the window): the lift with it. Ended by a
+      // new finger down (`pressed`) – no mute: the click after it is that finger's (muted, its tap would open nothing).
+      onEnd: (how, pressed) => {
         const h = lift.current
         if (how !== 'cancel' || !h?.touch || h.pointer !== pointerId) return
-        if (h.moved) muteClick()
+        if (h.moved && !pressed) muteClick()
         stop()
         clearDrops()
       }
@@ -761,17 +762,23 @@ export function DayGrid({
       stop()
       clearDrops()
     }
+    // Any scroll while held (the page, the columns sideways – TEL6: also one no finger of the drag made): the columns' rectangles are read anew at the next move.
+    const scrolled = () => {
+      rects.current = null
+    }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', cancel)
     window.addEventListener('keydown', escape, true)
     window.addEventListener('keyup', escape, true)
+    window.addEventListener('scroll', scrolled, true)
     unlisten.current = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', cancel)
       window.removeEventListener('keydown', escape, true)
       window.removeEventListener('keyup', escape, true)
+      window.removeEventListener('scroll', scrolled, true)
     }
     return true
   }
