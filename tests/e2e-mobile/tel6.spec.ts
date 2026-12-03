@@ -107,32 +107,36 @@ async function finger(page: Page, browserName: string): Promise<Finger> {
       }
     }
   }
+  // The fingers' pointers: never 1 – the mouse's own, always there (a pointer's id is unique among the active ones); WebKit moves its mouse after a
+  // scroll (the hover of what is under it now) – with the id 1 a finger would jump there.
+  const FIRST = 2
+  const SECOND = 3
   const fire = (type: string, x: number, y: number, id: number, same: boolean) =>
     page.evaluate(
-      ([type, x, y, id, same]) => {
+      ([type, x, y, id, same, first]) => {
         const w = window as unknown as { __rdFinger?: Element | null }
         const target = same && w.__rdFinger ? w.__rdFinger : document.elementFromPoint(x, y)
-        if (type === 'pointerdown' && id === 1) w.__rdFinger = target
-        target?.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1, bubbles: true, cancelable: true }))
+        if (type === 'pointerdown' && id === first) w.__rdFinger = target
+        target?.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === first, clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1, bubbles: true, cancelable: true }))
       },
-      [type, x, y, id, same] as const
+      [type, x, y, id, same, FIRST] as const
     )
   return {
     down: async (x, y) => {
       at = { x, y }
-      await fire('pointerdown', x, y, 1, false)
+      await fire('pointerdown', x, y, FIRST, false)
     },
     move: async (x, y, steps = 6) => {
       const from = at
       for (let k = 1; k <= steps; k++) {
         at = { x: from.x + ((x - from.x) * k) / steps, y: from.y + ((y - from.y) * k) / steps }
-        await fire('pointermove', at.x, at.y, 1, true)
+        await fire('pointermove', at.x, at.y, FIRST, true)
       }
     },
-    up: async () => void (await fire('pointerup', at.x, at.y, 1, true)),
+    up: async () => void (await fire('pointerup', at.x, at.y, FIRST, true)),
     tap2: async (x, y) => {
-      await fire('pointerdown', x, y, 2, false)
-      await fire('pointerup', x, y, 2, false)
+      await fire('pointerdown', x, y, SECOND, false)
+      await fire('pointerup', x, y, SECOND, false)
     }
   }
 }

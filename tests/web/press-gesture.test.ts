@@ -251,7 +251,7 @@ describe('hak usePressGesture', () => {
     expect(press.phase()).toBe('dragging')
     fire('pointerup', 10, 140, 7)
     expect(onMenu).not.toHaveBeenCalled()
-    expect(onEnd).toHaveBeenCalledWith('drop')
+    expect(onEnd).toHaveBeenCalledWith('drop', false)
   })
 
   it('przytrzymanie, które niczego nie chwyta – ruch palca nie przeciąga i nie przewija przy krawędzi; puszczenie – menu', () => {
@@ -282,19 +282,25 @@ describe('hak usePressGesture', () => {
     fire('pointermove', 10, 130)
     act(() => void vi.advanceTimersByTime(HOLD_MS * 2))
     expect(onHold).not.toHaveBeenCalled()
-    expect(onEnd).toHaveBeenCalledWith('scroll')
+    expect(onEnd).toHaveBeenCalledWith('scroll', false)
     expect(touchMove(el)).toBe(false)
   })
 
-  it('touchmove anulowany tylko w ekranie z gestem (jego korzeń `area`), nie w całym oknie', () => {
+  it('touchmove poza ekranem z gestem (jego korzeniem `area`) jest przeglądarki – poza przytrzymaniem; w przytrzymaniu anulowany i tam (drugi palec)', () => {
     const press = mount(true)
     const el = tile()
-    held(press, el)
-    expect(touchMove(el)).toBe(true)
     // A touch begun elsewhere (the bottom menu, a sheet) – its pan is the browser's.
     const other = document.createElement('div')
     document.body.append(other)
+    expect(press.start({ pointerId: 1, pointerType: 'touch', clientX: 10, clientY: 100 }, { el, axes: 'y', onHold: () => true })).toBe(true)
     expect(touchMove(other)).toBe(false)
+    act(() => void vi.advanceTimersByTime(HOLD_MS))
+    expect(touchMove(el)).toBe(true)
+    // A second finger begun outside the screen's root while a block is held: its pan would scroll the view under the held finger.
+    expect(touchMove(other)).toBe(true)
+    fire('pointerup', 10, 100)
+    expect(touchMove(other)).toBe(false)
+    expect(touchMove(el)).toBe(false)
     other.remove()
   })
 
@@ -308,11 +314,12 @@ describe('hak usePressGesture', () => {
       el.remove()
       act(() => void el.dispatchEvent(new Event('touchend', { bubbles: true })))
       expect(press.phase()).toBe('idle')
-      expect(onEnd).toHaveBeenCalledWith('cancel')
+      expect(onEnd).toHaveBeenCalledWith('cancel', false)
       // No menu of a block that is gone.
       expect(onMenu).not.toHaveBeenCalled()
       const next = tile()
       expect(touchMove(next)).toBe(false)
+      expect(touchMove(document.body)).toBe(false)
       held(press, next)
       expect(touchMove(next)).toBe(true)
       fire('pointerup', 10, 100)
@@ -362,6 +369,91 @@ describe('hak usePressGesture', () => {
       fire('pointerdown', 50, 50, 1, document.body)
       expect(press.phase()).toBe('idle')
       expect(touchMove(next)).toBe(false)
+    })
+
+    it('naciśnięcie zakończone nowym palcem (ten sam palec jeszcze raz, inny przy zniknięciu kafelka) – klik tego palca nie jest połykany', () => {
+      const press = mount(true)
+      const el = tile()
+      const onEnd = vi.fn()
+      held(press, el, { onEnd })
+      const onClick = vi.fn()
+      const next = tile()
+      next.addEventListener('click', onClick)
+      // The same finger down again on another tile (its release never heard): the old press is over – the tap that follows is a click.
+      fire('pointerdown', 50, 50, 1, next)
+      expect(press.phase()).toBe('idle')
+      fire('pointerup', 50, 50, 1, next)
+      next.dispatchEvent(clickOf())
+      expect(onClick).toHaveBeenCalledTimes(1)
+      // The screen hears it was a new finger (no mute of its own either).
+      expect(onEnd).toHaveBeenCalledWith('cancel', true)
+      // Another finger down by a tile gone from the page – the same.
+      held(press, next)
+      next.remove()
+      const third = tile()
+      third.addEventListener('click', onClick)
+      fire('pointerdown', 60, 60, 3, third)
+      expect(press.phase()).toBe('idle')
+      fire('pointerup', 60, 60, 3, third)
+      third.dispatchEvent(clickOf())
+      expect(onClick).toHaveBeenCalledTimes(2)
+    })
+
+    it('kafelek zniknął przed upływem przytrzymania – nic nie jest chwytane (`onHold` nie przychodzi), naciśnięcie się kończy', () => {
+      const press = mount(true)
+      const el = tile('pan-y')
+      const onHold = vi.fn(() => true)
+      const onEnd = vi.fn()
+      expect(press.start({ pointerId: 1, pointerType: 'touch', clientX: 10, clientY: 100 }, { el, axes: 'y', onHold, onEnd })).toBe(true)
+      el.remove()
+      act(() => void vi.advanceTimersByTime(HOLD_MS))
+      expect(onHold).not.toHaveBeenCalled()
+      expect(press.phase()).toBe('idle')
+      expect(onEnd).toHaveBeenCalledWith('cancel', false)
+      expect(el.style.touchAction).toBe('pan-y')
+      const next = tile()
+      expect(touchMove(next)).toBe(false)
+      expect(touchMove(document.body)).toBe(false)
+      // Nothing was held: the next tap is a click.
+      const onClick = vi.fn()
+      next.addEventListener('click', onClick)
+      next.dispatchEvent(clickOf())
+      expect(onClick).toHaveBeenCalledTimes(1)
+    })
+
+    it('kafelek zniknął w trakcie przewijania przy krawędzi – widok nie przewija się dalej, naciśnięcie się kończy', () => {
+      const frames: FrameRequestCallback[] = []
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb))
+      vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined)
+      const press = mount(true)
+      // The view that scrolls (600 px of 2000) with the tile in it.
+      const box = document.createElement('div')
+      box.style.overflowY = 'auto'
+      Object.defineProperties(box, { scrollHeight: { value: 2000 }, clientHeight: { value: 600 } })
+      box.getBoundingClientRect = () => ({ left: 0, top: 0, right: 400, bottom: 600, width: 400, height: 600, x: 0, y: 0, toJSON: () => ({}) })
+      document.querySelector('[data-testid="probe"]')!.append(box)
+      const el = document.createElement('button')
+      box.append(el)
+      const onScroll = vi.fn()
+      const onEnd = vi.fn()
+      held(press, el, { onScroll, onEnd })
+      // Dragged down to the bottom band of the view: it scrolls a frame at a time.
+      fire('pointermove', 10, 590)
+      expect(press.phase()).toBe('dragging')
+      expect(frames).toHaveLength(1)
+      act(() => frames.shift()!(0))
+      const top = box.scrollTop
+      expect(top).toBeGreaterThan(0)
+      expect(onScroll).toHaveBeenCalledTimes(1)
+      expect(frames).toHaveLength(1)
+      // The day read anew: the tile is gone – the next frame scrolls nothing and ends the press.
+      el.remove()
+      act(() => frames.shift()!(0))
+      expect(box.scrollTop).toBe(top)
+      expect(onScroll).toHaveBeenCalledTimes(1)
+      expect(frames).toHaveLength(0)
+      expect(press.phase()).toBe('idle')
+      expect(onEnd).toHaveBeenCalledWith('cancel', false)
     })
   })
 
