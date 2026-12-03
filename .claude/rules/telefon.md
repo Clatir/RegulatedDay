@@ -27,7 +27,7 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   folder pod `/rd`, stan folderu pod `/state`, T4061, T4062). Moduły Node – `src/mobile/node/` przez aliasy
   `scripts/mobile-aliases.mjs` (build i Vitest `mobile`); `zlib`, strumienie, `child_process` – „nie działa na telefonie”.
 - Synchronizacja `sync/` (Graph): zakres lustra `mirrored` (T4063 – 98 dni logów, `.history/.removed/`, załączniki na
-  żądanie), pliki jednego urządzenia bez `If-Match`, rekordy z `If-Match`, konflikt → `-IPHONE-<czas>` (T4064), 404 delty
+  żądanie), pliki jednego urządzenia bez `If-Match`, rekordy z `If-Match`, `push` – od najstarszej zmiany, własna obecność `.presence/` na końcu (po logach, T4045), konflikt → `-IPHONE-<czas>` (T4064), 404 delty
   = `RootGoneError` (T4065). Logowanie PKCE, `regulatedday://auth`, klient `VITE_RD_CLIENT_ID` (T4066, T4069). Wybór folderu –
   `sync/folders.ts` (D811, T4067). Pobranie: drzewo folderów tylko z udanym końcem, pliki rozstrzygane po id (T4070–T4072);
   błąd jednego pliku pominięty i zgłoszony, pobranie ponawiane (`retryDownloads`), > 4 MiB – sesja wysyłania (T4073, T4074);
@@ -40,7 +40,8 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
 - Host (TEL3, T4160–T4199): `host/host.ts` `PhoneHost` = `window.rd` – `DataHub` z `device: 'phone'` nad `/rd` (stan `/state`), te same
   obsługi danych co IPC PC (`main/data/dataApi.ts`, `DATA_CHANNELS` – nowy kanał danych dopisz tam, nie w `index.ts`), `WidgetEngine`
   (pasek okna – timer); funkcje tylko PC – wartości neutralne (`PC_ONLY` przy kreatorze). Pierwszy plan: `keepUsed` (≤ co 30 s, sprawdzane co 15 s, zegarem
-  folderu – ten mierzy `hub.seen`, T4188, T4197; dotyk), tło: `toBackground` (`noteIdle`, `presence.tick(true)`, plan powiadomień), potem
+  folderu – ten mierzy `hub.seen`, T4188, T4197; bez `presence.first`), dotyk (`touch` – też `noteFirstPresence`, D822), tło: `toBackground`
+  (`noteIdle`, `log.flush()` przed `presence.tick(true)` – obecność nie wskazuje zdarzenia, którego nie ma w logu, T4045; plan powiadomień), potem
   `vfs.flushed()` i wysłanie (`phone.ts`; `turn` – powrót w trakcie nie zatrzymuje harmonogramu, T4177). Logi dnia spoza okna 98 dni –
   `fetchDayLogs` przed `dayData` (odmowa bez sieci), przed `weekView`/`daysView`/`monthView`/`ritual`/`casesRitual`/`dayRuns`/`caseDays`/
   `monthEvents` (bez odmowy); bez granic (`stats('all')`, `searchDays`) – nic samo: linia „Dni starsze niż 98 dni…” z „Pobierz (N dni)” (`components/OldLogsLine`

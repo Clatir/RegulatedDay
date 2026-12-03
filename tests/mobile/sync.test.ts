@@ -366,6 +366,39 @@ describe('telefon: zmiany z telefonu na OneDrive', () => {
     expect(s.drive.read(`${FOLDER}/${log}`)).toBe('{"n":5}\n')
   })
 
+  it('logi telefonu idą przed jego obecnością – także zmienione po niej i w nowym folderze dnia (obecność nie wyprzedza logu, który wskazuje, T4045)', async () => {
+    await s.engine.pull()
+    s.drive.autoFolders = false
+    const day = '2026-10-22'
+    const log = paths.log(day, PHONE)
+    const pres = paths.presence(PHONE)
+    // The log, then the presence naming its next line, then the log with that line (the presence's change is the older one).
+    await writeHere(log, '{"n":5}\n')
+    await writeHere(pres, JSON.stringify({ computer: PHONE, lastEvents: { [day]: 6 } }))
+    await s.vfs.appendFile(absOf(log), '{"n":6}\n')
+    await writeHere(REQ, record('telefon'))
+    s.drive.log.length = 0
+    // The run stops after its first file (no connection – the folder of the new day made on the way): what went up first is what OneDrive has.
+    const http = s.drive.http
+    let first: string | null = null
+    const engine = await engineFor(s, {
+      http: async (req) => {
+        const path = new URL(req.url).pathname
+        if (req.method === 'PUT' && (first ??= path) !== path) throw new NetworkError('brak sieci')
+        return http(req)
+      }
+    })
+    await expect(engine.push()).rejects.toBeInstanceOf(NetworkError)
+    expect(s.drive.read(`${FOLDER}/${pres}`)).toBeNull()
+    expect(s.drive.read(`${FOLDER}/${log}`)).toBe('{"n":5}\n{"n":6}\n')
+    // The next run: the rest in its order, the presence last.
+    s.drive.log.length = 0
+    await s.engine.push()
+    const order = s.drive.log.filter((l) => l.startsWith('PUT')).map((l) => (l.includes(PHONE) ? 'presence' : l.includes('r1') ? 'record' : l))
+    expect(order).toEqual(['record', 'presence'])
+    expect(s.drive.read(`${FOLDER}/${pres}`)).toContain('"2026-10-22":6')
+  })
+
   it('usunięty na telefonie w trakcie wysyłania – usunięty i na OneDrive', async () => {
     await s.engine.pull()
     const rel = paths.record('request', 'r3')

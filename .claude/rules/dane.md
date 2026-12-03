@@ -25,7 +25,8 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
 - Telefon (D805, D806, D809, D810, D822, T4001): `DataFolder.open({ device: 'phone' })` (też `ServiceOptions`/`HubOptions.device`; domyślnie
   `'pc'`) – obecność z `device`, brak pola = PC (`presenceFrom`, `deviceOf`). Telefon nigdy nie jest obecnością przy komputerze: bez
   `observe.*`, `gap.*`, `lastUse`/`lastOutsideInput`, `regenPresent` = false (`atComputer` w `folder.ts`). `presence.first` pisze (D822:
-  `noteInput` hosta na pierwszym planie, raz w dobie) – obecność w dniu dla rytuału, zamrażania, podsumowań, okna korekty i „Reakcji na
+  `noteFirstPresence` z działania – dotyk w hoście, raz w dobie, błąd dziennika → wpis w logu i ponowienie przy następnym działaniu; `noteInput`
+  hosta – otwarcie, powrót, odświeżanie „used” – z `firstPresence: false`, najpierw obecność) – obecność w dniu dla rytuału, zamrażania, podsumowań, okna korekty i „Reakcji na
   rezerwę”, czytana tak samo przez każdą wersję (bez `RULES_VERSION`); energia, regeneracja i aktywność czytają tylko `observe.*`/`gap.*`. Telefon poza
   pierwszym planem (stan ≠ `used`) liczy się jak zamknięty (`countsClosed`: prowadzenie, dźwięk – też własny `self.state`, `waitingFor`,
   `mayFreeze`, „Brak zmian z …”, wiersz „w tle”); `minuteGate` nie czeka na jego obecność, ale czeka na jego ostatnie zdarzenie (T4023);

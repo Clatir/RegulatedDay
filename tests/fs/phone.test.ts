@@ -7,7 +7,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { marketDay } from '@shared/calendar/holidays'
 import { readLogText } from '@shared/data/logText'
 import { paths } from '@shared/data/paths'
@@ -41,7 +41,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }))
 /** Both devices on one folder and one clock (the sync with delays – tests/sim/pc-phone.test.ts). */
 function world(at = '10:00') {
   let now = placeLogical(DAY, Number(at.split(':')[0]) * 60 + Number(at.split(':')[1]))
-  const open = (computer: string, device: 'pc' | 'phone', o: { idleSeconds?: () => number; oneDriveRunning?: () => boolean; ritualFrom?: string } = {}) =>
+  const open = (computer: string, device: 'pc' | 'phone', o: { idleSeconds?: () => number; oneDriveRunning?: () => boolean; ritualFrom?: string; log?: (level: 'info' | 'warn' | 'error', msg: string) => void } = {}) =>
     DataFolder.open({
       fs: nodeFs,
       dataDir,
@@ -265,6 +265,38 @@ describe('dzień, w którym działałeś na telefonie, jest dniem z obecnością
     again.noteInput(w.now, false)
     await again.check()
     expect(firsts(PH, addDays(DAY, 1)).map((e) => (e as { at: number }).at)).toEqual([w.now])
+  })
+
+  it('samo bycie na pierwszym planie (`firstPresence: false`) odświeża obecność „used”, bez pierwszej obecności dnia; działanie – raz (D822)', async () => {
+    const w = world()
+    const phone = await w.open(PH, 'phone')
+    phone.noteInput(w.now, false, { firstPresence: false })
+    expect(phone.presence.own).toMatchObject({ state: 'used', lastPresence: w.now })
+    await phone.check()
+    expect(firsts(PH)).toEqual([])
+    w.now += 1000
+    phone.noteFirstPresence(w.now)
+    phone.noteFirstPresence(w.now + 1000)
+    await phone.check()
+    expect(firsts(PH).map((e) => (e as { at: number }).at)).toEqual([w.now])
+  })
+
+  it('dziennik odmówił zapisu pierwszej obecności: obecność telefonu już „used”, wpis w logu aplikacji, bez wyjątku – zapisze ją następne działanie (D822)', async () => {
+    const w = world()
+    const said: string[] = []
+    const phone = await w.open(PH, 'phone', { log: (_level, msg) => void said.push(msg) })
+    const append = vi.spyOn(phone, 'append').mockImplementationOnce(() => {
+      throw new Error('EIO: dziennik niedostępny')
+    })
+    expect(() => phone.noteInput(w.now, false)).not.toThrow()
+    expect(phone.presence.own).toMatchObject({ state: 'used', lastPresence: w.now })
+    expect(said.some((m) => m.includes('pierwsza obecność dnia') && m.includes('EIO'))).toBe(true)
+    expect(phone.log.ownEvents(DAY).filter((e) => e.k === 'presence.first')).toEqual([])
+    append.mockRestore()
+    w.now += 60_000
+    phone.noteInput(w.now, false)
+    await phone.check()
+    expect(firsts(PH).map((e) => (e as { at: number }).at)).toEqual([w.now])
   })
 
   it('dzień tylko z telefonem (PC zamknięty): niezamknięty z obecnością, w tygodniu nie wolny, na Stronie B z miarą, zamraża się nie jako wolny', async () => {

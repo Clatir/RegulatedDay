@@ -236,7 +236,8 @@ export class SyncEngine {
 
   /**
    * The user's changes still to go up – the one count of the sync's line and of the question before another folder or signing
-   * out (T4365). A presence is none: only this phone's own is ever written here, again at every opening and touch (T4192).
+   * out (T4365). The file of a presence (`.presence/`) is none: only this phone's own is ever written here, again at every opening
+   * and touch (T4192). The day's first presence is a line of its log – one not sent yet counts as any line of it (D825, T4044).
    */
   pending(): number {
     return this.d.vfs.dirtyEntries().filter((e) => {
@@ -643,15 +644,22 @@ export class SyncEngine {
   }
 
   /**
-   * The changes made here sent to OneDrive, the oldest first. A change OneDrive refuses (too large, locked, no access…)
-   * is reported (`failed`) and stays to be sent – the next ones still go; no connection, the token and the server's
-   * trouble stop the run.
+   * The changes made here sent to OneDrive, the oldest first – the phone's presence after all of them: it names the day's last
+   * event of its log (`lastEvents`), and a presence there ahead of its log would hold a computer's freeze of that day (T4045) –
+   * also when the log changed after it or its new day's folder is made on the way. A change OneDrive refuses (too large,
+   * locked, no access…) is reported (`failed`) and stays to be sent – the next ones still go; no connection, the token and the
+   * server's trouble stop the run.
    */
   async push(): Promise<PushResult> {
     let sent = 0
     const copies: string[] = []
     const failed: FailedFile[] = []
-    for (const listed of this.d.vfs.dirtyEntries()) {
+    const dirty = this.d.vfs.dirtyEntries()
+    const isPresence = (e: StoredEntry) => {
+      const rel = relOf(e.path)
+      return rel != null && placeOf(rel) === 'presence'
+    }
+    for (const listed of [...dirty.filter((e) => !isPresence(e)), ...dirty.filter(isPresence)]) {
       const rel = relOf(listed.path)
       if (rel == null) continue
       const e = this.d.vfs.get(listed.path)

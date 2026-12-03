@@ -431,7 +431,8 @@ async function forgetMirror(): Promise<void> {
 
 /**
  * Changes not on OneDrive yet (signing out, another folder would lose them) – the sync engine's one count, the same the sync's
- * line shows (T4365). The phone's own presence is not one – it is written again at every opening (a touch writes it any moment, T4192).
+ * line shows (T4365). The phone's own file of presence (`.presence/`) is not one – it is written again at every opening (a touch writes it
+ * any moment, T4192); the day's first presence, a line of its log, is (D825, T4044).
  */
 export function pendingChanges(): number {
   return need().engine?.pending() ?? 0

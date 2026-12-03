@@ -409,7 +409,8 @@ export class PhoneHost {
 
   /**
    * In use on the foreground: „used” at most every `USE_EVERY_MS` (forced – at once, the app back in front), in the folder's
-   * clock – the one `hub.seen` measures the presence with (T4188).
+   * clock – the one `hub.seen` measures the presence with (T4188). Being in front is no action of yours: no first presence of
+   * the day (D822 – only `touch`).
    */
   keepUsed(force = false): void {
     const f = this.folder()
@@ -417,12 +418,17 @@ export class PhoneHost {
     const now = f.clock.now()
     if (!force && now - this.lastUse < USE_EVERY_MS) return
     this.lastUse = now
-    f.noteInput(now, false)
+    f.noteInput(now, false, { firstPresence: false })
   }
 
-  /** A touch of the screen. */
+  /**
+   * A touch of the screen – every action of yours in the app (a click, a timer's click, an edit): in use, and the day's first
+   * presence at once, not after the refresh's 30 s (D822, D825).
+   */
   touch(): void {
     this.keepUsed()
+    const f = this.folder()
+    if (f && this.foreground) f.noteFirstPresence(f.clock.now())
   }
 
   private startUse(): void {
@@ -441,6 +447,8 @@ export class PhoneHost {
   /**
    * Off the foreground (T4011): idle now, the presence written at once (the computers see the phone „in the background” – it
    * leads no more), the notices planned for the time iOS keeps the app asleep. The caller then waits for the mirror and sends.
+   * The journal's events go to the log first: the presence names the day's last event (`lastEvents`) – one the log lacks would
+   * hold a computer's freeze of that day (T4045) while iOS keeps the app asleep.
    */
   async toBackground(): Promise<void> {
     this.foreground = false
@@ -448,6 +456,7 @@ export class PhoneHost {
     const f = this.folder()
     if (f) {
       f.noteIdle()
+      await f.log.flush().catch((e) => this.log('warn', 'log telefonu nie zapisał się przed tłem', e))
       await f.presence.tick(true).catch((e) => this.log('warn', 'obecność telefonu nie zapisała się przed tłem', e))
     }
     await this.planNotices().catch((e) => this.log('warn', 'plan powiadomień nie zapisał się', e))

@@ -541,6 +541,52 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
     expect(planned.at(-1)).toEqual([])
   })
 
+  it('pierwszą obecność dnia zapisuje działanie (dotknięcie) – nie otwarcie, odświeżanie „used” co 30 s ani powrót na pierwszy plan (D822)', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const h = await openHost()
+      const firsts = () => h.folder()!.log.ownEvents(DAY).filter((e) => e.k === 'presence.first')
+      expect(h.folder()!.presence.own.state).toBe('used')
+      // The refresh of „used” on the foreground keeps the presence, yet is no action of yours.
+      now += USE_EVERY_MS
+      await vi.advanceTimersByTimeAsync(USE_EVERY_MS)
+      expect(h.folder()!.presence.own.lastPresence).toBe(now)
+      await h.toBackground()
+      now += USE_EVERY_MS
+      h.toForeground()
+      expect(h.folder()!.presence.own).toMatchObject({ state: 'used', lastPresence: now })
+      expect(firsts()).toEqual([])
+      // A touch a moment after the refresh (within its 30 s): the day's first presence at once – once a day.
+      now += 1000
+      h.touch()
+      expect(firsts().map((e) => (e as { at: number }).at)).toEqual([now])
+      now += USE_EVERY_MS
+      h.touch()
+      expect(firsts()).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('przed tłem log z pierwszą obecnością dnia trafia do lustra przed obecnością, która ją wskazuje – na OneDrive obecność nie wyprzedza logu (D822, T4045)', async () => {
+    const h = await openHost()
+    await vfs.flushed()
+    await engine.push()
+    // The next morning, the app still open: the first action of the day, then at once to the background (before any check of the folder).
+    const next = addDays(DAY, 1)
+    now = placeLogical(next, 9 * 60)
+    h.touch()
+    await h.toBackground()
+    await vfs.flushed()
+    await engine.push()
+    const pres = JSON.parse(drive.read(`${FOLDER}/${paths.presence('iphone-a1b2c3')}`)!) as { lastEvents: Record<string, number> }
+    const last = pres.lastEvents[next]
+    expect(last).toBeTypeOf('number')
+    const lines = (drive.read(`${FOLDER}/${paths.log(next, 'iphone-a1b2c3')}`) ?? '').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { n: number; k: string })
+    expect(lines.some((e) => e.k === 'presence.first')).toBe(true)
+    expect(lines.some((e) => e.n === last)).toBe(true)
+  })
+
   it('obecność „used” odświeżana z zapasem wobec minuty `hub.seen`: zegar folderu chwilę za timerem nie przesuwa jej o drugie 30 s (przegląd TEL3, runda 2)', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     try {
