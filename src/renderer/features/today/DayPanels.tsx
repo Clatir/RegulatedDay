@@ -1,0 +1,106 @@
+/**
+ * The panels of „Dziś” that belong to the day (D883, TELN4): on a computer the panel „Dzień” beside the axis (`SidePanel`) – a handle on its left
+ * edge; away, a rail of 34 px with the handle, „Dzień” written down it, the count of the day's warnings (pink) and an amber dot while a routine
+ * waits for its ticks. On the phone the strip of the pools G E B C beside the axis – a handle on its left edge, a swipe of the strip to the right;
+ * away, a tab at the screen's right edge with the four dots of the pools. The block's panel is no panel of the day: it opens as before.
+ */
+import type { ReactNode } from 'react'
+import { plural } from '@shared/format'
+import { routinesDue } from '@shared/engine/routineCheck'
+import { PanelHandle, handleLook, useSwipe } from '../../components/PanelHandle'
+import { setPanelHidden } from '../../store/dayPanels'
+import { useData } from '../../store/data'
+import type { DayModel } from '../../store/day'
+import { PANELS_KEYS } from '../../app/DayPanels'
+import { POOL_COLOR, POOL_NAME, POOLS } from '../plan/energyDraw'
+import { dayWarningTexts } from './DayWarnings'
+
+export const SIDE_HIDE = 'Schowaj panel „Dzień”'
+export const SIDE_SHOW = 'Pokaż panel „Dzień”'
+export const POOLS_HIDE = 'Schowaj pule energii'
+export const POOLS_SHOW = 'Pokaż pule energii'
+/** What stays beside the axis of the phone where the pools stood: the tab at the screen's edge covers no tile (26 px less the page's 16 px). */
+export const POOLS_GUTTER = 10
+
+/** The panel „Dzień” shown on a computer: its handle in the middle of its left edge. */
+export function SideFrame({ children }: { children: ReactNode }) {
+  return (
+    <div className="relative flex shrink-0" data-testid="day-side-frame">
+      {children}
+      <PanelHandle toward="right" onAct={() => setPanelHidden('side', true)} label={SIDE_HIDE} keys={PANELS_KEYS} shape="pc" place="absolute top-1/2 left-0 -translate-x-1/2 -translate-y-1/2" testId="day-side-hide" />
+    </div>
+  )
+}
+
+/** What the rail says besides „Dzień”: the warnings of the day and whether a routine waits for its ticks (today only – `routines`). */
+export function railNews(model: DayModel, routines: boolean, past: boolean, all: Parameters<typeof routinesDue>[2]): { warnings: number; routine: boolean } {
+  return { warnings: dayWarningTexts(model, past).length, routine: routines && routinesDue(model.ctx, model.state, all, model.dayFile).length > 0 }
+}
+
+/** The rail's name with what it says (no colour alone). */
+export function railLabel(warnings: number, routine: boolean): string {
+  const news = [warnings > 0 ? `${warnings} ${plural(warnings, 'ostrzeżenie', 'ostrzeżenia', 'ostrzeżeń')}` : null, routine ? 'rutyna czeka na kroki' : null].filter(Boolean)
+  return news.length ? `${SIDE_SHOW} – ${news.join(', ')}` : SIDE_SHOW
+}
+
+/**
+ * The panel „Dzień” away: the whole rail is its button (a click anywhere on it, or a drag of it to the left, brings the panel back); the handle at its
+ * top is its look.
+ */
+export function DayRail({ model, routines, past }: { model: DayModel; routines: boolean; past: boolean }) {
+  const all = useData((s) => s.routines)
+  const { warnings, routine } = railNews(model, routines, past, all)
+  const show = () => setPanelHidden('side', false)
+  const drag = useSwipe('left', show, false)
+  const label = railLabel(warnings, routine)
+  return (
+    <button
+      type="button"
+      className="flex w-[34px] shrink-0 cursor-pointer flex-col items-center gap-2 border-l border-line bg-panel py-2 text-[12px] select-none hover:bg-hover"
+      aria-label={label}
+      title={`${label} (${PANELS_KEYS})`}
+      onClick={(e) => {
+        if (e.detail === 0 || !drag.moved()) show()
+      }}
+      {...drag.handlers}
+      data-testid="day-rail"
+    >
+      <span className={handleLook('pc')} aria-hidden="true" data-testid="day-side-show">
+        ◀
+      </span>
+      <span className="text-muted [writing-mode:vertical-rl]">Dzień</span>
+      {warnings > 0 && (
+        <span className="num font-medium text-rose" data-testid="day-rail-warnings">
+          {warnings}
+        </span>
+      )}
+      {routine && <span className="h-[7px] w-[7px] rounded-full bg-lamp" data-testid="day-rail-routine" />}
+    </button>
+  )
+}
+
+/** The phone's strip of the pools on „Dziś”: its handle at its left edge (kept in sight while the axis scrolls), a swipe of the strip to the right. */
+export function PoolsPanel({ children }: { children: ReactNode }) {
+  const hide = () => setPanelHidden('pools', true)
+  const swipe = useSwipe('right', hide, true)
+  return (
+    // `pan-y`: the axis scrolls up and down over the strip as before; a move sideways is the strip's own.
+    <div className="relative flex shrink-0 [touch-action:pan-y]" {...swipe.handlers} data-testid="pools-panel">
+      {children}
+      <div className="pointer-events-none absolute inset-y-0 left-0 z-30 w-[44px]">
+        <PanelHandle toward="right" onAct={hide} label={POOLS_HIDE} shape="pill-v" hit="-inset-y-px -left-px -right-[23px]" place="pointer-events-auto sticky top-[30vh]" testId="pools-hide" />
+      </div>
+    </div>
+  )
+}
+
+/** The pools away: a tab at the screen's right edge, in the middle of the day's view, with the four dots of the pools. */
+export function PoolsAway() {
+  return (
+    <PanelHandle toward="left" onAct={() => setPanelHidden('pools', false)} label={POOLS_SHOW} shape="tab" hit="-inset-y-px right-0 -left-[19px]" place="absolute top-1/2 right-0 -translate-y-1/2" testId="pools-show">
+      {POOLS.map((p) => (
+        <span key={p} className="h-[5px] w-[5px] shrink-0 rounded-full" style={{ background: POOL_COLOR[p] }} title={POOL_NAME[p]} data-testid={`pools-dot-${p}`} />
+      ))}
+    </PanelHandle>
+  )
+}

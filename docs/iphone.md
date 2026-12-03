@@ -140,6 +140,11 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
 
 - Dolne menu: **Dziś · Tydzień · + · Sprawy · Więcej**. „+” to szybki wpis; „Więcej” – pozostałe ekrany, „Telefon i synchronizacja”
   (konto, folder, synchronizacja, powiadomienia) i Szukaj (D817).
+- **Więcej miejsca w „Dziś” (D883):** górę ekranu (linia synchronizacji i pasek „Teraz”), pas pul energii G E B C obok osi
+  i dolne menu chowasz bursztynowym uchwytem ze strzałką albo przesunięciem palcem samego panelu do krawędzi (góra w górę, pule
+  w prawo, menu w dół). Zostaje mały uchwyt przy krawędzi – dotknij go albo pociągnij do środka, a panel wróci. Uchwyt schowanej
+  góry ma kropkę: różową przy błędzie synchronizacji, bursztynową, gdy zmiany czekają na wysłanie. Telefon pamięta, co schowałeś;
+  inne ekrany pokazują wszystko.
 - Panel bloku i okna otwierają się jako arkusze od dołu. Gesty: przytrzymanie bloku (menu i zaznaczanie), przeciąganie
   i rozciąganie bloków na osi. Cofanie: „Cofnij” w dymku (na telefonie stoi 20 s) albo „⋯” dnia →
   „Cofnij ostatnią zmianę” (D862).

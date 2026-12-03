@@ -4,11 +4,12 @@
  * line with the sync, the banner of versions (D810, D815 – a warning, saving goes on) and the menu at the bottom (D813, D823): Dziś ·
  * Tydzień · „+” (the quick entry as a sheet from the bottom – the protocol of the computers' „Do skrzynki”) · Sprawy · Szukaj (the
  * palette on the full screen) · Więcej (the other screens and the phone's own settings). The window stays mounted under „Więcej” and the settings: its state
- * (the day shown, an open panel) is kept.
+ * (the day shown, an open panel) is kept. On „Dziś” (D883) the top (the sync line with the window's bar) and the menu at the bottom can be put away – each
+ * leaves its handle (under the notch, above the home indicator); the strip of the pools is the day's (`TodayPage`).
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { create } from 'zustand'
-import { App } from '@renderer/app/App'
+import { App, showPhoneTop } from '@renderer/app/App'
 import { PAGE_LABEL, SEARCH_LABEL } from '@renderer/app/pages'
 import { CompactContext } from '@renderer/components/compact'
 import { Toasts } from '@renderer/components/Toasts'
@@ -26,11 +27,13 @@ import { versionWarningKey } from '@shared/phoneVersion'
 import { quickSavedText } from '@shared/quickSaid'
 import { QuickApp } from '@renderer/widget/QuickApp'
 import { ScrollAway } from '@renderer/components/ScrollAway'
+import { PanelHandle, useSwipe } from '@renderer/components/PanelHandle'
 import { leaveWindow, usePhoneChrome } from '@renderer/store/phoneChrome'
+import { setPanelHidden, usePanelAway } from '@renderer/store/dayPanels'
 import { dismissMessage, dismissNotes, dismissSyncMessage, dismissVersionWarning, useBanners, WHATS_NEW_EMPTY } from '../banners'
 import { phoneHost } from '../hostRef'
 import { signIn, syncNow, usePhone } from '../phone'
-import { authText, PhoneSettings, syncLine } from './PhoneSettings'
+import { authText, PhoneSettings, SYNC_DOT_WORDS, syncDot, syncLine } from './PhoneSettings'
 import { useScrollAway } from './scrollAway'
 
 /** `main` – the window („Dziś” and the other screens); `more` – the list of „Więcej”; `phone` – the phone's own settings. */
@@ -240,8 +243,56 @@ function NavButton({ active, onClick, label, icon, testId }: { active: boolean; 
   )
 }
 
-/** The menu's height kept in `PHONE_NAV_VAR` (T4661): the bar of the selection stands above it, never over „Więcej” (D871). */
-function useNavHeight(nav: RefObject<HTMLElement | null>): void {
+/** „Dziś” in front: the window's tab on the screen „Dziś” – where the panels can be put away (D883); every other place shows them. */
+function useOnToday(): boolean {
+  const tab = usePhoneTab((s) => s.tab)
+  const page = useUi((s) => s.page)
+  return tab === 'main' && page === 'today'
+}
+
+export const PHONE_TOP_SHOW = 'Pokaż górę ekranu'
+export const NAV_HIDE = 'Schowaj dolne menu'
+export const NAV_SHOW = 'Pokaż dolne menu'
+
+/** The top of „Dziś” away (D883): its handle under the notch – a pink dot: the sync failed, an amber one: changes wait. */
+export function PhoneTopAway() {
+  const sync = usePhone((s) => s.sync)
+  const dot = syncDot(sync)
+  return (
+    <div className="flex h-[22px] items-center justify-center" data-testid="phone-top-away">
+      <PanelHandle toward="down" onAct={showPhoneTop} label={dot ? `${PHONE_TOP_SHOW} – ${SYNC_DOT_WORDS[dot]}` : PHONE_TOP_SHOW} shape="pill-h" hit="-inset-x-px -inset-y-[12px]" place="relative" testId="phone-top-show">
+        {dot && <span className={cx('h-[6px] w-[6px] shrink-0 rounded-full', dot === 'error' ? 'bg-rose' : 'bg-lamp')} data-testid="phone-top-dot" data-dot={dot} />}
+      </PanelHandle>
+    </div>
+  )
+}
+
+/** The phone's top: the sync line (away while the content scrolls down, D830) – on „Dziś” a swipe of it up puts the whole top away (D883). */
+export function PhoneTop() {
+  const onToday = useOnToday()
+  const topAway = usePanelAway('top', onToday)
+  const away = usePhoneChrome((s) => s.hidden)
+  const swipe = useSwipe('up', () => setPanelHidden('top', true), true)
+  return (
+    // D830: the sync line goes away while the content scrolls down – the safe area of the status bar stays.
+    <div className="shrink-0 pt-[env(safe-area-inset-top)]">
+      {topAway ? (
+        <PhoneTopAway />
+      ) : (
+        <div {...(onToday ? swipe.handlers : {})} className={onToday ? '[touch-action:pan-x]' : undefined}>
+          <ScrollAway hidden={away} data-testid="phone-sync-away">
+            <div className="flex items-center px-3">
+              <SyncLine />
+            </div>
+          </ScrollAway>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The menu's height kept in `PHONE_NAV_VAR` (T4661): the bar of the selection stands above it, never over „Więcej” (D871); the menu away – above its handle. */
+function useNavHeight(nav: RefObject<HTMLElement | null>, away: boolean): void {
   useLayoutEffect(() => {
     const el = nav.current
     if (!el) return
@@ -254,29 +305,53 @@ function useNavHeight(nav: RefObject<HTMLElement | null>): void {
       watch?.disconnect()
       root.style.removeProperty(PHONE_NAV_VAR)
     }
-  }, [nav])
+  }, [nav, away])
 }
 
-function BottomNav() {
+/**
+ * The menu at the bottom; on „Dziś” (D883) with its handle over it – its tap, its drag down or a swipe of the menu down puts it away until the handle
+ * above the home indicator brings it back.
+ */
+export function BottomNav() {
   const tab = usePhoneTab((s) => s.tab)
   const page = useUi((s) => s.page)
   const onWindow = tab === 'main'
+  const onToday = onWindow && page === 'today'
+  const navAway = usePanelAway('nav', onToday)
   const searching = useSearch((s) => s.open)
-  const nav = useRef<HTMLElement>(null)
-  useNavHeight(nav)
-  return (
-    <nav ref={nav} className="flex shrink-0 items-stretch border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]" data-testid="phone-nav">
-      <NavButton active={onWindow && page === 'today'} onClick={() => goPage('today')} label={PAGE_LABEL.today} icon={ICONS.today} testId="phone-nav-today" />
-      <NavButton active={onWindow && page === 'week'} onClick={() => goPage('week')} label={PAGE_LABEL.week} icon={ICONS.week} testId="phone-nav-week" />
-      <div className="flex w-[56px] shrink-0 items-center justify-center">
-        <button className="flex h-[48px] w-[48px] items-center justify-center rounded-full border border-lamp/60 bg-lamp-soft text-[28px] leading-none text-lamp" onClick={openQuick} aria-label="Szybki wpis do Skrzynki" data-testid="phone-nav-quick">
-          +
-        </button>
+  const nav = useRef<HTMLDivElement>(null)
+  useNavHeight(nav, navAway)
+  const hide = () => setPanelHidden('nav', true)
+  const swipe = useSwipe('down', hide, true)
+  if (navAway)
+    return (
+      <div ref={nav} className="flex shrink-0 justify-center pb-[env(safe-area-inset-bottom)]" data-testid="phone-nav-away">
+        {/* Above the home indicator: the hit area of 44 pt goes up over the content, never down into the indicator's swipe. */}
+        <div className="flex h-[22px] items-center">
+          <PanelHandle toward="up" onAct={() => setPanelHidden('nav', false)} label={NAV_SHOW} shape="pill-h" hit="-inset-x-px -top-[23px] -bottom-px" place="relative" testId="phone-nav-show" />
+        </div>
       </div>
-      <NavButton active={onWindow && page === 'requests'} onClick={() => goPage('requests')} label={PAGE_LABEL.requests} icon={ICONS.requests} testId="phone-nav-requests" />
-      <NavButton active={searching} onClick={showSearch} label={SEARCH_LABEL} icon={ICONS.search} testId="phone-nav-search" />
-      <NavButton active={!searching && (!onWindow || !NAV_PAGES.includes(page))} onClick={() => setPhoneTab('more')} label="Więcej" icon={ICONS.more} testId="phone-nav-more" />
-    </nav>
+    )
+  return (
+    <div ref={nav} {...(onToday ? swipe.handlers : {})} className={cx('shrink-0', onToday && '[touch-action:pan-x]')} data-testid="phone-nav-panel">
+      {onToday && (
+        <div className="flex h-[22px] items-center justify-center" data-testid="phone-nav-grip">
+          <PanelHandle toward="down" onAct={hide} label={NAV_HIDE} shape="pill-h" hit="-inset-x-px -inset-y-[12px]" place="relative" testId="phone-nav-hide" />
+        </div>
+      )}
+      <nav className="flex shrink-0 items-stretch border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]" data-testid="phone-nav">
+        <NavButton active={onWindow && page === 'today'} onClick={() => goPage('today')} label={PAGE_LABEL.today} icon={ICONS.today} testId="phone-nav-today" />
+        <NavButton active={onWindow && page === 'week'} onClick={() => goPage('week')} label={PAGE_LABEL.week} icon={ICONS.week} testId="phone-nav-week" />
+        <div className="flex w-[56px] shrink-0 items-center justify-center">
+          <button className="flex h-[48px] w-[48px] items-center justify-center rounded-full border border-lamp/60 bg-lamp-soft text-[28px] leading-none text-lamp" onClick={openQuick} aria-label="Szybki wpis do Skrzynki" data-testid="phone-nav-quick">
+            +
+          </button>
+        </div>
+        <NavButton active={onWindow && page === 'requests'} onClick={() => goPage('requests')} label={PAGE_LABEL.requests} icon={ICONS.requests} testId="phone-nav-requests" />
+        <NavButton active={searching} onClick={showSearch} label={SEARCH_LABEL} icon={ICONS.search} testId="phone-nav-search" />
+        <NavButton active={!searching && (!onWindow || !NAV_PAGES.includes(page))} onClick={() => setPhoneTab('more')} label="Więcej" icon={ICONS.more} testId="phone-nav-more" />
+      </nav>
+    </div>
   )
 }
 
@@ -340,7 +415,6 @@ export function Shell() {
   // D830: the content's scroll takes the sync line and the bar „Teraz” away and back; the quick entry's sheet holds them.
   const content = useRef<HTMLDivElement>(null)
   useScrollAway(content, tab, () => usePhoneTab.getState().quick)
-  const away = usePhoneChrome((s) => s.hidden)
   useEffect(() => {
     boot()
     // A notification's tap, a screen asked for: the window in front (an open quick entry stays with its text).
@@ -356,14 +430,7 @@ export function Shell() {
   }, [])
   return (
     <div className="flex h-full flex-col bg-bg" data-testid="phone-shell">
-      {/* D830: the sync line goes away while the content scrolls down – the safe area of the status bar stays. */}
-      <div className="shrink-0 pt-[env(safe-area-inset-top)]">
-        <ScrollAway hidden={away} data-testid="phone-sync-away">
-          <div className="flex items-center px-3">
-            <SyncLine />
-          </div>
-        </ScrollAway>
-      </div>
+      <PhoneTop />
       <VersionBanner />
       <NotesBanner />
       <MessageBanner />

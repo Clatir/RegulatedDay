@@ -4,6 +4,7 @@ export const SHORTCUTS: Array<[string, string]> = [
   ['Ctrl+,', 'ustawienia'],
   ['F1', 'ta lista skrótów (jeszcze raz F1 albo Esc zamyka)'],
   ['Ctrl+K', 'szukaj w blokach, notatkach, szablonach, sprawach, rutynach i ustawieniach'],
+  ['Ctrl+\\', 'w „Dziś” chowa naraz górę okna, menu boczne i panel „Dzień” (zostaje oś); jeszcze raz – pokazuje je'],
   ['Ctrl+S', 'zatwierdza pole, które edytujesz'],
   ['Ctrl+N', 'nowy rekord w bieżącym widoku: blok w planie, zadanie w Sprawach, szablon, rutyna; w „Tygodniu”, „3 dniach” i Kalendarzu – okienko nowego bloku dziś (albo w pierwszym widocznym dniu od dziś) o najbliższej wolnej godzinie'],
   ['PgUp / PgDn', 'poprzedni / następny okres: dzień w „Dziś” i „3 dniach”, tydzień w „Tygodniu”, 7 dni w „Agendzie”, miesiąc w Kalendarzu (nie w polu)'],

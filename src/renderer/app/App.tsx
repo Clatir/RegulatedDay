@@ -3,14 +3,17 @@
  * The main window (D287): the side menu with the screens' names; at the top the name „Regulated Day” and the bar; the
  * game's celebration over everything (D322). Ctrl+1…9 switch the screens by the
  * physical keys of the digits (any keyboard layout), Ctrl+, opens the settings, Ctrl+S commits the active field, Ctrl+N
- * creates a record in the current view (when it has records), Ctrl+K opens the search (D387), F1 the list of shortcuts (UX15).
+ * creates a record in the current view (when it has records), Ctrl+K opens the search (D387), F1 the list of shortcuts (UX15). On „Dziś”
+ * the top of the window and the side menu can be put away (D883 – `DayPanels.tsx`; Ctrl+\ – all the panels at once).
  */
-import { useContext, useEffect } from 'react'
+import { useContext, useEffect, useRef } from 'react'
 import type { WidgetView } from '@shared/widget'
 import { navigate, openRitual, PAGES, useUi, type Page } from '../store/ui'
 import { useWidget } from '../store/widget'
-import { setBarOpen, usePhoneChrome } from '../store/phoneChrome'
+import { setBarOpen, setChromeHidden, usePhoneChrome } from '../store/phoneChrome'
+import { PC_PANELS, setPanelHidden, toggleAllPanels, usePanelAway } from '../store/dayPanels'
 import { ScrollAway } from '../components/ScrollAway'
+import { PanelHandle, useSwipe } from '../components/PanelHandle'
 import { commitActiveField } from '../lib/commit'
 import { modalOpen } from '../lib/escape'
 import { useDeleteKey } from '../lib/deleteKey'
@@ -25,6 +28,7 @@ import { HelpHost } from '../features/help/HelpDialog'
 import { toggleShortcuts } from '../store/help'
 import { DIGIT_PAGES } from './pages'
 import { SideMenu } from './SideMenu'
+import { MenuAway, MenuFrame, TopAway, TopFrame } from './DayPanels'
 import { Toasts } from '../components/Toasts'
 import { EmptyState } from '../components/ui'
 import { SettingsPage } from '../features/settings/SettingsPage'
@@ -49,7 +53,13 @@ import { CompactContext } from '../components/compact'
 /** Screens that need the data folder (without it they point to the wizard). */
 const NEEDS_DATA = new Set<Page>(['today', 'calendar', 'week', 'requests', 'templates', 'routines', 'room', 'stats', 'history'])
 
-export function useHotkeys(): void {
+/**
+ * `panels` – Ctrl+\ (D883 p. 6): the window's panels of „Dziś” away or back, all at once (the window says whether it is on „Dziś”; elsewhere
+ * nothing).
+ */
+export function useHotkeys(panels?: () => void): void {
+  const panelsNow = useRef(panels)
+  panelsNow.current = panels
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // F1 (UX15, D565 P23): the list of shortcuts; again – closes it. A dialog of the page open or the wizard: nothing (as for Ctrl K).
@@ -60,8 +70,8 @@ export function useHotkeys(): void {
       }
       if (!e.ctrlKey || e.altKey || e.metaKey) return
       const digit = /^Digit([1-9])$/.exec(e.code)?.[1]
-      // A dialog open: no other screen under it (A6-21); Ctrl+S still commits its field.
-      if ((digit || e.code === 'Comma' || e.code === 'KeyK') && modalOpen()) return
+      // A dialog open: no other screen under it (A6-21); Ctrl+S still commits its field. Nor the panels behind it (Ctrl+\).
+      if ((digit || e.code === 'Comma' || e.code === 'KeyK' || e.code === 'Backslash') && modalOpen()) return
       if (digit && !e.shiftKey) {
         const page = DIGIT_PAGES[Number(digit) - 1]
         if (page) {
@@ -78,6 +88,9 @@ export function useHotkeys(): void {
       } else if (e.code === 'Comma') {
         e.preventDefault()
         navigate('settings')
+      } else if (e.code === 'Backslash' && !e.shiftKey && panelsNow.current) {
+        e.preventDefault()
+        if (!e.repeat) panelsNow.current()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -85,18 +98,41 @@ export function useHotkeys(): void {
   }, [])
 }
 
+/** The phone's top of „Dziś” away (D883): its handle's tap under the screen's notch (`Shell.tsx`) – the top shown again, not away by a scroll either. */
+export function showPhoneTop(): void {
+  setChromeHidden(false)
+  setPanelHidden('top', false)
+}
+
+export const PHONE_TOP_HIDE = 'Schowaj górę ekranu'
+
 /**
  * The phone's top of the window (TEL4, D813): no name – the bar takes the whole width; folded to one line at every start (D827 – the
- * unfolded state is `usePhoneChrome`'s, memory only), and away while the content scrolls down (D830, `ScrollAway`).
+ * unfolded state is `usePhoneChrome`'s, memory only), and away while the content scrolls down (D830, `ScrollAway`). On „Dziś” (D883) the
+ * top has its handle under the bar (the strip of the handle goes away with it): its tap, its drag up or a swipe of the top up puts the top
+ * (the sync line too) away until its handle under the notch brings it back – no top then.
  */
 function PhoneHead({ view }: { view: WidgetView | null }) {
   const open = usePhoneChrome((s) => s.barOpen)
   const hidden = usePhoneChrome((s) => s.hidden)
+  const today = useUi((s) => s.page === 'today')
+  const away = usePanelAway('top', today)
+  const hide = () => setPanelHidden('top', true)
+  const swipe = useSwipe('up', hide, true)
+  if (away) return null
   return (
     <ScrollAway hidden={hidden && !open} data-testid="phone-header-away">
-      <header className="flex shrink-0 items-center border-b border-line bg-bg px-2 py-1.5" data-testid="phone-header">
-        <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen }} />}</div>
-      </header>
+      <div {...(today ? swipe.handlers : {})} className={today ? '[touch-action:pan-x]' : undefined} data-testid={today ? 'phone-top-panel' : undefined}>
+        <header className="flex shrink-0 items-center border-b border-line bg-bg px-2 py-1.5" data-testid="phone-header">
+          <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen }} />}</div>
+        </header>
+        {today && (
+          // The strip is cut by the fold of `ScrollAway`: the hit area of 44 pt goes up over the bar's lower edge, never below the strip.
+          <div className="flex h-[26px] items-center justify-center border-b border-line bg-bg" data-testid="phone-top-grip">
+            <PanelHandle toward="up" onAct={hide} label={PHONE_TOP_HIDE} shape="pill-h" hit="-inset-x-px -top-[20px] -bottom-[4px]" place="relative" testId="phone-top-hide" />
+          </div>
+        )}
+      </div>
     </ScrollAway>
   )
 }
@@ -143,18 +179,30 @@ export function App() {
   const wizardAsked = useWizard((s) => s.asked)
   // The phone (TEL3): one column without the side menu – its own menu is at the bottom of its shell.
   const compact = useContext(CompactContext)
-  useHotkeys()
+  // No folder on this computer: the wizard (until „Później”). A folder that did not open (OneDrive not ready at the
+  // start) is tried again by itself – the wizard only when you ask for it.
+  const wizard = wizardShown(wizardOpen, wizardAsked, status)
+  // D883: the computer's panels of „Dziś” (the phone's top is its `PhoneHead`'s, its other panels its shell's).
+  const onToday = page === 'today' && !wizard && !compact
+  const topAway = usePanelAway('top', onToday)
+  const menuAway = usePanelAway('menu', onToday)
+  useHotkeys(onToday ? () => toggleAllPanels(PC_PANELS) : undefined)
   useDeleteKey()
   useUndoKey()
   useGameFeed()
   useEffect(() => window.rd.onNavigate((p) => (p === 'ritual' ? openRitual() : (PAGES as string[]).includes(p) && navigate(p as Page))), [])
-  // No folder on this computer: the wizard (until „Później”). A folder that did not open (OneDrive not ready at the
-  // start) is tried again by itself – the wizard only when you ask for it.
-  const wizard = wizardShown(wizardOpen, wizardAsked, status)
   return (
     // Below 1024×700 (a small work area, the scale 150 %) the whole window scrolls vertically.
     <div className={compact ? 'flex h-full min-h-0 flex-col overflow-y-auto' : 'flex h-full min-h-[460px] flex-col overflow-y-auto'} data-testid="main-window" data-compact={compact ? 'true' : undefined}>
-      <WindowHead compact={compact} view={view} />
+      {compact ? (
+        <WindowHead compact={compact} view={view} />
+      ) : topAway ? (
+        <TopAway />
+      ) : (
+        <TopFrame handle={onToday}>
+          <WindowHead compact={compact} view={view} />
+        </TopFrame>
+      )}
       <Banners />
       <QuestionsBanner />
       <ProblemsBanner />
@@ -162,7 +210,14 @@ export function App() {
         <Wizard />
       ) : (
         <div className="flex min-h-0 flex-1">
-          {!compact && <SideMenu page={page} />}
+          {!compact &&
+            (menuAway ? (
+              <MenuAway />
+            ) : (
+              <MenuFrame handle={onToday}>
+                <SideMenu page={page} />
+              </MenuFrame>
+            ))}
           <main className="flex min-w-0 flex-1 flex-col overflow-y-auto" key={page} data-testid={`page-${page}`}>
             <PageView page={page} />
           </main>

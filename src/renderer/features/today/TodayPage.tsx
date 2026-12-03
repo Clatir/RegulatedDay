@@ -104,6 +104,8 @@ import { draftTile, freshPlace, lengthByChoiceOf } from './blockDraft'
 import { useBusy } from '../../lib/busy'
 import { escapeDraft, firstSave, useFirstSaveRunning } from './draftSave'
 import { DayMenu } from './DayMenu'
+import { DayRail, POOLS_GUTTER, PoolsAway, PoolsPanel, SideFrame } from './DayPanels'
+import { useDayPanels } from '../../store/dayPanels'
 import { DayNumbers, DaySummary } from './DayNumbers'
 import { BlockDayNotes } from './DayNotes'
 import { DayWarnings, dayWarningTexts } from './DayWarnings'
@@ -891,6 +893,9 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   }, [])
   useOutsidePointer(draft != null, DRAFT_OWN, () => void leaving.current())
 
+  // D883: the panels of the day put away – a computer's „Dzień” (a rail in its place), the phone's strip of the pools (a tab at the edge).
+  const sideAway = useDayPanels((s) => !compact && s.hidden.includes('side'))
+  const poolsAway = useDayPanels((s) => compact && s.hidden.includes('pools'))
   // The day's side panel: beside the axis on a computer; on the phone (TEL4, D813) the folded „Dzień” under the axis.
   const side = (
     <SidePanel
@@ -1038,7 +1043,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             <RigidLines model={model} seen={raw} isToday={isToday} ahead={pushes} nameOf={(b) => blockName(b, names)} />
             {group.line}
             {/* The all-day events of the day (D405), over the axis' column – the hours' column on the left stays empty. */}
-            <AllDayBar key={date} dates={[date]} page="today" today={today} axisPx={46} endPx={hasEnergy(axis.energy) ? LANES_WIDTH : 0} />
+            <AllDayBar key={date} dates={[date]} page="today" today={today} axisPx={46} endPx={hasEnergy(axis.energy) ? (poolsAway ? POOLS_GUTTER : LANES_WIDTH) : 0} />
             <Timeline
               items={axisItems.items}
               extent={items}
@@ -1193,10 +1198,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               draft={draftTile(draft, names)}
               from={axis.from}
               to={axis.to}
+              energyPanel={compact ? (lanes) => (poolsAway ? <div className="shrink-0" style={{ width: POOLS_GUTTER }} data-testid="pools-gutter" /> : <PoolsPanel>{lanes}</PoolsPanel>) : undefined}
             />
             {compact && side}
           </div>
         </div>
+        {poolsAway && hasEnergy(axis.energy) && <PoolsAway />}
         <CompactPanel compact={compact} open={block != null} onClose={closePanel}>
         {block ? (
           <BlockEditor
@@ -1273,8 +1280,10 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               )
             }
           />
-        ) : compact ? null : (
-          side
+        ) : compact ? null : sideAway ? (
+          <DayRail model={model} routines={isToday} past={date < today} />
+        ) : (
+          <SideFrame>{side}</SideFrame>
         )}
         </CompactPanel>
       </div>

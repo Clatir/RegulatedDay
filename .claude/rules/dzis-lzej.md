@@ -7,6 +7,14 @@ paths:
   - "src/renderer/features/today/DayWarnings.tsx"
   - "src/renderer/features/plan/EnergyLanes.tsx"
   - "src/renderer/features/plan/TileCost.tsx"
+  - "src/renderer/store/dayPanels.ts"
+  - "src/renderer/components/PanelHandle.tsx"
+  - "src/renderer/app/DayPanels.tsx"
+  - "src/renderer/features/today/DayPanels.tsx"
+  - "tests/web/day-panels.test.ts"
+  - "tests/mobile/day-panels-phone.test.ts"
+  - "tests/e2e/day-panels.spec.ts"
+  - "tests/e2e-mobile/day-panels.spec.ts"
 ---
 
 # „Dziś” lżej (UX9)
@@ -32,3 +40,23 @@ paths:
 - Karta rutyny: „Zakończ rutynę (N z M)” (`routine-card-save`, wyłączone przy N = 0), „✓ Wszystkie” bez zmian.
 - Szkic nowego bloku (`BlockEditor newBlock`): nagłówek „Nowy blok”, `block-draft-hint` (`newBlock.discards` = `escapeDraft`: po ruszeniu szkicu albo rozpoczętym zapisie bez „Esc – odrzuć”); okienko „Tygodnia” – `week-new-hint`; „Tydzień” i „3 dni” – `week-hint`
   nad siatką (bez „Agendy”); notatka – `note-esc-hint` „Esc – cofnij zmiany”, w „Powiększ” „Esc – pomniejsz” (Esc zachowuje się jak dotąd, P11).
+
+## Chowanie paneli „Dziś” (D883, TELN4, T4490–T4499)
+
+- Stan: `store/dayPanels.ts` – `useDayPanels.hidden` (`top`, `menu`, `side` – komputer; `top`, `pools`, `nav` – telefon), `localStorage` `rd.dayPanels` tego urządzenia
+  (`panelsFrom` – tylko znane, bez wartości = wszystko widoczne); `setPanelHidden` (ustawia, nigdy nie przełącza – gesty zagnieżdżone nie dublują), `toggleAllPanels(PC_PANELS)` (Ctrl+\:
+  któryś widoczny – wszystkie precz, wszystkie schowane – z powrotem). Działa tylko na „Dziś”: `usePanelAway(panel, onToday)` – komputer `page === 'today'` bez kreatora,
+  telefon – zakładka okna i `today`; poza nim wszystko jak przed D883 – ramki `TopFrame`/`MenuFrame` zostają na każdym ekranie (bez uchwytu), żeby zmiana ekranu nie montowała od nowa `WindowHead` i `SideMenu`.
+- Uchwyt i gest: `components/PanelHandle.tsx` – `PanelHandle` (`toward` – strzałka i kierunek przeciągnięcia, `place` – pozycja, `hit` – pole dotyku ≥ 44 pt jako
+  przezroczysty `span`, `data-dense` zdejmuje globalne 44 px telefonu), `useSwipe(toward, onSwipe, touchOnly)` (zdarzenia `pointer*`, `SWIPE_PX` 32, przewaga 1,5×, raz w trakcie
+  ruchu; ciało panelu – tylko palec, uchwyt – każdy wskaźnik, mysz z przechwyceniem; klik po ruchu > 8 px pominięty, klik klawiatury zawsze). `touch-action`: góra i dolne
+  menu `pan-x`, pas pul `pan-y` (oś przewija się jak dotąd), uchwyt `none`. Oś nie ma żadnego gestu chowania (TEL6 bez zmian).
+- Komputer: `app/DayPanels.tsx` (`TopFrame`/`TopAway` 16 px, `MenuFrame`/`MenuAway` 16 px; uchwyt 22 px na krawędzi, `z-30`), Ctrl+\ – `useHotkeys(panels)` (`e.code === 'Backslash'`,
+  bez Shift, nie przy `modalOpen()`), wpis w `SHORTCUTS`. Panel „Dzień” – `today/DayPanels.tsx`: `SideFrame` (uchwyt na lewej krawędzi), `DayRail` (cała szyna 34 px to przycisk;
+  liczba `dayWarningTexts`, kropka `routinesDue` tylko dziś, `railLabel`); panel bloku zastępuje panel albo szynę jak dotąd.
+- Telefon: góra – `PhoneHead` w `App.tsx` (pasek uchwytu 26 px pod paskiem, w `ScrollAway`) i `PhoneTop` w `Shell.tsx` (linia synchronizacji; schowana – `PhoneTopAway` z `syncDot`:
+  błąd/logowanie różowa, czekające albo odrzucone pliki bursztynowa; `showPhoneTop` zeruje też `phoneChrome.hidden` – D830); dolne menu – `BottomNav` (`phone-nav-panel`,
+  schowane `phone-nav-away` nad wskaźnikiem „do domu”, pole dotyku tylko w górę; `useNavHeight(ref, away)` – `PickBar` nad tym, co na dole); pule – `Timeline.energyPanel`
+  z `TodayPage`: `PoolsPanel` (pigułka `sticky top-[30vh]` przy lewej krawędzi pasa, pole dotyku w pasie), schowane – `PoolsAway` (26×64 przy prawej krawędzi, cztery kropki),
+  oś z odstępem `POOLS_GUTTER` 10 px (też `AllDayBar endPx`).
+- Testy: `tests/web/day-panels.test.ts`, `tests/mobile/day-panels-phone.test.ts`, E2E `tests/e2e/day-panels.spec.ts`, `tests/e2e-mobile/day-panels.spec.ts` (Chromium i WebKit, `RD_SHOTS`).
