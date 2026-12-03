@@ -479,3 +479,4 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4367 | `tooBigText`: MB z jednym miejscem po przecinku, zaokrąglone w górę. |
 | T4368 | `BlockSheet`: odrzucenie `onClose()` – arkusz wraca (`setDy(0)`). |
 | T4369 | Telefon: ekran, który okno już pokazuje, wybrany z „Więcej”/„Telefon” tylko przynosi okno (bez `navigate`; dzień, szkic, `from`, `pick` zostają). |
+| T4370 | WebKit z klasycznymi paskami przewijania (Playwright, CI macOS) odejmuje 8 px od kolumn przewijanych i nie układa dzieci po pojawieniu się paska: `Sheet` ma `overflow-y-scroll`, wiersz wzorca konfiguratora kosztów na telefonie zawija się (`phone:flex-wrap`, select na całą szerokość); tylko gałęzie `phone:` i `Sheet`. |
