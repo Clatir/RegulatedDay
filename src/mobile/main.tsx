@@ -1,8 +1,9 @@
 // adapted from FI src/mobile/main.tsx @ adfd8dd
 /**
  * The phone's start (TEL3): Node's globals the data folder needs first, then the host (`window.rd`) – the computers' renderer
- * reads it when its modules load –, then the mirror, the account and the folder (`phone.ts`), then the screens. The screens
- * log `RD_PHONE_BOOT_OK` once shown (the simulator check of CI waits for it, T4134).
+ * reads it when its modules load –, then the screens (the start's own first – never an empty page while the mirror, the
+ * account and the folder load or the first copy is made, T4184), then the mirror, the account and the folder (`phone.ts`).
+ * The screens log `RD_PHONE_BOOT_OK` once first shown (the simulator check of CI waits for it, T4134).
  */
 import './globals'
 import { createPlatform } from './platform'
@@ -16,12 +17,12 @@ setPhoneHost(host)
 window.rd = host.api
 
 void (async () => {
+  const { mount } = await import('./app/PhoneApp')
+  mount()
   try {
     await startPhone(host, platform)
   } catch (e) {
     console.error('start telefonu', e)
     usePhone.setState({ phase: 'signin', message: e instanceof Error ? e.message : String(e) })
   }
-  const { mount } = await import('./app/PhoneApp')
-  mount()
 })()

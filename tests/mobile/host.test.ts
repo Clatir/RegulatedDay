@@ -3,7 +3,7 @@
 // the window's data calls go through the shared `dataApi`, what only a computer does answers neutrally, the phone keeps its
 // presence „used” on the foreground and idle in the background (T4011), fetches the logs of old days before reading them
 // (T4063), plans the notices of the next week for iOS (D806) and warns of versions (D810, D815).
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
@@ -15,6 +15,7 @@ import { MIRROR, SyncEngine, absOf, syncedPath } from '../../src/mobile/sync/eng
 import { MemorySyncPersistence } from '../../src/mobile/sync/state'
 import { MemoryPersistence, Vfs } from '../../src/mobile/vfs/vfs'
 import { PC_ONLY, PhoneHost, USE_EVERY_MS, dayLogDir, outsideLogWindow, type KeyValue, type PhoneNotice } from '../../src/mobile/host/host'
+import type { AnyEvent } from '@shared/model/events'
 import { FakeDrive } from './fakeGraph'
 
 const DAY = '2026-10-21'
@@ -29,6 +30,11 @@ let kv: Map<string, string>
 let shown: PhoneNotice[]
 let planned: PlannedNotice[][]
 let host: PhoneHost | null
+/** iOS allows the app's notifications. */
+let allowed: boolean
+/** Showings of a notification that fail (an error of iOS). */
+let failShow: number
+let logged: string[]
 
 const store = (): KeyValue => ({ get: async (k) => kv.get(k) ?? null, set: async (k, v) => void kv.set(k, v), remove: async (k) => void kv.delete(k) })
 
@@ -42,12 +48,21 @@ function makeHost(startWith: (o: ServiceOptions) => Promise<DataService> = start
   host = new PhoneHost({
     version: '1.48.0',
     kv: store(),
-    notifications: { show: async (n) => void shown.push(n), plan: async (list) => void planned.push([...list]), onTap: () => undefined },
+    notifications: {
+      show: async (n) => {
+        if (failShow > 0 && failShow--) throw new Error('iOS: błąd pokazania')
+        if (allowed) shown.push(n)
+        return allowed
+      },
+      plan: async (list) => void planned.push([...list]),
+      onTap: () => undefined,
+      blocked: async () => !allowed
+    },
     openUrl: async () => undefined,
     copyText: async () => undefined,
     now: () => now,
     start: startWith,
-    log: () => undefined,
+    log: (_level, msg) => void logged.push(msg),
     newId: () => 'iphone-a1b2c3'
   })
   return host
@@ -69,6 +84,9 @@ beforeEach(async () => {
   shown = []
   planned = []
   host = null
+  allowed = true
+  failShow = 0
+  logged = []
   drive = new FakeDrive()
   drive.put(`${FOLDER}/rd.json`, JSON.stringify({ schema: 1, settings: [] }))
   drive.put(`${FOLDER}/.presence/pca.json`, presence('pca', '1.48.0', 'idle', now - 3 * 3_600_000))
@@ -137,11 +155,11 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
     expect(kv.get('rd.phone.id')).toBe('iphone-a1b2c3')
   })
 
-  it('pierwszy plan: „used” najwyżej co minutę i przy dotknięciu; tło: idle zapisane od razu (T4011)', async () => {
+  it('pierwszy plan: „used” najwyżej co 30 s i przy dotknięciu; tło: idle zapisane od razu (T4011, T4188)', async () => {
     const h = await openHost()
     expect(h.folder()!.presence.own).toMatchObject({ state: 'used', lastPresence: now })
     const first = now
-    now += 30_000
+    now += USE_EVERY_MS / 2
     h.touch()
     expect(h.folder()!.presence.own.lastPresence).toBe(first)
     now += USE_EVERY_MS
@@ -261,5 +279,113 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
     await h.hub!.changed()
     expect(h.versionWarning()).toMatchObject({ kind: 'newer', appVersion: '1.49.0' })
     expect(seen).toEqual(['old', 'newer'])
+  })
+
+  const start5Shown = async (h: PhoneHost) => (await h.folder()!.readDay(DAY)).events.filter((e: AnyEvent) => e.k === 'notice.shown' && String((e as unknown as { notice: string }).notice).includes(':start5:s1:'))
+
+  it('„za 5 min” zaplanowane dla iOS i dostarczone o swojej chwili: silnik paska nie pokazuje go drugi raz (przegląd TEL3)', async () => {
+    const h = await openHost()
+    expect((await h.planNotices()).some((n) => n.key.includes(':start5:s1:'))).toBe(true)
+    now = placeLogical(DAY, 15 * 60 + 26)
+    await h.check()
+    await h.widget!.refresh()
+    // Written as shown (no computer shows it either) – iOS showed the planned one.
+    expect(await start5Shown(h)).toHaveLength(1)
+    expect(shown).toEqual([])
+  })
+
+  it('powiadomienia niedozwolone w iOS: silnik paska nie zapisuje „pokazane” – komputer pokaże je sam (przegląd TEL3)', async () => {
+    allowed = false
+    const h = await openHost()
+    // Five minutes before the session (the plan made at the opening had none of it to give – nothing planned).
+    now = placeLogical(DAY, 15 * 60 + 26)
+    await h.check()
+    await h.widget!.refresh()
+    expect(await start5Shown(h)).toEqual([])
+    expect(shown).toEqual([])
+  })
+
+  it('pokazanie powiadomienia nie udało się (błąd iOS): jedno ponowienie przy następnym odświeżeniu (przegląd TEL3)', async () => {
+    failShow = 1
+    const h = await openHost()
+    now = placeLogical(DAY, 15 * 60 + 26)
+    await h.check()
+    await h.widget!.refresh()
+    expect(await start5Shown(h)).toHaveLength(1)
+    now += 15_000
+    await h.widget!.refresh()
+    // The engine's one retry (A4-07) – the first showing failed, so it was „not taken”.
+    expect(logged.filter((l) => /^powiadomienie ponowione: .*:start5:s1:/.test(l))).toHaveLength(1)
+    expect(shown.map((n) => n.key)).toEqual([expect.stringContaining(':start5:s1:')])
+    expect(shown.map((n) => n.key)).toEqual([expect.stringContaining(':start5:s1:')])
+  })
+
+  it('zamknięcie folderu (wylogowanie, inny folder) i wyłączenie bez folderu zdejmują plan iOS (przegląd TEL3)', async () => {
+    const h = await openHost()
+    await h.planNotices()
+    expect(planned.at(-1)!.length).toBeGreaterThan(0)
+    await h.close()
+    expect(planned.at(-1)).toEqual([])
+    const bare = makeHost()
+    await bare.load()
+    planned = []
+    await bare.setNotify(false)
+    expect(planned).toEqual([[]])
+  })
+
+  it('kanały czytające dni spoza okna lustra (rytuał, sprawy, przebiegi, miesiąc) pobierają ich logi – bez odmowy bez sieci (przegląd TEL3)', async () => {
+    const h = await openHost()
+    const old = addDays(DAY, -120)
+    const asked: string[] = []
+    h.fetchDayLogs = async (dir) => {
+      asked.push(dir)
+      return { failed: [] }
+    }
+    await h.api.ritual(old)
+    await h.api.casesRitual(addDays(old, -1))
+    await h.api.dayRuns(addDays(old, -2))
+    await h.api.caseDays([addDays(old, -3), DAY])
+    await h.api.monthEvents(addDays(old, -40).slice(0, 7), ['block.start'])
+    expect(asked).toEqual(expect.arrayContaining([old, addDays(old, -1), addDays(old, -2), addDays(old, -3), `${addDays(old, -40).slice(0, 7)}-01`].map(dayLogDir)))
+    expect(asked).not.toContain(dayLogDir(DAY))
+    h.fetchDayLogs = async () => {
+      throw new Error('offline')
+    }
+    await expect(h.api.ritual(addDays(DAY, -200))).resolves.toBeDefined()
+  })
+
+  it('szukanie i statystyki „od początku”: logi starych dni pobierane w tle – wynik szukania niepełny, póki trwa (przegląd TEL3)', async () => {
+    const old = addDays(DAY, -150)
+    drive.put(`${FOLDER}/${paths.day(old)}`, JSON.stringify({ schema: 1, date: old, wakeMin: 420, blocks: [] }))
+    const h = await openHost()
+    const asked: string[] = []
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    h.fetchDayLogs = async (dir) => {
+      asked.push(dir)
+      await gate
+      return { failed: [] }
+    }
+    expect((await h.api.searchDays()).complete).toBe(false)
+    await h.api.stats('all')
+    expect(asked).toEqual([dayLogDir(old)])
+    release()
+    await vi.waitFor(async () => expect((await h.api.searchDays()).complete).toBe(true))
+    expect(asked).toEqual([dayLogDir(old)])
+  })
+
+  it('obecność „used” co 30 s zegarem folderu: pytanie zobaczone w oknie zapisuje się mimo różnicy zegarów (przegląd TEL3)', async () => {
+    await engine.pull()
+    // The folder's clock 20 s ahead of the phone's (its clock of events).
+    const h = makeHost((o) => DataService.start({ ...o, clock: { wall: () => now + 20_000, mono: () => now }, timers: { set: () => 0, clear: () => undefined } }))
+    await h.load()
+    expect(await h.open()).toBe(true)
+    now += 45_000
+    expect(await h.hub!.seen([`lateWakeMoved:${DAY}:x`], 'main')).toBe(1)
+    expect(USE_EVERY_MS).toBe(30_000)
+    const at = h.folder()!.presence.own.lastPresence!
+    now += USE_EVERY_MS + 1000
+    h.touch()
+    expect(h.folder()!.presence.own.lastPresence).toBeGreaterThan(at)
   })
 })

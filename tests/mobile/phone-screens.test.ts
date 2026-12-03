@@ -1,0 +1,81 @@
+// @vitest-environment jsdom
+// The phone's screens of the connection (TEL3, review round 1): the sign-in expired (`sync.state === 'auth'`) – „Zaloguj
+// ponownie” in the phone's settings (the sync line leads there); another folder while changes made here could not go up –
+// asked with their number before they are lost; „Wróć” from the folder's screen to the folder open.
+import { act, createElement, type FunctionComponent } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PhoneHost } from '../../src/mobile/host/host'
+import type { FoundFolder } from '../../src/mobile/sync/folders'
+import { setPhoneHost } from '../../src/mobile/hostRef'
+import { backToFolder, chooseFolder, signIn, usePhone } from '../../src/mobile/phone'
+import { PhoneSettings } from '../../src/mobile/app/PhoneSettings'
+import { FolderScreen } from '../../src/mobile/app/Connect'
+
+vi.mock('../../src/mobile/phone', async (orig) => ({
+  ...(await orig<typeof import('../../src/mobile/phone')>()),
+  signIn: vi.fn(async () => true),
+  chooseFolder: vi.fn(async () => true),
+  backToFolder: vi.fn(),
+  searchFolders: vi.fn(async () => undefined)
+}))
+
+beforeAll(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  setPhoneHost({ computerId: 'iphone-a1b2c3', notifyOn: true, appVersion: '1.48.0', phoneOut: { on: () => () => undefined }, setNotify: async () => undefined } as unknown as PhoneHost)
+})
+
+let root: Root | null = null
+let el: HTMLElement
+
+beforeEach(() => {
+  el = document.createElement('div')
+  document.body.appendChild(el)
+  vi.clearAllMocks()
+})
+
+afterEach(() => {
+  act(() => root?.unmount())
+  root = null
+  el.remove()
+})
+
+const render = (screen: FunctionComponent) =>
+  act(() => {
+    root = createRoot(el)
+    root.render(createElement(screen))
+  })
+
+const byId = (id: string) => el.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)
+const SYNC = { pending: 0, lastSync: null, progress: null, copies: [], failed: [] }
+const folder = (id: string, path: string): FoundFolder => ({ id, name: path.split('/').pop()!, path, devices: [], settingsRead: true })
+
+describe('ekrany połączenia telefonu (przegląd TEL3)', () => {
+  it('logowanie wygasło (stan „auth”): „Zaloguj ponownie” w ustawieniach telefonu; zwykły stan – bez przycisku', () => {
+    usePhone.setState({ account: 'konto@example.com', busy: false, sync: { ...SYNC, state: 'auth', message: 'Zaloguj się ponownie do OneDrive (Ustawienia telefonu).' } })
+    render(PhoneSettings)
+    expect(byId('phone-signin-again')?.textContent).toBe('Zaloguj ponownie')
+    act(() => byId('phone-signin-again')!.click())
+    expect(signIn).toHaveBeenCalledOnce()
+    act(() => usePhone.setState({ sync: { ...SYNC, state: 'idle', message: null } }))
+    expect(byId('phone-signin-again')).toBeNull()
+  })
+
+  it('inny folder z niewysłanymi zmianami: liczba zmian i „Połącz – N zmian przepadnie” (potwierdzenie); „Wróć” do otwartego folderu', () => {
+    const a = folder('A', 'Dokumenty/Regulated Day')
+    const b = folder('B', 'Archiwum/RD stary')
+    usePhone.setState({ phase: 'folder', account: 'konto@example.com', folder: { id: 'A', name: a.name, path: a.path }, found: [a, b], searching: false, busy: false, message: null, discard: { id: 'B', pending: 3 }, back: true })
+    render(FolderScreen)
+    // The folder open is the one marked: no question for it.
+    expect(byId('phone-folder-discard')).toBeNull()
+    act(() => byId('phone-folder-1')!.click())
+    expect(byId('phone-folder-pending')?.textContent).toContain('czeka 3 zmian')
+    expect(byId('phone-folder-discard')?.textContent).toBe('Połącz – 3 zmian przepadnie')
+    act(() => byId('phone-folder-discard')!.click())
+    expect(chooseFolder).toHaveBeenCalledWith(b, { discard: true })
+    act(() => byId('phone-folder-back')!.click())
+    expect(backToFolder).toHaveBeenCalledOnce()
+    act(() => usePhone.setState({ back: false }))
+    expect(byId('phone-folder-back')).toBeNull()
+  })
+})

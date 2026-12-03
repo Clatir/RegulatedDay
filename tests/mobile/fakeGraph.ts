@@ -155,6 +155,19 @@ export class FakeDrive {
     it.changed = ++this.seq
   }
 
+  /** A file brought back from the recycle bin (its id kept), at its old place or at `path`. */
+  restore(id: string, path?: string): void {
+    const it = this.items.get(id)
+    if (!it || !it.deleted) throw new Error(`no removed ${id}`)
+    if (path) {
+      const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
+      it.parentId = this.mkdirp(dir).id
+      it.name = path.slice(path.lastIndexOf('/') + 1)
+    }
+    it.deleted = false
+    this.touch(it, false)
+  }
+
   /** Renamed or moved (children keep their ids – delta reports only the item itself). */
   rename(path: string, newPath: string): void {
     const it = this.find(path)

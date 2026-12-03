@@ -46,6 +46,11 @@ export const PLANNED_MAX = 60
 export const PLAN_DAYS = 7
 /** „Za 5 min” (D230). */
 export const START_AHEAD_MS = 5 * 60_000
+/**
+ * With sound only this far ahead (D806, T4189): whether a computer will be present later is unknown when iOS gets the plan –
+ * a notice further on goes silent (the plan is made again at every return to the background and every 10 min in front).
+ */
+export const SOUND_AHEAD_MS = 12 * 3_600_000
 
 /** The id of the notice before a block's start (`main/widget.ts` – the grid index of its planned start). */
 export const start5Key = (day: string, blockId: string, startIdx: number): string => `notice:${day}:start5:${blockId}:${startIdx}`
@@ -99,7 +104,10 @@ export interface PlanInput {
   sound: boolean
 }
 
-/** What iOS gets: the notices still ahead, the nearest first, at most `PLANNED_MAX`; none when switched off. */
+/**
+ * What iOS gets: the notices still ahead, the nearest first, at most `PLANNED_MAX`; none when switched off. With sound only
+ * within `SOUND_AHEAD_MS` and while no computer present has it.
+ */
 export function plannedNotices(i: PlanInput): PlannedNotice[] {
   if (!i.on) return []
   const seen = new Set<string>()
@@ -107,7 +115,7 @@ export function plannedNotices(i: PlanInput): PlannedNotice[] {
   for (const c of [...i.candidates].sort((a, b) => a.at - b.at || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))) {
     if (c.at <= i.now || seen.has(c.key)) continue
     seen.add(c.key)
-    out.push({ key: c.key, at: c.at, title: c.title, body: c.body, silent: !i.sound, line: c.line, day: c.day })
+    out.push({ key: c.key, at: c.at, title: c.title, body: c.body, silent: !i.sound || c.at - i.now > SOUND_AHEAD_MS, line: c.line, day: c.day })
     if (out.length >= PLANNED_MAX) break
   }
   return out

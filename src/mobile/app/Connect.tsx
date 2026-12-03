@@ -5,7 +5,7 @@
  */
 import { useState, type ReactNode } from 'react'
 import type { FoundFolder } from '../sync/folders'
-import { changeFolder, chooseFolder, retryFirstSync, searchFolders, signIn, signOut, usePhone } from '../phone'
+import { backToFolder, changeFolder, chooseFolder, retryFirstSync, searchFolders, signIn, signOut, usePhone } from '../phone'
 
 function Frame({ step, title, children }: { step?: string; title: string; children: ReactNode }) {
   return (
@@ -94,9 +94,13 @@ export function FolderScreen() {
   const searching = usePhone((s) => s.searching)
   const busy = usePhone((s) => s.busy)
   const current = usePhone((s) => s.folder)
+  const discard = usePhone((s) => s.discard)
+  const back = usePhone((s) => s.back)
   const [picked, setPicked] = useState<number | null>(null)
   const index = picked ?? (found && found.length === 1 ? 0 : found?.findIndex((f) => f.id === current?.id) ?? -1)
   const chosen = found && index != null && index >= 0 ? found[index] : undefined
+  // Changes made here that could not go up: another folder only once confirmed – they would be lost (T4178).
+  const losing = discard && chosen && discard.id === chosen.id ? discard.pending : 0
   return (
     <Frame step="Krok 2 z 2" title="Folder danych na OneDrive">
       {searching || found == null ? (
@@ -113,14 +117,30 @@ export function FolderScreen() {
           {found.map((f, i) => (
             <FolderCard key={f.id} f={f} index={i} chosen={i === index} onPick={() => setPicked(i)} />
           ))}
-          <button className={`${PRIMARY} mt-1`} disabled={busy || !chosen} onClick={() => chosen && void chooseFolder(chosen)} data-testid="phone-folder-connect">
-            {busy ? 'Łączenie…' : 'Połącz z tym folderem'}
-          </button>
+          {losing > 0 ? (
+            <>
+              <p className="mb-2 text-[13px] leading-snug text-rose" data-testid="phone-folder-pending">
+                Na telefonie czeka {losing} zmian, których nie udało się wysłać na OneDrive. Po zmianie folderu przepadną – połącz się z internetem albo zostań przy obecnym folderze.
+              </p>
+              <button className={`${BUTTON} mt-1 border-rose text-rose`} disabled={busy} onClick={() => chosen && void chooseFolder(chosen, { discard: true })} data-testid="phone-folder-discard">
+                {busy ? 'Łączenie…' : `Połącz – ${losing} zmian przepadnie`}
+              </button>
+            </>
+          ) : (
+            <button className={`${PRIMARY} mt-1`} disabled={busy || !chosen} onClick={() => chosen && void chooseFolder(chosen)} data-testid="phone-folder-connect">
+              {busy ? 'Łączenie…' : 'Połącz z tym folderem'}
+            </button>
+          )}
         </>
       )}
       {!searching && found != null && (
         <button className={`${SECONDARY} mt-2`} onClick={() => void searchFolders()} data-testid="phone-folder-search">
           Szukaj ponownie
+        </button>
+      )}
+      {back && (
+        <button className={`${SECONDARY} mt-2`} disabled={busy} onClick={backToFolder} data-testid="phone-folder-back">
+          Wróć
         </button>
       )}
       <Message />

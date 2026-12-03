@@ -37,15 +37,20 @@ async function body(req: IncomingMessage): Promise<Uint8Array> {
 export interface PhoneServer {
   url: string
   drive: FakeDrive
+  /** OneDrive's answers held from now (the app waits for them); the function lets them go. */
+  hold(): () => void
   close(): Promise<void>
 }
 
 export async function startPhoneServer(): Promise<PhoneServer> {
   let drive: FakeDrive | null = null
+  let held: Promise<void> | null = null
+  let letGo = (): void => undefined
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     void (async () => {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1')
       if (url.pathname.startsWith('/v1.0/')) {
+        while (held) await held
         if (!drive || drive.offline) {
           // No connection: the socket closed without an answer (the app's `fetch` fails as offline).
           req.socket.destroy()
@@ -84,7 +89,20 @@ export async function startPhoneServer(): Promise<PhoneServer> {
   return {
     url,
     drive,
-    close: () => new Promise<void>((r) => server.close(() => r()))
+    hold: () => {
+      let open!: () => void
+      held = new Promise<void>((r) => (open = r))
+      letGo = () => {
+        held = null
+        open()
+      }
+      return letGo
+    },
+    close: () => {
+      // A test that failed while holding: its requests answered, else the server never closes.
+      letGo()
+      return new Promise<void>((r) => server.close(() => r()))
+    }
   }
 }
 

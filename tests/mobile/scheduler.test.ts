@@ -94,7 +94,8 @@ describe('harmonogram synchronizacji telefonu', () => {
     engine.fail = [new NetworkError()]
     sched.start()
     await vi.advanceTimersByTimeAsync(0)
-    void sched.syncNow()
+    // The interval's or a change's run (not forced).
+    void sched.syncNow(false)
     engine.gate = null
     open()
     await vi.advanceTimersByTimeAsync(0)
@@ -105,6 +106,38 @@ describe('harmonogram synchronizacji telefonu', () => {
     await vi.advanceTimersByTimeAsync(1)
     expect(engine.runs).toBe(2)
     expect(sched.status.state).toBe('idle')
+  })
+
+  it('przebieg wymuszony („teraz”, powrót na pierwszy plan) zamówiony w trakcie nieudanego: od razu po nim, bez czekania na przerwę (przegląd TEL2, runda 3)', async () => {
+    let open!: () => void
+    engine.gate = new Promise<void>((r) => (open = r))
+    engine.fail = [new NetworkError()]
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    void sched.syncNow()
+    engine.gate = null
+    open()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(engine.runs).toBe(2)
+    expect(sched.status.state).toBe('idle')
+  })
+
+  it('zatrzymanie czeka na trwający przebieg; prośba zamówiona w jego trakcie już nie rusza (przegląd TEL3)', async () => {
+    let open!: () => void
+    engine.gate = new Promise<void>((r) => (open = r))
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    void sched.syncNow()
+    let stopped = false
+    const stop = sched.stop().then(() => (stopped = true))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(stopped).toBe(false)
+    engine.gate = null
+    open()
+    await stop
+    expect(engine.runs).toBe(1)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(engine.runs).toBe(1)
   })
 
   it('bez sieci: stan „offline” i ponowienia po 10, 30, 60, 120 s – co-30-sekundowe pytanie i zmiana tutaj czekają na przerwę; z siecią – zwykły rytm', async () => {

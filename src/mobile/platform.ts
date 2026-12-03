@@ -92,10 +92,11 @@ function nativePlatform(version: string): Platform {
   }
   const notifications: Platform['notifications'] = {
     show: async (n) => {
-      if (!(await permission())) return
+      if (!(await permission())) return false
       // The same one planned for its moment: not shown twice.
       await LocalNotifications.cancel({ notifications: [{ id: noticeId(n.key) }] }).catch(() => undefined)
       await LocalNotifications.schedule({ notifications: [{ id: noticeId(`now:${n.key}`), title: n.title, body: n.body, ...(n.silent ? {} : { sound: SYSTEM_SOUND }), extra: { key: n.key, line: n.line, day: n.day } }] })
+      return true
     },
     plan: async (list) => {
       // Every planned one is the app's: all replaced by the new list.
@@ -109,6 +110,8 @@ function nativePlatform(version: string): Platform {
     onTap: (cb) => {
       tap = cb
     },
+    // Refused in iOS's settings (not asked yet – the first notice asks).
+    blocked: async () => (await LocalNotifications.checkPermissions()).display === 'denied',
     permission
   }
   return {
@@ -167,6 +170,7 @@ function webPlatform(cfg: PhoneTestConfig, version: string): Platform {
       show: async (n) => {
         notices.shown.push(n)
         notices.planned = notices.planned.filter((p) => p.key !== n.key)
+        return true
       },
       plan: async (list) => {
         notices.planned = [...list]
@@ -174,6 +178,7 @@ function webPlatform(cfg: PhoneTestConfig, version: string): Platform {
       onTap: (cb) => {
         tap = cb
       },
+      blocked: async () => false,
       permission: async () => true
     },
     openUrl: async (url) => void window.open(url, '_blank'),
