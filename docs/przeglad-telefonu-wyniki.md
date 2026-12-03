@@ -40,9 +40,9 @@ PK-1…PK-5, żeby się z nią nie myliły; w plikach recenzji i testów to P-1�
 |---|---|---|
 | Znaleziska razem | 159 (pierwszy przebieg 103: A 9, D 7, FV 13, FX 23, H 14, P 5, U 11, X 21; drugi 56: S 14, V 8, FS 16, R 9, T 9) | – |
 | Weryfikowane (critical/high/medium) | 82 | – |
-| Potwierdzone | 71 | **44** (1 critical, 5 high, 27 medium, 11 minor – waga po weryfikacji) |
+| Potwierdzone | 71 | **46** (1 critical, 5 high, 29 medium, 11 minor – waga po weryfikacji; P-45 i P-46 ze sprawdzenia na koncie 3.12) |
 | Sporne (Opus i Fable różnie co do prawdziwości) | 0 | 0 (3 różnice wagi – „Sporne”) |
-| Do sprawdzenia na prawdziwej usłudze | 8 (FS-3 – w P-8, rozdział B) | **5** |
+| Do sprawdzenia na prawdziwej usłudze | 8 (FS-3 – w P-8, rozdział B) | **5** → po sprawdzeniu 3.12 zostały 2 (U-2, H-5 – iPhone) |
 | Obalone | 3 | **3** |
 | Na później (minor/nit, bez weryfikacji) | 77 | **56** (10 surowych weszło do potwierdzonych pozycji) |
 | Brak weryfikacji | 0 | 0 |
@@ -99,6 +99,8 @@ zmieniają zachowanie widoczne dla użytkownika – idą do napraw dopiero po je
 | P-42 | X | minor | FX-4 | `src/renderer/features/plan/BlockEditor.tsx:404`; `src/renderer/features/today/TodayPage.tsx:1186-1210` (BlockSheet ok. 1280-1330) | „Start”, „Przenieś na…”, „Usuń” są na końcu przewijanego arkusza bloku (treść 1,9–2,6 wysokości widocznego arkusza – jedno–półtora przewinięcia); menu po przytrzymaniu nie ma „Start” (menu wspólne z PC – D528). **[pytanie]** | zarys po decyzji | sonnet | 3 |
 | P-43 | R | minor | R-1 | `.github/workflows/ci.yml:266-275` | Krok „Build the .ipa” bez `shell: bash` = `bash -e` bez pipefail: `xcodebuild … \| tail -n 40` ukrywa kod 65, a `test -d App.app` przepuszcza paczkę bez pliku wykonywalnego. Błąd tylko dla Release/iphoneos trafia do wydania i źródła AltStore bez możliwości podmiany. | `R-1.test.ts` | sonnet | 3 |
 | P-44 | R | minor | R-2 | `docs/iphone.md:83-91`, `:96-104`, `:167` | Instrukcja poleca najpierw AltServer „Sideload .ipa” – takiej aplikacji nie ma w My Apps, AltStore jej nie odnawia ani nie aktualizuje (notatki AltServer 1.5). Użytkownik tak zainstalował .ipa 3.12 (`postep.md:116`): ok. 10.12 aplikacja przestanie się uruchamiać, a „Refresh All” nie pomoże. | `R-2.test.ts` | sonnet | 3 |
+| P-45 | S | medium | sprawdzenie na koncie 3.12 | `src/mobile/sync/folders.ts:78-90` (findDataFolders); `src/mobile/sync/graph.ts:238` (search); `src/mobile/phone.ts:337-346` | Prawdziwe wyszukiwanie OneDrive zwróciło **500** `generalException` „Error Calling Substrate Search”; ta sama prośba w następnym uruchomieniu, kilka minut później – 200 z wynikiem (jedna odpowiedź 500, więc częstość nieznana). Telefon szuka folderów danych wyłącznie wyszukiwaniem, bez ponowienia przy 5xx: pierwsze łączenie kończy się błędem (a dziś – P-21 (b) – ekranem bez wyjścia). Poprawka: ponowienie 5xx w `search` (jak inne GET) i „Szukaj ponownie” z P-21. | zarys: `folders.test.ts` – `FakeDrive` odpowiada 500 na pierwsze `search`, `findDataFolders` znajduje folder | sonnet | 2 |
+| P-46 | S | medium | T-6 (sprawdzenie na koncie 3.12) | `src/mobile/sync/engine.ts:473-560` (applyChanges), `:444-470` (listChanges) | Delta folderu na OneDrive Personal: plik przeniesiony **poza** folder danych nie przychodzi wcale (ani `deleted`, ani z obcym rodzicem); folder przeniesiony **do środka** przychodzi bez swoich plików. Telefon trzyma ducha (edycja wskrzesza plik na OneDrive) albo nie widzi przeniesionych plików – aż do 410 albo ponownej kopii (pełna lista je wyrównuje). Folder przywrócony z Kosza przychodzi z plikami. Rzadkie w RD (ręczne przenoszenie w OneDrive). Poprawka: folder nowy dla lustra z delty → `fetchDir` jego zawartości; pełna lista bez linku raz na dobę. | zarys: `sync.test.ts` – `FakeDrive` przenosi folder z plikiem do środka; po pull plik w lustrze | opus | 1 |
 
 ### Critical i high – dowód i propozycja poprawki
 
@@ -178,17 +180,51 @@ Użytkownik nie ma Maca, więc Safari Web Inspector odpada. Do części kroków 
 `Files.ReadWrite`). **W folderze danych tylko odczyty; zapisy wyłącznie w nowym folderze `rd-test` poza nim**, na
 koniec go usunąć. Wyniki (bez treści plików) – do `docs/postep.md` i do T-decyzji.
 
+### Wyniki sprawdzenia na prawdziwym koncie (3.12, kroki 1–8)
+
+Zamiast Graph Explorera – skrypt `docs/przeglad-telefonu-testy/graph-sprawdz.mjs`, uruchomiony z Claude Code:
+logowanie kodem urządzenia na kliencie telefonu (`RD_CLIENT_ID`, tenant `consumers`, te same zakresy), te same postacie
+żądań co `graph.ts` (id małymi literami w adresie, `If-Match` z eTagiem w postaci, w jakiej przyszedł). W folderze
+danych – tylko odczyty; zapisy wyłącznie w dwóch folderach testowych, potem do Kosza. Poniżej wnioski, bez wartości
+identyfikatorów.
+
+- **Postać id (S-7, T-4, FS-9 – rozstrzygnięte, bez naprawy na tym koncie).** Konto ma id nowej postaci:
+  `<16 hex dysku, WIELKIE>!s<32 hex>`, bez zera na początku; eTag `"{GUID},n"`, cTag `"c:{GUID},n"`. W wyszukiwaniu,
+  GET po id, GET po ścieżce, delcie (615 pozycji, 3 strony) i odpowiedzi PUT – id, `parentReference.id`, eTag i cTag są
+  **identyczne znak po znaku**. Id małymi literami Graph przyjmuje w GET, delcie, PUT `items/{id}:/…:/content`,
+  DELETE, PATCH i `restore` (założenie T4373 potwierdzone). Fałszywych kopii `-IPHONE-` z postaci znaczników na tym
+  koncie nie będzie. Gałąź `tagKey` dla base64 (`"a…"`) – nie do sprawdzenia tutaj (konta starej postaci).
+- **If-Match (P-7).** eTag z delty, z odpowiedzi PUT i z GET – przyjęte (200); stary eTag – 412; cTag jako If-Match
+  w PUT też przyjęty. DELETE z eTagiem z delty – **204**, więc wariant „usunięcie z telefonu nie działa nigdy” odpada;
+  P-7 zostaje medium. Zmiana nazwy zmienia eTag, cTag zostaje (jak zakłada kod); DELETE z eTagiem sprzed zmiany nazwy
+  – 412, czyli scenariusz P-7 (412 przy tej samej treści) jest prawdziwy; poprawka jak T4077 (porównanie cTag).
+- **Usunięcia w delcie** przychodzą **bez nazwy** (tylko `id`, `parentReference`, `deleted`, `file`/`folder`); folder
+  usunięty razem z plikiem – dwa wpisy. Silnik rozpoznaje usunięcia po id (`engine.ts:482`, `:534`) – w porządku;
+  atrapa robi to samo (z jednym wpisem na folder).
+- **Przeniesienia (T-6 → P-46).** Plik wyniesiony z folderu – delta milczy (sprawdzone na surowych odpowiedziach bez
+  filtra nazw: w czterech kolejnych deltach po przeniesieniu tylko sam folder testowy, żadnego wpisu `deleted`); folder wniesiony – przychodzi sam folder;
+  folder przywrócony z Kosza – folder i plik. Atrapa zachowuje się tak samo, więc testy tego nie złapały.
+- **Delta powtarza foldery:** 23 z 590 folderów/plików w pełnej liście przyszło 2–3 razy (zawsze foldery, identyczne:
+  nazwa, rodzic, eTag). Atrapa nie powtarza – do P-34 (atrapa Personal: powtarzać foldery między stronami).
+- **`@microsoft.graph.downloadUrl`:** w delcie 0 z 481 plików; GET po id go daje. Pierwsza kopia idzie drogą T4374
+  (`/content` albo GET po id) – dwa żądania na plik; to już opisuje P-13.
+- **Wyszukiwanie** – w pierwszej próbie 500 „Error Calling Substrate Search”, w drugiej 200 → **P-45**.
+- **`/me.id` (A-2).** 16 hex małymi, ta sama wartość w 4 odpowiedziach i ta sama postać w dwóch logowaniach; to id
+  dysku małymi literami. Ryzyko zmiany postaci małe – obronne `idOf` przy porównaniu (`phone.ts:308`) zostaje jako minor.
+
 ### A. Znaleziska nierozstrzygnięte (status „do sprawdzenia”)
+
+Po sprawdzeniu 3.12 zostają tylko U-2 i H-5 (kroki 9–10 na iPhonie); S-7, T-4, FS-9, A-2 i T-6 – wyżej.
 
 | Zgłosili | Pytanie | Rozstrzyga |
 |---|---|---|
-| S-7, T-4, FS-9 | Czy Graph przyjmuje id małymi literami w żądaniach (T4373 założył to bez sprawdzenia, poprawiona `.ipa` jeszcze nie działała na koncie); czy id, eTag i cTag mają różną postać w delcie, elemencie i odpowiedzi PUT (zero wiodące, wielkość liter wewnątrz base64, GUID kontra `a`+base64). Jeśli tak – fałszywe kopie `-IPHONE-` przy każdej drugiej edycji (poprawka razem z P-2) albo stop synchronizacji. | Graph Explorer, kroki 1–6 niżej |
-| A-2 | Czy `/me.id` zmienia postać (wielkość liter, zero wiodące) między logowaniami – wtedy ponowne logowanie tym samym kontem jest odrzucane jako „inne konto” (`phone.ts:308`). Kod porównuje tylko dwie odpowiedzi `/me`. Poprawka obronna jest tania (`idOf` po obu stronach). | Graph Explorer, krok 7 |
-| T-6 | Czy delta podaje pliki folderu przywróconego z Kosza albo przeniesionego do środka, i jak podaje plik przeniesiony poza folder danych. Jeśli tylko sam folder – pliki nie przychodzą aż do 410; plik wyniesiony zostaje jako duch. Wynik decyduje też o kształcie poprawki P-8 („nieznany rodzic = błąd” mógłby zablokować pull). | Graph Explorer, krok 8 |
+| ~~S-7, T-4, FS-9~~ – rozstrzygnięte 3.12 (wyżej) | Czy Graph przyjmuje id małymi literami w żądaniach (T4373 założył to bez sprawdzenia, poprawiona `.ipa` jeszcze nie działała na koncie); czy id, eTag i cTag mają różną postać w delcie, elemencie i odpowiedzi PUT (zero wiodące, wielkość liter wewnątrz base64, GUID kontra `a`+base64). Jeśli tak – fałszywe kopie `-IPHONE-` przy każdej drugiej edycji (poprawka razem z P-2) albo stop synchronizacji. | Graph Explorer, kroki 1–6 niżej |
+| ~~A-2~~ – rozstrzygnięte 3.12 (wyżej) | Czy `/me.id` zmienia postać (wielkość liter, zero wiodące) między logowaniami – wtedy ponowne logowanie tym samym kontem jest odrzucane jako „inne konto” (`phone.ts:308`). Kod porównuje tylko dwie odpowiedzi `/me`. Poprawka obronna jest tania (`idOf` po obu stronach). | Graph Explorer, krok 7 |
+| ~~T-6~~ – rozstrzygnięte 3.12 (wyżej) | Czy delta podaje pliki folderu przywróconego z Kosza albo przeniesionego do środka, i jak podaje plik przeniesiony poza folder danych. Jeśli tylko sam folder – pliki nie przychodzą aż do 410; plik wyniesiony zostaje jako duch. Wynik decyduje też o kształcie poprawki P-8 („nieznany rodzic = błąd” mógłby zablokować pull). | Graph Explorer, krok 8 |
 | U-2 | Czy WebKit/iOS daje klikowi współrzędne końca dotknięcia – wtedy dotknięcie bloku z drżeniem palca 4–8 px nic nie otwiera (`Timeline.tsx:902`). Chromium z prawdziwym dotykiem daje współrzędne początku (blok się otwiera). | iPhone, krok 9 |
 | H-5 | Czy po zablokowaniu ekranu zmiana i obecność „idle” dochodzą na OneDrive (brak `beginBackgroundTask`). Teza „push czeka na plan powiadomień” obalona (`kick()` rusza ≤ 1,5 s); zostaje czas w tle – razem z P-13. | iPhone + PC, krok 10 |
 
-**Graph Explorer (PC, ok. 30 min):**
+**Graph Explorer (PC, ok. 30 min)** – kroki 1–8 zrobione 3.12 skryptem (wyniki wyżej); zostają jako opis, co sprawdza `graph-sprawdz.mjs`:
 
 1. `GET /me/drive?$select=id` – czy id dysku ma 16 znaków i zaczyna się od `0` (jeśli nie, sprawa zera wiodącego
    tego konta nie dotyczy).
@@ -225,8 +261,8 @@ koniec go usunąć. Wyniki (bez treści plików) – do `docs/postep.md` i do T-
   (dane zostają) i sprawdzić, że na ekranie jest jedna ikona i otwiera się „Dziś” bez ponownej pierwszej kopii.
 - **P-1:** wersja iOS (czy zawiera poprawkę WebKit 309386); częstość – dopiero z dziennikiem P-16 (wpisy przy
   `onclose`, nieudanym zapisie, błędzie `state.get`, starcie strony) przez kilka nocy z aplikacją w tle.
-- **P-7:** kroki 5–6 Graph Explorer (wyżej).
-- **P-8:** kroki 1–4 (czy wyzwalacz jest bieżący na tym koncie – wtedy high).
+- **P-7:** sprawdzone 3.12 – medium (DELETE z eTagiem z delty działa; 412 po zmianie samego eTag – prawdziwe).
+- **P-8:** sprawdzone 3.12 – na tym koncie żaden rodzic w delcie nie jest nieznany (postacie zgodne), więc medium.
 - **P-14:** Network Link Conditioner („100% Loss”; menu Deweloper może wymagać Maca) albo router odcinający WAN bez
   rozłączania Wi-Fi – czy linia wychodzi z „synchronizuję” w 1–2 min i czy „Inny folder” i „Wyloguj” odpowiadają.
 - **P-25:** na iPhonie z notchem / Dynamic Island – czy dotknięcie w pasku stanu zamyka menu bloku (jeśli tak, waga
@@ -333,7 +369,7 @@ Minor/nit bez weryfikacji (po scaleniu); „uv” – zmiana widoczna (pytanie w
 **Synchronizacja (S, FS, T)**
 - S-14 + T-8 – atrapa `FakeDrive` nie odtwarza prawdziwej delty (foldery nadrzędne, powtórzenia, stronicowanie
   tokenem, postać eTag/cTag Personal) i domyślnie działa w trybie „biznesowym”; E2E nigdy nie szło na Personal.
-  Pokrętła `personalTags`, `ancestors`, `duplicates`, `tokenPaging`; tryb Personal domyślny po kroku 1–6 Graph Explorer.
+  Pokrętła `personalTags`, `ancestors`, `duplicates`, `tokenPaging`; tryb Personal domyślny – według wyników sprawdzenia 3.12 (wyżej).
 - FS-11 – stare powiązanie id → ścieżka po 412 bez elementu: spóźnione usunięcie starego elementu zabiera z lustra plik
   wysłany jako nowy (`engine.ts:771-775`, `:594-601`).
 - FS-12 + PK-5 – obecność telefonu idzie na OneDrive mimo odrzuconego w tym przebiegu logu, który wskazuje (T4045); PC
@@ -476,9 +512,9 @@ Kolejność:
 3. P-2 – skróty `base`/`sent` w `StoredEntry`, `download()` oddaje meta (zamyka też FS-9 i wariant usunięcia).
 4. P-10 – `takeRemote`/`moveFiles`/`pushRemoval` bez `await` między odczytem a nadpisaniem.
 5. P-9 – `applyExternal` przez `queue.exclusive` (sprawdzić zakleszczenie z `fetchDir`/`fetchFile`).
-6. P-7 – odpowiednik T4077 dla usunięć (eTag czy cTag – po kroku 6 Graph Explorer).
-7. P-8 + P-34 – `applyChanges`: `seen` przed ścieżką, ostatnie wystąpienie id; kształt błędu „nieznany rodzic” – po
-   kroku 8 (T-6).
+6. P-7 – odpowiednik T4077 dla usunięć (porównanie cTag – sprawdzone 3.12).
+7. P-8 + P-34 – `applyChanges`: `seen` przed ścieżką, ostatnie wystąpienie id; P-46 – folder nowy
+   dla lustra → `fetchDir`, pełna lista raz na dobę (sprawdzone 3.12).
 8. P-12 + P-13 – harmonogram: push po nieudanym pull, przy zejściu w tło push najpierw (opcjonalnie
    `beginBackgroundTask` – osobna T).
 9. P-14, P-15 – limity czasu `fetchHttp`, przerwanie puli pobrań.
@@ -487,9 +523,9 @@ Kolejność:
 12. P-16 – `onError` od razu (potrzebne też P-22), dziennik i „Kopiuj” (odpowiedź 3.12).
 13. P-19 (usuwanie po 30 dniach – odpowiedź 3.12; „bajty w osobnym magazynie” – bez pytania), P-11 (dokończyć przed „Dziś” – odpowiedź 3.12).
 
-Opcjonalnie, jeśli zostanie czas: atrapa Personal (S-14 + T-8) po krokach 1–6 Graph Explorer.
+Opcjonalnie, jeśli zostanie czas: atrapa Personal (S-14 + T-8) według wyników 3.12 (id nowej postaci, powtarzane foldery w delcie, usunięcia bez nazwy, brak `downloadUrl` w delcie).
 
-**Gotowe, gdy:** testy z `docs/przeglad-telefonu-testy/` dla P-1, P-2, P-3, P-7…P-19, P-34 przeniesione do `tests/` i
+**Gotowe, gdy:** testy z `docs/przeglad-telefonu-testy/` dla P-1, P-2, P-3, P-7…P-19, P-34, P-46 przeniesione do `tests/` i
 zielone; `npm test` i `npm run typecheck` zielone lokalnie; `/code-review` na poprawkach (najwyżej 3 rundy); gałąź
 scalona do `claude/telefon`.
 
@@ -504,9 +540,9 @@ Kolejność:
 2. P-20 – `close()` czeka na pobrania, `gen` w `ensureLogs`, flaga zatrzymania silnika.
 3. P-38 – wpis `versions` w obecności telefonu dla PC 1.47 (T uzupełniająca T4020/T4032).
 4. P-37 – token w pęku kluczy iOS, migracja z Preferences, czyszczenie po reinstalacji.
-5. P-5, P-21 (odpowiedzi 3.12), P-36 i P-35 – dopiero po odpowiedzi na pytania z tabeli „Pozostałe pytania”.
+5. P-5, P-21 + P-45 (odpowiedzi 3.12; P-45 – ponowienie 5xx wyszukiwania), P-36 i P-35 – dopiero po odpowiedzi na pytania z tabeli „Pozostałe pytania”.
 
-**Gotowe, gdy:** jak w sesji 1 (testy P-4, P-5, P-20, P-21, P-35…P-38 w `tests/` i zielone, `/code-review` ≤ 3 rundy,
+**Gotowe, gdy:** jak w sesji 1 (testy P-4, P-5, P-20, P-21, P-35…P-38, P-45 w `tests/` i zielone, `/code-review` ≤ 3 rundy,
 scalone do `claude/telefon`).
 
 ### Sesja 3 – U+X+R+T+D (interfejs, UX, wydanie, testy, decyzje)

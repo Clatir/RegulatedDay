@@ -117,8 +117,8 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     **gruntowny przegląd całego ciągu według `docs/przeglad-telefonu.md`** (polecenie użytkownika 3.12, w nowej sesji po `/clear`); potem
     naprawy, CHANGELOG 1.48.0 (propozycja w raporcie TEL7b), PR `claude/telefon` → `main` i wydanie.
     **Przegląd 3.12 zrobiony** (`fa5417cc`): raport `docs/przeglad-telefonu-wyniki.md` na gałęzi `claude/przeglad-telefonu` (bez PR) –
-    44 potwierdzone (P-1 critical, P-2…P-6 high), testy w `docs/przeglad-telefonu-testy/`, odpowiedzi na 16 pytań. **Pilne:** AltStore →
-    My Apps (P-44, podpis do ok. 10.12). Dalej: scalić gałąź do `claude/telefon` (po zgodzie), Graph Explorer, sesje TELN1–3 (`docs/plan.md`).
+    46 potwierdzone (P-1 critical, P-2…P-6 high), testy w `docs/przeglad-telefonu-testy/`, odpowiedzi na 16 pytań, OneDrive sprawdzony
+    skryptem. **Pilne:** AltStore → My Apps (P-44, podpis do ok. 10.12). Dalej: scalić gałąź do `claude/telefon` (po zgodzie), TELN1–3.
     Uwagi na później: `keydown` jako działanie (T4046), PC `noteInput` – `firstPresence` przed zapisem; „Kopiuj tutaj” po upuszczeniu (TEL6).
 
 ## Do odbioru na Windows
