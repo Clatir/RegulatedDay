@@ -6,7 +6,8 @@
 import { useState, type ReactNode } from 'react'
 import type { FoundFolder } from '../sync/folders'
 import { idOf } from '../sync/graph'
-import { backToFolder, changeFolder, chooseFolder, dropDiscard, retryFirstSync, searchFolders, signIn, signOut, usePhone } from '../phone'
+import { MEMORY_ONLY_TEXT, backToFolder, changeFolder, chooseFolder, dropDiscard, giveUpCopy, retryFirstSync, retryStart, searchFolders, signIn, usePhone } from '../phone'
+import { SignOutButton } from './SignOut'
 
 function Frame({ step, title, children }: { step?: string; title: string; children: ReactNode }) {
   return (
@@ -15,6 +16,7 @@ function Frame({ step, title, children }: { step?: string; title: string; childr
         <div className="text-[18px] font-medium tracking-wide text-fg-strong">Regulated Day</div>
         <div className="text-[13px] text-muted">na telefonie · ten sam folder co na komputerze</div>
       </div>
+      <MemoryOnlyBanner className="mb-3 rounded-md border border-rose p-3 text-[13px] leading-snug text-rose" />
       <div className="rounded-md border border-line bg-panel p-4">
         {step && <div className="mb-1 text-[12px] text-muted">{step}</div>}
         <h1 className="mb-3 text-[15px] font-medium text-fg-strong">{title}</h1>
@@ -22,6 +24,16 @@ function Frame({ step, title, children }: { step?: string; title: string; childr
       </div>
     </div>
   )
+}
+
+/** The copy in memory alone (T4733): said on every screen – the connecting ones and the window's – for as long as the app runs. */
+export function MemoryOnlyBanner({ className }: { className: string }) {
+  const on = usePhone((s) => s.memoryOnly)
+  return on ? (
+    <p className={className} role="alert" data-testid="phone-memory-only">
+      {MEMORY_ONLY_TEXT}
+    </p>
+  ) : null
 }
 
 function Message() {
@@ -42,6 +54,60 @@ export function Splash({ text }: { text: string }) {
     <div className="flex h-full items-center justify-center bg-bg text-[13px] text-muted" data-testid="phone-splash">
       {text}
     </div>
+  )
+}
+
+/**
+ * The start failed – the copy of the folder not read (D852): the cause and „Spróbuj ponownie”; the copy stays as it is (said only
+ * with a folder chosen – D890). From the second failed start (D890): „Inny folder” and „Wyloguj” too, with the warning – they give
+ * the copy up: the first touch asks („… – kopia folderu zniknie z telefonu”, as D835), the second does it; while it is done nothing
+ * here can be touched (T4673).
+ */
+export function StartFailedScreen() {
+  const kept = usePhone((s) => !!s.folder)
+  const again = usePhone((s) => s.startFailures >= 2)
+  const [asked, setAsked] = useState<'folder' | 'signout' | null>(null)
+  const [going, setGoing] = useState(false)
+  const giveUp = async (how: 'folder' | 'signout'): Promise<void> => {
+    setGoing(true)
+    let reloading = false
+    try {
+      // Given up – the app starts afresh (the page reloads; nothing here to touch meanwhile – T4734); not – its cause on the screen.
+      reloading = await giveUpCopy(how)
+    } finally {
+      if (!reloading) {
+        setGoing(false)
+        setAsked(null)
+      }
+    }
+  }
+  const choice = (how: 'folder' | 'signout', label: string, id: string, className: string) =>
+    asked === how ? (
+      <button className={className} disabled={going} onClick={() => void giveUp(how)} data-testid={`${id}-confirm`}>
+        {label} – kopia folderu zniknie z telefonu
+      </button>
+    ) : (
+      <button className={className} disabled={going} onClick={() => setAsked(how)} data-testid={id}>
+        {label}
+      </button>
+    )
+  return (
+    <Frame title="Nie udało się wczytać kopii folderu">
+      {kept && <p className="mb-3 text-[13px] leading-snug text-fg">Kopia folderu i zmiany zostają na telefonie – nic nie zostało usunięte.</p>}
+      <button className={PRIMARY} disabled={going} onClick={retryStart} data-testid="phone-start-retry">
+        Spróbuj ponownie
+      </button>
+      {again && (
+        <>
+          <p className="mt-3 mb-2 text-[13px] leading-snug text-rose" data-testid="phone-start-warning">
+            „Inny folder” i „Wyloguj” usuwają kopię folderu z telefonu – niewysłane zmiany mogą przepaść.
+          </p>
+          {choice('folder', 'Inny folder', 'phone-start-other', SECONDARY)}
+          {choice('signout', 'Wyloguj', 'phone-start-signout', `${BUTTON} mt-2 border-rose text-rose`)}
+        </>
+      )}
+      <Message />
+    </Frame>
   )
 }
 
@@ -97,7 +163,8 @@ export function FolderScreen() {
   const current = usePhone((s) => s.folder)
   const discard = usePhone((s) => s.discard)
   const back = usePhone((s) => s.back)
-  const signedOut = usePhone((s) => s.sync.state === 'auth')
+  const signedOut = usePhone((s) => s.sync.state === 'auth' || s.expired)
+  const expired = usePhone((s) => s.expired)
   const [picked, setPicked] = useState<number | null>(null)
   const index = picked ?? (found && found.length === 1 ? 0 : found?.findIndex((f) => !!current && idOf(f.id) === idOf(current.id)) ?? -1)
   const chosen = found && index != null && index >= 0 ? found[index] : undefined
@@ -105,10 +172,22 @@ export function FolderScreen() {
   const losing = discard && chosen && discard.id === chosen.id ? discard.pending : 0
   return (
     <Frame step="Krok 2 z 2" title="Folder danych na OneDrive">
-      {searching || found == null ? (
+      {searching ? (
         <p className="text-[13px] text-muted" data-testid="phone-folder-searching">
           Szukam folderów z danymi Regulated Day…
         </p>
+      ) : found == null ? (
+        // The search failed (D841): its reason below, „Szukaj ponownie” – and „Zaloguj ponownie” when the sign-in was refused.
+        <>
+          <p className="mb-3 text-[13px] leading-snug text-fg" data-testid="phone-folder-failed">
+            Nie udało się wyszukać folderów na OneDrive.
+          </p>
+          {expired && (
+            <button className={PRIMARY} disabled={busy} onClick={() => void signIn()} data-testid="phone-folder-relogin">
+              {busy ? 'Logowanie…' : 'Zaloguj ponownie'}
+            </button>
+          )}
+        </>
       ) : found.length === 0 ? (
         <p className="mb-3 text-[13px] leading-snug text-fg" data-testid="phone-folder-none">
           Na tym koncie nie znalazłem folderu z plikiem rd.json. Jeśli komputer założył go przed chwilą, OneDrive może go jeszcze nie widzieć – spróbuj za kilka minut.
@@ -159,7 +238,7 @@ export function FolderScreen() {
           )}
         </>
       )}
-      {!searching && found != null && (
+      {!searching && (
         <button className={`${SECONDARY} mt-2`} onClick={() => void searchFolders()} data-testid="phone-folder-search">
           Szukaj ponownie
         </button>
@@ -171,12 +250,11 @@ export function FolderScreen() {
       )}
       <Message />
       {account && (
-        <p className="mt-4 text-[12px] text-muted">
+        <div className="mt-4 text-[12px] text-muted">
           Konto: <span className="text-fg">{account}</span> ·{' '}
-          <button className="text-accent underline" onClick={() => void signOut()} data-testid="phone-signout">
-            wyloguj
-          </button>
-        </p>
+          {/* D835: asked first, as in the phone's settings – its own test id here. */}
+          <SignOutButton testId="phone-folder-signout" label="wyloguj" className="text-accent underline" primary={`${PRIMARY} mt-2`} danger={`${BUTTON} mt-2 border-rose text-rose`} />
+        </div>
       )}
     </Frame>
   )
@@ -186,6 +264,7 @@ export function FirstSyncScreen() {
   const sync = usePhone((s) => s.sync)
   const folder = usePhone((s) => s.folder)
   const failed = sync.state === 'error' || sync.state === 'offline' || sync.state === 'auth'
+  const busy = usePhone((s) => s.busy)
   const p = sync.progress
   const pct = p && p.total ? Math.round((p.done / p.total) * 100) : 0
   return (
@@ -207,9 +286,16 @@ export function FirstSyncScreen() {
             {sync.message}
           </p>
           <div className="flex gap-2">
-            <button className={PRIMARY} onClick={() => void retryFirstSync()} data-testid="phone-retry">
-              Spróbuj ponownie
-            </button>
+            {sync.state === 'auth' ? (
+              // The sign-in refused (D841): signed in again here, the copy goes on.
+              <button className={PRIMARY} disabled={busy} onClick={() => void signIn()} data-testid="phone-first-signin">
+                {busy ? 'Logowanie…' : 'Zaloguj ponownie'}
+              </button>
+            ) : (
+              <button className={PRIMARY} onClick={() => void retryFirstSync()} data-testid="phone-retry">
+                Spróbuj ponownie
+              </button>
+            )}
             <button className={SECONDARY} onClick={changeFolder}>
               Inny folder
             </button>

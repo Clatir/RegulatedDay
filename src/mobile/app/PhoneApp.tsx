@@ -10,7 +10,7 @@ import './phone.css'
 import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { usePhone } from '../phone'
-import { FirstSyncScreen, FolderScreen, SignInScreen, Splash } from './Connect'
+import { FirstSyncScreen, FolderScreen, SignInScreen, Splash, StartFailedScreen } from './Connect'
 import { Shell } from './Shell'
 
 let shown = false
@@ -24,6 +24,7 @@ function PhoneApp() {
     console.log('RD_PHONE_BOOT_OK')
   }, [])
   if (phase === 'starting') return <Splash text="Uruchamianie…" />
+  if (phase === 'failed') return <StartFailedScreen />
   if (phase === 'signin') return <SignInScreen />
   if (phase === 'folder') return <FolderScreen />
   if (phase === 'first-sync') return <FirstSyncScreen />

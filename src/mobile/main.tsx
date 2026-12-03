@@ -10,10 +10,19 @@ import { createPlatform } from './platform'
 import { PhoneHost } from './host/host'
 import { setPhoneHost } from './hostRef'
 import { loadBanners } from './banners'
-import { startPhone, usePhone } from './phone'
+import { startFailed, startPhone } from './phone'
 
 const platform = createPlatform()
-const host = new PhoneHost({ version: platform.version, kv: platform.kv, notifications: platform.notifications, openUrl: platform.openUrl, copyText: platform.copyText, showFile: async (file) => (await import('./app/filePreview')).showFilePreview(file) })
+const host = new PhoneHost({
+  version: platform.version,
+  kv: platform.kv,
+  notifications: platform.notifications,
+  openUrl: platform.openUrl,
+  copyText: platform.copyText,
+  showFile: async (file) => (await import('./app/filePreview')).showFilePreview(file),
+  // D861: AltStore's signature – its expiry in Więcej → Telefon and a notice a day before.
+  ...(platform.signingExpiry ? { signing: platform.signingExpiry } : {})
+})
 setPhoneHost(host)
 window.rd = host.api
 
@@ -27,6 +36,7 @@ void (async () => {
     await startPhone(host, platform)
   } catch (e) {
     console.error('start telefonu', e)
-    usePhone.setState({ phase: 'signin', message: e instanceof Error ? e.message : String(e) })
+    // The copy not read (D852): its own screen with the cause and „Spróbuj ponownie” – never the sign-in's.
+    await startFailed(e)
   }
 })()

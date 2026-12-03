@@ -29,6 +29,7 @@ import { usePhoneChrome } from '@renderer/store/phoneChrome'
 import { dismissMessage, dismissNotes, dismissVersionWarning, useBanners, WHATS_NEW_EMPTY } from '../banners'
 import { phoneHost } from '../hostRef'
 import { usePhone } from '../phone'
+import { MemoryOnlyBanner } from './Connect'
 import { PhoneSettings, syncText } from './PhoneSettings'
 import { useScrollAway } from './scrollAway'
 
@@ -302,6 +303,8 @@ export function Shell() {
           </div>
         </ScrollAway>
       </div>
+      {/* T4733: the copy in memory alone – no „×”, it lasts as long as the app runs. */}
+      <MemoryOnlyBanner className="shrink-0 border-b border-line px-3 py-2 text-[12.5px] leading-snug text-rose" />
       <VersionBanner />
       <NotesBanner />
       <MessageBanner />

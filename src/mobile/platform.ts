@@ -1,7 +1,8 @@
 // adapted from FI src/mobile/platform.ts @ adfd8dd
 /**
  * The phone's platform (TEL3): on the iPhone Capacitor's plugins (Preferences, LocalNotifications, App, Browser, the native
- * HTTP for the token); in the browser of the tests and of `npm run dev:mobile` their stand-ins (localStorage, a list of
+ * HTTP for the token) and the app's own (`native.ts` – the keychain, mailto:, the signature's expiry); in the browser of the
+ * tests and of `npm run dev:mobile` their stand-ins (localStorage, a list of
  * notices, a fake sign-in, `fetch` to the fake OneDrive – `window.__RD_PHONE_TEST__`).
  */
 import { App } from '@capacitor/app'
@@ -13,6 +14,7 @@ import type { PlannedNotice } from '@shared/notifyPlan'
 import type { KeyValue, NoticePermission, Notifications, PhoneNotice } from './host/host'
 import { AUTHORITY, REDIRECT_URI } from './sync/auth'
 import { clientIdFrom, RD_AZURE_CLIENT_ID } from './sync/config'
+import { rdNative } from './native'
 import { GRAPH_BASE } from './sync/graph'
 import { capacitorHttp, fetchHttp, type Http } from './sync/http'
 
@@ -41,6 +43,10 @@ export interface Platform {
   native: boolean
   version: string
   kv: KeyValue
+  /** The sign-in's token (P-37): the iOS keychain; none – the phone's values (`kv`; the browser and the tests). */
+  secret?: KeyValue
+  /** When the app's signature expires (AltStore's profile, D861; ms); null – not known (no profile, the browser). */
+  signingExpiry?: () => Promise<number | null>
   notifications: Notifications & { permission(): Promise<boolean> }
   openUrl(url: string): Promise<void>
   copyText(text: string): Promise<void>
@@ -74,6 +80,39 @@ const copyText = async (text: string): Promise<void> => {
   await navigator.clipboard.writeText(text)
 }
 
+/** Capacitor's Browser shows only web pages (another address – its English error, H-11). */
+const webPage = (url: string): boolean => /^https?:/i.test(url)
+
+/** An address iOS has no app for (no Mail installed). */
+export const NO_APP_TEXT = 'iPhone nie ma aplikacji, która otworzy ten adres.'
+
+/** An address the plugins refused (their own English words – an address iOS cannot read, a build without `RdNative`; T4665). */
+export const OPEN_FAILED_TEXT = 'iPhone nie otworzył tego adresu.'
+
+/** An address opened on the iPhone: a web page in the app's browser, another (mailto: – D860) in iOS's app for it (Mail). */
+export async function openNative(url: string): Promise<void> {
+  let opened: boolean
+  try {
+    if (webPage(url)) return void (await Browser.open({ url }))
+    opened = (await rdNative().openExternal({ url })).opened
+  } catch (e) {
+    console.warn('adres nie otworzył się', e)
+    throw new Error(OPEN_FAILED_TEXT)
+  }
+  if (!opened) throw new Error(NO_APP_TEXT)
+}
+
+const keychain: KeyValue = {
+  get: async (key) => (await rdNative().secretGet({ key })).value ?? null,
+  set: async (key, value) => void (await rdNative().secretSet({ key, value })),
+  remove: async (key) => void (await rdNative().secretRemove({ key }))
+}
+
+const signingExpiry = async (): Promise<number | null> => {
+  const at = (await rdNative().signing()).expiresAt
+  return typeof at === 'number' && Number.isFinite(at) ? at : null
+}
+
 function nativePlatform(version: string): Platform {
   const kv: KeyValue = {
     get: async (key) => (await Preferences.get({ key })).value,
@@ -86,15 +125,18 @@ function nativePlatform(version: string): Platform {
     const extra = (a.notification.extra ?? {}) as { line?: string | null; day?: string | null }
     tap?.({ line: extra.line ?? null, day: extra.day ?? null })
   })
+  /** iOS's own question – asked only by the settings' card „Włącz powiadomienia” (D842, D892); an answer given before stays. */
   const permission = async (): Promise<boolean> => {
     const cur = await LocalNotifications.checkPermissions()
     if (cur.display === 'granted') return true
     if (cur.display === 'denied') return false
     return (await LocalNotifications.requestPermissions()).display === 'granted'
   }
+  /** Allowed now – known without asking (D892: showing and planning never ask iOS; not allowed – nothing, T4661). */
+  const allowed = async (): Promise<boolean> => (await LocalNotifications.checkPermissions()).display === 'granted'
   const notifications: Platform['notifications'] = {
     show: async (n) => {
-      if (!(await permission())) return false
+      if (!(await allowed())) return false
       // The same one planned for its moment: not shown twice.
       await LocalNotifications.cancel({ notifications: [{ id: noticeId(n.key) }] }).catch(() => undefined)
       await LocalNotifications.schedule({ notifications: [{ id: noticeId(`now:${n.key}`), title: n.title, body: n.body, ...(n.silent ? {} : { sound: SYSTEM_SOUND }), extra: { key: n.key, line: n.line, day: n.day } }] })
@@ -104,7 +146,7 @@ function nativePlatform(version: string): Platform {
       // Every planned one is the app's: all replaced by the new list.
       const pending = (await LocalNotifications.getPending()).notifications.map((x) => ({ id: x.id }))
       if (pending.length) await LocalNotifications.cancel({ notifications: pending })
-      if (!list.length || !(await permission())) return
+      if (!list.length || !(await allowed())) return
       await LocalNotifications.schedule({
         notifications: list.map((n) => ({ id: noticeId(n.key), title: n.title, body: n.body, schedule: { at: new Date(n.at), allowWhileIdle: true }, ...(n.silent ? {} : { sound: SYSTEM_SOUND }), extra: { key: n.key, line: n.line, day: n.day } }))
       })
@@ -112,7 +154,8 @@ function nativePlatform(version: string): Platform {
     onTap: (cb) => {
       tap = cb
     },
-    // Allowed, refused in iOS's settings – or not asked yet (`prompt`, also `prompt-with-rationale`): the first notice asks (T4361).
+    // Allowed, refused in iOS's settings – or not asked yet (`prompt`, also `prompt-with-rationale`): only the settings' card asks
+    // („Włącz powiadomienia” – `permission`, D892, T4661); a notice never does.
     permissionState: async (): Promise<NoticePermission> => {
       const display = (await LocalNotifications.checkPermissions()).display
       return display === 'granted' || display === 'denied' ? display : 'prompt'
@@ -123,8 +166,10 @@ function nativePlatform(version: string): Platform {
     native: true,
     version,
     kv,
+    secret: keychain,
+    signingExpiry,
     notifications,
-    openUrl: async (url) => void (await Browser.open({ url })),
+    openUrl: openNative,
     copyText,
     graphHttp: fetchHttp,
     tokenHttp: capacitorHttp((opts) => CapacitorHttp.request(opts as unknown as Parameters<typeof CapacitorHttp.request>[0]) as Promise<{ status: number; headers: Record<string, string>; data: unknown }>),

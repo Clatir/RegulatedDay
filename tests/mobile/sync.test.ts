@@ -2,7 +2,7 @@
 // The phone's sync with OneDrive (T4000–T4002): what the mirror keeps (records, logs of 98 days, grades, presence, notes of
 // removals), the computers' changes in, the phone's changes out with the version they replace, the phone's own files whole,
 // conflicts kept as copies `-IPHONE-`, files on demand, folders, links and failures.
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { paths } from '@shared/data/paths'
 import { placeLogical } from '@shared/time/day'
 import { useVfs } from '../../src/mobile/node/fs'
@@ -1077,5 +1077,74 @@ describe('telefon: pobieranie na żądanie i sesja wysyłania (przegląd TEL2, r
     expect(s.drive.log.some((l) => /^DELETE \/__upload\//.test(l))).toBe(true)
     expect(s.drive.sessions.size).toBe(0)
     expect((await s.engine.push()).failed).toEqual([])
+  })
+})
+
+describe('telefon: silnik zatrzymany w trakcie pobierania na żądanie (przegląd telefonu P-20, T4179)', () => {
+  const old = '2026-03-02'
+
+  /** An engine whose downloads hang till `release`, its writes into the mirror (`writing`) – till `writeGate` (when given). */
+  const slowEngine = async (o: { writeGate?: Promise<void> } = {}) => {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const held: string[] = []
+    const writing: string[][] = []
+    const engine = await engineFor(s, {
+      http: async (req) => {
+        if (req.url.includes('__download')) {
+          held.push(req.url)
+          await gate
+        }
+        return s.drive.http(req)
+      },
+      apply: async (rels, write) => {
+        writing.push(rels)
+        if (o.writeGate) await o.writeGate
+        await write()
+      }
+    })
+    return { engine, held, writing, release }
+  }
+
+  it('pobieranie w trakcie nic nie zapisuje do lustra po zatrzymaniu; nowe – odmowa', async () => {
+    s.drive.put(`${FOLDER}/${paths.log(old, 'pca')}`, 'a\n')
+    s.drive.put(`${FOLDER}/attachments/a1/zdjecie.jpg`, 'jpeg')
+    await s.engine.pull()
+    const { engine, held, release } = await slowEngine()
+    const fetching = engine.fetchDir(paths.logDir(old)).then(
+      () => 'pobrane',
+      (e: Error) => e.name
+    )
+    await vi.waitFor(() => expect(held).toHaveLength(1))
+    await engine.endFetches()
+    release()
+    expect(await fetching).toBe('FetchesEndedError')
+    expect(local(paths.log(old, 'pca'))).toBeNull()
+    await expect(engine.fetchFile('attachments/a1/zdjecie.jpg')).rejects.toThrow('zatrzymała się')
+    expect(local('attachments/a1/zdjecie.jpg')).toBeNull()
+    // Its sync's own runs go on (the last run before the copy goes – T4179).
+    s.drive.put(`${FOLDER}/${REQ}`, record('b'))
+    await engine.pull()
+    expect(local(REQ)).toBe(record('b'))
+  })
+
+  it('zatrzymanie czeka na zapis do lustra, który już trwa – potem lustro można wyczyścić', async () => {
+    s.drive.put(`${FOLDER}/${paths.log(old, 'pca')}`, 'a\n')
+    await s.engine.pull()
+    let letWrite!: () => void
+    const writeGate = new Promise<void>((r) => (letWrite = r))
+    const { engine, writing, release } = await slowEngine({ writeGate })
+    release()
+    const fetching = engine.fetchDir(paths.logDir(old))
+    // The download came, its write into the mirror under way.
+    await vi.waitFor(() => expect(writing).toEqual([[paths.log(old, 'pca')]]))
+    let ended = false
+    const ending = engine.endFetches().then(() => void (ended = true))
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+    expect(ended).toBe(false)
+    letWrite()
+    await ending
+    expect((await fetching).files).toEqual([paths.log(old, 'pca')])
+    expect(local(paths.log(old, 'pca'))).toBe('a\n')
   })
 })

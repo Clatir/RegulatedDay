@@ -11,19 +11,21 @@ import type { PhoneVersionWarning } from '@shared/phoneVersion'
 import { SETTINGS_FILE } from '@shared/data/paths'
 import { useVfs } from './node/fs'
 import { MemoryPersistence, Vfs } from './vfs/vfs'
-import { IdbSyncPersistence, IdbVfsPersistence, openPhoneDb } from './vfs/idb'
+import { IdbSyncPersistence, IdbVfsPersistence, deletePhoneDb, openPhoneDb } from './vfs/idb'
 import { MemorySyncPersistence, type SyncPersistence } from './sync/state'
 import { AuthError, GraphClient, GraphError, idOf } from './sync/graph'
 import { NetworkError } from './sync/http'
 import { SyncEngine, syncedPath } from './sync/engine'
 import { SyncScheduler, type SyncStatus } from './sync/scheduler'
-import { SignInError, TokenSource, authorizeUrl, codeFromRedirect, exchangeCode, pkce, randomString, type AuthStore, type SavedAuth } from './sync/auth'
+import { SignInError, TokenSource, authorizeUrl, codeFromRedirect, exchangeCode, pkce, randomString } from './sync/auth'
 import { clientIdReady } from './sync/config'
 import { findDataFolders, type FoundFolder } from './sync/folders'
-import type { PhoneHost } from './host/host'
+import type { KeyValue, PhoneHost } from './host/host'
+import { authStore as keptAuth, settleSecret, type PhoneAuthStore } from './authStore'
 import type { Platform } from './platform'
 
-export type PhonePhase = 'starting' | 'signin' | 'folder' | 'first-sync' | 'ready'
+/** `failed` – the start itself failed (the copy not read, D852): its cause and „Spróbuj ponownie”. */
+export type PhonePhase = 'starting' | 'failed' | 'signin' | 'folder' | 'first-sync' | 'ready'
 
 export interface PhoneFolder {
   /** The folder's OneDrive item (the sync's root). */
@@ -52,14 +54,34 @@ export interface PhoneState {
   discard: { id: string; pending: number } | null
   /** The folder's screen opened from the open folder („Inny folder”): „Wróć” goes back to it (T4178). */
   back: boolean
+  /** The sign-in refused on the connecting screens – the search, the first copy (D841): „Zaloguj ponownie” there. */
+  expired: boolean
+  /** Failed starts in a row (D890): from the second the failed start's screen offers „Inny folder” and „Wyloguj” too. */
+  startFailures: number
+  /** The copy in memory alone – the given-up one neither cleared nor deleted (T4733): `MEMORY_ONLY_TEXT` on every screen. */
+  memoryOnly: boolean
 }
 
-const AUTH_KEY = 'rd.phone.auth'
 const FOLDER_KEY = 'rd.phone.folder'
+/** Failed starts in a row (D890), kept over the reloads of „Spróbuj ponownie”; a start that went through takes it away. */
+const START_FAILS_KEY = 'rd.phone.startFailures'
+/** The copy given up on the failed start's screen (D890): cleared at the next start before it is read. */
+const DROP_COPY_KEY = 'rd.phone.dropCopy'
+/** The given-up copy's clearings failed in a row (T4733): from `DROP_CLEAR_TRIES` the database is deleted whole. */
+const DROP_FAILS_KEY = 'rd.phone.dropFailures'
+export const DROP_CLEAR_TRIES = 2
+/** Deleting the database waits this long at most (T4733): IndexedDB in trouble may never answer – the start never hangs on it. */
+export const DROP_DELETE_MS = 5_000
+/** The start's opening of the database and a given-up copy's clearing wait this long at most (T4744) – as the deletion's. */
+export const DB_WAIT_MS = 10_000
+/** Giving the copy up waits this long at most for the folder to close (T4671): a close that hangs never keeps the screen waiting. */
+export const GIVE_UP_CLOSE_MS = 5_000
+/** The copy in memory alone (T4733) – said, never silent. */
+export const MEMORY_ONLY_TEXT = 'Pamięć aplikacji jest niedostępna – kopia folderu jest tymczasowa: zmiany niewysłane na OneDrive przepadną po zamknięciu aplikacji.'
 
 const IDLE: SyncStatus = { state: 'idle', pending: 0, lastSync: null, message: null, progress: null, copies: [], failed: [] }
 
-export const usePhone = create<PhoneState>(() => ({ phase: 'starting', account: null, clientReady: false, folder: null, found: null, searching: false, sync: IDLE, version: null, message: null, busy: false, discard: null, back: false }))
+export const usePhone = create<PhoneState>(() => ({ phase: 'starting', account: null, clientReady: false, folder: null, found: null, searching: false, sync: IDLE, version: null, message: null, busy: false, discard: null, back: false, expired: false, startFailures: 0, memoryOnly: false }))
 
 interface Ctx {
   host: PhoneHost
@@ -77,6 +99,8 @@ interface Ctx {
 }
 
 let ctx: Ctx | null = null
+/** The start's host and platform – also when the start failed before `ctx` (the failed start's screen, D890). */
+let boot: { host: PhoneHost; platform: Platform } | null = null
 
 function need(): Ctx {
   if (!ctx) throw new Error('Telefon jeszcze się uruchamia.')
@@ -85,40 +109,121 @@ function need(): Ctx {
 
 const set = (patch: Partial<PhoneState>) => usePhone.setState(patch)
 
-function authStore(platform: Platform): AuthStore {
-  return {
-    get: async () => {
-      const raw = await platform.kv.get(AUTH_KEY)
-      try {
-        return raw ? (JSON.parse(raw) as SavedAuth) : null
-      } catch {
-        return null
-      }
-    },
-    set: async (a) => {
-      if (a) await platform.kv.set(AUTH_KEY, JSON.stringify(a))
-      else await platform.kv.remove(AUTH_KEY)
-    }
-  }
+/** The sign-in: in the iOS keychain on the iPhone (P-37), in the phone's values in the browser. */
+const authStore = (platform: Platform): PhoneAuthStore => keptAuth(platform.kv, platform.secret)
+
+const inMemory = (): { files: Vfs; state: SyncPersistence } => ({ files: new Vfs(new MemoryPersistence(), { synced: syncedPath }), state: new MemorySyncPersistence() })
+
+/**
+ * The mirror's storage and a given-up copy's fate (D890): `cleared` – its files and the sync's state gone, `memory` – neither cleared
+ * nor deleted (or the database not opened): the mark stays. Its days' marks and iOS's plan go once the host has loaded (`start`, T4737).
+ */
+interface Storage {
+  files: Vfs
+  state: SyncPersistence
+  dropped: 'cleared' | 'memory' | null
 }
 
-/** The mirror's own storage: IndexedDB, or memory when the browser refuses it (a private window). */
-async function storage(): Promise<{ files: Vfs; state: SyncPersistence }> {
-  try {
-    const db = await openPhoneDb()
-    return { files: new Vfs(new IdbVfsPersistence(db), { synced: syncedPath }), state: new IdbSyncPersistence(db) }
-  } catch (e) {
+/**
+ * The mirror's own storage: IndexedDB, or memory when it does not open (a private window; no answer in `DB_WAIT_MS` – T4744) – said
+ * on every screen (`memoryOnly`, T4739). A copy given up on the failed start's screen (D890) is cleared first, never read – its files
+ * never mix with another folder's first copy. A clearing that fails (or never ends – T4744) fails the start (T4672: the failed start's
+ * screen, the mark kept for the next one); failing again – the database deleted whole (`dropCopy`, T4733); not deleted either – the
+ * copy in memory, said on every screen, the mark kept: never a given-up copy read.
+ */
+async function storage(kv: KeyValue): Promise<Storage> {
+  const db = await openWithin(DB_WAIT_MS).catch((e: unknown) => {
     console.warn('IndexedDB niedostępne – lustro tylko w pamięci', e)
-    return { files: new Vfs(new MemoryPersistence(), { synced: syncedPath }), state: new MemorySyncPersistence() }
+    return null
+  })
+  // A given-up copy whose database did not open is not read either: its days' marks go all the same (T4739).
+  const dropping = (await kv.get(DROP_COPY_KEY)) === '1'
+  if (!db) {
+    set({ memoryOnly: true })
+    return { ...inMemory(), dropped: dropping ? 'memory' : null }
+  }
+  if (!dropping) return { files: new Vfs(new IdbVfsPersistence(db), { synced: syncedPath }), state: new IdbSyncPersistence(db), dropped: null }
+  const cleared = await dropCopy(db, kv)
+  if (!cleared) {
+    set({ memoryOnly: true })
+    return { ...inMemory(), dropped: 'memory' }
+  }
+  return { files: new Vfs(new IdbVfsPersistence(cleared), { synced: syncedPath }), state: new IdbSyncPersistence(cleared), dropped: 'cleared' }
+}
+
+/** The phone's database opened, `ms` at most (T4740, T4744); one opened later is closed – no start gone on holds it. */
+function openWithin(ms: number): Promise<IDBDatabase> {
+  const opening = openPhoneDb()
+  return timed(opening, ms, 'IndexedDB: baza telefonu nie otworzyła się').catch((e: unknown) => {
+    void opening.then(
+      (late) => late.close(),
+      () => undefined
+    )
+    throw e
+  })
+}
+
+/**
+ * A given-up copy cleared (D890): its files and the sync's state, `DB_WAIT_MS` at most (T4744). A clearing that fails fails the start
+ * (T4672) – counted; the `DROP_CLEAR_TRIES`-th in a row – or a count that does not write (T4743) – deletes the database whole and
+ * opens it anew (T4733, each `DROP_DELETE_MS` at most – T4740). Null – not deleted either.
+ */
+async function dropCopy(db: IDBDatabase, kv: KeyValue): Promise<IDBDatabase | null> {
+  try {
+    const clear = async (): Promise<void> => {
+      await new IdbVfsPersistence(db).clear()
+      await new IdbSyncPersistence(db).clear()
+    }
+    await timed(clear(), DB_WAIT_MS, 'IndexedDB: czyszczenie kopii nie skończyło się')
+    return db
+  } catch (e) {
+    const fails = (Number(await kv.get(DROP_FAILS_KEY).catch(() => null)) || 0) + 1
+    if (fails < DROP_CLEAR_TRIES) {
+      const counted = await kv.set(DROP_FAILS_KEY, String(fails)).then(
+        () => true,
+        (err: unknown) => {
+          console.warn('licznik nieudanych czyszczeń kopii nie zapisał się', err)
+          return false
+        }
+      )
+      // Not counted: the next start would count from nothing again – the failed start's screen for good; the database goes now.
+      if (counted) throw e
+    }
+    console.warn('kopia porzucona znowu się nie wyczyściła – baza telefonu usuwana w całości', e)
+  }
+  db.close()
+  try {
+    await timed(deletePhoneDb(), DROP_DELETE_MS, 'IndexedDB: usuwanie bazy nie skończyło się')
+    return await openWithin(DROP_DELETE_MS)
+  } catch (e) {
+    console.warn('baza telefonu nie usunęła się – kopia tylko w pamięci', e)
+    return null
   }
 }
 
 /** The start: the mirror, the account and the folder as they were; the folder opens from the mirror at once (also offline). */
 export async function startPhone(host: PhoneHost, platform: Platform): Promise<void> {
-  const { files, state } = await storage()
+  boot = { host, platform }
+  await start(host, platform)
+  // Started: the failed starts' count goes (D890).
+  await platform.kv.remove(START_FAILS_KEY).catch((e: unknown) => console.warn('licznik nieudanych startów nie wyczyścił się', e))
+}
+
+async function start(host: PhoneHost, platform: Platform): Promise<void> {
+  const { files, state, dropped } = await storage(platform.kv)
   await files.load()
   useVfs(files)
   await host.load()
+  if (dropped) {
+    // The given-up copy's days' marks and iOS's plan (a give-up's close the reload cut off – T4732) go only now: `load` read the marks
+    // first and the signature's date – the emptied plan keeps its notice (D861, T4737). Its mark goes after them: a start stopped
+    // before clears the (empty) copy and forgets them again.
+    await host.forgetCopy()
+    if (dropped === 'cleared') {
+      await platform.kv.remove(DROP_FAILS_KEY).catch((e: unknown) => console.warn('licznik nieudanych czyszczeń kopii nie zniknął', e))
+      await platform.kv.remove(DROP_COPY_KEY)
+    }
+  }
   const auths = authStore(platform)
   const tokens = new TokenSource(platform.tokenHttp, `${platform.authority}/token`, auths)
   const graph = new GraphClient({ http: platform.graphHttp, token: () => tokens.token(), renew: () => tokens.renew(), base: platform.graphBase })
@@ -135,6 +240,8 @@ export async function startPhone(host: PhoneHost, platform: Platform): Promise<v
   // A touch keeps the phone „used” on the foreground (T4011).
   document.addEventListener('pointerdown', () => host.touch(), { capture: true, passive: true })
   platform.onForeground((front) => void foreground(front))
+  // P-37: a sign-in of a version before moved to the keychain, one left there by a removed install forgotten.
+  await settleSecret(platform.kv, platform.secret)
   const saved = await auths.get()
   const folder = await readFolder(platform)
   set({ account: saved?.account ?? null, clientReady: clientIdReady(platform.clientId), folder })
@@ -152,6 +259,89 @@ export async function startPhone(host: PhoneHost, platform: Platform): Promise<v
   await firstSync(folder)
 }
 
+/**
+ * The start failed (D852): said with its cause; nothing of the copy is touched. Counted (D890) – the second in a row offers
+ * „Inny folder” and „Wyloguj” too; the folder chosen (`rd.phone.folder`) – the screen says its copy stays.
+ */
+export async function startFailed(e: unknown): Promise<void> {
+  const message = e instanceof Error ? e.message : String(e)
+  const platform = boot?.platform
+  let startFailures = 1
+  let folder: PhoneFolder | null = null
+  if (platform) {
+    try {
+      startFailures = (Number(await platform.kv.get(START_FAILS_KEY)) || 0) + 1
+      await platform.kv.set(START_FAILS_KEY, String(startFailures))
+    } catch (err) {
+      console.warn('licznik nieudanych startów nie zapisał się', err)
+    }
+    folder = await readFolder(platform).catch(() => null)
+  }
+  set({ phase: 'failed', message, startFailures, folder })
+}
+
+/**
+ * The copy given up on the failed start's screen (D890, from the second failed start): „Inny folder” – the folder forgotten, the
+ * sign-in kept; „Wyloguj” – the sign-in too. The copy – its changes not sent too (the screen warns) – is cleared at the next start
+ * before it is read (`DROP_COPY_KEY`) with its days' marks and iOS's plan of its notices (`start` – `forgetCopy`, T4730, T4732, T4737;
+ * `close` here waited for `GIVE_UP_CLOSE_MS` at most); the app starts afresh. The mark comes first (a folder forgotten without it would
+ * have its first copy over the old one's files); the folder forgotten next – failing, the mark goes again (T4671): nothing given up,
+ * „Spróbuj ponownie” reads the copy as it was. The sign-in only after the folder (T4731): a folder kept is never left without whose it
+ * is (T4183); a sign-out that fails then keeps the mark – the copy goes, the cause on the screen. True – given up, the page reloads.
+ */
+export async function giveUpCopy(how: 'folder' | 'signout'): Promise<boolean> {
+  const b = boot
+  if (!b) return false
+  const kv = b.platform.kv
+  try {
+    await kv.set(DROP_COPY_KEY, '1')
+  } catch (e) {
+    set({ message: messageOf(e) })
+    return false
+  }
+  // A new give-up counts its clearings anew (T4743): a count left by an earlier one would delete the database at the first failure.
+  await kv.remove(DROP_FAILS_KEY).catch((e: unknown) => console.warn('licznik nieudanych czyszczeń kopii nie zniknął', e))
+  await within(b.host.close().catch((e: unknown) => console.warn('folder nie zamknął się', e)), GIVE_UP_CLOSE_MS)
+  try {
+    await kv.remove(FOLDER_KEY)
+  } catch (e) {
+    await kv.remove(DROP_COPY_KEY).catch((err: unknown) => console.warn('znak porzucenia kopii nie zniknął', err))
+    set({ message: messageOf(e) })
+    return false
+  }
+  // The folder forgotten: its copy goes at the next start whatever comes now – the screen no longer says it stays (D890).
+  set({ folder: null })
+  if (how === 'signout') {
+    try {
+      await authStore(b.platform).set(null)
+    } catch (e) {
+      set({ message: messageOf(e) })
+      return false
+    }
+  }
+  // Given up: the count of failed starts goes with the copy (a failure here only shows the screen's later buttons a start sooner).
+  await kv.remove(START_FAILS_KEY).catch((e: unknown) => console.warn('licznik nieudanych startów nie wyczyścił się', e))
+  location.reload()
+  return true
+}
+
+/** A promise waited for `ms` at most (then the caller goes on – its work, if any, goes on unawaited). */
+function within(p: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([p.then(() => undefined), new Promise<void>((r) => (timer = setTimeout(r, ms)))]).finally(() => clearTimeout(timer))
+}
+
+/** A promise that fails with `message` when it has not settled in `ms`. */
+function timed<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([p, new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(message)), ms)))]).finally(() => clearTimeout(timer))
+}
+
+/** „Spróbuj ponownie” after a failed start: the app's start again, from nothing (no listener of the failed one stays). */
+export function retryStart(): void {
+  location.reload()
+}
+
 /** iOS: the app in front or not (T4011). */
 async function foreground(front: boolean): Promise<void> {
   const c = need()
@@ -160,6 +350,7 @@ async function foreground(front: boolean): Promise<void> {
     c.host.toForeground()
     c.scheduler?.start()
     void c.host.check()
+    searchAgain()
     return
   }
   // Going to the background: idle and the presence written, the mirror stored, the changes sent while iOS still lets the app run.
@@ -190,10 +381,13 @@ async function readFolder(platform: Platform): Promise<PhoneFolder | null> {
 async function stopSync(): Promise<SyncScheduler | null> {
   const c = need()
   const scheduler = c.scheduler
+  const engine = c.engine
   c.scheduler = null
   c.engine = null
   c.host.fetchDayLogs = null
   c.host.fetchFile = null
+  // A day's logs or an attachment's file it fetches now writes nothing into the mirror after this (P-20).
+  await engine?.endFetches()
   await scheduler?.stop()
   return scheduler
 }
@@ -220,7 +414,9 @@ async function startSync(folder: PhoneFolder): Promise<void> {
     onStatus: (sync) => {
       // A presence silent while OneDrive cannot be reached is no absence (the folder's `oneDriveRunning`).
       c.host.online = sync.state !== 'offline' && sync.state !== 'auth' && sync.state !== 'error'
-      set({ sync })
+      // A run that went through: the sign-in works – a refusal said by the folders' search or the first copy is past (T4677).
+      const through = sync.state === 'idle' && usePhone.getState().sync.state === 'syncing'
+      set(through ? { sync, expired: false } : { sync })
     }
   })
   c.engine = engine
@@ -265,6 +461,16 @@ function readyMessage(c: Ctx): string | null {
   return c.openMessage && c.host.hub?.status !== 'open' ? c.openMessage : null
 }
 
+/** The sign-in refused – the token renewed no more (as the scheduler's 'auth', T4182). */
+const isExpired = (e: unknown): boolean => e instanceof AuthError || e instanceof SignInError
+
+/** The connecting screens have no phone's settings to send to (D841): their own „Zaloguj ponownie” is said. */
+export const EXPIRED_TEXT = 'Logowanie do OneDrive wygasło – zaloguj się ponownie.'
+const connectMessage = (e: unknown): string => (isExpired(e) ? EXPIRED_TEXT : messageOf(e))
+
+/** What signing out would lose (D835): the changes waiting, or the copy alone. */
+const lostText = (pending: number): string => (pending > 0 ? `${pending} zmian przepadnie` : 'kopia folderu zniknie z telefonu')
+
 function messageOf(e: unknown): string {
   if (e instanceof NetworkError) return 'Brak połączenia z internetem – połącz się i spróbuj ponownie.'
   if (e instanceof AuthError || e instanceof SignInError) return e.message
@@ -296,7 +502,8 @@ export async function signIn(): Promise<boolean> {
       /* the name is for the screen; with a folder kept the account must be known (below) */
     }
     const account = me?.userPrincipalName ?? me?.mail ?? me?.displayName ?? null
-    const before = await authStore(c.platform).get()
+    // Whose the folder is: kept in the phone's values – also when the token is gone (a backup restored, T4458).
+    const before = await authStore(c.platform).account()
     const kept = usePhone.getState().folder
     // A folder kept: who signed in must be known – the account of the new tokens is never taken from before (T4183).
     if (kept && !me?.id) {
@@ -308,20 +515,29 @@ export async function signIn(): Promise<boolean> {
     if (kept && before?.accountId && me?.id && me.id !== before.accountId) {
       set({
         busy: false,
-        message: `Zalogowano kontem ${account ?? 'innym'}, a folder „${kept.name}” jest na koncie ${before.account ?? 'poprzednim'}. Zaloguj się tamtym kontem – albo wyloguj (kopia folderu zniknie z telefonu).`
+        message: `Zalogowano kontem ${account ?? 'innym'}, a folder „${kept.name}” jest na koncie ${before.account ?? 'poprzednim'}. Zaloguj się tamtym kontem – albo wyloguj (${lostText(pendingChanges())}).`
       })
       return false
     }
     await c.tokens.adopt(id, tokens, account, me?.id ?? null)
-    set({ account })
+    set({ account, expired: false })
     c.scheduler?.resume()
     if (kept && c.host.hasFolder()) {
       set({ busy: false })
       if (!c.host.hub) await openFolder(kept)
       // Signed in again on the folder's screen (the changes that could not go up before another folder, T4194): the choice
       // goes on there, asked again once the changes had their run.
-      else if (usePhone.getState().phase === 'folder') set({ discard: null })
-      else set({ phase: 'ready' })
+      else if (usePhone.getState().phase === 'folder') {
+        set({ discard: null })
+        // The search refused with the sign-in (D841): searched again now.
+        if (usePhone.getState().found == null) void searchFolders()
+      } else set({ phase: 'ready' })
+      return true
+    }
+    // Signed in again on the first copy's screen (D841): the copy goes on from what it fetched.
+    if (kept && usePhone.getState().phase === 'first-sync') {
+      set({ busy: false })
+      void firstSync(kept)
       return true
     }
     set({ phase: 'folder', busy: false })
@@ -339,10 +555,16 @@ export async function searchFolders(): Promise<void> {
   set({ searching: true, message: null, discard: null })
   try {
     const found = await findDataFolders(c.graph)
-    set({ found, searching: false })
+    set({ found, searching: false, expired: false })
   } catch (e) {
-    set({ searching: false, message: messageOf(e) })
+    set({ searching: false, message: connectMessage(e), expired: isExpired(e) })
   }
+}
+
+/** Back in front on the folder's screen whose search failed (no network, OneDrive's error): searched again by itself (D841). */
+function searchAgain(): void {
+  const s = usePhone.getState()
+  if (s.phase === 'folder' && !s.searching && s.found == null && !s.expired) void searchFolders()
 }
 
 /**
@@ -399,10 +621,13 @@ async function firstSync(folder: PhoneFolder): Promise<boolean> {
     // `rd.json` listed, but OneDrive did not give it: its own reason, not „check the folder on the computer”.
     const refused = res.failed.find((f) => f.rel === SETTINGS_FILE)
     if (!c.host.hasFolder()) throw new Error(refused ? `Nie udało się pobrać rd.json: ${refused.message}` : 'Po pobraniu w folderze nie ma pliku rd.json – sprawdź folder na komputerze.')
-    set({ sync: { ...IDLE, lastSync: new Date().toISOString() } })
+    // The copy went through: the sign-in works (T4677).
+    set({ sync: { ...IDLE, lastSync: new Date().toISOString() }, expired: false })
     return openFolder(folder)
   } catch (e) {
-    set({ sync: { ...IDLE, state: e instanceof NetworkError ? 'offline' : 'error', message: messageOf(e) }, message: messageOf(e) })
+    // The sign-in refused: 'auth' as the scheduler says it (T4182), „Zaloguj ponownie” on the screen (D841).
+    const message = connectMessage(e)
+    set({ sync: { ...IDLE, state: e instanceof NetworkError ? 'offline' : isExpired(e) ? 'auth' : 'error', message }, message, expired: isExpired(e) })
     return false
   }
 }
@@ -420,7 +645,7 @@ export function syncNow(): Promise<void> {
 /**
  * The copy and the sync's state forgotten (another folder; signed out). The sync's run in progress ends first (nothing
  * of it lands in the cleared mirror); the folder closes (the phone's presence „closed”), and that and the last changes go
- * up in one more run before the copy goes (T4179).
+ * up in one more run before the copy goes (T4179); its days' marks go once it is cleared (`forgetCopy`, T4730).
  */
 async function forgetMirror(): Promise<void> {
   const c = need()
@@ -434,25 +659,38 @@ async function forgetMirror(): Promise<void> {
   }
   await c.vfs.reset()
   await c.state.clear()
+  await c.host.forgetCopy()
 }
 
 /**
- * Changes not on OneDrive yet (signing out, another folder would lose them) – the sync engine's one count, the same the sync's
- * line shows (T4365). The phone's own file of presence (`.presence/`) is not one – it is written again at every opening (a touch writes it
- * any moment, T4192); the day's first presence, a line of its log, is (D825, T4044).
+ * Changes not on OneDrive yet (signing out, another folder would lose them): the sync engine's count – the one the sync's line
+ * shows (T4365) – and the folder's own not in the mirror's files yet, the edits waiting in its queue (an answer too) and the
+ * journal's events (D850). The phone's own file of presence (`.presence/`) is not one – it is written again at every opening (a
+ * touch writes it any moment, T4192); the day's first presence, a line of its log, is (D825, T4044).
  */
 export function pendingChanges(): number {
-  return need().engine?.pending() ?? 0
+  const c = need()
+  return (c.engine?.pending() ?? 0) + c.host.unsentHere()
 }
 
-/** Signed out: the account, the folder and the copy gone from the phone; the app starts afresh. */
-export async function signOut(): Promise<void> {
+/**
+ * Signed out: the account, the folder and the copy gone from the phone; the app starts afresh. `lose` – the changes the question
+ * said would be lost (D835): the whole run asked for now goes first, and more left after it – nothing signed out, their number
+ * back to ask again (as `chooseFolder`).
+ */
+export async function signOut(opts: { lose?: number } = {}): Promise<number | null> {
   const c = need()
+  if (opts.lose != null && c.scheduler) {
+    await syncNow()
+    const pending = pendingChanges()
+    if (pending > opts.lose) return pending
+  }
   await forgetMirror()
   c.tokens.forget()
   await authStore(c.platform).set(null)
   await c.platform.kv.remove(FOLDER_KEY)
   location.reload()
+  return null
 }
 
 /** Another folder: back to the folder's screen (the copy goes once another folder is confirmed). */

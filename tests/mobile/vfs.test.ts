@@ -9,7 +9,7 @@ import * as fsPromises from '../../src/mobile/node/fsPromises'
 import { createHash, randomBytes, sha1Hex } from '../../src/mobile/node/crypto'
 import * as path from '../../src/mobile/node/path'
 import * as unsupported from '../../src/mobile/node/unsupported'
-import { IdbSyncPersistence, IdbVfsPersistence, PHONE_DB, openPhoneDb } from '../../src/mobile/vfs/idb'
+import { IdbSyncPersistence, IdbVfsPersistence, PHONE_DB, deletePhoneDb, openPhoneDb } from '../../src/mobile/vfs/idb'
 import { MemoryPersistence, Vfs } from '../../src/mobile/vfs/vfs'
 import { writeFileAtomic, sha1 } from '../../src/main/datastore/atomic'
 import { nodeFs } from '../../src/main/data/fsio'
@@ -370,6 +370,14 @@ describe('lustro w IndexedDB („rd-phone”)', () => {
     expect(await sync2.loadFolders()).toEqual([])
     await again.reset()
     expect(await new IdbVfsPersistence(db2).load()).toEqual([])
+  })
+
+  it('usuwanie bazy „zablokowane” (inne połączenie jeszcze się zamyka): czeka na koniec, nie pada od razu (T4741)', async () => {
+    const factory = new FakeIdb()
+    await openPhoneDb(PHONE_DB, factory as unknown as IDBFactory)
+    factory.blockDelete = true
+    await expect(deletePhoneDb(PHONE_DB, factory as unknown as IDBFactory)).resolves.toBeUndefined()
+    expect(factory.names()).toEqual([])
   })
 
   it('przerwany zapis (brak miejsca) odrzuca obietnicę zapisu', async () => {

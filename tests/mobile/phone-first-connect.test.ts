@@ -1,16 +1,9 @@
 // @vitest-environment jsdom
-// Docelowo: tests/mobile/ (np. tests/mobile/phone-first-sync-auth.test.ts albo dopisać do tests/mobile/phone.test.ts i
-// phone-screens.test.ts – ta sama atrapa OneDrive)
-// Uruchomienie: npx vitest run tests/mobile/phone-first-sync-auth.test.ts --reporter=dot
-// Na fa5417cc padają wszystkie 4 testy:
-//   1) AssertionError: expected 'error' to be 'auth'            ❯ expect(state().sync.state).toBe('auth')
-//   2) AssertionError: expected [ 'Spróbuj ponownie', 'Inny folder' ] to include 'Zaloguj ponownie'
-//   3) i 4) AssertionError: expected <p …(2)></p> to be null    ❯ expect(byId('phone-folder-searching')).toBeNull()
-//      (FolderScreen przy found === null, searching === false: „Szukam folderów z danymi Regulated Day…”, brak „Szukaj ponownie”).
-// Przegląd A-4: logowanie odrzucone (token odświeżania unieważniony) przed ukończeniem pierwszej kopii folderu, i nieudane
-// szukanie folderów przy starcie bez sieci – prawdziwy phone.ts nad atrapą OneDrive, prawdziwe FirstSyncScreen i FolderScreen.
-// Oczekiwane: stan „auth” (jak w harmonogramie synchronizacji, T4182), „Zaloguj ponownie” na ekranie pierwszej kopii,
-// po nieudanym szukaniu – „Szukaj ponownie” zamiast „Szukam folderów…”, który niczego nie szuka.
+// P-21 (review A-4, X-3; D841) and P-45: the first connection's dead ends. The sign-in refused before the first copy is done –
+// the state „auth” (as the sync's scheduler, T4182), „Zaloguj ponownie” on the first copy's screen and the folder's screen, the
+// copy going on once signed in again; a failed search for the folders – „Szukaj ponownie” (never „Szukam folderów…” that
+// searches nothing), searched again by itself when the app comes back to the front; no message sends to the phone's
+// settings the connecting screens do not reach. The real `phone.ts` over the fake OneDrive, the real screens.
 import { act, createElement, type FunctionComponent } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -32,6 +25,7 @@ let kv: Map<string, string>
 let phone: typeof PhoneModule
 let connect: typeof ConnectModule
 let host: PhoneHost
+let front: (f: boolean) => void
 let root: Root | null = null
 let el: HTMLElement
 
@@ -50,7 +44,9 @@ function platform(): Platform {
     graphBase: drive.base,
     authority: drive.base,
     signIn: async (url) => `${REDIRECT_URI}?code=code-1&state=${encodeURIComponent(new URL(url).searchParams.get('state') ?? '')}`,
-    onForeground: () => undefined,
+    onForeground: (cb) => {
+      front = cb
+    },
     clientId: CLIENT
   }
 }
@@ -120,7 +116,6 @@ async function firstCopyBrokenThenRevoked(): Promise<void> {
   drive.offline = true
   expect(await phone.chooseFolder(state().found!.find((f) => f.path === A)!)).toBe(false)
   expect(state()).toMatchObject({ phase: 'first-sync', sync: { state: 'offline' } })
-  expect(kv.has('rd.phone.auth') && kv.has('rd.phone.folder')).toBe(true)
   // Later: the password changed / 90 days – Microsoft refuses the refresh token (invalid_grant); the network is back.
   drive.offline = false
   drive.token = 'token-2'
@@ -130,21 +125,28 @@ async function firstCopyBrokenThenRevoked(): Promise<void> {
   expect(state().phase).toBe('first-sync')
 }
 
-describe('przegląd A-4: logowanie odrzucone przed pierwszą kopią; nieudane szukanie folderów', () => {
-  it('start z odrzuconym tokenem przed pierwszą kopią: stan synchronizacji „auth” (jak harmonogram), nie „error”', async () => {
+describe('P-21 (a): logowanie odrzucone przed ukończeniem pierwszej kopii', () => {
+  it('stan synchronizacji „auth” (jak harmonogram), komunikat bez odsyłania do ustawień telefonu', async () => {
     await firstCopyBrokenThenRevoked()
-    expect(state().sync.message).toContain('Zaloguj się ponownie')
     expect(state().sync.state).toBe('auth')
+    expect(state().sync.message).toContain('zaloguj się ponownie')
+    expect(state().sync.message).not.toContain('Ustawienia')
   })
 
-  it('ekran „Pobieranie przerwane” przy odrzuconym tokenie: jest „Zaloguj ponownie”', async () => {
+  it('ekran „Pobieranie przerwane”: „Zaloguj ponownie” – po zalogowaniu pierwsza kopia idzie dalej i folder się otwiera', async () => {
     await firstCopyBrokenThenRevoked()
     render(connect.FirstSyncScreen)
     expect(el.textContent).toContain('Pobieranie przerwane')
     expect(buttons()).toContain('Zaloguj ponownie')
+    expect(el.textContent).not.toContain('Ustawienia telefonu')
+    // Microsoft gives the new tokens for the next sign-in.
+    drive.refresh.set('refresh-2', 'token-2')
+    await act(async () => byId('phone-first-signin')!.click())
+    await vi.waitFor(() => expect(state().phase).toBe('ready'), { timeout: 10_000 })
+    expect(host.hasFolder()).toBe(true)
   })
 
-  it('„Inny folder” po odrzuconym tokenie: szukanie pada, a ekran nie zostaje na „Szukam folderów…” bez „Szukaj ponownie”', async () => {
+  it('„Inny folder” po odrzuconym tokenie: szukanie pada – „Szukaj ponownie” i „Zaloguj ponownie” zamiast „Szukam folderów…”', async () => {
     await firstCopyBrokenThenRevoked()
     render(connect.FirstSyncScreen)
     const other = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Inny folder')!
@@ -155,9 +157,18 @@ describe('przegląd A-4: logowanie odrzucone przed pierwszą kopią; nieudane sz
     render(connect.FolderScreen)
     expect(byId('phone-folder-searching')).toBeNull()
     expect(byId('phone-folder-search')).not.toBeNull()
+    expect(byId('phone-folder-relogin')?.textContent).toBe('Zaloguj ponownie')
+    expect(el.textContent).not.toContain('Ustawienia telefonu')
+    // Signed in again: the folders are searched at once.
+    drive.refresh.set('refresh-2', 'token-2')
+    await act(async () => byId('phone-folder-relogin')!.click())
+    await vi.waitFor(() => expect(state().found?.length).toBe(2), { timeout: 10_000 })
+    expect(byId('phone-folder-relogin')).toBeNull()
   })
+})
 
-  it('start bez sieci z zapisanym logowaniem i bez folderu: po nieudanym szukaniu „Szukaj ponownie”', async () => {
+describe('P-21 (b): nieudane szukanie folderów', () => {
+  it('start bez sieci z zapisanym logowaniem i bez folderu: „Szukaj ponownie”; powrót aplikacji na pierwszy plan szuka sam', async () => {
     await phone.startPhone(host, platform())
     expect(await phone.signIn()).toBe(true)
     await vi.waitFor(() => expect(state().found?.length).toBe(2))
@@ -169,9 +180,57 @@ describe('przegląd A-4: logowanie odrzucone przed pierwszą kopią; nieudane sz
     await vi.waitFor(() => expect(state()).toMatchObject({ searching: false, message: expect.stringContaining('Brak połączenia') }))
     expect(state().found).toBeNull()
     render(connect.FolderScreen)
-    // Network back: nothing on the screen asks again (the foreground's return does not search either).
-    drive.offline = false
     expect(byId('phone-folder-searching')).toBeNull()
-    expect(byId('phone-folder-search')).not.toBeNull()
+    expect(byId('phone-folder-search')?.textContent).toBe('Szukaj ponownie')
+    // No „Zaloguj ponownie” for a network's failure.
+    expect(byId('phone-folder-relogin')).toBeNull()
+    // The network back, the app back in front: searched again by itself (D841).
+    drive.offline = false
+    front(false)
+    front(true)
+    await vi.waitFor(() => expect(state().found?.length).toBe(2), { timeout: 10_000 })
+    expect(state().message).toBeNull()
+  })
+
+  it('błąd OneDrive przy szukaniu: „Szukaj ponownie” szuka od nowa', async () => {
+    await phone.startPhone(host, platform())
+    drive.failWhen(/search/, 403)
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state()).toMatchObject({ found: null, searching: false, message: expect.stringContaining('OneDrive') }))
+    render(connect.FolderScreen)
+    expect(byId('phone-folder-searching')).toBeNull()
+    await act(async () => byId('phone-folder-search')!.click())
+    await vi.waitFor(() => expect(state().found?.length).toBe(2), { timeout: 10_000 })
   })
 })
+
+describe('przegląd TELN2 r2: odmowa logowania minęła (T4677)', () => {
+  it('pierwsza kopia odmówiona przez logowanie (401), ponowiona z powodzeniem: logowanie nie jest już „wygasłe”', async () => {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state().found?.length).toBe(2))
+    // OneDrive refuses the token twice (and the renewed one): the first copy stops on the sign-in.
+    drive.failWhen(/delta/, 401, 2)
+    expect(await phone.chooseFolder(state().found!.find((f) => f.path === A)!)).toBe(false)
+    expect(state()).toMatchObject({ phase: 'first-sync', expired: true })
+    expect(await phone.retryFirstSync()).toBe(true)
+    expect(state()).toMatchObject({ phase: 'ready', expired: false })
+  })
+
+  it('szukanie folderów odmówione przez logowanie, „Wróć” do folderu, przebieg synchronizacji udany: „Zaloguj ponownie” znika', async () => {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state().found?.length).toBe(2))
+    expect(await phone.chooseFolder(state().found!.find((f) => f.path === A)!)).toBe(true)
+    expect(state().phase).toBe('ready')
+    drive.failWhen(/search/, 401, 2)
+    phone.changeFolder()
+    await vi.waitFor(() => expect(state()).toMatchObject({ searching: false, expired: true }))
+    phone.backToFolder()
+    expect(state()).toMatchObject({ phase: 'ready', expired: true })
+    await phone.syncNow()
+    expect(state().sync.state).toBe('idle')
+    expect(state().expired).toBe(false)
+  })
+})
+

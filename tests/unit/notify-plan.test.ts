@@ -73,3 +73,31 @@ describe('plannedNotices – plan dla iOS', () => {
     expect(out.map((n) => n.silent)).toEqual([false, true, true])
   })
 })
+
+describe('D858 (PK-4): „za 5 min” nie w trakcie zajęć i dojazdu – jak na komputerze (D236)', () => {
+  const day = (extra: Parameters<typeof block>[0][] = []) =>
+    new Scenario({
+      date: DAY,
+      plan: [
+        block({ id: 'd1', cat: 'dojazd', at: '08:00', min: 30, fixed: true }),
+        block({ id: 's1', cat: 'sesja', at: '08:30', min: 60, fixed: true }),
+        block({ id: 'z1', cat: 'zajecia-zdalne', at: '10:00', min: 90, fixed: true }),
+        block({ id: 's2', cat: 'sesja', at: '11:30', min: 30, fixed: true }),
+        block({ id: 's3', cat: 'sesja', at: '13:00', min: 30, fixed: true }),
+        ...extra.map(block)
+      ]
+    })
+  const ids = (s: Scenario) => notices(s).map((n) => n.key.split(':')[3])
+
+  it('chwila powiadomienia w planowanym dojeździe albo zajęciach – pominięte; poza nimi – jest', () => {
+    // s1 at 08:25 (in the commute), s2 at 11:25 (in the class): none; s3 at 12:55 – shown; the class and the commute themselves too.
+    expect(ids(day()).sort()).toEqual(['d1', 's3', 'z1'])
+  })
+
+  it('zajęcia skończone wcześniej albo odwołane nie wyciszają', () => {
+    expect(ids(day().ran('z1', '10:00', '10:40'))).toContain('s2')
+    const s = day()
+    s.raw({ k: 'block.cancel', block: 'd1', at: s.at('07:00') }, '07:00')
+    expect(ids(s)).toContain('s1')
+  })
+})

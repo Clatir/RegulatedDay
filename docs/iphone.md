@@ -102,6 +102,10 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
   (autostart: menu AltServer → **Launch at Login**).
 - Ręcznie: AltStore → **My Apps** → **Refresh All** (ten sam warunek: AltServer w zasobniku, ta sama sieć, synchronizacja przez Wi-Fi w iTunes). Zrób to
   w dniu, w którym zobaczysz „1 dzień” przy aplikacji, nie dopiero po wygaśnięciu.
+- Aplikacja sama pokazuje termin: **Więcej → Telefon → „Podpis ważny do …”** (na czerwono w ostatniej dobie) i dobę przed nim
+  daje powiadomienie „Podpis RD może wygasnąć jutro – jeśli AltStore go nie odświeżył, otwórz AltStore” (gdy powiadomienia
+  telefonu są włączone i iOS na nie zezwala). Termin czyta z profilu, którym AltStore ją podpisał, przy każdym otwarciu
+  i powrocie aplikacji na ekran – po odświeżeniu w AltStore nowy termin widać od razu.
 - **Limit:** darmowe Apple ID pozwala na **3 aplikacje** podpisane naraz; sam AltStore liczy się jako jedna, więc
   Regulated Day to druga. Jeśli instalujesz inne aplikacje przez AltStore, usuń te, których nie używasz.
 
@@ -157,8 +161,11 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
 ## Prywatność
 
 Dane są tylko w telefonie (kopia folderu w pamięci aplikacji) i na Twoim OneDrive – jak na komputerze. Aplikacja łączy
-się wyłącznie z Microsoft (logowanie, OneDrive). Token odświeżania jest w pamięci aplikacji. „Wyloguj” w ustawieniach
-telefonu usuwa z telefonu konto i kopię folderu (nie rusza OneDrive).
+się wyłącznie z Microsoft (logowanie, OneDrive). Token odświeżania jest w pęku kluczy iOS (Keychain), tylko na tym
+iPhonie; po usunięciu i ponownej instalacji aplikacji (i po przeniesieniu kopii zapasowej na inny iPhone) trzeba zalogować się
+od nowa – przy zachowanym folderze tym samym kontem, do którego należy folder. „Wyloguj” (Więcej → Telefon albo ekran
+wyboru folderu) usuwa z telefonu konto i kopię folderu (nie rusza OneDrive). Wylogowuje dopiero drugie dotknięcie;
+pierwsze mówi, ile niewysłanych zmian telefonu przepadnie.
 
 ## Kłopoty
 
@@ -171,7 +178,9 @@ telefonu usuwa z telefonu konto i kopię folderu (nie rusza OneDrive).
 | Logowanie kończy się błędem „AADSTS…” albo „redirect URI” | W rejestracji sprawdź adres przekierowania `regulatedday://auth` (platforma „Aplikacje mobilne i klasyczne”) i „Zezwalaj na przepływy klienta publicznego” = Tak (część 1, kroki 3–4). |
 | Logowanie wraca bez zalogowania | Odrzuciłeś zgodę albo wybrałeś inne konto Microsoft niż to z OneDrive z danymi – wyloguj się i zaloguj właściwym. |
 | „Na tym koncie nie znalazłem folderu z plikiem rd.json” | To inne konto Microsoft niż na komputerze albo OneDrive jeszcze nie zaindeksował nowego folderu (kilka minut) – „Szukaj ponownie”. Folder zakłada komputer; sprawdź go w Ustawieniach komputera. |
-| „Zaloguj ponownie” na pasku | Microsoft unieważnił logowanie (zmiana hasła, długa przerwa). Więcej → Telefon → zaloguj ponownie. |
+| „Zaloguj ponownie” na pasku | Microsoft unieważnił logowanie (zmiana hasła, długa przerwa). Więcej → Telefon → zaloguj ponownie. Ten sam przycisk jest na ekranie wyboru folderu i pierwszego pobierania – po zalogowaniu aplikacja wraca do przerwanego kroku. |
+| „Nie udało się wczytać kopii folderu” | Pamięć aplikacji nie dała się odczytać przy starcie. „Spróbuj ponownie”; kopia folderu i niewysłane zmiany zostają na telefonie. Gdy i druga próba się nie uda, ekran daje też „Inny folder” i „Wyloguj” – oba usuwają kopię folderu z telefonu, więc niewysłane zmiany mogą przepaść; pierwsze dotknięcie tylko pyta, drugie usuwa (D890). |
+| „Pamięć aplikacji jest niedostępna – kopia folderu jest tymczasowa…” | Pamięci aplikacji (IndexedDB) nie da się użyć albo usuwanej kopii folderu nie dało się wyczyścić. Aplikacja działa na kopii tylko do zamknięcia – zmiany, które nie zdążą się wysłać na OneDrive, przepadną. Przy następnym uruchomieniu spróbuje znowu; gdy komunikat wraca, usuń aplikację i zainstaluj ją ponownie (T4733). |
 | Brak powiadomień | Ustawienia iOS → Regulated Day → Powiadomienia (zezwól), włącznik w Więcej → Telefon, i otwórz aplikację, żeby zaplanowała kolejne dni. Cisza przy obecnym komputerze jest zamierzona (D806). |
 | Kopie `-IPHONE-` w folderze | Konflikt z komputerem – RD pyta o niego na komputerze; wybierz wersję albo scal. |
 | „Jest już wydanie, ale w AltStore brak aplikacji” | Wydanie dostaje `.ipa` po zakończeniu budowy telefonu, po wydaniu na Windows; odczekaj i odśwież źródło (AltStore 2.x: zakładka Sources → pociągnij w dół; w 1.x: Browse → Sources). Źródło zmienia się dopiero po dołączeniu `.ipa`; gdy zadanie wydania jest czerwone, sprawdź w nim komunikat (najczęściej brak `RD_CLIENT_ID`, część 1). |

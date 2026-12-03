@@ -176,6 +176,14 @@ export class RootGoneError extends Error {
   }
 }
 
+/** A fetch on demand of an engine whose sync stopped (`endFetches` – another folder, signed out; P-20). */
+export class FetchesEndedError extends Error {
+  constructor() {
+    super('Synchronizacja tego folderu zatrzymała się – plik nie został pobrany.')
+    this.name = 'FetchesEndedError'
+  }
+}
+
 /** A file OneDrive refused in a run (too large, locked, no access…): the rest went on, this one is tried again. */
 export interface FailedFile {
   /** Its path in the data folder. */
@@ -240,6 +248,10 @@ export class SyncEngine {
   private readonly parallel: number
   /** The folder's id in the form of the client's items (`idOf`, T4373) – a folder chosen before keeps it as it came. */
   private readonly rootId: string
+  /** Its fetches on demand ended (`endFetches`): none writes into the mirror any more. */
+  private fetchesEnded = false
+  /** Fetches on demand writing into the mirror now (`endFetches` waits for them). */
+  private readonly fetchWrites = new Set<Promise<void>>()
 
   constructor(private readonly d: EngineDeps) {
     this.rootId = idOf(d.rootId)
@@ -817,6 +829,7 @@ export class SyncEngine {
    * removal not sent yet); OneDrive refusing it (403, 423…) – its error.
    */
   async fetchFile(rel: string): Promise<boolean> {
+    if (this.fetchesEnded) throw new FetchesEndedError()
     if (this.removedHere(rel)) return false
     const item = await this.d.graph.itemUnder(this.rootId, rel)
     if (!item || !item.file) return false
@@ -832,6 +845,7 @@ export class SyncEngine {
    * not listed, one gone meanwhile neither.
    */
   async fetchDir(rel: string): Promise<FetchResult> {
+    if (this.fetchesEnded) throw new FetchesEndedError()
     const dir = await this.d.graph.itemUnder(this.rootId, rel)
     if (!dir || !dir.folder) return { files: [], failed: [] }
     const files = (await this.d.graph.children(dir.id)).filter((it) => it.file && it.name && !it.name.includes('.tmp-'))
@@ -861,6 +875,7 @@ export class SyncEngine {
     const got: Array<{ item: DriveItem; rel: string; bytes: Uint8Array }> = []
     let stop: { error: unknown } | null = null
     for (const w of fresh) {
+      if (this.fetchesEnded) break
       try {
         got.push({ ...w, bytes: await this.d.graph.download(w.item) })
       } catch (e) {
@@ -872,17 +887,38 @@ export class SyncEngine {
         }
       }
     }
+    // Its sync stopped while it downloaded (another folder, signed out): nothing of it lands in the mirror – maybe cleared by
+    // now, or another engine's (one engine at a time over the mirror, T4179; P-20).
+    if (this.fetchesEnded) throw new FetchesEndedError()
     if (got.length) {
-      await this.write(
-        got.map((g) => g.rel),
-        async () => {
-          for (const g of got) await this.takeRemote(g.rel, g.bytes, metaOf(g.item), copies)
-        }
-      )
-      if (copies.length && this.d.apply) await this.write(copies, async () => undefined)
-      await this.d.vfs.flushed()
+      const writing = (async () => {
+        await this.write(
+          got.map((g) => g.rel),
+          async () => {
+            for (const g of got) await this.takeRemote(g.rel, g.bytes, metaOf(g.item), copies)
+          }
+        )
+        if (copies.length && this.d.apply) await this.write(copies, async () => undefined)
+        await this.d.vfs.flushed()
+      })()
+      this.fetchWrites.add(writing)
+      try {
+        await writing
+      } finally {
+        this.fetchWrites.delete(writing)
+      }
     }
     if (stop) throw stop.error
     return { failed }
+  }
+
+  /**
+   * This engine's fetches on demand ended – its sync stopped (another folder, signed out; one engine at a time over the mirror,
+   * T4179): none starts any more, one under way writes nothing after its download – it fails (`FetchesEndedError`), the read
+   * tries again with the next engine. Resolves once those writing at this moment have written: the mirror may be cleared then.
+   */
+  async endFetches(): Promise<void> {
+    this.fetchesEnded = true
+    await Promise.allSettled([...this.fetchWrites])
   }
 }

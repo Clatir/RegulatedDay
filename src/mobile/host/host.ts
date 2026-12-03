@@ -32,7 +32,8 @@ import type { DataFolder } from '../../main/data/folder'
 import { ATTACH_MAX, GONE_TEXT, nodeAttachmentFiles, openAttachment } from '../../main/data/attachments'
 import { DataHub, type HubOptions } from '../../main/data/hub'
 import { planArrangedIpc, planPushedIpc, WidgetEngine } from '../../main/widget'
-import { LOG_WINDOW_DAYS, MIRROR } from '../sync/engine'
+import { FetchesEndedError, LOG_WINDOW_DAYS, MIRROR } from '../sync/engine'
+import { GraphError, isItemError } from '../sync/graph'
 import { NO_PREVIEW_TEXT, PREVIEW_MAX_BYTES, previewOf, tooBigText, type PreviewFile } from './preview'
 
 /** What only a computer does. */
@@ -59,12 +60,21 @@ const NOTIFY_KEY = 'rd.phone.notify'
 const PLANNED_KEY = 'rd.phone.planned'
 /** The days older than the mirror's window OneDrive has no logs of (T4190): never offered to fetch again. */
 const NO_LOGS_KEY = 'rd.phone.noLogs'
+/**
+ * The days older than the mirror's window whose logs' fetch did not end whole (T4667): marked before it, taken off once one ends
+ * whole – a fetch broken off (no network, a log refused, iOS ending the app) leaves only a part of the day's logs here.
+ */
+const PARTIAL_LOGS_KEY = 'rd.phone.partialLogs'
+/** No folder open here (the first copy, another folder being copied). */
+const NOT_READY = 'Folder danych nie jest jeszcze gotowy – trwa pierwsza synchronizacja z OneDrive.'
 /** „Pobierz” of the older days stopped (no connection, a log refused). */
 export const OLD_LOGS_FAILED = 'Nie wszystkie dni się pobrały – połącz się z internetem i spróbuj ponownie.'
 /** „Pobierz” of the older days while no sync runs (signing in, another folder being chosen – T4366). */
 export const OLD_LOGS_NO_SYNC = 'Synchronizacja z OneDrive jeszcze nie działa – spróbuj ponownie za chwilę.'
 const PHONE_ID = /^iphone-[0-9a-f]{6}$/
 const DAY_MS = 86_400_000
+/** A notification's tap that started the app: its line's sighting waits this long for the folder (as a computer – `index.ts`). */
+const SIGHTING_MS = 10 * 60_000
 
 /** This phone's small values (Capacitor Preferences; localStorage in the browser). */
 export interface KeyValue {
@@ -83,7 +93,7 @@ export interface PhoneNotice {
   day: string | null
 }
 
-/** iOS's permission of the app's notifications: allowed, refused – or `prompt`, the user not asked yet (the first notice asks). */
+/** iOS's permission of the app's notifications: allowed, refused – or `prompt`, the user not asked yet (only the settings' card asks – D892). */
 export type NoticePermission = 'granted' | 'denied' | 'prompt'
 
 export interface Notifications {
@@ -113,6 +123,8 @@ export interface HostDeps {
   newId?: () => string
   /** An attachment's file shown in the app (TEL5, T4265): an image, a PDF or a text; none – the file cannot be opened here. */
   showFile?: (file: PreviewFile) => Promise<void> | void
+  /** When the app's signature expires (AltStore's profile, D861; ms); null – not known. Read once at `load`. */
+  signing?: () => Promise<number | null>
 }
 
 type Listener<A extends unknown[]> = (...args: A) => void
@@ -143,8 +155,49 @@ export function newPhoneId(): string {
   return `iphone-${[...b].map((x) => x.toString(16).padStart(2, '0')).join('')}`
 }
 
+/** „24 października, 14:30” (Warsaw's time). */
+const signingClock = (at: number): string =>
+  `${new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', day: 'numeric', month: 'long' }).format(at)}, ${new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at)}`
+
+/** Its notification this long before the signature expires (D861: a day before). */
+export const SIGNING_AHEAD_MS = DAY_MS
+
+/**
+ * „Podpis ważny do …” of Więcej → Telefon (D861): the moment the app stops starting till AltStore signs it again; within the last
+ * `SIGNING_AHEAD_MS` (or past) – said with what to do (`soon` – in red). None – not known (no profile, the browser).
+ */
+export function signingLine(at: number | null, now: number): { text: string; soon: boolean } | null {
+  if (at == null) return null
+  const when = signingClock(at)
+  if (at <= now) return { text: `Podpis wygasł ${when} – odśwież aplikację w AltStore`, soon: true }
+  return at - now <= SIGNING_AHEAD_MS ? { text: `Podpis ważny do ${when} – odśwież aplikację w AltStore`, soon: true } : { text: `Podpis ważny do ${when}`, soon: false }
+}
+
 /** The day's logs lie outside the mirror's window (T4063): older than `LOG_WINDOW_DAYS` before `today`. */
 export const outsideLogWindow = (date: string, today: string): boolean => isIsoDate(date) && date < addDays(today, -LOG_WINDOW_DAYS)
+
+/**
+ * OneDrive refused a file (403, 423 … – T4088), never one whose link it did not give (424 `noDownloadUrl`: the network or the
+ * WebView's CORS on its `/content`, T4374) – that is OneDrive not reached, as no connection, its 5xx and 429 after the retries and
+ * the sign-in's server (T4668).
+ */
+const refusedFile = (e: unknown): boolean => isItemError(e) && e.status !== 424
+
+/** A file of a day's fetch OneDrive did not give: refused (T4088) – unless it gave no link to it (424, T4668). */
+const refusedEntry = (x: unknown): boolean => {
+  const e = (x as { error?: unknown } | null)?.error
+  return !(e instanceof GraphError && e.status === 424)
+}
+
+/** Logs of a day OneDrive refused (T4088, T4669): the day is never read without them; said as OneDrive's refusal, not the network's. */
+class LogsRefusedError extends Error {
+  constructor(date: string, count: number | null) {
+    super(count ? `OneDrive odmówił ${count} z logów dnia ${date} – spróbuj ponownie później.` : `OneDrive odmówił logów dnia ${date} – spróbuj ponownie później.`)
+  }
+}
+
+/** A failure of one day's fetch: OneDrive's refusal of its logs, or OneDrive not reached (T4668: every other error). */
+const refusalOf = (e: unknown, date: string): LogsRefusedError | null => (e instanceof LogsRefusedError ? e : refusedFile(e) ? new LogsRefusedError(date, null) : null)
 
 /** A list kept in the phone's values, as written (anything else – none). */
 function keptList(raw: string | null): unknown[] {
@@ -169,6 +222,8 @@ export class PhoneHost {
   prefs: MachinePrefs = DEFAULT_MACHINE_PREFS
   /** „Powiadomienia na telefonie” (D806: on by default). */
   notifyOn = true
+  /** When the app's signature expires (D861; read at `load`); null – not known. */
+  signingExpiry: number | null = null
   /** The app in front (iOS: not suspended). */
   foreground = true
   /** The sync reaches OneDrive (its silence of a presence means absence only then). */
@@ -218,12 +273,16 @@ export class PhoneHost {
   private fetchedDirs = new Set<string>()
   /** The days older than the mirror's window OneDrive has no logs of (`NO_LOGS_KEY`, T4190). */
   private noLogs = new Set<string>()
+  /** The days whose logs' fetch did not end whole (`PARTIAL_LOGS_KEY`, T4667): their logs here are no day to read. Kept over a close (T4730). */
+  private partial = new Set<string>()
   /** The user's „Pobierz” of the older days' logs under way (T4190), the days it has still to fetch, its last failure. */
   private oldFetch: Promise<void> | null = null
   private oldLeft: number | null = null
   private oldError: string | null = null
   /** Each close of the folder counts: work of a folder closed meanwhile stops (T4191). */
   private gen = 0
+  /** A notification's line tapped, its sighting written once the bar shows it (D859). */
+  private sighting: { line: string; until: number } | null = null
   private version: PhoneVersionWarning | null = null
   private versionKey = ''
   private readonly log: NonNullable<HostDeps['log']>
@@ -232,7 +291,7 @@ export class PhoneHost {
     this.now = d.now ?? Date.now
     this.log = d.log ?? ((level, msg, e) => console[level === 'info' ? 'log' : level](msg, e ?? ''))
     this.data = dataApi({ hub: () => this.needHub(), log: this.log })
-    d.notifications.onTap(() => this.navigateOut.emit('today'))
+    d.notifications.onTap((n) => this.tapped(n.line))
     this.api = this.buildApi()
   }
 
@@ -262,6 +321,28 @@ export class PhoneHost {
       keptList(await this.d.kv.get(PLANNED_KEY)).filter((x): x is [string, number] => Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'number' && now - x[1] < DAY_MS)
     )
     this.noLogs = new Set(keptList(await this.d.kv.get(NO_LOGS_KEY)).filter((x): x is string => typeof x === 'string' && isIsoDate(x)))
+    this.partial = new Set(keptList(await this.d.kv.get(PARTIAL_LOGS_KEY)).filter((x): x is string => typeof x === 'string' && isIsoDate(x)))
+    await this.readSigning()
+  }
+
+  /**
+   * When the app's signature expires, read again (D861; D891 – at the start and every return to the front: AltStore may have signed
+   * the app again meanwhile); never in the start's way. A read that fails keeps the date known before (T4670) – none known: none.
+   * Changed: Więcej → Telefon hears it.
+   */
+  private async readSigning(): Promise<boolean> {
+    if (!this.d.signing) return false
+    let at: number | null
+    try {
+      at = await this.d.signing()
+    } catch (e) {
+      this.log('warn', 'podpis aplikacji nieczytelny', e)
+      return false
+    }
+    if (at === this.signingExpiry) return false
+    this.signingExpiry = at
+    this.phoneOut.emit()
+    return true
   }
 
   // ------------------------------------------------------------------ the folder
@@ -276,8 +357,17 @@ export class PhoneHost {
     return this.hub?.service?.folder ?? null
   }
 
+  /**
+   * Changes of yours not in the mirror's files yet (D850): the journal's events not in their log and every edit of the queue –
+   * one waiting for your answer too (signing out or another folder would lose them; the folder's own `unsynced` leaves those out).
+   */
+  unsentHere(): number {
+    const f = this.folder()
+    return f ? f.log.pendingEvents + f.queue.pending.length : 0
+  }
+
   private needHub(): DataHub {
-    if (!this.hub) throw new Error('Folder danych nie jest jeszcze gotowy – trwa pierwsza synchronizacja z OneDrive.')
+    if (!this.hub) throw new Error(NOT_READY)
     return this.hub
   }
 
@@ -329,7 +419,10 @@ export class PhoneHost {
         showMain: (page) => {
           if (page) this.navigateOut.emit(page)
         },
-        emit: (view) => this.widgetOut.emit(view),
+        emit: (view) => {
+          this.widgetOut.emit(view)
+          this.sight()
+        },
         log: this.log,
         now: this.now,
         backup: () => null,
@@ -354,7 +447,11 @@ export class PhoneHost {
     this.openedOut.emit()
   }
 
-  /** Signed out, another folder: nothing of this one any more (a closed hub never opens again – a new one does). */
+  /**
+   * Signed out, another folder: nothing of this one any more (a closed hub never opens again – a new one does). The caller ends the
+   * sync engine's fetches first (`phone.ts` `stopSync` – `endFetches`, T4442): a download under way then writes nothing into the
+   * mirror, so `close` never waits for one (a large attachment on a slow link would hold „Wyloguj” for minutes – T4445).
+   */
   async close(): Promise<void> {
     this.gen++
     this.running = false
@@ -368,16 +465,33 @@ export class PhoneHost {
     this.fetchedDirs.clear()
     this.lateShown.clear()
     this.showing.clear()
+    this.sighting = null
     if (hub) await hub.close('quit')
     // Nothing of this folder's plan stays with iOS (signed out, another folder – T4180); after a plan on its way.
     await this.givePlanInTurn([]).catch((e) => this.log('warn', 'plan powiadomień nie wyczyścił się', e))
-    // The older days' fetch stops after the day under way – which ends first: nothing of it lands in the next folder's copy (T4191).
-    await this.oldFetch
+    // The older days' fetch and the fetches for a read under way are not waited for (T4445): their engine's ended fetches keep their
+    // bytes out of the mirror, `gen` keeps their days out of the next folder's lists (T4191, P-20), and a „Pobierz” of the next
+    // folder starts its own run.
     this.oldFetch = null
     this.oldLeft = null
     this.oldError = null
+    // The days' marks (`noLogs`, `partial`) stay: the copy may stay too (a give-up that failed – T4730); `forgetCopy` takes them.
+  }
+
+  /**
+   * The copy cleared (`phone.ts`: another folder, signed out – after the mirror's reset; a copy given up – at the next start after
+   * `load`, D890, T4737): its days' marks go with it (T4190, T4667) – only then, never with a close whose copy stays (T4730). iOS's
+   * plan emptied as `close` does – a give-up's close the reload cut off left it (T4732); the signature's notice stays in it (D861).
+   * Failures only said: a `partial` mark left only has its day fetched again; a `noLogs` one keeps its day out of the older days'
+   * fetch (`oldLogDays`) for good – the next folder's logs of it never fetched – till a later forget takes it (a give-up's runs at every
+   * start while its mark stands).
+   */
+  async forgetCopy(): Promise<void> {
     this.noLogs = new Set()
     await this.d.kv.remove(NO_LOGS_KEY).catch((e) => this.log('warn', 'lista dni bez logów nie wyczyściła się', e))
+    this.partial = new Set()
+    await this.d.kv.remove(PARTIAL_LOGS_KEY).catch((e) => this.log('warn', 'lista dni pobranych w części nie wyczyściła się', e))
+    await this.givePlanInTurn([]).catch((e) => this.log('warn', 'plan powiadomień nie wyczyścił się', e))
   }
 
   /** The folder read again now (after the sync brought changes; back in front). */
@@ -399,12 +513,46 @@ export class PhoneHost {
     this.schedulePlan()
   }
 
+  /**
+   * A notification tapped (D859): „Dziś” – never its line's panel – and the sighting of its line (a question, the reserve's message –
+   * D241), as a computer's click of one (`index.ts` `sightNotification`): written once the bar shows the line, within
+   * `SIGHTING_MS` (the tap may start the app, the folder opens after it).
+   */
+  private tapped(line: string | null): void {
+    this.navigateOut.emit('today')
+    this.sighting = line ? { line, until: this.now() + SIGHTING_MS } : null
+    this.sight()
+  }
+
+  private sight(): void {
+    const s = this.sighting
+    if (!s) return
+    if (this.now() > s.until) {
+      this.sighting = null
+      return
+    }
+    const ids = this.hub?.service && this.widget ? this.widget.notificationSighting(s.line) : []
+    if (!ids.length) return
+    this.sighting = null
+    void this.hub?.seen(ids, 'notification').catch((e: unknown) => this.log('warn', 'zobaczenie z powiadomienia nie zapisało się', e))
+  }
+
   // ------------------------------------------------------------------ presence and the foreground (T4011)
 
   /** The bar's tones and the notifications' sound are this phone's (D806, T4014: never while a computer is present). */
   soundHere(): boolean {
     const f = this.folder()
     return !!f && f.soundHere([])
+  }
+
+  /**
+   * The sound of the notices planned for iOS (D806, D819, P-4): as if this phone were in use – iOS shows them while the app
+   * sleeps, and the plan given as it leaves the foreground (its presence idle by then) or made again in the background replaces
+   * the one made in front. Silent only while a computer present (or another phone in use later) has the sound. The live
+   * notices and the bar's tones keep `soundHere` (T4027).
+   */
+  private planSound(f: DataFolder): boolean {
+    return f.soundHere([], f.clock.now(), { asUsed: true })
   }
 
   /**
@@ -465,6 +613,10 @@ export class PhoneHost {
   /** Back on the foreground: in use at once; the folder checks after the sync's pull (`check`). */
   toForeground(): void {
     this.foreground = true
+    // D891: the signature's expiry read again – its notice planned anew with it (the plan's moment of its own).
+    void this.readSigning().then((changed) => {
+      if (changed) this.schedulePlan()
+    })
     if (!this.folder()) return
     // The user may have changed it in iOS meanwhile: not known till iOS says (T4193).
     this.noticesBlocked = null
@@ -501,9 +653,9 @@ export class PhoneHost {
    * A notice of the bar's engine at its moment (T4162). Given to iOS in the plan and its moment come – iOS showed it (in
    * front too): not again (T4176, also after a cold start – T4198). Refused by iOS, or showing it failed: false / `onFailed` –
    * never written as shown while nothing was (a computer shows it; the engine's one retry – T4181). iOS's answer not known yet
-   * (the first showing asks the user): shown, but false – written as shown only once iOS took it, at the engine's next look
-   * (`lateShown`, a refresh at once), never while it may still refuse (T4193). One on its way is never shown again before it
-   * arrives – whatever iOS said meanwhile (T4361).
+   * (read again at the opening and the return to the front; a showing never asks – D892): shown, but false – written as shown
+   * only once iOS took it, at the engine's next look (`lateShown`, a refresh at once), never while it may still refuse (T4193).
+   * One on its way is never shown again before it arrives – whatever iOS said meanwhile (T4361).
    */
   private notifyNow(n: { id: string; title: string; body: string; line: string | null; day: string | null }, onFailed?: () => void): boolean {
     if (!this.notifyOn || this.noticesBlocked === true) return false
@@ -537,7 +689,8 @@ export class PhoneHost {
 
   /**
    * Whether iOS refuses the app's notifications (the opening, the return to the front – the user may change it meanwhile). Not
-   * asked yet (`prompt`) is not known: the first notice asks, and only its answer says (T4361).
+   * asked yet (`prompt`) is not known: a notice shown then is refused (only the settings' card asks iOS – D892), its answer says
+   * (T4361).
    */
   private checkNotices(): void {
     void this.d.notifications.permissionState().then(
@@ -576,14 +729,16 @@ export class PhoneHost {
     const f = this.folder()
     const on = this.notifyOn && this.prefs.notices.start5
     if (!f) {
-      // Switched off with no folder open: nothing of an earlier plan stays (T4180).
-      if (!on) await this.givePlan([])
+      // Switched off with no folder open: nothing of an earlier plan stays (T4180). No folder's copy here (signed out, another
+      // folder, a copy given up): no folder's notices to keep – the signature's alone (D861, T4738). A copy not open yet (opening,
+      // failed) – the plan made before stays, its notices come.
+      if (!on || !this.hasFolder()) await this.givePlan([])
       return []
     }
     const candidates = on ? await this.noticeCandidates(f) : []
     // The folder closed meanwhile (signed out, another folder): its plan is never given – `close` emptied it.
     if (this.folder() !== f) return []
-    const list = plannedNotices({ now: this.now(), candidates, on, sound: this.soundHere() })
+    const list = plannedNotices({ now: this.now(), candidates, on, sound: this.planSound(f) })
     await this.givePlan(list)
     return list
   }
@@ -605,13 +760,19 @@ export class PhoneHost {
    * runs of the app (`PLANNED_KEY`, T4198 – iOS may end the app any moment).
    */
   private async givePlan(list: readonly PlannedNotice[]): Promise<void> {
-    await this.d.notifications.plan(list)
+    // The signature's notice (D861) goes with every plan – iOS's plan is replaced whole.
+    const all = [...list, ...this.signingNotices()]
+    // D892: not allowed in iOS (refused, or not asked yet – only the settings' card asks) – nothing planned, iOS's plan emptied, and
+    // none of it ever counted as shown by iOS at its moment (T4661).
+    const allowed = all.length === 0 || (await this.d.notifications.permissionState().then((p) => p === 'granted', () => false))
+    const given = allowed ? list : []
+    await this.d.notifications.plan(allowed ? all : [])
     if (!this.folder()) {
       this.planned = new Map()
       return this.keepPlanned()
     }
     const now = this.now()
-    const next = new Map(list.map((n) => [n.key, n.at]))
+    const next = new Map(given.map((n) => [n.key, n.at]))
     for (const [key, at] of this.planned) if (at <= now && now - at < DAY_MS && !next.has(key)) next.set(key, at)
     this.planned = next
     return this.keepPlanned()
@@ -620,6 +781,19 @@ export class PhoneHost {
   private async keepPlanned(): Promise<void> {
     const write = this.planned.size ? this.d.kv.set(PLANNED_KEY, JSON.stringify([...this.planned])) : this.d.kv.remove(PLANNED_KEY)
     await write.catch((e) => this.log('warn', 'plan powiadomień nie zapamiętał się', e))
+  }
+
+  /**
+   * A day before the signature expires (D861): its notification, with sound – the phone's own, no computer shows it; none with the
+   * phone's notifications off, the signature not known or that moment passed (Więcej → Telefon says it then).
+   */
+  private signingNotices(): PlannedNotice[] {
+    const exp = this.signingExpiry
+    if (!this.notifyOn || exp == null) return []
+    const at = exp - SIGNING_AHEAD_MS
+    if (at <= this.now()) return []
+    // D891: AltStore refreshes the signature in the background by itself – „may”, and what to do when it did not.
+    return [{ key: `signing:${exp}`, at, title: 'Podpis RD może wygasnąć jutro', body: 'Jeśli AltStore go nie odświeżył, otwórz AltStore.', silent: false, line: null, day: logicalDayOf(at) }]
   }
 
   /** The notices of the next `PLAN_DAYS` days by their plans as the window sees them (your queued edits too); a day not readable – none of it. */
@@ -655,20 +829,73 @@ export class PhoneHost {
     const fetch = this.fetchDayLogs
     if (!f || !fetch) return
     const today = logicalDayOf(f.clock.now())
-    for (const date of dates) {
-      if (!outsideLogWindow(date, today)) continue
-      const dir = dayLogDir(date)
-      if (this.fetchedDirs.has(dir)) continue
-      try {
-        // A log refused by OneDrive leaves the day partial: not fetched (T4088) – tried again at the next read.
-        const { failed } = await fetch(dir)
-        if (failed.length > 0) throw new Error(`${failed.length} z logów dnia odmówione`)
-        this.fetchedDirs.add(dir)
-      } catch (e) {
-        if (strict) throw new Error(`Logi dnia ${date} są tylko na OneDrive – połącz się z internetem, żeby je pobrać.`)
-        this.log('warn', `logi dnia ${date} niepobrane`, e)
+    const gen = this.gen
+    const todo = dates.filter((date) => outsideLogWindow(date, today) && !this.fetchedDirs.has(dayLogDir(date)))
+    if (!todo.length) return
+    // D854: the days whose logs the phone had whole before these fetches (fetched while the day was in the window, or by a fetch
+    // that ended whole) – looked at before them: a fetch broken off midway leaves a part of them, never a day to read (T4457). The
+    // others marked before their fetch – one broken off, or the app ended by iOS meanwhile, leaves them marked (T4667).
+    const whole = new Set(todo.filter((date) => this.logsWhole(date)))
+    await this.markPartial(todo.filter((date) => !whole.has(date)), gen)
+    // The engine's fetches ended (`stopSync`, the folder closing – T4446): as the folder closed, never a network's failure.
+    let ended = false
+    let done = false
+    try {
+      for (const date of todo) {
+        const dir = dayLogDir(date)
+        if (this.fetchedDirs.has(dir)) continue
+        try {
+          const { failed } = await fetch(dir)
+          if (gen !== this.gen) break
+          // A log refused by OneDrive leaves the day partial: not fetched (T4088) – tried again at the next read; a link OneDrive did
+          // not give (424) is OneDrive not reached (T4668).
+          const refused = failed.filter(refusedEntry).length
+          if (refused > 0) throw new LogsRefusedError(date, refused)
+          if (failed.length > 0) throw new Error(`logi dnia ${date} bez adresu pobrania`)
+          this.fetchedDirs.add(dir)
+          done = this.partial.delete(date) || done
+        } catch (e) {
+          if (gen !== this.gen) break
+          if (e instanceof FetchesEndedError) {
+            ended = true
+            break
+          }
+          // OneDrive not reached (no connection, its trouble, the sign-in – T4668) with the day's logs here whole before: the day from
+          // the copy, without a note; not counted as fetched (the next read fetches it again). A log OneDrive refused – never (the
+          // copy may lack it, T4088), said as its refusal (T4669).
+          const refused = refusalOf(e, date)
+          if (strict && refused) throw refused
+          if (strict && !whole.has(date)) throw new Error(`Logi dnia ${date} są tylko na OneDrive – połącz się z internetem, żeby je pobrać.`)
+          this.log('warn', `logi dnia ${date} niepobrane`, e)
+        }
       }
+    } finally {
+      if (done) await this.keepPartial(gen)
     }
+    // The folder closed meanwhile (another folder, signed out – P-20): nothing more of it, its fetched days never counted for the
+    // next one, and the read goes no further – a folder opened by then is not read without its own logs.
+    if (ended || gen !== this.gen) throw new Error(NOT_READY)
+  }
+
+  /** The mirror holds a day's logs whole (T4457, T4667): logs in its folder (`log/RRRR/RRRR-MM-DD`), no fetch of them broken off. */
+  private logsWhole(date: string): boolean {
+    if (this.partial.has(date)) return false
+    const abs = `${MIRROR}/${dayLogDir(date)}`
+    return existsSync(abs) && (readdirSync(abs) as string[]).some((name) => name.endsWith('.jsonl'))
+  }
+
+  /** Days marked as fetched in part before their fetch (T4667) – kept at once: iOS may end the app during it. */
+  private async markPartial(dates: readonly string[], gen: number): Promise<void> {
+    const fresh = dates.filter((date) => !this.partial.has(date))
+    if (!fresh.length) return
+    for (const date of fresh) this.partial.add(date)
+    await this.keepPartial(gen)
+  }
+
+  /** The days fetched in part kept in the phone's values (T4667); a closed folder's – never (its copy goes). */
+  private async keepPartial(gen: number): Promise<void> {
+    if (gen !== this.gen) return
+    await this.d.kv.set(PARTIAL_LOGS_KEY, JSON.stringify([...this.partial])).catch((e) => this.log('warn', 'lista dni pobranych w części nie zapisała się', e))
   }
 
   // ------------------------------------------------------------------ attachments' files (TEL5, T4265)
@@ -715,19 +942,25 @@ export class PhoneHost {
   private async ensureAttachment(id: unknown): Promise<AttachmentOpen | null> {
     const fetch = this.fetchFile
     if (!fetch || typeof id !== 'string') return null
+    const gen = this.gen
     const a = await this.attachmentOf(id)
     const rel = a ? attachmentFileRel(a) : null
     if (!a || !rel) return null
     const refused = this.refusal(a)
     if (refused) return refused
     if (existsSync(`${MIRROR}/${rel}`)) return null
+    // The folder closed meanwhile (P-20): nothing fetched for it any more, nothing opened from the next one.
+    if (gen !== this.gen) throw new Error(NOT_READY)
     try {
       await fetch(rel)
-      return null
     } catch (e) {
+      // Closed meanwhile, or its engine's fetches ended as it closes (T4446): never „połącz się z internetem”.
+      if (gen !== this.gen || e instanceof FetchesEndedError) throw new Error(NOT_READY)
       this.log('warn', `plik załącznika ${id} niepobrany`, e)
       return { id, ok: false, how: null, code: 'failed', text: 'Plik jest tylko na OneDrive – połącz się z internetem, żeby go pobrać.' }
     }
+    if (gen !== this.gen) throw new Error(NOT_READY)
+    return null
   }
 
   /**
@@ -746,7 +979,8 @@ export class PhoneHost {
         const date = name.replace(/\.json$/, '')
         if (name !== `${date}.json` || !outsideLogWindow(date, today)) continue
         const dir = dayLogDir(date)
-        if (!this.noLogs.has(date) && !this.fetchedDirs.has(dir) && !existsSync(`${MIRROR}/${dir}`)) out.push(date)
+        // A day fetched in part (T4667) – offered again.
+        if (!this.noLogs.has(date) && !this.fetchedDirs.has(dir) && (this.partial.has(date) || !existsSync(`${MIRROR}/${dir}`))) out.push(date)
       }
     }
     return out.sort().reverse()
@@ -774,7 +1008,9 @@ export class PhoneHost {
     if (!this.oldFetch && fetch && this.folder()) {
       this.oldError = null
       const run: Promise<void> = this.fetchOld(this.gen, fetch).finally(() => {
-        if (this.oldFetch === run) this.oldFetch = null
+        // A closed folder's run (`close` no longer waits for it, T4445): the next folder's state is not its.
+        if (this.oldFetch !== run) return
+        this.oldFetch = null
         this.oldLeft = null
         this.oldLogsOut.emit(this.oldLogs())
       })
@@ -789,16 +1025,21 @@ export class PhoneHost {
     this.oldLeft = days.length
     let got = 0
     let none = false
+    // Days fetched whole taken off the marks (T4667): kept with the next day's mark, and at the end.
+    let left = false
     try {
       for (const date of days) {
         // The folder closed meanwhile: nothing more of it (its copy goes now).
         if (gen !== this.gen) return
         const dir = dayLogDir(date)
+        // Marked before its fetch (T4667): one broken off – or iOS ending the app – leaves it to fetch again, never a day to read.
+        await this.markPartial([date], gen)
         const { files, failed } = await fetch(dir)
         if (gen !== this.gen) return
         // A log refused by OneDrive leaves the day partial: not fetched (T4088) – asked again at the next „Pobierz”.
         if (failed.length > 0) throw new Error(`${failed.length} z logów dnia ${date} odmówione`)
         this.fetchedDirs.add(dir)
+        if (this.partial.delete(date)) left = true
         if (files.length) got++
         else {
           this.noLogs.add(date)
@@ -808,11 +1049,13 @@ export class PhoneHost {
         this.oldLogsOut.emit(this.oldLogs())
       }
     } catch (e) {
-      if (gen !== this.gen) return
+      // Closed meanwhile, or its engine's fetches ended as it closes (T4446): no failure to say.
+      if (gen !== this.gen || e instanceof FetchesEndedError) return
       this.oldError = OLD_LOGS_FAILED
       this.log('warn', 'logi starszych dni niepobrane', e)
     } finally {
       if (none && gen === this.gen) await this.d.kv.set(NO_LOGS_KEY, JSON.stringify([...this.noLogs])).catch((e) => this.log('warn', 'lista dni bez logów nie zapisała się', e))
+      if (left) await this.keepPartial(gen)
     }
     // The screens read again (the days' logs came).
     if (got > 0 && gen === this.gen && this.folder()) this.dataChanged.emit()

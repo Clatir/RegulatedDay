@@ -256,8 +256,9 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
       return { files: [], failed: [{ rel: `${dir}/pcb.jsonl` }] }
     }
     const oldest = addDays(DAY, -300)
-    await expect(h.api.dayData(oldest)).rejects.toThrow('połącz się z internetem')
-    await expect(h.api.dayData(oldest)).rejects.toThrow('połącz się z internetem')
+    // Said as OneDrive's refusal, not the network's (T4669).
+    await expect(h.api.dayData(oldest)).rejects.toThrow(`OneDrive odmówił 1 z logów dnia ${oldest}`)
+    await expect(h.api.dayData(oldest)).rejects.toThrow(`OneDrive odmówił 1 z logów dnia ${oldest}`)
     expect(refused).toEqual([dayLogDir(oldest), dayLogDir(oldest)])
     // A view of several days goes on without them.
     await expect(h.api.daysView([older])).resolves.toBeDefined()
@@ -279,6 +280,32 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
     expect(planned.at(-1)).toEqual([])
     expect(kv.get('rd.phone.notify')).toBe('0')
     expect(shown).toEqual([])
+  })
+
+  it('plan iOS przy zejściu w tło i w tle: bez komputera „za 5 min” z dźwiękiem, przy obecnym cichy (D806, D819; przegląd telefonu P-4)', async () => {
+    const start5 = (list: readonly PlannedNotice[]) => list.find((n) => n.key.includes(':start5:s1:'))
+    const h = await openHost()
+    expect(start5(await h.planNotices())).toMatchObject({ silent: false })
+    // Hidden at 10:00 – the plan iOS keeps while the phone lies locked: the session at 15:30, no computer present.
+    await h.toBackground()
+    expect(h.folder()!.presence.own.state).toBe('idle')
+    expect(start5(planned.at(-1)!)).toMatchObject({ silent: false })
+    // The live sound (the bar's engine, its tones) stays the foreground's only (T4027).
+    expect(h.soundHere()).toBe(false)
+    // A plan made again in the background (a change of the data, the plan's timer) – the same.
+    expect(start5(await h.planNotices())).toMatchObject({ silent: false })
+    // Front, then background again.
+    h.toForeground()
+    await h.toBackground()
+    expect(start5(planned.at(-1)!)).toMatchObject({ silent: false })
+    // A computer present: the sound is its – the plan from the background silent whole.
+    drive.put(`${FOLDER}/.presence/pca.json`, presence('pca', '1.48.0', 'used', now))
+    await engine.pull()
+    h.toForeground()
+    await h.check()
+    await h.toBackground()
+    expect(planned.at(-1)!.length).toBeGreaterThan(0)
+    expect(planned.at(-1)!.every((n) => n.silent)).toBe(true)
   })
 
   it('ostrzeżenie o wersji: obecny komputer sprzed obsługi telefonu (D815), nowsza wersja gdzie indziej (D810)', async () => {
@@ -372,7 +399,7 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
     await expect(h.api.ritual(addDays(DAY, -200))).resolves.toBeDefined()
   })
 
-  it('zamknięcie folderu w trakcie pobierania logów starszych dni: przerywa je i czeka na pobierany dzień – nic dalej (przegląd TEL3, runda 2)', async () => {
+  it('zamknięcie folderu w trakcie pobierania logów starszych dni: przerywa je bez czekania na pobierany dzień – nic dalej (przegląd TEL3, runda 2; T4445)', async () => {
     const days = [addDays(DAY, -150), addDays(DAY, -151)]
     for (const d of days) drive.put(`${FOLDER}/${paths.day(d)}`, JSON.stringify({ schema: 1, date: d, wakeMin: 420, blocks: [] }))
     const h = await openHost()
@@ -384,16 +411,14 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
       await gate
       return { files: [], failed: [] }
     }
-    void h.api.fetchOldLogs!()
+    const fetching = h.api.fetchOldLogs!()
     await vi.waitFor(() => expect(asked).toHaveLength(1))
-    let closed = false
-    const closing = h.close().then(() => (closed = true))
-    // The folder closed and its plan for iOS emptied – the close still waits for the day being fetched.
-    await vi.waitFor(() => expect(planned.at(-1)).toEqual([]))
-    for (let i = 0; i < 20; i++) await Promise.resolve()
-    expect(closed).toBe(false)
+    // The folder closes (its plan for iOS emptied) while the day is still fetched – never waited for (T4445).
+    await h.close()
+    expect(planned.at(-1)).toEqual([])
     release()
-    await closing
+    await fetching
+    // Nothing more of the closed folder: no next day, no day remembered as without logs.
     expect(asked).toEqual([dayLogDir(days[0]!)])
     expect(kv.has('rd.phone.noLogs')).toBe(false)
   })

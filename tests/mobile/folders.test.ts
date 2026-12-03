@@ -73,3 +73,24 @@ describe('wybór folderu danych na telefonie (D811)', () => {
     expect(await findDataFolders(graphOf(drive))).toEqual([])
   })
 })
+
+describe('P-45: wyszukiwanie OneDrive odpowiada 5xx', () => {
+  it('500 „Error Calling Substrate Search” przy pierwszej próbie: wyszukiwanie ponowione, folder znaleziony', async () => {
+    const drive = new FakeDrive()
+    drive.put('Dokumenty/Regulated Day/rd.json', JSON.stringify({ schema: 1, settings: [] }))
+    drive.failWhen(/\/search\(/, 500)
+    const found = await findDataFolders(graphOf(drive))
+    expect(found.map((f) => f.path)).toEqual(['Dokumenty/Regulated Day'])
+    expect(drive.log.filter((l) => /\/search\(/.test(l))).toHaveLength(2)
+  })
+
+  it('502 i 503 też ponawiane; 5xx przy każdej próbie – błąd (ekran daje „Szukaj ponownie”, P-21)', async () => {
+    const drive = new FakeDrive()
+    drive.put('RD/rd.json', JSON.stringify({ schema: 1, settings: [] }))
+    drive.failWhen(/\/search\(/, 502)
+    drive.failWhen(/\/search\(/, 503)
+    expect((await findDataFolders(graphOf(drive))).map((f) => f.path)).toEqual(['RD'])
+    drive.failWhen(/\/search\(/, 500, 99)
+    await expect(findDataFolders(graphOf(drive))).rejects.toMatchObject({ status: 500 })
+  })
+})
