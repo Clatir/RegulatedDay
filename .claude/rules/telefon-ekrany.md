@@ -34,12 +34,14 @@ Uzupełnia `telefon.md`. Każda zmiana tylko za `useCompact()` (PC bez zmian); d
 - **Krok (D865, D887, T4603, T4615):** nazwa na całą szerokość, czas / ↑ ↓ / „×” w `step-tools` tylko przy kroku dotkniętym (`touched` z `focus` i `click`, nigdy z `pointerdown`);
   bez dotknięcia krok z czasem ma pod nazwą mały czas (`step-time-hint`); ↑/↓ nie oddają fokusu nazwie (klawiatura nie wyskakuje).
 - **Agenda i Tydzień (D874, D875, T4604, T4605):** nazwa bloku bez ucinania, podkategoria pod nią; cele w trzech kolumnach jednej linii; legenda energii pod „?”; „Skopiuj tydzień do…” w „⋯” (`week-menu`).
-- **Kalendarz (D864, D893, T4606, T4612, T4617):** komórka = numer, kolor typu, kropki (6 pt) w pełnym kolorze kategorii (`b.edge`, nie tło paska), przy > 3 pozycjach małe „+N”;
-  dotknięcie dnia – lista `DayPeek` pod siatką (wsuwa się w widok) z „Otwórz dzień”; w „Zaznacz dni” dotknięcie zaznacza.
-- **Sprawy (D877, D878, D886, T4607, T4616):** słowa sprawy to przycisk (`case-title-text`) – dotknięcie rozwija; tytuł jest polem dopiero w rozwiniętej; pole „zrobione” (`case-done-check`, w „Dzień” `case-chip-done`);
-  odznaczenie w „Zrobione” – na listę, z której sprawa przyszła (pamięć telefonu `doneFrom.ts`, rekord jej nie trzyma); bez pamięci – „Dziś”.
-- **Plan poranny (D879, D888, T4608, T4618):** karta startuje zwinięta, „Plan poranny · do zrobienia ▸”, chyba że czeka check-in albo pytanie planu (`PlanAsksProbe`) – wtedy sama się rozwija
-  (także gdy pytanie przyjdzie później), nigdy wbrew zwinięciu ręką; stan nie jest pamiętany.
+- **Kalendarz (D864, D893, T4606, T4612, T4617, T4624):** komórka = numer, kolor typu, kropki (6 pt) w pełnym kolorze kategorii (`b.edge`, nie tło paska), przy > 3 pozycjach małe „+N”;
+  dotknięcie dnia – lista `DayPeek` pod siatką z „Otwórz dzień”; wsuwa ją w widok `CalendarPage` przy każdym dotknięciu (`peekTap`), nie przy powrocie po „Zaznacz dni”; w „Zaznacz dni” dotknięcie zaznacza.
+- **Sprawy (D877, D878, D886, T4607, T4616, T4619, T4620):** słowa sprawy to przycisk (`case-title-text`) – dotknięcie rozwija; tytuł jest polem dopiero w rozwiniętej; pole „zrobione” (`case-done-check`, w „Dzień” `case-chip-done`);
+  odznaczenie w „Zrobione” – na listę, z której sprawa przyszła (pamięć telefonu `doneFrom.ts`, rekord jej nie trzyma); bez pamięci – „Dziś”. Każda droga telefonu do i z „Zrobione” (pole, „Zrobione”, menu, ruch po pytaniu
+  o niezapisane powtarzanie, rytuał) idzie przez `noteCaseMove`: do – zapamiętuje listę z chwilą, z – puszcza; `doneFromOf(id, doneAt)` – pamięć tylko tego „zrobione” (±10 min, inaczej „Dziś”).
+- **Plan poranny (D879, D888, T4608, T4618, T4621–T4623):** karta startuje zwinięta, „Plan poranny · do zrobienia ▸”, chyba że czeka check-in albo pytanie planu (`PlanAsksProbe`; po zatwierdzeniu planu przez Ciebie pytanie planu już nie) – wtedy sama się rozwija
+  (także gdy pytanie przyjdzie później), nigdy wbrew zwinięciu ręką; rozwinięta przez check-in – jego krok przed „Stroną B” i „Celami”; stan jest jednego dnia (`MorningCard` z `key` = data), nie pamiętany.
+  Pytania planu i wczorajszy dzień czyta raz `PlanAsksProbe` i podaje krokowi planu (`Plan asks`); komputer – `OwnPlan` czyta je sam, gdy karta otwarta.
 - **Klawiatura (D880, D894, T4609, T4614):** `inputMode="numeric"` (`useNumberPad`) dla godzin i długości (`TimeField`, `DurationField`, `EndField`, czas kroku, `SettingNumber` `time`/`duration`); liczby całkowite i tekst – po odbiorze na iPhonie.
   Podpowiedzi cyframi („np. 705”, „np. 90”, `usePadHint`) i pod polem podgląd „= 7:05” / „= 1 h 30 min” (`readAs` – tylko telefon, pływający, bez przesuwania układu).
 - **Linia synchronizacji (D881, T4610):** „Synchronizacja…” po 1 s (`SyncShow` między harmonogramem a `usePhone.sync`); „Synchronizuj teraz” i zmiana folderu – od razu (`phone.syncNow` → `demand`/`release`, żądania liczone – trwają do końca ostatniego, bez migania); `SyncScheduler.status` nietknięty.

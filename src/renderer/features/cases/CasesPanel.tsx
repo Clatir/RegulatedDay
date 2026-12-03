@@ -23,6 +23,7 @@ import type { GroupView } from '../../store/groupLine'
 import { carriedBy } from './groupActions'
 import { useCasesGroup } from './useCasesGroup'
 import { ownControl, type PointerDragState } from './usePointerDrag'
+import { noteCaseMove } from './doneFrom'
 
 /**
  * `onSelected` hears the selection of the panel whenever it changes (in the order shown): the page of the axis, which holds the drag, asks it at the
@@ -77,7 +78,20 @@ export function CasesPanel({ drag, grab, draggable = true, started, onPlan, onSe
       >
         {x.record.priority && <PriorityMark priority={x.record.priority} />}
         <div className="flex items-center gap-2">
-          {compact && <input type="checkbox" className="shrink-0" checked={false} onChange={() => void moveCase(x.record.id, 'done')} aria-label={`Zrobione: ${title}`} data-testid="case-chip-done" />}
+          {compact && (
+            <input
+              type="checkbox"
+              className="shrink-0"
+              checked={false}
+              onChange={() => {
+                // D886 (T4619): its list remembered – the box unchecked in „Zrobione” takes it back there.
+                noteCaseMove([{ id: x.record.id, list: x.list }], 'done')
+                void moveCase(x.record.id, 'done')
+              }}
+              aria-label={`Zrobione: ${title}`}
+              data-testid="case-chip-done"
+            />
+          )}
           <span className="min-w-0 flex-1 truncate text-[12.5px]" title={title}>
             {title}
           </span>

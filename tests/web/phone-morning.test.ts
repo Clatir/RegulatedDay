@@ -53,10 +53,14 @@ async function render(node: Parameters<Root['render']>[0]): Promise<void> {
   root = createRoot(host)
   await act(async () => root!.render(node))
 }
-function model(checkinAt: number | null = 1): DayModel {
-  const s = new Scenario({ date: DATE, plan: [dslBlock({ id: 'a', cat: 'analiza', at: '08:00', min: 60 })] })
+function model(checkinAt: number | null = 1, date = DATE): DayModel {
+  const s = new Scenario({ date, plan: [dslBlock({ id: 'a', cat: 'analiza', at: '08:00', min: 60 })] })
   const state = s.state('07:00')
-  return { date: DATE, state, ctx: s.contextAt(s.at('07:00')), snapshot: { dayType: 'zwykly' }, dayFile: null, data: { dayFile: null }, energy: { checkinAt, warnings: [] } } as unknown as DayModel
+  return { date, state, ctx: s.contextAt(s.at('07:00')), snapshot: { dayType: 'zwykly' }, dayFile: null, data: { dayFile: null }, energy: { checkinAt, warnings: [] } } as unknown as DayModel
+}
+/** The plan approved by you (not by the first work block). */
+function approved(m: DayModel): DayModel {
+  return { ...m, state: { ...m.state, boundary: { ...m.state.boundary, approved: 9 * 60, auto: false } } } as DayModel
 }
 
 describe('plan poranny na telefonie (D879)', () => {
@@ -108,6 +112,46 @@ describe('plan poranny na telefonie – czeka pytanie (D888)', () => {
   it('nic nie czeka: zwinięta (D879)', async () => {
     await render(phone(model()))
     expect(open()).toBe('false')
+  })
+  it('inny dzień: zwinięcie poprzedniego dnia nie wyłącza samoczynnego rozwinięcia (przegląd TELN3)', async () => {
+    vi.mocked(sessionQuestions).mockReturnValue([{ id: 'ny', name: 'NY' }] as never)
+    await render(phone(model()))
+    await act(async () => q('morning-toggle')!.click())
+    expect(open()).toBe('false')
+    await act(async () => root!.render(phone(model(1, '2026-10-22'))))
+    expect(open()).toBe('true')
+  })
+  it('plan zatwierdzony: pytanie planu (np. święto za kilka dni) nie rozwija karty; czekający check-in – tak (przegląd TELN3)', async () => {
+    vi.mocked(sessionQuestions).mockReturnValue([{ id: 'ny', name: 'NY' }] as never)
+    await render(phone(approved(model())))
+    expect(open()).toBe('false')
+    await act(async () => root!.render(phone(approved(model(null)))))
+    expect(open()).toBe('true')
+  })
+  it('rozwinięta przez czekający check-in: krok check-inu, nie „Cele” ani „Strona B” (przegląd TELN3)', async () => {
+    await render(phone(model(null)))
+    expect(open()).toBe('true')
+    expect(q('checkin')).not.toBeNull()
+    expect(q('goals-step')).toBeNull()
+  })
+  it('rozwinięta: pytania planu i wczorajszy dzień czytane raz – nie drugi raz dla kroku planu (przegląd TELN3)', async () => {
+    const w = window as unknown as { rd: Record<string, unknown> & { dayFiles: (d: string[]) => Promise<unknown>; dayData: (d: string) => Promise<unknown> } }
+    const files = vi.fn(w.rd.dayFiles)
+    const days = vi.fn(w.rd.dayData)
+    // The plan's step asks the window of more (calibration, …): nothing to say.
+    const base: Record<string, unknown> = { ...w.rd, dayFiles: files, dayData: days }
+    w.rd = new Proxy(base, { get: (t, k: string) => t[k] ?? (async () => null) }) as typeof w.rd
+    const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))))
+    const reads = () => [files.mock.calls.filter(([d]) => d.length === 9).length, days.mock.calls.filter(([d]) => d === '2026-10-20').length]
+    await render(phone(approved(model())))
+    await settle()
+    const folded = reads()
+    expect(folded[0]).toBeGreaterThan(0)
+    await act(async () => q('morning-toggle')!.click())
+    expect(q('morning-steps')).not.toBeNull()
+    await settle()
+    // The plan's step takes what the folded card read already – no second read of the week's files, nor of yesterday.
+    expect(reads()).toEqual(folded)
   })
   it('komputer: bez zmian – rozwinięta, gdy plan niezatwierdzony', async () => {
     await render(createElement(CompactContext.Provider, { value: false }, createElement(MorningPlan, { model: model(), names })))

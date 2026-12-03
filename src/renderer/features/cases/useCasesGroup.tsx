@@ -14,6 +14,7 @@ import { groupSummary } from '@shared/groupSummary'
 import type { CaseList } from '@shared/model/requests'
 import { settingsOn } from '@shared/model/settings'
 import { ContextMenu, menuBind } from '../../components/ContextMenu'
+import { useCompact } from '../../components/compact'
 import { isEditable, type DeleteTarget } from '../../lib/deleteKey'
 import { useSelection, type SelectionApi } from '../../lib/useSelection'
 import { categoryCases, doneCases, estimateCases, moveCases, restoreCases, type GroupResult } from '../../store/casesGroup'
@@ -21,6 +22,7 @@ import { useData } from '../../store/data'
 import type { GroupView } from '../../store/groupLine'
 import { groupedCategoryOptions } from '../plan/blockView'
 import { CASE_VERB, casesMenu, casesMenuTitle, removeCasesTarget, removeGroup, showCasesLine } from './groupActions'
+import { noteCaseMove } from './doneFrom'
 import { PlanGroupDialog } from './PlanGroupDialog'
 import { ownControl } from './usePointerDrag'
 
@@ -146,6 +148,9 @@ export function useCasesGroup(o: CasesGroupOptions): CasesGroup {
   const removeTarget = selected.length >= 2 ? removeCasesTarget(selected.length, () => removeGroup(o.view, selected.map((x) => x.record.id))) : null
 
   const act = async (verb: string, run: () => Promise<GroupResult>) => showCasesLine(o.view, verb, await run())
+  // The phone (D886, T4619): the menu's moves to and out of „Zrobione” keep the memory of the lists as the row's box does.
+  const compact = useCompact()
+  const note = (ids: readonly string[], to: CaseList) => compact && noteCaseMove(itemsOf(ids).map((x) => ({ id: x.record.id, list: x.list })), to)
   const overlay = (
     <>
       {menu && (
@@ -154,11 +159,11 @@ export function useCasesGroup(o: CasesGroupOptions): CasesGroup {
           at={menu.at}
           onClose={() => setMenu(null)}
           items={casesMenu(itemsOf(menu.ids), groups, {
-            list: (l) => void (guarded(menu.ids, l) || act(CASE_VERB.moved, () => moveCases(menu.ids, l))),
+            list: (l) => void (guarded(menu.ids, l) || (note(menu.ids, l), act(CASE_VERB.moved, () => moveCases(menu.ids, l)))),
             category: (c) => void act(CASE_VERB.changed, () => categoryCases(menu.ids, c)),
             estimate: (m) => void act(CASE_VERB.changed, () => estimateCases(menu.ids, m)),
-            done: () => void (guarded(menu.ids, 'done') || act(CASE_VERB.done, () => doneCases(menu.ids))),
-            restore: () => void act(CASE_VERB.restored, () => restoreCases(menu.ids)),
+            done: () => void (guarded(menu.ids, 'done') || (note(menu.ids, 'done'), act(CASE_VERB.done, () => doneCases(menu.ids)))),
+            restore: () => void (note(menu.ids, 'inbox'), act(CASE_VERB.restored, () => restoreCases(menu.ids))),
             plan: () => setPlanning(menu.ids),
             remove: () => void removeGroup(o.view, menu.ids)
           })}

@@ -3,7 +3,7 @@
  * dots) shows what the day holds – its type and marks, all-day events, the blocks by the hour, what the dots say – and „Otwórz dzień” opens the day.
  * Nothing on a computer (a click there opens the day at once).
  */
-import { useEffect, useRef } from 'react'
+import type { Ref } from 'react'
 import type { MonthBlock } from '@shared/engine/calendarViews'
 import { logicalClock } from '@shared/format'
 import { rangeText, type AllDayEvent } from '@shared/model/allDay'
@@ -51,14 +51,10 @@ export function peekOf(o: { date: string; today: string; typeName: string; marks
   return { date: o.date, heading: agendaHeading(o.date, o.today), typeName: o.typeName, marks: o.marks, rows, notes: [o.cell?.load?.title, o.cell?.energy?.title].filter((x): x is string => !!x) }
 }
 
-export function DayPeek({ peek, onOpen, onClose }: { peek: PeekView; onOpen: () => void; onClose: () => void }) {
-  const ref = useRef<HTMLElement>(null)
-  // A tap on another day: the list comes into view when the grid filled the screen (it stands under the grid).
-  useEffect(() => {
-    ref.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [peek.date])
+/** `boxRef` – the list's box: the page brings it into view at each tap on a day (it stands under the grid, T4624). */
+export function DayPeek({ peek, onOpen, onClose, boxRef }: { peek: PeekView; onOpen: () => void; onClose: () => void; boxRef?: Ref<HTMLElement> }) {
   return (
-    <section ref={ref} className="flex flex-col gap-2 rounded border border-line bg-panel px-3 py-2" data-testid="day-peek" data-date={peek.date}>
+    <section ref={boxRef} className="flex flex-col gap-2 rounded border border-line bg-panel px-3 py-2" data-testid="day-peek" data-date={peek.date}>
       <div className="flex items-baseline gap-2">
         <span className="num min-w-0 flex-1 text-[13px] font-medium" data-testid="day-peek-heading">
           {peek.heading}

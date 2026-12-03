@@ -97,6 +97,12 @@ export function CalendarPage() {
   const [picking, setPicking] = useState(false)
   // The phone (D864, T4606): a tap on a day shows its list under the grid (with „Otwórz dzień”) – the cell has only the number and dots.
   const [peeked, setPeeked] = useState<string | null>(null)
+  // Each tap on a day (the same one too) brings its list into view – never its return after „Zaznacz dni” (T4624): the taps counted, the list scrolled on a new one.
+  const [peekTap, setPeekTap] = useState(0)
+  const peekBox = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (peekTap) peekBox.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [peekTap])
   const [fresh, setFresh] = useState<{ seq: number; date: string; startMin: number; place: { left: number; top: number } } | null>(null)
   // PgUp / PgDn / Home (D6, P8): the month before, the next, the current one.
   usePeriodKeys({ prev: () => setMonth(shiftMonth(month, -1)), next: () => setMonth(shiftMonth(month, 1)), today: () => setMonth(thisMonth) }, !importing && !fresh && !asking)
@@ -441,7 +447,7 @@ export function CalendarPage() {
             selection={selection}
             tapSelects={compact && picking}
             onContext={openMenu}
-            onOpen={(d) => (compact ? setPeeked(d) : openDay(d))}
+            onOpen={(d) => (compact ? (setPeeked(d), setPeekTap((n) => n + 1)) : openDay(d))}
             bars={bars}
             cell={(d) => {
               const i = info(d)
@@ -472,6 +478,7 @@ export function CalendarPage() {
               })}
               onOpen={() => openDay(peeked)}
               onClose={() => setPeeked(null)}
+              boxRef={peekBox}
             />
           )}
           {compact && (

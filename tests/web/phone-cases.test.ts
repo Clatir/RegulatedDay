@@ -15,6 +15,7 @@ import { CompactContext } from '@renderer/components/compact'
 import { CasesPage } from '@renderer/features/cases/CasesPage'
 import { DONE_FROM_MAX, doneFromOf, rememberDoneFrom } from '@renderer/features/cases/doneFrom'
 import { CasesPanel } from '@renderer/features/cases/CasesPanel'
+import { CasesRitualPart } from '@renderer/features/cases/CasesRitual'
 import { installEscape } from '@renderer/lib/escape'
 import { useData } from '@renderer/store/data'
 import { closeToast, useUi } from '@renderer/store/ui'
@@ -87,6 +88,8 @@ const q = (id: string, el: ParentNode = document) => el.querySelector<HTMLElemen
 const row = (id: string) => document.querySelector<HTMLElement>(`[data-testid="case-row"][data-case="${id}"]`)!
 const click = (el: Element, init: MouseEventInit = {}) => act(async () => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init })))
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))))
+/** The menu of a row opened as the phone opens it (a hold – the same `contextmenu` as the right button). */
+const hold = (el: Element) => act(async () => void el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 80 })))
 const render = async (compact: boolean, node: ReturnType<typeof createElement> = createElement(CasesPage)) => {
   host = document.createElement('div')
   document.body.append(host)
@@ -176,6 +179,92 @@ describe('sprawa na telefonie (D877, D878)', () => {
     await click(box)
     await settle()
     expect(s.wrote('a', 'list')).toBe('done')
+  })
+  it('D886: pole „zrobione” w „Dniu” pamięta listę – odznaczenie w „Sprawach” wraca na nią (przegląd TELN3)', async () => {
+    const s = stub([task('a', 1, { list: 'inbox' } as never)])
+    await render(true, createElement(CasesPanel, { drag: null, grab: () => undefined, draggable: false, onPlan: () => undefined }))
+    await click(q('case-chip-done', q('case-chip')!)!)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('done')
+    act(() => root?.unmount())
+    host?.remove()
+    await render(true)
+    await click(q('case-done-check', row('a'))!)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('inbox')
+  })
+  it('D886: „Zrobione” z menu sprawy na telefonie pamięta listę (przegląd TELN3)', async () => {
+    const s = stub([task('a', 1, { list: 'week' } as never)])
+    await render(true)
+    await hold(row('a'))
+    await click(q('cases-menu-done')!)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('done')
+    await click(q('case-done-check', row('a'))!)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('week')
+  })
+  it('D886: „Zrobione” po pytaniu o niezapisane powtarzanie („Odrzuć”) pamięta listę (przegląd TELN3)', async () => {
+    const s = stub([task('a', 1, { list: 'week' } as never)])
+    await render(true)
+    await click(q('case-title-text', row('a'))!)
+    await click(q('case-repeat-open', row('a'))!)
+    await act(async () => {
+      const rule = q('series-rule', row('a')) as HTMLSelectElement
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(rule, 'workdays')
+      rule.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await click(q('case-done', row('a'))!)
+    expect(q('rule-unsaved')).not.toBeNull()
+    await click(q('rule-unsaved-discard')!)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('done')
+    await click(q('case-done-check', row('a'))!)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('week')
+  })
+  it('D886: pamięć puszczona po powrocie z „Zrobione”; sprawa zrobiona potem gdzie indziej (komputer) wraca do „Dziś” (przegląd TELN3)', async () => {
+    const s = stub([task('a', 1, { list: 'week' } as never)])
+    await render(true)
+    await click(q('case-done-check', row('a'))!)
+    await settle()
+    expect(localStorage.getItem('rd.caseDoneFrom')).toContain('"a"')
+    await click(q('case-done-check', row('a'))!)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('week')
+    expect(localStorage.getItem('rd.caseDoneFrom') ?? '{}').not.toContain('"a"')
+    // Done on the phone again, then out of „Zrobione” and done anew on a computer an hour later: the phone's memory is not of that done.
+    await click(q('case-done-check', row('a'))!)
+    await settle()
+    expect(doneFromOf('a', Date.now() + 3_600_000)).toBe('today')
+    expect(doneFromOf('a', Date.now())).toBe('week')
+  })
+  it('D886: wyjście z „Zrobione” przez menu („Przywróć”, „Przenieś na listę”) puszcza pamięć (przegląd TELN3)', async () => {
+    stub([task('a', 1, { list: 'week' } as never), task('b', 2, { list: 'someday' } as never)])
+    await render(true)
+    await click(q('case-done-check', row('a'))!)
+    await click(q('case-done-check', row('b'))!)
+    await settle()
+    expect(Object.keys(JSON.parse(localStorage.getItem('rd.caseDoneFrom')!))).toEqual(['a', 'b'])
+    await hold(row('a'))
+    await click(q('cases-menu-restore')!)
+    await settle()
+    await hold(row('b'))
+    await click(q('cases-menu-list')!)
+    await click(q('cases-menu-list-today')!)
+    await settle()
+    expect(JSON.parse(localStorage.getItem('rd.caseDoneFrom') ?? '{}')).toEqual({})
+  })
+  it('D886: „Zrobione” i „Tak” rytuału na telefonie pamiętają listę (przegląd TELN3)', async () => {
+    const s = stub([task('a', 1, { list: 'today' } as never), task('b', 2, { list: 'week' } as never)])
+    const rd = (window as unknown as { rd: Partial<RdApi> }).rd
+    rd.casesRitual = async () => ({ back: [s.record('a')].map((r) => requestFrom(r!)!), questions: [{ id: `task:${TODAY}:x`, task: 'b', block: 'x', title: 'zadanie b', endedAt: Date.now() }], someday: null })
+    await render(true, createElement(CasesRitualPart, { date: TODAY }))
+    await settle()
+    await click(q('ritual-case-done')!)
+    await click(q('ritual-task-done')!)
+    await settle()
+    expect(JSON.parse(localStorage.getItem('rd.caseDoneFrom')!)).toMatchObject({ a: { list: 'today' }, b: { list: 'week' } })
   })
   it('„Dzień” na komputerze: bez pola', async () => {
     stub([task('a', 1)])
