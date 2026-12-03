@@ -47,6 +47,10 @@ export interface PhoneState {
   /** The last problem of the connecting screens. */
   message: string | null
   busy: boolean
+  /** Another folder chosen while changes made here could not go up: they would be lost – asked first (T4178). */
+  discard: { id: string; pending: number } | null
+  /** The folder's screen opened from the open folder („Inny folder”): „Wróć” goes back to it (T4178). */
+  back: boolean
 }
 
 const AUTH_KEY = 'rd.phone.auth'
@@ -54,7 +58,7 @@ const FOLDER_KEY = 'rd.phone.folder'
 
 const IDLE: SyncStatus = { state: 'idle', pending: 0, lastSync: null, message: null, progress: null, copies: [], failed: [] }
 
-export const usePhone = create<PhoneState>(() => ({ phase: 'starting', account: null, clientReady: false, folder: null, found: null, searching: false, sync: IDLE, version: null, message: null, busy: false }))
+export const usePhone = create<PhoneState>(() => ({ phase: 'starting', account: null, clientReady: false, folder: null, found: null, searching: false, sync: IDLE, version: null, message: null, busy: false, discard: null, back: false }))
 
 interface Ctx {
   host: PhoneHost
@@ -65,6 +69,10 @@ interface Ctx {
   graph: GraphClient
   engine: SyncEngine | null
   scheduler: SyncScheduler | null
+  /** Each change of the foreground counts: a background's end that a return to the front overtook stops nothing (T4177). */
+  turn: number
+  /** The message of a folder that did not open – it goes once the hub's own retry opens it (T4185). */
+  openMessage: string | null
 }
 
 let ctx: Ctx | null = null
@@ -113,10 +121,16 @@ export async function startPhone(host: PhoneHost, platform: Platform): Promise<v
   const auths = authStore(platform)
   const tokens = new TokenSource(platform.tokenHttp, `${platform.authority}/token`, auths)
   const graph = new GraphClient({ http: platform.graphHttp, token: () => tokens.token(), renew: () => tokens.renew(), base: platform.graphBase })
-  ctx = { host, platform, vfs: files, state, tokens, graph, engine: null, scheduler: null }
+  ctx = { host, platform, vfs: files, state, tokens, graph, engine: null, scheduler: null, turn: 0, openMessage: null }
   // A change made here goes up after a moment (the scheduler of the folder open now).
   files.onLocalChange(() => ctx?.scheduler?.kick())
   host.versionOut.on((version) => set({ version }))
+  // The folder that did not open at the start opened later (the hub's own retry): its message goes.
+  host.openedOut.on(() => {
+    const c = need()
+    if (c.openMessage && usePhone.getState().message === c.openMessage) set({ message: null })
+    c.openMessage = null
+  })
   // A touch keeps the phone „used” on the foreground (T4011).
   document.addEventListener('pointerdown', () => host.touch(), { capture: true, passive: true })
   platform.onForeground((front) => void foreground(front))
@@ -140,6 +154,7 @@ export async function startPhone(host: PhoneHost, platform: Platform): Promise<v
 /** iOS: the app in front or not (T4011). */
 async function foreground(front: boolean): Promise<void> {
   const c = need()
+  const turn = ++c.turn
   if (front) {
     c.host.toForeground()
     c.scheduler?.start()
@@ -147,12 +162,14 @@ async function foreground(front: boolean): Promise<void> {
     return
   }
   // Going to the background: idle and the presence written, the mirror stored, the changes sent while iOS still lets the app run.
+  const scheduler = c.scheduler
   try {
     await c.host.toBackground()
     await c.vfs.flushed()
-    await c.scheduler?.syncNow()
+    await scheduler?.syncNow()
   } finally {
-    c.scheduler?.stop()
+    // Back in front meanwhile (a quick switch): the front's asking goes on (T4177).
+    if (turn === c.turn) await scheduler?.stop()
   }
 }
 
@@ -166,36 +183,70 @@ async function readFolder(platform: Platform): Promise<PhoneFolder | null> {
   }
 }
 
-function startSync(folder: PhoneFolder): void {
+/** The sync of the folder open now stopped – its run in progress ended first (one engine at a time over the mirror, T4179). */
+async function stopSync(): Promise<SyncScheduler | null> {
   const c = need()
-  c.scheduler?.stop()
+  const scheduler = c.scheduler
+  c.scheduler = null
+  c.engine = null
+  c.host.fetchDayLogs = null
+  await scheduler?.stop()
+  return scheduler
+}
+
+async function startSync(folder: PhoneFolder): Promise<void> {
+  const c = need()
+  await stopSync()
   const engine = new SyncEngine({ vfs: c.vfs, graph: c.graph, state: c.state, rootId: folder.id, apply: c.host.applyExternal })
-  c.engine = engine
-  // T4063: a day's logs older than the mirror's window, fetched before the day is read.
-  c.host.fetchDayLogs = (dir) => engine.fetchDir(dir)
+  // The sync's state read before every run until it was read once – a failed read is said and tried again by the next run
+  // as any failure of a run (T4186).
+  let ready: Promise<void> | null = null
+  const init = (): Promise<void> =>
+    (ready ??= engine.init().catch((e: unknown) => {
+      ready = null
+      throw new Error(`Stan synchronizacji nie wczytał się: ${messageOf(e)}`)
+    }))
   const scheduler = new SyncScheduler(engine, {
+    beforeRun: init,
     onStatus: (sync) => {
       // A presence silent while OneDrive cannot be reached is no absence (the folder's `oneDriveRunning`).
       c.host.online = sync.state !== 'offline' && sync.state !== 'auth' && sync.state !== 'error'
       set({ sync })
     }
   })
+  c.engine = engine
   c.scheduler = scheduler
-  void engine.init().then(() => {
-    set({ sync: { ...scheduler.status, pending: engine.pending() } })
-    if (c.host.foreground) scheduler.start()
-  })
+  // T4063: a day's logs older than the mirror's window, fetched before the day is read.
+  c.host.fetchDayLogs = (dir) => engine.fetchDir(dir)
+  void init().then(
+    () => {
+      // Replaced meanwhile (another folder, signed out): this one never starts.
+      if (c.scheduler !== scheduler) return
+      set({ sync: { ...scheduler.status, pending: engine.pending() } })
+      if (c.host.foreground) scheduler.start()
+    },
+    (e: unknown) => {
+      if (c.scheduler !== scheduler) return
+      console.error('stan synchronizacji nie wczytał się', e)
+      // Said, never „zsynchronizowano”; the first run reads it again (`beforeRun`) – its failure retried after a pause.
+      set({ sync: { ...usePhone.getState().sync, state: 'error', progress: null, message: e instanceof Error ? e.message : String(e) } })
+      if (c.host.foreground) scheduler.start()
+    }
+  )
 }
 
 /** The folder in the mirror opened as this phone's (the window's data), the sync started. */
 async function openFolder(folder: PhoneFolder): Promise<boolean> {
   const c = need()
-  startSync(folder)
+  await startSync(folder)
   const ok = await c.host.open()
-  if (!ok) {
-    set({ phase: 'ready', message: c.host.hub?.error ? `Folder danych nie otworzył się: ${c.host.hub.error}` : 'Folder danych nie otworzył się.' })
+  if (!ok && c.host.hub?.status !== 'open') {
+    const message = c.host.hub?.error ? `Folder danych nie otworzył się: ${c.host.hub.error}` : 'Folder danych nie otworzył się.'
+    c.openMessage = message
+    set({ phase: 'ready', message })
     return false
   }
+  c.openMessage = null
   set({ phase: 'ready', message: null })
   return true
 }
@@ -228,11 +279,16 @@ export async function signIn(): Promise<boolean> {
     try {
       me = await probe.me()
     } catch {
-      /* the name is for the screen; the account is checked when Graph answers */
+      /* the name is for the screen; with a folder kept the account must be known (below) */
     }
     const account = me?.userPrincipalName ?? me?.mail ?? me?.displayName ?? null
     const before = await authStore(c.platform).get()
     const kept = usePhone.getState().folder
+    // A folder kept: who signed in must be known – the account of the new tokens is never taken from before (T4183).
+    if (kept && !me?.id) {
+      set({ busy: false, message: 'Nie udało się sprawdzić, które konto się zalogowało – spróbuj ponownie.' })
+      return false
+    }
     // Signed in again with another account: the folder (its OneDrive id) and the changes waiting on the phone are the
     // first account's – kept, nothing sent to the other OneDrive.
     if (kept && before?.accountId && me?.id && me.id !== before.accountId) {
@@ -242,7 +298,7 @@ export async function signIn(): Promise<boolean> {
       })
       return false
     }
-    await c.tokens.adopt(id, tokens, account, me?.id ?? before?.accountId ?? null)
+    await c.tokens.adopt(id, tokens, account, me?.id ?? null)
     set({ account })
     c.scheduler?.resume()
     if (kept && c.host.hasFolder()) {
@@ -263,7 +319,7 @@ export async function signIn(): Promise<boolean> {
 /** The account's folders with `rd.json` (D811): each with its name, place and devices. */
 export async function searchFolders(): Promise<void> {
   const c = need()
-  set({ searching: true, message: null })
+  set({ searching: true, message: null, discard: null })
   try {
     const found = await findDataFolders(c.graph)
     set({ found, searching: false })
@@ -272,16 +328,35 @@ export async function searchFolders(): Promise<void> {
   }
 }
 
-/** The folder confirmed (D811): another one before – its copy goes first; then the first copy and the folder opens. */
-export async function chooseFolder(found: FoundFolder): Promise<boolean> {
+/**
+ * The folder confirmed (D811). The folder open now chosen again – back to it (never a second sync over the same mirror).
+ * Another one before: the changes made here go up first; those that cannot (offline, refused) would be lost – asked first
+ * (`discard`, T4178); then its copy goes and the first copy of the new one is made.
+ */
+export async function chooseFolder(found: FoundFolder, opts: { discard?: boolean } = {}): Promise<boolean> {
   const c = need()
   set({ busy: true, message: null })
   try {
     const prev = usePhone.getState().folder
-    if (prev && prev.id !== found.id) await forgetMirror()
     const folder: PhoneFolder = { id: found.id, name: found.name, path: found.path }
+    if (prev && prev.id === found.id && c.host.hasFolder()) {
+      await c.platform.kv.set(FOLDER_KEY, JSON.stringify(folder))
+      set({ folder, busy: false, discard: null, back: false, phase: 'ready' })
+      return c.host.hub ? true : openFolder(folder)
+    }
+    if (prev && prev.id !== found.id) {
+      if (!opts.discard) {
+        await syncNow()
+        const pending = pendingChanges()
+        if (pending > 0) {
+          set({ busy: false, discard: { id: found.id, pending } })
+          return false
+        }
+      }
+      await forgetMirror()
+    }
     await c.platform.kv.set(FOLDER_KEY, JSON.stringify(folder))
-    set({ folder, busy: false })
+    set({ folder, busy: false, discard: null, back: false })
     return firstSync(folder)
   } catch (e) {
     set({ busy: false, message: messageOf(e) })
@@ -293,6 +368,8 @@ export async function chooseFolder(found: FoundFolder): Promise<boolean> {
 async function firstSync(folder: PhoneFolder): Promise<boolean> {
   const c = need()
   set({ phase: 'first-sync', message: null, sync: { ...IDLE, state: 'syncing', progress: { done: 0, total: 0 } } })
+  // A sync still running over the mirror (a first copy that failed and its folder's) ends first.
+  await stopSync()
   const engine = new SyncEngine({ vfs: c.vfs, graph: c.graph, state: c.state, rootId: folder.id })
   try {
     await engine.init()
@@ -316,14 +393,19 @@ export function syncNow(): Promise<void> {
   return need().scheduler?.syncNow() ?? Promise.resolve()
 }
 
-/** The copy and the sync's state forgotten (another folder; signed out). */
+/**
+ * The copy and the sync's state forgotten (another folder; signed out). The sync's run in progress ends first (nothing
+ * of it lands in the cleared mirror); the folder closes (the phone's presence „closed”), and that and the last changes go
+ * up in one more run before the copy goes (T4179).
+ */
 async function forgetMirror(): Promise<void> {
   const c = need()
-  c.scheduler?.stop()
-  c.scheduler = null
-  c.engine = null
-  c.host.fetchDayLogs = null
+  const scheduler = await stopSync()
   await c.host.close()
+  if (scheduler) {
+    await c.vfs.flushed()
+    await scheduler.syncNow()
+  }
   await c.vfs.reset()
   await c.state.clear()
 }
@@ -345,6 +427,12 @@ export async function signOut(): Promise<void> {
 
 /** Another folder: back to the folder's screen (the copy goes once another folder is confirmed). */
 export function changeFolder(): void {
-  set({ phase: 'folder', message: null })
+  set({ phase: 'folder', message: null, discard: null, back: !!ctx?.host.hub })
   void searchFolders()
+}
+
+/** „Wróć” from the folder's screen: the folder open stays as it was (T4178). */
+export function backToFolder(): void {
+  if (!ctx?.host.hub) return
+  set({ phase: 'ready', message: null, discard: null, back: false })
 }

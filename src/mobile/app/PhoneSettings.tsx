@@ -6,10 +6,11 @@
 import { useEffect, useReducer, useState } from 'react'
 import { Toggle } from '@renderer/components/ui'
 import { phoneHost } from '../hostRef'
-import { changeFolder, pendingChanges, signOut, syncNow, usePhone } from '../phone'
+import { changeFolder, pendingChanges, signIn, signOut, syncNow, usePhone } from '../phone'
 
 const SECTION = 'mb-3 rounded-md border border-line bg-panel p-4'
 const BUTTON = 'h-[40px] rounded-md border border-line-strong px-3 text-[13px] text-fg disabled:opacity-50'
+const PRIMARY = 'h-[40px] rounded-md border border-lamp bg-lamp-soft px-3 text-[13px] text-fg-strong disabled:opacity-50'
 
 export function syncText(s: { state: string; pending: number; message: string | null; lastSync: string | null }): string {
   if (s.state === 'syncing') return 'Synchronizacja…'
@@ -24,6 +25,7 @@ export function PhoneSettings() {
   const account = usePhone((s) => s.account)
   const folder = usePhone((s) => s.folder)
   const sync = usePhone((s) => s.sync)
+  const busy = usePhone((s) => s.busy)
   const host = phoneHost()
   const [, refresh] = useReducer((n: number) => n + 1, 0)
   useEffect(() => host.phoneOut.on(refresh), [host])
@@ -58,9 +60,17 @@ export function PhoneSettings() {
         <p className="text-[13px] text-fg" data-testid="phone-sync-text">
           {syncText(sync)}
         </p>
-        <button className={`${BUTTON} mt-3`} disabled={sync.state === 'syncing'} onClick={() => void syncNow()} data-testid="phone-sync-now">
-          Synchronizuj teraz
-        </button>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {/* The sign-in expired (T4182): signed in again here – the sync line leads to this screen. */}
+          {sync.state === 'auth' && (
+            <button className={PRIMARY} disabled={busy} onClick={() => void signIn()} data-testid="phone-signin-again">
+              {busy ? 'Logowanie…' : 'Zaloguj ponownie'}
+            </button>
+          )}
+          <button className={BUTTON} disabled={sync.state === 'syncing'} onClick={() => void syncNow()} data-testid="phone-sync-now">
+            Synchronizuj teraz
+          </button>
+        </div>
       </section>
       <section className={SECTION}>
         <h2 className="mb-2 text-[14px] font-medium text-fg-strong">Powiadomienia</h2>

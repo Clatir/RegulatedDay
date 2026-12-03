@@ -801,6 +801,32 @@ describe('telefon: przeniesienia, zastąpienia i ponowienia w jednej delcie (prz
     expect(local(R5)).toBe(record('nowy'))
   })
 
+  it('plik zastąpiony, którego następcy odmówiono, wraca z Kosza (następca usunięty): zostaje – na swojej ścieżce i przeniesiony (przegląd TEL2, runda 3)', async () => {
+    for (const back of [REQ, R5]) {
+      s.drive.put(`${FOLDER}/${REQ}`, record('a'))
+      await s.engine.pull()
+      const old = idAt(REQ)
+      s.drive.remove(`${FOLDER}/${REQ}`)
+      const next = s.drive.put(`${FOLDER}/${REQ}`, record('nowy'))
+      s.drive.failWhen(new RegExp(`^GET /__download/${next.id}`), 403, 2)
+      await s.engine.pull()
+      expect(local(REQ)).toBe(record('a'))
+      // The successor removed, the replaced file brought back from the recycle bin (where it was, or elsewhere).
+      s.drive.remove(`${FOLDER}/${REQ}`)
+      s.drive.restore(old, `${FOLDER}/${back}`)
+      await s.engine.pull()
+      expect(local(back)).toBe(record('a'))
+      expect(s.vfs.get(absOf(back))!.meta!.id).toBe(old)
+      if (back !== REQ) expect(local(REQ)).toBeNull()
+      // Still the live file: a change made on the phone goes to it.
+      await s.vfs.writeFile(absOf(back), record('telefon'))
+      expect((await s.engine.push()).failed).toEqual([])
+      expect(s.drive.read(`${FOLDER}/${back}`)).toBe(record('telefon'))
+      s.drive.remove(`${FOLDER}/${back}`)
+      await s.engine.pull()
+    }
+  })
+
   it('ponowienie, którego OneDrive znowu nie daje (403 na samym elemencie): zgłoszenie ze ścieżką pliku, nie z id OneDrive', async () => {
     await s.engine.pull()
     const r7 = paths.record('request', 'r7')

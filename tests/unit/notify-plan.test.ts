@@ -2,7 +2,7 @@
 // their moment (`main/widget.ts` – the same ids), then the plan for iOS – 7 days, at most 60, nothing in the past, silent
 // when the sound is a computer's.
 import { describe, expect, it } from 'vitest'
-import { dayNotices, plannedNotices, PLANNED_MAX, start5Key, type NoticeCandidate } from '@shared/notifyPlan'
+import { dayNotices, plannedNotices, PLANNED_MAX, SOUND_AHEAD_MS, start5Key, type NoticeCandidate } from '@shared/notifyPlan'
 import { idxOfLogical, gridOf } from '@shared/engine/grid'
 import { block, lm, Scenario } from './engine/dsl'
 
@@ -64,5 +64,12 @@ describe('plannedNotices – plan dla iOS', () => {
     const now = 0
     expect(plannedNotices({ now, candidates: [cand(1, 10)], on: false, sound: true })).toEqual([])
     expect(plannedNotices({ now, candidates: [cand(1, 10)], on: true, sound: false })[0]!.silent).toBe(true)
+  })
+
+  it('dźwięk tylko w najbliższych 12 h – dalsze ciche: obecność komputera wtedy nieznana (D806, przegląd TEL3)', () => {
+    const now = 0
+    const out = plannedNotices({ now, candidates: [cand(1, SOUND_AHEAD_MS), cand(2, SOUND_AHEAD_MS + 1), cand(3, 3 * 86_400_000)], on: true, sound: true })
+    expect(SOUND_AHEAD_MS).toBe(12 * 3_600_000)
+    expect(out.map((n) => n.silent)).toEqual([false, true, true])
   })
 })

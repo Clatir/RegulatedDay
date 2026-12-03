@@ -7,7 +7,7 @@
  * renderer runs over it unchanged; what only a computer does (the desktop bar, the autostart, the updates, the helper, the
  * logs, the dialogs of Windows) answers with a neutral value, never an error.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import type { AppInfo, AutostartState, BarScreens, QuickAddManyResult, QuickAddResult, QuickShortcut, RdApi, WidgetActResult } from '@shared/api'
 import { blockName } from '@shared/blockName'
 import { marketDay } from '@shared/calendar/holidays'
@@ -37,8 +37,11 @@ export const PC_ONLY = 'To zrobisz na komputerze – na telefonie tej funkcji ni
 export const PHONE_NAME = 'iPhone'
 /** The phone's own state of the folder (journal, queue, life marker – T4062): in the mirror's database, never synced. */
 export const STATE_ROOT = '/state'
-/** In use on the foreground: its presence „used” refreshed this often at most (T4011). */
-export const USE_EVERY_MS = 60_000
+/**
+ * In use on the foreground: its presence „used” refreshed this often at most (T4011) – well within the minute a question
+ * seen in the window needs presence (`hub.seen`, D231; T4188).
+ */
+export const USE_EVERY_MS = 30_000
 /** The notices planned again this long after a change of the data (several changes – one plan). */
 export const PLAN_DEBOUNCE_MS = 1500
 /** … and this often while the app is open (a new day, a block begun on a computer). */
@@ -48,6 +51,7 @@ const ID_KEY = 'rd.phone.id'
 const PREFS_KEY = 'rd.phone.prefs'
 const NOTIFY_KEY = 'rd.phone.notify'
 const PHONE_ID = /^iphone-[0-9a-f]{6}$/
+const DAY_MS = 86_400_000
 
 /** This phone's small values (Capacitor Preferences; localStorage in the browser). */
 export interface KeyValue {
@@ -67,11 +71,13 @@ export interface PhoneNotice {
 }
 
 export interface Notifications {
-  /** At once (a planned one of the same key is cancelled – one of them, never both). */
-  show(n: PhoneNotice): Promise<void>
+  /** At once (a planned one of the same key is cancelled – one of them, never both); false – iOS did not take it (not allowed). */
+  show(n: PhoneNotice): Promise<boolean>
   /** The planned ones replaced by these. */
   plan(list: readonly PlannedNotice[]): Promise<void>
   onTap(cb: (n: { line: string | null; day: string | null }) => void): void
+  /** The app's notifications refused in iOS (known without asking). */
+  blocked(): Promise<boolean>
 }
 
 export interface HostDeps {
@@ -122,6 +128,9 @@ export function newPhoneId(): string {
 /** The day's logs lie outside the mirror's window (T4063): older than `LOG_WINDOW_DAYS` before `today`. */
 export const outsideLogWindow = (date: string, today: string): boolean => isIsoDate(date) && date < addDays(today, -LOG_WINDOW_DAYS)
 
+/** The days of a month `RRRR-MM` (none for another value). */
+const monthDates = (m: string): string[] => (/^\d{4}-\d{2}$/.test(m) ? Array.from({ length: 31 }, (_, i) => `${m}-${String(i + 1).padStart(2, '0')}`).filter(isIsoDate) : [])
+
 /** The folder of a day's logs (`log/RRRR/RRRR-MM-DD`). */
 export const dayLogDir = (date: string): string => paths.log(date, 'x').replace(/\/x\.jsonl$/, '')
 
@@ -147,6 +156,8 @@ export class PhoneHost {
   readonly versionOut = new Emitter<[PhoneVersionWarning | null]>()
   /** The phone's own settings changed (its screen reads them again). */
   readonly phoneOut = new Emitter<[]>()
+  /** The folder open – at once or by the hub's own retry after a failed opening (the start's message goes, T4185). */
+  readonly openedOut = new Emitter<[]>()
 
   readonly api: RdApi
   private readonly data: DataApi
@@ -158,7 +169,13 @@ export class PhoneHost {
   private planTimer: ReturnType<typeof setTimeout> | null = null
   private replanTimer: ReturnType<typeof setInterval> | null = null
   private planning: Promise<PlannedNotice[]> | null = null
+  /** The notices in the plan iOS has (key → moment), and those it showed already at their moment (kept a day). */
+  private planned = new Map<string, number>()
+  /** iOS refuses the app's notifications: the bar's engine shows none (and writes none as shown – a computer shows it). */
+  private noticesBlocked = false
   private fetchedDirs = new Set<string>()
+  /** The logs of the days older than the mirror's window, fetched in the background (T4187). */
+  private backfill: Promise<void> | null = null
   private version: PhoneVersionWarning | null = null
   private versionKey = ''
   private readonly log: NonNullable<HostDeps['log']>
@@ -254,12 +271,7 @@ export class PhoneHost {
         clickedApp: () => this.hub?.clickedApp(),
         modePrefs: () => ({ sessionMode: this.prefs.sessionMode, classMode: this.prefs.classMode }),
         notices: () => this.noticeKinds(),
-        notify: (n) => {
-          if (!this.notifyOn) return false
-          const silent = !this.soundHere()
-          void this.d.notifications.show({ key: n.id, title: n.title, body: n.body, silent, line: n.line, day: n.day }).catch((e) => this.log('warn', 'powiadomienie nie udało się', e))
-          return true
-        },
+        notify: (n, onFailed) => this.notifyNow(n, onFailed),
         present: () => this.foreground,
         showMain: (page) => {
           if (page) this.navigateOut.emit(page)
@@ -281,10 +293,12 @@ export class PhoneHost {
   private opened(): void {
     if (this.running) return
     this.running = true
+    this.checkNotices()
     this.widget?.start()
     this.keepUsed(true)
     if (this.foreground) this.startUse()
     this.schedulePlan()
+    this.openedOut.emit()
   }
 
   /** Signed out, another folder: nothing of this one any more (a closed hub never opens again – a new one does). */
@@ -299,6 +313,8 @@ export class PhoneHost {
     this.hub = null
     this.fetchedDirs.clear()
     if (hub) await hub.close('quit')
+    // Nothing of this folder's plan stays with iOS (signed out, another folder – T4180); after a plan on its way.
+    await this.givePlanInTurn([]).catch((e) => this.log('warn', 'plan powiadomień nie wyczyścił się', e))
   }
 
   /** The folder read again now (after the sync brought changes; back in front). */
@@ -328,11 +344,14 @@ export class PhoneHost {
     return !!f && f.soundHere([])
   }
 
-  /** In use on the foreground: „used” at most every minute (forced – at once, the app back in front). */
+  /**
+   * In use on the foreground: „used” at most every `USE_EVERY_MS` (forced – at once, the app back in front), in the folder's
+   * clock – the one `hub.seen` measures the presence with (T4188).
+   */
   keepUsed(force = false): void {
     const f = this.folder()
     if (!f || !this.foreground) return
-    const now = this.now()
+    const now = f.clock.now()
     if (!force && now - this.lastUse < USE_EVERY_MS) return
     this.lastUse = now
     f.noteInput(now, false)
@@ -375,6 +394,7 @@ export class PhoneHost {
   toForeground(): void {
     this.foreground = true
     if (!this.folder()) return
+    this.checkNotices()
     this.lastUse = Number.NEGATIVE_INFINITY
     this.keepUsed(true)
     this.startUse()
@@ -403,6 +423,39 @@ export class PhoneHost {
     return Object.fromEntries(NOTICE_KINDS.map((k) => [k, this.notifyOn && this.prefs.notices[k]])) as Record<NoticeKind, boolean>
   }
 
+  /**
+   * A notice of the bar's engine at its moment (T4162). Given to iOS in the plan and its moment come – iOS showed it (in
+   * front too): not again (T4176). Refused by iOS, or showing it failed: false / `onFailed` – never written as shown while
+   * nothing was (a computer shows it; the engine's one retry – T4181).
+   */
+  private notifyNow(n: { id: string; title: string; body: string; line: string | null; day: string | null }, onFailed?: () => void): boolean {
+    if (!this.notifyOn || this.noticesBlocked) return false
+    const at = this.planned.get(n.id)
+    if (at != null && at <= this.now()) return true
+    const silent = !this.soundHere()
+    void this.d.notifications.show({ key: n.id, title: n.title, body: n.body, silent, line: n.line, day: n.day }).then(
+      (ok) => {
+        this.noticesBlocked = !ok
+        if (!ok) onFailed?.()
+      },
+      (e) => {
+        this.log('warn', 'powiadomienie nie udało się', e)
+        onFailed?.()
+      }
+    )
+    return true
+  }
+
+  /** Whether iOS refuses the app's notifications (the opening, the return to the front – the user may change it meanwhile). */
+  private checkNotices(): void {
+    void this.d.notifications.blocked().then(
+      (b) => {
+        this.noticesBlocked = b
+      },
+      () => undefined
+    )
+  }
+
   /** „Powiadomienia na telefonie”: kept, the plan for iOS made again (off – emptied). */
   async setNotify(on: boolean): Promise<void> {
     this.notifyOn = on
@@ -429,12 +482,43 @@ export class PhoneHost {
 
   private async planNow(): Promise<PlannedNotice[]> {
     const f = this.folder()
-    if (!f) return []
     const on = this.notifyOn && this.prefs.notices.start5
+    if (!f) {
+      // Switched off with no folder open: nothing of an earlier plan stays (T4180).
+      if (!on) await this.givePlan([])
+      return []
+    }
     const candidates = on ? await this.noticeCandidates(f) : []
+    // The folder closed meanwhile (signed out, another folder): its plan is never given – `close` emptied it.
+    if (this.folder() !== f) return []
     const list = plannedNotices({ now: this.now(), candidates, on, sound: this.soundHere() })
-    await this.d.notifications.plan(list)
+    await this.givePlan(list)
     return list
+  }
+
+  /** A plan given to iOS in the turn of the plans (after one on its way). */
+  private givePlanInTurn(list: readonly PlannedNotice[]): Promise<PlannedNotice[]> {
+    const run = (this.planning ?? Promise.resolve([] as PlannedNotice[]))
+      .catch(() => [])
+      .then(async () => {
+        await this.givePlan(list)
+        return [...list]
+      })
+    this.planning = run
+    return run
+  }
+
+  /** iOS gets the plan; the notices it showed at their moment are remembered a day (`notifyNow` – never twice). */
+  private async givePlan(list: readonly PlannedNotice[]): Promise<void> {
+    await this.d.notifications.plan(list)
+    if (!this.folder()) {
+      this.planned = new Map()
+      return
+    }
+    const now = this.now()
+    const next = new Map(list.map((n) => [n.key, n.at]))
+    for (const [key, at] of this.planned) if (at <= now && now - at < DAY_MS && !next.has(key)) next.set(key, at)
+    this.planned = next
   }
 
   /** The notices of the next `PLAN_DAYS` days by their plans as the window sees them (your queued edits too); a day not readable – none of it. */
@@ -486,6 +570,56 @@ export class PhoneHost {
     }
   }
 
+  /**
+   * The days older than the mirror's window (their files in `days/`) whose logs are not here: fetched in this run, in the
+   * mirror already (fetched before, kept when they left the window) – not among them.
+   */
+  private oldLogDays(): string[] {
+    const f = this.folder()
+    const root = `${MIRROR}/days`
+    if (!f || !existsSync(root)) return []
+    const today = logicalDayOf(f.clock.now())
+    const out: string[] = []
+    for (const year of readdirSync(root) as string[]) {
+      if (!/^\d{4}$/.test(year)) continue
+      for (const name of readdirSync(`${root}/${year}`) as string[]) {
+        const date = name.replace(/\.json$/, '')
+        if (name !== `${date}.json` || !outsideLogWindow(date, today)) continue
+        const dir = dayLogDir(date)
+        if (!this.fetchedDirs.has(dir) && !existsSync(`${MIRROR}/${dir}`)) out.push(date)
+      }
+    }
+    return out.sort().reverse()
+  }
+
+  /**
+   * The reads with no bound (statistics „od początku”, the search): the older days' logs fetched in the background, the
+   * newest first; a day not fetched stops it (offline – the next such read goes on). Then the screens read again (T4187).
+   */
+  private backfillLogs(): void {
+    const fetch = this.fetchDayLogs
+    if (this.backfill || !fetch) return
+    const days = this.oldLogDays()
+    if (!days.length) return
+    this.backfill = (async () => {
+      let got = 0
+      try {
+        for (const date of days) {
+          const dir = dayLogDir(date)
+          const { failed } = await fetch(dir)
+          if (failed.length > 0) throw new Error(`${failed.length} z logów dnia ${date} odmówione`)
+          this.fetchedDirs.add(dir)
+          got++
+        }
+      } catch (e) {
+        this.log('warn', 'logi starszych dni niepobrane – dokończę przy następnym odczycie', e)
+      } finally {
+        this.backfill = null
+      }
+      if (got > 0 && this.folder()) this.dataChanged.emit()
+    })()
+  }
+
   // ------------------------------------------------------------------ this phone's preferences
 
   private async savePrefs(next: MachinePrefs): Promise<MachinePrefs> {
@@ -528,13 +662,43 @@ export class PhoneHost {
         return data.weekView(date)
       }),
       monthView: call(async (month: string) => {
-        const m = String(month)
-        await this.ensureLogs(/^\d{4}-\d{2}$/.test(m) ? Array.from({ length: 31 }, (_, i) => `${m}-${String(i + 1).padStart(2, '0')}`).filter(isIsoDate) : [], false)
+        await this.ensureLogs(monthDates(String(month)), false)
         return data.monthView(month)
       }),
       daysView: call(async (dates: string[], opts?: { energy?: boolean }) => {
         await this.ensureLogs(Array.isArray(dates) ? dates.map(String) : [], false)
         return data.daysView(dates, opts)
+      }),
+      // The reads of given days (T4187): their logs first, never a refusal (a day without them reads as on a computer).
+      ritual: call(async (day: string) => {
+        await this.ensureLogs([String(day)], false)
+        return data.ritual(day)
+      }),
+      casesRitual: call(async (day: string) => {
+        await this.ensureLogs([String(day)], false)
+        return data.casesRitual(day)
+      }),
+      dayRuns: call(async (day: string) => {
+        await this.ensureLogs([String(day)], false)
+        return data.dayRuns(day)
+      }),
+      caseDays: call(async (dates: string[]) => {
+        await this.ensureLogs(Array.isArray(dates) ? dates.map(String) : [], false)
+        return data.caseDays(dates)
+      }),
+      monthEvents: call(async (month: string, kinds: string[]) => {
+        await this.ensureLogs(monthDates(String(month)), false)
+        return data.monthEvents(month, kinds)
+      }),
+      // No bound: the older days' logs come in the background; the search says it is not whole till then (its own note).
+      stats: call(async (period: Parameters<DataApi['stats']>[0]) => {
+        if (period === 'all') this.backfillLogs()
+        return data.stats(period)
+      }),
+      searchDays: call(async () => {
+        this.backfillLogs()
+        const corpus = await data.searchDays()
+        return this.backfill || this.oldLogDays().length ? { ...corpus, complete: false } : corpus
       }),
       appInfo: call(() => this.appInfo()),
       setNightInstall: call(() => this.appInfo()),

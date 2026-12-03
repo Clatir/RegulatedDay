@@ -105,6 +105,28 @@ test('start z kopii na telefonie: bez ponownego logowania, „Dziś” od razu',
   expect(srv.drive.read(`${FOLDER}/${paths.day(today)}`)).toContain('pcblock')
 })
 
+test('start z zapisanym kontem i folderem bez kopii: ekran od razu (start, pierwsza kopia), zanim OneDrive odpowie (przegląd TEL3)', async ({ page }) => {
+  await prepare(page)
+  const folder = { id: srv.drive.find(FOLDER)!.id, name: 'Regulated Day', path: FOLDER }
+  await page.addInitScript(
+    (v) => {
+      localStorage.setItem('rd.phone.auth', JSON.stringify({ clientId: v.client, refreshToken: 'refresh-1', account: 'konto@example.com', accountId: 'user-1' }))
+      localStorage.setItem('rd.phone.folder', JSON.stringify(v.folder))
+    },
+    { client: CLIENT, folder }
+  )
+  const logs: string[] = []
+  page.on('console', (m) => logs.push(m.text()))
+  const release = srv.hold()
+  await page.goto(`${srv.url}/index.html`)
+  // The first copy's screen while OneDrive has not answered yet – never an empty page; the start's line for CI with it.
+  await expect(page.getByTestId('phone-first-sync')).toBeVisible()
+  await expect.poll(() => logs).toContain('RD_PHONE_BOOT_OK')
+  release()
+  await expect(page.getByTestId('phone-shell')).toBeVisible()
+  await expect(page.getByTestId('block-pcblock')).toContainText('Raport z komputera')
+})
+
 test('obecny komputer sprzed obsługi telefonu – baner, zapis działa dalej (D815)', async ({ page }) => {
   await prepare(page, { pcVersion: '1.47.0', pcState: 'used' })
   // Its presence fresh: the computer is present now.

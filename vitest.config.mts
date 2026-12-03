@@ -33,6 +33,8 @@ export default defineConfig({
         // `node:fs/promises`, `node:path` and `node:crypto` are the phone's, as in its build (`scripts/mobile-aliases.mjs`).
         extends: true,
         resolve: { alias: mobileNodeAliases(root) },
+        // The phone's screens (`src/mobile/app`, outside the root's project references) in JSX as their build has it (React's automatic runtime).
+        esbuild: { jsx: 'automatic' },
         test: {
           name: 'mobile',
           include: ['tests/mobile/**/*.test.ts'],

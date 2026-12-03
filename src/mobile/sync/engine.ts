@@ -607,12 +607,16 @@ export class SyncEngine {
     }
 
     // A file kept for the new item that replaced it, whose download OneDrive refused before: that item no longer awaited
-    // at its path (gone, moved elsewhere, come) – the old file goes too, unless the new one already took its place.
+    // at its path (gone, moved elsewhere, come) – the old file goes too, unless the new one already took its place. The
+    // old item back on OneDrive (from the recycle bin, moved there and back – in this delta, moved by it) is a live file
+    // again: it stays, as it stays where it is no longer at that path (T4091).
     const orphans: string[] = []
+    const movedIds = new Set(moves.map((m) => m.id))
     for (const r of retryBefore) {
       if (!r.replaced || retry.get(r.id)?.replaced === r.replaced) continue
+      if (seen.has(r.replaced) || movedIds.has(r.replaced)) continue
       const rel = this.byId.get(r.replaced)
-      if (rel != null && this.d.vfs.get(absOf(rel))?.meta?.id === r.replaced) orphans.push(rel)
+      if (rel === r.rel && this.d.vfs.get(absOf(rel))?.meta?.id === r.replaced) orphans.push(rel)
     }
     if (orphans.length) {
       await this.write(orphans, async () => {

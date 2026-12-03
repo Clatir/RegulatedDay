@@ -54,6 +54,8 @@ export class SyncScheduler {
   private interval: ReturnType<typeof setInterval> | null = null
   private running: Promise<void> | null = null
   private again = false
+  /** The run asked for meanwhile is a forced one (`syncNow(true)`). */
+  private againForced = false
   private failures = 0
   /** After a failure: no run of the interval or of a change before this time (ms; the retry's timer runs then). */
   private nextAllowedAt = 0
@@ -81,18 +83,24 @@ export class SyncScheduler {
     this.stopped = false
     if (!this.interval)
       this.interval = setInterval(() => {
-        if (Date.now() >= this.nextAllowedAt) void this.syncNow()
+        if (Date.now() >= this.nextAllowedAt) void this.syncNow(false)
       }, this.intervalMs)
     void this.syncNow()
   }
 
-  /** The app in the background: no asking (iOS suspends it anyway). */
-  stop(): void {
+  /**
+   * The app in the background, the folder forgotten: no asking (iOS suspends it anyway). Done once the run in progress
+   * ended – a run asked for meanwhile no longer starts (the mirror may be cleared right after, T4179).
+   */
+  async stop(): Promise<void> {
     this.stopped = true
+    this.again = false
+    this.againForced = false
     if (this.interval) clearInterval(this.interval)
     this.interval = null
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
+    while (this.running) await this.running.catch(() => undefined)
   }
 
   /** A change made here: up after a moment (several changes at once go together; after a failure – with the retry). */
@@ -103,24 +111,32 @@ export class SyncScheduler {
     this.timer = setTimeout(
       () => {
         this.timer = null
-        void this.syncNow()
+        void this.syncNow(false)
       },
       Math.max(this.debounceMs, this.nextAllowedAt - Date.now())
     )
   }
 
-  /** One run now (a run in progress: another right after it – after the pause when that one failed). */
-  syncNow(): Promise<void> {
+  /**
+   * One run now (a run in progress: another right after it). `force` – the start, the return to the front, the user's
+   * „now”, signing in again: right after a failed run too; the interval's, a change's and the retry's own runs asked for
+   * meanwhile go after the pause a failed run set (T4089, T4092).
+   */
+  syncNow(force = true): Promise<void> {
     if (this.running) {
       this.again = true
+      if (force) this.againForced = true
       return this.running
     }
     this.running = this.run().finally(() => {
       this.running = null
       if (!this.again) return
+      const forced = this.againForced
       this.again = false
+      this.againForced = false
+      if (forced) void this.syncNow(true)
       // A failed run set a pause: the run asked for meanwhile goes with its retry (the timer at `nextAllowedAt`).
-      if (!this.stopped && Date.now() >= this.nextAllowedAt) void this.syncNow()
+      else if (!this.stopped && Date.now() >= this.nextAllowedAt) void this.syncNow(false)
     })
     return this.running
   }
@@ -158,7 +174,7 @@ export class SyncScheduler {
         if (this.timer) clearTimeout(this.timer)
         this.timer = setTimeout(() => {
           this.timer = null
-          void this.syncNow()
+          void this.syncNow(false)
         }, wait)
       }
     }
