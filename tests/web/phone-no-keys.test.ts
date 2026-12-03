@@ -11,7 +11,8 @@ import { CompactContext } from '@renderer/components/compact'
 import { DeleteDialog } from '@renderer/components/DeleteDialog'
 import { NewTask } from '@renderer/features/cases/CasesPage'
 import { UnsavedRuleDialog } from '@renderer/features/series/UnsavedRuleDialog'
-import { COMPACT_CASES_HINT } from '@renderer/features/today/TodayPage'
+import { COMPACT_AXIS_HINT, COMPACT_CASES_HINT } from '@renderer/features/today/TodayPage'
+import { DaysDialog } from '@renderer/features/calendar/DaysDialog'
 import { useDeleteAsk } from '@renderer/lib/deleteKey'
 
 beforeAll(() => {
@@ -66,5 +67,11 @@ describe('telefon bez klawiszy i myszy (D866)', () => {
     await mount(createElement(NewTask, { onClose: () => undefined }), false)
     expect(document.querySelector<HTMLInputElement>('[data-testid="case-add-title"]')!.placeholder).toContain('Enter')
     expect(COMPACT_CASES_HINT).not.toMatch(KEYS)
+  })
+
+  it('teksty telefonu (przegląd TELN3 gr. 2): okno tygodni „Dotknij dnia – wybierzesz jego tydzień.”, oś – „+ Blok” na początku planu dnia', async () => {
+    await mount(createElement(DaysDialog, { title: 'Skopiuj', verb: 'Skopiuj', today: '2026-11-21', busy: false, onClose: () => undefined, onPick: () => undefined, testId: 'days', unit: 'week' }), true)
+    expect(document.body.textContent).toContain('Dotknij dnia – wybierzesz jego tydzień.')
+    expect(COMPACT_AXIS_HINT).toBe('Nowy blok: „+ Blok” na początku planu dnia.')
   })
 })

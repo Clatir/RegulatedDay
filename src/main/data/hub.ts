@@ -155,11 +155,18 @@ function isNewer(a: string, b: string): boolean {
 const COPY_PREFIX = 'copy:'
 
 /**
- * The names of the two versions in the phone's question of its own copy (D836, T4483): this phone, and the computer whose
- * save the file holds – one not known by its presence (or this phone itself) is „komputer”.
+ * The names of the two versions in the phone's questions (D836, D884; T4483, T4485): this phone, and the computer whose save a
+ * file holds – one not known by its presence is „komputer”. Both versions of one device: the file's is „(teraz)” (T4486).
  */
 const THIS_PHONE_SIDE = 'ten telefon'
 const UNKNOWN_COMPUTER_SIDE = 'komputer'
+const FILE_NOW = ' (teraz)'
+
+/** The two names of a question: the file's side marked „(teraz)” when both are the same device (never two equal names). */
+function sidesOf(mine: string, theirs: string, fileIs: 'mine' | 'theirs'): { mine: string; theirs: string } {
+  if (mine !== theirs) return { mine, theirs }
+  return fileIs === 'mine' ? { mine: mine + FILE_NOW, theirs } : { mine, theirs: theirs + FILE_NOW }
+}
 
 /** A record's own stamp of its last save (written with every edit), or null. */
 const stampOf = (r: RecordRead | null): number | null => (r?.status === 'ok' && typeof r.value.updatedAt === 'number' ? r.value.updatedAt : null)
@@ -626,31 +633,45 @@ export class DataHub {
       // The file's own stamp of its last save (written with every edit), for „Przyjmij nowsze”.
       const now = await f.records.read(edit.rel).catch(() => null)
       const theirsAt = now?.status === 'ok' && typeof now.value.updatedAt === 'number' ? now.value.updatedAt : null
+      const kind = outcome.status === 'conflict' ? 'conflict' : outcome.status === 'removedElsewhere' ? 'removed' : outcome.status === 'changedElsewhere' ? 'changed' : 'broken'
       out.push({
         id: edit.id,
         rel: edit.rel,
-        kind: outcome.status === 'conflict' ? 'conflict' : outcome.status === 'removedElsewhere' ? 'removed' : outcome.status === 'changedElsewhere' ? 'changed' : 'broken',
+        kind,
         at: edit.at,
         theirsAt,
-        fields: questionFields(edit, outcome, now?.status === 'ok' ? now.value : undefined)
+        fields: questionFields(edit, outcome, now?.status === 'ok' ? now.value : undefined),
+        // D884 (T4485): on the phone this phone's change against the file's writer, by their names (a removal's question says „<writer> teraz”).
+        ...(this.phone() && kind === 'conflict' ? { sides: sidesOf(THIS_PHONE_SIDE, this.writerName(f, now), 'theirs') } : {}),
+        ...(this.phone() && kind === 'changed' ? { sides: { mine: THIS_PHONE_SIDE, theirs: this.writerName(f, now) } } : {})
       })
     }
     // OneDrive's conflict copies with fields different on both sides: the file („tutaj”) against the copy („tam”) – except the
     // phone's own copy `-IPHONE-` on the phone (D836, T4481): it holds this phone's change, the file the computer's, so the copy
-    // is „mine” – its fields, its time for „Przyjmij nowsze” and the answer (`resolve`) reversed together – and the two
-    // versions are named by their devices.
+    // is „mine” – its fields and the answer (`resolve`) reversed together, „Przyjmij nowsze” given as before the reversal (`newer`:
+    // the copy only when it is the later one – a tie or no stamps leave the file, T4487). On the phone the versions are named by
+    // their devices (D836, D884).
     for (const [copy, q] of f.copyConflicts) {
       const st = await f.records.read(copy).catch(() => null)
       const now = await f.records.read(q.canonical).catch(() => null)
       const id = `${COPY_PREFIX}${copy}`
+      const fileAt = stampOf(now)
+      const copyAt = stampOf(st)
       if (this.ownCopy(copy)) {
         const fields = q.conflicts.map((c) => ({ path: c.path, mine: c.theirs, theirs: c.mine }))
-        out.push({ id, rel: q.canonical, kind: 'conflict', at: stampOf(st) ?? 0, theirsAt: stampOf(now), fields, sides: { mine: THIS_PHONE_SIDE, theirs: this.writerName(f, now) } })
+        const copyNewer = copyAt != null && copyAt > (fileAt ?? 0)
+        out.push({ id, rel: q.canonical, kind: 'conflict', at: copyAt ?? 0, theirsAt: fileAt, fields, sides: sidesOf(THIS_PHONE_SIDE, this.writerName(f, now), 'theirs'), newer: copyNewer ? 'mine' : 'theirs' })
       } else {
-        out.push({ id, rel: q.canonical, kind: 'conflict', at: stampOf(now) ?? 0, theirsAt: stampOf(st), fields: q.conflicts.map((c) => ({ path: c.path, mine: c.mine, theirs: c.theirs })) })
+        const fields = q.conflicts.map((c) => ({ path: c.path, mine: c.mine, theirs: c.theirs }))
+        out.push({ id, rel: q.canonical, kind: 'conflict', at: fileAt ?? 0, theirsAt: copyAt, fields, ...(this.phone() ? { sides: sidesOf(this.writerName(f, now), this.writerName(f, st), 'mine') } : {}) })
       }
     }
     return out
+  }
+
+  /** This device is the phone (its questions name the versions by their devices – D836, D884). */
+  private phone(): boolean {
+    return this.o.device === 'phone'
   }
 
   /**
@@ -658,14 +679,17 @@ export class DataHub {
    * computer's version. A computer's own OneDrive copies stay as they are asked (D836: the question on a PC unchanged).
    */
   private ownCopy(copy: string): boolean {
-    return this.o.device === 'phone' && isPhoneCopy(copy)
+    return this.phone() && isPhoneCopy(copy)
   }
 
-  /** The device whose save a file holds (its `updatedBy`), by the name the folder knows it by (T4483). */
+  /**
+   * The device whose save a file holds (its `updatedBy`), by the name the folder knows it by (T4483): this phone – „ten telefon”
+   * (its own change after the copy, T4486 – never „komputer”); a computer not known by its presence, or no writer – „komputer”.
+   */
   private writerName(f: DataFolder, r: RecordRead | null): string {
     const by = r?.status === 'ok' && typeof r.value.updatedBy === 'string' ? r.value.updatedBy : null
-    const c = by != null && by !== this.o.computer() ? f.computers.find((x) => x.id === by) : undefined
-    return c?.name ?? UNKNOWN_COMPUTER_SIDE
+    if (by != null && by === this.o.computer()) return THIS_PHONE_SIDE
+    return (by != null ? f.computers.find((x) => x.id === by)?.name : undefined) ?? UNKNOWN_COMPUTER_SIDE
   }
 
   private need() {

@@ -318,6 +318,20 @@ test('szybki wpis z „Więcej”: dymek „Dodano do Skrzynki” jest widoczny 
   await expect(sheet).toHaveCount(0)
 })
 
+test('dotknięcie daty w nagłówku „Dziś” wraca do dziś (D895); na dzisiejszym dniu nic nie zmienia', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  const title = page.getByTestId('day-title')
+  const todayTitle = await title.innerText()
+  expect(todayTitle).toMatch(/^Dziś, /)
+  await page.getByTestId('day-next').click()
+  await page.getByTestId('day-next').click()
+  await expect(title).not.toHaveText(todayTitle)
+  await title.click()
+  await expect(title).toHaveText(todayTitle)
+  await expect(title).toBeDisabled()
+})
+
 test('„Dziś” z „Więcej” wraca do okna bez gubienia otwartego dnia; „Dziś” na „Dziś” – do dzisiaj', async ({ page }) => {
   await prepare(page)
   await connect(page)
@@ -567,6 +581,41 @@ test('nagłówek dnia: jeden stały wiersz „‹ data › ⋯”, typ, pobudka 
   expect(after.add, 'the controls scrolled under the heading').toBeLessThanOrEqual(after.head + 1)
   await expect(page.getByTestId('day-prev')).toBeVisible()
   await expect(page.getByTestId('day-menu')).toBeVisible()
+})
+
+test('„Rozmiar tekstu” 130 % (D863): cały ekran większy, nic szersze od ekranu, dotknięcie bloku trafia; zostaje po ponownym starcie', async ({ page, browserName }) => {
+  await prepare(page)
+  await connect(page)
+  const width = () => page.evaluate(() => window.innerWidth)
+  const viewport = page.viewportSize()!.width
+  expect(await width()).toBe(viewport)
+  await page.getByTestId('phone-nav-more').click()
+  await page.getByTestId('phone-more-phone').click()
+  await page.getByTestId('phone-text-size-pick').getByRole('radio', { name: '130 %' }).click()
+  // The layout is 1/1.3 of the screen, scaled to it: every text and control 1.3 times bigger.
+  await expect.poll(width).toBe(Math.round(viewport / 1.3))
+  await page.getByTestId('phone-nav-today').click()
+  await expect(page.getByTestId('block-pcblock')).toBeVisible()
+  await noSideScroll(page, 'Dziś 130 %')
+  // A tap still hits what it is over (one zoom for every coordinate): the page finds the tile under its own middle.
+  await page.getByTestId('block-shop').scrollIntoViewIfNeeded()
+  expect(
+    await page.getByTestId('block-shop').evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+    })
+  ).toBe(true)
+  // Playwright's WebKit on Windows sends a touch without the page's scale (its own check finds another element there) – the finger
+  // itself only in Chromium; on the iPhone the system gives the page its coordinates.
+  if (browserName === 'chromium') {
+    await page.getByTestId('block-shop').tap()
+    await expect(page.getByTestId('phone-block-sheet')).toBeVisible()
+    await page.getByTestId('phone-sheet-close').click()
+  }
+  // Kept on the phone: the next start has it before the first screen.
+  await page.reload()
+  await expect(page.getByTestId('phone-shell')).toBeVisible()
+  expect(await width()).toBe(Math.round(viewport / 1.3))
 })
 
 const tiles = (page: Page) => page.locator('[data-tile-id]').count()

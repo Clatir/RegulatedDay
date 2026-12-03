@@ -10,9 +10,16 @@ import { create } from 'zustand'
 export interface PhoneChrome {
   barOpen: boolean
   hidden: boolean
+  /** How many times the window was left for „Więcej” or the phone's settings (D871): a pick mode and the selection end with each. */
+  left: number
 }
 
-export const usePhoneChrome = create<PhoneChrome>(() => ({ barOpen: false, hidden: false }))
+export const usePhoneChrome = create<PhoneChrome>(() => ({ barOpen: false, hidden: false, left: 0 }))
+
+/** The window left for another tab of the phone (D871, T4647 – the shell calls it): the screens' pick mode ends, their selection is cleared. */
+export function leaveWindow(): void {
+  usePhoneChrome.setState((s) => ({ left: s.left + 1 }))
+}
 
 /** The line tapped (true) or „Zwiń” (false); the unfolded bar is always on view. */
 export function setBarOpen(open: boolean): void {

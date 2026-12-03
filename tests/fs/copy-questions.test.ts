@@ -44,12 +44,17 @@ const read = (rel: string) => JSON.parse(readFileSync(join(dir, rel), 'utf8')) a
 const record = (title: string, at: number, by: string) => ({ schema: 1, id: 'r1', kind: 'task', title, note: '', updatedAt: at, updatedBy: by })
 
 /** The folder with the computer's version in the file and a copy beside it, opened by a PC or the phone. */
-async function openAs(device: Device, copy: string, copyBy: string): Promise<DataHub> {
+async function openAs(device: Device, copy: string | null, copyBy: string, o: { fileBy?: string; fileAt?: number | null; copyAt?: number | null } = {}): Promise<DataHub> {
   put(paths.settings, { schema: 1 })
   const at = PC_AT
   put(paths.presence('pca'), { format: 1, computer: 'pca', name: 'PC A', appVersion: '1.48.0', rulesVersion: 1, lastPresence: at, state: 'idle', seenLeader: 'pca', settled: true, lastEvents: {}, writtenAt: at })
-  put(REQ, record('Wymienić filtr wody', PC_AT, 'pca'))
-  put(copy, record('Wymienić filtr w kuchni', PHONE_AT, copyBy))
+  const stamped = (title: string, stamp: number | null | undefined, fallback: number, by: string) => {
+    const r: Record<string, unknown> = record(title, stamp ?? fallback, by)
+    if (stamp === null) delete r.updatedAt
+    return r
+  }
+  put(REQ, stamped('Wymienić filtr wody', o.fileAt, PC_AT, o.fileBy ?? 'pca'))
+  if (copy) put(copy, stamped('Wymienić filtr w kuchni', o.copyAt, PHONE_AT, copyBy))
   const self = device === 'phone' ? PHONE : 'pcb'
   hub = new DataHub({
     userData: join(root, 'appdata'),
@@ -73,8 +78,8 @@ async function openAs(device: Device, copy: string, copyBy: string): Promise<Dat
 }
 
 const questions = async () => (await hub!.view()).questions
-/** „Przyjmij nowsze” as the window answers it (`newerChoices`): the later of the two changes. */
-const newer = (q: { at: number; theirsAt: number | null }) => (q.theirsAt != null && q.theirsAt > q.at ? 'theirs' : 'mine')
+/** „Przyjmij nowsze” as the window answers it (`newerChoices`): the hub's own pick when it gives one, else the later of the two changes. */
+const newer = (q: { at: number; theirsAt: number | null; newer?: 'mine' | 'theirs' }) => q.newer ?? (q.theirsAt != null && q.theirsAt > q.at ? 'theirs' : 'mine')
 
 describe('telefon: pytanie o własną kopię -IPHONE- (D836)', () => {
   it('wersja telefonu (kopia) to „moja”, komputera (plik) – „tam”; podpisy: „ten telefon” i nazwa komputera', async () => {
@@ -87,7 +92,8 @@ describe('telefon: pytanie o własną kopię -IPHONE- (D836)', () => {
         at: PHONE_AT,
         theirsAt: PC_AT,
         fields: [{ path: ['title'], mine: 'Wymienić filtr w kuchni', theirs: 'Wymienić filtr wody' }],
-        sides: { mine: 'ten telefon', theirs: 'PC A' }
+        sides: { mine: 'ten telefon', theirs: 'PC A' },
+        newer: 'theirs'
       }
     ])
   })
@@ -115,12 +121,56 @@ describe('telefon: pytanie o własną kopię -IPHONE- (D836)', () => {
     expect(read(REQ).title).toBe('Wymienić filtr wody')
   })
 
-  it('kopia OneDrive innego komputera (-DESKTOP-B) na telefonie: role i słowa jak dotąd – plik „tutaj”, bez podpisów', async () => {
+  it('kopia OneDrive innego komputera (-DESKTOP-B) na telefonie: role jak dotąd – plik „moje”; podpisy nazwami urządzeń (D884)', async () => {
     await openAs('phone', PC_COPY, 'pcb')
     const [q] = await questions()
-    expect(q).toEqual({ id: `copy:${PC_COPY}`, rel: REQ, kind: 'conflict', at: PC_AT, theirsAt: PHONE_AT, fields: [{ path: ['title'], mine: 'Wymienić filtr wody', theirs: 'Wymienić filtr w kuchni' }] })
+    expect(q).toEqual({ id: `copy:${PC_COPY}`, rel: REQ, kind: 'conflict', at: PC_AT, theirsAt: PHONE_AT, fields: [{ path: ['title'], mine: 'Wymienić filtr wody', theirs: 'Wymienić filtr w kuchni' }], sides: { mine: 'PC A', theirs: 'komputer' } })
     await hub!.resolve(q!.id, 'mine')
     expect(read(REQ).title).toBe('Wymienić filtr wody')
+  })
+
+  it('plik zapisał już ten telefon (zmiana po kopii): obie wersje to „ten telefon” – plik „(teraz)”, nigdy „komputer”', async () => {
+    await openAs('phone', PHONE_COPY, PHONE, { fileBy: PHONE })
+    const [q] = await questions()
+    expect(q!.sides).toEqual({ mine: 'ten telefon', theirs: 'ten telefon (teraz)' })
+  })
+
+  it('„Przyjmij nowsze” przy równych czasach i bez czasów: jak przed odwróceniem ról – zostaje plik (komputera)', async () => {
+    await openAs('phone', PHONE_COPY, PHONE, { copyAt: PC_AT })
+    const [tie] = await questions()
+    expect(newer(tie!)).toBe('theirs')
+    await hub!.resolve(tie!.id, newer(tie!))
+    expect(read(REQ).title).toBe('Wymienić filtr wody')
+  })
+
+  it('„Przyjmij nowsze” bez czasów w obu plikach: zostaje plik; sam czas kopii – kopia', async () => {
+    await openAs('phone', PHONE_COPY, PHONE, { copyAt: null, fileAt: null })
+    expect(newer((await questions())[0]!)).toBe('theirs')
+    await hub!.close('quit')
+    hub = null
+    rmSync(root, { recursive: true, force: true })
+    mkdirSync(dir, { recursive: true })
+    await openAs('phone', PHONE_COPY, PHONE, { fileAt: null })
+    expect(newer((await questions())[0]!)).toBe('mine')
+  })
+})
+
+describe('telefon: pytania kolejki edycji nazwami urządzeń (D884)', () => {
+  it('zmiana pola, które komputer zmienił w tym czasie: „ten telefon” i nazwa komputera, role bez zmian', async () => {
+    await openAs('phone', null, PHONE)
+    const [out] = await hub!.edit([{ rel: REQ, edits: [{ path: ['title'], base: 'Stary tytuł', value: 'Z telefonu' }] }])
+    expect(out!.status).toBe('conflict')
+    const [q] = await questions()
+    expect(q).toMatchObject({ kind: 'conflict', fields: [{ path: ['title'], mine: 'Z telefonu', theirs: 'Wymienić filtr wody' }], sides: { mine: 'ten telefon', theirs: 'PC A' } })
+    expect(q).not.toHaveProperty('newer')
+  })
+
+  it('komputer: pytanie kolejki bez podpisów („tutaj” / „tam”)', async () => {
+    await openAs('pc', null, PHONE)
+    await hub!.edit([{ rel: REQ, edits: [{ path: ['title'], base: 'Stary tytuł', value: 'Z komputera B' }] }])
+    const [q] = await questions()
+    expect(q).toMatchObject({ kind: 'conflict' })
+    expect(q).not.toHaveProperty('sides')
   })
 })
 

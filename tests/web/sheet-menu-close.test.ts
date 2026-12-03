@@ -8,7 +8,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { CompactContext } from '@renderer/components/compact'
 import { ContextMenu, type MenuEntry } from '@renderer/components/ContextMenu'
-import { SHEET_TOP_BACKDROP_PX } from '@renderer/components/sheet'
+import { SHEET_TOP_BACKDROP_PX, useSheetDrag } from '@renderer/components/sheet'
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -58,5 +58,36 @@ describe('arkusz menu: „×”, uchwyt i 44 pt tła (D846)', () => {
     mount(false, [])
     expect(q('m-sheet')).toBeNull()
     expect(q('sheet-close')).toBeNull()
+  })
+})
+
+describe('uchwyt arkusza a drugi palec (przegląd TELN3 gr. 2)', () => {
+  /** A pointer event of the finger `id` at the height `y` (jsdom has no `PointerEvent`). */
+  const pointer = (el: Element, type: string, id: number, y: number) =>
+    act(() => {
+      const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientY: y })
+      Object.defineProperty(e, 'pointerId', { value: id })
+      el.dispatchEvent(e)
+    })
+  function Grip({ onClose }: { onClose: () => void }) {
+    const drag = useSheetDrag(onClose)
+    return createElement('div', { ...drag.grip, style: drag.style, 'data-testid': 'grip' })
+  }
+
+  it('puszczenie innego palca nie przerywa ściągania: pierwszy palec dalej ściąga i zamyka arkusz', () => {
+    const proto = Element.prototype as unknown as { setPointerCapture?: () => void }
+    proto.setPointerCapture ??= () => undefined
+    let closed = 0
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    act(() => root!.render(createElement(Grip, { onClose: () => void closed++ })))
+    const grip = q('grip')!
+    pointer(grip, 'pointerdown', 2, 100)
+    pointer(grip, 'pointerup', 3, 100)
+    pointer(grip, 'pointermove', 2, 300)
+    expect(grip.style.transform).toBe('translateY(200px)')
+    pointer(grip, 'pointerup', 2, 300)
+    expect(closed).toBe(1)
   })
 })

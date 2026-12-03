@@ -338,7 +338,8 @@ export class PhoneHost {
         now: this.now,
         backup: () => null,
         quickAdd: (title) => this.needHub().quickAdd(title),
-        quickUndo: (batch) => this.needHub().quickUndo(batch)
+        quickUndo: (batch) => this.needHub().quickUndo(batch),
+        phone: true
       })
     }
     const ok = await this.hub.open(MIRROR)

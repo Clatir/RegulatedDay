@@ -80,7 +80,8 @@ describe('„Dziś”: „Skończyłem: <nazwa>” i „Odbył się wg planu” 
   it('trwający kafelek z przodu (sam): „Skończyłem: <nazwa>” na początku menu – woła `finish` z jego id', () => {
     const finished: string[] = []
     const entries = blockMenu([b('a', { state: 'begun' })], { ...CTX, now: NOW }, { ...ON, finish: (id) => void finished.push(id), happened: () => undefined })
-    expect(labels(entries).slice(0, 3)).toEqual(['Skończyłem: Pisanie', '—', 'Podkategoria'])
+    // D869: „Usuń” on top, then the moment's entries.
+    expect(labels(entries).slice(0, 5)).toEqual(['Usuń', '—', 'Skończyłem: Pisanie', '—', 'Podkategoria'])
     item(entries, 'block-menu-finish').onPick!()
     expect(finished).toEqual(['a'])
     // With others selected, or another block: none.
@@ -91,7 +92,7 @@ describe('„Dziś”: „Skończyłem: <nazwa>” i „Odbył się wg planu” 
   it('D675: kafelek bloku biegnącego w tle – też „Skończyłem: <nazwa>” (kończy ten blok)', () => {
     const finished: string[] = []
     const entries = blockMenu([b('t', { state: 'begun' })], { ...CTX, now: NOW }, { ...ON, finish: (id) => void finished.push(id) })
-    expect(labels(entries)[0]).toBe('Skończyłem: Pranie')
+    expect(labels(entries)[2]).toBe('Skończyłem: Pranie')
     item(entries, 'block-menu-finish').onPick!()
     expect(finished).toEqual(['t'])
   })
@@ -100,7 +101,7 @@ describe('„Dziś”: „Skończyłem: <nazwa>” i „Odbył się wg planu” 
     const asked: string[][] = []
     const on = { ...ON, happened: (ids: string[]) => void asked.push(ids) }
     const entries = blockMenu([b('p1', { state: 'past' }), b('x'), b('p2', { state: 'past' })], { ...CTX, now: NOW }, on)
-    expect(labels(entries).slice(0, 2)).toEqual(['Odbył się wg planu', '—'])
+    expect(labels(entries).slice(0, 4)).toEqual(['Usuń', '—', 'Odbył się wg planu', '—'])
     item(entries, 'block-menu-happened').onPick!()
     expect(asked).toEqual([['p1', 'p2']])
     expect(find(blockMenu([b('x')], { ...CTX, now: NOW }, on), 'block-menu-happened')).toBeUndefined()
@@ -126,7 +127,7 @@ describe('„Dziś”: „Skończyłem: <nazwa>” i „Odbył się wg planu” 
       const entries = blockMenu([b('a', { state: 'begun' })], ctx, on)
       expect(find(entries, 'block-menu-finish')).toBeUndefined()
       expect(find(blockMenu([b('p1', { state: 'past' })], ctx, on), 'block-menu-happened')).toBeUndefined()
-      expect(labels(entries)[0]).toBe('Podkategoria')
+      expect(labels(entries).slice(0, 3)).toEqual(['Usuń', '—', 'Podkategoria'])
     }
   })
 })
@@ -367,5 +368,37 @@ describe('D714: „Pauza” / „Wznów” w menu kafelka (jeden zaznaczony)', (
     expect(resumed).toEqual(['z'])
     expect(find(blockMenu([b('a', { state: 'begun' }), b('z')], { ...CTX, now: NOW }, on), 'block-menu-pause')).toBeUndefined()
     expect(find(blockMenu([b('z', { state: 'begun' })], { ...CTX, now: NOW }, on), 'block-menu-pause')).toBeUndefined()
+  })
+})
+
+describe('D869: „Start” i „Usuń” na górze menu (menu wspólne – telefon i komputer)', () => {
+  const labels = (entries: readonly MenuEntry[]) => entries.map((e) => (e.kind === 'separator' ? '—' : e.label))
+  const NOW = { running: new Map<string, string>(), past: new Set<string>(), resumable: new Set(['z']), startable: new Set(['a', 'z']) }
+
+  it('blok niezaczęty sam: „Start”, „Usuń”, potem reszta; „Start” woła `start` z jego id', () => {
+    const started: string[] = []
+    const entries = blockMenu([b('a')], { ...CTX, now: NOW }, { ...ON, start: (id) => void started.push(id) })
+    expect(labels(entries).slice(0, 4)).toEqual(['Start', 'Usuń', '—', 'Podkategoria'])
+    item(entries, 'block-menu-start').onPick!()
+    expect(started).toEqual(['a'])
+    // „Usuń” only once – no more at the end.
+    expect(labels(entries).filter((l) => l === 'Usuń')).toHaveLength(1)
+    expect(labels(entries).at(-1)).not.toBe('Usuń')
+  })
+
+  it('bez „Start”: kilka bloków, blok spoza `startable`, zapauzowany (ma „Wznów”, D714), bez `now` albo `start`', () => {
+    const on = { ...ON, start: () => undefined }
+    expect(find(blockMenu([b('a'), b('x')], { ...CTX, now: NOW }, on), 'block-menu-start')).toBeUndefined()
+    expect(find(blockMenu([b('x')], { ...CTX, now: NOW }, on), 'block-menu-start')).toBeUndefined()
+    expect(find(blockMenu([b('z', { state: 'begun' })], { ...CTX, now: NOW }, { ...on, resume: () => undefined }), 'block-menu-start')).toBeUndefined()
+    expect(find(blockMenu([b('a')], CTX, on), 'block-menu-start')).toBeUndefined()
+    expect(find(blockMenu([b('a')], { ...CTX, now: NOW }, ON), 'block-menu-start')).toBeUndefined()
+    // „Usuń” stays on top everywhere – a template too.
+    expect(labels(blockMenu([b('a')], { ...CTX, template: true }, ON)).slice(0, 2)).toEqual(['Usuń', '—'])
+  })
+
+  it('telefon: „Zaznacz” zaraz po „Start” / „Usuń”', () => {
+    const entries = blockMenu([b('a')], { ...CTX, now: NOW }, { ...ON, start: () => undefined, pick: () => undefined })
+    expect(labels(entries).slice(0, 6)).toEqual(['Start', 'Usuń', '—', 'Zaznacz', '—', 'Podkategoria'])
   })
 })

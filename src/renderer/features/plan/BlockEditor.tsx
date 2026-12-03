@@ -164,6 +164,10 @@ export function BlockEditor({
     /** The phone (D845, T4473): „Dodaj” and „Odrzuć” under the heading – no Esc there; the draft is saved only by them, „×” or the backdrop. */
     onAdd?: () => void
     onDiscard?: () => void
+    /** „Dodaj” saving now: both buttons off (T4642). */
+    saving?: boolean
+    /** A draft of „+ Blok” (D845): closed untouched it goes – the hint says so; else (a draft of „Więcej”) closing saves it (T4641). */
+    dropsUntouched?: boolean
   }
   /** A block just made and saved at once (a click or a range on the axis of „Szablony”): the cursor starts in „Nazwa” too (D431). */
   focusName?: boolean
@@ -269,15 +273,15 @@ export function BlockEditor({
       {newBlock && (
         <p className="-mt-1 text-[11.5px] text-muted" data-testid="block-draft-hint">
           {/* An iPhone has no Esc: the hint names only what the phone can do (P-24, T4464; D845: „Dodaj”, „Odrzuć”, „×” saves a changed draft and drops an untouched one). */}
-          {compact && newBlock.onAdd ? 'Zamknięcie zapisze zmieniony blok, nietknięty zniknie' : newBlock.discards === false || compact ? 'Zapisze się, gdy opuścisz panel' : 'Zapisze się, gdy opuścisz panel · Esc – odrzuć'}
+          {compact && newBlock.onAdd && newBlock.dropsUntouched ? 'Zamknięcie zapisze zmieniony blok, nietknięty zniknie' : newBlock.discards === false || compact ? 'Zapisze się, gdy opuścisz panel' : 'Zapisze się, gdy opuścisz panel · Esc – odrzuć'}
         </p>
       )}
       {newBlock?.onAdd && newBlock.onDiscard && compact && (
         <div className="flex gap-2" data-testid="block-draft-actions">
-          <button type="button" className="h-[44px] flex-1 rounded-md border border-lamp bg-lamp-soft text-[14px] text-fg-strong" onClick={newBlock.onAdd} data-testid="block-draft-add">
+          <button type="button" className="h-[44px] flex-1 rounded-md border border-lamp bg-lamp-soft text-[14px] text-fg-strong disabled:opacity-50" disabled={newBlock.saving} onClick={newBlock.onAdd} data-testid="block-draft-add">
             Dodaj
           </button>
-          <button type="button" className="h-[44px] flex-1 rounded-md border border-line-strong text-[14px] text-fg" onClick={newBlock.onDiscard} data-testid="block-draft-discard">
+          <button type="button" className="h-[44px] flex-1 rounded-md border border-line-strong text-[14px] text-fg disabled:opacity-50" disabled={newBlock.saving} onClick={newBlock.onDiscard} data-testid="block-draft-discard">
             Odrzuć
           </button>
         </div>

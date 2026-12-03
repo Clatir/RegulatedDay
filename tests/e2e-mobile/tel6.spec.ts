@@ -233,6 +233,9 @@ test('przytrzymanie bez ruchu – menu bloku jako arkusz od dołu; tło zamyka',
   await expect(sheet).toBeVisible()
   await expect(page.getByTestId('block-menu')).toBeVisible()
   await expect(page.getByTestId('block-menu-pick')).toHaveText(/Zaznacz/)
+  // D869: „Usuń” on top (tomorrow's block – no „Start”), then „Zaznacz”.
+  await expect(sheet.getByRole('menuitem').nth(0)).toHaveText(/^Usuń/)
+  await expect(sheet.getByRole('menuitem').nth(1)).toHaveText(/^Zaznacz/)
   await expect(page.getByTestId('block-menu-shift')).toBeVisible()
   // From the bottom: its lower edge is the screen's.
   const view = page.viewportSize()!
@@ -309,6 +312,31 @@ test('zaznaczanie: „Zaznacz” z menu, dotknięcie drugiego bloku, „Działan
   await expect.poll(() => startsOn(tomorrow)).toEqual({ a: 855, b: 915, c: 1020 })
   await page.getByTestId('pick-bar-done').click()
   await expect(bar).toHaveCount(0)
+  await expect(page.locator('[data-marked="true"]')).toHaveCount(0)
+})
+
+test('tryb „Zaznacz”: przytrzymanie dokłada blok i otwiera menu całości (D870); „Więcej” kończy tryb i czyści zaznaczenie (D871)', async ({ page, browserName }) => {
+  await prepare(page)
+  await tomorrowAxis(page)
+  const f = await finger(page, browserName)
+  await hold(f, page.getByTestId('block-a'))
+  await f.up()
+  await page.getByTestId('block-menu-pick').click()
+  await expect(page.getByTestId('pick-bar')).toBeVisible()
+  // D870: a hold on B (not selected) adds it – the menu is „Zmień 2 bloki”.
+  await hold(f, page.getByTestId('block-b'))
+  await f.up()
+  await expect(page.getByTestId('block-menu')).toHaveAttribute('aria-label', 'Zmień 2 bloki')
+  for (const id of ['block-a', 'block-b']) await expect(page.getByTestId(id)).toHaveAttribute('data-marked', 'true')
+  await page.getByTestId('sheet-close').click()
+  // D871: the sync line opens the phone's settings (the bar of the selection covers the bottom menu) – the bar does not stand over them;
+  // back in the window – no mode, nothing selected.
+  await page.getByTestId('phone-sync').click()
+  await expect(page.getByTestId('phone-settings')).toBeVisible()
+  await expect(page.getByTestId('pick-bar')).toHaveCount(0)
+  await page.getByTestId('phone-nav-today').click()
+  await expect(page.getByTestId('block-a')).toBeVisible()
+  await expect(page.getByTestId('pick-bar')).toHaveCount(0)
   await expect(page.locator('[data-marked="true"]')).toHaveCount(0)
 })
 

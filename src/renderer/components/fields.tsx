@@ -5,13 +5,14 @@
  * fraction. Durations („90”, „1:30”, „1h30”), times of the logical day („+1” before 04:00) and dates without a year
  * („3.01” – the nearest such date) are parsed by @shared/format.
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { clock, durationLabel, logicalClock, DATE_EXAMPLES, parseDate, parseDuration, parseInteger, parseLogicalTime, plDate, type Parsed } from '@shared/format'
 import { parseField } from '@shared/model/fields'
 import { nextDayNote, parseEnd } from '@shared/blockEnd'
 import { refusalToast } from '../store/ui'
 import { useEscapeLayer } from '../lib/escape'
 import { trackWheel, wheelClaim, wheelInput, wheelSteps } from '../lib/wheel'
+import { FieldFocusContext } from './compact'
 import { cx } from './ui'
 
 interface CommitFieldProps<T> {
@@ -328,9 +329,10 @@ export function TextField({ value, onCommit, max = 80, multiline, placeholder, c
   const cancelled = useRef(false)
   const input = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
   // The cursor in it once it appears; the page does not jump to it (a window that brings itself into view does that).
-  // Only when it appears, as the attribute `autoFocus` does.
+  // Only when it appears, as the attribute `autoFocus` does – and not in a phone's window not for typing (D872).
+  const mayFocus = useContext(FieldFocusContext)
   useEffect(() => {
-    if (autoFocus) input.current?.focus({ preventScroll: true })
+    if (autoFocus && mayFocus) input.current?.focus({ preventScroll: true })
   }, [])
   const shown = draft ?? value
   const commit = () => {

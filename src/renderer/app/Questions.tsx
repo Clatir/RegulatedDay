@@ -2,7 +2,7 @@
  * The questions of the queue (spec „Kopie konfliktowe…”, „Edycje …”): a field you changed here was changed elsewhere
  * too, or the record was removed on another computer – never decided quietly. Each one: „Zostaw moje” or „Przyjmij z
  * innego komputera”; „Przyjmij nowsze” answers all of them at once by the time of each change. The two versions are „tutaj” /
- * „tam” – or named by their devices when the question names them (`sides`: the phone's own copy, D836).
+ * „tam” – or named by their devices when the question names them (`sides`: every field question on the phone, D836, D884).
  */
 import { useState } from 'react'
 import type { EditQuestion } from '@shared/api'
@@ -132,7 +132,7 @@ function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; on
                   {valueText(keyOf(f.path), f.mine, names, f.path)}
                 </span>
                 <span>
-                  {q.kind === 'changed' ? 'tam teraz: ' : q.sides ? `${q.sides.theirs}: ` : 'tam: '}
+                  {q.kind === 'changed' ? (q.sides ? `${q.sides.theirs} teraz: ` : 'tam teraz: ') : q.sides ? `${q.sides.theirs}: ` : 'tam: '}
                   {valueText(keyOf(f.path), f.theirs, names, f.path)}
                 </span>
               </div>
@@ -163,7 +163,7 @@ export function questionsText(n: number): string {
  * its own „Przywróć z moją zmianą” (T448), and a broken file waits for its restoring – neither is answered here (A6-05).
  */
 export function newerChoices(questions: readonly EditQuestion[]): Array<{ id: string; choice: 'mine' | 'theirs' }> {
-  return questions.filter((q) => q.kind === 'conflict').map((q) => ({ id: q.id, choice: q.theirsAt != null && q.theirsAt > q.at ? 'theirs' : 'mine' }))
+  return questions.filter((q) => q.kind === 'conflict').map((q) => ({ id: q.id, choice: q.newer ?? (q.theirsAt != null && q.theirsAt > q.at ? 'theirs' : 'mine') }))
 }
 
 /** The record a question is about, named for the interface. */

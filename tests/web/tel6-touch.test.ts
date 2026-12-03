@@ -16,6 +16,7 @@ import { rdFrom } from '@shared/model/rd'
 import { settingsOn } from '@shared/model/settings'
 import { CompactContext } from '@renderer/components/compact'
 import { ContextMenu, type MenuEntry } from '@renderer/components/ContextMenu'
+import { leaveWindow } from '@renderer/store/phoneChrome'
 import { PICK_HINT, usePickMode } from '@renderer/components/touchBars'
 import { SWAP_CURSOR } from '@renderer/features/plan/parallelDrag'
 import { installEscape } from '@renderer/lib/escape'
@@ -310,6 +311,52 @@ describe('zaznaczanie na telefonie: „Zaznacz” z menu, dotknięcia, pasek, �
     expect(q('pick-bar')).toBeNull()
     expect(marked()).toEqual([])
     // After the mode a tap opens the block again.
+    tap('c')
+    expect(q('opened')!.textContent).toBe('c')
+  })
+
+  /** Held on `id` (no move) and let go: the menu of the right button. */
+  const holdOn = (id: string) => {
+    touch(q(`block-${id}`)!, 'pointerdown', 50, 100)
+    hold()
+    touch(q(`block-${id}`)!, 'pointerup', 50, 100)
+  }
+  /** „Zaznacz” of the menu open – the pick mode with the block held. */
+  const pickFrom = (id: string) => {
+    holdOn(id)
+    touch(q('block-menu-pick')!, 'pointerdown', 50, 400, 2)
+    click(q('block-menu-pick')!)
+  }
+
+  it('D870: w trybie „Zaznacz” przytrzymanie niezaznaczonego bloku dokłada go i otwiera menu „Działania” całości', () => {
+    useData.setState({ view: { today: TODAY, allDay: [], computers: [] } as unknown as DataView })
+    mount(createElement(Harness))
+    pickFrom('a')
+    expect(marked()).toEqual(['a'])
+    // The next press of another finger ends the swallowing of the click after the hold.
+    touch(q('block-b')!, 'pointerdown', 50, 100, 3)
+    touch(q('block-b')!, 'pointerup', 50, 100, 3)
+    holdOn('b')
+    expect(marked()).toEqual(['a', 'b'])
+    expect(q('block-menu')!.getAttribute('aria-label')).toBe('Zmień 2 bloki')
+    expect(q('pick-bar')).not.toBeNull()
+    // Held on a block already selected: the selection stays, the menu is for it.
+    click(q('block-menu-sheet')!)
+    holdOn('a')
+    expect(marked()).toEqual(['a', 'b'])
+    expect(q('block-menu')!.getAttribute('aria-label')).toBe('Zmień 2 bloki')
+  })
+
+  it('D871: wyjście z okna (Więcej, Telefon – `leaveWindow`) kończy tryb „Zaznacz” i czyści zaznaczenie', () => {
+    useData.setState({ view: { today: TODAY, allDay: [], computers: [] } as unknown as DataView })
+    mount(createElement(Harness))
+    pickFrom('a')
+    tap('b')
+    expect(marked()).toEqual(['a', 'b'])
+    act(() => leaveWindow())
+    expect(q('pick-bar')).toBeNull()
+    expect(marked()).toEqual([])
+    // Back in the window: a tap opens the block (no mode).
     tap('c')
     expect(q('opened')!.textContent).toBe('c')
   })

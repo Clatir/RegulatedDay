@@ -65,7 +65,7 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
 - E3: `main/data/hub.ts` – folder dla okna (reguły `interfejs.md`); w `folder.ts`: `recordView` (plik + kolejka),
   `edit`, `userEvents`, `monthEvents`, `joinCopies` (kopie konfliktowe wszystkich zapisów co 60 s → `copyConflicts`),
   `resolveCopy` („mine” = plik); na telefonie jego własna kopia (`isPhoneCopy`, `-IPHONE-<czas>`) jest „moja” – `hub.questions`
-  zamienia pola i czasy, `hub.resolve` odpowiedź, `sides` podpisuje wersje urządzeniami (D836, T4481–T4483); PC bez zmian; `EditQueue`: `overlay`, `questions`, `resolve`, nakładanie po kolei; `history.records()`;
+  zamienia pola i czasy, `hub.resolve` odpowiedź, `sides` podpisuje wersje urządzeniami – na telefonie każde pytanie z polami, też kolejki edycji (D836, D884; T4481–T4486; ten telefon to „ten telefon”, nie „komputer”), `newer` – „Przyjmij nowsze” własnej kopii (remis – plik, T4487); PC bez zmian; `EditQueue`: `overlay`, `questions`, `resolve`, nakładanie po kolei; `history.records()`;
   `backup.createUpdateBackup` (kopia przed aktualizacją, `backups/aktualizacje/`).
 
 ## Formaty

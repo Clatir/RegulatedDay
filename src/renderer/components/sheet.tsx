@@ -40,8 +40,9 @@ export function useSheetDrag(onClose: () => void | boolean | Promise<void | bool
     },
     onPointerUp: (e: ReactPointerEvent<HTMLElement>) => {
       const g = grab.current
-      grab.current = null
+      // Another finger let go: the grab goes on (cleared only by its own finger – never a sheet left half dragged, T4643).
       if (!g || g.id !== e.pointerId) return
+      grab.current = null
       setDragging(false)
       const d = e.clientY - g.y
       if (d > SHEET_CLOSE_PX || (d > 30 && d / Math.max(1, e.timeStamp - g.at) > SHEET_FLICK)) {

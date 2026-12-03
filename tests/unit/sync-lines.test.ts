@@ -14,6 +14,11 @@ describe('ciche linie synchronizacji', () => {
     expect(syncLines(NO_SYNC, at('14:30'), '2026-10-28')).toEqual([])
   })
 
+  it('telefon (D868): linia łączności mówi o telefonie i ma „×”; komputer – jak dotąd, bez przycisku', () => {
+    expect(syncLines({ ...NO_SYNC, oneDriveDown: true }, at('14:30'), '2026-10-28', 'iphone-a1b2c3', true)).toEqual([{ id: 'sync:onedrive', text: 'Telefon nie łączy się teraz z OneDrive', actions: [{ id: 'close', label: '×' }], dot: false }])
+    expect(syncLines({ ...NO_SYNC, oneDriveDown: true }, at('14:30'), '2026-10-28', 'pca')).toEqual([{ id: 'sync:onedrive', text: 'OneDrive nie działa na tym komputerze', actions: [], dot: false }])
+  })
+
   it('teksty ze specyfikacji, bez kropki; „Brak zmian” z godziną, z innego dnia z datą', () => {
     const lines = syncLines({ oneDriveDown: true, sharedWith: ['PC B'], asleep: [{ id: 'pca', name: 'PC A', since: at('14:20') }], clockAhead: [{ id: 'pcb', name: 'PC B', minutes: 4 }], dayAhead: true, battery: true, backupFailed: false, unsynced: 0, folderAway: false }, at('14:40'), '2026-10-28', 'pca')
     expect(lines.map((l) => l.text)).toEqual([

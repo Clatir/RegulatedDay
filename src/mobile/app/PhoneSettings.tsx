@@ -4,10 +4,11 @@
  * and one line for the settings only a computer has (D812). The shared settings are the computers' screens (TEL5).
  */
 import { useEffect, useReducer, useState } from 'react'
-import { Toggle } from '@renderer/components/ui'
+import { Segmented, Toggle } from '@renderer/components/ui'
 import { reopenSyncMessage } from '../banners'
 import { phoneHost } from '../hostRef'
-import { changeFolder, pendingChanges, signIn, signOut, syncNow, usePhone } from '../phone'
+import { changeFolder, pendingChanges, signOut, syncNow, usePhone } from '../phone'
+import { setTextSize, TEXT_SIZES, useTextSize } from '../textSize'
 
 const SECTION = 'mb-3 rounded-md border border-line bg-panel p-4'
 const BUTTON = 'h-[40px] rounded-md border border-line-strong px-3 text-[13px] text-fg disabled:opacity-50'
@@ -22,14 +23,24 @@ export function failedFilesText(n: number): string {
   return few ? `${n} pliki nie przeszły` : `${n} plików nie przeszło`
 }
 
+/**
+ * The sign-in expired (D867, T4488): what the banner on every screen and the settings say – the way back, and the changes that wait on the
+ * phone meanwhile (never „Ustawienia telefonu”: the banner's own button signs in).
+ */
+export function authText(pending: number): string {
+  return `Logowanie do OneDrive wygasło – zaloguj się ponownie.${pending ? ` Zmiany czekające na telefonie: ${pending}.` : ''}`
+}
+
 /** The sync's state in full – the settings' text: a message of the run (a refused file – the cause, T4081) before the quiet states. */
 export function syncText(s: SyncShown): string {
   if (s.state === 'syncing') return 'Synchronizacja…'
   if (s.state === 'offline') return s.pending ? `Bez sieci – ${s.pending} zmian czeka na telefonie.` : 'Bez sieci.'
-  if (s.state === 'auth') return s.message ?? 'Zaloguj się ponownie do OneDrive.'
+  if (s.state === 'auth') return authText(s.pending)
   if (s.state === 'error') return s.message ?? 'Błąd synchronizacji.'
-  if (s.message) return s.message
-  if (s.pending) return `${s.pending} zmian do wysłania.`
+  const waiting = s.pending ? `${s.pending} zmian do wysłania.` : null
+  // A refused file's cause with the changes that still wait (T4489) – one never hides the other.
+  if (s.message) return waiting ? `${s.message} ${waiting}` : s.message
+  if (waiting) return waiting
   return s.lastSync ? `Zsynchronizowano o ${new Date(s.lastSync).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}.` : 'Zsynchronizowano.'
 }
 
@@ -49,7 +60,7 @@ export function PhoneSettings() {
   const account = usePhone((s) => s.account)
   const folder = usePhone((s) => s.folder)
   const sync = usePhone((s) => s.sync)
-  const busy = usePhone((s) => s.busy)
+  const textSize = useTextSize((s) => s.size)
   const host = phoneHost()
   const [, refresh] = useReducer((n: number) => n + 1, 0)
   useEffect(() => host.phoneOut.on(refresh), [host])
@@ -99,12 +110,7 @@ export function PhoneSettings() {
           </ul>
         )}
         <div className="mt-3 flex flex-wrap gap-2">
-          {/* The sign-in expired (T4182): signed in again here – the sync line leads to this screen. */}
-          {sync.state === 'auth' && (
-            <button className={PRIMARY} disabled={busy} onClick={() => void signIn()} data-testid="phone-signin-again">
-              {busy ? 'Logowanie…' : 'Zaloguj ponownie'}
-            </button>
-          )}
+          {/* The sign-in expired (D867, T4488): „Zaloguj ponownie” is the banner's at the top of every screen – also over this one; one button. */}
           <button className={BUTTON} disabled={sync.state === 'syncing'} onClick={() => {
               reopenSyncMessage()
               void syncNow()
@@ -134,6 +140,12 @@ export function PhoneSettings() {
         <p className="mt-2 text-[12px] leading-snug text-muted">
           Przypomnienia „za 5 min” przed sesją, zajęciami i dojazdem na najbliższy tydzień. Gdy komputer jest obecny, dźwięk gra na nim – telefon pokazuje je cicho.
         </p>
+      </section>
+      <section className={SECTION} data-testid="phone-text-size">
+        <h2 className="mb-2 text-[14px] font-medium text-fg-strong">Rozmiar tekstu</h2>
+        {/* D863: the whole screen grows with the text – the controls too, nothing wider than the screen. */}
+        <Segmented value={textSize} options={TEXT_SIZES.map((z) => ({ value: z, label: `${Math.round(z * 100)} %` }))} onChange={setTextSize} aria-label="Rozmiar tekstu" data-testid="phone-text-size-pick" />
+        <p className="mt-2 text-[12px] leading-snug text-muted">Powiększa tekst i przyciski tylko na tym telefonie.</p>
       </section>
       <section className={SECTION}>
         <p className="text-[13px] text-fg" data-testid="phone-pc-only">

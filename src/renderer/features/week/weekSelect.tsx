@@ -22,7 +22,7 @@ import { removeTarget, type DeleteTarget } from '../../lib/deleteKey'
 import { useSelection, type SelectionApi } from '../../lib/useSelection'
 import { blockName, type Names } from '../plan/blockView'
 import { useCompact } from '../../components/compact'
-import { PickBar, usePickMode } from '../../components/touchBars'
+import { holdSelect, PickBar, usePickMode } from '../../components/touchBars'
 
 /** Where a block of the columns is in its day for the menu: begun, past without a start, taken off the plan, or still to come. */
 export function stateOfWeek(state: HorizonBlock['state']): MenuState {
@@ -132,7 +132,7 @@ export function useWeekGroup(o: {
   const summary = useMemo(() => blockSummary(chosen, o.energy), [chosen, o.energy])
   const [menu, setMenu] = useState<{ ids: readonly string[]; at: { x: number; y: number } } | null>(null)
   const compact = useCompact()
-  const pick = usePickMode(o.scope)
+  const pick = usePickMode(o.scope, sel.clear)
   const picking = o.pick === true && pick.picking
   // Del: two or more – one question for all; one block selected (Ctrl+click – no panel holds it) – asked by its name (UX17, F8), the same removal.
   const only = sel.count === 1 ? sel.selected[0] : undefined
@@ -175,7 +175,8 @@ export function useWeekGroup(o: {
     summary,
     isMarked: (date, id) => sel.isSelected(blockKey(date, id)),
     mark: (date, id, e) => void sel.onItemClick(blockKey(date, id), { ctrlKey: e.ctrlKey, shiftKey: e.shiftKey }),
-    context: (date, id, at) => setMenu({ ids: [...sel.onItemContext(blockKey(date, id))], at }),
+    // D870: a hold in the pick mode adds the block – the menu is for the whole selection.
+    context: (date, id, at) => setMenu({ ids: [...holdSelect(sel, blockKey(date, id), picking)], at }),
     removeTarget: removeTargetOf,
     picking,
     overlay: (

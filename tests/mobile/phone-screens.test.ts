@@ -51,14 +51,12 @@ const SYNC = { pending: 0, lastSync: null, progress: null, copies: [], failed: [
 const folder = (id: string, path: string): FoundFolder => ({ id, name: path.split('/').pop()!, path, devices: [], settingsRead: true })
 
 describe('ekrany połączenia telefonu (przegląd TEL3)', () => {
-  it('logowanie wygasło (stan „auth”): „Zaloguj ponownie” w ustawieniach telefonu; zwykły stan – bez przycisku', () => {
+  it('logowanie wygasło (stan „auth”): ustawienia mówią stan bez odsyłania do „Ustawień telefonu”; przycisk logowania ma baner u góry (D867)', () => {
     usePhone.setState({ account: 'konto@example.com', busy: false, sync: { ...SYNC, state: 'auth', message: 'Zaloguj się ponownie do OneDrive (Ustawienia telefonu).' } })
     render(PhoneSettings)
-    expect(byId('phone-signin-again')?.textContent).toBe('Zaloguj ponownie')
-    act(() => byId('phone-signin-again')!.click())
-    expect(signIn).toHaveBeenCalledOnce()
-    act(() => usePhone.setState({ sync: { ...SYNC, state: 'idle', message: null } }))
+    expect(byId('phone-sync-text')?.textContent).toBe('Logowanie do OneDrive wygasło – zaloguj się ponownie.')
     expect(byId('phone-signin-again')).toBeNull()
+    expect(signIn).not.toHaveBeenCalled()
   })
 
   it('folder otwarty zapamiętany z identyfikatorem wielkimi literami: na liście zaznaczony ten sam (T4373)', () => {

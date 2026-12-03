@@ -11,3 +11,9 @@ export const CompactContext = createContext(false)
 export function useCompact(): boolean {
   return useContext(CompactContext)
 }
+
+/**
+ * D872 (T4648): a field of a window may take the cursor by itself (`autoFocus` – the keyboard of the phone comes up). True everywhere on a
+ * computer and outside the windows; on the phone only inside a window whose purpose is typing a text (`Dialog typing`).
+ */
+export const FieldFocusContext = createContext(true)

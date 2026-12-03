@@ -294,6 +294,26 @@ test('Tydzień: „3 dni” najpierw, tydzień przewija się w bok, nowy blok to
   await expect(sheet).toHaveCount(0)
 })
 
+test('Tydzień → „Więcej” nowego bloku: szkic z wpisaną nazwą zapisuje „×” arkusza w „Dziś” (przegląd TELN3 gr. 2, T4641)', async ({ page }) => {
+  await open(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.keyboard.press('Control+3')
+  await page.getByTestId('week-mode-3days').click()
+  const day = addDays(today, 1)
+  await expect(page.locator('[data-week-col]').nth(2)).toHaveAttribute('data-week-col', day)
+  const spot = await emptySpot(page, day)
+  await page.mouse.click(spot.x, spot.y)
+  await expect(page.getByTestId('week-new')).toBeVisible()
+  await page.getByTestId('week-new-name').fill('Blok z Więcej')
+  await page.getByTestId('week-new-more').click()
+  const sheet = page.getByTestId('phone-block-sheet')
+  await expect(sheet).toBeVisible()
+  await expect(page.getByTestId('block-draft-hint')).toHaveText('Zapisze się, gdy opuścisz panel')
+  await page.getByTestId('phone-sheet-close').click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText('Blok z Więcej').first()).toBeVisible()
+})
+
 test('Kalendarz: dotknięcie dnia otwiera plan, „Zaznacz dni” zaznacza dotknięciem; PDF zjazdów – na komputerze', async ({ page }) => {
   await open(page)
   await page.setViewportSize({ width: 375, height: 667 })

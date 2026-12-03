@@ -4,9 +4,11 @@
  * mode, over the menu at the bottom as the toolbar of a selection on an iPhone): what is selected, „Działania” (the menu of the right button for
  * the selection) and „Gotowe”. Only inside the phone's window; a computer has neither.
  */
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { groupCount } from '@shared/groupText'
 import { createPortal } from 'react-dom'
+import type { SelectionApi } from '../lib/useSelection'
+import { usePhoneChrome } from '../store/phoneChrome'
 import { useCompact } from './compact'
 import { cx } from './ui'
 
@@ -46,13 +48,35 @@ export function CopyToggle({ on, onChange }: { on: boolean; onChange: (on: boole
   )
 }
 
-/** The pick mode of a screen (TEL6): on for its `scope` only – another day or week ends it (back on the day it was started in, it stays off). */
-export function usePickMode(scope: string): { picking: boolean; start: () => void; stop: () => void } {
+/**
+ * The pick mode of a screen (TEL6): on for its `scope` only – another day or week ends it (back on the day it was started in, it stays off).
+ * The window left for „Więcej” or the phone's settings (D871, `leaveWindow`) ends it too and calls `clear` – the screen's selection goes with it.
+ */
+export function usePickMode(scope: string, clear?: () => void): { picking: boolean; start: () => void; stop: () => void } {
   const compact = useCompact()
   const [on, setOn] = useState<string | null>(null)
   // The scope changed: the mode is over (set in the render – no frame of the mode on the other scope).
   if (on != null && on !== scope) setOn(null)
+  const left = usePhoneChrome((s) => s.left)
+  const seen = useRef(left)
+  const clearing = useRef(clear)
+  clearing.current = clear
+  useEffect(() => {
+    if (left === seen.current) return
+    seen.current = left
+    setOn(null)
+    clearing.current?.()
+  }, [left])
   return { picking: compact && on === scope, start: () => setOn(scope), stop: () => setOn(null) }
+}
+
+/**
+ * A hold on a block in the pick mode (D870, T4646): the block joins the selection (never replaces it) and the menu – „Działania” – is for the
+ * whole selection; out of the mode – the right button's rule (D528: a block outside the selection is selected alone).
+ */
+export function holdSelect(sel: Pick<SelectionApi, 'isSelected' | 'onItemClick' | 'onItemContext'>, id: string, picking: boolean): readonly string[] {
+  if (picking && !sel.isSelected(id)) sel.onItemClick(id, { ctrlKey: true, shiftKey: false })
+  return sel.onItemContext(id)
 }
 
 /**

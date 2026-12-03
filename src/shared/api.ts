@@ -516,10 +516,15 @@ export interface EditQuestion {
   theirsAt: number | null
   fields: Array<{ path: string[]; mine: unknown; theirs: unknown }>
   /**
-   * The two versions named by their devices (D836, T4483 – the phone's question of its own copy `-IPHONE-`: „ten telefon” and
-   * the computer's name); absent – „tutaj” / „tam” (every question on a PC).
+   * The two versions named by their devices – every field question on the phone (D836, D884; T4483, T4485): „ten telefon” and the
+   * computer's name (both of one device – the file's „(teraz)”); absent – „tutaj” / „tam” (every question on a PC).
    */
   sides?: { mine: string; theirs: string }
+  /**
+   * „Przyjmij nowsze” of this question given by the folder (the phone's own copy – its roles reversed, T4487: the copy only when it is the
+   * later one); absent – by `at` / `theirsAt` („theirs” only when strictly later).
+   */
+  newer?: 'mine' | 'theirs'
 }
 
 /** One block of a day file for the global search (Ctrl K, T651): named like everywhere (never by id), with its note. */

@@ -178,7 +178,7 @@ export function DaysDialog({
     ? `Wybrane: ${countLabel(weekCount, 'tydzień', 'tygodnie', 'tygodni')} (${countLabel(list.length, 'dzień', 'dni', 'dni')}${past ? `; ${pastLabel}: ${past}` : ''})`
     : `Wybrane: ${countLabel(list.length, 'dzień', 'dni', 'dni')}${past ? ` (${pastLabel}: ${past})` : ''}`
   // D866: no mouse and no keys on the phone – a touch picks, the range is the dialog's own fields.
-  const hint = compact ? (weeks ? 'Dotknij dnia – jego tygodnia.' : 'Dotknij dnia.') : weeks ? 'Kliknij dzień – jego tydzień; Ctrl+klik dokłada albo zdejmuje tydzień, Shift+klik – zakres.' : 'Kliknij dzień; Ctrl+klik dodaje, Shift+klik – zakres.'
+  const hint = compact ? (weeks ? 'Dotknij dnia – wybierzesz jego tydzień.' : 'Dotknij dnia.') : weeks ? 'Kliknij dzień – jego tydzień; Ctrl+klik dokłada albo zdejmuje tydzień, Shift+klik – zakres.' : 'Kliknij dzień; Ctrl+klik dodaje, Shift+klik – zakres.'
   const [y, m] = month.split('-')
   return (
     <Dialog

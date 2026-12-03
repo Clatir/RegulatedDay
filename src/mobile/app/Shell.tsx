@@ -25,16 +25,22 @@ import { versionWarningKey } from '@shared/phoneVersion'
 import { quickSavedText } from '@shared/quickSaid'
 import { QuickApp } from '@renderer/widget/QuickApp'
 import { ScrollAway } from '@renderer/components/ScrollAway'
-import { usePhoneChrome } from '@renderer/store/phoneChrome'
+import { leaveWindow, usePhoneChrome } from '@renderer/store/phoneChrome'
 import { dismissMessage, dismissNotes, dismissSyncMessage, dismissVersionWarning, useBanners, WHATS_NEW_EMPTY } from '../banners'
 import { phoneHost } from '../hostRef'
 import { signIn, syncNow, usePhone } from '../phone'
-import { PhoneSettings, syncLine } from './PhoneSettings'
+import { authText, PhoneSettings, syncLine } from './PhoneSettings'
 import { useScrollAway } from './scrollAway'
 
 /** `main` – the window („Dziś” and the other screens); `more` – the list of „Więcej”; `phone` – the phone's own settings. */
 export type PhoneTab = 'main' | 'more' | 'phone'
 export const usePhoneTab = create<{ tab: PhoneTab; quick: boolean; /** The quick entry's text – it survives the sheet's closing, as on the computers (D847, T4470). */ quickText: string }>(() => ({ tab: 'main', quick: false, quickText: '' }))
+
+// D871 (T4647): the window left for „Więcej” or the phone's settings – the screens' pick mode ends and their selection goes (the window stays
+// mounted, hidden: its bar of the selection would stand over the other tab).
+usePhoneTab.subscribe((s, prev) => {
+  if (prev.tab === 'main' && s.tab !== 'main') leaveWindow()
+})
 
 /** The screens of the menu's own places; the rest are under „Więcej”. */
 export const NAV_PAGES: readonly Page[] = ['today', 'week', 'requests']
@@ -88,9 +94,11 @@ function boot(): void {
   void loadData()
 }
 
-function SyncLine() {
+export function SyncLine() {
   const sync = usePhone((s) => s.sync)
-  const tone = sync.state === 'error' || sync.state === 'auth' ? 'text-rose' : sync.state === 'offline' || sync.pending || sync.failed.length ? 'text-accent' : 'text-muted'
+  // A refused file's warning only where the line says it – the quiet state after a run (T4640), never while syncing.
+  const failed = sync.state === 'idle' && sync.failed.length > 0
+  const tone = sync.state === 'error' || sync.state === 'auth' ? 'text-rose' : sync.state === 'offline' || sync.pending || failed ? 'text-accent' : 'text-muted'
   return (
     // A long message (RootGoneError, 133 characters) wraps inside the screen: `min-w-0`, not `shrink-0` – the page never scrolls sideways (P-23, T4462).
     <button className={cx('ml-auto min-h-[22px] min-w-0 px-1 text-right text-[11px] break-words', tone)} onClick={() => setPhoneTab('phone')} data-testid="phone-sync" data-state={sync.state} data-pending={sync.pending}>
@@ -161,27 +169,28 @@ export function MessageBanner() {
 }
 
 /**
- * The sync's own problem in full under the line (D849): the whole text, the line says only the state; the action – try again, or sign in
- * (the sign-in expired); „×” (D828, D832) closes this occurrence (T4469, `banners.ts`). Not the connection screens' message (`MessageBanner`).
+ * The sync's own problem in full under the line (D849): the whole text, the line says only the state; the action – try again, or sign in.
+ * An error: „×” (D828, D832) closes this occurrence (T4469, `banners.ts`); not the connection screens' message (`MessageBanner`). The
+ * sign-in expired (D867, T4488): the banner „Zaloguj ponownie” stands on every screen until signed in – no „×”, with the changes waiting;
+ * the one button of the sign-in (the phone's settings have none of their own).
  */
 export function SyncMessageBanner() {
   const sync = usePhone((s) => s.sync)
   const connect = usePhone((s) => s.message)
   const busy = usePhone((s) => s.busy)
   const dismissed = useBanners((s) => s.syncDismissed)
-  const problem = sync.state === 'error' || sync.state === 'auth'
-  // The same text as the red message above (the first copy's failure sets both) is said once.
-  if (!problem || !sync.message || sync.message === dismissed || sync.message === connect) return null
   const auth = sync.state === 'auth'
+  // An error's text the same as the red message above (the first copy's failure sets both) is said once.
+  if (!auth && (sync.state !== 'error' || !sync.message || sync.message === dismissed || sync.message === connect)) return null
   return (
     <div className="flex shrink-0 items-start border-b border-line pl-3 text-[12.5px] text-rose" role="status" data-testid="phone-sync-message" data-state={sync.state}>
-      <div className="min-w-0 flex-1 py-2">
-        <p className="break-words">{sync.message}</p>
+      <div className={cx('min-w-0 flex-1 py-2', auth && 'pr-3')}>
+        <p className="break-words">{auth ? authText(sync.pending) : sync.message}</p>
         <button className="mt-2 h-[40px] rounded-md border border-line-strong px-3 text-[13px] text-fg disabled:opacity-50" disabled={busy} onClick={() => void (auth ? signIn() : syncNow())} data-testid="phone-sync-message-action">
           {auth ? (busy ? 'Logowanie…' : 'Zaloguj ponownie') : 'Spróbuj ponownie'}
         </button>
       </div>
-      <DismissButton onClick={() => dismissSyncMessage(sync.message!)} testId="phone-sync-message-dismiss" />
+      {!auth && <DismissButton onClick={() => dismissSyncMessage(sync.message!)} testId="phone-sync-message-dismiss" />}
     </div>
   )
 }

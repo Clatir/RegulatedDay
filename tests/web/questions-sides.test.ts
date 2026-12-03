@@ -8,7 +8,7 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { DataView, EditQuestion } from '@shared/api'
-import { QuestionsBanner } from '@renderer/app/Questions'
+import { newerChoices, QuestionsBanner } from '@renderer/app/Questions'
 import { useData } from '@renderer/store/data'
 
 beforeAll(() => {
@@ -61,5 +61,21 @@ describe('podpisy wersji w pytaniu o konflikt (D836)', () => {
     const text = await dialogText([question()])
     expect(text).toContain('tutaj: Wymienić filtr w kuchni')
     expect(text).toContain('tam: Wymienić filtr wody')
+  })
+
+  it('pytanie o usunięcie rekordu zmienionego gdzie indziej (telefon, D884): „gdy usuwałeś” i „<komputer> teraz”, bez „tam”', async () => {
+    const text = await dialogText([question({ id: 'e1', kind: 'changed', sides: { mine: 'ten telefon', theirs: 'PC-DOM' } })])
+    expect(text).toContain('gdy usuwałeś: Wymienić filtr w kuchni')
+    expect(text).toContain('PC-DOM teraz: Wymienić filtr wody')
+    expect(text).not.toContain('tam teraz:')
+  })
+})
+
+describe('„Przyjmij nowsze” (T4487)', () => {
+  it('wybór folderu (`newer`) ma pierwszeństwo przed czasami; bez niego – „tam” tylko, gdy ściśle później', () => {
+    expect(newerChoices([question({ at: 5, theirsAt: 5, newer: 'theirs' })])).toEqual([{ id: question().id, choice: 'theirs' }])
+    expect(newerChoices([question({ at: 1, theirsAt: 9, newer: 'mine' })])).toEqual([{ id: question().id, choice: 'mine' }])
+    expect(newerChoices([question({ at: 5, theirsAt: 5 })])).toEqual([{ id: question().id, choice: 'mine' }])
+    expect(newerChoices([question({ at: 5, theirsAt: 6 })])).toEqual([{ id: question().id, choice: 'theirs' }])
   })
 })

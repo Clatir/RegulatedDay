@@ -117,7 +117,7 @@ describe('panel nowego bloku (D4)', () => {
   it('telefon (iPhone nie ma Esc): nietknięty szkic bez „Esc”, z „Dodaj” i „Odrzuć” (P-24, T4464, D845)', async () => {
     const calls: string[] = []
     const draft = { block: dslBlock({ id: 'a', cat: 'analiza', at: '08:00', min: 60 }), plan: [], names, computers: [], onChange: () => undefined, onClose: () => undefined }
-    await render(createElement(CompactContext.Provider, { value: true }, createElement(BlockEditor, { ...draft, newBlock: { add: () => undefined, discards: true, onAdd: () => void calls.push('add'), onDiscard: () => void calls.push('discard') } })))
+    await render(createElement(CompactContext.Provider, { value: true }, createElement(BlockEditor, { ...draft, newBlock: { add: () => undefined, discards: true, onAdd: () => void calls.push('add'), onDiscard: () => void calls.push('discard'), dropsUntouched: true } })))
     expect(q('block-draft-hint')!.textContent).toBe('Zamknięcie zapisze zmieniony blok, nietknięty zniknie')
     expect(q('block-draft-hint')!.textContent).not.toContain('Esc')
     expect(q('block-draft-add')!.textContent).toBe('Dodaj')
@@ -125,6 +125,21 @@ describe('panel nowego bloku (D4)', () => {
     click(q('block-draft-add')!)
     click(q('block-draft-discard')!)
     expect(calls).toEqual(['add', 'discard'])
+  })
+
+  it('telefon, szkic z „Więcej” (Tydzień, miesiąc – T4641): zamknięcie go zapisze, więc podpowiedź nie mówi, że nietknięty zniknie', async () => {
+    await render(createElement(CompactContext.Provider, { value: true }, createElement(BlockEditor, { block: dslBlock({ id: 'a', cat: 'analiza', at: '08:00', min: 60 }), plan: [], names, computers: [], onChange: () => undefined, onClose: () => undefined, newBlock: { add: () => undefined, discards: true, onAdd: () => undefined, onDiscard: () => undefined } })))
+    expect(q('block-draft-hint')!.textContent).toBe('Zapisze się, gdy opuścisz panel')
+    expect(q('block-draft-add')).not.toBeNull()
+  })
+
+  it('telefon: w trakcie zapisu „Dodaj” oba przyciski wyłączone – „Odrzuć” nie zgubi zapisywanego bloku (T4642)', async () => {
+    const calls: string[] = []
+    await render(createElement(CompactContext.Provider, { value: true }, createElement(BlockEditor, { block: dslBlock({ id: 'a', cat: 'analiza', at: '08:00', min: 60 }), plan: [], names, computers: [], onChange: () => undefined, onClose: () => undefined, newBlock: { add: () => undefined, discards: false, onAdd: () => void calls.push('add'), onDiscard: () => void calls.push('discard'), saving: true, dropsUntouched: true } })))
+    expect((q('block-draft-add') as HTMLButtonElement).disabled).toBe(true)
+    expect((q('block-draft-discard') as HTMLButtonElement).disabled).toBe(true)
+    click(q('block-draft-discard')!)
+    expect(calls).toEqual([])
   })
 
   it('telefon bez wywołań „Dodaj” / „Odrzuć” (arkusz innego ekranu): sama podpowiedź jak dotąd, bez przycisków; komputer – nigdy przycisków', async () => {

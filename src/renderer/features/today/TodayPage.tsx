@@ -101,6 +101,7 @@ import { forecastEndOf, panelPlace } from './axisPlace'
 import { planOnAxis } from '../cases/planOnAxis'
 import { useCaseDrag } from '../cases/useCaseDrag'
 import { draftTile, freshPlace, lengthByChoiceOf } from './blockDraft'
+import { useBusy } from '../../lib/busy'
 import { escapeDraft, firstSave } from './draftSave'
 import { DayMenu } from './DayMenu'
 import { DayNumbers, DaySummary } from './DayNumbers'
@@ -242,7 +243,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // whose block the plan already has is saved – the day shows it as the block it is.
   const stored = useUi((s) => s.blockDraft)
   const draft = stored?.date === date && !plan.some((b) => b.id === stored.block.id) ? stored.block : null
-  const setDraft = (b: PlanBlock | null, intended = false, ranged = false) => setBlockDraft(date, b, intended, ranged)
+  const setDraft = (b: PlanBlock | null, intended = false, ranged = false, plus = false) => setBlockDraft(date, b, intended, ranged, plus)
   useEffect(() => {
     if (stored?.date !== date || !plan.some((b) => b.id === stored.block.id)) return
     // D662 (przegląd 3): saved, a draft made from a range keeps its length yours (`rangedId`).
@@ -250,6 +251,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     dropSavedDraft(date, stored.block.id)
   }, [stored, plan, date])
   const [exchange, setExchange] = useState<{ block: PlanBlock; proposal: ExchangeProposal } | null>(null)
+  // „Dodaj” of the phone's draft saving (T4642).
+  const [adding, runAdd] = useBusy()
   // The exchange asked for a block of another day is no longer asked.
   useEffect(() => setExchange(null), [date])
   const [dialog, setDialog] = useState<null | 'type' | 'copy' | { move: PlanBlock } | 'addType' | { save: SaveAsOpen }>(null)
@@ -318,7 +321,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // after the wake (A6-24).
   const nextPlace = (lengthMin?: number) => nextFreeStart(model.state, { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, lengthMin)
   // D662 (T3099): a free place as long as the new block will be.
-  const newHere = () => create(freshPlace(model.state, { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, model.state.settings.categories).startMin, undefined, true)
+  const newHere = () => create(freshPlace(model.state, { isToday, nowMin: logicalMinuteOf(date, Date.now()), wakeMin: model.ctx.wakeMin }, model.state.settings.categories).startMin, undefined, true, true)
   useNewShortcut(newHere)
   // PgUp / PgDn / Home (D6, P8): the day before, the day after, today – as the arrows and „Dziś” of the heading.
   usePeriodKeys({ prev: () => openDay(addDays(date, -1)), next: () => openDay(addDays(date, 1)), today: () => (isToday ? undefined : openDay(null)) })
@@ -404,8 +407,10 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       const b = id != null ? plan.find((x) => x.id === id) : undefined
       if (b) running.set(b.id, blockName(b, names))
     }
-    return { ...menuCtxOf(names), now: { running, past: blockNow.past, endAt: blockNow.endAt, pausable: blockNow.pausable, resumable: blockNow.resumable } }
-  }, [names, blockNow, plan])
+    // D869: „Start” in the menu for today's blocks the panel offers it for, not begun (a paused one has D714's „Wznów”).
+    const startable = new Set(isToday ? plan.filter((b) => canStart(model, b.id) && model.state.facts.blocks.get(b.id)?.startedAt == null).map((b) => b.id) : [])
+    return { ...menuCtxOf(names), now: { running, past: blockNow.past, endAt: blockNow.endAt, pausable: blockNow.pausable, resumable: blockNow.resumable, startable } }
+  }, [names, blockNow, plan, isToday, model])
   // Stable while the day's model is: the menu opened counts its entries again when the day or its data change (T1720), not at every render.
   const stateOf = useCallback((id: string, tile: AxisTile): MenuState => {
     const f = model.state.facts.blocks.get(id)
@@ -714,13 +719,13 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    * (`intended`: a range dragged out, „+ Blok”, Ctrl+N; T1045); a bare click of the axis left untouched creates nothing, Esc throws
    * an untouched draft away. A draft that stood before is left first (saved or thrown away so), as by any other click elsewhere.
    */
-  const create = async (startMin: number, durationMin?: number, intended = durationMin != null) => {
+  const create = async (startMin: number, durationMin?: number, intended = durationMin != null, plus = false) => {
     if (!(await leaveDraft())) return
     // D662 (T3099): without a range dragged – the default length of its subcategory (60 min without one).
     const b = newUserBlock('inne', startMin, durationMin ?? newBlockMin(model.state.settings.categories, 'inne'), model.state.settings.categories.inne)
     setSelected(null)
-    // D662 (T3098): a range dragged – its length is yours.
-    setDraft(b, intended, durationMin != null)
+    // D662 (T3098): a range dragged – its length is yours. `plus` – „+ Blok” / Ctrl+N (D845 on the phone).
+    setDraft(b, intended, durationMin != null, plus)
   }
   /** Puts `b` into the day: a work block added today after the approval gets the exchange first (spec „Wymiana”); `quiet` – no dialog now. */
   const add = async (b: PlanBlock, quiet: boolean): Promise<'saved' | 'pushed' | 'asked' | 'failed'> => {
@@ -836,25 +841,31 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     const d = useUi.getState().blockDraft
     // Gone meanwhile (thrown away a moment ago, or written by the exchange's dialog): nothing to leave.
     if (d?.date !== date || d.block.id !== draft.id) return true
-    // D845: the phone's untouched draft is thrown away when left – „×”, the backdrop, another screen (a changed one is saved).
-    if (!d.intended || (compact && !d.touched)) {
+    // D845: the phone's untouched draft of „+ Blok” is thrown away when left – „×”, the backdrop, another screen (a changed one is saved);
+    // a draft of „Więcej” of „Tydzień” or the month holds what its small window had – saved as on a computer (T4641).
+    if (!d.intended || (compact && d.plus && !d.touched)) {
       setDraft(null)
       return true
     }
     return (await changeBlock(d.block, {}, true, quiet, false)) === true
   }
-  /** „Dodaj” of the phone's draft (D845): saved as it stands, touched or not; the sheet goes once it is (an exchange asked – it stays). */
-  const addDraft = async () => {
-    if (!draft) return
-    commitActiveField()
-    const started = firstSave.of(draft.id)
-    const d = useUi.getState().blockDraft
-    if (!started && (d?.date !== date || d.block.id !== draft.id)) return
-    const saved = started ? await started.run : (await changeBlock(d!.block, {}, true, false, false)) === true
-    if (saved) setSelected(null)
-  }
-  /** „Odrzuć” (D845): the draft thrown away without a write. */
+  /**
+   * „Dodaj” of the phone's draft (D845): saved as it stands, touched or not; the sheet goes once it is (an exchange asked – it stays). Both
+   * buttons are off while its save runs (`adding`, T4642): „Odrzuć” then would leave the block saved and the sheet gone without it.
+   */
+  const addDraft = () =>
+    runAdd(async () => {
+      if (!draft) return
+      commitActiveField()
+      const started = firstSave.of(draft.id)
+      const d = useUi.getState().blockDraft
+      if (!started && (d?.date !== date || d.block.id !== draft.id)) return
+      const saved = started ? await started.run : (await changeBlock(d!.block, {}, true, false, false)) === true
+      if (saved) setSelected(null)
+    })
+  /** „Odrzuć” (D845): the draft thrown away without a write – never while its first save runs (the block would be written all the same). */
   const discardDraft = () => {
+    if (draft && firstSave.of(draft.id) && firstSave.pending()) return
     setExchange(null)
     setDraft(null)
     setSelected(null)
@@ -945,10 +956,10 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
         <button type="button" className="btn h-[26px] px-2" onClick={() => openDay(addDays(date, -1))} aria-label="Poprzedni dzień" data-testid="day-prev">
           ‹
         </button>
-        <span className={cx('text-center text-[14px] font-medium', compact ? 'min-w-0 flex-1 truncate' : 'min-w-[210px]')} data-testid="day-title">
+        <DayTitle compact={compact} isToday={isToday} onToday={() => openDay(null)}>
           {isToday ? 'Dziś, ' : ''}
           {WEEKDAY_NAMES[weekday(date) - 1]} {plDate(date)}
-        </span>
+        </DayTitle>
         <button type="button" className="btn h-[26px] px-2" onClick={() => openDay(addDays(date, 1))} aria-label="Następny dzień" data-testid="day-next">
           ›
         </button>
@@ -1210,7 +1221,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             // D430, D431, D461: „+ Blok” (Ctrl+N, a range on the axis, „Więcej” of „Tydzień”) – the cursor in „Nazwa”, Enter there
             // saves the block with the name just typed (the draft of this render does not have it yet; a name that was changed
             // is committed by the blur and has started the save already). A save running: the cursor stays in the field (T1028).
-            newBlock={draft ? { add: (name) => (firstSave.of(draft.id) ? false : void changeBlock(draft, { name }, true)), discards: escapeDraft(firstSave.of(draft.id) != null, stored?.touched ?? false) === 'discard', ...(compact ? { onAdd: () => void addDraft(), onDiscard: discardDraft } : {}) } : undefined}
+            newBlock={draft ? { add: (name) => (firstSave.of(draft.id) ? false : void changeBlock(draft, { name }, true)), discards: escapeDraft(firstSave.of(draft.id) != null, stored?.touched ?? false) === 'discard', ...(compact ? { onAdd: () => void addDraft(), onDiscard: discardDraft, saving: adding, dropsUntouched: stored?.plus === true } : {}) } : undefined}
             steps={
               <StepsEditor
                 steps={routineList?.steps ?? block.steps}
@@ -1331,7 +1342,32 @@ function BlockSheet({ onClose, children }: { onClose: () => void | Promise<boole
 }
 
 /** The phone's hints (TEL4): no dragging of a sprawa or a range over the axis there (TEL6) – „+ Blok” and „Zaplanuj”. */
-export const COMPACT_AXIS_HINT = 'Nowy blok: „+ Blok” u góry ekranu.'
+/**
+ * The day's date in its heading. The phone (D895, T4651): a button – a tap brings today back (the heading has no „Dziś”, D848; the
+ * „Dziś” tab tapped again does it too); on today's day it does nothing. A computer: the text, „Dziś” is its own button.
+ */
+export function DayTitle({ compact, isToday, onToday, children }: { compact: boolean; isToday: boolean; onToday: () => void; children: ReactNode }) {
+  if (!compact)
+    return (
+      <span className="min-w-[210px] text-center text-[14px] font-medium" data-testid="day-title">
+        {children}
+      </span>
+    )
+  return (
+    <button
+      type="button"
+      className="min-h-[44px] min-w-0 flex-1 truncate text-center text-[14px] font-medium disabled:cursor-default"
+      disabled={isToday}
+      onClick={onToday}
+      aria-description={isToday ? undefined : 'Dotknij – wrócisz do dziś'}
+      data-testid="day-title"
+    >
+      {children}
+    </button>
+  )
+}
+
+export const COMPACT_AXIS_HINT = 'Nowy blok: „+ Blok” na początku planu dnia.'
 export const COMPACT_CASES_HINT = 'Dotknij „Zaplanuj” – sprawa trafi w najbliższe wolne miejsce osi.'
 
 /** The hint under the side panel (D496): a bare click of the axis makes nothing in „Dziś”, a new block is a drag, „+ Blok” or Ctrl+N. */

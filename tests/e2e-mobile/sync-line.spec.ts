@@ -51,3 +51,36 @@ test('długi błąd synchronizacji (folder danych usunięty): krótki stan w lin
   await page.evaluate(() => window.scrollTo(1000, 0))
   expect(await page.evaluate(() => window.scrollX), 'strona przewinęła się w bok').toBe(0)
 })
+
+test('logowanie wygasło (D867): baner „Zaloguj ponownie” na każdym ekranie, bez „×”, jeden przycisk; po zalogowaniu znika', async ({ page }) => {
+  await prepare(page)
+  await page.goto(`${srv.url}/index.html`)
+  await page.getByTestId('phone-signin').click()
+  await page.getByTestId('phone-folder-connect').click()
+  await expect(page.getByTestId('block-pcblock')).toBeVisible()
+  // OneDrive no longer takes the phone's tokens: the access token changed, the refresh token revoked.
+  srv.drive.token = 'token-2'
+  srv.drive.refresh.clear()
+  await page.getByTestId('phone-nav-more').click()
+  await page.getByTestId('phone-more-phone').click()
+  await page.getByTestId('phone-sync-now').click()
+  await expect(page.getByTestId('phone-sync')).toHaveAttribute('data-state', 'auth')
+  const banner = page.getByTestId('phone-sync-message')
+  // The phone's settings: the banner's button is the only „Zaloguj ponownie”.
+  await expect(banner).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Zaloguj ponownie' })).toHaveCount(1)
+  await expect(page.getByTestId('phone-sync-message-dismiss')).toHaveCount(0)
+  for (const [nav, screen] of [
+    ['phone-nav-more', 'phone-more'],
+    ['phone-nav-today', 'page-today'],
+    ['phone-nav-requests', 'page-requests']
+  ] as const) {
+    await page.getByTestId(nav).click()
+    await expect(page.getByTestId(screen)).toBeVisible()
+    await expect(banner, screen).toBeVisible()
+    await expect(banner).toContainText('Logowanie do OneDrive wygasło')
+  }
+  await page.getByTestId('phone-sync-message-action').click()
+  await expect(banner).toHaveCount(0)
+  await expect(page.getByTestId('phone-sync')).not.toHaveAttribute('data-state', 'auth')
+})

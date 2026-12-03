@@ -111,7 +111,14 @@ export interface MenuNow {
   pausable?: string | null
   /** D714: today's paused blocks „Wznów” resumes – on the bar's conditions (`blockNowOf` `resumable`). */
   resumable?: ReadonlySet<string>
+  /** D869: today's blocks not begun „Start” starts (those the block's panel offers „Start” for – `canStart`, never begun). */
+  startable?: ReadonlySet<string>
 }
+
+/** D869: the entry of the menu that starts a block not begun – the word of the block's panel. */
+export const START_LABEL = 'Start'
+/** The entry of the pick mode on the phone (TEL6). */
+export const PICK_LABEL = 'Zaznacz'
 
 /** D670: the entry of the menu and the button of the block's panel for a block gone by not begun. */
 export const HAPPENED_LABEL = 'Odbył się wg planu'
@@ -146,6 +153,10 @@ export interface BlockMenuOn {
   happened?: (ids: string[]) => void
   /** „Zakończ o…” of a running block (D700, with `MenuCtx.now.endAt`): the hour typed – a reason it is refused (the field stays), or nothing (done). */
   finishAt?: (id: string, text: string) => string | void
+  /** D869: „Start” of a block not begun (`MenuCtx.now.startable`) – the panel's start. */
+  start?: (id: string) => void
+  /** The phone (TEL6): „Zaznacz” – the screen's pick mode; right after „Start” / „Usuń” (D869). Left out – no such entry. */
+  pick?: () => void
   /** D714: „Pauza” of the block in front (`MenuCtx.now.pausable`) – the bar's action. */
   pause?: (id: string) => void
   /** D714: „Wznów” of a paused block (`MenuCtx.now.resumable`). */
@@ -225,7 +236,8 @@ const checked = (values: boolean[]): { check?: 'all' | 'some' } => {
  * by 5, 15, 30, 60 min or a number of the hand), „Przesuń resztę dnia o…” (N17 – the same steps for the flexible blocks from the earliest selected one
  * on), „Przenieś na dzień…”, „Odwołaj”, „Zaparkuj”, „Skopiuj do tygodni…” (N16 – only with `on.copyWeeks`), „Zapisz koszty na stałe w źródłach” (D657 – right after
  * „Koszt…”, only with `on.sources`), „Zapisz jako szablon…” and „Zapisz jako rutynę…”
- * (N15 – where the screen gives `on.saveAs`), „Usuń” – a template has no rest of the day, cancelling, parking nor move to a day. Nothing is forbidden (D72): the blocks a change does not concern are left by it and counted in the line.
+ * (N15 – where the screen gives `on.saveAs`) – a template has no rest of the day, cancelling, parking nor move to a day. Nothing is forbidden (D72): the blocks a change does not concern are left by it and counted in the line.
+ * At the top (D869, replaces D528's place of „Usuń”): „Start” of a block alone not begun today (`ctx.now.startable` with `on.start`) and „Usuń”, then the phone's „Zaznacz” (`on.pick`).
  * Today's „Dziś” (`ctx.now` with `on.finish` / `on.happened`, 1.39.0) begins it with what the moment asks: „Skończyłem: <nazwa>” on a running tile
  * alone – in front or behind (D669, D675) – with „Zakończ o…” (D700: a field of an hour from its start to now in its submenu), and „Odbył się wg planu”
  * for the selected blocks gone by not begun (D670, D674).
@@ -346,8 +358,15 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
     const entry = (kind: 'template' | 'routine', label: string, testId: string): MenuEntry => (save.why ? { label, disabled: save.why, testId } : { label, onPick: () => save.pick(kind), testId })
     entries.push({ kind: 'separator' }, entry('template', 'Zapisz jako szablon…', 'block-menu-save-template'), entry('routine', 'Zapisz jako rutynę…', 'block-menu-save-routine'))
   }
-  entries.push({ kind: 'separator' }, { label: 'Usuń', onPick: () => on.action({ kind: 'remove' }), testId: 'block-menu-remove' })
-  // D669, D670, D675 – first: what today's block is for now. „Skończyłem: <nazwa>” on a running tile alone (in front or behind); „Odbył się wg planu” for those of the
+  // D869 (T4645) – at the top: „Start” of a block alone not begun (today's „Dziś”) and „Usuń” – the block's panel's actions, reached without a scroll (the phone's
+  // sheet of the menu); then the phone's „Zaznacz”, then what the moment asks.
+  const top: MenuEntry[] = []
+  const lone = blocks.length === 1 ? blocks[0]!.id : null
+  const start = on.start
+  if (lone != null && start && ctx.now?.startable?.has(lone) && !ctx.now.resumable?.has(lone)) top.push({ label: START_LABEL, onPick: () => start(lone), testId: 'block-menu-start' })
+  top.push({ label: 'Usuń', onPick: () => on.action({ kind: 'remove' }), testId: 'block-menu-remove' })
+  if (on.pick) top.push({ kind: 'separator' }, { label: PICK_LABEL, onPick: on.pick, testId: 'block-menu-pick' })
+  // D669, D670, D675 – then: what today's block is for now. „Skończyłem: <nazwa>” on a running tile alone (in front or behind); „Odbył się wg planu” for those of the
   // selected gone by not begun (the others are left – never off with a reason: an entry of today's moment, not of every block).
   const now = ctx.now
   const first: MenuEntry[] = []
@@ -370,7 +389,7 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
   const past = now ? ids.filter((id) => now.past.has(id)) : []
   const happened = on.happened
   if (past.length && happened) first.push({ label: HAPPENED_LABEL, onPick: () => happened(past), testId: 'block-menu-happened' })
-  return first.length ? [...first, { kind: 'separator' }, ...entries] : entries
+  return [...top, { kind: 'separator' }, ...(first.length ? [...first, { kind: 'separator' } as MenuEntry] : []), ...entries]
 }
 
 /** The line over a selection of blocks (D527): „Zaznaczone: 4 · 3 h 20 min · energia −18 G · …” – null for fewer than two. `energy` – the module is on. */

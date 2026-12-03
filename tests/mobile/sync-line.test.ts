@@ -8,8 +8,9 @@ import type { PhoneHost } from '../../src/mobile/host/host'
 import { setPhoneHost } from '../../src/mobile/hostRef'
 import { signIn, syncNow, usePhone } from '../../src/mobile/phone'
 import { resetBanners } from '../../src/mobile/banners'
-import { failedFilesText, PhoneSettings, syncLine } from '../../src/mobile/app/PhoneSettings'
-import { SyncMessageBanner } from '../../src/mobile/app/Shell'
+import { failedFilesText, PhoneSettings, syncLine, syncText } from '../../src/mobile/app/PhoneSettings'
+import { SyncLine, SyncMessageBanner } from '../../src/mobile/app/Shell'
+import { dismissSyncMessage } from '../../src/mobile/banners'
 
 vi.mock('../../src/mobile/phone', async (orig) => ({
   ...(await orig<typeof import('../../src/mobile/phone')>()),
@@ -87,6 +88,32 @@ describe('pełny komunikat pod linią z przyciskiem (D849)', () => {
     expect(signIn).toHaveBeenCalledOnce()
   })
 
+  it('logowanie wygasło (D867): baner stoi do zalogowania – bez „×”, z liczbą czekających zmian, bez „Ustawień telefonu”', () => {
+    setSync({ state: 'auth', pending: 3, message: 'Zaloguj się ponownie do OneDrive (Ustawienia telefonu).' })
+    act(() => dismissSyncMessage('Zaloguj się ponownie do OneDrive (Ustawienia telefonu).'))
+    render(SyncMessageBanner)
+    const text = byId('phone-sync-message')?.textContent ?? ''
+    expect(text).toContain('Logowanie do OneDrive wygasło – zaloguj się ponownie.')
+    expect(text).toContain('Zmiany czekające na telefonie: 3.')
+    expect(text).not.toContain('Ustawienia telefonu')
+    expect(byId('phone-sync-message-dismiss')).toBeNull()
+    // Także bez tekstu przebiegu i z czerwonym komunikatem połączenia o tym samym brzmieniu.
+    act(() => usePhone.setState({ message: 'Zaloguj się ponownie do OneDrive (Ustawienia telefonu).' }))
+    setSync({ state: 'auth', pending: 0, message: null })
+    expect(byId('phone-sync-message')?.textContent).toContain('Logowanie do OneDrive wygasło')
+    // Zalogowano: baner znika.
+    setSync({ state: 'idle', message: null })
+    expect(byId('phone-sync-message')).toBeNull()
+  })
+
+  it('logowanie wygasło na ekranie Telefon: jeden przycisk „Zaloguj ponownie” (baneru), ustawienia mówią stan', () => {
+    setSync({ state: 'auth', pending: 2, message: 'Zaloguj się ponownie do OneDrive (Ustawienia telefonu).' })
+    render(() => createElement('div', null, createElement(SyncMessageBanner), createElement(PhoneSettings)))
+    const signInButtons = [...el.querySelectorAll('button')].filter((b) => b.textContent === 'Zaloguj ponownie')
+    expect(signInButtons).toHaveLength(1)
+    expect(byId('phone-sync-text')?.textContent).toBe('Logowanie do OneDrive wygasło – zaloguj się ponownie. Zmiany czekające na telefonie: 2.')
+  })
+
   it('„×” ma 44 pt i gasi komunikat; kolejne próby tego samego błędu go nie przywracają, inny tekst albo koniec błędu – tak', () => {
     setSync({ state: 'error', message: LONG })
     render(SyncMessageBanner)
@@ -117,7 +144,23 @@ describe('pełny komunikat pod linią z przyciskiem (D849)', () => {
   })
 })
 
+describe('linia: kolor ostrzeżenia o plikach tylko po przebiegu (przegląd TELN3 gr. 2)', () => {
+  it('w trakcie synchronizacji lista nieprzesłanych plików nie barwi linii; po przebiegu – tak', () => {
+    setSync({ state: 'syncing', failed: [F('a')] })
+    render(SyncLine)
+    expect(byId('phone-sync')!.className).toContain('text-muted')
+    expect(byId('phone-sync')!.className).not.toContain('text-accent')
+    setSync({ state: 'idle', failed: [F('a')] })
+    expect(byId('phone-sync')!.className).toContain('text-accent')
+  })
+})
+
 describe('Więcej → Telefon: przyczyna odmowy (D839)', () => {
+  it('przyczyna odmowy pliku nie chowa liczby zmian do wysłania', () => {
+    expect(syncText({ state: 'idle', pending: 2, message: 'Nie udało się zsynchronizować 1 pliku: requests/a.json – x', lastSync: null })).toBe('Nie udało się zsynchronizować 1 pliku: requests/a.json – x 2 zmian do wysłania.')
+    expect(syncText({ state: 'idle', pending: 0, message: 'Przyczyna.', lastSync: null })).toBe('Przyczyna.')
+  })
+
   it('każdy plik z przyczyną; przy jednym wystarcza zdanie synchronizacji', () => {
     setSync({ state: 'idle', message: 'Nie udało się zsynchronizować 2 plików: requests/a.json – Plik jest zablokowany na OneDrive. (i 1 więcej)', failed: [F('requests/a.json'), F('tasks/b.json')] })
     render(PhoneSettings)
