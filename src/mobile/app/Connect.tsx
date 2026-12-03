@@ -5,6 +5,7 @@
  */
 import { useState, type ReactNode } from 'react'
 import type { FoundFolder } from '../sync/folders'
+import { idOf } from '../sync/graph'
 import { backToFolder, changeFolder, chooseFolder, dropDiscard, retryFirstSync, searchFolders, signIn, signOut, usePhone } from '../phone'
 
 function Frame({ step, title, children }: { step?: string; title: string; children: ReactNode }) {
@@ -98,7 +99,7 @@ export function FolderScreen() {
   const back = usePhone((s) => s.back)
   const signedOut = usePhone((s) => s.sync.state === 'auth')
   const [picked, setPicked] = useState<number | null>(null)
-  const index = picked ?? (found && found.length === 1 ? 0 : found?.findIndex((f) => f.id === current?.id) ?? -1)
+  const index = picked ?? (found && found.length === 1 ? 0 : found?.findIndex((f) => !!current && idOf(f.id) === idOf(current.id)) ?? -1)
   const chosen = found && index != null && index >= 0 ? found[index] : undefined
   // Changes made here that could not go up: another folder only once confirmed – they would be lost (T4178).
   const losing = discard && chosen && discard.id === chosen.id ? discard.pending : 0

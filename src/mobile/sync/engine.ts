@@ -17,7 +17,7 @@ import { BACKUPS_DIR, HISTORY_DIR, PRESENCE_DIR, attachmentFileOf, classify } fr
 import { logicalDayOf } from '@shared/time/day'
 import { PL_ZONE, addDays, wallOf } from '@shared/time/zone'
 import type { Vfs, RemoteMeta, StoredEntry } from '../vfs/vfs'
-import { GraphError, graphErrorText, isItemError, type DriveItem, type GraphClient } from './graph'
+import { GraphError, graphErrorText, idOf, isItemError, type DriveItem, type GraphClient } from './graph'
 import type { FolderNode, SyncPersistence } from './state'
 
 /** Where the data folder lives in the phone's mirror. */
@@ -130,7 +130,9 @@ function joinOwn(rel: string, local: Uint8Array, remote: Uint8Array, sameItem: b
 const metaOf = (item: DriveItem): RemoteMeta => ({ id: item.id, eTag: item.eTag ?? '', cTag: item.cTag ?? null })
 
 /** The same content as known (cTag – a rename changes only the eTag). */
-const sameVersion = (meta: RemoteMeta, item: DriveItem): boolean => (item.cTag && meta.cTag ? item.cTag === meta.cTag : item.eTag === meta.eTag)
+/** Two version tags of one item: they hold its id – compared without the case of letters (T4373). */
+const sameTag = (a: string | undefined, b: string | undefined): boolean => a === b || (a != null && b != null && a.toLowerCase() === b.toLowerCase())
+const sameVersion = (meta: RemoteMeta, item: DriveItem): boolean => (item.cTag && meta.cTag ? sameTag(item.cTag, meta.cTag) : sameTag(item.eTag, meta.eTag))
 
 /** The files whose download OneDrive refused (`RetryDownload[]`): tried again in the next pull, the delta does not bring them again. */
 const RETRY_KEY = 'retryDownloads'
@@ -217,13 +219,17 @@ export class SyncEngine {
   private paths = new Map<string, string | null>()
   private readonly now: () => number
   private readonly parallel: number
+  /** The folder's id in the case of the client's items (`idOf`, T4373) – a folder chosen before keeps it as it came. */
+  private readonly rootId: string
 
   constructor(private readonly d: EngineDeps) {
+    this.rootId = idOf(d.rootId)
     this.now = d.now ?? (() => Date.now())
     this.parallel = d.parallel ?? 8
   }
 
   async init(): Promise<void> {
+    await this.normalizeIds()
     this.folders.clear()
     for (const f of await this.d.state.loadFolders()) this.folders.set(f.id, f)
     this.byId.clear()
@@ -232,6 +238,27 @@ export class SyncEngine {
       if (rel && e.meta) this.byId.set(e.meta.id, rel)
     }
     this.paths.clear()
+  }
+
+  /**
+   * Ids kept by a version before T4373 (as OneDrive gave them) in the form the client gives now (`idOf`): the folders, the
+   * marks of the mirror's files and the downloads to try again – once; the files and their changes stay as they are.
+   */
+  private async normalizeIds(): Promise<void> {
+    const folders = await this.d.state.loadFolders()
+    const stale = folders.filter((f) => f.id !== idOf(f.id) || (f.parentId != null && f.parentId !== idOf(f.parentId)))
+    if (stale.length)
+      await this.d.state.saveFolders(
+        stale.map((f) => ({ ...f, id: idOf(f.id), parentId: f.parentId == null ? null : idOf(f.parentId) })),
+        stale.filter((f) => f.id !== idOf(f.id)).map((f) => f.id)
+      )
+    for (const e of this.d.vfs.entriesUnder(MIRROR)) if (e.meta && e.meta.id !== idOf(e.meta.id)) await this.d.vfs.setMeta(e.path, { ...e.meta, id: idOf(e.meta.id) })
+    const retry = (await this.d.state.get<RetryDownload[]>(RETRY_KEY)) ?? []
+    if (retry.some((r) => r.id !== idOf(r.id) || (r.replaced != null && r.replaced !== idOf(r.replaced))))
+      await this.d.state.set(
+        RETRY_KEY,
+        retry.map((r) => ({ ...r, id: idOf(r.id), ...(r.replaced != null ? { replaced: idOf(r.replaced) } : {}) }))
+      )
   }
 
   /**
@@ -252,7 +279,7 @@ export class SyncEngine {
 
   private folderPath(id: string | undefined): string | null {
     if (!id) return null
-    if (id === this.d.rootId) return ''
+    if (id === this.rootId) return ''
     const known = this.paths.get(id)
     if (known !== undefined) return known
     const f = this.folders.get(id)
@@ -393,7 +420,7 @@ export class SyncEngine {
     for (;;) {
       let page
       try {
-        page = await this.d.graph.delta(this.d.rootId, link)
+        page = await this.d.graph.delta(this.rootId, link)
       } catch (e) {
         // The link too old (410 resyncRequired): the whole folder listed again and compared.
         if (e instanceof GraphError && e.status === 410 && link) {
@@ -416,7 +443,7 @@ export class SyncEngine {
   }
 
   private async applyChanges(items: DriveItem[], full: boolean, deltaLink: string | null, today: string, progress?: (done: number, total: number) => void): Promise<PullResult> {
-    const rootId = this.d.rootId
+    const rootId = this.rootId
     // The folders first (a file's path comes from them): the latest state of each one changed or removed.
     const folderChanges = new Map<string, FolderNode | null>()
     for (const it of items) {
@@ -683,12 +710,12 @@ export class SyncEngine {
     // The phone's own files: written whole over whatever is there (a log too – Graph does not append, T4001).
     const own = isOwnFile(rel)
     const opts = { ifMatch: own ? null : (e.meta?.eTag ?? null), newOnly: !own && !e.meta }
-    let res = await this.d.graph.upload(this.d.rootId, rel, e.data!, opts)
+    let res = await this.d.graph.upload(this.rootId, rel, e.data!, opts)
     if (!res.ok && res.status === 404) {
       // A folder of the path missing there (a new day of logs, a new year of days): made, then the upload again.
       const dir = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : ''
-      if (dir) await this.d.graph.ensureFolders(this.d.rootId, dir)
-      res = await this.d.graph.upload(this.d.rootId, rel, e.data!, opts)
+      if (dir) await this.d.graph.ensureFolders(this.rootId, dir)
+      res = await this.d.graph.upload(this.rootId, rel, e.data!, opts)
     }
     if (res.ok) {
       const meta = metaOf(res.item)
@@ -712,13 +739,13 @@ export class SyncEngine {
    */
   private async resolveConflict(rel: string, e: StoredEntry, copies: string[], again: boolean): Promise<void> {
     const abs = absOf(rel)
-    const remote = await this.d.graph.itemUnder(this.d.rootId, rel)
+    const remote = await this.d.graph.itemUnder(this.rootId, rel)
     if (!remote) {
       // Gone there meanwhile: this phone's version goes up as a new file next time.
       await this.d.vfs.setMeta(abs, null)
       return
     }
-    if (!again && e.meta && remote.id === e.meta.id && remote.cTag && e.meta.cTag && remote.cTag === e.meta.cTag) {
+    if (!again && e.meta && remote.id === e.meta.id && remote.cTag && e.meta.cTag && sameTag(remote.cTag, e.meta.cTag)) {
       await this.d.vfs.setMeta(abs, metaOf(remote))
       this.byId.set(remote.id, rel)
       const fresh = this.d.vfs.get(abs)
@@ -744,7 +771,7 @@ export class SyncEngine {
       return
     }
     // Changed there since it was read here: that version comes back (nothing a computer wrote is removed unseen).
-    const remote = await this.d.graph.itemUnder(this.d.rootId, rel)
+    const remote = await this.d.graph.itemUnder(this.rootId, rel)
     if (!remote) {
       await this.d.vfs.markSynced(abs, e.dirty, null)
       return
@@ -763,7 +790,7 @@ export class SyncEngine {
    */
   async fetchFile(rel: string): Promise<boolean> {
     if (this.removedHere(rel)) return false
-    const item = await this.d.graph.itemUnder(this.d.rootId, rel)
+    const item = await this.d.graph.itemUnder(this.rootId, rel)
     if (!item || !item.file) return false
     const { failed } = await this.fetchItems([{ item, rel }])
     if (failed.length) throw failed[0]!.error
@@ -777,7 +804,7 @@ export class SyncEngine {
    * not listed, one gone meanwhile neither.
    */
   async fetchDir(rel: string): Promise<FetchResult> {
-    const dir = await this.d.graph.itemUnder(this.d.rootId, rel)
+    const dir = await this.d.graph.itemUnder(this.rootId, rel)
     if (!dir || !dir.folder) return { files: [], failed: [] }
     const files = (await this.d.graph.children(dir.id)).filter((it) => it.file && it.name && !it.name.includes('.tmp-'))
     const wanted = files.map((item) => ({ item, rel: `${rel}/${item.name!}` }))

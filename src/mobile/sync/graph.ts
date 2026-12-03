@@ -36,6 +36,31 @@ export interface DeltaPage {
   '@odata.deltaLink'?: string
 }
 
+/**
+ * An item's id as the sync keeps and compares it (T4373): OneDrive Personal gives the same item's id in upper case in one
+ * answer and in lower case in another (since 2025 – the drive's part of the id, `D4648F06C91D9D3D!123` /
+ * `d4648f06c91d9d3d!123`; the delta's `parentReference.id` against the item's own `id`), and the drive's part with or
+ * without its leading zeros – compared as they came, the files of the data folder never found their folder and the first
+ * copy came without `rd.json`. Graph gives (and so takes) every one of these forms.
+ */
+export const idOf = (id: string): string => id.toLowerCase().replace(/^0+(?=[0-9a-f]+!)/, '')
+
+/** An item with its ids (its own, its parent's, the drive's) in one case – every item the client gives (T4373). */
+export function normalItem<T extends DriveItem>(it: T): T {
+  if (!it || typeof it !== 'object') return it
+  const out = { ...it }
+  if (typeof out.id === 'string') out.id = idOf(out.id)
+  if (out.parentReference) {
+    const p = { ...out.parentReference }
+    if (typeof p.id === 'string') p.id = idOf(p.id)
+    if (typeof p.driveId === 'string') p.driveId = idOf(p.driveId)
+    out.parentReference = p
+  }
+  return out
+}
+
+const normalItemOrNull = (it: DriveItem | null | undefined): DriveItem | null => (it ? normalItem(it) : null)
+
 /** Graph's answer to a request that is not a success. */
 export class GraphError extends Error {
   constructor(
@@ -58,6 +83,8 @@ const FULL_CODES = new Set(['quotaLimitReached', 'insufficientStorage'])
 export function graphErrorText(e: GraphError): string {
   if (e.status === 507 || FULL_CODES.has(e.code)) return 'Brak miejsca na OneDrive – zwolnij miejsce, a zmiany pójdą same.'
   if (e.status === 429) return 'OneDrive ogranicza liczbę żądań – spróbuję ponownie za chwilę.'
+  // The file there, its content not given (T4374): a file's error tried again – never „gone” (a 404 would drop it here).
+  if (e.code === 'noDownloadUrl') return 'OneDrive nie podał treści pliku – spróbuję ponownie przy następnej synchronizacji.'
   if (e.status >= 500) return `OneDrive chwilowo nie działa (błąd ${e.status}) – spróbuję ponownie.`
   switch (e.status) {
     case 400:
@@ -173,7 +200,7 @@ export class GraphClient {
     const res = await this.request('GET', clean ? `/me/drive/root:/${clean}` : '/me/drive/root')
     if (res.status === 404) return null
     if (res.status < 200 || res.status >= 300) throw errorOf(res)
-    return res.json as DriveItem
+    return normalItemOrNull(res.json as DriveItem)
   }
 
   /** An item by its path under a folder (null = none there). */
@@ -181,7 +208,7 @@ export class GraphClient {
     const res = await this.request('GET', `/me/drive/items/${folderId}:/${encodePath(rel)}`)
     if (res.status === 404) return null
     if (res.status < 200 || res.status >= 300) throw errorOf(res)
-    return res.json as DriveItem
+    return normalItemOrNull(res.json as DriveItem)
   }
 
   /** The folder's direct children (the folder picker). */
@@ -190,7 +217,7 @@ export class GraphClient {
     let next: string | undefined = `/me/drive/items/${folderId}/children?$top=200`
     while (next) {
       const page: { value: DriveItem[]; '@odata.nextLink'?: string } = await this.json('GET', next)
-      out.push(...page.value)
+      out.push(...page.value.map((it) => normalItem(it)))
       next = page['@odata.nextLink']
     }
     return out
@@ -201,7 +228,7 @@ export class GraphClient {
     const res = await this.request('GET', `/me/drive/items/${encodeURIComponent(id)}`)
     if (res.status === 404) return null
     if (res.status < 200 || res.status >= 300) throw errorOf(res)
-    return res.json as DriveItem
+    return normalItemOrNull(res.json as DriveItem)
   }
 
   /** The drive's items OneDrive's search finds for `q` (names and contents – the caller picks; every page). */
@@ -210,25 +237,30 @@ export class GraphClient {
     let next: string | undefined = `/me/drive/root/search(q='${encodeURIComponent(q.replace(/'/g, "''"))}')?$top=200`
     while (next) {
       const page: { value: DriveItem[]; '@odata.nextLink'?: string } = await this.json('GET', next)
-      out.push(...page.value)
+      out.push(...page.value.map((it) => normalItem(it)))
       next = page['@odata.nextLink']
     }
     return out
   }
 
   /** One page of the folder's changes: from the start (no link) or since the last delta link. */
-  delta(folderId: string, link?: string | null): Promise<DeltaPage> {
-    return this.json('GET', link ?? `/me/drive/items/${folderId}/delta`)
+  async delta(folderId: string, link?: string | null): Promise<DeltaPage> {
+    const page = await this.json<DeltaPage>('GET', link ?? `/me/drive/items/${folderId}/delta`)
+    return { ...page, value: (page.value ?? []).map((it) => normalItem(it)) }
   }
 
-  /** A file's content: through its pre-authenticated link when known (no token, CORS of the browser allowed). */
+  /**
+   * A file's content: through its pre-authenticated link when known (no token, CORS of the browser allowed). The delta of
+   * OneDrive Personal may come without the link, and `$select` of it gives none (T4374): the item read whole for it, and
+   * without a link from that either – its `/content` with the token.
+   */
   async download(item: DriveItem): Promise<Uint8Array> {
     let link = item['@microsoft.graph.downloadUrl']
     for (let attempt = 0; attempt < 2; attempt++) {
       if (!link) {
-        const fresh = await this.json<DriveItem>('GET', `/me/drive/items/${item.id}?$select=id,@microsoft.graph.downloadUrl`)
+        const fresh = await this.json<DriveItem>('GET', `/me/drive/items/${item.id}`)
         link = fresh['@microsoft.graph.downloadUrl']
-        if (!link) throw new GraphError(404, 'noDownloadUrl', 'OneDrive nie podał adresu pliku.')
+        if (!link) return this.content(item.id)
       }
       const res = await this.request('GET', link, { bytes: true, auth: false })
       if (res.status >= 200 && res.status < 300 && res.bytes) return res.bytes
@@ -240,6 +272,23 @@ export class GraphClient {
       throw errorOf(res)
     }
     throw new GraphError(410, 'gone', 'Plik zniknął z OneDrive.')
+  }
+
+  /**
+   * A file's content through Graph (`/content` – a redirect to the file followed), with the token (T4374). The redirect
+   * may be refused to the WebView (CORS): the file's error then (tried again in the next pull), never „no connection” –
+   * the item was just read, and a pull stopped for one file would never sync the others.
+   */
+  private async content(id: string): Promise<Uint8Array> {
+    let res: HttpResponse
+    try {
+      res = await this.request('GET', `/me/drive/items/${id}/content`, { bytes: true })
+    } catch (e) {
+      if (e instanceof NetworkError) throw new GraphError(424, 'noDownloadUrl', 'OneDrive nie podał adresu pliku.')
+      throw e
+    }
+    if (res.status >= 200 && res.status < 300 && res.bytes) return res.bytes
+    throw errorOf(res)
   }
 
   /**
@@ -255,7 +304,7 @@ export class GraphClient {
     const res = await this.request('PUT', `/me/drive/items/${folderId}:/${encodePath(rel)}:/content?@microsoft.graph.conflictBehavior=${behavior}`, { body: data, headers })
     if (res.status === 412 || res.status === 409 || res.status === 404) return { ok: false, status: res.status }
     if (res.status < 200 || res.status >= 300) throw errorOf(res)
-    return { ok: true, item: res.json as DriveItem }
+    return { ok: true, item: normalItem(res.json as DriveItem) }
   }
 
   /**
@@ -284,7 +333,7 @@ export class GraphClient {
         }
         if (part.status === 200 || part.status === 201) {
           landed = true
-          return { ok: true, item: part.json as DriveItem }
+          return { ok: true, item: normalItem(part.json as DriveItem) }
         }
         // The version or the name checked again when the last part lands.
         if (part.status === 412 || part.status === 409) return { ok: false, status: part.status }
@@ -340,7 +389,7 @@ export class GraphClient {
         // Made meanwhile by someone else: take theirs.
         if (res.status === 409) item = await this.itemUnder(folderId, sub)
         else if (res.status < 200 || res.status >= 300) throw errorOf(res)
-        else item = res.json as DriveItem
+        else item = normalItem(res.json as DriveItem)
       }
       if (!item) throw new GraphError(404, 'itemNotFound', `Nie udało się utworzyć folderu ${sub} na OneDrive.`)
       parent = item.id

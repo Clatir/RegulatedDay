@@ -8,7 +8,7 @@ import { placeLogical } from '@shared/time/day'
 import { useVfs } from '../../src/mobile/node/fs'
 import { MemoryPersistence, Vfs } from '../../src/mobile/vfs/vfs'
 import { MemorySyncPersistence } from '../../src/mobile/sync/state'
-import { GraphClient } from '../../src/mobile/sync/graph'
+import { GraphClient, idOf } from '../../src/mobile/sync/graph'
 import type { Http } from '../../src/mobile/sync/http'
 import { NetworkError } from '../../src/mobile/sync/http'
 import { LOG_WINDOW_DAYS, MIRROR, RootGoneError, SyncEngine, absOf, copyStamp, isOwnFile, mirrored, syncedPath, uploaded } from '../../src/mobile/sync/engine'
@@ -144,6 +144,85 @@ describe('telefon: pierwsza kopia folderu z OneDrive', () => {
     expect(progress.at(-1)).toEqual([4, 4])
     expect(local(REQ)).toBe(s.drive.read(`${FOLDER}/${REQ}`))
     expect(s.vfs.dirtyEntries()).toEqual([])
+  })
+
+  it('OneDrive Personal: identyfikatory delty małymi literami, bez linków pobrania – pełna kopia, potem zmiany (T4373, T4374)', async () => {
+    s.drive.personal = true
+    await s.engine.pull()
+    expect(mirrorFiles()).toEqual(['.presence/pca.json', paths.log(DAY, 'pca'), 'rd.json', REQ].sort())
+    expect(local('rd.json')).toBe(s.drive.read(`${FOLDER}/rd.json`))
+    // A change there comes; a change here goes up and is not taken for another item's file when it comes back.
+    s.drive.put(`${FOLDER}/${REQ}`, record('b'))
+    await s.engine.pull()
+    expect(local(REQ)).toBe(record('b'))
+    await writeHere(REQ, record('c'))
+    await s.engine.push()
+    await s.engine.pull()
+    expect(s.drive.read(`${FOLDER}/${REQ}`)).toBe(record('c'))
+    expect(mirrorFiles().filter((f) => f.includes('-IPHONE-'))).toEqual([])
+    expect(s.vfs.dirtyEntries()).toEqual([])
+  })
+
+  it('stan zapisany przed T4373 (identyfikatory jak przyszły): po aktualizacji zmiany, przeniesienia i usunięcia dalej trafiają (przegląd)', async () => {
+    s.drive.put(`${FOLDER}/days/2026/a.json`, '{}')
+    await s.engine.pull()
+    // The ids the old version kept: as the item endpoint gave them (upper case).
+    const up = (id: string) => id.toUpperCase()
+    const folders = await s.state.loadFolders()
+    await s.state.saveFolders(folders.map((f) => ({ ...f, id: up(f.id), parentId: f.parentId && up(f.parentId) })), folders.map((f) => f.id))
+    for (const e of s.vfs.entriesUnder(MIRROR)) if (e.meta) await s.vfs.setMeta(e.path, { ...e.meta, id: up(e.meta.id) })
+    s.drive.personal = true
+    const engine = await engineFor(s)
+    s.drive.put(`${FOLDER}/days/2026/a.json`, '{"b":1}')
+    s.drive.rename(`${FOLDER}/${REQ}`, `${FOLDER}/${paths.record("request", "r2")}`)
+    s.drive.remove(`${FOLDER}/.presence/pca.json`)
+    await engine.pull()
+    expect(local('days/2026/a.json')).toBe('{"b":1}')
+    expect(local(paths.record('request', 'r2'))).toBe(record('a'))
+    expect(local(REQ)).toBeNull()
+    expect(local('.presence/pca.json')).toBeNull()
+    expect((await s.state.loadFolders()).every((f) => f.id === idOf(f.id))).toBe(true)
+  })
+
+  it('identyfikator: wielkość liter i zera wiodące części dysku bez znaczenia; nowe identyfikatory bez zmian (T4373)', () => {
+    expect(idOf('0D4648F06C91D9D3!123')).toBe(idOf('d4648f06c91d9d3!123'))
+    expect(idOf('D4648F06C91D9D3D!s1A2b')).toBe('d4648f06c91d9d3d!s1a2b')
+    expect(idOf('01BYE5RZ6QN3ZWBTUFOFD3GSPGOHDJD36K')).toBe('01bye5rz6qn3zwbtufofd3gspgohdjd36k')
+  })
+
+  it('plik bez linku pobrania ani w elemencie: treść przez /content z tokenem (T4374)', async () => {
+    const strip: Http = async (req) => {
+      const res = await s.drive.http(req)
+      if (res.json && typeof res.json === 'object') {
+        const j = res.json as { value?: Array<Record<string, unknown>> } & Record<string, unknown>
+        delete j['@microsoft.graph.downloadUrl']
+        for (const v of j.value ?? []) delete v['@microsoft.graph.downloadUrl']
+      }
+      return res
+    }
+    const engine = await engineFor(s, { http: strip })
+    await engine.pull()
+    expect(local('rd.json')).toBe(s.drive.read(`${FOLDER}/rd.json`))
+    expect(s.drive.log.some((l) => /^GET \/me\/drive\/items\/[^/]+\/content$/.test(l))).toBe(true)
+  })
+
+  it('/content odrzucone w WebView (CORS – brak połączenia): błąd pliku, reszta folderu przychodzi (przegląd T4374)', async () => {
+    const strip: Http = async (req) => {
+      if (/\/content$/.test(new URL(req.url).pathname)) throw new NetworkError('Load failed')
+      const res = await s.drive.http(req)
+      const j = res.json as ({ value?: Array<Record<string, unknown>> } & Record<string, unknown>) | undefined
+      const name = (v: Record<string, unknown>) => v.name === 'rd.json'
+      if (j && typeof j === 'object') {
+        if (name(j)) delete j['@microsoft.graph.downloadUrl']
+        for (const v of j.value ?? []) if (name(v)) delete v['@microsoft.graph.downloadUrl']
+      }
+      return res
+    }
+    const engine = await engineFor(s, { http: strip })
+    const res = await engine.pull()
+    expect(res.failed.map((f) => f.rel)).toEqual(['rd.json'])
+    expect(local(REQ)).toBe(record('a'))
+    expect(local('rd.json')).toBeNull()
   })
 
   it('strony delty i kolejność (dziecko przed nowym rodzicem) nie mają znaczenia', async () => {
@@ -568,7 +647,7 @@ describe('telefon: zmiany folderów w jednej delcie (przegląd TEL2)', () => {
     await engine.pull()
     expect(local(REQ)).toBe(record('nowy element'))
     expect(seen.filter((x) => x.rels.includes(REQ)).map((x) => x.after)).toEqual([record('nowy element')])
-    expect(s.vfs.get(absOf(REQ))!.meta!.id).toBe(s.drive.find(`${FOLDER}/${REQ}`)!.id)
+    expect(s.vfs.get(absOf(REQ))!.meta!.id).toBe(idOf(s.drive.find(`${FOLDER}/${REQ}`)!.id))
     // Replaced again and the new one gone before its download: removed here as well.
     s.drive.remove(`${FOLDER}/${REQ}`)
     const third = s.drive.put(`${FOLDER}/${REQ}`, record('trzeci'))
@@ -722,8 +801,8 @@ describe('telefon: przeniesienia, zastąpienia i ponowienia w jednej delcie (prz
       await s.engine.pull()
       expect(local(R2)).toBe(record('trzy'))
       expect(local(R3)).toBe(record('dwa'))
-      expect(s.vfs.get(absOf(R2))!.meta!.id).toBe(idAt(R2))
-      expect(s.vfs.get(absOf(R3))!.meta!.id).toBe(idAt(R3))
+      expect(s.vfs.get(absOf(R2))!.meta!.id).toBe(idOf(idAt(R2)))
+      expect(s.vfs.get(absOf(R3))!.meta!.id).toBe(idOf(idAt(R3)))
       s.drive.put(`${FOLDER}/${R2}`, record('trzy-b'))
       await s.engine.pull()
       expect(local(R2)).toBe(record('trzy-b'))
@@ -741,8 +820,8 @@ describe('telefon: przeniesienia, zastąpienia i ponowienia w jednej delcie (prz
       expect(local(R2)).toBeNull()
       expect(local(R3)).toBe(record('dwa'))
       expect(local(R4)).toBe(record('trzy'))
-      expect(s.vfs.get(absOf(R3))!.meta!.id).toBe(idAt(R3))
-      expect(s.vfs.get(absOf(R4))!.meta!.id).toBe(idAt(R4))
+      expect(s.vfs.get(absOf(R3))!.meta!.id).toBe(idOf(idAt(R3)))
+      expect(s.vfs.get(absOf(R4))!.meta!.id).toBe(idOf(idAt(R4)))
     })
   }
 
@@ -758,7 +837,7 @@ describe('telefon: przeniesienia, zastąpienia i ponowienia w jednej delcie (prz
     expect(res.copies).toEqual([copy])
     expect(local(REQ)).toBe(record('dwa'))
     expect(local(copy)).toBe(record('telefon'))
-    expect(s.vfs.get(absOf(REQ))!.meta!.id).toBe(idAt(REQ))
+    expect(s.vfs.get(absOf(REQ))!.meta!.id).toBe(idOf(idAt(REQ)))
     expect(s.vfs.get(absOf(REQ))!.meta!.id).not.toBe(oldId)
     await s.engine.push()
     expect(s.drive.read(`${FOLDER}/${copy}`)).toBe(record('telefon'))
@@ -778,7 +857,7 @@ describe('telefon: przeniesienia, zastąpienia i ponowienia w jednej delcie (prz
     expect(local(copy)).toBe(record('telefon'))
     expect(local(REQ)).toBe(record('dwa zmienione'))
     expect(local(R2)).toBeNull()
-    expect(s.vfs.get(absOf(REQ))!.meta!.id).toBe(idAt(REQ))
+    expect(s.vfs.get(absOf(REQ))!.meta!.id).toBe(idOf(idAt(REQ)))
   })
 
   it('nowy plik telefonu (jeszcze niewysłany) w miejscu, na które komputer przemianował inny: kopia, nie utrata', async () => {
@@ -849,7 +928,7 @@ describe('telefon: przeniesienia, zastąpienia i ponowienia w jednej delcie (prz
       s.drive.restore(old, `${FOLDER}/${back}`)
       await s.engine.pull()
       expect(local(back)).toBe(record('a'))
-      expect(s.vfs.get(absOf(back))!.meta!.id).toBe(old)
+      expect(s.vfs.get(absOf(back))!.meta!.id).toBe(idOf(old))
       if (back !== REQ) expect(local(REQ)).toBeNull()
       // Still the live file: a change made on the phone goes to it.
       await s.vfs.writeFile(absOf(back), record('telefon'))

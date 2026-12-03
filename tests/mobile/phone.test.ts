@@ -191,6 +191,55 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
     expect(await phone.retryFirstSync()).toBe(true)
   })
 
+  it('OneDrive Personal (identyfikatory w dwóch wielkościach liter, delta bez linków): pierwsza kopia i otwarcie folderu (T4373, T4374)', async () => {
+    drive.personal = true
+    await connect()
+    expect(host.hasFolder()).toBe(true)
+    expect(state().folder?.path).toBe(A)
+  })
+
+  it('pierwsza kopia przeszła cała, a bez rd.json: ponowienie zaczyna od nowa, nie od zapamiętanej delty (T4375)', async () => {
+    await signedIn()
+    const rd = drive.find(`${A}/rd.json`)!.id
+    drive.hiddenFromDelta.add(rd)
+    expect(await phone.chooseFolder(foundAt(A))).toBe(false)
+    expect(state().message).toMatch(/nie ma pliku rd\.json/)
+    expect(host.hasFolder()).toBe(false)
+    // OneDrive unchanged since: only a copy started anew brings the file.
+    drive.hiddenFromDelta.delete(rd)
+    expect(await phone.retryFirstSync()).toBe(true)
+    expect(host.hasFolder()).toBe(true)
+    expect(state().phase).toBe('ready')
+  })
+
+  it('pierwsza kopia bez rd.json, a w kopii zmiana telefonu: ponowienie niczego nie czyści (przegląd T4375)', async () => {
+    await signedIn()
+    const rd = drive.find(`${A}/rd.json`)!.id
+    drive.hiddenFromDelta.add(rd)
+    expect(await phone.chooseFolder(foundAt(A))).toBe(false)
+    const fs = await import('../../src/mobile/node/fs')
+    fs.mkdirSync('/rd/requests', { recursive: true })
+    fs.writeFileSync('/rd/requests/z-telefonu.json', '{"id":"z-telefonu"}')
+    drive.hiddenFromDelta.delete(rd)
+    expect(await phone.retryFirstSync()).toBe(false)
+    expect(fs.existsSync('/rd/requests/z-telefonu.json')).toBe(true)
+  })
+
+  it('folder zapamiętany z identyfikatorem wielkimi literami i ten sam z listy: powrót do niego, bez nowej kopii (T4373)', async () => {
+    await connect()
+    const folder = state().folder!
+    phone.usePhone.setState({ folder: { ...folder, id: folder.id.toUpperCase() } })
+    const phases: string[] = []
+    const off = phone.usePhone.subscribe((s, prev) => s.phase !== prev.phase && phases.push(s.phase))
+    phone.changeFolder()
+    await vi.waitFor(() => expect(state().found?.length).toBe(2))
+    expect(await phone.chooseFolder(foundAt(A))).toBe(true)
+    off()
+    // Back to it – no first copy (`first-sync`) over a cleared mirror.
+    expect(phases).toEqual(['folder', 'ready'])
+    expect(host.hub?.status).toBe('open')
+  })
+
   it('inny folder: zmiany telefonu i jego obecność „closed” idą na OneDrive starego folderu, zanim kopia zniknie', async () => {
     await connect()
     await host.check()

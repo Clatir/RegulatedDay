@@ -12,7 +12,7 @@ import { useVfs } from './node/fs'
 import { MemoryPersistence, Vfs } from './vfs/vfs'
 import { IdbSyncPersistence, IdbVfsPersistence, openPhoneDb } from './vfs/idb'
 import { MemorySyncPersistence, type SyncPersistence } from './sync/state'
-import { AuthError, GraphClient, GraphError } from './sync/graph'
+import { AuthError, GraphClient, GraphError, idOf } from './sync/graph'
 import { NetworkError } from './sync/http'
 import { SyncEngine, syncedPath } from './sync/engine'
 import { SyncScheduler, type SyncStatus } from './sync/scheduler'
@@ -355,12 +355,12 @@ export async function chooseFolder(found: FoundFolder, opts: { discard?: boolean
   try {
     const prev = usePhone.getState().folder
     const folder: PhoneFolder = { id: found.id, name: found.name, path: found.path }
-    if (prev && prev.id === found.id && c.host.hasFolder()) {
+    if (prev && idOf(prev.id) === idOf(found.id) && c.host.hasFolder()) {
       await c.platform.kv.set(FOLDER_KEY, JSON.stringify(folder))
       set({ folder, busy: false, discard: null, back: false, phase: 'ready', message: readyMessage(c) })
       return c.host.hub ? true : openFolder(folder)
     }
-    if (prev && prev.id !== found.id) {
+    if (prev && idOf(prev.id) !== idOf(found.id)) {
       if (!opts.discard) {
         // The whole run asked for now (not the one under way): what was made up to this moment goes up first (T4093).
         await syncNow()
@@ -387,8 +387,16 @@ async function firstSync(folder: PhoneFolder): Promise<boolean> {
   set({ phase: 'first-sync', message: null, sync: { ...IDLE, state: 'syncing', progress: { done: 0, total: 0 } } })
   // A sync still running over the mirror (a first copy that failed and its folder's) ends first.
   await stopSync()
-  const engine = new SyncEngine({ vfs: c.vfs, graph: c.graph, state: c.state, rootId: folder.id })
   try {
+    // A copy listed whole before that brought no `rd.json` (the ids in two cases, T4373; T4375): its marks and its delta
+    // link would bring nothing again – it starts anew. Only a copy never opened and with nothing to send: a copy broken
+    // off (no delta link yet) goes on from what it fetched; a folder open, or with changes of this phone, is never cleared
+    // here (another folder and signing out ask first – T4178).
+    if (!c.host.hasFolder() && !c.host.hub && c.vfs.dirtyEntries().length === 0 && (await c.state.get<string>('deltaLink'))) {
+      await c.vfs.reset()
+      await c.state.clear()
+    }
+    const engine = new SyncEngine({ vfs: c.vfs, graph: c.graph, state: c.state, rootId: folder.id })
     await engine.init()
     await engine.pull((done, total) => set({ sync: { ...IDLE, state: 'syncing', progress: { done, total } } }))
     if (!c.host.hasFolder()) throw new Error('Po pobraniu w folderze nie ma pliku rd.json – sprawdź folder na komputerze.')
