@@ -107,7 +107,12 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     na gałęzi `claude/przeglad-telefonu` (drzewo `wprzeglad`), naprawy od T4390.
     **Przegląd 3.12 zrobiony** (`fa5417cc`, gałąź `claude/przeglad-telefonu` scalona tutaj): raport `docs/przeglad-telefonu-wyniki.md` – 46 potwierdzone
     (P-1 critical, P-2…P-6 high), testy w `docs/przeglad-telefonu-testy/`, odpowiedzi użytkownika – D834–D849, OneDrive sprawdzony skryptem; P-44 – licznik AltStore jest.
-    Dalej: naprawy TELN1–TELN3 (`docs/plan.md`, T4400–T4489; koordynuje sesja przeglądu – zgoda użytkownika 3.12 na kroki 3–6 raportu); użytkownik –
+    Pozostałe pytania – D850–D882 (3.12 17:15); chowanie paneli „Dziś” – D883, zadanie TELN4 (`docs/dzis-chowanie-paneli.md`).
+    **Naprawy W TOKU (od 3.12 ok. 18:15, PC, koordynuje sesja `wtel` – przejęte od sesji przeglądu na laptopie):** drzewa `.claude/worktrees/wn1…wn3`
+    (gałęzie `claude/telefon-n1…n3` od 8035f6f4, własne `npm ci`), wykonawcy według kolumny „Wykonawca”; grupa 1: TELN1 P-3, P-1, P-2; TELN2 P-4, P-20,
+    P-38; TELN3 P-44, P-43 i części techniczne P-23, P-31, P-24, P-28, P-39. Commity i `/code-review` robi koordynator; scalanie do `claude/telefon`
+    1 → 2 → 3 (każda najpierw łączy `claude/telefon`), potem TELN4. Strażnik wznowienia: cron sesji co godzinę (:17).
+    Dalej: kolejne grupy TELN według „Podział napraw” w raporcie; użytkownik –
     odbiór D826–D832 na iPhonie (chowanie góry: czy WKWebView daje `touchmove` przy przewijaniu – T4388), TEL-x (`docs/odbior.md`), kroki 9–10 raportu;
     potem CHANGELOG 1.48.0 (propozycja w raporcie TEL7b), PR `claude/telefon` → `main` i wydanie.
     Uwagi na później: `keydown` jako działanie (T4046), PC `noteInput` – `firstPresence` przed zapisem; „Kopiuj tutaj” po upuszczeniu (TEL6); `tests/fs/attachments.test.ts` i `tests/mobile/host.test.ts` (ponowienie powiadomienia) niestabilne pod obciążeniem.
