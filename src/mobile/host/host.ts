@@ -13,7 +13,7 @@ import type { AppInfo, AttachmentOpen, AutostartState, BarScreens, QuickAddManyR
 import { blockName } from '@shared/blockName'
 import { marketDay } from '@shared/calendar/holidays'
 import { paths, SETTINGS_FILE } from '@shared/data/paths'
-import { attachmentFileRel, attachmentFrom, attachmentRel } from '@shared/model/attachment'
+import { attachmentFileRel, attachmentFrom, attachmentRel, type Attachment } from '@shared/model/attachment'
 import { snapshotOf } from '@shared/engine/context'
 import { casesFrom } from '@shared/engine/cases'
 import { DEFAULT_MACHINE_PREFS, machinePrefsFrom, NOTICE_KINDS, patchMachinePrefs, type MachinePrefs, type NoticeKind } from '@shared/machine'
@@ -29,10 +29,11 @@ import { UPDATES_OFF } from '@shared/updateView'
 import { noFolderView, type WidgetView } from '@shared/widget'
 import { dataApi, type DataApi } from '../../main/data/dataApi'
 import type { DataFolder } from '../../main/data/folder'
+import { ATTACH_MAX, GONE_TEXT } from '../../main/data/attachments'
 import { DataHub, type HubOptions } from '../../main/data/hub'
 import { planArrangedIpc, planPushedIpc, WidgetEngine } from '../../main/widget'
 import { LOG_WINDOW_DAYS, MIRROR } from '../sync/engine'
-import { NO_PREVIEW_TEXT, previewOf, type PreviewFile } from './preview'
+import { NO_PREVIEW_TEXT, PREVIEW_MAX_BYTES, previewOf, tooBigText, type PreviewFile } from './preview'
 
 /** What only a computer does. */
 export const PC_ONLY = 'To zrobisz na komputerze – na telefonie tej funkcji nie ma.'
@@ -495,31 +496,57 @@ export class PhoneHost {
 
   // ------------------------------------------------------------------ attachments' files (TEL5, T4265)
 
+  /** Where a file is shown: the preview of the app – or, while a preview of a list loads a file (`loadPreview`), the caller. */
+  private sink: ((file: PreviewFile) => void) | null = null
+
   /**
    * An attachment's file of the mirror shown in the app (`AttachmentShell.openPath`'s answer: '' – shown, else the words of why not).
-   * Only an image, a PDF and a text – by the file's name (`previewOf`); the file is read whole (an attachment is at most a few MB).
+   * Only an image, a PDF and a text – by the file's name (`previewOf`); the file is read whole (at most `PREVIEW_MAX_BYTES`).
    */
   private async showFileAt(abs: string): Promise<string> {
     const name = abs.slice(abs.lastIndexOf('/') + 1)
     const how = previewOf(name)
-    if (how.kind === 'none' || !this.d.showFile) return NO_PREVIEW_TEXT
+    const show = this.sink ?? this.d.showFile
+    if (how.kind === 'none' || !show) return NO_PREVIEW_TEXT
     const bytes = new Uint8Array(await readFile(abs))
-    await this.d.showFile({ name, bytes, kind: how.kind, type: how.type })
+    if (bytes.length > PREVIEW_MAX_BYTES) return tooBigText(bytes.length)
+    await show({ name, bytes, kind: how.kind, type: how.type })
     return ''
   }
 
+  /** The attachment of an id as the folder has it now (null – none, removed or unreadable). */
+  private async attachmentOf(id: unknown): Promise<Attachment | null> {
+    const f = this.folder()
+    if (!f || typeof id !== 'string') return null
+    const raw = await f.recordView(attachmentRel(id)).catch(() => undefined)
+    const a = raw ? attachmentFrom(raw) : null
+    return a && a.removedAt == null ? a : null
+  }
+
+  /** Why a file's attachment is not shown here, by its record alone – before anything is downloaded (T4267); null – it can be. */
+  private refusal(a: Attachment): AttachmentOpen | null {
+    const file = a.file
+    if (!file) return null
+    if (previewOf(file.fileName).kind === 'none' || !this.d.showFile) return { id: a.id, ok: false, how: null, code: 'refused', text: NO_PREVIEW_TEXT }
+    if (file.size > PREVIEW_MAX_BYTES) return { id: a.id, ok: false, how: null, code: 'refused', text: tooBigText(file.size) }
+    return null
+  }
+
   /**
-   * An attachment's file is on OneDrive only until it is asked for (T4063): fetched before the hub looks for it. No connection –
+   * An attachment's file is on OneDrive only until it is asked for (T4063): fetched before the hub looks for it – and only when the
+   * mirror does not have it yet (a file already there opens without a connection, T4267), and only a file the app can show, not
+   * above `PREVIEW_MAX_BYTES` (the record says its size): else the answer says so and nothing is downloaded. No connection –
    * the answer says so, the hub is never asked (it would only say the file is not here yet).
    */
   private async ensureAttachment(id: unknown): Promise<AttachmentOpen | null> {
-    const f = this.folder()
     const fetch = this.fetchFile
-    if (!f || !fetch || typeof id !== 'string') return null
-    const raw = await f.recordView(attachmentRel(id)).catch(() => undefined)
-    const a = raw ? attachmentFrom(raw) : null
-    const rel = a && a.removedAt == null ? attachmentFileRel(a) : null
-    if (!rel) return null
+    if (!fetch || typeof id !== 'string') return null
+    const a = await this.attachmentOf(id)
+    const rel = a ? attachmentFileRel(a) : null
+    if (!a || !rel) return null
+    const refused = this.refusal(a)
+    if (refused) return refused
+    if (existsSync(`${MIRROR}/${rel}`)) return null
     try {
       await fetch(rel)
       return null
@@ -527,6 +554,59 @@ export class PhoneHost {
       this.log('warn', `plik załącznika ${id} niepobrany`, e)
       return { id, ok: false, how: null, code: 'failed', text: 'Plik jest tylko na OneDrive – połącz się z internetem, żeby go pobrać.' }
     }
+  }
+
+  /** One attachment opened by the hub's own rules (its checks, then the preview). */
+  private async openOne(id: string): Promise<AttachmentOpen> {
+    return (await this.ensureAttachment(id)) ?? this.data.openAttachment(id)
+  }
+
+  /** The file of an attachment ready to be shown (fetched now if need be), not shown; throws with the words of why it cannot be. */
+  private async loadPreview(id: string): Promise<PreviewFile> {
+    let got: PreviewFile | null = null
+    const before = this.sink
+    this.sink = (f) => void (got = f)
+    try {
+      const r = await this.openOne(id)
+      if (!r.ok || !got) throw new Error(r.text ?? NO_PREVIEW_TEXT)
+      return got
+    } finally {
+      this.sink = before
+    }
+  }
+
+  /**
+   * „Otwórz wszystko (N)” on the phone (T4267): at most `ATTACH_MAX` (as the hub does), one preview of the first file that can be
+   * shown, the others one ‹ › away and fetched only when entered. A link is not opened (opening several would leave the app at
+   * the first); a file without a preview, a too big one or a gone one – its answer says why.
+   */
+  private async openMany(idsIn: unknown): Promise<AttachmentOpen[]> {
+    const ids = Array.isArray(idsIn) ? idsIn.slice(0, ATTACH_MAX) : []
+    const out: AttachmentOpen[] = []
+    const queue: Array<{ id: string; name: string; at: number }> = []
+    for (const id of ids) {
+      const a = await this.attachmentOf(id)
+      const at = out.length
+      if (!a) out.push({ id: String(id), ok: false, how: null, code: 'gone', text: GONE_TEXT })
+      else if (a.kind === 'link') out.push({ id: a.id, ok: false, how: null, code: 'refused', text: 'Linków nie otwieram hurtem – otwórz każdy osobno.' })
+      else {
+        const refused = this.refusal(a)
+        out.push(refused ?? { id: a.id, ok: true, how: 'opened', code: null, text: null })
+        if (!refused) queue.push({ id: a.id, name: a.file?.fileName ?? a.name, at })
+      }
+    }
+    const names = queue.map((q) => q.name)
+    for (let i = 0; i < queue.length; i++) {
+      try {
+        const file = await this.loadPreview(queue[i]!.id)
+        if (queue.length > 1) file.nav = { names, index: i, load: (to: number) => this.loadPreview(queue[to]!.id) }
+        await this.d.showFile?.(file)
+        return out
+      } catch (e) {
+        out[queue[i]!.at] = { id: queue[i]!.id, ok: false, how: null, code: 'failed', text: e instanceof Error ? e.message : String(e) }
+      }
+    }
+    return out
   }
 
   // ------------------------------------------------------------------ this phone's preferences
@@ -579,12 +659,8 @@ export class PhoneHost {
         await this.ensureLogs(Array.isArray(dates) ? dates.map(String) : [], false)
         return data.daysView(dates, opts)
       }),
-      openAttachment: call(async (id: string) => (await this.ensureAttachment(id)) ?? data.openAttachment(id)),
-      openAttachments: call(async (ids: string[]) => {
-        const out: AttachmentOpen[] = []
-        for (const id of Array.isArray(ids) ? ids : []) out.push((await this.ensureAttachment(id)) ?? (await data.openAttachment(id)))
-        return out
-      }),
+      openAttachment: call((id: string) => this.openOne(id)),
+      openAttachments: call((ids: string[]) => this.openMany(ids)),
       appInfo: call(() => this.appInfo()),
       setNightInstall: call(() => this.appInfo()),
       prefs: call(() => this.prefs),

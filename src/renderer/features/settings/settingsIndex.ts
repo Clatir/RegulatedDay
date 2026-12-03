@@ -19,6 +19,10 @@ export interface SettingField {
   keys?: string
   /** Only with the data folder open, though its section is there without it (the CSV export, the list of backups). */
   needsData?: boolean
+  /** Only a computer has it (T4267): the phone neither shows nor finds it, though its section is there (the autostart, the scale…). */
+  pcOnly?: boolean
+  /** The title on the phone, where the computer's names Windows (T4267). */
+  phoneTitle?: string
 }
 
 /** Words only searched, of the sections (their titles are searched anyway). */
@@ -32,6 +36,9 @@ export const SECTION_KEYS: Readonly<Record<string, string>> = {
   'settings-machine': 'autostart skala jasność animacje nagrania',
   'settings-info': 'wersja'
 }
+
+/** The same on the phone, where the part of a computer is gone (T4267). */
+const PHONE_SECTION_KEYS: Readonly<Record<string, string>> = { 'settings-machine': 'jasność animacje przyciemnienie', 'settings-notices': 'przypomnienia' }
 
 /** What the page has besides the generated fields: the day types' table, the modules, this computer's, the data, the updates. */
 const LISTED: readonly SettingField[] = [
@@ -47,15 +54,15 @@ const LISTED: readonly SettingField[] = [
   { id: 'field-on-top', title: 'Zawsze na wierzchu', section: 'settings-bar', keys: 'nad oknami panel' },
   { id: 'field-modes', title: 'Tryb sesji i tryb zajęć', section: 'settings-bar', keys: 'zwarty przygaszony' },
   { id: 'field-bar-pulse', title: 'Pulsowanie paska', section: 'settings-bar', keys: 'animacja koniec bloku' },
-  { id: 'field-notices', title: 'Powiadomienia Windows', section: 'settings-notices', keys: 'rezerwa energia sesja zajęcia dojazd twardy koniec projektów przypomnienia plan poranny rytuał' },
-  { id: 'field-sound', title: 'Dźwięk', section: 'settings-notices', keys: 'głośność' },
-  { id: 'field-autostart', title: 'Uruchamiaj z Windows', section: 'settings-machine', keys: 'autostart' },
-  { id: 'field-quick-key', title: 'Skrót szybkiego zapisu', section: 'settings-machine', keys: 'skrzynka klawisz' },
-  { id: 'field-hide-capture', title: 'Na nagraniach ekranu', section: 'settings-machine', keys: 'ukryte udostępnianie' },
-  { id: 'field-zoom', title: 'Skala interfejsu', section: 'settings-machine', keys: 'rozmiar powiększenie' },
+  { id: 'field-notices', title: 'Powiadomienia Windows', phoneTitle: 'Powiadomienia', section: 'settings-notices', keys: 'rezerwa energia sesja zajęcia dojazd twardy koniec projektów przypomnienia plan poranny rytuał' },
+  { id: 'field-sound', title: 'Dźwięk', section: 'settings-notices', keys: 'głośność', pcOnly: true },
+  { id: 'field-autostart', title: 'Uruchamiaj z Windows', section: 'settings-machine', keys: 'autostart', pcOnly: true },
+  { id: 'field-quick-key', title: 'Skrót szybkiego zapisu', section: 'settings-machine', keys: 'skrzynka klawisz', pcOnly: true },
+  { id: 'field-hide-capture', title: 'Na nagraniach ekranu', section: 'settings-machine', keys: 'ukryte udostępnianie', pcOnly: true },
+  { id: 'field-zoom', title: 'Skala interfejsu', section: 'settings-machine', keys: 'rozmiar powiększenie', pcOnly: true },
   { id: 'field-brightness', title: 'Jasność', section: 'settings-machine', keys: 'przyciemnienie' },
   { id: 'field-animations', title: 'Animacje', section: 'settings-machine' },
-  { id: 'field-stationary', title: 'Zajęcia stacjonarne', section: 'settings-machine', keys: 'komputer na zajęciach' },
+  { id: 'field-stationary', title: 'Zajęcia stacjonarne', section: 'settings-machine', keys: 'komputer na zajęciach', pcOnly: true },
   { id: 'field-data-folder', title: 'Folder danych', section: 'settings-data', keys: 'OneDrive przypnij kreator' },
   { id: 'field-csv', title: 'Eksport CSV', section: 'settings-data', needsData: true },
   { id: 'field-backups', title: 'Kopie zapasowe', section: 'settings-data', keys: 'przywróć kopia', needsData: true },
@@ -86,9 +93,19 @@ export function needsDataFolder(id: string): boolean {
  * keeps them all (a pick of one that is not there ends with a message).
  */
 export function settingRecords(dataOpen = true, phone = false): SearchRecord[] {
-  // The phone has no sections of a computer (D812, TEL5): neither they nor their fields are found.
+  // The phone has no sections of a computer (D812, TEL5): neither they nor their fields are found; in the ones it shares (the notices,
+  // the look) only the fields it uses, under its own titles (T4267).
   const there = (section: string) => (dataOpen || !sectionOf(section)?.needsData) && !(phone && sectionOf(section)?.pcOnly)
-  const sections = SETTINGS_SECTIONS.filter((s) => there(s.id)).map((s): SearchRecord => ({ kind: 'setting', id: s.id, title: s.title, hint: 'w ustawieniach', ...(SECTION_KEYS[s.id] ? { keys: SECTION_KEYS[s.id] } : {}) }))
-  const fields = SETTING_FIELDS.filter((f) => there(f.section) && (dataOpen || !f.needsData)).map((f): SearchRecord => ({ kind: 'setting', id: f.id, title: f.title, hint: `w ustawieniach · ${sectionOf(f.section)?.title ?? ''}`, ...(f.keys ? { keys: f.keys } : {}) }))
+  const titleOf = (section: string) => {
+    const s = sectionOf(section)
+    return phone && s?.phoneTitle ? s.phoneTitle : (s?.title ?? '')
+  }
+  const sections = SETTINGS_SECTIONS.filter((s) => there(s.id)).map((s): SearchRecord => {
+    const keys = phone && s.id in PHONE_SECTION_KEYS ? PHONE_SECTION_KEYS[s.id] : SECTION_KEYS[s.id]
+    return { kind: 'setting', id: s.id, title: titleOf(s.id), hint: 'w ustawieniach', ...(keys ? { keys } : {}) }
+  })
+  const fields = SETTING_FIELDS.filter((f) => there(f.section) && (dataOpen || !f.needsData) && !(phone && f.pcOnly)).map(
+    (f): SearchRecord => ({ kind: 'setting', id: f.id, title: phone && f.phoneTitle ? f.phoneTitle : f.title, hint: `w ustawieniach · ${titleOf(f.section)}`, ...(f.keys ? { keys: f.keys } : {}) })
+  )
   return [...sections, ...fields]
 }

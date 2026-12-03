@@ -3,7 +3,7 @@
  * (strona, SVG, program, dokument pakietu biurowego) „na komputerze”.
  */
 import { describe, expect, it } from 'vitest'
-import { NO_PREVIEW_TEXT, previewOf } from '../../src/mobile/host/preview'
+import { NO_PREVIEW_TEXT, TEXT_CUT_LINE, previewOf, previewText } from '../../src/mobile/host/preview'
 
 describe('T4265: podgląd załącznika po nazwie pliku', () => {
   it('obraz, PDF i tekst – tak; strona, SVG, program i dokument pakietu biurowego – „na komputerze”', () => {
@@ -13,5 +13,18 @@ describe('T4265: podgląd załącznika po nazwie pliku', () => {
     expect(previewOf('notatka.txt')).toEqual({ kind: 'text', type: 'text/plain' })
     for (const name of ['strona.html', 'rysunek.svg', 'setup.exe', 'raport.docx', 'bez-rozszerzenia']) expect(previewOf(name).kind, name).toBe('none')
     expect(NO_PREVIEW_TEXT).toContain('na komputerze')
+  })
+})
+
+describe('T4267: tekst w podglądzie', () => {
+  it('ucięty w środku znaku UTF-8 – bez znaku zastępczego, z informacją o cięciu', () => {
+    const bytes = new TextEncoder().encode('aż'.repeat(10))
+    // „ż” has two bytes: a cut after the first of them leaves it out whole.
+    const cutInside = previewText(bytes, 2)
+    expect(cutInside).toEqual({ text: 'a', cut: true })
+    expect(cutInside.text).not.toContain('�')
+    expect(previewText(bytes, 3)).toEqual({ text: 'aż', cut: true })
+    expect(previewText(bytes)).toEqual({ text: 'aż'.repeat(10), cut: false })
+    expect(TEXT_CUT_LINE).toContain('całość na komputerze')
   })
 })

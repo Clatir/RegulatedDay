@@ -3,7 +3,7 @@
  * their labels, the same index as Ctrl K (`settingRecords`); Enter or a click scrolls to the field – and under it the table of
  * contents: the six groups, each with its sections, one click to a section.
  */
-import { useMemo, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { buildIndex, queryWords, searchIndex, type SearchRecord } from '@shared/search'
 import { useCompact } from '../../components/compact'
 import { cx } from '../../components/ui'
@@ -92,28 +92,44 @@ export function SettingsToc({ items }: { items: readonly SettingsItem[] }) {
   // The phone (TEL5, T4256): the spis folded under one line – a spis of twenty names would be the first screen.
   const compact = useCompact()
   const [open, setOpen] = useState(false)
+  // A pick from the folded spis (T4267): the list closes first, the page is scrolled after it is drawn again – scrolling while the list is still
+  // there takes its height into the way (iOS goes too far); the box of the page is the first thing that moves.
+  const pending = useRef<string | null>(null)
+  useEffect(() => {
+    const id = pending.current
+    if (open || id == null) return
+    pending.current = null
+    const frame = requestAnimationFrame(() => scrollToSetting(id))
+    return () => cancelAnimationFrame(frame)
+  }, [open])
   if (compact)
     return (
       <div className="flex flex-col gap-1.5">
         <button type="button" className="btn self-start" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="settings-toc-toggle">
           Spis ustawień {open ? '▾' : '▸'}
         </button>
-        {open && <SettingsTocList items={items} onPick={() => setOpen(false)} />}
+        {open && <SettingsTocList
+            items={items}
+            onPick={(id) => {
+              pending.current = id
+              setOpen(false)
+            }}
+          />}
       </div>
     )
   return <SettingsTocList items={items} />
 }
 
-function SettingsTocList({ items, onPick }: { items: readonly SettingsItem[]; onPick?: () => void }) {
+function SettingsTocList({ items, onPick }: { items: readonly SettingsItem[]; onPick?: (id: string) => void }) {
   return (
     <nav className="flex flex-wrap gap-x-3 gap-y-1.5 md:flex-col md:gap-1.5" aria-label="Spis ustawień">
       {items.map((i) =>
         i.type === 'group' ? (
-          <button key={`g-${i.group.id}`} type="button" className="text-left text-[12.5px] md:mt-2 md:first:mt-0 font-medium text-fg hover:text-lamp" onClick={() => (onPick?.(), scrollToSetting(`settings-group-${i.group.id}`))} data-testid={`toc-group-${i.group.id}`}>
+          <button key={`g-${i.group.id}`} type="button" className="text-left text-[12.5px] md:mt-2 md:first:mt-0 font-medium text-fg hover:text-lamp" onClick={() => (onPick ? onPick(`settings-group-${i.group.id}`) : scrollToSetting(`settings-group-${i.group.id}`))} data-testid={`toc-group-${i.group.id}`}>
             {i.group.title}
           </button>
         ) : (
-          <button key={i.section.id} type="button" className="text-left text-[12px] md:pl-3 text-muted hover:text-fg" onClick={() => (onPick?.(), scrollToSetting(i.section.id))} data-testid={`toc-${i.section.id}`}>
+          <button key={i.section.id} type="button" className="text-left text-[12px] md:pl-3 text-muted hover:text-fg" onClick={() => (onPick ? onPick(i.section.id) : scrollToSetting(i.section.id))} data-testid={`toc-${i.section.id}`}>
             {i.section.title}
           </button>
         )

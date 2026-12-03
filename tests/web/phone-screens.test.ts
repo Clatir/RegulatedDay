@@ -32,7 +32,10 @@ beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
 
-const PC_ONLY_SECTIONS = ['settings-bar', 'settings-notices', 'settings-machine', 'settings-data', 'settings-updates', 'settings-info']
+const PC_ONLY_SECTIONS = ['settings-bar', 'settings-data', 'settings-updates', 'settings-info']
+/** T4267: sekcje, które telefon ma w części (powiadomienia per rodzaj, jasność i animacje okna); reszta pól – tylko komputer. */
+const SHARED_SECTIONS = ['settings-notices', 'settings-machine']
+const PC_ONLY_FIELDS = ['field-sound', 'field-autostart', 'field-quick-key', 'field-hide-capture', 'field-zoom', 'field-stationary']
 
 let root: Root | null = null
 let host: HTMLElement | null = null
@@ -92,10 +95,13 @@ describe('D812: ustawienia na telefonie', () => {
     const phone = settingsItems(true, true)
     const ids = phone.flatMap((i) => (i.type === 'section' ? [i.section.id] : []))
     for (const id of PC_ONLY_SECTIONS) expect(ids).not.toContain(id)
+    for (const id of SHARED_SECTIONS) expect(ids).toContain(id)
     expect(ids).toContain('settings-computers')
-    expect(phone.some((i) => i.type === 'group' && i.group.id === 'bar')).toBe(false)
+    expect(phone.find((i) => i.type === 'group' && i.group.id === 'bar')).toMatchObject({ group: { title: 'Powiadomienia i wygląd' } })
+    expect(phone.flatMap((i) => (i.type === 'section' && SHARED_SECTIONS.includes(i.section.id) ? [i.section.title] : []))).toEqual(['Powiadomienia', 'Wygląd'])
     const pc = settingsItems(true).flatMap((i) => (i.type === 'section' ? [i.section.id] : []))
-    for (const id of PC_ONLY_SECTIONS) expect(pc).toContain(id)
+    for (const id of [...PC_ONLY_SECTIONS, ...SHARED_SECTIONS]) expect(pc).toContain(id)
+    expect(settingsItems(true).find((i) => i.type === 'group' && i.group.id === 'bar')).toMatchObject({ group: { title: 'Pasek i powiadomienia' } })
     expect(
       SETTINGS_GROUPS.flatMap((g) => g.sections)
         .filter((s) => s.pcOnly)
@@ -105,16 +111,28 @@ describe('D812: ustawienia na telefonie', () => {
 
   it('szukanie ustawień nie zna pól tylko komputera (autostart, pasek, kopie, wersja), komputer – zna', () => {
     const phone = settingRecords(true, true).map((r) => r.id)
-    for (const id of ['field-autostart', 'field-bar', 'field-backups', 'field-version', 'field-zoom', 'settings-machine']) expect(phone, id).not.toContain(id)
+    for (const id of ['field-bar', 'field-backups', 'field-version', ...PC_ONLY_FIELDS]) expect(phone, id).not.toContain(id)
+    // T4267: powiadomienia per rodzaj, jasność i animacje telefon ma – pod swoimi nazwami, bez Windows.
+    for (const id of ['settings-notices', 'settings-machine', 'field-notices', 'field-brightness', 'field-animations']) expect(phone, id).toContain(id)
     expect(phone).toContain('field-module-energy')
+    const named = settingRecords(true, true)
+    expect(named.find((r) => r.id === 'field-notices')).toMatchObject({ title: 'Powiadomienia', hint: 'w ustawieniach · Powiadomienia' })
+    expect(named.find((r) => r.id === 'settings-machine')?.title).toBe('Wygląd')
+    expect(named.filter((r) => ['settings-notices', 'settings-machine', 'field-notices', 'field-brightness', 'field-animations'].includes(r.id)).some((r) => /Windows|komputer/i.test(`${r.title} ${r.hint ?? ''} ${r.keys ?? ''}`))).toBe(false)
     const pc = settingRecords(true).map((r) => r.id)
-    for (const id of ['field-autostart', 'field-bar', 'field-backups', 'field-version', 'field-zoom', 'settings-machine']) expect(pc, id).toContain(id)
+    for (const id of ['field-bar', 'field-backups', 'field-version', 'settings-machine', ...PC_ONLY_FIELDS]) expect(pc, id).toContain(id)
+    expect(settingRecords(true).find((r) => r.id === 'field-notices')?.title).toBe('Powiadomienia Windows')
   })
 
   it('strona na telefonie: bez sekcji komputera, jedna linia „na komputerze”, typy dni jako karty, spis zwinięty', async () => {
     await mount(createElement(SettingsPage), true)
     for (const id of PC_ONLY_SECTIONS) expect(q(id), id).toBeNull()
     expect(q('settings-pc-only')?.textContent).toBe(PC_ONLY_LINE)
+    // T4267: powiadomienia (cztery rodzaje, bez Windows i bez dźwięku) i wygląd (jasność, animacje) zostają.
+    for (const id of [...SHARED_SECTIONS, 'field-notices', 'pref-notice-start5', 'pref-notice-hardend', 'pref-notice-reserve', 'pref-notice-reminders', 'field-brightness', 'field-animations']) expect(q(id), id).not.toBeNull()
+    for (const id of PC_ONLY_FIELDS) expect(q(id), id).toBeNull()
+    expect(q('settings-notices')?.textContent).not.toContain('Windows')
+    expect(q('settings-notices')?.textContent).toContain('Powiadomienia')
     expect(q('settings-computers')).not.toBeNull()
     expect(q('daytype-cards')).not.toBeNull()
     expect(q('daytype-card-zwykly')?.querySelectorAll('input').length).toBeGreaterThan(3)
@@ -122,11 +140,13 @@ describe('D812: ustawienia na telefonie', () => {
     await click(q('settings-toc-toggle'))
     expect(q('settings-toc')?.querySelector('nav')).not.toBeNull()
     expect(q('toc-settings-bar')).toBeNull()
+    expect(q('toc-settings-machine')?.textContent).toBe('Wygląd')
   })
 
   it('strona na komputerze: wszystkie sekcje, bez linii i kart', async () => {
     await mount(createElement(SettingsPage), false)
-    for (const id of PC_ONLY_SECTIONS) expect(q(id), id).not.toBeNull()
+    for (const id of [...PC_ONLY_SECTIONS, ...SHARED_SECTIONS, ...PC_ONLY_FIELDS]) expect(q(id), id).not.toBeNull()
+    expect(q('settings-notices')?.textContent).toContain('Powiadomienia Windows')
     expect(q('settings-pc-only')).toBeNull()
     expect(q('daytype-cards')).toBeNull()
     expect(q('settings-toc-toggle')).toBeNull()

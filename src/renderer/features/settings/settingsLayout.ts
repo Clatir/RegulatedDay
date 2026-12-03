@@ -22,11 +22,15 @@ export interface SettingsSectionInfo {
   needsData?: boolean
   /** Only a computer sets it (TEL5, D812, T4256): the bar, the autostart, the backups, the updates – the phone does not show it. */
   pcOnly?: boolean
+  /** The title on the phone, where only a part of the section stays (T4267): no Windows, no computer in the name. */
+  phoneTitle?: string
 }
 
 export interface SettingsGroupInfo {
   id: string
   title: string
+  /** The title of the group on the phone (T4267), when its sections there differ from a computer's. */
+  phoneTitle?: string
   sections: SettingsSectionInfo[]
 }
 
@@ -70,10 +74,12 @@ export const SETTINGS_GROUPS: readonly SettingsGroupInfo[] = [
   {
     id: 'bar',
     title: 'Pasek i powiadomienia',
+    phoneTitle: 'Powiadomienia i wygląd',
     sections: [
       { id: 'settings-bar', title: 'Pasek pulpitu', when: 'now', pcOnly: true },
-      { id: 'settings-notices', title: 'Powiadomienia i dźwięk', when: 'now', pcOnly: true },
-      { id: 'settings-machine', title: 'Ten komputer', when: 'now', pcOnly: true }
+      // The phone keeps what it uses (T4267, D812): the kinds of notices in its plan, the brightness and the animations of its window.
+      { id: 'settings-notices', title: 'Powiadomienia i dźwięk', when: 'now', phoneTitle: 'Powiadomienia' },
+      { id: 'settings-machine', title: 'Ten komputer', when: 'now', phoneTitle: 'Wygląd' }
     ]
   },
   {
@@ -96,19 +102,20 @@ export const SETTINGS_GROUPS: readonly SettingsGroupInfo[] = [
 
 export const SETTINGS_SECTIONS: readonly SettingsSectionInfo[] = SETTINGS_GROUPS.flatMap((g) => g.sections)
 
-/** The line the phone puts where the sections of a computer are not (D812). */
-export const PC_ONLY_LINE = 'Na komputerze: pasek, autostart, kopie, aktualizacje.'
+/** The line the phone puts where the sections and fields of a computer are not (D812, T4267): the bar, the autostart, the quick shortcut, the scale, the backups, the updates. */
+export const PC_ONLY_LINE = 'Na komputerze: pasek, autostart, skrót szybkiego zapisu, skala, kopie, aktualizacje.'
 
 export const sectionOf = (id: string): SettingsSectionInfo | undefined => SETTINGS_SECTIONS.find((s) => s.id === id)
 
 /** What the page draws, in order: the heading of a group, then its sections (a group with none shown has no heading). */
 export type SettingsItem = { type: 'group'; group: SettingsGroupInfo } | { type: 'section'; section: SettingsSectionInfo; group: SettingsGroupInfo }
 
-/** `phone`: without the sections only a computer sets (D812). */
+/** `phone`: without the sections only a computer sets (D812); the titles the phone has (T4267) in place of a computer's. */
 export function settingsItems(dataOpen: boolean, phone = false): SettingsItem[] {
-  return SETTINGS_GROUPS.flatMap((group): SettingsItem[] => {
-    const shown = group.sections.filter((s) => (dataOpen || !s.needsData) && !(phone && s.pcOnly))
-    return shown.length ? [{ type: 'group', group }, ...shown.map((section): SettingsItem => ({ type: 'section', section, group }))] : []
+  return SETTINGS_GROUPS.flatMap((all): SettingsItem[] => {
+    const group = phone && all.phoneTitle ? { ...all, title: all.phoneTitle } : all
+    const shown = all.sections.filter((s) => (dataOpen || !s.needsData) && !(phone && s.pcOnly))
+    return shown.length ? [{ type: 'group', group }, ...shown.map((section): SettingsItem => ({ type: 'section', section: phone && section.phoneTitle ? { ...section, title: section.phoneTitle } : section, group }))] : []
   })
 }
 

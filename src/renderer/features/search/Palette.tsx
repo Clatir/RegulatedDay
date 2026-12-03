@@ -128,7 +128,7 @@ function PaletteBody() {
           : null
 
   return (
-    <div className={compact ? 'fixed inset-0 z-50 flex flex-col bg-bg pt-[env(safe-area-inset-top)]' : 'fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh]'} data-sheet={compact ? 'full' : undefined} onMouseDown={(e) => e.target === e.currentTarget && closeSearch()} {...{ [DIALOG_BACKDROP]: '' }} data-testid="search">
+    <div className={compact ? 'fixed inset-0 z-50 flex flex-col bg-bg pt-[env(safe-area-inset-top)]' : 'fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh]'} data-sheet={compact ? 'full' : undefined} onMouseDown={(e) => !compact && e.target === e.currentTarget && closeSearch()} {...{ [DIALOG_BACKDROP]: '' }} data-testid="search">
       <div role="dialog" aria-modal="true" aria-label="Szukaj" className={compact ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-panel' : 'flex max-h-[70vh] w-full max-w-[640px] animate-fade-in flex-col overflow-hidden rounded-lg border border-line-strong bg-panel'}>
         <div className={compact ? 'flex shrink-0 items-center gap-2 border-b border-line pr-2' : 'contents'}>
         <input

@@ -3,10 +3,13 @@
  * bar, where it stands, how it behaves), „Powiadomienia i dźwięk” and „Ten komputer” (the autostart, the quick shortcut, the
  * look). All work at once. The fields only the bar has stand always on their places – with the bar off they are switched off
  * together (one `fieldset`), never hidden one by one. The data folder and the extra place for backups are in „Dane”.
+ * The phone (TEL5, D812, T4267) has two of them: „Powiadomienia” (the kinds its plan of notices follows – no Windows, no sound)
+ * and „Wygląd” (the brightness and the animations of its window); the rest of them only a computer sets.
  */
 import { useEffect, useState } from 'react'
 import type { AutostartState } from '@shared/api'
 import { BRIGHTNESS_STEPS, ZOOM_STEPS } from '@shared/machine'
+import { useCompact } from '../../components/compact'
 import { Field, NowTag, Section, Segmented, Toggle, cx } from '../../components/ui'
 import { STATIONARY } from '../../lib/sameWords'
 import { setMachinePrefs, useMachine } from '../../store/machine'
@@ -78,12 +81,17 @@ export function BarSection() {
 
 export function NoticesSection() {
   const prefs = useMachine((s) => s.prefs)
+  const phone = useCompact()
   return (
-    <Section title="Powiadomienia i dźwięk" data-testid="settings-notices" tag={<NowTag />}>
+    <Section title={phone ? 'Powiadomienia' : 'Powiadomienia i dźwięk'} data-testid="settings-notices" tag={<NowTag />}>
       <Field
-        label="Powiadomienia Windows"
+        label={phone ? 'Powiadomienia' : 'Powiadomienia Windows'}
         data-testid="field-notices"
-        hint="Pokazuje je tylko komputer prowadzący, każde raz. Wszystko widać też w pasku. Przez „Nie przeszkadzać” i nad pełnym ekranem przejdą tylko wtedy, gdy dodasz Regulated Day do powiadomień priorytetowych Windows."
+        hint={
+          phone
+            ? 'Telefon pokazuje je, gdy żaden komputer nie jest przy pracy, każde raz. Główny przełącznik „Powiadomienia na telefonie” jest w ustawieniach telefonu.'
+            : 'Pokazuje je tylko komputer prowadzący, każde raz. Wszystko widać też w pasku. Przez „Nie przeszkadzać” i nad pełnym ekranem przejdą tylko wtedy, gdy dodasz Regulated Day do powiadomień priorytetowych Windows.'
+        }
       >
         <div className="flex flex-col gap-1.5">
           <Toggle checked={prefs.notices.start5} onChange={(v) => void setMachinePrefs({ notices: { ...prefs.notices, start5: v } })} label="5 min przed sesją, zajęciami i dojazdem" data-testid="pref-notice-start5" />
@@ -92,32 +100,35 @@ export function NoticesSection() {
           <Toggle checked={prefs.notices.reminders} onChange={(v) => void setMachinePrefs({ notices: { ...prefs.notices, reminders: v } })} label="przypomnienia: plan poranny i rytuał" data-testid="pref-notice-reminders" />
         </div>
       </Field>
-      <Field label="Dźwięk" data-testid="field-sound" hint="Cichy dźwięk 5 i 0 min przed końcem bloku i startem bloku stałego (gra także przy „Nie przeszkadzać”). Nigdy w trybie „mniej pytań”, w dniu zjazdu stacjonarnego ani na komputerze nagrywającym w czasie wykładu.">
-        <div className="flex flex-wrap items-center gap-3">
-          <Toggle checked={prefs.sound} onChange={(v) => void setMachinePrefs({ sound: v })} label={prefs.sound ? 'włączony' : 'wyłączony'} data-testid="pref-sound" />
-          {prefs.sound && (
-            <Segmented
-              value={prefs.soundVolume}
-              options={[0.2, 0.4, 0.5, 0.7, 1].map((v) => ({ value: v, label: `${Math.round(v * 100)} %` }))}
-              onChange={(v) => void setMachinePrefs({ soundVolume: v })}
-              aria-label="Głośność"
-              data-testid="pref-sound-volume"
-            />
-          )}
-        </div>
-      </Field>
+      {!phone && (
+        <Field label="Dźwięk" data-testid="field-sound" hint="Cichy dźwięk 5 i 0 min przed końcem bloku i startem bloku stałego (gra także przy „Nie przeszkadzać”). Nigdy w trybie „mniej pytań”, w dniu zjazdu stacjonarnego ani na komputerze nagrywającym w czasie wykładu.">
+          <div className="flex flex-wrap items-center gap-3">
+            <Toggle checked={prefs.sound} onChange={(v) => void setMachinePrefs({ sound: v })} label={prefs.sound ? 'włączony' : 'wyłączony'} data-testid="pref-sound" />
+            {prefs.sound && (
+              <Segmented
+                value={prefs.soundVolume}
+                options={[0.2, 0.4, 0.5, 0.7, 1].map((v) => ({ value: v, label: `${Math.round(v * 100)} %` }))}
+                onChange={(v) => void setMachinePrefs({ soundVolume: v })}
+                aria-label="Głośność"
+                data-testid="pref-sound-volume"
+              />
+            )}
+          </div>
+        </Field>
+      )}
     </Section>
   )
 }
 
-export function MachineSection() {
+/** What only a computer's window has before the look: the autostart, the quick shortcut, the capture, the scale (not on the phone, T4267). */
+function ComputerFields() {
   const prefs = useMachine((s) => s.prefs)
   const [auto, setAuto] = useState<AutostartState | null>(null)
   useEffect(() => {
     void window.rd.autostart().then(setAuto)
   }, [])
   return (
-    <Section title="Ten komputer" data-testid="settings-machine" tag={<NowTag />}>
+    <>
       <Field
         label="Uruchamiaj z Windows"
         data-testid="field-autostart"
@@ -142,15 +153,27 @@ export function MachineSection() {
       <Field label="Skala interfejsu" data-testid="field-zoom">
         <Segmented value={prefs.zoom} options={ZOOM_STEPS.map((z) => ({ value: z, label: `${Math.round(z * 100)} %` }))} onChange={(z) => void setMachinePrefs({ zoom: z })} aria-label="Skala interfejsu" data-testid="pref-zoom" />
       </Field>
+    </>
+  )
+}
+
+export function MachineSection() {
+  const prefs = useMachine((s) => s.prefs)
+  const phone = useCompact()
+  return (
+    <Section title={phone ? 'Wygląd' : 'Ten komputer'} data-testid="settings-machine" tag={<NowTag />}>
+      {!phone && <ComputerFields />}
       <Field label="Jasność" data-testid="field-brightness" hint="Przyciemnia tło, grafikę i akcenty; tekst zostaje tak samo czytelny.">
         <Segmented value={prefs.brightness} options={BRIGHTNESS_STEPS.map((b) => ({ value: b, label: `${Math.round(b * 100)} %` }))} onChange={(b) => void setMachinePrefs({ brightness: b })} aria-label="Jasność" data-testid="pref-brightness" />
       </Field>
       <Field label="Animacje" data-testid="field-animations" hint="Bez animacji zostaje sam kolor ostrzeżeń.">
         <Toggle checked={prefs.animations} onChange={(v) => void setMachinePrefs({ animations: v })} label={prefs.animations ? 'włączone' : 'wyłączone'} data-testid="pref-animations" />
       </Field>
-      <Field label={STATIONARY.label} data-testid="field-stationary" hint={STATIONARY.hint}>
-        <Toggle checked={prefs.stationaryClasses} onChange={(v) => void setMachinePrefs({ stationaryClasses: v })} label={prefs.stationaryClasses ? STATIONARY.yes : STATIONARY.no} data-testid="pref-stationary" />
-      </Field>
+      {!phone && (
+        <Field label={STATIONARY.label} data-testid="field-stationary" hint={STATIONARY.hint}>
+          <Toggle checked={prefs.stationaryClasses} onChange={(v) => void setMachinePrefs({ stationaryClasses: v })} label={prefs.stationaryClasses ? STATIONARY.yes : STATIONARY.no} data-testid="pref-stationary" />
+        </Field>
+      )}
     </Section>
   )
 }

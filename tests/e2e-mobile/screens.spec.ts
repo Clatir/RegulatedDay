@@ -45,7 +45,18 @@ function seedFrozenDays(days: string[]): void {
   srv.drive.put(`${FOLDER}/grades/${days[0]!.slice(0, 4)}/seed.jsonl`, grades.join('\n') + '\n')
 }
 
-/** What the screens show besides today's blocks: a series, an attachment (a text file) on the block „b1”, three frozen days. */
+/** A PDF of one empty page (pdf.js rebuilds the table of references itself). */
+const PDF_TEXT =
+  [
+    '%PDF-1.4',
+    '1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj',
+    '2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj',
+    '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 300]>>endobj',
+    'trailer<</Root 1 0 R>>',
+    '%%EOF'
+  ].join('\n') + '\n'
+
+/** What the screens show besides today's blocks: a series, two attachments (a text file, a PDF) on the block „b1”, three frozen days. */
 function seedMore(): void {
   const put = (rel: string, value: unknown) => srv.drive.put(`${FOLDER}/${rel}`, JSON.stringify(value, null, 2))
   const block = { categoryId: 'nauka', variantId: null, startMin: 15 * 60, durationMin: 30, fixed: false, background: null, costs: null, bgCostPct: null, note: '', name: 'Czytanie', routine: null }
@@ -53,6 +64,9 @@ function seedMore(): void {
   const file = { fileName: 'notatka.txt', size: NOTE_TEXT.length, ext: 'txt' }
   put('attachments/at1.json', attachmentJson({ id: 'at1', kind: 'file', name: 'notatka.txt', file, link: null, owner: { scope: 'day', date: today, blockId: 'b1' }, addedAt: Date.now(), removedAt: null }))
   srv.drive.put(`${FOLDER}/${paths.attachmentDir('at1')}/notatka.txt`, NOTE_TEXT)
+  const pdf = { fileName: 'skan.pdf', size: PDF_TEXT.length, ext: 'pdf' }
+  put('attachments/at2.json', attachmentJson({ id: 'at2', kind: 'file', name: 'skan.pdf', file: pdf, link: null, owner: { scope: 'day', date: today, blockId: 'b1' }, addedAt: Date.now() + 1000, removedAt: null }))
+  srv.drive.put(`${FOLDER}/${paths.attachmentDir('at2')}/skan.pdf`, PDF_TEXT)
   seedFrozenDays([addDays(today, -4), addDays(today, -3), addDays(today, -2)])
 }
 
@@ -165,9 +179,9 @@ test('Ustawienia: wspólne edytowalne, bez sekcji tylko komputera – jedna lini
   await page.setViewportSize({ width: 375, height: 667 })
   await page.keyboard.press('Control+Comma')
   await expect(page.getByTestId('page-settings')).toBeVisible()
-  for (const id of ['settings-bar', 'settings-notices', 'settings-machine', 'settings-data', 'settings-updates', 'settings-info']) await expect(page.getByTestId(id), id).toHaveCount(0)
-  for (const id of ['settings-modules', 'settings-daytypes', 'settings-categories', 'settings-calendars', 'settings-lectures', 'settings-computers']) await expect(page.getByTestId(id), id).toHaveCount(1)
-  await expect(page.getByTestId('settings-pc-only')).toHaveText('Na komputerze: pasek, autostart, kopie, aktualizacje.')
+  for (const id of ['settings-bar', 'settings-data', 'settings-updates', 'settings-info', 'field-autostart', 'field-zoom', 'field-sound']) await expect(page.getByTestId(id), id).toHaveCount(0)
+  for (const id of ['settings-modules', 'settings-daytypes', 'settings-categories', 'settings-calendars', 'settings-lectures', 'settings-computers', 'settings-notices', 'settings-machine', 'field-notices', 'field-brightness']) await expect(page.getByTestId(id), id).toHaveCount(1)
+  await expect(page.getByTestId('settings-pc-only')).toHaveText('Na komputerze: pasek, autostart, skrót szybkiego zapisu, skala, kopie, aktualizacje.')
   // The table of types is a card each; a value typed is saved (the same as on a computer).
   await expect(page.getByTestId('daytype-card-zwykly')).toBeVisible()
   const budget = page.getByTestId('setting-zwykly-budgetMin')
@@ -307,11 +321,11 @@ test('Załącznik z komputera: dotknięcie pobiera plik z OneDrive i pokazuje go
   const box = (await tile.boundingBox())!
   await tile.click({ position: { x: 10, y: Math.round(box.height / 2) } })
   const panel = page.getByTestId('phone-block-panel')
-  await expect(panel.getByTestId('attachment')).toHaveCount(1)
+  await expect(panel.getByTestId('attachment')).toHaveCount(2)
   await expect(panel.getByTestId('attach-pick')).toHaveCount(0)
   await expect(panel.getByTestId('attachment-show')).toHaveCount(0)
   await expect(panel.getByTestId('attach-pc-only')).toHaveText('Dodawanie plików – na komputerze.')
-  await panel.getByTestId('attachment-open').click()
+  await panel.getByTestId('attachment').filter({ hasText: 'notatka.txt' }).getByTestId('attachment-open').click()
   const preview = page.getByTestId('file-preview')
   await expect(preview).toBeVisible()
   await expect(page.getByTestId('file-preview-name')).toHaveText('notatka.txt')
@@ -319,6 +333,50 @@ test('Załącznik z komputera: dotknięcie pobiera plik z OneDrive i pokazuje go
   await checkScreen(page, 'attachment-preview', 390)
   await page.getByTestId('file-preview-close').click()
   await expect(preview).toHaveCount(0)
+})
+
+test('„Otwórz wszystko”: jeden podgląd z ‹ ›, plik pobierany przy wejściu; PDF rysowany stronami na płótnie (T4267)', async ({ page }) => {
+  await open(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const tile = page.getByTestId('block-b1')
+  const box = (await tile.boundingBox())!
+  await tile.click({ position: { x: 10, y: Math.round(box.height / 2) } })
+  await page.getByTestId('phone-block-panel').getByTestId('attach-open-all').click()
+  const preview = page.getByTestId('file-preview')
+  await expect(preview).toBeVisible()
+  await expect(page.getByTestId('file-preview-count')).toHaveText('1 / 2')
+  const first = await page.getByTestId('file-preview-name').textContent()
+  await page.getByTestId('file-preview-next').click()
+  await expect(page.getByTestId('file-preview-count')).toHaveText('2 / 2')
+  await expect(page.getByTestId('file-preview-next')).toBeDisabled()
+  expect(await page.getByTestId('file-preview-name').textContent()).not.toBe(first)
+  // The PDF: one page on a canvas, the zoom makes it wider than the screen (the box scrolls), no iframe.
+  if ((await page.getByTestId('file-preview-name').textContent()) !== 'skan.pdf') await page.getByTestId('file-preview-prev').click()
+  await expect(page.getByTestId('file-preview-name')).toHaveText('skan.pdf')
+  await expect(page.getByTestId('pdf-canvas')).toBeVisible()
+  await expect(page.getByTestId('pdf-page')).toHaveText('1 / 1')
+  await expect(page.getByTestId('file-preview-frame')).toHaveCount(0)
+  const fit = await page.getByTestId('pdf-canvas').evaluate((el) => el.getBoundingClientRect().width)
+  await page.getByTestId('pdf-zoom-in').click()
+  await page.getByTestId('pdf-zoom-in').click()
+  await expect.poll(() => page.getByTestId('pdf-canvas').evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(fit * 1.9)
+  expect(await page.getByTestId('pdf-box').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  await page.getByTestId('file-preview-close').click()
+  await expect(preview).toHaveCount(0)
+})
+
+test('Tydzień na telefonie: nagłówek dni zostaje na górze, gdy przewijasz kolumny w dół (T4267)', async ({ page }) => {
+  await open(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.keyboard.press('Control+3')
+  await page.getByTestId('week-mode-week').click()
+  const scroll = page.getByTestId('week-scroll')
+  await expect(scroll).toBeVisible()
+  expect(await scroll.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+  const top = async () => Math.round(await page.getByTestId('week-head').evaluate((el) => el.getBoundingClientRect().top))
+  const boxTop = Math.round(await scroll.evaluate((el) => el.getBoundingClientRect().top))
+  await scroll.evaluate((el) => (el.scrollTop = el.scrollHeight))
+  await expect.poll(top).toBe(boxTop)
 })
 
 test('Panel bloku (kroki, notatka, załączniki) i konfigurator kosztów: bez przewijania strony, cele dotyku ≥ 44 px', async ({ page }) => {
