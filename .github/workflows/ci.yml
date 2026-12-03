@@ -310,3 +310,42 @@ jobs:
             sim-console.log
             test-results/
           retention-days: 3
+
+  # The iPhone's app joins the release the Windows job published (D800, D801, T4340): `Regulated-Day.ipa`, `altstore.json` (the
+  # AltStore source the user adds once) and its line in SHA256SUMS.txt. The PC's update reads the installer, its manifest and
+  # SHA256SUMS.txt by name and the sums by file name, so the extra files and line do not touch it. Not every push publishes: the
+  # job attaches only to a version that is released and has no .ipa yet (a re-run of the workflow attaches a missed one).
+  ios-release:
+    name: Wydanie – plik .ipa i źródło AltStore
+    needs: [windows, ios]
+    if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@v4
+        with:
+          name: Regulated-Day-ipa-${{ github.sha }}
+          path: dist
+      - name: Attach to v<version>
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The phone has no field for it: an .ipa without the Azure client id could not sign in (D807, T4131).
+          CLIENT_ID: ${{ vars.RD_CLIENT_ID }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if ! gh release view "v$version" > /dev/null 2>&1; then echo "v$version not published – nothing to attach."; exit 0; fi
+          if gh release view "v$version" --json assets -q '.assets[].name' | grep -qx 'Regulated-Day.ipa'; then echo "v$version has its .ipa already."; exit 0; fi
+          if ! echo "$CLIENT_ID" | grep -Eiq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'; then
+            echo "::error::Zmienna repozytorium RD_CLIENT_ID jest pusta albo nie jest GUID-em – .ipa nie umiałaby się zalogować. Ustaw ją (docs/iphone.md, część 1) i uruchom ponownie to zadanie."
+            exit 1
+          fi
+          node scripts/release-notes.mjs "$version" > notes.md
+          node scripts/altstore-source.mjs "$version" dist/Regulated-Day.ipa "$GITHUB_REPOSITORY" notes.md > dist/altstore.json
+          gh release download "v$version" -p SHA256SUMS.txt -D dist --clobber
+          (cd dist && sha256sum Regulated-Day.ipa >> SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release upload "v$version" dist/Regulated-Day.ipa dist/altstore.json dist/SHA256SUMS.txt --clobber

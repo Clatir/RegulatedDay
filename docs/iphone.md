@@ -1,0 +1,168 @@
+# Regulated Day na iPhonie
+
+Aplikacja na iPhone'a (od 1.48.0, D800) czyta i zapisuje **ten sam folder danych na OneDrive** co Regulated Day na
+Windows. Zmiana na telefonie jest widoczna na komputerze i odwrotnie. Telefon jest dla folderu kolejnym komputerem –
+widać go na liście komputerów jako „iPhone”. Instaluje się bez App Store i **bez Maca**: plik `.ipa` buduje GitHub
+(Actions), a podpisuje go AltStore Twoim darmowym Apple ID (D801).
+
+Do instalacji potrzebujesz: komputera z Windows, iPhone'a z iOS 16 lub nowszym, kabla USB, darmowego Apple ID i konta
+Microsoft, na którego OneDrive jest folder danych RD. Kroki 1 i 2 robisz raz; krok 3 – przy pierwszej instalacji.
+
+## 1. Raz: rejestracja aplikacji w Microsoft Entra (D807)
+
+Telefon loguje się do OneDrive aplikacją zarejestrowaną na **Twoim** koncie Microsoft. Identyfikator takiej aplikacji
+nie jest tajny (jest jawny w publicznym repozytorium, D807), a sekretu klienta nie ma wcale – aplikacja jest
+publiczna, a logowanie używa PKCE.
+
+1. Wejdź na portal.azure.com (konto Microsoft z OneDrive) → **Microsoft Entra ID** → **Rejestracje aplikacji** →
+   **Nowa rejestracja**.
+2. Nazwa: „Regulated Day (telefon)”. Obsługiwane typy kont: **Konta osobiste Microsoft** (w niektórych wersjach portalu
+   pełna nazwa to „Dowolny katalog organizacji i konta osobiste Microsoft” – ona też działa z osobistym OneDrive;
+   jeśli masz wybór, bierz tę pierwszą, węższą).
+3. Identyfikator URI przekierowania: platforma **Aplikacje mobilne i klasyczne** (dawniej „Klient publiczny/natywny”),
+   wartość `regulatedday://auth`. Wpisz ją w polu „Niestandardowy identyfikator URI przekierowania”, jeśli portal pokazuje
+   gotowe adresy do zaznaczenia. Zarejestruj.
+4. **Uwierzytelnianie** → „Zezwalaj na przepływy klienta publicznego” → **Tak**. Zapisz.
+5. **Uprawnienia interfejsu API** → Dodaj uprawnienie → Microsoft Graph → **Uprawnienia delegowane**: `Files.ReadWrite`,
+   `offline_access`, `User.Read`. Bez sekretu klienta i bez „zgody administratora” – dla konta osobistego zgodę dajesz
+   sam przy pierwszym logowaniu na telefonie.
+6. Na stronie „Przegląd” skopiuj **Identyfikator aplikacji (klienta)** – GUID, np. `0a1b2c3d-…`.
+
+Portal może odpowiedzieć, że tworzenie aplikacji poza katalogiem jest niedostępne. Wtedy załóż darmowe konto Azure
+(karta służy tylko do weryfikacji, nic nie kosztuje), które tworzy katalog, i wróć do kroku 1.
+
+**Jak identyfikator trafia do aplikacji.** Telefon nie ma pola do jego wpisania – musi być wbudowany w `.ipa` w chwili
+budowania. Masz dwie drogi:
+
+- **Najprościej:** napisz go Claude'owi w rozmowie – wpisze go jako zmienną repozytorium i przebuduje aplikację.
+- **Sam:** w repozytorium na GitHubie → Settings → Secrets and variables → Actions → zakładka **Variables** → New
+  repository variable: nazwa `RD_CLIENT_ID`, wartość – skopiowany identyfikator.
+
+Zrób to **przed** wydaniem z telefonem. Zadanie wydania nie dołączy `.ipa`, gdy zmienna jest pusta (plik bez
+identyfikatora nie umiałby się zalogować) – po ustawieniu zmiennej wystarczy uruchomić ponownie ostatni przebieg CI
+(Actions → przebieg na `main` → Re-run all jobs).
+
+## 2. Raz: AltStore na Windows i iPhonie (D801)
+
+1. Zainstaluj **iTunes** i **iCloud** ze **strony Apple** (apple.com – pobierz wersje dla Windows). **Nie** z Microsoft
+   Store: AltServer rozmawia z iPhone'em przez składniki wersji ze strony Apple, a wersje ze Sklepu go nie obsługują
+   (AltStore zgłosi, że nie znajduje iTunes albo iCloud).
+2. Zainstaluj **AltServer** ze strony altstore.io i uruchom go – pojawi się ikona w zasobniku (przy zegarze). Zostaw
+   AltServer uruchomiony; będzie odnawiał podpis (część 4).
+3. Podłącz iPhone'a **kablem**, odblokuj go i dotknij „Ufaj temu komputerowi”. W iTunes możesz włączyć „Synchronizuj
+   przez Wi-Fi” dla tego iPhone'a – dzięki temu AltServer odnowi podpis później bez kabla.
+4. Kliknij ikonę AltServer w zasobniku → **Install AltStore** → wybierz swój iPhone. Podaj swoje Apple ID i hasło (do
+   podpisywania; AltServer wysyła je tylko do Apple). Gdy Apple prosi o hasło aplikacji lub kod, podaj go.
+5. Na iPhonie włącz **Tryb dewelopera** (iOS 16 i nowszy): Ustawienia → Prywatność i ochrona → Tryb dewelopera → włącz.
+   Telefon uruchomi się ponownie; po restarcie potwierdź „Włącz”. Opcja pojawia się dopiero po pierwszej instalacji
+   aplikacji spoza App Store – jeśli jej nie ma, zainstaluj najpierw AltStore (krok 4) i wróć tu.
+6. Zaufaj profilowi: Ustawienia → Ogólne → **VPN i zarządzanie urządzeniem** → Twoje Apple ID → **Ufaj**. Dopiero wtedy
+   AltStore się otworzy.
+
+## 3. Instalacja Regulated Day
+
+**Z wydania (gdy jest już wydanie z telefonem):**
+
+1. Na iPhonie otwórz AltStore → **Browse** → **Sources** → **+** i dodaj źródło:
+
+   `https://github.com/Clatir/RegulatedDay/releases/latest/download/altstore.json`
+
+2. W źródle „Regulated Day” wybierz **Free** (albo **Install**). AltStore pobierze `.ipa` z wydania na GitHubie, podpisze
+   ją Twoim Apple ID i zainstaluje.
+3. Nowe wersje pokazuje AltStore → **My Apps** → **Update**. Wydanie ma instalator `.exe` dla Windows i
+   `Regulated-Day.ipa` dla iPhone'a; `SHA256SUMS.txt` zawiera sumy wszystkich plików.
+
+**Przed pierwszym wydaniem (próbna wersja z CI):**
+
+1. Na komputerze: GitHub → repozytorium → **Actions** → przebieg CI (zielony) → sekcja **Artifacts** → pobierz
+   `Regulated-Day-ipa-<sha>` (to ZIP z `Regulated-Day.ipa`; artefakty żyją 7 dni; wymaga zalogowania do GitHuba).
+   Rozpakuj ZIP.
+2. Zainstaluj plik: ikona AltServer w zasobniku → **Sideload .ipa…** → wskaż `Regulated-Day.ipa` → swój iPhone. Albo
+   zapisz plik na iPhone'a (np. na OneDrive i otwórz go w aplikacji Pliki) i w AltStore: **My Apps** → **+** →
+   wybierz plik.
+
+Aplikacja ma ikonę „Regulated Day” na ekranie głównym iPhone'a.
+
+## 4. Odnawianie podpisu co 7 dni
+
+Darmowe Apple ID podpisuje aplikacje na **7 dni**. Po tym czasie aplikacja przestaje się uruchamiać (dane są
+bezpieczne – leżą na OneDrive i w pamięci aplikacji).
+
+- AltStore odnawia podpis **sam**, gdy AltServer działa na komputerze, a komputer i iPhone są w tej samej sieci Wi-Fi
+  (albo iPhone jest podłączony kablem). Komputer musi być włączony; zostaw AltServer w zasobniku (autostart: menu
+  AltServer → **Launch at Login**).
+- Ręcznie: AltStore → **My Apps** → **Refresh All** (ten sam warunek: AltServer w zasobniku, ta sama sieć). Zrób to
+  w dniu, w którym zobaczysz „1 dzień” przy aplikacji, nie dopiero po wygaśnięciu.
+- **Limit:** darmowe Apple ID pozwala na **3 aplikacje** podpisane naraz; sam AltStore liczy się jako jedna, więc
+  Regulated Day to druga. Jeśli instalujesz inne aplikacje przez AltStore, usuń te, których nie używasz.
+
+## 5. Pierwsze uruchomienie aplikacji
+
+1. **Logowanie Microsoft (krok 1 z 2).** „Zaloguj w Microsoft” otwiera stronę logowania. Zaloguj się kontem, na którego
+   OneDrive jest folder danych RD, i zaakceptuj zgodę (pliki OneDrive, dostęp offline). Po zalogowaniu iOS zapyta, czy
+   otworzyć Regulated Day – potwierdź. Gdy zamiast przycisku jest tekst „Ta wersja aplikacji nie ma jeszcze rejestracji
+   w Azure”, `.ipa` zbudowano bez identyfikatora – patrz część 1 i „Kłopoty”.
+2. **Folder danych (krok 2 z 2, D811).** Telefon sam szuka folderów z `rd.json` na Twoim OneDrive i pokazuje nazwę oraz
+   komputery, które w nim pracują. Przy jednym folderze sprawdź, że to ten z komputera, i dotknij **Połącz z tym
+   folderem**; przy kilku wybierz właściwy z listy. Folderu nie zakładasz na telefonie – zakłada go komputer.
+3. **Pierwsza kopia.** Telefon pobiera folder (plan, ustawienia, ostatnie 98 dni dzienników); pasek pokazuje postęp.
+   Starsze dni i załączniki pobiera na żądanie. Potem otwiera się „Dziś”. Od tej chwili aplikacja startuje z kopii
+   w telefonie, także bez sieci.
+4. **Powiadomienia (D806, D819).** W Więcej → **Telefon** → „Powiadomienia na telefonie” – włącz, a iOS zapyta o zgodę.
+   Telefon planuje z wyprzedzeniem zwykłe powiadomienia (np. „za 5 min” przed blokiem); plan odświeża się przy
+   każdym przejściu w tło i co 10 minut na pierwszym planie, więc **otwórz aplikację co kilka dni**. Dźwięk jest tylko
+   na jednym urządzeniu: gdy któryś komputer jest obecny, telefon powiadamia **bez dźwięku**; powiadomienia
+   zaplanowane dalej niż 12 godzin naprzód są zawsze ciche (telefon nie wie, czy komputer będzie wtedy obecny).
+5. **Telefon jako pilot (D809).** Zmieniasz plan, timer, wpisy i ustawienia jak na komputerze, ale telefon nie daje
+   obecności „przy komputerze”, regeneracji z używania komputera ani „ciągu przy komputerze”. Dzień spędzony tylko z
+   telefonem bez odpowiedzi w rytuale i bez zamknięcia dnia zamraża się jak dzień bez obecności (D814).
+6. **Prowadzenie dnia (D805).** Gdy żaden komputer nie jest włączony, telefon prowadzi dzień sam – tworzy go, uruchamia
+   działania automatyczne i kończy blok – ale tylko wtedy, gdy aplikacja jest na pierwszym planie. Gdy komputer jest
+   obecny, zawsze on prowadzi.
+
+### Co jest inne niż na komputerze
+
+- Dolne menu: **Dziś · Tydzień · + · Sprawy · Więcej**. „+” to szybki wpis; „Więcej” – pozostałe ekrany, ustawienia
+  telefonu i Szukaj (D817).
+- Panel bloku i okna otwierają się jako arkusze od dołu. Gesty: przytrzymanie bloku (menu i zaznaczanie), przeciąganie
+  i rozciąganie bloków na osi, cofanie.
+- W Ustawieniach sekcje **tylko komputera** (pasek pulpitu, autostart, kopie, aktualizacje, Dane, Informacje) zastępuje
+  jedna linia „Na komputerze: …” (D812, D818). Wersję aplikacji znajdziesz w ustawieniach telefonu.
+- Tylko na komputerze (D817): dodawanie załączników z plików i „Pokaż w folderze”, eksport CSV, import zjazdów (PDF).
+  Załączniki obejrzysz w aplikacji (obraz, PDF, tekst).
+- Telefon nie jest do wyboru jako „Komputer nagrywający” (D816).
+- **Ostrzeżenie o wersji (D810, D815):** gdy na komputerze jest nowsza wersja RD niż na telefonie albo komputer ma wersję
+  sprzed obsługi telefonu (sprzed 1.48.0), telefon pokazuje stały baner, ale zapisuje dalej. Zaktualizuj telefon
+  (AltStore → My Apps → Update) albo komputer.
+
+## 6. Synchronizacja
+
+- Telefon wysyła i pobiera zmiany przy otwarciu aplikacji, co 30 sekund, gdy jest otwarta, chwilę po każdej
+  zmianie i przy przejściu do tła. Zmiana z telefonu dociera na komputer po synchronizacji OneDrive (zwykle do minuty),
+  a zmiana z komputera na telefon – po następnym przebiegu synchronizacji telefonu.
+- Bez sieci zmiany zapisują się w telefonie i wysyłają, gdy sieć wróci. Przed zmianą folderu telefon ostrzega o
+  zmianach, które nie zdążyły wyjść.
+- **Konflikt:** gdy plik zmienił się na OneDrive, a telefon ma swoją zmianę, nic nie przepada – wersja z telefonu
+  trafia obok jako kopia z końcówką `-IPHONE-<czas>`, a RD pyta o nią jak o zmianę z drugiego komputera.
+
+## Prywatność
+
+Dane są tylko w telefonie (kopia folderu w pamięci aplikacji) i na Twoim OneDrive – jak na komputerze. Aplikacja łączy
+się wyłącznie z Microsoft (logowanie, OneDrive). Token odświeżania jest w pamięci aplikacji. „Wyloguj” w ustawieniach
+telefonu usuwa z telefonu konto i kopię folderu (nie rusza OneDrive).
+
+## Kłopoty
+
+| Objaw | Co zrobić |
+| --- | --- |
+| Aplikacja nie startuje po tygodniu | Wygasł podpis. AltStore → My Apps → Refresh All z AltServerem w zasobniku i tą samą siecią Wi-Fi (albo kabel). Nie traci się danych. |
+| AltStore zgłasza brak iTunes / iCloud | Zainstalowano wersje z Microsoft Store. Odinstaluj je i zainstaluj wersje ze strony Apple (część 2). |
+| Brak opcji „Tryb dewelopera” | Zainstaluj najpierw AltStore na iPhonie (część 2, krok 4); opcja pojawia się dopiero po aplikacji spoza App Store. |
+| „Ta wersja aplikacji nie ma jeszcze rejestracji w Azure” | `.ipa` zbudowano bez identyfikatora. Ustaw `RD_CLIENT_ID` (część 1), uruchom ponownie przebieg CI i zainstaluj nową `.ipa`. |
+| Logowanie kończy się błędem „AADSTS…” albo „redirect URI” | W rejestracji sprawdź adres przekierowania `regulatedday://auth` (platforma „Aplikacje mobilne i klasyczne”) i „Zezwalaj na przepływy klienta publicznego” = Tak (część 1, kroki 3–4). |
+| Logowanie wraca bez zalogowania | Odrzuciłeś zgodę albo wybrałeś inne konto Microsoft niż to z OneDrive z danymi – wyloguj się i zaloguj właściwym. |
+| „Na tym koncie nie znalazłem folderu z plikiem rd.json” | To inne konto Microsoft niż na komputerze albo OneDrive jeszcze nie zaindeksował nowego folderu (kilka minut) – „Szukaj ponownie”. Folder zakłada komputer; sprawdź go w Ustawieniach komputera. |
+| „Zaloguj ponownie” na pasku | Microsoft unieważnił logowanie (zmiana hasła, długa przerwa). Więcej → Telefon → zaloguj ponownie. |
+| Brak powiadomień | Ustawienia iOS → Regulated Day → Powiadomienia (zezwól), włącznik w Więcej → Telefon, i otwórz aplikację, żeby zaplanowała kolejne dni. Cisza przy obecnym komputerze jest zamierzona (D806). |
+| Kopie `-IPHONE-` w folderze | Konflikt z komputerem – RD pyta o niego na komputerze; wybierz wersję albo scal. |
+| „Jest już wydanie, ale w AltStore brak aplikacji” | Wydanie dostaje `.ipa` po zakończeniu budowy telefonu, po wydaniu na Windows; odczekaj i odśwież źródło (AltStore → Browse → Sources → pociągnij w dół). |

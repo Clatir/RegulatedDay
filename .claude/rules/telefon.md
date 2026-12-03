@@ -58,7 +58,7 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   (`SidePanel compact`, domyślnie zwinięta, podsumowanie `foldSummary` (`plural`); karty rutyn poza zwinięciem; sprawy w niej bez przeciągania – `CasesPanel draggable={false}`). Zmiany w `src/renderer` tylko za `CompactContext`; powiększenie dotykowe i dymki nad menu –
   `phone.css` (`[data-compact='true']`), bez zmian stylów komputera; `Toasts` rysuje `Shell` (poza ukrytym `App`; `App` za `CompactContext` ich nie rysuje). Bez przeciągania bloków i spraw (TEL6). Testy: `tests/e2e-mobile/tel4.spec.ts` (`RD_SHOTS=<folder>` zapisuje zrzuty), `tests/web/tel4-today.test.ts`.
 - Build: `vite.mobile.config.mts` → `out/mobile`, Capacitor 8 (`ios/`, `app.regulatedday.ios`, T4130–T4132). Mac nie
-  istnieje: `.ipa` i WebKit tylko w CI (`ios`, T4134); start telefonu musi wypisać `RD_PHONE_BOOT_OK`.
+  istnieje: `.ipa` i WebKit tylko w CI (`ios`, T4134); start telefonu musi wypisać `RD_PHONE_BOOT_OK`. Wydanie `.ipa` i `altstore.json` – zadanie `ios-release` (`aktualizacje.md`), instrukcja dla użytkownika `docs/iphone.md`.
 - Testy: `tests/mobile` (Vitest `mobile`, `fakeGraph.ts` – `FakeDrive`, `fakeIdb.ts`; `host.test.ts` – host z `start` ze zegarem testu;
   `phone.test.ts` – `phone.ts` z `vi.resetModules` na atrapie `Platform`; `phone-screens.test.ts` – ekrany w jsdom, JSX automatyczny w projekcie),
   E2E `tests/e2e-mobile` (iPhone 13; Chromium, w CI także WebKit; `server.ts` – aplikacja i udawany OneDrive, `seedDrive`, `hold()`).
