@@ -10,7 +10,7 @@ import { usePhone } from '../../src/mobile/phone'
 import { PhoneSettings } from '../../src/mobile/app/PhoneSettings'
 
 const H = 3_600_000
-const host = { computerId: 'iphone-a1b2c3', notifyOn: true, appVersion: '1.48.0', signingExpiry: null as number | null, phoneOut: { on: () => () => undefined }, setNotify: async () => undefined }
+const host = { computerId: 'iphone-a1b2c3', notifyOn: true, appVersion: '1.48.0', signingExpiry: null as number | null, phoneOut: { on: () => () => undefined }, setNotify: async () => undefined, refreshNoticePermission: () => undefined }
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true

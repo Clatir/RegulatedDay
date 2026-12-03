@@ -1,16 +1,4 @@
-// Docelowy katalog: tests/unit/ (np. tests/unit/ios-ipa-step.test.ts albo nowy przypadek w tests/unit/altstore-source.test.ts).
-// Uruchomienie (PowerShell; bash z Git for Windows musi być w PATH, inaczej test jest pomijany):
-//   $env:Path = "C:\Program Files\nodejs;C:\Program Files\Git\bin;C:\Program Files\Git\cmd;C:\WINDOWS\system32;C:\WINDOWS"
-//   npx.cmd vitest run tests/unit/<plik>.test.ts --reporter=dot
-// Wynik na fa5417cc (krok bez `shell:` = GitHub `bash -e {0}`, bez pipefail; `xcodebuild ... | tail -n 40`; `test -d App.app`):
-//   AssertionError: the step passed despite "** BUILD FAILED **" (bash -e):
-//   error: linker command failed with exit code 1
-//   ** BUILD FAILED **
-//   total 0
-//   -rw-r--r-- 1 ... Regulated-Day.ipa
-//   : expected +0 not to be +0 // Object.is equality
-// Po poprawce (`shell: bash` w kroku albo `set -o pipefail`, oraz `test -x .../App.app/App`) test przechodzi.
-// Review R-1: the step "Build the .ipa" of the `ios` CI job must fail when xcodebuild fails.
+// Review R-1 / P-44-43 (T4460): the CI step "Build the .ipa" must fail when xcodebuild fails and when App.app has no executable.
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -67,22 +55,52 @@ const FAKE_ZIP = `#!/usr/bin/env bash
 : > "$2"
 `
 
-it.skipIf(!hasBash)('a failing xcodebuild fails the step "Build the .ipa" and leaves no .ipa in dist/ (review R-1)', () => {
-  expect(script).toContain('xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release')
-  const bin = join(work, 'bin')
+/** Same fake, but "succeeding" (exit 0) – e.g. a pipe that hid the status, or a bundle with no executable (the step's own check must catch it). */
+const FAKE_XCODEBUILD_NO_EXE = FAKE_XCODEBUILD.replace('exit 65', 'exit 0')
+const FAKE_XCODEBUILD_WITH_EXE = `#!/usr/bin/env bash
+app=build/ios/Build/Products/Release-iphoneos/App.app
+mkdir -p "$app"
+echo "#!/bin/sh" > "$app/App"
+chmod +x "$app/App"
+echo "** BUILD SUCCEEDED **"
+`
+
+function runStep(xcodebuild: string): { status: number | null; out: string } {
+  const dir = mkdtempSync(join(work, 'run-'))
+  const bin = join(dir, 'bin')
   mkdirSync(bin)
-  writeFileSync(join(work, 'package.json'), JSON.stringify({ version: '9.9.9' }))
-  writeFileSync(join(bin, 'xcodebuild'), FAKE_XCODEBUILD)
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ version: '9.9.9' }))
+  writeFileSync(join(bin, 'xcodebuild'), xcodebuild)
   writeFileSync(join(bin, 'zip'), FAKE_ZIP)
   chmodSync(join(bin, 'xcodebuild'), 0o755)
   chmodSync(join(bin, 'zip'), 0o755)
   const env: Record<string, string | undefined> = { ...process.env }
   const key = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH'
   env[key] = [bin, dirname(process.execPath), env[key]].join(delimiter)
-  const r = spawnSync('bash', [...shellFlags, '-c', script], { cwd: work, env, encoding: 'utf8' })
-  const out = `${r.stdout}${r.stderr}`
+  const r = spawnSync('bash', [...shellFlags, '-c', script], { cwd: dir, env, encoding: 'utf8' })
+  return { status: r.status, out: `${r.stdout}${r.stderr}${existsSync(join(dir, 'dist', 'Regulated-Day.ipa')) ? ' [ipa exists]' : ''}` }
+}
+
+it.skipIf(!hasBash)('the step builds with Release for the device', () => {
+  expect(script).toContain('xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release')
+})
+
+it.skipIf(!hasBash)('a failing xcodebuild fails the step "Build the .ipa" and leaves no .ipa in dist/ (review R-1, T4460)', () => {
+  const r = runStep(FAKE_XCODEBUILD)
   // The fake really ran and failed.
-  expect(out).toContain('** BUILD FAILED **')
-  expect(r.status, `the step passed despite "** BUILD FAILED **" (bash ${shellFlags.join(' ')}):\n${out}`).not.toBe(0)
-  expect(existsSync(join(work, 'dist', 'Regulated-Day.ipa'))).toBe(false)
+  expect(r.out).toContain('** BUILD FAILED **')
+  expect(r.status, `the step passed despite "** BUILD FAILED **" (bash ${shellFlags.join(' ')}): ${r.out}`).not.toBe(0)
+  expect(r.out).not.toContain('[ipa exists]')
+})
+
+it.skipIf(!hasBash)('a bundle without its executable fails the step even when xcodebuild reports success (review R-1, T4460)', () => {
+  const r = runStep(FAKE_XCODEBUILD_NO_EXE)
+  expect(r.status, `the step passed with App.app without App: ${r.out}`).not.toBe(0)
+  expect(r.out).not.toContain('[ipa exists]')
+})
+
+it.skipIf(!hasBash)('a complete bundle passes and the .ipa is made', () => {
+  const r = runStep(FAKE_XCODEBUILD_WITH_EXE)
+  expect(r.status, r.out).toBe(0)
+  expect(r.out).toContain('[ipa exists]')
 })

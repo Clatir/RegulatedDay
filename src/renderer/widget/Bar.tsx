@@ -787,6 +787,8 @@ function Line({ line, mode, onSteps }: { line: BarLine; mode: BarMode; onSteps?:
             key={a.id}
             mode={mode}
             testId={`bar-act-${line.id.split(':')[0]}-${a.id}`}
+            // „×” of a line (the phone's line of the connection, D868) is read as „Zamknij”.
+            label={a.label === '×' ? 'Zamknij' : undefined}
             onAct={() => (a.id === 'endedAt' && line.at != null ? setPick(Math.round(line.at / 60_000) * 60_000) : a.id === 'steps' && onSteps ? onSteps(line.id) : send(a.id))}
           >
             {a.label}

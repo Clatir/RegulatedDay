@@ -7,6 +7,7 @@
  * cost); a form's numbers go back to the form (`onPick`), only the others are written.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCompact } from '../../components/compact'
 import { DEFAULT_SCALE, hintValue } from '@shared/engine/costWizard'
 import { onScaleCount, onScalePlan, targetRow, type BlockChoice } from '@shared/engine/onScale'
 import { POOLS, type Pool } from '@shared/model/categories'
@@ -28,6 +29,7 @@ const noop = (): void => undefined
 
 export function OnScaleDialog({ open, onClose }: { open: OnScaleOpen; onClose: () => void }) {
   const { target, onPick } = open
+  const compact = useCompact()
   const items = useWizardItems()
   const { scale: stored, hint } = useWizardStored()
   const scale = stored ?? DEFAULT_SCALE
@@ -201,7 +203,7 @@ export function OnScaleDialog({ open, onClose }: { open: OnScaleOpen; onClose: (
             </div>
           </div>
         </div>
-        <p className="px-4 pt-2 text-[12px] text-muted">Kliknij miejsce na osi wiersza albo przeciągnij kropkę · ← → o 1 · ↑ ↓ następne wydarzenie · Delete – cofnij zmianę wiersza · Esc – zamknij bez zapisu</p>
+        <p className="px-4 pt-2 text-[12px] text-muted">{compact ? 'Dotknij miejsca na osi wiersza albo przeciągnij kropkę' : 'Kliknij miejsce na osi wiersza albo przeciągnij kropkę · ← → o 1 · ↑ ↓ następne wydarzenie · Delete – cofnij zmianę wiersza · Esc – zamknij bez zapisu'}</p>
       </div>
     </Dialog>
   )

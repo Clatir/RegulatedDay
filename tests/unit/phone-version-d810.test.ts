@@ -1,8 +1,4 @@
-// Docelowo: tests/unit/phone-version-d810.test.ts (albo dopisać do tests/unit/phone-version.test.ts)
-// Uruchom: npx vitest run tests/unit/phone-version-d810.test.ts --reporter=dot
-// Na fa5417cc pada (2 z 3): „AssertionError: expected null to match object { kind: 'newer', name: 'PCA', appVersion: '1.49.0' }”
-//   oraz „expected null to match object { kind: 'newer', appVersion: '1.49.0' }” – newerVersionPeer (shared/sync/versions.ts:25)
-//   pomija PC, którego plik obecności nie zmienił się od FRESH_MS (10 min, T4019).
+// D843 (P-33): ostrzeżenie D810 bez warunku obecności urządzenia (przegląd telefonu, D-3).
 // D-3 (przegląd telefonu): D810 – „gdy na PC jest nowsza wersja RD niż na telefonie, telefon ostrzega” – bez warunku
 // obecności (ten jest tylko w D815). docs/iphone.md: „stały baner”; TEL-7.1: błąd blokujący „baner znika po chwili mimo
 // różnicy wersji”. Kod (T4019) pomija PC, którego plik obecności nie zmienił się od 10 min.

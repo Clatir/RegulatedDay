@@ -1,11 +1,5 @@
 // @vitest-environment jsdom
-// Docelowy katalog: tests/web/ (np. tests/web/phone-keys-text.test.ts; importy przez aliasy @renderer/@shared jak w tests/web/phone-screens.test.ts)
-// Uruchomienie: npx.cmd vitest run tests/web/<plik>.test.ts --reporter=dot
-// Na fa5417cc pada:
-//   1) AssertionError: expected 'ZamknijPoleceniaNowy blokCtrl+N w „Dz…' not to contain 'Skróty klawiszowe'
-//      (pusta lista Palette.tsx renderuje surowe COMMANDS, z pominięciem filtra phone w searchRecords – T4258)
-//   2) AssertionError: expected 'Jak to działaPojęcia aplikacji własny…' not to contain 'Ctrl'
-//      (HelpDialog.tsx:80 „Znajdziesz je też w Ctrl+K.” bez wariantu useCompact() – T4259)
+// P-39 (review FX-6, T4466): keyboard texts on the phone – the palette's empty list and its commands, and „Jak to działa” (completing T4258, T4259).
 import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -13,7 +7,9 @@ import type { DataView, RdApi } from '@shared/api'
 import { rdFrom } from '@shared/model/rd'
 import { CompactContext } from '@renderer/components/compact'
 import { HelpHost } from '@renderer/features/help/HelpDialog'
+import { PAGE_LABEL } from '@renderer/app/pages'
 import { Palette } from '@renderer/features/search/Palette'
+import { searchRecords } from '@renderer/features/search/records'
 import { openSearch, useSearch } from '@renderer/features/search/searchStore'
 import { useData } from '@renderer/store/data'
 import { closeHelp, showHelp } from '@renderer/store/help'
@@ -52,7 +48,7 @@ afterEach(() => {
   useData.setState({ view: null, rd: rdFrom(undefined) })
 })
 
-describe('FX-6: teksty klawiatury na telefonie (T4258, T4259)', () => {
+describe('P-39 (FX-6): teksty klawiatury na telefonie (T4258, T4259, T4466)', () => {
   it('pusta paleta „Szukaj” na telefonie: bez „Skróty klawiszowe” i bez podpowiedzi Ctrl/F1', async () => {
     openSearch()
     await mount(createElement(Palette), true)
@@ -67,5 +63,22 @@ describe('FX-6: teksty klawiatury na telefonie (T4258, T4259)', () => {
     await mount(createElement(HelpHost), true)
     expect(q('help-concepts')).not.toBeNull()
     expect(q('help-concepts')?.textContent).not.toContain('Ctrl')
+  })
+
+  it('polecenia na telefonie (też te znalezione wpisaniem): bez „Ctrl+N”, „F1” i „Skrótów klawiszowych”', () => {
+    const rd = rdFrom(undefined)
+    const input = { today: '2026-11-21', rd, templates: [], requests: [], routines: [], series: [], blocks: [], pageLabel: PAGE_LABEL, pageKeys: () => null }
+    const commands = searchRecords({ ...input, phone: true }).filter((r) => r.kind === 'command')
+    expect(commands.map((r) => r.id)).toContain('newBlock')
+    expect(commands.map((r) => r.id)).not.toContain('shortcuts')
+    expect(commands.map((r) => r.hint ?? '').join(' | ')).not.toMatch(/Ctrl|F1/)
+    // The computer keeps its hints.
+    expect(searchRecords({ ...input, pageKeys: () => null }).find((r) => r.id === 'newBlock')?.hint).toBe('Ctrl+N w „Dziś”')
+  })
+
+  it('„Jak to działa” na komputerze: wzmianka o Ctrl+K zostaje', async () => {
+    showHelp('concepts')
+    await mount(createElement(HelpHost), false)
+    expect(q('help-concepts')?.textContent).toContain('Ctrl+K')
   })
 })

@@ -13,7 +13,7 @@
  * Graph cannot append, and no other device writes them (T4001). A file OneDrive refuses (too large for one request – an
  * upload session then, locked, no access) is reported and skipped, the rest of the run goes on.
  */
-import { BACKUPS_DIR, HISTORY_DIR, PRESENCE_DIR, attachmentFileOf, classify } from '@shared/data/paths'
+import { BACKUPS_DIR, HISTORY_DIR, PHONE_COPY_MARK, PRESENCE_DIR, attachmentFileOf, classify } from '@shared/data/paths'
 import { logicalDayOf } from '@shared/time/day'
 import { PL_ZONE, addDays, wallOf } from '@shared/time/zone'
 import type { Vfs, RemoteMeta, StoredEntry } from '../vfs/vfs'
@@ -29,8 +29,8 @@ export const LOG_WINDOW_DAYS = 98
 /** The notes of removals of „Ostatnio usunięte” (`history.ts`): the only part of `.history/` the phone keeps. */
 export const REMOVED_DIR = `${HISTORY_DIR}/.removed`
 
-/** The mark of the phone's conflict copies (upper case: a computer tells it from an id – `isConflictSuffix`). */
-export const PHONE_COPY_MARK = 'IPHONE'
+/** The mark of the phone's conflict copies (upper case: a computer tells it from an id – `isConflictSuffix`); `isPhoneCopy` knows it too. */
+export { PHONE_COPY_MARK }
 
 export const absOf = (rel: string): string => `${MIRROR}/${rel}`
 export const relOf = (abs: string): string | null => (abs.startsWith(`${MIRROR}/`) ? abs.slice(MIRROR.length + 1) : null)
@@ -171,7 +171,7 @@ interface RetryDownload {
 
 export class RootGoneError extends Error {
   constructor() {
-    super('Folderu danych nie ma już na OneDrive (usunięty albo przeniesiony do Kosza). Wybierz folder ponownie w ustawieniach telefonu.')
+    super('Folderu danych nie ma już na OneDrive (usunięty albo przeniesiony do Kosza). Wybierz folder ponownie w Więcej → Telefon i synchronizacja.')
     this.name = 'RootGoneError'
   }
 }

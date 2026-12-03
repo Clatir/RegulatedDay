@@ -7,6 +7,7 @@
  * Monday to Sunday (`weekPick`, `wholeWeeks`), and the quick picks are the caller's (`quick` – „Następny tydzień”, …).
  */
 import { useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { useCompact } from '../../components/compact'
 import { daysFromTo, dmy, isBadDmy, parseDmy, typedDmy } from '@shared/dateInput'
 import { countLabel, WEEKDAY_SHORT } from '@shared/format'
 import { Dialog } from '../../components/Dialog'
@@ -108,6 +109,7 @@ export function DaysDialog({
   // The press on the month that made its pick: with Ctrl a week is added or taken off (N16), any other gesture takes the weeks it touches.
   const ctrlPress = useRef(false)
   const skipped = new Set(skip == null ? [] : typeof skip === 'string' ? [skip] : skip)
+  const compact = useCompact()
   const weeks = unit === 'week'
   const listOf = (days: Iterable<string>) => [...days].filter((d) => !skipped.has(d)).sort()
 
@@ -175,7 +177,8 @@ export function DaysDialog({
   const chosenText = weeks
     ? `Wybrane: ${countLabel(weekCount, 'tydzień', 'tygodnie', 'tygodni')} (${countLabel(list.length, 'dzień', 'dni', 'dni')}${past ? `; ${pastLabel}: ${past}` : ''})`
     : `Wybrane: ${countLabel(list.length, 'dzień', 'dni', 'dni')}${past ? ` (${pastLabel}: ${past})` : ''}`
-  const hint = weeks ? 'Kliknij dzień – jego tydzień; Ctrl+klik dokłada albo zdejmuje tydzień, Shift+klik – zakres.' : 'Kliknij dzień; Ctrl+klik dodaje, Shift+klik – zakres.'
+  // D866: no mouse and no keys on the phone – a touch picks, the range is the dialog's own fields.
+  const hint = compact ? (weeks ? 'Dotknij dnia – wybierzesz jego tydzień.' : 'Dotknij dnia.') : weeks ? 'Kliknij dzień – jego tydzień; Ctrl+klik dokłada albo zdejmuje tydzień, Shift+klik – zakres.' : 'Kliknij dzień; Ctrl+klik dodaje, Shift+klik – zakres.'
   const [y, m] = month.split('-')
   return (
     <Dialog

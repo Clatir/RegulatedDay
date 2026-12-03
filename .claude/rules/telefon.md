@@ -32,7 +32,7 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   folder pod `/rd`, stan folderu pod `/state`, T4061, T4062). Moduły Node – `src/mobile/node/` przez aliasy
   `scripts/mobile-aliases.mjs` (build i Vitest `mobile`); `zlib`, strumienie, `child_process` – „nie działa na telefonie”.
 - Synchronizacja `sync/` (Graph): zakres lustra `mirrored` (T4063 – 98 dni logów, `.history/.removed/`, załączniki na
-  żądanie), pliki jednego urządzenia bez `If-Match`, rekordy z `If-Match`, `push` – od najstarszej zmiany, własna obecność `.presence/` na końcu (po logach, T4045), konflikt → `-IPHONE-<czas>` (T4064), 404 delty
+  żądanie), pliki jednego urządzenia bez `If-Match`, rekordy z `If-Match`, `push` – od najstarszej zmiany, własna obecność `.presence/` na końcu (po logach, T4045), konflikt → `-IPHONE-<czas>` (T4064; pytanie o nią – `dane.md`, D836), 404 delty
   = `RootGoneError` (T4065). Logowanie PKCE, `regulatedday://auth`, klient `VITE_RD_CLIENT_ID` (T4066, T4069). Wybór folderu –
   `sync/folders.ts` (D811, T4067). Pobranie: drzewo folderów tylko z udanym końcem, pliki rozstrzygane po id (T4070–T4072);
   błąd jednego pliku pominięty i zgłoszony, pobranie ponawiane (`retryDownloads`), > 4 MiB – sesja wysyłania (T4073, T4074);
@@ -115,3 +115,4 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   z „Zwiń” (`bar-phone-close`); terminy widoku od jednej chwili dotarcia w `Bar`; stan `usePhoneChrome` (pamięć, start zwinięty). Przewinięcie treści palcem i jego rozpęd (`flingStep`) chowa linię synchronizacji i nagłówek
   (`useScrollAway` na `phone-content`, czysta `awayStep`; `ScrollAway` zwija miejsce, `scrollTop` bez zmian); arkusz, okno, chwyt, rozwinięty pasek trzymają
   stan – to z okna (`data-phone-window`, `modalOpen`, pasek) tylko, gdy okno z przodu; element, który palcem trzyma górę schowaną (nie arkusz ani pasek w bok), zniknął albo nie przewija się – góra wraca, gdy nic nie trzyma stanu (nigdy pod opuszczanym palcem); „palec” = przewinięcie ≤ 150 ms po `touchmove` (> 10 px od dotknięcia, do puszczenia ostatniego palca) albo kółku i rozpęd dotyku, który się ruszył – bez licznika palców, dotyk słucha `window`. PC bez `fold` – znaczniki pilnuje `tests/web/phone-bar-pc.test.ts`. Testy: `tests/web/phone-bar.test.ts`, `tests/mobile/scroll-away.test.ts`, E2E `tel4.spec.ts`.
+- Ekrany po przeglądzie (TELN3, D862–D882, T4600–T4611): `telefon-ekrany.md`.

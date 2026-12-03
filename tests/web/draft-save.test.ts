@@ -116,6 +116,26 @@ describe('zmiany po pierwszym zapisie, wyjście w trakcie zapisu, Esc (T1079, T1
     expect(f.pending()).toBeNull()
   })
 
+  it('trwający pierwszy zapis szkicu widać jako stan okna (`running`, `subscribe`): „Dodaj” i „Odrzuć” telefonu wyłączone, kto by go nie zaczął (przegląd TELN3)', async () => {
+    const f = new FirstSave()
+    const told: boolean[] = []
+    const off = f.subscribe(() => told.push(f.running('d1')))
+    expect(f.running('d1')).toBe(false)
+    const first = deferred<boolean>()
+    const run = f.start(draft, () => first.promise)
+    expect(f.running('d1')).toBe(true)
+    expect(f.running('d2')).toBe(false)
+    first.resolve(true)
+    await run
+    await flush()
+    expect(f.running('d1')).toBe(false)
+    expect(told).toEqual([true, false])
+    off()
+    void f.start(draft, async () => false)
+    await flush()
+    expect(told).toEqual([true, false])
+  })
+
   it('Esc odrzuca tylko szkic nietknięty, którego zapis się nie zaczął; ruszony (pole, krok) albo zapisywany – zamyka panel jak „Zamknij”', () => {
     expect(escapeDraft(false, false)).toBe('discard')
     expect(escapeDraft(false, true)).toBe('leave')
@@ -151,8 +171,8 @@ describe('„Dziś” prowadzi szkic przez pierwszy zapis (D461)', () => {
 
   it('„+ Blok” i Ctrl+N są zamierzone (zapis przy opuszczeniu); goły klik osi – nie (T1045)', () => {
     // D662 (przegląd 2): the free place as long as the new block will be (`freshPlace`) – still intended, without a range.
-    expect(page).toMatch(/const newHere = \(\) => create\(freshPlace\(.*\)\.startMin, undefined, true\)/)
-    expect(page).toMatch(/const create = async \(startMin: number, durationMin\?: number, intended = durationMin != null\)/)
+    expect(page).toMatch(/const newHere = \(\) => create\(freshPlace\(.*\)\.startMin, undefined, true(, true)?\)/)
+    expect(page).toMatch(/const create = async \(startMin: number, durationMin\?: number, intended = durationMin != null(, plus = false)?\)/)
   })
 
   it('zmiana po pierwszym zapisie – nad szkicem sprzed niej albo blokiem planu (T1079); wyjście bez szkicu czeka na trwający zapis, a jego koniec nie zmienia wyboru zrobionego w międzyczasie', () => {
@@ -160,6 +180,11 @@ describe('„Dziś” prowadzi szkic przez pierwszy zapis (D461)', () => {
     expect(page).toContain('firstSave.after(b.id, () => saveBlockSteps(o, d ?? b, op, false))')
     expect(page).toMatch(/const leaveDraft = async \(quiet = false\): Promise<boolean> => \{\n\s*if \(!draft\) \{[^}]*firstSave\.pending\(\)[^}]*return true/)
     expect(page).toContain('if (dateNow.current === date && selectedNow.current === was) setSelected(full.id)')
+  })
+
+  it('telefon: „Dodaj” i „Odrzuć” wyłączone także w trakcie pierwszego zapisu, który zaczęło wyjście z panelu (przegląd TELN3)', () => {
+    expect(page).toContain('const firstRunning = useFirstSaveRunning(draft?.id ?? null)')
+    expect(page).toContain('saving: adding || firstRunning')
   })
 
   it('Esc w panelu szkicu przez `escapeDraft` (T1080); Del i „Usuń” z jednego warunku; kroki i dzień w panelu (D462, T1067)', () => {

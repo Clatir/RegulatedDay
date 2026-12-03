@@ -27,6 +27,11 @@ export interface MenuItem {
   onPick?: () => void
   /** The menu stays open after the pick (the item changes something the menu shows). */
   keepOpen?: boolean
+  /**
+   * The menu opened never stands on it (D869, T4653: „Start” and „Usuń” at the top of a block's menu for the phone's reach) – Enter right after
+   * the right button or Shift+F10 picks the first other entry; ↑ / Home still reach it. Only such entries: the first of them.
+   */
+  skipFocus?: boolean
   testId?: string
 }
 
@@ -256,7 +261,7 @@ function SheetMenu({ label, title, entries, closeAll, testId }: { label: string;
         ev.stopPropagation()
       }}
     >
-      <Sheet title={sub ? sub.label : title || label} aria-label={sub ? sub.label : label}>
+      <Sheet title={sub ? sub.label : title || label} aria-label={sub ? sub.label : label} onClose={closeAll}>
         <div role="menu" aria-label={sub ? sub.label : label} data-testid={sub ? (sub.testId ? `${sub.testId}-menu` : undefined) : testId} className="-mx-2 flex flex-col pb-[env(safe-area-inset-bottom)]">
           {sub && (
             <button type="button" className={cx(row, 'text-muted')} onClick={back} data-testid="context-menu-back">
@@ -353,7 +358,11 @@ function MenuList({
   const enabled = entries.map(usable)
   const root = useRef<HTMLDivElement>(null)
   const nodes = useRef<Array<HTMLElement | null>>([])
-  const [active, setActive] = useState(() => (focusFirst ? moveIndex(enabled, -1, 1) : -1))
+  const [active, setActive] = useState(() => {
+    if (!focusFirst) return -1
+    const first = moveIndex(entries.map((e) => usable(e) && !(e.kind !== 'field' && e.kind !== 'separator' && e.skipFocus)), -1, 1)
+    return first >= 0 ? first : moveIndex(enabled, -1, 1)
+  })
   const [sub, setSub] = useState<Open | null>(null)
   const [error, setError] = useState<{ index: number; text: string } | null>(null)
   const [place, setPlace] = useState<{ left: number; top: number }>(() => ('at' in anchor ? { left: anchor.at.x, top: anchor.at.y } : { left: anchor.rect.right, top: anchor.rect.top }))

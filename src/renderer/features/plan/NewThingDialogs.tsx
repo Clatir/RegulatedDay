@@ -130,7 +130,7 @@ export function NewRoutineDialog({ onCreated, onClose }: { onCreated: (r: Routin
       if (r) onCreated(r)
     })
   return (
-    <Dialog title="Nowa rutyna" onClose={onClose} wide centered data-testid="new-routine" actions={<SaveButtons busy={busy} ok={form.name.trim() !== ''} onSave={() => void save()} onClose={onClose} />}>
+    <Dialog title="Nowa rutyna" onClose={onClose} wide centered typing data-testid="new-routine" actions={<SaveButtons busy={busy} ok={form.name.trim() !== ''} onSave={() => void save()} onClose={onClose} />}>
       <RoutineFields form={form} set={set} onEnter={() => void save()} />
     </Dialog>
   )
@@ -179,7 +179,7 @@ export function NewVariantDialog({ categoryId, costs, onCreated, has, onClose }:
       await handOn(id)
     })
   return (
-    <Dialog title="Nowy wariant" onClose={onClose} centered data-testid="new-variant" actions={<SaveButtons busy={busy} ok={form.name.trim() !== ''} onSave={() => void save()} onClose={onClose} />}>
+    <Dialog title="Nowy wariant" onClose={onClose} centered typing data-testid="new-variant" actions={<SaveButtons busy={busy} ok={form.name.trim() !== ''} onSave={() => void save()} onClose={onClose} />}>
       <VariantFields form={form} set={set} onEnter={() => void save()} variantsOf={categoryKey(categoryId)} />
     </Dialog>
   )
@@ -274,7 +274,7 @@ export function NewCategoryDialog({ defaultGroup, onCreated, has, onClose }: { d
       await handOn(id)
     })
   return (
-    <Dialog title="Nowa podkategoria" onClose={onClose} wide centered data-testid="new-category" actions={<SaveButtons busy={busy} ok={form.name.trim() !== ''} onSave={() => void save()} onClose={onClose} />}>
+    <Dialog title="Nowa podkategoria" onClose={onClose} wide centered typing data-testid="new-category" actions={<SaveButtons busy={busy} ok={form.name.trim() !== ''} onSave={() => void save()} onClose={onClose} />}>
       <CategoryFields form={form} set={set} groups={groups} onEnter={() => void save()} />
     </Dialog>
   )

@@ -294,7 +294,27 @@ test('Tydzień: „3 dni” najpierw, tydzień przewija się w bok, nowy blok to
   await expect(sheet).toHaveCount(0)
 })
 
-test('Kalendarz: dotknięcie dnia otwiera plan, „Zaznacz dni” zaznacza dotknięciem; PDF zjazdów – na komputerze', async ({ page }) => {
+test('Tydzień → „Więcej” nowego bloku: szkic z wpisaną nazwą zapisuje „×” arkusza w „Dziś” (przegląd TELN3 gr. 2, T4641)', async ({ page }) => {
+  await open(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.keyboard.press('Control+3')
+  await page.getByTestId('week-mode-3days').click()
+  const day = addDays(today, 1)
+  await expect(page.locator('[data-week-col]').nth(2)).toHaveAttribute('data-week-col', day)
+  const spot = await emptySpot(page, day)
+  await page.mouse.click(spot.x, spot.y)
+  await expect(page.getByTestId('week-new')).toBeVisible()
+  await page.getByTestId('week-new-name').fill('Blok z Więcej')
+  await page.getByTestId('week-new-more').click()
+  const sheet = page.getByTestId('phone-block-sheet')
+  await expect(sheet).toBeVisible()
+  await expect(page.getByTestId('block-draft-hint')).toHaveText('Zapisze się, gdy opuścisz panel')
+  await page.getByTestId('phone-sheet-close').click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText('Blok z Więcej').first()).toBeVisible()
+})
+
+test('Kalendarz: dotknięcie dnia pokazuje jego listę, „Otwórz dzień” otwiera plan, „Zaznacz dni” zaznacza dotknięciem; PDF zjazdów – na komputerze', async ({ page }) => {
   await open(page)
   await page.setViewportSize({ width: 375, height: 667 })
   await page.keyboard.press('Control+2')
@@ -306,7 +326,10 @@ test('Kalendarz: dotknięcie dnia otwiera plan, „Zaznacz dni” zaznacza dotkn
   await expect(page.getByTestId('calendar-selection')).toHaveText('Zaznaczone dni: 2')
   await checkScreen(page, 'calendar-pick', 375)
   await page.getByTestId('calendar-pick').click()
+  // D864: a tap shows the day's list under the grid, „Otwórz dzień” opens the plan.
   await page.getByTestId(`day-${today}`).click()
+  await expect(page.getByTestId('day-peek')).toBeVisible()
+  await page.getByTestId('day-peek-open').click()
   await expect(page.getByTestId('page-today')).toBeVisible()
 })
 
@@ -463,6 +486,8 @@ test('Panel bloku (kroki, notatka, załączniki) i konfigurator kosztów: bez pr
   await panel.getByPlaceholder(/krok/i).first().press('Enter')
   await expect(panel.getByTestId('step')).toHaveCount(2)
   await expect(panel.getByTestId('step-handle')).toHaveCount(0)
+  // The arrows stand on the step touched (D865).
+  await panel.getByTestId('step-title').first().click()
   await panel.getByTestId('step-down').first().click()
   await expect(panel.getByTestId('step-title').first()).toHaveValue('Drugi krok')
   await expect(panel.getByTestId('note-esc-hint')).toHaveCount(0)

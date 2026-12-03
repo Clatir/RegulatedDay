@@ -6,12 +6,13 @@
  * palette on the full screen) · Więcej (the other screens and the phone's own settings). The window stays mounted under „Więcej” and the settings: its state
  * (the day shown, an open panel) is kept.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { create } from 'zustand'
 import { App } from '@renderer/app/App'
 import { PAGE_LABEL, SEARCH_LABEL } from '@renderer/app/pages'
 import { CompactContext } from '@renderer/components/compact'
 import { Toasts } from '@renderer/components/Toasts'
+import { PHONE_NAV_VAR } from '@renderer/components/touchBars'
 import { cx } from '@renderer/components/ui'
 import { commitActiveField } from '@renderer/lib/commit'
 import { installEscape, useEscapeLayer } from '@renderer/lib/escape'
@@ -25,17 +26,23 @@ import { versionWarningKey } from '@shared/phoneVersion'
 import { quickSavedText } from '@shared/quickSaid'
 import { QuickApp } from '@renderer/widget/QuickApp'
 import { ScrollAway } from '@renderer/components/ScrollAway'
-import { usePhoneChrome } from '@renderer/store/phoneChrome'
-import { dismissMessage, dismissNotes, dismissVersionWarning, useBanners, WHATS_NEW_EMPTY } from '../banners'
+import { leaveWindow, usePhoneChrome } from '@renderer/store/phoneChrome'
+import { dismissMessage, dismissNotes, dismissSyncMessage, dismissVersionWarning, useBanners, WHATS_NEW_EMPTY } from '../banners'
 import { phoneHost } from '../hostRef'
-import { usePhone } from '../phone'
+import { signIn, signInNeeded, syncNow, usePhone } from '../phone'
 import { MemoryOnlyBanner } from './Connect'
-import { PhoneSettings, syncText } from './PhoneSettings'
+import { authText, PhoneSettings, syncLine } from './PhoneSettings'
 import { useScrollAway } from './scrollAway'
 
 /** `main` – the window („Dziś” and the other screens); `more` – the list of „Więcej”; `phone` – the phone's own settings. */
 export type PhoneTab = 'main' | 'more' | 'phone'
-export const usePhoneTab = create<{ tab: PhoneTab; quick: boolean }>(() => ({ tab: 'main', quick: false }))
+export const usePhoneTab = create<{ tab: PhoneTab; quick: boolean; /** The quick entry's text – it survives the sheet's closing, as on the computers (D847, T4470). */ quickText: string }>(() => ({ tab: 'main', quick: false, quickText: '' }))
+
+// D871 (T4647): the window left for „Więcej” or the phone's settings – the screens' pick mode ends and their selection goes (the window stays
+// mounted, hidden: its bar of the selection would stand over the other tab).
+usePhoneTab.subscribe((s, prev) => {
+  if (prev.tab === 'main' && s.tab !== 'main') leaveWindow()
+})
 
 /** The screens of the menu's own places; the rest are under „Więcej”. */
 export const NAV_PAGES: readonly Page[] = ['today', 'week', 'requests']
@@ -89,12 +96,15 @@ function boot(): void {
   void loadData()
 }
 
-function SyncLine() {
+export function SyncLine() {
   const sync = usePhone((s) => s.sync)
-  const tone = sync.state === 'error' || sync.state === 'auth' ? 'text-rose' : sync.state === 'offline' || sync.pending ? 'text-accent' : 'text-muted'
+  // A refused file's warning only where the line says it – the quiet state after a run (T4640), never while syncing.
+  const failed = sync.state === 'idle' && sync.failed.length > 0
+  const tone = sync.state === 'error' || sync.state === 'auth' ? 'text-rose' : sync.state === 'offline' || sync.pending || failed ? 'text-accent' : 'text-muted'
   return (
-    <button className={cx('ml-auto h-[22px] shrink-0 px-1 text-[11px]', tone)} onClick={() => setPhoneTab('phone')} data-testid="phone-sync" data-state={sync.state} data-pending={sync.pending}>
-      {syncText(sync)}
+    // A long message (RootGoneError, 133 characters) wraps inside the screen: `min-w-0`, not `shrink-0` – the page never scrolls sideways (P-23, T4462).
+    <button className={cx('ml-auto min-h-[22px] min-w-0 px-1 text-right text-[11px] break-words', tone)} onClick={() => setPhoneTab('phone')} data-testid="phone-sync" data-state={sync.state} data-pending={sync.pending}>
+      {syncLine(sync)}
     </button>
   )
 }
@@ -160,6 +170,34 @@ export function MessageBanner() {
   )
 }
 
+/**
+ * The sync's own problem in full under the line (D849): the whole text, the line says only the state; the action – try again, or sign in.
+ * An error: „×” (D828, D832) closes this occurrence (T4469, `banners.ts`); not the connection screens' message (`MessageBanner`). The
+ * sign-in expired (D867, T4488): the banner „Zaloguj ponownie” stands on every screen until signed in – no „×”, with the changes waiting;
+ * the one button of the sign-in (the phone's settings have none of their own).
+ */
+export function SyncMessageBanner() {
+  const sync = usePhone((s) => s.sync)
+  const connect = usePhone((s) => s.message)
+  const busy = usePhone((s) => s.busy)
+  const dismissed = useBanners((s) => s.syncDismissed)
+  // Refused by a run or outside the runs (the folders' search, D841) – the one „Zaloguj ponownie” of the window (T4746).
+  const auth = usePhone(signInNeeded)
+  // An error's text the same as the red message above (the first copy's failure sets both) is said once.
+  if (!auth && (sync.state !== 'error' || !sync.message || sync.message === dismissed || sync.message === connect)) return null
+  return (
+    <div className="flex shrink-0 items-start border-b border-line pl-3 text-[12.5px] text-rose" role="status" data-testid="phone-sync-message" data-state={sync.state}>
+      <div className={cx('min-w-0 flex-1 py-2', auth && 'pr-3')}>
+        <p className="break-words">{auth ? authText(sync.pending) : sync.message}</p>
+        <button className="mt-2 h-[40px] rounded-md border border-line-strong px-3 text-[13px] text-fg disabled:opacity-50" disabled={busy} onClick={() => void (auth ? signIn() : syncNow())} data-testid="phone-sync-message-action">
+          {auth ? (busy ? 'Logowanie…' : 'Zaloguj ponownie') : 'Spróbuj ponownie'}
+        </button>
+      </div>
+      {!auth && <DismissButton onClick={() => dismissSyncMessage(sync.message!)} testId="phone-sync-message-dismiss" />}
+    </div>
+  )
+}
+
 const ICON = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
 const ICONS: Record<'today' | 'week' | 'requests' | 'search' | 'more', ReactNode> = {
   today: (
@@ -204,13 +242,32 @@ function NavButton({ active, onClick, label, icon, testId }: { active: boolean; 
   )
 }
 
+/** The menu's height kept in `PHONE_NAV_VAR` (T4661): the bar of the selection stands above it, never over „Więcej” (D871). */
+function useNavHeight(nav: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const el = nav.current
+    if (!el) return
+    const root = document.documentElement
+    const set = () => root.style.setProperty(PHONE_NAV_VAR, `${el.offsetHeight}px`)
+    set()
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(set)
+    watch?.observe(el)
+    return () => {
+      watch?.disconnect()
+      root.style.removeProperty(PHONE_NAV_VAR)
+    }
+  }, [nav])
+}
+
 function BottomNav() {
   const tab = usePhoneTab((s) => s.tab)
   const page = useUi((s) => s.page)
   const onWindow = tab === 'main'
   const searching = useSearch((s) => s.open)
+  const nav = useRef<HTMLElement>(null)
+  useNavHeight(nav)
   return (
-    <nav className="flex shrink-0 items-stretch border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]" data-testid="phone-nav">
+    <nav ref={nav} className="flex shrink-0 items-stretch border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]" data-testid="phone-nav">
       <NavButton active={onWindow && page === 'today'} onClick={() => goPage('today')} label={PAGE_LABEL.today} icon={ICONS.today} testId="phone-nav-today" />
       <NavButton active={onWindow && page === 'week'} onClick={() => goPage('week')} label={PAGE_LABEL.week} icon={ICONS.week} testId="phone-nav-week" />
       <div className="flex w-[56px] shrink-0 items-center justify-center">
@@ -240,14 +297,15 @@ function MoreScreen() {
       {MORE_PAGES.map((p) => (
         <MoreItem key={p} onClick={() => goPage(p)} label={PAGE_LABEL[p]} testId={`phone-more-${p}`} />
       ))}
-      <MoreItem onClick={() => setPhoneTab('phone')} label="Telefon" testId="phone-more-phone" />
+      <MoreItem onClick={() => setPhoneTab('phone')} label="Telefon i synchronizacja" testId="phone-more-phone" />
     </div>
   )
 }
 
-/** The quick entry (D813): the computers' „Do skrzynki” field as a sheet from the bottom; a saved title or Esc closes it. */
+/** The quick entry (D813): the computers' „Do skrzynki” field as a sheet from the bottom; a saved title closes it, „×” and the backdrop too – the text typed stays (D847). */
 function QuickSheet() {
   const open = usePhoneTab((s) => s.quick)
+  const text = usePhoneTab((s) => s.quickText)
   useEscapeLayer(open, closeQuick)
   if (!open) return null
   return (
@@ -260,14 +318,19 @@ function QuickSheet() {
             ×
           </button>
         </div>
-        <div className="h-[104px] px-3 pb-3">
-          <QuickApp
-            onDone={closeQuick}
-            onSaved={(title) => {
-              closeQuick()
-              toast(quickSavedText(title), 'info', 3500)
-            }}
-          />
+        <div className="min-h-[104px] px-3 pb-3">
+          {/* The sheet stands outside the window's `CompactContext`: the phone's quick entry (D847) is its own. */}
+          <CompactContext.Provider value>
+            <QuickApp
+              text={text}
+              onText={(quickText) => usePhoneTab.setState({ quickText })}
+              onDone={closeQuick}
+              onSaved={(title) => {
+                closeQuick()
+                toast(quickSavedText(title), 'info', 3500)
+              }}
+            />
+          </CompactContext.Provider>
         </div>
       </div>
     </div>
@@ -308,6 +371,7 @@ export function Shell() {
       <VersionBanner />
       <NotesBanner />
       <MessageBanner />
+      <SyncMessageBanner />
       {/* The content (D830: its scrolls – not a banner's – take the top away). */}
       <div ref={content} className="flex min-h-0 flex-1 flex-col" data-testid="phone-content">
         {/* The window stays mounted: its state (the day shown, an open panel) is kept under „Więcej” and the phone's settings. */}

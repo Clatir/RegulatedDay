@@ -31,14 +31,17 @@ paths:
   przeniesiony do pęku (i znak zdjęty); konto z wpisu pęku przepisane do `rd.phone.account`, gdy go brak albo inne (T4676); brak
   znacznika `rd.phone.secret` = nowa instalacja – pęk (przeżywa usunięcie aplikacji) wyczyszczony. Przeglądarka i testy – bez `secret`.
 - Wylogowanie (D835, D850, T4448): jeden `SignOutButton` (`app/SignOut.tsx`; ekran folderu `phone-folder-signout`, Więcej → Telefon
-  `phone-signout`): bez folderu – od razu; inaczej pierwsze dotknięcie pyta (`-confirm`: „N zmian przepadnie” albo „kopia folderu zniknie”,
-  przy `auth` albo `expired` i zmianach – też „Zaloguj ponownie”, T4663). `signOut({ lose })` robi ostatni przebieg i zwraca nową liczbę, gdy zmian jest więcej
+  i synchronizacja `phone-signout`): bez folderu – od razu; inaczej pierwsze dotknięcie pyta (`-confirm`: `changesLost` – „1 zmiana
+  przepadnie” – albo „kopia folderu zniknie”) z „Anuluj” (`-cancel`, D876, T4747); własnego „Zaloguj ponownie” nie ma – jest jeden na
+  ekranie (baner okna, przycisk ekranu folderu; T4746). `signOut({ lose })` robi ostatni przebieg i zwraca nową liczbę, gdy zmian jest więcej
   niż pokazano (przycisk pyta znowu); `null` – wylogowany (przeładowanie). `pendingChanges` = `engine.pending()` + `host.unsentHere()`
   (kolejka z czekającymi na odpowiedź i zdarzenia dziennika spoza logu) – może być większa niż liczba linii synchronizacji (T4365).
-- Logowanie wygasłe, szukanie folderu (D841, T4449): `PhoneState.expired`, `connectMessage`/`EXPIRED_TEXT`; ekran folderu: szukanie
-  nieudane (`found` null) – „Szukaj ponownie” (`phone-folder-search`) i przy wygaśnięciu „Zaloguj ponownie” (`phone-folder-relogin`);
-  `searchAgain` przy powrocie na pierwszy plan; pierwsze pobranie przy `auth` – `phone-first-signin`, `signIn` w fazie `first-sync`
-  wznawia `firstSync`. `expired` zdejmuje też udany przebieg (`syncing` → `idle`) i udana pierwsza kopia (T4677). Ponawianie 5xx/429 –
+- Logowanie wygasłe, szukanie folderu (D841, T4449): `PhoneState.expired` (odmowa poza przebiegiem) i `sync.state` „auth” – oba ustawia
+  `authLost` (T4746), tekst `SIGN_IN_AGAIN_TEXT` (T4745); `signInNeeded(s)` (`auth` albo `expired`) czytają baner okna i ekran folderu.
+  Ekran folderu: szukanie nieudane (`found` null) – „Szukaj ponownie” (`phone-folder-search`), przy odmowie jeden „Zaloguj ponownie”
+  (`phone-folder-signin`); `searchAgain` przy powrocie na pierwszy plan; pierwsze pobranie przy `auth` – `phone-first-signin`, `signIn`
+  w fazie `first-sync` wznawia `firstSync`. `expired` zdejmuje `signIn`, udany przebieg harmonogramu (jego `syncing` → `idle`, `was` – nie
+  stan ekranu z `SyncShow`) i udana pierwsza kopia (T4677, T4746). Ponawianie 5xx/429 –
   `GraphClient.request` (do 4 razy).
 - Start nieudany (D852, T4450): faza `failed` (`startFailed` z `catch` w `main.tsx`) – `StartFailedScreen`, „Spróbuj ponownie” (`retryStart`
   = przeładowanie); kopia folderu i zmiany nie są usuwane. D890 (T4664): zdanie o kopii tylko przy `rd.phone.folder`; licznik
@@ -68,9 +71,9 @@ paths:
   (`SIGNING_AHEAD_MS`; z dźwiękiem, „Podpis RD może wygasnąć jutro” / „Jeśli AltStore go nie odświeżył, otwórz AltStore.”, tylko przy
   `notifyOn` i przyszłej chwili – plan daje otwarty folder, a bez kopii folderu `planNow` sam podpis, T4738); `signingLine` – „Podpis ważny do …” (`phone-signing`, czerwony w ostatniej
   dobie). Bez profilu – nic.
-- Zgoda na powiadomienia (D892, T4661): pyta tylko karta (`permission` platformy); `show` i `plan` natywne sprawdzają `checkPermissions`
-  (nigdy `requestPermissions`); `givePlan` bez `granted` daje iOS pusty plan i nie wpisuje nic do `planned`. Kartę daje TELN3 – po scaleniu
-  sprawdzić, że woła `permission()` (T4678).
+- Zgoda na powiadomienia (D892, T4661): pyta tylko karta (`askNotices` → `permission` platformy); `show` i `plan` natywne sprawdzają
+  `checkPermissions` (nigdy `requestPermissions`); `givePlan` bez `granted` daje iOS pusty plan i nie wpisuje nic do `planned`. `show`
+  = false nie jest odmową: `notifyNow` czyta wtedy `permissionState` – karta zostaje przy „prompt”, zdanie o odmowie tylko przy „denied” (T4748).
 - Testy: `tests/mobile/phone-auth-storage`, `platform-native`, `phone-signout-folder`, `phone-signout-screens`, `phone-first-connect`,
   `phone-start-failed`, `host-old-day-offline`, `host-notice-tap`, `host-signing`, `phone-settings-signing`, `host-close` (T4445, T4446),
   `notice-permission` (D892); przegląd r2 – T4679, r3 – T4736, r4 – T4744.

@@ -1,5 +1,5 @@
 // The phone's „Dziś” and shell (TEL4, D813): the bottom menu (Dziś · Tydzień · „+” · Sprawy · Szukaj · Więcej, D823), the block's panel as a sheet from
-// the bottom, the quick entry as a sheet, the folded „Dzień” under the axis, the heading in two lines and nothing wider than the screen
+// the bottom, the quick entry as a sheet, the folded „Dzień” under the axis, the heading in one row and nothing wider than the screen
 // at 375 px (an iPhone SE). `RD_SHOTS=<folder>` also saves a screenshot of every state (for the graphic summary).
 import { expect, test, type Page } from '@playwright/test'
 import { newTask } from '../../src/shared/model/requests'
@@ -96,7 +96,7 @@ test('dolne menu: Dziś · Tydzień · + · Sprawy · Szukaj · Więcej (reszta 
   // „Więcej”: the screens that are not in the menu and the phone's settings (the search has its own place, D823).
   await page.getByTestId('phone-nav-more').click()
   await expect(page.getByTestId('phone-nav-more')).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByTestId('phone-more').getByRole('button')).toHaveText(['Kalendarz', 'Statystyki', 'Szablony', 'Rutyny', 'Pokój', 'Historia', 'Ustawienia', 'Telefon'])
+  await expect(page.getByTestId('phone-more').getByRole('button')).toHaveText(['Kalendarz', 'Statystyki', 'Szablony', 'Rutyny', 'Pokój', 'Historia', 'Ustawienia', 'Telefon i synchronizacja'])
   await expect(page.getByTestId('phone-more-search')).toHaveCount(0)
   await shot(page, 'more')
   await page.getByTestId('phone-more-calendar').click()
@@ -250,8 +250,8 @@ test('szybki wpis: „+” otwiera arkusz, Enter zapisuje sprawę w Skrzynce i z
   await expect.poll(titles, { timeout: 30_000 }).toContain('Kupić baterie')
   // The sprawa is on the screen „Sprawy”.
   await page.getByTestId('phone-nav-requests').click()
-  // The titles of the tasks stand in their fields.
-  await expect.poll(() => page.getByTestId('requests').locator('input').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).toContain('Kupić baterie')
+  // The titles of the tasks stand as words (a field only in an opened sprawa, D877).
+  await expect.poll(() => page.getByTestId('requests').getByTestId('case-title-text').allTextContents()).toContain('Kupić baterie')
   // From the sheet over another screen too; „×” and Esc close it without a write.
   await page.getByTestId('phone-nav-quick').click()
   await page.getByTestId('phone-quick-close').click()
@@ -259,6 +259,40 @@ test('szybki wpis: „+” otwiera arkusz, Enter zapisuje sprawę w Skrzynce i z
   await page.getByTestId('phone-nav-quick').click()
   await page.keyboard.press('Escape')
   await expect(sheet).toHaveCount(0)
+})
+
+test('szybki wpis: „Dodaj” przy polu zapisuje, klawisz „Wyślij”, podpowiedź bez Enter i Esc; tekst zostaje po zamknięciu arkusza (P-26, D847)', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  await page.getByTestId('phone-nav-quick').click()
+  const sheet = page.getByTestId('phone-quick-sheet')
+  const title = page.getByTestId('quick-title')
+  await expect(title).toHaveAttribute('enterkeyhint', 'send')
+  expect(await title.getAttribute('placeholder')).not.toMatch(/Enter|Esc/)
+  await expect(page.getByTestId('quick-save')).toBeDisabled()
+  // The text survives „×” – and the backdrop.
+  await title.fill('Niedokończona myśl')
+  await page.getByTestId('phone-quick-close').click()
+  await expect(sheet).toHaveCount(0)
+  await page.getByTestId('phone-nav-quick').click()
+  await expect(page.getByTestId('quick-title')).toHaveValue('Niedokończona myśl')
+  await page.getByTestId('phone-quick-backdrop').click({ position: { x: 10, y: 10 } })
+  await expect(sheet).toHaveCount(0)
+  await page.getByTestId('phone-nav-quick').click()
+  await expect(page.getByTestId('quick-title')).toHaveValue('Niedokończona myśl')
+  expect((await page.getByTestId('quick-save').boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // „Dodaj” saves, closes the sheet and clears the text.
+  await page.getByTestId('quick-save').click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText('Dodano do Skrzynki: Niedokończona myśl')).toBeVisible()
+  const titles = () =>
+    srv.drive
+      .files(FOLDER)
+      .filter((f) => f.startsWith('requests/'))
+      .map((f) => (JSON.parse(srv.drive.read(`${FOLDER}/${f}`)!) as { title?: string }).title)
+  await expect.poll(titles, { timeout: 30_000 }).toContain('Niedokończona myśl')
+  await page.getByTestId('phone-nav-quick').click()
+  await expect(page.getByTestId('quick-title')).toHaveValue('')
 })
 
 test('szybki wpis z „Więcej”: dymek „Dodano do Skrzynki” jest widoczny (jeden), zakładka się nie zmienia; tło szybkiego wpisu ma własny znacznik', async ({ page }) => {
@@ -282,6 +316,20 @@ test('szybki wpis z „Więcej”: dymek „Dodano do Skrzynki” jest widoczny 
   await expect(sheet).toBeVisible()
   await page.getByTestId('phone-quick-backdrop').click({ position: { x: 20, y: 20 } })
   await expect(sheet).toHaveCount(0)
+})
+
+test('dotknięcie daty w nagłówku „Dziś” wraca do dziś (D895); na dzisiejszym dniu nic nie zmienia', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  const title = page.getByTestId('day-title')
+  const todayTitle = await title.innerText()
+  expect(todayTitle).toMatch(/^Dziś, /)
+  await page.getByTestId('day-next').click()
+  await page.getByTestId('day-next').click()
+  await expect(title).not.toHaveText(todayTitle)
+  await title.click()
+  await expect(title).toHaveText(todayTitle)
+  await expect(title).toBeDisabled()
 })
 
 test('„Dziś” z „Więcej” wraca do okna bez gubienia otwartego dnia; „Dziś” na „Dziś” – do dzisiaj', async ({ page }) => {
@@ -506,31 +554,157 @@ test('prawdziwe dotknięcia (Chromium, CDP): pan palcem chowa, w dół – wraca
   await send('touchEnd', [])
 })
 
+test('nagłówek dnia: jeden stały wiersz „‹ data › ⋯”, typ, pobudka i „+ Blok” przewijają się z treścią, bez „Dziś” (P-28, D848)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await prepare(page)
+  await connect(page)
+  // The day opens scrolled to now: the first row of the content (the type, the wake, „+ Blok”) is measured from the top of it.
+  const scroll = page.getByTestId('day-scroll')
+  await scroll.evaluate((el) => void (el.scrollTop = 0))
+  const m = await page.evaluate(() => {
+    const box = (id: string) => document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect()
+    const head = box('day-head')
+    const row = ['day-prev', 'day-title', 'day-next', 'day-menu'].map(box)
+    const mid = (r: DOMRect) => (r.top + r.bottom) / 2
+    const controls = box('day-controls')
+    return { head: head.height, rowSpread: Math.max(...row.map(mid)) - Math.min(...row.map(mid)), controlsTop: controls.top, headBottom: head.bottom }
+  })
+  // One row of controls (the menu's 44 pt button and the padding), not the 129 pt of two rows.
+  expect(m.head, JSON.stringify(m)).toBeLessThanOrEqual(56)
+  expect(m.rowSpread, JSON.stringify(m)).toBeLessThanOrEqual(2)
+  await expect(page.getByTestId('day-today')).toHaveCount(0)
+  // The type, the wake and „+ Blok” are the first row of the content: inside the scrolled area, below the heading, and they scroll away with it.
+  for (const id of ['day-type', 'day-wake', 'day-add']) await expect(scroll.getByTestId(id)).toBeVisible()
+  expect(m.controlsTop).toBeGreaterThanOrEqual(m.headBottom - 1)
+  await scroll.evaluate((el) => void (el.scrollTop = 200))
+  const after = await page.evaluate(() => ({ add: document.querySelector('[data-testid="day-add"]')!.getBoundingClientRect().bottom, head: document.querySelector('[data-testid="day-head"]')!.getBoundingClientRect().bottom }))
+  expect(after.add, 'the controls scrolled under the heading').toBeLessThanOrEqual(after.head + 1)
+  await expect(page.getByTestId('day-prev')).toBeVisible()
+  await expect(page.getByTestId('day-menu')).toBeVisible()
+})
+
+test('„Rozmiar tekstu” 130 % (D863): cały ekran większy, nic szersze od ekranu, dotknięcie bloku trafia; zostaje po ponownym starcie', async ({ page, browserName }) => {
+  await prepare(page)
+  await connect(page)
+  const width = () => page.evaluate(() => window.innerWidth)
+  const viewport = page.viewportSize()!.width
+  expect(await width()).toBe(viewport)
+  await page.getByTestId('phone-nav-more').click()
+  await page.getByTestId('phone-more-phone').click()
+  await page.getByTestId('phone-text-size-pick').getByRole('radio', { name: '130 %' }).click()
+  // The layout is 1/1.3 of the screen, scaled to it: every text and control 1.3 times bigger.
+  await expect.poll(width).toBe(Math.round(viewport / 1.3))
+  await page.getByTestId('phone-nav-today').click()
+  await expect(page.getByTestId('block-pcblock')).toBeVisible()
+  await noSideScroll(page, 'Dziś 130 %')
+  // A tap still hits what it is over (one zoom for every coordinate): the page finds the tile under its own middle.
+  await page.getByTestId('block-shop').scrollIntoViewIfNeeded()
+  expect(
+    await page.getByTestId('block-shop').evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+    })
+  ).toBe(true)
+  // Playwright's WebKit on Windows sends a touch without the page's scale (its own check finds another element there) – the finger
+  // itself only in Chromium; on the iPhone the system gives the page its coordinates.
+  if (browserName === 'chromium') {
+    await page.getByTestId('block-shop').tap()
+    await expect(page.getByTestId('phone-block-sheet')).toBeVisible()
+    await page.getByTestId('phone-sheet-close').click()
+  }
+  // Kept on the phone: the next start has it before the first screen.
+  await page.reload()
+  await expect(page.getByTestId('phone-shell')).toBeVisible()
+  expect(await width()).toBe(Math.round(viewport / 1.3))
+})
+
+const tiles = (page: Page) => page.locator('[data-tile-id]').count()
+
+test('„+ Blok” w „Dziś”: podpowiedź bez „Esc”, „Dodaj” i „Odrzuć” (P-24, D845)', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  await page.getByTestId('day-add').click()
+  await expect(page.getByTestId('phone-block-sheet')).toBeVisible()
+  const hint = page.getByTestId('block-draft-hint')
+  await expect(hint).toBeVisible()
+  expect(await hint.textContent()).not.toContain('Esc')
+  for (const id of ['block-draft-add', 'block-draft-discard']) expect((await page.getByTestId(id).boundingBox())!.height, id).toBeGreaterThanOrEqual(44)
+})
+
+test('„+ Blok”: „×” i tło odrzucają nietknięty szkic, „Odrzuć” odrzuca także zmieniony; nic nie jest zapisane', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  const before = await tiles(page)
+  const sheet = page.getByTestId('phone-block-sheet')
+  // Untouched: „×” – gone, no block (the name field was focused and blurred – no touch).
+  await page.getByTestId('day-add').click()
+  await expect(sheet).toBeVisible()
+  await page.getByTestId('phone-sheet-close').click()
+  await expect(sheet).toHaveCount(0)
+  expect(await tiles(page)).toBe(before)
+  // Untouched: the backdrop.
+  await page.getByTestId('day-add').click()
+  await expect(sheet).toBeVisible()
+  await page.getByTestId('phone-sheet-backdrop').click({ position: { x: 10, y: 10 } })
+  await expect(sheet).toHaveCount(0)
+  expect(await tiles(page)).toBe(before)
+  // Changed, then „Odrzuć”: nothing saved (the first changed field does not save it on the phone).
+  await page.getByTestId('day-add').click()
+  await page.getByTestId('block-name').fill('Odrzucony blok')
+  await page.getByTestId('block-name').blur()
+  await expect(page.getByTestId('block-draft-add')).toBeVisible()
+  expect(await tiles(page), 'a draft tile is not a block of the plan').toBeLessThanOrEqual(before + 1)
+  await page.getByTestId('block-draft-discard').click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText('Odrzucony blok')).toHaveCount(0)
+  expect(await tiles(page)).toBe(before)
+  expect(logs()).not.toContain('Odrzucony blok')
+})
+
+test('„+ Blok”: zmieniony szkic zapisuje „×”, „Dodaj” zapisuje także nietknięty i zamyka arkusz', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  const before = await tiles(page)
+  const sheet = page.getByTestId('phone-block-sheet')
+  await page.getByTestId('day-add').click()
+  await page.getByTestId('block-name').fill('Zmieniony blok')
+  await page.getByTestId('phone-sheet-close').click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText('Zmieniony blok').first()).toBeVisible()
+  expect(await tiles(page)).toBe(before + 1)
+  // „Dodaj” with nothing changed saves the block as it stands.
+  await page.getByTestId('day-add').click()
+  await expect(sheet).toBeVisible()
+  await page.getByTestId('block-draft-add').click()
+  await expect(sheet).toHaveCount(0)
+  await expect.poll(() => tiles(page)).toBe(before + 2)
+})
+
 for (const size of [
   { name: 'iPhone SE', width: 375, height: 667 },
   { name: 'iPhone 13', width: 390, height: 844 }
 ]) {
-  test(`${size.name}: nic nie jest szersze od ekranu (Dziś, Tydzień, Sprawy, Więcej, arkusze), nagłówek dnia w dwóch liniach`, async ({ page }) => {
+  test(`${size.name}: nic nie jest szersze od ekranu (Dziś, Tydzień, Sprawy, Więcej, arkusze), nagłówek dnia w jednym wierszu`, async ({ page }) => {
     await page.setViewportSize({ width: size.width, height: size.height })
     await prepare(page)
     await connect(page)
     const tag = size.width === 375 ? 'se-' : ''
     await noSideScroll(page, 'Dziś')
-    // The heading in two lines: the date with the arrows, then the type, the wake and the actions; each control whole in the screen.
+    // D848: the heading is one fixed row (the date with the arrows and „⋯”); the type, the wake and „+ Blok” are the first row of the content below it.
+    await page.getByTestId('day-scroll').evaluate((el) => void (el.scrollTop = 0))
     const rows = await page.evaluate(() => {
-      const ids = ['day-prev', 'day-title', 'day-next', 'day-today', 'day-type', 'day-wake', 'day-add', 'day-menu']
+      const ids = ['day-prev', 'day-title', 'day-next', 'day-menu', 'day-type', 'day-wake', 'day-add']
       const rect = (id: string) => {
         const r = document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect()
         return { id, mid: Math.round((r.top + r.bottom) / 2), left: Math.round(r.left), right: Math.round(r.right) }
       }
       return { ids: ids.map(rect), width: window.innerWidth }
     })
-    // Row one: the date and the days' arrows; row two (below it): the type, the wake, „+ Blok”, „⋯” – each row on one line.
     const first = rows.ids.slice(0, 4).map((r) => r.mid)
     const second = rows.ids.slice(4).map((r) => r.mid)
     expect(Math.max(...first) - Math.min(...first), JSON.stringify(rows.ids)).toBeLessThanOrEqual(4)
     expect(Math.max(...second) - Math.min(...second), JSON.stringify(rows.ids)).toBeLessThanOrEqual(4)
-    expect(Math.min(...second) - Math.max(...first), JSON.stringify(rows.ids)).toBeGreaterThan(20)
+    expect(Math.min(...second) - Math.max(...first), JSON.stringify(rows.ids)).toBeGreaterThan(10)
     for (const r of rows.ids) {
       expect(r.left, r.id).toBeGreaterThanOrEqual(0)
       expect(r.right, r.id).toBeLessThanOrEqual(rows.width)

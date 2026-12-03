@@ -203,6 +203,26 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
     expect(h.folder()!.presence.own).toMatchObject({ state: 'used', lastPresence: now })
   })
 
+  it('bez łączności z OneDrive pasek „Teraz” mówi o telefonie (D868): „Telefon nie łączy się teraz z OneDrive” z „×”; „×” chowa do powrotu łączności', async () => {
+    const h = await openHost()
+    const line = async () => (await h.api.widget()).lines.find((l) => l.id === 'sync:onedrive')
+    expect(await line()).toBeUndefined()
+    h.online = false
+    await h.widget!.refresh()
+    expect(await line()).toEqual({ id: 'sync:onedrive', text: 'Telefon nie łączy się teraz z OneDrive', actions: [{ id: 'close', label: '×' }], dot: false })
+    expect((await h.api.widget()).lines.map((l) => l.text).join(' | ')).not.toContain('na tym komputerze')
+    await h.api.widgetAction('line', 'sync:onedrive|close')
+    expect(await line()).toBeUndefined()
+    await h.widget!.refresh()
+    expect(await line(), 'closed – stays away while the connection is down').toBeUndefined()
+    // The connection back and lost again: the line comes again.
+    h.online = true
+    await h.widget!.refresh()
+    h.online = false
+    await h.widget!.refresh()
+    expect((await line())?.text).toBe('Telefon nie łączy się teraz z OneDrive')
+  })
+
   it('folder, który nie otworzył się od razu, a otworzył przy ponowieniu huba: pasek i obecność ruszają wtedy', async () => {
     await engine.pull()
     let fail = true

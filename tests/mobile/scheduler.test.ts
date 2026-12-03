@@ -210,7 +210,7 @@ describe('harmonogram synchronizacji telefonu', () => {
     engine.fail = [new AuthError()]
     sched.start()
     await vi.advanceTimersByTimeAsync(0)
-    expect(sched.status).toMatchObject({ state: 'auth', message: 'Zaloguj się ponownie do OneDrive (Ustawienia telefonu).' })
+    expect(sched.status).toMatchObject({ state: 'auth', message: 'Zaloguj się ponownie do OneDrive – dotknij „Zaloguj ponownie”.' })
     await vi.advanceTimersByTimeAsync(90_000)
     expect(engine.runs).toBe(1)
     sched.kick()

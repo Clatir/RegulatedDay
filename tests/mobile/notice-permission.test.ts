@@ -166,3 +166,63 @@ describe('D892: o zgodę pyta tylko karta „Włącz powiadomienia”', () => {
     expect(ios.asked).toBe(0)
   })
 })
+
+describe('zgoda na powiadomienia w ustawieniach (P-27, D842)', () => {
+  it('host zna stan iOS (`noticePermission`) i słyszy jego zmianę; „Zezwól” pyta iOS raz i czyta odpowiedź', async () => {
+    // No notice is planned in this folder's week: nothing has asked iOS yet.
+    const h = await openHost()
+    const heard: string[] = []
+    h.phoneOut.on(() => heard.push(String(h.noticePermission)))
+    ios.display = 'prompt'
+    ios.asked = 0
+    h.refreshNoticePermission()
+    await vi.waitFor(() => expect(h.noticePermission).toBe('prompt'))
+    ios.answer = 'denied'
+    await h.askNotices()
+    expect(ios.asked).toBe(1)
+    await vi.waitFor(() => expect(h.noticePermission).toBe('denied'))
+    expect(heard).toContain('denied')
+    // iOS never asks twice: the card's button after a refusal asks nothing new; the user changes it in iOS's settings and returns.
+    await h.askNotices()
+    expect(ios.asked).toBe(1)
+    ios.display = 'granted'
+    h.refreshNoticePermission()
+    await vi.waitFor(() => expect(h.noticePermission).toBe('granted'))
+  })
+})
+
+describe('D892 + D842: pokazanie odmówione bez zgody nie jest odmową iOS (T4748)', () => {
+  it('jeszcze nie pytano: chwila „za 5 min” mija – karta zostaje (stan „prompt”, nie „denied”), nic nie pyta iOS; pyta dopiero karta', async () => {
+    const h = await openHost()
+    h.refreshNoticePermission()
+    await vi.waitFor(() => expect(h.noticePermission).toBe('prompt'))
+    // The plan and a notice's moment: `show` and `plan` never ask (D892) – iOS refuses the showing while not asked yet.
+    await h.planNotices()
+    now = placeLogical(DAY, 15 * 60 + 26)
+    await h.check()
+    await h.widget!.refresh()
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+    await h.widget!.refresh()
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+    expect(ios.asked).toBe(0)
+    expect(ios.shown).toEqual([])
+    // The settings' card („Zezwól na powiadomienia”) still stands – the refusal's sentence only once iOS says „denied”.
+    expect(h.noticePermission).toBe('prompt')
+    // The card's button is the one thing that asks iOS (`permission()`).
+    ios.answer = 'granted'
+    await h.askNotices()
+    expect(ios.asked).toBe(1)
+    await vi.waitFor(() => expect(h.noticePermission).toBe('granted'))
+  })
+
+  it('iOS odmówił w swoich ustawieniach: pokazanie odmówione – stan „denied” (zdanie pod przełącznikiem), bez pytania', async () => {
+    const h = await openHost()
+    ios.display = 'denied'
+    now = placeLogical(DAY, 15 * 60 + 26)
+    await h.check()
+    await h.widget!.refresh()
+    await vi.waitFor(() => expect(h.noticePermission).toBe('denied'))
+    expect(ios.asked).toBe(0)
+    expect(ios.shown).toEqual([])
+  })
+})

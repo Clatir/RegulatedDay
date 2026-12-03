@@ -9,6 +9,12 @@
 /** No registration yet: the user registers the app in Azure (D807) and builds the phone with its id. */
 export const AZURE_CLIENT_ID_PLACEHOLDER = '00000000-0000-0000-0000-000000000000'
 
+/**
+ * The sign-in that no longer works: its one button is the banner „Zaloguj ponownie” at the top of the screen (D867, T4665) – not a place in
+ * „Więcej” (the phone's settings only say the state); the connection screens have the same button under the text.
+ */
+export const SIGN_IN_AGAIN_TEXT = 'Zaloguj się ponownie do OneDrive – dotknij „Zaloguj ponownie”.'
+
 /** The bundle of the iPhone app (Capacitor `appId`, the Azure registration's iOS platform). */
 export const APP_BUNDLE_ID = 'app.regulatedday.ios'
 

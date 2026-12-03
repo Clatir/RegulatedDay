@@ -82,7 +82,7 @@ paths:
   idą w kolejności menu (`DIGIT_PAGES` w `app/pages.ts`, D362).
 - Serie (T709): `useData().series` / `seriesPlans` (do `countDay`), `window.rd.series*` → `SeriesResult` – reguły `dane.md`.
   Ekrany (T711–T714): `features/series/` (`BlockSeries`, `SeriesFields`, `seriesForm`, `scopeAsk`, `seriesActions`, `SeriesEditor`); testy `tests/web/series-*`, `tests/e2e/series.spec.ts`.
-- `app/Questions.tsx` – pytania kolejki i kopii konfliktowych; `lib/recordText.ts` – pola i wartości po ludzku.
+- `app/Questions.tsx` – pytania kolejki i kopii konfliktowych („tutaj” / „tam”, z `EditQuestion.sides` – nazwy urządzeń: własna kopia telefonu, D836); `lib/recordText.ts` – pola i wartości po ludzku.
   Drogi z komunikatów (UX3): „Historia” przy „Nie mogę teraz odczytać” i przy pytaniu o uszkodzony plik = `openHistoryOf(rel)` (`store/ui.ts`; `pick` `kind: 'history'`, id `rodzaj/id` z `historyKey` – `shared/data/paths.ts`, bierze go `HistoryPage` przez `takeFoundPick`); „Ustawienia” w banerze kopii = `openPick` sekcji `settings-data`; „Otwórz kreator” przy folderze niewybranym = `patchWizard({ open: true, asked: true })`. `Section` ma `scroll-mt-[4.5rem]` (pod przyklejonym paskiem „od jutra”).
 - `search/` – paleta Ctrl K: reguły w `szukanie.md`.
 

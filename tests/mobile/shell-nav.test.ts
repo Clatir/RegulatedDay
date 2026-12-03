@@ -5,7 +5,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { onLeaveBlockDraft, useUi } from '@renderer/store/ui'
 import { closeSearch, useSearch } from '@renderer/features/search/searchStore'
-import { goPage, showSearch, usePhoneTab } from '../../src/mobile/app/Shell'
+import { usePhoneChrome } from '@renderer/store/phoneChrome'
+import { goPage, setPhoneTab, showSearch, usePhoneTab } from '../../src/mobile/app/Shell'
 
 let left: Mock<() => void>
 let off: () => void
@@ -67,5 +68,20 @@ describe('„Szukaj” w dolnym menu (D823)', () => {
       expect(useSearch.getState().open).toBe(true)
       expect(useUi.getState()).toMatchObject({ page: 'week', from: FROM, pick: PICK })
     }
+  })
+})
+
+describe('wyjście z okna kończy tryb „Zaznacz” (D871)', () => {
+  it('okno → „Więcej” albo „Telefon”: sygnał wyjścia (`left`) raz na wyjście; zmiany między nimi i powrót do okna – bez sygnału', () => {
+    usePhoneTab.setState({ tab: 'main' })
+    const before = usePhoneChrome.getState().left
+    setPhoneTab('more')
+    expect(usePhoneChrome.getState().left).toBe(before + 1)
+    setPhoneTab('phone')
+    expect(usePhoneChrome.getState().left).toBe(before + 1)
+    goPage('today')
+    expect(usePhoneChrome.getState().left).toBe(before + 1)
+    setPhoneTab('phone')
+    expect(usePhoneChrome.getState().left).toBe(before + 2)
   })
 })

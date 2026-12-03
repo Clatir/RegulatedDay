@@ -233,6 +233,9 @@ test('przytrzymanie bez ruchu – menu bloku jako arkusz od dołu; tło zamyka',
   await expect(sheet).toBeVisible()
   await expect(page.getByTestId('block-menu')).toBeVisible()
   await expect(page.getByTestId('block-menu-pick')).toHaveText(/Zaznacz/)
+  // D869: „Usuń” on top (tomorrow's block – no „Start”), then „Zaznacz”.
+  await expect(sheet.getByRole('menuitem').nth(0)).toHaveText(/^Usuń/)
+  await expect(sheet.getByRole('menuitem').nth(1)).toHaveText(/^Zaznacz/)
   await expect(page.getByTestId('block-menu-shift')).toBeVisible()
   // From the bottom: its lower edge is the screen's.
   const view = page.viewportSize()!
@@ -246,7 +249,42 @@ test('przytrzymanie bez ruchu – menu bloku jako arkusz od dołu; tło zamyka',
   await expect(page.getByTestId('block-menu-shift-menu')).toBeVisible()
   await page.getByTestId('context-menu-back').click()
   await expect(page.getByTestId('block-menu')).toBeVisible()
-  await page.mouse.click(view.width / 2, 30)
+  // D846: at least 44 pt of the backdrop above the sheet (the status bar's strip takes the first of them on a device), „×” of 44 pt in its header.
+  const top = (await sheet.locator('[role="dialog"]').boundingBox())!.y
+  expect(top, 'the backdrop above the sheet').toBeGreaterThanOrEqual(44)
+  const close = (await page.getByTestId('sheet-close').boundingBox())!
+  expect(close.height).toBeGreaterThanOrEqual(44)
+  expect(close.width).toBeGreaterThanOrEqual(44)
+  await page.getByTestId('sheet-close').click()
+  await expect(sheet).toHaveCount(0)
+  expect(startsOn(tomorrow)).toEqual({ a: 840, b: 900, c: 1020 })
+  // The backdrop above the sheet (y = 20, over its 44 pt) closes it too – in the strip where the status bar of a device would be a touch of the screen's edge.
+  await hold(f, page.getByTestId('block-a'))
+  await f.up()
+  await expect(sheet).toBeVisible()
+  await page.mouse.click(view.width / 2, 20)
+  await expect(sheet).toHaveCount(0)
+  expect(startsOn(tomorrow)).toEqual({ a: 840, b: 900, c: 1020 })
+})
+
+test('menu bloku: ściągnięcie uchwytu w dół zamyka arkusz bez wyboru (P-25, D846)', async ({ page, browserName }) => {
+  await prepare(page)
+  await tomorrowAxis(page)
+  const f = await finger(page, browserName)
+  await hold(f, page.getByTestId('block-a'))
+  await f.up()
+  const sheet = page.getByTestId('block-menu-sheet')
+  await expect(sheet).toBeVisible()
+  // (After its slide-in.)
+  await expect.poll(async () => Math.round((await page.getByTestId('sheet-grip').boundingBox())!.y)).toBeGreaterThan(0)
+  const grip = (await page.getByTestId('sheet-grip').boundingBox())!
+  const x = grip.x + grip.width / 2
+  const y = grip.y + grip.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x, y + 40, { steps: 4 })
+  await page.mouse.move(x, y + 200, { steps: 4 })
+  await page.mouse.up()
   await expect(sheet).toHaveCount(0)
   expect(startsOn(tomorrow)).toEqual({ a: 840, b: 900, c: 1020 })
 })
@@ -274,6 +312,35 @@ test('zaznaczanie: „Zaznacz” z menu, dotknięcie drugiego bloku, „Działan
   await expect.poll(() => startsOn(tomorrow)).toEqual({ a: 855, b: 915, c: 1020 })
   await page.getByTestId('pick-bar-done').click()
   await expect(bar).toHaveCount(0)
+  await expect(page.locator('[data-marked="true"]')).toHaveCount(0)
+})
+
+test('tryb „Zaznacz”: przytrzymanie dokłada blok i otwiera menu całości (D870); „Więcej” kończy tryb i czyści zaznaczenie (D871)', async ({ page, browserName }) => {
+  await prepare(page)
+  await tomorrowAxis(page)
+  const f = await finger(page, browserName)
+  await hold(f, page.getByTestId('block-a'))
+  await f.up()
+  await page.getByTestId('block-menu-pick').click()
+  await expect(page.getByTestId('pick-bar')).toBeVisible()
+  // D870: a hold on B (not selected) adds it – the menu is „Zmień 2 bloki”.
+  await hold(f, page.getByTestId('block-b'))
+  await f.up()
+  await expect(page.getByTestId('block-menu')).toHaveAttribute('aria-label', 'Zmień 2 bloki')
+  for (const id of ['block-a', 'block-b']) await expect(page.getByTestId(id)).toHaveAttribute('data-marked', 'true')
+  await page.getByTestId('sheet-close').click()
+  // D871, T4661: the bar of the selection stands above the bottom menu – both on view, „Więcej” at a tap; leaving the window for it ends
+  // the mode – back in the window: no mode, nothing selected.
+  const bar = (await page.getByTestId('pick-bar').boundingBox())!
+  const nav = (await page.getByTestId('phone-nav').boundingBox())!
+  expect(bar.y + bar.height).toBeLessThanOrEqual(nav.y + 1)
+  await expect(page.getByTestId('phone-nav-more')).toBeVisible()
+  await page.getByTestId('phone-nav-more').click()
+  await expect(page.getByTestId('phone-more')).toBeVisible()
+  await expect(page.getByTestId('pick-bar')).toHaveCount(0)
+  await page.getByTestId('phone-nav-today').click()
+  await expect(page.getByTestId('block-a')).toBeVisible()
+  await expect(page.getByTestId('pick-bar')).toHaveCount(0)
   await expect(page.locator('[data-marked="true"]')).toHaveCount(0)
 })
 

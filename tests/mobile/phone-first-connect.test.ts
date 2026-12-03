@@ -13,6 +13,7 @@ import type { PhoneHost } from '../../src/mobile/host/host'
 import type { Platform } from '../../src/mobile/platform'
 import type { ServiceOptions } from '../../src/main/data/service'
 import { REDIRECT_URI } from '../../src/mobile/sync/auth'
+import { SIGN_IN_AGAIN_TEXT } from '../../src/mobile/sync/config'
 import { FakeDrive } from './fakeGraph'
 
 const A = 'Dokumenty/Regulated Day'
@@ -129,7 +130,8 @@ describe('P-21 (a): logowanie odrzucone przed ukończeniem pierwszej kopii', () 
   it('stan synchronizacji „auth” (jak harmonogram), komunikat bez odsyłania do ustawień telefonu', async () => {
     await firstCopyBrokenThenRevoked()
     expect(state().sync.state).toBe('auth')
-    expect(state().sync.message).toContain('zaloguj się ponownie')
+    // The sign-in's own text (D867, T4745): it names the screen's button.
+    expect(state().sync.message).toBe(SIGN_IN_AGAIN_TEXT)
     expect(state().sync.message).not.toContain('Ustawienia')
   })
 
@@ -157,13 +159,14 @@ describe('P-21 (a): logowanie odrzucone przed ukończeniem pierwszej kopii', () 
     render(connect.FolderScreen)
     expect(byId('phone-folder-searching')).toBeNull()
     expect(byId('phone-folder-search')).not.toBeNull()
-    expect(byId('phone-folder-relogin')?.textContent).toBe('Zaloguj ponownie')
+    expect(byId('phone-folder-signin')?.textContent).toBe('Zaloguj ponownie')
+    expect([...el.querySelectorAll('button')].filter((b) => b.textContent === 'Zaloguj ponownie')).toHaveLength(1)
     expect(el.textContent).not.toContain('Ustawienia telefonu')
     // Signed in again: the folders are searched at once.
     drive.refresh.set('refresh-2', 'token-2')
-    await act(async () => byId('phone-folder-relogin')!.click())
+    await act(async () => byId('phone-folder-signin')!.click())
     await vi.waitFor(() => expect(state().found?.length).toBe(2), { timeout: 10_000 })
-    expect(byId('phone-folder-relogin')).toBeNull()
+    expect(byId('phone-folder-signin')).toBeNull()
   })
 })
 
@@ -183,7 +186,7 @@ describe('P-21 (b): nieudane szukanie folderów', () => {
     expect(byId('phone-folder-searching')).toBeNull()
     expect(byId('phone-folder-search')?.textContent).toBe('Szukaj ponownie')
     // No „Zaloguj ponownie” for a network's failure.
-    expect(byId('phone-folder-relogin')).toBeNull()
+    expect(byId('phone-folder-signin')).toBeNull()
     // The network back, the app back in front: searched again by itself (D841).
     drive.offline = false
     front(false)
@@ -234,3 +237,45 @@ describe('przegląd TELN2 r2: odmowa logowania minęła (T4677)', () => {
   })
 })
 
+
+describe('TELN2 + TELN3: odmowa logowania poza przebiegiem – `expired` i stan „auth” razem (T4746)', () => {
+  /**
+   * Folder A open, then the app in the background (its scheduler stopped – no run of its own races the checks); „Inny folder” – the
+   * search refused with the sign-in (the token itself still works); „Wróć”.
+   */
+  async function refusedThenBack(): Promise<void> {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state().found?.length).toBe(2))
+    expect(await phone.chooseFolder(state().found!.find((f) => f.path === A)!)).toBe(true)
+    const { SyncScheduler } = await import('../../src/mobile/sync/scheduler')
+    const stops = vi.spyOn(SyncScheduler.prototype, 'stop')
+    front(false)
+    await vi.waitFor(() => expect(stops).toHaveBeenCalled())
+    drive.failWhen(/search/, 401, 2)
+    phone.changeFolder()
+    await vi.waitFor(() => expect(state().searching).toBe(false))
+    // The banner's state (D867) and the connecting screens' flag (D841) – both.
+    expect(state()).toMatchObject({ expired: true, sync: { state: 'auth' }, message: SIGN_IN_AGAIN_TEXT })
+    phone.backToFolder()
+    expect(phone.signInNeeded(state())).toBe(true)
+  }
+
+  it('przebieg bez sieci po odmowie: linia mówi „offline”, ale „Zaloguj ponownie” zostaje (expired)', async () => {
+    await refusedThenBack()
+    drive.offline = true
+    await phone.syncNow()
+    expect(state().sync.state).toBe('offline')
+    expect(state().expired).toBe(true)
+    expect(phone.signInNeeded(state())).toBe(true)
+  })
+
+  it('własny przebieg harmonogramu (nie „Synchronizuj teraz” – krótki nie pokazuje „Synchronizacja…”, D881) przechodzi: odmowa minęła', async () => {
+    await refusedThenBack()
+    // Back in front: the scheduler's own run – read from its own states (`was`), not the screens' that may hold „syncing” back.
+    front(true)
+    await vi.waitFor(() => expect(state().expired).toBe(false), { timeout: 10_000 })
+    expect(state().sync.state).toBe('idle')
+    expect(phone.signInNeeded(state())).toBe(false)
+  })
+})

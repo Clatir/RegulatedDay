@@ -13,6 +13,7 @@ import type { Platform } from '../../src/mobile/platform'
 import type { ServiceOptions } from '../../src/main/data/service'
 import type { QueuedEdit } from '../../src/main/data/editQueue'
 import { REDIRECT_URI } from '../../src/mobile/sync/auth'
+import { changesLost } from '../../src/mobile/changeText'
 import { FakeDrive } from './fakeGraph'
 
 const A = 'Dokumenty/Regulated Day'
@@ -132,9 +133,10 @@ describe('P-5: „wyloguj” na ekranie folderu przy niewysłanych zmianach', ()
       expect(reload).not.toHaveBeenCalled()
       expect(kv.has(FOLDER_KEY)).toBe(true)
       expect(host.hasFolder()).toBe(true)
-      expect(byId('phone-folder-signout-confirm')?.textContent).toBe(`Wyloguj – ${pending} zmian przepadnie`)
-      // The sign-in expired: „Zaloguj ponownie” first (D835); offline – none.
-      expect(!!byId('phone-folder-signout-signin')).toBe(cause === 'auth')
+      expect(byId('phone-folder-signout-confirm')?.textContent).toBe(`Wyloguj – ${changesLost(pending)}`)
+      // The sign-in expired: „Zaloguj ponownie” first (D835) – the screen's one, never a second (T4746); offline – none.
+      expect([...el.querySelectorAll('button')].filter((x) => x.textContent === 'Zaloguj ponownie')).toHaveLength(cause === 'auth' ? 1 : 0)
+      expect(!!byId('phone-folder-signin')).toBe(cause === 'auth')
       // The second touch signs out (the changes lost, as asked).
       await act(async () => byId('phone-folder-signout-confirm')!.click())
       await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce(), { timeout: 10_000 })
@@ -172,7 +174,7 @@ describe('P-5: „wyloguj” na ekranie folderu przy niewysłanych zmianach', ()
     expect((await host.api.quickAdd('Kupić baterie')).ok).toBe(true)
     await vi.waitFor(() => expect(phone.pendingChanges()).toBeGreaterThan(0))
     await act(async () => byId('phone-folder-signout-confirm')!.click())
-    await vi.waitFor(() => expect(byId('phone-folder-signout-confirm')?.textContent).toMatch(/^Wyloguj – \d+ zmian przepadnie$/), { timeout: 10_000 })
+    await vi.waitFor(() => expect(byId('phone-folder-signout-confirm')?.textContent).toMatch(/^Wyloguj – \d+ zmian(a|y)? przepadn(ie|ą)$/), { timeout: 10_000 })
     expect(reload).not.toHaveBeenCalled()
     expect(host.hasFolder()).toBe(true)
     expect(kv.has(FOLDER_KEY)).toBe(true)
@@ -189,7 +191,7 @@ describe('P-5: „wyloguj” na ekranie folderu przy niewysłanych zmianach', ()
     // Signed in again with another account (another `/me` id).
     drive.userId = 'user-2'
     expect(await phone.signIn()).toBe(false)
-    expect(state().message).toContain(`albo wyloguj (${pending} zmian przepadnie)`)
+    expect(state().message).toContain(`albo wyloguj (${changesLost(pending)})`)
   }, 60_000)
 })
 

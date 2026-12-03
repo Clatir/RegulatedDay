@@ -242,7 +242,7 @@ export function AttachmentsSection({
           ref={input}
           className="input w-full"
           value={url}
-          placeholder="Adres, np. https://… (Enter dodaje)"
+          placeholder={compact ? 'Adres, np. https://…' : 'Adres, np. https://… (Enter dodaje)'}
           spellCheck={false}
           aria-label="Adres linku"
           data-testid="attach-link-input"

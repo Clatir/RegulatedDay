@@ -15,7 +15,7 @@ import { DIALOG_BACKDROP } from '../../lib/outside'
 import { useData } from '../../store/data'
 import { PAGE_LABEL, pageKeys } from '../../app/pages'
 import { choose, loadRecents, recentRecords, rowsOf, saveRecent, selectable, stepIndex, todayOf, type Row } from './paletteLogic'
-import { COMMANDS, searchRecords } from './records'
+import { commandsOf, searchRecords } from './records'
 import { closeSearch, useSearch } from './searchStore'
 
 export function Palette() {
@@ -89,9 +89,9 @@ function PaletteBody() {
     return [
       ...(last.length ? [{ type: 'head', label: 'Ostatnio wybrane' } as Row, ...last.map((record): Row => ({ type: 'hit', record }))] : []),
       { type: 'head', label: 'Polecenia' },
-      ...COMMANDS.map((record): Row => ({ type: 'hit', record }))
+      ...commandsOf(compact).map((record): Row => ({ type: 'hit', record }))
     ]
-  }, [qw, index, query, today, opened, recents, records])
+  }, [qw, index, query, today, opened, recents, records, compact])
   const stops = useMemo(() => selectable(rows), [rows])
   const current = Math.min(active, Math.max(stops.length - 1, 0))
   const rowAt = stops[current] ?? -1

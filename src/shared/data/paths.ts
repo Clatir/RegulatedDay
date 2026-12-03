@@ -80,6 +80,29 @@ export function isConflictSuffix(rest: string): boolean {
   return /^-[A-Za-z0-9][A-Za-z0-9-]*$/.test(rest) && /[A-Z]/.test(rest)
 }
 
+/**
+ * The mark of the phone's conflict copies (T4001, T4064): `<nazwa>-IPHONE-<RRRRMMDDTHHMMSS>[-n].json` – upper case, so a
+ * computer takes it for a conflict copy (`isConflictSuffix`) and never for an id.
+ */
+export const PHONE_COPY_MARK = 'IPHONE'
+
+const PHONE_COPY_SUFFIX = new RegExp(`^-${PHONE_COPY_MARK}-\\d{8}T\\d{6}(?:-\\d+)?$`)
+
+/**
+ * A conflict copy the phone made of its own version (D836, T4480): the phone's mark with the time after the file's name. A
+ * computer's OneDrive copy („-DESKTOP-ABC”, „ (1)”) – even of a computer named „IPHONE” (no time) – is not one.
+ */
+export function isPhoneCopy(rel: string): boolean {
+  const c = classify(rel)
+  if (!c?.conflict) return false
+  const p = toPosix(rel)
+  const ext = c.canonical.slice(c.canonical.lastIndexOf('.'))
+  // A copy's name is its file's stem, the suffix, the same extension (`classify` cuts the suffix off just so).
+  const stem = c.canonical.slice(0, c.canonical.length - ext.length)
+  if (!p.startsWith(stem) || !p.endsWith(ext)) return false
+  return PHONE_COPY_SUFFIX.test(p.slice(stem.length, p.length - ext.length))
+}
+
 interface Pattern {
   kind: FileKind
   re: RegExp

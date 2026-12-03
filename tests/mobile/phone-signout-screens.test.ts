@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // P-5 (review U-1, X-2; D835): „Wyloguj” in the phone's settings and „wyloguj” on the folder's screen – one shared two-step
-// button: the first touch asks with the number of changes, `signOut` only after the second; the sign-in expired with changes
-// waiting – „Zaloguj ponownie” first. The phone's module stubbed (its real flow: `phone-signout-folder.test.ts`).
+// button: the first touch asks with the number of changes (D873's forms) and „Anuluj” (D876), `signOut` only after the second; the
+// sign-in expired with changes waiting – „Zaloguj ponownie” first: the screen's one (T4746), never a second in the question. The
+// phone's module stubbed (its real flow: `phone-signout-folder.test.ts`).
 import { act, createElement, type FunctionComponent } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -26,7 +27,7 @@ vi.mock('../../src/mobile/phone', async (orig) => ({
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  setPhoneHost({ computerId: 'iphone-a1b2c3', notifyOn: true, appVersion: '1.48.0', phoneOut: { on: () => () => undefined }, setNotify: async () => undefined } as unknown as PhoneHost)
+  setPhoneHost({ computerId: 'iphone-a1b2c3', notifyOn: true, appVersion: '1.48.0', phoneOut: { on: () => () => undefined }, setNotify: async () => undefined, refreshNoticePermission: () => undefined } as unknown as PhoneHost)
 })
 
 let root: Root | null = null
@@ -80,32 +81,47 @@ describe('P-5: wylogowanie z ekranu folderu jak w ustawieniach telefonu', () => 
       folderScreen(state)
       act(() => byId('phone-folder-signout')!.click())
       expect(signOut).not.toHaveBeenCalled()
-      expect(byId('phone-folder-signout-confirm')?.textContent).toBe('Wyloguj – 3 zmian przepadnie')
+      expect(byId('phone-folder-signout-confirm')?.textContent).toBe('Wyloguj – 3 zmiany przepadną')
       await act(async () => byId('phone-folder-signout-confirm')!.click())
       // The number asked about goes with it: more left after the last run are asked about again.
       expect(signOut).toHaveBeenCalledWith({ lose: 3 })
     })
   }
 
-  it('logowanie wygasło, zmiany czekają: „Zaloguj ponownie” przed „Wyloguj – N zmian przepadnie”', () => {
+  /** The „Zaloguj ponownie” buttons on the screen: one – the screen's own (T4746), before the question's „Wyloguj – …”. */
+  const signInFirst = (): void => {
+    const buttons = [...el.querySelectorAll('button')]
+    expect(buttons.filter((x) => x.textContent === 'Zaloguj ponownie')).toHaveLength(1)
+    const ids = buttons.map((x) => x.getAttribute('data-testid'))
+    expect(ids.indexOf('phone-folder-signin')).toBeGreaterThanOrEqual(0)
+    expect(ids.indexOf('phone-folder-signin')).toBeLessThan(ids.indexOf('phone-folder-signout-confirm'))
+  }
+
+  it('logowanie wygasło, zmiany czekają: „Zaloguj ponownie” przed „Wyloguj – N zmian przepadnie” – jeden na ekranie', () => {
     folderScreen('auth')
     act(() => byId('phone-folder-signout')!.click())
-    const buttons = [...el.querySelectorAll('button')].map((x) => x.getAttribute('data-testid'))
-    expect(buttons.indexOf('phone-folder-signout-signin')).toBeGreaterThanOrEqual(0)
-    expect(buttons.indexOf('phone-folder-signout-signin')).toBeLessThan(buttons.indexOf('phone-folder-signout-confirm'))
-    act(() => byId('phone-folder-signout-signin')!.click())
+    signInFirst()
+    act(() => byId('phone-folder-signin')!.click())
     expect(signIn).toHaveBeenCalledOnce()
     expect(signOut).not.toHaveBeenCalled()
   })
 
-  it('logowanie wygasło przy szukaniu folderu (expired, przebieg nie w stanie auth): też „Zaloguj ponownie” przed „Wyloguj”', () => {
+  it('logowanie wygasło przy szukaniu folderu (expired, przebieg nie w stanie auth): też „Zaloguj ponownie” przed „Wyloguj” – jeden na ekranie', () => {
     folderScreen('offline')
     // The folders' search was refused with the sign-in (D841) – the sync's line still says the last run's state.
     act(() => usePhone.setState({ expired: true }))
     act(() => byId('phone-folder-signout')!.click())
-    const buttons = [...el.querySelectorAll('button')].map((x) => x.getAttribute('data-testid'))
-    expect(buttons.indexOf('phone-folder-signout-signin')).toBeGreaterThanOrEqual(0)
-    expect(buttons.indexOf('phone-folder-signout-signin')).toBeLessThan(buttons.indexOf('phone-folder-signout-confirm'))
+    signInFirst()
+  })
+
+  it('„Anuluj” przy pytaniu na ekranie folderu (D876): pytanie znika, nic nie wylogowane', () => {
+    folderScreen('offline')
+    act(() => byId('phone-folder-signout')!.click())
+    expect(byId('phone-folder-signout-cancel')?.textContent).toBe('Anuluj')
+    act(() => byId('phone-folder-signout-cancel')!.click())
+    expect(byId('phone-folder-signout-confirm')).toBeNull()
+    expect(byId('phone-folder-signout')).not.toBeNull()
+    expect(signOut).not.toHaveBeenCalled()
   })
 
   it('bez zmian: pytanie „kopia folderu zniknie z telefonu”', () => {
@@ -137,7 +153,7 @@ describe('P-5: wylogowanie z ekranu folderu jak w ustawieniach telefonu', () => 
     render(PhoneSettings)
     act(() => byId('phone-signout')!.click())
     expect(signOut).not.toHaveBeenCalled()
-    expect(byId('phone-signout-confirm')?.textContent).toBe('Wyloguj – 1 zmian przepadnie')
+    expect(byId('phone-signout-confirm')?.textContent).toBe('Wyloguj – 1 zmiana przepadnie')
     await act(async () => byId('phone-signout-confirm')!.click())
     expect(signOut).toHaveBeenCalledWith({ lose: 1 })
   })

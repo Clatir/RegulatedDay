@@ -85,9 +85,12 @@ jobs**): samo ponowienie zadania wydania nie wystarczy, bo `.ipa` trzeba zbudowa
 1. Na komputerze: GitHub → repozytorium → **Actions** → przebieg CI (zielony) → sekcja **Artifacts** → pobierz
    `Regulated-Day-ipa-<sha>` (to ZIP z `Regulated-Day.ipa`; artefakty żyją 7 dni; wymaga zalogowania do GitHuba).
    Rozpakuj ZIP (poza `.ipa` jest w nim mały plik `client-id-ok` – znacznik budowy, zignoruj go).
-2. Zainstaluj plik: ikona AltServer w zasobniku → **Sideload .ipa…** → wskaż `Regulated-Day.ipa` → swój iPhone. Albo
-   zapisz plik na iPhone'a (np. na OneDrive i otwórz go w aplikacji Pliki) i w AltStore: **My Apps** → **+** →
-   wybierz plik.
+2. Zainstaluj plik przez AltStore – wtedy aplikacja jest w **My Apps** i AltStore odnawia ją sam (część 4): zapisz
+   `Regulated-Day.ipa` na iPhone'a (np. na OneDrive i otwórz go w aplikacji Pliki, albo AirDrop) i w AltStore:
+   **My Apps** → **+** → wybierz plik. Zapasowo, gdy to nie zadziała: ikona AltServer w zasobniku →
+   **Sideload .ipa…** → wskaż `Regulated-Day.ipa` → swój iPhone. Uwaga: aplikacja zainstalowana przez „Sideload .ipa”
+   nie pojawia się w My Apps, AltStore jej nie odnawia ani nie aktualizuje – po 7 dniach przestaje się uruchamiać i
+   trzeba ją zainstalować ponownie, ręcznie.
 
 Aplikacja ma ikonę „Regulated Day” na ekranie głównym iPhone'a.
 
@@ -102,10 +105,12 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
   (autostart: menu AltServer → **Launch at Login**).
 - Ręcznie: AltStore → **My Apps** → **Refresh All** (ten sam warunek: AltServer w zasobniku, ta sama sieć, synchronizacja przez Wi-Fi w iTunes). Zrób to
   w dniu, w którym zobaczysz „1 dzień” przy aplikacji, nie dopiero po wygaśnięciu.
-- Aplikacja sama pokazuje termin: **Więcej → Telefon → „Podpis ważny do …”** (na czerwono w ostatniej dobie) i dobę przed nim
-  daje powiadomienie „Podpis RD może wygasnąć jutro – jeśli AltStore go nie odświeżył, otwórz AltStore” (gdy powiadomienia
-  telefonu są włączone i iOS na nie zezwala). Termin czyta z profilu, którym AltStore ją podpisał, przy każdym otwarciu
-  i powrocie aplikacji na ekran – po odświeżeniu w AltStore nowy termin widać od razu.
+- Aplikacja sama pokazuje termin: **Więcej → Telefon i synchronizacja → „Podpis ważny do …”** (na czerwono w ostatniej dobie)
+  i dobę przed nim daje powiadomienie „Podpis RD może wygasnąć jutro – jeśli AltStore go nie odświeżył, otwórz AltStore” (gdy
+  powiadomienia telefonu są włączone i iOS na nie zezwala). Termin czyta z profilu, którym AltStore ją podpisał, przy każdym
+  otwarciu i powrocie aplikacji na ekran – po odświeżeniu w AltStore nowy termin widać od razu.
+- **Dotyczy aplikacji z AltStore.** Aplikacja zainstalowana przez AltServer „Sideload .ipa” nie jest w **My Apps**
+  i nie jest odnawiana – trzeba ją co 7 dni instalować ponownie; dlatego instaluj przez **My Apps** → **+** (część 3).
 - **Limit:** darmowe Apple ID pozwala na **3 aplikacje** podpisane naraz; sam AltStore liczy się jako jedna, więc
   Regulated Day to druga. Jeśli instalujesz inne aplikacje przez AltStore, usuń te, których nie używasz.
 
@@ -121,7 +126,10 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
 3. **Pierwsza kopia.** Telefon pobiera folder (plan, ustawienia, ostatnie 98 dni dzienników); pasek pokazuje postęp.
    Starsze dni i załączniki pobiera na żądanie. Potem otwiera się „Dziś”. Od tej chwili aplikacja startuje z kopii
    w telefonie, także bez sieci.
-4. **Powiadomienia (D806, D819).** W Więcej → **Telefon** → „Powiadomienia na telefonie” – włącz, a iOS zapyta o zgodę.
+4. **Powiadomienia (D806, D819, D842).** W Więcej → **Telefon i synchronizacja** → „Powiadomienia na telefonie” – włącz; gdy iOS jeszcze nie pytał,
+   karta z przyciskiem „Zezwól na powiadomienia” wywoła jego pytanie o zgodę. Po odmowie iOS pod przełącznikiem stoi zdanie z drogą:
+   Ustawienia iOS › Powiadomienia › Regulated Day (iOS pyta tylko raz). O zgodę pyta tylko ta karta; bez zgody aplikacja
+   nie planuje powiadomień (D892).
    Telefon planuje z wyprzedzeniem zwykłe powiadomienia (np. „za 5 min” przed blokiem); plan odświeża się przy
    każdym przejściu w tło i co 10 minut na pierwszym planie, więc **otwórz aplikację co kilka dni**. Dźwięk jest tylko
    na jednym urządzeniu: gdy któryś komputer jest obecny, telefon powiadamia **bez dźwięku**; powiadomienia
@@ -135,12 +143,13 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
 
 ### Co jest inne niż na komputerze
 
-- Dolne menu: **Dziś · Tydzień · + · Sprawy · Więcej**. „+” to szybki wpis; „Więcej” – pozostałe ekrany, ustawienia
-  telefonu i Szukaj (D817).
+- Dolne menu: **Dziś · Tydzień · + · Sprawy · Więcej**. „+” to szybki wpis; „Więcej” – pozostałe ekrany, „Telefon i synchronizacja”
+  (konto, folder, synchronizacja, powiadomienia) i Szukaj (D817).
 - Panel bloku i okna otwierają się jako arkusze od dołu. Gesty: przytrzymanie bloku (menu i zaznaczanie), przeciąganie
-  i rozciąganie bloków na osi, cofanie.
+  i rozciąganie bloków na osi. Cofanie: „Cofnij” w dymku (na telefonie stoi 20 s) albo „⋯” dnia →
+  „Cofnij ostatnią zmianę” (D862).
 - W Ustawieniach sekcje **tylko komputera** (pasek pulpitu, autostart, kopie, aktualizacje, Dane, Informacje) zastępuje
-  jedna linia „Na komputerze: …” (D812, D818). Wersję aplikacji znajdziesz w ustawieniach telefonu.
+  jedna linia „Na komputerze: …” (D812, D818). Wersję aplikacji znajdziesz w Więcej → Telefon i synchronizacja.
 - Tylko na komputerze (D817): dodawanie załączników z plików i „Pokaż w folderze”, eksport CSV, import zjazdów (PDF).
   Załączniki obejrzysz w aplikacji (obraz, PDF, tekst).
 - Telefon nie jest do wyboru jako „Komputer nagrywający” (D816).
@@ -156,31 +165,33 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
 - Bez sieci zmiany zapisują się w telefonie i wysyłają, gdy sieć wróci. Przed zmianą folderu telefon ostrzega o
   zmianach, które nie zdążyły wyjść.
 - **Konflikt:** gdy plik zmienił się na OneDrive, a telefon ma swoją zmianę, nic nie przepada – wersja z telefonu
-  trafia obok jako kopia z końcówką `-IPHONE-<czas>`, a RD pyta o nią jak o zmianę z drugiego komputera.
+  trafia obok jako kopia z końcówką `-IPHONE-<czas>`, a RD pyta, którą wersję zostawić – na telefonie i na komputerze,
+  odpowiedź na jednym wystarczy. Na telefonie wersje są podpisane „ten telefon” i nazwą komputera, a „Zostaw moje”
+  zostawia zmianę z telefonu; na komputerze „tutaj” to wersja komputera, a „tam” – telefonu.
 
 ## Prywatność
 
 Dane są tylko w telefonie (kopia folderu w pamięci aplikacji) i na Twoim OneDrive – jak na komputerze. Aplikacja łączy
 się wyłącznie z Microsoft (logowanie, OneDrive). Token odświeżania jest w pęku kluczy iOS (Keychain), tylko na tym
 iPhonie; po usunięciu i ponownej instalacji aplikacji (i po przeniesieniu kopii zapasowej na inny iPhone) trzeba zalogować się
-od nowa – przy zachowanym folderze tym samym kontem, do którego należy folder. „Wyloguj” (Więcej → Telefon albo ekran
+od nowa – przy zachowanym folderze tym samym kontem, do którego należy folder. „Wyloguj” (Więcej → Telefon i synchronizacja albo ekran
 wyboru folderu) usuwa z telefonu konto i kopię folderu (nie rusza OneDrive). Wylogowuje dopiero drugie dotknięcie;
-pierwsze mówi, ile niewysłanych zmian telefonu przepadnie.
+pierwsze mówi, ile niewysłanych zmian telefonu przepadnie, i daje „Anuluj” (D876).
 
 ## Kłopoty
 
 | Objaw | Co zrobić |
 | --- | --- |
-| Aplikacja nie startuje po tygodniu | Wygasł podpis. Najpewniej: podłącz iPhone'a kablem, AltServer w zasobniku → AltStore → My Apps → Refresh All. Żeby się nie powtarzało: w iTunes włącz „Synchronizuj z tym iPhone'em przez Wi-Fi” (część 2, krok 3) i trzymaj komputer w tej samej sieci Wi-Fi co iPhone. Nie traci się danych. |
+| Aplikacja nie startuje po tygodniu | Wygasł podpis. Najpewniej: podłącz iPhone'a kablem, AltServer w zasobniku → AltStore → My Apps → Refresh All. Żeby się nie powtarzało: w iTunes włącz „Synchronizuj z tym iPhone'em przez Wi-Fi” (część 2, krok 3) i trzymaj komputer w tej samej sieci Wi-Fi co iPhone. Nie traci się danych. Jeśli aplikacji nie ma w My Apps (zainstalowano ją przez AltServer „Sideload .ipa”), AltStore jej nie odnowi: zainstaluj `.ipa` ponownie przez My Apps → + (część 3). |
 | AltStore zgłasza brak iTunes / iCloud | Zainstalowano wersje z Microsoft Store. Odinstaluj je i zainstaluj wersje ze strony Apple (część 2). |
 | Brak opcji „Tryb dewelopera” | Zainstaluj najpierw AltStore na iPhonie (część 2, krok 4); opcja pojawia się dopiero po aplikacji spoza App Store. |
 | „Ta wersja aplikacji nie ma jeszcze rejestracji w Azure” | `.ipa` zbudowano bez identyfikatora. Ustaw `RD_CLIENT_ID` (część 1), uruchom ponownie wszystkie zadania przebiegu CI (Re-run all jobs) i zainstaluj nową `.ipa`. |
 | Logowanie kończy się błędem „AADSTS…” albo „redirect URI” | W rejestracji sprawdź adres przekierowania `regulatedday://auth` (platforma „Aplikacje mobilne i klasyczne”) i „Zezwalaj na przepływy klienta publicznego” = Tak (część 1, kroki 3–4). |
 | Logowanie wraca bez zalogowania | Odrzuciłeś zgodę albo wybrałeś inne konto Microsoft niż to z OneDrive z danymi – wyloguj się i zaloguj właściwym. |
 | „Na tym koncie nie znalazłem folderu z plikiem rd.json” | To inne konto Microsoft niż na komputerze albo OneDrive jeszcze nie zaindeksował nowego folderu (kilka minut) – „Szukaj ponownie”. Folder zakłada komputer; sprawdź go w Ustawieniach komputera. |
-| „Zaloguj ponownie” na pasku | Microsoft unieważnił logowanie (zmiana hasła, długa przerwa). Więcej → Telefon → zaloguj ponownie. Ten sam przycisk jest na ekranie wyboru folderu i pierwszego pobierania – po zalogowaniu aplikacja wraca do przerwanego kroku. |
+| „Zaloguj ponownie” na pasku | Microsoft unieważnił logowanie (zmiana hasła, długa przerwa). Dotknij „Zaloguj ponownie” na banerze u góry ekranu (D867); Więcej → Telefon i synchronizacja mówi tylko stan. Na ekranie wyboru folderu i pierwszego pobierania ten sam przycisk stoi pod tekstem – po zalogowaniu aplikacja wraca do przerwanego kroku (D841). |
 | „Nie udało się wczytać kopii folderu” | Pamięć aplikacji nie dała się odczytać przy starcie. „Spróbuj ponownie”; kopia folderu i niewysłane zmiany zostają na telefonie. Gdy i druga próba się nie uda, ekran daje też „Inny folder” i „Wyloguj” – oba usuwają kopię folderu z telefonu, więc niewysłane zmiany mogą przepaść; pierwsze dotknięcie tylko pyta, drugie usuwa (D890). |
-| „Pamięć aplikacji jest niedostępna – kopia folderu jest tymczasowa…” | Pamięci aplikacji (IndexedDB) nie da się użyć albo usuwanej kopii folderu nie dało się wyczyścić. Aplikacja działa na kopii tylko do zamknięcia – zmiany, które nie zdążą się wysłać na OneDrive, przepadną. Przy następnym uruchomieniu spróbuje znowu; gdy komunikat wraca, usuń aplikację i zainstaluj ją ponownie (T4733). |
-| Brak powiadomień | Ustawienia iOS → Regulated Day → Powiadomienia (zezwól), włącznik w Więcej → Telefon, i otwórz aplikację, żeby zaplanowała kolejne dni. Cisza przy obecnym komputerze jest zamierzona (D806). |
-| Kopie `-IPHONE-` w folderze | Konflikt z komputerem – RD pyta o niego na komputerze; wybierz wersję albo scal. |
+| „Pamięć aplikacji jest niedostępna – kopia folderu jest tymczasowa…” | Pamięci aplikacji (IndexedDB) nie da się użyć (także gdy nie otwiera się przy starcie) albo usuwanej kopii folderu nie dało się wyczyścić. Aplikacja działa na kopii tylko do zamknięcia – zmiany, które nie zdążą się wysłać na OneDrive, przepadną. Przy następnym uruchomieniu spróbuje znowu; gdy komunikat wraca, usuń aplikację i zainstaluj ją ponownie (D896, T4733). |
+| Brak powiadomień | Gdy iOS jeszcze nie pytał: karta „Zezwól na powiadomienia” w Więcej → Telefon i synchronizacja – tylko ona wywołuje pytanie iOS, a bez zgody aplikacja nic nie planuje (D892). Po odmowie: Ustawienia iOS → Regulated Day → Powiadomienia (zezwól). Do tego włącznik w Więcej → Telefon i synchronizacja i otwarcie aplikacji, żeby zaplanowała kolejne dni. Cisza przy obecnym komputerze jest zamierzona (D806). |
+| Kopie `-IPHONE-` w folderze | Konflikt z komputerem – RD pyta o niego na komputerze (pasek „…spotkała się ze zmianą z innego komputera” → „Pokaż”) i na telefonie (baner „…spotkała się z inną zmianą” → okno „Zmiany do rozstrzygnięcia”); wybierz wersję albo „Przyjmij nowsze”. Kopia znika po odpowiedzi. |
 | „Jest już wydanie, ale w AltStore brak aplikacji” | Wydanie dostaje `.ipa` po zakończeniu budowy telefonu, po wydaniu na Windows; odczekaj i odśwież źródło (AltStore 2.x: zakładka Sources → pociągnij w dół; w 1.x: Browse → Sources). Źródło zmienia się dopiero po dołączeniu `.ipa`; gdy zadanie wydania jest czerwone, sprawdź w nim komunikat (najczęściej brak `RD_CLIENT_ID`, część 1). |

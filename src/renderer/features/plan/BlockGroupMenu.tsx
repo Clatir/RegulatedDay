@@ -30,9 +30,6 @@ import { endBlockAt, finishBlock, happenedByPlan, liveEndAt, pauseBlock, startBl
 
 type Window = { kind: 'cost' | 'move' | 'weeks'; ids: string[] } | { kind: 'save'; open: SaveAsOpen }
 
-/** The entry of the pick mode on the phone (TEL6). */
-export const PICK_LABEL = 'Zaznacz'
-
 /** Why the blocks of a selection cannot be saved as a template or a routine (N15): they are of several days. */
 export const SAVE_AS_DAYS_WHY = 'Szablon i rutynę zapiszesz z bloków jednego dnia'
 
@@ -78,7 +75,7 @@ export function BlockGroupMenu({
   copyWeeks?: boolean
   /** D657: the selected blocks as „Zapisz koszty na stałe w źródłach” reads them (their days, fields, tiles' costs); left out – no such entry. */
   sources?: (ids: readonly string[]) => readonly SourceBlock[]
-  /** The phone (TEL6): „Zaznacz” first in the menu – the screen's pick mode (a tap selects); left out – no such entry (a computer, the mode on already). */
+  /** The phone (TEL6): „Zaznacz” in the menu (after „Start” / „Usuń”, D869) – the screen's pick mode (a tap selects); left out – no such entry (a computer, the mode on already). */
   onPickMode?: () => void
 }) {
   const [window, setWindow] = useState<Window | null>(null)
@@ -104,9 +101,10 @@ export function BlockGroupMenu({
             ...(view === 'today' && where && 'date' in where && ctx.now
               ? {
                   finish: finishBlock,
-                  // D714: „Pauza” / „Wznów” of the tile alone – the bar's pause, the panel's start.
+                  // D714: „Pauza” / „Wznów” of the tile alone – the bar's pause, the panel's start; D869: „Start” – the panel's start too.
                   pause: pauseBlock,
                   resume: (id: string) => void startBlockNow(where.date, id),
+                  start: (id: string) => void startBlockNow(where.date, id),
                   happened: (ids: string[]) => void happenedByPlan(where.date, ids),
                   // D700: „Zakończ o…” – the hour checked against now read again; its line „Zakończono o HH:MM · Cofnij” over the axis.
                   finishAt: (id: string, text: string) => {
@@ -118,6 +116,7 @@ export function BlockGroupMenu({
                   }
                 }
               : {}),
+            ...(onPickMode ? { pick: onPickMode } : {}),
             ...(saveAs ? { saveAs: saveAsEntry(saveAsSource(view, menu.ids, where), (open) => setWindow({ kind: 'save', open })) } : {}),
             ...(sources && (view === 'today' || view === 'week') ? { sources: sourcesEntry(view, sources(menu.ids), savingSources, runSources) } : {}),
             ...(copyWeeks
@@ -132,7 +131,7 @@ export function BlockGroupMenu({
           })
         : [],
     // `where` by its value (`whereKey`): a screen may make the object anew at a render.
-    [menu, view, whereKey, ctx, blocksOf, saveAs, copyWeeks, sources, savingSources]
+    [menu, view, whereKey, ctx, blocksOf, saveAs, copyWeeks, sources, savingSources, onPickMode]
   )
   return (
     <>
@@ -142,7 +141,7 @@ export function BlockGroupMenu({
           at={menu.at}
           onClose={onClose}
           testId="block-menu"
-          items={onPickMode ? [{ label: PICK_LABEL, onPick: onPickMode, testId: 'block-menu-pick' }, { kind: 'separator' }, ...items] : items}
+          items={items}
         />
       )}
       {window?.kind === 'cost' && (

@@ -187,7 +187,7 @@ export function SaveAsRoutineDialog({ model, open, view, onClose }: { model: Day
   const { rd, routines, requests } = useData()
   if (!model) {
     return (
-      <Dialog title="Zapisz jako rutynę" onClose={onClose} wide centered data-testid="save-routine" actions={<SaveButtons busy ok={false} onSave={() => undefined} onClose={onClose} />}>
+      <Dialog title="Zapisz jako rutynę" onClose={onClose} wide centered typing data-testid="save-routine" actions={<SaveButtons busy ok={false} onSave={() => undefined} onClose={onClose} />}>
         <p className="text-[12.5px] text-muted">Liczę dzień…</p>
       </Dialog>
     )
@@ -210,7 +210,7 @@ function RoutineSaveForm({ model, ids, names, view, onClose }: { model: DayModel
     })
   const ok = form.name.trim() !== '' && form.normal.some((s) => s.name.trim())
   return (
-    <Dialog title="Zapisz jako rutynę" onClose={onClose} wide centered data-testid="save-routine" actions={<SaveButtons busy={busy} ok={ok} onSave={() => void save()} onClose={onClose} />}>
+    <Dialog title="Zapisz jako rutynę" onClose={onClose} wide centered typing data-testid="save-routine" actions={<SaveButtons busy={busy} ok={ok} onSave={() => void save()} onClose={onClose} />}>
       <div className="flex flex-col gap-2.5">
         <RoutineFields form={form} set={set} onEnter={() => void save()} />
         {start.skipped && <p className="text-[12px] text-muted" data-testid="save-routine-skipped">{start.skipped}.</p>}

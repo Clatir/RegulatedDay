@@ -16,12 +16,14 @@ import { MemorySyncPersistence, type SyncPersistence } from './sync/state'
 import { AuthError, GraphClient, GraphError, idOf } from './sync/graph'
 import { NetworkError } from './sync/http'
 import { SyncEngine, syncedPath } from './sync/engine'
-import { SyncScheduler, type SyncStatus } from './sync/scheduler'
+import { SyncScheduler, type SyncState, type SyncStatus } from './sync/scheduler'
 import { SignInError, TokenSource, authorizeUrl, codeFromRedirect, exchangeCode, pkce, randomString } from './sync/auth'
 import { clientIdReady } from './sync/config'
 import { findDataFolders, type FoundFolder } from './sync/folders'
 import type { KeyValue, PhoneHost } from './host/host'
 import { authStore as keptAuth, settleSecret, type PhoneAuthStore } from './authStore'
+import { changesLost } from './changeText'
+import { SyncShow } from './syncShow'
 import type { Platform } from './platform'
 
 /** `failed` – the start itself failed (the copy not read, D852): its cause and „Spróbuj ponownie”. */
@@ -108,6 +110,8 @@ function need(): Ctx {
 }
 
 const set = (patch: Partial<PhoneState>) => usePhone.setState(patch)
+/** What the screens read of the scheduler's runs: „Synchronizacja…” after a second (D881, T4610). */
+const show = new SyncShow((sync) => set({ sync }))
 
 /** The sign-in: in the iOS keychain on the iPhone (P-37), in the phone's values in the browser. */
 const authStore = (platform: Platform): PhoneAuthStore => keptAuth(platform.kv, platform.secret)
@@ -389,6 +393,7 @@ async function stopSync(): Promise<SyncScheduler | null> {
   // A day's logs or an attachment's file it fetches now writes nothing into the mirror after this (P-20).
   await engine?.endFetches()
   await scheduler?.stop()
+  show.reset()
   return scheduler
 }
 
@@ -409,14 +414,21 @@ async function startSync(folder: PhoneFolder): Promise<void> {
       ready = null
       throw new Error(`Stan synchronizacji nie wczytał się: ${messageOf(e)}`)
     }))
+  // The state of the status before this one: a run that ended well is a „syncing” turned „idle”.
+  let was: SyncState = 'idle'
   const scheduler = new SyncScheduler(engine, {
     beforeRun: init,
     onStatus: (sync) => {
-      // A presence silent while OneDrive cannot be reached is no absence (the folder's `oneDriveRunning`).
-      c.host.online = sync.state !== 'offline' && sync.state !== 'auth' && sync.state !== 'error'
+      // A presence silent while OneDrive cannot be reached is no absence (the folder's `oneDriveRunning`). Back only once a
+      // run reached OneDrive (D868, T4652): a retry still without the connection („syncing” after „offline”) or the
+      // „idle” of signing in again keep it down – the line of the connection closed by „×” never comes back meanwhile.
+      // Read from the scheduler's own states – the screens' (`show`, D881) may hold a short run back.
+      const reached = sync.state === 'idle' && was === 'syncing'
+      c.host.online = reached || ((sync.state === 'idle' || sync.state === 'syncing') && c.host.online)
+      was = sync.state
+      show.feed(sync)
       // A run that went through: the sign-in works – a refusal said by the folders' search or the first copy is past (T4677).
-      const through = sync.state === 'idle' && usePhone.getState().sync.state === 'syncing'
-      set(through ? { sync, expired: false } : { sync })
+      if (reached && usePhone.getState().expired) set({ expired: false })
     }
   })
   c.engine = engine
@@ -461,21 +473,38 @@ function readyMessage(c: Ctx): string | null {
   return c.openMessage && c.host.hub?.status !== 'open' ? c.openMessage : null
 }
 
-/** The sign-in refused – the token renewed no more (as the scheduler's 'auth', T4182). */
+/**
+ * The sign-in refused – the token renewed no more (as the scheduler's 'auth', T4182). Its message is the sign-in's own (`SIGN_IN_AGAIN_TEXT`,
+ * D867): it names the button of the screen, never the phone's settings the connecting screens do not reach (D841, T4745).
+ */
 const isExpired = (e: unknown): boolean => e instanceof AuthError || e instanceof SignInError
 
-/** The connecting screens have no phone's settings to send to (D841): their own „Zaloguj ponownie” is said. */
-export const EXPIRED_TEXT = 'Logowanie do OneDrive wygasło – zaloguj się ponownie.'
-const connectMessage = (e: unknown): string => (isExpired(e) ? EXPIRED_TEXT : messageOf(e))
+/**
+ * The sign-in to be given again: refused by the scheduler's run („auth”) or outside it (`expired` – the folders' search, the first copy, D841).
+ * One „Zaloguj ponownie” on every screen (D867, T4746): the banner of the window, the button of the connecting screens.
+ */
+export const signInNeeded = (s: PhoneState): boolean => s.sync.state === 'auth' || s.expired
 
-/** What signing out would lose (D835): the changes waiting, or the copy alone. */
-const lostText = (pending: number): string => (pending > 0 ? `${pending} zmian przepadnie` : 'kopia folderu zniknie z telefonu')
+/** What signing out would lose (D835): the changes waiting (D873 – „1 zmiana przepadnie”, T4747), or the copy alone. */
+const lostText = (pending: number): string => (pending > 0 ? changesLost(pending) : 'kopia folderu zniknie z telefonu')
 
 function messageOf(e: unknown): string {
   if (e instanceof NetworkError) return 'Brak połączenia z internetem – połącz się i spróbuj ponownie.'
   if (e instanceof AuthError || e instanceof SignInError) return e.message
   if (e instanceof GraphError) return `OneDrive: ${e.message}`
   return e instanceof Error ? e.message : String(e)
+}
+
+/**
+ * A failure outside the scheduler's runs (the folders' search, the first copy, the choice of a folder) that says the sign-in expired: the state the
+ * banner „Zaloguj ponownie” and the buttons of the connection screens read (`sync.state` „auth”, D867, T4666) – the scheduler sets it in its runs by
+ * itself – and `expired` (D841), which stays until signed in again or a run goes through (T4677, T4746): a later run's „offline” never hides it.
+ * Returns whether it was one.
+ */
+function authLost(e: unknown): boolean {
+  if (!isExpired(e)) return false
+  set({ sync: { ...usePhone.getState().sync, state: 'auth', progress: null, pending: pendingChanges() }, expired: true })
+  return true
 }
 
 /** Microsoft's sign-in with the app's own registration (D807): the id built into the app. */
@@ -520,7 +549,9 @@ export async function signIn(): Promise<boolean> {
       return false
     }
     await c.tokens.adopt(id, tokens, account, me?.id ?? null)
-    set({ account, expired: false })
+    // Signed in again: a refusal said outside the scheduler's runs (`authLost`, D841) goes – the scheduler's own „auth” goes in its `resume`.
+    const now = usePhone.getState().sync
+    set({ account, expired: false, ...(now.state === 'auth' ? { sync: { ...now, state: 'idle', message: null } } : {}) })
     c.scheduler?.resume()
     if (kept && c.host.hasFolder()) {
       set({ busy: false })
@@ -557,7 +588,7 @@ export async function searchFolders(): Promise<void> {
     const found = await findDataFolders(c.graph)
     set({ found, searching: false, expired: false })
   } catch (e) {
-    set({ searching: false, message: connectMessage(e), expired: isExpired(e) })
+    set({ searching: false, message: messageOf(e), expired: authLost(e) })
   }
 }
 
@@ -599,6 +630,7 @@ export async function chooseFolder(found: FoundFolder, opts: { discard?: boolean
     set({ folder, busy: false, discard: null, back: false })
     return firstSync(folder)
   } catch (e) {
+    authLost(e)
     set({ busy: false, message: messageOf(e) })
     return false
   }
@@ -625,9 +657,11 @@ async function firstSync(folder: PhoneFolder): Promise<boolean> {
     set({ sync: { ...IDLE, lastSync: new Date().toISOString() }, expired: false })
     return openFolder(folder)
   } catch (e) {
-    // The sign-in refused: 'auth' as the scheduler says it (T4182), „Zaloguj ponownie” on the screen (D841).
-    const message = connectMessage(e)
-    set({ sync: { ...IDLE, state: e instanceof NetworkError ? 'offline' : isExpired(e) ? 'auth' : 'error', message }, message, expired: isExpired(e) })
+    // The sign-in refused (D841, D867, T4666): „auth” as the scheduler says it (T4182) – the screen offers „Zaloguj ponownie”, not a
+    // retry that would fail the same way.
+    const auth = isExpired(e)
+    const message = messageOf(e)
+    set({ sync: { ...IDLE, state: auth ? 'auth' : e instanceof NetworkError ? 'offline' : 'error', message }, message, expired: auth })
     return false
   }
 }
@@ -638,8 +672,14 @@ export function retryFirstSync(): Promise<boolean> {
   return folder ? firstSync(folder) : Promise.resolve(false)
 }
 
-export function syncNow(): Promise<void> {
-  return need().scheduler?.syncNow() ?? Promise.resolve()
+export async function syncNow(): Promise<void> {
+  // Asked for (the button, a change of folder): the line says „Synchronizacja…” at once, not after the second (D881).
+  show.demand()
+  try {
+    await need().scheduler?.syncNow()
+  } finally {
+    show.release()
+  }
 }
 
 /**

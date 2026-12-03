@@ -6,7 +6,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { onModal, tabTarget, topModal, useEscapeLayer } from '../lib/escape'
 import { DIALOG_BACKDROP } from '../lib/outside'
-import { useCompact } from './compact'
+import { FieldFocusContext, useCompact } from './compact'
 import { Sheet, SHEET_BACKDROP } from './sheet'
 import { cx } from './ui'
 
@@ -21,6 +21,7 @@ export function Dialog({
   xwide,
   keepOnBackdrop,
   centered,
+  typing,
   ...rest
 }: {
   title: ReactNode
@@ -34,17 +35,23 @@ export function Dialog({
   keepOnBackdrop?: boolean
   /** In the middle of the screen, not at its top (D463: the window of a new thing made from a list). */
   centered?: boolean
+  /**
+   * The window's purpose is typing a text (a new thing's name, D872): on the phone its first field takes the cursor – the keyboard comes up.
+   * Without it the phone focuses the window (or its `data-autofocus` button) – no keyboard at every opening; a computer – always the first field.
+   */
+  typing?: boolean
   'data-testid'?: string
 }) {
   useEscapeLayer(true, onClose)
   // The phone (TEL5, T4251): the dialog is a sheet from the bottom, the whole width of the screen.
   const compact = useCompact()
+  const fieldsFocus = !compact || typing === true
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const modal = onModal()
-    // The first field (or the box) takes the focus, so keys go to the dialog.
-    const first = box.current?.querySelector<HTMLElement>('input, textarea, select, button[data-autofocus]')
+    // The first field (or the box) takes the focus, so keys go to the dialog – on the phone a field only in a window for typing (D872).
+    const first = box.current?.querySelector<HTMLElement>(fieldsFocus ? 'input, textarea, select, button[data-autofocus]' : 'button[data-autofocus]')
     ;(first ?? box.current)?.focus()
     // Tab of the whole document while this is the newest dialog: also with the focus gone to the body (a button that
     // went away or was disabled), it comes back in – never to the page under the overlay.
@@ -70,7 +77,7 @@ export function Dialog({
     return (
       <div className={SHEET_BACKDROP} onMouseDown={(e) => e.target === e.currentTarget && !keepOnBackdrop && onClose()} {...{ [DIALOG_BACKDROP]: '' }}>
         <Sheet title={title} actions={actions} boxRef={box} data-testid={rest['data-testid']}>
-          {children}
+          <FieldFocusContext.Provider value={fieldsFocus}>{children}</FieldFocusContext.Provider>
         </Sheet>
       </div>
     )
