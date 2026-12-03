@@ -120,7 +120,7 @@ describe('ekrany połączenia telefonu (przegląd TEL3)', () => {
     expect(signIn).toHaveBeenCalledOnce()
   })
 
-  it('logowanie wygasło na ekranie folderów (szukanie folderów nie poszło, nic nie czeka na telefonie): „Zaloguj ponownie” jest na ekranie (D867, T4666)', () => {
+  it('logowanie wygasło na ekranie folderów (szukanie folderów nie poszło, nic nie czeka na telefonie): „Zaloguj ponownie” jest na ekranie (D867, T4776)', () => {
     usePhone.setState({ phase: 'folder', account: 'konto@example.com', folder: null, found: null, searching: false, busy: false, message: 'Zaloguj się ponownie do OneDrive – dotknij „Zaloguj ponownie”.', discard: null, back: false, sync: { ...SYNC, state: 'auth', message: null } })
     render(FolderScreen)
     expect(byId('phone-folder-signin')?.textContent).toBe('Zaloguj ponownie')
@@ -128,7 +128,7 @@ describe('ekrany połączenia telefonu (przegląd TEL3)', () => {
     expect(signIn).toHaveBeenCalledOnce()
   })
 
-  it('pierwsza kopia przerwana wygasłym logowaniem: „Zaloguj ponownie” zamiast „Spróbuj ponownie” (D867, T4666)', () => {
+  it('pierwsza kopia przerwana wygasłym logowaniem: „Zaloguj ponownie” zamiast „Spróbuj ponownie” (D867, T4776)', () => {
     usePhone.setState({ phase: 'first-sync', account: 'konto@example.com', folder: { id: 'A', name: 'Regulated Day', path: 'Dokumenty/Regulated Day' }, busy: false, message: null, sync: { ...SYNC, state: 'auth', message: 'Zaloguj się ponownie do OneDrive – dotknij „Zaloguj ponownie”.' } })
     render(FirstSyncScreen)
     expect(byId('phone-retry')).toBeNull()

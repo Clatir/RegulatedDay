@@ -255,7 +255,7 @@ describe('sprawa na telefonie (D877, D878)', () => {
     await settle()
     expect(JSON.parse(localStorage.getItem('rd.caseDoneFrom') ?? '{}')).toEqual({})
   })
-  it('D886: wyjście z „Zrobione” odrzucone przy zapisie (konflikt) nie puszcza pamięci listy – pole i menu „Przywróć” (przegląd TELN3, T4667)', async () => {
+  it('D886: wyjście z „Zrobione” odrzucone przy zapisie (konflikt) nie puszcza pamięci listy – pole i menu „Przywróć” (przegląd TELN3, T4777)', async () => {
     const s = stub([task('a', 1, { list: 'week' } as never), task('b', 2, { list: 'someday' } as never)])
     await render(true)
     await click(q('case-done-check', row('a'))!)

@@ -114,7 +114,7 @@ describe('telefon: przyciski i okno nazwami urządzeń, bez „innego komputera�
   })
 })
 
-describe('rzędy przycisków pytania zawijają się (przegląd TELN3, T4664)', () => {
+describe('rzędy przycisków pytania zawijają się (przegląd TELN3, T4774)', () => {
   it('odpowiedzi z długimi nazwami urządzeń ("Zostaw: …", "Przyjmij: …") i „Historia” uszkodzonego pliku – rząd `flex-wrap`, nie wypychają okna na wąskim telefonie', async () => {
     await dialogText(
       [

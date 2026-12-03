@@ -74,7 +74,7 @@ export function noteCaseMove(items: ReadonlyArray<{ id: string; list: CaseList }
 }
 
 /**
- * `move` (a write of the move: `moveCase`, `moveCases`, `restoreCases`…) with the phone's memory kept (T4667): a move to „Zrobione” remembers the lists
+ * `move` (a write of the move: `moveCase`, `moveCases`, `restoreCases`…) with the phone's memory kept (T4777): a move to „Zrobione” remembers the lists
  * first (the box shows the sprawa done at once); a move out of it lets them go only once the move is saved – a write the folder refused or that failed
  * would leave the sprawa in „Zrobione” without its list (a later „odznacz” would take it to „Dziś”); a sprawa a group move left out (`skipped`) keeps its own.
  */

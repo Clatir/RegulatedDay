@@ -231,7 +231,7 @@ export function FolderScreen() {
           )}
         </>
       )}
-      {/* The sign-in refused (a search that failed – D841 –, nothing waiting to go up): this screen has no banner – its one button is here (D867, T4666, T4746). */}
+      {/* The sign-in refused (a search that failed – D841 –, nothing waiting to go up): this screen has no banner – its one button is here (D867, T4776, T4746). */}
       {signedOut && !(losing > 0) && (
         <button className={`${PRIMARY} mt-2`} disabled={busy} onClick={() => void signIn()} data-testid="phone-folder-signin">
           {busy ? 'Logowanie…' : 'Zaloguj ponownie'}

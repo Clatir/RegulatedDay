@@ -497,7 +497,7 @@ function messageOf(e: unknown): string {
 
 /**
  * A failure outside the scheduler's runs (the folders' search, the first copy, the choice of a folder) that says the sign-in expired: the state the
- * banner „Zaloguj ponownie” and the buttons of the connection screens read (`sync.state` „auth”, D867, T4666) – the scheduler sets it in its runs by
+ * banner „Zaloguj ponownie” and the buttons of the connection screens read (`sync.state` „auth”, D867, T4776) – the scheduler sets it in its runs by
  * itself – and `expired` (D841), which stays until signed in again or a run goes through (T4677, T4746): a later run's „offline” never hides it.
  * Returns whether it was one.
  */
@@ -657,7 +657,7 @@ async function firstSync(folder: PhoneFolder): Promise<boolean> {
     set({ sync: { ...IDLE, lastSync: new Date().toISOString() }, expired: false })
     return openFolder(folder)
   } catch (e) {
-    // The sign-in refused (D841, D867, T4666): „auth” as the scheduler says it (T4182) – the screen offers „Zaloguj ponownie”, not a
+    // The sign-in refused (D841, D867, T4776): „auth” as the scheduler says it (T4182) – the screen offers „Zaloguj ponownie”, not a
     // retry that would fail the same way.
     const auth = isExpired(e)
     const message = messageOf(e)

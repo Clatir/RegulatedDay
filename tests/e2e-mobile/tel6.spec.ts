@@ -329,7 +329,7 @@ test('tryb „Zaznacz”: przytrzymanie dokłada blok i otwiera menu całości (
   await expect(page.getByTestId('block-menu')).toHaveAttribute('aria-label', 'Zmień 2 bloki')
   for (const id of ['block-a', 'block-b']) await expect(page.getByTestId(id)).toHaveAttribute('data-marked', 'true')
   await page.getByTestId('sheet-close').click()
-  // D871, T4661: the bar of the selection stands above the bottom menu – both on view, „Więcej” at a tap; leaving the window for it ends
+  // D871, T4771: the bar of the selection stands above the bottom menu – both on view, „Więcej” at a tap; leaving the window for it ends
   // the mode – back in the window: no mode, nothing selected.
   const bar = (await page.getByTestId('pick-bar').boundingBox())!
   const nav = (await page.getByTestId('phone-nav').boundingBox())!

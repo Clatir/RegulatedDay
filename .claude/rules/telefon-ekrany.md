@@ -39,7 +39,7 @@ paths:
   - "tests/e2e-mobile/drawing.spec.ts"
 ---
 
-# iPhone: ekrany po przeglądzie telefonu (TELN3, D839–D849, D862–D895; T4460–T4489, T4600–T4661)
+# iPhone: ekrany po przeglądzie telefonu (TELN3, D839–D849, D862–D895; T4460–T4489, T4600–T4659, T4770–T4777)
 
 Dopełnienie `telefon.md` (poprawki po przeglądzie telefonu, TELN3): kto co robi i gdzie to leży. Każda zmiana ekranów tylko za `useCompact()` (PC bez zmian), chyba że wpis mówi inaczej.
 
@@ -51,7 +51,7 @@ Dopełnienie `telefon.md` (poprawki po przeglądzie telefonu, TELN3): kto co rob
   zamknięty zostaje przez ponowienia (`syncing`), wraca przy innym tekście, po końcu błędu i po „Synchronizuj teraz” w ustawieniach (`reopenSyncMessage`); nie dubluje czerwonego komunikatu ekranów połączenia (`MessageBanner`).
   Wygasłe logowanie (D867, T4488): baner `authText(pending)` z jedynym „Zaloguj ponownie” (`signIn`) na każdym ekranie, bez „×”, do zalogowania – ustawienia tylko mówią; stoi przy `signInNeeded` (`auth` albo `expired` – odmowa przy szukaniu folderów, T4746). Ton ostrzeżenia linii tylko w spoczynku (T4640).
   Brak połączenia (D868, T4644): linia paska `sync:onedrive` „Telefon nie łączy się teraz z OneDrive” z „×” (`syncLines(…, phone)`; `WidgetEngine phone` chowa do powrotu połączenia –
-  `host.online` wraca dopiero po przebiegu, który dotarł do OneDrive: `syncing` → `idle`; ponowienie bez sieci i `idle` po ponownym logowaniu go nie przywracają, T4652). Zegar komputera z przodu – „wyprzedza ten telefon … sprawdź czas w Windows na <komputer>” (T4660).
+  `host.online` wraca dopiero po przebiegu, który dotarł do OneDrive: `syncing` → `idle`; ponowienie bez sieci i `idle` po ponownym logowaniu go nie przywracają, T4652). Zegar komputera z przodu – „wyprzedza ten telefon … sprawdź czas w Windows na <komputer>” (T4770).
   Linia nie ma `shrink-0` – długi tekst zawija się (T4462). Testy: `tests/mobile/sync-line.test.ts`, `sync-failed-text.test.ts`, `sync-failed-pull.test.ts`, E2E `sync-line.spec.ts`.
 - Nagłówek „Dziś” (D848, T4472): na telefonie `day-head` to jeden stały wiersz „[← powrót] ‹ data › ⋯” (bez „Dziś” – do dziś wraca dotknięcie daty `DayTitle` i ponowne dotknięcie zakładki „Dziś”, D895, T4651); typ dnia, pobudka, „+ Blok” i notki (`day-head-notes`) to pierwszy wiersz przewijanej treści (`day-controls`
   w `day-scroll`). Szkic nowego bloku z „+ Blok” (D845, T4473): `BlockEditor newBlock.onAdd/onDiscard` – „Dodaj” i „Odrzuć”; zmiana pola tylko wpisuje do szkicu (`changeBlock(…, hold)` – bez pierwszego zapisu, pole zatwierdzone z tą samą wartością nie „rusza” szkicu),
@@ -63,7 +63,7 @@ Dopełnienie `telefon.md` (poprawki po przeglądzie telefonu, TELN3): kto co rob
   wczytany w `main.tsx` przed pierwszym ekranem; pole `phone-text-size-pick` w ustawieniach. Fokus okien (D872, T4648): `Dialog typing` – na telefonie pierwsze pole tylko w oknach do wpisywania (nowa rutyna, wariant, podkategoria,
   „Zapisz jako rutynę”), inne – przycisk `data-autofocus` albo okno; `FieldFocusContext` wyłącza `TextField autoFocus` w nich. Tryb „Zaznacz” (D870, D871; T4646, T4647): `holdSelect` – przytrzymanie dokłada blok, menu całości;
   `leaveWindow()` (`phoneChrome.left`, woła powłoka przy wyjściu z okna do „Więcej”/„Telefonu”) – `usePickMode(scope, clear)` kończy tryb i czyści zaznaczenie; `start`/`stop` stałe między renderami (T4655 – menu bloku liczone raz, T1720).
-  `PickBar` stoi nad dolnym menu (`bottom: var(--phone-nav-h)` – wysokość mierzy `BottomNav` w `Shell.tsx`, T4661), „Więcej” zawsze pod palcem. Nazwy urządzeń w pytaniach o konflikt (D884, T4485–T4487) – reguły `dane.md`;
+  `PickBar` stoi nad dolnym menu (`bottom: var(--phone-nav-h)` – wysokość mierzy `BottomNav` w `Shell.tsx`, T4771), „Więcej” zawsze pod palcem. Nazwy urządzeń w pytaniach o konflikt (D884, T4485–T4487) – reguły `dane.md`;
   okno pytań na telefonie: przyciski nazwami stron („Zostaw: ten telefon” / „Przyjmij: PC-DOM”), tytuł „Zmiany do rozstrzygnięcia”, pasek bez „innego komputera” (T4654).
   Testy: `tests/mobile/text-size.test.ts`, `tests/web/dialog-focus.test.ts`, `tel6-touch.test.ts`, `tests/mobile/shell-nav.test.ts`, `host.test.ts`, E2E `tel4.spec.ts`, `tel6.spec.ts`, `sync-line.spec.ts`.
 

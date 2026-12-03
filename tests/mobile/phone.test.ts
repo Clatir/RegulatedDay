@@ -462,7 +462,7 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
   })
 
   it('linia „Telefon nie łączy się teraz z OneDrive” zamknięta „×”: ponowienie, które nie dotarło do OneDrive, jej nie przywraca (D868, przegląd TELN3)', async () => {
-    // The bar leaves the sync lines out at night (`syncView`; T4662): the clock stands at noon of today, whatever the time of the run (it goes on from there).
+    // The bar leaves the sync lines out at night (`syncView`; T4772): the clock stands at noon of today, whatever the time of the run (it goes on from there).
     const noon = new Date()
     noon.setHours(12, 0, 0, 0)
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'], now: noon, shouldAdvanceTime: true })
@@ -499,7 +499,7 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
     expect((await line())?.text, 'the connection came back and went again: the line again').toBe('Telefon nie łączy się teraz z OneDrive')
   })
 
-  it('logowanie wygasło poza przebiegiem harmonogramu („Inny folder” szuka folderów, pierwsza kopia): stan „auth” – baner i przyciski „Zaloguj ponownie” (D867, przegląd TELN3, T4666)', async () => {
+  it('logowanie wygasło poza przebiegiem harmonogramu („Inny folder” szuka folderów, pierwsza kopia): stan „auth” – baner i przyciski „Zaloguj ponownie” (D867, przegląd TELN3, T4776)', async () => {
     await connect()
     // The account's refresh token is revoked: the next token cannot be renewed.
     drive.refresh.clear()
@@ -515,7 +515,7 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
     expect(state().sync.state).not.toBe('auth')
   })
 
-  it('pierwsza kopia przerwana wygasłym logowaniem: stan „auth” (nie „error”) – przycisk „Zaloguj ponownie” zamiast ponowienia (D867, T4666)', async () => {
+  it('pierwsza kopia przerwana wygasłym logowaniem: stan „auth” (nie „error”) – przycisk „Zaloguj ponownie” zamiast ponowienia (D867, T4776)', async () => {
     await signedIn()
     drive.refresh.clear()
     drive.token = 'token-revoked'

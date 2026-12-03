@@ -82,13 +82,13 @@ export function holdSelect(sel: Pick<SelectionApi, 'isSelected' | 'onItemClick' 
   return sel.onItemContext(id)
 }
 
-/** The height of the phone's menu at the bottom (px; the phone's shell keeps it): the bar of the selection stands right above it (T4661). */
+/** The height of the phone's menu at the bottom (px; the phone's shell keeps it): the bar of the selection stands right above it (T4771). */
 export const PHONE_NAV_VAR = '--phone-nav-h'
 
 /**
  * The bar of the selection at the bottom of the screen: `summary` (the screen's „Zaznaczone: 3 · 2 h · energia …”, or the count), „Działania”
  * (`onActions` – the menu for the selection; off with none selected) and „Gotowe” (`onDone` – the mode ends, the selection with it). Above the
- * phone's menu at the bottom (D871, T4661): „Więcej” and the other tabs stay at a tap – leaving the window ends the mode.
+ * phone's menu at the bottom (D871, T4771): „Więcej” and the other tabs stay at a tap – leaving the window ends the mode.
  */
 export function PickBar({ count, summary, onActions, onDone, testId = 'pick-bar' }: { count: number; summary: string | null; onActions: () => void; onDone: () => void; testId?: string }): ReactNode {
   return createPortal(

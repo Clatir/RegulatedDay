@@ -242,7 +242,7 @@ function NavButton({ active, onClick, label, icon, testId }: { active: boolean; 
   )
 }
 
-/** The menu's height kept in `PHONE_NAV_VAR` (T4661): the bar of the selection stands above it, never over „Więcej” (D871). */
+/** The menu's height kept in `PHONE_NAV_VAR` (T4771): the bar of the selection stands above it, never over „Więcej” (D871). */
 function useNavHeight(nav: RefObject<HTMLElement | null>): void {
   useLayoutEffect(() => {
     const el = nav.current
