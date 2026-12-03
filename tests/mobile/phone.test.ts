@@ -326,6 +326,8 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
 
   it('inny folder bez sieci, gdy czeka tylko obecność telefonu: bez pytania o utratę zmian (przegląd TEL3, runda 2)', async () => {
     await connect()
+    // The first presence of the day (D822) is a line of the phone's log – data the computers need, sent by the next run.
+    await phone.syncNow()
     phone.changeFolder()
     await vi.waitFor(() => expect(state().found?.length).toBe(2))
     drive.offline = true
@@ -338,6 +340,8 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
 
   it('liczba niewysłanych zmian jedna: linia synchronizacji liczy jak pytanie przed innym folderem – bez obecności telefonu (przegląd TEL3, runda 3)', async () => {
     await connect()
+    // The first presence of the day (D822) is a line of the phone's log – data the computers need, sent by the next run.
+    await phone.syncNow()
     drive.offline = true
     // Only the phone's own presence waits: no change of the user's.
     await host.folder()!.presence.tick(true)

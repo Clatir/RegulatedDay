@@ -1,8 +1,8 @@
 /**
  * The data folder opened on the phone (D800, D809, T4001): one more „computer” of the folder with its own log and presence – „device: phone” –
- * yet never a presence at the computer: no observation, no first presence of the day, no input outside the app, no presence at a
- * regeneration's zero; a PC reading the folder finds no use of a computer in the phone's files. The PC shows it as „iPhone” and a phone off
- * the foreground is no „Brak zmian z …”.
+ * yet never a presence at the computer: no observation, no input outside the app, no presence at a regeneration's zero; a PC reading the
+ * folder finds no use of a computer in the phone's files. Its first presence of the day it writes (D822): a day you acted on the phone is a
+ * day with your presence. The PC shows it as „iPhone” and a phone off the foreground is no „Brak zmian z …”.
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,14 +16,18 @@ import { decideLeader } from '@shared/sync/leader'
 import { presenceFrom } from '@shared/sync/presence'
 import type { AnyEvent } from '@shared/model/events'
 import { dayStart, placeLogical } from '@shared/time/day'
+import { addDays } from '@shared/time/zone'
 import { DataFolder } from '../../src/main/data/folder'
 import { nodeFs } from '../../src/main/data/fsio'
 import { DataService, stateDirFor } from '../../src/main/data/service'
 
 const DAY = '2026-12-02'
 const PH = 'iphone-a1b2c3'
-/** Kinds that say a computer was observed, had input or use, or its first presence of the day (spec „Użycie komputera”). */
-const AT_COMPUTER = new Set(['observe.from', 'observe.alive', 'observe.to', 'gap.open', 'gap.close', 'presence.first'])
+/**
+ * Kinds that say a computer was observed or had input or use (spec „Użycie komputera”) – never the phone's. Its first presence of the day is
+ * no use of a computer (D822): the phone writes it.
+ */
+const AT_COMPUTER = new Set(['observe.from', 'observe.alive', 'observe.to', 'gap.open', 'gap.close'])
 
 let root: string
 let dataDir: string
@@ -37,7 +41,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }))
 /** Both devices on one folder and one clock (the sync with delays – tests/sim/pc-phone.test.ts). */
 function world(at = '10:00') {
   let now = placeLogical(DAY, Number(at.split(':')[0]) * 60 + Number(at.split(':')[1]))
-  const open = (computer: string, device: 'pc' | 'phone', o: { idleSeconds?: () => number; oneDriveRunning?: () => boolean } = {}) =>
+  const open = (computer: string, device: 'pc' | 'phone', o: { idleSeconds?: () => number; oneDriveRunning?: () => boolean; ritualFrom?: string } = {}) =>
     DataFolder.open({
       fs: nodeFs,
       dataDir,
@@ -62,9 +66,9 @@ function world(at = '10:00') {
   }
 }
 
-const logOf = (computer: string): AnyEvent[] => {
+const logOf = (computer: string, day = DAY): AnyEvent[] => {
   try {
-    return readLogText(readFileSync(join(dataDir, paths.log(DAY, computer)), 'utf8')).events
+    return readLogText(readFileSync(join(dataDir, paths.log(day, computer)), 'utf8')).events
   } catch {
     return []
   }
@@ -72,9 +76,10 @@ const logOf = (computer: string): AnyEvent[] => {
 const presenceFile = (computer: string) => JSON.parse(readFileSync(join(dataDir, paths.presence(computer)), 'utf8')) as Record<string, unknown>
 
 describe('telefon w folderze danych nie jest obecnością przy komputerze (D809)', () => {
-  it('log telefonu bez obserwacji, przerw i pierwszej obecności dnia; obecność z „device: phone”, bez użycia komputera', async () => {
+  it('log telefonu bez obserwacji i przerw, z jedną pierwszą obecnością dnia (D822); obecność z „device: phone”, bez użycia komputera', async () => {
     const w = world()
     const phone = await w.open(PH, 'phone')
+    const first = w.now + 60_000
     for (let i = 0; i < 12; i++) {
       w.now += 60_000
       phone.noteInput(w.now, true)
@@ -88,6 +93,7 @@ describe('telefon w folderze danych nie jest obecnością przy komputerze (D809)
     await phone.check()
     await phone.close()
     expect(logOf(PH).filter((e) => AT_COMPUTER.has(e.k))).toEqual([])
+    expect(logOf(PH).filter((e) => e.k === 'presence.first').map((e) => (e as { at: number }).at)).toEqual([first])
     const file = presenceFile(PH)
     expect(file).toMatchObject({ computer: PH, device: 'phone', lastOutsideInput: null, state: 'closed' })
     // T4021: its time on the foreground in its own field – „lastPresence” stays empty for PCs of versions before the phone; T4032: „lastUse”
@@ -220,6 +226,90 @@ describe('telefon w folderze danych nie jest obecnością przy komputerze (D809)
     // Without OneDrive here nobody is taken for asleep for lack of changes – the phone shows as a PC does.
     oneDrive = false
     expect((await rows())[PH]).toMatchObject({ phoneSilent: false })
+  })
+})
+
+describe('dzień, w którym działałeś na telefonie, jest dniem z obecnością (D822)', { timeout: 120_000 }, () => {
+  const H = 3_600_000
+  const firsts = (computer: string, day = DAY) => logOf(computer, day).filter((e) => e.k === 'presence.first')
+  /** Checks of `f` every minute for `minutes` from `from` (ms): the days frozen. */
+  const checks = async (w: ReturnType<typeof world>, f: DataFolder, from: number, minutes: number): Promise<string[]> => {
+    const out: string[] = []
+    for (let i = 0; i <= minutes; i++) {
+      w.now = from + i * 60_000
+      out.push(...(await f.check()).frozen)
+    }
+    return out
+  }
+
+  it('telefon na pierwszym planie zapisuje pierwszą obecność dnia raz w dobie – nie samo otwarcie folderu, nie drugi raz po ponownym otwarciu', async () => {
+    const w = world()
+    const phone = await w.open(PH, 'phone')
+    await phone.check()
+    expect(firsts(PH)).toEqual([])
+    const first = w.now
+    for (let i = 0; i < 5; i++) {
+      phone.noteInput(w.now, false)
+      await phone.check()
+      w.now += 60_000
+    }
+    expect(firsts(PH).map((e) => (e as { at: number }).at)).toEqual([first])
+    // iOS ended the app; opened again the same day – no second one (its journal remembers).
+    await phone.close()
+    const again = await w.open(PH, 'phone')
+    again.noteInput(w.now, false)
+    await again.check()
+    expect(firsts(PH)).toHaveLength(1)
+    // The next day – its own.
+    w.now = placeLogical(addDays(DAY, 1), 9 * 60)
+    again.noteInput(w.now, false)
+    await again.check()
+    expect(firsts(PH, addDays(DAY, 1)).map((e) => (e as { at: number }).at)).toEqual([w.now])
+  })
+
+  it('dzień tylko z telefonem (PC zamknięty): niezamknięty z obecnością, w tygodniu nie wolny, na Stronie B z miarą, zamraża się nie jako wolny', async () => {
+    const w = world()
+    const phone = await w.open(PH, 'phone')
+    for (let i = 0; i < 3; i++) {
+      phone.noteInput(w.now, false)
+      await phone.check()
+      w.now += 60_000
+    }
+    await phone.close()
+    // The next morning at the PC.
+    w.now = placeLogical(addDays(DAY, 1), 8 * 60)
+    const pc = await w.open('pca', 'pc', { ritualFrom: DAY })
+    pc.noteInput(w.now, true)
+    await pc.check()
+    // The ritual's unclosed days: with your presence (not „free unless you say otherwise”).
+    expect(await pc.unclosedDays(DAY)).toEqual([{ date: DAY, presence: true }])
+    // The week: not free, with its regeneration.
+    const col = (await pc.weekView(DAY)).days.find((d) => d.date === DAY)!
+    expect(col.boundary).not.toBe('free')
+    expect(col.regen).not.toBeNull()
+    // The „Strona B” of its week (seen the week after) measures it.
+    expect((await pc.sideB(placeLogical('2026-12-08', 9 * 60))).days.map((d) => d.date)).toContain(DAY)
+    // Frozen after the window of corrections (24 h from the PC's opening of the next day) – not as free.
+    expect(await checks(w, pc, placeLogical(addDays(DAY, 2), 8 * 60), 12)).toContain(DAY)
+    const freeze = (await pc.readDay(DAY)).events.find((e) => e.k === 'day.freeze') as unknown as { grade: { free: boolean } }
+    expect(freeze.grade.free).toBe(false)
+  })
+
+  it('okno korekty dnia otwiera działanie na telefonie następnego dnia, gdy przy PC nikogo nie ma', async () => {
+    const w = world()
+    const pc = await w.open('pca', 'pc', { ritualFrom: DAY })
+    pc.noteInput(w.now, true)
+    await pc.check()
+    // The next morning only the phone in your hand; the PC on, nobody at it.
+    w.now = placeLogical(addDays(DAY, 1), 8 * 60)
+    const opened = w.now
+    const phone = await w.open(PH, 'phone')
+    phone.noteInput(w.now, false)
+    await phone.check()
+    await phone.close()
+    // 24 h from that action (not 72 h from the day's end).
+    expect(await checks(w, pc, opened + 23 * H, 10)).toEqual([])
+    expect(await checks(w, pc, opened + 24 * H, 12)).toContain(DAY)
   })
 })
 

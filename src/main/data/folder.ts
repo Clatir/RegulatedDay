@@ -306,9 +306,9 @@ export interface FolderOptions {
   idleSeconds?: () => number
   /**
    * The device this folder is opened on (T4001; default – a PC): the phone's host opens it as „phone” – its presence says so (`device`), and
-   * it is never a presence at the computer (D809): no observation, no first presence of the day, no input outside the app, no presence at a
-   * regeneration's zero. It leads only on the foreground with no PC present (D805) – the host keeps its state „used” while it is there
-   * (`noteInput`) and leaves it with `noteIdle` and a write of the presence.
+   * it is never a presence at the computer (D809): no observation, no input outside the app, no presence at a regeneration's zero; yet the
+   * app on its foreground writes the first presence of the day (D822: a day with your presence). It leads only on the foreground with no PC
+   * present (D805) – the host keeps its state „used” while it is there (`noteInput`) and leaves it with `noteIdle` and a write of the presence.
    */
   device?: Device
 }
@@ -687,18 +687,20 @@ export class DataFolder {
   }
 
   /**
-   * Input at this computer (from the helper): presence, and outside the app also use; the first of the day is logged. On the phone (D809) –
-   * only its presence on the foreground (what leading and freezing read): no first presence of the day, no use, no reading for a zero.
+   * Input at this computer (from the helper): presence, and outside the app also use; the first of the day is logged. On the phone – the app
+   * on the foreground (its host: opened, back in front, a touch): the first presence of the day too (D822: a day you acted on the phone is a
+   * day with your presence – the ritual, the freeze, the summaries, the window of corrections; every version reads it so), else only its
+   * presence (what leading and freezing read): no use, no reading for a zero (D809 – no energy, regeneration nor activity of a computer).
    */
   noteInput(at: number, outsideApp: boolean): void {
-    if (!this.atComputer) {
-      this.presence.update({ lastPresence: at, state: 'used' })
-      return
-    }
     const day = logicalDayOf(at)
     if (!this.firstPresence.has(day)) {
       this.firstPresence.add(day)
       this.append({ day, dom: 'meta', k: 'presence.first', at })
+    }
+    if (!this.atComputer) {
+      this.presence.update({ lastPresence: at, state: 'used' })
+      return
     }
     this.presence.update({ lastPresence: at, state: 'used', ...(outsideApp ? { lastOutsideInput: at, lastUse: at } : {}) })
     // R1: a reading for the presence at a regeneration's zero (`regenPresent`) – the input's instant in the clock of events (review r4: `at` is
