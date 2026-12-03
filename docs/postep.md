@@ -114,7 +114,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     75cd346a). `.ipa` w Pobranych zbudowana lokalnie: natywna część z CI f8db87ad + `public/` z 75cd346a (skrypt w notatkach sesji – podmiana
     `Payload/App.app/public/` w zipie; natywny kod się nie zmienił). Pierwsza kopia na prawdziwym OneDrive przeszła (3.12 ok. 12:30).
     Uwagi użytkownika z telefonu (3.12): D826–D832 – „×” na banerach (wersja, komunikat), „Co nowego” zwinięte, pasek „Teraz” w jednej linii
-    („Skończyłem”), chowanie góry przy przewijaniu (też rozpęd); T4376–T4389, commity 4d0dcf33 → (runda 4), `/code-review` xhigh cztery rundy
+    („Skończyłem”), chowanie góry przy przewijaniu (też rozpęd); T4376–T4389, commity 4d0dcf33 → 8c9034a3, `/code-review` xhigh cztery rundy
     (limit), `.ipa` w Pobranych z najnowszym kodem. Plan przeglądu dostał obszar X (UX i UI funkcjonalnie, Opus + Fable); przegląd – osobna sesja
     na gałęzi `claude/przeglad-telefonu` (drzewo `wprzeglad`), naprawy od T4390.
     Dalej: użytkownik – odbiór D826–D832 na iPhonie (chowanie góry: czy WKWebView daje `touchmove` przy przewijaniu – T4388) i TEL-x (`docs/odbior.md`);
