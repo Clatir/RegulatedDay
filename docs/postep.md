@@ -108,13 +108,15 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     **Przegląd 3.12 zrobiony** (`fa5417cc`, gałąź `claude/przeglad-telefonu` scalona tutaj): raport `docs/przeglad-telefonu-wyniki.md` – 46 potwierdzone
     (P-1 critical, P-2…P-6 high), testy w `docs/przeglad-telefonu-testy/`, odpowiedzi użytkownika – D834–D849, OneDrive sprawdzony skryptem; P-44 – licznik AltStore jest.
     Pozostałe pytania – D850–D882 (3.12 17:15); chowanie paneli „Dziś” – D883, zadanie TELN4 (`docs/dzis-chowanie-paneli.md`).
-    **Naprawy W TOKU (od 3.12 ok. 18:15, PC, koordynuje sesja `wtel` – przejęte od sesji przeglądu na laptopie):** drzewa `.claude/worktrees/wn1…wn3`
-    (gałęzie `claude/telefon-n1…n3` od 8035f6f4, własne `npm ci`), wykonawcy według kolumny „Wykonawca”; grupa 1: TELN1 P-3, P-1, P-2; TELN2 P-4, P-20,
-    P-38; TELN3 P-44, P-43 i części techniczne P-23, P-31, P-24, P-28, P-39. Commity i `/code-review` robi koordynator; scalanie do `claude/telefon`
-    1 → 2 → 3 (każda najpierw łączy `claude/telefon`), potem TELN4. Strażnik wznowienia: cron sesji co godzinę (:17).
-    Dalej: kolejne grupy TELN według „Podział napraw” w raporcie; użytkownik –
-    odbiór D826–D832 na iPhonie (chowanie góry: czy WKWebView daje `touchmove` przy przewijaniu – T4388), TEL-x (`docs/odbior.md`), kroki 9–10 raportu;
-    potem CHANGELOG 1.48.0 (propozycja w raporcie TEL7b), PR `claude/telefon` → `main` i wydanie.
+    **Naprawy W TOKU (od 3.12 ok. 18:15, PC, koordynuje sesja `wtel`):** drzewa `.claude/worktrees/wn1…wn4` (gałęzie `claude/telefon-n1…n3`,
+    `-n3b` → scalana do `-n3`). Stan 3.12 20:45: n1 c69aee02 (TELN1 gr. 1–2 + poprawki 2 przeglądów; w toku gr. 3 P-18, P-17, P-16, P-19, P-11, D851,
+    D853, D855, D889 + uwagi rundy 2 `scratchpad/review-teln1-r2.md` – w razie utraty: przegląd xhigh ac630cda..c69aee02 jeszcze raz);
+    n2 a1d996e3 (TELN2 całe + poprawki; runda 2 przeglądu w toku); n3 2b551921 (TELN3 gr. 1, 2, 4, P-6, D884; poprawki przeglądu w toku);
+    n3b f2602160 (TELN3 gr. 3 + D886–D888, D893, D894; poprawki rundy 2 w toku). Odpowiedzi użytkownika 3.12 wieczór: D885–D895.
+    Scalanie do `claude/telefon`: n2 → n3 (z n3b) → n1 (przy n2+n3: `notifyNow` w n3 ustawia 'denied', gdy `show` daje false – po D892 czytać
+    `permissionState`), potem TELN4, pełne testy, CI z `.ipa`, lokalny `.ipa` do Pobranych, CHANGELOG 1.48.0, PR → `main` i wydanie –
+    **użytkownik zgodził się wydać bez czekania na niego** (3.12 20:05). Strażnik wznowienia: cron sesji co godzinę (:17).
+    Użytkownik – odbiór D826–D832 na iPhonie (T4388), TEL-x (`docs/odbior.md`), kroki 9–10 raportu.
     Uwagi na później: `keydown` jako działanie (T4046), PC `noteInput` – `firstPresence` przed zapisem; „Kopiuj tutaj” po upuszczeniu (TEL6); `tests/fs/attachments.test.ts` i `tests/mobile/host.test.ts` (ponowienie powiadomienia) niestabilne pod obciążeniem.
 
 ## Do odbioru na Windows
