@@ -426,7 +426,27 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4272 | `PhoneScroll` (Tydzień na telefonie) ma stałą wysokość `PHONE_SCROLL_HEIGHT`; nagłówek dni `sticky` w tym kontenerze. |
 | T4273 | Wybór ze zwiniętego spisu ustawień: zamknij, potem przewiń po `requestAnimationFrame`. |
 | T4274 | Tło szukania nie zamyka go w trybie kompaktowym. |
-| T4340 | Źródło AltStore telefonu: `scripts/altstore-source.mjs` (wzór FI), bundle `app.regulatedday.ios`, adres `…/releases/latest/download/altstore.json`, `.ipa` jako `Regulated-Day.ipa` w wydaniu `v<wersja>`. |
+| T4340 | Źródło AltStore telefonu: `scripts/altstore-source.mjs` (wzór FI), bundle `app.regulatedday.ios`, adres `…/releases/latest/download/altstore.json` (zastąpione T4345), `.ipa` jako `Regulated-Day.ipa` w wydaniu `v<wersja>`. |
 | T4341 | Zadanie CI `ios-release` (po `windows` i `ios`, push na gałąź domyślną) dołącza `.ipa`, `altstore.json` i sumę do wydania zadania `windows`; manifest aktualizacji PC bez zmian; pomija wydanie, które ma już `.ipa`. |
 | T4342 | `ios-release` odmawia (czerwone) przy pustym lub niepoprawnym `RD_CLIENT_ID` – `.ipa` bez rejestracji Azure nie zaloguje się do OneDrive; po ustawieniu zmiennej – ponowny przebieg. Zmienna musi być ustawiona przed scaleniem PR wydania telefonu. |
 | T4343 | Odbiór telefonu: sekcja „Telefon (ciąg telefonu)” w `docs/odbior.md` (TEL-1.1…TEL-7.1); instrukcja instalacji i rejestracji Azure – `docs/iphone.md`. |
+| T4300 | Gesty: jeden hak `usePressGesture` (`PressMachine`): dotknięcie = klik, ruch > 8 px przed 450 ms = przewijanie przeglądarki, przytrzymanie = chwyt, ruch po chwycie = przeciąganie drogą myszy (`Timeline.dragMove`, `DayGrid.liftBlock`), puszczenie bez ruchu = menu; tylko `useCompact()` i `pointerType === 'touch'` (mysz i PC bez zmian). |
+| T4301 | `touch-action`: kafelek osi `pan-y`, kolumny `pan-x pan-y`, w chwycie `none`; niepasywny `touchmove` okna założony od montażu, anuluje tylko w chwycie (wymóg iOS). |
+| T4302 | Po przytrzymaniu klik i zdarzenia myszy połykane do następnego naciśnięcia albo 700 ms; `contextmenu` połykany w czasie naciśnięcia. |
+| T4303 | Krawędź dotykiem: 24 px w głąb kafelka; kafelek < 72 px bez górnej krawędzi, < 48 px bez krawędzi (długość – w arkuszu bloku). |
+| T4304 | W chwycie widok przewija się przy krawędzi (pas 48 px, do 14 px na klatkę, `scrollBox`); oś dolicza `press.scrolled()`, kolumny czytają prostokąty od nowa. |
+| T4305 | Palcem bez zamiany D720 (`grabRight` false); upuszczenie na prawą część bloku (D492) zostaje. |
+| T4306 | Blok, który się nie przesuwa (także poza planem), po przytrzymaniu daje tylko menu; kopia D707 tylko z Ctrl na PC. |
+| T4307 | „Kopiuj” (`grab-copy`) przełącza się na `pointerdown` (drugi palec), widoczny tylko przy chwycie ciała bloku z możliwą kopią; każdy chwyt zaczyna od „przenieś”. |
+| T4308 | `ContextMenu` przy `useCompact()` – arkusz dla wszystkich menu okna (te same test id; podmenu w miejscu z „‹ Wstecz”, powód wyłączonej pozycji pod nią, pole z „OK”). |
+| T4309 | „Zaznacz” – pierwsza pozycja menu bloku na telefonie; tryb zaznaczania na zakres (dzień / tydzień); `PickBar` zasłania dolne menu do „Gotowe”. |
+| T4310 | Koszt na kafelku telefonu to tylko napis; edycja w arkuszu bloku albo „Koszt…” w menu. |
+| T4311 | Kalendarz: przytrzymanie dnia otwiera menu dni. |
+| T4312 | Bez wibracji: `@capacitor/haptics` nie ma w zależnościach. |
+| T4313 | E2E telefonu: Chromium – prawdziwy dotyk przez CDP `Input.dispatchTouchEvent`, WebKit – zdarzenia `pointer*` z `pointerType: 'touch'` (bez sprawdzania przewijania). |
+| T4344 | `ios-release` nie zmienia `SHA256SUMS.txt` ani zasobów PC (bez `--clobber`); suma `.ipa` w `SHA256SUMS-ipa.txt` i w polu `sha256` źródła; kolejność: sumy, `.ipa` na końcu; strażnik liczy komplet (zastępuje część T4341). |
+| T4345 | Źródło AltStore pod stałym adresem `https://github.com/Clatir/RegulatedDay/releases/download/altstore/altstore.json` (wydanie `altstore` – prerelease, nie „latest”; PC je pomija), podmieniane po dołączeniu `.ipa`, tylko nowszą wersją; identyfikator Azure sprawdza znacznik `client-id-ok` z artefaktu `ios` (zastępuje adres z T4340 i warunek z T4342). |
+| T4346 | `.ipa` dołączana tylko, gdy tag `v<wersja>` wskazuje commit `GITHUB_SHA` (`gh api …/commits/<tag>`). |
+| T4347 | `gh release view`: „release not found” to pominięcie, każdy inny błąd – czerwono. |
+| T4348 | Notatki `altstore.json` z treści wydania (`gh release view --json body`). |
+| T4349 | `docs/iphone.md`: synchronizacja iTunes przez Wi-Fi wymagana do odnawiania podpisu bez kabla; AltStore 2.x „Sources → +”, odświeżanie pociągnięciem. |

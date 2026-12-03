@@ -656,7 +656,7 @@ Kolejność, która oszczędza czas:
 - [ ] Odebrane
 - **Tylko Ty:** AltStore, Apple ID i iPhone. CI buduje `.ipa` i uruchamia ją w symulatorze (`RD_PHONE_BOOT_OK`).
 - **Jak sprawdzić:** według `docs/iphone.md`, części 2 i 3: AltServer, AltStore na iPhonie, źródło
-  `https://github.com/Clatir/RegulatedDay/releases/latest/download/altstore.json` (albo `.ipa` z artefaktu CI), „Free”.
+  `https://github.com/Clatir/RegulatedDay/releases/download/altstore/altstore.json` (albo `.ipa` z artefaktu CI), „Free”.
 - **Oczekiwany efekt:** na ekranie głównym ikona „Regulated Day”; po dotknięciu aplikacja otwiera ekran „Konto Microsoft
   z OneDrive” (krok 1 z 2). Wydanie na GitHubie ma `Regulated-Day.ipa` i `altstore.json`, a aktualizacja Regulated Day na
   komputerze działa jak dotąd (instalator i manifest bez zmian).
