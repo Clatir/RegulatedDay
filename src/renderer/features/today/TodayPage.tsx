@@ -1026,11 +1026,12 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             )}
             {!model.data.complete && !model.data.unknown && <p className="text-[12px] text-rose">Nie wszystkie logi tego dnia dało się teraz odczytać – dzień może być niepełny.</p>}
             <CalendarChips hiddenCount={axisItems.hiddenCount + hiddenEvents} />
-            <div className="flex items-center justify-between gap-3">
+            {/* The phone (T4760): the budget's line on its own row, the whole width, the buttons under it at the right – beside them it was a narrow column. */}
+            <div className={compact ? 'flex flex-col gap-2' : 'flex items-center justify-between gap-3'} data-testid="day-summary-row">
               <DaySummary model={model} />
               {(confirmable.length > 0 || hasEnergy(axis.energy)) && (
                 // Shrinkable as the legend alone was (its open words wrap to the row – never wider than the page); the button keeps its words.
-                <div className="flex items-start gap-2">
+                <div className={compact ? 'flex flex-wrap items-start justify-end gap-2 self-end' : 'flex items-start gap-2'}>
                   {/* D655, D664: „Potwierdź minione wg planu (N)” beside the legend – only while today has blocks of the plan assumed before now. */}
                   {confirmable.length > 0 && <ConfirmPast model={model} names={names} offered={confirmable} />}
                   {/* D563 P10: the legend of the energy folded under „?”. */}

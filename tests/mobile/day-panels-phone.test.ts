@@ -126,8 +126,9 @@ describe('dolne menu w „Dziś” (D883)', () => {
     expect(hidden()).toEqual(['nav'])
     expect(byId('phone-nav')).toBeNull()
     const show = byId('phone-nav-show')!
-    // The hit area goes up over the content, never below the pill (the home indicator's swipe).
-    expect(show.querySelector('span[aria-hidden="true"]')!.className).toContain('-top-[23px] -bottom-px')
+    // A row of 44 pt above the home indicator: the hit area is the row – never down into the indicator's swipe nor up over the day (T4498).
+    expect(show.querySelector('span[aria-hidden="true"]')!.className).toContain('-inset-y-[12px]')
+    expect(show.parentElement!.className).toContain('h-[44px]')
     expect(byId('phone-nav-away')!.className).toContain('pb-[env(safe-area-inset-bottom)]')
     tap(show)
     expect(hidden()).toEqual([])

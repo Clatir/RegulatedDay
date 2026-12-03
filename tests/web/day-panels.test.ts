@@ -18,6 +18,7 @@ import { CompactContext } from '@renderer/components/compact'
 import { SWIPE_PX, swipeReached } from '@renderer/components/PanelHandle'
 import { DayRail, PoolsAway, PoolsPanel, railLabel, SideFrame } from '@renderer/features/today/DayPanels'
 import { installEscape, onModal } from '@renderer/lib/escape'
+import { onAxis } from '@renderer/features/plan/groupMenu'
 import { SHORTCUTS } from '@renderer/lib/shortcuts'
 import { allToggled, DAY_PANELS_KEY, PC_PANELS, panelsFrom, readDayPanels, setPanelHidden, toggleAllPanels, useDayPanels } from '@renderer/store/dayPanels'
 import { useData } from '@renderer/store/data'
@@ -135,14 +136,15 @@ describe('komputer: góra okna i menu boczne (D883)', () => {
     expect(q('top-hide')!.getAttribute('aria-label')).toBe('Schowaj górę okna')
     click(q('top-hide')!)
     expect(q('top-away')).not.toBeNull()
-    expect(q('app-name')).toBeNull()
+    // Away the top stays mounted, hidden (T4691).
+    expect(q('app-name')!.closest('[hidden]')).not.toBeNull()
     click(q('menu-hide')!)
     expect(q('menu-away')).not.toBeNull()
     expect(q('side-menu')).toBeNull()
     expect(JSON.parse(stored()!)).toEqual(['top', 'menu'])
     // Another screen: everything as before – no handles, no strips.
     act(() => navigate('week'))
-    expect(q('app-name')).not.toBeNull()
+    expect(q('app-name')!.closest('[hidden]')).toBeNull()
     expect(q('side-menu')).not.toBeNull()
     expect(document.body.querySelector('[data-panel-handle]')).toBeNull()
     expect(q('top-away')).toBeNull()
@@ -247,13 +249,14 @@ describe('telefon: góra okna „Dziś” (D883, D830)', () => {
     mount(createElement(WindowHead, { compact: true, view: view() }), true)
     const handle = q('phone-top-hide')!
     expect(handle.className).toContain('h-[22px] w-[44px]')
-    // The hit area of 44 pt around the pill (its look stays 44×22).
-    expect(handle.querySelector('span[aria-hidden="true"]')!.className).toContain('-top-[20px]')
+    // The hit area of 44 pt around the pill (its look stays 44×22) – the strip of 44 pt itself (T4498).
+    expect(handle.querySelector('span[aria-hidden="true"]')!.className).toContain('-inset-y-[12px]')
+    expect(q('phone-top-grip')!.className).toContain('h-[44px]')
     click(handle)
     expect(hidden()).toEqual(['top'])
-    expect(q('phone-header')).toBeNull()
+    expect(q('phone-header')!.closest('[hidden]')).not.toBeNull()
     act(() => navigate('week'))
-    expect(q('phone-header')).not.toBeNull()
+    expect(q('phone-header')!.closest('[hidden]')).toBeNull()
     expect(q('phone-top-hide')).toBeNull()
   })
 
@@ -296,5 +299,138 @@ describe('telefon: pas pul G E B C (D883 p. 4)', () => {
     setPanelHidden('pools', true)
     tap(q('pools-show')!)
     expect(hidden()).toEqual([])
+  })
+})
+
+describe('poprawki przeglądu TELN4 (T4498, T4690–T4698, T4760)', () => {
+  /** A key's click of a handle (Enter, Space: `detail` 0). */
+  const keyClick = (el: Element) => act(() => void el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 })))
+  const backslashOn = (target: EventTarget) => act(() => void target.dispatchEvent(new KeyboardEvent('keydown', { key: '\\', code: 'Backslash', ctrlKey: true, bubbles: true, cancelable: true })))
+
+  it('Ctrl+\\ w polu tekstowym nic nie chowa (pole, obszar tekstu, edytor notatki)', () => {
+    app()
+    const field = document.createElement('input')
+    const area = document.createElement('textarea')
+    const note = document.createElement('div')
+    note.setAttribute('contenteditable', 'true')
+    q('page-today')!.append(field, area, note)
+    for (const el of [field, area, note]) {
+      el.focus()
+      backslashOn(el)
+      expect(hidden()).toEqual([])
+    }
+  })
+
+  it('schowanie panelu zatwierdza pole, które edytujesz (iPhone nie zdejmuje fokusu dotknięciem)', () => {
+    const field = document.createElement('input')
+    document.body.append(field)
+    field.focus()
+    expect(document.activeElement).toBe(field)
+    act(() => setPanelHidden('top', true))
+    expect(document.activeElement).not.toBe(field)
+  })
+
+  it('komputer: schowana góra okna zostaje zamontowana (stan paska „Teraz”) – ukryta i bezczynna, po pokazaniu ta sama', () => {
+    app()
+    const name = q('app-name')!
+    click(q('top-hide')!)
+    expect(q('top-frame')!.hidden).toBe(true)
+    expect(q('top-frame')!.hasAttribute('inert')).toBe(true)
+    expect(q('top-frame')!.contains(name)).toBe(true)
+    click(q('top-show')!)
+    expect(q('top-frame')!.hidden).toBe(false)
+    expect(q('app-name')).toBe(name)
+  })
+
+  it('telefon: schowana góra zostaje zamontowana – pasek „Teraz” wraca ten sam', () => {
+    const view = { ...noFolderView(), day: '2026-10-21', lines: [], requests: { people: [], running: null, interrupted: null } }
+    mount(createElement(WindowHead, { compact: true, view }), true)
+    const header = q('phone-header')!
+    click(q('phone-top-hide')!)
+    expect(hidden()).toEqual(['top'])
+    expect(header.closest('[hidden]')).not.toBeNull()
+    act(() => setPanelHidden('top', false))
+    expect(q('phone-header')).toBe(header)
+    expect(header.closest('[hidden]')).toBeNull()
+  })
+
+  it('uchwyt z klawiatury: fokus przechodzi na uchwyt po drugiej stronie; aria-expanded i aria-controls', () => {
+    app()
+    const hide = q('top-hide')!
+    expect(hide.getAttribute('aria-expanded')).toBe('true')
+    expect(document.getElementById(hide.getAttribute('aria-controls')!)).toBe(q('top-frame'))
+    hide.focus()
+    keyClick(hide)
+    expect(hidden()).toEqual(['top'])
+    expect(document.activeElement).toBe(q('top-show'))
+    expect(q('top-show')!.getAttribute('aria-expanded')).toBe('false')
+    expect(q('top-show')!.getAttribute('aria-controls')).toBe(hide.getAttribute('aria-controls'))
+    keyClick(q('top-show')!)
+    expect(hidden()).toEqual([])
+    expect(document.activeElement).toBe(q('top-hide'))
+    // The menu: its handle away and back.
+    q('menu-hide')!.focus()
+    keyClick(q('menu-hide')!)
+    expect(document.activeElement).toBe(q('menu-show'))
+    keyClick(q('menu-show')!)
+    expect(document.activeElement).toBe(q('menu-hide'))
+    // A mouse's click moves no focus by itself (the pointer is where it is).
+    tap(q('menu-hide')!, 'mouse')
+    expect(document.activeElement).not.toBe(q('menu-show'))
+  })
+
+  it('Ctrl+\\ z fokusem w panelu, który się chowa – fokus na jego uchwyt (nie na stronę, gdzie Delete działa jak na osi)', () => {
+    app()
+    q('nav-search')!.focus()
+    backslashOn(q('nav-search')!)
+    expect(hidden()).toEqual(['top', 'menu', 'side'])
+    expect(document.activeElement).toBe(q('menu-show'))
+    backslashOn(q('menu-show')!)
+    expect(hidden()).toEqual([])
+    expect(document.activeElement).toBe(q('menu-hide'))
+  })
+
+  it('Ctrl+\\ liczy tylko panele na widoku: panel „Dzień” zastąpiony panelem bloku nie jest „widoczny”', () => {
+    expect(allToggled(['top', 'menu'], PC_PANELS, ['top', 'menu'])).toEqual([])
+    expect(allToggled(['top'], PC_PANELS, ['top', 'menu'])).toEqual(['top', 'menu', 'side'])
+    // The window with no folder: no panel „Dzień” and no rail on view – the top and the menu away, the first Ctrl+\ brings them back.
+    app()
+    act(() => {
+      setPanelHidden('top', true)
+      setPanelHidden('menu', true)
+    })
+    key({ key: '\\', code: 'Backslash', ctrlKey: true })
+    expect(hidden()).toEqual([])
+    expect(q('top-away')).toBeNull()
+  })
+
+  it('telefon: rozwinięty pasek „Teraz” – przesunięcie palcem w górę przewija go, nie chowa góry', () => {
+    const view = { ...noFolderView(), day: '2026-10-21', lines: [], requests: { people: [], running: null, interrupted: null } }
+    usePhoneChrome.setState({ barOpen: true })
+    mount(createElement(WindowHead, { compact: true, view }), true)
+    const panel = q('phone-top-panel')!
+    expect(panel.className).not.toContain('[touch-action:pan-x]')
+    swipe(q('phone-header')!, 0, -60)
+    expect(hidden()).toEqual([])
+    // Folded again: the swipe is the top's.
+    act(() => usePhoneChrome.setState({ barOpen: false }))
+    swipe(q('phone-header')!, 0, -60)
+    expect(hidden()).toEqual(['top'])
+  })
+
+  it('uchwyt pul w korzeniu osi nie jest „na osi” (Delete nie usuwa bloku, gdy fokus jest na uchwycie)', () => {
+    const axis = createElement('div', { 'data-axis': 'true' }, createElement(PoolsPanel, null, createElement('div', { 'data-testid': 'energy-track' })))
+    mount(axis, true)
+    const handle = q('pools-hide')!
+    handle.focus()
+    const ev = new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })
+    let seen: boolean | null = null
+    handle.addEventListener('keydown', (e) => (seen = onAxis(e)), { once: true })
+    handle.dispatchEvent(ev)
+    expect(seen).toBe(false)
+    let onTile: boolean | null = null
+    q('energy-track')!.addEventListener('keydown', (e) => (onTile = onAxis(e)), { once: true })
+    q('energy-track')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
+    expect(onTile).toBe(true)
   })
 })

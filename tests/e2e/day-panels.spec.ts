@@ -22,13 +22,13 @@ test('„Dziś”: strzałki chowają górę okna, menu boczne i panel „Dzień
       expect(Math.round(box.width), id).toBe(22)
       expect(Math.round(box.height), id).toBe(22)
     }
-    // Each handle on its panel's edge: the top's on its bottom edge, the menu's on its right one, „Dzień”'s on its left one.
+    // Each handle on its panel's edge: the top's on its bottom edge, „Dzień”'s on its left one; the menu's beside its right one (its scrollbar is there – T4695).
     const head = (await page.getByTestId('top-frame').boundingBox())!
     const top = (await page.getByTestId('top-hide').boundingBox())!
     expect(Math.abs(top.y + top.height / 2 - (head.y + head.height))).toBeLessThanOrEqual(1)
     const menu = (await page.getByTestId('side-menu').boundingBox())!
     const menuHandle = (await page.getByTestId('menu-hide').boundingBox())!
-    expect(Math.abs(menuHandle.x + menuHandle.width / 2 - (menu.x + menu.width))).toBeLessThanOrEqual(1)
+    expect(Math.abs(menuHandle.x - (menu.x + menu.width))).toBeLessThanOrEqual(1)
     const side = (await page.getByTestId('day-side').boundingBox())!
     const sideHandle = (await page.getByTestId('day-side-hide').boundingBox())!
     expect(Math.abs(sideHandle.x + sideHandle.width / 2 - side.x)).toBeLessThanOrEqual(1)
@@ -36,7 +36,7 @@ test('„Dziś”: strzałki chowają górę okna, menu boczne i panel „Dzień
     const axisWidth = (await page.getByTestId('day-scroll').boundingBox())!.width
 
     await page.getByTestId('top-hide').click()
-    await expect(page.getByTestId('app-name')).toHaveCount(0)
+    await expect(page.getByTestId('app-name')).toBeHidden()
     expect(Math.round((await page.getByTestId('top-away').boundingBox())!.height)).toBe(16)
     await page.getByTestId('menu-hide').click()
     await expect(page.getByTestId('side-menu')).toHaveCount(0)
@@ -87,6 +87,51 @@ test('„Dziś”: strzałki chowają górę okna, menu boczne i panel „Dzień
     await expect(page.getByTestId('side-menu')).toBeVisible()
     await expect(page.getByTestId('day-side')).toBeVisible()
     expect(await page.evaluate(() => localStorage.getItem('rd.dayPanels'))).toBeNull()
+    expect(errors).toEqual([])
+  } finally {
+    await app.close()
+  }
+})
+
+test('uchwyty komputera poza paskami przewijania (menu bocznego i osi); z klawiatury fokus przechodzi na uchwyt po drugiej stronie', async () => {
+  const { app, page, errors } = await launch({ data: true })
+  try {
+    await expect(page.getByTestId('day-side')).toBeVisible()
+    const box = async (id: string) => (await page.getByTestId(id).boundingBox())!
+    /** The element under (`x`, `y`) is inside the one of `id` – a press there takes it (its scrollbar too), not a handle. */
+    const under = (x: number, y: number, id: string) => page.evaluate(([x, y, id]) => document.elementFromPoint(x, y)?.closest(`[data-testid="${id}"]`) != null, [x, y, id] as const)
+    const scroll = await box('day-scroll')
+    const menu = await box('side-menu')
+    const sideHandle = await box('day-side-hide')
+    const menuHandle = await box('menu-hide')
+    // Beside the scrollbars, never over them: the axis' scrollbar at its right edge, the menu's at its own right edge.
+    expect(sideHandle.x, 'the handle of „Dzień” right of the axis’ scrollbar').toBeGreaterThanOrEqual(scroll.x + scroll.width - 0.5)
+    expect(menuHandle.x, 'the menu’s handle right of its scrollbar').toBeGreaterThanOrEqual(menu.x + menu.width - 0.5)
+    expect(await under(scroll.x + scroll.width - 3, sideHandle.y + sideHandle.height / 2, 'day-scroll')).toBe(true)
+    expect(await under(menu.x + menu.width - 3, menuHandle.y + menuHandle.height / 2, 'side-menu')).toBe(true)
+    // Still on the panel's edge: the handle of „Dzień” touches its border, the menu's touches the menu.
+    const side = await box('day-side')
+    expect(sideHandle.x + sideHandle.width).toBeGreaterThan(side.x)
+    expect(Math.abs(menuHandle.x - (menu.x + menu.width))).toBeLessThanOrEqual(1)
+
+    // The keyboard: Enter on a handle – the panel goes and the focus is on the handle that brings it back (never the page, where Delete is the axis').
+    await page.getByTestId('day-side-hide').focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('day-rail')).toBeFocused()
+    await expect(page.getByTestId('day-rail')).toHaveAttribute('aria-expanded', 'false')
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('day-side-hide')).toBeFocused()
+    await expect(page.getByTestId('day-side-hide')).toHaveAttribute('aria-expanded', 'true')
+    await page.getByTestId('top-hide').focus()
+    await page.keyboard.press('Space')
+    await expect(page.getByTestId('top-show')).toBeFocused()
+    // Ctrl+\ with the focus on the handle of the top away: the others go too (the focus stays), again – all back, the focus on the top's handle.
+    await page.keyboard.press('Control+Backslash')
+    await expect(page.getByTestId('menu-away')).toBeVisible()
+    await expect(page.getByTestId('top-show')).toBeFocused()
+    await page.keyboard.press('Control+Backslash')
+    await expect(page.getByTestId('top-hide')).toBeFocused()
+    await expect(page.getByTestId('app-name')).toBeVisible()
     expect(errors).toEqual([])
   } finally {
     await app.close()

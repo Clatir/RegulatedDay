@@ -29,7 +29,7 @@ import { QuickApp } from '@renderer/widget/QuickApp'
 import { ScrollAway } from '@renderer/components/ScrollAway'
 import { PanelHandle, useSwipe } from '@renderer/components/PanelHandle'
 import { leaveWindow, usePhoneChrome } from '@renderer/store/phoneChrome'
-import { setPanelHidden, usePanelAway } from '@renderer/store/dayPanels'
+import { panelId, setPanelHidden, usePanelAway } from '@renderer/store/dayPanels'
 import { dismissMessage, dismissNotes, dismissSyncMessage, dismissVersionWarning, useBanners, WHATS_NEW_EMPTY } from '../banners'
 import { phoneHost } from '../hostRef'
 import { signIn, syncNow, usePhone } from '../phone'
@@ -254,13 +254,16 @@ export const PHONE_TOP_SHOW = 'Pokaż górę ekranu'
 export const NAV_HIDE = 'Schowaj dolne menu'
 export const NAV_SHOW = 'Pokaż dolne menu'
 
-/** The top of „Dziś” away (D883): its handle under the notch – a pink dot: the sync failed, an amber one: changes wait. */
+/**
+ * The top of „Dziś” away (D883): its handle under the notch – a pink dot: the sync failed, an amber one: changes wait. A row of 44 pt: the hit area is
+ * the row – nothing of it under the status bar (iOS takes those taps) nor over the banners and the day's row below (T4498).
+ */
 export function PhoneTopAway() {
   const sync = usePhone((s) => s.sync)
   const dot = syncDot(sync)
   return (
-    <div className="flex h-[22px] items-center justify-center" data-testid="phone-top-away">
-      <PanelHandle toward="down" onAct={showPhoneTop} label={dot ? `${PHONE_TOP_SHOW} – ${SYNC_DOT_WORDS[dot]}` : PHONE_TOP_SHOW} shape="pill-h" hit="-inset-x-px -inset-y-[12px]" place="relative" testId="phone-top-show">
+    <div className="flex h-[44px] items-center justify-center" data-testid="phone-top-away">
+      <PanelHandle toward="down" onAct={showPhoneTop} label={dot ? `${PHONE_TOP_SHOW} – ${SYNC_DOT_WORDS[dot]}` : PHONE_TOP_SHOW} shape="pill-h" hit="-inset-x-px -inset-y-[12px]" place="relative" testId="phone-top-show" panel="top" expanded={false}>
         {dot && <span className={cx('h-[6px] w-[6px] shrink-0 rounded-full', dot === 'error' ? 'bg-rose' : 'bg-lamp')} data-testid="phone-top-dot" data-dot={dot} />}
       </PanelHandle>
     </div>
@@ -326,17 +329,18 @@ export function BottomNav() {
   if (navAway)
     return (
       <div ref={nav} className="flex shrink-0 justify-center pb-[env(safe-area-inset-bottom)]" data-testid="phone-nav-away">
-        {/* Above the home indicator: the hit area of 44 pt goes up over the content, never down into the indicator's swipe. */}
-        <div className="flex h-[22px] items-center">
-          <PanelHandle toward="up" onAct={() => setPanelHidden('nav', false)} label={NAV_SHOW} shape="pill-h" hit="-inset-x-px -top-[23px] -bottom-px" place="relative" testId="phone-nav-show" />
+        {/* Above the home indicator, a row of 44 pt: the hit area is the row – never down into the indicator's swipe nor up over the day (T4498). */}
+        <div className="flex h-[44px] items-center">
+          <PanelHandle toward="up" onAct={() => setPanelHidden('nav', false)} label={NAV_SHOW} shape="pill-h" hit="-inset-x-px -inset-y-[12px]" place="relative" testId="phone-nav-show" panel="nav" expanded={false} />
         </div>
       </div>
     )
   return (
-    <div ref={nav} {...(onToday ? swipe.handlers : {})} className={cx('shrink-0', onToday && '[touch-action:pan-x]')} data-testid="phone-nav-panel">
+    <div ref={nav} {...(onToday ? swipe.handlers : {})} className={cx('shrink-0', onToday && '[touch-action:pan-x]')} id={onToday ? panelId('nav') : undefined} data-testid="phone-nav-panel">
       {onToday && (
-        <div className="flex h-[22px] items-center justify-center" data-testid="phone-nav-grip">
-          <PanelHandle toward="down" onAct={hide} label={NAV_HIDE} shape="pill-h" hit="-inset-x-px -inset-y-[12px]" place="relative" testId="phone-nav-hide" />
+        // A strip of 44 pt: the handle's hit area is the strip – never over „+” and the menu's places below, nor the day above (T4498).
+        <div className="flex h-[44px] items-center justify-center" data-testid="phone-nav-grip">
+          <PanelHandle toward="down" onAct={hide} label={NAV_HIDE} shape="pill-h" hit="-inset-x-px -inset-y-[12px]" place="relative" testId="phone-nav-hide" panel="nav" expanded />
         </div>
       )}
       <nav className="flex shrink-0 items-stretch border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]" data-testid="phone-nav">

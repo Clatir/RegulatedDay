@@ -7,8 +7,8 @@
 import type { ReactNode } from 'react'
 import { plural } from '@shared/format'
 import { routinesDue } from '@shared/engine/routineCheck'
-import { PanelHandle, handleLook, useSwipe } from '../../components/PanelHandle'
-import { setPanelHidden } from '../../store/dayPanels'
+import { PanelHandle, handleLook, useHandleFocus, useSwipe } from '../../components/PanelHandle'
+import { focusHandleOf, panelId, setPanelHidden } from '../../store/dayPanels'
 import { useData } from '../../store/data'
 import type { DayModel } from '../../store/day'
 import { PANELS_KEYS } from '../../app/DayPanels'
@@ -19,15 +19,21 @@ export const SIDE_HIDE = 'Schowaj panel „Dzień”'
 export const SIDE_SHOW = 'Pokaż panel „Dzień”'
 export const POOLS_HIDE = 'Schowaj pule energii'
 export const POOLS_SHOW = 'Pokaż pule energii'
-/** What stays beside the axis of the phone where the pools stood: the tab at the screen's edge covers no tile (26 px less the page's 16 px). */
-export const POOLS_GUTTER = 10
+/**
+ * What stays beside the axis of the phone where the pools stood: the tab at the screen's edge and its hit area of 44 pt lie on no tile – 44 px less
+ * the page's 16 px (T4499: no handle's area on the axis, D883 p. 5).
+ */
+export const POOLS_GUTTER = 28
 
-/** The panel „Dzień” shown on a computer: its handle in the middle of its left edge. */
+/**
+ * The panel „Dzień” shown on a computer: its handle in the middle of its left edge – half on the panel's padding, half in a gutter of 11 px between
+ * the panel and the axis (T4695: the axis' scrollbar stands at its right edge; a press on it never takes the handle).
+ */
 export function SideFrame({ children }: { children: ReactNode }) {
   return (
-    <div className="relative flex shrink-0" data-testid="day-side-frame">
+    <div className="relative flex shrink-0 pl-[11px]" id={panelId('side')} data-day-panel="side" data-testid="day-side-frame">
       {children}
-      <PanelHandle toward="right" onAct={() => setPanelHidden('side', true)} label={SIDE_HIDE} keys={PANELS_KEYS} shape="pc" place="absolute top-1/2 left-0 -translate-x-1/2 -translate-y-1/2" testId="day-side-hide" />
+      <PanelHandle toward="right" onAct={() => setPanelHidden('side', true)} label={SIDE_HIDE} keys={PANELS_KEYS} shape="pc" place="absolute top-1/2 left-0 -translate-y-1/2" testId="day-side-hide" panel="side" expanded />
     </div>
   )
 }
@@ -45,24 +51,32 @@ export function railLabel(warnings: number, routine: boolean): string {
 
 /**
  * The panel „Dzień” away: the whole rail is its button (a click anywhere on it, or a drag of it to the left, brings the panel back); the handle at its
- * top is its look.
+ * top is its look. By the keyboard the focus goes on to the panel's handle (T4693).
  */
 export function DayRail({ model, routines, past }: { model: DayModel; routines: boolean; past: boolean }) {
   const all = useData((s) => s.routines)
   const { warnings, routine } = railNews(model, routines, past, all)
   const show = () => setPanelHidden('side', false)
   const drag = useSwipe('left', show, false)
+  const ref = useHandleFocus<HTMLButtonElement>('side', false)
   const label = railLabel(warnings, routine)
   return (
     <button
+      ref={ref}
       type="button"
       className="flex w-[34px] shrink-0 cursor-pointer flex-col items-center gap-2 border-l border-line bg-panel py-2 text-[12px] select-none hover:bg-hover"
       aria-label={label}
+      aria-expanded={false}
+      aria-controls={panelId('side')}
       title={`${label} (${PANELS_KEYS})`}
       onClick={(e) => {
-        if (e.detail === 0 || !drag.moved()) show()
+        if (e.detail === 0) {
+          show()
+          focusHandleOf('side')
+        } else if (!drag.moved()) show()
       }}
       {...drag.handlers}
+      data-day-panel="side"
       data-testid="day-rail"
     >
       <span className={handleLook('pc')} aria-hidden="true" data-testid="day-side-show">
@@ -85,19 +99,19 @@ export function PoolsPanel({ children }: { children: ReactNode }) {
   const swipe = useSwipe('right', hide, true)
   return (
     // `pan-y`: the axis scrolls up and down over the strip as before; a move sideways is the strip's own.
-    <div className="relative flex shrink-0 [touch-action:pan-y]" {...swipe.handlers} data-testid="pools-panel">
+    <div className="relative flex shrink-0 [touch-action:pan-y]" id={panelId('pools')} {...swipe.handlers} data-testid="pools-panel">
       {children}
       <div className="pointer-events-none absolute inset-y-0 left-0 z-30 w-[44px]">
-        <PanelHandle toward="right" onAct={hide} label={POOLS_HIDE} shape="pill-v" hit="-inset-y-px -left-px -right-[23px]" place="pointer-events-auto sticky top-[30vh]" testId="pools-hide" />
+        <PanelHandle toward="right" onAct={hide} label={POOLS_HIDE} shape="pill-v" hit="-inset-y-px -left-px -right-[23px]" place="pointer-events-auto sticky top-[30vh]" testId="pools-hide" panel="pools" expanded />
       </div>
     </div>
   )
 }
 
-/** The pools away: a tab at the screen's right edge, in the middle of the day's view, with the four dots of the pools. */
+/** The pools away: a tab at the screen's right edge, in the middle of the day's view, with the four dots of the pools; its hit area of 44 pt in `POOLS_GUTTER`. */
 export function PoolsAway() {
   return (
-    <PanelHandle toward="left" onAct={() => setPanelHidden('pools', false)} label={POOLS_SHOW} shape="tab" hit="-inset-y-px right-0 -left-[19px]" place="absolute top-1/2 right-0 -translate-y-1/2" testId="pools-show">
+    <PanelHandle toward="left" onAct={() => setPanelHidden('pools', false)} label={POOLS_SHOW} shape="tab" hit="-inset-y-px right-0 -left-[19px]" place="absolute top-1/2 right-0 -translate-y-1/2" testId="pools-show" panel="pools" expanded={false}>
       {POOLS.map((p) => (
         <span key={p} className="h-[5px] w-[5px] shrink-0 rounded-full" style={{ background: POOL_COLOR[p] }} title={POOL_NAME[p]} data-testid={`pools-dot-${p}`} />
       ))}

@@ -11,12 +11,12 @@ import type { WidgetView } from '@shared/widget'
 import { navigate, openRitual, PAGES, useUi, type Page } from '../store/ui'
 import { useWidget } from '../store/widget'
 import { setBarOpen, setChromeHidden, usePhoneChrome } from '../store/phoneChrome'
-import { PC_PANELS, setPanelHidden, toggleAllPanels, usePanelAway } from '../store/dayPanels'
+import { panelId, setPanelHidden, usePanelAway } from '../store/dayPanels'
 import { ScrollAway } from '../components/ScrollAway'
 import { PanelHandle, useSwipe } from '../components/PanelHandle'
 import { commitActiveField } from '../lib/commit'
 import { modalOpen } from '../lib/escape'
-import { useDeleteKey } from '../lib/deleteKey'
+import { isEditable, useDeleteKey } from '../lib/deleteKey'
 import { useUndoKey } from '../lib/undoKey'
 import { DeleteDialog } from '../components/DeleteDialog'
 import { Bar } from '../widget/Bar'
@@ -28,7 +28,7 @@ import { HelpHost } from '../features/help/HelpDialog'
 import { toggleShortcuts } from '../store/help'
 import { DIGIT_PAGES } from './pages'
 import { SideMenu } from './SideMenu'
-import { MenuAway, MenuFrame, TopAway, TopFrame } from './DayPanels'
+import { MenuAway, MenuFrame, toggleWindowPanels, TopAway, TopFrame } from './DayPanels'
 import { Toasts } from '../components/Toasts'
 import { EmptyState } from '../components/ui'
 import { SettingsPage } from '../features/settings/SettingsPage'
@@ -55,7 +55,7 @@ const NEEDS_DATA = new Set<Page>(['today', 'calendar', 'week', 'requests', 'temp
 
 /**
  * `panels` – Ctrl+\ (D883 p. 6): the window's panels of „Dziś” away or back, all at once (the window says whether it is on „Dziś”; elsewhere
- * nothing).
+ * nothing). In a field to type in the key is the field's (T4690) – the panels stay.
  */
 export function useHotkeys(panels?: () => void): void {
   const panelsNow = useRef(panels)
@@ -88,7 +88,7 @@ export function useHotkeys(panels?: () => void): void {
       } else if (e.code === 'Comma') {
         e.preventDefault()
         navigate('settings')
-      } else if (e.code === 'Backslash' && !e.shiftKey && panelsNow.current) {
+      } else if (e.code === 'Backslash' && !e.shiftKey && panelsNow.current && !isEditable(e.target)) {
         e.preventDefault()
         if (!e.repeat) panelsNow.current()
       }
@@ -109,8 +109,9 @@ export const PHONE_TOP_HIDE = 'Schowaj górę ekranu'
 /**
  * The phone's top of the window (TEL4, D813): no name – the bar takes the whole width; folded to one line at every start (D827 – the
  * unfolded state is `usePhoneChrome`'s, memory only), and away while the content scrolls down (D830, `ScrollAway`). On „Dziś” (D883) the
- * top has its handle under the bar (the strip of the handle goes away with it): its tap, its drag up or a swipe of the top up puts the top
- * (the sync line too) away until its handle under the notch brings it back – no top then.
+ * top has its handle under the bar (the strip of the handle goes away with it): its tap, its drag up or a swipe of the folded top up puts the top
+ * (the sync line too) away until its handle under the notch brings it back – no top then. Away it stays mounted, hidden and inert (T4691): the
+ * bar keeps what it holds. Unfolded, the bar is the finger's (it may scroll) – the swipe of the top is off (T4696).
  */
 function PhoneHead({ view }: { view: WidgetView | null }) {
   const open = usePhoneChrome((s) => s.barOpen)
@@ -119,21 +120,23 @@ function PhoneHead({ view }: { view: WidgetView | null }) {
   const away = usePanelAway('top', today)
   const hide = () => setPanelHidden('top', true)
   const swipe = useSwipe('up', hide, true)
-  if (away) return null
+  const swipes = today && !open
   return (
-    <ScrollAway hidden={hidden && !open} data-testid="phone-header-away">
-      <div {...(today ? swipe.handlers : {})} className={today ? '[touch-action:pan-x]' : undefined} data-testid={today ? 'phone-top-panel' : undefined}>
-        <header className="flex shrink-0 items-center border-b border-line bg-bg px-2 py-1.5" data-testid="phone-header">
-          <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen }} />}</div>
-        </header>
-        {today && (
-          // The strip is cut by the fold of `ScrollAway`: the hit area of 44 pt goes up over the bar's lower edge, never below the strip.
-          <div className="flex h-[26px] items-center justify-center border-b border-line bg-bg" data-testid="phone-top-grip">
-            <PanelHandle toward="up" onAct={hide} label={PHONE_TOP_HIDE} shape="pill-h" hit="-inset-x-px -top-[20px] -bottom-[4px]" place="relative" testId="phone-top-hide" />
-          </div>
-        )}
-      </div>
-    </ScrollAway>
+    <div className="shrink-0" hidden={away} inert={away} data-testid="phone-head-kept">
+      <ScrollAway hidden={hidden && !open} data-testid="phone-header-away">
+        <div {...(swipes ? swipe.handlers : {})} className={swipes ? '[touch-action:pan-x]' : undefined} id={today ? panelId('top') : undefined} data-testid={today ? 'phone-top-panel' : undefined}>
+          <header className="flex shrink-0 items-center border-b border-line bg-bg px-2 py-1.5" data-testid="phone-header">
+            <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen }} />}</div>
+          </header>
+          {today && (
+            // A strip of 44 pt: the handle's hit area is the strip itself – never on the bar's line (its tap unfolds the bar, D827) nor on „Zwiń” (T4498).
+            <div className="flex h-[44px] items-center justify-center border-b border-line bg-bg" data-testid="phone-top-grip">
+              <PanelHandle toward="up" onAct={hide} label={PHONE_TOP_HIDE} shape="pill-h" hit="-inset-x-px -inset-y-[12px]" place="relative" testId="phone-top-hide" panel="top" expanded />
+            </div>
+          )}
+        </div>
+      </ScrollAway>
+    </div>
   )
 }
 
@@ -186,7 +189,7 @@ export function App() {
   const onToday = page === 'today' && !wizard && !compact
   const topAway = usePanelAway('top', onToday)
   const menuAway = usePanelAway('menu', onToday)
-  useHotkeys(onToday ? () => toggleAllPanels(PC_PANELS) : undefined)
+  useHotkeys(onToday ? toggleWindowPanels : undefined)
   useDeleteKey()
   useUndoKey()
   useGameFeed()
@@ -196,12 +199,14 @@ export function App() {
     <div className={compact ? 'flex h-full min-h-0 flex-col overflow-y-auto' : 'flex h-full min-h-[460px] flex-col overflow-y-auto'} data-testid="main-window" data-compact={compact ? 'true' : undefined}>
       {compact ? (
         <WindowHead compact={compact} view={view} />
-      ) : topAway ? (
-        <TopAway />
       ) : (
-        <TopFrame handle={onToday}>
-          <WindowHead compact={compact} view={view} />
-        </TopFrame>
+        <>
+          {topAway && <TopAway />}
+          {/* Away the top stays mounted, hidden (T4691) – the bar „Teraz” keeps its text, its open cost, what is unfolded. */}
+          <TopFrame handle={onToday} away={topAway}>
+            <WindowHead compact={compact} view={view} />
+          </TopFrame>
+        </>
       )}
       <Banners />
       <QuestionsBanner />

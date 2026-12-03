@@ -112,7 +112,7 @@ test('uchwyty paneli „Dziś”: dotknięcie chowa górę, pule i dolne menu; z
   const tileWidth = (await page.getByTestId('block-shop').boundingBox())!.width
 
   await page.getByTestId('phone-top-hide').click()
-  await expect(page.getByTestId('phone-header')).toHaveCount(0)
+  await expect(page.getByTestId('phone-header')).toBeHidden()
   await expect(page.getByTestId('phone-sync')).toHaveCount(0)
   const top = (await page.getByTestId('phone-top-show').boundingBox())!
   expect(top.y).toBeLessThan(60)
@@ -126,8 +126,8 @@ test('uchwyty paneli „Dziś”: dotknięcie chowa górę, pule i dolne menu; z
   expect(tab.width).toBeCloseTo(26, 0)
   expect(tab.height).toBeCloseTo(64, 0)
   await expect(page.getByTestId('pools-show').locator('[data-testid^="pools-dot-"]')).toHaveCount(4)
-  // The axis takes the strip's room (63 px less the 10 px left beside the tab).
-  expect((await page.getByTestId('block-shop').boundingBox())!.width).toBeGreaterThan(tileWidth + 40)
+  // The axis takes the strip's room (63 px less the 28 px left beside the tab for its hit area – T4499).
+  expect((await page.getByTestId('block-shop').boundingBox())!.width).toBeGreaterThan(tileWidth + 30)
 
   await page.getByTestId('phone-nav-hide').click()
   await expect(page.getByTestId('phone-nav')).toHaveCount(0)
@@ -142,7 +142,7 @@ test('uchwyty paneli „Dziś”: dotknięcie chowa górę, pule i dolne menu; z
   await expect(page.getByTestId('phone-top-show')).toBeVisible()
   await expect(page.getByTestId('pools-show')).toBeVisible()
   await expect(page.getByTestId('phone-nav-show')).toBeVisible()
-  await expect(page.getByTestId('phone-header')).toHaveCount(0)
+  await expect(page.getByTestId('phone-header')).toBeHidden()
 
   await page.getByTestId('phone-top-show').click()
   await page.getByTestId('pools-show').click()
@@ -162,7 +162,7 @@ test('gest na panelu chowa (góra w górę, pule w prawo, menu w dół), na osi 
   const head = (await page.getByTestId('phone-header').boundingBox())!
   await f.swipe(head.x + 40, head.y + head.height / 2, 0, -40)
   await expect(page.getByTestId('phone-top-show')).toBeVisible()
-  await expect(page.getByTestId('phone-header')).toHaveCount(0)
+  await expect(page.getByTestId('phone-header')).toBeHidden()
   expect(JSON.parse((await kept(page))!)).toEqual(['top'])
 
   // The axis: a finger moved sideways, down and up over a tile – no panel goes (the axis scrolls as before).
@@ -218,5 +218,123 @@ test('poza „Dziś” wszystko widoczne i bez uchwytów; powrót do „Dziś”
   await expect(page.getByTestId('phone-sync')).toBeVisible()
   await page.getByTestId('phone-nav-today').click()
   await expect(page.getByTestId('phone-top-show')).toBeVisible()
-  await expect(page.getByTestId('phone-header')).toHaveCount(0)
+  await expect(page.getByTestId('phone-header')).toBeHidden()
 })
+
+interface Box {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** The area of a handle that takes a finger (the transparent span around its pill) – the page's own coordinates. */
+async function hitBox(page: Page, id: string): Promise<Box> {
+  return page.getByTestId(id).evaluate((el) => {
+    const r = el.querySelector('span[aria-hidden="true"]')!.getBoundingClientRect()
+    return { x: r.x, y: r.y, width: r.width, height: r.height }
+  })
+}
+
+const boxOf = async (page: Page, id: string): Promise<Box> => (await page.getByTestId(id).boundingBox())!
+
+/** `inner` within `outer` (half a pixel of rounding). */
+function inside(inner: Box, outer: Box, what: string): void {
+  expect.soft(inner.x, `${what}: left`).toBeGreaterThanOrEqual(outer.x - 0.5)
+  expect.soft(inner.y, `${what}: top`).toBeGreaterThanOrEqual(outer.y - 0.5)
+  expect.soft(inner.x + inner.width, `${what}: right`).toBeLessThanOrEqual(outer.x + outer.width + 0.5)
+  expect.soft(inner.y + inner.height, `${what}: bottom`).toBeLessThanOrEqual(outer.y + outer.height + 0.5)
+}
+
+/** The element under (`x`, `y`) is inside the one of `id` (what a finger there taps). */
+const under = (page: Page, x: number, y: number, id: string) => page.evaluate(([x, y, id]) => document.elementFromPoint(x, y)?.closest(`[data-testid="${id}"]`) != null, [x, y, id] as const)
+
+/** Every corner of the hit area (a pixel inside) takes the handle: nothing stands over it, and it is the full 44×44. */
+async function hitReached(page: Page, id: string): Promise<void> {
+  const h = await hitBox(page, id)
+  expect(h.width, id).toBeGreaterThanOrEqual(43.5)
+  expect(h.height, id).toBeGreaterThanOrEqual(43.5)
+  const corners: Array<[number, number]> = [
+    [h.x + 1, h.y + 1],
+    [h.x + h.width - 1, h.y + 1],
+    [h.x + 1, h.y + h.height - 1],
+    [h.x + h.width - 1, h.y + h.height - 1]
+  ]
+  for (const [x, y] of corners)
+    expect.soft(await under(page, x, y, id), `${id} at ${Math.round(x)},${Math.round(y)}`).toBe(true)
+}
+
+test('pola dotyku uchwytów (44 pt) nie leżą na osi, na linii paska, na „+” ani pod paskiem stanu – każde w swoim pasie (D883 p. 5)', async ({ page }) => {
+  await open(page)
+  // Shown: the top's handle in its strip under the bar – the bar's line stays the bar's (its tap unfolds it, D827).
+  inside(await hitBox(page, 'phone-top-hide'), await boxOf(page, 'phone-top-grip'), 'phone-top-hide')
+  await hitReached(page, 'phone-top-hide')
+  const line = await boxOf(page, 'bar-phone-open')
+  const handle = await boxOf(page, 'phone-top-hide')
+  expect.soft(await under(page, handle.x + handle.width / 2, line.y + line.height - 2, 'bar-phone-open')).toBe(true)
+  // The menu's handle in its strip above the menu – „+” and the menu's places stay theirs.
+  inside(await hitBox(page, 'phone-nav-hide'), await boxOf(page, 'phone-nav-grip'), 'phone-nav-hide')
+  await hitReached(page, 'phone-nav-hide')
+  // The upper arc of the round „+” (2 px inside it): a tap there is „+”'s.
+  const plus = await boxOf(page, 'phone-nav-quick')
+  const r = plus.width / 2
+  for (const dx of [-12, 0, 12]) {
+    const x = plus.x + r + dx
+    const y = plus.y + r - Math.sqrt(r * r - dx * dx) + 2
+    expect.soft(await under(page, x, y, 'phone-nav-quick'), `„+” at ${Math.round(x)},${Math.round(y)}`).toBe(true)
+  }
+  // The pools' handle in the strip of the pools, never on the axis.
+  inside(await hitBox(page, 'pools-hide'), await boxOf(page, 'pools-panel'), 'pools-hide')
+
+  await page.getByTestId('phone-top-hide').click()
+  await page.getByTestId('pools-hide').click()
+  await page.getByTestId('phone-nav-hide').click()
+  await expect(page.getByTestId('phone-nav-show')).toBeVisible()
+  // Away: the top's handle in its row under the status bar (no part of it where iOS takes the taps), nothing over the day's row below.
+  inside(await hitBox(page, 'phone-top-show'), await boxOf(page, 'phone-top-away'), 'phone-top-show')
+  await hitReached(page, 'phone-top-show')
+  // The menu's handle in its row above the home indicator – nothing over the day above it.
+  inside(await hitBox(page, 'phone-nav-show'), await boxOf(page, 'phone-nav-away'), 'phone-nav-show')
+  await hitReached(page, 'phone-nav-show')
+  // The pools' tab: its hit area right of the axis' column (the tiles) – the column ends where the hit begins.
+  const tab = await hitBox(page, 'pools-show')
+  const axis = (await page.locator('[data-axis="true"] > div:nth-child(2)').first().boundingBox())!
+  expect.soft(axis.x + axis.width, 'the axis ends before the tab’s hit area').toBeLessThanOrEqual(tab.x + 0.5)
+  await hitReached(page, 'pools-show')
+})
+
+/** „Rozmiar tekstu” of the phone's settings (D863), then „Dziś” again. */
+async function textSize(page: Page, label: string): Promise<void> {
+  await page.getByTestId('phone-nav-more').click()
+  await page.getByTestId('phone-more-phone').click()
+  await page.getByTestId('phone-text-size-pick').getByRole('radio', { name: label }).click()
+  await page.getByTestId('phone-nav-today').click()
+  await expect(page.getByTestId('block-shop')).toBeVisible()
+}
+
+test('wiersz „budżet pracy … · minimum regeneracji …” na telefonie: cała szerokość, nad przyciskami (100, 115, 130 %)', async ({ page }) => {
+  await open(page)
+  for (const label of ['100 %', '115 %', '130 %']) {
+    if (label !== '100 %') await textSize(page, label)
+    const summary = await boxOf(page, 'day-summary')
+    const row = await page.getByTestId('day-summary').evaluate((el) => {
+      const r = el.parentElement!.getBoundingClientRect()
+      return { x: r.x, y: r.y, width: r.width, height: r.height }
+    })
+    // Its own row: as wide as the page's column (the words wrap only where the screen ends), the buttons under it.
+    expect(summary.width, `${label}: the line's width`).toBeGreaterThanOrEqual(row.width - 1)
+    const help = await boxOf(page, 'energy-legend-help')
+    expect(help.y, `${label}: „?” under the line`).toBeGreaterThanOrEqual(summary.y + summary.height - 0.5)
+    if (await page.getByTestId('confirm-past').count()) expect((await boxOf(page, 'confirm-past')).y, `${label}: „Potwierdź” under the line`).toBeGreaterThanOrEqual(summary.y + summary.height - 0.5)
+    await shotAt(page, label)
+  }
+})
+
+/** At 130 % the panels away too – the screenshot of that state (`RD_SHOTS`). */
+async function shotAt(page: Page, label: string): Promise<void> {
+  if (label !== '130 %' || !SHOTS) return
+  for (const id of ['phone-top-hide', 'pools-hide', 'phone-nav-hide']) await page.getByTestId(id).click()
+  await expect(page.getByTestId('phone-nav-show')).toBeVisible()
+  await page.getByTestId('day-summary').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await shot(page, 'telefon-schowane-130')
+}
