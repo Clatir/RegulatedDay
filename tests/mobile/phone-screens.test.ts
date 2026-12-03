@@ -52,7 +52,7 @@ const folder = (id: string, path: string): FoundFolder => ({ id, name: path.spli
 
 describe('ekrany połączenia telefonu (przegląd TEL3)', () => {
   it('logowanie wygasło (stan „auth”): „Zaloguj ponownie” w ustawieniach telefonu; zwykły stan – bez przycisku', () => {
-    usePhone.setState({ account: 'konto@example.com', busy: false, sync: { ...SYNC, state: 'auth', message: 'Zaloguj się ponownie do OneDrive (Ustawienia telefonu).' } })
+    usePhone.setState({ account: 'konto@example.com', busy: false, sync: { ...SYNC, state: 'auth', message: 'Zaloguj się ponownie do OneDrive (Więcej → Telefon i synchronizacja).' } })
     render(PhoneSettings)
     expect(byId('phone-signin-again')?.textContent).toBe('Zaloguj ponownie')
     act(() => byId('phone-signin-again')!.click())
@@ -80,8 +80,8 @@ describe('ekrany połączenia telefonu (przegląd TEL3)', () => {
     act(() => byId('phone-folder-1')!.click())
     // „Połącz” with changes that could not go up: asked.
     act(() => usePhone.setState({ discard: { id: 'B', pending: 3 } }))
-    expect(byId('phone-folder-pending')?.textContent).toContain('czeka 3 zmian')
-    expect(byId('phone-folder-discard')?.textContent).toBe('Połącz – 3 zmian przepadnie')
+    expect(byId('phone-folder-pending')?.textContent).toContain('czekają 3 zmiany')
+    expect(byId('phone-folder-discard')?.textContent).toBe('Połącz – 3 zmiany przepadną')
     act(() => byId('phone-folder-discard')!.click())
     expect(chooseFolder).toHaveBeenCalledWith(b, { discard: true })
     act(() => byId('phone-folder-back')!.click())
@@ -97,7 +97,7 @@ describe('ekrany połączenia telefonu (przegląd TEL3)', () => {
     render(FolderScreen)
     act(() => byId('phone-folder-1')!.click())
     act(() => usePhone.setState({ discard: { id: 'B', pending: 2 } }))
-    expect(byId('phone-folder-pending')?.textContent).toBe('Na telefonie czeka 2 zmian, których nie udało się wysłać na OneDrive. Po zmianie folderu przepadną – połącz się z internetem i spróbuj ponownie albo zostań przy obecnym folderze.')
+    expect(byId('phone-folder-pending')?.textContent).toBe('Na telefonie czekają 2 zmiany, których nie udało się wysłać na OneDrive. Po zmianie folderu przepadną – połącz się z internetem i spróbuj ponownie albo zostań przy obecnym folderze.')
     expect(byId('phone-folder-retry')?.textContent).toBe('Spróbuj ponownie')
     act(() => byId('phone-folder-retry')!.click())
     expect(chooseFolder).toHaveBeenCalledWith(b)
@@ -111,11 +111,11 @@ describe('ekrany połączenia telefonu (przegląd TEL3)', () => {
   it('pytanie o utratę zmian przy wygasłym logowaniu: „Zaloguj ponownie” zamiast odrzucenia zmian (przegląd TEL3, runda 2)', () => {
     const a = folder('A', 'Dokumenty/Regulated Day')
     const b = folder('B', 'Archiwum/RD stary')
-    usePhone.setState({ phase: 'folder', account: 'konto@example.com', folder: { id: 'A', name: a.name, path: a.path }, found: [a, b], searching: false, busy: false, message: null, discard: null, back: true, sync: { ...SYNC, state: 'auth', message: 'Zaloguj się ponownie do OneDrive (Ustawienia telefonu).' } })
+    usePhone.setState({ phase: 'folder', account: 'konto@example.com', folder: { id: 'A', name: a.name, path: a.path }, found: [a, b], searching: false, busy: false, message: null, discard: null, back: true, sync: { ...SYNC, state: 'auth', message: 'Zaloguj się ponownie do OneDrive (Więcej → Telefon i synchronizacja).' } })
     render(FolderScreen)
     act(() => byId('phone-folder-1')!.click())
     act(() => usePhone.setState({ discard: { id: 'B', pending: 4 } }))
-    expect(byId('phone-folder-pending')?.textContent).toBe('Na telefonie czeka 4 zmian, których nie udało się wysłać na OneDrive. Zaloguj się ponownie, żeby wysłać zmiany.')
+    expect(byId('phone-folder-pending')?.textContent).toBe('Na telefonie czekają 4 zmiany, których nie udało się wysłać na OneDrive. Zaloguj się ponownie, żeby wysłać zmiany.')
     expect(byId('phone-folder-discard')).toBeNull()
     expect(byId('phone-folder-signin')?.textContent).toBe('Zaloguj ponownie')
     act(() => byId('phone-folder-signin')!.click())

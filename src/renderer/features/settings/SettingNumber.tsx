@@ -4,7 +4,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { checkField, formatField, parseField, type FieldKind } from '@shared/model/fields'
-import { CommitField, type ErrorPlacement } from '../../components/fields'
+import { CommitField, useNumberPad, type ErrorPlacement } from '../../components/fields'
 
 /** Quiet after the last turn of the wheel – then the gesture is one save. */
 export const WHEEL_COMMIT_MS = 400
@@ -127,6 +127,8 @@ export function SettingNumber({
   'data-testid'?: string
 }) {
   const commit = (v: number) => checkField(field, v).ok && onCommit(v)
+  // The phone's digits pad for an hour or a length (D880, T4609); the whole numbers wait for the check on an iPhone.
+  const pad = useNumberPad()
   const turned = useWheelValue(value, field.range, commit, wheel)
   const told = useRef(onShown)
   told.current = onShown
@@ -137,6 +139,7 @@ export function SettingNumber({
     <span className="inline-flex items-center gap-1.5">
       <CommitField
         value={turned.shown ?? value}
+        inputMode={field.kind === 'integer' ? undefined : pad}
         parse={(t) => parseField(field, t)}
         format={(v) => (field.offAllowed && v === 0 ? '0' : formatField(field, v))}
         onCommit={commit}

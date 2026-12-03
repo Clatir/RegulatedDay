@@ -28,6 +28,7 @@ import { seriesAskText } from '@shared/seriesText'
 import { monthOfDate } from '@shared/model/goals'
 import { logicalMinuteOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
+import { useCompact } from '../../components/compact'
 import { Segmented, cx } from '../../components/ui'
 import { morningAllDayLine } from './morningAllDay'
 import { CalibrationCard } from '../calibration/CalibrationEntry'
@@ -91,7 +92,9 @@ export function MorningPlan({ model, names }: { model: DayModel; names: Names })
   const s = model.state
   // The approval in force is yours (not one the first work block made, nor one opened again by „Cofnij”).
   const approvedByYou = s.boundary.approved != null && !s.boundary.auto
-  const [open, setOpen] = useState(!approvedByYou)
+  // The phone (D879, X-9, T4608): the card starts folded – „Plan poranny · do zrobienia ▸”; opened, it covered the axis on opening „Dziś”.
+  const compact = useCompact()
+  const [open, setOpen] = useState(!approvedByYou && !compact)
   const energyOn = names.rd.general.modules.energy
   const needCheckin = energyOn && model.energy.checkinAt == null
   const checkinSkipped = useUi((u) => u.checkinSkipped)
@@ -149,6 +152,7 @@ export function approveEvents(model: DayModel): Parameters<typeof logEvents>[0] 
  */
 export function MorningHeader({ model, open, plan, onToggle, busy: shared }: { model: DayModel; open: boolean; plan: boolean; onToggle: () => void; busy?: Busy }) {
   const own = useBusy()
+  const compact = useCompact()
   const [busy, run] = shared ?? own
   const approvedByYou = model.state.boundary.approved != null && !model.state.boundary.auto
   const approve = plan ? approveEvents(model) : null
@@ -158,7 +162,7 @@ export function MorningHeader({ model, open, plan, onToggle, busy: shared }: { m
         <span className="text-[13px] font-medium">Plan poranny</span>
         <span className="text-[12px] text-muted">{approvedByYou ? 'zatwierdzony' : 'do zrobienia'}</span>
         <span className="flex-1" />
-        <span className="text-muted">{open ? '▴' : '▾'}</span>
+        <span className="text-muted">{open ? '▴' : compact ? '▸' : '▾'}</span>
       </button>
       {/* „Gorszy dzień” (D587): always, while the card stands – whatever the step; accepted – its mark with „Cofnij”. */}
       <WorseDayHead model={model} busy={shared ?? own} />

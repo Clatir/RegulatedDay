@@ -171,7 +171,7 @@ interface RetryDownload {
 
 export class RootGoneError extends Error {
   constructor() {
-    super('Folderu danych nie ma już na OneDrive (usunięty albo przeniesiony do Kosza). Wybierz folder ponownie w ustawieniach telefonu.')
+    super('Folderu danych nie ma już na OneDrive (usunięty albo przeniesiony do Kosza). Wybierz folder ponownie w Więcej → Telefon i synchronizacja.')
     this.name = 'RootGoneError'
   }
 }

@@ -3,14 +3,26 @@
  * keys work (the first entry has the focus, ↑ ↓, Enter), the focus goes back to „⋯”. Moving the mouse away does not close it.
  */
 import { useState } from 'react'
+import { useCompact } from '../../components/compact'
 import { ContextMenu, type MenuEntry } from '../../components/ContextMenu'
+import { useUndoStack } from '../../lib/undoStack'
+import { undoLast } from '../../store/undo'
 
 const OPENER = '[data-day-menu-opener]'
 /** The menu's least width (`ContextMenu` min-w): it opens with its right edge under the button's. */
 const MENU_WIDTH = 220
 
+/** The phone's first entry (D862, T4600): the stack's newest change taken back – what Ctrl+Z does at a computer (the dymek is gone after 20 s). */
+export const UNDO_LAST_LABEL = 'Cofnij ostatnią zmianę'
+export const UNDO_LAST_NONE = 'Nie ma nic do cofnięcia'
+
 export function DayMenu({ items }: { items: readonly MenuEntry[] }) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
+  const compact = useCompact()
+  const has = useUndoStack((s) => s.done.length > 0)
+  const all: readonly MenuEntry[] = compact
+    ? [{ label: UNDO_LAST_LABEL, onPick: () => void undoLast(), testId: 'day-undo-last', ...(has ? {} : { disabled: UNDO_LAST_NONE }) }, ...items]
+    : items
   return (
     <div className="relative">
       <button
@@ -31,7 +43,7 @@ export function DayMenu({ items }: { items: readonly MenuEntry[] }) {
       >
         ⋯
       </button>
-      {at && <ContextMenu title="" label="Więcej" at={at} items={items} onClose={() => setAt(null)} keep={OPENER} testId="day-menu-list" />}
+      {at && <ContextMenu title="" label="Więcej" at={at} items={all} onClose={() => setAt(null)} keep={OPENER} testId="day-menu-list" />}
     </div>
   )
 }

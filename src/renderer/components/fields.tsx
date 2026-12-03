@@ -12,6 +12,7 @@ import { nextDayNote, parseEnd } from '@shared/blockEnd'
 import { refusalToast } from '../store/ui'
 import { useEscapeLayer } from '../lib/escape'
 import { trackWheel, wheelClaim, wheelInput, wheelSteps } from '../lib/wheel'
+import { useCompact } from './compact'
 import { cx } from './ui'
 
 interface CommitFieldProps<T> {
@@ -56,7 +57,12 @@ interface CommitFieldProps<T> {
   onLeave?: () => void
   'aria-label'?: string
   'data-testid'?: string
+  /** The on-screen keyboard (D880, FX-21, T4609): `'numeric'` – the digits' pad for the hour and length fields of the phone (`useNumberPad`). */
+  inputMode?: 'numeric'
 }
+
+/** The phone's digits pad (D880, T4609) for a field of an hour or a length: the parsers take „705”, „1730”, „90” as well as „7:05”; a computer – nothing. */
+export const useNumberPad = (): 'numeric' | undefined => (useCompact() ? 'numeric' : undefined)
 
 /**
  * What leaving a field with `draft` does: refused (its message – also a value parsed but failing `check`), or accepted
@@ -187,6 +193,7 @@ export function CommitField<T>({ value, onCommit, parse, format, placeholder, cl
         placeholder={placeholder}
         readOnly={readOnly}
         spellCheck={false}
+        inputMode={rest.inputMode}
         aria-invalid={!!error}
         aria-describedby={error ? errorId : undefined}
         aria-label={rest['aria-label']}
@@ -240,7 +247,8 @@ export const durationParser =
   }
 
 export function DurationField({ range, ...p }: Omit<CommitFieldProps<number>, 'parse' | 'format'> & { range?: readonly [number, number] }) {
-  return <CommitField {...p} parse={durationParser(range)} format={durationLabel} placeholder={p.placeholder ?? 'np. 90, 1:30, 1h30'} />
+  const pad = useNumberPad()
+  return <CommitField inputMode={pad} {...p} parse={durationParser(range)} format={durationLabel} placeholder={p.placeholder ?? 'np. 90, 1:30, 1h30'} />
 }
 
 export function IntegerField({ min, max, ...p }: Omit<CommitFieldProps<number>, 'parse' | 'format'> & { min: number; max: number }) {
@@ -253,7 +261,8 @@ export function IntegerField({ min, max, ...p }: Omit<CommitFieldProps<number>, 
  */
 export function TimeField({ range, ...p }: Omit<CommitFieldProps<number>, 'parse' | 'format'> & { range?: readonly [number, number] }) {
   const parse = range ? (t: string) => parseField({ kind: 'time', range, offAllowed: false }, t) : parseLogicalTime
-  return <CommitField {...p} parse={parse} format={logicalClock} placeholder={p.placeholder ?? 'np. 7:05'} />
+  const pad = useNumberPad()
+  return <CommitField inputMode={pad} {...p} parse={parse} format={logicalClock} placeholder={p.placeholder ?? 'np. 7:05'} />
 }
 
 /**
@@ -265,9 +274,10 @@ export function EndField({ startMin, durationMin, onCommit, ...p }: Omit<CommitF
   const end = startMin + durationMin
   const note = nextDayNote(startMin, end)
   const id = p['data-testid']
+  const pad = useNumberPad()
   return (
     <span className="flex items-center gap-2">
-      <CommitField {...p} value={end} onCommit={(e) => onCommit(e - startMin)} parse={(t) => parseEnd(t, startMin)} format={logicalClock} placeholder={p.placeholder ?? 'np. 9:30'} />
+      <CommitField inputMode={pad} {...p} value={end} onCommit={(e) => onCommit(e - startMin)} parse={(t) => parseEnd(t, startMin)} format={logicalClock} placeholder={p.placeholder ?? 'np. 9:30'} />
       {note && (
         <span className="shrink-0 text-[12px] text-muted" data-testid={id ? `${id}-day` : undefined}>
           {note}

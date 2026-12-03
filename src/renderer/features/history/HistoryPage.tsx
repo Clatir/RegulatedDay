@@ -80,7 +80,8 @@ export function HistoryPage() {
   if (!records) return failed ? <EmptyState why={READ_FAILED_TEXT} /> : <div className="p-6 text-muted">Czytam historię…</div>
   if (!records.length && !removedOn)
     return (
-      <div className="flex flex-col items-center">
+      // The phone (D882, FX-23, T4611): the window has no margin of its own – the toggle stood against the screen's edge.
+      <div className={cx('flex flex-col items-center', compact && 'p-3')} data-testid="history-empty">
         <EmptyState why="Historia jest pusta: wersje zapisują się, gdy zmieniasz albo usuwasz plan, szablon, sprawę, rutynę czy ustawienia." />
         <RemovedToggle on={removedOn} set={setRemovedOn} />
       </div>

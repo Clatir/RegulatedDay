@@ -89,7 +89,7 @@ export function NoticesSection() {
         data-testid="field-notices"
         hint={
           phone
-            ? 'Telefon pokazuje je, gdy żaden komputer nie jest przy pracy, każde raz. Główny przełącznik „Powiadomienia na telefonie” jest w ustawieniach telefonu.'
+            ? 'Telefon pokazuje je, gdy żaden komputer nie jest przy pracy, każde raz. Główny przełącznik „Powiadomienia na telefonie” jest w Więcej → Telefon i synchronizacja.'
             : 'Pokazuje je tylko komputer prowadzący, każde raz. Wszystko widać też w pasku. Przez „Nie przeszkadzać” i nad pełnym ekranem przejdą tylko wtedy, gdy dodasz Regulated Day do powiadomień priorytetowych Windows.'
         }
       >

@@ -122,7 +122,7 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
 3. **Pierwsza kopia.** Telefon pobiera folder (plan, ustawienia, ostatnie 98 dni dzienników); pasek pokazuje postęp.
    Starsze dni i załączniki pobiera na żądanie. Potem otwiera się „Dziś”. Od tej chwili aplikacja startuje z kopii
    w telefonie, także bez sieci.
-4. **Powiadomienia (D806, D819).** W Więcej → **Telefon** → „Powiadomienia na telefonie” – włącz, a iOS zapyta o zgodę.
+4. **Powiadomienia (D806, D819).** W Więcej → **Telefon i synchronizacja** → „Powiadomienia na telefonie” – włącz, a iOS zapyta o zgodę.
    Telefon planuje z wyprzedzeniem zwykłe powiadomienia (np. „za 5 min” przed blokiem); plan odświeża się przy
    każdym przejściu w tło i co 10 minut na pierwszym planie, więc **otwórz aplikację co kilka dni**. Dźwięk jest tylko
    na jednym urządzeniu: gdy któryś komputer jest obecny, telefon powiadamia **bez dźwięku**; powiadomienia
@@ -136,12 +136,13 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
 
 ### Co jest inne niż na komputerze
 
-- Dolne menu: **Dziś · Tydzień · + · Sprawy · Więcej**. „+” to szybki wpis; „Więcej” – pozostałe ekrany, ustawienia
-  telefonu i Szukaj (D817).
+- Dolne menu: **Dziś · Tydzień · + · Sprawy · Więcej**. „+” to szybki wpis; „Więcej” – pozostałe ekrany, „Telefon i synchronizacja”
+  (konto, folder, synchronizacja, powiadomienia) i Szukaj (D817).
 - Panel bloku i okna otwierają się jako arkusze od dołu. Gesty: przytrzymanie bloku (menu i zaznaczanie), przeciąganie
-  i rozciąganie bloków na osi, cofanie.
+  i rozciąganie bloków na osi. Cofanie: „Cofnij” w dymku (na telefonie stoi 20 s) albo „⋯” dnia →
+  „Cofnij ostatnią zmianę” (D862).
 - W Ustawieniach sekcje **tylko komputera** (pasek pulpitu, autostart, kopie, aktualizacje, Dane, Informacje) zastępuje
-  jedna linia „Na komputerze: …” (D812, D818). Wersję aplikacji znajdziesz w ustawieniach telefonu.
+  jedna linia „Na komputerze: …” (D812, D818). Wersję aplikacji znajdziesz w Więcej → Telefon i synchronizacja.
 - Tylko na komputerze (D817): dodawanie załączników z plików i „Pokaż w folderze”, eksport CSV, import zjazdów (PDF).
   Załączniki obejrzysz w aplikacji (obraz, PDF, tekst).
 - Telefon nie jest do wyboru jako „Komputer nagrywający” (D816).
@@ -176,7 +177,7 @@ telefonu usuwa z telefonu konto i kopię folderu (nie rusza OneDrive).
 | Logowanie kończy się błędem „AADSTS…” albo „redirect URI” | W rejestracji sprawdź adres przekierowania `regulatedday://auth` (platforma „Aplikacje mobilne i klasyczne”) i „Zezwalaj na przepływy klienta publicznego” = Tak (część 1, kroki 3–4). |
 | Logowanie wraca bez zalogowania | Odrzuciłeś zgodę albo wybrałeś inne konto Microsoft niż to z OneDrive z danymi – wyloguj się i zaloguj właściwym. |
 | „Na tym koncie nie znalazłem folderu z plikiem rd.json” | To inne konto Microsoft niż na komputerze albo OneDrive jeszcze nie zaindeksował nowego folderu (kilka minut) – „Szukaj ponownie”. Folder zakłada komputer; sprawdź go w Ustawieniach komputera. |
-| „Zaloguj ponownie” na pasku | Microsoft unieważnił logowanie (zmiana hasła, długa przerwa). Więcej → Telefon → zaloguj ponownie. |
-| Brak powiadomień | Ustawienia iOS → Regulated Day → Powiadomienia (zezwól), włącznik w Więcej → Telefon, i otwórz aplikację, żeby zaplanowała kolejne dni. Cisza przy obecnym komputerze jest zamierzona (D806). |
+| „Zaloguj ponownie” na pasku | Microsoft unieważnił logowanie (zmiana hasła, długa przerwa). Więcej → Telefon i synchronizacja → zaloguj ponownie. |
+| Brak powiadomień | Ustawienia iOS → Regulated Day → Powiadomienia (zezwól), włącznik w Więcej → Telefon i synchronizacja, i otwórz aplikację, żeby zaplanowała kolejne dni. Cisza przy obecnym komputerze jest zamierzona (D806). |
 | Kopie `-IPHONE-` w folderze | Konflikt z komputerem – RD pyta o niego na komputerze; wybierz wersję albo scal. |
 | „Jest już wydanie, ale w AltStore brak aplikacji” | Wydanie dostaje `.ipa` po zakończeniu budowy telefonu, po wydaniu na Windows; odczekaj i odśwież źródło (AltStore 2.x: zakładka Sources → pociągnij w dół; w 1.x: Browse → Sources). Źródło zmienia się dopiero po dołączeniu `.ipa`; gdy zadanie wydania jest czerwone, sprawdź w nim komunikat (najczęściej brak `RD_CLIENT_ID`, część 1). |

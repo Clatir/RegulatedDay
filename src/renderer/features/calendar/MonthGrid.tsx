@@ -198,7 +198,7 @@ export function MonthGrid({
               }}
               className={cx(
                 'relative flex flex-col items-start rounded border px-1.5 py-1 text-left',
-                c.detail ? (compact ? 'min-h-[72px]' : 'min-h-[84px]') : 'min-h-[58px]',
+                c.detail ? (compact ? 'min-h-[56px]' : 'min-h-[84px]') : 'min-h-[58px]',
                 compact && 'min-w-0 px-1',
                 sel ? 'border-lamp ring-1 ring-lamp' : 'border-line',
                 // Outside the month: a dashed edge and a muted number – its text keeps its contrast (A8-05).
@@ -233,14 +233,15 @@ export function MonthGrid({
                 />
               )}
               {c.detail ? (
-                <span className="flex w-full min-w-0 flex-col gap-px" data-testid={`month-bars-${d}`}>
+                // The phone (D864, T4606): the day's blocks and events are dots, as in the iOS Calendar – the list stands under the grid (`DayPeek`).
+                <span className={cx('flex w-full min-w-0 gap-px', compact ? 'mt-auto flex-row flex-wrap items-center justify-center gap-[3px] pb-0.5' : 'flex-col')} data-testid={`month-bars-${d}`}>
                   {c.detail.bars.map((b) => {
                     const block = bars ? b.block : undefined
                     const marked = block ? bars!.isMarked(d, block.id) : false
                     return (
                       <span
                         key={b.key}
-                        className={cx('block truncate rounded-[2px] border-l-2 px-1 text-[9.5px] text-fg', compact ? 'h-[6px]' : 'h-[12px] leading-[12px]', marked && 'ring-2 ring-lamp ring-inset')}
+                        className={cx('block text-[9.5px] text-fg', compact ? 'h-[6px] w-[6px] shrink-0 rounded-full' : 'h-[12px] truncate rounded-[2px] border-l-2 px-1 leading-[12px]', marked && 'ring-2 ring-lamp ring-inset')}
                         style={{ background: b.fill, borderLeftColor: b.edge }}
                         title={b.title}
                         data-testid={`month-bar-${d}`}
@@ -264,7 +265,7 @@ export function MonthGrid({
                       </span>
                     )
                   })}
-                  {c.detail.more > 0 && (
+                  {c.detail.more > 0 && !compact && (
                     <span className="num truncate text-[10px] leading-tight text-muted" title={c.detail.moreTitle} data-testid={`month-more-${d}`}>
                       {c.detail.moreText}
                     </span>
@@ -279,7 +280,8 @@ export function MonthGrid({
                   </span>
                 )
               )}
-              <span className={cx('mt-auto flex w-full gap-0.5 text-[10px] leading-tight text-fg', compact ? 'min-w-0 flex-col [&>*]:truncate' : 'flex-wrap')}>{c.marks}</span>
+              {/* The phone: the marks („święto UK”, „+2 sesje”) were cut to „świ…” in a cell – they stand in the list of the day under the grid (D864). */}
+              {!compact && <span className="mt-auto flex w-full flex-wrap gap-0.5 text-[10px] leading-tight text-fg">{c.marks}</span>}
             </button>
           )
         })}

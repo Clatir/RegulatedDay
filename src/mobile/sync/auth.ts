@@ -141,7 +141,7 @@ export class TokenSource {
     if (held && held.expiresAt - MARGIN_MS > this.now()) return held.accessToken
     // Read after the renewal (signed out meanwhile – none): never a token that is not there.
     const fresh = (await this.renew()) ? this.tokens : null
-    if (!fresh) throw new SignInError('Zaloguj się ponownie do OneDrive (Ustawienia telefonu).')
+    if (!fresh) throw new SignInError('Zaloguj się ponownie do OneDrive (Więcej → Telefon i synchronizacja).')
     return fresh.accessToken
   }
 

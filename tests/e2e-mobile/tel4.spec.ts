@@ -96,7 +96,7 @@ test('dolne menu: Dziś · Tydzień · + · Sprawy · Szukaj · Więcej (reszta 
   // „Więcej”: the screens that are not in the menu and the phone's settings (the search has its own place, D823).
   await page.getByTestId('phone-nav-more').click()
   await expect(page.getByTestId('phone-nav-more')).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByTestId('phone-more').getByRole('button')).toHaveText(['Kalendarz', 'Statystyki', 'Szablony', 'Rutyny', 'Pokój', 'Historia', 'Ustawienia', 'Telefon'])
+  await expect(page.getByTestId('phone-more').getByRole('button')).toHaveText(['Kalendarz', 'Statystyki', 'Szablony', 'Rutyny', 'Pokój', 'Historia', 'Ustawienia', 'Telefon i synchronizacja'])
   await expect(page.getByTestId('phone-more-search')).toHaveCount(0)
   await shot(page, 'more')
   await page.getByTestId('phone-more-calendar').click()
@@ -250,8 +250,8 @@ test('szybki wpis: „+” otwiera arkusz, Enter zapisuje sprawę w Skrzynce i z
   await expect.poll(titles, { timeout: 30_000 }).toContain('Kupić baterie')
   // The sprawa is on the screen „Sprawy”.
   await page.getByTestId('phone-nav-requests').click()
-  // The titles of the tasks stand in their fields.
-  await expect.poll(() => page.getByTestId('requests').locator('input').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).toContain('Kupić baterie')
+  // The titles of the tasks stand as words (a field only in an opened sprawa, D877).
+  await expect.poll(() => page.getByTestId('requests').getByTestId('case-title-text').allTextContents()).toContain('Kupić baterie')
   // From the sheet over another screen too; „×” and Esc close it without a write.
   await page.getByTestId('phone-nav-quick').click()
   await page.getByTestId('phone-quick-close').click()

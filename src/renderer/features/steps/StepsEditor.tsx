@@ -50,6 +50,8 @@ export function StepsEditor({
   aside?: ReactNode
 }) {
   const compact = useCompact()
+  // The phone (D865, T4603): the name has the whole row; the time, the arrows and „×” stand only on the step the finger touched last.
+  const [touched, setTouched] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, run] = useBusy()
@@ -154,11 +156,33 @@ export function StepsEditor({
           {steps.map((s) => {
             const dragging = drag?.id === s.id
             const mark = drag?.over?.id === s.id && drag.id !== s.id ? (drag.over.after ? 'after' : 'before') : null
+            const minField = (
+              <CommitField<number | null>
+                value={s.min ?? null}
+                parse={stepMinParse}
+                format={stepMinText}
+                // Only a time that differs is sent (an empty field left empty is no change).
+                onCommit={(min) => void ((min ?? null) !== (s.min ?? null) && send({ op: 'min', id: s.id, min }))}
+                placeholder="czas"
+                inputMode={compact ? 'numeric' : undefined}
+                readOnly={readOnly}
+                shellClassName="w-[64px] shrink-0"
+                className="h-[24px] w-full text-[12px]"
+                errorPlacement="float"
+                aria-label={`Czas kroku: ${s.title}`}
+                data-testid="step-min"
+              />
+            )
+            const removeButton = !readOnly && (
+              <button type="button" className="px-1 text-[13px] leading-none text-muted hover:text-rose" onClick={() => void send({ op: 'remove', id: s.id })} aria-label={`Usuń krok: ${s.title}`} data-testid="step-remove">
+                ×
+              </button>
+            )
             return (
               <li
                 key={s.id}
                 {...deleteMark('step', s.id)}
-                className={cx('flex items-center gap-1.5 rounded border border-transparent', DEL_RING, dragging && 'opacity-50', mark === 'before' && 'border-t-lamp', mark === 'after' && 'border-b-lamp')}
+                className={cx('flex items-center gap-1.5 rounded border border-transparent', compact && 'flex-wrap', DEL_RING, dragging && 'opacity-50', mark === 'before' && 'border-t-lamp', mark === 'after' && 'border-b-lamp')}
                 data-testid="step"
                 data-step-id={s.id}
                 data-done={ticks && s.done ? 'true' : undefined}
@@ -169,6 +193,8 @@ export function StepsEditor({
                   move(keyMove(steps, s.id, e.key), s.id)
                 }}
                 {...(readOnly ? {} : dragProps(s))}
+                /* After the focus moved (the field left commits on its blur first), never on the press: a field unmounted under the finger would lose its words. */
+                {...(compact ? { onClickCapture: () => setTouched(s.id), onFocusCapture: () => setTouched(s.id) } : {})}
               >
                 {!readOnly && !compact && (
                   <span
@@ -190,17 +216,6 @@ export function StepsEditor({
                     ⋮⋮
                   </span>
                 )}
-                {/* The phone (TEL5, T4266): no drag of a handle on a finger – the order by two arrows (the same ops as Alt+↑ / Alt+↓). */}
-                {!readOnly && compact && (
-                  <span className="flex shrink-0">
-                    <button type="button" className="px-1.5 text-muted" onClick={() => move(keyMove(steps, s.id, 'ArrowUp'), s.id)} aria-label={`Krok wyżej: ${s.title}`} data-testid="step-up">
-                      ↑
-                    </button>
-                    <button type="button" className="px-1.5 text-muted" onClick={() => move(keyMove(steps, s.id, 'ArrowDown'), s.id)} aria-label={`Krok niżej: ${s.title}`} data-testid="step-down">
-                      ↓
-                    </button>
-                  </span>
-                )}
                 {ticks && <input type="checkbox" checked={s.done} disabled={readOnly} onChange={(e) => void onTick?.(s.id, e.currentTarget.checked)} aria-label={`Odhacz: ${s.title}`} data-testid="step-tick" />}
                 <TextField
                   value={s.title}
@@ -213,24 +228,29 @@ export function StepsEditor({
                   aria-label={`Krok: ${s.title}`}
                   data-testid="step-title"
                 />
-                <CommitField<number | null>
-                  value={s.min ?? null}
-                  parse={stepMinParse}
-                  format={stepMinText}
-                  // Only a time that differs is sent (an empty field left empty is no change).
-                  onCommit={(min) => void ((min ?? null) !== (s.min ?? null) && send({ op: 'min', id: s.id, min }))}
-                  placeholder="czas"
-                  readOnly={readOnly}
-                  shellClassName="w-[64px] shrink-0"
-                  className="h-[24px] w-full text-[12px]"
-                  errorPlacement="float"
-                  aria-label={`Czas kroku: ${s.title}`}
-                  data-testid="step-min"
-                />
-                {!readOnly && (
-                  <button type="button" className="px-1 text-[13px] leading-none text-muted hover:text-rose" onClick={() => void send({ op: 'remove', id: s.id })} aria-label={`Usuń krok: ${s.title}`} data-testid="step-remove">
-                    ×
-                  </button>
+                {/* A computer: the time and „×” at the end of the row. */}
+                {!compact && (
+                  <>
+                    {minField}
+                    {removeButton}
+                  </>
+                )}
+                {/* The phone (TEL5, T4266, D865): no drag of a handle on a finger – the order by two arrows (the same ops as Alt+↑ / Alt+↓); the tools only on the touched step. */}
+                {compact && readOnly && minField}
+                {compact && !readOnly && touched === s.id && (
+                  <div className="flex basis-full items-center gap-1.5" data-testid="step-tools">
+                    <span className="flex shrink-0">
+                      <button type="button" className="px-1.5 text-muted" onClick={() => move(keyMove(steps, s.id, 'ArrowUp'), s.id)} aria-label={`Krok wyżej: ${s.title}`} data-testid="step-up">
+                        ↑
+                      </button>
+                      <button type="button" className="px-1.5 text-muted" onClick={() => move(keyMove(steps, s.id, 'ArrowDown'), s.id)} aria-label={`Krok niżej: ${s.title}`} data-testid="step-down">
+                        ↓
+                      </button>
+                    </span>
+                    <span className="flex-1" />
+                    {minField}
+                    {removeButton}
+                  </div>
                 )}
               </li>
             )

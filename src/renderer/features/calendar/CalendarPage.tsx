@@ -59,6 +59,7 @@ import { setWakeOnDays } from '../today/dayActions'
 import { DAY_TYPE_COLORS, holidayMarks } from './dayTypes'
 import { emptyMonthDay, monthCellView, visibleMonthDay } from './monthCellView'
 import { gridDates, MONTH_NAMES, MonthGrid, monthOf, shiftMonth } from './MonthGrid'
+import { DayPeek, peekOf } from './DayPeek'
 import { questionsText, savedText, skippedLines, undoneText, unchangedText } from './zjazdyDraft'
 import { undoDayEdits } from './dayGroup'
 import { useApplyFlow } from '../templates/ApplyTemplate'
@@ -94,6 +95,8 @@ export function CalendarPage() {
   // The phone (TEL5, T4255): no Ctrl and no drag – a switch „Zaznacz dni” makes a tap select a day (else it opens the day); the import of the PDF of the sessions is the computer's.
   const compact = useCompact()
   const [picking, setPicking] = useState(false)
+  // The phone (D864, T4606): a tap on a day shows its list under the grid (with „Otwórz dzień”) – the cell has only the number and dots.
+  const [peeked, setPeeked] = useState<string | null>(null)
   const [fresh, setFresh] = useState<{ seq: number; date: string; startMin: number; place: { left: number; top: number } } | null>(null)
   // PgUp / PgDn / Home (D6, P8): the month before, the next, the current one.
   usePeriodKeys({ prev: () => setMonth(shiftMonth(month, -1)), next: () => setMonth(shiftMonth(month, 1)), today: () => setMonth(thisMonth) }, !importing && !fresh && !asking)
@@ -438,7 +441,7 @@ export function CalendarPage() {
             selection={selection}
             tapSelects={compact && picking}
             onContext={openMenu}
-            onOpen={(d) => openDay(d)}
+            onOpen={(d) => (compact ? setPeeked(d) : openDay(d))}
             bars={bars}
             cell={(d) => {
               const i = info(d)
@@ -455,6 +458,22 @@ export function CalendarPage() {
               }
             }}
           />
+          {compact && peeked && !picking && dates.includes(peeked) && (
+            <DayPeek
+              peek={peekOf({
+                date: peeked,
+                today,
+                typeName: DAY_TYPE_NAMES[info(peeked).type],
+                marks: info(peeked).marks,
+                events: eventsOn(shownEvents, peeked),
+                blocks: monthDays.get(peeked)?.blocks ?? [],
+                names: namesOf(peeked),
+                cell: cells.get(peeked)
+              })}
+              onOpen={() => openDay(peeked)}
+              onClose={() => setPeeked(null)}
+            />
+          )}
           {compact && (
             <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
               <button type="button" className="btn" aria-pressed={picking} onClick={() => setPicking(!picking)} data-testid="calendar-pick">

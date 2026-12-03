@@ -5,6 +5,7 @@
  */
 import { useEffect, useReducer, useState } from 'react'
 import { Toggle } from '@renderer/components/ui'
+import { changesLost, changesText, changesWait } from '../changeText'
 import { phoneHost } from '../hostRef'
 import { changeFolder, pendingChanges, signIn, signOut, syncNow, usePhone } from '../phone'
 
@@ -14,10 +15,10 @@ const PRIMARY = 'h-[40px] rounded-md border border-lamp bg-lamp-soft px-3 text-[
 
 export function syncText(s: { state: string; pending: number; message: string | null; lastSync: string | null }): string {
   if (s.state === 'syncing') return 'Synchronizacja…'
-  if (s.state === 'offline') return s.pending ? `Bez sieci – ${s.pending} zmian czeka na telefonie.` : 'Bez sieci.'
+  if (s.state === 'offline') return s.pending ? `Bez sieci – ${changesWait(s.pending)} na telefonie.` : 'Bez sieci.'
   if (s.state === 'auth') return s.message ?? 'Zaloguj się ponownie do OneDrive.'
   if (s.state === 'error') return s.message ?? 'Błąd synchronizacji.'
-  if (s.pending) return `${s.pending} zmian do wysłania.`
+  if (s.pending) return `${changesText(s.pending)} do wysłania.`
   return s.lastSync ? `Zsynchronizowano o ${new Date(s.lastSync).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}.` : 'Zsynchronizowano.'
 }
 
@@ -45,9 +46,15 @@ export function PhoneSettings() {
             Inny folder
           </button>
           {confirmOut ? (
-            <button className={`${BUTTON} border-rose text-rose`} onClick={() => void signOut()} data-testid="phone-signout-confirm">
-              {pending ? `Wyloguj – ${pending} zmian przepadnie` : 'Wyloguj – kopia folderu zniknie z telefonu'}
-            </button>
+            <>
+              <button className={`${BUTTON} border-rose text-rose`} onClick={() => void signOut()} data-testid="phone-signout-confirm">
+                {pending ? `Wyloguj – ${changesLost(pending)}` : 'Wyloguj – kopia folderu zniknie z telefonu'}
+              </button>
+              {/* D876 (FX-19, U-11): the armed „Wyloguj” can be put down without leaving the screen. */}
+              <button className={BUTTON} onClick={() => setConfirmOut(false)} data-testid="phone-signout-cancel">
+                Anuluj
+              </button>
+            </>
           ) : (
             <button className={BUTTON} onClick={() => setConfirmOut(true)} data-testid="phone-signout">
               Wyloguj
