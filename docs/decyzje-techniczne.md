@@ -480,3 +480,9 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4368 | `BlockSheet`: odrzucenie `onClose()` – arkusz wraca (`setDy(0)`). |
 | T4369 | Telefon: ekran, który okno już pokazuje, wybrany z „Więcej”/„Telefon” tylko przynosi okno (bez `navigate`; dzień, szkic, `from`, `pick` zostają). |
 | T4370 | WebKit z klasycznymi paskami przewijania (Playwright, CI macOS) odejmuje 8 px od kolumn przewijanych i nie układa dzieci po pojawieniu się paska: `Sheet` ma `overflow-y-scroll`, wiersz wzorca konfiguratora kosztów na telefonie zawija się (`phone:flex-wrap`, select na całą szerokość); tylko gałęzie `phone:` i `Sheet`. |
+| T4322 | Naciśnięcie zakończone nowym palcem (`down`) nie wycisza kliku – ani hak, ani `DayGrid`; `PressStart.onEnd(how, pressed)`. |
+| T4323 | Zegar przytrzymania przy odłączonym kafelku: `onHold` ekranu nie przychodzi, naciśnięcie anulowane. |
+| T4324 | Klatka przewijania przy krawędzi przy odłączonym kafelku: koniec przewijania i anulowanie. |
+| T4325 | Na czas przytrzymania niepasywny `touchmove` na `document` (od `onHold` do końca) – drugi palec spoza `press.area` nie przewija widoku; poza chwytem jak T4316. |
+| T4326 | `DayGrid.liftBlock`: `scroll` (faza przechwytywania) zeruje prostokąty kolumn przy każdym przewinięciu w trakcie podniesienia (też myszą – wcześniej przewinięcie w bok upuszczało na zły dzień). |
+| T4327 | E2E telefonu w WebKit: syntetyczne palce z `pointerId` 2 i 3, nigdy 1 (id myszy; WebKit po przewinięciu wysyła `pointermove` myszy z id 1). |
