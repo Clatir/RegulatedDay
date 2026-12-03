@@ -3,10 +3,12 @@
  * is. One dialog for the window (`App.tsx`); `askDelete` (lib/deleteKey) shows it and answers whether you confirmed.
  */
 import { useDeleteAsk } from '../lib/deleteKey'
+import { useCompact } from './compact'
 import { Dialog } from './Dialog'
 
 export function DeleteDialog() {
   const ask = useDeleteAsk((s) => s.ask)
+  const compact = useCompact()
   if (!ask) return null
   const close = (ok: boolean) => {
     useDeleteAsk.setState({ ask: null })
@@ -28,7 +30,8 @@ export function DeleteDialog() {
         </>
       }
     >
-      <p className="text-[12.5px] text-muted">Enter – {ask.yes.toLowerCase()}, Esc – anuluj.</p>
+      {/* D866: the phone has no Enter and no Esc – no word of them there. */}
+      {!compact && <p className="text-[12.5px] text-muted">Enter – {ask.yes.toLowerCase()}, Esc – anuluj.</p>}
     </Dialog>
   )
 }

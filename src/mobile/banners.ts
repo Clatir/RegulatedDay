@@ -23,11 +23,13 @@ export interface BannersState {
   warnDismissed: string | null
   /** The text of the red message closed with „×” while it stands (in memory – a start of the app begins with the connection's own state). */
   messageDismissed: string | null
+  /** The same for the sync's own full message under the line (D849, T4469) – an error or a sign-in needed. */
+  syncDismissed: string | null
   /** „Co nowego” of this version, until it is closed. */
   notes: { version: string; text: string } | null
 }
 
-const FRESH: BannersState = { loaded: false, warnDismissed: null, messageDismissed: null, notes: null }
+const FRESH: BannersState = { loaded: false, warnDismissed: null, messageDismissed: null, syncDismissed: null, notes: null }
 
 export const useBanners = create<BannersState>(() => FRESH)
 
@@ -36,6 +38,18 @@ export const useBanners = create<BannersState>(() => FRESH)
 usePhone.subscribe((s, prev) => {
   const closed = useBanners.getState().messageDismissed
   if (s.message !== prev.message && closed !== null && s.message !== closed) useBanners.setState({ messageDismissed: null })
+})
+
+// T4469: the sync message's occurrence ends when the problem does – the state is no more an error or a sign-in needed (not the run in
+// between: every retry starts with the message cleared, and a banner closed would come back with each one) – or the text changes;
+// „Synchronizuj teraz” of the settings starts a new one too (`reopenSyncMessage`, D832).
+usePhone.subscribe((s, prev) => {
+  const closed = useBanners.getState().syncDismissed
+  if (closed === null || s.sync === prev.sync) return
+  const problem = s.sync.state === 'error' || s.sync.state === 'auth'
+  const running = s.sync.state === 'syncing'
+  if (running) return
+  if (!problem || s.sync.message !== closed) useBanners.setState({ syncDismissed: null })
 })
 
 let store: KeyValue | null = null
@@ -81,4 +95,13 @@ export function dismissNotes(): void {
   if (!n) return
   useBanners.setState({ notes: null })
   keep(NOTES_KEY, n.version)
+}
+
+export function dismissSyncMessage(text: string): void {
+  useBanners.setState({ syncDismissed: text })
+}
+
+/** The user asks the sync again by hand: the same error after it is a new one and shows (D832). */
+export function reopenSyncMessage(): void {
+  if (useBanners.getState().syncDismissed !== null) useBanners.setState({ syncDismissed: null })
 }

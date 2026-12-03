@@ -120,3 +120,27 @@ describe('powiadomienia, zanim iOS zapytał o zgodę (przegląd TEL3, runda 3)',
     expect(await start5Shown(h)).toHaveLength(1)
   })
 })
+
+describe('zgoda na powiadomienia w ustawieniach (P-27, D842)', () => {
+  it('host zna stan iOS (`noticePermission`) i słyszy jego zmianę; „Zezwól” pyta iOS raz i czyta odpowiedź', async () => {
+    // No notice is planned in this folder's week: nothing has asked iOS yet.
+    const h = await openHost()
+    const heard: string[] = []
+    h.phoneOut.on(() => heard.push(String(h.noticePermission)))
+    ios.display = 'prompt'
+    ios.asked = 0
+    h.refreshNoticePermission()
+    await vi.waitFor(() => expect(h.noticePermission).toBe('prompt'))
+    ios.answer = 'denied'
+    await h.askNotices()
+    expect(ios.asked).toBe(1)
+    await vi.waitFor(() => expect(h.noticePermission).toBe('denied'))
+    expect(heard).toContain('denied')
+    // iOS never asks twice: the card's button after a refusal asks nothing new; the user changes it in iOS's settings and returns.
+    await h.askNotices()
+    expect(ios.asked).toBe(1)
+    ios.display = 'granted'
+    h.refreshNoticePermission()
+    await vi.waitFor(() => expect(h.noticePermission).toBe('granted'))
+  })
+})

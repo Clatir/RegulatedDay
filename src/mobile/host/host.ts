@@ -94,6 +94,8 @@ export interface Notifications {
   onTap(cb: (n: { line: string | null; day: string | null }) => void): void
   /** The app's notifications in iOS, known without asking (T4361: „not asked yet” is no „allowed”). */
   permissionState(): Promise<NoticePermission>
+  /** Asks iOS when the user was not asked yet (the system's one question), true – allowed. The settings' card calls it (D842, T4471). */
+  permission?(): Promise<boolean>
 }
 
 export interface HostDeps {
@@ -211,6 +213,8 @@ export class PhoneHost {
    * shown, written as shown only once iOS took it (T4193).
    */
   private noticesBlocked: boolean | null = null
+  /** iOS's permission as the settings say it (D842, T4471): null – not read yet. Heard through `phoneOut`. */
+  noticePermission: NoticePermission | null = null
   /** Shown while iOS's answer was not known – written as shown at the engine's next look (T4193). */
   private lateShown = new Set<string>()
   /** On their way to iOS (a refresh meanwhile never shows a second – also once iOS's answer came meanwhile, T4361). */
@@ -519,6 +523,7 @@ export class PhoneHost {
       .then(
         (ok) => {
           this.noticesBlocked = !ok
+          this.setNoticePermission(ok ? 'granted' : 'denied')
           if (known) {
             if (!ok) onFailed?.()
           } else if (ok && this.showing.has(n.id)) {
@@ -543,9 +548,36 @@ export class PhoneHost {
     void this.d.notifications.permissionState().then(
       (p) => {
         this.noticesBlocked = p === 'denied' ? true : p === 'granted' ? false : null
+        this.setNoticePermission(p)
       },
       () => undefined
     )
+  }
+
+  private setNoticePermission(p: NoticePermission): void {
+    if (this.noticePermission === p) return
+    this.noticePermission = p
+    this.phoneOut.emit()
+  }
+
+  /** The settings screen opened: what iOS says now (the user may have changed it in iOS's settings). */
+  refreshNoticePermission(): void {
+    this.checkNotices()
+  }
+
+  /**
+   * The card's button (D842): iOS's own question, once – not asked yet; an answer given before stays (iOS asks no more – the refusal is changed only
+   * in its settings). The answer is read again after it.
+   */
+  async askNotices(): Promise<void> {
+    try {
+      await this.d.notifications.permission?.()
+    } catch (e) {
+      this.log('warn', 'pytanie o powiadomienia nie udało się', e)
+    }
+    this.checkNotices()
+    // The plan made while it was not allowed is made again.
+    void this.planNotices().catch((e) => this.log('warn', 'plan powiadomień nie zapisał się', e))
   }
 
   /** „Powiadomienia na telefonie”: kept, the plan for iOS made again (off – emptied). */

@@ -28,7 +28,7 @@ import { isRaw } from '@shared/data/dayEdits'
 import { hasZjazdImport, sameDayFile, ZJAZD_SKIP_TEXT, zjazdDayRaw, zjazdSkipOf } from '@shared/import/zjazdDay'
 import { zjazdDayFrom, type ZjazdDay, type ZjazdWarning } from '@shared/import/zjazdy'
 import { dayFileFrom } from '@shared/model/plan'
-import { classify, ID_COLLECTIONS, paths, SETTINGS_FILE, type IdKind } from '@shared/data/paths'
+import { classify, ID_COLLECTIONS, isPhoneCopy, paths, SETTINGS_FILE, type IdKind } from '@shared/data/paths'
 import type { HolidayLookup } from '@shared/engine/createDay'
 import { CSV_HEADERS } from '@shared/engine/csv'
 import { reviewPrompt } from '@shared/engine/calibration'
@@ -58,7 +58,7 @@ import type { DayRead } from './eventLog'
 import { UnknownRecordError, type DataFolder, type EditIn, type StepOutcome, type TimerClick } from './folder'
 import type { DayRun } from '@shared/engine/templateApply'
 import { nodeFs, type DataFs } from './fsio'
-import { historyKey } from './records'
+import { historyKey, type RecordRead } from './records'
 import { seriesAnswer, seriesChange, seriesCreate, seriesEnd, seriesRemove, seriesUndo, type SeriesIo } from './series'
 import { DataService, STOP_TIMEOUT_MS, type ServiceOptions } from './service'
 
@@ -153,6 +153,16 @@ function isNewer(a: string, b: string): boolean {
 
 /** The questions of conflict copies have ids of their own (the copy's path after this). */
 const COPY_PREFIX = 'copy:'
+
+/**
+ * The names of the two versions in the phone's question of its own copy (D836, T4483): this phone, and the computer whose
+ * save the file holds – one not known by its presence (or this phone itself) is „komputer”.
+ */
+const THIS_PHONE_SIDE = 'ten telefon'
+const UNKNOWN_COMPUTER_SIDE = 'komputer'
+
+/** A record's own stamp of its last save (written with every edit), or null. */
+const stampOf = (r: RecordRead | null): number | null => (r?.status === 'ok' && typeof r.value.updatedAt === 'number' ? r.value.updatedAt : null)
 
 /**
  * The fields a question shows: a conflict – yours and theirs; a removal of a record changed elsewhere – what changed
@@ -625,15 +635,37 @@ export class DataHub {
         fields: questionFields(edit, outcome, now?.status === 'ok' ? now.value : undefined)
       })
     }
-    // OneDrive's conflict copies with fields different on both sides: the file („tutaj”) against the copy („tam”).
+    // OneDrive's conflict copies with fields different on both sides: the file („tutaj”) against the copy („tam”) – except the
+    // phone's own copy `-IPHONE-` on the phone (D836, T4481): it holds this phone's change, the file the computer's, so the copy
+    // is „mine” – its fields, its time for „Przyjmij nowsze” and the answer (`resolve`) reversed together – and the two
+    // versions are named by their devices.
     for (const [copy, q] of f.copyConflicts) {
       const st = await f.records.read(copy).catch(() => null)
-      const theirsAt = st?.status === 'ok' && typeof st.value.updatedAt === 'number' ? st.value.updatedAt : null
       const now = await f.records.read(q.canonical).catch(() => null)
-      const mineAt = now?.status === 'ok' && typeof now.value.updatedAt === 'number' ? now.value.updatedAt : 0
-      out.push({ id: `${COPY_PREFIX}${copy}`, rel: q.canonical, kind: 'conflict', at: mineAt, theirsAt, fields: q.conflicts.map((c) => ({ path: c.path, mine: c.mine, theirs: c.theirs })) })
+      const id = `${COPY_PREFIX}${copy}`
+      if (this.ownCopy(copy)) {
+        const fields = q.conflicts.map((c) => ({ path: c.path, mine: c.theirs, theirs: c.mine }))
+        out.push({ id, rel: q.canonical, kind: 'conflict', at: stampOf(st) ?? 0, theirsAt: stampOf(now), fields, sides: { mine: THIS_PHONE_SIDE, theirs: this.writerName(f, now) } })
+      } else {
+        out.push({ id, rel: q.canonical, kind: 'conflict', at: stampOf(now) ?? 0, theirsAt: stampOf(st), fields: q.conflicts.map((c) => ({ path: c.path, mine: c.mine, theirs: c.theirs })) })
+      }
     }
     return out
+  }
+
+  /**
+   * A conflict copy of this device's own change (D836, T4481): on the phone its copies `-IPHONE-` – the file there is the
+   * computer's version. A computer's own OneDrive copies stay as they are asked (D836: the question on a PC unchanged).
+   */
+  private ownCopy(copy: string): boolean {
+    return this.o.device === 'phone' && isPhoneCopy(copy)
+  }
+
+  /** The device whose save a file holds (its `updatedBy`), by the name the folder knows it by (T4483). */
+  private writerName(f: DataFolder, r: RecordRead | null): string {
+    const by = r?.status === 'ok' && typeof r.value.updatedBy === 'string' ? r.value.updatedBy : null
+    const c = by != null && by !== this.o.computer() ? f.computers.find((x) => x.id === by) : undefined
+    return c?.name ?? UNKNOWN_COMPUTER_SIDE
   }
 
   private need() {
@@ -1591,7 +1623,9 @@ export class DataHub {
   async resolve(id: string, choice: 'mine' | 'theirs'): Promise<void> {
     const f = this.need()
     if (id.startsWith(COPY_PREFIX)) {
-      await f.resolveCopy(id.slice(COPY_PREFIX.length), choice)
+      const copy = id.slice(COPY_PREFIX.length)
+      // `resolveCopy` takes „mine” for the file: this device's own copy is „mine” in its question (T4481).
+      await f.resolveCopy(copy, this.ownCopy(copy) ? (choice === 'mine' ? 'theirs' : 'mine') : choice)
       this.changed()
       return
     }

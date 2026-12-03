@@ -4,7 +4,7 @@
  * recognised like a PC's.
  */
 import { describe, expect, it } from 'vitest'
-import { classify, isConflictSuffix, paths } from '@shared/data/paths'
+import { PHONE_COPY_MARK, classify, isConflictSuffix, isPhoneCopy, paths } from '@shared/data/paths'
 import { freezeDecision } from '@shared/engine/freeze'
 import { countsClosed, deviceName, deviceOf, presenceFile, presenceFrom, recorderChoices, type Presence } from '@shared/sync/presence'
 import { dayEnd, dayStart } from '@shared/time/day'
@@ -115,5 +115,16 @@ describe('pliki telefonu w folderze (T4001)', () => {
     expect(classify('rd-IPHONE-20261202T101010.json')).toMatchObject({ kind: 'settings', conflict: true, canonical: paths.settings })
     expect(classify('templates/zwykly-IPHONE-20261202T101010.json')).toMatchObject({ kind: 'template', conflict: true, canonical: paths.record('template', 'zwykly') })
     expect(classify('log/2026/2026-12-02/pca-IPHONE-20261202T101010.jsonl')).toMatchObject({ kind: 'log', conflict: true, canonical: paths.log('2026-12-02', 'pca') })
+  })
+
+  it('isPhoneCopy (D836, T4480): tylko kopia telefonu – znacznik z czasem (i numerem drugiej kopii tej sekundy); kopia OneDrive komputera i sam plik – nie', () => {
+    expect(PHONE_COPY_MARK).toBe('IPHONE')
+    for (const rel of ['requests/r1-IPHONE-20261202T101010.json', 'requests/r1-IPHONE-20261202T101010-2.json', 'rd-IPHONE-20261202T101010.json', 'days/2026/2026-12-02-IPHONE-20261202T101010.json', 'templates/szablon-sobota-IPHONE-20261202T101010.json']) {
+      expect(isPhoneCopy(rel), rel).toBe(true)
+    }
+    // A computer named „IPHONE” (OneDrive's suffix without the time), other copies, the file itself, a path of no record.
+    for (const rel of ['requests/r1-IPHONE.json', 'requests/r1-DESKTOP-ABC.json', 'requests/r1 (1).json', 'rd-DESKTOP-B.json', 'requests/r1.json', 'rd.json', 'requests/r1-IPHONE-2026.json', 'notatki-IPHONE-20261202T101010.json']) {
+      expect(isPhoneCopy(rel), rel).toBe(false)
+    }
   })
 })

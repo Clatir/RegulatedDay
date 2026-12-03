@@ -36,7 +36,7 @@ function oldComputer(peers: Seen, now: number): { name: string; appVersion: stri
 
 /** The warning the phone shows (the newer version first – its update fixes more), or null. */
 export function phoneVersionWarning(self: { appVersion: string }, peers: Seen, now: number): PhoneVersionWarning | null {
-  const newer = newerVersionPeer(self, peers, now)
+  const newer = newerVersionPeer(self, peers)
   if (newer)
     return {
       kind: 'newer',

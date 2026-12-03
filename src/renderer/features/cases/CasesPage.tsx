@@ -63,6 +63,7 @@ import { SeriesFields } from '../series/SeriesFields'
 import { UnsavedRuleDialog, type RuleGuard } from '../series/UnsavedRuleDialog'
 import { draftProblem, repeatChanged, repeatDraft, repeatInputOf, type SeriesDraft } from '../series/seriesForm'
 import { StepsEditor } from '../steps/StepsEditor'
+import { PasteAnswer } from '../../widget/PasteAnswer'
 import { usePasteList } from '../../widget/usePasteList'
 import { addTaskList } from './taskList'
 import { stepsAnswer } from '../steps/stepsUi'
@@ -262,6 +263,7 @@ function ViewSwitch({ view, onChange }: { view: CasesView; onChange: (v: CasesVi
  * (N11, D605) is asked about under the field first („Dodać 5 spraw? · Enter · Esc – jeden tytuł”): Enter adds them all (a toast with „Cofnij”), Esc pastes one title.
  */
 export function NewTask({ onClose }: { onClose: () => void }) {
+  const compact = useContext(CompactContext)
   const [title, setTitle] = useState('')
   const [busy, run] = useBusy()
   // D409, D600–D602: the words at the end of the title (dates, length, subcategory, hour) – what they set, said under the field before Enter.
@@ -314,7 +316,7 @@ export function NewTask({ onClose }: { onClose: () => void }) {
           value={title}
           readOnly={busy}
           maxLength={TITLE_MAX}
-          placeholder="Tytuł zadania – Enter dodaje do Skrzynki"
+          placeholder={compact ? 'Tytuł zadania' : 'Tytuł zadania – Enter dodaje do Skrzynki'}
           aria-label="Tytuł zadania"
           onChange={(e) => setTitle(e.currentTarget.value)}
           onPaste={paste.onPaste}
@@ -336,9 +338,7 @@ export function NewTask({ onClose }: { onClose: () => void }) {
         </button>
       </div>
       {paste.question ? (
-        <span className="text-[12px] text-muted" data-testid="case-add-paste">
-          {paste.question}
-        </span>
+        <PasteAnswer paste={paste} testId="case-add-paste" />
       ) : (
         preview && (
           <span className="text-[12px] text-muted" data-testid="case-add-preview">
@@ -722,6 +722,7 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
 /** A person from the list, or „+ dodaj osobę” (spec „Słowniki”). */
 export function PersonChoice({ value, onChange, className }: { value: string | null; onChange: (id: string | null) => void; className?: string }) {
   const rd = useData((s) => s.rd)
+  const compact = useContext(CompactContext)
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   if (adding)
@@ -731,7 +732,7 @@ export function PersonChoice({ value, onChange, className }: { value: string | n
         className={cx('input', className)}
         value={name}
         maxLength={60}
-        placeholder="imię – Enter dodaje"
+        placeholder={compact ? 'imię' : 'imię – Enter dodaje'}
         onChange={(e) => setName(e.currentTarget.value)}
         onBlur={() => setAdding(false)}
         onKeyDown={(e) => {

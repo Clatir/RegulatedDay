@@ -256,7 +256,7 @@ function SheetMenu({ label, title, entries, closeAll, testId }: { label: string;
         ev.stopPropagation()
       }}
     >
-      <Sheet title={sub ? sub.label : title || label} aria-label={sub ? sub.label : label}>
+      <Sheet title={sub ? sub.label : title || label} aria-label={sub ? sub.label : label} onClose={closeAll}>
         <div role="menu" aria-label={sub ? sub.label : label} data-testid={sub ? (sub.testId ? `${sub.testId}-menu` : undefined) : testId} className="-mx-2 flex flex-col pb-[env(safe-area-inset-bottom)]">
           {sub && (
             <button type="button" className={cx(row, 'text-muted')} onClick={back} data-testid="context-menu-back">

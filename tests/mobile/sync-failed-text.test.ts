@@ -1,13 +1,5 @@
 // @vitest-environment jsdom
-// Docelowy katalog: tests/mobile/ (np. tests/mobile/sync-failed-text.test.ts; importy względne jak z tests/mobile).
-// Uruchomienie: npx vitest run tests/mobile/sync-failed-text.test.ts --reporter=dot
-// Na fa5417cc pada (3/3):
-//   AssertionError: expected '1 zmian do wysłania.' not to be '1 zmian do wysłania.' // Object.is equality
-//   AssertionError: expected 'Zsynchronizowano o 10:15.' not to match /^Zsynchronizowano/
-//   AssertionError: expected 'Konto i folderKonto: konto@example.co…' to contain 'zablokowany'
-// FX-8: plik odmówiony przez OneDrive (T4081 – stan `idle` z `failed` i komunikatem) – `syncText` ignoruje `message`
-// przy stanie `idle`, więc linia synchronizacji i Więcej → Telefon nie mówią o odmowie (przy odmowie pobrania –
-// „Zsynchronizowano o …”). Asercje sprawdzają tylko, że odmowa jest widoczna; dokładny tekst – według decyzji użytkownika.
+// P-22 (D839): a file OneDrive refused to take – the sync line and the phone settings say it (T4081: state `idle` with `failed` and a message).
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -22,7 +14,7 @@ const LAST = '2026-12-03T09:15:00.000Z'
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-  setPhoneHost({ computerId: 'iphone-a1b2c3', notifyOn: true, appVersion: '1.48.0', phoneOut: { on: () => () => undefined }, setNotify: async () => undefined } as unknown as PhoneHost)
+  setPhoneHost({ computerId: 'iphone-a1b2c3', notifyOn: true, appVersion: '1.48.0', phoneOut: { on: () => () => undefined }, setNotify: async () => undefined, refreshNoticePermission: () => undefined } as unknown as PhoneHost)
 })
 
 let root: Root | null = null

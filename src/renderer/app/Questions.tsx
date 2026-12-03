@@ -1,7 +1,8 @@
 /**
  * The questions of the queue (spec „Kopie konfliktowe…”, „Edycje …”): a field you changed here was changed elsewhere
  * too, or the record was removed on another computer – never decided quietly. Each one: „Zostaw moje” or „Przyjmij z
- * innego komputera”; „Przyjmij nowsze” answers all of them at once by the time of each change.
+ * innego komputera”; „Przyjmij nowsze” answers all of them at once by the time of each change. The two versions are „tutaj” /
+ * „tam” – or named by their devices when the question names them (`sides`: the phone's own copy, D836).
  */
 import { useState } from 'react'
 import type { EditQuestion } from '@shared/api'
@@ -127,11 +128,11 @@ function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; on
               <div key={f.path.join('.')} className="grid grid-cols-[1fr_1fr_1fr] gap-2">
                 <span className="text-muted">{fieldText(q.rel, f.path, names, [f.mine, f.theirs])}</span>
                 <span>
-                  {q.kind === 'changed' ? 'gdy usuwałeś: ' : 'tutaj: '}
+                  {q.kind === 'changed' ? 'gdy usuwałeś: ' : q.sides ? `${q.sides.mine}: ` : 'tutaj: '}
                   {valueText(keyOf(f.path), f.mine, names, f.path)}
                 </span>
                 <span>
-                  {q.kind === 'changed' ? 'tam teraz: ' : 'tam: '}
+                  {q.kind === 'changed' ? 'tam teraz: ' : q.sides ? `${q.sides.theirs}: ` : 'tam: '}
                   {valueText(keyOf(f.path), f.theirs, names, f.path)}
                 </span>
               </div>

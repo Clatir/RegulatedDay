@@ -515,6 +515,11 @@ export interface EditQuestion {
   at: number
   theirsAt: number | null
   fields: Array<{ path: string[]; mine: unknown; theirs: unknown }>
+  /**
+   * The two versions named by their devices (D836, T4483 – the phone's question of its own copy `-IPHONE-`: „ten telefon” and
+   * the computer's name); absent – „tutaj” / „tam” (every question on a PC).
+   */
+  sides?: { mine: string; theirs: string }
 }
 
 /** One block of a day file for the global search (Ctrl K, T651): named like everywhere (never by id), with its note. */

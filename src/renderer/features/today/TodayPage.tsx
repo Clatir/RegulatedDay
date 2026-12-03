@@ -26,6 +26,7 @@ import { logicalMinuteOf } from '@shared/time/day'
 import { addDays, weekday } from '@shared/time/zone'
 import { TimeField } from '../../components/fields'
 import { EmptyState, SIDE_PANEL_WIDTH, cx } from '../../components/ui'
+import { useSheetDrag } from '../../components/sheet'
 import { CompactContext } from '../../components/compact'
 import { commitActiveField } from '../../lib/commit'
 import { useOutsidePointer } from '../../lib/outside'
@@ -760,16 +761,22 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    * (leaving the screen): the exchange is not asked. The answer is the note editor's (T670): saved, refused, or asked (the draft
    * keeps the value; why not – the toast or the dialog says).
    */
-  const changeBlock = (b: PlanBlock, patch: Partial<PlanBlock>, isDraft: boolean, quiet = false): Promise<SaveAnswer> => {
+  const changeBlock = (b: PlanBlock, patch: Partial<PlanBlock>, isDraft: boolean, quiet = false, hold = compact): Promise<SaveAnswer> => {
     const d = draftNow(b.id)
     // What the change is made over (D368's gap, a series' scope): the draft before it – every change before it in it – or the plan's
     // block; never the first save's snapshot (T1079).
     const over = d ?? b
     const later = firstSave.after(b.id, () => saveFields(over, patch))
-    if (d) patchBlockDraft(date, patch)
+    if (d) {
+      // D845 (T4473): the phone's draft is changed only – saved by „Dodaj”, „×” or the backdrop, not by its first field. A field committed
+      // with the value it showed (the name's blur) is no touch: an untouched draft goes when it is closed.
+      const changed = Object.entries(patch).filter(([k, v]) => JSON.stringify((d as unknown as Record<string, unknown>)[k] ?? null) !== JSON.stringify(v ?? null))
+      patchBlockDraft(date, hold && !later ? Object.fromEntries(changed) : patch)
+    }
     if (later) return later
     if (!isDraft) return saveFields(b, patch)
     if (!d) return Promise.resolve(true)
+    if (hold) return Promise.resolve(true)
     const full = { ...d, ...patch }
     const was = selectedNow.current
     return firstSave
@@ -829,11 +836,28 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     const d = useUi.getState().blockDraft
     // Gone meanwhile (thrown away a moment ago, or written by the exchange's dialog): nothing to leave.
     if (d?.date !== date || d.block.id !== draft.id) return true
-    if (!d.intended) {
+    // D845: the phone's untouched draft is thrown away when left – „×”, the backdrop, another screen (a changed one is saved).
+    if (!d.intended || (compact && !d.touched)) {
       setDraft(null)
       return true
     }
-    return (await changeBlock(d.block, {}, true, quiet)) === true
+    return (await changeBlock(d.block, {}, true, quiet, false)) === true
+  }
+  /** „Dodaj” of the phone's draft (D845): saved as it stands, touched or not; the sheet goes once it is (an exchange asked – it stays). */
+  const addDraft = async () => {
+    if (!draft) return
+    commitActiveField()
+    const started = firstSave.of(draft.id)
+    const d = useUi.getState().blockDraft
+    if (!started && (d?.date !== date || d.block.id !== draft.id)) return
+    const saved = started ? await started.run : (await changeBlock(d!.block, {}, true, false, false)) === true
+    if (saved) setSelected(null)
+  }
+  /** „Odrzuć” (D845): the draft thrown away without a write. */
+  const discardDraft = () => {
+    setExchange(null)
+    setDraft(null)
+    setSelected(null)
   }
   /** The panel closed („Zamknij”, Esc): a new block left first – the panel stays when it is not saved (the exchange asks). */
   const closePanel = () =>
@@ -865,9 +889,53 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     />
   )
   const typeColor = DAY_TYPE_COLORS[currentType]
+  // The day's controls: on a computer in the heading, on the phone the first row of the scrolled content (D848, T4472).
+  const typeButton = (
+    <button
+      type="button"
+      className={cx('inline-flex h-[26px] items-center rounded border px-2 text-[12.5px]', !compact && 'ml-2')}
+      style={{ background: blockFill(typeColor, brightness), borderColor: typeColor }}
+      onClick={() => setDialog('type')}
+      data-testid="day-type"
+    >
+      {DAY_TYPE_NAMES[currentType]}
+    </button>
+  )
+  const wakeField = (
+    <label className={cx('flex items-center gap-1.5 text-[12px] text-muted', !compact && 'ml-2')}>
+      pobudka
+      <TimeField
+        value={model.ctx.wakeMin}
+        range={RANGES.wakeMin}
+        onCommit={(v) => void setDayWake([date], () => raw, v === model.snapshot.wakeMin && !model.dayFile?.wakeMin ? null : v, { [date]: { snapshot: model.snapshot, keep: begunIds(model.state.facts) } })}
+        shellClassName="w-[76px]"
+        aria-label="Pobudka tego dnia"
+        data-testid="day-wake"
+      />
+    </label>
+  )
+  const addBlock = (
+    <button type="button" className="btn h-[26px]" onClick={newHere} data-testid="day-add">
+      + Blok
+    </button>
+  )
+  const dayMenu = (
+    <DayMenu
+      items={[
+        { label: 'Skopiuj ten dzień do…', onPick: () => setDialog('copy'), testId: 'day-copy' },
+        // N15 (D615): the whole plan of the day as a template's version from a date, or as a new routine.
+        { label: 'Zapisz jako szablon…', onPick: () => setDialog({ save: { kind: 'template', date, ids: null } }), testId: 'day-save-template' },
+        { label: 'Zapisz jako rutynę…', onPick: () => setDialog({ save: { kind: 'routine', date, ids: null } }), testId: 'day-save-routine' },
+        ...(isToday && model.state.facts.snapshots.some((s) => s.reason === 'type')
+          ? [{ label: `Dodaj bloki typu ${DAY_TYPE_NAMES[currentType].toLowerCase()}…`, onPick: () => setDialog('addType'), testId: 'day-add-type' }]
+          : [])
+      ]}
+    />
+  )
   return (
     <div className={cx('flex min-h-0 flex-1 flex-col', caseDrag?.copy && '[&_*]:cursor-copy!')} data-testid="today">
-      <div className={cx('flex shrink-0 flex-wrap items-center border-b border-line', compact ? 'gap-x-1.5 px-3 py-1 [&>*]:my-1' : 'gap-2 px-4 py-2')} data-testid="day-head">
+      {/* The phone (D848): one fixed row „‹ date › ⋯” – no „Dziś” (the bottom menu is it); the type, the wake and „+ Blok” scroll with the content. */}
+      <div className={cx('flex shrink-0 items-center border-b border-line', compact ? 'gap-x-1.5 px-3 py-1' : 'flex-wrap gap-2 px-4 py-2')} data-testid="day-head">
         {/* A day opened from „Tydzień” or the calendar (D2, UX8): back to it, where it was. */}
         {from && (
           <button type="button" className="btn h-[26px]" onClick={() => navigate(from)} data-testid="day-back">
@@ -884,64 +952,43 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
         <button type="button" className="btn h-[26px] px-2" onClick={() => openDay(addDays(date, 1))} aria-label="Następny dzień" data-testid="day-next">
           ›
         </button>
-        {/* One rule of „dziś” on every screen of periods (D6): always there, off where you already are. */}
-        <button type="button" className="btn h-[26px]" disabled={isToday} onClick={() => openDay(null)} data-testid="day-today">
-          Dziś
-        </button>
-        {/* The phone (TEL4): the heading in two lines – the date and the days' arrows, then the type, the wake and the actions. */}
-        {/* Its margin is 0 (the children's `my-1` would make the line 8 pt tall): no row gap, so the empty line costs nothing (P-28, T4465). */}
-        {compact && <span className="my-0! h-0 basis-full" aria-hidden />}
-        <button
-          type="button"
-          className={cx('inline-flex h-[26px] items-center rounded border px-2 text-[12.5px]', !compact && 'ml-2')}
-          style={{ background: blockFill(typeColor, brightness), borderColor: typeColor }}
-          onClick={() => setDialog('type')}
-          data-testid="day-type"
-        >
-          {DAY_TYPE_NAMES[currentType]}
-        </button>
-        <label className={cx('flex items-center gap-1.5 text-[12px] text-muted', !compact && 'ml-2')}>
-          pobudka
-          <TimeField
-            value={model.ctx.wakeMin}
-            range={RANGES.wakeMin}
-            onCommit={(v) => void setDayWake([date], () => raw, v === model.snapshot.wakeMin && !model.dayFile?.wakeMin ? null : v, { [date]: { snapshot: model.snapshot, keep: begunIds(model.state.facts) } })}
-            shellClassName="w-[76px]"
-            aria-label="Pobudka tego dnia"
-            data-testid="day-wake"
-          />
-        </label>
-        {isToday &&
-          (compact ? (
-            <div className="order-last flex basis-full flex-wrap items-center gap-x-3" data-testid="day-head-notes">
-              <GameLine />
-              <PeersFreshness />
-            </div>
-          ) : (
-            <>
-              <GameLine />
-              <PeersFreshness />
-            </>
-          ))}
-        <span className="flex-1" />
-        <button type="button" className="btn h-[26px]" onClick={newHere} data-testid="day-add">
-          + Blok
-        </button>
-        <DayMenu
-          items={[
-            { label: 'Skopiuj ten dzień do…', onPick: () => setDialog('copy'), testId: 'day-copy' },
-            // N15 (D615): the whole plan of the day as a template's version from a date, or as a new routine.
-            { label: 'Zapisz jako szablon…', onPick: () => setDialog({ save: { kind: 'template', date, ids: null } }), testId: 'day-save-template' },
-            { label: 'Zapisz jako rutynę…', onPick: () => setDialog({ save: { kind: 'routine', date, ids: null } }), testId: 'day-save-routine' },
-            ...(isToday && model.state.facts.snapshots.some((s) => s.reason === 'type')
-              ? [{ label: `Dodaj bloki typu ${DAY_TYPE_NAMES[currentType].toLowerCase()}…`, onPick: () => setDialog('addType'), testId: 'day-add-type' }]
-              : [])
-          ]}
-        />
+        {!compact && (
+          <>
+            {/* One rule of „dziś” on every screen of periods (D6): always there, off where you already are. */}
+            <button type="button" className="btn h-[26px]" disabled={isToday} onClick={() => openDay(null)} data-testid="day-today">
+              Dziś
+            </button>
+            {typeButton}
+            {wakeField}
+            {isToday && (
+              <>
+                <GameLine />
+                <PeersFreshness />
+              </>
+            )}
+            <span className="flex-1" />
+            {addBlock}
+          </>
+        )}
+        {dayMenu}
       </div>
       <div className={cx('flex min-h-0 flex-1', compact && 'relative')}>
         <div className="min-w-0 flex-1 overflow-y-auto" ref={scrollRef} data-testid="day-scroll">
           <div className="flex flex-col gap-3 p-4">
+            {compact && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="day-controls">
+                {typeButton}
+                {wakeField}
+                <span className="flex-1" />
+                {addBlock}
+                {isToday && (
+                  <div className="flex basis-full flex-wrap items-center gap-x-3" data-testid="day-head-notes">
+                    <GameLine />
+                    <PeersFreshness />
+                  </div>
+                )}
+              </div>
+            )}
             <AllDayLines page="today" />
             {lateWake && lateShown && <LateWakeCard model={model} lw={lateWake} names={names} />}
             {isToday && ritualFrom && <UnclosedDays />}
@@ -1163,7 +1210,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             // D430, D431, D461: „+ Blok” (Ctrl+N, a range on the axis, „Więcej” of „Tydzień”) – the cursor in „Nazwa”, Enter there
             // saves the block with the name just typed (the draft of this render does not have it yet; a name that was changed
             // is committed by the blur and has started the save already). A save running: the cursor stays in the field (T1028).
-            newBlock={draft ? { add: (name) => (firstSave.of(draft.id) ? false : void changeBlock(draft, { name }, true)), discards: escapeDraft(firstSave.of(draft.id) != null, stored?.touched ?? false) === 'discard' } : undefined}
+            newBlock={draft ? { add: (name) => (firstSave.of(draft.id) ? false : void changeBlock(draft, { name }, true)), discards: escapeDraft(firstSave.of(draft.id) != null, stored?.touched ?? false) === 'discard', ...(compact ? { onAdd: () => void addDraft(), onDiscard: discardDraft } : {}) } : undefined}
             steps={
               <StepsEditor
                 steps={routineList?.steps ?? block.steps}
@@ -1251,72 +1298,24 @@ export function CompactPanel({ compact, open, onClose, children }: { compact: bo
   return open ? <BlockSheet onClose={onClose}>{children}</BlockSheet> : null
 }
 
-/** How far the sheet's top edge is dragged down (px) to close it, and how fast (px/ms) a flick counts. */
-const SHEET_CLOSE_PX = 90
-const SHEET_FLICK = 0.6
-
 /**
  * `onClose` may answer later whether the sheet really closed (false – the draft asks or the save was refused: the panel stays, so does the sheet –
- * a dragged one goes back). The class of the entry's animation stays whole time (put back after a drag it would play again – a blink); the way
+ * a dragged one goes back, `useSheetDrag`). The class of the entry's animation stays whole time (put back after a drag it would play again – a blink); the way
  * back is a transition.
  */
 function BlockSheet({ onClose, children }: { onClose: () => void | Promise<boolean>; children: ReactNode }) {
-  const [dy, setDy] = useState(0)
-  const [dragging, setDragging] = useState(false)
-  const grab = useRef<{ y: number; at: number; id: number } | null>(null)
-  const alive = useRef(true)
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-    }
-  }, [])
+  const drag = useSheetDrag(onClose)
   return (
     <div className="fixed inset-0 z-40 flex flex-col justify-end" data-testid="phone-block-sheet">
       <div className="absolute inset-0 bg-black/50" onClick={onClose} data-testid="phone-sheet-backdrop" />
       <div
         className={cx('relative flex max-h-[90%] flex-col rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl animate-slide-up transition-transform duration-150')}
-        style={{ transform: dy ? `translateY(${dy}px)` : undefined, transition: dragging ? 'none' : undefined }}
+        style={drag.style}
         data-phone-sheet=""
       >
         <div className="flex shrink-0 items-center">
           {/* The grip: a drag of it down closes the sheet (a touch of the screen, no scrolling of the page under it). */}
-          <div
-            className="flex h-[44px] flex-1 touch-none items-center justify-center"
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId)
-              grab.current = { y: e.clientY, at: e.timeStamp, id: e.pointerId }
-              setDragging(true)
-            }}
-            onPointerMove={(e) => {
-              if (grab.current?.id === e.pointerId) setDy(Math.max(0, e.clientY - grab.current.y))
-            }}
-            onPointerUp={(e) => {
-              const g = grab.current
-              grab.current = null
-              if (!g || g.id !== e.pointerId) return
-              setDragging(false)
-              const d = e.clientY - g.y
-              if (d > SHEET_CLOSE_PX || (d > 30 && d / Math.max(1, e.timeStamp - g.at) > SHEET_FLICK)) {
-                // Closing goes through the panel's rule; a sheet that stays open goes back to its place – also when closing failed
-                // (its error is the panel's to say; no rejection left unhandled, T4368).
-                void new Promise<void | boolean>((done) => done(onClose())).then(
-                  (closed) => {
-                    if (closed === false && alive.current) setDy(0)
-                  },
-                  () => {
-                    if (alive.current) setDy(0)
-                  }
-                )
-              } else setDy(0)
-            }}
-            onPointerCancel={() => {
-              grab.current = null
-              setDragging(false)
-              setDy(0)
-            }}
-            data-testid="phone-sheet-grip"
-          >
+          <div className="flex h-[44px] flex-1 touch-none items-center justify-center" {...drag.grip} data-testid="phone-sheet-grip">
             <span className="h-[5px] w-10 rounded-full bg-line-strong" />
           </div>
           <button type="button" className="flex h-[44px] w-[52px] shrink-0 items-center justify-center text-[22px] leading-none text-muted" aria-label="Zamknij" onClick={onClose} data-testid="phone-sheet-close">
@@ -1333,7 +1332,7 @@ function BlockSheet({ onClose, children }: { onClose: () => void | Promise<boole
 
 /** The phone's hints (TEL4): no dragging of a sprawa or a range over the axis there (TEL6) – „+ Blok” and „Zaplanuj”. */
 export const COMPACT_AXIS_HINT = 'Nowy blok: „+ Blok” u góry ekranu.'
-export const COMPACT_CASES_HINT = 'Kliknij „Zaplanuj” – sprawa trafi w najbliższe wolne miejsce osi.'
+export const COMPACT_CASES_HINT = 'Dotknij „Zaplanuj” – sprawa trafi w najbliższe wolne miejsce osi.'
 
 /** The hint under the side panel (D496): a bare click of the axis makes nothing in „Dziś”, a new block is a drag, „+ Blok” or Ctrl+N. */
 export const AXIS_HINT = 'Przeciągnij po osi, żeby dodać blok w tych godzinach, albo użyj „+ Blok” (Ctrl+N – w najbliższym wolnym miejscu).'

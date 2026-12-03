@@ -243,7 +243,7 @@ export function StepsEditor({
             className="input h-[26px] w-full text-[12.5px]"
             value={text}
             maxLength={STEP_TITLE_MAX}
-            placeholder="Dodaj krok – Enter dodaje kolejny"
+            placeholder={compact ? 'Dodaj krok' : 'Dodaj krok – Enter dodaje kolejny'}
             aria-label="Dodaj krok"
             aria-invalid={error != null}
             aria-describedby={error ? errorId : undefined}

@@ -3,9 +3,11 @@
  * or „Zapisać zmianę powtarzania?” (the repeat of a sprawa) – „Zapisz” saves it and goes on, „Odrzuć” goes on without it; Esc and a
  * click on the overlay leave everything as it is (the rule stays written in its form). The window of the app (`Dialog`).
  */
+import { useCompact } from '../../components/compact'
 import { Dialog } from '../../components/Dialog'
 
 export function UnsavedRuleDialog({ title, busy, onSave, onDiscard, onClose }: { title: string; busy: boolean; onSave: () => void; onDiscard: () => void; onClose: () => void }) {
+  const compact = useCompact()
   return (
     <Dialog
       title={title}
@@ -22,7 +24,7 @@ export function UnsavedRuleDialog({ title, busy, onSave, onDiscard, onClose }: {
         </>
       }
     >
-      <p className="text-[12.5px] text-muted">Zmiana nie jest jeszcze zapisana. Esc – zostań i dokończ.</p>
+      <p className="text-[12.5px] text-muted">{compact ? 'Zmiana nie jest jeszcze zapisana.' : 'Zmiana nie jest jeszcze zapisana. Esc – zostań i dokończ.'}</p>
     </Dialog>
   )
 }

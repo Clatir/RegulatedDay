@@ -246,7 +246,42 @@ test('przytrzymanie bez ruchu – menu bloku jako arkusz od dołu; tło zamyka',
   await expect(page.getByTestId('block-menu-shift-menu')).toBeVisible()
   await page.getByTestId('context-menu-back').click()
   await expect(page.getByTestId('block-menu')).toBeVisible()
-  await page.mouse.click(view.width / 2, 30)
+  // D846: at least 44 pt of the backdrop above the sheet (the status bar's strip takes the first of them on a device), „×” of 44 pt in its header.
+  const top = (await sheet.locator('[role="dialog"]').boundingBox())!.y
+  expect(top, 'the backdrop above the sheet').toBeGreaterThanOrEqual(44)
+  const close = (await page.getByTestId('sheet-close').boundingBox())!
+  expect(close.height).toBeGreaterThanOrEqual(44)
+  expect(close.width).toBeGreaterThanOrEqual(44)
+  await page.getByTestId('sheet-close').click()
+  await expect(sheet).toHaveCount(0)
+  expect(startsOn(tomorrow)).toEqual({ a: 840, b: 900, c: 1020 })
+  // The backdrop above the sheet (y = 20, over its 44 pt) closes it too – in the strip where the status bar of a device would be a touch of the screen's edge.
+  await hold(f, page.getByTestId('block-a'))
+  await f.up()
+  await expect(sheet).toBeVisible()
+  await page.mouse.click(view.width / 2, 20)
+  await expect(sheet).toHaveCount(0)
+  expect(startsOn(tomorrow)).toEqual({ a: 840, b: 900, c: 1020 })
+})
+
+test('menu bloku: ściągnięcie uchwytu w dół zamyka arkusz bez wyboru (P-25, D846)', async ({ page, browserName }) => {
+  await prepare(page)
+  await tomorrowAxis(page)
+  const f = await finger(page, browserName)
+  await hold(f, page.getByTestId('block-a'))
+  await f.up()
+  const sheet = page.getByTestId('block-menu-sheet')
+  await expect(sheet).toBeVisible()
+  // (After its slide-in.)
+  await expect.poll(async () => Math.round((await page.getByTestId('sheet-grip').boundingBox())!.y)).toBeGreaterThan(0)
+  const grip = (await page.getByTestId('sheet-grip').boundingBox())!
+  const x = grip.x + grip.width / 2
+  const y = grip.y + grip.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x, y + 40, { steps: 4 })
+  await page.mouse.move(x, y + 200, { steps: 4 })
+  await page.mouse.up()
   await expect(sheet).toHaveCount(0)
   expect(startsOn(tomorrow)).toEqual({ a: 840, b: 900, c: 1020 })
 })

@@ -9,6 +9,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react'
 import { TITLE_MAX } from '@shared/model/requests'
 import { pastedLines, pastedOneTitle, pasteQuestion, type PastedList } from '@shared/quickList'
+import { useCompact } from '../components/compact'
 import { useEscapeLayer } from '../lib/escape'
 
 /** A paste that waits for its answer: the list, the text pasted and where the caret and the selection were. */
@@ -22,6 +23,12 @@ interface Pending {
 export interface PasteList {
   /** The line under the field while a pasted list waits for Enter or Esc; null – none. */
   question: string | null
+  /** The phone (D847, T4470): no Enter, no Esc – the question has buttons: `add` saves the lines, `one` pastes one title. */
+  phone: boolean
+  /** How many sprawy the question offers. */
+  count: number
+  add: () => void
+  one: () => void
   /** `onPaste` of the field. */
   onPaste: (e: ClipboardEvent<HTMLInputElement>) => void
   /** `onKeyDown` of the field, first: true – the key was the answer (Enter, Esc) and the field has nothing more to do with it. */
@@ -30,6 +37,7 @@ export interface PasteList {
 
 export function usePasteList(o: { value: string; setValue: (text: string) => void; input: RefObject<HTMLInputElement | null>; save: (lines: string[]) => boolean | void }): PasteList {
   const [pending, setPending] = useState<Pending | null>(null)
+  const phone = useCompact()
   const latest = useRef(o)
   latest.current = o
   // Where the caret goes once the title is in the field (after the render that gives the field its value).
@@ -57,7 +65,15 @@ export function usePasteList(o: { value: string; setValue: (text: string) => voi
   useEscapeLayer(pending != null, () => pending && asTitle(pending))
 
   return {
-    question: pending ? pasteQuestion(pending.list) : null,
+    phone,
+    count: pending?.list.lines.length ?? 0,
+    add: () => {
+      if (pending && latest.current.save(pending.list.lines) !== false) setPending(null)
+    },
+    one: () => {
+      if (pending) asTitle(pending)
+    },
+    question: pending ? pasteQuestion(pending.list, phone) : null,
     onPaste: (e) => {
       const text = e.clipboardData.getData('text')
       const list = pastedLines(text)

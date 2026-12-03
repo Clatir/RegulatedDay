@@ -122,7 +122,9 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
 3. **Pierwsza kopia.** Telefon pobiera folder (plan, ustawienia, ostatnie 98 dni dzienników); pasek pokazuje postęp.
    Starsze dni i załączniki pobiera na żądanie. Potem otwiera się „Dziś”. Od tej chwili aplikacja startuje z kopii
    w telefonie, także bez sieci.
-4. **Powiadomienia (D806, D819).** W Więcej → **Telefon** → „Powiadomienia na telefonie” – włącz, a iOS zapyta o zgodę.
+4. **Powiadomienia (D806, D819, D842).** W Więcej → **Telefon** → „Powiadomienia na telefonie” – włącz; gdy iOS jeszcze nie pytał,
+   karta z przyciskiem „Zezwól na powiadomienia” wywoła jego pytanie o zgodę. Po odmowie iOS pod przełącznikiem stoi zdanie z drogą:
+   Ustawienia iOS › Powiadomienia › Regulated Day (iOS pyta tylko raz).
    Telefon planuje z wyprzedzeniem zwykłe powiadomienia (np. „za 5 min” przed blokiem); plan odświeża się przy
    każdym przejściu w tło i co 10 minut na pierwszym planie, więc **otwórz aplikację co kilka dni**. Dźwięk jest tylko
    na jednym urządzeniu: gdy któryś komputer jest obecny, telefon powiadamia **bez dźwięku**; powiadomienia
@@ -157,7 +159,9 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
 - Bez sieci zmiany zapisują się w telefonie i wysyłają, gdy sieć wróci. Przed zmianą folderu telefon ostrzega o
   zmianach, które nie zdążyły wyjść.
 - **Konflikt:** gdy plik zmienił się na OneDrive, a telefon ma swoją zmianę, nic nie przepada – wersja z telefonu
-  trafia obok jako kopia z końcówką `-IPHONE-<czas>`, a RD pyta o nią jak o zmianę z drugiego komputera.
+  trafia obok jako kopia z końcówką `-IPHONE-<czas>`, a RD pyta, którą wersję zostawić – na telefonie i na komputerze,
+  odpowiedź na jednym wystarczy. Na telefonie wersje są podpisane „ten telefon” i nazwą komputera, a „Zostaw moje”
+  zostawia zmianę z telefonu; na komputerze „tutaj” to wersja komputera, a „tam” – telefonu.
 
 ## Prywatność
 
@@ -178,5 +182,5 @@ telefonu usuwa z telefonu konto i kopię folderu (nie rusza OneDrive).
 | „Na tym koncie nie znalazłem folderu z plikiem rd.json” | To inne konto Microsoft niż na komputerze albo OneDrive jeszcze nie zaindeksował nowego folderu (kilka minut) – „Szukaj ponownie”. Folder zakłada komputer; sprawdź go w Ustawieniach komputera. |
 | „Zaloguj ponownie” na pasku | Microsoft unieważnił logowanie (zmiana hasła, długa przerwa). Więcej → Telefon → zaloguj ponownie. |
 | Brak powiadomień | Ustawienia iOS → Regulated Day → Powiadomienia (zezwól), włącznik w Więcej → Telefon, i otwórz aplikację, żeby zaplanowała kolejne dni. Cisza przy obecnym komputerze jest zamierzona (D806). |
-| Kopie `-IPHONE-` w folderze | Konflikt z komputerem – RD pyta o niego na komputerze; wybierz wersję albo scal. |
+| Kopie `-IPHONE-` w folderze | Konflikt z komputerem – RD pyta o niego na telefonie i na komputerze (pasek „…spotkała się ze zmianą z innego komputera” → „Pokaż”); wybierz wersję albo „Przyjmij nowsze”. Kopia znika po odpowiedzi. |
 | „Jest już wydanie, ale w AltStore brak aplikacji” | Wydanie dostaje `.ipa` po zakończeniu budowy telefonu, po wydaniu na Windows; odczekaj i odśwież źródło (AltStore 2.x: zakładka Sources → pociągnij w dół; w 1.x: Browse → Sources). Źródło zmienia się dopiero po dołączeniu `.ipa`; gdy zadanie wydania jest czerwone, sprawdź w nim komunikat (najczęściej brak `RD_CLIENT_ID`, część 1). |

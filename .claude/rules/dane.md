@@ -64,7 +64,8 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
   planu dla strażnika. `main/data/backup.ts`, `zip.ts` – kopie ZIP (z FI). `main/engine/scheduler.ts` – terminy.
 - E3: `main/data/hub.ts` – folder dla okna (reguły `interfejs.md`); w `folder.ts`: `recordView` (plik + kolejka),
   `edit`, `userEvents`, `monthEvents`, `joinCopies` (kopie konfliktowe wszystkich zapisów co 60 s → `copyConflicts`),
-  `resolveCopy`; `EditQueue`: `overlay`, `questions`, `resolve`, nakładanie po kolei; `history.records()`;
+  `resolveCopy` („mine” = plik); na telefonie jego własna kopia (`isPhoneCopy`, `-IPHONE-<czas>`) jest „moja” – `hub.questions`
+  zamienia pola i czasy, `hub.resolve` odpowiedź, `sides` podpisuje wersje urządzeniami (D836, T4481–T4483); PC bez zmian; `EditQueue`: `overlay`, `questions`, `resolve`, nakładanie po kolei; `history.records()`;
   `backup.createUpdateBackup` (kopia przed aktualizacją, `backups/aktualizacje/`).
 
 ## Formaty

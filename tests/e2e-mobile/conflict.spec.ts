@@ -1,13 +1,7 @@
-// Docelowy katalog: tests/e2e-mobile/ (np. tests/e2e-mobile/conflict.spec.ts – Playwright, nie vitest).
-// Uruchomienie (po npm run build:mobile:e2e): npx playwright test -c playwright.mobile.config.ts tests/e2e-mobile/conflict.spec.ts
-// Na fa5417cc (Chromium) pada:
-//   Error: expect(received).toEqual(expected) // deep equality
-//   -   "kept": "Wymienić filtr w kuchni",
-//   -   "tutaj": "Wymienić filtr w kuchni",
-//   +   "kept": "Wymienić filtr wody",
-//   +   "tutaj": "Wymienić filtr wody",
-// (kopia requests/<id>-IPHONE-<czas>.json ma tytuł z telefonu, plik – z komputera; na telefonie „tutaj” pokazuje wersję
-// komputera, a „Zostaw moje” zostawia na OneDrive wersję komputera i usuwa kopię z wersją telefonu.)
+// P-6 (review X-1, D836, T4480–T4484): the phone's question of its own conflict copy. The phone changed a task without network,
+// the computer changed the same field on OneDrive meanwhile – OneDrive keeps the computer's version, the phone's goes beside it
+// as `-IPHONE-`. On the phone the copy is „mine”: its value stands by „ten telefon”, the computer's by its name, and „Zostaw
+// moje” leaves the phone's change on OneDrive (before: „tutaj” showed the computer's and „Zostaw moje” kept it).
 import { expect, test, type Page } from '@playwright/test'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
@@ -30,16 +24,18 @@ test.afterEach(async () => {
 const reqFiles = () => srv.drive.files(FOLDER).filter((f) => f.startsWith('requests/'))
 const titleOf = (rel: string) => (JSON.parse(srv.drive.read(`${FOLDER}/${rel}`)!) as { title?: string }).title
 
-test('konflikt na telefonie: „tutaj” = wersja telefonu, „Zostaw moje” zostawia zmianę telefonu', async ({ page }) => {
+test('konflikt na telefonie: „ten telefon” = wersja telefonu, komputer po nazwie; „Zostaw moje” zostawia zmianę telefonu', async ({ page }) => {
   test.setTimeout(240_000)
   await prepare(page)
   await page.goto(`${srv.url}/index.html`)
   await page.getByTestId('phone-signin').click()
   await page.getByTestId('phone-folder-connect').click()
   await expect(page.getByTestId('page-today')).toBeVisible()
-  await page.getByTestId('bar-quick').click()
-  await page.getByTestId('bar-quick-title').fill('Wymienić filtr')
-  await page.getByTestId('bar-quick-title').press('Enter')
+  // A task of the phone's own through „+” (the quick entry sheet), sent to OneDrive.
+  await page.getByTestId('phone-nav-quick').click()
+  await page.getByTestId('quick-title').fill('Wymienić filtr')
+  await page.getByTestId('quick-title').press('Enter')
+  await expect(page.getByTestId('phone-quick-sheet')).toHaveCount(0)
   await expect.poll(() => reqFiles().map(titleOf), { timeout: 30_000 }).toContain('Wymienić filtr')
   await expect(page.getByTestId('phone-sync')).toHaveAttribute('data-pending', '0', { timeout: 30_000 })
   const rel = reqFiles().find((f) => titleOf(f) === 'Wymienić filtr')!
@@ -51,28 +47,24 @@ test('konflikt na telefonie: „tutaj” = wersja telefonu, „Zostaw moje” zo
   await field.fill('Wymienić filtr w kuchni')
   await field.press('Enter')
   await expect.poll(async () => Number(await page.getByTestId('phone-sync').getAttribute('data-pending')), { timeout: 15_000 }).toBeGreaterThan(0)
-  // Meanwhile the computer changes it on OneDrive.
+  // Meanwhile the computer changes it on OneDrive (its save names it – `updatedBy`).
   const v = JSON.parse(srv.drive.read(`${FOLDER}/${rel}`)!) as Record<string, unknown>
-  srv.drive.put(`${FOLDER}/${rel}`, JSON.stringify({ ...v, title: 'Wymienić filtr wody', updatedAt: Date.now() }, null, 2))
+  srv.drive.put(`${FOLDER}/${rel}`, JSON.stringify({ ...v, title: 'Wymienić filtr wody', updatedAt: Date.now(), updatedBy: 'pc-dom' }, null, 2))
   srv.drive.offline = false
   await page.getByTestId('phone-nav-more').click()
   await page.getByTestId('phone-more-phone').click()
   await page.getByTestId('phone-sync-now').click()
   await expect.poll(() => reqFiles().filter((f) => f.includes('-IPHONE-')).length, { timeout: 30_000 }).toBe(1)
   const copy = reqFiles().find((f) => f.includes('-IPHONE-'))!
-  console.log('copy', copy, 'copy title', titleOf(copy), 'file title', titleOf(rel))
+  expect({ copy: titleOf(copy), file: titleOf(rel) }).toEqual({ copy: 'Wymienić filtr w kuchni', file: 'Wymienić filtr wody' })
   await page.getByTestId('phone-nav-today').click()
   await expect(page.getByTestId('banner-questions')).toBeVisible({ timeout: 120_000 })
   await page.getByTestId('questions-open').click()
   const dlg = page.getByTestId('questions')
   const text = (await dlg.innerText()).replace(/\s+/g, ' ')
-  console.log('dialog:', text)
-  // On the phone „tutaj” should be what was typed here.
-  const tutaj = /tutaj: (.*?) tam:/.exec(text)?.[1] ?? ''
-  const answer = dlg.getByRole('button', { name: 'Zostaw moje' })
-  await answer.click()
-  await expect.poll(() => (srv.drive.files(FOLDER).includes(copy) ? 'copy-left' : titleOf(rel)), { timeout: 30_000 }).not.toBe('copy-left')
-  const kept = titleOf(rel)
-  console.log('tutaj=', tutaj, 'kept after Zostaw moje=', kept)
-  expect({ tutaj, kept }).toEqual({ tutaj: 'Wymienić filtr w kuchni', kept: 'Wymienić filtr w kuchni' })
+  expect(text).toContain('ten telefon: Wymienić filtr w kuchni')
+  expect(text).toContain('PC-DOM: Wymienić filtr wody')
+  expect(text).not.toContain('tutaj:')
+  await dlg.getByRole('button', { name: 'Zostaw moje' }).click()
+  await expect.poll(() => (srv.drive.files(FOLDER).includes(copy) ? 'copy-left' : titleOf(rel)), { timeout: 30_000 }).toBe('Wymienić filtr w kuchni')
 })

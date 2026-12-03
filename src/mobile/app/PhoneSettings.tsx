@@ -5,6 +5,7 @@
  */
 import { useEffect, useReducer, useState } from 'react'
 import { Toggle } from '@renderer/components/ui'
+import { reopenSyncMessage } from '../banners'
 import { phoneHost } from '../hostRef'
 import { changeFolder, pendingChanges, signIn, signOut, syncNow, usePhone } from '../phone'
 
@@ -12,13 +13,36 @@ const SECTION = 'mb-3 rounded-md border border-line bg-panel p-4'
 const BUTTON = 'h-[40px] rounded-md border border-line-strong px-3 text-[13px] text-fg disabled:opacity-50'
 const PRIMARY = 'h-[40px] rounded-md border border-lamp bg-lamp-soft px-3 text-[13px] text-fg-strong disabled:opacity-50'
 
-export function syncText(s: { state: string; pending: number; message: string | null; lastSync: string | null }): string {
+type SyncShown = { state: string; pending: number; message: string | null; lastSync: string | null; failed?: ReadonlyArray<{ rel: string; message: string }> }
+
+/** „1 plik nie przeszedł”, „2 pliki nie przeszły”, „5 plików nie przeszło” (D839). */
+export function failedFilesText(n: number): string {
+  if (n === 1) return '1 plik nie przeszedł'
+  const few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)
+  return few ? `${n} pliki nie przeszły` : `${n} plików nie przeszło`
+}
+
+/** The sync's state in full – the settings' text: a message of the run (a refused file – the cause, T4081) before the quiet states. */
+export function syncText(s: SyncShown): string {
   if (s.state === 'syncing') return 'Synchronizacja…'
   if (s.state === 'offline') return s.pending ? `Bez sieci – ${s.pending} zmian czeka na telefonie.` : 'Bez sieci.'
   if (s.state === 'auth') return s.message ?? 'Zaloguj się ponownie do OneDrive.'
   if (s.state === 'error') return s.message ?? 'Błąd synchronizacji.'
+  if (s.message) return s.message
   if (s.pending) return `${s.pending} zmian do wysłania.`
   return s.lastSync ? `Zsynchronizowano o ${new Date(s.lastSync).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}.` : 'Zsynchronizowano.'
+}
+
+/**
+ * The sync's state short, for the line on every screen (D849, T4468): an error or a sign-in only named – the full text with its action is
+ * the banner under the line (`SyncMessageBanner`); a refused file (D839) – a warning after the state, „dotknij” leads to the settings.
+ */
+export function syncLine(s: SyncShown): string {
+  if (s.state === 'error') return 'Błąd synchronizacji.'
+  if (s.state === 'auth') return 'Zaloguj się ponownie do OneDrive.'
+  const base = syncText({ ...s, message: null })
+  const n = s.state === 'idle' ? (s.failed?.length ?? 0) : 0
+  return n ? `${base} · ${failedFilesText(n)} – dotknij` : base
 }
 
 export function PhoneSettings() {
@@ -29,6 +53,10 @@ export function PhoneSettings() {
   const host = phoneHost()
   const [, refresh] = useReducer((n: number) => n + 1, 0)
   useEffect(() => host.phoneOut.on(refresh), [host])
+  // The permission of iOS read as the screen opens (D842): the card or the refusal's line follows it.
+  useEffect(() => {
+    host.refreshNoticePermission()
+  }, [host])
   const [confirmOut, setConfirmOut] = useState(false)
   const pending = confirmOut ? pendingChanges() : 0
   return (
@@ -60,6 +88,16 @@ export function PhoneSettings() {
         <p className="text-[13px] text-fg" data-testid="phone-sync-text">
           {syncText(sync)}
         </p>
+        {/* D839: every file OneDrive did not take or give, with the cause – the line on the screens only counts them. */}
+        {sync.state === 'idle' && sync.failed.length > 1 && (
+          <ul className="mt-2 list-disc space-y-1 pl-4 text-[12px] text-muted" data-testid="phone-sync-failed">
+            {sync.failed.map((f) => (
+              <li key={f.rel}>
+                {f.rel} – {f.message}
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="mt-3 flex flex-wrap gap-2">
           {/* The sign-in expired (T4182): signed in again here – the sync line leads to this screen. */}
           {sync.state === 'auth' && (
@@ -67,7 +105,10 @@ export function PhoneSettings() {
               {busy ? 'Logowanie…' : 'Zaloguj ponownie'}
             </button>
           )}
-          <button className={BUTTON} disabled={sync.state === 'syncing'} onClick={() => void syncNow()} data-testid="phone-sync-now">
+          <button className={BUTTON} disabled={sync.state === 'syncing'} onClick={() => {
+              reopenSyncMessage()
+              void syncNow()
+            }} data-testid="phone-sync-now">
             Synchronizuj teraz
           </button>
         </div>
@@ -75,6 +116,21 @@ export function PhoneSettings() {
       <section className={SECTION}>
         <h2 className="mb-2 text-[14px] font-medium text-fg-strong">Powiadomienia</h2>
         <Toggle checked={host.notifyOn} onChange={(on) => void host.setNotify(on)} label="Powiadomienia na telefonie" data-testid="phone-notify" />
+        {/* D842 (T4471): iOS's refusal said under the switch – it stays „on” and nothing comes, so the way out is named. */}
+        {host.notifyOn && host.noticePermission === 'denied' && (
+          <p className="mt-2 text-[12px] leading-snug text-rose" data-testid="phone-notify-denied">
+            iOS nie pozwala tej aplikacji na powiadomienia – przypomnienia nie przyjdą. Włącz je w Ustawienia iOS › Powiadomienia › Regulated Day.
+          </p>
+        )}
+        {/* The question of iOS has its context: what the notifications are, then the button that asks (once – iOS never asks twice). */}
+        {host.notifyOn && host.noticePermission === 'prompt' && (
+          <div className="mt-3 rounded-md border border-lamp/60 bg-lamp-soft p-3" data-testid="phone-notify-card">
+            <p className="text-[13px] leading-snug text-fg">Żeby przypomnienia „za 5 min” mogły przyjść, iOS musi na to pozwolić. Dotknij przycisku – iOS zapyta o zgodę jeden raz.</p>
+            <button className={`${PRIMARY} mt-2`} onClick={() => void host.askNotices()} data-testid="phone-notify-allow">
+              Zezwól na powiadomienia
+            </button>
+          </div>
+        )}
         <p className="mt-2 text-[12px] leading-snug text-muted">
           Przypomnienia „za 5 min” przed sesją, zajęciami i dojazdem na najbliższy tydzień. Gdy komputer jest obecny, dźwięk gra na nim – telefon pokazuje je cicho.
         </p>

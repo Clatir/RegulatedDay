@@ -3,7 +3,7 @@
  * only). Pure: the caller gives the presences as it sees them (`PresenceStore.peers()` – forgotten ones already left out, or `all()`).
  */
 import { compareVersions, parseVersion } from '../update'
-import { FRESH_MS, deviceName, deviceOf, type Device, type Presence } from './presence'
+import { deviceName, deviceOf, type Device, type Presence } from './presence'
 
 export interface NewerPeer {
   computer: string
@@ -14,15 +14,15 @@ export interface NewerPeer {
 }
 
 /**
- * The device with the newest version above `self.appVersion` (semver – `compareVersions`; a tie – the lower id), or null: of the devices not
- * forgotten whose presence file this device saw change within `FRESH_MS` (10 min, its own clock). A version that does not parse – its own
- * too – never counts.
+ * The device with the newest version above `self.appVersion` (semver – `compareVersions`; a tie – the lower id), or null: of every device
+ * not forgotten – a closed or sleeping one too, no condition of presence (D843, T4467: the warning of D810 must not vanish when the
+ * computer is shut). A version that does not parse – its own too – never counts.
  */
-export function newerVersionPeer(self: { appVersion: string }, peers: ReadonlyArray<{ presence: Presence; fileSeenAt: number; forgotten?: boolean }>, now: number): NewerPeer | null {
+export function newerVersionPeer(self: { appVersion: string }, peers: ReadonlyArray<{ presence: Presence; forgotten?: boolean }>): NewerPeer | null {
   if (!parseVersion(self.appVersion)) return null
   let best: NewerPeer | null = null
   for (const p of peers) {
-    if (p.forgotten || now - p.fileSeenAt >= FRESH_MS) continue
+    if (p.forgotten) continue
     const v = p.presence.appVersion
     if (!parseVersion(v) || compareVersions(v, self.appVersion) <= 0) continue
     const c = p.presence.computer
