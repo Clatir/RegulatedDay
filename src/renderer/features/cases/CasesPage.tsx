@@ -34,6 +34,7 @@ import { useBusy } from '../../lib/busy'
 import { useNow } from '../../lib/clock'
 import { useNewShortcut } from '../../lib/escape'
 import { DEL_RING, deleteMark, removeTarget, useDeleteResolver, useDeleteSelected, type DeleteTarget } from '../../lib/deleteKey'
+import { rememberDoneFrom, doneFromOf } from './doneFrom'
 import { caseAnswer, changeCase, createRequest, createTask, moveCase, removeCase, undoCaseStep, useCases } from '../../store/cases'
 import { addPerson, saveRd, useData } from '../../store/data'
 import { useDayCount } from '../../store/day'
@@ -398,6 +399,8 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   }
   const moveTo = (list: CaseList) => {
     if (list === x.list || ask(list)) return
+    // The phone (D886): the list before „Zrobione” is remembered, the box unchecked there takes the sprawa back to it.
+    if (compact && list === 'done') rememberDoneFrom(r.id, x.list)
     void moveCase(r.id, list)
   }
   // The menu of the right button moves a sprawa through the group (`useCasesGroup`): this row takes the move over when there is something to ask.
@@ -426,13 +429,13 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
         <button type="button" className="h-[24px] w-[22px] shrink-0 text-muted hover:text-fg" aria-expanded={expanded} aria-label={expanded ? 'Zwiń sprawę' : 'Rozwiń sprawę'} title={expanded ? 'Zwiń' : 'Rozwiń: notatka, lista, priorytet, terminy…'} onClick={() => onExpand(!expanded)} data-testid="case-expand">
           {expanded ? '▾' : '▸'}
         </button>
-        {/* The phone (D878, X-17, T4607): the box „zrobione” in the row itself – a tap, not the three of „▸” → „Zrobione”; checked in „Zrobione”, a tap there takes the sprawa back to „Dziś”. */}
+        {/* The phone (D878, X-17, T4607): the box „zrobione” in the row itself – a tap, not the three of „▸” → „Zrobione”; checked in „Zrobione”, a tap there takes the sprawa back to the list it came from (D886; „Dziś” when not known). */}
         {compact && (
           <input
             type="checkbox"
             className="shrink-0"
             checked={done}
-            onChange={() => moveTo(done ? 'today' : 'done')}
+            onChange={() => moveTo(done ? doneFromOf(r.id) : 'done')}
             aria-label={done ? `Przywróć: ${caseTitle(r, rd)}` : `Zrobione: ${caseTitle(r, rd)}`}
             data-testid="case-done-check"
           />

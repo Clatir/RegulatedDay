@@ -27,9 +27,12 @@ test.afterEach(async () => {
   await srv?.close()
 })
 
-test('Dziś: plan poranny zwinięty „▸”; „⋯” dnia ma „Cofnij ostatnią zmianę” (wyłączone przy pustym stosie)', async ({ page }) => {
+test('Dziś: plan poranny rozwinięty, gdy czeka check-in (D888), zwinięty „▸” ręką; „⋯” dnia ma „Cofnij ostatnią zmianę” (wyłączone przy pustym stosie)', async ({ page }) => {
   await open(page)
   const toggle = page.getByTestId('morning-toggle')
+  // The check-in waits (D888): the card opens by itself; folded by hand it stays folded.
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await toggle.click()
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await expect(toggle).toContainText('▸')
   await page.getByTestId('day-menu').click()
@@ -98,6 +101,12 @@ test('Sprawy: dotknięcie rozwija, pole „zrobione” w wierszu', async ({ page
   await row.getByTestId('case-title-text').tap()
   await expect(row.getByTestId('case-more')).toBeVisible()
   await expect(row.getByTestId('case-title')).toBeVisible()
+  // D886: the list the sprawa stood on before „zrobione”.
+  const listOf = async () => (await row.locator('xpath=ancestor::section[starts-with(@data-testid,"cases-")]').first().getAttribute('data-testid'))!
+  const from = await listOf()
   await row.getByTestId('case-done-check').click()
   await expect(page.getByTestId('cases-done').getByTestId('case-row')).toHaveCount(1)
+  await page.getByTestId('cases-done').getByTestId('case-done-check').click()
+  await expect(page.getByTestId('cases-done').getByTestId('case-row')).toHaveCount(0)
+  expect(await listOf()).toBe(from)
 })

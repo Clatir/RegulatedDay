@@ -4,7 +4,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { checkField, formatField, parseField, type FieldKind } from '@shared/model/fields'
-import { CommitField, useNumberPad, type ErrorPlacement } from '../../components/fields'
+import { CommitField, readClock, useNumberPad, type ErrorPlacement } from '../../components/fields'
 
 /** Quiet after the last turn of the wheel – then the gesture is one save. */
 export const WHEEL_COMMIT_MS = 400
@@ -140,6 +140,7 @@ export function SettingNumber({
       <CommitField
         value={turned.shown ?? value}
         inputMode={field.kind === 'integer' ? undefined : pad}
+        readAs={field.kind === 'integer' ? undefined : field.kind === 'time' ? readClock : (v) => formatField(field, v)}
         parse={(t) => parseField(field, t)}
         format={(v) => (field.offAllowed && v === 0 ? '0' : formatField(field, v))}
         onCommit={commit}

@@ -48,6 +48,36 @@ describe('„Synchronizacja…” po sekundzie (D881)', () => {
     show.demand()
     expect(seen.at(-1)!.state).toBe('syncing')
   })
+  it('„Synchronizuj teraz” w trzymanym przebiegu interwału: „Synchronizacja…” nie gaśnie między przebiegami (bez migania)', () => {
+    show.feed(st())
+    show.feed(st({ state: 'syncing' }))
+    expect(seen.at(-1)!.state).toBe('idle')
+    show.demand()
+    expect(seen.at(-1)!.state).toBe('syncing')
+    const from = seen.length
+    // The held run ends, the run asked for follows at once.
+    show.feed(st())
+    show.feed(st({ state: 'syncing' }))
+    expect(seen.slice(from).map((s) => s.state)).not.toContain('idle')
+    show.feed(st({ lastSync: '2026-12-03T09:16:00.000Z' }))
+    show.release()
+    expect(seen.at(-1)).toMatchObject({ state: 'idle', lastSync: '2026-12-03T09:16:00.000Z' })
+    // Released: the next run of the interval is held again.
+    show.feed(st({ state: 'syncing' }))
+    expect(seen.at(-1)!.state).toBe('idle')
+  })
+  it('dwa żądania naraz: zapotrzebowanie trwa do końca drugiego', () => {
+    show.feed(st())
+    show.demand()
+    show.demand()
+    show.release()
+    show.feed(st({ state: 'syncing' }))
+    expect(seen.at(-1)!.state).toBe('syncing')
+    show.release()
+    show.feed(st())
+    show.feed(st({ state: 'syncing' }))
+    expect(seen.at(-1)!.state).toBe('idle')
+  })
   it('błąd sprzed przebiegu zostaje w linii, dopóki przebieg nie minie sekundy (bez migania błąd ↔ synchronizacja)', () => {
     show.feed(st({ state: 'error', message: 'Błąd synchronizacji.' }))
     show.feed(st({ state: 'syncing' }))

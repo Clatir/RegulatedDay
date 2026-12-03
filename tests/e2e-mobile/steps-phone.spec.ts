@@ -48,10 +48,19 @@ test('FX-16: szerokość pola nazwy kroku na 375 px', async ({ page }) => {
   const tools = (await panel.getByTestId('step-tools').boundingBox())!
   const title = (await panel.getByTestId('step-title').first().boundingBox())!
   expect(tools.y).toBeGreaterThanOrEqual(title.y + title.height - 1)
-  // Another step touched: the tools move to it.
+  // D887: untouched, a step with a time shows it small under the name; the touched one has the field.
+  await panel.getByTestId('step-min').fill('90')
+  await panel.getByTestId('step-min').press('Enter')
   await panel.getByPlaceholder(/krok/i).first().fill('Drugi krok')
   await panel.getByPlaceholder(/krok/i).first().press('Enter')
   await expect(panel.getByTestId('step')).toHaveCount(2)
+  await panel.getByTestId('step-title').nth(1).click()
+  await expect(panel.getByTestId('step').first().getByTestId('step-time-hint')).toHaveText('1 h 30 min')
+  await expect(panel.getByTestId('step').nth(1).getByTestId('step-time-hint')).toHaveCount(0)
+  await panel.getByTestId('step').nth(1).getByTestId('step-min').fill('45')
+  await expect(panel.getByTestId('step-min-reads')).toHaveText('= 45 min')
+  await panel.getByTestId('step').nth(1).getByTestId('step-min').press('Enter')
+  // Another step touched: the tools move to it.
   await panel.getByTestId('step-title').nth(1).click()
   await expect(panel.getByTestId('step-tools')).toHaveCount(1)
   await expect(panel.getByTestId('step').nth(1).getByTestId('step-tools')).toHaveCount(1)

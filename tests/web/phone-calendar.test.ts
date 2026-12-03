@@ -93,6 +93,33 @@ describe('komórka Kalendarza na telefonie (D864)', () => {
     expect(bar.className).toContain('rounded-full')
     expect(q(`day-${TODAY}`)!.className).toContain('min-h-[56px]')
   })
+  it('kropka komórki ma pełny kolor kategorii, nie 15-procentowe tło (D864, przegląd 3.12)', async () => {
+    await mount(true)
+    const dot = q(`month-bar-${TODAY}`)!
+    expect(dot.style.backgroundColor).not.toBe('')
+    expect(dot.style.backgroundColor).toBe(dot.style.borderLeftColor)
+  })
+  it('więcej niż trzy pozycje: obok kropek „+N” (D893); trzy i mniej – bez znaku', async () => {
+    const block = (id: string, startMin: number) => ({ ...DAY.blocks[0]!, id, startMin, endMin: startMin + 30 })
+    vi.mocked(useMonthView).mockReturnValue({ view: { month: '2026-11', today: TODAY, days: [{ ...DAY, blocks: [block('a', 600), block('b', 660), block('c', 720), block('d', 780), block('e', 840)] }, { ...DAY, date: '2026-11-19', when: 'future', blocks: [block('f', 600), block('g', 660), block('h', 720)] }] } as MonthView, failed: false })
+    await mount(true)
+    expect(document.querySelectorAll(`[data-testid="month-bar-${TODAY}"]`)).toHaveLength(3)
+    expect(q(`month-more-${TODAY}`)!.textContent).toBe('+2')
+    expect(q('month-more-2026-11-19')).toBeNull()
+  })
+  it('lista dnia wsuwa się w widok po zmianie dnia (nearest)', async () => {
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView')
+    try {
+      await mount(true)
+      await tap(`day-${TODAY}`)
+      expect(spy).toHaveBeenCalledWith({ block: 'nearest' })
+      spy.mockClear()
+      await tap('day-2026-11-19')
+      expect(spy).toHaveBeenCalledWith({ block: 'nearest' })
+    } finally {
+      spy.mockRestore()
+    }
+  })
   it('komputer: klik otwiera dzień od razu, bez listy; pasek z nazwą', async () => {
     await mount(false)
     expect(q(`month-bar-${TODAY}`)!.textContent).toBe('Raport z komputera')

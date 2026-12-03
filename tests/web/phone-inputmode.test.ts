@@ -21,6 +21,11 @@ afterEach(() => {
   root = host = null
 })
 const noop = () => undefined
+const cleanup = () => {
+  act(() => root?.unmount())
+  host?.remove()
+  root = host = null
+}
 async function render(compact: boolean) {
   host = document.createElement('div')
   document.body.append(host)
@@ -51,5 +56,59 @@ describe('klawiatura cyfr (D880)', () => {
   it('komputer: żadne pole nie ma inputmode', async () => {
     await render(false)
     for (const id of ['time', 'dur', 'end', 'int', 'setting-dur', 'setting-int']) expect(mode(id), id).toBeNull()
+  })
+})
+
+// D894 (T4614): placeholders in digits, and under the field how RD reads the typed text (the phone only; nothing floats on a computer).
+const type = (id: string, v: string) =>
+  act(() => {
+    const el = document.querySelector<HTMLInputElement>(`input[data-testid="${id}"]`)!
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+const reads = (id: string) => document.querySelector(`[data-testid="${id}-reads"]`)?.textContent ?? null
+const holder = (id: string) => document.querySelector<HTMLInputElement>(`input[data-testid="${id}"]`)!.placeholder
+
+describe('podpowiedzi cyframi i podgląd wpisu (D894)', () => {
+  it('telefon: „np. 705”, „np. 930”, „np. 90”; komputer: jak było', async () => {
+    await render(true)
+    expect(holder('time')).toBe('np. 705')
+    expect(holder('end')).toBe('np. 930')
+    expect(holder('dur')).toBe('np. 90')
+    cleanup()
+    await render(false)
+    expect(holder('time')).toBe('np. 7:05')
+    expect(holder('end')).toBe('np. 9:30')
+    expect(holder('dur')).toBe('np. 90, 1:30, 1h30')
+  })
+  it('telefon: pod polem „= 7:05” dla „705”, „= 1 h 30 min” dla „90”, „= 9:30” dla końca; po zatwierdzeniu znika', async () => {
+    await render(true)
+    expect(reads('time')).toBeNull()
+    type('time', '705')
+    expect(reads('time')).toBe('= 7:05')
+    type('dur', '90')
+    expect(reads('dur')).toBe('= 1 h 30 min')
+    type('end', '930')
+    expect(reads('end')).toBe('= 9:30')
+    type('dur', '30')
+    expect(reads('dur')).toBe('= 30 min')
+    const el = document.querySelector<HTMLInputElement>('input[data-testid="dur"]')!
+    act(() => el.focus())
+    act(() => el.blur())
+    expect(reads('dur')).toBeNull()
+  })
+  it('telefon: wpis, którego RD nie rozumie, nie ma podglądu; pusty – też nie', async () => {
+    await render(true)
+    type('time', 'abc')
+    expect(reads('time')).toBeNull()
+    type('time', '')
+    expect(reads('time')).toBeNull()
+  })
+  it('komputer: żadnego podglądu', async () => {
+    await render(false)
+    type('time', '705')
+    type('dur', '90')
+    expect(reads('time')).toBeNull()
+    expect(reads('dur')).toBeNull()
   })
 })

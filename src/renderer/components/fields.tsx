@@ -59,10 +59,21 @@ interface CommitFieldProps<T> {
   'data-testid'?: string
   /** The on-screen keyboard (D880, FX-21, T4609): `'numeric'` – the digits' pad for the hour and length fields of the phone (`useNumberPad`). */
   inputMode?: 'numeric'
+  /**
+   * How the app reads a typed text, said under the field while it is typed – the phone's fields of an hour and a length (D894, T4614): a digits pad
+   * cannot type „:” or „h”, so „705” says „= 7:05” before it is saved. A computer's fields: nothing.
+   */
+  readAs?: (value: T) => string
 }
 
 /** The phone's digits pad (D880, T4609) for a field of an hour or a length: the parsers take „705”, „1730”, „90” as well as „7:05”; a computer – nothing. */
 export const useNumberPad = (): 'numeric' | undefined => (useCompact() ? 'numeric' : undefined)
+
+/** An hour as the phone's reading says it („= 7:05”, „= 0:30 +1”): the hour without its leading zero, as the placeholders write it (D894). */
+export const readClock = (minutes: number): string => logicalClock(minutes).replace(/^0(\d)/, '$1')
+
+/** A field's placeholder on the phone (digits for the pad, D894) or on a computer. */
+export const usePadHint = (phone: string, computer: string): string => (useCompact() ? phone : computer)
 
 /**
  * What leaving a field with `draft` does: refused (its message – also a value parsed but failing `check`), or accepted
@@ -106,7 +117,8 @@ export function FieldShell({ error, errorId, className, placement = 'float', tes
 
 // The refused value's message goes away with Esc – wherever the focus is (the layer is the newest, so it is first). Only the message
 // and the frame: the value stays refused (A6-14: `onAccept` is not called, „Zapisz” of an answer still refuses).
-export function CommitField<T>({ value, onCommit, parse, format, placeholder, className, shellClassName, errorPlacement, readOnly, check, onReject, onAccept, commitSame, onEnter, onEscape, onWheelStep, onLeave, ...rest }: CommitFieldProps<T>) {
+export function CommitField<T>({ value, onCommit, parse, format, placeholder, className, shellClassName, errorPlacement, readOnly, check, onReject, onAccept, commitSame, onEnter, onEscape, onWheelStep, onLeave, readAs, ...rest }: CommitFieldProps<T>) {
+  const compact = useCompact()
   const [draft, setDraft] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const errorId = useId()
@@ -184,6 +196,9 @@ export function CommitField<T>({ value, onCommit, parse, format, placeholder, cl
     if (r.changed || commitSame) onCommit(r.value)
     if (enter) onEnter?.()
   }
+  // The phone's reading of the typed text (D894): only a text that parses and passes `check`, never beside a refusal.
+  const parsedDraft = compact && readAs && draft != null && error == null && draft.trim() !== '' ? parse(draft) : null
+  const reading = parsedDraft?.ok && (check?.(parsedDraft.value) ?? null) == null && parsedDraft.value != null ? readAs!(parsedDraft.value) : null
   return (
     <FieldShell error={error} errorId={errorId} className={shellClassName} placement={errorPlacement} testId={rest['data-testid']}>
       <input
@@ -233,6 +248,11 @@ export function CommitField<T>({ value, onCommit, parse, format, placeholder, cl
           }
         }}
       />
+      {reading && (
+        <span className="pointer-events-none absolute left-0 top-full z-10 mt-0.5 w-max max-w-[260px] rounded bg-panel px-1 text-[11px] leading-snug text-muted" data-testid={rest['data-testid'] ? `${rest['data-testid']}-reads` : undefined}>
+          {`= ${reading}`}
+        </span>
+      )}
     </FieldShell>
   )
 }
@@ -248,7 +268,8 @@ export const durationParser =
 
 export function DurationField({ range, ...p }: Omit<CommitFieldProps<number>, 'parse' | 'format'> & { range?: readonly [number, number] }) {
   const pad = useNumberPad()
-  return <CommitField inputMode={pad} {...p} parse={durationParser(range)} format={durationLabel} placeholder={p.placeholder ?? 'np. 90, 1:30, 1h30'} />
+  const hint = usePadHint('np. 90', 'np. 90, 1:30, 1h30')
+  return <CommitField inputMode={pad} {...p} parse={durationParser(range)} format={durationLabel} readAs={durationLabel} placeholder={p.placeholder ?? hint} />
 }
 
 export function IntegerField({ min, max, ...p }: Omit<CommitFieldProps<number>, 'parse' | 'format'> & { min: number; max: number }) {
@@ -262,7 +283,8 @@ export function IntegerField({ min, max, ...p }: Omit<CommitFieldProps<number>, 
 export function TimeField({ range, ...p }: Omit<CommitFieldProps<number>, 'parse' | 'format'> & { range?: readonly [number, number] }) {
   const parse = range ? (t: string) => parseField({ kind: 'time', range, offAllowed: false }, t) : parseLogicalTime
   const pad = useNumberPad()
-  return <CommitField inputMode={pad} {...p} parse={parse} format={logicalClock} placeholder={p.placeholder ?? 'np. 7:05'} />
+  const hint = usePadHint('np. 705', 'np. 7:05')
+  return <CommitField inputMode={pad} {...p} parse={parse} format={logicalClock} readAs={readClock} placeholder={p.placeholder ?? hint} />
 }
 
 /**
@@ -275,9 +297,10 @@ export function EndField({ startMin, durationMin, onCommit, ...p }: Omit<CommitF
   const note = nextDayNote(startMin, end)
   const id = p['data-testid']
   const pad = useNumberPad()
+  const hint = usePadHint('np. 930', 'np. 9:30')
   return (
     <span className="flex items-center gap-2">
-      <CommitField inputMode={pad} {...p} value={end} onCommit={(e) => onCommit(e - startMin)} parse={(t) => parseEnd(t, startMin)} format={logicalClock} placeholder={p.placeholder ?? 'np. 9:30'} />
+      <CommitField inputMode={pad} {...p} value={end} onCommit={(e) => onCommit(e - startMin)} parse={(t) => parseEnd(t, startMin)} format={logicalClock} readAs={readClock} placeholder={p.placeholder ?? hint} />
       {note && (
         <span className="shrink-0 text-[12px] text-muted" data-testid={id ? `${id}-day` : undefined}>
           {note}

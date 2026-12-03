@@ -13,6 +13,7 @@ import { newTask, requestFrom } from '@shared/model/requests'
 import { logicalDayOf } from '@shared/time/day'
 import { CompactContext } from '@renderer/components/compact'
 import { CasesPage } from '@renderer/features/cases/CasesPage'
+import { DONE_FROM_MAX, doneFromOf, rememberDoneFrom } from '@renderer/features/cases/doneFrom'
 import { CasesPanel } from '@renderer/features/cases/CasesPanel'
 import { installEscape } from '@renderer/lib/escape'
 import { useData } from '@renderer/store/data'
@@ -107,7 +108,17 @@ describe('sprawa na telefonie (D877, D878)', () => {
     expect(q('case-more', row('a'))).toBeNull()
     expect(q('case-title-text', row('a'))).not.toBeNull()
   })
-  it('pole „zrobione” w wierszu przenosi sprawę do „Zrobione”; w „Zrobione” zaznaczone, odznaczenie – do „Dziś”', async () => {
+  it('pole „zrobione” w wierszu przenosi sprawę do „Zrobione”; w „Zrobione” zaznaczone, odznaczenie – bez pamięci listy do „Dziś”', async () => {
+    // Done elsewhere (no memory of its list on this phone): D878's „Dziś”.
+    const s = stub([task('a', 1, { list: 'done' } as never)])
+    await render(true)
+    const done = q('case-done-check', row('a')) as HTMLInputElement
+    expect(done.checked).toBe(true)
+    await click(done)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('today')
+  })
+  it('D886: pole „zrobione” w wierszu przenosi do „Zrobione”', async () => {
     const s = stub([task('a', 1)])
     await render(true)
     const box = q('case-done-check', row('a')) as HTMLInputElement
@@ -115,11 +126,39 @@ describe('sprawa na telefonie (D877, D878)', () => {
     await click(box)
     await settle()
     expect(s.wrote('a', 'list')).toBe('done')
-    const done = q('case-done-check', row('a')) as HTMLInputElement
-    expect(done.checked).toBe(true)
-    await click(done)
+    expect((q('case-done-check', row('a')) as HTMLInputElement).checked).toBe(true)
+  })
+  it.each(['week', 'inbox', 'someday', 'today'] as const)('D886: odznaczona z „Zrobione” wraca na listę „%s”, z której przyszła', async (list) => {
+    const s = stub([task('a', 1, { list } as never)])
+    await render(true)
+    await click(q('case-done-check', row('a'))!)
     await settle()
-    expect(s.wrote('a', 'list')).toBe('today')
+    expect(s.wrote('a', 'list')).toBe('done')
+    await click(q('case-done-check', row('a'))!)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe(list)
+  })
+  it('D886: telefon pamięta listę także po ponownym otwarciu ekranu (pamięć telefonu)', async () => {
+    const s = stub([task('a', 1, { list: 'week' } as never)])
+    await render(true)
+    await click(q('case-done-check', row('a'))!)
+    await settle()
+    act(() => root?.unmount())
+    host?.remove()
+    await render(true)
+    await click(q('case-done-check', row('a'))!)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('week')
+  })
+  it('D886: przycisk „Zrobione” w rozwiniętej sprawie pamięta listę tak samo', async () => {
+    const s = stub([task('a', 1, { list: 'week' } as never)])
+    await render(true)
+    await click(q('case-title-text', row('a'))!)
+    await click(q('case-done', row('a'))!)
+    await settle()
+    await click(q('case-done-check', row('a'))!)
+    await settle()
+    expect(s.wrote('a', 'list')).toBe('week')
   })
   it('komputer: tytuł jest polem od razu, bez pola „zrobione”', async () => {
     stub([task('a', 1)])
@@ -142,5 +181,17 @@ describe('sprawa na telefonie (D877, D878)', () => {
     stub([task('a', 1)])
     await render(false, createElement(CasesPanel, { drag: null, grab: () => undefined, onPlan: () => undefined }))
     expect(q('case-chip-done')).toBeNull()
+  })
+})
+
+describe('pamięć listy przed „zrobione” (D886)', () => {
+  it('trzyma najnowsze; najstarsze wracają do „Dziś”; „Zrobione” się nie zapamiętuje; zepsuty zapis – „Dziś”', () => {
+    for (let i = 0; i < DONE_FROM_MAX + 5; i++) rememberDoneFrom(`c${i}`, 'week')
+    expect(doneFromOf('c0')).toBe('today')
+    expect(doneFromOf(`c${DONE_FROM_MAX + 4}`)).toBe('week')
+    rememberDoneFrom('x', 'done')
+    expect(doneFromOf('x')).toBe('today')
+    localStorage.setItem('rd.caseDoneFrom', '{zepsute')
+    expect(doneFromOf('c10')).toBe('today')
   })
 })

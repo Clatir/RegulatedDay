@@ -13,7 +13,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { WEEKDAY_SHORT } from '@shared/format'
 import type { AllDayEvent } from '@shared/model/allDay'
-import { ALL_DAY_COLOR_HEX, PALETTE } from '@shared/theme'
+import { ALL_DAY_COLOR_HEX, blockEdgeDim, PALETTE } from '@shared/theme'
 import { addDays, weekday } from '@shared/time/zone'
 import { menuBind, menuPoint } from '../../components/ContextMenu'
 import { useCompact } from '../../components/compact'
@@ -242,7 +242,8 @@ export function MonthGrid({
                       <span
                         key={b.key}
                         className={cx('block text-[9.5px] text-fg', compact ? 'h-[6px] w-[6px] shrink-0 rounded-full' : 'h-[12px] truncate rounded-[2px] border-l-2 px-1 leading-[12px]', marked && 'ring-2 ring-lamp ring-inset')}
-                        style={{ background: b.fill, borderLeftColor: b.edge }}
+                        // The phone's dot is the category's colour whole (the bar's 15 % tint was all but invisible at 6 px); in a day outside the month – its dim edge (A8-05).
+                        style={compact ? { background: inMonth ? b.edge : blockEdgeDim(b.edge), borderLeftColor: b.edge } : { background: b.fill, borderLeftColor: b.edge }}
                         title={b.title}
                         data-testid={`month-bar-${d}`}
                         data-block-id={block?.id}
@@ -265,9 +266,10 @@ export function MonthGrid({
                       </span>
                     )
                   })}
-                  {c.detail.more > 0 && !compact && (
+                  {c.detail.more > 0 && (
+                    // The phone (D893): only „+N” next to the dots – the words of it stand in the list of the day.
                     <span className="num truncate text-[10px] leading-tight text-muted" title={c.detail.moreTitle} data-testid={`month-more-${d}`}>
-                      {c.detail.moreText}
+                      {compact ? `+${c.detail.more}` : c.detail.moreText}
                     </span>
                   )}
                 </span>
