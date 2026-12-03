@@ -42,6 +42,8 @@ scalanie do `claude/telefon` po kolei 1 → 2 → 3, każda kolejna najpierw ł�
 | TELN3 | U+X+R+T+D: najpierw P-44 (instrukcja AltStore; u użytkownika licznik jest – nie pilne), P-43, części techniczne; potem P-6, P-22…P-28, P-33 (odpowiedzi 3.12); P-29…P-32, P-39…P-42 – po odpowiedzi na ich pytania | `wykonawca-sonnet` (P-6, P-30 – `-opus`); high, xhigh dla P-6 | T4460–T4489 | 12–18 h | jak TELN1 + E2E telefonu (Chromium i WebKit) zmienionych ekranów |
 | TELN4 | D883: w „Dziś” chowanie paneli (telefon i PC) według `docs/dzis-chowanie-paneli.md` – po TELN1–TELN3, przed wydaniem 1.48.0 | `wykonawca-opus` (logika i gesty), `-sonnet` (wygląd); `/code-review` xhigh (okno PC, pasek) | T4490–T4499 + nowy blok | 6–10 h | jak TELN3 + E2E PC i telefonu |
 
+Rezerwacja T (3.12 19:00, koordynator): TELN3 grupa 3 (gałąź `claude/telefon-n3b`, drzewo `wn4`, scalana do `claude/telefon-n3`) – T4600–T4639; poprawki po przeglądach TELN1–TELN3 ponad ich zakresy – T4640–T4689; TELN4 – T4490–T4499, dalej T4690–T4699.
+
 Przed TELN1–TELN3: koordynator scalania – kroki 1–4 z raportu („Podział napraw”: scalić `claude/przeglad-telefonu` do
 `claude/telefon` po zgodzie użytkownika, 16 odpowiedzi jako D i rezerwacja T raz, podział `docs/decyzje-techniczne.md`,
 archiwum `docs/postep.md`). Sprawdzenie na prawdziwym OneDrive (kroki 1–8) – zrobione 3.12 skryptem (wyniki w raporcie);
