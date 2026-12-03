@@ -396,3 +396,9 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4264 | Serie na telefonie: formularz, pod nim panel bloku, jedna kolumna. |
 | T4265 | Załączniki na telefonie: `PhoneHost.ensureAttachment` pobiera plik (`host.fetchFile` ← `engine.fetchFile`), podgląd w aplikacji (obraz, PDF, tekst – `app/filePreview.tsx`, `host/preview.ts`), reszta „na komputerze”; dodawanie plików, „Pokaż w folderze” i miniatury ukryte (dodawanie z aparatu – po pierwszym wydaniu, wtyczka `@capacitor/camera`). |
 | T4266 | Kroki na telefonie: strzałki ↑↓ zamiast uchwytu przeciągania; notatka bez podpowiedzi „Esc”; pole wyboru 44 px. |
+| T4207 | Dymki na telefonie rysuje `Shell` (poza ukrytym `App`), `App` w `CompactContext` ich nie rysuje. |
+| T4208 | `goPage('today')` robi `openDay(null)` tylko przy oknie na wierzchu (zmienia T4201); z „Więcej”/„Telefon” – zwykła nawigacja, otwarty dzień zostaje. |
+| T4209 | Arkusz bloku: `onClose` może zwrócić `Promise<boolean>`; `false` cofa przesunięcie; klasa animacji wejścia stała, powrót przejściem. |
+| T4210 | `navigateOut` (dotknięcie powiadomienia) nie zamyka szybkiego wpisu. |
+| T4211 | `CasesPanel draggable` – w sekcji „Dzień” na telefonie bez przeciągania i bez `touch-none` (przewijanie palcem). |
+| T4212 | `foldSummary` z `plural` (`@shared/format`); szybki wpis ma `phone-quick-backdrop`. |
