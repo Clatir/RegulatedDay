@@ -11,6 +11,7 @@
 import { useEffect, useId, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { addStepOp, STEP_NO_TITLE, STEP_TITLE_MAX, stepsProgress, type Step, type StepOp, type StepsKind } from '@shared/model/steps'
 import { CommitField, FieldShell, TextField } from '../../components/fields'
+import { useCompact } from '../../components/compact'
 import { cx } from '../../components/ui'
 import { useBusy } from '../../lib/busy'
 import { DEL_RING, deleteMark, removeTarget, useDeleteResolver } from '../../lib/deleteKey'
@@ -48,6 +49,7 @@ export function StepsEditor({
   /** Beside the heading (D473: the version of the block's routine – „zwykła” / „na gorsze dni”). */
   aside?: ReactNode
 }) {
+  const compact = useCompact()
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, run] = useBusy()
@@ -168,7 +170,7 @@ export function StepsEditor({
                 }}
                 {...(readOnly ? {} : dragProps(s))}
               >
-                {!readOnly && (
+                {!readOnly && !compact && (
                   <span
                     className="cursor-grab select-none px-0.5 text-[11px] leading-none text-muted"
                     draggable
@@ -186,6 +188,17 @@ export function StepsEditor({
                     onDragEnd={() => setDrag(null)}
                   >
                     ⋮⋮
+                  </span>
+                )}
+                {/* The phone (TEL5, T4266): no drag of a handle on a finger – the order by two arrows (the same ops as Alt+↑ / Alt+↓). */}
+                {!readOnly && compact && (
+                  <span className="flex shrink-0">
+                    <button type="button" className="px-1.5 text-muted" onClick={() => move(keyMove(steps, s.id, 'ArrowUp'), s.id)} aria-label={`Krok wyżej: ${s.title}`} data-testid="step-up">
+                      ↑
+                    </button>
+                    <button type="button" className="px-1.5 text-muted" onClick={() => move(keyMove(steps, s.id, 'ArrowDown'), s.id)} aria-label={`Krok niżej: ${s.title}`} data-testid="step-down">
+                      ↓
+                    </button>
                   </span>
                 )}
                 {ticks && <input type="checkbox" checked={s.done} disabled={readOnly} onChange={(e) => void onTick?.(s.id, e.currentTarget.checked)} aria-label={`Odhacz: ${s.title}`} data-testid="step-tick" />}

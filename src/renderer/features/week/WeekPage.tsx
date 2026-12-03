@@ -12,13 +12,14 @@
  * all-day events of the checked calendars only (`useVisibleDays` for the days' blocks, `useVisibleAllDayIn` for the events and their
  * count – it also keeps the event Ctrl K opened, `revealedId`, D427).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { agendaOf } from '@shared/engine/calendarViews'
 import { eventsOn } from '@shared/model/allDay'
 import { settingsOn } from '@shared/model/settings'
 import { threeDays, agendaDates, type DaysView } from '@shared/engine/week'
 import { weekStart } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
+import { useCompact } from '../../components/compact'
 import { useData } from '../../store/data'
 import { useDaysView, useWeekView } from '../../store/horizon'
 import { useDeleteSelected } from '../../lib/deleteKey'
@@ -39,6 +40,7 @@ import { weekTitle } from './weekText'
 import { inAgenda, useWeekGroup } from './weekSelect'
 import { WeekPushLine } from './WeekPushLine'
 import { GroupLine } from '../../components/GroupLine'
+import { cx } from '../../components/ui'
 import { WeekCasesPanel } from './WeekCasesPanel'
 import { WeekCopyButton } from './WeekCopyFlow'
 import { casesOpen, lastWeekMode, rememberCasesOpen, rememberWeekMode, shiftDay, threeDaysTitle, WEEK_MODES, type WeekMode } from './weekViews'
@@ -48,7 +50,9 @@ import type { ReserveCause } from '@shared/engine/reserveCause'
 
 export function WeekPage() {
   const today = useData((s) => s.view?.today ?? '')
-  const [mode, setMode] = useState<WeekMode>(lastWeekMode)
+  // The phone (TEL5, T4253): „3 dni” first, the list and the seven columns (a swipe to the side) one tap away; no panel „Sprawy” (it is in the menu, and a drag from it is no touch).
+  const compact = useCompact()
+  const [mode, setMode] = useState<WeekMode>(() => lastWeekMode(compact))
   // The periods are the session's (D2, UX8: `useUi.memory` – coming back from a day of „Dziś” finds them where they were); null – the current one.
   const memory = useUi((s) => s.memory)
   const thisWeek = weekStart(today)
@@ -100,14 +104,15 @@ export function WeekPage() {
     setCases(!cases)
   }
   const columns = mode !== 'agenda'
+  const casesHere = columns && !compact
   const choose = (m: WeekMode) => {
     setMode(m)
     rememberWeekMode(m)
   }
   return (
-    <div className="flex flex-col gap-3 p-4" data-testid="week" data-mode={mode}>
+    <div className={cx('flex flex-col gap-3', compact ? 'p-3' : 'p-4')} data-testid="week" data-mode={mode}>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="mr-2 inline-flex gap-1" role="group" aria-label="Widok" data-testid="week-modes">
+        <div className={cx('inline-flex gap-1', compact ? 'w-full [&>button]:flex-1' : 'mr-2')} role="group" aria-label="Widok" data-testid="week-modes">
           {WEEK_MODES.map((m) => (
             <button key={m.id} type="button" className="btn" aria-pressed={mode === m.id} onClick={() => choose(m.id)} data-testid={`week-mode-${m.id}`}>
               {m.label}
@@ -164,7 +169,7 @@ export function WeekPage() {
             </button>
           </>
         )}
-        {columns && (
+        {casesHere && (
           <button type="button" className="btn ml-auto" aria-expanded={cases} onClick={toggleCases} title="Panel spraw: przeciągnij sprawę na kolumnę dnia" data-testid="week-cases-toggle">
             Sprawy {cases ? '▾' : '▸'}
           </button>
@@ -173,7 +178,7 @@ export function WeekPage() {
       {/* D10: what the gestures on the grid do (the list of „Agenda” has none). */}
       {mode !== 'agenda' && (
         <p className="-mt-1 text-[11.5px] text-muted" data-testid="week-hint">
-          Kliknij pustą godzinę albo przeciągnij po niej – nowy blok · przeciągnij blok – przeniesienie · z Ctrl – kopia · klik w blok – otwiera dzień
+          {compact ? 'Dotknij pustej godziny – nowy blok · dotknij bloku – otwiera dzień' : 'Kliknij pustą godzinę albo przeciągnij po niej – nowy blok · przeciągnij blok – przeniesienie · z Ctrl – kopia · klik w blok – otwiera dzień'}
         </p>
       )}
       <WeekPushLine />
@@ -186,7 +191,7 @@ export function WeekPage() {
           {mode === '3days' && <ThreeDaysBody middle={middle} opened={opened} onPicking={setPicking} />}
           {mode === 'agenda' && <AgendaBody from={agendaFrom} today={today} opened={opened} />}
         </div>
-        {columns && cases && <WeekCasesPanel today={today} />}
+        {casesHere && cases && <WeekCasesPanel today={today} />}
       </div>
     </div>
   )
@@ -197,6 +202,20 @@ export function WeekPage() {
  * or gone by – nothing (`RegenHereDayHint`).
  */
 const regenDayAction = (id: string, cause: ReserveCause, date: string) => <RegenHereDayHint date={date} id={id} cause={cause} />
+
+/** The least a column of a day is on the phone (TEL5, T4253): the seven of „Tydzień” are wider than the screen – they scroll to the side in a scroll of their own, the hours stay at the left. */
+export const PHONE_COLUMN_PX = 96
+const PHONE_AXIS_PX = 48
+
+function PhoneScroll({ days, children }: { days: number; children: ReactNode }) {
+  const compact = useCompact()
+  if (!compact) return <>{children}</>
+  return (
+    <div className="overflow-x-auto" data-hscroll="" data-testid="week-scroll">
+      <div style={{ minWidth: PHONE_AXIS_PX + days * (PHONE_COLUMN_PX + 4) }}>{children}</div>
+    </div>
+  )
+}
 
 /** „Tydzień”: the month's goals, then the seven columns. */
 function WeekBody({ week, today, openCard, onCardOpened, opened, onPicking }: { week: string; today: string; openCard: string | null; onCardOpened: () => void; opened: MutableRefObject<string | null>; onPicking: (open: boolean) => void }) {
@@ -212,7 +231,9 @@ function WeekBody({ week, today, openCard, onCardOpened, opened, onPicking }: { 
         <>
           {/* Some column shows the strip of energy (D500) – the legend of its shades stands over the columns. */}
           {view.days.some((d) => hasEnergy(d.energy)) && <EnergyStripLegend />}
-          <DayGrid key={view.days[0]?.date} days={seen.days} from={view.from} to={view.to} openCard={openCard} onCardOpened={onCardOpened} opened={opened} onPicking={onPicking} allDays={view.days} reserveAction={regenDayAction} />
+          <PhoneScroll days={seen.days.length}>
+            <DayGrid key={view.days[0]?.date} days={seen.days} from={view.from} to={view.to} openCard={openCard} onCardOpened={onCardOpened} opened={opened} onPicking={onPicking} allDays={view.days} reserveAction={regenDayAction} />
+          </PhoneScroll>
         </>
       ) : (
         <span className="text-[12.5px] text-muted" data-testid="week-loading">

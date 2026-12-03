@@ -11,7 +11,7 @@ import { setPhoneHost } from './hostRef'
 import { startPhone, usePhone } from './phone'
 
 const platform = createPlatform()
-const host = new PhoneHost({ version: platform.version, kv: platform.kv, notifications: platform.notifications, openUrl: platform.openUrl, copyText: platform.copyText })
+const host = new PhoneHost({ version: platform.version, kv: platform.kv, notifications: platform.notifications, openUrl: platform.openUrl, copyText: platform.copyText, showFile: async (file) => (await import('./app/filePreview')).showFilePreview(file) })
 setPhoneHost(host)
 window.rd = host.api
 

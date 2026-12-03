@@ -69,16 +69,18 @@ export interface RecordsInput {
   /** The names of the screens and the keys shown beside them (the menu's own). */
   pageLabel: Record<Page, string>
   pageKeys: (page: Page) => string | null
+  /** The phone (TEL5): no list of shortcuts and no sections of a computer among the settings. */
+  phone?: boolean
 }
 
 /** „dziś · 10.11.2026 · wtorek” – the day of a block. */
 export const dayHint = (date: string, today: string): string => `${date === today ? 'dziś · ' : ''}${plDate(date)} · ${WEEKDAY_NAMES[weekday(date) - 1]}`
 
 export function searchRecords(i: RecordsInput): SearchRecord[] {
-  const out: SearchRecord[] = [...COMMANDS]
+  const out: SearchRecord[] = COMMANDS.filter((c) => !(i.phone && c.id === 'shortcuts'))
   for (const p of PAGES) out.push({ kind: 'screen', id: p, title: i.pageLabel[p], ...(i.pageKeys(p) ? { hint: i.pageKeys(p)! } : {}) })
   // The sections of the settings and their fields by the labels (UX14): Enter scrolls to the field.
-  out.push(...settingRecords())
+  out.push(...settingRecords(true, i.phone === true))
   // The concepts of „Jak to działa” (UX15, E3): Enter opens the window at the concept.
   out.push(...glossaryRecords())
   // The tree of „Kategorie” (D510): categories, subcategories (the category in the hint) and variants – Enter opens it in the settings.

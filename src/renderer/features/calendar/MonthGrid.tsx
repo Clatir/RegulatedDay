@@ -16,6 +16,7 @@ import type { AllDayEvent } from '@shared/model/allDay'
 import { ALL_DAY_COLOR_HEX, PALETTE } from '@shared/theme'
 import { addDays, weekday } from '@shared/time/zone'
 import { menuBind, menuPoint } from '../../components/ContextMenu'
+import { useCompact } from '../../components/compact'
 import { cx } from '../../components/ui'
 import type { SelectionApi } from '../../lib/useSelection'
 import { monthLabel } from '../allday/allDayText'
@@ -82,8 +83,11 @@ export function MonthGrid({
   cell,
   today,
   bars,
+  tapSelects = false,
   ...rest
 }: Picking & {
+  /** The phone's selecting (TEL5, T4255): a plain tap toggles the day in the selection (the hook's model) instead of opening it. */
+  tapSelects?: boolean
   month: string
   /** A plain click: open the day (otherwise the click selects it). */
   onOpen?: (date: string) => void
@@ -102,6 +106,8 @@ export function MonthGrid({
   'data-testid'?: string
 }) {
   const dates = gridDates(month)
+  // The phone (TEL5, T4255): a cell is a narrow column – the bars of its blocks are lines of colour without text, the marks one to a line.
+  const compact = useCompact()
   const [drag, setDrag] = useState<{ from: string; base: Set<string> } | null>(null)
   const last = useRef<string | null>(null)
   /** A drag of the selection model has entered another day (so it is a range, not a click). */
@@ -176,14 +182,16 @@ export function MonthGrid({
                 if (!drag || e.ctrlKey || e.shiftKey) return
                 // A plain click (no range was dragged): open the day, or select only it.
                 if (drag.from === d && !(selection && ranged.current)) {
-                  if (onOpen) onOpen(d)
+                  if (tapSelects && selection) selection.onItemClick(d, { ctrlKey: true, shiftKey: false })
+                  else if (onOpen) onOpen(d)
                   else if (!selection) onSelect!(new Set([d]))
                 }
                 setDrag(null)
               }}
               className={cx(
                 'relative flex flex-col items-start rounded border px-1.5 py-1 text-left',
-                c.detail ? 'min-h-[84px]' : 'min-h-[58px]',
+                c.detail ? (compact ? 'min-h-[72px]' : 'min-h-[84px]') : 'min-h-[58px]',
+                compact && 'min-w-0 px-1',
                 sel ? 'border-lamp ring-1 ring-lamp' : 'border-line',
                 // Outside the month: a dashed edge and a muted number – its text keeps its contrast (A8-05).
                 !inMonth && 'border-dashed text-muted',
@@ -223,7 +231,7 @@ export function MonthGrid({
                     return (
                       <span
                         key={b.key}
-                        className={cx('block h-[12px] truncate rounded-[2px] border-l-2 px-1 text-[9.5px] leading-[12px] text-fg', marked && 'ring-2 ring-lamp ring-inset')}
+                        className={cx('block truncate rounded-[2px] border-l-2 px-1 text-[9.5px] text-fg', compact ? 'h-[6px]' : 'h-[12px] leading-[12px]', marked && 'ring-2 ring-lamp ring-inset')}
                         style={{ background: b.fill, borderLeftColor: b.edge }}
                         title={b.title}
                         data-testid={`month-bar-${d}`}
@@ -243,7 +251,7 @@ export function MonthGrid({
                           bars!.context(d, block.id, menuPoint(e.nativeEvent, e.currentTarget))
                         } : undefined}
                       >
-                        {b.label}
+                        {compact ? null : b.label}
                       </span>
                     )
                   })}
@@ -262,7 +270,7 @@ export function MonthGrid({
                   </span>
                 )
               )}
-              <span className="mt-auto flex w-full flex-wrap gap-0.5 text-[10px] leading-tight text-fg">{c.marks}</span>
+              <span className={cx('mt-auto flex w-full gap-0.5 text-[10px] leading-tight text-fg', compact ? 'min-w-0 flex-col [&>*]:truncate' : 'flex-wrap')}>{c.marks}</span>
             </button>
           )
         })}

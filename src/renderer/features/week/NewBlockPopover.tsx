@@ -19,6 +19,7 @@ import { logicalClock } from '@shared/format'
 import { endOf } from '@shared/blockEnd'
 import { BLOCK_NAME_MAX, type PlanBlock } from '@shared/model/plan'
 import { Choice, DurationField, EndField, TextField, TimeField } from '../../components/fields'
+import { useCompact } from '../../components/compact'
 import { Field } from '../../components/ui'
 import { useBusy } from '../../lib/busy'
 import { useEscapeLayer } from '../../lib/escape'
@@ -187,6 +188,8 @@ export function NewBlockPopover({
       await save(entries)
     })
   const warning = pastWarning(dates, today)
+  // The phone (TEL5, T4254): a sheet over the bottom of the screen, with its own „Dodaj” (no Enter of a keyboard to count on).
+  const compact = useCompact()
   const locked = busy || (todayIn && !model)
   // A click outside waits for today to be counted (the exchange is asked from it): the window stays meanwhile (T1049).
   const [waiting, setWaiting] = useState(false)
@@ -238,8 +241,9 @@ export function NewBlockPopover({
   return (
     <div
       ref={ref}
-      className="absolute z-30 flex flex-col gap-2 rounded border border-line-strong bg-raised p-3 shadow-lg"
-      style={{ left: place.left, top: place.top, width: NEW_BLOCK_WIDTH }}
+      className={compact ? 'fixed inset-x-0 bottom-0 z-40 flex max-h-[85%] flex-col gap-2 overflow-y-auto rounded-t-xl border border-b-0 border-line-strong bg-raised p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg' : 'absolute z-30 flex flex-col gap-2 rounded border border-line-strong bg-raised p-3 shadow-lg'}
+      style={compact ? undefined : { left: place.left, top: place.top, width: NEW_BLOCK_WIDTH }}
+      data-sheet={compact ? 'sheet' : undefined}
       data-testid="week-new"
       data-date={dates[0]}
       data-dates={dates.join(',')}
@@ -289,7 +293,7 @@ export function NewBlockPopover({
       )}
       {/* D10: the window saves itself – it says when. */}
       <p className="text-[11.5px] text-muted" data-testid="week-new-hint">
-        Zapisze się po Enter w nazwie albo po kliknięciu poza okienkiem · Esc – odrzuć
+        {compact ? 'Zapisze się po „Dodaj” albo po dotknięciu poza okienkiem' : 'Zapisze się po Enter w nazwie albo po kliknięciu poza okienkiem · Esc – odrzuć'}
       </p>
       {warning && (
         <p className="rounded border border-rose/40 bg-rose-soft px-2 py-1.5 text-[12px]" role="status" data-testid="week-new-past">
@@ -297,6 +301,11 @@ export function NewBlockPopover({
         </p>
       )}
       <div className="flex gap-2 pt-1">
+        {compact && (
+          <button type="button" className="btn btn-accent" disabled={locked} onClick={() => void add()} data-testid="week-new-add">
+            Dodaj
+          </button>
+        )}
         <button type="button" className="btn" onClick={onClose} data-testid="week-new-cancel">
           Anuluj
         </button>

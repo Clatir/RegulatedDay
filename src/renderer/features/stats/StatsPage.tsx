@@ -4,13 +4,14 @@
  * weeks, 3 months, from the beginning). Only confirmed days, no judgement, no comparison with anyone, no change of any
  * cost. Too few frozen days: it says so instead of numbers. The main process counts the days (the helper process).
  */
-import { useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { StatsPeriod, StatsResult } from '@shared/engine/stats'
 import { MIN_FELT_ANSWERS, MIN_STATS_DAYS } from '@shared/engine/stats'
 import { formatNumber } from '@shared/format'
 import { categoryName, personName } from '@shared/model/rd'
 import { settingsOn } from '@shared/model/settings'
 import { logicalDayOf } from '@shared/time/day'
+import { useCompact } from '../../components/compact'
 import { EmptyState, Section, Segmented } from '../../components/ui'
 import { useData } from '../../store/data'
 import { BarChart, BoundaryChart } from './Charts'
@@ -43,7 +44,19 @@ import {
 
 type Loaded = { period: StatsPeriod; result: StatsResult } | 'failed' | null
 
-function Table({ head, children, testId }: { head: string[]; children: ReactNode; testId: string }) {
+/** The headings of the table a row belongs to – on the phone (TEL5, T4263) a table is cards: the first cell is the title, the others „heading: value”. */
+const TableHead = createContext<string[]>([])
+
+export function Table({ head, children, testId }: { head: string[]; children: ReactNode; testId: string }) {
+  const compact = useCompact()
+  if (compact)
+    return (
+      <TableHead.Provider value={head}>
+        <div className="flex flex-col gap-1.5" data-testid={testId} data-cards="">
+          {children}
+        </div>
+      </TableHead.Provider>
+    )
   return (
     <table className="w-full max-w-[720px] text-[12.5px]" data-testid={testId}>
       <thead>
@@ -60,7 +73,25 @@ function Table({ head, children, testId }: { head: string[]; children: ReactNode
   )
 }
 
-const Row = ({ cells }: { cells: ReactNode[] }) => (
+export function Row({ cells }: { cells: ReactNode[] }) {
+  const head = useContext(TableHead)
+  const compact = useCompact()
+  if (compact)
+    return (
+      <div className="flex flex-col gap-0.5 rounded border border-line bg-panel px-3 py-2 text-[12.5px]" data-testid="stats-card">
+        <span className="font-medium">{cells[0]}</span>
+        {cells.slice(1).map((c, i) => (
+          <span key={i} className="flex justify-between gap-3">
+            <span className="text-muted">{head[i + 1]}</span>
+            <span className="num text-right">{c}</span>
+          </span>
+        ))}
+      </div>
+    )
+  return <TableRow cells={cells} />
+}
+
+const TableRow = ({ cells }: { cells: ReactNode[] }) => (
   <tr className="border-t border-line">
     {cells.map((c, i) => (
       <td key={i} className={i ? 'num py-1 pr-3 text-right' : 'py-1 pr-3'}>
@@ -79,6 +110,7 @@ const Note = ({ children, testId }: { children: ReactNode; testId?: string }) =>
 const Sub = ({ children }: { children: ReactNode }) => <h3 className="text-[12.5px] font-medium">{children}</h3>
 
 export function StatsPage() {
+  const compact = useCompact()
   const rd = useData((s) => s.rd)
   const today = useData((s) => s.view?.today ?? '')
   const [period, setPeriod] = useState<StatsPeriod>('4w')
@@ -104,7 +136,7 @@ export function StatsPage() {
   const felt = result ? feltBars(result.energy.felt, category) : []
   const people = result ? personBars(result.requests.people, person) : []
   return (
-    <div className="flex max-w-[780px] flex-col gap-3 p-4" data-testid="stats">
+    <div className={compact ? 'flex flex-col gap-3 p-3' : 'flex max-w-[780px] flex-col gap-3 p-4'} data-testid="stats">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-[14px] font-medium">Statystyki</span>
         <Segmented value={period} options={PERIOD_OPTIONS} onChange={setPeriod} aria-label="Okres" data-testid="stats-period" />

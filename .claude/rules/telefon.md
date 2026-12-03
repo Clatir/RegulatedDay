@@ -42,3 +42,11 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   istnieje: `.ipa` i WebKit tylko w CI (`ios`, T4134); start telefonu musi wypisać `RD_PHONE_BOOT_OK`.
 - Testy: `tests/mobile` (Vitest `mobile`, `fakeGraph.ts` – `FakeDrive`, `fakeIdb.ts`; `host.test.ts` – host z `start` ze zegarem testu),
   E2E `tests/e2e-mobile` (iPhone 13; Chromium, w CI także WebKit; `server.ts` – aplikacja i udawany OneDrive, `seedDrive`).
+- Ekrany okna na telefonie (TEL5, T4250–T4299): `useCompact()` (`renderer/components/compact.ts`) i klasy `phone:` (wariant Tailwinda `html[data-phone]`, ustawiany w `PhoneApp.mount`;
+  `app/phone.css` – cele ≥ 44 px, pole 16 px, pole wyboru 44 px; wyjątki `data-dense` – kafelki osi, `data-hit` – mały znak z polem dotyku z `::after`, `data-hscroll` – własne przewijanie w bok).
+  Okna (`Dialog`) to arkusz od dołu (`components/sheet.tsx`: `Sheet`, `PhonePanel` – panel obok ekranu jako nakładka), szukanie – pełny ekran z „Zamknij”; `Field` – etykieta nad polem.
+  Lista + edytor (Szablony, Rutyny, Historia): jedno naraz, „‹ …” wraca. Tydzień: „3 dni” pierwszy (`lastWeekMode(compact)`), tydzień w przewijaniu własnym (`PhoneScroll`), nowy blok – arkusz z „Dodaj”, bez panelu „Sprawy”.
+  Kalendarz: „Zaznacz dni” (dotknięcie zaznacza), PDF zjazdów – na komputerze. Ustawienia: `SettingsSectionInfo.pcOnly` (`settingsItems(dataOpen, phone)`, `settingRecords(dataOpen, phone)`) – sekcje tylko komputera
+  niewidoczne, jedna linia `PC_ONLY_LINE`; typy dni jako karty, spis zwinięty. Statystyki: tabele jako karty, wykresy w przewijaniu własnym. Kroki: strzałki zamiast uchwytu.
+  Załącznik (T4265): `PhoneHost.ensureAttachment` pobiera plik (`host.fetchFile` ← `engine.fetchFile`), `showFileAt` pokazuje obraz / PDF / tekst w nakładce (`app/filePreview.tsx`, `host/preview.ts`);
+  dodawanie plików i „Pokaż w folderze” – ukryte („na komputerze”). Test: `tests/e2e-mobile/screens.spec.ts` (`RD_SHOTS=<folder>` – zrzuty), `tests/web/phone-screens.test.ts`.

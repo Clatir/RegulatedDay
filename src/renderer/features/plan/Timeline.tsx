@@ -821,6 +821,7 @@ export function Timeline({
         data-tile-id={i.id}
         data-lane={lane.lanes > 1 ? `${lane.lane}/${lane.lanes}` : undefined}
         {...NO_GRID}
+        data-dense=""
         data-block-title={i.title}
         data-reserve-cause={i.reserve?.drops[0]?.pool}
         data-movable={draggable ? 'true' : undefined}

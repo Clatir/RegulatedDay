@@ -8,10 +8,12 @@
  * logs, the dialogs of Windows) answers with a neutral value, never an error.
  */
 import { existsSync } from 'node:fs'
-import type { AppInfo, AutostartState, BarScreens, QuickAddManyResult, QuickAddResult, QuickShortcut, RdApi, WidgetActResult } from '@shared/api'
+import { readFile } from 'node:fs/promises'
+import type { AppInfo, AttachmentOpen, AutostartState, BarScreens, QuickAddManyResult, QuickAddResult, QuickShortcut, RdApi, WidgetActResult } from '@shared/api'
 import { blockName } from '@shared/blockName'
 import { marketDay } from '@shared/calendar/holidays'
 import { paths, SETTINGS_FILE } from '@shared/data/paths'
+import { attachmentFileRel, attachmentFrom, attachmentRel } from '@shared/model/attachment'
 import { snapshotOf } from '@shared/engine/context'
 import { casesFrom } from '@shared/engine/cases'
 import { DEFAULT_MACHINE_PREFS, machinePrefsFrom, NOTICE_KINDS, patchMachinePrefs, type MachinePrefs, type NoticeKind } from '@shared/machine'
@@ -30,6 +32,7 @@ import type { DataFolder } from '../../main/data/folder'
 import { DataHub, type HubOptions } from '../../main/data/hub'
 import { planArrangedIpc, planPushedIpc, WidgetEngine } from '../../main/widget'
 import { LOG_WINDOW_DAYS, MIRROR } from '../sync/engine'
+import { NO_PREVIEW_TEXT, previewOf, type PreviewFile } from './preview'
 
 /** What only a computer does. */
 export const PC_ONLY = 'To zrobisz na komputerze – na telefonie tej funkcji nie ma.'
@@ -89,6 +92,8 @@ export interface HostDeps {
   start?: HubOptions['start']
   /** A new id of a phone (tests). */
   newId?: () => string
+  /** An attachment's file shown in the app (TEL5, T4265): an image, a PDF or a text; none – the file cannot be opened here. */
+  showFile?: (file: PreviewFile) => Promise<void> | void
 }
 
 type Listener<A extends unknown[]> = (...args: A) => void
@@ -138,6 +143,8 @@ export class PhoneHost {
   online = true
   /** A day's logs outside the mirror's window fetched before its read (T4063; set by the start once the sync runs). */
   fetchDayLogs: ((dir: string) => Promise<unknown>) | null = null
+  /** One file of the folder fetched from OneDrive now (an attachment's, T4265; set by the start once the sync runs); false – not there. */
+  fetchFile: ((rel: string) => Promise<boolean>) | null = null
 
   readonly dataChanged = new Emitter<[]>()
   readonly widgetOut = new Emitter<[WidgetView]>()
@@ -237,7 +244,7 @@ export class PhoneHost {
         ritualScreens: true,
         gameScreens: true,
         attachments: {
-          shell: { openPath: async () => PC_ONLY, showItemInFolder: () => undefined, openExternal: (url) => this.d.openUrl(url) },
+          shell: { openPath: (abs) => this.showFileAt(abs), showItemInFolder: () => undefined, openExternal: (url) => this.d.openUrl(url) },
           fetchMeta: async () => null
         }
       })
@@ -483,6 +490,42 @@ export class PhoneHost {
     }
   }
 
+  // ------------------------------------------------------------------ attachments' files (TEL5, T4265)
+
+  /**
+   * An attachment's file of the mirror shown in the app (`AttachmentShell.openPath`'s answer: '' – shown, else the words of why not).
+   * Only an image, a PDF and a text – by the file's name (`previewOf`); the file is read whole (an attachment is at most a few MB).
+   */
+  private async showFileAt(abs: string): Promise<string> {
+    const name = abs.slice(abs.lastIndexOf('/') + 1)
+    const how = previewOf(name)
+    if (how.kind === 'none' || !this.d.showFile) return NO_PREVIEW_TEXT
+    const bytes = new Uint8Array(await readFile(abs))
+    await this.d.showFile({ name, bytes, kind: how.kind, type: how.type })
+    return ''
+  }
+
+  /**
+   * An attachment's file is on OneDrive only until it is asked for (T4063): fetched before the hub looks for it. No connection –
+   * the answer says so, the hub is never asked (it would only say the file is not here yet).
+   */
+  private async ensureAttachment(id: unknown): Promise<AttachmentOpen | null> {
+    const f = this.folder()
+    const fetch = this.fetchFile
+    if (!f || !fetch || typeof id !== 'string') return null
+    const raw = await f.recordView(attachmentRel(id)).catch(() => undefined)
+    const a = raw ? attachmentFrom(raw) : null
+    const rel = a && a.removedAt == null ? attachmentFileRel(a) : null
+    if (!rel) return null
+    try {
+      await fetch(rel)
+      return null
+    } catch (e) {
+      this.log('warn', `plik załącznika ${id} niepobrany`, e)
+      return { id, ok: false, how: null, code: 'failed', text: 'Plik jest tylko na OneDrive – połącz się z internetem, żeby go pobrać.' }
+    }
+  }
+
   // ------------------------------------------------------------------ this phone's preferences
 
   private async savePrefs(next: MachinePrefs): Promise<MachinePrefs> {
@@ -532,6 +575,12 @@ export class PhoneHost {
       daysView: call(async (dates: string[], opts?: { energy?: boolean }) => {
         await this.ensureLogs(Array.isArray(dates) ? dates.map(String) : [], false)
         return data.daysView(dates, opts)
+      }),
+      openAttachment: call(async (id: string) => (await this.ensureAttachment(id)) ?? data.openAttachment(id)),
+      openAttachments: call(async (ids: string[]) => {
+        const out: AttachmentOpen[] = []
+        for (const id of Array.isArray(ids) ? ids : []) out.push((await this.ensureAttachment(id)) ?? (await data.openAttachment(id)))
+        return out
       }),
       appInfo: call(() => this.appInfo()),
       setNightInstall: call(() => this.appInfo()),

@@ -173,6 +173,8 @@ function startSync(folder: PhoneFolder): void {
   c.engine = engine
   // T4063: a day's logs older than the mirror's window, fetched before the day is read.
   c.host.fetchDayLogs = (dir) => engine.fetchDir(dir)
+  // TEL5, T4265: an attachment's file fetched when it is opened.
+  c.host.fetchFile = (rel) => engine.fetchFile(rel)
   const scheduler = new SyncScheduler(engine, {
     onStatus: (sync) => {
       // A presence silent while OneDrive cannot be reached is no absence (the folder's `oneDriveRunning`).
@@ -323,6 +325,7 @@ async function forgetMirror(): Promise<void> {
   c.scheduler = null
   c.engine = null
   c.host.fetchDayLogs = null
+  c.host.fetchFile = null
   await c.host.close()
   await c.vfs.reset()
   await c.state.clear()

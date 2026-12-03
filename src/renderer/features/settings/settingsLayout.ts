@@ -20,6 +20,8 @@ export interface SettingsSectionInfo {
   when: SettingsWhen
   /** Only with the data folder open (the rest is there without it – this computer's own, the data folder, the updates). */
   needsData?: boolean
+  /** Only a computer sets it (TEL5, D812, T4256): the bar, the autostart, the backups, the updates – the phone does not show it. */
+  pcOnly?: boolean
 }
 
 export interface SettingsGroupInfo {
@@ -69,16 +71,16 @@ export const SETTINGS_GROUPS: readonly SettingsGroupInfo[] = [
     id: 'bar',
     title: 'Pasek i powiadomienia',
     sections: [
-      { id: 'settings-bar', title: 'Pasek pulpitu', when: 'now' },
-      { id: 'settings-notices', title: 'Powiadomienia i dźwięk', when: 'now' },
-      { id: 'settings-machine', title: 'Ten komputer', when: 'now' }
+      { id: 'settings-bar', title: 'Pasek pulpitu', when: 'now', pcOnly: true },
+      { id: 'settings-notices', title: 'Powiadomienia i dźwięk', when: 'now', pcOnly: true },
+      { id: 'settings-machine', title: 'Ten komputer', when: 'now', pcOnly: true }
     ]
   },
   {
     id: 'data',
     title: 'Dane i kopie',
     sections: [
-      { id: 'settings-data', title: 'Dane', when: 'none' },
+      { id: 'settings-data', title: 'Dane', when: 'none', pcOnly: true },
       { id: 'settings-computers', title: 'Komputery', when: 'none', needsData: true }
     ]
   },
@@ -86,22 +88,26 @@ export const SETTINGS_GROUPS: readonly SettingsGroupInfo[] = [
     id: 'about',
     title: 'O aplikacji',
     sections: [
-      { id: 'settings-updates', title: 'Aktualizacje', when: 'none' },
-      { id: 'settings-info', title: 'Informacje', when: 'none' }
+      { id: 'settings-updates', title: 'Aktualizacje', when: 'none', pcOnly: true },
+      { id: 'settings-info', title: 'Informacje', when: 'none', pcOnly: true }
     ]
   }
 ]
 
 export const SETTINGS_SECTIONS: readonly SettingsSectionInfo[] = SETTINGS_GROUPS.flatMap((g) => g.sections)
 
+/** The line the phone puts where the sections of a computer are not (D812). */
+export const PC_ONLY_LINE = 'Na komputerze: pasek, autostart, kopie, aktualizacje.'
+
 export const sectionOf = (id: string): SettingsSectionInfo | undefined => SETTINGS_SECTIONS.find((s) => s.id === id)
 
 /** What the page draws, in order: the heading of a group, then its sections (a group with none shown has no heading). */
 export type SettingsItem = { type: 'group'; group: SettingsGroupInfo } | { type: 'section'; section: SettingsSectionInfo; group: SettingsGroupInfo }
 
-export function settingsItems(dataOpen: boolean): SettingsItem[] {
+/** `phone`: without the sections only a computer sets (D812). */
+export function settingsItems(dataOpen: boolean, phone = false): SettingsItem[] {
   return SETTINGS_GROUPS.flatMap((group): SettingsItem[] => {
-    const shown = group.sections.filter((s) => dataOpen || !s.needsData)
+    const shown = group.sections.filter((s) => (dataOpen || !s.needsData) && !(phone && s.pcOnly))
     return shown.length ? [{ type: 'group', group }, ...shown.map((section): SettingsItem => ({ type: 'section', section, group }))] : []
   })
 }

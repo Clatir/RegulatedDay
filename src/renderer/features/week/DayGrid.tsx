@@ -691,7 +691,7 @@ export function DayGrid({
       {/* The strip of all-day events (D405) stays with them, in the same columns. */}
       <div className="sticky top-0 z-10 border-b border-line bg-bg pb-1" ref={headRef} data-testid="week-head">
         <div className="grid gap-x-1" style={cols}>
-          <span />
+          <span className="phone:sticky phone:left-0 phone:z-[5] phone:bg-bg" />
           {days.map((d) => (
             <ColumnHeading key={d.date} day={d} brightness={brightness} onContext={(at) => setDayMenu({ date: d.date, at })} />
           ))}
@@ -701,7 +701,7 @@ export function DayGrid({
         </div>
       </div>
       <div className="relative grid gap-x-1" style={cols} ref={bodyRef} data-testid="week-body">
-        <div className="relative" style={{ height }} aria-hidden="true">
+        <div className="relative phone:sticky phone:left-0 phone:z-[5] phone:bg-bg" style={{ height }} aria-hidden="true">
           {marks.map((h) => (
             <span key={h} className="num absolute right-1.5 -translate-y-1/2 text-[11px] text-muted" style={{ top: Math.max(axisY(h, lo, ppm), 7) }} data-testid={`week-hour-${h}`}>
               {logicalClock(h)}
@@ -1122,6 +1122,7 @@ export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve,
       }}
       onPointerLeave={() => swapHalf && setSwapHalf(false)}
       {...NO_GRID}
+      data-dense=""
       title={title}
       data-testid={`week-block-${date}-${b.id}`}
       data-tile-id={b.id}

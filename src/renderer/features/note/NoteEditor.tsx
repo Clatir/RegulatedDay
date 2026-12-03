@@ -11,6 +11,7 @@ import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { ofLabel } from '@shared/format'
 import { NOTE_COUNTER_FROM, NOTE_MAX, longNoteWarning } from '@shared/model/note'
 import { safeLinkUrl } from '@shared/noteLink'
+import { useCompact } from '../../components/compact'
 import { cx } from '../../components/ui'
 import { handleEscape, onModal, tabTarget, topModal, useEscapeLayer } from '../../lib/escape'
 import { toast } from '../../store/ui'
@@ -47,6 +48,8 @@ function Tool({ label, title, active, onClick, testId }: { label: ReactNode; tit
 }
 
 export function NoteEditor({ value, onCommit, olderComputers, readOnly }: { value: string; onCommit: (note: string) => void | Promise<SaveAnswer>; olderComputers: readonly string[]; readOnly?: boolean }) {
+  // The phone (TEL5, T4266): no Esc to throw a change away – the note is saved when the field is left; the hint is not shown.
+  const compact = useCompact()
   const [expanded, setExpanded] = useState(false)
   const [length, setLength] = useState(value.length)
   const [link, setLink] = useState<string | null>(null)
@@ -244,7 +247,7 @@ export function NoteEditor({ value, onCommit, olderComputers, readOnly }: { valu
         <div className="flex flex-wrap items-center gap-1">
           <span className={cx('text-[12.5px] leading-snug text-muted', readOnly && 'mr-auto')}>Notatka</span>
           {/* D563 P11: Esc throws away what was not saved – the toolbar says it; enlarged, it only shrinks the note (`onKeyDownCapture`). */}
-          {!readOnly && (
+          {!readOnly && !compact && (
             <span className="mr-auto text-[11px] leading-snug text-muted" data-testid="note-esc-hint">
               {expanded ? 'Esc – pomniejsz' : 'Esc – cofnij zmiany'}
             </span>

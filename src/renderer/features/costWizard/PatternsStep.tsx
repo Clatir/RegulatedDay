@@ -34,7 +34,7 @@ function ScaleCard({ draft, texts, setTexts, wrong }: { draft: WizardDraft; text
     if (t.scale) changeDraft((d) => withScale(d, t.scale!))
   }
   return (
-    <div className="flex w-[250px] shrink-0 flex-col gap-1.5 self-start rounded-lg border border-line bg-panel px-4 py-3.5 text-[13px]" data-testid="cost-wizard-scale">
+    <div className="flex w-[250px] shrink-0 flex-col phone:w-full gap-1.5 self-start rounded-lg border border-line bg-panel px-4 py-3.5 text-[13px]" data-testid="cost-wizard-scale">
       <div className="mb-1 text-[12px] text-muted">Skala – koszt typowego bloku</div>
       {COST_WORDS.map((w, i) => (
         <div key={w} className="flex items-center justify-between gap-2">
@@ -114,13 +114,13 @@ export function PatternsStep({ draft, items }: { draft: WizardDraft; items: read
   }
   return (
     <>
-      <div className="px-8 pb-1 pt-4">
+      <div className="px-8 phone:px-3 pb-1 pt-4">
         <h1 className="text-[20px] font-medium">Wybierz wydarzenia, do których będziesz porównywać resztę</h1>
         <p className="mt-1.5 text-[13px] text-muted">Dla każdej puli: jedno lekkie, jedno ciężkie i – jeśli chcesz – jedno, które regeneruje. Słowo zamienia się na liczbę ze skali po lewej.</p>
       </div>
-      <div className="flex min-h-0 flex-1 flex-wrap gap-5 px-8 py-4">
+      <div className="flex min-h-0 flex-1 flex-wrap gap-5 px-8 phone:px-3 py-4">
         <ScaleCard draft={draft} texts={texts} setTexts={setTexts} wrong={wrong} />
-        <div className="grid min-w-[520px] flex-1 grid-cols-1 gap-3.5 xl:grid-cols-2">
+        <div className="grid min-w-[520px] flex-1 phone:min-w-0 grid-cols-1 gap-3.5 xl:grid-cols-2">
           {POOLS.map((pool) => (
             <div
               key={pool}
@@ -138,7 +138,7 @@ export function PatternsStep({ draft, items }: { draft: WizardDraft; items: read
           ))}
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2.5 px-8 pb-[18px]">
+      <div className="flex flex-wrap items-center gap-2.5 px-8 phone:px-3 pb-[18px]">
         {hint && (
           <span className="text-[12px] text-muted" data-testid="cost-wizard-hint">
             Podpowiedź z poprzedniego przebiegu: wzorce jak ostatnio ({dayMonth(hint.saved)}).
