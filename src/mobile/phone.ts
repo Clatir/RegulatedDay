@@ -7,6 +7,7 @@
  * The screens follow `usePhone`.
  */
 import { create } from 'zustand'
+import { paths } from '@shared/data/paths'
 import type { PhoneVersionWarning } from '@shared/phoneVersion'
 import { useVfs } from './node/fs'
 import { MemoryPersistence, Vfs } from './vfs/vfs'
@@ -14,7 +15,7 @@ import { IdbSyncPersistence, IdbVfsPersistence, openPhoneDb } from './vfs/idb'
 import { MemorySyncPersistence, type SyncPersistence } from './sync/state'
 import { AuthError, GraphClient, GraphError } from './sync/graph'
 import { NetworkError } from './sync/http'
-import { SyncEngine, syncedPath } from './sync/engine'
+import { relOf, SyncEngine, syncedPath } from './sync/engine'
 import { SyncScheduler, type SyncStatus } from './sync/scheduler'
 import { SignInError, TokenSource, authorizeUrl, codeFromRedirect, exchangeCode, pkce, randomString, type AuthStore, type SavedAuth } from './sync/auth'
 import { clientIdReady } from './sync/config'
@@ -166,7 +167,9 @@ async function foreground(front: boolean): Promise<void> {
   try {
     await c.host.toBackground()
     await c.vfs.flushed()
-    await scheduler?.syncNow()
+    // Another folder or signing out stopped this sync meanwhile: its own last run sends these (never a second over the
+    // copy being cleared).
+    if (scheduler && c.scheduler === scheduler) await scheduler.syncNow()
   } finally {
     // Back in front meanwhile (a quick switch): the front's asking goes on (T4177).
     if (turn === c.turn) await scheduler?.stop()
@@ -257,6 +260,11 @@ async function openFolder(folder: PhoneFolder): Promise<boolean> {
   return true
 }
 
+/** The folder's screen left for the folder open: its message stays while it is still not open (T4185, T4195). */
+function readyMessage(c: Ctx): string | null {
+  return c.openMessage && c.host.hub?.status !== 'open' ? c.openMessage : null
+}
+
 function messageOf(e: unknown): string {
   if (e instanceof NetworkError) return 'Brak połączenia z internetem – połącz się i spróbuj ponownie.'
   if (e instanceof AuthError || e instanceof SignInError) return e.message
@@ -310,6 +318,9 @@ export async function signIn(): Promise<boolean> {
     if (kept && c.host.hasFolder()) {
       set({ busy: false })
       if (!c.host.hub) await openFolder(kept)
+      // Signed in again on the folder's screen (the changes that could not go up before another folder, T4194): the choice
+      // goes on there, asked again once the changes had their run.
+      else if (usePhone.getState().phase === 'folder') set({ discard: null })
       else set({ phase: 'ready' })
       return true
     }
@@ -347,11 +358,12 @@ export async function chooseFolder(found: FoundFolder, opts: { discard?: boolean
     const folder: PhoneFolder = { id: found.id, name: found.name, path: found.path }
     if (prev && prev.id === found.id && c.host.hasFolder()) {
       await c.platform.kv.set(FOLDER_KEY, JSON.stringify(folder))
-      set({ folder, busy: false, discard: null, back: false, phase: 'ready' })
+      set({ folder, busy: false, discard: null, back: false, phase: 'ready', message: readyMessage(c) })
       return c.host.hub ? true : openFolder(folder)
     }
     if (prev && prev.id !== found.id) {
       if (!opts.discard) {
+        // The whole run asked for now (not the one under way): what was made up to this moment goes up first (T4093).
         await syncNow()
         const pending = pendingChanges()
         if (pending > 0) {
@@ -411,14 +423,25 @@ async function forgetMirror(): Promise<void> {
   if (scheduler) {
     await c.vfs.flushed()
     await scheduler.syncNow()
+    // Nothing of this sync runs once the copy is cleared (a run someone holding it asked for meanwhile ended first).
+    await scheduler.stop()
   }
   await c.vfs.reset()
   await c.state.clear()
 }
 
-/** Changes not on OneDrive yet (signing out would lose them). */
+/**
+ * Changes not on OneDrive yet (signing out, another folder would lose them). The phone's own presence is not one – it is
+ * written again at every opening (a touch writes it any moment, T4192).
+ */
 export function pendingChanges(): number {
-  return need().engine?.pending() ?? 0
+  const c = need()
+  if (!c.engine) return 0
+  const own = paths.presence(c.host.computerId)
+  return c.vfs.dirtyEntries().filter((e) => {
+    const rel = relOf(e.path)
+    return rel != null && rel !== own
+  }).length
 }
 
 /** Signed out: the account, the folder and the copy gone from the phone; the app starts afresh. */
@@ -437,8 +460,13 @@ export function changeFolder(): void {
   void searchFolders()
 }
 
-/** „Wróć” from the folder's screen: the folder open stays as it was (T4178). */
+/** „Wróć” from the folder's screen: the folder open stays as it was (T4178); its message too, while it did not open (T4195). */
 export function backToFolder(): void {
   if (!ctx?.host.hub) return
-  set({ phase: 'ready', message: null, discard: null, back: false })
+  set({ phase: 'ready', message: readyMessage(ctx), discard: null, back: false })
+}
+
+/** Another folder's card touched: the question about the changes that would be lost goes – asked again when one is chosen (T4196). */
+export function dropDiscard(): void {
+  if (usePhone.getState().discard) set({ discard: null })
 }

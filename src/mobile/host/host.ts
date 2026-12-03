@@ -9,7 +9,7 @@
  */
 import { existsSync, readdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import type { AppInfo, AttachmentOpen, AutostartState, BarScreens, QuickAddManyResult, QuickAddResult, QuickShortcut, RdApi, WidgetActResult } from '@shared/api'
+import type { AppInfo, AttachmentOpen, AutostartState, BarScreens, OldLogs, QuickAddManyResult, QuickAddResult, QuickShortcut, RdApi, WidgetActResult } from '@shared/api'
 import { blockName } from '@shared/blockName'
 import { marketDay } from '@shared/calendar/holidays'
 import { paths, SETTINGS_FILE } from '@shared/data/paths'
@@ -42,7 +42,8 @@ export const PHONE_NAME = 'iPhone'
 export const STATE_ROOT = '/state'
 /**
  * In use on the foreground: its presence „used” refreshed this often at most (T4011) – well within the minute a question
- * seen in the window needs presence (`hub.seen`, D231; T4188).
+ * seen in the window needs presence (`hub.seen`, D231; T4188). Looked at twice as often (T4197): a timer a moment ahead of
+ * the folder's clock never leaves it 60 s old.
  */
 export const USE_EVERY_MS = 30_000
 /** The notices planned again this long after a change of the data (several changes – one plan). */
@@ -53,6 +54,12 @@ export const REPLAN_EVERY_MS = 10 * 60_000
 const ID_KEY = 'rd.phone.id'
 const PREFS_KEY = 'rd.phone.prefs'
 const NOTIFY_KEY = 'rd.phone.notify'
+/** The notices iOS has in its plan and showed (key → moment, T4198): a cold start never shows one of them again. */
+const PLANNED_KEY = 'rd.phone.planned'
+/** The days older than the mirror's window OneDrive has no logs of (T4190): never offered to fetch again. */
+const NO_LOGS_KEY = 'rd.phone.noLogs'
+/** „Pobierz” of the older days stopped (no connection, a log refused). */
+export const OLD_LOGS_FAILED = 'Nie wszystkie dni się pobrały – połącz się z internetem i spróbuj ponownie.'
 const PHONE_ID = /^iphone-[0-9a-f]{6}$/
 const DAY_MS = 86_400_000
 
@@ -133,6 +140,16 @@ export function newPhoneId(): string {
 /** The day's logs lie outside the mirror's window (T4063): older than `LOG_WINDOW_DAYS` before `today`. */
 export const outsideLogWindow = (date: string, today: string): boolean => isIsoDate(date) && date < addDays(today, -LOG_WINDOW_DAYS)
 
+/** A list kept in the phone's values, as written (anything else – none). */
+function keptList(raw: string | null): unknown[] {
+  try {
+    const v: unknown = JSON.parse(raw ?? 'null')
+    return Array.isArray(v) ? v : []
+  } catch {
+    return []
+  }
+}
+
 /** The days of a month `RRRR-MM` (none for another value). */
 const monthDates = (m: string): string[] => (/^\d{4}-\d{2}$/.test(m) ? Array.from({ length: 31 }, (_, i) => `${m}-${String(i + 1).padStart(2, '0')}`).filter(isIsoDate) : [])
 
@@ -150,9 +167,11 @@ export class PhoneHost {
   foreground = true
   /** The sync reaches OneDrive (its silence of a presence means absence only then). */
   online = true
-  /** A day's logs outside the mirror's window fetched before its read (T4063; set by the start once the sync runs). */
-  /** The sync engine's `fetchDir` (T4088): files refused by OneDrive come back in `failed`. */
-  fetchDayLogs: ((dir: string) => Promise<{ failed: readonly unknown[] }>) | null = null
+  /**
+   * A day's logs outside the mirror's window fetched before its read (T4063; set by the start once the sync runs) – the sync
+   * engine's `fetchDir` (T4088): the files there are here now (`files`; none – OneDrive has none), those refused in `failed`.
+   */
+  fetchDayLogs: ((dir: string) => Promise<{ files: readonly string[]; failed: readonly unknown[] }>) | null = null
   /** One file of the folder fetched from OneDrive now (an attachment's, T4265; set by the start once the sync runs); false – not there. */
   fetchFile: ((rel: string) => Promise<boolean>) | null = null
 
@@ -165,6 +184,8 @@ export class PhoneHost {
   readonly phoneOut = new Emitter<[]>()
   /** The folder open – at once or by the hub's own retry after a failed opening (the start's message goes, T4185). */
   readonly openedOut = new Emitter<[]>()
+  /** The older days' logs not here (T4190): each day fetched, the fetch's start and end. */
+  readonly oldLogsOut = new Emitter<[OldLogs]>()
 
   readonly api: RdApi
   private readonly data: DataApi
@@ -176,13 +197,26 @@ export class PhoneHost {
   private planTimer: ReturnType<typeof setTimeout> | null = null
   private replanTimer: ReturnType<typeof setInterval> | null = null
   private planning: Promise<PlannedNotice[]> | null = null
-  /** The notices in the plan iOS has (key → moment), and those it showed already at their moment (kept a day). */
+  /** The notices in the plan iOS has (key → moment), and those it showed already at their moment (kept a day, in `PLANNED_KEY`). */
   private planned = new Map<string, number>()
-  /** iOS refuses the app's notifications: the bar's engine shows none (and writes none as shown – a computer shows it). */
-  private noticesBlocked = false
+  /**
+   * iOS refuses the app's notifications: the bar's engine shows none (and writes none as shown – a computer shows it); null –
+   * not known yet (the opening, the return to the front, never asked): shown, written as shown only once iOS took it (T4193).
+   */
+  private noticesBlocked: boolean | null = null
+  /** Shown while iOS's answer was not known – written as shown at the engine's next look (T4193). */
+  private lateShown = new Set<string>()
+  /** On their way to iOS while its answer is not known (a refresh meanwhile never shows a second). */
+  private showing = new Set<string>()
   private fetchedDirs = new Set<string>()
-  /** The logs of the days older than the mirror's window, fetched in the background (T4187). */
-  private backfill: Promise<void> | null = null
+  /** The days older than the mirror's window OneDrive has no logs of (`NO_LOGS_KEY`, T4190). */
+  private noLogs = new Set<string>()
+  /** The user's „Pobierz” of the older days' logs under way (T4190), the days it has still to fetch, its last failure. */
+  private oldFetch: Promise<void> | null = null
+  private oldLeft: number | null = null
+  private oldError: string | null = null
+  /** Each close of the folder counts: work of a folder closed meanwhile stops (T4191). */
+  private gen = 0
   private version: PhoneVersionWarning | null = null
   private versionKey = ''
   private readonly log: NonNullable<HostDeps['log']>
@@ -216,6 +250,11 @@ export class PhoneHost {
     }
     this.prefs = machinePrefsFrom(raw)
     this.notifyOn = (await this.d.kv.get(NOTIFY_KEY)) !== '0'
+    const now = this.now()
+    this.planned = new Map(
+      keptList(await this.d.kv.get(PLANNED_KEY)).filter((x): x is [string, number] => Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'number' && now - x[1] < DAY_MS)
+    )
+    this.noLogs = new Set(keptList(await this.d.kv.get(NO_LOGS_KEY)).filter((x): x is string => typeof x === 'string' && isIsoDate(x)))
   }
 
   // ------------------------------------------------------------------ the folder
@@ -310,6 +349,7 @@ export class PhoneHost {
 
   /** Signed out, another folder: nothing of this one any more (a closed hub never opens again – a new one does). */
   async close(): Promise<void> {
+    this.gen++
     this.running = false
     this.stopUse()
     if (this.planTimer) clearTimeout(this.planTimer)
@@ -319,9 +359,18 @@ export class PhoneHost {
     const hub = this.hub
     this.hub = null
     this.fetchedDirs.clear()
+    this.lateShown.clear()
+    this.showing.clear()
     if (hub) await hub.close('quit')
     // Nothing of this folder's plan stays with iOS (signed out, another folder – T4180); after a plan on its way.
     await this.givePlanInTurn([]).catch((e) => this.log('warn', 'plan powiadomień nie wyczyścił się', e))
+    // The older days' fetch stops after the day under way – which ends first: nothing of it lands in the next folder's copy (T4191).
+    await this.oldFetch
+    this.oldFetch = null
+    this.oldLeft = null
+    this.oldError = null
+    this.noLogs = new Set()
+    await this.d.kv.remove(NO_LOGS_KEY).catch((e) => this.log('warn', 'lista dni bez logów nie wyczyściła się', e))
   }
 
   /** The folder read again now (after the sync brought changes; back in front). */
@@ -371,7 +420,7 @@ export class PhoneHost {
 
   private startUse(): void {
     this.stopUse()
-    this.useTimer = setInterval(() => this.keepUsed(), USE_EVERY_MS)
+    this.useTimer = setInterval(() => this.keepUsed(), USE_EVERY_MS / 2)
     this.replanTimer = setInterval(() => this.schedulePlan(), REPLAN_EVERY_MS)
   }
 
@@ -401,6 +450,8 @@ export class PhoneHost {
   toForeground(): void {
     this.foreground = true
     if (!this.folder()) return
+    // The user may have changed it in iOS meanwhile: not known till iOS says (T4193).
+    this.noticesBlocked = null
     this.checkNotices()
     this.lastUse = Number.NEGATIVE_INFINITY
     this.keepUsed(true)
@@ -432,25 +483,39 @@ export class PhoneHost {
 
   /**
    * A notice of the bar's engine at its moment (T4162). Given to iOS in the plan and its moment come – iOS showed it (in
-   * front too): not again (T4176). Refused by iOS, or showing it failed: false / `onFailed` – never written as shown while
-   * nothing was (a computer shows it; the engine's one retry – T4181).
+   * front too): not again (T4176, also after a cold start – T4198). Refused by iOS, or showing it failed: false / `onFailed` –
+   * never written as shown while nothing was (a computer shows it; the engine's one retry – T4181). iOS's answer not known yet
+   * (the first showing asks the user): shown, but false – written as shown only once iOS took it, at the engine's next look
+   * (`lateShown`, a refresh at once), never while it may still refuse (T4193).
    */
   private notifyNow(n: { id: string; title: string; body: string; line: string | null; day: string | null }, onFailed?: () => void): boolean {
-    if (!this.notifyOn || this.noticesBlocked) return false
+    if (!this.notifyOn || this.noticesBlocked === true) return false
+    if (this.lateShown.delete(n.id)) return true
     const at = this.planned.get(n.id)
     if (at != null && at <= this.now()) return true
+    const known = this.noticesBlocked === false
+    if (!known && this.showing.has(n.id)) return false
     const silent = !this.soundHere()
-    void this.d.notifications.show({ key: n.id, title: n.title, body: n.body, silent, line: n.line, day: n.day }).then(
-      (ok) => {
-        this.noticesBlocked = !ok
-        if (!ok) onFailed?.()
-      },
-      (e) => {
-        this.log('warn', 'powiadomienie nie udało się', e)
-        onFailed?.()
-      }
-    )
-    return true
+    if (!known) this.showing.add(n.id)
+    void this.d.notifications
+      .show({ key: n.id, title: n.title, body: n.body, silent, line: n.line, day: n.day })
+      .then(
+        (ok) => {
+          this.noticesBlocked = !ok
+          if (known) {
+            if (!ok) onFailed?.()
+          } else if (ok && this.showing.has(n.id)) {
+            this.lateShown.add(n.id)
+            void this.widget?.refresh()
+          }
+        },
+        (e) => {
+          this.log('warn', 'powiadomienie nie udało się', e)
+          if (known) onFailed?.()
+        }
+      )
+      .finally(() => this.showing.delete(n.id))
+    return known
   }
 
   /** Whether iOS refuses the app's notifications (the opening, the return to the front – the user may change it meanwhile). */
@@ -515,17 +580,26 @@ export class PhoneHost {
     return run
   }
 
-  /** iOS gets the plan; the notices it showed at their moment are remembered a day (`notifyNow` – never twice). */
+  /**
+   * iOS gets the plan; the notices it showed at their moment are remembered a day (`notifyNow` – never twice), kept between
+   * runs of the app (`PLANNED_KEY`, T4198 – iOS may end the app any moment).
+   */
   private async givePlan(list: readonly PlannedNotice[]): Promise<void> {
     await this.d.notifications.plan(list)
     if (!this.folder()) {
       this.planned = new Map()
-      return
+      return this.keepPlanned()
     }
     const now = this.now()
     const next = new Map(list.map((n) => [n.key, n.at]))
     for (const [key, at] of this.planned) if (at <= now && now - at < DAY_MS && !next.has(key)) next.set(key, at)
     this.planned = next
+    return this.keepPlanned()
+  }
+
+  private async keepPlanned(): Promise<void> {
+    const write = this.planned.size ? this.d.kv.set(PLANNED_KEY, JSON.stringify([...this.planned])) : this.d.kv.remove(PLANNED_KEY)
+    await write.catch((e) => this.log('warn', 'plan powiadomień nie zapamiętał się', e))
   }
 
   /** The notices of the next `PLAN_DAYS` days by their plans as the window sees them (your queued edits too); a day not readable – none of it. */
@@ -615,7 +689,7 @@ export class PhoneHost {
 
   /**
    * The days older than the mirror's window (their files in `days/`) whose logs are not here: fetched in this run, in the
-   * mirror already (fetched before, kept when they left the window) – not among them.
+   * mirror already (fetched before, kept when they left the window) and those OneDrive has none of (`noLogs`) – not among them.
    */
   private oldLogDays(): string[] {
     const f = this.folder()
@@ -629,38 +703,71 @@ export class PhoneHost {
         const date = name.replace(/\.json$/, '')
         if (name !== `${date}.json` || !outsideLogWindow(date, today)) continue
         const dir = dayLogDir(date)
-        if (!this.fetchedDirs.has(dir) && !existsSync(`${MIRROR}/${dir}`)) out.push(date)
+        if (!this.noLogs.has(date) && !this.fetchedDirs.has(dir) && !existsSync(`${MIRROR}/${dir}`)) out.push(date)
       }
     }
     return out.sort().reverse()
   }
 
+  /** The older days whose logs are not here (T4190): the line of „Statystyki” („od początku”) and of the search on the phone. */
+  oldLogs(): OldLogs {
+    const days = this.oldFetch && this.oldLeft != null ? this.oldLeft : this.folder() ? this.oldLogDays().length : 0
+    return { days, windowDays: LOG_WINDOW_DAYS, fetching: this.oldFetch != null, error: this.oldError }
+  }
+
   /**
-   * The reads with no bound (statistics „od początku”, the search): the older days' logs fetched in the background, the
-   * newest first; a day not fetched stops it (offline – the next such read goes on). Then the screens read again (T4187).
+   * The user's „Pobierz” (T4190 – never by itself: a read with no bound only says what is missing): the older days' logs
+   * fetched now, the newest first; a day not fetched stops it (said – the next „Pobierz” goes on). A day OneDrive has no logs
+   * of is remembered (`NO_LOGS_KEY`) – never offered again. One fetch at a time (a second ask waits for it); a close of the
+   * folder stops it after the day under way (T4191). Done – the state after it.
    */
-  private backfillLogs(): void {
+  fetchOldLogs(): Promise<OldLogs> {
     const fetch = this.fetchDayLogs
-    if (this.backfill || !fetch) return
+    if (!this.oldFetch && fetch && this.folder()) {
+      this.oldError = null
+      const run: Promise<void> = this.fetchOld(this.gen, fetch).finally(() => {
+        if (this.oldFetch === run) this.oldFetch = null
+        this.oldLeft = null
+        this.oldLogsOut.emit(this.oldLogs())
+      })
+      this.oldFetch = run
+      this.oldLogsOut.emit(this.oldLogs())
+    }
+    return (this.oldFetch ?? Promise.resolve()).then(() => this.oldLogs())
+  }
+
+  private async fetchOld(gen: number, fetch: NonNullable<PhoneHost['fetchDayLogs']>): Promise<void> {
     const days = this.oldLogDays()
-    if (!days.length) return
-    this.backfill = (async () => {
-      let got = 0
-      try {
-        for (const date of days) {
-          const dir = dayLogDir(date)
-          const { failed } = await fetch(dir)
-          if (failed.length > 0) throw new Error(`${failed.length} z logów dnia ${date} odmówione`)
-          this.fetchedDirs.add(dir)
-          got++
+    this.oldLeft = days.length
+    let got = 0
+    let none = false
+    try {
+      for (const date of days) {
+        // The folder closed meanwhile: nothing more of it (its copy goes now).
+        if (gen !== this.gen) return
+        const dir = dayLogDir(date)
+        const { files, failed } = await fetch(dir)
+        if (gen !== this.gen) return
+        // A log refused by OneDrive leaves the day partial: not fetched (T4088) – asked again at the next „Pobierz”.
+        if (failed.length > 0) throw new Error(`${failed.length} z logów dnia ${date} odmówione`)
+        this.fetchedDirs.add(dir)
+        if (files.length) got++
+        else {
+          this.noLogs.add(date)
+          none = true
         }
-      } catch (e) {
-        this.log('warn', 'logi starszych dni niepobrane – dokończę przy następnym odczycie', e)
-      } finally {
-        this.backfill = null
+        this.oldLeft--
+        this.oldLogsOut.emit(this.oldLogs())
       }
-      if (got > 0 && this.folder()) this.dataChanged.emit()
-    })()
+    } catch (e) {
+      if (gen !== this.gen) return
+      this.oldError = OLD_LOGS_FAILED
+      this.log('warn', 'logi starszych dni niepobrane', e)
+    } finally {
+      if (none && gen === this.gen) await this.d.kv.set(NO_LOGS_KEY, JSON.stringify([...this.noLogs])).catch((e) => this.log('warn', 'lista dni bez logów nie zapisała się', e))
+    }
+    // The screens read again (the days' logs came).
+    if (got > 0 && gen === this.gen && this.folder()) this.dataChanged.emit()
   }
 
   // ------------------------------------------------------------------ this phone's preferences
@@ -670,6 +777,8 @@ export class PhoneHost {
     this.prefsOut.emit(next)
     await this.d.kv.set(PREFS_KEY, JSON.stringify(next))
     void this.widget?.refresh()
+    // The kinds of notices switched (`notices`): the plan for iOS made again at once.
+    this.schedulePlan()
     return next
   }
 
@@ -739,16 +848,10 @@ export class PhoneHost {
         await this.ensureLogs(monthDates(String(month)), false)
         return data.monthEvents(month, kinds)
       }),
-      // No bound: the older days' logs come in the background; the search says it is not whole till then (its own note).
-      stats: call(async (period: Parameters<DataApi['stats']>[0]) => {
-        if (period === 'all') this.backfillLogs()
-        return data.stats(period)
-      }),
-      searchDays: call(async () => {
-        this.backfillLogs()
-        const corpus = await data.searchDays()
-        return this.backfill || this.oldLogDays().length ? { ...corpus, complete: false } : corpus
-      }),
+      // No bound (`stats('all')`, `searchDays`): the older days' logs only when the user asks (T4190) – the screens say what is missing.
+      oldLogs: call(() => this.oldLogs()),
+      fetchOldLogs: call(() => this.fetchOldLogs()),
+      onOldLogs: (cb) => this.oldLogsOut.on(cb),
       appInfo: call(() => this.appInfo()),
       setNightInstall: call(() => this.appInfo()),
       prefs: call(() => this.prefs),

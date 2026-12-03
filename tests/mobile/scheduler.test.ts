@@ -78,13 +78,13 @@ describe('harmonogram synchronizacji telefonu', () => {
     sched.start()
     const first = sched.syncNow()
     const second = sched.syncNow()
-    expect(second).toBe(first)
     await vi.advanceTimersByTimeAsync(0)
     expect(engine.runs).toBe(1)
     engine.gate = null
     open()
     await first
-    await vi.advanceTimersByTimeAsync(0)
+    // The one asked for during the run: right after it – its promise with it (T4093).
+    await second
     expect(engine.runs).toBe(2)
   })
 
@@ -138,6 +138,42 @@ describe('harmonogram synchronizacji telefonu', () => {
     expect(engine.runs).toBe(1)
     await vi.advanceTimersByTimeAsync(60_000)
     expect(engine.runs).toBe(1)
+  })
+
+  it('harmonogram zatrzymany: przebieg zamówiony w trakcie ostatniego już nie rusza po nim (przegląd TEL3, runda 2)', async () => {
+    let open!: () => void
+    engine.gate = new Promise<void>((r) => (open = r))
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    const stop = sched.stop()
+    // A caller holding this scheduler from before its stop (the background's last send) asks for a run meanwhile.
+    const late = sched.syncNow()
+    engine.gate = null
+    open()
+    await stop
+    await late
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(engine.runs).toBe(1)
+  })
+
+  it('„teraz” w trakcie przebiegu: obietnica kończy się dopiero z przebiegiem zamówionym, nie z trwającym (przegląd TEL3, runda 2)', async () => {
+    let open1!: () => void
+    let open2!: () => void
+    engine.gate = new Promise<void>((r) => (open1 = r))
+    sched.start()
+    await vi.advanceTimersByTimeAsync(0)
+    let done = false
+    const asked = sched.syncNow().then(() => (done = true))
+    engine.gate = new Promise<void>((r) => (open2 = r))
+    open1()
+    await vi.advanceTimersByTimeAsync(0)
+    // The run in progress ended: the one asked for runs now – the promise waits for it.
+    expect(engine.runs).toBe(2)
+    expect(done).toBe(false)
+    engine.gate = null
+    open2()
+    await asked
+    expect(done).toBe(true)
   })
 
   it('bez sieci: stan „offline” i ponowienia po 10, 30, 60, 120 s – co-30-sekundowe pytanie i zmiana tutaj czekają na przerwę; z siecią – zwykły rytm', async () => {

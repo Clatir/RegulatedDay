@@ -21,10 +21,13 @@ let kv: Map<string, string>
 let phone: typeof PhoneModule
 let host: PhoneHost
 let front: (f: boolean) => void
-/** Requests to OneDrive matching `holdMatch` wait for `hold`. */
+/** Requests to OneDrive matching `holdMatch` (`<method> <url>`) wait for `hold`. */
 let hold: Promise<void> | null
 let holdMatch: RegExp
 let held: number
+/** The plan of notices given to iOS waits for it (null – at once). */
+let planGate: Promise<void> | null
+let plans: number
 /** The folder's start fails (the hub retries by itself). */
 let startFails: boolean
 let reload: ReturnType<typeof vi.fn>
@@ -36,11 +39,20 @@ function platform(): Platform {
     native: false,
     version: '1.48.0',
     kv: { get: async (k) => kv.get(k) ?? null, set: async (k, v) => void kv.set(k, v), remove: async (k) => void kv.delete(k) },
-    notifications: { show: async () => true, plan: async () => undefined, onTap: () => undefined, blocked: async () => false, permission: async () => true },
+    notifications: {
+      show: async () => true,
+      plan: async () => {
+        plans++
+        if (planGate) await planGate
+      },
+      onTap: () => undefined,
+      blocked: async () => false,
+      permission: async () => true
+    },
     openUrl: async () => undefined,
     copyText: async () => undefined,
     graphHttp: async (req: HttpRequest) => {
-      if (hold && holdMatch.test(req.url)) {
+      if (hold && holdMatch.test(`${req.method} ${req.url}`)) {
         held++
         await hold
       }
@@ -103,6 +115,8 @@ beforeEach(async () => {
   hold = null
   holdMatch = /$^/
   held = 0
+  planGate = null
+  plans = 0
   startFails = false
   drive = new FakeDrive()
   const at = Date.now() - 3 * 3_600_000
@@ -264,6 +278,88 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
     await phone.syncNow()
     expect(state().sync).toMatchObject({ state: 'idle', message: null })
     expect(calls).toBe(4)
+  })
+
+  it('tło w trakcie wylogowania: wysłanie „przed tłem” nie idzie zatrzymanym harmonogramem do czyszczonej kopii (przegląd TEL3, runda 2)', async () => {
+    const { SyncScheduler } = await import('../../src/mobile/sync/scheduler')
+    const stop = SyncScheduler.prototype.stop
+    const stopped = new Set<InstanceType<typeof SyncScheduler>>()
+    vi.spyOn(SyncScheduler.prototype, 'stop').mockImplementation(function (this: InstanceType<typeof SyncScheduler>) {
+      stopped.add(this)
+      return stop.call(this)
+    })
+    await connect()
+    let open!: () => void
+    planGate = new Promise<void>((r) => (open = r))
+    const before = plans
+    // Going to the background: the plan of notices for iOS waits – the background's send comes after it.
+    front(false)
+    await vi.waitFor(() => expect(plans).toBe(before + 1))
+    const out = phone.signOut()
+    // The sync stopped, the folder closing (its plan for iOS waits for the one on its way).
+    await vi.waitFor(() => expect(host.hub).toBeNull())
+    const d0 = deltas()
+    open()
+    await out
+    // Whatever run the stopped schedulers still had ends now.
+    for (const s of stopped) await stop.call(s)
+    // Only the last run of signing out (the presence „closed”); nothing over the cleared copy.
+    expect(deltas()).toBe(d0 + 1)
+    expect(host.hasFolder()).toBe(false)
+  })
+
+  it('inny folder: zmiana zrobiona w trakcie trwającego przebiegu idzie z przebiegiem zamówionym – bez fałszywego pytania (przegląd TEL3, runda 2)', async () => {
+    await connect()
+    phone.changeFolder()
+    await vi.waitFor(() => expect(state().found?.length).toBe(2))
+    expect((await host.api.quickAdd('Kupić baterie')).ok).toBe(true)
+    const release = holdRequests(/^PUT .*:\/content/)
+    void phone.syncNow()
+    await vi.waitFor(() => expect(held).toBe(1))
+    expect((await host.api.quickAdd('Kupić mleko')).ok).toBe(true)
+    const chosen = phone.chooseFolder(foundAt(B))
+    release()
+    expect(await chosen).toBe(true)
+    expect(state()).toMatchObject({ discard: null, phase: 'ready', folder: { path: B } })
+    expect(drive.files(A).filter((f) => f.startsWith('requests/'))).toHaveLength(2)
+  })
+
+  it('inny folder bez sieci, gdy czeka tylko obecność telefonu: bez pytania o utratę zmian (przegląd TEL3, runda 2)', async () => {
+    await connect()
+    phone.changeFolder()
+    await vi.waitFor(() => expect(state().found?.length).toBe(2))
+    drive.offline = true
+    await host.folder()!.presence.tick(true)
+    expect(phone.pendingChanges()).toBe(0)
+    expect(await phone.chooseFolder(foundAt(B))).toBe(false)
+    // Nothing of the user's to lose: the copy goes, the first copy of the other one waits for the connection.
+    expect(state()).toMatchObject({ discard: null, phase: 'first-sync', folder: { path: B } })
+  })
+
+  it('ponowne logowanie z ekranu folderu (zmiany czekały na logowanie): zostaje na wyborze folderu, pytanie zdjęte (przegląd TEL3, runda 2)', async () => {
+    await connect()
+    phone.changeFolder()
+    await vi.waitFor(() => expect(state().found?.length).toBe(2))
+    phone.usePhone.setState({ discard: { id: foundAt(B).id, pending: 2 } })
+    expect(await phone.signIn()).toBe(true)
+    expect(state()).toMatchObject({ phase: 'folder', discard: null, back: true })
+    expect(host.hub?.status).toBe('open')
+  })
+
+  it('folder, który nie otworzył się: „Inny folder” → „Wróć” i ten sam folder wybrany jeszcze raz zostawiają komunikat (przegląd TEL3, runda 2)', async () => {
+    startFails = true
+    await signedIn()
+    expect(await phone.chooseFolder(foundAt(A))).toBe(false)
+    const message = state().message
+    expect(message).toMatch(/Folder danych nie otworzył się/)
+    phone.changeFolder()
+    expect(state().back).toBe(true)
+    phone.backToFolder()
+    expect(state()).toMatchObject({ phase: 'ready', message })
+    phone.changeFolder()
+    await vi.waitFor(() => expect(state().found?.length).toBe(2))
+    await phone.chooseFolder(foundAt(A))
+    expect(state()).toMatchObject({ phase: 'ready', message })
   })
 
   it('synchronizacja zastąpiona przed wczytaniem stanu (wylogowanie): nie rusza potem sama', async () => {

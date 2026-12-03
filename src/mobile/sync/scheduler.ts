@@ -120,13 +120,15 @@ export class SyncScheduler {
   /**
    * One run now (a run in progress: another right after it). `force` – the start, the return to the front, the user's
    * „now”, signing in again: right after a failed run too; the interval's, a change's and the retry's own runs asked for
-   * meanwhile go after the pause a failed run set (T4089, T4092).
+   * meanwhile go after the pause a failed run set (T4089, T4092). Done once the run asked for ended – asked during
+   * another, the one after it (what changed meanwhile went up, T4093); none follows a stopped scheduler's run (T4093).
    */
   syncNow(force = true): Promise<void> {
     if (this.running) {
       this.again = true
       if (force) this.againForced = true
-      return this.running
+      // The run started after this one (in its end, below) – or none (stopped, a pause after a failure).
+      return this.running.then(() => this.running ?? undefined)
     }
     this.running = this.run().finally(() => {
       this.running = null
@@ -134,9 +136,11 @@ export class SyncScheduler {
       const forced = this.againForced
       this.again = false
       this.againForced = false
+      // Stopped meanwhile (the background, the folder forgotten): a run asked for by one who held it before never starts.
+      if (this.stopped) return
       if (forced) void this.syncNow(true)
       // A failed run set a pause: the run asked for meanwhile goes with its retry (the timer at `nextAllowedAt`).
-      else if (!this.stopped && Date.now() >= this.nextAllowedAt) void this.syncNow(false)
+      else if (Date.now() >= this.nextAllowedAt) void this.syncNow(false)
     })
     return this.running
   }

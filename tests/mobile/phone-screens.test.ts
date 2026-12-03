@@ -64,11 +64,13 @@ describe('ekrany połączenia telefonu (przegląd TEL3)', () => {
   it('inny folder z niewysłanymi zmianami: liczba zmian i „Połącz – N zmian przepadnie” (potwierdzenie); „Wróć” do otwartego folderu', () => {
     const a = folder('A', 'Dokumenty/Regulated Day')
     const b = folder('B', 'Archiwum/RD stary')
-    usePhone.setState({ phase: 'folder', account: 'konto@example.com', folder: { id: 'A', name: a.name, path: a.path }, found: [a, b], searching: false, busy: false, message: null, discard: { id: 'B', pending: 3 }, back: true })
+    usePhone.setState({ phase: 'folder', account: 'konto@example.com', folder: { id: 'A', name: a.name, path: a.path }, found: [a, b], searching: false, busy: false, message: null, discard: null, back: true, sync: { ...SYNC, state: 'offline', message: null } })
     render(FolderScreen)
     // The folder open is the one marked: no question for it.
     expect(byId('phone-folder-discard')).toBeNull()
     act(() => byId('phone-folder-1')!.click())
+    // „Połącz” with changes that could not go up: asked.
+    act(() => usePhone.setState({ discard: { id: 'B', pending: 3 } }))
     expect(byId('phone-folder-pending')?.textContent).toContain('czeka 3 zmian')
     expect(byId('phone-folder-discard')?.textContent).toBe('Połącz – 3 zmian przepadnie')
     act(() => byId('phone-folder-discard')!.click())
@@ -77,5 +79,37 @@ describe('ekrany połączenia telefonu (przegląd TEL3)', () => {
     expect(backToFolder).toHaveBeenCalledOnce()
     act(() => usePhone.setState({ back: false }))
     expect(byId('phone-folder-back')).toBeNull()
+  })
+
+  it('pytanie o utratę zmian: „Spróbuj ponownie” – ten sam folder bez odrzucania; dotknięcie karty folderu zdejmuje pytanie (przegląd TEL3, runda 2)', () => {
+    const a = folder('A', 'Dokumenty/Regulated Day')
+    const b = folder('B', 'Archiwum/RD stary')
+    usePhone.setState({ phase: 'folder', account: 'konto@example.com', folder: { id: 'A', name: a.name, path: a.path }, found: [a, b], searching: false, busy: false, message: null, discard: null, back: true, sync: { ...SYNC, state: 'offline', message: null } })
+    render(FolderScreen)
+    act(() => byId('phone-folder-1')!.click())
+    act(() => usePhone.setState({ discard: { id: 'B', pending: 2 } }))
+    expect(byId('phone-folder-pending')?.textContent).toBe('Na telefonie czeka 2 zmian, których nie udało się wysłać na OneDrive. Po zmianie folderu przepadną – połącz się z internetem i spróbuj ponownie albo zostań przy obecnym folderze.')
+    expect(byId('phone-folder-retry')?.textContent).toBe('Spróbuj ponownie')
+    act(() => byId('phone-folder-retry')!.click())
+    expect(chooseFolder).toHaveBeenCalledWith(b)
+    // Another card touched: the question goes – asked again once a folder is chosen.
+    act(() => byId('phone-folder-0')!.click())
+    expect(usePhone.getState().discard).toBeNull()
+    expect(byId('phone-folder-pending')).toBeNull()
+    expect(byId('phone-folder-connect')).not.toBeNull()
+  })
+
+  it('pytanie o utratę zmian przy wygasłym logowaniu: „Zaloguj ponownie” zamiast odrzucenia zmian (przegląd TEL3, runda 2)', () => {
+    const a = folder('A', 'Dokumenty/Regulated Day')
+    const b = folder('B', 'Archiwum/RD stary')
+    usePhone.setState({ phase: 'folder', account: 'konto@example.com', folder: { id: 'A', name: a.name, path: a.path }, found: [a, b], searching: false, busy: false, message: null, discard: null, back: true, sync: { ...SYNC, state: 'auth', message: 'Zaloguj się ponownie do OneDrive (Ustawienia telefonu).' } })
+    render(FolderScreen)
+    act(() => byId('phone-folder-1')!.click())
+    act(() => usePhone.setState({ discard: { id: 'B', pending: 4 } }))
+    expect(byId('phone-folder-pending')?.textContent).toBe('Na telefonie czeka 4 zmian, których nie udało się wysłać na OneDrive. Zaloguj się ponownie, żeby wysłać zmiany.')
+    expect(byId('phone-folder-discard')).toBeNull()
+    expect(byId('phone-folder-signin')?.textContent).toBe('Zaloguj ponownie')
+    act(() => byId('phone-folder-signin')!.click())
+    expect(signIn).toHaveBeenCalledOnce()
   })
 })

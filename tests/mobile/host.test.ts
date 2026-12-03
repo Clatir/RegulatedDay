@@ -34,6 +34,10 @@ let host: PhoneHost | null
 let allowed: boolean
 /** Showings of a notification that fail (an error of iOS). */
 let failShow: number
+/** iOS's answer whether the app's notifications are refused waits for it (null – at once). */
+let blockedGate: Promise<void> | null
+/** A showing of a notification waits for it (null – at once). */
+let showGate: Promise<void> | null
 let logged: string[]
 
 const store = (): KeyValue => ({ get: async (k) => kv.get(k) ?? null, set: async (k, v) => void kv.set(k, v), remove: async (k) => void kv.delete(k) })
@@ -50,13 +54,17 @@ function makeHost(startWith: (o: ServiceOptions) => Promise<DataService> = start
     kv: store(),
     notifications: {
       show: async (n) => {
+        if (showGate) await showGate
         if (failShow > 0 && failShow--) throw new Error('iOS: błąd pokazania')
         if (allowed) shown.push(n)
         return allowed
       },
       plan: async (list) => void planned.push([...list]),
       onTap: () => undefined,
-      blocked: async () => !allowed
+      blocked: async () => {
+        if (blockedGate) await blockedGate
+        return !allowed
+      }
     },
     openUrl: async () => undefined,
     copyText: async () => undefined,
@@ -76,6 +84,13 @@ async function openHost(): Promise<PhoneHost> {
   return h
 }
 
+/** The app killed by iOS: nothing of the host closed (no `close`) – its folder only let go for the next start of this test. */
+async function crash(h: PhoneHost): Promise<void> {
+  await h.toBackground()
+  h.widget!.stop()
+  await h.hub!.close('quit')
+}
+
 const own = () => JSON.parse(dec.decode(vfs.get(absOf(paths.presence('iphone-a1b2c3')))!.data!)) as { state: string; lastPresence: number; device: string }
 
 beforeEach(async () => {
@@ -86,6 +101,8 @@ beforeEach(async () => {
   host = null
   allowed = true
   failShow = 0
+  blockedGate = null
+  showGate = null
   logged = []
   drive = new FakeDrive()
   drive.put(`${FOLDER}/rd.json`, JSON.stringify({ schema: 1, settings: [] }))
@@ -219,7 +236,7 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
     const asked: string[] = []
     h.fetchDayLogs = async (dir) => {
       asked.push(dir)
-      return { failed: [] }
+      return { files: [], failed: [] }
     }
     await h.api.dayData(old)
     await h.api.dayData(old)
@@ -235,7 +252,7 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
     const refused: string[] = []
     h.fetchDayLogs = async (dir) => {
       refused.push(dir)
-      return { failed: [{ rel: `${dir}/pcb.jsonl` }] }
+      return { files: [], failed: [{ rel: `${dir}/pcb.jsonl` }] }
     }
     const oldest = addDays(DAY, -300)
     await expect(h.api.dayData(oldest)).rejects.toThrow('połącz się z internetem')
@@ -339,7 +356,7 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
     const asked: string[] = []
     h.fetchDayLogs = async (dir) => {
       asked.push(dir)
-      return { failed: [] }
+      return { files: [], failed: [] }
     }
     await h.api.ritual(old)
     await h.api.casesRitual(addDays(old, -1))
@@ -354,9 +371,9 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
     await expect(h.api.ritual(addDays(DAY, -200))).resolves.toBeDefined()
   })
 
-  it('szukanie i statystyki „od początku”: logi starych dni pobierane w tle – wynik szukania niepełny, póki trwa (przegląd TEL3)', async () => {
-    const old = addDays(DAY, -150)
-    drive.put(`${FOLDER}/${paths.day(old)}`, JSON.stringify({ schema: 1, date: old, wakeMin: 420, blocks: [] }))
+  it('zamknięcie folderu w trakcie pobierania logów starszych dni: przerywa je i czeka na pobierany dzień – nic dalej (przegląd TEL3, runda 2)', async () => {
+    const days = [addDays(DAY, -150), addDays(DAY, -151)]
+    for (const d of days) drive.put(`${FOLDER}/${paths.day(d)}`, JSON.stringify({ schema: 1, date: d, wakeMin: 420, blocks: [] }))
     const h = await openHost()
     const asked: string[] = []
     let release!: () => void
@@ -364,14 +381,142 @@ describe('PhoneHost – window.rd telefonu nad lustrem OneDrive', () => {
     h.fetchDayLogs = async (dir) => {
       asked.push(dir)
       await gate
-      return { failed: [] }
+      return { files: [], failed: [] }
     }
-    expect((await h.api.searchDays()).complete).toBe(false)
-    await h.api.stats('all')
-    expect(asked).toEqual([dayLogDir(old)])
+    void h.api.fetchOldLogs!()
+    await vi.waitFor(() => expect(asked).toHaveLength(1))
+    let closed = false
+    const closing = h.close().then(() => (closed = true))
+    // The folder closed and its plan for iOS emptied – the close still waits for the day being fetched.
+    await vi.waitFor(() => expect(planned.at(-1)).toEqual([]))
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+    expect(closed).toBe(false)
     release()
-    await vi.waitFor(async () => expect((await h.api.searchDays()).complete).toBe(true))
-    expect(asked).toEqual([dayLogDir(old)])
+    await closing
+    expect(asked).toEqual([dayLogDir(days[0]!)])
+    expect(kv.has('rd.phone.noLogs')).toBe(false)
+  })
+
+  it('starsze dni tylko na żądanie: statystyki i szukanie niczego nie pobierają; „Pobierz” – logi przychodzą, dni bez logów zapamiętane (przegląd TEL3, runda 2)', async () => {
+    const withLogs = addDays(DAY, -150)
+    const without = addDays(DAY, -160)
+    for (const d of [withLogs, without, addDays(DAY, -10)]) drive.put(`${FOLDER}/${paths.day(d)}`, JSON.stringify({ schema: 1, date: d, wakeMin: 420, blocks: [] }))
+    const logRel = paths.log(withLogs, 'pca')
+    drive.put(`${FOLDER}/${logRel}`, `${JSON.stringify({ k: 'app.start', at: placeLogical(withLogs, 8 * 60) })}\n`)
+    const h = await openHost()
+    const asked: string[] = []
+    h.fetchDayLogs = async (dir) => {
+      asked.push(dir)
+      return engine.fetchDir(dir)
+    }
+    await h.api.stats('all')
+    expect((await h.api.searchDays()).complete).toBe(true)
+    expect(asked).toEqual([])
+    expect(await h.api.oldLogs!()).toEqual({ days: 2, windowDays: 98, fetching: false, error: null })
+    // No connection: said, the days stay to be fetched.
+    h.fetchDayLogs = async () => {
+      throw new Error('offline')
+    }
+    expect(await h.api.fetchOldLogs!()).toMatchObject({ days: 2, fetching: false, error: expect.stringMatching(/połącz się z internetem/) })
+    h.fetchDayLogs = async (dir) => {
+      asked.push(dir)
+      return engine.fetchDir(dir)
+    }
+    const seen: Array<{ days: number; fetching: boolean }> = []
+    h.api.onOldLogs!((s) => seen.push(s))
+    expect(await h.api.fetchOldLogs!()).toEqual({ days: 0, windowDays: 98, fetching: false, error: null })
+    expect(asked).toEqual([dayLogDir(withLogs), dayLogDir(without)])
+    expect(vfs.get(absOf(logRel))?.data).toBeTruthy()
+    expect(seen[0]).toMatchObject({ fetching: true })
+    expect(seen.at(-1)).toMatchObject({ days: 0, fetching: false })
+    expect(JSON.parse(kv.get('rd.phone.noLogs')!)).toEqual([without])
+    // The next start: the day OneDrive has no logs of is not asked about again.
+    await crash(h)
+    const again = makeHost()
+    await again.load()
+    expect(await again.open()).toBe(true)
+    expect(await again.api.oldLogs!()).toMatchObject({ days: 0 })
+  })
+
+  it('iOS jeszcze nie powiedział, czy powiadomienia wolno: odmowa przy pierwszym pokazaniu nie zapisuje „pokazane” (przegląd TEL3, runda 2)', async () => {
+    allowed = false
+    let answer!: () => void
+    blockedGate = new Promise<void>((r) => (answer = r))
+    const h = await openHost()
+    now = placeLogical(DAY, 15 * 60 + 26)
+    await h.check()
+    await h.widget!.refresh()
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+    expect(await start5Shown(h)).toEqual([])
+    answer()
+    await h.widget!.refresh()
+    expect(await start5Shown(h)).toEqual([])
+    expect(shown).toEqual([])
+  })
+
+  it('iOS jeszcze nie powiedział, a pokazanie się udało: zapisane jako pokazane raz, bez drugiego pokazania (przegląd TEL3, runda 2)', async () => {
+    blockedGate = new Promise<void>(() => undefined)
+    let show!: () => void
+    showGate = new Promise<void>((r) => (show = r))
+    const h = await openHost()
+    now = placeLogical(DAY, 15 * 60 + 26)
+    await h.check()
+    await h.widget!.refresh()
+    // A refresh while iOS asks the user (the first showing on its way): no second showing.
+    now += 15_000
+    await h.widget!.refresh()
+    expect(await start5Shown(h)).toEqual([])
+    show()
+    await vi.waitFor(async () => expect(await start5Shown(h)).toHaveLength(1))
+    now += 15_000
+    await h.widget!.refresh()
+    expect(shown.map((n) => n.key)).toEqual([expect.stringContaining(':start5:s1:')])
+    expect(await start5Shown(h)).toHaveLength(1)
+  })
+
+  it('powiadomienie zaplanowane dla iOS i pokazane przez niego: po zimnym starcie aplikacji nie drugi raz (przegląd TEL3, runda 2)', async () => {
+    const h = await openHost()
+    expect((await h.planNotices()).some((n) => n.key.includes(':start5:s1:'))).toBe(true)
+    // The app killed by iOS (nothing closed); started again just after iOS showed the notice at its moment (15:25).
+    await crash(h)
+    now = placeLogical(DAY, 15 * 60 + 25) + 10_000
+    const again = makeHost()
+    await again.load()
+    expect(await again.open()).toBe(true)
+    await again.check()
+    // Settled after the start (3 min, the folder scanned and quiet) – the session's „za 5 min” still holds.
+    now += 3 * 60_000 + 10_000
+    await again.check()
+    await again.widget!.refresh()
+    expect(await start5Shown(again)).toHaveLength(1)
+    expect(shown).toEqual([])
+  })
+
+  it('przełącznik rodzaju powiadomień (Ustawienia – powiadomienia) od razu przeplanowuje powiadomienia iOS (przegląd TEL3, runda 2)', async () => {
+    await openHost()
+    // The plan of the opening given (its own moment after the start).
+    await vi.waitFor(() => expect(planned.at(-1)?.length).toBeGreaterThan(0), { timeout: 5000 })
+    const given = planned.length
+    await host!.api.setPrefs({ notices: { ...host!.prefs.notices, start5: false } })
+    await vi.waitFor(() => expect(planned.length).toBeGreaterThan(given), { timeout: 5000 })
+    expect(planned.at(-1)).toEqual([])
+  })
+
+  it('obecność „used” odświeżana z zapasem wobec minuty `hub.seen`: zegar folderu chwilę za timerem nie przesuwa jej o drugie 30 s (przegląd TEL3, runda 2)', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const h = await openHost()
+      const first = h.folder()!.presence.own.lastPresence!
+      // The timer's 30 s come a moment before the folder's clock has them.
+      now = first + USE_EVERY_MS - 10
+      await vi.advanceTimersByTimeAsync(USE_EVERY_MS)
+      now = first + USE_EVERY_MS + USE_EVERY_MS / 2 - 10
+      await vi.advanceTimersByTimeAsync(USE_EVERY_MS / 2)
+      // Refreshed by then – never older than 45 s before it is (well within the minute of `hub.seen`).
+      expect(h.folder()!.presence.own.lastPresence).toBe(now)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('obecność „used” co 30 s zegarem folderu: pytanie zobaczone w oknie zapisuje się mimo różnicy zegarów (przegląd TEL3)', async () => {

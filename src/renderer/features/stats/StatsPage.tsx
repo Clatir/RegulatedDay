@@ -12,6 +12,7 @@ import { categoryName, personName } from '@shared/model/rd'
 import { settingsOn } from '@shared/model/settings'
 import { logicalDayOf } from '@shared/time/day'
 import { useCompact } from '../../components/compact'
+import { OldLogsLine } from '../../components/OldLogsLine'
 import { EmptyState, Section, Segmented } from '../../components/ui'
 import { useData } from '../../store/data'
 import { BarChart, BoundaryChart } from './Charts'
@@ -141,6 +142,8 @@ export function StatsPage() {
         <span className="text-[14px] font-medium">Statystyki</span>
         <Segmented value={period} options={PERIOD_OPTIONS} onChange={setPeriod} aria-label="Okres" data-testid="stats-period" />
       </div>
+      {/* The phone (T4190): the older days' logs only on OneDrive – said, fetched on „Pobierz”; then counted again. */}
+      {compact && period === 'all' && <OldLogsLine onFetched={() => setTries((x) => x + 1)} testId="stats-old-logs" />}
       {loaded === 'failed' && (
         <div className="flex items-center gap-2 text-[12.5px]" data-testid="stats-failed">
           <span className="text-muted">Nie da się teraz policzyć statystyk.</span>

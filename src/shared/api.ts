@@ -533,6 +533,18 @@ export interface SearchCorpus {
   complete: boolean
 }
 
+/**
+ * The phone (T4190): the days older than its copy's window of logs (`windowDays`) whose logs are on OneDrive only – their
+ * statistics „od początku” and their search lack them till the user fetches them („Pobierz”).
+ */
+export interface OldLogs {
+  days: number
+  windowDays: number
+  fetching: boolean
+  /** The last fetch stopped (no connection, a log refused): why. */
+  error: string | null
+}
+
 /** A day for the main window: its file, the next day's (its wake sets the bedtime) and the log of every computer. */
 export interface DayData {
   date: string
@@ -1128,6 +1140,12 @@ export interface RdApi {
   durationHistory(): Promise<DurationHistory>
   /** The blocks of all days with files, past and coming, for the global search (Ctrl K); read when the palette opens. */
   searchDays(): Promise<SearchCorpus>
+  /** Only the phone (T4190; a computer has none): the older days whose logs are not on it. */
+  oldLogs?(): Promise<OldLogs>
+  /** Only the phone: those logs fetched now (the user's „Pobierz”); the state once done. */
+  fetchOldLogs?(): Promise<OldLogs>
+  /** Only the phone: their state as it changes (the fetch's start, each day, its end). */
+  onOldLogs?(cb: (s: OldLogs) => void): () => void
   /**
    * The week of a date (D356, „Tydzień”): its seven days from Monday on one axis – each with its type, blocks (the plan;
    * days gone by – as it was), boundary and regeneration against the minimum; only a view.
