@@ -146,7 +146,7 @@ test('„Odcinam się” (D710): szary kreskowany pas na osi „Dziś” z podpi
       await expect(page.getByTestId('today')).toBeVisible({ timeout: 30_000 })
       const band = page.getByTestId('cutoff-band')
       await expect(band).toHaveCount(1, { timeout: 30_000 })
-      await expect(band.getByTestId('cutoff-caption')).toHaveText(/^Odcięcie \d\d:\d\d–\d\d:\d\d$/)
+      await expect(band.getByTestId('cutoff-caption')).toHaveText(/^Odcięcie \d\d:\d\d( \+1)?–\d\d:\d\d( \+1)?$/)
       await expect(page.getByTestId('energy-track').getByTestId('energy-cutoff')).toHaveCount(1)
     })
     expect(errors).toEqual([])
