@@ -426,3 +426,7 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4272 | `PhoneScroll` (Tydzień na telefonie) ma stałą wysokość `PHONE_SCROLL_HEIGHT`; nagłówek dni `sticky` w tym kontenerze. |
 | T4273 | Wybór ze zwiniętego spisu ustawień: zamknij, potem przewiń po `requestAnimationFrame`. |
 | T4274 | Tło szukania nie zamyka go w trybie kompaktowym. |
+| T4340 | Źródło AltStore telefonu: `scripts/altstore-source.mjs` (wzór FI), bundle `app.regulatedday.ios`, adres `…/releases/latest/download/altstore.json`, `.ipa` jako `Regulated-Day.ipa` w wydaniu `v<wersja>`. |
+| T4341 | Zadanie CI `ios-release` (po `windows` i `ios`, push na gałąź domyślną) dołącza `.ipa`, `altstore.json` i sumę do wydania zadania `windows`; manifest aktualizacji PC bez zmian; pomija wydanie, które ma już `.ipa`. |
+| T4342 | `ios-release` odmawia (czerwone) przy pustym lub niepoprawnym `RD_CLIENT_ID` – `.ipa` bez rejestracji Azure nie zaloguje się do OneDrive; po ustawieniu zmiennej – ponowny przebieg. Zmienna musi być ustawiona przed scaleniem PR wydania telefonu. |
+| T4343 | Odbiór telefonu: sekcja „Telefon (ciąg telefonu)” w `docs/odbior.md` (TEL-1.1…TEL-7.1); instrukcja instalacji i rejestracji Azure – `docs/iphone.md`. |
