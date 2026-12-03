@@ -1,9 +1,9 @@
 // adapted from FI src/mobile/app/Shell.tsx @ adfd8dd
 /**
  * The phone's window (TEL3, TEL4): the computers' main window (`App`) in one narrow column (`CompactContext` – no side menu), a thin
- * line with the sync, the banner of versions (D810, D815 – a warning, saving goes on) and the menu at the bottom (D813): Dziś ·
- * Tydzień · „+” (the quick entry as a sheet from the bottom – the protocol of the computers' „Do skrzynki”) · Sprawy · Więcej (the
- * other screens, the phone's own settings, the search). The window stays mounted under „Więcej” and the settings: its state
+ * line with the sync, the banner of versions (D810, D815 – a warning, saving goes on) and the menu at the bottom (D813, D823): Dziś ·
+ * Tydzień · „+” (the quick entry as a sheet from the bottom – the protocol of the computers' „Do skrzynki”) · Sprawy · Szukaj (the
+ * palette on the full screen) · Więcej (the other screens and the phone's own settings). The window stays mounted under „Więcej” and the settings: its state
  * (the day shown, an open panel) is kept.
  */
 import { useEffect, type ReactNode } from 'react'
@@ -15,7 +15,7 @@ import { Toasts } from '@renderer/components/Toasts'
 import { cx } from '@renderer/components/ui'
 import { commitActiveField } from '@renderer/lib/commit'
 import { installEscape, useEscapeLayer } from '@renderer/lib/escape'
-import { openSearch } from '@renderer/features/search/searchStore'
+import { openSearch, useSearch } from '@renderer/features/search/searchStore'
 import { loadData } from '@renderer/store/data'
 import { loadMachinePrefs } from '@renderer/store/machine'
 import { loadUpdate } from '@renderer/store/update'
@@ -55,6 +55,12 @@ export function goPage(page: Page): void {
   if (here && !inFront) return
   if (page === 'today' && here) openDay(null)
   else navigate(page)
+}
+
+/** „Szukaj” of the menu (D823): the window comes to the front, the palette opens over it – from any tab. */
+export function showSearch(): void {
+  setPhoneTab('main')
+  openSearch()
 }
 
 export const openQuick = (): void => {
@@ -99,7 +105,7 @@ function VersionBanner() {
 }
 
 const ICON = { width: 22, height: 22, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
-const ICONS: Record<'today' | 'week' | 'requests' | 'more', ReactNode> = {
+const ICONS: Record<'today' | 'week' | 'requests' | 'search' | 'more', ReactNode> = {
   today: (
     <svg {...ICON}>
       <circle cx="12" cy="12" r="4" />
@@ -118,6 +124,12 @@ const ICONS: Record<'today' | 'week' | 'requests' | 'more', ReactNode> = {
       <path d="m3.5 7 1.2 1.2L6.8 6M3.5 12l1.2 1.2L6.8 11M3.5 17l1.2 1.2L6.8 16" />
     </svg>
   ),
+  search: (
+    <svg {...ICON}>
+      <circle cx="10.5" cy="10.5" r="6" />
+      <path d="m15 15 5 5" />
+    </svg>
+  ),
   more: (
     <svg {...ICON}>
       <circle cx="5.5" cy="12" r="1.2" />
@@ -129,9 +141,9 @@ const ICONS: Record<'today' | 'week' | 'requests' | 'more', ReactNode> = {
 
 function NavButton({ active, onClick, label, icon, testId }: { active: boolean; onClick: () => void; label: string; icon: ReactNode; testId: string }) {
   return (
-    <button className={cx('flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px]', active ? 'text-lamp' : 'text-muted')} onClick={onClick} data-testid={testId} aria-current={active ? 'page' : undefined}>
+    <button className={cx('flex min-h-[52px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px]', active ? 'text-lamp' : 'text-muted')} onClick={onClick} data-testid={testId} aria-current={active ? 'page' : undefined}>
       {icon}
-      {label}
+      <span className="whitespace-nowrap">{label}</span>
     </button>
   )
 }
@@ -140,17 +152,19 @@ function BottomNav() {
   const tab = usePhoneTab((s) => s.tab)
   const page = useUi((s) => s.page)
   const onWindow = tab === 'main'
+  const searching = useSearch((s) => s.open)
   return (
     <nav className="flex shrink-0 items-stretch border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]" data-testid="phone-nav">
       <NavButton active={onWindow && page === 'today'} onClick={() => goPage('today')} label={PAGE_LABEL.today} icon={ICONS.today} testId="phone-nav-today" />
       <NavButton active={onWindow && page === 'week'} onClick={() => goPage('week')} label={PAGE_LABEL.week} icon={ICONS.week} testId="phone-nav-week" />
-      <div className="flex w-[72px] shrink-0 items-center justify-center">
+      <div className="flex w-[56px] shrink-0 items-center justify-center">
         <button className="flex h-[48px] w-[48px] items-center justify-center rounded-full border border-lamp/60 bg-lamp-soft text-[28px] leading-none text-lamp" onClick={openQuick} aria-label="Szybki wpis do Skrzynki" data-testid="phone-nav-quick">
           +
         </button>
       </div>
       <NavButton active={onWindow && page === 'requests'} onClick={() => goPage('requests')} label={PAGE_LABEL.requests} icon={ICONS.requests} testId="phone-nav-requests" />
-      <NavButton active={!onWindow || !NAV_PAGES.includes(page)} onClick={() => setPhoneTab('more')} label="Więcej" icon={ICONS.more} testId="phone-nav-more" />
+      <NavButton active={searching} onClick={showSearch} label={SEARCH_LABEL} icon={ICONS.search} testId="phone-nav-search" />
+      <NavButton active={!searching && (!onWindow || !NAV_PAGES.includes(page))} onClick={() => setPhoneTab('more')} label="Więcej" icon={ICONS.more} testId="phone-nav-more" />
     </nav>
   )
 }
@@ -163,7 +177,7 @@ function MoreItem({ onClick, label, testId }: { onClick: () => void; label: stri
   )
 }
 
-/** „Więcej”: the screens that are not in the menu, the phone's settings and the search. */
+/** „Więcej”: the screens that are not in the menu and the phone's settings (the search has its own place, D823). */
 function MoreScreen() {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto" data-testid="phone-more">
@@ -171,14 +185,6 @@ function MoreScreen() {
         <MoreItem key={p} onClick={() => goPage(p)} label={PAGE_LABEL[p]} testId={`phone-more-${p}`} />
       ))}
       <MoreItem onClick={() => setPhoneTab('phone')} label="Telefon" testId="phone-more-phone" />
-      <MoreItem
-        onClick={() => {
-          setPhoneTab('main')
-          openSearch()
-        }}
-        label={SEARCH_LABEL}
-        testId="phone-more-search"
-      />
     </div>
   )
 }

@@ -1,4 +1,4 @@
-// The phone's „Dziś” and shell (TEL4, D813): the bottom menu (Dziś · Tydzień · „+” · Sprawy · Więcej), the block's panel as a sheet from
+// The phone's „Dziś” and shell (TEL4, D813): the bottom menu (Dziś · Tydzień · „+” · Sprawy · Szukaj · Więcej, D823), the block's panel as a sheet from
 // the bottom, the quick entry as a sheet, the folded „Dzień” under the axis, the heading in two lines and nothing wider than the screen
 // at 375 px (an iPhone SE). `RD_SHOTS=<folder>` also saves a screenshot of every state (for the graphic summary).
 import { expect, test, type Page } from '@playwright/test'
@@ -72,14 +72,14 @@ const logs = () =>
     .map((f) => srv.drive.read(`${FOLDER}/${f}`) ?? '')
     .join('\n')
 
-test('dolne menu: Dziś · Tydzień · Sprawy · Więcej (reszta ekranów i Telefon), pozycja aktywna podświetlona', async ({ page }) => {
+test('dolne menu: Dziś · Tydzień · + · Sprawy · Szukaj · Więcej (reszta ekranów i Telefon), pozycja aktywna podświetlona', async ({ page }) => {
   await prepare(page)
   await connect(page)
   const nav = page.getByTestId('phone-nav')
-  await expect(nav.getByRole('button')).toHaveText(['Dziś', 'Tydzień', '+', 'Sprawy', 'Więcej'])
+  await expect(nav.getByRole('button')).toHaveText(['Dziś', 'Tydzień', '+', 'Sprawy', 'Szukaj', 'Więcej'])
   await expect(page.getByTestId('phone-nav-today')).toHaveAttribute('aria-current', 'page')
   // Every place of the menu is a finger's size (≥ 44 px), above the home indicator's area.
-  for (const id of ['phone-nav-today', 'phone-nav-week', 'phone-nav-quick', 'phone-nav-requests', 'phone-nav-more']) {
+  for (const id of ['phone-nav-today', 'phone-nav-week', 'phone-nav-quick', 'phone-nav-requests', 'phone-nav-search', 'phone-nav-more']) {
     const box = (await page.getByTestId(id).boundingBox())!
     expect(box.height, id).toBeGreaterThanOrEqual(44)
     expect(box.width, id).toBeGreaterThanOrEqual(44)
@@ -93,19 +93,21 @@ test('dolne menu: Dziś · Tydzień · Sprawy · Więcej (reszta ekranów i Tele
   await expect(page.getByTestId('requests')).toBeVisible()
   await expect(page.getByTestId('phone-nav-requests')).toHaveAttribute('aria-current', 'page')
   await shot(page, 'requests')
-  // „Więcej”: the screens that are not in the menu, the phone's settings, the search.
+  // „Więcej”: the screens that are not in the menu and the phone's settings (the search has its own place, D823).
   await page.getByTestId('phone-nav-more').click()
   await expect(page.getByTestId('phone-nav-more')).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByTestId('phone-more').getByRole('button')).toHaveText(['Kalendarz', 'Statystyki', 'Szablony', 'Rutyny', 'Pokój', 'Historia', 'Ustawienia', 'Telefon', 'Szukaj'])
+  await expect(page.getByTestId('phone-more').getByRole('button')).toHaveText(['Kalendarz', 'Statystyki', 'Szablony', 'Rutyny', 'Pokój', 'Historia', 'Ustawienia', 'Telefon'])
+  await expect(page.getByTestId('phone-more-search')).toHaveCount(0)
   await shot(page, 'more')
   await page.getByTestId('phone-more-calendar').click()
   await expect(page.getByTestId('page-calendar')).toBeVisible()
   await expect(page.getByTestId('phone-nav-more')).toHaveAttribute('aria-current', 'page')
-  await page.getByTestId('phone-nav-more').click()
-  await page.getByTestId('phone-more-search').click()
+  // „Szukaj” from the menu – also from „Więcej”: the palette on the full screen; the menu's place is active while it is open.
+  await page.getByTestId('phone-nav-search').click()
   await expect(page.getByRole('dialog', { name: 'Szukaj' })).toBeVisible()
   await shot(page, 'search')
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Szukaj' })).toHaveCount(0)
   await page.getByTestId('phone-nav-more').click()
   await page.getByTestId('phone-more-phone').click()
   await expect(page.getByTestId('phone-settings')).toBeVisible()
@@ -114,6 +116,67 @@ test('dolne menu: Dziś · Tydzień · Sprawy · Więcej (reszta ekranów i Tele
   await page.getByTestId('phone-nav-today').click()
   await expect(page.getByTestId('block-pcblock')).toBeVisible()
   await expect(page.getByTestId('phone-nav-today')).toHaveAttribute('aria-current', 'page')
+})
+
+test('„Szukaj” w dolnym menu (D823): otwiera paletę na pełnym ekranie, jest aktywne, gdy paleta otwarta; sześć pozycji, podpisy w jednej linii i bez poziomego przewijania na 375 i 390 px', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  const IDS = ['phone-nav-today', 'phone-nav-week', 'phone-nav-quick', 'phone-nav-requests', 'phone-nav-search', 'phone-nav-more']
+  for (const size of [{ width: 375, height: 667 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(size)
+    const nav = (await page.getByTestId('phone-nav').boundingBox())!
+    expect(nav.width, 'the menu is the screen wide').toBe(size.width)
+    let right = 0
+    for (const id of IDS) {
+      const box = (await page.getByTestId(id).boundingBox())!
+      expect(box.width, `${id} at ${size.width}`).toBeGreaterThanOrEqual(44)
+      expect(box.height, `${id} at ${size.width}`).toBeGreaterThanOrEqual(44)
+      // In a row, left to right, not wider than the screen.
+      expect(box.x, id).toBeGreaterThanOrEqual(right - 0.5)
+      right = box.x + box.width
+    }
+    expect(right).toBeLessThanOrEqual(size.width + 0.5)
+    // The captions: one line each, inside their place (not cut, not wrapped).
+    const captions = await page.getByTestId('phone-nav').evaluate((el) =>
+      [...el.querySelectorAll('button')].map((b) => {
+        const own = b.getBoundingClientRect()
+        // The words only (the icon's box is not a line of text).
+        const words = document.createRange()
+        const node = [...b.childNodes].flatMap((n) => (n.nodeType === 3 ? [n] : [...n.childNodes].filter((m) => m.nodeType === 3)))[0]
+        if (node) words.selectNodeContents(node.parentNode === b ? b : node.parentNode!)
+        const rects = node ? [...words.getClientRects()].filter((r) => r.width > 0 && r.height > 0) : []
+        const box = words.getBoundingClientRect()
+        return { id: b.dataset.testid, label: b.textContent, inside: !node || (box.left >= own.left - 0.5 && box.right <= own.right + 0.5), lines: new Set(rects.map((r) => Math.round(r.top))).size, clipped: b.scrollWidth - b.clientWidth }
+      })
+    )
+    for (const c of captions) {
+      expect(c.inside, `${c.id} caption at ${size.width}`).toBe(true)
+      expect(c.clipped, `${c.id} clipped at ${size.width}`).toBeLessThanOrEqual(0)
+      if (c.label !== '+') expect(c.lines, `${c.id} caption lines at ${size.width}`).toBe(1)
+    }
+    await noSideScroll(page, `the menu at ${size.width}`)
+  }
+  await page.setViewportSize({ width: 375, height: 667 })
+  const search = page.getByTestId('phone-nav-search')
+  await expect(search).not.toHaveAttribute('aria-current', 'page')
+  await shot(page, 'today')
+  await search.click()
+  const dialog = page.getByRole('dialog', { name: 'Szukaj' })
+  await expect(dialog).toBeVisible()
+  // The palette covers the menu; its place there is the active one while the palette is open.
+  await expect(search).toHaveAttribute('aria-current', 'page')
+  expect(await page.getByTestId('search').evaluate((el) => [Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)])).toEqual([375, 667])
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(search).not.toHaveAttribute('aria-current', 'page')
+  // Not among the places of „Więcej”.
+  await page.getByTestId('phone-nav-more').click()
+  await expect(page.getByTestId('phone-more-search')).toHaveCount(0)
+  await expect(page.getByTestId('phone-more')).not.toContainText('Szukaj')
+  // From „Więcej” the search opens over the window, as before.
+  await search.click()
+  await expect(dialog).toBeVisible()
+  await expect(page.getByTestId('phone-more')).toHaveCount(0)
 })
 
 test('arkusz bloku: dotknięcie otwiera go od dołu, „Start” zapisuje zdarzenie na OneDrive, „×” i przesunięcie w dół zamykają', async ({ page }) => {
