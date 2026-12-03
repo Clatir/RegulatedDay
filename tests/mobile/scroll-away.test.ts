@@ -1,0 +1,225 @@
+// @vitest-environment jsdom
+/**
+ * D830: the content scrolled down hides the phone's sync line and its bar „Teraz”, scrolled up (or at its top) shows them – as Safari's
+ * address bar. `awayStep` – the pure machine: travel past a threshold in one direction (hysteresis), the top always shows, a scroll not
+ * moved by a finger (the axis set to „now”, an element seen for the first time) only re-anchors, the layout settling after a change (the
+ * content grew by the chrome's height – a clamped `scrollTop`) never flips it back, and nothing changes while something holds it (an open
+ * sheet, the unfolded bar). D831: the momentum after the finger's lift counts as the finger's (`flingStep` – the element it scrolled, no
+ * pause, 2 s at most); a tap leaves none. `useScrollAway` – one capture listener on the shell's root.
+ */
+import { act, createElement, useRef, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { setBarOpen, usePhoneChrome } from '@renderer/store/phoneChrome'
+import { AWAY_FLING_GAP_MS, AWAY_FLING_MS, AWAY_HIDE_PX, AWAY_ROOM_PX, AWAY_SETTLE_MS, AWAY_SHOW_PX, AWAY_START, awayStep, flingFrom, flingStep, useScrollAway, type Away, type AwaySample, type Fling } from '../../src/mobile/app/scrollAway'
+
+const sample = (over: Partial<AwaySample>): AwaySample => ({ from: 0, to: 0, max: 2000, at: 10_000, user: true, hold: false, ...over })
+/** One finger's scroll through the positions, 16 ms apart, starting at `at`. */
+function run(s: Away, tops: number[], over: Partial<AwaySample> = {}, at = 10_000): Away {
+  let prev: number | null = null
+  tops.forEach((to, i) => {
+    s = awayStep(s, sample({ from: prev, to, at: at + i * 16, ...over }))
+    prev = to
+  })
+  return s
+}
+
+describe('awayStep (D830)', () => {
+  it('w dół o więcej niż próg chowa, mniej – nie; w górę o próg pokazuje', () => {
+    expect(run(AWAY_START, [300, 300 + AWAY_HIDE_PX - 1]).hidden).toBe(false)
+    const hidden = run(AWAY_START, [300, 310, 320, 300 + AWAY_HIDE_PX + 4])
+    expect(hidden.hidden).toBe(true)
+    // Down a bit more, then up by less than the threshold from the lowest point: still hidden.
+    const later = hidden.quietUntil + 1
+    expect(run(hidden, [400, 500, 500 - AWAY_SHOW_PX + 1], {}, later).hidden).toBe(true)
+    expect(run(hidden, [400, 500, 500 - AWAY_SHOW_PX], {}, later).hidden).toBe(false)
+  })
+
+  it('drobne wahania w obie strony nie migają (histereza od skrajnego punktu)', () => {
+    let s = AWAY_START
+    for (let i = 0; i < 40; i++) s = run(s, [300, 310, 300, 312, 302], {}, 10_000 + i * 100)
+    expect(s.hidden).toBe(false)
+  })
+
+  it('na samej górze zawsze widoczne – także w trakcie układania się', () => {
+    const hidden = run(AWAY_START, [300, 400])
+    expect(hidden.hidden).toBe(true)
+    expect(awayStep(hidden, sample({ from: 400, to: 0, at: 10_020 })).hidden).toBe(false)
+  })
+
+  it('treść, która przewija się mniej niż AWAY_ROOM_PX, nie chowa niczego', () => {
+    expect(run(AWAY_START, [0, 40, 80], { max: AWAY_ROOM_PX - 1 }).hidden).toBe(false)
+  })
+
+  it('po zmianie stanu układ się układa (scrollTop przycięty o wysokość paska) – bez powrotu, potem od nowego miejsca', () => {
+    const hidden = run(AWAY_START, [1000, 1100])
+    // The content grew by the chrome's height at its end: the browser clamps the position up by 80 px – no show.
+    const settled = awayStep(hidden, sample({ from: 1100, to: 1020, at: 10_100 }))
+    expect(settled.hidden).toBe(true)
+    expect(10_100).toBeLessThan(hidden.quietUntil)
+    expect(hidden.quietUntil).toBe(10_016 + AWAY_SETTLE_MS)
+    // After it, up by the threshold from there shows.
+    expect(run(settled, [1020, 1020 - AWAY_SHOW_PX], {}, hidden.quietUntil + 1).hidden).toBe(false)
+  })
+
+  it('przewinięcie bez palca (oś ustawiona na „teraz”) i element nowy tylko kotwiczą', () => {
+    expect(run(AWAY_START, [0, 600], { user: false }).hidden).toBe(false)
+    expect(awayStep(AWAY_START, sample({ from: null, to: 900 })).hidden).toBe(false)
+    expect(awayStep(AWAY_START, sample({ from: null, to: 900 })).anchor).toBe(900)
+  })
+
+  it('przewijanie w bok (scrollTop bez zmian) nic nie zmienia – także na górze', () => {
+    const hidden = run(AWAY_START, [300, 400])
+    expect(awayStep(hidden, sample({ from: 0, to: 0, at: 20_000 }))).toEqual(hidden)
+  })
+
+  it('arkusz, okno albo rozwinięty pasek trzyma stan (nic się nie chowa i nie wraca)', () => {
+    expect(run(AWAY_START, [300, 400, 500], { hold: true }).hidden).toBe(false)
+    const hidden = run(AWAY_START, [300, 400])
+    expect(run(hidden, [400, 0], { hold: true }, 20_000).hidden).toBe(true)
+  })
+})
+
+describe('flingStep – rozpęd po puszczeniu palca (D831)', () => {
+  const el = new EventTarget()
+  const other = new EventTarget()
+  /** Scrolls of `target` every 16 ms from `from` to `to`: whether each was the fling's, and the fling after them. */
+  function frames(f: Fling | null, target: EventTarget, from: number, to: number): { users: boolean[]; fling: Fling | null } {
+    const users: boolean[] = []
+    for (let at = from; at <= to; at += 16) {
+      const s = flingStep(f, target, at)
+      users.push(s.user)
+      f = s.fling
+    }
+    return { users, fling: f }
+  }
+
+  it('przewinięcia tego elementu bez przerwy – palca; przerwa dłuższa niż AWAY_FLING_GAP_MS (rozpęd stanął) kończy go', () => {
+    const { users, fling } = frames(flingFrom(el, 1000), el, 1016, 1500)
+    expect(users.every(Boolean)).toBe(true)
+    expect(flingStep(fling, el, fling!.at + AWAY_FLING_GAP_MS)).toMatchObject({ user: true })
+    expect(flingStep(fling, el, fling!.at + AWAY_FLING_GAP_MS + 1)).toEqual({ fling: null, user: false })
+  })
+
+  it('najwyżej AWAY_FLING_MS od puszczenia', () => {
+    const { users } = frames(flingFrom(el, 1000), el, 1016, 1000 + AWAY_FLING_MS + 32)
+    expect(users.at(-3)).toBe(true)
+    expect(users.at(-1)).toBe(false)
+  })
+
+  it('przewinięcie innego elementu (z kodu) nie jest rozpędu – a rozpęd zostaje; kółko – każdy element; bez rozpędu – nic', () => {
+    const f = flingFrom(el, 1000)
+    expect(flingStep(f, other, 1010)).toEqual({ fling: f, user: false })
+    expect(flingStep(f, el, 1020).user).toBe(true)
+    expect(flingStep(flingFrom(null, 1000), other, 1010).user).toBe(true)
+    expect(flingStep(null, el, 1010)).toEqual({ fling: null, user: false })
+  })
+})
+
+let root: Root | null = null
+let host: HTMLElement | null = null
+
+beforeAll(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+})
+beforeEach(() => usePhoneChrome.setState({ barOpen: false, hidden: false }))
+afterEach(() => {
+  act(() => root?.unmount())
+  host?.remove()
+  root = host = null
+  document.body.innerHTML = ''
+})
+
+function Probe({ tab, children }: { tab: string; children?: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useScrollAway(ref, tab)
+  return createElement('div', { ref, 'data-testid': 'root' }, createElement('div', { 'data-testid': 'scroll' }), children)
+}
+
+async function mount(tab = 'main', children?: ReactNode): Promise<void> {
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  await act(async () => root!.render(createElement(Probe, { tab, children })))
+}
+const box = () => document.querySelector<HTMLElement>('[data-testid="scroll"]')!
+/** The content scrolled to `top` (jsdom has no layout: the sizes are the element's own); `finger` – a finger on the screen meanwhile. */
+function scrollTo(el: HTMLElement, top: number, finger = true): void {
+  Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 3000 })
+  Object.defineProperty(el, 'clientHeight', { configurable: true, value: 600 })
+  Object.defineProperty(el, 'scrollTop', { configurable: true, value: top })
+  act(() => {
+    if (finger) el.dispatchEvent(new Event('touchstart', { bubbles: true }))
+    el.dispatchEvent(new Event('scroll'))
+    if (finger) el.dispatchEvent(new Event('touchend', { bubbles: true }))
+  })
+}
+
+describe('useScrollAway – jeden nasłuch na korzeniu powłoki (D830)', () => {
+  it('przewinięcie treści w dół chowa (stan `hidden` w pamięci telefonu), w górę pokazuje', async () => {
+    await mount()
+    scrollTo(box(), 0)
+    scrollTo(box(), 200)
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+    // `scroll` does not bubble: the root hears it in the capture phase.
+    scrollTo(box(), 0)
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+  })
+
+  it('bez palca i bez rozpędu – nic: przewinięcie z kodu, element przewinięty do widoku tuż po dotknięciu (dotknięcie nie przewija)', async () => {
+    await mount()
+    scrollTo(box(), 0, false)
+    scrollTo(box(), 400, false)
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+    // A tap ended: what scrolls after it is not the finger's.
+    act(() => {
+      box().dispatchEvent(new Event('touchstart', { bubbles: true }))
+      box().dispatchEvent(new Event('touchend', { bubbles: true }))
+    })
+    scrollTo(box(), 900, false)
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+  })
+
+  it('rozpęd po puszczeniu palca, który przewijał, chowa jak sam palec (D831)', async () => {
+    await mount()
+    scrollTo(box(), 0, false)
+    act(() => void box().dispatchEvent(new Event('touchstart', { bubbles: true })))
+    scrollTo(box(), 20, false)
+    act(() => void box().dispatchEvent(new Event('touchend', { bubbles: true })))
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+    // The finger is off; the content goes on by its momentum.
+    scrollTo(box(), 120, false)
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+  })
+
+  it('kółko myszy (przeglądarka na komputerze, testy) liczy się jak palec', async () => {
+    await mount()
+    scrollTo(box(), 0, false)
+    act(() => void box().dispatchEvent(new Event('wheel', { bubbles: true })))
+    scrollTo(box(), 300, false)
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+  })
+
+  it('otwarte okno (aria-modal) albo rozwinięty pasek – nic się nie chowa', async () => {
+    await mount('main', createElement('div', { role: 'dialog', 'aria-modal': 'true' }))
+    scrollTo(box(), 0)
+    scrollTo(box(), 400)
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+    act(() => root?.unmount())
+    host?.remove()
+    await mount()
+    act(() => setBarOpen(true))
+    scrollTo(box(), 0)
+    scrollTo(box(), 400)
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+  })
+
+  it('inna karta (Więcej, Telefon) – wszystko wraca', async () => {
+    await mount('main')
+    scrollTo(box(), 0)
+    scrollTo(box(), 200)
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+    await act(async () => root!.render(createElement(Probe, { tab: 'more' })))
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+  })
+})

@@ -9,9 +9,12 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 // Node's modules (`fs`, `path`, `crypto`) are the phone's (T4060): one list with the Vitest project `mobile`.
 import { mobileNodeAliases } from './scripts/mobile-aliases.mjs'
+import { versionNotes } from './src/shared/changelogNotes'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const version = (JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { version: string }).version
+// „Co nowego” (D829): only this version's section goes into the app (the whole changelog is over 100 KB).
+const notes = versionNotes(readFileSync(resolve(root, 'CHANGELOG.md'), 'utf8'), version)
 
 /**
  * The app's own files only; the network to Microsoft (Graph, the sign-in – D804) and the files' download links of
@@ -51,6 +54,7 @@ export default defineConfig(({ mode }) => ({
   },
   define: {
     __APP_VERSION__: JSON.stringify(version),
+    __APP_NOTES__: JSON.stringify(notes),
     'process.platform': JSON.stringify('ios')
   },
   plugins: [react(), tailwindcss(), cspPlugin(mode)],

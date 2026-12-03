@@ -357,6 +357,98 @@ test('sekcja „Dzień” pod osią: zwinięta z podsumowaniem w jednej linii, r
   await expect(page.getByTestId('day-side')).toHaveCount(1)
 })
 
+test('pasek „Teraz” w jednej linii (D827): nazwa, czas, jeden przycisk; dotknięcie linii rozwija pełny pasek, „Zwiń” zwija', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  const line = page.getByTestId('bar-phone-line')
+  await expect(line).toBeVisible()
+  await expect(page.getByTestId('bar-buttons')).toHaveCount(0)
+  // One line of a finger's height – the line and at most one button of the bar.
+  const box = (await line.boundingBox())!
+  expect(box.height).toBeGreaterThanOrEqual(44)
+  expect(box.height).toBeLessThan(60)
+  expect(await line.getByRole('button').count()).toBeLessThanOrEqual(2)
+  await noSideScroll(page, 'pasek zwinięty')
+  await shot(page, 'bar-folded')
+  const open = page.getByTestId('bar-phone-open')
+  await expect(open).toHaveAttribute('aria-expanded', 'false')
+  await open.click()
+  await expect(page.getByTestId('bar-buttons')).toBeVisible()
+  const fold = page.getByTestId('bar-phone-close')
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+  expect((await fold.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await shot(page, 'bar-open')
+  // Unfolded it stays through another screen (memory of the phone), „Zwiń” folds it.
+  await page.getByTestId('phone-nav-week').click()
+  await expect(page.getByTestId('bar-buttons')).toBeVisible()
+  await fold.click()
+  await expect(line).toBeVisible()
+  await expect(page.getByTestId('bar-main')).toHaveCount(0)
+})
+
+test('przewinięcie osi palcem w dół chowa linię synchronizacji i pasek, w górę – wracają (D830); oś zyskuje miejsce bez skoku', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  const scroll = page.getByTestId('day-scroll')
+  const sync = page.getByTestId('phone-sync-away')
+  const head = page.getByTestId('phone-header-away')
+  // A finger on the axis while it scrolls, a frame a step (the events of a pan; the position set by the page – one way for both engines).
+  const pan = (by: number) =>
+    scroll.evaluate(async (el, by) => {
+      const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
+      el.dispatchEvent(new Event('touchstart', { bubbles: true }))
+      for (let i = 0; i < 6; i++) {
+        el.scrollTop += by / 6
+        await frame()
+      }
+      await frame()
+      el.dispatchEvent(new Event('touchend', { bubbles: true }))
+    }, by)
+  // The page's own scroll (no finger) changes nothing.
+  await scroll.evaluate(async (el) => {
+    el.scrollTop = 0
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))))
+  })
+  await expect(sync).toHaveAttribute('data-away', 'off')
+  const tall = (await scroll.boundingBox())!.height
+  await pan(300)
+  await expect(sync).toHaveAttribute('data-away', 'on')
+  await expect(head).toHaveAttribute('data-away', 'on')
+  const at = await scroll.evaluate((el) => el.scrollTop)
+  // The room closes with them: the axis is taller by it, its position the same.
+  await expect.poll(async () => (await head.boundingBox())!.height).toBeLessThan(1)
+  await expect.poll(async () => (await scroll.boundingBox())!.height).toBeGreaterThan(tall + 40)
+  expect(await scroll.evaluate((el) => el.scrollTop)).toBe(at)
+  await shot(page, 'scrolled-away')
+  // Up a little (after the layout settled): both back.
+  await expect
+    .poll(async () => {
+      await pan(-30)
+      return sync.getAttribute('data-away')
+    })
+    .toBe('off')
+  await expect(head).toHaveAttribute('data-away', 'off')
+  // The bar unfolded never goes away.
+  await page.getByTestId('bar-phone-open').click()
+  await pan(300)
+  await expect(head).toHaveAttribute('data-away', 'off')
+  await page.getByTestId('bar-phone-close').click()
+  await expect(sync).toHaveAttribute('data-away', 'off')
+  // D831: the momentum after the lift counts too – a short pan of the finger, then the axis goes on without it, a frame a step.
+  await scroll.evaluate(async (el) => {
+    const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
+    el.dispatchEvent(new Event('touchstart', { bubbles: true }))
+    el.scrollTop += 10
+    await frame()
+    el.dispatchEvent(new Event('touchend', { bubbles: true }))
+    for (let i = 0; i < 24; i++) {
+      el.scrollTop += 20
+      await frame()
+    }
+  })
+  await expect(sync).toHaveAttribute('data-away', 'on')
+})
+
 for (const size of [
   { name: 'iPhone SE', width: 375, height: 667 },
   { name: 'iPhone 13', width: 390, height: 844 }

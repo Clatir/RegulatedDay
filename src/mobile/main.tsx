@@ -9,6 +9,7 @@ import './globals'
 import { createPlatform } from './platform'
 import { PhoneHost } from './host/host'
 import { setPhoneHost } from './hostRef'
+import { loadBanners } from './banners'
 import { startPhone, usePhone } from './phone'
 
 const platform = createPlatform()
@@ -17,6 +18,8 @@ setPhoneHost(host)
 window.rd = host.api
 
 void (async () => {
+  // The closed banners and „Co nowego” of this version (D826, D829): before the screens, so a banner never flashes and goes.
+  await loadBanners(platform.kv, platform.version, window.__RD_PHONE_TEST__?.notes ?? __APP_NOTES__)
   const { mount } = await import('./app/PhoneApp')
   mount()
   try {

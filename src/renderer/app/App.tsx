@@ -5,9 +5,12 @@
  * physical keys of the digits (any keyboard layout), Ctrl+, opens the settings, Ctrl+S commits the active field, Ctrl+N
  * creates a record in the current view (when it has records), Ctrl+K opens the search (D387), F1 the list of shortcuts (UX15).
  */
-import { useContext, useEffect, type ReactNode } from 'react'
+import { useContext, useEffect } from 'react'
+import type { WidgetView } from '@shared/widget'
 import { navigate, openRitual, PAGES, useUi, type Page } from '../store/ui'
 import { useWidget } from '../store/widget'
+import { setBarOpen, usePhoneChrome } from '../store/phoneChrome'
+import { ScrollAway } from '../components/ScrollAway'
 import { commitActiveField } from '../lib/commit'
 import { modalOpen } from '../lib/escape'
 import { useDeleteKey } from '../lib/deleteKey'
@@ -82,20 +85,31 @@ export function useHotkeys(): void {
   }, [])
 }
 
-function Header({ children, compact }: { children: ReactNode; compact?: boolean }) {
-  // The phone (TEL4, D813): no name – the bar takes the whole width.
-  if (compact)
-    return (
+/**
+ * The phone's top of the window (TEL4, D813): no name – the bar takes the whole width; folded to one line at every start (D827 – the
+ * unfolded state is `usePhoneChrome`'s, memory only), and away while the content scrolls down (D830, `ScrollAway`).
+ */
+function PhoneHead({ view }: { view: WidgetView | null }) {
+  const open = usePhoneChrome((s) => s.barOpen)
+  const hidden = usePhoneChrome((s) => s.hidden)
+  return (
+    <ScrollAway hidden={hidden} data-testid="phone-header-away">
       <header className="flex shrink-0 items-center border-b border-line bg-bg px-2 py-1.5" data-testid="phone-header">
-        <div className="min-w-0 flex-1">{children}</div>
+        <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen }} />}</div>
       </header>
-    )
+    </ScrollAway>
+  )
+}
+
+/** The top of the window: the name „Regulated Day” and the bar – the same bar as in the icon's panel and on the desktop bar (the engine's view, a neutral line without a folder). */
+export function WindowHead({ compact, view }: { compact: boolean; view: WidgetView | null }) {
+  if (compact) return <PhoneHead view={view} />
   return (
     <header className="flex shrink-0 items-center gap-3 border-b border-line bg-bg px-3 py-2">
       <span className="shrink-0 text-[15px] font-medium tracking-wide text-fg" data-testid="app-name">
         Regulated Day
       </span>
-      <div className="min-w-0 flex-1">{children}</div>
+      <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" />}</div>
     </header>
   )
 }
@@ -140,8 +154,7 @@ export function App() {
   return (
     // Below 1024×700 (a small work area, the scale 150 %) the whole window scrolls vertically.
     <div className={compact ? 'flex h-full min-h-0 flex-col overflow-y-auto' : 'flex h-full min-h-[460px] flex-col overflow-y-auto'} data-testid="main-window" data-compact={compact ? 'true' : undefined}>
-      {/* The same bar as in the icon's panel and on the desktop bar (the engine's view, a neutral line without a folder). */}
-      <Header compact={compact}>{view && <Bar view={view} mode="main" grows="down" />}</Header>
+      <WindowHead compact={compact} view={view} />
       <Banners />
       <QuestionsBanner />
       <ProblemsBanner />

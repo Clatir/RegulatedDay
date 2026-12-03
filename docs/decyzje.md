@@ -332,3 +332,4 @@ którą zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-
 | D828 | Telefon: czerwony komunikat pod linią synchronizacji ma „×”; wraca tylko przy nowym komunikacie (innym tekście). Decyzja użytkownika (3.12) |
 | D829 | Telefon: „Co nowego” zwinięte do jednej linii „Co nowego w wersji X ▸”; pełny tekst po dotknięciu, „×” jak D826. PC bez zmian. Decyzja użytkownika (3.12) |
 | D830 | Telefon: przy przewijaniu treści w dół linia synchronizacji i pasek „Teraz” chowają się, przy przewinięciu w górę (albo na samej górze) wracają – jak pasek adresu w Safari. Decyzja użytkownika (3.12) |
+| D831 | Uzupełnia D827 i D830: (1) jedyny przycisk zwiniętego paska „Teraz” przy trwającym bloku to „Skończyłem” (nie „Dalej: <nazwa>” – ten zostaje po rozwinięciu); (2) chowanie i powrót góry ekranu reagują też na rozpęd po puszczeniu palca, jak w Safari. Decyzja użytkownika (3.12) |

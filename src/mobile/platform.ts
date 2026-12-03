@@ -25,6 +25,8 @@ export interface PhoneTestConfig {
   /** The Azure registration's id the build would have (D807) – without it the app says it has no registration. */
   clientId?: string
   version?: string
+  /** The changelog's section of that version (D829) – instead of the build's own. */
+  notes?: string
 }
 
 declare global {
