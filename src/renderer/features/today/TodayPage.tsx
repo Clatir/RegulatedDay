@@ -102,7 +102,7 @@ import { planOnAxis } from '../cases/planOnAxis'
 import { useCaseDrag } from '../cases/useCaseDrag'
 import { draftTile, freshPlace, lengthByChoiceOf } from './blockDraft'
 import { useBusy } from '../../lib/busy'
-import { escapeDraft, firstSave } from './draftSave'
+import { escapeDraft, firstSave, useFirstSaveRunning } from './draftSave'
 import { DayMenu } from './DayMenu'
 import { DayNumbers, DaySummary } from './DayNumbers'
 import { BlockDayNotes } from './DayNotes'
@@ -863,6 +863,11 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       const saved = started ? await started.run : (await changeBlock(d!.block, {}, true, false, false)) === true
       if (saved) setSelected(null)
     })
+  /**
+   * The draft's first save runs (started by „Dodaj”, or by leaving the panel – a tap outside, another screen): the phone's „Dodaj” and
+   * „Odrzuć” are off meanwhile (T4656) – never a „Odrzuć” ignored without a word.
+   */
+  const firstRunning = useFirstSaveRunning(draft?.id ?? null)
   /** „Odrzuć” (D845): the draft thrown away without a write – never while its first save runs (the block would be written all the same). */
   const discardDraft = () => {
     if (draft && firstSave.of(draft.id) && firstSave.pending()) return
@@ -1221,7 +1226,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             // D430, D431, D461: „+ Blok” (Ctrl+N, a range on the axis, „Więcej” of „Tydzień”) – the cursor in „Nazwa”, Enter there
             // saves the block with the name just typed (the draft of this render does not have it yet; a name that was changed
             // is committed by the blur and has started the save already). A save running: the cursor stays in the field (T1028).
-            newBlock={draft ? { add: (name) => (firstSave.of(draft.id) ? false : void changeBlock(draft, { name }, true)), discards: escapeDraft(firstSave.of(draft.id) != null, stored?.touched ?? false) === 'discard', ...(compact ? { onAdd: () => void addDraft(), onDiscard: discardDraft, saving: adding, dropsUntouched: stored?.plus === true } : {}) } : undefined}
+            newBlock={draft ? { add: (name) => (firstSave.of(draft.id) ? false : void changeBlock(draft, { name }, true)), discards: escapeDraft(firstSave.of(draft.id) != null, stored?.touched ?? false) === 'discard', ...(compact ? { onAdd: () => void addDraft(), onDiscard: discardDraft, saving: adding || firstRunning, dropsUntouched: stored?.plus === true } : {}) } : undefined}
             steps={
               <StepsEditor
                 steps={routineList?.steps ?? block.steps}
@@ -1341,7 +1346,6 @@ function BlockSheet({ onClose, children }: { onClose: () => void | Promise<boole
   )
 }
 
-/** The phone's hints (TEL4): no dragging of a sprawa or a range over the axis there (TEL6) – „+ Blok” and „Zaplanuj”. */
 /**
  * The day's date in its heading. The phone (D895, T4651): a button – a tap brings today back (the heading has no „Dziś”, D848; the
  * „Dziś” tab tapped again does it too); on today's day it does nothing. A computer: the text, „Dziś” is its own button.
@@ -1367,6 +1371,7 @@ export function DayTitle({ compact, isToday, onToday, children }: { compact: boo
   )
 }
 
+/** The phone's hints (TEL4): no dragging of a sprawa or a range over the axis there (TEL6) – „+ Blok” and „Zaplanuj”. */
 export const COMPACT_AXIS_HINT = 'Nowy blok: „+ Blok” na początku planu dnia.'
 export const COMPACT_CASES_HINT = 'Dotknij „Zaplanuj” – sprawa trafi w najbliższe wolne miejsce osi.'
 

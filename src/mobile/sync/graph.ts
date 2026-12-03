@@ -114,7 +114,7 @@ export const isItemError = (e: unknown): e is GraphError => e instanceof GraphEr
 
 /** The account must sign in again (the refresh token revoked or expired). */
 export class AuthError extends Error {
-  constructor(message = 'Zaloguj się ponownie do OneDrive (Ustawienia telefonu).') {
+  constructor(message = 'Zaloguj się ponownie do OneDrive (Więcej → Telefon i synchronizacja).') {
     super(message)
     this.name = 'AuthError'
   }

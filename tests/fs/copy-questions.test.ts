@@ -165,6 +165,14 @@ describe('telefon: pytania kolejki edycji nazwami urządzeń (D884)', () => {
     expect(q).not.toHaveProperty('newer')
   })
 
+  it('usunięcie rekordu, który ten telefon w tym czasie zmienił (pytanie `changed`): nigdy dwie równe nazwy – plik „(teraz)” (przegląd TELN3)', async () => {
+    await openAs('phone', null, PHONE, { fileBy: PHONE })
+    const [out] = await hub!.edit([{ rel: REQ, edits: [], remove: true, base: record('Stary tytuł', PHONE_AT, PHONE) }])
+    expect(out!.status).toBe('changedElsewhere')
+    const [q] = await questions()
+    expect(q).toMatchObject({ kind: 'changed', sides: { mine: 'ten telefon', theirs: 'ten telefon (teraz)' } })
+  })
+
   it('komputer: pytanie kolejki bez podpisów („tutaj” / „tam”)', async () => {
     await openAs('pc', null, PHONE)
     await hub!.edit([{ rel: REQ, edits: [{ path: ['title'], base: 'Stary tytuł', value: 'Z komputera B' }] }])

@@ -16,7 +16,7 @@ import { MemorySyncPersistence, type SyncPersistence } from './sync/state'
 import { AuthError, GraphClient, GraphError, idOf } from './sync/graph'
 import { NetworkError } from './sync/http'
 import { SyncEngine, syncedPath } from './sync/engine'
-import { SyncScheduler, type SyncStatus } from './sync/scheduler'
+import { SyncScheduler, type SyncState, type SyncStatus } from './sync/scheduler'
 import { SignInError, TokenSource, authorizeUrl, codeFromRedirect, exchangeCode, pkce, randomString, type AuthStore, type SavedAuth } from './sync/auth'
 import { clientIdReady } from './sync/config'
 import { findDataFolders, type FoundFolder } from './sync/folders'
@@ -215,11 +215,17 @@ async function startSync(folder: PhoneFolder): Promise<void> {
       ready = null
       throw new Error(`Stan synchronizacji nie wczytał się: ${messageOf(e)}`)
     }))
+  // The state of the status before this one: a run that ended well is a „syncing” turned „idle”.
+  let was: SyncState = 'idle'
   const scheduler = new SyncScheduler(engine, {
     beforeRun: init,
     onStatus: (sync) => {
-      // A presence silent while OneDrive cannot be reached is no absence (the folder's `oneDriveRunning`).
-      c.host.online = sync.state !== 'offline' && sync.state !== 'auth' && sync.state !== 'error'
+      // A presence silent while OneDrive cannot be reached is no absence (the folder's `oneDriveRunning`). Back only once a
+      // run reached OneDrive (D868, T4652): a retry still without the connection („syncing” after „offline”) or the
+      // „idle” of signing in again keep it down – the line of the connection closed by „×” never comes back meanwhile.
+      const reached = sync.state === 'idle' && was === 'syncing'
+      c.host.online = reached || ((sync.state === 'idle' || sync.state === 'syncing') && c.host.online)
+      was = sync.state
       set({ sync })
     }
   })

@@ -359,13 +359,14 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
     entries.push({ kind: 'separator' }, entry('template', 'Zapisz jako szablon…', 'block-menu-save-template'), entry('routine', 'Zapisz jako rutynę…', 'block-menu-save-routine'))
   }
   // D869 (T4645) – at the top: „Start” of a block alone not begun (today's „Dziś”) and „Usuń” – the block's panel's actions, reached without a scroll (the phone's
-  // sheet of the menu); then the phone's „Zaznacz”, then what the moment asks.
+  // sheet of the menu); then the phone's „Zaznacz”, then what the moment asks. None of them has the focus of a menu just opened (T4653): the right button or
+  // Shift+F10 and Enter on a computer never removes nor starts – it stands where it stood before D869.
   const top: MenuEntry[] = []
   const lone = blocks.length === 1 ? blocks[0]!.id : null
   const start = on.start
-  if (lone != null && start && ctx.now?.startable?.has(lone) && !ctx.now.resumable?.has(lone)) top.push({ label: START_LABEL, onPick: () => start(lone), testId: 'block-menu-start' })
-  top.push({ label: 'Usuń', onPick: () => on.action({ kind: 'remove' }), testId: 'block-menu-remove' })
-  if (on.pick) top.push({ kind: 'separator' }, { label: PICK_LABEL, onPick: on.pick, testId: 'block-menu-pick' })
+  if (lone != null && start && ctx.now?.startable?.has(lone) && !ctx.now.resumable?.has(lone)) top.push({ label: START_LABEL, onPick: () => start(lone), skipFocus: true, testId: 'block-menu-start' })
+  top.push({ label: 'Usuń', onPick: () => on.action({ kind: 'remove' }), skipFocus: true, testId: 'block-menu-remove' })
+  if (on.pick) top.push({ kind: 'separator' }, { label: PICK_LABEL, onPick: on.pick, skipFocus: true, testId: 'block-menu-pick' })
   // D669, D670, D675 – then: what today's block is for now. „Skończyłem: <nazwa>” on a running tile alone (in front or behind); „Odbył się wg planu” for those of the
   // selected gone by not begun (the others are left – never off with a reason: an entry of today's moment, not of every block).
   const now = ctx.now

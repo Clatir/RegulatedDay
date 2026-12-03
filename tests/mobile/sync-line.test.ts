@@ -59,7 +59,7 @@ describe('linia synchronizacji – krótki stan (D849, D839)', () => {
   it('pliki, które nie przeszły: ostrzeżenie po stanie, liczba w odmianie', () => {
     const base = { state: 'idle', pending: 0, message: 'x', lastSync: null }
     expect(syncLine({ ...base, failed: [F('a')] })).toBe('Zsynchronizowano. · 1 plik nie przeszedł – dotknij')
-    expect(syncLine({ ...base, pending: 3, failed: [F('a'), F('b')] })).toBe('3 zmian do wysłania. · 2 pliki nie przeszły – dotknij')
+    expect(syncLine({ ...base, pending: 3, failed: [F('a'), F('b')] })).toBe('Zmiany czekające na telefonie: 3. · 2 pliki nie przeszły – dotknij')
     expect(failedFilesText(5)).toBe('5 plików nie przeszło')
     expect(failedFilesText(12)).toBe('12 plików nie przeszło')
     expect(failedFilesText(22)).toBe('22 pliki nie przeszły')
@@ -156,8 +156,13 @@ describe('linia: kolor ostrzeżenia o plikach tylko po przebiegu (przegląd TELN
 })
 
 describe('Więcej → Telefon: przyczyna odmowy (D839)', () => {
+  it('liczba czekających zmian bez odmiany (T4489, przegląd TELN3): „Zmiany czekające na telefonie: N.” – też jedna', () => {
+    expect(syncText({ state: 'idle', pending: 1, message: null, lastSync: null })).toBe('Zmiany czekające na telefonie: 1.')
+    expect(syncText({ state: 'idle', pending: 5, message: null, lastSync: null })).toBe('Zmiany czekające na telefonie: 5.')
+  })
+
   it('przyczyna odmowy pliku nie chowa liczby zmian do wysłania', () => {
-    expect(syncText({ state: 'idle', pending: 2, message: 'Nie udało się zsynchronizować 1 pliku: requests/a.json – x', lastSync: null })).toBe('Nie udało się zsynchronizować 1 pliku: requests/a.json – x 2 zmian do wysłania.')
+    expect(syncText({ state: 'idle', pending: 2, message: 'Nie udało się zsynchronizować 1 pliku: requests/a.json – x', lastSync: null })).toBe('Nie udało się zsynchronizować 1 pliku: requests/a.json – x Zmiany czekające na telefonie: 2.')
     expect(syncText({ state: 'idle', pending: 0, message: 'Przyczyna.', lastSync: null })).toBe('Przyczyna.')
   })
 

@@ -1,7 +1,8 @@
 // P-6 (review X-1, D836, T4480–T4484): the phone's question of its own conflict copy. The phone changed a task without network,
 // the computer changed the same field on OneDrive meanwhile – OneDrive keeps the computer's version, the phone's goes beside it
-// as `-IPHONE-`. On the phone the copy is „mine”: its value stands by „ten telefon”, the computer's by its name, and „Zostaw
-// moje” leaves the phone's change on OneDrive (before: „tutaj” showed the computer's and „Zostaw moje” kept it).
+// as `-IPHONE-`. On the phone the copy is „mine”: its value stands by „ten telefon”, the computer's by its name, and „Zostaw:
+// ten telefon” (the buttons named by the sides too, T4654) leaves the phone's change on OneDrive (before: „tutaj” showed the
+// computer's and „Zostaw moje” kept it).
 import { expect, test, type Page } from '@playwright/test'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
@@ -24,7 +25,7 @@ test.afterEach(async () => {
 const reqFiles = () => srv.drive.files(FOLDER).filter((f) => f.startsWith('requests/'))
 const titleOf = (rel: string) => (JSON.parse(srv.drive.read(`${FOLDER}/${rel}`)!) as { title?: string }).title
 
-test('konflikt na telefonie: „ten telefon” = wersja telefonu, komputer po nazwie; „Zostaw moje” zostawia zmianę telefonu', async ({ page }) => {
+test('konflikt na telefonie: „ten telefon” = wersja telefonu, komputer po nazwie; „Zostaw: ten telefon” zostawia zmianę telefonu', async ({ page }) => {
   test.setTimeout(240_000)
   await prepare(page)
   await page.goto(`${srv.url}/index.html`)
@@ -65,6 +66,8 @@ test('konflikt na telefonie: „ten telefon” = wersja telefonu, komputer po na
   expect(text).toContain('ten telefon: Wymienić filtr w kuchni')
   expect(text).toContain('PC-DOM: Wymienić filtr wody')
   expect(text).not.toContain('tutaj:')
-  await dlg.getByRole('button', { name: 'Zostaw moje' }).click()
+  expect(text).not.toContain('innego komputera')
+  await expect(dlg.getByRole('button', { name: 'Przyjmij: PC-DOM' })).toBeVisible()
+  await dlg.getByRole('button', { name: 'Zostaw: ten telefon' }).click()
   await expect.poll(() => (srv.drive.files(FOLDER).includes(copy) ? 'copy-left' : titleOf(rel)), { timeout: 30_000 }).toBe('Wymienić filtr w kuchni')
 })

@@ -397,6 +397,12 @@ describe('D869: „Start” i „Usuń” na górze menu (menu wspólne – tele
     expect(labels(blockMenu([b('a')], { ...CTX, template: true }, ON)).slice(0, 2)).toEqual(['Usuń', '—'])
   })
 
+  it('na komputerze klawisz menu / prawy przycisk i Enter nie usuwa ani nie startuje: „Start”, „Usuń” i „Zaznacz” bez fokusu na otwarcie (przegląd TELN3)', () => {
+    const entries = blockMenu([b('a')], { ...CTX, now: NOW }, { ...ON, start: () => undefined, pick: () => undefined })
+    for (const id of ['block-menu-start', 'block-menu-remove', 'block-menu-pick']) expect((item(entries, id) as { skipFocus?: boolean }).skipFocus, id).toBe(true)
+    expect(entries.filter((e) => e.kind !== 'separator' && e.kind !== 'field' && e.skipFocus).length).toBe(3)
+  })
+
   it('telefon: „Zaznacz” zaraz po „Start” / „Usuń”', () => {
     const entries = blockMenu([b('a')], { ...CTX, now: NOW }, { ...ON, start: () => undefined, pick: () => undefined })
     expect(labels(entries).slice(0, 6)).toEqual(['Start', 'Usuń', '—', 'Zaznacz', '—', 'Podkategoria'])

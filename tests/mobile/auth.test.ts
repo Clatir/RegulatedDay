@@ -253,3 +253,14 @@ describe('rejestracja aplikacji w Azure (D807)', () => {
     expect(clientIdFrom(undefined)).toBe(AZURE_CLIENT_ID_PLACEHOLDER)
   })
 })
+
+describe('komunikaty telefonu wskazują miejsce naprawy (D876, przegląd TELN3)', () => {
+  it('wygasłe logowanie i folder usunięty z OneDrive: „Więcej → Telefon i synchronizacja”, nigdy „Ustawienia telefonu”', async () => {
+    const { AuthError } = await import('../../src/mobile/sync/graph')
+    const { RootGoneError } = await import('../../src/mobile/sync/engine')
+    const src = new TokenSource(endpoint([{ status: 400, headers: {}, json: { error: 'invalid_grant' } }]), TOKEN_URL, memoryStore({ clientId: 'client-1', refreshToken: 'r0', account: null }))
+    await expect(src.token()).rejects.toThrow('Zaloguj się ponownie do OneDrive (Więcej → Telefon i synchronizacja).')
+    expect(new AuthError().message).toBe('Zaloguj się ponownie do OneDrive (Więcej → Telefon i synchronizacja).')
+    expect(new RootGoneError().message).toBe('Folderu danych nie ma już na OneDrive (usunięty albo przeniesiony do Kosza). Wybierz folder ponownie w Więcej → Telefon i synchronizacja.')
+  })
+})

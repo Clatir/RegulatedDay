@@ -373,6 +373,15 @@ describe('zaznaczanie na telefonie: „Zaznacz” z menu, dotknięcia, pasek, �
     expect(q('pick-bar-text')!.textContent).toBe(PICK_HINT)
     expect((q('pick-bar-actions') as HTMLButtonElement).disabled).toBe(true)
   })
+
+  it('D871: pasek zaznaczenia stoi nad dolnym menu telefonu (wysokość menu – `--phone-nav-h`), nie na nim – „Więcej” zostaje pod palcem (przegląd TELN3)', () => {
+    useData.setState({ view: { today: TODAY, allDay: [], computers: [] } as unknown as DataView })
+    mount(createElement(Harness))
+    pickFrom('a')
+    const bar = q('pick-bar')!
+    expect(bar.getAttribute('style')).toContain('bottom: var(--phone-nav-h, 0px)')
+    expect(bar.className).not.toContain('bottom-0')
+  })
 })
 
 describe('kolumny „3 dni” na telefonie (TEL6)', () => {
@@ -493,6 +502,19 @@ describe('poprawki po przeglądzie TEL6', () => {
     expect(pick!.picking).toBe(false)
     act(() => root!.render(createElement(CompactContext.Provider, { value: true }, createElement(Probe, { scope: '2026-11-18' }))))
     expect(pick!.picking).toBe(false)
+  })
+
+  it('`start` i `stop` trybu zaznaczania te same między renderami – menu bloku (`onPickMode` w zależnościach) nie liczy się od nowa co render (T1720, przegląd TELN3)', () => {
+    const seen: Array<ReturnType<typeof usePickMode>> = []
+    function Probe({ n }: { n: number }) {
+      seen.push(usePickMode('2026-11-18'))
+      return createElement('span', null, n)
+    }
+    mount(createElement(Probe, { n: 1 }))
+    act(() => root!.render(createElement(CompactContext.Provider, { value: true }, createElement(Probe, { n: 2 }))))
+    expect(seen.length).toBeGreaterThanOrEqual(2)
+    expect(seen.at(-1)!.start).toBe(seen[0]!.start)
+    expect(seen.at(-1)!.stop).toBe(seen[0]!.stop)
   })
 
   it('oś: kafelek chwyconego bloku znika (synchronizacja) – chwyt się kończy („Kopiuj” znika), następny blok da się chwycić', () => {

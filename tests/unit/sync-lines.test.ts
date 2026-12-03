@@ -19,6 +19,12 @@ describe('ciche linie synchronizacji', () => {
     expect(syncLines({ ...NO_SYNC, oneDriveDown: true }, at('14:30'), '2026-10-28', 'pca')).toEqual([{ id: 'sync:onedrive', text: 'OneDrive nie działa na tym komputerze', actions: [], dot: false }])
   })
 
+  it('telefon: zegar komputera z przodu – „wyprzedza ten telefon”, czas w Windows tamtego komputera; nigdy „ten komputer” (przegląd TELN3)', () => {
+    const state = { ...NO_SYNC, clockAhead: [{ id: 'pcb', name: 'PC B', minutes: 4 }] }
+    expect(syncLines(state, at('14:30'), '2026-10-28', 'iphone-a1b2c3', true).map((l) => l.text)).toEqual(['Zegar PC B wyprzedza ten telefon o 4 min – sprawdź czas w Windows na PC B'])
+    expect(syncLines(state, at('14:30'), '2026-10-28', 'pca').map((l) => l.text)).toEqual(['Zegar PC B wyprzedza ten komputer o 4 min – sprawdź czas w Windows'])
+  })
+
   it('teksty ze specyfikacji, bez kropki; „Brak zmian” z godziną, z innego dnia z datą', () => {
     const lines = syncLines({ oneDriveDown: true, sharedWith: ['PC B'], asleep: [{ id: 'pca', name: 'PC A', since: at('14:20') }], clockAhead: [{ id: 'pcb', name: 'PC B', minutes: 4 }], dayAhead: true, battery: true, backupFailed: false, unsynced: 0, folderAway: false }, at('14:40'), '2026-10-28', 'pca')
     expect(lines.map((l) => l.text)).toEqual([

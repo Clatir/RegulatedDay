@@ -64,7 +64,8 @@ export const PHONE_ONEDRIVE_TEXT = 'Telefon nie łączy się teraz z OneDrive'
 export function syncLines(s: SyncState, now: number, day: string, computer = '', phone = false): BarLine[] {
   const out: BarLine[] = []
   if (s.dayAhead) out.push({ id: `sync:clockDay`, text: 'Zegar innego komputera jest ponad dobę z przodu – działania automatyczne czekają', actions: [], dot: false })
-  for (const c of s.clockAhead) out.push({ id: `sync:clock:${c.id}`, text: `Zegar ${c.name} wyprzedza ten komputer o ${c.minutes} min – sprawdź czas w Windows`, actions: [], dot: false })
+  // The phone (T4660): its own clock is the network's – the computer's Windows is the one to check.
+  for (const c of s.clockAhead) out.push({ id: `sync:clock:${c.id}`, text: phone ? `Zegar ${c.name} wyprzedza ten telefon o ${c.minutes} min – sprawdź czas w Windows na ${c.name}` : `Zegar ${c.name} wyprzedza ten komputer o ${c.minutes} min – sprawdź czas w Windows`, actions: [], dot: false })
   if (s.unsynced > 0) out.push({ id: 'sync:unsynced', text: unsyncedText(s.unsynced, s.folderAway), actions: [], dot: false })
   if (s.backupFailed) out.push({ id: 'sync:backup', text: 'Kopia zapasowa się nie udała – następna próba za godzinę', actions: [], dot: false })
   if (s.oneDriveDown) out.push(phone ? { id: 'sync:onedrive', text: PHONE_ONEDRIVE_TEXT, actions: [{ id: 'close', label: '×' }], dot: false } : { id: 'sync:onedrive', text: 'OneDrive nie działa na tym komputerze', actions: [], dot: false })

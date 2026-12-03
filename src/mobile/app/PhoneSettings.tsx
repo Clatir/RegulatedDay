@@ -28,8 +28,11 @@ export function failedFilesText(n: number): string {
  * phone meanwhile (never „Ustawienia telefonu”: the banner's own button signs in).
  */
 export function authText(pending: number): string {
-  return `Logowanie do OneDrive wygasło – zaloguj się ponownie.${pending ? ` Zmiany czekające na telefonie: ${pending}.` : ''}`
+  return `Logowanie do OneDrive wygasło – zaloguj się ponownie.${pending ? ` ${waitingText(pending)}` : ''}`
 }
+
+/** The changes that wait on the phone – one form for any number (T4489, T4658; as `authText`): never „1 zmian do wysłania”. */
+export const waitingText = (pending: number): string => `Zmiany czekające na telefonie: ${pending}.`
 
 /** The sync's state in full – the settings' text: a message of the run (a refused file – the cause, T4081) before the quiet states. */
 export function syncText(s: SyncShown): string {
@@ -37,7 +40,7 @@ export function syncText(s: SyncShown): string {
   if (s.state === 'offline') return s.pending ? `Bez sieci – ${s.pending} zmian czeka na telefonie.` : 'Bez sieci.'
   if (s.state === 'auth') return authText(s.pending)
   if (s.state === 'error') return s.message ?? 'Błąd synchronizacji.'
-  const waiting = s.pending ? `${s.pending} zmian do wysłania.` : null
+  const waiting = s.pending ? waitingText(s.pending) : null
   // A refused file's cause with the changes that still wait (T4489) – one never hides the other.
   if (s.message) return waiting ? `${s.message} ${waiting}` : s.message
   if (waiting) return waiting

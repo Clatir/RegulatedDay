@@ -160,6 +160,26 @@ describe('klawiatura', () => {
     expect(focused()).toBe(q('i3'))
   })
 
+  it('pozycje `skipFocus` (D869: „Start”, „Usuń” na górze): otwarte menu nie staje na nich – Enter od razu ich nie wybiera; ↑ do nich dochodzi', () => {
+    const pick = vi.fn()
+    openMenu([
+      { label: 'Start', onPick: () => pick('start'), skipFocus: true, testId: 's' },
+      { label: 'Usuń', onPick: () => pick('remove'), skipFocus: true, testId: 'r' },
+      { kind: 'separator' },
+      { label: 'Koszt…', onPick: () => pick('cost'), testId: 'c' }
+    ])
+    expect(focused()).toBe(q('c'))
+    key(focused(), 'ArrowUp')
+    expect(focused()).toBe(q('r'))
+    key(focused(), 'ArrowDown')
+    key(focused(), 'Enter')
+    expect(pick).toHaveBeenCalledExactlyOnceWith('cost')
+    // Only such entries: the first of them, as before.
+    expect(menu()).toBeNull()
+    openMenu([{ label: 'Usuń', onPick: () => pick('remove'), skipFocus: true, testId: 'r' }])
+    expect(focused()).toBe(q('r'))
+  })
+
   it('Enter i spacja wybierają; menu zamyka się, a fokus wraca do elementu, z którego je otwarto', () => {
     const pick = vi.fn()
     openMenu(ITEMS(pick))

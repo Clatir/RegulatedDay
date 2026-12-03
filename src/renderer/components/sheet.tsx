@@ -57,7 +57,9 @@ export function useSheetDrag(onClose: () => void | boolean | Promise<void | bool
         )
       } else setDy(0)
     },
-    onPointerCancel: () => {
+    onPointerCancel: (e: ReactPointerEvent<HTMLElement>) => {
+      // Another finger's cancel: the grab goes on, as with its let-go (T4643, T4657).
+      if (grab.current?.id !== e.pointerId) return
       grab.current = null
       setDragging(false)
       setDy(0)

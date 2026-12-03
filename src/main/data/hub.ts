@@ -641,9 +641,9 @@ export class DataHub {
         at: edit.at,
         theirsAt,
         fields: questionFields(edit, outcome, now?.status === 'ok' ? now.value : undefined),
-        // D884 (T4485): on the phone this phone's change against the file's writer, by their names (a removal's question says „<writer> teraz”).
-        ...(this.phone() && kind === 'conflict' ? { sides: sidesOf(THIS_PHONE_SIDE, this.writerName(f, now), 'theirs') } : {}),
-        ...(this.phone() && kind === 'changed' ? { sides: { mine: THIS_PHONE_SIDE, theirs: this.writerName(f, now) } } : {})
+        // D884 (T4485): on the phone this phone's change against the file's writer, by their names (a removal's question says „<writer> teraz”);
+        // the file this phone's own save too – its side „(teraz)”, never two equal names (T4486, T4659).
+        ...(this.phone() && (kind === 'conflict' || kind === 'changed') ? { sides: sidesOf(THIS_PHONE_SIDE, this.writerName(f, now), 'theirs') } : {})
       })
     }
     // OneDrive's conflict copies with fields different on both sides: the file („tutaj”) against the copy („tam”) – except the

@@ -28,7 +28,7 @@ afterEach(() => {
 describe('FX-8: plik, którego OneDrive nie przyjął (T4081 – stan idle z failed i komunikatem)', () => {
   it('wysyłanie odmówione: linia synchronizacji nie udaje zwykłego oczekiwania', () => {
     const t = syncText({ state: 'idle', pending: 1, message: MSG, lastSync: LAST })
-    expect(t).not.toBe('1 zmian do wysłania.')
+    expect(t).not.toBe('Zmiany czekające na telefonie: 1.')
   })
 
   it('pobieranie odmówione (pending 0): linia nie mówi „Zsynchronizowano”', () => {

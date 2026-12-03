@@ -6,12 +6,13 @@
  * palette on the full screen) · Więcej (the other screens and the phone's own settings). The window stays mounted under „Więcej” and the settings: its state
  * (the day shown, an open panel) is kept.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { create } from 'zustand'
 import { App } from '@renderer/app/App'
 import { PAGE_LABEL, SEARCH_LABEL } from '@renderer/app/pages'
 import { CompactContext } from '@renderer/components/compact'
 import { Toasts } from '@renderer/components/Toasts'
+import { PHONE_NAV_VAR } from '@renderer/components/touchBars'
 import { cx } from '@renderer/components/ui'
 import { commitActiveField } from '@renderer/lib/commit'
 import { installEscape, useEscapeLayer } from '@renderer/lib/escape'
@@ -239,13 +240,32 @@ function NavButton({ active, onClick, label, icon, testId }: { active: boolean; 
   )
 }
 
+/** The menu's height kept in `PHONE_NAV_VAR` (T4661): the bar of the selection stands above it, never over „Więcej” (D871). */
+function useNavHeight(nav: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const el = nav.current
+    if (!el) return
+    const root = document.documentElement
+    const set = () => root.style.setProperty(PHONE_NAV_VAR, `${el.offsetHeight}px`)
+    set()
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(set)
+    watch?.observe(el)
+    return () => {
+      watch?.disconnect()
+      root.style.removeProperty(PHONE_NAV_VAR)
+    }
+  }, [nav])
+}
+
 function BottomNav() {
   const tab = usePhoneTab((s) => s.tab)
   const page = useUi((s) => s.page)
   const onWindow = tab === 'main'
   const searching = useSearch((s) => s.open)
+  const nav = useRef<HTMLElement>(null)
+  useNavHeight(nav)
   return (
-    <nav className="flex shrink-0 items-stretch border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]" data-testid="phone-nav">
+    <nav ref={nav} className="flex shrink-0 items-stretch border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]" data-testid="phone-nav">
       <NavButton active={onWindow && page === 'today'} onClick={() => goPage('today')} label={PAGE_LABEL.today} icon={ICONS.today} testId="phone-nav-today" />
       <NavButton active={onWindow && page === 'week'} onClick={() => goPage('week')} label={PAGE_LABEL.week} icon={ICONS.week} testId="phone-nav-week" />
       <div className="flex w-[56px] shrink-0 items-center justify-center">

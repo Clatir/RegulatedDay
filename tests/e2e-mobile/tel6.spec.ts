@@ -329,10 +329,14 @@ test('tryb „Zaznacz”: przytrzymanie dokłada blok i otwiera menu całości (
   await expect(page.getByTestId('block-menu')).toHaveAttribute('aria-label', 'Zmień 2 bloki')
   for (const id of ['block-a', 'block-b']) await expect(page.getByTestId(id)).toHaveAttribute('data-marked', 'true')
   await page.getByTestId('sheet-close').click()
-  // D871: the sync line opens the phone's settings (the bar of the selection covers the bottom menu) – the bar does not stand over them;
-  // back in the window – no mode, nothing selected.
-  await page.getByTestId('phone-sync').click()
-  await expect(page.getByTestId('phone-settings')).toBeVisible()
+  // D871, T4661: the bar of the selection stands above the bottom menu – both on view, „Więcej” at a tap; leaving the window for it ends
+  // the mode – back in the window: no mode, nothing selected.
+  const bar = (await page.getByTestId('pick-bar').boundingBox())!
+  const nav = (await page.getByTestId('phone-nav').boundingBox())!
+  expect(bar.y + bar.height).toBeLessThanOrEqual(nav.y + 1)
+  await expect(page.getByTestId('phone-nav-more')).toBeVisible()
+  await page.getByTestId('phone-nav-more').click()
+  await expect(page.getByTestId('phone-more')).toBeVisible()
   await expect(page.getByTestId('pick-bar')).toHaveCount(0)
   await page.getByTestId('phone-nav-today').click()
   await expect(page.getByTestId('block-a')).toBeVisible()

@@ -8,11 +8,28 @@
  * change starts the save again. Draft or block is decided by the save started here – never by whether the plan shows the block
  * yet (it comes a moment after the save). One for the window: the draft outlives the screen (A6-17), so does its save.
  */
+import { useCallback, useSyncExternalStore } from 'react'
 import type { PlanBlock } from '@shared/model/plan'
 import type { SaveAnswer } from '../../store/data'
 
 export class FirstSave {
   private cur: { block: PlanBlock; run: Promise<boolean>; settled: boolean } | null = null
+  private readonly listeners = new Set<() => void>()
+
+  /** Told when a first save starts and when it ends (T4656: the phone's „Dodaj” / „Odrzuć” off while it runs, whoever started it). */
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => void this.listeners.delete(listener)
+  }
+
+  /** The first save of the block `id` runs now (started, not ended). */
+  running(id: string): boolean {
+    return this.cur?.block.id === id && !this.cur.settled
+  }
+
+  private tell(): void {
+    for (const l of [...this.listeners]) l()
+  }
 
   /** The first save of the block `id`, started – running, or done and written; null: none (not started, or it failed – a draft still). */
   of(id: string): { block: PlanBlock; run: Promise<boolean> } | null {
@@ -34,8 +51,10 @@ export class FirstSave {
     const end = (ok: boolean) => {
       me.settled = true
       if (!ok && this.cur === me) this.cur = null
+      this.tell()
     }
     me.run.then(end, () => end(false))
+    this.tell()
     return me.run
   }
 
@@ -59,3 +78,9 @@ export const escapeDraft = (started: boolean, touched: boolean): 'discard' | 'le
 
 /** The window's one (the draft lives in `store/ui` – it stays when the screen changes, and so does the save it started). */
 export const firstSave = new FirstSave()
+
+/** The first save of the draft `id` runs now – as a render reads it (T4656); null: no draft. */
+export function useFirstSaveRunning(id: string | null, save: FirstSave = firstSave): boolean {
+  const subscribe = useCallback((cb: () => void) => save.subscribe(cb), [save])
+  return useSyncExternalStore(subscribe, () => id != null && save.running(id))
+}

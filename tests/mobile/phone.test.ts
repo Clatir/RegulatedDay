@@ -440,6 +440,40 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
     expect(state()).toMatchObject({ phase: 'ready', message })
   })
 
+  it('linia „Telefon nie łączy się teraz z OneDrive” zamknięta „×”: ponowienie, które nie dotarło do OneDrive, jej nie przywraca (D868, przegląd TELN3)', async () => {
+    await connect()
+    const line = async () => (await host.api.widget()).lines.find((l) => l.id === 'sync:onedrive')
+    drive.offline = true
+    await phone.syncNow()
+    expect(state().sync.state).toBe('offline')
+    await host.widget!.refresh()
+    expect((await line())?.text).toBe('Telefon nie łączy się teraz z OneDrive')
+    await host.api.widgetAction('line', 'sync:onedrive|close')
+    expect(await line()).toBeUndefined()
+    // A retry while the connection is still down: its run („syncing”) has not reached OneDrive yet.
+    const open = holdRequests(/./)
+    const retry = phone.syncNow()
+    await vi.waitFor(() => expect(state().sync.state).toBe('syncing'))
+    const during = host.online
+    await host.widget!.refresh()
+    open()
+    await retry
+    expect(during, 'a run still without the connection is not „online”').toBe(false)
+    expect(state().sync.state).toBe('offline')
+    await host.widget!.refresh()
+    expect(await line(), 'closed – a failed retry is no connection back').toBeUndefined()
+    // Only a run that ended well reached OneDrive.
+    drive.offline = false
+    await phone.syncNow()
+    expect(state().sync.state).toBe('idle')
+    expect(host.online).toBe(true)
+    await host.widget!.refresh()
+    drive.offline = true
+    await phone.syncNow()
+    await host.widget!.refresh()
+    expect((await line())?.text, 'the connection came back and went again: the line again').toBe('Telefon nie łączy się teraz z OneDrive')
+  })
+
   it('synchronizacja zastąpiona przed wczytaniem stanu (wylogowanie): nie rusza potem sama', async () => {
     const { SyncEngine } = await import('../../src/mobile/sync/engine')
     const { SyncScheduler } = await import('../../src/mobile/sync/scheduler')

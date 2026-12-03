@@ -2,7 +2,9 @@
  * The questions of the queue (spec „Kopie konfliktowe…”, „Edycje …”): a field you changed here was changed elsewhere
  * too, or the record was removed on another computer – never decided quietly. Each one: „Zostaw moje” or „Przyjmij z
  * innego komputera”; „Przyjmij nowsze” answers all of them at once by the time of each change. The two versions are „tutaj” /
- * „tam” – or named by their devices when the question names them (`sides`: every field question on the phone, D836, D884).
+ * „tam” – or named by their devices when the question names them (`sides`: every field question on the phone, D836, D884),
+ * its buttons too („Zostaw: ten telefon” / „Przyjmij: PC-DOM”, T4654). The phone's window never says „innego komputera” – both
+ * versions may be this phone's (its copy and its later save).
  */
 import { useState } from 'react'
 import type { EditQuestion } from '@shared/api'
@@ -12,6 +14,7 @@ import type { RequestRecord } from '@shared/model/requests'
 import { Dialog } from '../components/Dialog'
 import { useBusy } from '../lib/busy'
 import { fieldText, keyOf, valueText } from '../lib/recordText'
+import { useCompact } from '../components/compact'
 import { reloadData, useData } from '../store/data'
 import { historyKeyOfRel, openHistoryOf, toast } from '../store/ui'
 
@@ -43,11 +46,12 @@ export function ProblemsBanner() {
 export function QuestionsBanner() {
   const questions = useData((s) => s.view?.questions ?? NONE)
   const [open, setOpen] = useState(false)
+  const phone = useCompact()
   if (!questions.length) return null
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 border-b border-lamp/40 bg-lamp-soft px-4 py-2 text-[12.5px]" data-testid="banner-questions">
-        <span>{questionsText(questions.length)}</span>
+        <span>{questionsText(questions.length, phone)}</span>
         <button type="button" className="btn" onClick={() => setOpen(true)} data-testid="questions-open">
           Pokaż
         </button>
@@ -85,9 +89,10 @@ function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; on
       else onClose()
     })
   const names = { rd, blockName: () => null }
+  const phone = useCompact()
   return (
     <Dialog
-      title="Zmiany z innego komputera"
+      title={phone ? PHONE_QUESTIONS_TITLE : 'Zmiany z innego komputera'}
       onClose={onClose}
       wide
       data-testid="questions"
@@ -106,7 +111,7 @@ function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; on
         <div key={q.id} className="flex flex-col gap-1.5 rounded border border-line p-3 text-[12.5px]">
           <span className="font-medium">{recordTitle(q.rel, requests)}</span>
           {q.kind === 'removed' && <span>Ten rekord usunięto na innym komputerze, a tutaj go zmieniłeś.</span>}
-          {q.kind === 'changed' && <span>Ten rekord usunąłeś tutaj, a na innym komputerze go w tym czasie zmieniono.</span>}
+          {q.kind === 'changed' && <span>{phone ? 'Ten rekord usunąłeś, a w tym czasie go zmieniono.' : 'Ten rekord usunąłeś tutaj, a na innym komputerze go w tym czasie zmieniono.'}</span>}
           {q.kind === 'broken' && <span>Plik jest uszkodzony – przywróć go z historii; Twoja zmiana czeka.</span>}
           {q.kind === 'broken' && historyKeyOfRel(q.rel) && (
             <div className="flex gap-2">
@@ -132,7 +137,7 @@ function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; on
                   {valueText(keyOf(f.path), f.mine, names, f.path)}
                 </span>
                 <span>
-                  {q.kind === 'changed' ? (q.sides ? `${q.sides.theirs} teraz: ` : 'tam teraz: ') : q.sides ? `${q.sides.theirs}: ` : 'tam: '}
+                  {q.kind === 'changed' ? (q.sides ? `${nowSide(q.sides.theirs)}: ` : 'tam teraz: ') : q.sides ? `${q.sides.theirs}: ` : 'tam: '}
                   {valueText(keyOf(f.path), f.theirs, names, f.path)}
                 </span>
               </div>
@@ -140,10 +145,10 @@ function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; on
           {q.kind !== 'broken' && (
             <div className="flex gap-2">
               <button type="button" className="btn" onClick={() => void answer(q, 'mine')}>
-                {q.kind === 'removed' ? 'Przywróć z moją zmianą' : q.kind === 'changed' ? 'Usuń mimo to' : 'Zostaw moje'}
+                {q.kind === 'removed' ? 'Przywróć z moją zmianą' : q.kind === 'changed' ? 'Usuń mimo to' : q.sides ? `Zostaw: ${q.sides.mine}` : 'Zostaw moje'}
               </button>
               <button type="button" className="btn" onClick={() => void answer(q, 'theirs')}>
-                {q.kind === 'removed' ? 'Zostaw usunięty' : q.kind === 'changed' ? 'Zostaw zmieniony' : 'Przyjmij z innego komputera'}
+                {q.kind === 'removed' ? 'Zostaw usunięty' : q.kind === 'changed' ? 'Zostaw zmieniony' : q.sides ? `Przyjmij: ${q.sides.theirs}` : phone ? 'Przyjmij drugą wersję' : 'Przyjmij z innego komputera'}
               </button>
             </div>
           )}
@@ -153,9 +158,16 @@ function QuestionsDialog({ questions, onClose }: { questions: EditQuestion[]; on
   )
 }
 
-/** The banner's sentence with the Polish forms of the number (A6-23). */
-export function questionsText(n: number): string {
-  return n === 1 ? 'Jedna Twoja zmiana spotkała się ze zmianą z innego komputera.' : `${n} ${plural(n, 'Twoja zmiana spotkała', 'Twoje zmiany spotkały', 'Twoich zmian spotkało')} się ze zmianą z innego komputera.`
+/** The title of the questions' window on the phone (T4654): both versions may be this phone's – no „innego komputera”. */
+export const PHONE_QUESTIONS_TITLE = 'Zmiany do rozstrzygnięcia'
+
+/** The side of a removal's question as it is now: „PC-DOM teraz” – a side already marked „(teraz)” (both of one device, T4486) as it is. */
+const nowSide = (side: string): string => (side.endsWith('(teraz)') ? side : `${side} teraz`)
+
+/** The banner's sentence with the Polish forms of the number (A6-23); on the phone without „innego komputera” (T4654). */
+export function questionsText(n: number, phone = false): string {
+  const other = phone ? 'z inną zmianą' : 'ze zmianą z innego komputera'
+  return n === 1 ? `Jedna Twoja zmiana spotkała się ${other}.` : `${n} ${plural(n, 'Twoja zmiana spotkała', 'Twoje zmiany spotkały', 'Twoich zmian spotkało')} się ${other}.`
 }
 
 /**

@@ -90,4 +90,27 @@ describe('uchwyt arkusza a drugi palec (przegląd TELN3 gr. 2)', () => {
     pointer(grip, 'pointerup', 2, 300)
     expect(closed).toBe(1)
   })
+
+  it('przerwanie innego palca (pointercancel) też nie przerywa ściągania pierwszego (przegląd TELN3)', () => {
+    const proto = Element.prototype as unknown as { setPointerCapture?: () => void }
+    proto.setPointerCapture ??= () => undefined
+    let closed = 0
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    act(() => root!.render(createElement(Grip, { onClose: () => void closed++ })))
+    const grip = q('grip')!
+    pointer(grip, 'pointerdown', 2, 100)
+    pointer(grip, 'pointermove', 2, 200)
+    pointer(grip, 'pointercancel', 3, 200)
+    expect(grip.style.transform).toBe('translateY(100px)')
+    pointer(grip, 'pointermove', 2, 300)
+    pointer(grip, 'pointerup', 2, 300)
+    expect(closed).toBe(1)
+    // Its own finger's cancel: the sheet back in its place.
+    pointer(grip, 'pointerdown', 4, 100)
+    pointer(grip, 'pointermove', 4, 200)
+    pointer(grip, 'pointercancel', 4, 200)
+    expect(grip.style.transform).toBe('')
+  })
 })

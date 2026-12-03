@@ -52,7 +52,7 @@ const folder = (id: string, path: string): FoundFolder => ({ id, name: path.spli
 
 describe('ekrany połączenia telefonu (przegląd TEL3)', () => {
   it('logowanie wygasło (stan „auth”): ustawienia mówią stan bez odsyłania do „Ustawień telefonu”; przycisk logowania ma baner u góry (D867)', () => {
-    usePhone.setState({ account: 'konto@example.com', busy: false, sync: { ...SYNC, state: 'auth', message: 'Zaloguj się ponownie do OneDrive (Ustawienia telefonu).' } })
+    usePhone.setState({ account: 'konto@example.com', busy: false, sync: { ...SYNC, state: 'auth', message: 'Zaloguj się ponownie do OneDrive (Więcej → Telefon i synchronizacja).' } })
     render(PhoneSettings)
     expect(byId('phone-sync-text')?.textContent).toBe('Logowanie do OneDrive wygasło – zaloguj się ponownie.')
     expect(byId('phone-signin-again')).toBeNull()
@@ -109,7 +109,7 @@ describe('ekrany połączenia telefonu (przegląd TEL3)', () => {
   it('pytanie o utratę zmian przy wygasłym logowaniu: „Zaloguj ponownie” zamiast odrzucenia zmian (przegląd TEL3, runda 2)', () => {
     const a = folder('A', 'Dokumenty/Regulated Day')
     const b = folder('B', 'Archiwum/RD stary')
-    usePhone.setState({ phase: 'folder', account: 'konto@example.com', folder: { id: 'A', name: a.name, path: a.path }, found: [a, b], searching: false, busy: false, message: null, discard: null, back: true, sync: { ...SYNC, state: 'auth', message: 'Zaloguj się ponownie do OneDrive (Ustawienia telefonu).' } })
+    usePhone.setState({ phase: 'folder', account: 'konto@example.com', folder: { id: 'A', name: a.name, path: a.path }, found: [a, b], searching: false, busy: false, message: null, discard: null, back: true, sync: { ...SYNC, state: 'auth', message: 'Zaloguj się ponownie do OneDrive (Więcej → Telefon i synchronizacja).' } })
     render(FolderScreen)
     act(() => byId('phone-folder-1')!.click())
     act(() => usePhone.setState({ discard: { id: 'B', pending: 4 } }))

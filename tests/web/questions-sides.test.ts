@@ -6,9 +6,10 @@
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { DataView, EditQuestion } from '@shared/api'
 import { newerChoices, QuestionsBanner } from '@renderer/app/Questions'
+import { CompactContext } from '@renderer/components/compact'
 import { useData } from '@renderer/store/data'
 
 beforeAll(() => {
@@ -25,18 +26,21 @@ afterEach(() => {
   useData.setState({ view: null })
 })
 
-/** The dialog of the questions opened, its text with spaces as one. */
-async function dialogText(questions: EditQuestion[]): Promise<string> {
+/** The dialog of the questions opened (`phone` – inside the phone's window), its text with spaces as one. */
+async function dialogText(questions: EditQuestion[], phone = false): Promise<string> {
   useData.setState({ view: { status: 'open', questions } as unknown as DataView })
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
-  await act(async () => root!.render(createElement(QuestionsBanner)))
+  await act(async () => root!.render(createElement(CompactContext.Provider, { value: phone }, createElement(QuestionsBanner))))
   const open = document.querySelector('[data-testid="questions-open"]')
   expect(open).not.toBeNull()
   await act(async () => void open!.dispatchEvent(new MouseEvent('click', { bubbles: true })))
   return (document.querySelector('[data-testid="questions"]')?.textContent ?? '').replace(/\s+/g, ' ')
 }
+
+const textOf = (sel: string) => (document.querySelector(sel)?.textContent ?? '').replace(/\s+/g, ' ')
+const buttons = () => [...document.querySelectorAll('[data-testid="questions"] button')].map((b) => b.textContent)
 
 const question = (extra: Partial<EditQuestion> = {}): EditQuestion => ({
   id: 'copy:requests/r1-IPHONE-20261021T100000.json',
@@ -68,6 +72,45 @@ describe('podpisy wersji w pytaniu o konflikt (D836)', () => {
     expect(text).toContain('gdy usuwałeś: Wymienić filtr w kuchni')
     expect(text).toContain('PC-DOM teraz: Wymienić filtr wody')
     expect(text).not.toContain('tam teraz:')
+  })
+})
+
+describe('telefon: przyciski i okno nazwami urządzeń, bez „innego komputera” (przegląd TELN3)', () => {
+  it('własna kopia A wobec pliku B, który ten telefon zapisał później: „Zostaw: ten telefon” zostawia A, „Przyjmij: ten telefon (teraz)” – B', async () => {
+    const resolve = vi.fn(async () => undefined)
+    ;(window as unknown as { rd: unknown }).rd = { resolve, dataView: async () => Promise.reject(new Error('brak')) }
+    const all = await dialogText([question({ sides: { mine: 'ten telefon', theirs: 'ten telefon (teraz)' }, fields: [{ path: ['title'], mine: 'A', theirs: 'B' }] })], true)
+    expect(all).toContain('ten telefon: A')
+    expect(all).toContain('ten telefon (teraz): B')
+    expect(buttons()).toContain('Zostaw: ten telefon')
+    expect(buttons()).toContain('Przyjmij: ten telefon (teraz)')
+    expect(all).not.toContain('Zostaw moje')
+    expect(all).not.toContain('innego komputera')
+    const take = [...document.querySelectorAll('[data-testid="questions"] button')].find((b) => b.textContent === 'Przyjmij: ten telefon (teraz)')!
+    await act(async () => void take.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+    expect(resolve).toHaveBeenCalledExactlyOnceWith(question().id, 'theirs')
+  })
+
+  it('pasek i tytuł okna na telefonie bez „innego komputera”; pytanie bez `sides` (usunięty gdzie indziej) – też', async () => {
+    const all = await dialogText([question({ id: 'e2', kind: 'removed' }), question({ sides: { mine: 'ten telefon', theirs: 'PC-DOM' } })], true)
+    expect(textOf('[data-testid="banner-questions"]')).not.toContain('innego komputera')
+    expect(textOf('[data-testid="banner-questions"]')).toContain('2 Twoje zmiany spotkały się')
+    expect(all).not.toContain('innego komputera')
+    expect(buttons()).toContain('Przyjmij: PC-DOM')
+  })
+
+  it('usunięcie wobec zmiany tego telefonu (`changed`, plik „(teraz)”): „ten telefon (teraz): …”, bez „(teraz) teraz”', async () => {
+    const all = await dialogText([question({ id: 'e3', kind: 'changed', sides: { mine: 'ten telefon', theirs: 'ten telefon (teraz)' } })], true)
+    expect(all).toContain('ten telefon (teraz): Wymienić filtr wody')
+    expect(all).not.toContain('(teraz) teraz')
+    expect(all).not.toContain('innym komputerze')
+  })
+
+  it('komputer bez zmian: „Zostaw moje”, „Przyjmij z innego komputera”, tytuł „Zmiany z innego komputera”', async () => {
+    const all = await dialogText([question()])
+    expect(buttons()).toEqual(expect.arrayContaining(['Zostaw moje', 'Przyjmij z innego komputera']))
+    expect(all).toContain('Zmiany z innego komputera')
+    expect(textOf('[data-testid="banner-questions"]')).toContain('Jedna Twoja zmiana spotkała się ze zmianą z innego komputera.')
   })
 })
 
