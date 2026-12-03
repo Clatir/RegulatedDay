@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { AppInfo } from '@shared/api'
 import type { UpdateView } from '@shared/updateView'
+import { useCompact } from '../../components/compact'
 import { useData } from '../../store/data'
 import { Field, Section, Toggle } from '../../components/ui'
 import { phaseText, updateAction } from '../../store/update'
@@ -25,7 +26,7 @@ import { DataSection } from './DataSection'
 import { BarSection, MachineSection, NoticesSection } from './MachineSections'
 import { PlannedChanges, WithdrawAction } from './PlannedList'
 import { SettingsSearch, SettingsToc } from './SettingsNav'
-import { datedRange, settingsItems, type SettingsItem } from './settingsLayout'
+import { datedRange, PC_ONLY_LINE, settingsItems, type SettingsItem } from './settingsLayout'
 import { needsDataFolder } from './settingsIndex'
 import { scrollToSetting } from './settingsScroll'
 import { resetSettingsFrom } from './settingsStore'
@@ -164,6 +165,8 @@ function sectionElement(id: string, info: AppInfo | null, setInfo: (i: AppInfo) 
 
 export function SettingsPage() {
   const dataOpen = useData((s) => s.view?.status === 'open')
+  // The phone (TEL5, D812, T4256): what only a computer sets is not shown – one line says where it is.
+  const phone = useCompact()
   const [info, setInfo] = useState<AppInfo | null>(null)
   useEffect(() => {
     void window.rd.appInfo().then(setInfo)
@@ -205,7 +208,7 @@ export function SettingsPage() {
     if (today && visitDay && today !== visitDay) resetSettingsFrom()
   }, [today, visitDay])
   if (wizardOpen) return <CostWizard />
-  const items = settingsItems(dataOpen)
+  const items = settingsItems(dataOpen, phone)
   const range = datedRange(items)
   const draw = (list: SettingsItem[]) =>
     list.map((i) =>
@@ -220,7 +223,7 @@ export function SettingsPage() {
       )
     )
   return (
-    <div className="mx-auto flex max-w-[1160px] flex-col items-start gap-4 p-4 md:flex-row md:gap-5" data-testid="settings">
+    <div className={phone ? 'flex flex-col items-stretch gap-4 p-3' : 'mx-auto flex max-w-[1160px] flex-col items-start gap-4 p-4 md:flex-row md:gap-5'} data-testid="settings">
       <aside className="flex w-full shrink-0 flex-col gap-3 md:sticky md:top-4 md:max-h-[calc(100vh-2rem)] md:w-[210px] md:overflow-y-auto" data-testid="settings-toc">
         <SettingsSearch dataOpen={dataOpen} />
         <SettingsToc items={items} />
@@ -237,6 +240,11 @@ export function SettingsPage() {
           </div>
         )}
         {draw(range ? items.slice(range[1] + 1) : items)}
+        {phone && (
+          <p className="px-1 text-[12.5px] text-muted" data-testid="settings-pc-only">
+            {PC_ONLY_LINE}
+          </p>
+        )}
       </div>
     </div>
   )

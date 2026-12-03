@@ -23,6 +23,8 @@ function PhoneApp() {
 }
 
 export function mount(): void {
+  // The screens of the computers' window lay themselves out for the phone by this (`phone:` classes, `phone.css`, TEL5, T4250).
+  document.documentElement.dataset.phone = ''
   createRoot(document.getElementById('root') as HTMLElement).render(
     <StrictMode>
       <PhoneApp />

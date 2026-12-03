@@ -4,6 +4,7 @@
  * your click or key only (D229) and close with Esc, „Zamknij” or a click beside.
  */
 import { useEffect, useRef } from 'react'
+import { useCompact } from '../../components/compact'
 import { Dialog } from '../../components/Dialog'
 import { cx } from '../../components/ui'
 import { SHORTCUTS } from '../../lib/shortcuts'
@@ -12,6 +13,9 @@ import { GLOSSARY } from './glossary'
 
 export function HelpHost() {
   const open = useHelp((s) => s.open)
+  // The phone has no keyboard (TEL5, T4259): the list of shortcuts is not shown – „Jak to działa” stays.
+  const compact = useCompact()
+  if (compact && open === 'shortcuts') return <ConceptsDialog />
   return open === 'shortcuts' ? <ShortcutsDialog /> : open === 'concepts' ? <ConceptsDialog /> : null
 }
 
@@ -48,6 +52,7 @@ function ShortcutsDialog() {
 }
 
 function ConceptsDialog() {
+  const compact = useCompact()
   const term = useHelp((s) => s.term)
   const marked = useRef<HTMLElement | null>(null)
   useEffect(() => {
@@ -61,9 +66,11 @@ function ConceptsDialog() {
       data-testid="help-concepts"
       actions={
         <>
-          <button type="button" className="btn" onClick={() => showHelp('shortcuts')} data-testid="help-to-shortcuts">
-            Skróty klawiszowe
-          </button>
+          {!compact && (
+            <button type="button" className="btn" onClick={() => showHelp('shortcuts')} data-testid="help-to-shortcuts">
+              Skróty klawiszowe
+            </button>
+          )}
           <button type="button" className="btn btn-accent" onClick={closeHelp} data-testid="help-close" data-autofocus>
             Zamknij
           </button>

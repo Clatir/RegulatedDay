@@ -171,7 +171,7 @@ export function OnScaleDialog({ open, onClose }: { open: OnScaleOpen; onClose: (
             data-testid="on-scale-filter"
           />
         </div>
-        <div className="overflow-x-auto px-4">
+        <div className="overflow-x-auto px-4" data-hscroll="">
           <div className="min-w-[760px]">
             <div className={cx('grid items-end gap-x-4 px-2 pb-1.5 pt-1 text-[11px] text-muted', COLUMNS)}>
               <span>Wydarzenie · typowy blok</span>

@@ -5,6 +5,7 @@
  */
 import { useMemo, useState, type KeyboardEvent } from 'react'
 import { buildIndex, queryWords, searchIndex, type SearchRecord } from '@shared/search'
+import { useCompact } from '../../components/compact'
 import { cx } from '../../components/ui'
 import { settingRecords } from './settingsIndex'
 import type { SettingsItem } from './settingsLayout'
@@ -16,7 +17,8 @@ const RESULTS_MAX = 8
 export function SettingsSearch({ dataOpen }: { dataOpen: boolean }) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
-  const index = useMemo(() => buildIndex(settingRecords(dataOpen)), [dataOpen])
+  const phone = useCompact()
+  const index = useMemo(() => buildIndex(settingRecords(dataOpen, phone)), [dataOpen, phone])
   const hits = useMemo(() => searchIndex(index, query, '').flatMap((g) => g.hits.map((h) => h.record)), [index, query])
   const shown = hits.slice(0, RESULTS_MAX)
   const typed = queryWords(query).length > 0
@@ -87,15 +89,31 @@ export function SettingsSearch({ dataOpen }: { dataOpen: boolean }) {
 
 /** The table of contents (narrow window: a wrapped row above the sections, no column): the groups and the sections the page draws (without the ones that need the folder when it is not open). */
 export function SettingsToc({ items }: { items: readonly SettingsItem[] }) {
+  // The phone (TEL5, T4256): the spis folded under one line – a spis of twenty names would be the first screen.
+  const compact = useCompact()
+  const [open, setOpen] = useState(false)
+  if (compact)
+    return (
+      <div className="flex flex-col gap-1.5">
+        <button type="button" className="btn self-start" aria-expanded={open} onClick={() => setOpen(!open)} data-testid="settings-toc-toggle">
+          Spis ustawień {open ? '▾' : '▸'}
+        </button>
+        {open && <SettingsTocList items={items} onPick={() => setOpen(false)} />}
+      </div>
+    )
+  return <SettingsTocList items={items} />
+}
+
+function SettingsTocList({ items, onPick }: { items: readonly SettingsItem[]; onPick?: () => void }) {
   return (
     <nav className="flex flex-wrap gap-x-3 gap-y-1.5 md:flex-col md:gap-1.5" aria-label="Spis ustawień">
       {items.map((i) =>
         i.type === 'group' ? (
-          <button key={`g-${i.group.id}`} type="button" className="text-left text-[12.5px] md:mt-2 md:first:mt-0 font-medium text-fg hover:text-lamp" onClick={() => scrollToSetting(`settings-group-${i.group.id}`)} data-testid={`toc-group-${i.group.id}`}>
+          <button key={`g-${i.group.id}`} type="button" className="text-left text-[12.5px] md:mt-2 md:first:mt-0 font-medium text-fg hover:text-lamp" onClick={() => (onPick?.(), scrollToSetting(`settings-group-${i.group.id}`))} data-testid={`toc-group-${i.group.id}`}>
             {i.group.title}
           </button>
         ) : (
-          <button key={i.section.id} type="button" className="text-left text-[12px] md:pl-3 text-muted hover:text-fg" onClick={() => scrollToSetting(i.section.id)} data-testid={`toc-${i.section.id}`}>
+          <button key={i.section.id} type="button" className="text-left text-[12px] md:pl-3 text-muted hover:text-fg" onClick={() => (onPick?.(), scrollToSetting(i.section.id))} data-testid={`toc-${i.section.id}`}>
             {i.section.title}
           </button>
         )

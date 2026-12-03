@@ -6,6 +6,8 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { onModal, tabTarget, topModal, useEscapeLayer } from '../lib/escape'
 import { DIALOG_BACKDROP } from '../lib/outside'
+import { useCompact } from './compact'
+import { Sheet, SHEET_BACKDROP } from './sheet'
 import { cx } from './ui'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -35,6 +37,8 @@ export function Dialog({
   'data-testid'?: string
 }) {
   useEscapeLayer(true, onClose)
+  // The phone (TEL5, T4251): the dialog is a sheet from the bottom, the whole width of the screen.
+  const compact = useCompact()
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -62,6 +66,14 @@ export function Dialog({
       if (before?.isConnected) before.focus()
     }
   }, [])
+  if (compact)
+    return (
+      <div className={SHEET_BACKDROP} onMouseDown={(e) => e.target === e.currentTarget && !keepOnBackdrop && onClose()} {...{ [DIALOG_BACKDROP]: '' }}>
+        <Sheet title={title} actions={actions} boxRef={box} data-testid={rest['data-testid']}>
+          {children}
+        </Sheet>
+      </div>
+    )
   return (
     // The overlay is the dialog's own (`DIALOG_BACKDROP`): a press on it is never a click „elsewhere” of the part below.
     <div

@@ -85,8 +85,9 @@ export function needsDataFolder(id: string): boolean {
  * the data folder open (`dataOpen` false) the page lacks the sections that need it – the box of the page leaves them out; Ctrl K
  * keeps them all (a pick of one that is not there ends with a message).
  */
-export function settingRecords(dataOpen = true): SearchRecord[] {
-  const there = (section: string) => dataOpen || !sectionOf(section)?.needsData
+export function settingRecords(dataOpen = true, phone = false): SearchRecord[] {
+  // The phone has no sections of a computer (D812, TEL5): neither they nor their fields are found.
+  const there = (section: string) => (dataOpen || !sectionOf(section)?.needsData) && !(phone && sectionOf(section)?.pcOnly)
   const sections = SETTINGS_SECTIONS.filter((s) => there(s.id)).map((s): SearchRecord => ({ kind: 'setting', id: s.id, title: s.title, hint: 'w ustawieniach', ...(SECTION_KEYS[s.id] ? { keys: SECTION_KEYS[s.id] } : {}) }))
   const fields = SETTING_FIELDS.filter((f) => there(f.section) && (dataOpen || !f.needsData)).map((f): SearchRecord => ({ kind: 'setting', id: f.id, title: f.title, hint: `w ustawieniach · ${sectionOf(f.section)?.title ?? ''}`, ...(f.keys ? { keys: f.keys } : {}) }))
   return [...sections, ...fields]

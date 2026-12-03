@@ -34,9 +34,9 @@ export function RoutineSteps({ version, steps, onChange }: { version: RoutineVer
         <span className="num text-[12px] font-normal text-muted">{durationLabel(steps.reduce((m, s) => m + s.min, 0))}</span>
       </h3>
       {steps.map((s, i) => (
-        <div key={s.id} {...deleteMark(`rstep-${version}`, s.id)} className={cx('flex items-center gap-1.5 rounded', DEL_RING)}>
+        <div key={s.id} {...deleteMark(`rstep-${version}`, s.id)} className={cx('flex items-center gap-1.5 rounded phone:flex-wrap', DEL_RING)}>
           <span className="num w-[18px] text-right text-[11px] text-muted">{i + 1}.</span>
-          <TextField value={s.name} onCommit={(name) => set(s.id, { name })} max={80} placeholder="krok" shellClassName="min-w-0 flex-1" aria-label={`Krok ${i + 1}`} />
+          <TextField value={s.name} onCommit={(name) => set(s.id, { name })} max={80} placeholder="krok" shellClassName="min-w-0 flex-1 phone:min-w-[160px]" aria-label={`Krok ${i + 1}`} />
           <DurationField value={s.min} range={STEP_RANGE} onCommit={(min) => set(s.id, { min })} shellClassName="w-[84px]" aria-label={`Czas kroku ${i + 1}`} />
           <button type="button" className="px-1 text-muted hover:text-fg" onClick={() => move(s.id, -1)} aria-label="Wyżej" data-testid={`step-up-${version}-${i}`}>
             ↑

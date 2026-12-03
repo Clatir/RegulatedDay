@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { attachmentImageUrl, attachmentsOfBlock, ATTACHMENT_IMAGE_MAX, ATTACHMENT_NAME_MAX, isImageName, type Attachment, type AttachmentOwner, type BlockPlace } from '@shared/model/attachment'
 import type { PlanBlock } from '@shared/model/plan'
+import { useCompact } from '../../components/compact'
 import { TextField } from '../../components/fields'
 import { cx } from '../../components/ui'
 import { useBusy } from '../../lib/busy'
@@ -47,6 +48,8 @@ function Thumb({ id }: { id: string }) {
 }
 
 function AttachmentRow({ a, place }: { a: Attachment; place: BlockPlace }) {
+  // The phone (TEL5, T4265): no thumbnails (the address of an image is the computer's), no „Pokaż w folderze”; a click on the row fetches the file and shows it in the app.
+  const compact = useCompact()
   const missing = useData((s) => s.attachmentsMissing).has(a.id)
   const [renaming, setRenaming] = useState(false)
   const [shown, setShown] = useState(false)
@@ -62,7 +65,7 @@ function AttachmentRow({ a, place }: { a: Attachment; place: BlockPlace }) {
   const kind = file ? fileKind(file.fileName, file.ext) : null
   // Only an image of a kind the main process shows (never SVG), only once its file is here.
   // A larger one is never decoded for 32 px (T837) – the protocol refuses it too.
-  const image = !!file && kind === 'image' && isImageName(file.fileName) && file.size <= ATTACHMENT_IMAGE_MAX && !missing
+  const image = !compact && !!file && kind === 'image' && isImageName(file.fileName) && file.size <= ATTACHMENT_IMAGE_MAX && !missing
   const program = kind === 'program' || shown
   const meta = file ? sizeText(file.size) : a.link && a.link.domain !== a.name ? a.link.domain : ''
   const open = () =>
@@ -139,7 +142,7 @@ function AttachmentRow({ a, place }: { a: Attachment; place: BlockPlace }) {
           <button type="button" className="hover:text-fg" onClick={() => setRenaming(true)} data-testid="attachment-rename">
             Zmień nazwę
           </button>
-          {file && (
+          {file && !compact && (
             <button type="button" className="hover:text-fg" onClick={() => void showAttachment(a.id)} data-testid="attachment-show">
               Pokaż w folderze
             </button>
@@ -149,7 +152,7 @@ function AttachmentRow({ a, place }: { a: Attachment; place: BlockPlace }) {
           </button>
         </div>
       )}
-      {!own && file && (
+      {!own && file && !compact && (
         <div className="flex flex-wrap gap-x-3 text-[11.5px] text-muted">
           <button type="button" className="hover:text-fg" onClick={() => void showAttachment(a.id)} data-testid="attachment-show">
             Pokaż w folderze
@@ -173,6 +176,7 @@ export function AttachmentsSection({
   /** A file or a link is being dragged over the panel. */
   dropOver?: boolean
 }) {
+  const compact = useCompact()
   const all = useData((s) => s.attachments)
   const list = attachmentsOfBlock(all, block, place)
   const [adding, setAdding] = useState(false)
@@ -223,9 +227,11 @@ export function AttachmentsSection({
       )}
       {owner && (
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn" disabled={busy} onClick={() => void run(async () => void (await pickFiles(owner)))} data-testid="attach-pick">
-            Dołącz plik…
-          </button>
+          {!compact && (
+            <button type="button" className="btn" disabled={busy} onClick={() => void run(async () => void (await pickFiles(owner)))} data-testid="attach-pick">
+              Dołącz plik…
+            </button>
+          )}
           <button type="button" className="btn" aria-pressed={adding} onClick={() => setAdding((v) => !v)} data-testid="attach-link-add">
             Dodaj link
           </button>
@@ -249,7 +255,12 @@ export function AttachmentsSection({
           }}
         />
       )}
-      {owner && list.length === 0 && !adding && <p className="text-[11.5px] text-muted">Przeciągnij tu plik albo link, wklej adres (Ctrl+V) albo użyj przycisków.</p>}
+      {owner && compact && (
+        <p className="text-[11.5px] text-muted" data-testid="attach-pc-only">
+          Dodawanie plików – na komputerze.
+        </p>
+      )}
+      {owner && !compact && list.length === 0 && !adding && <p className="text-[11.5px] text-muted">Przeciągnij tu plik albo link, wklej adres (Ctrl+V) albo użyj przycisków.</p>}
     </section>
   )
 }

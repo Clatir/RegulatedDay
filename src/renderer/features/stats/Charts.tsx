@@ -5,6 +5,7 @@
  * everything the chart says the table under it says too.
  */
 import type { ReactNode } from 'react'
+import { useCompact } from '../../components/compact'
 import { axisOf, barPlaces, BOUNDARY_PARTS, stackPlaces, weekAxisLabel, weekParts, weekTotal, type Axis, type ChartBar } from './statsView'
 import type { WeekBoundaries } from '@shared/engine/stats'
 import { formatNumber } from '@shared/format'
@@ -21,8 +22,10 @@ const PLOT_H = H - TOP - BOTTOM
 const short = (text: string, n = 12): string => (text.length > n ? `${text.slice(0, n - 1)}…` : text)
 
 function Frame({ axis, format, label, testId, children }: { axis: Axis; format: (v: number) => string; label: string; testId: string; children: ReactNode }) {
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className="w-full max-w-[720px] text-muted" data-testid={testId}>
+  // The phone (TEL5, T4263): a chart is drawn as wide as on a computer and scrolls to the side in a scroll of its own – scaled to the screen its text would be 6 px.
+  const compact = useCompact()
+  const chart = (
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className={compact ? 'w-[560px] max-w-none text-muted' : 'w-full max-w-[720px] text-muted'} data-testid={testId}>
       <g transform={`translate(${LEFT} ${TOP})`}>
         {axis.ticks.map((t) => {
           const y = PLOT_H - (t / axis.max) * PLOT_H
@@ -39,6 +42,13 @@ function Frame({ axis, format, label, testId, children }: { axis: Axis; format: 
         {children}
       </g>
     </svg>
+  )
+  return compact ? (
+    <div className="overflow-x-auto" data-hscroll="" data-testid={`${testId}-scroll`}>
+      {chart}
+    </div>
+  ) : (
+    chart
   )
 }
 

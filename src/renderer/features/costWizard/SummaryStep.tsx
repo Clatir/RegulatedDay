@@ -47,11 +47,11 @@ export function SummaryStep({ draft, items }: { draft: WizardDraft; items: reado
   const save = () => run(() => saveCosts(items))
   return (
     <>
-      <div className="px-8 pb-2.5 pt-4">
+      <div className="px-8 phone:px-3 pb-2.5 pt-4">
         <h1 className="text-[20px] font-medium">Sprawdź, co się zmieni</h1>
         <p className="mt-1.5 text-[13px] text-muted">Nic nie jest jeszcze zapisane. Odznacz wydarzenie, którego nie chcesz zmieniać. Pogrubione – zmiana, szare – bez zmian, zwykłe „3 → 3” – przestaje dziedziczyć z podkategorii.</p>
       </div>
-      <div className="flex flex-wrap items-center gap-3 px-8 pb-2.5">
+      <div className="flex flex-wrap items-center gap-3 px-8 phone:px-3 pb-2.5">
         <FromBar />
         <Toggle checked={ladderOn} onChange={setLadderOn} label="drabinka" data-testid="cost-wizard-ladder" />
         {ladderOn && (
@@ -109,7 +109,7 @@ export function SummaryStep({ draft, items }: { draft: WizardDraft; items: reado
           </div>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2.5 px-8 pb-[18px] pt-4">
+      <div className="flex flex-wrap items-center gap-2.5 px-8 phone:px-3 pb-[18px] pt-4">
         <span className="text-[12px] text-muted">Po zapisie dymek „Zapisano koszty N wydarzeń · Cofnij”. Ręczna edycja kosztów działa jak dotąd.</span>
         <span className="flex-1" />
         <button type="button" className="btn" onClick={() => goToStep(4)} data-testid="cost-wizard-back">

@@ -34,6 +34,8 @@ import { useCalendarFilter } from '../calendars/calendarFilter'
 import { CalendarChips } from '../calendars/CalendarChips'
 import { useVisibleAllDayIn } from '../calendars/visibleViews'
 import { ContextMenu } from '../../components/ContextMenu'
+import { useCompact } from '../../components/compact'
+import { cx } from '../../components/ui'
 import { TimeField } from '../../components/fields'
 import { GroupLine } from '../../components/GroupLine'
 import { dayFilesNow, editNotice, editOf, isSaved, readDayFiles, trySaveWith, useData } from '../../store/data'
@@ -89,6 +91,9 @@ export function CalendarPage() {
   // The small window of a new block (Ctrl+N, below): while it is open the keys of the month wait.
   // The blocks of a day outside the month's view are being read for the window (Ctrl+N, below): the keys of the month wait for the answer too.
   const [asking, setAsking] = useState(false)
+  // The phone (TEL5, T4255): no Ctrl and no drag – a switch „Zaznacz dni” makes a tap select a day (else it opens the day); the import of the PDF of the sessions is the computer's.
+  const compact = useCompact()
+  const [picking, setPicking] = useState(false)
   const [fresh, setFresh] = useState<{ seq: number; date: string; startMin: number; place: { left: number; top: number } } | null>(null)
   // PgUp / PgDn / Home (D6, P8): the month before, the next, the current one.
   usePeriodKeys({ prev: () => setMonth(shiftMonth(month, -1)), next: () => setMonth(shiftMonth(month, 1)), today: () => setMonth(thisMonth) }, !importing && !fresh && !asking)
@@ -393,15 +398,15 @@ export function CalendarPage() {
 
   const [y, m] = month.split('-')
   return (
-    <div ref={root} className="relative flex flex-col gap-3 p-4" data-testid="calendar" data-counted={monthView ? 'true' : undefined}>
+    <div ref={root} className={cx('relative flex flex-col gap-3', compact ? 'p-3' : 'p-4')} data-testid="calendar" data-counted={monthView ? 'true' : undefined}>
       {importing && <ZjazdyPreviewPanel busy={busy} onSave={(days) => void saveImport(days)} onCancel={closeZjazdy} />}
       {!importing && (
         <>
-          <div className="flex items-center gap-2">
+          <div className={cx('flex items-center gap-2', compact && 'flex-wrap')}>
             <button type="button" className="btn" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Poprzedni miesiąc" data-testid="month-prev">
               ‹
             </button>
-            <span className="w-[170px] text-center text-[14px] font-medium" data-testid="month-title">
+            <span className={cx('text-center text-[14px] font-medium', compact ? 'min-w-0 flex-1' : 'w-[170px]')} data-testid="month-title">
               {MONTH_NAMES[Number(m) - 1]} {y}
             </span>
             <button type="button" className="btn" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Następny miesiąc" data-testid="month-next">
@@ -411,10 +416,12 @@ export function CalendarPage() {
             <button type="button" className="btn" disabled={month === thisMonth} onClick={() => setMonth(thisMonth)} data-testid="month-today">
               Dziś
             </button>
-            <button type="button" className="btn" disabled={busy} onClick={() => void readPdf()} data-testid="calendar-zjazdy">
-              Wczytaj PDF zjazdów
-            </button>
-            <span className="ml-auto flex flex-wrap gap-2 text-[11.5px] text-muted">
+            {!compact && (
+              <button type="button" className="btn" disabled={busy} onClick={() => void readPdf()} data-testid="calendar-zjazdy">
+                Wczytaj PDF zjazdów
+              </button>
+            )}
+            <span className={cx('flex flex-wrap gap-2 text-[11.5px] text-muted', compact ? 'w-full' : 'ml-auto')}>
               {DAY_TYPES.map((t) => (
                 <span key={t} className="inline-flex items-center gap-1">
                   <span className="inline-block h-3 w-3 rounded-sm" style={{ background: blockFill(DAY_TYPE_COLORS[t], brightness), border: `1px solid ${DAY_TYPE_COLORS[t]}` }} />
@@ -429,6 +436,7 @@ export function CalendarPage() {
             month={month}
             today={today}
             selection={selection}
+            tapSelects={compact && picking}
             onContext={openMenu}
             onOpen={(d) => openDay(d)}
             bars={bars}
@@ -447,8 +455,17 @@ export function CalendarPage() {
               }
             }}
           />
+          {compact && (
+            <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted">
+              <button type="button" className="btn" aria-pressed={picking} onClick={() => setPicking(!picking)} data-testid="calendar-pick">
+                Zaznacz dni
+              </button>
+              <span data-testid="calendar-pdf-pc">PDF zjazdów – na komputerze.</span>
+            </div>
+          )}
+          {(!compact || picking || selection.count > 0) && (
           <div className="flex flex-wrap items-center gap-2 rounded border border-line bg-panel px-3 py-2" data-testid="calendar-actions">
-            <span className="text-[12px] text-muted" data-testid="calendar-selection">Zaznaczone dni: {selection.count} (przeciągnij albo klikaj z Ctrl; zwykłe kliknięcie otwiera plan dnia)</span>
+            <span className="text-[12px] text-muted" data-testid="calendar-selection">{compact ? `Zaznaczone dni: ${selection.count}` : `Zaznaczone dni: ${selection.count} (przeciągnij albo klikaj z Ctrl; zwykłe kliknięcie otwiera plan dnia)`}</span>
             {barGroup.sel.count > 0 && (
               <span className="text-[12px] text-fg" data-testid="calendar-block-selection">
                 {blocksLine(barGroup.sel.count, barGroup.summary)}
@@ -473,6 +490,7 @@ export function CalendarPage() {
               </button>
             </span>
           </div>
+          )}
         </>
       )}
       {fresh && !importing && (

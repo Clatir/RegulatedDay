@@ -4,6 +4,7 @@
  * segmented choice, the counter „x z y”, the read-only mark and the empty state that says why nothing is there.
  */
 import type { ReactNode } from 'react'
+import { useCompact } from './compact'
 import { ofLabel } from '@shared/format'
 import { FIELD_TERMS } from '../features/help/glossary'
 import { FIELD_HINTS } from '../lib/fieldHints'
@@ -26,17 +27,19 @@ export function cx(...parts: Array<string | false | null | undefined>): string {
  */
 export function Field({ label, children, hint, labelWidth = 180, ...rest }: { label: ReactNode; children: ReactNode; hint?: ReactNode; labelWidth?: number; 'data-testid'?: string }) {
   const id = rest['data-testid']
+  // The phone (TEL5, T4252): the label above the control – no column of a fixed width in a narrow screen.
+  const compact = useCompact()
   const term = id ? FIELD_TERMS[id] : undefined
   const text = hint ?? (id ? FIELD_HINTS[id] : undefined)
   return (
-    <div className="grid items-center gap-x-3 gap-y-0.5" data-testid={id} style={{ gridTemplateColumns: `${labelWidth}px minmax(0,1fr)` }}>
+    <div className={cx('grid gap-x-3 gap-y-0.5', compact ? 'grid-cols-1 gap-y-1' : 'items-center')} data-testid={id} style={compact ? undefined : { gridTemplateColumns: `${labelWidth}px minmax(0,1fr)` }}>
       <span className="text-[12.5px] leading-snug text-muted">
         {label}
         {term && <HelpMark term={term} />}
       </span>
       <div className="min-w-0">{children}</div>
       {text && (
-        <div className="col-start-2 text-[12px] leading-snug text-muted" data-hint="">
+        <div className={cx('text-[12px] leading-snug text-muted', !compact && 'col-start-2')} data-hint="">
           {text}
         </div>
       )}
@@ -51,7 +54,7 @@ export function Field({ label, children, hint, labelWidth = 180, ...rest }: { la
  */
 export function Toggle({ checked, onChange, label, disabled, once, ...rest }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode; disabled?: boolean; once?: boolean; 'data-testid'?: string; 'aria-label'?: string }) {
   return (
-    <label className={cx('inline-flex cursor-default items-center gap-2', disabled && 'opacity-50')}>
+    <label className={cx('inline-flex cursor-default items-center gap-2 phone:min-h-[44px]', disabled && 'opacity-50')}>
       <button
         type="button"
         role="switch"
@@ -94,7 +97,7 @@ export function Segmented<T extends string | number>({
             disabled={o.disabled}
             onClick={() => onChange(o.value)}
             className={cx(
-              'flex min-h-[26px] items-center justify-center px-2.5 py-1 leading-tight transition-colors duration-100',
+              'flex min-h-[26px] items-center justify-center px-2.5 py-1 leading-tight transition-colors duration-100 phone:min-h-[44px]',
               i > 0 && 'border-l border-line-strong',
               active ? 'bg-lamp-soft text-lamp' : o.disabled ? 'text-muted opacity-50' : 'text-muted hover:bg-hover hover:text-fg'
             )}

@@ -46,7 +46,7 @@ export function RoomPage() {
   const steps = game.steps.filter((s) => s.date <= today).slice(-STATUS_DAYS)
   const label = `Pokój: ${game.room.unlocked.map((x) => x.name.toLowerCase()).join(', ')}; ${game.cassettes.length} kaset na półce.`
   return (
-    <div className="flex flex-col gap-3 p-4" data-testid="room">
+    <div className="flex flex-col gap-3 p-4 phone:p-3" data-testid="room">
       <div className="flex flex-wrap items-baseline gap-3">
         <span className="text-[14px] font-medium" data-testid="room-line">
           {gameLine(game)}
@@ -71,7 +71,7 @@ export function RoomPage() {
       </p>
       <Section title="Ostatnie dni" data-testid="room-days">
         {steps.length ? (
-          <div className="grid grid-cols-7 gap-1.5 text-[12px]">
+          <div className="grid grid-cols-7 gap-1.5 text-[12px] phone:grid-cols-2">
             {steps.map((s) => (
               <div key={s.date} className="flex flex-col rounded border border-line px-2 py-1" title={stepHelp(s.move)} data-testid={`room-day-${s.date}`}>
                 <span className="text-muted">
@@ -91,7 +91,7 @@ export function RoomPage() {
             {[...game.cassettes].reverse().map((k) => (
               <div
                 key={k.week}
-                className="flex min-w-[180px] items-center gap-2 rounded border-l-4 px-2.5 py-1.5 text-[12.5px]"
+                className="flex min-w-[180px] items-center gap-2 rounded border-l-4 px-2.5 py-1.5 text-[12.5px] phone:w-full"
                 style={{ background: blockFill(SEASON_COLORS[k.season], b), borderLeftColor: SEASON_COLORS[k.season] }}
                 data-testid={`cassette-${k.week}`}
               >

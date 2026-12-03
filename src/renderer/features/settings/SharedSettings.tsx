@@ -13,6 +13,7 @@ import { MODULES, MODULE_NAMES } from '@shared/model/rd'
 import { DAY_TYPES, DAY_TYPE_NAMES, RANGES, settingsOn, type DayTypeId, type RulesSettings } from '@shared/model/settings'
 import { placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
+import { useCompact } from '../../components/compact'
 import { Choice, DateField, TextField } from '../../components/fields'
 import { HelpMark } from '../../components/HelpMark'
 import { moduleToggleLabel } from '../../lib/sameWords'
@@ -105,8 +106,35 @@ export function DayTypesSection() {
       return m.state.hardEnd.unreachable || (m.state.forecastWorkEnd != null && m.state.hardEnd.at < m.state.forecastWorkEnd)
     })
   }, [today, rd.settings, templates, lectures])
+  // The phone (TEL5, T4257): a card to a type – a table of six columns is wider than the screen.
+  const compact = useCompact()
   return (
     <Section title="Typy dni" data-testid="settings-daytypes">
+      {compact ? (
+        <div className="flex flex-col gap-3" data-testid="daytype-cards">
+          {DAY_TYPES.map((t, ti) => (
+            <div key={t} className="flex flex-col gap-1 rounded border border-line p-3" data-testid={`daytype-card-${t}`}>
+              <h3 className="text-[13px] font-medium">{DAY_TYPE_NAMES[t]}</h3>
+              {DAY_TYPE_FIELDS.map((f) => (
+                <div key={f.key} className="flex items-center gap-3">
+                  <span className="min-w-0 flex-1 text-[12.5px] text-muted" data-testid={ti === 0 ? `field-daytype-${f.key}` : undefined} data-hint={ti === 0 ? FIELD_HINTS[`field-daytype-${f.key}`] : undefined}>
+                    {f.label}
+                    {FIELD_TERMS[`field-daytype-${f.key}`] && <HelpMark term={FIELD_TERMS[`field-daytype-${f.key}`]!} />}
+                  </span>
+                  <SettingNumber
+                    field={{ kind: f.kind, range: RANGES[f.key as keyof typeof RANGES] as readonly [number, number], label: `${DAY_TYPE_NAMES[t]}: ${f.label}` }}
+                    value={s.dayTypes[t][f.key as 'budgetMin']}
+                    onCommit={(v) => save({ dayTypes: { [t]: { [f.key]: v } } })}
+                    className="w-[110px] shrink-0"
+                    errorPlacement="below"
+                    data-testid={`setting-${t}-${f.key}`}
+                  />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      ) : (
       <div className="grid items-center gap-x-2 gap-y-1.5" style={{ gridTemplateColumns: `150px repeat(${DAY_TYPE_FIELDS.length}, minmax(0, 1fr))` }}>
         <span />
         {DAY_TYPE_FIELDS.map((f) => (
@@ -132,13 +160,14 @@ export function DayTypesSection() {
           </div>
         ))}
       </div>
+      )}
       {warnings.length > 0 && (
         <p className="rounded border border-rose/40 bg-rose-soft px-3 py-2 text-[12.5px]" data-testid="settings-min-warning">
           Minimum regeneracji nie zmieści się przed porą snu w typie: {warnings.map((t) => DAY_TYPE_NAMES[t].toLowerCase()).join(', ')} (przy obecnym planie). Możesz to zapisać – plan pokaże ostrzeżenie.
         </p>
       )}
       <Field label="Tydzień" data-testid="field-week" hint="Typ, który dzień tygodnia ma, gdy w kalendarzu nie ustawisz innego.">
-        <div className="grid grid-cols-4 gap-x-2 gap-y-1.5">
+        <div className={compact ? 'grid grid-cols-2 gap-x-2 gap-y-1.5' : 'grid grid-cols-4 gap-x-2 gap-y-1.5'}>
           {WEEKDAY_NAMES.map((n, i) => (
             <label key={n} className="flex flex-col gap-0.5 text-[11.5px] text-muted">
               {n}

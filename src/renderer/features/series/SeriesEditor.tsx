@@ -10,6 +10,8 @@ import type { Series } from '@shared/model/series'
 import { settingsOn } from '@shared/model/settings'
 import { plDate } from '@shared/format'
 import { addDays } from '@shared/time/zone'
+import { useCompact } from '../../components/compact'
+import { cx } from '../../components/ui'
 import { useBusy } from '../../lib/busy'
 import { useData } from '../../store/data'
 import { BlockEditor } from '../plan/BlockEditor'
@@ -29,6 +31,7 @@ export function useSeriesNames(today: string): Names {
 }
 
 export function SeriesEditor({ series, today, onClosed, onRemoved, guard }: { series: Series; today: string; onClosed: () => void; onRemoved?: () => void; guard?: MutableRefObject<RuleGuard | null> }) {
+  const compact = useCompact()
   const { seriesPlans } = useData()
   const view = useData((s) => s.view)!
   const names = useSeriesNames(today)
@@ -69,8 +72,9 @@ export function SeriesEditor({ series, today, onClosed, onRemoved, guard }: { se
   // D462: Del on the selected series (its row of the list, clicked) removes it, as „Usuń serię” does.
   useDeleteResolver('series', (id) => (id === series.id ? removeTarget(name, remove) : null))
   return (
-    <div className="flex min-h-0 flex-1" data-testid="series-editor">
-      <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+    // The phone (TEL5, T4264): the form, then the block's panel under it – one column that scrolls as a whole.
+    <div className={cx('flex min-h-0 flex-1', compact && 'flex-col overflow-y-auto [&>aside]:w-full [&>aside]:overflow-visible [&>aside]:border-t [&>aside]:border-l-0')} data-testid="series-editor">
+      <div className={cx('flex min-w-0 flex-1 flex-col gap-3 p-4', compact ? 'shrink-0 p-3' : 'overflow-y-auto')}>
         <h2 className="text-[15px] font-medium" data-testid="series-name">
           {name}
         </h2>

@@ -12,6 +12,7 @@ import { durationLabel } from '@shared/format'
 import { newId } from '@shared/model/ids'
 import { ROUTINE_SCHEMA, routineFrom, routineMinutes, type Routine, type RoutineVersion } from '@shared/model/routines'
 import { settingsOn } from '@shared/model/settings'
+import { useCompact } from '../../components/compact'
 import { TextField } from '../../components/fields'
 import { HistoryButton } from '../../components/HistoryButton'
 import { EmptyState, Toggle, cx } from '../../components/ui'
@@ -38,6 +39,8 @@ async function removeRoutine(routine: Routine): Promise<boolean> {
 }
 
 export function RoutinesPage() {
+  // The phone (TEL5, T4261): the list or the routine opened from it, one at a time – „‹ Rutyny” goes back.
+  const compact = useCompact()
   const routines = useData((s) => s.routines)
   const [selected, setSelected] = useState<string | null>(null)
   const [showArchived, setShowArchived] = useState(false)
@@ -68,8 +71,8 @@ export function RoutinesPage() {
     return r ? targetOf(r) : null
   })
   return (
-    <div className="flex min-h-0 flex-1" data-testid="routines">
-      <div className="flex w-[280px] shrink-0 flex-col gap-2 border-r border-line p-3">
+    <div className="flex min-h-0 flex-1" data-testid="routines" data-opened={compact && current ? 'true' : undefined}>
+      <div className={cx('flex flex-col gap-2 p-3', compact ? (current ? 'hidden' : 'w-full') : 'w-[280px] shrink-0 border-r border-line')} data-testid="routines-list">
         <button type="button" className="btn btn-accent" onClick={() => void create()} disabled={busy} data-testid="routine-new">
           + Rutyna
         </button>
@@ -96,7 +99,12 @@ export function RoutinesPage() {
           </button>
         )}
       </div>
-      <div className="min-w-0 flex-1 overflow-y-auto p-4">
+      <div className={cx('min-w-0 flex-1 overflow-y-auto', compact ? 'p-3' : 'p-4', compact && !current && 'hidden')}>
+        {compact && current && (
+          <button type="button" className="btn mb-3" onClick={() => setSelected(null)} data-testid="routines-back">
+            ‹ Rutyny
+          </button>
+        )}
         {current ? <Editor routine={current} onRemoved={() => setSelected(null)} /> : <EmptyState why={routines.length ? 'Wybierz rutynę z listy.' : `Nie ma jeszcze rutyn (np. poranna: woda, karmienie kota, prysznic). ${THING_KINDS_HINT}`} action={{ label: '+ Rutyna', run: () => void create() }} />}
       </div>
     </div>
@@ -104,6 +112,7 @@ export function RoutinesPage() {
 }
 
 function Editor({ routine, onRemoved }: { routine: Routine; onRemoved: () => void }) {
+  const compact = useCompact()
   const rel = paths.record('routine', routine.id)
   const rd = useData((s) => s.rd)
   const today = useData((s) => s.view?.today ?? '')
@@ -129,7 +138,7 @@ function Editor({ routine, onRemoved }: { routine: Routine; onRemoved: () => voi
   }
   return (
     <div className="flex max-w-[860px] flex-col gap-4" data-testid="routine-editor">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <TextField value={routine.name} onCommit={(name) => save({ name })} required max={80} shellClassName="max-w-[320px]" className="text-[14px]" aria-label="Nazwa rutyny" data-testid="routine-name" />
         <span className="flex-1" />
         <HistoryButton rel={rel} />
@@ -149,7 +158,7 @@ function Editor({ routine, onRemoved }: { routine: Routine; onRemoved: () => voi
         {REGEN_AFTER_NAME}:
         <RegenAfterChoice value={routine.regenAfter ?? 'auto'} onChange={(v) => void saveRoutineRecord(routine.id, { regenAfter: v === 'auto' ? undefined : v })} testId="routine-regen-after" />
       </span>
-      <div className="grid grid-cols-2 gap-4">
+      <div className={cx('grid gap-4', compact ? 'grid-cols-1' : 'grid-cols-2')}>
         {(['normal', 'worse'] as RoutineVersion[]).map((v) => (
           <RoutineSteps key={v} version={v} steps={routine[v]} onChange={(fn) => change((r) => ({ [v]: fn(r[v]) }))} />
         ))}

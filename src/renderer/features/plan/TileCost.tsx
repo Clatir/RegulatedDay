@@ -525,7 +525,7 @@ export function TileCost({
         data-no-energy={noEnergy ? 'true' : undefined}
         title={labelTitle}
         aria-label={editable || changed || noEnergy ? labelTitle : undefined}
-        className={cx('num max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded-sm bg-bg px-1 text-[11px] leading-[14px]', editable ? 'cursor-pointer hover:ring-1 hover:ring-line-strong' : 'cursor-default', className)}
+        className={cx('num max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded-sm bg-bg px-1 text-[11px] leading-[14px]', editable ? 'cursor-pointer hover:ring-1 hover:ring-line-strong' : 'cursor-default', editable && !at && 'phone:inline-flex phone:min-h-[44px] phone:min-w-[44px] phone:items-center phone:justify-center', className)}
       >
         {noEnergy && (
           <span className="mr-0.5 inline-block align-[-1px] text-muted" title={noEnergyWords} data-testid={`${testId}-no-energy`}>

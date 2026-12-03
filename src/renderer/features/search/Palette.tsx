@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
 import type { SearchCorpus } from '@shared/api'
 import { buildIndex, hitView, queryWords, searchIndex, type GroupId, type Range, type SearchRecord } from '@shared/search'
+import { useCompact } from '../../components/compact'
 import { EmptyState, cx } from '../../components/ui'
 import { onModal, useEscapeLayer } from '../../lib/escape'
 import { DIALOG_BACKDROP } from '../../lib/outside'
@@ -50,6 +51,8 @@ function PaletteBody() {
   const viewToday = useData((s) => s.view?.today ?? null)
   const today = todayOf(viewToday)
   useEscapeLayer(true, closeSearch)
+  // The phone (TEL5, T4258): the palette is the whole screen, a „Zamknij” beside the field (no Esc), no hint of keys.
+  const compact = useCompact()
   useEffect(() => {
     // A dialog of the page waits meanwhile (its shortcuts, as for any dialog); the focus comes back where it was.
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -71,8 +74,8 @@ function PaletteBody() {
     }
   }, [])
   const records = useMemo(
-    () => searchRecords({ today, rd, templates, requests, routines, series: seriesPlans, allDay, blocks: typeof days === 'object' ? days.blocks : [], pageLabel: PAGE_LABEL, pageKeys }),
-    [today, rd, templates, requests, routines, seriesPlans, allDay, days]
+    () => searchRecords({ today, rd, templates, requests, routines, series: seriesPlans, allDay, blocks: typeof days === 'object' ? days.blocks : [], pageLabel: PAGE_LABEL, pageKeys: compact ? () => null : pageKeys, phone: compact }),
+    [today, rd, templates, requests, routines, seriesPlans, allDay, days, compact]
   )
   const index = useMemo(() => buildIndex(records), [records])
   const qw = useMemo(() => queryWords(query), [query])
@@ -125,8 +128,9 @@ function PaletteBody() {
           : null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh]" onMouseDown={(e) => e.target === e.currentTarget && closeSearch()} {...{ [DIALOG_BACKDROP]: '' }} data-testid="search">
-      <div role="dialog" aria-modal="true" aria-label="Szukaj" className="flex max-h-[70vh] w-full max-w-[640px] animate-fade-in flex-col overflow-hidden rounded-lg border border-line-strong bg-panel">
+    <div className={compact ? 'fixed inset-0 z-50 flex flex-col bg-bg pt-[env(safe-area-inset-top)]' : 'fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh]'} data-sheet={compact ? 'full' : undefined} onMouseDown={(e) => e.target === e.currentTarget && closeSearch()} {...{ [DIALOG_BACKDROP]: '' }} data-testid="search">
+      <div role="dialog" aria-modal="true" aria-label="Szukaj" className={compact ? 'flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-panel' : 'flex max-h-[70vh] w-full max-w-[640px] animate-fade-in flex-col overflow-hidden rounded-lg border border-line-strong bg-panel'}>
+        <div className={compact ? 'flex shrink-0 items-center gap-2 border-b border-line pr-2' : 'contents'}>
         <input
           ref={input}
           value={query}
@@ -141,10 +145,16 @@ function PaletteBody() {
           aria-controls="search-list"
           aria-activedescendant={rowAt >= 0 ? `search-row-${rowAt}` : undefined}
           aria-label="Szukaj"
-          placeholder="Szukaj bloków, notatek, wydarzeń, szablonów, próśb, rutyn, ustawień…"
-          className="input h-[42px] w-full shrink-0 rounded-none border-x-0 border-t-0 px-4 text-[14px]"
+          placeholder={compact ? 'Szukaj bloków, notatek, szablonów…' : 'Szukaj bloków, notatek, wydarzeń, szablonów, próśb, rutyn, ustawień…'}
+          className={cx('input w-full shrink-0 rounded-none border-x-0 border-t-0 px-4 text-[14px]', compact ? 'min-w-0 flex-1 border-b-0' : 'h-[42px]')}
           data-testid="search-input"
         />
+        {compact && (
+          <button type="button" className="btn shrink-0" onClick={closeSearch} data-testid="search-close">
+            Zamknij
+          </button>
+        )}
+        </div>
         <div id="search-list" ref={list} role="listbox" className="min-h-0 flex-1 overflow-y-auto py-1" data-testid="search-results">
           {qw.length > 0 && rows.length === 0 && (
             <EmptyState why={`Nic nie pasuje do „${query.trim()}”. Szukam po początkach słów – bez ogonków i wielkości liter, ale bez literówek. Spróbuj początku innego słowa.`} data-testid="search-empty" />
@@ -160,14 +170,14 @@ function PaletteBody() {
             const common = { id: `search-row-${i}`, role: 'option', 'aria-selected': on, onMouseMove: () => setActive(stops.indexOf(i)), onClick: () => run(stops.indexOf(i)) } as const
             if (row.type === 'more')
               return (
-                <div key={`m${i}`} {...common} className={cx('cursor-default px-4 py-1.5 text-[12.5px] text-lamp', on && 'bg-lamp-soft')} data-testid="search-more">
+                <div key={`m${i}`} {...common} className={cx('cursor-default px-4 py-1.5 text-[12.5px] text-lamp phone:flex phone:min-h-[44px] phone:items-center', on && 'bg-lamp-soft')} data-testid="search-more">
                   Pokaż jeszcze {row.rest}
                 </div>
               )
             const r: SearchRecord = row.record
             const v = qw.length ? hitView(r, qw) : { title: [], snippet: null }
             return (
-              <div key={`r${i}`} {...common} className={cx('flex cursor-default flex-col gap-0.5 px-4 py-1.5', on && 'bg-lamp-soft')} data-testid="search-hit" data-kind={r.kind}>
+              <div key={`r${i}`} {...common} className={cx('flex cursor-default flex-col justify-center gap-0.5 px-4 py-1.5 phone:min-h-[48px]', on && 'bg-lamp-soft')} data-testid="search-hit" data-kind={r.kind}>
                 <div className="flex items-baseline gap-3">
                   <span className="min-w-0 flex-1 truncate">
                     <Marked text={r.title} ranges={v.title} />
@@ -184,7 +194,7 @@ function PaletteBody() {
           })}
         </div>
         <div className="flex shrink-0 items-center gap-3 border-t border-line px-4 py-1.5 text-[11.5px] text-muted">
-          <span>↑↓ wybór · Enter otwiera · Esc zamyka</span>
+          {!compact && <span>↑↓ wybór · Enter otwiera · Esc zamyka</span>}
           {note && (
             <span className="ml-auto" data-testid="search-note">
               {note}
