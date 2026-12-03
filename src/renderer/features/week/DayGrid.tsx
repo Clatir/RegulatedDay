@@ -25,6 +25,9 @@ import { SERIES_MARK } from '@shared/seriesText'
 import { blockEdgeDim, blockFill, blockFillDim } from '@shared/theme'
 import { weekday } from '@shared/time/zone'
 import { ContextMenu, menuBind } from '../../components/ContextMenu'
+import { useCompact } from '../../components/compact'
+import { CopyToggle } from '../../components/touchBars'
+import { usePressGesture } from '../../lib/usePressGesture'
 import { applyTemplateEntry } from '../templates/applyMenu'
 import { useApplyFlow } from '../templates/ApplyTemplate'
 import { cx } from '../../components/ui'
@@ -137,6 +140,29 @@ interface Lift {
   copyAt: BlockDrop | null
   /** D720: grabbed by the right half of its tile (alone, a block that moves) – dropped onto a block that takes a swap, the two swap places. */
   grabRight: boolean
+  /** TEL6: grabbed by a finger held still on the phone – it moves once the finger dragged past the slop; „Kopiuj” is its Ctrl; never the swap of D720. */
+  touch?: true
+}
+
+/** Where a block is grabbed: the press of a mouse, or the hold of a finger (TEL6 – `touch`: where it was held). */
+interface GrabAt {
+  button: number
+  ctrlKey: boolean
+  pointerId: number
+  clientX: number
+  clientY: number
+  /** The tile's rectangle then. */
+  rect: DOMRect
+  touch?: true
+}
+
+/** What a move of a held block reads of its pointer (a window's `pointermove`, or the last one again after the view scrolled under it – TEL6). */
+interface MoveAt {
+  pointerId: number
+  buttons: number
+  clientX: number
+  clientY: number
+  ctrlKey: boolean
 }
 
 /** A selected block of a group being dragged (D531). */
@@ -175,6 +201,8 @@ export interface BlockGrab {
   down: (e: PointerEvent<HTMLElement>) => void
   consumed: () => boolean
   dragging: boolean
+  /** TEL6: grabbed by a finger and not moved yet (lifted – a move drags it, the release opens its menu). */
+  held?: boolean
 }
 
 export function DayGrid({
@@ -273,7 +301,7 @@ export function DayGrid({
       }),
     [days]
   )
-  const group = useWeekGroup({ days, scope: `${mode}|${dates[0]}`, today, energy: rd.general.modules.energy, namesOf, saveAs: true, copyWeeks: true, sources: sourcesOf })
+  const group = useWeekGroup({ days, scope: `${mode}|${dates[0]}`, today, energy: rd.general.modules.energy, namesOf, saveAs: true, copyWeeks: true, sources: sourcesOf, pick: true })
   useDeleteSelected(group.removeTarget)
   // N9: F2 on the one selected block (Ctrl+click) or a double click on a block's name – its name in place; the key of a block is `blockKey(date, id)`.
   const byKey = useMemo(() => new Map(days.flatMap((d) => d.blocks.map((b): [string, HorizonBlock] => [blockKey(d.date, b.id), b]))), [days])
@@ -393,6 +421,16 @@ export function DayGrid({
   // D531: the places of the other blocks of a group being dragged, and the group's keys (their tiles dimmed while it is held).
   const [bands, setBands] = useState<GroupBand[]>([])
   const [flightKeys, setFlightKeys] = useState<ReadonlySet<string>>(() => new Set())
+  // TEL6: the phone's touch – a finger held still grabs a block (then drags it to another hour or day, or let go opens its menu), a finger moved scrolls.
+  const compact = useCompact()
+  const press = usePressGesture(compact)
+  // The block a finger holds (its key; null – none), „Kopiuj” of the grab (the phone's Ctrl, D513: the ref for the handlers, the state for the switch),
+  // and what the hold in progress does when „Kopiuj” changes or the view scrolls under the finger.
+  const [heldKey, setHeldKey] = useState<string | null>(null)
+  const touchCopy = useRef(false)
+  const [copySwitch, setCopySwitch] = useState(false)
+  const recopy = useRef<((copy: boolean) => void) | null>(null)
+  const rerun = useRef<(() => void) | null>(null)
   const clearDrops = () => {
     setDrop(null)
     setBands([])
@@ -409,9 +447,12 @@ export function DayGrid({
     unlisten.current?.()
     unlisten.current = null
     lift.current = null
+    recopy.current = null
+    rerun.current = null
     setFlight(null)
     setFlightKeys(new Set())
     setCopying(false)
+    setHeldKey(null)
   }
   /**
    * The click that follows a drag is no click on the block (it would open the day) – whenever the button is let go: the mute
@@ -510,14 +551,51 @@ export function DayGrid({
     return target && source ? weekSwap({ date: h.date, block: source }, { date: day.date, block: target }, today, logicalMinuteOf(today, Date.now()), (b) => blockName(b.named, namesOf(day.date))) : null
   }
   const grab = (b: HorizonBlock, date: string, col: number) => (e: PointerEvent<HTMLElement>) => {
+    // TEL6: a finger on the phone – the press gesture (held still it grabs, let go then – the menu; moved before – the browser scrolls).
+    if (compact && e.pointerType === 'touch') return touchGrab(b, date, col, e)
+    liftBlock(b, date, col, { button: e.button, ctrlKey: e.ctrlKey, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, rect: e.currentTarget.getBoundingClientRect() })
+  }
+  /**
+   * TEL6: a finger down on a block of the columns. Held still – a block that moves (D417, D706) is lifted where the finger is (the same drag as the mouse's
+   * from there on: another hour, another day, the group of the selection); let go without a move – the menu of the right button (any block). A block that
+   * does not move only has its menu (its copy, D707, is the computer's Ctrl).
+   */
+  const touchGrab = (b: HorizonBlock, date: string, col: number, e: PointerEvent<HTMLElement>) => {
+    if (busy.current || lift.current) return
+    const el = e.currentTarget
+    const pointerId = e.pointerId
+    const moves = !b.outsidePlan && (b.movable || b.ahead)
+    press.start(e, {
+      el,
+      axes: 'xy',
+      onHold: (at) => {
+        if (!moves) return
+        touchCopy.current = false
+        setCopySwitch(false)
+        if (liftBlock(b, date, col, { button: 0, ctrlKey: false, pointerId, clientX: at.x, clientY: at.y, rect: el.getBoundingClientRect(), touch: true })) setHeldKey(blockKey(date, b.id))
+      },
+      onMenu: (at) => {
+        if (lift.current?.touch) {
+          stop()
+          clearDrops()
+        }
+        group.context(date, b.id, at)
+      },
+      onScroll: () => rerun.current?.()
+    })
+  }
+  /** A block grabbed at `e` (the mouse's press, or a finger's hold): its drag set up – false when it may not be (no block that moves, a drag or a save going on). */
+  const liftBlock = (b: HorizonBlock, date: string, col: number, e: GrabAt): boolean => {
     // D707: with Ctrl any block of the plan – a copy (a block that does not move otherwise only copies).
     const copyOnly = !b.movable && !b.ahead && e.ctrlKey && !b.outsidePlan
-    if (e.button !== 0 || !(b.movable || b.ahead || copyOnly) || busy.current || lift.current) return
+    if (e.button !== 0 || !(b.movable || b.ahead || copyOnly) || busy.current || lift.current) return false
     // D531: a block of a selection of two and more – the whole group goes with it.
     const members = group.sel.count >= 2 && group.isMarked(date, b.id) ? membersOf() : null
-    // D720: grabbed alone by the right half of its tile – a swap when dropped onto a block that takes it (a group, a block that only copies – never).
-    const grabRight = !members && !copyOnly && grabHalf(e.clientX, e.currentTarget.getBoundingClientRect()) === 'right'
-    const h: Lift = { id: b.id, date, name: blockName(b.named, namesOf(date)), durationMin: b.endMin - b.startMin, startMin: b.startMin, col, pointer: e.pointerId, x0: e.clientX, y0: e.clientY, grabPx: e.clientY - e.currentTarget.getBoundingClientRect().top, moved: false, last: null, plain: null, members, counted: null, placedFor: null, ahead: b.ahead === true && !b.movable, copyOnly, copyAt: null, grabRight }
+    // D720: grabbed alone by the right half of its tile – a swap when dropped onto a block that takes it (a group, a block that only copies, a finger – never).
+    const grabRight = !e.touch && !members && !copyOnly && grabHalf(e.clientX, e.rect) === 'right'
+    const h: Lift = { id: b.id, date, name: blockName(b.named, namesOf(date)), durationMin: b.endMin - b.startMin, startMin: b.startMin, col, pointer: e.pointerId, x0: e.clientX, y0: e.clientY, grabPx: e.clientY - e.rect.top, moved: false, last: null, plain: null, members, counted: null, placedFor: null, ahead: b.ahead === true && !b.movable, copyOnly, copyAt: null, grabRight, ...(e.touch ? { touch: true as const } : {}) }
+    // D513: Ctrl of the event – or, for a finger, „Kopiuj” of the grab.
+    const ctrlOf = (ev: { ctrlKey: boolean }): boolean => ev.ctrlKey || (h.touch === true && touchCopy.current)
     const key = blockKey(date, b.id)
     /**
      * D531 (T1765): where the group goes with the grabbed one at `at` – the judgement of the drop on its days, counted once when it was grabbed (until
@@ -559,8 +637,13 @@ export function DayGrid({
     /** The place the band shows: at its hour with Ctrl held (D513 – a copy), else where the drop puts it (a block that only copies – nowhere). */
     const shown = (copy: boolean): BlockDrop | null => (copy ? h.copyAt : h.last)
     lift.current = h
-    const move = (ev: globalThis.PointerEvent) => {
+    // The last move (TEL6: counted again when the view scrolls under a held finger – the columns' rectangles read anew).
+    let lastMove: MoveAt | null = null
+    const move = (ev: MoveAt) => {
       if (ev.pointerId !== h.pointer) return
+      // TEL6: a finger's grab moves only once it dragged past the slop (still, the release is the menu).
+      if (h.touch && press.phase() !== 'dragging') return
+      lastMove = { pointerId: ev.pointerId, buttons: ev.buttons, clientX: ev.clientX, clientY: ev.clientY, ctrlKey: ev.ctrlKey }
       // No button held: the release was never heard (outside the window) – no drag without a button.
       if (ev.buttons === 0) {
         stop()
@@ -602,18 +685,36 @@ export function DayGrid({
       const next: BlockDrop = swap ? { index: i, startMin: swap.a.startMin, denied: false, swap } : onto ? { ...plain, startMin: onto.startMin, onto } : plain
       h.last = next
       h.plain = plain
-      setCopying(ev.ctrlKey)
-      copyingRef.current = ev.ctrlKey
+      const ctrl = ctrlOf(ev)
+      setCopying(ctrl)
+      copyingRef.current = ctrl
       // A group held with Ctrl – the places of its copies (review r2: a block that only copies has no place to move to).
-      placeGroup(ev.ctrlKey ? h.copyAt : plain, ev.ctrlKey)
-      const band = shown(ev.ctrlKey)!
+      placeGroup(ctrl ? h.copyAt : plain, ctrl)
+      const band = shown(ctrl)!
       if (!band) return
-      setDrop((was) => (was && sameDrop(was.at, band) && was.copy === ev.ctrlKey ? was : { blockId: h.id, at: band, durationMin: band.swap?.durationMin ?? h.durationMin, from: h.date, fromStart: h.startMin, copy: ev.ctrlKey, group: h.members != null, ahead: h.ahead }))
+      setDrop((was) => (was && sameDrop(was.at, band) && was.copy === ctrl ? was : { blockId: h.id, at: band, durationMin: band.swap?.durationMin ?? h.durationMin, from: h.date, fromStart: h.startMin, copy: ctrl, group: h.members != null, ahead: h.ahead }))
+    }
+    /** D513: Ctrl pressed or let go while held (TEL6: „Kopiuj” switched) – the band and the cursor say what the drop will do. */
+    const setCopy = (copy: boolean) => {
+      setCopying(copy)
+      copyingRef.current = copy
+      // A copy takes no anchored block (T1756): the places of the group change with Ctrl.
+      placeGroup(copy ? h.copyAt : h.plain, copy)
+      const band = shown(copy)
+      if (band) setDrop((was) => (was && sameDrop(was.at, band) && was.copy === copy ? was : { blockId: h.id, at: band, durationMin: band.swap?.durationMin ?? h.durationMin, from: h.date, fromStart: h.startMin, copy, group: h.members != null, ahead: h.ahead }))
+    }
+    recopy.current = (copy) => {
+      if (h.moved) setCopy(copy)
+    }
+    rerun.current = () => {
+      if (!lastMove) return
+      rects.current = null
+      move(lastMove)
     }
     const up = (ev: globalThis.PointerEvent) => {
       if (ev.pointerId !== h.pointer) return
       // D513: Ctrl held when it is let go – a copy at the hour under the pointer (never beside another block).
-      const copy = ev.ctrlKey
+      const copy = ctrlOf(ev)
       const at = shown(copy)
       stop()
       if (!h.moved) return
@@ -637,12 +738,7 @@ export function DayGrid({
     const escape = (ev: KeyboardEvent) => {
       // D513: Ctrl pressed or let go while held – the band and the cursor say what the drop will do.
       if (ev.key === 'Control' && h.moved) {
-        setCopying(ev.ctrlKey)
-        copyingRef.current = ev.ctrlKey
-        // A copy takes no anchored block (T1756): the places of the group change with Ctrl.
-        placeGroup(ev.ctrlKey ? h.copyAt : h.plain, ev.ctrlKey)
-        const band = shown(ev.ctrlKey)
-        if (band) setDrop((was) => (was && sameDrop(was.at, band) && was.copy === ev.ctrlKey ? was : { blockId: h.id, at: band, durationMin: band.swap?.durationMin ?? h.durationMin, from: h.date, fromStart: h.startMin, copy: ev.ctrlKey, group: h.members != null, ahead: h.ahead }))
+        setCopy(ev.ctrlKey)
         return
       }
       // Esc only when pressed: letting it go (keyup, heard for Ctrl) changes nothing. A group's (T1771, as T1764 on the axis): also before the
@@ -666,6 +762,13 @@ export function DayGrid({
       window.removeEventListener('keydown', escape, true)
       window.removeEventListener('keyup', escape, true)
     }
+    return true
+  }
+  /** TEL6: „Kopiuj” of a finger's grab switched – the drop copies (or moves again); the band says it at once. */
+  const switchCopy = (on: boolean) => {
+    touchCopy.current = on
+    setCopySwitch(on)
+    recopy.current?.(on)
   }
   const refusing = drop?.at.denied === true && flight != null
   return (
@@ -682,7 +785,7 @@ export function DayGrid({
       data-dragging={flight != null ? 'true' : undefined}
       data-copying={flight != null && copying ? 'true' : undefined}
     >
-      {group.summary && (
+      {group.summary && !group.picking && (
         <div className="pb-1 text-[12px] text-muted" data-testid="week-selection">
           {group.summary}
         </div>
@@ -730,7 +833,7 @@ export function DayGrid({
             onPick={pickOn}
             held={held && spanHeld.includes(i) ? held.range : null}
             waiting={pick?.dates.includes(d.date) ? pick : null}
-            grab={(b) => ({ down: grab(b, d.date, i), consumed: () => muted.current, dragging: (flight === b.id || flightKeys.has(blockKey(d.date, b.id))) && !copying })}
+            grab={(b) => ({ down: grab(b, d.date, i), consumed: () => muted.current, dragging: (flight === b.id || flightKeys.has(blockKey(d.date, b.id))) && !copying, held: heldKey === blockKey(d.date, b.id) && flight == null })}
             drop={drop && drop.at.index === i ? { ...drop.at, durationMin: drop.durationMin } : null}
             // N19: only while the block is held (the drop lives on until the write is done – the day then has the change already) and only a drop that writes something.
             trial={flight != null && drop && drop.at.index === i && !drop.group && !drop.at.denied && !drop.at.onto && !drop.at.swap && !dropStays(drop.from, d.date, drop.fromStart, drop.at.startMin) ? { id: drop.blockId, from: drop.from, to: d.date, startMin: drop.at.startMin, copy: drop.copy, ...(drop.ahead ? { ahead: true } : {}) } : null}
@@ -768,6 +871,8 @@ export function DayGrid({
         )}
       </div>
       {group.overlay}
+      {/* TEL6: „Kopiuj” while a finger holds a block (the phone's Ctrl, D513). */}
+      {heldKey != null && <CopyToggle on={copySwitch} onChange={switchCopy} />}
       {dayMenu && (
         <ContextMenu
           title={`Dzień ${plDate(dayMenu.date)}`}
@@ -901,6 +1006,8 @@ function DayColumn({
   lifted?: () => boolean
 }) {
   const lanes = useMemo(() => laneLayout(day.blocks), [day.blocks])
+  // TEL6: on the phone a block begun outside the plan is pressed too – a finger's hold opens its menu (it never moves).
+  const compact = useCompact()
   // D410: the attachments of each block (its own, the template's, the series') – 📎N on its tile.
   const attachments = useData((s) => s.attachments)
   const templates = useData((s) => s.templates)
@@ -962,7 +1069,7 @@ function DayColumn({
       <EnergyStrip date={day.date} track={day.energy} lo={lo} ppm={ppm} height={height} />
       <div className="absolute inset-y-0 right-0" style={{ left: stripped ? STRIP_WIDTH + 1 : 0 }} data-testid={`week-blocks-${day.date}`}>
         {lanes.map(({ item, lane, lanes: n }) => (
-          <BlockBox key={item.id} block={item} swaps={!(group.sel.count >= 2 && group.isMarked(day.date, item.id))} swapTarget={drop?.swap?.target === item.id} reserve={causes.get(item.id)} reserveAction={reserveAction} lifted={lifted} lo={lo} ppm={ppm} lane={lane} lanes={n} names={names} brightness={brightness} date={day.date} attach={attachCount(item)} grab={item.outsidePlan ? undefined : grab(item)} tight={tight} marked={group.isMarked(day.date, item.id)} onPick={(e) => group.mark(day.date, item.id, e)} onContext={(at) => group.context(day.date, item.id, at)} rename={renameOf(rename, day.date, item.id)} openWait={openWait} trial={trialDays ? weekCostTrial(trialDays, day.date, item.id) : undefined} changed={changed.get(item.id)} source={item.outsidePlan ? undefined : () => tileSource(horizonSource(item), day.date, today, { templates, routines: names.routines, rd: names.rd })} onCosts={(costs, ask) => saveTileCosts({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, costs, { ask })} onNoEnergy={(on, ask) => saveTileNoEnergy({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, on, { ask })} onRegenAfter={(mode, ask) => saveTileRegenAfter({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, mode, { ask })} />
+          <BlockBox key={item.id} block={item} swaps={!(group.sel.count >= 2 && group.isMarked(day.date, item.id))} swapTarget={drop?.swap?.target === item.id} reserve={causes.get(item.id)} reserveAction={reserveAction} lifted={lifted} lo={lo} ppm={ppm} lane={lane} lanes={n} names={names} brightness={brightness} date={day.date} attach={attachCount(item)} grab={item.outsidePlan && !compact ? undefined : grab(item)} tight={tight} marked={group.isMarked(day.date, item.id)} picking={group.picking} onPick={(e) => group.mark(day.date, item.id, e)} onContext={(at) => group.context(day.date, item.id, at)} rename={renameOf(rename, day.date, item.id)} openWait={openWait} trial={trialDays ? weekCostTrial(trialDays, day.date, item.id) : undefined} changed={changed.get(item.id)} source={item.outsidePlan ? undefined : () => tileSource(horizonSource(item), day.date, today, { templates, routines: names.routines, rd: names.rd })} onCosts={(costs, ask) => saveTileCosts({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, costs, { ask })} onNoEnergy={(on, ask) => saveTileNoEnergy({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, on, { ask })} onRegenAfter={(mode, ask) => saveTileRegenAfter({ date: day.date, blockId: item.id, names, ofSeries: item.named.origin === 'series' }, mode, { ask })} />
         ))}
         {/* The place a new or a dragged block would take – where the blocks stand, right of the strip (T1288). */}
         {shown && <RangeBand range={shown} lo={lo} ppm={ppm} testId={held ? 'week-range' : 'week-range-waiting'} />}
@@ -1019,8 +1126,10 @@ export const moreDraft = (date: string, block: PlanBlock, ranged: boolean): void
 export const rangedPick = (r: GridRange, dragged: boolean): boolean => dragged && r.flat !== true
 
 /** A block on the axis: its colour as on the day's axis; not begun on a day gone by – dimmed; taken off – dimmed too. A click opens its day (D366). */
-export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve, reserveAction, lifted, lo, ppm = WEEK_PPM, lane, lanes, names, brightness, date, attach, grab, tight = false, marked = false, onPick, onContext, onCosts, onNoEnergy, onRegenAfter, rename, openWait, trial, source, changed }: { block: HorizonBlock; swaps?: boolean; swapTarget?: boolean; reserve?: ReserveCause; reserveAction?: (id: string, cause: ReserveCause, date: string) => ReactNode; lifted?: () => boolean; lo: number; ppm?: number; lane: number; lanes: number; names: Names; brightness: number; date: string; attach: number; grab?: BlockGrab; tight?: boolean; marked?: boolean; onPick?: (e: { ctrlKey: boolean; shiftKey: boolean }) => void; onContext?: (at: { x: number; y: number }) => void; onCosts?: (costs: Costs | null, ask: CostAsk) => void | Promise<SaveAnswer>; onNoEnergy?: (on: boolean, ask: CostAsk) => void | Promise<SaveAnswer>; onRegenAfter?: (mode: RegenAfter, ask: CostAsk) => void | Promise<SaveAnswer>; rename?: BlockRename; openWait?: OpenWait; trial?: CostTrial; source?: () => TileSource | undefined; changed?: string }) {
+export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve, reserveAction, lifted, lo, ppm = WEEK_PPM, lane, lanes, names, brightness, date, attach, grab, tight = false, marked = false, picking = false, onPick, onContext, onCosts, onNoEnergy, onRegenAfter, rename, openWait, trial, source, changed }: { block: HorizonBlock; swaps?: boolean; swapTarget?: boolean; picking?: boolean; reserve?: ReserveCause; reserveAction?: (id: string, cause: ReserveCause, date: string) => ReactNode; lifted?: () => boolean; lo: number; ppm?: number; lane: number; lanes: number; names: Names; brightness: number; date: string; attach: number; grab?: BlockGrab; tight?: boolean; marked?: boolean; onPick?: (e: { ctrlKey: boolean; shiftKey: boolean }) => void; onContext?: (at: { x: number; y: number }) => void; onCosts?: (costs: Costs | null, ask: CostAsk) => void | Promise<SaveAnswer>; onNoEnergy?: (on: boolean, ask: CostAsk) => void | Promise<SaveAnswer>; onRegenAfter?: (mode: RegenAfter, ask: CostAsk) => void | Promise<SaveAnswer>; rename?: BlockRename; openWait?: OpenWait; trial?: CostTrial; source?: () => TileSource | undefined; changed?: string }) {
   const { top, height } = blockSpan(b, lo, ppm)
+  // TEL6: the browser pans the columns under a finger until the block is grabbed (then the finger is the block's alone).
+  const compact = useCompact()
   // D720 p. 5: the pointer over the right half of a tile that may be dragged (no block held) – the cursor „⇄”.
   const [swapHalf, setSwapHalf] = useState(false)
   // N20: the hint of a block that is a cause (its ring is in the tile's style).
@@ -1088,8 +1197,8 @@ export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve,
       onClick={(e) => {
         wait.cancel()
         if (grab?.consumed()) return
-        // D527: Ctrl and Shift select the block – the day stays closed (the selection is of the columns).
-        if (onPick && (e.ctrlKey || e.shiftKey)) return onPick(e)
+        // D527: Ctrl and Shift select the block – the day stays closed (the selection is of the columns); TEL6: so does a tap in the phone's pick mode.
+        if (onPick && (picking || e.ctrlKey || e.shiftKey)) return onPick(picking ? { ctrlKey: true, shiftKey: false } : e)
         if (renamable && e.detail > 0 && onTileName(e, e.currentTarget)) {
           if (e.detail === 1) wait.begin(key, open)
           return
@@ -1112,8 +1221,8 @@ export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve,
         grab?.down(e)
       }}
       onPointerMove={(e) => {
-        // T3470: no cursor „⇄” here now (a block of a selection of two and more, one that does not drag) – none kept for later either.
-        if (!swaps || !grab || !(b.movable || b.ahead)) {
+        // T3470: no cursor „⇄” here now (a block of a selection of two and more, one that does not drag, a finger – TEL6) – none kept for later either.
+        if (!swaps || !grab || !(b.movable || b.ahead) || e.pointerType === 'touch') {
           if (swapHalf) setSwapHalf(false)
           return
         }
@@ -1136,8 +1245,9 @@ export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve,
       data-reserve-cause={reserve?.drops[0]?.pool}
       data-supposed={b.supposed ? 'true' : undefined}
       data-swap-target={swapTarget ? 'true' : undefined}
+      data-held={grab?.held ? 'true' : undefined}
       aria-description={b.supposed ? SUPPOSED_TILE_TEXT : undefined}
-      className={cx('group absolute overflow-hidden rounded-[3px] border-l-[3px] px-1 text-left text-[11px] leading-tight', grab && (b.movable || b.ahead) ? 'cursor-grab' : 'cursor-pointer', grab?.dragging && 'opacity-40', blockRinged(b.state) && 'ring-1 ring-lamp', (marked || swapTarget) && 'ring-2 ring-lamp', blockDashed(b.state) && 'border-dashed', b.state === 'cancelled' && 'line-through')}
+      className={cx('group absolute overflow-hidden rounded-[3px] border-l-[3px] px-1 text-left text-[11px] leading-tight', grab && (b.movable || b.ahead) ? 'cursor-grab' : 'cursor-pointer', grab?.dragging && 'opacity-40', grab?.held && 'z-20 shadow-lg ring-2 ring-lamp', blockRinged(b.state) && 'ring-1 ring-lamp', (marked || swapTarget) && 'ring-2 ring-lamp', blockDashed(b.state) && 'border-dashed', b.state === 'cancelled' && 'line-through')}
       // Dimmed by its fill and edge, never its text (as on the day's axis, A8-05).
       style={{
         top,
@@ -1149,7 +1259,9 @@ export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve,
         // T3462: never over a block of a selection of two and more (`swaps` false – its drag is the group's, D531).
         ...(swaps && swapHalf ? { cursor: SWAP_CURSOR } : {}),
         // D644: assumed by its plan – a dashed frame in its own colour, as the dashed strip of the energy (its left edge stays as it is).
-        ...(b.supposed ? { borderTop: `1px dashed ${color}`, borderRight: `1px dashed ${color}`, borderBottom: `1px dashed ${color}` } : {})
+        ...(b.supposed ? { borderTop: `1px dashed ${color}`, borderRight: `1px dashed ${color}`, borderBottom: `1px dashed ${color}` } : {}),
+        // TEL6: a finger scrolls the columns both ways until it grabs the block; no callout of a held finger (iOS).
+        ...(compact ? { touchAction: grab?.held || grab?.dragging ? 'none' : 'pan-x pan-y', WebkitTouchCallout: 'none' } : {})
       }}
     >
       {/* N20: the pool that first goes below the reserve in this block's time – a ring in its colour. */}
