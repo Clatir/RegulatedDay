@@ -29,7 +29,7 @@ import { UPDATES_OFF } from '@shared/updateView'
 import { noFolderView, type WidgetView } from '@shared/widget'
 import { dataApi, type DataApi } from '../../main/data/dataApi'
 import type { DataFolder } from '../../main/data/folder'
-import { ATTACH_MAX, GONE_TEXT } from '../../main/data/attachments'
+import { ATTACH_MAX, GONE_TEXT, nodeAttachmentFiles, openAttachment } from '../../main/data/attachments'
 import { DataHub, type HubOptions } from '../../main/data/hub'
 import { planArrangedIpc, planPushedIpc, WidgetEngine } from '../../main/widget'
 import { LOG_WINDOW_DAYS, MIRROR } from '../sync/engine'
@@ -61,6 +61,8 @@ const PLANNED_KEY = 'rd.phone.planned'
 const NO_LOGS_KEY = 'rd.phone.noLogs'
 /** „Pobierz” of the older days stopped (no connection, a log refused). */
 export const OLD_LOGS_FAILED = 'Nie wszystkie dni się pobrały – połącz się z internetem i spróbuj ponownie.'
+/** „Pobierz” of the older days while no sync runs (signing in, another folder being chosen – T4366). */
+export const OLD_LOGS_NO_SYNC = 'Synchronizacja z OneDrive jeszcze nie działa – spróbuj ponownie za chwilę.'
 const PHONE_ID = /^iphone-[0-9a-f]{6}$/
 const DAY_MS = 86_400_000
 
@@ -81,14 +83,17 @@ export interface PhoneNotice {
   day: string | null
 }
 
+/** iOS's permission of the app's notifications: allowed, refused – or `prompt`, the user not asked yet (the first notice asks). */
+export type NoticePermission = 'granted' | 'denied' | 'prompt'
+
 export interface Notifications {
   /** At once (a planned one of the same key is cancelled – one of them, never both); false – iOS did not take it (not allowed). */
   show(n: PhoneNotice): Promise<boolean>
   /** The planned ones replaced by these. */
   plan(list: readonly PlannedNotice[]): Promise<void>
   onTap(cb: (n: { line: string | null; day: string | null }) => void): void
-  /** The app's notifications refused in iOS (known without asking). */
-  blocked(): Promise<boolean>
+  /** The app's notifications in iOS, known without asking (T4361: „not asked yet” is no „allowed”). */
+  permissionState(): Promise<NoticePermission>
 }
 
 export interface HostDeps {
@@ -201,13 +206,14 @@ export class PhoneHost {
   /** The notices in the plan iOS has (key → moment), and those it showed already at their moment (kept a day, in `PLANNED_KEY`). */
   private planned = new Map<string, number>()
   /**
-   * iOS refuses the app's notifications: the bar's engine shows none (and writes none as shown – a computer shows it); null –
-   * not known yet (the opening, the return to the front, never asked): shown, written as shown only once iOS took it (T4193).
+   * iOS refuses the app's notifications: the bar's engine shows none (and writes none as shown – a computer shows it); false –
+   * allowed (`granted`); null – not known yet (the opening, the return to the front, the user never asked – `prompt`, T4361):
+   * shown, written as shown only once iOS took it (T4193).
    */
   private noticesBlocked: boolean | null = null
   /** Shown while iOS's answer was not known – written as shown at the engine's next look (T4193). */
   private lateShown = new Set<string>()
-  /** On their way to iOS while its answer is not known (a refresh meanwhile never shows a second). */
+  /** On their way to iOS (a refresh meanwhile never shows a second – also once iOS's answer came meanwhile, T4361). */
   private showing = new Set<string>()
   private fetchedDirs = new Set<string>()
   /** The days older than the mirror's window OneDrive has no logs of (`NO_LOGS_KEY`, T4190). */
@@ -487,17 +493,18 @@ export class PhoneHost {
    * front too): not again (T4176, also after a cold start – T4198). Refused by iOS, or showing it failed: false / `onFailed` –
    * never written as shown while nothing was (a computer shows it; the engine's one retry – T4181). iOS's answer not known yet
    * (the first showing asks the user): shown, but false – written as shown only once iOS took it, at the engine's next look
-   * (`lateShown`, a refresh at once), never while it may still refuse (T4193).
+   * (`lateShown`, a refresh at once), never while it may still refuse (T4193). One on its way is never shown again before it
+   * arrives – whatever iOS said meanwhile (T4361).
    */
   private notifyNow(n: { id: string; title: string; body: string; line: string | null; day: string | null }, onFailed?: () => void): boolean {
     if (!this.notifyOn || this.noticesBlocked === true) return false
     if (this.lateShown.delete(n.id)) return true
     const at = this.planned.get(n.id)
     if (at != null && at <= this.now()) return true
+    if (this.showing.has(n.id)) return false
     const known = this.noticesBlocked === false
-    if (!known && this.showing.has(n.id)) return false
     const silent = !this.soundHere()
-    if (!known) this.showing.add(n.id)
+    this.showing.add(n.id)
     void this.d.notifications
       .show({ key: n.id, title: n.title, body: n.body, silent, line: n.line, day: n.day })
       .then(
@@ -519,11 +526,14 @@ export class PhoneHost {
     return known
   }
 
-  /** Whether iOS refuses the app's notifications (the opening, the return to the front – the user may change it meanwhile). */
+  /**
+   * Whether iOS refuses the app's notifications (the opening, the return to the front – the user may change it meanwhile). Not
+   * asked yet (`prompt`) is not known: the first notice asks, and only its answer says (T4361).
+   */
   private checkNotices(): void {
-    void this.d.notifications.blocked().then(
-      (b) => {
-        this.noticesBlocked = b
+    void this.d.notifications.permissionState().then(
+      (p) => {
+        this.noticesBlocked = p === 'denied' ? true : p === 'granted' ? false : null
       },
       () => undefined
     )
@@ -654,17 +664,14 @@ export class PhoneHost {
 
   // ------------------------------------------------------------------ attachments' files (TEL5, T4265)
 
-  /** Where a file is shown: the preview of the app – or, while a preview of a list loads a file (`loadPreview`), the caller. */
-  private sink: ((file: PreviewFile) => void) | null = null
-
   /**
-   * An attachment's file of the mirror shown in the app (`AttachmentShell.openPath`'s answer: '' – shown, else the words of why not).
-   * Only an image, a PDF and a text – by the file's name (`previewOf`); the file is read whole (at most `PREVIEW_MAX_BYTES`).
+   * An attachment's file of the mirror shown in the app (`AttachmentShell.openPath`'s answer: '' – shown, else the words of why not)
+   * – or handed to `show`, the one load of a preview of a list that asked for it (`loadPreview`, T4362). Only an image, a PDF and a
+   * text – by the file's name (`previewOf`); the file is read whole (at most `PREVIEW_MAX_BYTES`).
    */
-  private async showFileAt(abs: string): Promise<string> {
+  private async showFileAt(abs: string, show = this.d.showFile): Promise<string> {
     const name = abs.slice(abs.lastIndexOf('/') + 1)
     const how = previewOf(name)
-    const show = this.sink ?? this.d.showFile
     if (how.kind === 'none' || !show) return NO_PREVIEW_TEXT
     const bytes = new Uint8Array(await readFile(abs))
     if (bytes.length > PREVIEW_MAX_BYTES) return tooBigText(bytes.length)
@@ -746,10 +753,15 @@ export class PhoneHost {
    * The user's „Pobierz” (T4190 – never by itself: a read with no bound only says what is missing): the older days' logs
    * fetched now, the newest first; a day not fetched stops it (said – the next „Pobierz” goes on). A day OneDrive has no logs
    * of is remembered (`NO_LOGS_KEY`) – never offered again. One fetch at a time (a second ask waits for it); a close of the
-   * folder stops it after the day under way (T4191). Done – the state after it.
+   * folder stops it after the day under way (T4191). No sync to fetch with – said, never a silent nothing (T4366). Done – the
+   * state after it.
    */
   fetchOldLogs(): Promise<OldLogs> {
     const fetch = this.fetchDayLogs
+    if (!this.oldFetch && !fetch && this.folder()) {
+      this.oldError = OLD_LOGS_NO_SYNC
+      this.oldLogsOut.emit(this.oldLogs())
+    }
     if (!this.oldFetch && fetch && this.folder()) {
       this.oldError = null
       const run: Promise<void> = this.fetchOld(this.gen, fetch).finally(() => {
@@ -802,18 +814,36 @@ export class PhoneHost {
     return (await this.ensureAttachment(id)) ?? this.data.openAttachment(id)
   }
 
-  /** The file of an attachment ready to be shown (fetched now if need be), not shown; throws with the words of why it cannot be. */
+  /**
+   * The file of an attachment ready to be shown (fetched now if need be), not shown; throws with the words of why it cannot be.
+   * The hub's own rules of opening (`openAttachment`: gone, a link, not here yet, outside its folder) over a shell of this load
+   * alone – loads at once (quick ‹ ›, one attachment opened while a list loads) never take each other's file (T4362).
+   */
   private async loadPreview(id: string): Promise<PreviewFile> {
+    const refused = await this.ensureAttachment(id)
+    if (refused) throw new Error(refused.text ?? NO_PREVIEW_TEXT)
+    const f = this.folder()
+    if (!f) throw new Error(GONE_TEXT)
     let got: PreviewFile | null = null
-    const before = this.sink
-    this.sink = (f) => void (got = f)
-    try {
-      const r = await this.openOne(id)
-      if (!r.ok || !got) throw new Error(r.text ?? NO_PREVIEW_TEXT)
-      return got
-    } finally {
-      this.sink = before
-    }
+    const r = await openAttachment(
+      {
+        folder: f,
+        dataDir: MIRROR,
+        files: nodeAttachmentFiles,
+        // Opening writes nothing.
+        edit: () => Promise.reject(new Error(PC_ONLY)),
+        now: () => f.clock.now(),
+        shell: {
+          openPath: (abs) => this.showFileAt(abs, (file) => void (got = file)),
+          showItemInFolder: () => undefined,
+          openExternal: () => Promise.reject(new Error(PC_ONLY))
+        },
+        log: (level, msg) => this.log(level, msg)
+      },
+      id
+    )
+    if (!r.ok || !got) throw new Error(r.text ?? NO_PREVIEW_TEXT)
+    return got
   }
 
   /**

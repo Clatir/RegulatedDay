@@ -146,6 +146,13 @@ describe('the CI job ios-release', () => {
     expect(attachScript).toContain('"$GITHUB_SHA"')
   })
 
+  it('a push to the default branch never cancels the run under way (its release, its .ipa); a pull request does (review TEL3, round 3)', () => {
+    const top = ci.slice(ci.indexOf('\nconcurrency:'), ci.indexOf('\njobs:'))
+    expect(top).toContain('group: ci-${{ github.ref }}')
+    expect(top).toContain("cancel-in-progress: ${{ github.event_name == 'pull_request' }}")
+    expect(top).not.toMatch(/cancel-in-progress: true/)
+  })
+
   it('judges the Azure client id by the marker of the build, not by the variable of the moment (T4345)', () => {
     expect(code).not.toContain('vars.RD_CLIENT_ID')
     expect(code).not.toMatch(/$CLIENT_ID|CLIENT_ID:/)
@@ -305,10 +312,21 @@ esac
   })
 
   itBash('skips a release whose tag is another commit than the one built', () => {
-    const r = attach({ release: PC, tagSha: 'b'.repeat(40) })
+    const r = attach({ release: PC, tagSha: 'b'.repeat(40), attached: true })
     expect(r.status, r.out).toBe(0)
     expect(r.uploads).toEqual([])
     expect(r.log).not.toContain('release create')
+    // The release has its .ipa (the run of its own commit attached it): nothing to warn of.
+    expect(r.out).not.toContain('::warning::')
+  })
+
+  itBash("warns when the tag's commit left its release without an .ipa: re-run that commit's run (review TEL3, round 3)", () => {
+    const other = 'b'.repeat(40)
+    const r = attach({ release: PC, tagSha: other })
+    expect(r.status, r.out).toBe(0)
+    expect(r.uploads).toEqual([])
+    expect(r.out).toMatch(/::warning::.*nie ma pliku Regulated-Day\.ipa/)
+    expect(r.out).toContain(`uruchom ponownie przebieg CI commita ${other}`)
   })
 
   itBash('refuses an .ipa built without the Azure client id (by the marker) and publishes nothing', () => {

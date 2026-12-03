@@ -7,7 +7,6 @@
  * The screens follow `usePhone`.
  */
 import { create } from 'zustand'
-import { paths } from '@shared/data/paths'
 import type { PhoneVersionWarning } from '@shared/phoneVersion'
 import { useVfs } from './node/fs'
 import { MemoryPersistence, Vfs } from './vfs/vfs'
@@ -15,7 +14,7 @@ import { IdbSyncPersistence, IdbVfsPersistence, openPhoneDb } from './vfs/idb'
 import { MemorySyncPersistence, type SyncPersistence } from './sync/state'
 import { AuthError, GraphClient, GraphError } from './sync/graph'
 import { NetworkError } from './sync/http'
-import { relOf, SyncEngine, syncedPath } from './sync/engine'
+import { SyncEngine, syncedPath } from './sync/engine'
 import { SyncScheduler, type SyncStatus } from './sync/scheduler'
 import { SignInError, TokenSource, authorizeUrl, codeFromRedirect, exchangeCode, pkce, randomString, type AuthStore, type SavedAuth } from './sync/auth'
 import { clientIdReady } from './sync/config'
@@ -431,17 +430,11 @@ async function forgetMirror(): Promise<void> {
 }
 
 /**
- * Changes not on OneDrive yet (signing out, another folder would lose them). The phone's own presence is not one – it is
- * written again at every opening (a touch writes it any moment, T4192).
+ * Changes not on OneDrive yet (signing out, another folder would lose them) – the sync engine's one count, the same the sync's
+ * line shows (T4365). The phone's own presence is not one – it is written again at every opening (a touch writes it any moment, T4192).
  */
 export function pendingChanges(): number {
-  const c = need()
-  if (!c.engine) return 0
-  const own = paths.presence(c.host.computerId)
-  return c.vfs.dirtyEntries().filter((e) => {
-    const rel = relOf(e.path)
-    return rel != null && rel !== own
-  }).length
+  return need().engine?.pending() ?? 0
 }
 
 /** Signed out: the account, the folder and the copy gone from the phone; the app starts afresh. */

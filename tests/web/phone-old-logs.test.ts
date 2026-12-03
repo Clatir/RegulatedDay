@@ -37,18 +37,22 @@ const click = async (el: Element | null) => {
 
 const MISSING: OldLogs = { days: 2, windowDays: 98, fetching: false, error: null }
 let listeners: Array<(s: OldLogs) => void>
+let dataListeners: Array<() => void>
+let state: OldLogs
 let api: {
   stats: ReturnType<typeof vi.fn>
   searchDays: ReturnType<typeof vi.fn>
   oldLogs: ReturnType<typeof vi.fn>
   fetchOldLogs: ReturnType<typeof vi.fn>
   onOldLogs: (cb: (s: OldLogs) => void) => () => void
+  onData: (cb: () => void) => () => void
 }
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = () => undefined
   listeners = []
-  let state = MISSING
+  dataListeners = []
+  state = MISSING
   const emit = (s: OldLogs) => {
     state = s
     for (const cb of [...listeners]) cb(s)
@@ -67,6 +71,10 @@ beforeEach(() => {
     onOldLogs: (cb) => {
       listeners.push(cb)
       return () => void (listeners = listeners.filter((x) => x !== cb))
+    },
+    onData: (cb) => {
+      dataListeners.push(cb)
+      return () => void (dataListeners = dataListeners.filter((x) => x !== cb))
     }
   }
   ;(window as unknown as { rd: Partial<RdApi> }).rd = api as unknown as Partial<RdApi>
@@ -111,6 +119,32 @@ describe('T4190: starsze dni telefonu tylko na żądanie', () => {
     await click(q('stats-old-logs-fetch'))
     expect(q('stats-old-logs-fetch')?.textContent).toBe('Pobierz (2 dni)')
     expect(q('stats-old-logs-error')?.textContent).toBe('Nie wszystkie dni się pobrały – połącz się z internetem i spróbuj ponownie.')
+  })
+
+  it('folder otwarty albo dane zmienione przy otwartym ekranie: linia czyta liczbę dni od nowa (przegląd TEL3, runda 3)', async () => {
+    // The folder not open yet: nothing missing to say.
+    state = { ...MISSING, days: 0 }
+    await mount(createElement(StatsPage), true)
+    await click(allPeriod())
+    expect(q('stats-old-logs')).toBeNull()
+    // The folder opened (the data changed): the older days are counted again.
+    state = MISSING
+    await act(async () => void [...dataListeners].forEach((cb) => cb()))
+    await act(async () => undefined)
+    expect(q('stats-old-logs-fetch')?.textContent).toBe('Pobierz (2 dni)')
+    // Unmounted – no listener left behind.
+    act(() => root?.unmount())
+    root = null
+    expect(dataListeners).toEqual([])
+  })
+
+  it('„Pobierz” odrzucone przez okno telefonu: powód pod linią, nie cisza (przegląd TEL3, runda 3)', async () => {
+    api.fetchOldLogs.mockImplementation(async () => Promise.reject(new Error('kanał nie odpowiada')))
+    await mount(createElement(StatsPage), true)
+    await click(allPeriod())
+    await click(q('stats-old-logs-fetch'))
+    expect(q('stats-old-logs-fetch')?.textContent).toBe('Pobierz (2 dni)')
+    expect(q('stats-old-logs-error')?.textContent).toBe('Pobieranie się nie zaczęło – spróbuj ponownie.')
   })
 
   it('szukanie na telefonie: ta sama linia; po pobraniu dni czytane od nowa – nic nie pobiera się samo przy otwarciu', async () => {

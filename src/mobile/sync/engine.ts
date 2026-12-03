@@ -234,9 +234,15 @@ export class SyncEngine {
     this.paths.clear()
   }
 
-  /** Local changes still to go up. */
+  /**
+   * The user's changes still to go up – the one count of the sync's line and of the question before another folder or signing
+   * out (T4365). A presence is none: only this phone's own is ever written here, again at every opening and touch (T4192).
+   */
   pending(): number {
-    return this.d.vfs.dirtyEntries().filter((e) => relOf(e.path) != null).length
+    return this.d.vfs.dirtyEntries().filter((e) => {
+      const rel = relOf(e.path)
+      return rel != null && placeOf(rel) !== 'presence'
+    }).length
   }
 
   private write(rels: string[], fn: () => Promise<void>): Promise<void> {

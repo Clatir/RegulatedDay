@@ -34,7 +34,10 @@ export interface PreviewFile {
 /** The largest file the app shows (T4267): a bigger one is said so before it is downloaded – the computer opens it. */
 export const PREVIEW_MAX_BYTES = 25 * 1024 * 1024
 
-export const tooBigText = (size: number): string => `Ten plik jest za duży, żeby go obejrzeć na telefonie (${Math.round(size / (1024 * 1024))} MB, najwięcej ${PREVIEW_MAX_BYTES / (1024 * 1024)} MB) – otwórz go na komputerze.`
+/** A size in MB with one decimal place, rounded up (T4367): a file just above the limit never reads as the limit itself. */
+const mbText = (size: number): string => String(Math.ceil((size * 10) / (1024 * 1024)) / 10).replace('.', ',')
+
+export const tooBigText = (size: number): string => `Ten plik jest za duży, żeby go obejrzeć na telefonie (${mbText(size)} MB, najwięcej ${mbText(PREVIEW_MAX_BYTES)} MB) – otwórz go na komputerze.`
 
 /**
  * The files of one „Otwórz wszystko” in one preview (T4267): the buttons ‹ › move between them, each file is fetched and read

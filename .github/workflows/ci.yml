@@ -8,9 +8,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A pull request's newer push cancels its run under way. A push to the default branch never does (T4364): its run publishes
+# the release and then attaches the .ipa – cut between the two, the release would stay without its .ipa (a newer run does
+# not attach the .ipa of another commit, T4346). Its newer run waits (only the latest one waiting is kept).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -363,10 +366,14 @@ jobs:
           if [ "$rc" -eq 3 ]; then echo "$tag not published – nothing to attach."; exit 0; fi
           if [ "$rc" -ne 0 ]; then echo "::error::gh release view $tag failed."; exit 1; fi
 
-          # The tag is made by the Windows job at its commit: an .ipa of another commit does not belong to this release.
+          # The tag is made by the Windows job at its commit: an .ipa of another commit does not belong to this release. The
+          # release of that commit without its .ipa (its run cut short) is said – its run attaches it when run again (T4364).
           tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" -q .sha)
           if [ "$tag_sha" != "$GITHUB_SHA" ]; then
             echo "$tag is commit $tag_sha, this run built $GITHUB_SHA – the .ipa of another commit is not attached."
+            if ! grep -qx 'Regulated-Day.ipa' <<< "$assets"; then
+              echo "::warning::Wydanie $tag (commit $tag_sha) nie ma pliku Regulated-Day.ipa, a ten przebieg zbudował inny commit – uruchom ponownie przebieg CI commita $tag_sha (Re-run all jobs), żeby dołączył swój plik .ipa i źródło AltStore."
+            fi
             exit 0
           fi
 

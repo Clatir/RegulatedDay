@@ -146,6 +146,30 @@ describe('panel bloku jako arkusz (D813)', () => {
     expect(sheet().style.transform).toBe('')
   })
 
+  it('przeciągnięcie uchwytu, gdy zamknięcie się nie udało (błąd): arkusz wraca, bez nieobsłużonego odrzucenia (przegląd TEL3, runda 3)', async () => {
+    HTMLElement.prototype.setPointerCapture ??= () => undefined
+    // Node's process under the window's tests (the web project has no Node types).
+    const proc = (globalThis as unknown as { process: { on(e: string, f: (r: unknown) => void): void; off(e: string, f: (r: unknown) => void): void } }).process
+    const unhandled: unknown[] = []
+    const onUnhandled = (e: unknown) => void unhandled.push(e)
+    proc.on('unhandledRejection', onUnhandled)
+    try {
+      const close = vi.fn(() => Promise.reject(new Error('zapis szkicu nie udał się')))
+      await render(createElement(CompactPanel, { compact: true, open: true, onClose: close, children: createElement('aside', null, 'panel') }))
+      const grip = q('phone-sheet-grip')!
+      await point(grip, 'pointerdown', 100)
+      await point(grip, 'pointermove', 220)
+      await point(grip, 'pointerup', 220)
+      expect(close).toHaveBeenCalledTimes(1)
+      expect(sheet().style.transform).toBe('')
+      // A turn of the event loop: an unhandled rejection would be reported by now.
+      await new Promise((r) => setTimeout(r, 0))
+      expect(unhandled).toEqual([])
+    } finally {
+      proc.off('unhandledRejection', onUnhandled)
+    }
+  })
+
   it('animacja wejścia nie wraca w czasie przeciągania ani po krótkim przeciągnięciu (arkusz nie miga)', async () => {
     HTMLElement.prototype.setPointerCapture ??= () => undefined
     const close = vi.fn()
