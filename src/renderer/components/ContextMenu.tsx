@@ -12,6 +12,8 @@ import { createPortal } from 'react-dom'
 import { isEditable } from '../lib/deleteKey'
 import { handleEscape, onModal, useEscapeLayer } from '../lib/escape'
 import { useOutsidePointer } from '../lib/outside'
+import { useCompact } from './compact'
+import { Sheet, SHEET_BACKDROP } from './sheet'
 import { cx } from './ui'
 
 /** A pick of the menu. `check`: every selected one has the value ('all' – ✓) or only some do ('some' – „—”). */
@@ -136,14 +138,19 @@ export function ContextMenu({
   closing.current = onClose
   useEscapeLayer(true, onClose)
   useOutsidePointer(true, keep ? `${MENU}, ${keep}` : MENU, onClose)
+  // The phone (TEL6, D813): the same entries as a sheet from the bottom – no point to stand at, nothing to cut to the window.
+  const compact = useCompact()
   useEffect(() => {
     const modal = onModal()
     const away = (e: Event) => {
       if (e.target instanceof Element && e.target.closest(MENU)) return
       closing.current()
     }
-    window.addEventListener('scroll', away, true)
-    window.addEventListener('resize', away)
+    // A sheet stays while the page under it scrolls (a momentum) and the keyboard of its field changes the window's size.
+    if (!compact) {
+      window.addEventListener('scroll', away, true)
+      window.addEventListener('resize', away)
+    }
     return () => {
       modal.off()
       window.removeEventListener('scroll', away, true)
@@ -152,8 +159,128 @@ export function ContextMenu({
       const now = document.activeElement
       if (origin?.isConnected && (!now || now === document.body)) origin.focus()
     }
-  }, [origin])
+  }, [origin, compact])
+  if (compact) return createPortal(<SheetMenu label={label ?? title} title={title} entries={items} closeAll={onClose} testId={testId} />, document.body)
   return createPortal(<MenuList label={label ?? title} title={title} entries={items} anchor={{ at }} closeAll={onClose} focusFirst testId={testId} />, document.body)
+}
+
+/**
+ * The menu on the phone (TEL6): a sheet from the bottom over a dark backdrop (a tap on it closes), every entry a finger's row (≥ 44 px), the
+ * reason of a disabled one said under it (a finger has no tooltip), a submenu in its place with „‹ Wstecz” (Esc too), a field with its own „OK”.
+ * The same test ids as the computer's list: the root `testId`, the submenu `<entry>-menu`.
+ */
+function SheetMenu({ label, title, entries, closeAll, testId }: { label: string; title?: string; entries: readonly MenuEntry[]; closeAll: () => void; testId: string }) {
+  const [path, setPath] = useState<Array<{ label: string; entries: readonly MenuEntry[]; testId?: string }>>([])
+  const [error, setError] = useState<{ index: number; text: string } | null>(null)
+  const sub = path.at(-1)
+  const list = sub?.entries ?? entries
+  const back = () => {
+    setError(null)
+    setPath((p) => p.slice(0, -1))
+  }
+  useEscapeLayer(sub != null, back)
+  const pick = (e: MenuItem) => {
+    if (e.disabled) return
+    if (e.submenu) {
+      setError(null)
+      return setPath((p) => [...p, { label: e.label, entries: e.submenu!, ...(e.testId ? { testId: e.testId } : {}) }])
+    }
+    e.onPick?.()
+    if (!e.keepOpen) closeAll()
+  }
+  const submit = (index: number, e: MenuField, text: string) => {
+    const reason = e.onSubmit(text)
+    if (typeof reason === 'string') setError({ index, text: reason })
+    else closeAll()
+  }
+  const row = 'flex min-h-[44px] w-full items-center gap-2 rounded px-2 text-left text-[15px] outline-none'
+  return (
+    <div
+      className={SHEET_BACKDROP}
+      data-context-menu=""
+      data-testid={`${testId}-sheet`}
+      onClick={(ev) => {
+        ev.stopPropagation()
+        if (ev.target === ev.currentTarget) closeAll()
+      }}
+      onPointerDown={swallow}
+      onPointerUp={swallow}
+      onMouseDown={swallow}
+      onMouseUp={swallow}
+      onDoubleClick={swallow}
+      onKeyDown={(ev) => {
+        ev.stopPropagation()
+        if (ev.key === 'Escape' && handleEscape(ev.nativeEvent)) ev.preventDefault()
+      }}
+      onContextMenu={(ev) => {
+        ev.preventDefault()
+        ev.stopPropagation()
+      }}
+    >
+      <Sheet title={sub ? sub.label : title || label} aria-label={sub ? sub.label : label}>
+        <div role="menu" aria-label={sub ? sub.label : label} data-testid={sub ? (sub.testId ? `${sub.testId}-menu` : undefined) : testId} className="-mx-2 flex flex-col pb-[env(safe-area-inset-bottom)]">
+          {sub && (
+            <button type="button" className={cx(row, 'text-muted')} onClick={back} data-testid="context-menu-back">
+              ‹ Wstecz
+            </button>
+          )}
+          {list.map((e, i) => {
+            if (e.kind === 'separator') return <div key={i} role="separator" className="my-1 border-t border-line" />
+            if (e.kind === 'field') {
+              return (
+                <form
+                  key={i}
+                  role="none"
+                  className={cx('flex flex-col gap-1 px-2 py-1', e.disabled && 'text-muted')}
+                  onSubmit={(ev) => {
+                    ev.preventDefault()
+                    const input = ev.currentTarget.elements.namedItem('value')
+                    if (input instanceof HTMLInputElement) submit(i, e, input.value)
+                  }}
+                >
+                  <span className="text-[13px]">{e.label}</span>
+                  <span className="flex items-center gap-2">
+                    <input name="value" type="text" className="input min-w-0 flex-1 px-2" aria-label={e.label} placeholder={e.placeholder} defaultValue={e.initial} disabled={!!e.disabled} data-testid={e.testId} onChange={() => setError(null)} />
+                    <button type="submit" className="btn" disabled={!!e.disabled} data-testid={e.testId ? `${e.testId}-ok` : undefined}>
+                      OK
+                    </button>
+                  </span>
+                  {e.disabled && <span className="text-[12px] text-muted">{e.disabled}</span>}
+                  {error?.index === i && (
+                    <span role="alert" className="text-[12.5px] text-rose">
+                      {error.text}
+                    </span>
+                  )}
+                </form>
+              )
+            }
+            return (
+              <button
+                key={i}
+                type="button"
+                role={e.check ? 'menuitemcheckbox' : 'menuitem'}
+                aria-checked={e.check ? (e.check === 'all' ? true : 'mixed') : undefined}
+                aria-disabled={e.disabled ? true : undefined}
+                aria-haspopup={e.submenu ? 'menu' : undefined}
+                data-testid={e.testId}
+                className={cx(row, e.disabled ? 'text-muted' : 'active:bg-raised')}
+                onClick={() => pick(e)}
+              >
+                <span className="w-4 shrink-0 text-center" aria-hidden="true">
+                  {e.check === 'all' ? '✓' : e.check === 'some' ? '—' : ''}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span>{e.label}</span>
+                  {e.disabled && <span className="text-[12px] text-muted">{e.disabled}</span>}
+                </span>
+                {e.submenu && <span aria-hidden="true">›</span>}
+              </button>
+            )
+          })}
+        </div>
+      </Sheet>
+    </div>
+  )
 }
 
 type Anchor = { at: { x: number; y: number } } | { rect: { left: number; right: number; top: number } }

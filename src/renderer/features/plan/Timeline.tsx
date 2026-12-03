@@ -28,7 +28,10 @@ import type { Priority } from '@shared/model/requests'
 import { SERIES_MARK } from '@shared/seriesText'
 import { blockEdgeDim, blockFill, blockFillDim } from '@shared/theme'
 import { menuBind } from '../../components/ContextMenu'
+import { useCompact } from '../../components/compact'
+import { CopyToggle } from '../../components/touchBars'
 import { cx } from '../../components/ui'
+import { touchEdgeAt, usePressGesture } from '../../lib/usePressGesture'
 import { attachable, hasFiles, textTarget } from '../attachments/attachDrop'
 import { attachBadge, attachBadgeTitle } from '../attachments/attachView'
 import type { SaveAnswer } from '../../store/data'
@@ -280,6 +283,11 @@ interface Drag {
   grabRight: boolean
   /** D720: the block it is held over that takes the swap (`swapPreview`); null – no swap: a move, or D492's drop onto `onto`. Energy on trial: `TrialDrag.swap` (T3456). */
   swapWith: string | null
+  /**
+   * TEL6: grabbed by a finger held still on the phone (`usePressGesture`) – it moves only once the finger dragged past the slop, `y0` is where it
+   * was held, the scroll of the view at the edges counts in, „Kopiuj” is the phone's Ctrl; never the right half's swap (D720 – a mouse's).
+   */
+  touch?: true
 }
 
 /**
@@ -506,6 +514,12 @@ export function Timeline({
   'data-testid'?: string
 }) {
   const brightness = useMachine((s) => s.prefs.brightness)
+  // TEL6: the phone's touch – a tap is a click, a finger held still grabs a block (then drags it, or let go opens its menu), a finger moved scrolls.
+  const compact = useCompact()
+  const press = usePressGesture(compact)
+  // TEL6: „Kopiuj” of a grab – the phone's Ctrl (D513): the ref for the handlers, the state for the switch.
+  const touchCopy = useRef(false)
+  const [copySwitch, setCopySwitch] = useState(false)
   // The block being dragged (the ref for the handlers, the state for drawing).
   const dragRef = useRef<Drag | null>(null)
   const [drag, setDragState] = useState<Drag | null>(null)
@@ -757,8 +771,48 @@ export function Timeline({
   const ontoAtRef = useRef(ontoAt)
   ontoAtRef.current = ontoAt
 
-  /** D513: the drag `d` makes a copy – Ctrl held (`e`: the last event of the pointer or of the key), the body dragged, a copy taken here. */
-  const copyOn = (d: Drag, e: { ctrlKey: boolean }): boolean => (!!onCopy || d.group) && d.edge == null && e.ctrlKey
+  /** D513: the drag `d` makes a copy – Ctrl held (`e`: the last event of the pointer or of the key; a grab of the phone – its „Kopiuj”), the body dragged, a copy taken here. */
+  const copyOn = (d: Drag, e: { ctrlKey: boolean }): boolean => (!!onCopy || d.group) && d.edge == null && (e.ctrlKey || (d.touch === true && touchCopy.current))
+  /**
+   * The drag `d` with its pointer at (`x`, `py`), Ctrl held or not: the place it would take on the 5-min grid (the body, or an edge – D365), the block it is
+   * over (D492; D720 – grabbed by the right half), the copy (D513). TEL6: a grab of the phone counts in what the view scrolled at its edge since the grab.
+   */
+  const dragMove = (d: Drag, x: number, py: number, ctrlKey: boolean) => {
+    lastAt.current = { x, y: py }
+    const dy = py - d.y0 + (d.touch ? press.scrolled().y : 0)
+    if (!d.moved && Math.abs(dy) < DRAG_FROM_PX) return
+    const span: BlockSpan =
+      d.edge === 'end'
+        ? { startMin: d.from, endMin: draggedEnd(d.from, d.fromEnd, dy, d.limits) }
+        : d.edge === 'top'
+          ? { startMin: draggedTopStart(d.from, d.fromEnd, dy), endMin: d.fromEnd }
+          : (() => {
+              const s = draggedStart(d.from, dy)
+              return { startMin: s, endMin: d.fromEnd + s - d.from }
+            })()
+    // D492: the body over the right part of another tile – a drop onto it; with Ctrl held (D513) – a copy to the hour, never beside. D720: grabbed by
+    // the right half – over any part of a tile that takes a swap the swap wins (D492 only where none is taken).
+    const copy = copyOn(d, { ctrlKey })
+    const swap = d.edge == null && !copy && !d.group && d.grabRight ? swapAt(d.id, x, py) : null
+    // T3460: D492 only when grabbed by the left half – the right one over a block that takes no swap (one of its own group too) is a move to the hour.
+    const over = !d.grabRight && d.edge == null && !copy && !d.group ? ontoAt(d.id, x, py) : null
+    if (!d.moved || span.startMin !== d.start || span.endMin !== d.end || over !== d.onto || swap !== d.swapWith || copy !== d.copy) setDrag({ ...d, moved: true, start: span.startMin, end: span.endMin, onto: over, swapWith: swap, copy })
+  }
+  // The gesture's scroll at an edge comes from a frame, not an event of this render: it reads the current `dragMove`.
+  const dragMoveRef = useRef(dragMove)
+  dragMoveRef.current = dragMove
+  /** TEL6: „Kopiuj” of a grab switched – the drop copies (or moves again); the ghost of the copy stands or goes at once (the finger need not move). */
+  const switchCopy = (on: boolean) => {
+    touchCopy.current = on
+    setCopySwitch(on)
+    const d = dragRef.current
+    if (!d?.touch || d.dropped) return
+    const copy = copyOn(d, { ctrlKey: false })
+    const at = lastAt.current
+    // As Ctrl let go (T3469): back to a move, the drop onto a block (D492) is counted again where the finger stands.
+    const onto = copy ? null : d.moved && d.edge == null && !d.group && at != null ? ontoAt(d.id, at.x, at.y) : d.onto
+    if (copy !== d.copy) setDrag({ ...d, copy, onto, swapWith: null })
+  }
   /** D513: the copy where it would stand while it is held – a dashed tile with its name and hours (the block stays at its place); refused (`copyDenied`) – rose, said. */
   const copyGhost = (i: TimelineItem | undefined, at: BlockSpan) => {
     const denied = i ? (copyDenied?.(i.id, at.startMin) ?? null) : null
@@ -791,6 +845,7 @@ export function Timeline({
 
   const box = (i: TimelineItem) => {
     const { dragged, pushedTo, waiting, start, end } = spanOf(i)
+    const held = drag?.touch === true && drag.id === i.id && !drag.moved && !drag.dropped
     const lane = draggedLane(i.id) ?? lanes.get(i.id) ?? { lane: 0, lanes: 1 }
     // Three tiles side by side and more: no hours on them (narrow), as the old column of the background had it.
     const narrow = lane.lanes >= 3
@@ -863,6 +918,51 @@ export function Timeline({
         // an edge's handle the edge goes (never both at once), a block with no handle under the pointer is moved as before.
         onPointerDown={(e) => {
           if (e.button !== 0) return
+          // TEL6: a finger on the phone – the press gesture: held still it grabs the block (the body, or an edge's zone of 24 px), let go then – the
+          // menu of the right button; moved before that – the browser scrolls (nothing moves). The mouse, and every computer, below as before.
+          if (compact && e.pointerType === 'touch') {
+            pressed.current = { x: e.clientX, y: e.clientY }
+            if (i.reserve) reserveHint.hide(true)
+            const el = e.currentTarget
+            const rect = el.getBoundingClientRect()
+            const edge = touchEdgeAt(e.clientY - rect.top, rect.height, { top: topEdge, end: endEdge })
+            const grabs = edge != null || draggable
+            if (!grabs && !onContext) return
+            const pointer = e.pointerId
+            press.start(e, {
+              el,
+              axes: 'y',
+              onHold: (at) => {
+                if (!grabs) return
+                try {
+                  el.setPointerCapture(pointer)
+                } catch {
+                  // A pointer the browser no longer has: its moves still come to the tile (a touch is captured by its target).
+                }
+                dropped.current = false
+                touchCopy.current = false
+                setCopySwitch(false)
+                const limits = (edge === 'end' && i.resize === 'end' ? edgeLimits?.(i.id) : null) ?? {}
+                const group = edge == null && !!groupDrag?.has(i.id)
+                setDrag({ id: i.id, pointer, y0: at.y, edge, from: i.startMin, fromEnd: i.endMin, start: i.startMin, end: i.endMin, limits, exact: edge === 'end' && i.movable !== true, moved: false, dropped: false, onto: null, copy: false, group, grabRight: false, swapWith: null, touch: true })
+              },
+              ...(onContext
+                ? {
+                    onMenu: (at: { x: number; y: number }) => {
+                      const d = dragRef.current
+                      if (d?.touch && d.id === i.id && !d.moved) setDrag(null)
+                      onContext(i.id, at)
+                    }
+                  }
+                : {}),
+              onScroll: () => {
+                const d = dragRef.current
+                const at = lastAt.current
+                if (d?.touch && !d.dropped && at) dragMoveRef.current(d, at.x, at.y, false)
+              }
+            })
+            return
+          }
           pressed.current = { x: e.clientX, y: e.clientY }
           if (swapOver != null) setSwapOver(null)
           if (i.reserve) reserveHint.hide(true)
@@ -879,32 +979,16 @@ export function Timeline({
         }}
         onPointerMove={(e) => {
           const d = dragRef.current
-          // D720 p. 5: no block held – the cursor „⇄” over the right half of a tile that may be dragged.
-          if (!d && swapsOn) {
+          // D720 p. 5: no block held – the cursor „⇄” over the right half of a tile that may be dragged (a mouse's: a finger has no cursor).
+          if (!d && swapsOn && e.pointerType !== 'touch') {
             // T3462: never over a block of a selection of two and more (its drag is the group's, D531).
             const right = draggable && !groupDrag?.has(i.id) && grabHalf(e.clientX, e.currentTarget.getBoundingClientRect()) === 'right'
             if (right ? swapOver !== i.id : swapOver === i.id) setSwapOver(right ? i.id : null)
           }
           if (!d || d.id !== i.id || d.pointer !== e.pointerId || d.dropped) return
-          lastAt.current = { x: e.clientX, y: e.clientY }
-          const dy = e.clientY - d.y0
-          if (!d.moved && Math.abs(dy) < DRAG_FROM_PX) return
-          const span: BlockSpan =
-            d.edge === 'end'
-              ? { startMin: d.from, endMin: draggedEnd(d.from, d.fromEnd, dy, d.limits) }
-              : d.edge === 'top'
-                ? { startMin: draggedTopStart(d.from, d.fromEnd, dy), endMin: d.fromEnd }
-                : (() => {
-                    const s = draggedStart(d.from, dy)
-                    return { startMin: s, endMin: d.fromEnd + s - d.from }
-                  })()
-          // D492: the body over the right part of another tile – a drop onto it; with Ctrl held (D513) – a copy to the hour, never beside. D720: grabbed by
-          // the right half – over any part of a tile that takes a swap the swap wins (D492 only where none is taken).
-          const copy = copyOn(d, e)
-          const swap = d.edge == null && !copy && !d.group && d.grabRight ? swapAt(d.id, e.clientX, e.clientY) : null
-          // T3460: D492 only when grabbed by the left half – the right one over a block that takes no swap (one of its own group too) is a move to the hour.
-          const over = !d.grabRight && d.edge == null && !copy && !d.group ? ontoAt(d.id, e.clientX, e.clientY) : null
-          if (!d.moved || span.startMin !== d.start || span.endMin !== d.end || over !== d.onto || swap !== d.swapWith || copy !== d.copy) setDrag({ ...d, moved: true, start: span.startMin, end: span.endMin, onto: over, swapWith: swap, copy })
+          // TEL6: a grab moves only once the finger dragged past the slop (still, the release is the menu).
+          if (d.touch && press.phase() !== 'dragging') return
+          dragMove(d, e.clientX, e.clientY, e.ctrlKey)
         }}
         onPointerUp={(e) => {
           const d = dragRef.current
@@ -988,6 +1072,8 @@ export function Timeline({
           draggable && !dragged && 'cursor-grab',
           dropOver === i.id && 'ring-2 ring-lamp',
           dragged && 'z-20 shadow-lg',
+          // TEL6: grabbed by a finger, not moved yet – lifted (a move drags it, the release opens its menu).
+          held && 'z-20 shadow-lg ring-2 ring-lamp',
           dragged && (drag?.edge ? 'cursor-ns-resize' : 'cursor-grabbing'),
           copying && drag.id === i.id && 'cursor-copy',
           // D492: the tile the dragged one is dropped onto is lit; D720 – the one it swaps places with.
@@ -1009,7 +1095,9 @@ export function Timeline({
           ...(waiting ? { borderBottom: `2px dashed ${i.color}` } : {}),
           // Pushed apart by the drag (D367): at its new place, dashed round – not written until the drop (its text never
           // dimmed, A8-05).
-          ...(pushedTo ? { outline: `1px dashed ${i.color}`, outlineOffset: -1 } : {})
+          ...(pushedTo ? { outline: `1px dashed ${i.color}`, outlineOffset: -1 } : {}),
+          // TEL6: the browser pans the axis under a finger until the block is grabbed; then the finger is the block's alone. No callout of a held finger (iOS).
+          ...(compact ? { touchAction: drag?.touch && drag.id === i.id && !drag.dropped ? 'none' : 'pan-y', WebkitTouchCallout: 'none' } : {})
         }}
         title={i.hiddenIn ? `${i.title} · z ukrytego kalendarza ${i.hiddenIn}` : i.supposed ? `${i.title} · ${SUPPOSED_TILE_TEXT}` : undefined}
         aria-description={i.supposed ? SUPPOSED_TILE_TEXT : undefined}
@@ -1017,6 +1105,7 @@ export function Timeline({
         data-hidden-calendar={i.hiddenIn}
         data-waiting={waiting ? 'true' : undefined}
         data-pushed={pushedTo ? 'true' : undefined}
+        data-held={held ? 'true' : undefined}
         // D531: a block of the group dragged with the grabbed one, at its new place.
         data-group-moved={drag?.group && !drag.copy && drag.id !== i.id && groupShown?.moved.has(i.id) ? 'true' : undefined}
         data-dim={i.dim && !i.supposed ? 'on' : undefined}
@@ -1225,6 +1314,8 @@ export function Timeline({
           </div>
         ))}
       </div>
+      {/* TEL6: „Kopiuj” while a finger holds a block's body (the phone's Ctrl, D513). */}
+      {drag?.touch && !drag.dropped && drag.edge == null && (!!onCopy || drag.group) && <CopyToggle on={copySwitch} onChange={switchCopy} />}
       {/* N20: the hint of the tile that is a cause. */}
       {reserveHint.open && (() => {
         const at = items.find((x) => x.id === reserveHint.open!.key)

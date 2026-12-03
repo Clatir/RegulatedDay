@@ -10,6 +10,10 @@ paths:
   - "capacitor.config.json"
   - "scripts/mobile-aliases.mjs"
   - "scripts/make-ios-assets.py"
+  - "src/renderer/lib/usePressGesture.ts"
+  - "src/renderer/components/touchBars.tsx"
+  - "tests/web/press-gesture.test.ts"
+  - "tests/web/tel6-touch.test.ts"
 ---
 
 # iPhone (D800–D813, ciąg telefonu)
@@ -46,7 +50,7 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   zmiana `ui.page`/`day` od środka (Ctrl K, „← Tydzień”) wraca na okno. Nagłówek okna bez napisu „Regulated Day” (`App Header compact`), pasek na całą szerokość. Panel bloku – arkusz od dołu
   (`CompactPanel`/`BlockSheet`: „×”, tło, przesunięcie uchwytu w dół ≥ 90 px albo szybko – gdy `closePanel` nie zamyka (szkic pyta), arkusz wraca; klasa animacji wejścia stała; `[data-phone-sheet]` należy do `DRAFT_OWN`); panel boczny „Dziś” – zwijana sekcja „Dzień” pod osią
   (`SidePanel compact`, domyślnie zwinięta, podsumowanie `foldSummary` (`plural`); karty rutyn poza zwinięciem; sprawy w niej bez przeciągania – `CasesPanel draggable={false}`). Zmiany w `src/renderer` tylko za `CompactContext`; powiększenie dotykowe i dymki nad menu –
-  `phone.css` (`[data-compact='true']`), bez zmian stylów komputera; `Toasts` rysuje `Shell` (poza ukrytym `App`; `App` za `CompactContext` ich nie rysuje). Bez przeciągania bloków i spraw (TEL6). Testy: `tests/e2e-mobile/tel4.spec.ts` (`RD_SHOTS=<folder>` zapisuje zrzuty), `tests/web/tel4-today.test.ts`.
+  `phone.css` (`[data-compact='true']`), bez zmian stylów komputera; `Toasts` rysuje `Shell` (poza ukrytym `App`; `App` za `CompactContext` ich nie rysuje). Sprawy w „Dzień” bez przeciągania (bloki – TEL6 niżej). Testy: `tests/e2e-mobile/tel4.spec.ts` (`RD_SHOTS=<folder>` zapisuje zrzuty), `tests/web/tel4-today.test.ts`.
 - Build: `vite.mobile.config.mts` → `out/mobile`, Capacitor 8 (`ios/`, `app.regulatedday.ios`, T4130–T4132). Mac nie
   istnieje: `.ipa` i WebKit tylko w CI (`ios`, T4134); start telefonu musi wypisać `RD_PHONE_BOOT_OK`.
 - Testy: `tests/mobile` (Vitest `mobile`, `fakeGraph.ts` – `FakeDrive`, `fakeIdb.ts`; `host.test.ts` – host z `start` ze zegarem testu),
@@ -59,3 +63,11 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   niewidoczne, jedna linia `PC_ONLY_LINE`; typy dni jako karty, spis zwinięty. Statystyki: tabele jako karty, wykresy w przewijaniu własnym. Kroki: strzałki zamiast uchwytu.
   Załącznik (T4265): `PhoneHost.ensureAttachment` pobiera plik (`host.fetchFile` ← `engine.fetchFile`), `showFileAt` pokazuje obraz / PDF / tekst w nakładce (`app/filePreview.tsx`, `host/preview.ts`);
   dodawanie plików i „Pokaż w folderze” – ukryte („na komputerze”). Test: `tests/e2e-mobile/screens.spec.ts` (`RD_SHOTS=<folder>` – zrzuty), `tests/web/phone-screens.test.ts`.
+- Gesty dotykowe (TEL6, D813, T4300–T4339): jeden hak `renderer/lib/usePressGesture.ts` (`PressMachine` – czysta maszyna faz; `usePressGesture(compact)`) – tylko `useCompact()` i `pointerType === 'touch'`, mysz i PC bez zmian.
+  Dotknięcie = klik; ruch > `HOLD_SLOP_PX` (8) przed `HOLD_MS` (450) = przewijanie przeglądarki (kafelek `touch-action: pan-y`, kolumny `pan-x pan-y`); przytrzymanie = chwyt (`data-held`, `touch-action: none`,
+  `touchmove` okna anulowany – nasłuch niepasywny stale od montażu, wymóg iOS), potem ruch > 8 px = przeciąganie tą samą drogą co mysz (`Timeline` `Drag.touch` – `dragMove`, `y0` z miejsca chwytu, `press.scrolled()`;
+  `DayGrid` `liftBlock` z `GrabAt.touch`, `Lift.touch`), puszczenie bez ruchu = `onMenu` (menu prawego przycisku); `contextmenu` Chrome i klik / mysz po przytrzymaniu połknięte (`muteClick`, do następnego naciśnięcia albo `MUTE_CLICK_MS`).
+  Krawędź dotykiem: `touchEdgeAt` (24 px; kafelek < 72 px bez górnej, < 48 px bez krawędzi). Przewijanie przy krawędzi widoku w trakcie chwytu: `edgeSpeed` (pas 48 px, `scrollBox` – przodek, który faktycznie przewija). Bez zamiany D720 palcem (`grabRight` false).
+  „Kopiuj” (`components/touchBars.tsx` `CopyToggle`, `grab-copy`, przełącza `pointerdown` – drugi palec) = Ctrl D513. `ContextMenu` przy `useCompact()` = arkusz od dołu (`SheetMenu`: te same test id, `<testId>-sheet`, podmenu w miejscu z „‹ Wstecz”, powód wyłączonej pod pozycją, pole z „OK”).
+  „Zaznacz” (`block-menu-pick`, `BlockGroupMenu onPickMode`) – tryb zaznaczania (`usePickMode(scope)`: `useAxisGroup`, `useWeekGroup({ pick: true })` w `DayGrid`): dotknięcie = Ctrl+klik, pasek `PickBar` (`pick-bar`: napis, „Działania” – menu zaznaczenia, „Gotowe” – koniec i czyszczenie) na miejscu dolnego menu.
+  Koszt na kafelku na telefonie nie otwiera okienka (`TileCost` z `place` – tylko napis). Kalendarz: przytrzymanie dnia = menu dni. Testy: `tests/web/press-gesture.test.ts`, `tests/web/tel6-touch.test.ts`, E2E `tests/e2e-mobile/tel6.spec.ts` (Chromium – prawdziwy dotyk CDP `Input.dispatchTouchEvent`, WebKit – zdarzenia `pointer*` z `pointerType: 'touch'`; `RD_SHOTS`).

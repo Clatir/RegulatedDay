@@ -25,6 +25,7 @@ import type { TrialChange, TrialDay } from '@shared/engine/trialEnergy'
 import { COST_MAX, COST_MIN, costNumber, costSet, costStep, costsText, resetLabel, sameCosts, type TileCost as TileCostInfo } from '@shared/model/blockCosts'
 import { POOLS as POOL_ORDER, type Costs, type Pool } from '@shared/model/categories'
 import { cx } from '../../components/ui'
+import { useCompact } from '../../components/compact'
 import { commitActiveField } from '../../lib/commit'
 import { useEscapeLayer } from '../../lib/escape'
 import { useOutsidePointer } from '../../lib/outside'
@@ -239,7 +240,9 @@ export function TileCost({
    */
   onChange?: (costs: Costs | null, ask: CostAsk) => void | Promise<SaveAnswer>
 }) {
-  const editable = cost.edit && onChange != null
+  // The phone (TEL6): a tap on a tile's cost is the tap of the tile (its sheet has the cost) – the label on a tile only says; off a tile (a routine) it opens.
+  const compact = useCompact()
+  const editable = cost.edit && onChange != null && !(compact && at != null)
   const label = useRef<HTMLSpanElement>(null)
   const [place, setPlace] = useState<({ left: number; top: number } & { anchor: PopAnchor }) | null>(null)
   const pop = useRef<HTMLDivElement>(null)

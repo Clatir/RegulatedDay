@@ -18,6 +18,7 @@ import { addDays, weekday } from '@shared/time/zone'
 import { menuBind, menuPoint } from '../../components/ContextMenu'
 import { useCompact } from '../../components/compact'
 import { cx } from '../../components/ui'
+import { usePressGesture } from '../../lib/usePressGesture'
 import type { SelectionApi } from '../../lib/useSelection'
 import { monthLabel } from '../allday/allDayText'
 import type { MonthCellView } from './monthCellView'
@@ -108,6 +109,8 @@ export function MonthGrid({
   const dates = gridDates(month)
   // The phone (TEL5, T4255): a cell is a narrow column – the bars of its blocks are lines of colour without text, the marks one to a line.
   const compact = useCompact()
+  // TEL6: a finger held on a day and let go – the menu of the right button (a phone has no right button); a tap and a scroll as they were.
+  const press = usePressGesture(compact && selection != null && onContext != null)
   const [drag, setDrag] = useState<{ from: string; base: Set<string> } | null>(null)
   const last = useRef<string | null>(null)
   /** A drag of the selection model has entered another day (so it is a range, not a click). */
@@ -139,6 +142,10 @@ export function MonthGrid({
               aria-pressed={sel}
               title={[c.title, ev?.title].filter(Boolean).join('\n') || undefined}
               {...(selection && onContext ? menuBind((at) => onContext(selection.onItemContext(d), at)) : {})}
+              onPointerDown={(e) => {
+                if (!selection || !onContext) return
+                press.start(e, { el: e.currentTarget, axes: 'y', onHold: () => undefined, onMenu: (at) => onContext(selection.onItemContext(d), at) })
+              }}
               onMouseDown={(e) => {
                 if (e.button !== 0) return
                 if (selection) {

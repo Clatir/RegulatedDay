@@ -30,6 +30,9 @@ import { endBlockAt, finishBlock, happenedByPlan, liveEndAt, pauseBlock, startBl
 
 type Window = { kind: 'cost' | 'move' | 'weeks'; ids: string[] } | { kind: 'save'; open: SaveAsOpen }
 
+/** The entry of the pick mode on the phone (TEL6). */
+export const PICK_LABEL = 'Zaznacz'
+
 /** Why the blocks of a selection cannot be saved as a template or a routine (N15): they are of several days. */
 export const SAVE_AS_DAYS_WHY = 'Szablon i rutynę zapiszesz z bloków jednego dnia'
 
@@ -55,7 +58,8 @@ export function BlockGroupMenu({
   where,
   saveAs,
   copyWeeks,
-  sources
+  sources,
+  onPickMode
 }: {
   view: GroupView
   menu: { ids: readonly string[]; at: { x: number; y: number } } | null
@@ -74,6 +78,8 @@ export function BlockGroupMenu({
   copyWeeks?: boolean
   /** D657: the selected blocks as „Zapisz koszty na stałe w źródłach” reads them (their days, fields, tiles' costs); left out – no such entry. */
   sources?: (ids: readonly string[]) => readonly SourceBlock[]
+  /** The phone (TEL6): „Zaznacz” first in the menu – the screen's pick mode (a tap selects); left out – no such entry (a computer, the mode on already). */
+  onPickMode?: () => void
 }) {
   const [window, setWindow] = useState<Window | null>(null)
   // D657 (przegląd 2, uwaga 3): one write of the sources at a time – the entry is off („Zapisuję…”) until it is over.
@@ -136,7 +142,7 @@ export function BlockGroupMenu({
           at={menu.at}
           onClose={onClose}
           testId="block-menu"
-          items={items}
+          items={onPickMode ? [{ label: PICK_LABEL, onPick: onPickMode, testId: 'block-menu-pick' }, { kind: 'separator' }, ...items] : items}
         />
       )}
       {window?.kind === 'cost' && (
