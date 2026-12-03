@@ -73,15 +73,15 @@ function PatternRow({ slot, pool, patterns, scale, groups }: { slot: PatternSlot
   const onItem = (key: string) => changeDraft((d) => withPattern(d, pool, slot, key === '' ? null : { key, word: d.patterns[pool][slot]?.word ?? DEFAULT_WORD[slot] }))
   const onWord = (v: string) => pick && changeDraft((d) => withPattern(d, pool, slot, { key: pick.key, word: Number(v) as (typeof pick)['word'] }))
   return (
-    <div className="flex items-center gap-2" data-testid={`cost-wizard-pattern-${pool}-${slot}`}>
-      <span className={`w-[92px] shrink-0 ${regen ? 'text-sea' : 'text-muted'}`}>{SLOT_NAMES[slot]}</span>
+    <div className="flex items-center gap-2 phone:flex-wrap" data-testid={`cost-wizard-pattern-${pool}-${slot}`}>
+      <span className={`w-[92px] shrink-0 phone:w-full ${regen ? 'text-sea' : 'text-muted'}`}>{SLOT_NAMES[slot]}</span>
       <Choice
         value={pick?.key ?? null}
         groups={groups}
         options={regen && pick ? [{ value: '', label: '— bez wzorca —' }] : []}
         onChange={onItem}
         placeholder={regen ? '— bez wzorca —' : '— wybierz —'}
-        className="min-w-0 flex-1"
+        className="min-w-0 flex-1 phone:basis-full"
         aria-label={name}
         data-testid={`cost-wizard-item-${pool}-${slot}`}
       />
@@ -91,7 +91,7 @@ function PatternRow({ slot, pool, patterns, scale, groups }: { slot: PatternSlot
         onChange={onWord}
         disabled={!pick}
         placeholder="słowo"
-        className="w-[120px] shrink-0"
+        className="w-[120px] shrink-0 phone:min-w-0 phone:flex-1"
         aria-label={`${name}: słowo`}
         data-testid={`cost-wizard-word-${pool}-${slot}`}
       />
