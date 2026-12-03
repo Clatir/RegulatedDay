@@ -449,6 +449,58 @@ test('przewinięcie osi palcem w dół chowa linię synchronizacji i pasek, w g�
   await expect(sync).toHaveAttribute('data-away', 'on')
 })
 
+test('prawdziwe dotknięcia (Chromium, CDP): pan palcem chowa, w dół – wraca; dwa palce, jeden podniesiony – drugi wciąż liczy się jako palec (D830)', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'prawdziwe dotknięcia daje tylko CDP Chromium')
+  await prepare(page)
+  await connect(page)
+  const scroll = page.getByTestId('day-scroll')
+  const sync = page.getByTestId('phone-sync-away')
+  const cdp = await page.context().newCDPSession(page)
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: Array<{ x: number; y: number; id: number }>) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const box = (await scroll.boundingBox())!
+  const x = box.x + box.width / 2
+  /** One finger from `from` to `to` (y), the browser's own pan (the event's `touches` – one finger). */
+  const pan = async (from: number, to: number) => {
+    await send('touchStart', [{ x, y: from, id: 0 }])
+    for (let k = 1; k <= 10; k++) await send('touchMove', [{ x, y: from + ((to - from) * k) / 10, id: 0 }])
+    await send('touchEnd', [])
+  }
+  await scroll.evaluate(async (el) => {
+    el.scrollTop = 0
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))))
+  })
+  const low = box.y + box.height * 0.8
+  const high = box.y + box.height * 0.2
+  await pan(low, high)
+  await expect(sync).toHaveAttribute('data-away', 'on')
+  await expect
+    .poll(async () => {
+      await pan(high, high + 80)
+      return sync.getAttribute('data-away')
+    })
+    .toBe('off')
+  // Two fingers down; one lifted (`touchend` with one finger still in `touches`): the page's scroll meanwhile is the finger's that stays.
+  await send('touchStart', [
+    { x, y: low, id: 0 },
+    { x: x - 60, y: low, id: 1 }
+  ])
+  await send('touchMove', [{ x, y: low, id: 0 }])
+  // (Again till the layout settled after the top came back.)
+  await expect
+    .poll(async () => {
+      await scroll.evaluate(async (el) => {
+        const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
+        for (let i = 0; i < 8; i++) {
+          el.scrollTop += 10
+          await frame()
+        }
+      })
+      return sync.getAttribute('data-away')
+    })
+    .toBe('on')
+  await send('touchEnd', [])
+})
+
 for (const size of [
   { name: 'iPhone SE', width: 375, height: 667 },
   { name: 'iPhone 13', width: 390, height: 844 }

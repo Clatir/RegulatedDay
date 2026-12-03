@@ -9,7 +9,8 @@
  */
 import { act, createElement, useRef, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { onModal } from '@renderer/lib/escape'
 import { setBarOpen, usePhoneChrome } from '@renderer/store/phoneChrome'
 import { AWAY_FLING_GAP_MS, AWAY_FLING_MS, AWAY_HIDE_PX, AWAY_ROOM_PX, AWAY_SETTLE_MS, AWAY_SHOW_PX, AWAY_START, awayStep, flingFrom, flingStep, useScrollAway, type Away, type AwaySample, type Fling } from '../../src/mobile/app/scrollAway'
 
@@ -130,10 +131,11 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-function Probe({ tab, children }: { tab: string; children?: ReactNode }) {
+/** The shell's content: an element that scrolls (`scroll` false – an empty state in its place) and what is open over it (`children`). */
+function Probe({ tab, children, scroll = true }: { tab: string; children?: ReactNode; scroll?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   useScrollAway(ref, tab)
-  return createElement('div', { ref, 'data-testid': 'root' }, createElement('div', { 'data-testid': 'scroll' }), children)
+  return createElement('div', { ref, 'data-testid': 'root' }, scroll ? createElement('div', { 'data-testid': 'scroll' }) : createElement('p', null, 'Pusto'), children)
 }
 
 async function mount(tab = 'main', children?: ReactNode): Promise<void> {
@@ -142,6 +144,7 @@ async function mount(tab = 'main', children?: ReactNode): Promise<void> {
   root = createRoot(host)
   await act(async () => root!.render(createElement(Probe, { tab, children })))
 }
+const touchAt = (target: EventTarget, type: string) => act(() => void target.dispatchEvent(new Event(type, { bubbles: true })))
 const box = () => document.querySelector<HTMLElement>('[data-testid="scroll"]')!
 /** The content scrolled to `top` (jsdom has no layout: the sizes are the element's own); `finger` – a finger on the screen meanwhile. */
 function scrollTo(el: HTMLElement, top: number, finger = true): void {
@@ -211,6 +214,81 @@ describe('useScrollAway – jeden nasłuch na korzeniu powłoki (D830)', () => {
     act(() => setBarOpen(true))
     scrollTo(box(), 0)
     scrollTo(box(), 400)
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+  })
+
+  it('pod „Więcej” okno schowane razem z tym, co ma otwarte (okno dialogowe, warstwa Esc, rozwinięty pasek), nie trzyma góry (przegląd, runda 1)', async () => {
+    // The window (`data-phone-window`, hidden under „Więcej”) left with a dialog open, its Esc layer and the bar unfolded.
+    await mount('more', createElement('div', { 'data-phone-window': '' }, createElement('div', { role: 'dialog', 'aria-modal': 'true' })))
+    const layer = onModal()
+    act(() => setBarOpen(true))
+    try {
+      scrollTo(box(), 0)
+      scrollTo(box(), 400)
+      expect(usePhoneChrome.getState().hidden).toBe(true)
+    } finally {
+      layer.off()
+    }
+  })
+
+  it('pod „Więcej” arkusz otwarty nad nim (poza oknem) trzyma górę', async () => {
+    await mount('more', createElement('div', { role: 'dialog', 'aria-modal': 'true' }))
+    scrollTo(box(), 0)
+    scrollTo(box(), 400)
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+  })
+
+  it('to, co schowało górę, znika (pusty stan zamiast osi) albo przestaje się przewijać – góra wraca sama (przegląd, runda 1)', async () => {
+    await mount()
+    scrollTo(box(), 0)
+    scrollTo(box(), 400)
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+    // The folder failed: an empty state in place of the axis – no scroll left to bring the top back.
+    await act(async () => root!.render(createElement(Probe, { tab: 'main', scroll: false })))
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+    // Back, away again (past the layout's settling); then the content shrinks below the screen (no change of the elements): the next
+    // touch brings the top back.
+    await act(async () => root!.render(createElement(Probe, { tab: 'main' })))
+    const later = performance.now() + AWAY_SETTLE_MS + 1
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => later)
+    try {
+      scrollTo(box(), 0)
+      scrollTo(box(), 400)
+    } finally {
+      clock.mockRestore()
+    }
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+    Object.defineProperty(box(), 'scrollHeight', { configurable: true, value: 600 })
+    touchAt(box(), 'touchstart')
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+  })
+
+  it('pasek przewinięty w bok, gdy góra schowana, nie przywraca jej przy zmianie treści', async () => {
+    await mount('main', createElement('div', { 'data-testid': 'strip' }))
+    scrollTo(box(), 0)
+    scrollTo(box(), 400)
+    const strip = document.querySelector<HTMLElement>('[data-testid="strip"]')!
+    Object.defineProperty(strip, 'scrollHeight', { configurable: true, value: 40 })
+    Object.defineProperty(strip, 'clientHeight', { configurable: true, value: 40 })
+    touchAt(strip, 'touchstart')
+    act(() => void strip.dispatchEvent(new Event('scroll')))
+    touchAt(strip, 'touchend')
+    await act(async () => void strip.append(document.createElement('span')))
+    expect(usePhoneChrome.getState().hidden).toBe(true)
+  })
+
+  it('koniec dotyku poza treścią (okno go słyszy) i przejście aplikacji w tło zerują palce – przewinięcie z kodu potem nic nie chowa (przegląd, runda 1)', async () => {
+    await mount()
+    scrollTo(box(), 0, false)
+    touchAt(box(), 'touchstart')
+    // The finger lifted where the content does not hear it.
+    touchAt(window, 'touchend')
+    scrollTo(box(), 400, false)
+    expect(usePhoneChrome.getState().hidden).toBe(false)
+    // A touch whose end nobody heard (its element gone); the app went to the background and back.
+    touchAt(box(), 'touchstart')
+    act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    scrollTo(box(), 900, false)
     expect(usePhoneChrome.getState().hidden).toBe(false)
   })
 

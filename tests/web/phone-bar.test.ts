@@ -181,6 +181,32 @@ describe('zwinięty pasek telefonu (D827)', () => {
     click(fold)
     expect(toggle).toHaveBeenCalledWith(false)
   })
+
+  it('koszt czeka 10 s od dotarcia widoku – rozwinięcie i zwinięcie nie liczą tych 10 s od nowa (przegląd D827, runda 1)', async () => {
+    // The window's monotonic clock: the view reaches it at 0.
+    let mono = 0
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => mono)
+    try {
+      const view = work({ pending: { button: 'next', text: 'Koszt: −12 G', left: 10_000 } })
+      const draw = (open: boolean) => act(() => root!.render(createElement(Bar, { view, mode: 'main', grows: 'down', fold: { open, toggle: () => undefined } })))
+      await render(createElement(Bar, { view, mode: 'main', grows: 'down', fold: { open: false, toggle: () => undefined } }))
+      expect(q('bar-phone-confirm')).not.toBeNull()
+      // Unfolded after 6 s: the cost still waits there, in place of „Dalej”.
+      mono = 6_000
+      draw(true)
+      expect(q('bar-next-confirm')).not.toBeNull()
+      // 11 s after the view came: the main process takes no „Potwierdź” any more – neither the full bar nor the line shows it.
+      mono = 11_000
+      draw(true)
+      expect(q('bar-next-confirm')).toBeNull()
+      expect(q('bar-next')).not.toBeNull()
+      draw(false)
+      expect(q('bar-phone-confirm')).toBeNull()
+      expect(q('bar-phone-main')).not.toBeNull()
+    } finally {
+      clock.mockRestore()
+    }
+  })
 })
 
 describe('nagłówek okna (D827, D830)', () => {
@@ -207,6 +233,9 @@ describe('nagłówek okna (D827, D830)', () => {
     expect(away.hasAttribute('inert')).toBe(true)
     act(() => setBarOpen(true))
     expect(usePhoneChrome.getState().hidden).toBe(false)
+    expect(away.getAttribute('data-away')).toBe('off')
+    // Away under „Więcej” with the bar left unfolded (the sync line goes, the window's bar does not – it shows unfolded on return).
+    act(() => usePhoneChrome.setState({ hidden: true }))
     expect(away.getAttribute('data-away')).toBe('off')
   })
 

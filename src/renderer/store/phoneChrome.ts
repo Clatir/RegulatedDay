@@ -1,8 +1,9 @@
 /**
  * The phone's top (D827, D830) – memory only, never written: the app starts with the bar „Teraz” folded to one line and everything shown.
  * `barOpen` – the bar unfolded by a tap of its line, until its „Zwiń” or the app's end. `hidden` – the sync line and the bar went away
- * while the content scrolled down (`useScrollAway` in the phone's shell sets it); the unfolded bar never goes away. A computer never
- * reads it: its window has no fold and no scroll-away.
+ * while the content scrolled down (`useScrollAway` in the phone's shell sets it – the unfolded bar holds it while the window is in front;
+ * under „Więcej” or „Telefon” the sync line goes away with their scroll). A computer never reads it: its window has no fold and no
+ * scroll-away.
  */
 import { create } from 'zustand'
 
@@ -18,9 +19,7 @@ export function setBarOpen(open: boolean): void {
   usePhoneChrome.setState(open ? { barOpen: true, hidden: false } : { barOpen: false })
 }
 
-/** The scroll's verdict: away or back – never away while the bar is unfolded. */
+/** The scroll's verdict: away or back (what holds it – the unfolded bar, a sheet – `useScrollAway` decides). */
 export function setChromeHidden(hidden: boolean): void {
-  const s = usePhoneChrome.getState()
-  const next = hidden && !s.barOpen
-  if (s.hidden !== next) usePhoneChrome.setState({ hidden: next })
+  if (usePhoneChrome.getState().hidden !== hidden) usePhoneChrome.setState({ hidden })
 }

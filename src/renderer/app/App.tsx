@@ -93,7 +93,7 @@ function PhoneHead({ view }: { view: WidgetView | null }) {
   const open = usePhoneChrome((s) => s.barOpen)
   const hidden = usePhoneChrome((s) => s.hidden)
   return (
-    <ScrollAway hidden={hidden} data-testid="phone-header-away">
+    <ScrollAway hidden={hidden && !open} data-testid="phone-header-away">
       <header className="flex shrink-0 items-center border-b border-line bg-bg px-2 py-1.5" data-testid="phone-header">
         <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen }} />}</div>
       </header>

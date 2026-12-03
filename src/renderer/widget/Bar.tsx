@@ -908,13 +908,20 @@ interface BarProps {
   fold?: { open: boolean; toggle: (open: boolean) => void }
 }
 
-/** The bar with its own memory of the last click on a button (the second click of a double click on a button, C8). */
+/**
+ * The bar with its own memory of the last click on a button (the second click of a double click on a button, C8) and of the moment its
+ * view reached the window: the view's terms (the cost waiting for „Potwierdź”, the note) count from it on the window's monotonic clock –
+ * one stamp for the phone's line and its full bar (D827), so folding or unfolding never starts a term again.
+ */
 export function Bar(props: BarProps) {
   const clicks = useRef<LastClick>({ button: null, release: null })
+  const received = useRef<{ view: WidgetView; at: number }>({ view: props.view, at: performance.now() })
+  if (received.current.view !== props.view) received.current = { view: props.view, at: performance.now() }
+  const receivedAt = received.current.at
   const { fold } = props
   return (
     <ButtonClicks.Provider value={clicks}>
-      {fold && !fold.open ? <PhoneLine view={props.view} open={() => fold.toggle(true)} /> : <BarView {...props} />}
+      {fold && !fold.open ? <PhoneLine view={props.view} receivedAt={receivedAt} open={() => fold.toggle(true)} /> : <BarView {...props} receivedAt={receivedAt} />}
       {fold?.open && (
         <button type="button" className="flex min-h-[44px] w-full items-center justify-center gap-1 text-[12.5px] text-muted" aria-expanded="true" onClick={() => fold.toggle(false)} data-testid="bar-phone-close">
           Zwiń <span aria-hidden="true">▴</span>
@@ -930,13 +937,11 @@ export function Bar(props: BarProps) {
  * of the line (not of its button) unfolds the full bar. A refusal of a click (`note`) stands in the line in place of the name while it
  * holds – the line never wraps. Not seen: the questions count as seen only in the full bar (`useSeen`), whose lines say them.
  */
-function PhoneLine({ view, open }: { view: WidgetView; open: () => void }) {
+function PhoneLine({ view, receivedAt, open }: { view: WidgetView; receivedAt: number; open: () => void }) {
   const now = useNow()
   const brightness = useMachine((s) => s.prefs.brightness)
-  // The terms of the view (the cost waiting, the note) count from the moment this view reached the window, as in the full bar.
-  const received = useRef<{ view: WidgetView; at: number }>({ view, at: performance.now() })
-  if (received.current.view !== view) received.current = { view, at: performance.now() }
-  const holds = (left: number) => termHolds(received.current.at, left, performance.now())
+  // The terms of the view (the cost waiting, the note) count from the moment this view reached the window (`Bar`), as in the full bar.
+  const holds = (left: number) => termHolds(receivedAt, left, performance.now())
   const pending = view.pending && holds(view.pending.left) ? view.pending : null
   const note = view.note && holds(view.note.left) ? view.note : null
   const main = phoneMain(view, pending)
@@ -1002,7 +1007,7 @@ function PhoneLine({ view, open }: { view: WidgetView; open: () => void }) {
   )
 }
 
-function BarView({ view, mode, grows = 'up', onUnfold, opening }: BarProps) {
+function BarView({ view, mode, grows = 'up', onUnfold, opening, receivedAt }: BarProps & { receivedAt: number }) {
   const now = useNow()
   const brightness = useMachine((s) => s.prefs.brightness)
   const pulse = useMachine((s) => s.prefs.barPulse)
@@ -1069,10 +1074,8 @@ function BarView({ view, mode, grows = 'up', onUnfold, opening }: BarProps) {
   const costOpen = unfold === 'cost' && view.cost?.block === costFor ? view.cost : null
   const running = view.requests.running
   const { shown: shownLines, extra } = barLines(view.lines, quiet)
-  // The terms of the view (the cost waiting, the note) count from the moment this view reached the window, on its own monotonic clock.
-  const received = useRef<{ view: WidgetView; at: number }>({ view, at: performance.now() })
-  if (received.current.view !== view) received.current = { view, at: performance.now() }
-  const holds = (left: number) => termHolds(received.current.at, left, performance.now())
+  // The terms of the view (the cost waiting, the note) count from the moment this view reached the window (`Bar`), on its own monotonic clock.
+  const holds = (left: number) => termHolds(receivedAt, left, performance.now())
   const pending = view.pending && holds(view.pending.left) ? view.pending : null
   useSeen(view, mode, unfold === 'more' ? view.lines : shownLines)
   // „Dalej?” answers „Dalej”, „Przedłuż” (and „Koniec pracy” after the last work) itself: the row under it leaves them out (C5) –

@@ -124,6 +124,61 @@ describe('czerwony komunikat z „×” (D828)', () => {
     act(() => usePhone.setState({ message: 'Folder danych nie otworzył się.' }))
     expect(byId('phone-message')?.textContent).toContain('Folder danych nie otworzył się.')
   })
+
+  it('zniknął, gdy powłoki nie było na ekranie (logowanie), i wrócił ten sam – pokazany (przegląd, runda 1)', () => {
+    usePhone.setState({ message: 'Folder danych nie otworzył się.' })
+    render(MessageBanner)
+    click('phone-message-dismiss')
+    // The phase leaves „ready”: the shell (and its banner) is off the screen while the message goes.
+    act(() => root?.unmount())
+    root = null
+    usePhone.setState({ message: null })
+    usePhone.setState({ message: 'Folder danych nie otworzył się.' })
+    render(MessageBanner)
+    expect(byId('phone-message')?.textContent).toContain('Folder danych nie otworzył się.')
+  })
+
+  it('A, inny B, znowu A – zamknięte A wraca (każda zmiana kończy zamknięty przypadek)', () => {
+    usePhone.setState({ message: 'Folder danych nie otworzył się.' })
+    render(MessageBanner)
+    click('phone-message-dismiss')
+    act(() => usePhone.setState({ message: 'Brak połączenia z OneDrive.' }))
+    expect(byId('phone-message')?.textContent).toContain('Brak połączenia z OneDrive.')
+    act(() => usePhone.setState({ message: 'Folder danych nie otworzył się.' }))
+    expect(byId('phone-message')?.textContent).toContain('Folder danych nie otworzył się.')
+  })
+})
+
+describe('banery czekają na odczyt zamkniętych (przegląd, runda 1: start nie czeka na banery)', () => {
+  it('zanim pamięć telefonu odpowie, ostrzeżenie i „Co nowego” nie mignie; potem zamknięte zostaje zamknięte', async () => {
+    const kv = memoryKv()
+    await load(kv)
+    usePhone.setState({ version: NEWER })
+    render(VersionBanner)
+    click('phone-version-dismiss')
+    act(() => root?.unmount())
+    root = null
+    // The app starts again: the screens are up before the phone's values answer.
+    act(() => resetBanners())
+    let answer = () => {}
+    const gate = new Promise<void>((done) => void (answer = done))
+    const slow: KeyValue = { ...kv, get: async (k) => (await gate, kv.map.get(k) ?? null) }
+    const loading = loadBanners(slow, '1.48.0', 'Nowość.')
+    render(VersionBanner)
+    expect(byId('phone-version-banner')).toBeNull()
+    await act(async () => {
+      answer()
+      await loading
+    })
+    expect(byId('phone-version-banner')).toBeNull()
+  })
+
+  it('odczyt się nie udał – banery i tak się pokazują (bez pamięci „×”)', async () => {
+    await load({ get: async () => Promise.reject(new Error('brak')), set: async () => undefined, remove: async () => undefined })
+    usePhone.setState({ version: NEWER })
+    render(VersionBanner)
+    expect(byId('phone-version-banner')).not.toBeNull()
+  })
 })
 
 describe('„Co nowego w wersji X ▸” (D829)', () => {

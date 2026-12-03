@@ -111,7 +111,8 @@ function DismissButton({ onClick, testId }: { onClick: () => void; testId: strin
 export function VersionBanner() {
   const w = usePhone((s) => s.version)
   const dismissed = useBanners((s) => s.warnDismissed)
-  if (!w) return null
+  const loaded = useBanners((s) => s.loaded)
+  if (!w || !loaded) return null
   const key = versionWarningKey(w, phoneHost().appVersion)
   if (key === dismissed) return null
   return (
@@ -125,8 +126,9 @@ export function VersionBanner() {
 /** „Co nowego w wersji X ▸” after the app's update (D829): one line, a tap opens the notes, „×” closes them for this version. */
 export function NotesBanner() {
   const notes = useBanners((s) => s.notes)
+  const loaded = useBanners((s) => s.loaded)
   const [open, setOpen] = useState(false)
-  if (!notes) return null
+  if (!notes || !loaded) return null
   return (
     <div className="shrink-0 border-b border-line bg-panel text-[12.5px]" data-testid="phone-whats-new">
       <div className="flex items-center">
@@ -144,14 +146,10 @@ export function NotesBanner() {
   )
 }
 
-/** The red message under the sync line; „×” (D828) hides it – a message of another text shows again. */
+/** The red message under the sync line; „×” (D828) hides it while it stands – a message changed or gone and back shows again (T4382, `banners.ts`). */
 export function MessageBanner() {
   const message = usePhone((s) => s.message)
   const dismissed = useBanners((s) => s.messageDismissed)
-  // T4382: a message gone and back is a new occurrence (the same error after „Spróbuj ponownie”) – it shows again.
-  useEffect(() => {
-    if (!message && dismissed !== null) useBanners.setState({ messageDismissed: null })
-  }, [message, dismissed])
   if (!message || message === dismissed) return null
   return (
     <div className="flex shrink-0 items-start border-b border-line pl-3 text-[12.5px] text-rose" data-testid="phone-message">
@@ -310,7 +308,7 @@ export function Shell() {
       {/* The content (D830: its scrolls – not a banner's – take the top away). */}
       <div ref={content} className="flex min-h-0 flex-1 flex-col" data-testid="phone-content">
         {/* The window stays mounted: its state (the day shown, an open panel) is kept under „Więcej” and the phone's settings. */}
-        <div className={cx('min-h-0 flex-1', tab !== 'main' && 'hidden')}>
+        <div className={cx('min-h-0 flex-1', tab !== 'main' && 'hidden')} data-phone-window="">
           <CompactContext.Provider value>
             <App />
           </CompactContext.Provider>
