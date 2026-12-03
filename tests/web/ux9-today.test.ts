@@ -16,6 +16,7 @@ import type { RoutineDue } from '@shared/engine/routineCheck'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { rdFrom } from '@shared/model/rd'
 import { weekStart } from '@shared/time/day'
+import { CompactContext } from '@renderer/components/compact'
 import { EnergyLegendHelp } from '@renderer/features/plan/EnergyLanes'
 import { COST_SCALE_TEXT } from '@renderer/features/plan/energyDraw'
 import { BlockEditor } from '@renderer/features/plan/BlockEditor'
@@ -110,6 +111,11 @@ describe('panel nowego bloku (D4)', () => {
 
   it('szkic ruszony albo z rozpoczętym zapisem: Esc go nie odrzuci – linia mówi tylko o zapisie', async () => {
     await open(undefined, { newBlock: { add: () => undefined, discards: false } })
+    expect(q('block-draft-hint')!.textContent).toBe('Zapisze się, gdy opuścisz panel')
+  })
+
+  it('telefon (iPhone nie ma Esc): nietknięty szkic mówi tylko o zapisie, bez „Esc” (P-24, T4464)', async () => {
+    await render(createElement(CompactContext.Provider, { value: true }, createElement(BlockEditor, { block: dslBlock({ id: 'a', cat: 'analiza', at: '08:00', min: 60 }), plan: [], names, computers: [], onChange: () => undefined, onClose: () => undefined, newBlock: { add: () => undefined, discards: true } })))
     expect(q('block-draft-hint')!.textContent).toBe('Zapisze się, gdy opuścisz panel')
   })
 

@@ -38,6 +38,7 @@ import { forecastEndText } from '@shared/blockEnd'
 import { blockSamples } from '@shared/durationHint'
 import { Choice, DurationField, EndField, TextField, TimeField } from '../../components/fields'
 import { HistoryButton } from '../../components/HistoryButton'
+import { useCompact } from '../../components/compact'
 import { cx, Field, Segmented, SIDE_PANEL_WIDTH } from '../../components/ui'
 import { useEscapeLayer } from '../../lib/escape'
 import { useData, type SaveAnswer } from '../../store/data'
@@ -208,6 +209,7 @@ export function BlockEditor({
       ]
   const routine = block.routine ? names.routines.find((r) => r.id === block.routine) : undefined
   const [making, setMaking] = useState<'routine' | 'variant' | 'category' | null>(null)
+  const compact = useCompact()
   const today = useData((s) => s.view?.today ?? '')
   const blockDay = day ?? (place?.scope === 'day' ? place.date : null)
   const historyRel = newBlock ? null : (historyOf ?? blockHistoryRel(place, day))
@@ -260,7 +262,8 @@ export function BlockEditor({
       </div>
       {newBlock && (
         <p className="-mt-1 text-[11.5px] text-muted" data-testid="block-draft-hint">
-          {newBlock.discards === false ? 'Zapisze się, gdy opuścisz panel' : 'Zapisze się, gdy opuścisz panel · Esc – odrzuć'}
+          {/* An iPhone has no Esc: the hint names only what the phone can do (P-24, T4464; the note's hint likewise, T4266). */}
+          {newBlock.discards === false || compact ? 'Zapisze się, gdy opuścisz panel' : 'Zapisze się, gdy opuścisz panel · Esc – odrzuć'}
         </p>
       )}
       {dayNotes}

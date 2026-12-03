@@ -92,7 +92,8 @@ function SyncLine() {
   const sync = usePhone((s) => s.sync)
   const tone = sync.state === 'error' || sync.state === 'auth' ? 'text-rose' : sync.state === 'offline' || sync.pending ? 'text-accent' : 'text-muted'
   return (
-    <button className={cx('ml-auto h-[22px] shrink-0 px-1 text-[11px]', tone)} onClick={() => setPhoneTab('phone')} data-testid="phone-sync" data-state={sync.state} data-pending={sync.pending}>
+    // A long message (RootGoneError, 133 characters) wraps inside the screen: `min-w-0`, not `shrink-0` – the page never scrolls sideways (P-23, T4462).
+    <button className={cx('ml-auto min-h-[22px] min-w-0 px-1 text-right text-[11px] break-words', tone)} onClick={() => setPhoneTab('phone')} data-testid="phone-sync" data-state={sync.state} data-pending={sync.pending}>
       {syncText(sync)}
     </button>
   )

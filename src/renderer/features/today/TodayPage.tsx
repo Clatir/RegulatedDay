@@ -867,7 +867,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const typeColor = DAY_TYPE_COLORS[currentType]
   return (
     <div className={cx('flex min-h-0 flex-1 flex-col', caseDrag?.copy && '[&_*]:cursor-copy!')} data-testid="today">
-      <div className={cx('flex shrink-0 flex-wrap items-center border-b border-line', compact ? 'gap-x-1.5 gap-y-2 px-3 py-2' : 'gap-2 px-4 py-2')} data-testid="day-head">
+      <div className={cx('flex shrink-0 flex-wrap items-center border-b border-line', compact ? 'gap-x-1.5 px-3 py-1 [&>*]:my-1' : 'gap-2 px-4 py-2')} data-testid="day-head">
         {/* A day opened from „Tydzień” or the calendar (D2, UX8): back to it, where it was. */}
         {from && (
           <button type="button" className="btn h-[26px]" onClick={() => navigate(from)} data-testid="day-back">
@@ -889,7 +889,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
           Dziś
         </button>
         {/* The phone (TEL4): the heading in two lines – the date and the days' arrows, then the type, the wake and the actions. */}
-        {compact && <span className="h-0 basis-full" aria-hidden />}
+        {/* Its margin is 0 (the children's `my-1` would make the line 8 pt tall): no row gap, so the empty line costs nothing (P-28, T4465). */}
+        {compact && <span className="my-0! h-0 basis-full" aria-hidden />}
         <button
           type="button"
           className={cx('inline-flex h-[26px] items-center rounded border px-2 text-[12.5px]', !compact && 'ml-2')}

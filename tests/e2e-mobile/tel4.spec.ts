@@ -506,6 +506,37 @@ test('prawdziwe dotknięcia (Chromium, CDP): pan palcem chowa, w dół – wraca
   await send('touchEnd', [])
 })
 
+test('nagłówek dnia: między wierszami 8 pt, bez pustych odstępów (P-28, T4465)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await prepare(page)
+  await connect(page)
+  const m = await page.evaluate(() => {
+    const box = (id: string) => document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect()
+    const head = box('day-head')
+    const first = ['day-prev', 'day-title', 'day-next', 'day-today'].map(box)
+    const second = ['day-type', 'day-wake', 'day-add', 'day-menu'].map(box)
+    return {
+      between: Math.min(...second.map((r) => r.top)) - Math.max(...first.map((r) => r.bottom)),
+      above: Math.min(...first.map((r) => r.top)) - head.top,
+      head: head.height
+    }
+  })
+  // The empty zero-height flex line of the line break took two row gaps (16 pt) – one gap (8 pt) is what separates the lines.
+  expect(m.between, JSON.stringify(m)).toBeLessThanOrEqual(9)
+  expect(m.above, JSON.stringify(m)).toBeLessThanOrEqual(9)
+})
+
+test('„+ Blok” w „Dziś”: podpowiedź szkicu bez „Esc” – iPhone nie ma tego klawisza (P-24, T4464)', async ({ page }) => {
+  await prepare(page)
+  await connect(page)
+  await page.getByTestId('day-add').click()
+  await expect(page.getByTestId('phone-block-sheet')).toBeVisible()
+  const hint = page.getByTestId('block-draft-hint')
+  await expect(hint).toBeVisible()
+  expect(await hint.textContent()).not.toContain('Esc')
+  expect(await hint.textContent()).toContain('Zapisze się, gdy opuścisz panel')
+})
+
 for (const size of [
   { name: 'iPhone SE', width: 375, height: 667 },
   { name: 'iPhone 13', width: 390, height: 844 }

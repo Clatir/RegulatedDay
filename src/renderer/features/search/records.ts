@@ -45,6 +45,12 @@ export const COMMANDS: SearchRecord[] = [
   { kind: 'command', id: 'costWizard', title: 'Konfigurator kosztów', hint: 'w ustawieniach · Kategorie', keys: 'koszty wzorce skala suwaki wywiad wznów szkic' }
 ]
 
+/** The commands of the palette: on the phone (P-39, T4466; T4258) no „Skróty klawiszowe” and no key in a hint („Ctrl+N w „Dziś”” → „w „Dziś””). */
+export function commandsOf(phone: boolean): SearchRecord[] {
+  if (!phone) return [...COMMANDS] // a copy: `searchRecords` pushes the other records after it
+  return COMMANDS.filter((c) => c.id !== 'shortcuts').map((c) => (c.hint?.startsWith('Ctrl+N ') ? { ...c, hint: c.hint.slice('Ctrl+N '.length) } : c))
+}
+
 /** The command „Przelicz koszty ×N” (D566): it opens the settings with its window (`CategoriesSection` takes the pick). */
 export const COST_SCALE_COMMAND = 'costScale'
 
@@ -77,7 +83,7 @@ export interface RecordsInput {
 export const dayHint = (date: string, today: string): string => `${date === today ? 'dziś · ' : ''}${plDate(date)} · ${WEEKDAY_NAMES[weekday(date) - 1]}`
 
 export function searchRecords(i: RecordsInput): SearchRecord[] {
-  const out: SearchRecord[] = COMMANDS.filter((c) => !(i.phone && c.id === 'shortcuts'))
+  const out: SearchRecord[] = commandsOf(i.phone === true)
   for (const p of PAGES) out.push({ kind: 'screen', id: p, title: i.pageLabel[p], ...(i.pageKeys(p) ? { hint: i.pageKeys(p)! } : {}) })
   // The sections of the settings and their fields by the labels (UX14): Enter scrolls to the field.
   out.push(...settingRecords(true, i.phone === true))

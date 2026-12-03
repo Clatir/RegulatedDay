@@ -1,12 +1,4 @@
-// Docelowo: tests/unit/ (np. tests/unit/iphone-doc.test.ts)
-// Uruchomienie: npx vitest run tests/unit/iphone-doc.test.ts --reporter=dot
-// Na fa5417cc padają wszystkie trzy:
-//   AssertionError: expected 581 to be less than 427   („Sideload .ipa” przed „My Apps → +” w części 3)
-//   AssertionError: expected '2. Zainstaluj plik: ikona AltServer w…' to match /7 dni/
-//   AssertionError: expected '## 4. Odnawianie podpisu co 7 dni\n\n…' to match /Sideload|AltServer[^.\n]*(zainstalowa…/
-// Źródło zachowania: notatki AltServer 1.5 (faq.altstore.io/release-notes/altserver) – „Apps sideloaded with AltServer
-// must be manually re-installed every 7 days”; „Install AltStore to automatically refresh your sideloaded apps”.
-// R-2: docs/iphone.md – próbna .ipa z CI. AltServer „Sideload .ipa” daje aplikację spoza AltStore (brak w My Apps,
+// R-2 / P-44 (T4461): docs/iphone.md – próbna .ipa z CI. AltServer „Sideload .ipa” daje aplikację spoza AltStore (brak w My Apps,
 // brak odnawiania w tle, brak „Update”; notatki AltServer 1.5: „must be manually re-installed every 7 days”).
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

@@ -85,9 +85,12 @@ jobs**): samo ponowienie zadania wydania nie wystarczy, bo `.ipa` trzeba zbudowa
 1. Na komputerze: GitHub → repozytorium → **Actions** → przebieg CI (zielony) → sekcja **Artifacts** → pobierz
    `Regulated-Day-ipa-<sha>` (to ZIP z `Regulated-Day.ipa`; artefakty żyją 7 dni; wymaga zalogowania do GitHuba).
    Rozpakuj ZIP (poza `.ipa` jest w nim mały plik `client-id-ok` – znacznik budowy, zignoruj go).
-2. Zainstaluj plik: ikona AltServer w zasobniku → **Sideload .ipa…** → wskaż `Regulated-Day.ipa` → swój iPhone. Albo
-   zapisz plik na iPhone'a (np. na OneDrive i otwórz go w aplikacji Pliki) i w AltStore: **My Apps** → **+** →
-   wybierz plik.
+2. Zainstaluj plik przez AltStore – wtedy aplikacja jest w **My Apps** i AltStore odnawia ją sam (część 4): zapisz
+   `Regulated-Day.ipa` na iPhone'a (np. na OneDrive i otwórz go w aplikacji Pliki, albo AirDrop) i w AltStore:
+   **My Apps** → **+** → wybierz plik. Zapasowo, gdy to nie zadziała: ikona AltServer w zasobniku →
+   **Sideload .ipa…** → wskaż `Regulated-Day.ipa` → swój iPhone. Uwaga: aplikacja zainstalowana przez „Sideload .ipa”
+   nie pojawia się w My Apps, AltStore jej nie odnawia ani nie aktualizuje – po 7 dniach przestaje się uruchamiać i
+   trzeba ją zainstalować ponownie, ręcznie.
 
 Aplikacja ma ikonę „Regulated Day” na ekranie głównym iPhone'a.
 
@@ -102,6 +105,8 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
   (autostart: menu AltServer → **Launch at Login**).
 - Ręcznie: AltStore → **My Apps** → **Refresh All** (ten sam warunek: AltServer w zasobniku, ta sama sieć, synchronizacja przez Wi-Fi w iTunes). Zrób to
   w dniu, w którym zobaczysz „1 dzień” przy aplikacji, nie dopiero po wygaśnięciu.
+- **Dotyczy aplikacji z AltStore.** Aplikacja zainstalowana przez AltServer „Sideload .ipa” nie jest w **My Apps**
+  i nie jest odnawiana – trzeba ją co 7 dni instalować ponownie; dlatego instaluj przez **My Apps** → **+** (część 3).
 - **Limit:** darmowe Apple ID pozwala na **3 aplikacje** podpisane naraz; sam AltStore liczy się jako jedna, więc
   Regulated Day to druga. Jeśli instalujesz inne aplikacje przez AltStore, usuń te, których nie używasz.
 
@@ -164,7 +169,7 @@ telefonu usuwa z telefonu konto i kopię folderu (nie rusza OneDrive).
 
 | Objaw | Co zrobić |
 | --- | --- |
-| Aplikacja nie startuje po tygodniu | Wygasł podpis. Najpewniej: podłącz iPhone'a kablem, AltServer w zasobniku → AltStore → My Apps → Refresh All. Żeby się nie powtarzało: w iTunes włącz „Synchronizuj z tym iPhone'em przez Wi-Fi” (część 2, krok 3) i trzymaj komputer w tej samej sieci Wi-Fi co iPhone. Nie traci się danych. |
+| Aplikacja nie startuje po tygodniu | Wygasł podpis. Najpewniej: podłącz iPhone'a kablem, AltServer w zasobniku → AltStore → My Apps → Refresh All. Żeby się nie powtarzało: w iTunes włącz „Synchronizuj z tym iPhone'em przez Wi-Fi” (część 2, krok 3) i trzymaj komputer w tej samej sieci Wi-Fi co iPhone. Nie traci się danych. Jeśli aplikacji nie ma w My Apps (zainstalowano ją przez AltServer „Sideload .ipa”), AltStore jej nie odnowi: zainstaluj `.ipa` ponownie przez My Apps → + (część 3). |
 | AltStore zgłasza brak iTunes / iCloud | Zainstalowano wersje z Microsoft Store. Odinstaluj je i zainstaluj wersje ze strony Apple (część 2). |
 | Brak opcji „Tryb dewelopera” | Zainstaluj najpierw AltStore na iPhonie (część 2, krok 4); opcja pojawia się dopiero po aplikacji spoza App Store. |
 | „Ta wersja aplikacji nie ma jeszcze rejestracji w Azure” | `.ipa` zbudowano bez identyfikatora. Ustaw `RD_CLIENT_ID` (część 1), uruchom ponownie wszystkie zadania przebiegu CI (Re-run all jobs) i zainstaluj nową `.ipa`. |

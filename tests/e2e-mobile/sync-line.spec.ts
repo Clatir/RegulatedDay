@@ -1,13 +1,5 @@
-// Docelowo: tests/e2e-mobile/ (np. dopisać do tel4.spec.ts albo jako osobny plik sync-line.spec.ts).
-// Uruchomienie (po `npm run build:mobile:e2e`):
-//   npx playwright test -c playwright.mobile.config.ts tests/e2e-mobile/sync-line.spec.ts
-//   (silnik iPhone'a: RD_PHONE_BROWSER=webkit)
-// Na fa5417cc pada (Chromium i WebKit, ekran 390 px – iPhone 13):
-//   Error: linia synchronizacji wychodzi poza prawą krawędź ekranu
-//   expect(received).toBeLessThanOrEqual(expected)  Expected: <= 390  Received: 640
-// Pomiar: {"right":640,"width":628,"cw":390,"docW":640}; w WebKit window.scrollTo(1000, 0) daje scrollX = 250 –
-// cała strona przewija się w bok o 250 px. Przyczyna: Shell.tsx SyncLine – przycisk `ml-auto shrink-0` z pełnym
-// tekstem RootGoneError (133 znaki) w jednej linii, kontener bez `min-w-0`/`overflow-hidden`.
+// P-23 (review X-5, T4462): a long message in the sync line (RootGoneError – 133 characters) stays within the screen: no horizontal scroll
+// of the page. (The line's redesign – a short state with the full text below it, D849 – comes later.)
 import { expect, test, type Page } from '@playwright/test'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 

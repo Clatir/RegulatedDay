@@ -210,7 +210,8 @@ export function MonthGrid({
               <span className="num text-[12px]">{Number(d.slice(8, 10))}</span>
               {c.detail?.load && (
                 <span
-                  className="absolute top-1.5 right-1.5 inline-block h-[8px] w-[8px] rounded-full ring-1 ring-lamp"
+                  // Phone (compact): 4 px from the edge – the day's two-digit number clears the dots at 375 pt (P-31, T4463); PC as it was.
+                  className={cx('absolute top-1.5 inline-block h-[8px] w-[8px] rounded-full ring-1 ring-lamp', compact ? 'right-1' : 'right-1.5')}
                   style={{ background: lamp(LOAD_FILL[c.detail.load.level]) }}
                   title={c.detail.load.title}
                   aria-label={c.detail.load.title}
@@ -219,9 +220,9 @@ export function MonthGrid({
                 />
               )}
               {c.detail?.energy && (
-                // Left of the load dot's place (6 px from the edge + its 8 px + 6 px): where it stands whether the load dot is there or not.
+                // Left of the load dot's place (6 px from the edge + its 8 px + 6 px; on the phone 4 + 8 + 2, P-31): where it stands whether the load dot is there or not.
                 <span
-                  className="absolute top-1.5 right-[20px] inline-block h-[8px] w-[8px] rounded-full"
+                  className={cx('absolute top-1.5 inline-block h-[8px] w-[8px] rounded-full', compact ? 'right-[14px]' : 'right-[20px]')}
                   style={{ background: c.detail.energy.fill, boxShadow: `0 0 0 1px ${c.detail.energy.edge}` }}
                   title={c.detail.energy.title}
                   aria-label={c.detail.energy.title}
