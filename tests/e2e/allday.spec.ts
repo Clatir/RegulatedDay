@@ -11,6 +11,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { rangeText } from '../../src/shared/model/allDay'
 import { addDays } from '../../src/shared/time/zone'
 import { shortTitle } from '../../src/shared/widget'
+import { budgetKept } from '../fixtures/budgetLine'
 import { launch, viewPage, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
 
@@ -50,21 +51,11 @@ const weekDates = async (page: Page): Promise<string[]> => {
 }
 
 /**
- * The day's budget line unchanged by an event (T725) – read as its parts: the project pool shrinks with the clock (past planned blocks count
- * as done, D641), so a minute that passes between two looks may take it down by one; everything else is the same text.
+ * The day's budget line unchanged by an event (T725) – read as its parts (`budgetKept`): the project pool moves with the clock alone,
+ * and late in the logical day the line has none (T4360); everything else is the same text.
  */
-const poolMin = (text: string): number => {
-  const m = /pula projektów (?:(d+) h)?s*(?:(d+) min)?/.exec(text)
-  return m ? Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0) : NaN
-}
-const withoutPool = (text: string): string => text.replace(/pula projektów[^·]*/, 'pula projektów')
 async function expectBudget(page: Page, summary: string): Promise<void> {
-  await expect
-    .poll(async () => {
-      const now = await page.getByTestId('day-summary').innerText()
-      return withoutPool(now) === withoutPool(summary) && poolMin(summary) - poolMin(now) >= 0 && poolMin(summary) - poolMin(now) <= 2
-    }, { timeout: 15_000 })
-    .toBe(true)
+  await expect.poll(async () => budgetKept(summary, await page.getByTestId('day-summary').innerText()), { timeout: 15_000 }).toBe(true)
 }
 
 test('Dziś (D405): pas nad osią – klik otwiera kartę, „Zapisz” zapisuje wydarzenie z notatką Markdown, budżet dnia bez zmian; „Usuń” bez pytania, linia „Cofnij” przywraca', async () => {
