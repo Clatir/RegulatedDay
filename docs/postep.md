@@ -109,8 +109,10 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     menu), D824 (nocne decyzje zatwierdzone), D825 (rezerwa i licznik zmian). Podsumowanie: https://claude.ai/artifact/DgguCSLkdxcfVEszHjp7w7.
     Stan 3.12 ok. 11:00: rejestracja Azure zrobiona (katalog „Default Directory”, konta osobiste; `RD_CLIENT_ID` ustawione), AltServer + AltStore
     zainstalowane, `.ipa` na iPhonie. Pierwsza kopia z prawdziwego OneDrive padła („nie ma pliku rd.json”) – identyfikatory OneDrive Personal
-    w dwóch wielkościach liter; poprawka T4373–T4375 (commit aae8a71e, `/code-review` xhigh runda 1 – 5 ważnych uwag poprawionych; runda 2 w toku),
-    CI z nową `.ipa`: run 47076526490 (workflow_dispatch). Lokalna kopia `.ipa` → `C:\Users\Szymon\Downloads\Regulated-Day.ipa`.
+    w dwóch wielkościach liter; poprawka T4373–T4375 (commity aae8a71e → 75cd346a, `/code-review` xhigh cztery rundy – runda 4 dozwolona po
+    ważnych uwagach rundy 3; otwarte sprawy zer wiodących i znaczników wersji → `docs/przeglad-telefonu.md`). CI: run 47082492450 (workflow_dispatch,
+    75cd346a). `.ipa` w Pobranych zbudowana lokalnie: natywna część z CI f8db87ad + `public/` z 75cd346a (skrypt w notatkach sesji – podmiana
+    `Payload/App.app/public/` w zipie; natywny kod się nie zmienił).
     Dalej: użytkownik – instalacja nowej `.ipa` (AltServer: Shift + klik → Sideload .ipa), pierwsza kopia, odbiór TEL-x (`docs/odbior.md`);
     **gruntowny przegląd całego ciągu według `docs/przeglad-telefonu.md`** (polecenie użytkownika 3.12, w nowej sesji po `/clear`); potem
     naprawy, CHANGELOG 1.48.0 (propozycja w raporcie TEL7b), PR `claude/telefon` → `main` i wydanie.
