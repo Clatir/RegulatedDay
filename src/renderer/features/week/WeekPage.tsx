@@ -206,12 +206,18 @@ const regenDayAction = (id: string, cause: ReserveCause, date: string) => <Regen
 /** The least a column of a day is on the phone (TEL5, T4253): the seven of „Tydzień” are wider than the screen – they scroll to the side in a scroll of their own, the hours stay at the left. */
 export const PHONE_COLUMN_PX = 96
 const PHONE_AXIS_PX = 48
+/**
+ * The scroll of the seven columns has a height of its own (T4267): a box that scrolls to the side is a scroll box in both axes, so the sticky
+ * heading of the days (`sticky top-0`) holds only in a box that scrolls down itself – and the axis is set to the hour of „teraz” in it.
+ * The screen less the bar, the controls over the columns and the menu at the bottom.
+ */
+export const PHONE_SCROLL_HEIGHT = 'h-[max(24rem,calc(100dvh-17rem))]'
 
-function PhoneScroll({ days, children }: { days: number; children: ReactNode }) {
+export function PhoneScroll({ days, children }: { days: number; children: ReactNode }) {
   const compact = useCompact()
   if (!compact) return <>{children}</>
   return (
-    <div className="overflow-x-auto" data-hscroll="" data-testid="week-scroll">
+    <div className={cx('overflow-auto', PHONE_SCROLL_HEIGHT)} data-hscroll="" data-testid="week-scroll">
       <div style={{ minWidth: PHONE_AXIS_PX + days * (PHONE_COLUMN_PX + 4) }}>{children}</div>
     </div>
   )

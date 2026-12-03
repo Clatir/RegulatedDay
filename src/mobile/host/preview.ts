@@ -27,4 +27,37 @@ export interface PreviewFile {
   bytes: Uint8Array
   kind: Exclude<PreviewKind, 'none'>
   type: string
+  /** Several files of one „Otwórz wszystko” – this is the first of them. */
+  nav?: PreviewNav
+}
+
+/** The largest file the app shows (T4267): a bigger one is said so before it is downloaded – the computer opens it. */
+export const PREVIEW_MAX_BYTES = 25 * 1024 * 1024
+
+export const tooBigText = (size: number): string => `Ten plik jest za duży, żeby go obejrzeć na telefonie (${Math.round(size / (1024 * 1024))} MB, najwięcej ${PREVIEW_MAX_BYTES / (1024 * 1024)} MB) – otwórz go na komputerze.`
+
+/**
+ * The files of one „Otwórz wszystko” in one preview (T4267): the buttons ‹ › move between them, each file is fetched and read
+ * only when it is entered – never all at once.
+ */
+export interface PreviewNav {
+  /** The names of the files, in order. */
+  names: readonly string[]
+  /** The one shown first. */
+  index: number
+  /** The file at `to`, fetched now if it is only on OneDrive; throws an `Error` with the words of why it cannot be shown. */
+  load(to: number): Promise<PreviewFile>
+}
+
+/** A text longer than this is cut (a log of megabytes would hang the screen). */
+export const TEXT_MAX_BYTES = 1_000_000
+export const TEXT_CUT_LINE = 'Plik ucięty – całość na komputerze.'
+
+/**
+ * The text of a file for the screen (T4267): at most `max` bytes, cut where a character ends – a character the cut falls in
+ * the middle of is left out whole, never shown as a broken sign – and `cut` says it was cut.
+ */
+export function previewText(bytes: Uint8Array, max = TEXT_MAX_BYTES): { text: string; cut: boolean } {
+  // `stream`: an incomplete sequence at the end of the piece is held back, not turned into a replacement character.
+  return { text: new TextDecoder('utf-8').decode(bytes.subarray(0, max), { stream: true }), cut: bytes.length > max }
 }
