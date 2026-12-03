@@ -486,3 +486,4 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4325 | Na czas przytrzymania niepasywny `touchmove` na `document` (od `onHold` do końca) – drugi palec spoza `press.area` nie przewija widoku; poza chwytem jak T4316. |
 | T4326 | `DayGrid.liftBlock`: `scroll` (faza przechwytywania) zeruje prostokąty kolumn przy każdym przewinięciu w trakcie podniesienia (też myszą – wcześniej przewinięcie w bok upuszczało na zły dzień). |
 | T4327 | E2E telefonu w WebKit: syntetyczne palce z `pointerId` 2 i 3, nigdy 1 (id myszy; WebKit po przewinięciu wysyła `pointermove` myszy z id 1). |
+| T4371 | Testy telefonu nie zależą od pory uruchomienia: dotknięcie pustej godziny w „3 dni” bierze punkt z `elementFromPoint` (kolumna jutra, margines 16 px, przewijanie pudła kolumn) – oś otwiera się przewinięta do „teraz”; zapis „Przenieś” na dwa pliki w `tel6.spec.ts` odczytywany przez `expect.poll`. |
