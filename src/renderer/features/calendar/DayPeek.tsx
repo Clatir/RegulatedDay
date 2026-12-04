@@ -4,6 +4,7 @@
  * Nothing on a computer (a click there opens the day at once).
  */
 import type { Ref } from 'react'
+import { useDense } from '../../store/density'
 import type { MonthBlock } from '@shared/engine/calendarViews'
 import { logicalClock } from '@shared/format'
 import { rangeText, type AllDayEvent } from '@shared/model/allDay'
@@ -53,12 +54,20 @@ export function peekOf(o: { date: string; today: string; typeName: string; marks
 
 /** `boxRef` – the list's box: the page brings it into view at each tap on a day (it stands under the grid, T4624). */
 export function DayPeek({ peek, onOpen, onClose, boxRef }: { peek: PeekView; onOpen: () => void; onClose: () => void; boxRef?: Ref<HTMLElement> }) {
+  // D901 (T4966): the phone's „Gęsta” – smaller paddings, „Otwórz dzień” in the heading's row (it was a row of its own under the list), the hours of a row in one line (a block over midnight: „02:00 +1–03:00 +1” took two).
+  const dense = useDense()
+  const open = (
+    <button type="button" className={dense ? 'btn shrink-0' : 'btn self-start'} onClick={onOpen} data-testid="day-peek-open">
+      Otwórz dzień
+    </button>
+  )
   return (
-    <section ref={boxRef} className="flex flex-col gap-2 rounded border border-line bg-panel px-3 py-2" data-testid="day-peek" data-date={peek.date}>
-      <div className="flex items-baseline gap-2">
+    <section ref={boxRef} className={dense ? 'flex flex-col gap-1.5 rounded border border-line bg-panel px-3 py-1.5' : 'flex flex-col gap-2 rounded border border-line bg-panel px-3 py-2'} data-testid="day-peek" data-date={peek.date}>
+      <div className={dense ? 'flex items-center gap-2' : 'flex items-baseline gap-2'}>
         <span className="num min-w-0 flex-1 text-[13px] font-medium" data-testid="day-peek-heading">
           {peek.heading}
         </span>
+        {dense && open}
         <button type="button" className="btn" onClick={onClose} aria-label="Zamknij listę dnia" data-testid="day-peek-close">
           ×
         </button>
@@ -73,7 +82,7 @@ export function DayPeek({ peek, onOpen, onClose, boxRef }: { peek: PeekView; onO
       ) : (
         <ul className="flex flex-col gap-1">
           {peek.rows.map((r) => (
-            <li key={r.key} className="grid grid-cols-[84px_minmax(0,1fr)] items-baseline gap-2 border-l-[3px] pl-1.5 text-[12.5px]" style={{ borderLeftColor: r.color }} data-testid="day-peek-row">
+            <li key={r.key} className={dense ? 'grid grid-cols-[minmax(84px,auto)_minmax(0,1fr)] items-baseline gap-2 border-l-[3px] pl-1.5 text-[12.5px]' : 'grid grid-cols-[84px_minmax(0,1fr)] items-baseline gap-2 border-l-[3px] pl-1.5 text-[12.5px]'} style={{ borderLeftColor: r.color }} data-testid="day-peek-row">
               <span className="num text-muted">{r.when}</span>
               <span className="min-w-0 break-words text-fg">
                 {r.name}
@@ -88,9 +97,7 @@ export function DayPeek({ peek, onOpen, onClose, boxRef }: { peek: PeekView; onO
           {n}
         </p>
       ))}
-      <button type="button" className="btn self-start" onClick={onOpen} data-testid="day-peek-open">
-        Otwórz dzień
-      </button>
+      {!dense && open}
     </section>
   )
 }

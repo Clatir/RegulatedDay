@@ -171,12 +171,18 @@ export function EnergyStrip({ date, track, lo, ppm, height }: { date: string; tr
   )
 }
 
-/** The legend of the strip (D500): the scale, the colour of each pool, the three shades with what they mean. */
-export function EnergyStripLegend() {
+/**
+ * The legend of the strip (D500): the scale, the colour of each pool, the three shades with what they mean. `slot` – an element the folded legend's „?” is drawn
+ * into (the phone's „Gęsta” puts it at the end of the hint's row, D901, T4961); none – in place.
+ */
+export function EnergyStripLegend({ slot = null }: { slot?: HTMLElement | null }) {
   const compact = useCompact()
   const [open, setOpen] = useState(false)
   // The phone (D875, T4605): the legend folded under „?” – it took a screen of the grid's height.
-  if (compact && !open) return <LegendToggle open={false} onClick={() => setOpen(true)} />
+  if (compact && !open) {
+    const toggle = <LegendToggle open={false} onClick={() => setOpen(true)} />
+    return slot ? createPortal(toggle, slot) : toggle
+  }
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted" data-testid="week-energy-legend">
       {compact && <LegendToggle open onClick={() => setOpen(false)} />}

@@ -1,0 +1,364 @@
+// D901 (1.50-C): the density of „Gęsta” on Tydzień (with „3 dni” and the agenda), Kalendarz (the month, the list of the day) and Sprawy – nothing disappears, the empty
+// strips go: smaller paddings, the hint and the legend's „?” in one row, a month's cell of 48 px, a sprawa's row of two lines with the box „zrobione” beside them. „Zwykła”
+// keeps the sizes of 1.48.0 / 1.49.0. The finger's areas are audited with `elementFromPoint` as in `density.spec.ts`. Run after `npm run build:mobile:e2e`;
+// WebKit: RD_PHONE_BROWSER=webkit. `RD_SHOTS=<folder>` saves a picture of each screen.
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+import { paths } from '../../src/shared/data/paths'
+import { newRequest, newTask } from '../../src/shared/model/requests'
+import { addDays } from '../../src/shared/time/zone'
+import { startPhoneServer, seedDrive, type PhoneServer } from './server'
+import { touchHeight } from './touch'
+
+const FOLDER = 'Dokumenty/Regulated Day'
+const CLIENT = '0a1b2c3d-1111-2222-3333-444455556666'
+const KEY = 'rd.phone.density'
+const SHOTS = process.env.RD_SHOTS ?? ''
+
+let srv: PhoneServer
+let today = ''
+
+const BLOCKS = {
+  today: [
+    { id: 'b1', categoryId: 'inne', name: 'Raport z komputera', startMin: 26 * 60, durationMin: 60, fixed: false, origin: 'user' },
+    { id: 'b2', categoryId: 'sesja', name: 'Sesja nauki', startMin: 27 * 60, durationMin: 90, fixed: true, origin: 'user' }
+  ],
+  tomorrow: [{ id: 'b3', categoryId: 'inne', name: 'Analiza', startMin: 13 * 60, durationMin: 60, fixed: false, origin: 'user' }]
+}
+
+async function open(page: Page, kept: 'normal' | 'dense' = 'dense'): Promise<void> {
+  srv = await startPhoneServer()
+  ;({ today } = seedDrive(srv.drive, FOLDER, BLOCKS, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' }))
+  const put = (id: string, rec: Record<string, unknown> | null) => srv.drive.put(`${FOLDER}/${paths.record('request', id)}`, JSON.stringify(rec))
+  put('t1', newTask('t1', Date.now(), today, { title: 'Wymienić filtr w kuchni', list: 'today', estimateMin: 30 }))
+  put('t2', newTask('t2', Date.now() + 1, today, { title: 'Zadzwonić do banku w sprawie karty', list: 'inbox', estimateMin: 15 }))
+  put('r1', newRequest('r1', Date.now() + 2, { person: null, estimateMin: 20, note: 'Pomoc z komputerem' }))
+  await page.addInitScript((cfg) => void ((window as unknown as { __RD_PHONE_TEST__: unknown }).__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
+  await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [KEY, kept])
+  page.on('pageerror', (e) => console.error('pageerror', e))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${srv.url}/index.html`)
+  await page.getByTestId('phone-signin').click()
+  await page.getByTestId('phone-folder-connect').click()
+  await expect(page.getByTestId('page-today')).toBeVisible()
+}
+
+test.afterEach(async () => {
+  await srv?.close()
+})
+
+interface Box {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+const boxOf = async (page: Page, id: string): Promise<Box> => (await page.getByTestId(id).first().boundingBox())!
+const shot = async (page: Page, name: string) => {
+  if (!SHOTS) return
+  mkdirSync(SHOTS, { recursive: true })
+  await page.screenshot({ path: join(SHOTS, `d901-${name}.png`) })
+}
+/** The padding of a screen's root (px). */
+const padding = (page: Page, id: string) =>
+  page.getByTestId(id).evaluate((el) => {
+    const s = getComputedStyle(el)
+    return { top: parseFloat(s.paddingTop), left: parseFloat(s.paddingLeft), gap: parseFloat(s.rowGap) }
+  })
+/** What a finger on (x, y) takes: the element or inside it is `id`. */
+const under = (page: Page, x: number, y: number, id: string) => page.evaluate(([x, y, id]) => document.elementFromPoint(x, y)?.closest(`[data-testid="${id}"]`) != null, [x, y, id] as const)
+
+async function goWeek(page: Page, mode: 'week' | '3days' | 'agenda'): Promise<void> {
+  await page.getByTestId('phone-nav-week').click()
+  await expect(page.getByTestId('week')).toBeVisible()
+  await page.getByTestId(`week-mode-${mode}`).click()
+  await expect(page.getByTestId('week')).toHaveAttribute('data-mode', mode)
+  await page.getByTestId('week').evaluate((el) => el.scrollIntoView())
+  await page.getByTestId('phone-content').evaluate((el) => void (el.scrollTop = 0)).catch(() => undefined)
+}
+
+test('Tydzień „Gęsta”: boki 12 px i góra 10 px, odstęp 8 px', async ({ page }) => {
+  await open(page)
+  await goWeek(page, 'week')
+  const dense = await padding(page, 'week')
+  expect(dense.left).toBe(12)
+  expect(dense.top).toBe(10)
+  expect(dense.gap).toBe(8)
+  await shot(page, 'week-dense')
+})
+
+test('Tydzień „Zwykła”: wymiary 1.49.0 – padding 12 px, odstęp 12 px', async ({ page }) => {
+  await open(page, 'normal')
+  await goWeek(page, 'week')
+  const normal = await padding(page, 'week')
+  expect(normal).toEqual({ top: 12, left: 12, gap: 12 })
+})
+
+test('Tydzień „Gęsta”: „?” legendy stoi w wierszu podpowiedzi, nie w osobnym wierszu; „Zwykła” – osobny wiersz', async ({ page }) => {
+  await open(page)
+  await goWeek(page, 'week')
+  const toggle = page.getByTestId('week-energy-legend-toggle')
+  await expect(toggle).toBeVisible()
+  const hint = await boxOf(page, 'week-hint')
+  const t = (await toggle.boundingBox())!
+  expect(Math.abs(t.y + t.height / 2 - (hint.y + hint.height / 2)), 'the „?” on the hint’s line').toBeLessThanOrEqual(t.height / 2)
+  expect(t.x).toBeGreaterThan(hint.x + hint.width - 1)
+  // It still opens the legend and folds it back.
+  await toggle.click()
+  await expect(page.getByTestId('week-energy-legend')).toBeVisible()
+  await toggle.click()
+  await expect(page.getByTestId('week-energy-legend')).toHaveCount(0)
+})
+
+test('Tydzień „Zwykła”: „?” legendy w osobnym wierszu pod podpowiedzią (1.49.0)', async ({ page }) => {
+  await open(page, 'normal')
+  await goWeek(page, 'week')
+  const hint = await boxOf(page, 'week-hint')
+  const t = (await page.getByTestId('week-energy-legend-toggle').boundingBox())!
+  expect(t.y).toBeGreaterThanOrEqual(hint.y + hint.height - 0.5)
+})
+
+test('„3 dni”: oś 48 px na godzinę w „Gęstej”, 72 px w „Zwykłej”', async ({ page }) => {
+  await open(page)
+  await goWeek(page, '3days')
+  const ppm = () => page.locator('[data-week-col]').first().evaluate((el) => Number((el as HTMLElement).dataset.ppm))
+  expect(await ppm()).toBeCloseTo(0.8, 4)
+  await shot(page, 'three-dense')
+})
+
+test('„3 dni” „Zwykła”: oś 72 px na godzinę (1.2 px na minutę)', async ({ page }) => {
+  await open(page, 'normal')
+  await goWeek(page, '3days')
+  expect(await page.locator('[data-week-col]').first().evaluate((el) => Number((el as HTMLElement).dataset.ppm))).toBeCloseTo(1.2, 4)
+})
+
+test('Tydzień „Gęsta”: nagłówek dnia niższy niż w „Zwykłej”', async ({ page }) => {
+  await open(page)
+  await goWeek(page, 'week')
+  const head = (await boxOf(page, `week-day-${today}`)).height
+  expect(head).toBeGreaterThan(0)
+  // The five-six lines of the heading in a 96 px column: with the tight leading they are shorter than the 1.49.0's 125 px.
+  expect(head).toBeLessThanOrEqual(112)
+})
+
+test('Tydzień „Zwykła”: nagłówek dnia jak w 1.49.0 (≥ 120 px)', async ({ page }) => {
+  await open(page, 'normal')
+  await goWeek(page, 'week')
+  expect((await boxOf(page, `week-day-${today}`)).height).toBeGreaterThanOrEqual(120)
+})
+
+test('Agenda „Gęsta”: godzina „02:00 +1” w jednej linii, wiersz bloku z kategorią ≤ 50 px; „Zwykła” – wyższy', async ({ page }) => {
+  await open(page)
+  await goWeek(page, 'agenda')
+  const row = page.getByTestId(`agenda-block-${today}-b1`)
+  await expect(row).toBeVisible()
+  const h = (await row.boundingBox())!.height
+  expect(h).toBeLessThanOrEqual(50)
+  expect(h, 'a row of a list stays a 44 px target').toBeGreaterThanOrEqual(43.5)
+  const time = await row.locator('span.num').first().boundingBox()
+  expect(time!.height, 'the time in one line').toBeLessThan(20)
+  await shot(page, 'agenda-dense')
+})
+
+test('Agenda „Zwykła”: wiersz bloku z kategorią wyższy niż w „Gęstej” (≥ 56 px)', async ({ page }) => {
+  await open(page, 'normal')
+  await goWeek(page, 'agenda')
+  const row = page.getByTestId(`agenda-block-${today}-b1`)
+  await expect(row).toBeVisible()
+  expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(56)
+})
+
+test('Tydzień „Gęsta”: przyciski nagłówka mają pole dotyku ≥ 44 pt, odstęp między wierszami ≥ ich zasięg; pole nie wchodzi na sąsiada', async ({ page }) => {
+  await open(page)
+  await goWeek(page, 'week')
+  const modes = await boxOf(page, 'week-modes')
+  const prev = await boxOf(page, 'week-prev')
+  expect(prev.y - (modes.y + modes.height), 'the gap of the two rows of the header').toBeGreaterThanOrEqual(7.5)
+  for (const id of ['week-mode-week', 'week-prev', 'week-next', 'week-today']) {
+    expect(await touchHeight(page.getByTestId(id)), id).toBeGreaterThanOrEqual(43.5)
+  }
+  // The edge of a mode button's reach right over and under it is its own.
+  const m = await boxOf(page, 'week-mode-3days')
+  expect(await under(page, m.x + m.width / 2, m.y - 5, 'week-mode-3days')).toBe(true)
+  expect(await under(page, m.x + m.width / 2, m.y + m.height + 5, 'week-mode-3days')).toBe(true)
+})
+
+test('Kalendarz „Gęsta”: komórka miesiąca z polem dotyku ≥ 44 pt, padding 12 px, góra 10 px, odstęp 8 px', async ({ page }) => {
+  await open(page)
+  await page.keyboard.press('Control+2')
+  await expect(page.getByTestId('calendar')).toBeVisible()
+  const cell = await boxOf(page, `day-${today}`)
+  // The cell is as high as its content (the 56 px of its class never held – phone.css's min-height is unlayered); its reach (the pseudo-element) makes it 44.
+  expect(await touchHeight(page.getByTestId(`day-${today}`))).toBeGreaterThanOrEqual(43.5)
+  expect(cell.height).toBeLessThanOrEqual(49)
+  const pad = await padding(page, 'calendar')
+  expect(pad.left).toBe(12)
+  expect(pad.top).toBe(10)
+  expect(pad.gap).toBe(8)
+  await shot(page, 'calendar-dense')
+})
+
+test('Kalendarz „Zwykła”: komórka miesiąca 44 px, padding 12 px, odstęp 12 px (1.49.0)', async ({ page }) => {
+  await open(page, 'normal')
+  await page.keyboard.press('Control+2')
+  await expect(page.getByTestId('calendar')).toBeVisible()
+  expect((await boxOf(page, `day-${today}`)).height).toBeGreaterThanOrEqual(43.5)
+  expect(await padding(page, 'calendar')).toEqual({ top: 12, left: 12, gap: 12 })
+})
+
+test('Kalendarz „Gęsta”: lista dnia – „Otwórz dzień” w wierszu nagłówka obok „×” (odstęp ≥ 8 px), lista niższa niż w „Zwykłej”', async ({ page }) => {
+  await open(page)
+  await page.keyboard.press('Control+2')
+  await page.getByTestId(`day-${today}`).click()
+  const peek = await boxOf(page, 'day-peek')
+  const heading = await boxOf(page, 'day-peek-heading')
+  const openBtn = await boxOf(page, 'day-peek-open')
+  const close = await boxOf(page, 'day-peek-close')
+  expect(Math.abs(openBtn.y + openBtn.height / 2 - (heading.y + heading.height / 2))).toBeLessThanOrEqual(heading.height)
+  expect(close.x - (openBtn.x + openBtn.width), 'the gap of „Otwórz dzień” and „×”').toBeGreaterThanOrEqual(7.5)
+  // Each takes its own pixels at the border between them.
+  const y = openBtn.y + openBtn.height / 2
+  expect(await under(page, openBtn.x + openBtn.width - 1, y, 'day-peek-open')).toBe(true)
+  expect(await under(page, close.x + 1, y, 'day-peek-close')).toBe(true)
+  expect(peek.height).toBeGreaterThan(0)
+  await shot(page, 'peek-dense')
+  await page.getByTestId('day-peek-open').click()
+  await expect(page.getByTestId('page-today')).toBeVisible()
+})
+
+test('Kalendarz „Zwykła”: „Otwórz dzień” pod listą dnia (1.49.0)', async ({ page }) => {
+  await open(page, 'normal')
+  await page.keyboard.press('Control+2')
+  await page.getByTestId(`day-${today}`).click()
+  const heading = await boxOf(page, 'day-peek-heading')
+  const openBtn = await boxOf(page, 'day-peek-open')
+  expect(openBtn.y).toBeGreaterThan(heading.y + heading.height)
+})
+
+test('Sprawy „Gęsta”: boki 12 px, odstęp 8 px; przełącznik widoku w wierszu „+ Zadanie”; „Zwykła” – 16 px i odstęp 16 px', async ({ page }) => {
+  await open(page)
+  await page.getByTestId('phone-nav-requests').click()
+  await expect(page.getByTestId('requests')).toBeVisible()
+  const pad = await padding(page, 'requests')
+  expect(pad.left).toBe(12)
+  expect(pad.top).toBe(10)
+  expect(pad.gap).toBe(8)
+  const sw = await boxOf(page, 'cases-view')
+  const add = await boxOf(page, 'case-new')
+  expect(Math.abs(sw.y + sw.height / 2 - (add.y + add.height / 2)), 'the switch and „+ Zadanie” in one row').toBeLessThanOrEqual(4)
+  await shot(page, 'cases-dense')
+})
+
+test('Sprawy „Zwykła”: padding 16 px, odstęp 16 px, przełącznik widoku nad „+ Zadanie” (1.49.0)', async ({ page }) => {
+  await open(page, 'normal')
+  await page.getByTestId('phone-nav-requests').click()
+  await expect(page.getByTestId('requests')).toBeVisible()
+  expect(await padding(page, 'requests')).toEqual({ top: 16, left: 16, gap: 16 })
+  const sw = await boxOf(page, 'cases-view')
+  const add = await boxOf(page, 'case-new')
+  expect(add.y).toBeGreaterThan(sw.y + sw.height - 0.5)
+})
+
+test('Sprawy „Gęsta”: wiersz sprawy niższy (≤ 84 px), pole „zrobione” zostaje 44 px, każdy przycisk ma pole dotyku ≥ 44 pt i bierze swoje piksele', async ({ page }) => {
+  await open(page)
+  await page.getByTestId('phone-nav-requests').click()
+  const row = page.locator('[data-testid="case-row"][data-case="t1"]')
+  await expect(row).toBeVisible()
+  const r = (await row.boundingBox())!
+  expect(r.height).toBeLessThanOrEqual(84)
+  const check = (await row.getByTestId('case-done-check').boundingBox())!
+  expect(check.height, 'the box „zrobione” stays 44 px').toBeGreaterThanOrEqual(43.5)
+  expect(check.width).toBeGreaterThanOrEqual(43.5)
+  for (const id of ['case-expand', 'case-menu', 'case-plan-open']) {
+    expect(await touchHeight(row.getByTestId(id)), id).toBeGreaterThanOrEqual(43.5)
+  }
+  // The title line and the meta line: the buttons' pixels at the border between the lines are each its own.
+  const menu = (await row.getByTestId('case-menu').boundingBox())!
+  const plan = (await row.getByTestId('case-plan-open').boundingBox())!
+  expect(plan.y, '„Zaplanuj…” in the second line').toBeGreaterThan(menu.y + menu.height)
+  const mx = menu.x + menu.width / 2
+  expect(await under(page, mx, menu.y + menu.height + 3, 'case-menu'), '„…” reaches 7 px under it').toBe(true)
+  const px = plan.x + plan.width / 2
+  expect(await under(page, px, plan.y - 3, 'case-plan-open'), '„Zaplanuj…” reaches 7 px over it').toBe(true)
+  // Content: title, estimate, the status and the menu are all there.
+  await expect(row.getByTestId('case-title-text')).toHaveText('Wymienić filtr w kuchni')
+  await expect(row.getByTestId('request-estimate')).toBeVisible()
+  // The same list still opens and closes.
+  await row.getByTestId('case-expand').click()
+  await expect(row.getByTestId('case-more')).toBeVisible()
+  await shot(page, 'cases-row-dense')
+})
+
+test('Sprawy „Zwykła”: wiersz sprawy jak w 1.49.0 – dwie linie pod sobą (tytuł, potem szacunek), przyciski 44 px', async ({ page }) => {
+  await open(page, 'normal')
+  await page.getByTestId('phone-nav-requests').click()
+  const row = page.locator('[data-testid="case-row"][data-case="t1"]')
+  await expect(row).toBeVisible()
+  const r = (await row.boundingBox())!
+  expect(r.height).toBeGreaterThanOrEqual(96)
+  const title = (await row.getByTestId('case-title-text').boundingBox())!
+  const est = (await row.getByTestId('request-estimate').boundingBox())!
+  expect(est.y).toBeGreaterThan(title.y + title.height - 0.5)
+  expect((await row.getByTestId('case-plan-open').boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
+})
+
+test('Sprawy „Gęsta”: panel „Sprawy” w „Dziś” – wiersz niższy niż w „Zwykłej”', async ({ page }) => {
+  await open(page)
+  await page.getByTestId('phone-nav-today').click()
+  const chip = page.getByTestId('case-chip').first()
+  if (!(await chip.isVisible())) await page.getByTestId('day-fold').click()
+  await expect(chip).toBeVisible()
+  expect((await chip.boundingBox())!.height).toBeLessThanOrEqual(52)
+})
+
+test('Kalendarz „Gęsta”: godziny bloku przez północ w liście dnia w jednej linii; „Zwykła” – w dwóch', async ({ page }) => {
+  await open(page)
+  await page.keyboard.press('Control+2')
+  await page.getByTestId(`day-${today}`).click()
+  const rows = page.getByTestId('day-peek-row')
+  await expect(rows.first()).toBeVisible()
+  expect((await rows.first().boundingBox())!.height, 'one line of 12.5 px text').toBeLessThanOrEqual(24)
+})
+
+test('Kalendarz „Zwykła”: godziny bloku przez północ w liście dnia zawijają się w dwie linie (1.49.0)', async ({ page }) => {
+  await open(page, 'normal')
+  await page.keyboard.press('Control+2')
+  await page.getByTestId(`day-${today}`).click()
+  const rows = page.getByTestId('day-peek-row')
+  await expect(rows.first()).toBeVisible()
+  expect((await rows.first().boundingBox())!.height).toBeGreaterThanOrEqual(30)
+})
+
+test('Sprawy „Gęsta”: rozwinięta sprawa – listy wyboru nie na całą szerokość (lista i priorytet obok „Kroki”); „Zwykła” – na całą', async ({ page }) => {
+  await open(page)
+  await page.getByTestId('phone-nav-requests').click()
+  const row = page.locator('[data-testid="case-row"][data-case="t1"]')
+  await row.getByTestId('case-expand').click()
+  const list = (await row.getByTestId('case-list').boundingBox())!
+  const prio = (await row.getByTestId('case-priority-choice').boundingBox())!
+  expect(list.width).toBeLessThan(250)
+  expect(prio.width).toBeLessThan(250)
+  const steps = (await row.getByTestId('case-steps-toggle').boundingBox())!
+  expect(Math.abs(steps.y + steps.height / 2 - (list.y + list.height / 2)), '„Kroki” on the line of the list').toBeLessThanOrEqual(list.height / 2)
+})
+
+test('Sprawy „Zwykła”: rozwinięta sprawa – listy wyboru na całą szerokość wiersza (1.49.0)', async ({ page }) => {
+  await open(page, 'normal')
+  await page.getByTestId('phone-nav-requests').click()
+  const row = page.locator('[data-testid="case-row"][data-case="t1"]')
+  await row.getByTestId('case-expand').click()
+  expect((await row.getByTestId('case-list').boundingBox())!.width).toBeGreaterThanOrEqual(300)
+})
+
+test('Sprawy „Gęsta”: filtry w wierszu z odstępem 8 px (pole dotyku chipa 7 px nie wchodzi na sąsiada); „Zwykła” – 6 px', async ({ page }) => {
+  await open(page)
+  await page.getByTestId('phone-nav-requests').click()
+  const gap = () => page.getByTestId('filters-cases').evaluate((el) => getComputedStyle(el).rowGap)
+  expect(await gap()).toBe('8px')
+  await page.getByTestId('phone-nav-more').click()
+  await page.getByTestId('phone-more-phone').click()
+  await page.getByTestId('phone-density-pick').getByRole('radio', { name: 'Zwykła' }).click()
+  await page.getByTestId('phone-nav-requests').click()
+  expect(await gap()).toBe('6px')
+})

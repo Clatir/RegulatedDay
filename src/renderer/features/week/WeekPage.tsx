@@ -20,6 +20,7 @@ import { threeDays, agendaDates, type DaysView } from '@shared/engine/week'
 import { weekStart } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { useCompact } from '../../components/compact'
+import { useDense } from '../../store/density'
 import { useData } from '../../store/data'
 import { useDaysView, useWeekView } from '../../store/horizon'
 import { useDeleteSelected } from '../../lib/deleteKey'
@@ -35,7 +36,7 @@ import { EnergyStripLegend } from './EnergyStrip'
 import { hasEnergy } from '../plan/energyDraw'
 import type { Names } from '../plan/blockView'
 import { GoalsPanel } from './GoalsPanel'
-import { THREE_DAYS_PPM, goalsMonthOfWeek } from './weekLayout'
+import { THREE_DAYS_PPM, THREE_DAYS_PPM_DENSE, goalsMonthOfWeek } from './weekLayout'
 import { weekTitle } from './weekText'
 import { inAgenda, useWeekGroup } from './weekSelect'
 import { WeekPushLine } from './WeekPushLine'
@@ -52,6 +53,10 @@ export function WeekPage() {
   const today = useData((s) => s.view?.today ?? '')
   // The phone (TEL5, T4253): „3 dni” first, the list and the seven columns (a swipe to the side) one tap away; no panel „Sprawy” (it is in the menu, and a drag from it is no touch).
   const compact = useCompact()
+  // D901 (T4960, T4961): the phone's „Gęsta” – smaller paddings and gaps, the hint and the legend's „?” in one row.
+  const dense = useDense()
+  // Where the legend's „?” stands in the dense hint row (the legend itself is drawn inside the body: it knows whether a column has energy).
+  const [legendSlot, setLegendSlot] = useState<HTMLElement | null>(null)
   const [mode, setMode] = useState<WeekMode>(() => lastWeekMode(compact))
   // The periods are the session's (D2, UX8: `useUi.memory` – coming back from a day of „Dziś” finds them where they were); null – the current one.
   const memory = useUi((s) => s.memory)
@@ -110,7 +115,7 @@ export function WeekPage() {
     rememberWeekMode(m)
   }
   return (
-    <div className={cx('flex flex-col gap-3', compact ? 'p-3' : 'p-4')} data-testid="week" data-mode={mode}>
+    <div className={cx('flex flex-col', dense ? 'gap-2 px-3 pt-2.5 pb-3' : compact ? 'gap-3 p-3' : 'gap-3 p-4')} data-testid="week" data-mode={mode}>
       <div className="flex flex-wrap items-center gap-2">
         <div className={cx('inline-flex gap-1', compact ? 'w-full [&>button]:flex-1' : 'mr-2')} role="group" aria-label="Widok" data-testid="week-modes">
           {WEEK_MODES.map((m) => (
@@ -176,23 +181,38 @@ export function WeekPage() {
         )}
       </div>
       {/* D10: what the gestures on the grid do (the list of „Agenda” has none). */}
-      {mode !== 'agenda' && (
-        <p className="-mt-1 text-[11.5px] text-muted" data-testid="week-hint">
-          {compact ? 'Dotknij pustej godziny – nowy blok · dotknij bloku – otwiera dzień' : 'Kliknij pustą godzinę albo przeciągnij po niej – nowy blok · przeciągnij blok – przeniesienie · z Ctrl – kopia · klik w blok – otwiera dzień'}
-        </p>
-      )}
+      {mode !== 'agenda' && <WeekHint compact={compact} dense={dense} slotRef={setLegendSlot} />}
       <WeekPushLine />
       <GroupLine view="week" />
       <AllDayLines page="week" />
       {/* The columns and the panel „Sprawy” side by side (the panel is not in the grid: its keys and the grid's are apart). */}
-      <div className="flex items-start gap-3">
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
-          {mode === 'week' && <WeekBody week={week} today={today} openCard={waiting} onCardOpened={() => setCard(null)} opened={opened} onPicking={setPicking} />}
-          {mode === '3days' && <ThreeDaysBody middle={middle} opened={opened} onPicking={setPicking} />}
+      <div className={cx('flex items-start', dense ? 'gap-2' : 'gap-3')}>
+        <div className={cx('flex min-w-0 flex-1 flex-col', dense ? 'gap-2' : 'gap-3')}>
+          {mode === 'week' && <WeekBody week={week} today={today} openCard={waiting} onCardOpened={() => setCard(null)} opened={opened} onPicking={setPicking} legendSlot={legendSlot} />}
+          {mode === '3days' && <ThreeDaysBody middle={middle} opened={opened} onPicking={setPicking} legendSlot={legendSlot} />}
           {mode === 'agenda' && <AgendaBody from={agendaFrom} today={today} opened={opened} />}
         </div>
         {casesHere && cases && <WeekCasesPanel today={today} />}
       </div>
+    </div>
+  )
+}
+
+/**
+ * D10: what the gestures on the grid do. On the phone's „Gęsta” (D901, T4961) the hint shares its row with the legend's „?” – `slotRef` is the place the legend
+ * draws it into (`EnergyStripLegend slot`); elsewhere the hint is a line of its own.
+ */
+function WeekHint({ compact, dense, slotRef }: { compact: boolean; dense: boolean; slotRef: (el: HTMLElement | null) => void }) {
+  const hint = (
+    <p className={cx('text-[11.5px] text-muted', dense ? 'min-w-0 flex-1' : '-mt-1')} data-testid="week-hint">
+      {compact ? 'Dotknij pustej godziny – nowy blok · dotknij bloku – otwiera dzień' : 'Kliknij pustą godzinę albo przeciągnij po niej – nowy blok · przeciągnij blok – przeniesienie · z Ctrl – kopia · klik w blok – otwiera dzień'}
+    </p>
+  )
+  if (!dense) return hint
+  return (
+    <div className="flex items-center gap-2" data-testid="week-hint-row">
+      {hint}
+      <span ref={slotRef} className="shrink-0 empty:hidden" />
     </div>
   )
 }
@@ -212,19 +232,22 @@ const PHONE_AXIS_PX = 48
  * The screen less the bar, the controls over the columns and the menu at the bottom.
  */
 export const PHONE_SCROLL_HEIGHT = 'h-[max(24rem,calc(100dvh-17rem))]'
+/** The same on the phone's „Gęsta” (D901, T4962): the bar, the controls and the menu above and under the columns are lower by about 2 rem. */
+export const PHONE_SCROLL_HEIGHT_DENSE = 'h-[max(24rem,calc(100dvh-15rem))]'
 
 export function PhoneScroll({ days, children }: { days: number; children: ReactNode }) {
   const compact = useCompact()
+  const dense = useDense()
   if (!compact) return <>{children}</>
   return (
-    <div className={cx('overflow-auto', PHONE_SCROLL_HEIGHT)} data-hscroll="" data-testid="week-scroll">
+    <div className={cx('overflow-auto', dense ? PHONE_SCROLL_HEIGHT_DENSE : PHONE_SCROLL_HEIGHT)} data-hscroll="" data-testid="week-scroll">
       <div style={{ minWidth: PHONE_AXIS_PX + days * (PHONE_COLUMN_PX + 4) }}>{children}</div>
     </div>
   )
 }
 
 /** „Tydzień”: the month's goals, then the seven columns. */
-function WeekBody({ week, today, openCard, onCardOpened, opened, onPicking }: { week: string; today: string; openCard: string | null; onCardOpened: () => void; opened: MutableRefObject<string | null>; onPicking: (open: boolean) => void }) {
+function WeekBody({ week, today, openCard, onCardOpened, opened, onPicking, legendSlot }: { week: string; today: string; openCard: string | null; onCardOpened: () => void; opened: MutableRefObject<string | null>; onPicking: (open: boolean) => void; legendSlot: HTMLElement | null }) {
   const { view, failed } = useWeekView(week)
   const seen = useVisibleDays(view?.days)
   const { hiddenInRange } = useVisibleAllDayIn(week, addDays(week, 6))
@@ -236,7 +259,7 @@ function WeekBody({ week, today, openCard, onCardOpened, opened, onPicking }: { 
         // Keyed by the week: another week is another grid – a window of a new block or a drag never goes with it (D371).
         <>
           {/* Some column shows the strip of energy (D500) – the legend of its shades stands over the columns. */}
-          {view.days.some((d) => hasEnergy(d.energy)) && <EnergyStripLegend />}
+          {view.days.some((d) => hasEnergy(d.energy)) && <EnergyStripLegend slot={legendSlot} />}
           <PhoneScroll days={seen.days.length}>
             <DayGrid key={view.days[0]?.date} days={seen.days} from={view.from} to={view.to} openCard={openCard} onCardOpened={onCardOpened} opened={opened} onPicking={onPicking} allDays={view.days} reserveAction={regenDayAction} />
           </PhoneScroll>
@@ -252,7 +275,9 @@ function WeekBody({ week, today, openCard, onCardOpened, opened, onPicking }: { 
 }
 
 /** „3 dni” (D417): the day before, the day, the day after on one axis in a larger scale – the same columns as „Tydzień”. */
-function ThreeDaysBody({ middle, opened, onPicking }: { middle: string; opened: MutableRefObject<string | null>; onPicking: (open: boolean) => void }) {
+function ThreeDaysBody({ middle, opened, onPicking, legendSlot }: { middle: string; opened: MutableRefObject<string | null>; onPicking: (open: boolean) => void; legendSlot: HTMLElement | null }) {
+  // D901 (T4962): „3 dni” on the phone's „Gęsta” draws the axis as „Dziś” does – 48 px an hour, not 72.
+  const ppm = useDense() ? THREE_DAYS_PPM_DENSE : THREE_DAYS_PPM
   const read = useDaysView(threeDays(middle))
   // The last days shown stay while the next are counted (an arrow does not blank the page): the grid is replaced when they come.
   const last = useRef<DaysView | null>(null)
@@ -270,8 +295,8 @@ function ThreeDaysBody({ middle, opened, onPicking }: { middle: string; opened: 
       {view ? (
         <>
           {/* Some column shows the strip of energy (D500) – the legend of its shades stands over the columns. */}
-          {view.days.some((d) => hasEnergy(d.energy)) && <EnergyStripLegend />}
-          <DayGrid key={view.days[0]?.date} days={seen.days} from={view.from} to={view.to} ppm={THREE_DAYS_PPM} mode="3days" openCard={null} onCardOpened={() => undefined} opened={opened} onPicking={onPicking} allDays={view.days} reserveAction={regenDayAction} />
+          {view.days.some((d) => hasEnergy(d.energy)) && <EnergyStripLegend slot={legendSlot} />}
+          <DayGrid key={view.days[0]?.date} days={seen.days} from={view.from} to={view.to} ppm={ppm} mode="3days" openCard={null} onCardOpened={() => undefined} opened={opened} onPicking={onPicking} allDays={view.days} reserveAction={regenDayAction} />
         </>
       ) : (
         <span className="text-[12.5px] text-muted" data-testid="three-loading">
