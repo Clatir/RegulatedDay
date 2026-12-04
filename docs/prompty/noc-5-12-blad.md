@@ -51,5 +51,6 @@ ani przy którym działaniu – ustal to z kodu i testów.
   Dla każdej zmiany widocznej (tekst dymka, zachowanie) makieta **primary** i **secondary** obok siebie, w wyglądzie
   aplikacji (ciemny „Pokój lo-fi”, Outfit/DM Mono).
 - Ten sam skrót tekstem w `docs/noc-5-12/sesja-b.md` (link do raportu, PR, wersja, testy, uwagi na później), commit i
-  push na swoją gałąź do 6:30. Trzecia sesja złoży z tego raport zbiorczy.
+  push na swoją gałąź (`claude/blok-nie-ma`) do 6:30 – sesja A o 6:45 czyta ten plik do raportu zbiorczego; nazwy
+  gałęzi i ścieżki nie zmieniaj.
 - Po 7:00 pracuj dalej do końca okna i dopisuj zmiany do raportu i pliku.

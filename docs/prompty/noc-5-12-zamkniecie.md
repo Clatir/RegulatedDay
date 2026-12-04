@@ -50,5 +50,9 @@ do potwierdzenia rano. Zasady z `CLAUDE.md` i skill `etap` obowiązują poza pau
   decyzje przyjęte bez pytania, **alternatywy** każdej z nich. Dla każdej kwestii wizualnej makieta **primary**
   (wybrana) i **secondary** (alternatywy) obok siebie, w wyglądzie aplikacji (ciemny „Pokój lo-fi”, Outfit/DM Mono).
 - Ten sam skrót tekstem w `docs/noc-5-12/sesja-a.md` (link do raportu, PR, wersja, testy, czas, uwagi na później),
-  commit i push na swoją gałąź do 6:30. Trzecia sesja złoży z tego raport zbiorczy.
+  commit i push na swoją gałąź do 6:30.
+- **Raport zbiorczy (6:45):** `git fetch origin claude/blok-nie-ma`, przeczytaj `docs/noc-5-12/sesja-b.md` z tej gałęzi
+  (`git show origin/claude/blok-nie-ma:docs/noc-5-12/sesja-b.md`) i dodaj do swojego raportu graficznego pierwszą
+  stronę „Noc 4→5.12 – obie sesje”: obie części (A i B) z linkami do PR, wersji i raportu B. Jeśli pliku B nie ma –
+  napisz to wprost na tej stronie. Gotowe do 7:00; link do raportu zbiorczego dopisz do `docs/noc-5-12/sesja-a.md`.
 - Po 7:00 pracuj dalej do końca okna i dopisuj zmiany do raportu i pliku.
