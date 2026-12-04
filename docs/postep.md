@@ -103,6 +103,12 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 25. **1.51.0 – telefon sam pobiera część webową (D833, D905, T4500–T4547): WYDANE** 4.12 (PR #132; wydanie z `phone-web.json` i `Regulated-Day-web.zip`, źródło AltStore 1.51.0). Testy Swift i aktualizacja w symulatorze zielone za pierwszym razem. Przeglądy xhigh r1–r5, skrypt kluczy uproszczony (T4547).
     Kopia klucza prywatnego w Pobranych\RD-klucze – użytkownik ma przenieść i usunąć. **Czeka na:** odbiór TEL-10, TEL-11, TEL-12 (12.2 po następnym wydaniu). Drzewa `w149`, `wupd` usunięte.
 
+26. **Zgłoszone 4.12 – do zrobienia (po pomysłach na lżejsze zamknięcie dnia):** (a) błąd: przy „Zamknij dzień” i innych
+    działaniach czasem komunikat w rodzaju „tego bloku już nie ma” – kandydaci: `BLOCK_GONE` w `src/main/widget.ts`,
+    „tego wiersza już nie ma” w `src/main/data/folder.ts` (odpowiedź rytuału na nieaktualny wiersz), `hub.ts:1114`;
+    najpierw odtworzyć i ustalić, który; (b) mniej klikania w rytuale zamknięcia (odczuwany koszt, „Zadanie zrobione?”) –
+    pomysły przedstawione użytkownikowi 4.12, wybór czeka na odpowiedź.
+
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
   niżej „Wszystkie punkty” – pełny opis każdego nieodebranego według etapu i numeru, z wersją przy nagłówku. Odebrany
