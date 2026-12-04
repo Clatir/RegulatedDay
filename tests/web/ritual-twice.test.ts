@@ -1,0 +1,247 @@
+// @vitest-environment jsdom
+/**
+ * „Tego wiersza już nie ma” (D940–D942, T5202): a second click on what the first one already did – a double click, an impatient repeat, the
+ * same done on another device – is no error. The ritual and the morning's list of days not closed take one click at a time for a row (a day):
+ * the row is grey and takes no clicks until the list is read again; a refusal of a row gone (`gone`) or a day closed (`closed`) is said in a
+ * grey toast that goes by itself, never the red one that stays (D72 – nothing for you to put right).
+ */
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { CloseResult, TimerResult, UnclosedDay } from '@shared/api'
+import type { RitualRow, RitualView } from '@shared/engine/ritual'
+import { rdFrom } from '@shared/model/rd'
+import { DEFAULT_SETTINGS } from '@shared/model/settings'
+import { RitualPanel } from '@renderer/features/ritual/RitualPanel'
+import { UnclosedDays } from '@renderer/features/ritual/UnclosedDays'
+import type { DayModel } from '@renderer/store/day'
+import { useData } from '@renderer/store/data'
+import { useUi } from '@renderer/store/ui'
+
+const DAY = '2026-11-13'
+// Literal words (not the constants): the test says what you read.
+const ROW_GONE = 'Tego wiersza nie ma już na liście – nic nie trzeba robić.'
+const DAY_CLOSED = 'Ten dzień jest już zamknięty.'
+const ROW_GONE_REFUSAL: TimerResult = { ok: false, why: 'tego wiersza już nie ma', confirm: null, code: 'gone' } as TimerResult
+
+const skipped = { id: `ritual:${DAY}:skipped:z1`, kind: 'skipped', block: 'z1', fixed: false, from: 360, to: 390, used: null, afterClose: false } as unknown as RitualRow
+const view = (rows: RitualRow[], closed: RitualView['closed'] = null): RitualView => ({ rows, effects: {}, asWritten: { changes: [], forecast: false }, closed, felt: [] })
+const model = { date: DAY, ctx: { date: DAY, plan: [], snapshot: { settings: { sessions: [] }, blocks: [] } }, state: { facts: { blocks: new Map() }, now: 0 } } as unknown as DayModel
+const names = { rd: rdFrom({}), settings: DEFAULT_SETTINGS, routines: [], requests: [] }
+
+beforeAll(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+})
+
+let root: Root | null = null
+let host: HTMLElement | null = null
+afterEach(() => {
+  act(() => root?.unmount())
+  host?.remove()
+  root = null
+  host = null
+  useUi.setState({ toasts: [], unclosedSkipped: null })
+  useData.setState({ view: undefined })
+})
+
+const flush = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))))
+const el = (testId: string) => host!.querySelector<HTMLElement>(`[data-testid="${testId}"]`)
+const toasts = () => useUi.getState().toasts.map((t) => ({ kind: t.kind, text: t.text }))
+
+function deferred<T>() {
+  let resolve!: (v: T) => void
+  const promise = new Promise<T>((r) => (resolve = r))
+  return { promise, resolve }
+}
+
+async function render(node: ReturnType<typeof createElement>) {
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  await act(async () => root!.render(node))
+  await flush()
+}
+
+/** The ritual over a window whose main process answers as the folder does: the first answer takes the row, a second finds it gone. */
+async function panel(rows: RitualRow[] = [skipped]) {
+  let now = rows
+  let closed: RitualView['closed'] = null
+  const rd = {
+    ritual: vi.fn(async () => view(now, closed)),
+    casesRitual: vi.fn(async () => ({ back: [], questions: [], someday: null })),
+    ritualAnswer: vi.fn(async (_d: string, row: string): Promise<TimerResult> => {
+      if (!now.some((r) => r.id === row)) return ROW_GONE_REFUSAL
+      now = now.filter((r) => r.id !== row)
+      return { ok: true, why: null, confirm: null }
+    }),
+    closeDay: vi.fn(async (): Promise<CloseResult> => {
+      if (closed) return { ok: false, why: 'ten dzień jest już zamknięty', confirm: null, code: 'closed', written: [] } as CloseResult
+      closed = { at: 900, how: 'ritual' }
+      return { ok: true, why: null, confirm: null, written: ['pca-1'] }
+    }),
+    undoClose: vi.fn(async (): Promise<TimerResult> => ({ ok: true, why: null, confirm: null }))
+  }
+  ;(window as unknown as { rd: unknown }).rd = rd
+  await render(createElement(RitualPanel, { model, names }))
+  return rd
+}
+
+describe('rytuał: drugie kliknięcie w to samo (D940–D942)', () => {
+  it('dwa szybkie kliknięcia „Nie było”: jedno wywołanie procesu głównego, żadnego dymka, wiersz znika', async () => {
+    const rd = await panel()
+    const cancel = el('ritual-skipped-cancel-z1')!
+    await act(async () => {
+      cancel.click()
+      cancel.click()
+    })
+    await flush()
+    expect(rd.ritualAnswer).toHaveBeenCalledTimes(1)
+    expect(toasts()).toEqual([])
+    expect(el('ritual-skipped-cancel-z1')).toBeNull()
+  })
+
+  it('wiersz w czasie zapisu wyszarzony i bez kliknięć – aż do nowego odczytu listy (nie tylko do odpowiedzi)', async () => {
+    const rd = await panel()
+    const answered = deferred<TimerResult>()
+    const read = deferred<RitualView>()
+    rd.ritualAnswer.mockImplementationOnce(() => answered.promise)
+    await act(async () => void el('ritual-skipped-cancel-z1')!.click())
+    const li = () => host!.querySelector<HTMLElement>('[data-testid="ritual-row-skipped"]')!
+    expect(li().getAttribute('aria-busy')).toBe('true')
+    expect(li().className).toContain('pointer-events-none')
+    // The answer came, the list is being read: still one click at a time.
+    rd.ritual.mockImplementationOnce(() => read.promise)
+    await act(async () => answered.resolve({ ok: true, why: null, confirm: null }))
+    await act(async () => void el('ritual-skipped-happened-z1')!.click())
+    expect(rd.ritualAnswer).toHaveBeenCalledTimes(1)
+    expect(li().getAttribute('aria-busy')).toBe('true')
+    await act(async () => read.resolve(view([skipped])))
+    await flush()
+    // Read again (here the row stays – the answer of another device took nothing): free again.
+    expect(li().getAttribute('aria-busy')).toBeNull()
+    await act(async () => void el('ritual-skipped-happened-z1')!.click())
+    await flush()
+    expect(rd.ritualAnswer).toHaveBeenCalledTimes(2)
+  })
+
+  it('odmowa „tego wiersza już nie ma” (kod gone): szary dymek, który znika sam – nigdy czerwony', async () => {
+    const rd = await panel()
+    rd.ritualAnswer.mockResolvedValueOnce(ROW_GONE_REFUSAL)
+    await act(async () => void el('ritual-skipped-cancel-z1')!.click())
+    await flush()
+    expect(toasts()).toEqual([{ kind: 'info', text: ROW_GONE }])
+    expect(useUi.getState().toasts[0]!.ms).toBeGreaterThan(0)
+  })
+
+  it('inna odmowa (bez kodu) – jak dotąd czerwona, ze słowami procesu głównego', async () => {
+    const rd = await panel()
+    rd.ritualAnswer.mockResolvedValueOnce({ ok: false, why: 'tego wyboru nie ma w tym wierszu', confirm: null })
+    await act(async () => void el('ritual-skipped-cancel-z1')!.click())
+    await flush()
+    expect(toasts()).toEqual([{ kind: 'error', text: 'tego wyboru nie ma w tym wierszu' }])
+  })
+
+  it('„Zamknij dzień” dwa razy szybko: jedno zamknięcie; przycisk wyłączony w czasie zapisu', async () => {
+    const rd = await panel([])
+    const closing = deferred<CloseResult>()
+    rd.closeDay.mockImplementationOnce(() => closing.promise)
+    const close = el('ritual-close')!
+    await act(async () => {
+      close.click()
+      close.click()
+    })
+    expect(rd.closeDay).toHaveBeenCalledTimes(1)
+    expect((el('ritual-close') as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => closing.resolve({ ok: true, why: null, confirm: null, written: ['pca-1'] }))
+    await flush()
+    expect(toasts().filter((t) => t.kind === 'error')).toEqual([])
+  })
+
+  it('„Zamknij dzień” z kodem closed (zamknięty gdzie indziej): szary „Ten dzień jest już zamknięty.”', async () => {
+    const rd = await panel([])
+    rd.closeDay.mockResolvedValueOnce({ ok: false, why: 'ten dzień jest już zamknięty', confirm: null, code: 'closed', written: [] } as CloseResult)
+    await act(async () => void el('ritual-close')!.click())
+    await flush()
+    expect(toasts()).toEqual([{ kind: 'info', text: DAY_CLOSED }])
+  })
+
+  it('potwierdzenie z wierszami bez wyboru: „Zamknij dzień” (ritual-close-confirm) wyłączony w czasie zapisu', async () => {
+    const rd = await panel()
+    const closing = deferred<CloseResult>()
+    rd.closeDay.mockImplementationOnce(() => closing.promise)
+    await act(async () => void el('ritual-close')!.click())
+    const confirm = el('ritual-close-confirm')!
+    await act(async () => {
+      confirm.click()
+      confirm.click()
+    })
+    expect(rd.closeDay).toHaveBeenCalledTimes(1)
+    expect((el('ritual-close') as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => closing.resolve({ ok: true, why: null, confirm: null, written: ['pca-1'] }))
+    await flush()
+  })
+})
+
+describe('niezamknięte dni rano: drugie kliknięcie w ten sam dzień (D940–D942)', () => {
+  const work = { id: `ritual:${DAY}:workEnd`, kind: 'workEnd', end: 600, confirmed: false, explain: null, afterClose: false } as unknown as RitualRow
+  const day: UnclosedDay = { date: DAY, presence: true, closed: false, ritual: view([work]) }
+
+  async function list() {
+    let open = [day]
+    const rd = {
+      unclosedDays: vi.fn(async () => open),
+      closeDay: vi.fn(async (): Promise<CloseResult> => {
+        if (!open.length) return { ok: false, why: 'ten dzień jest już zamknięty', confirm: null, code: 'closed', written: [] } as CloseResult
+        open = []
+        return { ok: true, why: null, confirm: null, written: ['pca-7'] }
+      }),
+      ritualAnswer: vi.fn(async (): Promise<TimerResult> => ROW_GONE_REFUSAL),
+      undoClose: vi.fn(async (): Promise<TimerResult> => ({ ok: true, why: null, confirm: null }))
+    }
+    ;(window as unknown as { rd: unknown }).rd = rd
+    await render(createElement(UnclosedDays))
+    return rd
+  }
+
+  it('„Wolne” dwa razy szybko: jedno zamknięcie, bez czerwonego dymka', async () => {
+    const rd = await list()
+    const free = el(`unclosed-free-${DAY}`)!
+    await act(async () => {
+      free.click()
+      free.click()
+    })
+    await flush()
+    expect(rd.closeDay).toHaveBeenCalledTimes(1)
+    expect(toasts().filter((t) => t.kind === 'error')).toEqual([])
+  })
+
+  it('dzień w czasie zapisu wyszarzony i bez kliknięć – „Wolne” po „Jak zapisano” tego dnia nic nie robi, aż lista się odczyta', async () => {
+    const rd = await list()
+    const read = deferred<UnclosedDay[]>()
+    rd.unclosedDays.mockImplementationOnce(() => read.promise)
+    await act(async () => void el(`unclosed-aswritten-${DAY}`)!.click())
+    await flush()
+    const box = el(`unclosed-${DAY}`)!
+    expect(box.getAttribute('aria-busy')).toBe('true')
+    expect(box.className).toContain('pointer-events-none')
+    await act(async () => void el(`unclosed-free-${DAY}`)!.click())
+    expect(rd.closeDay).toHaveBeenCalledTimes(1)
+    await act(async () => read.resolve([]))
+    await flush()
+    expect(el(`unclosed-${DAY}`)).toBeNull()
+  })
+
+  it('odmowy: dzień już zamknięty (closed) i wiersz, którego nie ma (gone) – szare dymki', async () => {
+    const rd = await list()
+    rd.closeDay.mockResolvedValueOnce({ ok: false, why: 'ten dzień jest już zamknięty', confirm: null, code: 'closed', written: [] } as CloseResult)
+    await act(async () => void el(`unclosed-unknown-${DAY}`)!.click())
+    await flush()
+    await act(async () => void el(`unclosed-workend-${DAY}`)!.click())
+    await flush()
+    expect(rd.ritualAnswer).toHaveBeenCalledTimes(1)
+    expect(toasts()).toEqual([
+      { kind: 'info', text: DAY_CLOSED },
+      { kind: 'info', text: ROW_GONE }
+    ])
+  })
+})

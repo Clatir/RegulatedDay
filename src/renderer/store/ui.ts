@@ -4,6 +4,7 @@
  */
 import { create } from 'zustand'
 import { classify, historyKey } from '@shared/data/paths'
+import { errorToastMessage } from '@shared/errorToast'
 import type { ShortNight } from '@shared/engine/shortNight'
 import type { Answer } from '@shared/model/events'
 import type { PlanBlock } from '@shared/model/plan'
@@ -270,6 +271,22 @@ export function closeToast(id: number): void {
 
 /** The most messages standing at once. */
 const TOASTS_MAX = 4
+
+/** T5203: the same words of a red toast reach main.log at most once in this time (ms). */
+const ERROR_TRACE_MS = 1000
+/** When each words of a red toast were said to the console last. */
+const errorTraced = new Map<string, number>()
+
+/** T5203: a red toast said to the window's console with its mark and the screen – the main process writes it to main.log (`errorToastLine`). */
+function traceError(text: string): void {
+  const now = Date.now()
+  const last = errorTraced.get(text)
+  if (last != null && now - last < ERROR_TRACE_MS) return
+  if (errorTraced.size > 50) for (const [k, at] of errorTraced) if (now - at >= ERROR_TRACE_MS) errorTraced.delete(k)
+  errorTraced.set(text, now)
+  console.warn(errorToastMessage(useUi.getState().page, text))
+}
+
 /** An error without an action stays until „×” closes it (UX18); `ms` 0. */
 const pinned = (t: Pick<Toast, 'kind' | 'ms' | 'action'>): boolean => t.kind === 'error' && t.ms === 0 && !t.action
 /** What the limit may take away: an ordinary message without an action – never an error that stays (only „×” closes it) nor a „Cofnij” (it has its 10 s). */
@@ -284,6 +301,7 @@ const droppable = (t: Toast): boolean => !t.action && !pinned(t)
  * stays and a message with an action are never dropped (the stack is longer then, for a while).
  */
 export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, action?: Toast['action'], timed = false): number {
+  if (kind === 'error') traceError(text)
   const same = action ? undefined : useUi.getState().toasts.find((t) => t.text === text && t.kind === kind && !t.action)
   const stays = kind === 'error' && !action && !timed
   // An error that stays is never made to go by the same words as a refusal.

@@ -11,13 +11,16 @@
 import { useEffect, useState } from 'react'
 import type { UnclosedDay } from '@shared/api'
 import type { RitualRow } from '@shared/engine/ritual'
+import type { ResultCode } from '@shared/engine/timer'
 import { atOf, gridOf } from '@shared/engine/grid'
 import { countLabel, logicalClock, plDate } from '@shared/format'
 import type { CloseHow } from '@shared/model/events'
 import { logicalMinuteOf } from '@shared/time/day'
 import { weekday } from '@shared/time/zone'
 import { useData } from '../../store/data'
+import { cx } from '../../components/ui'
 import { openDay, skipUnclosed, toast, undoToast, useUi } from '../../store/ui'
+import { sayRefused, useKeyGuard, useReadWaiters } from './answerGuard'
 import { DayTime, typedOf, useTypedTime } from './dayTime'
 import { effectText } from './RitualPanel'
 
@@ -53,16 +56,22 @@ export function UnclosedDays() {
   const time = useTypedTime()
   // A read that fails keeps the days read before and says so – the section never vanishes quietly (A6-09).
   const [failed, setFailed] = useState(false)
+  // D940 (T5202, T5204): one action at a time for a day, held until the list is read again (the days are counted long – each day's ritual).
+  const guard = useKeyGuard()
+  const waiters = useReadWaiters()
   useEffect(() => {
     let alive = true
+    const read = waiters.begin()
     window.rd
       .unclosedDays()
       .then((d) => alive && (setDays(d), setFailed(false)))
       .catch(() => alive && setFailed(true))
+      .finally(read.end)
     return () => {
       alive = false
+      read.drop()
     }
-  }, [stamp, tick])
+  }, [stamp, tick, waiters])
   if (skipped) return null
   if (!days.length)
     return failed ? (
@@ -73,24 +82,30 @@ export function UnclosedDays() {
         </button>
       </section>
     ) : null
-  const run = async (what: () => Promise<{ ok: boolean; why: string | null }>) => {
+  /** What an action answered said, the list read again; `wait` – answered once it is read (T5204: the guard of the day holds until then). */
+  const run = async (what: () => Promise<{ ok: boolean; why: string | null; code?: ResultCode }>, wait = false) => {
     setEditing(null)
     try {
       const r = await what()
-      if (!r.ok && r.why) toast(r.why, 'error')
+      // D941, D942: a row or the day already so – grey, never an error.
+      if (!r.ok) sayRefused(r)
     } catch (e) {
       toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
     }
+    const read = wait ? waiters.wait() : null
     setTick((x) => x + 1)
+    await read
   }
+  /** An action of the day `date` – one at a time for a day (D940); the toast's „Cofnij” goes by `run`, as before. */
+  const once = (date: string, what: () => Promise<{ ok: boolean; why: string | null; code?: ResultCode }>) => guard.run(date, () => run(what, true))
   const close = (date: string, how: MorningClose) =>
-    run(async () => {
+    once(date, async () => {
       const r = await window.rd.closeDay(date, how)
       // „Cofnij” (D468) undoes the events of this close (their ids, T1081); a refusal is said as the others are.
       if (r.ok) offerUndo(date, how, r.written, run)
       return r
     })
-  const answer = (date: string, row: string, choice: string, value: number | null = null) => run(() => window.rd.ritualAnswer(date, row, choice, value))
+  const answer = (date: string, row: string, choice: string, value: number | null = null) => once(date, () => window.rd.ritualAnswer(date, row, choice, value))
   const clockOf = (date: string, idx: number) => logicalClock(logicalMinuteOf(date, atOf(gridOf(date), idx)))
 
   /** „Pracowałem do …” / „Projekt do …”: the time set in the field, written by „Zapisz”. */
@@ -146,8 +161,10 @@ export function UnclosedDays() {
         const end = work && work.kind === 'workEnd' && !work.confirmed ? work : null
         const effect = effectText(d.ritual.asWritten)
         const explainFrom = end?.explain ? atOf(gridOf(d.date), end.explain.from) : null
+        // D940: while an action of the day is saved and the list read again – grey, no clicks.
+        const held = guard.busy.has(d.date)
         return (
-          <div key={d.date} className="flex flex-col gap-1" data-testid={`unclosed-${d.date}`}>
+          <div key={d.date} className={cx('flex flex-col gap-1', held && 'pointer-events-none opacity-60')} aria-busy={held || undefined} data-testid={`unclosed-${d.date}`}>
             <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
               <span className="min-w-[170px] font-medium">{title}</span>
               {end && (

@@ -8,6 +8,7 @@
 import { BrowserWindow } from 'electron'
 import { minimumSize, windowBounds } from '@shared/bounds'
 import type { WindowPlace } from '@shared/config'
+import { errorToastLine } from '@shared/errorToast'
 import { PALETTE } from '@shared/theme'
 import { displays, primaryDisplay } from '../displays'
 import { keepOnPage } from './navigation'
@@ -23,6 +24,8 @@ export interface MainWindowDeps {
   /** A close from outside while hidden: quit the app. */
   externalClose: () => void
   log: (msg: string) => void
+  /** A line of main.log at `warn` – a red toast of the window (T5203). */
+  warn: (msg: string) => void
 }
 
 /** Main windows to maximize at their first showing (kept maximized when last closed to the tray). */
@@ -64,6 +67,11 @@ export function createMainWindow(d: MainWindowDeps): BrowserWindow {
   // Maximized at its first showing, never now: maximize() shows a hidden window – a start in the tray would open it (A4-02).
   if (d.saved?.maximized && !process.env.RD_WORK_AREA) maximizeAtShow.add(win)
   keepOnPage(win.webContents)
+  // T5203: every red toast of the window in main.log – the page says it to its console with a mark (Electron 44: the details object).
+  win.webContents.on('console-message', (e) => {
+    const line = errorToastLine(e.message)
+    if (line) d.warn(line)
+  })
   // The window keeps its own title (the identity's name), not the page's.
   win.on('page-title-updated', (e) => e.preventDefault())
   const place = () => {

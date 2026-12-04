@@ -13,6 +13,7 @@ import { atOf } from '@shared/engine/grid'
 import { useBusy } from '../../lib/busy'
 import { useEscapeLayer } from '../../lib/escape'
 import { useOutsidePointer } from '../../lib/outside'
+import { reloadData } from '../../store/data'
 import type { DayModel } from '../../store/day'
 import { useDense } from '../../store/density'
 import { toast, undoToast } from '../../store/ui'
@@ -37,8 +38,14 @@ export const confirmedText = (n: number, skipped = 0): string =>
 // T3241) – and no claim that nothing was written – the log's write takes each event on its own, a part may stand (T3244).
 export const CONFIRM_PAST_FAILED_TEXT = 'Nie potwierdzono – sprawdź oś.'
 export const UNDO_CONFIRM_PAST_FAILED_TEXT = 'Nie cofnięto – sprawdź oś.'
+/** D943: none of them offered any more (begun or confirmed elsewhere) – the axis is read again; no error, nothing for you to put right. */
+export const CONFIRM_PAST_GONE_TEXT = 'Tych bloków nie ma już do potwierdzenia – oś jest aktualna.'
 
-/** The blocks of `ids` taken as done by their plan (one write of the main process) – with one „Cofnij” in the toast. False – nothing written. */
+/**
+ * The blocks of `ids` taken as done by their plan (one write of the main process) – with one „Cofnij” in the toast. False – nothing written.
+ * D943: written or already so, the window reads the data again before it answers (as `endBlockAt`, 1.43.0) – a button of `useBusy` waits for
+ * the new view, never offering the same blocks once more.
+ */
 export async function confirmPast(date: string, ids: readonly string[]): Promise<boolean> {
   let r: Awaited<ReturnType<typeof window.rd.confirmPast>>
   try {
@@ -50,11 +57,20 @@ export async function confirmPast(date: string, ids: readonly string[]): Promise
     return false
   }
   if (!r.ok) {
-    toast(`Nie potwierdzono: ${r.why ?? 'nie udało się zapisać'}`, 'error')
+    if (r.code !== 'gone') {
+      toast(`Nie potwierdzono: ${r.why ?? 'nie udało się zapisać'}`, 'error')
+      return false
+    }
+    toast(CONFIRM_PAST_GONE_TEXT, 'info')
+    await reloadData()
     return false
   }
-  const written = [...r.written]
-  undoToast(confirmedText(r.taken.length, r.skipped.length), () => undoConfirmPast(date, written))
+  // Nothing taken – each of them happened by its plan already (a second click, another device): as you wanted it, no toast.
+  if (r.taken.length) {
+    const written = [...r.written]
+    undoToast(confirmedText(r.taken.length, r.skipped.length), () => undoConfirmPast(date, written))
+  }
+  await reloadData()
   return true
 }
 

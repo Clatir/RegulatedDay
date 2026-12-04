@@ -21,6 +21,7 @@ import { openDay, toast } from '../../store/ui'
 import { nameById, type Names } from '../plan/blockView'
 import { PersonChoice } from '../cases/CasesPage'
 import { CasesRitualPart } from '../cases/CasesRitual'
+import { sayRefused, useKeyGuard, useReadWaiters } from './answerGuard'
 import { DayTime, typedOf, useTypedTime } from './dayTime'
 import { offerUndo } from './UnclosedDays'
 
@@ -67,31 +68,41 @@ export function untouched(r: RitualRow): boolean {
 /** The day's ritual as the main process counts it, again after every change of the data and every minute. */
 /**
  * The ritual of a day, counted by the helper: read again when the data change and every minute. A count that fails keeps
- * the last good view and says so (`failed`) – the card never vanishes quietly (A6-09).
+ * the last good view and says so (`failed`) – the card never vanishes quietly (A6-09). `reload()` answers once a read begun
+ * after it ended (T5204) – an answer holds its row until the list is new (D940).
  */
-export function useRitual(date: string): [RitualView | null, () => void, boolean] {
+export function useRitual(date: string): [RitualView | null, () => Promise<void>, boolean] {
   const stamp = useData((s) => s.stamp)
   const [view, setView] = useState<RitualView | null>(null)
   const [failed, setFailed] = useState(false)
   const [tick, setTick] = useState(0)
+  const waiters = useReadWaiters()
   useEffect(() => {
     setView(null)
   }, [date])
   useEffect(() => {
     let alive = true
+    const read = waiters.begin()
     window.rd
       .ritual(date)
       .then((v) => alive && (setView(v), setFailed(false)))
       .catch(() => alive && setFailed(true))
+      .finally(read.end)
     return () => {
       alive = false
+      read.drop()
     }
-  }, [date, stamp, tick])
+  }, [date, stamp, tick, waiters])
   useEffect(() => {
     const t = setInterval(() => setTick((x) => x + 1), 60_000)
     return () => clearInterval(t)
   }, [])
-  return [view, () => setTick((x) => x + 1), failed]
+  const reload = () => {
+    const read = waiters.wait()
+    setTick((x) => x + 1)
+    return read
+  }
+  return [view, reload, failed]
 }
 
 /** The minute of the day a row belongs to (the list goes by the time of day, D318); rows without one go last. */
@@ -136,6 +147,8 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const stretchFrom = useTypedTime()
   const stretchTo = useTypedTime()
   const [confirm, setConfirm] = useState(false)
+  // D940 (T5202): one answer at a time for a row – and one close – held until the ritual is read again.
+  const guard = useKeyGuard()
   if (!view)
     return failed ? (
       <section className="flex flex-wrap items-center gap-2 rounded-lg border border-rose/40 bg-rose-soft px-4 py-3 text-[12.5px]" data-testid="ritual-failed">
@@ -152,18 +165,22 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   // A block taken out of the plan after it began (D336) keeps its name – as on the axis, in the CSV and the bar.
   const naming = namingOf(model.ctx, model.state.facts)
   const name = (id: string) => nameById(id, naming, names)
-  const answer = async (row: RitualRow, choice: string, value: RitualValue = null, item: string | null = null) => {
+  const answer = (row: RitualRow, choice: string, value: RitualValue = null, item: string | null = null) => guard.run(row.id, () => answerNow(row, choice, value, item))
+  const answerNow = async (row: RitualRow, choice: string, value: RitualValue, item: string | null) => {
     setEditing(null)
     setStretch(null)
     try {
       const r = await window.rd.ritualAnswer(date, row.id, choice, value, item)
-      if (!r.ok && r.why) toast(r.why, 'error')
+      // D941: the row answered already – said in grey, never as an error.
+      if (!r.ok) sayRefused(r)
     } catch (e) {
       toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
     }
-    reload()
+    await reload()
   }
-  const close = async () => {
+  const close = () => guard.run(CLOSE_KEY, closeNow)
+  const closing = guard.busy.has(CLOSE_KEY)
+  const closeNow = async () => {
     setConfirm(false)
     try {
       const r = await window.rd.closeDay(date, 'ritual')
@@ -171,11 +188,11 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
         // The same „Zamknięto … · Cofnij” as the morning's list (D563 P1, D468): the day is among the days not closed again.
         offerUndo(date, 'ritual', r.written, undoRun)
         onClosed?.()
-      } else toast(r.why ?? 'Dzień się nie zamknął.', 'error')
+      } else sayRefused(r, r.why ?? 'Dzień się nie zamknął.')
     } catch (e) {
       toast(`Dzień się nie zamknął: ${e instanceof Error ? e.message : String(e)}`, 'error')
     }
-    reload()
+    await reload()
   }
   /** „Cofnij” of the close: its refusal said as every other, the ritual read again. */
   const undoRun = async (what: () => Promise<{ ok: boolean; why: string | null }>) => {
@@ -442,8 +459,10 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const row = (r: RitualRow) => {
     const b = body(r)
     const effect = effectText(view.effects[r.id])
+    // D940: while its answer is saved and the list read again – grey, no clicks (focus stays: the guard turns a key away too).
+    const held = guard.busy.has(r.id)
     return (
-      <li key={r.id} className="flex flex-col gap-0.5" data-testid={`ritual-row-${r.kind}`}>
+      <li key={r.id} className={cx('flex flex-col gap-0.5', held && 'pointer-events-none opacity-60')} aria-busy={held || undefined} data-testid={`ritual-row-${r.kind}`}>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="num w-[44px] shrink-0 text-[12px] text-muted">{rowAt(r) < Number.MAX_SAFE_INTEGER ? t(rowAt(r)) : ''}</span>
           <span className={cx('text-[13px]', untouched(r) ? 'text-fg' : 'text-muted')}>{b.text}</span>
@@ -505,12 +524,12 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
               <button type="button" className="btn" onClick={() => setConfirm(false)} data-testid="ritual-close-back">
                 Wróć
               </button>
-              <button type="button" className="btn btn-accent" onClick={() => void close()} data-testid="ritual-close-confirm">
+              <button type="button" className="btn btn-accent" disabled={closing} onClick={() => void close()} data-testid="ritual-close-confirm">
                 Zamknij dzień
               </button>
             </>
           ) : (
-            <button type="button" className="btn btn-accent" onClick={() => (left ? setConfirm(true) : void close())} data-testid="ritual-close">
+            <button type="button" className="btn btn-accent" disabled={closing} onClick={() => (left ? setConfirm(true) : void close())} data-testid="ritual-close">
               Zamknij dzień
             </button>
           )}
@@ -529,6 +548,9 @@ function toggled(s: Set<string>, id: string): Set<string> {
 
 /** What the „✓” of a row says (F5): the row stays as it is written – nothing changes in it. */
 const OK_LABEL = 'Zgadza się'
+
+/** The key of „Zamknij dzień” in the guard of the card (rows have their ids). */
+const CLOSE_KEY = 'close'
 
 function Act({ onClick, children, testId, pressed, label }: { onClick: () => void; children: React.ReactNode; testId?: string; pressed?: boolean; label?: string }) {
   return (

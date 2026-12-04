@@ -1378,7 +1378,8 @@ async function main(): Promise<void> {
     savePlace: (place) => void config.update({ window: place }).catch(() => undefined),
     quitting: () => quitting,
     externalClose: quitFromOutside,
-    log: (m) => log('info', m)
+    log: (m) => log('info', m),
+    warn: (m) => log('warn', m)
   })
   mainWindow.once('ready-to-show', () => {
     if (startHidden) log('info', 'start w zasobniku (uruchomienie z Windows)')

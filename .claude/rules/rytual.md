@@ -6,6 +6,8 @@ paths:
   - "tests/unit/engine/explain.test.ts"
   - "tests/unit/engine/ritual.test.ts"
   - "tests/fs/ritual.test.ts"
+  - "src/renderer/features/ritual/answerGuard.ts"
+  - "tests/web/ritual-twice.test.ts"
 ---
 
 # Czas do wyjaśnienia, rytuał, ocena dnia (logika E6, część 1)
@@ -72,3 +74,10 @@ paths:
   `untouched`), `UnclosedDays` (rano, `undoToast` „Zamknięto … · Cofnij” – `closedToastText`, `dayTitle`; toast jest globalny, więc przeżywa „Pomiń” i zmianę ekranu; limit 4 dymków świadomy; „Pomiń” listy = `useUi.unclosedSkipped` (dzień logiczny z `view.today`, B5 D563) – po zmianie ekranu lista nie wraca, następnego dnia tak); IPC `ritual`, `ritualAnswer`,
   `closeDay`, `undoClose`, `unclosedDays` (hub). Odczuwany koszt –
   zdarzenie `cost.felt` (`feltRows`); do propozycji kosztów wchodzi z ekranem kalibracji (T505).
+- Drugie kliknięcie w to samo (D940–D942, T5200–T5202, T5204): okno pokazuje stan sprzed chwili, więc odpowiedź wiersza i „Zamknij dzień” idą
+  przez `answerGuard.ts` `useKeyGuard` (karta: klucz `row.id` / `'close'`, rano – data dnia; zajętość z refa, nie ze stanu – drugi klik dwukliku
+  jest przed renderem) i trzymają do końca ponownego odczytu (`ReadWaiters`: `useRitual` `reload()` i lista rano zwracają obietnicę); wiersz / dzień
+  `aria-busy` + `pointer-events-none opacity-60` (bez `inert` – fokus zostaje), przyciski zamknięcia `disabled`. Odmowy z kodem (`dayAction` przyjmuje
+  `DayRefusal`): `gone` – wiersza nie ma (`detail` z id wierszy tylko do logu), `closed` – dzień zamknięty; `sayRefused` – szary `ROW_GONE_TEXT` /
+  `DAY_CLOSED_TEXT`, inne odmowy czerwone jak dotąd. „Cofnij” z dymka rano (`run`) – poza blokadą i bez czekania na odczyt (w `act` testów czekanie
+  na efekt wewnątrz wywołania to zakleszczenie). Każda odmowa działań dnia w hubie – `info` „działanie dnia odrzucone: …” (`dayRefusalLine`, T5201).

@@ -14,7 +14,8 @@ import { rdFrom } from '@shared/model/rd'
 import type { PlanBlock } from '@shared/model/plan'
 import { CompactContext } from '@renderer/components/compact'
 import { useDensity } from '@renderer/store/density'
-import { CONFIRM_PAST_FAILED_TEXT, CONFIRM_PAST_KEPT_TEXT, CONFIRM_PAST_TEXT, ConfirmPast, confirmPast, confirmPastShort, pastOffered, UNDO_CONFIRM_PAST_FAILED_TEXT, undoConfirmPast } from '@renderer/features/today/ConfirmPast'
+import { ERROR_TOAST_MARK } from '@shared/errorToast'
+import { CONFIRM_PAST_FAILED_TEXT, CONFIRM_PAST_GONE_TEXT, CONFIRM_PAST_KEPT_TEXT, CONFIRM_PAST_TEXT, ConfirmPast, confirmPast, confirmPastShort, pastOffered, UNDO_CONFIRM_PAST_FAILED_TEXT, undoConfirmPast } from '@renderer/features/today/ConfirmPast'
 import { useEscapeLayer } from '@renderer/lib/escape'
 import type { DayModel } from '@renderer/store/day'
 import { useUi } from '@renderer/store/ui'
@@ -43,12 +44,17 @@ beforeAll(() => {
 })
 afterAll(() => removeEscape?.())
 const rd = {
-  confirmPast: vi.fn(async (_day: string, ids: string[]) => ({ ok: true, why: null, confirm: null, written: ids.flatMap((id) => [`${id}-s`, `${id}-e`]), taken: ids, skipped: [] as string[] })),
-  undoConfirmPast: vi.fn(async () => ({ ok: true, why: null, confirm: null, restored: ['a'], kept: [] as string[] }))
+  confirmPast: vi.fn(async (_day: string, ids: string[]): Promise<Awaited<ReturnType<RdApi['confirmPast']>>> => ({ ok: true, why: null, confirm: null, written: ids.flatMap((id) => [`${id}-s`, `${id}-e`]), taken: ids, skipped: [] as string[] })),
+  undoConfirmPast: vi.fn(async () => ({ ok: true, why: null, confirm: null, restored: ['a'], kept: [] as string[] })),
+  // `reloadData` (1.43.0): the window reads the data again after a write – here a read that fails (nothing to lay), counted.
+  dataView: vi.fn(async () => {
+    throw new Error('bez widoku w teście')
+  })
 }
 beforeEach(() => {
   rd.confirmPast.mockClear()
   rd.undoConfirmPast.mockClear()
+  rd.dataView.mockClear()
   ;(window as unknown as { rd: Partial<RdApi> }).rd = rd as unknown as Partial<RdApi>
   useUi.setState({ toasts: [] })
 })
@@ -210,9 +216,44 @@ describe('„Potwierdź minione wg planu” (D655)', () => {
       expect(useUi.getState().toasts.at(-1)!.text).toBe(UNDO_CONFIRM_PAST_FAILED_TEXT)
       expect(UNDO_CONFIRM_PAST_FAILED_TEXT).toBe('Nie cofnięto – sprawdź oś.')
       expect(useUi.getState().toasts.some((t) => t.text.includes('Error invoking') || t.text.includes('spróbuj za chwilę') || t.text.includes('nic nie zapisano'))).toBe(false)
-      expect(warn).toHaveBeenCalledTimes(2)
+      // The place's own warnings (the red toasts' traces – T5203 – aside).
+      expect(warn.mock.calls.filter((c) => !String(c[0]).startsWith(ERROR_TOAST_MARK))).toHaveLength(2)
     } finally {
       warn.mockRestore()
     }
+  })
+
+  it('D943: po zapisie okno czyta dane od razu (`reloadData`) – przycisk czeka na nowy widok; „już potwierdzone” (puste `taken`) – bez dymka', async () => {
+    await expect(confirmPast(DATE, ['a'])).resolves.toBe(true)
+    expect(rd.dataView).toHaveBeenCalledTimes(1)
+    useUi.setState({ toasts: [] })
+    rd.confirmPast.mockResolvedValueOnce({ ok: true, why: null, confirm: null, written: [], taken: [], skipped: ['a'] })
+    await expect(confirmPast(DATE, ['a'])).resolves.toBe(true)
+    expect(useUi.getState().toasts).toEqual([])
+    expect(rd.dataView).toHaveBeenCalledTimes(2)
+  })
+
+  it('D943: odmowa z kodem gone (blok zaczęty gdzie indziej, potwierdzony innym kliknięciem) – szary dymek, oś czytana od nowa', async () => {
+    rd.confirmPast.mockResolvedValueOnce({ ok: false, why: 'tych bloków nie ma już do potwierdzenia', confirm: null, code: 'gone', written: [], taken: [], skipped: [] })
+    await expect(confirmPast(DATE, ['a'])).resolves.toBe(false)
+    expect(useUi.getState().toasts.map((t) => ({ kind: t.kind, text: t.text }))).toEqual([{ kind: 'info', text: 'Tych bloków nie ma już do potwierdzenia – oś jest aktualna.' }])
+    expect(CONFIRM_PAST_GONE_TEXT).toBe('Tych bloków nie ma już do potwierdzenia – oś jest aktualna.')
+    expect(rd.dataView).toHaveBeenCalledTimes(1)
+    // Another refusal – as before, red, with the main process's words.
+    useUi.setState({ toasts: [] })
+    rd.confirmPast.mockResolvedValueOnce({ ok: false, why: 'potwierdzić wg planu można tylko dzisiejsze bloki', confirm: null, written: [], taken: [], skipped: [] })
+    await expect(confirmPast(DATE, ['a'])).resolves.toBe(false)
+    expect(useUi.getState().toasts.map((t) => t.kind)).toEqual(['error'])
+  })
+
+  it('D943: przycisk wyłączony aż do nowego widoku (nie tylko do odpowiedzi procesu głównego)', async () => {
+    let read!: () => void
+    rd.dataView.mockImplementationOnce(() => new Promise((_, no) => (read = () => no(new Error('bez widoku')))))
+    await mount(model('12:00'))
+    await click(q('confirm-past')!)
+    expect(rd.confirmPast).toHaveBeenCalledTimes(1)
+    expect(q('confirm-past')!.hasAttribute('disabled')).toBe(true)
+    await act(async () => read())
+    expect(q('confirm-past')!.hasAttribute('disabled')).toBe(false)
   })
 })
