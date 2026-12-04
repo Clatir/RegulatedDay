@@ -2,6 +2,8 @@
 // fewer empty strips (paddings, gaps, empty states), nothing disappears; „Zwykła” = the sizes of 1.49.0. Heights and paddings are measured on both densities.
 // Run after `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit.
 import { expect, test, type Page } from '@playwright/test'
+import { placeLogical } from '../../src/shared/time/day'
+import { addDays } from '../../src/shared/time/zone'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 import { touchHeight } from './touch'
 
@@ -13,9 +15,32 @@ let srv: PhoneServer
 
 type Dens = 'dense' | 'normal'
 
-async function open(page: Page, kept: Dens): Promise<void> {
+/** Frozen days with a log each and their grades – what the game (Pokój) counts, as a computer writes them (`screens.spec.ts`). */
+function seedFrozenDays(days: string[]): void {
+  const grades: string[] = []
+  for (const day of days) {
+    const lines: string[] = []
+    let n = 0
+    const ev = (k: string, dom: string, at: number, extra: Record<string, unknown> = {}) => lines.push(JSON.stringify({ id: `seed-${day}-${n}`, c: 'seed', n: n++, t: at, l: at, v: 1, day, dom, k, at, ...extra }))
+    ev('presence.first', 'meta', placeLogical(day, 7 * 60))
+    ev('energy.checkin', 'energy', placeLogical(day, 8 * 60), { answers: { head: [1, 1], emotions: [1, 1], senses: [1, 1], body: [1, 1] } })
+    grades.push(JSON.stringify({ day, at: placeLogical(addDays(day, 2), 9 * 60), v: 1, how: 'ready', know: { seed: n - 1 }, missing: [], grade: { boundary: 'kept', free: false, closed: 'ritual', dayType: 'zwykly' } }))
+    srv.drive.put(`${FOLDER}/log/${day.slice(0, 4)}/${day}/seed.jsonl`, lines.join('\n') + '\n')
+  }
+  srv.drive.put(`${FOLDER}/grades/${days[0]!.slice(0, 4)}/seed.jsonl`, grades.join('\n') + '\n')
+}
+
+async function open(page: Page, kept: Dens, frozen = false): Promise<void> {
   srv = await startPhoneServer()
-  seedDrive(srv.drive, FOLDER, { today: [{ id: 'shop', categoryId: 'inne', name: 'Zakupy', startMin: 20 * 60, durationMin: 45, fixed: false, origin: 'user' }] }, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' })
+  const { today } = seedDrive(srv.drive, FOLDER, { today: [{ id: 'shop', categoryId: 'inne', name: 'Zakupy', startMin: 20 * 60, durationMin: 45, fixed: false, origin: 'user' }] }, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' })
+  if (frozen) {
+    seedFrozenDays([addDays(today, -4), addDays(today, -3), addDays(today, -2)])
+    // The game counts from a day the settings file names (the computer writes it once): without it the phone shows only „Gra zacznie liczyć dni od jutra”.
+    const rel = `${FOLDER}/rd.json`
+    const item = Array.from(srv.drive.items.values()).find((i) => i.name === 'rd.json' && i.data)!
+    const rd = JSON.parse(new TextDecoder().decode(item.data!)) as Record<string, unknown>
+    srv.drive.put(rel, JSON.stringify({ ...rd, gameFrom: addDays(today, -6), ritualFrom: addDays(today, -6) }, null, 2))
+  }
   await page.addInitScript((cfg) => void ((window as unknown as { __RD_PHONE_TEST__: unknown }).__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
   await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [KEY, kept])
   page.on('pageerror', (e) => console.error('pageerror', e))
@@ -83,6 +108,9 @@ for (const d of ['dense', 'normal'] as const) {
     const left = (await page.getByTestId('phone-change-folder').boundingBox())!
     const y = left.y + left.height / 2
     expect(await page.evaluate(([x, y]) => document.elementFromPoint(x as number, y as number)?.closest('[data-testid="phone-change-folder"]') != null, [left.x + left.width - 1, y] as const)).toBe(true)
+    // The switch is not a button of the screen: 18 px with its 44 px label (D901 – never a 32 px square).
+    expect(await height(page, '[data-testid="phone-notify"]'), 'the switch').toBe(18)
+    expect(await page.getByTestId('phone-notify').evaluate((el) => el.getBoundingClientRect().width), 'the switch').toBe(32)
     // The radios of the segmented controls stay 44 px (T4941).
     expect(await height(page, '[data-testid="phone-density-pick"] [role="radio"]')).toBeGreaterThanOrEqual(43.5)
     // All of it is still there: the sections by their headings.
@@ -116,24 +144,30 @@ for (const d of ['dense', 'normal'] as const) {
     const little = await px(page, '[data-testid="stats-too-little"]', 'padding-top')
     expect(little, 'Statystyki: the empty state’s padding').toBe(by(16, 40))
     await screen(page, 'Control+8', 'page-room')
-    // Pokój without the game's days: the empty state. The page's own box (it stands only with the game's data) is measured on a copy with its classes.
+    // Pokój without the game's days: the empty state.
     expect(await px(page, '[data-testid="page-room"] [data-empty]', 'padding-top'), 'Pokój: the empty state’s padding').toBe(by(16, 40))
-    const room = await page.evaluate(() => {
-      const el = document.createElement('div')
-      el.className = 'flex flex-col gap-3 p-4 phone:p-3'
-      el.dataset.testid = 'room'
-      document.querySelector('[data-testid="page-room"]')!.append(el)
-      const s = getComputedStyle(el)
-      return { padding: parseFloat(s.paddingTop), gap: parseFloat(s.rowGap) }
-    })
-    expect(room.padding, 'Pokój: padding').toBe(by(8, 12))
-    expect(room.gap, 'Pokój: gap').toBe(by(8, 12))
     await screen(page, 'Control+9', 'page-history')
     await expect(page.getByTestId('history-empty')).toBeVisible()
     expect(await px(page, '[data-testid="history-empty"]', 'padding-top'), 'Historia: the screen’s padding').toBe(by(8, 12))
     expect(await px(page, '[data-testid="history-empty"] > [data-testid="empty-state"]', 'padding-top'), 'Historia: the empty state’s padding').toBe(by(16, 40))
     // Nothing is gone: the button of the removed ones is there with a finger's area.
-    expect(await touchHeight(page.getByRole('button', { name: /Usunięte/ }))).toBeGreaterThanOrEqual(by(43.5, 43.5))
+    expect(await touchHeight(page.getByRole('button', { name: /Usunięte/ }))).toBeGreaterThanOrEqual(43.5)
+  })
+
+  test(`Pokój z danymi (${d}): strona i odstępy ${by('gęściej', 'jak w 1.49.0')}`, async ({ page }) => {
+    await open(page, d, true)
+    await screen(page, 'Control+8', 'page-room')
+    await expect(page.getByTestId('room')).toBeVisible()
+    expect(await px(page, '[data-testid="room"]', 'padding-top'), 'Pokój: padding').toBe(by(8, 12))
+    expect(await px(page, '[data-testid="room"]', 'row-gap'), 'Pokój: gap').toBe(by(8, 12))
+  })
+
+  test(`Szukaj (${d}): pusty stan poza ekranami tego bloku bez zmian – 40 px`, async ({ page }) => {
+    await open(page, d)
+    await page.keyboard.press('Control+k')
+    await page.getByTestId('search-input').fill('zzzzqqqq')
+    await expect(page.getByTestId('search-empty')).toBeVisible()
+    expect(await px(page, '[data-testid="search-empty"]', 'padding-top'), 'Szukaj: the empty state’s padding').toBe(40)
   })
 
   test(`Szablony i Rutyny (${d}): lista, wiersze listy i przyciski ${by('gęściej', 'jak w 1.49.0')}`, async ({ page }) => {

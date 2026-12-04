@@ -270,7 +270,7 @@ html[data-phone][data-density='dense'] [data-testid='phone-settings'] > section 
 html[data-phone][data-density='dense'] [data-testid='phone-settings'] > section > .mt-3 {
   margin-top: 8px;
 }
-html[data-phone][data-density='dense'] [data-testid='phone-settings'] > section button:not([role='radio']) {
+html[data-phone][data-density='dense'] [data-testid='phone-settings'] > section button:not([role='radio']):not([role='switch']) {
   height: 32px;
 }
 /* The screens of the computers' window (Statystyki, Pokój, Ustawienia): the page's own padding and gap. */
@@ -290,16 +290,16 @@ html[data-phone][data-density='dense'] :is([data-testid='settings'] > div, [data
 html[data-phone][data-density='dense'] [data-testid^='settings-group-'] {
   padding-top: 4px;
 }
-/* A section (`Section`: the settings, Statystyki): a heading of one line of 6 px over and under, the body 8 px. */
-html[data-phone][data-density='dense'] [data-section] > h2 {
+/* A section (`Section`: the settings, Statystyki; only on the screens of this block – never Dziś, the search or Sprawy): a heading of one line of 6 px over and under, the body 8 px. */
+html[data-phone][data-density='dense'] :is([data-testid='page-stats'], [data-testid='page-room'], [data-testid='page-history'], [data-testid='page-templates'], [data-testid='page-routines'], [data-testid='page-settings']) [data-section] > h2 {
   padding: 6px 12px;
 }
-html[data-phone][data-density='dense'] [data-section] > div {
+html[data-phone][data-density='dense'] :is([data-testid='page-stats'], [data-testid='page-room'], [data-testid='page-history'], [data-testid='page-templates'], [data-testid='page-routines'], [data-testid='page-settings']) [data-section] > div {
   padding: 8px 12px;
   gap: 8px;
 }
-/* An empty state says why nothing is seen – with a smaller strip around it. */
-html[data-phone][data-density='dense'] [data-empty] {
+/* An empty state says why nothing is seen – with a smaller strip around it (the screens of this block only). */
+html[data-phone][data-density='dense'] :is([data-testid='page-stats'], [data-testid='page-room'], [data-testid='page-history'], [data-testid='page-templates'], [data-testid='page-routines'], [data-testid='page-settings']) [data-empty] {
   padding-block: 16px;
   gap: 8px;
 }
