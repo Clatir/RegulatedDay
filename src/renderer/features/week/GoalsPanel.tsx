@@ -8,6 +8,7 @@ import { hasGoals, NO_GOALS, type GoalArea } from '@shared/model/goals'
 import { trySaveGoals, useData } from '../../store/data'
 import { useGoalsView } from '../../store/horizon'
 import { useCompact } from '../../components/compact'
+import { useDense } from '../../store/density'
 import { cx } from '../../components/ui'
 import { GoalFields, type GoalValues } from './GoalFields'
 import { goalsFolded, rememberGoalsFolded } from './weekViews'
@@ -19,6 +20,8 @@ export function GoalsPanel({ month }: { month: string }) {
   const [editing, setEditing] = useState(false)
   // The phone (D875, T4605): the three goals in one line (three columns) – the grid of 190 px columns made them three lines high.
   const compact = useCompact()
+  // D901 (T4963): the phone's „Gęsta” – the panel's paddings and gaps are smaller (its buttons keep 30 px with a gap of 8 px for their reach, T4942).
+  const dense = useDense()
   // UX19 (P28): the panel folds to its title and progress line; remembered by this computer.
   const [folded, setFolded] = useState(goalsFolded)
   const fold = () => {
@@ -28,8 +31,8 @@ export function GoalsPanel({ month }: { month: string }) {
   const set = (area: GoalArea, value: number | null) => void trySaveGoals(month, { [area]: value })
   const values: GoalValues = { study: goals.study, regen: goals.regen, trading: goals.trading }
   return (
-    <section className="flex flex-col gap-2 rounded-lg border border-line bg-panel px-4 py-3" data-testid="goals-panel" data-month={month}>
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+    <section className={cx('flex flex-col rounded-lg border border-line bg-panel', dense ? 'gap-1.5 px-3 py-2' : 'gap-2 px-4 py-3')} data-testid="goals-panel" data-month={month}>
+      <div className={cx('flex flex-wrap items-baseline gap-x-3', dense ? 'gap-y-2' : 'gap-y-1')}>
         <span className="text-[13px] font-medium" data-testid="goals-title">
           Cele na {monthLabel(month)}
         </span>

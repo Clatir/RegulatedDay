@@ -615,7 +615,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E3.12 Kopia przed aktualizacją
    - [ ] E4a.10 Blok przerwany zamknięciem aplikacji
    - [ ] E4a.13 Rozpoznawanie zamknięcia i awarii
-8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0).
+8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0).
 
 ## Telefon (ciąg telefonu)
 
@@ -660,6 +660,9 @@ Kolejność, która oszczędza czas:
    - [ ] TEL-10.2 Tryb skupienia – dwukrotne dotknięcie wiersza daty (1.49.0)
    - [ ] TEL-10.3 Gęstość: mniejsze przyciski, oś 44 px/h, rozciąganie krótkich bloków (1.49.0)
    - [ ] TEL-10.4 Ustawienie „Gęstość”: Gęsta / Zwykła (1.49.0)
+   - [ ] TEL-11.1 Tydzień i Kalendarz gęściej, „3 dni” 48 px/h (1.50.0)
+   - [ ] TEL-11.2 Sprawy – wiersz w dwóch liniach (1.50.0)
+   - [ ] TEL-11.3 „Więcej”, ustawienia telefonu i reszta ekranów gęściej (1.50.0)
 5. Po tygodniu:
    - [ ] TEL-1.4 Odnowienie podpisu po 7 dniach
 
@@ -1058,6 +1061,37 @@ Kolejność, która oszczędza czas:
 - **Oczekiwany efekt:** „Zwykła” – przyciski, oś (66 px/h), pas pul i menu jak w 1.48.0, ale uchwyty jak w 1.49.0 (ikona w wierszu
   daty); wybór zostaje po ponownym uruchomieniu; domyślnie „Gęsta”.
 - **Nie przechodzi, gdy:** wybór nie zostaje po restarcie; „Zwykła” zmienia tylko część ekranu; przełącznik ma za małe pole dotyku.
+
+### TEL-11 – gęstość na pozostałych ekranach (D901, D906)
+
+#### TEL-11.1 Tydzień i Kalendarz gęściej, „3 dni” 48 px/h (1.50.0)
+- [ ] Odebrane
+- **Automatycznie:** E2E `density-screens.spec.ts` (wymiary, pola dotyku, legenda, lista dnia, oś po zmianie gęstości). Ty: rzut oka.
+- **Jak sprawdzić:** „Gęsta”: Tydzień w trzech widokach (Tydzień, 3 dni, Agenda), dotknij „?” legendy energii; Kalendarz – dotknij dnia
+  z blokiem przez północ; przełącz na „Zwykła” i wróć do „3 dni”.
+- **Oczekiwany efekt:** mniej pustych pasów, nic nie znika; „?” i podpowiedź w jednym wierszu, legenda otwiera się tuż pod nim;
+  „3 dni” mieści więcej godzin (48 px/h), po zmianie gęstości oś pokazuje bieżącą godzinę; w liście dnia nazwy w jednej kolumnie,
+  „Otwórz dzień” obok „×”.
+- **Nie przechodzi, gdy:** coś jest ucięte albo nachodzi na siebie; trudno trafić w ‹ ›, przełącznik widoku albo „Otwórz dzień”;
+  „?” skacze przy otwarciu Tygodnia.
+
+#### TEL-11.2 Sprawy – wiersz w dwóch liniach (1.50.0)
+- [ ] Odebrane
+- **Automatycznie:** E2E `density-screens.spec.ts`, `tests/web/duration-hint.test.ts`. Ty: rzut oka.
+- **Jak sprawdzić:** „Gęsta”: Sprawy z kilkoma zadaniami (z terminem, priorytetem, szacunkiem); rozwiń jedno; zaznacz „zrobione”.
+- **Oczekiwany efekt:** wiersz – tytuł w pierwszej linii, szacunek, termin, priorytet i stan w drugiej; „Listy · Macierz” w wierszu
+  „+ Zadanie / + Prośba”; podpowiedź szacunku pod polem szacunku; pole „zrobione” łatwe do trafienia.
+- **Nie przechodzi, gdy:** brakuje któregoś pola wiersza; zaznaczenie „zrobione” otwiera sprawę albo odwrotnie; tytuł ucięty bez „…”.
+
+#### TEL-11.3 „Więcej”, ustawienia telefonu i reszta ekranów gęściej (1.50.0)
+- [ ] Odebrane
+- **Automatycznie:** E2E `density-more.spec.ts` (w tym przełącznik „Powiadomienia” 32×18, prawdziwy Pokój). Ty: rzut oka.
+- **Jak sprawdzić:** „Gęsta”: „Więcej → Telefon i synchronizacja”, Statystyki, Szablony, Rutyny, Pokój, Historia, Ustawienia;
+  otwórz arkusz (np. panel bloku); porównaj z „Zwykła”.
+- **Oczekiwany efekt:** mniejsze odstępy między sekcjami, niższe nagłówki i puste stany; lista „Więcej” jak w 1.49.0; przełącznik
+  „Powiadomienia” to zwykła pigułka; „Dziś”, Szukaj i Sprawy bez zmian względem TEL-10/TEL-11.2.
+- **Nie przechodzi, gdy:** przełącznik albo przycisk ma zły kształt; przyciski stoją za blisko, by trafić; arkusz ucina treść
+  albo „×” jest małe.
 
 ## Do decyzji przy okazji
 - E0.15 – czy OBS nagrywa przy wygaszonym ekranie. Od tego zależy, czy komputer nagrywający musi trzymać ekran włączony

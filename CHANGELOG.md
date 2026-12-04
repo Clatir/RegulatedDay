@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.50.0
+Odchudzony telefon, część druga: gęstość z 1.49.0 na pozostałych ekranach. Nic nie znika, ubywa pustych pasów. Komputer bez zmian; „Gęsta” / „Zwykła” jak dotąd w „Więcej → Telefon i synchronizacja”.
+
+**Tydzień i Kalendarz**
+- Mniejsze marginesy, cele i nagłówki dni ciaśniej; podpowiedź i „?” legendy energii w jednym wierszu, otwarta legenda tuż pod nim.
+- „3 dni” ma 48 px na godzinę (jak widok tygodnia, było 72) – widać więcej dnia naraz.
+- Agenda: godzina z „+1” w jednej linii, niższe karty dni.
+- Kalendarz: ciaśniejsza legenda typów dni; w liście dnia „Otwórz dzień” stoi obok „×”, nazwy bloków w jednej kolumnie.
+
+**Sprawy**
+- Wiersz sprawy w dwóch liniach (tytuł; szacunek, termin, priorytet, stan) obok pola „zrobione” – niższy o około jedną trzecią.
+- Przełącznik „Listy · Macierz” w wierszu „+ Zadanie / + Prośba”; rozwinięta sprawa ma listy obok „Kroki”.
+
+**Więcej i reszta ekranów**
+- „Telefon i synchronizacja”, Statystyki, Szablony, Rutyny, Pokój, Historia i Ustawienia: mniejsze odstępy między sekcjami, niższe nagłówki sekcji, puste stany i listy.
+- Arkusze od dołu: niższy tytuł i pasek przycisków; uchwyt i „×” zostają duże.
+
 ## 1.49.0
 Odchudzony telefon: te same elementy, mniej pustych pasów – w „Dziś” widać około dwa razy więcej osi dnia. Komputer bez zmian.
 

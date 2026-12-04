@@ -30,6 +30,7 @@ import { Choice, DateField, DurationField, EndField, TextField, TimeField } from
 import { HistoryButton } from '../../components/HistoryButton'
 import { EmptyState, Section, cx } from '../../components/ui'
 import { CompactContext } from '../../components/compact'
+import { useDense } from '../../store/density'
 import { useBusy } from '../../lib/busy'
 import { useNow } from '../../lib/clock'
 import { useNewShortcut } from '../../lib/escape'
@@ -71,6 +72,8 @@ import { stepsAnswer } from '../steps/stepsUi'
 
 export function CasesPage() {
   const compact = useContext(CompactContext)
+  // D901 (T4968): the phone's „Gęsta” – smaller paddings and gaps, the switch of the view in the row of „+ Zadanie” / „+ Prośba”.
+  const dense = useDense()
   const rd = useData((s) => s.rd)
   const { today, items } = useCases()
   const requestsOn = rd.general.modules.requests
@@ -182,11 +185,12 @@ export function CasesPage() {
       : [])
   ].filter((o) => o.count > 0 || filters.includes(o.id))
   return (
-    <div ref={page} className="flex flex-col gap-4 p-4" data-testid="requests">
-      <ViewSwitch view={view} onChange={setView} />
-      <GroupLine view="cases" />
-      {requestsOn && <Counters />}
+    <div ref={page} className={cx('flex flex-col', dense ? 'gap-2 px-3 pt-2.5 pb-3' : 'gap-4 p-4')} data-testid="requests">
+      {!dense && <ViewSwitch view={view} onChange={setView} />}
+      {!dense && <GroupLine view="cases" />}
+      {requestsOn && !dense && <Counters />}
       <div className="flex flex-wrap items-center gap-2">
+        {dense && <ViewSwitch view={view} onChange={setView} />}
         <button type="button" className="btn btn-accent" onClick={() => setAdding(true)} data-testid="case-new">
           + Zadanie
         </button>
@@ -195,8 +199,10 @@ export function CasesPage() {
             + Prośba
           </button>
         )}
-        <span className="text-[12px] text-muted">{compact ? '' : 'Ctrl+N – nowe zadanie · '}„!jutro” na końcu tytułu ustawia termin, „@pt” – datę wykonania</span>
+        <span className={cx('text-muted', dense ? 'text-[11.5px]' : 'text-[12px]')}>{compact ? '' : 'Ctrl+N – nowe zadanie · '}„!jutro” na końcu tytułu ustawia termin, „@pt” – datę wykonania</span>
       </div>
+      {dense && <GroupLine view="cases" />}
+      {requestsOn && dense && <Counters dense />}
       {adding && <NewTask onClose={() => setAdding(false)} />}
       {view === 'lists' && <FilterBar listKey="cases" options={options} shown={shown} total={all.length} />}
       {view === 'lists' && group.summary && (
@@ -353,6 +359,7 @@ export function NewTask({ onClose }: { onClose: () => void }) {
 
 function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem; today: string; marked: boolean; group: CasesGroup; expanded: boolean; onExpand: (on: boolean) => void }) {
   const compact = useContext(CompactContext)
+  const dense = useDense()
   const rd = useData((s) => s.rd)
   const r = x.record
   const isTask = r.kind === 'task'
@@ -421,59 +428,96 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
     history: () => openHistoryOf(paths.record('request', r.id)),
     remove: () => void remove()
   })
+  const expandButton = (
+    <button type="button" className="h-[24px] w-[22px] shrink-0 text-muted hover:text-fg" aria-expanded={expanded} aria-label={expanded ? 'Zwiń sprawę' : 'Rozwiń sprawę'} title={expanded ? 'Zwiń' : 'Rozwiń: notatka, lista, priorytet, terminy…'} onClick={() => onExpand(!expanded)} data-testid="case-expand">
+      {expanded ? '▾' : '▸'}
+    </button>
+  )
+  // The phone (D878, X-17, T4607): the box „zrobione” in the row itself – a tap, not the three of „▸” → „Zrobione”; checked in „Zrobione”, a tap there takes the sprawa back to the list it came from (D886; „Dziś” when not known).
+  const doneBox = compact && (
+    <input
+      type="checkbox"
+      className="shrink-0"
+      checked={done}
+      onChange={() => moveTo(done ? doneFromOf(r.id, r.doneAt) : 'done')}
+      aria-label={done ? `Przywróć: ${caseTitle(r, rd)}` : `Zrobione: ${caseTitle(r, rd)}`}
+      data-testid="case-done-check"
+    />
+  )
+  const titleField =
+    compact && !expanded ? (
+      // The phone (D877, FX-20, T4607): the words are no field here – a tap on them opens the sprawa (a field would open the keyboard); the title is edited in the opened one.
+      <button type="button" className="min-h-[24px] min-w-0 flex-1 break-words text-left text-[13px]" onClick={() => onExpand(true)} data-testid="case-title-text">
+        {caseTitle(r, rd)}
+      </button>
+    ) : isTask ? (
+      <TextField value={r.title} onCommit={(title) => set({ title })} required max={TITLE_MAX} placeholder="tytuł" aria-label="Tytuł" shellClassName="min-w-0 flex-1" errorPlacement="float" data-testid="case-title" />
+    ) : (
+      <>
+        <PersonChoice value={r.person} onChange={(person) => set({ person })} className={cx('shrink-0', compact ? 'w-[110px]' : 'w-[150px]')} />
+        <TextField value={r.note} onCommit={(note) => set({ note })} max={CASE_NOTE_MAX} placeholder="czego dotyczy" aria-label="Notatka" shellClassName="min-w-0 flex-1" errorPlacement="float" data-testid="request-note" />
+      </>
+    )
+  const estimateField = <DurationField value={isTask ? x.estimateMin : r.estimateMin} range={ESTIMATE_RANGE} onCommit={(estimateMin) => set({ estimateMin })} placeholder="szacunek" aria-label="Szacunek" shellClassName="w-[100px] shrink-0" errorPlacement="float" data-testid="request-estimate" />
+  const badgeMarks = (
+    <>
+      {badge && <DueMark badge={badge} />}
+      {!done && r.priority && (
+        <span className="shrink-0 text-[11.5px] text-muted" title={PRIORITY_NAMES[r.priority].name} data-testid="case-priority-chip">
+          {PRIORITY_NAMES[r.priority].short}
+        </span>
+      )}
+      {parts.length > 0 && (
+        <span className="max-w-[240px] shrink truncate text-[12px] text-muted" title={parts.join(' · ')} data-testid="case-status">
+          {parts.join(' · ')}
+        </span>
+      )}
+    </>
+  )
+  const planButton = !done && (
+    <button type="button" className="btn h-[24px] shrink-0 px-2 text-[12px]" aria-pressed={planning} onClick={() => setPlanning(!planning)} data-testid="case-plan-open">
+      Zaplanuj…
+    </button>
+  )
+  const menuButton = <CaseMenuButton items={menu} />
+  // The hint under the estimate (N6, T4974): in „Gęsta” inside the column, under the line that has the estimate field (its left edge is the field's); elsewhere under the row, past „▸”.
+  const estimateHintLine = estimateHint && <DurationHintLine hint={estimateHint} onAccept={(estimateMin) => set({ estimateMin })} className={dense ? '' : 'pl-[30px]'} data-testid="case-estimate-hint" />
   return (
     <div {...deleteMark('case', r.id)} {...group.rowProps(x)} className={cx('relative flex flex-col gap-1 rounded border px-3 py-1.5', DEL_RING, marked || selected ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')} data-testid="case-row" data-case={r.id} data-kind={r.kind} data-list={x.list}>
       {!done && r.priority && <PriorityMark priority={r.priority} />}
-      <div className={cx('flex items-center gap-2', compact && 'flex-wrap')} data-testid="case-line">
-        <button type="button" className="h-[24px] w-[22px] shrink-0 text-muted hover:text-fg" aria-expanded={expanded} aria-label={expanded ? 'Zwiń sprawę' : 'Rozwiń sprawę'} title={expanded ? 'Zwiń' : 'Rozwiń: notatka, lista, priorytet, terminy…'} onClick={() => onExpand(!expanded)} data-testid="case-expand">
-          {expanded ? '▾' : '▸'}
-        </button>
-        {/* The phone (D878, X-17, T4607): the box „zrobione” in the row itself – a tap, not the three of „▸” → „Zrobione”; checked in „Zrobione”, a tap there takes the sprawa back to the list it came from (D886; „Dziś” when not known). */}
-        {compact && (
-          <input
-            type="checkbox"
-            className="shrink-0"
-            checked={done}
-            onChange={() => moveTo(done ? doneFromOf(r.id, r.doneAt) : 'done')}
-            aria-label={done ? `Przywróć: ${caseTitle(r, rd)}` : `Zrobione: ${caseTitle(r, rd)}`}
-            data-testid="case-done-check"
-          />
-        )}
-        {compact && !expanded ? (
-          // The phone (D877, FX-20, T4607): the words are no field here – a tap on them opens the sprawa (a field would open the keyboard); the title is edited in the opened one.
-          <button type="button" className="min-h-[24px] min-w-0 flex-1 break-words text-left text-[13px]" onClick={() => onExpand(true)} data-testid="case-title-text">
-            {caseTitle(r, rd)}
-          </button>
-        ) : isTask ? (
-          <TextField value={r.title} onCommit={(title) => set({ title })} required max={TITLE_MAX} placeholder="tytuł" aria-label="Tytuł" shellClassName="min-w-0 flex-1" errorPlacement="float" data-testid="case-title" />
-        ) : (
-          <>
-            <PersonChoice value={r.person} onChange={(person) => set({ person })} className={cx('shrink-0', compact ? 'w-[110px]' : 'w-[150px]')} />
-            <TextField value={r.note} onCommit={(note) => set({ note })} max={CASE_NOTE_MAX} placeholder="czego dotyczy" aria-label="Notatka" shellClassName="min-w-0 flex-1" errorPlacement="float" data-testid="request-note" />
-          </>
-        )}
-        {/* The phone (TEL4): the title (or the person and the note) has the first line, the estimate and the rest the next. */}
-        {compact && <span className="h-0 basis-full" aria-hidden />}
-        <DurationField value={isTask ? x.estimateMin : r.estimateMin} range={ESTIMATE_RANGE} onCommit={(estimateMin) => set({ estimateMin })} placeholder="szacunek" aria-label="Szacunek" shellClassName="w-[100px] shrink-0" errorPlacement="float" data-testid="request-estimate" />
-        {badge && <DueMark badge={badge} />}
-        {!done && r.priority && (
-          <span className="shrink-0 text-[11.5px] text-muted" title={PRIORITY_NAMES[r.priority].name} data-testid="case-priority-chip">
-            {PRIORITY_NAMES[r.priority].short}
-          </span>
-        )}
-        {parts.length > 0 && (
-          <span className="max-w-[240px] shrink truncate text-[12px] text-muted" title={parts.join(' · ')} data-testid="case-status">
-            {parts.join(' · ')}
-          </span>
-        )}
-        {!done && (
-          <button type="button" className="btn h-[24px] shrink-0 px-2 text-[12px]" aria-pressed={planning} onClick={() => setPlanning(!planning)} data-testid="case-plan-open">
-            Zaplanuj…
-          </button>
-        )}
-        <CaseMenuButton items={menu} />
-      </div>
-      {estimateHint && <DurationHintLine hint={estimateHint} onAccept={(estimateMin) => set({ estimateMin })} className="pl-[30px]" data-testid="case-estimate-hint" />}
+      {dense ? (
+        // D901 (T4969): the phone's „Gęsta” – the box „zrobione” (44 px, T4932) and „▸” stand at the left, the rest in a column of two lines: the title and „…”, then the estimate, the
+        // badges and „Zaplanuj…” – the row is as high as these two lines (30 + 34 px), not the box and a second line under it.
+        <div className="flex items-center gap-2" data-testid="case-line">
+          {expandButton}
+          {doneBox}
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <div className="flex items-center gap-2" data-testid="case-line-title">
+              {titleField}
+              {menuButton}
+            </div>
+            <div className="flex flex-wrap items-center gap-2" data-testid="case-line-meta">
+              {estimateField}
+              {badgeMarks}
+              {planButton}
+            </div>
+            {estimateHintLine}
+          </div>
+        </div>
+      ) : (
+        <div className={cx('flex items-center gap-2', compact && 'flex-wrap')} data-testid="case-line">
+          {expandButton}
+          {doneBox}
+          {titleField}
+          {/* The phone (TEL4): the title (or the person and the note) has the first line, the estimate and the rest the next. */}
+          {compact && <span className="h-0 basis-full" aria-hidden />}
+          {estimateField}
+          {badgeMarks}
+          {planButton}
+          {menuButton}
+        </div>
+      )}
+      {!dense && estimateHintLine}
       {expanded && (
         <div className="flex flex-col gap-1.5 border-t border-line pt-1.5" data-testid="case-more">
           {isTask && (
@@ -483,7 +527,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2 text-[12px]">
-            <Choice value={x.list} options={CASE_LISTS.map((l) => ({ value: l, label: CASE_LIST_NAMES[l] }))} onChange={(list: CaseList) => moveTo(list)} className="h-[24px] text-[12px]" aria-label="Lista" data-testid="case-list" />
+            <Choice value={x.list} options={CASE_LISTS.map((l) => ({ value: l, label: CASE_LIST_NAMES[l] }))} onChange={(list: CaseList) => moveTo(list)} className={cx('h-[24px] text-[12px]', dense && 'w-auto')} aria-label="Lista" data-testid="case-list" />
             {isTask && (
               <button type="button" className="btn h-[24px] px-2 text-[12px]" aria-pressed={stepsOpen} onClick={() => setStepsOpen(!stepsOpen)} data-testid="case-steps-toggle">
                 Kroki{counter ? ` ${counter}` : ''}
@@ -491,7 +535,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
             )}
             {!done && (
               <>
-                <Choice value={(r.priority ?? 'none') as PriorityChoice} options={PRIORITY_CHOICES} onChange={(v: PriorityChoice) => set({ priority: priorityFrom(v) })} className="h-[24px] text-[12px]" aria-label="Priorytet" data-testid="case-priority-choice" />
+                <Choice value={(r.priority ?? 'none') as PriorityChoice} options={PRIORITY_CHOICES} onChange={(v: PriorityChoice) => set({ priority: priorityFrom(v) })} className={cx('h-[24px] text-[12px]', dense && 'w-auto')} aria-label="Priorytet" data-testid="case-priority-choice" />
                 <button type="button" className="btn h-[24px] px-2 text-[12px]" onClick={() => moveTo('done')} data-testid="case-done">
                   Zrobione
                 </button>
@@ -789,7 +833,7 @@ export function PersonChoice({ value, onChange, className }: { value: string | n
  * The counters of number and minutes (spec „Licznik liczby i minut: dziś, w tygodniu i dla każdej osoby”): the requests
  * of the days' logs with their real minutes (T479, A6-03) – read again when the data change and every 30 s.
  */
-function Counters() {
+function Counters({ dense = false }: { dense?: boolean }) {
   const rd = useData((s) => s.rd)
   const stamp = useData((s) => s.stamp)
   const tick = useNow(30_000)
@@ -808,7 +852,7 @@ function Counters() {
   const sum = (x: { count: number; minutes: number }) => `${x.count} · ${durationLabel(x.minutes)}`
   const people = c ? Object.entries(c.byPerson).sort(([a], [b]) => (a === '?' ? 1 : b === '?' ? -1 : personName(rd, a).localeCompare(personName(rd, b), 'pl'))) : []
   return (
-    <div className="flex flex-wrap gap-4 rounded border border-line bg-panel px-3 py-2 text-[12.5px]" data-testid="request-counters">
+    <div className={cx('flex flex-wrap rounded border border-line bg-panel px-3 text-[12.5px]', dense ? 'gap-x-3 gap-y-0.5 py-1.5' : 'gap-4 py-2')} data-testid="request-counters">
       {!c ? (
         <span className="text-muted">{failed ? 'Nie da się teraz policzyć próśb z logów dni.' : 'Liczę prośby…'}</span>
       ) : (

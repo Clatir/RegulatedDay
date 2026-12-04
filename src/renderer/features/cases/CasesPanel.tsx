@@ -12,6 +12,7 @@ import { useData } from '../../store/data'
 import { navigate } from '../../store/ui'
 import { moveCase, useCases } from '../../store/cases'
 import { useCompact } from '../../components/compact'
+import { useDense } from '../../store/density'
 import { dueBadge } from '@shared/engine/caseDates'
 import type { CaseItem } from '@shared/engine/cases'
 import { cx } from '../../components/ui'
@@ -34,6 +35,8 @@ export function CasesPanel({ drag, grab, draggable = true, started, onPlan, onSe
   const rd = useData((s) => s.rd)
   // The phone's „Dzień” (D878, X-17, T4607): the box „zrobione” in the row – the sprawa done without leaving the day.
   const compact = useCompact()
+  // D901 (T4970): the phone's „Gęsta” – a row of the panel with less air around its box „zrobione” (44 px stays, T4932), the lists closer.
+  const dense = useDense()
   const { items, today } = useCases()
   // Requests belong to their module (spec „Moduły”): switched off, the panel holds the tasks' alone, as the page does.
   const requestsOn = rd.general.modules.requests
@@ -66,7 +69,7 @@ export function CasesPanel({ drag, grab, draggable = true, started, onPlan, onSe
         key={x.record.id}
         {...(removeGroupOf && group.sel.isSelected(x.record.id) ? deleteMark('case', x.record.id) : { tabIndex: -1 })}
         {...group.rowProps(x)}
-        className={cx('relative flex select-none flex-col gap-0.5 rounded border px-2 py-1.5', draggable && 'cursor-grab touch-none', DEL_RING, group.sel.isSelected(x.record.id) ? 'border-lamp bg-lamp-soft' : 'border-line bg-bg', (drag?.id === x.record.id || carried?.some((c) => c.record.id === x.record.id)) && 'opacity-50')}
+        className={cx('relative flex select-none flex-col gap-0.5 rounded border px-2', dense ? 'py-0.5' : 'py-1.5', draggable && 'cursor-grab touch-none', DEL_RING, group.sel.isSelected(x.record.id) ? 'border-lamp bg-lamp-soft' : 'border-line bg-bg', (drag?.id === x.record.id || carried?.some((c) => c.record.id === x.record.id)) && 'opacity-50')}
         onPointerDown={(e) => {
           // Not a text selection of the row's words while it is dragged.
           if (!draggable) return
@@ -106,7 +109,7 @@ export function CasesPanel({ drag, grab, draggable = true, started, onPlan, onSe
     )
   }
   return (
-    <section ref={panel} className="flex flex-col gap-2" data-testid="cases-panel">
+    <section ref={panel} className={cx('flex flex-col', dense ? 'gap-1.5' : 'gap-2')} data-testid="cases-panel">
       <h3 className="text-[13px] font-medium">Sprawy</h3>
       {group.summary && (
         <p className="text-[11.5px] text-muted" data-testid="cases-panel-selection">
