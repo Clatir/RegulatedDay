@@ -13,7 +13,7 @@ import { liveEnergyEvent } from './engine/clickUndo'
 import type { Activity } from './engine/activity'
 import { plannedSpan, type BlockInfo } from './engine/blocks'
 import { answered, contactEnded, waterDue, workRunStart, type CareSettings } from './engine/care'
-import type { AnyEvent } from './model/events'
+import { FELT_COSTS, type AnyEvent } from './model/events'
 import type { DayContext, DayState } from './engine/day'
 import { energyNow, type Descent, type EnergyState } from './engine/energy'
 import { reserveMessageId } from './engine/game'
@@ -41,7 +41,9 @@ import { ENGINE_TONE_SET, iconColor, toneColor, type Tone, type WarnStep } from 
 import { firstOpen } from './model/steps'
 import { barCostOf } from './engine/costChange'
 import { wideCostWarning } from './model/blockCosts'
-import { barAllDay, finishedLineText, nextLabel, NO_VARIANTS, type BarCost, type BarLine, type BarPending, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView } from './widget'
+import { feltAskOf } from './engine/feltAsk'
+import { ownFelts } from './engine/felt'
+import { barAllDay, FELT_SKIP_LABEL, FELT_TEXT, feltAskText, finishedLineText, nextLabel, NO_VARIANTS, type BarAction, type BarCost, type BarLine, type BarPending, type BarRoutine, type BarSteps, type RunningRequest, type WidgetView } from './widget'
 
 const MIN = 60_000
 
@@ -100,6 +102,28 @@ export interface EngineInput {
    * „Koszt ▸” warns under a cost past ±5 as the tile's window does (D568).
    */
   olderComputers?: readonly string[]
+  /**
+   * Ocena z biegu (D911): `skipped` – the blocks whose „Jak poszło?” this bar's „×” put away (the main process's memory of the bar's day, T5061);
+   * `again` – the block „Zmień” of an answer asks again on this computer although the log rates it.
+   */
+  felt?: { skipped?: ReadonlySet<string>; again?: string | null }
+}
+
+/** The answers of „Jak poszło?” (D911) – the action ids of its line – and its „×”. */
+const FELT_ACTIONS: readonly BarAction[] = [...FELT_COSTS.map((k) => ({ id: k, label: FELT_TEXT[k] })), { id: 'skip', label: '×', aria: FELT_SKIP_LABEL }]
+
+/**
+ * „Jak poszło: <nazwa>?” (D911, T5060–T5063): one quiet line (no dot, no sound) of the day's block rated on the run that ended last (`feltAskOf`) –
+ * while the log has no rating of it (a rating taken off – none either: it never comes back to the bar), unless „Zmień” asks again; not after this
+ * bar's „×”. The energy module on, the day not closed; the caller cuts off the night and „Odcinam się”.
+ */
+function feltLines(i: EngineInput): BarLine[] {
+  const { state } = i
+  if (!i.energy?.enabled || state.facts.closed) return []
+  const id = feltAskOf(state)
+  if (!id || i.felt?.skipped?.has(id) || (ownFelts(i.ctx.events).has(id) && i.felt?.again !== id)) return []
+  const b = namedById(id, namingOf(i.ctx, state.facts))
+  return [{ id: `felt:${state.grid.date}:${id}`, text: feltAskText(b ? i.name(b) : 'blok'), actions: FELT_ACTIONS.map((a) => ({ ...a })), dot: false }]
 }
 
 /** A request without a person (spec „osoba: ?”). */
@@ -494,6 +518,9 @@ export function engineView(i: EngineInput): WidgetView {
       if (now >= q.endedAt + TASK_LINE_MIN * MIN) continue
       lines.push({ id: q.id, text: taskLineText(q.title), actions: TASK_ANSWERS.map((a) => ({ id: a.id, label: a.label })), dot: false })
     }
+  // „Jak poszło: <nazwa>?” (D911): after the day's questions and the quiet lines of its blocks – the questions of the bar go first (T5063); the main
+  // process keeps it after its own lines of the day too (`linesLast`).
+  if (!hidden && !modes.night) lines.push(...feltLines(i))
   // The hard end, a quiet icon with no buttons, stands last of the day's lines – after it only the reminders here, and in the
   // main process the changes' „Cofnij” (`moved:`) and then the reminders (`linesLast`): it never pushes a day's line into „⋯”.
   if (!hidden && !modes.night) lines.push(...hardEndLines(state, i.hardEnd !== undefined ? i.hardEnd : hardEndCurrent(state, t), modes))

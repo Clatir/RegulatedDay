@@ -60,7 +60,8 @@ import { placeOf, type Pool } from '@shared/model/categories'
 import { dayFileFrom, lectureFrom, templateFrom, type DayFile, type LectureSeries, type PlanBlock, type Template } from '@shared/model/plan'
 import { MODULES, personName, RD_SCHEMA, rdFrom, type ModuleId, type WriteOnceField } from '@shared/model/rd'
 import { runningRequestOf } from '@shared/engineView'
-import { BAR_COST_AHEAD_MS, BAR_COST_AHEAD_TEXT, BAR_COST_GONE_TEXT, barCostAfter, CLICK_UNDO_MS, CLICK_UNDO_WRITE_MS, type BarCostClick, type BarCostResult, type RunningRequest } from '@shared/widget'
+import { BAR_COST_AHEAD_MS, BAR_COST_AHEAD_TEXT, BAR_COST_GONE_TEXT, barCostAfter, CLICK_UNDO_MS, CLICK_UNDO_WRITE_MS, FELT_DAY_CLOSED_TEXT, FELT_GONE_TEXT, type BarCostClick, type BarCostResult, type BarFeltClick, type BarFeltResult, type RunningRequest } from '@shared/widget'
+import { feltRated } from '@shared/engine/feltAsk'
 import { barCostBasis, barCostOf, COST_DAY_GONE_TEXT } from '@shared/engine/costChange'
 import { requestFrom, type RequestRecord } from '@shared/model/requests'
 import { blockName, type Names } from '@shared/blockName'
@@ -2998,6 +2999,32 @@ export class DataFolder {
         }
       }
       return { ok: false, why: changed }
+    }
+    return this.serial(run)
+  }
+
+  /**
+   * An answer of the bar's „Jak poszło?” (D911, T5062): judged on the day as the bar shows it (`barDay`) in its turn with the other clicks (`serial`) –
+   * the day closed meanwhile (the ritual) or the block no longer rated on the run (begun again, its end taken back – `feltRated`): refused, nothing
+   * written. Written as `energySignal` writes: the ends laid over the day first (`writeOn`), then `block.felt` (`src: 'bar'`, passive, the energy's –
+   * T5000) at the earlier of the bar's clock and this computer's.
+   */
+  barFelt(c: BarFeltClick): Promise<BarFeltResult> {
+    const run = async (): Promise<BarFeltResult> => {
+      const read = await this.log.readDay(c.day)
+      if (!read.complete && !read.away) return { ok: false, why: 'nie wszystkie logi dnia są teraz czytelne – spróbuj za chwilę' }
+      const now = this.clock.now()
+      const at = Math.min(c.at, now)
+      const { state, laid } = await this.barDay(c.day, read, now)
+      if (state.facts.closed) return { ok: false, why: FELT_DAY_CLOSED_TEXT }
+      if (!feltRated(state, c.block)) return { ok: false, why: FELT_GONE_TEXT }
+      const draft: EventDraft = { day: c.day, dom: 'energy', k: 'block.felt', at, ids: [c.block], feel: c.feel, src: 'bar' }
+      const check = parseEvent(JSON.stringify({ ...draft, id: 'x', c: this.o.computer, n: 0, t: at, l: at, v: this.rulesVersion }))
+      if (!check.ok) throw new Error(`ocena bloku: ${check.why}`)
+      await this.writeOn(c.day, laid, [])
+      this.append(draft)
+      await this.log.flush()
+      return { ok: true }
     }
     return this.serial(run)
   }

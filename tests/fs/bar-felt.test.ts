@@ -1,0 +1,201 @@
+/**
+ * Ocena z biegu z paska (D911, T5061–T5063): the answer of „Jak poszło: <nazwa>?” is `block.felt` `src: 'bar'` written by the folder in the bar's
+ * turn (`barFelt`); „<nazwa>: lżej · Zmień” for `CLICK_UNDO_MS` – „Zmień” asks again without a write; „×” writes nothing, „Bez oceny – zapytam w
+ * rytuale. · Oceń jednak”, the question put away for the bar's day in memory only (a new engine – the app started again – asks again); refused
+ * when the day closed or the block runs again – the bar says why and the question stays.
+ */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { marketDay } from '@shared/calendar/holidays'
+import { paths } from '@shared/data/paths'
+import { ownFelts } from '@shared/engine/felt'
+import { placeLogical } from '@shared/time/day'
+import { CLICK_UNDO_MS, FELT_DAY_CLOSED_TEXT, FELT_SKIPPED_TEXT, feltAskText, feltSaidText, type WidgetView } from '@shared/widget'
+import { DataFolder } from '../../src/main/data/folder'
+import { nodeFs } from '../../src/main/data/fsio'
+import { WidgetEngine } from '../../src/main/widget'
+
+const DAY = '2026-10-21'
+let root: string
+let dataDir: string
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'rd-bar-felt-'))
+  dataDir = join(root, 'data')
+  mkdirSync(join(dataDir, 'days', '2026'), { recursive: true })
+  writeFileSync(
+    join(dataDir, paths.day(DAY)),
+    JSON.stringify({
+      schema: 1,
+      date: DAY,
+      blocks: [
+        { id: 'a', categoryId: 'inne', startMin: 10 * 60, durationMin: 60, fixed: false, origin: 'user' },
+        { id: 'b', categoryId: 'inne', startMin: 11 * 60, durationMin: 60, fixed: false, origin: 'user' }
+      ]
+    })
+  )
+})
+afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+async function make() {
+  const clock = { wall: placeLogical(DAY, 10 * 60), mono: 0 }
+  const folder = await DataFolder.open({ fs: nodeFs, dataDir, stateDir: join(root, 'state'), computer: 'pca', computerName: 'PC A', appVersion: '0.4.0', clock: { wall: () => clock.wall, mono: () => clock.mono }, holidays: marketDay, oneDriveRunning: () => true })
+  const build = () =>
+    new WidgetEngine({
+      folder: () => folder,
+      timer: async (c) => {
+        const r = await folder.timerClick(c as never)
+        return { ok: r.ok, why: r.ok ? null : r.why, confirm: r.confirm, ...(r.wrote ? { wrote: r.wrote } : {}) }
+      },
+      edit: async () => [],
+      answer: async () => ({ ok: true, why: null, confirm: null }),
+      seen: (ids, how) => folder.markSeen(ids, how),
+      clickedApp: () => undefined,
+      modePrefs: () => ({ sessionMode: true, classMode: true }),
+      notices: () => ({ start5: false, hardEnd: false, reserve: false, reminders: false }),
+      notify: () => false,
+      showMain: () => undefined,
+      emit: () => undefined,
+      log: () => undefined,
+      now: () => clock.wall,
+      mono: () => clock.mono
+    })
+  /** Time goes on (the monotonic clock with it). */
+  const later = (ms: number) => {
+    clock.wall += ms
+    clock.mono += ms
+  }
+  const felts = async () => (await folder.monthEvents('2026-10', ['block.felt'])).filter((e) => e.day === DAY)
+  return { folder, w: build(), build, later, felts }
+}
+
+const line = (v: WidgetView, prefix: string) => v.lines.find((l) => l.id.startsWith(prefix)) ?? null
+
+/** „Start” of `a`, 20 min of it, „Skończyłem” of the bar – then 15 s (the click's own line still stands). */
+async function ended(t: Awaited<ReturnType<typeof make>>) {
+  await t.w.refresh()
+  await t.w.act('start', undefined, 'bar')
+  t.later(20 * 60_000)
+  await t.w.refresh()
+  await t.w.act('finished', undefined, 'bar')
+  t.later(15_000)
+  await t.w.refresh()
+}
+
+describe('ocena z biegu z paska (D911)', () => {
+  it('odpowiedź pisze block.felt z paska, linia pytania znika, „<nazwa>: ciężej · Zmień” przez 10 s', async () => {
+    const t = await make()
+    await ended(t)
+    const ask = line(t.w.current(), 'felt:')
+    expect(ask).toMatchObject({ id: `felt:${DAY}:a`, text: feltAskText('Inne obowiązki'), dot: false })
+    await t.w.act('line', `felt:${DAY}:a|heavier`, 'bar')
+    const written = await t.felts()
+    expect(written).toHaveLength(1)
+    expect(written[0]).toMatchObject({ k: 'block.felt', dom: 'energy', ids: ['a'], feel: 'heavier', src: 'bar' })
+    expect(ownFelts(written).get('a')).toMatchObject({ feel: 'heavier', src: 'bar' })
+    const v = t.w.current()
+    expect(line(v, 'felt:')).toBeNull()
+    expect(line(v, 'feltSaid:')).toMatchObject({ id: `feltSaid:${DAY}:a`, text: feltSaidText('Inne obowiązki', 'heavier'), actions: [{ id: 'change', label: 'Zmień' }], dot: false })
+    t.later(CLICK_UNDO_MS + 1)
+    await t.w.refresh()
+    expect(line(t.w.current(), 'feltSaid:')).toBeNull()
+    expect(line(t.w.current(), 'felt:')).toBeNull()
+  })
+
+  it('„Zmień” wraca do pytania bez zapisu; druga odpowiedź to nowe block.felt – liczy się ostatnie', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|heavier`, 'bar')
+    t.later(1_000)
+    await t.w.act('line', `feltSaid:${DAY}:a|change`, 'bar')
+    expect(await t.felts()).toHaveLength(1)
+    expect(line(t.w.current(), 'feltSaid:')).toBeNull()
+    expect(line(t.w.current(), 'felt:')?.id).toBe(`felt:${DAY}:a`)
+    t.later(1_000)
+    await t.w.act('line', `felt:${DAY}:a|lighter`, 'bar')
+    const written = await t.felts()
+    expect(written).toHaveLength(2)
+    expect(ownFelts(written).get('a')?.feel).toBe('lighter')
+    expect(line(t.w.current(), 'feltSaid:')?.text).toBe(feltSaidText('Inne obowiązki', 'lighter'))
+  })
+
+  it('„×” pytania, o które zapytało „Zmień”: zamyka je bez zapisu i bez „Bez oceny…” – ocena zostaje', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|usual`, 'bar')
+    t.later(1_000)
+    await t.w.act('line', `feltSaid:${DAY}:a|change`, 'bar')
+    t.later(1_000)
+    await t.w.act('line', `felt:${DAY}:a|skip`, 'bar')
+    expect(await t.felts()).toHaveLength(1)
+    expect(t.w.current().lines.filter((l) => /^felt(Said|Skip)?:/.test(l.id))).toEqual([])
+  })
+
+  it('„×” nic nie pisze: „Bez oceny – zapytam w rytuale. · Oceń jednak”, pytanie nie wraca na tym pasku; „Oceń jednak” – wraca; po ponownym starcie aplikacji pytanie może wrócić', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|skip`, 'bar')
+    expect(await t.felts()).toHaveLength(0)
+    expect(line(t.w.current(), 'felt:')).toBeNull()
+    expect(line(t.w.current(), 'feltSkip:')).toMatchObject({ id: `feltSkip:${DAY}:a`, text: FELT_SKIPPED_TEXT, actions: [{ id: 'rate', label: 'Oceń jednak' }] })
+    t.later(CLICK_UNDO_MS + 1)
+    await t.w.refresh()
+    expect(line(t.w.current(), 'feltSkip:')).toBeNull()
+    expect(line(t.w.current(), 'felt:')).toBeNull()
+    // The app started again: the memory of „×” is gone (T5061).
+    const again = t.build()
+    await again.refresh()
+    expect(line(again.current(), 'felt:')?.id).toBe(`felt:${DAY}:a`)
+    // „Oceń jednak” within its 10 s: the question back.
+    await t.w.act('line', `felt:${DAY}:a|skip`, 'bar')
+    t.later(1_000)
+    await t.w.act('line', `feltSkip:${DAY}:a|rate`, 'bar')
+    expect(line(t.w.current(), 'feltSkip:')).toBeNull()
+    expect(line(t.w.current(), 'felt:')?.id).toBe(`felt:${DAY}:a`)
+  })
+
+  it('koniec następnego bloku zastępuje pytanie (także po „×” poprzedniego)', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|skip`, 'bar')
+    t.later(60_000)
+    await t.w.act('start', undefined, 'bar')
+    t.later(10 * 60_000)
+    await t.w.refresh()
+    expect(line(t.w.current(), 'felt:')).toBeNull()
+    await t.w.act('finished', undefined, 'bar')
+    t.later(15_000)
+    await t.w.refresh()
+    expect(t.w.current().lines.filter((l) => l.id.startsWith('felt:')).map((l) => l.id)).toEqual([`felt:${DAY}:b`])
+  })
+
+  it('koniec następnego bloku w 10 s po odpowiedzi: jego pytanie zastępuje linię „<nazwa>: … · Zmień” – nigdy dwie', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('start', undefined, 'bar')
+    t.later(10 * 60_000)
+    await t.w.refresh()
+    // The question of `a` still stands while `b` runs; answered just before `b` ends.
+    await t.w.act('line', `felt:${DAY}:a|lighter`, 'bar')
+    expect(line(t.w.current(), 'feltSaid:')?.id).toBe(`feltSaid:${DAY}:a`)
+    t.later(3_000)
+    await t.w.act('finished', undefined, 'bar')
+    t.later(1_000)
+    await t.w.refresh()
+    const felt = t.w.current().lines.filter((l) => /^felt(Said|Skip)?:/.test(l.id)).map((l) => l.id)
+    expect(felt).toEqual([`felt:${DAY}:b`])
+  })
+
+  it('dzień zamknięty w międzyczasie: odmowa słowami paska, nic nie zapisane, pytanie zostaje do przeliczenia', async () => {
+    const t = await make()
+    await ended(t)
+    expect(line(t.w.current(), 'felt:')).not.toBeNull()
+    // The ritual closed the day on another window meanwhile – the bar's view still has the question.
+    t.folder.append({ day: DAY, dom: 'timer', k: 'ritual.close', at: placeLogical(DAY, 10 * 60 + 21), how: 'ritual' })
+    await t.w.act('line', `felt:${DAY}:a|usual`, 'bar')
+    expect(await t.felts()).toHaveLength(0)
+    expect(t.w.current().note?.text).toBe(`Nie zapisano: ${FELT_DAY_CLOSED_TEXT}`)
+    expect(line(t.w.current(), 'feltSaid:')).toBeNull()
+  })
+})

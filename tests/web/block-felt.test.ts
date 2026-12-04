@@ -1,0 +1,114 @@
+// @vitest-environment jsdom
+/**
+ * Ocena z biegu w panelu bloku „Dziś” (D911, T5064): a block that ran and ended has „Jak poszło? lżej · jak zwykle · ciężej” – switches with
+ * `aria-pressed`, „z paska HH:MM” beside a rating given in the bar; a click writes `block.felt` `src: 'panel'` through `logEvents`, a click of the one
+ * chosen takes it off (`feel: null`). Not for a block running, parked or under a minute, a frozen day, the energy module off. The phone – the same row in
+ * the sheet of the block (`phone-block-panel`): its switches plain buttons (`btn`, the touch area of D898 – no `data-dense`, not `w-full`), `gap-2`.
+ */
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RdApi } from '@shared/api'
+import { computeDay } from '@shared/engine/day'
+import { computeEnergy } from '@shared/engine/energy'
+import type { PlanBlock } from '@shared/model/plan'
+import { CompactContext } from '@renderer/components/compact'
+import { BlockFelt, blockFeltOf, feltAfterClick } from '@renderer/features/today/blockFelt'
+import { CompactPanel } from '@renderer/features/today/TodayPage'
+import type { DayModel } from '@renderer/store/day'
+import { useUi } from '@renderer/store/ui'
+import { block, Scenario } from '../unit/engine/dsl'
+
+const DATE = '2026-11-30'
+const plan: PlanBlock[] = [{ ...block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), origin: 'user' }, { ...block({ id: 'b', cat: 'inne', at: '10:00', min: 60 }), origin: 'user' }]
+
+/** `a` ran 08:00–08:40 and ended; `b` runs from 10:00 (or was parked at 10:30). */
+function model(now: string, o: { energy?: boolean; felt?: { feel: string | null; src: string; at: string }; parked?: boolean; frozen?: boolean } = {}): DayModel {
+  const s = new Scenario({ date: DATE, plan, wake: '06:30' }).observe('06:30', null)
+  s.ran('a', '08:00', '08:40').start('b', '10:00')
+  if (o.parked) s.raw({ k: 'block.end', block: 'b', at: s.at('10:30'), done: false, rule: 'park' }, '10:30')
+  if (o.felt) s.raw({ k: 'block.felt', at: s.at(o.felt.at), ids: ['a'], feel: o.felt.feel, src: o.felt.src }, o.felt.at)
+  if (o.frozen) s.raw({ k: 'day.freeze', at: s.at('11:00'), how: 'ready', know: {}, missing: [], grade: {} }, '11:00')
+  const ctx = s.contextAt(s.at(now))
+  const state = computeDay(ctx)
+  const energy = computeEnergy(ctx, state, { moduleOn: o.energy !== false })
+  return { date: DATE, ctx, state, energy, events: ctx.events } as unknown as DayModel
+}
+
+let root: Root | null = null
+let host: HTMLElement | null = null
+const rd = { logEvents: vi.fn(async () => ['e1']), dataView: vi.fn(async () => { throw new Error('bez widoku') }) }
+beforeAll(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+})
+beforeEach(() => {
+  rd.logEvents.mockClear()
+  ;(window as unknown as { rd: Partial<RdApi> }).rd = rd as unknown as Partial<RdApi>
+  useUi.setState({ toasts: [] })
+})
+afterEach(() => {
+  act(() => root?.unmount())
+  host?.remove()
+  root = null
+  host = null
+  document.body.innerHTML = ''
+})
+async function mount(node: Parameters<Root['render']>[0], compact = false) {
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  await act(async () => root!.render(createElement(CompactContext.Provider, { value: compact }, node)))
+}
+const q = (id: string) => document.body.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+const sent = () => (rd.logEvents.mock.calls.at(-1) as unknown as [Array<Record<string, unknown>>] | undefined)?.[0]
+
+describe('„Jak poszło?” w panelu bloku (D911)', () => {
+  it('blockFeltOf: blok, który biegł i się skończył; nie biegnący, nie zaparkowany, nie w dniu zamrożonym, nie bez modułu energii', () => {
+    expect(blockFeltOf(model('10:20'), 'a')).toEqual({ feel: null, bar: null })
+    expect(blockFeltOf(model('10:20'), 'b')).toBeNull()
+    expect(blockFeltOf(model('10:40', { parked: true }), 'b')).toBeNull()
+    expect(blockFeltOf(model('10:20', { energy: false }), 'a')).toBeNull()
+    expect(blockFeltOf(model('11:10', { frozen: true }), 'a')).toBeNull()
+    // A rating of the bar carries its instant; of the panel – none; taken off – none.
+    const m = model('10:20', { felt: { feel: 'heavier', src: 'bar', at: '08:41' } })
+    expect(blockFeltOf(m, 'a')).toEqual({ feel: 'heavier', bar: (m.ctx.events.find((e) => e.k === 'block.felt') as { at: number }).at })
+    expect(blockFeltOf(model('10:20', { felt: { feel: 'usual', src: 'panel', at: '08:41' } }), 'a')).toEqual({ feel: 'usual', bar: null })
+    expect(blockFeltOf(model('10:20', { felt: { feel: null, src: 'bar', at: '08:41' } }), 'a')).toEqual({ feel: null, bar: null })
+    expect(feltAfterClick(null, 'lighter')).toBe('lighter')
+    expect(feltAfterClick('lighter', 'heavier')).toBe('heavier')
+    expect(feltAfterClick('lighter', 'lighter')).toBeNull()
+  })
+
+  it('wiersz z trzema przełącznikami; klik pisze block.felt z panelu, klik w wybraną zdejmuje ocenę', async () => {
+    await mount(createElement(BlockFelt, { model: model('10:20'), id: 'a', date: DATE }))
+    expect(q('block-felt')!.textContent).toBe('Jak poszło?lżejjak zwykleciężej')
+    expect(['lighter', 'usual', 'heavier'].map((k) => q(`block-felt-${k}`)!.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false'])
+    expect(q('block-felt-bar')).toBeNull()
+    await act(async () => void q('block-felt-usual')!.click())
+    expect(sent()).toEqual([{ k: 'block.felt', day: DATE, at: expect.any(Number), ids: ['a'], feel: 'usual', src: 'panel' }])
+    act(() => root!.unmount())
+    await mount(createElement(BlockFelt, { model: model('10:20', { felt: { feel: 'heavier', src: 'bar', at: '08:41' } }), id: 'a', date: DATE }))
+    expect(q('block-felt-heavier')!.getAttribute('aria-pressed')).toBe('true')
+    expect(q('block-felt-bar')!.textContent).toBe('z paska 08:41')
+    await act(async () => void q('block-felt-heavier')!.click())
+    expect(sent()).toEqual([{ k: 'block.felt', day: DATE, at: expect.any(Number), ids: ['a'], feel: null, src: 'panel' }])
+  })
+
+  it('blok biegnący – bez wiersza', async () => {
+    await mount(createElement(BlockFelt, { model: model('10:20'), id: 'b', date: DATE }))
+    expect(q('block-felt')).toBeNull()
+  })
+
+  it('telefon: ten sam wiersz w arkuszu bloku – zwykłe przyciski z polem dotyku (bez data-dense, nie w-full), odstęp gap-2; dotknięcie pisze ocenę', async () => {
+    await mount(createElement(CompactPanel, { compact: true, open: true, onClose: () => undefined, children: createElement(BlockFelt, { model: model('10:20'), id: 'a', date: DATE }) }), true)
+    const row = q('phone-block-panel')!.querySelector<HTMLElement>('[data-testid="block-felt"]')!
+    expect(row.className).toContain('gap-2')
+    for (const b of row.querySelectorAll('button')) {
+      expect(b.classList.contains('btn')).toBe(true)
+      expect(b.hasAttribute('data-dense')).toBe(false)
+      expect(b.classList.contains('w-full')).toBe(false)
+    }
+    await act(async () => void q('block-felt-lighter')!.click())
+    expect(sent()).toEqual([{ k: 'block.felt', day: DATE, at: expect.any(Number), ids: ['a'], feel: 'lighter', src: 'panel' }])
+  })
+})

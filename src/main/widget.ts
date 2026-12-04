@@ -49,7 +49,9 @@ import { answered } from '@shared/engine/care'
 import { batteryLine, NO_SYNC, syncLines } from '@shared/sync/syncLines'
 import { QUICK_UNDO_ASKED, quickUndoText } from '@shared/quickList'
 import { quickSavedText } from '@shared/quickSaid'
-import { ASSESS_TEXT, barCostOp, CLICK_UNDO_MS, finishedLineText, noFolderView, parkedLineText, SEEN_LINE, SIGNAL_TEXT, UNDO_LINE_MS, type BarCostClick, type BarCostResult, type BarPending, type BarRoutine, type WidgetView } from '@shared/widget'
+import { ASSESS_TEXT, barCostOp, CLICK_UNDO_MS, FELT_CHANGE_LABEL, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, feltSaidText, finishedLineText, noFolderView, parkedLineText, SEEN_LINE, SIGNAL_TEXT, UNDO_LINE_MS, type BarCostClick, type BarCostResult, type BarFeltClick, type BarFeltResult, type BarPending, type BarRoutine, type WidgetView } from '@shared/widget'
+import { ownFelts } from '@shared/engine/felt'
+import { FELT_COSTS, type FeltCost } from '@shared/model/events'
 import type { DataFolder } from './data/folder'
 
 const CONFIRM_MS = 10_000
@@ -120,6 +122,26 @@ export interface WidgetDeps {
   openQuick?: () => void
   /** The phone's bar (TEL3): its line of the connection speaks of the phone, with „×” (D868). */
   phone?: boolean
+  /**
+   * An answer of „Jak poszło?” (D911) judged and written by the folder (`hub.barFelt` – the windows hear it at once: the block's panel); undefined – the
+   * folder's own `barFelt`.
+   */
+  felt?: (click: BarFeltClick) => Promise<BarFeltResult>
+}
+
+/** The bar's line after an answer of „Jak poszło?” or its „×” (D911): for `CLICK_UNDO_MS` (mono), „Zmień” / „Oceń jednak” – its day and block. */
+interface FeltLine {
+  kind: 'feltSaid' | 'feltSkip'
+  day: string
+  block: string
+  text: string
+  until: number
+}
+
+/** The day and the block of a line of „Jak poszło?” (`felt:<dzień>:<blok>`, `feltSaid:…`, `feltSkip:…` – `id` without its kind); null – not such a line. */
+export function feltLineOf(id: string): { day: string; block: string } | null {
+  const m = /^(\d{4}-\d{2}-\d{2}):(.+)$/.exec(id)
+  return m ? { day: m[1]!, block: m[2]! } : null
 }
 
 /**
@@ -352,6 +374,14 @@ export class WidgetEngine {
   private deskDay: string | null = null
   /** The block in front in the view last emitted (D621, T2862): what the bar showed, not the day being counted (undefined – no day). */
   private shownFg: string | null | undefined = undefined
+  /**
+   * Ocena z biegu (D911, T5061): the bar's day of this memory, the blocks whose „Jak poszło?” its „×” put away (memory only – after a restart of the
+   * app the question may come back), the block „Zmień” asks again, and the line after an answer or „×”.
+   */
+  private feltDay: string | null = null
+  private readonly feltSkipped = new Set<string>()
+  private feltAgain: string | null = null
+  private feltLine: FeltLine | null = null
 
   constructor(private readonly d: WidgetDeps) {}
 
@@ -463,6 +493,12 @@ export class WidgetEngine {
       const hardEnd = hardEndCurrent(m.state, timer)
       const ritualFrom = await folder.ritualDay()
       this.nextBlock = timer.next?.id ?? null
+      // „Jak poszło?” (D911): this bar's „×” and „Zmień” hold for its day only.
+      if (this.feltDay !== m.state.grid.date) {
+        this.feltDay = m.state.grid.date
+        this.feltSkipped.clear()
+        this.feltAgain = null
+      }
       this.view = {
         ...engineView({
           ctx: m.ctx,
@@ -492,7 +528,8 @@ export class WidgetEngine {
           cases: requests,
           allDay,
           // „Koszt ▸” warns as the tile's window (D568): the folder's computers, the list the window's view has.
-          olderComputers: olderComputers(folder.computers, WIDE_COST_FROM)
+          olderComputers: olderComputers(folder.computers, WIDE_COST_FROM),
+          felt: { skipped: this.feltSkipped, again: this.feltAgain }
         }),
         note: this.note ? { text: this.note.text, left: this.note.until - mono, ...(this.note.ok ? { ok: true as const } : {}) } : null
       }
@@ -502,6 +539,7 @@ export class WidgetEngine {
       this.clickUndoView(mono)
       this.deskChainView(m, now, mono)
       this.regenPlanView(m, now, mono)
+      this.feltView(mono)
       this.syncView(folder, now)
       this.linesLast()
       if (this.failing) this.d.log('info', 'widget: dzień znów policzony')
@@ -732,7 +770,88 @@ export class WidgetEngine {
     const hard = (l: { id: string }) => l.id.startsWith('hardEnd:')
     // The reminders (UX13) after all: they never push a line of the day – nor a change's „Cofnij” – into „⋯”.
     const remind = (l: { id: string }) => l.id.startsWith('remind:')
-    v.lines = [...v.lines.filter((l) => !hard(l) && !moved(l) && !remind(l)), ...v.lines.filter(hard), ...v.lines.filter(moved), ...v.lines.filter(remind)]
+    // „Jak poszło?” and its lines after an answer (D911, T5063): after every other line of the day (a gap, the computers' lines), before the hard end.
+    const felt = (l: { id: string }) => /^felt(Said|Skip)?:/.test(l.id)
+    const rest = (l: { id: string }) => !hard(l) && !moved(l) && !remind(l) && !felt(l)
+    v.lines = [...v.lines.filter(rest), ...v.lines.filter(felt), ...v.lines.filter(hard), ...v.lines.filter(moved), ...v.lines.filter(remind)]
+  }
+
+  /**
+   * The line after an answer of „Jak poszło?” – „<nazwa>: lżej · Zmień” – or after its „×” – „Bez oceny – zapytam w rytuale. · Oceń jednak” (D911): for
+   * `CLICK_UNDO_MS` in the question's place (`linesLast`), on its day only; never while hidden nor in the night.
+   */
+  private feltView(mono: number): void {
+    const v = this.view!
+    const f = this.feltLine
+    // The question of a block ended later takes the place of the line after the previous answer – never two.
+    const newer = f && v.lines.some((l) => l.id.startsWith('felt:') && feltLineOf(l.id.slice('felt:'.length))?.block !== f.block)
+    if (f && (f.until <= mono || f.day !== v.day || newer)) this.feltLine = null
+    else if (f && !v.hidden && !v.night) {
+      const action = f.kind === 'feltSaid' ? { id: 'change', label: FELT_CHANGE_LABEL } : { id: 'rate', label: FELT_RATE_LABEL }
+      v.lines = [...v.lines, { id: `${f.kind}:${f.day}:${f.block}`, text: f.text, actions: [action], dot: false }]
+    }
+  }
+
+  /** The line after an answer or „×” of „Jak poszło?” (D911) – one at a time: the newer takes the place of the older. */
+  private feltSaid(kind: FeltLine['kind'], day: string, block: string, text: string): void {
+    this.feltLine = { kind, day, block, text, until: this.mono + CLICK_UNDO_MS }
+    setTimeout(() => void this.refresh(), CLICK_UNDO_MS + 50).unref?.()
+  }
+
+  /**
+   * An answer of „Jak poszło: <nazwa>?” (D911): `lighter` / `usual` / `heavier` – `block.felt` `src: 'bar'` judged and written by the folder in its turn
+   * (`barFelt`: the day closed, the block running again – refused, the bar says why and the question stays); then „<nazwa>: lżej · Zmień”. „×” (`skip`)
+   * writes nothing: this bar puts the question away for its day (T5061) – „Bez oceny – zapytam w rytuale. · Oceń jednak”; „×” of a question „Zmień”
+   * asked again only closes it (the block keeps its rating).
+   */
+  private async answerFelt(line: string, act: string): Promise<void> {
+    const at = feltLineOf(line.slice('felt:'.length))
+    if (!at) return
+    const name = this.blockNameOf(at.block) ?? 'blok'
+    if (act === 'skip') {
+      const rated = this.feltAgain === at.block && ownFelts(this.model?.ctx.events ?? []).has(at.block)
+      if (this.feltAgain === at.block) this.feltAgain = null
+      if (!rated) {
+        this.feltSkipped.add(at.block)
+        this.feltSaid('feltSkip', at.day, at.block, FELT_SKIPPED_TEXT)
+      }
+      return this.refresh()
+    }
+    if (!(FELT_COSTS as readonly string[]).includes(act)) return
+    const feel = act as FeltCost
+    const c: BarFeltClick = { day: at.day, block: at.block, feel, at: this.now }
+    // The hub's way when given (the windows hear the rating); else the folder's own – without one, nothing to write to.
+    const folder = this.d.felt ? null : this.d.folder()
+    const r: BarFeltResult = this.d.felt ? await this.d.felt(c) : folder ? await folder.barFelt(c) : { ok: false, why: 'folder danych nie jest otwarty' }
+    if (!r.ok) {
+      this.say(`Nie zapisano: ${r.why}`)
+      return this.refresh()
+    }
+    if (this.feltAgain === at.block) this.feltAgain = null
+    this.feltSaid('feltSaid', at.day, at.block, feltSaidText(name, feel))
+    // The view counted after the write: the question gone at once.
+    await this.refreshed()
+  }
+
+  /** „Zmień” of the line after an answer (D911): the question of that block again on this bar – nothing written. */
+  private feltChange(id: string): Promise<void> {
+    const at = feltLineOf(id)
+    if (at && this.feltLine?.kind === 'feltSaid' && this.feltLine.block === at.block) {
+      this.feltLine = null
+      this.feltSkipped.delete(at.block)
+      this.feltAgain = at.block
+    }
+    return this.refresh()
+  }
+
+  /** „Oceń jednak” of the line after „×” (D911): the question back on this bar. */
+  private feltUnskip(id: string): Promise<void> {
+    const at = feltLineOf(id)
+    if (at) {
+      this.feltSkipped.delete(at.block)
+      if (this.feltLine?.kind === 'feltSkip' && this.feltLine.block === at.block) this.feltLine = null
+    }
+    return this.refresh()
   }
 
   /** A day not counted now while the folder is away: the changes waiting for it still say so (A3-07). */
@@ -1337,6 +1456,10 @@ export class WidgetEngine {
         if (kind === 'regenPlan') return act === 'undo' ? this.undoAutoLine(id, day) : undefined
         // „Zadanie zrobione? · Tak · Wraca na listę” (D384): the answer is the task's record.
         if (kind === 'task') return act === 'done' || act === 'back' ? this.answerTask(line, act) : undefined
+        // „Jak poszło: <nazwa>?” (D911): the answer – `block.felt` from the bar – or „×”; „Zmień” / „Oceń jednak” of the line after them.
+        if (kind === 'felt') return this.answerFelt(line, act)
+        if (kind === 'feltSaid') return act === 'change' ? this.feltChange(id) : undefined
+        if (kind === 'feltSkip') return act === 'rate' ? this.feltUnskip(id) : undefined
         // A reminder (UX13, D565 P21): „Otwórz” / „Rytuał” – the main window on „Dziś” (the morning plan) or the ritual, by your
         // click (D229); „nie dziś” – the day's answer in the log, the line gone for the day.
         if (kind === 'remind') {
