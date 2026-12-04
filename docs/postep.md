@@ -109,7 +109,8 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     najpierw odtworzyć i ustalić, który; (b) mniej klikania w rytuale zamknięcia (odczuwany koszt, „Zadanie zrobione?”) –
     4.12 wybrane: B (jedno pytanie „Jak minął dzień?”, bloki pod „Rozwiń”), D („Wszystkie zrobione”), F (klawiatura);
     użytkownik dodał: ocena wielu bloków naraz (zaznaczanie hurtem) i „Jak poszło? lżej · jak zwykle · ciężej” na pasku
-    po zakończeniu bloku. Makiety: https://claude.ai/artifact/9Xj7Xf5QoDkpgzy4itgxf8 – pytania otwarte na płótnie.
+    po zakończeniu bloku. Decyzje D907–D912 (4.12). Makiety: https://claude.ai/artifact/9Xj7Xf5QoDkpgzy4itgxf8.
+    **Dalej:** „Przed etapem” podany 4.12, czeka na „dalej”; potem (a) – błąd.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
