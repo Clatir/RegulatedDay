@@ -47,7 +47,7 @@ async function make(worker?: Worker, log?: (level: 'info' | 'warn' | 'error', ms
 }
 
 /** A day's log: the presence, a check-in at 08:00 (all answers „trochę” – 65), a request of 20 min of „mama”, a felt cost; returns the last event number. */
-function writeDay(day: string, o: { extra?: boolean } = {}): number {
+function writeDay(day: string, o: { extra?: boolean; rated?: boolean } = {}): number {
   mkdirSync(join(dataDir, paths.logDir(day)), { recursive: true })
   const lines: string[] = []
   let n = 0
@@ -57,7 +57,13 @@ function writeDay(day: string, o: { extra?: boolean } = {}): number {
   ev('energy.checkin', 'energy', at(8 * 60), { answers: { head: [1, 1], emotions: [1, 1], senses: [1, 1], body: [1, 1] } })
   ev('request.start', 'timer', at(12 * 60), { request: 'r1', mode: 'now', person: 'mama', estimateMin: null, hardEndAt: null })
   ev('request.end', 'timer', at(12 * 60 + 20), { request: 'r1' })
-  ev('cost.felt', 'energy', at(21 * 60), { category: 'analiza', feel: 'heavier' })
+  if (o.rated) {
+    // The felt cost of 1.52 (D908, D909): a block rated on its own, the request by the day's answer.
+    ev('block.start', 'timer', at(9 * 60), { block: 'a', bg: false, planned: { categoryId: 'analiza', variantId: null, durationMin: 60, fixed: false }, confirmUntil: null, how: 'click' })
+    ev('block.end', 'timer', at(10 * 60), { block: 'a', done: true, rule: null })
+    ev('block.felt', 'energy', at(21 * 60), { ids: ['a'], feel: 'heavier', src: 'ritual' })
+    ev('day.felt', 'energy', at(21 * 60 + 1), { feel: 'lighter' })
+  } else ev('cost.felt', 'energy', at(21 * 60), { category: 'analiza', feel: 'heavier' })
   const know = n - 1
   // What came after the freeze: „poza oceną”.
   if (o.extra) ev('energy.checkin', 'energy', at(15 * 60), { answers: { head: [2, 2], emotions: [2, 2], senses: [2, 2], body: [2, 2] } })
@@ -86,6 +92,17 @@ describe('statystyki z folderu', () => {
     expect(r.boundaries.totals).toEqual({ kept: 3, broken: 0, noData: 0, free: 0 })
     // 2026-10-12 is a Monday: all three days in one week.
     expect(r.boundaries.weeks).toEqual([{ week: '2026-10-12', kept: 3, broken: 0, noData: 0, free: 0 }])
+  })
+
+  it('odczuwany koszt dni 1.52 składa się z ocen bloków i odpowiedzi dnia obok starych odpowiedzi kategorii (D908, D909)', async () => {
+    const days = ['2026-10-12', '2026-10-13', '2026-10-14']
+    grade(Object.fromEntries(days.map((d, i) => [d, writeDay(d, { rated: i > 0 })])))
+    const m = await make()
+    const r = await m.folder.stats('4w')
+    expect(r.energy.felt).toEqual([
+      { category: 'analiza', answers: 3, heavier: 3, share: 1, reliable: true },
+      { category: 'prosby', answers: 2, heavier: 0, share: 0, reliable: false }
+    ])
   })
 
   it('okres: 4 tygodnie nie sięgają dalej, „od początku” tak; dzień bez oceny i dzisiejszy nie liczą się', async () => {

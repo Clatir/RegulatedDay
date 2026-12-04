@@ -17,6 +17,7 @@ import { POOLS } from '../model/categories'
 import { computeDay, type DayContext } from './day'
 import { checkinStates } from './energy'
 import { OPEN } from './facts'
+import { categoryFelts } from './felt'
 import { estimatedBlocks, weekOf } from './game'
 import { countedEvents, isFreeDay } from './freeze'
 import { dayOutcome, type BoundaryOutcome } from './outcome'
@@ -47,7 +48,7 @@ export interface DayStats {
   /** The energy module was on all day; off – no check-in and no felt cost counts ("brak pomiaru"). */
   energyOn: boolean
   checkins: Array<{ minute: number; energy: number }>
-  /** The felt cost of the ritual: the day's last answer for each category. */
+  /** The felt cost of each category: composed of its blocks' ratings by minutes, the day's answer, an answer of before 1.52 (`categoryFelts`, T5001). */
   felt: Record<string, FeltCost>
   /** The blocks the estimate was judged on, each with the tolerance in % it was judged by (the day's setting, UX13). */
   estimates: Array<{ category: string; plannedMin: number; realMin: number; accurate: boolean; tolerancePct: number }>
@@ -75,14 +76,14 @@ export function dayStats(ctx: DayContext, know: Readonly<Record<string, number>>
   const counted: DayContext = { ...ctx, events: countedEvents(ctx.events, know), now: Math.max(ctx.now, dayEnd(ctx.date)), asWritten: true }
   const state = computeDay(counted)
   const checkins: DayStats['checkins'] = []
-  const felt: Record<string, FeltCost> = {}
   const mods = modulesOfDay(counted.events, modules)
+  const felt: Record<string, FeltCost> = mods.energy ? categoryFelts(counted, state) : {}
   for (const e of counted.events.filter(isKnown).sort(compareEvents)) {
     if (e.k === 'energy.checkin' && mods.energy && !state.facts.undone.has(e.id)) {
       const v = checkinStates(e.answers)
       const asked = POOLS.filter((p) => e.answers[p] !== undefined)
       checkins.push({ minute: logicalMinuteOf(state.grid.date, e.at), energy: asked.reduce((s, p) => s + v[p], 0) / asked.length })
-    } else if (e.k === 'cost.felt' && mods.energy) felt[e.category] = e.feel
+    }
   }
   const now = Math.min(state.now, state.grid.length)
   let requests: DayStats['requests'] = null

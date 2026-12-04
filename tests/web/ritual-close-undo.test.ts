@@ -23,7 +23,7 @@ const rows: RitualRow[] = [
   { ...base, id: 'r1', kind: 'parkedAnchored', block: 'b', anchor: 'a', answered: false } as unknown as RitualRow,
   { ...base, id: 'r2', kind: 'silent', items: [{ block: 'b', plannedEnd: 600, end: 650, seenAt: null, seenOn: null, explain: false }], extraMin: 50, explainMin: 0, answered: true } as unknown as RitualRow
 ]
-const view = (closed: RitualView['closed'], r: RitualRow[]): RitualView => ({ rows: r, effects: {}, asWritten: { changes: [], forecast: false }, closed, felt: [] })
+const view = (closed: RitualView['closed'], r: RitualRow[]): RitualView => ({ rows: r, effects: {}, asWritten: { changes: [], forecast: false }, closed, felt: [], feel: { day: null, items: [] } })
 const model = { date: DAY, ctx: { date: DAY, plan: [], snapshot: { settings: { sessions: [] }, blocks: [] } }, state: { facts: { blocks: new Map() }, now: 0 } } as unknown as DayModel
 const names = { rd: rdFrom({}), settings: DEFAULT_SETTINGS, routines: [], requests: [] }
 

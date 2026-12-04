@@ -12,7 +12,7 @@ import { useData } from '@renderer/store/data'
 import { useUi } from '@renderer/store/ui'
 
 const DAY = '2026-11-13'
-const day: UnclosedDay = { date: DAY, presence: true, closed: false, ritual: { rows: [], effects: {}, asWritten: { changes: [], forecast: false }, closed: null, felt: [] } }
+const day: UnclosedDay = { date: DAY, presence: true, closed: false, ritual: { rows: [], effects: {}, asWritten: { changes: [], forecast: false }, closed: null, felt: [], feel: { day: null, items: [] } } }
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true

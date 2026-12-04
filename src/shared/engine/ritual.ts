@@ -22,6 +22,7 @@ import { answerEvents, type Question } from './auto'
 import { isBoundaryWork, plannedSpan, startPlanned } from './blocks'
 import { computeDay, type DayContext, type DayState } from './day'
 import { explainMinutes, inExplain, type Explain } from './explain'
+import { dayFelt, feltItems, type FeltItem } from './felt'
 import { happenedDrafts, happenedEnd } from './happened'
 import { foldFacts, isRunning, ranMinutes, type BlockFact } from './facts'
 import { atOf, gridOf } from './grid'
@@ -560,7 +561,10 @@ export interface RitualView {
   effects: Record<string, RitualEffect>
   asWritten: RitualEffect
   closed: { at: number; how: CloseHow } | null
+  /** The old ritual's rows by category (D319) – while its screen stays; the card of D907 reads `feel`. */
   felt: FeltRow[]
+  /** The felt cost of D907–D909: the answer to „Jak minął dzień?” (null – none) and the day's items to rate with their own ratings. */
+  feel: { day: FeltCost | null; items: FeltItem[] }
 }
 
 /** The ritual of a day (several full counts of the day – the main process gives it to its helper process, T190). */
@@ -573,7 +577,7 @@ export function ritualView(ctx: DayContext, at: number): RitualView {
     const e = ritualEffect(ctx, state, r, at, base)
     if (e) effects[r.id] = e
   }
-  return { rows, effects, asWritten: closeEffect(ctx, state, at, base), closed: state.facts.closed, felt: feltRows(ctx, state) }
+  return { rows, effects, asWritten: closeEffect(ctx, state, at, base), closed: state.facts.closed, felt: feltRows(ctx, state), feel: { day: dayFelt(ctx.events), items: feltItems(ctx, state) } }
 }
 
 export interface DayLog {

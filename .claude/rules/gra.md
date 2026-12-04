@@ -89,5 +89,7 @@ D160, D170, D176, D200, D241, D244, D269, D272, D275, D301. Decyzje T492–T496.
   `features/calibration/` – `CalibrationReview` (propozycje pojedynczo), `CalibrationEntry` (karta rano, sekcja w
   Ustawieniach), `apply.ts` (wersja szablonu i zmiana ustawień od dziś, `calibrationReview` w rd.json), `calibrationText`.
   IPC `sideB`, `calibration` (z `prompt`, `felt`). Odczuwany koszt tylko obok propozycji (bez zmiany wyliczenia).
+- 1.52 (D908, D909, T5001, T5005): `felt` kalibracji i `DayStats.felt` – z `categoryFelts` (`engine/felt.ts`) przez `DaySummary.felt`
+  i `dayStats` (dzień jak jego ocena); ocena dnia (`gradeOf`) go nie czyta – bez nowego `RULES_VERSION` (T5002).
 - 1.46.0 (D734 p. 2, T3565–T3567): `calibration({ felt: true })` dokłada `feltCosts` (`feltCosts`, `feltDays` w `calibration.ts`; `CostEvidence.felt` – klucze z ustawień minuty, bloki z minutą dowodu, koszty; T3609);
   bez prośby odpowiedź jak wcześniej. Propozycje (`costProposals`) bez zmian – wspólna `wantedCosts`. Okno „Na skali” – reguły `konfigurator-kosztow.md`.

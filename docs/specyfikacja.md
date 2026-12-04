@@ -1874,8 +1874,12 @@ Gra nagradza pięć zachowań, które realnie chronią przed przeciążeniem, i 
   jej nie wybierają, Model dnia; blok z odliczoną nieobecnością wraca do kalibracji i nuty za trafność po Twojej
   odpowiedzi „odlicz” w pytaniu albo ✓ klikniętym przy wierszu w rytuale, wieczorem albo rano przez „Popraw”, D269,
   D272), a nowe długości w szablonach są zaokrąglane do 5 min. Propozycja kosztu powstaje z sygnałów i porannych
-  odpowiedzi z co najmniej 5 dni z daną kategorią; odczuwany koszt z rytuału, jeśli go wpisujesz, jest dodatkowym
-  źródłem.
+  odpowiedzi z co najmniej 5 dni z daną kategorią; odczuwany koszt, jeśli go wpisujesz, jest dodatkowym
+  źródłem. Ocenia się bloki (D908): ocena kategorii w dniu to średnia ocen jej bloków i próśb ważona minutami (lżej −1,
+  jak zwykle 0, ciężej +1; poniżej −0,5 – lżej, powyżej 0,5 – ciężej, inaczej jak zwykle). Blok bez własnej oceny bierze
+  odpowiedź kategorii z rytuału sprzed 1.52, a bez niej odpowiedź „Jak minął dzień?” (D909); bez żadnej się nie liczy.
+  Kategoria z odpowiedzią sprzed 1.52 bez bloków ją zachowuje, więc dawne dni znaczą to samo. Ta sama ocena liczy
+  kategorie z „ciężej” w Statystykach.
 - Przegląd może też zmienić tolerancję trafności, minimum regeneracji i punktację. Zmiana reguł gry dostaje nowy numer wersji reguł.
 - Zmiany obowiązują od daty przeglądu i nie przeliczają dni przeszłych.
 - Przed etapem gry akceptujesz listę elementów pokoju, progi nut i wygląd naklejek.

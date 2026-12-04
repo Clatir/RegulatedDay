@@ -40,7 +40,7 @@ import { monthDates, monthDayOf, type MonthView } from '@shared/engine/calendarV
 import { goalsEdits, NO_GOALS, previousMonth, type GoalsPatch } from '@shared/model/goals'
 import { computeEnergy, energyNow, newDescents, type EnergyState } from '@shared/engine/energy'
 import { betterFreeze, foldFacts, isRunning, isRunningRequest, type BlockFact, type DayFacts } from '@shared/engine/facts'
-import { correctionEnd, countedEvents, freezeDecision, gradeLineFrom, isFreeDay, lastEventsOf, openedAtOf, WRITERS_DAYS, type GradeLine } from '@shared/engine/freeze'
+import { correctionEnd, freezeDecision, gradeLineFrom, isFreeDay, lastEventsOf, openedAtOf, WRITERS_DAYS, type GradeLine } from '@shared/engine/freeze'
 import { dayGame, notesSum, storedGame, weekOf, type GameDay, type GameDayInput } from '@shared/engine/game'
 import { gameView, regenWaysOf, ROOM_ITEMS, storedWays, type Celebration, type GameView } from '@shared/engine/progress'
 import { sideBOf, storedModules, type DayMeasure, type MeasureModules, type SideB } from '@shared/engine/sideB'
@@ -54,7 +54,7 @@ import { casesFrom, casesRitual, dayFactsOf, taskQuestions, type CasesRitual } f
 import { CLOSE_WINDOW_H, closeEvents, closeRefusal, closeUndoEvents, ritualActivity, ritualAnswer, ritualRows, unclosedDays, type DayLog, type RitualValue, type RitualView } from '@shared/engine/ritual'
 import { atOf, gridOf, idxOf } from '@shared/engine/grid'
 import { derivedId } from '@shared/model/ids'
-import { CLOSE_HOWS, compareEvents, daySnapshotOf, isKnown, parseEvent, REGRADE_FROM_RULES, RULES_VERSION, type AnyEvent, type CloseHow, type Domain, type FeltCost, type Signal } from '@shared/model/events'
+import { CLOSE_HOWS, compareEvents, daySnapshotOf, isKnown, parseEvent, REGRADE_FROM_RULES, RULES_VERSION, type AnyEvent, type CloseHow, type Domain, type Signal } from '@shared/model/events'
 import { sameCosts } from '@shared/model/blockCosts'
 import { placeOf, type Pool } from '@shared/model/categories'
 import { dayFileFrom, lectureFrom, templateFrom, type DayFile, type LectureSeries, type PlanBlock, type Template } from '@shared/model/plan'
@@ -2284,17 +2284,12 @@ export class DataFolder {
     const felt: FeltCounts = {}
     for (const d of period.days) {
       const s = await summaryOf(d)
-      if (s) {
-        samples.push(...s.summary.samples)
-        if (s.summary.costs) evidence.push(s.summary.costs)
-      }
-      // The felt cost of the ritual (D319): a source beside the signals (spec „dodatkowe źródło”) – the day's last answer
-      // for each category, a frozen day's up to the events its freeze counted (as the rest of the review).
-      const events = (await this.log.readDay(d)).events
-      const frozen = foldFacts(gridOf(d), events).frozen
-      const last = new Map<string, FeltCost>()
-      for (const e of (frozen ? countedEvents(events, frozen.know) : events).filter(isKnown).sort(compareEvents)) if (e.k === 'cost.felt') last.set(e.category, e.feel)
-      for (const [cat, feel] of last) (felt[cat] ??= { lighter: 0, usual: 0, heavier: 0 })[feel]++
+      if (!s) continue
+      samples.push(...s.summary.samples)
+      if (s.summary.costs) evidence.push(s.summary.costs)
+      // The felt cost (spec „dodatkowe źródło” beside the signals): each category's of the day as its grade counts it – composed of its
+      // blocks' ratings by minutes, the day's answer for the rest, an answer of the ritual before 1.52 kept (D908, D909, T5001).
+      for (const [cat, feel] of Object.entries(s.summary.felt)) (felt[cat] ??= { lighter: 0, usual: 0, heavier: 0 })[feel]++
     }
     // The proposals go against the values the window changes – its own view, with your edits still in the queue.
     const inp = await this.inputs(true)

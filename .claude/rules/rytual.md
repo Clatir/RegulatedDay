@@ -3,8 +3,10 @@ paths:
   - "src/shared/engine/explain.ts"
   - "src/shared/engine/ritual.ts"
   - "src/shared/engine/outcome.ts"
+  - "src/shared/engine/felt.ts"
   - "tests/unit/engine/explain.test.ts"
   - "tests/unit/engine/ritual.test.ts"
+  - "tests/unit/engine/felt.test.ts"
   - "tests/fs/ritual.test.ts"
 ---
 
@@ -22,6 +24,8 @@ paths:
   `asWritten` (zamrożenie, „Jak zapisano”: po pracy odpoczynek także do minimum); `regen.explainMin`, `forecastMin`.
 - `engine/outcome.ts` – `dayOutcome` (granica kept / broken / noData, regeneracja, projekty, pula), `outcomeChanges`.
 - `engine/ritual.ts` – `ritualRows`, `ritualAnswer`, `ritualEffect`, `closeEvents`, `closeEffect`, `closeUndoEvents`, `unclosedDays`.
+- `engine/felt.ts` (D907–D909, T5000–T5005) – `block.felt` / `day.felt` (bierne, ostatnia w kolejności logu, null zdejmuje): `feltItems`
+  (bloki i prośby z minutami, po starcie; `RitualView.feel`), `feltItemName`, `categoryFelts` (własna ?? `cost.felt` ?? dzień, minutami).
 - `facts.ts`: `closed` (`ritual.close`), `notRest` (`rest.not`), `block.fix` (po kolei, niepasująca = problem),
   `block.mark`, `request.person`. `main/data/folder.ts`: `ritual`, `ritualAnswer`, `closeDay`, `undoClose`, `unclosedDays`.
 
