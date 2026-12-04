@@ -19,7 +19,9 @@ import { CasesPage } from '@renderer/features/cases/CasesPage'
 import { BlockEditor } from '@renderer/features/plan/BlockEditor'
 import { FieldsSection } from '@renderer/features/settings/SharedSettings'
 import { installEscape } from '@renderer/lib/escape'
+import { CompactContext } from '@renderer/components/compact'
 import { useData } from '@renderer/store/data'
+import { useDensity } from '@renderer/store/density'
 import { HISTORY_RETRY_MS, HISTORY_TRUST_MS, loadDurationHistory, resetDurationHistory, useDurationHistoryStore } from '@renderer/store/durationHistory'
 import { fieldText, valueText } from '@renderer/lib/recordText'
 import { addDays } from '@shared/time/zone'
@@ -443,5 +445,33 @@ describe('runda 3 przeglądu (N6)', () => {
     expect(valueText('durationHintPct', 20, n, ['general', 'durationHintPct'])).toBe('20 %')
     // Another record's field of the same last name: no unit.
     expect(valueText('minCost', 3, n, ['blocks', '#b1', 'minCost'])).toBe('3')
+  })
+})
+
+describe('„Szacunek” sprawy na telefonie (D901, T4974)', () => {
+  const task = newTask('a', Date.now(), TODAY, { title: 'zadanie a', estimateMin: 30, categoryId: 'analiza' })!
+  const phone = (density: 'dense' | 'normal') => {
+    useDensity.setState({ density })
+    return createElement(CompactContext.Provider, { value: true }, createElement(CasesPage))
+  }
+  afterEach(() => useDensity.setState({ density: 'normal' }))
+
+  it('„Gęsta”: podpowiedź w kolumnie wiersza pod linią z polem szacunku (nie pod „▸”)', async () => {
+    stub(FIVE, { records: [task] })
+    await mount(phone('dense'))
+    const hint = q('case-estimate-hint')!
+    expect(hint).not.toBeNull()
+    const meta = q('case-line-meta')!
+    expect(hint.parentElement, 'in the column that holds the estimate’s line').toBe(meta.parentElement)
+    expect(hint.previousElementSibling).toBe(meta)
+    expect(hint.className).not.toContain('pl-[30px]')
+  })
+
+  it('„Zwykła”: podpowiedź pod wierszem, wcięta za „▸” jak w 1.49.0', async () => {
+    stub(FIVE, { records: [task] })
+    await mount(phone('normal'))
+    const hint = q('case-estimate-hint')!
+    expect(hint.closest('[data-testid="case-line"]')).toBeNull()
+    expect(hint.className).toContain('pl-[30px]')
   })
 })

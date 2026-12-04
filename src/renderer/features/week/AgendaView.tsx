@@ -10,6 +10,7 @@ import { rangeText } from '@shared/model/allDay'
 import { settingsOn } from '@shared/model/settings'
 import { ALL_DAY_COLOR_HEX } from '@shared/theme'
 import { useCompact } from '../../components/compact'
+import { useDense } from '../../store/density'
 import { menuBind } from '../../components/ContextMenu'
 import { cx } from '../../components/ui'
 import { useData } from '../../store/data'
@@ -38,9 +39,11 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
   const unknown = day.read === 'unknown'
   // The phone (D874, T4604): the name has the whole width of the row, the category under it – a column of 150 px took the name's room.
   const compact = useCompact()
+  // D901 (T4964): the phone's „Gęsta” – the day's card and its rows closer; the time column wide enough for „02:00 +1” in one line (it wrapped into two and made the row taller).
+  const dense = useDense()
   const empty = day.allDay.length === 0 && day.blocks.length === 0
   return (
-    <section className={cx('rounded border px-3 py-2', day.date === today ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')} data-testid={`agenda-day-${day.date}`} data-when={day.when}>
+    <section className={cx('rounded border', dense ? 'px-2.5 py-1.5' : 'px-3 py-2', day.date === today ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')} data-testid={`agenda-day-${day.date}`} data-when={day.when}>
       <button type="button" className={cx('num text-left text-[13px] font-medium hover:underline', day.date === today && 'text-lamp')} onClick={() => openDay(day.date)} title="Otwórz plan dnia" data-testid={`agenda-heading-${day.date}`}>
         {agendaHeading(day.date, today)}
       </button>
@@ -97,7 +100,7 @@ function AgendaDayCard({ day, hidden, today, names, group }: { day: AgendaDay; h
                   {...menuBind((at) => group.context(day.date, b.id, at))}
                   className={cx(
                     'grid w-full items-center gap-2 rounded border-l-[3px] px-1.5 py-0.5 text-left text-[12.5px] hover:bg-hover',
-                    compact ? 'grid-cols-[48px_minmax(0,1fr)_auto]' : 'grid-cols-[48px_minmax(0,1fr)_auto_minmax(0,150px)]',
+                    compact ? (dense ? 'grid-cols-[64px_minmax(0,1fr)_auto] gap-y-0' : 'grid-cols-[48px_minmax(0,1fr)_auto]') : 'grid-cols-[48px_minmax(0,1fr)_auto_minmax(0,150px)]',
                     marked && 'ring-2 ring-lamp'
                   )}
                   style={{ borderLeftColor: blockColor(b.categoryId, names) }}

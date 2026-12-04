@@ -9,6 +9,8 @@ import { addDays } from '@shared/time/zone'
 export const WEEK_PPM = 0.8
 /** The larger scale of „3 dni” (D417): a 16-hour day is about 1150 px. */
 export const THREE_DAYS_PPM = 1.2
+/** The phone's „Gęsta” scale of „3 dni” (D901, T4962): the same cut as the axis of „Dziś” (44 px an hour of 66) – 48 px an hour, the scale of „Tydzień”. */
+export const THREE_DAYS_PPM_DENSE = (THREE_DAYS_PPM * 44) / 66
 /** The shortest a block is drawn (a 5-minute block stays a line of text). */
 export const WEEK_MIN_BLOCK_PX = 14
 

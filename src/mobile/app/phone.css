@@ -344,3 +344,11 @@ html[data-phone][data-density='dense'] [data-sheet] > .overflow-y-scroll {
 html[data-phone][data-density='dense'] [data-sheet] > .border-t {
   padding-top: 6px;
 }
+/* 1.50-C */
+/*
+ * Tydzień, Kalendarz, Sprawy on „Gęsta” (D901, T4970): the chips of a list's filters (`FilterBar`) – a chip is 30 px with a reach of 7 px over and under it, so the gap
+ * of wrapped rows is 8 px, not 6 (T4942). The clear link of the bar is no chip (`filters-clear` is a button, the bar a div).
+ */
+html[data-phone][data-density='dense'] div[data-testid^='filters-'] {
+  gap: 8px;
+}

@@ -7,7 +7,7 @@
  * shows the hour and the four values („10:30 · głowa 71 · emocje 66 · bodźce 41 · ciało 58”). Today's part that stands on blocks of the plan not
  * begun (D641, `track.supposed`) is fainter and dashed (`data-supposed`), its hover „ · zakładane”.
  */
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { EnergyTrack } from '@shared/engine/energyTrack'
 import {
@@ -35,6 +35,7 @@ import {
   type StripState
 } from '../plan/energyDraw'
 import { useCompact } from '../../components/compact'
+import { useDense } from '../../store/density'
 import { axisY } from './weekLayout'
 
 export { ASSUMED_CAPTION, ASSUMED_FACTOR }
@@ -171,15 +172,38 @@ export function EnergyStrip({ date, track, lo, ppm, height }: { date: string; tr
   )
 }
 
-/** The legend of the strip (D500): the scale, the colour of each pool, the three shades with what they mean. */
-export function EnergyStripLegend() {
+/** Where the phone's „Gęsta” draws the legend (D901, T4961, T4972): the „?” in the hint's row, the opened legend right under that row. Null until the element stands. */
+export interface LegendSlots {
+  toggle: HTMLElement | null
+  body: HTMLElement | null
+}
+
+/**
+ * The legend of the strip (D500): the scale, the colour of each pool, the three shades with what they mean. `slots` (the phone's „Gęsta”): the „?” goes into `slots.toggle`
+ * and stays there open and folded, the legend itself into `slots.body` – nothing is drawn until both stand (the „?” was drawn in place first and then moved); none – in place.
+ */
+export function EnergyStripLegend({ slots = null }: { slots?: LegendSlots | null }) {
   const compact = useCompact()
+  const dense = useDense()
   const [open, setOpen] = useState(false)
+  if (dense && slots) {
+    if (!slots.toggle || !slots.body) return null
+    return (
+      <>
+        {createPortal(<LegendToggle open={open} onClick={() => setOpen(!open)} />, slots.toggle)}
+        {open && createPortal(<LegendRows />, slots.body)}
+      </>
+    )
+  }
   // The phone (D875, T4605): the legend folded under „?” – it took a screen of the grid's height.
   if (compact && !open) return <LegendToggle open={false} onClick={() => setOpen(true)} />
+  return <LegendRows toggle={compact ? <LegendToggle open onClick={() => setOpen(false)} /> : null} />
+}
+
+function LegendRows({ toggle = null }: { toggle?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted" data-testid="week-energy-legend">
-      {compact && <LegendToggle open onClick={() => setOpen(false)} />}
+      {toggle}
       <span>{ENERGY_SCALE} · pasek: najsłabsza pula</span>
       {POOLS.map((p) => (
         <span key={p} className="inline-flex items-center gap-1">

@@ -26,6 +26,7 @@ import { blockEdgeDim, blockFill, blockFillDim } from '@shared/theme'
 import { weekday } from '@shared/time/zone'
 import { ContextMenu, menuBind } from '../../components/ContextMenu'
 import { useCompact } from '../../components/compact'
+import { useDense } from '../../store/density'
 import { CopyToggle } from '../../components/touchBars'
 import { usePressGesture } from '../../lib/usePressGesture'
 import { applyTemplateEntry } from '../templates/applyMenu'
@@ -919,6 +920,8 @@ function ColumnHeading({ day, brightness, onContext }: { day: HorizonDay; bright
   const type = day.dayType != null && day.dayType in DAY_TYPE_COLORS ? (day.dayType as DayTypeId) : null
   const boundary = boundaryLine(day)
   const regen = regenLine(day)
+  // D901 (T4963): the phone's „Gęsta” – the heading's lines closer (the day, its type, the boundary and the regeneration were five to six lines of a 96 px column).
+  const dense = useDense()
   return (
     <button
       type="button"
@@ -929,7 +932,7 @@ function ColumnHeading({ day, brightness, onContext }: { day: HorizonDay; bright
       data-paste-day={day.date}
       data-when={day.when}
       aria-current={today ? 'date' : undefined}
-      className={cx('flex min-w-0 flex-col items-stretch gap-1 rounded border px-1.5 py-1.5 text-left text-[11.5px] leading-snug [overflow-wrap:anywhere]', today ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel hover:bg-hover')}
+      className={cx('flex min-w-0 flex-col items-stretch rounded border px-1.5 text-left text-[11.5px] [overflow-wrap:anywhere]', dense ? 'gap-0.5 py-1 leading-tight' : 'gap-1 py-1.5 leading-snug', today ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel hover:bg-hover')}
     >
       <span className={cx('num text-[12.5px] font-medium', today && 'text-lamp')}>
         {dayHeading(day.date, index)}
