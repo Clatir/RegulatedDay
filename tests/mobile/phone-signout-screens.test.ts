@@ -157,4 +157,15 @@ describe('P-5: wylogowanie z ekranu folderu jak w ustawieniach telefonu', () => 
     await act(async () => byId('phone-signout-confirm')!.click())
     expect(signOut).toHaveBeenCalledWith({ lose: 1 })
   })
+
+  it('wylogowanie pada (pęk kluczy, pamięć telefonu): przyczyna na ekranie – nie tylko w konsoli (przegląd scalenia, T4794)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    folderScreen('offline')
+    vi.mocked(signOut).mockRejectedValueOnce(new Error('Pęk kluczy iOS odmówił usunięcia logowania.'))
+    act(() => byId('phone-folder-signout')!.click())
+    await act(async () => byId('phone-folder-signout-confirm')!.click())
+    expect(byId('phone-message')?.textContent).toBe('Nie udało się wylogować: Pęk kluczy iOS odmówił usunięcia logowania.')
+    // The question stays – touchable again.
+    expect(byId('phone-folder-signout-confirm')!.disabled).toBe(false)
+  })
 })

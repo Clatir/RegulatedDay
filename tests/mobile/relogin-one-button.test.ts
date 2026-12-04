@@ -111,6 +111,27 @@ describe('ekran folderu: jeden „Zaloguj ponownie” – jego własny (D841, D8
     expect(signIns()).toHaveLength(1)
   })
 
+  it('w trakcie szukania po odmowie: bez „Zaloguj ponownie” – logowanie zaczęłoby drugie szukanie obok (przegląd scalenia, T4791)', () => {
+    state({ phase: 'folder', found: null, searching: true, expired: true, sync: { ...SYNC, state: 'auth', message: null } })
+    render(FolderScreen)
+    expect(byId('phone-folder-searching')).not.toBeNull()
+    expect(signIns()).toHaveLength(0)
+    // The search refused again: its one button back.
+    act(() => usePhone.setState({ searching: false }))
+    expect(signIns().map((x) => x.getAttribute('data-testid'))).toEqual(['phone-folder-signin'])
+  })
+
+  it('zmiany nie poszły bez sieci, odmowa sprzed (expired): „Spróbuj ponownie” i „Połącz – …” zostają, „Zaloguj ponownie” jeden (przegląd scalenia, T4799)', () => {
+    state({ phase: 'folder', found: [a, b], searching: false, expired: true, sync: { ...SYNC, state: 'offline', message: null } })
+    render(FolderScreen)
+    act(() => byId('phone-folder-1')!.click())
+    act(() => usePhone.setState({ discard: { id: 'B', pending: 2 } }))
+    expect(byId('phone-folder-pending')?.textContent).toContain('połącz się z internetem')
+    expect(byId('phone-folder-retry')?.textContent).toBe('Spróbuj ponownie')
+    expect(byId('phone-folder-discard')?.textContent).toBe('Połącz – 2 zmiany przepadną')
+    expect(signIns().map((x) => x.getAttribute('data-testid'))).toEqual(['phone-folder-signin'])
+  })
+
   it('bez odmowy: żadnego „Zaloguj ponownie”', () => {
     state({ phase: 'folder', found: [a, b], searching: false, sync: { ...SYNC, state: 'offline', message: null } })
     render(FolderScreen)

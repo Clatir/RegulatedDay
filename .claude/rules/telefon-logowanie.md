@@ -31,7 +31,7 @@ paths:
   przeniesiony do pęku (i znak zdjęty); konto z wpisu pęku przepisane do `rd.phone.account`, gdy go brak albo inne (T4676); brak
   znacznika `rd.phone.secret` = nowa instalacja – pęk (przeżywa usunięcie aplikacji) wyczyszczony. Przeglądarka i testy – bez `secret`.
 - Wylogowanie (D835, D850, T4448): jeden `SignOutButton` (`app/SignOut.tsx`; ekran folderu `phone-folder-signout`, Więcej → Telefon
-  i synchronizacja `phone-signout`): bez folderu – od razu; inaczej pierwsze dotknięcie pyta (`-confirm`: `changesLost` – „1 zmiana
+  i synchronizacja `phone-signout`; razem z logowaniem znika dziennik synchronizacji – `SyncLog.clear`, też `giveUpCopy('signout')`, T4806): bez folderu – od razu; inaczej pierwsze dotknięcie pyta (`-confirm`: `changesLost` – „1 zmiana
   przepadnie” – albo „kopia folderu zniknie”) z „Anuluj” (`-cancel`, D876, T4747); własnego „Zaloguj ponownie” nie ma – jest jeden na
   ekranie (baner okna, przycisk ekranu folderu; T4746). `signOut({ lose })` robi ostatni przebieg i zwraca nową liczbę, gdy zmian jest więcej
   niż pokazano (przycisk pyta znowu); `null` – wylogowany (przeładowanie). `pendingChanges` = `engine.pending()` + `host.unsentHere()`
@@ -41,12 +41,15 @@ paths:
   Ekran folderu: szukanie nieudane (`found` null) – „Szukaj ponownie” (`phone-folder-search`), przy odmowie jeden „Zaloguj ponownie”
   (`phone-folder-signin`); `searchAgain` przy powrocie na pierwszy plan; pierwsze pobranie przy `auth` – `phone-first-signin`, `signIn`
   w fazie `first-sync` wznawia `firstSync`. `expired` zdejmuje `signIn`, udany przebieg harmonogramu (jego `syncing` → `idle`, `was` – nie
-  stan ekranu z `SyncShow`) i udana pierwsza kopia (T4677, T4746). Ponawianie 5xx/429 –
+  stan ekranu z `SyncShow`), udana pierwsza kopia i udane szukanie (`authBack` – „auth” spoza przebiegów, własne harmonogramu zostaje; T4677,
+  T4746, T4790); nieudane szukanie go nie zdejmuje (T4790), wynik szukania wyprzedzonego nowszym pomijany (`searchTurn`), „Zaloguj ponownie”
+  ekranu folderu nie w trakcie szukania (T4791); przy liście ze zmianami niewysłanymi – tylko przy „auth” przebiegu (T4799). `RootGoneError`
+  na ekranach łączenia – `ROOT_GONE_TEXT` („dotknij „Inny folder”” – T4793). Nieudane wylogowanie – `signOutFailed` (T4794). Ponawianie 5xx/429 –
   `GraphClient.request` (do 4 razy).
 - Start nieudany (D852, T4450): faza `failed` (`startFailed` z `catch` w `main.tsx`) – `StartFailedScreen`, „Spróbuj ponownie” (`retryStart`
   = przeładowanie); kopia folderu i zmiany nie są usuwane. D890 (T4664): zdanie o kopii tylko przy `rd.phone.folder`; licznik
   `rd.phone.startFailures` (udany `startPhone` go zdejmuje) – od drugiej próby `phone-start-other` / `phone-start-signout` z ostrzeżeniem,
-  pierwsze dotknięcie pyta (`-confirm`, „… – kopia folderu zniknie z telefonu”), w trakcie przyciski nieczynne – po udanym aż do
+  pierwsze dotknięcie pyta (`-confirm`, „… – kopia folderu zniknie z telefonu”, z „Anuluj” `-cancel` – T4795), w trakcie przyciski nieczynne – po udanym aż do
   przeładowania (`giveUpCopy` zwraca `true`; T4673, T4734): `giveUpCopy` – znak `rd.phone.dropCopy`, `host.close` (najwyżej
   `GIVE_UP_CLOSE_MS`), zerowanie licznika `rd.phone.dropFailures` (T4743), usunięcie `rd.phone.folder` (nieudane zdejmuje znak – T4671),
   dopiero potem wylogowanie (nieudane: znak zostaje, przyczyna na ekranie, bez przeładowania – T4731), przeładowanie. `storage` przy
@@ -74,7 +77,8 @@ paths:
   dobie). Bez profilu – nic.
 - Zgoda na powiadomienia (D892, T4661): pyta tylko karta (`askNotices` → `permission` platformy); `show` i `plan` natywne sprawdzają
   `checkPermissions` (nigdy `requestPermissions`); `givePlan` bez `granted` daje iOS pusty plan i nie wpisuje nic do `planned`. `show`
-  = false nie jest odmową: `notifyNow` czyta wtedy `permissionState` – karta zostaje przy „prompt”, zdanie o odmowie tylko przy „denied” (T4748).
+  = false nie jest odmową: `notifyNow` czyta wtedy `permissionState` – karta zostaje przy „prompt”, zdanie o odmowie tylko przy „denied” (T4748);
+  „granted” zdejmuje `noticesBlocked` od razu (T4798).
 - Testy: `tests/mobile/phone-auth-storage`, `platform-native`, `phone-signout-folder`, `phone-signout-screens`, `phone-first-connect`,
   `phone-start-failed`, `host-old-day-offline`, `host-notice-tap`, `host-signing`, `phone-settings-signing`, `host-close` (T4445, T4446),
   `notice-permission` (D892); przegląd r2 – T4679, r3 – T4736, r4 – T4744.

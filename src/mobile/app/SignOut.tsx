@@ -4,11 +4,11 @@
  * the edits waiting and the journal's writes; none – „kopia folderu zniknie z telefonu”) with „Anuluj” beside it (D876), the second
  * signs out. The sign-in expired with changes waiting: „Zaloguj ponownie” comes first – the one of the screen (the window's banner,
  * the folder screen's button, D867), never a second one here (T4746). More changes left after the last run than the question said:
- * asked again with their number. No copy on the phone yet (the first connection) – one touch.
+ * asked again with their number. No copy on the phone yet (the first connection) – one touch. A sign-out that fails says its cause (T4794).
  */
 import { useState } from 'react'
 import { changesLost } from '../changeText'
-import { pendingChanges, signOut, usePhone } from '../phone'
+import { pendingChanges, signOut, signOutFailed, usePhone } from '../phone'
 
 export function SignOutButton({ testId, className, cancel, danger, label = 'Wyloguj' }: { testId: string; className: string; cancel: string; danger: string; label?: string }) {
   const hasCopy = usePhone((s) => !!s.folder)
@@ -20,7 +20,8 @@ export function SignOutButton({ testId, className, cancel, danger, label = 'Wylo
       const more = await signOut({ lose })
       if (more != null) setAsked(more)
     } catch (e) {
-      console.error('wylogowanie nie udało się', e)
+      // Its cause on the screen (T4794): the connecting screens' message, the window's red line.
+      signOutFailed(e)
     } finally {
       setGoing(false)
     }

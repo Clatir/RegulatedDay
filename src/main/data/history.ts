@@ -59,7 +59,8 @@ export interface HistoryRemote {
   all(): Array<{ kind: string; id: string; names: string[] }>
   /**
    * A record's versions brought into the folder now (the names listed there afresh); false – not now (no connection, no sync
-   * running): unknown. Never from inside a turn of the folder's queue (its writes take one).
+   * running): unknown. Throws – not now, in its own words (a phone's sync ended: its folder closing – T4805). Never from inside a
+   * turn of the folder's queue (its writes take one).
    */
   fetch(kind: string, id: string): Promise<boolean>
   /**
@@ -105,7 +106,7 @@ export class RecordHistory {
    * A record's versions all in the folder (D837): a computer – always; a phone – those listed on OneDrive here already or
    * fetched now (`fresh` – fetched now in any case: OneDrive's state now, not the last listing's). The names there not known
    * yet (`HistoryRemote.known` – an older mirror, no sync running; T4711): fetched now, as `fresh`. false – not fetched now
-   * (no connection, no sync yet): the history is not whole.
+   * (no connection, no sync yet): the history is not whole. The fetch's own error goes on (T4805): its words, not „connect”.
    */
   async fetched(kind: string, id: string, fresh = false): Promise<boolean> {
     const remote = this.remote
@@ -119,12 +120,7 @@ export class RecordHistory {
         if (there.every((n) => here.has(n))) return true
       }
     }
-    let ok = false
-    try {
-      ok = await remote.fetch(kind, id)
-    } catch {
-      ok = false
-    }
+    const ok = await remote.fetch(kind, id)
     if (ok) this.fetchedNames.set(key, remote.names(kind, id).join('|'))
     return ok
   }
@@ -300,7 +296,8 @@ export class RecordHistory {
    * Never from inside a turn of the folder's queue on a phone (`HistoryRemote.fetch`).
    */
   async list(kind: string, id: string, unread?: () => void): Promise<Array<Snapshot & { file: string }>> {
-    if (!(await this.fetched(kind, id))) unread?.()
+    // Not fetched now – also the fetch's own error (T4805): the list not whole, as before.
+    if (!(await this.fetched(kind, id).catch(() => false))) unread?.()
     const dir = this.dir(kind, id)
     const out: Array<Snapshot & { file: string }> = []
     for (const name of (await this.names(dir, unread)).reverse()) {

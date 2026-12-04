@@ -3844,7 +3844,8 @@ export class DataFolder {
     let r = await turn(false)
     if (r === 'fetch') {
       const k = classify(canonical)
-      if (!k || !(await this.history.fetched(historyKey(k).kind, historyKey(k).id, true))) return 'waits'
+      // Not fetched now – also the fetch's own error (the phone's sync ending, T4805): it waits, tried again later.
+      if (!k || !(await this.history.fetched(historyKey(k).kind, historyKey(k).id, true).catch(() => false))) return 'waits'
       r = await turn(true)
     }
     if (r === 'fetch' || r === 'waits') return 'waits'

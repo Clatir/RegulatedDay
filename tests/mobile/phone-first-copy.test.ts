@@ -33,6 +33,8 @@ let online: (() => void) | null
 let persist: ReturnType<typeof vi.fn>
 /** The data folder's opening fails (the hub's start refused). */
 let failStart: boolean
+/** Keys of the phone's values whose write fails (Preferences refusing). */
+let refuseSet: Set<string>
 
 const presence = (computer: string, state: string, at: number) => JSON.stringify({ format: 1, computer, name: computer.toUpperCase(), appVersion: '1.48.0', rulesVersion: 1, lastPresence: at, state, seenLeader: computer, settled: true, lastEvents: {}, writtenAt: at })
 
@@ -40,7 +42,14 @@ function platform(): Platform {
   return {
     native: false,
     version: '1.48.0',
-    kv: { get: async (k) => kv.get(k) ?? null, set: async (k, v) => void kv.set(k, v), remove: async (k) => void kv.delete(k) },
+    kv: {
+      get: async (k) => kv.get(k) ?? null,
+      set: async (k, v) => {
+        if (refuseSet.has(k)) throw new Error('Preferences: zapis nie powiódł się')
+        kv.set(k, v)
+      },
+      remove: async (k) => void kv.delete(k)
+    },
     notifications: { show: async () => true, plan: async () => undefined, onTap: () => undefined, permissionState: async () => 'granted', permission: async () => true },
     openUrl: async () => undefined,
     copyText: async () => undefined,
@@ -128,6 +137,7 @@ beforeEach(async () => {
   vi.stubGlobal('navigator', { storage: { persist } })
   kv = new Map()
   failStart = false
+  refuseSet = new Set()
   downloadsLeft = null
   deltaGate = null
   deltaAsked = 0
@@ -302,5 +312,95 @@ describe('D851: trwała pamięć i kopia, która zniknęła', () => {
     await host.hub!.changed()
     await vi.waitFor(() => expect(state().message).toBe(phone.COPY_GONE))
     expect(kv.has('rd.phone.copyGone')).toBe(false)
+  })
+})
+
+describe('przegląd scalenia TELN1 (T4800–T4808)', () => {
+  /** Signed in, the folder chosen and its first copy made. */
+  async function copied(): Promise<void> {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state().found?.length).toBe(1))
+    expect(await phone.chooseFolder(state().found![0]!)).toBe(true)
+  }
+
+  it('p. 1: znak pierwszej kopii nie zapisuje się – kopia udana, folder otwarty (nie „pobieranie przerwane”, T4800)', async () => {
+    refuseSet.add('rd.phone.copied')
+    await copied()
+    expect(state()).toMatchObject({ phase: 'ready', message: null })
+    expect(host.hub?.status).toBe('open')
+  })
+
+  it('p. 1: znak kopii nie zapisuje się przy starcie (kopia z wcześniejszej wersji) – folder otwarty, nie nieudany start (T4800)', async () => {
+    await copied()
+    await new Promise((r) => setTimeout(r, 50))
+    kv.delete('rd.phone.copied')
+    refuseSet.add('rd.phone.copied')
+    await boot()
+    await phone.startPhone(host, platform())
+    expect(state().phase).toBe('ready')
+    expect(host.hub?.status).toBe('open')
+  })
+
+  it('p. 1: kopia zniknęła, a znak zniknięcia nie zapisuje się – kopia pobrana od nowa, nie nieudany start (T4800)', async () => {
+    await copied()
+    await host.close()
+    fake = new FakeIdb()
+    refuseSet.add('rd.phone.copyGone')
+    await boot()
+    await phone.startPhone(host, platform())
+    expect(state().phase).toBe('ready')
+    expect(await mirrorRequests()).toBe(REQUESTS)
+  })
+
+  it('p. 2: ten sam folder wybrany znowu po przerwanej pierwszej kopii – dokończona przed otwarciem, nie pół lustra jako gotowy folder (T4801)', async () => {
+    await brokenFirstCopy()
+    phone.changeFolder()
+    await vi.waitFor(() => expect(state()).toMatchObject({ phase: 'folder', searching: false, found: [expect.anything()] }))
+    let open!: () => void
+    deltaGate = new Promise<void>((r) => (open = r))
+    deltaAsked = 0
+    const chosen = phone.chooseFolder(state().found![0]!)
+    await vi.waitFor(() => expect(deltaAsked).toBeGreaterThan(0), { timeout: 10_000 })
+    const seen = { phase: state().phase, hub: host.hub?.status ?? null }
+    open()
+    deltaGate = null
+    expect(seen).toEqual({ phase: 'first-sync', hub: null })
+    expect(await chosen).toBe(true)
+    expect(state().phase).toBe('ready')
+    expect(await mirrorRequests()).toBe(REQUESTS)
+  })
+
+  it('p. 3: wylogowanie zdejmuje znak pierwszej kopii, zanim czyści lustro – przerwane w połowie nie daje fałszywego „usunął ją iOS” (T4802)', async () => {
+    await copied()
+    expect(kv.get('rd.phone.copied')).toBe(state().folder!.id)
+    const { Vfs } = await import('../../src/mobile/vfs/vfs')
+    const reset = Vfs.prototype.reset
+    const markAtReset: boolean[] = []
+    vi.spyOn(Vfs.prototype, 'reset').mockImplementation(function (this: InstanceType<typeof Vfs>) {
+      markAtReset.push(kv.has('rd.phone.copied'))
+      return reset.call(this)
+    })
+    await phone.signOut()
+    expect(markAtReset).toEqual([false])
+  })
+
+  it('p. 9: po pierwszej kopii linia trzyma jej godzinę – start synchronizacji folderu nie gubi „Zsynchronizowano o …” (T4808)', async () => {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state().found?.length).toBe(1))
+    const { SyncScheduler } = await import('../../src/mobile/sync/scheduler')
+    const starts = vi.spyOn(SyncScheduler.prototype, 'start')
+    const times: Array<string | null> = []
+    const off = phone.usePhone.subscribe((s, prev) => {
+      if (s.sync !== prev.sync && s.sync.state !== 'syncing') times.push(s.sync.lastSync)
+    })
+    expect(await phone.chooseFolder(state().found![0]!)).toBe(true)
+    await vi.waitFor(() => expect(starts).toHaveBeenCalled())
+    await phone.syncNow()
+    off()
+    const copiedAt = times.findIndex((t) => t != null)
+    expect(copiedAt).toBeGreaterThanOrEqual(0)
+    expect(times.slice(copiedAt)).not.toContain(null)
   })
 })

@@ -519,13 +519,15 @@ export class SyncEngine {
 
   /**
    * D837: a record's versions on OneDrive brought into the mirror now (a version there already – only when it changed): true –
-   * all of them here; false – not now (no connection, OneDrive refused one). Never from inside a turn of the folder's queue.
+   * all of them here; false – not now (no connection, OneDrive refused one). Never from inside a turn of the folder's queue. This
+   * sync ended (another folder, signed out – P-20): `FetchesEndedError`, never „not now – connect” (T4805).
    */
   async fetchHistory(kind: string, id: string): Promise<boolean> {
     try {
       const { failed } = await this.fetchDir(`${HISTORY_DIR}/${kind}/${id}`)
       return !failed.length
-    } catch {
+    } catch (e) {
+      if (e instanceof FetchesEndedError) throw e
       return false
     }
   }

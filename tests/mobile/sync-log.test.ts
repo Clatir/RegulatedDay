@@ -197,10 +197,30 @@ describe('S-11: dziennik synchronizacji na telefonie (T4081 – surowy błąd do
   })
 })
 
+describe('dziennik przy wylogowaniu (przegląd scalenia TELN1, T4806)', () => {
+  it('inny folder tego samego konta: dziennik zostaje; wylogowanie: dziennik (pliki konta) znika z telefonu i z ekranu', async () => {
+    await connect()
+    drive.failWhen(/\/delta$/, 400, 1)
+    await phone.syncNow()
+    await vi.waitFor(() => expect(state().sync.state).toBe('error'))
+    await vi.waitFor(() => expect(kv.get(SYNC_LOG_KEY) ?? '').toContain('fail400'))
+    expect(await phone.chooseFolder(foundAt(B))).toBe(true)
+    expect(state().folder?.path).toBe(B)
+    expect(kv.get(SYNC_LOG_KEY) ?? '').toContain('fail400')
+    // The screen's list – the store of the phone's own module (loaded anew for each test).
+    const shown = (await import('../../src/mobile/syncLog')).useSyncLog
+    expect(shown.getState().entries.some((e) => e.text.includes('fail400'))).toBe(true)
+    expect(await phone.signOut()).toBeNull()
+    expect(reload).toHaveBeenCalled()
+    expect(kv.has(SYNC_LOG_KEY)).toBe(false)
+    expect(shown.getState().entries).toEqual([])
+  })
+})
+
 describe('dziennik synchronizacji – wpisy (D840)', () => {
   const store = () => {
     const m = new Map<string, string>()
-    return { m, get: async (k: string) => m.get(k) ?? null, set: async (k: string, v: string) => void m.set(k, v) }
+    return { m, get: async (k: string) => m.get(k) ?? null, set: async (k: string, v: string) => void m.set(k, v), remove: async (k: string) => void m.delete(k) }
   }
 
   it('bez tokenów i treści pliku: Bearer, pola tokenu, JWT, cytat parsera JSON', () => {

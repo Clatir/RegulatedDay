@@ -3,11 +3,11 @@
 // screen grows, every coordinate with it), kept on the phone (`rd.phone.textSize`), read before the first screen.
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { KeyValue, PhoneHost } from '../../src/mobile/host/host'
 import { setPhoneHost } from '../../src/mobile/hostRef'
 import { PhoneSettings } from '../../src/mobile/app/PhoneSettings'
-import { applyTextSize, loadTextSize, resetTextSize, textSizeOf, useTextSize, VIEWPORT_100, viewportContent } from '../../src/mobile/textSize'
+import { applyTextSize, loadTextSize, resetTextSize, setTextSize, TEXT_SIZE_WAIT_MS, textSizeOf, useTextSize, VIEWPORT_100, viewportContent } from '../../src/mobile/textSize'
 
 const meta = () => document.querySelector<HTMLMetaElement>('meta[name="viewport"]')!
 let kv: Map<string, string>
@@ -51,6 +51,46 @@ describe('rozmiar tekstu telefonu (D863)', () => {
     await loadTextSize(store())
     expect(meta().content).toContain('width=300')
     expect(useTextSize.getState().size).toBe(1.3)
+  })
+
+  it('odczyt bez odpowiedzi: start czeka najwyżej chwilę (pierwszy ekran nie jest pusty); rozmiar przychodzi, gdy odczyt odpowie (T4792)', async () => {
+    vi.useFakeTimers()
+    try {
+      let answer!: (v: string | null) => void
+      const slow: KeyValue = { ...store(), get: () => new Promise<string | null>((r) => (answer = r)) }
+      let started = false
+      const loading = loadTextSize(slow).then(() => (started = true))
+      await vi.advanceTimersByTimeAsync(TEXT_SIZE_WAIT_MS - 1)
+      expect(started).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      await loading
+      expect(started).toBe(true)
+      expect(meta().content).toBe(VIEWPORT_100)
+      answer('1.3')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(meta().content).toContain('width=300')
+      expect(useTextSize.getState().size).toBe(1.3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('odczyt odpowiada po wyborze w ustawieniach: wybór zostaje (T4792)', async () => {
+    vi.useFakeTimers()
+    try {
+      let answer!: (v: string | null) => void
+      const slow: KeyValue = { ...store(), get: () => new Promise<string | null>((r) => (answer = r)) }
+      const loading = loadTextSize(slow)
+      await vi.advanceTimersByTimeAsync(TEXT_SIZE_WAIT_MS)
+      await loading
+      setTextSize(1.15)
+      answer('1.3')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(useTextSize.getState().size).toBe(1.15)
+      expect(meta().content).toContain('width=339')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('pole „Rozmiar tekstu” w ustawieniach telefonu: 100 / 115 / 130 %; wybór zmienia stronę od razu i zostaje zapamiętany', async () => {

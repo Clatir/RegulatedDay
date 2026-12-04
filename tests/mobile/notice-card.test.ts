@@ -45,6 +45,8 @@ describe('zgoda na powiadomienia (D842)', () => {
     show()
     expect(byId('phone-notify-card')?.textContent).toContain('iOS')
     expect(byId('phone-notify-denied')).toBeNull()
+    // The card's button as D892 names it (review of the merge, T4798).
+    expect(byId('phone-notify-allow')?.textContent).toBe('Włącz powiadomienia')
     act(() => byId('phone-notify-allow')!.click())
     expect(askNotices).toHaveBeenCalledOnce()
   })

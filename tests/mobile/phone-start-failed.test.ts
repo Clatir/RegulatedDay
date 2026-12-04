@@ -81,6 +81,8 @@ afterEach(() => {
 
 const FOLDER = JSON.stringify({ id: 'F1', name: 'Regulated Day', path: 'Dokumenty/Regulated Day' })
 const AUTH = JSON.stringify({ clientId: CLIENT, refreshToken: 'r1', account: 'konto@example.com', accountId: 'user-1' })
+/** The sync's log of the account (D840): the files it names. */
+const SYNC_LOG = JSON.stringify([{ at: 1, text: 'requests/zakupy.json: Graph 423 locked – x', count: 1 }])
 
 /** The app's start (main.tsx) whose read of the mirror fails; resolves on the failed start's screen. */
 async function failedStart(): Promise<HTMLElement> {
@@ -152,6 +154,7 @@ describe('D890: ekran nieudanego startu', () => {
     kv.set('rd.phone.folder', FOLDER)
     kv.set('rd.phone.auth', AUTH)
     kv.set('rd.phone.startFailures', '1')
+    kv.set('rd.phone.syncLog', SYNC_LOG)
     const root = await failedStart()
     // D835-like: the first touch asks (T4673), the second gives the copy up.
     act(() => root.querySelector<HTMLButtonElement>('[data-testid="phone-start-other"]')!.click())
@@ -160,12 +163,15 @@ describe('D890: ekran nieudanego startu', () => {
     expect(kv.has('rd.phone.folder')).toBe(false)
     expect(kv.get('rd.phone.auth')).toBe(AUTH)
     expect(kv.get('rd.phone.dropCopy')).toBe('1')
+    // The same account: its sync's log stays (T4806).
+    expect(kv.get('rd.phone.syncLog')).toBe(SYNC_LOG)
   })
 
-  it('„Wyloguj”: także logowanie usunięte', async () => {
+  it('„Wyloguj”: także logowanie usunięte – i dziennik synchronizacji konta (przegląd scalenia TELN1, T4806)', async () => {
     kv.set('rd.phone.folder', FOLDER)
     kv.set('rd.phone.auth', AUTH)
     kv.set('rd.phone.startFailures', '1')
+    kv.set('rd.phone.syncLog', SYNC_LOG)
     const root = await failedStart()
     act(() => root.querySelector<HTMLButtonElement>('[data-testid="phone-start-signout"]')!.click())
     await act(async () => root.querySelector<HTMLButtonElement>('[data-testid="phone-start-signout-confirm"]')!.click())
@@ -173,6 +179,7 @@ describe('D890: ekran nieudanego startu', () => {
     expect(kv.has('rd.phone.folder')).toBe(false)
     expect(kv.has('rd.phone.auth')).toBe(false)
     expect(kv.get('rd.phone.dropCopy')).toBe('1')
+    expect(kv.has('rd.phone.syncLog')).toBe(false)
   })
 
   it('kopia porzucona: następny start czyści ją przed odczytem (bez pobierania nowego folderu na stare pliki); udany start zeruje licznik prób', async () => {
@@ -274,6 +281,33 @@ describe('przegląd TELN2 r2: porzucenie kopii po nieudanym starcie (T4671–T46
     await act(async () => closed())
     await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
     expect(kv.has('rd.phone.auth')).toBe(false)
+  })
+
+  it('uzbrojone „Inny folder” i „Wyloguj” mają „Anuluj” (D876): odkłada pytanie bez porzucenia kopii (przegląd scalenia, T4795)', async () => {
+    kv.set('rd.phone.folder', FOLDER)
+    kv.set('rd.phone.auth', AUTH)
+    kv.set('rd.phone.startFailures', '1')
+    const root = await failedStart()
+    for (const id of ['phone-start-other', 'phone-start-signout']) {
+      act(() => button(root, id)!.click())
+      expect(button(root, `${id}-confirm`)).not.toBeNull()
+      expect(button(root, `${id}-cancel`)?.textContent).toBe('Anuluj')
+      act(() => button(root, `${id}-cancel`)!.click())
+      expect(button(root, `${id}-confirm`)).toBeNull()
+      expect(button(root, `${id}-cancel`)).toBeNull()
+      expect(button(root, id)).not.toBeNull()
+    }
+    // Nothing given up: the copy, the folder and the sign-in as they were, no reload.
+    expect(reload).not.toHaveBeenCalled()
+    expect(kv.has('rd.phone.dropCopy')).toBe(false)
+    expect(kv.get('rd.phone.folder')).toBe(FOLDER)
+    expect(kv.get('rd.phone.auth')).toBe(AUTH)
+    // Armed and confirmed: its „Anuluj” is not touchable while the copy is given up (T4673, T4734).
+    act(() => button(root, 'phone-start-other')!.click())
+    await act(async () => button(root, 'phone-start-other-confirm')!.click())
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    await act(async () => undefined)
+    expect(button(root, 'phone-start-other-cancel')!.disabled).toBe(true)
   })
 })
 
@@ -457,6 +491,49 @@ describe('przegląd TELN2 r4: porzucona kopia – plan podpisu, baza bez odpowie
     expect(kv.has('rd.phone.partialLogs')).toBe(false)
     expect(kv.has('rd.phone.noLogs')).toBe(false)
     expect(kv.has('rd.phone.dropCopy')).toBe(false)
+  })
+
+  it('porzucona kopia wyczyszczona przy starcie: znaki jej pierwszej kopii (`rd.phone.copied`, `rd.phone.copyGone`) też zapomniane (D851, T4780, T4807)', async () => {
+    const { FakeIdb } = await import('./fakeIdb')
+    vi.stubGlobal('indexedDB', new FakeIdb())
+    kv.set('rd.phone.dropCopy', '1')
+    kv.set('rd.phone.copied', 'F1')
+    kv.set('rd.phone.copyGone', 'F1')
+    const { usePhone } = await import('../../src/mobile/phone')
+    await act(async () => {
+      await import('../../src/mobile/main')
+    })
+    await vi.waitFor(() => expect(usePhone.getState().phase).toBe('signin'), { timeout: 10_000 })
+    // The same folder chosen again: its first copy is no copy iOS removed.
+    expect(kv.has('rd.phone.copied')).toBe(false)
+    expect(kv.has('rd.phone.copyGone')).toBe(false)
+    expect(kv.has('rd.phone.dropCopy')).toBe(false)
+  })
+
+  it('odczyt kopii z IndexedDB nie odpowiada: start nie wisi na „Uruchamianie…” – ekran nieudanego startu (D852, przegląd scalenia TELN1, T4804)', async () => {
+    const { FakeIdb } = await import('./fakeIdb')
+    vi.stubGlobal('indexedDB', new FakeIdb())
+    const { Vfs } = await import('../../src/mobile/vfs/vfs')
+    vi.spyOn(Vfs.prototype, 'load').mockImplementation(() => new Promise<void>(() => undefined))
+    const { usePhone } = await import('../../src/mobile/phone')
+    await startTimed(() => usePhone.getState().phase !== 'starting')
+    expect(usePhone.getState().phase).toBe('failed')
+    expect(usePhone.getState().message).toContain('IndexedDB')
+  })
+
+  it('stan synchronizacji z IndexedDB nie odpowiada przy starcie: kopia nie wisi – folder z lustra, jak przy stanie nieczytelnym (T4804)', async () => {
+    const { FakeIdb } = await import('./fakeIdb')
+    vi.stubGlobal('indexedDB', new FakeIdb())
+    const idb = await import('../../src/mobile/vfs/idb')
+    const db = await idb.openPhoneDb()
+    await new idb.IdbVfsPersistence(db).write([{ path: '/rd/rd.json', data: new TextEncoder().encode('{"schema":1,"settings":[]}'), mtimeMs: 1, meta: null, dirty: 0 }], [])
+    db.close()
+    vi.spyOn(idb.IdbSyncPersistence.prototype, 'get').mockImplementation(() => new Promise<never>(() => undefined))
+    kv.set('rd.phone.folder', FOLDER)
+    kv.set('rd.phone.auth', AUTH)
+    const { usePhone } = await import('../../src/mobile/phone')
+    await startTimed(() => usePhone.getState().phase !== 'starting')
+    expect(usePhone.getState().phase).toBe('ready')
   })
 
   it('baza telefonu się nie otwiera, a kopia porzucona: znaki dni zapomniane, kopia w pamięci z komunikatem, znak porzucenia zostaje (T4739)', async () => {

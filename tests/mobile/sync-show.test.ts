@@ -90,4 +90,16 @@ describe('„Synchronizacja…” po sekundzie (D881)', () => {
     show.feed(st({ state: 'syncing', pending: 4 }))
     expect(seen.at(-1)).toMatchObject({ state: 'idle', pending: 4 })
   })
+  it('stan spoza przebiegów (odmowa logowania przy szukaniu, ponowne logowanie – T4797): od razu w linii i to on trzymany w krótkim przebiegu', () => {
+    show.feed(st({ state: 'offline', message: 'Brak połączenia.' }))
+    show.note(st({ state: 'auth', message: 'Zaloguj się ponownie.' }))
+    expect(seen.at(-1)).toMatchObject({ state: 'auth', message: 'Zaloguj się ponownie.' })
+    show.feed(st({ state: 'syncing' }))
+    expect(seen.at(-1)).toMatchObject({ state: 'auth', message: 'Zaloguj się ponownie.' })
+    // Signed in again: the line's „before” is the sign-in's end, never the „offline” from before the refusal.
+    show.feed(st({ state: 'auth', message: 'Zaloguj się ponownie.' }))
+    show.note(st({ state: 'idle' }))
+    show.feed(st({ state: 'syncing' }))
+    expect(seen.at(-1)).toMatchObject({ state: 'idle', message: null })
+  })
 })

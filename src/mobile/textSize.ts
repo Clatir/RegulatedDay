@@ -17,6 +17,11 @@ export const VIEWPORT_100 = 'width=device-width, initial-scale=1, maximum-scale=
 export const useTextSize = create<{ size: TextSize }>(() => ({ size: 1 }))
 
 let store: KeyValue | null = null
+/** A size chosen in the settings since the start: a kept one read late never replaces it. */
+let chosen = false
+
+/** The start waits this long at most for the kept size (T4792): a read of the phone's values that does not answer never keeps the page blank. */
+export const TEXT_SIZE_WAIT_MS = 500
 
 /** A kept value read back: one of the sizes, else 100 %. */
 export function textSizeOf(raw: string | null): TextSize {
@@ -40,20 +45,28 @@ export function applyTextSize(size: TextSize, doc: Document = document, screenWi
   useTextSize.setState({ size })
 }
 
-/** The start: the kept size on the page before the first screen (a failed read – 100 %). */
-export async function loadTextSize(kv: KeyValue): Promise<void> {
+/**
+ * The start: the kept size on the page before the first screen (a failed read – 100 %), waited for `waitMs` at most (T4792) – a read that
+ * answers later puts its size on the page then (unless one was chosen meanwhile).
+ */
+export async function loadTextSize(kv: KeyValue, waitMs = TEXT_SIZE_WAIT_MS): Promise<void> {
   store = kv
-  let raw: string | null = null
-  try {
-    raw = await kv.get(KEY)
-  } catch (e) {
-    console.warn('rozmiar tekstu: odczyt nie powiódł się', e)
-  }
-  applyTextSize(textSizeOf(raw))
+  const read = (async () => {
+    let raw: string | null = null
+    try {
+      raw = await kv.get(KEY)
+    } catch (e) {
+      console.warn('rozmiar tekstu: odczyt nie powiódł się', e)
+    }
+    if (!chosen) applyTextSize(textSizeOf(raw))
+  })()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([read, new Promise<void>((r) => (timer = setTimeout(r, waitMs)))]).finally(() => clearTimeout(timer))
 }
 
 /** „Rozmiar tekstu” chosen: on the page at once, kept for the next start (a failed write loses only the memory). */
 export function setTextSize(size: TextSize): void {
+  chosen = true
   applyTextSize(size)
   void store?.set(KEY, String(size)).catch((e: unknown) => console.warn('rozmiar tekstu: zapis nie powiódł się', e))
 }
@@ -61,5 +74,6 @@ export function setTextSize(size: TextSize): void {
 /** Tests: a start with an empty memory. */
 export function resetTextSize(): void {
   store = null
+  chosen = false
   useTextSize.setState({ size: 1 })
 }

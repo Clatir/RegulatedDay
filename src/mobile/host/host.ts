@@ -249,7 +249,11 @@ export class PhoneHost {
   private readonly historyRemote: HistoryRemote = {
     names: (kind, id) => this.historySource?.names(kind, id) ?? [],
     all: () => this.historySource?.all() ?? [],
-    fetch: (kind, id) => this.historySource?.fetch(kind, id) ?? Promise.resolve(false),
+    // A fetch the sync's end cut off (another folder, signed out – P-20): the folder's own words, never „connect to fetch it” (T4805).
+    fetch: (kind, id) =>
+      (this.historySource?.fetch(kind, id) ?? Promise.resolve(false)).catch((e: unknown) => {
+        throw e instanceof FetchesEndedError ? new Error(NOT_READY) : e
+      }),
     known: () => this.historySource?.known() ?? false
   }
 
@@ -708,11 +712,16 @@ export class PhoneHost {
         (ok) => {
           this.noticesBlocked = !ok
           // Taken – allowed. Not taken – iOS's own answer for the settings (D842): a showing is refused also while not asked yet
-          // (D892), so never „denied” by itself – the card that asks stays (T4748).
+          // (D892), so never „denied” by itself – the card that asks stays (T4748). Allowed by then (the refusal was passing, or the user
+          // allowed it meanwhile): the next showings are tried, never held back until the return to the front (T4798); refused or not
+          // asked yet – the refusal stands (a showing then is refused anyway, T4361).
           if (ok) this.setNoticePermission('granted')
           else
             void this.d.notifications.permissionState().then(
-              (p) => this.setNoticePermission(p),
+              (p) => {
+                if (p === 'granted') this.noticesBlocked = false
+                this.setNoticePermission(p)
+              },
               () => undefined
             )
           if (known) {

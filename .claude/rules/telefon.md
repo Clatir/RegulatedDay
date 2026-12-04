@@ -45,8 +45,8 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   na OneDrive w `rd.phone.noLogs`; `close()` przerywa pobieranie (licznik `gen`: nic do `fetchedDirs`, odczyt odmawia `NOT_READY`, T4191, T4441) i nie czeka
   na pobierania w toku – po `endFetches` nic nie zapisują (T4445); `FetchesEndedError` = folder zamknięty, nie błąd sieci (T4446). `phone.ts`: jeden silnik synchronizacji naraz (`stopSync` – `engine.endFetches()`: pobranie na żądanie
   zatrzymanego silnika nic nie zapisuje do lustra, `FetchesEndedError`, T4442; czeka na przebieg; tło wysyła tylko harmonogramem wciąż bieżącym); `forgetMirror` –
-  stop, `host.close`, ostatni przebieg (obecność „closed”), stop jeszcze raz, dopiero `vfs.reset`; inny folder z niewysłanymi zmianami (po pełnym
-  przebiegu, bez własnej obecności – `pendingChanges` = `engine.pending()` + `host.unsentHere()`, D850, T4448) – `discard` (pytanie, „Spróbuj ponownie”; przy `auth` – „Zaloguj ponownie” zamiast odrzucenia;
+  stop, `host.close`, ostatni przebieg (obecność „closed”), stop jeszcze raz, znaki pierwszej kopii (T4802), dopiero `vfs.reset`; inny folder z niewysłanymi zmianami (po pełnym
+  przebiegu, bez własnej obecności – `pendingChanges` = `engine.pending()` + `host.unsentHere()`, D850, T4448) – `discard` (pytanie, „Spróbuj ponownie”; przy „auth” przebiegu – „Zaloguj ponownie” zamiast odrzucenia, T4799;
   dotknięcie karty zdejmuje pytanie), ten sam – powrót, „Wróć” (komunikat folderu, który się nie otworzył, zostaje) (T4178, T4179, T4192–T4196); stan synchronizacji czytany w `beforeRun` (T4186); `/me` nieczytelne przy folderze – odmowa (T4183). Usługa na telefonie
   (`service.ts`): bez próbek wejścia, kopii dziennej i patrzenia na kopie; bez pliku planu strażnika (`writeGuardPlan: false`).
 - Powiadomienia (D806): `shared/notifyPlan.ts` (`dayNotices` – „za 5 min” jak `widget.ts`, te same id, bez w czasie zajęć i dojazdu – D858; `plannedNotices` – 7 dni, ≤ 60,

@@ -12,7 +12,7 @@ import { GraphClient } from '../../src/mobile/sync/graph'
 import { SyncEngine, syncedPath } from '../../src/mobile/sync/engine'
 import { MemorySyncPersistence } from '../../src/mobile/sync/state'
 import { MemoryPersistence, Vfs } from '../../src/mobile/vfs/vfs'
-import { PhoneHost } from '../../src/mobile/host/host'
+import { PhoneHost, type NoticePermission } from '../../src/mobile/host/host'
 import { FakeDrive } from './fakeGraph'
 
 /** iOS's permission of the app's notifications: now, and the user's answer to its question. */
@@ -168,7 +168,7 @@ describe('D892: o zgodę pyta tylko karta „Włącz powiadomienia”', () => {
 })
 
 describe('zgoda na powiadomienia w ustawieniach (P-27, D842)', () => {
-  it('host zna stan iOS (`noticePermission`) i słyszy jego zmianę; „Zezwól” pyta iOS raz i czyta odpowiedź', async () => {
+  it('host zna stan iOS (`noticePermission`) i słyszy jego zmianę; „Włącz powiadomienia” pyta iOS raz i czyta odpowiedź', async () => {
     // No notice is planned in this folder's week: nothing has asked iOS yet.
     const h = await openHost()
     const heard: string[] = []
@@ -206,7 +206,7 @@ describe('D892 + D842: pokazanie odmówione bez zgody nie jest odmową iOS (T474
     for (let i = 0; i < 20; i++) await Promise.resolve()
     expect(ios.asked).toBe(0)
     expect(ios.shown).toEqual([])
-    // The settings' card („Zezwól na powiadomienia”) still stands – the refusal's sentence only once iOS says „denied”.
+    // The settings' card („Włącz powiadomienia”) still stands – the refusal's sentence only once iOS says „denied”.
     expect(h.noticePermission).toBe('prompt')
     // The card's button is the one thing that asks iOS (`permission()`).
     ios.answer = 'granted'
@@ -224,5 +224,50 @@ describe('D892 + D842: pokazanie odmówione bez zgody nie jest odmową iOS (T474
     await vi.waitFor(() => expect(h.noticePermission).toBe('denied'))
     expect(ios.asked).toBe(0)
     expect(ios.shown).toEqual([])
+  })
+})
+
+describe('odmowa pokazania minęła (przegląd scalenia D892 + D842, T4798)', () => {
+  it('pokazanie odmówione, a iOS już zezwala: następne pokazanie idzie od razu – nie czeka na powrót na pierwszy plan', async () => {
+    let permission: NoticePermission = 'prompt'
+    const shows: string[] = []
+    let refuse = true
+    host = new PhoneHost({
+      version: '1.48.0',
+      kv: { get: async () => null, set: async () => undefined, remove: async () => undefined },
+      notifications: {
+        // Refused once – the user allowed the notifications in iOS's settings right then.
+        show: async (n) => {
+          shows.push(n.key)
+          if (!refuse) return true
+          refuse = false
+          permission = 'granted'
+          return false
+        },
+        // No plan here: a notice planned for its moment would count as shown by iOS without a showing.
+        plan: async () => {
+          throw new Error('bez planu w tym teście')
+        },
+        onTap: () => undefined,
+        permissionState: async () => permission
+      },
+      openUrl: async () => undefined,
+      now: () => now,
+      start: (o: ServiceOptions) => DataService.start({ ...o, clock: { wall: () => now, mono: () => now }, timers: { set: () => 0, clear: () => undefined } }),
+      log: () => undefined,
+      newId: () => 'iphone-a1b2c3'
+    })
+    const h = host
+    await h.load()
+    expect(await h.open()).toBe(true)
+    await vi.waitFor(() => expect(h.noticePermission).toBe('prompt'))
+    now = placeLogical(DAY, 15 * 60 + 26)
+    // The folder's check looks at the bar (the showing refused), then the bar's next look – no return to the front between them.
+    await h.check()
+    await vi.waitFor(() => expect(h.noticePermission).toBe('granted'))
+    await h.widget!.refresh()
+    // Shown at the next look and written once; the first showing was the refused one.
+    await vi.waitFor(async () => expect(await start5Shown(h)).toHaveLength(1))
+    expect(shows).toHaveLength(2)
   })
 })

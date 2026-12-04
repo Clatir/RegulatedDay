@@ -79,3 +79,8 @@ Reszta telefonu – reguły `telefon.md`.
   rekordu (`copyToHistory`, `DEFERRED`; OneDrive sam zakłada foldery ścieżki – T4728); `saveOpened` zdejmuje `openedSaving` w
   obietnicy zapisu (T4729); własna kopia czekająca na komputer – odpowiedź `PHONE_COPY_LATER`, pytanie znika (T4750); `leftText` –
   kopie i historia osobno (T4751); `getUnder` – `IDBKeyRange.bound` (atrapa `fakeIdb` też, T4752).
+- Przegląd scalenia TELN1 (T4800–T4808): znaki `rd.phone.copied`/`copyGone` z `catch` (`mark`, `copiedOf` – nigdy nieudany start, T4800);
+  ten sam folder po przerwanej kopii – `runFirstSync`, nie `openFolder` (T4801); start: `files.load` i `lastPull` w `copyDone` najwyżej
+  `DB_WAIT_MS` (T4804); `host.online` (D868) – przebieg „error” przy pamięci odciętej z odpowiedzią OneDrive (`ctx.answers`) dotarł, bez
+  odpowiedzi – bez zmiany (T4803); `fetchHistory` przepuszcza `FetchesEndedError` → `NOT_READY` w `historyRemote`, `RecordHistory.fetched` go
+  nie łapie, `list`/`joinOne` – „nie teraz” (T4805); `startSync` przenosi `lastSync` do harmonogramu (T4808).

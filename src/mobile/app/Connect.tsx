@@ -72,8 +72,8 @@ export function Splash({ text }: { text: string }) {
 /**
  * The start failed – the copy of the folder not read (D852): the cause and „Spróbuj ponownie”; the copy stays as it is (said only
  * with a folder chosen – D890). From the second failed start (D890): „Inny folder” and „Wyloguj” too, with the warning – they give
- * the copy up: the first touch asks („… – kopia folderu zniknie z telefonu”, as D835), the second does it; while it is done nothing
- * here can be touched (T4673).
+ * the copy up: the first touch asks („… – kopia folderu zniknie z telefonu”, as D835) with „Anuluj” beside it (D876, T4795), the
+ * second does it; while it is done nothing here can be touched (T4673).
  */
 export function StartFailedScreen() {
   const kept = usePhone((s) => !!s.folder)
@@ -95,9 +95,15 @@ export function StartFailedScreen() {
   }
   const choice = (how: 'folder' | 'signout', label: string, id: string, className: string) =>
     asked === how ? (
-      <button className={className} disabled={going} onClick={() => void giveUp(how)} data-testid={`${id}-confirm`}>
-        {label} – kopia folderu zniknie z telefonu
-      </button>
+      <>
+        <button className={className} disabled={going} onClick={() => void giveUp(how)} data-testid={`${id}-confirm`}>
+          {label} – kopia folderu zniknie z telefonu
+        </button>
+        {/* D876: the armed give-up put down without leaving the screen – as the armed „Wyloguj” (T4795). */}
+        <button className={`${SECONDARY} mt-2`} disabled={going} onClick={() => setAsked(null)} data-testid={`${id}-cancel`}>
+          Anuluj
+        </button>
+      </>
     ) : (
       <button className={className} disabled={going} onClick={() => setAsked(how)} data-testid={id}>
         {label}
@@ -176,6 +182,8 @@ export function FolderScreen() {
   const discard = usePhone((s) => s.discard)
   const back = usePhone((s) => s.back)
   const signedOut = usePhone(signInNeeded)
+  // The changes did not go up for the sign-in – the last run's own answer (T4799): offline they wait for the network, whatever was refused before.
+  const runRefused = usePhone((s) => s.sync.state === 'auth')
   const [picked, setPicked] = useState<number | null>(null)
   const index = picked ?? (found && found.length === 1 ? 0 : found?.findIndex((f) => !!current && idOf(f.id) === idOf(current.id)) ?? -1)
   const chosen = found && index != null && index >= 0 ? found[index] : undefined
@@ -212,7 +220,7 @@ export function FolderScreen() {
               }}
             />
           ))}
-          {losing > 0 && signedOut ? (
+          {losing > 0 && runRefused ? (
             // The sign-in expired (T4194): the changes go up once signed in again – no offer to lose them.
             <>
               <p className="mb-2 text-[13px] leading-snug text-rose" data-testid="phone-folder-pending">
@@ -242,8 +250,9 @@ export function FolderScreen() {
           )}
         </>
       )}
-      {/* The sign-in refused (a search that failed – D841 –, nothing waiting to go up): this screen has no banner – its one button is here (D867, T4776, T4746). */}
-      {signedOut && !(losing > 0) && (
+      {/* The sign-in refused (a search that failed – D841): this screen has no banner – its one button is here (D867, T4776, T4746); the list's own
+          one stands for the changes the run could not send for it (T4799). Not while searching (T4791): signing in starts a search of its own. */}
+      {signedOut && !searching && !(losing > 0 && runRefused) && (
         <button className={`${PRIMARY} mt-2`} disabled={busy} onClick={() => void signIn()} data-testid="phone-folder-signin">
           {busy ? 'Logowanie…' : 'Zaloguj ponownie'}
         </button>

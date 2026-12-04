@@ -33,7 +33,7 @@ import { signIn, signInNeeded, syncNow, usePhone } from '../phone'
 import type { LeftRecord } from '../sync/engine'
 import { leftText } from '../sync/scheduler'
 import { MemoryOnlyBanner } from './Connect'
-import { authText, PhoneSettings, syncLine } from './PhoneSettings'
+import { authText, PhoneSettings, signInShown, syncLine } from './PhoneSettings'
 import { useScrollAway } from './scrollAway'
 
 /** `main` – the window („Dziś” and the other screens); `more` – the list of „Więcej”; `phone` – the phone's own settings. */
@@ -100,13 +100,15 @@ function boot(): void {
 
 export function SyncLine() {
   const sync = usePhone((s) => s.sync)
+  // The sign-in refused outside the runs (D841) – the line says it as the banner does (T4796).
+  const expired = usePhone((s) => s.expired)
   // A refused file's warning only where the line says it – the quiet state after a run (T4640), never while syncing.
   const failed = sync.state === 'idle' && sync.failed.length > 0
-  const tone = sync.state === 'error' || sync.state === 'auth' ? 'text-rose' : sync.state === 'offline' || sync.pending || failed ? 'text-accent' : 'text-muted'
+  const tone = sync.state === 'error' || signInShown({ ...sync, expired }) ? 'text-rose' : sync.state === 'offline' || sync.pending || failed ? 'text-accent' : 'text-muted'
   return (
     // A long message (RootGoneError, 133 characters) wraps inside the screen: `min-w-0`, not `shrink-0` – the page never scrolls sideways (P-23, T4462).
     <button className={cx('ml-auto min-h-[22px] min-w-0 px-1 text-right text-[11px] break-words', tone)} onClick={() => setPhoneTab('phone')} data-testid="phone-sync" data-state={sync.state} data-pending={sync.pending}>
-      {syncLine(sync)}
+      {syncLine({ ...sync, expired })}
     </button>
   )
 }

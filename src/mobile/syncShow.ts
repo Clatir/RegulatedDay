@@ -60,6 +60,14 @@ export class SyncShow {
     if (this.asked === 0 && this.latest && this.latest.state !== 'syncing' && this.shown?.state === 'syncing') this.out(this.latest)
   }
 
+  /**
+   * A state set outside the scheduler's runs – the sign-in refused by the folders' search or the first copy, or given again (`authLost`,
+   * `signIn`, D841, T4797): shown at once and kept as the line's „before” – a short run after it holds this one, never an older state.
+   */
+  note(st: SyncStatus): void {
+    this.out(st)
+  }
+
   /** The sync's state forgotten (another folder, signed out): the next run starts from nothing. */
   reset(): void {
     this.clear()

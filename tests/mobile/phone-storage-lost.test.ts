@@ -181,6 +181,19 @@ describe('P-1 (FV-1): połączenie z IndexedDB zerwane w tle', () => {
     expect(await inDb(TITLE)).toBe(true)
   }, 60_000)
 
+  it('pamięć odcięta, a przebieg dotarł do OneDrive (zmiana wysłana): telefon łączy się z OneDrive – bez linii „nie łączy się” (D868, przegląd scalenia TELN1, T4803)', async () => {
+    await addedAfterLoss()
+    expect(onDrive(TITLE)).toBe(true)
+    expect(state().sync.state).toBe('error')
+    expect(host.online).toBe(true)
+    // The storage back, the connection gone: the run that found no connection says so – the line of the connection may come.
+    lost = false
+    drive.offline = true
+    await phone.syncNow()
+    expect(state().sync.state).toBe('offline')
+    expect(host.online).toBe(false)
+  }, 60_000)
+
   it('pamięć nie otworzyła się przy starcie: lustro w pamięci od razu ze stałym banerem D896 – bez paska D834 obok (T4779)', async () => {
     delete (globalThis as { indexedDB?: unknown }).indexedDB
     await phone.startPhone(host, platform())

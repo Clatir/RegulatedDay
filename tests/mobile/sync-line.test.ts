@@ -31,7 +31,7 @@ let root: Root | null = null
 let el: HTMLElement
 beforeEach(() => {
   resetBanners()
-  usePhone.setState({ message: null, busy: false, sync: { ...SYNC, state: 'idle', message: null } })
+  usePhone.setState({ message: null, busy: false, expired: false, sync: { ...SYNC, state: 'idle', message: null } })
   vi.clearAllMocks()
   el = document.createElement('div')
   document.body.appendChild(el)
@@ -175,5 +175,26 @@ describe('Więcej → Telefon: przyczyna odmowy (D839)', () => {
     setSync({ state: 'idle', message: 'Nie udało się zsynchronizować 1 pliku: requests/a.json – x', failed: [F('requests/a.json')] })
     expect(byId('phone-sync-failed')).toBeNull()
     expect(byId('phone-sync-text')?.textContent).toContain('requests/a.json')
+  })
+})
+
+describe('odmowa logowania poza przebiegiem (`expired`, D841) w linii i w ustawieniach (przegląd scalenia, T4796)', () => {
+  const at = { pending: 0, message: null, lastSync: SYNC.lastSync, expired: true }
+  it('teksty: logowanie zamiast „Zsynchronizowano o …”, „Bez sieci” i błędu; w trakcie przebiegu – „Synchronizacja…”', () => {
+    expect(syncText({ ...at, state: 'idle' })).toBe('Logowanie do OneDrive wygasło – zaloguj się ponownie.')
+    expect(syncText({ ...at, state: 'offline', pending: 2 })).toBe('Logowanie do OneDrive wygasło – zaloguj się ponownie. Zmiany czekające na telefonie: 2.')
+    expect(syncText({ ...at, state: 'syncing' })).toBe('Synchronizacja…')
+    expect(syncLine({ ...at, state: 'idle' })).toBe('Zaloguj się ponownie do OneDrive.')
+    expect(syncLine({ ...at, state: 'error', message: LONG })).toBe('Zaloguj się ponownie do OneDrive.')
+    expect(syncLine({ ...at, state: 'idle', expired: false })).toMatch(/^Zsynchronizowano o \d{1,2}:\d{2}\.$/)
+  })
+
+  it('ekrany: linia i „Telefon i synchronizacja” mówią logowanie pod banerem „Zaloguj ponownie”', () => {
+    act(() => usePhone.setState({ expired: true }))
+    render(() => createElement('div', null, createElement(SyncLine), createElement(SyncMessageBanner), createElement(PhoneSettings)))
+    expect(byId('phone-sync-message-action')?.textContent).toBe('Zaloguj ponownie')
+    expect(byId('phone-sync')?.textContent).toBe('Zaloguj się ponownie do OneDrive.')
+    expect(byId('phone-sync')!.className).toContain('text-rose')
+    expect(byId('phone-sync-text')?.textContent).toBe('Logowanie do OneDrive wygasło – zaloguj się ponownie.')
   })
 })

@@ -82,6 +82,7 @@ export const useSyncLog = create<{ entries: SyncLogEntry[] }>(() => ({ entries: 
 interface Store {
   get(key: string): Promise<string | null>
   set(key: string, value: string): Promise<void>
+  remove(key: string): Promise<void>
 }
 
 function entriesFrom(raw: string | null): SyncLogEntry[] {
@@ -124,6 +125,18 @@ export class SyncLog {
     useSyncLog.setState({ entries: next })
     const raw = JSON.stringify(next)
     this.saving = this.saving.then(() => this.store.set(SYNC_LOG_KEY, raw)).catch(() => undefined)
+  }
+
+  /**
+   * The log forgotten – signed out (T4806): its entries name the files and the folder of the account signed out of. After the writes
+   * queued before it; another folder of the same account keeps it.
+   */
+  clear(): Promise<void> {
+    useSyncLog.setState({ entries: [] })
+    this.saving = this.saving.then(() => this.store.remove(SYNC_LOG_KEY))
+    const done = this.saving
+    this.saving = done.catch(() => undefined)
+    return done
   }
 
   /** The writes so far kept (tests). */

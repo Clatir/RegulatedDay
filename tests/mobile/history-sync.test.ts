@@ -331,6 +331,15 @@ describe('V-3 (B): „Przywróć z moją zmianą” przy rekordzie usuniętym gd
     expect(JSON.parse(text!)).toMatchObject({ schema: 1, id: 'r1', title: 'Zakupy', state: 'open', note: 'z telefonu' })
   })
 
+  it('synchronizacja skończona w trakcie (inny folder, wylogowanie – P-20): folder nie jest gotowy – nie „połącz się z siecią” (przegląd scalenia TELN1, T4805)', async () => {
+    const id = await removedElsewhere()
+    await engine.endFetches()
+    await expect(host!.api.resolve(id, 'mine')).rejects.toThrow(/nie jest jeszcze gotowy/)
+    expect(host!.folder()!.queue.questions().map((q) => q.edit.id)).toEqual([id])
+    // „Historia” of the record says the same – never „połącz się z siecią”.
+    await expect(host!.api.historyVersions('request', 'r1')).rejects.toThrow(/nie jest jeszcze gotowy/)
+  })
+
   it('bez sieci: pytanie zostaje z komunikatem (nigdy rekord z samych pól edycji)', async () => {
     const id = await removedElsewhere()
     drive.offline = true

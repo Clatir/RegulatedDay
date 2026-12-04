@@ -18,7 +18,14 @@ const SECTION = 'mb-3 rounded-md border border-line bg-panel p-4'
 const BUTTON = 'h-[40px] rounded-md border border-line-strong px-3 text-[13px] text-fg disabled:opacity-50'
 const PRIMARY = 'h-[40px] rounded-md border border-lamp bg-lamp-soft px-3 text-[13px] text-fg-strong disabled:opacity-50'
 
-type SyncShown = { state: string; pending: number; message: string | null; lastSync: string | null; failed?: ReadonlyArray<{ rel: string; message: string }> }
+/** `expired` – the sign-in refused outside the scheduler's runs (`PhoneState.expired`, D841): said as the scheduler's „auth” (T4796). */
+type SyncShown = { state: string; pending: number; message: string | null; lastSync: string | null; failed?: ReadonlyArray<{ rel: string; message: string }>; expired?: boolean }
+
+/**
+ * The sign-in to be given again (D867): refused by a run, or outside the runs and no run under way since (T4796) – never „Zsynchronizowano o …”
+ * under the banner „Zaloguj ponownie”, which stands for both (`signInNeeded`).
+ */
+export const signInShown = (s: SyncShown): boolean => s.state === 'auth' || (!!s.expired && s.state !== 'syncing')
 
 /** „1 plik nie przeszedł”, „2 pliki nie przeszły”, „5 plików nie przeszło” (D839). */
 export function failedFilesText(n: number): string {
@@ -42,8 +49,8 @@ export const waitingText = (pending: number): string => `Zmiany czekające na te
 export function syncText(s: SyncShown): string {
   if (s.state === 'syncing') return 'Synchronizacja…'
   // D873 (T4601): the number with the noun's and the verb's right form – „1 zmiana czeka”, „2 zmiany czekają”, „5 zmian czeka”.
+  if (signInShown(s)) return authText(s.pending)
   if (s.state === 'offline') return s.pending ? `Bez sieci – ${changesWait(s.pending)} na telefonie.` : 'Bez sieci.'
-  if (s.state === 'auth') return authText(s.pending)
   if (s.state === 'error') return s.message ?? 'Błąd synchronizacji.'
   const waiting = s.pending ? waitingText(s.pending) : null
   // A refused file's cause with the changes that still wait (T4489) – one never hides the other.
@@ -57,8 +64,8 @@ export function syncText(s: SyncShown): string {
  * the banner under the line (`SyncMessageBanner`); a refused file (D839) – a warning after the state, „dotknij” leads to the settings.
  */
 export function syncLine(s: SyncShown): string {
+  if (signInShown(s)) return 'Zaloguj się ponownie do OneDrive.'
   if (s.state === 'error') return 'Błąd synchronizacji.'
-  if (s.state === 'auth') return 'Zaloguj się ponownie do OneDrive.'
   const base = syncText({ ...s, message: null })
   const n = s.state === 'idle' ? (s.failed?.length ?? 0) : 0
   return n ? `${base} · ${failedFilesText(n)} – dotknij` : base
@@ -68,6 +75,7 @@ export function PhoneSettings() {
   const account = usePhone((s) => s.account)
   const folder = usePhone((s) => s.folder)
   const sync = usePhone((s) => s.sync)
+  const expired = usePhone((s) => s.expired)
   const textSize = useTextSize((s) => s.size)
   const host = phoneHost()
   const [, refresh] = useReducer((n: number) => n + 1, 0)
@@ -97,7 +105,7 @@ export function PhoneSettings() {
       <section className={SECTION}>
         <h2 className="mb-2 text-[14px] font-medium text-fg-strong">Synchronizacja z OneDrive</h2>
         <p className="text-[13px] text-fg" data-testid="phone-sync-text">
-          {syncText(sync)}
+          {syncText({ ...sync, expired })}
         </p>
         {/* D839: every file OneDrive did not take or give, with the cause – the line on the screens only counts them. */}
         {sync.state === 'idle' && sync.failed.length > 1 && (
@@ -129,12 +137,12 @@ export function PhoneSettings() {
             iOS nie pozwala tej aplikacji na powiadomienia – przypomnienia nie przyjdą. Włącz je w Ustawienia iOS › Powiadomienia › Regulated Day.
           </p>
         )}
-        {/* The question of iOS has its context: what the notifications are, then the button that asks (once – iOS never asks twice). */}
+        {/* The question of iOS has its context: what the notifications are, then the button that asks (once – iOS never asks twice) – „Włącz powiadomienia” (D892). */}
         {host.notifyOn && host.noticePermission === 'prompt' && (
           <div className="mt-3 rounded-md border border-lamp/60 bg-lamp-soft p-3" data-testid="phone-notify-card">
             <p className="text-[13px] leading-snug text-fg">Żeby przypomnienia „za 5 min” mogły przyjść, iOS musi na to pozwolić. Dotknij przycisku – iOS zapyta o zgodę jeden raz.</p>
             <button className={`${PRIMARY} mt-2`} onClick={() => void host.askNotices()} data-testid="phone-notify-allow">
-              Zezwól na powiadomienia
+              Włącz powiadomienia
             </button>
           </div>
         )}

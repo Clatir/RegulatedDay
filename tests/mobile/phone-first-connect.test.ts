@@ -29,6 +29,8 @@ let host: PhoneHost
 let front: (f: boolean) => void
 let root: Root | null = null
 let el: HTMLElement
+/** One request held on its way to OneDrive (the first whose address matches) until `wait` settles. */
+let gate: { match: RegExp; wait: Promise<void> } | null = null
 
 const presence = (computer: string, state: string, at: number) => JSON.stringify({ format: 1, computer, name: computer.toUpperCase(), appVersion: '1.48.0', rulesVersion: 1, lastPresence: at, state, seenLeader: computer, settled: true, lastEvents: {}, writtenAt: at })
 
@@ -40,7 +42,14 @@ function platform(): Platform {
     notifications: { show: async () => true, plan: async () => undefined, onTap: () => undefined, permissionState: async () => 'granted', permission: async () => true },
     openUrl: async () => undefined,
     copyText: async () => undefined,
-    graphHttp: (req) => drive.http(req),
+    graphHttp: async (req) => {
+      const g = gate
+      if (g && g.match.test(req.url)) {
+        gate = null
+        await g.wait
+      }
+      return drive.http(req)
+    },
     tokenHttp: (req) => drive.http(req),
     graphBase: drive.base,
     authority: drive.base,
@@ -89,6 +98,7 @@ beforeEach(async () => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   Object.defineProperty(globalThis, 'location', { value: { reload: vi.fn() }, configurable: true, writable: true })
   kv = new Map()
+  gate = null
   drive = new FakeDrive()
   const at = Date.now() - 3 * 3_600_000
   for (const folder of [A, B]) {
@@ -207,6 +217,32 @@ describe('P-21 (b): nieudane szukanie folderów', () => {
   })
 })
 
+/**
+ * Folder A open, then the app in the background – its scheduler stopped, no run of its own races the checks. `offlineRun` – the
+ * background's last run without the network (the line says „Bez sieci” before what follows).
+ */
+async function openInBackground(offlineRun = false): Promise<void> {
+  await phone.startPhone(host, platform())
+  expect(await phone.signIn()).toBe(true)
+  await vi.waitFor(() => expect(state().found?.length).toBe(2))
+  expect(await phone.chooseFolder(state().found!.find((f) => f.path === A)!)).toBe(true)
+  expect(state().phase).toBe('ready')
+  const { SyncScheduler } = await import('../../src/mobile/sync/scheduler')
+  const stops = vi.spyOn(SyncScheduler.prototype, 'stop')
+  drive.offline = offlineRun
+  front(false)
+  await vi.waitFor(() => expect(stops).toHaveBeenCalled())
+  await vi.waitFor(() => expect(state().sync.state).toBe(offlineRun ? 'offline' : 'idle'))
+  drive.offline = false
+}
+
+/** „Inny folder” – the search refused with the sign-in (the token itself still works). */
+async function searchRefused(): Promise<void> {
+  drive.failWhen(/search/, 401, 2)
+  phone.changeFolder()
+  await vi.waitFor(() => expect(state()).toMatchObject({ searching: false, expired: true, sync: { state: 'auth' } }))
+}
+
 describe('przegląd TELN2 r2: odmowa logowania minęła (T4677)', () => {
   it('pierwsza kopia odmówiona przez logowanie (401), ponowiona z powodzeniem: logowanie nie jest już „wygasłe”', async () => {
     await phone.startPhone(host, platform())
@@ -221,11 +257,8 @@ describe('przegląd TELN2 r2: odmowa logowania minęła (T4677)', () => {
   })
 
   it('szukanie folderów odmówione przez logowanie, „Wróć” do folderu, przebieg synchronizacji udany: „Zaloguj ponownie” znika', async () => {
-    await phone.startPhone(host, platform())
-    expect(await phone.signIn()).toBe(true)
-    await vi.waitFor(() => expect(state().found?.length).toBe(2))
-    expect(await phone.chooseFolder(state().found!.find((f) => f.path === A)!)).toBe(true)
-    expect(state().phase).toBe('ready')
+    // The scheduler stopped by the background (as T4746's): no run of its own goes through before the checks.
+    await openInBackground()
     drive.failWhen(/search/, 401, 2)
     phone.changeFolder()
     await vi.waitFor(() => expect(state()).toMatchObject({ searching: false, expired: true }))
@@ -277,5 +310,104 @@ describe('TELN2 + TELN3: odmowa logowania poza przebiegiem – `expired` i stan 
     await vi.waitFor(() => expect(state().expired).toBe(false), { timeout: 10_000 })
     expect(state().sync.state).toBe('idle')
     expect(phone.signInNeeded(state())).toBe(false)
+  })
+})
+
+describe('przegląd scalenia TELN2 + TELN3 (T4790–T4799)', () => {
+  it('p. 1: odmowa przy szukaniu, potem udane „Szukaj ponownie”: stan „auth” spoza przebiegu znika – bez „Zaloguj ponownie” (T4790)', async () => {
+    await openInBackground()
+    await searchRefused()
+    await phone.searchFolders()
+    expect(state().found?.length).toBe(2)
+    expect(state().sync.state).not.toBe('auth')
+    expect(state().sync.message).toBeNull()
+    expect(phone.signInNeeded(state())).toBe(false)
+  })
+
+  it('p. 1: odmowa w przebiegu harmonogramu zostaje po udanym szukaniu – jego „auth” zdejmuje tylko logowanie', async () => {
+    await openInBackground()
+    drive.failWhen(/delta/, 401, 2)
+    await phone.syncNow()
+    expect(state().sync.state).toBe('auth')
+    phone.changeFolder()
+    await vi.waitFor(() => expect(state()).toMatchObject({ searching: false, found: [expect.anything(), expect.anything()] }))
+    expect(state().sync.state).toBe('auth')
+    expect(phone.signInNeeded(state())).toBe(true)
+  })
+
+  it('p. 2: szukanie, które kończy się po nowszym (zalogowano w trakcie), nie przywraca odmowy (T4791)', async () => {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state().found?.length).toBe(2))
+    // The first search held on its way to OneDrive.
+    let release!: () => void
+    gate = { match: /search/, wait: new Promise<void>((r) => (release = r)) }
+    const stale = phone.searchFolders()
+    expect(state().searching).toBe(true)
+    // Signed in meanwhile: its own search goes through.
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state()).toMatchObject({ searching: false, found: [expect.anything(), expect.anything()] }))
+    // The held one refused with the sign-in – late.
+    drive.failWhen(/search/, 401, 2)
+    release()
+    await stale
+    expect(state()).toMatchObject({ searching: false, expired: false, message: null })
+    expect(state().found?.length).toBe(2)
+    expect(phone.signInNeeded(state())).toBe(false)
+  })
+
+  it('p. 4: odmowa przy szukaniu, potem szukanie bez sieci: odmowa zostaje (`expired`, T4790)', async () => {
+    await openInBackground()
+    await searchRefused()
+    drive.offline = true
+    await phone.searchFolders()
+    expect(state().message).toContain('Brak połączenia')
+    expect(state().expired).toBe(true)
+    expect(phone.signInNeeded(state())).toBe(true)
+  })
+
+  it('p. 5: folder usunięty z OneDrive przed pierwszą kopią: komunikat ekranu „Pobieranie przerwane” wskazuje jego „Inny folder”, nie „Więcej → …” (D841, T4793)', async () => {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state().found?.length).toBe(2))
+    const a = state().found!.find((f) => f.path === A)!
+    drive.remove(A)
+    expect(await phone.chooseFolder(a)).toBe(false)
+    expect(state()).toMatchObject({ phase: 'first-sync', sync: { state: 'error' } })
+    expect(state().sync.message).not.toContain('Więcej')
+    expect(state().sync.message).toContain('„Inny folder”')
+    render(connect.FirstSyncScreen)
+    expect(byId('phone-message')?.textContent).toBe(state().sync.message)
+    expect(buttons()).toContain('Inny folder')
+    expect(el.textContent).not.toContain('Więcej')
+  })
+
+  it('p. 8: odmowa przy szukaniu, potem krótki przebieg harmonogramu: linia trzyma „auth”, nie stan sprzed odmowy (D881, T4797)', async () => {
+    await openInBackground()
+    await searchRefused()
+    phone.backToFolder()
+    const seen: string[] = []
+    const off = phone.usePhone.subscribe((s, prev) => {
+      if (s.sync !== prev.sync) seen.push(s.sync.state)
+    })
+    // Back in front: the scheduler's own run – held by `SyncShow` for its first second.
+    front(true)
+    off()
+    expect(seen[0]).toBe('auth')
+  })
+
+  it('p. 8: zalogowano ponownie po odmowie: krótki przebieg nie przywraca w linii stanu sprzed odmowy („Bez sieci”, T4797)', async () => {
+    await openInBackground(true)
+    await searchRefused()
+    phone.backToFolder()
+    expect(await phone.signIn()).toBe(true)
+    expect(state().sync.state).toBe('idle')
+    const seen: string[] = []
+    const off = phone.usePhone.subscribe((s, prev) => {
+      if (s.sync !== prev.sync) seen.push(s.sync.state)
+    })
+    front(true)
+    off()
+    expect(seen[0]).toBe('idle')
   })
 })
