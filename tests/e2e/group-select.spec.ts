@@ -87,6 +87,8 @@ test('oś dnia: Ctrl+klik, Shift+klik, klik, Esc, Ctrl bez ruchu nie kopiuje, Ct
       await expect(page.getByTestId('block-menu-category')).toBeFocused()
       await page.keyboard.press('Enter')
       await expect(page.getByTestId('block-menu-category-menu')).toBeVisible()
+      // The menu cut to the window stands under the still pointer – „Usuń” under it takes neither the focus nor the submenu away (T4830).
+      await expect(page.getByTestId('block-menu-category-menu').getByRole('menuitem').first()).toBeFocused()
       expect(blocksOf(dataDir, tomorrow)).toHaveLength(5)
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('block-menu-category-menu')).toHaveCount(0)

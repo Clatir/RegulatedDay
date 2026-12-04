@@ -71,7 +71,8 @@ paths:
 - Zdarzenia menu (klawisze, mysz, dwuklik, prawy przycisk) nie idą dalej przez drzewo Reacta do elementu otwarcia (`stopPropagation`; portal
   przekazuje je rodzicowi) – Esc menu obsługuje samo przez `handleEscape`, bo zatrzymane zdarzenie nie dochodzi do nasłuchu okna.
 - Pułapka: klawisze podmenu wracają przez drzewo Reacta do menu nadrzędnego – lista odpowiada tylko na klawisz, którego `closest('[data-context-menu]')`
-  to ona sama. `onPointerEnter` w React to `pointerover` (w testach).
+  to ona sama. Najechanie pozycji = `onPointerMove` (w testach `pointermove`), nigdy `pointerover`/`pointerenter`: Chromium wysyła je pozycji, która
+  znalazła się pod stojącym wskaźnikiem (menu przycięte do okna, otwarte podmenu) – „Usuń” brał fokus i zamykał podmenu (T4830).
 
 ## Linia zmian grupowych (`store/groupLine.ts`, `components/GroupLine.tsx`, T1541)
 - W oknie, **nie w pasku pulpitu** (`widget.ts` i pasek nietknięte): osobna linia na widok (`today`, `template`, `week`, `cases`, `calendar`, `settings` – „Kategorie”: zaznaczanie drzewa D608 i „Przelicz koszty ×N”, reguły `kategorie.md`),

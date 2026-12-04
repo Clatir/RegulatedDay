@@ -299,11 +299,54 @@ describe('podmenu', () => {
     key(focused(), 'ArrowLeft')
     key(focused(), 'ArrowUp')
     expect(focused().textContent).toContain('Zwykła')
-    const hover = (el: Element) => act(() => void el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })))
+    // A hover is a pointer that moves over the entry (T4830).
+    const hover = (el: Element) => act(() => void el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })))
     hover(q('sub')!)
     expect(q('sub-menu')).not.toBeNull()
+    expect(focused()).toBe(q('sub'))
     hover([...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent?.includes('Zwykła'))!)
     expect(q('sub-menu')).toBeNull()
+    expect(focused().textContent).toContain('Zwykła')
+  })
+
+  it('menu przesunięte pod stojącym wskaźnikiem (T4830): pozycja pod nim nie bierze fokusu, otwarte podmenu zostaje, zamknięte się nie otwiera', () => {
+    // Chromium, when the content under a still pointer changes (the menu cut to the window, a submenu opened), sends `pointerover` / `mouseover`
+    // to what is under it now – no `pointermove`. Seen in E2E `group-select.spec.ts`: Enter opened „Podkategoria”, then „Usuń” under the pointer
+    // took the focus and closed the submenu – a second Enter removed the blocks (D869, T4653).
+    const pick = vi.fn()
+    openMenu([
+      { label: 'Usuń', onPick: () => pick('remove'), skipFocus: true, testId: 'r' },
+      { kind: 'separator' },
+      ...SUB(pick),
+      { label: 'Koszt…', onPick: () => pick('cost'), testId: 'c' }
+    ])
+    const still = (el: Element) =>
+      act(() => {
+        el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
+        el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+      })
+    key(focused(), 'ArrowDown')
+    key(focused(), 'Enter')
+    expect(q('sub-menu')).not.toBeNull()
+    expect(focused()).toBe(q('s1'))
+    still(q('r')!)
+    expect(q('sub-menu')).not.toBeNull()
+    expect(focused()).toBe(q('s1'))
+    key(document.body, 'Escape')
+    expect(q('sub-menu')).toBeNull()
+    expect(focused()).toBe(q('sub'))
+    still(q('sub')!)
+    expect(q('sub-menu')).toBeNull()
+    still(q('r')!)
+    expect(focused()).toBe(q('sub'))
+    key(focused(), 'Enter')
+    key(focused(), 'Enter')
+    expect(pick).toHaveBeenCalledExactlyOnceWith('analiza')
+    // A pointer that moves over „Usuń” is a hover – the focus goes there, as before.
+    openMenu([{ label: 'Usuń', onPick: () => pick('remove'), skipFocus: true, testId: 'r' }, { kind: 'separator' }, { label: 'Koszt…', testId: 'c' }])
+    expect(focused()).toBe(q('c'))
+    act(() => void q('r')!.dispatchEvent(new PointerEvent('pointermove', { bubbles: true })))
+    expect(focused()).toBe(q('r'))
   })
 
   it('✓ działa także w podmenu', () => {

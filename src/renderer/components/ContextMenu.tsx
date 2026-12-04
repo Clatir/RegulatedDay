@@ -532,12 +532,19 @@ function MenuList({
                 data-testid={e.testId}
                 className={cx('flex cursor-default items-center gap-2 px-2 py-1 outline-none', e.disabled ? 'text-muted' : 'focus:bg-raised', open && 'bg-raised')}
                 onClick={() => pick(i)}
-                onPointerEnter={() => {
-                  if (e.disabled) return setSub(null)
+                // A hover is a pointer that moves over the entry (T4830) – never `pointerover` / `pointerenter`: Chromium sends those to what comes under a
+                // still pointer when the menu moves (cut to the window, a submenu opened), and „Usuń” under it took the focus and closed the submenu Enter
+                // had just opened – a second Enter removed (D869, T4653).
+                onPointerMove={() => {
+                  if (e.disabled) {
+                    if (sub) setSub(null)
+                    return
+                  }
                   // The focus of a field being typed in stays where it is.
-                  if (!(document.activeElement instanceof HTMLInputElement && root.current?.contains(document.activeElement))) setActive(i)
-                  if (e.submenu) openSub(i, false)
-                  else setSub(null)
+                  if (active !== i && !(document.activeElement instanceof HTMLInputElement && root.current?.contains(document.activeElement))) setActive(i)
+                  if (e.submenu) {
+                    if (sub?.index !== i) openSub(i, false)
+                  } else if (sub) setSub(null)
                 }}
               >
                 <span className="w-4 shrink-0 text-center" aria-hidden="true">
