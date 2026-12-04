@@ -36,3 +36,23 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4943 | D899 po integracji A+B: w „Zwykłej” ikona góry (`data-dense`) jako przycisk 44×44 z polem dotyku = własne pudełko (`inset: -1px` spanu), `phone-nav` min 52 px, `day-head` min 52 px; reguły po `data-testid` na końcu `phone.css`, pomiar w `density.spec.ts`. |
 | T4944 | D904: w „Gęstej” przyciski wiersza daty (‹ data › ⋯) mają pole dotyku 44 px poziomo, w pionie nie dalej niż wiersz (39 px); ‹ i › `z-index: 1` (zasięg nad paddingiem daty), `day-head` z `isolation: isolate`; audyt pola dotyku w E2E ma dla przycisków wiersza próg 38,5 px. |
 | T4945 | D904 analogicznie: przyciski paska „Teraz” w „Gęstej” (30 px) mają pole dotyku w pionie równe wysokości paska (40 px, `inset-block: -5px`) – `ScrollAway` (`overflow-hidden`) ucina `::after`, a pole wyższe weszłoby na wiersz daty. Przycisk z `truncate`/`overflow: hidden` ucina własne `::after` – tekst tnie `span.truncate` w środku (`BarSync`, `DayTitle`); na innych ekranach (1.50.0) sprawdzać audytem `elementFromPoint`. |
+| T4960 | D901: korzenie ekranów `week`, `calendar`, `requests` w „Gęstej” mają `gap-2 px-3 pt-2.5 pb-3` (Sprawy dotąd `gap-4 p-4`, reszta `gap-3 p-3`). |
+| T4961 | D901: podpowiedź Tygodnia i „?” legendy energii w jednym wierszu (`week-hint-row`); legenda rysuje „?” portalem do miejsca w wierszu, bo tylko ona wie, czy kolumna ma energię. Nagłówek z przełącznikiem widoku zostaje w dwóch wierszach (D906). |
+| T4962 | D906: oś „3 dni” w „Gęstej” 0,8 px/min (48 px/h, jak Tydzień), „Zwykła” 1,2; pudło przewijania `calc(100dvh-15rem)`. |
+| T4963 | D901: `GoalsPanel` `gap-1.5 px-3 py-2`; nagłówek dnia kolumny `gap-0.5 py-1 leading-tight`. |
+| T4964 | D901: Agenda – kolumna godziny 64 px („02:00 +1” w jednej linii), karta `px-2.5 py-1.5`; wiersz bloku zostaje celem 44 px. |
+| T4965 | D901: legenda typów dni w Kalendarzu `gap-x-2.5 gap-y-0.5`. |
+| T4966 | D901: `DayPeek` – „Otwórz dzień” w wierszu nagłówka obok „×” (odstęp 8 px ≥ zasięg, T4942), godziny wiersza w jednej linii. |
+| T4967 | Pułapka: `min-h-*`/`h-*` Tailwinda na przycisku lub polu przegrywa z `min-height` z `phone.css` (plik bez warstwy) – komórka miesiąca `min-h-[56px]` nigdy nie miała 56 px; zostaje bez zmian. |
+| T4968 | D901: Sprawy – przełącznik „Listy · Macierz” w wierszu „+ Zadanie / + Prośba”, liczniki pod nim. |
+| T4969 | D901: wiersz sprawy w „Gęstej” w dwóch liniach (tytuł; szacunek, termin, priorytet, stan) obok pola „zrobione” 44 px (T4932) – ≤ 84 px zamiast 108; rozwinięta: listy `w-auto` obok „Kroki”. |
+| T4970 | D901: wiersz panelu „Sprawy” `py-0.5`; filtry list (`FilterBar`) odstęp 8 px (chip 30 px, zasięg 7 px). |
+| T4971 | Lista dnia w `DayPeek` w „Gęstej” to jedna siatka z `subgrid` – osobne siatki wierszy dawały różne kolumny godzin (wiersz przez północ przesuwał nazwę). |
+| T4972 | Legenda energii w „Gęstej” rysuje się dopiero, gdy istnieją oba miejsca (`slots.toggle`, `slots.body`): „?” zawsze w wierszu podpowiedzi, otwarta treść tuż pod nim – bez skoku w pierwszej klatce. |
+| T4973 | Zmiana gęstości przy otwartym „3 dni”: `ppm` w kluczu `DayGrid`, `opened` zerowane przy zmianie skali dopiero, gdy okno jest na widoku (`useOnView`) – poza widokiem okno nie ma rozmiaru. |
+| T4974 | Podpowiedź szacunku sprawy w „Gęstej” w prawej kolumnie wiersza pod `case-line-meta`; „Zwykła” bez zmian (`pl-[30px]`). |
+| T4980 | D901: wzór gęstości na „Więcej”, ustawieniach telefonu, Statystykach, Szablonach, Rutynach, Pokoju, Historii i Ustawieniach to sam CSS (`html[data-density='dense']`, testid, `data-section`, `data-empty`) – „Zwykła” zostaje 1.49 bez przywracania, PC bez `data-phone` bez zmian. |
+| T4981 | `Section` i `EmptyState` (`ui.tsx`) mają znaczniki `data-section`/`data-empty` jako haki CSS, bez wpływu na wygląd. |
+| T4982 | „Telefon i synchronizacja”: przyciski 32 px w „Gęstej”; w „Zwykłej” 44 (reguła ekranów telefonu bije `h-[40px]` – stan z 1.49.0). |
+| T4983 | Wiersze „Więcej” 44 px w obu gęstościach: `min-h-[56px]` było martwe (nieopakowana reguła `button { min-height: 44px }` wygrywa z utilities), klasa poprawiona na 44. |
+| T4984 | `[data-section]`/`[data-empty]` gęstnieją tylko w `page-stats|room|history|templates|routines|settings` (nie Dziś, Szukaj, Sprawy); przyciski sekcji ustawień telefonu 32 px z wyjątkiem `role=switch` (przełącznik zostaje 32×18). |
