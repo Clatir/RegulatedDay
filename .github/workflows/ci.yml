@@ -212,6 +212,24 @@ jobs:
         run: build-windows.cmd -SkipTests
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # What the tests' jobs take, each only its part – this build's before the next version is built. A re-run of all
+      # jobs replaces the first attempt's.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-instalator
+          path: |
+            release/Regulated-Day-Setup.exe
+            release/Regulated-Day-manifest.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-win-unpacked
+          path: release/win-unpacked/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
@@ -229,23 +247,6 @@ jobs:
           "version=$next" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-      # What the tests' jobs take, each only its part. A re-run of all jobs replaces the first attempt's.
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-instalator
-          path: |
-            release/Regulated-Day-Setup.exe
-            release/Regulated-Day-manifest.json
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 3
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-win-unpacked
-          path: release/win-unpacked/
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
           name: windows-nastepna-wersja
@@ -254,7 +255,7 @@ jobs:
             release-next/Regulated-Day-manifest.json
           if-no-files-found: error
           overwrite: true
-          retention-days: 3
+          retention-days: 7
 
   # The unit tests on real NTFS – what build-windows.cmd runs without -SkipTests – beside the build.
   windows-tests:
@@ -301,11 +302,8 @@ jobs:
           Set-Culture pl-PL
           Get-TimeZone | Select-Object Id
           Get-Culture | Select-Object Name
-      - name: Samotest pomocnika
-        if: ${{ !cancelled() }}
-        run: npx playwright test -c playwright.update.config.ts tests/update/helper.spec.ts
-        env:
-          RD_REPORT: helper
+      # The E2E first: its run clears its outputDir (test-results), with the self-test's report and test-results/update in
+      # it; the self-test's run clears only test-results/update.
       - name: E2E spakowanej aplikacji z prawdziwym pomocnikiem
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -313,6 +311,11 @@ jobs:
           $env:RD_E2E_EXECUTABLE = (Resolve-Path 'release\win-unpacked\Regulated Day.exe').Path
           $env:RD_E2E_REAL_HELPER = '1'
           npx playwright test
+      - name: Samotest pomocnika
+        if: ${{ !cancelled() }}
+        run: npx playwright test -c playwright.update.config.ts tests/update/helper.spec.ts
+        env:
+          RD_REPORT: helper
       - name: Dziennik niestabilnych testów
         if: always()
         run: node scripts/flaky.mjs test-results/e2e-report.json test-results/update-helper-report.json
@@ -322,6 +325,7 @@ jobs:
         with:
           name: e2e-zrzuty-windows-e2e
           path: test-results/
+          overwrite: true
           retention-days: 3
 
   windows-install:
@@ -336,8 +340,10 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      # out\ as the one-click build leaves it: install.spec starts `npm start` and `npm run dev` in this folder.
+      # out\ and build\helper\ as the one-click build leaves them: install.spec starts `npm start` and `npm run dev` here,
+      # and the unpackaged app runs the helper and the guard from build\helper (src/main/index.ts).
       - run: npm run build
+      - run: npm run build:helper
       - uses: actions/download-artifact@v4
         with:
           name: windows-instalator
@@ -390,6 +396,7 @@ jobs:
         with:
           name: e2e-zrzuty-windows-instalacja
           path: test-results/
+          overwrite: true
           retention-days: 3
 
   # The 24 scenarios (75 min in one job) on four machines. Each test installs afresh and is a group of its own (`parallel`
@@ -458,35 +465,43 @@ jobs:
         with:
           name: e2e-zrzuty-windows-scenariusze-${{ matrix.shard }}
           path: test-results/
+          overwrite: true
           retention-days: 3
 
   # The result of Linux and Windows under the name the docs and the habits know, and the release. It runs also after a
-  # failed job – skipped, it would pass as green (scripts/ci-verdict.mjs, T4835).
+  # failed job and in a cancelled run (a red Linux job cancels a pull request's, T4834) – skipped, it would pass as green;
+  # its verdict fails then (scripts/ci-verdict.mjs, T4835, T4838). The release and the build to try out follow only a
+  # passing verdict (their implied success()).
   windows:
     name: Windows (instalator, pomocnik, E2E, aktualizacje)
     needs: [same-tree, test, helper, e2e, node-gate, windows-build, windows-tests, windows-e2e, windows-install, windows-scenarios]
-    if: ${{ !cancelled() && (github.event_name != 'push' || github.ref_name == github.event.repository.default_branch) }}
+    if: ${{ always() && (github.event_name != 'push' || github.ref_name == github.event.repository.default_branch) }}
     runs-on: windows-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v5
+        if: always()
       - uses: actions/setup-node@v5
+        if: always()
         with:
           node-version-file: .node-version
       - name: Every job passed (tests skipped only for a tree tested in its pull request)
+        if: always()
         shell: bash
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: node scripts/ci-verdict.mjs same-tree windows-build
+      # Not in a run cancelled by hand, even when every job it needs passed before the cancel.
       - uses: actions/download-artifact@v4
+        if: ${{ success() && !cancelled() }}
         with:
           name: windows-instalator
           path: release
       # Every new version on the default branch becomes a GitHub release – the app updates itself from it. Bump
       # "version" in package.json and add a CHANGELOG.md section to release.
       - name: Publish v<version> (once per version)
-        if: github.event_name == 'push'
+        if: ${{ success() && !cancelled() && github.event_name == 'push' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -505,6 +520,7 @@ jobs:
             dist/Regulated-Day-Setup.exe dist/Regulated-Day-manifest.json dist/SHA256SUMS.txt
       # A build of a pull request to try out before merging.
       - uses: actions/upload-artifact@v4
+        if: ${{ success() && !cancelled() }}
         continue-on-error: true
         with:
           name: Regulated-Day-windows-${{ github.sha }}
@@ -516,11 +532,12 @@ jobs:
 
   # A pull request whose every test passed leaves the hash of its tree (of the merge commit GitHub tests): the push of the
   # same tree to the default branch then skips the tests (`same-tree`, T4836). A tree that main reaches another way – it
-  # moved on before the merge – has no such artifact and is tested in full.
+  # moved on before the merge – has no such artifact and is tested in full. success(): never after a failed, skipped or
+  # cancelled job, nor in a cancelled run.
   tested-tree:
     name: Stan sprawdzony – znacznik dla main
     needs: [test, helper, e2e, node-gate, windows-build, windows-tests, windows-e2e, windows-install, windows-scenarios, ios]
-    if: github.event_name == 'pull_request'
+    if: ${{ success() && github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
