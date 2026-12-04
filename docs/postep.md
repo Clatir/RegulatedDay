@@ -100,6 +100,8 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 24. **1.49.0 – odchudzony telefon (D898–D900, T4900–T4959) – W TOKU (4.12).** Makiety zatwierdzone: https://claude.ai/artifact/3kSkMRstDdWoHpzebjXTCD. Paczka `claude/1.49-telefon`
     (drzewo `.claude/worktrees/w149`); zadania A (`w149a`, `claude/1.49-a-gora`, `wykonawca-opus`) i B (`w149b`, `claude/1.49-b-gestosc`, `wykonawca-sonnet`) równolegle – plan w `docs/plan.md`.
     **Dalej:** przegląd high A i B → scalenie do paczki → `version` 1.49.0 + CHANGELOG + odbiór → PR (pełne CI z iOS) → scalenie → sprawdzić wydanie → od razu 1.50.0 (D901, bez czekania na odbiór).
+25. **UPD1–UPD2 – telefon sam pobiera część webową (D833, T4500–T4599) – W TOKU (4.12, równolegle z 1.49 na życzenie użytkownika).** Drzewo `.claude/worktrees/wupd`, gałąź `claude/upd-telefon`,
+    `wykonawca-opus`. **Dalej:** przegląd xhigh → klucz Ed25519 (skrypt w `scripts/`, sekret GitHub – tylko za zgodą użytkownika) → osobny PR i wydanie po 1.49.0.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
