@@ -13,6 +13,51 @@ według kolumny „Wykonawca” (D349).
 - **Ciągi** (D317): pozycje jednego ciągu idą bez pauzy do „dalej”; każdy PR kończy się jak zwykle (testy,
   `/code-review`, commit, `docs/postep.md`, `docs/odbior.md`). Poprawki z odbioru wchodzą między PR-y bieżącego ciągu.
 
+## Ciąg telefonu – RD na iPhone'a (D800–D813, T4000–T4003)
+
+Gałąź `claude/telefon` (drzewo `.claude/worktrees/wtel`); każde zadanie we własnym drzewie `claude/telefon-<x>`, wykonawca bez commitów,
+koordynator (Opus 5.5 · high) sprawdza, commituje i scala do `claude/telefon`; jeden PR i jedno wydanie PC + telefon na końcu (D802).
+Wzorzec: FI `src/mobile/` @ adfd8dd (T4000). Przegląd: xhigh – synchronizacja, lustro, prowadzenie, host; high – ekrany.
+
+| Zadanie | Decyzje | Co | Wykonawca | T | Gotowe, gdy |
+|---|---|---|---|---|---|
+| TEL1 | D805, D809, D810 | PC rozumie telefon: `device` w obecności, `decideLeader`/`minuteGate`/`soundComputer` z telefonem (prowadzi tylko bez PC), lista komputerów, telefon nie jest obecnością „przy komputerze”, ostrzeżenie o starszej wersji | `wykonawca-opus` | T4010–T4059 | unit/fs zielone, test dwóch urządzeń PC + telefon |
+| TEL2 | D804, D811 | Lustro (VFS + IndexedDB), aliasy Node, synchronizacja Graph (delta, `If-Match`, kopia `-IPHONE-`), logowanie PKCE, `DataFolder` na lustrze, projekt Vitest `mobile` z udawanym OneDrive | `wykonawca-opus` | T4060–T4129 | testy `mobile` zielone, `DataFolder.open`+`check` na lustrze |
+| TEL7a | D800, D801 | Szkielet Capacitor 8 (`ios/`, `capacitor.config.json`), `vite.mobile.config.mts`, `tsconfig.mobile.json`, Playwright telefonu, zadanie CI `ios` na macOS (`.ipa` bez podpisu, WebKit) | `wykonawca-sonnet` | T4130–T4159 | CI `ios` buduje `.ipa` |
+| TEL3 | D805, D806, D812 | `PhoneHost` implementuje `window.rd` (hub w WebView), prowadzenie na pierwszym planie, terminy → powiadomienia lokalne, ekran połączenia (Azure, wybór folderu) | `wykonawca-opus` | T4160–T4199 | E2E telefonu: połączenie, Dziś z danymi z udawanego OneDrive |
+| TEL4 | D802 | Ekrany: Dziś, timer, pytania, akcje dnia, szybki wpis, prośby, sprawy – układ telefonu (`CompactContext`, dolne menu) | `wykonawca-sonnet` | T4200–T4249 | E2E telefonu w WebKit |
+| TEL5 | D802, D812 | Ekrany: tydzień, miesiąc, szablony, serie, rutyny, energia, kroki, gra, ustawienia, załączniki (aparat), „Ostatnio usunięte” | `wykonawca-sonnet` | T4250–T4299 | E2E telefonu |
+| TEL6 | D802 | Gesty: przeciąganie i rozciąganie bloków, zaznaczanie grupowe (przytrzymanie), cofanie | `wykonawca-opus` | T4300–T4339 | E2E dotyku |
+| TEL7b | D801, D807 | Wydanie: `ios-release` (`.ipa`, `altstore.json`), `docs/iphone.md` (AltStore, Azure), lista odbioru na telefonie | `wykonawca-sonnet` | T4340–T4359 | wydanie z `.ipa` |
+
+**Naprawy po gruntownym przeglądzie** (`docs/przeglad-telefonu-wyniki.md`, scalony do `claude/telefon`; P-1…P-46,
+testy, które dziś padają – `docs/przeglad-telefonu-testy/`; odpowiedzi użytkownika 3.12 – w raporcie). Trzy sesje
+równolegle, każda na gałęzi od najnowszego `claude/telefon` we własnym drzewie (bez junction, własne `npm ci`);
+scalanie do `claude/telefon` po kolei 1 → 2 → 3, każda kolejna najpierw łączy `claude/telefon` do siebie.
+
+| Zadanie | Co | Wykonawca | T | Szacunek | Gotowe, gdy |
+|---|---|---|---|---|---|
+| TELN1 | S+V: P-3, P-1, P-2, P-10, P-9, P-7, P-8 + P-34 + P-46, P-12 + P-13, P-14, P-15, P-18, P-17, P-16, P-19, P-11 (kolejność z raportu) | `wykonawca-opus`; `/code-review` xhigh | T4400–T4439 | 16–22 h | testy z kolumny „Test” raportu (pliki według id recenzenta; zarys → nowy test) w `tests/` zielone, `npm test` + `typecheck`, `/code-review` ≤ 3 rundy, scalone |
+| TELN2 | H+A+P: P-4, P-20, P-38, P-37, P-5, P-21 + P-45; P-36, P-35 – po odpowiedzi na ich pytania („Pozostałe pytania” w raporcie) | `wykonawca-opus` (P-35, P-36, P-45 – `-sonnet`); xhigh host/powiadomienia, high reszta | T4440–T4459 | 7–10 h | jak TELN1 |
+| TELN3 | U+X+R+T+D: najpierw P-44 (instrukcja AltStore; u użytkownika licznik jest – nie pilne), P-43, części techniczne; potem P-6, P-22…P-28, P-33 (odpowiedzi 3.12); P-29…P-32, P-39…P-42 – po odpowiedzi na ich pytania | `wykonawca-sonnet` (P-6, P-30 – `-opus`); high, xhigh dla P-6 | T4460–T4489 | 12–18 h | jak TELN1 + E2E telefonu (Chromium i WebKit) zmienionych ekranów |
+| TELN4 | D883: w „Dziś” chowanie paneli (telefon i PC) według `docs/dzis-chowanie-paneli.md` – po TELN1–TELN3, przed wydaniem 1.48.0 | `wykonawca-opus` (logika i gesty), `-sonnet` (wygląd); `/code-review` xhigh (okno PC, pasek) | T4490–T4499 + nowy blok | 6–10 h | jak TELN3 + E2E PC i telefonu |
+
+Rezerwacja T (3.12 19:00, koordynator): TELN3 grupa 3 (gałąź `claude/telefon-n3b`, drzewo `wn4`, scalana do `claude/telefon-n3`) – T4600–T4639; poprawki po przeglądach TELN1–TELN3 ponad ich zakresy – T4640–T4689; TELN4 – T4490–T4499, dalej T4690–T4699.
+
+Przed TELN1–TELN3: koordynator scalania – kroki 1–4 z raportu („Podział napraw”: scalić `claude/przeglad-telefonu` do
+`claude/telefon` po zgodzie użytkownika, 16 odpowiedzi jako D i rezerwacja T raz, podział `docs/decyzje-techniczne.md`,
+archiwum `docs/postep.md`). Sprawdzenie na prawdziwym OneDrive (kroki 1–8) – zrobione 3.12 skryptem (wyniki w raporcie);
+na iPhonie zostają kroki 9–10 (U-2, H-5). T4390–T4399 – koordynator scalania; T4490–T4499 – zapas; UPD1–UPD2 (D833) – od T4500.
+
+## Paczka po 1.48.0 – aktualizacja telefonu bez AltServera (D833)
+
+Po wydaniu 1.48.0 (źródło AltStore działa od niego). Jedna sesja; T od T4500 (rezerwacja przy T4000).
+
+| Zadanie | Decyzje | Co | Wykonawca | T | Gotowe, gdy |
+|---|---|---|---|---|---|
+| UPD1 | D833 | CI: paczka `public/` jako zip + podpis Ed25519 (klucz prywatny w sekrecie GitHub) i manifest (wersja, minimalna wersja natywna, skrót) w wydaniu; klucz publiczny wbudowany w `.ipa` | `wykonawca-opus` | – | wydanie ma paczkę, podpis i manifest; test weryfikacji |
+| UPD2 | D833 | Telefon: sprawdzenie manifestu przy starcie/powrocie, pobranie, weryfikacja podpisu i skrótu, zapis w danych aplikacji, przełączenie ścieżki serwera Capacitor przy następnym starcie; brak `RD_PHONE_BOOT_OK` po starcie → powrót do poprzedniej; natywna wersja za stara → tylko informacja „zaktualizuj w AltStore” | `wykonawca-opus` | – | testy unit (podpis, wybór paczki, powrót), E2E na symulatorze w CI; `/code-review` xhigh |
+
 ## Paczka 1.45.0 – konfigurator kosztów (D722–D734)
 
 Gałąź `claude/konfigurator-kosztow` (drzewo `.claude/worktrees/wkoszt`); PR dopiero, gdy `v1.44.0` jest Latest (inna sesja kończy PR #121). Kontrakt typów

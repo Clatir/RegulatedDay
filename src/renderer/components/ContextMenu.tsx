@@ -10,8 +10,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { isEditable } from '../lib/deleteKey'
-import { handleEscape, onModal, useEscapeLayer } from '../lib/escape'
+import { handleEscape, onEscapeLayer, onModal, useEscapeLayer } from '../lib/escape'
 import { useOutsidePointer } from '../lib/outside'
+import { useCompact } from './compact'
+import { Sheet, SHEET_BACKDROP } from './sheet'
 import { cx } from './ui'
 
 /** A pick of the menu. `check`: every selected one has the value ('all' – ✓) or only some do ('some' – „—”). */
@@ -25,6 +27,11 @@ export interface MenuItem {
   onPick?: () => void
   /** The menu stays open after the pick (the item changes something the menu shows). */
   keepOpen?: boolean
+  /**
+   * The menu opened never stands on it (D869, T4653: „Start” and „Usuń” at the top of a block's menu for the phone's reach) – Enter right after
+   * the right button or Shift+F10 picks the first other entry; ↑ / Home still reach it. Only such entries: the first of them.
+   */
+  skipFocus?: boolean
   testId?: string
 }
 
@@ -136,14 +143,19 @@ export function ContextMenu({
   closing.current = onClose
   useEscapeLayer(true, onClose)
   useOutsidePointer(true, keep ? `${MENU}, ${keep}` : MENU, onClose)
+  // The phone (TEL6, D813): the same entries as a sheet from the bottom – no point to stand at, nothing to cut to the window.
+  const compact = useCompact()
   useEffect(() => {
     const modal = onModal()
     const away = (e: Event) => {
       if (e.target instanceof Element && e.target.closest(MENU)) return
       closing.current()
     }
-    window.addEventListener('scroll', away, true)
-    window.addEventListener('resize', away)
+    // A sheet stays while the page under it scrolls (a momentum) and the keyboard of its field changes the window's size.
+    if (!compact) {
+      window.addEventListener('scroll', away, true)
+      window.addEventListener('resize', away)
+    }
     return () => {
       modal.off()
       window.removeEventListener('scroll', away, true)
@@ -152,8 +164,167 @@ export function ContextMenu({
       const now = document.activeElement
       if (origin?.isConnected && (!now || now === document.body)) origin.focus()
     }
-  }, [origin])
+  }, [origin, compact])
+  if (compact) return createPortal(<SheetMenu label={label ?? title} title={title} entries={items} closeAll={onClose} testId={testId} />, document.body)
   return createPortal(<MenuList label={label ?? title} title={title} entries={items} anchor={{ at }} closeAll={onClose} focusFirst testId={testId} />, document.body)
+}
+
+/** A step of the sheet into a submenu: the entry's place in its list and its name (its test id, or its label) – found again in the menu's entries of now. */
+interface SheetStep {
+  index: number
+  key: string
+}
+type SubmenuItem = MenuItem & { submenu: readonly MenuEntry[] }
+const opens = (e: MenuEntry | undefined): e is SubmenuItem => e != null && e.kind !== 'separator' && e.kind !== 'field' && e.submenu != null
+const stepKey = (e: MenuItem): string => e.testId ?? e.label
+
+/**
+ * The submenus the steps of the sheet lead to through `entries` as they are now (a pick with `keepOpen` may change them): an entry at its place, else
+ * the one of its name; a step whose entry is gone (or opens nothing now) ends the way there.
+ */
+function sheetLevels(entries: readonly MenuEntry[], path: readonly SheetStep[]): SubmenuItem[] {
+  const levels: SubmenuItem[] = []
+  let list = entries
+  for (const step of path) {
+    const at = list[step.index]
+    const e = opens(at) && stepKey(at) === step.key ? at : list.find((x): x is SubmenuItem => opens(x) && stepKey(x) === step.key)
+    if (!e) break
+    levels.push(e)
+    list = e.submenu
+  }
+  return levels
+}
+
+/**
+ * The menu on the phone (TEL6): a sheet from the bottom over a dark backdrop (a tap on it closes), every entry a finger's row (≥ 44 px), the
+ * reason of a disabled one said under it (a finger has no tooltip), a submenu in its place with „‹ Wstecz” (Esc too – one level a press), a field
+ * with its own „OK”. The same test ids as the computer's list: the root `testId`, the submenu `<entry>-menu`.
+ */
+function SheetMenu({ label, title, entries, closeAll, testId }: { label: string; title?: string; entries: readonly MenuEntry[]; closeAll: () => void; testId: string }) {
+  const [path, setPath] = useState<SheetStep[]>([])
+  const [error, setError] = useState<{ index: number; text: string } | null>(null)
+  const levels = sheetLevels(entries, path)
+  // An entry on the way gone from the menu: the sheet stays at the last submenu that is there.
+  if (levels.length < path.length) {
+    setPath(path.slice(0, levels.length))
+    setError(null)
+  }
+  const sub = levels.at(-1)
+  const list = sub?.submenu ?? entries
+  const depth = levels.length
+  // The rows of a level are its own (a field of a submenu never takes the text typed into the one at its place a level up).
+  const level = levels.map(stepKey).join('›')
+  const back = () => {
+    setError(null)
+    setPath((p) => p.slice(0, -1))
+  }
+  // Esc – one level back: a layer of the Esc order for every level (the layer an Esc takes goes with it – the level it leads back to brings its own).
+  useEffect(() => {
+    if (depth === 0) return
+    return onEscapeLayer(back)
+  }, [depth])
+  const pick = (e: MenuItem, index: number) => {
+    if (e.disabled) return
+    if (e.submenu) {
+      setError(null)
+      return setPath((p) => [...p, { index, key: stepKey(e) }])
+    }
+    e.onPick?.()
+    if (!e.keepOpen) closeAll()
+  }
+  const submit = (index: number, e: MenuField, text: string) => {
+    const reason = e.onSubmit(text)
+    if (typeof reason === 'string') setError({ index, text: reason })
+    else closeAll()
+  }
+  const row = 'flex min-h-[44px] w-full items-center gap-2 rounded px-2 text-left text-[15px] outline-none'
+  return (
+    <div
+      className={SHEET_BACKDROP}
+      data-context-menu=""
+      data-testid={`${testId}-sheet`}
+      onClick={(ev) => {
+        ev.stopPropagation()
+        if (ev.target === ev.currentTarget) closeAll()
+      }}
+      onPointerDown={swallow}
+      onPointerUp={swallow}
+      onMouseDown={swallow}
+      onMouseUp={swallow}
+      onDoubleClick={swallow}
+      onKeyDown={(ev) => {
+        ev.stopPropagation()
+        if (ev.key === 'Escape' && handleEscape(ev.nativeEvent)) ev.preventDefault()
+      }}
+      onContextMenu={(ev) => {
+        ev.preventDefault()
+        ev.stopPropagation()
+      }}
+    >
+      <Sheet title={sub ? sub.label : title || label} aria-label={sub ? sub.label : label} onClose={closeAll}>
+        <div role="menu" aria-label={sub ? sub.label : label} data-testid={sub ? (sub.testId ? `${sub.testId}-menu` : undefined) : testId} className="-mx-2 flex flex-col pb-[env(safe-area-inset-bottom)]">
+          {sub && (
+            <button type="button" className={cx(row, 'text-muted')} onClick={back} data-testid="context-menu-back">
+              ‹ Wstecz
+            </button>
+          )}
+          {list.map((e, i) => {
+            if (e.kind === 'separator') return <div key={`${level}:${i}`} role="separator" className="my-1 border-t border-line" />
+            if (e.kind === 'field') {
+              return (
+                <form
+                  key={`${level}:${i}`}
+                  role="none"
+                  className={cx('flex flex-col gap-1 px-2 py-1', e.disabled && 'text-muted')}
+                  onSubmit={(ev) => {
+                    ev.preventDefault()
+                    const input = ev.currentTarget.elements.namedItem('value')
+                    if (input instanceof HTMLInputElement) submit(i, e, input.value)
+                  }}
+                >
+                  <span className="text-[13px]">{e.label}</span>
+                  <span className="flex items-center gap-2">
+                    <input name="value" type="text" className="input min-w-0 flex-1 px-2" aria-label={e.label} placeholder={e.placeholder} defaultValue={e.initial} disabled={!!e.disabled} data-testid={e.testId} onChange={() => setError(null)} />
+                    <button type="submit" className="btn" disabled={!!e.disabled} data-testid={e.testId ? `${e.testId}-ok` : undefined}>
+                      OK
+                    </button>
+                  </span>
+                  {e.disabled && <span className="text-[12px] text-muted">{e.disabled}</span>}
+                  {error?.index === i && (
+                    <span role="alert" className="text-[12.5px] text-rose">
+                      {error.text}
+                    </span>
+                  )}
+                </form>
+              )
+            }
+            return (
+              <button
+                key={`${level}:${i}`}
+                type="button"
+                role={e.check ? 'menuitemcheckbox' : 'menuitem'}
+                aria-checked={e.check ? (e.check === 'all' ? true : 'mixed') : undefined}
+                aria-disabled={e.disabled ? true : undefined}
+                aria-haspopup={e.submenu ? 'menu' : undefined}
+                data-testid={e.testId}
+                className={cx(row, e.disabled ? 'text-muted' : 'active:bg-raised')}
+                onClick={() => pick(e, i)}
+              >
+                <span className="w-4 shrink-0 text-center" aria-hidden="true">
+                  {e.check === 'all' ? '✓' : e.check === 'some' ? '—' : ''}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span>{e.label}</span>
+                  {e.disabled && <span className="text-[12px] text-muted">{e.disabled}</span>}
+                </span>
+                {e.submenu && <span aria-hidden="true">›</span>}
+              </button>
+            )
+          })}
+        </div>
+      </Sheet>
+    </div>
+  )
 }
 
 type Anchor = { at: { x: number; y: number } } | { rect: { left: number; right: number; top: number } }
@@ -187,7 +358,11 @@ function MenuList({
   const enabled = entries.map(usable)
   const root = useRef<HTMLDivElement>(null)
   const nodes = useRef<Array<HTMLElement | null>>([])
-  const [active, setActive] = useState(() => (focusFirst ? moveIndex(enabled, -1, 1) : -1))
+  const [active, setActive] = useState(() => {
+    if (!focusFirst) return -1
+    const first = moveIndex(entries.map((e) => usable(e) && !(e.kind !== 'field' && e.kind !== 'separator' && e.skipFocus)), -1, 1)
+    return first >= 0 ? first : moveIndex(enabled, -1, 1)
+  })
   const [sub, setSub] = useState<Open | null>(null)
   const [error, setError] = useState<{ index: number; text: string } | null>(null)
   const [place, setPlace] = useState<{ left: number; top: number }>(() => ('at' in anchor ? { left: anchor.at.x, top: anchor.at.y } : { left: anchor.rect.right, top: anchor.rect.top }))
@@ -357,12 +532,19 @@ function MenuList({
                 data-testid={e.testId}
                 className={cx('flex cursor-default items-center gap-2 px-2 py-1 outline-none', e.disabled ? 'text-muted' : 'focus:bg-raised', open && 'bg-raised')}
                 onClick={() => pick(i)}
-                onPointerEnter={() => {
-                  if (e.disabled) return setSub(null)
+                // A hover is a pointer that moves over the entry (T4830) – never `pointerover` / `pointerenter`: Chromium sends those to what comes under a
+                // still pointer when the menu moves (cut to the window, a submenu opened), and „Usuń” under it took the focus and closed the submenu Enter
+                // had just opened – a second Enter removed (D869, T4653).
+                onPointerMove={() => {
+                  if (e.disabled) {
+                    if (sub) setSub(null)
+                    return
+                  }
                   // The focus of a field being typed in stays where it is.
-                  if (!(document.activeElement instanceof HTMLInputElement && root.current?.contains(document.activeElement))) setActive(i)
-                  if (e.submenu) openSub(i, false)
-                  else setSub(null)
+                  if (active !== i && !(document.activeElement instanceof HTMLInputElement && root.current?.contains(document.activeElement))) setActive(i)
+                  if (e.submenu) {
+                    if (sub?.index !== i) openSub(i, false)
+                  } else if (sub) setSub(null)
                 }}
               >
                 <span className="w-4 shrink-0 text-center" aria-hidden="true">

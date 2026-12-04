@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { hasGoals, NO_GOALS, type GoalArea } from '@shared/model/goals'
 import { trySaveGoals, useData } from '../../store/data'
 import { useGoalsView } from '../../store/horizon'
+import { useCompact } from '../../components/compact'
 import { cx } from '../../components/ui'
 import { GoalFields, type GoalValues } from './GoalFields'
 import { goalsFolded, rememberGoalsFolded } from './weekViews'
@@ -16,6 +17,8 @@ export function GoalsPanel({ month }: { month: string }) {
   const { view, failed } = useGoalsView(month)
   const goals = useData((s) => s.rd.goals[month]) ?? NO_GOALS
   const [editing, setEditing] = useState(false)
+  // The phone (D875, T4605): the three goals in one line (three columns) – the grid of 190 px columns made them three lines high.
+  const compact = useCompact()
   // UX19 (P28): the panel folds to its title and progress line; remembered by this computer.
   const [folded, setFolded] = useState(goalsFolded)
   const fold = () => {
@@ -56,7 +59,7 @@ export function GoalsPanel({ month }: { month: string }) {
       ) : !view ? (
         <span className="text-[12.5px] text-muted">{failed ? 'Nie da się teraz policzyć postępu celów.' : 'Liczę postęp…'}</span>
       ) : (
-        <div className="grid gap-x-6 gap-y-1.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
+        <div className={cx('grid gap-y-1.5', compact ? 'grid-cols-3 gap-x-2' : 'gap-x-6')} style={compact ? undefined : { gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }} data-testid="goals-rows">
           {goalRows(view.progress).map((r) => (
             <div key={r.area} className="flex min-w-0 flex-col" data-testid={`goal-${r.area}`} title={GOAL_HINTS[r.area]}>
               <span className="text-[11.5px] text-muted">{GOAL_LABELS[r.area]}</span>

@@ -1,0 +1,160 @@
+/*
+ * The phone's styles (TEL3): the computers' renderer styles, with the classes of its screens – the phone's build has its root in
+ * `src/mobile`, so Tailwind is told where the renderer's files are – and of the phone's own screens.
+ */
+@import '../../renderer/styles/index.css';
+@source '../../renderer';
+@source '..';
+
+/*
+ * Touch (TEL4, D813): the computers' small controls grow in the phone's window – buttons and fields to a finger's size (the sheets and
+ * the menu have their own). Under the window's `data-compact` only; the computers' styles stay as they are.
+ */
+[data-compact='true'] .btn {
+  min-height: 44px;
+}
+[data-compact='true'] .chip {
+  min-height: 36px;
+}
+[data-compact='true'] .input {
+  min-height: 44px;
+}
+/* The bar of the window (timer, „Start”, „+ Skrzynka”, „⋯”): its buttons are the timer's – a finger's size. */
+[data-compact='true'] header button {
+  min-height: 44px;
+  padding-inline: 12px;
+}
+[data-compact='true'] [data-testid='case-plan'] {
+  min-height: 44px;
+  padding-inline: 8px;
+}
+[data-testid='phone-quick-sheet'] .input {
+  min-height: 44px;
+  font-size: 16px;
+}
+[data-compact='true'] [data-testid='case-expand'] {
+  min-width: 36px;
+  min-height: 44px;
+}
+
+/* The toasts stand above the menu at the bottom, not under it (the menu is ~56 px and the home indicator's area). */
+[data-toast] {
+  bottom: calc(68px + env(safe-area-inset-bottom));
+  left: 12px;
+  align-items: stretch;
+}
+[data-toast] button {
+  min-height: 44px;
+  padding-inline: 10px;
+}
+
+/*
+ * The phone's screens (TEL5, T4250–T4259): what every screen of the computers' window gets on a finger – set by `html[data-phone]`
+ * (`PhoneApp.mount`); a computer's window never has it. Unlayered, so these win over the utilities of a screen's own sizes.
+ */
+html[data-phone] button:not([role='switch']):not([data-dense]):not([data-hit]),
+html[data-phone] select,
+html[data-phone] input:not([type='checkbox']):not([type='radio']):not([type='range']):not([data-dense]),
+html[data-phone] .btn {
+  min-height: 44px;
+}
+html[data-phone] button:not([role='switch']):not([data-dense]):not([data-hit]) {
+  min-width: 44px;
+}
+/* 16 px in a field: iOS zooms the page in on a smaller one when it takes the focus. */
+html[data-phone] input,
+html[data-phone] textarea,
+html[data-phone] select {
+  font-size: 16px;
+}
+/*
+ * A select draws itself (T4372): WebKit of Apple (an iPhone) ignores the height of a native one (28 px under `min-height: 44px`), so the
+ * target was too small to hit. Without the native look the height is CSS's on every engine; the look is the `.input`'s – same fill,
+ * border and radius – and the arrow a chevron of the text's colour (`--color-fg`, #eee3d6: it holds on every brightness – the
+ * brightness moves the fills, never the text) in the padding on the right. Text longer than the field is cut with „…”, not wrapped.
+ */
+html[data-phone] select {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 36px 0 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 4px;
+  background-color: var(--color-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23eee3d6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 12px 8px;
+  color: var(--color-fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+html[data-phone] select:focus {
+  border-color: var(--color-accent);
+}
+html[data-phone] select[aria-invalid='true'] {
+  border-color: var(--color-rose);
+}
+html[data-phone] select:disabled {
+  opacity: 0.5;
+}
+/* Nothing is wider than the screen: fields and their shells take the row at most. */
+html[data-phone] .input,
+html[data-phone] .field-shell,
+html[data-phone] select {
+  max-width: 100%;
+}
+/* A table of a screen is a scroll of its own, never of the page (the cards are the first choice: `useCompact`). */
+html[data-phone] [data-hscroll] {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+/* Long names break instead of pushing the column wider. */
+html[data-phone] main {
+  overflow-wrap: anywhere;
+}
+/* A small mark with a hit area of 44 px around it (the „?” of a concept): the area is its pseudo-element, the look stays. */
+html[data-phone] button[data-hit] {
+  position: relative;
+}
+html[data-phone] button[data-hit]::after {
+  content: '';
+  position: absolute;
+  inset: -15px;
+}
+/* A checkbox is a 44 px target with the usual box drawn inside it (the native one is 13 px). */
+html[data-phone] input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+}
+html[data-phone] input[type='checkbox']::before {
+  content: '';
+  position: absolute;
+  inset: 11px;
+  border: 2px solid var(--color-line-strong);
+  border-radius: 5px;
+  background: var(--color-bg);
+}
+html[data-phone] input[type='checkbox']:checked::before {
+  border-color: var(--color-lamp);
+  background: var(--color-lamp-soft);
+}
+html[data-phone] input[type='checkbox']:checked::after {
+  content: '';
+  position: absolute;
+  left: 16px;
+  top: 12px;
+  width: 7px;
+  height: 14px;
+  border: solid var(--color-lamp);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}

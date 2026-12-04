@@ -50,7 +50,7 @@ paths:
   podpowiedź = długość miejsca z podglądu (bez `resizeNote`); podgląd = `axisMoves` dnia po zmianie (z przeciąganym). Jeden `tryUpdateRecord`; linia `template-pushed` (`UNDO_LINE_MS`, widoczna póki szablon jak po
   zmianie – `deepEqual`), „Cofnij” = `saveRecord(rel, po, przed)`; ze stosu po zniknięciu linii – `undoTemplatePush` (pisze tylko przy szablonie jak po zmianie, D638; `cofanie.md`). Bez `planPushed` i znacznika; dane osi w `useMemo` (memo podglądu).
   Testy okna bez DOM: `tests/web/` (projekt `tsconfig.web.json`).
-- `today/` – „Dziś”: menu „⋯” = `DayMenu` (`ContextMenu` pod przyciskiem: Esc, klik obok, strzałki/Enter, fokus wraca; `keep` – przycisk nie jest „obok”; zjechanie myszą go nie zamyka); „Przenieś na…” – skróty `moveShortcuts` liczone od dziś, z datą w podpisie; szerokość paneli po prawej osi – jedna `SIDE_PANEL_WIDTH` (`components/ui.tsx`); UX9: `dzis-lzej.md`; `MorningPlan`, `LateWakeCard`, `TypeChangeDialog` (`initialTo` – typ już wybrany), `ExchangeDialog`, `MoveDialogs`, `dayActions`, pas wydarzeń nad osią.
+- `today/` – „Dziś”: menu „⋯” = `DayMenu` (`ContextMenu` pod przyciskiem: Esc, klik obok, strzałki/Enter, fokus wraca; `keep` – przycisk nie jest „obok”; zjechanie myszą go nie zamyka); „Przenieś na…” – skróty `moveShortcuts` liczone od dziś, z datą w podpisie; szerokość paneli po prawej osi – jedna `SIDE_PANEL_WIDTH` (`components/ui.tsx`); UX9 i chowanie paneli (D883, Ctrl+\): `dzis-lzej.md`; `MorningPlan`, `LateWakeCard`, `TypeChangeDialog` (`initialTo` – typ już wybrany), `ExchangeDialog`, `MoveDialogs`, `dayActions`, pas wydarzeń nad osią.
   Plan poranny – karta `EnergyOrder` (D369, D377, `energy-order`): `energyOrderCached` (T616 – `energyOrderFor` od nowa tylko przy
   zmianie `energyOrderKey`: plan, migawka, pobudki, pora snu, log, energia, „Zostaw”, miejsca w prognozie, zegar co 5 min; nazwy po
   `rd`/`routines`/`requests`; `resetEnergyOrderCache` w testach; „Ułóż” na planie już takim – dymek `PLAN_ALREADY_TEXT`, karta znika do
@@ -82,7 +82,7 @@ paths:
   idą w kolejności menu (`DIGIT_PAGES` w `app/pages.ts`, D362).
 - Serie (T709): `useData().series` / `seriesPlans` (do `countDay`), `window.rd.series*` → `SeriesResult` – reguły `dane.md`.
   Ekrany (T711–T714): `features/series/` (`BlockSeries`, `SeriesFields`, `seriesForm`, `scopeAsk`, `seriesActions`, `SeriesEditor`); testy `tests/web/series-*`, `tests/e2e/series.spec.ts`.
-- `app/Questions.tsx` – pytania kolejki i kopii konfliktowych; `lib/recordText.ts` – pola i wartości po ludzku.
+- `app/Questions.tsx` – pytania kolejki i kopii konfliktowych („tutaj” / „tam”, z `EditQuestion.sides` – nazwy urządzeń: własna kopia telefonu, D836); `lib/recordText.ts` – pola i wartości po ludzku.
   Drogi z komunikatów (UX3): „Historia” przy „Nie mogę teraz odczytać” i przy pytaniu o uszkodzony plik = `openHistoryOf(rel)` (`store/ui.ts`; `pick` `kind: 'history'`, id `rodzaj/id` z `historyKey` – `shared/data/paths.ts`, bierze go `HistoryPage` przez `takeFoundPick`); „Ustawienia” w banerze kopii = `openPick` sekcji `settings-data`; „Otwórz kreator” przy folderze niewybranym = `patchWizard({ open: true, asked: true })`. `Section` ma `scroll-mt-[4.5rem]` (pod przyklejonym paskiem „od jutra”).
 - `search/` – paleta Ctrl K: reguły w `szukanie.md`.
 
@@ -109,6 +109,8 @@ paths:
 - Testy E2E: `launch({ data: true })` daje pusty folder (`RD_DATA_DIR`) – bez niego okno pokazuje kreator. Wartości
   pól sprawdzaj `toHaveValue` (tekst strony ich nie zawiera). `RD_E2E_SHOTS=<folder>` zapisuje zrzuty w testach E3.
   Blok na osi otwieraj `openBlock(kafelek)` (`app.ts`, klik w godzinę z lewej) – środek niskiego kafelka w wąskim oknie to napis kosztu (D501), który otwiera okienko kosztu, nie panel.
+- Telefon (TEL3): `components/compact.ts` `CompactContext` (true tylko w `mobile/app/Shell.tsx`) – `App` bez `SideMenu`, „Dziś” (`CompactPanel` w
+  `TodayPage`) – panel bloku nad osią (`phone-block-panel`), panel boczny niepokazany; `window.rd` telefonu – `mobile/host/host.ts` (reguły `telefon.md`).
 - Kolory nowych tła tekstu dopisz do `contrastPairs` (`shared/theme.ts`) – test kontrastu przy każdej jasności.
 - Podpis widoku (`hub.signature`) obejmuje pliki dni wczoraj–jutro; inne dni okno czyta ponownie co 30 s
   (`useDayData`, `useDayFiles`). Pole, którego wartość schemat odrzuca po cichu (pobudka dnia 04:00–12:00), dostaje

@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from 'react'
 import type { ComputerRow, RawRecord } from '@shared/api'
+import { countsClosed } from '@shared/sync/presence'
 import { Section } from '../../components/ui'
 import { useBusy } from '../../lib/busy'
 import { isSaved, saveRd } from '../../store/data'
@@ -15,9 +16,13 @@ const clockOf = (ms: number) => new Intl.DateTimeFormat('pl-PL', { timeZone: 'Eu
 
 /** What a row says of a computer now (`now` – this computer's clock, as `seenAt`). */
 export function computerStatus(c: ComputerRow, now: number): string {
-  if (c.self) return 'ten komputer'
+  const phone = c.device === 'phone'
+  if (c.self) return phone ? 'ten telefon' : 'ten komputer'
   if (c.forgotten) return 'zapomniany – nic na niego nie czeka'
   if (c.state === 'closed') return 'zamknięty'
+  // D816: a phone off the foreground is „w tle” (`countsClosed`) – also one gone silent on it: iOS may suspend it before it says so (T4028);
+  // silent as the main process takes it (`phoneSilent` – OneDrive running there, T4037), else as a PC.
+  if (phone && (countsClosed(c) || c.phoneSilent === true)) return 'w tle'
   if (c.seenAt == null) return 'jeszcze nie widziany'
   const age = Math.max(0, now - c.seenAt)
   if (age >= SILENT_MS) return `uśpiony – brak zmian od ${clockOf(c.seenAt)}`
@@ -26,12 +31,12 @@ export function computerStatus(c: ComputerRow, now: number): string {
 
 /**
  * „dane z PC B sprzed 40 s” (spec „Gdy dane z innego komputera nie są jeszcze zsynchronizowane, widok pokazuje znacznik”):
- * every other computer awake – not this one, not forgotten, not closed, its file changed within 10 min – with the age of
- * what this computer has from it.
+ * every other computer awake – not this one, not forgotten, not closed (a phone off the foreground counts as closed, `countsClosed`), its
+ * file changed within 10 min – with the age of what this computer has from it.
  */
 export function freshnessText(rows: readonly ComputerRow[], now: number): string | null {
   const parts = rows
-    .filter((c) => !c.self && !c.forgotten && c.state !== 'closed' && c.seenAt != null && now - c.seenAt < SILENT_MS)
+    .filter((c) => !c.self && !c.forgotten && !countsClosed(c) && c.seenAt != null && now - c.seenAt < SILENT_MS)
     .map((c) => {
       const age = Math.max(0, now - c.seenAt!)
       return `dane z ${c.name} sprzed ${age < 60_000 ? `${Math.round(age / 1000)} s` : `${Math.round(age / 60_000)} min`}`

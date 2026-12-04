@@ -88,7 +88,8 @@ interface UiState {
   /** The day whose morning list of days not closed „Pomiń” hid here (B5, D563): until the day changes. */
   unclosedSkipped: string | null
   /** The new block not saved yet, with its day (D461: saved at its first committed field or when you leave it; Esc throws it away while untouched – `touched`: a field or a step changed, T1080) – it also survives going to another screen when the exchange for it is not answered (spec „Szkice”, A6-17). `ranged` – made from a range dragged over the axis: its length is yours (D662, T3098 – a change of its choice keeps it). */
-  blockDraft: { date: string; block: PlanBlock; intended: boolean; touched: boolean; ranged?: true } | null
+  /** `plus` – made by „+ Blok” / Ctrl+N: on the phone it goes untouched when left (D845, T4641); a draft of „Więcej” of „Tydzień” or the month is saved. */
+  blockDraft: { date: string; block: PlanBlock; intended: boolean; touched: boolean; ranged?: true; plus?: true } | null
   /** What the search selected for the screen it opened (null: nothing waits). */
   pick: SearchPick | null
   /** The screen of periods the day of „Dziś” was opened from (null: from the menu, the bar or the search outside them); it stays through the days of „Dziś”. */
@@ -134,8 +135,8 @@ export function skipUnclosed(date: string): void {
  * dragged over the axis, „+ Blok”, Ctrl+N, „Więcej” of „Tydzień”: it is saved when left even untouched; one from a bare click of the
  * axis is thrown away then (a changed field saves it at once, so a draft that is left is untouched, but for the steps).
  */
-export function setBlockDraft(date: string, block: PlanBlock | null, intended = false, ranged = false): void {
-  if (block) useUi.setState({ blockDraft: { date, block, intended, touched: false, ...(ranged ? { ranged: true as const } : {}) } })
+export function setBlockDraft(date: string, block: PlanBlock | null, intended = false, ranged = false, plus = false): void {
+  if (block) useUi.setState({ blockDraft: { date, block, intended, touched: false, ...(ranged ? { ranged: true as const } : {}), ...(plus ? { plus: true as const } : {}) } })
   else if (useUi.getState().blockDraft?.date === date) useUi.setState({ blockDraft: null })
 }
 
@@ -288,6 +289,8 @@ export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, act
   // An error that stays is never made to go by the same words as a refusal.
   const keeps = stays || (same != null && pinned(same))
   const id = same?.id ?? nextToast++
+  // The phone keeps a „Cofnij” longer (D862, T4600): a finger needs more time than a mouse.
+  if (action?.label === 'Cofnij' && ms > 0 && onPhone()) ms = Math.max(ms, UNDO_PHONE_MS)
   const time = keeps ? 0 : ms
   clearTimeout(timers.get(id))
   timers.delete(id)
@@ -334,6 +337,9 @@ export const refusalToast = (text: string, ms: number): number => toast(text, 'e
 
 /** How long a deletion can be undone (spec „Usuwanie”). */
 export const UNDO_MS = 10_000
+/** The same on the phone (D862, T4600): 20 s – the main window of the phone has `html[data-phone]` (`PhoneApp.mount`). */
+export const UNDO_PHONE_MS = 20_000
+const onPhone = (): boolean => typeof document !== 'undefined' && document.documentElement?.dataset?.phone !== undefined
 
 /**
  * A deletion done: its message with „Cofnij” for 10 s – and the change on the window's stack (Ctrl+Z, N23). `redo` – its undo writes only edits

@@ -321,6 +321,19 @@ describe('obecność', () => {
     expect(second.fileSeenAt).toBe(now)
   })
 
+  it('własna obecność niesie urządzenie – bez podanego PC; cudza obecność telefonu czytana z „device: phone” (T4001)', async () => {
+    const now = 1_000_000
+    const base = { format: 1, name: 'x', windowsId: null, appVersion: '1.48.0', rulesVersion: 1, versions: [], installing: null, lastPresence: now, lastUse: null, lastOutsideInput: null, state: 'used' as const, locked: false, power: null, seenLeader: null, settled: true, lastEvents: {} }
+    const a = new PresenceStore({ fs: nodeFs, dataDir, computer: 'pca', now: () => now }, base)
+    const ph = new PresenceStore({ fs: nodeFs, dataDir, computer: 'iphone-a1b2c3', now: () => now }, { ...base, device: 'phone' })
+    expect(a.own.device).toBe('pc')
+    await a.tick()
+    await ph.tick()
+    expect(JSON.parse(readFileSync(join(dataDir, '.presence', 'pca.json'), 'utf8'))).toMatchObject({ device: 'pc' })
+    expect((await a.scan()).map((p) => [p.presence.computer, p.presence.device])).toEqual([['iphone-a1b2c3', 'phone']])
+    expect((await ph.scan()).map((p) => [p.presence.computer, p.presence.device])).toEqual([['pca', 'pc']])
+  })
+
   it('zegar innego komputera z przodu o ponad 2 min – także przy pierwszym odczycie – zapamiętany do ostrzeżenia (A8-02)', async () => {
     let now = 1_000_000
     let skew = 7 * 60_000

@@ -55,25 +55,13 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 11. **1.30.0 – bloki poza komputerem jednym ciągiem (D553–D557, T1962–T1972):** wydane 17.11 (PR #101, `main` d7dd758, run 43992941638 – ponowiony po niestabilnym `install.test.ts`, poprawka T1973); wpis, cztery rundy przeglądu, „Przyjęte bez pytania” i uwagi na później – `docs/archiwum/postep-1.29-1.30.md`; odbiór JC1–JC3 w `docs/odbior.md`.
 12. **1.31.0–1.34.0** (19–22.11: „×” panelu ikony D558, „×” i dwuklik paska D559–D560, ciąg UX D561–D565): wydane; wpisy, „Przyjęte” i uwagi na później –
     `docs/archiwum/postep-1.31-1.36.md` (ciąg UX – też `docs/archiwum/postep-ciag-UX.md`).
-13. **1.35.0 – „Przelicz koszty ×N” (D566, D567)** i **1.36.0 – własny mnożnik, energia przed check-inem (T2430, T2431):** wydane 22.11
-    (PR #110, #111; `v1.36.0` 21:01 UTC); wpisy i uwagi na później – `docs/archiwum/postep-1.31-1.36.md`; odbiór SK1–SK2, EA1 w `docs/odbior.md`.
-
-14. **1.37.0 – koszt na godzinę −100…100 (D568, T2440, T2441):** wydane 23.11 (PR #112, `main` dedfae2, `v1.37.0` 03:00 UTC); wpis, przeglądy r1–r3 i uwagi na później – `docs/archiwum/postep-1.31-1.36.md`; odbiór KZ1.1–KZ1.2 w `docs/odbior.md`.
-
+13. **1.35.0–1.37.0** (22–23.11, PR #110–#112): wydane; wpisy – `docs/archiwum/postep-1.35-1.42.md`
 15. **Ciąg N – lżejsza obsługa + 1.38.1 + 1.38.2 (D569–D665, T2450–T3172): WYDANE.** `v1.38.1` (30.11 08:40 UTC; PR #114 + poprawka testu PR #115) i `v1.38.2` (30.11 10:13 UTC; PR #116);
     1.38.0 nie wydane osobno (PR #113 zamknięty – zawarte w 1.38.1). Lokalny instalator 1.38.2 w Pobranych (30.11 07:30, kod jak w wydaniu). Drzewa ciągu usunięte, sesje strumieni zakończone.
     **Do Ciebie:** odbiór na Windows – `docs/odbior.md` (sekcje N, 1.38.1, 1.38.2) i przegląd decyzji przyjętych bez pytania D580–D639 (D573); „Uwagi na później” (ciąg N, 1.38.1, 1.38.2) i pytania produktowe
     (napis kosztu niskiego kafelka w oknie ~860 px – D501; „Tydzień” późnym wieczorem otwiera się przy pobudce – T2886; ciąg N1 dopiero po ustaleniu prowadzącego – T2968) – w `docs/odbior.md`.
     Stan strumieni i przebieg – `docs/ciag-n/*.md`, `docs/archiwum/postep-1.31-1.36.md` („Ciąg N”). Następny ciąg – do ustalenia z Tobą.
-16. **1.39.0 – WYDANE** 30.11 21:46 UTC (PR #117, `main` c56f0bfc; poprawka testu CI T3252). Wpis i uwagi na później – w historii gałęzi `claude/1.39.0`; odbiór 1.39.0-A/B/C w `docs/odbior.md`.
-17. **1.42.0 – WYDANE** 1.12 12:56 UTC (PR #119, run 46636776681 zielony; poprawka testu „Koszt ▸” 752a588b). Zawiera 1.41 „Zaplanuj…” z mini-„Dziś” (D694, D698; numer
-    1.41.0 nie wydany – T3348), energię (koszt całego bloku D695–D697, D702; jedna energia dziś D688–D691), sztywną oś (D708, D701), R1 (D699, D705) i paczkę KO (D700, D706, D707).
-    Decyzje 30.11: D694–D709; T3252–T3355. Przebieg przeglądów – w historii gałęzi `claude/1.42.0`.
-    **Do potwierdzenia przez użytkownika (rekomendacje przyjęte nocą wg upoważnienia 30.11):** T3293 (stały wg planu po końcu R1; film bez wejścia → „Dalej?”), T3297/T3298 (prowadzący cofa
-    koniec R1, gdy inny komputer zapisał pauzę/„Przedłuż”), T3319 („Rozłóż w luki” bez bufora przejścia), T3334 (wstawianie rusza tylko bloki, na które wstawiony nachodzi), T3346 (elastyczny po
-    planowanym końcu przy starcie stałego – pauza), T3327 (stały zaczęty po oknie biegnie planowaną długość), T3283 (typowe długości kosztów wbudowanych; regeneracja 20 min), T-e3 (dni minione z obwódką),
-    najniższa energia do końca osi (N3, N22, „Ułóż”, N19), T3349–T3355 (szczegóły KO), sesja/wykład/zjazd poza przeciąganiem minionych, wygląd „Odcinam się” (D702 – propozycje w artefakcie).
-    **Uwagi na później:** `confirmWindows` z `fixedEndOf` bez testu (T3343); blok przesuwany usunięty przed „Rozsuń” (T3344); próg bufora 3 przy kosztach całości – bufor proponowany po większości bloków ≥ 45 min (T3289).
+16. **1.39.0 i 1.42.0** (30.11–1.12, PR #117, #119): wydane; wpisy – `docs/archiwum/postep-1.35-1.42.md`
 18. **1.43.0 – PR do `main` (1.12):** gałąź `claude/1.43-bufory` (drzewo `E:\CC-Projekty\RD-144`, scalone z 1.42.0). Decyzje 1.12: D710 („Odcinam się” – wariant A),
     D711–D713 (progi regeneracji G/E/B/C, „Regeneracja po bloku: auto / zawsze / nigdy”, bufor = blok Regeneracji, bez przejścia po regeneracji), D714 (Pauza w panelu
     i menu kafelka; Zaparkuj = koniec + wiersz w rytuale), D715 (pasek po 04:00 – wczorajszy blok w tle nie trzyma paska; pytanie rano o zawieszony blok); poprawki
@@ -100,6 +88,34 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     drzewo `E:\CC-Projekty\RD-147`. Wykonawca `wykonawca-opus`; przeglądy xhigh r1–r14 (D740, zakończone D744 po poprawkach r14). Testy: unit 7834; E2E lokalnie 192/1 (1 – `quick.spec.ts:201`, okienko straciło fokus na pulpicie w trakcie), CI PR #125 zielone (Linux + Windows).
     Lokalny instalator w Pobranych: `1.47.0-przesun.14` (starsze usunięte). Odbiór 1.47.0-PR.1, PR.2 w `docs/odbior.md`. **Dalej:** usunąć drzewo `RD-147`.
     **Uwagi na później:** sen rozpoznawany jako chroniona kategoria życia rodzaju „inne” (T3715 – osobny rodzaj „sen”?); „Przesuń o” nie liczy do dopisku o seriach bloków zapisanych z godziną przez `anchorsToHours` (przed 1.47); „Przesuń o” przy grupie z buforem – blok zostający poza grupą z `plannedStart` (bez `stayAt`); `.claude/rules/zmiany-grupowe.md` 20,0 / 20 KB – przy następnej zmianie podzielić.
+
+22. **Ciąg telefonu – RD na iPhone'a (D800–D813, T4000+) – W TOKU od 2.12 22:15.** Gałąź `claude/telefon` (drzewo `.claude/worktrees/wtel`, od `main` d5da1e52),
+    plan i podział – `docs/plan.md` „Ciąg telefonu”. Użytkownik nieobecny do ok. 7:00 3.12 (D813): pytania według rekomendacji, sprawy wyglądu – graficzne
+    podsumowanie (artefakt) na powrót. Jeden PR i jedno wydanie na końcu (D802). Rano użytkownik: rejestracja Azure (D807), AltServer + AltStore na PC i iPhonie.
+    Stan 3.12 ok. 7:40: cały port gotowy na `claude/telefon`; CI zielone na wszystkich systemach (run 47038418743: Linux, Windows, macOS –
+    WebKit, `.ipa`, start w symulatorze). Użytkownik (3.12 rano): D822 (działanie na telefonie = obecność w dniu), D823 (Szukaj jako szósta pozycja
+    menu), D824 (nocne decyzje zatwierdzone), D825 (rezerwa i licznik zmian). Podsumowanie: https://claude.ai/artifact/DgguCSLkdxcfVEszHjp7w7.
+    Stan 3.12 ok. 11:00: rejestracja Azure zrobiona (katalog „Default Directory”, konta osobiste; `RD_CLIENT_ID` ustawione), AltServer + AltStore
+    zainstalowane, `.ipa` na iPhonie. Pierwsza kopia z prawdziwego OneDrive padła („nie ma pliku rd.json”) – identyfikatory OneDrive Personal
+    w dwóch wielkościach liter; poprawka T4373–T4375 (commity aae8a71e → 75cd346a, `/code-review` xhigh cztery rundy – runda 4 dozwolona po
+    ważnych uwagach rundy 3; otwarte sprawy zer wiodących i znaczników wersji → `docs/przeglad-telefonu.md`). CI: run 47082492450 (workflow_dispatch,
+    75cd346a). `.ipa` w Pobranych zbudowana lokalnie: natywna część z CI f8db87ad + `public/` z 75cd346a (skrypt w notatkach sesji – podmiana
+    `Payload/App.app/public/` w zipie; natywny kod się nie zmienił). Pierwsza kopia na prawdziwym OneDrive przeszła (3.12 ok. 12:30).
+    Uwagi użytkownika z telefonu (3.12): D826–D832 – „×” na banerach (wersja, komunikat), „Co nowego” zwinięte, pasek „Teraz” w jednej linii
+    („Skończyłem”), chowanie góry przy przewijaniu (też rozpęd); T4376–T4389, commity 4d0dcf33 → 8c9034a3, `/code-review` xhigh cztery rundy
+    (limit), `.ipa` w Pobranych z najnowszym kodem. Plan przeglądu dostał obszar X (UX i UI funkcjonalnie, Opus + Fable); przegląd – osobna sesja
+    na gałęzi `claude/przeglad-telefonu` (drzewo `wprzeglad`), naprawy od T4390.
+    **Przegląd 3.12 zrobiony** (`fa5417cc`, gałąź `claude/przeglad-telefonu` scalona tutaj): raport `docs/przeglad-telefonu-wyniki.md` – 46 potwierdzone
+    (P-1 critical, P-2…P-6 high), testy w `docs/przeglad-telefonu-testy/`, odpowiedzi użytkownika – D834–D849, OneDrive sprawdzony skryptem; P-44 – licznik AltStore jest.
+    Pozostałe pytania – D850–D882 (3.12 17:15); chowanie paneli „Dziś” – D883, zadanie TELN4 (`docs/dzis-chowanie-paneli.md`).
+    **Naprawy TELN1–TELN4 ZROBIONE (4.12 ok. 2:00):** wszystkie scalone do `claude/telefon` (n2 a9b38571, n3 59f1e761, n1 b97ae672,
+    n4 b916436d), przeglądy scaleń xhigh trzy rundy (T4745–T4825), TELN4 trzy rundy. Wersja 1.48.0 (d0c0f89b), CHANGELOG i odbiór TEL-8/TEL-9.
+    Odpowiedzi: D885–D895; przyjęte bez pytania: D896, D897 + lista nocna (raport poranny – cron 6:12 4.12, artefakt na 7:00).
+    **Dalej:** CI run 47241050561 (workflow_dispatch, d0c0f89b) → lokalny `Setup.exe` i `.ipa` do Pobranych → PR `claude/telefon` → `main`,
+    scalenie przy zielonym CI, wydanie 1.48.0 (źródło AltStore) – **użytkownik zgodził się wydać bez czekania** (3.12 20:05); potem usunąć
+    drzewa wn1–wn5 i cron strażnika.
+    Użytkownik – odbiór D826–D832 na iPhonie (T4388), TEL-x (`docs/odbior.md`), kroki 9–10 raportu.
+    Uwagi na później: logowanie przez ASWebAuthenticationSession (A-8, D857); kopia, która przy starcie nigdy nie odpowiada – po kilku startach z rzędu dać drogę wyjścia (T4821); `keydown` jako działanie (T4046), PC `noteInput` – `firstPresence` przed zapisem; „Kopiuj tutaj” po upuszczeniu (TEL6); `tests/fs/attachments.test.ts` i `tests/mobile/host.test.ts` (ponowienie powiadomienia) niestabilne pod obciążeniem.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

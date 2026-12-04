@@ -58,6 +58,8 @@ export const DESK_LINE_LATE_MS = 60_000
 /** Two clicks within this count as one (spec „Potwierdzenie przedłużenia”). */
 export const DOUBLE_MS = 500
 const REFRESH_MS = 15_000
+/** The line of OneDrive not reached (`syncLines`): the phone's has „×” (D868). */
+const ONEDRIVE_LINE = 'sync:onedrive'
 /** A refused or failed click says why in the bar this long. */
 const NOTE_MS = 6_000
 const MIN = 60_000
@@ -116,6 +118,8 @@ export interface WidgetDeps {
   quickUndo?: (batch: string) => Promise<{ ok: boolean; error: string | null; undone: number; kept: number; asked?: boolean; again?: boolean }>
   /** „+ Skrzynka” of the desktop bar (D564 P15): it takes no keys – the window „Do skrzynki” opens as by its shortcut. */
   openQuick?: () => void
+  /** The phone's bar (TEL3): its line of the connection speaks of the phone, with „×” (D868). */
+  phone?: boolean
 }
 
 /**
@@ -322,6 +326,8 @@ export class WidgetEngine {
   private causesNow: VariantCause[] = []
   /** The open panel of variants – one for every window (the main process owns it): its cause and its variants. */
   private panel: { cause: VariantCause | null; variants: Variant[]; by: 'main' | 'panel' | 'bar' } | null = null
+  /** D868: the phone's line of the connection closed by „×” until the connection comes back. */
+  private oneDriveClosed = false
   /**
    * The lines of changes of the plan, each with its own „Cofnij” for 15 min (line `moved:<kind>`): „Przestawiono: …” after
    * a variant (D313, T502) and „Przesunięto N bloków” after blocks pushed apart in the main window (D367). A variant
@@ -704,10 +710,14 @@ export class WidgetEngine {
    */
   private syncView(folder: DataFolder, now: number): void {
     const v = this.view!
+    const state = folder.syncState(now)
+    // D868: the phone's line of the connection closed by „×” – away until the connection comes back (memory only).
+    if (!state.oneDriveDown) this.oneDriveClosed = false
     if (v.hidden || v.night || v.day == null) return
     // Its „OK” is the day's answer in the log (per computer): never again that day, also after a start of the app.
     const battery = (this.d.batterySaver?.() ?? false) && !answered(this.model?.ctx.events ?? [], batteryLine(v.day, folder.presence.own.computer))
-    v.lines = [...v.lines, ...syncLines({ ...folder.syncState(now), battery, backupFailed: this.d.backup?.()?.failed != null }, now, v.day, folder.presence.own.computer)]
+    const lines = syncLines({ ...state, battery, backupFailed: this.d.backup?.()?.failed != null }, now, v.day, folder.presence.own.computer, this.d.phone === true)
+    v.lines = [...v.lines, ...lines.filter((l) => !(this.oneDriveClosed && l.id === ONEDRIVE_LINE))]
   }
 
   /**
@@ -1310,6 +1320,12 @@ export class WidgetEngine {
         if (!line || !act) return
         const [kind, id] = [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1)]
         button = `line:${line}|${act}`
+        // D868: „×” of the phone's line of the connection – hidden until the connection is back.
+        if (line === ONEDRIVE_LINE) {
+          if (act !== 'close' || this.d.phone !== true) return
+          this.oneDriveClosed = true
+          return this.refresh()
+        }
         // „Dodano 5 spraw · Cofnij” of a pasted list (N11, D606).
         if (kind === 'quick') return act === 'undo' ? this.undoQuickList(id) : undefined
         if (kind === 'moved') return act === 'undo' ? this.undoMoved(id === 'push' ? 'push' : 'variant') : undefined

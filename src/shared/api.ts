@@ -22,6 +22,7 @@ import type { DayTypeId } from './model/settings'
 import type { ZjazdDay, ZjazdWarning } from './import/zjazdy'
 import type { SeriesRule, SpecialDays } from './model/series'
 import type { SeriesPatch } from './engine/series'
+import type { Device } from './sync/presence'
 import type { AttachmentOwner } from './model/attachment'
 import type { IdentityKind } from './identity'
 import type { Rect } from './bounds'
@@ -447,9 +448,9 @@ export interface DataView {
   attachmentsMissing: string[]
   /**
    * Computers that have written a presence (for „komputer nagrywający”), this one first; another one still present carries
-   * the version of its app (D388: the warning under a long note).
+   * the version of its app (D388: the warning under a long note). A phone (`device: 'phone'`, T4001) is named „iPhone” (D800).
    */
-  computers: Array<{ id: string; name: string; appVersion?: string }>
+  computers: Array<{ id: string; name: string; appVersion?: string; device?: Device }>
   /** Own changes not yet in the folder (events and edits waiting for it, A3-07). */
   unsynced: number
   /** The data folder is not there now (its changes wait in the journal and the queue). */
@@ -471,6 +472,11 @@ export interface DataView {
   moved: MovedTo | null
   /** A whole backup restored here into a folder that did not open: this computer stayed in its folder („Spróbuj ponownie”). */
   pendingMove: { to: string; error: string } | null
+  /**
+   * Records whose file was gone from the data folder (moved out, deleted in Explorer) when a phone's change of them came (D889): the
+   * change kept in the record's history, not the record made again – the window says it once (the last 10 min).
+   */
+  phoneKept?: Array<{ rel: string; at: number }>
 }
 
 /**
@@ -485,6 +491,13 @@ export interface ComputerRow {
   state: string
   forgotten: boolean
   lastPresence: number | null
+  /** The device (T4001; left out – a PC): a phone is named „iPhone” (D800). */
+  device?: Device
+  /**
+   * A phone gone silent (`phoneSilent`, T4028): its file unchanged for 10 min while OneDrive runs on this computer – „w tle” (T4037).
+   * Left out or false – a PC, or no OneDrive here (nobody taken for asleep for lack of changes).
+   */
+  phoneSilent?: boolean
 }
 
 /** Where the data of a folder moved: the new folder (as found from this computer), when and by which computer. */
@@ -507,6 +520,16 @@ export interface EditQuestion {
   at: number
   theirsAt: number | null
   fields: Array<{ path: string[]; mine: unknown; theirs: unknown }>
+  /**
+   * The two versions named by their devices – every field question on the phone (D836, D884; T4483, T4485): „ten telefon” and the
+   * computer's name (both of one device – the file's „(teraz)”); absent – „tutaj” / „tam” (every question on a PC).
+   */
+  sides?: { mine: string; theirs: string }
+  /**
+   * „Przyjmij nowsze” of this question given by the folder (the phone's own copy – its roles reversed, T4487: the copy only when it is the
+   * later one); absent – by `at` / `theirsAt` („theirs” only when strictly later).
+   */
+  newer?: 'mine' | 'theirs'
 }
 
 /** One block of a day file for the global search (Ctrl K, T651): named like everywhere (never by id), with its note. */
@@ -523,6 +546,18 @@ export interface SearchBlock {
 export interface SearchCorpus {
   blocks: SearchBlock[]
   complete: boolean
+}
+
+/**
+ * The phone (T4190): the days older than its copy's window of logs (`windowDays`) whose logs are on OneDrive only – their
+ * statistics „od początku” and their search lack them till the user fetches them („Pobierz”).
+ */
+export interface OldLogs {
+  days: number
+  windowDays: number
+  fetching: boolean
+  /** The last fetch stopped (no connection, a log refused): why. */
+  error: string | null
 }
 
 /** A day for the main window: its file, the next day's (its wake sets the bedtime) and the log of every computer. */
@@ -1033,7 +1068,8 @@ export interface RdApi {
   planArranged(day: string, label: string, entry: EditEntry, made: RawRecord | null): Promise<void>
   /** The window's events written to the day's log: the ids of those written, in their order (none – a bridge that does not say, as stubs). */
   logEvents(events: EventIn[]): Promise<string[] | void>
-  resolve(id: string, choice: 'mine' | 'theirs'): Promise<void>
+  /** Your answer to a question: a notice the window shows then (T4750 – a phone's own copy kept later by a computer), none – nothing. */
+  resolve(id: string, choice: 'mine' | 'theirs'): Promise<string | void>
   /** The events of every day of a month (kinds asked) – e.g. the exceptions of the boundary this month. */
   monthEvents(month: string, kinds: string[]): Promise<unknown[]>
   requestCounters(): Promise<RequestCounters>
@@ -1120,6 +1156,12 @@ export interface RdApi {
   durationHistory(): Promise<DurationHistory>
   /** The blocks of all days with files, past and coming, for the global search (Ctrl K); read when the palette opens. */
   searchDays(): Promise<SearchCorpus>
+  /** Only the phone (T4190; a computer has none): the older days whose logs are not on it. */
+  oldLogs?(): Promise<OldLogs>
+  /** Only the phone: those logs fetched now (the user's „Pobierz”); the state once done. */
+  fetchOldLogs?(): Promise<OldLogs>
+  /** Only the phone: their state as it changes (the fetch's start, each day, its end). */
+  onOldLogs?(cb: (s: OldLogs) => void): () => void
   /**
    * The week of a date (D356, „Tydzień”): its seven days from Monday on one axis – each with its type, blocks (the plan;
    * days gone by – as it was), boundary and regeneration against the minimum; only a view.

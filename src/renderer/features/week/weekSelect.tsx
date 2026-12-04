@@ -21,6 +21,8 @@ import type { SourceBlock } from '@shared/engine/costSource'
 import { removeTarget, type DeleteTarget } from '../../lib/deleteKey'
 import { useSelection, type SelectionApi } from '../../lib/useSelection'
 import { blockName, type Names } from '../plan/blockView'
+import { useCompact } from '../../components/compact'
+import { holdSelect, PickBar, usePickMode } from '../../components/touchBars'
 
 /** Where a block of the columns is in its day for the menu: begun, past without a start, taken off the plan, or still to come. */
 export function stateOfWeek(state: HorizonBlock['state']): MenuState {
@@ -92,6 +94,8 @@ export interface WeekGroup {
   context: (date: string, id: string, at: { x: number; y: number }) => void
   removeTarget: DeleteTarget | null
   overlay: ReactNode
+  /** The phone's pick mode (TEL6): a tap on a block adds or takes it off (as Ctrl+click), its day does not open. */
+  picking: boolean
 }
 
 export function useWeekGroup(o: {
@@ -117,6 +121,8 @@ export function useWeekGroup(o: {
   copyWeeks?: boolean
   /** D657: the selected blocks (their keys) as „Zapisz koszty na stałe w źródłach” reads them – the columns of „Tydzień” and „3 dni”; left out – no such entry. */
   sources?: (keys: readonly string[]) => readonly SourceBlock[]
+  /** The phone (TEL6): „Zaznacz” in the menu and the pick mode with its bar (the columns of „Tydzień” and „3 dni”); default: none. */
+  pick?: boolean
 }): WeekGroup {
   const view = o.view ?? 'week'
   const order = useMemo(() => weekOrder(o.days), [o.days])
@@ -125,6 +131,9 @@ export function useWeekGroup(o: {
   const chosen = useMemo(() => sel.selected.flatMap((k) => (byKey.has(k) ? [byKey.get(k)!] : [])), [sel.selected, byKey])
   const summary = useMemo(() => blockSummary(chosen, o.energy), [chosen, o.energy])
   const [menu, setMenu] = useState<{ ids: readonly string[]; at: { x: number; y: number } } | null>(null)
+  const compact = useCompact()
+  const pick = usePickMode(o.scope, sel.clear)
+  const picking = o.pick === true && pick.picking
   // Del: two or more – one question for all; one block selected (Ctrl+click – no panel holds it) – asked by its name (UX17, F8), the same removal.
   const only = sel.count === 1 ? sel.selected[0] : undefined
   const onlyBlock = only !== undefined ? byKey.get(only) : undefined
@@ -166,8 +175,25 @@ export function useWeekGroup(o: {
     summary,
     isMarked: (date, id) => sel.isSelected(blockKey(date, id)),
     mark: (date, id, e) => void sel.onItemClick(blockKey(date, id), { ctrlKey: e.ctrlKey, shiftKey: e.shiftKey }),
-    context: (date, id, at) => setMenu({ ids: [...sel.onItemContext(blockKey(date, id))], at }),
+    // D870: a hold in the pick mode adds the block – the menu is for the whole selection.
+    context: (date, id, at) => setMenu({ ids: [...holdSelect(sel, blockKey(date, id), picking)], at }),
     removeTarget: removeTargetOf,
-    overlay: <BlockGroupMenu view={view} menu={menu} onClose={() => setMenu(null)} blocksOf={blocksOf} ctx={ctx} today={o.today} saveAs={o.saveAs === true} copyWeeks={o.copyWeeks === true} {...(o.sources && costsKnown ? { sources: o.sources } : {})} />
+    picking,
+    overlay: (
+      <>
+        <BlockGroupMenu view={view} menu={menu} onClose={() => setMenu(null)} blocksOf={blocksOf} ctx={ctx} today={o.today} saveAs={o.saveAs === true} copyWeeks={o.copyWeeks === true} {...(o.sources && costsKnown ? { sources: o.sources } : {})} {...(o.pick && compact && !picking ? { onPickMode: pick.start } : {})} />
+        {picking && (
+          <PickBar
+            count={sel.count}
+            summary={summary}
+            onActions={() => setMenu({ ids: [...sel.selected], at: { x: 0, y: 0 } })}
+            onDone={() => {
+              pick.stop()
+              sel.clear()
+            }}
+          />
+        )}
+      </>
+    )
   }
 }

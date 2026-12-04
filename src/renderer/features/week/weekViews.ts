@@ -36,11 +36,14 @@ export const parseWeekMode = (raw: string | null | undefined): WeekMode => (WEEK
  * The view this computer showed last, in the window's own storage (T936: a habit of this window, not data – as the category of
  * a new block). Storage that cannot be read or written is no memory, never an error.
  */
-export function lastWeekMode(): WeekMode {
+export function lastWeekMode(compact = false): WeekMode {
+  // The phone (TEL5, T4253): without a remembered view „3 dni” – seven columns do not fit a narrow screen (a swipe to the side is „Tydzień”).
+  const first: WeekMode = compact ? '3days' : 'week'
   try {
-    return parseWeekMode(localStorage.getItem(MODE_KEY))
+    const raw = localStorage.getItem(MODE_KEY)
+    return raw == null ? first : parseWeekMode(raw)
   } catch {
-    return 'week'
+    return first
   }
 }
 

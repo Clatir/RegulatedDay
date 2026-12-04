@@ -615,6 +615,400 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E3.12 Kopia przed aktualizacją
    - [ ] E4a.10 Blok przerwany zamknięciem aplikacji
    - [ ] E4a.13 Rozpoznawanie zamknięcia i awarii
+8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0).
+
+## Telefon (ciąg telefonu)
+
+Odbiór na **iPhonie** (iOS 16+), z komputerem z Windows obok. Instalacja i logowanie – `docs/iphone.md`. Telefon sprawdza
+CI tylko w symulatorze i WebKit (`tests/e2e-mobile`, `tests/mobile`): prawdziwego iPhone'a, AltStore, logowania
+Microsoft, OneDrive, powiadomień iOS i dotyku **nie widzi nikt poza Tobą**. Punkty TEL-1…TEL-9 – wersja 1.48.0 (D800–D897; TEL-8 i TEL-9 – poprawki po przeglądzie telefonu i chowanie paneli „Dziś”).
+
+Kolejność, która oszczędza czas:
+
+1. Raz, na start:
+   - [ ] TEL-1.1 Instalacja przez AltStore
+   - [ ] TEL-1.2 Logowanie Microsoft
+   - [ ] TEL-1.3 Wybór folderu danych
+2. Zwykły dzień z telefonem:
+   - [ ] TEL-2.1 Dziś: oś, timer i pasek
+   - [ ] TEL-2.2 Arkusz bloku
+   - [ ] TEL-2.3 Szybki wpis „+”
+   - [ ] TEL-3.1 Sprawy
+   - [ ] TEL-3.2 Tydzień
+   - [ ] TEL-3.3 Ustawienia i linia „Na komputerze”
+3. Dwa urządzenia naraz (komputer włączony, ta sama sieć):
+   - [ ] TEL-4.1 Zmiana na telefonie widoczna na komputerze
+   - [ ] TEL-4.2 Zmiana na komputerze widoczna na telefonie
+   - [ ] TEL-4.3 Praca bez sieci i powrót sieci
+   - [ ] TEL-5.1 Powiadomienia i cisza przy obecnym komputerze
+   - [ ] TEL-5.2 Prowadzenie dnia przez telefon, gdy komputer jest wyłączony
+4. Gesty i szczegóły:
+   - [ ] TEL-6.1 Przytrzymanie, menu i zaznaczanie
+   - [ ] TEL-6.2 Przeciąganie i rozciąganie bloku
+   - [ ] TEL-6.3 Podgląd załączników
+   - [ ] TEL-7.1 Ostrzeżenie o wersji
+   - [ ] TEL-8.1 Konflikt z telefonem: pytanie ze stronami, kopie `-IPHONE-`, rekord przeniesiony na komputerze
+   - [ ] TEL-8.2 Karta „Włącz powiadomienia”
+   - [ ] TEL-8.3 Wylogowanie z „Anuluj”
+   - [ ] TEL-8.4 Ekran nieudanego startu i przerwana pierwsza kopia
+   - [ ] TEL-8.5 Dziennik synchronizacji
+   - [ ] TEL-8.6 Rozmiar tekstu
+   - [ ] TEL-9.1 Chowanie paneli „Dziś” na komputerze: uchwyty i Ctrl+\
+   - [ ] TEL-9.2 Chowanie paneli „Dziś” na telefonie: góra, dolne menu, pule
+   - [ ] TEL-9.3 Linia budżetu we własnym wierszu na telefonie
+5. Po tygodniu:
+   - [ ] TEL-1.4 Odnowienie podpisu po 7 dniach
+
+### TEL-1 – instalacja, logowanie, folder
+
+#### TEL-1.1 Instalacja przez AltStore (1.48.0)
+- [ ] Odebrane
+- **Tylko Ty:** AltStore, Apple ID i iPhone. CI buduje `.ipa` i uruchamia ją w symulatorze (`RD_PHONE_BOOT_OK`).
+- **Jak sprawdzić:** według `docs/iphone.md`, części 2 i 3: AltServer, AltStore na iPhonie, źródło
+  `https://github.com/Clatir/RegulatedDay/releases/download/altstore/altstore.json` (albo `.ipa` z artefaktu CI), „Free”.
+- **Oczekiwany efekt:** na ekranie głównym ikona „Regulated Day”; po dotknięciu aplikacja otwiera ekran „Konto Microsoft
+  z OneDrive” (krok 1 z 2). Wydanie na GitHubie ma `Regulated-Day.ipa` i `altstore.json`, a aktualizacja Regulated Day na
+  komputerze działa jak dotąd (instalator i manifest bez zmian).
+- **Nie przechodzi, gdy:** AltStore nie widzi źródła albo `.ipa`; instalacja kończy się błędem podpisu mimo zaufanego
+  profilu i włączonego trybu dewelopera; aplikacja zamyka się od razu po otwarciu; ekran logowania mówi „Ta wersja
+  aplikacji nie ma jeszcze rejestracji w Azure” mimo ustawionego `RD_CLIENT_ID`; komputer przestał widzieć aktualizację
+  po dodaniu `.ipa` do wydania.
+
+#### TEL-1.2 Logowanie Microsoft (1.48.0)
+- [ ] Odebrane
+- **Tylko Ty:** konto Microsoft, strona logowania i powrót do aplikacji (`regulatedday://auth`). Testy używają atrapy
+  logowania.
+- **Jak sprawdzić:** „Zaloguj w Microsoft”, zaloguj się kontem z OneDrive danych RD, zaakceptuj zgodę, potwierdź
+  otwarcie Regulated Day.
+- **Oczekiwany efekt:** po zalogowaniu iOS pyta o otwarcie aplikacji; po potwierdzeniu pokazuje się krok 2 z 2
+  („Folder danych na OneDrive”) z nazwą Twojego konta na dole.
+- **Nie przechodzi, gdy:** strona Microsoft pokazuje błąd rejestracji aplikacji (`AADSTS…`, adres przekierowania);
+  po logowaniu aplikacja nie otwiera się albo wraca na krok 1; konto nie jest zapamiętane po zamknięciu i otwarciu
+  aplikacji.
+
+#### TEL-1.3 Wybór folderu danych (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/folders.test.ts`, `tests/e2e-mobile/phone.spec.ts` (szukanie, jeden i kilka folderów,
+  pierwsza kopia). Ty: prawdziwy OneDrive.
+- **Jak sprawdzić:** po zalogowaniu poczekaj na „Szukam folderów z danymi Regulated Day…”, sprawdź nazwę i komputery,
+  dotknij „Połącz z tym folderem”.
+- **Oczekiwany efekt:** telefon znajduje folder z `rd.json` (nazwa i komputery się zgadzają; przy kilku – lista),
+  pobiera go z widocznym postępem i otwiera „Dziś” z Twoim planem. Po zamknięciu aplikacji i otwarciu bez sieci „Dziś”
+  nadal się pokazuje.
+- **Nie przechodzi, gdy:** folder z komputera nie jest znaleziony mimo upływu kilku minut i „Szukaj ponownie”; pobranie
+  zatrzymuje się bez komunikatu; po „Połącz” widać pusty plan, choć komputer ma plan; bez sieci aplikacja pokazuje
+  pusty ekran.
+
+#### TEL-1.4 Odnowienie podpisu po 7 dniach (1.48.0)
+- [ ] Odebrane
+- **Tylko Ty:** AltServer, sieć Wi-Fi i upływ tygodnia.
+- **Jak sprawdzić:** z AltServerem w zasobniku i komputerem w tej samej sieci poczekaj, aż AltStore pokaże, że podpis
+  zbliża się do końca (My Apps), albo dotknij „Refresh All”. Następnego dnia po terminie otwórz Regulated Day.
+- **Oczekiwany efekt:** podpis odnawia się (My Apps pokazuje „7 dni”); aplikacja startuje i ma wszystkie dane.
+- **Nie przechodzi, gdy:** odnowienie nie działa mimo AltServera i tej samej sieci; aplikacja po odnowieniu traci
+  logowanie albo folder.
+
+### TEL-2 – Dziś
+
+#### TEL-2.1 Dziś: oś, timer i pasek (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/tel4.spec.ts`, `tests/web/tel4-today.test.ts` (dolne menu, oś, zwijany „Dzień”).
+  Ty: wygląd i dotyk na prawdziwym ekranie.
+- **Jak sprawdzić:** otwórz „Dziś” w dzień z planem; obejrzyj oś (kafelki, koszty), zwiń i rozwiń sekcję „Dzień”;
+  rozpocznij blok i obejrzyj timer i pasek u góry; zakończ blok.
+- **Oczekiwany efekt:** oś pokazuje bloki dnia jak na komputerze (te same godziny i liczby); sekcja „Dzień” pod osią jest
+  domyślnie zwinięta z krótkim podsumowaniem; „Zacznij” uruchamia timer widoczny w pasku okna na całą szerokość;
+  przyciski w nagłówku i dolne menu dają się trafić kciukiem (≥ 44 px); dolne menu: Dziś · Tydzień · + · Sprawy · Więcej.
+- **Nie przechodzi, gdy:** liczby na osi różnią się od komputera; timer nie rusza albo zatrzymuje się po zgaszeniu
+  ekranu i powrocie; nagłówek zasłania oś albo dolne menu wchodzi pod pasek gestów iPhone'a; coś, w co nie da się
+  trafić palcem.
+
+#### TEL-2.2 Arkusz bloku (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/tel4.spec.ts` (arkusz otwiera się, „×”, przesunięcie w dół zamyka, szkic pyta).
+  Ty: dotyk.
+- **Jak sprawdzić:** dotknij bloku na osi; zmień jego pole (np. nazwę, notatkę); zamknij „×”, przesuń uchwyt w dół,
+  dotknij tła.
+- **Oczekiwany efekt:** panel bloku to arkusz od dołu; zmiana zapisuje się; przy niezapisanym szkicu zamknięcie pyta,
+  zamiast gubić zmiany; klawiatura nie zasłania edytowanego pola.
+- **Nie przechodzi, gdy:** arkusz nie zamyka się wcale albo gubi zmiany bez pytania; po otwarciu strona pod nim się
+  przewija; dotknięcie pola powiększa cały ekran.
+
+#### TEL-2.3 Szybki wpis „+” (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/tel4.spec.ts` (arkusz „+”, zapis, dymek).
+- **Jak sprawdzić:** dotknij „+” w dolnym menu, wpisz rzecz (z terminem i bez), zapisz; sprawdź ją w „Sprawy”
+  (i po synchronizacji na komputerze, w „Do skrzynki”).
+- **Oczekiwany efekt:** arkusz szybkiego wpisu otwiera się z dołu; po zapisie arkusz się zamyka, widać dymek, a wpis
+  jest w „Sprawy”; zamknięcie arkusza bez zapisu nie zostawia wpisu.
+- **Nie przechodzi, gdy:** wpis znika albo jest zdublowany; arkusz nie zamyka się po zapisie; dotknięcie powiadomienia
+  zamyka arkusz z niezapisanym tekstem.
+
+### TEL-3 – Sprawy, Tydzień, ustawienia
+
+#### TEL-3.1 Sprawy (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/screens.spec.ts`, `tests/web/phone-screens.test.ts`. Ty: rzut oka.
+- **Jak sprawdzić:** dolne menu → „Sprawy”; przełącz listy, odhacz sprawę, otwórz ją, zmień priorytet.
+- **Oczekiwany efekt:** lista spraw jak na komputerze (te same sprawy, te same priorytety); odhaczenie i edycja
+  zapisują się; ekran jest czytelny w pionie, bez ucinania tekstu.
+- **Nie przechodzi, gdy:** brakuje spraw obecnych na komputerze; odhaczenie nie zapisuje się; ekran wymaga przewijania
+  w bok, by zobaczyć kontrolki.
+
+#### TEL-3.2 Tydzień (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile/screens.spec.ts` („3 dni” pierwszy, nowy blok – arkusz z „Dodaj”).
+- **Jak sprawdzić:** „Tydzień”; przełącz „3 dni” i tydzień; przewiń w bok; dodaj blok (arkusz z „Dodaj”); wejdź w dzień.
+- **Oczekiwany efekt:** Tydzień zaczyna od widoku „3 dni”; tydzień przewija się własnym przewijaniem; nowy blok
+  dodaje się przyciskiem „Dodaj” w arkuszu; dotknięcie dnia otwiera ten dzień w „Dziś”.
+- **Nie przechodzi, gdy:** widok jest ucięty i nie da się go przewinąć; blok dodany w Tygodniu nie ma się na komputerze;
+  „← Tydzień” nie wraca z dnia.
+
+#### TEL-3.3 Ustawienia i linia „Na komputerze” (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/phone-screens.test.ts` (sekcje tylko komputera niewidoczne, jedna linia).
+- **Jak sprawdzić:** „Więcej” → „Ustawienia”; obejrzyj sekcje; zmień ustawienie wspólne (np. kategorię, koszt albo
+  szablon); „Więcej” → „Telefon”.
+- **Oczekiwany efekt:** ustawienia wspólne (kategorie, koszty, cele, szablony, reguły dnia) działają jak na komputerze;
+  ustawień tylko komputera (pasek pulpitu, autostart, kopie, aktualizacje, Dane, Informacje) nie ma – zamiast nich
+  jedna linia „Na komputerze: …”; „Telefon” ma konto i folder, synchronizację, przełącznik powiadomień i wersję
+  aplikacji; „Wyloguj” usuwa konto i kopię z telefonu.
+- **Nie przechodzi, gdy:** widać ustawienie, które nie działa na telefonie (pasek, autostart); zmiana wspólnego ustawienia
+  nie dochodzi na komputer; „Wyloguj” zostawia dane na telefonie albo usuwa coś z OneDrive.
+
+### TEL-4 – synchronizacja w obie strony
+
+#### TEL-4.1 Zmiana na telefonie widoczna na komputerze (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/sync.test.ts`, `tests/e2e-mobile/phone.spec.ts` (atrapa OneDrive). Ty: prawdziwy OneDrive.
+- **Jak sprawdzić:** na telefonie (otwartym) zmień nazwę bloku, dodaj sprawę i odhacz blok. Na komputerze obserwuj
+  „Dziś” i „Sprawy”; zanotuj, po jakim czasie zmiana dochodzi.
+- **Oczekiwany efekt:** zmiany z telefonu wychodzą na OneDrive w ciągu kilkudziesięciu sekund (telefon synchronizuje co
+  30 s i po każdej zmianie), a komputer pokazuje je po synchronizacji OneDrive – zwykle w ciągu minuty, bez restartu
+  aplikacji.
+- **Nie przechodzi, gdy:** zmiana nie dochodzi mimo kilku minut przy obu urządzeniach w sieci; komputer pokazuje stary
+  stan po restarcie; pojawiają się kopie `-IPHONE-` bez równoczesnej edycji; zmiana wraca (jest cofnięta).
+
+#### TEL-4.2 Zmiana na komputerze widoczna na telefonie (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/sync.test.ts` (delta, konflikt, pliki jednego urządzenia).
+- **Jak sprawdzić:** na komputerze zmień blok, dodaj sprawę, rozpocznij blok; zanotuj czas; na telefonie obserwuj
+  „Dziś” (otwarty) albo otwórz aplikację ponownie.
+- **Oczekiwany efekt:** telefon pobiera zmiany przy następnym przebiegu (do ok. 30 s przy otwartej aplikacji, od razu
+  po powrocie z tła); blok uruchomiony na komputerze pokazuje się też na telefonie.
+- **Nie przechodzi, gdy:** telefon po minucie przy otwartej aplikacji nie widzi zmiany; po powrocie z tła stary stan
+  zostaje; pasek synchronizacji zawisł bez komunikatu.
+
+#### TEL-4.3 Praca bez sieci i powrót sieci (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/scheduler.test.ts` (ponowienia), `tests/e2e-mobile/phone.spec.ts` (offline).
+- **Jak sprawdzić:** włącz tryb samolotowy, zmień kilka rzeczy na telefonie, zamknij i otwórz aplikację; zmień ten sam
+  blok na komputerze; wyłącz tryb samolotowy.
+- **Oczekiwany efekt:** bez sieci aplikacja działa z kopii, pasek pokazuje, że zmiany czekają; po powrocie sieci
+  zmiany wychodzą same; przy równoczesnej zmianie tej samej rzeczy nic nie przepada – komputer pyta o konflikt
+  („zmiany z drugiego komputera”), a wersja z telefonu jest obok (`-IPHONE-`).
+- **Nie przechodzi, gdy:** zmiana zrobiona offline znika po zamknięciu aplikacji; po powrocie sieci wychodzi tylko
+  część zmian; konflikt nadpisuje wersję komputera bez pytania.
+
+### TEL-5 – powiadomienia i prowadzenie
+
+#### TEL-5.1 Powiadomienia i cisza przy obecnym komputerze (Tylko Ty – iOS) (1.48.0)
+- [ ] Odebrane
+- **Tylko Ty:** powiadomienia iOS (testy sprawdzają plan powiadomień – `tests/mobile/host.test.ts`, `shared/notifyPlan.ts`
+  – ale nie dźwięk i baner na telefonie).
+- **Jak sprawdzić:** Więcej → Telefon → włącz „Powiadomienia na telefonie” (iOS pyta o zgodę – zezwól). Zaplanuj blok na
+  za ok. 10 minut. (a) Komputer wyłączony albo nieobecny: poczekaj do „za 5 min”. (b) Komputer włączony, obecny, ten
+  sam blok: poczekaj do „za 5 min”. Telefon zablokuj przed oboma.
+- **Oczekiwany efekt:** (a) powiadomienie „… o HH:MM – Za 5 min.” **z dźwiękiem**; (b) przy obecnym komputerze
+  powiadomienie na telefonie **bez dźwięku** (dźwięk tylko na komputerze, D806); powiadomienia zaplanowane dalej niż
+  12 h naprzód są ciche (D819); po wyłączeniu przełącznika nic nie przychodzi.
+- **Nie przechodzi, gdy:** brak powiadomienia mimo zgody iOS; dźwięk i na komputerze, i na telefonie naraz; to samo
+  powiadomienie przychodzi dwa razy; wyłączony przełącznik nie wyłącza powiadomień.
+
+#### TEL-5.2 Prowadzenie dnia przez telefon, gdy komputer jest wyłączony (Tylko Ty) (1.48.0)
+- [ ] Odebrane
+- **Tylko Ty:** komputer wyłączony przez dłuższy czas (testy: `tests/mobile/host.test.ts` – prowadzenie tylko na
+  pierwszym planie i bez obecnego komputera).
+- **Jak sprawdzić:** wyłącz komputer (albo odłącz od sieci) na tyle, by przestał być „obecny”; rano nowego dnia otwórz
+  aplikację na telefonie i zostaw ją na pierwszym planie przez koniec bloku; potem włącz komputer.
+- **Oczekiwany efekt:** telefon sam tworzy dzień z szablonu i kończy blok o jego końcu (działania automatyczne, D805),
+  a komputer po włączeniu pokazuje ten sam stan, bez dublowania dnia; przy włączonym i obecnym komputerze telefon
+  niczego nie prowadzi sam.
+- **Nie przechodzi, gdy:** powstają dwa dni albo zdublowane bloki po włączeniu komputera; telefon w tle (zablokowany)
+  prowadzi dzień sam; telefon prowadzi mimo obecnego komputera.
+
+### TEL-6 – gesty i załączniki
+
+#### TEL-6.1 Przytrzymanie, menu i zaznaczanie (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile` (dotyk w Chromium i WebKit). Ty: palec na prawdziwym ekranie.
+- **Jak sprawdzić:** przytrzymaj blok na osi; wybierz pozycję menu; przytrzymaj drugi blok i zaznacz kilka; wykonaj
+  zmianę na zaznaczonych; użyj „Cofnij”.
+- **Oczekiwany efekt:** przytrzymanie otwiera menu bloku (jak menu kontekstowe na komputerze); zaznaczenie grupowe
+  działa dotykiem; „Cofnij” przywraca poprzedni stan; zwykłe dotknięcie nadal otwiera arkusz.
+- **Nie przechodzi, gdy:** przytrzymanie otwiera menu iOS (lupa, zaznaczanie tekstu) zamiast menu bloku; nie da się
+  zakończyć zaznaczania grupowego; „Cofnij” nie cofa.
+
+#### TEL-6.2 Przeciąganie i rozciąganie bloku (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/e2e-mobile` (dotyk). Ty: palec.
+- **Jak sprawdzić:** na osi „Dziś” przeciągnij blok w inne miejsce i rozciągnij jego koniec; przeciągnij blok
+  w „Tydzień” na inny dzień; spróbuj przewinąć oś palcem poza blokiem.
+- **Oczekiwany efekt:** blok przesuwa się i rozciąga zgodnie z regułami komputera (te same ostrzeżenia o nachodzeniu);
+  przewijanie osi poza blokiem działa normalnie; po puszczeniu zmiana się zapisuje i jest widoczna na komputerze.
+- **Nie przechodzi, gdy:** przeciąganie bloku przewija stronę zamiast przesuwać blok; blok skacze albo ląduje w innym
+  miejscu niż palec; zmiana nie zapisuje się.
+
+#### TEL-6.3 Podgląd załączników (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/preview.test.ts`, `tests/e2e-mobile/screens.spec.ts` (obraz, PDF, tekst).
+  Ty: pliki z Twojego folderu.
+- **Jak sprawdzić:** otwórz blok z załącznikiem dodanym na komputerze (obraz, PDF i plik tekstowy); dotknij każdy.
+- **Oczekiwany efekt:** załącznik pobiera się na żądanie i pokazuje w aplikacji w nakładce (obraz, PDF, tekst); bez
+  sieci – czytelny komunikat; przycisków „Dodaj plik” i „Pokaż w folderze” na telefonie nie ma.
+- **Nie przechodzi, gdy:** nakładka pozostaje pusta; PDF nie wyświetla się; po zamknięciu nie wraca do bloku.
+
+### TEL-7 – wersje
+
+#### TEL-7.1 Ostrzeżenie o wersji (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/unit/phone-version.test.ts` (D810, D815). Ty: realne dwie wersje.
+- **Jak sprawdzić:** gdy to możliwe, uruchom na komputerze wersję nowszą niż na telefonie (po aktualizacji RD na
+  komputerze, zanim zaktualizujesz telefon przez AltStore) i otwórz telefon.
+- **Oczekiwany efekt:** telefon pokazuje stały baner o różnicy wersji, dopóki problem trwa, ale zapisuje dalej (bez trybu
+  tylko do odczytu); po aktualizacji telefonu w AltStore baner znika. Komputer sprzed 1.48.0 (obsługi telefonu) –
+  baner jak wyżej (D815).
+- **Nie przechodzi, gdy:** baner znika po chwili mimo różnicy wersji; telefon odmawia zapisu; baner pokazuje się
+  przy równych wersjach.
+
+### TEL-8 – poprawki po przeglądzie telefonu
+
+#### TEL-8.1 Konflikt z telefonem: pytanie ze stronami, kopie `-IPHONE-`, rekord przeniesiony na komputerze (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/conflict-copy.test.ts`, `tests/e2e-mobile/conflict.spec.ts` (pytania z nazwami urządzeń),
+  `tests/fs/copy-questions.test.ts` (komputer, kopie `-IPHONE-`). Ty: prawdziwy OneDrive i dwa urządzenia naraz.
+- **Jak sprawdzić:** (a) Tryb samolotowy na telefonie; zmień nazwę tego samego bloku na telefonie i na komputerze; wyłącz tryb
+  samolotowy. (b) Zmień na telefonie blok z szablonu i w tym czasie przenieś jego plik rekordu na komputerze poza folder
+  danych (albo usuń rekord razem z folderem); poczekaj na synchronizację.
+- **Oczekiwany efekt:** (a) w folderze danych jest kopia z końcówką `-IPHONE-<czas>`, a RD pyta, którą wersję zostawić:
+  na telefonie wersje są podpisane „ten telefon” i nazwą komputera („Zostaw moje” zostawia zmianę telefonu), na komputerze
+  „tutaj” to wersja komputera, a „tam” – telefonu; odpowiedź na jednym urządzeniu wystarcza, kopia znika po odpowiedzi,
+  na drugim urządzeniu pytanie też znika. (b) Rekord nie wraca na stare miejsce; zmiana z telefonu jest w Historii
+  rekordu (do przywrócenia), a RD pokazuje krótką informację (telefon: kopia `-IPHONE-` albo wpis w Historii z komunikatem
+  „… zniknął z folderu danych na komputerze…”).
+- **Nie przechodzi, gdy:** zmiana którejś strony przepada bez pytania; pytanie na telefonie mówi „tutaj”/„tam” zamiast
+  nazw urządzeń; po odpowiedzi kopia `-IPHONE-` zostaje albo pytanie wraca; przeniesiony rekord wraca do folderu danych;
+  zmiany z telefonu nie ma nigdzie.
+
+#### TEL-8.2 Karta „Włącz powiadomienia” (1.48.0)
+- [ ] Odebrane
+- **Tylko Ty:** pytanie o zgodę i ustawienia iOS (testy: `tests/mobile/host.test.ts`, atrapa zgody). Wymaga telefonu,
+  któremu iOS jeszcze nie zadał pytania (świeża instalacja albo „Reset” w Ustawieniach iOS).
+- **Jak sprawdzić:** zaraz po pierwszym logowaniu otwórz „Więcej” → „Telefon i synchronizacja” → powiadomienia. Dotknij
+  „Włącz powiadomienia”; za pierwszym razem odmów, potem (po Ustawieniach iOS → Regulated Day → Powiadomienia) zezwól.
+- **Oczekiwany efekt:** zanim zgodzisz się na kartę, iOS nie pyta o powiadomienia sam (ani przy starcie, ani przy
+  przełączniku); przycisk karty wywołuje pytanie iOS; po odmowie pod przełącznikiem stoi zdanie z drogą (Ustawienia iOS →
+  Powiadomienia → Regulated Day) i aplikacja nic nie planuje; po zgodzie w Ustawieniach iOS powiadomienia „za 5 min” przychodzą.
+- **Nie przechodzi, gdy:** iOS pyta o zgodę bez dotknięcia karty; po odmowie karta nie podaje drogi; zgoda w Ustawieniach
+  iOS nie przywraca powiadomień po otwarciu aplikacji.
+
+#### TEL-8.3 Wylogowanie z „Anuluj” (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/` (wylogowanie dwukrokowe, liczenie niewysłanych zmian), `tests/e2e-mobile/phone.spec.ts`.
+  Ty: ekran na telefonie.
+- **Jak sprawdzić:** włącz tryb samolotowy, zmień coś w bloku (zmiana czeka na wysłanie), wejdź w „Więcej” → „Telefon
+  i synchronizacja” → „Wyloguj”. Dotknij „Anuluj”. Potem „Wyloguj” i drugie dotknięcie. To samo spróbuj na ekranie wyboru folderu.
+- **Oczekiwany efekt:** pierwsze dotknięcie „Wyloguj” niczego nie usuwa; mówi, ile niewysłanych zmian przepadnie
+  (liczba obejmuje też czekające na odpowiedź), i daje „Anuluj”; „Anuluj” wraca bez zmian (konto i kopia zostają, zmiany
+  nadal czekają); drugie dotknięcie wylogowuje i usuwa z telefonu konto oraz kopię folderu (OneDrive bez zmian); po
+  zalogowaniu od nowa folder jest pobierany ponownie.
+- **Nie przechodzi, gdy:** pierwsze dotknięcie wylogowuje; brak przycisku „Anuluj”; liczba zmian jest zaniżona (zmiana
+  czekająca na wysłanie nie jest policzona); wylogowanie rusza coś na OneDrive.
+
+#### TEL-8.4 Ekran nieudanego startu i przerwana pierwsza kopia (Tylko Ty – trudne do wywołania) (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/phone-start-failed.test.ts`, `tests/mobile/relogin-one-button.test.ts`. Ty: gdy trafi się
+  prawdziwy błąd odczytu pamięci aplikacji (nie da się go wywołać na życzenie). Pierwsza kopia – da się: patrz niżej.
+- **Jak sprawdzić:** (a) Przy pierwszej kopii (po „Połącz z tym folderem”) zamknij aplikację w trakcie pobierania i otwórz
+  ją ponownie; powtórz bez sieci. (b) Jeśli kiedyś zobaczysz ekran „Nie udało się wczytać kopii folderu”: „Spróbuj
+  ponownie”, a po drugiej nieudanej próbie obejrzyj przyciski.
+- **Oczekiwany efekt:** (a) po ponownym uruchomieniu wraca ekran pobierania z postępem i kończy kopię przed „Dziś”; bez
+  sieci – „Spróbuj ponownie”, a po powrocie sieci albo do aplikacji pobieranie wznawia się samo. (b) ekran podaje
+  przyczynę i „Spróbuj ponownie”, nie kasuje kopii; po drugiej nieudanej próbie ma też „Inny folder” i „Wyloguj” – oba
+  pytają (pierwsze dotknięcie ostrzega, że niewysłane zmiany mogą przepaść, drugie wykonuje).
+- **Nie przechodzi, gdy:** po przerwaniu pierwszej kopii aplikacja pokazuje pusty „Dziś”; „Spróbuj ponownie” kasuje kopię
+  albo niewysłane zmiany; „Inny folder” albo „Wyloguj” usuwa kopię bez ostrzeżenia; ekran bez przyczyny i bez wyjścia.
+
+#### TEL-8.5 Dziennik synchronizacji (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/sync-log.test.ts`, `tests/mobile/sync-log-screen.test.ts`. Ty: schowek iOS.
+- **Jak sprawdzić:** wywołaj błąd synchronizacji (np. tryb samolotowy i „Synchronizuj teraz”); „Więcej” → „Telefon i
+  synchronizacja” → „Dziennik synchronizacji”; rozwiń, dotknij „Kopiuj” i wklej treść w Notatkach.
+- **Oczekiwany efekt:** sekcja jest zwijana, pokazuje ostatnie błędy synchronizacji (do ok. 200, najnowsze u góry, z czasem);
+  „Kopiuj” kładzie całość w schowku; w dzienniku nie ma tokenów ani treści plików.
+- **Nie przechodzi, gdy:** brak wpisu mimo widocznego błędu w linii synchronizacji; „Kopiuj” nic nie kopiuje; w wklejonym
+  tekście widać token albo treść notatek.
+
+#### TEL-8.6 Rozmiar tekstu (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/text-size.test.ts`, E2E telefonu (układ przy 100, 115 i 130 %). Ty: czytelność na
+  prawdziwym ekranie.
+- **Jak sprawdzić:** „Więcej” → „Telefon i synchronizacja” → „Rozmiar tekstu”: kolejno 100, 115 i 130 %; obejrzyj „Dziś”,
+  „Sprawy” i arkusz bloku; zamknij aplikację i otwórz ją ponownie.
+- **Oczekiwany efekt:** tekst i kontrolki rosną razem z wybraną wartością od razu; nic nie jest ucięte ani nie wymaga
+  przewijania w bok (także przy 130 %); wybór pamięta się po ponownym uruchomieniu, bez błysku starego rozmiaru na starcie.
+- **Nie przechodzi, gdy:** zmiana dopiero po restarcie; przy 130 % przyciski wychodzą poza ekran albo nakładają się; po
+  uruchomieniu wraca 100 %.
+
+### TEL-9 – chowanie paneli w „Dziś”
+
+#### TEL-9.1 Chowanie paneli „Dziś” na komputerze: uchwyty i Ctrl+\ (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/day-panels.test.ts`, `tests/e2e/day-panels.spec.ts` (strzałki, Ctrl+\, pamięć stanu).
+  Ty: wygląd i wygoda na Twoim pulpicie.
+- **Jak sprawdzić:** w „Dziś” na komputerze: (a) kliknij uchwyt na krawędzi panelu „Dzień”, menu bocznego i góry okna,
+  każdy osobno, potem pokaż je z powrotem; (b) naciśnij Ctrl+\ – dwa razy; (c) schowaj panel, zamknij i otwórz aplikację;
+  (d) przejdź na inny ekran (np. „Tydzień”); (e) ustaw kursor w polu tekstowym i naciśnij Ctrl+\.
+- **Oczekiwany efekt:** uchwyt (kwadrat ze strzałką na krawędzi) chowa panel; schowany panel zostaje jako wąska szyna z
+  uchwytem (panel „Dzień” – z pionowym napisem, liczbą ostrzeżeń dnia i kropką, gdy rutyna czeka na kroki), a jej uchwyt
+  pokazuje panel z powrotem; różowa kropka przy uchwycie – błąd synchronizacji, bursztynowa – zmiany czekają; Ctrl+\ chowa
+  wszystkie panele naraz, drugie naciśnięcie pokazuje wszystkie; stan schowania pamięta się po restarcie; inne ekrany
+  pokazują wszystko; w polu tekstowym Ctrl+\ nie robi nic; wiersz dnia i karty z pytaniami (plan poranny, rytuał) zostają;
+  pasek pulpitu bez zmian.
+- **Nie przechodzi, gdy:** panel nie chowa się albo nie wraca; po restarcie stan wraca do „wszystko widoczne”; Ctrl+\ w polu
+  tekstowym chowa panele; schowany panel gubi ostrzeżenia dnia (brak liczby
+  na szynie); uchwyty zasłaniają suwaki przewijania; chowają się karty z pytaniami.
+
+#### TEL-9.2 Chowanie paneli „Dziś” na telefonie: góra, dolne menu, pule (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/day-panels-phone.test.ts`, `tests/e2e-mobile` (gest na panelu chowa, na osi nie; Chromium
+  i WebKit). Ty: palec na prawdziwym iPhonie i wskaźnik „do domu”.
+- **Jak sprawdzić:** w „Dziś” na telefonie: (a) dotknij bursztynowego uchwytu ze strzałką, który chowa górę (linia
+  synchronizacji i pasek „Teraz”), potem uchwytu pod wycięciem ekranu, który ją pokazuje; to samo przesunięciem palca
+  samej góry w górę; (b) schowaj dolne menu (uchwyt albo przesunięcie w dół) i pokaż je; (c) schowaj pas pul G E B C
+  (uchwyt albo przesunięcie w prawo) i dotknij zakładki przy prawej krawędzi; (d) przewiń oś palcem, przytrzymaj blok i
+  przeciągnij go; (e) zamknij aplikację i otwórz ją; (f) wejdź w „Sprawy”.
+- **Oczekiwany efekt:** schowane panele zostawiają małe uchwyty przy krawędziach (pole dotyku co najmniej 44 pt; dolny
+  uchwyt nad wskaźnikiem „do domu”), a oś zyskuje miejsce; uchwyt schowanej góry ma różową kropkę przy błędzie
+  synchronizacji, a bursztynową, gdy zmiany czekają; zakładka pul pokazuje cztery kolorowe kropki i stoi przy osi, nie
+  na kafelkach; przewijanie osi, przytrzymanie i przeciąganie bloków działają jak dotąd (gest chowania zaczyna się tylko
+  na panelu albo uchwycie); stan schowania pamięta się po ponownym uruchomieniu; „Sprawy” i inne ekrany pokazują wszystko;
+  przy rozwiniętym pasku „Teraz” przesunięcie w górę przewija pasek, a górę chowa uchwyt pod nim; schowana góra nie zjada
+  pytań (karty z pytaniami zostają widoczne).
+- **Nie przechodzi, gdy:** przesunięcie palca po osi chowa panel albo przeszkadza w przewijaniu; uchwyt jest za mały, żeby
+  trafić kciukiem, albo schowany pod paskiem gestów iPhone'a; po restarcie panele wracają same; panel nie wraca po dotknięciu uchwytu.
+
+#### TEL-9.3 Linia budżetu we własnym wierszu na telefonie (1.48.0)
+- [ ] Odebrane
+- **Automatycznie:** E2E telefonu (szerokość linii = szerokość wiersza przy 100, 115 i 130 %; Chromium i WebKit).
+  Ty: wygląd na prawdziwym ekranie.
+- **Jak sprawdzić:** „Dziś” na telefonie w dniu z planem i ustawionym budżetem; obejrzyj wiersz pod nagłówkiem dnia;
+  zmień „Rozmiar tekstu” na 130 % (TEL-8.6) i spójrz jeszcze raz.
+- **Oczekiwany efekt:** linia „budżet pracy … · minimum regeneracji … · pula projektów …” stoi we własnym wierszu na całą
+  szerokość, a przyciski pod nią („Potwierdź minione wg planu”, „▸”, „?”) przy prawej krawędzi; gdy nie mieszczą się
+  w jednym wierszu – zawijają się, a linia nie zwęża się do wąskiej kolumny.
+- **Nie przechodzi, gdy:** linia budżetu jest wąską kolumną obok przycisków i łamie się na kilka wierszy; przycisk wychodzi
+  poza ekran; widok na komputerze zmienił się (ta zmiana jest tylko na telefonie).
 
 ## Do decyzji przy okazji
 - E0.15 – czy OBS nagrywa przy wygaszonym ekranie. Od tego zależy, czy komputer nagrywający musi trzymać ekran włączony

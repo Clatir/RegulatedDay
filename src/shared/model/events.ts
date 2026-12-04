@@ -404,6 +404,11 @@ export type FeltCost = (typeof FELT_COSTS)[number]
 export const CLOSE_HOWS: readonly CloseHow[] = ['ritual', 'asWritten', 'free', 'unknown']
 
 export type PresenceEvent =
+  /**
+   * The first presence of the logical day on a computer – or on the phone, the app on its foreground (D822): a day with your presence (the
+   * ritual, the freeze, the summaries, the window of corrections). Never a use of a computer: the energy, the regeneration and the activity
+   * read the observation and the gaps (D809).
+   */
   | (EventBase & { k: 'presence.first'; at: number })
   /** A gap in input (any input) or in use (spec „Użycie komputera”) from 2 min: opened when it reaches 2 min, closed at the next input. */
   | (EventBase & { k: 'gap.open'; gap: string; kind: 'input' | 'use'; from: number; lastOutside: number | null })

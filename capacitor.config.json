@@ -1,0 +1,15 @@
+{
+  "appId": "app.regulatedday.ios",
+  "appName": "Regulated Day",
+  "webDir": "out/mobile",
+  "backgroundColor": "#211b23",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#211b23"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "presentationOptions": ["banner", "list", "sound"]
+    }
+  }
+}

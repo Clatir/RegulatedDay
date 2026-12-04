@@ -15,6 +15,14 @@ export const FRESH_MS = 10 * 60_000
 
 export type PresenceState = 'used' | 'idle' | 'disconnect' | 'fewer' | 'closed'
 
+/**
+ * The kind of device a presence is of (T4001): a PC, or the phone (D800) – one more „computer” of the folder that is never a presence at
+ * the computer (D809). A file without it is a PC's (older versions).
+ */
+export type Device = 'pc' | 'phone'
+/** How the window names a phone (D800): a short name, whatever the phone calls itself. */
+export const PHONE_NAME = 'iPhone'
+
 export interface VersionRun {
   version: string
   firstRun: number
@@ -32,8 +40,12 @@ export interface Presence {
   rulesVersion: number
   versions: VersionRun[]
   installing: string | null
-  /** The last presence at the computer (any input, also in the app) – what leadership is decided by. */
+  /**
+   * The last presence at the computer (any input, also in the app) – what leadership is decided by. A phone's (its last input on the
+   * foreground) is kept in its file as `phonePresence`, this field there empty (`presenceFile`, T4021).
+   */
   lastPresence: number | null
+  /** The last use of the computer (input outside the app). A phone: always null – its file holds its time on the foreground here (T4032). */
   lastUse: number | null
   lastOutsideInput: number | null
   state: PresenceState
@@ -52,6 +64,48 @@ export interface Presence {
   lastEvents: Record<string, number>
   /** This computer's clock when it wrote the file. */
   writtenAt: number
+  /** The device (T4001); left out – a PC. `presenceFrom` always gives it. */
+  device?: Device
+}
+
+/** The device of a presence: a PC unless it says „phone”. */
+export const deviceOf = (p: { device?: Device }): Device => p.device ?? 'pc'
+
+/**
+ * Closed for the rules of computers – leading, the sound, the gate of minutes, freezing: „closed”, or a phone off the foreground (its
+ * state other than „used”, D805): it neither leads nor writes anything until it comes back, as an app closed.
+ */
+export const countsClosed = (p: { state: string; device?: Device }): boolean => p.state === 'closed' || (p.device === 'phone' && p.state !== 'used')
+
+/** The name the window gives a device: a phone – „iPhone” (D800); a PC – its own name, its id without one. */
+export const deviceName = (p: { name: string; computer: string; device?: Device }): string => (p.device === 'phone' ? PHONE_NAME : p.name || p.computer)
+
+/**
+ * The devices offered as „Komputer nagrywający” (a block, the lectures; D816): the PCs – a phone records nothing; a phone chosen before stays
+ * offered while it is the choice.
+ */
+export const recorderChoices = <T extends { id: string; device?: Device }>(computers: readonly T[], chosen: string | null): T[] => computers.filter((c) => c.device !== 'phone' || c.id === chosen)
+
+/**
+ * Added to a phone's `appVersion` in its file (P-38, T4443): semver's build metadata – the release's precedence kept, but never equal to a
+ * release's number. A PC of a version before the phone takes the phone for a computer; with the plain number it would take the phone for
+ * one running that version „shorter than 24 h” and hold its night installation of it every night (T4020 – a phone holds none).
+ */
+export const PHONE_BUILD = '+iphone'
+
+/**
+ * The presence as its file holds it (T4021). A phone keeps its last input on the foreground in `phonePresence` and leaves `lastPresence` empty:
+ * a PC of a version before the phone knows no `device` and takes every presence file for a PC's – a phone's time there would make it hand the
+ * lead and the sound over to the phone, which takes neither while a PC is present (D805, D806). `presenceFrom` reads it back.
+ * The same time goes to `lastUse` (T4032): such a PC reads it only in its freezing („seen before the day began” – not waited for after 24 h),
+ * never in leading or the sound – without it, it would freeze a day without the phone's last event. In memory a phone has no use (D809).
+ * Its version is hidden from such a PC the same way (P-38, T4443): `appVersion` with `PHONE_BUILD`, which never matches a release, no runs
+ * of versions – its night installation neither held nor hurried by the phone; the version itself in `phoneVersion`, read back by `presenceFrom`.
+ */
+export function presenceFile(p: Presence): Record<string, unknown> {
+  return p.device === 'phone'
+    ? { ...p, lastPresence: null, phonePresence: p.lastPresence, lastUse: p.lastPresence, appVersion: `${p.appVersion}${PHONE_BUILD}`, phoneVersion: p.appVersion, versions: [] }
+    : { ...p }
 }
 
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -61,6 +115,7 @@ const STATES = new Set(['used', 'idle', 'disconnect', 'fewer', 'closed'])
 /** A presence from its file; null when it is not one (a broken file is listed by the reader, never trusted). */
 export function presenceFrom(raw: unknown): Presence | null {
   if (!isPlain(raw) || typeof raw.computer !== 'string' || !raw.computer) return null
+  const phone = raw.device === 'phone'
   const writtenAt = num(raw.writtenAt)
   if (writtenAt == null) return null
   const lastEvents: Record<string, number> = {}
@@ -72,14 +127,18 @@ export function presenceFrom(raw: unknown): Presence | null {
     computer: raw.computer,
     name: typeof raw.name === 'string' ? raw.name.slice(0, 80) : raw.computer,
     windowsId: typeof raw.windowsId === 'string' ? raw.windowsId : null,
-    appVersion: typeof raw.appVersion === 'string' ? raw.appVersion : '0.0.0',
+    // A phone's own field (`presenceFile`, T4443); a phone's file without it (written before) – its `appVersion`.
+    appVersion: phone && typeof raw.phoneVersion === 'string' ? raw.phoneVersion : typeof raw.appVersion === 'string' ? raw.appVersion : '0.0.0',
     rulesVersion: Number.isInteger(raw.rulesVersion) ? (raw.rulesVersion as number) : 0,
-    versions: Array.isArray(raw.versions)
+    // A phone keeps no runs of versions (T4020): none read from its file either.
+    versions: !phone && Array.isArray(raw.versions)
       ? raw.versions.filter(isPlain).flatMap((v) => (typeof v.version === 'string' && num(v.firstRun) != null ? [{ version: v.version, firstRun: num(v.firstRun)!, lastRun: num(v.lastRun) ?? num(v.firstRun)!, crashes: num(v.crashes) ?? 0 }] : [])).slice(-10)
       : [],
     installing: typeof raw.installing === 'string' ? raw.installing : null,
-    lastPresence: num(raw.lastPresence),
-    lastUse: num(raw.lastUse),
+    // A phone's own field (`presenceFile`, T4021); its `lastPresence` is for the versions before the phone – empty.
+    lastPresence: phone ? num(raw.phonePresence) : num(raw.lastPresence),
+    // A phone's `lastUse` in its file is for those versions too (T4032): a phone has no use of a computer (D809).
+    lastUse: phone ? null : num(raw.lastUse),
     lastOutsideInput: num(raw.lastOutsideInput),
     state: STATES.has(raw.state as string) ? (raw.state as PresenceState) : 'idle',
     locked: raw.locked === true,
@@ -88,7 +147,8 @@ export function presenceFrom(raw: unknown): Presence | null {
     seenLeader: typeof raw.seenLeader === 'string' ? raw.seenLeader : null,
     settled: raw.settled === true,
     lastEvents,
-    writtenAt
+    writtenAt,
+    device: phone ? 'phone' : 'pc'
   }
 }
 

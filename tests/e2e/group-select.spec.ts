@@ -81,6 +81,17 @@ test('oś dnia: Ctrl+klik, Shift+klik, klik, Esc, Ctrl bez ruchu nie kopiuje, Ct
       expect(blocksOf(dataDir, tomorrow)).toHaveLength(5)
       await tile('b').click({ button: 'right' })
       await expect(page.getByTestId('block-menu')).toHaveAttribute('aria-label', 'Zmień 2 bloki')
+      // D869: „Usuń” first (the menu is the phone's too; „Start” only for a block alone of today).
+      await expect(page.getByTestId('block-menu').getByRole('menuitem').first()).toHaveText('Usuń')
+      // …and never the focus of the menu just opened (T4653): Enter right away opens „Podkategoria”, removes nothing.
+      await expect(page.getByTestId('block-menu-category')).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(page.getByTestId('block-menu-category-menu')).toBeVisible()
+      // The menu cut to the window stands under the still pointer – „Usuń” under it takes neither the focus nor the submenu away (T4830).
+      await expect(page.getByTestId('block-menu-category-menu').getByRole('menuitem').first()).toBeFocused()
+      expect(blocksOf(dataDir, tomorrow)).toHaveLength(5)
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('block-menu-category-menu')).toHaveCount(0)
       await page.keyboard.press('Escape')
       await expect(page.getByTestId('block-menu')).toHaveCount(0)
       await expect(marked).toHaveCount(2)

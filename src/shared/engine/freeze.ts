@@ -10,7 +10,7 @@
  * nobody answered freezes as free (not a stationary „zjazd”).
  */
 import { compareEvents, isKnown, type AnyEvent, type CloseHow } from '../model/events'
-import type { Presence } from '../sync/presence'
+import { countsClosed, deviceOf, type Presence } from '../sync/presence'
 import { dayEnd, dayStart } from '../time/day'
 import { isIsoDate } from '../time/zone'
 import { computeDay, type DayContext, type DayState } from './day'
@@ -57,6 +57,11 @@ export interface FreezeComputer {
   presence: Presence | null
   /** The last event of the day visible in its log (−1: none). */
   visibleLast: number
+  /**
+   * A phone whose presence file is unchanged for 10 min by this computer's clock, OneDrive running here (`phoneSilent`): off the foreground
+   * (T4028) – iOS may suspend it before it writes „idle”. Only a phone: a PC so may still bring its records (asleep) and is waited for (T4036).
+   */
+  phoneSilent?: boolean
 }
 
 export interface FreezeInput {
@@ -90,7 +95,9 @@ function waitingFor(inp: FreezeInput): string[] {
     // Last seen before the day began: waited for at most 24 h after its end.
     const stale = (p.lastPresence ?? 0) < start && (p.lastUse ?? 0) < start
     if (stale && inp.now >= end + STALE_WAIT_H * HOUR) continue
-    const after = p.writtenAt > end || p.state === 'closed'
+    // Closed – also a phone off the foreground (D805) or gone silent on it (T4028): it writes nothing till it comes back; only its last event
+    // is waited for.
+    const after = p.writtenAt > end || countsClosed(p) || (c.phoneSilent === true && deviceOf(p) === 'phone')
     const named = p.lastEvents[inp.date] ?? -1
     if (!after || c.visibleLast < named) out.push(c.id)
   }

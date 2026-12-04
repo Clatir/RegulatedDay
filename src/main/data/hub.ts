@@ -28,7 +28,7 @@ import { isRaw } from '@shared/data/dayEdits'
 import { hasZjazdImport, sameDayFile, ZJAZD_SKIP_TEXT, zjazdDayRaw, zjazdSkipOf } from '@shared/import/zjazdDay'
 import { zjazdDayFrom, type ZjazdDay, type ZjazdWarning } from '@shared/import/zjazdy'
 import { dayFileFrom } from '@shared/model/plan'
-import { classify, ID_COLLECTIONS, paths, SETTINGS_FILE, type IdKind } from '@shared/data/paths'
+import { classify, ID_COLLECTIONS, isPhoneCopy, paths, SETTINGS_FILE, type IdKind } from '@shared/data/paths'
 import type { HolidayLookup } from '@shared/engine/createDay'
 import { CSV_HEADERS } from '@shared/engine/csv'
 import { reviewPrompt } from '@shared/engine/calibration'
@@ -40,6 +40,7 @@ import { DAYS_VIEW_MAX, type DaysView, type WeekView } from '@shared/engine/week
 import type { MonthView } from '@shared/engine/calendarViews'
 import { goalsPatchFrom, isMonth } from '@shared/model/goals'
 import { keptOnRestore, rdFrom, type RdFile } from '@shared/model/rd'
+import { deviceName, type Device } from '@shared/sync/presence'
 import { requestCounters } from '@shared/engine/requests'
 import type { AnyEvent } from '@shared/model/events'
 import { logicalDayOf, placeLogical, weekStart } from '@shared/time/day'
@@ -57,7 +58,8 @@ import type { DayRead } from './eventLog'
 import { UnknownRecordError, type DataFolder, type EditIn, type StepOutcome, type TimerClick } from './folder'
 import type { DayRun } from '@shared/engine/templateApply'
 import { nodeFs, type DataFs } from './fsio'
-import { historyKey } from './records'
+import { HISTORY_AWAY } from './history'
+import { historyKey, type RecordRead } from './records'
 import { seriesAnswer, seriesChange, seriesCreate, seriesEnd, seriesRemove, seriesUndo, type SeriesIo } from './series'
 import { DataService, STOP_TIMEOUT_MS, type ServiceOptions } from './service'
 
@@ -93,6 +95,8 @@ export interface HubOptions {
   computerName: string
   /** Windows' own id of this computer (its presence names it, A3-05). */
   windowsId?: () => string | null
+  /** The device (T4001; default – a PC): the phone's host opens the folder as „phone” (D809). */
+  device?: ServiceOptions['device']
   appVersion: string
   runId: string
   holidays: HolidayLookup
@@ -150,6 +154,23 @@ function isNewer(a: string, b: string): boolean {
 
 /** The questions of conflict copies have ids of their own (the copy's path after this). */
 const COPY_PREFIX = 'copy:'
+
+/**
+ * The names of the two versions in the phone's questions (D836, D884; T4483, T4485): this phone, and the computer whose save a
+ * file holds – one not known by its presence is „komputer”. Both versions of one device: the file's is „(teraz)” (T4486).
+ */
+const THIS_PHONE_SIDE = 'ten telefon'
+const UNKNOWN_COMPUTER_SIDE = 'komputer'
+const FILE_NOW = ' (teraz)'
+
+/** The two names of a question: the file's side marked „(teraz)” when both are the same device (never two equal names). */
+function sidesOf(mine: string, theirs: string, fileIs: 'mine' | 'theirs'): { mine: string; theirs: string } {
+  if (mine !== theirs) return { mine, theirs }
+  return fileIs === 'mine' ? { mine: mine + FILE_NOW, theirs } : { mine, theirs: theirs + FILE_NOW }
+}
+
+/** A record's own stamp of its last save (written with every edit), or null. */
+const stampOf = (r: RecordRead | null): number | null => (r?.status === 'ok' && typeof r.value.updatedAt === 'number' ? r.value.updatedAt : null)
 
 /**
  * The fields a question shows: a conflict – yours and theirs; a removal of a record changed elsewhere – what changed
@@ -362,6 +383,7 @@ export class DataHub {
         computer: this.o.computer(),
         computerName: this.o.computerName,
         windowsId: this.o.windowsId?.() ?? null,
+        ...(this.o.device ? { device: this.o.device } : {}),
         appVersion: this.o.appVersion,
         runId: this.o.runId,
         holidays: this.o.holidays,
@@ -489,7 +511,7 @@ export class DataHub {
     const days = await Promise.all([-1, 0, 1].map((d) => f.recordView(paths.day(addDays(today, d))).catch((e: unknown) => `?${String(e)}`)))
     // The marker „przeniesiono do …” OneDrive brings from another computer shows without any other change.
     const moved = await this.movedTo()
-    return `${head}|${today}|${JSON.stringify(await this.records())}|${JSON.stringify(days)}|${read.events.length}|${f.unsynced}|${f.unavailable}|${JSON.stringify(this.service?.backup ?? null)}|${f.queue.questions().length}|${f.copyConflicts.size}|${f.leader.leader}|${JSON.stringify(moved)}|${f.computers.map((c) => `${c.id}:${c.appVersion ?? ''}`).join(',')}`
+    return `${head}|${today}|${JSON.stringify(await this.records())}|${JSON.stringify(days)}|${read.events.length}|${f.unsynced}|${f.unavailable}|${JSON.stringify(this.service?.backup ?? null)}|${f.queue.questions().length}|${f.copyConflicts.size}|${JSON.stringify(f.keptFromPhone())}|${f.leader.leader}|${JSON.stringify(moved)}|${f.computers.map((c) => `${c.id}:${c.appVersion ?? ''}`).join(',')}`
   }
 
   private async records(): Promise<Pick<DataView, 'rd' | 'templates' | 'lectures' | 'requests' | 'routines' | 'series' | 'seriesDays' | 'allDay' | 'attachments' | 'attachmentsUnread' | 'attachmentsMissing'>> {
@@ -580,7 +602,7 @@ export class DataHub {
       computer: this.o.computer(),
       computerName: this.o.computerName,
       ...records,
-      computers: f?.computers ?? [{ id: this.o.computer(), name: this.o.computerName }],
+      computers: f?.computers ?? [this.selfRow()],
       unsynced: f?.unsynced ?? 0,
       away: f?.unavailable ?? false,
       backup: this.backupView(records.rd, f ? f.clock.now() : Date.now()),
@@ -590,7 +612,8 @@ export class DataHub {
       today: logicalDayOf(f ? f.clock.now() : Date.now()),
       calibration: f ? await f.calibrating() : false,
       moved: f ? await this.movedTo() : null,
-      pendingMove: this.pendingMove()
+      pendingMove: this.pendingMove(),
+      phoneKept: f?.keptFromPhone() ?? []
     }
   }
 
@@ -612,24 +635,63 @@ export class DataHub {
       // The file's own stamp of its last save (written with every edit), for „Przyjmij nowsze”.
       const now = await f.records.read(edit.rel).catch(() => null)
       const theirsAt = now?.status === 'ok' && typeof now.value.updatedAt === 'number' ? now.value.updatedAt : null
+      const kind = outcome.status === 'conflict' ? 'conflict' : outcome.status === 'removedElsewhere' ? 'removed' : outcome.status === 'changedElsewhere' ? 'changed' : 'broken'
       out.push({
         id: edit.id,
         rel: edit.rel,
-        kind: outcome.status === 'conflict' ? 'conflict' : outcome.status === 'removedElsewhere' ? 'removed' : outcome.status === 'changedElsewhere' ? 'changed' : 'broken',
+        kind,
         at: edit.at,
         theirsAt,
-        fields: questionFields(edit, outcome, now?.status === 'ok' ? now.value : undefined)
+        fields: questionFields(edit, outcome, now?.status === 'ok' ? now.value : undefined),
+        // D884 (T4485): on the phone this phone's change against the file's writer, by their names (a removal's question says „<writer> teraz”);
+        // the file this phone's own save too – its side „(teraz)”, never two equal names (T4486, T4659).
+        ...(this.phone() && (kind === 'conflict' || kind === 'changed') ? { sides: sidesOf(THIS_PHONE_SIDE, this.writerName(f, now), 'theirs') } : {})
       })
     }
-    // OneDrive's conflict copies with fields different on both sides: the file („tutaj”) against the copy („tam”).
+    // OneDrive's conflict copies with fields different on both sides: the file („tutaj”) against the copy („tam”) – except the
+    // phone's own copy `-IPHONE-` on the phone (D836, T4481): it holds this phone's change, the file the computer's, so the copy
+    // is „mine” – its fields and the answer (`resolve`) reversed together, „Przyjmij nowsze” given as before the reversal (`newer`:
+    // the copy only when it is the later one – a tie or no stamps leave the file, T4487). On the phone the versions are named by
+    // their devices (D836, D884).
     for (const [copy, q] of f.copyConflicts) {
       const st = await f.records.read(copy).catch(() => null)
-      const theirsAt = st?.status === 'ok' && typeof st.value.updatedAt === 'number' ? st.value.updatedAt : null
       const now = await f.records.read(q.canonical).catch(() => null)
-      const mineAt = now?.status === 'ok' && typeof now.value.updatedAt === 'number' ? now.value.updatedAt : 0
-      out.push({ id: `${COPY_PREFIX}${copy}`, rel: q.canonical, kind: 'conflict', at: mineAt, theirsAt, fields: q.conflicts.map((c) => ({ path: c.path, mine: c.mine, theirs: c.theirs })) })
+      const id = `${COPY_PREFIX}${copy}`
+      const fileAt = stampOf(now)
+      const copyAt = stampOf(st)
+      if (this.ownCopy(copy)) {
+        const fields = q.conflicts.map((c) => ({ path: c.path, mine: c.theirs, theirs: c.mine }))
+        const copyNewer = copyAt != null && copyAt > (fileAt ?? 0)
+        out.push({ id, rel: q.canonical, kind: 'conflict', at: copyAt ?? 0, theirsAt: fileAt, fields, sides: sidesOf(THIS_PHONE_SIDE, this.writerName(f, now), 'theirs'), newer: copyNewer ? 'mine' : 'theirs' })
+      } else {
+        const fields = q.conflicts.map((c) => ({ path: c.path, mine: c.mine, theirs: c.theirs }))
+        out.push({ id, rel: q.canonical, kind: 'conflict', at: fileAt ?? 0, theirsAt: copyAt, fields, ...(this.phone() ? { sides: sidesOf(this.writerName(f, now), this.writerName(f, st), 'mine') } : {}) })
+      }
     }
     return out
+  }
+
+  /** This device is the phone (its questions name the versions by their devices – D836, D884). */
+  private phone(): boolean {
+    return this.o.device === 'phone'
+  }
+
+  /**
+   * A conflict copy of this device's own change (D836, T4481): on the phone its copies `-IPHONE-` – the file there is the
+   * computer's version. A computer's own OneDrive copies stay as they are asked (D836: the question on a PC unchanged).
+   */
+  private ownCopy(copy: string): boolean {
+    return this.phone() && isPhoneCopy(copy)
+  }
+
+  /**
+   * The device whose save a file holds (its `updatedBy`), by the name the folder knows it by (T4483): this phone – „ten telefon”
+   * (its own change after the copy, T4486 – never „komputer”); a computer not known by its presence, or no writer – „komputer”.
+   */
+  private writerName(f: DataFolder, r: RecordRead | null): string {
+    const by = r?.status === 'ok' && typeof r.value.updatedBy === 'string' ? r.value.updatedBy : null
+    if (by != null && by === this.o.computer()) return THIS_PHONE_SIDE
+    return (by != null ? f.computers.find((x) => x.id === by)?.name : undefined) ?? UNKNOWN_COMPUTER_SIDE
   }
 
   private need() {
@@ -1426,7 +1488,13 @@ export class DataHub {
 
   /** The computers of the folder for the settings (A3-13); without a folder only this one. */
   async computerList(): Promise<ComputerRow[]> {
-    return (await this.service?.folder?.computerList()) ?? [{ id: this.o.computer(), name: this.o.computerName, self: true, seenAt: null, state: 'used', forgotten: false, lastPresence: null }]
+    return (await this.service?.folder?.computerList()) ?? [{ ...this.selfRow(), self: true, seenAt: null, state: 'used', forgotten: false, lastPresence: null }]
+  }
+
+  /** This device without a folder open: named as the folder would name it (a phone – „iPhone”, T4018), with its device. */
+  private selfRow(): { id: string; name: string; device: Device } {
+    const device = this.o.device ?? 'pc'
+    return { id: this.o.computer(), name: deviceName({ name: this.o.computerName, computer: this.o.computer(), device }), device }
   }
 
   /** The days the morning shows to close, each with its ritual (from the ritual's first day, D320). */
@@ -1578,20 +1646,25 @@ export class DataHub {
     this.service?.clickedApp()
   }
 
-  async resolve(id: string, choice: 'mine' | 'theirs'): Promise<void> {
+  /** Your answer to a question; what the window says then (a phone's own copy waiting for a computer – T4750), none – nothing. */
+  async resolve(id: string, choice: 'mine' | 'theirs'): Promise<string | void> {
     const f = this.need()
     if (id.startsWith(COPY_PREFIX)) {
-      await f.resolveCopy(id.slice(COPY_PREFIX.length), choice)
+      const copy = id.slice(COPY_PREFIX.length)
+      // `resolveCopy` takes „mine” for the file: this device's own copy is „mine” in its question (T4481).
+      const said = await f.resolveCopy(copy, this.ownCopy(copy) ? (choice === 'mine' ? 'theirs' : 'mine') : choice)
       this.changed()
-      return
+      return said ?? undefined
     }
     const q = f.queue.questions().find((x) => x.edit.id === id)
     let restoreFrom: RawRecord | undefined
-    // A record removed elsewhere comes back from its last version in the history, your fields laid over it.
+    // A record removed elsewhere comes back from its last version in the history, your fields laid over it. A phone fetches
+    // the history from OneDrive first (D837); not now – the question stays (never a record of your fields alone).
     if (q && q.outcome.status === 'removedElsewhere' && choice === 'mine') {
       const c = classify(q.edit.rel)
       if (c) {
         const { kind, id: rid } = historyKey(c)
+        if (!(await f.history.fetched(kind, rid))) throw new Error(HISTORY_AWAY)
         const last = (await f.history.list(kind, rid))[0]
         if (isPlain(last?.record)) restoreFrom = last.record
       }
@@ -1636,6 +1709,8 @@ export class DataHub {
   }
 
   async historyVersions(kind: string, id: string): Promise<HistoryVersion[]> {
+    // A phone: the record's versions on OneDrive fetched first (D837); not now – said, never a part of them.
+    if (!(await this.need().history.fetched(kind, id))) throw new Error(HISTORY_AWAY)
     return (await this.need().history.list(kind, id)).map((v) => ({ file: v.file, savedAt: v.savedAt, savedBy: v.savedBy, reason: v.reason, record: v.record }))
   }
 
@@ -1649,6 +1724,7 @@ export class DataHub {
     const f = this.need()
     const rel = relOf(kind, id)
     if (!rel) throw new Error('nieznany rekord')
+    if (!(await f.history.fetched(kind, id))) throw new Error(HISTORY_AWAY)
     const v = (await f.history.list(kind, id)).find((x) => x.file === file)
     if (!v || !isPlain(v.record)) throw new Error('nie ma takiej wersji')
     const entry = await this.restoreEntry(rel, v.record)

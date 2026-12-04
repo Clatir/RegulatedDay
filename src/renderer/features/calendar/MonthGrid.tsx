@@ -13,10 +13,12 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { WEEKDAY_SHORT } from '@shared/format'
 import type { AllDayEvent } from '@shared/model/allDay'
-import { ALL_DAY_COLOR_HEX, PALETTE } from '@shared/theme'
+import { ALL_DAY_COLOR_HEX, blockEdgeDim, PALETTE } from '@shared/theme'
 import { addDays, weekday } from '@shared/time/zone'
 import { menuBind, menuPoint } from '../../components/ContextMenu'
+import { useCompact } from '../../components/compact'
 import { cx } from '../../components/ui'
+import { usePressGesture } from '../../lib/usePressGesture'
 import type { SelectionApi } from '../../lib/useSelection'
 import { monthLabel } from '../allday/allDayText'
 import type { MonthCellView } from './monthCellView'
@@ -82,8 +84,11 @@ export function MonthGrid({
   cell,
   today,
   bars,
+  tapSelects = false,
   ...rest
 }: Picking & {
+  /** The phone's selecting (TEL5, T4255): a plain tap toggles the day in the selection (the hook's model) instead of opening it. */
+  tapSelects?: boolean
   month: string
   /** A plain click: open the day (otherwise the click selects it). */
   onOpen?: (date: string) => void
@@ -102,6 +107,10 @@ export function MonthGrid({
   'data-testid'?: string
 }) {
   const dates = gridDates(month)
+  // The phone (TEL5, T4255): a cell is a narrow column – the bars of its blocks are lines of colour without text, the marks one to a line.
+  const compact = useCompact()
+  // TEL6: a finger held on a day and let go – the menu of the right button (a phone has no right button); a tap and a scroll as they were.
+  const press = usePressGesture(compact && selection != null && onContext != null)
   const [drag, setDrag] = useState<{ from: string; base: Set<string> } | null>(null)
   const last = useRef<string | null>(null)
   /** A drag of the selection model has entered another day (so it is a range, not a click). */
@@ -113,7 +122,7 @@ export function MonthGrid({
     return out
   }
   return (
-    <div className="flex flex-col gap-1" data-testid={rest['data-testid'] ?? 'month-grid'} onMouseLeave={() => setDrag(null)} onMouseUp={() => setDrag(null)}>
+    <div ref={press.area} className="flex flex-col gap-1" data-testid={rest['data-testid'] ?? 'month-grid'} onMouseLeave={() => setDrag(null)} onMouseUp={() => setDrag(null)}>
       <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-muted">
         {WEEKDAY_SHORT.map((w) => (
           <span key={w}>{w}</span>
@@ -133,6 +142,11 @@ export function MonthGrid({
               aria-pressed={sel}
               title={[c.title, ev?.title].filter(Boolean).join('\n') || undefined}
               {...(selection && onContext ? menuBind((at) => onContext(selection.onItemContext(d), at)) : {})}
+              onPointerDown={(e) => {
+                if (!selection || !onContext) return
+                // A day is never grabbed: the hold's release is its menu.
+                press.start(e, { el: e.currentTarget, axes: 'y', onHold: () => false, onMenu: (at) => onContext(selection.onItemContext(d), at) })
+              }}
               onMouseDown={(e) => {
                 if (e.button !== 0) return
                 if (selection) {
@@ -176,14 +190,16 @@ export function MonthGrid({
                 if (!drag || e.ctrlKey || e.shiftKey) return
                 // A plain click (no range was dragged): open the day, or select only it.
                 if (drag.from === d && !(selection && ranged.current)) {
-                  if (onOpen) onOpen(d)
+                  if (tapSelects && selection) selection.onItemClick(d, { ctrlKey: true, shiftKey: false })
+                  else if (onOpen) onOpen(d)
                   else if (!selection) onSelect!(new Set([d]))
                 }
                 setDrag(null)
               }}
               className={cx(
                 'relative flex flex-col items-start rounded border px-1.5 py-1 text-left',
-                c.detail ? 'min-h-[84px]' : 'min-h-[58px]',
+                c.detail ? (compact ? 'min-h-[56px]' : 'min-h-[84px]') : 'min-h-[58px]',
+                compact && 'min-w-0 px-1',
                 sel ? 'border-lamp ring-1 ring-lamp' : 'border-line',
                 // Outside the month: a dashed edge and a muted number – its text keeps its contrast (A8-05).
                 !inMonth && 'border-dashed text-muted',
@@ -194,7 +210,8 @@ export function MonthGrid({
               <span className="num text-[12px]">{Number(d.slice(8, 10))}</span>
               {c.detail?.load && (
                 <span
-                  className="absolute top-1.5 right-1.5 inline-block h-[8px] w-[8px] rounded-full ring-1 ring-lamp"
+                  // Phone (compact): 4 px from the edge – the day's two-digit number clears the dots at 375 pt (P-31, T4463); PC as it was.
+                  className={cx('absolute top-1.5 inline-block h-[8px] w-[8px] rounded-full ring-1 ring-lamp', compact ? 'right-1' : 'right-1.5')}
                   style={{ background: lamp(LOAD_FILL[c.detail.load.level]) }}
                   title={c.detail.load.title}
                   aria-label={c.detail.load.title}
@@ -203,9 +220,9 @@ export function MonthGrid({
                 />
               )}
               {c.detail?.energy && (
-                // Left of the load dot's place (6 px from the edge + its 8 px + 6 px): where it stands whether the load dot is there or not.
+                // Left of the load dot's place (6 px from the edge + its 8 px + 6 px; on the phone 4 + 8 + 2, P-31): where it stands whether the load dot is there or not.
                 <span
-                  className="absolute top-1.5 right-[20px] inline-block h-[8px] w-[8px] rounded-full"
+                  className={cx('absolute top-1.5 inline-block h-[8px] w-[8px] rounded-full', compact ? 'right-[14px]' : 'right-[20px]')}
                   style={{ background: c.detail.energy.fill, boxShadow: `0 0 0 1px ${c.detail.energy.edge}` }}
                   title={c.detail.energy.title}
                   aria-label={c.detail.energy.title}
@@ -216,15 +233,17 @@ export function MonthGrid({
                 />
               )}
               {c.detail ? (
-                <span className="flex w-full min-w-0 flex-col gap-px" data-testid={`month-bars-${d}`}>
+                // The phone (D864, T4606): the day's blocks and events are dots, as in the iOS Calendar – the list stands under the grid (`DayPeek`).
+                <span className={cx('flex w-full min-w-0 gap-px', compact ? 'mt-auto flex-row flex-wrap items-center justify-center gap-[3px] pb-0.5' : 'flex-col')} data-testid={`month-bars-${d}`}>
                   {c.detail.bars.map((b) => {
                     const block = bars ? b.block : undefined
                     const marked = block ? bars!.isMarked(d, block.id) : false
                     return (
                       <span
                         key={b.key}
-                        className={cx('block h-[12px] truncate rounded-[2px] border-l-2 px-1 text-[9.5px] leading-[12px] text-fg', marked && 'ring-2 ring-lamp ring-inset')}
-                        style={{ background: b.fill, borderLeftColor: b.edge }}
+                        className={cx('block text-[9.5px] text-fg', compact ? 'h-[6px] w-[6px] shrink-0 rounded-full' : 'h-[12px] truncate rounded-[2px] border-l-2 px-1 leading-[12px]', marked && 'ring-2 ring-lamp ring-inset')}
+                        // The phone's dot is the category's colour whole (the bar's 15 % tint was all but invisible at 6 px); in a day outside the month – its dim edge (A8-05).
+                        style={compact ? { background: inMonth ? b.edge : blockEdgeDim(b.edge), borderLeftColor: b.edge } : { background: b.fill, borderLeftColor: b.edge }}
                         title={b.title}
                         data-testid={`month-bar-${d}`}
                         data-block-id={block?.id}
@@ -243,13 +262,14 @@ export function MonthGrid({
                           bars!.context(d, block.id, menuPoint(e.nativeEvent, e.currentTarget))
                         } : undefined}
                       >
-                        {b.label}
+                        {compact ? null : b.label}
                       </span>
                     )
                   })}
                   {c.detail.more > 0 && (
+                    // The phone (D893): only „+N” next to the dots – the words of it stand in the list of the day.
                     <span className="num truncate text-[10px] leading-tight text-muted" title={c.detail.moreTitle} data-testid={`month-more-${d}`}>
-                      {c.detail.moreText}
+                      {compact ? `+${c.detail.more}` : c.detail.moreText}
                     </span>
                   )}
                 </span>
@@ -262,7 +282,8 @@ export function MonthGrid({
                   </span>
                 )
               )}
-              <span className="mt-auto flex w-full flex-wrap gap-0.5 text-[10px] leading-tight text-fg">{c.marks}</span>
+              {/* The phone: the marks („święto UK”, „+2 sesje”) were cut to „świ…” in a cell – they stand in the list of the day under the grid (D864). */}
+              {!compact && <span className="mt-auto flex w-full flex-wrap gap-0.5 text-[10px] leading-tight text-fg">{c.marks}</span>}
             </button>
           )
         })}

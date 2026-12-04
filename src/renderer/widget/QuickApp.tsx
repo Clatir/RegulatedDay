@@ -6,6 +6,9 @@
  * `@pt` – D409) are told under the field before Enter, in the place of the refusal (the window's height stays) – with a length, an hour and a subcategory (`#anal`, D600–D602).
  * A list of lines pasted into the field (N11, D605, D606) is asked about under it first („Dodać 5 spraw? · Enter · Esc – jeden tytuł”); Enter saves the
  * lines as sprawy and the window stays open with „Dodano 5 spraw · Cofnij” under the field until the text changes (or `UNDO_LINE_MS`), Esc pastes one title.
+ * The phone shows it as a sheet (TEL4, T4200): `onSaved` (a title saved) and `onDone` (Esc) close the sheet as they hide the computers' window.
+ * D847 (T4470): there it has „Dodaj” beside the field and „Wyślij” on the keyboard, no word of Enter or Esc, buttons in the pasted list's question; the text
+ * is the sheet's (`text` / `onText`: it survives the sheet's closing, as it stays in the computers' hidden window).
  */
 import { useEffect, useRef, useState } from 'react'
 import { TITLE_MAX } from '@shared/model/requests'
@@ -13,12 +16,18 @@ import { quickPreview } from '@shared/quickDates'
 import { QUICK_UNDO_ASKED, quickListSavedText, quickUndoText } from '@shared/quickList'
 import { quickSavedText } from '@shared/quickSaid'
 import { UNDO_LINE_MS } from '@shared/widget'
+import { useCompact } from '../components/compact'
+import { cx } from '../components/ui'
 import { setWindowEscape } from '../lib/escape'
 import { useQuickToday } from './quickToday'
+import { PasteAnswer } from './PasteAnswer'
 import { usePasteList } from './usePasteList'
 
-export function QuickApp() {
-  const [text, setText] = useState('')
+export function QuickApp({ onDone, onSaved, text: held, onText }: { onDone?: () => void; onSaved?: (title: string) => void; text?: string; onText?: (text: string) => void }) {
+  const compact = useCompact()
+  const [own, setOwn] = useState('')
+  const text = held ?? own
+  const setText = onText ?? setOwn
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // D601: saved, but the queue asks about the day's file – the window stays open and says it (a calm line, not an error).
@@ -30,7 +39,7 @@ export function QuickApp() {
   const { today, nowMin, categories, reload } = useQuickToday(text)
   const preview = quickPreview(text, today, categories, nowMin)
   useEffect(() => {
-    setWindowEscape(() => window.rd.quickClose())
+    setWindowEscape(() => (onDone ? onDone() : window.rd.quickClose()))
     const off = window.rd.onQuickShown(() => {
       setError(null)
       setAsked(null)
@@ -43,7 +52,7 @@ export function QuickApp() {
       setWindowEscape(null)
       off()
     }
-  }, [reload])
+  }, [reload, onDone])
   const save = async () => {
     if (busy) return
     setBusy(true)
@@ -51,6 +60,7 @@ export function QuickApp() {
       const r = await window.rd.quickAdd(text)
       if (r.ok) setText('')
       setListLine(null)
+      if (r.ok && !r.asked) onSaved?.(r.title ?? '')
       setError(r.ok ? null : r.error)
       setAsked(r.ok && r.asked ? quickSavedText(r.title ?? '', { asked: true }) : null)
     } catch (e) {
@@ -106,38 +116,47 @@ export function QuickApp() {
   }
   const paste = usePasteList({ value: text, setValue: setText, input, save: (lines) => (busy || saving.current ? false : (void saveList(lines), true)) })
   return (
-    <div className="flex h-full flex-col justify-center gap-1 border border-line-strong bg-panel px-3 py-2" data-testid="quick">
-      <label className="text-[12px] text-muted" htmlFor="quick-title">
-        Do skrzynki
-      </label>
-      <input
-        id="quick-title"
-        ref={input}
-        autoFocus
-        className="input w-full"
-        value={text}
-        maxLength={TITLE_MAX}
-        placeholder="Co zapisać? Enter zapisuje, Esc zamyka"
-        onChange={(e) => {
-          setText(e.currentTarget.value)
-          setError(null)
-          setAsked(null)
-          setListLine(null)
-        }}
-        onPaste={paste.onPaste}
-        onKeyDown={(e) => {
-          if (paste.onKeyDown(e)) return
-          if (e.key === 'Enter') {
-            e.preventDefault()
-            void save()
-          }
-        }}
-        data-testid="quick-title"
-      />
+    <div className={cx('flex flex-col justify-center gap-1 border border-line-strong bg-panel px-3 py-2', compact ? 'min-h-full' : 'h-full')} data-testid="quick">
+      {!compact && (
+        <label className="text-[12px] text-muted" htmlFor="quick-title">
+          Do skrzynki
+        </label>
+      )}
+      <div className="flex items-center gap-2">
+        <input
+          id="quick-title"
+          ref={input}
+          autoFocus
+          className={cx('input', compact ? 'min-w-0 flex-1' : 'w-full')}
+          value={text}
+          maxLength={TITLE_MAX}
+          placeholder={compact ? 'Co zapisać?' : 'Co zapisać? Enter zapisuje, Esc zamyka'}
+          enterKeyHint={compact ? 'send' : undefined}
+          aria-label={compact ? 'Do skrzynki' : undefined}
+          onChange={(e) => {
+            setText(e.currentTarget.value)
+            setError(null)
+            setAsked(null)
+            setListLine(null)
+          }}
+          onPaste={paste.onPaste}
+          onKeyDown={(e) => {
+            if (paste.onKeyDown(e)) return
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              void save()
+            }
+          }}
+          data-testid="quick-title"
+        />
+        {compact && (
+          <button type="button" className="h-[44px] shrink-0 rounded-md border border-lamp bg-lamp-soft px-4 text-[14px] text-fg-strong disabled:opacity-50" disabled={busy || !text.trim()} onClick={() => void save()} data-testid="quick-save">
+            Dodaj
+          </button>
+        )}
+      </div>
       {paste.question ? (
-        <span className="text-[12px] text-muted" data-testid="quick-paste">
-          {paste.question}
-        </span>
+        <PasteAnswer paste={paste} testId="quick-paste" />
       ) : error ? (
         <span className="text-[12px] text-rose" data-testid="quick-error">
           {error}

@@ -16,8 +16,8 @@ module.exports = {
   copyright: 'Copyright © 2026 Regulated Day',
   directories: { output: 'release', buildResources: 'resources' },
   // Everything is bundled by electron-vite into out/ (all libraries are devDependencies), so the package contains no
-  // node_modules and no native modules.
-  files: ['out/**', 'package.json', 'CHANGELOG.md', '!**/*.map'],
+  // node_modules and no native modules. out/mobile is the phone's web app (vite.mobile.config.mts) – not for the computer.
+  files: ['out/**', '!out/mobile/**', 'package.json', 'CHANGELOG.md', '!**/*.map'],
   extraResources: [{ from: 'build/helper', to: 'helper', filter: ['*.exe', '*.exe.config', '!roslyn/**'] }],
   asar: true,
   npmRebuild: false,

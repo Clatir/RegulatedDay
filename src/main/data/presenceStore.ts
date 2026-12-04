@@ -6,7 +6,7 @@
  */
 import { join } from 'node:path'
 import { PRESENCE_DIR, classify, paths } from '@shared/data/paths'
-import { presenceDue, presenceFrom, type Presence } from '@shared/sync/presence'
+import { presenceDue, presenceFile, presenceFrom, type Presence } from '@shared/sync/presence'
 import type { Peer } from '@shared/sync/leader'
 import type { DataFs } from './fsio'
 
@@ -46,11 +46,12 @@ export class PresenceStore {
   readonly clockAhead = new Map<string, number>()
   problems: Array<{ file: string; why: string }> = []
 
+  /** `initial.device` – the device this one is (T4001); left out – a PC: the own file always names it. */
   constructor(
     private readonly o: { fs: DataFs; dataDir: string; computer: string; now: () => number },
     initial: Omit<Presence, 'writtenAt' | 'computer'>
   ) {
-    this.mine = { ...initial, computer: o.computer, writtenAt: o.now() }
+    this.mine = { ...initial, device: initial.device ?? 'pc', computer: o.computer, writtenAt: o.now() }
   }
 
   get own(): Presence {
@@ -82,7 +83,7 @@ export class PresenceStore {
     const now = this.o.now()
     if (!force && this.due(now) > now) return false
     this.mine = { ...this.mine, writtenAt: now }
-    await this.o.fs.writeAtomic(join(this.o.dataDir, paths.presence(this.o.computer)), `${JSON.stringify(this.mine, null, 2)}\n`)
+    await this.o.fs.writeAtomic(join(this.o.dataDir, paths.presence(this.o.computer)), `${JSON.stringify(presenceFile(this.mine), null, 2)}\n`)
     this.lastWrite = now
     this.changed = false
     return true

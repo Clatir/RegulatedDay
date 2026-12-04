@@ -10,6 +10,7 @@
  * there adds „odcięcie – koszty stoją”.
  */
 import { useId, useMemo, useState, type MouseEvent } from 'react'
+import { useCompact } from '../../components/compact'
 import type { EnergyTrack } from '@shared/engine/energyTrack'
 import {
   ASSUMED_CAPTION,
@@ -55,6 +56,8 @@ export const NOW_CHIP_HEIGHT = 12
 /** `nowColor` – the colour of the axis' line „teraz” (the tone of its marker in `Timeline`), the lanes draw it on. */
 export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track: EnergyTrack; lo: number; ppm: number; height: number; nowAt: number | null; nowColor: string }) {
   const clip = useId().replace(/[^a-zA-Z0-9_-]/g, '')
+  // The phone (D882, FX-23, T4611): the row of the letters hides the lanes' dashed reserve lines under it – at 85 % they cut through „G E B C” and „przyjęte”.
+  const compact = useCompact()
   const curves = useMemo(() => poolCurves(track), [track])
   const y = (min: number) => (min - lo) * ppm
   // The bars and their spans above the reserve (D689): counted once a track and a scale, not at every move of the pointer.
@@ -153,7 +156,7 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track
         {sample && <line x1={0} x2={LANES_WIDTH} y1={y(sample.at)} y2={y(sample.at)} stroke={nowColor} strokeOpacity={0.5} strokeWidth={1} />}
       </svg>
       {/* The letters over the lanes – they stay at the top while the axis scrolls; counted from the assumed check-in, „przyjęte” under them. */}
-      <div className={`pointer-events-none sticky top-0 z-10 bg-bg/85 ${assumed ? 'h-[22px]' : 'h-3'}`} data-testid="energy-letters">
+      <div className={`pointer-events-none sticky top-0 z-10 ${compact ? 'bg-bg' : 'bg-bg/85'} ${assumed ? 'h-[22px]' : 'h-3'}`} data-testid="energy-letters">
         {POOLS.map((p, i) => (
           <span key={p} className="absolute top-0 text-center text-[9px] leading-3 font-medium" style={{ left: laneLeft(i), width: LANE_WIDTH, color: POOL_COLOR[p] }} title={POOL_NAME[p]}>
             {POOL_LETTER[p]}

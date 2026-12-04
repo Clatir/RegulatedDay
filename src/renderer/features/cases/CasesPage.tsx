@@ -10,7 +10,7 @@
  * UX17 (D565 P25): the row of a sprawa is one line – title (a request: person and note), estimate, the badges of the due date and the priority, „Zaplanuj…”, „…”;
  * the rest under „▸” and in the menu „…” (`rowMenu.ts`); a click on a card of the matrix opens its row here (`openRow`).
  */
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import type { RequestCounters } from '@shared/api'
 import { paths } from '@shared/data/paths'
 import { dueBadge } from '@shared/engine/caseDates'
@@ -29,10 +29,12 @@ import { GroupLine } from '../../components/GroupLine'
 import { Choice, DateField, DurationField, EndField, TextField, TimeField } from '../../components/fields'
 import { HistoryButton } from '../../components/HistoryButton'
 import { EmptyState, Section, cx } from '../../components/ui'
+import { CompactContext } from '../../components/compact'
 import { useBusy } from '../../lib/busy'
 import { useNow } from '../../lib/clock'
 import { useNewShortcut } from '../../lib/escape'
 import { DEL_RING, deleteMark, removeTarget, useDeleteResolver, useDeleteSelected, type DeleteTarget } from '../../lib/deleteKey'
+import { doneFromOf, movedNoting } from './doneFrom'
 import { caseAnswer, changeCase, createRequest, createTask, moveCase, removeCase, undoCaseStep, useCases } from '../../store/cases'
 import { addPerson, saveRd, useData } from '../../store/data'
 import { useDayCount } from '../../store/day'
@@ -62,11 +64,13 @@ import { SeriesFields } from '../series/SeriesFields'
 import { UnsavedRuleDialog, type RuleGuard } from '../series/UnsavedRuleDialog'
 import { draftProblem, repeatChanged, repeatDraft, repeatInputOf, type SeriesDraft } from '../series/seriesForm'
 import { StepsEditor } from '../steps/StepsEditor'
+import { PasteAnswer } from '../../widget/PasteAnswer'
 import { usePasteList } from '../../widget/usePasteList'
 import { addTaskList } from './taskList'
 import { stepsAnswer } from '../steps/stepsUi'
 
 export function CasesPage() {
+  const compact = useContext(CompactContext)
   const rd = useData((s) => s.rd)
   const { today, items } = useCases()
   const requestsOn = rd.general.modules.requests
@@ -191,7 +195,7 @@ export function CasesPage() {
             + Prośba
           </button>
         )}
-        <span className="text-[12px] text-muted">Ctrl+N – nowe zadanie · „!jutro” na końcu tytułu ustawia termin, „@pt” – datę wykonania</span>
+        <span className="text-[12px] text-muted">{compact ? '' : 'Ctrl+N – nowe zadanie · '}„!jutro” na końcu tytułu ustawia termin, „@pt” – datę wykonania</span>
       </div>
       {adding && <NewTask onClose={() => setAdding(false)} />}
       {view === 'lists' && <FilterBar listKey="cases" options={options} shown={shown} total={all.length} />}
@@ -260,6 +264,7 @@ function ViewSwitch({ view, onChange }: { view: CasesView; onChange: (v: CasesVi
  * (N11, D605) is asked about under the field first („Dodać 5 spraw? · Enter · Esc – jeden tytuł”): Enter adds them all (a toast with „Cofnij”), Esc pastes one title.
  */
 export function NewTask({ onClose }: { onClose: () => void }) {
+  const compact = useContext(CompactContext)
   const [title, setTitle] = useState('')
   const [busy, run] = useBusy()
   // D409, D600–D602: the words at the end of the title (dates, length, subcategory, hour) – what they set, said under the field before Enter.
@@ -312,7 +317,7 @@ export function NewTask({ onClose }: { onClose: () => void }) {
           value={title}
           readOnly={busy}
           maxLength={TITLE_MAX}
-          placeholder="Tytuł zadania – Enter dodaje do Skrzynki"
+          placeholder={compact ? 'Tytuł zadania' : 'Tytuł zadania – Enter dodaje do Skrzynki'}
           aria-label="Tytuł zadania"
           onChange={(e) => setTitle(e.currentTarget.value)}
           onPaste={paste.onPaste}
@@ -334,9 +339,7 @@ export function NewTask({ onClose }: { onClose: () => void }) {
         </button>
       </div>
       {paste.question ? (
-        <span className="text-[12px] text-muted" data-testid="case-add-paste">
-          {paste.question}
-        </span>
+        <PasteAnswer paste={paste} testId="case-add-paste" />
       ) : (
         preview && (
           <span className="text-[12px] text-muted" data-testid="case-add-preview">
@@ -349,6 +352,7 @@ export function NewTask({ onClose }: { onClose: () => void }) {
 }
 
 function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem; today: string; marked: boolean; group: CasesGroup; expanded: boolean; onExpand: (on: boolean) => void }) {
+  const compact = useContext(CompactContext)
   const rd = useData((s) => s.rd)
   const r = x.record
   const isTask = r.kind === 'task'
@@ -395,7 +399,8 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   }
   const moveTo = (list: CaseList) => {
     if (list === x.list || ask(list)) return
-    void moveCase(r.id, list)
+    // The phone (D886): the list before „Zrobione” is remembered, the box unchecked there takes the sprawa back to it (and lets it go, T4619).
+    void (compact ? movedNoting([{ id: r.id, list: x.list }], list, () => moveCase(r.id, list)) : moveCase(r.id, list))
   }
   // The menu of the right button moves a sprawa through the group (`useCasesGroup`): this row takes the move over when there is something to ask.
   const guard = useRef(ask)
@@ -419,18 +424,36 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   return (
     <div {...deleteMark('case', r.id)} {...group.rowProps(x)} className={cx('relative flex flex-col gap-1 rounded border px-3 py-1.5', DEL_RING, marked || selected ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')} data-testid="case-row" data-case={r.id} data-kind={r.kind} data-list={x.list}>
       {!done && r.priority && <PriorityMark priority={r.priority} />}
-      <div className="flex items-center gap-2" data-testid="case-line">
+      <div className={cx('flex items-center gap-2', compact && 'flex-wrap')} data-testid="case-line">
         <button type="button" className="h-[24px] w-[22px] shrink-0 text-muted hover:text-fg" aria-expanded={expanded} aria-label={expanded ? 'Zwiń sprawę' : 'Rozwiń sprawę'} title={expanded ? 'Zwiń' : 'Rozwiń: notatka, lista, priorytet, terminy…'} onClick={() => onExpand(!expanded)} data-testid="case-expand">
           {expanded ? '▾' : '▸'}
         </button>
-        {isTask ? (
+        {/* The phone (D878, X-17, T4607): the box „zrobione” in the row itself – a tap, not the three of „▸” → „Zrobione”; checked in „Zrobione”, a tap there takes the sprawa back to the list it came from (D886; „Dziś” when not known). */}
+        {compact && (
+          <input
+            type="checkbox"
+            className="shrink-0"
+            checked={done}
+            onChange={() => moveTo(done ? doneFromOf(r.id, r.doneAt) : 'done')}
+            aria-label={done ? `Przywróć: ${caseTitle(r, rd)}` : `Zrobione: ${caseTitle(r, rd)}`}
+            data-testid="case-done-check"
+          />
+        )}
+        {compact && !expanded ? (
+          // The phone (D877, FX-20, T4607): the words are no field here – a tap on them opens the sprawa (a field would open the keyboard); the title is edited in the opened one.
+          <button type="button" className="min-h-[24px] min-w-0 flex-1 break-words text-left text-[13px]" onClick={() => onExpand(true)} data-testid="case-title-text">
+            {caseTitle(r, rd)}
+          </button>
+        ) : isTask ? (
           <TextField value={r.title} onCommit={(title) => set({ title })} required max={TITLE_MAX} placeholder="tytuł" aria-label="Tytuł" shellClassName="min-w-0 flex-1" errorPlacement="float" data-testid="case-title" />
         ) : (
           <>
-            <PersonChoice value={r.person} onChange={(person) => set({ person })} className="w-[150px] shrink-0" />
+            <PersonChoice value={r.person} onChange={(person) => set({ person })} className={cx('shrink-0', compact ? 'w-[110px]' : 'w-[150px]')} />
             <TextField value={r.note} onCommit={(note) => set({ note })} max={CASE_NOTE_MAX} placeholder="czego dotyczy" aria-label="Notatka" shellClassName="min-w-0 flex-1" errorPlacement="float" data-testid="request-note" />
           </>
         )}
+        {/* The phone (TEL4): the title (or the person and the note) has the first line, the estimate and the rest the next. */}
+        {compact && <span className="h-0 basis-full" aria-hidden />}
         <DurationField value={isTask ? x.estimateMin : r.estimateMin} range={ESTIMATE_RANGE} onCommit={(estimateMin) => set({ estimateMin })} placeholder="szacunek" aria-label="Szacunek" shellClassName="w-[100px] shrink-0" errorPlacement="float" data-testid="request-estimate" />
         {badge && <DueMark badge={badge} />}
         {!done && r.priority && (
@@ -509,7 +532,10 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
                   setMoveAfter(null)
                   if (ok) {
                     setRepeating(false)
-                    if (target) void moveCase(r.id, target)
+                    if (target) {
+                      // The move asked about first (D886, T4619): the phone's memory of „Zrobione” as for any move.
+                      void (compact ? movedNoting([{ id: r.id, list: x.list }], target, () => moveCase(r.id, target)) : moveCase(r.id, target))
+                    }
                   }
                 })
             }}
@@ -518,7 +544,9 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
               setAsking(false)
               setMoveAfter(null)
               setRepeating(false)
-              if (target) void moveCase(r.id, target)
+              if (target) {
+                void (compact ? movedNoting([{ id: r.id, list: x.list }], target, () => moveCase(r.id, target)) : moveCase(r.id, target))
+              }
             }}
             onClose={() => !askBusy && (setAsking(false), setMoveAfter(null))}
           />
@@ -717,6 +745,7 @@ function PlanForm({ x, today, title, onDone }: { x: CaseItem; today: string; tit
 /** A person from the list, or „+ dodaj osobę” (spec „Słowniki”). */
 export function PersonChoice({ value, onChange, className }: { value: string | null; onChange: (id: string | null) => void; className?: string }) {
   const rd = useData((s) => s.rd)
+  const compact = useContext(CompactContext)
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   if (adding)
@@ -726,7 +755,7 @@ export function PersonChoice({ value, onChange, className }: { value: string | n
         className={cx('input', className)}
         value={name}
         maxLength={60}
-        placeholder="imię – Enter dodaje"
+        placeholder={compact ? 'imię' : 'imię – Enter dodaje'}
         onChange={(e) => setName(e.currentTarget.value)}
         onBlur={() => setAdding(false)}
         onKeyDown={(e) => {

@@ -22,43 +22,45 @@ komputerów**`, `**Kopie zapasowe**`) i „Terminy” w rozdziale Timer. Decyzje
 - `shared/sync/presence.ts`, `leader.ts` (`decideLeader`, `minuteGate`, `soundComputer` – dźwięk na jednym komputerze),
   `settle.ts` (stan „nieustalony”), `syncLines.ts` (ciche linie: OneDrive, zegar, „Brak zmian z …”, bateria – `folder.syncState`).
   Zapomniane komputery: `rd.json` `forgotten` (id → „ostatnia obecność”) – `PresenceStore.isForgotten`, `computerList`.
+- Telefon (D805, D806, D809, D810, D822, T4001): `DataFolder.open({ device: 'phone' })` (też `ServiceOptions`/`HubOptions.device`; domyślnie
+  `'pc'`) – obecność z `device`, brak pola = PC (`presenceFrom`, `deviceOf`). Telefon nigdy nie jest obecnością przy komputerze: bez
+  `observe.*`, `gap.*`, `lastUse`/`lastOutsideInput`, `regenPresent` = false (`atComputer` w `folder.ts`). `presence.first` pisze (D822:
+  `noteFirstPresence` z działania – dotyk w hoście, raz w dobie, błąd dziennika → wpis w logu i ponowienie przy następnym działaniu; `noteInput`
+  hosta – otwarcie, powrót, odświeżanie „used” – z `firstPresence: false`, najpierw obecność) – obecność w dniu dla rytuału, zamrażania, podsumowań, okna korekty i „Reakcji na
+  rezerwę”, czytana tak samo przez każdą wersję (bez `RULES_VERSION`); energia, regeneracja i aktywność czytają tylko `observe.*`/`gap.*`. Telefon poza
+  pierwszym planem (stan ≠ `used`) liczy się jak zamknięty (`countsClosed`: prowadzenie, dźwięk – też własny `self.state`, `waitingFor`,
+  `mayFreeze`, „Brak zmian z …”, wiersz „w tle”); `minuteGate` nie czeka na jego obecność, ale czeka na jego ostatnie zdarzenie (T4023);
+  plik milczący 10 min (`phoneSilent`) – też jak zamknięty w `syncState`, `waitingFor` (`silent`) i liście (T4028). `decideLeader`: przy
+  obecnym PC prowadzą tylko PC (telefon bez reguł wersji, rywalizacji i `othersSilent`), telefon, który prowadził, oddaje je wskazaniem PC
+  (T415; bez obecności PC – najniższy id, T4024); bez PC – telefony na pierwszym planie (`self.state`). `soundComputer`: przy obecnym PC tylko PC.
+  Nazwa w oknie – `deviceName` („iPhone”); `newerVersionPeer` (`sync/versions.ts`) – nowsza wersja na innym urządzeniu. `DataService` na
+  telefonie: obecność daje host (bez `InputTracker`), bez kopii dziennej i `lookAtBackups` (T4020). Obsługi danych okna – `data/dataApi.ts`.
 - `main/data/fsio.ts` – `DataFs` (prawdziwy i w testach wadliwy); błąd listy = wyjątek („nieznane”), brak = [].
 - `main/data/eventLog.ts` – lokalny dziennik → log na OneDrive, `ensure` (brakujące zdarzenia, własne kopie
   konfliktowe), `readDay` (wszystkie komputery, pamięć po rozmiarze i czasie modyfikacji).
 - `main/data/records.ts`, `history.ts` (migawki przy edycjach, jedna na minutę), `editQueue.ts` (zmiany pól z bazą).
-- „Ostatnio usunięte” (N24): `RecordStore.write` (powód `edit`) dnia → `shared/data/removed.ts` `dayRemovals` (wyjęty z pliku bez
-  `movedTo`, nowe odwołanie; edycja, która zmienia też serię – `QueuedEdit.series` – nie daje notatki) → po udanym `put`
-  `history.removal` z chwilą edycji (`edit.at`) i `taken` (załączniki zdjęte z wpisem – `removalMarks` w `enqueue`, id → `removedAt`,
-  `QueuedEdit.taken`, właściciel-blok – `takenBy`; to samo w migawce `delete` rekordu – `RecordStore.remove(rel, at, taken)` – i `archive`
-  serii: nigdy `delete`, bo `joinCopy` uznałby brak pliku za usunięcie celowe) – jeden plik na
-  edycję w `.history/.removed/` (kropka: `records()` go pomija), starsze niż `REMOVED_MS` (30 dni) sprząta następny zapis.
-  `folder.removedItems` (IPC `historyRemoved`): `history.records(unread, REMOVED_KINDS)` – brak pliku (nie usunięcie czekające w kolejce; seria – `archived` w pliku)
-  + najnowsza wersja bez kopii konfliktowych to `delete` (chwila – `Snapshot.at`); seria tylko `archived` – rekord teraz bez archiwum z
-  `until`/`count` najnowszej wersji niezarchiwizowanej; bloki – najnowsza notatka każdego id ze wszystkich dni, gdy bloku nie ma w planie
-  `ownContext` ani w `movedTo`, bez cofniętego usunięcia (blok znowu w pliku, odwołanie zdjęte), bez zdjętego samego wpisu bloku migawki
-  (`snapshotEntries`) i bez bloku z `movedFrom`, gdy plik dnia
-  źródłowego nie ma `movedTo[id]` = ten dzień; wartość, `startMin` i `anchorGone` z `ownContext` policzonego od nowa z plikiem po
-  `restoredDay` (nie stanąłby z innego powodu – pominięty), `frozen` z `day.freeze`; załączniki – `removedWith(…, taken)` (id z
-  usunięcia, `removedAt` bez zmian, właściciel), lista nieczytelna – `attachmentsUnknown`; nieczytelne (też historia: `unread` w
-  `records`/`list`/`removals`) → `complete: false`. Okno: `features/history/RemovedList.tsx` (odczyt po zmianie danych najwyżej co
-  `REMOVED_REREAD_MS`, od razu po `useRemovedChanges`; „nic” tylko przy `complete`), `removedText.ts` (`restoreOff`),
-  `removedActions.ts` (`restoredDay` / `removedAgain`; rekord – `editOf` w turze, seria tylko w archiwum; `RemovedItem.attachments` –
-  `restoreEdits` z `withOwner`, „Cofnij” – `removalEdits`; bez wpisu właściciela – nic).
+- „Ostatnio usunięte” (N24) – reguły `dane-usuniete.md`.
 - `main/data/presenceStore.ts` – własna obecność (kiedy zapisać) i cudze (czasy zobaczenia lokalnym zegarem).
 - `main/data/folder.ts` – `DataFolder`: `open`, `check` (co 15 s: obecności, prowadzenie, dziennik, kolejka, kopie
   konfliktowe pliku dnia, zadania prowadzącego: dzień, odcinki minut, minięcie twardego końca), `dayState`, `close`.
 - `main/data/service.ts` – w procesie głównym: folder + `Scheduler` + znacznik życia folderu + kopia dzienna + plik
   planu dla strażnika. `main/data/backup.ts`, `zip.ts` – kopie ZIP (z FI). `main/engine/scheduler.ts` – terminy.
 - E3: `main/data/hub.ts` – folder dla okna (reguły `interfejs.md`); w `folder.ts`: `recordView` (plik + kolejka),
-  `edit`, `userEvents`, `monthEvents`, `joinCopies` (kopie konfliktowe wszystkich zapisów co 60 s → `copyConflicts`),
-  `resolveCopy`; `EditQueue`: `overlay`, `questions`, `resolve`, nakładanie po kolei; `history.records()`;
+  `edit`, `userEvents`, `monthEvents`, `joinCopies` (kopie konfliktowe co 60 s → `copyConflicts`; `-IPHONE-` bez pliku → historia, T4439, tylko gdy rekord
+  był – `seen` albo ostatnia wersja `delete`/`archive`, T4725; inaczej czeka 10 min ustalonego, gdy OneDrive przynosi pliki (`deliveredAt`), potem prowadzący – T4727, T4753–T4757),
+  `resolveCopy` („mine” = plik; oba przez `joinOne` – brak pliku w turze łączenia, T4713, T4715; telefon – `PHONE_COPY_LATER`, T4750); na telefonie jego własna kopia
+  (`isPhoneCopy`, `-IPHONE-<czas>`) jest „moja” – `hub.questions` zamienia pola i czasy, `hub.resolve` odpowiedź, `sides` podpisuje wersje urządzeniami – na telefonie
+  każde pytanie z polami, też kolejki edycji (D836, D884; T4481–T4486; ten telefon to „ten telefon”, nie „komputer”), `newer` – „Przyjmij nowsze” własnej kopii (remis – plik,
+  T4487); PC bez zmian; `EditQueue`: `overlay`, `questions`, `resolve`, nakładanie po kolei; `history.records()`;
   `backup.createUpdateBackup` (kopia przed aktualizacją, `backups/aktualizacje/`).
 
 ## Formaty
 - Log: `log/RRRR/RRRR-MM-DD/<komputer>.jsonl`, linia = zdarzenie z `id c n t l v day dom k` + pola rodzaju.
   Działania automatyczne mają `id` wyliczone (`derivedId(dzień, reguła…)`): `day.create`, `hardend.pass`.
 - Obecność: `.presence/<komputer>.json` (`presenceFrom`), m.in. `lastPresence`, `state`, `seenLeader`, `settled`,
-  `lastEvents` (ostatnie zdarzenie dnia), `writtenAt`.
+  `lastEvents` (ostatnie zdarzenie dnia), `writtenAt`, `device` (`'pc'` / `'phone'`; telefon – id `iphone-<6 hex>`). Telefon: czas
+  pierwszego planu w `phonePresence`, `lastPresence` w pliku pusty (`presenceFile`, T4021) – PC sprzed obsługi telefonu nie odda mu
+  prowadzenia; w pamięci (`presenceFrom`) – `lastPresence` jak u PC.
 - Stan folderu na komputerze: `%APPDATA%\Regulated Day\folders\<sha1>\` – `journal.v1.jsonl`, `queue.v1.json`,
   `life.json`/`closing.json` (znacznik życia folderu).
 - Kopie: `backups/daily/RRRR-MM-DD.zip`, `backups/weekly/RRRR-Www.zip`.

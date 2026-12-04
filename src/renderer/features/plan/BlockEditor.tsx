@@ -31,12 +31,14 @@ import { chosenLength } from '@shared/engine/planEdit'
 import type { SessionDef } from '@shared/model/settings'
 import { SESSION_ANCHOR } from '@shared/engine/createDay'
 import { olderComputers } from '@shared/model/note'
+import { recorderChoices, type Device } from '@shared/sync/presence'
 import { personName } from '@shared/model/rd'
 import { ownerToAdd, type BlockPlace } from '@shared/model/attachment'
 import { forecastEndText } from '@shared/blockEnd'
 import { blockSamples } from '@shared/durationHint'
 import { Choice, DurationField, EndField, TextField, TimeField } from '../../components/fields'
 import { HistoryButton } from '../../components/HistoryButton'
+import { useCompact } from '../../components/compact'
 import { cx, Field, Segmented, SIDE_PANEL_WIDTH } from '../../components/ui'
 import { useEscapeLayer } from '../../lib/escape'
 import { useData, type SaveAnswer } from '../../store/data'
@@ -129,7 +131,7 @@ export function BlockEditor({
   block: PlanBlock
   plan: readonly PlanBlock[]
   names: Names
-  computers: Array<{ id: string; name: string; appVersion?: string }>
+  computers: Array<{ id: string; name: string; appVersion?: string; device?: Device }>
   /** In a template a block may follow a session of the layer („po sesji NY”). */
   sessions?: readonly SessionDef[]
   /** The fields changed (over the block as it is when the change is saved – a change made a moment before stays); answers whether it was saved when it can say (the note puts back what it shows when it was not). */
@@ -156,7 +158,17 @@ export function BlockEditor({
    * Enter only commits the name. `discards: false` – Esc would not throw it away (a field touched, a save started: `escapeDraft`), the
    * line under the heading then says only that it saves itself (D4).
    */
-  newBlock?: { add: (name: string | null) => boolean | void; discards?: boolean }
+  newBlock?: {
+    add: (name: string | null) => boolean | void
+    discards?: boolean
+    /** The phone (D845, T4473): „Dodaj” and „Odrzuć” under the heading – no Esc there; the draft is saved only by them, „×” or the backdrop. */
+    onAdd?: () => void
+    onDiscard?: () => void
+    /** „Dodaj” saving now: both buttons off (T4642). */
+    saving?: boolean
+    /** A draft of „+ Blok” (D845): closed untouched it goes – the hint says so; else (a draft of „Więcej”) closing saves it (T4641). */
+    dropsUntouched?: boolean
+  }
   /** A block just made and saved at once (a click or a range on the axis of „Szablony”): the cursor starts in „Nazwa” too (D431). */
   focusName?: boolean
   /** Where the forecast ends a block that follows another („po bloku”, D464): its „Koniec” says „ok. HH:MM”; left out – no forecast (templates, series). */
@@ -207,6 +219,7 @@ export function BlockEditor({
       ]
   const routine = block.routine ? names.routines.find((r) => r.id === block.routine) : undefined
   const [making, setMaking] = useState<'routine' | 'variant' | 'category' | null>(null)
+  const compact = useCompact()
   const today = useData((s) => s.view?.today ?? '')
   const blockDay = day ?? (place?.scope === 'day' ? place.date : null)
   const historyRel = newBlock ? null : (historyOf ?? blockHistoryRel(place, day))
@@ -259,8 +272,19 @@ export function BlockEditor({
       </div>
       {newBlock && (
         <p className="-mt-1 text-[11.5px] text-muted" data-testid="block-draft-hint">
-          {newBlock.discards === false ? 'Zapisze się, gdy opuścisz panel' : 'Zapisze się, gdy opuścisz panel · Esc – odrzuć'}
+          {/* An iPhone has no Esc: the hint names only what the phone can do (P-24, T4464; D845: „Dodaj”, „Odrzuć”, „×” saves a changed draft and drops an untouched one). */}
+          {compact && newBlock.onAdd && newBlock.dropsUntouched ? 'Zamknięcie zapisze zmieniony blok, nietknięty zniknie' : newBlock.discards === false || compact ? 'Zapisze się, gdy opuścisz panel' : 'Zapisze się, gdy opuścisz panel · Esc – odrzuć'}
         </p>
+      )}
+      {newBlock?.onAdd && newBlock.onDiscard && compact && (
+        <div className="flex gap-2" data-testid="block-draft-actions">
+          <button type="button" className="h-[44px] flex-1 rounded-md border border-lamp bg-lamp-soft text-[14px] text-fg-strong disabled:opacity-50" disabled={newBlock.saving} onClick={newBlock.onAdd} data-testid="block-draft-add">
+            Dodaj
+          </button>
+          <button type="button" className="h-[44px] flex-1 rounded-md border border-line-strong text-[14px] text-fg disabled:opacity-50" disabled={newBlock.saving} onClick={newBlock.onDiscard} data-testid="block-draft-discard">
+            Odrzuć
+          </button>
+        </div>
       )}
       {dayNotes}
       {/* D430: its own name, as the title of an event; empty – named as before (the placeholder says how). */}
@@ -389,7 +413,8 @@ export function BlockEditor({
       )}
       {rules?.kind === 'lecture' && (
         <Field label="Nagrywa" labelWidth={92}>
-          <Choice value={block.recorder ?? '-'} options={[{ value: '-', label: 'nie wskazano' }, ...computers.map((c) => ({ value: c.id, label: c.name }))]} onChange={(v) => set({ recorder: v === '-' ? null : v })} aria-label="Komputer nagrywający" />
+          {/* D816: no phone to choose (one chosen before stays shown). */}
+          <Choice value={block.recorder ?? '-'} options={[{ value: '-', label: 'nie wskazano' }, ...recorderChoices(computers, block.recorder ?? null).map((c) => ({ value: c.id, label: c.name }))]} onChange={(v) => set({ recorder: v === '-' ? null : v })} aria-label="Komputer nagrywający" />
         </Field>
       )}
       {block.requests.length > 0 && <RequestsList ids={block.requests} names={names} />}

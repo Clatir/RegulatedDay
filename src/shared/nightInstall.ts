@@ -10,7 +10,7 @@
  * once the lower id goes first. A computer that sees events of the timer it does not know installs without the 24 h.
  * Pure: the main process feeds it the presences and the state of this computer.
  */
-import type { VersionRun } from './sync/presence'
+import { deviceOf, type Device, type Presence, type VersionRun } from './sync/presence'
 
 export const RUN_BEFORE_NEXT_MS = 24 * 60 * 60_000
 export const MAX_WAIT_MS = 30 * 60_000
@@ -23,7 +23,12 @@ export interface PeerVersions {
   appVersion: string
   versions: readonly VersionRun[]
   installing: string | null
+  /** Left out – a PC. A phone never counts here (T4020): its app is not the one installed at night, nor a test of it. */
+  device?: Device
 }
+
+/** The versions of a computer of the folder as its presence says them, with its device (T4035: the main process maps every peer by it). */
+export const peerVersionsOf = (p: Pick<Presence, 'computer' | 'appVersion' | 'versions' | 'installing' | 'device'>): PeerVersions => ({ computer: p.computer, appVersion: p.appVersion, versions: p.versions, installing: p.installing, device: deviceOf(p) })
 
 export interface NightState {
   now: number
@@ -85,13 +90,17 @@ export function nightReady(s: NightState): string | null {
   return null
 }
 
-/** How the version stands on the other computers: run 24 h without a crash, a crash, running shorter, nobody yet. */
+/**
+ * How the version stands on the other computers: run 24 h without a crash, a crash, running shorter, nobody yet. Phones are left out (T4020):
+ * a phone with the version neither holds a PC for 24 h nor stands for its 24 h.
+ */
 export function versionOnPeers(version: string, peers: readonly PeerVersions[], now: number): { ranLongEnough: boolean; crashed: boolean; runningSince: number | null; claimedBy: string[] } {
   let ranLongEnough = false
   let crashed = false
   let runningSince: number | null = null
   const claimedBy: string[] = []
   for (const p of peers) {
+    if (p.device === 'phone') continue
     const run = p.versions.find((v) => v.version === version)
     if (run) {
       if (run.crashes > 0) crashed = true

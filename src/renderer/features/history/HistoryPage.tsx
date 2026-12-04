@@ -14,6 +14,7 @@ import { settingsOn } from '@shared/model/settings'
 import { fold } from '@shared/search'
 import { SERIES_MARK } from '@shared/seriesText'
 import { FilterBar, useFilters, type FilterOption } from '../../components/FilterBar'
+import { useCompact } from '../../components/compact'
 import { EmptyState, cx } from '../../components/ui'
 import { fieldText, keyOf, valueText } from '../../lib/recordText'
 import { useBusy } from '../../lib/busy'
@@ -33,6 +34,8 @@ export const recordKey = (r: { kind: string; id: string }): string => `${r.kind}
 export const chosenRecord = (records: readonly HistoryRecord[] | null, key: string | null): HistoryRecord | null => (key && records?.find((r) => recordKey(r) === key)) || null
 
 export function HistoryPage() {
+  // The phone (TEL5, T4262): the list or the record opened from it, one at a time – „‹ Historia” goes back; the versions' changes one under another.
+  const compact = useCompact()
   const [records, setRecords] = useState<HistoryRecord[] | null>(null)
   const [chosen, setChosen] = useState<string | null>(null)
   const selected = chosenRecord(records, chosen)
@@ -77,7 +80,8 @@ export function HistoryPage() {
   if (!records) return failed ? <EmptyState why={READ_FAILED_TEXT} /> : <div className="p-6 text-muted">Czytam historię…</div>
   if (!records.length && !removedOn)
     return (
-      <div className="flex flex-col items-center">
+      // The phone (D882, FX-23, T4611): the window has no margin of its own – the toggle stood against the screen's edge.
+      <div className={cx('flex flex-col items-center', compact && 'p-3')} data-testid="history-empty">
         <EmptyState why="Historia jest pusta: wersje zapisują się, gdy zmieniasz albo usuwasz plan, szablon, sprawę, rutynę czy ustawienia." />
         <RemovedToggle on={removedOn} set={setRemovedOn} />
       </div>
@@ -96,8 +100,8 @@ export function HistoryPage() {
   const active = chosenKinds.filter((k) => kinds.includes(k))
   const shown = active.length ? found.filter((r) => active.includes(r.kind)) : found
   return (
-    <div className="flex min-h-0 flex-1" data-testid="history">
-      <div className="flex w-[300px] shrink-0 flex-col gap-3 overflow-y-auto border-r border-line p-3">
+    <div className="flex min-h-0 flex-1" data-testid="history" data-opened={compact && selected && !removedOn ? 'true' : undefined}>
+      <div className={cx('flex flex-col gap-3 overflow-y-auto p-3', compact ? (selected && !removedOn ? 'hidden' : 'w-full') : 'w-[300px] shrink-0 border-r border-line')} data-testid="history-list">
         <input type="search" className="input" value={query} placeholder="Szukaj w historii" aria-label="Szukaj w historii" onChange={(e) => setQuery(e.currentTarget.value)} data-testid="history-search" />
         <RemovedToggle on={removedOn} set={setRemovedOn} />
         {removedOn && <RemovedList query={query} />}
@@ -132,7 +136,12 @@ export function HistoryPage() {
           </div>
         ))}
       </div>
-      <div className="min-w-0 flex-1 overflow-y-auto p-4">
+      <div className={cx('min-w-0 flex-1 overflow-y-auto', compact ? 'p-3' : 'p-4', compact && (removedOn || !selected) && 'hidden')}>
+        {compact && selected && !removedOn && (
+          <button type="button" className="btn mb-3" onClick={() => setChosen(null)} data-testid="history-back">
+            ‹ Historia
+          </button>
+        )}
         {removedOn ? <EmptyState why={REMOVED_ABOUT_TEXT} /> : selected ? <Versions key={recordKey(selected)} r={selected} /> : <EmptyState why="Wybierz rekord, żeby zobaczyć jego wcześniejsze wersje." />}
       </div>
     </div>
@@ -229,7 +238,7 @@ function Versions({ r }: { r: HistoryRecord }) {
         const changes = now && v.record && typeof v.record === 'object' ? diffRecords(now, v.record).slice(0, 30) : []
         return (
           <div key={v.file} className="flex flex-col gap-1.5 rounded border border-line bg-panel p-3 text-[12.5px]" data-testid="history-version">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium">{plDateTime(v.savedAt)}</span>
               <span className="text-muted">
                 {REASONS[v.reason] ?? 'wersja'} · {computer(v.savedBy)}
@@ -243,7 +252,7 @@ function Versions({ r }: { r: HistoryRecord }) {
               changes.length ? (
                 <ul className="flex flex-col gap-0.5">
                   {changes.map((c) => (
-                    <li key={c.path.join('.')} className="grid grid-cols-[minmax(0,1.2fr)_1fr_1fr] gap-2">
+                    <li key={c.path.join('.')} className="grid grid-cols-[minmax(0,1.2fr)_1fr_1fr] gap-2 phone:grid-cols-1 phone:gap-0.5">
                       <span className="text-muted">{fieldText(r.rel ?? '', c.path, names, [c.before, c.after])}</span>
                       <span>teraz: {valueText(keyOf(c.path), c.before, names, c.path)}</span>
                       <span>w tej wersji: {valueText(keyOf(c.path), c.after, names, c.path)}</span>

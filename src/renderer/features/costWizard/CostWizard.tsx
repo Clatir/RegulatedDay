@@ -22,7 +22,7 @@ export function CostWizard() {
   const pool = poolOfStep(draft.step)
   return (
     <div className="flex min-h-[560px] flex-1 flex-col" data-testid="cost-wizard" data-step={draft.step}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-8 py-4">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-8 phone:px-3 py-4">
         <span className="text-[13px] text-muted">Ustawienia</span>
         <span className="text-[13px] text-muted">›</span>
         <span className="text-[16px] font-medium">Konfigurator kosztów</span>

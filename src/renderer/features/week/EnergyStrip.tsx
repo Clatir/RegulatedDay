@@ -34,6 +34,7 @@ import {
   WATCH_ABOVE_RESERVE,
   type StripState
 } from '../plan/energyDraw'
+import { useCompact } from '../../components/compact'
 import { axisY } from './weekLayout'
 
 export { ASSUMED_CAPTION, ASSUMED_FACTOR }
@@ -172,8 +173,13 @@ export function EnergyStrip({ date, track, lo, ppm, height }: { date: string; tr
 
 /** The legend of the strip (D500): the scale, the colour of each pool, the three shades with what they mean. */
 export function EnergyStripLegend() {
+  const compact = useCompact()
+  const [open, setOpen] = useState(false)
+  // The phone (D875, T4605): the legend folded under „?” – it took a screen of the grid's height.
+  if (compact && !open) return <LegendToggle open={false} onClick={() => setOpen(true)} />
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted" data-testid="week-energy-legend">
+      {compact && <LegendToggle open onClick={() => setOpen(false)} />}
       <span>{ENERGY_SCALE} · pasek: najsłabsza pula</span>
       {POOLS.map((p) => (
         <span key={p} className="inline-flex items-center gap-1">
@@ -193,5 +199,21 @@ export function EnergyStripLegend() {
         {SUPPOSED_LEGEND}
       </span>
     </div>
+  )
+}
+
+function LegendToggle({ open, onClick }: { open: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="h-[20px] w-[20px] shrink-0 self-start rounded-full border border-line-strong text-[11px] leading-none text-muted hover:bg-hover hover:text-fg"
+      aria-expanded={open}
+      aria-label="Co znaczą pasy energii"
+      title="Co znaczą pasy energii"
+      onClick={onClick}
+      data-testid="week-energy-legend-toggle"
+    >
+      ?
+    </button>
   )
 }

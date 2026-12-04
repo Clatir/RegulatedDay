@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { marketDay } from '@shared/calendar/holidays'
 import { paths } from '@shared/data/paths'
-import { isKnown } from '@shared/model/events'
+import { isKnown, RULES_VERSION } from '@shared/model/events'
 import { dayEnd, placeLogical } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { DataFolder } from '../../src/main/data/folder'
@@ -110,8 +110,45 @@ describe('zamrażanie w folderze danych', { timeout: 120_000 }, () => {
     const m = await workedDay(DAY)
     mkdirSync(join(dataDir, '.presence'), { recursive: true })
     const at = placeLogical(DAY, 20 * 60)
-    writeFileSync(join(dataDir, '.presence', 'lap.json'), JSON.stringify({ format: 1, computer: 'lap', name: 'Laptop', appVersion: '0.9.0', rulesVersion: 9, versions: [], lastPresence: at, lastUse: at, state: 'closed', seenLeader: 'pca', settled: true, lastEvents: {}, writtenAt: at }))
+    writeFileSync(join(dataDir, '.presence', 'lap.json'), JSON.stringify({ format: 1, computer: 'lap', name: 'Laptop', appVersion: '0.9.0', rulesVersion: RULES_VERSION + 1, versions: [], lastPresence: at, lastUse: at, state: 'closed', seenLeader: 'pca', settled: true, lastEvents: {}, writtenAt: at }))
     expect(await checks(m, placeLogical(addDays(DAY, 1), 8 * 60) + 24 * H, 12)).toEqual([DAY])
+  })
+
+  it('telefon na pierwszym planie z nowszymi regułami nie blokuje zamrażania przez prowadzący PC (jak w prowadzeniu, T4026)', async () => {
+    const m = await workedDay(DAY)
+    mkdirSync(join(dataDir, '.presence'), { recursive: true })
+    const from = placeLogical(addDays(DAY, 1), 8 * 60) + 24 * H
+    // Fresh through the checks (seen first at its own time, within 10 min), after the day's end, nothing written for the day.
+    writeFileSync(join(dataDir, '.presence', 'iphone-a1b2c3.json'), JSON.stringify({ format: 1, computer: 'iphone-a1b2c3', name: 'iPhone', device: 'phone', appVersion: '0.9.0', rulesVersion: RULES_VERSION + 1, versions: [], phonePresence: from, lastPresence: null, lastUse: null, state: 'used', seenLeader: 'pca', settled: true, lastEvents: {}, writtenAt: from }))
+    expect(await checks(m, from, 6)).toEqual([DAY])
+  })
+
+  it('telefon na pierwszym planie z nowszymi regułami, który pisał zdarzenia w zamrażanym dniu, wstrzymuje zamrażanie przez PC ze starszymi regułami; w tle – nie (T4033)', async () => {
+    const m = await workedDay(DAY)
+    const at = placeLogical(DAY, 15 * 60)
+    mkdirSync(join(dataDir, 'log', '2026', DAY), { recursive: true })
+    writeFileSync(join(dataDir, 'log', '2026', DAY, 'iphone-a1b2c3.jsonl'), `${JSON.stringify({ id: 'ph-0', c: 'iphone-a1b2c3', n: 0, t: at, l: at, v: 1, day: DAY, dom: 'timer', k: 'question.seen', at, question: 'x', how: 'main' })}\n`)
+    mkdirSync(join(dataDir, '.presence'), { recursive: true })
+    const from = placeLogical(addDays(DAY, 1), 8 * 60) + 24 * H
+    const phone = (state: string, writtenAt: number) => JSON.stringify({ format: 1, computer: 'iphone-a1b2c3', name: 'iPhone', device: 'phone', appVersion: '0.9.0', rulesVersion: RULES_VERSION + 1, versions: [], phonePresence: from, lastPresence: null, lastUse: from, state, seenLeader: 'pca', settled: true, lastEvents: { [DAY]: 0 }, writtenAt })
+    // Fresh through the checks, after the day's end, its last event of the day visible: only its newer rules hold the freeze.
+    writeFileSync(join(dataDir, '.presence', 'iphone-a1b2c3.json'), phone('used', from))
+    expect(await checks(m, from, 6)).toEqual([])
+    // Off the foreground it counts as closed – a closed device with newer rules never holds the freeze (D163).
+    writeFileSync(join(dataDir, '.presence', 'iphone-a1b2c3.json'), phone('idle', from + 7 * 60_000))
+    expect(await checks(m, from + 7 * 60_000, 4)).toEqual([DAY])
+  })
+
+  it('telefon, który przestał odświeżać obecność na pierwszym planie (iOS go uśpił), liczy się jak zamknięty – czeka tylko na jego ostatnie zdarzenie, nie 72 h (T4028)', async () => {
+    const m = await workedDay(DAY)
+    mkdirSync(join(dataDir, 'log', '2026', DAY), { recursive: true })
+    writeFileSync(join(dataDir, 'log', '2026', DAY, 'iphone-a1b2c3.jsonl'), `${JSON.stringify({ id: 'ph-0', c: 'iphone-a1b2c3', n: 0, t: placeLogical(DAY, 9 * 60), l: placeLogical(DAY, 9 * 60), v: 1, day: DAY, dom: 'meta', k: 'presence.first', at: placeLogical(DAY, 9 * 60) })}
+`)
+    mkdirSync(join(dataDir, '.presence'), { recursive: true })
+    const at = placeLogical(DAY, 20 * 60)
+    writeFileSync(join(dataDir, '.presence', 'iphone-a1b2c3.json'), JSON.stringify({ format: 1, computer: 'iphone-a1b2c3', name: 'iPhone', device: 'phone', appVersion: '0.7.0', rulesVersion: 1, versions: [], phonePresence: at, lastPresence: null, lastUse: null, state: 'used', seenLeader: 'pca', settled: true, lastEvents: { [DAY]: 0 }, writtenAt: at }))
+    expect(await checks(m, placeLogical(addDays(DAY, 1), 8 * 60) + 24 * H, 12)).toEqual([DAY])
+    expect((await freezes(m.folder))[0]).toMatchObject({ how: 'ready', missing: [] })
   })
 
   it('dzień, którego okno minęło, gdy żaden komputer nie działał (tydzień przerwy), zamraża się przy powrocie', async () => {

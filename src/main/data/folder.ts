@@ -16,7 +16,7 @@ import { writeFileAtomic } from '../datastore/atomic'
 import type { ComputerRow, RemovedItem, RemovedList, SearchCorpus } from '@shared/api'
 import { EventClock, type ClockSources } from '@shared/data/clock'
 import { inverseEdit, sameContentAs, setAt, type MergeConflict } from '@shared/data/merge'
-import { classify, paths, ID_COLLECTIONS } from '@shared/data/paths'
+import { classify, historyKey, isPhoneCopy, paths, ID_COLLECTIONS } from '@shared/data/paths'
 import { readLogText } from '@shared/data/logText'
 import { dayBlocks, dayRaw, isRaw as isPlainRecord } from '@shared/data/dayEdits'
 import { REMOVED_KINDS, REMOVED_MS, removalMarks, removedWith, restoredDay, type DayRemoval } from '@shared/data/removed'
@@ -70,9 +70,9 @@ import type { CsvDay } from '@shared/engine/csv'
 import { changeOrder, isDayTypeId, settingsOn, type DayTypeId, type SettingsChange } from '@shared/model/settings'
 import { sessionsMoved } from '@shared/model/sessionMigration'
 import { daySettings, snapshotSettings } from '@shared/model/templateSessions'
-import { decideLeader, minuteGate, SILENT_MS, soundComputer, type LeaderDecision, type Peer } from '@shared/sync/leader'
+import { decideLeader, minuteGate, phoneSilent, SILENT_MS, soundComputer, type LeaderDecision, type Peer } from '@shared/sync/leader'
 import type { SyncState } from '@shared/sync/syncLines'
-import type { Presence } from '@shared/sync/presence'
+import { countsClosed, deviceName, deviceOf, PRESENCE_IDLE_EVERY_MS, type Device, type Presence } from '@shared/sync/presence'
 import { Settle, type SettleReason } from '@shared/sync/settle'
 import { logicalDayOf } from '@shared/time/day'
 import { addDays, isIsoDate } from '@shared/time/zone'
@@ -80,7 +80,7 @@ import { EditQueue, type Outcome, type QueuedEdit } from './editQueue'
 import { sessionFixEdits, sessionMoveEdits } from './sessionMove'
 import { EventLog, type DayRead, type EventDraft } from './eventLog'
 import { isRootGone, rootGuarded, type DataFs } from './fsio'
-import { RecordHistory } from './history'
+import { HISTORY_AWAY, NO_REMOTE_HISTORY, PHONE_COPY_LATER, RecordHistory } from './history'
 import { PresenceStore, stillForgotten } from './presenceStore'
 import { RecordStore } from './records'
 import { nodeAttachmentFiles, type AttachmentFiles } from './attachments'
@@ -90,6 +90,23 @@ import { mapLimit } from '../datastore/concurrency'
 export const OBSERVE_EVERY_MS = 5 * 60_000
 /** The leader looks for attachments to delete this often (T806). */
 export const ATTACHMENT_SWEEP_MS = 60 * 60_000
+
+/** How long the window may still say that a phone's change of a record gone from the data folder went to its history (D889). */
+export const PHONE_KEPT_MS = 10 * 60_000
+
+/**
+ * A phone's copy (`-IPHONE-`) of a record never seen here whose file is missing (T4714) waits this long for the file, then its change
+ * goes to the record's history all the same (D889, T4727) – counted only while this computer is settled, the OneDrive process runs
+ * and OneDrive is seen bringing files here (`PHONE_COPY_DELIVERY_MS`, T4753); otherwise counted again from the next look.
+ */
+export const PHONE_COPY_WAIT_MS = 10 * 60_000
+
+/**
+ * OneDrive brings files here while another device's presence file was seen changing within this long (T4753): a device on refreshes it
+ * at least every `PRESENCE_IDLE_EVERY_MS`, plus a minute on the way. Without one (offline, OneDrive paused, nobody else on) a phone's
+ * copy waits on – it stays in the folder, nothing is lost.
+ */
+export const PHONE_COPY_DELIVERY_MS = PRESENCE_IDLE_EVERY_MS + 60_000
 
 /** What the main window may write to a day's log, and what each concerns (spec „Każde zdarzenie podaje, czego dotyczy”). */
 const USER_EVENTS: Record<string, Domain> = {
@@ -304,6 +321,14 @@ export interface FolderOptions {
    * live when this computer judges whether you are at it for a regeneration's end (R1, T3299). None – unknown: it writes none.
    */
   idleSeconds?: () => number
+  /**
+   * The device this folder is opened on (T4001; default – a PC): the phone's host opens it as „phone” – its presence says so (`device`), and
+   * it is never a presence at the computer (D809): no observation, no input outside the app, no presence at a regeneration's zero; yet an
+   * action of yours on it writes the first presence of the day (`noteFirstPresence`, D822: a day with your presence). It leads only on the
+   * foreground with no PC present (D805) – the host keeps its state „used” while it is there (`noteInput`) and leaves it with `noteIdle` and a
+   * write of the presence (after the log – the presence never names an event the folder's log lacks, T4045).
+   */
+  device?: Device
 }
 
 export interface CheckResult {
@@ -494,6 +519,12 @@ export class DataFolder {
   private lastCopyScan = 0
   /** Conflict copies with fields different on both sides (copy → the file and the fields). */
   readonly copyConflicts = new Map<string, { canonical: string; conflicts: MergeConflict[] }>()
+  /** Phones' changes of records gone from the data folder, kept in their history (D889): for the window's notice, `PHONE_KEPT_MS`. */
+  private readonly phoneKept: Array<{ rel: string; at: number }> = []
+  /** Phones' copies waiting here for their record's file (T4727): copy → since when (this run, while settled – `PHONE_COPY_WAIT_MS`). */
+  private readonly phoneWaits = new Map<string, number>()
+  /** When this run last saw another device's presence file change (T4753): OneDrive brings files here – `PHONE_COPY_DELIVERY_MS`. */
+  private deliveredAt: number | null = null
   /** The files of each day a freeze waits on: what they held at the last look and since when (spec: quiet for 1 min). */
   private readonly dayQuiet = new Map<string, { sig: string; since: number }>()
   /** Days known frozen (never read again for the freeze), and days whose freeze failed – tried again after this. */
@@ -539,13 +570,23 @@ export class DataFolder {
   /** When the leader last looked for attachments to delete (T806). */
   private lastAttachmentSweep: number | null = null
 
+  /** The device this folder is opened on (`FolderOptions.device`). */
+  readonly device: Device
+  /** A PC: its observation, input and use count as presence at the computer – never on the phone (D809). */
+  private get atComputer(): boolean {
+    return this.device === 'pc'
+  }
+
   private constructor(private readonly o: FolderOptions) {
     this.rulesVersion = o.rulesVersion ?? RULES_VERSION
+    this.device = o.device ?? 'pc'
     const restored = EventLog.readJournal(o.stateDir)
     this.clock = new EventClock(o.clock, { lastN: restored.lastN, lastL: restored.lastL })
     const now = () => this.clock.now()
     this.log = new EventLog({ fs: o.fs, dataDir: o.dataDir, stateDir: o.stateDir, computer: o.computer, clock: this.clock, rulesVersion: this.rulesVersion })
     this.history = new RecordHistory({ fs: o.fs, dataDir: o.dataDir, computer: o.computer, now })
+    // A phone keeps no history of its own (D837): until its host gives OneDrive's, none is known nor fetched (never „none”).
+    if (this.device === 'phone') this.history.remote = NO_REMOTE_HISTORY
     this.records = new RecordStore({
       fs: o.fs,
       dataDir: o.dataDir,
@@ -588,7 +629,8 @@ export class DataFolder {
         power: null,
         seenLeader: null,
         settled: false,
-        lastEvents: {}
+        lastEvents: {},
+        device: this.device
       }
     )
   }
@@ -601,8 +643,11 @@ export class DataFolder {
     const now = f.clock.now()
     await f.continueOwnNumbers(logicalDayOf(now))
     f.settle.begin('start', now)
-    if (o.previousRun && !o.previousRun.clean) f.append({ day: logicalDayOf(o.previousRun.lastAt), dom: 'meta', k: 'observe.to', at: o.previousRun.lastAt, why: 'crash' })
-    f.append({ day: logicalDayOf(now), dom: 'meta', k: 'observe.from', at: now, why: 'start' })
+    // The observation is the computer's (D809): a phone writes none.
+    if (f.atComputer) {
+      if (o.previousRun && !o.previousRun.clean) f.append({ day: logicalDayOf(o.previousRun.lastAt), dom: 'meta', k: 'observe.to', at: o.previousRun.lastAt, why: 'crash' })
+      f.append({ day: logicalDayOf(now), dom: 'meta', k: 'observe.from', at: now, why: 'start' })
+    }
     f.awakeSince = now
     f.lastObserve = now
     for (const e of f.log.ownEvents(logicalDayOf(now))) if (e.k === 'presence.first') f.firstPresence.add(e.day)
@@ -667,8 +712,18 @@ export class DataFolder {
     return e
   }
 
-  /** Input at this computer (from the helper): presence, and outside the app also use; the first of the day is logged. */
-  noteInput(at: number, outsideApp: boolean): void {
+  /**
+   * Input at this computer (from the helper): presence, and outside the app also use; the first of the day is logged. On the phone – the app
+   * on the foreground (its host): its presence first (what leading and freezing read), then – only for an action of yours (`firstPresence`,
+   * default; the host's refresh of „used”, its opening and return to the front pass false) – the first presence of the day (`noteFirstPresence`,
+   * D822); no use, no reading for a zero (D809 – no energy, regeneration nor activity of a computer). `firstPresence` – the phone's alone.
+   */
+  noteInput(at: number, outsideApp: boolean, opts: { firstPresence?: boolean } = {}): void {
+    if (!this.atComputer) {
+      this.presence.update({ lastPresence: at, state: 'used' })
+      if (opts.firstPresence ?? true) this.noteFirstPresence(at)
+      return
+    }
     const day = logicalDayOf(at)
     if (!this.firstPresence.has(day)) {
       this.firstPresence.add(day)
@@ -678,6 +733,23 @@ export class DataFolder {
     // R1: a reading for the presence at a regeneration's zero (`regenPresent`) – the input's instant in the clock of events (review r4: `at` is
     // the system's wall clock, the folder's clock may differ by a change of it).
     this.reading(this.clock.now(), this.clock.now() - Math.max(0, this.o.clock.wall() - at))
+  }
+
+  /**
+   * The phone (D822): an action of yours on it (its host's touch) – the first presence of the day, once per logical day (a day you acted on
+   * the phone is a day with your presence: the ritual, the freeze, the summaries, the window of corrections, „Reakcja na rezerwę” – D825;
+   * every version reads it so). A journal that cannot be written now: logged, never thrown (the action goes on), the day not taken as
+   * written – the next action tries again.
+   */
+  noteFirstPresence(at: number): void {
+    const day = logicalDayOf(at)
+    if (this.firstPresence.has(day)) return
+    try {
+      this.append({ day, dom: 'meta', k: 'presence.first', at })
+      this.firstPresence.add(day)
+    } catch (e) {
+      this.o.log?.('warn', `pierwsza obecność dnia ${day} niezapisana – zapisze ją następne działanie (${String(e)})`)
+    }
   }
 
   /**
@@ -737,9 +809,9 @@ export class DataFolder {
       // R1 (review r4): the readings before the sleep (in the clock before the rebase) are gone; an input before it is no presence after it.
       this.readings = []
       if (sleptFrom != null) this.sleptAt = Math.max(this.sleptAt, sleptFrom)
-      if (this.observing && sleptFrom != null) this.append({ day: logicalDayOf(sleptFrom), dom: 'meta', k: 'observe.to', at: sleptFrom, why: 'suspend' })
+      if (this.atComputer && this.observing && sleptFrom != null) this.append({ day: logicalDayOf(sleptFrom), dom: 'meta', k: 'observe.to', at: sleptFrom, why: 'suspend' })
       if (!this.observing || sleptFrom != null) {
-        this.append({ day: logicalDayOf(now), dom: 'meta', k: 'observe.from', at: now, why: 'resume' })
+        if (this.atComputer) this.append({ day: logicalDayOf(now), dom: 'meta', k: 'observe.from', at: now, why: 'resume' })
         this.observing = true
         this.awakeSince = now
       }
@@ -755,7 +827,7 @@ export class DataFolder {
   suspend(): void {
     if (!this.observing) return
     const now = this.clock.now()
-    this.append({ day: logicalDayOf(now), dom: 'meta', k: 'observe.to', at: now, why: 'suspend' })
+    if (this.atComputer) this.append({ day: logicalDayOf(now), dom: 'meta', k: 'observe.to', at: now, why: 'suspend' })
     this.observing = false
     this.sleptAt = now
     this.readings = []
@@ -1422,7 +1494,10 @@ export class DataFolder {
       this.peers = await this.presence.scan()
       this.peersScanned = true
       for (const p of this.peers) {
-        if (this.lastSeenPeers.get(p.presence.computer) !== p.fileSeenAt) this.settle.changeSeen(now)
+        const before = this.lastSeenPeers.get(p.presence.computer)
+        if (before !== p.fileSeenAt) this.settle.changeSeen(now)
+        // Seen changing in this run (not the first read): OneDrive brings files here now (T4753).
+        if (before != null && before !== p.fileSeenAt) this.deliveredAt = now
         this.lastSeenPeers.set(p.presence.computer, p.fileSeenAt)
         if (now - p.fileSeenAt < SILENT_MS) this.freshSeen.add(p.presence.computer)
       }
@@ -1462,7 +1537,7 @@ export class DataFolder {
     const settled = this.settle.settled(now)
     this.leader = decideLeader({
       now,
-      self: { computer: this.o.computer, rulesVersion: this.rulesVersion, crashed: this.ownVersionCrashed, lastPresence: this.presence.own.lastPresence, oneDriveRunning: this.o.oneDriveRunning() },
+      self: { computer: this.o.computer, rulesVersion: this.rulesVersion, crashed: this.ownVersionCrashed, lastPresence: this.presence.own.lastPresence, oneDriveRunning: this.o.oneDriveRunning(), device: this.device, state: this.presence.own.state },
       peers: this.peers,
       current: this.current,
       currentClaimed: this.leader.claimed
@@ -1568,7 +1643,7 @@ export class DataFolder {
     }
     // D550: frozen days „Zastosuj” changed that could not be graded again then (T1952) – on any computer that wrote them, once settled.
     if (settled && read?.complete && !read.ahead) await this.regradeDue(now, stale).catch((e) => problems.push(`ocena od nowa: ${String(e)}`))
-    if (now - this.lastObserve >= OBSERVE_EVERY_MS) {
+    if (this.atComputer && now - this.lastObserve >= OBSERVE_EVERY_MS) {
       this.append({ day, dom: 'meta', k: 'observe.alive', at: now })
       this.lastObserve = now
     }
@@ -1669,7 +1744,6 @@ export class DataFolder {
     const from = await this.ritualDay()
     if (from == null) return []
     const today = logicalDayOf(now)
-    const mayFreeze = this.mayFreeze(settled, now)
     const out: string[] = []
     // The computers that wrote in the last 7 days, and the days' inputs of the game: once per check, only when a day is
     // due (the first due day is the earliest – the inputs cover every later one).
@@ -1683,6 +1757,8 @@ export class DataFolder {
       try {
         const read = await this.log.readDay(day)
         if (!read.complete) continue
+        // Per day: a phone counts in the rules' versions only on a day it wrote to (T4033).
+        const mayFreeze = this.mayFreeze(settled, now, read.lastByComputer)
         const freezes = read.events.filter((e) => isKnown(e) && e.k === 'day.freeze')
         if (freezes.some((e) => e.v >= this.rulesVersion)) {
           this.frozenDays.add(day)
@@ -1727,7 +1803,11 @@ export class DataFolder {
         writers ??= this.writerIds(today)
         // A computer forgotten in the settings is not waited for (spec „zamrażanie przestaje na niego czekać”).
         const ids = new Set([...(await writers), ...Object.keys(read.lastByComputer)].filter((id) => id === this.o.computer || !this.presence.isForgotten(id)))
-        const computers = [...ids].map((id) => ({ id, self: id === this.o.computer, presence: this.peers.find((p) => p.presence.computer === id)?.presence ?? null, visibleLast: read.lastByComputer[id] ?? -1 }))
+        const computers = [...ids].map((id) => {
+          const peer = this.peers.find((p) => p.presence.computer === id)
+          // A phone gone silent on the foreground counts as closed (`phoneSilent`, T4028).
+          return { id, self: id === this.o.computer, presence: peer?.presence ?? null, visibleLast: read.lastByComputer[id] ?? -1, phoneSilent: !!peer && phoneSilent(peer, now, this.o.oneDriveRunning()) }
+        })
         // No conflict copies in the files its grade reads – the log, the day's and the next day's file, rd.json, the
         // templates and the plan of lectures – until you answer them (spec „Ocena dnia”, A2-03); after 72 h it freezes
         // without waiting, as with the log's copies.
@@ -2496,11 +2576,14 @@ export class DataFolder {
 
   /**
    * The leader, settled, with rules not older than the newest without a crash among the computers awake (as in the rules
-   * of leading: a closed or long-silent computer with newer rules never stops the freezing, spec D163).
+   * of leading: a closed or long-silent computer with newer rules never stops the freezing, spec D163) – of `day`, whose log names the last
+   * event of each computer (`wrote`). A PC leading counts a phone only when it wrote events that day (T4033): beside a PC phones have no rules
+   * newer for leading (`decideLeader`, T4026), yet an older version never freezes by its old rules a day a newer one wrote to (gra.md).
    */
-  private mayFreeze(settled: boolean, now: number): boolean {
+  private mayFreeze(settled: boolean, now: number, wrote: Readonly<Record<string, number>>): boolean {
     if (!this.leader.iLead || !settled) return false
-    const awake = this.peers.filter((p) => p.presence.state !== 'closed' && now - p.fileSeenAt < SILENT_MS)
+    const counts = (p: Peer) => this.device === 'phone' || deviceOf(p.presence) === 'pc' || (wrote[p.presence.computer] ?? -1) >= 0
+    const awake = this.peers.filter((p) => !countsClosed(p.presence) && now - p.fileSeenAt < SILENT_MS && counts(p))
     const versions = [{ v: this.rulesVersion, crashed: this.ownVersionCrashed }, ...awake.map((p) => ({ v: p.presence.rulesVersion, crashed: p.crashed }))]
     const sane = versions.filter((x) => !x.crashed)
     return this.rulesVersion >= Math.max(...(sane.length ? sane : versions).map((x) => x.v))
@@ -2545,10 +2628,10 @@ export class DataFolder {
    *   that woke it) never counts.
    * The reading now (`idleSeconds`) is one of them. Judged and kept once a reading at the zero tells it, or `REGEN_SAMPLE_MS` after it – the
    * writer, its bar, its questions and `answer` agree. False while it would write none (not kept): another computer's clock far ahead
-   * (`dayAhead`), the folder not there.
+   * (`dayAhead`), the folder not there. Never on the phone: it is no presence at the computer (D809).
    */
   regenPresent(zero: number): boolean {
-    if (this.dayAhead || this.rootGone) return false
+    if (!this.atComputer || this.dayAhead || this.rootGone) return false
     const known = this.presentAt.get(zero)
     if (known != null) return known
     const now = this.clock.now()
@@ -2653,7 +2736,7 @@ export class DataFolder {
     const events = [...((await this.log.readDay(addDays(day, -1)).catch(() => null))?.events ?? []), ...read.events]
     const today = logicalDayOf(now)
     for (let d = addDays(day, 1); d <= today; d = addDays(d, 1)) events.push(...((await this.log.readDay(d).catch(() => null))?.events ?? []))
-    return activityOf(events, dayStart(day), now, this.observing ? this.o.computer : null)
+    return activityOf(events, dayStart(day), now, this.atComputer && this.observing ? this.o.computer : null)
   }
 
   /**
@@ -3718,7 +3801,8 @@ export class DataFolder {
       }
       for (const c of copies) {
         seen.add(c.copy)
-        const r = await this.queue.exclusive(() => this.records.joinCopy(c.copy, c.canonical))
+        const r = await this.joinOne(c.copy, c.canonical)
+        if (r === 'waits') continue
         if (r.joined) this.copyConflicts.delete(c.copy)
         else if (r.conflicts.length) this.copyConflicts.set(c.copy, { canonical: c.canonical, conflicts: r.conflicts })
       }
@@ -3726,6 +3810,58 @@ export class DataFolder {
     // A question goes only when its folder was looked at and the copy is not there any more (joined, removed).
     const dirOf = (rel: string) => (rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/')) : '')
     for (const k of [...this.copyConflicts.keys()]) if (scanned.has(dirOf(k)) && !seen.has(k)) this.copyConflicts.delete(k)
+    for (const k of [...this.phoneWaits.keys()]) if (scanned.has(dirOf(k)) && !seen.has(k)) this.phoneWaits.delete(k)
+  }
+
+  /**
+   * One conflict copy joined into its file in a turn of the queue (`answer` – your answer to its question; the joining and
+   * the answer the same way, T4713). A phone decides in that turn whether the file is there (T4715 – a change of the sync laid
+   * between a look outside the turn and the turn would go unseen): missing – its own copy (`-IPHONE-`, D885) waits for a
+   * computer to keep it in the history (D889); another copy waits for the record's history fetched from OneDrive now (D837,
+   * outside the turn – the fetch takes one), then a second turn decides again. 'waits' – not joined now (no connection, its
+   * own copy), tried again later. A phone's change kept in the history (`kept`) is said by the window (D889). A computer: a phone's
+   * copy of a record never seen here waits for its file (`waits`, T4714) at most `PHONE_COPY_WAIT_MS` of this computer settled with
+   * the OneDrive process running and OneDrive bringing files (`PHONE_COPY_DELIVERY_MS`, T4753, T4756; counted from the first such look –
+   * `phoneWaits`), then the leader keeps it in the history all the same (T4727, T4754).
+   */
+  private async joinOne(copy: string, canonical: string, answer?: (c: MergeConflict) => 'mine' | 'theirs'): Promise<Awaited<ReturnType<RecordStore['joinCopy']>> | 'waits'> {
+    const now = this.clock.now()
+    const delivering = this.deliveredAt != null && now - this.deliveredAt < PHONE_COPY_DELIVERY_MS
+    // The process's last answer, as the settling counts it (T4756) – not the lagging `oneDriveRunning`.
+    const counts = this.device !== 'phone' && (this.o.oneDriveProcess ?? this.o.oneDriveRunning)() && this.settle.settled(now) && delivering
+    const since = this.phoneWaits.get(copy)
+    // Only the leader keeps it after the wait (T4754): every computer looks at the copies – two would put the change in the history twice.
+    // Another keeps waiting (its count goes on) – the copy is gone once the leader's removal comes, or it keeps it on taking the lead.
+    const waited = counts && this.leader.iLead && since != null && now - since >= PHONE_COPY_WAIT_MS
+    const turn = (fetched: boolean) =>
+      this.queue.exclusive(async () => {
+        if (this.device === 'phone' && (await this.records.read(canonical)).status === 'missing') {
+          if (isPhoneCopy(copy)) return 'waits' as const
+          if (!fetched) return 'fetch' as const
+        }
+        return this.records.joinCopy(copy, canonical, answer, waited)
+      })
+    let r = await turn(false)
+    if (r === 'fetch') {
+      const k = classify(canonical)
+      // Not fetched now – also the fetch's own error (the phone's sync ending, T4805): it waits, tried again later.
+      if (!k || !(await this.history.fetched(historyKey(k).kind, historyKey(k).id, true).catch(() => false))) return 'waits'
+      r = await turn(true)
+    }
+    if (r === 'fetch' || r === 'waits') return 'waits'
+    if (r.waits) {
+      // Not settled, OneDrive not running: the wait starts again from the next look that counts.
+      if (!counts || since == null) this.phoneWaits.set(copy, now)
+      return 'waits'
+    }
+    this.phoneWaits.delete(copy)
+    if (r.kept) {
+      this.phoneKept.push({ rel: canonical, at: this.clock.now() })
+      // Said by what decided (T4757): the wait over, or the record known to have been here (also when the wait was over then).
+      if (r.kept === 'waited') this.o.log?.('warn', `kopia z telefonu ${copy}: pliku rekordu nie było w folderze danych przez ${PHONE_COPY_WAIT_MS / 60_000} min – zmiana w historii (D889, T4727)`)
+      else this.o.log?.('info', `kopia z telefonu ${copy}: rekordu nie ma w folderze danych – zmiana w historii (D889)`)
+    }
+    return r
   }
 
   /**
@@ -3733,9 +3869,12 @@ export class DataFolder {
    * days ago or more – its folder attachments/<id>/ first, then the record (its last version stays in the history). A
    * listing that fails deletes nothing (unknown is never empty); a record that cannot be read now, is broken, or has an
    * edit of this computer still in the queue („Cofnij”) is left; each is read again before it goes, beside the queue
-   * (`queue.exclusive`). Answers how many went.
+   * (`queue.exclusive`). Answers how many went. Only a computer sweeps (P-18): a phone that leads (D805) has the files only on
+   * demand (T4063) – a folder it cannot see would be „removed” while its file stays on OneDrive with no record for good; record
+   * and file stay both until a computer leads.
    */
   async attachmentSweep(now = this.clock.now(), problems: string[] = []): Promise<number> {
+    if (this.device === 'phone') return 0
     if (this.lastAttachmentSweep != null && now - this.lastAttachmentSweep < ATTACHMENT_SWEEP_MS) return 0
     const dir = ID_COLLECTIONS.attachment
     // Tried again in an hour also after a listing that failed (no warning every 15 s; 30 days are not counted to the minute).
@@ -3768,12 +3907,35 @@ export class DataFolder {
     return gone
   }
 
-  /** Your answer to a conflict copy: „mine” – the file's values, „theirs” – the copy's; then the copy goes. */
-  async resolveCopy(copyRel: string, choice: 'mine' | 'theirs'): Promise<void> {
+  /**
+   * The records whose file was gone from the data folder when a phone's change of them came (D889): kept in their history, said by
+   * the window once – those of the last `PHONE_KEPT_MS`.
+   */
+  keptFromPhone(now = this.clock.now()): Array<{ rel: string; at: number }> {
+    while (this.phoneKept.length && now - this.phoneKept[0]!.at > PHONE_KEPT_MS) this.phoneKept.shift()
+    return [...this.phoneKept]
+  }
+
+  /**
+   * Your answer to a conflict copy: „mine” – the file's values, „theirs” – the copy's; then the copy goes. Joined as `joinCopies`
+   * joins (`joinOne`, T4713): a phone without the history of a record whose file is gone now – `HISTORY_AWAY` (the question
+   * stays); its own copy of such a record waits for a computer – the question goes and the answer says so (`PHONE_COPY_LATER`,
+   * T4750; the next looks leave the waiting copy without one). Answers what the window says then (null – nothing).
+   */
+  async resolveCopy(copyRel: string, choice: 'mine' | 'theirs'): Promise<string | null> {
     const q = this.copyConflicts.get(copyRel)
-    if (!q) return
-    const r = await this.queue.exclusive(() => this.records.joinCopy(copyRel, q.canonical, () => choice))
+    if (!q) return null
+    const r = await this.joinOne(copyRel, q.canonical, () => choice)
+    if (r === 'waits') {
+      if (this.device === 'phone' && !isPhoneCopy(copyRel)) throw new Error(HISTORY_AWAY)
+      if (this.device === 'phone') {
+        this.copyConflicts.delete(copyRel)
+        return PHONE_COPY_LATER
+      }
+      return null
+    }
     if (r.joined) this.copyConflicts.delete(copyRel)
+    return null
   }
 
   /**
@@ -3782,9 +3944,10 @@ export class DataFolder {
    * the main process's own (the power of this computer).
    */
   syncState(now = this.clock.now()): Omit<SyncState, 'battery' | 'backupFailed'> {
-    const name = (p: Peer) => p.presence.name || p.presence.computer
+    const name = (p: Peer) => deviceName(p.presence)
     const oneDriveDown = !this.o.oneDriveRunning()
-    const awake = this.peers.filter((p) => p.presence.state !== 'closed')
+    // A phone off the foreground is silent as one closed (D805) – also one gone silent on it (`phoneSilent`, T4028): never „Brak zmian z iPhone”.
+    const awake = this.peers.filter((p) => !countsClosed(p.presence) && !phoneSilent(p, now, !oneDriveDown))
     return {
       oneDriveDown,
       sharedWith: oneDriveDown && this.leader.iLead ? awake.map(name) : [],
@@ -3799,37 +3962,45 @@ export class DataFolder {
     }
   }
 
-  /** The bar's tones play here (spec „Włączony dźwięk gra na jednym komputerze”, A8-04); `recorders` – recording a lecture now. */
-  soundHere(recorders: readonly string[], now = this.clock.now()): boolean {
-    return soundComputer({ now, self: { computer: this.o.computer, lastPresence: this.presence.own.lastPresence, soundPresence: this.presence.own.soundPresence }, peers: this.peers, leader: this.leader.leader, recorders, oneDriveRunning: this.o.oneDriveRunning() }) === this.o.computer
+  /**
+   * The bar's tones play here (spec „Włączony dźwięk gra na jednym komputerze”, A8-04); `recorders` – recording a lecture now.
+   * `asUsed` – this phone counted as in use whatever its state (the notices planned for iOS, given as it leaves the foreground:
+   * they ring while it lies locked unless a computer present has the sound – D806, D819; P-4).
+   */
+  soundHere(recorders: readonly string[], now = this.clock.now(), opts: { asUsed?: boolean } = {}): boolean {
+    const own = this.presence.own
+    const state = opts.asUsed ? 'used' : own.state
+    return soundComputer({ now, self: { computer: this.o.computer, lastPresence: own.lastPresence, soundPresence: own.soundPresence, device: this.device, state }, peers: this.peers, leader: this.leader.leader, recorders, oneDriveRunning: this.o.oneDriveRunning() }) === this.o.computer
   }
 
   /**
    * The computers for the settings (A3-13): this one first, then every other that wrote a presence – when this computer
    * last saw its file change (its own clock), its state, whether it is forgotten, its „last presence” (kept when it is
-   * forgotten: a change of it means it is used again).
+   * forgotten: a change of it means it is used again), its device (a phone named „iPhone”, D800).
    */
-  async computerList(): Promise<ComputerRow[]> {
+  async computerList(now = this.clock.now()): Promise<ComputerRow[]> {
     const own = this.presence.own
     // As you see rd.json – your „Zapomnij” shows at once, before the folder holds it.
     const forgotten = rdFrom(await this.recordView(paths.settings).catch(() => undefined)).forgotten
+    const oneDrive = this.o.oneDriveRunning()
     return [
-      { id: this.o.computer, name: this.o.computerName, self: true, seenAt: null, state: own.state, forgotten: false, lastPresence: own.lastPresence },
+      { id: this.o.computer, name: deviceName({ name: this.o.computerName, computer: this.o.computer, device: this.device }), self: true, seenAt: null, state: own.state, forgotten: false, lastPresence: own.lastPresence, device: this.device },
       ...this.presence.all().map((s) => {
         const f = forgotten[s.presence.computer]
-        return { id: s.presence.computer, name: s.presence.name || s.presence.computer, self: false, seenAt: s.fileSeenAt, state: s.presence.state, forgotten: !!f && stillForgotten(f.lastPresence, s.presence.lastPresence), lastPresence: s.presence.lastPresence }
+        // A phone gone silent – „w tle” only as this computer takes it so (with OneDrive running here, T4037).
+        return { id: s.presence.computer, name: deviceName(s.presence), self: false, seenAt: s.fileSeenAt, state: s.presence.state, forgotten: !!f && stillForgotten(f.lastPresence, s.presence.lastPresence), lastPresence: s.presence.lastPresence, device: s.presence.device ?? 'pc', phoneSilent: phoneSilent(s, now, oneDrive) }
       })
     ]
   }
 
   /**
    * The computers that wrote a presence, this one first (names as each computer calls itself); another computer present
-   * (not forgotten) carries the version of its app – the warning of a long note (D388) needs it.
+   * (not forgotten) carries the version of its app – the warning of a long note (D388) needs it. A phone: named „iPhone”, with its `device`.
    */
-  get computers(): Array<{ id: string; name: string; appVersion?: string }> {
+  get computers(): Array<{ id: string; name: string; appVersion?: string; device?: Device }> {
     // Forgotten ones too: their names stay in the history and on the lectures they record (A3-13 review).
-    const out: Array<{ id: string; name: string; appVersion?: string }> = [{ id: this.o.computer, name: this.o.computerName }]
-    for (const s of this.presence.all()) if (s.presence.computer !== this.o.computer) out.push({ id: s.presence.computer, name: s.presence.name || s.presence.computer, ...(s.forgotten ? {} : { appVersion: s.presence.appVersion }) })
+    const out: Array<{ id: string; name: string; appVersion?: string; device?: Device }> = [{ id: this.o.computer, name: deviceName({ name: this.o.computerName, computer: this.o.computer, device: this.device }), device: this.device }]
+    for (const s of this.presence.all()) if (s.presence.computer !== this.o.computer) out.push({ id: s.presence.computer, name: deviceName(s.presence), device: s.presence.device ?? 'pc', ...(s.forgotten ? {} : { appVersion: s.presence.appVersion }) })
     return out
   }
 
@@ -3882,14 +4053,14 @@ export class DataFolder {
     // Asked and then ended (or asked in every window): one line.
     if (!this.observing) return
     const now = this.clock.now()
-    this.append({ day: logicalDayOf(now), dom: 'meta', k: 'observe.to', at: now, why: 'system' }, { system: true })
+    if (this.atComputer) this.append({ day: logicalDayOf(now), dom: 'meta', k: 'observe.to', at: now, why: 'system' }, { system: true })
     this.observing = false
   }
 
   /** Closing the folder: the observation's end, the presence „closed”, everything written that can be. */
   async close(why: 'quit' | 'system' = 'quit'): Promise<void> {
     const now = this.clock.now()
-    this.append({ day: logicalDayOf(now), dom: 'meta', k: 'observe.to', at: now, why }, { system: why === 'system' })
+    if (this.atComputer) this.append({ day: logicalDayOf(now), dom: 'meta', k: 'observe.to', at: now, why }, { system: why === 'system' })
     if (why === 'system') return
     this.presence.update({ state: 'closed' })
     await this.log.flush()

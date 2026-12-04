@@ -4,6 +4,7 @@
  * with the numbers of the words, and the list under the categories' headings. The rows are `PoolRow`.
  */
 import { useMemo, useRef, useState } from 'react'
+import { useCompact } from '../../components/compact'
 import { hintValue, poolCount, type WizardDraft, type WizardItem } from '@shared/engine/costWizard'
 import { costNumber } from '@shared/model/blockCosts'
 import { POOLS, type Pool } from '@shared/model/categories'
@@ -34,6 +35,7 @@ export function AxisHeader({ scale }: { scale: WizardDraft['scale'] }) {
 }
 
 export function PoolStep({ pool, draft, items }: { pool: Pool; draft: WizardDraft; items: readonly WizardItem[] }) {
+  const compact = useCompact()
   const { hint } = useWizardStored()
   // D734 p. 2: what the events actually cost by the check-ins – a mark on each row's axis.
   const felt = useFeltCosts()
@@ -61,7 +63,7 @@ export function PoolStep({ pool, draft, items }: { pool: Pool; draft: WizardDraf
   }
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 px-8 py-3" data-testid="cost-wizard-tabs">
+      <div className="flex flex-wrap items-center gap-2 px-8 phone:px-3 py-3" data-testid="cost-wizard-tabs">
         {POOLS.map((p) => {
           const n = poolCount(items, draft, p)
           const on = p === pool
@@ -87,7 +89,7 @@ export function PoolStep({ pool, draft, items }: { pool: Pool; draft: WizardDraf
             setPinned([])
           }} aria-label="Pokaż" data-testid="cost-wizard-filter" />
       </div>
-      <div className="min-h-0 flex-1 overflow-auto px-8" ref={list} data-testid="cost-wizard-list">
+      <div className="min-h-0 flex-1 overflow-auto px-8 phone:px-3" data-hscroll="" ref={list} data-testid="cost-wizard-list">
         <div className="min-w-[760px]">
           <div className="grid grid-cols-[230px_minmax(300px,1fr)_56px_minmax(170px,240px)] items-end gap-x-4 px-2 pb-1.5 pt-1 text-[11px] text-muted">
             <span>Wydarzenie · typowy blok</span>
@@ -136,8 +138,8 @@ export function PoolStep({ pool, draft, items }: { pool: Pool; draft: WizardDraf
           )}
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2.5 border-t border-line px-8 pb-[18px] pt-3">
-        <span className="text-[12px] text-muted">Kliknij miejsce na osi wiersza albo przeciągnij kropkę · ← → o 1 · ↑ ↓ następne wydarzenie · Delete – zdejmij</span>
+      <div className="flex flex-wrap items-center gap-2.5 border-t border-line px-8 phone:px-3 pb-[18px] pt-3">
+        <span className="text-[12px] text-muted">{compact ? 'Dotknij miejsca na osi wiersza albo przeciągnij kropkę' : 'Kliknij miejsce na osi wiersza albo przeciągnij kropkę · ← → o 1 · ↑ ↓ następne wydarzenie · Delete – zdejmij'}</span>
         <span className="flex-1" />
         <button type="button" className="btn" onClick={() => goToStep(0)} data-testid="cost-wizard-patterns">
           Wzorce

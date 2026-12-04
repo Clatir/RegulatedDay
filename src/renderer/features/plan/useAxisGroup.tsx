@@ -17,6 +17,8 @@ import { runBlockGroup } from './groupRun'
 import type { TimelineItem } from './Timeline'
 import type { SourceBlock } from '@shared/engine/costSource'
 import { planSource } from './costSourceSave'
+import { useCompact } from '../../components/compact'
+import { holdSelect, PickBar, usePickMode } from '../../components/touchBars'
 
 /** What the hook needs of a tile of the axis. */
 export type AxisTile = Pick<TimelineItem, 'id' | 'startMin' | 'endMin' | 'cost' | 'movable' | 'dim'>
@@ -77,6 +79,9 @@ export function useAxisGroup(o: AxisGroupOptions): AxisGroup {
   const chosen = useMemo(() => sel.selected.flatMap((id) => (tiles.has(id) ? [tiles.get(id)!] : [])), [sel.selected, tiles])
   const summary = useMemo(() => blockSummary(chosen, o.energy), [chosen, o.energy])
   const [menu, setMenu] = useState<{ ids: readonly string[]; at: { x: number; y: number } } | null>(null)
+  // The phone (TEL6): „Zaznacz” of the menu – a tap then adds or takes off a block (the phone's Ctrl+click), the bar at the bottom says the selection.
+  const compact = useCompact()
+  const pick = usePickMode(o.scope, sel.clear)
   const removeTarget = sel.count >= 2 ? removeBlocksTarget(sel.count, () => runBlockGroup(o.view, [...sel.selected], { kind: 'remove' }, o.where)) : null
   // Stable while the screen's inputs are (the menu counts its entries again only when they change).
   const ctx: MenuCtx = useMemo(() => (o.judge ? { ...o.ctx, judge: o.judge } : o.ctx), [o.ctx, o.judge])
@@ -113,13 +118,17 @@ export function useAxisGroup(o: AxisGroupOptions): AxisGroup {
     sel,
     summary,
     line:
-      summary == null ? null : (
+      summary == null || pick.picking ? null : (
         <div className="text-[12px] text-muted" data-testid="axis-selection">
           {summary}
         </div>
       ),
     marked: sel.isSelected,
     onSelect: (id, mods) => {
+      if (pick.picking) {
+        sel.onItemClick(id, { ctrlKey: true, shiftKey: false })
+        return false
+      }
       if (!mods.ctrl && !mods.shift) return true
       sel.onItemClick(id, { ctrlKey: mods.ctrl, shiftKey: mods.shift })
       return false
@@ -128,8 +137,24 @@ export function useAxisGroup(o: AxisGroupOptions): AxisGroup {
     release: () => {
       if (count.current === 1) sel.clear()
     },
-    onContext: (id, at) => setMenu({ ids: [...sel.onItemContext(id)], at }),
+    // D870: a hold in the pick mode adds the block – the menu is for the whole selection.
+    onContext: (id, at) => setMenu({ ids: [...holdSelect(sel, id, pick.picking)], at }),
     removeTarget,
-    overlay: <BlockGroupMenu view={o.view} menu={menu} onClose={() => setMenu(null)} blocksOf={blocksOf} ctx={ctx} today={o.today} moveFrom={o.moveFrom} where={o.where} saveAs={o.saveAs === true} {...(o.view === 'today' ? { sources } : {})} />
+    overlay: (
+      <>
+        <BlockGroupMenu view={o.view} menu={menu} onClose={() => setMenu(null)} blocksOf={blocksOf} ctx={ctx} today={o.today} moveFrom={o.moveFrom} where={o.where} saveAs={o.saveAs === true} {...(o.view === 'today' ? { sources } : {})} {...(compact && !pick.picking ? { onPickMode: pick.start } : {})} />
+        {pick.picking && (
+          <PickBar
+            count={sel.count}
+            summary={summary}
+            onActions={() => setMenu({ ids: [...sel.selected], at: { x: 0, y: 0 } })}
+            onDone={() => {
+              pick.stop()
+              sel.clear()
+            }}
+          />
+        )}
+      </>
+    )
   }
 }

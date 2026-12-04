@@ -55,7 +55,8 @@ export function BlockGroupMenu({
   where,
   saveAs,
   copyWeeks,
-  sources
+  sources,
+  onPickMode
 }: {
   view: GroupView
   menu: { ids: readonly string[]; at: { x: number; y: number } } | null
@@ -74,6 +75,8 @@ export function BlockGroupMenu({
   copyWeeks?: boolean
   /** D657: the selected blocks as „Zapisz koszty na stałe w źródłach” reads them (their days, fields, tiles' costs); left out – no such entry. */
   sources?: (ids: readonly string[]) => readonly SourceBlock[]
+  /** The phone (TEL6): „Zaznacz” in the menu (after „Start” / „Usuń”, D869) – the screen's pick mode (a tap selects); left out – no such entry (a computer, the mode on already). */
+  onPickMode?: () => void
 }) {
   const [window, setWindow] = useState<Window | null>(null)
   // D657 (przegląd 2, uwaga 3): one write of the sources at a time – the entry is off („Zapisuję…”) until it is over.
@@ -98,9 +101,10 @@ export function BlockGroupMenu({
             ...(view === 'today' && where && 'date' in where && ctx.now
               ? {
                   finish: finishBlock,
-                  // D714: „Pauza” / „Wznów” of the tile alone – the bar's pause, the panel's start.
+                  // D714: „Pauza” / „Wznów” of the tile alone – the bar's pause, the panel's start; D869: „Start” – the panel's start too.
                   pause: pauseBlock,
                   resume: (id: string) => void startBlockNow(where.date, id),
+                  start: (id: string) => void startBlockNow(where.date, id),
                   happened: (ids: string[]) => void happenedByPlan(where.date, ids),
                   // D700: „Zakończ o…” – the hour checked against now read again; its line „Zakończono o HH:MM · Cofnij” over the axis.
                   finishAt: (id: string, text: string) => {
@@ -112,6 +116,7 @@ export function BlockGroupMenu({
                   }
                 }
               : {}),
+            ...(onPickMode ? { pick: onPickMode } : {}),
             ...(saveAs ? { saveAs: saveAsEntry(saveAsSource(view, menu.ids, where), (open) => setWindow({ kind: 'save', open })) } : {}),
             ...(sources && (view === 'today' || view === 'week') ? { sources: sourcesEntry(view, sources(menu.ids), savingSources, runSources) } : {}),
             ...(copyWeeks
@@ -126,7 +131,7 @@ export function BlockGroupMenu({
           })
         : [],
     // `where` by its value (`whereKey`): a screen may make the object anew at a render.
-    [menu, view, whereKey, ctx, blocksOf, saveAs, copyWeeks, sources, savingSources]
+    [menu, view, whereKey, ctx, blocksOf, saveAs, copyWeeks, sources, savingSources, onPickMode]
   )
   return (
     <>

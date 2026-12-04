@@ -14,6 +14,8 @@ export function HelpMark({ term }: { term: string }) {
       title={`Jak to działa: ${title}`}
       aria-label={`Jak to działa: ${title}`}
       data-testid={`help-${term}`}
+      // The phone: its tap area is 44 px (`phone.css`, `[data-hit]`), the mark stays small.
+      data-hit=""
       className="ml-1 inline-flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-full border border-line align-middle text-[10px] leading-none text-muted hover:border-lamp hover:text-lamp"
     >
       ?

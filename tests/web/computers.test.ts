@@ -35,3 +35,25 @@ describe('znacznik „dane z … sprzed …” w widoku dnia (A8-07)', () => {
     expect(freshnessText([row({ self: true })], now)).toBeNull()
   })
 })
+
+describe('telefon w liście komputerów (D816)', () => {
+  const ph = (o: Partial<ComputerRow> = {}) => row({ id: 'iphone-a1b2c3', name: 'iPhone', device: 'phone', ...o })
+
+  it('telefon poza pierwszym planem albo milczący od 10 min – „w tle”; na pierwszym planie – jak komputer; własny wiersz – „ten telefon”', () => {
+    for (const state of ['idle', 'disconnect', 'fewer']) expect(computerStatus(ph({ state }), now)).toBe('w tle')
+    expect(computerStatus(ph({}), now)).toBe('dane sprzed 40 s')
+    // On the foreground when last seen, its file unchanged for 10 min with OneDrive running here (`phoneSilent`): iOS suspended it before
+    // it said so – not „uśpiony”. Without OneDrive here (no `phoneSilent`) – as a PC, nobody is taken for asleep by this computer (T4037).
+    expect(computerStatus(ph({ seenAt: now - 11 * 60_000, phoneSilent: true }), now)).toBe('w tle')
+    expect(computerStatus(ph({ seenAt: now - 11 * 60_000, phoneSilent: false }), now)).toBe('uśpiony – brak zmian od 14:29')
+    expect(computerStatus(ph({ seenAt: now - 11 * 60_000 }), now)).toBe('uśpiony – brak zmian od 14:29')
+    expect(computerStatus(ph({ state: 'closed' }), now)).toBe('zamknięty')
+    expect(computerStatus(ph({ self: true }), now)).toBe('ten telefon')
+    expect(computerStatus(ph({ forgotten: true, state: 'idle' }), now)).toBe('zapomniany – nic na niego nie czeka')
+  })
+
+  it('znacznik „dane z …” pomija telefon w tle (jak zamknięty komputer)', () => {
+    expect(freshnessText([row({}), ph({ state: 'idle' })], now)).toBe('dane z PC B sprzed 40 s')
+    expect(freshnessText([ph({ seenAt: now - 90_000 })], now)).toBe('dane z iPhone sprzed 2 min')
+  })
+})

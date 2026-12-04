@@ -17,7 +17,7 @@ import { gridOf } from '@shared/engine/grid'
 import { dayStart, logicalDayOf, logicalMinuteOf, placeLogical } from '@shared/time/day'
 import { addDays, isIsoDate } from '@shared/time/zone'
 import { NO_POWER, type PowerNeed } from '@shared/engine/power'
-import type { VersionRun } from '@shared/sync/presence'
+import type { Device, VersionRun } from '@shared/sync/presence'
 import { LifeKeeper } from '../crash/lifeMarker'
 import { writePlan, PLAN_DAYS, type PlanBlock as GuardBlock } from '../update/files'
 import { InputTracker, SAMPLE_MS } from '../engine/input'
@@ -40,6 +40,8 @@ export interface ServiceOptions {
   computerName: string
   /** Windows' own id of this computer (its presence names it, A3-05). */
   windowsId?: string | null
+  /** The device (T4001; default – a PC): on the phone no gaps in input are written – it is no presence at the computer (D809). */
+  device?: Device
   appVersion: string
   runId: string
   holidays: HolidayLookup
@@ -133,11 +135,16 @@ export class DataService {
       idleSeconds: o.idleSeconds,
       appFocused: o.appFocused ?? (() => false),
       write: (d) => {
-        // Nothing is observed while the system sleeps or the session ends: no gaps are written then.
-        if (this.folder.isObserving) this.folder.append(d)
+        // Nothing is observed while the system sleeps or the session ends: no gaps are written then – nor ever on the phone (D809).
+        if (this.folder.isObserving && this.folder.device === 'pc') this.folder.append(d)
       },
-      presence: (at, outside) => this.folder.noteInput(at, outside),
-      idle: () => this.folder.noteIdle(),
+      // The phone's presence is its host's (T4011: in use while in front, idle in the background) – no input of a system to sample there.
+      presence: (at, outside) => {
+        if (this.folder.device === 'pc') this.folder.noteInput(at, outside)
+      },
+      idle: () => {
+        if (this.folder.device === 'pc') this.folder.noteIdle()
+      },
       computer: o.computer
     })
     this.scheduler = new Scheduler({
@@ -183,6 +190,7 @@ export class DataService {
       computer: o.computer,
       computerName: o.computerName,
       windowsId: o.windowsId ?? null,
+      ...(o.device ? { device: o.device } : {}),
       appVersion: o.appVersion,
       clock,
       holidays: o.holidays,
@@ -216,8 +224,8 @@ export class DataService {
     if (this.stopped) return
     try {
       this.tracker.sample()
-      // R1 (review r4): the same reading for the presence at a regeneration's zero – its heartbeat too.
-      this.folder.noteSample(this.o.idleSeconds())
+      // R1 (review r4): the same reading for the presence at a regeneration's zero – its heartbeat too (a computer's only, D809).
+      if (this.folder.device === 'pc') this.folder.noteSample(this.o.idleSeconds())
     } catch (e) {
       this.o.log('warn', 'próbka wejścia nie udała się', e)
     }
@@ -281,8 +289,10 @@ export class DataService {
       }
       // The guard's plan: at the start, every hour, at the change of the day and when this computer made the day.
       if (r.created || now - this.lastGuardPlan >= GUARD_PLAN_EVERY_MS) await this.refreshGuardPlan()
-      if (r.leader.iLead && r.settled) await this.backupIfDue(now)
-      if (now - this.lastExtraCopy >= BACKUP_EVERY_MS) {
+      // The backups are the computers' (T4020): the phone neither makes them nor looks at them (its mirror has no `backups/`).
+      const pc = this.folder.device === 'pc'
+      if (pc && r.leader.iLead && r.settled) await this.backupIfDue(now)
+      if (pc && now - this.lastExtraCopy >= BACKUP_EVERY_MS) {
         this.lastExtraCopy = now
         await this.copyToExtra().catch((e) => this.o.log('warn', 'kopia w dodatkowym miejscu nie powiodła się', e))
         await this.lookAtBackups()

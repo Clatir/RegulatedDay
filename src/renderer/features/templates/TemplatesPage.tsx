@@ -27,6 +27,8 @@ import { addDays } from '@shared/time/zone'
 import { UNDO_LINE_MS } from '@shared/widget'
 import { DateField, TextField } from '../../components/fields'
 import { HistoryButton } from '../../components/HistoryButton'
+import { useCompact } from '../../components/compact'
+import { PhonePanel } from '../../components/sheet'
 import { EmptyState, Field, Segmented, cx } from '../../components/ui'
 import { isSaved, saveRecord, storedAnswer, tryUpdateRecord, updateRecord, useData, type SaveAnswer, type SendState } from '../../store/data'
 import { useBusy } from '../../lib/busy'
@@ -71,6 +73,8 @@ import { losesText, winsText } from './clashText'
 import { freshAfter, removeTemplate, removeTemplateBlock, undoAddedBlock, undoTemplatePush } from './templateActions'
 
 export function TemplatesPage() {
+  // The phone (TEL5, T4260): the list or the thing opened from it, one at a time – „‹ Szablony” goes back.
+  const compact = useCompact()
   const templates = useData((s) => s.templates)
   const series = useData((s) => s.series)
   const seriesPlans = useData((s) => s.seriesPlans)
@@ -152,9 +156,10 @@ export function TemplatesPage() {
   }, [pick, listed])
   const current = templates.find((t) => t.id === selected) ?? null
   const currentSeriesRecord = listed.find((s) => s.id === selectedSeries) ?? null
+  const opened = current != null || currentSeriesRecord != null
   return (
-    <div className="flex min-h-0 flex-1" data-testid="templates">
-      <div className="flex w-[260px] shrink-0 flex-col gap-3 overflow-y-auto border-r border-line p-3">
+    <div className="flex min-h-0 flex-1" data-testid="templates" data-opened={compact && opened ? 'true' : undefined}>
+      <div className={cx('flex flex-col gap-3 overflow-y-auto p-3', compact ? (opened ? 'hidden' : 'w-full') : 'w-[260px] shrink-0 border-r border-line')} data-testid="templates-list">
         <button type="button" className="btn btn-accent" onClick={() => void create()} disabled={busy} data-testid="template-new">
           + Szablon
         </button>
@@ -222,7 +227,12 @@ export function TemplatesPage() {
           </button>
         )}
       </div>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className={cx('flex min-w-0 flex-1 flex-col', compact && !opened && 'hidden')}>
+        {compact && opened && (
+          <button type="button" className="btn m-3 mb-0 self-start" onClick={() => (currentSeriesRecord ? leave(() => openSeriesNow(null)) : setSelected(null))} data-testid="templates-back">
+            ‹ Szablony
+          </button>
+        )}
         {currentSeriesRecord ? (
           <SeriesEditor key={currentSeriesRecord.id} series={currentSeriesRecord} today={today} onClosed={() => leave(() => openSeriesNow(null))} onRemoved={() => openSeriesNow(null)} guard={rule} />
         ) : current ? (
@@ -237,6 +247,7 @@ export function TemplatesPage() {
 }
 
 function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved }: { template: Template; today: string; openBlock: string | null; onBlockOpened: () => void; onCopied: (id: string) => void; onRemoved: () => void }) {
+  const compact = useCompact()
   const { rd, lectures, routines, requests, templates } = useData()
   const view = useData((s) => s.view)!
   const clash = useMemo(() => templateClashes(templates, template), [templates, template])
@@ -447,7 +458,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
   useDeleteSelected(group.removeTarget ?? singleTarget)
 
   return (
-    <div className="flex min-h-0 flex-1" data-testid="template-editor">
+    <div className="relative flex min-h-0 flex-1" data-testid="template-editor">
       <div className="min-w-0 flex-1 overflow-y-auto p-4">
         <div className="flex max-w-[760px] flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -637,6 +648,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
       </div>
       {group.overlay}
       {block && (
+        <PhonePanel compact={compact}>
         <BlockEditor
           key={block.id}
           // D662 (T3098): a template's block is defined here.
@@ -682,6 +694,7 @@ function Editor({ template, today, openBlock, onBlockOpened, onCopied, onRemoved
             </button>
           }
         />
+        </PhonePanel>
       )}
     </div>
   )

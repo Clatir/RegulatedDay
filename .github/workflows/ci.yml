@@ -8,9 +8,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A pull request's newer push cancels its run under way. A push to the default branch never does (T4364): its run publishes
+# the release and then attaches the .ipa – cut between the two, the release would stay without its .ipa (a newer run does
+# not attach the .ipa of another commit, T4346). Its newer run waits (only the latest one waiting is kept).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -70,6 +73,9 @@ jobs:
       - run: npm run build
       - run: mkdir -p "$XDG_CONFIG_HOME"
       - run: xvfb-run -a npx playwright test
+      # The phone (D800): its web app in a browser the size of an iPhone (Chromium here, WebKit in the `ios` job).
+      - run: npx playwright install chromium
+      - run: npm run test:e2e-mobile
       - uses: actions/upload-artifact@v4
         if: failure()
         continue-on-error: true
@@ -217,3 +223,198 @@ jobs:
           name: e2e-zrzuty-windows
           path: test-results/
           retention-days: 3
+
+  # The iPhone's app (D800, D801): the same web app in Capacitor, an unsigned .ipa (AltStore signs it with the user's
+  # Apple ID – there is no Mac, this job is the only place it is built), started in the simulator; the phone's E2E in
+  # WebKit (the iPhone's engine). Like the Windows build: pull requests, the default branch and by hand.
+  ios:
+    name: Aplikacja na iPhone'a (.ipa, symulator, WebKit)
+    needs: [test, e2e, node-gate]
+    if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: npm
+      # No Electron on the Mac: the phone's build needs only the web tools.
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      # Capacitor 8 ships prebuilt frameworks: the newest Xcode of the runner.
+      - name: Newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
+          xcodebuild -version
+      - name: Phone's E2E in WebKit
+        run: |
+          npx playwright install webkit
+          npm run build:mobile:e2e
+          RD_PHONE_BROWSER=webkit npx playwright test -c playwright.mobile.config.ts
+      - name: Web app for the phone
+        run: |
+          # What the build below reads: ios-release judges the .ipa by this marker, not by the variable of its own moment (T4345).
+          mkdir -p dist
+          if echo "$VITE_RD_CLIENT_ID" | grep -Eiq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'; then echo ok > dist/client-id-ok; else echo no > dist/client-id-ok; fi
+          npm run build:mobile
+        env:
+          # The Azure app registration's client id built in (D807; optional – the user can type it): a variable of the repository.
+          VITE_RD_CLIENT_ID: ${{ vars.RD_CLIENT_ID }}
+      - run: npx cap sync ios
+      - name: Build the .ipa (unsigned – AltStore signs it)
+        # `shell: bash` = bash -eo pipefail: a failed xcodebuild is not hidden by `| tail` (T4460).
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="${{ github.run_number }}" build | tail -n 40
+          # The executable, not only the folder: a failed compile or link still leaves App.app with Info.plist and resources.
+          test -x build/ios/Build/Products/Release-iphoneos/App.app/App
+          mkdir -p dist/Payload
+          cp -R build/ios/Build/Products/Release-iphoneos/App.app dist/Payload/
+          (cd dist && zip -qry Regulated-Day.ipa Payload && rm -rf Payload && ls -l)
+      - name: Smoke test in the simulator (the app starts, its web app boots)
+        run: |
+          device=$(xcrun simctl list devices available -j | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const all=Object.entries(JSON.parse(s).devices).filter(([r])=>r.includes('iOS')).flatMap(([,d])=>d).filter(d=>/^iPhone/.test(d.name));process.stdout.write(all.at(-1)?.udid??'')})")
+          test -n "$device"
+          # Start booting the simulator in parallel with the simulator xcodebuild so cold Data Migration overlaps compilation.
+          (xcrun simctl boot "$device" || true) &
+          boot_pid=$!
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build | tail -n 20
+          wait "$boot_pid" || true
+          xcrun simctl bootstatus "$device" -b || xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" build/sim/Build/Products/Debug-iphonesimulator/App.app
+          # A debug build prints the web app's console (Capacitor): the boot line of src/mobile/main.tsx.
+          xcrun simctl launch --console-pty "$device" app.regulatedday.ios > sim-console.log 2>&1 &
+          launcher=$!
+          for i in $(seq 1 180); do
+            if grep -q RD_PHONE_BOOT_OK sim-console.log; then echo "booted after ${i}s"; break; fi
+            if [ "$i" -eq 60 ] && ! [ -s sim-console.log ]; then
+              xcrun simctl launch "$device" app.regulatedday.ios || true
+            fi
+            sleep 1
+          done
+          sleep 2
+          xcrun simctl io "$device" screenshot sim-start.png || true
+          xcrun simctl terminate "$device" app.regulatedday.ios || true
+          kill "$launcher" 2>/dev/null || true
+          tail -n 40 sim-console.log
+          grep -q RD_PHONE_BOOT_OK sim-console.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Regulated-Day-ipa-${{ github.sha }}
+          path: |
+            dist/Regulated-Day.ipa
+            dist/client-id-ok
+          if-no-files-found: error
+          # A re-run of all jobs (a client id set after the build) replaces the artifact of the first attempt.
+          overwrite: true
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: ios-symulator-${{ github.sha }}
+          path: |
+            sim-start.png
+            sim-console.log
+            test-results/
+          retention-days: 3
+
+  # The iPhone's app joins the release the Windows job published (D800, D801, T4340): `Regulated-Day.ipa` and its sum in
+  # `SHA256SUMS-ipa.txt`. The PC's update (parseReleases, SHA256SUMS.txt) reads its three files by name, so this job never
+  # touches them: no SHA256SUMS.txt rewrite, no --clobber on anything of the PC's (T4344). The AltStore source (`altstore.json`)
+  # lives apart, in the release with the fixed tag `altstore` – a prerelease, which the PC's update skips and "latest" never
+  # is (T4345) – and is replaced only after the .ipa is attached; its downloadURL points at the .ipa of v<version>. Not every
+  # push publishes: the job attaches only to a version that is released, whose tag is this commit and which has no .ipa yet
+  # (T4346); a re-run of the workflow attaches a missed one and repairs a missed source.
+  ios-release:
+    name: Wydanie – plik .ipa i źródło AltStore
+    needs: [windows, ios]
+    if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+      - uses: actions/download-artifact@v4
+        with:
+          name: Regulated-Day-ipa-${{ github.sha }}
+          path: dist
+      - name: Attach to v<version>
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+
+          # Assets of a release, one name per line. Return 3 = "release not found" (nothing to do); any other failure of gh is an error.
+          release_assets() {
+            local out
+            if out=$(gh release view "$1" --json assets -q '.assets[].name' 2>&1); then printf '%s\n' "$out"; return 0; fi
+            if grep -qi 'release not found' <<< "$out"; then return 3; fi
+            printf '%s\n' "$out" >&2
+            return 1
+          }
+
+          rc=0; assets=$(release_assets "$tag") || rc=$?
+          if [ "$rc" -eq 3 ]; then echo "$tag not published – nothing to attach."; exit 0; fi
+          if [ "$rc" -ne 0 ]; then echo "::error::gh release view $tag failed."; exit 1; fi
+
+          # The tag is made by the Windows job at its commit: an .ipa of another commit does not belong to this release. The
+          # release of that commit without its .ipa (its run cut short) is said – its run attaches it when run again (T4364).
+          tag_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" -q .sha)
+          if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+            echo "$tag is commit $tag_sha, this run built $GITHUB_SHA – the .ipa of another commit is not attached."
+            if ! grep -qx 'Regulated-Day.ipa' <<< "$assets"; then
+              echo "::warning::Wydanie $tag (commit $tag_sha) nie ma pliku Regulated-Day.ipa, a ten przebieg zbudował inny commit – uruchom ponownie przebieg CI commita $tag_sha (Re-run all jobs), żeby dołączył swój plik .ipa i źródło AltStore."
+            fi
+            exit 0
+          fi
+
+          if grep -qx 'Regulated-Day.ipa' <<< "$assets" && grep -qx 'SHA256SUMS-ipa.txt' <<< "$assets"; then
+            echo "$tag has its .ipa already."
+            # The source is built from the attached file, not from this run's build.
+            gh release download "$tag" -p Regulated-Day.ipa -D dist --clobber
+          else
+            # The phone has no field for the Azure client id: an .ipa built without it could not sign in (D807, T4131). The `ios` job
+            # marks what it built – the variable of this moment may be another one (set after the build).
+            if [ "$(cat dist/client-id-ok 2>/dev/null || true)" != "ok" ]; then
+              echo "::error::.ipa zbudowano bez identyfikatora aplikacji Azure i nie umiałaby się zalogować – ustaw zmienną RD_CLIENT_ID i uruchom ponownie WSZYSTKIE zadania (Re-run all jobs); docs/iphone.md, część 1."
+              exit 1
+            fi
+            (cd dist && sha256sum Regulated-Day.ipa > SHA256SUMS-ipa.txt && cat SHA256SUMS-ipa.txt)
+            gh release upload "$tag" dist/SHA256SUMS-ipa.txt --clobber
+            gh release upload "$tag" dist/Regulated-Day.ipa
+          fi
+
+          # The source at its fixed address; replaced only by a newer version than the one it lists.
+          rc=0; source_assets=$(release_assets altstore) || rc=$?
+          if [ "$rc" -eq 3 ]; then
+            gh release create altstore --prerelease --latest=false --target "$GITHUB_SHA" --title "Źródło AltStore (nie wersja aplikacji)" \
+              --notes "Źródło AltStore telefonu: plik altstore.json pod stałym adresem. Nie jest wersją aplikacji – pobierania .ipa są w wydaniach v<wersja>. Instrukcja: docs/iphone.md."
+            source_assets=''
+          elif [ "$rc" -ne 0 ]; then
+            echo "::error::gh release view altstore failed."; exit 1
+          fi
+          current=''
+          if grep -qx 'altstore.json' <<< "$source_assets"; then
+            gh release download altstore -p altstore.json -D current --clobber
+            current=$(node -p "JSON.parse(require('fs').readFileSync('current/altstore.json', 'utf8')).apps[0].versions[0].version" 2>/dev/null || true)
+          fi
+          if [ "$current" = "$version" ]; then echo "The source lists $version already."; exit 0; fi
+          if [ -n "$current" ] && [ "$(printf '%s\n%s\n' "$current" "$version" | sort -V | tail -n 1)" = "$current" ]; then
+            echo "The source lists $current, newer than $version – left as it is."
+            exit 0
+          fi
+          gh release view "$tag" --json body -q .body > notes.md
+          node scripts/altstore-source.mjs "$version" dist/Regulated-Day.ipa "$GITHUB_REPOSITORY" notes.md > dist/altstore.json
+          gh release upload altstore dist/altstore.json --clobber

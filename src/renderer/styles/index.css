@@ -5,6 +5,9 @@
  */
 @import 'tailwindcss';
 
+/* The phone (TEL5, T4250): `phone:` classes apply only in its build (`html[data-phone]`, set by `src/mobile/app/PhoneApp.tsx`). */
+@custom-variant phone (html[data-phone] &);
+
 @theme {
   --color-bg: #211b23;
   --color-panel: #2b232e;

@@ -303,7 +303,7 @@ describe('poprawki z przeglądu: tekst wraca dokładnie taki, jak wpisany (T661d
     e.destroy()
   })
   it('ukośnik wpisany w tekst wraca jako ukośnik (także przy znaczniku za nim)', () => {
-    roundTrips(['C:\\Users\\Szymon', 'koniec\\', '\\*x\\*', 'a\\b\\', '\\\\serwer'])
+    roundTrips(['C:\\Users\\Uzytkownik', 'koniec\\', '\\*x\\*', 'a\\b\\', '\\\\serwer'])
     const e = open('')
     typeKeys(e, 'a\\ ')
     typeKeys(e, 'b')
