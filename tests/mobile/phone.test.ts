@@ -512,6 +512,10 @@ describe('telefon: start i połączenie (przegląd TEL3)', () => {
 
   it('logowanie wygasło poza przebiegiem harmonogramu („Inny folder” szuka folderów, pierwsza kopia): stan „auth” – baner i przyciski „Zaloguj ponownie” (D867, przegląd TELN3, T4776)', async () => {
     await connect()
+    // The scheduler's own first run (started with the folder) ends before the refusal: still under way, it went through with the token
+    // of before and its „idle” came after the search's „auth” (CI, T4850) – drained as in T4781.
+    await phone.syncNow()
+    await phone.syncNow()
     // The account's refresh token is revoked: the next token cannot be renewed.
     drive.refresh.clear()
     drive.token = 'token-revoked'

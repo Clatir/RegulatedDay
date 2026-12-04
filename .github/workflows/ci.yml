@@ -15,10 +15,53 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Linux, Windows and the iPhone start together (T4833). Windows builds once and tests that build in parallel jobs; the job
+# „Windows (instalator, pomocnik, E2E, aktualizacje)” gathers every result and publishes. A pull request's red Linux job
+# cancels the run (T4834). A push to the default branch whose tree passed every test in its pull request skips the tests
+# and only builds and publishes (`same-tree`, T4836).
 jobs:
+  # The tree of a push to the default branch, looked up among the trees that passed in a pull request (the `tested-tree`
+  # job there). Pull requests and runs by hand never skip a test.
+  same-tree:
+    name: Stan sprawdzony w PR
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tested: ${{ steps.find.outputs.tested }}
+    steps:
+      - uses: actions/checkout@v5
+        if: github.event_name == 'push'
+      - name: Artifact tested-tree-<tree> of a pull request
+        id: find
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          tested=false
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ]; then
+            tree=$(git rev-parse 'HEAD^{tree}')
+            # A fork's run could name any tree: only a run of this repository's own branch vouches for one. No answer = not tested.
+            if found=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=tested-tree-$tree" \
+                -q '[.artifacts[] | select(.expired == false and .workflow_run.head_repository_id == .workflow_run.repository_id)] | length'); then
+              if [ "${found:-0}" -gt 0 ] 2>/dev/null; then tested=true; fi
+            else
+              echo "::warning::Nie udało się sprawdzić artefaktu tested-tree-$tree – biegną wszystkie testy."
+            fi
+            echo "Drzewo $tree sprawdzone w PR: $tested"
+          fi
+          echo "tested=$tested" >> "$GITHUB_OUTPUT"
+
   test:
     name: Testy (Linux, Node ${{ matrix.node }})
+    needs: same-tree
+    if: needs.same-tree.outputs.tested != 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     strategy:
       fail-fast: false
       matrix:
@@ -42,10 +85,25 @@ jobs:
         run: node scripts/release-notes.mjs > /dev/null
       - name: Claude Code context files within limits
         run: node scripts/check-context.mjs
+      # The Windows and iPhone jobs no longer wait for Linux: a pull request's failure here cancels the run, so they stop
+      # too (T4834). The run then ends as cancelled – the annotation names the job that failed. A push to the default
+      # branch never cancels (it publishes).
+      - name: Cancel the run (pull request)
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "::error::Padło zadanie „Testy (Linux, Node ${{ matrix.node }})” – bieg przerwany."
+          gh run cancel ${{ github.run_id }} --repo "$GITHUB_REPOSITORY"
 
   helper:
     name: Pomocnik C# 5 (Roslyn, .NET Framework 4.7.2)
+    needs: same-tree
+    if: needs.same-tree.outputs.tested != 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -55,10 +113,23 @@ jobs:
       - run: node scripts/build-helper.mjs
         env:
           RD_HELPER_ROSLYN: '1'
+      # As in `test` (T4834).
+      - name: Cancel the run (pull request)
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "::error::Padło zadanie „Pomocnik C# 5” – bieg przerwany."
+          gh run cancel ${{ github.run_id }} --repo "$GITHUB_REPOSITORY"
 
   e2e:
     name: E2E (Linux, Xvfb)
+    needs: same-tree
+    if: needs.same-tree.outputs.tested != 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     env:
       # An empty folder of settings: the development identity's data never touches a real profile.
       XDG_CONFIG_HOME: ${{ github.workspace }}/.xdg-config
@@ -82,11 +153,25 @@ jobs:
         with:
           name: e2e-zrzuty-linux
           path: test-results/
+          overwrite: true
           retention-days: 3
+      # As in `test` (T4834).
+      - name: Cancel the run (pull request)
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "::error::Padło zadanie „E2E (Linux, Xvfb)” – bieg przerwany."
+          gh run cancel ${{ github.run_id }} --repo "$GITHUB_REPOSITORY"
 
   node-gate:
     name: Blokada zbyt starego Node (22.11)
+    needs: same-tree
+    if: needs.same-tree.outputs.tested != 'true'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -96,16 +181,24 @@ jobs:
         run: |
           if npm ci > npm-ci.log 2>&1; then cat npm-ci.log; echo "npm ci should fail on Node 22.11"; exit 1; fi
           grep -q "jest za stary" npm-ci.log
+      # As in `test` (T4834).
+      - name: Cancel the run (pull request)
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "::error::Padło zadanie „Blokada zbyt starego Node” – bieg przerwany."
+          gh run cancel ${{ github.run_id }} --repo "$GITHUB_REPOSITORY"
 
   # Windows: pull requests, the default branch (releases) and by hand – a plain push to a working branch runs the Linux
-  # jobs only (its pull request runs the whole CI anyway).
-  windows:
-    name: Windows (instalator, pomocnik, E2E, aktualizacje)
-    needs: [test, helper, e2e, node-gate]
+  # jobs only (its pull request runs the whole CI anyway). One build, then its tests in parallel jobs (T4833): the build
+  # does not wait for Linux – a pull request's red Linux job cancels the run instead (T4834).
+  windows-build:
+    name: Windows – instalator i następna wersja
     if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
     runs-on: windows-latest
-    permissions:
-      contents: write
+    outputs:
+      next: ${{ steps.next.outputs.version }}
     steps:
       - uses: actions/checkout@v5
       # An outdated system Node.js (like on the user's PC): build-windows.cmd must not depend on it.
@@ -113,16 +206,96 @@ jobs:
         with:
           node-version: '20.12.0'
           cache: npm
-      # The one-click build: pinned Node.js from .node-version into .tools\, npm ci, tests on real NTFS, csc.exe for the
-      # helper, the installer and its manifest.
+      # The one-click build: pinned Node.js from .node-version into .tools\, npm ci, csc.exe for the helper, the installer
+      # and its manifest. Its unit tests on real NTFS run beside it, in `windows-tests`.
       - name: build-windows.cmd
         shell: cmd
-        run: build-windows.cmd
+        run: build-windows.cmd -SkipTests
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # What the tests' jobs take, each only its part – this build's before the next version is built. A re-run of all
+      # jobs replaces the first attempt's.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-instalator
+          path: |
+            release/Regulated-Day-Setup.exe
+            release/Regulated-Day-manifest.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-win-unpacked
+          path: release/win-unpacked/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
+      # The next patch version built like a future release (release-next\): the four update paths go N → N+1. out\ is the
+      # one build-windows.cmd has just built – nothing ran `npm run dev` over it here (T559).
+      - name: Następna wersja do testu aktualizacji
+        id: next
+        shell: pwsh
+        run: |
+          $next = node scripts/next-version.mjs
+          npx electron-builder --win --x64 --publish never '-c.directories.output=release-next'
+          $code = $LASTEXITCODE
+          git checkout -- package.json
+          if ($code -ne 0) { exit $code }
+          "version=$next" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-nastepna-wersja
+          path: |
+            release-next/Regulated-Day-Setup.exe
+            release-next/Regulated-Day-manifest.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  # The unit tests on real NTFS – what build-windows.cmd runs without -SkipTests – beside the build.
+  windows-tests:
+    name: Windows – testy jednostkowe (NTFS)
+    needs: same-tree
+    if: needs.same-tree.outputs.tested != 'true' && (github.event_name != 'push' || github.ref_name == github.event.repository.default_branch)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  windows-e2e:
+    name: Windows – samotest pomocnika i E2E spakowanej aplikacji
+    needs: [same-tree, windows-build]
+    if: needs.same-tree.outputs.tested != 'true'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-win-unpacked
+          path: release/win-unpacked
+      # The tests skip themselves without these files (test.skip): a job that lost them would pass green.
+      - name: Pliki z windows-build
+        shell: pwsh
+        run: |
+          $missing = @('release\win-unpacked\Regulated Day.exe', 'release\win-unpacked\resources\helper\rd-helper.exe') | Where-Object { -not (Test-Path -LiteralPath $_) }
+          if ($missing) { Write-Output "::error::Brak z windows-build: $($missing -join ', ')"; exit 1 }
       # The helper and the update paths run with the Polish culture and the Central European zone (spec „Testy”).
       - name: Strefa i kultura jak u użytkownika
         shell: pwsh
@@ -131,41 +304,83 @@ jobs:
           Set-Culture pl-PL
           Get-TimeZone | Select-Object Id
           Get-Culture | Select-Object Name
-      - name: Samotest pomocnika
-        if: ${{ !cancelled() }}
-        run: npx playwright test -c playwright.update.config.ts tests/update/helper.spec.ts
-        env:
-          RD_REPORT: helper
+      # The E2E first: its run clears its outputDir (test-results), with the self-test's report and folder in it; the
+      # self-test's run clears only test-results/update-helper. Its limit leaves the self-test time after a hang.
       - name: E2E spakowanej aplikacji z prawdziwym pomocnikiem
         if: ${{ !cancelled() }}
+        timeout-minutes: 60
         shell: pwsh
         run: |
           $env:RD_E2E_EXECUTABLE = (Resolve-Path 'release\win-unpacked\Regulated Day.exe').Path
           $env:RD_E2E_REAL_HELPER = '1'
           npx playwright test
+      - name: Samotest pomocnika
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: npx playwright test -c playwright.update.config.ts tests/update/helper.spec.ts
+        env:
+          RD_REPORT: helper
+      - name: Dziennik niestabilnych testów
+        if: always()
+        run: node scripts/flaky.mjs test-results/e2e-report.json test-results/update-helper-report.json
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        continue-on-error: true
+        with:
+          name: e2e-zrzuty-windows-e2e
+          path: test-results/
+          overwrite: true
+          retention-days: 3
+
+  windows-install:
+    name: Windows – instalacja i ścieżki aktualizacji
+    needs: [same-tree, windows-build]
+    if: needs.same-tree.outputs.tested != 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      # out\ and build\helper\ as the one-click build leaves them: install.spec starts `npm start` and `npm run dev` here,
+      # and the unpackaged app runs the helper and the guard from build\helper (src/main/index.ts).
+      - run: npm run build
+      - run: npm run build:helper
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-instalator
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-win-unpacked
+          path: release/win-unpacked
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-nastepna-wersja
+          path: release-next
+      # As in `windows-e2e`; without the next version the update tests skip themselves too.
+      - name: Pliki z windows-build
+        shell: pwsh
+        run: |
+          $missing = @('release\Regulated-Day-Setup.exe', 'release\Regulated-Day-manifest.json', 'release\win-unpacked\Regulated Day.exe', 'release-next\Regulated-Day-Setup.exe', 'release-next\Regulated-Day-manifest.json') | Where-Object { -not (Test-Path -LiteralPath $_) }
+          if ($missing -or -not $env:RD_UPDATE_TO_VERSION) { Write-Output "::error::Brak z windows-build: $($missing -join ', ') wersja '$env:RD_UPDATE_TO_VERSION'"; exit 1 }
+        env:
+          RD_UPDATE_TO_VERSION: ${{ needs.windows-build.outputs.next }}
+      - name: Strefa i kultura jak u użytkownika
+        shell: pwsh
+        run: |
+          tzutil /s "Central European Standard Time"
+          Set-Culture pl-PL
+          Get-TimeZone | Select-Object Id
+          Get-Culture | Select-Object Name
       - name: Instalacja, tożsamości i deinstalacja
         if: ${{ !cancelled() }}
         timeout-minutes: 45
         run: npx playwright test -c playwright.update.config.ts tests/update/install.spec.ts
         env:
           RD_REPORT: install
-      # The next patch version built like a future release (release-next\): the four update paths go N → N+1.
-      # out\ is built anew first: install.spec runs `npm run dev`, which rewrites out\ with a development build and,
-      # killed after a few seconds, can leave it without out\main\start.js (T559).
-      - name: Następna wersja do testu aktualizacji
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          npm run build
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $next = node scripts/next-version.mjs
-          npx electron-builder --win --x64 --publish never '-c.directories.output=release-next'
-          $code = $LASTEXITCODE
-          git checkout -- package.json
-          if ($code -ne 0) { exit $code }
-          "RD_UPDATE_TO_VERSION=$next" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       # Limits per step: a broken round ends in hours, not at the job's 6 h, and the steps after it still run.
       - name: Cztery ścieżki aktualizacji i ścieżka FI
         if: ${{ !cancelled() }}
@@ -175,39 +390,162 @@ jobs:
           RD_REPORT: paths
           RD_UPDATE_FROM: ${{ github.workspace }}\release
           RD_UPDATE_TO: ${{ github.workspace }}\release-next
-      - name: Scenariusze instalacji (strażnicy, wyjątki, odłożono, blokady, zrzuty)
-        if: ${{ !cancelled() }}
-        timeout-minutes: 150
-        run: npx playwright test -c playwright.update.config.ts tests/update/scenarios.spec.ts
-        env:
-          RD_REPORT: scenarios
-          RD_UPDATE_FROM: ${{ github.workspace }}\release
-          RD_UPDATE_TO: ${{ github.workspace }}\release-next
+          RD_UPDATE_TO_VERSION: ${{ needs.windows-build.outputs.next }}
       - name: Dziennik niestabilnych testów
         if: always()
-        run: node scripts/flaky.mjs test-results/e2e-report.json test-results/update-helper-report.json test-results/update-install-report.json test-results/update-paths-report.json test-results/update-scenarios-report.json
+        run: node scripts/flaky.mjs test-results/update-install-report.json test-results/update-paths-report.json
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        continue-on-error: true
+        with:
+          name: e2e-zrzuty-windows-instalacja
+          path: test-results/
+          overwrite: true
+          retention-days: 3
+
+  # The 24 scenarios (75 min in one job) on four machines. Each test installs afresh and is a group of its own (`parallel`
+  # in the file), so `--shard` splits the file by test; one worker per machine. The weights size the shards (7, 8, 5, 4
+  # tests in the file's order) to the times of run 47245968511 – 19, 18, 20, 18 min instead of 18, 13, 19, 25 (T4837).
+  # PWTEST_SHARD_WEIGHTS is Playwright's own, undocumented: without it the shards split by count, every test still once.
+  windows-scenarios:
+    name: Windows – scenariusze instalacji ${{ matrix.shard }}/4
+    needs: [same-tree, windows-build]
+    if: needs.same-tree.outputs.tested != 'true'
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-instalator
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-win-unpacked
+          path: release/win-unpacked
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-nastepna-wersja
+          path: release-next
+      # As in `windows-e2e`; without the next version the update tests skip themselves too.
+      - name: Pliki z windows-build
+        shell: pwsh
+        run: |
+          $missing = @('release\Regulated-Day-Setup.exe', 'release\Regulated-Day-manifest.json', 'release\win-unpacked\Regulated Day.exe', 'release-next\Regulated-Day-Setup.exe', 'release-next\Regulated-Day-manifest.json') | Where-Object { -not (Test-Path -LiteralPath $_) }
+          if ($missing -or -not $env:RD_UPDATE_TO_VERSION) { Write-Output "::error::Brak z windows-build: $($missing -join ', ') wersja '$env:RD_UPDATE_TO_VERSION'"; exit 1 }
+        env:
+          RD_UPDATE_TO_VERSION: ${{ needs.windows-build.outputs.next }}
+      - name: Strefa i kultura jak u użytkownika
+        shell: pwsh
+        run: |
+          tzutil /s "Central European Standard Time"
+          Set-Culture pl-PL
+          Get-TimeZone | Select-Object Id
+          Get-Culture | Select-Object Name
+      - name: Scenariusze instalacji (strażnicy, wyjątki, odłożono, blokady, zrzuty)
+        if: ${{ !cancelled() }}
+        timeout-minutes: 60
+        run: npx playwright test -c playwright.update.config.ts tests/update/scenarios.spec.ts --shard=${{ matrix.shard }}/4
+        env:
+          RD_REPORT: scenarios-${{ matrix.shard }}
+          RD_UPDATE_FROM: ${{ github.workspace }}\release
+          RD_UPDATE_TO: ${{ github.workspace }}\release-next
+          RD_UPDATE_TO_VERSION: ${{ needs.windows-build.outputs.next }}
+          PWTEST_SHARD_WEIGHTS: '7:8:5:4'
+      - name: Dziennik niestabilnych testów
+        if: always()
+        run: node scripts/flaky.mjs test-results/update-scenarios-${{ matrix.shard }}-report.json
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        continue-on-error: true
+        with:
+          name: e2e-zrzuty-windows-scenariusze-${{ matrix.shard }}
+          path: test-results/
+          overwrite: true
+          retention-days: 3
+
+  # The result of Linux and Windows under the name the docs and the habits know, and the release. It runs also after a
+  # failed job and in a cancelled run (a red Linux job cancels a pull request's, T4834) – skipped, it would pass as green;
+  # its verdict fails then (scripts/ci-verdict.mjs, T4835, T4838). The release and the build to try out follow only a
+  # passing verdict, never in a cancelled run (`success() && !cancelled()`). Linux is enough (T4839): it gathers, checks
+  # and publishes; its sums read „<hex>  <name>” – parseChecksums reads that and Windows' „<hex> *<name>” since E0.
+  windows:
+    name: Windows (instalator, pomocnik, E2E, aktualizacje)
+    needs: [same-tree, test, helper, e2e, node-gate, windows-build, windows-tests, windows-e2e, windows-install, windows-scenarios]
+    if: ${{ always() && (github.event_name != 'push' || github.ref_name == github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      # The verdict only needs the script and the runner's own Node.js.
+      - uses: actions/checkout@v5
+        if: always()
+      - name: Every job passed (tests skipped only for a tree tested in its pull request)
+        if: always()
+        shell: bash
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/ci-verdict.mjs same-tree windows-build
+      - uses: actions/setup-node@v5
+        if: ${{ success() && !cancelled() }}
+        with:
+          node-version-file: .node-version
+      # Not in a run cancelled by hand, even when every job it needs passed before the cancel.
+      - uses: actions/download-artifact@v4
+        if: ${{ success() && !cancelled() }}
+        with:
+          name: windows-instalator
+          path: release
       # Every new version on the default branch becomes a GitHub release – the app updates itself from it. Bump
       # "version" in package.json and add a CHANGELOG.md section to release.
       - name: Publish v<version> (once per version)
-        if: github.event_name == 'push'
+        if: ${{ success() && !cancelled() && github.event_name == 'push' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(node -p "require('./package.json').version")
-          if gh release view "v$version" > /dev/null 2>&1; then
-            echo "v$version is already published – bump the version in package.json to release a new one."
-            exit 0
-          fi
-          last=$(gh release view --json tagName -q .tagName 2>/dev/null | sed 's/^v//' || true)
-          node scripts/release-notes.mjs "$version" ${last:+--since "$last"} > notes.md
+          tag="v$version"
           mkdir -p dist
           cp release/Regulated-Day-Setup.exe release/Regulated-Day-manifest.json dist/
           (cd dist && sha256sum Regulated-Day-Setup.exe Regulated-Day-manifest.json > SHA256SUMS.txt && cat SHA256SUMS.txt)
-          gh release create "v$version" --target "$GITHUB_SHA" --title "Regulated Day $version" --notes-file notes.md \
+          # Published = not a draft and with the PC's three files (T4840). A cut `gh release create` leaves a draft (no tag
+          # yet: deleted and made again) or, rarely, a release short of a file – then all three again, from one build, so
+          # the sums match the installer beside them; only by the run of the release's own commit.
+          if info=$(gh release view "$tag" --json isDraft,targetCommitish,assets -q '.isDraft, .targetCommitish, .assets[].name' 2>/dev/null); then
+            missing=$(for f in Regulated-Day-Setup.exe Regulated-Day-manifest.json SHA256SUMS.txt; do grep -qxF "$f" <<< "$info" || echo "$f"; done)
+            commit=$(sed -n 2p <<< "$info")
+            if [ "$(sed -n 1p <<< "$info")" = true ]; then
+              echo "$tag is a draft left by a cut run – deleted and made again."
+              gh release delete "$tag" --yes
+            elif [ -z "$missing" ]; then
+              echo "$tag is already published – bump the version in package.json to release a new one."
+              exit 0
+            elif [ "$commit" = "$GITHUB_SHA" ]; then
+              echo "$tag lacks" $missing "– its three files uploaded again."
+              gh release upload "$tag" dist/Regulated-Day-Setup.exe dist/Regulated-Day-manifest.json dist/SHA256SUMS.txt --clobber
+              exit 0
+            else
+              echo "::warning::Wydanie $tag (commit $commit) nie ma:" $missing "– ten przebieg zbudował inny commit, nic nie zmieniono. Uruchom ponownie przebieg CI commita $commit."
+              exit 0
+            fi
+          fi
+          last=$(gh release view --json tagName -q .tagName 2>/dev/null | sed 's/^v//' || true)
+          node scripts/release-notes.mjs "$version" ${last:+--since "$last"} > notes.md
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Regulated Day $version" --notes-file notes.md \
             dist/Regulated-Day-Setup.exe dist/Regulated-Day-manifest.json dist/SHA256SUMS.txt
       # A build of a pull request to try out before merging.
       - uses: actions/upload-artifact@v4
+        if: ${{ success() && !cancelled() }}
         continue-on-error: true
         with:
           name: Regulated-Day-windows-${{ github.sha }}
@@ -215,21 +553,43 @@ jobs:
             release/Regulated-Day-Setup.exe
             release/Regulated-Day-manifest.json
           if-no-files-found: error
+          overwrite: true
           retention-days: 7
+
+  # A pull request whose every test passed leaves the hash of its tree (of the merge commit GitHub tests): the push of the
+  # same tree to the default branch then skips the tests (`same-tree`, T4836). A tree that main reaches another way – it
+  # moved on before the merge – has no such artifact and is tested in full. success(): never after a failed, skipped or
+  # cancelled job, nor in a cancelled run.
+  tested-tree:
+    name: Stan sprawdzony – znacznik dla main
+    needs: [test, helper, e2e, node-gate, windows-build, windows-tests, windows-e2e, windows-install, windows-scenarios, ios]
+    if: ${{ success() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tree of this run
+        id: tree
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "$GITHUB_SHA $tree" > tested-tree.txt
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
-        if: failure()
-        continue-on-error: true
         with:
-          name: e2e-zrzuty-windows
-          path: test-results/
-          retention-days: 3
+          name: tested-tree-${{ steps.tree.outputs.tree }}
+          path: tested-tree.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
 
   # The iPhone's app (D800, D801): the same web app in Capacitor, an unsigned .ipa (AltStore signs it with the user's
   # Apple ID – there is no Mac, this job is the only place it is built), started in the simulator; the phone's E2E in
-  # WebKit (the iPhone's engine). Like the Windows build: pull requests, the default branch and by hand.
+  # WebKit (the iPhone's engine). Like the Windows build: pull requests, the default branch and by hand; like it, it does
+  # not wait for Linux (T4833). A tree tested in its pull request builds the .ipa only (T4836).
   ios:
     name: Aplikacja na iPhone'a (.ipa, symulator, WebKit)
-    needs: [test, e2e, node-gate]
+    needs: same-tree
     if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
     runs-on: macos-latest
     steps:
@@ -249,6 +609,7 @@ jobs:
           if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; fi
           xcodebuild -version
       - name: Phone's E2E in WebKit
+        if: needs.same-tree.outputs.tested != 'true'
         run: |
           npx playwright install webkit
           npm run build:mobile:e2e
@@ -277,6 +638,7 @@ jobs:
           cp -R build/ios/Build/Products/Release-iphoneos/App.app dist/Payload/
           (cd dist && zip -qry Regulated-Day.ipa Payload && rm -rf Payload && ls -l)
       - name: Smoke test in the simulator (the app starts, its web app boots)
+        if: needs.same-tree.outputs.tested != 'true'
         run: |
           device=$(xcrun simctl list devices available -j | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const all=Object.entries(JSON.parse(s).devices).filter(([r])=>r.includes('iOS')).flatMap(([,d])=>d).filter(d=>/^iPhone/.test(d.name));process.stdout.write(all.at(-1)?.udid??'')})")
           test -n "$device"
@@ -323,6 +685,7 @@ jobs:
             sim-start.png
             sim-console.log
             test-results/
+          overwrite: true
           retention-days: 3
 
   # The iPhone's app joins the release the Windows job published (D800, D801, T4340): `Regulated-Day.ipa` and its sum in
@@ -331,11 +694,12 @@ jobs:
   # lives apart, in the release with the fixed tag `altstore` – a prerelease, which the PC's update skips and "latest" never
   # is (T4345) – and is replaced only after the .ipa is attached; its downloadURL points at the .ipa of v<version>. Not every
   # push publishes: the job attaches only to a version that is released, whose tag is this commit and which has no .ipa yet
-  # (T4346); a re-run of the workflow attaches a missed one and repairs a missed source.
+  # (T4346); a re-run of the workflow attaches a missed one and repairs a missed source. Its condition names both jobs: a
+  # test job skipped for a tested tree (T4836) would skip it through `windows` otherwise.
   ios-release:
     name: Wydanie – plik .ipa i źródło AltStore
     needs: [windows, ios]
-    if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+    if: ${{ !cancelled() && needs.windows.result == 'success' && needs.ios.result == 'success' && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

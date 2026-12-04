@@ -28,8 +28,10 @@ const CURRENT = (JSON.parse(readFileSync('package.json', 'utf8')) as { version: 
 const HELPERS = ['rd-guard.exe', 'rd-install.exe', 'rd-helper.exe']
 
 test.skip(process.platform !== 'win32' || !NEXT, 'Windows CI only: needs release/ and release-next/')
-// Each test starts from a fresh installation: one failure does not skip the rest (one worker, in order).
-test.describe.configure({ mode: 'default' })
+// Each test starts from a fresh installation: one failure does not skip the rest (one worker, in order). `parallel` makes
+// each test a group of its own, so `--shard` splits the file by test (ci.yml, four machines); the config's single worker
+// still runs a machine's tests one at a time.
+test.describe.configure({ mode: 'parallel' })
 
 const env = (extra: Record<string, string> = {}): Record<string, string> => ({
   ...(process.env as Record<string, string>),
@@ -50,7 +52,7 @@ const readTaskNow = (v = NEXT): Task | null => {
 async function install(from: string, version: string): Promise<string> {
   await stopAll()
   expect(await uninstall()).toBe(true)
-  // Every test counts only its own log lines (the serial group repeats from the start after a failure).
+  // Every test counts only its own log lines (a retry runs the test again from the start).
   for (const p of ['update', 'logs', 'launched.json', 'closed-by-installer.json', 'plan-blocks.json']) rmSync(join(productionData(), p), { recursive: true, force: true, maxRetries: 10 })
   const r = spawnSync(join(from, SETUP), ['/S'], { stdio: 'ignore', timeout: 600_000 })
   expect(r.status).toBe(0)
