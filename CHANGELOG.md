@@ -7,12 +7,13 @@ Koniec z czerwonym błędem „… już nie ma”, gdy nic złego się nie stał
 - Wiersz po kliknięciu odpowiedzi przygasa i przyjmuje jedno kliknięcie naraz – do końca zapisu i odświeżenia listy. To samo „Zamknij dzień”.
 - Odpowiedź na wiersz, którego już nie ma (załatwiony przed chwilą albo na innym urządzeniu): zwykły szary dymek „Tego wiersza nie ma już na liście – nic nie trzeba robić.” zamiast przypiętego błędu.
 - „Zamknij dzień” na dniu już zamkniętym: widok pokazuje dzień zamknięty i szary dymek „Ten dzień jest już zamknięty.”
+- Dwuklik nie robi dwóch rzeczy: pytanie „N wierszy bez wyboru” przy „Zamknij dzień” czeka na osobne kliknięcie (0,4 s od pokazania), a przez 0,4 s po odświeżeniu listy kliknięcie nie trafia w wiersz, który wskoczył pod kursor.
 
 **„Potwierdź minione wg planu” i „Odbył się wg planu”**
-- Bloki już potwierdzone przechodzą po cichu, a oś odświeża się zaraz po zapisie – nie proponuje ich drugi raz. Gdy potwierdzić się nie da z innego powodu: „Tych bloków nie ma już do potwierdzenia – oś jest aktualna.”
+- Bloki już potwierdzone przechodzą po cichu, a oś odświeża się zaraz po zapisie – nie proponuje ich drugi raz. Szybki drugi klik nie potwierdza bloku, który odznaczyłeś na liście. Gdy potwierdzić się nie da z innego powodu: „Tych bloków nie ma już do potwierdzenia – oś jest aktualna.”
 
 **Dziennik**
-- Każdy czerwony dymek okna i każda odmowa działania dnia zostawia wiersz w `main.log` (ekran i tekst komunikatu, same identyfikatory) – jeśli podobny błąd pojawi się gdzie indziej, po godzinie da się go znaleźć.
+- Każdy czerwony dymek okna zostawia wiersz w `main.log` („okno: czerwony dymek – <ekran>: <tekst>”; nazwy w cudzysłowach i ścieżki plików są zastąpione „…”), a każda odmowa rytuału, zamknięcia dnia i potwierdzenia minionych – wiersz „działanie dnia odrzucone: …” z samymi identyfikatorami. Jeśli podobny błąd pojawi się gdzie indziej, po godzinie da się go znaleźć.
 
 ## 1.51.0
 Telefon sam aktualizuje ekrany: nowe wersje ekranów i ich logiki pobiera z wydań na GitHubie, bez AltStore i bez komputera. Komputer bez zmian.
