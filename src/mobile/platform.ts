@@ -17,6 +17,7 @@ import { clientIdFrom, RD_AZURE_CLIENT_ID } from './sync/config'
 import { rdNative } from './native'
 import { GRAPH_BASE } from './sync/graph'
 import { capacitorHttp, fetchHttp, type Http } from './sync/http'
+import { webUpdateOver, type WebUpdateNative } from './webUpdate'
 
 /** The tests' and the browser's settings (set before the app's script runs). */
 export interface PhoneTestConfig {
@@ -63,6 +64,8 @@ export interface Platform {
   onOnline?(cb: () => void): void
   /** The Azure registration built into the app (D807, T4066): its client id, or the placeholder (`clientIdReady` false). */
   clientId: string
+  /** The phone's own update of its web app (D833, `webUpdate.ts`); none – the browser and the tests (no update). */
+  web?: WebUpdateNative
 }
 
 /** A number for a notification from its key (iOS wants integers). */
@@ -201,7 +204,15 @@ function nativePlatform(version: string): Platform {
       void App.addListener('appStateChange', ({ isActive }) => cb(isActive))
     },
     onOnline: (cb) => window.addEventListener('online', () => cb()),
-    clientId: builtClientId()
+    clientId: builtClientId(),
+    // The plugin's calls made at their first use (the tests' stand-ins of `@capacitor/core` need no `registerPlugin` before).
+    web: webUpdateOver({
+      webState: () => rdNative().webState(),
+      webCheck: () => rdNative().webCheck(),
+      webInstall: (o) => rdNative().webInstall(o),
+      webBoot: (o) => rdNative().webBoot(o),
+      webSetAuto: (o) => rdNative().webSetAuto(o)
+    })
   }
 }
 

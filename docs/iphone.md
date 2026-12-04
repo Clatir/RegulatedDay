@@ -188,10 +188,33 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
   zmiany czekają”, D853). Więcej → **Telefon i synchronizacja** → „Dziennik synchronizacji” – ok. 200 ostatnich błędów
   synchronizacji (bez tokenów i treści plików) z przyciskiem „Kopiuj” do schowka (D840).
 
+## 7. Nowe wersje bez AltStore (D833)
+
+- Większość nowych wersji zmienia tylko **ekrany** (wszystko, co widzisz w aplikacji). Te telefon pobiera sam z wydania
+  na GitHubie – bez komputera i bez AltStore: sprawdza przy otwarciu i powrocie na ekran (najwyżej co 6 godzin) albo od
+  razu po **Sprawdź teraz** w Więcej → Telefon i synchronizacja → „Wersja ekranów”.
+- Pobraną wersję telefon sprawdza (podpis cyfrowy RD, rozmiar, suma SHA-256) i włącza ją dopiero **przy następnym
+  uruchomieniu**: „Nowa wersja RD włączy się przy następnym uruchomieniu”. Nic nie restartuje się samo. Paczka, która
+  nie przeszła sprawdzenia, jest pomijana do następnej wersji; **Sprawdź teraz** pobiera ją ponownie.
+- **Powrót:** gdy nowa wersja nie wystartuje (pusty ekran przez 20 sekund na ekranie, błąd przy starcie, aplikacja
+  zamknięta przed pierwszym ekranem), telefon wraca do poprzedniej dobrej wersji – od razu albo przy następnym
+  uruchomieniu. Gdy poprzednia wystartuje, nowej już nie pobiera i czeka na następną. Gdy poprzednia też nie wystartuje,
+  winne są dane albo pamięć telefonu, nie nowa wersja – telefon spróbuje jej znowu przy następnym uruchomieniu. Wersja
+  wbudowana w aplikację jest zawsze dostępna.
+- **Aktualizuj automatycznie** (domyślnie włączone): wyłączone – telefon nic nie pobiera i od następnego uruchomienia
+  używa wersji wbudowanej w aplikację. Gdy coś działa źle po aktualizacji ekranów, wyłącz i uruchom aplikację ponownie.
+- Linia „Wersja ekranów” mówi, która wersja działa: pobrana (z numerem) albo wbudowana.
+- **AltStore jest nadal potrzebny**, gdy wersja zmienia część natywną aplikacji (logowanie, pęk kluczy, powiadomienia,
+  wygląd ikony) – telefon pokaże wtedy „Nowa wersja X wymaga aktualizacji w AltStore (My Apps → Update)” – oraz do
+  odnawiania podpisu co 7 dni (część 4). Wersję z AltStore telefon uznaje za najnowszą, gdy jest co najmniej tak nowa
+  jak pobrana; starsze pobrane usuwa.
+- Dane i logowanie zostają przy każdej zmianie wersji ekranów (ten sam schowek aplikacji).
+
 ## Prywatność
 
 Dane są tylko w telefonie (kopia folderu w pamięci aplikacji) i na Twoim OneDrive – jak na komputerze. Aplikacja łączy
-się wyłącznie z Microsoft (logowanie, OneDrive). Token odświeżania jest w pęku kluczy iOS (Keychain), tylko na tym
+się z Microsoft (logowanie, OneDrive) i – gdy „Aktualizuj automatycznie” jest włączone – z GitHubem, skąd pobiera opis
+najnowszej wersji ekranów i jej paczkę (bez wysyłania jakichkolwiek danych; część 7). Token odświeżania jest w pęku kluczy iOS (Keychain), tylko na tym
 iPhonie; po usunięciu i ponownej instalacji aplikacji (i po przeniesieniu kopii zapasowej na inny iPhone) trzeba zalogować się
 od nowa – przy zachowanym folderze tym samym kontem, do którego należy folder. „Wyloguj” (Więcej → Telefon i synchronizacja albo ekran
 wyboru folderu) usuwa z telefonu konto i kopię folderu (nie rusza OneDrive). Wylogowuje dopiero drugie dotknięcie;
@@ -216,3 +239,5 @@ pierwsze mówi, ile niewysłanych zmian telefonu przepadnie, i daje „Anuluj”
 | Brak powiadomień | Gdy iOS jeszcze nie pytał: karta „Włącz powiadomienia” w Więcej → Telefon i synchronizacja – tylko ona wywołuje pytanie iOS, a bez zgody aplikacja nic nie planuje (D892). Po odmowie: Ustawienia iOS → Regulated Day → Powiadomienia (zezwól). Do tego włącznik w Więcej → Telefon i synchronizacja i otwarcie aplikacji, żeby zaplanowała kolejne dni. Cisza przy obecnym komputerze jest zamierzona (D806). |
 | Kopie `-IPHONE-` w folderze | Konflikt z komputerem – RD pyta o niego na komputerze (pasek „…spotkała się ze zmianą z innego komputera” → „Pokaż”) i na telefonie (baner „…spotkała się z inną zmianą” → okno „Zmiany do rozstrzygnięcia”); wybierz wersję albo „Przyjmij nowsze”. Kopia znika po odpowiedzi. |
 | „Jest już wydanie, ale w AltStore brak aplikacji” | Wydanie dostaje `.ipa` po zakończeniu budowy telefonu, po wydaniu na Windows; odczekaj i odśwież źródło (AltStore 2.x: zakładka Sources → pociągnij w dół; w 1.x: Browse → Sources). Źródło zmienia się dopiero po dołączeniu `.ipa`; gdy zadanie wydania jest czerwone, sprawdź w nim komunikat (najczęściej brak `RD_CLIENT_ID`, część 1). |
+| Po nowej wersji ekranów coś działa źle | Więcej → Telefon i synchronizacja → „Wersja ekranów”: wyłącz **Aktualizuj automatycznie** i uruchom aplikację ponownie – wraca wersja wbudowana w aplikację; dane zostają (część 7). Gdy nowa wersja nie wystartuje, telefon sam wraca do poprzedniej. |
+| „Ta wersja aplikacji nie aktualizuje jeszcze ekranów sama” | Aplikacja bez klucza podpisu wersji ekranów (np. sprzed tej funkcji) – nowe wersje instalujesz w AltStore (My Apps → Update), jak dotąd. |

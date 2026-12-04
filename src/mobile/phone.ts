@@ -308,6 +308,11 @@ export async function startPhone(host: PhoneHost, platform: Platform): Promise<v
 /** The copy's read gave no answer in `LOAD_WAIT_MS` (T4821): a copy maybe only slow – its failed start is not counted (D890). */
 class SlowLoadError extends Error {}
 
+/** The start failed only on a copy read too slowly (T4821) – no failure of the web app (its own update gives no verdict on it, T4525). */
+export function slowStart(e: unknown): boolean {
+  return e instanceof SlowLoadError
+}
+
 async function start(host: PhoneHost, platform: Platform): Promise<void> {
   const { db, files, state, dropped } = await storage(platform.kv)
   // A read of the copy that never ends fails the start (D852, T4804) – never „Uruchamianie…” for good; never counted (T4821).

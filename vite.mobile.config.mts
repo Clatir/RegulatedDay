@@ -46,6 +46,24 @@ function cspPlugin(mode: string): Plugin {
   }
 }
 
+/**
+ * The web app's own version beside its files (D833, T4500): the phone's native part reads it for the built-in web app, checks a downloaded
+ * one against its signed version, and CI's `phone-web.mjs pack` against `package.json`. The same version in its index.html (T4524): the
+ * page names itself by it in its start's signals (`pageVersion`) – read from its own document, never from a file a reload replaced.
+ */
+function versionFilePlugin(): Plugin {
+  return {
+    name: 'rd-web-version',
+    apply: 'build',
+    transformIndexHtml(html: string) {
+      return html.replace('<head>', `<head>\n    <meta name="rd-web-version" content="${version}" />`)
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'rd-web.json', source: `${JSON.stringify({ version })}\n` })
+    }
+  }
+}
+
 export default defineConfig(({ mode }) => ({
   root: resolve(root, 'src/mobile'),
   base: './',
@@ -57,7 +75,7 @@ export default defineConfig(({ mode }) => ({
     __APP_NOTES__: JSON.stringify(notes),
     'process.platform': JSON.stringify('ios')
   },
-  plugins: [react(), tailwindcss(), cspPlugin(mode)],
+  plugins: [react(), tailwindcss(), cspPlugin(mode), versionFilePlugin()],
   build: {
     outDir: resolve(root, 'out/mobile'),
     emptyOutDir: true,

@@ -15,6 +15,7 @@ import { changeFolder, syncNow, usePhone } from '../phone'
 import { setTextSize, TEXT_SIZES, useTextSize } from '../textSize'
 import { SignOutButton } from './SignOut'
 import { SyncLogSection } from './SyncLogSection'
+import { WebUpdateSection } from './WebUpdateSection'
 
 const SECTION = 'mb-3 rounded-md border border-line bg-panel p-4'
 const BUTTON = 'h-[40px] rounded-md border border-line-strong px-3 text-[13px] text-fg disabled:opacity-50'
@@ -214,6 +215,9 @@ export function PhoneSettings() {
         <Segmented value={density} options={DENSITIES.map((d) => ({ value: d, label: DENSITY_LABEL[d] }))} onChange={setDensity} aria-label="Gęstość" data-testid="phone-density-pick" />
         <p className="mt-2 text-[12px] leading-snug text-muted">„Gęsta” mieści więcej dnia na ekranie: mniejsze przyciski (pole dotyku zostaje duże) i ciaśniejsza oś. „Zwykła” – większe, jak dotąd. Tylko na tym telefonie.</p>
       </section>
+      {/* D833: the phone's own update of its web app – nothing on a platform without it. */}
+      <WebUpdateSection />
+
       <section className={SECTION}>
         <p className="text-[13px] text-fg" data-testid="phone-pc-only">
           Pasek pulpitu, uruchamianie z Windows, kopie zapasowe i aktualizacje ustawiasz na komputerze.

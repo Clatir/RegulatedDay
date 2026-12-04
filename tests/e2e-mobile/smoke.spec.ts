@@ -44,5 +44,8 @@ test('the phone starts on its connecting screen, with the content security polic
   await expect(page.getByTestId('phone-connect')).toContainText('Konto Microsoft z OneDrive')
   await expect.poll(() => logs).toContain('RD_PHONE_BOOT_OK')
   expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')).toContain("script-src 'self'")
+  // The page's own version (T4524): the one of rd-web.json – the phone takes its start's signals by it.
+  const version = JSON.parse(await readFile(join(OUT, 'rd-web.json'), 'utf8')).version
+  expect(await page.locator('meta[name="rd-web-version"]').getAttribute('content')).toBe(version)
   expect(errors).toEqual([])
 })

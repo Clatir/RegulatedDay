@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.51.0
+Telefon sam aktualizuje ekrany: nowe wersje ekranów i ich logiki pobiera z wydań na GitHubie, bez AltStore i bez komputera. Komputer bez zmian.
+
+**Pierwszy raz przez AltStore**
+- Ten jeden raz zaktualizuj Regulated Day w AltStore (My Apps → Update) do 1.51.0 – dopiero ta wersja umie pobierać ekrany sama. Potem nowe wersje ekranów przychodzą same; AltStore jest potrzebny już tylko wtedy, gdy zmienia się część natywna aplikacji (telefon powie: „Nowa wersja X wymaga aktualizacji w AltStore”).
+
+**Jak to działa**
+- Telefon sprawdza wydania przy starcie i po powrocie do aplikacji (najwyżej co 6 godzin), pobiera nową wersję ekranów i włącza ją przy następnym uruchomieniu. Każda paczka jest podpisana – telefon przyjmuje tylko taką, której podpis pasuje do klucza wbudowanego w aplikację. Dane, logowanie i folder zostają bez zmian.
+- Gdy nowa wersja nie wstanie, telefon sam wraca do poprzedniej. Dopóki sprawdza, czy to wina tej wersji, ustawienia mówią: „Wersja X jest sprawdzana – na razie działa poprzednia.” Jeśli tak – „Wersja X nie uruchomiła się na tym telefonie – działa poprzednia; telefon poczeka na następną.” i tej wersji już nie pobiera.
+
+**Ustawienia**
+- „Więcej → Telefon i synchronizacja → Wersja ekranów”: która wersja działa (pobrana czy wbudowana), „Sprawdź teraz” (bez czekania 6 godzin) i przełącznik „Aktualizuj automatycznie”.
+- Wyłączony przełącznik to powrót do wersji wbudowanej w aplikację od następnego uruchomienia – gdy pobrana wersja w czymś przeszkadza.
+
 ## 1.50.0
 Odchudzony telefon, część druga: gęstość z 1.49.0 na pozostałych ekranach. Nic nie znika, ubywa pustych pasów. Komputer bez zmian; „Gęsta” / „Zwykła” jak dotąd w „Więcej → Telefon i synchronizacja”.
 

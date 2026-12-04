@@ -7,6 +7,7 @@ paths:
   - "scripts/manifest.cjs"
   - "tests/update/**"
   - "scripts/altstore-source.mjs"
+  - "scripts/phone-web*.mjs"
 ---
 
 # Aktualizacje, strażnik, pomocnik instalacji (E0)
@@ -120,3 +121,7 @@ między dwoma odczytami w odstępie 6 s; zawieszony = plik zajęty i licznik sto
   w osobnym wydaniu o stałym tagu `altstore` (prerelease, nie „latest”; PC je pomija): `releases/download/altstore/altstore.json`.
   Podmieniane po dołączeniu `.ipa`, tylko nowszą wersją niż ta w źródle (`sort -V`). Instrukcja: `docs/iphone.md`.
   Test: `tests/unit/altstore-source.test.ts` (zadanie CI tekstowo i skrypt kroku przeciw atrapie `gh`).
+- Paczka ekranów telefonu (D833, T4512): `ios` pakuje `ios/App/App/public` (`phone-web.mjs pack`) do artefaktu; osobny krok `ios-release`
+  „Phone web package” po dołączeniu `.ipa` podpisuje ją sekretem `RD_PHONE_WEB_SIGNING_KEY` i dołącza do `v<wersja>` zip, potem
+  `phone-web.json`, potem kopię `phone-web.json` w `altstore` (tylko nowszą). Brak sekretu / klucz-zaślepka = `::notice::`, zielono, nic;
+  klucz nie do pary albo paczka, której telefon nie przyjmie = czerwono (po `.ipa`). Zasobów PC i `.ipa` nie rusza. Szczegóły: `telefon-aktualizacje.md`.

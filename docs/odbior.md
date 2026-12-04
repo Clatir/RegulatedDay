@@ -615,7 +615,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E3.12 Kopia przed aktualizacją
    - [ ] E4a.10 Blok przerwany zamknięciem aplikacji
    - [ ] E4a.13 Rozpoznawanie zamknięcia i awarii
-8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0).
+8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0), TEL-12.1 … TEL-12.4 (1.51.0).
 
 ## Telefon (ciąg telefonu)
 
@@ -663,8 +663,13 @@ Kolejność, która oszczędza czas:
    - [ ] TEL-11.1 Tydzień i Kalendarz gęściej, „3 dni” 48 px/h (1.50.0)
    - [ ] TEL-11.2 Sprawy – wiersz w dwóch liniach (1.50.0)
    - [ ] TEL-11.3 „Więcej”, ustawienia telefonu i reszta ekranów gęściej (1.50.0)
+   - [ ] TEL-12.1 Pierwsza aktualizacja do 1.51.0 przez AltStore i sekcja „Wersja ekranów” (1.51.0)
+   - [ ] TEL-12.3 „Sprawdź teraz” (1.51.0)
+   - [ ] TEL-12.4 Powrót do wbudowanej – „Aktualizuj automatycznie” wyłączone (1.51.0)
 5. Po tygodniu:
    - [ ] TEL-1.4 Odnowienie podpisu po 7 dniach
+6. Po następnym wydaniu (nowszym niż 1.51.0):
+   - [ ] TEL-12.2 Nowa wersja ekranów pobrana sama, bez AltStore (1.51.0)
 
 ### TEL-1 – instalacja, logowanie, folder
 
@@ -1092,6 +1097,61 @@ Kolejność, która oszczędza czas:
   „Powiadomienia” to zwykła pigułka; „Dziś”, Szukaj i Sprawy bez zmian względem TEL-10/TEL-11.2.
 - **Nie przechodzi, gdy:** przełącznik albo przycisk ma zły kształt; przyciski stoją za blisko, by trafić; arkusz ucina treść
   albo „×” jest małe.
+
+### TEL-12 – telefon sam aktualizuje ekrany (D833, D905)
+
+#### TEL-12.1 Pierwsza aktualizacja do 1.51.0 przez AltStore i sekcja „Wersja ekranów” (1.51.0)
+- [ ] Odebrane
+- **Tylko Ty:** AltStore i iPhone. CI: Swift `tests/ios/run.sh` (podpis, zip, maszyna stanów), symulator `tests/ios/web-update-e2e.sh`,
+  krok „Phone web package” zadania `ios-release` (publikuje paczkę ekranów).
+- **Jak sprawdzić:** zaktualizuj Regulated Day w AltStore (My Apps → Update) do 1.51.0 – to jedyna aktualizacja przez AltStore,
+  której wymaga nowa funkcja; otwórz aplikację i „Więcej → Telefon i synchronizacja → Wersja ekranów”. Na GitHubie zajrzyj do
+  wydania `v1.51.0` i do wydania `altstore`.
+- **Oczekiwany efekt:** dane, logowanie i folder bez zmian; sekcja pokazuje „Wersja ekranów: 1.51.0 (wbudowana)”, przełącznik
+  „Aktualizuj automatycznie” włączony, a po sprawdzeniu „Ekrany są aktualne.”; wydanie `v1.51.0` ma `Regulated-Day-web.zip`
+  i `phone-web.json`, wydanie `altstore` – `phone-web.json` wersji 1.51.0.
+- **Nie przechodzi, gdy:** po aktualizacji trzeba logować się ponownie albo dane zniknęły; sekcja mówi „Ta wersja aplikacji nie
+  aktualizuje jeszcze ekranów sama…”; przy działającej sieci „Nie udało się połączyć z GitHubem”; w wydaniu brakuje zipa albo
+  `phone-web.json`.
+
+#### TEL-12.2 Nowa wersja ekranów pobrana sama, bez AltStore (1.51.0)
+- [ ] Odebrane
+- **Tylko Ty:** prawdziwe wydanie, sieć i iPhone. Automatycznie: symulator `tests/ios/web-update-e2e.sh` (pobranie paczki
+  podpisanej kluczem testowym, włączenie przy następnym uruchomieniu, powrót po zabitej próbie i po braku pierwszego ekranu),
+  `tests/mobile/web-update.test.ts`.
+- **Jak sprawdzić:** po następnym wydaniu (nowszym niż 1.51.0) otwórz Regulated Day na telefonie albo wróć do niego; gdy sekcja
+  „Wersja ekranów” powie „Wersja X pobrana – włączy się przy następnym uruchomieniu.”, zamknij aplikację z przełącznika aplikacji
+  i otwórz ją ponownie.
+- **Oczekiwany efekt:** bez AltStore i bez komputera sekcja pokazuje „Wersja ekranów: X (pobrana) / wbudowana 1.51.0”; dane,
+  logowanie, folder i ustawienia bez zmian. Gdy to wydanie zmieniło część natywną – zamiast pobrania „Nowa wersja X wymaga
+  aktualizacji w AltStore (My Apps → Update).”. Gdyby nowa wersja nie wstała – telefon sam wraca do poprzedniej, a sekcja mówi
+  „Wersja X jest sprawdzana – na razie działa poprzednia.” albo „Wersja X nie uruchomiła się na tym telefonie – działa poprzednia;
+  telefon poczeka na następną.”.
+- **Nie przechodzi, gdy:** po dniu z siecią telefon nie pobrał nowej wersji bez zmian natywnych; po ponownym uruchomieniu dalej
+  działa wbudowana; trzeba się logować ponownie albo dane zniknęły; aplikacja zostaje na pustym ekranie i nie wraca sama do
+  poprzedniej wersji.
+
+#### TEL-12.3 „Sprawdź teraz” (1.51.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/phone-settings-web.test.ts`, `tests/mobile/web-update.test.ts` (limit 6 h omijany). Ty: prawdziwy
+  GitHub i sieć.
+- **Jak sprawdzić:** „Więcej → Telefon i synchronizacja → Wersja ekranów” → „Sprawdź teraz”; raz z siecią, raz w trybie samolotowym.
+- **Oczekiwany efekt:** „Sprawdzanie…” (przycisk na chwilę nieaktywny), potem „Ekrany są aktualne.” albo – gdy jest nowsza wersja –
+  „Pobieranie wersji X…” i „Wersja X pobrana – włączy się przy następnym uruchomieniu.”; bez sieci „Nie udało się połączyć
+  z GitHubem – spróbuję później.”; reszta aplikacji działa w trakcie.
+- **Nie przechodzi, gdy:** przycisk nic nie robi; „Sprawdzanie…” zostaje na stałe; bez sieci komunikat mówi o podpisie albo paczce.
+
+#### TEL-12.4 Powrót do wbudowanej – „Aktualizuj automatycznie” wyłączone (1.51.0)
+- [ ] Odebrane
+- **Automatycznie:** Swift `tests/ios/run.sh` (wybór przy starcie), `tests/mobile/phone-settings-web.test.ts`. Ty: iPhone –
+  najlepiej, gdy działa już pobrana wersja z TEL-12.2 (na samej 1.51.0 widać tylko teksty).
+- **Jak sprawdzić:** wyłącz „Aktualizuj automatycznie”, zamknij aplikację z przełącznika aplikacji i otwórz ponownie; potem włącz
+  przełącznik i znowu uruchom ponownie.
+- **Oczekiwany efekt:** po wyłączeniu opis „Wyłączone – telefon nie pobiera nowych wersji ekranów i od następnego uruchomienia używa
+  wersji wbudowanej.”, „Sprawdź teraz” nieaktywne; po ponownym uruchomieniu „Wersja ekranów: 1.51.0 (wbudowana)”, dane bez zmian;
+  po włączeniu i kolejnym uruchomieniu znowu działa pobrana wersja, bez ponownego pobierania.
+- **Nie przechodzi, gdy:** po wyłączeniu i ponownym uruchomieniu dalej działa pobrana; przełącznik sam wraca do włączonego bez
+  komunikatu „Nie udało się zapisać ustawienia…”; dane albo logowanie znikają.
 
 ## Do decyzji przy okazji
 - E0.15 – czy OBS nagrywa przy wygaszonym ekranie. Od tego zależy, czy komputer nagrywający musi trzymać ekran włączony
