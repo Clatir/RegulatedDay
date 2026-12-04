@@ -45,16 +45,16 @@ beforeEach(() => {
 describe('start telefonu z aktualizacją ekranów (D833)', () => {
   it('nowa wersja na próbnym uruchomieniu nie wstała – część natywna wraca do poprzedniej, bez ekranu błędu', async () => {
     reloading = true
-    await import('../../src/mobile/main')
-    await vi.waitFor(() => expect(calls).toEqual(['mounted', 'failed']))
-    await new Promise((r) => setTimeout(r, 20))
+    // The start's whole course awaited – never a fixed wait.
+    await (await import('../../src/mobile/main')).booted
+    expect(calls).toEqual(['mounted', 'failed'])
     expect(startFailed).not.toHaveBeenCalled()
   })
 
   it('wersja wbudowana albo już dobra – ekran nieudanego startu jak dotąd', async () => {
     reloading = false
-    await import('../../src/mobile/main')
-    await vi.waitFor(() => expect(startFailed).toHaveBeenCalledTimes(1))
+    await (await import('../../src/mobile/main')).booted
+    expect(startFailed).toHaveBeenCalledTimes(1)
     expect(calls).toEqual(['mounted', 'failed'])
   })
 })

@@ -90,19 +90,26 @@ enum RdCrc32 {
 
 enum RdWebPath {
     /// Why a name of a zip entry is not a safe relative path of a file (nil – safe) – `unsafeName` of the scripts: nothing outside the folder.
+    /// Bytes, never Swift's characters (T4517): a combining mark after „/” makes one character with it, so a split by characters would
+    /// miss the „..” before it. ASCII only – the same rule as the scripts, and no normalization or case mapping makes two names one file.
     static func unsafe(_ name: String) -> String? {
-        if name.isEmpty { return "empty" }
-        if name.utf8.count > RdWebLimits.nameBytes { return "too long" }
-        if name.hasPrefix("/") { return "absolute" }
-        if name.hasSuffix("/") { return "folder entry" }
-        for u in name.unicodeScalars where u.value < 0x20 || u.value == 0x7F || u == "\\" || u == ":" {
-            return "forbidden character"
-        }
-        for part in name.split(separator: "/", omittingEmptySubsequences: false) {
+        let b = Array(name.utf8)
+        if b.isEmpty { return "empty" }
+        if b.count > RdWebLimits.nameBytes { return "too long" }
+        if b.contains(where: { $0 >= 0x80 }) { return "not ASCII" }
+        if b.first == 0x2F { return "absolute" }
+        if b.last == 0x2F { return "folder entry" }
+        if b.contains(where: { $0 < 0x20 || $0 == 0x7F || $0 == 0x5C || $0 == 0x3A }) { return "forbidden character" }
+        for part in b.split(separator: 0x2F, omittingEmptySubsequences: false) {
             if part.isEmpty { return "empty part" }
-            if part == "." || part == ".." { return "dot part" }
+            if Array(part) == [0x2E] || Array(part) == [0x2E, 0x2E] { return "dot part" }
         }
         return nil
+    }
+
+    /// The key two names are one file by (the scripts' `toLowerCase` of an ASCII name): the bytes, A–Z as a–z.
+    static func key(_ name: String) -> [UInt8] {
+        return name.utf8.map { $0 >= 0x41 && $0 <= 0x5A ? $0 + 0x20 : $0 }
     }
 }
 
@@ -136,7 +143,8 @@ enum RdZip {
         guard cdStart + cdSize == eocd else { throw bad("directory not before the end record") }
         guard count <= RdWebLimits.entries else { throw bad("too many entries") }
         var out: [RdZipFile] = []
-        var seen = Set<String>()
+        // Names by their bytes (A–Z as a–z) – as the scripts compare them, never by Swift's canonical equality (T4517).
+        var seen = Set<[UInt8]>()
         var p = cdStart
         var dataEnd = 0
         var total = 0
@@ -159,7 +167,7 @@ enum RdZip {
             let nameBytes = Array(b[(p + 46)..<(p + 46 + nlen)])
             guard let name = String(bytes: nameBytes, encoding: .utf8) else { throw bad("name not UTF-8") }
             if let why = RdWebPath.unsafe(name) { throw bad("unsafe name \(name) (\(why))") }
-            let key = name.lowercased()
+            let key = RdWebPath.key(name)
             guard !seen.contains(key) else { throw bad("repeated name \(name)") }
             seen.insert(key)
             guard local >= dataEnd, try r32(local) == 0x0403_4B50 else { throw bad("local header") }
@@ -190,11 +198,10 @@ enum RdZip {
         }
         guard p == eocd else { throw bad("directory size") }
         for f in out {
-            let parts = f.name.lowercased().split(separator: "/")
-            var prefix = ""
-            for part in parts.dropLast() {
-                prefix = prefix.isEmpty ? String(part) : prefix + "/" + String(part)
-                guard !seen.contains(prefix) else { throw bad("file where a folder is: \(prefix)") }
+            let key = RdWebPath.key(f.name)
+            for (i, byte) in key.enumerated() where byte == 0x2F {
+                let folder = Array(key[0..<i])
+                guard !seen.contains(folder) else { throw bad("file where a folder is: \(String(decoding: folder, as: UTF8.self))") }
             }
         }
         return out
@@ -257,28 +264,53 @@ final class RdWebStore {
         }
     }
 
-    /// A checked package as the folder of `version`: written into a staging folder, then moved – never half a web app in its place.
-    func write(_ files: [RdZipFile], version: String) throws {
+    /// Unpackings in progress – beside `bundles/`, never in it: a sweep of `bundles/` never takes a folder being written (T4519).
+    var staging: URL { return root.appendingPathComponent("staging", isDirectory: true) }
+
+    /// A checked package's files written into a new folder of `staging/` – slow, so off the update's queue (T4519); `place` moves it in.
+    func stage(_ files: [RdZipFile]) throws -> URL {
         let fm = FileManager.default
-        let staging = bundles.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
+        let folder = staging.appendingPathComponent(UUID().uuidString, isDirectory: true)
         do {
-            try fm.createDirectory(at: staging, withIntermediateDirectories: true, attributes: nil)
-            let base = staging.standardizedFileURL.path + "/"
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: nil)
+            let base = folder.standardizedFileURL.path + "/"
             for f in files {
                 guard RdWebPath.unsafe(f.name) == nil else { throw RdWebFailure(reason: "package", detail: "unsafe name") }
-                let dest = staging.appendingPathComponent(f.name).standardizedFileURL
+                let dest = folder.appendingPathComponent(f.name).standardizedFileURL
                 guard dest.path.hasPrefix(base) else { throw RdWebFailure(reason: "package", detail: "outside the folder") }
                 try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: nil)
                 try f.data.write(to: dest, options: .atomic)
             }
-            let target = dir(version)
-            if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
-            try fm.moveItem(at: staging, to: target)
+            return folder
         } catch {
-            try? fm.removeItem(at: staging)
+            try? fm.removeItem(at: folder)
             if let failure = error as? RdWebFailure { throw failure }
             throw RdWebFailure(reason: "storage", detail: "\(error)")
         }
+    }
+
+    /// A staged folder as the folder of `version` – one move: never half a web app in its place.
+    func place(_ folder: URL, version: String) throws {
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: bundles, withIntermediateDirectories: true, attributes: nil)
+            let target = dir(version)
+            if fm.fileExists(atPath: target.path) { try fm.removeItem(at: target) }
+            try fm.moveItem(at: folder, to: target)
+        } catch {
+            try? fm.removeItem(at: folder)
+            throw RdWebFailure(reason: "storage", detail: "\(error)")
+        }
+    }
+
+    /// What an unpacking cut short left (the launch – no unpacking runs yet).
+    func clearStaging() {
+        try? FileManager.default.removeItem(at: staging)
+    }
+
+    /// `stage` and `place` at once (the tests).
+    func write(_ files: [RdZipFile], version: String) throws {
+        try place(try stage(files), version: version)
     }
 }
 
@@ -288,7 +320,8 @@ enum RdWebInstall: Equatable {
     case failed(RdWebFailure)
 }
 
-/// The update at run time: the web app of this launch, the boot signals, the check and the download (state changes on one queue).
+/// The update at run time: the web app of this launch, the boot signals, the check and the download. The state changes on one queue, in
+/// short steps only – the download and the unpacking run off it, so the main thread never waits for them (T4519).
 final class RdWeb {
     static let shared = RdWeb(store: RdWebStore.standard(), bundle: Bundle.main, environment: ProcessInfo.processInfo.environment)
 
@@ -302,25 +335,38 @@ final class RdWeb {
     let packagesPrefix: String
     /// The simulator's test source of CI (Debug builds only): every check is due.
     let test: Bool
-    /// The first screen of a trial must come in this time, else the page goes back to the last good web app.
+    /// The first screen of a trial must come in this time on the screen (T4515), else the page goes back to the last good web app.
     let watchdogSeconds: Double
     /// Loads another web app into the page (the bridge's `setServerBasePath`) – set by the view controller.
     var reload: ((URL) -> Void)?
+    /// A monotonic clock in seconds (the watch of a trial; the tests set their own).
+    var clock: () -> Double = { ProcessInfo.processInfo.systemUptime }
 
     private let queue = DispatchQueue(label: "app.regulatedday.web")
     private var state: RdWebState
+    /// The state in memory is not on the disk yet (a write failed): written again at the next call (T4516).
+    private var dirty = false
     private var running: RdWebBundle?
     private var mounted = false
     private var installing = false
     private var checked: RdWebManifest?
+    // The watch of a trial's first screen – the main thread only.
+    private var watch: RdWatch?
+    private var watched: RdWebBundle?
+    private var watchItem: DispatchWorkItem?
 
-    init(store: RdWebStore, bundle: Bundle, environment: [String: String]) {
-        self.store = store
+    convenience init(store: RdWebStore, bundle: Bundle, environment: [String: String]) {
         let nativeVersion = bundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
         let dir = bundle.url(forResource: "public", withExtension: nil)
-        native = nativeVersion
-        builtinDir = dir
-        builtin = RdZip.version(of: dir.flatMap { try? Data(contentsOf: $0.appendingPathComponent("rd-web.json")) }) ?? nativeVersion
+        let builtinVersion = RdZip.version(of: dir.flatMap { try? Data(contentsOf: $0.appendingPathComponent("rd-web.json")) }) ?? nativeVersion
+        self.init(store: store, native: nativeVersion, builtin: builtinVersion, builtinDir: dir, environment: environment)
+    }
+
+    init(store: RdWebStore, native: String, builtin: String, builtinDir: URL?, environment: [String: String]) {
+        self.store = store
+        self.native = native
+        self.builtin = builtin
+        self.builtinDir = builtinDir
         var key = RdWebKey.publicKey
         var source = RdWebSource.manifest
         var prefix = RdWebSource.packages
@@ -356,64 +402,130 @@ final class RdWeb {
         return keep
     }
 
-    /// The folder this launch loads (nil – the built-in one); the state moved on (a trial launched, one given up) is kept first.
+    /**
+     The state written (T4516) – three tries, a moment of the storage passes; false – logged, and the state in memory written again at the
+     next call of the web app (`flush`). A step that must not stand without its write (the switch, an installed package) undoes itself. On
+     the queue.
+     */
+    @discardableResult
+    private func persist() -> Bool {
+        var last = ""
+        for _ in 0..<3 {
+            do {
+                try store.save(state)
+                dirty = false
+                return true
+            } catch {
+                last = "\(error)"
+            }
+        }
+        dirty = true
+        print("RD_WEB_SAVE_FAILED \(last)")
+        return false
+    }
+
+    /// A state not written before goes now. On the queue.
+    private func flush() {
+        if dirty { persist() }
+    }
+
+    /// The folder this launch loads (nil – the built-in one); the state moved on (a trial launched, a suspect) is kept first.
     func launchDirectory() -> URL? {
         return queue.sync { () -> URL? in
+            store.clearStaging()
             guard enabled else {
                 running = nil
                 return nil
             }
+            let before = state
             let plan = state.launch(builtin: builtin, native: native, has: { self.store.has($0) })
             var use = plan.use
             state = plan.state
-            do {
-                try store.save(state)
-            } catch {
+            if !persist() && use != nil && use == state.trial {
                 // A trial whose launch could not be noted would be tried again and again: the last good one instead.
-                if use != nil && use == state.trial {
-                    state.trialLaunched = false
-                    use = state.fallback(native: native)
-                }
+                state.trialLaunched = false
+                use = state.fallback(native: native)
             }
             running = use
             mounted = false
             store.sweep(keep: keptNow())
-            if let failed = state.failed { print("RD_WEB_GAVE_UP \(failed)") }
+            if let s = state.suspect, before.suspect == nil { print("RD_WEB_TRIAL_FAILED \(s.version)") }
             print("RD_WEB_LAUNCH \(use?.version ?? "builtin")")
             return use.map { store.dir($0.version) }
         }
     }
 
-    /// A trial loaded: its first screen must come in time (`mounted`), else the page goes back to the last good web app now.
-    func watchTrial() {
-        let trial: RdWebBundle? = queue.sync { () -> RdWebBundle? in
+    /// A trial loaded: its first screen must come in `watchdogSeconds` on the screen (T4515), else the page goes back now. Main thread.
+    func watchTrial(active: Bool) {
+        let trial = queue.sync { () -> RdWebBundle? in
             guard let r = running, state.trial == r else { return nil }
             return r
         }
         guard let t = trial else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + watchdogSeconds) { [weak self] in
-            guard let self = self else { return }
-            let late = self.queue.sync { () -> Bool in !self.mounted && self.running == t }
-            guard late else { return }
-            print("RD_WEB_NO_BOOT \(t.version)")
-            _ = self.bootFailed()
-        }
+        watched = t
+        watch = RdWatch(limit: watchdogSeconds)
+        foreground(active)
     }
 
-    /// `mounted` – the first screen is up; `started` – the start reached a phase (a trial is kept); `failed` – it did not. True – the page reloads.
+    /// The app came on the screen or left it (the view controller passes UIApplication's notifications): the watch counts only on it. Main thread.
+    func foreground(_ active: Bool) {
+        guard var w = watch else { return }
+        let now = clock()
+        watchItem?.cancel()
+        watchItem = nil
+        if active { w.active(now) } else { w.inactive(now) }
+        watch = w
+        guard let left = w.left(now) else { return }
+        let item = DispatchWorkItem { [weak self] in self?.watchFired() }
+        watchItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + left, execute: item)
+    }
+
+    /// The watch's time on the screen is up (`watchFired` – the main thread; the tests call it with their clock).
+    func watchFired() {
+        guard let t = watched, let w = watch else { return }
+        if let left = w.left(clock()), left > 0.05 {
+            // Woken before the time on the screen is up: wait for the rest.
+            foreground(true)
+            return
+        }
+        guard w.left(clock()) != nil else { return }
+        stopWatch()
+        let late = queue.sync { () -> Bool in !self.mounted && self.running == t }
+        guard late else { return }
+        print("RD_WEB_NO_BOOT \(t.version)")
+        _ = bootFailed()
+    }
+
+    private func stopWatch() {
+        watchItem?.cancel()
+        watchItem = nil
+        watch = nil
+        watched = nil
+    }
+
+    /// `mounted` – the first screen is up; `started` – the start reached a phase (a trial is kept, a suspect is bad); `failed` – it did not.
+    /// True – the page reloads.
     func boot(_ stage: String) -> Bool {
         switch stage {
         case "mounted":
             queue.sync { mounted = true }
+            DispatchQueue.main.async { [weak self] in self?.stopWatch() }
             return false
         case "started":
             queue.sync {
+                flush()
                 mounted = true
                 guard let next = state.started(running) else { return }
+                let gone = next.failed != nil && next.failed != state.failed ? next.failed : nil
                 state = next
-                try? store.save(state)
-                store.sweep(keep: keptNow())
-                print("RD_WEB_STARTED \(running?.version ?? "")")
+                // The folders go only once the state that drops them is on the disk.
+                if persist() { store.sweep(keep: keptNow()) }
+                if let v = gone {
+                    print("RD_WEB_GAVE_UP \(v)")
+                } else {
+                    print("RD_WEB_STARTED \(running?.version ?? "")")
+                }
             }
             return false
         case "failed":
@@ -423,29 +535,51 @@ final class RdWeb {
         }
     }
 
-    /// The trial of this launch did not start: bad, and the page goes back to the last good web app (or the built-in one).
+    /**
+     The start of this launch's web app failed (T4514): a trial – a suspect, the page goes back to the last good web app (or the built-in
+     one) at once, and that one's start says whose fault it was; the last good one failing too – the trial is not to blame (a trial again,
+     tried at a later launch) and the page stays: its start's failure is said as always.
+     */
     func bootFailed() -> Bool {
         var target: URL?
-        let gaveUp = queue.sync { () -> Bool in
-            guard let next = state.failedStart(running) else { return false }
-            print("RD_WEB_GAVE_UP \(running?.version ?? "")")
-            state = next
-            try? store.save(state)
-            let back = state.fallback(native: native)
-            running = back
+        let back = queue.sync { () -> Bool in
+            flush()
+            guard let r = state.failedStart(running) else { return false }
+            guard r.reload else {
+                state = r.state
+                persist()
+                print("RD_WEB_NOT_TO_BLAME \(r.state.trial?.version ?? "")")
+                return false
+            }
+            let fallback = r.state.fallback(native: native)
+            guard let to = fallback.map({ store.dir($0.version) }) ?? builtinDir, reload != nil else { return false }
+            print("RD_WEB_TRIAL_FAILED \(running?.version ?? "")")
+            state = r.state
+            persist()
+            running = fallback
             mounted = false
-            target = back.map { store.dir($0.version) } ?? builtinDir
+            target = to
             return true
         }
-        guard gaveUp, let to = target, let reload = reload else { return false }
-        DispatchQueue.main.async { reload(to) }
+        guard back, let to = target, let reload = reload else { return false }
+        // The watch fires on the main thread; the web app's report comes on the plugin's.
+        if Thread.isMainThread {
+            reload(to)
+        } else {
+            DispatchQueue.main.async { reload(to) }
+        }
         return true
     }
 
-    func setAuto(_ on: Bool) {
-        queue.sync {
+    /// „Aktualizuj automatycznie”; false – not written (the switch stays as it was, T4516).
+    func setAuto(_ on: Bool) -> Bool {
+        return queue.sync { () -> Bool in
+            flush()
+            let before = state
             state.auto = on
-            try? store.save(state)
+            if persist() { return true }
+            state = before
+            return false
         }
     }
 
@@ -456,6 +590,7 @@ final class RdWeb {
             return NSNull()
         }
         return queue.sync { () -> [String: Any] in
+            flush()
             return [
                 "enabled": enabled,
                 "test": test,
@@ -485,6 +620,7 @@ final class RdWeb {
 
     /// The manifest at the fixed address, its signature checked by the key built in; kept for `install`.
     func check(_ done: @escaping (Result<RdWebManifest, RdWebFailure>) -> Void) {
+        queue.sync { flush() }
         guard enabled, let url = URL(string: manifestURL) else { return done(.failure(RdWebFailure(reason: "off", detail: ""))) }
         fetch(url, limit: RdWebLimits.manifestBytes, timeout: 30) { result in
             switch result {
@@ -509,6 +645,7 @@ final class RdWeb {
     /// its own version checked – then the next launch tries it. Refused when the rules of the state say no (also after the download).
     func install(_ version: String, _ done: @escaping (RdWebInstall) -> Void) {
         let start = queue.sync { () -> (RdWebManifest?, String?) in
+            flush()
             guard enabled else { return (nil, "off") }
             guard !installing else { return (nil, "busy") }
             guard let m = checked, m.version == version else { return (nil, nil) }
@@ -530,37 +667,53 @@ final class RdWeb {
             case .failure(let failure):
                 finish(.failed(failure))
             case .success(let zip):
-                guard zip.count == m.size, RdWebHash.sha256(zip) == m.sha256 else {
-                    return finish(.failed(RdWebFailure(reason: "package", detail: "size or sum")))
-                }
-                let outcome = self.queue.sync { () -> RdWebInstall in
-                    do {
-                        let files = try RdZip.files(zip)
-                        guard files.contains(where: { $0.name == "index.html" }),
-                              RdZip.version(of: files.first(where: { $0.name == "rd-web.json" })?.data) == m.version else {
-                            return .failed(RdWebFailure(reason: "package", detail: "not the signed web app"))
-                        }
-                        let bundle = RdWebBundle(version: m.version, minNative: m.minNative)
-                        if let why = self.state.refusal(bundle, builtin: self.builtin, native: self.native) { return .refused(why) }
-                        try self.store.write(files, version: m.version)
-                        let next = self.state.installed(bundle)
-                        do {
-                            try self.store.save(next)
-                        } catch {
-                            return .failed(RdWebFailure(reason: "storage", detail: "\(error)"))
-                        }
-                        self.state = next
-                        self.store.sweep(keep: self.keptNow())
-                        print("RD_WEB_INSTALLED \(m.version)")
-                        return .installed(m.version)
-                    } catch let failure as RdWebFailure {
-                        return .failed(failure)
-                    } catch {
-                        return .failed(RdWebFailure(reason: "storage", detail: "\(error)"))
-                    }
-                }
-                finish(outcome)
+                finish(self.unpack(zip, of: m))
             }
+        }
+    }
+
+    /// A downloaded package of `m` checked, unpacked and written off the queue (slow); the queue only for the refusal, the move and the state.
+    func unpack(_ zip: Data, of m: RdWebManifest) -> RdWebInstall {
+        guard zip.count == m.size, RdWebHash.sha256(zip) == m.sha256 else {
+            return .failed(RdWebFailure(reason: "package", detail: "size or sum"))
+        }
+        let bundle = RdWebBundle(version: m.version, minNative: m.minNative)
+        let staged: URL
+        do {
+            let files = try RdZip.files(zip)
+            guard files.contains(where: { $0.name == "index.html" }),
+                  RdZip.version(of: files.first(where: { $0.name == "rd-web.json" })?.data) == m.version else {
+                return .failed(RdWebFailure(reason: "package", detail: "not the signed web app"))
+            }
+            staged = try store.stage(files)
+        } catch let failure as RdWebFailure {
+            return .failed(failure)
+        } catch {
+            return .failed(RdWebFailure(reason: "storage", detail: "\(error)"))
+        }
+        return queue.sync { () -> RdWebInstall in
+            flush()
+            if let why = state.refusal(bundle, builtin: builtin, native: native) {
+                try? FileManager.default.removeItem(at: staged)
+                return .refused(why)
+            }
+            do {
+                try store.place(staged, version: m.version)
+            } catch let failure as RdWebFailure {
+                return .failed(failure)
+            } catch {
+                return .failed(RdWebFailure(reason: "storage", detail: "\(error)"))
+            }
+            let before = state
+            state = before.installed(bundle)
+            guard persist() else {
+                // Not noted, not tried: its folder goes at the next sweep.
+                state = before
+                return .failed(RdWebFailure(reason: "storage", detail: "state"))
+            }
+            store.sweep(keep: keptNow())
+            print("RD_WEB_INSTALLED \(m.version)")
+            return .installed(m.version)
         }
     }
 }

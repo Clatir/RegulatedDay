@@ -37,6 +37,8 @@ export interface WebManifestInfo {
   version: string
   minNative: string
   size: number
+  /** The package's signed SHA-256: a package refused after its download is known by it (T4518). */
+  sha256: string
 }
 
 export type WebCheck = { manifest: WebManifestInfo } | { error: string }
@@ -88,6 +90,8 @@ export function decide(m: WebManifestInfo, s: WebNativeState): WebDecision {
 export const CHECK_EVERY_MS = 6 * 3_600_000
 export const RETRY_AFTER_MS = 30 * 60_000
 export const LAST_CHECK_KEY = 'rd.phone.webCheck'
+/** The package refused after its download (its signature or its contents, T4518): never downloaded by itself again – „Sprawdź teraz” tries. */
+export const REJECTED_KEY = 'rd.phone.webRejected'
 
 export interface LastCheck {
   at: number
@@ -157,6 +161,7 @@ function errorText(reason: string): string {
   if (reason === 'signature') return 'Paczka nowej wersji nie przeszła sprawdzenia podpisu – pominięta.'
   if (reason === 'package') return 'Pobrana paczka nie przeszła sprawdzenia – pominięta.'
   if (reason === 'storage') return 'Nie udało się zapisać nowej wersji w pamięci telefonu – spróbuję później.'
+  if (reason === 'setting') return 'Nie udało się zapisać ustawienia w pamięci telefonu – spróbuj ponownie.'
   return 'Nie udało się sprawdzić nowej wersji – spróbuję później.'
 }
 
@@ -240,6 +245,26 @@ async function noteCheck(c: Ctx, ok: boolean): Promise<void> {
   await c.kv.set(LAST_CHECK_KEY, JSON.stringify({ at: c.now(), ok })).catch(warn('czas sprawdzenia aktualizacji nie zapisał się'))
 }
 
+interface Rejected {
+  version: string
+  sha256: string
+  reason: string
+}
+
+async function rejectedPackage(kv: KeyValue): Promise<Rejected | null> {
+  try {
+    const raw = await kv.get(REJECTED_KEY)
+    if (!raw) return null
+    const o = JSON.parse(raw) as Partial<Rejected>
+    return typeof o.version === 'string' && typeof o.sha256 === 'string' && typeof o.reason === 'string' ? { version: o.version, sha256: o.sha256, reason: o.reason } : null
+  } catch {
+    return null
+  }
+}
+
+/** The causes that are the package's own (the same bytes fail the same way) – not the network's nor the phone's storage. */
+const PACKAGE_FAULTS = new Set(['package', 'signature'])
+
 /**
  * The phone's update from the first screen on (`main.tsx`, right after `mount`): `mounted` at once, `started` when the start reaches a
  * phase (not `starting`, not `failed`) – then the first check; the return to the foreground checks again when due.
@@ -315,10 +340,15 @@ async function check(manual: boolean): Promise<void> {
     }
     await noteCheck(c, true)
     const d = decide(r.manifest, native)
-    // The simulator's check of CI reads this line (tests/ios/web-update-e2e.sh).
-    console.log(`RD_WEB_CHECK ${d} ${r.manifest.version}`)
     const version = r.manifest.version
-    if (d === 'download') {
+    const rejected = d === 'download' && !manual ? await rejectedPackage(c.kv) : null
+    const skipped = rejected != null && rejected.version === version && rejected.sha256 === r.manifest.sha256
+    // The simulator's check of CI reads this line (tests/ios/web-update-e2e.sh).
+    console.log(`RD_WEB_CHECK ${skipped ? 'skipped' : d} ${version}`)
+    if (skipped) {
+      // The package refused after its download before – the same bytes: skipped (said as then); „Sprawdź teraz” tries again (T4518).
+      useWebUpdate.setState({ status: { kind: 'error', reason: rejected.reason } })
+    } else if (d === 'download') {
       useWebUpdate.setState({ status: { kind: 'downloading', version } })
       const i = await c.web.install(version).catch((e: unknown): WebInstall => {
         console.warn('pobranie aktualizacji ekranów', e)
@@ -326,13 +356,26 @@ async function check(manual: boolean): Promise<void> {
       })
       await refresh(c)
       if ('installed' in i) {
+        await c.kv.remove(REJECTED_KEY).catch(warn('znak odrzuconej paczki nie zniknął'))
         useWebUpdate.setState({ status: { kind: 'pending', version: i.installed } })
         c.notify(DOWNLOADED_TEXT)
       } else if ('refused' in i) {
-        // The native part saw what the choice here did not (another check in between): its state is read again.
+        // The native part saw what the choice here did not (another check in between): its state is read again. A refusal that says
+        // nothing of the version (busy, off, a form not known) is no check that went well (T4518).
         const again = useWebUpdate.getState().native
         const d2 = again ? decide(r.manifest, again) : 'off'
-        useWebUpdate.setState({ status: d2 === 'pending' ? { kind: 'pending', version } : d2 === 'native' ? { kind: 'native', version } : d2 === 'bad' ? { kind: 'bad', version } : { kind: 'current' } })
+        if (i.refused === 'old') useWebUpdate.setState({ status: d2 === 'pending' ? { kind: 'pending', version } : { kind: 'current' } })
+        else if (i.refused === 'native') useWebUpdate.setState({ status: { kind: 'native', version } })
+        else if (i.refused === 'bad') useWebUpdate.setState({ status: { kind: 'bad', version } })
+        else {
+          await noteCheck(c, false)
+          useWebUpdate.setState({ status: i.refused === 'busy' || i.refused === 'off' ? { kind: 'idle' } : { kind: 'error', reason: 'format' } })
+        }
+      } else if (PACKAGE_FAULTS.has(i.error)) {
+        // The package's own fault: remembered by its sum – not downloaded by itself again (T4518); the check itself went well.
+        const mark: Rejected = { version, sha256: r.manifest.sha256, reason: i.error }
+        await c.kv.set(REJECTED_KEY, JSON.stringify(mark)).catch(warn('znak odrzuconej paczki nie zapisał się'))
+        useWebUpdate.setState({ status: { kind: 'error', reason: i.error } })
       } else {
         // Tried again sooner than after a good check.
         await noteCheck(c, false)
@@ -352,7 +395,15 @@ async function check(manual: boolean): Promise<void> {
 export async function setWebAuto(on: boolean): Promise<void> {
   const c = ctx
   if (!c) return
-  await c.web.setAuto(on)
+  try {
+    await c.web.setAuto(on)
+  } catch (e) {
+    // Not written (T4516): the switch shows what the native part keeps.
+    console.warn('przełącznik aktualizacji ekranów nie zapisał się', e)
+    await refresh(c)
+    useWebUpdate.setState({ status: { kind: 'error', reason: 'setting' } })
+    return
+  }
   await refresh(c)
   if (on) void checkWebUpdate(true)
   else useWebUpdate.setState({ status: { kind: 'idle' } })
@@ -371,7 +422,8 @@ export function webUpdateOver(plugin: {
     check: async () => {
       const r = await plugin.webCheck()
       const m = r.manifest
-      if (m && typeof m.version === 'string' && typeof m.minNative === 'string' && typeof m.size === 'number') return { manifest: { version: m.version, minNative: m.minNative, size: m.size } }
+      if (m && typeof m.version === 'string' && typeof m.minNative === 'string' && typeof m.size === 'number' && typeof m.sha256 === 'string')
+        return { manifest: { version: m.version, minNative: m.minNative, size: m.size, sha256: m.sha256 } }
       return { error: r.error ?? 'format' }
     },
     install: async (version) => {

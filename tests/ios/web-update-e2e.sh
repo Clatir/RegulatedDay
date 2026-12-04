@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # The phone's own update of its web app in the simulator (D833; CI's `ios` job, after the smoke test – a Debug build):
 #   1. a package signed with a test key is downloaded, tried at the next launch and kept once its start reaches a phase;
-#   2. a package that never starts, killed on its trial launch – the next launch goes back to the last good one and the version is bad
-#      (the web app's check says so and nothing is downloaded again);
-#   3. a package that never starts, left running – no first screen in time: the page goes back to the last good one in the same launch.
+#   2. a package that never starts, killed on its trial launch – the next launch goes back to the last good one, whose start makes the
+#      version bad (T4514; the web app's check says so and nothing is downloaded again);
+#   3. a package that never starts, left running – no first screen in time on the screen (T4515): the page goes back to the last good one
+#      in the same launch.
 # The Debug build reads the test key and the source (file:// – the simulator reads the Mac's files) from the launch's environment; a
 # release build never does. bash tests/ios/web-update-e2e.sh <simulator udid> <path of App.app>
 set -euo pipefail
@@ -34,9 +35,14 @@ launch() {
 }
 stop() {
   xcrun simctl terminate "$device" "$bundle" > /dev/null 2>&1 || true
+  # The launch's console ends with the app: waited for (at most 10 s), never a fixed time.
+  local i
+  for i in $(seq 1 50); do
+    kill -0 "$launcher" 2> /dev/null || break
+    sleep 0.2
+  done
   kill "$launcher" 2> /dev/null || true
   wait "$launcher" 2> /dev/null || true
-  sleep 2
 }
 saw() { grep -q -- "$2" "$logs/$1.log"; }
 wait_for() {
@@ -69,14 +75,15 @@ wait_for l2 'RD_WEB_STARTED 99.0.0'
 wait_for l2 'RD_WEB_INSTALLED 99.0.1'
 stop
 
-# 2. Its trial launch killed before any start: the next launch goes back and the version is bad.
+# 2. Its trial launch killed before any start (`RD_WEB_LAUNCH` is printed once the launch is noted on the disk): the next launch goes back
+#    – a suspect (T4514) – and the last good one's start makes the version bad.
 launch l3 600
 wait_for l3 'RD_WEB_LAUNCH 99.0.1'
-sleep 5
 stop
 launch l4
-wait_for l4 'RD_WEB_GAVE_UP 99.0.1'
+wait_for l4 'RD_WEB_TRIAL_FAILED 99.0.1'
 wait_for l4 'RD_WEB_LAUNCH 99.0.0'
+wait_for l4 'RD_WEB_GAVE_UP 99.0.1'
 wait_for l4 'RD_PHONE_BOOT_OK'
 wait_for l4 'RD_WEB_CHECK bad 99.0.1'
 if saw l4 'RD_WEB_INSTALLED'; then
@@ -93,7 +100,8 @@ stop
 launch l6
 wait_for l6 'RD_WEB_LAUNCH 99.0.2'
 wait_for l6 'RD_WEB_NO_BOOT 99.0.2' 60
-wait_for l6 'RD_WEB_GAVE_UP 99.0.2'
+wait_for l6 'RD_WEB_TRIAL_FAILED 99.0.2'
 wait_for l6 'RD_PHONE_BOOT_OK' 90
+wait_for l6 'RD_WEB_GAVE_UP 99.0.2'
 stop
 echo "Aktualizacja telefonu w symulatorze: pobranie, start, powrót po zabitym starcie i po braku pierwszego ekranu – w porządku."

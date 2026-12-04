@@ -23,7 +23,7 @@ import {
 
 const H = 3_600_000
 const base: WebNativeState = { enabled: true, test: false, auto: true, native: '1.50.0', builtin: '1.50.0', running: null, current: null, trial: null, bad: [], failed: null }
-const m = (version: string, minNative = '1.50.0'): WebManifestInfo => ({ version, minNative, size: 1000 })
+const m = (version: string, minNative = '1.50.0', sha256 = 'a'.repeat(64)): WebManifestInfo => ({ version, minNative, size: 1000, sha256 })
 
 describe('wybór paczki', () => {
   it('nowsza niż wbudowana i pobrane – pobierz; ta sama albo starsza – aktualne', () => {
@@ -261,6 +261,64 @@ describe('przebieg na telefonie', () => {
     expect(useWebUpdate.getState().status.kind).toBe('error')
     expect(statusText(useWebUpdate.getState().status)).toContain('podpis')
     expect(h.notices).toEqual([])
+  })
+
+  it('paczka odrzucona po pobraniu (podpis, paczka) – ta sama (wersja i suma) nie jest pobierana sama ponownie; „Sprawdź teraz” – próbuje; nowa paczka – pobiera (T4518)', async () => {
+    const fake = fakeNative()
+    fake.installResult = { error: 'package' }
+    const h = harness(fake)
+    h.setPhase('ready')
+    await vi.waitFor(() => expect(fake.calls).toContain('install 1.51.0'))
+    await settle()
+    expect(statusText(useWebUpdate.getState().status)).toBe('Pobrana paczka nie przeszła sprawdzenia – pominięta.')
+    // The next checks: the same package – skipped, the same words (true now: „pominięta”).
+    for (let i = 0; i < 3; i++) {
+      h.now.t += CHECK_EVERY_MS
+      h.front()
+      await vi.waitFor(() => expect(fake.calls.filter((c) => c === 'check')).toHaveLength(2 + i))
+      await settle()
+    }
+    expect(fake.calls.filter((c) => c.startsWith('install'))).toHaveLength(1)
+    expect(statusText(useWebUpdate.getState().status)).toBe('Pobrana paczka nie przeszła sprawdzenia – pominięta.')
+    // „Sprawdź teraz” – tried again (a download broken on the way is no bad package).
+    await checkWebUpdate(true)
+    expect(fake.calls.filter((c) => c.startsWith('install'))).toHaveLength(2)
+    // The package published again (another sum) – downloaded by itself.
+    fake.installResult = null
+    fake.manifest = m('1.51.0', '1.50.0', 'b'.repeat(64))
+    h.now.t += CHECK_EVERY_MS
+    h.front()
+    await vi.waitFor(() => expect(useWebUpdate.getState().status).toEqual({ kind: 'pending', version: '1.51.0' }))
+    expect(fake.calls.filter((c) => c.startsWith('install'))).toHaveLength(3)
+  })
+
+  it('odmowa części natywnej bez decyzji o wersji (busy, off, format) – nigdy „Ekrany są aktualne”, sprawdzenie nieudane (T4518)', async () => {
+    for (const [refused, kind] of [['busy', 'idle'], ['off', 'idle'], ['format', 'error']] as const) {
+      useWebUpdate.setState({ native: null, status: { kind: 'idle' }, busy: false })
+      const fake = fakeNative()
+      fake.installResult = { refused }
+      const h = harness(fake)
+      h.setPhase('ready')
+      await vi.waitFor(() => expect(fake.calls).toContain('install 1.51.0'))
+      await settle()
+      expect(useWebUpdate.getState().status.kind, refused).toBe(kind)
+      expect(statusText(useWebUpdate.getState().status), refused).not.toBe('Ekrany są aktualne.')
+      expect(JSON.parse(h.store.map.get('rd.phone.webCheck')!), refused).toEqual({ at: h.now.t, ok: false })
+    }
+  })
+
+  it('zapis przełącznika nieudany w części natywnej – przełącznik jak był, komunikat (T4516)', async () => {
+    const fake = fakeNative()
+    fake.manifest = m('1.50.0')
+    const h = harness(fake)
+    h.setPhase('ready')
+    await settle()
+    fake.web.setAuto = async () => {
+      throw new Error('storage')
+    }
+    await setWebAuto(false)
+    expect(useWebUpdate.getState().native?.auto).toBe(true)
+    expect(statusText(useWebUpdate.getState().status)).toBe('Nie udało się zapisać ustawienia w pamięci telefonu – spróbuj ponownie.')
   })
 
   it('klucz-zaślepka albo przełącznik wyłączony – nic nie sprawdza; nowa wersja, która nie wstała – powiedziane raz', async () => {

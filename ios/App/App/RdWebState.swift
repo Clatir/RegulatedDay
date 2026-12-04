@@ -44,9 +44,12 @@ struct RdWebState: Codable, Equatable {
     var trial: RdWebBundle?
     /// A launch loaded the trial: if no start was reported, it is given up at the next launch.
     var trialLaunched = false
+    /// A trial whose start failed (or never came): the page went back to the last good web app, whose start says whose fault it was
+    /// (T4514) – it starts: the trial is bad; it fails too: the phone's data or storage failed, not the trial (tried again later).
+    var suspect: RdWebBundle?
     /// Versions that did not start – never taken again.
     var bad: [String] = []
-    /// The trial this launch gave up (said once to the web app).
+    /// The trial given up in this launch (said to the web app).
     var failed: String?
 
     static let badKept = 20
@@ -60,6 +63,7 @@ struct RdWebState: Codable, Equatable {
         previous = try c.decodeIfPresent(RdWebBundle.self, forKey: .previous)
         trial = try c.decodeIfPresent(RdWebBundle.self, forKey: .trial)
         trialLaunched = try c.decodeIfPresent(Bool.self, forKey: .trialLaunched) ?? false
+        suspect = try c.decodeIfPresent(RdWebBundle.self, forKey: .suspect)
         bad = try c.decodeIfPresent([String].self, forKey: .bad) ?? []
         failed = try c.decodeIfPresent(String.self, forKey: .failed)
     }
@@ -72,7 +76,7 @@ struct RdWebState: Codable, Equatable {
 
     /// The versions whose folders are kept (the store removes the others – and never the one running).
     var kept: Set<String> {
-        return Set([current, previous, trial].compactMap { $0?.version })
+        return Set([current, previous, trial, suspect].compactMap { $0?.version })
     }
 
     struct Launch: Equatable {
@@ -84,7 +88,8 @@ struct RdWebState: Codable, Equatable {
     /**
      The web app of a launch: a downloaded one only when it is newer than the built-in one (an .ipa updated by AltStore wins over the older
      downloads – they go) and its folder is whole; „Aktualizuj automatycznie” off – the built-in one; a trial launched before whose start
-     was never reported – bad, the last good one instead; a trial – once; else the last good one that runs on this native part.
+     was never reported – a suspect, the last good one instead (its start decides); a suspect not decided yet (the app closed during that
+     start) – the last good one again; a trial – once; else the last good one that runs on this native part.
      */
     func launch(builtin: String, native: String, has: (String) -> Bool) -> Launch {
         var s = self
@@ -92,11 +97,12 @@ struct RdWebState: Codable, Equatable {
         s.current = RdWebState.usable(s.current, builtin: builtin, has: has)
         s.previous = RdWebState.usable(s.previous, builtin: builtin, has: has)
         s.trial = RdWebState.usable(s.trial, builtin: builtin, has: has)
+        s.suspect = RdWebState.usable(s.suspect, builtin: builtin, has: has)
         if s.trial == nil { s.trialLaunched = false }
         guard s.auto else { return Launch(use: nil, state: s) }
-        if let t = s.trial {
+        if let t = s.trial, s.suspect == nil {
             if s.trialLaunched {
-                s = s.givenUp(t.version)
+                s = s.suspected(t)
             } else if RdWebState.runs(t, native: native) {
                 s.trialLaunched = true
                 return Launch(use: t, state: s)
@@ -118,31 +124,50 @@ struct RdWebState: Codable, Equatable {
         return nil
     }
 
-    private func givenUp(_ version: String) -> RdWebState {
+    private func suspected(_ t: RdWebBundle) -> RdWebState {
         var s = self
-        if !s.bad.contains(version) { s.bad.append(version) }
-        if s.bad.count > RdWebState.badKept { s.bad.removeFirst(s.bad.count - RdWebState.badKept) }
-        s.failed = version
+        s.suspect = t
         s.trial = nil
         s.trialLaunched = false
         return s
     }
 
-    /// The web app of this launch started well: a trial is kept – the current one becomes the previous one. nil – nothing changes.
+    /**
+     The web app of this launch started well: a trial is kept – the current one becomes the previous one; a suspect (the page went back
+     from it to this one) is bad – the same start went well without it. nil – nothing changes.
+     */
     func started(_ running: RdWebBundle?) -> RdWebState? {
-        guard let r = running, let t = trial, t == r, trialLaunched else { return nil }
         var s = self
-        s.previous = s.current
-        s.current = t
-        s.trial = nil
-        s.trialLaunched = false
+        if let r = running, let t = trial, t == r, trialLaunched {
+            s.previous = s.current
+            s.current = t
+            s.trial = nil
+            s.trialLaunched = false
+            return s
+        }
+        guard let gone = suspect, gone != running else { return nil }
+        if !s.bad.contains(gone.version) { s.bad.append(gone.version) }
+        if s.bad.count > RdWebState.badKept { s.bad.removeFirst(s.bad.count - RdWebState.badKept) }
+        s.failed = gone.version
+        s.suspect = nil
         return s
     }
 
-    /// The web app of this launch did not start (its report, or none in time): a trial is bad. nil – no trial runs (nothing changes).
-    func failedStart(_ running: RdWebBundle?) -> RdWebState? {
-        guard let r = running, let t = trial, t == r, trialLaunched else { return nil }
-        return givenUp(t.version)
+    /**
+     The web app of this launch did not start (its report, or no first screen in time): a trial becomes a suspect – `reload`, the page goes
+     back to the last good one; the last good one failing too (a suspect waits) – the phone's data or storage failed, not the trial: it is
+     a trial again, tried at a later launch, never bad for this (T4514). nil – nothing changes.
+     */
+    func failedStart(_ running: RdWebBundle?) -> (state: RdWebState, reload: Bool)? {
+        if let r = running, let t = trial, t == r, trialLaunched {
+            return (suspected(t), true)
+        }
+        guard let t = suspect, t != running else { return nil }
+        var s = self
+        s.trial = t
+        s.trialLaunched = false
+        s.suspect = nil
+        return (s, false)
     }
 
     /// Why a checked package is not taken (nil – taken): the switch off, a bad version, not newer than what the phone has, a native part too old.
@@ -150,7 +175,7 @@ struct RdWebState: Codable, Equatable {
         guard auto else { return "off" }
         guard RdVersion.parts(b.version) != nil, RdVersion.parts(b.minNative) != nil else { return "format" }
         if bad.contains(b.version) { return "bad" }
-        for have in [builtin, current?.version, trial?.version].compactMap({ $0 }) {
+        for have in [builtin, current?.version, trial?.version, suspect?.version].compactMap({ $0 }) {
             guard let c = RdVersion.compare(b.version, have), c > 0 else { return "old" }
         }
         guard RdWebState.runs(b, native: native) else { return "native" }
@@ -162,7 +187,39 @@ struct RdWebState: Codable, Equatable {
         var s = self
         s.trial = b
         s.trialLaunched = false
+        s.suspect = nil
         s.previous = nil
         return s
+    }
+}
+
+/**
+ The time a trial's first screen may take (T4515), counted only while the app is on the screen: iOS keeps a page in the background for
+ long, and a switch to another app during a trial launch is no failed start. Seconds of a monotonic clock.
+ */
+struct RdWatch: Equatable {
+    let limit: Double
+    private(set) var spent: Double = 0
+    /// On the screen since (nil – in the background: the time stands).
+    private(set) var since: Double?
+
+    init(limit: Double) {
+        self.limit = limit
+    }
+
+    mutating func active(_ now: Double) {
+        if since == nil { since = now }
+    }
+
+    mutating func inactive(_ now: Double) {
+        guard let s = since else { return }
+        spent += max(0, now - s)
+        since = nil
+    }
+
+    /// The time left on the screen; nil – in the background (nothing to wait for now).
+    func left(_ now: Double) -> Double? {
+        guard let s = since else { return nil }
+        return max(0, limit - spent - max(0, now - s))
     }
 }

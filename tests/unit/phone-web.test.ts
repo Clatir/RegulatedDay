@@ -93,7 +93,13 @@ describe('zip paczki (zasady telefonu)', () => {
     ['assets//index.js', 'empty part'],
     ['assets/', 'folder entry'],
     ['a\u0000b.js', 'forbidden character'],
-    ['a\nb.js', 'forbidden character']
+    ['a\nb.js', 'forbidden character'],
+    // T4517: names are ASCII – a combining mark after „/” (one character for Swift, two code points here) never hides a „..”; no Unicode
+    // normalization or case mapping can make two names one file.
+    ['../́x.js', 'not ASCII'],
+    ['assets/́/../../evil.js', 'not ASCII'],
+    ['a/b/c/żółć.txt', 'not ASCII'],
+    ['é.txt', 'not ASCII']
   ])('path traversal: nazwa %j odrzucona (%s) – nic nie trafia poza folder', (name, why) => {
     expect(unsafeName(name)).toBe(why)
     const zip = zipFiles([
@@ -104,12 +110,15 @@ describe('zip paczki (zasady telefonu)', () => {
     expect(() => readZip(zip)).toThrow(/unsafe name/)
   })
 
-  it('bezpieczne nazwy przechodzą (podfoldery, kropki w nazwie, polskie litery)', () => {
-    for (const name of ['index.html', 'assets/index-AbC123.js', '.well-known/x', 'a/b/c/żółć.txt']) expect(unsafeName(name)).toBeNull()
+  it('bezpieczne nazwy przechodzą (podfoldery, kropki i spacje w nazwie, znaki ASCII)', () => {
+    for (const name of ['index.html', 'assets/index-AbC123.js', '.well-known/x', 'a/b/c/plik ze spacja~1.txt', 'a/..b/c..']) expect(unsafeName(name)).toBeNull()
   })
 
   it('ta sama nazwa dwa razy (też inną wielkością liter) i plik w miejscu folderu – odrzucone', () => {
     expect(() => readZip(zipFiles([{ name: 'a.js', data: '1' }, { name: 'A.js', data: '2' }]))).toThrow(/repeated name/)
+    expect(() => readZip(zipFiles([{ name: 'Assets/X.js', data: '1' }, { name: 'assets/x.JS', data: '2' }]))).toThrow(/repeated name/)
+    // NFC and NFD of one name (one file on APFS) – never two entries: non-ASCII names are refused first (T4517).
+    expect(() => readZip(zipFiles([{ name: 'x', rawName: 'é.txt', data: '1' }, { name: 'y', rawName: 'é.txt', data: '2' }]))).toThrow(/not ASCII/)
     expect(() => readZip(zipFiles([{ name: 'assets', data: '1' }, { name: 'assets/x.js', data: '2' }]))).toThrow(/file where a folder is/)
   })
 
@@ -227,6 +236,12 @@ describe('minNative z tagów wydań (T4507)', () => {
     expect(minNative(r.dir, '1.5.0')).toBe('1.5.0')
   })
 
+  it('wersja spoza x.y.z – błąd, nie minNative z niczego (T4521)', () => {
+    const r = repo()
+    r.commit({ 'package.json': r.pkg('1.0.0'), 'ios/x': 'a' }, 'v1.0.0')
+    for (const v of ['1.0', '1.0.0-beta.1', '', 'v1.0.0']) expect(() => minNative(r.dir, v), v).toThrow(/x\.y\.z/)
+  })
+
   it('tagi nowsze niż wersja i inne niż v<x.y.z> się nie liczą', () => {
     const r = repo()
     r.commit({ 'package.json': r.pkg('2.0.0'), 'ios/x': 'a' }, 'v2.0.0')
@@ -326,6 +341,31 @@ describe('scripts/phone-web-keys.mjs (para kluczy)', () => {
     expect(rawPublicKey(privateKeyFrom(privateText))).toBe(raw)
     expect(r.out).toContain(`Klucz publiczny: ${raw}`)
     expect(r.out).not.toContain(privateText)
+  })
+
+  // T4520: never run against an older script – it would call the real `gh secret set`; the environment below gives gh no token nor PATH.
+  it('--gh-secret bez --write – odmowa (sekret bez klucza w aplikacji to paczki, których żaden telefon nie przyjmie); nic nie jest ustawiane', () => {
+    const dir = fresh('keys')
+    write(dir, 'ios/App/App/RdWebBundles.swift', SWIFT('PLACEHOLDER'))
+    const r = node(KEYS, ['--gh-secret'], dir, { GH_TOKEN: 'nie-token', GH_REPO: 'example/example', PATH: '', Path: '' })
+    expect(r.status).toBe(1)
+    expect(r.out).toContain('--gh-secret bez --write')
+    expect(r.out).not.toContain('Sekret')
+  })
+
+  it('w aplikacji jest już klucz: nowa para tylko z --rotate (telefony z poprzednim kluczem przestają przyjmować paczki)', () => {
+    const dir = fresh('keys')
+    const old = pair().raw
+    write(dir, 'ios/App/App/RdWebBundles.swift', SWIFT(old))
+    const outside = fresh('outside')
+    const refused = node(KEYS, ['--write', '--private-out', join(outside, 'a.txt')], dir)
+    expect(refused.status).toBe(1)
+    expect(refused.out).toContain('--rotate')
+    expect(existsSync(join(outside, 'a.txt'))).toBe(false)
+    expect(publicKeyInSwift(readFileSync(join(dir, 'ios/App/App/RdWebBundles.swift'), 'utf8'))).toBe(old)
+    const rotated = node(KEYS, ['--write', '--rotate', '--private-out', join(outside, 'b.txt')], dir)
+    expect(rotated.status, rotated.out).toBe(0)
+    expect(publicKeyInSwift(readFileSync(join(dir, 'ios/App/App/RdWebBundles.swift'), 'utf8'))).not.toBe(old)
   })
 
   it('bez miejsca na klucz prywatny albo z miejscem w repozytorium – odmowa, stała bez zmian', () => {

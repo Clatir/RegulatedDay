@@ -42,11 +42,14 @@ export function compareVersions(a, b) {
 
 /**
  * Why a name of a zip entry is not a safe relative path of a file (null – safe): never absolute, never a drive, a backslash, a control
- * character, an empty part, „.” or „..” – nothing can be written outside the folder of the web app.
+ * character, an empty part, „.” or „..” – nothing can be written outside the folder of the web app. ASCII only (T4517): the phone checks
+ * the same bytes (`RdWebPath` splits its bytes, not Swift's characters – a combining mark after „/” would hide a „..” there), and no
+ * Unicode normalization or case mapping can make two entries one file on the phone (the build names its files in ASCII).
  */
 export function unsafeName(name) {
   if (typeof name !== 'string' || !name) return 'empty'
   if (Buffer.byteLength(name, 'utf8') > MAX_NAME_BYTES) return 'too long'
+  if (/[^\u0000-\u007f]/.test(name)) return 'not ASCII'
   if (name.startsWith('/')) return 'absolute'
   if (name.endsWith('/')) return 'folder entry'
   // eslint-disable-next-line no-control-regex
@@ -350,6 +353,8 @@ export function nativeFingerprint(cwd, rev) {
  * had the native part of HEAD; none such – `version` itself (the native part changed in it). Never set by hand – nothing to forget.
  */
 export function minNative(cwd, version) {
+  // A version the phone cannot compare would name no release at all (T4521).
+  if (!isVersion(version)) throw new Error(`minNative: wersja ${JSON.stringify(version)} nie ma postaci x.y.z`)
   const head = nativeFingerprint(cwd, 'HEAD')
   const tags = git(cwd, ['tag', '-l', 'v*'])
     .split('\n')

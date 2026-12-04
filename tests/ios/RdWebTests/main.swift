@@ -81,7 +81,7 @@ do {
     check(false, "the good zip reads: \(error)")
 }
 let evil = (try? JSONSerialization.jsonObject(with: read("evil.json"))) as? [String] ?? []
-check(evil.count >= 15, "the zips that break the rules are there")
+check(evil.count >= 20, "the zips that break the rules are there (also a combining mark after „/”, NFC and NFD of one name – T4517)")
 for name in evil {
     do {
         _ = try RdZip.files(read(name))
@@ -95,7 +95,14 @@ for name in evil {
 for (name, why) in [("../evil.js", "dot part"), ("a/../../b", "dot part"), ("/etc/passwd", "absolute"), ("C:/x", "forbidden character"), ("a\\b", "forbidden character"), ("a//b", "empty part"), ("a/", "folder entry"), ("", "empty")] {
     check(RdWebPath.unsafe(name) == why, "path traversal: \(name) – \(why)")
 }
-for name in ["index.html", "assets/index-AbC.js", ".well-known/x", "a/b/żółć.txt"] {
+// T4517: „/” with a combining mark is one Swift character – a split by characters saw no „..” here; bytes do. NFC and NFD – one Swift
+// string, two names for the scripts: ASCII only, both refused.
+for name in ["../\u{301}x.js", "assets/\u{301}/../../evil.js", "a/b/żółć.txt", "e\u{301}.txt", "\u{e9}.txt"] {
+    check(RdWebPath.unsafe(name) == "not ASCII", "not ASCII: \(name.unicodeScalars.map { String($0.value, radix: 16) })")
+}
+check(RdWebPath.key("Assets/X.js") == RdWebPath.key("assets/x.JS"), "one file whatever the case of A–Z")
+check(RdWebPath.key("e\u{301}.txt") != RdWebPath.key("\u{e9}.txt"), "names compared by bytes, never by canonical equality")
+for name in ["index.html", "assets/index-AbC.js", ".well-known/x", "a/b/a b~1.txt", "a/..b/c.."] {
     check(RdWebPath.unsafe(name) == nil, "a safe name: \(name)")
 }
 
@@ -116,6 +123,15 @@ do {
     try store.write(files, version: "1.50.5")
     store.sweep(keep: ["1.51.0"])
     check(store.has("1.51.0") && !store.has("1.50.5"), "the sweep keeps only the kept folders")
+    // T4519: unpacked off the queue into `staging/` – a sweep meanwhile never takes it; the move puts it in place.
+    let staged = try store.stage(files)
+    store.sweep(keep: [])
+    check(FileManager.default.fileExists(atPath: staged.appendingPathComponent("index.html").path), "a sweep leaves a package being unpacked")
+    try store.place(staged, version: "1.52.0")
+    check(store.has("1.52.0") && !FileManager.default.fileExists(atPath: staged.path), "staged, then moved in place")
+    _ = try store.stage(files)
+    store.clearStaging()
+    check(!FileManager.default.fileExists(atPath: store.staging.path), "an unpacking cut short goes at the launch")
     var s = RdWebState()
     s.trial = RdWebBundle(version: "1.51.0", minNative: "1.50.0")
     s.bad = ["1.50.9"]
@@ -148,22 +164,109 @@ do {
     check(kept?.current == b51 && kept?.previous == b50_5 && kept?.trial == nil, "started: the trial is current, the old current previous")
     check(l.state.started(b50_5) == nil, "a start of another web app keeps nothing")
 
-    // A trial launched before whose start never came: bad, the last good one; never taken again.
+    // A trial launched before whose start never came: a suspect, the last good one; its start makes the trial bad (T4514).
     l = l.state.launch(builtin: "1.50.0", native: "1.50.0", has: all)
     check(l.use == b50_5, "no start reported – the next launch goes back to the last good one")
-    check(l.state.bad == ["1.51.0"] && l.state.failed == "1.51.0" && l.state.trial == nil, "the trial is bad, said once")
-    check(l.state.refusal(b51, builtin: "1.50.0", native: "1.50.0") == "bad", "a bad version is never taken again")
-    let next = l.state.launch(builtin: "1.50.0", native: "1.50.0", has: all)
-    check(next.state.failed == nil, "said once only")
+    check(l.state.suspect == b51 && l.state.trial == nil && l.state.bad.isEmpty, "the trial is a suspect – not bad yet")
+    check(l.state.kept.contains("1.51.0"), "a suspect's folder is kept until its verdict")
+    check(l.state.refusal(b51, builtin: "1.50.0", native: "1.50.0") == "old", "a suspect is not downloaded again")
+    // The app closed during the last good one's start: the suspect waits, the last good one again.
+    let again = l.state.launch(builtin: "1.50.0", native: "1.50.0", has: all)
+    check(again.use == b50_5 && again.state.suspect == b51, "a suspect not decided – the last good one again, never the suspect")
+    let judged = l.state.started(b50_5)
+    check(judged?.bad == ["1.51.0"] && judged?.failed == "1.51.0" && judged?.suspect == nil, "the last good one started – the trial is bad, said once")
+    check(judged?.refusal(b51, builtin: "1.50.0", native: "1.50.0") == "bad", "a bad version is never taken again")
+    check(judged?.launch(builtin: "1.50.0", native: "1.50.0", has: all).state.failed == nil, "said once only")
 
-    // A failed start reported in the session: bad, the way back now.
+    // A failed start reported in the session: a suspect, the way back now; the built-in one starts – bad.
     var t = RdWebState().installed(b51)
-    let tl = t.launch(builtin: "1.50.0", native: "1.50.0", has: all)
-    t = tl.state
-    let gaveUp = t.failedStart(b51)
-    check(gaveUp?.bad == ["1.51.0"] && gaveUp?.fallback(native: "1.50.0") == nil, "failed: bad, back to the built-in one")
-    check(t.failedStart(nil) == nil, "the built-in web app failing changes nothing")
+    t = t.launch(builtin: "1.50.0", native: "1.50.0", has: all).state
+    let back = t.failedStart(b51)
+    check(back?.reload == true && back?.state.suspect == b51 && back?.state.bad.isEmpty == true, "failed: a suspect, the page goes back")
+    check(back?.state.fallback(native: "1.50.0") == nil, "back to the built-in one")
+    check(back?.state.started(nil)?.bad == ["1.51.0"], "the built-in one started where the trial did not – bad")
+    // The way back fails too (SlowLoadError, the keychain, the storage – the phone's, not the trial's): not bad, tried again later.
+    let both = back?.state.failedStart(nil)
+    check(both?.reload == false, "the last good one failing – the page stays, its failure is said")
+    check(both?.state.bad.isEmpty == true && both?.state.suspect == nil && both?.state.trial == b51 && both?.state.trialLaunched == false, "not the trial's fault – a trial again, never bad")
+    check(both?.state.launch(builtin: "1.50.0", native: "1.50.0", has: all).use == b51, "the next launch tries it again")
+    check(t.failedStart(nil) == nil, "the built-in web app failing with no trial nor suspect changes nothing")
     check(RdWebState().failedStart(b51) == nil, "no trial – nothing given up")
+}
+
+do {
+    // T4515: the first screen of a trial is waited for only on the screen – time in the background does not count.
+    var w = RdWatch(limit: 20)
+    check(w.left(0) == nil, "not on the screen yet – nothing to wait for")
+    w.active(0)
+    check(w.left(5) == 15, "on the screen – counted")
+    w.inactive(5)
+    check(w.left(500) == nil, "in the background – the time stands")
+    w.active(500)
+    check(w.left(500) == 15 && w.left(510) == 5 && w.left(530) == 0, "back on the screen – the rest only")
+}
+
+do {
+    // The update at run time (T4514–T4516): a store of its own, the key of the app, a clock of the test.
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("rdweb-run-\(UUID().uuidString)", isDirectory: true)
+    let runStore = RdWebStore(root: root)
+    let files = try RdZip.files(read("good.zip"))
+    try runStore.write(files, version: "1.51.0")
+    try runStore.write(files, version: "1.50.5")
+    var first = RdWebState()
+    first.current = b50_5
+    first = first.installed(b51)
+    try runStore.save(first)
+    var now = 0.0
+    var reloaded: [String] = []
+    let make = { () -> RdWeb in
+        let w = RdWeb(store: runStore, native: "1.50.0", builtin: "1.50.0", builtinDir: root, environment: [:])
+        w.clock = { now }
+        w.reload = { reloaded.append($0.lastPathComponent) }
+        return w
+    }
+    // A trial on the screen 5 s, 10 min in the background, back: no failure before 20 s on the screen.
+    var web = make()
+    check(web.enabled, "the app's key – the update on")
+    check(web.launchDirectory()?.lastPathComponent == "1.51.0", "the trial loaded")
+    web.watchTrial(active: true)
+    now = 5
+    web.foreground(false)
+    now = 605
+    web.foreground(true)
+    now = 610
+    web.watchFired()
+    check(runStore.load().suspect == nil && reloaded.isEmpty, "10 min in the background – no failed start (T4515)")
+    now = 621
+    web.watchFired()
+    check(runStore.load().suspect == b51 && reloaded == ["1.50.5"], "20 s on the screen without a first screen – back to the last good one")
+    // A write that fails (a folder where state.json goes): the step stays in memory and is written at the next call (T4516).
+    let blocker = runStore.stateFile.appendingPathComponent("x")
+    try? FileManager.default.removeItem(at: runStore.stateFile)
+    try FileManager.default.createDirectory(at: blocker, withIntermediateDirectories: true, attributes: nil)
+    _ = web.boot("started")
+    check(web.setAuto(false) == false && (web.snapshot()["auto"] as? Bool) == true, "the switch not written – it stays as it was")
+    try FileManager.default.removeItem(at: runStore.stateFile)
+    _ = web.snapshot()
+    check(runStore.load().bad == ["1.51.0"] && runStore.load().suspect == nil, "the verdict written at the next call – never lost to one failed write")
+    // The trial again; it starts well, its write fails once – the next call writes it: no false suspect at the next launch.
+    var again = runStore.load()
+    again.bad = []
+    again = again.installed(b51)
+    again.current = b50_5
+    try runStore.save(again)
+    web = make()
+    _ = web.launchDirectory()
+    try? FileManager.default.removeItem(at: runStore.stateFile)
+    try FileManager.default.createDirectory(at: blocker, withIntermediateDirectories: true, attributes: nil)
+    _ = web.boot("started")
+    try FileManager.default.removeItem(at: runStore.stateFile)
+    _ = web.snapshot()
+    check(runStore.load().current == b51 && runStore.load().trial == nil, "the start written at the next call")
+    check(web.launchDirectory()?.lastPathComponent == "1.51.0" && runStore.load().suspect == nil, "kept – loaded, not a suspect")
+    try? FileManager.default.removeItem(at: root)
+} catch {
+    check(false, "the update at run time: \(error)")
 }
 
 do {

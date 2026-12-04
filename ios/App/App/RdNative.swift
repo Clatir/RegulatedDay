@@ -30,7 +30,11 @@ class RdBridgeViewController: CAPBridgeViewController {
 
     override open func viewDidLoad() {
         super.viewDidLoad()
-        RdWeb.shared.watchTrial()
+        // The first screen of a trial is waited for only while the app is on the screen (T4515).
+        let center = NotificationCenter.default
+        _ = center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in RdWeb.shared.foreground(true) }
+        _ = center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in RdWeb.shared.foreground(false) }
+        RdWeb.shared.watchTrial(active: UIApplication.shared.applicationState == .active)
     }
 }
 
@@ -152,7 +156,7 @@ public class RdNativePlugin: CAPPlugin, CAPBridgedPlugin {
         RdWeb.shared.check { result in
             switch result {
             case .success(let m):
-                let manifest: [String: Any] = ["version": m.version, "minNative": m.minNative, "size": m.size]
+                let manifest: [String: Any] = ["version": m.version, "minNative": m.minNative, "size": m.size, "sha256": m.sha256]
                 call.resolve(["manifest": manifest])
             case .failure(let failure):
                 print("RD_WEB_CHECK_FAILED \(failure.reason) \(failure.detail)")
@@ -185,8 +189,11 @@ public class RdNativePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func webSetAuto(_ call: CAPPluginCall) {
-        RdWeb.shared.setAuto(call.getBool("on") ?? true)
-        call.resolve()
+        if RdWeb.shared.setAuto(call.getBool("on") ?? true) {
+            call.resolve()
+        } else {
+            call.reject("storage")
+        }
     }
 
     private func profileExpiry() -> Date? {

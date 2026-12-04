@@ -16,7 +16,7 @@ export interface RdNativePlugin {
   signing(): Promise<{ expiresAt?: number | null }>
   /** The phone's own update of its web app (D833, `webUpdate.ts`; `RdWebBundles.swift`): the state, the signed manifest, the download. */
   webState(): Promise<unknown>
-  webCheck(): Promise<{ manifest?: { version: string; minNative: string; size: number } | null; error?: string | null }>
+  webCheck(): Promise<{ manifest?: { version: string; minNative: string; size: number; sha256: string } | null; error?: string | null }>
   webInstall(o: { version: string }): Promise<{ installed?: string | null; refused?: string | null; error?: string | null }>
   webBoot(o: { stage: 'mounted' | 'started' | 'failed' }): Promise<{ reloading?: boolean | null }>
   webSetAuto(o: { on: boolean }): Promise<void>

@@ -32,7 +32,8 @@ const host = new PhoneHost({
 setPhoneHost(host)
 window.rd = host.api
 
-void (async () => {
+/** The start's whole course – done when the start is or its failure is said (the tests wait for it, never for a fixed time). */
+export const booted: Promise<void> = (async () => {
   // The closed banners and „Co nowego” of this version (D826, D829) load beside the screens – never in their way; the two banners wait
   // for them (`loaded`), so a closed one never flashes and goes.
   void loadBanners(platform.kv, platform.version, window.__RD_PHONE_TEST__?.notes ?? __APP_NOTES__)

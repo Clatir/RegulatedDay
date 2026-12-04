@@ -26,7 +26,7 @@ const files = [
   { name: 'assets/index.js', data: "console.log('RD_PHONE_BOOT_OK');\n".repeat(400) },
   { name: 'assets/empty.txt', data: '' },
   { name: 'assets/font.bin', data: Buffer.from(Array.from({ length: 4096 }, (_, i) => (i * 7919 + 13) % 256)) },
-  { name: 'assets/żółć.txt', data: 'zażółć gęślą jaźń' },
+  { name: 'assets/a b~1.txt', data: 'zażółć gęślą jaźń' },
   { name: 'rd-web.json', data: JSON.stringify({ version }) }
 ]
 const zip = zipFiles(files)
@@ -44,9 +44,12 @@ const bad = (name, data) => {
   put(name, data)
   evil.push(name)
 }
-const names = ['../evil.js', 'assets/../../evil.js', './index.html', '/etc/passwd', 'C:/evil.js', 'assets\\..\\evil.js', 'assets//x.js', 'assets/', 'a\u0000b.js']
+// The last ones (T4517): a combining mark after „/” (one Swift character with the slash – a split by characters missed the „..”), letters
+// outside ASCII, a decomposed „é”.
+const names = ['../evil.js', 'assets/../../evil.js', './index.html', '/etc/passwd', 'C:/evil.js', 'assets\\..\\evil.js', 'assets//x.js', 'assets/', 'a\u0000b.js', '../\u0301x.js', 'assets/\u0301/../../evil.js', 'assets/żółć.txt', 'e\u0301.txt']
 names.forEach((raw, i) => bad(`evil-name-${i}.zip`, zipFiles([{ name: 'index.html', data: 'ok' }, { name: 'x', rawName: raw, data: 'zło' }])))
 bad('evil-repeated.zip', zipFiles([{ name: 'a.js', data: '1' }, { name: 'A.js', data: '2' }]))
+bad('evil-nfc-nfd.zip', zipFiles([{ name: 'x', rawName: '\u00e9.txt', data: '1' }, { name: 'y', rawName: 'e\u0301.txt', data: '2' }]))
 bad('evil-file-folder.zip', zipFiles([{ name: 'assets', data: '1' }, { name: 'assets/x.js', data: '2' }]))
 const one = zipFiles([{ name: 'index.html', data: 'x'.repeat(500) }])
 const cd = one.length - 22 - (46 + 'index.html'.length)

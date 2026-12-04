@@ -53,7 +53,7 @@ describe('D833: „Wersja ekranów” w Więcej → Telefon', () => {
         state: async () => s,
         check: async () => {
           calls.push('check')
-          return { manifest: { version: '1.52.0', minNative: '1.52.0', size: 10 } }
+          return { manifest: { version: '1.52.0', minNative: '1.52.0', size: 10, sha256: 'a'.repeat(64) } }
         },
         install: async () => ({ error: 'network' }),
         boot: async () => ({}),
