@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.48.0
+Regulated Day na iPhonie: ta sama aplikacja, ten sam folder danych na OneDrive – zmiana na telefonie jest widoczna na komputerze i odwrotnie. Na komputerze do tego chowanie paneli w „Dziś” (Ctrl+\) i telefon na liście komputerów.
+
+**Aplikacja na iPhone'a**
+- Instalacja bez App Store i bez Maca: plik `.ipa` jest w wydaniu na GitHubie, a instaluje go AltStore z Twoim darmowym Apple ID (źródło AltStore, aktualizacje jednym dotknięciem). Podpis trwa 7 dni i odnawia go AltServer na komputerze; termin widać w „Więcej → Telefon i synchronizacja”, a dzień przed wygaśnięciem przychodzi przypomnienie. Krok po kroku: `docs/iphone.md`.
+- Logowanie kontem Microsoft, na którego OneDrive jest folder danych. Telefon sam znajduje foldery z `rd.json`, pokazuje nazwę i komputery, a Ty potwierdzasz (przy kilku – lista). Pierwsza kopia pobiera plan, ustawienia i 98 dni dzienników z widocznym postępem; starsze dni i załączniki – na żądanie. Potem aplikacja startuje z kopii w telefonie, także bez sieci.
+- Dolne menu: Dziś · Tydzień · „+” (szybki wpis) · Sprawy · Szukaj · Więcej. Wszystkie ekrany komputera są na telefonie: „Dziś” z osią, timerem i paskiem „Teraz”, Tydzień (zaczyna od „3 dni”), Kalendarz z listą dnia, Statystyki, Szablony, Rutyny, Historia, Pokój i Ustawienia (sekcje tylko komputera zastępuje jedna linia „Na komputerze: …”). Panel bloku i okna są arkuszami od dołu.
+- Dotyk: przytrzymanie bloku otwiera menu, przeciąganie i rozciąganie bloków palcem, tryb „Zaznacz” z działaniami na grupie, „Kopiuj” drugim palcem. „Cofnij ostatnią zmianę” w „⋯” i dymek „Cofnij”.
+- Załączniki obejrzysz w aplikacji (obraz, PDF, tekst); dodawanie plików, eksport CSV i import zjazdów zostają na komputerze.
+- Powiadomienia iOS planowane z wyprzedzeniem („za 5 min” przed blokiem). Dźwięk tylko na jednym urządzeniu: gdy komputer jest obecny, telefon powiadamia bez dźwięku. O zgodę pyta karta „Włącz powiadomienia”; po odmowie zdanie pod przełącznikiem mówi, gdzie ją włączyć w Ustawieniach iOS.
+- „Rozmiar tekstu” 100 / 115 / 130 % w „Więcej → Telefon i synchronizacja”.
+- Gdy żaden komputer nie jest włączony, a aplikacja jest na pierwszym planie, telefon sam prowadzi dzień (tworzy go i kończy bloki). Gdy komputer jest obecny, zawsze on prowadzi. Działanie na telefonie liczy się jako obecność w dniu, ale nie jako energia ani używanie komputera.
+
+**Synchronizacja z komputerem**
+- Zmiany wychodzą po każdej edycji, co 30 s przy otwartej aplikacji i przy przejściu w tło; bez sieci zapisują się w telefonie i wychodzą, gdy sieć wróci. Linia synchronizacji pokazuje stan, a czerwony komunikat ma „×”.
+- Konflikt nic nie gubi: zmiana z telefonu trafia obok jako kopia `-IPHONE-`, a RD pyta, którą wersję zostawić – na telefonie i na komputerze, odpowiedź na jednym wystarczy. Wersje są podpisane nazwami urządzeń („ten telefon”, nazwa komputera). Gdy komputer przeniósł albo usunął rekord, zmiana z telefonu trafia do Historii rekordu zamiast go przywracać.
+- Historia i „Ostatnio usunięte” są takie same na telefonie i komputerach.
+- „Więcej → Telefon i synchronizacja”: konto, folder, „Synchronizuj teraz”, powiadomienia, rozmiar tekstu, wersja i „Dziennik synchronizacji” – ok. 200 ostatnich błędów z przyciskiem „Kopiuj”. Błąd zapisu mówi, co się stało (np. brak miejsca). „Wyloguj” pyta dwukrotnie: pierwsze dotknięcie mówi, ile zmian przepadnie, i daje „Anuluj”.
+- Gdy start się nie uda, ekran „Nie udało się wczytać kopii folderu” daje „Spróbuj ponownie” bez kasowania kopii; przerwana pierwsza kopia wznawia się sama. Telefon ostrzega, gdy na komputerze jest nowsza wersja RD niż na telefonie, i zapisuje dalej.
+
+**Więcej miejsca w „Dziś” (telefon i komputer)**
+- Wszystko poza osią, wierszem dnia i kartami z pytaniami da się schować. Telefon: górę (linia synchronizacji, pasek „Teraz”), pas pul G E B C i dolne menu. Komputer: górę okna, menu boczne i panel „Dzień”. Chowa uchwyt ze strzałką albo przeciągnięcie panelu do krawędzi; wraca go uchwyt przy krawędzi.
+- Schowany panel pamięta się na urządzeniu. Uchwyt niesie kropkę stanu: różowa – błąd synchronizacji, bursztynowa – zmiany czekają; na komputerze szyna „Dzień” pokazuje liczbę ostrzeżeń dnia. Ctrl+\ chowa albo pokazuje wszystkie panele naraz (nie w polu tekstowym). Pasek pulpitu bez zmian.
+- Na telefonie linia „budżet pracy · minimum regeneracji · pula projektów” stoi we własnym wierszu na całą szerokość, a plan poranny jest zwinięty, dopóki nie czeka na niego pytanie albo check-in.
+
+**Na komputerze**
+- Telefon jest na liście komputerów jako „iPhone” (nie wybierzesz go jako „Komputera nagrywającego”).
+- W menu bloku („Start”, „Usuń”) stoją na górze – tak samo na komputerze i na telefonie.
+- Sprzątanie załączników osieroconych robi tylko komputer; kopia `-IPHONE-` rekordu przeniesionego poza folder danych trafia do jego Historii zamiast go odtwarzać.
+
 ## 1.47.0
 „Przesuń resztę dnia o…” przesuwa cały dalszy plan – nie tylko bloki elastyczne.
 

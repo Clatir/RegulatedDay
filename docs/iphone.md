@@ -146,8 +146,8 @@ bezpieczne – leżą na OneDrive i w pamięci aplikacji).
 
 ### Co jest inne niż na komputerze
 
-- Dolne menu: **Dziś · Tydzień · + · Sprawy · Więcej**. „+” to szybki wpis; „Więcej” – pozostałe ekrany, „Telefon i synchronizacja”
-  (konto, folder, synchronizacja, powiadomienia) i Szukaj (D817).
+- Dolne menu: **Dziś · Tydzień · + · Sprawy · Szukaj · Więcej** (D823). „+” to szybki wpis; „Więcej” – pozostałe ekrany
+  i „Telefon i synchronizacja” (konto, folder, synchronizacja, powiadomienia, rozmiar tekstu, dziennik).
 - **Więcej miejsca w „Dziś” (D883):** górę ekranu (linia synchronizacji i pasek „Teraz”), pas pul energii G E B C obok osi
   i dolne menu chowasz bursztynowym uchwytem ze strzałką albo przesunięciem palcem samego panelu do krawędzi (góra w górę, pule
   w prawo, menu w dół). Zostaje mały uchwyt przy krawędzi – dotknij go albo pociągnij do środka, a panel wróci. Uchwyt schowanej
