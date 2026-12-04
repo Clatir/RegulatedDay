@@ -7,6 +7,7 @@ import {
   checkDue,
   checkWebUpdate,
   decide,
+  failedText,
   pageVersion,
   DOWNLOADED_TEXT,
   RETRY_AFTER_MS,
@@ -16,6 +17,7 @@ import {
   useWebUpdate,
   versionLine,
   webBootFailed,
+  webBootSlow,
   webStateFrom,
   type WebManifestInfo,
   type WebNativeState,
@@ -42,8 +44,10 @@ describe('wybór paczki', () => {
     expect(decide(m('1.52.0'), { ...base, trial: '1.51.0' })).toBe('download')
   })
 
-  it('podejrzana (nie wstała, czeka na werdykt ostatniej dobrej) – jak czekająca: bez pobierania i bez „Ekrany są aktualne” (T4528)', () => {
-    expect(decide(m('1.51.0'), { ...base, suspect: '1.51.0' })).toBe('pending')
+  it('podejrzana (nie wstała, czeka na werdykt ostatniej dobrej) – bez pobierania, bez „Ekrany są aktualne” i bez „włączy się” (T4528, T4535)', () => {
+    expect(decide(m('1.51.0'), { ...base, suspect: '1.51.0' })).toBe('suspect')
+    // The next launch never loads a suspect (`launch`): its own words, not those of a downloaded one waiting.
+    expect(statusText({ kind: 'suspect', version: '1.51.0' })).toBe('Wersja 1.51.0 nie uruchomiła się przy pierwszej próbie – na razie działa poprzednia; telefon sprawdza, czy to wina tej wersji.')
     expect(decide(m('1.50.9'), { ...base, suspect: '1.51.0' })).toBe('current')
     expect(decide(m('1.52.0'), { ...base, suspect: '1.51.0' })).toBe('download')
     expect(webStateFrom({ ...base, suspect: '1.51.0' }).suspect).toBe('1.51.0')
@@ -142,7 +146,7 @@ function fakeNative(state: Partial<WebNativeState> = {}): Fake {
         s.trial = version
         return { installed: version }
       },
-      boot: async (stage: 'mounted' | 'started' | 'failed', page?: string) => {
+      boot: async (stage: 'mounted' | 'started' | 'failed' | 'slow', page?: string) => {
         calls.push(`boot ${stage}`)
         fake.pages.push(page)
         if (stage === 'started') fake.onStarted?.()
@@ -169,7 +173,7 @@ function harness(fake: ReturnType<typeof fakeNative>, now = { t: 1000 * H }, pag
   const phaseCbs: Array<(p: string) => void> = []
   const fronts: Array<(front: boolean) => void> = []
   const notices: string[] = []
-  startWebUpdate({
+  const started = startWebUpdate({
     web: fake.web,
     kv: store.kv,
     onForeground: (cb) => fronts.push(cb),
@@ -186,6 +190,8 @@ function harness(fake: ReturnType<typeof fakeNative>, now = { t: 1000 * H }, pag
     store,
     notices,
     now,
+    /** The start's `started` and its first check done. */
+    started,
     setPhase: (p: string) => {
       phase = p
       for (const cb of phaseCbs) cb(p)
@@ -246,9 +252,38 @@ describe('przebieg na telefonie', () => {
     // A good check an hour ago: none due now (not the simulator's test mode either).
     await h.store.kv.set('rd.phone.webCheck', JSON.stringify({ at: h.now.t - H, ok: true }))
     h.setPhase('ready')
-    await vi.waitFor(() => expect(useWebUpdate.getState().status).toEqual({ kind: 'bad', version: '1.51.0' }))
-    expect(statusText(useWebUpdate.getState().status)).toContain('nie uruchomiła się')
+    // The start's whole course awaited (T4538) – the check it skipped is known skipped.
+    await h.started
+    expect(failedText(useWebUpdate.getState().native)).toContain('Wersja 1.51.0 nie uruchomiła się')
     expect(fake.calls).not.toContain('check')
+  })
+
+  it('werdykt trzymany osobno: należne sprawdzenie po „started” go nie zasłania, dopóki część natywna go podaje (T4534)', async () => {
+    const fake = fakeNative({ running: '1.50.5', current: '1.50.5' })
+    fake.manifest = m('1.50.5')
+    fake.onStarted = () => {
+      fake.s.failed = '1.51.0'
+      fake.s.bad = ['1.51.0']
+    }
+    const h = harness(fake)
+    h.setPhase('ready')
+    await h.started
+    expect(fake.calls).toContain('check')
+    expect(useWebUpdate.getState().status).toEqual({ kind: 'current' })
+    expect(failedText(useWebUpdate.getState().native)).toContain('Wersja 1.51.0 nie uruchomiła się')
+    // Said no more – no verdict line.
+    fake.s.failed = null
+    await checkWebUpdate(true)
+    expect(failedText(useWebUpdate.getState().native)).toBeNull()
+    expect(failedText(null)).toBeNull()
+  })
+
+  it('kopia czytana za wolno – osobny sygnał „slow” ze stroną, bez przeładowania (T4532)', async () => {
+    const fake = fakeNative({ running: '1.51.0', trial: '1.51.0' })
+    harness(fake, undefined, '1.51.0').setPhase('failed')
+    await webBootSlow()
+    expect(fake.calls.filter((c) => c.startsWith('boot'))).toEqual(['boot mounted', 'boot slow'])
+    expect(fake.pages).toEqual(['1.51.0', '1.51.0'])
   })
 
   it('start nieudany – bez „started”; webBootFailed mówi, czy część natywna wraca do poprzedniej (wtedy bez ekranu błędu)', async () => {
@@ -382,7 +417,7 @@ describe('przebieg na telefonie', () => {
     useWebUpdate.setState({ native: null, status: { kind: 'idle' }, busy: false })
     const failed = fakeNative({ failed: '1.51.0', bad: ['1.51.0'], current: '1.50.5', running: '1.50.5', builtin: '1.50.0' })
     harness(failed)
-    await vi.waitFor(() => expect(useWebUpdate.getState().status).toEqual({ kind: 'bad', version: '1.51.0' }))
+    await vi.waitFor(() => expect(failedText(useWebUpdate.getState().native)).toContain('Wersja 1.51.0 nie uruchomiła się'))
   })
 
   it('„Aktualizuj automatycznie” – zapis w części natywnej; włączone ponownie – sprawdza', async () => {

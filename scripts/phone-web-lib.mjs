@@ -5,7 +5,7 @@
 // before it is published, so the phone never gets one it would refuse.
 import { createHash, createPrivateKey, createPublicKey, sign as edSign, verify as edVerify } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib'
 
@@ -337,6 +337,41 @@ export function publicKeyInSwift(source) {
 export function withPublicKey(source, raw) {
   if (publicKeyInSwift(source) == null) throw new Error('no publicKey constant in the Swift source')
   return source.replace(/static let publicKey = "[^"]*"/, `static let publicKey = "${raw}"`)
+}
+
+const EXIT_CODES = { SIGINT: 130, SIGHUP: 129, SIGTERM: 143 }
+
+/**
+ * `step` (it writes `file`) with `file` put back to `before` unless `step` returns true (T4537): it returns false, throws, the process
+ * exits (`process.exit`, an exception) or gets Ctrl+C, SIGTERM or a closed terminal in the middle. While `gh` runs (`spawnSync`) the
+ * listeners keep Node alive – `gh` gets Ctrl+C too and ends, its failure puts the file back; a signal Node takes after `step` is done
+ * changes nothing. Returns what `step` returned.
+ */
+export function restoringOnExit(file, before, step) {
+  let armed = true
+  const restore = () => {
+    if (!armed) return
+    armed = false
+    writeFileSync(file, before)
+  }
+  const signals = Object.entries(EXIT_CODES).map(([name, code]) => [
+    name,
+    () => {
+      restore()
+      process.exit(code)
+    }
+  ])
+  process.on('exit', restore)
+  for (const [name, on] of signals) process.on(name, on)
+  try {
+    const kept = step() === true
+    if (kept) armed = false
+    return kept
+  } finally {
+    restore()
+    process.off('exit', restore)
+    for (const [name, on] of signals) process.off(name, on)
+  }
 }
 
 function git(cwd, args) {

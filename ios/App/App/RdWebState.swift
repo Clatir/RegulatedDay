@@ -143,7 +143,8 @@ struct RdWebState: Codable, Equatable {
      */
     func started(_ running: RdWebBundle?) -> RdWebState? {
         var s = self
-        if let r = running, let t = trial, t == r, trialLaunched {
+        // The trial runs only when this launch loaded it (`launch` notes it first) – its launch note may be gone since (`slowStart`, T4532).
+        if let r = running, let t = trial, t == r {
             s.previous = s.current
             s.current = t
             s.trial = nil
@@ -172,7 +173,7 @@ struct RdWebState: Codable, Equatable {
      a trial again, tried at a later launch, never bad for this (T4514). nil – nothing changes.
      */
     func failedStart(_ running: RdWebBundle?) -> (state: RdWebState, reload: Bool)? {
-        if let r = running, let t = trial, t == r, trialLaunched {
+        if let r = running, let t = trial, t == r {
             return (suspected(t), true)
         }
         guard let t = suspect, t != running else { return nil }
@@ -184,6 +185,23 @@ struct RdWebState: Codable, Equatable {
         s.trial = t
         s.trialLaunched = false
         return (s, false)
+    }
+
+    /**
+     The trial's start stopped only on a copy read too slowly (`SlowLoadError`, T4532): the storage's, not the version's – a trial again,
+     its launch note gone, so closing the app on „Spróbuj ponownie” never makes it a suspect; counted with the excuses (T4526) – the third
+     time it is bad, a trial forever slow never stays. nil – no trial runs (the last good one slow: no verdict on anything).
+     */
+    func slowStart(_ running: RdWebBundle?) -> RdWebState? {
+        guard let r = running, let t = trial, t == r else { return nil }
+        var s = self
+        s.excused += 1
+        s.trialLaunched = false
+        if s.excused >= RdWebState.excusesMax {
+            s.trial = nil
+            return s.condemned(t.version)
+        }
+        return s
     }
 
     /// Why a checked package is not taken (nil – taken): the switch off, a bad version, not newer than what the phone has, a native part too old.

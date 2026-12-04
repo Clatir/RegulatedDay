@@ -26,7 +26,10 @@ export interface WebNativeState {
   current: string | null
   /** Downloaded, waiting for the next launch. */
   trial: string | null
-  /** A trial that did not start, waiting for the last good one's start to judge it (T4514) – for the choice, a trial still (T4528). */
+  /**
+   * A trial that did not start, waiting for the last good one's start to judge it (T4514) – never downloaded again (T4528), never loaded
+   * by the next launch either (T4535).
+   */
   suspect: string | null
   /** Versions that did not start here – never downloaded again. */
   bad: string[]
@@ -45,7 +48,7 @@ export interface WebManifestInfo {
 
 export type WebCheck = { manifest: WebManifestInfo } | { error: string }
 export type WebInstall = { installed: string } | { refused: string } | { error: string }
-export type BootStage = 'mounted' | 'started' | 'failed'
+export type BootStage = 'mounted' | 'started' | 'failed' | 'slow'
 
 /** The native part's calls (`RdNative.web*`); none – the browser and the tests of the screens: no update. */
 export interface WebUpdateNative {
@@ -56,7 +59,7 @@ export interface WebUpdateNative {
   install(version: string): Promise<WebInstall>
   /**
    * `mounted` – the first screen is up (no in-session roll back); `started` – the start reached a phase (a trial is kept); `failed` – it did
-   * not. `page` – the web app that sends it (`pageVersion`): the native part takes a signal only from the web app it loaded last – a late
+   * not; `slow` – it stopped on a copy read too slowly (no verdict, T4532). `page` – the web app that sends it (`pageVersion`): the native part takes a signal only from the web app it loaded last – a late
    * one of a page it reloaded away from, or one with no version, is ignored (T4524).
    */
   boot(stage: BootStage, page?: string): Promise<{ reloading?: boolean }>
@@ -75,13 +78,15 @@ export function compareVersions(a: string, b: string): -1 | 0 | 1 | null {
 }
 
 /** What to do with a manifest's version (the native part refuses the same in `RdWebState.refusal`). */
-export type WebDecision = 'download' | 'pending' | 'current' | 'native' | 'bad' | 'off' | 'unknown'
+export type WebDecision = 'download' | 'pending' | 'suspect' | 'current' | 'native' | 'bad' | 'off' | 'unknown'
 
 export function decide(m: WebManifestInfo, s: WebNativeState): WebDecision {
   if (!s.enabled || !s.auto) return 'off'
   if (compareVersions(m.version, m.version) == null || compareVersions(m.minNative, m.minNative) == null) return 'unknown'
   if (s.bad.includes(m.version)) return 'bad'
-  if (s.trial === m.version || s.suspect === m.version) return 'pending'
+  if (s.trial === m.version) return 'pending'
+  // Waiting for the last good one's verdict (T4514): never downloaded again, and never loaded by the next launch either (T4535).
+  if (s.suspect === m.version) return 'suspect'
   for (const have of [s.builtin, s.current, s.trial, s.suspect]) {
     if (have == null) continue
     const c = compareVersions(m.version, have)
@@ -158,6 +163,7 @@ export type WebStatus =
   | { kind: 'checking' }
   | { kind: 'downloading'; version: string }
   | { kind: 'pending'; version: string }
+  | { kind: 'suspect'; version: string }
   | { kind: 'current' }
   | { kind: 'native'; version: string }
   | { kind: 'bad'; version: string }
@@ -183,15 +189,29 @@ export function statusText(st: WebStatus): string | null {
       return `Pobieranie wersji ${st.version}…`
     case 'pending':
       return `Wersja ${st.version} pobrana – włączy się przy następnym uruchomieniu.`
+    case 'suspect':
+      return `Wersja ${st.version} nie uruchomiła się przy pierwszej próbie – na razie działa poprzednia; telefon sprawdza, czy to wina tej wersji.`
     case 'current':
       return 'Ekrany są aktualne.'
     case 'native':
       return `Nowa wersja ${st.version} wymaga aktualizacji w AltStore (My Apps → Update).`
     case 'bad':
-      return `Wersja ${st.version} nie uruchomiła się na tym telefonie – działa poprzednia; telefon poczeka na następną.`
+      return badText(st.version)
     case 'error':
       return errorText(st.reason)
   }
+}
+
+function badText(version: string): string {
+  return `Wersja ${version} nie uruchomiła się na tym telefonie – działa poprzednia; telefon poczeka na następną.`
+}
+
+/**
+ * The verdict on a version that did not start (T4514), said in its own line while the native part names it (`failed`, this launch only,
+ * T4534) – never in the place of a check's state, which the next check would take.
+ */
+export function failedText(native: WebNativeState | null): string | null {
+  return native?.failed ? badText(native.failed) : null
 }
 
 export interface WebUpdateView {
@@ -279,34 +299,41 @@ const PACKAGE_FAULTS = new Set(['package', 'signature'])
 
 /**
  * The phone's update from the first screen on (`main.tsx`, right after `mount`): `mounted` at once, `started` when the start reaches a
- * phase (not `starting`, not `failed`) – then the first check; the return to the foreground checks again when due.
+ * phase (not `starting`, not `failed`) – then the first check; the return to the foreground checks again when due. Done (the promise,
+ * T4538) once `started` is sent and its first check over – never, when the start does not get that far.
  */
-export function startWebUpdate(o: WebUpdateStart): void {
-  if (!o.web) return
+export function startWebUpdate(o: WebUpdateStart): Promise<void> {
+  if (!o.web) return Promise.resolve()
   const web = o.web
   const c: Ctx = { web, kv: o.kv, notify: o.notify, now: o.now ?? Date.now, started: false, page: o.page }
   ctx = c
   running = null
   void web.boot('mounted', c.page).catch(warn('sygnał startu ekranów nie dotarł'))
-  void refresh(c).then((native) => sayFailed(c, native))
+  void refresh(c)
+  let done: () => void = () => undefined
+  const first = new Promise<void>((resolve) => (done = resolve))
   o.watchPhase((phase) => {
     if (c.started || phase === 'starting' || phase === 'failed') return
     c.started = true
     void (async () => {
       await web.boot('started', c.page).catch(warn('sygnał udanego startu nie dotarł'))
-      // The last good one's start is the verdict on a version that did not start (T4514): said now, whether a check is due or not (T4523).
-      sayFailed(c, await refresh(c))
+      // The last good one's start is the verdict on a version that did not start (T4514): read now, whether a check is due or not (T4523) –
+      // its line (`failedText`) stays beside the check's state (T4534).
+      await refresh(c)
       await checkWebUpdate(false)
-    })()
+    })().finally(done)
   })
   o.onForeground((front) => {
     if (front && c.started) void checkWebUpdate(false)
   })
+  return first
 }
 
-/** A new version that did not start (this launch went back to the last good one): said in the settings. */
-function sayFailed(c: Ctx, native: WebNativeState | null): void {
-  if (native?.failed && ctx === c) useWebUpdate.setState({ status: { kind: 'bad', version: native.failed } })
+/** A start that stopped on a copy read too slowly (T4532): the native part keeps a trial a trial – no verdict, no reload. */
+export async function webBootSlow(): Promise<void> {
+  const c = ctx
+  if (!c) return
+  await c.web.boot('slow', c.page).catch(warn('sygnał wolnego odczytu nie dotarł'))
 }
 
 /** The start failed (D852): true – the native part goes back to the last good web app and reloads the page (no screen of the failure here). */
@@ -390,7 +417,7 @@ async function check(manual: boolean): Promise<void> {
         // nothing of the version (busy, off, a form not known) is no check that went well (T4518).
         const again = useWebUpdate.getState().native
         const d2 = again ? decide(r.manifest, again) : 'off'
-        if (i.refused === 'old') useWebUpdate.setState({ status: d2 === 'pending' ? { kind: 'pending', version } : { kind: 'current' } })
+        if (i.refused === 'old') useWebUpdate.setState({ status: d2 === 'pending' || d2 === 'suspect' ? { kind: d2, version } : { kind: 'current' } })
         else if (i.refused === 'native') useWebUpdate.setState({ status: { kind: 'native', version } })
         else if (i.refused === 'bad') useWebUpdate.setState({ status: { kind: 'bad', version } })
         else {
@@ -407,7 +434,7 @@ async function check(manual: boolean): Promise<void> {
         await noteCheck(c, false)
         useWebUpdate.setState({ status: { kind: 'error', reason: i.error } })
       }
-    } else if (d === 'pending') useWebUpdate.setState({ status: { kind: 'pending', version } })
+    } else if (d === 'pending' || d === 'suspect') useWebUpdate.setState({ status: { kind: d, version } })
     else if (d === 'current') useWebUpdate.setState({ status: { kind: 'current' } })
     else if (d === 'native') useWebUpdate.setState({ status: { kind: 'native', version } })
     else if (d === 'bad') useWebUpdate.setState({ status: { kind: 'bad', version } })

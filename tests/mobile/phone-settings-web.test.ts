@@ -81,6 +81,19 @@ describe('D833: „Wersja ekranów” w Więcej → Telefon', () => {
     expect(q('phone-web-update')?.textContent).toContain('od następnego uruchomienia używa wersji wbudowanej')
   })
 
+  it('wersja, która nie wstała – własny wiersz obok stanu sprawdzenia, dopóki część natywna ją podaje (T4534)', () => {
+    useWebUpdate.setState({ native: { ...base, running: '1.50.5', current: '1.50.5', failed: '1.51.0', bad: ['1.51.0'] }, status: { kind: 'current' } })
+    render()
+    expect(q('phone-web-failed')?.textContent).toBe('Wersja 1.51.0 nie uruchomiła się na tym telefonie – działa poprzednia; telefon poczeka na następną.')
+    expect(q('phone-web-status')?.textContent).toBe('Ekrany są aktualne.')
+    // The check's own „bad” of the same version – said once.
+    act(() => useWebUpdate.setState({ status: { kind: 'bad', version: '1.51.0' } }))
+    expect(q('phone-web-failed')).not.toBeNull()
+    expect(q('phone-web-status')).toBeNull()
+    act(() => useWebUpdate.setState({ native: { ...base, failed: null } }))
+    expect(q('phone-web-failed')).toBeNull()
+  })
+
   it('klucz-zaślepka – linia wersji i informacja o AltStore, bez przełącznika i przycisku', () => {
     useWebUpdate.setState({ native: { ...base, enabled: false, running: null, current: null } })
     render()

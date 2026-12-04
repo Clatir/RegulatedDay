@@ -15,7 +15,7 @@ import { setPhoneHost } from './hostRef'
 import { loadBanners } from './banners'
 import { loadTextSize } from './textSize'
 import { slowStart, startFailed, startPhone, usePhone } from './phone'
-import { pageVersion, startWebUpdate, webBootFailed } from './webUpdate'
+import { pageVersion, startWebUpdate, webBootFailed, webBootSlow } from './webUpdate'
 import { toast } from '@renderer/store/ui'
 
 const platform = createPlatform()
@@ -42,7 +42,7 @@ export const booted: Promise<void> = (async () => {
   const [{ mount }] = await Promise.all([import('./app/PhoneApp'), loadTextSize(platform.kv)])
   mount()
   // D833: the phone's own update of its web app – the first screen is up (`mounted`), the start's phase keeps a new version (`started`).
-  startWebUpdate({
+  void startWebUpdate({
     web: platform.web,
     kv: platform.kv,
     onForeground: (cb) => platform.onForeground(cb),
@@ -59,8 +59,10 @@ export const booted: Promise<void> = (async () => {
     console.error('start telefonu', e)
     // A new web app on its trial launch that did not start: the native part goes back to the last good one and reloads the page (D833) –
     // never the failure's screen (nor its count, D890) for a version that is not kept. A copy read too slowly is the storage's, not the
-    // version's (T4525): its screen („Spróbuj ponownie”) on the spot – no reload, the trial without a verdict.
-    if (!slowStart(e) && (await webBootFailed())) return
+    // version's (T4525): its screen („Spróbuj ponownie”) on the spot – no reload, the trial without a verdict; `slow` keeps it a trial, so
+    // the app closed on that screen never makes it a suspect (T4532).
+    if (slowStart(e)) await webBootSlow()
+    else if (await webBootFailed()) return
     // The copy not read (D852): its own screen with the cause and „Spróbuj ponownie” – never the sign-in's.
     await startFailed(e)
   }

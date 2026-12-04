@@ -422,14 +422,24 @@ final class RdWeb {
     }
 
     /**
-     The state written (T4516) – three tries 30 ms apart (T4529), so a moment of the storage passes; false – logged, and the state in memory
-     written again at the next call of the web app (`flush`). A step that must not stand without its write (the switch, an installed
-     package) undoes itself. On the queue (it waits there at most 60 ms).
+     The state of a step written (T4516) – three tries 30 ms apart (T4529), so a moment of the storage passes; false – logged, and the
+     state in memory written again at the next call of the web app (`flush`). A step that must not stand without its write (the switch, an
+     installed package) undoes itself. On the queue: one step holds it at most 60 ms (a `flush` before it adds no pause, T4536).
      */
     @discardableResult
     private func persist() -> Bool {
+        return write(tries: 3)
+    }
+
+    /// A state not written before goes now – once, no pause (T4536): the step after it tries again with its own pauses. On the queue.
+    private func flush() {
+        if dirty { write(tries: 1) }
+    }
+
+    @discardableResult
+    private func write(tries: Int) -> Bool {
         var last = ""
-        for attempt in 0..<3 {
+        for attempt in 0..<tries {
             if attempt > 0 { pause() }
             do {
                 try store.save(state)
@@ -442,11 +452,6 @@ final class RdWeb {
         dirty = true
         print("RD_WEB_SAVE_FAILED \(last)")
         return false
-    }
-
-    /// A state not written before goes now. On the queue.
-    private func flush() {
-        if dirty { persist() }
     }
 
     /// The folder this launch loads (nil – the built-in one); the state moved on (a trial launched, a suspect) is kept first.
@@ -540,8 +545,8 @@ final class RdWeb {
         return false
     }
 
-    /// `mounted` – the first screen is up; `started` – the start reached a phase (a trial is kept, a suspect is bad); `failed` – it did not.
-    /// `page` – the web app that sends it (T4524). True – the page reloads.
+    /// `mounted` – the first screen is up; `started` – the start reached a phase (a trial is kept, a suspect is bad); `failed` – it did not;
+    /// `slow` – it stopped on a copy read too slowly (T4532). `page` – the web app that sends it (T4524). True – the page reloads.
     func boot(_ stage: String, page: String?) -> Bool {
         switch stage {
         case "mounted":
@@ -569,6 +574,21 @@ final class RdWeb {
                 }
             }
             return false
+        case "slow":
+            // The copy read too slowly (T4532): no verdict on the version – a trial stays a trial, counted with the excuses.
+            queue.sync {
+                flush()
+                guard speaks(stage, page), let next = state.slowStart(running) else { return }
+                let gone = next.failed != nil && next.failed != state.failed ? next.failed : nil
+                state = next
+                if persist() { store.sweep(keep: keptNow()) }
+                if let v = gone {
+                    print("RD_WEB_GAVE_UP \(v)")
+                } else {
+                    print("RD_WEB_SLOW \(running?.version ?? "")")
+                }
+            }
+            return false
         case "failed":
             return bootFailed(page: page)
         default:
@@ -576,12 +596,19 @@ final class RdWeb {
         }
     }
 
-    /// The web app's report of its failed start (`page` – the web app that sends it, T4524). True – the page reloads.
+    /// The web app's report of its failed start (`page` – the web app that sends it, T4524). True – the page reloads (or goes anyway).
     func bootFailed(page: String?) -> Bool {
+        var replaced = false
         let back = queue.sync { () -> (to: URL, load: (URL) -> Void)? in
-            guard speaks("failed", page) else { return nil }
+            guard speaks("failed", page) else {
+                replaced = page != nil
+                return nil
+            }
             return failNow()
         }
+        // A page reloaded away from goes anyway (T4533): no failure's screen flashing on it, never counted (D890). No page – not known whose:
+        // its screen as always.
+        if replaced { return true }
         guard let b = back else { return false }
         // The watch fires on the main thread; the web app's report comes on the plugin's.
         if Thread.isMainThread {
@@ -651,7 +678,7 @@ final class RdWeb {
                 "running": orNull(running?.version),
                 "current": orNull(state.current?.version),
                 "trial": orNull(state.trial?.version),
-                // A trial that did not start, waiting for the verdict: for the web app's choice a trial still (T4528).
+                // A trial that did not start, waiting for the verdict: never downloaded again, its own state for the web app (T4528, T4535).
                 "suspect": orNull(state.suspect?.version),
                 "bad": state.bad,
                 "failed": orNull(state.failed)

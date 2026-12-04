@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -364,7 +365,7 @@ describe('scripts/phone-web-keys.mjs (para kluczy)', () => {
     expect(r.out).not.toContain('Sekret')
   })
 
-  it('każda nowa para tylko z --write: --private-out i --print-private bez niego – odmowa, nic nie powstaje (T4528)', () => {
+  it('każda nowa para tylko z --write: --private-out i --print-private bez niego – odmowa, nic nie powstaje (T4530)', () => {
     const dir = fresh('keys')
     write(dir, 'ios/App/App/RdWebBundles.swift', SWIFT('PLACEHOLDER'))
     const file = join(fresh('outside'), 'k.txt')
@@ -377,7 +378,7 @@ describe('scripts/phone-web-keys.mjs (para kluczy)', () => {
     expect(printed.out).not.toContain('Klucz prywatny (do sekretu')
   })
 
-  // gh is never reachable here (no PATH, no token): the order is read from what the script says and leaves (T4528).
+  // gh is never reachable here (no PATH, no token): the order is read from what the script says and leaves (T4530).
   it('najpierw stała Swift (zapisana i sprawdzona), dopiero potem sekret: brak pliku Swift – gh nie jest wołany; gh zawodzi – stała wraca', () => {
     const noGh = { GH_TOKEN: 'nie-token', GH_REPO: 'example/example', PATH: '', Path: '' }
     const empty = fresh('keys')
@@ -392,6 +393,63 @@ describe('scripts/phone-web-keys.mjs (para kluczy)', () => {
     expect(failed.out).toContain('gh secret set')
     expect(failed.out).toContain('przywrócony')
     expect(readFileSync(join(dir, 'ios/App/App/RdWebBundles.swift'), 'utf8')).toBe(SWIFT('PLACEHOLDER'))
+  })
+
+  // T4537: the constant is written before `gh` runs – a process ended by Ctrl+C, a closed terminal, an exception or `process.exit` in
+  // between puts it back. Each way played in a child process of its own (a signal by its listeners – never a real `gh`).
+  it.each([
+    ['Ctrl+C w trakcie', "process.emit('SIGINT')", 130],
+    ['zamknięty terminal', "process.emit('SIGHUP')", 129],
+    ['SIGTERM', "process.emit('SIGTERM')", 143],
+    ['wyjątek', "throw new Error('gh padł')", 1],
+    ['process.exit', 'process.exit(1)', 1],
+    ['krok nieudany', 'return false', 0]
+  ])('stała Swift wraca, gdy proces kończy się przed końcem kroku: %s', (_name, end, code) => {
+    const dir = fresh('restore')
+    const file = join(dir, 'RdWebBundles.swift')
+    writeFileSync(file, 'BEFORE')
+    const lib = pathToFileURL(join(process.cwd(), 'scripts', 'phone-web-lib.mjs')).href
+    const child = join(dir, 'child.mjs')
+    writeFileSync(
+      child,
+      [
+        `import { writeFileSync } from 'node:fs'`,
+        `import { restoringOnExit } from ${JSON.stringify(lib)}`,
+        `const kept = restoringOnExit(${JSON.stringify(file)}, 'BEFORE', () => {`,
+        `  writeFileSync(${JSON.stringify(file)}, 'AFTER')`,
+        `  ${end}`,
+        `})`,
+        `console.log('kept', kept)`
+      ].join('\n')
+    )
+    const r = spawnSync(process.execPath, [child], { encoding: 'utf8' })
+    expect(r.status).toBe(code)
+    expect(readFileSync(file, 'utf8')).toBe('BEFORE')
+  })
+
+  it('krok udany – stała zostaje, a późniejsze wyjście już jej nie rusza', () => {
+    const dir = fresh('restore')
+    const file = join(dir, 'RdWebBundles.swift')
+    writeFileSync(file, 'BEFORE')
+    const lib = pathToFileURL(join(process.cwd(), 'scripts', 'phone-web-lib.mjs')).href
+    const child = join(dir, 'child.mjs')
+    writeFileSync(
+      child,
+      [
+        `import { writeFileSync } from 'node:fs'`,
+        `import { restoringOnExit } from ${JSON.stringify(lib)}`,
+        `const kept = restoringOnExit(${JSON.stringify(file)}, 'BEFORE', () => {`,
+        `  writeFileSync(${JSON.stringify(file)}, 'AFTER')`,
+        `  return true`,
+        `})`,
+        `console.log('kept', kept)`,
+        `process.exit(3)`
+      ].join('\n')
+    )
+    const r = spawnSync(process.execPath, [child], { encoding: 'utf8' })
+    expect(r.status).toBe(3)
+    expect(r.stdout).toContain('kept true')
+    expect(readFileSync(file, 'utf8')).toBe('AFTER')
   })
 
   it('w aplikacji jest już klucz: nowa para tylko z --rotate (telefony z poprzednim kluczem przestają przyjmować paczki)', () => {

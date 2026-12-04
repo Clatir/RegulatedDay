@@ -226,6 +226,22 @@ do {
 }
 
 do {
+    // T4532: a copy read too slowly on the trial – no verdict, a trial again; the third time (with the excuses) – bad.
+    var s = RdWebState().installed(b51)
+    s = s.launch(builtin: "1.50.0", native: "1.50.0", has: all).state
+    check(s.slowStart(b50_5) == nil && RdWebState().slowStart(nil) == nil, "no trial running – nothing")
+    s = s.slowStart(b51)!
+    check(s.trial == b51 && !s.trialLaunched && s.suspect == nil && s.bad.isEmpty && s.excused == 1, "slow – a trial again, its launch note gone")
+    check(s.launch(builtin: "1.50.0", native: "1.50.0", has: all).use == b51, "closed on „Spróbuj ponownie” – the next launch tries it again")
+    check(s.started(b51)?.current == b51, "the retry went well – kept")
+    check(s.failedStart(b51)?.reload == true, "the retry failed otherwise – a suspect, the page goes back")
+    s = s.launch(builtin: "1.50.0", native: "1.50.0", has: all).state.slowStart(b51)!
+    s = s.launch(builtin: "1.50.0", native: "1.50.0", has: all).state
+    let third = s.slowStart(b51)
+    check(third?.bad == ["1.51.0"] && third?.failed == "1.51.0" && third?.trial == nil && third?.excused == 0, "slow three times – bad, a trial forever slow never stays")
+}
+
+do {
     // T4515: the first screen of a trial is waited for only on the screen – time in the background does not count.
     var w = RdWatch(limit: 20)
     check(w.left(0) == nil, "not on the screen yet – nothing to wait for")
@@ -274,7 +290,9 @@ do {
     web.watchFired()
     check(runStore.load().suspect == b51 && reloaded == ["1.50.5"], "20 s on the screen without a first screen – back to the last good one")
     // T4524: the trial's page, late (its start had come before the reload took it away) – never the verdict on the last good one.
-    check(web.boot("failed", page: "1.51.0") == false && runStore.load().suspect == b51 && runStore.load().trial == nil, "a late failure of the trial's page – ignored")
+    // T4533: the page goes anyway – "reloading", no failure's screen on it; never a verdict.
+    check(web.boot("failed", page: "1.51.0") == true && runStore.load().suspect == b51 && runStore.load().trial == nil, "a late failure of the trial's page – ignored, the page goes")
+    check(web.boot("failed", page: nil) == false && runStore.load().suspect == b51, "a failure of no known page – its screen as always, no verdict")
     _ = web.boot("started", page: "1.51.0")
     check(runStore.load().suspect == b51 && runStore.load().bad.isEmpty, "a late start of the trial's page – ignored")
     _ = web.boot("started", page: nil)
@@ -289,6 +307,9 @@ do {
     let paused = pauses
     _ = web.boot("started", page: "1.50.5")
     check(pauses - paused == 2, "a failed write – three tries with a pause between them (T4529)")
+    let flushed = pauses
+    _ = web.snapshot()
+    check(pauses == flushed, "a write left from before – tried once at the next call, no pause holding the queue (T4536)")
     check(web.setAuto(false) == false && (web.snapshot()["auto"] as? Bool) == true, "the switch not written – it stays as it was")
     try FileManager.default.removeItem(at: runStore.stateFile)
     _ = web.snapshot()
@@ -308,6 +329,23 @@ do {
     _ = web.snapshot()
     check(runStore.load().current == b51 && runStore.load().trial == nil, "the start written at the next call")
     check(web.launchDirectory()?.lastPathComponent == "1.51.0" && runStore.load().suspect == nil, "kept – loaded, not a suspect")
+    // T4532: a trial whose copy was read too slowly – the app closed on „Spróbuj ponownie”: the next launch tries it again, no suspect.
+    var slow = runStore.load()
+    slow = slow.installed(RdWebBundle(version: "1.51.1", minNative: "1.50.0"))
+    try runStore.write(files, version: "1.51.1")
+    try runStore.save(slow)
+    web = make()
+    check(web.launchDirectory()?.lastPathComponent == "1.51.1", "the new trial loaded")
+    _ = web.boot("slow", page: "1.51.0")
+    check(runStore.load().trialLaunched, "a slow signal of another page – ignored")
+    _ = web.boot("slow", page: "1.51.1")
+    check(runStore.load().trial?.version == "1.51.1" && !runStore.load().trialLaunched && runStore.load().excused == 1, "slow – a trial again, counted")
+    web = make()
+    check(web.launchDirectory()?.lastPathComponent == "1.51.1" && runStore.load().suspect == nil, "the next launch tries it again – never a suspect for a slow copy")
+    // The retry on the same page went well: kept, though its launch note went with the slow signal.
+    _ = web.boot("slow", page: "1.51.1")
+    _ = web.boot("started", page: "1.51.1")
+    check(runStore.load().current?.version == "1.51.1" && runStore.load().trial == nil && runStore.load().excused == 0, "started after a slow try – kept")
     try? FileManager.default.removeItem(at: root)
 } catch {
     check(false, "the update at run time: \(error)")

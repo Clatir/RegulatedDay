@@ -10,7 +10,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
-import { PLACEHOLDER_KEY, publicKeyInSwift, rawPublicKey, SWIFT_KEY_FILE, withPublicKey } from './phone-web-lib.mjs'
+import { PLACEHOLDER_KEY, publicKeyInSwift, rawPublicKey, restoringOnExit, SWIFT_KEY_FILE, withPublicKey } from './phone-web-lib.mjs'
 
 const SECRET_NAME = 'RD_PHONE_WEB_SIGNING_KEY'
 
@@ -34,7 +34,7 @@ const privateOut = valueOf('--private-out')
 if (has('--private-out') && !privateOut) fail('--private-out: podaj plik')
 if (!has('--gh-secret') && !privateOut && !has('--print-private'))
   fail('Gdzie ma trafić klucz prywatny? --gh-secret (zalecane: sekret GitHub bez pokazywania klucza), --private-out <plik poza repozytorium> albo --print-private.')
-// T4520, T4528: a private key whose public half is not in the app signs packages no phone takes – every new pair goes into the app.
+// T4520, T4530: a private key whose public half is not in the app signs packages no phone takes – every new pair goes into the app.
 if (!has('--write')) fail('Bez --write: nowa para musi trafić do aplikacji (klucz publiczny do RdWebBundles.swift) – dodaj --write.')
 
 const root = process.cwd()
@@ -57,25 +57,30 @@ const { privateKey } = generateKeyPairSync('ed25519')
 const privateText = privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64')
 const publicRaw = rawPublicKey(privateKey)
 
-// The order (T4528): the copy of the private key first (never a public half without it), the app's constant written and read back, the
-// secret last – a secret never names a key the app does not have; the secret not set – the constant goes back as it was.
+// The order (T4530): the copy of the private key first (never a public half without it), the app's constant written and read back, the
+// secret last – a secret never names a key the app does not have; the secret not set – the constant goes back as it was, also when the
+// script is stopped in the middle (Ctrl+C, a closed terminal, T4537).
 if (privateOut) {
   writeFileSync(privateOut, `${privateText}\n`, { mode: 0o600 })
   console.log(`Klucz prywatny zapisany w ${privateOut} – przechowuj go poza repozytorium.`)
 }
-writeFileSync(swiftFile, withPublicKey(swiftBefore, publicRaw))
-if (publicKeyInSwift(readFileSync(swiftFile, 'utf8')) !== publicRaw) {
-  writeFileSync(swiftFile, swiftBefore)
-  fail(`Klucz publiczny nie dał się wpisać do ${SWIFT_KEY_FILE} – stała przywrócona, sekret nie był ustawiany.`)
-}
-console.log(`Klucz publiczny wpisany do ${SWIFT_KEY_FILE}.`)
-if (has('--gh-secret')) {
+let why = ''
+const kept = restoringOnExit(swiftFile, swiftBefore, () => {
+  writeFileSync(swiftFile, withPublicKey(swiftBefore, publicRaw))
+  if (publicKeyInSwift(readFileSync(swiftFile, 'utf8')) !== publicRaw) {
+    why = `Klucz publiczny nie dał się wpisać do ${SWIFT_KEY_FILE} – stała przywrócona, sekret nie był ustawiany.`
+    return false
+  }
+  console.log(`Klucz publiczny wpisany do ${SWIFT_KEY_FILE}.`)
+  if (!has('--gh-secret')) return true
   const r = spawnSync('gh', ['secret', 'set', SECRET_NAME], { input: privateText, encoding: 'utf8', stdio: ['pipe', 'inherit', 'inherit'] })
   if (r.status !== 0) {
-    writeFileSync(swiftFile, swiftBefore)
-    fail(`gh secret set ${SECRET_NAME} nie powiódł się – klucz publiczny w ${SWIFT_KEY_FILE} przywrócony${privateOut ? `; para z ${privateOut} nie jest używana` : ''}.`)
+    why = `gh secret set ${SECRET_NAME} nie powiódł się – klucz publiczny w ${SWIFT_KEY_FILE} przywrócony${privateOut ? `; para z ${privateOut} nie jest używana` : ''}.`
+    return false
   }
   console.log(`Sekret ${SECRET_NAME} ustawiony.`)
-}
+  return true
+})
+if (!kept) fail(why)
 if (has('--print-private')) console.log(`Klucz prywatny (do sekretu ${SECRET_NAME}): ${privateText}`)
 console.log(`Klucz publiczny: ${publicRaw}`)

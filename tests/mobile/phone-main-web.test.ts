@@ -2,7 +2,7 @@
 // The phone's start with its own update (D833, `src/mobile/main.tsx`): the first screen up – `mounted`; a start that failed on a new web
 // app's trial launch – the native part goes back to the last good one and reloads the page: no failure's screen (nor its count, D890) for
 // a version that is not kept; any other failed start – its screen as before (D852). A copy read too slowly (`SlowLoadError`, T4821) is
-// no failure of the version (T4525): its screen („Spróbuj ponownie”) on the spot, no signal – the trial has no verdict.
+// no failure of the version (T4525): its screen („Spróbuj ponownie”) on the spot, only „slow” – the trial has no verdict (T4532).
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const calls: string[] = []
@@ -67,11 +67,12 @@ describe('start telefonu z aktualizacją ekranów (D833)', () => {
     expect(calls).toEqual(['mounted 1.51.0', 'failed 1.51.0'])
   })
 
-  it('kopia czytana za wolno (SlowLoadError) – ekran „Spróbuj ponownie” na miejscu, bez sygnału porażki i bez przeładowania (T4525)', async () => {
+  it('kopia czytana za wolno (SlowLoadError) – ekran „Spróbuj ponownie” na miejscu, bez porażki i przeładowania; sygnał „slow” (T4525, T4532)', async () => {
     reloading = true
     slow = true
     await (await import('../../src/mobile/main')).booted
-    expect(calls).toEqual(['mounted 1.51.0'])
+    // „slow” – the trial a trial again (its launch note gone): closing the app on this screen never makes it a suspect.
+    expect(calls).toEqual(['mounted 1.51.0', 'slow 1.51.0'])
     expect(startFailed).toHaveBeenCalledTimes(1)
   })
 })
