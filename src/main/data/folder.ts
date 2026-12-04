@@ -124,6 +124,9 @@ const USER_EVENTS: Record<string, Domain> = {
   'module.set': 'meta',
   // The ritual's felt cost of a category (D319): passive, never the timer's (an older version installs no faster for it).
   'cost.felt': 'energy',
+  // The felt cost of blocks and of the day (D908, D909, T5000): passive like `cost.felt` – an older version ignores them and installs as usual.
+  'block.felt': 'energy',
+  'day.felt': 'energy',
   // Time freed in today's plan (D375): the timer's – an older version, whose bar would not ask about the gap, installs at once.
   'plan.freed': 'timer',
   // The cost of a begun block from a minute on (D501, T1300): the timer's on purpose – an older version, which counts the block by
