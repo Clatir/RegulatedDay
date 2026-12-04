@@ -10,5 +10,6 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   // One JSON report per step of CI (RD_REPORT): the log of flaky tests reads them all.
   reporter: process.env.CI ? [['list'], ['json', { outputFile: `test-results/update-${process.env.RD_REPORT ?? 'all'}-report.json` }]] : [['list']],
-  outputDir: 'test-results/update'
+  // One folder per step too: a run clears its outputDir, and two steps of one job (install, paths) must not clear each other's.
+  outputDir: `test-results/update-${process.env.RD_REPORT ?? 'all'}`
 })

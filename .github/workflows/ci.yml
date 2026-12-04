@@ -153,6 +153,7 @@ jobs:
         with:
           name: e2e-zrzuty-linux
           path: test-results/
+          overwrite: true
           retention-days: 3
       # As in `test` (T4834).
       - name: Cancel the run (pull request)
@@ -302,10 +303,11 @@ jobs:
           Set-Culture pl-PL
           Get-TimeZone | Select-Object Id
           Get-Culture | Select-Object Name
-      # The E2E first: its run clears its outputDir (test-results), with the self-test's report and test-results/update in
-      # it; the self-test's run clears only test-results/update.
+      # The E2E first: its run clears its outputDir (test-results), with the self-test's report and folder in it; the
+      # self-test's run clears only test-results/update-helper. Its limit leaves the self-test time after a hang.
       - name: E2E spakowanej aplikacji z prawdziwym pomocnikiem
         if: ${{ !cancelled() }}
+        timeout-minutes: 60
         shell: pwsh
         run: |
           $env:RD_E2E_EXECUTABLE = (Resolve-Path 'release\win-unpacked\Regulated Day.exe').Path
@@ -471,27 +473,30 @@ jobs:
   # The result of Linux and Windows under the name the docs and the habits know, and the release. It runs also after a
   # failed job and in a cancelled run (a red Linux job cancels a pull request's, T4834) – skipped, it would pass as green;
   # its verdict fails then (scripts/ci-verdict.mjs, T4835, T4838). The release and the build to try out follow only a
-  # passing verdict (their implied success()).
+  # passing verdict, never in a cancelled run (`success() && !cancelled()`). Linux is enough (T4839): it gathers, checks
+  # and publishes; its sums read „<hex>  <name>” – parseChecksums reads that and Windows' „<hex> *<name>” since E0.
   windows:
     name: Windows (instalator, pomocnik, E2E, aktualizacje)
     needs: [same-tree, test, helper, e2e, node-gate, windows-build, windows-tests, windows-e2e, windows-install, windows-scenarios]
     if: ${{ always() && (github.event_name != 'push' || github.ref_name == github.event.repository.default_branch) }}
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
+      # The verdict only needs the script and the runner's own Node.js.
       - uses: actions/checkout@v5
         if: always()
-      - uses: actions/setup-node@v5
-        if: always()
-        with:
-          node-version-file: .node-version
       - name: Every job passed (tests skipped only for a tree tested in its pull request)
         if: always()
         shell: bash
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: node scripts/ci-verdict.mjs same-tree windows-build
+      - uses: actions/setup-node@v5
+        if: ${{ success() && !cancelled() }}
+        with:
+          node-version-file: .node-version
       # Not in a run cancelled by hand, even when every job it needs passed before the cancel.
       - uses: actions/download-artifact@v4
         if: ${{ success() && !cancelled() }}
@@ -528,6 +533,7 @@ jobs:
             release/Regulated-Day-Setup.exe
             release/Regulated-Day-manifest.json
           if-no-files-found: error
+          overwrite: true
           retention-days: 7
 
   # A pull request whose every test passed leaves the hash of its tree (of the merge commit GitHub tests): the push of the
@@ -659,6 +665,7 @@ jobs:
             sim-start.png
             sim-console.log
             test-results/
+          overwrite: true
           retention-days: 3
 
   # The iPhone's app joins the release the Windows job published (D800, D801, T4340): `Regulated-Day.ipa` and its sum in
