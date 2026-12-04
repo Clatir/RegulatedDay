@@ -537,9 +537,10 @@ export function BottomNav() {
   )
 }
 
+/** A row of the list: the whole button on the width, so its area is the row (D901) – 44 px (the 56 px the class said was always beaten by the 44 px of `phone.css`: the same on both densities). */
 function MoreItem({ onClick, label, testId }: { onClick: () => void; label: string; testId: string }) {
   return (
-    <button className="flex min-h-[56px] w-full items-center border-b border-line px-4 text-left text-[15px] text-fg active:bg-hover" onClick={onClick} data-testid={testId}>
+    <button className="flex min-h-[44px] w-full items-center border-b border-line px-4 text-left text-[15px] text-fg active:bg-hover" onClick={onClick} data-testid={testId}>
       {label}
     </button>
   )

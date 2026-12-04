@@ -249,3 +249,98 @@ html[data-phone][data-density='normal'] [data-testid='phone-nav-quick'] > span {
   height: 48px;
   font-size: 28px;
 }
+
+/* 1.50-D */
+/*
+ * „Gęsta” on the other screens (D901; `html[data-density='dense']` only – „Zwykła” is 1.49.0, a computer has no `data-phone`): fewer empty strips – the paddings, the gaps between a
+ * screen's parts, the headings of the sections, the empty states and the sheets' title and body. Nothing goes away; the finger's areas stay (buttons 44 pt by their reach, the
+ * rows of a list the whole row, the segmented radios, the switches and the grip and „×” of a sheet 44 px). Unlayered, so these win over the utilities of the screens' own classes.
+ */
+/* „Telefon i synchronizacja” (`PhoneSettings`): the sections closer, their buttons 32 px (the reach out to 44 pt is the general rule above; the pair in a row 8 px apart). */
+html[data-phone][data-density='dense'] [data-testid='phone-settings'] {
+  padding: 8px 12px;
+}
+html[data-phone][data-density='dense'] [data-testid='phone-settings'] > section {
+  margin-bottom: 8px;
+  padding: 12px;
+}
+html[data-phone][data-density='dense'] [data-testid='phone-settings'] > section > h2 {
+  margin-bottom: 4px;
+}
+html[data-phone][data-density='dense'] [data-testid='phone-settings'] > section > .mt-3 {
+  margin-top: 8px;
+}
+html[data-phone][data-density='dense'] [data-testid='phone-settings'] > section button:not([role='radio']):not([role='switch']) {
+  height: 32px;
+}
+/* The screens of the computers' window (Statystyki, Pokój, Ustawienia): the page's own padding and gap. */
+html[data-phone][data-density='dense'] :is([data-testid='stats'], [data-testid='room'], [data-testid='history-empty']) {
+  padding: 8px 12px;
+}
+html[data-phone][data-density='dense'] :is([data-testid='stats'], [data-testid='room']) {
+  gap: 8px;
+}
+html[data-phone][data-density='dense'] [data-testid='settings'] {
+  padding: 8px 12px;
+  gap: 8px;
+}
+html[data-phone][data-density='dense'] :is([data-testid='settings'] > div, [data-testid='settings-dated'], [data-testid='settings-toc']) {
+  gap: 8px;
+}
+html[data-phone][data-density='dense'] [data-testid^='settings-group-'] {
+  padding-top: 4px;
+}
+/* A section (`Section`: the settings, Statystyki; only on the screens of this block – never Dziś, the search or Sprawy): a heading of one line of 6 px over and under, the body 8 px. */
+html[data-phone][data-density='dense'] :is([data-testid='page-stats'], [data-testid='page-room'], [data-testid='page-history'], [data-testid='page-templates'], [data-testid='page-routines'], [data-testid='page-settings']) [data-section] > h2 {
+  padding: 6px 12px;
+}
+html[data-phone][data-density='dense'] :is([data-testid='page-stats'], [data-testid='page-room'], [data-testid='page-history'], [data-testid='page-templates'], [data-testid='page-routines'], [data-testid='page-settings']) [data-section] > div {
+  padding: 8px 12px;
+  gap: 8px;
+}
+/* An empty state says why nothing is seen – with a smaller strip around it (the screens of this block only). */
+html[data-phone][data-density='dense'] :is([data-testid='page-stats'], [data-testid='page-room'], [data-testid='page-history'], [data-testid='page-templates'], [data-testid='page-routines'], [data-testid='page-settings']) [data-empty] {
+  padding-block: 16px;
+  gap: 8px;
+}
+/* The lists with a pane (Szablony, Rutyny, Historia): the list's padding and gap, a row of two lines 4 px (not 6) over and under – the row is its own area (≥ 44 pt with its border). */
+html[data-phone][data-density='dense'] :is([data-testid='templates-list'], [data-testid='routines-list'], [data-testid='history-list']) {
+  padding: 8px 12px;
+}
+html[data-phone][data-density='dense'] :is([data-testid='templates-list'], [data-testid='history-list']) {
+  gap: 8px;
+}
+html[data-phone][data-density='dense'] :is([data-testid='template-item'], [data-testid='series-item'], [data-testid='routine-item'], [data-testid='history-record']) {
+  padding-block: 4px;
+}
+html[data-phone][data-density='dense'] :is([data-testid='routines-back'], [data-testid='history-back']) {
+  margin-bottom: 8px;
+}
+/* The editors of a template and a routine. */
+html[data-phone][data-density='dense'] [data-testid='template-editor'] > .overflow-y-auto {
+  padding: 8px 12px;
+}
+html[data-phone][data-density='dense'] [data-testid='template-editor'] > .overflow-y-auto > .flex-col {
+  gap: 8px;
+}
+html[data-phone][data-density='dense'] [data-testid='routine-editor'] {
+  gap: 8px;
+}
+html[data-phone][data-density='dense'] [data-testid='routine-editor'] > .grid {
+  gap: 8px;
+}
+html[data-phone][data-density='dense'] :is([data-testid='steps-normal'], [data-testid='steps-worse']) {
+  padding: 8px;
+}
+/* The sheets of the window (the menus, `Dialog`): the title and the body with less air; the grip and „×” stay 44 px (D846), the buttons of a dialog 44 px. */
+html[data-phone][data-density='dense'] [data-sheet] > h2 {
+  padding-block: 8px;
+}
+html[data-phone][data-density='dense'] [data-sheet] > .overflow-y-scroll {
+  padding-block: 8px;
+  gap: 8px;
+}
+/* (the bottom padding is the safe area's – not touched) */
+html[data-phone][data-density='dense'] [data-sheet] > .border-t {
+  padding-top: 6px;
+}
