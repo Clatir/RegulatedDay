@@ -21,9 +21,10 @@ import { logicalClock } from '@shared/format'
 import { blockEdgeDim, blockFill, blockFillDim } from '@shared/theme'
 import { ContextMenu, menuBind, menuPoint, type MenuEntry } from '../../components/ContextMenu'
 import { cx } from '../../components/ui'
+import { usePpm } from '../../store/density'
 import { useMachine } from '../../store/machine'
 import { tileLanes } from '../plan/parallelDrag'
-import { PPM, type BlockSpan } from '../plan/Timeline'
+import type { BlockSpan } from '../plan/Timeline'
 import { minuteUp, slotGone } from './gapSlots'
 import { targetNameOf } from './besideText'
 import { besideBlockIds, dayText, NO_BESIDE_TEXT, OWN_BLOCK_TEXT } from './planBeside'
@@ -56,6 +57,8 @@ export function PlanAxis({
 }) {
   const { model, failed, date, today, records, planned, preview, ask, now, max, lengthMin, group } = state
   const brightness = useMachine((s) => s.prefs.brightness)
+  // D898: the axis' scale of this window (the phone's „Gęsta” – 44 px an hour), as the one of „Dziś”.
+  const ppm = usePpm()
   const [menu, setMenu] = useState<{ id: string; at: { x: number; y: number }; items: MenuEntry[] } | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   // The day the window was last centred on its shadow: later it follows the shadow only when that goes out of the window.
@@ -67,12 +70,12 @@ export function PlanAxis({
   useLayoutEffect(() => {
     const el = scroller.current
     if (!el || !preview || !focus) return
-    const top = (focus.start - preview.from) * PPM
-    const bottom = (focus.end - preview.from) * PPM
+    const top = (focus.start - preview.from) * ppm
+    const bottom = (focus.end - preview.from) * ppm
     const first = centred.current !== preview.date
     centred.current = preview.date
     if (first || top < el.scrollTop || bottom > el.scrollTop + el.clientHeight) el.scrollTop = Math.max(0, (top + bottom) / 2 - el.clientHeight / 2)
-  }, [preview?.date, preview?.from, focus?.start, focus?.end])
+  }, [preview?.date, preview?.from, focus?.start, focus?.end, ppm])
   // A menu belongs to the day and the tile it was opened on: another day, or a tile the count no longer has – closed (it would act on a block that is not there).
   const menuDate = useRef(preview?.date)
   useEffect(() => {
@@ -86,9 +89,9 @@ export function PlanAxis({
   // A count that failed (T3066): no axis rather than a wrong one – the fields and the buttons stay.
   if (!preview) return null
   const span = Math.max(1, preview.to - preview.from)
-  const y = (m: number) => (Math.min(preview.to, Math.max(preview.from, m)) - preview.from) * PPM
-  const tall = (s: BlockSpan) => Math.max(0, Math.min(preview.to, s.endMin) - Math.max(preview.from, s.startMin)) * PPM
-  const content = span * PPM
+  const y = (m: number) => (Math.min(preview.to, Math.max(preview.from, m)) - preview.from) * ppm
+  const tall = (s: BlockSpan) => Math.max(0, Math.min(preview.to, s.endMin) - Math.max(preview.from, s.startMin)) * ppm
+  const content = span * ppm
   const total = planned && planned.blocks.length ? planned.blocks.reduce((sum, b) => sum + b.durationMin, 0) : (lengthMin ?? groupBlockMinutes(records))
   const marked = (slots?.slots ?? []).filter((s) => s.date === date && !slotGone(s, today, now))
   const pick = (gap: BlockSpan, e: MouseEvent<HTMLElement>) => {
@@ -122,7 +125,7 @@ export function PlanAxis({
   const aside = besideBlockIds(planned)
   const lanes = tileLanes(
     [...preview.tiles.filter((t) => !t.gone).map((t) => ({ id: t.id, startMin: t.startMin, endMin: t.endMin })), ...preview.shadows.filter((s) => aside.has(s.id)).map((s) => ({ id: s.id, startMin: s.startMin, endMin: s.endMin }))],
-    MIN_H / PPM
+    MIN_H / ppm
   )
   const place = (id: string) => {
     const lane = lanes.get(id) ?? { lane: 0, lanes: 1 }
@@ -194,7 +197,7 @@ export function PlanAxis({
   const text = dayText(preview, planned, ask ? targetNameOf(state.ready.ctx.plan, state.names, ask.target) : null, max)
   return (
     <div className={cx('flex min-w-0 flex-col gap-0.5', className)} data-testid="plan-axis" data-date={preview.date} data-from={preview.from} data-to={preview.to} data-group={group ? 'true' : undefined}>
-      <div ref={scroller} className="relative overflow-y-auto rounded-[3px] border border-line bg-bg" style={{ height: Math.min(content, WINDOW_MIN * PPM) }} aria-label={`Oś dnia ${logicalClock(preview.from)}–${logicalClock(preview.to)}`} data-testid="plan-axis-scroll">
+      <div ref={scroller} className="relative overflow-y-auto rounded-[3px] border border-line bg-bg" style={{ height: Math.min(content, WINDOW_MIN * ppm) }} aria-label={`Oś dnia ${logicalClock(preview.from)}–${logicalClock(preview.to)}`} data-testid="plan-axis-scroll">
         <div className="relative flex" style={{ height: content }}>
           <div className="num relative shrink-0 text-[10px] leading-[12px] text-muted" style={{ width: HOURS_W }} aria-hidden="true">
             {hours.map((h) => (

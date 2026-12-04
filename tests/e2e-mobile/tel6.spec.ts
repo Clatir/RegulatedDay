@@ -12,8 +12,8 @@ import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 const FOLDER = 'Dokumenty/Regulated Day'
 const CLIENT = '0a1b2c3d-1111-2222-3333-444455556666'
 const SHOTS = process.env.RD_SHOTS
-/** Pixels a minute of the axis of „Dziś” (`Timeline.PPM`). */
-const PPM = 1.1
+/** Pixels a minute of the axis of „Dziś” on the phone's „Gęsta” (the default, D898: 44 px an hour – `usePpm`); „Zwykła” has 1.1. */
+const PPM = 44 / 60
 
 let srv: PhoneServer
 let today = ''
@@ -166,7 +166,7 @@ test('przytrzymanie i przeciągnięcie – nowy start bloku zapisany na OneDrive
   const c = page.getByTestId('block-c')
   const p = await hold(f, c)
   await shot(page, 'chwyt')
-  // An hour down: 66 px (1.1 px a minute) – 18:00.
+  // An hour down: 44 px (44/60 px a minute) – 18:00.
   await f.move(p.x, p.y + 60 * PPM, 8)
   await expect(c).toContainText('18:00')
   await f.up()
@@ -210,13 +210,14 @@ test('chwycony blok przy dolnej krawędzi widoku przewija oś i idzie dalej; pus
 
 test('rozciągnięcie: przytrzymanie przy dolnej krawędzi i ruch – nowa długość', async ({ page, browserName }) => {
   await prepare(page)
+  // D898, D902: on „Gęsta” (44 px an hour) the edge zone is 16 px – a block of 60 min (a tile of 43 px) has its bottom edge by touch.
   await tomorrowAxis(page)
   const f = await finger(page, browserName)
   const c = page.getByTestId('block-c')
   const box = (await c.boundingBox())!
-  // The bottom zone of the edge (24 px): 8 px over the tile's bottom.
+  // The bottom zone of the edge (16 px on „Gęsta”): 8 px over the tile's bottom.
   const p = await hold(f, c, box.height - 8)
-  // 30 minutes down: 33 px – the end at 18:30.
+  // 30 minutes down: 22 px – the end at 18:30.
   await f.move(p.x, p.y + 30 * PPM, 6)
   await expect(page.getByTestId('edge-hint')).toContainText('17:00–18:30')
   await f.up()

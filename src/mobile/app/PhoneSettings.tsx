@@ -5,8 +5,10 @@
  */
 import { useEffect, useReducer } from 'react'
 import { Segmented, Toggle } from '@renderer/components/ui'
+import { useDensity } from '@renderer/store/density'
 import { reopenSyncMessage } from '../banners'
 import { changesWait } from '../changeText'
+import { DENSITIES, DENSITY_LABEL, setDensity } from '../density'
 import { signingLine } from '../host/host'
 import { phoneHost } from '../hostRef'
 import { changeFolder, syncNow, usePhone } from '../phone'
@@ -90,6 +92,7 @@ export function PhoneSettings() {
   const sync = usePhone((s) => s.sync)
   const expired = usePhone((s) => s.expired)
   const textSize = useTextSize((s) => s.size)
+  const density = useDensity((s) => s.density)
   const host = phoneHost()
   const [, refresh] = useReducer((n: number) => n + 1, 0)
   useEffect(() => host.phoneOut.on(refresh), [host])
@@ -168,6 +171,12 @@ export function PhoneSettings() {
         {/* D863: the whole screen grows with the text – the controls too, nothing wider than the screen. */}
         <Segmented value={textSize} options={TEXT_SIZES.map((z) => ({ value: z, label: `${Math.round(z * 100)} %` }))} onChange={setTextSize} aria-label="Rozmiar tekstu" data-testid="phone-text-size-pick" />
         <p className="mt-2 text-[12px] leading-snug text-muted">Powiększa tekst i przyciski tylko na tym telefonie.</p>
+      </section>
+      <section className={SECTION} data-testid="phone-density">
+        <h2 className="mb-2 text-[14px] font-medium text-fg-strong">Gęstość</h2>
+        {/* D898, D899: „Gęsta” – more of the day on the screen (smaller controls with the same touch area, a tighter axis); „Zwykła” – the sizes of 1.48.0. */}
+        <Segmented value={density} options={DENSITIES.map((d) => ({ value: d, label: DENSITY_LABEL[d] }))} onChange={setDensity} aria-label="Gęstość" data-testid="phone-density-pick" />
+        <p className="mt-2 text-[12px] leading-snug text-muted">„Gęsta” mieści więcej dnia na ekranie: mniejsze przyciski (pole dotyku zostaje duże) i ciaśniejsza oś. „Zwykła” – większe, jak dotąd. Tylko na tym telefonie.</p>
       </section>
       <section className={SECTION}>
         <p className="text-[13px] text-fg" data-testid="phone-pc-only">

@@ -7,7 +7,7 @@
  */
 import { useCallback, useLayoutEffect, useRef, type MutableRefObject, type RefObject } from 'react'
 import { contentTop, followAxis, scrollAxis } from '../../lib/axisScroll'
-import { PPM } from '../plan/Timeline'
+import { usePpm } from '../../store/density'
 
 /**
  * The day the axis was put for (the chosen date, null – today) and where the page stood when its view was last taken down; undefined – not put
@@ -18,6 +18,10 @@ export type PlacedDay = MutableRefObject<{ chosen: string | null; top: number } 
 /** Puts the axis in `box` for `chosen`; returns what ends the following of the content (the ritual's scroll does). */
 export function useAxisOpening(box: RefObject<HTMLElement | null>, chosen: string | null, placed: PlacedDay): () => void {
   const following = useRef<(() => boolean) | null>(null)
+  // The hour's height of this window's axis (D898: the phone's „Gęsta” – 44 px); read when the axis is put, never a reason to put it again.
+  const scale = usePpm()
+  const ppm = useRef(scale)
+  ppm.current = scale
   useLayoutEffect(() => {
     const el = box.current
     const content = el?.firstElementChild
@@ -40,7 +44,7 @@ export function useAxisOpening(box: RefObject<HTMLElement | null>, chosen: strin
         return line ? contentTop(line, el) : null
       }
       const card = el.querySelector<HTMLElement>('[data-prompt-card]')
-      scrollAxis(el, { axisTop: contentTop(axis, el), nowY: at('teraz'), wakeY: at('pobudka'), hourPx: 60 * PPM, maxTop: card ? contentTop(card, el) : null })
+      scrollAxis(el, { axisTop: contentTop(axis, el), nowY: at('teraz'), wakeY: at('pobudka'), hourPx: 60 * ppm.current, maxTop: card ? contentTop(card, el) : null })
     }
     apply()
     const stop = followAxis(el, content, apply)

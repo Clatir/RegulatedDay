@@ -4,6 +4,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newTask } from '../../src/shared/model/requests'
 import { paths } from '../../src/shared/data/paths'
+import { touchHeight } from './touch'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
 const FOLDER = 'Dokumenty/Regulated Day'
@@ -216,7 +217,8 @@ test('arkusz bloku: dotknięcie otwiera go od dołu, „Start” zapisuje zdarze
   await tile.click({ position: { x: 10, y: Math.round(box.height / 2) } })
   await expect(sheet).toBeVisible()
   const start = sheet.getByTestId('block-timer-start')
-  expect((await start.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // A finger's area (D898: the button looks 30 px high on „Gęsta”, its area reaches out to 44).
+  expect(await touchHeight(start)).toBeGreaterThanOrEqual(44)
   await start.click()
   await expect.poll(logs, { timeout: 30_000 }).toContain('block.start')
   await expect(page.getByTestId('phone-sync')).toHaveAttribute('data-pending', '0', { timeout: 30_000 })

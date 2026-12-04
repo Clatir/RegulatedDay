@@ -20,10 +20,12 @@ const BLOCKS = {
   ]
 }
 
-async function open(page: Page): Promise<void> {
+/** `density` – the phone's „Gęstość” kept before the start (the default is „Gęsta”); the tests of 1.48.0's sizes keep „Zwykła”. */
+async function open(page: Page, density?: 'normal' | 'dense'): Promise<void> {
   srv = await startPhoneServer()
   seedDrive(srv.drive, FOLDER, BLOCKS, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' })
   await page.addInitScript((cfg) => void ((window as unknown as { __RD_PHONE_TEST__: unknown }).__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
+  if (density) await page.addInitScript((v) => localStorage.setItem('rd.phone.density', v), density)
   page.on('pageerror', (e) => console.error('pageerror', e))
   await page.goto(`${srv.url}/index.html`)
   await page.getByTestId('phone-signin').click()
@@ -116,6 +118,7 @@ test('uchwyty paneli „Dziś”: dotknięcie chowa górę, pule i dolne menu; z
   expect((await page.getByTestId('pools-hide').boundingBox())!.height).toBeCloseTo(44, 0)
   await shot(page, 'telefon-widoczne')
   const tileWidth = (await page.getByTestId('block-shop').boundingBox())!.width
+  const stripWidth = (await page.getByTestId('energy-track').boundingBox())!.width
 
   await page.getByTestId('phone-top-hide').click()
   await expect(page.getByTestId('phone-header')).toBeHidden()
@@ -132,8 +135,8 @@ test('uchwyty paneli „Dziś”: dotknięcie chowa górę, pule i dolne menu; z
   expect(tab.width).toBeCloseTo(26, 0)
   expect(tab.height).toBeCloseTo(64, 0)
   await expect(page.getByTestId('pools-show').locator('[data-testid^="pools-dot-"]')).toHaveCount(4)
-  // The axis takes the strip's room (63 px less the 28 px left beside the tab for its hit area – T4499).
-  expect((await page.getByTestId('block-shop').boundingBox())!.width).toBeGreaterThan(tileWidth + 30)
+  // The axis takes the strip's room (63 px – 34 px on „Gęsta” – less the 28 px left beside the tab for its hit area – T4499).
+  expect((await page.getByTestId('block-shop').boundingBox())!.width).toBeGreaterThan(tileWidth + stripWidth - 28 - 1)
 
   await page.getByTestId('phone-nav-hide').click()
   await expect(page.getByTestId('phone-nav')).toHaveCount(0)
@@ -289,8 +292,10 @@ test('pola dotyku uchwytów (44 pt) nie leżą na osi, na linii paska, na „+�
     const y = plus.y + r - Math.sqrt(r * r - dx * dx) + 2
     expect.soft(await under(page, x, y, 'phone-nav-quick'), `„+” at ${Math.round(x)},${Math.round(y)}`).toBe(true)
   }
-  // The pools' handle in the strip of the pools, never on the axis.
-  inside(await hitBox(page, 'pools-hide'), await boxOf(page, 'pools-panel'), 'pools-hide')
+  // The pools' handle in the strip of the pools, never on the axis: its area of 44 pt starts at the strip's edge and, where the strip is narrower (34 px on „Gęsta”), ends in the page's
+  // own right padding (16 px) – nothing stands there.
+  const strip = await boxOf(page, 'pools-panel')
+  inside(await hitBox(page, 'pools-hide'), { ...strip, width: strip.width + Math.max(0, 46 - strip.width) }, 'pools-hide')
 
   await page.getByTestId('phone-top-hide').click()
   await page.getByTestId('pools-hide').click()
@@ -324,8 +329,8 @@ async function textSize(page: Page, label: string): Promise<void> {
   await expect(page.getByTestId('block-shop')).toBeVisible()
 }
 
-test('wiersz „budżet pracy … · minimum regeneracji …” na telefonie: cała szerokość, nad przyciskami (100, 115, 130 %)', async ({ page }) => {
-  await open(page)
+test('wiersz „budżet pracy … · minimum regeneracji …” na telefonie („Zwykła”): cała szerokość, nad przyciskami (100, 115, 130 %)', async ({ page }) => {
+  await open(page, 'normal')
   for (const label of ['100 %', '115 %', '130 %']) {
     if (label !== '100 %') await textSize(page, label)
     const summary = await boxOf(page, 'day-summary')
