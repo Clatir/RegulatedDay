@@ -12,6 +12,8 @@ import { expect, test } from '@playwright/test'
 import { paths } from '../../src/shared/data/paths'
 import { derivedId } from '../../src/shared/model/ids'
 import { DEFAULT_SETTINGS } from '../../src/shared/model/settings'
+import { SATURDAY_ANALYSIS_BLOCK } from '../../src/shared/model/defaults'
+import { templateBlockId } from '../../src/shared/engine/createDay'
 import { addDays } from '../../src/shared/time/zone'
 import { launch, withMainLog } from './app'
 import { seedAwake } from './seedAwake'
@@ -21,6 +23,11 @@ const write = (dir: string, rel: string, value: unknown) => {
   writeFileSync(join(dir, rel), JSON.stringify(value, null, 2))
 }
 type FileBlock = { id: string; startMin: number; origin?: string; categoryId: string; regenAfter?: string }
+/**
+ * Tomorrow on a Saturday (a run on a Friday) is the template „Sobota”'s day: its block of „Analiza” (09:00, a head's cost 9 – above the threshold
+ * of G) would be proposed first. Cancelled in the day's file – the day has only the test's blocks on any weekday (T4831).
+ */
+const noSaturdayAnalysis = (date: string) => [templateBlockId(date, 'sobota', SATURDAY_ANALYSIS_BLOCK)]
 const fileOf = (dir: string, date: string) => JSON.parse(readFileSync(join(dir, paths.day(date)), 'utf8')) as { blocks: FileBlock[] }
 
 test('regeneracja po bloku: domyślnie wyłączona; włączona – progi G/E/B/C, propozycja „Regeneracja po … (15 min) · Wstaw”, „Wstaw” – blok Regeneracji i kolejny przesunięty; „Cofnij”', async () => {
@@ -34,6 +41,7 @@ test('regeneracja po bloku: domyślnie wyłączona; włączona – progi G/E/B/C
     date: tomorrow,
     dayType: 'weekend',
     wakeMin: 12 * 60,
+    cancelled: noSaturdayAnalysis(tomorrow),
     blocks: [
       { id: 'meet', categoryId: 'inne', startMin: 19 * 60, durationMin: 90, fixed: false, costs: { head: 0, emotions: 18, senses: 0, body: 0 }, name: 'Spotkanie' },
       { id: 'x', categoryId: 'inne', startMin: 20 * 60 + 30, durationMin: 30, fixed: false, name: 'Po spotkaniu' }
@@ -101,6 +109,7 @@ test('„Regeneracja po bloku: zawsze” w panelu bloku – propozycja po tanim 
     date: tomorrow,
     dayType: 'weekend',
     wakeMin: 12 * 60,
+    cancelled: noSaturdayAnalysis(tomorrow),
     blocks: [{ id: 'cheap', categoryId: 'inne', startMin: 19 * 60, durationMin: 60, fixed: false, costs: { head: 1, emotions: 0, senses: 0, body: 0 }, name: 'Tani' }]
   })
   const { app, page, userData, errors } = await launch({ env: { RD_DATA_DIR: dataDir } })

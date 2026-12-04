@@ -220,12 +220,21 @@ describe('P-11: przerwana pierwsza kopia (D838, D855)', () => {
     await phone.startPhone(host, platform())
     expect(state().phase).toBe('first-sync')
     drive.offline = false
+    // The copy held at its delta while the other asks come: one copy runs. Counted before it goes on – the folder opened after it starts
+    // the scheduler, whose own first run asks for the delta too (a race with the phase „ready” – T4832).
+    let open!: () => void
+    deltaGate = new Promise<void>((r) => (open = r))
     deltaAsked = 0
     online!()
     online!()
     front(true)
+    await vi.waitFor(() => expect(deltaAsked).toBeGreaterThan(0), { timeout: 10_000 })
+    await new Promise((r) => setTimeout(r, 50))
+    const asked = deltaAsked
+    open()
+    deltaGate = null
+    expect(asked).toBe(1)
     await vi.waitFor(() => expect(state().phase).toBe('ready'), { timeout: 10_000 })
-    expect(deltaAsked).toBe(1)
     expect(await mirrorRequests()).toBe(REQUESTS)
   })
 
