@@ -78,6 +78,11 @@ paths:
   przez `answerGuard.ts` `useKeyGuard` (karta: klucz `row.id` / `'close'`, rano – data dnia; zajętość z refa, nie ze stanu – drugi klik dwukliku
   jest przed renderem) i trzymają do końca ponownego odczytu (`ReadWaiters`: `useRitual` `reload()` i lista rano zwracają obietnicę); wiersz / dzień
   `aria-busy` + `pointer-events-none opacity-60` (bez `inert` – fokus zostaje), przyciski zamknięcia `disabled`. Odmowy z kodem (`dayAction` przyjmuje
-  `DayRefusal`): `gone` – wiersza nie ma (`detail` z id wierszy tylko do logu), `closed` – dzień zamknięty; `sayRefused` – szary `ROW_GONE_TEXT` /
+  `DayRefusal`): `gone` – wiersza nie ma (`detail` z id wierszy tylko do logu) albo pozycji wiersza `silent` (`item` spoza `row.items`, `detail`
+  „pozycje teraz: …”), `closed` – dzień zamknięty; `sayRefused` – szary `ROW_GONE_TEXT` /
   `DAY_CLOSED_TEXT`, inne odmowy czerwone jak dotąd. „Cofnij” z dymka rano (`run`) – poza blokadą i bez czekania na odczyt (w `act` testów czekanie
-  na efekt wewnątrz wywołania to zakleszczenie). Każda odmowa działań dnia w hubie – `info` „działanie dnia odrzucone: …” (`dayRefusalLine`, T5201).
+  na efekt wewnątrz wywołania to zakleszczenie). Każda odmowa działań dnia w hubie – `info` „działanie dnia odrzucone: …” (`dayRefusalLine`, T5201;
+  wartości od wołającego przez `logValue` – bez znaków sterujących, 120 znaków, powód i `detail` 600 – T5208).
+  T5206: po zwolnieniu dowolnego klucza `keyGuard` przez `SETTLE_MS` (400 ms) nie zaczyna nic (następny wiersz / dzień wskakuje pod kursor), pytanie
+  „N wierszy bez wyboru” nie przyjmuje kliknięcia przez 400 ms od pokazania (`useSettled`); zegar `guardClock` (testy – własny, `later()`).
+  T5207: `ReadWaiters.wait` czeka najwyżej `HOLD_MAX_MS` (5 s) – odczyt, który nie odpowiada, nie trzyma wiersza na stałe (D72).

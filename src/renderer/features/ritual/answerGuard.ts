@@ -7,7 +7,10 @@
  * - `keyGuard` / `useKeyGuard` (T5202): one action at a time for a key (a row, the close, a day of the list) – told at once from a ref, not
  *   from the state (the second click of a double click comes before the next render); the row is grey and takes no clicks while it holds
  *   (the screen draws `busy`). It holds until the list is read again (`ReadWaiters`), not only until the answer.
- * - `ReadWaiters` / `useReadWaiters` (T5204): a read done again that can be awaited.
+ * - `ReadWaiters` / `useReadWaiters` (T5204): a read done again that can be awaited – at most `HOLD_MAX_MS` (T5207).
+ * - T5206: once a key is let go the list is new – the row answered goes and the next one moves under the pointer with its buttons in the same
+ *   places; a repeated click would answer it quietly. For `SETTLE_MS` after any key is let go the guard begins nothing (no change to the
+ *   look). The question of „Zamknij dzień” comes up where its button was: `useSettled` – no click for `SETTLE_MS` after it is shown.
  * - `sayRefused`: a refusal with the code `gone` (the row is not there any more) or `closed` (the day is closed) in a grey toast that goes by
  *   itself; any other – as before (red).
  */
@@ -15,35 +18,64 @@ import { useEffect, useState } from 'react'
 import type { ResultCode } from '@shared/engine/timer'
 import { toast } from '../../store/ui'
 
+/** T5206: after a key is let go (and after the question of the close is shown) no click begins anything for this long (ms). */
+export const SETTLE_MS = 400
+/** T5207: the longest a wait for the list read again holds (ms) – a read that never answers never leaves a row grey for good (D72). */
+export const HOLD_MAX_MS = 5000
+
+/** The clock of the guards (monotonic); tests put their own in its place. */
+export const guardClock = { now: (): number => performance.now() }
+
 /** D941: a row answered already (a second click, another device). */
 export const ROW_GONE_TEXT = 'Tego wiersza nie ma już na liście – nic nie trzeba robić.'
 /** D942: the day closed already. */
 export const DAY_CLOSED_TEXT = 'Ten dzień jest już zamknięty.'
 
 export interface KeyGuard {
-  /** The action `fn` for `key` – nothing (answered at once) while another action of the same key runs; the key is let go when `fn` ends, also by throwing. */
+  /**
+   * The action `fn` for `key` – nothing (answered at once) while another action of the same key runs, or for `SETTLE_MS` after any key was
+   * let go (T5206); the key is let go when `fn` ends, also by throwing.
+   */
   run(key: string, fn: () => Promise<unknown>): Promise<void>
   busy(key: string): boolean
 }
 
-/** One action at a time for a key (no React); `onChange` hears the keys held after each change. */
-export function keyGuard(onChange?: (held: ReadonlySet<string>) => void): KeyGuard {
+/** One action at a time for a key (no React); `onChange` hears the keys held after each change; `now` – a monotonic clock in ms. */
+export function keyGuard(onChange?: (held: ReadonlySet<string>) => void, now: () => number = () => guardClock.now()): KeyGuard {
   const held = new Set<string>()
+  let letGo = Number.NEGATIVE_INFINITY
   const changed = () => onChange?.(new Set(held))
   return {
     busy: (key) => held.has(key),
     async run(key, fn) {
-      if (held.has(key)) return
+      if (held.has(key) || now() - letGo < SETTLE_MS) return
       held.add(key)
       changed()
       try {
         await fn()
       } finally {
         held.delete(key)
+        letGo = now()
         changed()
       }
     }
   }
+}
+
+/**
+ * T5206: a button that comes up where the click that showed it was (the question of „Zamknij dzień” over rows without a choice) – `shown()`
+ * when it is shown, `ready()` – a click on it counts: not for `SETTLE_MS` after (the second click of a double click never answers a question
+ * not read). Stable for the life of the component.
+ */
+export function useSettled(): { shown: () => void; ready: () => boolean } {
+  const [settled] = useState(() => {
+    let at = Number.NEGATIVE_INFINITY
+    return {
+      shown: () => void (at = guardClock.now()),
+      ready: () => guardClock.now() - at >= SETTLE_MS
+    }
+  })
+  return settled
 }
 
 const NONE: ReadonlySet<string> = new Set()
@@ -57,16 +89,24 @@ export function useKeyGuard(): { busy: ReadonlySet<string>; run: KeyGuard['run']
 
 /**
  * The waiters of a read done again (T5204): `wait()` answers once a read begun after it ended (read or failed); a read dropped for a newer
- * one (the data changed while it ran) hands its waiters to the next. Closed (unmounted) – every waiter goes, a new one answers at once.
+ * one (the data changed while it ran) hands its waiters to the next. Closed (unmounted) – every waiter goes, a new one answers at once. A
+ * read that never answers lets its waiters go after `HOLD_MAX_MS` (T5207) – the key held on it goes with them.
  */
 export class ReadWaiters {
   private waiting: Array<() => void> = []
   private closed = false
 
-  /** A wait for the next read begun (the caller starts it). */
+  /** A wait for the next read begun (the caller starts it) – at most `HOLD_MAX_MS`; its timer goes when it answers. */
   wait(): Promise<void> {
     if (this.closed) return Promise.resolve()
-    return new Promise((resolve) => this.waiting.push(resolve))
+    return new Promise((resolve) => {
+      const go = () => {
+        clearTimeout(timer)
+        resolve()
+      }
+      const timer = setTimeout(go, HOLD_MAX_MS)
+      this.waiting.push(go)
+    })
   }
 
   /** A read begins: it takes everyone waiting now. `end` – it ended (they go); `drop` – a newer read took its place (they wait for that one). */

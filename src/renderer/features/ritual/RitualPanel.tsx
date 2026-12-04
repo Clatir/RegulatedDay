@@ -21,7 +21,7 @@ import { openDay, toast } from '../../store/ui'
 import { nameById, type Names } from '../plan/blockView'
 import { PersonChoice } from '../cases/CasesPage'
 import { CasesRitualPart } from '../cases/CasesRitual'
-import { sayRefused, useKeyGuard, useReadWaiters } from './answerGuard'
+import { sayRefused, useKeyGuard, useReadWaiters, useSettled } from './answerGuard'
 import { DayTime, typedOf, useTypedTime } from './dayTime'
 import { offerUndo } from './UnclosedDays'
 
@@ -147,6 +147,8 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const stretchFrom = useTypedTime()
   const stretchTo = useTypedTime()
   const [confirm, setConfirm] = useState(false)
+  // T5206: the question comes up under the pointer – the second click of a double click on „Zamknij dzień” never answers it.
+  const asked = useSettled()
   // D940 (T5202): one answer at a time for a row – and one close – held until the ritual is read again.
   const guard = useKeyGuard()
   if (!view)
@@ -524,12 +526,12 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
               <button type="button" className="btn" onClick={() => setConfirm(false)} data-testid="ritual-close-back">
                 Wróć
               </button>
-              <button type="button" className="btn btn-accent" disabled={closing} onClick={() => void close()} data-testid="ritual-close-confirm">
+              <button type="button" className="btn btn-accent" disabled={closing} onClick={() => asked.ready() && void close()} data-testid="ritual-close-confirm">
                 Zamknij dzień
               </button>
             </>
           ) : (
-            <button type="button" className="btn btn-accent" disabled={closing} onClick={() => (left ? setConfirm(true) : void close())} data-testid="ritual-close">
+            <button type="button" className="btn btn-accent" disabled={closing} onClick={() => (left ? (asked.shown(), setConfirm(true)) : void close())} data-testid="ritual-close">
               Zamknij dzień
             </button>
           )}

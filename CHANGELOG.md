@@ -7,7 +7,7 @@ Koniec z czerwonym błędem „… już nie ma”, gdy nic złego się nie stał
 - Wiersz po kliknięciu odpowiedzi przygasa i przyjmuje jedno kliknięcie naraz – do końca zapisu i odświeżenia listy. To samo „Zamknij dzień”.
 - Odpowiedź na wiersz, którego już nie ma (załatwiony przed chwilą albo na innym urządzeniu): zwykły szary dymek „Tego wiersza nie ma już na liście – nic nie trzeba robić.” zamiast przypiętego błędu.
 - „Zamknij dzień” na dniu już zamkniętym: widok pokazuje dzień zamknięty i szary dymek „Ten dzień jest już zamknięty.”
-- Dwuklik nie robi dwóch rzeczy: pytanie „N wierszy bez wyboru” przy „Zamknij dzień” czeka na osobne kliknięcie (0,4 s od pokazania), a przez 0,4 s po odświeżeniu listy kliknięcie nie trafia w wiersz, który wskoczył pod kursor.
+- Dwuklik nie robi dwóch rzeczy: pytanie „N wierszy bez wyboru” przy „Zamknij dzień” czeka na osobne kliknięcie (0,4 s od pokazania), a powtórzone kliknięcie w tym samym miejscu zaraz po odświeżeniu listy (0,4 s) nie trafia w wiersz, który wskoczył pod kursor.
 
 **„Potwierdź minione wg planu” i „Odbył się wg planu”**
 - Bloki już potwierdzone przechodzą po cichu, a oś odświeża się zaraz po zapisie – nie proponuje ich drugi raz. Szybki drugi klik nie potwierdza bloku, który odznaczyłeś na liście. Gdy potwierdzić się nie da z innego powodu: „Tych bloków nie ma już do potwierdzenia – oś jest aktualna.”

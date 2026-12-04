@@ -12,6 +12,7 @@ import type { CloseResult, TimerResult } from '@shared/api'
 import type { RitualRow, RitualView } from '@shared/engine/ritual'
 import { rdFrom } from '@shared/model/rd'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
+import { guardClock, SETTLE_MS } from '@renderer/features/ritual/answerGuard'
 import { RitualPanel } from '@renderer/features/ritual/RitualPanel'
 import { closedToastText } from '@renderer/features/ritual/UnclosedDays'
 import type { DayModel } from '@renderer/store/day'
@@ -105,7 +106,14 @@ describe('„Cofnij” po „Zamknij dzień” z rytuału (D563 P1, rozszerza D4
     await mount({ ok: true, why: null, confirm: null }, [rows[0]!])
     await click('ritual-close')
     expect(el('ritual-close-left')).not.toBeNull()
-    await click('ritual-close-confirm')
+    // The question read a while (T5206 – a click right after it showed is the second click of a double click, not an answer).
+    const realClock = guardClock.now
+    guardClock.now = () => realClock() + SETTLE_MS
+    try {
+      await click('ritual-close-confirm')
+    } finally {
+      guardClock.now = realClock
+    }
     expect(useUi.getState().toasts.at(-1)).toMatchObject({ action: { label: 'Cofnij' } })
   })
 })

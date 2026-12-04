@@ -44,7 +44,8 @@ export const CONFIRM_PAST_GONE_TEXT = 'Tych bloków nie ma już do potwierdzenia
 /**
  * The blocks of `ids` taken as done by their plan (one write of the main process) – with one „Cofnij” in the toast. False – nothing written.
  * D943: written or already so, the window reads the data again before it answers (as `endBlockAt`, 1.43.0) – a button of `useBusy` waits for
- * the new view, never offering the same blocks once more.
+ * the new view. The view only: the model of the day is counted from it later (`useRead` on the stamp), so the button itself holds what it
+ * sent until the day offers something else (`ConfirmPast` `sent`, T5209).
  */
 export async function confirmPast(date: string, ids: readonly string[]): Promise<boolean> {
   let r: Awaited<ReturnType<typeof window.rd.confirmPast>>
@@ -61,8 +62,8 @@ export async function confirmPast(date: string, ids: readonly string[]): Promise
       toast(`Nie potwierdzono: ${r.why ?? 'nie udało się zapisać'}`, 'error')
       return false
     }
-    toast(CONFIRM_PAST_GONE_TEXT, 'info')
     await reloadData()
+    toast(CONFIRM_PAST_GONE_TEXT, 'info')
     return false
   }
   // Nothing taken – each of them happened by its plan already (a second click, another device): as you wanted it, no toast.
@@ -95,18 +96,41 @@ export async function undoConfirmPast(date: string, written: readonly string[]):
 /** What the button offers on the day shown (one rule for whether it stands – `TodayPage` – and for its list): only today, the energy module on. */
 export const pastOffered = (model: DayModel, today: string): PastToConfirm[] => (model.date === today && model.energy.enabled ? pastToConfirm(model.state) : [])
 
+/** T5209: the longest the button waits for the day counted again after a write (ms) – it never stays off for good (D72). */
+const SENT_HOLD_MS = 5000
+
 export function ConfirmPast({ model, names, offered }: { model: DayModel; names: Names; offered: readonly PastToConfirm[] }) {
   const [open, setOpen] = useState(false)
   const [off, setOff] = useState<ReadonlySet<string>>(() => new Set())
+  // T5209: the blocks of the last write – while the day still offers any of them (its model counted before the write), the button takes no
+  // click: a second one would send the old list, a block left unchecked with it.
+  const [sent, setSent] = useState<readonly string[] | null>(null)
   const [busy, run] = useBusy()
   const dense = useDense()
   const shown = offered.length > 0
+  const waiting = sent != null && offered.some((x) => sent.includes(x.id))
   // Nothing left to confirm: the list and its unchecked boxes go – a new candidate never opens it by itself.
   useEffect(() => {
     if (shown) return
     setOpen(false)
     setOff(new Set())
   }, [shown])
+  // Written: once the day offers none of what was sent (counted again) – or after `SENT_HOLD_MS` – the list closes and its boxes start
+  // checked again (D664): what stays offered (one left unchecked, one back after „Cofnij”) is offered whole.
+  useEffect(() => {
+    if (!sent) return
+    const settle = () => {
+      setSent(null)
+      setOff(new Set())
+      setOpen(false)
+    }
+    if (!waiting) {
+      settle()
+      return
+    }
+    const t = setTimeout(settle, SENT_HOLD_MS)
+    return () => clearTimeout(t)
+  }, [sent, waiting])
   // The list is a layer while it is open with something in it: Esc and a press beside it close it (as the other windows of the axis).
   const box = useRef<HTMLDivElement>(null)
   useEscapeLayer(open && shown, () => setOpen(false))
@@ -118,12 +142,9 @@ export function ConfirmPast({ model, names, offered }: { model: DayModel; names:
     const at = (k: number) => logicalClock(logicalMinuteOf(model.date, atOf(model.state.grid, k)))
     return `${at(x.from)}–${at(x.to)}`
   }
-  // Written: the list closes and its boxes start checked again – what stays offered (one left unchecked, one back after „Cofnij”) is offered whole.
-  const confirmAndReset = async (chosen: readonly string[]) => {
-    const ok = await confirmPast(model.date, chosen)
-    if (!ok) return
-    setOff(new Set())
-    setOpen(false)
+  // Written: the button holds until the day is counted again (the effect above closes the list then).
+  const confirmAndHold = async (chosen: readonly string[]) => {
+    if (await confirmPast(model.date, chosen)) setSent(chosen)
   }
   const toggle = (id: string, on: boolean) =>
     setOff((was) => {
@@ -136,7 +157,7 @@ export function ConfirmPast({ model, names, offered }: { model: DayModel; names:
   const label = confirmPastLabel(ids.length, offered.length)
   return (
     <div ref={box} className={`relative flex shrink-0 items-center ${dense ? 'gap-2' : 'gap-px'}`} data-testid="confirm-past-box">
-      <button type="button" className="btn px-2 py-0 text-[12px] leading-[20px]" disabled={busy || !ids.length} onClick={() => void run(() => confirmAndReset(ids))} aria-label={dense ? label : undefined} data-testid="confirm-past">
+      <button type="button" className="btn px-2 py-0 text-[12px] leading-[20px]" disabled={busy || waiting || !ids.length} onClick={() => void run(() => confirmAndHold(ids))} aria-label={dense ? label : undefined} data-testid="confirm-past">
         {dense ? confirmPastShort(ids.length, offered.length) : label}
       </button>
       <button type="button" className="btn px-1 py-0 text-[12px] leading-[20px]" aria-expanded={open} aria-label="Lista bloków do potwierdzenia" title="Lista bloków do potwierdzenia" onClick={() => setOpen((o) => !o)} data-testid="confirm-past-more">

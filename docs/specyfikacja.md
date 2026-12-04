@@ -1112,7 +1112,7 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   zapis i odświeżenie listy się skończą (najdłużej 5 s); odpowiedź na wiersz, którego już nie ma (załatwiony przed chwilą albo na innym
   urządzeniu), i „Zamknij dzień” na dniu już zamkniętym to zwykłe szare dymki „Tego wiersza nie ma już na liście – nic nie trzeba robić.”
   i „Ten dzień jest już zamknięty.”, nie błędy; pytanie „N wierszy bez wyboru” nie przyjmuje kliknięcia przez 0,4 s od pokazania, a lista
-  przez 0,4 s po odświeżeniu (dwuklik nie zamyka dnia bez pytania i nie trafia w sąsiedni wiersz). „Potwierdź minione wg planu” i „Odbył
+  przez 0,4 s po odświeżeniu pomija kliknięcie w tym samym miejscu co poprzednie (dwuklik nie zamyka dnia bez pytania i nie trafia w sąsiedni wiersz). „Potwierdź minione wg planu” i „Odbył
   się wg planu” na blokach już tak potwierdzonych kończą się po cichu, a oś czyta dzień od nowa zaraz po zapisie; gdy potwierdzić się nie
   da z innego powodu – szary dymek „Tych bloków nie ma już do potwierdzenia – oś jest aktualna.” (D943). Przyciski rytuału i listy
   niezamkniętych dni zaczynają się wielką literą („Zostaw”, „Usuń”, „Rozwiń”, „Anuluj”, „Otwórz jutro”). Pole godziny

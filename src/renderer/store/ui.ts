@@ -277,9 +277,12 @@ const ERROR_TRACE_MS = 1000
 /** When each words of a red toast were said to the console last. */
 const errorTraced = new Map<string, number>()
 
-/** T5203: a red toast said to the window's console with its mark and the screen – the main process writes it to main.log (`errorToastLine`). */
+/**
+ * T5203: a red toast said to the window's console with its mark and the screen – the main process writes it to main.log (`errorToastLine`);
+ * the words masked (T5208, `errorToastMessage`). The monotonic clock: a wall clock put back an hour would keep the trace quiet that long.
+ */
 function traceError(text: string): void {
-  const now = Date.now()
+  const now = performance.now()
   const last = errorTraced.get(text)
   if (last != null && now - last < ERROR_TRACE_MS) return
   if (errorTraced.size > 50) for (const [k, at] of errorTraced) if (now - at >= ERROR_TRACE_MS) errorTraced.delete(k)

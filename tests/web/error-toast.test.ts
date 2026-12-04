@@ -33,6 +33,14 @@ describe('ślad czerwonego dymka (T5203)', () => {
     expect(marked().at(-1)).toBe('[rd-dymek] calendar: Nie zapisano: brak folderu')
   })
 
+  it('konsola okna nie słyszy treści rekordów (T5208): nazwa w cudzysłowach i ścieżka zamaskowane już w oknie', () => {
+    toast('Nie zapisano: rutyny „Poranek” już nie ma.', 'error')
+    toast('nie można zapisać C:\\Users\\Jan\\RD\\rd.json', 'error')
+    expect(marked()).toEqual(['[rd-dymek] today: Nie zapisano: rutyny „…” już nie ma.', '[rd-dymek] today: nie można zapisać <ścieżka>'])
+    // The toast itself says the words as they were.
+    expect(useUi.getState().toasts.map((t) => t.text)).toContain('Nie zapisano: rutyny „Poranek” już nie ma.')
+  })
+
   it('ten sam tekst najwyżej raz na sekundę; inny tekst – od razu', () => {
     toast('x', 'error')
     toast('x', 'error')

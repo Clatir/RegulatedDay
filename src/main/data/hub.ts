@@ -231,16 +231,29 @@ function cleanEntries(entries: readonly EditEntry[]): EditIn[] {
 
 /** The most ids of one list in a line of main.log (T5201); the rest is counted. */
 const LOG_IDS_MAX = 20
+/** T5208: the most characters of one value from the caller (an id, a choice, a day) in a line of main.log; why and the folder's words – `LOG_TEXT_MAX`. */
+const LOG_VALUE_MAX = 120
+const LOG_TEXT_MAX = 600
 
-/** Ids for a line of main.log: comma-separated, at most `LOG_IDS_MAX` and „+N”. */
-const idList = (ids: readonly string[]): string => [...ids.slice(0, LOG_IDS_MAX), ...(ids.length > LOG_IDS_MAX ? [`+${ids.length - LOG_IDS_MAX}`] : [])].join(',')
+/**
+ * A value for a line of main.log (T5208) – as the caller sent it, so: no control characters or new lines (one line, never a line forged
+ * after it), at most `max` characters with „…”.
+ */
+export function logValue(v: unknown, max = LOG_VALUE_MAX): string {
+  const s = String(v).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '')
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s
+}
+
+/** Ids for a line of main.log: comma-separated, at most `LOG_IDS_MAX` and „+N”, each through `logValue`. */
+const idList = (ids: readonly string[]): string => [...ids.slice(0, LOG_IDS_MAX).map((id) => logValue(id)), ...(ids.length > LOG_IDS_MAX ? [`+${ids.length - LOG_IDS_MAX}`] : [])].join(',')
 
 /**
  * T5201: the line of main.log of a refused action of a day – „działanie dnia odrzucone: ritualAnswer 2026-12-04 wiersz=… wybór=cancel – tego
  * wiersza już nie ma (kod gone); wiersze teraz: …”. Ids, the day, the choice, why and the code only – the reasons are the app's fixed words.
+ * `what` – made of values already through `logValue`; the day, why, the code and `detail` go through it here (T5208).
  */
 export function dayRefusalLine(action: string, day: string, what: string, r: { why: string; code?: string; detail?: string }): string {
-  return `działanie dnia odrzucone: ${action} ${day}${what ? ` ${what}` : ''} – ${r.why}${r.code ? ` (kod ${r.code})` : ''}${r.detail ? `; ${r.detail}` : ''}`
+  return `działanie dnia odrzucone: ${action} ${logValue(day)}${what ? ` ${what}` : ''} – ${logValue(r.why, LOG_TEXT_MAX)}${r.code ? ` (kod ${logValue(r.code)})` : ''}${r.detail ? `; ${logValue(r.detail, LOG_TEXT_MAX)}` : ''}`
 }
 
 /** The code of a refusal for the window (T5200), when it has one. */
@@ -1461,7 +1474,7 @@ export class DataHub {
     this.changed()
     // The leader's own effects of an answer (an automatic end undone, the end of work) at once, not at the next check.
     if (r.ok) void this.service?.tick()
-    this.refused('ritualAnswer', day, `wiersz=${row} wybór=${choice}`, r)
+    this.refused('ritualAnswer', day, `wiersz=${logValue(row)} wybór=${logValue(choice)}`, r)
     // T5200: the code goes to the window – `gone` is no error there (D941).
     return r.ok ? { ok: true, why: null, confirm: null } : { ok: false, why: r.why, confirm: null, ...codeOf(r) }
   }
@@ -1471,7 +1484,7 @@ export class DataHub {
     const r = await this.need().closeDay(day, how)
     this.changed()
     if (r.ok) void this.service?.tick()
-    this.refused('closeDay', day, `sposób=${how}`, r)
+    this.refused('closeDay', day, `sposób=${logValue(how)}`, r)
     return r.ok ? { ok: true, why: null, confirm: null, written: r.written } : { ok: false, why: r.why, confirm: null, written: [], ...codeOf(r) }
   }
 
@@ -1489,7 +1502,7 @@ export class DataHub {
     const r = await this.need().groupLog(day, kind, ids)
     this.changed()
     if (r.ok) void this.service?.tick()
-    this.refused('groupLog', day, `rodzaj=${kind} bloki=${idList(ids)}`, r)
+    this.refused('groupLog', day, `rodzaj=${logValue(kind)} bloki=${idList(ids)}`, r)
     return r.ok ? { ok: true, why: null, confirm: null, written: r.written, taken: r.taken, skipped: r.skipped } : { ok: false, why: r.why, confirm: null, written: [], taken: [], skipped: [], ...codeOf(r) }
   }
 
