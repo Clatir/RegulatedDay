@@ -96,6 +96,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     `keydown` jako działanie (T4046); „Kopiuj tutaj” po upuszczeniu (TEL6); `tests/fs/attachments.test.ts`, `tests/mobile/host.test.ts` niestabilne pod obciążeniem.
 23. **Szybsze CI (T4833–T4840, PR #128, `main` 95188fef):** Windows budowany raz, testy równolegle, scenariusze instalacji na 4 maszynach, Windows i iOS bez czekania na Linux;
     push na `main` z drzewem sprawdzonym w PR (`tested-tree-<drzewo>`) tylko buduje i publikuje. PR ok. 35 min (było 2 h 15). Przy wydaniu: od razu PR, bez osobnego ręcznego CI.
+    **Uwagi na później:** `tests/fs/horizon.test.ts` „tydzień i cele naraz: każdy dzień liczony raz” niestabilny (PR #129, Node 24: 9 zadań zamiast 8).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
