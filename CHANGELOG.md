@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.51.1
+Koniec z czerwonym błędem „… już nie ma”, gdy nic złego się nie stało. Drugie kliknięcie w coś, co pierwsze już załatwiło, nie straszy.
+
+**Rytuał zamknięcia i poranna lista dni**
+- Wiersz po kliknięciu odpowiedzi przygasa i przyjmuje jedno kliknięcie naraz – do końca zapisu i odświeżenia listy. To samo „Zamknij dzień”.
+- Odpowiedź na wiersz, którego już nie ma (załatwiony przed chwilą albo na innym urządzeniu): zwykły szary dymek „Tego wiersza nie ma już na liście – nic nie trzeba robić.” zamiast przypiętego błędu.
+- „Zamknij dzień” na dniu już zamkniętym: widok pokazuje dzień zamknięty i szary dymek „Ten dzień jest już zamknięty.”
+
+**„Potwierdź minione wg planu” i „Odbył się wg planu”**
+- Bloki już potwierdzone przechodzą po cichu, a oś odświeża się zaraz po zapisie – nie proponuje ich drugi raz. Gdy potwierdzić się nie da z innego powodu: „Tych bloków nie ma już do potwierdzenia – oś jest aktualna.”
+
+**Dziennik**
+- Każdy czerwony dymek okna i każda odmowa działania dnia zostawia wiersz w `main.log` (ekran i tekst komunikatu, same identyfikatory) – jeśli podobny błąd pojawi się gdzie indziej, po godzinie da się go znaleźć.
+
 ## 1.51.0
 Telefon sam aktualizuje ekrany: nowe wersje ekranów i ich logiki pobiera z wydań na GitHubie, bez AltStore i bez komputera. Komputer bez zmian.
 
