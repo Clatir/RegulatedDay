@@ -17,18 +17,22 @@ const KEY = 'rd.phone.density'
 const SHOTS = process.env.RD_SHOTS ?? ''
 
 let srv: PhoneServer
+// Every server a test started (a test that opens the app twice has two).
+const servers: PhoneServer[] = []
 let today = ''
 
 const BLOCKS = {
   today: [
     { id: 'b1', categoryId: 'inne', name: 'Raport z komputera', startMin: 26 * 60, durationMin: 60, fixed: false, origin: 'user' },
-    { id: 'b2', categoryId: 'sesja', name: 'Sesja nauki', startMin: 27 * 60, durationMin: 90, fixed: true, origin: 'user' }
+    { id: 'b2', categoryId: 'sesja', name: 'Sesja nauki', startMin: 27 * 60, durationMin: 90, fixed: true, origin: 'user' },
+    { id: 'b4', categoryId: 'inne', name: 'Obiad', startMin: 12 * 60, durationMin: 60, fixed: false, origin: 'user' }
   ],
   tomorrow: [{ id: 'b3', categoryId: 'inne', name: 'Analiza', startMin: 13 * 60, durationMin: 60, fixed: false, origin: 'user' }]
 }
 
 async function open(page: Page, kept: 'normal' | 'dense' = 'dense'): Promise<void> {
   srv = await startPhoneServer()
+  servers.push(srv)
   ;({ today } = seedDrive(srv.drive, FOLDER, BLOCKS, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' }))
   const put = (id: string, rec: Record<string, unknown> | null) => srv.drive.put(`${FOLDER}/${paths.record('request', id)}`, JSON.stringify(rec))
   put('t1', newTask('t1', Date.now(), today, { title: 'Wymienić filtr w kuchni', list: 'today', estimateMin: 30 }))
@@ -45,7 +49,7 @@ async function open(page: Page, kept: 'normal' | 'dense' = 'dense'): Promise<voi
 }
 
 test.afterEach(async () => {
-  await srv?.close()
+  for (const x of servers.splice(0)) await x.close()
 })
 
 interface Box {
@@ -316,7 +320,8 @@ test('Kalendarz „Gęsta”: godziny bloku przez północ w liście dnia w jedn
   await open(page)
   await page.keyboard.press('Control+2')
   await page.getByTestId(`day-${today}`).click()
-  const rows = page.getByTestId('day-peek-row')
+  // The row of a block over midnight (the day also has an ordinary one).
+  const rows = page.getByTestId('day-peek-row').filter({ hasText: '+1' })
   await expect(rows.first()).toBeVisible()
   expect((await rows.first().boundingBox())!.height, 'one line of 12.5 px text').toBeLessThanOrEqual(24)
 })
@@ -325,7 +330,8 @@ test('Kalendarz „Zwykła”: godziny bloku przez północ w liście dnia zawij
   await open(page, 'normal')
   await page.keyboard.press('Control+2')
   await page.getByTestId(`day-${today}`).click()
-  const rows = page.getByTestId('day-peek-row')
+  // The row of a block over midnight (the day also has an ordinary one).
+  const rows = page.getByTestId('day-peek-row').filter({ hasText: '+1' })
   await expect(rows.first()).toBeVisible()
   expect((await rows.first().boundingBox())!.height).toBeGreaterThanOrEqual(30)
 })
@@ -361,4 +367,103 @@ test('Sprawy „Gęsta”: filtry w wierszu z odstępem 8 px (pole dotyku chipa 
   await page.getByTestId('phone-density-pick').getByRole('radio', { name: 'Zwykła' }).click()
   await page.getByTestId('phone-nav-requests').click()
   expect(await gap()).toBe('6px')
+})
+
+test('Kalendarz „Gęsta”: nazwy wierszy listy dnia pod sobą – kolumna godzin jedna, szeroka jak najszersze godziny (blok przez północ i zwykły)', async ({ page }) => {
+  await open(page)
+  await page.keyboard.press('Control+2')
+  await page.getByTestId(`day-${today}`).click()
+  const rows = page.getByTestId('day-peek-row')
+  await expect(rows.first()).toBeVisible()
+  expect(await rows.count()).toBeGreaterThanOrEqual(3)
+  const cols = await rows.evaluateAll((els) => els.map((el) => ({ when: el.children[0]!.textContent, nameX: el.children[1]!.getBoundingClientRect().x, whenH: el.children[0]!.getBoundingClientRect().height })))
+  expect(cols.some((c) => c.when!.includes('+1')), 'a block over midnight is in the list').toBe(true)
+  expect(cols.some((c) => !c.when!.includes('+1')), 'a block of the day is in the list').toBe(true)
+  for (const c of cols) {
+    expect(Math.abs(c.nameX - cols[0]!.nameX), `the name of ${c.when} stands under the others`).toBeLessThanOrEqual(0.5)
+    expect(c.whenH, `the hours of ${c.when} in one line`).toBeLessThan(20)
+  }
+})
+
+test('Tydzień „Gęsta”: „?” legendy od pierwszej klatki w wierszu podpowiedzi (nigdy w innym miejscu), otwarta legenda tuż pod tym wierszem, „?” zostaje na swoim miejscu', async ({ page }) => {
+  await open(page)
+  // Every „?” that is ever put into the page – the first frame included – stands in the hint's row.
+  await page.evaluate(() => {
+    const w = window as unknown as { __strayLegend: number }
+    w.__strayLegend = 0
+    new MutationObserver((list) => {
+      for (const m of list)
+        for (const n of Array.from(m.addedNodes)) {
+          if (!(n instanceof Element)) continue
+          for (const t of [n, ...Array.from(n.querySelectorAll('*'))]) if (t.getAttribute('data-testid') === 'week-energy-legend-toggle' && !t.closest('[data-testid="week-hint-row"]')) w.__strayLegend++
+        }
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  await goWeek(page, 'week')
+  const toggle = page.getByTestId('week-energy-legend-toggle')
+  await expect(toggle).toBeVisible()
+  expect(await page.evaluate(() => (window as unknown as { __strayLegend: number }).__strayLegend), 'the „?” drawn elsewhere first').toBe(0)
+  const before = (await toggle.boundingBox())!
+  const row = await boxOf(page, 'week-hint-row')
+  await toggle.click()
+  const legend = await boxOf(page, 'week-energy-legend')
+  const after = (await toggle.boundingBox())!
+  expect(Math.abs(after.x - before.x) + Math.abs(after.y - before.y), 'the „?” stays where it was').toBeLessThanOrEqual(0.5)
+  expect(legend.y, 'the opened legend right under the hint’s row').toBeGreaterThanOrEqual(row.y + row.height - 0.5)
+  expect(legend.y).toBeLessThanOrEqual(row.y + row.height + 12)
+  // It folds from the same place.
+  await toggle.click()
+  await expect(page.getByTestId('week-energy-legend')).toHaveCount(0)
+  const folded = (await toggle.boundingBox())!
+  expect(Math.abs(folded.x - before.x) + Math.abs(folded.y - before.y)).toBeLessThanOrEqual(0.5)
+})
+
+/** The scroll box of the columns' axis: what moves when the page puts the axis at its hour. */
+const axisScroll = (page: Page) =>
+  page.getByTestId('week-body').evaluate((body) => {
+    let box: HTMLElement | null = body.parentElement
+    while (box && !['auto', 'scroll'].includes(getComputedStyle(box).overflowY)) box = box.parentElement
+    return box ? Math.round(box.scrollTop) : -1
+  })
+
+/** „3 dni” as the page opens it – the page's scroll is left alone (`goWeek` puts it at the top, which is what the opening would set). */
+async function openThreeDays(page: Page): Promise<void> {
+  await page.keyboard.press('Control+3')
+  await expect(page.getByTestId('week')).toBeVisible()
+  await expect(page.getByTestId('week')).toHaveAttribute('data-mode', '3days')
+}
+
+/** The scroll once the page has stopped putting the axis (two reads in a row alike). */
+async function settledScroll(page: Page): Promise<number> {
+  let prev = -2
+  let last = -1
+  await expect
+    .poll(async () => {
+      last = await axisScroll(page)
+      const same = last === prev && last >= 0
+      prev = last
+      return same
+    }, { intervals: [250] })
+    .toBe(true)
+  return last
+}
+
+test('„3 dni”: zmiana gęstości przy otwartym widoku ustawia oś na bieżącej godzinie od nowa (tak jak start w tej gęstości)', async ({ page }) => {
+  // The scroll of a fresh start in „Zwykła”: the axis at its hour in the scale of 72 px an hour.
+  await open(page, 'normal')
+  await openThreeDays(page)
+  const fresh = await settledScroll(page)
+  await page.close()
+  // „Gęsta” started, „3 dni” open, then „Zwykła” chosen in Więcej → Telefon: back on Tydzień the axis stands as after a fresh start.
+  const second = await page.context().newPage()
+  await open(second, 'dense')
+  await openThreeDays(second)
+  const dense = await settledScroll(second)
+  await second.getByTestId('phone-nav-more').click()
+  await second.getByTestId('phone-more-phone').click()
+  await second.getByTestId('phone-density-pick').getByRole('radio', { name: 'Zwykła' }).click()
+  await second.getByTestId('phone-nav-week').click()
+  await expect(second.getByTestId('week')).toBeVisible()
+  const changed = await settledScroll(second)
+  expect(Math.abs(changed - fresh), `after the change ${changed}, fresh ${fresh} (dense was ${dense})`).toBeLessThanOrEqual(3)
 })

@@ -480,6 +480,8 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
     </button>
   )
   const menuButton = <CaseMenuButton items={menu} />
+  // The hint under the estimate (N6, T4974): in „Gęsta” inside the column, under the line that has the estimate field (its left edge is the field's); elsewhere under the row, past „▸”.
+  const estimateHintLine = estimateHint && <DurationHintLine hint={estimateHint} onAccept={(estimateMin) => set({ estimateMin })} className={dense ? '' : 'pl-[30px]'} data-testid="case-estimate-hint" />
   return (
     <div {...deleteMark('case', r.id)} {...group.rowProps(x)} className={cx('relative flex flex-col gap-1 rounded border px-3 py-1.5', DEL_RING, marked || selected ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')} data-testid="case-row" data-case={r.id} data-kind={r.kind} data-list={x.list}>
       {!done && r.priority && <PriorityMark priority={r.priority} />}
@@ -499,6 +501,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
               {badgeMarks}
               {planButton}
             </div>
+            {estimateHintLine}
           </div>
         </div>
       ) : (
@@ -514,7 +517,7 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
           {menuButton}
         </div>
       )}
-      {estimateHint && <DurationHintLine hint={estimateHint} onAccept={(estimateMin) => set({ estimateMin })} className="pl-[30px]" data-testid="case-estimate-hint" />}
+      {!dense && estimateHintLine}
       {expanded && (
         <div className="flex flex-col gap-1.5 border-t border-line pt-1.5" data-testid="case-more">
           {isTask && (

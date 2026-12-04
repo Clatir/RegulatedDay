@@ -80,9 +80,10 @@ export function DayPeek({ peek, onOpen, onClose, boxRef }: { peek: PeekView; onO
           nic
         </p>
       ) : (
-        <ul className="flex flex-col gap-1">
+        // „Gęsta” (T4971): one grid for the list – the hours' column is as wide as the widest row's hours, so the names of all rows stand under one another.
+        <ul className={dense ? 'grid grid-cols-[auto_minmax(0,1fr)] gap-y-1' : 'flex flex-col gap-1'}>
           {peek.rows.map((r) => (
-            <li key={r.key} className={dense ? 'grid grid-cols-[minmax(84px,auto)_minmax(0,1fr)] items-baseline gap-2 border-l-[3px] pl-1.5 text-[12.5px]' : 'grid grid-cols-[84px_minmax(0,1fr)] items-baseline gap-2 border-l-[3px] pl-1.5 text-[12.5px]'} style={{ borderLeftColor: r.color }} data-testid="day-peek-row">
+            <li key={r.key} className={dense ? 'col-span-2 grid grid-cols-subgrid items-baseline gap-2 border-l-[3px] pl-1.5 text-[12.5px]' : 'grid grid-cols-[84px_minmax(0,1fr)] items-baseline gap-2 border-l-[3px] pl-1.5 text-[12.5px]'} style={{ borderLeftColor: r.color }} data-testid="day-peek-row">
               <span className="num text-muted">{r.when}</span>
               <span className="min-w-0 break-words text-fg">
                 {r.name}
