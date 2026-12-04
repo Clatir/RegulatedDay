@@ -71,6 +71,19 @@ export function syncLine(s: SyncShown): string {
   return n ? `${base} · ${failedFilesText(n)} – dotknij` : base
 }
 
+/**
+ * The dot of the top's handle while the top of „Dziś” is away (D883 p. 4): pink – the sync failed (an error, the sign-in expired); amber – changes
+ * wait to be sent (the count, or files OneDrive refused in a quiet run – they go again); none otherwise (offline with nothing waiting says nothing).
+ */
+export function syncDot(s: SyncShown): 'error' | 'waiting' | null {
+  if (s.state === 'error' || s.state === 'auth') return 'error'
+  if (s.pending > 0 || (s.state === 'idle' && (s.failed?.length ?? 0) > 0)) return 'waiting'
+  return null
+}
+
+/** The dot said in the handle's name (no colour only). */
+export const SYNC_DOT_WORDS = { error: 'błąd synchronizacji', waiting: 'zmiany czekają na wysłanie' } as const
+
 export function PhoneSettings() {
   const account = usePhone((s) => s.account)
   const folder = usePhone((s) => s.folder)

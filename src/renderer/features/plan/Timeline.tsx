@@ -395,6 +395,7 @@ export function Timeline({
   from,
   to,
   extent,
+  energyPanel,
   ...rest
 }: {
   items: TimelineItem[]
@@ -511,6 +512,8 @@ export function Timeline({
   /** The range shown (logical minutes); the blocks and lines widen it. */
   from: number
   to: number
+  /** The phone's „Dziś” (D883): the lanes of the energy in its panel with a handle, or in its place what is left of it put away. */
+  energyPanel?: (lanes: ReactNode) => ReactNode
   'data-testid'?: string
 }) {
   const brightness = useMachine((s) => s.prefs.brightness)
@@ -1330,7 +1333,7 @@ export function Timeline({
         return at?.reserve && <ReserveCauseHint id={at.id} cause={at.reserve} anchor={reserveHint.open!.anchor} hint={reserveHint}>{reserveAction?.(at.id, at.reserve)}</ReserveCauseHint>
       })()}
       {/* D500: the energy beside the axis – four lanes G · E · B · C (`EnergyLanes`). */}
-      {hasEnergy(energy) && <EnergyLanes track={energy} lo={lo} ppm={PPM} height={height} nowAt={nowMarker?.at ?? null} nowColor={TONE[nowMarker?.tone ?? 'fg']} />}
+      {hasEnergy(energy) && (energyPanel ?? ((n: ReactNode) => n))(<EnergyLanes track={energy} lo={lo} ppm={PPM} height={height} nowAt={nowMarker?.at ?? null} nowColor={TONE[nowMarker?.tone ?? 'fg']} />)}
     </div>
   )
 }

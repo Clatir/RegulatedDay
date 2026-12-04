@@ -423,8 +423,11 @@ export function menuCtxOf(names: Pick<Names, 'rd' | 'settings' | 'routines'>, te
   }
 }
 
-/** The focus is on the axis, or on no element at all (the body): the keys of the selection of an axis are heard there – never from the panel beside it. */
+/**
+ * The focus is on the axis, or on no element at all (the body): the keys of the selection of an axis are heard there – never from the panel beside it,
+ * nor from what stands in the axis' root without being the axis (`data-no-axis`: the handle of the pools, D883 – T4697).
+ */
 export function onAxis(e: KeyboardEvent): boolean {
   const t = e.target
-  return t === document.body || t === document.documentElement || (t instanceof Element && t.closest('[data-axis]') != null)
+  return t === document.body || t === document.documentElement || (t instanceof Element && t.closest('[data-axis]') != null && t.closest('[data-no-axis]') == null)
 }

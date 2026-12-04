@@ -30,6 +30,7 @@ import { cx } from '../components/ui'
 import { useStepPicks } from '../lib/stepPicks'
 import { termHolds } from '../lib/viewTerms'
 import { useEscapeLayer } from '../lib/escape'
+import { useOnView } from '../lib/onView'
 import { useQuickToday } from './quickToday'
 import { usePasteList } from './usePasteList'
 import { pressFromMove, releasedUnheard, type GripState } from './barGrip'
@@ -819,13 +820,15 @@ export function useReportLayout(ref: React.RefObject<HTMLElement | null>, unfold
 
 /**
  * The main window tells which questions it shows while it is in the foreground (the main process checks presence,
- * D231): „Dalej?” and the lines on view – those folded in „⋯” only while it is unfolded.
+ * D231): „Dalej?” and the lines on view – those folded in „⋯” only while it is unfolded. The bar in a top put away (`OnView`, D883 – kept
+ * mounted, hidden) shows nothing: it says nothing until it is on view again, and then at once (T4810).
  */
 function useSeen(view: WidgetView, mode: BarMode, lines: readonly BarLine[]): void {
   const ids = [view.question?.id, ...lines.map((l) => l.id)].filter((x): x is string => !!x && QUESTION_ID.test(x))
   const key = ids.join(',')
+  const onView = useOnView()
   useEffect(() => {
-    if (mode !== 'main' || !ids.length || view.day == null) return
+    if (mode !== 'main' || !onView || !ids.length || view.day == null) return
     const report = () => {
       if (document.visibilityState === 'visible' && document.hasFocus()) window.rd.seen(ids)
     }
@@ -837,7 +840,7 @@ function useSeen(view: WidgetView, mode: BarMode, lines: readonly BarLine[]): vo
       clearInterval(timer)
     }
     // The ids by their key.
-  }, [key, mode])
+  }, [key, mode, onView])
 }
 
 /**
