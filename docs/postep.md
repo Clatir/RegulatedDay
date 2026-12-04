@@ -97,12 +97,11 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 23. **Szybsze CI (T4833–T4840, PR #128, `main` 95188fef):** Windows budowany raz, testy równolegle, scenariusze instalacji na 4 maszynach, Windows i iOS bez czekania na Linux;
     push na `main` z drzewem sprawdzonym w PR (`tested-tree-<drzewo>`) tylko buduje i publikuje. PR ok. 35 min (było 2 h 15). Przy wydaniu: od razu PR, bez osobnego ręcznego CI.
     **Uwagi na później:** `tests/fs/horizon.test.ts` „tydzień i cele naraz: każdy dzień liczony raz” niestabilny (PR #129, Node 24: 9 zadań zamiast 8).
-24. **1.49.0 – odchudzony telefon (D898–D904, T4899–T4945) – PR (4.12).** Makiety zatwierdzone: https://claude.ai/artifact/3kSkMRstDdWoHpzebjXTCD. Paczka `claude/1.49-telefon`
-    (drzewo `.claude/worktrees/w149`); zadania A (`w149a`, `claude/1.49-a-gora`, `wykonawca-opus`) i B (`w149b`, `claude/1.49-b-gestosc`, `wykonawca-sonnet`) równolegle – plan w `docs/plan.md`.
-    A i B scalone (przeglądy high: A r1, B r1, integracja r2 – poprawione), `version` 1.49.0, CHANGELOG, odbiór TEL-10.1–10.4. Rejestr T4000–T4899 wydzielony (T4899).
-    **Dalej:** CI PR → scalenie → sprawdzić wydanie `v1.49.0` (z `.ipa` i źródłem AltStore) → od razu 1.50.0 (D901). **Uwagi na później:** `phone-header` 41 px z linią (wiersz daty 40); `telefon-ekrany.md` 20,0/20 KB – podzielić przy 1.50.0; `folder.test.ts` T4753 i `attachments.test.ts` niestabilne pod obciążeniem; `package-lock.json` – wersja pakietu nieaktualna (odczyt zablokowany, T3552).
+24. **1.49.0 – odchudzony telefon (D898–D904, T4899–T4945): WYDANE** 4.12 (PR #130, `main` 7fb700da, run 47354418356; `.ipa` i źródło AltStore 1.49.0). Makiety: https://claude.ai/artifact/3kSkMRstDdWoHpzebjXTCD.
+    Odbiór TEL-10.1–10.4 w `docs/odbior.md`. Drzewa `w149a`, `w149b` usunięte. **Uwagi na później:** `phone-header` 41 px z linią (wiersz daty 40); `telefon-ekrany.md` 20,0/20 KB – podzielić; `folder.test.ts` T4753 i `attachments.test.ts` niestabilne pod obciążeniem; `package-lock.json` – wersja pakietu nieaktualna (T3552).
+    **1.50.0 (D901) – W TOKU:** paczka `claude/1.50-telefon` (drzewo `w149`); C – Tydzień, Kalendarz, Sprawy (`w150c`, `claude/1.50-c-tydzien`, T4960–T4979); D – „Więcej”, ustawienia telefonu i reszta ekranów (`w150d`, `claude/1.50-d-wiecej`, T4980–T4999); oba `wykonawca-sonnet`. **Dalej:** przegląd high → scalenie → wersja, CHANGELOG, odbiór → PR → wydanie.
 25. **UPD1–UPD2 – telefon sam pobiera część webową (D833, T4500–T4599) – W TOKU (4.12, równolegle z 1.49 na życzenie użytkownika).** Drzewo `.claude/worktrees/wupd`, gałąź `claude/upd-telefon`,
-    `wykonawca-opus`. **Dalej:** przegląd xhigh → klucz Ed25519 (skrypt w `scripts/`, sekret GitHub – tylko za zgodą użytkownika) → osobny PR i wydanie po 1.49.0.
+    `wykonawca-opus`. Klucz Ed25519 ustawiony za zgodą użytkownika (sekret `RD_PHONE_WEB_SIGNING_KEY`, kopia prywatnego w Pobranych\RD-klucze – użytkownik przeniesie). Przeglądy xhigh r1–r3 poprawione (`914d0d16`), r3 znalazła important → poprawki i r4 (D551). **Dalej:** r4 → T4500–T45xx do rejestru → osobny PR i wydanie (po 1.50.0 albo przed – co gotowe pierwsze; nie równolegle z wydaniem na `main`).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
