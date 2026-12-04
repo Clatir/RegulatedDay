@@ -2325,8 +2325,9 @@ Stack jest taki sam jak w ICTTJ i FI, ale bazą kodu jest FI. Poprawki po wydani
   liczy) zapisany przez nową wersję w ciągu 180 s (inaczej właściciel zadania pokazuje „Uruchom ręcznie”), a przy
   instalacji przy wyjściu kod wyjścia instalatora i zainstalowana wersja; nigdy pojawienie się okna. Test aktualizacji w
   CI sprawdza cztery ścieżki: z oknem, ukrytą, przy starcie Windows i przerwaną; dwie ostatnie są symulowane, bo na
-  maszynie CI nie da się zalogować do Windows. Jedno zadanie CI na Windows przechodzi ścieżki aktualizacji i samotest
-  pomocnika po ustawieniu strefy „Central European Standard Time” i kultury pl-PL. CI uruchamia też naraz dwóch
+  maszynie CI nie da się zalogować do Windows. Zadania CI na Windows (jedno budowanie, testy równolegle na kilku
+  maszynach, T4833) przechodzą ścieżki aktualizacji i samotest pomocnika po ustawieniu strefy „Central European
+  Standard Time” i kultury pl-PL. CI uruchamia też naraz dwóch
   strażników i aplikację, w obu kolejnościach, robi 10 000 równoległych zapisów i odczytów pliku zadania między C# i
   Node bez ani jednego braku pliku i sprawdza, że widoczny start strażnika i wymuszony wyjątek nie zmieniają okna na
   pierwszym planie. Zadanie CI w strefie środkowoeuropejskiej przechodzi też ścieżkę ręcznie uruchomionego instalatora i
@@ -2535,7 +2536,7 @@ Wersja 1.0 to etapy E0–E8, z czego E8 to stabilizacja i odbiór. Po okresie ka
   skompilować tylko w CI na Windows. E0 buduje od razu docelowe formaty i kod rozpoznawania awarii oraz pliku planu dla
   strażnika; E1 i E4a tylko dostarczają do nich dane (znacznik życia, obecność, bloki sesji, zasady D162), a E4a ma
   jeszcze około 4 rund CI na Windows.
-- Plan liczy też czas Twoich ręcznych sprawdzeń i ponowień zadania Windows w CI (w FI wersje 1.6.5 i 1.6.6 scalono bez wydania). Zadanie Windows ma jedno automatyczne ponowienie i dziennik niestabilnych testów.
+- Plan liczy też czas Twoich ręcznych sprawdzeń i ponowień zadania Windows w CI (w FI wersje 1.6.5 i 1.6.6 scalono bez wydania). Testy Playwrighta na Windows mają jedno automatyczne ponowienie i dziennik niestabilnych testów w każdym zadaniu.
 - E8 to kilka osobnych PR-ów poprawek, każdy z własnym wydaniem 0.x, bo w FI poprawki po przeglądzie zajęły około 2,4 raza więcej czasu niż budowa i szły w kilkunastu grupach; rytm przeglądów się nie zmienia.
 - Testy, które pilnują reguł z tej specyfikacji: kontrast każdej pary tekst i tło przy każdym kroku jasności, kolejność zdarzeń przy różnicy zegarów do 5 min, zamrożenie dopiero po dotarciu logów każdego komputera, brak podwójnych pytań i alarmów przy przesiadce.
 

@@ -44,6 +44,9 @@ Wszystkie wiadomości do użytkownika po polsku. Pytania zawsze klikalne (AskUse
   użytkownika. Po scaleniu sprawdzam, że zadanie Windows na `main` opublikowało wydanie (czerwone E2E na `main` = brak wydania).
 - Na CI czekam jednym poleceniem w tle (`gh run watch <id> --exit-status`), nie wielokrotnym sprawdzaniem. Nowy push
   na gałąź PR przerywa bieżącą rundę (concurrency) – pushuję, gdy runda dała już wynik albo testuje stary kod.
+- Kształt CI (T4833–T4837): Linux, Windows i iPhone ruszają razem; wynik i wydanie – job „Windows (instalator, pomocnik,
+  E2E, aktualizacje)”. Czerwony Linux w PR przerywa cały bieg („cancelled” – przyczyna w adnotacji „Padło zadanie …”).
+  Push na `main` z drzewem, które przeszło w PR, pomija testy – tylko buduje i wydaje.
 - Windows CI: testy `tests/update` instalują aplikację – tylko w CI, nigdy na komputerze użytkownika.
 
 ## Przegląd i oszczędzanie tokenów (D351)
