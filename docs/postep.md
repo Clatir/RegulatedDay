@@ -108,16 +108,14 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     **Przegląd 3.12 zrobiony** (`fa5417cc`, gałąź `claude/przeglad-telefonu` scalona tutaj): raport `docs/przeglad-telefonu-wyniki.md` – 46 potwierdzone
     (P-1 critical, P-2…P-6 high), testy w `docs/przeglad-telefonu-testy/`, odpowiedzi użytkownika – D834–D849, OneDrive sprawdzony skryptem; P-44 – licznik AltStore jest.
     Pozostałe pytania – D850–D882 (3.12 17:15); chowanie paneli „Dziś” – D883, zadanie TELN4 (`docs/dzis-chowanie-paneli.md`).
-    **Naprawy W TOKU (od 3.12 ok. 18:15, PC, koordynuje sesja `wtel`):** drzewa `.claude/worktrees/wn1…wn4` (gałęzie `claude/telefon-n1…n3`,
-    `-n3b` → scalona do `-n3`, `-n4` = TELN4 w drzewie `wn5`). Stan 3.12 22:30: **n2 scalona** (a9b38571, 4 rundy przeglądu);
-    n3 681d7ce5 (TELN3 całe + n3b; ostatnie drobne poprawki w toku, potem scalenie); n1 20681b22 (TELN1 całe; poprawki rundy 2 gr. 3 w toku,
-    potem scalenie bez dalszych rund); n4 (TELN4, D883) w toku od 681d7ce5. Odpowiedzi użytkownika: D885–D895; przyjęte bez pytania: D896, D897
-    + lista w `scratchpad/nocne-decyzje.md` (raport poranny – cron 6:12 4.12, graficzny, gotowy na 7:00).
-    Scalanie do `claude/telefon`: n2 → n3 (z n3b) → n1 (przy n2+n3: `notifyNow` w n3 ustawia 'denied', gdy `show` daje false – po D892 czytać
-    `permissionState`), potem TELN4, pełne testy, CI z `.ipa`, lokalny `.ipa` do Pobranych, CHANGELOG 1.48.0, PR → `main` i wydanie –
-    **użytkownik zgodził się wydać bez czekania na niego** (3.12 20:05). Strażnik wznowienia: cron sesji co godzinę (:17).
+    **Naprawy TELN1–TELN4 ZROBIONE (4.12 ok. 2:00):** wszystkie scalone do `claude/telefon` (n2 a9b38571, n3 59f1e761, n1 b97ae672,
+    n4 b916436d), przeglądy scaleń xhigh trzy rundy (T4745–T4825), TELN4 trzy rundy. Wersja 1.48.0 (d0c0f89b), CHANGELOG i odbiór TEL-8/TEL-9.
+    Odpowiedzi: D885–D895; przyjęte bez pytania: D896, D897 + lista nocna (raport poranny – cron 6:12 4.12, artefakt na 7:00).
+    **Dalej:** CI run 47241050561 (workflow_dispatch, d0c0f89b) → lokalny `Setup.exe` i `.ipa` do Pobranych → PR `claude/telefon` → `main`,
+    scalenie przy zielonym CI, wydanie 1.48.0 (źródło AltStore) – **użytkownik zgodził się wydać bez czekania** (3.12 20:05); potem usunąć
+    drzewa wn1–wn5 i cron strażnika.
     Użytkownik – odbiór D826–D832 na iPhonie (T4388), TEL-x (`docs/odbior.md`), kroki 9–10 raportu.
-    Uwagi na później: `keydown` jako działanie (T4046), PC `noteInput` – `firstPresence` przed zapisem; „Kopiuj tutaj” po upuszczeniu (TEL6); `tests/fs/attachments.test.ts` i `tests/mobile/host.test.ts` (ponowienie powiadomienia) niestabilne pod obciążeniem.
+    Uwagi na później: logowanie przez ASWebAuthenticationSession (A-8, D857); kopia, która przy starcie nigdy nie odpowiada – po kilku startach z rzędu dać drogę wyjścia (T4821); `keydown` jako działanie (T4046), PC `noteInput` – `firstPresence` przed zapisem; „Kopiuj tutaj” po upuszczeniu (TEL6); `tests/fs/attachments.test.ts` i `tests/mobile/host.test.ts` (ponowienie powiadomienia) niestabilne pod obciążeniem.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
