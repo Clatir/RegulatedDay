@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.49.0
+Odchudzony telefon: te same elementy, mniej pustych pasów – w „Dziś” widać około dwa razy więcej osi dnia. Komputer bez zmian.
+
+**Góra i dolne menu**
+- Uchwyt góry ekranu to ikona ⌃ / ⌄ w wierszu daty (obok „⋯”), zamiast osobnych pasów pod paskiem i pod wycięciem ekranu. Gdy góra jest schowana, ikona ma kropkę stanu synchronizacji (różowa – błąd, bursztynowa – zmiany czekają).
+- Stan synchronizacji stoi w wierszu paska „Teraz” krótko („✓ 9:10”, „↑ 3”, „Bez sieci”, „⚠ Zaloguj”); dotknięcie otwiera „Telefon i synchronizacja”. Pasek „Teraz” i wiersz daty są niższe.
+- Dolne menu jest niższe, z kreską na górnej krawędzi; przesunięcie menu w dół chowa je jak dotąd. Schowane menu zostawia mały okrągły przycisk w prawym dolnym rogu zamiast pasa.
+- Tryb skupienia: dwukrotne dotknięcie pustego miejsca w wierszu daty chowa naraz górę i dolne menu, kolejne – pokazuje oba. Dotknięcie daty dalej wraca do dziś.
+
+**Gęstość**
+- Przyciski są widocznie mniejsze (28–32 px), a pole dotyku zostaje duże. Typ dnia, pobudka, seria i „+ Blok” stoją w jednym wierszu, budżet z „Potwierdź (N)” i „?” – w drugim.
+- Oś dnia ma 44 px na godzinę (było 66), kafelki mają mniejszy margines, krótkie pokazują nazwę i godzinę w jednej linii; pas pul jest węższy.
+- Palcem rozciągniesz bloki już od ok. 45 minut (węższa strefa brzegu kafelka).
+- „Więcej → Telefon i synchronizacja → Gęstość”: „Gęsta” (domyślna) albo „Zwykła” – rozmiary sprzed 1.49.0.
+
 ## 1.48.0
 Regulated Day na iPhonie: ta sama aplikacja, ten sam folder danych na OneDrive – zmiana na telefonie jest widoczna na komputerze i odwrotnie. Na komputerze do tego chowanie paneli w „Dziś” (Ctrl+\) i telefon na liście komputerów.
 
