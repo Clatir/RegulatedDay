@@ -1,6 +1,6 @@
 # Rejestr decyzji technicznych
 
-T = decyzje techniczne: tu T4900 i nowsze, T1–T399 – `docs/decyzje-techniczne-T1-T399.md` (T535), T400–T499 –
+T = decyzje techniczne: tu T4900 i nowsze oraz T4500–T4547 (UPD, D833, na końcu), T1–T399 – `docs/decyzje-techniczne-T1-T399.md` (T535), T400–T499 –
 `docs/decyzje-techniczne-T400-T499.md` (T840), T500–T599 – `docs/decyzje-techniczne-T500-T599.md` (T857), T600–T699 –
 `docs/decyzje-techniczne-T600-T699.md` (T935), T700–T999 – `docs/decyzje-techniczne-T700-T999.md` (T1210), T1000–T1099 –
 `docs/decyzje-techniczne-T1000-T1099.md` (T1967), T1100–T1996 – `docs/decyzje-techniczne-T1100-T1999.md` (T1997), T1997–T2999 –
@@ -56,3 +56,51 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4982 | „Telefon i synchronizacja”: przyciski 32 px w „Gęstej”; w „Zwykłej” 44 (reguła ekranów telefonu bije `h-[40px]` – stan z 1.49.0). |
 | T4983 | Wiersze „Więcej” 44 px w obu gęstościach: `min-h-[56px]` było martwe (nieopakowana reguła `button { min-height: 44px }` wygrywa z utilities), klasa poprawiona na 44. |
 | T4984 | `[data-section]`/`[data-empty]` gęstnieją tylko w `page-stats|room|history|templates|routines|settings` (nie Dziś, Szukaj, Sprawy); przyciski sekcji ustawień telefonu 32 px z wyjątkiem `role=switch` (przełącznik zostaje 32×18). |
+| T4500 | D833: zasoby wydania `v<wersja>` to `Regulated-Day-web.zip` i `phone-web.json` (format 1); podpis Ed25519 obejmuje tekst `RD-PHONE-WEB 1` z polami version, minNative, url, size i sha256 – także adres, żeby nikt nie podmienił źródła paczki. |
+| T4501 | Podpis paczki sprawdza część natywna (CryptoKit), nie WebCrypto – WebKit na iOS 16 nie ma Ed25519, a ekrany nigdy nie dostają klucza ani pliku paczki. |
+| T4502 | Ścisły podzbiór zip z tymi samymi regułami w Node (`readZip`) i Swift (`RdZip`): bez wyjścia ścieżką poza folder, bez powtórzonych nazw (A–Z jak a–z), zapis przez folder tymczasowy i przeniesienie – mały parser, który da się sprawdzić w całości (nazwy UTF-8 zmienione przez T4517 i T4527). |
+| T4503 | Origin zostaje `capacitor://localhost` (zmienia się tylko `appLocation` w `instanceDescriptor`), więc IndexedDB, `localStorage` i Keychain zostają; bez `persistServerBasePath` Capacitora, bo sam się kasuje przy nowym `.ipa` i ma własną logikę. |
+| T4504 | Sygnały startu ekranów: `mounted` (zatrzymuje strażnika 20 s), `started` (faza startu osiągnięta – próba zachowana), `failed` (powrót i przeładowanie) – powrót działa też po awarii i zabiciu aplikacji; „próba bez potwierdzenia od razu `bad`” zmienione przez T4514. |
+| T4505 | Najwyżej dwie pobrane wersje: instalacja próby usuwa `previous`, folderu działającej wersji nie usuwa się nigdy – jej moduły ładują się leniwie w trakcie sesji. |
+| T4506 | Pobrana wersja nie nowsza niż wbudowana jest zapominana – nowsze `.ipa` z AltStore zawsze wygrywa z pobranymi ekranami. |
+| T4507 | `minNative` liczony automatycznie z tagów i odcisku części natywnej (`ios/`, `capacitor.config.json`, `@capacitor/*`) – bez stałej, o której można zapomnieć przy zmianie natywnej. |
+| T4508 | Zaślepka klucza publicznego (`PLACEHOLDER`) wyłącza aktualizację w aplikacji, a krok CI pomija podpis; Debug aktualizuje się tylko z testowym kluczem i źródłem z otoczenia uruchomienia – Release nigdy nie czyta zmiennych. |
+| T4509 | Decyzja użytkownika (4.12): wyłączony przełącznik „Aktualizuj automatycznie” daje wersję wbudowaną od następnego uruchomienia (pobrane zostają) – droga ucieczki, gdy pobrana wersja przeszkadza. |
+| T4510 | Sprawdzanie nowej wersji co 6 h, po błędzie po 30 min; „Sprawdź teraz” zawsze omija limit – mało zapytań do GitHuba, a sprawdzenie na żądanie od ręki. |
+| T4511 | Prywatność: telefon łączy się teraz też z GitHubem (manifest i paczka) i niczego tam nie wysyła – tylko pobiera publiczne zasoby wydania. |
+| T4512 | CI: zip powstaje w zadaniu `ios`, podpis tylko w `ios-release` (push na `main`); publikacja zip → `phone-web.json` → kopia pod stałym adresem (tylko nowsza); brak sekretu albo zaślepka – zielono z `::notice::`, klucz nie do pary albo paczka, której telefon by nie przyjął – czerwono, ale po dołączeniu `.ipa`, żeby wydanie nie zależało od paczki ekranów. |
+| T4513 | `phone-web-keys.mjs` wypisuje klucz prywatny tylko z `--print-private` – nie trafia przypadkiem do terminala ani dziennika. |
+| T4514 | Próba, której start się nie udał, jest tylko podejrzana (`suspect`), `bad` dopiero po udanym starcie ostatniej dobrej – porażka obu to wina danych albo pamięci, nie wersji (zmienia T4504). |
+| T4515 | Strażnik pierwszego ekranu próby liczy tylko czas na pierwszym planie (`RdWatch`) – przełączenie aplikacji w trakcie próby nie jest porażką. |
+| T4516 | Zapis stanu: trzy próby, potem stan z pamięci zapisywany przy każdym następnym wywołaniu (`flush`); przełącznik i instalacja przy nieudanym zapisie się cofają, `sweep` dopiero po zapisie – folder nie znika, zanim zapisany stan przestanie go wskazywać. |
+| T4517 | Nazwy w paczce tylko ASCII, porównywane po bajtach – Swift dzieliłby nazwy UTF-8 po znakach (`/` ze znakiem łączącym, NFC/NFD na APFS to jeden plik); zmienia T4502. |
+| T4518 | Paczka odrzucona po pobraniu (`package`, `signature`) zapamiętana po wersji i `sha256` i nie pobierana sama ponownie; odmowa bez decyzji o wersji (`busy`, `off`, `format`) to sprawdzenie nieudane – bez pętli pobrań i bez fałszywego „Ekrany są aktualne”. |
+| T4519 | Rozpakowanie poza kolejką `RdWeb` do `rd-web/staging/` poza `bundles/` – kolejka nie stoi przez rozpakowanie, a `sweep` nie usuwa rozpakowywanej paczki. |
+| T4520 | `--gh-secret` tylko z `--write`, nowa para przy kluczu już w aplikacji tylko z `--rotate` – sekret nigdy bez pary w aplikacji, a telefony z obecną aplikacją nie dostają bez ostrzeżenia paczek, których nie przyjmą (uzupełnione przez T4547). |
+| T4521 | `minNative()` odrzuca wersję spoza x.y.z – zły tag nie wyda paczki o błędnym progu wersji natywnej. |
+| T4522 | Testy aktualizacji czekają na warunek: obietnica `booted` z `main.tsx`, w symulatorze koniec wypisów konsoli zamiast `sleep` – bez stałych opóźnień. |
+| T4523 | Po `started` `startWebUpdate` odświeża stan niezależnie od należnego sprawdzenia – werdykt widać w ustawieniach od razu, nie po 6 h. |
+| T4524 | Sygnał startu niesie wersję strony z `<meta name="rd-web-version">` (wpisuje ją `versionFilePlugin`); natywna bierze tylko sygnał wersji wczytanej, resztę pomija (`RD_WEB_STALE_SIGNAL`) – spóźniony sygnał próby nie jest werdyktem o poprzedniej, a `rd-web.json` po `setServerBasePath` podałby już następną. |
+| T4525 | `SlowLoadError` (kopia czytana za wolno, T4821) nie wysyła `failed` – to sprawa pamięci, nie wersji: ekran „Spróbuj ponownie” na miejscu, bez przeładowania i werdyktu. |
+| T4526 | Ostatnia dobra też nie wstaje (`RD_WEB_NOT_TO_BLAME`): próba znowu, najwyżej trzy razy (`excused`), potem `bad` – bez nieskończonej pętli próba–powrót przy każdym uruchomieniu. |
+| T4527 | Nazwy w zipie sprawdzane na surowych bajtach (`unsafeNameBytes`, `RdWebPath.unsafe([UInt8])`) przed dekodowaniem – dekoder gubi BOM i poprawia złe sekwencje, więc zła nazwa mogłaby przejść. |
+| T4528 | Podejrzana wersja jest w `webState` (`suspect`) i nie jest pobierana ponownie – bez pobierania wersji, która czeka na werdykt. |
+| T4529 | Między próbami zapisu stanu 30 ms przerwy (wstrzykiwane `pause`) – chwilowy błąd pamięci ma szansę minąć, a testy nie czekają. |
+| T4530 | Skrypt kluczy: każda nowa para tylko z `--write`, stała Swift przed `gh`, przywracanie stałej po błędzie `gh` – zastąpione przez T4547. |
+| T4531 | Funkcja przeładowania (`setReload`) trzymana i czytana na kolejce `RdWeb` – bez wyścigu między `capacitorDidLoad` a sygnałem `failed`. |
+| T4532 | Sygnał `slow` (kopia próby czytana za wolno): bez werdyktu, `trialLaunched` czyszczone – aplikacja zamknięta na „Spróbuj ponownie” nie robi z próby podejrzanej. |
+| T4533 | Spóźnione `failed` strony przeładowywanej przez `failNow` dostaje `reloading: true` – strona i tak znika, bez ekranu porażki i licznika D890 (zawężone przez T4541). |
+| T4534 | Werdykt („Wersja X nie uruchomiła się…”, `failedText`) ma własny wiersz `phone-web-failed`, dopóki część natywna podaje `failed` – sprawdzenie nowej wersji go nie zasłania. |
+| T4535 | Podejrzana ma własny stan `suspect` w `decide` i własny tekst – nie „włączy się przy następnym uruchomieniu”, bo `launch` jej nie wczyta (tekst zastąpiony przez D905). |
+| T4536 | `flush` zapisuje raz, bez przerwy (trzy próby tylko w `persist`) – krok trzyma kolejkę najwyżej 60 ms. |
+| T4537 | Skrypt kluczy: przywracanie stałej przy wyjściu, wyjątku i sygnałach – zastąpione przez T4547. |
+| T4538 | `startWebUpdate` zwraca obietnicę (`started` wysłany i pierwsze sprawdzenie za nim) – testy czekają na nią, nie na czas. |
+| T4539 | `slow` liczone w `excused` raz na uruchomienie (tylko gdy `trialLaunched` jeszcze jest) – kolejne „Spróbuj ponownie” w tej samej sesji nie wyczerpują limitu. |
+| T4540 | Trzecie wolne uruchomienie nigdy nie daje `bad` w trakcie działania strony: `trialLaunched` zostaje, następne uruchomienie rezygnuje z próby (podejrzana), a udany retry w tej sesji ją zachowuje. |
+| T4541 | `reloadedFrom`: `reloading: true` tylko dla strony, z której `failNow` przeładował; inna niezgodna strona albo bez strony – `false` i jej ekran porażki, bo przeładowanie nie nadejdzie (nigdy wieczne „Uruchamianie…”). |
+| T4542 | Skrypt kluczy: obsługa `SIGBREAK` przy przywracaniu – zastąpione przez T4547. |
+| T4543 | Skrypt kluczy: sygnały zapamiętane, `gh` przez asynchroniczny `spawn` – zastąpione przez T4547. |
+| T4544 | Skrypt kluczy: błędy przywracania (oba błędy, nasłuch zawsze zdjęty) – zastąpione przez T4547. |
+| T4545 | Skrypt kluczy: nieznany stan sekretu po `gh` zakończonym sygnałem, stała zostaje – zastąpione przez T4547. |
+| T4546 | `webBootSlow` bez czekania w `main.tsx` – ekran „Spróbuj ponownie” od razu, bez czekania na odpowiedź części natywnej. |
+| T4547 | Skrypt kluczy: `--gh-secret` tylko z `--private-out`, kolejność plik → stała Swift → `gh secret set`, bez przywracania i obsługi sygnałów – para zawsze jest w pliku, więc przerwany przebieg niczego nie gubi; zastępuje T4530, T4537, T4542–T4545. |
