@@ -121,15 +121,29 @@ describe('ekran folderu: jeden „Zaloguj ponownie” – jego własny (D841, D8
     expect(signIns().map((x) => x.getAttribute('data-testid'))).toEqual(['phone-folder-signin'])
   })
 
-  it('zmiany nie poszły bez sieci, odmowa sprzed (expired): „Spróbuj ponownie” i „Połącz – …” zostają, „Zaloguj ponownie” jeden (przegląd scalenia, T4799)', () => {
-    state({ phase: 'folder', found: [a, b], searching: false, expired: true, sync: { ...SYNC, state: 'offline', message: null } })
+  for (const run of ['offline', 'error'] as const)
+    it(`zmiany nie poszły (${run}), odmowa sprzed (expired): „Spróbuj ponownie” i jeden „Zaloguj ponownie”, bez „Połącz – … przepadną” – logowanie może je jeszcze wysłać (T4194, T4799, przegląd scalenia r2 – T4824)`, () => {
+      state({ phase: 'folder', found: [a, b], searching: false, expired: true, sync: { ...SYNC, state: run, message: null } })
+      render(FolderScreen)
+      act(() => byId('phone-folder-1')!.click())
+      act(() => usePhone.setState({ discard: { id: 'B', pending: 2 } }))
+      expect(byId('phone-folder-pending')?.textContent).toContain(run === 'offline' ? 'Połącz się z internetem i zaloguj się ponownie, żeby wysłać zmiany.' : 'Zaloguj się ponownie, żeby wysłać zmiany.')
+      expect(byId('phone-folder-pending')?.textContent).not.toContain('przepadną')
+      expect(byId('phone-folder-retry')?.textContent).toBe('Spróbuj ponownie')
+      expect(byId('phone-folder-discard')).toBeNull()
+      expect(el.textContent).not.toContain('Połącz – 2 zmiany przepadną')
+      expect(signIns().map((x) => x.getAttribute('data-testid'))).toEqual(['phone-folder-signin'])
+    })
+
+  it('zmiany nie poszły bez sieci, bez odmowy: „Spróbuj ponownie” i „Połącz – … przepadną” zostają (T4178, T4196)', () => {
+    state({ phase: 'folder', found: [a, b], searching: false, expired: false, sync: { ...SYNC, state: 'offline', message: null } })
     render(FolderScreen)
     act(() => byId('phone-folder-1')!.click())
     act(() => usePhone.setState({ discard: { id: 'B', pending: 2 } }))
-    expect(byId('phone-folder-pending')?.textContent).toContain('połącz się z internetem')
+    expect(byId('phone-folder-pending')?.textContent).toContain('połącz się z internetem i spróbuj ponownie')
     expect(byId('phone-folder-retry')?.textContent).toBe('Spróbuj ponownie')
     expect(byId('phone-folder-discard')?.textContent).toBe('Połącz – 2 zmiany przepadną')
-    expect(signIns().map((x) => x.getAttribute('data-testid'))).toEqual(['phone-folder-signin'])
+    expect(signIns()).toHaveLength(0)
   })
 
   it('bez odmowy: żadnego „Zaloguj ponownie”', () => {

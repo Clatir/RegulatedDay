@@ -71,7 +71,7 @@ export function Splash({ text }: { text: string }) {
 
 /**
  * The start failed – the copy of the folder not read (D852): the cause and „Spróbuj ponownie”; the copy stays as it is (said only
- * with a folder chosen – D890). From the second failed start (D890): „Inny folder” and „Wyloguj” too, with the warning – they give
+ * with a folder chosen – D890). From the second failed start (D890; a copy read too slowly is none – T4821): „Inny folder” and „Wyloguj” too, with the warning – they give
  * the copy up: the first touch asks („… – kopia folderu zniknie z telefonu”, as D835) with „Anuluj” beside it (D876, T4795), the
  * second does it; while it is done nothing here can be touched (T4673).
  */
@@ -184,6 +184,7 @@ export function FolderScreen() {
   const signedOut = usePhone(signInNeeded)
   // The changes did not go up for the sign-in – the last run's own answer (T4799): offline they wait for the network, whatever was refused before.
   const runRefused = usePhone((s) => s.sync.state === 'auth')
+  const offline = usePhone((s) => s.sync.state === 'offline')
   const [picked, setPicked] = useState<number | null>(null)
   const index = picked ?? (found && found.length === 1 ? 0 : found?.findIndex((f) => !!current && idOf(f.id) === idOf(current.id)) ?? -1)
   const chosen = found && index != null && index >= 0 ? found[index] : undefined
@@ -233,15 +234,21 @@ export function FolderScreen() {
           ) : losing > 0 ? (
             <>
               <p className="mb-2 text-[13px] leading-snug text-rose" data-testid="phone-folder-pending">
-                Na telefonie {waitingChanges(losing)}, {changesWhich(losing)} nie udało się wysłać na OneDrive. Po zmianie folderu {changesGo(losing)} – połącz się z internetem i spróbuj ponownie albo zostań przy obecnym folderze.
+                Na telefonie {waitingChanges(losing)}, {changesWhich(losing)} nie udało się wysłać na OneDrive.{' '}
+                {signedOut
+                  ? `${offline ? 'Połącz się z internetem i zaloguj się ponownie' : 'Zaloguj się ponownie'}, żeby wysłać zmiany.`
+                  : `Po zmianie folderu ${changesGo(losing)} – połącz się z internetem i spróbuj ponownie albo zostań przy obecnym folderze.`}
               </p>
               {/* The safe way first (T4196): the changes sent again, the folder changed only once they went up. */}
               <button className={`${PRIMARY} mt-1`} disabled={busy} onClick={() => chosen && void chooseFolder(chosen)} data-testid="phone-folder-retry">
                 {busy ? 'Łączenie…' : 'Spróbuj ponownie'}
               </button>
-              <button className={`${BUTTON} mt-2 border-rose text-rose`} disabled={busy} onClick={() => chosen && void chooseFolder(chosen, { discard: true })} data-testid="phone-folder-discard">
-                {busy ? 'Łączenie…' : `Połącz – ${changesLost(losing)}`}
-              </button>
+              {/* Never while the sign-in is to be given again (T4194, T4824): signing in may still send them – its one button is below. */}
+              {!signedOut && (
+                <button className={`${BUTTON} mt-2 border-rose text-rose`} disabled={busy} onClick={() => chosen && void chooseFolder(chosen, { discard: true })} data-testid="phone-folder-discard">
+                  {busy ? 'Łączenie…' : `Połącz – ${changesLost(losing)}`}
+                </button>
+              )}
             </>
           ) : (
             <button className={`${PRIMARY} mt-1`} disabled={busy || !chosen} onClick={() => chosen && void chooseFolder(chosen)} data-testid="phone-folder-connect">

@@ -17,6 +17,7 @@ import { PHONE_NAV_VAR } from '@renderer/components/touchBars'
 import { cx } from '@renderer/components/ui'
 import { commitActiveField } from '@renderer/lib/commit'
 import { installEscape, useEscapeLayer } from '@renderer/lib/escape'
+import { OnView } from '@renderer/lib/onView'
 import { openSearch, useSearch } from '@renderer/features/search/searchStore'
 import { loadData } from '@renderer/store/data'
 import { loadMachinePrefs } from '@renderer/store/machine'
@@ -487,11 +488,14 @@ export function Shell() {
       <SyncMessageBanner />
       {/* The content (D830: its scrolls – not a banner's – take the top away). */}
       <div ref={content} className="flex min-h-0 flex-1 flex-col" data-testid="phone-content">
-        {/* The window stays mounted: its state (the day shown, an open panel) is kept under „Więcej” and the phone's settings. */}
+        {/* The window stays mounted: its state (the day shown, an open panel) is kept under „Więcej” and the phone's settings – not on view
+            there (`OnView`, T4825): its bar says no question as seen (D231), its Esc layers let the key through (T4810, T4811). */}
         <div className={cx('min-h-0 flex-1', tab !== 'main' && 'hidden')} data-phone-window="">
-          <CompactContext.Provider value>
-            <App />
-          </CompactContext.Provider>
+          <OnView when={tab === 'main'}>
+            <CompactContext.Provider value>
+              <App />
+            </CompactContext.Provider>
+          </OnView>
         </div>
         {tab === 'more' && <MoreScreen />}
         {tab === 'phone' && <PhoneSettings />}

@@ -186,6 +186,12 @@ describe('P-1 (FV-1): połączenie z IndexedDB zerwane w tle', () => {
     expect(onDrive(TITLE)).toBe(true)
     expect(state().sync.state).toBe('error')
     expect(host.online).toBe(true)
+    // A change made here before the next run: its status between the runs (`kick` – still „error”) says nothing of the connection (T4820).
+    expect(state().sync.pending).toBe(0)
+    expect((await host.api.quickAdd('Druga zmiana po powrocie')).ok).toBe(true)
+    expect(state().sync).toMatchObject({ state: 'error', pending: expect.any(Number) })
+    expect(state().sync.pending).toBeGreaterThan(0)
+    expect(host.online).toBe(true)
     // The storage back, the connection gone: the run that found no connection says so – the line of the connection may come.
     lost = false
     drive.offline = true

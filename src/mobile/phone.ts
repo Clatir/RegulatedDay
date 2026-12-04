@@ -61,7 +61,10 @@ export interface PhoneState {
   back: boolean
   /** The sign-in refused on the connecting screens – the search, the first copy (D841): „Zaloguj ponownie” there. */
   expired: boolean
-  /** Failed starts in a row (D890): from the second the failed start's screen offers „Inny folder” and „Wyloguj” too. */
+  /**
+   * Failed starts in a row (D890): from the second the failed start's screen offers „Inny folder” and „Wyloguj” too. A copy read too slowly
+   * (`SlowLoadError`, T4821) is none of them – 0: its screen offers „Spróbuj ponownie” alone.
+   */
   startFailures: number
   /** The copy in memory alone – the given-up one neither cleared nor deleted (T4733): `MEMORY_ONLY_TEXT` on every screen. */
   memoryOnly: boolean
@@ -79,6 +82,11 @@ export const DROP_CLEAR_TRIES = 2
 export const DROP_DELETE_MS = 5_000
 /** The start's opening of the database and a given-up copy's clearing wait this long at most (T4744) – as the deletion's. */
 export const DB_WAIT_MS = 10_000
+/**
+ * The copy's read at the start waits this long at most (T4804, T4821): a big mirror on a slow phone loads well within it – only a read that
+ * never answers fails the start, and never as a counted failure (`SlowLoadError`: no give-up of the copy offered for it).
+ */
+export const LOAD_WAIT_MS = 60_000
 /** Giving the copy up waits this long at most for the folder to close (T4671): a close that hangs never keeps the screen waiting. */
 export const GIVE_UP_CLOSE_MS = 5_000
 /** The copy in memory alone (T4733) – said, never silent. */
@@ -297,10 +305,13 @@ export async function startPhone(host: PhoneHost, platform: Platform): Promise<v
   await platform.kv.remove(START_FAILS_KEY).catch((e: unknown) => console.warn('licznik nieudanych startów nie wyczyścił się', e))
 }
 
+/** The copy's read gave no answer in `LOAD_WAIT_MS` (T4821): a copy maybe only slow – its failed start is not counted (D890). */
+class SlowLoadError extends Error {}
+
 async function start(host: PhoneHost, platform: Platform): Promise<void> {
   const { db, files, state, dropped } = await storage(platform.kv)
-  // A read of the copy that never ends fails the start (D852, T4804) – never „Uruchamianie…” for good.
-  await timed(files.load(), DB_WAIT_MS, 'IndexedDB: kopia folderu nie wczytała się')
+  // A read of the copy that never ends fails the start (D852, T4804) – never „Uruchamianie…” for good; never counted (T4821).
+  await timed(files.load(), LOAD_WAIT_MS, 'IndexedDB: kopia folderu nie wczytała się w ciągu minuty', SlowLoadError)
   useVfs(files)
   await host.load()
   if (dropped) {
@@ -422,19 +433,23 @@ function resumeFirstSync(): void {
 
 /**
  * The start failed (D852): said with its cause; nothing of the copy is touched. Counted (D890) – the second in a row offers
- * „Inny folder” and „Wyloguj” too; the folder chosen (`rd.phone.folder`) – the screen says its copy stays.
+ * „Inny folder” and „Wyloguj” too; the folder chosen (`rd.phone.folder`) – the screen says its copy stays. A copy read too slowly
+ * (`SlowLoadError`, T4821) is not counted – a healthy copy is never offered to be given up: „Spróbuj ponownie” alone.
  */
 export async function startFailed(e: unknown): Promise<void> {
   const message = e instanceof Error ? e.message : String(e)
   const platform = boot?.platform
-  let startFailures = 1
+  const slow = e instanceof SlowLoadError
+  let startFailures = slow ? 0 : 1
   let folder: PhoneFolder | null = null
   if (platform) {
-    try {
-      startFailures = (Number(await platform.kv.get(START_FAILS_KEY)) || 0) + 1
-      await platform.kv.set(START_FAILS_KEY, String(startFailures))
-    } catch (err) {
-      console.warn('licznik nieudanych startów nie zapisał się', err)
+    if (!slow) {
+      try {
+        startFailures = (Number(await platform.kv.get(START_FAILS_KEY)) || 0) + 1
+        await platform.kv.set(START_FAILS_KEY, String(startFailures))
+      } catch (err) {
+        console.warn('licznik nieudanych startów nie zapisał się', err)
+      }
     }
     folder = await readFolder(platform).catch(() => null)
   }
@@ -496,10 +511,10 @@ function within(p: Promise<unknown>, ms: number): Promise<void> {
   return Promise.race([p.then(() => undefined), new Promise<void>((r) => (timer = setTimeout(r, ms)))]).finally(() => clearTimeout(timer))
 }
 
-/** A promise that fails with `message` when it has not settled in `ms`. */
-function timed<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+/** A promise that fails with `message` (an `error` of it) when it has not settled in `ms`. */
+function timed<T>(p: Promise<T>, ms: number, message: string, error: new (message: string) => Error = Error): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  return Promise.race([p, new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(message)), ms)))]).finally(() => clearTimeout(timer))
+  return Promise.race([p, new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new error(message)), ms)))]).finally(() => clearTimeout(timer))
 }
 
 /** „Spróbuj ponownie” after a failed start: the app's start again, from nothing (no listener of the failed one stays). */
@@ -620,7 +635,8 @@ async function startSync(folder: PhoneFolder): Promise<void> {
       // sent), else – no request made – the connection as it was.
       const storageRun = ended && sync.state === 'error' && c.storage === 'lost'
       const reached = through || (storageRun && c.answers > answersAtStart)
-      c.host.online = reached || ((sync.state === 'idle' || sync.state === 'syncing' || storageRun) && c.host.online)
+      // Only a run's end says it (T4820): the statuses between the runs – a change made here (`kick`), signing in again (`resume`) – keep it.
+      if (ended) c.host.online = reached || (storageRun && c.host.online)
       was = sync.state
       show.feed(sync)
       // A run that went through: the sign-in works – a refusal said by the folders' search or the first copy is past (T4677).
@@ -720,11 +736,15 @@ function authLost(e: unknown): boolean {
 
 /**
  * The sign-in works again (signed in, a search went through – T4790): an „auth” set outside the scheduler's runs (`authLost`) goes, through `show`
- * (T4797). `ownToo` – also the scheduler's own (signing in: its `resume` follows); else that one stays until signed in.
+ * (T4797). `ownToo` – also the scheduler's own (signing in: its `resume` follows); else that one stays until signed in, and any other state of
+ * the scheduler (its last run's „offline”, an error) is the line's again (T4823) – „idle” only without one or while its run is under way.
  */
 function authBack(ownToo: boolean): void {
+  const c = need()
   const now = usePhone.getState().sync
-  if (now.state === 'auth' && (ownToo || need().scheduler?.status.state !== 'auth')) show.note({ ...now, state: 'idle', message: null })
+  const own = c.scheduler?.status
+  if (now.state === 'auth' && (ownToo || own?.state !== 'auth'))
+    show.note(!ownToo && own && own.state !== 'syncing' ? { ...own, pending: c.engine?.pending() ?? own.pending } : { ...now, state: 'idle', message: null })
   set({ expired: false })
 }
 
@@ -901,10 +921,12 @@ async function firstSync(folder: PhoneFolder): Promise<boolean> {
   } catch (e) {
     noteError(e)
     // The sign-in refused (D841, D867, T4776): „auth” as the scheduler says it (T4182) – the screen offers „Zaloguj ponownie”, not a
-    // retry that would fail the same way.
-    const auth = isExpired(e)
+    // retry that would fail the same way. A refusal said before (the folders' search) stays: no network, OneDrive's error say nothing
+    // of the sign-in (T4790, T4822) – through `show`, as `authLost` (T4797).
+    const expired = isExpired(e) || usePhone.getState().expired
     const message = messageOf(e)
-    set({ sync: { ...IDLE, state: auth ? 'auth' : e instanceof NetworkError ? 'offline' : 'error', message }, message, expired: auth })
+    show.note({ ...IDLE, state: expired ? 'auth' : e instanceof NetworkError ? 'offline' : 'error', message })
+    set({ message, expired })
     return false
   }
 }

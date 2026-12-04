@@ -41,13 +41,15 @@ paths:
   Ekran folderu: szukanie nieudane (`found` null) – „Szukaj ponownie” (`phone-folder-search`), przy odmowie jeden „Zaloguj ponownie”
   (`phone-folder-signin`); `searchAgain` przy powrocie na pierwszy plan; pierwsze pobranie przy `auth` – `phone-first-signin`, `signIn`
   w fazie `first-sync` wznawia `firstSync`. `expired` zdejmuje `signIn`, udany przebieg harmonogramu (jego `syncing` → `idle`, `was` – nie
-  stan ekranu z `SyncShow`), udana pierwsza kopia i udane szukanie (`authBack` – „auth” spoza przebiegów, własne harmonogramu zostaje; T4677,
-  T4746, T4790); nieudane szukanie go nie zdejmuje (T4790), wynik szukania wyprzedzonego nowszym pomijany (`searchTurn`), „Zaloguj ponownie”
-  ekranu folderu nie w trakcie szukania (T4791); przy liście ze zmianami niewysłanymi – tylko przy „auth” przebiegu (T4799). `RootGoneError`
+  stan ekranu z `SyncShow`), udana pierwsza kopia i udane szukanie (`authBack` – „auth” spoza przebiegów, własne harmonogramu zostaje, potem linia ze stanem
+  harmonogramu – T4823; T4677, T4746, T4790); nieudane szukanie ani nieudana pierwsza kopia go nie zdejmują (kopia przy `expired` – „auth”; T4790, T4822), wynik szukania wyprzedzonego nowszym pomijany (`searchTurn`), „Zaloguj ponownie”
+  ekranu folderu nie w trakcie szukania (T4791); przy liście ze zmianami niewysłanymi – przy „auth” przebiegu jedyny przy liście, przy `expired` pod listą obok „Spróbuj ponownie”;
+  przy potrzebie logowania nigdy „Połącz – … przepadną” (T4799, T4824). `RootGoneError`
   na ekranach łączenia – `ROOT_GONE_TEXT` („dotknij „Inny folder”” – T4793). Nieudane wylogowanie – `signOutFailed` (T4794). Ponawianie 5xx/429 –
   `GraphClient.request` (do 4 razy).
 - Start nieudany (D852, T4450): faza `failed` (`startFailed` z `catch` w `main.tsx`) – `StartFailedScreen`, „Spróbuj ponownie” (`retryStart`
-  = przeładowanie); kopia folderu i zmiany nie są usuwane. D890 (T4664): zdanie o kopii tylko przy `rd.phone.folder`; licznik
+  = przeładowanie); kopia folderu i zmiany nie są usuwane. Odczyt kopii najwyżej `LOAD_WAIT_MS` (60 s); bez odpowiedzi – `SlowLoadError`,
+  nieliczony: sam „Spróbuj ponownie” (T4821). D890 (T4664): zdanie o kopii tylko przy `rd.phone.folder`; licznik
   `rd.phone.startFailures` (udany `startPhone` go zdejmuje) – od drugiej próby `phone-start-other` / `phone-start-signout` z ostrzeżeniem,
   pierwsze dotknięcie pyta (`-confirm`, „… – kopia folderu zniknie z telefonu”, z „Anuluj” `-cancel` – T4795), w trakcie przyciski nieczynne – po udanym aż do
   przeładowania (`giveUpCopy` zwraca `true`; T4673, T4734): `giveUpCopy` – znak `rd.phone.dropCopy`, `host.close` (najwyżej

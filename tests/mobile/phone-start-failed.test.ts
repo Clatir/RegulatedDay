@@ -521,6 +521,39 @@ describe('przegląd TELN2 r4: porzucona kopia – plan podpisu, baza bez odpowie
     expect(usePhone.getState().message).toContain('IndexedDB')
   })
 
+  it('kopia wczytuje się 12 s (duże lustro, wolny telefon): start przechodzi – bez ekranu nieudanego startu (przegląd scalenia r2, T4821)', async () => {
+    const { FakeIdb } = await import('./fakeIdb')
+    vi.stubGlobal('indexedDB', new FakeIdb())
+    const { Vfs } = await import('../../src/mobile/vfs/vfs')
+    const load = Vfs.prototype.load
+    vi.spyOn(Vfs.prototype, 'load').mockImplementation(function (this: InstanceType<typeof Vfs>) {
+      return new Promise<void>((r) => setTimeout(r, 12_000)).then(() => load.call(this))
+    })
+    const { usePhone } = await import('../../src/mobile/phone')
+    await startTimed(() => usePhone.getState().phase !== 'starting')
+    expect(usePhone.getState().phase).toBe('signin')
+  })
+
+  it('kopia nie odpowiada: ekran tylko ze „Spróbuj ponownie” – wolny odczyt nie liczy się do nieudanych startów, bez „Inny folder” i „Wyloguj” (przegląd scalenia r2, T4821)', async () => {
+    const { FakeIdb } = await import('./fakeIdb')
+    vi.stubGlobal('indexedDB', new FakeIdb())
+    kv.set('rd.phone.folder', FOLDER)
+    // A start failed before (its read refused): the next one too slow is not the second.
+    kv.set('rd.phone.startFailures', '1')
+    const { Vfs } = await import('../../src/mobile/vfs/vfs')
+    vi.spyOn(Vfs.prototype, 'load').mockImplementation(() => new Promise<void>(() => undefined))
+    const { usePhone } = await import('../../src/mobile/phone')
+    await startTimed(() => usePhone.getState().phase !== 'starting')
+    expect(usePhone.getState().phase).toBe('failed')
+    expect(kv.get('rd.phone.startFailures')).toBe('1')
+    const root = document.getElementById('root')!
+    expect(root.querySelector('[data-testid="phone-start-retry"]')).not.toBeNull()
+    expect(root.textContent).toContain('Kopia folderu i zmiany zostają na telefonie')
+    expect(root.querySelector('[data-testid="phone-start-other"]')).toBeNull()
+    expect(root.querySelector('[data-testid="phone-start-signout"]')).toBeNull()
+    expect(root.querySelector('[data-testid="phone-start-warning"]')).toBeNull()
+  })
+
   it('stan synchronizacji z IndexedDB nie odpowiada przy starcie: kopia nie wisi – folder z lustra, jak przy stanie nieczytelnym (T4804)', async () => {
     const { FakeIdb } = await import('./fakeIdb')
     vi.stubGlobal('indexedDB', new FakeIdb())

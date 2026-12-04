@@ -411,3 +411,44 @@ describe('przegląd scalenia TELN2 + TELN3 (T4790–T4799)', () => {
     expect(seen[0]).toBe('idle')
   })
 })
+
+describe('przegląd scalenia r2 (T4820–T4829)', () => {
+  it('p. 3: odmowa przy szukaniu, potem pierwsza kopia folderu bez sieci: odmowa zostaje – „auth” i „Zaloguj ponownie” na ekranie pobierania (T4822)', async () => {
+    await phone.startPhone(host, platform())
+    expect(await phone.signIn()).toBe(true)
+    await vi.waitFor(() => expect(state().found?.length).toBe(2))
+    const a = state().found!.find((f) => f.path === A)!
+    // The first copy broken off (no network).
+    drive.offline = true
+    expect(await phone.chooseFolder(a)).toBe(false)
+    expect(state()).toMatchObject({ phase: 'first-sync', sync: { state: 'offline' } })
+    drive.offline = false
+    // „Inny folder”: the search refused with the sign-in – the list found before stays.
+    drive.failWhen(/search/, 401, 2)
+    phone.changeFolder()
+    await vi.waitFor(() => expect(state()).toMatchObject({ phase: 'folder', searching: false, expired: true }))
+    expect(state().found?.length).toBe(2)
+    // The same folder chosen again, its copy without the network: the refusal is not past.
+    drive.offline = true
+    expect(await phone.chooseFolder(a)).toBe(false)
+    expect(state()).toMatchObject({ phase: 'first-sync', expired: true, sync: { state: 'auth' } })
+    expect(phone.signInNeeded(state())).toBe(true)
+    render(connect.FirstSyncScreen)
+    expect(byId('phone-first-signin')?.textContent).toBe('Zaloguj ponownie')
+    expect(byId('phone-retry')).toBeNull()
+    // Signed in again (the network back): the copy goes on, the folder opens.
+    drive.offline = false
+    await act(async () => byId('phone-first-signin')!.click())
+    await vi.waitFor(() => expect(state().phase).toBe('ready'), { timeout: 10_000 })
+    expect(state().expired).toBe(false)
+  })
+
+  it('p. 4: odmowa przy szukaniu, potem udane szukanie: linia wraca do stanu harmonogramu („offline” ostatniego przebiegu), nie „idle” (T4823)', async () => {
+    await openInBackground(true)
+    await searchRefused()
+    await phone.searchFolders()
+    expect(state().found?.length).toBe(2)
+    expect(state()).toMatchObject({ expired: false, sync: { state: 'offline' } })
+    expect(phone.signInNeeded(state())).toBe(false)
+  })
+})
