@@ -9,7 +9,7 @@ import CryptoKit
 /// secret `RD_PHONE_WEB_SIGNING_KEY` (`scripts/phone-web-keys.mjs --write` sets this value). The placeholder turns the update off.
 enum RdWebKey {
     static let placeholder = "PLACEHOLDER"
-    static let publicKey = "PLACEHOLDER"
+    static let publicKey = "YjlvbdIbrGEOhlb5DWpYI9z920fQZvvRZnNhdLLpEPQ="
 }
 
 /// The newest manifest at its fixed address (the release `altstore`, beside the AltStore source) and where packages may come from.
