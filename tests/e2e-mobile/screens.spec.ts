@@ -145,8 +145,9 @@ async function audit(page: Page): Promise<{ wide: string[]; small: string[] }> {
       const width = r.width + (reaches ? Math.max(0, -px(after.left)) + Math.max(0, -px(after.right)) : 0)
       const height = r.height + (reaches ? Math.max(0, -px(after.top)) + Math.max(0, -px(after.bottom)) : 0)
       const field = el.matches('input, select') && document.documentElement.dataset.density === 'dense'
-      // The day's row (D904): its buttons' area is the row's 39 px high (not over the bar above nor the day below), 44 wide.
-      const rowButton = document.documentElement.dataset.density === 'dense' && el.closest('[data-testid="day-head"]') != null
+      // D904, T4945: the area of the day's row's buttons is the row's 39 px high (not over the bar above nor the day below), of the bar „Teraz” buttons its 40 px; 44 wide.
+      const rowIds = ['day-prev', 'day-title', 'day-next', 'day-menu', 'day-back', 'bar-phone-open', 'bar-phone-confirm', 'bar-phone-cancel', 'bar-phone-main', 'phone-sync']
+      const rowButton = document.documentElement.dataset.density === 'dense' && rowIds.includes((el as HTMLElement).dataset.testid ?? '') && el.closest('[role=menu]') == null
       if (height < (field ? 33.5 : rowButton ? 38.5 : 43.5) || width < 43.5) small.push(`${name(el)} ${Math.round(width)}x${Math.round(height)}`)
     }
     for (const el of Array.from(document.body.querySelectorAll('[role=switch], input[type=checkbox], input[type=radio]'))) {

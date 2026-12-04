@@ -133,14 +133,15 @@ export function BarSync() {
   return (
     <button
       type="button"
-      className={cx('h-[30px] max-w-[40%] shrink-0 truncate px-1.5 text-[11px] whitespace-nowrap', syncTone(shown))}
+      className={cx('flex h-[30px] max-w-[40%] shrink-0 items-center px-1.5 text-[11px] whitespace-nowrap', syncTone(shown))}
       aria-label={syncLine(shown)}
       onClick={() => setPhoneTab('phone')}
       data-testid="phone-sync"
       data-state={sync.state}
       data-pending={sync.pending}
     >
-      {syncShort(shown)}
+      {/* The words are cut inside the button: a button that clips (`overflow: hidden`) would clip its own area of 44 pt as well. */}
+      <span className="min-w-0 truncate">{syncShort(shown)}</span>
     </button>
   )
 }

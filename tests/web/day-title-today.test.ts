@@ -51,7 +51,9 @@ describe('data w nagłówku „Dziś” wraca do dziś na telefonie (D895)', () 
     expect(t.className).toContain('text-[14.5px]')
     expect(t.className).toContain('h-[32px]')
     expect(t.className).not.toContain('flex-1')
-    expect(t.className).toContain('truncate')
+    // The words are cut by a span inside (T4945): a button that clips would clip its own area of 44 pt (its pseudo-element) too.
+    expect(t.className).not.toContain('truncate')
+    expect(t.querySelector('span.truncate')).not.toBeNull()
   })
 
   it('komputer: data to tekst (przycisk „Dziś” obok)', () => {

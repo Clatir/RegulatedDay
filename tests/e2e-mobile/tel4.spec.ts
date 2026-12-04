@@ -413,8 +413,8 @@ test('pasek „Teraz” w jednej linii (D827): nazwa, czas, jeden przycisk; dotk
   const line = page.getByTestId('bar-phone-line')
   await expect(line).toBeVisible()
   await expect(page.getByTestId('bar-buttons')).toHaveCount(0)
-  // One line of the dense look (D898 „Gęsta”, the default): the line with its border 32 px in the bar's row of 40 px (41 with its line) – its buttons 30 px, their area 44 pt by the
-  // phone's styles (`density.spec.ts`; „Zwykła”: 44 px) – and at most one button of the bar.
+  // One line of the dense look (D898 „Gęsta”, the default): the line with its border 32 px in the bar's row of 40 px (41 with its line) – its buttons 30 px, their area 44 wide and the bar's
+  // own 40 px high (`ScrollAway` cuts more, T4945; `density.spec.ts`; „Zwykła”: 44 px) – and at most one button of the bar.
   const box = (await line.boundingBox())!
   expect(box.height).toBeGreaterThanOrEqual(31.5)
   expect(box.height).toBeLessThan(44)

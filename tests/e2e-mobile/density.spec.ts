@@ -249,10 +249,8 @@ test('„Gęsta” po scaleniu z górą (D898, D904): pasek „Teraz” 40 px (+
   expect((await after(page, 'phone-nav-hide')).content).toBe('none')
 })
 
-test('„Gęsta”: w wierszu daty ‹ data › ikona ⋯ – każdy przycisk bierze swój obszar, nikt nie kradnie dotyku sąsiadowi (elementFromPoint po wierszu)', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 780 })
-  await open(page)
-  const ids = ['day-prev', 'day-title', 'day-next', 'phone-top-hide', 'day-menu']
+/** Who takes each pixel of the day's row (`ids` in the row's order) – each button's pixels one run, its own box its own, the reach of ‹ and „⋯” where the row says. */
+async function scanRow(page: Page, ids: string[]): Promise<void> {
   const row = await boxOf(page, 'day-head')
   const y = row.y + 20
   // Who takes each pixel of the row's line.
@@ -284,6 +282,33 @@ test('„Gęsta”: w wierszu daty ‹ data › ikona ⋯ – każdy przycisk bi
   expect(owners[Math.ceil(next.x - 4) - Math.floor(row.x)], '› reaches 6 px left').toBe('day-next')
   const menu = await boxOf(page, 'day-menu')
   expect(owners[Math.ceil(menu.x + menu.width + 4) - Math.floor(row.x)]).toBe('day-menu')
+}
+
+test('„Gęsta”: w wierszu daty ‹ data › ikona ⋯ – każdy przycisk bierze swój obszar, nikt nie kradnie dotyku sąsiadowi (elementFromPoint po wierszu)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 })
+  await open(page)
+  const ids = ['day-prev', 'day-title', 'day-next', 'phone-top-hide', 'day-menu']
+  await scanRow(page, ids)
+  // The z-index of ‹ › stays in the row (its own stacking context).
+  expect(await page.getByTestId('day-head').evaluate((el) => getComputedStyle(el).isolation)).toBe('isolate')
+  // The vertical area too (3 px over and under the 32 px – the row's 39): the date's button cuts its words inside, so it does not clip its own area.
+  for (const id of ['day-title', 'day-prev']) {
+    const b = await boxOf(page, id)
+    expect(await under(page, b.x + b.width / 2, b.y - 3, id), `${id} over`).toBe(true)
+    expect(await under(page, b.x + b.width / 2, b.y + b.height + 3, id), `${id} under`).toBe(true)
+  }
+})
+
+test('„Gęsta”: dzień otwarty z „Tydzień” – „← Tydzień” i „‹” nie zabierają sobie dotyku (odstęp ≥ zasięg, T4942)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 })
+  await open(page)
+  await page.getByTestId('phone-nav-week').click()
+  await page.locator('button[data-testid^="week-day-20"]').first().click()
+  await expect(page.getByTestId('day-back')).toBeVisible()
+  const back = await boxOf(page, 'day-back')
+  const prev = await boxOf(page, 'day-prev')
+  expect(prev.x - (back.x + back.width), 'the gap of „← Tydzień” and „‹”').toBeGreaterThanOrEqual(7.5)
+  await scanRow(page, ['day-back', 'day-prev', 'day-title', 'day-next', 'phone-top-hide', 'day-menu'])
 })
 
 test('„Zwykła” po scaleniu z górą (D899): pasek „Teraz”, wiersz daty i dolne menu mają wymiary 1.48.0 – przyciski 44 px, wiersz ≥ 52 px, miejsca menu ≥ 52 px, ikony 22, podpisy 11, „+” 48 px', async ({ page }) => {
@@ -323,4 +348,23 @@ test('„Zwykła” po scaleniu z górą (D899): pasek „Teraz”, wiersz daty 
   expect(plus!.width).toBeCloseTo(48, 0)
   expect(plus!.height).toBeCloseTo(48, 0)
   expect((await boxOf(page, 'phone-nav-grip')).height).toBeCloseTo(7, 0)
+})
+
+test('„Gęsta”: przyciski paska „Teraz” (linia, stan synchronizacji) mają pole dotyku do wysokości paska (40 px, T4945) – brzeg pola trafia w przycisk, poza paskiem nie', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 })
+  await open(page)
+  await expect(page.getByTestId('phone-sync')).toBeVisible()
+  const header = await boxOf(page, 'phone-header')
+  for (const id of ['bar-phone-open', 'phone-sync']) {
+    const b = await boxOf(page, id)
+    const x = b.x + b.width / 2
+    const a = await after(page, id)
+    expect(a.height, `${id}: the area is the bar's own height`).toBeGreaterThanOrEqual(39.5)
+    expect(a.height, id).toBeLessThanOrEqual(40.5)
+    // 4 px over and under the button (inside the area of 5): the button's.
+    expect(await under(page, x, b.y - 4, id), `${id} over`).toBe(true)
+    expect(await under(page, x, b.y + b.height + 4, id), `${id} under`).toBe(true)
+    // Under the bar's line (the row of the day) it is not the button's.
+    expect(await under(page, x, header.y + header.height + 3, id), `${id} under the bar`).toBe(false)
+  }
 })

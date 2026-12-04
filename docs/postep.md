@@ -97,9 +97,10 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 23. **Szybsze CI (T4833–T4840, PR #128, `main` 95188fef):** Windows budowany raz, testy równolegle, scenariusze instalacji na 4 maszynach, Windows i iOS bez czekania na Linux;
     push na `main` z drzewem sprawdzonym w PR (`tested-tree-<drzewo>`) tylko buduje i publikuje. PR ok. 35 min (było 2 h 15). Przy wydaniu: od razu PR, bez osobnego ręcznego CI.
     **Uwagi na później:** `tests/fs/horizon.test.ts` „tydzień i cele naraz: każdy dzień liczony raz” niestabilny (PR #129, Node 24: 9 zadań zamiast 8).
-24. **1.49.0 – odchudzony telefon (D898–D900, T4900–T4959) – W TOKU (4.12).** Makiety zatwierdzone: https://claude.ai/artifact/3kSkMRstDdWoHpzebjXTCD. Paczka `claude/1.49-telefon`
+24. **1.49.0 – odchudzony telefon (D898–D904, T4899–T4945) – PR (4.12).** Makiety zatwierdzone: https://claude.ai/artifact/3kSkMRstDdWoHpzebjXTCD. Paczka `claude/1.49-telefon`
     (drzewo `.claude/worktrees/w149`); zadania A (`w149a`, `claude/1.49-a-gora`, `wykonawca-opus`) i B (`w149b`, `claude/1.49-b-gestosc`, `wykonawca-sonnet`) równolegle – plan w `docs/plan.md`.
-    **Dalej:** przegląd high A i B → scalenie do paczki → `version` 1.49.0 + CHANGELOG + odbiór → PR (pełne CI z iOS) → scalenie → sprawdzić wydanie → od razu 1.50.0 (D901, bez czekania na odbiór).
+    A i B scalone (przeglądy high: A r1, B r1, integracja r2 – poprawione), `version` 1.49.0, CHANGELOG, odbiór TEL-10.1–10.4. Rejestr T4000–T4899 wydzielony (T4899).
+    **Dalej:** CI PR → scalenie → sprawdzić wydanie `v1.49.0` (z `.ipa` i źródłem AltStore) → od razu 1.50.0 (D901). **Uwagi na później:** `phone-header` 41 px z linią (wiersz daty 40); `telefon-ekrany.md` 20,0/20 KB – podzielić przy 1.50.0; `folder.test.ts` T4753 i `attachments.test.ts` niestabilne pod obciążeniem; `package-lock.json` – wersja pakietu nieaktualna (odczyt zablokowany, T3552).
 25. **UPD1–UPD2 – telefon sam pobiera część webową (D833, T4500–T4599) – W TOKU (4.12, równolegle z 1.49 na życzenie użytkownika).** Drzewo `.claude/worktrees/wupd`, gałąź `claude/upd-telefon`,
     `wykonawca-opus`. **Dalej:** przegląd xhigh → klucz Ed25519 (skrypt w `scripts/`, sekret GitHub – tylko za zgodą użytkownika) → osobny PR i wydanie po 1.49.0.
 

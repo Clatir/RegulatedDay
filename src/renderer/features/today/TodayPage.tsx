@@ -963,7 +963,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     <>
       {/* A day opened from „Tydzień” or the calendar (D2, UX8): back to it, where it was. */}
       {from && (
-        <button type="button" className={cx('btn', compact ? 'h-[32px] shrink-0 px-2' : 'h-[26px]')} onClick={() => navigate(from)} data-testid="day-back">
+        <button type="button" className={cx('btn', compact ? 'h-[32px] shrink-0 px-2' : 'h-[26px]', dense && 'mr-1.5')} onClick={() => navigate(from)} data-testid="day-back">
           {from === 'week' ? '← Tydzień' : '← Kalendarz'}
         </button>
       )}
@@ -1404,13 +1404,14 @@ export function DayTitle({ compact, isToday, onToday, children }: { compact: boo
   return (
     <button
       type="button"
-      className="h-[32px] min-w-0 truncate px-1 text-center text-[14.5px] font-medium disabled:cursor-default"
+      className="h-[32px] min-w-0 px-1 text-center text-[14.5px] font-medium disabled:cursor-default"
       disabled={isToday}
       onClick={onToday}
       aria-description={isToday ? undefined : 'Dotknij – wrócisz do dziś'}
       data-testid="day-title"
     >
-      {children}
+      {/* Cut inside the button, not by it: its area of 44 pt is a pseudo-element, which its own `overflow: hidden` would clip. */}
+      <span className="block truncate">{children}</span>
     </button>
   )
 }

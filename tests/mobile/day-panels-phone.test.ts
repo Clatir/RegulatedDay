@@ -123,7 +123,9 @@ describe('krótki stan synchronizacji w wierszu paska „Teraz” (D898)', () =>
     expect(s().className).toContain('text-muted')
     expect(s().className).toContain('h-[30px]')
     // Never wider than its share of the row: one line, cut (the full text of a problem is the banner under the top).
-    expect(s().className).toContain('truncate')
+    // The cut is the span's inside the button (T4945): the button itself does not clip – its area of 44 pt is its pseudo-element.
+    expect(s().className).not.toContain('truncate')
+    expect(s().querySelector('span.truncate')).not.toBeNull()
     expect(s().className).toContain('whitespace-nowrap')
     expect(s().getAttribute('data-state')).toBe('idle')
     expect(s().getAttribute('data-pending')).toBe('0')
