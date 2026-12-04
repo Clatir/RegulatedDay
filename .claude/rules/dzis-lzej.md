@@ -54,14 +54,14 @@ paths:
 - Komputer: `app/DayPanels.tsx` (`TopFrame`/`TopAway` 16 px, `MenuFrame`/`MenuAway` 16 px; uchwyt 22 px na krawędzi, `z-30`), Ctrl+\ – `useHotkeys(panels)` (`e.code === 'Backslash'`,
   bez Shift, nie przy `modalOpen()`), wpis w `SHORTCUTS`. Panel „Dzień” – `today/DayPanels.tsx`: `SideFrame` (uchwyt na lewej krawędzi), `DayRail` (cała szyna 34 px to przycisk;
   liczba `dayWarningTexts`, kropka `routinesDue` tylko dziś, `railLabel`); panel bloku zastępuje panel albo szynę jak dotąd.
-- Telefon: góra – `PhoneHead` w `App.tsx` (pasek uchwytu 44 pt pod paskiem, w `ScrollAway`) i `PhoneTop` w `Shell.tsx` (linia synchronizacji; schowana – `PhoneTopAway` z `syncDot`:
-  błąd/logowanie różowa, czekające albo odrzucone pliki bursztynowa; `showPhoneTop` zeruje też `phoneChrome.hidden` – D830); dolne menu – `BottomNav` (`phone-nav-panel`,
-  schowane `phone-nav-away` – wiersz 44 pt nad wskaźnikiem „do domu”; `useNavHeight(ref, away)` – `PickBar` nad tym, co na dole); pule – `Timeline.energyPanel`
+- Telefon (uchwyty góry i dolnego menu od D898 – `telefon-ekrany.md`): góra – `PhoneHead` w `App.tsx` (w `ScrollAway`), ikona ⌃/⌄ `PhoneTopToggle` w wierszu daty z `syncDot`:
+  błąd/logowanie (także wygasłe poza przebiegiem, `signInShown`) różowa, czekające albo odrzucone pliki bursztynowa; `showPhoneTop` zeruje też `phoneChrome.hidden` – D830); dolne menu – `BottomNav` (`phone-nav-panel`,
+  schowane – okrągły `phone-nav-show` w rogu; `useNavHeight(ref, away)` – `PickBar` nad tym, co na dole); pule – `Timeline.energyPanel`
   z `TodayPage`: `PoolsPanel` (pigułka `sticky top-[30vh]` przy lewej krawędzi pasa, pole dotyku w pasie), schowane – `PoolsGutter` (odstęp `POOLS_GUTTER` 28 px obok osi, też
   `AllDayBar endPx`) z `PoolsAway` (26×64, cztery kropki; `sticky`, `top: calc(50% − 32px)` przewijanego dnia, `margin-left` do krawędzi ekranu nad `p-4` – nigdy nad osią ani
   pod jej końcem, T4813; wcześniej `absolute` w widoku dnia – zasłaniała kartę planu i linię budżetu).
-- Po przeglądzie (T4498–T4499, T4690–T4698): pole dotyku uchwytu telefonu = jego pas 44 pt (`phone-top-grip`, `phone-top-away`, `phone-nav-grip`,
-  wiersz w `phone-nav-away`; `hit` `-inset-y-[12px]`) – nigdy na linii paska, „Zwiń”, „+”, dniu, pod paskiem stanu; `POOLS_GUTTER` = 44 − 16. Komputer: `MenuFrame`
+- Po przeglądzie (T4498–T4499, T4690–T4698): pole dotyku uchwytu telefonu – w jego własnym pasie (od D898: wiersz daty, pas kreski menu, przycisk w rogu
+  nad wskaźnikiem „do domu”; T4901–T4903) – nigdy na linii paska, „Zwiń”, „+”, dniu, pod paskiem stanu; `POOLS_GUTTER` = 44 − 16. Komputer: `MenuFrame`
   `pr-[22px]` (uchwyt obok menu), `SideFrame` `pl-[11px]` – nic na paskach przewijania. `keep` zatwierdza pole, gdy panel odchodzi; schowana góra zamontowana
   (`TopFrame away` / `phone-head-kept`: `hidden` + `inert`). Ctrl+\ – `toggleWindowPanels` (nie w `isEditable`; `onView` z `data-day-panel`; fokus z panelu – `focusHandleOf`).
   `PanelHandle` `panel`/`expanded` → `aria-expanded`, `aria-controls` (`panelId`), `useHandleFocus` (klawisz – fokus na uchwyt po drugiej stronie; szyna „Dzień” też), `data-no-axis`

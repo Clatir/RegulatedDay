@@ -7,6 +7,7 @@
  */
 import { create } from 'zustand'
 import { commitActiveField } from '../lib/commit'
+import { setChromeHidden } from './phoneChrome'
 
 export type DayPanel = 'top' | 'menu' | 'side' | 'pools' | 'nav'
 
@@ -76,6 +77,25 @@ export function allToggled(hidden: readonly DayPanel[], panels: readonly DayPane
 
 export function toggleAllPanels(panels: readonly DayPanel[], onView: readonly DayPanel[] = panels): void {
   keep(allToggled(useDayPanels.getState().hidden, panels, onView))
+}
+
+/** The phone's focus mode (D900): the panels a double tap of the day's row puts away and brings back together – the strip of the pools stays as it is. */
+export const PHONE_FOCUS: readonly DayPanel[] = ['top', 'nav']
+
+/**
+ * D900: both of `panels` shown – both go; any of them away (both, or one) – both come back. The other panels in the value stay as they are.
+ * Unlike Ctrl+\ (`allToggled`), one away and the other shown brings both back – the mode is left, never entered half.
+ */
+export function focusToggled(hidden: readonly DayPanel[], panels: readonly DayPanel[] = PHONE_FOCUS): DayPanel[] {
+  const shown = panels.every((p) => !hidden.includes(p))
+  return ALL.filter((p) => (panels.includes(p) ? shown : hidden.includes(p)))
+}
+
+/** The double tap of the phone's day row (D900): the top and the menu away or back; the top back is shown, not folded by a scroll (D830, as its icon). */
+export function togglePhoneFocus(): void {
+  const next = focusToggled(useDayPanels.getState().hidden)
+  if (!next.includes('top')) setChromeHidden(false)
+  keep(next)
 }
 
 /** After a toggle by the keyboard: the focus to the handle of `panel` as it is drawn now (its other handle, or the rail). */

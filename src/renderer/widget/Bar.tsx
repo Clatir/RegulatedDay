@@ -970,7 +970,8 @@ function PhoneLine({ view, receivedAt, open }: { view: WidgetView; receivedAt: n
   ) : (
     'Bez bloku'
   )
-  const big = 'min-h-[44px]'
+  // D898: 30 px – the bar „Teraz” is a row of 40 px (the hit area of 44 pt is the phone's styles', `phone.css`).
+  const big = 'min-h-[30px]'
   return (
     <div
       className="flex min-w-0 items-center gap-1.5 rounded-md border border-line pr-1"

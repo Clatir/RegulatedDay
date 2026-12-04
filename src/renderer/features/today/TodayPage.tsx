@@ -131,6 +131,7 @@ import { axisWithRevealed, useVisibleAllDayIn } from '../calendars/visibleViews'
 import { UnclosedDays } from '../ritual/UnclosedDays'
 import { dragPreview } from '@shared/engine/groupDrag'
 import { dragDayGroup } from '../plan/groupDrag'
+import { PHONE_ROW_BUTTON, PhoneDayRow } from './PhoneDayRow'
 
 const WEEKDAY_NAMES = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela']
 /** What belongs to the new block on the screen: a press there is no click elsewhere (D461) – its panel and its tile on the axis. */
@@ -953,46 +954,52 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       ]}
     />
   )
+  // ‹ date › and the way back – the phone's row has them borderless (D898), a computer's as ever.
+  const dayNav = (
+    <>
+      {/* A day opened from „Tydzień” or the calendar (D2, UX8): back to it, where it was. */}
+      {from && (
+        <button type="button" className={cx('btn', compact ? 'h-[32px] shrink-0 px-2' : 'h-[26px]')} onClick={() => navigate(from)} data-testid="day-back">
+          {from === 'week' ? '← Tydzień' : '← Kalendarz'}
+        </button>
+      )}
+      <button type="button" className={compact ? PHONE_ROW_BUTTON : 'btn h-[26px] px-2'} onClick={() => openDay(addDays(date, -1))} aria-label="Poprzedni dzień" data-testid="day-prev">
+        ‹
+      </button>
+      <DayTitle compact={compact} isToday={isToday} onToday={() => openDay(null)}>
+        {isToday ? 'Dziś, ' : ''}
+        {WEEKDAY_NAMES[weekday(date) - 1]} {plDate(date)}
+      </DayTitle>
+      <button type="button" className={compact ? PHONE_ROW_BUTTON : 'btn h-[26px] px-2'} onClick={() => openDay(addDays(date, 1))} aria-label="Następny dzień" data-testid="day-next">
+        ›
+      </button>
+    </>
+  )
   return (
     <div className={cx('flex min-h-0 flex-1 flex-col', caseDrag?.copy && '[&_*]:cursor-copy!')} data-testid="today">
-      {/* The phone (D848): one fixed row „‹ date › ⋯” – no „Dziś” (the bottom menu is it); the type, the wake and „+ Blok” scroll with the content. */}
-      <div className={cx('flex shrink-0 items-center border-b border-line', compact ? 'gap-x-1.5 px-3 py-1' : 'flex-wrap gap-2 px-4 py-2')} data-testid="day-head">
-        {/* A day opened from „Tydzień” or the calendar (D2, UX8): back to it, where it was. */}
-        {from && (
-          <button type="button" className="btn h-[26px]" onClick={() => navigate(from)} data-testid="day-back">
-            {from === 'week' ? '← Tydzień' : '← Kalendarz'}
+      {/* The phone (D848, D898): one fixed row „‹ date › [⌃] ⋯” – no „Dziś” (the bottom menu is it); the type, the wake and „+ Blok” scroll with the content. */}
+      {compact ? (
+        <PhoneDayRow menu={dayMenu}>{dayNav}</PhoneDayRow>
+      ) : (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2" data-testid="day-head">
+          {dayNav}
+          {/* One rule of „dziś” on every screen of periods (D6): always there, off where you already are. */}
+          <button type="button" className="btn h-[26px]" disabled={isToday} onClick={() => openDay(null)} data-testid="day-today">
+            Dziś
           </button>
-        )}
-        <button type="button" className="btn h-[26px] px-2" onClick={() => openDay(addDays(date, -1))} aria-label="Poprzedni dzień" data-testid="day-prev">
-          ‹
-        </button>
-        <DayTitle compact={compact} isToday={isToday} onToday={() => openDay(null)}>
-          {isToday ? 'Dziś, ' : ''}
-          {WEEKDAY_NAMES[weekday(date) - 1]} {plDate(date)}
-        </DayTitle>
-        <button type="button" className="btn h-[26px] px-2" onClick={() => openDay(addDays(date, 1))} aria-label="Następny dzień" data-testid="day-next">
-          ›
-        </button>
-        {!compact && (
-          <>
-            {/* One rule of „dziś” on every screen of periods (D6): always there, off where you already are. */}
-            <button type="button" className="btn h-[26px]" disabled={isToday} onClick={() => openDay(null)} data-testid="day-today">
-              Dziś
-            </button>
-            {typeButton}
-            {wakeField}
-            {isToday && (
-              <>
-                <GameLine />
-                <PeersFreshness />
-              </>
-            )}
-            <span className="flex-1" />
-            {addBlock}
-          </>
-        )}
-        {dayMenu}
-      </div>
+          {typeButton}
+          {wakeField}
+          {isToday && (
+            <>
+              <GameLine />
+              <PeersFreshness />
+            </>
+          )}
+          <span className="flex-1" />
+          {addBlock}
+          {dayMenu}
+        </div>
+      )}
       <div className={cx('flex min-h-0 flex-1', compact && 'relative')}>
         <div className="min-w-0 flex-1 overflow-y-auto" ref={scrollRef} data-testid="day-scroll">
           <div className="flex flex-col gap-3 p-4">
@@ -1357,7 +1364,8 @@ function BlockSheet({ onClose, children }: { onClose: () => void | Promise<boole
 
 /**
  * The day's date in its heading. The phone (D895, T4651): a button – a tap brings today back (the heading has no „Dziś”, D848; the
- * „Dziś” tab tapped again does it too); on today's day it does nothing. A computer: the text, „Dziś” is its own button.
+ * „Dziś” tab tapped again does it too); on today's day it does nothing. D898: 14.5 px, as wide as its text – the room after „›” is the row's
+ * (its double tap, D900). A computer: the text, „Dziś” is its own button.
  */
 export function DayTitle({ compact, isToday, onToday, children }: { compact: boolean; isToday: boolean; onToday: () => void; children: ReactNode }) {
   if (!compact)
@@ -1369,7 +1377,7 @@ export function DayTitle({ compact, isToday, onToday, children }: { compact: boo
   return (
     <button
       type="button"
-      className="min-h-[44px] min-w-0 flex-1 truncate text-center text-[14px] font-medium disabled:cursor-default"
+      className="h-[32px] min-w-0 truncate px-1 text-center text-[14.5px] font-medium disabled:cursor-default"
       disabled={isToday}
       onClick={onToday}
       aria-description={isToday ? undefined : 'Dotknij – wrócisz do dziś'}

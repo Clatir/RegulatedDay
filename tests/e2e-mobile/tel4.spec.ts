@@ -438,8 +438,10 @@ test('przewinięcie osi palcem w dół chowa linię synchronizacji i pasek, w g�
   await prepare(page)
   await connect(page)
   const scroll = page.getByTestId('day-scroll')
-  const sync = page.getByTestId('phone-sync-away')
+  // D898: the sync's state stands in the row of the bar – it goes away with it.
+  const sync = page.getByTestId('phone-header-away')
   const head = page.getByTestId('phone-header-away')
+  await expect(page.getByTestId('phone-header').getByTestId('phone-sync')).toBeVisible()
   // A finger on the axis while it scrolls, a frame a step (the events of a pan; the position set by the page – one way for both engines).
   const pan = (by: number) =>
     scroll.evaluate(async (el, by) => {
@@ -504,7 +506,8 @@ test('prawdziwe dotknięcia (Chromium, CDP): pan palcem chowa, w dół – wraca
   await prepare(page)
   await connect(page)
   const scroll = page.getByTestId('day-scroll')
-  const sync = page.getByTestId('phone-sync-away')
+  // D898: the sync's state in the row of the bar – away with it.
+  const sync = page.getByTestId('phone-header-away')
   const cdp = await page.context().newCDPSession(page)
   const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: Array<{ x: number; y: number; id: number }>) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
   const box = (await scroll.boundingBox())!

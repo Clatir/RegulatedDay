@@ -1,7 +1,9 @@
-// D883 (TELN4) on the phone: on „Dziś” the top (the sync line and the bar „Teraz”), the strip of the pools G E B C and the menu at the bottom can be
-// put away – a handle on each panel's edge (a pill, a hit area of 44 pt) or a swipe of a finger on the panel toward the screen's nearest edge;
-// away, a handle by that edge brings it back (a tap or a drag toward the middle). The state stays on the phone across a start. A swipe on the axis
-// puts nothing away (it scrolls, as before – TEL6). Chromium takes real touches (CDP), WebKit pointer events of a touch dispatched to the page.
+// D883 (TELN4), D898, D900 on the phone: on „Dziś” the top (the bar „Teraz” with the sync's state in its row), the strip of the pools G E B C and the
+// menu at the bottom can be put away – the top by the icon ⌃/⌄ in the day's row, the pools by their pill, the menu by the line on its upper edge – or by
+// a swipe of a finger on the panel toward the screen's nearest edge; away, the icon ⌄ (with the sync's dot), the pools' tab and a round button in the
+// bottom right corner bring them back (a tap or a drag toward the middle). A double tap of the day's row's empty part – the top and the menu together
+// (D900). The state stays on the phone across a start. A swipe on the axis puts nothing away (it scrolls, as before – TEL6). Chromium takes real
+// touches (CDP), WebKit pointer events of a touch dispatched to the page.
 // Run after `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit. `RD_SHOTS=<folder>` saves the states.
 import { expect, test, type Page } from '@playwright/test'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
@@ -47,6 +49,8 @@ const kept = (page: Page) => page.evaluate((key) => localStorage.getItem(key), K
 interface Finger {
   /** From (`x`, `y`) by (`dx`, `dy`) in `steps` moves, then up. */
   swipe: (x: number, y: number, dx: number, dy: number, steps?: number) => Promise<void>
+  /** A tap at (`x`, `y`): down and up where it went down. */
+  tap: (x: number, y: number) => Promise<void>
 }
 
 /** One finger: real touches in Chromium (CDP), pointer events of a touch dispatched to the page elsewhere (ids never 1 – the mouse's own). */
@@ -58,6 +62,10 @@ async function finger(page: Page, browserName: string): Promise<Finger> {
       swipe: async (x, y, dx, dy, steps = 8) => {
         await send('touchStart', [{ x, y, id: 0 }])
         for (let k = 1; k <= steps; k++) await send('touchMove', [{ x: x + (dx * k) / steps, y: y + (dy * k) / steps, id: 0 }])
+        await send('touchEnd', [])
+      },
+      tap: async (x, y) => {
+        await send('touchStart', [{ x, y, id: 0 }])
         await send('touchEnd', [])
       }
     }
@@ -77,6 +85,10 @@ async function finger(page: Page, browserName: string): Promise<Finger> {
       await fire('pointerdown', x, y, true)
       for (let k = 1; k <= steps; k++) await fire('pointermove', x + (dx * k) / steps, y + (dy * k) / steps, false)
       await fire('pointerup', x + dx, y + dy, false)
+    },
+    tap: async (x, y) => {
+      await fire('pointerdown', x, y, true)
+      await fire('pointerup', x, y, false)
     }
   }
 }
@@ -104,26 +116,34 @@ async function poolsInView(page: Page): Promise<{ x: number; y: number }> {
   return { x: track.x + 20, y: Math.max(track.y, view.y) + 60 }
 }
 
-test('uchwyty paneli „Dziś”: dotknięcie chowa górę, pule i dolne menu; zostają uchwyty przy krawędziach; stan zostaje po ponownym starcie', async ({ page }) => {
+test('uchwyty paneli „Dziś”: dotknięcie chowa górę, pule i dolne menu; zostają ikona, zakładka i okrągły przycisk; stan zostaje po ponownym starcie', async ({ page }) => {
   await open(page)
-  for (const id of ['phone-top-hide', 'pools-hide', 'phone-nav-hide']) {
-    await expect(page.getByTestId(id)).toBeVisible()
-    const hit = await hitOf(page, id)
-    expect(hit.width, id).toBeGreaterThanOrEqual(44)
-    expect(hit.height, id).toBeGreaterThanOrEqual(44)
-  }
-  expect((await page.getByTestId('phone-top-hide').boundingBox())!.width).toBeCloseTo(44, 0)
+  for (const id of ['phone-top-hide', 'pools-hide', 'phone-nav-hide']) await expect(page.getByTestId(id)).toBeVisible()
+  // D898: the icon of the top 32×32 in the day's row, its hit area 44 wide and the row's height; the pools' pill as before; the menu's line 28×4.
+  const icon = (await page.getByTestId('phone-top-hide').boundingBox())!
+  expect(icon.width).toBeCloseTo(32, 0)
+  expect(icon.height).toBeCloseTo(32, 0)
+  const iconHit = await hitOf(page, 'phone-top-hide')
+  expect(iconHit.width).toBeGreaterThanOrEqual(44)
+  expect(iconHit.height).toBeGreaterThanOrEqual(38.5)
+  const poolsHit = await hitOf(page, 'pools-hide')
+  expect(poolsHit.width).toBeGreaterThanOrEqual(44)
+  expect(poolsHit.height).toBeGreaterThanOrEqual(44)
   expect((await page.getByTestId('pools-hide').boundingBox())!.height).toBeCloseTo(44, 0)
+  const line = (await page.getByTestId('phone-nav-hide').locator('span').boundingBox())!
+  expect(line.width).toBeCloseTo(28, 0)
+  expect(line.height).toBeCloseTo(4, 0)
   await shot(page, 'telefon-widoczne')
   const tileWidth = (await page.getByTestId('block-shop').boundingBox())!.width
 
   await page.getByTestId('phone-top-hide').click()
   await expect(page.getByTestId('phone-header')).toBeHidden()
-  await expect(page.getByTestId('phone-sync')).toHaveCount(0)
+  await expect(page.getByTestId('phone-sync')).toBeHidden()
   const top = (await page.getByTestId('phone-top-show').boundingBox())!
   expect(top.y).toBeLessThan(60)
-  // The day's row stays (D848).
+  // The day's row stays (D848) – it holds the icon; nothing under the notch but the safe area (no row of a handle, D898).
   await expect(page.getByTestId('day-title')).toBeVisible()
+  expect((await page.getByTestId('phone-content').boundingBox())!.y).toBeLessThan(1)
 
   await page.getByTestId('pools-hide').click()
   await expect(page.getByTestId('energy-track')).toHaveCount(0)
@@ -137,8 +157,13 @@ test('uchwyty paneli „Dziś”: dotknięcie chowa górę, pule i dolne menu; z
 
   await page.getByTestId('phone-nav-hide').click()
   await expect(page.getByTestId('phone-nav')).toHaveCount(0)
+  // A round button of 40 px in the bottom right corner, 8 px above the bottom (the home indicator's area – no safe area in a browser).
   const nav = (await page.getByTestId('phone-nav-show').boundingBox())!
-  expect(nav.y + nav.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+  const size = page.viewportSize()!
+  expect(nav.width).toBeCloseTo(40, 0)
+  expect(nav.height).toBeCloseTo(40, 0)
+  expect(nav.y + nav.height).toBeCloseTo(size.height - 8, 0)
+  expect(nav.x + nav.width).toBeCloseTo(size.width - 12, 0)
   expect(JSON.parse((await kept(page))!)).toEqual(['top', 'pools', 'nav'])
   await shot(page, 'telefon-schowane')
 
@@ -188,9 +213,9 @@ test('gest na panelu chowa (góra w górę, pule w prawo, menu w dół), na osi 
   await expect(page.getByTestId('pools-show')).toBeVisible()
   await expect(page.getByTestId('energy-track')).toHaveCount(0)
 
-  // The menu at the bottom: a swipe down (begun on its strip, beside the handle).
-  const grip = (await page.getByTestId('phone-nav-grip').boundingBox())!
-  await f.swipe(grip.x + 30, grip.y + grip.height / 2, 0, 40)
+  // The menu at the bottom: a swipe down (begun on a place of the menu – the line is only 8 px tall, D898).
+  const place = (await page.getByTestId('phone-nav-week').boundingBox())!
+  await f.swipe(place.x + place.width / 2, place.y + place.height / 2, 0, 40)
   await expect(page.getByTestId('phone-nav-show')).toBeVisible()
   await expect(page.getByTestId('phone-nav')).toHaveCount(0)
   expect(JSON.parse((await kept(page))!)).toEqual(['top', 'pools', 'nav'])
@@ -270,23 +295,50 @@ async function hitReached(page: Page, id: string): Promise<void> {
     expect.soft(await under(page, x, y, id), `${id} at ${Math.round(x)},${Math.round(y)}`).toBe(true)
 }
 
-test('pola dotyku uchwytów (44 pt) nie leżą na osi, na linii paska, na „+” ani pod paskiem stanu – każde w swoim pasie (D883 p. 5)', async ({ page }) => {
+/** Every corner of `box` (a pixel inside) takes the element of `id` – whatever its size (the icon of the top: the row's height, D898). */
+async function cornersReached(page: Page, id: string, box: Box): Promise<void> {
+  for (const [x, y] of [
+    [box.x + 1, box.y + 1],
+    [box.x + box.width - 1, box.y + 1],
+    [box.x + 1, box.y + box.height - 1],
+    [box.x + box.width - 1, box.y + box.height - 1]
+  ] as Array<[number, number]>)
+    expect.soft(await under(page, x, y, id), `${id} at ${Math.round(x)},${Math.round(y)}`).toBe(true)
+}
+
+test('pola dotyku uchwytów nie leżą na osi, na linii paska, na miejscach menu ani pod paskiem stanu (D883 p. 5, D898)', async ({ page }) => {
   await open(page)
-  // Shown: the top's handle in its strip under the bar – the bar's line stays the bar's (its tap unfolds it, D827).
-  inside(await hitBox(page, 'phone-top-hide'), await boxOf(page, 'phone-top-grip'), 'phone-top-hide')
-  await hitReached(page, 'phone-top-hide')
+  // Shown: the icon of the top in the day's row – its hit area 44 wide and the row's height, never over the bar above (its tap unfolds it, D827)
+  // nor the day below (T4901).
+  const row = await boxOf(page, 'day-head')
+  const iconHit = await hitBox(page, 'phone-top-hide')
+  inside(iconHit, row, 'phone-top-hide')
+  // Exactly the row's own room (T4498): from its top edge to its bottom line (1 px) – not a pixel over the bar above nor the day below.
+  expect(iconHit.y, 'the hit area under the bar').toBeGreaterThanOrEqual(row.y - 0.01)
+  expect(iconHit.y + iconHit.height, 'the hit area above the row’s line').toBeLessThanOrEqual(row.y + row.height - 1 + 0.01)
+  expect(iconHit.width).toBeGreaterThanOrEqual(43.5)
+  expect(iconHit.height).toBeGreaterThanOrEqual(38.5)
+  await cornersReached(page, 'phone-top-hide', iconHit)
   const line = await boxOf(page, 'bar-phone-open')
-  const handle = await boxOf(page, 'phone-top-hide')
-  expect.soft(await under(page, handle.x + handle.width / 2, line.y + line.height - 2, 'bar-phone-open')).toBe(true)
-  // The menu's handle in its strip above the menu – „+” and the menu's places stay theirs.
-  inside(await hitBox(page, 'phone-nav-hide'), await boxOf(page, 'phone-nav-grip'), 'phone-nav-hide')
-  await hitReached(page, 'phone-nav-hide')
+  expect.soft(await under(page, line.x + line.width / 2, line.y + line.height - 2, 'bar-phone-open')).toBe(true)
+  // D898: the sync's short state in the bar's row – inside it, beside the bar's line.
+  const header = await boxOf(page, 'phone-header')
+  const sync = await boxOf(page, 'phone-sync')
+  inside(sync, header, 'phone-sync')
+  expect.soft(Math.abs(sync.y + sync.height / 2 - (line.y + line.height / 2)), 'the sync on the bar’s line').toBeLessThanOrEqual(2)
+  // The menu: the line's hit area is its strip of 8 px – „+” and the menu's places stay theirs (T4902); the menu 56 px.
+  const grip = await boxOf(page, 'phone-nav-hide')
+  const places = await boxOf(page, 'phone-nav')
+  inside(grip, await boxOf(page, 'phone-nav-grip'), 'phone-nav-hide')
+  expect.soft(grip.y + grip.height, 'the line above the places').toBeLessThanOrEqual(places.y + 0.5)
+  expect.soft((await boxOf(page, 'phone-nav-panel')).height, 'the menu').toBeCloseTo(56, 0)
+  await cornersReached(page, 'phone-nav-hide', grip)
   // The upper arc of the round „+” (2 px inside it): a tap there is „+”'s.
-  const plus = await boxOf(page, 'phone-nav-quick')
-  const r = plus.width / 2
+  const plus = await page.getByTestId('phone-nav-quick').locator('span').boundingBox()
+  const r = plus!.width / 2
   for (const dx of [-12, 0, 12]) {
-    const x = plus.x + r + dx
-    const y = plus.y + r - Math.sqrt(r * r - dx * dx) + 2
+    const x = plus!.x + r + dx
+    const y = plus!.y + r - Math.sqrt(r * r - dx * dx) + 2
     expect.soft(await under(page, x, y, 'phone-nav-quick'), `„+” at ${Math.round(x)},${Math.round(y)}`).toBe(true)
   }
   // The pools' handle in the strip of the pools, never on the axis.
@@ -296,11 +348,14 @@ test('pola dotyku uchwytów (44 pt) nie leżą na osi, na linii paska, na „+�
   await page.getByTestId('pools-hide').click()
   await page.getByTestId('phone-nav-hide').click()
   await expect(page.getByTestId('phone-nav-show')).toBeVisible()
-  // Away: the top's handle in its row under the status bar (no part of it where iOS takes the taps), nothing over the day's row below.
-  inside(await hitBox(page, 'phone-top-show'), await boxOf(page, 'phone-top-away'), 'phone-top-show')
-  await hitReached(page, 'phone-top-show')
-  // The menu's handle in its row above the home indicator – nothing over the day above it.
-  inside(await hitBox(page, 'phone-nav-show'), await boxOf(page, 'phone-nav-away'), 'phone-nav-show')
+  // Away: the icon ⌄ in the day's row, which stands right under the status bar's safe area (nothing of it where iOS takes the taps).
+  const awayRow = await boxOf(page, 'day-head')
+  const awayHit = await hitBox(page, 'phone-top-show')
+  inside(awayHit, awayRow, 'phone-top-show')
+  await cornersReached(page, 'phone-top-show', awayHit)
+  // The menu's round button: its hit area (44 pt) above the home indicator's area, nothing over it.
+  const show = await hitBox(page, 'phone-nav-show')
+  expect.soft(show.y + show.height, 'above the home indicator').toBeLessThanOrEqual(page.viewportSize()!.height - 6 + 0.5)
   await hitReached(page, 'phone-nav-show')
   // The pools' tab: its hit area right of the axis' column (the tiles) – the column ends where the hit begins.
   const tab = await hitBox(page, 'pools-show')
@@ -313,6 +368,54 @@ test('pola dotyku uchwytów (44 pt) nie leżą na osi, na linii paska, na „+�
   expect(controls.map(([id]) => id)).toEqual(expect.arrayContaining(['phone-top-show']))
   expect(controls.map(([id]) => id)).not.toEqual(expect.arrayContaining(['pools-show']))
   expect(controls.map(([id]) => id)).not.toEqual(expect.arrayContaining(['phone-nav-show']))
+})
+
+test('tryb skupienia (D900): dwukrotne dotknięcie pustej części wiersza daty chowa górę i dolne menu, kolejne pokazuje oba; data i strzałki – nie', async ({ page, browserName }) => {
+  await open(page)
+  const f = await finger(page, browserName)
+  const gap = await boxOf(page, 'day-head-gap')
+  // The room between „›” and the icon (D898): the row's empty part, never less than 24 px (a long date is cut first).
+  expect(gap.width).toBeGreaterThanOrEqual(24)
+  expect(await page.getByTestId('day-head').evaluate((el) => getComputedStyle(el).touchAction)).toBe('manipulation')
+  const doubleTap = async () => {
+    await f.tap(gap.x + gap.width / 2, gap.y + gap.height / 2)
+    await f.tap(gap.x + gap.width / 2, gap.y + gap.height / 2)
+  }
+  await doubleTap()
+  await expect(page.getByTestId('phone-header')).toBeHidden()
+  await expect(page.getByTestId('phone-nav')).toHaveCount(0)
+  await expect(page.getByTestId('phone-top-show')).toBeVisible()
+  await expect(page.getByTestId('phone-nav-show')).toBeVisible()
+  // The pools stay as they are.
+  await expect(page.getByTestId('pools-hide')).toBeVisible()
+  expect(JSON.parse((await kept(page))!)).toEqual(['top', 'nav'])
+  await shot(page, 'telefon-skupienie')
+  // The row moved up with the top: its empty part again.
+  const again = await boxOf(page, 'day-head-gap')
+  await f.tap(again.x + again.width / 2, again.y + again.height / 2)
+  await f.tap(again.x + again.width / 2, again.y + again.height / 2)
+  await expect(page.getByTestId('phone-header')).toBeVisible()
+  await expect(page.getByTestId('phone-nav')).toBeVisible()
+  expect(await kept(page)).toBeNull()
+  // One away, the other shown: both back.
+  await page.getByTestId('phone-nav-hide').click()
+  await expect(page.getByTestId('phone-nav')).toHaveCount(0)
+  await page.getByTestId('day-head-gap').dblclick()
+  await expect(page.getByTestId('phone-nav')).toBeVisible()
+  await expect(page.getByTestId('phone-header')).toBeVisible()
+  expect(await kept(page)).toBeNull()
+  // The date (another day): a double tap brings today back once and puts nothing away (D895).
+  const title = page.getByTestId('day-title')
+  const today = await title.innerText()
+  await page.getByTestId('day-next').click()
+  await expect(title).not.toHaveText(today)
+  await title.dblclick()
+  await expect(title).toHaveText(today)
+  // An arrow's double tap: two days on, no panel away.
+  await page.getByTestId('day-next').dblclick()
+  await expect(page.getByTestId('phone-header')).toBeVisible()
+  await expect(page.getByTestId('phone-nav')).toBeVisible()
+  expect(await kept(page)).toBeNull()
 })
 
 /** „Rozmiar tekstu” of the phone's settings (D863), then „Dziś” again. */
