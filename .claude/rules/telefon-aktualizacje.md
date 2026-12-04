@@ -121,16 +121,15 @@ Telefon pobiera nową wersję części webowej (ekrany, `out/mobile`) z wydania 
 - Reguły w Node (`readZip`) i Swift (`RdZip`) muszą być te same: CI czyta każdą paczkę regułami telefonu przed publikacją; zipy testów
   Swift robi `tests/ios/make-fixtures.mjs` ze skryptów CI.
 
-## Klucze (T4513, T4520, T4530, T4537, T4542–T4545)
+## Klucze (T4513, T4520, T4547)
 - `phone-web-keys.mjs`: każda nowa para tylko z `--write` (klucz prywatny bez pary w aplikacji = paczki, których żaden telefon nie
-  przyjmie); kolejność: kopia prywatnego (`--private-out`), stała Swift zapisana i odczytana, dopiero potem `gh secret set` – nieudany
-  przywraca stałą; także wyjątek i `process.exit` w trakcie (`restoringOnExit`, T4537). Sygnały (Ctrl+C, Ctrl+Break – `SIGBREAK`
-  T4542, SIGTERM, zamknięty terminal) są tylko zapamiętywane (T4543: obsługa nie działa w kodzie synchronicznym) – `gh` idzie przez
-  asynchroniczny `spawn`, krok kończy się sam, potem kod sygnału. Nieudane przywrócenie – oba błędy, nasłuch zawsze zdjęty (T4544).
-  `gh` zakończony sygnałem (albo sygnał w trakcie i bez sukcesu) – stan sekretu nieznany (`secretOutcome`, T4545): stała **zostaje**,
-  komunikat każe sprawdzić `gh secret list` i mówi, co robić w obu przypadkach;
-  gdy w aplikacji jest już klucz – nowa para tylko z `--rotate` (telefony z obecną aplikacją odrzucają nowe paczki do aktualizacji przez
-  AltStore). Testy skryptu nigdy nie uruchamiają `gh` (bez tokenu i PATH).
+  przyjmie); `--gh-secret` tylko z `--private-out <plik>` (odmowa, zanim cokolwiek powstanie). Kolejność (T4547): plik klucza
+  prywatnego (odczyt kontrolny) → stała Swift zapisana i odczytana → `gh secret set` (`spawnSync`, wejście z pliku). **Bez
+  przywracania i bez obsługi sygnałów:** para zawsze jest w pliku; `gh` bez kodu 0 (z dowolnej przyczyny) – komunikat: stała ma już
+  nowy klucz, prywatny leży w pliku; dokończ `gh secret set RD_PHONE_WEB_SIGNING_KEY < <plik>` albo cofnij stałą ręcznie (`git diff`),
+  kod 1. T4547 zastępuje T4530 (kolejność z przywracaniem), T4537 i T4542–T4545 (przywracanie, sygnały, stan nieznany).
+  Gdy w aplikacji jest już klucz – nowa para tylko z `--rotate` (telefony z obecną aplikacją odrzucają nowe paczki do aktualizacji przez
+  AltStore). Testy skryptu nigdy nie uruchamiają prawdziwego `gh`: bez PATH albo z atrapą `gh` (Node pod tą nazwą) jako jedynym PATH.
 
 ## Debug i testy
 - Build Debug aktualizuje tylko z `RD_WEB_TEST_KEY` + `RD_WEB_TEST_SOURCE` (dozwolone `file://`), opcjonalnie `RD_WEB_TEST_WATCHDOG`

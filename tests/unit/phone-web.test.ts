@@ -3,9 +3,8 @@
 // scripts of CI (`scripts/phone-web.mjs`) and of the keys (`scripts/phone-web-keys.mjs`).
 import { spawnSync } from 'node:child_process'
 import { generateKeyPairSync } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
@@ -19,9 +18,7 @@ import {
   publicKeyInSwift,
   rawPublicKey,
   readZip,
-  secretOutcome,
   signedMessage,
-  unknownSecretText,
   unsafeName,
   verifyManifest,
   ZipError,
@@ -367,7 +364,7 @@ describe('scripts/phone-web-keys.mjs (para kluczy)', () => {
     expect(r.out).not.toContain('Sekret')
   })
 
-  it('każda nowa para tylko z --write: --private-out i --print-private bez niego – odmowa, nic nie powstaje (T4530)', () => {
+  it('każda nowa para tylko z --write: --private-out i --print-private bez niego – odmowa, nic nie powstaje (T4547)', () => {
     const dir = fresh('keys')
     write(dir, 'ios/App/App/RdWebBundles.swift', SWIFT('PLACEHOLDER'))
     const file = join(fresh('outside'), 'k.txt')
@@ -380,146 +377,114 @@ describe('scripts/phone-web-keys.mjs (para kluczy)', () => {
     expect(printed.out).not.toContain('Klucz prywatny (do sekretu')
   })
 
-  // gh is never reachable here (no PATH, no token): the order is read from what the script says and leaves (T4530).
-  it('najpierw stała Swift (zapisana i sprawdzona), dopiero potem sekret: brak pliku Swift – gh nie jest wołany; gh zawodzi – stała wraca', () => {
+  // T4547: with the secret, the private key goes into a file too – the pair is never lost, so nothing is ever put back.
+  it('--gh-secret bez --private-out – odmowa, zanim cokolwiek powstanie (także z --print-private)', () => {
     const noGh = { GH_TOKEN: 'nie-token', GH_REPO: 'example/example', PATH: '', Path: '' }
-    const empty = fresh('keys')
-    const missing = node(KEYS, ['--write', '--gh-secret'], empty, noGh)
-    expect(missing.status).toBe(1)
-    expect(missing.out).toContain('RdWebBundles.swift')
-    expect(missing.out).not.toContain('gh secret set')
     const dir = fresh('keys')
     write(dir, 'ios/App/App/RdWebBundles.swift', SWIFT('PLACEHOLDER'))
-    const failed = node(KEYS, ['--write', '--gh-secret'], dir, noGh)
-    expect(failed.status).toBe(1)
-    expect(failed.out).toContain('gh secret set')
-    expect(failed.out).toContain('przywrócony')
+    for (const args of [['--write', '--gh-secret'], ['--write', '--gh-secret', '--print-private']]) {
+      const r = node(KEYS, args, dir, noGh)
+      expect(r.status).toBe(1)
+      expect(r.out).toContain('--gh-secret wymaga --private-out')
+      expect(r.out).not.toContain('Klucz prywatny (do sekretu')
+    }
     expect(readFileSync(join(dir, 'ios/App/App/RdWebBundles.swift'), 'utf8')).toBe(SWIFT('PLACEHOLDER'))
   })
 
-  // T4537, T4543: the constant is written before `gh` runs – the step's end decides: kept only when it went well; an exception or
-  // `process.exit` in between puts it back; a signal is only noted (no handler runs in synchronous code) and the step goes on to its end.
-  // Each way in a child process of its own – never a real `gh`.
-  const LIB = pathToFileURL(join(process.cwd(), 'scripts', 'phone-web-lib.mjs')).href
-  /** A child that runs `restoringOnExit` on a file of its own: `body` – the step's code after it wrote „AFTER”. */
-  function restoreChild(body: string, after = '') {
-    const dir = fresh('restore')
-    const file = join(dir, 'RdWebBundles.swift')
-    writeFileSync(file, 'BEFORE')
-    const child = join(dir, 'child.mjs')
-    writeFileSync(
-      child,
-      [
-        "import { writeFileSync, rmSync } from 'node:fs'",
-        "import { spawn } from 'node:child_process'",
-        "import { dirname } from 'node:path'",
-        `import { restoringOnExit, SIGNAL_EXIT } from ${JSON.stringify(LIB)}`,
-        `const file = ${JSON.stringify(file)}`,
-        "const done = await restoringOnExit(file, 'BEFORE', async (interrupted) => {",
-        "  writeFileSync(file, 'AFTER')",
-        body,
-        '})',
-        "console.log('done', done.kept, done.signal, process.listenerCount('SIGINT'), process.listenerCount('exit'))",
-        after,
-        'if (done.signal) process.exit(SIGNAL_EXIT[done.signal])'
-      ].join('\n')
-    )
-    return { dir, file, child }
-  }
-  const runChild = (child: string) => {
-    const r = spawnSync(process.execPath, [child], { encoding: 'utf8' })
-    return { status: r.status, out: r.stdout, err: r.stderr }
-  }
-
-  it.each([
-    ['wyjątek', "  throw new Error('gh padł')", 1],
-    ['process.exit', '  process.exit(1)', 1],
-    ['krok nieudany', '  return false', 0]
-  ])('stała Swift wraca, gdy krok się nie udał albo proces kończy się przed jego końcem: %s', (_name, body, code) => {
-    const c = restoreChild(body)
-    expect(runChild(c.child).status).toBe(code)
-    expect(readFileSync(c.file, 'utf8')).toBe('BEFORE')
-  })
-
-  it('krok udany – stała zostaje, a późniejsze wyjście już jej nie rusza; nasłuch zdjęty', () => {
-    const c = restoreChild('  return true', 'process.exitCode = 3')
-    const r = runChild(c.child)
-    expect(r.status).toBe(3)
-    expect(r.out).toContain('done true null 0 0')
-    expect(readFileSync(c.file, 'utf8')).toBe('AFTER')
-  })
-
-  // A signal comes as the event loop delivers it – here between two awaits of the step (as while `gh` runs).
-  it.each([
-    ['Ctrl+C', 'SIGINT', 130],
-    ['Ctrl+Break (Windows, T4542)', 'SIGBREAK', 149],
-    ['zamknięty terminal', 'SIGHUP', 129],
-    ['SIGTERM', 'SIGTERM', 143]
-  ])('sygnał w trakcie kroku (%s) – tylko zapamiętany: krok dochodzi do końca, potem stała wraca i proces kończy się kodem sygnału', (_name, signal, code) => {
-    const c = restoreChild(
-      [
-        `  setTimeout(() => process.emit(${JSON.stringify(signal)}, ${JSON.stringify(signal)}), 0)`,
-        '  await new Promise((r) => setTimeout(r, 50))',
-        "  writeFileSync(file + '.end', String(interrupted()))",
-        '  return !interrupted()'
-      ].join('\n')
-    )
-    const r = runChild(c.child)
-    expect(r.status).toBe(code)
-    expect(readFileSync(`${c.file}.end`, 'utf8')).toBe(signal)
-    expect(readFileSync(c.file, 'utf8')).toBe('BEFORE')
-  })
-
-  // A real signal to the child (POSIX; on Windows a signal sent to a process ends it at once – CI on Linux checks it).
-  it.skipIf(process.platform === 'win32')('prawdziwy SIGINT, gdy krok czeka na proces (jak na gh) – stała wraca po jego końcu, kod 130', async () => {
-    const c = restoreChild(
-      [
-        "  const sleeper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1500)'], { stdio: 'ignore' })",
-        "  console.log('ready')",
-        "  await new Promise((r) => sleeper.on('close', r))",
-        '  return !interrupted()'
-      ].join('\n')
-    )
-    const { spawn } = await import('node:child_process')
-    const child = spawn(process.execPath, [c.child], { stdio: ['ignore', 'pipe', 'pipe'] })
-    let out = ''
-    child.stdout.on('data', (d) => {
-      out += String(d)
-      if (out.includes('ready')) child.kill('SIGINT')
-    })
-    const status = await new Promise<number | null>((r) => child.on('close', (code) => r(code)))
-    expect(status).toBe(130)
-    expect(out).toContain('done false SIGINT 0 0')
-    expect(readFileSync(c.file, 'utf8')).toBe('BEFORE')
-  })
-
-  it('przywrócenie się nie udało – oba błędy wypisane, nasłuch zawsze zdjęty (T4544)', () => {
-    const failing = restoreChild(['  rmSync(dirname(file), { recursive: true, force: true })', "  throw new Error('gh padł')"].join('\n'))
-    const r = runChild(failing.child)
+  it('brak pliku Swift – odmowa, zanim powstanie plik klucza; gh nie jest wołany', () => {
+    const file = join(fresh('outside'), 'k.txt')
+    const r = node(KEYS, ['--write', '--gh-secret', '--private-out', file], fresh('keys'), { GH_TOKEN: 'nie-token', GH_REPO: 'example/example', PATH: '', Path: '' })
     expect(r.status).toBe(1)
-    expect(r.err).toContain('Nie udało się przywrócić')
-    expect(r.err).toContain('gh padł')
-    const quiet = restoreChild(['  rmSync(dirname(file), { recursive: true, force: true })', '  return false'].join('\n'))
-    const q = runChild(quiet.child)
-    expect(q.err).toContain('Nie udało się przywrócić')
-    expect(q.out).toContain('done false null 0 0')
+    expect(r.out).toContain('RdWebBundles.swift')
+    expect(r.out).not.toContain('gh secret set')
+    expect(existsSync(file)).toBe(false)
   })
 
-  it('wynik gh secret set: ustawiony, nieudany, nieznany (przerwany sygnałem) – nieznanego nie przywraca się po cichu (T4545)', () => {
-    expect(secretOutcome({ status: 0, signal: null, error: null }, false)).toBe('set')
-    expect(secretOutcome({ status: 0, signal: null, error: null }, true)).toBe('set')
-    expect(secretOutcome({ status: 1, signal: null, error: null }, false)).toBe('failed')
-    expect(secretOutcome({ status: null, signal: null, error: new Error('spawn gh ENOENT') }, true)).toBe('failed')
-    expect(secretOutcome({ status: null, signal: 'SIGINT', error: null }, false)).toBe('unknown')
-    expect(secretOutcome({ status: null, signal: null, error: null }, false)).toBe('unknown')
-    // Windows: Ctrl+C ends gh with an exit code, Node noted the signal.
-    expect(secretOutcome({ status: 3221225786, signal: null, error: null }, true)).toBe('unknown')
-    const text = unknownSecretText({ secret: 'RD_PHONE_WEB_SIGNING_KEY', file: 'ios/App/App/RdWebBundles.swift', signal: 'SIGINT', privateOut: '/poza/k.txt' })
-    expect(text).toContain('nie wiadomo, czy sekret został ustawiony')
-    expect(text).toContain('gh secret list')
-    expect(text).toContain('git checkout -- ios/App/App/RdWebBundles.swift')
-    expect(text).toContain('--write --gh-secret --rotate')
-    expect(text).toContain('/poza/k.txt')
+  /**
+   * A stand-in for `gh` on PATH – never the real one (PATH has only its folder, no token): this Node under the name `gh` with a preload
+   * that notes what it saw (the key file, the Swift constant, its input) and ends with the code asked.
+   */
+  function fakeGh(code: number) {
+    const bin = fresh('fake-gh')
+    const exe = join(bin, process.platform === 'win32' ? 'gh.exe' : 'gh')
+    try {
+      linkSync(process.execPath, exe)
+    } catch {
+      copyFileSync(process.execPath, exe)
+      chmodSync(exe, 0o755)
+    }
+    const log = join(bin, 'log.json')
+    const preload = join(bin, 'fake-gh.cjs')
+    writeFileSync(
+      preload,
+      [
+        "const { basename } = require('node:path')",
+        "if (/^gh(\\.exe)?$/i.test(basename(process.execPath))) {",
+        "  const fs = require('node:fs')",
+        '  const e = process.env',
+        "  const seen = { args: process.argv.slice(2), input: fs.readFileSync(0, 'utf8'), key: fs.existsSync(e.FAKE_GH_KEY) ? fs.readFileSync(e.FAKE_GH_KEY, 'utf8') : null, swift: fs.readFileSync(e.FAKE_GH_SWIFT, 'utf8') }",
+        '  fs.writeFileSync(e.FAKE_GH_LOG, JSON.stringify(seen))',
+        '  process.exit(Number(e.FAKE_GH_EXIT))',
+        '}'
+      ].join('\n')
+    )
+    const env = (dir: string, key: string): Record<string, string> => ({
+      GH_TOKEN: 'nie-token',
+      GH_REPO: 'example/example',
+      PATH: bin,
+      Path: bin,
+      // NODE_OPTIONS reads „\” as an escape: the path with „/”.
+      NODE_OPTIONS: `--require "${preload.replace(/\\/g, '/')}"`,
+      FAKE_GH_LOG: log,
+      FAKE_GH_KEY: key,
+      FAKE_GH_SWIFT: join(dir, 'ios/App/App/RdWebBundles.swift'),
+      FAKE_GH_EXIT: String(code)
+    })
+    return { env, seen: () => (existsSync(log) ? (JSON.parse(readFileSync(log, 'utf8')) as { args: string[]; input: string; key: string | null; swift: string }) : null) }
+  }
+
+  it('kolejność: plik klucza prywatnego → stała Swift → gh secret set z wejściem z pliku (T4547)', () => {
+    const gh = fakeGh(0)
+    const dir = fresh('keys')
+    write(dir, 'ios/App/App/RdWebBundles.swift', SWIFT('PLACEHOLDER'))
+    const file = join(fresh('outside'), 'k.txt')
+    const r = node(KEYS, ['--write', '--gh-secret', '--private-out', file], dir, gh.env(dir, file))
+    expect(r.status, r.out).toBe(0)
+    const seen = gh.seen()
+    expect(seen?.args).toContain('RD_PHONE_WEB_SIGNING_KEY')
+    // When gh ran, the key file and the new constant were there already – and its input was the file's key.
+    const privateText = readFileSync(file, 'utf8').trim()
+    expect(seen?.key?.trim()).toBe(privateText)
+    expect(seen?.input.trim()).toBe(privateText)
+    expect(publicKeyInSwift(seen?.swift ?? '')).toBe(rawPublicKey(privateKeyFrom(privateText)))
+    expect(r.out).toContain('Sekret RD_PHONE_WEB_SIGNING_KEY ustawiony')
+    expect(r.out).not.toContain(privateText)
+  })
+
+  it('gh nie zwrócił 0 – stała i plik zostają, komunikat z poleceniem dokończenia albo cofnięcia; kod 1 (T4547)', () => {
+    const gh = fakeGh(1)
+    const dir = fresh('keys')
+    write(dir, 'ios/App/App/RdWebBundles.swift', SWIFT('PLACEHOLDER'))
+    const file = join(fresh('outside'), 'k.txt')
+    const r = node(KEYS, ['--write', '--gh-secret', '--private-out', file], dir, gh.env(dir, file))
+    expect(r.status).toBe(1)
+    expect(gh.seen()).not.toBeNull()
+    const privateText = readFileSync(file, 'utf8').trim()
+    expect(publicKeyInSwift(readFileSync(join(dir, 'ios/App/App/RdWebBundles.swift'), 'utf8'))).toBe(rawPublicKey(privateKeyFrom(privateText)))
+    expect(r.out).toContain(`gh secret set RD_PHONE_WEB_SIGNING_KEY < ${file}`)
+    expect(r.out).toContain('git diff')
+    expect(r.out).not.toContain('przywrócon')
+  })
+
+  it('gh nie znaleziony – to samo: stała i plik zostają, polecenie do dokończenia', () => {
+    const dir = fresh('keys')
+    write(dir, 'ios/App/App/RdWebBundles.swift', SWIFT('PLACEHOLDER'))
+    const file = join(fresh('outside'), 'k.txt')
+    const r = node(KEYS, ['--write', '--gh-secret', '--private-out', file], dir, { GH_TOKEN: 'nie-token', GH_REPO: 'example/example', PATH: '', Path: '' })
+    expect(r.status).toBe(1)
+    expect(existsSync(file)).toBe(true)
+    expect(publicKeyInSwift(readFileSync(join(dir, 'ios/App/App/RdWebBundles.swift'), 'utf8'))).not.toBe('PLACEHOLDER')
+    expect(r.out).toContain(`gh secret set RD_PHONE_WEB_SIGNING_KEY < ${file}`)
   })
 
   it('w aplikacji jest już klucz: nowa para tylko z --rotate (telefony z poprzednim kluczem przestają przyjmować paczki)', () => {

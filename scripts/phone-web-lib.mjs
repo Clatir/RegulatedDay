@@ -5,7 +5,7 @@
 // before it is published, so the phone never gets one it would refuse.
 import { createHash, createPrivateKey, createPublicKey, sign as edSign, verify as edVerify } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib'
 
@@ -337,82 +337,6 @@ export function publicKeyInSwift(source) {
 export function withPublicKey(source, raw) {
   if (publicKeyInSwift(source) == null) throw new Error('no publicKey constant in the Swift source')
   return source.replace(/static let publicKey = "[^"]*"/, `static let publicKey = "${raw}"`)
-}
-
-/** The exit codes of the signals a script ends by: 128 + the signal's number; SIGBREAK – Windows' Ctrl+Break (T4542). */
-export const SIGNAL_EXIT = { SIGINT: 130, SIGHUP: 129, SIGTERM: 143, SIGBREAK: 149 }
-
-/**
- * `step` (async; it writes `file`) with `file` put back to `before` unless `step` returns true (T4537): it returns false or throws, or the
- * process exits before it is done (`process.exit`, an uncaught error). A signal (Ctrl+C, Ctrl+Break, SIGTERM, a closed terminal) is only
- * noted (T4543) – no handler runs while synchronous code does, so nothing is done in its middle: `step` (its `gh` awaited, the event loop
- * free) asks `interrupted()`, and the caller ends the process with the `signal` returned. The listeners always go; a restore that fails is
- * said together with the step's own error (T4544). Returns `{ kept, signal }`.
- */
-export async function restoringOnExit(file, before, step) {
-  let armed = true
-  let signal = null
-  const restore = () => {
-    if (!armed) return null
-    armed = false
-    try {
-      writeFileSync(file, before)
-      return null
-    } catch (e) {
-      return e
-    }
-  }
-  const sayLost = (lost, failure) =>
-    console.error(
-      `Nie udało się przywrócić ${file}: ${lost.message}${failure ? ` (po błędzie kroku: ${failure.message})` : ''} – przywróć ręcznie: git checkout -- ${file}`
-    )
-  const onExit = () => {
-    const lost = restore()
-    if (lost) sayLost(lost, null)
-  }
-  const onSignal = (name) => {
-    signal = signal ?? name
-  }
-  const names = Object.keys(SIGNAL_EXIT)
-  process.on('exit', onExit)
-  for (const name of names) process.on(name, onSignal)
-  let kept = false
-  let failure = null
-  try {
-    kept = (await step(() => signal)) === true
-  } catch (e) {
-    failure = e
-  } finally {
-    if (kept) armed = false
-    const lost = restore()
-    process.off('exit', onExit)
-    for (const name of names) process.off(name, onSignal)
-    if (lost) sayLost(lost, failure)
-  }
-  if (failure) throw failure
-  return { kept, signal }
-}
-
-/**
- * What a `gh secret set` that ended so did (T4545): 'set'; 'failed' – it did not (not found, refused); 'unknown' – it ended by a signal,
- * or a signal came while it ran and it did not finish well: it may have set the secret before it ended.
- */
-export function secretOutcome(r, interrupted) {
-  if (r.error) return 'failed'
-  if (r.status === 0 && !r.signal) return 'set'
-  if (r.signal || r.status === null || interrupted) return 'unknown'
-  return 'failed'
-}
-
-/** What to do when the secret's state is not known (T4545): the new constant stays – how to tell, and what to do in each case. */
-export function unknownSecretText({ secret, file, signal, privateOut }) {
-  return [
-    `gh secret set ${secret} przerwany (${signal ?? 'bez kodu wyjścia'}) – nie wiadomo, czy sekret został ustawiony; nowy klucz publiczny zostaje w ${file}.`,
-    `Sprawdź: gh secret list (kolumna UPDATED przy ${secret}).`,
-    `Zmieniony przed chwilą – sekret i stała są parą, nic więcej nie trzeba.`,
-    `Starszy – sekret ma poprzedni klucz: przywróć stałą (git checkout -- ${file}) albo ustaw nową parę: node scripts/phone-web-keys.mjs --write --gh-secret --rotate.`,
-    ...(privateOut ? [`Klucz prywatny nowej pary: ${privateOut}.`] : [])
-  ].join('\n')
 }
 
 function git(cwd, args) {
