@@ -1158,14 +1158,17 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   przycisku (kończy go „Skończyłem: <nazwa>” wiersza, D681); nie przy otwartym „Dalej?” (ono już pyta o ten blok), nie w ciszy nocnej
   ani w „Odcinam się”.
 - Ocena z biegu (D911, 1.52.0): gdy blok się skończy („Skończyłem” albo sam; nie zaparkowany, nie odwołany), biegł co najmniej
-  minutę i ma kategorię (bufor dekompresji – nie), pasek pyta jedną cichą linią „Jak poszło: <nazwa>?” z „lżej” · „jak zwykle” ·
-  „ciężej” · „×” („Pomiń”) – zawsze o ostatnio skończony blok dnia, nigdy dwie; stoi do odpowiedzi, „×” albo końca następnego bloku.
-  Nie w ciszy nocnej, „Odcinam się”, bez modułu energii, w dniu zamkniętym ani o blok już oceniony. Po linii pytań i silnika, w trybie
-  cichym w „⋯”. Odpowiedź zapisuje ocenę bloku (`block.felt`, z paska) – przez 10 s „<nazwa>: lżej · Zmień” („Zmień” pyta jeszcze raz);
-  „×” nic nie zapisuje – przez 10 s „Bez oceny – zapytam w rytuale. · Oceń jednak”, pytanie o ten blok nie wraca na tym pasku do końca
-  dnia (po ponownym starcie aplikacji może wrócić). Panel skończonego bloku w „Dziś” (komputer i telefon) ma wiersz „Jak poszło?” z tymi
-  trzema przełącznikami – ocena z paska zaznaczona, obok „z paska HH:MM”; klik w wybraną zdejmuje ocenę; nie w dniu zamrożonym ani
-  bez modułu energii (T5060–T5064).
+  minutę i ma kategorię (bufor dekompresji zaczęty przez 1.42 – nie), pasek pyta jedną cichą linią „Jak poszło: <nazwa>?” z „lżej” ·
+  „jak zwykle” · „ciężej” · „×” („Pomiń”) – zawsze o ostatnio skończony blok, nigdy dwie; stoi do odpowiedzi, „×” albo końca następnego
+  bloku, a pytanie zastąpione już nie wraca (także gdy następny blok znów biegnie). Blok „odbył się” wg planu (potwierdzenie minionych,
+  szablon) nie pyta i nie zastępuje pytania. Blok przez 04:00 skończony po 04:00 – pasek dzisiejszego dnia pyta o niego, póki dziś nic
+  nie skończyło się później; ocena idzie do dnia bloku. Nie w ciszy nocnej, „Odcinam się”, bez modułu energii, w dniu zamkniętym lub
+  zamrożonym ani o blok już oceniony. Po linii pytań i silnika, w trybie cichym w „⋯”. Odpowiedź zapisuje ocenę bloku (`block.felt`,
+  z paska) – przez 10 s „<nazwa>: lżej · Zmień” („Zmień” pyta jeszcze raz); „×” nic nie zapisuje – przez 10 s „Bez oceny – zapytam
+  w rytuale. · Oceń jednak”, pytanie o ten blok nie wraca na tym pasku (pamięć wczoraj i dziś; po ponownym starcie aplikacji może
+  wrócić). Panel skończonego bloku w „Dziś” (komputer i telefon) ma wiersz „Jak poszło?” z tymi trzema przełącznikami – także dla bloku
+  „odbył się”; ocena z paska zaznaczona, obok „z paska HH:MM”; klik w wybraną zdejmuje ocenę; nie w dniu zamrożonym ani bez modułu
+  energii (T5060–T5070).
 - „Zaparkuj” biegnącego bloku (D682 – w panelu bloku okna głównego i w menu kafelka, także przy kilku zaznaczonych; z przodu i w tle)
   zatrzymuje go od razu, jak zaparkowanie zapauzowanego: przebiegnięty czas zostaje, reszta jest niezrobiona i idzie do rytuału,
   nic się nie zaczyna; z panelu pasek mówi „Zaparkowano: <nazwa> · Cofnij”, z menu – linia zmiany grupowej z „Cofnij” (blok wraca do

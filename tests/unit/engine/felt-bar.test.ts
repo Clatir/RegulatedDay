@@ -8,6 +8,8 @@ import { describe, expect, it } from 'vitest'
 import { activityOf } from '@shared/engine/activity'
 import { computeEnergy } from '@shared/engine/energy'
 import { feltAskOf, feltRated } from '@shared/engine/feltAsk'
+import { happenedDrafts } from '@shared/engine/happened'
+import { planBlockFrom } from '@shared/model/plan'
 import { timerAction, type TimerAction } from '@shared/engine/timer'
 import { engineView, type EngineInput } from '@shared/engineView'
 import { FELT_SKIP_LABEL, feltAskText } from '@shared/widget'
@@ -17,10 +19,13 @@ const DATE = '2026-10-28'
 const care = { waterOn: false, waterEveryMin: 45, breakAfterMin: 0, solitudeAfterMin: 0 }
 const NAMES: Record<string, string> = { inne: 'Inne obowiązki', posilek: 'Posiłek', regeneracja: 'Regeneracja' }
 
+/** A buffer of decompression a day's file holds („Wstaw” of 1.42): read as a block of Regeneracja as any (D712, `planBlockFrom`). */
+const FILE_BUFFER = planBlockFrom({ id: 'd', categoryId: 'regeneracja', anchor: 'b', durationMin: 10, origin: 'decompress', sourceId: 'b', name: 'Dekompresja' })!
+
 function scenario() {
   return new Scenario({
     date: DATE,
-    plan: [block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), block({ id: 'b', cat: 'posilek', at: '09:00', min: 30 }), block({ id: 'c', cat: 'inne', at: '10:00', min: 30 }), block({ id: 'd', cat: 'regeneracja', after: 'b', min: 10, origin: 'decompress', source: 'b' })]
+    plan: [block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), block({ id: 'b', cat: 'posilek', at: '09:00', min: 30 }), block({ id: 'c', cat: 'inne', at: '10:00', min: 30 }), FILE_BUFFER]
   }).observe('07:00', null)
 }
 
@@ -77,7 +82,7 @@ describe('ocena z biegu – linia paska (D911)', () => {
     expect(feltAskOf(s.state('09:11'))).toBe('b')
   })
 
-  it('zaparkowanie biegnącego, blok krótszy niż minuta i bufor dekompresji nie pytają i nie zabierają pytania o poprzedni', () => {
+  it('zaparkowanie biegnącego, blok krótszy niż minuta i bufor dekompresji zaczęty przez 1.42 nie pytają i nie zabierają pytania o poprzedni', () => {
     const s = scenario()
     click(s, '08:00', { a: 'start', block: 'a' })
     click(s, '08:30', { a: 'finish', block: 'a' })
@@ -85,14 +90,39 @@ describe('ocena z biegu – linia paska (D911)', () => {
     click(s, '08:45', { a: 'park', block: 'b' })
     expect(feltRated(s.state('08:46'), 'b')).toBe(false)
     expect(feltLines(s, '08:46').map((l) => l.id)).toEqual([`felt:${DATE}:a`])
-    // A buffer of decompression ran and ended by itself.
-    s.ran('d', '08:46', '08:56')
-    expect(feltRated(s.state('08:57'), 'd')).toBe(false)
+    // A buffer the plan of 1.42 put in by itself, begun then – its start says so (`planned.decompress`), it is out of today's plan.
+    s.raw({ k: 'block.start', block: 'buf', at: s.at('08:46'), bg: false, planned: { categoryId: 'regeneracja', variantId: null, durationMin: 10, fixed: false, decompress: true }, confirmUntil: null, how: 'click' }, '08:46')
+    s.raw({ k: 'block.end', block: 'buf', at: s.at('08:56'), done: true, rule: null }, '08:56')
+    expect(feltRated(s.state('08:57'), 'buf')).toBe(false)
     expect(feltLines(s, '08:57').map((l) => l.id)).toEqual([`felt:${DATE}:a`])
     // A start by mistake, ended in the same minute.
     s.ran('c', '09:00', '09:00')
     expect(feltRated(s.state('09:01'), 'c')).toBe(false)
     expect(feltLines(s, '09:01').map((l) => l.id)).toEqual([`felt:${DATE}:a`])
+  })
+
+  it('bufor z pliku dnia (D712 – zwykły blok Regeneracji po `planBlockFrom`) pyta jak każdy blok i zastępuje pytanie o poprzedni', () => {
+    expect(FILE_BUFFER.origin).toBe('user')
+    const s = scenario()
+    click(s, '08:00', { a: 'start', block: 'a' })
+    click(s, '08:30', { a: 'finish', block: 'a' })
+    s.ran('d', '08:31', '08:41')
+    expect(feltRated(s.state('08:42'), 'd')).toBe(true)
+    expect(feltLines(s, '08:42').map((l) => l.id)).toEqual([`felt:${DATE}:d`])
+  })
+
+  it('blok „odbył się” wg planu (potwierdzenie minionych, szablon) nie pyta i nie zabiera pytania o blok skończony „Skończyłem”; panel go oceni', () => {
+    const s = scenario()
+    click(s, '08:00', { a: 'start', block: 'a' })
+    click(s, '08:30', { a: 'finish', block: 'a' })
+    // „Odbył się wg planu” of c (10:00–10:30), written at 11:00.
+    const t = s.at('11:00')
+    const info = s.stateAt(t).blocks.find((b) => b.id === 'c')!
+    s.write(happenedDrafts(info, s.contextAt(t).plan, s.at('10:00'), s.at('10:30')), t)
+    expect(s.state('11:01').facts.blocks.get('c')?.startHow).toBe('plan')
+    expect(feltRated(s.state('11:01'), 'c')).toBe(true)
+    expect(feltAskOf(s.state('11:01'))).toBe('a')
+    expect(feltLines(s, '11:01').map((l) => l.id)).toEqual([`felt:${DATE}:a`])
   })
 
   it('nie przy wyłączonym module energii, w dniu zamkniętym, w nocy ani w „Odcinam się”', () => {
@@ -111,16 +141,29 @@ describe('ocena z biegu – linia paska (D911)', () => {
     expect(feltLines(s, '21:01')).toEqual([])
   })
 
+  it('nie w dniu zamrożonym (T5069 – warunki jak panel i zapis)', () => {
+    const s = scenario()
+    click(s, '08:00', { a: 'start', block: 'a' })
+    click(s, '08:30', { a: 'finish', block: 'a' })
+    expect(feltLines(s, '08:31').map((l) => l.id)).toEqual([`felt:${DATE}:a`])
+    s.raw({ k: 'day.freeze', at: s.at('08:40'), how: 'ready', know: {}, missing: [], grade: {} }, '08:40')
+    expect(feltLines(s, '08:41')).toEqual([])
+  })
+
   it('ocena w logu zdejmuje pytanie – także zdjęta (null); „×” tego paska chowa je, „Zmień” pyta jeszcze raz mimo oceny', () => {
     const s = scenario()
     click(s, '08:00', { a: 'start', block: 'a' })
     click(s, '08:30', { a: 'finish', block: 'a' })
-    expect(feltLines(s, '08:31', { felt: { skipped: new Set(['a']) } })).toEqual([])
+    expect(feltLines(s, '08:31', { felt: { skipped: new Set([`${DATE}:a`]) } })).toEqual([])
+    // A question the bar showed and a later block's end took the place of (T5066) – never back.
+    expect(feltLines(s, '08:31', { felt: { passed: new Set([`${DATE}:a`]) } })).toEqual([])
+    // The memory of another day – nothing to do with this question.
+    expect(feltLines(s, '08:31', { felt: { skipped: new Set(['2026-10-27:a']), passed: new Set(['2026-10-27:a']) } }).map((l) => l.id)).toEqual([`felt:${DATE}:a`])
     s.raw({ k: 'block.felt', at: s.at('08:32'), ids: ['a'], feel: 'heavier', src: 'panel' }, '08:32')
     expect(feltLines(s, '08:33')).toEqual([])
-    expect(feltLines(s, '08:33', { felt: { again: 'a' } }).map((l) => l.id)).toEqual([`felt:${DATE}:a`])
+    expect(feltLines(s, '08:33', { felt: { again: `${DATE}:a` } }).map((l) => l.id)).toEqual([`felt:${DATE}:a`])
     // „Zmień” of another block than the one asked – nothing.
-    expect(feltLines(s, '08:33', { felt: { again: 'b' } })).toEqual([])
+    expect(feltLines(s, '08:33', { felt: { again: `${DATE}:b` } })).toEqual([])
     s.raw({ k: 'block.felt', at: s.at('08:34'), ids: ['a'], feel: null, src: 'panel' }, '08:34')
     expect(feltLines(s, '08:35')).toEqual([])
   })
@@ -134,5 +177,39 @@ describe('ocena z biegu – linia paska (D911)', () => {
     const ids = view(s, '08:41').lines.map((l) => l.id)
     expect(ids).toContain('paused:b')
     expect(ids.indexOf(`felt:${DATE}:a`)).toBeGreaterThan(ids.indexOf('paused:b'))
+  })
+})
+
+describe('blok przez 04:00 (T5067)', () => {
+  const Y = '2026-10-27'
+  const T = '2026-10-28'
+  /** Yesterday `wy` begun 23:30 and ended at `end` (of yesterday's clock: '04:40+1' – today's 04:40); today `dz` ran from 09:00 to `dzEnd` (or not). */
+  function twoDays(end: string, o: { dzEnd?: string; closeY?: boolean } = {}) {
+    const y = new Scenario({ date: Y, plan: [block({ id: 'wy', cat: 'inne', at: '23:00', min: 60 })] }).observe('07:00', null)
+    y.ran('wy', '23:30', end)
+    if (o.closeY) y.raw({ k: 'ritual.close', at: y.at('03:00+1'), how: 'ritual' }, '03:00+1')
+    const t = new Scenario({ date: T, plan: [block({ id: 'dz', cat: 'posilek', at: '09:00', min: 60 })] }).observe('07:00', null)
+    if (o.dzEnd) t.ran('dz', '09:00', o.dzEnd)
+    return { y, t }
+  }
+  function todayView(d: ReturnType<typeof twoDays>, time: string, felt?: EngineInput['felt']) {
+    const at = d.t.at(time)
+    const ctx = d.t.contextAt(at)
+    const state = d.t.stateAt(at)
+    const before = { ctx: d.y.contextAt(at), state: d.y.stateAt(at) }
+    return engineView({ ctx, state, energy: computeEnergy(ctx, state, { moduleOn: true }), drawn: null, activity: activityOf(ctx.events, state.grid.start, at, 'pca'), now: at, name: (b) => NAMES[b.categoryId] ?? b.categoryId, care, modePrefs: { sessionMode: true, classMode: true }, pending: null, feltBefore: before, ...(felt ? { felt } : {}) })
+      .lines.filter((l) => l.id.startsWith('felt:'))
+  }
+
+  it('na pasku dziś pytanie o wczorajszy blok skończony po 04:00 – z dniem bloku w id; skończony przed 04:00 – nie', () => {
+    expect(todayView(twoDays('04:40+1'), '08:00')).toEqual([expect.objectContaining({ id: `felt:${Y}:wy`, text: feltAskText('Inne obowiązki') })])
+    expect(todayView(twoDays('03:50+1'), '08:00')).toEqual([])
+  })
+
+  it('dzisiejszy blok skończony później zastępuje pytanie; wczorajszy dzień zamknięty – nie pyta; pamięć paska po kluczu dnia bloku', () => {
+    expect(todayView(twoDays('04:40+1', { dzEnd: '09:30' }), '09:31').map((l) => l.id)).toEqual([`felt:${T}:dz`])
+    expect(todayView(twoDays('04:40+1', { closeY: true }), '08:00')).toEqual([])
+    expect(todayView(twoDays('04:40+1'), '08:00', { skipped: new Set([`${Y}:wy`]) })).toEqual([])
+    expect(todayView(twoDays('04:40+1'), '08:00', { skipped: new Set([`${T}:wy`]) }).map((l) => l.id)).toEqual([`felt:${Y}:wy`])
   })
 })

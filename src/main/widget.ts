@@ -51,6 +51,8 @@ import { QUICK_UNDO_ASKED, quickUndoText } from '@shared/quickList'
 import { quickSavedText } from '@shared/quickSaid'
 import { ASSESS_TEXT, barCostOp, CLICK_UNDO_MS, FELT_CHANGE_LABEL, FELT_RATE_LABEL, FELT_SKIPPED_TEXT, feltSaidText, finishedLineText, noFolderView, parkedLineText, SEEN_LINE, SIGNAL_TEXT, UNDO_LINE_MS, type BarCostClick, type BarCostResult, type BarFeltClick, type BarFeltResult, type BarPending, type BarRoutine, type WidgetView } from '@shared/widget'
 import { ownFelts } from '@shared/engine/felt'
+import { FeltMemory } from './feltMemory'
+import type { DayContext, DayState } from '@shared/engine/day'
 import { FELT_COSTS, type FeltCost } from '@shared/model/events'
 import type { DataFolder } from './data/folder'
 
@@ -375,12 +377,10 @@ export class WidgetEngine {
   /** The block in front in the view last emitted (D621, T2862): what the bar showed, not the day being counted (undefined – no day). */
   private shownFg: string | null | undefined = undefined
   /**
-   * Ocena z biegu (D911, T5061): the bar's day of this memory, the blocks whose „Jak poszło?” its „×” put away (memory only – after a restart of the
-   * app the question may come back), the block „Zmień” asks again, and the line after an answer or „×”.
+   * Ocena z biegu (D911, T5061, T5066): this bar's memory of the questions (`FeltMemory` – memory only: after a restart of the app a question may come
+   * back) and the line after an answer or „×”.
    */
-  private feltDay: string | null = null
-  private readonly feltSkipped = new Set<string>()
-  private feltAgain: string | null = null
+  private readonly felt = new FeltMemory()
   private feltLine: FeltLine | null = null
 
   constructor(private readonly d: WidgetDeps) {}
@@ -493,12 +493,8 @@ export class WidgetEngine {
       const hardEnd = hardEndCurrent(m.state, timer)
       const ritualFrom = await folder.ritualDay()
       this.nextBlock = timer.next?.id ?? null
-      // „Jak poszło?” (D911): this bar's „×” and „Zmień” hold for its day only.
-      if (this.feltDay !== m.state.grid.date) {
-        this.feltDay = m.state.grid.date
-        this.feltSkipped.clear()
-        this.feltAgain = null
-      }
+      // „Jak poszło?” (D911, T5068): this bar's memory holds for yesterday and today – the bar goes between them and back.
+      this.felt.prune(logicalDayOf(now))
       this.view = {
         ...engineView({
           ctx: m.ctx,
@@ -529,7 +525,9 @@ export class WidgetEngine {
           allDay,
           // „Koszt ▸” warns as the tile's window (D568): the folder's computers, the list the window's view has.
           olderComputers: olderComputers(folder.computers, WIDE_COST_FROM),
-          felt: { skipped: this.feltSkipped, again: this.feltAgain }
+          felt: this.felt.input(),
+          // A block of the day before ended after 04:00 (T5067).
+          feltBefore: m.feltBefore ?? null
         }),
         note: this.note ? { text: this.note.text, left: this.note.until - mono, ...(this.note.ok ? { ok: true as const } : {}) } : null
       }
@@ -778,14 +776,19 @@ export class WidgetEngine {
 
   /**
    * The line after an answer of „Jak poszło?” – „<nazwa>: lżej · Zmień” – or after its „×” – „Bez oceny – zapytam w rytuale. · Oceń jednak” (D911): for
-   * `CLICK_UNDO_MS` in the question's place (`linesLast`), on its day only; never while hidden nor in the night.
+   * `CLICK_UNDO_MS` in the question's place (`linesLast`), while the bar shows its block's day or the day after (the day before's block asked of on
+   * today's bar, T5067); never while hidden nor in the night. Also notes the question the view shows (`FeltMemory.saw`, T5066).
    */
   private feltView(mono: number): void {
     const v = this.view!
+    const asked = v.lines.find((l) => l.id.startsWith('felt:'))
+    const key = asked ? asked.id.slice('felt:'.length) : null
+    this.felt.saw(key)
     const f = this.feltLine
-    // The question of a block ended later takes the place of the line after the previous answer – never two.
-    const newer = f && v.lines.some((l) => l.id.startsWith('felt:') && feltLineOf(l.id.slice('felt:'.length))?.block !== f.block)
-    if (f && (f.until <= mono || f.day !== v.day || newer)) this.feltLine = null
+    // The question of another block takes the place of the line after the previous answer – never two.
+    const newer = f && key != null && key !== `${f.day}:${f.block}`
+    const shown = f && v.day != null && (f.day === v.day || f.day === addDays(v.day, -1))
+    if (f && (f.until <= mono || !shown || newer)) this.feltLine = null
     else if (f && !v.hidden && !v.night) {
       const action = f.kind === 'feltSaid' ? { id: 'change', label: FELT_CHANGE_LABEL } : { id: 'rate', label: FELT_RATE_LABEL }
       v.lines = [...v.lines, { id: `${f.kind}:${f.day}:${f.block}`, text: f.text, actions: [action], dot: false }]
@@ -798,21 +801,32 @@ export class WidgetEngine {
     setTimeout(() => void this.refresh(), CLICK_UNDO_MS + 50).unref?.()
   }
 
+  /** The day (bar's or the day before – T5067) the model counted that block `day` is of: its context and state; null – neither. */
+  private feltDayOf(day: string): { ctx: DayContext; state: DayState } | null {
+    const m = this.model
+    if (!m) return null
+    if (m.state.grid.date === day) return m
+    return m.feltBefore?.state.grid.date === day ? m.feltBefore : null
+  }
+
   /**
    * An answer of „Jak poszło: <nazwa>?” (D911): `lighter` / `usual` / `heavier` – `block.felt` `src: 'bar'` judged and written by the folder in its turn
-   * (`barFelt`: the day closed, the block running again – refused, the bar says why and the question stays); then „<nazwa>: lżej · Zmień”. „×” (`skip`)
-   * writes nothing: this bar puts the question away for its day (T5061) – „Bez oceny – zapytam w rytuale. · Oceń jednak”; „×” of a question „Zmień”
-   * asked again only closes it (the block keeps its rating).
+   * on the block's day (`barFelt`: the day closed or frozen, the energy module off, the block running again – refused, the bar says why and the question
+   * stays); then „<nazwa>: lżej · Zmień”. „×” (`skip`) writes nothing: this bar puts the question away (T5061) – „Bez oceny – zapytam w rytuale. · Oceń
+   * jednak”; „×” of a question „Zmień” asked again only closes it (the block keeps its rating).
    */
   private async answerFelt(line: string, act: string): Promise<void> {
-    const at = feltLineOf(line.slice('felt:'.length))
+    const key = line.slice('felt:'.length)
+    const at = feltLineOf(key)
     if (!at) return
-    const name = this.blockNameOf(at.block) ?? 'blok'
+    const day = this.feltDayOf(at.day)
+    const names = this.names
+    const name = (day && names ? nameById(at.block, namingOf(day.ctx, day.state.facts), names) : null) ?? 'blok'
     if (act === 'skip') {
-      const rated = this.feltAgain === at.block && ownFelts(this.model?.ctx.events ?? []).has(at.block)
-      if (this.feltAgain === at.block) this.feltAgain = null
+      const rated = this.felt.isAgain(key) && ownFelts(day?.ctx.events ?? []).has(at.block)
+      this.felt.settled(key)
       if (!rated) {
-        this.feltSkipped.add(at.block)
+        this.felt.skip(key)
         this.feltSaid('feltSkip', at.day, at.block, FELT_SKIPPED_TEXT)
       }
       return this.refresh()
@@ -827,7 +841,7 @@ export class WidgetEngine {
       this.say(`Nie zapisano: ${r.why}`)
       return this.refresh()
     }
-    if (this.feltAgain === at.block) this.feltAgain = null
+    this.felt.settled(key)
     this.feltSaid('feltSaid', at.day, at.block, feltSaidText(name, feel))
     // The view counted after the write: the question gone at once.
     await this.refreshed()
@@ -836,10 +850,9 @@ export class WidgetEngine {
   /** „Zmień” of the line after an answer (D911): the question of that block again on this bar – nothing written. */
   private feltChange(id: string): Promise<void> {
     const at = feltLineOf(id)
-    if (at && this.feltLine?.kind === 'feltSaid' && this.feltLine.block === at.block) {
+    if (at && this.feltLine?.kind === 'feltSaid' && this.feltLine.day === at.day && this.feltLine.block === at.block) {
       this.feltLine = null
-      this.feltSkipped.delete(at.block)
-      this.feltAgain = at.block
+      this.felt.change(id)
     }
     return this.refresh()
   }
@@ -848,8 +861,8 @@ export class WidgetEngine {
   private feltUnskip(id: string): Promise<void> {
     const at = feltLineOf(id)
     if (at) {
-      this.feltSkipped.delete(at.block)
-      if (this.feltLine?.kind === 'feltSkip' && this.feltLine.block === at.block) this.feltLine = null
+      this.felt.unskip(id)
+      if (this.feltLine?.kind === 'feltSkip' && this.feltLine.day === at.day && this.feltLine.block === at.block) this.feltLine = null
     }
     return this.refresh()
   }

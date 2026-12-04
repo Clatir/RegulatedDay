@@ -1,38 +1,49 @@
 /**
- * Ocena z biegu (D911, T5060–T5062): which blocks of a day are rated on the run – the bar's line „Jak poszło: <nazwa>?” and the row „Jak poszło?” of
- * the block's panel – and which one the bar asks of now. Pure – from the day's facts; the answers themselves are `felt.ts` (`ownFelts`).
+ * Ocena z biegu (D911, T5060–T5062, T5065–T5067): which blocks of a day are rated on the run – the bar's line „Jak poszło: <nazwa>?” and the row
+ * „Jak poszło?” of the block's panel – and which one the bar asks of now. Pure – from the day's facts; the answers themselves are `felt.ts` (`ownFelts`).
  */
 import type { DayState } from './day'
 import { compareOrder, ranMinutes, type BlockFact } from './facts'
+import { atOf } from './grid'
+
+type FeltDay = Pick<DayState, 'blocks' | 'facts' | 'now' | 'grid'>
 
 /**
  * A block rated on the run (T5060): begun and ended – „Skończyłem”, „Dalej”, an end by itself (the plan, an absence, …), never parked (`rule: 'park'`)
- * nor cancelled –, run for at least a minute, of a category; never a buffer of decompression (it starts and ends by itself after its block – D403 –
- * and would take its block's question away at once).
+ * nor cancelled –, run for at least a minute, of a category; never a buffer of decompression begun by 1.42 (its start's `planned.decompress` – a buffer
+ * the plan put in by itself then; one a file holds is a block of Regeneracja as any since D712, `planBlockFrom`). The block's panel rates such a block
+ * also when „odbył się” wrote it (`startHow: 'plan'`).
  */
-export function feltRated(state: Pick<DayState, 'blocks' | 'facts' | 'now'>, id: string): boolean {
+export function feltRated(state: Pick<FeltDay, 'blocks' | 'facts' | 'now'>, id: string): boolean {
   const f = state.facts.blocks.get(id)
   return !!f && ratedFact(state, f)
 }
 
-function ratedFact(state: Pick<DayState, 'blocks' | 'now'>, f: BlockFact): boolean {
+function ratedFact(state: Pick<FeltDay, 'blocks' | 'now'>, f: BlockFact): boolean {
   if (f.startedAt == null || f.endedAt == null || f.endRule === 'park') return false
-  if (ranMinutes(f, state.now) < 1) return false
-  const info = state.blocks.find((b) => b.id === f.id)
-  if (info?.decompress) return false
-  return !!(f.planned?.categoryId || info?.categoryId)
+  if (ranMinutes(f, state.now) < 1 || f.planned?.decompress) return false
+  return !!(f.planned?.categoryId || state.blocks.find((b) => b.id === f.id)?.categoryId)
 }
 
 /**
  * The block the bar asks „Jak poszło?” of (D911): the day's block rated on the run (`feltRated`) that ended last – by the minute it stopped, then by
- * the order of the log; null – none. The end of the next such block takes its place: never two questions at once. A park, a block of less than a
- * minute or a buffer takes nothing away.
+ * the order of the log; null – none. Never one „odbył się” wrote by its plan (`startHow: 'plan'` – „Potwierdź minione wg planu”, „Odbył się wg planu”,
+ * a template's blocks gone by as done; T5065): it neither asks nor takes the question of a block you ended. `from` (an instant): only a block ended at
+ * or after it – the day before's block ended after 04:00 on today's bar (T5067). The end of the next such block takes its place: never two questions
+ * at once. A park, a block of less than a minute or a buffer takes nothing away.
  */
-export function feltAskOf(state: Pick<DayState, 'blocks' | 'facts' | 'now'>): string | null {
+export function feltAskFact(state: FeltDay, from?: number): BlockFact | null {
   let last: BlockFact | null = null
   for (const f of state.facts.blocks.values()) {
-    if (!ratedFact(state, f)) continue
+    if (!ratedFact(state, f) || f.startHow === 'plan') continue
+    if (from != null && atOf(state.grid, f.endedAt!) < from) continue
     if (!last || f.endedAt! > last.endedAt! || (f.endedAt === last.endedAt && f.endOrder && last.endOrder && compareOrder(f.endOrder, last.endOrder) > 0)) last = f
   }
-  return last?.id ?? null
+  return last
 }
+
+/** The id of the block the bar asks „Jak poszło?” of on its day (`feltAskFact`); null – none. */
+export const feltAskOf = (state: FeltDay): string | null => feltAskFact(state)?.id ?? null
+
+/** The instant block fact `f` (ended) of the day `state` stopped – a question of the day before and one of today compare by it. */
+export const feltEndAt = (state: Pick<FeltDay, 'grid'>, f: BlockFact): number => atOf(state.grid, f.endedAt!)

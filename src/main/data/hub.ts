@@ -1192,7 +1192,11 @@ export class DataHub {
     const f = this.service?.folder
     if (!f) return { ok: false, why: 'folder danych nie jest otwarty' }
     const r = await f.barFelt(c)
-    if (r.ok) this.changed()
+    // As „Koszt ▸”: the windows hear it at once; its write lays the ends a close interrupted first (`writeOn`) – the leader's consequences without 15 s (T5070).
+    if (r.ok) {
+      this.changed()
+      void this.service?.tick()
+    }
     return r
   }
 

@@ -11,6 +11,8 @@ paths:
   - "tests/web/block-now.test.ts"
   - "src/shared/engine/modes.ts"
   - "src/shared/engine/feltAsk.ts"
+  - "src/main/feltMemory.ts"
+  - "tests/unit/felt-memory.test.ts"
   - "src/renderer/features/today/blockFelt.tsx"
   - "tests/unit/engine/felt-bar.test.ts"
   - "tests/fs/bar-felt.test.ts"
@@ -53,8 +55,10 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   `inPlan`, albo w `DayContext.gone` (`cancelled`, `movedTo`; trzeci argument `ritualRows`); zaczęty spoza planu („Pracuję”, „Przerwa”) – z wierszem;
   nie w `CHECK`. Wynik `act` z okna: wyjątek po udanym zapisie timera nie zmienia `ok`, a pasek nie mówi wtedy „Nie zapisano”.
 
-## D911 – ocena z biegu „Jak poszło?” (1.52.0, T5060–T5064)
-- Reguła `feltRated` / `feltAskOf` (`engine/feltAsk.ts`; odpowiedzi – `ownFelts` z `felt.ts`). Pasek: linia `felt:<dzień>:<blok>` (`engineView`
-  `feltLines`, `EngineInput.felt` – `skipped`, `again`), akcje `lighter`/`usual`/`heavier`/`skip` (`aria` „Pomiń”); `WidgetEngine.answerFelt` →
-  `WidgetDeps.felt` (`hub.barFelt`) → `DataFolder.barFelt`; po odpowiedzi `feltSaid:` „· Zmień”, po „×” `feltSkip:` „· Oceń jednak” (`feltView`,
-  `CLICK_UNDO_MS`). Słowa `FELT_*` w `shared/widget.ts`. Panel: `BlockFelt` (`blockFeltOf`, `logEvents` `src: 'panel'`) w `actions` panelu `TodayPage`.
+## D911 – ocena z biegu „Jak poszło?” (1.52.0, T5060–T5070)
+- Reguła `feltRated` (panel, zapis) / `feltAskFact` (pasek: bez `startHow: 'plan'`, `from` – wczoraj po 04:00) w `engine/feltAsk.ts`; odpowiedzi –
+  `ownFelts` z `felt.ts`. Pasek: linia `felt:<dzień bloku>:<blok>` (`engineView` `feltLines`, `EngineInput.felt` – `skipped`, `passed`, `again` jako
+  `<dzień>:<blok>`; `feltBefore` – wczoraj z `widgetModel`), akcje `lighter`/`usual`/`heavier`/`skip` (`aria` „Pomiń”); pamięć paska `main/feltMemory.ts`
+  (`saw` – pytanie zastąpione nie wraca; `prune` – starsze niż wczoraj); `WidgetEngine.answerFelt` → `WidgetDeps.felt` (`hub.barFelt` + `tick`) →
+  `DataFolder.barFelt` (dzień bloku; odmowy: moduł, zamrożony, zamknięty, nieoceniany); po odpowiedzi `feltSaid:` „· Zmień”, po „×” `feltSkip:`
+  „· Oceń jednak” (`feltView`, `CLICK_UNDO_MS`). Słowa `FELT_*` w `shared/widget.ts`. Panel: `BlockFelt` (`blockFeltOf`, `logEvents` `src: 'panel'`).

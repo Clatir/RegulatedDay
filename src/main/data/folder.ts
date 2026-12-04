@@ -60,8 +60,8 @@ import { placeOf, type Pool } from '@shared/model/categories'
 import { dayFileFrom, lectureFrom, templateFrom, type DayFile, type LectureSeries, type PlanBlock, type Template } from '@shared/model/plan'
 import { MODULES, personName, RD_SCHEMA, rdFrom, type ModuleId, type WriteOnceField } from '@shared/model/rd'
 import { runningRequestOf } from '@shared/engineView'
-import { BAR_COST_AHEAD_MS, BAR_COST_AHEAD_TEXT, BAR_COST_GONE_TEXT, barCostAfter, CLICK_UNDO_MS, CLICK_UNDO_WRITE_MS, FELT_DAY_CLOSED_TEXT, FELT_GONE_TEXT, type BarCostClick, type BarCostResult, type BarFeltClick, type BarFeltResult, type RunningRequest } from '@shared/widget'
-import { feltRated } from '@shared/engine/feltAsk'
+import { BAR_COST_AHEAD_MS, BAR_COST_AHEAD_TEXT, BAR_COST_GONE_TEXT, barCostAfter, CLICK_UNDO_MS, CLICK_UNDO_WRITE_MS, FELT_DAY_CLOSED_TEXT, FELT_DAY_FROZEN_TEXT, FELT_GONE_TEXT, FELT_NO_ENERGY_TEXT, type BarCostClick, type BarCostResult, type BarFeltClick, type BarFeltResult, type RunningRequest } from '@shared/widget'
+import { feltAskFact, feltEndAt, feltRated } from '@shared/engine/feltAsk'
 import { barCostBasis, barCostOf, COST_DAY_GONE_TEXT } from '@shared/engine/costChange'
 import { requestFrom, type RequestRecord } from '@shared/model/requests'
 import { blockName, type Names } from '@shared/blockName'
@@ -2750,7 +2750,7 @@ export class DataFolder {
    * block of the day before the app's close interrupted runs no more for the bar either (D345). With what it counted: the day before chosen – its read
    * and its `barDay`, for the caller to take again.
    */
-  private async barActiveDay(now: number, request: string | null = null): Promise<{ day: string; read?: DayRead; bar?: BarDayWith; before?: AutoEvent[] }> {
+  private async barActiveDay(now: number, request: string | null = null): Promise<{ day: string; read?: DayRead; bar?: BarDayWith; before?: AutoEvent[]; beforeBar?: BarDayWith }> {
     const today = logicalDayOf(now)
     const yesterday = addDays(today, -1)
     const y = await this.log.readDay(yesterday).catch(() => null)
@@ -2759,7 +2759,7 @@ export class DataFolder {
     const bar = await this.barDay(yesterday, y, now, true)
     const t = timerNow(bar.state)
     // Today by the ends laid over the day before: what is written on today's bar writes them first (`writeOn`).
-    return (await this.holdsBefore(t, today)) ? { day: yesterday, read: y, bar } : { day: today, before: bar.laid }
+    return (await this.holdsBefore(t, today)) ? { day: yesterday, read: y, bar } : { day: today, before: bar.laid, beforeBar: bar }
   }
 
   /**
@@ -3016,6 +3016,9 @@ export class DataFolder {
       const now = this.clock.now()
       const at = Math.min(c.at, now)
       const { state, laid } = await this.barDay(c.day, read, now)
+      // The bar's and the panel's conditions (T5069): the energy module on, the day neither closed nor frozen, the block rated on the run.
+      if (!rdFrom(await this.recordView(paths.settings)).general.modules.energy) return { ok: false, why: FELT_NO_ENERGY_TEXT }
+      if (state.facts.frozen) return { ok: false, why: FELT_DAY_FROZEN_TEXT }
       if (state.facts.closed) return { ok: false, why: FELT_DAY_CLOSED_TEXT }
       if (!feltRated(state, c.block)) return { ok: false, why: FELT_GONE_TEXT }
       const draft: EventDraft = { day: c.day, dom: 'energy', k: 'block.felt', at, ids: [c.block], feel: c.feel, src: 'bar' }
@@ -3177,6 +3180,8 @@ export class DataFolder {
     carried: RunningRequest | null
     /** The day's file the day was counted from (D473: the routine's list it keeps, its ticks – the bar reads it once, T1115). */
     dayFile: DayFile | null
+    /** Today's bar: the day before when a block of it may have ended after 04:00 – „Jak poszło?” of a block through 04:00 (T5067); else null. */
+    feltBefore: { ctx: DayContext; state: DayState } | null
   }> {
     // The day before chosen – counted once, by the choice itself.
     const chosen = await this.barActiveDay(at)
@@ -3200,9 +3205,40 @@ export class DataFolder {
       // Today's log only for ranking the people: one not readable now never stops the bar.
       people: await this.topPeople(rd, today, day === today ? read.events : ((await this.log.readDay(today).catch(() => null))?.events ?? []), at),
       carried: day === today ? await this.carriedRequest(addDays(today, -1), rd) : null,
-      dayFile
+      dayFile,
+      feltBefore: day === today && rd.general.modules.energy ? await this.feltBefore(today, at, state, chosen.beforeBar) : null
     }
   }
+
+  /**
+   * „Jak poszło?” of the day before's block on today's bar (D911, T5067): the day before as the bar counts it (`barDay`) – only while a block of it may
+   * have ended after 04:00 later than today's question: a block ends by an event of its day, so none at or after 04:00 (and no end laid now) – nothing
+   * counted; today's question ended at or after the last of them – it wins anyway. Counted at most once a minute per read of the day before.
+   */
+  private async feltBefore(today: string, at: number, todayState: DayState, counted?: BarDayWith): Promise<{ ctx: DayContext; state: DayState } | null> {
+    const yesterday = addDays(today, -1)
+    if (counted) return { ctx: counted.ctx, state: counted.state }
+    const y = await this.log.readDay(yesterday).catch(() => null)
+    if (!y) return null
+    let last = Number.NEGATIVE_INFINITY
+    for (const e of y.events) {
+      const t = (e as { at?: unknown }).at
+      if (typeof t === 'number' && t > last) last = t
+    }
+    // Rounded to the minute (T412): an end at 03:59:30 counts from 04:00.
+    if (last < dayStart(today) - 30_000) return null
+    const own = feltAskFact(todayState)
+    if (own && feltEndAt(todayState, own) >= last) return null
+    const key = `${yesterday}|${y.events.length}|${last}|${Math.floor(at / 60_000)}`
+    if (this.feltBeforeMemo?.key !== key) {
+      const bar = await this.barDay(yesterday, y, at)
+      this.feltBeforeMemo = { key, day: { ctx: bar.ctx, state: bar.state } }
+    }
+    return this.feltBeforeMemo.day
+  }
+
+  /** `feltBefore` counted: the read of the day before and the minute it was counted for. */
+  private feltBeforeMemo: { key: string; day: { ctx: DayContext; state: DayState } } | null = null
 
   /**
    * „Prośba ▸” (D311): the people asked most often in the last 28 days (the starts of requests in the logs), never an

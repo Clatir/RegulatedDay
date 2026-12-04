@@ -352,9 +352,14 @@ export const FELT_RATE_LABEL = 'Oceń jednak'
 /** The row of the block's panel (D911) and, beside an answer given in the bar, „z paska HH:MM”. */
 export const FELT_PANEL_TEXT = 'Jak poszło?'
 export const feltFromBarText = (clock: string): string => `z paska ${clock}`
-/** Why the bar's answer wrote nothing (said after „Nie zapisano: ”): the day closed meanwhile (the ritual), or the block runs again / its end taken back. */
+/**
+ * Why the bar's answer wrote nothing (said after „Nie zapisano: ”, T5062, T5069): the day closed meanwhile (the ritual), the block runs again / its end
+ * taken back, the day frozen, the energy module off.
+ */
 export const FELT_DAY_CLOSED_TEXT = 'ten dzień jest już zamknięty'
 export const FELT_GONE_TEXT = 'ten blok nie jest już skończony'
+export const FELT_DAY_FROZEN_TEXT = 'ten dzień jest już zamrożony'
+export const FELT_NO_ENERGY_TEXT = 'moduł „Energia i sygnały” jest wyłączony'
 
 /** An answer of the bar's „Jak poszło?” as the folder judges it in its turn (D911): the bar's day, the block, the answer, the bar's clock. */
 export interface BarFeltClick {
