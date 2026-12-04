@@ -59,7 +59,7 @@ Wzorzec: FI `src/mobile/` @ adfd8dd (T4000); pliki z FI mają `// adapted from F
   `main.tsx` montuje ekrany przed `startPhone` (`RD_PHONE_BOOT_OK` po pierwszym pokazaniu, T4184), `phone.ts` (fazy, D811 –
   `findDataFolders` i potwierdzenie), `platform.ts` (Capacitor / atrapy `__RD_PHONE_TEST__`, `__RD_NOTICES__`),
   `app/` (`Connect`, `Shell` – `App` w `CompactContext`, `PhoneSettings`); style `app/phone.css` (`@source` renderera). Logowanie, wylogowanie, start nieudany,
-  wtyczka `RdNative`, podpis AltStore – `telefon-logowanie.md`.
+  wtyczka `RdNative`, podpis AltStore – `telefon-logowanie.md`; własna aktualizacja ekranów (D833) – `telefon-aktualizacje.md`.
 - Powłoka i „Dziś” (TEL4, D813, T4200–T4249): `app/Shell.tsx` – dolne menu **Dziś · Tydzień · + · Sprawy · Szukaj · Więcej** (`phone-nav-*`; ≥ 44 px, `env(safe-area-inset-bottom)`, aktywna
   pozycja `aria-current`; „Dziś” dotknięte na „Dziś” przy oknie na wierzchu = `openDay(null)`; ekran, który okno już pokazuje, z „Więcej”/„Telefon” tylko przynosi
   okno – bez `navigate`: dzień, szkic, `from` i `pick` zostają, T4369), „+” = arkusz szybkiego wpisu z dołu (`QuickApp onSaved/onDone` – ten sam `quickAdd` co okno „Do skrzynki”; zapis zamyka
