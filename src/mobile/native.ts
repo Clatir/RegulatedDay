@@ -18,7 +18,7 @@ export interface RdNativePlugin {
   webState(): Promise<unknown>
   webCheck(): Promise<{ manifest?: { version: string; minNative: string; size: number; sha256: string } | null; error?: string | null }>
   webInstall(o: { version: string }): Promise<{ installed?: string | null; refused?: string | null; error?: string | null }>
-  webBoot(o: { stage: 'mounted' | 'started' | 'failed' }): Promise<{ reloading?: boolean | null }>
+  webBoot(o: { stage: 'mounted' | 'started' | 'failed'; page?: string }): Promise<{ reloading?: boolean | null }>
   webSetAuto(o: { on: boolean }): Promise<void>
 }
 

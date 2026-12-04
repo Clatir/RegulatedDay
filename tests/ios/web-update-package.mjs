@@ -24,6 +24,11 @@ if (cmd === 'keys') {
   const work = mkdtempSync(join(tmpdir(), 'rd-web-e2e-'))
   cpSync(publicDir, work, { recursive: true })
   writeFileSync(join(work, 'rd-web.json'), JSON.stringify({ version }))
+  // The page names itself by the version in its index.html (T4524) – the copy's, as a build of that version writes it.
+  const html = readFileSync(join(work, 'index.html'), 'utf8')
+  const named = html.replace(/<meta name="rd-web-version" content="[^"]*"/, `<meta name="rd-web-version" content="${version}"`)
+  if (named === html) throw new Error('index.html bez <meta name="rd-web-version"> – zbuduj ekrany telefonu na nowo')
+  writeFileSync(join(work, 'index.html'), named)
   if (broken) writeFileSync(join(work, 'index.html'), '<!doctype html><html><body>Ta wersja nie startuje (test powrotu).</body></html>')
   const zip = packDir(work)
   rmSync(work, { recursive: true, force: true })

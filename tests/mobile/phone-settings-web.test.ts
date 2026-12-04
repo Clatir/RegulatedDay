@@ -11,7 +11,7 @@ import { PhoneSettings } from '../../src/mobile/app/PhoneSettings'
 import { startWebUpdate, useWebUpdate, type WebNativeState } from '../../src/mobile/webUpdate'
 
 const host = { computerId: 'iphone-a1b2c3', notifyOn: true, appVersion: '1.51.0', signingExpiry: null, phoneOut: { on: () => () => undefined }, setNotify: async () => undefined, refreshNoticePermission: () => undefined }
-const base: WebNativeState = { enabled: true, test: false, auto: true, native: '1.50.0', builtin: '1.50.0', running: '1.51.0', current: '1.51.0', trial: null, bad: [], failed: null }
+const base: WebNativeState = { enabled: true, test: false, auto: true, native: '1.50.0', builtin: '1.50.0', running: '1.51.0', current: '1.51.0', trial: null, suspect: null, bad: [], failed: null }
 
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true

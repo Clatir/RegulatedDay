@@ -102,6 +102,10 @@ for name in ["../\u{301}x.js", "assets/\u{301}/../../evil.js", "a/b/żółć.txt
 }
 check(RdWebPath.key("Assets/X.js") == RdWebPath.key("assets/x.JS"), "one file whatever the case of A–Z")
 check(RdWebPath.key("e\u{301}.txt") != RdWebPath.key("\u{e9}.txt"), "names compared by bytes, never by canonical equality")
+// T4527: the zip's own bytes – a BOM a decoder would drop, a lone continuation byte it would refuse or mend: not ASCII, as in the scripts.
+check(RdWebPath.unsafe([0xEF, 0xBB, 0xBF] + Array("index.html".utf8)) == "not ASCII", "a BOM before the name – refused on the bytes")
+check(RdWebPath.unsafe([0x61, 0x80, 0x2E, 0x6A, 0x73]) == "not ASCII", "no UTF-8 – refused on the bytes")
+check(RdWebPath.key([0x41, 0x2F, 0x62]) == [0x61, 0x2F, 0x62], "the key of the bytes – A–Z as a–z")
 for name in ["index.html", "assets/index-AbC.js", ".well-known/x", "a/b/a b~1.txt", "a/..b/c.."] {
     check(RdWebPath.unsafe(name) == nil, "a safe name: \(name)")
 }
@@ -195,6 +199,33 @@ do {
 }
 
 do {
+    // T4526: not to blame three times – bad after all; never a launch after launch of a trial and its way back.
+    var s = RdWebState().installed(b51)
+    for _ in 0..<2 {
+        s = s.launch(builtin: "1.50.0", native: "1.50.0", has: all).state
+        s = s.failedStart(b51)!.state
+        s = s.failedStart(nil)!.state
+    }
+    check(s.trial == b51 && s.bad.isEmpty && s.excused == 2, "twice not to blame – a trial still")
+    let encoded = try? JSONEncoder().encode(s)
+    check(encoded.flatMap { try? JSONDecoder().decode(RdWebState.self, from: $0) }?.excused == 2, "the count kept across launches")
+    s = s.launch(builtin: "1.50.0", native: "1.50.0", has: all).state
+    s = s.failedStart(b51)!.state
+    let third = s.failedStart(nil)
+    check(third?.reload == false && third?.state.bad == ["1.51.0"] && third?.state.failed == "1.51.0", "the third time – bad, said once")
+    check(third?.state.trial == nil && third?.state.suspect == nil && third?.state.excused == 0, "nothing of it left to try")
+    // A trial kept or a new one – counted from 0.
+    var kept = RdWebState().installed(b51)
+    kept = kept.launch(builtin: "1.50.0", native: "1.50.0", has: all).state
+    kept = kept.failedStart(b51)!.state.failedStart(nil)!.state
+    kept = kept.launch(builtin: "1.50.0", native: "1.50.0", has: all).state
+    check(kept.started(b51)?.excused == 0, "kept – the count goes")
+    check(kept.installed(RdWebBundle(version: "1.51.1", minNative: "1.50.0")).excused == 0, "a new trial – from 0")
+    let old = try? JSONDecoder().decode(RdWebState.self, from: Data("{\"auto\":true,\"bad\":[]}".utf8))
+    check(old?.excused == 0, "a state written before the count – 0")
+}
+
+do {
     // T4515: the first screen of a trial is waited for only on the screen – time in the background does not count.
     var w = RdWatch(limit: 20)
     check(w.left(0) == nil, "not on the screen yet – nothing to wait for")
@@ -219,10 +250,12 @@ do {
     try runStore.save(first)
     var now = 0.0
     var reloaded: [String] = []
+    var pauses = 0
     let make = { () -> RdWeb in
-        let w = RdWeb(store: runStore, native: "1.50.0", builtin: "1.50.0", builtinDir: root, environment: [:])
+        let w = RdWeb(store: runStore, native: "1.50.0", builtin: "1.50.0", builtinDir: root, environment: [:], pause: { pauses += 1 })
         w.clock = { now }
-        w.reload = { reloaded.append($0.lastPathComponent) }
+        // Kept on the update's queue (T4531).
+        w.setReload { reloaded.append($0.lastPathComponent) }
         return w
     }
     // A trial on the screen 5 s, 10 min in the background, back: no failure before 20 s on the screen.
@@ -240,11 +273,22 @@ do {
     now = 621
     web.watchFired()
     check(runStore.load().suspect == b51 && reloaded == ["1.50.5"], "20 s on the screen without a first screen – back to the last good one")
+    // T4524: the trial's page, late (its start had come before the reload took it away) – never the verdict on the last good one.
+    check(web.boot("failed", page: "1.51.0") == false && runStore.load().suspect == b51 && runStore.load().trial == nil, "a late failure of the trial's page – ignored")
+    _ = web.boot("started", page: "1.51.0")
+    check(runStore.load().suspect == b51 && runStore.load().bad.isEmpty, "a late start of the trial's page – ignored")
+    _ = web.boot("started", page: nil)
+    check(runStore.load().suspect == b51 && runStore.load().bad.isEmpty, "a signal with no page – ignored")
+    check(reloaded == ["1.50.5"], "nothing reloaded by a late signal")
+    // T4528: the suspect is said to the web app – for its choice a trial still.
+    check((web.snapshot()["suspect"] as? String) == "1.51.0", "the suspect in the state for the web app")
     // A write that fails (a folder where state.json goes): the step stays in memory and is written at the next call (T4516).
     let blocker = runStore.stateFile.appendingPathComponent("x")
     try? FileManager.default.removeItem(at: runStore.stateFile)
     try FileManager.default.createDirectory(at: blocker, withIntermediateDirectories: true, attributes: nil)
-    _ = web.boot("started")
+    let paused = pauses
+    _ = web.boot("started", page: "1.50.5")
+    check(pauses - paused == 2, "a failed write – three tries with a pause between them (T4529)")
     check(web.setAuto(false) == false && (web.snapshot()["auto"] as? Bool) == true, "the switch not written – it stays as it was")
     try FileManager.default.removeItem(at: runStore.stateFile)
     _ = web.snapshot()
@@ -259,7 +303,7 @@ do {
     _ = web.launchDirectory()
     try? FileManager.default.removeItem(at: runStore.stateFile)
     try FileManager.default.createDirectory(at: blocker, withIntermediateDirectories: true, attributes: nil)
-    _ = web.boot("started")
+    _ = web.boot("started", page: "1.51.0")
     try FileManager.default.removeItem(at: runStore.stateFile)
     _ = web.snapshot()
     check(runStore.load().current == b51 && runStore.load().trial == nil, "the start written at the next call")

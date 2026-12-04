@@ -73,6 +73,11 @@ wait_for l2 'RD_WEB_LAUNCH 99.0.0'
 wait_for l2 'RD_WEB_STARTED 99.0.0'
 # The kept version's own check downloads the next one (it never starts).
 wait_for l2 'RD_WEB_INSTALLED 99.0.1'
+# Every page named itself by its index.html's version (T4524): no signal of the built-in one or of 99.0.0 taken for another's.
+if saw l1 'RD_WEB_STALE_SIGNAL' || saw l2 'RD_WEB_STALE_SIGNAL'; then
+  echo "::error::Sygnał startu strony nie został rozpoznany (wersja w index.html inna niż wczytana)."
+  exit 1
+fi
 stop
 
 # 2. Its trial launch killed before any start (`RD_WEB_LAUNCH` is printed once the launch is noted on the disk): the next launch goes back

@@ -23,7 +23,8 @@ class RdBridgeViewController: CAPBridgeViewController {
 
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(RdNativePlugin())
-        RdWeb.shared.reload = { [weak self] dir in
+        // Kept on the update's own queue (T4531) – read there when a start fails.
+        RdWeb.shared.setReload { [weak self] dir in
             self?.setServerBasePath(path: dir.path)
         }
     }
@@ -185,7 +186,8 @@ public class RdNativePlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func webBoot(_ call: CAPPluginCall) {
         let stage = call.getString("stage") ?? ""
-        call.resolve(["reloading": RdWeb.shared.boot(stage)])
+        // The web app that sends it (its index.html's version, T4524): a late signal of a page reloaded away from is ignored.
+        call.resolve(["reloading": RdWeb.shared.boot(stage, page: call.getString("page"))])
     }
 
     @objc func webSetAuto(_ call: CAPPluginCall) {

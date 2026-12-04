@@ -47,12 +47,16 @@ struct RdWebState: Codable, Equatable {
     /// A trial whose start failed (or never came): the page went back to the last good web app, whose start says whose fault it was
     /// (T4514) – it starts: the trial is bad; it fails too: the phone's data or storage failed, not the trial (tried again later).
     var suspect: RdWebBundle?
+    /// How many times this trial was found not to blame (the last good one failed too, T4514): at `excusesMax` it is bad after all (T4526)
+    /// – never a launch after launch of a trial and its way back. A new trial, a kept one or a bad one – from 0.
+    var excused = 0
     /// Versions that did not start – never taken again.
     var bad: [String] = []
     /// The trial given up in this launch (said to the web app).
     var failed: String?
 
     static let badKept = 20
+    static let excusesMax = 3
 
     init() {}
 
@@ -64,6 +68,7 @@ struct RdWebState: Codable, Equatable {
         trial = try c.decodeIfPresent(RdWebBundle.self, forKey: .trial)
         trialLaunched = try c.decodeIfPresent(Bool.self, forKey: .trialLaunched) ?? false
         suspect = try c.decodeIfPresent(RdWebBundle.self, forKey: .suspect)
+        excused = try c.decodeIfPresent(Int.self, forKey: .excused) ?? 0
         bad = try c.decodeIfPresent([String].self, forKey: .bad) ?? []
         failed = try c.decodeIfPresent(String.self, forKey: .failed)
     }
@@ -143,13 +148,21 @@ struct RdWebState: Codable, Equatable {
             s.current = t
             s.trial = nil
             s.trialLaunched = false
+            s.excused = 0
             return s
         }
         guard let gone = suspect, gone != running else { return nil }
-        if !s.bad.contains(gone.version) { s.bad.append(gone.version) }
-        if s.bad.count > RdWebState.badKept { s.bad.removeFirst(s.bad.count - RdWebState.badKept) }
-        s.failed = gone.version
         s.suspect = nil
+        return s.condemned(gone.version)
+    }
+
+    /// A version that did not start: bad – never taken again – and said once.
+    private func condemned(_ version: String) -> RdWebState {
+        var s = self
+        if !s.bad.contains(version) { s.bad.append(version) }
+        if s.bad.count > RdWebState.badKept { s.bad.removeFirst(s.bad.count - RdWebState.badKept) }
+        s.failed = version
+        s.excused = 0
         return s
     }
 
@@ -164,9 +177,12 @@ struct RdWebState: Codable, Equatable {
         }
         guard let t = suspect, t != running else { return nil }
         var s = self
+        s.suspect = nil
+        s.excused += 1
+        // Not to blame three times (T4526): bad after all.
+        if s.excused >= RdWebState.excusesMax { return (s.condemned(t.version), false) }
         s.trial = t
         s.trialLaunched = false
-        s.suspect = nil
         return (s, false)
     }
 
@@ -188,6 +204,7 @@ struct RdWebState: Codable, Equatable {
         s.trial = b
         s.trialLaunched = false
         s.suspect = nil
+        s.excused = 0
         s.previous = nil
         return s
     }

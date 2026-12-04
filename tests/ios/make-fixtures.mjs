@@ -45,8 +45,8 @@ const bad = (name, data) => {
   evil.push(name)
 }
 // The last ones (T4517): a combining mark after „/” (one Swift character with the slash – a split by characters missed the „..”), letters
-// outside ASCII, a decomposed „é”.
-const names = ['../evil.js', 'assets/../../evil.js', './index.html', '/etc/passwd', 'C:/evil.js', 'assets\\..\\evil.js', 'assets//x.js', 'assets/', 'a\u0000b.js', '../\u0301x.js', 'assets/\u0301/../../evil.js', 'assets/żółć.txt', 'e\u0301.txt']
+// outside ASCII, a decomposed „é”; a BOM before the name (T4527: a decoder drops it – the name is checked on its own bytes).
+const names = ['../evil.js', 'assets/../../evil.js', './index.html', '/etc/passwd', 'C:/evil.js', 'assets\\..\\evil.js', 'assets//x.js', 'assets/', 'a\u0000b.js', '../\u0301x.js', 'assets/\u0301/../../evil.js', 'assets/żółć.txt', 'e\u0301.txt', '\uFEFFevil.js', '\uFEFFindex.html']
 names.forEach((raw, i) => bad(`evil-name-${i}.zip`, zipFiles([{ name: 'index.html', data: 'ok' }, { name: 'x', rawName: raw, data: 'zło' }])))
 bad('evil-repeated.zip', zipFiles([{ name: 'a.js', data: '1' }, { name: 'A.js', data: '2' }]))
 bad('evil-nfc-nfd.zip', zipFiles([{ name: 'x', rawName: '\u00e9.txt', data: '1' }, { name: 'y', rawName: 'e\u0301.txt', data: '2' }]))

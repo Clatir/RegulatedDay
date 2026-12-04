@@ -26,6 +26,8 @@ export interface WebNativeState {
   current: string | null
   /** Downloaded, waiting for the next launch. */
   trial: string | null
+  /** A trial that did not start, waiting for the last good one's start to judge it (T4514) – for the choice, a trial still (T4528). */
+  suspect: string | null
   /** Versions that did not start here – never downloaded again. */
   bad: string[]
   /** The version this launch gave up (it did not start) – said in the settings. */
@@ -52,8 +54,12 @@ export interface WebUpdateNative {
   check(): Promise<WebCheck>
   /** The version of the last manifest checked: downloaded, checked, unpacked – the next launch tries it. */
   install(version: string): Promise<WebInstall>
-  /** `mounted` – the first screen is up (no in-session roll back); `started` – the start reached a phase (a trial is kept); `failed` – it did not. */
-  boot(stage: BootStage): Promise<{ reloading?: boolean }>
+  /**
+   * `mounted` – the first screen is up (no in-session roll back); `started` – the start reached a phase (a trial is kept); `failed` – it did
+   * not. `page` – the web app that sends it (`pageVersion`): the native part takes a signal only from the web app it loaded last – a late
+   * one of a page it reloaded away from, or one with no version, is ignored (T4524).
+   */
+  boot(stage: BootStage, page?: string): Promise<{ reloading?: boolean }>
   setAuto(on: boolean): Promise<void>
 }
 
@@ -75,8 +81,8 @@ export function decide(m: WebManifestInfo, s: WebNativeState): WebDecision {
   if (!s.enabled || !s.auto) return 'off'
   if (compareVersions(m.version, m.version) == null || compareVersions(m.minNative, m.minNative) == null) return 'unknown'
   if (s.bad.includes(m.version)) return 'bad'
-  if (s.trial === m.version) return 'pending'
-  for (const have of [s.builtin, s.current, s.trial]) {
+  if (s.trial === m.version || s.suspect === m.version) return 'pending'
+  for (const have of [s.builtin, s.current, s.trial, s.suspect]) {
     if (have == null) continue
     const c = compareVersions(m.version, have)
     if (c == null || c <= 0) return 'current'
@@ -119,10 +125,11 @@ export function webStateFrom(raw: unknown): WebNativeState {
     strOrNull(o.running ?? null) &&
     strOrNull(o.current ?? null) &&
     strOrNull(o.trial ?? null) &&
+    strOrNull(o.suspect ?? null) &&
     strOrNull(o.failed ?? null) &&
     Array.isArray(o.bad) &&
     o.bad.every(str)
-  if (!ok) return { enabled: false, test: false, auto: false, native: str(o.native) ? o.native : '', builtin: str(o.builtin) ? o.builtin : '', running: null, current: null, trial: null, bad: [], failed: null }
+  if (!ok) return { enabled: false, test: false, auto: false, native: str(o.native) ? o.native : '', builtin: str(o.builtin) ? o.builtin : '', running: null, current: null, trial: null, suspect: null, bad: [], failed: null }
   return {
     enabled: o.enabled as boolean,
     test: o.test === true,
@@ -132,6 +139,7 @@ export function webStateFrom(raw: unknown): WebNativeState {
     running: (o.running as string | null | undefined) ?? null,
     current: (o.current as string | null | undefined) ?? null,
     trial: (o.trial as string | null | undefined) ?? null,
+    suspect: (o.suspect as string | null | undefined) ?? null,
     bad: [...(o.bad as string[])],
     failed: (o.failed as string | null | undefined) ?? null
   }
@@ -204,6 +212,8 @@ export interface WebUpdateStart {
   /** A dymek on the screens. */
   notify(text: string): void
   now?: () => number
+  /** This page's web app (`pageVersion`) – the native part ignores a late signal of a page it reloaded away from (T4524). */
+  page?: string
 }
 
 interface Ctx {
@@ -212,6 +222,8 @@ interface Ctx {
   notify(text: string): void
   now(): number
   started: boolean
+  /** This page's web app (`pageVersion`): every signal names it (T4524). */
+  page: string | undefined
 }
 
 let ctx: Ctx | null = null
@@ -271,19 +283,19 @@ const PACKAGE_FAULTS = new Set(['package', 'signature'])
  */
 export function startWebUpdate(o: WebUpdateStart): void {
   if (!o.web) return
-  const c: Ctx = { web: o.web, kv: o.kv, notify: o.notify, now: o.now ?? Date.now, started: false }
+  const web = o.web
+  const c: Ctx = { web, kv: o.kv, notify: o.notify, now: o.now ?? Date.now, started: false, page: o.page }
   ctx = c
   running = null
-  void c.web.boot('mounted').catch(warn('sygnał startu ekranów nie dotarł'))
-  void refresh(c).then((native) => {
-    // A new version that did not start (this launch went back to the last good one): said once, in the settings.
-    if (native?.failed && ctx === c) useWebUpdate.setState({ status: { kind: 'bad', version: native.failed } })
-  })
+  void web.boot('mounted', c.page).catch(warn('sygnał startu ekranów nie dotarł'))
+  void refresh(c).then((native) => sayFailed(c, native))
   o.watchPhase((phase) => {
     if (c.started || phase === 'starting' || phase === 'failed') return
     c.started = true
     void (async () => {
-      await c.web.boot('started').catch(warn('sygnał udanego startu nie dotarł'))
+      await web.boot('started', c.page).catch(warn('sygnał udanego startu nie dotarł'))
+      // The last good one's start is the verdict on a version that did not start (T4514): said now, whether a check is due or not (T4523).
+      sayFailed(c, await refresh(c))
       await checkWebUpdate(false)
     })()
   })
@@ -292,16 +304,30 @@ export function startWebUpdate(o: WebUpdateStart): void {
   })
 }
 
+/** A new version that did not start (this launch went back to the last good one): said in the settings. */
+function sayFailed(c: Ctx, native: WebNativeState | null): void {
+  if (native?.failed && ctx === c) useWebUpdate.setState({ status: { kind: 'bad', version: native.failed } })
+}
+
 /** The start failed (D852): true – the native part goes back to the last good web app and reloads the page (no screen of the failure here). */
 export async function webBootFailed(): Promise<boolean> {
   const c = ctx
   if (!c) return false
   try {
-    return (await c.web.boot('failed')).reloading === true
+    return (await c.web.boot('failed', c.page)).reloading === true
   } catch (e) {
     console.warn('sygnał nieudanego startu nie dotarł', e)
     return false
   }
+}
+
+/**
+ * This page's web app (T4524): the version its build wrote into its own `index.html` (beside `rd-web.json`, vite.mobile.config.mts) – read
+ * from this document, never from a file or the native part, which may already be the next web app's after a reload.
+ */
+export function pageVersion(doc: Document = document): string | undefined {
+  const v = doc.querySelector('meta[name="rd-web-version"]')?.getAttribute('content')
+  return v || undefined
 }
 
 /**
@@ -414,7 +440,7 @@ export function webUpdateOver(plugin: {
   webState(): Promise<unknown>
   webCheck(): Promise<{ manifest?: WebManifestInfo | null; error?: string | null }>
   webInstall(o: { version: string }): Promise<{ installed?: string | null; refused?: string | null; error?: string | null }>
-  webBoot(o: { stage: BootStage }): Promise<{ reloading?: boolean | null }>
+  webBoot(o: { stage: BootStage; page?: string }): Promise<{ reloading?: boolean | null }>
   webSetAuto(o: { on: boolean }): Promise<void>
 }): WebUpdateNative {
   return {
@@ -432,7 +458,7 @@ export function webUpdateOver(plugin: {
       if (r.refused) return { refused: r.refused }
       return { error: r.error ?? 'package' }
     },
-    boot: async (stage) => ({ reloading: (await plugin.webBoot({ stage })).reloading === true }),
+    boot: async (stage, page) => ({ reloading: (await plugin.webBoot(page ? { stage, page } : { stage })).reloading === true }),
     setAuto: (on) => plugin.webSetAuto({ on })
   }
 }

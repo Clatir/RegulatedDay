@@ -61,6 +61,14 @@ export function unsafeName(name) {
   return null
 }
 
+/** `unsafeName` of a zip entry's own bytes (T4527) – `RdWebPath.unsafe` of the phone: the same checks in the same order. */
+export function unsafeNameBytes(bytes) {
+  if (!bytes.length) return 'empty'
+  if (bytes.length > MAX_NAME_BYTES) return 'too long'
+  if (bytes.some((c) => c >= 0x80)) return 'not ASCII'
+  return unsafeName(Buffer.from(bytes).toString('latin1'))
+}
+
 /** Every file under `dir` – relative names with „/”, sorted (the zip's order). */
 export function listFiles(dir) {
   const out = []
@@ -197,8 +205,10 @@ export function readZip(zip) {
     if (csize === 0xffffffff || size === 0xffffffff || local === 0xffffffff) throw bad('zip64')
     if (p + 46 + nlen + elen + clen > eocd) throw bad('directory entry past the directory')
     const nameBytes = b.subarray(p + 46, p + 46 + nlen)
-    const name = new TextDecoder('utf-8', { fatal: true }).decode(nameBytes, { stream: false })
-    const why = unsafeName(name)
+    // The rules on the zip's own bytes, as the phone does (T4527): a decoder drops a leading BOM and refuses a broken sequence – the name
+    // checked would not be the name written. ASCII by then: the name is its bytes.
+    const why = unsafeNameBytes(nameBytes)
+    const name = new TextDecoder('utf-8', { ignoreBOM: true }).decode(nameBytes)
     if (why) throw bad(`unsafe name ${JSON.stringify(name)} (${why})`)
     const key = name.toLowerCase()
     if (seen.has(key)) throw bad(`repeated name ${JSON.stringify(name)}`)

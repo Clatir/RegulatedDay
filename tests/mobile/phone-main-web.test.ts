@@ -1,25 +1,29 @@
 // @vitest-environment jsdom
 // The phone's start with its own update (D833, `src/mobile/main.tsx`): the first screen up – `mounted`; a start that failed on a new web
 // app's trial launch – the native part goes back to the last good one and reloads the page: no failure's screen (nor its count, D890) for
-// a version that is not kept; any other failed start – its screen as before (D852).
+// a version that is not kept; any other failed start – its screen as before (D852). A copy read too slowly (`SlowLoadError`, T4821) is
+// no failure of the version (T4525): its screen („Spróbuj ponownie”) on the spot, no signal – the trial has no verdict.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const calls: string[] = []
 let reloading = false
+let slow = false
 const mount = vi.fn()
+class SlowTest extends Error {}
 const startPhone = vi.fn(async () => {
-  throw new Error('IndexedDB: kopia folderu nieczytelna')
+  throw slow ? new SlowTest('IndexedDB: kopia folderu nie wczytała się w ciągu minuty') : new Error('IndexedDB: kopia folderu nieczytelna')
 })
 const startFailed = vi.fn(async () => undefined)
+const slowStart = (e: unknown) => e instanceof SlowTest
 
 vi.mock('../../src/mobile/globals', () => ({}))
 const kv = { get: async () => null, set: async () => undefined, remove: async () => undefined }
 const web = {
-  state: async () => ({ enabled: true, test: false, auto: true, native: '1.50.0', builtin: '1.50.0', running: '1.51.0', current: null, trial: '1.51.0', bad: [], failed: null }),
+  state: async () => ({ enabled: true, test: false, auto: true, native: '1.50.0', builtin: '1.50.0', running: '1.51.0', current: null, trial: '1.51.0', suspect: null, bad: [], failed: null }),
   check: async () => ({ error: 'network' }),
   install: async () => ({ error: 'network' }),
-  boot: async (stage: string) => {
-    calls.push(stage)
+  boot: async (stage: string, page?: string) => {
+    calls.push(`${stage} ${page}`)
     return stage === 'failed' ? { reloading } : {}
   },
   setAuto: async () => undefined
@@ -31,15 +35,19 @@ vi.mock('../../src/mobile/host/host', () => ({ PhoneHost: class { api = {} } }))
 vi.mock('../../src/mobile/hostRef', () => ({ setPhoneHost: () => undefined }))
 vi.mock('../../src/mobile/banners', () => ({ loadBanners: async () => undefined }))
 vi.mock('../../src/mobile/textSize', () => ({ loadTextSize: async () => undefined }))
-vi.mock('../../src/mobile/phone', () => ({ startPhone, startFailed, usePhone: { getState: () => ({ phase: 'starting' }), subscribe: () => () => undefined } }))
+vi.mock('../../src/mobile/phone', () => ({ startPhone, startFailed, slowStart, usePhone: { getState: () => ({ phase: 'starting' }), subscribe: () => () => undefined } }))
 vi.mock('../../src/mobile/app/PhoneApp', () => ({ mount }))
 
 beforeEach(() => {
   vi.resetModules()
   calls.length = 0
+  slow = false
   startFailed.mockClear()
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   ;(window as { __RD_PHONE_TEST__?: { notes: string } }).__RD_PHONE_TEST__ = { notes: '' }
+  // This page's web app, as its build writes it into index.html (T4524).
+  document.head.innerHTML = '<meta name="rd-web-version" content="1.51.0">'
 })
 
 describe('start telefonu z aktualizacją ekranów (D833)', () => {
@@ -47,7 +55,8 @@ describe('start telefonu z aktualizacją ekranów (D833)', () => {
     reloading = true
     // The start's whole course awaited – never a fixed wait.
     await (await import('../../src/mobile/main')).booted
-    expect(calls).toEqual(['mounted', 'failed'])
+    // Every signal names the page that sends it (T4524).
+    expect(calls).toEqual(['mounted 1.51.0', 'failed 1.51.0'])
     expect(startFailed).not.toHaveBeenCalled()
   })
 
@@ -55,6 +64,14 @@ describe('start telefonu z aktualizacją ekranów (D833)', () => {
     reloading = false
     await (await import('../../src/mobile/main')).booted
     expect(startFailed).toHaveBeenCalledTimes(1)
-    expect(calls).toEqual(['mounted', 'failed'])
+    expect(calls).toEqual(['mounted 1.51.0', 'failed 1.51.0'])
+  })
+
+  it('kopia czytana za wolno (SlowLoadError) – ekran „Spróbuj ponownie” na miejscu, bez sygnału porażki i bez przeładowania (T4525)', async () => {
+    reloading = true
+    slow = true
+    await (await import('../../src/mobile/main')).booted
+    expect(calls).toEqual(['mounted 1.51.0'])
+    expect(startFailed).toHaveBeenCalledTimes(1)
   })
 })

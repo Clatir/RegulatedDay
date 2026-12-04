@@ -26,15 +26,17 @@ Telefon pobiera nową wersję części webowej (ekrany, `out/mobile`) z wydania 
   CLI `scripts/phone-web.mjs` (`pack`, `sign`, `verify`, `min-native`); para kluczy `scripts/phone-web-keys.mjs`.
 - **Telefon, JS:** `src/mobile/webUpdate.ts` – `decide` (wybór paczki), `checkDue` (co 6 h, po błędzie 30 min, „Sprawdź teraz”
   zawsze), `startWebUpdate` (sygnały startu, sprawdzanie przy starcie i powrocie na ekran), stan `useWebUpdate`, teksty.
-  `main.tsx` woła `startWebUpdate` po `mount()`, a w `catch` najpierw `webBootFailed()`. Ustawienia: `app/WebUpdateSection.tsx`
+  `main.tsx` woła `startWebUpdate` po `mount()` (z `page: pageVersion()`), a w `catch` najpierw `webBootFailed()` – poza `slowStart(e)`
+  (T4525: kopia czytana za wolno to sprawa pamięci, nie wersji – ekran „Spróbuj ponownie” na miejscu, bez sygnału i werdyktu). Ustawienia: `app/WebUpdateSection.tsx`
   (`phone-web-*`, wstawione w `PhoneSettings` jednym wierszem). Metody wtyczki: `web*` w `native.ts` i `RdNative.swift`.
 - **Telefon, Swift:** `RdWebState.swift` – czysta maszyna stanów (`launch`, `started`, `failedStart`, `refusal`, `installed`),
   `RdWebBundles.swift` – klucz (`RdWebKey`), adresy (`RdWebSource`), manifest i podpis (CryptoKit), zip, zapis (`RdWebStore`,
   `Library/NoCloud/rd-web/`: `bundles/<wersja>/`, `state.json`), `RdWeb` (pobieranie, instalacja, strażnik startu).
   `RdNative.swift`: `RdBridgeViewController.instanceDescriptor()` ustawia `appLocation` (pobrana albo wbudowana), `capacitorDidLoad`
-  daje `reload` (`setServerBasePath`), `viewDidLoad` – `watchTrial(active:)` i powiadomienia pierwszego planu.
+  daje `setReload` (`setServerBasePath`; trzymane i czytane na kolejce `RdWeb`, T4531), `viewDidLoad` – `watchTrial(active:)` i powiadomienia pierwszego planu.
 - **Wersje:** wersja natywna = `CFBundleShortVersionString` (`MARKETING_VERSION` = `package.json` w CI); wersja wbudowanych ekranów =
-  `public/rd-web.json` (wtyczka `versionFilePlugin` w `vite.mobile.config.mts`; brak pliku – wersja natywna).
+  `public/rd-web.json` (wtyczka `versionFilePlugin` w `vite.mobile.config.mts`; brak pliku – wersja natywna). Ta sama wtyczka wpisuje
+  `<meta name="rd-web-version">` do `index.html` – strona przedstawia się nią w sygnałach startu (T4524).
 
 ## Zasoby wydania i podpis (T4500, T4512)
 - `v<wersja>`: `Regulated-Day-web.zip` (zip `ios/App/App/public` po `cap sync`, z `cordova*.js`) i `phone-web.json`
@@ -56,7 +58,7 @@ Telefon pobiera nową wersję części webowej (ekrany, `out/mobile`) z wydania 
   inne wtyczki natywne) nie zmienia odcisku – wtedy dołóż ją do `nativeFingerprint`.
 - Telefon z wersją natywną < `minNative` nie pobiera; pokazuje „Nowa wersja X wymaga aktualizacji w AltStore (My Apps → Update)”.
 
-## Wybór przy starcie i droga powrotu (T4504–T4506, T4514–T4516)
+## Wybór przy starcie i droga powrotu (T4504–T4506, T4514–T4516, T4523–T4529)
 - `launch`: pobrane ≤ wersja wbudowana albo bez pełnego folderu – zapomniane (nowsze `.ipa` z AltStore wygrywa, T4506); przełącznik
   „Aktualizuj automatycznie” wyłączony – wbudowana (pobrane zostają, T4509); próba (`trial`) uruchomiona wcześniej bez potwierdzenia
   startu – podejrzana (`suspect`) i ostatnia dobra; podejrzana bez werdyktu (zamknięta w trakcie startu ostatniej dobrej) – znowu
@@ -65,14 +67,22 @@ Telefon pobiera nową wersję części webowej (ekrany, `out/mobile`) z wydania 
 - **Werdykt (T4514):** próba, której start się nie udał (zgłoszenie, brak pierwszego ekranu, zabita), jest tylko podejrzana – `bad`
   dopiero, gdy ten sam start na ostatniej dobrej (albo wbudowanej) się uda (`started`). Ostatnia dobra też nie wstaje (`failed`) –
   winne dane albo pamięć telefonu (`SlowLoadError` T4821, pęk kluczy, IndexedDB), nie wersja: znowu próba, bez `bad`, następne
-  uruchomienie spróbuje jej ponownie. Fałszywe `bad` tylko przy błędzie środowiska, który minął akurat między próbą a powrotem.
+  uruchomienie spróbuje jej ponownie – najwyżej trzy razy (`excused`, T4526; nowa, zachowana albo `bad` – od zera), potem `bad`. Fałszywe
+  `bad` tylko przy błędzie środowiska, który minął akurat między próbą a powrotem. Podejrzana jest w `webState` (`suspect`) i dla
+  wyboru paczki liczy się jak próba (`pending`, T4528).
 - Sygnały z JS: `mounted` zaraz po `mount()` (zatrzymuje strażnika próby), `started` gdy faza `usePhone` nie jest `starting`/`failed`
   (próba – `current`, dawna `current` – `previous`; podejrzana – `bad`), `failed` z `catch` w `main.tsx` dla każdego błędu startu
   (próba – podejrzana i przeładowanie na ostatnią dobrą, wtedy **bez** `startFailed`, żeby licznik D890 nie liczył dwa razy).
+- **Strona w sygnale (T4524):** każdy sygnał niesie `page` – wersję z `<meta name="rd-web-version">` własnego dokumentu (nie
+  `rd-web.json` ani stan natywny: po `setServerBasePath` zwróciłyby już wersję następnej). Natywna bierze tylko sygnał wersji wczytanej
+  (`running` albo wbudowana), resztę wypisuje `RD_WEB_STALE_SIGNAL` i pomija – spóźniony sygnał próby nie jest werdyktem o poprzedniej.
+  Sprawdzenie i krok w jednym `queue.sync`. Paczki testów E2E podmieniają tę wersję w `index.html` (`web-update-package.mjs`).
+- **Werdykt widać od razu (T4523):** po `started` `startWebUpdate` odświeża stan i pokazuje `failed` („Wersja X nie uruchomiła się…”)
+  niezależnie od tego, czy sprawdzenie jest należne.
 - **Strażnik (T4515):** 20 s na pierwszy ekran próby liczone tylko na pierwszym planie (`RdWatch`; `RdBridgeViewController` podaje
   `didBecomeActive`/`willResignActive` do `RdWeb.foreground`) – przełączenie aplikacji w trakcie próby nie jest porażką. Po czasie
   `RD_WEB_NO_BOOT` i droga jak przy `failed`.
-- **Zapis stanu (T4516):** `persist` próbuje trzy razy; nieudany – `RD_WEB_SAVE_FAILED`, stan w pamięci zostaje i jest zapisywany przy
+- **Zapis stanu (T4516):** `persist` próbuje trzy razy, 30 ms przerwy między próbami (T4529); nieudany – `RD_WEB_SAVE_FAILED`, stan w pamięci zostaje i jest zapisywany przy
   każdym następnym wywołaniu (`flush`: `webState`, `webCheck`, sygnały, instalacja). Przełącznik i instalacja przy nieudanym zapisie
   cofają się (`setAuto` → `false`, wtyczka `reject`, w ustawieniach „Nie udało się zapisać ustawienia…”). `sweep` dopiero po zapisie.
 - Wersja `bad` (do 20 pamiętanych) nigdy nie jest pobierana ponownie; telefon czeka na następną.
@@ -93,15 +103,18 @@ Telefon pobiera nową wersję części webowej (ekrany, `out/mobile`) z wydania 
   lokalne = centralne, dane rosnąco bez nakładania, CRC32, limity (64 MiB zip, 256 MiB po rozpakowaniu, 10 000 plików, 512 B nazwy).
 - Nazwa odrzucona: pusta, **spoza ASCII** (T4517 – Swift dzieliłby po znakach: `/` ze znakiem łączącym to jeden znak i `..` znikało;
   NFC/NFD to dla APFS jeden plik), z `/` na początku albo końcu, `\`, `:`, znaki sterujące, puste części, `.` albo `..`; powtórzenie
-  po bajtach z A–Z jak a–z (`RdWebPath.key`); plik i folder o tej samej ścieżce. Swift sprawdza **bajty** (`utf8`), nigdy `Character`
-  ani równości kanonicznej `String`. Build nazywa pliki w ASCII; inna nazwa – czerwone `pack` w CI.
+  po bajtach z A–Z jak a–z (`RdWebPath.key`); plik i folder o tej samej ścieżce. Oba końce sprawdzają **surowe bajty nazwy z zipa**
+  (T4527: `unsafeNameBytes`, `RdWebPath.unsafe([UInt8])`) przed dekodowaniem – dekoder gubi BOM i poprawia złe sekwencje; nigdy
+  `Character` ani równości kanonicznej `String`. Build nazywa pliki w ASCII; inna nazwa – czerwone `pack` w CI.
 - Rozpakowanie (T4519) poza kolejką `RdWeb` do `rd-web/staging/<uuid>` (poza `bundles/` – `sweep` go nie rusza), na kolejce tylko odmowa,
   przeniesienie i stan; resztki `staging/` znikają przy starcie. Tylko zwykłe pliki.
 - Reguły w Node (`readZip`) i Swift (`RdZip`) muszą być te same: CI czyta każdą paczkę regułami telefonu przed publikacją; zipy testów
   Swift robi `tests/ios/make-fixtures.mjs` ze skryptów CI.
 
-## Klucze (T4513, T4520)
-- `phone-web-keys.mjs`: `--gh-secret` tylko razem z `--write` (sekret bez pary w aplikacji = paczki, których żaden telefon nie przyjmie);
+## Klucze (T4513, T4520, T4530)
+- `phone-web-keys.mjs`: każda nowa para tylko z `--write` (klucz prywatny bez pary w aplikacji = paczki, których żaden telefon nie
+  przyjmie); kolejność: kopia prywatnego (`--private-out`), stała Swift zapisana i odczytana, dopiero potem `gh secret set` – nieudany
+  przywraca stałą;
   gdy w aplikacji jest już klucz – nowa para tylko z `--rotate` (telefony z obecną aplikacją odrzucają nowe paczki do aktualizacji przez
   AltStore). Testy skryptu nigdy nie uruchamiają `gh` (bez tokenu i PATH).
 
@@ -109,7 +122,7 @@ Telefon pobiera nową wersję części webowej (ekrany, `out/mobile`) z wydania 
 - Build Debug aktualizuje tylko z `RD_WEB_TEST_KEY` + `RD_WEB_TEST_SOURCE` (dozwolone `file://`), opcjonalnie `RD_WEB_TEST_WATCHDOG`
   (sekundy) – w symulatorze przez `SIMCTL_CHILD_*`; Release nigdy nie czyta zmiennych. Wtedy sprawdzanie zawsze „na czas”.
 - Wypisy: natywne `RD_WEB_LAUNCH <wersja|builtin>`, `RD_WEB_TRIAL_FAILED` (podejrzana), `RD_WEB_GAVE_UP` (`bad`), `RD_WEB_NOT_TO_BLAME`,
-  `RD_WEB_NO_BOOT`, `RD_WEB_STARTED`, `RD_WEB_INSTALLED`, `RD_WEB_SAVE_FAILED`,
+  `RD_WEB_STALE_SIGNAL` (sygnał innej strony, T4524), `RD_WEB_NO_BOOT`, `RD_WEB_STARTED`, `RD_WEB_INSTALLED`, `RD_WEB_SAVE_FAILED`,
   `RD_WEB_CHECK_FAILED`, `RD_WEB_INSTALL_FAILED`; JS `RD_WEB_CHECK <decyzja> <wersja>`.
 - Lokalnie (Vitest): `tests/unit/phone-web.test.ts` (format, podpis, ścieżki, `minNative`, CLI, klucze), `phone-web-release.test.ts`
   (krok CI przeciw atrapie `gh`), `phone-web-native.test.ts` (pbxproj, metody wtyczki, Debug, tekst podpisu, zipy testów Swift),

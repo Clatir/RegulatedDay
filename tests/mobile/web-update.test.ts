@@ -7,6 +7,7 @@ import {
   checkDue,
   checkWebUpdate,
   decide,
+  pageVersion,
   DOWNLOADED_TEXT,
   RETRY_AFTER_MS,
   setWebAuto,
@@ -22,7 +23,7 @@ import {
 } from '../../src/mobile/webUpdate'
 
 const H = 3_600_000
-const base: WebNativeState = { enabled: true, test: false, auto: true, native: '1.50.0', builtin: '1.50.0', running: null, current: null, trial: null, bad: [], failed: null }
+const base: WebNativeState = { enabled: true, test: false, auto: true, native: '1.50.0', builtin: '1.50.0', running: null, current: null, trial: null, suspect: null, bad: [], failed: null }
 const m = (version: string, minNative = '1.50.0', sha256 = 'a'.repeat(64)): WebManifestInfo => ({ version, minNative, size: 1000, sha256 })
 
 describe('wybór paczki', () => {
@@ -39,6 +40,14 @@ describe('wybór paczki', () => {
   it('pobrana i czeka na uruchomienie – czeka; nowsza od czekającej – pobierz (zastępuje ją)', () => {
     expect(decide(m('1.51.0'), { ...base, trial: '1.51.0' })).toBe('pending')
     expect(decide(m('1.52.0'), { ...base, trial: '1.51.0' })).toBe('download')
+  })
+
+  it('podejrzana (nie wstała, czeka na werdykt ostatniej dobrej) – jak czekająca: bez pobierania i bez „Ekrany są aktualne” (T4528)', () => {
+    expect(decide(m('1.51.0'), { ...base, suspect: '1.51.0' })).toBe('pending')
+    expect(decide(m('1.50.9'), { ...base, suspect: '1.51.0' })).toBe('current')
+    expect(decide(m('1.52.0'), { ...base, suspect: '1.51.0' })).toBe('download')
+    expect(webStateFrom({ ...base, suspect: '1.51.0' }).suspect).toBe('1.51.0')
+    expect(webStateFrom({ ...base, suspect: 7 }).enabled).toBe(false)
   })
 
   it('minNative wyższa niż natywna część – tylko informacja o AltStore, bez pobierania', () => {
@@ -100,6 +109,10 @@ interface Fake {
   checkError: string | null
   installResult: unknown
   reloading: boolean
+  /** What the native part does at `started` (its verdict on a suspect – T4514). */
+  onStarted: (() => void) | null
+  /** The page each signal named (T4524). */
+  pages: Array<string | undefined>
   web: WebUpdateNative
 }
 
@@ -114,6 +127,8 @@ function fakeNative(state: Partial<WebNativeState> = {}): Fake {
     checkError: null as string | null,
     installResult: null as unknown,
     reloading: false,
+    onStarted: null,
+    pages: [],
     web: {
       state: async () => ({ ...s, bad: [...s.bad] }),
       check: async () => {
@@ -127,8 +142,10 @@ function fakeNative(state: Partial<WebNativeState> = {}): Fake {
         s.trial = version
         return { installed: version }
       },
-      boot: async (stage: 'mounted' | 'started' | 'failed') => {
+      boot: async (stage: 'mounted' | 'started' | 'failed', page?: string) => {
         calls.push(`boot ${stage}`)
+        fake.pages.push(page)
+        if (stage === 'started') fake.onStarted?.()
         return stage === 'failed' ? { reloading: fake.reloading } : {}
       },
       setAuto: async (on: boolean) => {
@@ -146,7 +163,7 @@ function kvStore() {
 }
 
 /** The start's phase (`usePhone`) and the return to the foreground, driven by the test. */
-function harness(fake: ReturnType<typeof fakeNative>, now = { t: 1000 * H }) {
+function harness(fake: ReturnType<typeof fakeNative>, now = { t: 1000 * H }, page?: string) {
   const store = kvStore()
   let phase = 'starting'
   const phaseCbs: Array<(p: string) => void> = []
@@ -162,7 +179,8 @@ function harness(fake: ReturnType<typeof fakeNative>, now = { t: 1000 * H }) {
       return () => undefined
     },
     notify: (text) => notices.push(text),
-    now: () => now.t
+    now: () => now.t,
+    page
   })
   return {
     store,
@@ -198,6 +216,39 @@ describe('przebieg na telefonie', () => {
     expect(DOWNLOADED_TEXT).toBe('Nowa wersja RD włączy się przy następnym uruchomieniu')
     expect(useWebUpdate.getState().status).toEqual({ kind: 'pending', version: '1.51.0' })
     expect(JSON.parse(h.store.map.get('rd.phone.webCheck')!)).toEqual({ at: h.now.t, ok: true })
+  })
+
+  it('sygnały startu podają stronę, która je wysyła – wersję zapisaną przez build w jej własnym index.html (T4524)', async () => {
+    const fake = fakeNative({ running: '1.51.0', trial: '1.51.0' })
+    const h = harness(fake, undefined, '1.51.0')
+    h.setPhase('ready')
+    await vi.waitFor(() => expect(fake.calls).toContain('check'))
+    await settle()
+    expect(fake.calls.filter((c) => c.startsWith('boot'))).toEqual(['boot mounted', 'boot started'])
+    expect(fake.pages).toEqual(['1.51.0', '1.51.0'])
+    const built = fakeNative()
+    harness(built, undefined, '1.50.0').setPhase('failed')
+    expect(await webBootFailed()).toBe(false)
+    expect(built.pages).toEqual(['1.50.0', '1.50.0'])
+    const meta = (content: string | null) => ({ querySelector: (q: string) => (q === 'meta[name="rd-web-version"]' && content !== null ? { getAttribute: () => content } : null) }) as unknown as Document
+    expect(pageVersion(meta('1.51.0'))).toBe('1.51.0')
+    expect(pageVersion(meta(''))).toBeUndefined()
+    expect(pageVersion(meta(null))).toBeUndefined()
+  })
+
+  it('werdykt ostatniej dobrej przy „started” (wersja nie wstała) – powiedziany od razu, także gdy sprawdzenie nie jest należne (T4523)', async () => {
+    const fake = fakeNative({ running: '1.50.5', current: '1.50.5' })
+    fake.onStarted = () => {
+      fake.s.failed = '1.51.0'
+      fake.s.bad = ['1.51.0']
+    }
+    const h = harness(fake)
+    // A good check an hour ago: none due now (not the simulator's test mode either).
+    await h.store.kv.set('rd.phone.webCheck', JSON.stringify({ at: h.now.t - H, ok: true }))
+    h.setPhase('ready')
+    await vi.waitFor(() => expect(useWebUpdate.getState().status).toEqual({ kind: 'bad', version: '1.51.0' }))
+    expect(statusText(useWebUpdate.getState().status)).toContain('nie uruchomiła się')
+    expect(fake.calls).not.toContain('check')
   })
 
   it('start nieudany – bez „started”; webBootFailed mówi, czy część natywna wraca do poprzedniej (wtedy bez ekranu błędu)', async () => {

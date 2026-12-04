@@ -122,6 +122,17 @@ describe('zip paczki (zasady telefonu)', () => {
     expect(() => readZip(zipFiles([{ name: 'assets', data: '1' }, { name: 'assets/x.js', data: '2' }]))).toThrow(/file where a folder is/)
   })
 
+  it('nazwa sprawdzana na bajtach z zipa, nie po dekodowaniu: BOM na początku (dekoder by go zgubił) i zły UTF-8 – „not ASCII” jak na telefonie (T4527)', () => {
+    const bom = zipFiles([{ name: 'x', rawName: '﻿evil.js', data: 'zło' }])
+    expect(() => readZip(bom)).toThrow(/unsafe name .*\(not ASCII\)/)
+    // Twice the same name, once behind a BOM: never one file written over the other.
+    expect(() => readZip(zipFiles([{ name: 'index.html', data: 'ok' }, { name: 'x', rawName: '﻿index.html', data: 'zło' }]))).toThrow(/not ASCII/)
+    const broken = Buffer.from(zipFiles([{ name: 'ab.js', data: '1' }]))
+    // The name's bytes in both headers: a lone continuation byte – no UTF-8.
+    for (let i = 0; i + 5 <= broken.length; i++) if (broken.subarray(i, i + 5).toString('latin1') === 'ab.js') broken[i + 1] = 0x80
+    expect(() => readZip(broken)).toThrow(/unsafe name .*\(not ASCII\)/)
+  })
+
   it('zip spoza zasad – szyfrowanie, deskryptor, inna metoda, komentarz, śmieci na końcu, zmieniona treść – odrzucony', () => {
     const good = zipFiles([{ name: 'index.html', data: 'x'.repeat(500) }])
     expect(readZip(good)).toHaveLength(1)
@@ -349,8 +360,38 @@ describe('scripts/phone-web-keys.mjs (para kluczy)', () => {
     write(dir, 'ios/App/App/RdWebBundles.swift', SWIFT('PLACEHOLDER'))
     const r = node(KEYS, ['--gh-secret'], dir, { GH_TOKEN: 'nie-token', GH_REPO: 'example/example', PATH: '', Path: '' })
     expect(r.status).toBe(1)
-    expect(r.out).toContain('--gh-secret bez --write')
+    expect(r.out).toContain('Bez --write')
     expect(r.out).not.toContain('Sekret')
+  })
+
+  it('każda nowa para tylko z --write: --private-out i --print-private bez niego – odmowa, nic nie powstaje (T4528)', () => {
+    const dir = fresh('keys')
+    write(dir, 'ios/App/App/RdWebBundles.swift', SWIFT('PLACEHOLDER'))
+    const file = join(fresh('outside'), 'k.txt')
+    const out = node(KEYS, ['--private-out', file], dir)
+    expect(out.status).toBe(1)
+    expect(out.out).toContain('--write')
+    expect(existsSync(file)).toBe(false)
+    const printed = node(KEYS, ['--print-private'], dir)
+    expect(printed.status).toBe(1)
+    expect(printed.out).not.toContain('Klucz prywatny (do sekretu')
+  })
+
+  // gh is never reachable here (no PATH, no token): the order is read from what the script says and leaves (T4528).
+  it('najpierw stała Swift (zapisana i sprawdzona), dopiero potem sekret: brak pliku Swift – gh nie jest wołany; gh zawodzi – stała wraca', () => {
+    const noGh = { GH_TOKEN: 'nie-token', GH_REPO: 'example/example', PATH: '', Path: '' }
+    const empty = fresh('keys')
+    const missing = node(KEYS, ['--write', '--gh-secret'], empty, noGh)
+    expect(missing.status).toBe(1)
+    expect(missing.out).toContain('RdWebBundles.swift')
+    expect(missing.out).not.toContain('gh secret set')
+    const dir = fresh('keys')
+    write(dir, 'ios/App/App/RdWebBundles.swift', SWIFT('PLACEHOLDER'))
+    const failed = node(KEYS, ['--write', '--gh-secret'], dir, noGh)
+    expect(failed.status).toBe(1)
+    expect(failed.out).toContain('gh secret set')
+    expect(failed.out).toContain('przywrócony')
+    expect(readFileSync(join(dir, 'ios/App/App/RdWebBundles.swift'), 'utf8')).toBe(SWIFT('PLACEHOLDER'))
   })
 
   it('w aplikacji jest już klucz: nowa para tylko z --rotate (telefony z poprzednim kluczem przestają przyjmować paczki)', () => {

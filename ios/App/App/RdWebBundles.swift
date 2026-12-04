@@ -92,8 +92,9 @@ enum RdWebPath {
     /// Why a name of a zip entry is not a safe relative path of a file (nil – safe) – `unsafeName` of the scripts: nothing outside the folder.
     /// Bytes, never Swift's characters (T4517): a combining mark after „/” makes one character with it, so a split by characters would
     /// miss the „..” before it. ASCII only – the same rule as the scripts, and no normalization or case mapping makes two names one file.
-    static func unsafe(_ name: String) -> String? {
-        let b = Array(name.utf8)
+    /// The zip's own bytes (T4527) – never a decoded `String`: a decoder may drop a BOM or mend a sequence, and the name checked would not
+    /// be the name written.
+    static func unsafe(_ b: [UInt8]) -> String? {
         if b.isEmpty { return "empty" }
         if b.count > RdWebLimits.nameBytes { return "too long" }
         if b.contains(where: { $0 >= 0x80 }) { return "not ASCII" }
@@ -107,9 +108,17 @@ enum RdWebPath {
         return nil
     }
 
+    static func unsafe(_ name: String) -> String? {
+        return unsafe(Array(name.utf8))
+    }
+
     /// The key two names are one file by (the scripts' `toLowerCase` of an ASCII name): the bytes, A–Z as a–z.
+    static func key(_ b: [UInt8]) -> [UInt8] {
+        return b.map { $0 >= 0x41 && $0 <= 0x5A ? $0 + 0x20 : $0 }
+    }
+
     static func key(_ name: String) -> [UInt8] {
-        return name.utf8.map { $0 >= 0x41 && $0 <= 0x5A ? $0 + 0x20 : $0 }
+        return key(Array(name.utf8))
     }
 }
 
@@ -165,9 +174,10 @@ enum RdZip {
             guard csize != 0xFFFF_FFFF, size != 0xFFFF_FFFF, local != 0xFFFF_FFFF else { throw bad("zip64") }
             guard p + 46 + nlen + elen + clen <= eocd else { throw bad("directory entry past the directory") }
             let nameBytes = Array(b[(p + 46)..<(p + 46 + nlen)])
-            guard let name = String(bytes: nameBytes, encoding: .utf8) else { throw bad("name not UTF-8") }
-            if let why = RdWebPath.unsafe(name) { throw bad("unsafe name \(name) (\(why))") }
-            let key = RdWebPath.key(name)
+            // The rules on the bytes as they are (T4527); ASCII by then – the name decodes to the very same bytes.
+            if let why = RdWebPath.unsafe(nameBytes) { throw bad("unsafe name \(String(decoding: nameBytes, as: UTF8.self)) (\(why))") }
+            let name = String(decoding: nameBytes, as: UTF8.self)
+            let key = RdWebPath.key(nameBytes)
             guard !seen.contains(key) else { throw bad("repeated name \(name)") }
             seen.insert(key)
             guard local >= dataEnd, try r32(local) == 0x0403_4B50 else { throw bad("local header") }
@@ -337,12 +347,13 @@ final class RdWeb {
     let test: Bool
     /// The first screen of a trial must come in this time on the screen (T4515), else the page goes back to the last good web app.
     let watchdogSeconds: Double
-    /// Loads another web app into the page (the bridge's `setServerBasePath`) – set by the view controller.
-    var reload: ((URL) -> Void)?
     /// A monotonic clock in seconds (the watch of a trial; the tests set their own).
     var clock: () -> Double = { ProcessInfo.processInfo.systemUptime }
 
     private let queue = DispatchQueue(label: "app.regulatedday.web")
+    /// Loads another web app into the page (the bridge's `setServerBasePath`) – set by the view controller (`setReload`); written and read
+    /// on the queue only (T4531).
+    private var reload: ((URL) -> Void)?
     private var state: RdWebState
     /// The state in memory is not on the disk yet (a write failed): written again at the next call (T4516).
     private var dirty = false
@@ -354,6 +365,7 @@ final class RdWeb {
     private var watch: RdWatch?
     private var watched: RdWebBundle?
     private var watchItem: DispatchWorkItem?
+    private let pause: () -> Void
 
     convenience init(store: RdWebStore, bundle: Bundle, environment: [String: String]) {
         let nativeVersion = bundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
@@ -362,8 +374,10 @@ final class RdWeb {
         self.init(store: store, native: nativeVersion, builtin: builtinVersion, builtinDir: dir, environment: environment)
     }
 
-    init(store: RdWebStore, native: String, builtin: String, builtinDir: URL?, environment: [String: String]) {
+    /// `pause` – between two tries of a write (T4529; the tests count them).
+    init(store: RdWebStore, native: String, builtin: String, builtinDir: URL?, environment: [String: String], pause: @escaping () -> Void = { _ = usleep(30_000) }) {
         self.store = store
+        self.pause = pause
         self.native = native
         self.builtin = builtin
         self.builtinDir = builtinDir
@@ -402,15 +416,21 @@ final class RdWeb {
         return keep
     }
 
+    /// How the view controller loads another web app into the page (main thread; kept on the queue – T4531).
+    func setReload(_ load: ((URL) -> Void)?) {
+        queue.sync { reload = load }
+    }
+
     /**
-     The state written (T4516) – three tries, a moment of the storage passes; false – logged, and the state in memory written again at the
-     next call of the web app (`flush`). A step that must not stand without its write (the switch, an installed package) undoes itself. On
-     the queue.
+     The state written (T4516) – three tries 30 ms apart (T4529), so a moment of the storage passes; false – logged, and the state in memory
+     written again at the next call of the web app (`flush`). A step that must not stand without its write (the switch, an installed
+     package) undoes itself. On the queue (it waits there at most 60 ms).
      */
     @discardableResult
     private func persist() -> Bool {
         var last = ""
-        for _ in 0..<3 {
+        for attempt in 0..<3 {
+            if attempt > 0 { pause() }
             do {
                 try store.save(state)
                 dirty = false
@@ -491,10 +511,13 @@ final class RdWeb {
         }
         guard w.left(clock()) != nil else { return }
         stopWatch()
-        let late = queue.sync { () -> Bool in !self.mounted && self.running == t }
-        guard late else { return }
-        print("RD_WEB_NO_BOOT \(t.version)")
-        _ = bootFailed()
+        // One step on the queue (T4524): a first screen that comes meanwhile is never undone by a late watch.
+        let back = queue.sync { () -> (to: URL, load: (URL) -> Void)? in
+            guard !mounted, running == t else { return nil }
+            print("RD_WEB_NO_BOOT \(t.version)")
+            return failNow()
+        }
+        if let b = back { b.load(b.to) }
     }
 
     private func stopWatch() {
@@ -504,17 +527,35 @@ final class RdWeb {
         watched = nil
     }
 
+    /// The web app loaded now – the version its page names itself by (`pageVersion` of the web app, T4524). On the queue.
+    private func loaded() -> String {
+        return running?.version ?? builtin
+    }
+
+    /// A signal of the web app loaded last (T4524): a late one of a page reloaded away from – or one with no version – is ignored, never
+    /// taken for the verdict on the web app that replaced it. On the queue.
+    private func speaks(_ stage: String, _ page: String?) -> Bool {
+        if let p = page, p == loaded() { return true }
+        print("RD_WEB_STALE_SIGNAL \(stage) \(page ?? "none") \(loaded())")
+        return false
+    }
+
     /// `mounted` – the first screen is up; `started` – the start reached a phase (a trial is kept, a suspect is bad); `failed` – it did not.
-    /// True – the page reloads.
-    func boot(_ stage: String) -> Bool {
+    /// `page` – the web app that sends it (T4524). True – the page reloads.
+    func boot(_ stage: String, page: String?) -> Bool {
         switch stage {
         case "mounted":
-            queue.sync { mounted = true }
-            DispatchQueue.main.async { [weak self] in self?.stopWatch() }
+            let first = queue.sync { () -> Bool in
+                guard speaks(stage, page) else { return false }
+                mounted = true
+                return true
+            }
+            if first { DispatchQueue.main.async { [weak self] in self?.stopWatch() } }
             return false
         case "started":
             queue.sync {
                 flush()
+                guard speaks(stage, page) else { return }
                 mounted = true
                 guard let next = state.started(running) else { return }
                 let gone = next.failed != nil && next.failed != state.failed ? next.failed : nil
@@ -529,46 +570,56 @@ final class RdWeb {
             }
             return false
         case "failed":
-            return bootFailed()
+            return bootFailed(page: page)
         default:
             return false
         }
     }
 
+    /// The web app's report of its failed start (`page` – the web app that sends it, T4524). True – the page reloads.
+    func bootFailed(page: String?) -> Bool {
+        let back = queue.sync { () -> (to: URL, load: (URL) -> Void)? in
+            guard speaks("failed", page) else { return nil }
+            return failNow()
+        }
+        guard let b = back else { return false }
+        // The watch fires on the main thread; the web app's report comes on the plugin's.
+        if Thread.isMainThread {
+            b.load(b.to)
+        } else {
+            DispatchQueue.main.async { b.load(b.to) }
+        }
+        return true
+    }
+
     /**
      The start of this launch's web app failed (T4514): a trial – a suspect, the page goes back to the last good web app (or the built-in
      one) at once, and that one's start says whose fault it was; the last good one failing too – the trial is not to blame (a trial again,
-     tried at a later launch) and the page stays: its start's failure is said as always.
+     tried at a later launch; the third time – bad, T4526) and the page stays: its start's failure is said as always. On the queue; the
+     folder to load and how – run off the queue.
      */
-    func bootFailed() -> Bool {
-        var target: URL?
-        let back = queue.sync { () -> Bool in
-            flush()
-            guard let r = state.failedStart(running) else { return false }
-            guard r.reload else {
-                state = r.state
-                persist()
-                print("RD_WEB_NOT_TO_BLAME \(r.state.trial?.version ?? "")")
-                return false
-            }
-            let fallback = r.state.fallback(native: native)
-            guard let to = fallback.map({ store.dir($0.version) }) ?? builtinDir, reload != nil else { return false }
-            print("RD_WEB_TRIAL_FAILED \(running?.version ?? "")")
+    private func failNow() -> (to: URL, load: (URL) -> Void)? {
+        flush()
+        guard let r = state.failedStart(running) else { return nil }
+        guard r.reload else {
+            let gone = r.state.failed != nil && r.state.failed != state.failed ? r.state.failed : nil
             state = r.state
-            persist()
-            running = fallback
-            mounted = false
-            target = to
-            return true
+            if persist() { store.sweep(keep: keptNow()) }
+            if let v = gone {
+                print("RD_WEB_GAVE_UP \(v)")
+            } else {
+                print("RD_WEB_NOT_TO_BLAME \(r.state.trial?.version ?? "")")
+            }
+            return nil
         }
-        guard back, let to = target, let reload = reload else { return false }
-        // The watch fires on the main thread; the web app's report comes on the plugin's.
-        if Thread.isMainThread {
-            reload(to)
-        } else {
-            DispatchQueue.main.async { reload(to) }
-        }
-        return true
+        let fallback = r.state.fallback(native: native)
+        guard let to = fallback.map({ store.dir($0.version) }) ?? builtinDir, let load = reload else { return nil }
+        print("RD_WEB_TRIAL_FAILED \(running?.version ?? "")")
+        state = r.state
+        persist()
+        running = fallback
+        mounted = false
+        return (to, load)
     }
 
     /// „Aktualizuj automatycznie”; false – not written (the switch stays as it was, T4516).
@@ -600,6 +651,8 @@ final class RdWeb {
                 "running": orNull(running?.version),
                 "current": orNull(state.current?.version),
                 "trial": orNull(state.trial?.version),
+                // A trial that did not start, waiting for the verdict: for the web app's choice a trial still (T4528).
+                "suspect": orNull(state.suspect?.version),
                 "bad": state.bad,
                 "failed": orNull(state.failed)
             ]
