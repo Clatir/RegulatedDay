@@ -71,8 +71,8 @@ test('Tydzień: cele w jednej linii, legenda i „Skopiuj tydzień do…” pod 
   await expect(row).toBeVisible()
   const rowBox = (await row.boundingBox())!
   const nameBox = (await row.getByTestId('agenda-name').boundingBox())!
-  // The row is 48 px of hour + the name + the length: the name has all the rest (was 150 px less).
-  expect(nameBox.width).toBeGreaterThan(rowBox.width - 48 - 70)
+  // The row is the hour (48 px, 64 px on „Gęsta” – T4964) + the name + the length: the name has all the rest (was 150 px less).
+  expect(nameBox.width).toBeGreaterThan(rowBox.width - 64 - 70)
 })
 
 test('Więcej → Telefon i synchronizacja: wylogowanie ma „Anuluj”', async ({ page }) => {
