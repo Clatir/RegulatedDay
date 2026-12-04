@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.52.0
+Lżejsze zamknięcie dnia: mniej klikania w rytuale, ocena bloków zamiast kategorii i ocena „z biegu” zaraz po bloku. Na komputerze i na telefonie.
+
+**Rytuał zamknięcia**
+- Zamiast wiersza na każdą kategorię – jedno pytanie „Jak minął dzień? lżej · jak zwykle · ciężej” (nieobowiązkowe). Odpowiedź trafia do bloków bez własnej oceny.
+- „Rozwiń bloki ▸” pokazuje bloki i prośby dnia, każdy z własną oceną. Kilka naraz: pole przy wierszu, „Wszystkie”, cała kategoria, Shift+klik (zakres), Ctrl+A – i jedna ocena dla zaznaczonych. Klik w wybraną ocenę ją zdejmuje.
+- „Wszystkie zrobione (N)” przy pytaniach „Zadanie zrobione?” (od dwóch zadań), z „Cofnij” (też Ctrl+Z). Wyjątki („Wraca na listę”) klikasz najpierw.
+- Klawiatura (po kliknięciu w kartę rytuału): ↑ ↓ wiersz, Enter – „Zgadza się”, 1 2 3 – lżej / jak zwykle / ciężej, Spacja – zaznacz, Ctrl+Enter – „Zamknij dzień”.
+
+**Ocena z biegu**
+- Po końcu bloku („Skończyłem” albo sam) pasek pyta jedną linią „Jak poszło: <blok>? lżej · jak zwykle · ciężej · ×”. Linia stoi do odpowiedzi, „×” albo końca następnego bloku – wtedy pyta o niego; nigdy dwie naraz. Bez odpowiedzi blok czeka w rytuale.
+- Ta sama ocena w panelu skończonego bloku w „Dziś” („Jak poszło?”, z dopiskiem „z paska HH:MM”); na telefonie – w panelu bloku nad osią.
+
+**Kalibracja**
+- Odczuwany koszt kategorii składa się teraz z ocen jej bloków według minut. Odpowiedzi z dni sprzed 1.52.0 liczą się jak dotąd i widać je w rytuale przy blokach („kategoria: … (przed 1.52)”).
+
 ## 1.51.0
 Telefon sam aktualizuje ekrany: nowe wersje ekranów i ich logiki pobiera z wydań na GitHubie, bez AltStore i bez komputera. Komputer bez zmian.
 
