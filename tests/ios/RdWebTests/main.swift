@@ -226,7 +226,8 @@ do {
 }
 
 do {
-    // T4532: a copy read too slowly on the trial – no verdict, a trial again; the third time (with the excuses) – bad.
+    // T4532: a copy read too slowly on the trial – no verdict, a trial again; counted once per launch (T4539); the third launch – given up
+    // at the next one, never while its page runs (T4540).
     var s = RdWebState().installed(b51)
     s = s.launch(builtin: "1.50.0", native: "1.50.0", has: all).state
     check(s.slowStart(b50_5) == nil && RdWebState().slowStart(nil) == nil, "no trial running – nothing")
@@ -235,10 +236,19 @@ do {
     check(s.launch(builtin: "1.50.0", native: "1.50.0", has: all).use == b51, "closed on „Spróbuj ponownie” – the next launch tries it again")
     check(s.started(b51)?.current == b51, "the retry went well – kept")
     check(s.failedStart(b51)?.reload == true, "the retry failed otherwise – a suspect, the page goes back")
+    // „Spróbuj ponownie” (the page reloaded) slow again in the same launch: counted once.
+    check(s.slowStart(b51) == nil, "the same launch – not counted again")
     s = s.launch(builtin: "1.50.0", native: "1.50.0", has: all).state.slowStart(b51)!
+    check(s.excused == 2 && s.slowStart(b51) == nil, "the second launch – counted once")
     s = s.launch(builtin: "1.50.0", native: "1.50.0", has: all).state
-    let third = s.slowStart(b51)
-    check(third?.bad == ["1.51.0"] && third?.failed == "1.51.0" && third?.trial == nil && third?.excused == 0, "slow three times – bad, a trial forever slow never stays")
+    let third = s.slowStart(b51)!
+    check(third.bad.isEmpty && third.failed == nil && third.trial == b51 && third.excused == 3, "the third launch slow – never bad while its page runs")
+    check(third.trialLaunched && third.slowStart(b51) == nil, "the note stays – the next launch gives it up; nothing more counted")
+    check(third.started(b51)?.current == b51 && third.started(b51)?.excused == 0, "a retry that goes well in this launch – kept after all")
+    let next = third.launch(builtin: "1.50.0", native: "1.50.0", has: all)
+    check(next.use == nil && next.state.suspect == b51, "the next launch – the trial given up, a suspect; the built-in one")
+    check(next.state.started(nil)?.bad == ["1.51.0"], "the last good one started – bad, a trial forever slow never stays")
+    check(next.state.failedStart(nil)?.state.bad == ["1.51.0"], "the last good one failing too – bad all the same (the excuses used up)")
 }
 
 do {
@@ -293,6 +303,8 @@ do {
     // T4533: the page goes anyway – "reloading", no failure's screen on it; never a verdict.
     check(web.boot("failed", page: "1.51.0") == true && runStore.load().suspect == b51 && runStore.load().trial == nil, "a late failure of the trial's page – ignored, the page goes")
     check(web.boot("failed", page: nil) == false && runStore.load().suspect == b51, "a failure of no known page – its screen as always, no verdict")
+    // T4541: a page neither loaded now nor reloaded away from – no reload is coming for it: its failure's screen, never „Uruchamianie…”.
+    check(web.boot("failed", page: "1.49.0") == false && runStore.load().suspect == b51, "a failure of another page – its screen as always")
     _ = web.boot("started", page: "1.51.0")
     check(runStore.load().suspect == b51 && runStore.load().bad.isEmpty, "a late start of the trial's page – ignored")
     _ = web.boot("started", page: nil)
@@ -340,6 +352,10 @@ do {
     check(runStore.load().trialLaunched, "a slow signal of another page – ignored")
     _ = web.boot("slow", page: "1.51.1")
     check(runStore.load().trial?.version == "1.51.1" && !runStore.load().trialLaunched && runStore.load().excused == 1, "slow – a trial again, counted")
+    // T4539: „Spróbuj ponownie” – the page reloaded in the same launch, slow again: counted once per launch.
+    _ = web.boot("slow", page: "1.51.1")
+    _ = web.boot("slow", page: "1.51.1")
+    check(runStore.load().excused == 1, "slow again in the same launch – not counted again")
     web = make()
     check(web.launchDirectory()?.lastPathComponent == "1.51.1" && runStore.load().suspect == nil, "the next launch tries it again – never a suspect for a slow copy")
     // The retry on the same page went well: kept, though its launch note went with the slow signal.

@@ -190,7 +190,8 @@ export function statusText(st: WebStatus): string | null {
     case 'pending':
       return `Wersja ${st.version} pobrana – włączy się przy następnym uruchomieniu.`
     case 'suspect':
-      return `Wersja ${st.version} nie uruchomiła się przy pierwszej próbie – na razie działa poprzednia; telefon sprawdza, czy to wina tej wersji.`
+      // D905: short – the verdict comes with the last good one's start.
+      return `Wersja ${st.version} jest sprawdzana – na razie działa poprzednia.`
     case 'current':
       return 'Ekrany są aktualne.'
     case 'native':

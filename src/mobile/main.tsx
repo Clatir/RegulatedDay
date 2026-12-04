@@ -60,8 +60,8 @@ export const booted: Promise<void> = (async () => {
     // A new web app on its trial launch that did not start: the native part goes back to the last good one and reloads the page (D833) –
     // never the failure's screen (nor its count, D890) for a version that is not kept. A copy read too slowly is the storage's, not the
     // version's (T4525): its screen („Spróbuj ponownie”) on the spot – no reload, the trial without a verdict; `slow` keeps it a trial, so
-    // the app closed on that screen never makes it a suspect (T4532).
-    if (slowStart(e)) await webBootSlow()
+    // the app closed on that screen never makes it a suspect (T4532). Never waited for (T4546): the screen comes at once.
+    if (slowStart(e)) void webBootSlow()
     else if (await webBootFailed()) return
     // The copy not read (D852): its own screen with the cause and „Spróbuj ponownie” – never the sign-in's.
     await startFailed(e)

@@ -19,7 +19,9 @@ import {
   publicKeyInSwift,
   rawPublicKey,
   readZip,
+  secretOutcome,
   signedMessage,
+  unknownSecretText,
   unsafeName,
   verifyManifest,
   ZipError,
@@ -395,61 +397,129 @@ describe('scripts/phone-web-keys.mjs (para kluczy)', () => {
     expect(readFileSync(join(dir, 'ios/App/App/RdWebBundles.swift'), 'utf8')).toBe(SWIFT('PLACEHOLDER'))
   })
 
-  // T4537: the constant is written before `gh` runs – a process ended by Ctrl+C, a closed terminal, an exception or `process.exit` in
-  // between puts it back. Each way played in a child process of its own (a signal by its listeners – never a real `gh`).
-  it.each([
-    ['Ctrl+C w trakcie', "process.emit('SIGINT')", 130],
-    ['zamknięty terminal', "process.emit('SIGHUP')", 129],
-    ['SIGTERM', "process.emit('SIGTERM')", 143],
-    ['wyjątek', "throw new Error('gh padł')", 1],
-    ['process.exit', 'process.exit(1)', 1],
-    ['krok nieudany', 'return false', 0]
-  ])('stała Swift wraca, gdy proces kończy się przed końcem kroku: %s', (_name, end, code) => {
+  // T4537, T4543: the constant is written before `gh` runs – the step's end decides: kept only when it went well; an exception or
+  // `process.exit` in between puts it back; a signal is only noted (no handler runs in synchronous code) and the step goes on to its end.
+  // Each way in a child process of its own – never a real `gh`.
+  const LIB = pathToFileURL(join(process.cwd(), 'scripts', 'phone-web-lib.mjs')).href
+  /** A child that runs `restoringOnExit` on a file of its own: `body` – the step's code after it wrote „AFTER”. */
+  function restoreChild(body: string, after = '') {
     const dir = fresh('restore')
     const file = join(dir, 'RdWebBundles.swift')
     writeFileSync(file, 'BEFORE')
-    const lib = pathToFileURL(join(process.cwd(), 'scripts', 'phone-web-lib.mjs')).href
     const child = join(dir, 'child.mjs')
     writeFileSync(
       child,
       [
-        `import { writeFileSync } from 'node:fs'`,
-        `import { restoringOnExit } from ${JSON.stringify(lib)}`,
-        `const kept = restoringOnExit(${JSON.stringify(file)}, 'BEFORE', () => {`,
-        `  writeFileSync(${JSON.stringify(file)}, 'AFTER')`,
-        `  ${end}`,
-        `})`,
-        `console.log('kept', kept)`
+        "import { writeFileSync, rmSync } from 'node:fs'",
+        "import { spawn } from 'node:child_process'",
+        "import { dirname } from 'node:path'",
+        `import { restoringOnExit, SIGNAL_EXIT } from ${JSON.stringify(LIB)}`,
+        `const file = ${JSON.stringify(file)}`,
+        "const done = await restoringOnExit(file, 'BEFORE', async (interrupted) => {",
+        "  writeFileSync(file, 'AFTER')",
+        body,
+        '})',
+        "console.log('done', done.kept, done.signal, process.listenerCount('SIGINT'), process.listenerCount('exit'))",
+        after,
+        'if (done.signal) process.exit(SIGNAL_EXIT[done.signal])'
       ].join('\n')
     )
+    return { dir, file, child }
+  }
+  const runChild = (child: string) => {
     const r = spawnSync(process.execPath, [child], { encoding: 'utf8' })
-    expect(r.status).toBe(code)
-    expect(readFileSync(file, 'utf8')).toBe('BEFORE')
+    return { status: r.status, out: r.stdout, err: r.stderr }
+  }
+
+  it.each([
+    ['wyjątek', "  throw new Error('gh padł')", 1],
+    ['process.exit', '  process.exit(1)', 1],
+    ['krok nieudany', '  return false', 0]
+  ])('stała Swift wraca, gdy krok się nie udał albo proces kończy się przed jego końcem: %s', (_name, body, code) => {
+    const c = restoreChild(body)
+    expect(runChild(c.child).status).toBe(code)
+    expect(readFileSync(c.file, 'utf8')).toBe('BEFORE')
   })
 
-  it('krok udany – stała zostaje, a późniejsze wyjście już jej nie rusza', () => {
-    const dir = fresh('restore')
-    const file = join(dir, 'RdWebBundles.swift')
-    writeFileSync(file, 'BEFORE')
-    const lib = pathToFileURL(join(process.cwd(), 'scripts', 'phone-web-lib.mjs')).href
-    const child = join(dir, 'child.mjs')
-    writeFileSync(
-      child,
+  it('krok udany – stała zostaje, a późniejsze wyjście już jej nie rusza; nasłuch zdjęty', () => {
+    const c = restoreChild('  return true', 'process.exitCode = 3')
+    const r = runChild(c.child)
+    expect(r.status).toBe(3)
+    expect(r.out).toContain('done true null 0 0')
+    expect(readFileSync(c.file, 'utf8')).toBe('AFTER')
+  })
+
+  // A signal comes as the event loop delivers it – here between two awaits of the step (as while `gh` runs).
+  it.each([
+    ['Ctrl+C', 'SIGINT', 130],
+    ['Ctrl+Break (Windows, T4542)', 'SIGBREAK', 149],
+    ['zamknięty terminal', 'SIGHUP', 129],
+    ['SIGTERM', 'SIGTERM', 143]
+  ])('sygnał w trakcie kroku (%s) – tylko zapamiętany: krok dochodzi do końca, potem stała wraca i proces kończy się kodem sygnału', (_name, signal, code) => {
+    const c = restoreChild(
       [
-        `import { writeFileSync } from 'node:fs'`,
-        `import { restoringOnExit } from ${JSON.stringify(lib)}`,
-        `const kept = restoringOnExit(${JSON.stringify(file)}, 'BEFORE', () => {`,
-        `  writeFileSync(${JSON.stringify(file)}, 'AFTER')`,
-        `  return true`,
-        `})`,
-        `console.log('kept', kept)`,
-        `process.exit(3)`
+        `  setTimeout(() => process.emit(${JSON.stringify(signal)}, ${JSON.stringify(signal)}), 0)`,
+        '  await new Promise((r) => setTimeout(r, 50))',
+        "  writeFileSync(file + '.end', String(interrupted()))",
+        '  return !interrupted()'
       ].join('\n')
     )
-    const r = spawnSync(process.execPath, [child], { encoding: 'utf8' })
-    expect(r.status).toBe(3)
-    expect(r.stdout).toContain('kept true')
-    expect(readFileSync(file, 'utf8')).toBe('AFTER')
+    const r = runChild(c.child)
+    expect(r.status).toBe(code)
+    expect(readFileSync(`${c.file}.end`, 'utf8')).toBe(signal)
+    expect(readFileSync(c.file, 'utf8')).toBe('BEFORE')
+  })
+
+  // A real signal to the child (POSIX; on Windows a signal sent to a process ends it at once – CI on Linux checks it).
+  it.skipIf(process.platform === 'win32')('prawdziwy SIGINT, gdy krok czeka na proces (jak na gh) – stała wraca po jego końcu, kod 130', async () => {
+    const c = restoreChild(
+      [
+        "  const sleeper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1500)'], { stdio: 'ignore' })",
+        "  console.log('ready')",
+        "  await new Promise((r) => sleeper.on('close', r))",
+        '  return !interrupted()'
+      ].join('\n')
+    )
+    const { spawn } = await import('node:child_process')
+    const child = spawn(process.execPath, [c.child], { stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = ''
+    child.stdout.on('data', (d) => {
+      out += String(d)
+      if (out.includes('ready')) child.kill('SIGINT')
+    })
+    const status = await new Promise<number | null>((r) => child.on('close', (code) => r(code)))
+    expect(status).toBe(130)
+    expect(out).toContain('done false SIGINT 0 0')
+    expect(readFileSync(c.file, 'utf8')).toBe('BEFORE')
+  })
+
+  it('przywrócenie się nie udało – oba błędy wypisane, nasłuch zawsze zdjęty (T4544)', () => {
+    const failing = restoreChild(['  rmSync(dirname(file), { recursive: true, force: true })', "  throw new Error('gh padł')"].join('\n'))
+    const r = runChild(failing.child)
+    expect(r.status).toBe(1)
+    expect(r.err).toContain('Nie udało się przywrócić')
+    expect(r.err).toContain('gh padł')
+    const quiet = restoreChild(['  rmSync(dirname(file), { recursive: true, force: true })', '  return false'].join('\n'))
+    const q = runChild(quiet.child)
+    expect(q.err).toContain('Nie udało się przywrócić')
+    expect(q.out).toContain('done false null 0 0')
+  })
+
+  it('wynik gh secret set: ustawiony, nieudany, nieznany (przerwany sygnałem) – nieznanego nie przywraca się po cichu (T4545)', () => {
+    expect(secretOutcome({ status: 0, signal: null, error: null }, false)).toBe('set')
+    expect(secretOutcome({ status: 0, signal: null, error: null }, true)).toBe('set')
+    expect(secretOutcome({ status: 1, signal: null, error: null }, false)).toBe('failed')
+    expect(secretOutcome({ status: null, signal: null, error: new Error('spawn gh ENOENT') }, true)).toBe('failed')
+    expect(secretOutcome({ status: null, signal: 'SIGINT', error: null }, false)).toBe('unknown')
+    expect(secretOutcome({ status: null, signal: null, error: null }, false)).toBe('unknown')
+    // Windows: Ctrl+C ends gh with an exit code, Node noted the signal.
+    expect(secretOutcome({ status: 3221225786, signal: null, error: null }, true)).toBe('unknown')
+    const text = unknownSecretText({ secret: 'RD_PHONE_WEB_SIGNING_KEY', file: 'ios/App/App/RdWebBundles.swift', signal: 'SIGINT', privateOut: '/poza/k.txt' })
+    expect(text).toContain('nie wiadomo, czy sekret został ustawiony')
+    expect(text).toContain('gh secret list')
+    expect(text).toContain('git checkout -- ios/App/App/RdWebBundles.swift')
+    expect(text).toContain('--write --gh-secret --rotate')
+    expect(text).toContain('/poza/k.txt')
   })
 
   it('w aplikacji jest już klucz: nowa para tylko z --rotate (telefony z poprzednim kluczem przestają przyjmować paczki)', () => {

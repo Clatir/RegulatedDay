@@ -47,7 +47,7 @@ describe('wybór paczki', () => {
   it('podejrzana (nie wstała, czeka na werdykt ostatniej dobrej) – bez pobierania, bez „Ekrany są aktualne” i bez „włączy się” (T4528, T4535)', () => {
     expect(decide(m('1.51.0'), { ...base, suspect: '1.51.0' })).toBe('suspect')
     // The next launch never loads a suspect (`launch`): its own words, not those of a downloaded one waiting.
-    expect(statusText({ kind: 'suspect', version: '1.51.0' })).toBe('Wersja 1.51.0 nie uruchomiła się przy pierwszej próbie – na razie działa poprzednia; telefon sprawdza, czy to wina tej wersji.')
+    expect(statusText({ kind: 'suspect', version: '1.51.0' })).toBe('Wersja 1.51.0 jest sprawdzana – na razie działa poprzednia.')
     expect(decide(m('1.50.9'), { ...base, suspect: '1.51.0' })).toBe('current')
     expect(decide(m('1.52.0'), { ...base, suspect: '1.51.0' })).toBe('download')
     expect(webStateFrom({ ...base, suspect: '1.51.0' }).suspect).toBe('1.51.0')

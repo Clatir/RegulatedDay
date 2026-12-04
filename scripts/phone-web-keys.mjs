@@ -7,10 +7,10 @@
 //   --rotate – a new pair while the app has a key already (phones refuse the new packages until AltStore brings the new app)
 // A new pair makes every phone refuse the packages signed with the old one: the app with the new public key goes through AltStore once.
 import { generateKeyPairSync } from 'node:crypto'
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
-import { PLACEHOLDER_KEY, publicKeyInSwift, rawPublicKey, restoringOnExit, SWIFT_KEY_FILE, withPublicKey } from './phone-web-lib.mjs'
+import { PLACEHOLDER_KEY, publicKeyInSwift, rawPublicKey, restoringOnExit, secretOutcome, SIGNAL_EXIT, SWIFT_KEY_FILE, unknownSecretText, withPublicKey } from './phone-web-lib.mjs'
 
 const SECRET_NAME = 'RD_PHONE_WEB_SIGNING_KEY'
 
@@ -64,8 +64,26 @@ if (privateOut) {
   writeFileSync(privateOut, `${privateText}\n`, { mode: 0o600 })
   console.log(`Klucz prywatny zapisany w ${privateOut} – przechowuj go poza repozytorium.`)
 }
+/** `gh` with the key on its input only – awaited, so a signal meanwhile is noted, never acted on in its middle (T4543). */
+function gh(args, input) {
+  return new Promise((done) => {
+    let settled = false
+    const end = (r) => {
+      if (settled) return
+      settled = true
+      done(r)
+    }
+    const child = spawn('gh', args, { stdio: ['pipe', 'inherit', 'inherit'] })
+    child.on('error', (error) => end({ status: null, signal: null, error }))
+    child.on('close', (status, signal) => end({ status, signal, error: null }))
+    child.stdin.on('error', () => undefined)
+    child.stdin.end(input)
+  })
+}
+
 let why = ''
-const kept = restoringOnExit(swiftFile, swiftBefore, () => {
+let unknown = false
+const done = await restoringOnExit(swiftFile, swiftBefore, async (interrupted) => {
   writeFileSync(swiftFile, withPublicKey(swiftBefore, publicRaw))
   if (publicKeyInSwift(readFileSync(swiftFile, 'utf8')) !== publicRaw) {
     why = `Klucz publiczny nie dał się wpisać do ${SWIFT_KEY_FILE} – stała przywrócona, sekret nie był ustawiany.`
@@ -73,14 +91,29 @@ const kept = restoringOnExit(swiftFile, swiftBefore, () => {
   }
   console.log(`Klucz publiczny wpisany do ${SWIFT_KEY_FILE}.`)
   if (!has('--gh-secret')) return true
-  const r = spawnSync('gh', ['secret', 'set', SECRET_NAME], { input: privateText, encoding: 'utf8', stdio: ['pipe', 'inherit', 'inherit'] })
-  if (r.status !== 0) {
-    why = `gh secret set ${SECRET_NAME} nie powiódł się – klucz publiczny w ${SWIFT_KEY_FILE} przywrócony${privateOut ? `; para z ${privateOut} nie jest używana` : ''}.`
+  // A signal that came meanwhile is taken now: stopped before the secret – nothing set, the constant goes back.
+  await new Promise((tick) => setImmediate(tick))
+  if (interrupted()) {
+    why = `Przerwane (${interrupted()}) przed ustawieniem sekretu – stała przywrócona, sekret ${SECRET_NAME} bez zmian.`
     return false
   }
-  console.log(`Sekret ${SECRET_NAME} ustawiony.`)
-  return true
+  const r = await gh(['secret', 'set', SECRET_NAME], privateText)
+  const outcome = secretOutcome(r, interrupted() !== null)
+  if (outcome === 'set') {
+    console.log(`Sekret ${SECRET_NAME} ustawiony.`)
+    return true
+  }
+  if (outcome === 'unknown') {
+    // T4545: maybe set before it ended – never put back in silence; the new constant stays (a run with --rotate settles either case).
+    unknown = true
+    why = unknownSecretText({ secret: SECRET_NAME, file: SWIFT_KEY_FILE, signal: r.signal ?? interrupted(), privateOut })
+    return true
+  }
+  why = `gh secret set ${SECRET_NAME} nie powiódł się – klucz publiczny w ${SWIFT_KEY_FILE} przywrócony${privateOut ? `; para z ${privateOut} nie jest używana` : ''}.`
+  return false
 })
-if (!kept) fail(why)
+if (!done.kept || unknown) fail(why)
 if (has('--print-private')) console.log(`Klucz prywatny (do sekretu ${SECRET_NAME}): ${privateText}`)
 console.log(`Klucz publiczny: ${publicRaw}`)
+// Stopped while the secret was being set, after it was set: done – and ended as the signal asked.
+if (done.signal) process.exit(SIGNAL_EXIT[done.signal])

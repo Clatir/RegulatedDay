@@ -58,7 +58,7 @@ Telefon pobiera nową wersję części webowej (ekrany, `out/mobile`) z wydania 
   inne wtyczki natywne) nie zmienia odcisku – wtedy dołóż ją do `nativeFingerprint`.
 - Telefon z wersją natywną < `minNative` nie pobiera; pokazuje „Nowa wersja X wymaga aktualizacji w AltStore (My Apps → Update)”.
 
-## Wybór przy starcie i droga powrotu (T4504–T4506, T4514–T4516, T4523–T4536)
+## Wybór przy starcie i droga powrotu (T4504–T4506, T4514–T4516, T4523–T4541, T4546)
 - `launch`: pobrane ≤ wersja wbudowana albo bez pełnego folderu – zapomniane (nowsze `.ipa` z AltStore wygrywa, T4506); przełącznik
   „Aktualizuj automatycznie” wyłączony – wbudowana (pobrane zostają, T4509); próba (`trial`) uruchomiona wcześniej bez potwierdzenia
   startu – podejrzana (`suspect`) i ostatnia dobra; podejrzana bez werdyktu (zamknięta w trakcie startu ostatniej dobrej) – znowu
@@ -69,19 +69,21 @@ Telefon pobiera nową wersję części webowej (ekrany, `out/mobile`) z wydania 
   winne dane albo pamięć telefonu (`SlowLoadError` T4821, pęk kluczy, IndexedDB), nie wersja: znowu próba, bez `bad`, następne
   uruchomienie spróbuje jej ponownie – najwyżej trzy razy (`excused`, T4526; nowa, zachowana albo `bad` – od zera), potem `bad`. Fałszywe
   `bad` tylko przy błędzie środowiska, który minął akurat między próbą a powrotem. Podejrzana jest w `webState` (`suspect`) i dla
-  wyboru paczki nie jest pobierana ponownie (T4528) – własny stan `suspect` i tekst „…nie uruchomiła się przy pierwszej próbie…”
-  (T4535; `launch` jej nie wczyta, więc nie „włączy się przy następnym uruchomieniu”).
+  wyboru paczki nie jest pobierana ponownie (T4528) – własny stan `suspect` i tekst „Wersja X jest sprawdzana – na razie działa
+  poprzednia.” (T4535, D905; `launch` jej nie wczyta, więc nie „włączy się przy następnym uruchomieniu”).
 - **Wolny odczyt (T4532):** `slow` na próbie – bez werdyktu: `trialLaunched` czyszczone (zamknięcie aplikacji na „Spróbuj ponownie”
-  nie robi z próby podejrzanej), liczone w `excused` (trzeci raz – `bad`); `started` i `failedStart` rozpoznają próbę po `running`
-  (`trialLaunched` mogło zniknąć). Na ostatniej dobrej – nic.
+  nie robi z próby podejrzanej), liczone w `excused` **raz na uruchomienie** (T4539: tylko gdy `trialLaunched` jeszcze jest – kolejne
+  „Spróbuj ponownie” w tej sesji nic nie dolicza). Trzecie uruchomienie – nigdy `bad` w trakcie działania strony (T4540): `trialLaunched`
+  zostaje, więc następne uruchomienie z niej rezygnuje (podejrzana, `bad` po starcie ostatniej dobrej), a udany retry w tej sesji ją
+  zachowuje. `started` i `failedStart` rozpoznają próbę po `running`. Na ostatniej dobrej – nic. JS nie czeka na odpowiedź (T4546).
 - Sygnały z JS: `mounted` zaraz po `mount()` (zatrzymuje strażnika próby), `started` gdy faza `usePhone` nie jest `starting`/`failed`
   (próba – `current`, dawna `current` – `previous`; podejrzana – `bad`), `failed` z `catch` w `main.tsx` dla każdego błędu startu
   (próba – podejrzana i przeładowanie na ostatnią dobrą, wtedy **bez** `startFailed`, żeby licznik D890 nie liczył dwa razy).
 - **Strona w sygnale (T4524):** każdy sygnał niesie `page` – wersję z `<meta name="rd-web-version">` własnego dokumentu (nie
   `rd-web.json` ani stan natywny: po `setServerBasePath` zwróciłyby już wersję następnej). Natywna bierze tylko sygnał wersji wczytanej
   (`running` albo wbudowana), resztę wypisuje `RD_WEB_STALE_SIGNAL` i pomija – spóźniony sygnał próby nie jest werdyktem o poprzedniej.
-  Spóźnione `failed` strony podmienionej odpowiada `reloading: true` (T4533: i tak znika – bez ekranu porażki i licznika D890);
-  `failed` bez strony – `false`.
+  Spóźnione `failed` strony, z której `failNow` przeładował (`reloadedFrom`), odpowiada `reloading: true` (T4533: i tak znika – bez
+  ekranu porażki i licznika D890); innej niezgodnej strony albo bez strony – `false` (T4541: przeładowanie nie nadejdzie).
   Sprawdzenie i krok w jednym `queue.sync`. Paczki testów E2E podmieniają tę wersję w `index.html` (`web-update-package.mjs`).
 - **Werdykt widać od razu (T4523):** po `started` `startWebUpdate` odświeża stan – niezależnie od tego, czy sprawdzenie jest należne.
   Werdykt (`failedText(native)`, „Wersja X nie uruchomiła się…”) ma własny wiersz `phone-web-failed`, dopóki część natywna podaje
@@ -119,10 +121,14 @@ Telefon pobiera nową wersję części webowej (ekrany, `out/mobile`) z wydania 
 - Reguły w Node (`readZip`) i Swift (`RdZip`) muszą być te same: CI czyta każdą paczkę regułami telefonu przed publikacją; zipy testów
   Swift robi `tests/ios/make-fixtures.mjs` ze skryptów CI.
 
-## Klucze (T4513, T4520, T4530, T4537)
+## Klucze (T4513, T4520, T4530, T4537, T4542–T4545)
 - `phone-web-keys.mjs`: każda nowa para tylko z `--write` (klucz prywatny bez pary w aplikacji = paczki, których żaden telefon nie
   przyjmie); kolejność: kopia prywatnego (`--private-out`), stała Swift zapisana i odczytana, dopiero potem `gh secret set` – nieudany
-  przywraca stałą; także wyjątek, `process.exit`, Ctrl+C, SIGTERM i zamknięty terminal w trakcie (`restoringOnExit`, T4537);
+  przywraca stałą; także wyjątek i `process.exit` w trakcie (`restoringOnExit`, T4537). Sygnały (Ctrl+C, Ctrl+Break – `SIGBREAK`
+  T4542, SIGTERM, zamknięty terminal) są tylko zapamiętywane (T4543: obsługa nie działa w kodzie synchronicznym) – `gh` idzie przez
+  asynchroniczny `spawn`, krok kończy się sam, potem kod sygnału. Nieudane przywrócenie – oba błędy, nasłuch zawsze zdjęty (T4544).
+  `gh` zakończony sygnałem (albo sygnał w trakcie i bez sukcesu) – stan sekretu nieznany (`secretOutcome`, T4545): stała **zostaje**,
+  komunikat każe sprawdzić `gh secret list` i mówi, co robić w obu przypadkach;
   gdy w aplikacji jest już klucz – nowa para tylko z `--rotate` (telefony z obecną aplikacją odrzucają nowe paczki do aktualizacji przez
   AltStore). Testy skryptu nigdy nie uruchamiają `gh` (bez tokenu i PATH).
 

@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const calls: string[] = []
 let reloading = false
 let slow = false
+let silentSlow = false
 const mount = vi.fn()
 class SlowTest extends Error {}
 const startPhone = vi.fn(async () => {
@@ -24,6 +25,8 @@ const web = {
   install: async () => ({ error: 'network' }),
   boot: async (stage: string, page?: string) => {
     calls.push(`${stage} ${page}`)
+    // A native part that never answers „slow” (T4546): the screen must not wait for it.
+    if (stage === 'slow' && silentSlow) return new Promise<never>(() => undefined)
     return stage === 'failed' ? { reloading } : {}
   },
   setAuto: async () => undefined
@@ -42,6 +45,7 @@ beforeEach(() => {
   vi.resetModules()
   calls.length = 0
   slow = false
+  silentSlow = false
   startFailed.mockClear()
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -74,5 +78,13 @@ describe('start telefonu z aktualizacją ekranów (D833)', () => {
     // „slow” – the trial a trial again (its launch note gone): closing the app on this screen never makes it a suspect.
     expect(calls).toEqual(['mounted 1.51.0', 'slow 1.51.0'])
     expect(startFailed).toHaveBeenCalledTimes(1)
+  })
+
+  it('„slow” bez odpowiedzi części natywnej – ekran „Spróbuj ponownie” i tak od razu (T4546)', async () => {
+    slow = true
+    silentSlow = true
+    void (await import('../../src/mobile/main')).booted
+    await vi.waitFor(() => expect(startFailed).toHaveBeenCalledTimes(1))
+    expect(calls).toEqual(['mounted 1.51.0', 'slow 1.51.0'])
   })
 })

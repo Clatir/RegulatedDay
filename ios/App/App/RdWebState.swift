@@ -189,18 +189,16 @@ struct RdWebState: Codable, Equatable {
 
     /**
      The trial's start stopped only on a copy read too slowly (`SlowLoadError`, T4532): the storage's, not the version's – a trial again,
-     its launch note gone, so closing the app on „Spróbuj ponownie” never makes it a suspect; counted with the excuses (T4526) – the third
-     time it is bad, a trial forever slow never stays. nil – no trial runs (the last good one slow: no verdict on anything).
+     its launch note gone, so closing the app on „Spróbuj ponownie” never makes it a suspect; counted with the excuses (T4526) once per
+     launch (T4539: a retry on the same page finds the note gone). The third launch slow (T4540): never bad while the page runs – the note
+     stays, so the next launch gives the trial up (a suspect, bad once the last good one starts); a retry that goes well in this launch
+     keeps it (`started`). nil – nothing changes (no trial runs, or this launch counted already).
      */
     func slowStart(_ running: RdWebBundle?) -> RdWebState? {
-        guard let r = running, let t = trial, t == r else { return nil }
+        guard let r = running, let t = trial, t == r, trialLaunched, excused < RdWebState.excusesMax else { return nil }
         var s = self
         s.excused += 1
-        s.trialLaunched = false
-        if s.excused >= RdWebState.excusesMax {
-            s.trial = nil
-            return s.condemned(t.version)
-        }
+        if s.excused < RdWebState.excusesMax { s.trialLaunched = false }
         return s
     }
 

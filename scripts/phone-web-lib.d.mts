@@ -50,5 +50,13 @@ export function verifyManifest(m: Partial<WebManifest>, publicRaw: string): bool
 export function checkPackage(manifest: unknown, zip: Uint8Array, publicRaw: string): ZipEntry[]
 export function publicKeyInSwift(source: string): string | null
 export function withPublicKey(source: string, raw: string): string
+export const SIGNAL_EXIT: Record<'SIGINT' | 'SIGHUP' | 'SIGTERM' | 'SIGBREAK', number>
+export function restoringOnExit(
+  file: string,
+  before: string,
+  step: (interrupted: () => string | null) => Promise<boolean> | boolean
+): Promise<{ kept: boolean; signal: string | null }>
+export function secretOutcome(r: { status: number | null; signal: string | null; error: Error | null }, interrupted: boolean): 'set' | 'failed' | 'unknown'
+export function unknownSecretText(o: { secret: string; file: string; signal: string | null; privateOut?: string }): string
 export function nativeFingerprint(cwd: string, rev: string): string
 export function minNative(cwd: string, version: string): string

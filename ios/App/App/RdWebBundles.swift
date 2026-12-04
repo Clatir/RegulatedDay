@@ -359,6 +359,8 @@ final class RdWeb {
     private var dirty = false
     private var running: RdWebBundle?
     private var mounted = false
+    /// The web app `failNow` reloaded the page away from (T4541): only its late report of a failure goes unanswered – the page goes anyway.
+    private var reloadedFrom: String?
     private var installing = false
     private var checked: RdWebManifest?
     // The watch of a trial's first screen – the main thread only.
@@ -575,18 +577,14 @@ final class RdWeb {
             }
             return false
         case "slow":
-            // The copy read too slowly (T4532): no verdict on the version – a trial stays a trial, counted with the excuses.
+            // The copy read too slowly (T4532): no verdict on the version – a trial stays a trial, counted with the excuses once per launch
+            // (T4539); the third launch – given up at the next one, never while its page runs (T4540).
             queue.sync {
                 flush()
                 guard speaks(stage, page), let next = state.slowStart(running) else { return }
-                let gone = next.failed != nil && next.failed != state.failed ? next.failed : nil
                 state = next
-                if persist() { store.sweep(keep: keptNow()) }
-                if let v = gone {
-                    print("RD_WEB_GAVE_UP \(v)")
-                } else {
-                    print("RD_WEB_SLOW \(running?.version ?? "")")
-                }
+                persist()
+                print("RD_WEB_SLOW \(running?.version ?? "") \(next.excused)")
             }
             return false
         case "failed":
@@ -601,13 +599,13 @@ final class RdWeb {
         var replaced = false
         let back = queue.sync { () -> (to: URL, load: (URL) -> Void)? in
             guard speaks("failed", page) else {
-                replaced = page != nil
+                replaced = page != nil && page == reloadedFrom
                 return nil
             }
             return failNow()
         }
-        // A page reloaded away from goes anyway (T4533): no failure's screen flashing on it, never counted (D890). No page – not known whose:
-        // its screen as always.
+        // A page reloaded away from goes anyway (T4533): no failure's screen flashing on it, never counted (D890). Another page not loaded
+        // now, or no page – no reload is coming for it (T4541): its screen as always, never „Uruchamianie…” forever.
         if replaced { return true }
         guard let b = back else { return false }
         // The watch fires on the main thread; the web app's report comes on the plugin's.
@@ -644,6 +642,7 @@ final class RdWeb {
         print("RD_WEB_TRIAL_FAILED \(running?.version ?? "")")
         state = r.state
         persist()
+        reloadedFrom = loaded()
         running = fallback
         mounted = false
         return (to, load)
