@@ -14,6 +14,7 @@ import { useBusy } from '../../lib/busy'
 import { useEscapeLayer } from '../../lib/escape'
 import { useOutsidePointer } from '../../lib/outside'
 import type { DayModel } from '../../store/day'
+import { useDense } from '../../store/density'
 import { toast, undoToast } from '../../store/ui'
 import { blockName, type Names } from '../plan/blockView'
 
@@ -23,6 +24,9 @@ export const CONFIRM_PAST_KEPT_TEXT = 'Część bloków zmieniła się od potwie
 
 /** D664: the words of the button – „Potwierdź minione wg planu (3)”, with some unchecked in its list „(2 z 3)”. */
 export const confirmPastLabel = (taken: number, offered: number): string => `${CONFIRM_PAST_TEXT} (${taken === offered ? offered : `${taken} z ${offered}`})`
+
+/** D898: the phone's „Gęsta” – „Potwierdź (3)” on the button (the whole words are its name, `aria-label`, and the list's head). */
+export const confirmPastShort = (taken: number, offered: number): string => `Potwierdź (${taken === offered ? offered : `${taken} z ${offered}`})`
 
 /** The toast of a confirmation: „Potwierdzono wg planu: 3 bloki”; `skipped` – asked, not offered any more („· 1 bloku nie było już do potwierdzenia”). */
 export const confirmedText = (n: number, skipped = 0): string =>
@@ -79,6 +83,7 @@ export function ConfirmPast({ model, names, offered }: { model: DayModel; names:
   const [open, setOpen] = useState(false)
   const [off, setOff] = useState<ReadonlySet<string>>(() => new Set())
   const [busy, run] = useBusy()
+  const dense = useDense()
   const shown = offered.length > 0
   // Nothing left to confirm: the list and its unchecked boxes go – a new candidate never opens it by itself.
   useEffect(() => {
@@ -114,9 +119,9 @@ export function ConfirmPast({ model, names, offered }: { model: DayModel; names:
   // D664: the whole words on the button, with how many it takes (of how many, while some are unchecked); the list, while open, stands over the axis.
   const label = confirmPastLabel(ids.length, offered.length)
   return (
-    <div ref={box} className="relative flex shrink-0 items-center gap-px" data-testid="confirm-past-box">
-      <button type="button" className="btn px-2 py-0 text-[12px] leading-[20px]" disabled={busy || !ids.length} onClick={() => void run(() => confirmAndReset(ids))} data-testid="confirm-past">
-        {label}
+    <div ref={box} className={`relative flex shrink-0 items-center ${dense ? 'gap-2' : 'gap-px'}`} data-testid="confirm-past-box">
+      <button type="button" className="btn px-2 py-0 text-[12px] leading-[20px]" disabled={busy || !ids.length} onClick={() => void run(() => confirmAndReset(ids))} aria-label={dense ? label : undefined} data-testid="confirm-past">
+        {dense ? confirmPastShort(ids.length, offered.length) : label}
       </button>
       <button type="button" className="btn px-1 py-0 text-[12px] leading-[20px]" aria-expanded={open} aria-label="Lista bloków do potwierdzenia" title="Lista bloków do potwierdzenia" onClick={() => setOpen((o) => !o)} data-testid="confirm-past-more">
         {open ? '▾' : '▸'}

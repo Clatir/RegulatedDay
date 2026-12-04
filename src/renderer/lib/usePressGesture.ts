@@ -22,6 +22,8 @@ export const HOLD_MS = 450
 export const HOLD_SLOP_PX = 8
 /** The touch zone of a block's edge (px from the edge into the tile): a grab there changes the length, as the handles of a computer do (D365). */
 export const TOUCH_EDGE_PX = 24
+/** The same on the phone's „Gęsta” (D902): 16 px – a block of about 45 min (a tile of 32 px) has its bottom edge by touch on the axis of 44 px an hour. */
+export const TOUCH_EDGE_DENSE_PX = 16
 /** The band at an edge of the view where a grabbed block scrolls it (px), and the speed at the very edge (px a frame). */
 export const SCROLL_ZONE_PX = 48
 export const SCROLL_MAX_PX = 14
@@ -138,10 +140,10 @@ export class PressMachine {
  * top – only an edge the block has (`has`). A tile under two zones and a body (`3 × 24` px) has no top edge by touch, one under two zones no edge at
  * all (its length – in the block's sheet): the body of a low tile stays big enough to grab.
  */
-export function touchEdgeAt(offset: number, height: number, has: { top: boolean; end: boolean }): 'top' | 'end' | null {
-  if (height < 2 * TOUCH_EDGE_PX) return null
-  if (has.top && height >= 3 * TOUCH_EDGE_PX && offset < TOUCH_EDGE_PX) return 'top'
-  if (has.end && offset >= height - TOUCH_EDGE_PX) return 'end'
+export function touchEdgeAt(offset: number, height: number, has: { top: boolean; end: boolean }, zone = TOUCH_EDGE_PX): 'top' | 'end' | null {
+  if (height < 2 * zone) return null
+  if (has.top && height >= 3 * zone && offset < zone) return 'top'
+  if (has.end && offset >= height - zone) return 'end'
   return null
 }
 

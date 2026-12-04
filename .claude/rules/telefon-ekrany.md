@@ -42,9 +42,15 @@ paths:
   - "src/renderer/lib/useDoubleTap.ts"
   - "tests/web/phone-focus.test.ts"
   - "tests/mobile/day-panels-phone.test.ts"
+  - "src/mobile/density.ts"
+  - "src/renderer/store/density.ts"
+  - "src/mobile/app/phone.css"
+  - "tests/mobile/density.test.ts"
+  - "tests/web/phone-density.test.ts"
+  - "tests/e2e-mobile/density.spec.ts"
 ---
 
-# iPhone: ekrany po przeglądzie telefonu (TELN3, D839–D849, D862–D895; T4460–T4489, T4600–T4659, T4770–T4777)
+# iPhone: ekrany po przeglądzie telefonu (TELN3, D839–D849, D862–D895; T4460–T4489, T4600–T4659, T4770–T4777; gęstość D898, D899 – T4930–T4939)
 
 Dopełnienie `telefon.md` (poprawki po przeglądzie telefonu, TELN3): kto co robi i gdzie to leży. Każda zmiana ekranów tylko za `useCompact()` (PC bez zmian), chyba że wpis mówi inaczej.
 
@@ -104,3 +110,19 @@ Dopełnienie `telefon.md` (poprawki po przeglądzie telefonu, TELN3): kto co rob
 - **Linia synchronizacji (D881, T4610):** „Synchronizacja…” po 1 s (`SyncShow` między harmonogramem a `usePhone.sync`); „Synchronizuj teraz” i zmiana folderu – od razu (`phone.syncNow` → `demand`/`release`, żądania liczone – trwają do końca ostatniego, bez migania); `SyncScheduler.status` nietknięty. Stan spoza przebiegów (`authLost`, `authBack`, błąd wczytania stanu) – `note`, wczytany stan – `feed` (T4797, T4808).
 - **Rysunek (D882, T4611):** wiersz liter pasów energii z pełnym tłem; pusta historia z marginesem.
 - Testy: `tests/web/phone-*.test.ts`, `tests/mobile/phone-words.test.ts`, `sync-show.test.ts`, E2E `screens-n3b`, `steps-phone`, `drawing` (Chromium i WebKit).
+
+## Gęstość (D898, D899; T4930–T4939)
+
+- Ustawienie „Gęstość” (Więcej → Telefon i synchronizacja, `phone-density-pick`): „Gęsta” (domyślna) / „Zwykła” = wymiary 1.48.0. `src/mobile/density.ts` (jak `textSize.ts`: `rd.phone.density`, `loadDensity` w `main.tsx` przed pierwszym ekranem,
+  `DENSITY_WAIT_MS` 500 ms) ustawia `html[data-density]` (reguły CSS) i `useDensity` (`renderer/store/density.ts`: startuje „normal” – komputer i testy ekranów bez zmian; `useDense()` = „Gęsta” **i** `CompactContext`, więc komputer nigdy nie jest gęsty). T4930.
+- Skala osi: `usePpm()` – 44/60 px na minutę w „Gęstej”, 1,1 gdzie indziej (`Timeline` – kafelki, przeciąganie, upuszczanie z zewnątrz przez `data-ppm`, `axisOpening`, `PlanAxis`, `EnergyLanes`); `draggedStart/End/TopStart` biorą `ppm` ostatnim
+  argumentem (domyślnie `PPM`). Kafelek „Gęsta”: margines 3 × 8 px (jednowierszowy 2 × 8), nazwa 12 px, niski = < 35 px (zwykle 34; dwie linie z marginesem mieszczą się od 35 px). Strefa brzegu dotyku do rozciągania: 16 px w „Gęstej” (`TOUCH_EDGE_DENSE_PX`, D902 – blok od ~45 min), 24 px (`TOUCH_EDGE_PX`) w „Zwykłej”; `touchEdgeAt(offset, height, has, zone)`; kafelek niższy niż 2 × strefa nie ma brzegów – długość w arkuszu. T4931, T4936, T4940.
+- Pas pul: `LANES_DENSE` 34 px (4 × 6 + 5 × 2), `useLaneDims()`; liczby przy „teraz” w wąskich pasach (`nowChipBox`: na zmianę nad linią i pod nią, 14 px, w obrębie kolumny); `TodayPage` – `endPx` pasa dnia z `useLaneDims().width`. Uchwyt pul: strefa 44 px od lewej
+  krawędzi pasa wychodzi 12 px w prawy margines strony (16 px, nic tam nie ma), nie na oś. T4934.
+- „Dziś” w „Gęstej”: typ dnia, pobudka, notki (`day-head-notes` – zawijają się same, puste znikają `empty:hidden`) i „+ Blok” w jednym wierszu; „+ Blok” w `ml-auto` (przy prawej krawędzi także przy pustych notkach); budżet z „Potwierdź (N)” (krótko, pełne słowa w `aria-label`, `confirmPastShort`) i „?” w drugim; odstępy `gap-2 pt-2.5`
+  (boki zostają 16 px – od nich liczy się zakładka pul, T4499). T4935.
+- Przyciski i pola (`phone.css`, tylko `html[data-density='dense']`): przycisk 30 px (min. szerokość 32), pole 34 px (tekst 16 px); pole dotyku przycisku ≥ 44 × 44 pt przez `::after` z `inset: min(0px, calc((100% - 44px) / 2))` – sięga do 44 px, nie dalej
+  (stały `-6px` poszerzał stronę przy prawej krawędzi). Przyciski `role='radio'` (`Segmented`: stykają się, a pudełko grupy ma `overflow-hidden`, więc ucina pole dotyku): zostają 44 px wysokości i szerokości, bez `::after` (T4941). Sąsiednie przyciski w ciasnej grupie (`ConfirmPast` `gap-2`, `day-controls` `gap-y-3.5`): odstęp ≥ pole sięgania (6–7 px), by `::after` późniejszego nie zabierał dotyku wcześniejszemu (T4942). Bez zmiany (zostają 44 px): okna i arkusze (`role='dialog'`), menu, dymki, dolne menu, przyciski `w-full` (wiersze list), pole wyboru.
+  Pole (`input`, `select`) nie ma pseudoelementu – jego obszarem jest ono samo (34 px). Przycisk w `overflow: hidden` ma obszar ucięty – oznacz `data-dense` albo daj mu miejsce wokół. T4932, T4933.
+- „Zwykła” przywraca pasek, wiersz dnia i dolne menu regułami po `data-testid` na końcu `phone.css` (padding paska, wiersz dnia 52 px, ikony menu 22 px z podpisami 11 px, „+” 48 px) – po zmianie ich klas sprawdź je (T4937).
+- Testy: `tests/mobile/density.test.ts`, `tests/web/phone-density.test.ts`, `axis-opening.test.ts`, `confirm-past.test.ts`, E2E `density.spec.ts` (pole dotyku: `touch.ts`); starsze E2E liczą pole dotyku z `::after`, a `tel6` – oś 44/60 (T4938).

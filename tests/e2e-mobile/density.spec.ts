@@ -1,0 +1,206 @@
+// D898, D899 on the phone: „Gęstość” – „Gęsta” (the default): the controls look small (buttons ≤ 32 px, fields 34 px) while a finger's area around a button
+// stays ≥ 44 × 44 pt, the axis 44 px an hour, the strip of the pools 34 px, the day's controls in one row, the budget with „?” in the next; „Zwykła”: the
+// sizes of 1.48.0 (buttons 44 px, 66 px an hour, 63 px). The choice is in „Więcej → Telefon i synchronizacja”, kept on the phone across a start.
+// Run after `npm run build:mobile:e2e`; WebKit: RD_PHONE_BROWSER=webkit.
+import { expect, test, type Page } from '@playwright/test'
+import { startPhoneServer, seedDrive, type PhoneServer } from './server'
+
+const FOLDER = 'Dokumenty/Regulated Day'
+const CLIENT = '0a1b2c3d-1111-2222-3333-444455556666'
+const KEY = 'rd.phone.density'
+
+let srv: PhoneServer
+
+const BLOCKS = {
+  today: [
+    { id: 'pcblock', categoryId: 'inne', name: 'Raport z komputera', startMin: 26 * 60, durationMin: 60, fixed: false, origin: 'user' },
+    { id: 'shop', categoryId: 'inne', name: 'Zakupy', startMin: 20 * 60, durationMin: 45, fixed: false, origin: 'user' }
+  ]
+}
+
+async function open(page: Page, kept?: 'normal' | 'dense', blocks: typeof BLOCKS = BLOCKS): Promise<void> {
+  srv = await startPhoneServer()
+  seedDrive(srv.drive, FOLDER, blocks, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' })
+  await page.addInitScript((cfg) => void ((window as unknown as { __RD_PHONE_TEST__: unknown }).__RD_PHONE_TEST__ = cfg), { graphBase: `${srv.url}/v1.0`, authority: `${srv.url}/v1.0`, version: '1.48.0', clientId: CLIENT })
+  if (kept) await page.addInitScript(([k, v]) => localStorage.setItem(k!, v!), [KEY, kept])
+  page.on('pageerror', (e) => console.error('pageerror', e))
+  await page.goto(`${srv.url}/index.html`)
+  await page.getByTestId('phone-signin').click()
+  await page.getByTestId('phone-folder-connect').click()
+  await expect(page.getByTestId('block-shop')).toBeVisible()
+  await expect(page.getByTestId('energy-track')).toBeAttached()
+}
+
+test.afterEach(async () => {
+  await srv?.close()
+})
+
+interface Box {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+const boxOf = async (page: Page, id: string): Promise<Box> => (await page.getByTestId(id).boundingBox())!
+const attr = (page: Page) => page.evaluate(() => document.documentElement.dataset.density)
+const ppm = (page: Page) => page.getByTestId('timeline-axis').evaluate((el) => Number((el as HTMLElement).dataset.ppm))
+/** The element at (`x`, `y`) is the one of `id` or inside it – what a finger there taps. */
+const under = (page: Page, x: number, y: number, id: string) => page.evaluate(([x, y, id]) => document.elementFromPoint(x, y)?.closest(`[data-testid="${id}"]`) != null, [x, y, id] as const)
+const mid = (b: Box) => b.y + b.height / 2
+
+async function chooseDensity(page: Page, label: 'Gęsta' | 'Zwykła'): Promise<void> {
+  await page.getByTestId('phone-nav-more').click()
+  await page.getByTestId('phone-more-phone').click()
+  await page.getByTestId('phone-density-pick').getByRole('radio', { name: label }).click()
+  await page.getByTestId('phone-nav-today').click()
+  await expect(page.getByTestId('block-shop')).toBeVisible()
+}
+
+test('domyślnie „Gęsta”: atrybut na <html>, oś 44 px na godzinę, pas pul 34 px; wybór „Zwykła” przywraca 66 px i 63 px i zostaje po ponownym starcie', async ({ page }) => {
+  await open(page)
+  expect(await attr(page)).toBe('dense')
+  expect(await ppm(page)).toBeCloseTo(44 / 60, 4)
+  expect((await boxOf(page, 'energy-track')).width).toBeCloseTo(34, 0)
+  // A block of 45 min: 45 × 44/60 − 1 = 32 px (66 px an hour: 48.5 px).
+  expect((await boxOf(page, 'block-shop')).height).toBeCloseTo(32, 0)
+  // One hour on the axis is 44 px: the distance of two hour lines.
+  const hours = await page.getByTestId('timeline-hours').locator('div').evaluateAll((els) => els.slice(0, 2).map((el) => el.getBoundingClientRect().top))
+  expect(hours[1]! - hours[0]!).toBeCloseTo(44, 0)
+
+  await chooseDensity(page, 'Zwykła')
+  expect(await attr(page)).toBe('normal')
+  expect(await ppm(page)).toBeCloseTo(1.1, 6)
+  expect((await boxOf(page, 'energy-track')).width).toBeCloseTo(63, 0)
+  expect((await boxOf(page, 'block-shop')).height).toBeCloseTo(48.5, 0)
+  expect(await page.evaluate((k) => localStorage.getItem(k), KEY)).toBe('normal')
+
+  await page.reload()
+  await expect(page.getByTestId('block-shop')).toBeVisible()
+  expect(await attr(page)).toBe('normal')
+  expect(await ppm(page)).toBeCloseTo(1.1, 6)
+})
+
+test('„Gęsta”: przyciski wyglądają na ≤ 32 px, pole 34 px, a pole dotyku przycisku to ≥ 44 × 44 (pseudoelement); „Zwykła” – 44 px', async ({ page }) => {
+  await open(page)
+  // The day opens scrolled to now: the controls' row is the first of the content (10 px of padding over it – the room of the button's reach).
+  await page.getByTestId('day-scroll').evaluate((el) => void (el.scrollTop = 0))
+  const add = await boxOf(page, 'day-add')
+  expect(add.height).toBeLessThanOrEqual(32)
+  expect(add.height).toBeGreaterThanOrEqual(28)
+  const wake = await boxOf(page, 'day-wake')
+  expect(wake.height).toBeGreaterThanOrEqual(30)
+  expect(wake.height).toBeLessThanOrEqual(36)
+  expect(await page.getByTestId('day-wake').evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px')
+  // The reach: over and under the button out to 44 pt – a finger there takes the button (7 px over and under a 30 px high one; 8 – the box's border counts).
+  const cx = add.x + add.width / 2
+  expect(await under(page, cx, add.y - 6, 'day-add')).toBe(true)
+  expect(await under(page, cx, add.y + add.height + 6, 'day-add')).toBe(true)
+  // Far from it – nothing of the button.
+  expect(await under(page, cx, add.y - 12, 'day-add')).toBe(false)
+  // The area is 44 pt high and at least 44 pt wide: a wide button reaches no further aside, a narrow one (the arrow ‹) does out to 44.
+  const reach = (id: string) =>
+    page.getByTestId(id).evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const s = getComputedStyle(el, '::after')
+      const out = (v: string) => Math.max(0, -parseFloat(v))
+      return { width: r.width + out(s.left) + out(s.right), height: r.height + out(s.top) + out(s.bottom), content: s.content }
+    })
+  const wide = await reach('day-add')
+  expect(wide.content).toBe('""')
+  expect(wide.height).toBeGreaterThanOrEqual(43.5)
+  expect(wide.width).toBeGreaterThanOrEqual(43.5)
+  const arrow = await reach('day-prev')
+  expect(arrow.height).toBeGreaterThanOrEqual(43.5)
+  expect(arrow.width).toBeGreaterThanOrEqual(43.5)
+
+  await chooseDensity(page, 'Zwykła')
+  await page.getByTestId('day-scroll').evaluate((el) => void (el.scrollTop = 0))
+  expect((await boxOf(page, 'day-add')).height).toBeGreaterThanOrEqual(43.5)
+  expect((await boxOf(page, 'day-wake')).height).toBeGreaterThanOrEqual(43.5)
+  expect(await page.getByTestId('day-add').evaluate((el) => getComputedStyle(el, '::after').content)).toBe('none')
+})
+
+test('„Gęsta”: typ dnia, pobudka i „+ Blok” w jednym wierszu; budżet w drugim razem z „?”; „Zwykła” – wiersze jak w 1.48.0 (budżet nad przyciskami)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 })
+  await open(page)
+  await page.getByTestId('day-scroll').evaluate((el) => void (el.scrollTop = 0))
+  const row = await Promise.all(['day-type', 'day-wake', 'day-add'].map((id) => boxOf(page, id)))
+  expect(Math.max(...row.map(mid)) - Math.min(...row.map(mid)), 'type, wake and „+ Blok” on one line').toBeLessThanOrEqual(3)
+  expect((await boxOf(page, 'day-add')).x).toBeGreaterThan(row[1]!.x + row[1]!.width)
+  const summary = await boxOf(page, 'day-summary')
+  const help = await boxOf(page, 'energy-legend-toggle')
+  // The budget's line and „?” in one row: „?” stands within the line's height range, right of the line's start.
+  expect(help.y, 'the „?” in the budget row').toBeLessThan(summary.y + summary.height)
+  expect(help.y + help.height).toBeGreaterThan(summary.y)
+  expect(help.x).toBeGreaterThan(summary.x)
+  const dense = await boxOf(page, 'day-controls')
+  const gap = await page.getByTestId('day-column').evaluate((el) => getComputedStyle(el).rowGap)
+  expect(gap).toBe('8px')
+
+  await chooseDensity(page, 'Zwykła')
+  await page.getByTestId('day-scroll').evaluate((el) => void (el.scrollTop = 0))
+  const help2 = await boxOf(page, 'energy-legend-toggle')
+  const summary2 = await boxOf(page, 'day-summary')
+  expect(help2.y, 'normal: „?” under the budget line').toBeGreaterThanOrEqual(summary2.y + summary2.height - 0.5)
+  expect(await page.getByTestId('day-column').evaluate((el) => getComputedStyle(el).rowGap)).toBe('12px')
+  expect((await boxOf(page, 'day-controls')).height).toBeGreaterThanOrEqual(dense.height)
+})
+
+test('„Gęsta”: uchwyt pul ma pole dotyku ≥ 44 × 44 i działa; pas 34 px', async ({ page }) => {
+  await open(page)
+  const hit = await page.getByTestId('pools-hide').evaluate((el) => {
+    const r = el.querySelector('span[aria-hidden="true"]')!.getBoundingClientRect()
+    return { x: r.x, y: r.y, width: r.width, height: r.height }
+  })
+  expect(hit.width).toBeGreaterThanOrEqual(43.5)
+  expect(hit.height).toBeGreaterThanOrEqual(43.5)
+  const panel = await boxOf(page, 'pools-panel')
+  expect(panel.width).toBeCloseTo(34, 0)
+  // The area starts at the strip's left edge and ends in the page's own right padding (16 px) – never over the axis' tiles.
+  expect(hit.x).toBeGreaterThanOrEqual(panel.x - 1.5)
+  expect(hit.x + hit.width).toBeLessThanOrEqual(panel.x + panel.width + 16 + 0.5)
+  await page.getByTestId('pools-hide').click()
+  await expect(page.getByTestId('energy-track')).toHaveCount(0)
+  await expect(page.getByTestId('pools-show')).toBeVisible()
+})
+
+test('„Gęsta”: przyciski „Segmented” (Rozmiar tekstu, Gęstość) mają pole dotyku 44 px – brzeg pola tuż nad i pod przyciskiem trafia w przycisk (pudełko grupy nie ucina)', async ({ page }) => {
+  await open(page)
+  await page.getByTestId('phone-nav-more').click()
+  await page.getByTestId('phone-more-phone').click()
+  const radio = page.getByTestId('phone-density-pick').getByRole('radio', { name: 'Zwykła' })
+  await radio.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  const b = (await radio.boundingBox())!
+  expect(b.height, 'the radio is 44 px high').toBeGreaterThanOrEqual(43.5)
+  const cx = b.x + b.width / 2
+  const hit = (y: number) => page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('[role="radio"]')?.textContent, [cx, y] as const)
+  // 5 px inside the 44 px box on each side: a 30 px button whose reach the group's box clips would miss the point.
+  expect(await hit(b.y + 5)).toBe('Zwykła')
+  expect(await hit(b.y + b.height - 5)).toBe('Zwykła')
+})
+
+test('„Gęsta”, notki dnia puste: „+ Blok” stoi przy prawej krawędzi wiersza (nie zwija się pod typ dnia i pobudkę)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 })
+  await open(page)
+  await page.getByTestId('day-scroll').evaluate((el) => void (el.scrollTop = 0))
+  expect(await page.getByTestId('day-head-notes').evaluate((el) => el.childElementCount === 0 || el.getBoundingClientRect().width === 0).catch(() => true)).toBe(true)
+  const add = await boxOf(page, 'day-add')
+  const row = await boxOf(page, 'day-controls')
+  expect(add.x + add.width, '„+ Blok” at the right edge of the row').toBeGreaterThanOrEqual(row.x + row.width - 1)
+})
+
+test('„Gęsta”: „Potwierdź (N)” i „▸” – pola dotyku sąsiadów się nie nakładają (brzeg „Potwierdź” trafia w „Potwierdź”), odstęp ≥ 8 px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 })
+  await open(page, undefined, { today: [...BLOCKS.today, { id: 'early', categoryId: 'inne', name: 'Poranek', startMin: 5 * 60, durationMin: 15, fixed: false, origin: 'user' }] })
+  await expect(page.getByTestId('confirm-past')).toBeVisible()
+  await page.getByTestId('confirm-past').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  const ok = await boxOf(page, 'confirm-past')
+  const more = await boxOf(page, 'confirm-past-more')
+  expect(more.x - (ok.x + ok.width), 'the gap of the pair').toBeGreaterThanOrEqual(7.5)
+  const y = mid(ok)
+  // The last pixel of „Potwierdź (N)” and the first of „▸” – each takes its own.
+  expect(await under(page, ok.x + ok.width - 1, y, 'confirm-past')).toBe(true)
+  expect(await under(page, more.x + 1, y, 'confirm-past-more')).toBe(true)
+  // Between them the reach of „▸” (6 px aside a 32 px button) stays inside the gap.
+  expect(await under(page, ok.x + ok.width + 1, y, 'confirm-past')).toBe(false)
+})
