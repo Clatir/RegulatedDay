@@ -46,6 +46,14 @@ describe('data w nagłówku „Dziś” wraca do dziś na telefonie (D895)', () 
     expect(onToday).not.toHaveBeenCalled()
   })
 
+  it('telefon (D898): data 14,5 px w wierszu 40 px, tylko tak szeroka jak jej tekst – puste miejsce za › należy do wiersza (D900)', () => {
+    const t = title(true, false, vi.fn())
+    expect(t.className).toContain('text-[14.5px]')
+    expect(t.className).toContain('h-[32px]')
+    expect(t.className).not.toContain('flex-1')
+    expect(t.className).toContain('truncate')
+  })
+
   it('komputer: data to tekst (przycisk „Dziś” obok)', () => {
     const t = title(false, false, vi.fn())
     expect(t.tagName).toBe('SPAN')

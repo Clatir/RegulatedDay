@@ -37,6 +37,11 @@ paths:
   - "tests/e2e-mobile/screens-n3b.spec.ts"
   - "tests/e2e-mobile/steps-phone.spec.ts"
   - "tests/e2e-mobile/drawing.spec.ts"
+  - "src/renderer/features/today/PhoneDayRow.tsx"
+  - "src/renderer/components/phoneSlots.ts"
+  - "src/renderer/lib/useDoubleTap.ts"
+  - "tests/web/phone-focus.test.ts"
+  - "tests/mobile/day-panels-phone.test.ts"
 ---
 
 # iPhone: ekrany po przeglądzie telefonu (TELN3, D839–D849, D862–D895; T4460–T4489, T4600–T4659, T4770–T4777)
@@ -53,8 +58,8 @@ Dopełnienie `telefon.md` (poprawki po przeglądzie telefonu, TELN3): kto co rob
   Brak połączenia (D868, T4644): linia paska `sync:onedrive` „Telefon nie łączy się teraz z OneDrive” z „×” (`syncLines(…, phone)`; `WidgetEngine phone` chowa do powrotu połączenia –
   `host.online` wraca dopiero po przebiegu, który dotarł do OneDrive: `syncing` → `idle`; ponowienie bez sieci i `idle` po ponownym logowaniu go nie przywracają, T4652; zmienia go tylko koniec przebiegu, T4820). Zegar komputera z przodu – „wyprzedza ten telefon … sprawdź czas w Windows na <komputer>” (T4770).
   Linia nie ma `shrink-0` – długi tekst zawija się (T4462). Testy: `tests/mobile/sync-line.test.ts`, `sync-failed-text.test.ts`, `sync-failed-pull.test.ts`, E2E `sync-line.spec.ts`.
-- Nagłówek „Dziś” (D848, T4472): na telefonie `day-head` to jeden stały wiersz „[← powrót] ‹ data › ⋯” (bez „Dziś” – do dziś wraca dotknięcie daty `DayTitle` i ponowne dotknięcie zakładki „Dziś”, D895, T4651); typ dnia, pobudka, „+ Blok” i notki (`day-head-notes`) to pierwszy wiersz przewijanej treści (`day-controls`
-  w `day-scroll`). Szkic nowego bloku z „+ Blok” (D845, T4473): `BlockEditor newBlock.onAdd/onDiscard` – „Dodaj” i „Odrzuć”; zmiana pola tylko wpisuje do szkicu (`changeBlock(…, hold)` – bez pierwszego zapisu, pole zatwierdzone z tą samą wartością nie „rusza” szkicu),
+- Nagłówek „Dziś” (D848, T4472): na telefonie `day-head` to jeden stały wiersz „[← powrót] ‹ data › [⌃] ⋯” (bez „Dziś” – do dziś wraca dotknięcie daty `DayTitle` i ponowne dotknięcie zakładki „Dziś”, D895, T4651); typ dnia, pobudka, „+ Blok” i notki (`day-head-notes`) to pierwszy wiersz przewijanej treści (`day-controls`
+  w `day-scroll`). Wiersz, góra i dolne menu po D898/D900 – sekcja niżej. Szkic nowego bloku z „+ Blok” (D845, T4473): `BlockEditor newBlock.onAdd/onDiscard` – „Dodaj” i „Odrzuć”; zmiana pola tylko wpisuje do szkicu (`changeBlock(…, hold)` – bez pierwszego zapisu, pole zatwierdzone z tą samą wartością nie „rusza” szkicu),
   „×”, tło i ściągnięcie arkusza (`closePanel` → `leaveDraft`) odrzucają szkic nietknięty z „+ Blok” (`blockDraft.plus`, T4641; szkic z „Więcej” Tygodnia i miesiąca zapisują) i zapisują ruszony; w trakcie zapisu „Dodaj” oba przyciski wyłączone (T4642), także w trakcie pierwszego zapisu zaczętego wyjściem z panelu (`useFirstSaveRunning`, T4656). Arkusz menu (D846, T4474): `Sheet onClose` (`sheet.tsx` – uchwyt `useSheetDrag` wspólny z `BlockSheet`, chwyt kończy tylko jego palec – puszczenie i `pointercancel`, T4643, T4657; „×” `sheet-close`, wysokość ≤ 100 % − 44 pt − pasek stanu).
   Szybki wpis (D847, T4470): `QuickApp` za `CompactContext` – „Dodaj” (`quick-save`), `enterKeyHint="send"`, `PasteAnswer` („Dodaj N”, „Jeden tytuł”), tekst w `usePhoneTab.quickText` (przeżywa zamknięcie arkusza). Zgoda na powiadomienia (D842, T4471): `host.noticePermission`,
   `refreshNoticePermission`, `askNotices`; `PhoneSettings` – karta `phone-notify-card` z „Włącz powiadomienia” (D892, T4798) przy `prompt`, zdanie `phone-notify-denied` przy `denied` (przełącznik włączony). Bez klawiszy i myszy (D866, T4475): dialogi usunięcia i niezapisanej reguły, podpowiedzi pól, „Dotknij” zamiast „Kliknij”
@@ -66,6 +71,15 @@ Dopełnienie `telefon.md` (poprawki po przeglądzie telefonu, TELN3): kto co rob
   `PickBar` stoi nad dolnym menu (`bottom: var(--phone-nav-h)` – wysokość mierzy `BottomNav` w `Shell.tsx`, T4771), „Więcej” zawsze pod palcem. Nazwy urządzeń w pytaniach o konflikt (D884, T4485–T4487) – reguły `dane.md`;
   okno pytań na telefonie: przyciski nazwami stron („Zostaw: ten telefon” / „Przyjmij: PC-DOM”), tytuł „Zmiany do rozstrzygnięcia”, pasek bez „innego komputera” (T4654).
   Testy: `tests/mobile/text-size.test.ts`, `tests/web/dialog-focus.test.ts`, `tel6-touch.test.ts`, `tests/mobile/shell-nav.test.ts`, `host.test.ts`, E2E `tel4.spec.ts`, `tel6.spec.ts`, `sync-line.spec.ts`.
+
+## Góra, wiersz daty i dolne menu bez pustych pasów (D898, D900; T4900–T4905)
+
+- Sloty powłoki (T4900): `components/phoneSlots.ts` – `PhoneSlotsContext` (`sync`, `topToggle`), `PhoneSlot name`; `Shell` podaje stałe `SLOTS` wokół `App` (`BarSync`, `PhoneTopToggle` czytają `usePhone` same – zmiana synchronizacji nie renderuje okna). Bez powłoki (komputer, testy web) – pusto. Renderer nie importuje `src/mobile`.
+- Pasek „Teraz” (`PhoneHead`, `phone-header`): jeden wiersz `py-1`, linia paska (`PhoneLine` `min-h-[30px]`) i `BarSync` (`phone-sync`, `syncShort` – „✓ 9:10”, „↑ 2”, „Bez sieci”, „↻ …”, „⚠︎ Błąd”/„Zaloguj”/„2 pliki”; `aria-label` = `syncLine`, ton `syncTone`, dotknięcie – `setPhoneTab('phone')`, `max-w-[40%] truncate`); rozwinięty pasek – stan w linii nad nim. `BarSync` tylko na karcie okna, `PhoneTop` (`phone-sync-away`, `SyncLine`) tylko na „Więcej”/„Telefon” – jeden `phone-sync` na ekranie. Bez `phone-top-grip` i `phone-top-away`: pod wycięciem sam `safe-area-inset-top`.
+- Wiersz daty (`today/PhoneDayRow.tsx`, `day-head` 40 px, `[touch-action:manipulation]`): ‹ › „⋯” `PHONE_ROW_BUTTON` (32×32 bez ramek; „⋯” – `DayMenu` za `useCompact`), data 14,5 px bez `flex-1`, odstęp `day-head-gap` (`min-w-[24px] flex-1`), ikona i „⋯” co 12 px (pola 44 pt się stykają, T4901). Ikona `PhoneTopToggle` (`phone-top-hide` ⌃ / `phone-top-show` ⌄ z `phone-top-dot` – też gdy góra przewinięta, `phoneChrome.hidden && !barOpen`, D830; `syncDot` z `expired`, słowa `SYNC_DOT_WORDS` w nazwie; 32×32 `bg-panel border-line`, `data-dense`, pole 44 × 39 – wnętrze wiersza, insety od wnętrza ramki: 30 + 2 × 7 na 30 + 2 × 4,5; `aria-controls` zawsze – góra zostaje zamontowana; przeciągnięcie w stronę strzałki = dotknięcie).
+- Dolne menu (`BottomNav`, `phone-nav-panel` 56 px: `border-t` + `phone-nav-grip` 7 px + `phone-nav` 48 px): kreska `phone-nav-hide` (28×4, pole = pas 88×7, nigdy nad miejscami menu, T4902; przeciągnięcie w dół, klawisz – fokus na `phone-nav-show`), przesunięcie menu palcem w dół – jak D883; ikony 20 px, podpisy 10 px, „+” – przycisk całego miejsca z kołem 40 px. Schowane: `phone-nav-away` (sam `pb-safe`) i `phone-nav-show` – `fixed` okrągły 40 px, `right-3`, 8 px nad `safe-area-inset-bottom`, pole 44 (T4903); `PHONE_NAV_VAR` = `NAV_AWAY_HEIGHT` (`calc(safe + 56px)`) – `PickBar` nad nim. Poza „Dziś” pas kreski pusty (ta sama wysokość).
+- Tryb skupienia (D900, T4904): `lib/useDoubleTap.ts` (`tapStep`, `DOUBLE_TAP_MS` 300, `DOUBLE_TAP_SLOP_PX` 24, ruch > `TAP_MOVE_PX` 10 – nie dotknięcie; dotknięcie przycisku/pola w wierszu zrywa parę) na `day-head` → `togglePhoneFocus` (`dayPanels.ts`: `focusToggled` – oba widoczne → oba precz, inaczej oba z powrotem; pule bez zmian; pokazana góra zeruje `phoneChrome.hidden`).
+- Testy: `tests/mobile/day-panels-phone.test.ts`, `tests/web/phone-focus.test.ts`, `day-panels.test.ts`, `day-title-today.test.ts`, `phone-bar.test.ts`, E2E `day-panels.spec.ts` (Chromium i WebKit), `sync-line.spec.ts`, `tel4.spec.ts`.
 
 ## Cofanie, odmiana, kroki, Tydzień, Kalendarz, Sprawy, plan poranny, klawiatura (grupa 3; D862, D864, D865, D873–D882, D886–D888, D893, D894)
 
