@@ -104,7 +104,7 @@ import { draftTile, freshPlace, lengthByChoiceOf } from './blockDraft'
 import { useBusy } from '../../lib/busy'
 import { escapeDraft, firstSave, useFirstSaveRunning } from './draftSave'
 import { DayMenu } from './DayMenu'
-import { DayRail, POOLS_GUTTER, PoolsAway, PoolsPanel, SideFrame } from './DayPanels'
+import { DayRail, POOLS_GUTTER, PoolsGutter, PoolsPanel, SideFrame } from './DayPanels'
 import { useDayPanels } from '../../store/dayPanels'
 import { DayNumbers, DaySummary } from './DayNumbers'
 import { BlockDayNotes } from './DayNotes'
@@ -1199,12 +1199,11 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               draft={draftTile(draft, names)}
               from={axis.from}
               to={axis.to}
-              energyPanel={compact ? (lanes) => (poolsAway ? <div className="shrink-0" style={{ width: POOLS_GUTTER }} data-testid="pools-gutter" /> : <PoolsPanel>{lanes}</PoolsPanel>) : undefined}
+              energyPanel={compact ? (lanes) => (poolsAway ? <PoolsGutter /> : <PoolsPanel>{lanes}</PoolsPanel>) : undefined}
             />
             {compact && side}
           </div>
         </div>
-        {poolsAway && hasEnergy(axis.energy) && <PoolsAway />}
         <CompactPanel compact={compact} open={block != null} onClose={closePanel}>
         {block ? (
           <BlockEditor

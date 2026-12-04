@@ -51,7 +51,7 @@ export function railLabel(warnings: number, routine: boolean): string {
 
 /**
  * The panel „Dzień” away: the whole rail is its button (a click anywhere on it, or a drag of it to the left, brings the panel back); the handle at its
- * top is its look. By the keyboard the focus goes on to the panel's handle (T4693).
+ * top is its look. By the keyboard the focus goes on to the panel's handle (T4693). No `aria-controls`: the panel is not in the window (T4812).
  */
 export function DayRail({ model, routines, past }: { model: DayModel; routines: boolean; past: boolean }) {
   const all = useData((s) => s.routines)
@@ -67,7 +67,6 @@ export function DayRail({ model, routines, past }: { model: DayModel; routines: 
       className="flex w-[34px] shrink-0 cursor-pointer flex-col items-center gap-2 border-l border-line bg-panel py-2 text-[12px] select-none hover:bg-hover"
       aria-label={label}
       aria-expanded={false}
-      aria-controls={panelId('side')}
       title={`${label} (${PANELS_KEYS})`}
       onClick={(e) => {
         if (e.detail === 0) {
@@ -108,13 +107,43 @@ export function PoolsPanel({ children }: { children: ReactNode }) {
   )
 }
 
-/** The pools away: a tab at the screen's right edge, in the middle of the day's view, with the four dots of the pools; its hit area of 44 pt in `POOLS_GUTTER`. */
+/** The page's padding right of the axis (`p-4` of the day's column) – the tab reaches over it to the screen's edge. */
+const PAGE_PAD = 16
+/** The tab's size (`tab` – 26×64). */
+const TAB_W = 26
+const TAB_H = 64
+
+/**
+ * The pools away: a tab at the screen's right edge with the four dots of the pools; its hit area of 44 pt in `POOLS_GUTTER`. It stands in the axis' gutter
+ * (`PoolsGutter`), sticky in the middle of the day's view (`top` – half the scrollport less half the tab, T4813): never above the axis' top nor below
+ * its end – never over a card or the budget's line above the axis; the axis' top below the middle – the tab at the axis' top.
+ */
 export function PoolsAway() {
   return (
-    <PanelHandle toward="left" onAct={() => setPanelHidden('pools', false)} label={POOLS_SHOW} shape="tab" hit="-inset-y-px right-0 -left-[19px]" place="absolute top-1/2 right-0 -translate-y-1/2" testId="pools-show" panel="pools" expanded={false}>
+    <PanelHandle
+      toward="left"
+      onAct={() => setPanelHidden('pools', false)}
+      label={POOLS_SHOW}
+      shape="tab"
+      hit="-inset-y-px right-0 -left-[19px]"
+      place="sticky"
+      style={{ top: `calc(50% - ${TAB_H / 2}px)`, marginLeft: POOLS_GUTTER + PAGE_PAD - TAB_W }}
+      testId="pools-show"
+      panel="pools"
+      expanded={false}
+    >
       {POOLS.map((p) => (
         <span key={p} className="h-[5px] w-[5px] shrink-0 rounded-full" style={{ background: POOL_COLOR[p] }} title={POOL_NAME[p]} data-testid={`pools-dot-${p}`} />
       ))}
     </PanelHandle>
+  )
+}
+
+/** What stays beside the axis of the phone where the pools stood (T4499): the gutter of `POOLS_GUTTER`, as tall as the axis, with the tab in it (T4813). */
+export function PoolsGutter() {
+  return (
+    <div className="shrink-0" style={{ width: POOLS_GUTTER }} data-testid="pools-gutter">
+      <PoolsAway />
+    </div>
   )
 }

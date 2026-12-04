@@ -136,6 +136,14 @@ describe('dolne menu w „Dziś” (D883)', () => {
     expect(hidden()).toEqual(['nav'])
   })
 
+  it('aria-controls tylko do menu, które jest w oknie (T4812): uchwyt widocznego – tak, uchwyt schowanego – bez', () => {
+    render(BottomNav)
+    const hide = byId('phone-nav-hide')!
+    expect(document.getElementById(hide.getAttribute('aria-controls')!)).toBe(byId('phone-nav-panel'))
+    tap(hide)
+    expect(byId('phone-nav-show')!.hasAttribute('aria-controls')).toBe(false)
+  })
+
   it('pasek zaznaczania stoi nad tym, co jest na dole: zmienna wysokości menu liczona od nowa po schowaniu', () => {
     render(BottomNav)
     const set: string[] = []

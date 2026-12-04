@@ -41,7 +41,7 @@ paths:
 - Szkic nowego bloku (`BlockEditor newBlock`): nagłówek „Nowy blok”, `block-draft-hint` (`newBlock.discards` = `escapeDraft`: po ruszeniu szkicu albo rozpoczętym zapisie bez „Esc – odrzuć”); okienko „Tygodnia” – `week-new-hint`; „Tydzień” i „3 dni” – `week-hint`
   nad siatką (bez „Agendy”); notatka – `note-esc-hint` „Esc – cofnij zmiany”, w „Powiększ” „Esc – pomniejsz” (Esc zachowuje się jak dotąd, P11).
 
-## Chowanie paneli „Dziś” (D883, TELN4, T4490–T4499, T4690–T4698)
+## Chowanie paneli „Dziś” (D883, TELN4, T4490–T4499, T4690–T4698, T4810–T4814)
 
 - Stan: `store/dayPanels.ts` – `useDayPanels.hidden` (`top`, `menu`, `side` – komputer; `top`, `pools`, `nav` – telefon), `localStorage` `rd.dayPanels` tego urządzenia
   (`panelsFrom` – tylko znane, bez wartości = wszystko widoczne); `setPanelHidden` (ustawia, nigdy nie przełącza – gesty zagnieżdżone nie dublują), `toggleAllPanels(PC_PANELS)` (Ctrl+\:
@@ -57,12 +57,18 @@ paths:
 - Telefon: góra – `PhoneHead` w `App.tsx` (pasek uchwytu 44 pt pod paskiem, w `ScrollAway`) i `PhoneTop` w `Shell.tsx` (linia synchronizacji; schowana – `PhoneTopAway` z `syncDot`:
   błąd/logowanie różowa, czekające albo odrzucone pliki bursztynowa; `showPhoneTop` zeruje też `phoneChrome.hidden` – D830); dolne menu – `BottomNav` (`phone-nav-panel`,
   schowane `phone-nav-away` – wiersz 44 pt nad wskaźnikiem „do domu”; `useNavHeight(ref, away)` – `PickBar` nad tym, co na dole); pule – `Timeline.energyPanel`
-  z `TodayPage`: `PoolsPanel` (pigułka `sticky top-[30vh]` przy lewej krawędzi pasa, pole dotyku w pasie), schowane – `PoolsAway` (26×64 przy prawej krawędzi, cztery kropki),
-  oś z odstępem `POOLS_GUTTER` 28 px (też `AllDayBar endPx`).
+  z `TodayPage`: `PoolsPanel` (pigułka `sticky top-[30vh]` przy lewej krawędzi pasa, pole dotyku w pasie), schowane – `PoolsGutter` (odstęp `POOLS_GUTTER` 28 px obok osi, też
+  `AllDayBar endPx`) z `PoolsAway` (26×64, cztery kropki; `sticky`, `top: calc(50% − 32px)` przewijanego dnia, `margin-left` do krawędzi ekranu nad `p-4` – nigdy nad osią ani
+  pod jej końcem, T4813; wcześniej `absolute` w widoku dnia – zasłaniała kartę planu i linię budżetu).
 - Po przeglądzie (T4498–T4499, T4690–T4698): pole dotyku uchwytu telefonu = jego pas 44 pt (`phone-top-grip`, `phone-top-away`, `phone-nav-grip`,
   wiersz w `phone-nav-away`; `hit` `-inset-y-[12px]`) – nigdy na linii paska, „Zwiń”, „+”, dniu, pod paskiem stanu; `POOLS_GUTTER` = 44 − 16. Komputer: `MenuFrame`
   `pr-[22px]` (uchwyt obok menu), `SideFrame` `pl-[11px]` – nic na paskach przewijania. `keep` zatwierdza pole, gdy panel odchodzi; schowana góra zamontowana
   (`TopFrame away` / `phone-head-kept`: `hidden` + `inert`). Ctrl+\ – `toggleWindowPanels` (nie w `isEditable`; `onView` z `data-day-panel`; fokus z panelu – `focusHandleOf`).
   `PanelHandle` `panel`/`expanded` → `aria-expanded`, `aria-controls` (`panelId`), `useHandleFocus` (klawisz – fokus na uchwyt po drugiej stronie; szyna „Dzień” też), `data-no-axis`
   (`onAxis` je pomija). Rozwinięty pasek telefonu – bez gestu góry. Linia budżetu telefonu: własny wiersz (`day-summary-row`, T4760).
-- Testy: `tests/web/day-panels.test.ts`, `tests/mobile/day-panels-phone.test.ts`, E2E `tests/e2e/day-panels.spec.ts`, `tests/e2e-mobile/day-panels.spec.ts` (Chromium i WebKit, `RD_SHOTS`).
+- Runda 2 (T4810–T4814): schowana góra nie jest na widoku – `lib/onView.ts` (`OnView when={!away}` w `TopFrame` i `PhoneHead`, `useOnView`): `useSeen` paska nic nie
+  mówi (D231), `useEscapeLayer` zostawia warstwę na miejscu, ale jej `applies` jest fałszywe – Esc idzie dalej (pole „Do skrzynki”, pytanie o wklejoną listę, odmowa pola kosztu).
+  `aria-controls` uchwytu tylko do panelu w oknie (`PanelHandle controls` – domyślnie `expanded`; `top-show`/`phone-top-show` – `controls`, szyna „Dzień” bez). Telefon:
+  `MorningHeader` – `flex-wrap justify-end`, przycisk zwijania `flex-auto [overflow-wrap:normal]` (T4814).
+- Testy: `tests/web/day-panels.test.ts`, `tests/mobile/day-panels-phone.test.ts`, E2E `tests/e2e/day-panels.spec.ts`, `tests/e2e-mobile/day-panels.spec.ts` (Chromium i WebKit, `RD_SHOTS`;
+  zakładka pul przy osi i nagłówek planu porannego przy 100–130 %).

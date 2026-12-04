@@ -89,6 +89,12 @@ async function hitOf(page: Page, id: string): Promise<{ width: number; height: n
   })
 }
 
+/**
+ * The right edge of the day's view – the screen's on an iPhone (its scrollbar lies over the page; a desktop WebKit's takes 8 px of it). In the page's
+ * own px: 130 % makes the layout narrower (`textSize.ts` – the screen's width ÷ the size).
+ */
+const viewEdge = (page: Page) => page.getByTestId('day-scroll').evaluate((el) => Math.round(el.getBoundingClientRect().left + el.clientWidth))
+
 /** The strip of the pools in view at the top of the day's scroll (the page's own scroll – no finger, D830 does not hear it). */
 async function poolsInView(page: Page): Promise<{ x: number; y: number }> {
   await page.getByTestId('energy-track').evaluate((el) => el.scrollIntoView({ block: 'start' }))
@@ -122,7 +128,7 @@ test('uchwyty paneli „Dziś”: dotknięcie chowa górę, pule i dolne menu; z
   await page.getByTestId('pools-hide').click()
   await expect(page.getByTestId('energy-track')).toHaveCount(0)
   const tab = (await page.getByTestId('pools-show').boundingBox())!
-  expect(Math.round(tab.x + tab.width)).toBe(page.viewportSize()!.width)
+  expect(Math.round(tab.x + tab.width)).toBe(await viewEdge(page))
   expect(tab.width).toBeCloseTo(26, 0)
   expect(tab.height).toBeCloseTo(64, 0)
   await expect(page.getByTestId('pools-show').locator('[data-testid^="pools-dot-"]')).toHaveCount(4)
@@ -301,6 +307,12 @@ test('pola dotyku uchwytów (44 pt) nie leżą na osi, na linii paska, na „+�
   const axis = (await page.locator('[data-axis="true"] > div:nth-child(2)').first().boundingBox())!
   expect.soft(axis.x + axis.width, 'the axis ends before the tab’s hit area').toBeLessThanOrEqual(tab.x + 0.5)
   await hitReached(page, 'pools-show')
+  // T4812: a handle names only a panel that is in the page (the top away is kept mounted; the pools and the menu away are not).
+  const controls = await page.locator('[aria-controls]').evaluateAll((els) => els.map((el) => [el.getAttribute('data-testid'), document.getElementById(el.getAttribute('aria-controls')!) != null]))
+  for (const [id, found] of controls) expect.soft(found, `${id}: its aria-controls in the page`).toBe(true)
+  expect(controls.map(([id]) => id)).toEqual(expect.arrayContaining(['phone-top-show']))
+  expect(controls.map(([id]) => id)).not.toEqual(expect.arrayContaining(['pools-show']))
+  expect(controls.map(([id]) => id)).not.toEqual(expect.arrayContaining(['phone-nav-show']))
 })
 
 /** „Rozmiar tekstu” of the phone's settings (D863), then „Dziś” again. */
@@ -338,3 +350,66 @@ async function shotAt(page: Page, label: string): Promise<void> {
   await page.getByTestId('day-summary').evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await shot(page, 'telefon-schowane-130')
 }
+
+/** The boxes share more than half a pixel each way. */
+const overlaps = (a: Box, b: Box) => a.x < b.x + b.width - 0.5 && b.x < a.x + a.width - 0.5 && a.y < b.y + b.height - 0.5 && b.y < a.y + a.height - 0.5
+
+test('schowane pule: zakładka tylko przy osi – nigdy nad kartą planu porannego ani wierszem budżetu nad osią; w środku widocznej osi (100 i 130 %)', async ({ page }) => {
+  await open(page)
+  await page.getByTestId('pools-hide').click()
+  await expect(page.getByTestId('pools-show')).toBeVisible()
+  for (const label of ['100 %', '130 %']) {
+    if (label !== '100 %') await textSize(page, label)
+    for (const where of ['góra', 'budżet', 'oś'] as const) {
+      if (where === 'góra') await page.getByTestId('day-scroll').evaluate((el) => el.scrollTo(0, 0))
+      else if (where === 'budżet') await page.getByTestId('day-summary').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      else await page.getByTestId('block-shop').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      const at = `${label}, ${where}`
+      const tab = await boxOf(page, 'pools-show')
+      const axis = (await page.locator('[data-axis="true"]').first().boundingBox())!
+      // The tab stands in the axis' gutter: never above the axis' top nor below its end.
+      expect.soft(tab.y, `${at}: the tab under the axis' top`).toBeGreaterThanOrEqual(axis.y - 0.5)
+      expect.soft(tab.y + tab.height, `${at}: the tab above the axis' end`).toBeLessThanOrEqual(axis.y + axis.height + 0.5)
+      for (const id of ['day-summary-row', 'morning-plan']) expect.soft(overlaps(tab, await boxOf(page, id)), `${at}: the tab over ${id}`).toBe(false)
+      expect.soft(Math.round(tab.x + tab.width), `${at}: the tab at the screen's edge`).toBe(await viewEdge(page))
+      // The axis over the whole middle of the day's view: the tab in its middle.
+      const view = await boxOf(page, 'day-scroll')
+      const middle = view.y + view.height / 2
+      if (where === 'oś' && axis.y <= middle - tab.height / 2 && axis.y + axis.height >= middle + tab.height / 2)
+        expect.soft(Math.abs(tab.y + tab.height / 2 - middle), `${at}: the tab in the middle of the view`).toBeLessThanOrEqual(1)
+    }
+    await shot(page, `telefon-pule-schowane-${label.replace(' %', '')}`)
+  }
+})
+
+test('nagłówek karty planu porannego na telefonie: żadne słowo nie łamie się w środku (100, 115, 130 %)', async ({ page }) => {
+  await open(page)
+  await expect(page.getByTestId('morning-plan-head')).toBeVisible()
+  for (const label of ['100 %', '115 %', '130 %']) {
+    if (label !== '100 %') await textSize(page, label)
+    // Every word of the header's text on one line: its characters' boxes on one line top.
+    const broken = await page.getByTestId('morning-plan-head').evaluate((head) => {
+      const out: string[] = []
+      const walk = document.createTreeWalker(head, NodeFilter.SHOW_TEXT)
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const text = n.textContent ?? ''
+        for (const m of text.matchAll(/\S+/g)) {
+          const range = document.createRange()
+          range.setStart(n, m.index)
+          range.setEnd(n, m.index + m[0].length)
+          const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)))
+          if (tops.size > 1) out.push(m[0])
+        }
+      }
+      return out
+    })
+    expect.soft(broken, `${label}: words broken in the header`).toEqual([])
+    // The header's buttons stay whole and inside the card.
+    const card = await boxOf(page, 'morning-plan')
+    for (const id of ['morning-toggle', 'worse-day']) if (await page.getByTestId(id).count()) inside(await boxOf(page, id), card, `${label}: ${id}`)
+    if (label === '130 %' && SHOTS) {
+      await page.getByTestId('morning-plan').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      await shot(page, 'telefon-plan-130')
+    }
+  }
+})

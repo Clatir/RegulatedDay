@@ -7,17 +7,17 @@
  */
 import { act, createElement, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RdApi } from '@shared/api'
 import type { Routine } from '@shared/model/routines'
 import { DEFAULT_SETTINGS } from '@shared/model/settings'
 import { rdFrom } from '@shared/model/rd'
-import { noFolderView } from '@shared/widget'
+import { noFolderView, type WidgetView } from '@shared/widget'
 import { App, WindowHead } from '@renderer/app/App'
 import { CompactContext } from '@renderer/components/compact'
 import { SWIPE_PX, swipeReached } from '@renderer/components/PanelHandle'
 import { DayRail, PoolsAway, PoolsPanel, railLabel, SideFrame } from '@renderer/features/today/DayPanels'
-import { installEscape, onModal } from '@renderer/lib/escape'
+import { installEscape, onEscapeLayer, onModal } from '@renderer/lib/escape'
 import { onAxis } from '@renderer/features/plan/groupMenu'
 import { SHORTCUTS } from '@renderer/lib/shortcuts'
 import { allToggled, DAY_PANELS_KEY, PC_PANELS, panelsFrom, readDayPanels, setPanelHidden, toggleAllPanels, useDayPanels } from '@renderer/store/dayPanels'
@@ -25,6 +25,7 @@ import { useData } from '@renderer/store/data'
 import type { DayModel } from '@renderer/store/day'
 import { usePhoneChrome } from '@renderer/store/phoneChrome'
 import { navigate, useUi } from '@renderer/store/ui'
+import { useWidget } from '@renderer/store/widget'
 import { block as dslBlock, hourlyToWhole, Scenario } from '../unit/engine/dsl'
 
 let uninstallEscape: () => void = () => undefined
@@ -432,5 +433,139 @@ describe('poprawki przeglądu TELN4 (T4498, T4690–T4698, T4760)', () => {
     q('energy-track')!.addEventListener('keydown', (e) => (onTile = onAxis(e)), { once: true })
     q('energy-track')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
     expect(onTile).toBe(true)
+  })
+})
+
+describe('schowana góra nie jest na widoku (przegląd TELN4, runda 2; T4810, T4811)', () => {
+  const QUESTION = 'next:2026-10-21:a:1'
+  /** The bar with „Dalej?” (an engine's question – D231: seen only where it is shown). */
+  const asking = (): WidgetView => ({
+    ...noFolderView(),
+    day: '2026-10-21',
+    lines: [],
+    requests: { people: [], running: null, interrupted: null },
+    question: { id: QUESTION, text: 'Dalej?', actions: [{ id: 'next', label: 'Dalej' }], dot: true }
+  })
+  let seen: ReturnType<typeof vi.fn<RdApi['seen']>>
+  /** The main process: `seen` heard; the window in the foreground (the bar says what it shows only then). */
+  function stub(): void {
+    seen = vi.fn<RdApi['seen']>()
+    // The rest never answers (the preview of the quick field's words is not this test's).
+    const own: Partial<RdApi> = { seen, widgetAction: vi.fn(() => Promise.resolve()) }
+    ;(window as unknown as { rd: RdApi }).rd = new Proxy(own as RdApi, { get: (t, name) => (name in t ? t[name as keyof RdApi] : String(name).startsWith('on') ? () => () => undefined : () => new Promise(() => undefined)) })
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  }
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }))
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    act(() => useWidget.setState({ view: null }))
+  })
+  /** The computer's window on „Dziś” with the bar asking. */
+  function pc(): void {
+    stub()
+    useData.setState({ view: null })
+    useWidget.setState({ view: asking() })
+    mount(createElement(App))
+  }
+  /** The phone's top with the bar unfolded (the folded line says no question as seen – `useSeen` is the full bar's). */
+  function phone(): void {
+    stub()
+    usePhoneChrome.setState({ barOpen: true })
+    mount(createElement(WindowHead, { compact: true, view: asking() }), true)
+  }
+  const focusWindow = () => act(() => void window.dispatchEvent(new Event('focus')))
+  const typeInto = (input: HTMLInputElement, text: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  const pasteInto = (input: HTMLInputElement, text: string) =>
+    act(() => {
+      const ev = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(ev, 'clipboardData', { value: { getData: () => text } })
+      input.dispatchEvent(ev)
+    })
+  const esc = () => key({ key: 'Escape' })
+
+  for (const [where, open, away, back] of [
+    ['komputer', pc, () => click(q('top-hide')!), () => click(q('top-show')!)],
+    ['telefon', phone, () => act(() => setPanelHidden('top', true)), () => act(() => setPanelHidden('top', false))]
+  ] as const)
+    it(`${where}: pytanie paska w schowanej górze nie jest „widziane” (D231) – ani przy fokusie okna, ani co 15 s; po pokazaniu od razu`, () => {
+      open()
+      expect(seen).toHaveBeenCalledWith([QUESTION])
+      seen.mockClear()
+      away()
+      focusWindow()
+      act(() => void vi.advanceTimersByTime(15_000))
+      expect(seen).not.toHaveBeenCalled()
+      back()
+      expect(seen).toHaveBeenCalledWith([QUESTION])
+    })
+
+  it('komputer: Esc nie trafia do schowanej góry – pole „Do skrzynki” i pytanie o wklejoną listę czekają, Esc idzie dalej; po pokazaniu w tej samej kolejności', () => {
+    pc()
+    const lower = vi.fn()
+    const off = onEscapeLayer(lower)
+    click(q('bar-quick')!)
+    const input = q('bar-quick-title') as HTMLInputElement
+    typeInto(input, 'Zaczęte')
+    pasteInto(input, '- jeden\n- dwa')
+    expect(q('bar-quick-paste')).not.toBeNull()
+    click(q('top-hide')!)
+    esc()
+    expect(lower).toHaveBeenCalledTimes(1)
+    click(q('top-show')!)
+    expect(q('bar-quick-paste')).not.toBeNull()
+    expect((q('bar-quick-title') as HTMLInputElement).value).toBe('Zaczęte')
+    // Back on view: the question answers first (one title), then the field folds – the layers in their places.
+    esc()
+    expect(q('bar-quick-paste')).toBeNull()
+    expect((q('bar-quick-title') as HTMLInputElement).value).toBe('Zaczęte- jeden - dwa')
+    esc()
+    expect(q('bar-quick-field')).toBeNull()
+    off()
+  })
+
+  it('telefon: Esc nie zwija pola „Do skrzynki” w schowanej górze', () => {
+    phone()
+    const lower = vi.fn()
+    const off = onEscapeLayer(lower)
+    click(q('bar-quick')!)
+    typeInto(q('bar-quick-title') as HTMLInputElement, 'Mleko')
+    act(() => setPanelHidden('top', true))
+    esc()
+    expect(lower).toHaveBeenCalledTimes(1)
+    act(() => setPanelHidden('top', false))
+    expect((q('bar-quick-title') as HTMLInputElement).value).toBe('Mleko')
+    off()
+  })
+})
+
+describe('aria-controls tylko do panelu, który jest w oknie (przegląd TELN4, runda 2; T4812)', () => {
+  /** Every handle's `aria-controls` names an element of the window. */
+  const resolved = () => [...document.querySelectorAll('[aria-controls]')].map((h) => [h.getAttribute('data-testid'), document.getElementById(h.getAttribute('aria-controls')!) != null])
+
+  it('komputer: schowane menu – uchwyt bez aria-controls; schowana góra zostaje w oknie – jej uchwyt wskazuje ją', () => {
+    app()
+    click(q('top-hide')!)
+    click(q('menu-hide')!)
+    expect(q('menu-show')!.hasAttribute('aria-controls')).toBe(false)
+    expect(q('top-show')!.getAttribute('aria-controls')).toBe('day-panel-top')
+    for (const [id, ok] of resolved()) expect(ok, String(id)).toBe(true)
+    click(q('menu-show')!)
+    expect(q('menu-hide')!.getAttribute('aria-controls')).toBe('day-panel-menu')
+    for (const [id, ok] of resolved()) expect(ok, String(id)).toBe(true)
+  })
+
+  it('szyna „Dzień” i schowane pule – bez aria-controls (ich panelu nie ma w oknie)', () => {
+    mount(createElement(DayRail, { model: day(), routines: false, past: false }))
+    expect(q('day-rail')!.hasAttribute('aria-controls')).toBe(false)
+    act(() => root?.unmount())
+    root = null
+    mount(createElement(PoolsAway), true)
+    expect(q('pools-show')!.hasAttribute('aria-controls')).toBe(false)
   })
 })

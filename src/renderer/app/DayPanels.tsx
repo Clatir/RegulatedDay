@@ -7,6 +7,7 @@
 import type { ReactNode } from 'react'
 import { PanelHandle } from '../components/PanelHandle'
 import { commitActiveField } from '../lib/commit'
+import { OnView } from '../lib/onView'
 import { focusHandleOf, PC_PANELS, panelId, setPanelHidden, toggleAllPanels, type DayPanel } from '../store/dayPanels'
 
 /** The shortcut of all the panels at once – in the handles' hints. */
@@ -20,12 +21,13 @@ export const MENU_SHOW = 'Pokaż menu boczne'
 /**
  * The top of the window: on „Dziś” (`handle`) its handle in the middle of its bottom edge. The frame stays on every screen – the top is not
  * mounted again by a change of the screen – and away too (`away`: hidden and inert, T4691): the bar „Teraz” keeps what it holds (a text being
- * written, an open cost, what is unfolded).
+ * written, an open cost, what is unfolded). Away it is not on view (`OnView`, T4810, T4811): its Esc layers let the key through, its bar says no
+ * question as seen.
  */
 export function TopFrame({ children, handle, away }: { children: ReactNode; handle: boolean; away: boolean }) {
   return (
     <div className="relative shrink-0" id={panelId('top')} hidden={away} inert={away} data-day-panel="top" data-testid="top-frame">
-      {children}
+      <OnView when={!away}>{children}</OnView>
       {handle && <PanelHandle toward="up" onAct={() => setPanelHidden('top', true)} label={TOP_HIDE} keys={PANELS_KEYS} shape="pc" place="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2" testId="top-hide" panel="top" expanded />}
     </div>
   )
@@ -35,7 +37,7 @@ export function TopFrame({ children, handle, away }: { children: ReactNode; hand
 export function TopAway() {
   return (
     <div className="relative h-4 shrink-0 border-b border-line bg-bg" data-day-panel="top" data-testid="top-away">
-      <PanelHandle toward="down" onAct={() => setPanelHidden('top', false)} label={TOP_SHOW} keys={PANELS_KEYS} shape="pc" place="absolute top-0 left-1/2 -translate-x-1/2" testId="top-show" panel="top" expanded={false} />
+      <PanelHandle toward="down" onAct={() => setPanelHidden('top', false)} label={TOP_SHOW} keys={PANELS_KEYS} shape="pc" place="absolute top-0 left-1/2 -translate-x-1/2" testId="top-show" panel="top" expanded={false} controls />
     </div>
   )
 }

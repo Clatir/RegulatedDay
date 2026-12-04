@@ -263,7 +263,7 @@ export function PhoneTopAway() {
   const dot = syncDot(sync)
   return (
     <div className="flex h-[44px] items-center justify-center" data-testid="phone-top-away">
-      <PanelHandle toward="down" onAct={showPhoneTop} label={dot ? `${PHONE_TOP_SHOW} – ${SYNC_DOT_WORDS[dot]}` : PHONE_TOP_SHOW} shape="pill-h" hit="-inset-x-px -inset-y-[12px]" place="relative" testId="phone-top-show" panel="top" expanded={false}>
+      <PanelHandle toward="down" onAct={showPhoneTop} label={dot ? `${PHONE_TOP_SHOW} – ${SYNC_DOT_WORDS[dot]}` : PHONE_TOP_SHOW} shape="pill-h" hit="-inset-x-px -inset-y-[12px]" place="relative" testId="phone-top-show" panel="top" expanded={false} controls>
         {dot && <span className={cx('h-[6px] w-[6px] shrink-0 rounded-full', dot === 'error' ? 'bg-rose' : 'bg-lamp')} data-testid="phone-top-dot" data-dot={dot} />}
       </PanelHandle>
     </div>

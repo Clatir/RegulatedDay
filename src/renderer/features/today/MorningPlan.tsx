@@ -187,8 +187,10 @@ export function MorningHeader({ model, open, plan, onToggle, busy: shared }: { m
   const approvedByYou = model.state.boundary.approved != null && !model.state.boundary.auto
   const approve = plan ? approveEvents(model) : null
   return (
-    <div className="flex items-center gap-2 px-4 py-2.5" data-testid="morning-plan-head">
-      <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={onToggle} aria-expanded={open} data-testid="morning-toggle">
+    // The phone (T4814): the header wraps – „Gorszy dzień” and „Zatwierdź” go under the name when they do not fit beside it (at 130 % the name's
+    // words were squeezed and broke mid-word: `overflow-wrap: anywhere` of the phone's page); its words never break.
+    <div className={cx('flex items-center gap-2 px-4 py-2.5', compact && 'flex-wrap justify-end')} data-testid="morning-plan-head">
+      <button type="button" className={cx('flex min-w-0 items-center gap-2 text-left', compact ? 'flex-auto [overflow-wrap:normal]' : 'flex-1')} onClick={onToggle} aria-expanded={open} data-testid="morning-toggle">
         <span className="text-[13px] font-medium">Plan poranny</span>
         <span className="text-[12px] text-muted">{approvedByYou ? 'zatwierdzony' : 'do zrobienia'}</span>
         <span className="flex-1" />

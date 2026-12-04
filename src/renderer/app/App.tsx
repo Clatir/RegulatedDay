@@ -13,6 +13,7 @@ import { useWidget } from '../store/widget'
 import { setBarOpen, setChromeHidden, usePhoneChrome } from '../store/phoneChrome'
 import { panelId, setPanelHidden, usePanelAway } from '../store/dayPanels'
 import { ScrollAway } from '../components/ScrollAway'
+import { OnView } from '../lib/onView'
 import { PanelHandle, useSwipe } from '../components/PanelHandle'
 import { commitActiveField } from '../lib/commit'
 import { modalOpen } from '../lib/escape'
@@ -111,7 +112,8 @@ export const PHONE_TOP_HIDE = 'Schowaj górę ekranu'
  * unfolded state is `usePhoneChrome`'s, memory only), and away while the content scrolls down (D830, `ScrollAway`). On „Dziś” (D883) the
  * top has its handle under the bar (the strip of the handle goes away with it): its tap, its drag up or a swipe of the folded top up puts the top
  * (the sync line too) away until its handle under the notch brings it back – no top then. Away it stays mounted, hidden and inert (T4691): the
- * bar keeps what it holds. Unfolded, the bar is the finger's (it may scroll) – the swipe of the top is off (T4696).
+ * bar keeps what it holds – not on view (`OnView`, T4810, T4811: no Esc of its own, no question seen). Unfolded, the bar is the finger's (it may
+ * scroll) – the swipe of the top is off (T4696).
  */
 function PhoneHead({ view }: { view: WidgetView | null }) {
   const open = usePhoneChrome((s) => s.barOpen)
@@ -123,19 +125,21 @@ function PhoneHead({ view }: { view: WidgetView | null }) {
   const swipes = today && !open
   return (
     <div className="shrink-0" hidden={away} inert={away} data-testid="phone-head-kept">
-      <ScrollAway hidden={hidden && !open} data-testid="phone-header-away">
-        <div {...(swipes ? swipe.handlers : {})} className={swipes ? '[touch-action:pan-x]' : undefined} id={today ? panelId('top') : undefined} data-testid={today ? 'phone-top-panel' : undefined}>
-          <header className="flex shrink-0 items-center border-b border-line bg-bg px-2 py-1.5" data-testid="phone-header">
-            <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen }} />}</div>
-          </header>
-          {today && (
-            // A strip of 44 pt: the handle's hit area is the strip itself – never on the bar's line (its tap unfolds the bar, D827) nor on „Zwiń” (T4498).
-            <div className="flex h-[44px] items-center justify-center border-b border-line bg-bg" data-testid="phone-top-grip">
-              <PanelHandle toward="up" onAct={hide} label={PHONE_TOP_HIDE} shape="pill-h" hit="-inset-x-px -inset-y-[12px]" place="relative" testId="phone-top-hide" panel="top" expanded />
-            </div>
-          )}
-        </div>
-      </ScrollAway>
+      <OnView when={!away}>
+        <ScrollAway hidden={hidden && !open} data-testid="phone-header-away">
+          <div {...(swipes ? swipe.handlers : {})} className={swipes ? '[touch-action:pan-x]' : undefined} id={today ? panelId('top') : undefined} data-testid={today ? 'phone-top-panel' : undefined}>
+            <header className="flex shrink-0 items-center border-b border-line bg-bg px-2 py-1.5" data-testid="phone-header">
+              <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen }} />}</div>
+            </header>
+            {today && (
+              // A strip of 44 pt: the handle's hit area is the strip itself – never on the bar's line (its tap unfolds the bar, D827) nor on „Zwiń” (T4498).
+              <div className="flex h-[44px] items-center justify-center border-b border-line bg-bg" data-testid="phone-top-grip">
+                <PanelHandle toward="up" onAct={hide} label={PHONE_TOP_HIDE} shape="pill-h" hit="-inset-x-px -inset-y-[12px]" place="relative" testId="phone-top-hide" panel="top" expanded />
+              </div>
+            )}
+          </div>
+        </ScrollAway>
+      </OnView>
     </div>
   )
 }
