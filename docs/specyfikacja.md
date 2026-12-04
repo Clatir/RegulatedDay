@@ -1099,8 +1099,24 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   działa od dnia instalacji wersji z jego ekranem, z jedną datą dla wszystkich komputerów (D320). Wieczorem rytuał to
   karta „Rytuał zamknięcia” na ekranie „Dziś” po końcu pracy, a w pasku cicha pozycja „Rytuał” (bez kropki, także w
   „Odcinam się”, nie w ciszy nocnej) otwiera okno na tej karcie; wiersze stoją jedną listą po godzinach dnia, pod nią
-  odczuwany koszt, niezrobione, szkic jutra i „Zamknij dzień” (D318). Odczuwany koszt to jeden wiersz na każdą kategorię
-  dnia: lżej · jak zwykle · ciężej niż jej koszt w ustawieniach (D319). Rano niezamknięte dni stoją przed planem
+  odczuwany koszt, niezrobione, szkic jutra i „Zamknij dzień” (D318). Odczuwany koszt (z modułem energii, gdy dzień ma
+  bloki albo prośby, które trwały) to jedno nieobowiązkowe pytanie „Jak minął dzień? lżej · jak zwykle · ciężej” wobec kosztów
+  w ustawieniach (D907, zastępuje wiersz na każdą kategorię z D319); klik w wybraną odpowiedź ją zdejmuje. Odpowiedź trafia do
+  kalibracji jako ocena bloków dnia bez własnej oceny – oceniony osobno blok (z paska, z panelu bloku albo z rozwinięcia) zostaje
+  przy swojej (D909); notka mówi, ile bloków już ma ocenę („„jak zwykle” trafi do bloków bez własnej oceny · 2 z 6 ocenione”, bez
+  odpowiedzi „2 z 6 bloków ocenione z biegu – reszta bez oceny”). „Rozwiń bloki ▸” pokazuje bloki i prośby dnia (godziny, nazwa,
+  kategoria, „z paska 11:02” przy ocenie z paska, „3 z 6 bloków ocenione”), każdy z własnym „lżej · jak zwykle · ciężej”; blok bez
+  własnej oceny, którego kategorię oceniono w rytuale sprzed 1.52, ma notkę „kategoria: ciężej (przed 1.52)” i liczy się jako oceniony; hurtem
+  (D910): pole przy wierszu, „Wszystkie”, przycisk kategorii, Shift+klik – zakres, Ctrl+A w liście; „Zaznaczone: N → lżej · jak
+  zwykle · ciężej” daje jedną ocenę zaznaczonym, a gdy wszystkie już ją mają – zdejmuje ją (zaznaczenie zostaje do zwinięcia). Przy
+  co najmniej dwóch pytaniach „Zadanie zrobione?” bez odpowiedzi stoi „Wszystkie zrobione (N)”: odpowiada „Tak” na wszystkie
+  pozostałe (wyjątki „Wraca na listę” klika się najpierw) jednym zapisem, potem dymek „3 zadania zrobione · Cofnij” (także Ctrl+Z),
+  z pominiętymi i powodem („· pominięto 1: zrobiona”) (D912). Klawiatura na komputerze, gdy fokus jest w karcie i nie w polu (D912; pod tytułem „↑ ↓ wiersz · Enter zgadza się · 1 2 3
+  ocena · Ctrl+Enter zamknij”): ↑ ↓ – wiersz (do wyboru i rozwiniętej listy, obwódka), Enter – „Zgadza się” (✓) wiersza z fokusem,
+  1 / 2 / 3 – lżej / jak zwykle / ciężej zaznaczonym w liście, wierszowi listy z fokusem, inaczej odpowiedź „Jak minął dzień?”,
+  Spacja – zaznacza wiersz listy, Ctrl+Enter – „Zamknij dzień” tą samą drogą co przycisk (przy wierszach bez wyboru najpierw
+  pytanie, drugi Ctrl+Enter zamyka); przytrzymany klawisz działa raz (poza ↑ ↓), a ocena, ✓ i zamknięcie w toku liczą się od razu –
+  kolejne naciśnięcie czyta je, nie stan sprzed chwili; telefon – ta sama karta bez klawiszy. Rano niezamknięte dni stoją przed planem
   porannym; „Popraw” otwiera rytuał tego dnia, a po „Zamknij dzień” wraca do planu porannego (D318). Po „Jak zapisano”,
   „Wolne” albo „Nie pamiętam” toast mówi „Zamknięto piątek 13.11.2026: jak zapisano / wolny / bez danych · Cofnij”;
   „Cofnij” cofa dokładnie zdarzenia tego zamknięcia (samo zamknięcie, a po „Jak zapisano” też potwierdzony nim koniec

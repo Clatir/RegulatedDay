@@ -16,11 +16,16 @@ export const SHORTCUTS: Array<[string, string]> = [
   ['Esc', 'cofa edycję pola; kolejny Esc zamyka to, co otwarte, a na końcu czyści zaznaczenie'],
   ['Del', 'usuwa zaznaczony element po pytaniu (Enter – Usuń, Esc – Anuluj); w polu tekstowym kasuje tekst'],
   ['Alt+↑ / Alt+↓', 'przesuwa krok listy kroków o jedno miejsce'],
+  ['↑ ↓ w rytuale', 'poprzedni / następny wiersz karty „Rytuał zamknięcia” – wiersze do wyboru i rozwinięte bloki (gdy fokus jest w karcie, nie w polu)'],
+  ['Enter w rytuale', '„Zgadza się” (✓) wiersza z fokusem'],
+  ['1 / 2 / 3 w rytuale', 'lżej / jak zwykle / ciężej: zaznaczonym blokom, blokowi z fokusem, inaczej „Jak minął dzień?”; ta sama ocena jeszcze raz ją zdejmuje'],
+  ['Spacja w rytuale', 'zaznacza blok z fokusem na liście „Rozwiń bloki”'],
+  ['Ctrl+Enter w rytuale', '„Zamknij dzień” (przy wierszach bez wyboru najpierw pyta – jeszcze raz Ctrl+Enter zamyka)'],
   ['Ctrl+przeciągnięcie', 'kopiuje zamiast przenosić: blok w „Tygodniu”, wydarzenie, sprawę przeciąganą na oś'],
   ['Shift+×', '× paska pulpitu z Shiftem kończy aplikację (sam × tylko chowa pasek)'],
   ['Ctrl+klik', 'dokłada albo zdejmuje element zaznaczenia bez otwierania (w „Dziś”, „Szablonach”, „Tygodniu”, „3 dniach”, Sprawach i Kalendarzu)'],
   ['Shift+klik', 'zaznacza zakres od ostatnio klikniętego elementu'],
   ['Shift+↑ ↓ (← →)', 'rozszerza zaznaczenie o kolejny element (w Kalendarzu: o kolejny dzień)'],
-  ['Ctrl+A', 'zaznacza wszystko widoczne: dzień, szablon, widok „Tygodnia” albo „3 dni”, listę Spraw'],
+  ['Ctrl+A', 'zaznacza wszystko widoczne: dzień, szablon, widok „Tygodnia” albo „3 dni”, listę Spraw, rozwinięte bloki rytuału'],
   ['Shift+F10 / prawy przycisk', 'menu „Zmień …” dla zaznaczonych elementów (klawisz menu też)']
 ]

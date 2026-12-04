@@ -1,0 +1,271 @@
+// @vitest-environment jsdom
+/**
+ * The felt cost of the ritual's card (D907, D909, D910; T5100–T5106): one question „Jak minął dzień?” instead of a row for every
+ * category (a click on the chosen answer takes it off), its note, and under „Rozwiń bloki ▸” the day's blocks each with its own
+ * rating – one at a time or many at once (the box of a row, „Wszystkie”, a category, Shift+click – a range, Ctrl+A in the list),
+ * one `block.felt` for the selected. Shown only with the energy module on and blocks to rate.
+ */
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CloseResult, EventIn } from '@shared/api'
+import type { FeltItem } from '@shared/engine/felt'
+import type { RitualView } from '@shared/engine/ritual'
+import type { FeltCost } from '@shared/model/events'
+import { rdFrom } from '@shared/model/rd'
+import { DEFAULT_SETTINGS } from '@shared/model/settings'
+import { placeLogical } from '@shared/time/day'
+import { CompactContext } from '@renderer/components/compact'
+import { RitualPanel } from '@renderer/features/ritual/RitualPanel'
+import { installEscape } from '@renderer/lib/escape'
+import type { DayModel } from '@renderer/store/day'
+import { useData } from '@renderer/store/data'
+import { useUi } from '@renderer/store/ui'
+
+const DAY = '2026-11-13'
+const at = (h: number, m = 0) => placeLogical(DAY, h * 60 + m)
+const block = (id: string, category: string, from: number, to: number, own: FeltItem['own'] = null, legacy: FeltItem['legacy'] = null): FeltItem => ({ id, kind: 'block', category, person: null, from, to, minutes: Math.round((to - from) / 60_000), own, legacy })
+const ITEMS: FeltItem[] = [
+  block('a', 'analiza', at(8, 30), at(10)),
+  block('b', 'analiza', at(10, 15), at(11), { feel: 'heavier', at: at(11, 2), src: 'bar' }),
+  block('c', 'inne', at(13), at(15, 10)),
+  { id: 'r', kind: 'request', category: 'prosby', person: null, from: at(16), to: at(16, 20), minutes: 20, own: null, legacy: null }
+]
+const NAMES: Record<string, string> = { a: 'Rozdział 3', b: 'Spotkanie zespołu', c: 'Raport kwartalny' }
+const model = {
+  date: DAY,
+  ctx: { date: DAY, plan: [], snapshot: { settings: { sessions: [] }, blocks: [] } },
+  state: { facts: { blocks: new Map(Object.entries(NAMES).map(([id, name]) => [id, { planned: { categoryId: 'analiza', name } }])) }, now: 0 }
+} as unknown as DayModel
+const names = { rd: rdFrom({}), settings: DEFAULT_SETTINGS, routines: [], requests: [] }
+
+beforeAll(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+})
+
+let root: Root | null = null
+let host: HTMLElement | null = null
+let view: RitualView
+let logged: EventIn[][] = []
+let offEscape: (() => void) | null = null
+const data = useData.getState()
+beforeEach(() => {
+  logged = []
+  view = { rows: [], effects: {}, asWritten: { changes: [], forecast: false }, closed: null, feel: { day: null, items: ITEMS } }
+  offEscape = installEscape()
+})
+afterEach(() => {
+  act(() => root?.unmount())
+  host?.remove()
+  root = null
+  host = null
+  offEscape?.()
+  useUi.setState({ toasts: [] })
+  useData.setState(data, true)
+})
+
+/** The log as the folder lays it: the answers of the day and of the blocks change the view the ritual reads again. */
+function lay(events: EventIn[]) {
+  logged.push(events)
+  for (const e of events as unknown as Array<{ k: string; ids?: string[]; feel: FeltCost | null; src?: string; at: number }>) {
+    if (e.k === 'day.felt') view = { ...view, feel: { ...view.feel, day: e.feel } }
+    if (e.k === 'block.felt') view = { ...view, feel: { ...view.feel, items: view.feel.items.map((x) => (e.ids!.includes(x.id) ? { ...x, own: { feel: e.feel, at: e.at, src: 'ritual' } } : x)) } }
+  }
+}
+
+const flush = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))))
+async function mount(compact = false) {
+  const rd = {
+    ritual: vi.fn(async () => view),
+    casesRitual: vi.fn(async () => ({ back: [], questions: [], someday: null })),
+    closeDay: vi.fn(async (): Promise<CloseResult> => ({ ok: true, why: null, confirm: null, written: [] })),
+    logEvents: vi.fn(async (events: EventIn[]) => void lay(events)),
+    dataView: vi.fn(async () => Promise.reject(new Error('no folder')))
+  }
+  ;(window as unknown as { rd: unknown }).rd = rd
+  host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  await act(async () => root!.render(createElement(CompactContext.Provider, { value: compact }, createElement(RitualPanel, { model, names }))))
+  await flush()
+  return rd
+}
+const el = (testId: string, inside: ParentNode = document) => inside.querySelector<HTMLElement>(`[data-testid="${testId}"]`)
+const all = (testId: string) => [...document.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`)]
+const row = (id: string) => document.querySelector<HTMLElement>(`[data-testid="ritual-feel-item"][data-item="${id}"]`)!
+const click = async (node: HTMLElement, init: MouseEventInit = {}) => {
+  await act(async () => void node.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init })))
+  await flush()
+}
+const press = async (node: HTMLElement, key: string, code: string, init: KeyboardEventInit = {}) => {
+  await act(async () => void node.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true, ...init })))
+  await flush()
+}
+const pressed = (testId: string) => el(testId)!.getAttribute('aria-pressed')
+const lastFelt = () => logged.at(-1)![0] as unknown as Record<string, unknown>
+
+describe('„Jak minął dzień?” zamiast wierszy kategorii (D907, D909)', () => {
+  it('jedno pytanie z trzema przełącznikami i podpisem; żadnego wiersza kategorii', async () => {
+    await mount()
+    expect(el('ritual-feel')!.textContent).toContain('Jak minął dzień?')
+    expect(el('ritual-feel')!.textContent).toContain('wobec kosztów w ustawieniach · nieobowiązkowo')
+    expect(['lighter', 'usual', 'heavier'].map((k) => el(`ritual-feel-day-${k}`)!.textContent)).toEqual(['lżej1', 'jak zwykle2', 'ciężej3'])
+    expect(['lighter', 'usual', 'heavier'].map((k) => pressed(`ritual-feel-day-${k}`))).toEqual(['false', 'false', 'false'])
+    expect(document.querySelector('[data-testid^="ritual-felt"]')).toBeNull()
+    expect(el('ritual-feel-note')!.textContent).toBe('1 z 4 bloków ocenione z biegu – reszta bez oceny')
+  })
+
+  it('klik zapisuje day.felt; klik w wybraną – zdejmuje (feel null); notka mówi, dokąd trafi odpowiedź', async () => {
+    const rd = await mount()
+    await click(el('ritual-feel-day-usual')!)
+    expect(rd.logEvents).toHaveBeenCalledTimes(1)
+    expect(lastFelt()).toMatchObject({ k: 'day.felt', day: DAY, feel: 'usual' })
+    expect(typeof lastFelt().at).toBe('number')
+    expect(pressed('ritual-feel-day-usual')).toBe('true')
+    expect(el('ritual-feel-note')!.textContent).toBe('„jak zwykle” trafi do bloków bez własnej oceny · 1 z 4 ocenione')
+    await click(el('ritual-feel-day-heavier')!)
+    expect(lastFelt()).toMatchObject({ k: 'day.felt', feel: 'heavier' })
+    await click(el('ritual-feel-day-heavier')!)
+    expect(lastFelt()).toMatchObject({ k: 'day.felt', feel: null })
+    expect(pressed('ritual-feel-day-heavier')).toBe('false')
+  })
+
+  it('bez modułu energii albo bez bloków do oceny – pytania nie ma', async () => {
+    useData.setState({ rd: { ...rdFrom({}), general: { ...rdFrom({}).general, modules: { ...rdFrom({}).general.modules, energy: false } } } })
+    await mount()
+    expect(el('ritual')).not.toBeNull()
+    expect(el('ritual-feel')).toBeNull()
+    act(() => root!.unmount())
+    useData.setState(data, true)
+    view = { ...view, feel: { day: null, items: [] } }
+    await mount()
+    expect(el('ritual-feel')).toBeNull()
+  })
+})
+
+describe('„Rozwiń bloki ▸” – własna ocena bloku (D907, D910)', () => {
+  it('wiersz: godziny od–do, nazwa, kategoria, „z paska HH:MM” przy ocenie z paska; podsumowanie K z M; „Zwiń ▴”', async () => {
+    await mount()
+    expect(el('ritual-feel-unfold')!.textContent).toBe('Rozwiń bloki ▸')
+    expect(el('ritual-feel-list')).toBeNull()
+    await click(el('ritual-feel-unfold')!)
+    expect(el('ritual-feel-unfold')!.textContent).toBe('Zwiń ▴')
+    expect(all('ritual-feel-item').map((x) => x.dataset.item)).toEqual(['a', 'b', 'c', 'r'])
+    expect(row('a').textContent).toContain('08:30–10:00')
+    expect(row('a').textContent).toContain('Rozdział 3')
+    expect(row('a').textContent).toContain('Analiza')
+    expect(row('r').textContent).toContain('Prośby domowe')
+    expect(row('r').textContent).toContain('16:00–16:20')
+    expect(el('ritual-feel-bar', row('b'))!.textContent).toBe('z paska 11:02')
+    expect(el('ritual-feel-bar', row('a'))).toBeNull()
+    expect(el('ritual-feel-item-heavier', row('b'))!.getAttribute('aria-pressed')).toBe('true')
+    expect(el('ritual-feel-rated')!.textContent).toBe('1 z 4 bloków ocenione')
+    await click(el('ritual-feel-unfold')!)
+    expect(el('ritual-feel-list')).toBeNull()
+  })
+
+  it('odpowiedź kategorii sprzed 1.52 (cost.felt): wiersz bez własnej oceny ma notkę „kategoria: … (przed 1.52)”, notka karty liczy go jako oceniony', async () => {
+    view = { ...view, feel: { day: null, items: [block('a', 'analiza', at(8, 30), at(10), null, 'heavier'), block('b', 'analiza', at(10, 15), at(11), { feel: 'lighter', at: at(11, 2), src: 'ritual' }, 'heavier'), block('c', 'inne', at(13), at(15, 10))] } }
+    await mount()
+    expect(el('ritual-feel-note')!.textContent).toBe('2 z 3 bloków ocenione – reszta bez oceny')
+    await click(el('ritual-feel-unfold')!)
+    expect(el('ritual-feel-legacy', row('a'))!.textContent).toBe('kategoria: ciężej (przed 1.52)')
+    // Its own rating first: no note; none at all – none.
+    expect(el('ritual-feel-legacy', row('b'))).toBeNull()
+    expect(el('ritual-feel-legacy', row('c'))).toBeNull()
+    // The toggles say only its own rating.
+    expect(el('ritual-feel-item-heavier', row('a'))!.getAttribute('aria-pressed')).toBe('false')
+    expect(el('ritual-feel-rated')!.textContent).toBe('2 z 3 bloków ocenione')
+  })
+
+  it('ocena jednego bloku: block.felt z jego id i src ritual; klik w wybraną – zdejmuje', async () => {
+    await mount()
+    await click(el('ritual-feel-unfold')!)
+    await click(el('ritual-feel-item-lighter', row('a'))!)
+    expect(lastFelt()).toMatchObject({ k: 'block.felt', day: DAY, ids: ['a'], feel: 'lighter', src: 'ritual' })
+    expect(el('ritual-feel-item-lighter', row('a'))!.getAttribute('aria-pressed')).toBe('true')
+    expect(el('ritual-feel-rated')!.textContent).toBe('2 z 4 bloków ocenione')
+    await click(el('ritual-feel-item-heavier', row('b'))!)
+    expect(lastFelt()).toMatchObject({ k: 'block.felt', ids: ['b'], feel: null, src: 'ritual' })
+  })
+
+  it('hurtem: pola przy wierszach, „Zaznaczone: N →”, jedna ocena dla zaznaczonych jednym zdarzeniem; te same jeszcze raz – zdejmuje', async () => {
+    await mount()
+    await click(el('ritual-feel-unfold')!)
+    expect(el('ritual-feel-selected')!.textContent).toBe('Zaznacz bloki →')
+    expect((el('ritual-feel-group-usual') as HTMLButtonElement).disabled).toBe(true)
+    await click(el('ritual-feel-check', row('a'))!)
+    await click(el('ritual-feel-check', row('c'))!)
+    expect(el('ritual-feel-selected')!.textContent).toBe('Zaznaczone: 2 →')
+    expect((el('ritual-feel-check', row('a')) as HTMLInputElement).checked).toBe(true)
+    await click(el('ritual-feel-group-heavier')!)
+    expect(logged).toHaveLength(1)
+    expect(lastFelt()).toMatchObject({ k: 'block.felt', ids: ['a', 'c'], feel: 'heavier', src: 'ritual' })
+    // The selection stays: the same rating again takes it off both.
+    expect(el('ritual-feel-selected')!.textContent).toBe('Zaznaczone: 2 →')
+    await click(el('ritual-feel-group-heavier')!)
+    expect(lastFelt()).toMatchObject({ k: 'block.felt', ids: ['a', 'c'], feel: null })
+  })
+
+  it('„Wszystkie”, kategoria, Shift+klik – zakres', async () => {
+    await mount()
+    await click(el('ritual-feel-unfold')!)
+    await click(el('ritual-feel-all')!)
+    expect(el('ritual-feel-selected')!.textContent).toBe('Zaznaczone: 4 →')
+    expect((el('ritual-feel-all') as HTMLInputElement).checked).toBe(true)
+    await click(el('ritual-feel-all')!)
+    expect(el('ritual-feel-selected')!.textContent).toBe('Zaznacz bloki →')
+    expect(el('ritual-feel-cat-analiza')!.textContent).toBe('Analiza (2)')
+    await click(el('ritual-feel-cat-analiza')!)
+    expect(all('ritual-feel-check').map((x) => (x as HTMLInputElement).checked)).toEqual([true, true, false, false])
+    expect(el('ritual-feel-cat-analiza')!.getAttribute('aria-pressed')).toBe('true')
+    await click(el('ritual-feel-cat-analiza')!)
+    expect(all('ritual-feel-check').map((x) => (x as HTMLInputElement).checked)).toEqual([false, false, false, false])
+    // Shift+click: the range from the last box clicked.
+    await click(el('ritual-feel-check', row('b'))!)
+    await click(el('ritual-feel-check', row('r'))!, { shiftKey: true })
+    expect(all('ritual-feel-check').map((x) => (x as HTMLInputElement).checked)).toEqual([false, true, true, true])
+    await click(el('ritual-feel-group-lighter')!)
+    expect(lastFelt()).toMatchObject({ ids: ['b', 'c', 'r'], feel: 'lighter' })
+  })
+
+  it('Ctrl+A w liście zaznacza wszystkie; poza listą (karta, oś) – nie', async () => {
+    await mount()
+    await click(el('ritual-feel-unfold')!)
+    await press(el('ritual-feel-day-usual')!, 'a', 'KeyA', { ctrlKey: true })
+    expect(el('ritual-feel-selected')!.textContent).toBe('Zaznacz bloki →')
+    row('c').focus()
+    await press(row('c'), 'a', 'KeyA', { ctrlKey: true })
+    expect(el('ritual-feel-selected')!.textContent).toBe('Zaznaczone: 4 →')
+    // Esc in the list clears it (the base layer of the selection).
+    await press(row('c'), 'Escape', 'Escape')
+    expect(el('ritual-feel-selected')!.textContent).toBe('Zaznacz bloki →')
+  })
+
+  it('zwinięcie czyści zaznaczenie', async () => {
+    await mount()
+    await click(el('ritual-feel-unfold')!)
+    await click(el('ritual-feel-all')!)
+    await click(el('ritual-feel-unfold')!)
+    await click(el('ritual-feel-unfold')!)
+    expect(el('ritual-feel-selected')!.textContent).toBe('Zaznacz bloki →')
+  })
+})
+
+describe('telefon (D907, D910 w CompactContext)', () => {
+  it('ta sama karta bez klawiszy: przyciski bez cyfr, bez podpowiedzi klawiszy; pole przy wierszu i „Wszystkie” działają', async () => {
+    await mount(true)
+    expect(['lighter', 'usual', 'heavier'].map((k) => el(`ritual-feel-day-${k}`)!.textContent)).toEqual(['lżej', 'jak zwykle', 'ciężej'])
+    expect(el('ritual')!.querySelector('.kbd')).toBeNull()
+    expect(el('ritual')!.textContent).not.toMatch(/Ctrl|Enter|Spacja|Shift/)
+    await click(el('ritual-feel-unfold')!)
+    expect(el('ritual')!.querySelector('.kbd')).toBeNull()
+    expect(el('ritual')!.textContent).not.toMatch(/Ctrl|Spacja|Shift/)
+    await click(el('ritual-feel-check', row('a'))!)
+    await click(el('ritual-feel-check', row('b'))!)
+    await click(el('ritual-feel-group-usual')!)
+    expect(lastFelt()).toMatchObject({ k: 'block.felt', ids: ['a', 'b'], feel: 'usual', src: 'ritual' })
+    await click(el('ritual-feel-all')!)
+    expect(el('ritual-feel-selected')!.textContent).toBe('Zaznaczone: 4 →')
+  })
+})

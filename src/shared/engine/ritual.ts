@@ -11,7 +11,6 @@
  * the evening with the plan's forecast to the bedtime (spec „skutek ✓ dla dnia liczy ta sama funkcja oceny co
  * zamrożenie”). Pure: the main process writes what it returns.
  */
-import { REQUEST_CATEGORY } from '../model/categories'
 import { CLOSE_HOWS, isKnown, type AnyEvent, type CloseHow, type FeltCost } from '../model/events'
 import type { PlanBlock } from '../model/plan'
 import { questionId } from '../model/ids'
@@ -24,7 +23,7 @@ import { computeDay, type DayContext, type DayState } from './day'
 import { explainMinutes, inExplain, type Explain } from './explain'
 import { dayFelt, feltItems, type FeltItem } from './felt'
 import { happenedDrafts, happenedEnd } from './happened'
-import { foldFacts, isRunning, ranMinutes, type BlockFact } from './facts'
+import { foldFacts, isRunning, type BlockFact } from './facts'
 import { atOf, gridOf } from './grid'
 import { dayOutcome, outcomeChanges, type DayOutcome, type OutcomeChange } from './outcome'
 import { simEvents } from './sim'
@@ -528,41 +527,12 @@ function unbegunWorkOver(state: DayState): boolean {
   return last != null && state.now >= last
 }
 
-/** A category of the day for its felt cost (D319): the minutes it ran, the answer given (the last one), null – none. */
-export interface FeltRow {
-  category: string
-  minutes: number
-  feel: FeltCost | null
-}
-
-/**
- * The felt cost of the ritual (D319, optional): one row for every category that ran in the day, in the order of its
- * first start, with its last answer.
- */
-export function feltRows(ctx: DayContext, state: DayState): FeltRow[] {
-  // The blocks run and the requests done (now, urgent, after the fact – facts of their own, under „Prośby domowe”,
-  // A2-08), in the order of their first start.
-  const ran: Array<{ at: number; category: string; minutes: number }> = []
-  for (const b of state.facts.blocks.values()) if (b.startedAt != null && b.planned?.categoryId) ran.push({ at: b.startedAt, category: b.planned.categoryId, minutes: ranMinutes(b, state.now) })
-  for (const r of state.facts.requests) ran.push({ at: r.from, category: REQUEST_CATEGORY, minutes: Math.max(0, Math.min(r.to, state.now) - r.from) })
-  const minutes = new Map<string, number>()
-  for (const x of ran.sort((a, b) => a.at - b.at)) minutes.set(x.category, (minutes.get(x.category) ?? 0) + x.minutes)
-  const feel = new Map<string, FeltCost>()
-  for (const e of [...ctx.events].filter((x) => isKnown(x) && x.k === 'cost.felt').sort((a, b) => a.l - b.l)) {
-    const f = e as unknown as { category: string; feel: FeltCost }
-    feel.set(f.category, f.feel)
-  }
-  return [...minutes].filter(([, m]) => m > 0).map(([category, m]) => ({ category, minutes: m, feel: feel.get(category) ?? null }))
-}
-
 /** A day's ritual as the window shows it: its rows, what each ✓ changes, what „Jak zapisano” changes, how it was closed. */
 export interface RitualView {
   rows: RitualRow[]
   effects: Record<string, RitualEffect>
   asWritten: RitualEffect
   closed: { at: number; how: CloseHow } | null
-  /** The old ritual's rows by category (D319) – while its screen stays; the card of D907 reads `feel`. */
-  felt: FeltRow[]
   /** The felt cost of D907–D909: the answer to „Jak minął dzień?” (null – none) and the day's items to rate with their own ratings. */
   feel: { day: FeltCost | null; items: FeltItem[] }
 }
@@ -577,7 +547,7 @@ export function ritualView(ctx: DayContext, at: number): RitualView {
     const e = ritualEffect(ctx, state, r, at, base)
     if (e) effects[r.id] = e
   }
-  return { rows, effects, asWritten: closeEffect(ctx, state, at, base), closed: state.facts.closed, felt: feltRows(ctx, state), feel: { day: dayFelt(ctx.events), items: feltItems(ctx, state) } }
+  return { rows, effects, asWritten: closeEffect(ctx, state, at, base), closed: state.facts.closed, feel: { day: dayFelt(ctx.events), items: feltItems(ctx, state) } }
 }
 
 export interface DayLog {

@@ -61,6 +61,11 @@ export interface FeltItem {
   minutes: number
   /** Its own rating (the last `block.felt` naming it, null feel – taken off); null – never rated. */
   own: OwnFelt | null
+  /**
+   * Its category's answer of the ritual before 1.52 (the last `cost.felt` of `category`, D319) – what counts for it without a rating of its
+   * own (T5001); the card says it beside the item. null – none.
+   */
+  legacy: FeltCost | null
 }
 
 /**
@@ -70,6 +75,7 @@ export interface FeltItem {
  */
 export function feltItems(ctx: Pick<DayContext, 'events'>, state: DayState): FeltItem[] {
   const own = ownFelts(ctx.events)
+  const legacy = categoryAnswers(ctx.events)
   const g = state.grid
   // A running block of a day counted to its end runs at most to the day's end.
   const now = Math.min(state.now, g.length)
@@ -81,12 +87,12 @@ export function feltItems(ctx: Pick<DayContext, 'events'>, state: DayState): Fel
     if (minutes <= 0) continue
     const last = b.runs.at(-1)
     const to = !last || last.to === OPEN ? null : atOf(g, last.to)
-    out.push({ idx: b.startedAt, item: { id: b.id, kind: 'block', category, person: null, from: atOf(g, b.startedAt), to, minutes, own: own.get(b.id) ?? null } })
+    out.push({ idx: b.startedAt, item: { id: b.id, kind: 'block', category, person: null, from: atOf(g, b.startedAt), to, minutes, own: own.get(b.id) ?? null, legacy: legacy.get(category) ?? null } })
   }
   for (const r of state.facts.requests) {
     const minutes = Math.max(0, Math.min(r.to, now) - r.from)
     if (minutes <= 0) continue
-    out.push({ idx: r.from, item: { id: r.id, kind: 'request', category: REQUEST_CATEGORY, person: r.person, from: atOf(g, r.from), to: r.to === OPEN ? null : atOf(g, r.to), minutes, own: own.get(r.id) ?? null } })
+    out.push({ idx: r.from, item: { id: r.id, kind: 'request', category: REQUEST_CATEGORY, person: r.person, from: atOf(g, r.from), to: r.to === OPEN ? null : atOf(g, r.to), minutes, own: own.get(r.id) ?? null, legacy: legacy.get(REQUEST_CATEGORY) ?? null } })
   }
   return out.sort((a, b) => a.idx - b.idx).map((x) => x.item)
 }

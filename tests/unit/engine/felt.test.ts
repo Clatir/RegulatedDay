@@ -10,7 +10,7 @@ import { isPassive } from '@shared/engine/facts'
 import { categoryFelts, feltItemName, feltItems } from '@shared/engine/felt'
 import { gradeOf, lastEventsOf } from '@shared/engine/freeze'
 import { namingOf } from '@shared/engine/context'
-import { feltRows, ritualView } from '@shared/engine/ritual'
+import { ritualView } from '@shared/engine/ritual'
 import { compareEvents, isKnown, parseEvent, type AnyEvent, type FeltCost } from '@shared/model/events'
 import { rdFrom } from '@shared/model/rd'
 import { newRequest, requestFrom } from '@shared/model/requests'
@@ -168,6 +168,22 @@ describe('ocena kategorii z ocen bloków według minut (D908, T5001)', () => {
     expect(felts(s)).toEqual({ analiza: 'usual', inne: 'heavier' })
   })
 
+  it('element niesie starą odpowiedź swojej kategorii (legacy – ostatnia cost.felt), żeby karta ją pokazała; prośby – kategorii „Prośby domowe”', () => {
+    const s = day()
+    s.ran('a', '08:00', '09:00')
+    s.ran('c', '14:00', '15:00')
+    s.request('r1', '16:00', '16:20')
+    old(s, 'analiza', 'heavier', '20:00')
+    old(s, 'analiza', 'lighter', '20:01')
+    old(s, 'prosby', 'usual', '20:02')
+    rate(s, ['a'], 'heavier', '20:03')
+    expect(items(s).map((x) => [x.id, x.legacy, x.own?.feel ?? null])).toEqual([
+      ['a', 'lighter', 'heavier'],
+      ['c', null, null],
+      ['r1', 'usual', null]
+    ])
+  })
+
   it('prośby: własna ocena prośby składa się w kategorii „Prośby domowe”', () => {
     const s = day()
     s.request('r1', '07:30', '07:50')
@@ -203,9 +219,6 @@ describe('stare dni nie zmieniają znaczenia', () => {
     old(s, 'nauka', 'heavier', '20:03')
     expect(felts(s)).toEqual(before(s.events))
     expect(felts(s)).toEqual({ analiza: 'usual', inne: 'lighter', nauka: 'heavier' })
-    // The old ritual's rows read the same answers.
-    const t = s.at('21:00')
-    expect(feltRows(s.contextAt(t), s.stateAt(t)).map((r) => [r.category, r.feel])).toEqual([['analiza', 'usual'], ['inne', 'lighter']])
   })
 
   it('dzień bez bloków z samymi cost.felt – te same odpowiedzi', () => {
@@ -254,7 +267,7 @@ describe('zgodność ze starszą wersją (T5002)', () => {
 })
 
 describe('widok rytuału (D907)', () => {
-  it('odpowiedź dnia i elementy z własnymi ocenami obok starych wierszy', () => {
+  it('odpowiedź dnia i elementy z własnymi ocenami; bez starych wierszy kategorii (T5106)', () => {
     const s = day()
     s.ran('a', '08:00', '09:00')
     rate(s, ['a'], 'lighter', '20:00')
@@ -262,6 +275,6 @@ describe('widok rytuału (D907)', () => {
     const v = ritualView(s.contextAt(s.at('21:00')), s.at('21:00'))
     expect(v.feel.day).toBe('heavier')
     expect(v.feel.items).toEqual([expect.objectContaining({ id: 'a', kind: 'block', category: 'analiza', minutes: 60, own: expect.objectContaining({ feel: 'lighter' }) })])
-    expect(v.felt).toEqual([{ category: 'analiza', minutes: 60, feel: null }])
+    expect('felt' in v).toBe(false)
   })
 })
