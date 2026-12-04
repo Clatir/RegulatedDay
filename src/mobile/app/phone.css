@@ -158,3 +158,94 @@ html[data-phone] input[type='checkbox']:checked::after {
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
+
+/*
+ * „Gęsta” (D898, D899; `html[data-density='dense']`, `src/mobile/density.ts` – the default): the controls look small – buttons 30 px (icons 32 px wide),
+ * fields 34 px (the text stays 16 px: iOS zooms in on a smaller one) – while the touch area of a button stays 44 × 44 pt: its pseudo-element reaches out to 44 px
+ * in each direction (7 px over and under a button of 30 px, 6 px aside one of 32 px wide; none where the button is 44 px already). A field has no pseudo-element (an input cannot
+ * have one), so it is its own area – 34 px; the checkbox stays the 44 px box above. What keeps 44 px (the rules above are `„Zwykła”` = 1.48.0): the
+ * sheets and windows (`role='dialog'`), menus, toasts, the bottom menu, the buttons of a segmented control (`role='radio'` – its box clips a reach and its buttons touch each other) and every full-width button (`w-full` – a row of a list: the rows touch, a reach over a neighbour would take its taps).
+ * A button inside `overflow: hidden` has its area cut at the edge: such a button is `data-dense` (as the tiles) or has room around it.
+ */
+html[data-phone][data-density='dense'] :is(button:not([role='switch']):not([role='radio']):not([data-dense]):not([data-hit]), .btn):not([data-dense]):not([data-hit]):not([role='radio']):not(.w-full):not([role='dialog'] *):not([role='menu'] *):not([data-toast] *):not([data-testid='phone-nav'] *) {
+  min-height: 30px;
+}
+html[data-phone][data-density='dense'] button:not([role='switch']):not([role='radio']):not([data-dense]):not([data-hit]):not(.w-full):not([role='dialog'] *):not([role='menu'] *):not([data-toast] *):not([data-testid='phone-nav'] *) {
+  min-width: 32px;
+}
+/* The frame of the reach: a button that is not positioned by its classes (a corner mark, a sticky one) – a positioned one is the frame already. */
+html[data-phone][data-density='dense'] :is(button:not([role='switch']):not([role='radio']):not([data-dense]):not([data-hit]), .btn):not([data-dense]):not([data-hit]):not([role='radio']):not(.absolute):not(.fixed):not(.sticky):not(.w-full):not([role='dialog'] *):not([role='menu'] *):not([data-toast] *):not([data-testid='phone-nav'] *) {
+  position: relative;
+}
+html[data-phone][data-density='dense'] :is(button:not([role='switch']):not([role='radio']):not([data-dense]):not([data-hit]), .btn):not([data-dense]):not([data-hit]):not([role='radio']):not(.w-full):not([role='dialog'] *):not([role='menu'] *):not([data-toast] *):not([data-testid='phone-nav'] *)::after {
+  content: '';
+  position: absolute;
+  /* Out to 44 px, no further: a side that is 44 px or more has no reach (the percentage is the button's own size). */
+  inset: min(0px, calc((100% - 44px) / 2));
+}
+html[data-phone][data-density='dense'] :is(select, input:not([type='checkbox']):not([type='radio']):not([type='range']):not([data-dense]), .input):not([role='dialog'] *):not([role='menu'] *) {
+  min-height: 34px;
+}
+html[data-phone][data-density='dense'] .chip:not([role='dialog'] *) {
+  min-height: 28px;
+}
+/*
+ * The day's row (D898, D904): its buttons (‹ ›, the date, „⋯”) reach 44 px aside but only to the row's own 39 px (40 with its line) in height – a taller area would
+ * lie over the bar above or the day below (T4498, T4901). „‹” and „›” stand over the date's button: their reach into its padding is theirs.
+ */
+html[data-phone][data-density='dense'] [data-testid='day-head'] button:not([data-dense])::after {
+  inset-block: min(0px, calc((100% - 39px) / 2)) !important;
+}
+html[data-phone][data-density='dense'] [data-testid='day-head'] :is([data-testid='day-prev'], [data-testid='day-next']) {
+  z-index: 1;
+}
+/* The row is its own stacking context: the z-index of ‹ › stays in it, over nothing outside. */
+html[data-phone][data-density='dense'] [data-testid='day-head'] {
+  isolation: isolate;
+}
+/*
+ * The bar „Teraz” folded (T4945): its buttons (the line's, the sync's) reach to the bar's own height, 5 px over and under a button of 30 px – `ScrollAway` (`overflow: hidden`)
+ * cuts a taller area at the bar's edge anyway, and the line below the bar is not theirs. Unfolded, the buttons stand in the middle of the bar: the general reach.
+ */
+html[data-phone][data-density='dense'] :is([data-testid='phone-header'] > button, [data-testid='bar-phone-line'] button):not([data-dense])::after {
+  inset-block: -5px !important;
+}
+
+/*
+ * „Zwykła” (D899): the sizes of 1.48.0 everywhere. The rules above are `„Gęsta”` only, so the buttons and the fields stay the 44 px of the rules before them; what
+ * the shell's classes make dense for „Gęsta” (the bar's row, the day's row, the bottom menu – their sizes are in their classes, D898) is put back here by their
+ * test ids: the bar's padding (its buttons are 44 px by the rules above), the day's row of 52 px with 44 px buttons – the icon of the top (`data-dense`, its own hit area
+ * of the row's height) a 44 px button with its area its own box –, the menu's places of 52 px with icons of 22 px and labels of 11 px, and its round „+” of 48 px.
+ * The handles' layout (the line of the menu, the button of the menu away) is D898's in both (D899).
+ */
+html[data-phone][data-density='normal'] [data-testid='phone-header'] {
+  padding-block: 6px;
+}
+html[data-phone][data-density='normal'] [data-testid='day-head'] {
+  height: auto;
+  min-height: 52px;
+}
+html[data-phone][data-density='normal'] [data-testid='day-head'] button[data-dense] {
+  width: 44px;
+  height: 44px;
+}
+html[data-phone][data-density='normal'] [data-testid='day-head'] button[data-dense] > span[aria-hidden='true']:first-child {
+  inset: -1px;
+}
+html[data-phone][data-density='normal'] [data-testid='phone-nav'] {
+  height: auto;
+  min-height: 52px;
+}
+html[data-phone][data-density='normal'] [data-testid='phone-nav'] svg {
+  width: 22px;
+  height: 22px;
+}
+html[data-phone][data-density='normal'] [data-testid='phone-nav'] > button:not([data-testid='phone-nav-quick']) {
+  font-size: 11px;
+  gap: 2px;
+}
+html[data-phone][data-density='normal'] [data-testid='phone-nav-quick'] > span {
+  width: 48px;
+  height: 48px;
+  font-size: 28px;
+}

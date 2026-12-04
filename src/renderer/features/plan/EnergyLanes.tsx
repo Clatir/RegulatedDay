@@ -11,6 +11,7 @@
  */
 import { useId, useMemo, useState, type MouseEvent } from 'react'
 import { useCompact } from '../../components/compact'
+import { useDense } from '../../store/density'
 import type { EnergyTrack } from '@shared/engine/energyTrack'
 import {
   ASSUMED_CAPTION,
@@ -45,30 +46,59 @@ export const LANES_WIDTH = 63
 /** A lane's width and the gaps around the lanes (pixels): 3 + 12 + 3 + 12 + 3 + 12 + 3 + 12 + 3 = 63 (D520: four lanes). */
 export const LANE_WIDTH = 12
 const LANE_GAP = 3
+/** The measures of the column: its width, a lane's width, the gap around the lanes. */
+export interface LaneDims {
+  readonly width: number
+  readonly lane: number
+  readonly gap: number
+}
+export const LANES_NORMAL: LaneDims = { width: LANES_WIDTH, lane: LANE_WIDTH, gap: LANE_GAP }
+/** The phone's „Gęsta” (D898): 2 + 6 + 2 + 6 + 2 + 6 + 2 + 6 + 2 = 34. */
+export const LANES_DENSE: LaneDims = { width: 34, lane: 6, gap: 2 }
+/** The measures for this window: the phone's „Gęsta” has the narrow column, every other the one of 1.48.0. */
+export function useLaneDims(): LaneDims {
+  return useDense() ? LANES_DENSE : LANES_NORMAL
+}
 /** The left edge of a pool's lane. */
-export const laneLeft = (i: number): number => LANE_GAP + i * (LANE_WIDTH + LANE_GAP)
+export const laneLeft = (i: number, d: LaneDims = LANES_NORMAL): number => d.gap + i * (d.lane + d.gap)
 /** The opacity of the bar above the reserve, and at it or below it (D500: lighter; D689 – the one threshold). */
 export const BAR_OPACITY = 0.85
 export const BAR_BELOW_OPACITY = 0.3
 /** The height of a number at „teraz”: it stands centred on the line (half above, half below). */
 export const NOW_CHIP_HEIGHT = 12
 
+/**
+ * The box of the number at „teraz” of lane `i` on the line at `lineY`. Over the lanes of 12 px the number stands centred on the line; over the narrow ones
+ * of „Gęsta” (a pitch of 8 px – two digits do not fit) they take turns: the 1st and 3rd just above the line, the 2nd and 4th just below it, 14 px wide each
+ * (the same row never has two within 16 px), kept within the column.
+ */
+export function nowChipBox(i: number, lineY: number, d: LaneDims): { top: number; height: number; left: number; width: number } {
+  if (d !== LANES_DENSE) return { top: lineY - NOW_CHIP_HEIGHT / 2, height: NOW_CHIP_HEIGHT, left: laneLeft(i, d) - 1, width: d.lane + 2 }
+  const width = 14
+  const centre = laneLeft(i, d) + d.lane / 2
+  return { top: i % 2 === 0 ? lineY - NOW_CHIP_HEIGHT : lineY, height: NOW_CHIP_HEIGHT, left: Math.min(Math.max(centre - width / 2, 0), d.width - width), width }
+}
+
 /** `nowColor` – the colour of the axis' line „teraz” (the tone of its marker in `Timeline`), the lanes draw it on. */
 export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track: EnergyTrack; lo: number; ppm: number; height: number; nowAt: number | null; nowColor: string }) {
   const clip = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   // The phone (D882, FX-23, T4611): the row of the letters hides the lanes' dashed reserve lines under it – at 85 % they cut through „G E B C” and „przyjęte”.
   const compact = useCompact()
+  const dims = useLaneDims()
+  const dense = dims === LANES_DENSE
+  const { width: W, lane: LW } = dims
+  const left = (i: number) => laneLeft(i, dims)
   const curves = useMemo(() => poolCurves(track), [track])
   const y = (min: number) => (min - lo) * ppm
   // The bars and their spans above the reserve (D689): counted once a track and a scale, not at every move of the pointer.
   const drawn = useMemo(() => {
     const yOf = (min: number) => (min - lo) * ppm
     return POOLS.map((p, i) => {
-      const x0 = laneLeft(i)
-      const x = (v: number) => x0 + (v / 100) * LANE_WIDTH
+      const x0 = left(i)
+      const x = (v: number) => x0 + (v / 100) * LW
       return { pool: p, x0, d: laneAreaPath(curves[p], x0, x, yOf), edge: laneEdgePath(curves[p], x, yOf), spans: spansAbove(curves[p], track.reserve) }
     })
-  }, [curves, lo, ppm, track.reserve])
+  }, [curves, lo, ppm, track.reserve, dims])
   const now = nowAt == null ? null : valuesAt(curves, nowAt)
   // The state holds only the sample's minute; its words and values are read from the current track at each render, so a
   // forecast counted again under a standing pointer shows its new numbers (T1291).
@@ -79,20 +109,20 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track
     setHover(s?.at ?? null)
   }
   const sample = hover == null ? null : nearestSample(track, hover)
-  const reserveX = (i: number) => laneLeft(i) + (track.reserve / 100) * LANE_WIDTH
+  const reserveX = (i: number) => left(i) + (track.reserve / 100) * LW
   const assumed = track.assumed === true
   const faint = assumed ? ASSUMED_FACTOR : 1
   // D641: the assumed parts – the plain bars stand outside them, inside them fainter with a dashed edge; the numbers at „teraz” on one – fainter.
   const supposed = track.supposed?.filter((x) => x.to > x.from) ?? []
   const nowSupposed = nowAt != null && supposedAt(track, nowAt)
   return (
-    <div className="relative shrink-0 border-l border-line" style={{ width: LANES_WIDTH, height }} onMouseMove={onMove} onMouseLeave={() => setHover(null)} data-testid="energy-track" data-assumed={assumed ? 'true' : undefined}>
-      <svg width={LANES_WIDTH} height={height} className="absolute top-0 left-0" role="img" aria-label={`${ENERGY_SCALE}: ${POOLS.map((p) => POOL_NAME[p]).join(', ')}; rezerwa ${track.reserve}${assumed ? ` – ${ASSUMED_CAPTION}` : ''}${supposed.length ? `; ${supposedLabel(track)}` : ''}`}>
+    <div className="relative shrink-0 border-l border-line" style={{ width: W, height }} onMouseMove={onMove} onMouseLeave={() => setHover(null)} data-testid="energy-track" data-assumed={assumed ? 'true' : undefined}>
+      <svg width={W} height={height} className="absolute top-0 left-0" role="img" aria-label={`${ENERGY_SCALE}: ${POOLS.map((p) => POOL_NAME[p]).join(', ')}; rezerwa ${track.reserve}${assumed ? ` – ${ASSUMED_CAPTION}` : ''}${supposed.length ? `; ${supposedLabel(track)}` : ''}`}>
         <defs>
           {drawn.map(({ pool: p, spans }) => (
             <clipPath key={p} id={`${clip}-${p}`}>
               {spans.map(([a, b]) => (
-                <rect key={a} x={0} width={LANES_WIDTH} y={y(a)} height={Math.max(0, y(b) - y(a))} data-from={a.toFixed(1)} data-to={b.toFixed(1)} />
+                <rect key={a} x={0} width={W} y={y(a)} height={Math.max(0, y(b) - y(a))} data-from={a.toFixed(1)} data-to={b.toFixed(1)} />
               ))}
             </clipPath>
           ))}
@@ -104,12 +134,12 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track
                   const top = y(x.to)
                   const next = supposed[i]
                   const bottom = next ? y(next.from) : height
-                  return <rect key={i} x={0} width={LANES_WIDTH} y={top} height={Math.max(0, bottom - top)} />
+                  return <rect key={i} x={0} width={W} y={top} height={Math.max(0, bottom - top)} />
                 })}
               </clipPath>
               <clipPath id={`${clip}-supposed`}>
                 {supposed.map((x) => (
-                  <rect key={x.from} x={0} width={LANES_WIDTH} y={y(x.from)} height={Math.max(0, y(x.to) - y(x.from))} data-from={x.from} data-to={x.to} />
+                  <rect key={x.from} x={0} width={W} y={y(x.from)} height={Math.max(0, y(x.to) - y(x.from))} data-from={x.from} data-to={x.to} />
                 ))}
               </clipPath>
             </>
@@ -118,7 +148,7 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track
         {drawn.map(({ pool: p, x0, d }, i) => {
           return (
             <g key={p} data-testid={`energy-lane-${p}`}>
-              <rect x={x0} width={LANE_WIDTH} y={0} height={height} fill={POOL_COLOR[p]} opacity={0.08} />
+              <rect x={x0} width={LW} y={0} height={height} fill={POOL_COLOR[p]} opacity={0.08} />
               <g clipPath={supposed.length ? `url(#${clip}-facts)` : undefined}>
                 <path d={d} fill={POOL_COLOR[p]} opacity={BAR_BELOW_OPACITY * faint} data-testid={`energy-bar-${p}`} />
                 <path d={d} fill={POOL_COLOR[p]} opacity={BAR_OPACITY * faint} clipPath={`url(#${clip}-${p})`} data-testid={`energy-bar-full-${p}`} />
@@ -146,19 +176,19 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track
               <line x1={0} y1={0} x2={0} y2={7} style={{ stroke: 'var(--color-cutoff-hatch)' }} strokeWidth={2} />
             </pattern>
             {track.cutoffs!.map((c) => (
-              <rect key={c.from} x={0} width={LANES_WIDTH} y={y(c.from)} height={Math.max(2, y(c.to) - y(c.from))} fill={`url(#${clip}-cutoff)`} data-testid="energy-cutoff" data-from={c.from} data-to={c.to}>
+              <rect key={c.from} x={0} width={W} y={y(c.from)} height={Math.max(2, y(c.to) - y(c.from))} fill={`url(#${clip}-cutoff)`} data-testid="energy-cutoff" data-from={c.from} data-to={c.to}>
                 <title>{cutoffText(c)}</title>
               </rect>
             ))}
           </>
         )}
-        {nowAt != null && <line x1={0} x2={LANES_WIDTH} y1={y(nowAt)} y2={y(nowAt)} stroke={nowColor} strokeWidth={1} data-testid="energy-now-line" />}
-        {sample && <line x1={0} x2={LANES_WIDTH} y1={y(sample.at)} y2={y(sample.at)} stroke={nowColor} strokeOpacity={0.5} strokeWidth={1} />}
+        {nowAt != null && <line x1={0} x2={W} y1={y(nowAt)} y2={y(nowAt)} stroke={nowColor} strokeWidth={1} data-testid="energy-now-line" />}
+        {sample && <line x1={0} x2={W} y1={y(sample.at)} y2={y(sample.at)} stroke={nowColor} strokeOpacity={0.5} strokeWidth={1} />}
       </svg>
       {/* The letters over the lanes – they stay at the top while the axis scrolls; counted from the assumed check-in, „przyjęte” under them. */}
       <div className={`pointer-events-none sticky top-0 z-10 ${compact ? 'bg-bg' : 'bg-bg/85'} ${assumed ? 'h-[22px]' : 'h-3'}`} data-testid="energy-letters">
         {POOLS.map((p, i) => (
-          <span key={p} className="absolute top-0 text-center text-[9px] leading-3 font-medium" style={{ left: laneLeft(i), width: LANE_WIDTH, color: POOL_COLOR[p] }} title={POOL_NAME[p]}>
+          <span key={p} className="absolute top-0 text-center text-[9px] leading-3 font-medium" style={{ left: left(i), width: LW, color: POOL_COLOR[p] }} title={POOL_NAME[p]}>
             {POOL_LETTER[p]}
           </span>
         ))}
@@ -174,8 +204,8 @@ export function EnergyLanes({ track, lo, ppm, height, nowAt, nowColor }: { track
           {POOLS.map((p, i) => (
             <span
               key={p}
-              className="num absolute rounded-[2px] bg-bg/90 text-center text-[9px]"
-              style={{ top: y(nowAt) - NOW_CHIP_HEIGHT / 2, height: NOW_CHIP_HEIGHT, lineHeight: `${NOW_CHIP_HEIGHT}px`, left: laneLeft(i) - 1, width: LANE_WIDTH + 2, color: POOL_COLOR[p] }}
+              className={`num absolute rounded-[2px] bg-bg/90 text-center ${dense ? 'text-[8px]' : 'text-[9px]'}`}
+              style={{ ...nowChipBox(i, y(nowAt), dims), lineHeight: `${NOW_CHIP_HEIGHT}px`, color: POOL_COLOR[p] }}
               aria-label={`${POOL_NAME[p]} ${now[p]}${nowSupposed ? ` – ${SUPPOSED_WORD}` : ''}`}
               data-testid={`energy-now-${p}`}
             >

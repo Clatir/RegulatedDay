@@ -1,12 +1,14 @@
 /**
  * The „⋯” of the day's bar (A3): a menu of the application (`ContextMenu`) under the button – Esc and a press elsewhere close it, the
- * keys work (the first entry has the focus, ↑ ↓, Enter), the focus goes back to „⋯”. Moving the mouse away does not close it.
+ * keys work (the first entry has the focus, ↑ ↓, Enter), the focus goes back to „⋯”. Moving the mouse away does not close it. The phone (D898):
+ * borderless, 32×32 – a button of the day's row.
  */
 import { useState } from 'react'
 import { useCompact } from '../../components/compact'
 import { ContextMenu, type MenuEntry } from '../../components/ContextMenu'
 import { useUndoStack } from '../../lib/undoStack'
 import { undoLast } from '../../store/undo'
+import { PHONE_ROW_BUTTON } from './PhoneDayRow'
 
 const OPENER = '[data-day-menu-opener]'
 /** The menu's least width (`ContextMenu` min-w): it opens with its right edge under the button's. */
@@ -27,7 +29,7 @@ export function DayMenu({ items }: { items: readonly MenuEntry[] }) {
     <div className="relative">
       <button
         type="button"
-        className="btn h-[26px] px-2"
+        className={compact ? PHONE_ROW_BUTTON : 'btn h-[26px] px-2'}
         aria-label="Więcej"
         aria-haspopup="menu"
         aria-expanded={at != null}

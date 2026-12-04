@@ -35,6 +35,7 @@ import { useNewShortcut } from '../../lib/escape'
 import { usePeriodKeys } from '../../lib/periodKeys'
 import { isSaved, saveAnswer, useData, type SaveAnswer, type SendState } from '../../store/data'
 import { dayUsable, useDay, type DayModel } from '../../store/day'
+import { useDense } from '../../store/density'
 import { dropSavedDraft, navigate, onLeaveBlockDraft, openDay, patchBlockDraft, setBlockDraft, takePick, toast, useUi } from '../../store/ui'
 import { useMachine } from '../../store/machine'
 import { attachTransfer } from '../attachments/attachDrop'
@@ -75,7 +76,7 @@ import { Timeline, type BlockSpan, type DragEdge, type EdgeLimits, type Timeline
 import { changeTrial, type Trial } from '../plan/trialEnergy'
 import { aheadTrial, costTrial, resizeTrial } from '@shared/engine/trialEnergy'
 import { useAxisOpening, type PlacedDay } from './axisOpening'
-import { EnergyLegendHelp, LANES_WIDTH } from '../plan/EnergyLanes'
+import { EnergyLegendHelp, useLaneDims } from '../plan/EnergyLanes'
 import { hasEnergy } from '../plan/energyDraw'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
 import { blockFill } from '@shared/theme'
@@ -131,6 +132,7 @@ import { axisWithRevealed, useVisibleAllDayIn } from '../calendars/visibleViews'
 import { UnclosedDays } from '../ritual/UnclosedDays'
 import { dragPreview } from '@shared/engine/groupDrag'
 import { dragDayGroup } from '../plan/groupDrag'
+import { PHONE_ROW_BUTTON, PhoneDayRow } from './PhoneDayRow'
 
 const WEEKDAY_NAMES = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela']
 /** What belongs to the new block on the screen: a press there is no click elsewhere (D461) – its panel and its tile on the axis. */
@@ -152,6 +154,9 @@ export function TodayPage() {
 function DayView({ model, today, placed }: { model: DayModel; today: string; placed: PlacedDay }) {
   // The phone (TEL3): no room beside the axis – the block's panel over it, the day's side panel not shown (its place – TEL4).
   const compact = useContext(CompactContext)
+  // D898: the phone's „Gęsta” – the rows over the axis tighter (the type, the wake, the notes and „+ Blok” in one row, the budget with „Potwierdź” in the next), the strip of the pools 34 px.
+  const dense = useDense()
+  const lanesWidth = useLaneDims().width
   const { rd, routines, requests, series } = useData()
   const view = useData((s) => s.view)!
   const brightness = useMachine((s) => s.prefs.brightness)
@@ -953,60 +958,82 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
       ]}
     />
   )
+  // ‹ date › and the way back – the phone's row has them borderless (D898), a computer's as ever.
+  const dayNav = (
+    <>
+      {/* A day opened from „Tydzień” or the calendar (D2, UX8): back to it, where it was. */}
+      {from && (
+        <button type="button" className={cx('btn', compact ? 'h-[32px] shrink-0 px-2' : 'h-[26px]', dense && 'mr-1.5')} onClick={() => navigate(from)} data-testid="day-back">
+          {from === 'week' ? '← Tydzień' : '← Kalendarz'}
+        </button>
+      )}
+      <button type="button" className={compact ? PHONE_ROW_BUTTON : 'btn h-[26px] px-2'} onClick={() => openDay(addDays(date, -1))} aria-label="Poprzedni dzień" data-testid="day-prev">
+        ‹
+      </button>
+      <DayTitle compact={compact} isToday={isToday} onToday={() => openDay(null)}>
+        {isToday ? 'Dziś, ' : ''}
+        {WEEKDAY_NAMES[weekday(date) - 1]} {plDate(date)}
+      </DayTitle>
+      <button type="button" className={compact ? PHONE_ROW_BUTTON : 'btn h-[26px] px-2'} onClick={() => openDay(addDays(date, 1))} aria-label="Następny dzień" data-testid="day-next">
+        ›
+      </button>
+    </>
+  )
   return (
     <div className={cx('flex min-h-0 flex-1 flex-col', caseDrag?.copy && '[&_*]:cursor-copy!')} data-testid="today">
-      {/* The phone (D848): one fixed row „‹ date › ⋯” – no „Dziś” (the bottom menu is it); the type, the wake and „+ Blok” scroll with the content. */}
-      <div className={cx('flex shrink-0 items-center border-b border-line', compact ? 'gap-x-1.5 px-3 py-1' : 'flex-wrap gap-2 px-4 py-2')} data-testid="day-head">
-        {/* A day opened from „Tydzień” or the calendar (D2, UX8): back to it, where it was. */}
-        {from && (
-          <button type="button" className="btn h-[26px]" onClick={() => navigate(from)} data-testid="day-back">
-            {from === 'week' ? '← Tydzień' : '← Kalendarz'}
+      {/* The phone (D848, D898): one fixed row „‹ date › [⌃] ⋯” – no „Dziś” (the bottom menu is it); the type, the wake and „+ Blok” scroll with the content. */}
+      {compact ? (
+        <PhoneDayRow menu={dayMenu}>{dayNav}</PhoneDayRow>
+      ) : (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2" data-testid="day-head">
+          {dayNav}
+          {/* One rule of „dziś” on every screen of periods (D6): always there, off where you already are. */}
+          <button type="button" className="btn h-[26px]" disabled={isToday} onClick={() => openDay(null)} data-testid="day-today">
+            Dziś
           </button>
-        )}
-        <button type="button" className="btn h-[26px] px-2" onClick={() => openDay(addDays(date, -1))} aria-label="Poprzedni dzień" data-testid="day-prev">
-          ‹
-        </button>
-        <DayTitle compact={compact} isToday={isToday} onToday={() => openDay(null)}>
-          {isToday ? 'Dziś, ' : ''}
-          {WEEKDAY_NAMES[weekday(date) - 1]} {plDate(date)}
-        </DayTitle>
-        <button type="button" className="btn h-[26px] px-2" onClick={() => openDay(addDays(date, 1))} aria-label="Następny dzień" data-testid="day-next">
-          ›
-        </button>
-        {!compact && (
-          <>
-            {/* One rule of „dziś” on every screen of periods (D6): always there, off where you already are. */}
-            <button type="button" className="btn h-[26px]" disabled={isToday} onClick={() => openDay(null)} data-testid="day-today">
-              Dziś
-            </button>
-            {typeButton}
-            {wakeField}
-            {isToday && (
-              <>
-                <GameLine />
-                <PeersFreshness />
-              </>
-            )}
-            <span className="flex-1" />
-            {addBlock}
-          </>
-        )}
-        {dayMenu}
-      </div>
+          {typeButton}
+          {wakeField}
+          {isToday && (
+            <>
+              <GameLine />
+              <PeersFreshness />
+            </>
+          )}
+          <span className="flex-1" />
+          {addBlock}
+          {dayMenu}
+        </div>
+      )}
       <div className={cx('flex min-h-0 flex-1', compact && 'relative')}>
         <div className="min-w-0 flex-1 overflow-y-auto" ref={scrollRef} data-testid="day-scroll">
-          <div className="flex flex-col gap-3 p-4">
+          {/* D898: „Gęsta” – 8 px between the rows and 10 px over the first (the sides stay 16 px: the pools' tab and its hit area are counted on them, T4499). */}
+          <div className={cx('flex flex-col', dense ? 'gap-2 px-4 pt-2.5 pb-3' : 'gap-3 p-4')} data-testid="day-column">
             {compact && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="day-controls">
+              <div className={cx('flex flex-wrap items-center', dense ? 'gap-x-2 gap-y-3.5' : 'gap-x-3 gap-y-2')} data-testid="day-controls">
                 {typeButton}
                 {wakeField}
-                <span className="flex-1" />
-                {addBlock}
-                {isToday && (
-                  <div className="flex basis-full flex-wrap items-center gap-x-3" data-testid="day-head-notes">
-                    <GameLine />
-                    <PeersFreshness />
-                  </div>
+                {dense ? (
+                  // The notes stand between the wake and „+ Blok” in the one row; they go under only when they do not fit (their own words wrap, not the row's).
+                  <>
+                    {isToday ? (
+                      <div className="flex min-w-0 flex-[1_1_7rem] flex-wrap items-center gap-x-3 empty:hidden" data-testid="day-head-notes">
+                        <GameLine />
+                        <PeersFreshness />
+                      </div>
+                    ) : null}
+                    <span className="ml-auto flex">{addBlock}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="flex-1" />
+                    {addBlock}
+                    {isToday && (
+                      <div className="flex basis-full flex-wrap items-center gap-x-3" data-testid="day-head-notes">
+                        <GameLine />
+                        <PeersFreshness />
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -1027,11 +1054,18 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             {!model.data.complete && !model.data.unknown && <p className="text-[12px] text-rose">Nie wszystkie logi tego dnia dało się teraz odczytać – dzień może być niepełny.</p>}
             <CalendarChips hiddenCount={axisItems.hiddenCount + hiddenEvents} />
             {/* The phone (T4760): the budget's line on its own row, the whole width, the buttons under it at the right – beside them it was a narrow column. */}
-            <div className={compact ? 'flex flex-col gap-2' : 'flex items-center justify-between gap-3'} data-testid="day-summary-row">
-              <DaySummary model={model} />
+            {/* D898 („Gęsta”): the budget's words (two lines at most) and „Potwierdź (N)” with „?” in one row. */}
+            <div className={dense ? 'flex flex-wrap items-start justify-between gap-x-2 gap-y-1' : compact ? 'flex flex-col gap-2' : 'flex items-center justify-between gap-3'} data-testid="day-summary-row">
+              {dense ? (
+                <div className="min-w-0 flex-[1_1_9rem]">
+                  <DaySummary model={model} />
+                </div>
+              ) : (
+                <DaySummary model={model} />
+              )}
               {(confirmable.length > 0 || hasEnergy(axis.energy)) && (
                 // Shrinkable as the legend alone was (its open words wrap to the row – never wider than the page); the button keeps its words.
-                <div className={compact ? 'flex flex-wrap items-start justify-end gap-2 self-end' : 'flex items-start gap-2'}>
+                <div className={dense ? 'ml-auto flex min-w-0 items-start gap-2' : compact ? 'flex flex-wrap items-start justify-end gap-2 self-end' : 'flex items-start gap-2'}>
                   {/* D655, D664: „Potwierdź minione wg planu (N)” beside the legend – only while today has blocks of the plan assumed before now. */}
                   {confirmable.length > 0 && <ConfirmPast model={model} names={names} offered={confirmable} />}
                   {/* D563 P10: the legend of the energy folded under „?”. */}
@@ -1044,7 +1078,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             <RigidLines model={model} seen={raw} isToday={isToday} ahead={pushes} nameOf={(b) => blockName(b, names)} />
             {group.line}
             {/* The all-day events of the day (D405), over the axis' column – the hours' column on the left stays empty. */}
-            <AllDayBar key={date} dates={[date]} page="today" today={today} axisPx={46} endPx={hasEnergy(axis.energy) ? (poolsAway ? POOLS_GUTTER : LANES_WIDTH) : 0} />
+            <AllDayBar key={date} dates={[date]} page="today" today={today} axisPx={46} endPx={hasEnergy(axis.energy) ? (poolsAway ? POOLS_GUTTER : lanesWidth) : 0} />
             <Timeline
               items={axisItems.items}
               extent={items}
@@ -1357,7 +1391,8 @@ function BlockSheet({ onClose, children }: { onClose: () => void | Promise<boole
 
 /**
  * The day's date in its heading. The phone (D895, T4651): a button – a tap brings today back (the heading has no „Dziś”, D848; the
- * „Dziś” tab tapped again does it too); on today's day it does nothing. A computer: the text, „Dziś” is its own button.
+ * „Dziś” tab tapped again does it too); on today's day it does nothing. D898: 14.5 px, as wide as its text – the room after „›” is the row's
+ * (its double tap, D900). A computer: the text, „Dziś” is its own button.
  */
 export function DayTitle({ compact, isToday, onToday, children }: { compact: boolean; isToday: boolean; onToday: () => void; children: ReactNode }) {
   if (!compact)
@@ -1369,13 +1404,14 @@ export function DayTitle({ compact, isToday, onToday, children }: { compact: boo
   return (
     <button
       type="button"
-      className="min-h-[44px] min-w-0 flex-1 truncate text-center text-[14px] font-medium disabled:cursor-default"
+      className="h-[32px] min-w-0 px-1 text-center text-[14.5px] font-medium disabled:cursor-default"
       disabled={isToday}
       onClick={onToday}
       aria-description={isToday ? undefined : 'Dotknij – wrócisz do dziś'}
       data-testid="day-title"
     >
-      {children}
+      {/* Cut inside the button, not by it: its area of 44 pt is a pseudo-element, which its own `overflow: hidden` would clip. */}
+      <span className="block truncate">{children}</span>
     </button>
   )
 }

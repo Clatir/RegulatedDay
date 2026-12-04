@@ -122,10 +122,10 @@ describe('zwinięty pasek telefonu (D827)', () => {
     expect(line.querySelectorAll('button')).toHaveLength(2)
     const open = q('bar-phone-open')!
     expect(open.getAttribute('aria-expanded')).toBe('false')
-    // A finger's target (D827): the line and its button at least 44 px.
-    expect(open.className).toContain('min-h-[44px]')
+    // D898: the line and its button 30 px – the bar „Teraz” 40 px (the hit area of 44 pt is the phone's styles', `phone.css`).
+    expect(open.className).toContain('min-h-[30px]')
     const main = q('bar-phone-main')!
-    expect(main.className).toContain('min-h-[44px]')
+    expect(main.className).toContain('min-h-[30px]')
     // D831: „Skończyłem” of the block in front – the name stands beside it, the whole name for a reader of the screen.
     expect(main.getAttribute('data-main')).toBe('finished')
     expect(main.textContent).toBe('Skończyłem')

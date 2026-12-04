@@ -10,6 +10,7 @@ import { createPlatform } from './platform'
 import { PhoneHost } from './host/host'
 import { setPhoneHost } from './hostRef'
 import { loadBanners } from './banners'
+import { loadDensity } from './density'
 import { loadTextSize } from './textSize'
 import { startFailed, startPhone } from './phone'
 
@@ -31,9 +32,9 @@ void (async () => {
   // The closed banners and „Co nowego” of this version (D826, D829) load beside the screens – never in their way; the two banners wait
   // for them (`loaded`), so a closed one never flashes and goes.
   void loadBanners(platform.kv, platform.version, window.__RD_PHONE_TEST__?.notes ?? __APP_NOTES__)
-  // „Rozmiar tekstu” (D863) on the page before the first screen – read beside the screens' code, waited for a moment at most (T4792): a read
-  // of the phone's values that does not answer never keeps the page blank (its size comes when it does).
-  const [{ mount }] = await Promise.all([import('./app/PhoneApp'), loadTextSize(platform.kv)])
+  // „Rozmiar tekstu” (D863) and „Gęstość” (D899) on the page before the first screen – read beside the screens' code, waited for a moment at most
+  // (T4792): a read of the phone's values that does not answer never keeps the page blank (its size comes when it does).
+  const [{ mount }] = await Promise.all([import('./app/PhoneApp'), loadTextSize(platform.kv), loadDensity(platform.kv)])
   mount()
   try {
     await startPhone(host, platform)

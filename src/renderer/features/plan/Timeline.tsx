@@ -31,10 +31,11 @@ import { menuBind } from '../../components/ContextMenu'
 import { useCompact } from '../../components/compact'
 import { CopyToggle } from '../../components/touchBars'
 import { cx } from '../../components/ui'
-import { touchEdgeAt, usePressGesture } from '../../lib/usePressGesture'
+import { TOUCH_EDGE_DENSE_PX, touchEdgeAt, usePressGesture } from '../../lib/usePressGesture'
 import { attachable, hasFiles, textTarget } from '../attachments/attachDrop'
 import { attachBadge, attachBadgeTitle } from '../attachments/attachView'
 import type { SaveAnswer } from '../../store/data'
+import { PPM_NORMAL, useDense, usePpm } from '../../store/density'
 import { useMachine } from '../../store/machine'
 import { DueMark } from '../cases/DueMark'
 import { PriorityMark } from '../cases/PriorityMark'
@@ -185,14 +186,14 @@ export interface TimelineMarker {
 export type { EnergyTrack }
 
 const TONE: Record<TimelineMarker['tone'], string> = { lamp: '#F2B66D', rose: '#D49A97', sea: '#79AFAB', muted: '#B8AAB0', fg: '#EEE3D6' }
-/** Pixels per minute of the axis. */
-export const PPM = 1.1
+/** Pixels per minute of the axis on a computer (the phone's „Gęsta” has its own – `usePpm`, D898). */
+export const PPM = PPM_NORMAL
 const MIN_H = 20
 /** A dropped block waits this long at its new start for the day to bring it there (the edit refused: it goes back). */
 const DROP_HOLD_MS = 2000
 
 /** The start of a block shown at `startMin` and dragged by `dy` pixels: the minute under its top, on the 5-min grid. */
-export const draggedStart = (startMin: number, dy: number): number => Math.round((startMin + dy / PPM) / DRAG_STEP_MIN) * DRAG_STEP_MIN
+export const draggedStart = (startMin: number, dy: number, ppm = PPM): number => Math.round((startMin + dy / ppm) / DRAG_STEP_MIN) * DRAG_STEP_MIN
 
 /**
  * The end of a block shown over `startMin`–`endMin` and its bottom edge dragged by `dy` pixels (D365): the minute under
@@ -202,10 +203,10 @@ export const draggedStart = (startMin: number, dy: number): number => Math.round
  * never shortens it (a limit before its shown end, off the grid or under 5 min, does not pull it back), nor ends it under
  * 5 min after its start.
  */
-export const draggedEnd = (startMin: number, endMin: number, dy: number, limits: EdgeLimits = {}): number => {
+export const draggedEnd = (startMin: number, endMin: number, dy: number, limits: EdgeLimits = {}, ppm = PPM): number => {
   const shortest = Math.ceil(Math.max(startMin + MIN_BLOCK_MIN, limits.minEndMin ?? Number.NEGATIVE_INFINITY) / DRAG_STEP_MIN) * DRAG_STEP_MIN
   const longest = Math.floor(Math.min(startMin + MAX_BLOCK_MIN, limits.maxEndMin ?? Number.POSITIVE_INFINITY) / DRAG_STEP_MIN) * DRAG_STEP_MIN
-  const under = Math.round((endMin + dy / PPM) / DRAG_STEP_MIN) * DRAG_STEP_MIN
+  const under = Math.round((endMin + dy / ppm) / DRAG_STEP_MIN) * DRAG_STEP_MIN
   if (under < endMin) return Math.min(Math.max(under, shortest), endMin)
   return Math.max(Math.min(under, longest), endMin, shortest)
 }
@@ -234,10 +235,10 @@ export const holdEnds = (d: { dropped: boolean; id: string; end: number }, attac
  * The start of a block shown over `startMin`–`endMin` and its top edge dragged by `dy` pixels (D365): on the 5-min grid, the
  * end staying – never a block shorter than 5 min nor longer than the plan holds.
  */
-export const draggedTopStart = (startMin: number, endMin: number, dy: number): number => {
+export const draggedTopStart = (startMin: number, endMin: number, dy: number, ppm = PPM): number => {
   const latest = Math.floor((endMin - MIN_BLOCK_MIN) / DRAG_STEP_MIN) * DRAG_STEP_MIN
   const earliest = Math.ceil((endMin - MAX_BLOCK_MIN) / DRAG_STEP_MIN) * DRAG_STEP_MIN
-  return Math.max(Math.min(Math.round((startMin + dy / PPM) / DRAG_STEP_MIN) * DRAG_STEP_MIN, latest), Math.min(earliest, latest))
+  return Math.max(Math.min(Math.round((startMin + dy / ppm) / DRAG_STEP_MIN) * DRAG_STEP_MIN, latest), Math.min(earliest, latest))
 }
 
 /**
@@ -520,6 +521,9 @@ export function Timeline({
   // TEL6: the phone's touch – a tap is a click, a finger held still grabs a block (then drags it, or let go opens its menu), a finger moved scrolls.
   const compact = useCompact()
   const press = usePressGesture(compact)
+  // D898: the scale of the axis (66 px an hour; the phone's „Gęsta” – 44) and the tighter tiles of „Gęsta” – the one scale of the tiles, the drags and the drops.
+  const ppm = usePpm()
+  const dense = useDense()
   // TEL6: „Kopiuj” of a grab – the phone's Ctrl (D513): the ref for the handlers, the state for the switch.
   const touchCopy = useRef(false)
   const [copySwitch, setCopySwitch] = useState(false)
@@ -632,7 +636,7 @@ export function Timeline({
   const grid = useGridCreate({
     lo,
     hi,
-    ppm: PPM,
+    ppm,
     flatMin: DEFAULT_NEW_BLOCK_MIN,
     onClick: (min) => {
       if (clickCreates) onCreate?.(Math.round(min / 15) * 15)
@@ -642,8 +646,8 @@ export function Timeline({
   const gridBind = onCreate ? grid.bind : {}
   // N20: the hint of the tile that is a cause (one at a time) – opens under the pointer on it, never while a block is held.
   const reserveHint = useReserveHint((key) => items.find((x) => x.id === key)?.reserve != null)
-  const y = (min: number) => (min - lo) * PPM
-  const height = (hi - lo) * PPM
+  const y = (min: number) => (min - lo) * ppm
+  const height = (hi - lo) * ppm
 
   const hours: number[] = []
   for (let h = lo; h <= hi; h += 60) hours.push(h)
@@ -753,7 +757,7 @@ export function Timeline({
         const s = spanOf(i)
         return { id: i.id, startMin: s.start, endMin: s.end }
       }),
-    MIN_H / PPM
+    MIN_H / ppm
   )
   const draggedLane = (id: string) => (onto && drag?.id === id ? { lane: 1, lanes: 2 } : drag?.moved && !drag.copy && drag.id === id ? { lane: 0, lanes: 1 } : null)
 
@@ -786,11 +790,11 @@ export function Timeline({
     if (!d.moved && Math.abs(dy) < DRAG_FROM_PX) return
     const span: BlockSpan =
       d.edge === 'end'
-        ? { startMin: d.from, endMin: draggedEnd(d.from, d.fromEnd, dy, d.limits) }
+        ? { startMin: d.from, endMin: draggedEnd(d.from, d.fromEnd, dy, d.limits, ppm) }
         : d.edge === 'top'
-          ? { startMin: draggedTopStart(d.from, d.fromEnd, dy), endMin: d.fromEnd }
+          ? { startMin: draggedTopStart(d.from, d.fromEnd, dy, ppm), endMin: d.fromEnd }
           : (() => {
-              const s = draggedStart(d.from, dy)
+              const s = draggedStart(d.from, dy, ppm)
               return { startMin: s, endMin: d.fromEnd + s - d.from }
             })()
     // D492: the body over the right part of another tile – a drop onto it; with Ctrl held (D513) – a copy to the hour, never beside. D720: grabbed by
@@ -825,7 +829,7 @@ export function Timeline({
         key={`copy-${i.id}`}
         data-of={i.id}
         className="pointer-events-none absolute right-0 left-0 z-20 overflow-hidden rounded-[3px] border border-dashed px-1.5 text-left leading-tight shadow-lg"
-        style={{ top: y(at.startMin), height: Math.max(MIN_H, (at.endMin - at.startMin) * PPM - 1), background: denied ? 'rgb(212 154 151 / 0.12)' : blockFill(i.color, brightness), borderColor: denied ? 'var(--color-rose)' : i.color }}
+        style={{ top: y(at.startMin), height: Math.max(MIN_H, (at.endMin - at.startMin) * ppm - 1), background: denied ? 'rgb(212 154 151 / 0.12)' : blockFill(i.color, brightness), borderColor: denied ? 'var(--color-rose)' : i.color }}
         data-testid="copy-ghost"
         data-start={at.startMin}
         data-end={at.endMin}
@@ -853,8 +857,9 @@ export function Timeline({
     // Three tiles side by side and more: no hours on them (narrow), as the old column of the background had it.
     const narrow = lane.lanes >= 3
     const top = y(start)
-    const h = Math.max(MIN_H, (end - start) * PPM - 1)
-    const tiny = h < 34
+    const h = Math.max(MIN_H, (end - start) * ppm - 1)
+    // D898: „Gęsta” – a tile lower than 35 px is one line (the hour and the name; two lines need 35 px with the padding).
+    const tiny = h < (dense ? 35 : 34)
     // D706: a block gone by drags too (to now or later – `onMove` refuses the rest).
     const draggable = !!onMove && (i.movable === true || i.ahead === true)
     // D527: the ring of the selection of many – or, without one, of the open block.
@@ -928,7 +933,7 @@ export function Timeline({
             if (i.reserve) reserveHint.hide(true)
             const el = e.currentTarget
             const rect = el.getBoundingClientRect()
-            const edge = touchEdgeAt(e.clientY - rect.top, rect.height, { top: topEdge, end: endEdge })
+            const edge = touchEdgeAt(e.clientY - rect.top, rect.height, { top: topEdge, end: endEdge }, dense ? TOUCH_EDGE_DENSE_PX : undefined)
             const grabs = edge != null || draggable
             if (!grabs && !onContext) return
             const pointer = e.pointerId
@@ -1077,7 +1082,9 @@ export function Timeline({
           setTimeout(() => (dropped.current = false), 0)
         }}
         className={cx(
-          'group absolute overflow-hidden rounded-[3px] border-l-[3px] px-1.5 text-left leading-tight transition-colors',
+          'group absolute overflow-hidden rounded-[3px] border-l-[3px] text-left leading-tight transition-colors',
+          // D898: „Gęsta” – the padding 3 px 8 px (a one-line tile 2 px: it is 20 px at least).
+          dense ? (tiny ? 'px-2 py-0.5' : 'px-2 py-[3px]') : 'px-1.5',
           ringed ? 'ring-1 ring-lamp' : 'hover:brightness-110',
           i.waits && 'border-dashed',
           draggable && !dragged && 'cursor-grab',
@@ -1131,7 +1138,7 @@ export function Timeline({
         {/* The edges over everything in the tile (z-30 – the cost's label in the corner or shown on hover is z-20): the whole width resizes (D365, D501). */}
         {topEdge && <span data-edge="top" data-testid={`block-${i.id}-edge-top`} className={cx('absolute inset-x-0 top-0 z-30 cursor-ns-resize hover:bg-fg/25', tiny ? 'h-[5px]' : 'h-[6px]')} />}
         {endEdge && <span data-edge="end" data-testid={`block-${i.id}-edge-end`} className={cx('absolute inset-x-0 bottom-0 z-30 cursor-ns-resize hover:bg-fg/25', tiny ? 'h-[5px]' : 'h-[6px]')} />}
-        <div className={cx('flex min-w-0 items-baseline gap-1.5', tiny ? 'text-[11px]' : 'pt-0.5 text-[12px]')}>
+        <div className={cx('flex min-w-0 items-baseline gap-1.5', dense ? 'text-[12px]' : tiny ? 'text-[11px]' : 'pt-0.5 text-[12px]')} data-testid={`block-${i.id}-row`}>
           {!narrow && <span className="num shrink-0 text-[11px] text-muted">{logicalClock(start)}</span>}
           <span className="truncate text-fg" data-tile-name="">
             {i.finished && (
@@ -1191,7 +1198,7 @@ export function Timeline({
         hint={info.hint}
         style={{
           top: y(start),
-          height: Math.min(Math.max(MIN_H, (end - start) * PPM - 1), 24),
+          height: Math.min(Math.max(MIN_H, (end - start) * ppm - 1), 24),
           left: `calc(${(lane.lane / lane.lanes) * 100}% + ${lane.lane ? 1 : 0}px)`,
           width: `calc(${100 / lane.lanes}% - ${lane.lanes > 1 ? 2 : 0}px)`
         }}
@@ -1219,7 +1226,7 @@ export function Timeline({
         // The scale a drop from outside reads (`axisDrop.ts`): the minute at the top and at the bottom, pixels a minute.
         data-lo={lo}
         data-hi={hi}
-        data-ppm={PPM}
+        data-ppm={ppm}
       >
         {hours.map((h) => (
           <div key={h} className="pointer-events-none absolute right-0 left-0 border-t border-line/60" style={{ top: y(h) }} />
@@ -1232,7 +1239,7 @@ export function Timeline({
           {draft && (
             <div
               className="absolute right-0 left-0 z-10 cursor-default overflow-hidden rounded-[3px] border border-dashed px-1.5 text-left leading-tight"
-              style={{ top: y(draft.startMin), height: Math.max(MIN_H, (draft.endMin - draft.startMin) * PPM - 1), background: blockFill(draft.color, brightness), borderColor: draft.color }}
+              style={{ top: y(draft.startMin), height: Math.max(MIN_H, (draft.endMin - draft.startMin) * ppm - 1), background: blockFill(draft.color, brightness), borderColor: draft.color }}
               onClick={(e) => e.stopPropagation()}
               {...NO_GRID}
               data-draft-tile="true"
@@ -1256,9 +1263,9 @@ export function Timeline({
           </div>
         )}
         {/* D366: the range of a new block being dragged over an empty place. */}
-        {grid.range && <RangeBand range={grid.range} lo={lo} ppm={PPM} withLength testId="create-range" />}
+        {grid.range && <RangeBand range={grid.range} lo={lo} ppm={ppm} withLength testId="create-range" />}
         {/* D384: where a sprawa dragged from the panel beside the axis would stand. */}
-        {ghost && <RangeBand range={ghost} lo={lo} ppm={PPM} withLength testId="case-ghost" />}
+        {ghost && <RangeBand range={ghost} lo={lo} ppm={ppm} withLength testId="case-ghost" />}
         {/* D492: what the drop onto another block does – „Równolegle z …”, or the note of a full group. */}
         {hint && dragShown && !drag?.dropped && (
           <div
@@ -1305,7 +1312,7 @@ export function Timeline({
           <div
             key={c.from}
             className="pointer-events-none absolute right-0 left-0 z-[5]"
-            style={{ top: y(c.from), height: Math.max(2, (c.to - c.from) * PPM), background: CUTOFF_FILL }}
+            style={{ top: y(c.from), height: Math.max(2, (c.to - c.from) * ppm), background: CUTOFF_FILL }}
             data-testid="cutoff-band"
             data-from={c.from}
             data-to={c.to}
@@ -1333,7 +1340,7 @@ export function Timeline({
         return at?.reserve && <ReserveCauseHint id={at.id} cause={at.reserve} anchor={reserveHint.open!.anchor} hint={reserveHint}>{reserveAction?.(at.id, at.reserve)}</ReserveCauseHint>
       })()}
       {/* D500: the energy beside the axis – four lanes G · E · B · C (`EnergyLanes`). */}
-      {hasEnergy(energy) && (energyPanel ?? ((n: ReactNode) => n))(<EnergyLanes track={energy} lo={lo} ppm={PPM} height={height} nowAt={nowMarker?.at ?? null} nowColor={TONE[nowMarker?.tone ?? 'fg']} />)}
+      {hasEnergy(energy) && (energyPanel ?? ((n: ReactNode) => n))(<EnergyLanes track={energy} lo={lo} ppm={ppm} height={height} nowAt={nowMarker?.at ?? null} nowColor={TONE[nowMarker?.tone ?? 'fg']} />)}
     </div>
   )
 }

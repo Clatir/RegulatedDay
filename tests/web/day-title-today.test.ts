@@ -46,6 +46,16 @@ describe('data w nagłówku „Dziś” wraca do dziś na telefonie (D895)', () 
     expect(onToday).not.toHaveBeenCalled()
   })
 
+  it('telefon (D898): data 14,5 px w wierszu 40 px, tylko tak szeroka jak jej tekst – puste miejsce za › należy do wiersza (D900)', () => {
+    const t = title(true, false, vi.fn())
+    expect(t.className).toContain('text-[14.5px]')
+    expect(t.className).toContain('h-[32px]')
+    expect(t.className).not.toContain('flex-1')
+    // The words are cut by a span inside (T4945): a button that clips would clip its own area of 44 pt (its pseudo-element) too.
+    expect(t.className).not.toContain('truncate')
+    expect(t.querySelector('span.truncate')).not.toBeNull()
+  })
+
   it('komputer: data to tekst (przycisk „Dziś” obok)', () => {
     const t = title(false, false, vi.fn())
     expect(t.tagName).toBe('SPAN')

@@ -105,7 +105,8 @@ const SCREENS: Array<{ key: string; id: string; keys: string }> = [
 /**
  * What sticks out of the screen to the right (a horizontal scroll of the page or of a column) – except inside a scroll the screen
  * itself makes (`data-hscroll`) – and the controls under 44 px (a switch counts by its label, a control in `data-dense` – the
- * tiles of the axis – or with its own hit area `data-hit` is let off).
+ * tiles of the axis – or with its own hit area `data-hit` is let off). D898: a button of „Gęsta” counts with the reach of its pseudo-element (the
+ * area of a finger, out to 44 px); a field (input, select) has none – on „Gęsta” it is 34 px, the least the rules allow it.
  */
 async function audit(page: Page): Promise<{ wide: string[]; small: string[] }> {
   return page.evaluate(() => {
@@ -138,7 +139,16 @@ async function audit(page: Page): Promise<{ wide: string[]; small: string[] }> {
     for (const el of Array.from(document.body.querySelectorAll(targets))) {
       if (!visible(el) || el.closest('[data-dense], [data-hit]') || el.matches('[data-hit]')) continue
       const r = el.getBoundingClientRect()
-      if (r.height < 43.5 || r.width < 43.5) small.push(`${name(el)} ${Math.round(r.width)}x${Math.round(r.height)}`)
+      const after = getComputedStyle(el, '::after')
+      const px = (v: string) => (v === 'auto' ? 0 : parseFloat(v) || 0)
+      const reaches = after.content !== 'none' && after.position === 'absolute'
+      const width = r.width + (reaches ? Math.max(0, -px(after.left)) + Math.max(0, -px(after.right)) : 0)
+      const height = r.height + (reaches ? Math.max(0, -px(after.top)) + Math.max(0, -px(after.bottom)) : 0)
+      const field = el.matches('input, select') && document.documentElement.dataset.density === 'dense'
+      // D904, T4945: the area of the day's row's buttons is the row's 39 px high (not over the bar above nor the day below), of the bar „Teraz” buttons its 40 px; 44 wide.
+      const rowIds = ['day-prev', 'day-title', 'day-next', 'day-menu', 'day-back', 'bar-phone-open', 'bar-phone-confirm', 'bar-phone-cancel', 'bar-phone-main', 'phone-sync']
+      const rowButton = document.documentElement.dataset.density === 'dense' && rowIds.includes((el as HTMLElement).dataset.testid ?? '') && el.closest('[role=menu]') == null
+      if (height < (field ? 33.5 : rowButton ? 38.5 : 43.5) || width < 43.5) small.push(`${name(el)} ${Math.round(width)}x${Math.round(height)}`)
     }
     for (const el of Array.from(document.body.querySelectorAll('[role=switch], input[type=checkbox], input[type=radio]'))) {
       if (!visible(el) || el.closest('[data-dense]')) continue
@@ -205,11 +215,12 @@ test('pola wyboru w trybie telefonu: własny wygląd (appearance none), min. 44 
   for (const f of found) {
     expect(f.appearance).toBe('none')
     expect(f.webkit).toBe('none')
-    expect(f.minHeight).toBe('44px')
+    // D898: 34 px on „Gęsta” (the default), 44 px on „Zwykła” – either way a CSS height, never the native one.
+    expect(f.minHeight).toBe('34px')
     expect(f.fontSize).toBe('16px')
     expect(f.arrow).toBe(true)
     expect(f.pad).toBeGreaterThanOrEqual(32)
-    expect(f.height).toBeGreaterThanOrEqual(43.5)
+    expect(f.height).toBeGreaterThanOrEqual(33.5)
   }
 })
 
