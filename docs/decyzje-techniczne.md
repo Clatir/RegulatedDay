@@ -33,3 +33,6 @@ zastępuje; zastąpione w całości trafiają do `docs/archiwum/decyzje-zastapio
 | T4940 | D902: strefa brzegu dotyku 16 px w „Gęstej” (`TOUCH_EDGE_DENSE_PX`; `touchEdgeAt(offset, height, has, zone)`), „Zwykła” 24 px. |
 | T4941 | D898: przyciski `role='radio'` (`Segmented`) bez gęstego `::after` – zostają 44 px, bo grupa ma `overflow-hidden` (pole byłoby ucięte do 30 px). |
 | T4942 | D898: w „Gęstej” odstęp sąsiednich przycisków ≥ zasięg ich `::after` (6–7 px) – późniejszy w DOM nie kradnie dotyku (`ConfirmPast` 8 px, `day-controls` gap-y 14 px). |
+| T4943 | D899 po integracji A+B: w „Zwykłej” ikona góry (`data-dense`) jako przycisk 44×44 z polem dotyku = własne pudełko (`inset: -1px` spanu), `phone-nav` min 52 px, `day-head` min 52 px; reguły po `data-testid` na końcu `phone.css`, pomiar w `density.spec.ts`. |
+| T4944 | D904: w „Gęstej” przyciski wiersza daty (‹ data › ⋯) mają pole dotyku 44 px poziomo, w pionie nie dalej niż wiersz (39 px); ‹ i › `z-index: 1` (zasięg nad paddingiem daty), `day-head` z `isolation: isolate`; audyt pola dotyku w E2E ma dla przycisków wiersza próg 38,5 px. |
+| T4945 | D904 analogicznie: przyciski paska „Teraz” w „Gęstej” (30 px) mają pole dotyku w pionie równe wysokości paska (~41 px) – `ScrollAway` (`overflow-hidden`) ucina `::after`; pole wyższe weszłoby na wiersz daty. |
