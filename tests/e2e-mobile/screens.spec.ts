@@ -145,7 +145,9 @@ async function audit(page: Page): Promise<{ wide: string[]; small: string[] }> {
       const width = r.width + (reaches ? Math.max(0, -px(after.left)) + Math.max(0, -px(after.right)) : 0)
       const height = r.height + (reaches ? Math.max(0, -px(after.top)) + Math.max(0, -px(after.bottom)) : 0)
       const field = el.matches('input, select') && document.documentElement.dataset.density === 'dense'
-      if (height < (field ? 33.5 : 43.5) || width < 43.5) small.push(`${name(el)} ${Math.round(width)}x${Math.round(height)}`)
+      // The day's row (D904): its buttons' area is the row's 39 px high (not over the bar above nor the day below), 44 wide.
+      const rowButton = document.documentElement.dataset.density === 'dense' && el.closest('[data-testid="day-head"]') != null
+      if (height < (field ? 33.5 : rowButton ? 38.5 : 43.5) || width < 43.5) small.push(`${name(el)} ${Math.round(width)}x${Math.round(height)}`)
     }
     for (const el of Array.from(document.body.querySelectorAll('[role=switch], input[type=checkbox], input[type=radio]'))) {
       if (!visible(el) || el.closest('[data-dense]')) continue

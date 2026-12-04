@@ -189,16 +189,39 @@ html[data-phone][data-density='dense'] :is(select, input:not([type='checkbox']):
 html[data-phone][data-density='dense'] .chip:not([role='dialog'] *) {
   min-height: 28px;
 }
+/*
+ * The day's row (D898, D904): its buttons (‹ ›, the date, „⋯”) reach 44 px aside but only to the row's own 39 px (40 with its line) in height – a taller area would
+ * lie over the bar above or the day below (T4498, T4901). „‹” and „›” stand over the date's button: their reach into its padding is theirs.
+ */
+html[data-phone][data-density='dense'] [data-testid='day-head'] button:not([data-dense])::after {
+  inset-block: min(0px, calc((100% - 39px) / 2)) !important;
+}
+html[data-phone][data-density='dense'] [data-testid='day-head'] :is([data-testid='day-prev'], [data-testid='day-next']) {
+  z-index: 1;
+}
 
 /*
  * „Zwykła” (D899): the sizes of 1.48.0 everywhere. The rules above are `„Gęsta”` only, so the buttons and the fields stay the 44 px of the rules before them; what
  * the shell's classes make dense for „Gęsta” (the bar's row, the day's row, the bottom menu – their sizes are in their classes, D898) is put back here by their
- * test ids: the bar's padding, the day's row of 52 px with 44 px buttons, the menu's icons of 22 px with labels of 11 px and its round „+” of 48 px.
+ * test ids: the bar's padding (its buttons are 44 px by the rules above), the day's row of 52 px with 44 px buttons – the icon of the top (`data-dense`, its own hit area
+ * of the row's height) a 44 px button with its area its own box –, the menu's places of 52 px with icons of 22 px and labels of 11 px, and its round „+” of 48 px.
+ * The handles' layout (the line of the menu, the button of the menu away) is D898's in both (D899).
  */
 html[data-phone][data-density='normal'] [data-testid='phone-header'] {
   padding-block: 6px;
 }
 html[data-phone][data-density='normal'] [data-testid='day-head'] {
+  height: auto;
+  min-height: 52px;
+}
+html[data-phone][data-density='normal'] [data-testid='day-head'] button[data-dense] {
+  width: 44px;
+  height: 44px;
+}
+html[data-phone][data-density='normal'] [data-testid='day-head'] button[data-dense] > span[aria-hidden='true']:first-child {
+  inset: -1px;
+}
+html[data-phone][data-density='normal'] [data-testid='phone-nav'] {
   height: auto;
   min-height: 52px;
 }

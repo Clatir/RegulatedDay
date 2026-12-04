@@ -109,8 +109,9 @@ test('„Gęsta”: przyciski wyglądają na ≤ 32 px, pole 34 px, a pole dotyk
   expect(wide.content).toBe('""')
   expect(wide.height).toBeGreaterThanOrEqual(43.5)
   expect(wide.width).toBeGreaterThanOrEqual(43.5)
+  // The day's row: the area is the row's 39 px high (D904), 44 wide.
   const arrow = await reach('day-prev')
-  expect(arrow.height).toBeGreaterThanOrEqual(43.5)
+  expect(arrow.height).toBeGreaterThanOrEqual(38.5)
   expect(arrow.width).toBeGreaterThanOrEqual(43.5)
 
   await chooseDensity(page, 'Zwykła')
@@ -203,4 +204,123 @@ test('„Gęsta”: „Potwierdź (N)” i „▸” – pola dotyku sąsiadów 
   expect(await under(page, more.x + 1, y, 'confirm-past-more')).toBe(true)
   // Between them the reach of „▸” (6 px aside a 32 px button) stays inside the gap.
   expect(await under(page, ok.x + ok.width + 1, y, 'confirm-past')).toBe(false)
+})
+
+const hs = (page: Page, id: string) => page.getByTestId(id).evaluate((el) => getComputedStyle(el).fontSize)
+const after = (page: Page, id: string) =>
+  page.getByTestId(id).evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const s = getComputedStyle(el, '::after')
+    const out = (v: string) => Math.max(0, -parseFloat(v))
+    return { content: s.content, width: r.width + out(s.left) + out(s.right), height: r.height + out(s.top) + out(s.bottom) }
+  })
+
+test('„Gęsta” po scaleniu z górą (D898, D904): pasek „Teraz” 40 px (+ linia), wiersz daty 40 px, menu 56 px, przyciski paska 30 px, ikony wiersza 32 px; pole dotyku ≥ 44 poziomo, w pionie nie poza wiersz', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 })
+  await open(page)
+  await expect(page.getByTestId('phone-sync')).toBeVisible()
+  // The bar's row: 40 px and its line (1 px) – the day's row has the line in its 40 px.
+  expect((await boxOf(page, 'phone-header')).height, 'the bar „Teraz”').toBeCloseTo(41, 0)
+  expect((await boxOf(page, 'day-head')).height, 'the day’s row').toBeCloseTo(40, 0)
+  expect((await boxOf(page, 'phone-nav-panel')).height, 'the menu').toBeCloseTo(56, 0)
+  // Looking small: the bar's buttons 30 px, the icons of the row 32 × 32.
+  expect((await boxOf(page, 'bar-phone-open')).height).toBeCloseTo(30, 0)
+  expect((await boxOf(page, 'phone-sync')).height).toBeCloseTo(30, 0)
+  for (const id of ['day-prev', 'day-next', 'day-menu', 'phone-top-hide']) {
+    const b = await boxOf(page, id)
+    expect(b.width, `${id} width`).toBeCloseTo(32, 0)
+    expect(b.height, `${id} height`).toBeCloseTo(32, 0)
+  }
+  // The area of ‹ › ⋯: 44 wide, no higher than the row's 39 px (its line apart) – over the bar above and the day below it is none (T4498, T4901).
+  for (const id of ['day-prev', 'day-next', 'day-menu']) {
+    const a = await after(page, id)
+    expect(a.content, id).toBe('""')
+    expect(a.width, `${id} area width`).toBeGreaterThanOrEqual(43.5)
+    expect(a.height, `${id} area height`).toBeLessThanOrEqual(39.5)
+  }
+  // The icon of the top has its own area (A: a span 44 × 39) – the general reach does not double it.
+  expect((await after(page, 'phone-top-hide')).content).toBe('none')
+  const hit = await page.getByTestId('phone-top-hide').evaluate((el) => {
+    const r = el.querySelector('span[aria-hidden="true"]')!.getBoundingClientRect()
+    return { width: r.width, height: r.height }
+  })
+  expect(hit.width).toBeGreaterThanOrEqual(43.5)
+  expect(hit.height).toBeGreaterThanOrEqual(38.5)
+  expect((await after(page, 'phone-nav-hide')).content).toBe('none')
+})
+
+test('„Gęsta”: w wierszu daty ‹ data › ikona ⋯ – każdy przycisk bierze swój obszar, nikt nie kradnie dotyku sąsiadowi (elementFromPoint po wierszu)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 })
+  await open(page)
+  const ids = ['day-prev', 'day-title', 'day-next', 'phone-top-hide', 'day-menu']
+  const row = await boxOf(page, 'day-head')
+  const y = row.y + 20
+  // Who takes each pixel of the row's line.
+  const owners = await page.evaluate(
+    ([x0, x1, y, ids]) => {
+      const out: Array<string | null> = []
+      for (let x = x0!; x < x1!; x += 1) out.push((ids as string[]).find((id) => document.elementFromPoint(x, y as number)?.closest(`[data-testid="${id}"]`)) ?? null)
+      return out
+    },
+    [Math.floor(row.x), Math.ceil(row.x + row.width), y, ids] as const
+  )
+  // In the order of the row, none twice apart: a button's pixels are one run (a later one's area lying over an earlier one's would split it).
+  const runs = owners.reduce<string[]>((acc, o, i) => (o && o !== owners[i - 1] ? [...acc, o] : acc), [])
+  expect(runs).toEqual(ids)
+  // Its own box is its own (the icon's – except the 1 px its neighbour's reach takes, within the inner 4 px).
+  for (const id of ids) {
+    const b = await boxOf(page, id)
+    const inner = id === 'day-title' ? 8 : 2
+    const from = Math.ceil(b.x + inner) - Math.floor(row.x)
+    const to = Math.floor(b.x + b.width - inner) - Math.floor(row.x)
+    expect(owners.slice(from, to).every((o) => o === id), `${id} owns its box`).toBe(true)
+  }
+  // 44 pt aside each: ‹ from its left reaches 6 px left of its box, „⋯” – 6 right.
+  const prev = await boxOf(page, 'day-prev')
+  expect(owners[Math.floor(prev.x - 5) - Math.floor(row.x)]).toBe('day-prev')
+  // ‹ and › 4 px in the date's padding (their reach lies over it): the date's text is untouched.
+  expect(owners[Math.floor(prev.x + prev.width + 4) - Math.floor(row.x)], '‹ reaches 6 px right').toBe('day-prev')
+  const next = await boxOf(page, 'day-next')
+  expect(owners[Math.ceil(next.x - 4) - Math.floor(row.x)], '› reaches 6 px left').toBe('day-next')
+  const menu = await boxOf(page, 'day-menu')
+  expect(owners[Math.ceil(menu.x + menu.width + 4) - Math.floor(row.x)]).toBe('day-menu')
+})
+
+test('„Zwykła” po scaleniu z górą (D899): pasek „Teraz”, wiersz daty i dolne menu mają wymiary 1.48.0 – przyciski 44 px, wiersz ≥ 52 px, miejsca menu ≥ 52 px, ikony 22, podpisy 11, „+” 48 px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 })
+  await open(page, 'normal')
+  await expect(page.getByTestId('phone-sync')).toBeVisible()
+  // The bar: its buttons 44 px (the line's, the sync's).
+  expect((await boxOf(page, 'bar-phone-open')).height).toBeGreaterThanOrEqual(43.5)
+  expect((await boxOf(page, 'phone-sync')).height).toBeGreaterThanOrEqual(43.5)
+  expect((await boxOf(page, 'phone-header')).height).toBeGreaterThanOrEqual(44 + 12)
+  // The day's row: 52 px at least, the buttons 44 × 44 – the icon of the top a 44 px button, its area its own box.
+  expect((await boxOf(page, 'day-head')).height).toBeGreaterThanOrEqual(51.5)
+  for (const id of ['day-prev', 'day-next', 'day-menu', 'phone-top-hide']) {
+    const b = await boxOf(page, id)
+    expect(b.width, `${id} width`).toBeGreaterThanOrEqual(43.5)
+    expect(b.height, `${id} height`).toBeGreaterThanOrEqual(43.5)
+    expect((await after(page, id)).content, `${id}: no reach of „Gęsta”`).toBe('none')
+  }
+  const hit = await page.getByTestId('phone-top-hide').evaluate((el) => {
+    const b = el.getBoundingClientRect()
+    const r = el.querySelector('span[aria-hidden="true"]')!.getBoundingClientRect()
+    return { dx: r.width - b.width, dy: r.height - b.height }
+  })
+  expect(Math.abs(hit.dx) + Math.abs(hit.dy), 'the icon’s area is its box').toBeLessThanOrEqual(1)
+  // The menu: places ≥ 52 px, icons 22, labels 11, „+” 48; the line's strip and the button of the menu away as in D898.
+  expect((await boxOf(page, 'phone-nav')).height).toBeGreaterThanOrEqual(51.5)
+  for (const id of ['phone-nav-today', 'phone-nav-week', 'phone-nav-requests', 'phone-nav-search', 'phone-nav-more']) {
+    const b = await boxOf(page, id)
+    expect(b.height, `${id} height`).toBeGreaterThanOrEqual(51.5)
+    expect(b.width, `${id} width`).toBeGreaterThanOrEqual(43.5)
+    expect(await hs(page, id), `${id} label`).toBe('11px')
+    const svg = await page.getByTestId(id).locator('svg').boundingBox()
+    expect(svg!.width).toBeCloseTo(22, 0)
+    expect(svg!.height).toBeCloseTo(22, 0)
+  }
+  const plus = await page.getByTestId('phone-nav-quick').locator('span').boundingBox()
+  expect(plus!.width).toBeCloseTo(48, 0)
+  expect(plus!.height).toBeCloseTo(48, 0)
+  expect((await boxOf(page, 'phone-nav-grip')).height).toBeCloseTo(7, 0)
 })

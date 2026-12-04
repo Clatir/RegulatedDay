@@ -413,10 +413,12 @@ test('pasek „Teraz” w jednej linii (D827): nazwa, czas, jeden przycisk; dotk
   const line = page.getByTestId('bar-phone-line')
   await expect(line).toBeVisible()
   await expect(page.getByTestId('bar-buttons')).toHaveCount(0)
-  // One line of a finger's height – the line and at most one button of the bar.
+  // One line of the dense look (D898 „Gęsta”, the default): the line with its border 32 px in the bar's row of 40 px (41 with its line) – its buttons 30 px, their area 44 pt by the
+  // phone's styles (`density.spec.ts`; „Zwykła”: 44 px) – and at most one button of the bar.
   const box = (await line.boundingBox())!
-  expect(box.height).toBeGreaterThanOrEqual(44)
-  expect(box.height).toBeLessThan(60)
+  expect(box.height).toBeGreaterThanOrEqual(31.5)
+  expect(box.height).toBeLessThan(44)
+  expect((await page.getByTestId('phone-header').boundingBox())!.height).toBeCloseTo(41, 0)
   expect(await line.getByRole('button').count()).toBeLessThanOrEqual(2)
   await noSideScroll(page, 'pasek zwinięty')
   await shot(page, 'bar-folded')
