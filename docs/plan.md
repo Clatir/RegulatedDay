@@ -13,6 +13,18 @@ według kolumny „Wykonawca” (D349).
 - **Ciągi** (D317): pozycje jednego ciągu idą bez pauzy do „dalej”; każdy PR kończy się jak zwykle (testy,
   `/code-review`, commit, `docs/postep.md`, `docs/odbior.md`). Poprawki z odbioru wchodzą między PR-y bieżącego ciągu.
 
+## Paczka 1.49.0 – odchudzony telefon (D898–D900), potem 1.50.0 (D901)
+
+Gałąź paczki `claude/1.49-telefon` (drzewo `.claude/worktrees/w149`); zadania A i B równolegle, każde we własnym drzewie
+(`w149a`, `w149b`, od `origin/main`, własne `npm ci`), wykonawca bez commitów; koordynator (Opus 5.5 · high) sprawdza,
+`/code-review` high, commituje i scala do paczki A → B; jeden PR z pełnym CI (Linux, Windows, iOS). Zaraz po scaleniu 1.49.0 – 1.50.0 (D901).
+
+| Zadanie | Decyzje | Co | Wykonawca | T | Szacunek | Gotowe, gdy |
+|---|---|---|---|---|---|---|
+| 1.49-A | D898, D900 | Góra i uchwyty: ikona ⌃/⌄ z kropką w wierszu daty zamiast wierszy uchwytu, linia synchronizacji w wierszu paska „Teraz” (40 px), wiersz daty 40 px, dolne menu 56 px z kreską na krawędzi, schowane – okrągły przycisk w rogu, tryb skupienia (dwukrotne dotknięcie) | `wykonawca-opus` | T4900–T4929 | 1,5–2 h | `tests/mobile/shell-nav.test.ts`, E2E telefonu zielone; gesty przesunięcia jak dziś; strefy dotyku nie nachodzą na wskaźnik Home (T4498) |
+| 1.49-B | D898, D899 | Gęstość: widoczny rozmiar przycisków 28–32 px przy polu dotyku 44 pt (`::after`), wiersze treści „Dziś”, kafelki, oś 44 px/h (PPM telefonu), pas pul 34 px; ustawienie „Gęstość” (Gęsta/Zwykła) | `wykonawca-sonnet` | T4930–T4959 | 1,5–2 h | testy telefonu zielone, PC bez zmian (testy web), „Zwykła” = wymiary 1.48.0 |
+| 1.50 | D901 | Wzór gęstości na Tydzień, Sprawy, Więcej, ustawienia telefonu i resztę ekranów | do ustalenia po 1.49.0 | T4960– | 2–3 h | E2E telefonu zielone, PC bez zmian |
+
 ## Ciąg telefonu – RD na iPhone'a (D800–D813, T4000–T4003)
 
 Gałąź `claude/telefon` (drzewo `.claude/worktrees/wtel`); każde zadanie we własnym drzewie `claude/telefon-<x>`, wykonawca bez commitów,

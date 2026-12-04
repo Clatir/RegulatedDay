@@ -15,6 +15,7 @@ import { rdFrom } from '@shared/model/rd'
 import { noFolderView, type WidgetView } from '@shared/widget'
 import { App, WindowHead } from '@renderer/app/App'
 import { CompactContext } from '@renderer/components/compact'
+import { PhoneSlotsContext } from '@renderer/components/phoneSlots'
 import { SWIPE_PX, swipeReached } from '@renderer/components/PanelHandle'
 import { DayRail, PoolsAway, PoolsPanel, railLabel, SideFrame } from '@renderer/features/today/DayPanels'
 import { installEscape, onEscapeLayer, onModal } from '@renderer/lib/escape'
@@ -246,19 +247,35 @@ describe('komputer: panel „Dzień” (D883 p. 4)', () => {
 describe('telefon: góra okna „Dziś” (D883, D830)', () => {
   const view = () => ({ ...noFolderView(), day: '2026-10-21', lines: [], requests: { people: [], running: null, interrupted: null } })
 
-  it('„Dziś”: pigułka 44×22 pod paskiem chowa górę – bez paska; inne ekrany bez uchwytu', () => {
-    mount(createElement(WindowHead, { compact: true, view: view() }), true)
-    const handle = q('phone-top-hide')!
-    expect(handle.className).toContain('h-[22px] w-[44px]')
-    // The hit area of 44 pt around the pill (its look stays 44×22) – the strip of 44 pt itself (T4498).
-    expect(handle.querySelector('span[aria-hidden="true"]')!.className).toContain('-inset-y-[12px]')
-    expect(q('phone-top-grip')!.className).toContain('h-[44px]')
-    click(handle)
+  it('„Dziś” (D898): bez pasa uchwytu pod paskiem – w wierszu paska linia paska i stan synchronizacji z powłoki; schowana góra – pasek ukryty, inne ekrany – widoczny', () => {
+    const Sync = () => createElement('button', { type: 'button', 'data-testid': 'phone-sync' }, '✓ 9:10')
+    mount(createElement(PhoneSlotsContext.Provider, { value: { sync: Sync } }, createElement(WindowHead, { compact: true, view: view() })), true)
+    expect(q('phone-top-grip')).toBeNull()
+    expect(q('phone-top-hide')).toBeNull()
+    const header = q('phone-header')!
+    // 40 px: the line of 30 px (and its frame) in a padding of 4 px.
+    expect(header.className).toContain('py-1')
+    const row = [...header.querySelectorAll('[data-testid="bar-phone-line"], [data-testid="phone-sync"]')].map((e) => e.getAttribute('data-testid'))
+    expect(row).toEqual(['bar-phone-line', 'phone-sync'])
+    act(() => setPanelHidden('top', true))
     expect(hidden()).toEqual(['top'])
     expect(q('phone-header')!.closest('[hidden]')).not.toBeNull()
     act(() => navigate('week'))
     expect(q('phone-header')!.closest('[hidden]')).toBeNull()
-    expect(q('phone-top-hide')).toBeNull()
+  })
+
+  it('rozwinięty pasek (D827): stan synchronizacji w linii nad nim – nie zabiera szerokości wierszom paska; komputer bez powłoki – nic', () => {
+    usePhoneChrome.setState({ barOpen: true })
+    const Sync = () => createElement('button', { type: 'button', 'data-testid': 'phone-sync' }, '✓ 9:10')
+    mount(createElement(PhoneSlotsContext.Provider, { value: { sync: Sync } }, createElement(WindowHead, { compact: true, view: view() })), true)
+    const header = q('phone-header')!
+    expect(header.className).toContain('flex-col')
+    expect(header.firstElementChild!.contains(q('phone-sync'))).toBe(true)
+    expect(header.firstElementChild!.contains(q('bar-phone-close'))).toBe(false)
+    act(() => root!.unmount())
+    root = null
+    mount(createElement(WindowHead, { compact: true, view: view() }), true)
+    expect(q('phone-sync')).toBeNull()
   })
 
   it('przesunięcie palcem góry w górę chowa ją; myszą albo w dół – nic; przewinięcie (D830) nie zmienia stanu D883', () => {
@@ -347,7 +364,7 @@ describe('poprawki przeglądu TELN4 (T4498, T4690–T4698, T4760)', () => {
     const view = { ...noFolderView(), day: '2026-10-21', lines: [], requests: { people: [], running: null, interrupted: null } }
     mount(createElement(WindowHead, { compact: true, view }), true)
     const header = q('phone-header')!
-    click(q('phone-top-hide')!)
+    act(() => setPanelHidden('top', true))
     expect(hidden()).toEqual(['top'])
     expect(header.closest('[hidden]')).not.toBeNull()
     act(() => setPanelHidden('top', false))

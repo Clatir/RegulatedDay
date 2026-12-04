@@ -7,7 +7,9 @@
 import { act, createElement, StrictMode, useRef } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CompactContext } from '@renderer/components/compact'
 import { useAxisOpening, type PlacedDay } from '@renderer/features/today/axisOpening'
+import { useDensity } from '@renderer/store/density'
 
 type Observer = { cb: () => void; disconnected: boolean }
 const observers: Observer[] = []
@@ -174,5 +176,38 @@ describe('oś „Dziś” po otwarciu (D563, P6)', () => {
     expect(observers.at(-1)!.disconnected).toBe(true)
     await act(async () => observers.at(-1)!.cb())
     expect(writes).toHaveLength(n)
+  })
+
+  // D898: the hour before the wake is counted in the hours of this window's axis – 66 px an hour, the phone's „Gęsta” 44.
+  it('pobudka bez „teraz”: godzina przed nią w skali okna – 66 px na komputerze i w „Zwykłej”, 44 px na telefonie „Gęsta”', async () => {
+    const wake = (density: 'dense' | 'normal', compact: boolean) => {
+      useDensity.setState({ density })
+      const Wake = () => {
+        const ref = useRef<HTMLDivElement>(null)
+        useAxisOpening(ref, null, { current: undefined })
+        return createElement('div', { ref }, createElement('div', null, createElement('div', { 'data-testid': 'timeline-axis', 'data-top': 200 }), createElement('div', { 'data-testid': 'marker-pobudka', 'data-top': 1000 })))
+      }
+      host = document.createElement('div')
+      document.body.append(host)
+      root = createRoot(host)
+      writes = []
+      top = 0
+      return act(async () => root!.render(createElement(CompactContext.Provider, { value: compact }, createElement(Wake))))
+    }
+    const done = () => {
+      act(() => root!.unmount())
+      host!.remove()
+    }
+    await wake('normal', true)
+    expect(writes).toEqual([1000 - 66])
+    done()
+    await wake('dense', true)
+    expect(writes).toEqual([1000 - 44])
+    done()
+    await wake('dense', false)
+    expect(writes).toEqual([1000 - 66])
+    done()
+    root = host = null
+    useDensity.setState({ density: 'normal' })
   })
 })

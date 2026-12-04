@@ -12,7 +12,9 @@ import { computeDay } from '@shared/engine/day'
 import { computeEnergy } from '@shared/engine/energy'
 import { rdFrom } from '@shared/model/rd'
 import type { PlanBlock } from '@shared/model/plan'
-import { CONFIRM_PAST_FAILED_TEXT, CONFIRM_PAST_KEPT_TEXT, CONFIRM_PAST_TEXT, ConfirmPast, confirmPast, pastOffered, UNDO_CONFIRM_PAST_FAILED_TEXT, undoConfirmPast } from '@renderer/features/today/ConfirmPast'
+import { CompactContext } from '@renderer/components/compact'
+import { useDensity } from '@renderer/store/density'
+import { CONFIRM_PAST_FAILED_TEXT, CONFIRM_PAST_KEPT_TEXT, CONFIRM_PAST_TEXT, ConfirmPast, confirmPast, confirmPastShort, pastOffered, UNDO_CONFIRM_PAST_FAILED_TEXT, undoConfirmPast } from '@renderer/features/today/ConfirmPast'
 import { useEscapeLayer } from '@renderer/lib/escape'
 import type { DayModel } from '@renderer/store/day'
 import { useUi } from '@renderer/store/ui'
@@ -81,6 +83,33 @@ describe('„Potwierdź minione wg planu” (D655)', () => {
       act(() => root!.unmount())
     }
     root = null
+  })
+
+  it('telefon „Gęsta” (D898): na przycisku krótko „Potwierdź (N)”, pełne słowa w nazwie przycisku (aria-label); „Zwykła” i komputer – pełny napis', async () => {
+    expect(confirmPastShort(2, 2)).toBe('Potwierdź (2)')
+    expect(confirmPastShort(1, 2)).toBe('Potwierdź (1 z 2)')
+    const m = model('12:00')
+    const phone = (density: 'dense' | 'normal', compact = true) =>
+      act(async () => {
+        useDensity.setState({ density })
+        root!.render(createElement(CompactContext.Provider, { value: compact }, createElement(ConfirmPast, { model: m, names, offered: pastOffered(m, DATE) })))
+      })
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    await phone('dense')
+    expect(q('confirm-past')!.textContent).toBe('Potwierdź (2)')
+    expect(q('confirm-past')!.getAttribute('aria-label')).toBe(`${CONFIRM_PAST_TEXT} (2)`)
+    await click(q('confirm-past-more')!)
+    await click(q('confirm-past-item-a')!)
+    expect(q('confirm-past')!.textContent).toBe('Potwierdź (1 z 2)')
+    expect(q('confirm-past')!.getAttribute('aria-label')).toBe(`${CONFIRM_PAST_TEXT} (1 z 2)`)
+    await phone('normal')
+    expect(q('confirm-past')!.textContent).toBe(`${CONFIRM_PAST_TEXT} (1 z 2)`)
+    expect(q('confirm-past')!.getAttribute('aria-label')).toBeNull()
+    await phone('dense', false)
+    expect(q('confirm-past')!.getAttribute('aria-label')).toBeNull()
+    act(() => useDensity.setState({ density: 'normal' }))
   })
 
   it('jedno kliknięcie – wszystkie; „▸” – lista z polami, odznaczony nie idzie; dymek z jednym „Cofnij” dla całej partii', async () => {

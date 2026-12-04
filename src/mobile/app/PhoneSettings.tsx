@@ -5,8 +5,10 @@
  */
 import { useEffect, useReducer } from 'react'
 import { Segmented, Toggle } from '@renderer/components/ui'
+import { useDensity } from '@renderer/store/density'
 import { reopenSyncMessage } from '../banners'
 import { changesWait } from '../changeText'
+import { DENSITIES, DENSITY_LABEL, setDensity } from '../density'
 import { signingLine } from '../host/host'
 import { phoneHost } from '../hostRef'
 import { changeFolder, syncNow, usePhone } from '../phone'
@@ -28,11 +30,18 @@ type SyncShown = { state: string; pending: number; message: string | null; lastS
  */
 export const signInShown = (s: SyncShown): boolean => s.state === 'auth' || (!!s.expired && s.state !== 'syncing')
 
+/** The noun of `n` files – „1 plik”, „2 pliki”, „5 plików”, „12 plików”, „22 pliki”: the one rule of the line (D839) and the bar's short state (D898). */
+export function filesNoun(n: number): 'plik' | 'pliki' | 'plików' {
+  if (n === 1) return 'plik'
+  return n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'pliki' : 'plików'
+}
+
+const NOT_PASSED = { plik: 'nie przeszedł', pliki: 'nie przeszły', plików: 'nie przeszło' } as const
+
 /** „1 plik nie przeszedł”, „2 pliki nie przeszły”, „5 plików nie przeszło” (D839). */
 export function failedFilesText(n: number): string {
-  if (n === 1) return '1 plik nie przeszedł'
-  const few = n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)
-  return few ? `${n} pliki nie przeszły` : `${n} plików nie przeszło`
+  const noun = filesNoun(n)
+  return `${n} ${noun} ${NOT_PASSED[noun]}`
 }
 
 /**
@@ -72,12 +81,41 @@ export function syncLine(s: SyncShown): string {
   return n ? `${base} · ${failedFilesText(n)} – dotknij` : base
 }
 
+/** The warning's sign as text (U+FE0E): iOS draws a bare ⚠ as a yellow picture. */
+const WARN = '⚠\uFE0E'
+
+/**
+ * D898 (T4905): the sync's state in a few characters, for the row of the bar „Teraz” on the window's tab – „✓ 9:10” after a run (the phone's
+ * clock), „↑ 2” changes waiting, „Bez sieci”, „↻ …” a run going, „⚠ Błąd”, „⚠ Zaloguj”, „⚠ 2 pliki” refused by OneDrive (after a run only, T4640).
+ * The line's words (`syncLine`) are its name for a reader of the screen; the full text of a problem is the banner under the top (`SyncMessageBanner`).
+ */
+export function syncShort(s: SyncShown): string {
+  if (s.state === 'syncing') return '↻ …'
+  if (signInShown(s)) return `${WARN} Zaloguj`
+  if (s.state === 'error') return `${WARN} Błąd`
+  if (s.state === 'offline') return s.pending ? `Bez sieci · ↑ ${s.pending}` : 'Bez sieci'
+  const failed = s.state === 'idle' ? (s.failed?.length ?? 0) : 0
+  if (failed) return `${WARN} ${failed} ${filesNoun(failed)}`
+  if (s.pending) return `↑ ${s.pending}`
+  return s.lastSync ? `✓ ${new Date(s.lastSync).toLocaleTimeString('pl-PL', { hour: 'numeric', minute: '2-digit' })}` : '✓'
+}
+
+/**
+ * The colour of the sync's state – the line and the bar's short state alike: pink – an error or the sign-in; the warning's – offline, changes
+ * waiting or files refused after a run (T4640, never while syncing); quiet otherwise.
+ */
+export function syncTone(s: SyncShown): 'text-rose' | 'text-accent' | 'text-muted' {
+  const failed = s.state === 'idle' && (s.failed?.length ?? 0) > 0
+  return s.state === 'error' || signInShown(s) ? 'text-rose' : s.state === 'offline' || s.pending || failed ? 'text-accent' : 'text-muted'
+}
+
 /**
  * The dot of the top's handle while the top of „Dziś” is away (D883 p. 4): pink – the sync failed (an error, the sign-in expired); amber – changes
  * wait to be sent (the count, or files OneDrive refused in a quiet run – they go again); none otherwise (offline with nothing waiting says nothing).
  */
 export function syncDot(s: SyncShown): 'error' | 'waiting' | null {
-  if (s.state === 'error' || s.state === 'auth') return 'error'
+  // The sign-in refused outside the runs too (`expired`, D841) – as the line and the bar's short state say it (T4796).
+  if (s.state === 'error' || signInShown(s)) return 'error'
   if (s.pending > 0 || (s.state === 'idle' && (s.failed?.length ?? 0) > 0)) return 'waiting'
   return null
 }
@@ -91,6 +129,7 @@ export function PhoneSettings() {
   const sync = usePhone((s) => s.sync)
   const expired = usePhone((s) => s.expired)
   const textSize = useTextSize((s) => s.size)
+  const density = useDensity((s) => s.density)
   const host = phoneHost()
   const [, refresh] = useReducer((n: number) => n + 1, 0)
   useEffect(() => host.phoneOut.on(refresh), [host])
@@ -170,8 +209,15 @@ export function PhoneSettings() {
         <Segmented value={textSize} options={TEXT_SIZES.map((z) => ({ value: z, label: `${Math.round(z * 100)} %` }))} onChange={setTextSize} aria-label="Rozmiar tekstu" data-testid="phone-text-size-pick" />
         <p className="mt-2 text-[12px] leading-snug text-muted">Powiększa tekst i przyciski tylko na tym telefonie.</p>
       </section>
+      <section className={SECTION} data-testid="phone-density">
+        <h2 className="mb-2 text-[14px] font-medium text-fg-strong">Gęstość</h2>
+        {/* D898, D899: „Gęsta” – more of the day on the screen (smaller controls with the same touch area, a tighter axis); „Zwykła” – the sizes of 1.48.0. */}
+        <Segmented value={density} options={DENSITIES.map((d) => ({ value: d, label: DENSITY_LABEL[d] }))} onChange={setDensity} aria-label="Gęstość" data-testid="phone-density-pick" />
+        <p className="mt-2 text-[12px] leading-snug text-muted">„Gęsta” mieści więcej dnia na ekranie: mniejsze przyciski (pole dotyku zostaje duże) i ciaśniejsza oś. „Zwykła” – większe, jak dotąd. Tylko na tym telefonie.</p>
+      </section>
       {/* D833: the phone's own update of its web app – nothing on a platform without it. */}
       <WebUpdateSection />
+
       <section className={SECTION}>
         <p className="text-[13px] text-fg" data-testid="phone-pc-only">
           Pasek pulpitu, uruchamianie z Windows, kopie zapasowe i aktualizacje ustawiasz na komputerze.

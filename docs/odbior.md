@@ -615,7 +615,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E3.12 Kopia przed aktualizacją
    - [ ] E4a.10 Blok przerwany zamknięciem aplikacji
    - [ ] E4a.13 Rozpoznawanie zamknięcia i awarii
-8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0).
+8. Telefon (iPhone) – osobna sekcja „Telefon (ciąg telefonu)” niżej, punkty TEL-1.1 … TEL-9.3 (1.48.0) i TEL-10.1 … TEL-10.4 (1.49.0), TEL-11.1 … TEL-11.3 (1.50.0).
 
 ## Telefon (ciąg telefonu)
 
@@ -656,6 +656,13 @@ Kolejność, która oszczędza czas:
    - [ ] TEL-9.1 Chowanie paneli „Dziś” na komputerze: uchwyty i Ctrl+\
    - [ ] TEL-9.2 Chowanie paneli „Dziś” na telefonie: góra, dolne menu, pule
    - [ ] TEL-9.3 Linia budżetu we własnym wierszu na telefonie
+   - [ ] TEL-10.1 Góra i dolne menu bez pustych pasów (1.49.0)
+   - [ ] TEL-10.2 Tryb skupienia – dwukrotne dotknięcie wiersza daty (1.49.0)
+   - [ ] TEL-10.3 Gęstość: mniejsze przyciski, oś 44 px/h, rozciąganie krótkich bloków (1.49.0)
+   - [ ] TEL-10.4 Ustawienie „Gęstość”: Gęsta / Zwykła (1.49.0)
+   - [ ] TEL-11.1 Tydzień i Kalendarz gęściej, „3 dni” 48 px/h (1.50.0)
+   - [ ] TEL-11.2 Sprawy – wiersz w dwóch liniach (1.50.0)
+   - [ ] TEL-11.3 „Więcej”, ustawienia telefonu i reszta ekranów gęściej (1.50.0)
 5. Po tygodniu:
    - [ ] TEL-1.4 Odnowienie podpisu po 7 dniach
 
@@ -1009,6 +1016,82 @@ Kolejność, która oszczędza czas:
   w jednym wierszu – zawijają się, a linia nie zwęża się do wąskiej kolumny.
 - **Nie przechodzi, gdy:** linia budżetu jest wąską kolumną obok przycisków i łamie się na kilka wierszy; przycisk wychodzi
   poza ekran; widok na komputerze zmienił się (ta zmiana jest tylko na telefonie).
+
+### TEL-10 – odchudzony telefon (D898–D904)
+
+#### TEL-10.1 Góra i dolne menu bez pustych pasów (1.49.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/day-panels-phone.test.ts`, `tests/web/phone-focus.test.ts`, E2E `day-panels.spec.ts`,
+  `sync-line.spec.ts`, `density.spec.ts` (wymiary, pola dotyku; Chromium i WebKit). Ty: kciuk na prawdziwym iPhonie.
+- **Jak sprawdzić:** „Dziś” na telefonie: (a) dotknij ikony ⌃ w wierszu daty (obok „⋯”), potem ⌄; (b) przewiń dzień w dół,
+  aż góra zniknie, i dotknij ⌄; (c) spójrz na stan synchronizacji w wierszu paska „Teraz” i dotknij go; (d) przesuń dolne menu
+  palcem w dół, potem dotknij okrągłego przycisku w prawym dolnym rogu; (e) wyłącz sieć na chwilę i spójrz na ikonę przy schowanej górze.
+- **Oczekiwany efekt:** nie ma osobnych pasów z samym uchwytem (ani pod paskiem, ani pod wycięciem ekranu); ⌃ chowa górę, ⌄ ją
+  pokazuje – jednym dotknięciem, także gdy górę schowało przewinięcie; stan synchronizacji krótko („✓ 9:10”, „↑ 3”, „Bez sieci”)
+  w wierszu paska, dotknięcie otwiera „Telefon i synchronizacja”; schowana góra – kropka na ikonie (różowa – błąd, bursztynowa –
+  zmiany czekają); schowane menu – mały okrągły przycisk nad wskaźnikiem „do domu”, który przywraca menu.
+- **Nie przechodzi, gdy:** ikona albo „⋯” trudno trafić kciukiem albo dotknięcie trafia w sąsiedni przycisk; okrągły przycisk
+  wchodzi w gest „do domu”; po przewinięciu trzeba dotknąć ikony dwa razy; stan synchronizacji rozpycha pasek albo znika.
+
+#### TEL-10.2 Tryb skupienia – dwukrotne dotknięcie wiersza daty (1.49.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/phone-focus.test.ts`, E2E `day-panels.spec.ts` (D900). Ty: dwukrotne dotknięcie w WebView iOS.
+- **Jak sprawdzić:** „Dziś”: dotknij dwa razy szybko pustego miejsca w wierszu daty (między „›” a ikoną góry); potem jeszcze raz;
+  potem dotknij raz daty na innym dniu.
+- **Oczekiwany efekt:** pierwsze dwukrotne dotknięcie chowa górę i dolne menu naraz, drugie pokazuje oba; ekran się nie powiększa;
+  pojedyncze dotknięcie daty wraca do dziś.
+- **Nie przechodzi, gdy:** ekran się przybliża; chowa się tylko jedno; dwukrotne dotknięcie daty przeskakuje dzień dwa razy.
+
+#### TEL-10.3 Gęstość: mniejsze przyciski, oś 44 px/h, rozciąganie krótkich bloków (1.49.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/web/phone-density.test.ts`, E2E `density.spec.ts`, `screens.spec.ts` (audyt pól dotyku), `tel6.spec.ts`.
+  Ty: czytelność i trafianie palcem.
+- **Jak sprawdzić:** „Dziś” w dniu z planem: obejrzyj wiersze nad osią (typ dnia, pobudka, „+ Blok”; budżet, „Potwierdź (N)”, „?”),
+  kafelki i pas pul; przeciągnij brzeg bloku 45–60 min; dotknij „Potwierdź” przy jego prawej krawędzi; ustaw pobudkę.
+- **Oczekiwany efekt:** około dwa razy więcej godzin osi na ekranie niż w 1.48.0; przyciski mniejsze, ale trafiasz je kciukiem
+  także przy krawędzi; krótkie kafelki pokazują nazwę i godzinę w jednej linii, nic nie jest ucięte; brzeg bloku od ok. 45 min
+  daje się rozciągnąć palcem; pole pobudki (34 px) da się wygodnie dotknąć (jeśli nie – zgłoś, poprawka w 1.50.0, D903).
+- **Nie przechodzi, gdy:** dotknięcie przy krawędzi przycisku trafia w sąsiedni; tekst kafelka jest ucięty; oś na komputerze się zmieniła.
+
+#### TEL-10.4 Ustawienie „Gęstość”: Gęsta / Zwykła (1.49.0)
+- [ ] Odebrane
+- **Automatycznie:** `tests/mobile/density.test.ts`, E2E `density.spec.ts` („Zwykła” = wymiary 1.48.0). Ty: rzut oka.
+- **Jak sprawdzić:** „Więcej → Telefon i synchronizacja → Gęstość”: wybierz „Zwykła”, wróć do „Dziś”; zamknij i otwórz aplikację;
+  wróć do „Gęsta”.
+- **Oczekiwany efekt:** „Zwykła” – przyciski, oś (66 px/h), pas pul i menu jak w 1.48.0, ale uchwyty jak w 1.49.0 (ikona w wierszu
+  daty); wybór zostaje po ponownym uruchomieniu; domyślnie „Gęsta”.
+- **Nie przechodzi, gdy:** wybór nie zostaje po restarcie; „Zwykła” zmienia tylko część ekranu; przełącznik ma za małe pole dotyku.
+
+### TEL-11 – gęstość na pozostałych ekranach (D901, D906)
+
+#### TEL-11.1 Tydzień i Kalendarz gęściej, „3 dni” 48 px/h (1.50.0)
+- [ ] Odebrane
+- **Automatycznie:** E2E `density-screens.spec.ts` (wymiary, pola dotyku, legenda, lista dnia, oś po zmianie gęstości). Ty: rzut oka.
+- **Jak sprawdzić:** „Gęsta”: Tydzień w trzech widokach (Tydzień, 3 dni, Agenda), dotknij „?” legendy energii; Kalendarz – dotknij dnia
+  z blokiem przez północ; przełącz na „Zwykła” i wróć do „3 dni”.
+- **Oczekiwany efekt:** mniej pustych pasów, nic nie znika; „?” i podpowiedź w jednym wierszu, legenda otwiera się tuż pod nim;
+  „3 dni” mieści więcej godzin (48 px/h), po zmianie gęstości oś pokazuje bieżącą godzinę; w liście dnia nazwy w jednej kolumnie,
+  „Otwórz dzień” obok „×”.
+- **Nie przechodzi, gdy:** coś jest ucięte albo nachodzi na siebie; trudno trafić w ‹ ›, przełącznik widoku albo „Otwórz dzień”;
+  „?” skacze przy otwarciu Tygodnia.
+
+#### TEL-11.2 Sprawy – wiersz w dwóch liniach (1.50.0)
+- [ ] Odebrane
+- **Automatycznie:** E2E `density-screens.spec.ts`, `tests/web/duration-hint.test.ts`. Ty: rzut oka.
+- **Jak sprawdzić:** „Gęsta”: Sprawy z kilkoma zadaniami (z terminem, priorytetem, szacunkiem); rozwiń jedno; zaznacz „zrobione”.
+- **Oczekiwany efekt:** wiersz – tytuł w pierwszej linii, szacunek, termin, priorytet i stan w drugiej; „Listy · Macierz” w wierszu
+  „+ Zadanie / + Prośba”; podpowiedź szacunku pod polem szacunku; pole „zrobione” łatwe do trafienia.
+- **Nie przechodzi, gdy:** brakuje któregoś pola wiersza; zaznaczenie „zrobione” otwiera sprawę albo odwrotnie; tytuł ucięty bez „…”.
+
+#### TEL-11.3 „Więcej”, ustawienia telefonu i reszta ekranów gęściej (1.50.0)
+- [ ] Odebrane
+- **Automatycznie:** E2E `density-more.spec.ts` (w tym przełącznik „Powiadomienia” 32×18, prawdziwy Pokój). Ty: rzut oka.
+- **Jak sprawdzić:** „Gęsta”: „Więcej → Telefon i synchronizacja”, Statystyki, Szablony, Rutyny, Pokój, Historia, Ustawienia;
+  otwórz arkusz (np. panel bloku); porównaj z „Zwykła”.
+- **Oczekiwany efekt:** mniejsze odstępy między sekcjami, niższe nagłówki i puste stany; lista „Więcej” jak w 1.49.0; przełącznik
+  „Powiadomienia” to zwykła pigułka; „Dziś”, Szukaj i Sprawy bez zmian względem TEL-10/TEL-11.2.
+- **Nie przechodzi, gdy:** przełącznik albo przycisk ma zły kształt; przyciski stoją za blisko, by trafić; arkusz ucina treść
+  albo „×” jest małe.
 
 ## Do decyzji przy okazji
 - E0.15 – czy OBS nagrywa przy wygaszonym ekranie. Od tego zależy, czy komputer nagrywający musi trzymać ekran włączony

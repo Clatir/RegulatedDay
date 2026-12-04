@@ -35,6 +35,7 @@ import { CalendarChips } from '../calendars/CalendarChips'
 import { useVisibleAllDayIn } from '../calendars/visibleViews'
 import { ContextMenu } from '../../components/ContextMenu'
 import { useCompact } from '../../components/compact'
+import { useDense } from '../../store/density'
 import { cx } from '../../components/ui'
 import { TimeField } from '../../components/fields'
 import { GroupLine } from '../../components/GroupLine'
@@ -94,6 +95,8 @@ export function CalendarPage() {
   const [asking, setAsking] = useState(false)
   // The phone (TEL5, T4255): no Ctrl and no drag – a switch „Zaznacz dni” makes a tap select a day (else it opens the day); the import of the PDF of the sessions is the computer's.
   const compact = useCompact()
+  // D901 (T4965): the phone's „Gęsta” – the page's paddings and gaps smaller, the legend of the types closer.
+  const dense = useDense()
   const [picking, setPicking] = useState(false)
   // The phone (D864, T4606): a tap on a day shows its list under the grid (with „Otwórz dzień”) – the cell has only the number and dots.
   const [peeked, setPeeked] = useState<string | null>(null)
@@ -407,7 +410,7 @@ export function CalendarPage() {
 
   const [y, m] = month.split('-')
   return (
-    <div ref={root} className={cx('relative flex flex-col gap-3', compact ? 'p-3' : 'p-4')} data-testid="calendar" data-counted={monthView ? 'true' : undefined}>
+    <div ref={root} className={cx('relative flex flex-col', dense ? 'gap-2 px-3 pt-2.5 pb-3' : compact ? 'gap-3 p-3' : 'gap-3 p-4')} data-testid="calendar" data-counted={monthView ? 'true' : undefined}>
       {importing && <ZjazdyPreviewPanel busy={busy} onSave={(days) => void saveImport(days)} onCancel={closeZjazdy} />}
       {!importing && (
         <>
@@ -430,7 +433,7 @@ export function CalendarPage() {
                 Wczytaj PDF zjazdów
               </button>
             )}
-            <span className={cx('flex flex-wrap gap-2 text-[11.5px] text-muted', compact ? 'w-full' : 'ml-auto')}>
+            <span className={cx('flex flex-wrap text-[11.5px] text-muted', dense ? 'gap-x-2.5 gap-y-0.5' : 'gap-2', compact ? 'w-full' : 'ml-auto')} data-testid="calendar-legend">
               {DAY_TYPES.map((t) => (
                 <span key={t} className="inline-flex items-center gap-1">
                   <span className="inline-block h-3 w-3 rounded-sm" style={{ background: blockFill(DAY_TYPE_COLORS[t], brightness), border: `1px solid ${DAY_TYPE_COLORS[t]}` }} />

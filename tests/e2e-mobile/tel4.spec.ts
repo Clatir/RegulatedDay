@@ -4,6 +4,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newTask } from '../../src/shared/model/requests'
 import { paths } from '../../src/shared/data/paths'
+import { touchHeight } from './touch'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
 const FOLDER = 'Dokumenty/Regulated Day'
@@ -216,7 +217,8 @@ test('arkusz bloku: dotknięcie otwiera go od dołu, „Start” zapisuje zdarze
   await tile.click({ position: { x: 10, y: Math.round(box.height / 2) } })
   await expect(sheet).toBeVisible()
   const start = sheet.getByTestId('block-timer-start')
-  expect((await start.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // A finger's area (D898: the button looks 30 px high on „Gęsta”, its area reaches out to 44).
+  expect(await touchHeight(start)).toBeGreaterThanOrEqual(44)
   await start.click()
   await expect.poll(logs, { timeout: 30_000 }).toContain('block.start')
   await expect(page.getByTestId('phone-sync')).toHaveAttribute('data-pending', '0', { timeout: 30_000 })
@@ -411,10 +413,12 @@ test('pasek „Teraz” w jednej linii (D827): nazwa, czas, jeden przycisk; dotk
   const line = page.getByTestId('bar-phone-line')
   await expect(line).toBeVisible()
   await expect(page.getByTestId('bar-buttons')).toHaveCount(0)
-  // One line of a finger's height – the line and at most one button of the bar.
+  // One line of the dense look (D898 „Gęsta”, the default): the line with its border 32 px in the bar's row of 40 px (41 with its line) – its buttons 30 px, their area 44 wide and the bar's
+  // own 40 px high (`ScrollAway` cuts more, T4945; `density.spec.ts`; „Zwykła”: 44 px) – and at most one button of the bar.
   const box = (await line.boundingBox())!
-  expect(box.height).toBeGreaterThanOrEqual(44)
-  expect(box.height).toBeLessThan(60)
+  expect(box.height).toBeGreaterThanOrEqual(31.5)
+  expect(box.height).toBeLessThan(44)
+  expect((await page.getByTestId('phone-header').boundingBox())!.height).toBeCloseTo(41, 0)
   expect(await line.getByRole('button').count()).toBeLessThanOrEqual(2)
   await noSideScroll(page, 'pasek zwinięty')
   await shot(page, 'bar-folded')
@@ -438,8 +442,10 @@ test('przewinięcie osi palcem w dół chowa linię synchronizacji i pasek, w g�
   await prepare(page)
   await connect(page)
   const scroll = page.getByTestId('day-scroll')
-  const sync = page.getByTestId('phone-sync-away')
+  // D898: the sync's state stands in the row of the bar – it goes away with it.
+  const sync = page.getByTestId('phone-header-away')
   const head = page.getByTestId('phone-header-away')
+  await expect(page.getByTestId('phone-header').getByTestId('phone-sync')).toBeVisible()
   // A finger on the axis while it scrolls, a frame a step (the events of a pan; the position set by the page – one way for both engines).
   const pan = (by: number) =>
     scroll.evaluate(async (el, by) => {
@@ -504,7 +510,8 @@ test('prawdziwe dotknięcia (Chromium, CDP): pan palcem chowa, w dół – wraca
   await prepare(page)
   await connect(page)
   const scroll = page.getByTestId('day-scroll')
-  const sync = page.getByTestId('phone-sync-away')
+  // D898: the sync's state in the row of the bar – away with it.
+  const sync = page.getByTestId('phone-header-away')
   const cdp = await page.context().newCDPSession(page)
   const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: Array<{ x: number; y: number; id: number }>) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
   const box = (await scroll.boundingBox())!

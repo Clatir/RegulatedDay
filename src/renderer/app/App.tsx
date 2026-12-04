@@ -14,7 +14,8 @@ import { setBarOpen, setChromeHidden, usePhoneChrome } from '../store/phoneChrom
 import { panelId, setPanelHidden, usePanelAway } from '../store/dayPanels'
 import { ScrollAway } from '../components/ScrollAway'
 import { OnView } from '../lib/onView'
-import { PanelHandle, useSwipe } from '../components/PanelHandle'
+import { useSwipe } from '../components/PanelHandle'
+import { PhoneSlot } from '../components/phoneSlots'
 import { commitActiveField } from '../lib/commit'
 import { modalOpen } from '../lib/escape'
 import { isEditable, useDeleteKey } from '../lib/deleteKey'
@@ -31,7 +32,7 @@ import { DIGIT_PAGES } from './pages'
 import { SideMenu } from './SideMenu'
 import { MenuAway, MenuFrame, toggleWindowPanels, TopAway, TopFrame } from './DayPanels'
 import { Toasts } from '../components/Toasts'
-import { EmptyState } from '../components/ui'
+import { cx, EmptyState } from '../components/ui'
 import { SettingsPage } from '../features/settings/SettingsPage'
 import { TodayPage } from '../features/today/TodayPage'
 import { CalendarPage } from '../features/calendar/CalendarPage'
@@ -99,7 +100,7 @@ export function useHotkeys(panels?: () => void): void {
   }, [])
 }
 
-/** The phone's top of „Dziś” away (D883): its handle's tap under the screen's notch (`Shell.tsx`) – the top shown again, not away by a scroll either. */
+/** The phone's top of „Dziś” back (D883, D898): its icon's tap in the day's row (`Shell.tsx`) – the top shown again, not away by a scroll either. */
 export function showPhoneTop(): void {
   setChromeHidden(false)
   setPanelHidden('top', false)
@@ -108,11 +109,12 @@ export function showPhoneTop(): void {
 export const PHONE_TOP_HIDE = 'Schowaj górę ekranu'
 
 /**
- * The phone's top of the window (TEL4, D813): no name – the bar takes the whole width; folded to one line at every start (D827 – the
- * unfolded state is `usePhoneChrome`'s, memory only), and away while the content scrolls down (D830, `ScrollAway`). On „Dziś” (D883) the
- * top has its handle under the bar (the strip of the handle goes away with it): its tap, its drag up or a swipe of the folded top up puts the top
- * (the sync line too) away until its handle under the notch brings it back – no top then. Away it stays mounted, hidden and inert (T4691): the
- * bar keeps what it holds – not on view (`OnView`, T4810, T4811: no Esc of its own, no question seen). Unfolded, the bar is the finger's (it may
+ * The phone's top of the window (TEL4, D813, D898): no name – one row of 40 px, the bar „Teraz” and after it the sync's short state (the shell's
+ * `PhoneSlot`, D898 – no line of the sync above); the bar folded to one line at every start (D827 – the unfolded state is `usePhoneChrome`'s,
+ * memory only; unfolded, the sync's state stands in a line above the full bar), and away while the content scrolls down (D830, `ScrollAway`). On
+ * „Dziś” (D883) the top goes away by the icon ⌃ in the day's row (`TodayPage` – the shell's `topToggle`) or a swipe of the folded top up, until
+ * the icon ⌄ brings it back – no row of a handle under it nor under the notch (D898). Away it stays mounted, hidden and inert (T4691): the bar
+ * keeps what it holds – not on view (`OnView`, T4810, T4811: no Esc of its own, no question seen). Unfolded, the bar is the finger's (it may
  * scroll) – the swipe of the top is off (T4696).
  */
 function PhoneHead({ view }: { view: WidgetView | null }) {
@@ -120,23 +122,22 @@ function PhoneHead({ view }: { view: WidgetView | null }) {
   const hidden = usePhoneChrome((s) => s.hidden)
   const today = useUi((s) => s.page === 'today')
   const away = usePanelAway('top', today)
-  const hide = () => setPanelHidden('top', true)
-  const swipe = useSwipe('up', hide, true)
+  const swipe = useSwipe('up', () => setPanelHidden('top', true), true)
   const swipes = today && !open
   return (
     <div className="shrink-0" hidden={away} inert={away} data-testid="phone-head-kept">
       <OnView when={!away}>
         <ScrollAway hidden={hidden && !open} data-testid="phone-header-away">
           <div {...(swipes ? swipe.handlers : {})} className={swipes ? '[touch-action:pan-x]' : undefined} id={today ? panelId('top') : undefined} data-testid={today ? 'phone-top-panel' : undefined}>
-            <header className="flex shrink-0 items-center border-b border-line bg-bg px-2 py-1.5" data-testid="phone-header">
+            <header className={cx('flex shrink-0 border-b border-line bg-bg px-2 py-1', open ? 'flex-col' : 'items-center gap-1.5')} data-testid="phone-header">
+              {open && (
+                <div className="flex justify-end">
+                  <PhoneSlot name="sync" />
+                </div>
+              )}
               <div className="min-w-0 flex-1">{view && <Bar view={view} mode="main" grows="down" fold={{ open, toggle: setBarOpen }} />}</div>
+              {!open && <PhoneSlot name="sync" />}
             </header>
-            {today && (
-              // A strip of 44 pt: the handle's hit area is the strip itself – never on the bar's line (its tap unfolds the bar, D827) nor on „Zwiń” (T4498).
-              <div className="flex h-[44px] items-center justify-center border-b border-line bg-bg" data-testid="phone-top-grip">
-                <PanelHandle toward="up" onAct={hide} label={PHONE_TOP_HIDE} shape="pill-h" hit="-inset-x-px -inset-y-[12px]" place="relative" testId="phone-top-hide" panel="top" expanded />
-              </div>
-            )}
           </div>
         </ScrollAway>
       </OnView>

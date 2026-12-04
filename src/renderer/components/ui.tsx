@@ -131,7 +131,7 @@ export function ReadOnlyMark({ why }: { why: string }) {
 /** An empty state says why nothing is seen and proposes what to do (spec „Puste stany”). */
 export function EmptyState({ why, action, ...rest }: { why: ReactNode; action?: { label: string; run: () => void }; 'data-testid'?: string }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 px-6 py-10 text-center text-muted" data-testid={rest['data-testid'] ?? 'empty-state'}>
+    <div className="flex flex-col items-center justify-center gap-3 px-6 py-10 text-center text-muted" data-empty="" data-testid={rest['data-testid'] ?? 'empty-state'}>
       <p className="max-w-[460px] leading-relaxed">{why}</p>
       {action && (
         <button type="button" className="btn btn-accent" onClick={action.run}>
@@ -153,7 +153,7 @@ export function NowTag() {
 
 export function Section({ title, tag, children, ...rest }: { title: ReactNode; tag?: ReactNode; children: ReactNode; 'data-testid'?: string }) {
   return (
-    <section className="scroll-mt-[4.5rem] rounded-lg border border-line bg-panel" data-testid={rest['data-testid']}>
+    <section className="scroll-mt-[4.5rem] rounded-lg border border-line bg-panel" data-section="" data-testid={rest['data-testid']}>
       <h2 className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-[13px] font-medium text-fg">
         {title}
         {tag}
