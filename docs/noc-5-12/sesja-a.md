@@ -20,7 +20,7 @@
   (założenie testu: elastyczny blok po swojej godzinie prognoza kładzie na „teraz”) – poprawiony (T5140); drugi przebieg w pełni zielony
   (Linux, Windows, iPhone), przebieg `main` zielony.
 
-## Decyzje przyjęte bez pytania – do potwierdzenia
+## Decyzje przyjęte bez pytania – potwierdzone 5.12
 D913–D927 w `docs/decyzje.md`; alternatywa każdej – plansza „Decyzje” raportu. Techniczne T5000–T5140.
 
 ## Odbiór

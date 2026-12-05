@@ -22,14 +22,26 @@ import { block, Scenario } from '../unit/engine/dsl'
 const DATE = '2026-11-30'
 const plan: PlanBlock[] = [{ ...block({ id: 'a', cat: 'inne', at: '08:00', min: 60 }), origin: 'user' }, { ...block({ id: 'b', cat: 'inne', at: '10:00', min: 60 }), origin: 'user' }]
 
+/** A close of the day (`ritual.close`): how, with the default's marker (`felt`), undone. */
+interface Close {
+  how: 'ritual' | 'asWritten' | 'free'
+  felt?: true
+  undone?: true
+}
+
 /** `a` ran 08:00–08:40 and ended; `b` runs from 10:00 (or was parked at 10:30). */
-function model(now: string, o: { energy?: boolean; felt?: { feel: string | null; src: string; at: string }; parked?: boolean; frozen?: boolean; day?: string | null; byDefault?: boolean; legacy?: string } = {}): DayModel {
+function model(now: string, o: { energy?: boolean; felt?: { feel: string | null; src: string; at: string }; parked?: boolean; frozen?: boolean; day?: string | null; byDefault?: boolean; legacy?: string; close?: Close } = {}): DayModel {
   const s = new Scenario({ date: DATE, plan, wake: '06:30' }).observe('06:30', null)
   s.ran('a', '08:00', '08:40').start('b', '10:00')
   if (o.parked) s.raw({ k: 'block.end', block: 'b', at: s.at('10:30'), done: false, rule: 'park' }, '10:30')
   if (o.felt) s.raw({ k: 'block.felt', at: s.at(o.felt.at), ids: ['a'], feel: o.felt.feel, src: o.felt.src }, o.felt.at)
   if (o.legacy) s.raw({ k: 'cost.felt', dom: 'energy', at: s.at('09:00'), category: 'inne', feel: o.legacy }, '09:00')
   if (o.day !== undefined) s.raw({ k: 'day.felt', dom: 'energy', at: s.at('09:01'), feel: o.day, ...(o.byDefault ? { byDefault: true } : {}) }, '09:01')
+  // „Zamknij dzień” at 21:00 (T5160: `felt` – the marker of a close of the ritual with the energy module on); `undone` – its „Cofnij” at 21:10.
+  if (o.close) {
+    s.raw({ k: 'ritual.close', at: s.at('21:00'), how: o.close.how, ...(o.close.felt ? { felt: true } : {}) }, '21:00')
+    if (o.close.undone) s.raw({ k: 'undo', at: s.at('21:10'), target: s.events.at(-1)!.id, reason: 'close' }, '21:10')
+  }
   // Frozen the next morning – a day gone by.
   if (o.frozen) s.raw({ k: 'day.freeze', at: s.at('07:30+1'), how: 'ready', know: {}, missing: [], grade: {} }, '07:30+1')
   const ctx = s.contextAt(s.at(now))
@@ -144,5 +156,40 @@ describe('„Jak poszło?” w panelu bloku (D911)', () => {
     const row = q('phone-block-panel')!.querySelector<HTMLElement>('[data-testid="block-felt"]')!
     expect(row.querySelector('[data-testid="block-felt-default"]')!.textContent).toBe('domyślnie')
     expect(q('block-felt-usual')!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('T5175: dzień zamknięty bez znacznika domyślnej – bez wybranej domyślnej; stara ocena kategorii i kliknięta odpowiedź dnia – tak; ze znacznikiem i po „Cofnij” – „jak zwykle”', () => {
+    // The morning's closes („Jak zapisano”, „Wolne”), a close with the energy module off or without items to rate, a day closed by 1.52 (its line
+    // „jak zwykle” `byDefault`, no marker): nothing counts without a rating – nothing shown chosen (as the ritual's card, T5166).
+    for (const close of [{ how: 'asWritten' }, { how: 'free' }, { how: 'ritual' }] as const) expect(blockFeltOf(model('21:30', { close }), 'a')).toEqual({ feel: null, bar: null, defaultFeel: null })
+    expect(blockFeltOf(model('21:30', { day: 'usual', byDefault: true, close: { how: 'ritual' } }), 'a')).toMatchObject({ feel: null, defaultFeel: null })
+    // What counts there without a rating of its own: its category's answer of before 1.52, else the day's answer you gave.
+    expect(blockFeltOf(model('21:30', { legacy: 'lighter', day: 'heavier', close: { how: 'asWritten' } }), 'a')).toMatchObject({ feel: null, defaultFeel: 'lighter' })
+    expect(blockFeltOf(model('21:30', { day: 'heavier', close: { how: 'asWritten' } }), 'a')).toMatchObject({ feel: null, defaultFeel: 'heavier' })
+    // A close of the ritual with its marker – its default counts; a close undone – a day open again: „jak zwykle” as before.
+    expect(blockFeltOf(model('21:30', { day: 'usual', byDefault: true, close: { how: 'ritual', felt: true } }), 'a')).toMatchObject({ feel: null, defaultFeel: 'usual' })
+    expect(blockFeltOf(model('21:30', { close: { how: 'asWritten', undone: true } }), 'a')).toMatchObject({ feel: null, defaultFeel: 'usual' })
+  })
+
+  it('T5175: na dniu zamkniętym bez znacznika żaden przycisk nie wygląda na wybrany, bez „domyślnie”; klik zapisuje własną ocenę', async () => {
+    await mount(createElement(BlockFelt, { model: model('21:30', { close: { how: 'asWritten' } }), id: 'a', date: DATE }))
+    expect(q('block-felt')!.textContent).toBe('Jak poszło?lżejjak zwykleciężej')
+    expect(['lighter', 'usual', 'heavier'].map((k) => q(`block-felt-${k}`)!.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false'])
+    expect(['lighter', 'usual', 'heavier'].map((k) => q(`block-felt-${k}`)!.hasAttribute('aria-describedby'))).toEqual([false, false, false])
+    expect(q('block-felt-default')).toBeNull()
+    await act(async () => void q('block-felt-usual')!.click())
+    expect(sent()).toEqual([{ k: 'block.felt', day: DATE, at: expect.any(Number), ids: ['a'], feel: 'usual', src: 'panel' }])
+    act(() => root!.unmount())
+    // The day's answer you gave counts there: shown chosen with „domyślnie”, as on the card.
+    await mount(createElement(BlockFelt, { model: model('21:30', { day: 'heavier', close: { how: 'asWritten' } }), id: 'a', date: DATE }))
+    expect(q('block-felt-heavier')!.getAttribute('aria-pressed')).toBe('true')
+    expect(q('block-felt-default')!.textContent).toBe('domyślnie')
+  })
+
+  it('T5175: telefon – ten sam wiersz bez wybranej domyślnej na dniu zamkniętym bez znacznika', async () => {
+    await mount(createElement(CompactPanel, { compact: true, open: true, onClose: () => undefined, children: createElement(BlockFelt, { model: model('21:30', { day: 'usual', byDefault: true, close: { how: 'ritual' } }), id: 'a', date: DATE }) }), true)
+    const row = q('phone-block-panel')!.querySelector<HTMLElement>('[data-testid="block-felt"]')!
+    expect(row.querySelector('[data-testid="block-felt-default"]')).toBeNull()
+    expect([...row.querySelectorAll('button')].map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false'])
   })
 })

@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_FELT_WEIGHT, feltCountsOf } from '@shared/engine/calibration'
 import { lastEventsOf } from '@shared/engine/freeze'
-import { blockFeltDefault, byDefaultOnly, categoryFelts, categoryFeltsOf, dayAnswer, dayFelt, DEFAULT_FELT, feltCategoryOf, feltDefault, feltItems, ownFelts } from '@shared/engine/felt'
+import { blockFeltDefault, byDefaultOnly, categoryFelts, categoryFeltsOf, dayAnswer, dayFelt, DEFAULT_FELT, feltCategoryOf, feltDefault, feltItems, feltShownDefault, noDayDefault, ownFelts } from '@shared/engine/felt'
 import { feltRated } from '@shared/engine/feltAsk'
 import { closeEvents, closeFeltDraft, closeUndoEvents, ritualView } from '@shared/engine/ritual'
 import { dayStats, statsOf, type DayStats } from '@shared/engine/stats'
@@ -186,7 +186,7 @@ describe('kategoria oceny bloku – jedna reguła (T5151)', () => {
     expect(feltRated(state, 'a')).toBe(true)
     expect(feltCategoryOf(state, fact)).toBe('analiza')
     expect(feltItems(ctx, state).map((x) => [x.id, x.category, x.legacy])).toEqual([['a', 'analiza', 'heavier']])
-    expect(blockFeltDefault(ctx.events, feltCategoryOf(state, fact))).toBe('heavier')
+    expect(blockFeltDefault(ctx.events, feltCategoryOf(state, fact), state.facts.closed != null)).toBe('heavier')
   })
 })
 
@@ -196,6 +196,42 @@ describe('co pokazuje blok bez własnej oceny (D928)', () => {
     expect(feltDefault(null, null)).toBe('usual')
     expect(feltDefault(null, 'heavier')).toBe('heavier')
     expect(feltDefault('lighter', 'heavier')).toBe('lighter')
+  })
+
+  it('T5175: na dniu zamkniętym bez znacznika (noDefault) tylko to, co się liczy – ocena kategorii sprzed 1.52, inaczej Twoja odpowiedź dnia, inaczej nic', () => {
+    expect(feltShownDefault(null, null, false)).toBe('usual')
+    expect(feltShownDefault(null, 'heavier', false)).toBe('heavier')
+    expect(feltShownDefault('lighter', 'heavier', false)).toBe('lighter')
+    expect(feltShownDefault(null, null, true)).toBeNull()
+    expect(feltShownDefault(null, 'heavier', true)).toBe('heavier')
+    expect(feltShownDefault('lighter', 'heavier', true)).toBe('lighter')
+  })
+
+  it('T5175: dzień bez domyślnej = zamknięty bez niecofniętego znacznika; pasek i panel (blockFeltDefault) – ta sama reguła co karta i liczenie', () => {
+    const s = day()
+    s.ran('a', '08:00', '09:00')
+    const shown = () => {
+      const { ctx, state } = of(s)
+      return { none: noDayDefault(state.facts.closed != null, ctx.events), shown: blockFeltDefault(ctx.events, 'analiza', state.facts.closed != null), counted: categoryFeltsOf(ctx, state).felt.analiza ?? null }
+    }
+    // Open – „jak zwykle” shown (the close will write it), nothing counted yet.
+    expect(shown()).toEqual({ none: false, shown: 'usual', counted: null })
+    // „Jak zapisano” in the morning: closed without the marker – nothing shown, nothing counted.
+    close(s, 'asWritten', '21:00')
+    expect(shown()).toEqual({ none: true, shown: null, counted: null })
+    // Its „Cofnij” – open again.
+    undo(s, lastId(s), '21:10')
+    expect(shown()).toEqual({ none: false, shown: 'usual', counted: null })
+    // A close of the ritual with the marker – its default shown and counted.
+    closeDefault(s, '21:20')
+    expect(shown()).toEqual({ none: false, shown: 'usual', counted: 'usual' })
+    // A closed day without the marker with the day's answer you gave – shown and counted.
+    const t = day()
+    t.ran('a', '08:00', '09:00')
+    rateDay(t, 'heavier', '20:00')
+    close(t, 'ritual', '21:00')
+    const { ctx, state } = of(t)
+    expect([noDayDefault(state.facts.closed != null, ctx.events), blockFeltDefault(ctx.events, 'analiza', state.facts.closed != null), categoryFelts(ctx, state).analiza]).toEqual([true, 'heavier', 'heavier'])
   })
 })
 
