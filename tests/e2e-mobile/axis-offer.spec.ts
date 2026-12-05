@@ -128,10 +128,10 @@ test('arkusz bloku (D966): stopka – „Start” i „Przenieś na dzień…”
   await expect(sheet.getByTestId('block-move')).toHaveCount(1)
   await expect(footer.getByTestId('block-remove')).toHaveCount(0)
   await expect(sheet.getByTestId('phone-block-panel').getByTestId('block-remove')).toHaveCount(1)
-  // The footer never covers the panel's content: the content ends above it.
+  // The footer never covers the panel's content: the content ends above it (sub-pixel layout differs between runners – up to 2 px).
   const panel = (await sheet.getByTestId('phone-block-panel').boundingBox())!
   const foot = (await footer.boundingBox())!
-  expect(panel.y + panel.height).toBeLessThanOrEqual(foot.y + 1)
+  expect(panel.y + panel.height).toBeLessThanOrEqual(foot.y + 2)
   // „⋯” – the menu of the block as a sheet (the hold's).
   await sheet.getByTestId('phone-sheet-more').click()
   const menu = page.getByTestId('block-menu')
