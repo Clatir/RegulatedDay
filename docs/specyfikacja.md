@@ -955,6 +955,9 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   przed startem), zrobiony – jak „Zakończ o…” z datą dnia bloku, z linią „Zakończono o HH:MM · Cofnij”; „Zostaw” – nic się nie kończy,
   odpowiedź w pliku dnia, karta znika. Nic nie kończy się samo; blok stały – bez karty. Gdy dziś coś się już zaczęło, ta sama karta pyta też
   o wczorajszy blok z przodu, który dalej biegnie: „„X” biegnie od wczoraj HH:MM · Skończyłem o planowanym końcu · Zostaw”.
+  Drugie kliknięcie (D949): po udanym zapisie przyciski karty są nieczynne do odświeżenia dnia (najdłużej 5 s), a gdy pod kursor wskakuje
+  karta następnego bloku, przez 0,4 s pomijane jest kliknięcie w tym samym miejscu; blok już zakończony (przed chwilą albo gdzie indziej) –
+  szary dymek „Ten blok jest już zakończony.”, nie błąd. Tak samo czeka „Zastosuj” karty „Wstałeś później?”.
 - „Gorszy dzień” (D570, D587): przycisk w nagłówku planu porannego – zawsze, w każdym kroku. Przyjęcie jednym kliknięciem przełącza
   każdą rutynę dnia, która się nie zaczęła, nie minęła (jej planowany koniec jest jeszcze przed Tobą) i ma wersję na gorsze dni, na tę wersję (jak
   przełącznik wersji, D473); propozycja granicy staje wcześniej o ustawienie „O ile wcześniej kończyć pracę w gorszy dzień” (60 min),
@@ -1136,7 +1139,8 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   zamyka dnia bez pytania, nie zapisuje domyślnej godziny i nie trafia w sąsiedni wiersz; Enter na wierszu, Enter w polu godziny i
   Ctrl+Enter działają od razu, Enter na przycisku pytania czeka te same 0,4 s). „Potwierdź minione wg planu” i „Odbył
   się wg planu” na blokach już tak potwierdzonych kończą się po cichu, a oś czyta dzień od nowa zaraz po zapisie; gdy potwierdzić się nie
-  da z innego powodu – szary dymek „Tych bloków nie ma już do potwierdzenia – oś jest aktualna.” (D943). Przyciski rytuału i listy
+  da z innego powodu – szary dymek „Tych bloków nie ma już do potwierdzenia – oś jest aktualna.” (D943). „Zapisz” odcinka („Zaznacz odcinek” wiersza
+  odpoczynku) też nie przyjmuje kliknięcia przez 0,4 s od pokazania (T5226). Przyciski rytuału i listy
   niezamkniętych dni zaczynają się wielką literą („Zostaw”, „Usuń”, „Rozwiń”, „Anuluj”, „Otwórz jutro”). Pole godziny
   odpowiedzi („Pracowałem do …”, „Skończył się o …”, „Projekt do …”, „Od” i „Do” odcinka) zapisuje się Enterem, jak „Zapisz”
   (tekst odrzucony nie zapisuje się, powód zostaje pod polem); pierwszy Esc wyrzuca wpisany tekst, następny zamyka edytor bez

@@ -133,4 +133,14 @@ describe('sprawy w oknie (store/cases.ts)', () => {
     await undoCase(r.undo)
     expect(sent[1]![0]).toMatchObject({ rel: paths.record('request', 't1'), create: true })
   })
+
+  it('D948: usunięcie sprawy, której już nie ma (usunięta chwilę wcześniej albo na innym urządzeniu) – cisza: nic nie wysłane, bez dymka, bez „Cofnij”', async () => {
+    const { sent } = stub([])
+    const r = await removeCase('gone')
+    expect(sent).toEqual([])
+    expect(useUi.getState().toasts).toEqual([])
+    expect(r).toMatchObject({ error: null, undo: [] })
+    // Other actions on a sprawa that is gone say so as before (D948 – removal only).
+    expect(await moveCase('gone', 'week')).toMatchObject({ saved: false, error: 'Tej sprawy już nie ma.' })
+  })
 })

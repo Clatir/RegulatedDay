@@ -6,15 +6,17 @@
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { DataView, EditEntry, RawRecord, RdApi } from '@shared/api'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DataView, EditEntry, RawRecord, RdApi, TimerResult } from '@shared/api'
 import { RULES_VERSION, type AnyEvent } from '@shared/model/events'
 import { dayFileFrom } from '@shared/model/plan'
 import { rdFrom } from '@shared/model/rd'
 import { placeLogical } from '@shared/time/day'
+import { guardClock, guardPointer, SETTLE_MS } from '@renderer/features/ritual/answerGuard'
 import { BehindBefore } from '@renderer/features/today/MorningPlan'
 import { useData } from '@renderer/store/data'
 import { clearDayReads, type DayModel } from '@renderer/store/day'
+import { useUi } from '@renderer/store/ui'
 
 const Y = '2026-11-30'
 const T = '2026-12-01'
@@ -29,6 +31,8 @@ beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
 afterEach(() => {
+  vi.useRealTimers()
+  useUi.setState({ toasts: [] })
   act(() => root?.unmount())
   host?.remove()
   root = null
@@ -89,5 +93,193 @@ describe('D715 (2): plan poranny – blok w tle z wczoraj bez końca', () => {
   it('bez bloku w tle z wczoraj – bez karty', async () => {
     await mount([])
     expect(q('ask-behind-w')).toBeNull()
+  })
+})
+
+describe('D949 (T5224, T5225): „Skończyłem o planowanym końcu” – drugie kliknięcie, zanim karta zniknie', () => {
+  const END = placeLogical(Y, 19 * 60 + 30)
+  const ended = { id: 'pca-2', c: 'pca', n: 2, t: END, l: END, v: RULES_VERSION, day: Y, dom: 'timer', k: 'block.end', block: 'w', at: END, done: true, rule: 'endAt', fin: true } as unknown as AnyEvent
+  const OVER: TimerResult = { ok: false, why: 'ten blok już się skończył', confirm: null, code: 'alreadyOver' }
+  /** A whole view: the window's data are read again (its stamp moves – the day is read again then). */
+  const view = (): DataView => ({ status: 'open', rd: null, templates: [], lectures: [], requests: [], routines: [], series: [], seriesDays: {}, computers: [] }) as unknown as DataView
+
+  /**
+   * The folder as the main process answers: the first „Zakończ o…” ends the block, a later one is refused (`alreadyOver`). `endedElsewhere` – ended
+   * already (on another device) while the window still shows it running. A read of yesterday after the end waits for `release` (a slow read of the day).
+   */
+  async function folder(endedElsewhere = false) {
+    clearDayReads()
+    let over = endedElsewhere
+    let shown = false
+    let release!: () => void
+    const slow = new Promise<void>((r) => (release = r))
+    const rd: Partial<RdApi> = {
+      dayData: vi.fn(async (date: string) => {
+        const after = over && !endedElsewhere
+        if (date === Y && after && shown) await slow
+        if (date === Y) shown = true
+        return { date, dayFile: date === Y ? yFile : null, nextFile: null, prevFile: null, events: date === Y ? (after ? [started, ended] : [started]) : [], complete: true, unknown: false, away: false }
+      }),
+      dayFiles: async (dates) => Object.fromEntries(dates.map((d) => [d, null])),
+      edit: vi.fn(async (entries: EditEntry[]) => entries.map(() => ({ status: 'applied' as const }))),
+      timer: vi.fn(async (): Promise<TimerResult> => {
+        if (over) return OVER
+        over = true
+        return { ok: true, why: null, confirm: null }
+      }),
+      dataView: async () => view()
+    }
+    ;(window as unknown as { rd: Partial<RdApi> }).rd = rd
+    useData.setState({ view: view(), rd: rdFrom({}) })
+    const model = { date: T, dayFile: dayFileFrom({ schema: 1, date: T }, T), data: { dayFile: null }, state: { facts: { blocks: new Map() } } } as unknown as DayModel
+    const names = { rd: rdFrom({}), settings: rdFrom({}).settings, routines: [], requests: [] } as never
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    await act(async () => root!.render(createElement(BehindBefore, { model, names })))
+    await act(async () => undefined)
+    return { rd, release }
+  }
+  const finish = () => act(async () => void q('ask-behind-finish')!.click())
+  const toasts = () => useUi.getState().toasts.map((t) => ({ kind: t.kind, text: t.text }))
+
+  it('zapis przeszedł, odczyt wczoraj jeszcze nie przyszedł (karta stoi): drugi klik nic nie wysyła i nic nie mówi; nowy odczyt zdejmuje kartę', async () => {
+    const { rd, release } = await folder()
+    await finish()
+    expect(rd.timer).toHaveBeenCalledTimes(1)
+    // The gap: the view was read again, the day of yesterday not yet – the card stands on the day as it was.
+    expect(q('ask-behind-w')).not.toBeNull()
+    await finish()
+    expect(rd.timer).toHaveBeenCalledTimes(1)
+    expect(toasts().filter((t) => t.kind === 'error')).toEqual([])
+    await act(async () => release())
+    await act(async () => undefined)
+    expect(q('ask-behind-w')).toBeNull()
+  })
+
+  it('odczyt dnia nie przychodzi: przycisk znowu czynny po 5 s (D72); odmowa „blok już się skończył” – szary dymek, nie czerwony', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { rd } = await folder()
+    await finish()
+    await act(async () => void vi.advanceTimersByTime(4900))
+    await finish()
+    expect(rd.timer).toHaveBeenCalledTimes(1)
+    await act(async () => void vi.advanceTimersByTime(100))
+    await finish()
+    expect(rd.timer).toHaveBeenCalledTimes(2)
+    expect(toasts()).toEqual([{ kind: 'info', text: 'Ten blok jest już zakończony.' }])
+  })
+
+  it('blok zakończony już gdzie indziej (okno go jeszcze nie zna): szary „Ten blok jest już zakończony.”; inna odmowa – czerwona jak dotąd', async () => {
+    const { rd } = await folder(true)
+    await finish()
+    expect(rd.timer).toHaveBeenCalledTimes(1)
+    expect(toasts()).toEqual([{ kind: 'info', text: 'Ten blok jest już zakończony.' }])
+    act(() => root!.unmount())
+    host!.remove()
+    useUi.setState({ toasts: [] })
+    const other = await folder()
+    vi.mocked(other.rd.timer!).mockResolvedValueOnce({ ok: false, why: 'nie ma biegnącego bloku do zakończenia', confirm: null })
+    await finish()
+    expect(toasts()).toEqual([{ kind: 'error', text: 'Nie zakończono: nie ma biegnącego bloku do zakończenia' }])
+  })
+})
+
+describe('T5227: dwie karty – po nowym odczycie wczoraj pod kursorem wskakuje następna', () => {
+  // Two blocks of yesterday behind with no end: „Pranie” (w) and „Zmywarka” (v) – the card of v takes the place of the card of w once w is ended.
+  const twoFile: RawRecord = { ...yFile, blocks: [...(yFile.blocks as RawRecord[]), { id: 'v', categoryId: 'inne', startMin: 20 * 60 + 30, durationMin: 15, fixed: false, origin: 'user', name: 'Zmywarka' }] }
+  const event = (n: number, block: string, at: number, rest: Record<string, unknown>) => ({ id: `pca-${n}`, c: 'pca', n, t: at, l: at, v: RULES_VERSION, day: Y, dom: 'timer', block, at, ...rest }) as unknown as AnyEvent
+  const startOf = (n: number, block: string, at: number) =>
+    event(n, block, at, { k: 'block.start', bg: true, planned: { name: null, task: null, routine: null, requests: [], categoryId: 'inne', variantId: null, durationMin: 15, fixed: false, costs: null, routineCosts: null, bgCostPct: null }, confirmUntil: null, how: 'click' })
+  const view = (): DataView => ({ status: 'open', rd: null, templates: [], lectures: [], requests: [], routines: [], series: [], seriesDays: {}, computers: [] }) as unknown as DataView
+
+  // The guards' clock stands still unless a test moves it (`later`); no press yet – only `pressAt` gives a click its place.
+  const realClock = guardClock.now
+  let clock = 0
+  beforeEach(() => {
+    clock = 0
+    guardClock.now = () => clock
+    guardPointer.last = null
+  })
+  afterEach(() => {
+    guardClock.now = realClock
+    guardPointer.last = null
+  })
+  const later = (ms = SETTLE_MS) => void (clock += ms)
+
+  /** The folder as the main process answers: „Zakończ o…” ends a block once (a second time – `alreadyOver`); yesterday read again at once. */
+  async function twoCards() {
+    clearDayReads()
+    const ended = new Map<string, number>()
+    const rd: Partial<RdApi> = {
+      dayData: async (date) => {
+        const ends = [...ended].map(([block, at], i) => event(3 + i, block, at, { k: 'block.end', done: true, rule: 'endAt', fin: true }))
+        const events = date === Y ? [startOf(1, 'w', placeLogical(Y, 19 * 60 + 15)), startOf(2, 'v', placeLogical(Y, 19 * 60 + 20)), ...ends] : []
+        return { date, dayFile: date === Y ? twoFile : null, nextFile: null, prevFile: null, events, complete: true, unknown: false, away: false }
+      },
+      dayFiles: async (dates) => Object.fromEntries(dates.map((d) => [d, null])),
+      edit: vi.fn(async (entries: EditEntry[]) => entries.map(() => ({ status: 'applied' as const }))),
+      timer: vi.fn(async (c: { block?: string; to?: number }): Promise<TimerResult> => {
+        if (ended.has(c.block!)) return { ok: false, why: 'ten blok już się skończył', confirm: null, code: 'alreadyOver' }
+        ended.set(c.block!, c.to!)
+        return { ok: true, why: null, confirm: null }
+      }),
+      dataView: async () => view()
+    }
+    ;(window as unknown as { rd: Partial<RdApi> }).rd = rd
+    useData.setState({ view: view(), rd: rdFrom({}) })
+    const model = { date: T, dayFile: dayFileFrom({ schema: 1, date: T }, T), data: { dayFile: null }, state: { facts: { blocks: new Map() } } } as unknown as DayModel
+    const names = { rd: rdFrom({}), settings: rdFrom({}).settings, routines: [], requests: [] } as never
+    host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    await act(async () => root!.render(createElement(BehindBefore, { model, names })))
+    await act(async () => undefined)
+    return { ended: () => [...ended.keys()] }
+  }
+  const cards = () => [...document.body.querySelectorAll('[data-testid^="ask-behind-"][data-testid$="w"], [data-testid^="ask-behind-"][data-testid$="v"]')].map((e) => e.getAttribute('data-testid'))
+  const finishOf = (block: string) => document.body.querySelector<HTMLElement>(`[data-testid="ask-behind-${block}"] [data-testid="ask-behind-finish"]`)!
+  /** A click of the mouse at a point of the window: its `pointerdown` (what the guard knows the place by), then the click (`detail` > 1 – of a series). */
+  const pressAt = (block: string, x: number, y: number, detail?: number) =>
+    act(async () => {
+      const target = finishOf(block)
+      target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: x, clientY: y }))
+      if (detail == null) target.click()
+      else target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail, clientX: x, clientY: y }))
+    })
+
+  it('klik w to samo miejsce zaraz po odczycie i drugi klik wolnego dwukliku nie kończą B; zwykły klik po 0,4 s – kończy', async () => {
+    const folder = await twoCards()
+    expect(cards()).toEqual(['ask-behind-w', 'ask-behind-v'])
+    await pressAt('w', 300, 180)
+    // w ended, yesterday read again: the card of v stands where the card of w was.
+    expect(folder.ended()).toEqual(['w'])
+    expect(cards()).toEqual(['ask-behind-v'])
+    await pressAt('v', 300, 180)
+    expect(folder.ended()).toEqual(['w'])
+    // A slow double click: its second click at 450 – the press before it (0) came no later than the read.
+    later(450)
+    await pressAt('v', 300, 180, 2)
+    expect(folder.ended()).toEqual(['w'])
+    await pressAt('v', 300, 180)
+    expect(folder.ended()).toEqual(['w', 'v'])
+  })
+
+  it('klik w innym miejscu i klawiatura idą od razu', async () => {
+    const folder = await twoCards()
+    await pressAt('w', 300, 180)
+    await pressAt('v', 300, 230)
+    expect(folder.ended()).toEqual(['w', 'v'])
+    act(() => root!.unmount())
+    host!.remove()
+    guardPointer.last = null
+    const again = await twoCards()
+    await pressAt('w', 300, 180)
+    // Enter on the button: a key press (no place) and its click.
+    await act(async () => {
+      finishOf('v').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      finishOf('v').click()
+    })
+    expect(again.ended()).toEqual(['w', 'v'])
   })
 })

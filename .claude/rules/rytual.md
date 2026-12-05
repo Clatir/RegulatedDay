@@ -110,7 +110,7 @@ paths:
   czytnik ekranu, `element.click()`) nic nie zaczyna, gdy poprzednie naciśnięcie było nie później niż taka chwila. Miejsce – ostatni
   `pointerdown` okna (`watchPresses`, capture, raz), `keydown` i brak naciśnięcia = null (idzie); `keyGuard(onChange, now, where)`.
   `useSettled` (`shown`, `ready`) – przycisk, który staje w miejscu klikniętego: pytanie „N wierszy bez wyboru” i „Zapisz” godziny w miejscu
-  „Pracowałem do …” / „Skończył się o …” (rytuał, niezamknięte dni; Enter w polu – od razu) nie przyjmują kliknięcia przez 400 ms od pokazania
+  „Pracowałem do …” / „Skończył się o …” (rytuał, niezamknięte dni) i „Zapisz” odcinka w miejscu „Zaznacz odcinek” wiersza odpoczynku (`stretchOpened`; Enter w polu – od razu) nie przyjmują kliknięcia przez 400 ms od pokazania
   ani kliknięcia serii, której poprzednie naciśnięcie było nie później niż pokazanie; zegar `guardClock`, miejsce `guardPointer` (testy – własne,
   `later()`, `pressAt`, `secondClickAt`).
   T5207: `ReadWaiters.wait` czeka najwyżej `HOLD_MAX_MS` (5 s) – odczyt, który nie odpowiada, nie trzyma wiersza na stałe (D72).

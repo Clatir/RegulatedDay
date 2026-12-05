@@ -595,6 +595,9 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.52.1-DK.2 „Zamknij dzień” dwuklikiem – pytanie zostaje, dzień zamyka się raz (1.52.1)
    - [ ] 1.52.1-DK.3 „Potwierdź minione wg planu” i zaraz „Odbył się wg planu” – bez błędu, oś od razu aktualna (1.52.1)
    - [ ] 1.52.1-DK.4 Czerwony dymek gdziekolwiek – wiersz „okno: czerwony dymek” w `main.log` (1.52.1)
+   - [ ] 1.52.2-DK.1 „Usuń” sprawy dwuklikiem – jedno usunięcie, bez czerwonego „Tej sprawy już nie ma.” (1.52.2)
+   - [ ] 1.52.2-DK.2 Plan poranny: „Skończyłem o planowanym końcu” dwuklikiem; „Zastosuj” w „Wstałeś później?” (1.52.2)
+   - [ ] 1.52.2-DK.3 Rytuał: dwuklik „Zaznacz odcinek” nic nie zapisuje (1.52.2)
    - [ ] E6c.4 Odczuwany koszt
    - [ ] E8k.3 Godzina w rytuale: błędny tekst i odcinek „nie odpoczynek”
    - [ ] E6c.5 Rano: niezamknięte dni
@@ -4535,6 +4538,29 @@ Z plików strumieni; nie blokują odbioru.
 - **Stos Ctrl+Z (D):** zachowanie Ctrl+Z różni się od UX19 (po Ctrl+Z dymek z „Ponów”, `week.spec` poprawiony); D635–D639 poza pulą D610–D619 (koordynator); ponowienie N24 „Przywrócono” i zapomnianego komputera – gdy lista będzie się sama odświeżać; kopia Ctrl i miejsca cofane przez IPC – bez „Ponów”; suma prób „Cofnięto” bez osobnego testu.
 - **Przegląd PR końcowego (N3, low):** „Wstaw regenerację tutaj” – `planAfter` w `regenActions.ts` nie zdejmuje bufora `r.takes`; gdy bufor jest w planie bazowym, druga próba tej samej propozycji (drugi komputer, stary model) mówi „Plan zmienił się…” zamiast „już zrobione” – nic nie jest zapisywane. Poprawka: `planAfter(...).filter((b) => b.id !== r.takes?.id)` + test z buforem w planie bazowym.
 - **CI końcowe (N1, T2968):** „Bloki przy komputerze jednym ciągiem” pisze tylko prowadzący po ustaleniu (≥ 3 min od startu aplikacji) – blok, który kończy się w pierwszych ~3 min po starcie, dostaje zwykłe „Dalej?” zamiast ciągu. Zgodne z regułą prowadzącego; do decyzji, czy tak ma zostać.
+
+### 1.52.2 – drugie kliknięcie, ciąg dalszy (D948, D949)
+
+#### 1.52.2-DK.1 „Usuń” sprawy dwuklikiem – jedno usunięcie, bez czerwonego „Tej sprawy już nie ma.”
+- [ ] Odebrane
+**Automatycznie:** `tests/web/cases-ux17.test.ts`, `tests/web/cases-store.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** „Sprawy” → dodaj zadanie na próbę → rozwiń wiersz („▸”) → kliknij dwa razy szybko „Usuń”; osobno: zaznacz wiersz i przytrzymaj chwilę Enter na „Usuń”.
+**Oczekiwany efekt:** sprawa znika raz, jeden dymek „Zadanie usunięte · Cofnij” („Cofnij” ją przywraca), żadnego czerwonego; przycisk nie szarzeje.
+**Nie przechodzi, gdy:** czerwony dymek „Błąd Tej sprawy już nie ma.”; dwa dymki „… usunięte”; znika także sąsiednia sprawa.
+
+#### 1.52.2-DK.2 Plan poranny: „Skończyłem o planowanym końcu” dwuklikiem; „Zastosuj” w „Wstałeś później?”
+- [ ] Odebrane
+**Automatycznie:** `tests/web/behind-before.test.ts`, `tests/web/late-wake-card.test.ts` – Ty: rzut oka, gdy karta się trafi (blok elastyczny zostawiony wieczorem bez końca; pierwsze użycie komputera dużo po pobudce).
+**Jak sprawdzić:** rano przy karcie „„X” biegnie od wczoraj … · Skończyłem o planowanym końcu · Zostaw” kliknij dwa razy szybko „Skończyłem o planowanym końcu”; przy karcie „Wstałeś później?” → „Tak” → dwa razy szybko „Zastosuj”.
+**Oczekiwany efekt:** blok kończy się raz (linia „Zakończono o HH:MM · Cofnij”), karta znika, żadnego czerwonego dymka; gdy pod spodem była karta drugiego wczorajszego bloku – zostaje nietknięta. „Zastosuj” przesuwa i parkuje raz. Blok zakończony wcześniej na innym komputerze – szary „Ten blok jest już zakończony.”
+**Nie przechodzi, gdy:** czerwony „Nie zakończono: ten blok już się skończył” albo „Nie cofnięto startu: … – tego działania nie ma już na liście”; drugi klik kończy blok z następnej karty; przyciski karty zostają nieczynne dłużej niż kilka sekund.
+
+#### 1.52.2-DK.3 Rytuał: dwuklik „Zaznacz odcinek” nic nie zapisuje
+- [ ] Odebrane
+**Automatycznie:** `tests/web/ritual-twice.test.ts` – Ty: rzut oka przy zwykłym zamykaniu dnia.
+**Jak sprawdzić:** w rytuale, w wierszu „Po końcu pracy · odpoczynek”, kliknij dwa razy szybko „Zaznacz odcinek”.
+**Oczekiwany efekt:** otwierają się pola „Od” i „Do” z „Zapisz”, nic nie jest zapisane; zwykłe kliknięcie „Zapisz” chwilę później albo Enter w polu zapisuje odcinek.
+**Nie przechodzi, gdy:** dwuklik od razu dopisuje do wiersza „nie był odpoczynkiem: …” na cały odpoczynek; osobne kliknięcie „Zapisz” trzeba powtarzać.
 
 ### 1.52.1 – drugie kliknięcie bez czerwonego błędu (D942–D947)
 

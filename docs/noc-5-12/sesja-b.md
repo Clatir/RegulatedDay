@@ -50,22 +50,30 @@ dzień z tego samego kontekstu; identyfikatory wierszy (`ritual:<dzień>:<rodzaj
   (`src/main/widget.ts:200` – pasek, nie okno), załączniki (`hub.ts:1114`), serie, sprawy, zapisy źródła kosztu.
   Jeśli błąd wróci tam, dziennik powie, na którym ekranie i z jakim tekstem.
 
-## Drugi audyt (5.12 04:25) – inne miejsca okna z „… już nie ma”
+## Drugi audyt (5.12 04:25) i paczka 1.52.2
 Po wydaniu przeczytane jeszcze raz wszystkie odmowy okna tej klasy (drugie wywołanie tej samej akcji przed odświeżeniem widoku).
-- **Potwierdzona, nienaprawiona w 1.52.1:** „Sprawy” → rozwinięty wiersz → „Usuń”: przycisk bez żadnej ochrony; dwuklik albo
-  przytrzymany Enter → drugie wywołanie w kolejce nie znajduje rekordu → czerwony, przypięty „Tej sprawy już nie ma.”
-  (`CasesPage.tsx` `request-remove` → `store/cases.ts` `removeCase` → `change`).
-- **Możliwe (łańcuch pewny, trafienie w lukę nierozstrzygnięte z kodu):** przycisk rysowany z modelu dnia jest przez chwilę po
-  zapisie znowu czynny na starym stanie (zajętość `useBusy` schodzi po `reloadData()`, a model dnia przychodzi z następnym
-  `dayData` – mechanizm jak T5209): (a) plan poranny, karta wczorajszego bloku „Skończyłem o planowanym końcu” → czerwone
-  „Nie zakończono: ten blok już się skończył”; (b) „Wstałeś później?” → „Zastosuj”, gdy propozycja cofa start zrobiony przez
-  aplikację → czerwone „Nie cofnięto startu: … – tego działania nie ma już na liście”.
+Cztery miejsca odtworzone testami i poprawione w paczce **1.52.2**:
+- **„Sprawy” → rozwinięty wiersz → „Usuń”:** przycisk bez ochrony; dwuklik albo przytrzymany Enter → drugie wywołanie w kolejce nie
+  znajdowało rekordu → czerwony, przypięty „Tej sprawy już nie ma.”. Teraz jedno usunięcie naraz, a sprawy już nie ma = cisza (D948, T5223).
+- **Plan poranny, karta wczorajszego bloku „Skończyłem o planowanym końcu”:** zajętość `useBusy` schodziła po `reloadData()`, a karta
+  (z modelu wczoraj) znikała dopiero z następnym odczytem dnia – klik w tej luce dawał czerwone „Nie zakończono: ten blok już się
+  skończył”, a przy dwóch kartach mógł zakończyć następny blok. Teraz `useHeldBusy`: przyciski czekają na nowy odczyt dnia (≤ 5 s), po
+  zniknięciu karty 0,4 s bez kliknięcia w tym samym miejscu; blok już zakończony – szary „Ten blok jest już zakończony.” (D949,
+  T5224, T5225, T5227).
+- **„Wstałeś później?” → „Zastosuj”:** ta sama luka – drugie kliknięcie cofało starty ponownie (czerwone „Nie cofnięto startu: … – tego
+  działania nie ma już na liście”) i parkowało bloki drugi raz. Teraz trzyma do nowego odczytu dnia (D949, T5224).
+- **Rytuał, „Zaznacz odcinek”:** dwuklik zapisywał od razu cały odpoczynek jako „nie był odpoczynkiem”; „Zapisz” ma `useSettled` (T5226).
 - **Wykluczone:** „Skończyłem”, „Pauza”, „Zaparkuj”, „Start”, „Wznów” (odmowy szare), wszystkie dymki i linie „Cofnij” (jeden krok
   naraz), „Przenieś na…”, „Tydzień” (gest, zajętość z refa), serie, załączniki, wydarzenia całodniowe, kroki, pytania kolejki,
   wycofanie zmiany w Ustawieniach, „Usunięte” w Historii; koszt / długość / nazwa kafelka – czerwone tylko, gdy blok albo źródło
   usunęła inna akcja, nie powtórka tej samej.
 - Dosłowne „Tego bloku już nie ma w planie.” istnieje tylko jako notka paska pulpitu (odhaczanie kroku z paska), nie dymek okna.
-- **Dalej:** poprawki tych trzech miejsc i „Zapisz” edytora „Zaznacz odcinek” – następna paczka (1.52.2), stan w dzienniku niżej.
+
+### Decyzje 1.52.2 – przyjęte bez pytania, do potwierdzenia
+| Nr | Przyjęte (primary) | Alternatywa (secondary) |
+|---|---|---|
+| D948 | „Usuń” sprawy: drugie kliknięcie po cichu pomijane; sprawy już nie ma – cisza, lista się odświeża (za wyborem D946/D947) | szary dymek „Tej sprawy już nie ma – nic nie trzeba robić.” |
+| D949 | karta wczorajszego bloku i „Zastosuj”: przyciski nieczynne do odświeżenia dnia (≤ 5 s), po zniknięciu karty 0,4 s bez kliknięcia w tym samym miejscu; blok już zakończony – szary „Ten blok jest już zakończony.” | cisza także wtedy, gdy blok zakończyło coś innego |
 
 ## Decyzje – rozstrzygnięte przez użytkownika 5.12 (w nocy)
 | Nr | Stan | Co obowiązuje |
@@ -77,7 +85,7 @@ Po wydaniu przeczytane jeszcze raz wszystkie odmowy okna tej klasy (drugie wywo�
 | D944 | potwierdzona | pytanie przy „Zamknij dzień” i „Zapisz” edytora godziny nie przyjmują kliknięcia przez 0,4 s; po odświeżeniu listy przez 0,4 s pomijany klik w tym samym miejscu |
 | D945 | potwierdzona | pozycja wiersza już rozstrzygnięta: szary dymek „Ta pozycja jest już rozstrzygnięta – nic nie trzeba robić.” |
 
-Techniczne: T5200–T5222 w `docs/decyzje-techniczne.md` (kody odmów, wiersz odmowy w dzienniku, strażnik kliknięć,
+Techniczne: T5200–T5227 w `docs/decyzje-techniczne.md` (kody odmów, wiersz odmowy w dzienniku, strażnik kliknięć,
 ślad czerwonego dymka, blokada do odświeżenia, `reloadData` w „Potwierdź minione”, okno 0,4 s, limit 5 s, maskowanie
 cytatów i ścieżek, `oneLine`, reguła składni dla telefonu, `tracedToast`, okno od końca odczytu, seria kliknięć,
 promień dla dotyku, `itemGone`, „Zapisz” godziny).

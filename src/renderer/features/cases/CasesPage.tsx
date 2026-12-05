@@ -31,7 +31,7 @@ import { HistoryButton } from '../../components/HistoryButton'
 import { EmptyState, Section, cx } from '../../components/ui'
 import { CompactContext } from '../../components/compact'
 import { useDense } from '../../store/density'
-import { useBusy } from '../../lib/busy'
+import { oneAtATime, useBusy } from '../../lib/busy'
 import { useNow } from '../../lib/clock'
 import { useNewShortcut } from '../../lib/escape'
 import { DEL_RING, deleteMark, removeTarget, useDeleteResolver, useDeleteSelected, type DeleteTarget } from '../../lib/deleteKey'
@@ -378,10 +378,14 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   const [stepsOpen, setStepsOpen] = useState(false)
   const counter = isTask ? stepsProgress(r.steps) : null
   const set = (patch: Parameters<typeof changeCase>[1]) => void changeCase(r.id, patch)
-  const remove = async () => {
-    const res = await removeCase(r.id)
-    if (res.saved) undoToast(isTask ? 'Zadanie usunięte' : 'Prośba usunięta', () => undoCaseStep(res.undo), { redo: true })
-  }
+  // D948: one removal at a time – the second click of a double click (or a held Enter, a second Del) is skipped silently, caught before any render
+  // (no `disabled`: nothing to see); a sprawa gone meanwhile – `removeCase` writes nothing and says nothing, so there is no „Cofnij” either.
+  const [removing] = useState(() => oneAtATime())
+  const remove = () =>
+    removing(async () => {
+      const res = await removeCase(r.id)
+      if (res.saved && res.undo.length > 0) undoToast(isTask ? 'Zadanie usunięte' : 'Prośba usunięta', () => undoCaseStep(res.undo), { redo: true })
+    })
   // D462: Del on the selected row (a click on it) removes the case, as „Usuń” does; a row of a selection of two and more asks for the whole selection (D528).
   const selected = group.sel.isSelected(r.id)
   const groupDelete: DeleteTarget | null = selected ? group.removeTarget : null

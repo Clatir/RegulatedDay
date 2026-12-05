@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.52.2
+Ciąg dalszy 1.52.1: kolejne miejsca, w których drugie kliknięcie dawało czerwony błąd albo robiło coś drugi raz.
+
+- **Sprawy – „Usuń”:** dwuklik (albo przytrzymany Enter) usuwa raz, bez czerwonego „Tej sprawy już nie ma.”. Usuwanie sprawy, którą usunęło już inne urządzenie, przechodzi po cichu – lista się odświeża.
+- **Plan poranny, wczorajszy blok dalej biegnie:** po „Skończyłem o planowanym końcu” przyciski karty czekają na odświeżenie dnia (najdłużej 5 s) – drugie kliknięcie nie daje czerwonego „Nie zakończono: ten blok już się skończył” i nie kończy bloku z następnej karty, która wskoczyła pod kursor. Blok zakończony już gdzie indziej: szary dymek „Ten blok jest już zakończony.”
+- **„Wstałeś później?” – „Zastosuj”:** działa raz; drugie kliknięcie nie cofa startów ponownie (czerwone „Nie cofnięto startu: … – tego działania nie ma już na liście”) i nie parkuje bloków drugi raz.
+- **Rytuał – „Zaznacz odcinek”:** dwuklik nie zapisuje od razu całego odpoczynku jako „nie był odpoczynkiem” – „Zapisz” czeka na osobne kliknięcie (0,4 s od pokazania); Enter w polu działa od razu.
+
 ## 1.52.1
 Koniec z czerwonym błędem „… już nie ma”, gdy nic złego się nie stało. Drugie kliknięcie w coś, co pierwsze już załatwiło, nie straszy.
 

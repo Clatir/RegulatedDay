@@ -41,7 +41,7 @@ import { goalsStepOpen } from './goalsStepLogic'
 import { WorseDayHead, WorseDayProposal } from './WorseDay'
 import { logEvents, useData } from '../../store/data'
 import { useDay, useDayFiles, type DayModel } from '../../store/day'
-import { useBusy } from '../../lib/busy'
+import { useBusy, useHeldBusy } from '../../lib/busy'
 import { moveCase, planMorning, useCases, type MorningResult } from '../../store/cases'
 import { caseTitle, isMorningChosen, morningChosen, morningDeadlines, morningPriorityLine } from '../cases/casesLogic'
 import { rememberCasesView, rememberMatrixFilter } from '../cases/casesView'
@@ -603,7 +603,9 @@ export function BehindBefore({ model, names }: { model: DayModel; names: Names }
 
 /** `BehindBefore` over yesterday read already (`before`; null – not yet). */
 function BehindQuestions({ model, names, before }: { model: DayModel; names: Names; before: DayModel | null }) {
-  const [busy, run] = useBusy()
+  // D949: „Skończyłem…” written – the card goes only with yesterday read again (after the view), so the buttons hold until that read or 5 s; a click in the
+  // gap would end it again (refused – the block is over). „Zostaw” frees them at once, as before.
+  const [busy, run] = useHeldBusy([before?.data])
   if (!before) return null
   // Review xhigh r4: once something has begun today, yesterday's block in front holds the bar no more – it is asked of too.
   const begunToday = [...model.state.facts.blocks.values()].some((f) => f.startedAt != null)
@@ -619,10 +621,10 @@ function BehindQuestions({ model, names, before }: { model: DayModel; names: Nam
       {questions.map((q) => (
         <Card key={q.block} data-testid={`ask-behind-${q.block}`}>
           <span className="flex-1">{behindText(nameOf(q.block), q.from, q.behind)}</span>
-          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => endBlockAt(q.day, q.block, q.end))} data-testid="ask-behind-finish">
+          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => endBlockAt(q.day, q.block, q.end, undefined, { overDone: true }))} data-testid="ask-behind-finish">
             Skończyłem o planowanym końcu
           </button>
-          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => saveDay(model.date, model.data.dayFile, (r) => setAsked(r, behindAskKey(q.day, q.block), 'keep')))} data-testid="ask-behind-keep">
+          <button type="button" className="btn" disabled={busy} onClick={() => void run(() => saveDay(model.date, model.data.dayFile, (r) => setAsked(r, behindAskKey(q.day, q.block), 'keep')).then(() => false))} data-testid="ask-behind-keep">
             Zostaw
           </button>
         </Card>
