@@ -1,6 +1,6 @@
 # Sesja B (noc 4→5.12.2026) – błąd „tego bloku już nie ma”
 
-Stan pliku: **5.12 05:55 – 1.52.1 wydane** (PR #136, `main` b3dcec0d, wydanie `v1.52.1` 03:46) **i 1.52.2 wydane** (PR #138, `main` 66c88f7, wydanie `v1.52.2` 05:44 – drugi audyt, niżej). Do potwierdzenia rano: D948, D949.
+Stan pliku: **5.12 08:50 – 1.52.1 wydane** (PR #136, `main` b3dcec0d, wydanie `v1.52.1` 03:46) **i 1.52.2 wydane** (PR #138, `main` 66c88f7, wydanie `v1.52.2` 05:44 – drugi audyt, niżej). Dokumenty i poprawki dwóch testów (T5228, T5229) – PR #139, scalony 08:48 (`main` 15e5545, bez nowego wydania). Do potwierdzenia rano: D948, D949.
 Dalsze dopiski – na górze sekcji „Dziennik”.
 
 - Raport graficzny (makiety primary / secondary): https://claude.ai/artifact/39PE7FPBgF7nPh386tCPS5
@@ -155,6 +155,7 @@ nowa akcja wiersza rytuału – `guard.run(row.id, …)`; wyrażenia regularne b
   stronie bezpieczeństwa; ślad jest wtedy uboższy.
 
 ## Dziennik
+- 5.12 08:50 – PR #139 scalony (07:47 UTC, `main` 15e5545) po zielonym pełnym CI; wcześniej dwa razy dołączany `main` z wydaniami sesji A (1.53.0, 1.53.1) i czekanie na jej PR z CI w toku (#140–#143). Bez nowego wydania (dokumenty i testy). Sesja A użyła numeru D950 – z zakresu tej sesji zostały użyte D940–D949.
 - 5.12 07:40 – PR #139 (dokumenty, T5228): po scaleniu `main` z 1.53.0 zadanie „Windows – testy jednostkowe (NTFS)” padło na teście telefonu spoza zmiany (`tests/mobile/host.test.ts`, „jedno ponowienie”; to samo wcześniej na PR #141 sesji A). Przyczyna: test zależał od prawdziwego zegara 1,5 s (plan powiadomień po otwarciu) – odtworzona lokalnie opóźnieniem, test poprawiony (T5229), kod aplikacji bez zmian.
 - 5.12 05:55 – wydanie `v1.52.2` opublikowane (05:44; instalator, manifest, `.ipa`, pliki telefonu, sumy), przebieg CI na `main` zielony; dokumenty i poprawka testu T5228 – osobny mały PR.
 - 5.12 05:40 – CI PR #138 zielone (wszystkie zadania), PR scalony do `main` (66c88f7); czekam na wydanie `v1.52.2`.
