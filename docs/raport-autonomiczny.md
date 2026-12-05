@@ -43,4 +43,4 @@ D959 (błąd pola tylko pod polem) to decyzja użytkownika z 5.12 – nie wymaga
 (pusto)
 
 ## Uwagi na później i ryzyka
-(pusto)
+- **E, „Sprawy” w gęstości „Gęsta”:** pole dotyku nazwy sprawy ma ok. 27 px (mniej niż 44 px z wytycznych), bo wiersz ma ok. 70 px, żeby mieściło się 7 spraw, a nazwa nie może zachodzić na „Zaplanuj”. Sprawę rozwija też szara linia pod nazwą. W „Zwykłej” wiersz jest wyższy. Gdyby to przeszkadzało: wiersz ok. 80 px (mieści się 6 spraw).
