@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import type { FeltItem } from '@shared/engine/felt'
 import type { FeltCost, FeltSource } from '@shared/model/events'
 import { FELT_DEFAULT_TEXT as BAR_DEFAULT_TEXT } from '@shared/widget'
-import { ALL_DEFAULT_TEXT, FELT_DEFAULT_TEXT, feltNote, feltReset, feltResetText, feltRestoreEvents, groupFeel, legacyText, liveWrites, pickedFeel, ratedText, ritualKey, rowStep, tasksDoneText, type Write } from '@renderer/features/ritual/ritualCard'
+import { ALL_DEFAULT_TEXT, allDefaultName, FELT_DEFAULT_TEXT, feltNote, feltReset, feltResetText, feltRestoreEvents, groupFeel, legacyText, liveWrites, pickedFeel, ratedText, ritualKey, takesOff, rowStep, tasksDoneText, type Write } from '@renderer/features/ritual/ritualCard'
 
 const item = (id: string, feel: FeltCost | null = null, src: FeltSource | null = null): FeltItem => ({
   id,
@@ -190,6 +190,26 @@ describe('domyślne „jak zwykle” (D928, D931, D933)', () => {
     expect(feltResetText(3)).toBe('3 bloki wróciły do domyślnej oceny')
     expect(feltResetText(5)).toBe('5 bloków wróciło do domyślnej oceny')
     expect(feltResetText(22)).toBe('22 bloki wróciły do domyślnej oceny')
+  })
+
+  it('D950: takesOff – tylko dzień bez znacznika, bez odpowiedzi dnia i bez oceny sprzed 1.52 za zdejmowanymi wierszami', () => {
+    const none = [{ legacy: null }]
+    expect(takesOff(true, null, none)).toBe(true)
+    expect(takesOff(true, null, [])).toBe(true)
+    expect(takesOff(true, 'heavier', none)).toBe(false)
+    expect(takesOff(true, null, [{ legacy: null }, { legacy: 'lighter' }])).toBe(false)
+    expect(takesOff(false, null, none)).toBe(false)
+  })
+
+  it('D950: dzień bez domyślnej – „Zdejmij oceny” i dymek „1 ocena zdjęta”, „2 oceny zdjęte”, „5 ocen zdjętych”; z domyślną – bez zmian', () => {
+    expect(allDefaultName(true)).toBe('Zdejmij oceny')
+    expect(allDefaultName(false)).toBe('Wszystkie domyślnie')
+    expect(feltResetText(1, true)).toBe('1 ocena zdjęta')
+    expect(feltResetText(2, true)).toBe('2 oceny zdjęte')
+    expect(feltResetText(5, true)).toBe('5 ocen zdjętych')
+    expect(feltResetText(22, true)).toBe('22 oceny zdjęte')
+    expect(feltResetText(3, false)).toBe('3 bloki wróciły do domyślnej oceny')
+    expect(feltResetText(3)).toBe('3 bloki wróciły do domyślnej oceny')
   })
 
   it('„Cofnij” przywraca poprzednie oceny: jedno block.felt na wartość, źródło i chwilę (z paska zostaje „z paska HH:MM”); zmienione od tej pory – zostają', () => {

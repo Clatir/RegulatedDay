@@ -361,6 +361,44 @@ describe('domyślne „jak zwykle” (D928, D931, D933)', () => {
     expect(logged).toEqual([[{ k: 'day.felt', day: DAY, at: expect.any(Number), feel: 'usual' }]])
   })
 
+  // D950: „Zdejmij oceny” only when nothing is left chosen after it – a day closed without the marker, no answer of the day, no rating of before 1.52 behind a row.
+  const takeAll = async (feel: RitualView['feel'], closed: RitualView['closed']) => {
+    view = { ...view, closed, feel }
+    useUi.setState({ toasts: [] })
+    logged = []
+    await mount()
+    await click(el('ritual-feel-unfold')!)
+    const name = el('ritual-feel-all-usual')!.textContent
+    await click(el('ritual-feel-all-usual')!)
+    const t = useUi.getState().toasts.at(-1)!
+    expect(t.action?.label).toBe('Cofnij')
+    act(() => root?.unmount())
+    return { name, text: t.text }
+  }
+  const CLOSED = { at: 21 * 60, how: 'asWritten' } as const
+
+  it('D950: dzień zamknięty bez znacznika, bez odpowiedzi dnia i oceny sprzed 1.52 – „Zdejmij oceny”, dymek „1 ocena zdjęta · Cofnij”', async () => {
+    expect(await takeAll({ day: null, items: ITEMS, noDefault: true }, CLOSED)).toEqual({ name: 'Zdejmij oceny', text: '1 ocena zdjęta' })
+    expect(logged).toEqual([[{ k: 'block.felt', day: DAY, at: expect.any(Number), ids: ['b'], feel: null, src: 'ritual' }]])
+  })
+
+  it('D950: dzień bez znacznika, ale z klikniętą odpowiedzią dnia – wiersz wraca do niej z „domyślnie”: „Wszystkie domyślnie”, „1 blok wrócił do domyślnej oceny”', async () => {
+    expect(await takeAll({ day: 'heavier', items: ITEMS, noDefault: true }, CLOSED)).toEqual({ name: 'Wszystkie domyślnie', text: '1 blok wrócił do domyślnej oceny' })
+  })
+
+  it('D950: dzień bez znacznika, ocena kategorii sprzed 1.52 za zdejmowanym wierszem – „Wszystkie domyślnie”; za innym wierszem – „Zdejmij oceny”', async () => {
+    const own = { feel: 'heavier', at: at(11, 2), src: 'bar' } as const
+    const behind = [block('a', 'analiza', at(8, 30), at(10)), block('b', 'analiza', at(10, 15), at(11), own, 'lighter')]
+    expect(await takeAll({ day: null, items: behind, noDefault: true }, CLOSED)).toEqual({ name: 'Wszystkie domyślnie', text: '1 blok wrócił do domyślnej oceny' })
+    const elsewhere = [block('a', 'analiza', at(8, 30), at(10), null, 'lighter'), block('b', 'analiza', at(10, 15), at(11), own)]
+    expect(await takeAll({ day: null, items: elsewhere, noDefault: true }, CLOSED)).toEqual({ name: 'Zdejmij oceny', text: '1 ocena zdjęta' })
+  })
+
+  it('D950: dzień zamknięty ze znacznikiem i dzień otwarty – „Wszystkie domyślnie”, „1 blok wrócił do domyślnej oceny”', async () => {
+    expect(await takeAll({ day: null, items: ITEMS }, CLOSED)).toEqual({ name: 'Wszystkie domyślnie', text: '1 blok wrócił do domyślnej oceny' })
+    expect(await takeAll({ day: null, items: ITEMS }, null)).toEqual({ name: 'Wszystkie domyślnie', text: '1 blok wrócił do domyślnej oceny' })
+  })
+
   it('„Wszystkie domyślnie” (D931, D937): zdejmuje własne oceny bloków listy jednym block.felt, dymek z „Cofnij” przywraca je (z paska – z jego chwilą)', async () => {
     await mount()
     await click(el('ritual-feel-unfold')!)
