@@ -66,7 +66,7 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   końca z `endOrder.at`, minuta `endedAt`, zapis końca `t` = `at + l − instant`), dla pytania przywróconego „Zmień” / „Oceń jednak” – od kliknięcia
   (`FeltMemory.back` → `EngineInput.felt.back`, `FeltBack`); po tym nie wraca (też po restarcie) i nie ustępuje starszemu blokowi; znika przy
   odświeżeniu (≤ 15 s). D928 (T5172, T5173): `feltActions` wyróżnia odpowiedź, która się liczy – własna (`ownFelts`, przy `again`) albo
-  `blockFeltDefault` (`felt.ts`, jedna reguła z panelem bloku, T5152: `cost.felt` kategorii `feltCategoryOf` ?? `dayFelt` ?? `usual`) – `BarAction.chosen`
+  `blockFeltDefault` (`felt.ts`, jedna reguła z panelem bloku i kartą, T5152, T5175: `cost.felt` kategorii `feltCategoryOf` ?? `dayFelt` ?? `usual`; null na dniu zamkniętym bez znacznika – pasek tam nie pyta) – `BarAction.chosen`
   `own`/`default` → `BarButton chosen` (`data-chosen`, `bg-raised` także pod kursorem – najechanie `hover:border-lamp/60`, T5153; BEZ `aria-pressed` – klik
   zapisuje), `aria` z `feltChosenAria` („(wybrane)” / „(domyślnie)”). „Oceń jednak” i „Zmień” – tylko przy stojącej linii (`feltLineStands`: ten blok,
   `until > mono`, widok nie ukryty i nie w nocy, z `model`, dnia linii albo dnia po nim – jak `feltView`; T5174, T5153, T5157).

@@ -21,7 +21,7 @@ import { answerEvents, type Question } from './auto'
 import { isBoundaryWork, plannedSpan, startPlanned } from './blocks'
 import { computeDay, type DayContext, type DayState } from './day'
 import { explainMinutes, inExplain, type Explain } from './explain'
-import { clickedDayFelt, dayDefaultCounts, dayDefaultWritten, DEFAULT_FELT, feltItems, type FeltItem } from './felt'
+import { clickedDayFelt, dayDefaultWritten, DEFAULT_FELT, feltItems, noDayDefault, type FeltItem } from './felt'
 import { happenedDrafts, happenedEnd } from './happened'
 import { foldFacts, isRunning, type BlockFact } from './facts'
 import { atOf, gridOf } from './grid'
@@ -572,7 +572,7 @@ export function ritualView(ctx: DayContext, at: number): RitualView {
     const e = ritualEffect(ctx, state, r, at, base)
     if (e) effects[r.id] = e
   }
-  return { rows, effects, asWritten: closeEffect(ctx, state, at, base), closed: state.facts.closed, feel: { day: clickedDayFelt(ctx.events), items: feltItems(ctx, state), ...(state.facts.closed && !dayDefaultCounts(ctx.events) ? { noDefault: true as const } : {}) } }
+  return { rows, effects, asWritten: closeEffect(ctx, state, at, base), closed: state.facts.closed, feel: { day: clickedDayFelt(ctx.events), items: feltItems(ctx, state), ...(noDayDefault(state.facts.closed != null, ctx.events) ? { noDefault: true as const } : {}) } }
 }
 
 export interface DayLog {

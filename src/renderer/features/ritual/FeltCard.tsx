@@ -10,11 +10,11 @@
  *
  * 1.53.0 (D928, D931, D933, D937; T5143): while nobody answered, the answer that counts looks chosen (`aria-pressed`) with „domyślnie” beside it
  * (`FeltDefault`, the button's description) – the day „jak zwykle”, a row its category's answer of before 1.52, else the day's answer, else „jak
- * zwykle” (`feltDefault`). A click on it gives it as an answer of its own; a click on one's own chosen takes it off – the default again.
+ * zwykle” (`feltShownDefault` – the block's panel's rule too, T5175). A click on it gives it as an answer of its own; a click on one's own chosen takes it off – the default again.
  * „Wszystkie domyślnie” (D937) takes every row's own rating off (`onAllDefault`; off while none has one).
  */
 import { useId, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import { DEFAULT_FELT, feltDefault, type FeltItem } from '@shared/engine/felt'
+import { DEFAULT_FELT, feltShownDefault, type FeltItem } from '@shared/engine/felt'
 import { FELT_COSTS, type FeltCost } from '@shared/model/events'
 import { cx } from '../../components/ui'
 import { isEditable } from '../../lib/deleteKey'
@@ -160,8 +160,8 @@ export function FeltCard({ date, day, noDefault = false, items, name, category, 
             {items.map((x) => {
               const label = name(x)
               const feel = x.own?.feel ?? null
-              // D928: without its own rating the row shows the default that counts for it (T5166: „jak zwykle” only where it counts).
-              const shown = feel ?? (noDefault ? (x.legacy ?? day) : feltDefault(x.legacy, day))
+              // D928: without its own rating the row shows the default that counts for it (T5166: „jak zwykle” only where it counts; the panel's rule, T5175).
+              const shown = feel ?? feltShownDefault(x.legacy, day, noDefault)
               const rowTag = `${tag}-${x.id}`
               return (
                 <li

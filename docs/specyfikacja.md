@@ -1113,7 +1113,8 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   zastępuje Twojej odpowiedzi (także klikniętej w chwili zamykania albo na drugim komputerze). Zamknięcie zapisuje przy tym znacznik
   (T5160), a przy pytaniu bez odpowiedzi także linię „jak zwykle”, którą czyta 1.52 na drugim komputerze; odpowiedź zdjęta po zamknięciu
   to tam „bez odpowiedzi”. Na dniu zamkniętym bez znacznika karta nie pokazuje wybranej domyślnej ani „domyślnie” – nic nie jest wybrane,
-  notka „2 z 6 bloków ocenione” (T5164, T5166). Odpowiedź trafia do
+  notka „2 z 6 bloków ocenione” (T5164, T5166); tak samo „Jak poszło?” w panelu bloku na komputerze i telefonie – wybrana z „domyślnie”
+  tylko ocena kategorii sprzed 1.52 albo Twoja odpowiedź dnia, bo tylko one się tam liczą (T5175). Odpowiedź trafia do
   kalibracji jako ocena bloków dnia bez własnej oceny – oceniony osobno blok (z paska, z panelu bloku albo z rozwinięcia) zostaje
   przy swojej (D909); notka mówi, ile bloków już ma ocenę („„jak zwykle” trafi do bloków bez własnej oceny · 2 z 6 ocenione”, bez
   Twojej odpowiedzi „2 z 6 bloków ocenione z biegu · reszta domyślnie”, bez żadnej oceny „6 bloków · domyślnie” – D937). „Rozwiń bloki ▸” pokazuje bloki i prośby dnia (godziny, nazwa,
@@ -1223,8 +1224,8 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   w rytuale. · Oceń jednak”, pytanie o ten blok nie wraca na tym pasku (pamięć wczoraj i dziś; po ponownym starcie aplikacji może
   wrócić). Panel skończonego bloku w „Dziś” (komputer i telefon) ma wiersz „Jak poszło?” z tymi trzema przełącznikami – także dla bloku
   „odbył się”; ocena z paska zaznaczona, obok „z paska HH:MM”; klik w wybraną zdejmuje ocenę; bez własnej oceny wybrana wygląda domyślna
-  bloku z dopiskiem „domyślnie”, jak w rytuale i na pasku – ta sama reguła (D928, D933, D938); nie w dniu zamrożonym ani bez modułu energii
-  (T5060–T5071, T5152, T5153, T5170–T5174).
+  bloku z dopiskiem „domyślnie”, jak w rytuale i na pasku – ta sama reguła (D928, D933, D938; na dniu zamkniętym bez znacznika – jak karta,
+  T5175); nie w dniu zamrożonym ani bez modułu energii (T5060–T5071, T5152, T5153, T5170–T5175).
 - „Zaparkuj” biegnącego bloku (D682 – w panelu bloku okna głównego i w menu kafelka, także przy kilku zaznaczonych; z przodu i w tle)
   zatrzymuje go od razu, jak zaparkowanie zapauzowanego: przebiegnięty czas zostaje, reszta jest niezrobiona i idzie do rytuału,
   nic się nie zaczyna; z panelu pasek mówi „Zaparkowano: <nazwa> · Cofnij”, z menu – linia zmiany grupowej z „Cofnij” (blok wraca do
