@@ -75,7 +75,8 @@ mkdirSync(out, { recursive: true })
 const browser = await chromium.launch(existsSync('/opt/pw-browsers/chromium') ? {} : {})
 const page = await browser.newPage({ deviceScaleFactor: plan.outputScale ?? 2, viewport: { width: 2400, height: 1400 } })
 for (const f of plan.figures) {
-  await page.setContent(`<style>${css}</style><div id="fig">${f.panels.map(panelHtml).join('')}</div>`)
+  // `layout: "column"` – panele jeden pod drugim (np. warianty wąskiego wycinka).
+  await page.setContent(`<style>${css}</style><div id="fig" style="flex-direction:${f.layout === 'column' ? 'column' : 'row'}">${f.panels.map(panelHtml).join('')}</div>`)
   await page.waitForFunction(() => [...document.images].every((i) => i.complete))
   await page.locator('#fig').screenshot({ path: join(out, f.file) })
   console.log(f.file)
