@@ -87,13 +87,13 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     po zakończeniu bloku. Decyzje D907–D912 (4.12). Makiety: https://claude.ai/artifact/9Xj7Xf5QoDkpgzy4itgxf8.
     **Dalej:** (b) – sesja A nocą 4→5.12 (punkt 27); (a) – sesja B (punkt 28).
 
-27. **1.52.0 – lżejsze zamknięcie dnia (D907–D927, T5000–T5124) – sesja A, noc 4→5.12.** Gałąź `claude/1.52-zamkniecie`
-    (część paska z `claude/1.52-pasek`, drzewo `.claude/worktrees/w152p` – do usunięcia po scaleniu). Wykonawcy `wykonawca-opus`:
+27. **1.52.0 – lżejsze zamknięcie dnia (D907–D927, T5000–T5140) – sesja A, noc 4→5.12: WYDANE** 5.12 02:26 (PR #134, `main` 5898e7d1). Gałąź `claude/1.52-zamkniecie`
+    (część paska z `claude/1.52-pasek`, drzewo `w152p` usunięte). Wykonawcy `wykonawca-opus`:
     silnik i kalibracja (`felt.ts`, `block.felt`/`day.felt`), karta rytuału (`FeltCard`, klawiatura, „Wszystkie zrobione”),
     pasek i panel bloku (`feltAsk.ts`, `FeltMemory`, `blockFelt.tsx`). Przeglądy: pasek xhigh r1 (3 ważne) → r2 (nit) → r3 (nit);
     karta high r1 (3 ważne) → r2 (1 ważna) → r3 (własny). Unit/web 9151 zielone. Decyzje przyjęte bez pytania D913–D927 –
     **do potwierdzenia**; raport: https://claude.ai/artifact/ASRskzkL45ZjzEovzKL8cG, skrót `docs/noc-5-12/sesja-a.md`.
-    Odbiór 1.52.0-ZD.1–ZD.8. **Dalej:** PR z pełnym CI (Linux, Windows, iPhone) → scalenie → wydanie `v1.52.0`.
+    Odbiór 1.52.0-ZD.1–ZD.8. **Do Ciebie:** odbiór i potwierdzenie D913–D927. Nocny E2E telefonu naprawiony (T5140).
     **Uwagi na później:** blok „odbył się wg planu” z poprawionym startem (`block.fix` → `startHow` `given`) może zabrać
     pytanie paska (D655); testy stanów zamknięcia w `felt-bar` – wczoraj/dziś tylko jednostkowo.
 
@@ -103,8 +103,8 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     `confirmPast` bez błędu na blokach już potwierdzonych, ślad każdego czerwonego dymka i każdej odmowy działania dnia w `main.log`.
     Raport z makietami: https://claude.ai/artifact/39PE7FPBgF7nPh386tCPS5; skrót, pliki wspólne z sesją A i uwagi na później – `docs/noc-5-12/sesja-b.md`.
     Odbiór 1.52.1-DK.1–DK.4. Decyzje rozstrzygnięte 5.12 w nocy: D940 i D941 w wariancie cichym (→ D946, D947), D942–D945 potwierdzone.
-    **Stan:** trzy rundy przeglądu xhigh i trzy tury poprawek zamknięte (D551), pełne testy lokalne zielone; `main` z 1.52.0 sesji A scalony do gałęzi (konflikt w `RitualPanel.tsx`:
-    strażnik kliknięć sesji B obok `useWrites` sesji A). **Dalej:** pełne testy po scaleniu → PR z pełnym CI (gdy PR sesji A nie ma CI w toku) → scalenie → sprawdzić wydanie `v1.52.1`.
+    **Stan:** trzy rundy przeglądu xhigh i trzy tury poprawek zamknięte (D551); `main` z 1.52.0 sesji A scalony do gałęzi (`RitualPanel.tsx`: strażnik kliknięć sesji B obok
+    `useWrites` sesji A); pełne testy lokalne po scaleniu zielone (jednostkowe 9201, E2E 189). **Dalej:** PR z pełnym CI → scalenie → sprawdzić wydanie `v1.52.1` (zadanie Windows na `main`).
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
