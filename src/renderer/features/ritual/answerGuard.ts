@@ -1,12 +1,12 @@
 /**
- * „Tego wiersza już nie ma” (D940–D942): the ritual and the morning's list of days not closed show the day as it was a moment ago – they are
- * read again only after the main process answers. A second click on the same thing (a double click, an impatient repeat) – or the same done
- * on another device – met what the first one had already done, and its refusal came up as an error that stays (red), though nothing was
- * wrong and there was nothing for you to put right (D72).
+ * „Tego wiersza już nie ma” (D946, D947, D942): the ritual and the morning's list of days not closed show the day as it was a moment ago –
+ * they are read again only after the main process answers. A second click on the same thing (a double click, an impatient repeat) – or the
+ * same done on another device – met what the first one had already done, and its refusal came up as an error that stays (red), though
+ * nothing was wrong and there was nothing for you to put right (D72).
  *
  * - `keyGuard` / `useKeyGuard` (T5202): one action at a time for a key (a row, the close, a day of the list) – told at once from a ref, not
- *   from the state (the second click of a double click comes before the next render); the row is grey and takes no clicks while it holds
- *   (the screen draws `busy`). It holds until the list is read again (`ReadWaiters`), not only until the answer.
+ *   from the state (the second click of a double click comes before the next render); a click on a key held is skipped quietly – the row
+ *   looks as ever (D946; `busy` – for `aria-busy` only). It holds until the list is read again (`ReadWaiters`), not only until the answer.
  * - `ReadWaiters` / `useReadWaiters` (T5204): a read done again that can be awaited – at most `HOLD_MAX_MS` (T5207).
  * - T5206: once a key is let go the list is new – the row answered goes and the next one moves under the pointer with its buttons in the same
  *   places; a repeated click would answer it quietly. A click is judged by when it was pressed: pressed within `SETTLE_MS` after a key was let
@@ -18,8 +18,9 @@
  *   such a moment begins nothing at all. The place is that of the last `pointerdown` in the window, `keydown` makes it none (`watchPresses`).
  *   A button that comes up where the click that showed it was – the question of „Zamknij dzień”, „Zapisz” of a time in place of „Pracowałem
  *   do …”: `useSettled` – no click for `SETTLE_MS` after it is shown, nor a click of a series begun before.
- * - `sayRefused`: a refusal with the code `gone` (the row is not there any more), `itemGone` (the row is, its item answered is not – D945) or
- *   `closed` (the day is closed) in a grey toast that goes by itself; any other – as before (red).
+ * - `sayRefused`: a refusal with the code `gone` (the row is not there any more) – nothing said, the list is read again (D947; the main
+ *   process's log keeps its line); `itemGone` (the row is, its item answered is not – D945) or `closed` (the day is closed, D942) in a grey
+ *   toast that goes by itself; any other – as before (red).
  */
 import { useEffect, useState } from 'react'
 import type { ResultCode } from '@shared/engine/timer'
@@ -92,8 +93,6 @@ function sameSpot(here: Spot | null, then: Spot | null): boolean {
   return Math.abs(here.x - then.x) <= reach && Math.abs(here.y - then.y) <= reach
 }
 
-/** D941: a row answered already (a second click, another device). */
-export const ROW_GONE_TEXT = 'Tego wiersza nie ma już na liście – nic nie trzeba robić.'
 /** D945: an item of a row („Bez odpowiedzi na »Dalej?«”) settled already, the row still there. */
 export const ITEM_GONE_TEXT = 'Ta pozycja jest już rozstrzygnięta – nic nie trzeba robić.'
 /** D942: the day closed already. */
@@ -263,12 +262,12 @@ export function useReadWaiters(): ReadWaiters {
 }
 
 /**
- * A refusal of the ritual or of the morning's list said (D941, D942, D945): a row or its item gone, or a day closed already – a grey toast that
- * goes by itself; any other with `otherwise` in red (none – nothing said), as before.
+ * A refusal of the ritual or of the morning's list said: a row gone – nothing (D947: the list read again says it); its item gone or a day
+ * closed already – a grey toast that goes by itself (D945, D942); any other with `otherwise` in red (none – nothing said), as before.
  */
 export function sayRefused(r: { why: string | null; code?: ResultCode }, otherwise: string | null = r.why): void {
-  if (r.code === 'gone') toast(ROW_GONE_TEXT, 'info')
-  else if (r.code === 'itemGone') toast(ITEM_GONE_TEXT, 'info')
+  if (r.code === 'gone') return
+  if (r.code === 'itemGone') toast(ITEM_GONE_TEXT, 'info')
   else if (r.code === 'closed') toast(DAY_CLOSED_TEXT, 'info')
   else if (otherwise) toast(otherwise, 'error')
 }

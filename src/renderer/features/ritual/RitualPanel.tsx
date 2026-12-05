@@ -100,7 +100,7 @@ export function untouched(r: RitualRow): boolean {
  * The ritual of a day, counted by the helper: read again when the data change and every minute. A count that fails keeps
  * the last good view and says so (`failed`) – the card never vanishes quietly (A6-09). `read` – which read gave the view (counted from 1),
  * `begun` – how many reads have begun (the card's writes stand until a read begun after them, `useWrites`). `reload()` answers once a read
- * begun after it ended (T5204) – an answer holds its row until the list is new (D940); `waiters` – the same reads, for the guard of the rows.
+ * begun after it ended (T5204) – an answer holds its row until the list is new (D946); `waiters` – the same reads, for the guard of the rows.
  */
 export function useRitual(date: string): [RitualView | null, () => Promise<void>, boolean, number, () => number, ReadWaiters] {
   const stamp = useData((s) => s.stamp)
@@ -190,7 +190,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const question = useSettled()
   // The same for „Zapisz” of a time: it comes up in place of „Pracowałem do …” (Enter in the field writes at once).
   const opened = useSettled()
-  // D940 (T5202): one answer at a time for a row – and one close – held until the ritual is read again.
+  // D946 (T5202): one answer at a time for a row – and one close – held until the ritual is read again; a click meanwhile skipped quietly.
   const guard = useKeyGuard(waiters)
   const compact = useCompact()
   const card = useRef<HTMLElement>(null)
@@ -253,7 +253,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     try {
       const r = await window.rd.ritualAnswer(date, row.id, choice, value, item)
       written = r.ok
-      // D941: the row answered already – said in grey, never as an error.
+      // D947: the row answered already – nothing said, the ritual read again; D945: an item gone – grey; others red.
       if (!r.ok) sayRefused(r)
     } catch (e) {
       toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
@@ -263,7 +263,6 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     await reload()
   }
   const close = () => guard.run(CLOSE_KEY, closeNow)
-  const closing = guard.busy.has(CLOSE_KEY)
   const closeNow = async () => {
     // One close at a time (T5117): a second Ctrl+Enter or click while it goes – nothing.
     if (acts.live('close')) return
@@ -324,7 +323,11 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const closeAsked = () => {
     if (acts.live('close')) return
     if (confirm || !left) void close()
-    else (question.shown(), setConfirm(true))
+    else {
+      // T5206: a click on the question only after it can be read (its button – `question.ready()`; Ctrl+Enter goes by `close` at once).
+      question.shown()
+      setConfirm(true)
+    }
   }
 
   /** „Zapisz” of a time: the instant typed, never the field's start after a refused text (A6-14, A8-09). */
@@ -629,7 +632,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const row = (r: RitualRow) => {
     const b = body(r)
     const effect = effectText(view.effects[r.id])
-    // D940: while its answer is saved and the list read again – grey, no clicks (focus stays: the guard turns a key away too).
+    // D946: while its answer is saved and the list read again it looks as ever – a click on it is skipped by the guard (`aria-busy` only).
     const held = guard.busy.has(r.id)
     return (
       <li
@@ -637,7 +640,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
         tabIndex={compact ? undefined : -1}
         data-ritual-row=""
         data-row={r.id}
-        className={cx('flex flex-col gap-0.5', ROW_FOCUS, held && 'pointer-events-none opacity-60')}
+        className={cx('flex flex-col gap-0.5', ROW_FOCUS)}
         aria-busy={held || undefined}
         data-testid={`ritual-row-${r.kind}`}
       >
@@ -715,13 +718,13 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
               <button type="button" className="btn" onClick={() => setConfirm(false)} data-testid="ritual-close-back">
                 Wróć
               </button>
-              <button type="button" className="btn btn-accent" disabled={closing} onClick={() => question.ready() && void close()} data-ritual-close="confirm" data-testid="ritual-close-confirm">
+              <button type="button" className="btn btn-accent" onClick={() => question.ready() && void close()} data-ritual-close="confirm" data-testid="ritual-close-confirm">
                 Zamknij dzień
                 {closeKey}
               </button>
             </>
           ) : (
-            <button type="button" className="btn btn-accent" disabled={closing} onClick={closeAsked} data-ritual-close="ask" data-testid="ritual-close">
+            <button type="button" className="btn btn-accent" onClick={closeAsked} data-ritual-close="ask" data-testid="ritual-close">
               Zamknij dzień
               {closeKey}
             </button>

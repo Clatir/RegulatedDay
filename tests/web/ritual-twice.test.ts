@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 /**
- * „Tego wiersza już nie ma” (D940–D942, T5202): a second click on what the first one already did – a double click, an impatient repeat, the
- * same done on another device – is no error. The ritual and the morning's list of days not closed take one click at a time for a row (a day):
- * the row is grey and takes no clicks until the list is read again; a refusal of a row gone (`gone`) or a day closed (`closed`) is said in a
- * grey toast that goes by itself, never the red one that stays (D72 – nothing for you to put right).
+ * „Tego wiersza już nie ma” (D946, D947, D942, T5202): a second click on what the first one already did – a double click, an impatient repeat,
+ * the same done on another device – is no error. The ritual and the morning's list of days not closed take one click at a time for a row (a
+ * day): a click on it is skipped quietly until the list is read again, the row looks as ever (D946); a refusal of a row gone (`gone`) says
+ * nothing – the list is read again (D947); a day closed (`closed`) is said in a grey toast that goes by itself, never the red one that stays
+ * (D72 – nothing for you to put right).
  */
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -21,13 +22,12 @@ import { useUi } from '@renderer/store/ui'
 
 const DAY = '2026-11-13'
 // Literal words (not the constants): the test says what you read.
-const ROW_GONE = 'Tego wiersza nie ma już na liście – nic nie trzeba robić.'
 const ITEM_GONE = 'Ta pozycja jest już rozstrzygnięta – nic nie trzeba robić.'
 const DAY_CLOSED = 'Ten dzień jest już zamknięty.'
 const ROW_GONE_REFUSAL: TimerResult = { ok: false, why: 'tego wiersza już nie ma', confirm: null, code: 'gone' } as TimerResult
 
 const skipped = { id: `ritual:${DAY}:skipped:z1`, kind: 'skipped', block: 'z1', fixed: false, from: 360, to: 390, used: null, afterClose: false } as unknown as RitualRow
-const view = (rows: RitualRow[], closed: RitualView['closed'] = null): RitualView => ({ rows, effects: {}, asWritten: { changes: [], forecast: false }, closed, felt: [] })
+const view = (rows: RitualRow[], closed: RitualView['closed'] = null): RitualView => ({ rows, effects: {}, asWritten: { changes: [], forecast: false }, closed, feel: { day: null, items: [] } })
 const model = { date: DAY, ctx: { date: DAY, plan: [], snapshot: { settings: { sessions: [] }, blocks: [] } }, state: { facts: { blocks: new Map() }, now: 0 } } as unknown as DayModel
 const names = { rd: rdFrom({}), settings: DEFAULT_SETTINGS, routines: [], requests: [] }
 
@@ -116,7 +116,7 @@ async function panel(rows: RitualRow[] = [skipped]) {
   return rd
 }
 
-describe('rytuał: drugie kliknięcie w to samo (D940–D942)', () => {
+describe('rytuał: drugie kliknięcie w to samo (D946, D947, D942)', () => {
   it('dwa szybkie kliknięcia „Nie było”: jedno wywołanie procesu głównego, żadnego dymka, wiersz znika', async () => {
     const rd = await panel()
     const cancel = el('ritual-skipped-cancel-z1')!
@@ -130,15 +130,19 @@ describe('rytuał: drugie kliknięcie w to samo (D940–D942)', () => {
     expect(el('ritual-skipped-cancel-z1')).toBeNull()
   })
 
-  it('wiersz w czasie zapisu wyszarzony i bez kliknięć – aż do nowego odczytu listy (nie tylko do odpowiedzi)', async () => {
+  it('wiersz w czasie zapisu wygląda jak zawsze (D946) – drugi klik dwukliku w jego przycisk pominięty po cichu, aż do nowego odczytu listy (nie tylko do odpowiedzi)', async () => {
     const rd = await panel()
     const answered = deferred<TimerResult>()
     const read = deferred<RitualView>()
     rd.ritualAnswer.mockImplementationOnce(() => answered.promise)
-    await act(async () => void el('ritual-skipped-cancel-z1')!.click())
+    await pressAt('ritual-skipped-cancel-z1', 240, 180)
     const li = () => host!.querySelector<HTMLElement>('[data-testid="ritual-row-skipped"]')!
     expect(li().getAttribute('aria-busy')).toBe('true')
-    expect(li().className).toContain('pointer-events-none')
+    expect(li().className).not.toMatch(/opacity-60|pointer-events-none/)
+    // The second click of the double click reaches the button of the row held (nothing in the way now): skipped, no second call.
+    await secondClickAt('ritual-skipped-cancel-z1', 240, 180)
+    expect(rd.ritualAnswer).toHaveBeenCalledTimes(1)
+    expect(toasts()).toEqual([])
     // The answer came, the list is being read: still one click at a time.
     rd.ritual.mockImplementationOnce(() => read.promise)
     await act(async () => answered.resolve({ ok: true, why: null, confirm: null }))
@@ -154,13 +158,14 @@ describe('rytuał: drugie kliknięcie w to samo (D940–D942)', () => {
     expect(rd.ritualAnswer).toHaveBeenCalledTimes(2)
   })
 
-  it('odmowa „tego wiersza już nie ma” (kod gone): szary dymek, który znika sam – nigdy czerwony', async () => {
+  it('odmowa „tego wiersza już nie ma” (kod gone, D947): żadnego dymka – ani szarego, ani czerwonego; rytuał czytany od nowa', async () => {
     const rd = await panel()
     rd.ritualAnswer.mockResolvedValueOnce(ROW_GONE_REFUSAL)
+    const reads = rd.ritual.mock.calls.length
     await act(async () => void el('ritual-skipped-cancel-z1')!.click())
     await flush()
-    expect(toasts()).toEqual([{ kind: 'info', text: ROW_GONE }])
-    expect(useUi.getState().toasts[0]!.ms).toBeGreaterThan(0)
+    expect(toasts()).toEqual([])
+    expect(rd.ritual.mock.calls.length).toBe(reads + 1)
   })
 
   it('pozycja wiersza „Bez odpowiedzi na »Dalej?«” już rozstrzygnięta (kod itemGone, D945): szary dymek o pozycji, nie o wierszu', async () => {
@@ -191,7 +196,7 @@ describe('rytuał: drugie kliknięcie w to samo (D940–D942)', () => {
     expect(toasts()).toEqual([{ kind: 'error', text: 'tego wyboru nie ma w tym wierszu' }])
   })
 
-  it('„Zamknij dzień” dwa razy szybko: jedno zamknięcie; przycisk wyłączony w czasie zapisu', async () => {
+  it('„Zamknij dzień” dwa razy szybko: jedno zamknięcie; przycisk jak zawsze (D946) – klik w czasie zapisu pominięty po cichu', async () => {
     const rd = await panel([])
     const closing = deferred<CloseResult>()
     rd.closeDay.mockImplementationOnce(() => closing.promise)
@@ -201,7 +206,9 @@ describe('rytuał: drugie kliknięcie w to samo (D940–D942)', () => {
       close.click()
     })
     expect(rd.closeDay).toHaveBeenCalledTimes(1)
-    expect((el('ritual-close') as HTMLButtonElement).disabled).toBe(true)
+    expect((el('ritual-close') as HTMLButtonElement).disabled).toBe(false)
+    await act(async () => void el('ritual-close')!.click())
+    expect(rd.closeDay).toHaveBeenCalledTimes(1)
     await act(async () => closing.resolve({ ok: true, why: null, confirm: null, written: ['pca-1'] }))
     await flush()
     expect(toasts().filter((t) => t.kind === 'error')).toEqual([])
@@ -215,7 +222,7 @@ describe('rytuał: drugie kliknięcie w to samo (D940–D942)', () => {
     expect(toasts()).toEqual([{ kind: 'info', text: DAY_CLOSED }])
   })
 
-  it('potwierdzenie z wierszami bez wyboru: „Zamknij dzień” (ritual-close-confirm) wyłączony w czasie zapisu', async () => {
+  it('potwierdzenie z wierszami bez wyboru: „Zamknij dzień” (ritual-close-confirm) dwa razy – jedno zamknięcie, przycisk jak zawsze (D946)', async () => {
     const rd = await panel()
     const closing = deferred<CloseResult>()
     rd.closeDay.mockImplementationOnce(() => closing.promise)
@@ -227,7 +234,9 @@ describe('rytuał: drugie kliknięcie w to samo (D940–D942)', () => {
       confirm.click()
     })
     expect(rd.closeDay).toHaveBeenCalledTimes(1)
-    expect((el('ritual-close') as HTMLButtonElement).disabled).toBe(true)
+    expect((el('ritual-close') as HTMLButtonElement).disabled).toBe(false)
+    await act(async () => void el('ritual-close')!.click())
+    expect(rd.closeDay).toHaveBeenCalledTimes(1)
     await act(async () => closing.resolve({ ok: true, why: null, confirm: null, written: ['pca-1'] }))
     await flush()
   })
@@ -276,7 +285,7 @@ describe('rytuał: drugie kliknięcie w to samo (D940–D942)', () => {
   })
 })
 
-describe('niezamknięte dni rano: drugie kliknięcie w ten sam dzień (D940–D942)', () => {
+describe('niezamknięte dni rano: drugie kliknięcie w ten sam dzień (D946, D947, D942)', () => {
   const work = { id: `ritual:${DAY}:workEnd`, kind: 'workEnd', end: 600, confirmed: false, explain: null, afterClose: false } as unknown as RitualRow
   const day: UnclosedDay = { date: DAY, presence: true, closed: false, ritual: view([work]) }
 
@@ -309,7 +318,7 @@ describe('niezamknięte dni rano: drugie kliknięcie w ten sam dzień (D940–D9
     expect(toasts().filter((t) => t.kind === 'error')).toEqual([])
   })
 
-  it('dzień w czasie zapisu wyszarzony i bez kliknięć – „Wolne” po „Jak zapisano” tego dnia nic nie robi, aż lista się odczyta', async () => {
+  it('dzień w czasie zapisu wygląda jak zawsze (D946) – „Wolne” po „Jak zapisano” tego dnia pominięte po cichu, aż lista się odczyta', async () => {
     const rd = await list()
     const read = deferred<UnclosedDay[]>()
     rd.unclosedDays.mockImplementationOnce(() => read.promise)
@@ -317,7 +326,7 @@ describe('niezamknięte dni rano: drugie kliknięcie w ten sam dzień (D940–D9
     await flush()
     const box = el(`unclosed-${DAY}`)!
     expect(box.getAttribute('aria-busy')).toBe('true')
-    expect(box.className).toContain('pointer-events-none')
+    expect(box.className).not.toMatch(/opacity-60|pointer-events-none/)
     await act(async () => void el(`unclosed-free-${DAY}`)!.click())
     expect(rd.closeDay).toHaveBeenCalledTimes(1)
     await act(async () => read.resolve([]))
@@ -325,18 +334,19 @@ describe('niezamknięte dni rano: drugie kliknięcie w ten sam dzień (D940–D9
     expect(el(`unclosed-${DAY}`)).toBeNull()
   })
 
-  it('odmowy: dzień już zamknięty (closed) i wiersz, którego nie ma (gone) – szare dymki', async () => {
+  it('odmowy: dzień już zamknięty (closed) – szary dymek; wiersz, którego nie ma (gone, D947) – żadnego dymka, lista czytana od nowa', async () => {
     const rd = await list()
     rd.closeDay.mockResolvedValueOnce({ ok: false, why: 'ten dzień jest już zamknięty', confirm: null, code: 'closed', written: [] } as CloseResult)
     await act(async () => void el(`unclosed-unknown-${DAY}`)!.click())
     await flush()
+    expect(toasts()).toEqual([{ kind: 'info', text: DAY_CLOSED }])
+    useUi.setState({ toasts: [] })
+    const reads = rd.unclosedDays.mock.calls.length
     await act(async () => void el(`unclosed-workend-${DAY}`)!.click())
     await flush()
     expect(rd.ritualAnswer).toHaveBeenCalledTimes(1)
-    expect(toasts()).toEqual([
-      { kind: 'info', text: DAY_CLOSED },
-      { kind: 'info', text: ROW_GONE }
-    ])
+    expect(toasts()).toEqual([])
+    expect(rd.unclosedDays.mock.calls.length).toBe(reads + 1)
   })
 
   it('„Wolne” wtorku, lista się odświeża, środa wskakuje pod kursor: natychmiastowy klik nic nie zapisuje; po chwili – tak (T5206)', async () => {

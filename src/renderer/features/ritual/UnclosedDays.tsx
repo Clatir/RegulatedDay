@@ -18,7 +18,6 @@ import type { CloseHow } from '@shared/model/events'
 import { logicalMinuteOf } from '@shared/time/day'
 import { weekday } from '@shared/time/zone'
 import { useData } from '../../store/data'
-import { cx } from '../../components/ui'
 import { openDay, skipUnclosed, toast, undoToast, useUi } from '../../store/ui'
 import { sayRefused, useKeyGuard, useReadWaiters, useSettled } from './answerGuard'
 import { DayTime, typedOf, useTypedTime } from './dayTime'
@@ -56,7 +55,7 @@ export function UnclosedDays() {
   const time = useTypedTime()
   // A read that fails keeps the days read before and says so – the section never vanishes quietly (A6-09).
   const [failed, setFailed] = useState(false)
-  // D940 (T5202, T5204): one action at a time for a day, held until the list is read again (the days are counted long – each day's ritual).
+  // D946 (T5202, T5204): one action at a time for a day (a click meanwhile skipped quietly), held until the list is read again (the days are counted long – each day's ritual).
   const waiters = useReadWaiters()
   const guard = useKeyGuard(waiters)
   // T5206: „Zapisz” of a time comes up in place of „Pracowałem do …” – the second click of a double click never writes it (Enter does at once).
@@ -89,7 +88,7 @@ export function UnclosedDays() {
     setEditing(null)
     try {
       const r = await what()
-      // D941, D942: a row or the day already so – grey, never an error.
+      // D947: a row gone – nothing said, the list read again; D942: the day closed already – grey; others red.
       if (!r.ok) sayRefused(r)
     } catch (e) {
       toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
@@ -98,7 +97,7 @@ export function UnclosedDays() {
     setTick((x) => x + 1)
     await read
   }
-  /** An action of the day `date` – one at a time for a day (D940); the toast's „Cofnij” goes by `run`, as before. */
+  /** An action of the day `date` – one at a time for a day (D946); the toast's „Cofnij” goes by `run`, as before. */
   const once = (date: string, what: () => Promise<{ ok: boolean; why: string | null; code?: ResultCode }>) => guard.run(date, () => run(what, true))
   const close = (date: string, how: MorningClose) =>
     once(date, async () => {
@@ -163,10 +162,10 @@ export function UnclosedDays() {
         const end = work && work.kind === 'workEnd' && !work.confirmed ? work : null
         const effect = effectText(d.ritual.asWritten)
         const explainFrom = end?.explain ? atOf(gridOf(d.date), end.explain.from) : null
-        // D940: while an action of the day is saved and the list read again – grey, no clicks.
+        // D946: while an action of the day is saved and the list read again it looks as ever – a click on it is skipped (`aria-busy` only).
         const held = guard.busy.has(d.date)
         return (
-          <div key={d.date} className={cx('flex flex-col gap-1', held && 'pointer-events-none opacity-60')} aria-busy={held || undefined} data-testid={`unclosed-${d.date}`}>
+          <div key={d.date} className="flex flex-col gap-1" aria-busy={held || undefined} data-testid={`unclosed-${d.date}`}>
             <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
               <span className="min-w-[170px] font-medium">{title}</span>
               {end && (

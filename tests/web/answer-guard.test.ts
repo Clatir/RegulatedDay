@@ -5,7 +5,7 @@
  * ended (one begun again meanwhile takes over its waiters). T5206: a press in the same spot right after a key let go is not taken.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DAY_CLOSED_TEXT, guardClock, guardPointer, HOLD_MAX_MS, ITEM_GONE_TEXT, keyGuard, ReadWaiters, ROW_GONE_TEXT, SAME_SPOT_PX, SETTLE_MS, type Spot, TOUCH_SPOT_PX, watchPresses } from '@renderer/features/ritual/answerGuard'
+import { DAY_CLOSED_TEXT, guardClock, guardPointer, HOLD_MAX_MS, ITEM_GONE_TEXT, keyGuard, ReadWaiters, SAME_SPOT_PX, SETTLE_MS, type Spot, TOUCH_SPOT_PX, watchPresses } from '@renderer/features/ritual/answerGuard'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -268,8 +268,7 @@ describe('jedno kliknięcie naraz na klucz (T5202)', () => {
     expect(guardPointer.last).toBeNull()
   })
 
-  it('słowa dymków (D941, D942, D945)', () => {
-    expect(ROW_GONE_TEXT).toBe('Tego wiersza nie ma już na liście – nic nie trzeba robić.')
+  it('słowa dymków (D942, D945; wiersz, którego nie ma – bez dymka, D947)', () => {
     expect(ITEM_GONE_TEXT).toBe('Ta pozycja jest już rozstrzygnięta – nic nie trzeba robić.')
     expect(DAY_CLOSED_TEXT).toBe('Ten dzień jest już zamknięty.')
   })
