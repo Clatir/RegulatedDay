@@ -32,6 +32,11 @@ Czerwony błąd, który czeka na „×”, zostaje. Cofnięcie: nowa decyzja –
 Przed (zrzuty z przeglądu intuicyjności): ![Dwa dymki na telefonie](../przeglad-intuicyjnosci/img/tel-dymki.png)
 ![Komputer: przeciągnięcie bez potwierdzenia](../przeglad-intuicyjnosci/img/pc-przeciaganie.png)
 
+**D981 – pole, które znika razem z błędem.** Pytanie (wyszło w przeglądzie kodu): po zdjęciu czerwonego dymka z D959 okienko zamknięte kliknięciem obok, gdy pole „Koniec” ma złą wartość, zapisywało stare godziny i nic nie mówiło dlaczego.
+Warianty: (a) w tym jednym przypadku jeden czerwony dymek z powodem, znika sam po 6 s; (b) okienko nie zamyka się, dopóki pole jest błędne; (c) cisza.
+Wybrałem **(a)**: (b) blokowałoby zamknięcie (D72), (c) gubi informację. Dotyczy tylko okienka nowego bloku w „Tygodniu” i panelu/szkicu bloku w „Dziś”; usunięty wiersz, „Anuluj” i zmiana ekranu – bez dymka.
+Cofnięcie: nowa decyzja – wyłączenie to jeden przełącznik pola.
+
 D959 (błąd pola tylko pod polem) to decyzja użytkownika z 5.12 – nie wymagała rozstrzygnięcia. Przed: ![Trzy dymki błędu](../przeglad-intuicyjnosci/img/pc-bledy.png)
 
 ## Przebieg paczek
