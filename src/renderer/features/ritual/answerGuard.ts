@@ -9,8 +9,10 @@
  *   (the screen draws `busy`). It holds until the list is read again (`ReadWaiters`), not only until the answer.
  * - `ReadWaiters` / `useReadWaiters` (T5204): a read done again that can be awaited – at most `HOLD_MAX_MS` (T5207).
  * - T5206: once a key is let go the list is new – the row answered goes and the next one moves under the pointer with its buttons in the same
- *   places; a repeated click would answer it quietly. For `SETTLE_MS` after any key is let go the guard begins nothing (no change to the
- *   look). The question of „Zamknij dzień” comes up where its button was: `useSettled` – no click for `SETTLE_MS` after it is shown.
+ *   places; a repeated click would answer it quietly. For `SETTLE_MS` after a key is let go the guard begins nothing pressed in the same spot
+ *   (`SAME_SPOT_PX` each way) as the action let go – only there: a click elsewhere (the next row on purpose) and the keyboard go at once (no
+ *   change to the look). The place is that of the last `pointerdown` in the window, `keydown` makes it none (`watchPresses`). The question of
+ *   „Zamknij dzień” comes up where its button was: `useSettled` – no click for `SETTLE_MS` after it is shown.
  * - `sayRefused`: a refusal with the code `gone` (the row is not there any more) or `closed` (the day is closed) in a grey toast that goes by
  *   itself; any other – as before (red).
  */
@@ -18,13 +20,35 @@ import { useEffect, useState } from 'react'
 import type { ResultCode } from '@shared/engine/timer'
 import { toast } from '../../store/ui'
 
-/** T5206: after a key is let go (and after the question of the close is shown) no click begins anything for this long (ms). */
+/** T5206: after a key is let go no press in the same spot begins anything for this long (ms); the question of the close – after it is shown. */
 export const SETTLE_MS = 400
+/** T5206: „the same spot” – at most this far from the press of the action let go, each way (px). */
+export const SAME_SPOT_PX = 8
 /** T5207: the longest a wait for the list read again holds (ms) – a read that never answers never leaves a row grey for good (D72). */
 export const HOLD_MAX_MS = 5000
 
 /** The clock of the guards (monotonic); tests put their own in its place. */
 export const guardClock = { now: (): number => performance.now() }
+
+/** A point of the window (its `clientX`, `clientY`). */
+export interface Spot {
+  x: number
+  y: number
+}
+
+/** The place of the last press in the window: a `pointerdown` – its point; a `keydown` – none (the keyboard); no press yet – none. */
+export const guardPointer: { last: Spot | null } = { last: null }
+
+let watching = false
+/** Listens to the presses of the window for `guardPointer` – once for the window's life (capture: a handler that stops the event does not hide it). */
+export function watchPresses(): void {
+  if (watching || typeof window === 'undefined') return
+  watching = true
+  window.addEventListener('pointerdown', (e) => void (guardPointer.last = { x: e.clientX, y: e.clientY }), true)
+  window.addEventListener('keydown', () => void (guardPointer.last = null), true)
+}
+
+const sameSpot = (a: Spot | null, b: Spot | null): boolean => a != null && b != null && Math.abs(a.x - b.x) <= SAME_SPOT_PX && Math.abs(a.y - b.y) <= SAME_SPOT_PX
 
 /** D941: a row answered already (a second click, another device). */
 export const ROW_GONE_TEXT = 'Tego wiersza nie ma już na liście – nic nie trzeba robić.'
@@ -33,22 +57,27 @@ export const DAY_CLOSED_TEXT = 'Ten dzień jest już zamknięty.'
 
 export interface KeyGuard {
   /**
-   * The action `fn` for `key` – nothing (answered at once) while another action of the same key runs, or for `SETTLE_MS` after any key was
-   * let go (T5206); the key is let go when `fn` ends, also by throwing.
+   * The action `fn` for `key` – nothing (answered at once) while another action of the same key runs, or when pressed in the same spot as the
+   * action let go last, less than `SETTLE_MS` after (T5206); the key is let go when `fn` ends, also by throwing.
    */
   run(key: string, fn: () => Promise<unknown>): Promise<void>
   busy(key: string): boolean
 }
 
-/** One action at a time for a key (no React); `onChange` hears the keys held after each change; `now` – a monotonic clock in ms. */
-export function keyGuard(onChange?: (held: ReadonlySet<string>) => void, now: () => number = () => guardClock.now()): KeyGuard {
+/**
+ * One action at a time for a key (no React); `onChange` hears the keys held after each change; `now` – a monotonic clock in ms; `where` – the
+ * place of the press that starts an action (null – the keyboard, or none known).
+ */
+export function keyGuard(onChange?: (held: ReadonlySet<string>) => void, now: () => number = () => guardClock.now(), where: () => Spot | null = () => guardPointer.last): KeyGuard {
   const held = new Set<string>()
   let letGo = Number.NEGATIVE_INFINITY
+  let letGoAt: Spot | null = null
   const changed = () => onChange?.(new Set(held))
   return {
     busy: (key) => held.has(key),
     async run(key, fn) {
-      if (held.has(key) || now() - letGo < SETTLE_MS) return
+      const here = where()
+      if (held.has(key) || (now() - letGo < SETTLE_MS && sameSpot(here, letGoAt))) return
       held.add(key)
       changed()
       try {
@@ -56,6 +85,7 @@ export function keyGuard(onChange?: (held: ReadonlySet<string>) => void, now: ()
       } finally {
         held.delete(key)
         letGo = now()
+        letGoAt = here
         changed()
       }
     }
@@ -83,7 +113,10 @@ const NONE: ReadonlySet<string> = new Set()
 /** `busy` – the keys held now, for the screen to draw; `run` – as `keyGuard`, stable for the life of the component. */
 export function useKeyGuard(): { busy: ReadonlySet<string>; run: KeyGuard['run'] } {
   const [busy, setBusy] = useState<ReadonlySet<string>>(NONE)
-  const [guard] = useState(() => keyGuard(setBusy))
+  const [guard] = useState(() => {
+    watchPresses()
+    return keyGuard(setBusy)
+  })
   return { busy, run: guard.run }
 }
 

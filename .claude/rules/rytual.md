@@ -83,6 +83,8 @@ paths:
   `DAY_CLOSED_TEXT`, inne odmowy czerwone jak dotąd. „Cofnij” z dymka rano (`run`) – poza blokadą i bez czekania na odczyt (w `act` testów czekanie
   na efekt wewnątrz wywołania to zakleszczenie). Każda odmowa działań dnia w hubie – `info` „działanie dnia odrzucone: …” (`dayRefusalLine`, T5201;
   wartości od wołającego przez `logValue` – bez znaków sterujących, 120 znaków, powód i `detail` 600 – T5208).
-  T5206: po zwolnieniu dowolnego klucza `keyGuard` przez `SETTLE_MS` (400 ms) nie zaczyna nic (następny wiersz / dzień wskakuje pod kursor), pytanie
-  „N wierszy bez wyboru” nie przyjmuje kliknięcia przez 400 ms od pokazania (`useSettled`); zegar `guardClock` (testy – własny, `later()`).
+  T5206: po zwolnieniu klucza `keyGuard` przez `SETTLE_MS` (400 ms) nie zaczyna akcji naciśniętej w tym samym miejscu (`SAME_SPOT_PX` 8 px w obu
+  osiach) co zwolniona – następny wiersz / dzień wskakuje pod kursor; klik gdzie indziej i klawiatura idą od razu. Miejsce – ostatni `pointerdown` okna
+  (`watchPresses`, capture, raz), `keydown` i brak naciśnięcia = null (idzie); `keyGuard(onChange, now, where)`. Pytanie „N wierszy bez wyboru” nie
+  przyjmuje kliknięcia przez 400 ms od pokazania (`useSettled`); zegar `guardClock`, miejsce `guardPointer` (testy – własne, `later()`, `pressAt`).
   T5207: `ReadWaiters.wait` czeka najwyżej `HOLD_MAX_MS` (5 s) – odczyt, który nie odpowiada, nie trzyma wiersza na stałe (D72).

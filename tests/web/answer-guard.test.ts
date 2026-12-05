@@ -1,10 +1,11 @@
+// @vitest-environment jsdom
 /**
  * T5202, T5204: one click at a time for a key (a row of the ritual, a day of the morning's list) – told at once, without waiting for a render
  * (the second click of a double click comes before it); and a read again that can be awaited – it answers once a read begun after the call
- * ended (one begun again meanwhile takes over its waiters).
+ * ended (one begun again meanwhile takes over its waiters). T5206: a press in the same spot right after a key let go is not taken.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DAY_CLOSED_TEXT, HOLD_MAX_MS, keyGuard, ReadWaiters, ROW_GONE_TEXT, SETTLE_MS } from '@renderer/features/ritual/answerGuard'
+import { DAY_CLOSED_TEXT, guardPointer, HOLD_MAX_MS, keyGuard, ReadWaiters, ROW_GONE_TEXT, SAME_SPOT_PX, SETTLE_MS, watchPresses } from '@renderer/features/ritual/answerGuard'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -23,8 +24,7 @@ const settle = () => new Promise((r) => setTimeout(r, 0))
 describe('jedno kliknięcie naraz na klucz (T5202)', () => {
   it('dwa wywołania tego samego klucza naraz – `fn` raz; inny klucz – oba; po zakończeniu klucz znowu wolny', async () => {
     const seen: string[][] = []
-    let now = 0
-    const guard = keyGuard((held) => seen.push([...held]), () => now)
+    const guard = keyGuard((held) => seen.push([...held]))
     const first = deferred()
     let runs = 0
     const a1 = guard.run('a', () => (runs++, first.promise))
@@ -36,11 +36,9 @@ describe('jedno kliknięcie naraz na klucz (T5202)', () => {
     await b
     expect(guard.busy('b')).toBe(false)
     expect(guard.busy('a')).toBe(true)
-    now += SETTLE_MS
     first.resolve()
     await a1
     expect(guard.busy('a')).toBe(false)
-    now += SETTLE_MS
     await guard.run('a', async () => void runs++)
     expect(runs).toBe(3)
     // What the window draws: taken and let go, each change once.
@@ -56,22 +54,52 @@ describe('jedno kliknięcie naraz na klucz (T5202)', () => {
     expect(guard.busy('a')).toBe(false)
   })
 
-  it('po zwolnieniu klucza przez 400 ms nic nowego się nie zaczyna – także innego klucza (wiersz, który wskoczył pod kursor; T5206)', async () => {
-    expect(SETTLE_MS).toBe(400)
+  it('po zwolnieniu klucza przez 400 ms nie zaczyna się akcja w tym samym miejscu (8 px) – wiersz, który wskoczył pod kursor; inne miejsce i klawiatura – tak (T5206)', async () => {
+    expect([SETTLE_MS, SAME_SPOT_PX]).toEqual([400, 8])
     let now = 1000
-    const guard = keyGuard(undefined, () => now)
+    let at: { x: number; y: number } | null = { x: 100, y: 200 }
+    const guard = keyGuard(undefined, () => now, () => at)
     const did: string[] = []
-    // Nothing let go yet: two keys one after the other – both.
-    await guard.run('a', async () => void did.push('a'))
-    expect(did).toEqual(['a'])
-    // 'a' let go at 1000: the next row's click at 1399 – nothing (answered at once, nothing held).
+    const act = (key: string) => guard.run(key, async () => void did.push(key))
+    // 'a' pressed at (100, 200), let go at 1000.
+    await act('a')
+    // The row that moved under the pointer, clicked again in the same spot (within 8 px each way) at 1399 – nothing, answered at once.
     now = 1399
-    await guard.run('b', async () => void did.push('b'))
+    at = { x: 108, y: 192 }
+    await act('b')
     expect(did).toEqual(['a'])
     expect(guard.busy('b')).toBe(false)
-    now = 1400
-    await guard.run('b', async () => void did.push('b'))
-    expect(did).toEqual(['a', 'b'])
+    // A click elsewhere (9 px aside, or 40 px lower – the next row on purpose) – it goes; let go at 1399 at (100, 240).
+    at = { x: 109, y: 200 }
+    await act('c')
+    at = { x: 100, y: 240 }
+    await act('d')
+    expect(did).toEqual(['a', 'c', 'd'])
+    // The keyboard (no place) – it goes; and after it nothing has a place to compare with.
+    now = 1500
+    at = null
+    await act('e')
+    at = { x: 100, y: 240 }
+    await act('f')
+    expect(did).toEqual(['a', 'c', 'd', 'e', 'f'])
+    // 'f' let go at 1500 at (100, 240): the same spot at 1899 – nothing; at 1900 – it goes.
+    now = 1899
+    await act('g')
+    expect(did).toHaveLength(5)
+    now = 1900
+    await act('g')
+    expect(did).toEqual(['a', 'c', 'd', 'e', 'f', 'g'])
+  })
+
+  it('miejsce naciśnięcia z okna: `pointerdown` – punkt, `keydown` – klawiatura (null); bez żadnego naciśnięcia – null', () => {
+    guardPointer.last = null
+    watchPresses()
+    watchPresses()
+    expect(guardPointer.last).toBeNull()
+    window.dispatchEvent(new MouseEvent('pointerdown', { clientX: 12, clientY: 34 }))
+    expect(guardPointer.last).toEqual({ x: 12, y: 34 })
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    expect(guardPointer.last).toBeNull()
   })
 
   it('słowa dymków (D941, D942)', () => {
