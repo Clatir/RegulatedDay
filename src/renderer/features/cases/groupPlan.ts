@@ -110,7 +110,7 @@ export function planningOfGroup(
       const place = besidePlace(plan, spec, nowMin, blocks.map((b) => b.id))
       // No place beside it: nothing of the group is planned (the write refuses the whole change).
       if (!place) return { blocks: [], pushed: [], after: [...model.ctx.plan], fixedAt: null, beside: { refused: true, root: null, join: [], full: [], same: [] }, spec }
-      block = { ...made, startMin: place.startMin, anchor: null, alongside: place.alongside }
+      block = { ...made, startMin: place.startMin, anchor: null, alongside: place.alongside, besideOf: undefined, besideMin: undefined }
       outcome.root = place.root
       outcome[place.kind].push(r.id)
       // As a block dropped onto another one (D492): no buffer taken.

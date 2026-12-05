@@ -16,7 +16,7 @@ import { DateField } from '../../components/fields'
 import type { GroupView } from '../../store/groupLine'
 import { CostInput, WideCostWarning } from './CostInput'
 import { POOL_COLOR, POOL_NAME } from './energyDraw'
-import { blockMenu, blockMenuTitle, parseBlockKey, type GroupWhere, type MenuBlock, type MenuCtx } from './groupMenu'
+import { blockMenu, blockMenuTitle, parseBlockKey, type BlockMenuOn, type GroupWhere, type MenuBlock, type MenuCtx } from './groupMenu'
 import { runBlockGroup } from './groupRun'
 import { nextWeeks } from '../calendar/dayQuick'
 import { copyFromKeys, sourceWeekOf } from '../week/weekCopy'
@@ -56,7 +56,8 @@ export function BlockGroupMenu({
   saveAs,
   copyWeeks,
   sources,
-  onPickMode
+  onPickMode,
+  parallel
 }: {
   view: GroupView
   menu: { ids: readonly string[]; at: { x: number; y: number } } | null
@@ -77,6 +78,8 @@ export function BlockGroupMenu({
   sources?: (ids: readonly string[]) => readonly SourceBlock[]
   /** The phone (TEL6): „Zaznacz” in the menu (after „Start” / „Usuń”, D869) – the screen's pick mode (a tap selects); left out – no such entry (a computer, the mode on already). */
   onPickMode?: () => void
+  /** D953 a: „Dodaj blok równolegle” of a block alone (`BlockMenuOn.parallel`) – „Dziś”; left out – no such entry. */
+  parallel?: BlockMenuOn['parallel']
 }) {
   const [window, setWindow] = useState<Window | null>(null)
   // D657 (przegląd 2, uwaga 3): one write of the sources at a time – the entry is off („Zapisuję…”) until it is over.
@@ -117,6 +120,7 @@ export function BlockGroupMenu({
                 }
               : {}),
             ...(onPickMode ? { pick: onPickMode } : {}),
+            ...(parallel ? { parallel } : {}),
             ...(saveAs ? { saveAs: saveAsEntry(saveAsSource(view, menu.ids, where), (open) => setWindow({ kind: 'save', open })) } : {}),
             ...(sources && (view === 'today' || view === 'week') ? { sources: sourcesEntry(view, sources(menu.ids), savingSources, runSources) } : {}),
             ...(copyWeeks
@@ -131,7 +135,7 @@ export function BlockGroupMenu({
           })
         : [],
     // `where` by its value (`whereKey`): a screen may make the object anew at a render.
-    [menu, view, whereKey, ctx, blocksOf, saveAs, copyWeeks, sources, savingSources, onPickMode]
+    [menu, view, whereKey, ctx, blocksOf, saveAs, copyWeeks, sources, savingSources, onPickMode, parallel]
   )
   return (
     <>

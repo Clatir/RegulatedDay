@@ -140,11 +140,13 @@ export function forecast(inp: ForecastInput): Forecast {
   }
   // The first block gone (cancelled or parked before its start, over already): the group stays together (D497) – its first block
   // not begun stands for it, the others beside that one.
+  // D965 (T5282): of blocks with starts of their own (D963) the one that starts first – the others keep their starts after it.
   for (const [rootId, list] of [...beside]) {
     const s = status(byId.get(rootId)!)
     if ((s !== 'gone' && s !== 'ended') || list.length < 2) continue
+    const sorted = [...list].sort((a, b) => (a.besideMin ?? 0) - (b.besideMin ?? 0))
     beside.delete(rootId)
-    beside.set(list[0]!.id, list.slice(1))
+    beside.set(sorted[0]!.id, sorted.slice(1))
   }
   const grouped = new Set<string>()
   for (const [rootId, list] of beside) if (rootPlaced(byId.get(rootId)!)) for (const b of list) grouped.add(b.id)
@@ -156,12 +158,17 @@ export function forecast(inp: ForecastInput): Forecast {
   const putBeside = (root: Placed): Placed[] => {
     let front = !root.bg
     const out: Placed[] = []
+    // D963, D965 (T5281): where the group starts – its first block's start (one running: where it began), each block of it that many minutes
+    // after it as it starts after that block in the plan (a block standing for a first block gone: less its own offset).
+    const base = root.running ? Math.min(root.due, root.from) : root.from
+    const lead = root.block.besideMin ?? 0
     for (const b of beside.get(root.block.id) ?? []) {
       if (!grouped.has(b.id)) continue
+      const off = Math.max(0, (b.besideMin ?? 0) - lead)
       // A fixed or waiting block of the group keeps its own window (T1261): a fixed one at its start (from now at the
       // earliest), gone once the window passed; a session from its start or now, gone after its window (D192).
-      let from = root.from
-      let to = root.from + b.durationMin
+      let from = off > 0 ? Math.max(m, base + off) : root.from
+      let to = from + b.durationMin
       if ((b.fixed || b.waits) && b.start != null) {
         const end = b.start + b.durationMin
         if (m >= end) {
@@ -174,7 +181,7 @@ export function forecast(inp: ForecastInput): Forecast {
       }
       const bg = front || b.bg
       if (!bg) front = true
-      const p: Placed = { block: b, from, to, bg, due: root.due, running: false }
+      const p: Placed = { block: b, from, to, bg, due: root.due + off, running: false }
       put(p)
       if (!b.bg) out.push(p)
     }

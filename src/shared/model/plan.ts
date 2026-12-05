@@ -172,6 +172,14 @@ export interface PlanBlock {
    */
   alongside: string | null
   /**
+   * D963, D965 (T5280): a block beside another with a start of its own inside it – it starts `besideMin` minutes after its group's first block
+   * and goes with it (moved, late). Counts only while `besideOf` names the block `alongside` names (`besideMinOf`): a change of `alongside`
+   * by a version that does not know the two fields (or forgot them) leaves a pair that no longer counts – the block starts with its group, as
+   * before D963. Both left out – it starts with its group (the default). A version that does not know them keeps them in the file.
+   */
+  besideOf?: string
+  besideMin?: number
+  /**
    * A template's session (D511, D515): „według czasu” and the answers of the weekdays – a block of a category of sessions
    * with it is the day's session; null (or left out – a block made before D511, a day's block) – none. A version that does
    * not know the field keeps it in the file and shows the block as an ordinary fixed block of its category on every day of
@@ -494,6 +502,8 @@ export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'):
     movedFrom: isIsoDate(v.movedFrom) ? v.movedFrom : null,
     byVariant: v.byVariant === true,
     alongside: typeof v.alongside === 'string' && v.alongside && v.alongside !== v.id ? v.alongside : null,
+    // D963 (T5280): only a pair that counts is read (its block beside the one it names, at a minute of the day after it) – else none.
+    ...besideFrom(v),
     ...(typeof v.noEnergy === 'boolean' ? { noEnergy: v.noEnergy } : {}),
     ...(regenAfterFrom(v.regenAfter) ? { regenAfter: regenAfterFrom(v.regenAfter)! } : {}),
     // Only a template's session has the field (D511): no block else gets a new field in its file.
@@ -503,6 +513,39 @@ export function planBlockFrom(v: unknown, origin: PlanBlock['origin'] = 'user'):
     ...(origin === 'template' ? withCostsFrom(costsFromOf(v.costsFrom, v.categoryId, variantId)) : {}),
     ...(origin === 'template' ? withDurationFrom(durationFromOf(v.durationFrom)) : {})
   }
+}
+
+/** The longest offset of a block beside another (D963): within the logical day. */
+export const BESIDE_MAX_MIN = PLAN_MAX - PLAN_MIN
+
+type Beside = Pick<PlanBlock, 'alongside' | 'besideOf' | 'besideMin'>
+
+/** D963 (T5280): the pair of a block beside another with a start of its own as a file holds it – only one that counts (`besideMinOf`), else none. */
+function besideFrom(v: Record<string, unknown>): Pick<PlanBlock, 'besideOf' | 'besideMin'> {
+  const min = intIn(v.besideMin, 1, BESIDE_MAX_MIN)
+  return typeof v.besideOf === 'string' && v.besideOf && v.besideOf === v.alongside && v.besideOf !== v.id && min != null ? { besideOf: v.besideOf, besideMin: min } : {}
+}
+
+/**
+ * D963, D965 (T5280): how many minutes after the start of the block it stands beside (`alongside`) this block starts – its own offset as
+ * written; 0 – with it (no pair, or a pair of another block: `alongside` changed since). The group's rule (the first block of the group,
+ * a block standing for one gone) – `engine/parallel.ts` `besideOffset`.
+ */
+export const besideMinOf = (b: Beside): number => (b.alongside != null && b.besideOf === b.alongside && (b.besideMin ?? 0) > 0 ? b.besideMin! : 0)
+
+/** The fields of a block beside `root` that starts `min` minutes after it (D963) – 0: with it (the pair goes). */
+export const besideAt = (root: string, min: number): Beside => (min > 0 ? { alongside: root, besideOf: root, besideMin: min } : { alongside: root, besideOf: undefined, besideMin: undefined })
+
+/**
+ * A block's pair as written (T5280): one that counts stays, one that does not goes from the raw block (a block that left its group, joined
+ * another) – a version that does not know the fields keeps them as they are.
+ */
+export function besideJson(out: Record<string, unknown>, b: Beside): Record<string, unknown> {
+  const min = besideMinOf(b)
+  if (min > 0) return { ...out, besideOf: b.besideOf, besideMin: min }
+  if (!('besideOf' in out) && !('besideMin' in out)) return out
+  const { besideOf: _of, besideMin: _min, ...rest } = out
+  return rest
 }
 
 const withSession = (session: BlockSession | null): { session?: BlockSession } => (session ? { session } : {})

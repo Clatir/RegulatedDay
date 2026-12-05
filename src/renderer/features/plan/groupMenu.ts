@@ -161,6 +161,32 @@ export interface BlockMenuOn {
   pause?: (id: string) => void
   /** D714: „Wznów” of a paused block (`MenuCtx.now.resumable`). */
   resume?: (id: string) => void
+  /**
+   * D953 a: „Dodaj blok równolegle” of a block alone – `add` opens a new block's draft in its group (as a block dropped onto it, D492); `why` – the
+   * reason it is off (nothing may stand beside that block), else undefined. Left out – no entry (a screen without drafts there).
+   */
+  parallel?: { add: (id: string) => void; why: (id: string) => string | undefined }
+}
+
+/** D953 a: the entry of the menu that adds a block beside the block (in its parallel group). */
+export const PARALLEL_LABEL = 'Dodaj blok równolegle'
+/** D953 a: why „Dodaj blok równolegle” is off – the block is past, ended or taken off the plan (as „Zaplanuj…” beside it, D694). */
+export const PARALLEL_OFF_TEXT = 'Obok tego bloku nic już nie stanie – minął albo jest zdjęty z planu'
+/** D967: the grey line under „Odwołaj” – what happens with the block, in one sentence. */
+export const CANCEL_NOTE = 'Blok zniknie z planu dnia – nie odbędzie się'
+/** D967: the grey line under „Zaparkuj” – the block waits in „Zaparkowane” of the day's panel. */
+export const PARK_NOTE = 'Blok czeka w „Zaparkowanych” – przeniesiesz go na inny dzień'
+
+/**
+ * D966: the main action of a block's panel on the phone (its sheet's footer) – the menu's, by the same conditions and words: „Skończyłem: <nazwa>”
+ * of a running block (in front or behind), „Wznów” of one paused the bar would resume, „Start” of one not begun today; null – none.
+ */
+export function blockMainAction(now: MenuNow | undefined, id: string): { kind: 'finish' | 'resume' | 'start'; label: string } | null {
+  const running = now?.running.get(id)
+  if (running != null) return { kind: 'finish', label: finishedLabel(shortTitle(running, FINISH_NAME_CHARS)) }
+  if (now?.resumable?.has(id)) return { kind: 'resume', label: RESUME_LABEL }
+  if (now?.startable?.has(id)) return { kind: 'start', label: START_LABEL }
+  return null
 }
 
 /** The entry of D657 (T3094) – right after „Koszt…”. */
@@ -237,7 +263,9 @@ const checked = (values: boolean[]): { check?: 'all' | 'some' } => {
  * on), „Przenieś na dzień…”, „Odwołaj”, „Zaparkuj”, „Skopiuj do tygodni…” (N16 – only with `on.copyWeeks`), „Zapisz koszty na stałe w źródłach” (D657 – right after
  * „Koszt…”, only with `on.sources`), „Zapisz jako szablon…” and „Zapisz jako rutynę…”
  * (N15 – where the screen gives `on.saveAs`) – a template has no rest of the day, cancelling, parking nor move to a day. Nothing is forbidden (D72): the blocks a change does not concern are left by it and counted in the line.
- * At the top (D869, replaces D528's place of „Usuń”): „Start” of a block alone not begun today (`ctx.now.startable` with `on.start`) and „Usuń”, then the phone's „Zaznacz” (`on.pick`).
+ * At the top (D869): „Start” of a block alone not begun today (`ctx.now.startable` with `on.start`) and „Dodaj blok równolegle” (D953 a, `on.parallel`), then the
+ * phone's „Zaznacz” (`on.pick`); „Usuń” – the last entry, after a line, in the colour of a warning (D967, replaces D869's place of it); under „Odwołaj” and
+ * „Zaparkuj” a grey line says what happens with the block (`note`).
  * Today's „Dziś” (`ctx.now` with `on.finish` / `on.happened`, 1.39.0) begins it with what the moment asks: „Skończyłem: <nazwa>” on a running tile
  * alone – in front or behind (D669, D675) – with „Zakończ o…” (D700: a field of an hour from its start to now in its submenu), and „Odbył się wg planu”
  * for the selected blocks gone by not begun (D670, D674).
@@ -346,8 +374,9 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
         ? { label: 'Przesuń resztę dnia o…', disabled: restWhy, testId: 'block-menu-rest' }
         : { label: 'Przesuń resztę dnia o…', testId: 'block-menu-rest', submenu: [shiftBy('shiftRest', 1, 'Później o…', 'block-menu-rest-later'), shiftBy('shiftRest', -1, 'Wcześniej o…', 'block-menu-rest-earlier')] },
       moveWhy ? { label: 'Przenieś na dzień…', disabled: moveWhy, testId: 'block-menu-moveto' } : { label: 'Przenieś na dzień…', onPick: on.moveTo, testId: 'block-menu-moveto' },
-      dayWhy ? { label: 'Odwołaj', disabled: dayWhy, testId: 'block-menu-cancel' } : { label: 'Odwołaj', onPick: () => on.action({ kind: 'cancel' }), testId: 'block-menu-cancel' },
-      parkWhy ? { label: 'Zaparkuj', disabled: parkWhy, testId: 'block-menu-park' } : { label: 'Zaparkuj', onPick: () => on.action({ kind: 'park' }), testId: 'block-menu-park' }
+      // D967: a grey line under each – what happens with the block (a disabled one shows its reason there instead).
+      dayWhy ? { label: 'Odwołaj', disabled: dayWhy, note: CANCEL_NOTE, testId: 'block-menu-cancel' } : { label: 'Odwołaj', note: CANCEL_NOTE, onPick: () => on.action({ kind: 'cancel' }), testId: 'block-menu-cancel' },
+      parkWhy ? { label: 'Zaparkuj', disabled: parkWhy, note: PARK_NOTE, testId: 'block-menu-park' } : { label: 'Zaparkuj', note: PARK_NOTE, onPick: () => on.action({ kind: 'park' }), testId: 'block-menu-park' }
     )
   }
   // N16 (D634): the copy of the selected blocks to other weeks – only where the screen gives it (the columns of „Tydzień” and „3 dni”); never disabled (D72), the line says what was not copied.
@@ -358,15 +387,20 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
     const entry = (kind: 'template' | 'routine', label: string, testId: string): MenuEntry => (save.why ? { label, disabled: save.why, testId } : { label, onPick: () => save.pick(kind), testId })
     entries.push({ kind: 'separator' }, entry('template', 'Zapisz jako szablon…', 'block-menu-save-template'), entry('routine', 'Zapisz jako rutynę…', 'block-menu-save-routine'))
   }
-  // D869 (T4645) – at the top: „Start” of a block alone not begun (today's „Dziś”) and „Usuń” – the block's panel's actions, reached without a scroll (the phone's
-  // sheet of the menu); then the phone's „Zaznacz”, then what the moment asks. None of them has the focus of a menu just opened (T4653): the right button or
-  // Shift+F10 and Enter on a computer never removes nor starts – it stands where it stood before D869.
+  // D869 (T4645) – at the top: „Start” of a block alone not begun (today's „Dziś”), reached without a scroll (the phone's sheet of the menu), right under it
+  // D953 a's „Dodaj blok równolegle” (on top without „Start”); then the phone's „Zaznacz”, then what the moment asks. D967 (T5290): „Usuń” – the last entry,
+  // after a line, in the colour of a warning. None of the top ones nor „Usuń” has the focus of a menu just opened (T4653): the right button or Shift+F10
+  // and Enter on a computer never removes nor starts – it stands where it stood before D869.
   const top: MenuEntry[] = []
   const lone = blocks.length === 1 ? blocks[0]!.id : null
   const start = on.start
   if (lone != null && start && ctx.now?.startable?.has(lone) && !ctx.now.resumable?.has(lone)) top.push({ label: START_LABEL, onPick: () => start(lone), skipFocus: true, testId: 'block-menu-start' })
-  top.push({ label: 'Usuń', onPick: () => on.action({ kind: 'remove' }), skipFocus: true, testId: 'block-menu-remove' })
-  if (on.pick) top.push({ kind: 'separator' }, { label: PICK_LABEL, onPick: on.pick, skipFocus: true, testId: 'block-menu-pick' })
+  const parallel = on.parallel
+  if (lone != null && parallel) {
+    const why = parallel.why(lone)
+    top.push(why ? { label: PARALLEL_LABEL, disabled: why, skipFocus: true, testId: 'block-menu-parallel' } : { label: PARALLEL_LABEL, onPick: () => parallel.add(lone), skipFocus: true, testId: 'block-menu-parallel' })
+  }
+  const pick: MenuEntry[] = on.pick ? [{ label: PICK_LABEL, onPick: on.pick, skipFocus: true, testId: 'block-menu-pick' }] : []
   // D669, D670, D675 – then: what today's block is for now. „Skończyłem: <nazwa>” on a running tile alone (in front or behind); „Odbył się wg planu” for those of the
   // selected gone by not begun (the others are left – never off with a reason: an entry of today's moment, not of every block).
   const now = ctx.now
@@ -390,7 +424,8 @@ export function blockMenu(blocks: readonly MenuBlock[], ctx: MenuCtx, on: BlockM
   const past = now ? ids.filter((id) => now.past.has(id)) : []
   const happened = on.happened
   if (past.length && happened) first.push({ label: HAPPENED_LABEL, onPick: () => happened(past), testId: 'block-menu-happened' })
-  return [...top, { kind: 'separator' }, ...(first.length ? [...first, { kind: 'separator' } as MenuEntry] : []), ...entries]
+  const remove: MenuEntry = { label: 'Usuń', onPick: () => on.action({ kind: 'remove' }), danger: true, skipFocus: true, testId: 'block-menu-remove' }
+  return [...[top, pick, first, entries].filter((g) => g.length).flatMap((g, i) => (i ? [{ kind: 'separator' } as MenuEntry, ...g] : g)), { kind: 'separator' }, remove]
 }
 
 /** The line over a selection of blocks (D527): „Zaznaczone: 4 · 3 h 20 min · energia −18 G · …” – null for fewer than two. `energy` – the module is on. */

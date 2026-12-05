@@ -26,7 +26,7 @@ import { energyNow, type EnergyState } from '@shared/engine/energy'
 import { cheapestSwap, energyOrderVariant, lowestEnergy, reserveWarned, type CheapestSwap } from '@shared/engine/energyOrder'
 import type { Variant } from '@shared/engine/variants'
 import { nameById, type Names } from '@shared/blockName'
-import { dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
+import { besideMinOf, dayFileFrom, type DayFile, type PlanBlock } from '@shared/model/plan'
 import { countLabel, logicalClock, plDate, plDateWithWeekday, plural } from '@shared/format'
 import { keptText } from '@shared/groupText'
 import type { DaySnapshot } from '@shared/model/events'
@@ -109,8 +109,9 @@ export function withPushed(raw: RawRecord, date: string, change: (raw: RawRecord
 const PLAN_FIELDS = ['startMin', 'durationMin', 'anchor', 'fixed', 'categoryId', 'variantId', 'background', 'alongside'] as const
 
 /** A plan by what the forecast lays it by – every block's id and `PLAN_FIELDS`, in the order of the ids (T2927). */
+// D963 (T5280): a start of its own beside another block too – the offset that counts (`besideMinOf`), 0 as none.
 const planKey = (plan: readonly PlanBlock[]): string =>
-  JSON.stringify([...plan].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map((b) => [b.id, ...PLAN_FIELDS.map((k) => b[k] ?? null)]))
+  JSON.stringify([...plan].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map((b) => [b.id, ...PLAN_FIELDS.map((k) => b[k] ?? null), besideMinOf(b) || null]))
 
 /** What a save counted on the window's plan finds in the day's file in its turn (T2927). */
 export type PlanStanding = 'stands' | 'already' | 'changed'

@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MenuEntry } from '@renderer/components/ContextMenu'
-import { blockKey, blockMenu, blockMenuTitle, blockSummary, byStart, parseBlockKey, removeBlocksTarget, weekOrder, type BlockMenuOn, type GroupAction, type MenuBlock, type MenuCtx } from '@renderer/features/plan/groupMenu'
+import { blockKey, blockMainAction, blockMenu, blockMenuTitle, blockSummary, byStart, CANCEL_NOTE, PARK_NOTE, parseBlockKey, removeBlocksTarget, weekOrder, type BlockMenuOn, type GroupAction, type MenuBlock, type MenuCtx } from '@renderer/features/plan/groupMenu'
 import { commonCosts } from '@renderer/features/plan/BlockGroupMenu'
 import { restLeftIn, stateOfWeek } from '@renderer/features/week/weekSelect'
 import { horizonDay, type HorizonBlock } from '@shared/engine/week'
@@ -80,8 +80,8 @@ describe('„Dziś”: „Skończyłem: <nazwa>” i „Odbył się wg planu” 
   it('trwający kafelek z przodu (sam): „Skończyłem: <nazwa>” na początku menu – woła `finish` z jego id', () => {
     const finished: string[] = []
     const entries = blockMenu([b('a', { state: 'begun' })], { ...CTX, now: NOW }, { ...ON, finish: (id) => void finished.push(id), happened: () => undefined })
-    // D869: „Usuń” on top, then the moment's entries.
-    expect(labels(entries).slice(0, 5)).toEqual(['Usuń', '—', 'Skończyłem: Pisanie', '—', 'Podkategoria'])
+    // D967: the moment's entries first („Usuń” at the end, after a line).
+    expect(labels(entries).slice(0, 3)).toEqual(['Skończyłem: Pisanie', '—', 'Podkategoria'])
     item(entries, 'block-menu-finish').onPick!()
     expect(finished).toEqual(['a'])
     // With others selected, or another block: none.
@@ -92,7 +92,7 @@ describe('„Dziś”: „Skończyłem: <nazwa>” i „Odbył się wg planu” 
   it('D675: kafelek bloku biegnącego w tle – też „Skończyłem: <nazwa>” (kończy ten blok)', () => {
     const finished: string[] = []
     const entries = blockMenu([b('t', { state: 'begun' })], { ...CTX, now: NOW }, { ...ON, finish: (id) => void finished.push(id) })
-    expect(labels(entries)[2]).toBe('Skończyłem: Pranie')
+    expect(labels(entries)[0]).toBe('Skończyłem: Pranie')
     item(entries, 'block-menu-finish').onPick!()
     expect(finished).toEqual(['t'])
   })
@@ -101,7 +101,7 @@ describe('„Dziś”: „Skończyłem: <nazwa>” i „Odbył się wg planu” 
     const asked: string[][] = []
     const on = { ...ON, happened: (ids: string[]) => void asked.push(ids) }
     const entries = blockMenu([b('p1', { state: 'past' }), b('x'), b('p2', { state: 'past' })], { ...CTX, now: NOW }, on)
-    expect(labels(entries).slice(0, 4)).toEqual(['Usuń', '—', 'Odbył się wg planu', '—'])
+    expect(labels(entries).slice(0, 2)).toEqual(['Odbył się wg planu', '—'])
     item(entries, 'block-menu-happened').onPick!()
     expect(asked).toEqual([['p1', 'p2']])
     expect(find(blockMenu([b('x')], { ...CTX, now: NOW }, on), 'block-menu-happened')).toBeUndefined()
@@ -127,7 +127,7 @@ describe('„Dziś”: „Skończyłem: <nazwa>” i „Odbył się wg planu” 
       const entries = blockMenu([b('a', { state: 'begun' })], ctx, on)
       expect(find(entries, 'block-menu-finish')).toBeUndefined()
       expect(find(blockMenu([b('p1', { state: 'past' })], ctx, on), 'block-menu-happened')).toBeUndefined()
-      expect(labels(entries).slice(0, 3)).toEqual(['Usuń', '—', 'Podkategoria'])
+      expect(labels(entries)[0]).toBe('Podkategoria')
     }
   })
 })
@@ -371,19 +371,20 @@ describe('D714: „Pauza” / „Wznów” w menu kafelka (jeden zaznaczony)', (
   })
 })
 
-describe('D869: „Start” i „Usuń” na górze menu (menu wspólne – telefon i komputer)', () => {
+describe('D869, D967: „Start” na górze, „Usuń” na końcu menu po kresce (menu wspólne – telefon i komputer)', () => {
   const labels = (entries: readonly MenuEntry[]) => entries.map((e) => (e.kind === 'separator' ? '—' : e.label))
   const NOW = { running: new Map<string, string>(), past: new Set<string>(), resumable: new Set(['z']), startable: new Set(['a', 'z']) }
 
-  it('blok niezaczęty sam: „Start”, „Usuń”, potem reszta; „Start” woła `start` z jego id', () => {
+  it('blok niezaczęty sam: „Start”, potem reszta, „Usuń” ostatni po kresce; „Start” woła `start` z jego id', () => {
     const started: string[] = []
     const entries = blockMenu([b('a')], { ...CTX, now: NOW }, { ...ON, start: (id) => void started.push(id) })
-    expect(labels(entries).slice(0, 4)).toEqual(['Start', 'Usuń', '—', 'Podkategoria'])
+    expect(labels(entries).slice(0, 3)).toEqual(['Start', '—', 'Podkategoria'])
     item(entries, 'block-menu-start').onPick!()
     expect(started).toEqual(['a'])
-    // „Usuń” only once – no more at the end.
+    // „Usuń” only once – the last entry, after a line, in the colour of a warning.
     expect(labels(entries).filter((l) => l === 'Usuń')).toHaveLength(1)
-    expect(labels(entries).at(-1)).not.toBe('Usuń')
+    expect(labels(entries).slice(-2)).toEqual(['—', 'Usuń'])
+    expect((item(entries, 'block-menu-remove') as { danger?: boolean }).danger).toBe(true)
   })
 
   it('bez „Start”: kilka bloków, blok spoza `startable`, zapauzowany (ma „Wznów”, D714), bez `now` albo `start`', () => {
@@ -393,8 +394,10 @@ describe('D869: „Start” i „Usuń” na górze menu (menu wspólne – tele
     expect(find(blockMenu([b('z', { state: 'begun' })], { ...CTX, now: NOW }, { ...on, resume: () => undefined }), 'block-menu-start')).toBeUndefined()
     expect(find(blockMenu([b('a')], CTX, on), 'block-menu-start')).toBeUndefined()
     expect(find(blockMenu([b('a')], { ...CTX, now: NOW }, ON), 'block-menu-start')).toBeUndefined()
-    // „Usuń” stays on top everywhere – a template too.
-    expect(labels(blockMenu([b('a')], { ...CTX, template: true }, ON)).slice(0, 2)).toEqual(['Usuń', '—'])
+    // „Usuń” at the end everywhere – a template too; nothing on top – the menu begins with its first entry (no line).
+    const t = labels(blockMenu([b('a')], { ...CTX, template: true }, ON))
+    expect(t[0]).toBe('Podkategoria')
+    expect(t.slice(-2)).toEqual(['—', 'Usuń'])
   })
 
   it('na komputerze klawisz menu / prawy przycisk i Enter nie usuwa ani nie startuje: „Start”, „Usuń” i „Zaznacz” bez fokusu na otwarcie (przegląd TELN3)', () => {
@@ -403,8 +406,75 @@ describe('D869: „Start” i „Usuń” na górze menu (menu wspólne – tele
     expect(entries.filter((e) => e.kind !== 'separator' && e.kind !== 'field' && e.skipFocus).length).toBe(3)
   })
 
-  it('telefon: „Zaznacz” zaraz po „Start” / „Usuń”', () => {
+  it('telefon: „Zaznacz” zaraz po „Start”', () => {
     const entries = blockMenu([b('a')], { ...CTX, now: NOW }, { ...ON, start: () => undefined, pick: () => undefined })
-    expect(labels(entries).slice(0, 6)).toEqual(['Start', 'Usuń', '—', 'Zaznacz', '—', 'Podkategoria'])
+    expect(labels(entries).slice(0, 4)).toEqual(['Start', '—', 'Zaznacz', '—'])
+    expect(labels(blockMenu([b('x')], { ...CTX, now: NOW }, { ...ON, pick: () => undefined })).slice(0, 3)).toEqual(['Zaznacz', '—', 'Podkategoria'])
+  })
+})
+
+describe('D953 a: „Dodaj blok równolegle” zaraz pod „Start”', () => {
+  const labels = (entries: readonly MenuEntry[]) => entries.map((e) => (e.kind === 'separator' ? '—' : e.label))
+  const NOW = { running: new Map<string, string>(), past: new Set<string>(), startable: new Set(['a']) }
+  const added: string[] = []
+  afterEach(() => void (added.length = 0))
+  const parallel = { add: (id: string) => void added.push(id), why: (id: string) => (id === 'gone' ? 'nie' : undefined) }
+
+  it('pod „Start” (blok niezaczęty sam), „Zaznacz” dalej; wybór woła `add` z id bloku; bez fokusu na otwarcie', () => {
+    const entries = blockMenu([b('a')], { ...CTX, now: NOW }, { ...ON, start: () => undefined, pick: () => undefined, parallel })
+    expect(labels(entries).slice(0, 5)).toEqual(['Start', 'Dodaj blok równolegle', '—', 'Zaznacz', '—'])
+    const e = item(entries, 'block-menu-parallel')
+    expect((e as { skipFocus?: boolean }).skipFocus).toBe(true)
+    e.onPick!()
+    expect(added).toEqual(['a'])
+  })
+
+  it('bez „Start” – na górze, w tym samym miejscu; kilka bloków albo bez `parallel` – brak pozycji', () => {
+    expect(labels(blockMenu([b('x', { state: 'begun' })], { ...CTX, now: NOW }, { ...ON, parallel })).slice(0, 3)).toEqual(['Dodaj blok równolegle', '—', 'Podkategoria'])
+    expect(find(blockMenu([b('a'), b('x')], { ...CTX, now: NOW }, { ...ON, parallel }), 'block-menu-parallel')).toBeUndefined()
+    expect(find(blockMenu([b('a')], { ...CTX, now: NOW }, ON), 'block-menu-parallel')).toBeUndefined()
+  })
+
+  it('blok, obok którego nic nie stanie: pozycja wyłączona z powodem (D72 – nic nie znika bez słowa)', () => {
+    const e = item(blockMenu([b('gone', { state: 'past' })], CTX, { ...ON, parallel }), 'block-menu-parallel')
+    expect(e.disabled).toBe('nie')
+    expect(e.onPick).toBeUndefined()
+  })
+})
+
+describe('D967: pod „Odwołaj” i „Zaparkuj” szara linijka – co stanie się z blokiem', () => {
+  it('obie pozycje mają zdanie opisu; „Usuń” nie', () => {
+    const m = blockMenu([b('a')], CTX, ON)
+    const cancel = item(m, 'block-menu-cancel') as { note?: string }
+    const park = item(m, 'block-menu-park') as { note?: string }
+    expect(cancel.note).toBe(CANCEL_NOTE)
+    expect(park.note).toBe(PARK_NOTE)
+    expect(cancel.note).not.toBe(park.note)
+    expect((item(m, 'block-menu-remove') as { note?: string }).note).toBeUndefined()
+    // Disabled: the reason, the note stays the entry's own (the screens show the reason in its place).
+    const off = blockMenu([b('a', { state: 'past' })], CTX, ON)
+    expect(item(off, 'block-menu-cancel').disabled).toBe('Wszystkie wybrane bloki już minęły')
+  })
+})
+
+describe('D966: czynność główna stopki panelu bloku na telefonie – te same etykiety i warunki co w menu', () => {
+  const NOW = { running: new Map([['a', 'Pisanie raportu']]), past: new Set<string>(), resumable: new Set(['z']), startable: new Set(['s', 'z']) }
+  const ON_ALL = { ...ON, start: () => undefined, resume: () => undefined, finish: () => undefined }
+
+  it('biegnący – „Skończyłem: <nazwa>”, zapauzowany do wznowienia – „Wznów”, niezaczęty – „Start”, inny – nic', () => {
+    expect(blockMainAction(NOW, 'a')).toEqual({ kind: 'finish', label: 'Skończyłem: Pisanie raportu' })
+    expect(blockMainAction(NOW, 'z')).toEqual({ kind: 'resume', label: 'Wznów' })
+    expect(blockMainAction(NOW, 's')).toEqual({ kind: 'start', label: 'Start' })
+    expect(blockMainAction(NOW, 'x')).toBeNull()
+    expect(blockMainAction(undefined, 'a')).toBeNull()
+  })
+
+  it('zgodnie z menu tego bloku: ta sama pozycja i ta sama etykieta', () => {
+    const ids: Record<string, string> = { finish: 'block-menu-finish', resume: 'block-menu-resume', start: 'block-menu-start' }
+    for (const id of ['a', 's', 'z']) {
+      const main = blockMainAction(NOW, id)!
+      const entry = item(blockMenu([b(id, { state: id === 's' ? 'open' : 'begun' })], { ...CTX, now: NOW }, ON_ALL), ids[main.kind]!)
+      expect(entry.label, id).toBe(main.label)
+    }
   })
 })

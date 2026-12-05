@@ -15,7 +15,7 @@ import { addDays } from '../time/zone'
 import { dayPlan } from './createDay'
 import type { BlockFact } from './facts'
 import { axisStartsOf, followsMoving, groupPush, judgeGroup, pushedPlan, shiftedDay, shiftedPlan, withPushedStarts, type GroupDay, type GroupSkip } from './groupEdit'
-import { groupRootOf } from './parallel'
+import { besideCopy, groupRootOf } from './parallel'
 import { overlapAfter, type Overlap } from './rigid'
 import { moveGroup, moveSource, moveTarget, onlySelected, stayRuleOf, type StayRule } from './planEdit'
 import { drawnMoves, withBlock, type PushedBlock } from './pushApart'
@@ -344,7 +344,9 @@ interface CopiedPlan {
  */
 function copiedPlan(day: GroupDay | undefined, t: string, made: ReadonlyArray<{ date: string; copy: PlanBlock; of: PlanBlock }>, plans: ReadonlyMap<string, ReadonlyMap<string, PlanBlock>>, _originals: ReadonlySet<string>, today: string, _onUnsettled?: () => void): CopiedPlan {
   const heads = copyHeads(made.map((c) => ({ key: `${c.date}|${groupRootOf(plans.get(c.date)!, c.of.id) ?? c.of.id}`, of: `${c.date}|${c.of.id}`, copy: c.copy.id })))
-  const copies = made.map((c) => (heads.has(c.copy.id) ? { ...c.copy, alongside: heads.get(c.copy.id)! } : c.copy))
+  const byCopy = new Map(made.map((c) => [c.copy.id, c.copy]))
+  // D963 (T5286): a copy with its own start after the copy of its group's block keeps it.
+  const copies = made.map((c) => (heads.has(c.copy.id) ? besideCopy(c.copy, byCopy.get(heads.get(c.copy.id)!) ?? { id: heads.get(c.copy.id)!, startMin: null }) : c.copy))
   const plan = copies.reduce((p, c) => withBlock(p, c), [...(day?.ctx.plan ?? [])])
   // D708, as the paste of D707: the copies stand at their hours – nothing pushed apart (what they lie on is said).
   const overlap = day && t >= today ? overlapAfter(day.ctx, day.state, plan, new Set(copies.map((c) => c.id)), t === today ? 'forecast' : 'plan') : undefined

@@ -9,7 +9,7 @@
 import { derivedId } from '../model/ids'
 import { SESSION_CATEGORY } from '../model/categories'
 import type { DaySnapshot } from '../model/events'
-import { PLAN_MAX, PLAN_MIN, isSessionEntry, planBlock, sessionBlockFieldsFrom, sessionIdOf, templateCostsOn, templateDurationOn, type DayFile, type LectureSeries, type PlanBlock, type SessionBlockFields, type Template, type TemplateVersion } from '../model/plan'
+import { besideMinOf, PLAN_MAX, PLAN_MIN, isSessionEntry, planBlock, sessionBlockFieldsFrom, sessionIdOf, templateCostsOn, templateDurationOn, type DayFile, type LectureSeries, type PlanBlock, type SessionBlockFields, type Template, type TemplateVersion } from '../model/plan'
 import type { SeriesPlan } from '../model/series'
 import { stepsFrom, withDone } from '../model/steps'
 import { DEFAULT_SETTINGS, settingsOn, type DayTypeId, type RulesSettings, type SessionDef, type SettingsChange } from '../model/settings'
@@ -265,8 +265,10 @@ export function templateDayBlocks(templateId: string, version: TemplateVersion, 
     const alongside = b.alongside ? (besideSession != null ? sessionOf(besideSession) : (ids.get(b.alongside) ?? null)) : null
     // D640, D649: the block's own cost and length of this date – the ones before a date inside the version stay the days' before it; a day's block
     // never has the split.
-    const { costsFrom: _split, durationFrom: _lengths, ...own } = b
-    out.push({ ...own, costs: templateCostsOn(b, date), durationMin: templateDurationOn(b, date), id: ids.get(b.id)!, anchor, alongside, startMin: anchor ? null : b.startMin, origin: 'template', sourceId: b.id })
+    const { costsFrom: _split, durationFrom: _lengths, besideOf: _of, besideMin: _min, ...own } = b
+    // D963 (T5286): its own start after that block goes with it (the pair names the day's block).
+    const off = alongside != null ? besideMinOf(b) : 0
+    out.push({ ...own, costs: templateCostsOn(b, date), durationMin: templateDurationOn(b, date), id: ids.get(b.id)!, anchor, alongside, ...(off > 0 ? { besideOf: alongside!, besideMin: off } : {}), startMin: anchor ? null : b.startMin, origin: 'template', sourceId: b.id })
   }
   return out
 }

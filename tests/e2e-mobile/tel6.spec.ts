@@ -234,9 +234,10 @@ test('przytrzymanie bez ruchu – menu bloku jako arkusz od dołu; tło zamyka',
   await expect(sheet).toBeVisible()
   await expect(page.getByTestId('block-menu')).toBeVisible()
   await expect(page.getByTestId('block-menu-pick')).toHaveText(/Zaznacz/)
-  // D869: „Usuń” on top (tomorrow's block – no „Start”), then „Zaznacz”.
-  await expect(sheet.getByRole('menuitem').nth(0)).toHaveText(/^Usuń/)
+  // D953 a, D967: „Dodaj blok równolegle” on top (tomorrow's block – no „Start”), then „Zaznacz”; „Usuń” last.
+  await expect(sheet.getByRole('menuitem').nth(0)).toHaveText(/^Dodaj blok równolegle/)
   await expect(sheet.getByRole('menuitem').nth(1)).toHaveText(/^Zaznacz/)
+  await expect(sheet.getByRole('menuitem').last()).toHaveText(/^Usuń/)
   await expect(page.getByTestId('block-menu-shift')).toBeVisible()
   // From the bottom: its lower edge is the screen's.
   const view = page.viewportSize()!

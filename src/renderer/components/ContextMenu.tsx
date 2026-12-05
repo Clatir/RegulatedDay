@@ -1,7 +1,8 @@
 /**
  * The menu of the right button and of Shift+F10 (D528): „Zmień 4 bloki” – a window of the application in HTML (never the system's menu,
  * never the Electron `Menu`), over the page in a portal. Opened at a point (`menuPoint`: the pointer, or the element for a key) and cut
- * to the window. Entries: items (a ✓ when every selected one has the value, „—” when only some, a reason in the tooltip when disabled,
+ * to the window. Entries: items (a ✓ when every selected one has the value, „—” when only some, a reason under it and in the tooltip when disabled,
+ * a grey line of what it does – D967, the colour of a warning,
  * a submenu), separators, and a field with its own text and Enter („własna liczba minut”). Keys: ↑ ↓ (skip the disabled, wrap), Home /
  * End, Enter / Space pick, → opens a submenu, ← closes it, Tab closes; Esc is a layer of the Esc order (`escape.ts` – a submenu first,
  * then the menu), a press outside closes. The focus goes back to the element the menu was opened from. While it is open the pages'
@@ -21,15 +22,19 @@ export interface MenuItem {
   kind?: 'item'
   label: string
   check?: 'all' | 'some'
-  /** The reason it does not apply to any of the selected ones – the item is disabled and says it in its tooltip. */
+  /** The reason it does not apply to any of the selected ones – the item is disabled and says it under it (D967, as the phone's sheet) and in its tooltip. */
   disabled?: string
+  /** D967: a grey line under it – what the pick does (one sentence); a disabled item shows its reason there instead. */
+  note?: string
+  /** D967: the colour of a warning („Usuń” of a block's menu). */
+  danger?: boolean
   submenu?: readonly MenuEntry[]
   onPick?: () => void
   /** The menu stays open after the pick (the item changes something the menu shows). */
   keepOpen?: boolean
   /**
-   * The menu opened never stands on it (D869, T4653: „Start” and „Usuń” at the top of a block's menu for the phone's reach) – Enter right after
-   * the right button or Shift+F10 picks the first other entry; ↑ / Home still reach it. Only such entries: the first of them.
+   * The menu opened never stands on it (D869, T4653: „Start” at the top of a block's menu for the phone's reach; „Usuń” – D967 at the end) – Enter right
+   * after the right button or Shift+F10 picks the first other entry; ↑ / Home / End still reach it.
    */
   skipFocus?: boolean
   testId?: string
@@ -307,7 +312,7 @@ function SheetMenu({ label, title, entries, closeAll, testId }: { label: string;
                 aria-disabled={e.disabled ? true : undefined}
                 aria-haspopup={e.submenu ? 'menu' : undefined}
                 data-testid={e.testId}
-                className={cx(row, e.disabled ? 'text-muted' : 'active:bg-raised')}
+                className={cx(row, e.disabled ? 'text-muted' : 'active:bg-raised', e.danger && !e.disabled && 'text-rose')}
                 onClick={() => pick(e, i)}
               >
                 <span className="w-4 shrink-0 text-center" aria-hidden="true">
@@ -315,7 +320,11 @@ function SheetMenu({ label, title, entries, closeAll, testId }: { label: string;
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span>{e.label}</span>
-                  {e.disabled && <span className="text-[12px] text-muted">{e.disabled}</span>}
+                  {(e.disabled ?? e.note) && (
+                    <span className="text-[12px] text-muted" data-testid={e.testId ? `${e.testId}-note` : undefined}>
+                      {e.disabled ?? e.note}
+                    </span>
+                  )}
                 </span>
                 {e.submenu && <span aria-hidden="true">›</span>}
               </button>
@@ -529,8 +538,9 @@ function MenuList({
                 aria-expanded={e.submenu ? open : undefined}
                 tabIndex={-1}
                 title={e.disabled}
+                aria-description={e.disabled ?? e.note}
                 data-testid={e.testId}
-                className={cx('flex cursor-default items-center gap-2 px-2 py-1 outline-none', e.disabled ? 'text-muted' : 'focus:bg-raised', open && 'bg-raised')}
+                className={cx('flex cursor-default flex-col px-2 py-1 outline-none', e.disabled ? 'text-muted' : 'focus:bg-raised', e.danger && !e.disabled && 'text-rose', open && 'bg-raised')}
                 onClick={() => pick(i)}
                 // A hover is a pointer that moves over the entry (T4830) – never `pointerover` / `pointerenter`: Chromium sends those to what comes under a
                 // still pointer when the menu moves (cut to the window, a submenu opened), and „Usuń” under it took the focus and closed the submenu Enter
@@ -547,11 +557,19 @@ function MenuList({
                   } else if (sub) setSub(null)
                 }}
               >
-                <span className="w-4 shrink-0 text-center" aria-hidden="true">
-                  {e.check === 'all' ? '✓' : e.check === 'some' ? '—' : ''}
+                <span className="flex items-center gap-2">
+                  <span className="w-4 shrink-0 text-center" aria-hidden="true">
+                    {e.check === 'all' ? '✓' : e.check === 'some' ? '—' : ''}
+                  </span>
+                  <span className="flex-1">{e.label}</span>
+                  {e.submenu && <span aria-hidden="true">›</span>}
                 </span>
-                <span className="flex-1">{e.label}</span>
-                {e.submenu && <span aria-hidden="true">›</span>}
+                {/* D967: the reason of a disabled item (as on the phone) or what the pick does – under it, grey; it never widens the menu (`w-0 min-w-full`). */}
+                {(e.disabled ?? e.note) && (
+                  <span aria-hidden="true" className="w-0 min-w-full pl-6 text-[11px] leading-snug text-muted" data-testid={e.testId ? `${e.testId}-note` : undefined}>
+                    {e.disabled ?? e.note}
+                  </span>
+                )}
               </div>
               {open && sub && e.submenu && (
                 <MenuList

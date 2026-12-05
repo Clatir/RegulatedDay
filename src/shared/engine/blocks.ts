@@ -11,7 +11,7 @@ import { routineCostApplies, routineCostOf, type RoutineCosts } from '../model/r
 import type { RulesSettings } from '../model/settings'
 import type { BlockFact, DayFacts, Run } from './facts'
 import { idxOfLogical, type Grid } from './grid'
-import { groupRootOf, placedAfter } from './parallel'
+import { besideOffset, groupRootOf, placedAfter } from './parallel'
 import { derivedId } from '../model/ids'
 
 /** T3380: whether `id` is the regeneration put in after a block of `plan` (`regenAfterId` of one of its ids). */
@@ -51,6 +51,11 @@ export interface BlockInfo {
    * length its own (`plannedSpan`, the forecast); null – none, or the block it names is not in the plan (a block of its own).
    */
   alongside: string | null
+  /**
+   * D963, D965 (T5281): beside its group's first block (`alongside`) it starts this many minutes after it (`parallel.ts` `besideOffset`) – its
+   * planned start, the forecast's place and the timer's start of the group count with it; left out – with it.
+   */
+  besideMin?: number
   durationMin: number
   /** A fixed block of a category of the kind „sesja”: starts only after „Zacznij”, up to its planned end (D192, D467). */
   waits: boolean
@@ -229,14 +234,18 @@ export function blockInfos(grid: Grid, plan: readonly PlanBlock[], facts: DayFac
   const bufferOf = new Map<string, string>()
   for (const b of out) if (b.inPlan && (b.decompress?.source != null || (b.restAfter && !b.bg)) && b.anchor != null) bufferOf.set(b.anchor, b.id)
   if (bufferOf.size) for (const b of out) if (b.inPlan && !b.decompress && b.anchor != null && bufferOf.has(b.anchor) && bufferOf.get(b.anchor) !== b.id) b.after = bufferOf.get(b.anchor)!
-  // D492 (T1161): a block beside another block of the plan starts with the first block of its group.
+  // D492 (T1161): a block beside another block of the plan starts with the first block of its group – D963, D965: one with a start of its
+  // own that many minutes after it.
   const planned = new Map(plan.map((p) => [p.id, p]))
   for (const b of out) {
     const root = b.inPlan ? groupRootOf(planned, b.id) : null
     // A group's block whose own start waits for this one (a file of another computer: anchored after it) – no group, no cycle.
     if (root == null || placedAfter(planned, root, b.id)) continue
+    const off = besideOffset(planned, b.id)
+    const rootStart = byId.get(root)!.start
     b.alongside = root
-    b.start = byId.get(root)!.start
+    b.start = rootStart == null ? null : rootStart + off
+    if (off > 0) b.besideMin = off
     b.anchor = null
   }
   // D359: a remote class on a day of „zjazd” – of the import, of the template, added by you – is a block of the „zjazd”
@@ -282,7 +291,8 @@ export function plannedSpan(b: BlockInfo, byId: Map<string, BlockInfo>, depth = 
   // A block beside another (D492): from the start of its group's block (an anchored one too), as long as itself.
   const root = b.alongside != null && depth <= 20 ? byId.get(b.alongside) : undefined
   const along = root ? plannedSpan(root, byId, depth + 1) : null
-  if (along) return { start: along.start, end: along.start + b.durationMin }
+  // D963, D965: a start of its own – that many minutes after the group's block.
+  if (along) return { start: along.start + (b.besideMin ?? 0), end: along.start + (b.besideMin ?? 0) + b.durationMin }
   if (b.start != null) return { start: b.start, end: b.start + b.durationMin }
   if (!b.anchor || depth > 20) return null
   // D583: after the buffer of its anchor, when the plan has it.

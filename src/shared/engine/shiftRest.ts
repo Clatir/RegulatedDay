@@ -275,8 +275,10 @@ function laidBack(day: GroupDay, shown: ReadonlyMap<string, Placed>, heads: read
     if (depth > 40) return null
     const of = (x: BlockInfo): number | null => (isHead.has(x.id) ? startOf(x.id) : x.anchor != null || x.alongside != null ? keyOf(x, depth + 1) : x.start == null ? null : lm(x.start))
     if (b.alongside != null) {
+      // D963, D965: a start of its own after its first block.
       const r = infos.get(b.alongside)
-      return r ? of(r) : null
+      const k = r ? of(r) : null
+      return k == null ? null : k + (b.besideMin ?? 0)
     }
     const a = anchorOf(b)
     const s = a ? of(a) : null

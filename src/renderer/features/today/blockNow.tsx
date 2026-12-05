@@ -246,11 +246,11 @@ export async function startBlockNow(date: string, block: string): Promise<void> 
 export const happenedByPlan = (date: string, ids: readonly string[]): Promise<boolean> => confirmPast(date, ids)
 
 /** The buttons of the block's panel (`id` – the block, `name` – its name, `date` – its day): none, one or the other. */
-export function BlockNowActions({ now, id, name, date }: { now: BlockNow; id: string; name: string; date: string }) {
+export function BlockNowActions({ now, id, name, date, noFinish = false }: { now: BlockNow; id: string; name: string; date: string; /** D966: „Skończyłem” stands in the phone's sheet footer. */ noFinish?: boolean }) {
   const [busy, run] = useBusy()
   return (
     <>
-      {now.front === id && (
+      {now.front === id && !noFinish && (
         <button type="button" className="btn btn-accent max-w-full truncate" title={finishedLabel(name)} onClick={() => void finishBlock(id)} data-testid="block-finish">
           {finishedLabel(name)}
         </button>

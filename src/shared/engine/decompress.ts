@@ -14,7 +14,7 @@ import { POOLS, REGEN_CATEGORY, type CategoryRules, type Costs, type Pool, type 
 import { blockCosts } from '../model/blockCosts'
 import type { AnyEvent, DaySnapshot } from '../model/events'
 import { derivedId } from '../model/ids'
-import { PLAN_MAX, planBlock, type PlanBlock } from '../model/plan'
+import { besideMinOf, PLAN_MAX, planBlock, type PlanBlock } from '../model/plan'
 import { routineCostApplies, routineCostOf, type RoutineCosts } from '../model/routines'
 import { decompressOn, setsDecompress, wholeOfHourly, type DecompressRules, type RulesSettings, type SettingsChange } from '../model/settings'
 import { logicalMinuteOf, placeLogical } from '../time/day'
@@ -309,7 +309,7 @@ function placementOf(
   untilMin: number,
   candidates: readonly Candidate[]
 ): Placement {
-  const compact = (p: PlanBlock) => [p.id, p.categoryId, p.startMin, p.anchor, p.durationMin, p.fixed, p.background, p.alongside, p.origin, p.decompress?.cost ?? null]
+  const compact = (p: PlanBlock) => [p.id, p.categoryId, p.startMin, p.anchor, p.durationMin, p.fixed, p.background, p.alongside, besideMinOf(p), p.origin, p.decompress?.cost ?? null]
   const key = JSON.stringify([grid.date, settings.transitionBufferMin, untilMin, withBuffers.map(compact), [...begun].sort(), categoryKey(settings, withBuffers), candidates.map((c) => c.lengthMin)])
   const known = memo.get(key)
   if (known) return known

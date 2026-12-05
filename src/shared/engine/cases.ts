@@ -635,7 +635,7 @@ export function casePlan(i: CasePlanInput): CasePlan | CasePlanRefusal | null {
     // D694: on the day as this change leaves it so far – without the old block, with the new blocks of the planning before this one.
     const place = besidePlace(planWith(fileOf(i.date)), i.beside, Math.floor(logicalMinuteOf(i.date, i.at)), i.beside.made)
     if (!place) return { refused: 'beside' }
-    block = { ...(i.block ?? caseBlock(r, place.startMin, i.rules, i.durationMin)), startMin: place.startMin, anchor: null, alongside: place.alongside }
+    block = { ...(i.block ?? caseBlock(r, place.startMin, i.rules, i.durationMin)), startMin: place.startMin, anchor: null, alongside: place.alongside, besideOf: undefined, besideMin: undefined }
     beside = { kind: place.kind, root: place.root }
   } else block = i.block ?? caseBlock(r, i.startMin, i.rules, i.durationMin)
   days[i.date] = withTaskBlock(fileOf(i.date), block)

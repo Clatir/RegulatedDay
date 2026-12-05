@@ -21,7 +21,7 @@
  * none of the ticks and the routine's list a copy of its id left there with no block (T2952, T2959).
  */
 import { derivedId } from '../model/ids'
-import type { PlanBlock } from '../model/plan'
+import { besideAt, besideMinOf, type PlanBlock } from '../model/plan'
 import { weekStart } from '../time/day'
 import { addDays, daysBetween } from '../time/zone'
 import { copiedDay } from './planEdit'
@@ -130,7 +130,11 @@ export function judgeCopy(src: CopySource, day: ApplyDay, timing: ApplyTiming | 
   const besideTwin = (id: string): string => groupRootOf(planMap, twin.get(id)!) ?? twin.get(id)!
   const cands = own
     .filter((c) => !dropped.has(c.id) && !besideOff.has(c.id))
-    .map((c) => ({ ...c, anchor: c.anchor ? (twin.get(c.anchor) ?? c.anchor) : null, alongside: c.alongside ? (twin.has(c.alongside) ? besideTwin(c.alongside) : c.alongside) : null }))
+    // D963 (T5286): a start of its own after that block goes with the block it stands beside now.
+    .map((c) => {
+      const along = c.alongside ? (twin.has(c.alongside) ? besideTwin(c.alongside) : c.alongside) : null
+      return { ...c, anchor: c.anchor ? (twin.get(c.anchor) ?? c.anchor) : null, ...(along ? besideAt(along, besideMinOf(c)) : { alongside: null }) }
+    })
   const j = judgeCands(cands, day, timing, false)
   return { ...j, total: all.length, already: twin.size + earlier, offDay: seeds.size, offAnchored: dropped.size - seeds.size, beside: j.beside + besideOff.size }
 }

@@ -172,7 +172,8 @@ describe('„Dziś” prowadzi szkic przez pierwszy zapis (D461)', () => {
   it('„+ Blok” i Ctrl+N są zamierzone (zapis przy opuszczeniu); goły klik osi – nie (T1045)', () => {
     // D662 (przegląd 2): the free place as long as the new block will be (`freshPlace`) – still intended, without a range.
     expect(page).toMatch(/const newHere = \(\) => create\(freshPlace\(.*\)\.startMin, undefined, true(, true)?\)/)
-    expect(page).toMatch(/const create = async \(startMin: number, durationMin\?: number, intended = durationMin != null(, plus = false)?\)/)
+    // D953 (T5288): `place` – a draft beside a block (its group, D963's offset).
+    expect(page).toMatch(/const create = async \(startMin: number, durationMin\?: number, intended = durationMin != null(, plus = false)?(, place\?: Partial<PlanBlock>)?\)/)
   })
 
   it('zmiana po pierwszym zapisie – nad szkicem sprzed niej albo blokiem planu (T1079); wyjście bez szkicu czeka na trwający zapis, a jego koniec nie zmienia wyboru zrobionego w międzyczasie', () => {

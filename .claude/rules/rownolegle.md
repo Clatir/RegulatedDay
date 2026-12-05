@@ -21,6 +21,9 @@ paths:
   - "src/renderer/features/plan/groupDrag.ts"
   - "tests/unit/engine/swap.test.ts"
   - "tests/web/swap-drag.test.ts"
+  - "src/renderer/features/today/besideDraft.ts"
+  - "tests/unit/engine/parallel-offset.test.ts"
+  - "tests/web/beside-draft.test.ts"
 ---
 
 # Bloki równoległe – plan i widoki (1.23-A)
@@ -34,7 +37,7 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
   `parallelDrop` (`same` / `join` / `full`), `parallelFullText`. Bez importu z `planEdit` (cykl z `blocks.ts`).
 - `blockInfos` daje `BlockInfo.alongside` (rozwiązany) i start pierwszego; `plannedSpan` liczy blok obok od startu pierwszego.
   Nowe miejsce budujące `BlockInfo` dopisuje `alongside: null` (literał w `timer.ts`).
-- Plik dnia: `putBlock` pisze blokom obok start pierwszego; pierwszy spoza planu zastępuje pierwszy blok obok (`groupRootOf`, `takeBlock` nic nie przepina); zmiana z resztą grupy – `putChange`
+- Plik dnia: `putBlock` pisze blokom obok start pierwszego (+ odstęp D963); pierwszy spoza planu zastępuje pierwszy blok obok (`groupRootOf`, `takeBlock` nic nie przepina); zmiana z resztą grupy – `putChange`
   (`dayActions.ts`). Przeniesienie na inny dzień zeruje `alongside` (`movedBlock`), kopie przepisują id.
 
 ## Prognoza i rozsuwanie
@@ -51,6 +54,20 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
   z `onto` (ten sam dzień – `parallelChange`, inny – `ontoOtherDay`); wynik `WeekMoved.parallel` → dymek z „Cofnij” albo tekst.
 - E2E: `screens.spec.ts` („bloki równoległe”, „zamiana przeciągnięciem (D720)”), `week.spec.ts` („Bloki równoległe w „Tygodniu””) – kafelek chwytany
   za lewą połowę (prawa to zamiana, D720), upuszczany na prawą część celu.
+
+## Blok obok z własnym startem (D963, D965, T5280–T5286)
+- Para `besideOf` + `besideMin` liczy się tylko przy `besideOf === alongside` (`besideMinOf`; `besideAt(pierwszy, odstęp)` ustawia obie,
+  `NOT_BESIDE` zdejmuje grupę z parą). Start = start pierwszego + odstęp wszędzie, gdzie liczy się start bloku obok: `plannedStart`,
+  `blockInfos` (`BlockInfo.besideMin`), `plannedSpan`, `putBeside` w prognozie, `putBlock`. Nowe miejsce, które przepisuje `alongside`
+  (kopia, przeniesienie, szablon), przepisuje parę (`besideCopy`, `besideAt`) albo daje `NOT_BESIDE` – inaczej para przestaje się liczyć.
+- Zastępca znikniętego pierwszego – najmniejszy odstęp; `regrouped` trzyma czas bloków przy nowym pierwszym. Zmiana miejsca bloku z
+  odstępem wyjmuje go z grupy (`placePatch`, T5283); timer grupy nie startuje go przed jego startem (`mayJoin`, T5285).
+
+## Nowy blok obok (D953, T5287–T5289)
+- `besideNew` (sonda `parallelDrop` z odstępem) → `besideDraft` (`today/besideDraft.ts`); `hourTarget` – blok pod minutą kolumny godzin
+  i odstęp od kafelka pierwszego. „Dziś”: `Timeline offer` („+ Blok 9:15”, `axis-offer`) → `offerPick`; menu „Dodaj blok równolegle”
+  (`BlockMenuOn.parallel`, `useAxisGroup({ parallel })`) → `besideNewDraft(id, 0)`; pełna grupa – szkic po niej i `parallelFullText`.
+  Szkic z parą zapisuje `add` → `addChange` (rozsuwa jak „Zaplanuj…” obok, D708 p. 4).
 
 ## Zamiana przeciągnięciem (D720, D721, T3450–T3472)
 - Gest: `parallelDrag.ts` `grabHalf(x, rect)` (prawa połowa od środka włącznie; kafelek bez szerokości – lewa), `SWAP_CURSOR` (⇄ w data URI, zapasowo

@@ -27,11 +27,11 @@ const blocksOn = (dir: string, date: string) => {
 }
 const spans = (dir: string, date: string) => blocksOn(dir, date).map((b) => [b.categoryId, b.startMin, b.durationMin, b.name])
 
-/** A click on the column of hours of the axis (an empty place: nothing is planned on tomorrow). */
+/** A click on an empty place of the axis (nothing is planned on tomorrow) – not the column of hours: that one offers „+ Blok” (D953 b, `axis-offer.spec.ts`). */
 async function clickAxis(page: Page, at = 0.5): Promise<void> {
-  const hours = page.getByTestId('timeline-hours')
-  await hours.scrollIntoViewIfNeeded()
-  const box = (await hours.boundingBox())!
+  const axis = page.getByTestId('timeline-axis')
+  await axis.scrollIntoViewIfNeeded()
+  const box = (await axis.boundingBox())!
   await page.mouse.click(box.x + box.width / 2, box.y + box.height * at)
 }
 
@@ -72,6 +72,7 @@ test('nowy blok (D461, D466, D496): goły klik osi nic nie robi; szkic z „+ Bl
       // D496: a bare click on the axis makes nothing – no draft, no panel, nothing in the file (only a drag creates).
       await clickAxis(page)
       await expect(page.getByTestId('day-add')).toBeVisible()
+      await expect(page.getByTestId('axis-offer')).toHaveCount(0)
       await expect(tile).toHaveCount(0)
       await expect(page.getByTestId('block-editor')).toHaveCount(0)
       expect(spans(dataDir, tomorrow)).toEqual([])

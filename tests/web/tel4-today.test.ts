@@ -193,6 +193,35 @@ describe('panel bloku jako arkusz (D813)', () => {
   })
 })
 
+describe('stopka arkusza bloku i „⋯” (D966, ZP-4.4)', () => {
+  it('telefon: przyklejona stopka pod przewijaną treścią (nie na niej) i „⋯” w nagłówku – woła `onMore`', async () => {
+    const more = vi.fn()
+    const footer = createElement('button', { 'data-testid': 'block-timer-start' }, 'Start')
+    await render(createElement(CompactPanel, { compact: true, open: true, onClose: () => undefined, footer, onMore: more, children: createElement('aside', { 'data-testid': 'block-editor' }, 'panel') }))
+    const foot = q('phone-sheet-footer')!
+    expect(foot.contains(q('block-timer-start'))).toBe(true)
+    // Its own row after the panel's (which scrolls) – never over the last fields.
+    expect(q('phone-block-panel')!.contains(foot)).toBe(false)
+    expect(q('phone-block-panel')!.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(foot.className).toContain('shrink-0')
+    const dots = q('phone-sheet-more')!
+    expect(dots.getAttribute('aria-label')).toBe('Więcej działań')
+    await click(dots)
+    expect(more).toHaveBeenCalledTimes(1)
+  })
+
+  it('bez stopki i „⋯” (szkic, komputer) – arkusz jak był', async () => {
+    await render(createElement(CompactPanel, { compact: true, open: true, onClose: () => undefined, children: createElement('aside', null, 'panel') }))
+    expect(q('phone-sheet-footer')).toBeNull()
+    expect(q('phone-sheet-more')).toBeNull()
+    act(() => root!.unmount())
+    host!.remove()
+    await render(createElement(CompactPanel, { compact: false, open: true, onClose: () => undefined, footer: createElement('span', null, 'x'), onMore: () => undefined, children: createElement('aside', { 'data-testid': 'block-editor' }, 'panel') }))
+    expect(q('phone-sheet-footer')).toBeNull()
+    expect(q('phone-sheet-more')).toBeNull()
+  })
+})
+
 describe('szybki wpis w arkuszu (QuickApp)', () => {
   const type = async (text: string) => {
     const input = q('quick-title') as HTMLInputElement
