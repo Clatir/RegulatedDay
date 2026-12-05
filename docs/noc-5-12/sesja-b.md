@@ -1,6 +1,6 @@
 # Sesja B (noc 4→5.12.2026) – błąd „tego bloku już nie ma”
 
-Stan pliku: **5.12 05:10 – 1.52.1 wydane** (PR #136 scalony do `main` b3dcec0d, wydanie `v1.52.1` opublikowane 03:46); **paczka 1.52.2 w toku** (drugi audyt – niżej; gałąź `claude/trusting-hamilton-zx6a97`, potem PR).
+Stan pliku: **5.12 05:55 – 1.52.1 wydane** (PR #136, `main` b3dcec0d, wydanie `v1.52.1` 03:46) **i 1.52.2 wydane** (PR #138, `main` 66c88f7, wydanie `v1.52.2` 05:44 – drugi audyt, niżej). Do potwierdzenia rano: D948, D949.
 Dalsze dopiski – na górze sekcji „Dziennik”.
 
 - Raport graficzny (makiety primary / secondary): https://claude.ai/artifact/39PE7FPBgF7nPh386tCPS5
@@ -85,7 +85,7 @@ Cztery miejsca odtworzone testami i poprawione w paczce **1.52.2**:
 | D944 | potwierdzona | pytanie przy „Zamknij dzień” i „Zapisz” edytora godziny nie przyjmują kliknięcia przez 0,4 s; po odświeżeniu listy przez 0,4 s pomijany klik w tym samym miejscu |
 | D945 | potwierdzona | pozycja wiersza już rozstrzygnięta: szary dymek „Ta pozycja jest już rozstrzygnięta – nic nie trzeba robić.” |
 
-Techniczne: T5200–T5227 w `docs/decyzje-techniczne.md` (kody odmów, wiersz odmowy w dzienniku, strażnik kliknięć,
+Techniczne: T5200–T5229 w `docs/decyzje-techniczne.md` (kody odmów, wiersz odmowy w dzienniku, strażnik kliknięć,
 ślad czerwonego dymka, blokada do odświeżenia, `reloadData` w „Potwierdź minione”, okno 0,4 s, limit 5 s, maskowanie
 cytatów i ścieżek, `oneLine`, reguła składni dla telefonu, `tracedToast`, okno od końca odczytu, seria kliknięć,
 promień dla dotyku, `itemGone`, „Zapisz” godziny).
@@ -107,8 +107,9 @@ promień dla dotyku, `itemGone`, „Zapisz” godziny).
   aktualizacje, pomocnik C# 5, iPhone .ipa); scalony 5.12 03:43. Wydanie `v1.52.1`: przebieg CI na `main` zielony, opublikowane 5.12 03:46
   (`Regulated-Day-Setup.exe`, manifest, `Regulated-Day.ipa`, pliki ekranów telefonu, sumy SHA256).
 
+- CI: PR #138 – wszystkie zadania zielone; scalony 5.12 05:40. Wydanie `v1.52.2`: przebieg CI na `main` zielony, opublikowane 5.12 05:44.
 - Paczka 1.52.2: typy, budowa i sprawdzenia kodu bez uwag; jednostkowe 9217 zaliczonych, 1 niezaliczony (ten sam `config.test.ts`), 8 pominiętych;
-  E2E 194 zaliczone, 20 pominiętych (przed ostatnią turą drobnych poprawek; po niej – w CI). Przegląd kodu high: dwie rundy, bez błędów
+  E2E 194 zaliczone, 20 pominiętych (przed ostatnią turą drobnych poprawek); po niej 194 zaliczone, 19 pominiętych i 1 niezaliczony – wyścig w teście „Ctrl+V na jutro”, obecny też na `main` (T5228, poprawiony). Przegląd kodu high: dwie rundy, bez błędów
   blokujących; runda 1 – 5 uwag (w tym: przy dwóch kartach wczorajszych bloków wolny dwuklik kończył też drugi blok), runda 2 – 4 drobne
   poprawki („Zostaw” też czeka na odczyt, brakujące testy) i 2 uwagi na później. Każda poprawka ma test, który bez niej nie przechodzi.
 
@@ -154,6 +155,10 @@ nowa akcja wiersza rytuału – `guard.run(row.id, …)`; wyrażenia regularne b
   stronie bezpieczeństwa; ślad jest wtedy uboższy.
 
 ## Dziennik
+- 5.12 07:40 – PR #139 (dokumenty, T5228): po scaleniu `main` z 1.53.0 zadanie „Windows – testy jednostkowe (NTFS)” padło na teście telefonu spoza zmiany (`tests/mobile/host.test.ts`, „jedno ponowienie”; to samo wcześniej na PR #141 sesji A). Przyczyna: test zależał od prawdziwego zegara 1,5 s (plan powiadomień po otwarciu) – odtworzona lokalnie opóźnieniem, test poprawiony (T5229), kod aplikacji bez zmian.
+- 5.12 05:55 – wydanie `v1.52.2` opublikowane (05:44; instalator, manifest, `.ipa`, pliki telefonu, sumy), przebieg CI na `main` zielony; dokumenty i poprawka testu T5228 – osobny mały PR.
+- 5.12 05:40 – CI PR #138 zielone (wszystkie zadania), PR scalony do `main` (66c88f7); czekam na wydanie `v1.52.2`.
+- 5.12 05:30 – PR #138 (1.52.2) otwarty, CI w toku; lokalne E2E na końcowym kodzie: 194 zaliczone, 1 niezaliczony – wyścig w teście „Ctrl+V na jutro” (`end-copy.spec.ts`), obecny też na `main` (3 z 30 powtórek); test poprawiony (T5228, 40 z 40), wejdzie z dokumentami po wydaniu.
 - 5.12 05:10 – PR #137 scalony (03:48 UTC); paczka 1.52.2: cztery miejsca odtworzone testami i poprawione, dwie rundy przeglądu high (bez błędów blokujących, uwagi w poprawce), E2E 194 zaliczone, 20 pominiętych.
 - 5.12 04:30 – drugi audyt: jedna nowa droga potwierdzona („Usuń” sprawy), dwie możliwe; PR #137 (dokumenty) – CI padło na teście telefonu zależnym od pory (blok o 05:00 jeszcze nie miniony tuż po 04:00), test poprawiony (T5222).
 - 5.12 04:05 – wydanie `v1.52.1` opublikowane (03:46), sprawdzone; wpis w `docs/postep.md` (punkt 28) i raport zaktualizowane.
