@@ -6,7 +6,7 @@ Zrzuty ekranu: `docs/raport-autonomiczny/*.png` (dane z testów, bez danych uży
 ## Stan w skrócie
 | Paczka | Wersja | Stan | PR | Odbiór |
 |---|---|---|---|---|
-| C. „Cofnij” i dymki | 1.56.0 | czeka | – | – |
+| C. „Cofnij” i dymki | 1.56.0 | w pracy (od 5.12 20:55) | – | – |
 | E. Telefon: miejsce | 1.57.0 | czeka | – | – |
 | D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | czeka | – | – |
 | F. Telefon: reszta miejsca | 1.59.0 | czeka | – | – |
@@ -16,7 +16,23 @@ Zrzuty ekranu: `docs/raport-autonomiczny/*.png` (dane z testów, bez danych uży
 ## Decyzje przyjęte bez pytania (do przejrzenia)
 Każda: numer D, pytanie, warianty, co wybrałem i dlaczego, jak to cofnąć; przy wyglądzie – zrzut „przed → po”.
 
-(pusto)
+### Paczka C
+**D975 – jedna reguła „Cofnij”.** Pytanie: co pokazać po przeniesieniu bloku, zmianie długości krawędzią i szybkim wpisie (dziś: linia nad osią, nic, dymek bez „Cofnij”) i jak długo.
+Warianty: (a) dymek „co się stało · Cofnij” po każdej zmianie jednym ruchem, czas jak przy usunięciu – komputer 10 s, telefon 20 s;
+(b) to samo, ale komputer 5 s (propozycja z raportu przeglądu); (c) bez zmian.
+Wybrałem **(a)**: jedno zachowanie dla wszystkich zmian, a 10 s to czas, który już znasz z usuwania – krótszy czas zmieniałby też usuwanie.
+Przeniesienie, które kładzie blok na inne, zostaje linią nad osią z „Rozsuń” (ma więcej przycisków niż dymek); rozsunięcia i zmiany grupowe – linie jak dotąd.
+Cofnięcie: nowa decyzja – np. „komputer 5 s” to jedna stała w kodzie.
+
+**D976 – jeden dymek „Cofnij” naraz.** Pytanie: co z dymkami, gdy zmiany idą jedna po drugiej (dziś na telefonie dwa dymki po 20 s zasłaniają ok. 130 px).
+Warianty: (a) nowy dymek z „Cofnij” zastępuje stary na obu urządzeniach, na telefonie także zwykły dymek, przesunięcie palcem w bok zamyka; (b) tylko telefon; (c) bez zmian.
+Wybrałem **(a)**: raport proponował „jeden dymek naraz” jako część jednej reguły „Cofnij”; starsza zmiana dalej jest do cofnięcia (Ctrl+Z, „⋯ → Cofnij ostatnią zmianę”).
+Czerwony błąd, który czeka na „×”, zostaje. Cofnięcie: nowa decyzja – ograniczenie do telefonu to jeden warunek.
+
+Przed (zrzuty z przeglądu intuicyjności): ![Dwa dymki na telefonie](../przeglad-intuicyjnosci/img/tel-dymki.png)
+![Komputer: przeciągnięcie bez potwierdzenia](../przeglad-intuicyjnosci/img/pc-przeciaganie.png)
+
+D959 (błąd pola tylko pod polem) to decyzja użytkownika z 5.12 – nie wymagała rozstrzygnięcia. Przed: ![Trzy dymki błędu](../przeglad-intuicyjnosci/img/pc-bledy.png)
 
 ## Przebieg paczek
 (pusto)
