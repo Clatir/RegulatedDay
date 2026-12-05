@@ -27,6 +27,12 @@ export const OPEN = Number.POSITIVE_INFINITY
 export const END_AT_RULE = 'endAt'
 
 /**
+ * D970 (T5299): a block beside a running group with a start of its own begun at its hour, behind (`besideDue`) – on its own row with „Cofnij”.
+ * T5308: its start (`group` – the group's head) makes that head, begun alone before (no `group` then), the group's head from its start on.
+ */
+export const BESIDE_START_RULE = 'besideStart'
+
+/**
  * When an event happened among the others (G1): its own instant moved onto the logical clock – `at + (l − t)` – then the
  * log's order (`compareEvents`). An event written later with an earlier instant (an automatic start at the planned
  * instant, a resume at the return or at a request's end) keeps its instant; a computer whose clock runs behind but has
@@ -422,6 +428,13 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
         const at = idx(e.at)
         b.startedAt = at
         b.group = typeof e.group === 'string' && e.group.length > 0 ? e.group : null
+        // T5308 (review r3): a block beside a running group begun at its hour (`besideStart`) whose head began alone – no group then, the block was
+        // put beside it later: the head is the group's from its start on, as one begun with it (one source for every rule of a group: its pause,
+        // a start outside it, „Dalej”, the front, the bar, the forecast, the energy). The log stays as written.
+        if (auto === BESIDE_START_RULE && b.group != null && b.group !== b.id) {
+          const head = f.blocks.get(b.group)
+          if (head && head.startedAt != null && head.endedAt == null && head.group == null) head.group = b.group
+        }
         b.startOrder = orderOf(e)
         b.startV = e.v
         b.startHow = e.how === 'plan' && e.autoRule != null ? 'auto' : typeof e.how === 'string' ? e.how : undefined

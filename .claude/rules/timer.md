@@ -106,7 +106,7 @@ paths:
   razem (`pausedLead`, T1211); przejęcie przodu zapisuje prowadzący (`groupFront`, T1259); grupa – `inGroupOf`,
   `groupMate`, `untouched` (T1250–T1263). Blok obok z odstępem (D963, D970): start grupy go nie bierze przed bazą + odstęp (`mayJoin`, `leadBase`),
   potem zaczyna go `besideDue` → `block.start` reguły `BESIDE_START_RULE` (`besideStart`, w tle, „Cofnij” jak start grupy; T5285, T5299) – grupa planu
-  (T5303), nie w przebiegu z decyzją o nim albo o grupie (T5301), cofnięty przez Ciebie nigdy więcej sam (`userUndone`, T5302).
+  (T5303; głowa zaczęta sama dostaje `fact.group` w `foldFacts` – reguły grupy jak dla zaczętej razem, T5308), nie w przebiegu z decyzją o nim albo o grupie (T5301), cofnięty przez Ciebie nigdy więcej sam (`userUndone`, T5302).
 - `activityOf` bez żadnego komputera = cały czas bez wejścia; w testach dodaj `observe(...)` (DSL) – inaczej blok
   stały „przy komputerze” nie zacznie się (czeka na pierwsze użycie).
 - Otwarty odcinek innego komputera liczy się tylko do jego ostatniego `observe.alive` (`alive` w DSL).

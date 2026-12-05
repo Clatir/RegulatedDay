@@ -17,7 +17,7 @@ import { isBoundaryWork, ownHourBlock, plannedSpan, setsWorkEndBlock, startPlann
 import { settingsAtMinute, type DayContext, type DayState } from './day'
 import { fixedEndOf } from './forecast'
 import { workedUntilOf } from './explain'
-import { END_AT_RULE, OPEN, compareOrder, endShiftOf, type EventOrder, isRunning, type AutoAction, isRunningRequest, lastRunEnd, ranMinutes, resumedWith, runShift, workSince, type BlockFact } from './facts'
+import { BESIDE_START_RULE, END_AT_RULE, OPEN, compareOrder, endShiftOf, type EventOrder, isRunning, type AutoAction, isRunningRequest, lastRunEnd, ranMinutes, resumedWith, runShift, workSince, type BlockFact } from './facts'
 import { activityOf, firstUseAfter, type Activity } from './activity'
 import { atOf, idxOf } from './grid'
 import { derivedId } from '../model/ids'
@@ -405,8 +405,7 @@ export function untouched(state: DayState, block: string): boolean {
   return f.endedAt == null ? f.runs.at(-1)!.to === OPEN : state.facts.autos.some((x) => x.id === f.endId)
 }
 
-/** D970 (T5299): a block beside a running group with a start of its own begun at its hour, behind (`besideDue`) – on its own row with „Cofnij”. */
-export const BESIDE_START_RULE = 'besideStart'
+export { BESIDE_START_RULE }
 
 /** The automatic ends of a block away from the computer that a return, a limit, the bedtime or the plan gave (T1970). */
 export const AWAY_AUTO_ENDS: ReadonlySet<string> = new Set(['firstUse', 'limit', 'bedtime', 'awayPlan', 'awayChain'])
@@ -858,8 +857,8 @@ export interface BesideDue {
 /**
  * D970 (T5299): the blocks beside a running parallel group with a start of their own (D963) and their hour there – where the group began
  * (`groupBaseIdx`) and their offset, not before the group runs on since (the open runs of its blocks): each begins then behind, as a block of the
- * group (`group` – the running blocks' own; T5303, review r3: a block begun alone, before a block was put beside it – the group of the plan, its
- * first block). Also an hour to come (the leader's next deadline); only a block that may join then (`mayJoin`). T5302: `events` given (the day's
+ * group (`group` – the running blocks' own; T5303, T5308, review r3: a block begun alone, before a block was put beside it – that block, the group's
+ * head from then on). Also an hour to come (the leader's next deadline); only a block that may join then (`mayJoin`). T5302: `events` given (the day's
  * log) – none whose own start you took back („Cofnij”, `userUndone`): its instant moves with the group's run (a pause), its id with it.
  */
 export function besideDue(state: DayState, t: TimerNow, events?: DayContext['events']): BesideDue[] {
@@ -879,7 +878,10 @@ export function besideDue(state: DayState, t: TimerNow, events?: DayContext['eve
     seen.add(root)
     const ids = [root, ...state.blocks.filter((b) => b.alongside === root && b.id !== root).map((b) => b.id)]
     if (ids.length < 2) continue
-    const group = x.fact.group ?? root
+    // T5303, T5308: the group its running blocks were begun with; none – its head: the first block of the plan running, else the first of it running
+    // (in front first) – `foldFacts` makes that one the group's head with this start.
+    const runs = [...(t.fg ? [t.fg] : []), ...t.bg].filter((r) => ids.includes(r.info.id))
+    const group = runs.find((r) => r.fact.group != null)?.fact.group ?? (runs.find((r) => r.info.id === root) ?? runs[0] ?? x).info.id
     const base = groupBaseIdx(state, ids, byId)
     if (base == null) continue
     let since = Number.POSITIVE_INFINITY

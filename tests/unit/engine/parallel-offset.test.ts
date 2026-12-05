@@ -15,7 +15,7 @@ import { copyHeads, draggedDays, judgeDrag } from '@shared/engine/groupDrag'
 import { groupStarts, timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
 import { activityOf } from '@shared/engine/activity'
 import { autoActions, nextDeadline, type AutoEvent } from '@shared/engine/auto'
-import { autoText } from '@shared/engineView'
+import { autoText, engineView } from '@shared/engineView'
 import { blockJson, dayBlocks, putBlock, takeBlock, type Raw } from '@shared/data/dayEdits'
 import { besideMinOf, dayFileFrom, planBlockFrom, templateFrom, type PlanBlock } from '@shared/model/plan'
 import { block, lm, Scenario } from './dsl'
@@ -596,5 +596,92 @@ describe('przegląd r3 – testy reguły `besideStart` z r2 (D970, T5299)', () =
     const r = timerAction(s.contextAt(t), s.stateAt(t), { a: 'start', block: 'x' }, t)
     if (r.ok) s.write(r.events, t)
     expect(nextDeadline(s.state('09:05'), s.at('09:05'), s.events)).toBe(s.at('09:15'))
+  })
+})
+
+describe('przegląd r3 – pierwszy blok zaczęty sam to głowa grupy jak zaczęty z nią (D970, T5308)', () => {
+  /** „X” 9:00–10:00, „Y” obok od 9:30 (+30, 60 min), „Z” spoza grupy (12:00). */
+  const plan = () => [flex('x', '09:00', 60), beside(flex('y', '09:30', 60), 'x', 30), flex('z', '12:00', 30)]
+  function click(s: Scenario, time: string, act: TimerAction, only?: PlanBlock[]) {
+    const t = s.at(time)
+    const extra = only ? { plan: only } : {}
+    const r = timerAction(s.contextAt(t, extra), s.stateAt(t, extra), act, t)
+    if (r.ok) s.write(r.events, t)
+    return r
+  }
+  function leader(s: Scenario, time: string): AutoEvent[] {
+    const t = s.at(time)
+    const ctx = s.contextAt(t)
+    const state = s.stateAt(t)
+    const out = autoActions({ ctx, state, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, gate: t })
+    s.write(out, t)
+    return out.filter((e) => e.autoRule !== 'boundary')
+  }
+  /** The group begun with „X” (its click knows „Y”), and „X” begun alone (the plan without „Y” then): „Y” begins by itself at 9:30 in both. */
+  const both = () =>
+    [false, true].map((alone) => {
+      const s = day(plan())
+      click(s, '09:00', { a: 'start', block: 'x' }, alone ? [plan()[0]!] : undefined)
+      expect(leader(s, '09:30').filter((e) => e.block === 'y').map((e) => e.autoRule)).toEqual(['besideStart'])
+      return s
+    })
+  const shape = (events: ReadonlyArray<Record<string, unknown>>) => events.map((e) => [e.k, e.block, e.at, e.bg ?? null, e.done ?? null, e.autoRule ?? null])
+  const running = (s: Scenario, time: string) => {
+    const t = timerNow(s.state(time))
+    return { fg: t.fg?.info.id ?? null, bg: t.bg.map((b) => b.info.id).sort() }
+  }
+  const bar = (s: Scenario, time: string) => {
+    const t = s.at(time)
+    const ctx = s.contextAt(t)
+    const state = s.stateAt(t)
+    const care = { waterOn: false, waterEveryMin: 45, breakAfterMin: 90, solitudeAfterMin: 30 }
+    const v = engineView({ ctx, state, energy: null, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, name: () => 'Blok', care, modePrefs: { sessionMode: true, classMode: true }, pending: null })
+    return v.background.map((b) => [b.id, b.group ?? false])
+  }
+
+  it('pasek o 9:35: „Y” w tle grupy z przodu („+1 w tle”), „Na pierwszy plan” go przyjmuje – jak w grupie zaczętej razem', () => {
+    const [together, alone] = both()
+    expect(bar(alone!, '09:35')).toEqual(bar(together!, '09:35'))
+    expect(bar(alone!, '09:35')).toEqual([['y', true]])
+    const a = click(together!, '09:36', { a: 'front', block: 'y' })
+    const b = click(alone!, '09:36', { a: 'front', block: 'y' })
+    expect([a.ok, b.ok]).toEqual([true, true])
+    expect(b.ok && shape(b.events)).toEqual(a.ok && shape(a.events))
+  })
+
+  it('a: „Pauza” o 9:40 i wznowienie o 9:50 – „X” i „Y” jak w grupie zaczętej razem (przód pauzuje, „Y” przejmuje przód – `groupFront`)', () => {
+    const [together, alone] = both()
+    for (const [time, act] of [['09:40', { a: 'pause' }], ['09:50', { a: 'start', block: 'x' }]] as const) {
+      const a = click(together!, time, act)
+      const b = click(alone!, time, act)
+      expect(b.ok && shape(b.events)).toEqual(a.ok && shape(a.events))
+      expect(shape(leader(alone!, time))).toEqual(shape(leader(together!, time)))
+      expect(running(alone!, time)).toEqual(running(together!, time))
+    }
+    expect(running(alone!, '09:51')).toEqual({ fg: 'x', bg: ['y'] })
+  })
+
+  it('b: „Start” bloku spoza grupy o 9:45 – „X” i „Y” jak w grupie zaczętej razem (D493, D499)', () => {
+    const [together, alone] = both()
+    const a = click(together!, '09:45', { a: 'start', block: 'z' })
+    const b = click(alone!, '09:45', { a: 'start', block: 'z' })
+    expect(b.ok && shape(b.events)).toEqual(a.ok && shape(a.events))
+    expect(b.ok && b.events.filter((e) => e.k === 'block.pause').map((e) => e.block).sort()).toEqual(['x', 'y'])
+    expect(running(alone!, '09:46')).toEqual(running(together!, '09:46'))
+  })
+
+  it('c: „X” kończy się o 9:50 („Skończyłem: X”, „Dalej”) – „Y” jak blok grupy po końcu przodu: „Dalej” nic nie zaczyna, „Y” przejmuje przód', () => {
+    for (const act of [{ a: 'next' }, { a: 'finish', block: 'x' }] as const) {
+      const [together, alone] = both()
+      const a = click(together!, '09:50', act)
+      const b = click(alone!, '09:50', act)
+      expect(b.ok && shape(b.events)).toEqual(a.ok && shape(a.events))
+      expect(b.ok && b.events.filter((e) => e.k === 'block.start')).toEqual([])
+      for (const time of ['09:51', '09:52', '10:30', '10:31']) {
+        expect(shape(leader(alone!, time))).toEqual(shape(leader(together!, time)))
+        expect(running(alone!, time)).toEqual(running(together!, time))
+      }
+      expect(alone!.state('09:51').facts.blocks.get('x')?.group).toBe('x')
+    }
   })
 })

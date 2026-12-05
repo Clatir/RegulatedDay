@@ -55,7 +55,7 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
 - E2E: `screens.spec.ts` („bloki równoległe”, „zamiana przeciągnięciem (D720)”), `week.spec.ts` („Bloki równoległe w „Tygodniu””) – kafelek chwytany
   za lewą połowę (prawa to zamiana, D720), upuszczany na prawą część celu.
 
-## Blok obok z własnym startem (D963, D965, D970, T5280–T5286, T5293–T5307)
+## Blok obok z własnym startem (D963, D965, D970, T5280–T5286, T5293–T5308)
 - Para `besideOf` + `besideMin` liczy się tylko przy `besideOf === alongside` (`besideMinOf`; `besideAt(pierwszy, odstęp)` ustawia obie,
   `NOT_BESIDE` zdejmuje grupę z parą). Start = start pierwszego + odstęp wszędzie, gdzie liczy się start bloku obok: `plannedStart`,
   `blockInfos` (`BlockInfo.besideMin`), `plannedSpan`, `putBeside` w prognozie, `putBlock`. Nowe miejsce, które przepisuje `alongside`
@@ -69,7 +69,7 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
 - Zastępca znikniętego pierwszego – najmniejszy odstęp; `regrouped` trzyma czas bloków przy nowym pierwszym. Zmiana miejsca bloku z
   odstępem wyjmuje go z grupy (`placePatch`, D970, T5283); ruch z grupą (`moveTarget`) trzyma odstęp (T5293); timer grupy nie startuje go
   przed startem grupy + odstęp (`mayJoin`; baza – start pierwszego, bez niego najwcześniejszy zaczęty mniej jego odstępu – remis: największy odstęp, jak
-  `leadBase`, T5305; `groupBaseIdx`, T5285), a póki grupa biegnie (grupa planu – także pierwszy zaczęty sam, `group` = pierwszy, T5303), zaczyna go o tej
+  `leadBase`, T5305; `groupBaseIdx`, T5285), a póki grupa biegnie (grupa planu – także pierwszy zaczęty sam: ten start czyni go głową grupy w `foldFacts`, T5303, T5308), zaczyna go o tej
   godzinie reguła `besideStart` (`besideDue`, `autoActions`, `RULES_VERSION` 29, T5299): nie w przebiegu, który już zaczął ten blok albo skończył /
   zapauzował blok grupy do tej godziny (T5301); cofnięty przez Ciebie nie wraca (`userUndone`, T5302). Prognoza: blok z odstępem trzyma
   kursor tylko w ciągłym zasięgu od przodu, po luce – tylko swoje okno (`lateFg`, łańcuch je przeskakuje; `heldTo`, T5294). Kopie grupy: głowa – najwcześniejszy
