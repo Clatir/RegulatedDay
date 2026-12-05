@@ -38,8 +38,9 @@ paths:
   `categoryFeltsOf` (+ `minutes`: `clicked` / `byDefault`, `byDefaultOnly`, waga `feltWeight` / `DEFAULT_FELT_WEIGHT`).
   `ritual.ts` `closeEvents(…, felt)` (tylko `ritual`, moduł energii – `folder.closeDay` z rd.json, `feltItems` niepuste – T5164): `ritual.close` `felt: true` (T5160; 1.52 sprawdza
   tylko `at`, `how`) i `closeFeltDraft` (brak odpowiedzi teraz – także zdjętej; elementy do oceny): `day.felt` `byDefault` dla 1.52, `dom: 'energy'`
-  (`checked` przepuszcza `energy`), ta sama chwila – `closeUndoEvents` go cofa. `RitualView.feel.day` – tylko kliknięta (domyślna = brak); `feel.noDefault` – dzień zamknięty bez znacznika (`dayDefaultCounts`): `FeltCard`
-  `noDefault` – bez wybranej domyślnej i „domyślnie”, `feltNote(…, noDefault)` (T5166). Karta
+  (`checked` przepuszcza `energy`), ta sama chwila – `closeUndoEvents` go cofa. `RitualView.feel.day` – tylko kliknięta (domyślna = brak); `feel.noDefault` – dzień zamknięty bez znacznika (`noDayDefault`): `FeltCard`
+  `noDefault` – bez wybranej domyślnej i „domyślnie”, `feltNote(…, noDefault)` (T5166); wiersz bloku karty, panel bloku (`blockFeltDefault(…, closed)` →
+  null) i pasek – jedna `feltShownDefault(legacy, day, noDefault)` (T5175). Karta
   zdejmuje odpowiedź dnia samym null (T5159 cofnięte – 1.52 widzi wtedy „bez odpowiedzi”).
 - `facts.ts`: `closed` (`ritual.close`), `notRest` (`rest.not`), `block.fix` (po kolei, niepasująca = problem),
   `block.mark`, `request.person`. `main/data/folder.ts`: `ritual`, `ritualAnswer`, `closeDay`, `undoClose`, `unclosedDays`.
@@ -101,7 +102,7 @@ paths:
   (`liveWrites`: od naciśnięcia do odczytu rytuału zaczętego po zapisie; `useRitual` daje `read` i `begun`): ocena pokazana od razu i czytana
   przez kolejny klawisz, ✓ (`ok:<wiersz>`) i zamknięcie (`close`) nie idą drugi raz (T5115–T5117). Notka i podsumowanie – `ratedWord`
   (odmiana wg N, T5122; bez Twojej odpowiedzi „· reszta domyślnie”, D929). Domyślne (D928, D933, T5143): przycisk `day ?? DEFAULT_FELT` /
-  `own ?? feltDefault(legacy, day)` z `aria-pressed`, obok `FeltDefault` („domyślnie”, `aria-describedby`; też `today/blockFelt.tsx` –
+  `own ?? feltShownDefault(legacy, day, noDefault)` z `aria-pressed`, obok `FeltDefault` („domyślnie”, `aria-describedby`; też `today/blockFelt.tsx` –
   `defaultFeel`); klik – `pickedFeel(własna, k)`. „Wszystkie domyślnie” (D931, D937 – `ALL_DEFAULT_TEXT`; notka bez ocen
   „N bloków · domyślnie”) – przy podsumowaniu listy, `allDefault` w `RitualPanel` (świeży `window.rd.ritual` tuż przed zapisem → `feltReset(fresh, view.feel.items, live)` –
   tylko wiersze karty, bez zapisów karty w toku, T5155, T5156, T5162; nic do zdjęcia przy zapisie w toku – `NOTHING_TO_RESET_TEXT`; `itemEvents` null z

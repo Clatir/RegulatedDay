@@ -119,9 +119,9 @@ export interface EngineInput {
 /**
  * The answers of „Jak poszło?” (D911) – the action ids of its line – and its „×”. The one that counts now looks chosen (D928, T5172, T5173; no word
  * beside it on the bar): the block's own rating (`own` – „Zmień” asks again; read „lżej (wybrane)”), else the default `fallback` (read „jak zwykle
- * (domyślnie)”).
+ * (domyślnie)”; null – none chosen, T5175).
  */
-function feltActions(own: FeltCost | null, fallback: FeltCost): BarAction[] {
+function feltActions(own: FeltCost | null, fallback: FeltCost | null): BarAction[] {
   const pick = own ?? fallback
   return [
     ...FELT_COSTS.map((k): BarAction => (k === pick ? { id: k, label: FELT_TEXT[k], chosen: own ? 'own' : 'default', aria: feltChosenAria(k, !own) } : { id: k, label: FELT_TEXT[k] })),
@@ -150,9 +150,9 @@ function feltLines(i: EngineInput): BarLine[] {
   if (i.now >= feltSince(feltAskedAt(asked.state, asked.fact), key, i.felt?.back) + FELT_LINE_MS) return []
   const named = namedById(asked.id, namingOf(asked.ctx, asked.state.facts))
   // D928 (T5173): the answer that counts looks chosen – its own rating (asked again by „Zmień”), else the default – the block's panel's rule
-  // (`blockFeltDefault`, T5152: its category's answer of before 1.52 ?? the day's ?? „jak zwykle”).
+  // (`blockFeltDefault`, T5152: its category's answer of before 1.52 ?? the day's ?? „jak zwykle”; T5175 – the line stands only on a day not closed).
   const mine = rated?.feel ?? null
-  return [{ id: `felt:${key}`, text: feltAskText(named ? i.name(named) : 'blok'), actions: feltActions(mine, mine ?? blockFeltDefault(asked.ctx.events, feltCategoryOf(asked.state, asked.fact))), dot: false }]
+  return [{ id: `felt:${key}`, text: feltAskText(named ? i.name(named) : 'blok'), actions: feltActions(mine, mine ?? blockFeltDefault(asked.ctx.events, feltCategoryOf(asked.state, asked.fact), asked.state.facts.closed != null)), dot: false }]
 }
 
 /** D930: what the 10 min of the question `key` count from – its block's end (`asked`), or the later click of this bar that brought it back (`back`). */

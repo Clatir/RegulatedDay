@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.53.1
+- Panel skończonego bloku w „Dziś” (też na telefonie) na dniu zamkniętym bez oceny domyślnej (zamknięcie rano, bez modułu energii, dzień sprzed 1.53) nie pokazuje już „jak zwykle” z dopiskiem „domyślnie” – tak jak karta rytuału: wybrane jest tylko to, co się liczy.
+
 ## 1.53.0
 Domyślne „jak zwykle”: bez klikania ocena się liczy, a klikasz tylko wtedy, gdy było inaczej. Na komputerze i na telefonie.
 

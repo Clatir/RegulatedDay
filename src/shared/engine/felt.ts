@@ -78,6 +78,13 @@ export const dayDefaultWritten = (events: readonly AnyEvent[]): boolean => dayAn
 export const dayDefaultCounts = (events: readonly AnyEvent[]): boolean => dayAnswers(events).marked
 
 /**
+ * A day closed without the default's marker (T5166, T5175): closed (`facts.closed`) while no close of the ritual with the energy module on stands
+ * (`dayDefaultCounts`) – the morning's closes, a close with the module off or without items to rate, a day closed by 1.52. Nothing counts there
+ * without an answer, so no „jak zwykle” is shown chosen (`feltShownDefault`).
+ */
+export const noDayDefault = (closed: boolean, events: readonly AnyEvent[]): boolean => closed && !dayDefaultCounts(events)
+
+/**
  * The answer to „Jak minął dzień?” that counts (D909, D929; T5147, T5160): the one you gave – a default never takes its place, wherever it stands in
  * the log's order (a click going while the close wrote, one of another computer). Without it (never given, or taken off – also after the close) the
  * default „jak zwykle” (`byDefault`) exactly while a close of the ritual with the energy module on stands (`ritual.close` `felt`, not undone) –
@@ -96,11 +103,19 @@ export function dayFelt(events: readonly AnyEvent[]): FeltCost | null {
 }
 
 /**
- * What a block or a request without its own rating shows and counts (D928, as `categoryFelts` composes it): its category's answer of before
- * 1.52, else the answer of the day (`day` – the one that counts, `dayFelt`), else „jak zwykle” – shown; counted only as the day's default of a
- * day closed by the ritual with its marker (`dayAnswer`, D929, T5160).
+ * What a block or a request without its own rating counts as where the day's default counts (D928, as `categoryFelts` composes it): its
+ * category's answer of before 1.52, else the answer of the day (`day` – the one that counts, `dayFelt`), else „jak zwykle” – counted only as the
+ * day's default of a day closed by the ritual with its marker (`dayAnswer`, D929, T5160). What is shown chosen – `feltShownDefault` (T5175: on a
+ * day closed without the marker not this).
  */
 export const feltDefault = (legacy: FeltCost | null, day: FeltCost | null): FeltCost => legacy ?? day ?? DEFAULT_FELT
+
+/**
+ * What an item without its own rating shows chosen with „domyślnie” (D928; T5166, T5175) – one rule of the ritual's card, the block's panel and the
+ * bar's question: `feltDefault`; on a day closed without the default's marker (`noDefault`, `noDayDefault`) only what counts there – its category's
+ * answer of before 1.52, else the day's answer you gave (`day`); null – nothing shown chosen, no „domyślnie”.
+ */
+export const feltShownDefault = (legacy: FeltCost | null, day: FeltCost | null, noDefault: boolean): FeltCost | null => (noDefault ? (legacy ?? day) : feltDefault(legacy, day))
 
 /**
  * The category a begun block's rating counts in (T5151) – one rule for the bar's question and the block's panel (`feltAsk.ts` `feltRated`), the
@@ -113,10 +128,14 @@ export function feltCategoryOf(state: Pick<DayState, 'blocks'>, f: Pick<BlockFac
 
 /**
  * What a block without its own rating shows and counts (D928) – the one rule of the bar's question (`engineView`) and the block's panel
- * (`blockFelt.tsx`): its category's answer of before 1.52 (`categoryAnswers`), else the day's answer that counts (`dayFelt`), else „jak zwykle”.
+ * (`blockFelt.tsx`): its category's answer of before 1.52 (`categoryAnswers`), else the day's answer that counts (`dayFelt`), else „jak zwykle” –
+ * not on a day `closed` without the default's marker (T5175, `feltShownDefault`: null there without the first two, as the ritual's card).
  */
-export function blockFeltDefault(events: readonly AnyEvent[], category: string | null): FeltCost {
-  return feltDefault(category ? (categoryAnswers(events).get(category) ?? null) : null, dayFelt(events))
+export function blockFeltDefault(events: readonly AnyEvent[], category: string | null, closed: boolean): FeltCost | null {
+  // One pass over the day's answers (`dayFelt` and `noDayDefault` of the same `dayAnswers`).
+  const a = dayAnswers(events)
+  const day = a.clicked ?? (a.marked ? DEFAULT_FELT : null)
+  return feltShownDefault(category ? (categoryAnswers(events).get(category) ?? null) : null, day, closed && !a.marked)
 }
 
 /**

@@ -84,6 +84,7 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.52.0-ZD.6 Panel skończonego bloku: „Jak poszło?” i „z paska” (1.52.0)
    - [ ] 1.52.0-ZD.7 Telefon: rytuał i „Jak poszło?” w panelu bloku (1.52.0)
    - [ ] 1.52.0-ZD.8 Kalibracja i Statystyki: oceny bloków, stare dni bez zmian (1.52.0)
+   - [ ] 1.53.1-DJ.7 Panel bloku na dniu zamkniętym bez domyślnej – nic wybrane, bez „domyślnie” (1.53.1)
    - [ ] 1.53.0-DJ.1 Rytuał: domyślne „jak zwykle” z dopiskiem „domyślnie” (1.53.0)
    - [ ] 1.53.0-DJ.2 „Zamknij dzień” liczy nieruszone jako „jak zwykle”; „Cofnij” zamknięcia (1.53.0)
    - [ ] 1.53.0-DJ.3 „Wszystkie domyślnie” i „Cofnij” (1.53.0)
@@ -4599,6 +4600,13 @@ Z plików strumieni; nie blokują odbioru.
 **Nie przechodzi, gdy:** czerwony dymek był, a wiersza nie ma; w wierszu jest nazwa Twojego bloku albo ścieżka folderu.
 
 ### 1.53.0 – domyślne „jak zwykle” (D928–D939)
+
+#### 1.53.1-DJ.7 Panel bloku na dniu zamkniętym bez domyślnej – nic wybrane, bez „domyślnie”
+- [ ] Odebrane
+**Automatycznie:** `tests/web/block-felt.test.ts` (T5175, komputer i telefon), `tests/unit/engine/felt-default.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** zamknij wczorajszy dzień rano „Jak zapisano” (albo otwórz dzień zamknięty w 1.52); w „Dziś” tego dnia otwórz skończony blok bez oceny.
+**Oczekiwany efekt:** „Jak poszło?” bez wybranego przycisku i bez „domyślnie”; klik zapisuje ocenę. Dzień zamknięty rytuałem z modułem energii – dalej „jak zwykle · domyślnie”.
+**Nie przechodzi, gdy:** panel pokazuje „domyślnie” tam, gdzie karta rytuału nic nie wybiera.
 
 #### 1.53.0-DJ.1 Rytuał: domyślne „jak zwykle” z dopiskiem „domyślnie”
 - [ ] Odebrane

@@ -92,16 +92,17 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     silnik i kalibracja (`felt.ts`, `block.felt`/`day.felt`), karta rytuału (`FeltCard`, klawiatura, „Wszystkie zrobione”),
     pasek i panel bloku (`feltAsk.ts`, `FeltMemory`, `blockFelt.tsx`). Przeglądy: pasek xhigh r1 (3 ważne) → r2 (nit) → r3 (nit);
     karta high r1 (3 ważne) → r2 (1 ważna) → r3 (własny). Unit/web 9151 zielone. Decyzje przyjęte bez pytania D913–D927 –
-    **do potwierdzenia**; raport: https://claude.ai/artifact/ASRskzkL45ZjzEovzKL8cG, skrót `docs/noc-5-12/sesja-a.md`.
-    Odbiór 1.52.0-ZD.1–ZD.8. **Do Ciebie:** odbiór i potwierdzenie D913–D927. Nocny E2E telefonu naprawiony (T5140).
+    **potwierdzone 5.12**; raport: https://claude.ai/artifact/ASRskzkL45ZjzEovzKL8cG, skrót `docs/noc-5-12/sesja-a.md`.
+    Odbiór 1.52.0-ZD.1–ZD.8. **Do Ciebie:** odbiór. Nocny E2E telefonu naprawiony (T5140).
     **Uwagi na później:** blok „odbył się wg planu” z poprawionym startem (`block.fix` → `startHow` `given`) może zabrać
     pytanie paska (D655); testy stanów zamknięcia w `felt-bar` – wczoraj/dziś tylko jednostkowo.
     **1.53.0 – domyślne „jak zwykle” (prośba ok. 3:00; D928–D939, T5141–T5174): WYDANE** 5.12 06:22 (PR #140, `main` 139dbe18;
     instalator `Pobrane\Regulated-Day-Setup-1.53.0.exe`); odbiór 1.53.0-DJ.1–DJ.6: wariant A wszędzie (rytuał,
     panel bloku, pasek), domyślna liczy się, gdy stoi `ritual.close` ze znacznikiem `felt` (T5160, T5164), „Wszystkie domyślnie”, linia paska
     znika po 10 min, kalibracja i Statystyki – domyślne w połowie, wiarygodność z kliknięć. Przeglądy xhigh: pasek r1–r2, rytuał r1–r4 (r4: 1 ważna –
-    poprawiona). D933–D939 i widoczne T5160/T5162/T5163 – **do potwierdzenia**. **Uwagi na później:** panel bloku na dniu zamkniętym bez
-    znacznika dalej pokazuje „domyślnie” (karta nie – T5166); znacznik zależy od modułu energii w chwili zamknięcia, nie w dniu (`moduleStates`);
+    poprawiona). D933–D939 i widoczne T5160/T5162/T5163 – **potwierdzone 5.12**. Panel bloku na dniu zamkniętym bez znacznika – 1.53.1 (T5175).
+    **Uwagi na później:** „Wszystkie domyślnie” na dniu zamkniętym bez znacznika mówi „wróciły do domyślnej oceny”, choć domyślnej tam nie ma
+    (zmiana widoczna – pytanie); znacznik zależy od modułu energii w chwili zamknięcia, nie w dniu (`moduleStates`);
     10 min paska liczone zegarem komputera, który zapisał koniec; `tests/fs/attachments.test.ts:537` niestabilny na Windows NTFS (`waitFor` 1 s).
 
 28. **1.52.1 – błąd „tego bloku już nie ma” (punkt 26a; D942–D947, T5200–T5221) – sesja B, noc 4→5.12: WYDANE** 5.12 03:46 (PR #136, `main` b3dcec0d;
