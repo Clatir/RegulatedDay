@@ -174,8 +174,23 @@ describe('tydzień w folderze danych – błędy jednego dnia i pamięć', () =>
   })
 
   it('tydzień i cele naraz: każdy dzień liczony raz (wspólne zadanie w toku)', async () => {
-    const { folder, runs } = await studied({ slowMs: 30 })
-    await Promise.all([folder.weekView(WED), folder.weekView(WED), folder.goalsView('2026-11')])
+    // T5176: the order fixed – the goals never ahead of the week. Their count without a curve serves no week (T2601), so
+    // goals begun on a day before the week would count it again (a race in CI, not a fault: the result is right).
+    const gates = new Map<string, { gate: Promise<void>; open: () => void }>()
+    for (const d of ['2026-11-01', WED]) {
+      let open = () => undefined as void
+      const gate = new Promise<void>((done) => (open = done))
+      gates.set(d, { gate, open })
+    }
+    const { folder, runs } = await studied({ slowMs: 30, hold: (date) => gates.get(date)?.gate ?? null })
+    const asks = [folder.weekView(WED), folder.weekView(WED), folder.goalsView('2026-11')]
+    // The weeks come to today (Monday and Tuesday counted once for both); the goals wait on the 1st – a day only theirs.
+    for (let i = 0; i < 600 && !runs.includes(`horizon:${WED}`); i++) await new Promise((done) => setTimeout(done, 5))
+    expect(runs, 'tygodnie nie doszły do dziś').toContain(`horizon:${WED}`)
+    gates.get('2026-11-01')!.open()
+    // Today the goals take the week's count – still running or already remembered – never one of their own.
+    gates.get(WED)!.open()
+    await Promise.all(asks)
     const horizon = runs.filter((r) => r.startsWith('horizon'))
     expect(horizon).toHaveLength(new Set(horizon).size)
     // The week (7 days) and the 1st of November (Sunday before the week).
