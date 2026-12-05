@@ -31,7 +31,9 @@ describe('notka pod „Jak minął dzień?” (D909)', () => {
   it('bez odpowiedzi: N z M bloków ocenione z biegu – reszta bez oceny; z oceną z rozwinięcia – bez „z biegu”', () => {
     expect(feltNote(null, [item('a', 'heavier', 'bar'), item('b', 'usual', 'panel'), item('c'), item('d'), item('e'), item('f')])).toBe('2 z 6 bloków ocenione z biegu – reszta bez oceny')
     expect(feltNote(null, [item('a', 'heavier', 'bar'), item('b', 'usual', 'ritual'), item('c')])).toBe('2 z 3 bloków ocenione – reszta bez oceny')
-    expect(feltNote(null, [item('a', 'heavier', 'bar')])).toBe('1 z 1 bloku ocenione z biegu – reszta bez oceny')
+    // Every one rated: no „reszta”.
+    expect(feltNote(null, [item('a', 'heavier', 'bar')])).toBe('1 z 1 bloku oceniony z biegu')
+    expect(feltNote(null, [item('a', 'heavier', 'bar'), item('b', 'usual', 'ritual')])).toBe('2 z 2 bloków ocenione')
   })
   it('bez żadnej oceny – krótko, bez „z biegu”; ocena zdjęta (null) to brak oceny', () => {
     expect(feltNote(null, [item('a'), item('b'), item('c'), item('d'), item('e')])).toBe('5 bloków bez oceny')
@@ -39,15 +41,32 @@ describe('notka pod „Jak minął dzień?” (D909)', () => {
     expect(feltNote(null, [item('a', null, 'ritual')])).toBe('1 blok bez oceny')
   })
   it('podsumowanie rozwiniętych bloków: K z M bloków ocenione', () => {
-    expect(ratedText([item('a', 'lighter', 'ritual'), item('b'), item('c', null, 'bar')])).toBe('1 z 3 bloków ocenione')
-    expect(ratedText([item('a', 'lighter', 'ritual')])).toBe('1 z 1 bloku ocenione')
+    expect(ratedText([item('a', 'lighter', 'ritual'), item('b'), item('c', null, 'bar')])).toBe('1 z 3 bloków oceniony')
+    expect(ratedText([item('a', 'lighter', 'ritual')])).toBe('1 z 1 bloku oceniony')
+  })
+  it('odmiana wg N (T5122): 1 – „oceniony”, 2–4 (22–24) – „ocenione”, 0, 5–21, 25… – „ocenionych”; „reszta” tylko, gdy coś zostało', () => {
+    const many = (n: number, m: number, src: FeltSource = 'bar') => Array.from({ length: m }, (_, i) => (i < n ? item(`x${i}`, 'usual', src) : item(`y${i}`)))
+    expect(feltNote(null, many(1, 6))).toBe('1 z 6 bloków oceniony z biegu – reszta bez oceny')
+    expect(feltNote(null, many(2, 6))).toBe('2 z 6 bloków ocenione z biegu – reszta bez oceny')
+    expect(feltNote(null, many(5, 6))).toBe('5 z 6 bloków ocenionych z biegu – reszta bez oceny')
+    expect(feltNote(null, many(6, 6))).toBe('6 z 6 bloków ocenionych z biegu')
+    expect(feltNote(null, many(12, 30, 'ritual'))).toBe('12 z 30 bloków ocenionych – reszta bez oceny')
+    expect(feltNote(null, many(22, 30, 'ritual'))).toBe('22 z 30 bloków ocenione – reszta bez oceny')
+    expect(feltNote(null, many(21, 30, 'ritual'))).toBe('21 z 30 bloków ocenionych – reszta bez oceny')
+    expect(feltNote('usual', many(1, 6))).toBe('„jak zwykle” trafi do bloków bez własnej oceny · 1 z 6 oceniony')
+    expect(feltNote('usual', many(5, 6))).toBe('„jak zwykle” trafi do bloków bez własnej oceny · 5 z 6 ocenionych')
+    expect(feltNote('usual', many(0, 6))).toBe('„jak zwykle” trafi do bloków bez własnej oceny · 0 z 6 ocenionych')
+    expect(ratedText(many(0, 3))).toBe('0 z 3 bloków ocenionych')
+    expect(ratedText(many(1, 3))).toBe('1 z 3 bloków oceniony')
+    expect(ratedText(many(3, 3))).toBe('3 z 3 bloków ocenione')
+    expect(ratedText(many(5, 7))).toBe('5 z 7 bloków ocenionych')
   })
   it('odpowiedź kategorii sprzed 1.52 (cost.felt) liczy się jako ocena – nie „z biegu”; własna ocena ma pierwszeństwo', () => {
-    expect(feltNote(null, [old('a', 'heavier'), item('b')])).toBe('1 z 2 bloków ocenione – reszta bez oceny')
+    expect(feltNote(null, [old('a', 'heavier'), item('b')])).toBe('1 z 2 bloków oceniony – reszta bez oceny')
     expect(feltNote(null, [old('a', 'heavier'), item('b', 'usual', 'bar'), item('c')])).toBe('2 z 3 bloków ocenione – reszta bez oceny')
-    expect(feltNote('usual', [old('a', 'heavier'), item('b')])).toBe('„jak zwykle” trafi do bloków bez własnej oceny · 1 z 2 ocenione')
+    expect(feltNote('usual', [old('a', 'heavier'), item('b')])).toBe('„jak zwykle” trafi do bloków bez własnej oceny · 1 z 2 oceniony')
     // Taken off (null) its own: the category's answer of before 1.52 counts again.
-    expect(ratedText([old('a', 'lighter', null, 'ritual'), item('b')])).toBe('1 z 2 bloków ocenione')
+    expect(ratedText([old('a', 'lighter', null, 'ritual'), item('b')])).toBe('1 z 2 bloków oceniony')
     expect(legacyText('lighter')).toBe('kategoria: lżej (przed 1.52)')
     expect(legacyText('usual')).toBe('kategoria: jak zwykle (przed 1.52)')
     expect(legacyText('heavier')).toBe('kategoria: ciężej (przed 1.52)')

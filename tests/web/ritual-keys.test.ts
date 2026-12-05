@@ -74,7 +74,7 @@ async function mount(compact = false) {
   const rd = {
     ritual: vi.fn(async () => view),
     casesRitual: vi.fn(async () => ({ back: [], questions: [], someday: null })),
-    ritualAnswer: vi.fn(async () => ({ ok: true, why: null, confirm: null })),
+    ritualAnswer: vi.fn(async (_day: string, _row: string, ..._rest: unknown[]): Promise<{ ok: boolean; why: null; confirm: null }> => ({ ok: true, why: null, confirm: null })),
     closeDay: vi.fn(async (): Promise<CloseResult> => ((view = { ...view, closed: { at: 900, how: 'ritual' } }), { ok: true, why: null, confirm: null, written: ['pca-1'] })),
     logEvents: vi.fn(async (events: EventIn[]) => void lay(events)),
     dataView: vi.fn(async () => Promise.reject(new Error('no folder')))
@@ -286,6 +286,69 @@ describe('klawiatura w rytuale (D912)', () => {
       expect((await press('2', 'Digit2')).defaultPrevented).toBe(true)
     }
     expect(logged).toEqual([])
+  })
+
+  it('mysz: „Zamknij dzień” z pytaniem – fokus na potwierdzeniu, drugi Ctrl+Enter bez klikania zamyka; „Wróć” – fokus na „Zamknij dzień”', async () => {
+    const rd = await mount()
+    // The button had the focus (a click in Chromium gives it) and goes away with the question.
+    el('ritual-close')!.focus()
+    await click(el('ritual-close')!)
+    expect(el('ritual-close-left')).not.toBeNull()
+    expect(focused()).toBe(el('ritual-close-confirm'))
+    await click(el('ritual-close-back')!)
+    expect(focused()).toBe(el('ritual-close'))
+    // A click without the focus (jsdom, a touch pad): the same.
+    focused().blur()
+    await click(el('ritual-close')!)
+    expect(focused()).toBe(el('ritual-close-confirm'))
+    await press('Enter', 'Enter', { ctrlKey: true })
+    expect(rd.closeDay).toHaveBeenCalledTimes(1)
+  })
+
+  it('mysz: ✓ wiersza – fokus na tym wierszu (✓ zniknął), ↓ i Enter działają bez klikania; wiersz, który zniknął – następny', async () => {
+    const rd = await mount()
+    rd.ritualAnswer.mockImplementation(async (_day: string, id: string) => {
+      view = { ...view, rows: view.rows.map((r) => (r.id === id ? ({ ...r, confirmed: true, answered: true } as unknown as RitualRow) : r)) }
+      return { ok: true, why: null, confirm: null }
+    })
+    await click(el('ritual-workEnd-ok')!)
+    expect(el('ritual-workEnd-ok')).toBeNull()
+    expect(focused().dataset.testid).toBe('ritual-row-workEnd')
+    await press('ArrowDown', 'ArrowDown')
+    expect(focused().dataset.testid).toBe('ritual-row-rest')
+    await press('Enter', 'Enter')
+    expect(rd.ritualAnswer).toHaveBeenLastCalledWith(DAY, 's', 'ok', null, null)
+    expect(focused().dataset.testid).toBe('ritual-row-rest')
+  })
+
+  it('wiersz po ✓ znika z listy – fokus na następnym wierszu, bez wierszy – na karcie', async () => {
+    const rd = await mount()
+    rd.ritualAnswer.mockImplementation(async (_day: string, id: string) => {
+      view = { ...view, rows: view.rows.filter((r) => r.id !== id) }
+      return { ok: true, why: null, confirm: null }
+    })
+    await click(el('ritual-workEnd-ok')!)
+    expect(focused().dataset.testid).toBe('ritual-row-rest')
+    await click(el('ritual-rest-ok')!)
+    expect(focused()).toBe(el('ritual'))
+    // The card still hears its keys.
+    expect((await press('Enter', 'Enter', { ctrlKey: true })).defaultPrevented).toBe(true)
+  })
+
+  it('Ctrl+A w karcie poza listą bloków – nic (nie zaznacza tekstu strony); w polu i w rozwiniętej liście – ich', async () => {
+    await mount()
+    el('ritual')!.focus()
+    expect((await press('a', 'KeyA', { ctrlKey: true })).defaultPrevented).toBe(true)
+    el('ritual-row-workEnd')!.focus()
+    expect((await press('a', 'KeyA', { ctrlKey: true })).defaultPrevented).toBe(true)
+    await click(el('ritual-feel-unfold')!)
+    feltRow('a').focus()
+    await press('a', 'KeyA', { ctrlKey: true })
+    expect(el('ritual-feel-selected')!.textContent).toBe('Zaznaczone: 3 →')
+    await click(el('ritual-workEnd-workedUntil')!)
+    const field = el('ritual')!.querySelector<HTMLInputElement>('input')!
+    field.focus()
+    expect((await press('a', 'KeyA', { ctrlKey: true })).defaultPrevented).toBe(false)
   })
 
   it('Ctrl+Enter bez wierszy do wyboru zamyka od razu', async () => {

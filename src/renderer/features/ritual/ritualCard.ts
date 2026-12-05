@@ -27,20 +27,30 @@ export const legacyText = (feel: FeltCost): string => `kategoria: ${FELT_WORD[fe
 const ofBlocks = (m: number): string => `${m} ${plural(m, 'bloku', 'bloków', 'bloków')}`
 
 /**
+ * „N z M bloków …” agrees with N (T5122), as „N bloków”: 1 – „oceniony” (jeden z sześciu bloków został oceniony), 2–4 and 22–24… – „ocenione”
+ * (dwa … zostały ocenione), 0, 5–21, 25… – „ocenionych” (pięć … zostało ocenionych).
+ */
+const ratedWord = (n: number): string => plural(n, 'oceniony', 'ocenione', 'ocenionych')
+
+/**
  * The note under „Jak minął dzień?” (D909): with an answer – where it goes („„jak zwykle” trafi do bloków bez własnej oceny · 2 z 6
- * ocenione”); without – how many are rated, „z biegu” when every rating came from the bar or the block's panel; none rated – short.
+ * ocenione”); without – how many are rated, „z biegu” when every rating came from the bar or the block's panel, „– reszta bez oceny” only
+ * while some are left (T5122); none rated – short.
  */
 export function feltNote(day: FeltCost | null, items: readonly FeltItem[]): string {
-  const rated = ratedOf(items)
+  const n = ratedOf(items).length
   const m = items.length
-  if (day) return `„${FELT_WORD[day]}” trafi do bloków bez własnej oceny · ${rated.length} z ${m} ocenione`
-  if (!rated.length) return `${countLabel(m, 'blok', 'bloki', 'bloków')} bez oceny`
-  const onTheRun = rated.every((x) => x.own?.feel != null && (x.own.src === 'bar' || x.own.src === 'panel'))
-  return `${rated.length} z ${ofBlocks(m)} ocenione${onTheRun ? ' z biegu' : ''} – reszta bez oceny`
+  if (day) return `„${FELT_WORD[day]}” trafi do bloków bez własnej oceny · ${n} z ${m} ${ratedWord(n)}`
+  if (!n) return `${countLabel(m, 'blok', 'bloki', 'bloków')} bez oceny`
+  const onTheRun = ratedOf(items).every((x) => x.own?.feel != null && (x.own.src === 'bar' || x.own.src === 'panel'))
+  return `${n} z ${ofBlocks(m)} ${ratedWord(n)}${onTheRun ? ' z biegu' : ''}${n < m ? ' – reszta bez oceny' : ''}`
 }
 
-/** The unfolded list's summary (D910): „3 z 6 bloków ocenione”. */
-export const ratedText = (items: readonly FeltItem[]): string => `${ratedOf(items).length} z ${ofBlocks(items.length)} ocenione`
+/** The unfolded list's summary (D910): „3 z 6 bloków ocenione”, „1 z 6 bloków oceniony”, „5 z 6 bloków ocenionych”. */
+export const ratedText = (items: readonly FeltItem[]): string => {
+  const n = ratedOf(items).length
+  return `${n} z ${ofBlocks(items.length)} ${ratedWord(n)}`
+}
 
 /** „3 zadania zrobione”, „5 zadań zrobionych” (D912: the message of „Wszystkie zrobione”). */
 export const tasksDoneText = (n: number): string => countLabel(n, 'zadanie zrobione', 'zadania zrobione', 'zadań zrobionych')

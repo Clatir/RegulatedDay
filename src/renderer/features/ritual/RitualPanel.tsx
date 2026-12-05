@@ -42,6 +42,21 @@ const ROW = '[data-ritual-row]'
 /** The focus of a row the keys moved to (D912): a ring of the lamp, outside the row – only from the keys (`focus-visible`). */
 const ROW_FOCUS = 'rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lamp'
 
+/** The focus went away with the element that had it (or was never in the page): nothing has it but the page itself. */
+function focusLost(): boolean {
+  const a = document.activeElement
+  return !a || a === document.body || !a.isConnected
+}
+
+/** Where the focus goes back after an answer of a row or the close (T5123): its row, else the row now in its place, else the card. */
+interface KeepFocus {
+  row: string | null
+  /** Its place among the card's rows when it was answered (-1 – none: the card). */
+  index: number
+  /** How many reads of the ritual had begun when the write ended (null – it goes): kept until a read after it. */
+  after: number | null
+}
+
 /** What a ✓ changes for the day, in words (spec „wymienia każdą nagrodę albo pulę, którą zmienia”). */
 function changeText(c: OutcomeChange): string {
   switch (c.kind) {
@@ -160,6 +175,37 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const stretchTo = useTypedTime()
   const [confirm, setConfirm] = useState(false)
   const compact = useCompact()
+  const card = useRef<HTMLElement>(null)
+  // D912 (T5123): the keys go on without a click when the element with the focus goes away – the button of the close with its question
+  // (the focus to the button now in its place), the ✓ of a row and its fields with the answer (`keep`: the row, the row in its place, the card).
+  const keep = useRef<KeepFocus | null>(null)
+  const asked = useRef(confirm)
+  useEffect(() => {
+    if (asked.current === confirm) return
+    asked.current = confirm
+    const c = card.current
+    if (compact || !c || !focusLost()) return
+    ;(c.querySelector<HTMLElement>(`[data-ritual-close="${confirm ? 'confirm' : 'ask'}"]`) ?? c).focus()
+  }, [confirm, compact])
+  useEffect(() => {
+    const k = keep.current
+    const c = card.current
+    if (!k || !c) return
+    if (focusLost()) {
+      const rows = [...c.querySelectorAll<HTMLElement>(ROW)]
+      const at = k.index >= 0 ? (rows[k.index] ?? rows[k.index - 1]) : undefined
+      ;(rows.find((r) => k.row != null && r.dataset.row === k.row) ?? at ?? c).focus()
+    }
+    if (k.after != null && read > k.after) keep.current = null
+  }, [view, read])
+  /** The focus to come back after this write (the computer only); the mark of its end set by the caller. */
+  const keepFocus = (row: string | null): KeepFocus | null => {
+    if (compact) return null
+    const rows = [...(card.current?.querySelectorAll<HTMLElement>(ROW) ?? [])]
+    const mark: KeepFocus = { row, index: row == null ? -1 : rows.findIndex((r) => r.dataset.row === row), after: null }
+    keep.current = mark
+    return mark
+  }
   if (!view)
     return failed ? (
       <section className="flex flex-wrap items-center gap-2 rounded-lg border border-rose/40 bg-rose-soft px-4 py-3 text-[12.5px]" data-testid="ritual-failed">
@@ -180,6 +226,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     // A ✓ going (or written and not read back yet) is not sent again – a second Enter, a second click (T5116).
     const once = choice === 'ok' ? `ok:${row.id}` : null
     if (once && acts.live(once)) return
+    const mark = keepFocus(row.id)
     setEditing(null)
     setStretch(null)
     const token = once ? acts.start([once], true) : null
@@ -192,11 +239,13 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
       toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
     }
     if (token != null) acts.end(token, written)
+    if (mark) mark.after = begun()
     reload()
   }
   const close = async () => {
     // One close at a time (T5117): a second Ctrl+Enter or click while it goes – nothing.
     if (acts.live('close')) return
+    const mark = keepFocus(null)
     setConfirm(false)
     const token = acts.start(['close'], true)
     let written = false
@@ -212,6 +261,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
       toast(`Dzień się nie zamknął: ${e instanceof Error ? e.message : String(e)}`, 'error')
     }
     acts.end(token, written)
+    if (mark) mark.after = begun()
     reload()
   }
   /** „Cofnij” of the close: its refusal said as every other, the ritual read again. */
@@ -507,6 +557,12 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   /** The keys of the card (D912, the computer): only with the focus in it, never in a field nor under a dialog; a key it takes goes no further. */
   const onKey = (e: KeyboardEvent<HTMLElement>) => {
     if (compact || e.isDefaultPrevented() || modalOpen() || isEditable(e.target)) return
+    // Ctrl+A outside the unfolded list (the card or a row with the focus – a click on the card gives it the focus): nothing, never all the
+    // page's text (T5124); in the list it selects the blocks (`FeltCard`), in a field – the field's.
+    if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.code === 'KeyA' && !(e.target instanceof Element && e.target.closest('[data-ritual-felt-list]'))) {
+      e.preventDefault()
+      return
+    }
     const k = ritualKey(e.nativeEvent)
     const target = e.target instanceof HTMLElement ? e.target : null
     if (!k || !target) return
@@ -552,7 +608,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     const b = body(r)
     const effect = effectText(view.effects[r.id])
     return (
-      <li key={r.id} tabIndex={compact ? undefined : -1} data-ritual-row="" className={cx('flex flex-col gap-0.5', ROW_FOCUS)} data-testid={`ritual-row-${r.kind}`}>
+      <li key={r.id} tabIndex={compact ? undefined : -1} data-ritual-row="" data-row={r.id} className={cx('flex flex-col gap-0.5', ROW_FOCUS)} data-testid={`ritual-row-${r.kind}`}>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="num w-[44px] shrink-0 text-[12px] text-muted">{rowAt(r) < Number.MAX_SAFE_INTEGER ? t(rowAt(r)) : ''}</span>
           <span className={cx('text-[13px]', untouched(r) ? 'text-fg' : 'text-muted')}>{b.text}</span>
@@ -565,7 +621,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   }
 
   return (
-    <section className="flex flex-col gap-2 rounded-md border border-line bg-panel p-3 outline-none" tabIndex={compact ? undefined : -1} onKeyDown={onKey} data-testid="ritual">
+    <section ref={card} className="flex flex-col gap-2 rounded-md border border-line bg-panel p-3 outline-none" tabIndex={compact ? undefined : -1} onKeyDown={onKey} data-testid="ritual">
       <div className="flex flex-wrap items-baseline gap-2">
         <h2 className="text-[14px] font-medium">Rytuał zamknięcia</h2>
         <span className="text-[12px] text-muted" data-testid="ritual-left">
@@ -627,13 +683,13 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
               <button type="button" className="btn" onClick={() => setConfirm(false)} data-testid="ritual-close-back">
                 Wróć
               </button>
-              <button type="button" className="btn btn-accent" onClick={() => void close()} data-testid="ritual-close-confirm">
+              <button type="button" className="btn btn-accent" onClick={() => void close()} data-ritual-close="confirm" data-testid="ritual-close-confirm">
                 Zamknij dzień
                 {closeKey}
               </button>
             </>
           ) : (
-            <button type="button" className="btn btn-accent" onClick={closeAsked} data-testid="ritual-close">
+            <button type="button" className="btn btn-accent" onClick={closeAsked} data-ritual-close="ask" data-testid="ritual-close">
               Zamknij dzień
               {closeKey}
             </button>

@@ -1116,7 +1116,9 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   1 / 2 / 3 – lżej / jak zwykle / ciężej zaznaczonym w liście, wierszowi listy z fokusem, inaczej odpowiedź „Jak minął dzień?”,
   Spacja – zaznacza wiersz listy, Ctrl+Enter – „Zamknij dzień” tą samą drogą co przycisk (przy wierszach bez wyboru najpierw
   pytanie, drugi Ctrl+Enter zamyka); przytrzymany klawisz działa raz (poza ↑ ↓), a ocena, ✓ i zamknięcie w toku liczą się od razu –
-  kolejne naciśnięcie czyta je, nie stan sprzed chwili; telefon – ta sama karta bez klawiszy. Rano niezamknięte dni stoją przed planem
+  kolejne naciśnięcie czyta je, nie stan sprzed chwili; po ✓ (także kliknięciem) i po pytaniu „Zamknij dzień” fokus zostaje w karcie
+  (wiersz, przycisk potwierdzenia), więc klawisze działają dalej bez klikania; Ctrl+A w karcie poza listą bloków nic nie robi; telefon – ta sama
+  karta bez klawiszy. Rano niezamknięte dni stoją przed planem
   porannym; „Popraw” otwiera rytuał tego dnia, a po „Zamknij dzień” wraca do planu porannego (D318). Po „Jak zapisano”,
   „Wolne” albo „Nie pamiętam” toast mówi „Zamknięto piątek 13.11.2026: jak zapisano / wolny / bez danych · Cofnij”;
   „Cofnij” cofa dokładnie zdarzenia tego zamknięcia (samo zamknięcie, a po „Jak zapisano” też potwierdzony nim koniec

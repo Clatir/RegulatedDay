@@ -87,4 +87,6 @@ paths:
   zrobione (N)” (`CasesRitual`, od `ALL_DONE_FROM` 2): `doneCases` (krok „Tak”), dymek `undoToast` z `undoGroup` (stos, Ctrl+Z), pominięte –
   `skippedText` (T5111–T5113, T5121). Przytrzymany klawisz (`repeat`, poza ↑ ↓) – `held`, połknięty (T5114). Zapisy karty w toku – `useWrites`
   (`liveWrites`: od naciśnięcia do odczytu rytuału zaczętego po zapisie; `useRitual` daje `read` i `begun`): ocena pokazana od razu i czytana
-  przez kolejny klawisz, ✓ (`ok:<wiersz>`) i zamknięcie (`close`) nie idą drugi raz (T5115–T5117).
+  przez kolejny klawisz, ✓ (`ok:<wiersz>`) i zamknięcie (`close`) nie idą drugi raz (T5115–T5117). Notka i podsumowanie – `ratedWord`
+  (odmiana wg N, T5122). Fokus po zniknięciu elementu (T5123): pytanie o zamknięcie – `[data-ritual-close]`, odpowiedź wiersza – `keep`
+  (`li[data-row]`, wiersz na jego miejscu, karta), tylko gdy fokus zniknął (`focusLost`). Ctrl+A w karcie poza listą – połknięty (T5124).
