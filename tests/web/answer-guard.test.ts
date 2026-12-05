@@ -5,7 +5,7 @@
  * ended (one begun again meanwhile takes over its waiters). T5206: a press in the same spot right after a key let go is not taken.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DAY_CLOSED_TEXT, guardPointer, HOLD_MAX_MS, keyGuard, ReadWaiters, ROW_GONE_TEXT, SAME_SPOT_PX, SETTLE_MS, watchPresses } from '@renderer/features/ritual/answerGuard'
+import { DAY_CLOSED_TEXT, guardClock, guardPointer, HOLD_MAX_MS, ITEM_GONE_TEXT, keyGuard, ReadWaiters, ROW_GONE_TEXT, SAME_SPOT_PX, SETTLE_MS, type Spot, TOUCH_SPOT_PX, watchPresses } from '@renderer/features/ritual/answerGuard'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -75,20 +75,148 @@ describe('jedno kliknięcie naraz na klucz (T5202)', () => {
     at = { x: 100, y: 240 }
     await act('d')
     expect(did).toEqual(['a', 'c', 'd'])
-    // The keyboard (no place) – it goes; and after it nothing has a place to compare with.
+    // The keyboard (no place) – it goes; the keys let go before it still guard their spots ('d' at (100, 240) let go at 1399).
     now = 1500
     at = null
     await act('e')
     at = { x: 100, y: 240 }
     await act('f')
+    expect(did).toEqual(['a', 'c', 'd', 'e'])
+    now = 1798
+    await act('f')
+    expect(did).toHaveLength(4)
+    now = 1799
+    await act('f')
     expect(did).toEqual(['a', 'c', 'd', 'e', 'f'])
-    // 'f' let go at 1500 at (100, 240): the same spot at 1899 – nothing; at 1900 – it goes.
-    now = 1899
+    // 'f' let go at 1799 at (100, 240): the same spot at 2198 – nothing; at 2199 – it goes.
+    now = 2198
     await act('g')
     expect(did).toHaveLength(5)
-    now = 1900
+    now = 2199
     await act('g')
     expect(did).toEqual(['a', 'c', 'd', 'e', 'f', 'g'])
+  })
+
+  it('pamięta każde zwolnienie z ostatnich 400 ms, nie tylko ostatnie: powrót w miejsce wcześniejszego klucza – nic, aż minie jego okno', async () => {
+    let now = 1000
+    let at: Spot | null = { x: 100, y: 200 }
+    const guard = keyGuard(undefined, () => now, () => at)
+    const did: string[] = []
+    const act = (key: string) => guard.run(key, async () => void did.push(key))
+    // 'a' let go at 1000 at (100, 200); 'b' – elsewhere on purpose – let go at 1100 at (100, 260).
+    await act('a')
+    now = 1100
+    at = { x: 100, y: 260 }
+    await act('b')
+    // Back on the spot of 'a' while its window lasts: the row there is new – nothing.
+    now = 1399
+    at = { x: 100, y: 200 }
+    await act('c')
+    expect(did).toEqual(['a', 'b'])
+    now = 1400
+    await act('c')
+    expect(did).toEqual(['a', 'b', 'c'])
+  })
+
+  it('dotyk i pióro: „to samo miejsce” do 24 px w każdą stronę; mysz – 8 px', async () => {
+    expect(TOUCH_SPOT_PX).toBe(24)
+    let now = 1000
+    let at: Spot | null = { x: 100, y: 200, touch: true }
+    const guard = keyGuard(undefined, () => now, () => at)
+    const did: string[] = []
+    const act = (key: string) => guard.run(key, async () => void did.push(key))
+    await act('a')
+    // A finger 24 px away each way – the same spot: nothing; 25 px – elsewhere: it goes (let go at (125, 200)).
+    now = 1100
+    at = { x: 124, y: 176, touch: true }
+    await act('b')
+    expect(did).toEqual(['a'])
+    at = { x: 125, y: 200, touch: true }
+    await act('c')
+    expect(did).toEqual(['a', 'c'])
+    // The mouse keeps its 8 px: 9 px from where 'c' was let go – it goes.
+    now = 1200
+    at = { x: 134, y: 200 }
+    await act('d')
+    expect(did).toEqual(['a', 'c', 'd'])
+  })
+
+  it('kliknięcie serii (dwuklik, `detail` > 1), której poprzednie naciśnięcie było przed zwolnieniem – nic, także po 400 ms; seria zaczęta po zwolnieniu – idzie', async () => {
+    let now = 1000
+    let at: Spot | null = { x: 100, y: 200 }
+    const guard = keyGuard(undefined, () => now, () => at)
+    const did: string[] = []
+    const act = (key: string) => guard.run(key, async () => void did.push(key))
+    // 'a' – the first click of a double click at 990, let go at 1000; the second click comes at 1450 (a slow double click).
+    await act('a')
+    now = 1450
+    at = { x: 101, y: 201, seriesFrom: 990 }
+    await act('b')
+    expect(did).toEqual(['a'])
+    // A double click begun after the key was let go (the button did not move between its presses) – it goes.
+    at = { x: 101, y: 201, seriesFrom: 1010 }
+    await act('b')
+    expect(did).toEqual(['a', 'b'])
+  })
+
+  it('koniec odczytu listy, na który czekała akcja: przez 400 ms od niego nic w miejscu ostatniego naciśnięcia sprzed niego; odczyt bez czekających – nic nie zmienia', async () => {
+    let now = 1000
+    let at: Spot | null = { x: 100, y: 200 }
+    const guard = keyGuard(undefined, () => now, () => at)
+    const w = new ReadWaiters()
+    w.open()
+    const stop = w.listen(guard.readEnded)
+    const did: string[] = []
+    const act = (key: string) => guard.run(key, async () => void did.push(key))
+    // A read nobody waits for (the minute's, another device's change): no window.
+    w.begin().end()
+    await act('a')
+    expect(did).toEqual(['a'])
+    // A read an action waits for ends at 6000 (long after the key was let go): the press before it was at (100, 200).
+    void w.wait()
+    const read = w.begin()
+    now = 6000
+    read.end()
+    now = 6399
+    await act('b')
+    expect(did).toEqual(['a'])
+    now = 6400
+    await act('b')
+    expect(did).toEqual(['a', 'b'])
+    // Not heard any more once stopped (the component gone).
+    stop()
+    void w.wait()
+    const later = w.begin()
+    now = 7000
+    later.end()
+    at = { x: 100, y: 200 }
+    now = 7001
+    await act('c')
+    expect(did).toEqual(['a', 'b', 'c'])
+  })
+
+  it('naciśnięcia z okna: dotyk i pióro (`pointerType`), początek serii kliknięć (`click` z `detail` > 1)', () => {
+    const real = guardClock.now
+    let t = 500
+    guardClock.now = () => t
+    try {
+      watchPresses()
+      window.dispatchEvent(new PointerEvent('pointerdown', { clientX: 1, clientY: 2, pointerType: 'pen' }))
+      expect(guardPointer.last).toMatchObject({ x: 1, y: 2, touch: true })
+      window.dispatchEvent(new PointerEvent('pointerdown', { clientX: 3, clientY: 4, pointerType: 'touch' }))
+      expect(guardPointer.last?.touch).toBe(true)
+      // The mouse: its first click at 600, the second of the series at 800 – it knows the press before it.
+      t = 600
+      window.dispatchEvent(new PointerEvent('pointerdown', { clientX: 5, clientY: 6, pointerType: 'mouse' }))
+      window.dispatchEvent(new MouseEvent('click', { detail: 1 }))
+      expect(guardPointer.last).toEqual({ x: 5, y: 6 })
+      t = 800
+      window.dispatchEvent(new PointerEvent('pointerdown', { clientX: 5, clientY: 6, pointerType: 'mouse' }))
+      window.dispatchEvent(new MouseEvent('click', { detail: 2 }))
+      expect(guardPointer.last).toEqual({ x: 5, y: 6, seriesFrom: 600 })
+    } finally {
+      guardClock.now = real
+    }
   })
 
   it('miejsce naciśnięcia z okna: `pointerdown` – punkt, `keydown` – klawiatura (null); bez żadnego naciśnięcia – null', () => {
@@ -102,8 +230,9 @@ describe('jedno kliknięcie naraz na klucz (T5202)', () => {
     expect(guardPointer.last).toBeNull()
   })
 
-  it('słowa dymków (D941, D942)', () => {
+  it('słowa dymków (D941, D942, D945)', () => {
     expect(ROW_GONE_TEXT).toBe('Tego wiersza nie ma już na liście – nic nie trzeba robić.')
+    expect(ITEM_GONE_TEXT).toBe('Ta pozycja jest już rozstrzygnięta – nic nie trzeba robić.')
     expect(DAY_CLOSED_TEXT).toBe('Ten dzień jest już zamknięty.')
   })
 })

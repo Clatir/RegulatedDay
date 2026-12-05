@@ -115,7 +115,7 @@ describe('rytuał w folderze danych', () => {
     expect(after.rows.find((x) => x.kind === 'workEnd')).toMatchObject({ confirmed: true })
   })
 
-  it('pozycja wiersza „Bez odpowiedzi na »Dalej?«”, której już nie ma – odmowa z kodem gone, pozycje tylko do logu (T5200)', async () => {
+  it('pozycja wiersza „Bez odpowiedzi na »Dalej?«”, której już nie ma – odmowa z kodem itemGone (wiersz jest, nie ma pozycji – D945), pozycje tylko do logu (T5200)', async () => {
     const { folder, at } = await make()
     await folder.timerClick({ a: 'start', block: 'a' })
     // Ended by the app after two asks, half an hour past its planned end (11:00): an item of the summary row.
@@ -125,8 +125,10 @@ describe('rytuał w folderze danych', () => {
     const silent = (await folder.ritual(DAY)).rows.find((x) => x.kind === 'silent')!
     expect(silent).toMatchObject({ kind: 'silent', items: [expect.objectContaining({ block: 'a' })] })
     // An item answered or corrected elsewhere is not among them any more: the window says it as „already so” (D941), not „the hour is off”.
-    expect(await folder.ritualAnswer(DAY, silent.id, 'endedAt', placeLogical(DAY, 11 * 60), 'b')).toMatchObject({ ok: false, code: 'gone', detail: 'pozycje teraz: a' })
-    expect(await folder.ritualAnswer(DAY, silent.id, 'rest', null, 'b')).toMatchObject({ ok: false, code: 'gone' })
+    expect(await folder.ritualAnswer(DAY, silent.id, 'endedAt', placeLogical(DAY, 11 * 60), 'b')).toMatchObject({ ok: false, code: 'itemGone', detail: 'pozycje teraz: a' })
+    expect(await folder.ritualAnswer(DAY, silent.id, 'rest', null, 'b')).toMatchObject({ ok: false, code: 'itemGone' })
+    // The whole row gone – `gone`, as any row (the window says it in its own words).
+    expect(await folder.ritualAnswer(DAY, `${silent.id}-x`, 'rest', null, 'a')).toMatchObject({ ok: false, code: 'gone' })
     // An item that is there – answered as before.
     expect(await folder.ritualAnswer(DAY, silent.id, 'endedAt', placeLogical(DAY, 11 * 60), 'a')).toMatchObject({ ok: true })
   })

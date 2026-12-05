@@ -290,7 +290,7 @@ describe('„Potwierdź minione wg planu” (D655)', () => {
     expect(q('confirm-past')!.hasAttribute('disabled')).toBe(false)
   })
 
-  it('T5209: model dnia nie przychodzi – przycisk znowu czynny po 5 s, pola zaznaczone', async () => {
+  it('T5209: model dnia nie przychodzi – po 5 s przycisk znowu czynny, a odznaczone pole i otwarta lista zostają; nowy model bez wysłanych – lista zamknięta, pola zaznaczone (D664)', async () => {
     const m = model('12:00')
     await mount(m)
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -298,13 +298,26 @@ describe('„Potwierdź minione wg planu” (D655)', () => {
       await click(q('confirm-past-more')!)
       await click(q('confirm-past-item-a')!)
       await click(q('confirm-past')!)
+      expect(rd.confirmPast.mock.calls).toEqual([[DATE, ['b']]])
       expect(q('confirm-past')!.hasAttribute('disabled')).toBe(true)
       await act(async () => void (await vi.advanceTimersByTimeAsync(4999)))
       expect(q('confirm-past')!.hasAttribute('disabled')).toBe(true)
       await act(async () => void (await vi.advanceTimersByTimeAsync(1)))
+      // The hold is over, nothing else: the model of the day still offers „b” – the list stays open with „a” unchecked, the button takes a click.
       expect(q('confirm-past')!.hasAttribute('disabled')).toBe(false)
-      expect(q('confirm-past')!.textContent).toBe(`${CONFIRM_PAST_TEXT} (2)`)
+      expect(q('confirm-past')!.textContent).toBe(`${CONFIRM_PAST_TEXT} (1 z 2)`)
+      expect(q('confirm-past-list')).not.toBeNull()
+      expect((q('confirm-past-item-a') as HTMLInputElement).checked).toBe(false)
+      await click(q('confirm-past')!)
+      expect(rd.confirmPast.mock.calls).toEqual([
+        [DATE, ['b']],
+        [DATE, ['b']]
+      ])
+      // The day counted again offers „a” only: as before – the list closes, its box checked again, „(1)”, the button free.
+      await rerender(m, pastOffered(m, DATE).filter((x) => x.id === 'a'))
       expect(q('confirm-past-list')).toBeNull()
+      expect(q('confirm-past')!.textContent).toBe(`${CONFIRM_PAST_TEXT} (1)`)
+      expect(q('confirm-past')!.hasAttribute('disabled')).toBe(false)
     } finally {
       vi.useRealTimers()
     }

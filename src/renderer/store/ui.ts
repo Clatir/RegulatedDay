@@ -305,6 +305,20 @@ const droppable = (t: Toast): boolean => !t.action && !pinned(t)
  */
 export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, action?: Toast['action'], timed = false): number {
   if (kind === 'error') traceError(text)
+  return showToast(text, kind, ms, action, timed)
+}
+
+/**
+ * A red toast whose words name things without quotes – blocks by their names, a folder by its path: its trace in main.log says `trace`
+ * instead (masked as any, T5208), the toast itself `text`. Otherwise `toast(text, 'error', ms)`.
+ */
+export function tracedToast(text: string, trace: string, ms = 5000): number {
+  traceError(trace)
+  return showToast(text, 'error', ms)
+}
+
+/** `toast` without its trace. */
+function showToast(text: string, kind: Toast['kind'], ms: number, action?: Toast['action'], timed = false): number {
   const same = action ? undefined : useUi.getState().toasts.find((t) => t.text === text && t.kind === kind && !t.action)
   const stays = kind === 'error' && !action && !timed
   // An error that stays is never made to go by the same words as a refusal.

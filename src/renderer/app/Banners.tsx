@@ -10,7 +10,7 @@ import { unsyncedText } from '@shared/sync/syncLines'
 import { useData } from '../store/data'
 import { useFirstDay } from '../store/firstDay'
 import { openConcepts, toggleShortcuts } from '../store/help'
-import { navigate, openPick, setMovedLater, toast, useUi } from '../store/ui'
+import { navigate, openPick, setMovedLater, tracedToast, useUi } from '../store/ui'
 import { updateAction, useUpdate } from '../store/update'
 import { useWidget } from '../store/widget'
 
@@ -29,7 +29,8 @@ function MovedBanner() {
   const by = computers?.find((c) => c.id === moved.by)?.name ?? 'inny komputer'
   const go = async () => {
     const r = await window.rd.moveTo(moved.to).catch((e: unknown) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }))
-    if (!r.ok) toast(`Folder ${moved.to} nie otworzył się: ${r.error ?? 'nieznany błąd'} – zostaję przy obecnym.`, 'error', 10_000)
+    // T5208: the path on the screen only – main.log hears the reason (a path after the folder's would mask the rest of the words).
+    if (!r.ok) tracedToast(`Folder ${moved.to} nie otworzył się: ${r.error ?? 'nieznany błąd'} – zostaję przy obecnym.`, `Folder <ścieżka> nie otworzył się: ${r.error ?? 'nieznany błąd'} – zostaję przy obecnym.`, 10_000)
   }
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-4 py-2 text-[12.5px]" data-testid="banner-moved">

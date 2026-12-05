@@ -3309,9 +3309,10 @@ export class DataFolder {
       const row = rows.find((r) => r.id === rowId)
       // T5200: the row answered already (a second click, another device) – `gone`, said as „already so” (D941); the rows there are now for the log.
       if (!row) return { why: 'tego wiersza już nie ma', code: 'gone', detail: `wiersze teraz: ${rows.map((r) => r.id).join(', ') || 'brak'}` }
-      // The same for a block of the summary row („Bez odpowiedzi na »Dalej?«”) answered or corrected meanwhile – not the refusal of the choice.
+      // The same for a block of the summary row („Bez odpowiedzi na »Dalej?«”) answered or corrected meanwhile – not the refusal of the choice;
+      // `itemGone`: the row stays on the list, the window says it of the item (D945).
       if (row.kind === 'silent' && item != null && !row.items.some((x) => x.block === item))
-        return { why: 'tej pozycji wiersza już nie ma', code: 'gone', detail: `pozycje teraz: ${row.items.map((x) => x.block).join(', ') || 'brak'}` }
+        return { why: 'tej pozycji wiersza już nie ma', code: 'itemGone', detail: `pozycje teraz: ${row.items.map((x) => x.block).join(', ') || 'brak'}` }
       return ritualAnswer(state, row, choice, now, value, item, ctx.plan) ?? refusalOf(choice)
     })
   }

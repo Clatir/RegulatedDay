@@ -22,6 +22,7 @@ import { useUi } from '@renderer/store/ui'
 const DAY = '2026-11-13'
 // Literal words (not the constants): the test says what you read.
 const ROW_GONE = 'Tego wiersza nie ma już na liście – nic nie trzeba robić.'
+const ITEM_GONE = 'Ta pozycja jest już rozstrzygnięta – nic nie trzeba robić.'
 const DAY_CLOSED = 'Ten dzień jest już zamknięty.'
 const ROW_GONE_REFUSAL: TimerResult = { ok: false, why: 'tego wiersza już nie ma', confirm: null, code: 'gone' } as TimerResult
 
@@ -67,6 +68,13 @@ const pressAt = (testId: string, x: number, y: number) =>
     const target = el(testId)!
     target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: x, clientY: y }))
     target.click()
+  })
+/** The second click of a double click (`detail` 2) at a point of the window: its `pointerdown`, then the click with the count of the series. */
+const secondClickAt = (testId: string, x: number, y: number) =>
+  act(async () => {
+    const target = el(testId)!
+    target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: x, clientY: y }))
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2, clientX: x, clientY: y }))
   })
 const toasts = () => useUi.getState().toasts.map((t) => ({ kind: t.kind, text: t.text }))
 
@@ -155,6 +163,26 @@ describe('rytuał: drugie kliknięcie w to samo (D940–D942)', () => {
     expect(useUi.getState().toasts[0]!.ms).toBeGreaterThan(0)
   })
 
+  it('pozycja wiersza „Bez odpowiedzi na »Dalej?«” już rozstrzygnięta (kod itemGone, D945): szary dymek o pozycji, nie o wierszu', async () => {
+    const silent = {
+      id: `ritual:${DAY}:silent`,
+      kind: 'silent',
+      items: [{ block: 'a', plannedEnd: 300, end: 330, extraMin: 30, seenAt: null, seenOn: null, rule: 'twoQuestions', explain: { from: 330, to: 340 } }],
+      extraMin: 30,
+      explainMin: 10,
+      answered: false,
+      afterClose: false
+    } as unknown as RitualRow
+    const rd = await panel([silent])
+    rd.ritualAnswer.mockResolvedValueOnce({ ok: false, why: 'tej pozycji wiersza już nie ma', confirm: null, code: 'itemGone' } as TimerResult)
+    await act(async () => void el('ritual-silent-unfold')!.click())
+    const work = [...el('ritual-silent-item-a')!.querySelectorAll('button')].find((b) => b.textContent === 'Praca')!
+    await act(async () => void work.click())
+    await flush()
+    expect(rd.ritualAnswer.mock.calls.map((c) => c.slice(1))).toEqual([[silent.id, 'work', null, 'a']])
+    expect(toasts()).toEqual([{ kind: 'info', text: ITEM_GONE }])
+  })
+
   it('inna odmowa (bez kodu) – jak dotąd czerwona, ze słowami procesu głównego', async () => {
     const rd = await panel()
     rd.ritualAnswer.mockResolvedValueOnce({ ok: false, why: 'tego wyboru nie ma w tym wierszu', confirm: null })
@@ -214,6 +242,18 @@ describe('rytuał: drugie kliknięcie w to samo (D940–D942)', () => {
     // Read and clicked after a while – the day closes.
     later()
     await act(async () => void el('ritual-close-confirm')!.click())
+    await flush()
+    expect(rd.closeDay).toHaveBeenCalledTimes(1)
+  })
+
+  it('pytanie „N wierszy bez wyboru”: drugi klik dwukliku (`detail` 2) nie zamyka dnia także po 400 ms; zwykły klik – tak', async () => {
+    const rd = await panel()
+    await act(async () => void el('ritual-close')!.click())
+    later()
+    const confirm = el('ritual-close-confirm')!
+    await act(async () => void confirm.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })))
+    expect(rd.closeDay).not.toHaveBeenCalled()
+    await act(async () => void confirm.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })))
     await flush()
     expect(rd.closeDay).toHaveBeenCalledTimes(1)
   })
@@ -321,6 +361,44 @@ describe('niezamknięte dni rano: drugie kliknięcie w ten sam dzień (D940–D9
     await pressAt(`unclosed-free-${NEXT}`, 240, 180)
     await flush()
     expect(rd.closeDay.mock.calls.map((c) => c[0])).toEqual([DAY, NEXT])
+  })
+})
+
+describe('rytuał: okno 400 ms od nowej listy (T5206)', () => {
+  const second = { ...skipped, id: `ritual:${DAY}:skipped:z2`, block: 'z2', from: 420, to: 450 } as unknown as RitualRow
+
+  it('odczyt po odpowiedzi trwa 6 s (blokada zeszła po 5 s): nowa lista z następnym wierszem pod kursorem – klik w to samo miejsce w ciągu 400 ms od końca odczytu nic nie robi, po 400 ms – tak', async () => {
+    const rd = await panel([skipped, second])
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const read = deferred<RitualView>()
+    rd.ritual.mockImplementationOnce(() => read.promise)
+    await pressAt('ritual-skipped-cancel-z1', 240, 180)
+    expect(rd.ritualAnswer).toHaveBeenCalledTimes(1)
+    // 5 s – the row let go (T5207), the list still the old one.
+    clock = HOLD_MAX_MS
+    await act(async () => void (await vi.advanceTimersByTimeAsync(HOLD_MAX_MS)))
+    // 6 s – the read ends: „z1” gone, „z2” under the pointer.
+    clock = 6000
+    await act(async () => read.resolve(view([second])))
+    expect(el('ritual-skipped-cancel-z1')).toBeNull()
+    clock = 6000 + SETTLE_MS - 1
+    await pressAt('ritual-skipped-cancel-z2', 240, 180)
+    expect(rd.ritualAnswer.mock.calls.map((c) => c[1])).toEqual([skipped.id])
+    clock = 6000 + SETTLE_MS
+    await pressAt('ritual-skipped-cancel-z2', 240, 180)
+    expect(rd.ritualAnswer.mock.calls.map((c) => c[1])).toEqual([skipped.id, second.id])
+  })
+
+  it('wolny dwuklik: drugi klik (`detail` 2) przychodzi ponad 400 ms po zwolnieniu wiersza – nie odpowiada na wiersz, który wskoczył pod kursor', async () => {
+    const rd = await panel([skipped, second])
+    clock = 1000
+    await pressAt('ritual-skipped-cancel-z1', 240, 180)
+    await flush()
+    expect(el('ritual-skipped-cancel-z1')).toBeNull()
+    clock = 1000 + SETTLE_MS + 50
+    await secondClickAt('ritual-skipped-cancel-z2', 240, 180)
+    await flush()
+    expect(rd.ritualAnswer.mock.calls.map((c) => c[1])).toEqual([skipped.id])
   })
 })
 

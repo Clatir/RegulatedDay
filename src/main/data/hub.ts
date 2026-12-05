@@ -47,6 +47,7 @@ import type { AnyEvent } from '@shared/model/events'
 import { logicalDayOf, placeLogical, weekStart } from '@shared/time/day'
 import { addDays, isIsoDate } from '@shared/time/zone'
 import { compareVersions } from '@shared/update'
+import { oneLine } from '@shared/oneLine'
 import { writeFileAtomic } from '../datastore/atomic'
 import { attachmentFileRelOf, backupEntries, createUpdateBackup, fillAttachmentFiles, listBackups, readBackupFiles, restoreAttachmentFiles, restoreToFolder, type BackupInfo } from './backup'
 import { addLink, attachmentImage, commitFiles, nodeAttachmentFiles, openAttachment, openAttachments, prepareCopies, prepareFiles, showAttachment, type AttachmentFiles, type AttachmentIo, type AttachmentShell, type MetaFetch, type PreparedFile } from './attachments'
@@ -236,11 +237,11 @@ const LOG_VALUE_MAX = 120
 const LOG_TEXT_MAX = 600
 
 /**
- * A value for a line of main.log (T5208) – as the caller sent it, so: no control characters or new lines (one line, never a line forged
- * after it), at most `max` characters with „…”.
+ * A value for a line of main.log (T5208) – as the caller sent it, so: one line (`oneLine` – the same clean-up as the trace of a red toast: a
+ * line break – a space, never a line forged after it; no control characters), at most `max` characters with „…”.
  */
 export function logValue(v: unknown, max = LOG_VALUE_MAX): string {
-  const s = String(v).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '')
+  const s = oneLine(String(v))
   return s.length > max ? `${s.slice(0, max - 1)}…` : s
 }
 

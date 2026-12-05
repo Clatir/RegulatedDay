@@ -423,7 +423,7 @@ describe('odmowy działań dnia przez hub (T5200, T5201)', () => {
     }
   })
 
-  it('wartości od wołającego w linii odmowy (T5208): bez znaków sterujących i nowych linii, każda najwyżej 120 znaków, powód i dopisek – 600', async () => {
+  it('wartości od wołającego w linii odmowy (T5208): nowa linia – spacja, bez znaków sterujących, każda najwyżej 120 znaków, powód i dopisek – 600', async () => {
     const folder = {
       ritualAnswer: async () => ({ ok: false, why: `tego wiersza już nie ma\n${'w'.repeat(700)}`, confirm: null, code: 'gone', detail: `wiersze teraz: ${'d'.repeat(10_000)}` }),
       confirmPast: async () => ({ ok: false, why: 'tych bloków nie ma już do potwierdzenia', confirm: null, code: 'gone', taken: [], skipped: [] })
@@ -434,17 +434,18 @@ describe('odmowy działań dnia przez hub (T5200, T5201)', () => {
     expect(await hub.open(dirA)).toBe(true)
     try {
       logs.length = 0
-      const row = `ritual:x\ninfo podrobiona linia\u0007${'r'.repeat(10_000)}`
+      // One clean-up with the trace of a red toast (`oneLine`): a line break (also U+2028) – a space, ESC and the other control characters – gone.
+      const row = `ritual:x\ninfo podrobiona\u2028linia\u0007${'r'.repeat(10_000)}`
       await hub.ritualAnswer('2026-12-04\r\n', row, 'cancel\u001b[31m', null, null)
       await hub.confirmPast('2026-12-04', [`a\nb${'i'.repeat(200)}`])
       expect(logs).toHaveLength(2)
-      for (const l of logs) expect(l).not.toMatch(/[\u0000-\u001f\u007f]/)
+      for (const l of logs) expect(l).not.toMatch(/[\u0000-\u001f\u007f\u2028\u2029]/)
       const [answer, confirm] = logs as [string, string]
-      expect(answer.startsWith('info działanie dnia odrzucone: ritualAnswer 2026-12-04 wiersz=ritual:xinfo podrobiona linia')).toBe(true)
-      expect(answer).toContain(` wiersz=ritual:xinfo podrobiona linia${'r'.repeat(120 - 'ritual:xinfo podrobiona linia'.length - 1)}… wybór=cancel[31m – tego wiersza już nie ma`)
-      expect(answer).toContain(`– tego wiersza już nie ma${'w'.repeat(600 - 'tego wiersza już nie ma'.length - 1)}… (kod gone); wiersze teraz: ${'d'.repeat(600 - 'wiersze teraz: '.length - 1)}…`)
+      expect(answer.startsWith('info działanie dnia odrzucone: ritualAnswer 2026-12-04 wiersz=ritual:x info podrobiona linia')).toBe(true)
+      expect(answer).toContain(` wiersz=ritual:x info podrobiona linia${'r'.repeat(120 - 'ritual:x info podrobiona linia'.length - 1)}… wybór=cancel[31m – tego wiersza już nie ma`)
+      expect(answer).toContain(`– tego wiersza już nie ma ${'w'.repeat(600 - 'tego wiersza już nie ma '.length - 1)}… (kod gone); wiersze teraz: ${'d'.repeat(600 - 'wiersze teraz: '.length - 1)}…`)
       expect(answer.endsWith('…')).toBe(true)
-      expect(confirm).toBe(`info działanie dnia odrzucone: confirmPast 2026-12-04 bloki=ab${'i'.repeat(117)}… – tych bloków nie ma już do potwierdzenia (kod gone)`)
+      expect(confirm).toBe(`info działanie dnia odrzucone: confirmPast 2026-12-04 bloki=a b${'i'.repeat(116)}… – tych bloków nie ma już do potwierdzenia (kod gone)`)
     } finally {
       await hub.close('quit')
     }

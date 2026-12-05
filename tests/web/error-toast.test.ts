@@ -53,4 +53,18 @@ describe('ślad czerwonego dymka (T5203)', () => {
     toast('x', 'error')
     expect(marked()).toHaveLength(3)
   })
+
+  it('zegar ścienny cofnięty (zmiana czasu, synchronizacja): ten sam tekst ponad sekundę później na zegarze monotonicznym – znowu w logu', () => {
+    const mono = vi.spyOn(performance, 'now').mockReturnValue(50_000)
+    try {
+      toast('zegar cofnięty', 'error')
+      // An hour back on the wall clock, 1.5 s on the monotonic one: `Date.now()` would keep the trace quiet for that hour.
+      vi.setSystemTime(Date.now() - 3_600_000)
+      mono.mockReturnValue(51_500)
+      toast('zegar cofnięty', 'error')
+      expect(marked()).toEqual(['[rd-dymek] today: zegar cofnięty', '[rd-dymek] today: zegar cofnięty'])
+    } finally {
+      mono.mockRestore()
+    }
+  })
 })

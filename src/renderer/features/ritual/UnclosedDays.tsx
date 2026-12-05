@@ -57,8 +57,8 @@ export function UnclosedDays() {
   // A read that fails keeps the days read before and says so – the section never vanishes quietly (A6-09).
   const [failed, setFailed] = useState(false)
   // D940 (T5202, T5204): one action at a time for a day, held until the list is read again (the days are counted long – each day's ritual).
-  const guard = useKeyGuard()
   const waiters = useReadWaiters()
+  const guard = useKeyGuard(waiters)
   useEffect(() => {
     let alive = true
     const read = waiters.begin()

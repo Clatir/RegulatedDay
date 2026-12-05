@@ -103,34 +103,35 @@ export function ConfirmPast({ model, names, offered }: { model: DayModel; names:
   const [open, setOpen] = useState(false)
   const [off, setOff] = useState<ReadonlySet<string>>(() => new Set())
   // T5209: the blocks of the last write – while the day still offers any of them (its model counted before the write), the button takes no
-  // click: a second one would send the old list, a block left unchecked with it.
-  const [sent, setSent] = useState<readonly string[] | null>(null)
+  // click: a second one would send the old list, a block left unchecked with it. `holds` – false once `SENT_HOLD_MS` passed (the button free
+  // again); the boxes and the list stay until the day offers none of them.
+  const [sent, setSent] = useState<{ ids: readonly string[]; holds: boolean } | null>(null)
   const [busy, run] = useBusy()
   const dense = useDense()
   const shown = offered.length > 0
-  const waiting = sent != null && offered.some((x) => sent.includes(x.id))
+  const offersSent = sent != null && offered.some((x) => sent.ids.includes(x.id))
+  const waiting = offersSent && sent.holds
   // Nothing left to confirm: the list and its unchecked boxes go – a new candidate never opens it by itself.
   useEffect(() => {
     if (shown) return
     setOpen(false)
     setOff(new Set())
   }, [shown])
-  // Written: once the day offers none of what was sent (counted again) – or after `SENT_HOLD_MS` – the list closes and its boxes start
-  // checked again (D664): what stays offered (one left unchecked, one back after „Cofnij”) is offered whole.
+  // Written: once the day offers none of what was sent (counted again) the list closes and its boxes start checked again (D664): what stays
+  // offered (one left unchecked, one back after „Cofnij”) is offered whole. After `SENT_HOLD_MS` without it only the button is free again – a
+  // box you left unchecked stays so, the list stays open.
   useEffect(() => {
     if (!sent) return
-    const settle = () => {
+    if (!offersSent) {
       setSent(null)
       setOff(new Set())
       setOpen(false)
-    }
-    if (!waiting) {
-      settle()
       return
     }
-    const t = setTimeout(settle, SENT_HOLD_MS)
+    if (!sent.holds) return
+    const t = setTimeout(() => setSent((was) => (was === sent ? { ids: sent.ids, holds: false } : was)), SENT_HOLD_MS)
     return () => clearTimeout(t)
-  }, [sent, waiting])
+  }, [sent, offersSent])
   // The list is a layer while it is open with something in it: Esc and a press beside it close it (as the other windows of the axis).
   const box = useRef<HTMLDivElement>(null)
   useEscapeLayer(open && shown, () => setOpen(false))
@@ -144,7 +145,7 @@ export function ConfirmPast({ model, names, offered }: { model: DayModel; names:
   }
   // Written: the button holds until the day is counted again (the effect above closes the list then).
   const confirmAndHold = async (chosen: readonly string[]) => {
-    if (await confirmPast(model.date, chosen)) setSent(chosen)
+    if (await confirmPast(model.date, chosen)) setSent({ ids: chosen, holds: true })
   }
   const toggle = (id: string, on: boolean) =>
     setOff((was) => {

@@ -21,7 +21,7 @@ import { openDay, toast } from '../../store/ui'
 import { nameById, type Names } from '../plan/blockView'
 import { PersonChoice } from '../cases/CasesPage'
 import { CasesRitualPart } from '../cases/CasesRitual'
-import { sayRefused, useKeyGuard, useReadWaiters, useSettled } from './answerGuard'
+import { type ReadWaiters, sayRefused, useKeyGuard, useReadWaiters, useSettled } from './answerGuard'
 import { DayTime, typedOf, useTypedTime } from './dayTime'
 import { offerUndo } from './UnclosedDays'
 
@@ -69,9 +69,9 @@ export function untouched(r: RitualRow): boolean {
 /**
  * The ritual of a day, counted by the helper: read again when the data change and every minute. A count that fails keeps
  * the last good view and says so (`failed`) – the card never vanishes quietly (A6-09). `reload()` answers once a read begun
- * after it ended (T5204) – an answer holds its row until the list is new (D940).
+ * after it ended (T5204) – an answer holds its row until the list is new (D940); the reads themselves – for the guard of the rows.
  */
-export function useRitual(date: string): [RitualView | null, () => Promise<void>, boolean] {
+export function useRitual(date: string): [RitualView | null, () => Promise<void>, boolean, ReadWaiters] {
   const stamp = useData((s) => s.stamp)
   const [view, setView] = useState<RitualView | null>(null)
   const [failed, setFailed] = useState(false)
@@ -102,7 +102,7 @@ export function useRitual(date: string): [RitualView | null, () => Promise<void>
     setTick((x) => x + 1)
     return read
   }
-  return [view, reload, failed]
+  return [view, reload, failed, waiters]
 }
 
 /** The minute of the day a row belongs to (the list goes by the time of day, D318); rows without one go last. */
@@ -138,7 +138,7 @@ interface Editing {
 
 export function RitualPanel({ model, names, onClosed }: { model: DayModel; names: Names; onClosed?: () => void }) {
   const date = model.date
-  const [view, reload, failed] = useRitual(date)
+  const [view, reload, failed, reads] = useRitual(date)
   const { rd } = useData()
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [editing, setEditing] = useState<Editing | null>(null)
@@ -150,7 +150,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   // T5206: the question comes up under the pointer – the second click of a double click on „Zamknij dzień” never answers it.
   const asked = useSettled()
   // D940 (T5202): one answer at a time for a row – and one close – held until the ritual is read again.
-  const guard = useKeyGuard()
+  const guard = useKeyGuard(reads)
   if (!view)
     return failed ? (
       <section className="flex flex-wrap items-center gap-2 rounded-lg border border-rose/40 bg-rose-soft px-4 py-3 text-[12.5px]" data-testid="ritual-failed">
@@ -526,7 +526,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
               <button type="button" className="btn" onClick={() => setConfirm(false)} data-testid="ritual-close-back">
                 Wróć
               </button>
-              <button type="button" className="btn btn-accent" disabled={closing} onClick={() => asked.ready() && void close()} data-testid="ritual-close-confirm">
+              <button type="button" className="btn btn-accent" disabled={closing} onClick={(e) => e.detail <= 1 && asked.ready() && void close()} data-testid="ritual-close-confirm">
                 Zamknij dzień
               </button>
             </>
