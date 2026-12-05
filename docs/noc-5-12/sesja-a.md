@@ -2,7 +2,7 @@
 
 - **Raport graficzny:** https://claude.ai/artifact/ASRskzkL45ZjzEovzKL8cG (plansze: obie sesje, sesja A, decyzje z alternatywami, pasek i rytuał – primary obok secondary).
 - **Gałąź / PR:** `claude/1.52-zamkniecie` → PR #134 (https://github.com/Clatir/RegulatedDay/pull/134).
-- **Wersja:** 1.52.0 – wydanie: w toku (CI).
+- **Wersja:** 1.52.0 – wydana 5.12 02:26 (https://github.com/Clatir/RegulatedDay/releases/tag/v1.52.0, `main` 5898e7d1).
 - **Lokalny instalator:** `Pobrane\Regulated-Day-Setup-1.52.0.exe`.
 - **Czas:** start wieczorem 4.12; PR otwarty 01:34 (5.12).
 
@@ -14,8 +14,9 @@
 
 ## Testy
 - Unit/web 9151 zielone lokalnie, typecheck, build, lint, check-context; E2E rytuału.
-- CI PR #134 (pierwszy przebieg): wszystko zielone poza jednym E2E telefonu (`density-screens.spec.ts:372`), który pada tylko
-  uruchomiony 00:00–04:00 – niezwiązany ze zmianą, naprawiany (T5140); Windows i E2E Linux anulowane przez ten błąd.
+- CI PR #134: pierwszy przebieg – jeden E2E telefonu (`density-screens.spec.ts:372`) padał tylko uruchomiony 00:00–04:00
+  (założenie testu: elastyczny blok po swojej godzinie prognoza kładzie na „teraz”) – poprawiony (T5140); drugi przebieg w pełni zielony
+  (Linux, Windows, iPhone), przebieg `main` zielony.
 
 ## Decyzje przyjęte bez pytania – do potwierdzenia
 D913–D927 w `docs/decyzje.md`; alternatywa każdej – plansza „Decyzje” raportu. Techniczne T5000–T5140.
