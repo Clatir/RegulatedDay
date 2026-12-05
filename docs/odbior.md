@@ -4528,7 +4528,7 @@ Z plików strumieni; nie blokują odbioru.
 - **Przegląd PR końcowego (N3, low):** „Wstaw regenerację tutaj” – `planAfter` w `regenActions.ts` nie zdejmuje bufora `r.takes`; gdy bufor jest w planie bazowym, druga próba tej samej propozycji (drugi komputer, stary model) mówi „Plan zmienił się…” zamiast „już zrobione” – nic nie jest zapisywane. Poprawka: `planAfter(...).filter((b) => b.id !== r.takes?.id)` + test z buforem w planie bazowym.
 - **CI końcowe (N1, T2968):** „Bloki przy komputerze jednym ciągiem” pisze tylko prowadzący po ustaleniu (≥ 3 min od startu aplikacji) – blok, który kończy się w pierwszych ~3 min po starcie, dostaje zwykłe „Dalej?” zamiast ciągu. Zgodne z regułą prowadzącego; do decyzji, czy tak ma zostać.
 
-### 1.51.1 – drugie kliknięcie bez czerwonego błędu (D940–D944)
+### 1.51.1 – drugie kliknięcie bez czerwonego błędu (D940–D945)
 
 #### 1.51.1-DK.1 Dwuklik odpowiedzi w rytuale – wiersz przygasa, bez czerwonego „… już nie ma”
 - [ ] Odebrane
@@ -4540,9 +4540,9 @@ Z plików strumieni; nie blokują odbioru.
 #### 1.51.1-DK.2 „Zamknij dzień” dwuklikiem – pytanie zostaje, dzień zamyka się raz
 - [ ] Odebrane
 **Automatycznie:** `tests/web/ritual-twice.test.ts`, `tests/fs/ritual.test.ts` (kod `closed`) – Ty: rzut oka.
-**Jak sprawdzić:** (a) z wierszami bez wyboru kliknij dwa razy szybko „Zamknij dzień”; (b) bez takich wierszy – też dwa razy szybko.
-**Oczekiwany efekt:** (a) pytanie „N wierszy bez wyboru · zostaną jak zapisano” stoi i czeka na osobne kliknięcie; (b) dzień zamyka się raz, jeden dymek „Zamknięto …: po rytuale · Cofnij”, żadnego czerwonego. Dzień zamknięty wcześniej gdzie indziej – szary „Ten dzień jest już zamknięty.” i karta pokazuje „dzień zamknięty o …”.
-**Nie przechodzi, gdy:** dwuklik w (a) zamyka dzień bez pytania; czerwony „Błąd ten dzień jest już zamknięty”; dwa dymki „Zamknięto …”.
+**Jak sprawdzić:** (a) z wierszami bez wyboru kliknij dwa razy szybko „Zamknij dzień”; (b) bez takich wierszy – też dwa razy szybko; (c) w wierszu końca pracy kliknij dwa razy szybko „Pracowałem do …”.
+**Oczekiwany efekt:** (a) pytanie „N wierszy bez wyboru · zostaną jak zapisano” stoi i czeka na osobne kliknięcie; (b) dzień zamyka się raz, jeden dymek „Zamknięto …: po rytuale · Cofnij”, żadnego czerwonego; (c) edytor godziny stoi otwarty z polem i „Zapisz”, nic nie jest zapisane, a zwykłe kliknięcie „Zapisz” chwilę później działa. Dzień zamknięty wcześniej gdzie indziej – szary „Ten dzień jest już zamknięty.” i karta pokazuje „dzień zamknięty o …”.
+**Nie przechodzi, gdy:** dwuklik w (a) zamyka dzień bez pytania; dwuklik w (c) zapisuje godzinę i wiersz znika; zwykłe, osobne kliknięcie potwierdzenia albo „Zapisz” trzeba powtarzać; czerwony „Błąd ten dzień jest już zamknięty”; dwa dymki „Zamknięto …”.
 
 #### 1.51.1-DK.3 „Potwierdź minione wg planu” i zaraz „Odbył się wg planu” – bez błędu, oś od razu aktualna
 - [ ] Odebrane
@@ -4555,7 +4555,7 @@ Z plików strumieni; nie blokują odbioru.
 - [ ] Odebrane
 **Tylko Ty:** prawdziwy czerwony dymek przy zwykłej pracy. Automatycznie: `tests/unit/error-toast.test.ts`, `tests/web/error-toast.test.ts`, `tests/unit/main-window.test.ts`, `tests/fs/hub.test.ts` (linia „działanie dnia odrzucone”).
 **Jak sprawdzić:** gdy następnym razem zobaczysz czerwony dymek „Błąd …” (gdziekolwiek w oknie), zapamiętaj godzinę; Ustawienia → „Otwórz logi” → `main.log`.
-**Oczekiwany efekt:** wiersz „okno: czerwony dymek – <ekran>: <tekst>” o tej godzinie; nazwy w cudzysłowach i ścieżki plików zastąpione „…”; przy odmowie rytuału, zamknięcia albo potwierdzenia minionych także wiersz „działanie dnia odrzucone: …” z samymi identyfikatorami.
+**Oczekiwany efekt:** wiersz „okno: czerwony dymek – <ekran>: <tekst>” o tej godzinie; fragmenty w cudzysłowach zastąpione „…”, a od ścieżki pliku do końca tekstu stoi `<ścieżka>`; przy odmowie rytuału, zamknięcia albo potwierdzenia minionych także wiersz „działanie dnia odrzucone: …” z samymi identyfikatorami.
 **Nie przechodzi, gdy:** czerwony dymek był, a wiersza nie ma; w wierszu jest nazwa Twojego bloku albo ścieżka folderu.
 
 ### 1.46.0 – „Pokaż na skali” i podpowiedź z kalibracji (D734, D735)

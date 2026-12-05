@@ -86,13 +86,13 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
     po zakończeniu bloku. Decyzje D907–D912 (4.12). Makiety: https://claude.ai/artifact/9Xj7Xf5QoDkpgzy4itgxf8.
     **Dalej:** „Przed etapem” podany 4.12, czeka na „dalej”; potem (a) – błąd.
 
-28. **1.51.1 – błąd „tego bloku już nie ma” (punkt 26a; sesja B, noc 4→5.12; D940–D944, T5200–T5209):** gałąź `claude/blok-nie-ma`. Przyczyna: okno
+28. **1.51.1 – błąd „tego bloku już nie ma” (punkt 26a; sesja B, noc 4→5.12; D940–D945, T5200–T5221):** gałąź `claude/blok-nie-ma`. Przyczyna: okno
     pokazywało stan sprzed chwili, drugie kliknięcie w to samo (wiersz rytuału, „Zamknij dzień”, „Potwierdź minione”) dostawało odmowę pokazywaną jako
     przypięty czerwony błąd. Poprawki: jedno kliknięcie naraz (wiersz przygaszony do odświeżenia), odmowy z kodem `gone` / `closed` jako szare dymki,
     `confirmPast` bez błędu na blokach już potwierdzonych, ślad każdego czerwonego dymka i każdej odmowy działania dnia w `main.log`.
     Raport z makietami: https://claude.ai/artifact/39PE7FPBgF7nPh386tCPS5; skrót, pliki wspólne z sesją A i uwagi na później – `docs/noc-5-12/sesja-b.md`.
-    Odbiór 1.51.1-DK.1–DK.4. **Do Ciebie:** potwierdzić D940–D944 (przyjęte bez pytania; alternatywy w raporcie).
-    **Stan:** poprawki po 1. rundzie przeglądu xhigh w toku; **dalej:** runda 2 na poprawkach → pełne testy → PR → CI → scalenie → sprawdzić wydanie `v1.51.1`.
+    Odbiór 1.51.1-DK.1–DK.4. **Do Ciebie:** potwierdzić D940–D945 (przyjęte bez pytania; alternatywy w raporcie).
+    **Stan:** trzy rundy przeglądu xhigh za nami (D551), ostatnie poprawki z rundy 3 w toku; **dalej:** pełne testy → PR → CI → scalenie → sprawdzić wydanie `v1.51.1`.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
