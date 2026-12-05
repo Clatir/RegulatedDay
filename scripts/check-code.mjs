@@ -15,6 +15,9 @@
  *   the options it is made with, and its window never under another name (`checkQuickWindow`);
  * - `openFromBar` only from the widget's dependency `openQuick` in `index.ts`, `openQuick` – declared, given and called once
  *   (in `widget.ts`, only for the desktop bar's own click), never read anywhere else in the main process (`checkQuickOpeners`).
+ * - the code the phone runs too (`vite.mobile.config.mts`: `safari16` – the phone bundles `src/renderer`, `src/shared` and parts of
+ *   `src/main`, so all of `src`) has no regular expression WebKit of iOS 16.0 cannot read – a lookbehind (16.4) or the flag `v` (17):
+ *   the whole module throws a SyntaxError and the phone's app is a white screen (`checkPhoneSyntax`).
  * `--self-test` proves each check catches its case.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
@@ -166,6 +169,26 @@ export function checkHelperCalls(text) {
   return problems
 }
 
+/**
+ * A regular expression with the flag `v`: a literal `/…/v` after what may start an expression (not a closing tag of JSX – `</div>`), or
+ * `RegExp(…, '…v…')` – its flags the last argument, on one line. Comments do not count. A text that looks like one after what may start an
+ * expression (`<p>a: /b/v</p>`, `':/x/v'`) is caught too (the heuristic does not tell texts) – cut it (`/b/{'v'}`, `'/x/' + 'v'`).
+ */
+const FLAG_V =
+  /(?:^|[=(,:!&|?{;[)+<]|=>|\b(?:return|typeof|case))\s*\/(?![*/>])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/[dgimsuy]*v[dgimsuy]*(?![\w$>])|RegExp\([^;\n]*,\s*(['"`])[dgimsuy]*v[dgimsuy]*\1\s*\)/m
+
+/** The code without its comments (`//` after a colon is an address – `https://`, kept). */
+const uncommented = (text) => text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:\\])\/\/.*$/gm, '$1')
+
+/** Code the phone runs too: no lookbehind (comments too – the simplest rule) and no flag `v` (iOS 16.0 – a SyntaxError, a white screen). */
+export function checkPhoneSyntax(text) {
+  const problems = []
+  if (/\(\?<[=!]/.test(text)) problems.push('wyrażenie regularne z lookbehind – iOS 16.0–16.3 go nie zna (telefon: SyntaxError, biały ekran)')
+  if (FLAG_V.test(uncommented(text)))
+    problems.push("wyrażenie regularne z flagą v – iOS przed 17 jej nie zna (telefon: SyntaxError, biały ekran); jeśli to tekst, nie wyrażenie – rozdziel go (`/b/{'v'}`, `'/x/' + 'v'`)")
+  return problems
+}
+
 function run() {
   const problems = []
   const startJs = join(root, 'out', 'main', 'start.js')
@@ -177,6 +200,7 @@ function run() {
   problems.push(...checkQuickWindow(readFileSync(quickFile, 'utf8')).map((p) => `${rel(quickFile)}: ${p}`))
   for (const f of files(join(root, 'src', 'renderer', 'widget'), ['.tsx', '.ts'])) problems.push(...checkBarComponent(readFileSync(f, 'utf8')).map((p) => `${rel(f)}: ${p}`))
   for (const f of files(join(root, 'src', 'renderer'), ['.tsx', '.ts'])) problems.push(...checkRenderer(readFileSync(f, 'utf8')).map((p) => `${rel(f)}: ${p}`))
+  for (const f of files(join(root, 'src'), ['.tsx', '.ts', '.mts', '.mjs', '.js'])) problems.push(...checkPhoneSyntax(readFileSync(f, 'utf8')).map((p) => `${rel(f)}: ${p}`))
   const openers = {}
   for (const f of files(join(root, 'src', 'main'), ['.ts'])) {
     const code = readFileSync(f, 'utf8').replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '')
@@ -223,6 +247,22 @@ function selfTest() {
     [checkBarComponent('<input type="color" />').length === 1, 'color'],
     [checkBarComponent('if (confirm("x"))').length === 1, 'confirm'],
     [checkRenderer('new Notification("x")').length === 1, 'Notification'],
+    [checkPhoneSyntax('const PATH = /(?<![a-z])C:/u').length === 1, 'telefon: lookbehind (?<!'],
+    [checkPhoneSyntax("const x = new RegExp('(?<=a)b')").length === 1, 'telefon: lookbehind (?<= w RegExp'],
+    [checkPhoneSyntax('const SET = /[\\p{L}--[a-z]]/v').length === 1, 'telefon: flaga v'],
+    [checkPhoneSyntax('if (/[a-z]/gv.test(s)) x()').length === 1, 'telefon: flaga v z g'],
+    [checkPhoneSyntax("new RegExp(src, 'gv')").length === 1, 'telefon: flaga v w RegExp'],
+    [checkPhoneSyntax("const A = /(?<name>x)\\k<name>/u; const B = /a\\/v/g; const n = a / b / v; const u = 'x/y/v'").length === 0, 'telefon: ok (grupa nazwana, dzielenie, ukośnik w tekście)'],
+    [checkPhoneSyntax('{x ? <A onClick={() => f()} /> : <div className="p">Czytam</div>}').length === 0, 'telefon: ok (JSX – znacznik zamykający)'],
+    [checkPhoneSyntax('const f = (s) => /[a-z]/v.test(s)').length === 1, 'telefon: flaga v po =>'],
+    [checkPhoneSyntax('if (ok) /[a-z]/v.test(s)').length === 1, 'telefon: flaga v po )'],
+    [checkPhoneSyntax("const s = 'x' + /[a-z]/v.source").length === 1, 'telefon: flaga v po +'],
+    [checkPhoneSyntax('if (n < /[a-z]/v.lastIndex) x()').length === 1, 'telefon: flaga v po <'],
+    [checkPhoneSyntax('const t = typeof /[a-z]/v').length === 1, 'telefon: flaga v po typeof'],
+    [checkPhoneSyntax('switch (s) { case /[a-z]/v.source: x() }').length === 1, 'telefon: flaga v po case'],
+    [checkPhoneSyntax('const re = new RegExp(`(${a})|(b)`, \'v\')').length === 1, 'telefon: flaga v w RegExp z nawiasami w pierwszym argumencie'],
+    [checkPhoneSyntax("const u = 'https://x.pl'; const re = /[a-z]/v").length === 1, 'telefon: flaga v za adresem (:// to nie komentarz)'],
+    [checkPhoneSyntax('// see: /usr/v\n/* a: /b/v */ const x = 1').length === 0, 'telefon: ok (komentarze)'],
     [checkHelperCalls("helper?.send('toastSetting')").length === 1, 'pomocnik: send bez id'],
     [checkHelperCalls("helper?.send('bar.watch', { hwnd }); void helper.request('toastSetting')").length === 0, 'pomocnik: ok'],
     [checkQuickWindow(QUICK_OK).length === 0, 'okienko: ok'],

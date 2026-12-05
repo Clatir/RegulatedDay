@@ -154,9 +154,12 @@ export interface ActionCost {
  * ends of a list of steps say these by no word (D474, D328 – `quietRefusal`, T1109); `answered` – a `mark` given before (the morning's
  * „Pomiń” on another computer, UX13); `clickGone`: the bar's click cannot be taken back any more (`clickUndoEvents` – frozen, gone,
  * undone, not a click's, depended on; D564 P18); `moved`: the bar showed another block in front than the one there now (D621 – the bar says
- * „już biegnie: <nazwa>”).
+ * „już biegnie: <nazwa>”). An action of a day (`dayAction`, T5200): `gone` – what it answers is not there any more (a row of the ritual, blocks
+ * „Potwierdź minione” no longer offers – a second click, another device), `itemGone` – the row is there, its item answered is not (a block of
+ * „Bez odpowiedzi na »Dalej?«” settled meanwhile, D945), `closed` – the day is closed already; never an error in the window: a row of the
+ * ritual or a day of the morning's list gone – nothing said (D947), the others as „already so” (D942, D943, D945).
  */
-export type ResultCode = 'alreadyOver' | 'notBegun' | 'notRunning' | 'routineSaved' | 'noRoutine' | 'answered' | 'clickGone' | 'moved' | 'running'
+export type ResultCode = 'alreadyOver' | 'notBegun' | 'notRunning' | 'routineSaved' | 'noRoutine' | 'answered' | 'clickGone' | 'moved' | 'running' | 'gone' | 'itemGone' | 'closed'
 
 export type ActionResult =
   | { ok: true; events: TimerDraft[]; confirm: ActionCost | null }

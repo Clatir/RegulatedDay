@@ -7,21 +7,23 @@ import { useState } from 'react'
 import { setAsked } from '@shared/data/dayEdits'
 import type { LateWake } from '@shared/engine/lateWake'
 import { fixedOverlapText } from '@shared/engine/rigid'
-import { durationLabel, logicalClock } from '@shared/format'
-import { useBusy } from '../../lib/busy'
+import { countLabel, durationLabel, logicalClock } from '@shared/format'
+import { useHeldBusy } from '../../lib/busy'
 import { logEvents } from '../../store/data'
 import type { DayModel } from '../../store/day'
 import { blockName, type Names } from '../plan/blockView'
 import { saveDay } from './dayActions'
 import { applyLateWake } from './lateWakeApply'
-import { toast } from '../../store/ui'
+import { tracedToast } from '../../store/ui'
 
 export function LateWakeCard({ model, lw, names }: { model: DayModel; lw: LateWake; names: Names }) {
   const [stage, setStage] = useState<'ask' | 'proposal'>('ask')
   const date = model.date
   const raw = model.data.dayFile
   const answer = (a: string) => saveDay(date, raw, (r) => setAsked(r, 'lateWake', a))
-  const [busy, run] = useBusy()
+  // D949 (T5224): saved – the card goes only with the day read again (after the view), so „Zastosuj” holds until that read or 5 s; a click in the gap would
+  // take back the starts again (refused – „tego działania nie ma już na liście”) and park the blocks twice.
+  const [busy, run] = useHeldBusy([model.data])
   // The starts the app made while you slept are taken back first (D490); the blocks are parked only when the moves were
   // saved (A6-08).
   const apply = () =>
@@ -31,7 +33,9 @@ export function LateWakeCard({ model, lw, names }: { model: DayModel; lw: LateWa
         save: (edit) => saveDay(date, raw, edit),
         park: (events) => logEvents(events)
       })
-      if (r.kept.length) toast(`Nie cofnięto startu: ${r.kept.map((b) => blockName(b, names)).join(', ')} – ${r.why ?? ''}`, 'error', 8000)
+      // T5208: the names on the screen only – main.log hears how many (a name of a block is the content of a record).
+      if (r.kept.length) tracedToast(`Nie cofnięto startu: ${r.kept.map((b) => blockName(b, names)).join(', ')} – ${r.why ?? ''}`, `Nie cofnięto startu: ${countLabel(r.kept.length, 'blok', 'bloki', 'bloków')} – ${r.why ?? ''}`, 8000)
+      return r.saved
     })
   return (
     <section className="flex flex-col gap-2 rounded-lg border border-lamp/50 bg-lamp-soft px-4 py-3 text-[12.5px]" data-testid="late-wake" data-prompt-card="true">

@@ -30,6 +30,7 @@ import { openDay, toast, undoToast } from '../../store/ui'
 import { nameById, type Names } from '../plan/blockView'
 import { PersonChoice } from '../cases/CasesPage'
 import { CasesRitualPart } from '../cases/CasesRitual'
+import { type ReadWaiters, sayRefused, useKeyGuard, useReadWaiters, useSettled } from './answerGuard'
 import { DayTime, typedOf, useTypedTime } from './dayTime'
 import { FeltCard } from './FeltCard'
 import { feltReset, feltResetText, NOTHING_TO_RESET_TEXT, feltRestoreEvents, pickedFeel, ritualKey, rowStep } from './ritualCard'
@@ -98,14 +99,16 @@ export function untouched(r: RitualRow): boolean {
 /**
  * The ritual of a day, counted by the helper: read again when the data change and every minute. A count that fails keeps
  * the last good view and says so (`failed`) – the card never vanishes quietly (A6-09). `read` – which read gave the view (counted from 1),
- * `begun` – how many reads have begun (the card's writes stand until a read begun after them, `useWrites`).
+ * `begun` – how many reads have begun (the card's writes stand until a read begun after them, `useWrites`). `reload()` answers once a read
+ * begun after it ended (T5204) – an answer holds its row until the list is new (D946); `waiters` – the same reads, for the guard of the rows.
  */
-export function useRitual(date: string): [RitualView | null, () => void, boolean, number, () => number] {
+export function useRitual(date: string): [RitualView | null, () => Promise<void>, boolean, number, () => number, ReadWaiters] {
   const stamp = useData((s) => s.stamp)
   const reads = useRef(0)
   const [got, setGot] = useState<{ view: RitualView; read: number } | null>(null)
   const [failed, setFailed] = useState(false)
   const [tick, setTick] = useState(0)
+  const waiters = useReadWaiters()
   const begun = useCallback(() => reads.current, [])
   useEffect(() => {
     setGot(null)
@@ -113,19 +116,28 @@ export function useRitual(date: string): [RitualView | null, () => void, boolean
   useEffect(() => {
     let alive = true
     const read = ++reads.current
+    // The same read for the guard of the rows (T5204): who waits for it goes when it ends.
+    const waited = waiters.begin()
     window.rd
       .ritual(date)
       .then((view) => alive && (setGot({ view, read }), setFailed(false)))
       .catch(() => alive && setFailed(true))
+      .finally(waited.end)
     return () => {
       alive = false
+      waited.drop()
     }
-  }, [date, stamp, tick])
+  }, [date, stamp, tick, waiters])
   useEffect(() => {
     const t = setInterval(() => setTick((x) => x + 1), 60_000)
     return () => clearInterval(t)
   }, [])
-  return [got?.view ?? null, () => setTick((x) => x + 1), failed, got?.read ?? 0, begun]
+  const reload = () => {
+    const read = waiters.wait()
+    setTick((x) => x + 1)
+    return read
+  }
+  return [got?.view ?? null, reload, failed, got?.read ?? 0, begun, waiters]
 }
 
 /** The minute of the day a row belongs to (the list goes by the time of day, D318); rows without one go last. */
@@ -161,7 +173,7 @@ interface Editing {
 
 export function RitualPanel({ model, names, onClosed }: { model: DayModel; names: Names; onClosed?: () => void }) {
   const date = model.date
-  const [view, reload, failed, read, begun] = useRitual(date)
+  const [view, reload, failed, read, begun, waiters] = useRitual(date)
   // D912 (T5115, T5116): what the card wrote and has not read back yet – the ratings shown at once and read by the next key, a ✓ and the
   // close not sent twice.
   const felt = useWrites<FeltCost | null>(read, begun)
@@ -179,6 +191,15 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const stretchFrom = useTypedTime()
   const stretchTo = useTypedTime()
   const [confirm, setConfirm] = useState(false)
+  // T5206: the question comes up under the pointer – the second click of a double click on „Zamknij dzień” never answers it.
+  const question = useSettled()
+  // The same for „Zapisz” of a time: it comes up in place of „Pracowałem do …” (Enter in the field writes at once).
+  const opened = useSettled()
+  // T5226: and for „Zapisz” of a stretch – the row wraps by the card's width, so it can stand where „Zaznacz odcinek” was; a double click would write the
+  // whole rest as not rest (Enter in its fields writes at once).
+  const stretchOpened = useSettled()
+  // D946 (T5202): one answer at a time for a row – and one close – held until the ritual is read again; a click meanwhile skipped quietly.
+  const guard = useKeyGuard(waiters)
   const compact = useCompact()
   const card = useRef<HTMLElement>(null)
   // D912 (T5123): the keys go on without a click when the element with the focus goes away – the button of the close with its question
@@ -227,7 +248,8 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   // A block taken out of the plan after it began (D336) keeps its name – as on the axis, in the CSV and the bar.
   const naming = namingOf(model.ctx, model.state.facts)
   const name = (id: string) => nameById(id, naming, names)
-  const answer = async (row: RitualRow, choice: string, value: RitualValue = null, item: string | null = null) => {
+  const answer = (row: RitualRow, choice: string, value: RitualValue = null, item: string | null = null) => guard.run(row.id, () => answerNow(row, choice, value, item))
+  const answerNow = async (row: RitualRow, choice: string, value: RitualValue, item: string | null) => {
     // A ✓ going (or written and not read back yet) is not sent again – a second Enter, a second click (T5116).
     const once = choice === 'ok' ? `ok:${row.id}` : null
     if (once && acts.live(once)) return
@@ -239,15 +261,17 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     try {
       const r = await window.rd.ritualAnswer(date, row.id, choice, value, item)
       written = r.ok
-      if (!r.ok && r.why) toast(r.why, 'error')
+      // D947: the row answered already – nothing said, the ritual read again; D945: an item gone – grey; others red.
+      if (!r.ok) sayRefused(r)
     } catch (e) {
       toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
     }
     if (token != null) acts.end(token, written)
     if (mark) mark.after = begun()
-    reload()
+    await reload()
   }
-  const close = async () => {
+  const close = () => guard.run(CLOSE_KEY, closeNow)
+  const closeNow = async () => {
     // One close at a time (T5117): a second Ctrl+Enter or click while it goes – nothing.
     if (acts.live('close')) return
     const mark = keepFocus(null)
@@ -261,13 +285,13 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
         // The same „Zamknięto … · Cofnij” as the morning's list (D563 P1, D468): the day is among the days not closed again.
         offerUndo(date, 'ritual', r.written, undoRun)
         onClosed?.()
-      } else toast(r.why ?? 'Dzień się nie zamknął.', 'error')
+      } else sayRefused(r, r.why ?? 'Dzień się nie zamknął.')
     } catch (e) {
       toast(`Dzień się nie zamknął: ${e instanceof Error ? e.message : String(e)}`, 'error')
     }
     acts.end(token, written)
     if (mark) mark.after = begun()
-    reload()
+    await reload()
   }
   /** „Cofnij” of the close: its refusal said as every other, the ritual read again. */
   const undoRun = async (what: () => Promise<{ ok: boolean; why: string | null }>) => {
@@ -370,7 +394,11 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const closeAsked = () => {
     if (acts.live('close')) return
     if (confirm || !left) void close()
-    else setConfirm(true)
+    else {
+      // T5206: a click on the question only after it can be read (its button – `question.ready()`; Ctrl+Enter goes by `close` at once).
+      question.shown()
+      setConfirm(true)
+    }
   }
 
   /** „Zapisz” of a time: the instant typed, never the field's start after a refused text (A6-14, A8-09). */
@@ -391,7 +419,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
         {time.shown && (
           <DayTime date={date} value={time.shown} onTyped={time.onTyped} onEnter={() => saveTime(row, choice, item)} onEscape={() => setEditing(null)} label={label} testId={`ritual-time-${choice}`} />
         )}
-        <Act onClick={() => saveTime(row, choice, item)} testId={`ritual-time-save-${choice}`}>
+        <Act onClick={() => opened.ready() && saveTime(row, choice, item)} testId={`ritual-time-save-${choice}`}>
           Zapisz
         </Act>
         <button type="button" className="text-[12px] text-muted hover:text-fg" onClick={() => setEditing(null)}>
@@ -399,7 +427,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
         </button>
       </span>
     ) : (
-      <Act onClick={() => (time.start(typedOf(date, at)), setEditing({ row: row.id, choice, item }))} testId={`ritual-${row.kind}-${choice}`}>
+      <Act onClick={() => (opened.shown(), time.start(typedOf(date, at)), setEditing({ row: row.id, choice, item }))} testId={`ritual-${row.kind}-${choice}`}>
         {label}
       </Act>
     )
@@ -592,13 +620,14 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
                   <DayTime date={date} value={stretchFrom.shown} onTyped={stretchFrom.onTyped} onEnter={() => saveStretch(r)} onEscape={() => setStretch(null)} label="Od" />
                   –
                   <DayTime date={date} value={stretchTo.shown} onTyped={stretchTo.onTyped} onEnter={() => saveStretch(r)} onEscape={() => setStretch(null)} label="Do" />
-                  <Act onClick={() => saveStretch(r)}>
+                  <Act onClick={() => stretchOpened.ready() && saveStretch(r)}>
                     Zapisz
                   </Act>
                 </span>
               ) : (
                 <Act
                   onClick={() => {
+                    stretchOpened.shown()
                     stretchFrom.start(typedOf(date, instant(r.from)))
                     stretchTo.start(typedOf(date, instant(r.to)))
                     setStretch(r.id)
@@ -675,8 +704,18 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const row = (r: RitualRow) => {
     const b = body(r)
     const effect = effectText(view.effects[r.id])
+    // D946: while its answer is saved and the list read again it looks as ever – a click on it is skipped by the guard (`aria-busy` only).
+    const held = guard.busy.has(r.id)
     return (
-      <li key={r.id} tabIndex={compact ? undefined : -1} data-ritual-row="" data-row={r.id} className={cx('flex flex-col gap-0.5', ROW_FOCUS)} data-testid={`ritual-row-${r.kind}`}>
+      <li
+        key={r.id}
+        tabIndex={compact ? undefined : -1}
+        data-ritual-row=""
+        data-row={r.id}
+        className={cx('flex flex-col gap-0.5', ROW_FOCUS)}
+        aria-busy={held || undefined}
+        data-testid={`ritual-row-${r.kind}`}
+      >
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="num w-[44px] shrink-0 text-[12px] text-muted">{rowAt(r) < Number.MAX_SAFE_INTEGER ? t(rowAt(r)) : ''}</span>
           <span className={cx('text-[13px]', untouched(r) ? 'text-fg' : 'text-muted')}>{b.text}</span>
@@ -753,7 +792,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
               <button type="button" className="btn" onClick={() => setConfirm(false)} data-testid="ritual-close-back">
                 Wróć
               </button>
-              <button type="button" className="btn btn-accent" onClick={() => void close()} data-ritual-close="confirm" data-testid="ritual-close-confirm">
+              <button type="button" className="btn btn-accent" onClick={() => question.ready() && void close()} data-ritual-close="confirm" data-testid="ritual-close-confirm">
                 Zamknij dzień
                 {closeKey}
               </button>
@@ -779,6 +818,9 @@ function toggled(s: Set<string>, id: string): Set<string> {
 
 /** What the „✓” of a row says (F5): the row stays as it is written – nothing changes in it. */
 const OK_LABEL = 'Zgadza się'
+
+/** The key of „Zamknij dzień” in the guard of the card (rows have their ids). */
+const CLOSE_KEY = 'close'
 
 /** A choice of a row; `ok` – its „Zgadza się” (✓), the one Enter on the row presses (D912). */
 function Act({ onClick, children, testId, pressed, label, ok }: { onClick: () => void; children: React.ReactNode; testId?: string; pressed?: boolean; label?: string; ok?: boolean }) {

@@ -13,6 +13,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { BarCostClick, BarCostResult, BarFeltClick, BarFeltResult } from '@shared/widget'
 import type { QuickClock, AddLinkResult, AttachPrepared, AttachResult, AttachmentOpen, CaseDays, CloseResult, ConfirmPastResult, GroupLogResult, GroupLogUndone, QuickAddManyResult, QuickAddResult, QuickUndoResult, TemplateApplyResult, TemplateDoneAsk, TemplateUndoAsk, TemplateUndoJudged, TemplateUndoResult, BackupRecord, CalibrationScreen, SeriesResult, ComputerRow, DataView, SearchCorpus, DayData, EditEntry, EditOutcome, EditQuestion, EventIn, FolderProbe, GameScreen, HistoryRecord, HistoryVersion, MovedTo, RawRecord, RemovedList, RequestCounters, RestoreOutcome, TimerIn, TimerResult, UnclosedDay, ZjazdPreview, ZjazdSaveResult, ZjazdSkipReason, ZjazdUndoDay } from '@shared/api'
 import type { RitualValue, RitualView } from '@shared/engine/ritual'
+import type { ResultCode } from '@shared/engine/timer'
 import { blockFactsOf, casePlan, type CasesRitual } from '@shared/engine/cases'
 import { newId } from '@shared/model/ids'
 import { newTask } from '@shared/model/requests'
@@ -46,6 +47,7 @@ import type { AnyEvent } from '@shared/model/events'
 import { logicalDayOf, placeLogical, weekStart } from '@shared/time/day'
 import { addDays, isIsoDate } from '@shared/time/zone'
 import { compareVersions } from '@shared/update'
+import { oneLine } from '@shared/oneLine'
 import { writeFileAtomic } from '../datastore/atomic'
 import { attachmentFileRelOf, backupEntries, createUpdateBackup, fillAttachmentFiles, listBackups, readBackupFiles, restoreAttachmentFiles, restoreToFolder, type BackupInfo } from './backup'
 import { addLink, attachmentImage, commitFiles, nodeAttachmentFiles, openAttachment, openAttachments, prepareCopies, prepareFiles, showAttachment, type AttachmentFiles, type AttachmentIo, type AttachmentShell, type MetaFetch, type PreparedFile } from './attachments'
@@ -227,6 +229,37 @@ function cleanEntries(entries: readonly EditEntry[]): EditIn[] {
     return { rel: c.canonical, edits: e.edits.map((x) => ({ path: x.path.map(String), base: x.base, value: x.value })), create: e.create === true, remove: e.remove === true, ...(e.remove === true && e.base !== undefined ? { base: e.base } : {}), ...(after.length ? { after } : {}) }
   })
 }
+
+/** The most ids of one list in a line of main.log (T5201); the rest is counted. */
+const LOG_IDS_MAX = 20
+/** T5208: the most characters of one value from the caller (an id, a choice, a day) in a line of main.log; why and the folder's words – `LOG_TEXT_MAX`. */
+const LOG_VALUE_MAX = 120
+const LOG_TEXT_MAX = 600
+
+/**
+ * A value for a line of main.log (T5208) – as the caller sent it, so: one line (`oneLine` – the same clean-up as the trace of a red toast: a
+ * line break – a space, never a line forged after it; no control characters), at most `max` characters with „…”.
+ */
+export function logValue(v: unknown, max = LOG_VALUE_MAX): string {
+  // Cut before the clean-up (T5208): a value of any length costs the same – more than the limit, for what the clean-up takes away.
+  const s = oneLine(String(v).slice(0, max * 4))
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s
+}
+
+/** Ids for a line of main.log: comma-separated, at most `LOG_IDS_MAX` and „+N”, each through `logValue`. */
+const idList = (ids: readonly string[]): string => [...ids.slice(0, LOG_IDS_MAX).map((id) => logValue(id)), ...(ids.length > LOG_IDS_MAX ? [`+${ids.length - LOG_IDS_MAX}`] : [])].join(',')
+
+/**
+ * T5201: the line of main.log of a refused action of a day – „działanie dnia odrzucone: ritualAnswer 2026-12-04 wiersz=… wybór=cancel – tego
+ * wiersza już nie ma (kod gone); wiersze teraz: …”. Ids, the day, the choice, why and the code only – the reasons are the app's fixed words.
+ * `what` – made of values already through `logValue`; the day, why, the code and `detail` go through it here (T5208).
+ */
+export function dayRefusalLine(action: string, day: string, what: string, r: { why: string; code?: string; detail?: string }): string {
+  return `działanie dnia odrzucone: ${action} ${logValue(day)}${what ? ` ${what}` : ''} – ${logValue(r.why, LOG_TEXT_MAX)}${r.code ? ` (kod ${logValue(r.code)})` : ''}${r.detail ? `; ${logValue(r.detail, LOG_TEXT_MAX)}` : ''}`
+}
+
+/** The code of a refusal for the window (T5200), when it has one. */
+const codeOf = (r: { code?: ResultCode }): { code?: ResultCode } => (r.code ? { code: r.code } : {})
 
 /** What became of an edit, as a window reads it. */
 const outcomeOut = (o: StepOutcome): EditOutcome => ({ status: o.status, ...(o.status === 'waiting' || o.status === 'withdrawn' ? { why: o.why } : {}), ...('routineCostKept' in o && o.routineCostKept ? { routineCostKept: true as const } : {}) })
@@ -1442,13 +1475,23 @@ export class DataHub {
     return this.need().ritual(day)
   }
 
+  /**
+   * T5201: a refused action of a day in main.log – the action, the day, the ids and the choice, why, its code and what the folder adds for
+   * the log (`detail`); never a block's name. Done – nothing.
+   */
+  private refused(action: string, day: string, what: string, r: { ok: boolean; why?: string | null; code?: string; detail?: string }): void {
+    if (!r.ok) this.o.log('info', dayRefusalLine(action, day, what, { why: r.why ?? '', code: r.code, detail: r.detail }))
+  }
+
   /** An answer to a row of a day's ritual, written to its log. */
   async ritualAnswer(day: string, row: string, choice: string, value: RitualValue, item: string | null): Promise<TimerResult> {
     const r = await this.need().ritualAnswer(day, row, choice, value, item)
     this.changed()
     // The leader's own effects of an answer (an automatic end undone, the end of work) at once, not at the next check.
     if (r.ok) void this.service?.tick()
-    return { ok: r.ok, why: r.ok ? null : r.why, confirm: null }
+    this.refused('ritualAnswer', day, `wiersz=${logValue(row)} wybór=${logValue(choice)}`, r)
+    // T5200: the code goes to the window – `gone` is no error there (D947: nothing said, the list read again).
+    return r.ok ? { ok: true, why: null, confirm: null } : { ok: false, why: r.why, confirm: null, ...codeOf(r) }
   }
 
   /** A day closed (the ritual, „Jak zapisano”, „Wolne”, „Nie pamiętam”), with the ids of its events for „Cofnij” (D468). */
@@ -1456,7 +1499,8 @@ export class DataHub {
     const r = await this.need().closeDay(day, how)
     this.changed()
     if (r.ok) void this.service?.tick()
-    return { ok: r.ok, why: r.ok ? null : r.why, confirm: null, written: r.ok ? r.written : [] }
+    this.refused('closeDay', day, `sposób=${logValue(how)}`, r)
+    return r.ok ? { ok: true, why: null, confirm: null, written: r.written } : { ok: false, why: r.why, confirm: null, written: [], ...codeOf(r) }
   }
 
   /** „Cofnij” of a close (D468): its events undone – the day is among the days not closed again. */
@@ -1464,7 +1508,8 @@ export class DataHub {
     const r = await this.need().undoClose(day, ids)
     this.changed()
     if (r.ok) void this.service?.tick()
-    return { ok: r.ok, why: r.ok ? null : r.why, confirm: null }
+    this.refused('undoClose', day, `zdarzenia=${idList(ids)}`, r)
+    return r.ok ? { ok: true, why: null, confirm: null } : { ok: false, why: r.why, confirm: null, ...codeOf(r) }
   }
 
   /** „Odwołaj” / „Zaparkuj” of a group of today's blocks (D528), with the ids of its events for „Cofnij”. */
@@ -1472,7 +1517,8 @@ export class DataHub {
     const r = await this.need().groupLog(day, kind, ids)
     this.changed()
     if (r.ok) void this.service?.tick()
-    return r.ok ? { ok: true, why: null, confirm: null, written: r.written, taken: r.taken, skipped: r.skipped } : { ok: false, why: r.why, confirm: null, written: [], taken: [], skipped: [] }
+    this.refused('groupLog', day, `rodzaj=${logValue(kind)} bloki=${idList(ids)}`, r)
+    return r.ok ? { ok: true, why: null, confirm: null, written: r.written, taken: r.taken, skipped: r.skipped } : { ok: false, why: r.why, confirm: null, written: [], taken: [], skipped: [], ...codeOf(r) }
   }
 
   /** D655 „Potwierdź minione wg planu”: today's blocks assumed before now taken as done by their plan, with the ids of its facts for „Cofnij”. */
@@ -1480,7 +1526,9 @@ export class DataHub {
     const r = await this.need().confirmPast(day, ids)
     this.changed()
     if (r.ok) void this.service?.tick()
-    return r.ok ? { ok: true, why: null, confirm: null, written: r.written, taken: r.taken, skipped: r.skipped } : { ok: false, why: r.why, confirm: null, written: [], taken: [], skipped: [] }
+    this.refused('confirmPast', day, `bloki=${idList(ids)}`, r)
+    // T5200: `gone` goes to the window – „the axis is current”, no error (D943).
+    return r.ok ? { ok: true, why: null, confirm: null, written: r.written, taken: r.taken, skipped: r.skipped } : { ok: false, why: r.why, confirm: null, written: [], taken: [], skipped: [], ...codeOf(r) }
   }
 
   /** „Cofnij” of „Potwierdź minione wg planu” (D655): its facts undone; a block changed since stays (`kept`). */
@@ -1488,7 +1536,8 @@ export class DataHub {
     const r = await this.need().undoConfirmPast(day, ids)
     this.changed()
     if (r.ok) void this.service?.tick()
-    return r.ok ? { ok: true, why: null, confirm: null, restored: r.restored, kept: r.kept } : { ok: false, why: r.why, confirm: null, restored: [], kept: [] }
+    this.refused('undoConfirmPast', day, `zdarzenia=${idList(ids)}`, r)
+    return r.ok ? { ok: true, why: null, confirm: null, restored: r.restored, kept: r.kept } : { ok: false, why: r.why, confirm: null, restored: [], kept: [], ...codeOf(r) }
   }
 
   /** „Cofnij” of a group's „Odwołaj” / „Zaparkuj” (D529): its events undone; a block begun since stays (`kept`). */
@@ -1496,7 +1545,8 @@ export class DataHub {
     const r = await this.need().undoGroupLog(day, ids)
     this.changed()
     if (r.ok) void this.service?.tick()
-    return r.ok ? { ok: true, why: null, confirm: null, restored: r.restored, kept: r.kept } : { ok: false, why: r.why, confirm: null, restored: [], kept: [] }
+    this.refused('undoGroupLog', day, `zdarzenia=${idList(ids)}`, r)
+    return r.ok ? { ok: true, why: null, confirm: null, restored: r.restored, kept: r.kept } : { ok: false, why: r.why, confirm: null, restored: [], kept: [], ...codeOf(r) }
   }
 
   /** The computers of the folder for the settings (A3-13); without a folder only this one. */

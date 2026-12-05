@@ -1047,7 +1047,13 @@ test('rytuał zamknięcia (D318): po „Koniec pracy” karta w „Dziś” i �
       await shot(page, 'e6-01-ritual')
       await page.getByTestId('ritual-close').click()
       const left = await page.getByTestId('ritual-close-left').count()
-      if (left) await page.getByTestId('ritual-close-confirm').click()
+      // T5206: the question takes no click for a moment after it shows (the second click of a double click) – click until the day closes.
+      const confirm = page.getByTestId('ritual-close-confirm')
+      if (left)
+        await expect(async () => {
+          if (await confirm.isVisible()) await confirm.click()
+          await expect(page.getByTestId('ritual-left')).toContainText('dzień zamknięty o', { timeout: 500 })
+        }).toPass({ timeout: 10_000 })
       await expect(page.getByTestId('ritual-left')).toContainText('dzień zamknięty o')
       await expect(page.getByTestId('bar-ritual')).toHaveCount(0)
       const log = readFileSync(join(dataDir, 'log', logicalToday().slice(0, 4), logicalToday(), `${(await page.evaluate(() => window.rd.dataView())).computer}.jsonl`), 'utf8')

@@ -32,7 +32,7 @@ import { plannedStartMin } from '@shared/engine/planEdit'
 import { computeDay, newSegments, type DayContext, type DayState } from '@shared/engine/day'
 import { NO_POWER, powerNeedOf, type PowerNeed } from '@shared/engine/power'
 import { requestAction, type RequestAction } from '@shared/engine/requests'
-import { timerAction, timerNow, type ActionResult, type TimerAction, type TimerDraft, type TimerNow, undoNeedsActivity } from '@shared/engine/timer'
+import { timerAction, timerNow, type ActionResult, type ResultCode, type TimerAction, type TimerDraft, type TimerNow, undoNeedsActivity } from '@shared/engine/timer'
 import { dayStart, weekStart } from '@shared/time/day'
 import { goalsDates, goalsProgress, type GoalsView } from '@shared/engine/goals'
 import { daysViewOf, forecastTiles, unknownDay, weekDates, weekViewOf, whenOf, type DaysView, type HorizonDay, type WeekView } from '@shared/engine/week'
@@ -435,8 +435,21 @@ function backOf(e: EditIn, now: Record<string, unknown> | null): EditIn | null {
   return inverseEdit({ rel: e.rel, edits: e.edits.map((f) => ({ path: [...f.path], base: f.base, value: f.value })), ...(e.create ? { create: true } : {}) }, now, made)
 }
 
-/** An action on a day's log (`dayAction`); done – with the ids its events got in the log, in their order (D468). */
-export type DayActionResult = Exclude<ActionResult, { ok: true }> | (Extract<ActionResult, { ok: true }> & { written: string[] })
+/**
+ * An action on a day's log (`dayAction`); done – with the ids its events got in the log, in their order (D468). Refused – why, and for a
+ * refusal the window tells from an error its code (T5200); `detail` – only for main.log (T5201: ids, never names).
+ */
+export type DayActionResult = (Exclude<ActionResult, { ok: true }> & { detail?: string }) | (Extract<ActionResult, { ok: true }> & { written: string[] })
+
+/** A refusal of a day's action with its code (T5200) – `act` of `dayAction` answers it besides a bare text. */
+export interface DayRefusal {
+  why: string
+  code: ResultCode
+  detail?: string
+}
+
+/** T5204: a block the timer's facts have „odbył się” by its plan – a start `how: 'plan'` and an end (what `confirmPast` writes). */
+const happenedByPlan = (f: BlockFact | undefined): boolean => f != null && f.startHow === 'plan' && f.endedAt != null
 
 /** The records the day is made from, read through a cache checked by size and time of modification. */
 export interface Inputs {
@@ -3356,8 +3369,14 @@ export class DataFolder {
   /** Your answer to a row of a day's ritual: judged on the day as it is now and written to its log, one at a time. */
   ritualAnswer(day: string, rowId: string, choice: string, value: RitualValue = null, item: string | null = null): Promise<DayActionResult> {
     return this.dayAction(day, (state, now, ctx) => {
-      const row = ritualRows(state, ritualActivity(ctx, state), ctx.gone).find((r) => r.id === rowId)
-      if (!row) return 'tego wiersza już nie ma'
+      const rows = ritualRows(state, ritualActivity(ctx, state), ctx.gone)
+      const row = rows.find((r) => r.id === rowId)
+      // T5200: the row answered already (a second click, another device) – `gone`, nothing said in the window (D947); the rows there are now for the log.
+      if (!row) return { why: 'tego wiersza już nie ma', code: 'gone', detail: `wiersze teraz: ${rows.map((r) => r.id).join(', ') || 'brak'}` }
+      // The same for a block of the summary row („Bez odpowiedzi na »Dalej?«”) answered or corrected meanwhile – not the refusal of the choice;
+      // `itemGone`: the row stays on the list, the window says it of the item (D945).
+      if (row.kind === 'silent' && item != null && !row.items.some((x) => x.block === item))
+        return { why: 'tej pozycji wiersza już nie ma', code: 'itemGone', detail: `pozycje teraz: ${row.items.map((x) => x.block).join(', ') || 'brak'}` }
       return ritualAnswer(state, row, choice, now, value, item, ctx.plan) ?? refusalOf(choice)
     })
   }
@@ -3370,7 +3389,13 @@ export class DataFolder {
     // D929: the ritual's close writes the default answer of the day too – with the energy module on (the card's question is the energy's, as
     // the window's `feelShown`); settings not readable now – the defaults (as the bar's other readers).
     const felt = how === 'ritual' && rdFrom(await this.recordView(paths.settings).catch(() => undefined)).general.modules.energy
-    return this.dayAction(day, (state, now, ctx) => (day > logicalDayOf(now) ? 'ten dzień jeszcze się nie zaczął' : (closeRefusal(state, how) ?? closeEvents(state, how, now, felt ? ctx : null))))
+    return this.dayAction(day, (state, now, ctx) => {
+      if (day > logicalDayOf(now)) return 'ten dzień jeszcze się nie zaczął'
+      const why = closeRefusal(state, how)
+      if (why == null) return closeEvents(state, how, now, felt ? ctx : null)
+      // T5200: closed already (a second click, the morning's list read before, another computer) – `closed`, said as it is (D942).
+      return state.facts.closed && CLOSE_HOWS.includes(how) ? { why, code: 'closed' } : why
+    })
   }
 
   /**
@@ -3409,7 +3434,11 @@ export class DataFolder {
       if (day !== logicalDayOf(now)) return 'potwierdzić wg planu można tylko dzisiejsze bloki'
       const d = confirmPastDrafts(ctx, state, ids)
       Object.assign(made, { taken: d.taken, skipped: d.skipped })
-      return d.drafts.length ? d.drafts : 'tych bloków nie ma już do potwierdzenia'
+      if (d.drafts.length) return d.drafts
+      // T5204: none offered any more, but each one asked „odbył się” by its plan already (a second click, another device) – as you wanted it:
+      // nothing to write. Otherwise `gone` – the window says „the axis is current” (D943).
+      if (ids.length && ids.every((id) => happenedByPlan(state.facts.blocks.get(id)))) return []
+      return { why: 'tych bloków nie ma już do potwierdzenia', code: 'gone' }
     })
     return { ...r, ...made }
   }
@@ -3829,9 +3858,9 @@ export class DataFolder {
 
   /**
    * An action on a day's log judged on the day as you see it now – as the bar shows it (`barDay`, D345) – (a text:
-   * refused, why), one at a time like clicks.
+   * refused, why; a `DayRefusal` – with its code, T5200), one at a time like clicks.
    */
-  private dayAction(day: string, act: (state: DayState, now: number, ctx: DayContext) => TimerDraft[] | string): Promise<DayActionResult> {
+  private dayAction(day: string, act: (state: DayState, now: number, ctx: DayContext) => TimerDraft[] | string | DayRefusal): Promise<DayActionResult> {
     const run = async (): Promise<DayActionResult> => {
       if (!isIsoDate(day)) return { ok: false, why: 'zły dzień', confirm: null }
       const now = this.clock.now()
@@ -3840,6 +3869,7 @@ export class DataFolder {
       const { ctx, state, laid } = await this.barDay(day, read, now)
       const r = act(state, now, ctx)
       if (typeof r === 'string') return { ok: false, why: r, confirm: null }
+      if (!Array.isArray(r)) return { ok: false, why: r.why, confirm: null, code: r.code, ...(r.detail ? { detail: r.detail } : {}) }
       const written = r.length ? await this.writeOn(day, laid, r) : []
       return { ok: true, events: r, confirm: null, written: written.map((e) => e.id) }
     }

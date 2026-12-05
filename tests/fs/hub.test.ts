@@ -13,7 +13,7 @@ import { paths } from '@shared/data/paths'
 import { logicalDayOf } from '@shared/time/day'
 import { addDays } from '@shared/time/zone'
 import { nodeFs, type DataFs } from '../../src/main/data/fsio'
-import { CHANGED_SLOW_MS, DataHub, questionFields, type HubOptions } from '../../src/main/data/hub'
+import { CHANGED_SLOW_MS, DataHub, logValue, questionFields, type HubOptions } from '../../src/main/data/hub'
 import { STOP_TIMEOUT_MS, type DataService, type ServiceOptions } from '../../src/main/data/service'
 
 let root: string
@@ -381,6 +381,96 @@ describe('kliknięcie timera przez hub (N1, D621, T2862)', () => {
     expect(await hub.open(dirA)).toBe(true)
     expect(await hub.timer({ a: 'extend', minutes: 30, probe: true })).toMatchObject({ ok: false, code: 'moved', front: 'b' })
     expect(await hub.timer({ a: 'next' })).toMatchObject({ ok: false, code: 'moved', front: 'b' })
+  })
+})
+
+describe('odmowy działań dnia przez hub (T5200, T5201)', () => {
+  it('odmowa niesie kod do okna i zostawia ślad w main.log: działanie, dzień, identyfikatory, wybór, powód, kod – bez nazw bloków', async () => {
+    const row = 'ritual:2026-12-04:skipped:abc'
+    const gone = { ok: false, why: 'tego wiersza już nie ma', confirm: null, code: 'gone', detail: 'wiersze teraz: ritual:2026-12-04:workEnd' }
+    const folder = {
+      ritualAnswer: async () => gone,
+      closeDay: async () => ({ ok: false, why: 'ten dzień jest już zamknięty', confirm: null, code: 'closed' }),
+      undoClose: async () => ({ ok: false, why: 'nie ma już tego zamknięcia w logu dnia', confirm: null }),
+      confirmPast: async () => ({ ok: false, why: 'tych bloków nie ma już do potwierdzenia', confirm: null, code: 'gone', taken: [], skipped: ['a', 'b'] }),
+      undoConfirmPast: async () => ({ ok: false, why: 'tych zdarzeń nie ma już w logu dnia', confirm: null, restored: [], kept: [] }),
+      groupLog: async () => ({ ok: false, why: 'odwołać i zaparkować można tylko dzisiejsze bloki', confirm: null, taken: [], skipped: [] }),
+      undoGroupLog: async () => ({ ok: true, events: [], confirm: null, written: [], restored: [], kept: [] })
+    }
+    const service = { folder, stop: async () => undefined, refreshGuardPlan: async () => undefined, hint: () => undefined, tick: async () => undefined } as unknown as DataService
+    const { hub, logs } = hubWith({ start: async () => service })
+    writeFileSync(join(dirA, paths.settings), '{"schema":1}')
+    expect(await hub.open(dirA)).toBe(true)
+    try {
+      logs.length = 0
+      expect(await hub.ritualAnswer('2026-12-04', row, 'cancel', null, null)).toEqual({ ok: false, why: 'tego wiersza już nie ma', confirm: null, code: 'gone' })
+      expect(await hub.closeDay('2026-12-04', 'ritual')).toMatchObject({ ok: false, code: 'closed', written: [] })
+      expect(await hub.undoClose('2026-12-04', ['pca-1'])).not.toHaveProperty('code')
+      expect(await hub.confirmPast('2026-12-04', ['a', 'b'])).toMatchObject({ ok: false, code: 'gone', written: [], taken: [], skipped: [] })
+      await hub.undoConfirmPast('2026-12-04', ['pca-2', 'pca-3'])
+      await hub.groupLog('2026-12-03', 'cancel', ['a'])
+      await hub.undoGroupLog('2026-12-04', ['pca-4'])
+      expect(logs).toEqual([
+        `info działanie dnia odrzucone: ritualAnswer 2026-12-04 wiersz=${row} wybór=cancel – tego wiersza już nie ma (kod gone); wiersze teraz: ritual:2026-12-04:workEnd`,
+        'info działanie dnia odrzucone: closeDay 2026-12-04 sposób=ritual – ten dzień jest już zamknięty (kod closed)',
+        'info działanie dnia odrzucone: undoClose 2026-12-04 zdarzenia=pca-1 – nie ma już tego zamknięcia w logu dnia',
+        'info działanie dnia odrzucone: confirmPast 2026-12-04 bloki=a,b – tych bloków nie ma już do potwierdzenia (kod gone)',
+        'info działanie dnia odrzucone: undoConfirmPast 2026-12-04 zdarzenia=pca-2,pca-3 – tych zdarzeń nie ma już w logu dnia',
+        'info działanie dnia odrzucone: groupLog 2026-12-03 rodzaj=cancel bloki=a – odwołać i zaparkować można tylko dzisiejsze bloki'
+      ])
+    } finally {
+      await hub.close('quit')
+    }
+  })
+
+  it('wartości od wołającego w linii odmowy (T5208): nowa linia – spacja, bez znaków sterujących, każda najwyżej 120 znaków, powód i dopisek – 600', async () => {
+    const folder = {
+      ritualAnswer: async () => ({ ok: false, why: `tego wiersza już nie ma\n${'w'.repeat(700)}`, confirm: null, code: 'gone', detail: `wiersze teraz: ${'d'.repeat(10_000)}` }),
+      confirmPast: async () => ({ ok: false, why: 'tych bloków nie ma już do potwierdzenia', confirm: null, code: 'gone', taken: [], skipped: [] })
+    }
+    const service = { folder, stop: async () => undefined, refreshGuardPlan: async () => undefined, hint: () => undefined, tick: async () => undefined } as unknown as DataService
+    const { hub, logs } = hubWith({ start: async () => service })
+    writeFileSync(join(dirA, paths.settings), '{"schema":1}')
+    expect(await hub.open(dirA)).toBe(true)
+    try {
+      logs.length = 0
+      // One clean-up with the trace of a red toast (`oneLine`): a line break (also U+2028) – a space, ESC and the other control characters – gone.
+      const row = `ritual:x\ninfo podrobiona\u2028linia\u0007${'r'.repeat(10_000)}`
+      await hub.ritualAnswer('2026-12-04\r\n', row, 'cancel\u001b[31m', null, null)
+      await hub.confirmPast('2026-12-04', [`a\nb${'i'.repeat(200)}`])
+      expect(logs).toHaveLength(2)
+      for (const l of logs) expect(l).not.toMatch(/[\u0000-\u001f\u007f\u2028\u2029]/)
+      const [answer, confirm] = logs as [string, string]
+      expect(answer.startsWith('info działanie dnia odrzucone: ritualAnswer 2026-12-04 wiersz=ritual:x info podrobiona linia')).toBe(true)
+      expect(answer).toContain(` wiersz=ritual:x info podrobiona linia${'r'.repeat(120 - 'ritual:x info podrobiona linia'.length - 1)}… wybór=cancel[31m – tego wiersza już nie ma`)
+      expect(answer).toContain(`– tego wiersza już nie ma ${'w'.repeat(600 - 'tego wiersza już nie ma '.length - 1)}… (kod gone); wiersze teraz: ${'d'.repeat(600 - 'wiersze teraz: '.length - 1)}…`)
+      expect(answer.endsWith('…')).toBe(true)
+      expect(confirm).toBe(`info działanie dnia odrzucone: confirmPast 2026-12-04 bloki=a b${'i'.repeat(116)}… – tych bloków nie ma już do potwierdzenia (kod gone)`)
+    } finally {
+      await hub.close('quit')
+    }
+  })
+
+  it('wartość od wołającego tnie się przed czyszczeniem (T5208): najwyżej 4 × limit znaków trafia do `oneLine`', () => {
+    expect(logValue('a\nb', 10)).toBe('a b')
+    // Only the first 40 characters are read: spaces – nothing is left of them.
+    expect(logValue(`${' '.repeat(1000)}x`, 10)).toBe('')
+    expect(logValue(`${'w'.repeat(39)}\n${'x'.repeat(1000)}`, 10)).toBe(`${'w'.repeat(9)}…`)
+  })
+
+  it('długa lista identyfikatorów w logu – najwyżej 20 i „+N”', async () => {
+    const folder = { confirmPast: async () => ({ ok: false, why: 'tych bloków nie ma już do potwierdzenia', confirm: null, code: 'gone', taken: [], skipped: [] }) }
+    const service = { folder, stop: async () => undefined, refreshGuardPlan: async () => undefined, hint: () => undefined, tick: async () => undefined } as unknown as DataService
+    const { hub, logs } = hubWith({ start: async () => service })
+    writeFileSync(join(dirA, paths.settings), '{"schema":1}')
+    expect(await hub.open(dirA)).toBe(true)
+    try {
+      logs.length = 0
+      await hub.confirmPast('2026-12-04', Array.from({ length: 23 }, (_, i) => `b${i}`))
+      expect(logs).toEqual([`info działanie dnia odrzucone: confirmPast 2026-12-04 bloki=${Array.from({ length: 20 }, (_, i) => `b${i}`).join(',')},+3 – tych bloków nie ma już do potwierdzenia (kod gone)`])
+    } finally {
+      await hub.close('quit')
+    }
   })
 })
 

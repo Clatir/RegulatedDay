@@ -15,11 +15,13 @@ vi.mock('electron', () => {
     webContents = {
       open: undefined as undefined | (() => { action: string }),
       navigate: undefined as undefined | ((e: { preventDefault: () => void }, url: string) => void),
+      console: undefined as undefined | ((e: { message: string }) => void),
       setWindowOpenHandler(fn: () => { action: string }) {
         this.open = fn
       },
-      on(name: string, fn: (e: { preventDefault: () => void }, url: string) => void) {
-        if (name === 'will-navigate') this.navigate = fn
+      on(name: string, fn: (e: never, url: string) => void) {
+        if (name === 'will-navigate') this.navigate = fn as (e: { preventDefault: () => void }, url: string) => void
+        if (name === 'console-message') this.console = fn as (e: { message: string }) => void
       }
     }
     constructor(public o: { x: number; y: number; width: number; height: number }) {}
@@ -52,9 +54,9 @@ vi.mock('electron', () => {
 
 const { createMainWindow, revealMainWindow } = await import('../../src/main/windows/mainWindow')
 
-function windowWith(saved: WindowPlace, quitting: boolean) {
+function windowWith(saved: WindowPlace, quitting: boolean, warn: (msg: string) => void = () => undefined) {
   const places: WindowPlace[] = []
-  const win = createMainWindow({ preload: '', title: 'Regulated Day', saved, load: async () => undefined, savePlace: (p) => void places.push(p), quitting: () => quitting, externalClose: () => undefined, log: () => undefined })
+  const win = createMainWindow({ preload: '', title: 'Regulated Day', saved, load: async () => undefined, savePlace: (p) => void places.push(p), quitting: () => quitting, externalClose: () => undefined, log: () => undefined, warn })
   const close = () => (win as unknown as { handlers: Map<string, (e: { preventDefault: () => void }) => void> }).handlers.get('close')!({ preventDefault: () => undefined })
   return { win, places, close }
 }
@@ -69,6 +71,17 @@ describe('okno nie nawiguje i nie otwiera okien (T663: link notatki idzie przez 
       expect(e.preventDefault, url).toHaveBeenCalled()
     }
     expect(wc.open()).toEqual({ action: 'deny' })
+  })
+})
+
+describe('czerwony dymek okna w main.log (T5203)', () => {
+  it('wiadomość konsoli ze znacznikiem dymka – jedna linia `warn`; inna wiadomość – nic', () => {
+    const warn = vi.fn()
+    const { win } = windowWith({ x: 0, y: 0, width: 1200, height: 800, maximized: false }, true, warn)
+    const said = (win as unknown as { webContents: { console: (e: { message: string }) => void } }).webContents.console
+    said({ message: '[rd-dymek] today: tego wiersza już nie ma' })
+    said({ message: 'zwykły komunikat' })
+    expect(warn.mock.calls).toEqual([['okno: czerwony dymek – today: tego wiersza już nie ma']])
   })
 })
 

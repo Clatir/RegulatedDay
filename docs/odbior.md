@@ -84,6 +84,12 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.52.0-ZD.6 Panel skończonego bloku: „Jak poszło?” i „z paska” (1.52.0)
    - [ ] 1.52.0-ZD.7 Telefon: rytuał i „Jak poszło?” w panelu bloku (1.52.0)
    - [ ] 1.52.0-ZD.8 Kalibracja i Statystyki: oceny bloków, stare dni bez zmian (1.52.0)
+   - [ ] 1.53.0-DJ.1 Rytuał: domyślne „jak zwykle” z dopiskiem „domyślnie” (1.53.0)
+   - [ ] 1.53.0-DJ.2 „Zamknij dzień” liczy nieruszone jako „jak zwykle”; „Cofnij” zamknięcia (1.53.0)
+   - [ ] 1.53.0-DJ.3 „Wszystkie domyślnie” i „Cofnij” (1.53.0)
+   - [ ] 1.53.0-DJ.4 Pasek: wyróżniona odpowiedź, znika po 10 min (1.53.0)
+   - [ ] 1.53.0-DJ.5 Panel bloku i telefon: „domyślnie” (1.53.0)
+   - [ ] 1.53.0-DJ.6 Statystyki i kalibracja: klikiem · domyślnie, waga ½ (1.53.0)
    - [ ] 1.39.0-A.1 Pasek: „Skończyłem: <nazwa>” przed i po planowanym końcu (1.39.0)
    - [ ] 1.39.0-A.2 Pasek przy 100 %: „Dalej: <nazwa>” i „Skończyłem: <nazwa>” w dwóch liniach (1.39.0)
    - [ ] 1.39.0-A.3 Linia „<nazwa> trwa dłużej niż plan” po 15 min (1.39.0)
@@ -591,6 +597,13 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] E6c.1 Pierwszy dzień rytuału
    - [ ] E6c.2 Rytuał po końcu pracy – karta i „Rytuał” w pasku
    - [ ] E6c.3 „Zamknij dzień” z wierszami bez wyboru
+   - [ ] 1.52.1-DK.1 Dwuklik odpowiedzi w rytuale – jeden zapis, bez czerwonego „… już nie ma” (1.52.1)
+   - [ ] 1.52.1-DK.2 „Zamknij dzień” dwuklikiem – pytanie zostaje, dzień zamyka się raz (1.52.1)
+   - [ ] 1.52.1-DK.3 „Potwierdź minione wg planu” i zaraz „Odbył się wg planu” – bez błędu, oś od razu aktualna (1.52.1)
+   - [ ] 1.52.1-DK.4 Czerwony dymek gdziekolwiek – wiersz „okno: czerwony dymek” w `main.log` (1.52.1)
+   - [ ] 1.52.2-DK.1 „Usuń” sprawy dwuklikiem – jedno usunięcie, bez czerwonego „Tej sprawy już nie ma.” (1.52.2)
+   - [ ] 1.52.2-DK.2 Plan poranny: „Skończyłem o planowanym końcu” dwuklikiem; „Zastosuj” w „Wstałeś później?” (1.52.2)
+   - [ ] 1.52.2-DK.3 Rytuał: dwuklik „Zaznacz odcinek” nic nie zapisuje (1.52.2)
    - [ ] E6c.4 Odczuwany koszt
    - [ ] E8k.3 Godzina w rytuale: błędny tekst i odcinek „nie odpoczynek”
    - [ ] E6c.5 Rano: niezamknięte dni
@@ -4531,6 +4544,103 @@ Z plików strumieni; nie blokują odbioru.
 - **Stos Ctrl+Z (D):** zachowanie Ctrl+Z różni się od UX19 (po Ctrl+Z dymek z „Ponów”, `week.spec` poprawiony); D635–D639 poza pulą D610–D619 (koordynator); ponowienie N24 „Przywrócono” i zapomnianego komputera – gdy lista będzie się sama odświeżać; kopia Ctrl i miejsca cofane przez IPC – bez „Ponów”; suma prób „Cofnięto” bez osobnego testu.
 - **Przegląd PR końcowego (N3, low):** „Wstaw regenerację tutaj” – `planAfter` w `regenActions.ts` nie zdejmuje bufora `r.takes`; gdy bufor jest w planie bazowym, druga próba tej samej propozycji (drugi komputer, stary model) mówi „Plan zmienił się…” zamiast „już zrobione” – nic nie jest zapisywane. Poprawka: `planAfter(...).filter((b) => b.id !== r.takes?.id)` + test z buforem w planie bazowym.
 - **CI końcowe (N1, T2968):** „Bloki przy komputerze jednym ciągiem” pisze tylko prowadzący po ustaleniu (≥ 3 min od startu aplikacji) – blok, który kończy się w pierwszych ~3 min po starcie, dostaje zwykłe „Dalej?” zamiast ciągu. Zgodne z regułą prowadzącego; do decyzji, czy tak ma zostać.
+
+### 1.52.2 – drugie kliknięcie, ciąg dalszy (D948, D949)
+
+#### 1.52.2-DK.1 „Usuń” sprawy dwuklikiem – jedno usunięcie, bez czerwonego „Tej sprawy już nie ma.”
+- [ ] Odebrane
+**Automatycznie:** `tests/web/cases-ux17.test.ts`, `tests/web/cases-store.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** „Sprawy” → dodaj zadanie na próbę → rozwiń wiersz („▸”) → kliknij dwa razy szybko „Usuń”; osobno: zaznacz wiersz i przytrzymaj chwilę Enter na „Usuń”.
+**Oczekiwany efekt:** sprawa znika raz, jeden dymek „Zadanie usunięte · Cofnij” („Cofnij” ją przywraca), żadnego czerwonego; przycisk nie szarzeje.
+**Nie przechodzi, gdy:** czerwony dymek „Błąd Tej sprawy już nie ma.”; dwa dymki „… usunięte”; znika także sąsiednia sprawa.
+
+#### 1.52.2-DK.2 Plan poranny: „Skończyłem o planowanym końcu” dwuklikiem; „Zastosuj” w „Wstałeś później?”
+- [ ] Odebrane
+**Automatycznie:** `tests/web/behind-before.test.ts`, `tests/web/late-wake-card.test.ts` – Ty: rzut oka, gdy karta się trafi (blok elastyczny zostawiony wieczorem bez końca; pierwsze użycie komputera dużo po pobudce).
+**Jak sprawdzić:** rano przy karcie „„X” biegnie od wczoraj … · Skończyłem o planowanym końcu · Zostaw” kliknij dwa razy szybko „Skończyłem o planowanym końcu”; przy karcie „Wstałeś później?” → „Tak” → dwa razy szybko „Zastosuj”.
+**Oczekiwany efekt:** blok kończy się raz (linia „Zakończono o HH:MM · Cofnij”), karta znika, żadnego czerwonego dymka; gdy pod spodem była karta drugiego wczorajszego bloku – zostaje nietknięta. „Zastosuj” przesuwa i parkuje raz. Blok zakończony wcześniej na innym komputerze – szary „Ten blok jest już zakończony.”
+**Nie przechodzi, gdy:** czerwony „Nie zakończono: ten blok już się skończył” albo „Nie cofnięto startu: … – tego działania nie ma już na liście”; drugi klik kończy blok z następnej karty; przyciski karty zostają nieczynne dłużej niż kilka sekund.
+
+#### 1.52.2-DK.3 Rytuał: dwuklik „Zaznacz odcinek” nic nie zapisuje
+- [ ] Odebrane
+**Automatycznie:** `tests/web/ritual-twice.test.ts` – Ty: rzut oka przy zwykłym zamykaniu dnia.
+**Jak sprawdzić:** w rytuale, w wierszu „Po końcu pracy · odpoczynek”, kliknij dwa razy szybko „Zaznacz odcinek”.
+**Oczekiwany efekt:** otwierają się pola „Od” i „Do” z „Zapisz”, nic nie jest zapisane; zwykłe kliknięcie „Zapisz” chwilę później albo Enter w polu zapisuje odcinek.
+**Nie przechodzi, gdy:** dwuklik od razu dopisuje do wiersza „nie był odpoczynkiem: …” na cały odpoczynek; osobne kliknięcie „Zapisz” trzeba powtarzać.
+
+### 1.52.1 – drugie kliknięcie bez czerwonego błędu (D942–D947)
+
+#### 1.52.1-DK.1 Dwuklik odpowiedzi w rytuale – jeden zapis, bez czerwonego „… już nie ma”
+- [ ] Odebrane
+**Automatycznie:** `tests/e2e/ritual-twice.spec.ts`, `tests/web/ritual-twice.test.ts`, `tests/web/answer-guard.test.ts`, `tests/fs/ritual.test.ts` – Ty: rzut oka przy zwykłym zamykaniu dnia.
+**Jak sprawdzić:** wieczorem w karcie „Rytuał zamknięcia” kliknij szybko dwa razy tę samą odpowiedź wiersza (np. „Nie było” przy niezaczętym bloku); rano to samo na liście niezamkniętych dni („Wolne” albo „✓” przy dniu).
+**Oczekiwany efekt:** wiersz (rano – cały dzień) znika po jednym zapisie, bez wyszarzania; żadnego dymka; sąsiedni wiersz, który wskoczył w to miejsce, zostaje nietknięty. Gdyby wiersz załatwiło wcześniej inne urządzenie – lista po prostu się odświeża, bez dymka.
+**Nie przechodzi, gdy:** czerwony dymek „Błąd tego wiersza już nie ma”; drugi klik odpowiada na sąsiedni wiersz albo zamyka następny dzień; wiersz szarzeje albo przestaje przyjmować kliknięcia na dłużej niż kilka sekund.
+
+#### 1.52.1-DK.2 „Zamknij dzień” dwuklikiem – pytanie zostaje, dzień zamyka się raz
+- [ ] Odebrane
+**Automatycznie:** `tests/web/ritual-twice.test.ts`, `tests/fs/ritual.test.ts` (kod `closed`) – Ty: rzut oka.
+**Jak sprawdzić:** (a) z wierszami bez wyboru kliknij dwa razy szybko „Zamknij dzień”; (b) bez takich wierszy – też dwa razy szybko; (c) w wierszu końca pracy kliknij dwa razy szybko „Pracowałem do …”.
+**Oczekiwany efekt:** (a) pytanie „N wierszy bez wyboru · zostaną jak zapisano” stoi i czeka na osobne kliknięcie; (b) dzień zamyka się raz, jeden dymek „Zamknięto …: po rytuale · Cofnij”, żadnego czerwonego; (c) edytor godziny stoi otwarty z polem i „Zapisz”, nic nie jest zapisane, a zwykłe kliknięcie „Zapisz” chwilę później działa. Dzień zamknięty wcześniej gdzie indziej – szary „Ten dzień jest już zamknięty.” i karta pokazuje „dzień zamknięty o …”.
+**Nie przechodzi, gdy:** dwuklik w (a) zamyka dzień bez pytania; dwuklik w (c) zapisuje godzinę i wiersz znika; zwykłe, osobne kliknięcie potwierdzenia albo „Zapisz” trzeba powtarzać; czerwony „Błąd ten dzień jest już zamknięty”; dwa dymki „Zamknięto …”.
+
+#### 1.52.1-DK.3 „Potwierdź minione wg planu” i zaraz „Odbył się wg planu” – bez błędu, oś od razu aktualna
+- [ ] Odebrane
+**Automatycznie:** `tests/web/confirm-past.test.ts`, `tests/fs/ritual.test.ts` („drugie potwierdzenie”), `tests/e2e/confirm-past.spec.ts` – Ty: rzut oka.
+**Jak sprawdzić:** w „Dziś” z dwoma minionymi niezaczętymi blokami kliknij „Potwierdź minione wg planu (2)”, a od razu potem „Odbył się wg planu” w panelu albo menu jednego z nich; osobno: odznacz jeden blok na liście „▸” i kliknij przycisk dwa razy szybko.
+**Oczekiwany efekt:** jeden dymek „Potwierdzono wg planu: 2 bloki · Cofnij”, żadnego czerwonego; kafelki od razu jako odbyte, przycisk nad osią znika albo pokazuje tylko to, co zostało; blok odznaczony nie zostaje potwierdzony drugim kliknięciem.
+**Nie przechodzi, gdy:** czerwony „Nie potwierdzono: tych bloków nie ma już do potwierdzenia”; przycisk dalej proponuje bloki już potwierdzone; odznaczony blok zapisany jako odbyty.
+
+#### 1.52.1-DK.4 Czerwony dymek gdziekolwiek – wiersz „okno: czerwony dymek” w `main.log`
+- [ ] Odebrane
+**Tylko Ty:** prawdziwy czerwony dymek przy zwykłej pracy. Automatycznie: `tests/unit/error-toast.test.ts`, `tests/web/error-toast.test.ts`, `tests/unit/main-window.test.ts`, `tests/fs/hub.test.ts` (linia „działanie dnia odrzucone”).
+**Jak sprawdzić:** gdy następnym razem zobaczysz czerwony dymek „Błąd …” (gdziekolwiek w oknie), zapamiętaj godzinę; Ustawienia → „Otwórz logi” → `main.log`.
+**Oczekiwany efekt:** wiersz „okno: czerwony dymek – <ekran>: <tekst>” o tej godzinie; fragmenty w cudzysłowach zastąpione „…”, a od ścieżki pliku do końca tekstu stoi `<ścieżka>`; przy odmowie rytuału, zamknięcia albo potwierdzenia minionych także wiersz „działanie dnia odrzucone: …” z samymi identyfikatorami.
+**Nie przechodzi, gdy:** czerwony dymek był, a wiersza nie ma; w wierszu jest nazwa Twojego bloku albo ścieżka folderu.
+
+### 1.53.0 – domyślne „jak zwykle” (D928–D939)
+
+#### 1.53.0-DJ.1 Rytuał: domyślne „jak zwykle” z dopiskiem „domyślnie”
+- [ ] Odebrane
+**Automatycznie:** `tests/web/ritual-feel.test.ts`, `tests/web/ritual-card-words.test.ts`, `tests/unit/engine/felt-default.test.ts`, E2E rytuału w `tests/e2e/screens.spec.ts` – Ty: rzut oka.
+**Jak sprawdzić:** wieczorem otwórz rytuał (moduł energii włączony), nic nie klikaj; potem „Rozwiń bloki ▸”. Kliknij „jak zwykle” przy dniu, potem jeszcze raz.
+**Oczekiwany efekt:** „jak zwykle” wygląda na wybrane, obok mały dopisek „domyślnie”; bloki bez oceny pokazują odpowiedź dnia (albo „jak zwykle”) z dopiskiem. Pierwszy klik – dopisek znika (Twoja odpowiedź), drugi – wraca domyślne.
+**Nie przechodzi, gdy:** nic nie jest wybrane bez klikania; dopisek zostaje po kliknięciu; blok przy dniu „ciężej” pokazuje „jak zwykle”.
+
+#### 1.53.0-DJ.2 „Zamknij dzień” liczy nieruszone jako „jak zwykle”; „Cofnij” zamknięcia
+- [ ] Odebrane
+**Automatycznie:** `tests/fs/close-undo.test.ts`, `tests/unit/engine/felt-default.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** zamknij dzień bez odpowiedzi na „Jak minął dzień?”; otwórz kartę ponownie; potem „Cofnij” zamknięcia.
+**Oczekiwany efekt:** po zamknięciu karta dalej pokazuje „jak zwykle · domyślnie”; po „Cofnij” dzień otwarty, nic nie liczy się jako odpowiedź, dopóki nie zamkniesz. Dni zamknięte przed 1.53 – bez zmian (bez wybranej odpowiedzi).
+**Nie przechodzi, gdy:** zamknięcie pyta o brak odpowiedzi; stary dzień nagle ma wybrane „jak zwykle”.
+
+#### 1.53.0-DJ.3 „Wszystkie domyślnie” i „Cofnij”
+- [ ] Odebrane
+**Automatycznie:** `tests/web/ritual-feel.test.ts`, `tests/web/ritual-card-words.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** oceń 2–3 bloki na liście, kliknij „Wszystkie domyślnie”, potem „Cofnij” w dymku (albo Ctrl+Z).
+**Oczekiwany efekt:** dymek „N bloki wróciły do domyślnej oceny · Cofnij”, wszystkie wiersze z dopiskiem „domyślnie”; „Cofnij” przywraca Twoje oceny. Bez własnych ocen przycisk nieaktywny; notka listy „N bloków · domyślnie”.
+**Nie przechodzi, gdy:** „Cofnij” nie przywraca; podwójny klik daje dwa dymki.
+
+#### 1.53.0-DJ.4 Pasek: wyróżniona odpowiedź, znika po 10 min
+- [ ] Odebrane
+**Automatycznie:** `tests/unit/engine/felt-bar.test.ts`, `tests/fs/bar-felt.test.ts`, `tests/web/bar-felt-line.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** skończ blok „Skończyłem”, spójrz na pasek; nic nie klikaj przez 10 min. Drugi raz: odpowiedz „lżej”, potem „Zmień”.
+**Oczekiwany efekt:** w linii „Jak poszło: <nazwa>?” wyróżnione „jak zwykle” (albo odpowiedź dnia); po 10 min linia znika bez dymku. Po „Zmień” wyróżnione „lżej”. Najechanie na wyróżniony nie zdejmuje wyglądu.
+**Nie przechodzi, gdy:** linia stoi dłużej niż ~10,5 min; pasek wychodzi nad inne aplikacje (D229).
+
+#### 1.53.0-DJ.5 Panel bloku i telefon: „domyślnie”
+- [ ] Odebrane
+**Automatycznie:** `tests/web/block-felt.test.ts` (też telefon przez `CompactContext`) – Ty: rzut oka.
+**Jak sprawdzić:** otwórz skończony blok bez oceny w „Dziś” na komputerze i na telefonie.
+**Oczekiwany efekt:** „Jak poszło?” z wybraną domyślną i dopiskiem „domyślnie”; klik zapisuje ją jako Twoją.
+**Nie przechodzi, gdy:** nic nie jest wybrane; na telefonie inny wygląd niż na komputerze (poza rozmiarem).
+
+#### 1.53.0-DJ.6 Statystyki i kalibracja: klikiem · domyślnie, waga ½
+- [ ] Odebrane
+**Automatycznie:** `tests/web/stats-view.test.ts`, `tests/fs/game.test.ts`, `tests/web/side-b-calibration.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** po kilku dniach z 1.53 otwórz Statystyki (odczuwany koszt) i przegląd kalibracji.
+**Oczekiwany efekt:** kolumna „Odpowiedzi” np. „5 (klikiem 3 · domyślnie 2)”, nota pod tabelą „domyślne liczone w połowie”; kategoria wiarygodna dopiero od 3 odpowiedzi klikiem; kalibracja z dopiskiem „(N dni tylko domyślnie – liczone w połowie)”.
+**Nie przechodzi, gdy:** domyślne liczą się w całości; brak rozróżnienia.
 
 ### 1.52.0 – lżejsze zamknięcie dnia (D907–D927)
 
