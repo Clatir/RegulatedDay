@@ -1,7 +1,9 @@
 // adapted from FI src/renderer/components/Toasts.tsx @ de81f2b
+import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { undoOff, useUndoLock } from '../lib/undoStack'
-import { closeToast, useUi, type Toast } from '../store/ui'
+import { closeToast, onPhone, useUi, type Toast } from '../store/ui'
 import { runUndo } from '../store/undo'
+import { swipeReached } from './PanelHandle'
 import { cx } from './ui'
 
 /**
@@ -19,6 +21,72 @@ function pressToast(t: Toast): void {
   void t.action?.run()
 }
 
+/**
+ * D976: on the phone a message goes when a finger drags it aside (`SWIPE_PX` of `PanelHandle`, mostly sideways – a scroll is no swipe). Plain
+ * `pointer*` events with no capture and no `preventDefault`: a tap on „Cofnij” is a click as always. `touch-action: pan-y` lets the browser
+ * scroll up and down only, so the sideways move reaches us instead of being taken by it.
+ */
+function useSwipeAway(id: number): Pick<React.HTMLAttributes<HTMLElement>, 'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel'> {
+  const at = useRef<{ pointer: number; x: number; y: number } | null>(null)
+  const end = (e: ReactPointerEvent<HTMLElement>) => {
+    if (at.current?.pointer === e.pointerId) at.current = null
+  }
+  return {
+    onPointerDown: (e) => {
+      if (!onPhone() || (e.pointerType === 'mouse' && e.button !== 0)) return
+      if (at.current && !e.isPrimary) return
+      at.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY }
+    },
+    onPointerMove: (e) => {
+      const a = at.current
+      if (!a || a.pointer !== e.pointerId) return
+      const dx = e.clientX - a.x
+      const dy = e.clientY - a.y
+      if (swipeReached('left', dx, dy) || swipeReached('right', dx, dy)) {
+        at.current = null
+        closeToast(id)
+      }
+    },
+    onPointerUp: end,
+    onPointerCancel: end
+  }
+}
+
+function ToastRow({ t, lock }: { t: Toast; lock: { busy: boolean; since: number } }) {
+  const swipe = useSwipeAway(t.id)
+  return (
+    <div
+      // An error is announced at once (`alert`) and has „×”; one without an action and a time stays until „×” closes it (UX18, D565 P26) – the others go by themselves.
+      role={t.kind === 'error' ? 'alert' : 'status'}
+      className={cx(
+        'pointer-events-auto max-w-[460px] animate-slide-up rounded border bg-raised px-3 py-1.5 text-[12.5px]',
+        t.kind === 'error' ? 'border-rose/70' : t.kind === 'success' ? 'border-sea/60' : 'border-line-strong'
+      )}
+      style={{ touchAction: 'pan-y' }}
+      data-testid="toast"
+      {...swipe}
+    >
+      {t.kind === 'error' && <span className="mr-2 text-rose">Błąd</span>}
+      {t.text}
+      {t.action && (
+        <button
+          className="ml-3 font-medium text-lamp hover:underline"
+          disabled={undoOff(lock, t.undoId ?? t.action.stack)}
+          onClick={() => pressToast(t)}
+          data-testid="toast-action"
+        >
+          {t.action.label}
+        </button>
+      )}
+      {t.kind === 'error' && (
+        <button className="ml-3 px-1 text-muted hover:text-fg" aria-label="Zamknij komunikat" title="Zamknij" onClick={() => closeToast(t.id)} data-testid="toast-close">
+          ×
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function Toasts() {
   const toasts = useUi((s) => s.toasts)
   // The buttons of the stack's changes are off while a step runs and for a folder no longer open (T2825).
@@ -26,33 +94,7 @@ export function Toasts() {
   return (
     <div className="pointer-events-none fixed right-3 bottom-3 z-[60] flex flex-col items-end gap-1.5" data-toast="">
       {toasts.map((t) => (
-        <div
-          key={t.id}
-          // An error is announced at once (`alert`) and has „×”; one without an action and a time (no refusal of a field) stays until „×” closes it (UX18, D565 P26) – the others go by themselves.
-          role={t.kind === 'error' ? 'alert' : 'status'}
-          className={cx(
-            'pointer-events-auto max-w-[460px] animate-slide-up rounded border bg-raised px-3 py-1.5 text-[12.5px]',
-            t.kind === 'error' ? 'border-rose/70' : t.kind === 'success' ? 'border-sea/60' : 'border-line-strong'
-          )}
-        >
-          {t.kind === 'error' && <span className="mr-2 text-rose">Błąd</span>}
-          {t.text}
-          {t.action && (
-            <button
-              className="ml-3 font-medium text-lamp hover:underline"
-              disabled={undoOff(lock, t.undoId ?? t.action.stack)}
-              onClick={() => pressToast(t)}
-              data-testid="toast-action"
-            >
-              {t.action.label}
-            </button>
-          )}
-          {t.kind === 'error' && (
-            <button className="ml-3 px-1 text-muted hover:text-fg" aria-label="Zamknij komunikat" title="Zamknij" onClick={() => closeToast(t.id)} data-testid="toast-close">
-              ×
-            </button>
-          )}
-        </div>
+        <ToastRow key={t.id} t={t} lock={lock} />
       ))}
     </div>
   )

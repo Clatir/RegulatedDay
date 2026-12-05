@@ -9,7 +9,7 @@
  */
 import { existsSync, readdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import type { AppInfo, AttachmentOpen, AutostartState, BarScreens, OldLogs, QuickAddManyResult, QuickAddResult, QuickShortcut, RdApi, WidgetActResult } from '@shared/api'
+import type { AppInfo, AttachmentOpen, AutostartState, BarScreens, OldLogs, QuickAddManyResult, QuickAddResult, QuickShortcut, QuickUndoResult, RdApi, WidgetActResult } from '@shared/api'
 import { blockName } from '@shared/blockName'
 import { marketDay } from '@shared/calendar/holidays'
 import { paths, SETTINGS_FILE } from '@shared/data/paths'
@@ -27,6 +27,7 @@ import { logicalDayOf, weekStart } from '@shared/time/day'
 import { addDays, isIsoDate } from '@shared/time/zone'
 import { UPDATES_OFF } from '@shared/updateView'
 import { noFolderView, type WidgetView } from '@shared/widget'
+import { rememberQuickBatch } from '../quickBatch'
 import { dataApi, type DataApi } from '../../main/data/dataApi'
 import type { DataFolder } from '../../main/data/folder'
 import type { HistoryRemote } from '../../main/data/history'
@@ -1360,7 +1361,13 @@ export class PhoneHost {
       zjazdyRead: call(() => null),
       pathForFile: () => '',
       attachPick: call(() => ({ ids: [], failed: [] })),
-      quickAdd: call((title: string): Promise<QuickAddResult> => this.needHub().quickAdd(typeof title === 'string' ? title.slice(0, 1000) : '')),
+      // D975: the phone's quick entry says it with „Cofnij” – `batch` for `quickUndo`.
+      quickAdd: call(async (title: string): Promise<QuickAddResult> => {
+        const r = await this.needHub().quickAdd(typeof title === 'string' ? title.slice(0, 1000) : '', { undo: true })
+        rememberQuickBatch(r.ok ? r.batch : undefined)
+        return r
+      }),
+      quickUndo: call((batch: string): Promise<QuickUndoResult> => this.needHub().quickUndo(typeof batch === 'string' ? batch : '')),
       quickAddMany: call(async (lines: string[]): Promise<QuickAddManyResult> => {
         const r = await this.needHub().quickAddMany(Array.isArray(lines) ? lines.map((x) => (typeof x === 'string' ? x.slice(0, 1000) : '')).slice(0, 500) : [])
         if (r.ok) void this.widget?.quickListSaid(quickListSavedText(r.count, { notPlaced: r.notPlaced, ...(r.asked ? { asked: true } : {}) }), r.batch)

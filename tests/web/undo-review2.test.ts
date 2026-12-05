@@ -112,17 +112,22 @@ async function mountToasts(): Promise<void> {
 const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('[data-testid="toast-action"]')]
 
 describe('N23 – przegląd, runda 2', () => {
-  it('blokada: w trakcie kroku przyciski „Cofnij” stosu są wyłączone, po nim – znowu czynne', async () => {
+  it('blokada: w trakcie kroku przyciski „Cofnij” stosu są wyłączone, po nim – znowu czynne (D976: jeden dymek „Cofnij” naraz – przycisk „Ponów” po cofnięciu)', async () => {
     await mountToasts()
     const g = gate()
-    act(() => change({ wakeMin: 480 }, 'Pobudka 8:00'))
+    // A's undo is held; B's toast takes the place of A's (D976) – A stays on the stack.
     act(() =>
-      change({ dayType: 'wolne' }, 'Typ dnia: Wolne', () => {
-        const saved = trySaveEdits([recordEdit(paths.day(D), day(), { ...day(), dayType: 'zwykly' })])
+      change({ wakeMin: 480 }, 'Pobudka 8:00', () => {
+        const saved = trySaveEdits([recordEdit(paths.day(D), day(), { ...day(), wakeMin: 420 })])
         return g.p.then(() => saved)
       })
     )
-    act(() => void buttons()[1]!.click())
+    act(() => change({ dayType: 'wolne' }, 'Typ dnia: Wolne'))
+    expect(buttons()).toHaveLength(1)
+    await undo()
+    expect(said()).toEqual(['Cofnięto: Typ dnia: Wolne · Ponów'])
+    // The step of A runs (held): the button of the message of the stack is off meanwhile.
+    act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { ctrlKey: true, code: 'KeyZ', key: 'z', bubbles: true, cancelable: true })))
     expect(buttons()).toHaveLength(1)
     expect(buttons()[0]!.disabled).toBe(true)
     g.open()

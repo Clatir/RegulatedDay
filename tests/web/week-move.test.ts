@@ -113,6 +113,21 @@ describe('D417 – przeniesienie bloku na inny dzień', () => {
     ])
     // D422: the line names the block and the day.
     expect(weekPushLineText(r.push!)).toBe('Przeniesiono: Raport na wt 06.01')
+    // D975: nothing stayed, pushed or lain on – the message with the hour and „Cofnij” instead of the line.
+    expect(r.said?.text).toBe('Przeniesiono „Raport” na wt 06.01 12:00')
+    expect(r.said?.push).toBe(r.push)
+  })
+
+  it('D975: z blokiem, który został (zaczęty zakotwiczony), albo z nałożeniem – zostaje linia, bez dymka', async () => {
+    const x = flex('x', '11:00', 60)
+    const y = flex('y', '11:00', 30, { startMin: null, anchor: 'x' })
+    const started = new Scenario({ date: D1, plan: [x, y] }).start('y', '09:00').events
+    const s = stub({ [D1]: fileOf(D1, [x, y]), [D2]: fileOf(D2, [flex('o', '12:00', 60)]) }, { events: { [D1]: started } })
+    const over = await moveWeekBlock(mv('x', D1, D2, '12:15', 'Raport'), AT)
+    expect(over.status).toBe('saved')
+    expect(over.said).toBeUndefined()
+    expect(over.push?.move).toBeDefined()
+    expect(s.sent).toHaveLength(1)
   })
 
   it('oba dni czytane i liczone obok siebie (jak „Dodaj” w „Tygodniu”)', async () => {
@@ -531,10 +546,16 @@ describe('D417, D422 – dzisiaj i ten sam dzień', () => {
     ])
   })
 
-  it('w obrębie dnia bez rozsunięcia: tylko nowa godzina, bez linii „Cofnij” (jak w „Dziś”)', async () => {
+  it('w obrębie dnia bez rozsunięcia: tylko nowa godzina, bez linii; dymek „Przeniesiono „X” na 13:00 · Cofnij” (D975)', async () => {
     const s = stub({ [D1]: fileOf(D1, [flex('x', '12:00', 60)]) })
     const r = await moveWeekBlock(mv('x', D1, D1, '13:00'), AT)
-    expect(r).toEqual({ status: 'saved', push: null, pushed: 0 })
+    expect(r).toMatchObject({ status: 'saved', push: null, pushed: 0, said: { text: 'Przeniesiono „Blok” na 13:00' } })
     expect(startOf(s.files[D1], D1, 'x')).toBe(lm('13:00'))
+    // The message's „Cofnij” takes it back (the same edit as the line's).
+    tellMoved(r.said!.push, r.said!.text)
+    const t = useUi.getState().toasts.at(-1)!
+    expect(t.text).toBe('Przeniesiono „Blok” na 13:00')
+    t.action!.run()
+    await vi.waitFor(() => expect(startOf(s.files[D1], D1, 'x')).toBe(lm('12:00')))
   })
 })

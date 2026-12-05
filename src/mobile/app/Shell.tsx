@@ -29,7 +29,6 @@ import { loadUpdate } from '@renderer/store/update'
 import { loadWidget } from '@renderer/store/widget'
 import { navigate, openDay, toast, useUi, type Page } from '@renderer/store/ui'
 import { versionWarningKey } from '@shared/phoneVersion'
-import { quickSavedText } from '@shared/quickSaid'
 import { QuickApp } from '@renderer/widget/QuickApp'
 import { ScrollAway } from '@renderer/components/ScrollAway'
 import { useHandleFocus, useSwipe } from '@renderer/components/PanelHandle'
@@ -38,6 +37,8 @@ import { leaveWindow, usePhoneChrome } from '@renderer/store/phoneChrome'
 import { focusHandleOf, panelId, setPanelHidden, usePanelAway } from '@renderer/store/dayPanels'
 import { dismissMessage, dismissNotes, dismissStorage, dismissSyncMessage, dismissVersionWarning, useBanners, WHATS_NEW_EMPTY } from '../banners'
 import { phoneHost } from '../hostRef'
+import { takeQuickBatch } from '../quickBatch'
+import { quickAddedToast } from './quickAdded'
 import { signIn, signInNeeded, syncNow, usePhone } from '../phone'
 import type { LeftRecord } from '../sync/engine'
 import { leftText } from '../sync/scheduler'
@@ -608,7 +609,8 @@ function QuickSheet() {
               onDone={closeQuick}
               onSaved={(title) => {
                 closeQuick()
-                toast(quickSavedText(title), 'info', 3500)
+                // D975: „Dodano do Skrzynki: X · Cofnij” – one „Cofnij” standing at a time (D976).
+                quickAddedToast(title, takeQuickBatch())
               }}
             />
           </CompactContext.Provider>

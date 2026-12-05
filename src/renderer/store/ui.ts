@@ -59,6 +59,8 @@ export interface Toast {
   undoId?: number
   /** How long it stays (ms); 0 – until it is closed (an error, UX18). */
   ms: number
+  /** When it was shown (`performance.now()`, monotonic): a message of the same action is not taken away by its neighbour (`replacedBy`). */
+  at: number
 }
 
 interface UiState {
@@ -295,17 +297,35 @@ const pinned = (t: Pick<Toast, 'kind' | 'ms' | 'action'>): boolean => t.kind ===
 /** What the limit may take away: an ordinary message without an action – never an error that stays (only „×” closes it) nor a „Cofnij” (it has its 10 s). */
 const droppable = (t: Toast): boolean => !t.action && !pinned(t)
 
+/** A message with „Cofnij” of a change (a red one with „Cofnij” is the retry of a step, not a change – D976 leaves it). */
+const isUndoToast = (action: Toast['action'] | undefined, kind: Toast['kind']): boolean => action?.label === 'Cofnij' && kind !== 'error'
+/** T5324: messages shown within this time (ms) are of one action (a warning and the „Cofnij” of the same save) – they stay together. */
+export const SAME_ACTION_MS = 1000
+/**
+ * D976: what a new message takes the place of. A new „Cofnij” – the „Cofnij” standing (always); on the phone (one message at a time) a new
+ * „Cofnij” or a new ordinary message (no button, not red) also takes an ordinary message without a button – but never one of the same action
+ * (younger than `SAME_ACTION_MS`: the warning D701 said just before the „Cofnij”), a red error that waits for „×”, nor a „Cofnij” (an ordinary
+ * message does not take a change's button away).
+ */
+function replacedBy(add: { action?: Toast['action']; kind: Toast['kind'] }, t: Toast, now: number): boolean {
+  const undo = isUndoToast(add.action, add.kind)
+  if (undo && isUndoToast(t.action, t.kind)) return true
+  if (!onPhone() || !(undo || (!add.action && add.kind !== 'error'))) return false
+  return t.kind !== 'error' && droppable(t) && now - t.at >= SAME_ACTION_MS
+}
+
 /**
  * A message. An identical one standing (the same text and kind, F7) is not shown twice: it stays and its time starts again. One with
  * an action („Cofnij”) is never merged – two operations with the same words each keep their own `run`. An error without an action
  * (UX18, D565 P26) has no time: it stays until „×” closes it, whatever `ms` says (the argument only keeps the callers as they are); an
- * error with an action keeps its time (the window of the „Cofnij”), and so does the refusal of a field (`refusalToast` – its words
- * stand under the field too). The limit `TOASTS_MAX` is for ordinary messages without an action: past it the oldest of them goes; an error that
- * stays and a message with an action are never dropped (the stack is longer then, for a while).
+ * error with an action keeps its time (the window of the „Cofnij”). A refused value of a field is no message of the corner (D959): its
+ * words stand under the field only. One message at a time (D976, `replacedBy`). The limit `TOASTS_MAX` is for
+ * ordinary messages without an action: past it the oldest of them goes; an error that stays and a message with an action are never dropped
+ * (the stack is longer then, for a while).
  */
-export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, action?: Toast['action'], timed = false): number {
+export function toast(text: string, kind: Toast['kind'] = 'info', ms = 5000, action?: Toast['action']): number {
   if (kind === 'error') traceError(text)
-  return showToast(text, kind, ms, action, timed)
+  return showToast(text, kind, ms, action)
 }
 
 /**
@@ -317,30 +337,60 @@ export function tracedToast(text: string, trace: string, ms = 5000): number {
   return showToast(text, 'error', ms)
 }
 
-/** `toast` without its trace. */
+/**
+ * T5325 (D981): the refusal of a field said as the commit of a closing of its window refuses it (`sayRefusedWhileClosing`, `lib/closing`) – D959 puts
+ * the words under the field, which goes with the window: the same words once as a red message with a time (6 s), not one that waits for „×” – nothing
+ * the person could still act on stays.
+ */
+export function goneFieldToast(text: string, ms = 6000): number {
+  traceError(text)
+  return showToast(text, 'error', ms, undefined, true)
+}
+
+/** `toast` without its trace. `timed` – a red message without a button that has its time anyway (`goneFieldToast`). */
 function showToast(text: string, kind: Toast['kind'], ms: number, action?: Toast['action'], timed = false): number {
   const same = action ? undefined : useUi.getState().toasts.find((t) => t.text === text && t.kind === kind && !t.action)
-  const stays = kind === 'error' && !action && !timed
-  // An error that stays is never made to go by the same words as a refusal.
-  const keeps = stays || (same != null && pinned(same))
+  const keeps = (kind === 'error' && !action && !timed) || (same != null && pinned(same))
   const id = same?.id ?? nextToast++
   // The phone keeps a „Cofnij” longer (D862, T4600): a finger needs more time than a mouse.
   if (action?.label === 'Cofnij' && ms > 0 && onPhone()) ms = Math.max(ms, UNDO_PHONE_MS)
   const time = keeps ? 0 : ms
   clearTimeout(timers.get(id))
   timers.delete(id)
-  if (same) useUi.setState((s) => ({ toasts: s.toasts.map((t) => (t.id === id ? { ...t, ms: time } : t)) }))
-  else {
+  // An identical message shown again is of the action that shows it now: its age starts again (`at`) – the „Cofnij” of this action does not take it away;
+  // and, as a new one, it takes the place of the others (on the phone one message at a time – `replacedBy`).
+  if (same) {
+    const now = performance.now()
+    const standing = useUi.getState().toasts
+    const rest = standing.filter((t) => t.id === id || !replacedBy({ action, kind }, t, now))
+    for (const t of standing) {
+      if (rest.includes(t)) continue
+      clearTimeout(timers.get(t.id))
+      timers.delete(t.id)
+    }
+    useUi.setState({ toasts: rest.map((t) => (t.id === id ? { ...t, ms: time, at: now } : t)) })
+  } else {
     // An error with „Cofnij” (an undo that could not read a file – „Spróbuj za chwilę”) is the change of the step that shows it, never a new one –
     // also outside a step (T2820, T2847): its button runs the change the stack keeps, or nothing.
     const undoId = action?.label === 'Cofnij' ? (action.undoId ?? (kind === 'error' ? (undoRunning() ?? undefined) : undoOf(id, text, action))) : undefined
-    const all = [...useUi.getState().toasts]
+    // D976: one message at a time. A new „Cofnij” takes the place of the „Cofnij” standing (its change stays on the window's stack: Ctrl+Z, „⋯ → Cofnij
+    // ostatnią zmianę”); on the phone a new „Cofnij” or a new ordinary message (no button, not red) takes the ordinary messages without a button too –
+    // but those younger than `SAME_ACTION_MS` stay (they are of the same action: the warning D701 said just before the „Cofnij”). A red error that
+    // waits for „×” (`pinned`), an error with „Cofnij” (the retry of a step) and, for an ordinary message, a „Cofnij” stay – nothing the person has not read is taken away.
+    const standing = useUi.getState().toasts
+    const now = performance.now()
+    const all = standing.filter((t) => !replacedBy({ action, kind }, t, now))
+    for (const t of standing) {
+      if (all.includes(t)) continue
+      clearTimeout(timers.get(t.id))
+      timers.delete(t.id)
+    }
     for (let out = all.findIndex(droppable); all.length >= TOASTS_MAX && out >= 0; out = all.findIndex(droppable)) {
       const [gone] = all.splice(out, 1)
       clearTimeout(timers.get(gone!.id))
       timers.delete(gone!.id)
     }
-    useUi.setState({ toasts: [...all, { id, text, kind, ms: time, action, ...(undoId != null ? { undoId } : {}) }] })
+    useUi.setState({ toasts: [...all, { id, text, kind, ms: time, at: now, action, ...(undoId != null ? { undoId } : {}) }] })
   }
   if (!keeps)
     timers.set(
@@ -367,14 +417,11 @@ function undoOf(id: number, text: string, action: ToastAction): number {
   })
 }
 
-/** The refusal of a field (D347): an error that goes by itself – the same words stand under the field until it is put right. */
-export const refusalToast = (text: string, ms: number): number => toast(text, 'error', ms, undefined, true)
-
 /** How long a deletion can be undone (spec „Usuwanie”). */
 export const UNDO_MS = 10_000
 /** The same on the phone (D862, T4600): 20 s – the main window of the phone has `html[data-phone]` (`PhoneApp.mount`). */
 export const UNDO_PHONE_MS = 20_000
-const onPhone = (): boolean => typeof document !== 'undefined' && document.documentElement?.dataset?.phone !== undefined
+export const onPhone = (): boolean => typeof document !== 'undefined' && document.documentElement?.dataset?.phone !== undefined
 
 /**
  * A deletion done: its message with „Cofnij” for 10 s – and the change on the window's stack (Ctrl+Z, N23). `redo` – its undo writes only edits

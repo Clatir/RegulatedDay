@@ -271,6 +271,14 @@ export function undoEditToast(date: string, entry: EditEntry, made: RawRecord | 
   }, { redo: true })
 }
 
+/**
+ * D975: what one block moved or stretched by hand says when nothing lies on it and nothing is pushed (`undoEditToast`): „Przeniesiono „X” na 09:15”,
+ * „Zmieniono długość „X”: 09:15–10:45” (the start and the end as the axis shows them). A moved block of the week on another day – `weekMoveText`.
+ */
+export const movedText = (name: string, startMin: number): string => `Przeniesiono „${name}” na ${logicalClock(startMin)}`
+export const resizedText = (name: string, startMin: number | undefined, durationMin: number): string =>
+  startMin == null ? `Zmieniono długość „${name}”` : `Zmieniono długość „${name}”: ${logicalClock(startMin)}–${logicalClock(startMin + durationMin)}`
+
 /** The words of a „Cofnij” that came too late (the day's plan changed since the edit). */
 export const PLAN_CHANGED_TEXT = 'Plan zmienił się od tej zmiany – zostaje tak, jak jest teraz.'
 

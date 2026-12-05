@@ -40,6 +40,7 @@ import { Choice, DurationField, EndField, TextField, TimeField } from '../../com
 import { HistoryButton } from '../../components/HistoryButton'
 import { useCompact } from '../../components/compact'
 import { cx, Field, Segmented, SIDE_PANEL_WIDTH } from '../../components/ui'
+import { closingCommit } from '../../lib/closing'
 import { useEscapeLayer } from '../../lib/escape'
 import { useData, type SaveAnswer } from '../../store/data'
 import { useDurationHint } from '../../store/durationHistory'
@@ -117,6 +118,7 @@ export function BlockEditor({
   inSeries,
   place,
   newBlock,
+  sayRefusals,
   focusName,
   forecastEnd,
   forecastStart,
@@ -152,6 +154,8 @@ export function BlockEditor({
    * not saved yet has nothing to attach to). Files and links dropped on the panel go to it.
    */
   place?: BlockPlace
+  /** D981: a refusal in the commit of a closing of the panel („Zamknij”, the sheet, another block / draft / screen with a draft) is said in a red message (`closingCommit`) – the panel of „Dziś” only; a template's and a series' panel say nothing. */
+  sayRefusals?: boolean
   /**
    * A new block not saved yet (before „Dodaj”): the cursor starts in „Nazwa” (D430), Enter there adds it as „Dodaj” does, with
    * the name typed (`add`, D431; `false` – refused, a save running: the cursor stays, T1028). Left out – an existing block:
@@ -266,7 +270,7 @@ export function BlockEditor({
         <h3 className="min-w-0 flex-1 truncate text-[14px] font-medium">{newBlock ? 'Nowy blok' : blockName(block, names)}</h3>
         {/* UX18 (E7): the history of the record the block is in (its day, template or series); a block not saved yet has none. */}
         {historyRel && <HistoryButton rel={historyRel} className="text-[12px] text-muted hover:text-fg" />}
-        <button type="button" className="text-[12px] text-muted hover:text-fg" onClick={onClose} data-testid="block-editor-close">
+        <button type="button" className="text-[12px] text-muted hover:text-fg" onPointerDown={() => closingCommit()} onClick={onClose} data-testid="block-editor-close">
           Zamknij
         </button>
       </div>
@@ -298,6 +302,7 @@ export function BlockEditor({
           autoFocus={newBlock != null || focusName === true}
           onEnter={newBlock ? (v) => newBlock.add(v || null) : undefined}
           errorPlacement="below"
+          sayWhenGone={sayRefusals}
           aria-label="Nazwa bloku"
           data-testid="block-name"
         />
@@ -345,7 +350,7 @@ export function BlockEditor({
           {block.anchor ? (
             <Choice value={block.anchor} options={anchors} onChange={(anchor) => set({ anchor })} aria-label="Po bloku" data-testid="block-anchor" />
           ) : (
-            <TimeField value={block.startMin} onCommit={(startMin) => set({ startMin })} commitSame={commitSame} aria-label="Godzina początku" errorPlacement="below" data-testid="block-start" />
+            <TimeField value={block.startMin} onCommit={(startMin) => set({ startMin })} commitSame={commitSame} aria-label="Godzina początku" errorPlacement="below" sayWhenGone={sayRefusals} data-testid="block-start" />
           )}
         </div>
       </Field>
@@ -355,11 +360,11 @@ export function BlockEditor({
             {forecastEndText(forecastEnd) ?? '—'}
           </span>
         ) : (
-          <EndField startMin={block.startMin} durationMin={block.durationMin} onCommit={(durationMin) => set({ durationMin })} commitSame={commitSame} aria-label="Godzina końca" errorPlacement="below" data-testid="block-end" />
+          <EndField startMin={block.startMin} durationMin={block.durationMin} onCommit={(durationMin) => set({ durationMin })} commitSame={commitSame} aria-label="Godzina końca" errorPlacement="below" sayWhenGone={sayRefusals} data-testid="block-end" />
         )}
       </Field>
       <Field label="Długość" labelWidth={92} hint={routine ? `Rutyna: ${durationLabel(routineMinutes(routine))} (zwykła), ${durationLabel(routineMinutes(routine, 'worse'))} (na gorsze dni).` : undefined}>
-        <DurationField value={block.durationMin} onCommit={(durationMin) => set({ durationMin })} commitSame={commitSame} aria-label="Długość" errorPlacement="below" data-testid="block-duration" />
+        <DurationField value={block.durationMin} onCommit={(durationMin) => set({ durationMin })} commitSame={commitSame} aria-label="Długość" errorPlacement="below" sayWhenGone={sayRefusals} data-testid="block-duration" />
         {/* N6 (D625): how long the blocks of its subcategory really ran – „Przyjmij” is the change of the field. */}
         {durationHint && <DurationHintLine hint={durationHint} onAccept={(durationMin) => void set({ durationMin })} className="mt-1" />}
         {/* D649: „Zapisz długość na stałe w szablonie” – the screen gives it when the block's length is not its template's. */}

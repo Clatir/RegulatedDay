@@ -22,14 +22,14 @@ import { mayMoveBetween } from '@shared/engine/calendarViews'
 import { dayPlan } from '@shared/engine/createDay'
 import { moveBetweenDays, movedBlock, onlySelected, stayRuleOf } from '@shared/engine/planEdit'
 import { pushApart, withBlock } from '@shared/engine/pushApart'
-import { plDateWithWeekday } from '@shared/format'
+import { logicalClock, plDateWithWeekday } from '@shared/format'
 import { dayFileFrom, type PlanBlock } from '@shared/model/plan'
 import { logicalDayOf, logicalMinuteOf } from '@shared/time/day'
 import { countedDay, type DayModel } from '../../store/day'
 import { editOf, isSaved, trySaveWith, useData, withOwner, type SendState, outcomeFate } from '../../store/data'
 import { hiddenBlocksAmong } from '../calendars/calendarFilter'
 import { MOVE_GONE_TEXT, movedDay, stayedOf, type Stayed, type WeekPush, type WeekPushedDay } from '../../store/weekPush'
-import { blockNow, putChange, withPushed, type PushedStart } from '../today/dayActions'
+import { blockNow, movedText, putChange, withPushed, type PushedStart } from '../today/dayActions'
 import { axisEndOf, dragChange, moveOverlap, moveSpread, onUnsettled, parallelChange, planAfter, pushedStarts } from '../today/dayPush'
 import { overlapAfter, overlapWords, SPREAD_LABEL } from '@shared/engine/rigid'
 import { daySpread, spreadDays, type DaySpread } from '../today/groupActions'
@@ -87,6 +87,12 @@ export interface WeekMoved {
    * no line – the edit its „Cofnij” takes back; null – the line takes it back.
    */
   parallel?: { text: string; undo: { date: string; entry: EditEntry; made: RawRecord | null } | null }
+  /**
+   * D975: a move that left nothing for a line – within its day: nothing pushed, nothing under it, no drop onto a block; to another day: no block stayed,
+   * nothing pushed, nothing under it; never a begun one: the message with „Cofnij” says it („Przeniesiono „X” na 09:15” / „… na wt 06.01 09:15”) and
+   * `push` is what its „Cofnij” takes back (`tellMoved`). Otherwise null – the line (`push`) is all there is, as before.
+   */
+  said?: { text: string; push: WeekPush }
   /** D706: the block moved had begun (its run is still in the day – `unrunMoved` takes it off). */
   begun?: true
   /** The days written (for a „Cofnij” of a move with no line of its own – D706). */
@@ -264,6 +270,8 @@ async function moveWithinDay(m: WeekMove, today: string, at: number): Promise<We
   const parallel = status === 'saved' && d && said != null ? { parallel: { text: said, undo: d.moved === 0 && !l ? { date: d.date, entry: d.entry, made: d.made } : null } } : {}
   // D708: nothing pushed, but it lies on others – the line with „Rozsuń” and the move's „Cofnij”.
   if (status === 'saved' && d && d.moved === 0 && l) return { status, push: { days: [d], ...liesOf(l) }, pushed: 0, lies: l.text, ...parallel }
+  // D975: a plain move (nothing pushed, nothing under it, no drop onto a block) – the message with „Cofnij”, no line.
+  if (status === 'saved' && d && d.moved === 0 && said == null) return { status, push: null, pushed: 0, said: { text: movedText(m.name, m.startMin), push: { days: [d] } } }
   if (status !== 'saved' || !d || d.moved === 0) return { status, push: null, pushed: 0, ...parallel }
   await tellBar(d, today)
   return { status, push: { days: [d] }, pushed: d.moved, ...parallel }
@@ -351,10 +359,14 @@ async function moveToDay(m: WeekMove, today: string, at: number): Promise<WeekMo
   if (target) await tellBar(target, today)
   const said = text
   const l = lies as { text: string; spread?: DaySpread } | null
+  const push: WeekPush | null = days.length ? { days, move: { blockId: m.blockId, name: m.name, from: m.from, to: m.to, ...(stayed.length ? { stayed } : {}) }, ...(l ? liesOf(l) : {}) } : null
+  // D975: a plain move to another day – the message with „Cofnij” (the hour in it), no line; blocks that stayed, pushed or lain on – the line says it.
+  const plain = push != null && !begun && said == null && !stayed.length && pushed === 0 && !l
   return {
     status,
-    push: days.length ? { days, move: { blockId: m.blockId, name: m.name, from: m.from, to: m.to, ...(stayed.length ? { stayed } : {}) }, ...(l ? liesOf(l) : {}) } : null,
+    push,
     pushed,
+    ...(plain ? { said: { text: `Przeniesiono „${m.name}” na ${dayHeading(m.to, weekday(m.to) - 1)} ${logicalClock(m.startMin)}`, push } } : {}),
     ...(l ? { lies: l.text } : {}),
     ...(said != null ? { parallel: { text: said, undo: null } } : {}),
     ...(begun ? { begun: true as const, wrote: days } : {})

@@ -6,6 +6,7 @@
  * elements that belong to it).
  */
 import { useEffect, useRef, type RefObject } from 'react'
+import { closingCommit } from './closing'
 import { commitActiveField } from './commit'
 
 /** The overlay a dialog stands on (`Dialog`, the search): its own, never „elsewhere” – a press on it is for the dialog. */
@@ -15,16 +16,23 @@ export const IN_DIALOG = `[role="dialog"], [${DIALOG_BACKDROP}]`
 /** What is never a click „elsewhere”: a dialog standing over the window (with its overlay) and a toast (its „Cofnij”, an error’s „×” – the container has `data-toast`, UX18). */
 const NEVER_OUTSIDE = `${IN_DIALOG}, [role="status"], [data-toast]`
 
-export function useOutsidePointer(active: boolean, inside: RefObject<Element | null> | string, onLeave: (e: PointerEvent) => void): void {
+/**
+ * `closes` – the press closes the part (the new-block window of „Tydzień”): the field's commit is a closing's (`closingCommit`, D981 – a refusal in it is
+ * said); a part that stays after the press (the panel of „Dziś”) commits as always.
+ */
+export function useOutsidePointer(active: boolean, inside: RefObject<Element | null> | string, onLeave: (e: PointerEvent) => void, closes?: () => boolean): void {
   const leave = useRef(onLeave)
   leave.current = onLeave
+  const closing = useRef(closes)
+  closing.current = closes
   useEffect(() => {
     if (!active) return
     const away = (e: PointerEvent) => {
       const t = e.target
       if (!(t instanceof Element) || t.closest(NEVER_OUTSIDE)) return
       if (typeof inside === 'string' ? t.closest(inside) : !inside.current || inside.current.contains(t)) return
-      commitActiveField()
+      if (closing.current?.()) closingCommit()
+      else commitActiveField()
       leave.current(e)
     }
     document.addEventListener('pointerdown', away, true)

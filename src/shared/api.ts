@@ -176,6 +176,8 @@ export interface QuickAddResult {
   asked?: true
   /** D601: „@jutro 15:00” asked for, but the block was not put (saved in „Skrzynka” with its date) – why („ten dzień już minął”). */
   notPlaced?: string
+  /** D975: the id of its „Cofnij” (`quickUndo`) – only the phone's quick entry asks for it. */
+  batch?: string
 }
 
 /**

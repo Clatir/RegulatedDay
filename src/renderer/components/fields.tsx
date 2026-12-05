@@ -9,10 +9,10 @@ import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type K
 import { clock, durationLabel, logicalClock, DATE_EXAMPLES, parseDate, parseDuration, parseInteger, parseLogicalTime, plDate, type Parsed } from '@shared/format'
 import { parseField } from '@shared/model/fields'
 import { nextDayNote, parseEnd } from '@shared/blockEnd'
-import { refusalToast } from '../store/ui'
 import { useEscapeLayer } from '../lib/escape'
 import { trackWheel, wheelClaim, wheelInput, wheelSteps } from '../lib/wheel'
 import { FieldFocusContext, useCompact } from './compact'
+import { sayRefusedWhileClosing } from '../lib/closing'
 import { cx } from './ui'
 
 interface CommitFieldProps<T> {
@@ -27,6 +27,8 @@ interface CommitFieldProps<T> {
   shellClassName?: string
   /** Where the reason of a refused value sits (D347): `'float'` by default. */
   errorPlacement?: ErrorPlacement
+  /** The field of a window that a click outside closes (the new block): a refusal in the commit of a closing of its window is said in a red message (`closingCommit`, D981, T5325). Off by default. */
+  sayWhenGone?: boolean
   readOnly?: boolean
   /** A value parsed but still refused (a skipped hour of the change of time): its message, null – accepted. */
   check?: (value: T) => string | null
@@ -91,8 +93,8 @@ export function fieldCommit<T>(draft: string, value: T | null, parse: (t: string
 export type ErrorPlacement = 'below' | 'float'
 
 /**
- * A field with the reason it was refused under it (D347, E8k.3), for as long as the value stays refused, next to the
- * corner's message and the red frame. Every field of the common handling goes through it. The shell is the field's
+ * A field with the reason it was refused under it (D347, E8k.3), for as long as the value stays refused – the only place it is said (D959:
+ * no message in the corner of the window, on the phone neither). Every field of the common handling goes through it. The shell is the field's
  * element in the layout (`.field-shell`: the row's width, unless `className` – a width, `flex-1`, `min-w-0` … – says
  * otherwise); the input fills it. `placement` is the field's choice, never guessed: `'float'` (the default; never moves
  * what is around, takes no clicks) for fields in rows and grids, `'below'` for a form where there is room for a line.
@@ -117,7 +119,7 @@ export function FieldShell({ error, errorId, className, placement = 'float', tes
 
 // The refused value's message goes away with Esc – wherever the focus is (the layer is the newest, so it is first). Only the message
 // and the frame: the value stays refused (A6-14: `onAccept` is not called, „Zapisz” of an answer still refuses).
-export function CommitField<T>({ value, onCommit, parse, format, placeholder, className, shellClassName, errorPlacement, readOnly, check, onReject, onAccept, commitSame, onEnter, onEscape, onWheelStep, onLeave, readAs, ...rest }: CommitFieldProps<T>) {
+export function CommitField<T>({ value, onCommit, parse, format, placeholder, className, shellClassName, errorPlacement, sayWhenGone, readOnly, check, onReject, onAccept, commitSame, onEnter, onEscape, onWheelStep, onLeave, readAs, ...rest }: CommitFieldProps<T>) {
   const compact = useCompact()
   const [draft, setDraft] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -186,8 +188,8 @@ export function CommitField<T>({ value, onCommit, parse, format, placeholder, cl
     setDraft(null)
     if ('refused' in r) {
       // Refused: the saved value comes back, the message says why.
-      refusalToast(r.refused, 6000)
       setError(r.refused)
+      if (sayWhenGone) sayRefusedWhileClosing(r.refused)
       onReject?.(r.refused)
       return
     }
@@ -332,7 +334,7 @@ export function DateField({ today, past, back, ...p }: Omit<CommitFieldProps<str
 }
 
 /** A text (a name, a note): saved on leaving the field or Enter, Esc throws the edit away; trimmed, at most `max` characters. */
-export function TextField({ value, onCommit, max = 80, multiline, placeholder, className, shellClassName, errorPlacement, required, readOnly, autoFocus, onEnter, ...rest }: {
+export function TextField({ value, onCommit, max = 80, multiline, placeholder, className, shellClassName, errorPlacement, sayWhenGone, required, readOnly, autoFocus, onEnter, ...rest }: {
   value: string
   onCommit: (v: string) => void
   max?: number
@@ -341,6 +343,8 @@ export function TextField({ value, onCommit, max = 80, multiline, placeholder, c
   className?: string
   shellClassName?: string
   errorPlacement?: ErrorPlacement
+  /** As in `CommitField`: a refusal still standing as the field goes is said in a red message (D981, T5325). Off by default. */
+  sayWhenGone?: boolean
   /** An empty text is refused (a name). */
   required?: boolean
   readOnly?: boolean
@@ -378,8 +382,8 @@ export function TextField({ value, onCommit, max = 80, multiline, placeholder, c
     const v = draft.trim().slice(0, max)
     setDraft(null)
     if (required && !v) {
-      refusalToast('To pole nie może być puste.', 5000)
       setError('To pole nie może być puste.')
+      if (sayWhenGone) sayRefusedWhileClosing('To pole nie może być puste.')
       return
     }
     setError(null)
