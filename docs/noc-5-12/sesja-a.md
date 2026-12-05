@@ -2,7 +2,7 @@
 
 - **Raport graficzny:** https://claude.ai/artifact/ASRskzkL45ZjzEovzKL8cG (plansze: obie sesje, sesja A, decyzje z alternatywami, pasek i rytuał – primary obok secondary).
 - **Raport zbiorczy (obie sesje):** https://claude.ai/artifact/ASRskzkL45ZjzEovzKL8cG – pierwsza strona „Noc 4→5.12 – obie sesje”; sesja B: PR #136, wydanie `v1.52.1`, raport https://claude.ai/artifact/39PE7FPBgF7nPh386tCPS5.
-- **Dodatkowo (Twoja prośba ok. 3:00):** 1.53.0 – domyślne „jak zwykle” wszędzie (D928–D939), gałąź `claude/1.53-domyslne`.
+- **Dodatkowo (Twoja prośba ok. 3:00):** 1.53.0 – domyślne „jak zwykle” wszędzie (D928–D939) – **wydane** 5.12 06:22: PR #140, https://github.com/Clatir/RegulatedDay/releases/tag/v1.53.0, instalator `Pobrane\Regulated-Day-Setup-1.53.0.exe`; decyzje bez pytania D933–D939 do potwierdzenia, odbiór 1.53.0-DJ.1–DJ.6.
 - **Gałąź / PR:** `claude/1.52-zamkniecie` → PR #134 (https://github.com/Clatir/RegulatedDay/pull/134).
 - **Wersja:** 1.52.0 – wydana 5.12 02:26 (https://github.com/Clatir/RegulatedDay/releases/tag/v1.52.0, `main` 5898e7d1).
 - **Lokalny instalator:** `Pobrane\Regulated-Day-Setup-1.52.0.exe`.
