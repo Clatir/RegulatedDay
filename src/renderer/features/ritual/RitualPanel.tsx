@@ -33,7 +33,7 @@ import { CasesRitualPart } from '../cases/CasesRitual'
 import { type ReadWaiters, sayRefused, useKeyGuard, useReadWaiters, useSettled } from './answerGuard'
 import { DayTime, typedOf, useTypedTime } from './dayTime'
 import { FeltCard } from './FeltCard'
-import { feltReset, feltResetText, NOTHING_TO_RESET_TEXT, feltRestoreEvents, pickedFeel, ritualKey, rowStep } from './ritualCard'
+import { feltReset, feltResetText, NOTHING_TO_RESET_TEXT, feltRestoreEvents, pickedFeel, ritualKey, rowStep, takesOff } from './ritualCard'
 import { offerUndo } from './UnclosedDays'
 import { useWrites } from './useWrites'
 
@@ -332,7 +332,9 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
    * given back; a rating the card is still writing – just clicked – stays; nothing to take off for that reason – a grey message). The message „N bloków
    * wróciło do domyślnej oceny · Cofnij” (also Ctrl+Z, the window's stack) gives the ratings back as they were (`feltRestoreEvents`) – read afresh
    * again when it is clicked, only the rows still as the reset left them and not rated in the card since (a newer write still going – another token
-   * than the reset's, whose own write may still stand when „Cofnij” comes at once).
+   * than the reset's, whose own write may still stand when „Cofnij” comes at once). D950: the message from the same fresh read – „N ocen zdjętych” when
+   * the day closed without the default's marker and no default is left chosen (`takesOff`: no answer of the day, no rating of before 1.52 behind the rows
+   * taken off), else „N bloków wróciło do domyślnej oceny”; the button (`FeltCard`) says it by the same rule.
    */
   const allDefault = async () => {
     // One at a time (T5165): a second press while the read and the write go does nothing.
@@ -349,8 +351,10 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     // The rows the card shows now – only they are taken off (T5162).
     const shown = view.feel.items
     let fresh: readonly FeltItem[]
+    let freshFeel: RitualView['feel']
     try {
-      fresh = (await window.rd.ritual(date)).feel.items
+      freshFeel = (await window.rd.ritual(date)).feel
+      fresh = freshFeel.items
     } catch (e) {
       toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
       return
@@ -365,7 +369,8 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     const at = Date.now()
     const token = await writeFelt(ids.map((id) => `item:${id}`), null, itemEvents(ids, null, at))
     if (token == null) return
-    undoToast(feltResetText(ids.length), async () => {
+    const off = takesOff(freshFeel.noDefault === true, freshFeel.day, fresh.filter((x) => ids.includes(x.id)))
+    undoToast(feltResetText(ids.length, off), async () => {
       let now: readonly FeltItem[]
       try {
         now = (await window.rd.ritual(date)).feel.items

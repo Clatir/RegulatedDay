@@ -103,7 +103,7 @@ paths:
   przez kolejny klawisz, ✓ (`ok:<wiersz>`) i zamknięcie (`close`) nie idą drugi raz (T5115–T5117). Notka i podsumowanie – `ratedWord`
   (odmiana wg N, T5122; bez Twojej odpowiedzi „· reszta domyślnie”, D929). Domyślne (D928, D933, T5143): przycisk `day ?? DEFAULT_FELT` /
   `own ?? feltShownDefault(legacy, day, noDefault)` z `aria-pressed`, obok `FeltDefault` („domyślnie”, `aria-describedby`; też `today/blockFelt.tsx` –
-  `defaultFeel`); klik – `pickedFeel(własna, k)`. „Wszystkie domyślnie” (D931, D937 – `ALL_DEFAULT_TEXT`; notka bez ocen
+  `defaultFeel`); klik – `pickedFeel(własna, k)`. „Wszystkie domyślnie” (D931, D937 – `ALL_DEFAULT_TEXT`; gdy nic nie zostaje wybrane (`takesOff`: `noDefault`, bez odpowiedzi dnia i `legacy` za zdejmowanymi wierszami) – `allDefaultName` „Zdejmij oceny”, dymek `feltResetText(n, off)` „N ocen zdjętych” ze świeżego odczytu, D950, T5228; notka bez ocen
   „N bloków · domyślnie”) – przy podsumowaniu listy, `allDefault` w `RitualPanel` (świeży `window.rd.ritual` tuż przed zapisem → `feltReset(fresh, view.feel.items, live)` –
   tylko wiersze karty, bez zapisów karty w toku, T5155, T5156, T5162; nic do zdjęcia przy zapisie w toku – `NOTHING_TO_RESET_TEXT`; `itemEvents` null z
   chwilą resetu, `writeFelt` oddaje token, `undoToast` `feltResetText`, „Cofnij” – znowu świeży odczyt i `feltRestoreEvents`: grupy wartość/źródło/chwila

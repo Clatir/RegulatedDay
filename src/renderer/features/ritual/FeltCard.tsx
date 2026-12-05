@@ -11,7 +11,8 @@
  * 1.53.0 (D928, D931, D933, D937; T5143): while nobody answered, the answer that counts looks chosen (`aria-pressed`) with „domyślnie” beside it
  * (`FeltDefault`, the button's description) – the day „jak zwykle”, a row its category's answer of before 1.52, else the day's answer, else „jak
  * zwykle” (`feltShownDefault` – the block's panel's rule too, T5175). A click on it gives it as an answer of its own; a click on one's own chosen takes it off – the default again.
- * „Wszystkie domyślnie” (D937) takes every row's own rating off (`onAllDefault`; off while none has one).
+ * „Wszystkie domyślnie” (D937) takes every row's own rating off (`onAllDefault`; off while none has one); „Zdejmij oceny” on a day closed without the
+ * default's marker when no default is left chosen after it – no answer of the day, no rating of before 1.52 behind the rows (`takesOff`, D950).
  */
 import { useId, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { DEFAULT_FELT, feltShownDefault, type FeltItem } from '@shared/engine/felt'
@@ -21,7 +22,7 @@ import { isEditable } from '../../lib/deleteKey'
 import { modalOpen } from '../../lib/escape'
 import { useSelection } from '../../lib/useSelection'
 import { FeltDefault } from './FeltDefault'
-import { ALL_DEFAULT_TEXT, FELT_DIGIT, FELT_WORD, feltNote, groupFeel, legacyText, pickedFeel, ratedText, ritualKey } from './ritualCard'
+import { allDefaultName, FELT_DIGIT, FELT_WORD, feltNote, groupFeel, legacyText, pickedFeel, ratedText, ritualKey, takesOff } from './ritualCard'
 
 /** The unfolded list (its toolbar and rows): Ctrl+A, Esc and the digits of the selection are heard only with the focus in it. */
 const LIST = '[data-ritual-felt-list]'
@@ -44,7 +45,7 @@ export interface FeltCardProps {
   onDay: (feel: FeltCost | null) => void
   /** One rating of the items `ids` written (`block.felt`, src ritual; null – taken off). */
   onItems: (ids: readonly string[], feel: FeltCost | null) => void
-  /** „Wszystkie domyślnie” (D931, D937): every row's own rating taken off. */
+  /** „Wszystkie domyślnie” (D931, D937; D950: „Zdejmij oceny” – `takesOff`): every row's own rating taken off. */
   onAllDefault: () => void
   compact: boolean
 }
@@ -128,7 +129,7 @@ export function FeltCard({ date, day, noDefault = false, items, name, category, 
               {ratedText(items)}
             </span>
             <button type="button" className="btn h-[24px] px-2 text-[12px]" disabled={!anyOwn} onClick={onAllDefault} data-testid="ritual-feel-all-usual">
-              {ALL_DEFAULT_TEXT}
+              {allDefaultName(takesOff(noDefault, day, items.filter((x) => x.own?.feel != null)))}
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-2 rounded-md border border-line-strong bg-raised px-2.5 py-1.5">

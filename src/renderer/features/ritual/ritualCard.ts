@@ -23,6 +23,20 @@ export { FELT_DEFAULT_TEXT }
 /** The button of the unfolded list that takes every block's own rating off (D931): „Wszystkie domyślnie” – back to the default, which may be the day's answer (D937). */
 export const ALL_DEFAULT_TEXT = 'Wszystkie domyślnie'
 
+/** The same button when no rating is left chosen after it (D950): „Zdejmij oceny”. */
+export const TAKE_OFF_TEXT = 'Zdejmij oceny'
+
+/**
+ * Does „Wszystkie domyślnie” leave nothing chosen (D950)? Only on a day closed without the default's marker (`noDefault`, T5166) with no answer of the
+ * day you gave (`day`) and no rating of the category from before 1.52 (`legacy`) behind a row it takes off (`rows` – the rows with a rating of their own):
+ * `feltShownDefault` (T5175) shows exactly those as the default a row goes back to. Then the button says „Zdejmij oceny” and its message „N ocen zdjętych”;
+ * else „Wszystkie domyślnie” and „N bloków wróciło do domyślnej oceny” as ever. One rule for both.
+ */
+export const takesOff = (noDefault: boolean, day: FeltCost | null, rows: ReadonlyArray<{ legacy: FeltCost | null }>): boolean => noDefault && day == null && rows.every((x) => x.legacy == null)
+
+/** The name of the button that takes every row's own rating off: `ALL_DEFAULT_TEXT`, `TAKE_OFF_TEXT` when `off` (`takesOff`, D950). */
+export const allDefaultName = (off: boolean): string => (off ? TAKE_OFF_TEXT : ALL_DEFAULT_TEXT)
+
 /** „Wszystkie zrobione (N)” stands from this many questions „Zadanie zrobione?” without an answer (D912). */
 export const ALL_DONE_FROM = 2
 
@@ -62,10 +76,14 @@ export const ratedText = (items: readonly FeltItem[]): string => {
   return `${n} z ${ofBlocks(items.length)} ${ratedWord(n)}`
 }
 
-/** The message of „Wszystkie domyślnie” (D931, D937): „1 blok wrócił”, „3 bloki wróciły”, „5 bloków wróciło do domyślnej oceny”. */
-export const feltResetText = (n: number): string => `${countLabel(n, 'blok', 'bloki', 'bloków')} ${plural(n, 'wrócił', 'wróciły', 'wróciło')} do domyślnej oceny`
+/**
+ * The message of „Wszystkie domyślnie” (D931, D937): „1 blok wrócił”, „3 bloki wróciły”, „5 bloków wróciło do domyślnej oceny”. `off` (`takesOff`, D950: „Zdejmij oceny”,
+ * nothing left chosen): „1 ocena zdjęta”, „2 oceny zdjęte”, „5 ocen zdjętych”.
+ */
+export const feltResetText = (n: number, off = false): string =>
+  off ? countLabel(n, 'ocena zdjęta', 'oceny zdjęte', 'ocen zdjętych') : `${countLabel(n, 'blok', 'bloki', 'bloków')} ${plural(n, 'wrócił', 'wróciły', 'wróciło')} do domyślnej oceny`
 
-/** „Wszystkie domyślnie” with nothing to take off while a rating of the card is still being written (T5162) – a grey message, not silence. */
+/** „Wszystkie domyślnie” (D950: „Zdejmij oceny” – the same message) with nothing to take off while a rating of the card is still being written (T5162) – a grey message, not silence. */
 export const NOTHING_TO_RESET_TEXT = 'Nic do zdjęcia – oceny jeszcze się zapisują.'
 
 /**
