@@ -6,9 +6,9 @@ Zrzuty ekranu: `docs/raport-autonomiczny/*.png` (dane z testów, bez danych uży
 ## Stan w skrócie
 | Paczka | Wersja | Stan | PR | Odbiór |
 |---|---|---|---|---|
-| C. „Cofnij” i dymki | 1.56.0 | przegląd kodu (3 rundy + 4. na poprawkach) | – | – |
-| E. Telefon: miejsce | 1.57.0 | w pracy (od 5.12 22:15, równolegle z przeglądem C) | – | – |
-| D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | czeka | – | – |
+| C. „Cofnij” i dymki | 1.56.0 | PR otwarty, CI w toku | [#149](https://github.com/Clatir/RegulatedDay/pull/149) | 1.56.0-CD.1–4, TEL-15.1–3 |
+| E. Telefon: miejsce | 1.57.0 | przegląd zakończony (2 rundy), testy całości w toku; PR po wydaniu 1.56.0 | – | – |
+| D. Pasek pulpitu i „Do Skrzynki” | 1.58.0 | w pracy (od 5.12 23:45) | – | – |
 | F. Telefon: reszta miejsca | 1.59.0 | czeka | – | – |
 | G. Słowa i objaśnienia | 1.60.0 | czeka | – | – |
 | H. Dostępność i wąskie okno | 1.61.0 | czeka | – | – |
@@ -44,6 +44,34 @@ Cofnięcie: nowa decyzja – wyłączenie to jeden przełącznik pola.
 D959 (błąd pola tylko pod polem) to decyzja użytkownika z 5.12 – nie wymagała rozstrzygnięcia. Przed: ![Trzy dymki błędu](../przeglad-intuicyjnosci/img/pc-bledy.png)
 Po: komunikat „Nie ma takiej godziny.” tylko pod polem „Początek”, bez czerwonego dymka w rogu (dymek w rogu na zrzucie to „Cofnij” po pominięciu pytań porannych):
 ![Błąd pola pod polem](raport-autonomiczny/C-pc-blad-pola-po.png)
+
+### Paczka E
+D956–D958 i D973 to Twoje decyzje z 5.12; poniżej tylko to, co rozstrzygnąłem sam.
+
+**D977 – kilka bloków w tle naraz.** Pytanie z planu: gdy w tle grupy stoją dwa bloki lub więcej – paski obok siebie czy jeden pasek z liczbą.
+Warianty: (a) każdy blok w tle ma własny wąski pasek, paski obok siebie w kolejności startu, linia „w tle: 2 bloki · do HH:MM”; (b) jeden pasek z cyfrą „2”.
+Wybrałem **(a)**: każdy pasek pokazuje swój czas (bloki w tle kończą się o różnych porach), a dotknięcie paska otwiera właściwy blok – w (b) trzeba by dodatkowego wyboru. Pasy są wąskie (pole dotyku dzielone), więc więcej niż trzy naraz robi się ciasne – to rzadkie (limit grupy N).
+Cofnięcie: nowa decyzja – wariant (b) to zmiana w `axisStrips.ts`.
+<!-- E-D977 -->
+
+**D978 – „Dziś”: linia budżetu, legenda, karta planu, „teraz”.** Pytanie: jak odzyskać miejsce nad osią (raport ZP-4.1 a, b, e) bez gubienia informacji.
+Wybrałem: linia budżetu krótkimi słowami „2 z 9 h · regen. 1 h 30 · proj. 4 h” (pełne zdanie po dotknięciu, najwyżej dwie linie, gdy obok stoi „Potwierdź (N)”); „?” legendy zamienione na litery „G E B C” nad pasami pul (dotknięcie otwiera legendę); zwinięta karta planu porannego ok. 36 px; etykieta „teraz HH:MM” w kolumnie godzin. Warianty odrzucone: schowanie linii budżetu w „⋯” (gubi stałą informację), osobny przycisk legendy (zabiera miejsce).
+Wynik: oś zaczyna się o 268 px zamiast 332 px – widać 11,05 h zamiast 9,6 h (iPhone 13, „Gęsta”).
+Cofnięcie: każda z czterech zmian osobno (nowa decyzja).
+
+**D979 – zwarty wiersz sprawy.** Pytanie: jak ułożyć wiersz „Spraw” bez pola szacunku (D956), żeby zmieściło się 7 spraw.
+Wybrałem: pole wyboru · tytuł (do dwóch linii) · „…”; pod tytułem szara linia „10 min · termin za 3 dni”, po prawej „Zaplanuj”; bez „▸” (dotknięcie tytułu rozwija); podpowiedź „!jutro … @pt” przy polu nowego zadania; licznik „Prośby” tylko, gdy coś liczy. Wariant odrzucony: tytuł w jednej linii z wielokropkiem (długie nazwy nieczytelne).
+Wynik: 7 całych wierszy bez przewijania (zapas 12 px). Kompromis – patrz „Uwagi na później” (pole dotyku tytułu w „Gęstej”).
+
+**D980 – nagłówek „3 dni”.** Pytanie: nagłówek dnia w „Tydzień · 3 dni” zajmował ok. 130 px drobnym drukiem.
+Wybrałem: dwie linie drukiem 12 px – data z typem dnia i jedna linia stanu („granica w toku”, „wolne”); reszta po dotknięciu nagłówka; ok. 80 px.
+Wariant odrzucony: jedna linia (gubi stan dnia).
+
+**D986 – pigułka godzin przy przeciąganiu.** Pytanie (wyszło w pracy): kafelek nie ma już godzin (D973), więc w trakcie przeciągania nie było widać, dokąd jedzie blok.
+Wybrałem: nad kafelkiem mała pigułka „09:30–10:00”, znika po puszczeniu. Wariant odrzucony: godziny na kafelku tylko w trakcie przeciągania (kafelek zmienia wysokość treści pod palcem).
+
+Przed → po (iPhone 13, dane testowe, 9:30):
+<!-- E-zrzuty -->
 
 ## Przebieg paczek
 ### C – 1.56.0
