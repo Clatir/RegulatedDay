@@ -4,6 +4,7 @@ import { expect, type Page } from '@playwright/test'
 import { paths } from '../../src/shared/data/paths'
 import { newRequest, newTask } from '../../src/shared/model/requests'
 import { addDays } from '../../src/shared/time/zone'
+import { DEFAULT_SESSIONS } from '../../src/shared/model/settings'
 import { startPhoneServer, seedDrive, type PhoneServer } from './server'
 
 const FOLDER = 'Dokumenty/Regulated Day'
@@ -74,7 +75,7 @@ export async function openPhone(page: Page, opts: OpenOpts = {}): Promise<{ srv:
     const base = JSON.parse(srv.drive.read(`${FOLDER}/${paths.day(today)}`)!) as { dayType?: string }
     for (const [off, blocks] of Object.entries(OTHER)) {
       const date = addDays(today, Number(off))
-      put(paths.day(date), { schema: 1, date, dayType: base.dayType ?? 'zwykly', wakeMin: 7 * 60, blocks })
+      put(paths.day(date), { schema: 1, date, dayType: base.dayType ?? 'zwykly', wakeMin: 7 * 60, sessions: Object.fromEntries(DEFAULT_SESSIONS.map((x) => [x.id, 'no'])), blocks })
     }
     const now = Date.now()
     let n = 0
@@ -127,7 +128,7 @@ export async function openPhone(page: Page, opts: OpenOpts = {}): Promise<{ srv:
 /** Dolne menu: dotyka `phone-nav-<ekran>` i czeka, aż ekran będzie widoczny. */
 export async function go(page: Page, to: 'today' | 'week' | 'requests' | 'search' | 'more'): Promise<void> {
   await page.getByTestId(`phone-nav-${to}`).click()
-  const page_ = { today: 'page-today', week: 'week', requests: 'requests', search: 'search', more: 'more' }[to]
+  const page_ = { today: 'page-today', week: 'week', requests: 'requests', search: 'search', more: 'phone-more' }[to]
   await expect(page.getByTestId(page_).first()).toBeVisible()
 }
 
@@ -152,4 +153,11 @@ export async function bands(page: Page): Promise<{ bands: unknown[] }> {
     return out.sort((a, b) => a.box.y - b.box.y || a.box.h - b.box.h)
   })
   return { bands: list }
+}
+
+/** „Dziś” startuje z rozwiniętym planem porannym (czeka check-in, D888) – zasłania cały ekran. Zwija go „▸”; bez efektu, gdy już zwinięty. */
+export async function foldMorning(page: Page): Promise<void> {
+  const toggle = page.getByTestId('morning-toggle')
+  if ((await toggle.getAttribute('aria-expanded')) === 'true') await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
 }
