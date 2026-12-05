@@ -1,6 +1,8 @@
 # Noc 4→5.12 – sesja A: lżejsze zamknięcie dnia (1.52.0)
 
 - **Raport graficzny:** https://claude.ai/artifact/ASRskzkL45ZjzEovzKL8cG (plansze: obie sesje, sesja A, decyzje z alternatywami, pasek i rytuał – primary obok secondary).
+- **Raport zbiorczy (obie sesje):** https://claude.ai/artifact/ASRskzkL45ZjzEovzKL8cG – pierwsza strona „Noc 4→5.12 – obie sesje”; sesja B: PR #136, wydanie `v1.52.1`, raport https://claude.ai/artifact/39PE7FPBgF7nPh386tCPS5.
+- **Po 7:00 (Twoja prośba w nocy):** 1.53.0 – domyślne „jak zwykle” wszędzie (D928–D939), gałąź `claude/1.53-domyslne`.
 - **Gałąź / PR:** `claude/1.52-zamkniecie` → PR #134 (https://github.com/Clatir/RegulatedDay/pull/134).
 - **Wersja:** 1.52.0 – wydanie: w toku (CI).
 - **Lokalny instalator:** `Pobrane\Regulated-Day-Setup-1.52.0.exe`.
