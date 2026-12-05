@@ -118,6 +118,12 @@ describe('przegląd kalibracji w oknie', () => {
     expect(feltLine({ analiza: { lighter: 1, usual: 4, heavier: 2 } }, 'analiza')).toBe('odczuwany w rytuale: lżej 1 · jak zwykle 4 · ciężej 2')
     expect(feltLine({}, 'analiza')).toBeNull()
   })
+
+  it('D932, D934: dni z samą domyślną „jak zwykle” liczą się w połowie – liczba z przecinkiem i dopisek, ile takich dni', () => {
+    expect(feltLine({ analiza: { lighter: 1, usual: 2.5, heavier: 2, byDefault: 3 } }, 'analiza')).toBe('odczuwany w rytuale: lżej 1 · jak zwykle 2,5 · ciężej 2 (3 dni tylko domyślnie – liczone w połowie)')
+    expect(feltLine({ analiza: { lighter: 0, usual: 0.5, heavier: 0, byDefault: 1 } }, 'analiza')).toBe('odczuwany w rytuale: lżej 0 · jak zwykle 0,5 · ciężej 0 (1 dzień tylko domyślnie – liczony w połowie)')
+    expect(feltLine({ analiza: { lighter: 1, usual: 4, heavier: 2, byDefault: 0 } }, 'analiza')).toBe('odczuwany w rytuale: lżej 1 · jak zwykle 4 · ciężej 2')
+  })
 })
 
 describe('D649 przegląd 1, uwaga 5: nowe długości a progi długości', () => {

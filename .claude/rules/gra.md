@@ -90,6 +90,9 @@ D160, D170, D176, D200, D241, D244, D269, D272, D275, D301. Decyzje T492–T496.
   Ustawieniach), `apply.ts` (wersja szablonu i zmiana ustawień od dziś, `calibrationReview` w rd.json), `calibrationText`.
   IPC `sideB`, `calibration` (z `prompt`, `felt`). Odczuwany koszt tylko obok propozycji (bez zmiany wyliczenia).
 - 1.52 (D908, D909, T5001, T5005): `felt` kalibracji i `DayStats.felt` – z `categoryFelts` (`engine/felt.ts`) przez `DaySummary.felt`
-  i `dayStats` (dzień jak jego ocena); ocena dnia (`gradeOf`) go nie czyta – bez nowego `RULES_VERSION` (T5002).
+  i `dayStats` (dzień jak jego ocena); ocena dnia (`gradeOf`) go nie czyta – bez nowego `RULES_VERSION` (T5002). 1.53 (D932, D934, T5144–T5146):
+  `DaySummary.feltMinutes` / `DayStats.feltMinutes` (`categoryFeltsOf`), `feltCountsOf` – dzień kategorii tylko z domyślnego „jak zwykle”
+  zamknięcia waży `DEFAULT_FELT_WEIGHT` ½ (`FeltCounts.byDefault`, `feltLine`); Statystyki `FeltRow.clicked` / `byDefault` (`feltAnswersText`);
+  D939 (T5150): `share` z wagą `feltWeight` (ta sama co kalibracja, w `felt.ts`), `reliable` z kliknięć (`feltShareText`).
 - 1.46.0 (D734 p. 2, T3565–T3567): `calibration({ felt: true })` dokłada `feltCosts` (`feltCosts`, `feltDays` w `calibration.ts`; `CostEvidence.felt` – klucze z ustawień minuty, bloki z minutą dowodu, koszty; T3609);
   bez prośby odpowiedź jak wcześniej. Propozycje (`costProposals`) bez zmian – wspólna `wantedCosts`. Okno „Na skali” – reguły `konfigurator-kosztow.md`.

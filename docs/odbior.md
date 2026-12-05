@@ -84,6 +84,12 @@ testy (wiele z nich w CI na prawdziwym Windows), a czego nie widzą – Twojego 
    - [ ] 1.52.0-ZD.6 Panel skończonego bloku: „Jak poszło?” i „z paska” (1.52.0)
    - [ ] 1.52.0-ZD.7 Telefon: rytuał i „Jak poszło?” w panelu bloku (1.52.0)
    - [ ] 1.52.0-ZD.8 Kalibracja i Statystyki: oceny bloków, stare dni bez zmian (1.52.0)
+   - [ ] 1.53.0-DJ.1 Rytuał: domyślne „jak zwykle” z dopiskiem „domyślnie” (1.53.0)
+   - [ ] 1.53.0-DJ.2 „Zamknij dzień” liczy nieruszone jako „jak zwykle”; „Cofnij” zamknięcia (1.53.0)
+   - [ ] 1.53.0-DJ.3 „Wszystkie domyślnie” i „Cofnij” (1.53.0)
+   - [ ] 1.53.0-DJ.4 Pasek: wyróżniona odpowiedź, znika po 10 min (1.53.0)
+   - [ ] 1.53.0-DJ.5 Panel bloku i telefon: „domyślnie” (1.53.0)
+   - [ ] 1.53.0-DJ.6 Statystyki i kalibracja: klikiem · domyślnie, waga ½ (1.53.0)
    - [ ] 1.39.0-A.1 Pasek: „Skończyłem: <nazwa>” przed i po planowanym końcu (1.39.0)
    - [ ] 1.39.0-A.2 Pasek przy 100 %: „Dalej: <nazwa>” i „Skończyłem: <nazwa>” w dwóch liniach (1.39.0)
    - [ ] 1.39.0-A.3 Linia „<nazwa> trwa dłużej niż plan” po 15 min (1.39.0)
@@ -4591,6 +4597,50 @@ Z plików strumieni; nie blokują odbioru.
 **Jak sprawdzić:** gdy następnym razem zobaczysz czerwony dymek „Błąd …” (gdziekolwiek w oknie), zapamiętaj godzinę; Ustawienia → „Otwórz logi” → `main.log`.
 **Oczekiwany efekt:** wiersz „okno: czerwony dymek – <ekran>: <tekst>” o tej godzinie; fragmenty w cudzysłowach zastąpione „…”, a od ścieżki pliku do końca tekstu stoi `<ścieżka>`; przy odmowie rytuału, zamknięcia albo potwierdzenia minionych także wiersz „działanie dnia odrzucone: …” z samymi identyfikatorami.
 **Nie przechodzi, gdy:** czerwony dymek był, a wiersza nie ma; w wierszu jest nazwa Twojego bloku albo ścieżka folderu.
+
+### 1.53.0 – domyślne „jak zwykle” (D928–D939)
+
+#### 1.53.0-DJ.1 Rytuał: domyślne „jak zwykle” z dopiskiem „domyślnie”
+- [ ] Odebrane
+**Automatycznie:** `tests/web/ritual-feel.test.ts`, `tests/web/ritual-card-words.test.ts`, `tests/unit/engine/felt-default.test.ts`, E2E rytuału w `tests/e2e/screens.spec.ts` – Ty: rzut oka.
+**Jak sprawdzić:** wieczorem otwórz rytuał (moduł energii włączony), nic nie klikaj; potem „Rozwiń bloki ▸”. Kliknij „jak zwykle” przy dniu, potem jeszcze raz.
+**Oczekiwany efekt:** „jak zwykle” wygląda na wybrane, obok mały dopisek „domyślnie”; bloki bez oceny pokazują odpowiedź dnia (albo „jak zwykle”) z dopiskiem. Pierwszy klik – dopisek znika (Twoja odpowiedź), drugi – wraca domyślne.
+**Nie przechodzi, gdy:** nic nie jest wybrane bez klikania; dopisek zostaje po kliknięciu; blok przy dniu „ciężej” pokazuje „jak zwykle”.
+
+#### 1.53.0-DJ.2 „Zamknij dzień” liczy nieruszone jako „jak zwykle”; „Cofnij” zamknięcia
+- [ ] Odebrane
+**Automatycznie:** `tests/fs/close-undo.test.ts`, `tests/unit/engine/felt-default.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** zamknij dzień bez odpowiedzi na „Jak minął dzień?”; otwórz kartę ponownie; potem „Cofnij” zamknięcia.
+**Oczekiwany efekt:** po zamknięciu karta dalej pokazuje „jak zwykle · domyślnie”; po „Cofnij” dzień otwarty, nic nie liczy się jako odpowiedź, dopóki nie zamkniesz. Dni zamknięte przed 1.53 – bez zmian (bez wybranej odpowiedzi).
+**Nie przechodzi, gdy:** zamknięcie pyta o brak odpowiedzi; stary dzień nagle ma wybrane „jak zwykle”.
+
+#### 1.53.0-DJ.3 „Wszystkie domyślnie” i „Cofnij”
+- [ ] Odebrane
+**Automatycznie:** `tests/web/ritual-feel.test.ts`, `tests/web/ritual-card-words.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** oceń 2–3 bloki na liście, kliknij „Wszystkie domyślnie”, potem „Cofnij” w dymku (albo Ctrl+Z).
+**Oczekiwany efekt:** dymek „N bloki wróciły do domyślnej oceny · Cofnij”, wszystkie wiersze z dopiskiem „domyślnie”; „Cofnij” przywraca Twoje oceny. Bez własnych ocen przycisk nieaktywny; notka listy „N bloków · domyślnie”.
+**Nie przechodzi, gdy:** „Cofnij” nie przywraca; podwójny klik daje dwa dymki.
+
+#### 1.53.0-DJ.4 Pasek: wyróżniona odpowiedź, znika po 10 min
+- [ ] Odebrane
+**Automatycznie:** `tests/unit/engine/felt-bar.test.ts`, `tests/fs/bar-felt.test.ts`, `tests/web/bar-felt-line.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** skończ blok „Skończyłem”, spójrz na pasek; nic nie klikaj przez 10 min. Drugi raz: odpowiedz „lżej”, potem „Zmień”.
+**Oczekiwany efekt:** w linii „Jak poszło: <nazwa>?” wyróżnione „jak zwykle” (albo odpowiedź dnia); po 10 min linia znika bez dymku. Po „Zmień” wyróżnione „lżej”. Najechanie na wyróżniony nie zdejmuje wyglądu.
+**Nie przechodzi, gdy:** linia stoi dłużej niż ~10,5 min; pasek wychodzi nad inne aplikacje (D229).
+
+#### 1.53.0-DJ.5 Panel bloku i telefon: „domyślnie”
+- [ ] Odebrane
+**Automatycznie:** `tests/web/block-felt.test.ts` (też telefon przez `CompactContext`) – Ty: rzut oka.
+**Jak sprawdzić:** otwórz skończony blok bez oceny w „Dziś” na komputerze i na telefonie.
+**Oczekiwany efekt:** „Jak poszło?” z wybraną domyślną i dopiskiem „domyślnie”; klik zapisuje ją jako Twoją.
+**Nie przechodzi, gdy:** nic nie jest wybrane; na telefonie inny wygląd niż na komputerze (poza rozmiarem).
+
+#### 1.53.0-DJ.6 Statystyki i kalibracja: klikiem · domyślnie, waga ½
+- [ ] Odebrane
+**Automatycznie:** `tests/web/stats-view.test.ts`, `tests/fs/game.test.ts`, `tests/web/side-b-calibration.test.ts` – Ty: rzut oka.
+**Jak sprawdzić:** po kilku dniach z 1.53 otwórz Statystyki (odczuwany koszt) i przegląd kalibracji.
+**Oczekiwany efekt:** kolumna „Odpowiedzi” np. „5 (klikiem 3 · domyślnie 2)”, nota pod tabelą „domyślne liczone w połowie”; kategoria wiarygodna dopiero od 3 odpowiedzi klikiem; kalibracja z dopiskiem „(N dni tylko domyślnie – liczone w połowie)”.
+**Nie przechodzi, gdy:** domyślne liczą się w całości; brak rozróżnienia.
 
 ### 1.52.0 – lżejsze zamknięcie dnia (D907–D927)
 

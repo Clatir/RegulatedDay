@@ -1104,11 +1104,27 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   „Odcinam się”, nie w ciszy nocnej) otwiera okno na tej karcie; wiersze stoją jedną listą po godzinach dnia, pod nią
   odczuwany koszt, niezrobione, szkic jutra i „Zamknij dzień” (D318). Odczuwany koszt (z modułem energii, gdy dzień ma
   bloki albo prośby, które trwały) to jedno nieobowiązkowe pytanie „Jak minął dzień? lżej · jak zwykle · ciężej” wobec kosztów
-  w ustawieniach (D907, zastępuje wiersz na każdą kategorię z D319); klik w wybraną odpowiedź ją zdejmuje. Odpowiedź trafia do
+  w ustawieniach (D907, zastępuje wiersz na każdą kategorię z D319); klik w wybraną odpowiedź ją zdejmuje. Dopóki nikt nie odpowiedział,
+  wybrana wygląda odpowiedź domyślna „jak zwykle” z małym dopiskiem „domyślnie” (D928; czytnik ekranu słyszy go jako opis przycisku);
+  klik w nią zapisuje ją jako Twoją odpowiedź (dopisek znika), klik w Twoją wybraną ją zdejmuje i wraca domyślna (D933). Dzień
+  zamknięty rytuałem („Zamknij dzień”) z włączonym modułem energii i blokami do oceny liczy za pytanie bez Twojej odpowiedzi (nieruszone albo zdjęte – także po
+  zamknięciu) domyślne „jak zwykle” – kalibracja bierze je jak potwierdzenie kosztów (D929); „Cofnij” zamknięcia je zdejmuje; zamknięcia rano
+  („Jak zapisano”, „Wolne”, „Nie pamiętam”), zamknięcie z wyłączonym modułem i dni zamknięte przed 1.53.0 – bez niego. Domyślna nigdy nie
+  zastępuje Twojej odpowiedzi (także klikniętej w chwili zamykania albo na drugim komputerze). Zamknięcie zapisuje przy tym znacznik
+  (T5160), a przy pytaniu bez odpowiedzi także linię „jak zwykle”, którą czyta 1.52 na drugim komputerze; odpowiedź zdjęta po zamknięciu
+  to tam „bez odpowiedzi”. Na dniu zamkniętym bez znacznika karta nie pokazuje wybranej domyślnej ani „domyślnie” – nic nie jest wybrane,
+  notka „2 z 6 bloków ocenione” (T5164, T5166). Odpowiedź trafia do
   kalibracji jako ocena bloków dnia bez własnej oceny – oceniony osobno blok (z paska, z panelu bloku albo z rozwinięcia) zostaje
   przy swojej (D909); notka mówi, ile bloków już ma ocenę („„jak zwykle” trafi do bloków bez własnej oceny · 2 z 6 ocenione”, bez
-  odpowiedzi „2 z 6 bloków ocenione z biegu – reszta bez oceny”). „Rozwiń bloki ▸” pokazuje bloki i prośby dnia (godziny, nazwa,
+  Twojej odpowiedzi „2 z 6 bloków ocenione z biegu · reszta domyślnie”, bez żadnej oceny „6 bloków · domyślnie” – D937). „Rozwiń bloki ▸” pokazuje bloki i prośby dnia (godziny, nazwa,
   kategoria, „z paska 11:02” przy ocenie z paska, „3 z 6 bloków ocenione”), każdy z własnym „lżej · jak zwykle · ciężej”; blok bez
+  własnej oceny pokazuje jako wybraną swoją domyślną z dopiskiem „domyślnie” – ocenę kategorii sprzed 1.52, inaczej odpowiedź dnia, inaczej
+  „jak zwykle” (D928; klik w nią – własna ocena bloku). „Wszystkie domyślnie” (D937) obok podsumowania zdejmuje jednym zapisem własne oceny
+  wszystkich bloków listy – wracają do domyślnej; dymek „3 bloki wróciły do domyślnej oceny · Cofnij” (też Ctrl+Z) przywraca je
+  (z paska – z godziną paska), poza blokami ocenionymi albo zdjętymi od tej pory jeszcze raz; nieaktywny, gdy żaden blok nie ma własnej oceny (D931).
+  Zdejmuje bloki pokazane w karcie z ocenami sprzed chwili (także daną z paska po ostatnim odświeżeniu karty), nigdy ocenę klikniętą przed
+  chwilą, która jeszcze się zapisuje; gdy przez to nie ma czego zdjąć – szary dymek „Nic do zdjęcia – oceny jeszcze się zapisują.”; drugi
+  klik w trakcie nic nie robi (T5155, T5156, T5161, T5162, T5165). Blok bez
   własnej oceny, którego kategorię oceniono w rytuale sprzed 1.52, ma notkę „kategoria: ciężej (przed 1.52)” i liczy się jako oceniony; hurtem
   (D910): pole przy wierszu, „Wszystkie”, przycisk kategorii, Shift+klik – zakres, Ctrl+A w liście; „Zaznaczone: N → lżej · jak
   zwykle · ciężej” daje jedną ocenę zaznaczonym, a gdy wszystkie już ją mają – zdejmuje ją (zaznaczenie zostaje do zwinięcia). Przy
@@ -1192,16 +1208,23 @@ Te zachowania w ICTTJ i FI dopisywano po wydaniu, więc tutaj są ustalone z gó
   ani w „Odcinam się”.
 - Ocena z biegu (D911, 1.52.0): gdy blok się skończy („Skończyłem” albo sam; nie zaparkowany, nie odwołany), biegł co najmniej
   minutę i ma kategorię (bufor dekompresji zaczęty przez 1.42 – nie), pasek pyta jedną cichą linią „Jak poszło: <nazwa>?” z „lżej” ·
-  „jak zwykle” · „ciężej” · „×” („Pomiń”) – zawsze o ostatnio skończony blok, nigdy dwie; stoi do odpowiedzi, „×” albo końca następnego
-  bloku, a pytanie zastąpione już nie wraca (także gdy następny blok znów biegnie). Blok „odbył się” wg planu (potwierdzenie minionych,
+  „jak zwykle” · „ciężej” · „×” („Pomiń”) – zawsze o ostatnio skończony blok, nigdy dwie; na wybraną wygląda odpowiedź, która się
+  liczy (D928; na pasku bez dopisku): bez własnej oceny – domyślna (odpowiedź kategorii sprzed 1.52, inaczej „Jak minął dzień?”,
+  inaczej „jak zwykle”; czytnik ekranu: „jak zwykle (domyślnie)”), w pytaniu z „Zmień” – własna ocena („lżej (wybrane)”); klik w nią
+  zapisuje ją jak każda odpowiedź (nic nie zdejmuje). „Oceń jednak” i „Zmień” działają tylko, póki stoi ich linia (10 s, pasek
+  nie schowany „Odcinam się” ani nie w nocy, D938). Linia stoi do odpowiedzi, „×”, końca następnego bloku albo 10 min od końca bloku (D930, zastępuje D913; koniec zapisany
+  później – od zapisu; pytanie przywrócone „Zmień” / „Oceń jednak” – od tego kliknięcia) – wtedy znika sama, bez dymku i zapisu („jak
+  zwykle” zapisze zamknięcie dnia) i nie wraca, także po ponownym starcie aplikacji ani jako pytanie o wcześniejszy blok; pytanie
+  zastąpione już nie wraca (także gdy następny blok znów biegnie). Blok „odbył się” wg planu (potwierdzenie minionych,
   szablon) ani blok zapisany po nieobecności (posiłek, regeneracja) nie pyta i nie zastępuje pytania. Blok przez 04:00 skończony po 04:00 – pasek dzisiejszego dnia pyta o niego, póki dziś nic
   nie skończyło się później; ocena idzie do dnia bloku. Nie w ciszy nocnej, „Odcinam się”, bez modułu energii, w dniu zamkniętym lub
   zamrożonym ani o blok już oceniony. Po linii pytań i silnika, w trybie cichym w „⋯”. Odpowiedź zapisuje ocenę bloku (`block.felt`,
   z paska) – przez 10 s „<nazwa>: lżej · Zmień” („Zmień” pyta jeszcze raz); „×” nic nie zapisuje – przez 10 s „Bez oceny – zapytam
   w rytuale. · Oceń jednak”, pytanie o ten blok nie wraca na tym pasku (pamięć wczoraj i dziś; po ponownym starcie aplikacji może
   wrócić). Panel skończonego bloku w „Dziś” (komputer i telefon) ma wiersz „Jak poszło?” z tymi trzema przełącznikami – także dla bloku
-  „odbył się”; ocena z paska zaznaczona, obok „z paska HH:MM”; klik w wybraną zdejmuje ocenę; nie w dniu zamrożonym ani bez modułu
-  energii (T5060–T5071).
+  „odbył się”; ocena z paska zaznaczona, obok „z paska HH:MM”; klik w wybraną zdejmuje ocenę; bez własnej oceny wybrana wygląda domyślna
+  bloku z dopiskiem „domyślnie”, jak w rytuale i na pasku – ta sama reguła (D928, D933, D938); nie w dniu zamrożonym ani bez modułu energii
+  (T5060–T5071, T5152, T5153, T5170–T5174).
 - „Zaparkuj” biegnącego bloku (D682 – w panelu bloku okna głównego i w menu kafelka, także przy kilku zaznaczonych; z przodu i w tle)
   zatrzymuje go od razu, jak zaparkowanie zapauzowanego: przebiegnięty czas zostaje, reszta jest niezrobiona i idzie do rytuału,
   nic się nie zaczyna; z panelu pasek mówi „Zaparkowano: <nazwa> · Cofnij”, z menu – linia zmiany grupowej z „Cofnij” (blok wraca do
@@ -1924,7 +1947,12 @@ Gra nagradza pięć zachowań, które realnie chronią przed przeciążeniem, i 
   jak zwykle 0, ciężej +1; poniżej −0,5 – lżej, powyżej 0,5 – ciężej, inaczej jak zwykle). Blok bez własnej oceny bierze
   odpowiedź kategorii z rytuału sprzed 1.52, a bez niej odpowiedź „Jak minął dzień?” (D909); bez żadnej się nie liczy.
   Kategoria z odpowiedzią sprzed 1.52 bez bloków ją zachowuje, więc dawne dni znaczą to samo. Ta sama ocena liczy
-  kategorie z „ciężej” w Statystykach.
+  kategorie z „ciężej” w Statystykach. Dzień, w którym kategoria ma tylko domyślne „jak zwykle” dnia zamkniętego rytuałem (żaden
+  jej blok nie dostał oceny kliknięciem – D929), waży w liczbach „odczuwany w rytuale” przy propozycji kosztu połowę („jak zwykle 2,5 …
+  (3 dni tylko domyślnie – liczone w połowie)”); Statystyki podają osobno odpowiedzi kliknięte i domyślne (D932, D934), a w „Udziale” ważą dzień tylko domyślny połową
+  (nota pod tabelą: „„Domyślnie” – dzień zamknięty rytuałem bez Twojej odpowiedzi (żaden blok kategorii nie dostał oceny kliknięciem);
+  domyślne liczone w połowie.”, T5158, T5163); kategoria
+  wchodzi do rankingu od 3 odpowiedzi danych kliknięciem (D939).
 - Przegląd może też zmienić tolerancję trafności, minimum regeneracji i punktację. Zmiana reguł gry dostaje nowy numer wersji reguł.
 - Zmiany obowiązują od daty przeglądu i nie przeliczają dni przeszłych.
 - Przed etapem gry akceptujesz listę elementów pokoju, progi nut i wygląd naklejek.
@@ -1936,7 +1964,7 @@ Etap 2 zaczyna się po kilku tygodniach używania wersji 1.0, gdy są już dane 
 - **Uczenie się kosztów:** ciągłe propozycje korekty kosztów kategorii na podstawie check-inów i odczuwanego kosztu oraz mnożników czasu dla kategorii (np. studia ×1,4), po jednorazowym przeglądzie kalibracji. Część czasu jest przed przeglądem: podpowiedź długości z historii (N6, D569, D625 – „Konwencje interfejsu”, „Długość z historii”); koszty – po K.
 - **Horyzont:** widok tygodnia i cele miesięczne w trzech obszarach: studia, regeneracja, dyscyplina tradingowa – w 1.2.0 (D356, D360, D361): strona „Tydzień” (podgląd, dni minione jak ocena, dziś na żywo, przyszłe z planu); cele „x z y” bez oceny – studia: minuty bloków „Nauka” i „Oglądanie wykładu”; regeneracja: dni z osiągniętym minimum (dzień bez obecności, poza zjazdem stacjonarnym – „brak danych”, nie liczy się); dyscyplina: sesje z planu bez przedłużenia (każdy blok kategorii rodzaju sesja), obok „przedłużone” i „poza planem”; wstępne – dziś i dni niezamrożone od pierwszego rytuału (T552–T555).
 - **Import zjazdów:** wczytanie PDF z terminami zjazdów z uczelni i automatyczny dobór szablonu dnia – w 1.1.0 (D357, D359; reguły w „Model dnia”, plan wykładów).
-- **Statystyki:** wzorce energii, trafność szacowania, czas próśb na osobę, dotrzymane granice – w 1.3.0 (D358, D362): tylko dni zamrożone (każdy do `know`, „jak zapisano”), okno kroczące 28 / 91 dni albo od początku; energia – średnia pul check-inu (25–100; cztery pule, check-in starszej wersji bez ciała – trzy, T1522) w przedziałach 2 h od 04:00 i według dnia tygodnia, kategorie z „ciężej” (od 3 odpowiedzi); trafność – bloki spełniające warunki nagrody „Trafne szacowanie” poza tolerancją i limitem dziennym, mediana realnie/plan i odsetek trafnych (trafny według tolerancji swojego dnia; nota podaje tolerancję bloków okresu, przy dniach z różną – zakres, bez bloków – dzisiejszą, UX13); prośby – minuty i liczba na osobę; granice – tygodniami (dotrzymane, niedotrzymane, bez danych, wolne); moduł wyłączony – „brak pomiaru”; mniej niż 3 dni – „za mało danych” (T556–T558). Nota nad wykresami wyjaśnia, kiedy aplikacja zamraża dzień: po oknie korekty (24 h od otwarcia następnego dnia, najpóźniej 72 h po końcu dnia; D472).
+- **Statystyki:** wzorce energii, trafność szacowania, czas próśb na osobę, dotrzymane granice – w 1.3.0 (D358, D362): tylko dni zamrożone (każdy do `know`, „jak zapisano”), okno kroczące 28 / 91 dni albo od początku; energia – średnia pul check-inu (25–100; cztery pule, check-in starszej wersji bez ciała – trzy, T1522) w przedziałach 2 h od 04:00 i według dnia tygodnia, kategorie z „ciężej” (od 3 odpowiedzi; „Odpowiedzi” z domyślnymi – „5 (klikiem 3 · domyślnie 2)” i nota, D934); trafność – bloki spełniające warunki nagrody „Trafne szacowanie” poza tolerancją i limitem dziennym, mediana realnie/plan i odsetek trafnych (trafny według tolerancji swojego dnia; nota podaje tolerancję bloków okresu, przy dniach z różną – zakres, bez bloków – dzisiejszą, UX13); prośby – minuty i liczba na osobę; granice – tygodniami (dotrzymane, niedotrzymane, bez danych, wolne); moduł wyłączony – „brak pomiaru”; mniej niż 3 dni – „za mało danych” (T556–T558). Nota nad wykresami wyjaśnia, kiedy aplikacja zamraża dzień: po oknie korekty (24 h od otwarcia następnego dnia, najpóźniej 72 h po końcu dnia; D472).
 
 ## Wygląd i nazwy
 

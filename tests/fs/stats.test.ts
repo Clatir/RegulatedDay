@@ -87,7 +87,7 @@ describe('statystyki z folderu', () => {
     expect(r).toMatchObject({ period: '4w', days: 3, first: '2026-10-12', last: '2026-10-14', unreadable: 0, enough: true })
     expect(r.energy.checkins).toBe(3)
     expect(r.energy.byHour[2]).toEqual({ key: 2, checkins: 3, mean: 65 })
-    expect(r.energy.felt).toEqual([{ category: 'analiza', answers: 3, heavier: 3, share: 1, reliable: true }])
+    expect(r.energy.felt).toEqual([{ category: 'analiza', answers: 3, clicked: 3, byDefault: 0, heavier: 3, share: 1, reliable: true }])
     expect(r.requests).toMatchObject({ count: 3, minutes: 60, people: [{ person: 'mama', count: 3, minutes: 60 }] })
     expect(r.boundaries.totals).toEqual({ kept: 3, broken: 0, noData: 0, free: 0 })
     // 2026-10-12 is a Monday: all three days in one week.
@@ -100,8 +100,8 @@ describe('statystyki z folderu', () => {
     const m = await make()
     const r = await m.folder.stats('4w')
     expect(r.energy.felt).toEqual([
-      { category: 'analiza', answers: 3, heavier: 3, share: 1, reliable: true },
-      { category: 'prosby', answers: 2, heavier: 0, share: 0, reliable: false }
+      { category: 'analiza', answers: 3, clicked: 3, byDefault: 0, heavier: 3, share: 1, reliable: true },
+      { category: 'prosby', answers: 2, clicked: 2, byDefault: 0, heavier: 0, share: 0, reliable: false }
     ])
   })
 

@@ -353,6 +353,18 @@ function startNaming(v: { name?: unknown; task?: unknown; routine?: unknown; req
 }
 
 /**
+ * The events „Cofnij” took back (spec: the undo writes an event „korekta”) – their ids, the facts folded without them. The latest undo
+ * first: an undo undone by a later one (its „Cofnij”) points at nothing. One rule for the facts and for the passive answers read
+ * outside them (the felt cost, T5141).
+ */
+export function undoneIds(events: readonly AnyEvent[]): Set<string> {
+  const out = new Set<string>()
+  const undos = events.filter((e): e is Extract<LogEvent, { k: 'undo' }> => isKnown(e) && e.k === 'undo').sort((a, b) => compareEvents(b, a))
+  for (const u of undos) if (!out.has(u.id)) out.add(u.target)
+  return out
+}
+
+/**
  * The day's facts from its log. `bodiesAt` – the settings in force at an instant of the day (your dated settings), asked only for a change
  * of the day's settings an older version wrote without the body (`day.snapshot`, ≤ 1.26, T1532): its costs take the body from them.
  */
@@ -384,10 +396,8 @@ export function foldFacts(grid: Grid, events: readonly AnyEvent[], bodiesAt?: (a
   const fixes: Array<{ block: string; start: number | null; end: number | null; id: string; order: EventOrder }> = []
   const marks = new Map<string, boolean>()
   const idx = (at: number) => idxOf(grid, at)
-  // „Cofnij” (spec: the undo writes an event „korekta”): the events it points at are folded as if never written. The
-  // latest undo first: an undo undone by a later one (its „Cofnij”) points at nothing.
-  const undos = events.filter((e): e is Extract<LogEvent, { k: 'undo' }> => isKnown(e) && e.k === 'undo').sort((a, b) => compareEvents(b, a))
-  for (const u of undos) if (!f.undone.has(u.id)) f.undone.add(u.target)
+  // „Cofnij” (spec: the undo writes an event „korekta”): the events it points at are folded as if never written.
+  for (const id of undoneIds(events)) f.undone.add(id)
   const block = (id: string) => {
     let b = f.blocks.get(id)
     if (!b) f.blocks.set(id, (b = newBlock(id)))

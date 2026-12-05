@@ -21,7 +21,7 @@ import { answerEvents, type Question } from './auto'
 import { isBoundaryWork, plannedSpan, startPlanned } from './blocks'
 import { computeDay, type DayContext, type DayState } from './day'
 import { explainMinutes, inExplain, type Explain } from './explain'
-import { dayFelt, feltItems, type FeltItem } from './felt'
+import { clickedDayFelt, dayDefaultCounts, dayDefaultWritten, DEFAULT_FELT, feltItems, type FeltItem } from './felt'
 import { happenedDrafts, happenedEnd } from './happened'
 import { foldFacts, isRunning, type BlockFact } from './facts'
 import { atOf, gridOf } from './grid'
@@ -428,13 +428,26 @@ export function closeRefusal(state: DayState, how: string): string | null {
 }
 
 /**
+ * The default „jak zwykle” of „Zamknij dzień” (D929, T5142): „Jak minął dzień?” without your answer now (never answered, or taken off – the card
+ * shows the default then, D928) on a day with blocks or requests to rate (the card's question, D923) – one `day.felt` „jak zwykle” marked
+ * `byDefault`, the energy's (passive, as the window's). Null – answered by a click, a default written already, nothing to rate. What counts is
+ * `dayAnswer`'s rule (T5147) – the line is what 1.52 on another computer reads.
+ */
+export function closeFeltDraft(ctx: Pick<DayContext, 'events'>, state: DayState, at: number): TimerDraft | null {
+  if (clickedDayFelt(ctx.events) != null || dayDefaultWritten(ctx.events) || feltItems(ctx, state).length === 0) return null
+  return { k: 'day.felt', dom: 'energy', at, feel: DEFAULT_FELT, byDefault: true }
+}
+
+/**
  * Closing the day (`how`): the evening ritual and „Jak zapisano” confirm the end of work (spec „Jak zapisano … potwierdza
  * koniec pracy jak „Koniec pracy o … ✓””) – while no work runs, where the work stopped last, as „Koniec pracy” clicked
  * then (a paused block too, whose end the 15-minute rule has not counted yet, G1) – end the paused work blocks (not done,
  * with „Cofnij”) and take untouched rows as written; „Nie pamiętam” confirms nothing (a day without data); „Wolne” marks
- * the day free.
+ * the day free. `felt` – the day's events with the energy module on: the ritual's close of a day with items to rate (the card's question) is
+ * marked (`ritual.close` `felt` – the default „jak zwykle” for „Jak minął dzień?” without your answer counts from it, `dayAnswer`, T5160, T5164) and
+ * writes the default's line for 1.52 (`closeFeltDraft`, D929); the morning's closes never (their question was not shown).
  */
-export function closeEvents(state: DayState, how: CloseHow, at: number): TimerDraft[] {
+export function closeEvents(state: DayState, how: CloseHow, at: number, felt: Pick<DayContext, 'events'> | null = null): TimerDraft[] {
   if (!CLOSE_HOWS.includes(how)) return []
   const out: TimerDraft[] = []
   if (how === 'ritual' || how === 'asWritten') {
@@ -449,7 +462,12 @@ export function closeEvents(state: DayState, how: CloseHow, at: number): TimerDr
       if (!fixedWorkLeft(state)) out.push(...closePausedEnds(state, at))
     }
   }
-  out.push({ k: 'ritual.close', at, how })
+  // T5160, T5164: the ritual's close with the energy module on and items to rate (the card's question) – it counts the default without your
+  // answer (`dayAnswer`, the marker `felt`); the line of the default for 1.52 under the same condition (`closeFeltDraft`).
+  const asked = how === 'ritual' && felt != null && feltItems(felt, state).length > 0
+  const feel = asked ? closeFeltDraft(felt, state, at) : null
+  if (feel) out.push(feel)
+  out.push(asked ? { k: 'ritual.close', at, how, felt: true } : { k: 'ritual.close', at, how })
   return out
 }
 
@@ -464,8 +482,8 @@ export const CLOSE_UNDO = {
 
 /**
  * „Cofnij” of a close (D468): an `undo` for exactly the events that close wrote (`ids`, as the close returned them, T1081) –
- * its `ritual.close` and, with „Jak zapisano”, the end of work and the paused work it ended (`closeEvents`: one write, the
- * same computer and instant) – so the day folds as never closed (`foldFacts`: an undone event is none). Refused on a
+ * its `ritual.close` and, with „Jak zapisano”, the end of work and the paused work it ended, with the ritual the default answer of the day
+ * (D929, T5142) (`closeEvents`: one write, the same computer and instant) – so the day folds as never closed (`foldFacts`: an undone event is none). Refused on a
  * frozen day (later events are outside its grade), for a close undone or not in the day's log, ids that are not that close's,
  * and while another close of the day stays (closed again, or on another computer – the day would stay closed). An event of
  * it undone already on its own is skipped.
@@ -483,7 +501,10 @@ export function closeUndoEvents(state: DayState, events: readonly AnyEvent[], id
   if (undone.has(close.id)) return CLOSE_UNDO.undone
   // Written with it: the same computer, the same instant, and only what `closeEvents` writes besides the close.
   const closeAt = (close as { at?: unknown }).at
-  const withIt = (e: AnyEvent) => e.c === close.c && (e as { at?: unknown }).at === closeAt && (e.k === 'work.end' || (e.k === 'block.end' && (e as { rule?: unknown }).rule === 'workEnd'))
+  const withIt = (e: AnyEvent) =>
+    e.c === close.c &&
+    (e as { at?: unknown }).at === closeAt &&
+    (e.k === 'work.end' || (e.k === 'block.end' && (e as { rule?: unknown }).rule === 'workEnd') || (e.k === 'day.felt' && (e as { byDefault?: unknown }).byDefault === true))
   if (!list.every((e) => e === close || withIt(e))) return CLOSE_UNDO.foreign
   if (events.some((e) => isKnown(e) && e.k === 'ritual.close' && e.id !== close.id && !undone.has(e.id))) return CLOSE_UNDO.closedElse
   return list.filter((e) => !undone.has(e.id)).map((e): TimerDraft => ({ k: 'undo', at, target: e.id, reason: 'close' }))
@@ -533,8 +554,12 @@ export interface RitualView {
   effects: Record<string, RitualEffect>
   asWritten: RitualEffect
   closed: { at: number; how: CloseHow } | null
-  /** The felt cost of D907–D909: the answer to „Jak minął dzień?” (null – none) and the day's items to rate with their own ratings. */
-  feel: { day: FeltCost | null; items: FeltItem[] }
+  /**
+   * The felt cost of D907–D909: the answer to „Jak minął dzień?” you gave (null – none, taken off, or only the default written by the close –
+   * the card shows the default then, D928, T5143) and the day's items to rate with their own ratings. `noDefault` (T5166) – the day closed without
+   * the marker of its default (the morning's close, the module off, 1.52): nothing counts without your answer, so the card shows none chosen.
+   */
+  feel: { day: FeltCost | null; items: FeltItem[]; noDefault?: true }
 }
 
 /** The ritual of a day (several full counts of the day – the main process gives it to its helper process, T190). */
@@ -547,7 +572,7 @@ export function ritualView(ctx: DayContext, at: number): RitualView {
     const e = ritualEffect(ctx, state, r, at, base)
     if (e) effects[r.id] = e
   }
-  return { rows, effects, asWritten: closeEffect(ctx, state, at, base), closed: state.facts.closed, feel: { day: dayFelt(ctx.events), items: feltItems(ctx, state) } }
+  return { rows, effects, asWritten: closeEffect(ctx, state, at, base), closed: state.facts.closed, feel: { day: clickedDayFelt(ctx.events), items: feltItems(ctx, state), ...(state.facts.closed && !dayDefaultCounts(ctx.events) ? { noDefault: true as const } : {}) } }
 }
 
 export interface DayLog {

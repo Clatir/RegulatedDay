@@ -7,15 +7,21 @@
  * elsewhere in the unfolded list they do nothing (T5119); any other place in the card leaves the key to the card (the day's question). A row
  * rated only by its category's answer of before 1.52 says it („kategoria: ciężej (przed 1.52)”, T5120). The phone (`compact`) has no keys and
  * no hints of keys.
+ *
+ * 1.53.0 (D928, D931, D933, D937; T5143): while nobody answered, the answer that counts looks chosen (`aria-pressed`) with „domyślnie” beside it
+ * (`FeltDefault`, the button's description) – the day „jak zwykle”, a row its category's answer of before 1.52, else the day's answer, else „jak
+ * zwykle” (`feltDefault`). A click on it gives it as an answer of its own; a click on one's own chosen takes it off – the default again.
+ * „Wszystkie domyślnie” (D937) takes every row's own rating off (`onAllDefault`; off while none has one).
  */
-import { useState, type KeyboardEvent, type MouseEvent } from 'react'
-import type { FeltItem } from '@shared/engine/felt'
+import { useId, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { DEFAULT_FELT, feltDefault, type FeltItem } from '@shared/engine/felt'
 import { FELT_COSTS, type FeltCost } from '@shared/model/events'
 import { cx } from '../../components/ui'
 import { isEditable } from '../../lib/deleteKey'
 import { modalOpen } from '../../lib/escape'
 import { useSelection } from '../../lib/useSelection'
-import { FELT_DIGIT, FELT_WORD, feltNote, groupFeel, legacyText, pickedFeel, ratedText, ritualKey } from './ritualCard'
+import { FeltDefault } from './FeltDefault'
+import { ALL_DEFAULT_TEXT, FELT_DIGIT, FELT_WORD, feltNote, groupFeel, legacyText, pickedFeel, ratedText, ritualKey } from './ritualCard'
 
 /** The unfolded list (its toolbar and rows): Ctrl+A, Esc and the digits of the selection are heard only with the focus in it. */
 const LIST = '[data-ritual-felt-list]'
@@ -23,8 +29,10 @@ const inList = (e: { target: EventTarget | null }): boolean => e.target instance
 
 export interface FeltCardProps {
   date: string
-  /** The answer to „Jak minął dzień?” (null – none). */
+  /** The answer to „Jak minął dzień?” you gave (null – none, or only the close's default: the card shows the default). */
   day: FeltCost | null
+  /** The day closed without its default's marker (T5166, `RitualView.feel.noDefault`): no default shown chosen – nothing counts without a rating. */
+  noDefault?: boolean
   items: readonly FeltItem[]
   /** An item's name as the other screens say it (`feltItemName`). */
   name: (item: FeltItem) => string
@@ -36,11 +44,15 @@ export interface FeltCardProps {
   onDay: (feel: FeltCost | null) => void
   /** One rating of the items `ids` written (`block.felt`, src ritual; null – taken off). */
   onItems: (ids: readonly string[], feel: FeltCost | null) => void
+  /** „Wszystkie domyślnie” (D931, D937): every row's own rating taken off. */
+  onAllDefault: () => void
   compact: boolean
 }
 
-export function FeltCard({ date, day, items, name, category, clock, onDay, onItems, compact }: FeltCardProps) {
+export function FeltCard({ date, day, noDefault = false, items, name, category, clock, onDay, onItems, onAllDefault, compact }: FeltCardProps) {
   const [open, setOpen] = useState(false)
+  // The ids of the „domyślnie” notes (the chosen button's description, D928).
+  const tag = useId()
   const ids = items.map((x) => x.id)
   // A fold and an unfold start without a selection (the selection is the unfolded list's).
   const sel = useSelection({ order: ids, scope: `${date}|${open ? 'open' : 'shut'}`, enabled: open, when: inList })
@@ -76,31 +88,49 @@ export function FeltCard({ date, day, items, name, category, clock, onDay, onIte
 
   const kbd = (key: string) => !compact && <span className="kbd">{key}</span>
   const selectedCount = sel.count
+  // D928: the answer shown – yours, else the default (none on a day closed without it, T5166).
+  const dayShown = day ?? (noDefault ? null : DEFAULT_FELT)
+  const dayTag = `${tag}-day`
+  const anyOwn = items.some((x) => x.own?.feel != null)
   return (
     <div className="flex flex-col gap-2 border-t border-line pt-2" data-testid="ritual-feel" onKeyDown={onKey}>
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className="text-[13.5px] font-medium">Jak minął dzień?</span>
         <span className="text-[12px] text-muted">wobec kosztów w ustawieniach · nieobowiązkowo</span>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {FELT_COSTS.map((k) => (
-          <button key={k} type="button" className="btn h-[30px] px-3 text-[13px]" aria-pressed={day === k} onClick={() => onDay(pickedFeel(day, k))} data-testid={`ritual-feel-day-${k}`}>
+          <button
+            key={k}
+            type="button"
+            className="btn h-[30px] px-3 text-[13px]"
+            aria-pressed={dayShown === k}
+            aria-describedby={day == null && dayShown === k ? dayTag : undefined}
+            onClick={() => onDay(pickedFeel(day, k))}
+            data-testid={`ritual-feel-day-${k}`}
+          >
             {FELT_WORD[k]}
             {kbd(FELT_DIGIT[k])}
           </button>
         ))}
+        {dayShown != null && day == null && <FeltDefault id={dayTag} testId="ritual-feel-day-default" />}
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
-        <span data-testid="ritual-feel-note">{feltNote(day, items)}</span>
+        <span data-testid="ritual-feel-note">{feltNote(day, items, noDefault)}</span>
         <button type="button" className="text-[12px] text-lamp hover:underline" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-testid="ritual-feel-unfold">
           {open ? 'Zwiń ▴' : 'Rozwiń bloki ▸'}
         </button>
       </div>
       {open && (
         <div className="flex flex-col gap-1.5" data-ritual-felt-list="" data-testid="ritual-feel-list">
-          <span className="text-[12px] text-muted" data-testid="ritual-feel-rated">
-            {ratedText(items)}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[12px] text-muted" data-testid="ritual-feel-rated">
+              {ratedText(items)}
+            </span>
+            <button type="button" className="btn h-[24px] px-2 text-[12px]" disabled={!anyOwn} onClick={onAllDefault} data-testid="ritual-feel-all-usual">
+              {ALL_DEFAULT_TEXT}
+            </button>
+          </div>
           <div className="flex flex-wrap items-center gap-2 rounded-md border border-line-strong bg-raised px-2.5 py-1.5">
             <label className="inline-flex items-center gap-1.5 text-[12.5px]">
               <input type="checkbox" checked={everyOn(ids)} onChange={() => undefined} onClick={toggleAll} data-testid="ritual-feel-all" />
@@ -130,6 +160,9 @@ export function FeltCard({ date, day, items, name, category, clock, onDay, onIte
             {items.map((x) => {
               const label = name(x)
               const feel = x.own?.feel ?? null
+              // D928: without its own rating the row shows the default that counts for it (T5166: „jak zwykle” only where it counts).
+              const shown = feel ?? (noDefault ? (x.legacy ?? day) : feltDefault(x.legacy, day))
+              const rowTag = `${tag}-${x.id}`
               return (
                 <li
                   key={x.id}
@@ -158,11 +191,20 @@ export function FeltCard({ date, day, items, name, category, clock, onDay, onIte
                   )}
                   <span className="inline-flex flex-wrap gap-1 phone:gap-2">
                     {FELT_COSTS.map((k) => (
-                      <button key={k} type="button" className="btn h-[24px] px-2 text-[12px]" aria-pressed={feel === k} onClick={() => onItems([x.id], pickedFeel(feel, k))} data-testid={`ritual-feel-item-${k}`}>
+                      <button
+                        key={k}
+                        type="button"
+                        className="btn h-[24px] px-2 text-[12px]"
+                        aria-pressed={shown === k}
+                        aria-describedby={feel == null && shown === k ? rowTag : undefined}
+                        onClick={() => onItems([x.id], pickedFeel(feel, k))}
+                        data-testid={`ritual-feel-item-${k}`}
+                      >
                         {FELT_WORD[k]}
                       </button>
                     ))}
                   </span>
+                  {feel == null && shown != null && <FeltDefault id={rowTag} testId="ritual-feel-item-default" />}
                 </li>
               )
             })}

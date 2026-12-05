@@ -8,7 +8,7 @@ import { dayEnd } from '../time/day'
 import { activityOf } from './activity'
 import { costEvidence, timeSamples, type CostEvidence, type TimeSample } from './calibration'
 import { computeDay, type DayContext } from './day'
-import { categoryFelts } from './felt'
+import { categoryFeltsOf, type FeltMinutes } from './felt'
 import { countedEvents, isFreeDay } from './freeze'
 import { atOf } from './grid'
 import { dayMeasure, modulesOfDay, type DayMeasure, type MeasureModules } from './sideB'
@@ -23,6 +23,8 @@ export interface DaySummary {
    * modules (the calibration counts it so, as before 1.52).
    */
   felt: Record<string, FeltCost>
+  /** The minutes of each category's felt cost given by a click and by the close's default (D932, `categoryFeltsOf`) – the calibration weighs the default's half. */
+  feltMinutes: Record<string, FeltMinutes>
 }
 
 /**
@@ -33,12 +35,14 @@ export function daySummary(ctx: DayContext, know: Readonly<Record<string, number
   const counted: DayContext = { ...ctx, events: countedEvents(ctx.events, know), now: Math.max(ctx.now, dayEnd(ctx.date)), asWritten: true }
   const state = computeDay(counted)
   const modules = modulesOfDay(counted.events, start)
+  const felt = categoryFeltsOf(counted, state)
   const present = counted.events.some((e) => isKnown(e) && e.k === 'presence.first')
   const activity = present ? activityOf(counted.events, state.grid.start, atOf(state.grid, state.grid.length)) : null
   return {
     measure: activity ? dayMeasure(state, counted.events, activity, modules, isFreeDay(state, counted.events)) : null,
     samples: timeSamples(counted, state),
     costs: costEvidence(counted, state, modules.energy),
-    felt: categoryFelts(counted, state)
+    felt: felt.felt,
+    feltMinutes: felt.minutes
   }
 }
