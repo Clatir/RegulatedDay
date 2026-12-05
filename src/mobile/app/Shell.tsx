@@ -20,7 +20,9 @@ import { cx } from '@renderer/components/ui'
 import { commitActiveField } from '@renderer/lib/commit'
 import { installEscape, useEscapeLayer } from '@renderer/lib/escape'
 import { OnView } from '@renderer/lib/onView'
-import { openSearch, useSearch } from '@renderer/features/search/searchStore'
+import { useKeyboardInset } from '@renderer/lib/useKeyboardInset'
+import { nativeKeyboard } from '../keyboard'
+import { closeSearch, openSearch, useSearch } from '@renderer/features/search/searchStore'
 import { loadData } from '@renderer/store/data'
 import { loadMachinePrefs } from '@renderer/store/machine'
 import { loadUpdate } from '@renderer/store/update'
@@ -83,6 +85,26 @@ export function goPage(page: Page): void {
 export function showSearch(): void {
   setPhoneTab('main')
   openSearch()
+}
+
+/** A place of the menu touched while the search is open (it stays in front of the menu, UX-TEL-8): the search closes, then the place's own – none if `here`: the window shows that screen now (the search may be open over „Więcej”, Ctrl+K). */
+function leaveSearch(go: () => void, here = false): void {
+  if (useSearch.getState().open) {
+    closeSearch()
+    // The screen the window shows already: only the search goes – a new navigation would lose the day, the way back and the pick (T4369).
+    if (here) return
+  }
+  go()
+}
+
+/**
+ * „Dodaj” of the menu: with the search open it closes first and the sheet opens only once the palette is gone – the palette's cleanup gives the focus back to the field
+ * it took it from, and in the same commit that would be the sheet's own field's loss (the old field under the sheet would have the cursor, review r2).
+ */
+function openQuickFromNav(): void {
+  if (!useSearch.getState().open) return openQuick()
+  closeSearch()
+  requestAnimationFrame(openQuick)
 }
 
 export const openQuick = (): void => {
@@ -273,7 +295,12 @@ export function SyncMessageBanner() {
 }
 
 const ICON = { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
-const ICONS: Record<'today' | 'week' | 'requests' | 'search' | 'more', ReactNode> = {
+const ICONS: Record<'today' | 'week' | 'add' | 'requests' | 'search' | 'more', ReactNode> = {
+  add: (
+    <svg {...ICON}>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  ),
   today: (
     <svg {...ICON}>
       <circle cx="12" cy="12" r="4" />
@@ -307,9 +334,10 @@ const ICONS: Record<'today' | 'week' | 'requests' | 'search' | 'more', ReactNode
   )
 }
 
-function NavButton({ active, onClick, label, icon, testId }: { active: boolean; onClick: () => void; label: string; icon: ReactNode; testId: string }) {
+/** One of the six equal places of the menu (D951): `accent` – the colour of the lamp without being the place shown („+ Dodaj”). */
+function NavButton({ active, accent, onClick, label, icon, testId, name }: { active: boolean; accent?: boolean; onClick: () => void; label: string; icon: ReactNode; testId: string; name?: string }) {
   return (
-    <button type="button" className={cx('flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 self-stretch text-[10px] leading-none', active ? 'text-lamp' : 'text-muted')} onClick={onClick} data-testid={testId} aria-current={active ? 'page' : undefined}>
+    <button type="button" className={cx('flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 self-stretch text-[10px] leading-none', active || accent ? 'text-lamp' : 'text-muted')} onClick={onClick} aria-label={name} data-testid={testId} aria-current={active ? 'page' : undefined}>
       {icon}
       <span className="whitespace-nowrap">{label}</span>
     </button>
@@ -488,7 +516,7 @@ function NavShow() {
 
 /**
  * The menu at the bottom (D813, D898): 56 px – the strip of the line (8 px with the border) over the row of the places (48 px: icons of 20 px, labels of
- * 10 px, „+” a circle of 40 px in the field of its place). On „Dziś” (D883) the line puts it away, so does a finger's swipe of the menu down – until
+ * 10 px, six equal places – „+ Dodaj” is one of them, D951). On „Dziś” (D883) the line puts it away, so does a finger's swipe of the menu down – until
  * the round button in the corner brings it back. Elsewhere the strip stays empty (the same height on every screen).
  */
 export function BottomNav() {
@@ -496,8 +524,9 @@ export function BottomNav() {
   const page = useUi((s) => s.page)
   const onWindow = tab === 'main'
   const onToday = onWindow && page === 'today'
-  const navAway = usePanelAway('nav', onToday)
   const searching = useSearch((s) => s.open)
+  // UX-TEL-8: the search keeps the menu in front – it is the way out of it (the round button of a menu put away is no way for the search).
+  const navAway = usePanelAway('nav', onToday) && !searching
   const nav = useRef<HTMLDivElement>(null)
   useNavHeight(nav, navAway)
   const hide = () => setPanelHidden('nav', true)
@@ -512,26 +541,22 @@ export function BottomNav() {
   return (
     <div
       ref={nav}
-      {...(onToday ? swipe.handlers : {})}
+      {...(onToday && !searching ? swipe.handlers : {})}
       className={cx('shrink-0 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]', onToday && '[touch-action:pan-x]')}
       id={onToday ? panelId('nav') : undefined}
       data-testid="phone-nav-panel"
     >
       <div className="flex h-[7px] justify-center" data-testid="phone-nav-grip">
-        {onToday && <NavGrip onHide={hide} />}
+        {onToday && !searching && <NavGrip onHide={hide} />}
       </div>
       <nav className="flex h-[48px] items-stretch" data-testid="phone-nav">
-        <NavButton active={onWindow && page === 'today'} onClick={() => goPage('today')} label={PAGE_LABEL.today} icon={ICONS.today} testId="phone-nav-today" />
-        <NavButton active={onWindow && page === 'week'} onClick={() => goPage('week')} label={PAGE_LABEL.week} icon={ICONS.week} testId="phone-nav-week" />
-        {/* The place's whole field takes the finger; the circle is its look. */}
-        <button type="button" className="flex w-[56px] shrink-0 items-center justify-center self-stretch p-0" onClick={openQuick} aria-label="Szybki wpis do Skrzynki" data-testid="phone-nav-quick">
-          <span className="flex h-[40px] w-[40px] items-center justify-center rounded-full border border-lamp/60 bg-lamp-soft text-[26px] leading-none text-lamp" aria-hidden="true">
-            +
-          </span>
-        </button>
-        <NavButton active={onWindow && page === 'requests'} onClick={() => goPage('requests')} label={PAGE_LABEL.requests} icon={ICONS.requests} testId="phone-nav-requests" />
+        {/* D951: six equal places; „+” is one of them (an icon and „Dodaj” in the lamp's colour). With the search open the place of the search is the shown one (UX-TEL-8) and a touch of another closes it. */}
+        <NavButton active={!searching && onWindow && page === 'today'} onClick={() => leaveSearch(() => goPage('today'), onWindow && page === 'today')} label={PAGE_LABEL.today} icon={ICONS.today} testId="phone-nav-today" />
+        <NavButton active={!searching && onWindow && page === 'week'} onClick={() => leaveSearch(() => goPage('week'), onWindow && page === 'week')} label={PAGE_LABEL.week} icon={ICONS.week} testId="phone-nav-week" />
+        <NavButton active={false} accent onClick={openQuickFromNav} label="Dodaj" name="Dodaj – szybki wpis do Skrzynki" icon={ICONS.add} testId="phone-nav-quick" />
+        <NavButton active={!searching && onWindow && page === 'requests'} onClick={() => leaveSearch(() => goPage('requests'), onWindow && page === 'requests')} label={PAGE_LABEL.requests} icon={ICONS.requests} testId="phone-nav-requests" />
         <NavButton active={searching} onClick={showSearch} label={SEARCH_LABEL} icon={ICONS.search} testId="phone-nav-search" />
-        <NavButton active={!searching && (!onWindow || !NAV_PAGES.includes(page))} onClick={() => setPhoneTab('more')} label="Więcej" icon={ICONS.more} testId="phone-nav-more" />
+        <NavButton active={!searching && (!onWindow || !NAV_PAGES.includes(page))} onClick={() => leaveSearch(() => setPhoneTab('more'))} label="Więcej" icon={ICONS.more} testId="phone-nav-more" />
       </nav>
     </div>
   )
@@ -565,7 +590,7 @@ function QuickSheet() {
   useEscapeLayer(open, closeQuick)
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-40 flex flex-col justify-end" data-testid="phone-quick-sheet">
+    <div className="fixed inset-x-0 top-0 bottom-[var(--kb-inset,0px)] z-40 flex flex-col justify-end" data-testid="phone-quick-sheet">
       <div className="absolute inset-0 bg-black/50" onClick={closeQuick} data-testid="phone-quick-backdrop" />
       <div className="relative animate-slide-up rounded-t-xl border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] shadow-2xl">
         <div className="flex items-center justify-between pl-4">
@@ -595,6 +620,9 @@ function QuickSheet() {
 
 export function Shell() {
   const tab = usePhoneTab((s) => s.tab)
+  // D954, D962: the keyboard's height as `--kb-inset` – the sheets rest on it; the plugin's events, else the visual viewport (an old shell).
+  const [keyboard] = useState(nativeKeyboard)
+  useKeyboardInset(keyboard)
   // D830: the content's scroll takes the sync line and the bar „Teraz” away and back; the quick entry's sheet holds them.
   const content = useRef<HTMLDivElement>(null)
   useScrollAway(content, tab, () => usePhoneTab.getState().quick)
