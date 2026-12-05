@@ -10,7 +10,7 @@
 import { execFile } from 'node:child_process'
 import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import type { BarCostClick, BarCostResult } from '@shared/widget'
+import type { BarCostClick, BarCostResult, BarFeltClick, BarFeltResult } from '@shared/widget'
 import type { QuickClock, AddLinkResult, AttachPrepared, AttachResult, AttachmentOpen, CaseDays, CloseResult, ConfirmPastResult, GroupLogResult, GroupLogUndone, QuickAddManyResult, QuickAddResult, QuickUndoResult, TemplateApplyResult, TemplateDoneAsk, TemplateUndoAsk, TemplateUndoJudged, TemplateUndoResult, BackupRecord, CalibrationScreen, SeriesResult, ComputerRow, DataView, SearchCorpus, DayData, EditEntry, EditOutcome, EditQuestion, EventIn, FolderProbe, GameScreen, HistoryRecord, HistoryVersion, MovedTo, RawRecord, RemovedList, RequestCounters, RestoreOutcome, TimerIn, TimerResult, UnclosedDay, ZjazdPreview, ZjazdSaveResult, ZjazdSkipReason, ZjazdUndoDay } from '@shared/api'
 import type { RitualValue, RitualView } from '@shared/engine/ritual'
 import { blockFactsOf, casePlan, type CasesRitual } from '@shared/engine/cases'
@@ -1184,6 +1184,19 @@ export class DataHub {
     this.changed()
     // Its write lays the ends a close interrupted first (`writeOn`), as a click of the timer: the leader's consequences without 15 s.
     void this.service?.tick()
+    return r
+  }
+
+  /** An answer of the bar's „Jak poszło?” (D911): judged and written by the folder in its turn; the windows hear it at once (the block's panel). */
+  async barFelt(c: BarFeltClick): Promise<BarFeltResult> {
+    const f = this.service?.folder
+    if (!f) return { ok: false, why: 'folder danych nie jest otwarty' }
+    const r = await f.barFelt(c)
+    // As „Koszt ▸”: the windows hear it at once; its write lays the ends a close interrupted first (`writeOn`) – the leader's consequences without 15 s (T5070).
+    if (r.ok) {
+      this.changed()
+      void this.service?.tick()
+    }
     return r
   }
 
