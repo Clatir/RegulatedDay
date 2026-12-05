@@ -3,7 +3,7 @@
  * „lżej · jak zwykle · ciężej · ×” – of the block that ended last; the end of the next one takes its place, never two at once; not after a park,
  * a block under a minute or a buffer, not with the energy module off, the day closed, in the night or „Odcinam się”, nor once the log rates the
  * block (also a rating taken off); „×” of this bar (`felt.skipped`) puts it away, „Zmień” (`felt.again`) asks again. D930 (T5170, T5171): without
- * a click gone 10 min after its block's end (its writing when later; brought back – from that click, `felt.back`). D928 (T5172): „jak zwykle” pressed.
+ * a click gone 10 min after its block's end (its writing when later; brought back – from that click, `felt.back`). D928 (T5172, T5173): the answer that counts looks chosen.
  */
 import { describe, expect, it } from 'vitest'
 import { activityOf } from '@shared/engine/activity'
@@ -60,8 +60,8 @@ describe('ocena z biegu – linia paska (D911)', () => {
         text: feltAskText('Inne obowiązki'),
         actions: [
           { id: 'lighter', label: 'lżej' },
-          // D928 (T5172): „jak zwykle” – what the day's close writes without a click – looks chosen, read „jak zwykle (domyślnie)”.
-          { id: 'usual', label: 'jak zwykle', pressed: true, aria: 'jak zwykle (domyślnie)' },
+          // D928 (T5172, T5173): „jak zwykle” – what counts without a click – looks chosen, read „jak zwykle (domyślnie)”.
+          { id: 'usual', label: 'jak zwykle', chosen: 'default', aria: 'jak zwykle (domyślnie)' },
           { id: 'heavier', label: 'ciężej' },
           { id: 'skip', label: '×', aria: FELT_SKIP_LABEL }
         ],
@@ -80,9 +80,10 @@ describe('ocena z biegu – linia paska (D911)', () => {
     expect(feltLines(s, '08:49').map((l) => l.id)).toEqual([`felt:${DATE}:c`])
     // 08:40 + 10 min: gone – nothing in its place (a's question was passed by c's end).
     expect(feltLines(s, '08:50')).toEqual([])
-    expect(feltLines(s, '11:00')).toEqual([])
-    // A fresh engine (the app started again) counts from the log alone: not back either.
+    expect(feltLines(s, '11:00', { felt: { skipped: new Set([`${DATE}:c`]) } })).toEqual([])
+    // A fresh engine (the app started again – an empty memory of the bar) counts from the log alone: not back either, though c is still the block asked of.
     expect(feltAskOf(s.state('11:00'))).toBe('c')
+    expect(feltLines(s, '11:00', { felt: { skipped: new Set(), passed: new Set(), again: null, back: null } })).toEqual([])
   })
 
   it('D930: koniec zapisany później niż jego chwila (np. „Skończył się o …”) – 10 min od zapisu, linia nie znika, zanim mogła stanąć', () => {
@@ -113,6 +114,45 @@ describe('ocena z biegu – linia paska (D911)', () => {
     expect(feltLines(s2, '08:45', { felt: { back } }).map((l) => l.id)).toEqual([`felt:${key}`])
     // A click of another block's question – nothing to do with this one.
     expect(feltLines(s2, '08:45', { felt: { back: { key: `${DATE}:b`, at: back.at } } })).toEqual([])
+  })
+
+  /** The answers of the line that look chosen: [id, chosen, aria]. */
+  const chosen = (s: Scenario, time: string, o: Parameters<typeof view>[2] = {}) =>
+    feltLines(s, time, o)[0]!.actions.filter((a) => a.chosen).map((a) => [a.id, a.chosen, a.aria])
+
+  it('D928 (T5173): wyróżniona jest odpowiedź, która się liczy – „Zmień” po „lżej”: „lżej” bez „domyślnie”, „jak zwykle” zwykły', () => {
+    const s = scenario()
+    click(s, '08:00', { a: 'start', block: 'a' })
+    click(s, '08:30', { a: 'finish', block: 'a' })
+    s.raw({ k: 'block.felt', at: s.at('08:31'), ids: ['a'], feel: 'lighter', src: 'bar' }, '08:31')
+    const line = feltLines(s, '08:32', { felt: { again: `${DATE}:a` } })[0]!
+    expect(line.actions.slice(0, 3)).toEqual([
+      { id: 'lighter', label: 'lżej', chosen: 'own', aria: 'lżej (wybrane)' },
+      { id: 'usual', label: 'jak zwykle' },
+      { id: 'heavier', label: 'ciężej' }
+    ])
+    expect(JSON.stringify(line)).not.toContain('domyślnie')
+  })
+
+  it('D928 (T5173): bez własnej oceny – domyślna to odpowiedź kategorii sprzed 1.52 (`cost.felt`), potem dnia („Jak minął dzień?”), potem „jak zwykle”', () => {
+    // „Jak minął dzień?” answered „ciężej” in the ritual (the day not closed), then a's end.
+    const s = scenario()
+    click(s, '08:00', { a: 'start', block: 'a' })
+    s.raw({ k: 'day.felt', at: s.at('08:10'), feel: 'heavier' }, '08:10')
+    click(s, '08:30', { a: 'finish', block: 'a' })
+    expect(chosen(s, '08:31')).toEqual([['heavier', 'default', 'ciężej (domyślnie)']])
+    // The category's answer of the ritual before 1.52 – before the day's.
+    s.raw({ k: 'cost.felt', at: s.at('08:32'), category: 'inne', feel: 'lighter' }, '08:32')
+    expect(chosen(s, '08:33')).toEqual([['lighter', 'default', 'lżej (domyślnie)']])
+    // Of another category – not this block's.
+    const o = scenario()
+    click(o, '08:00', { a: 'start', block: 'a' })
+    o.raw({ k: 'cost.felt', at: o.at('08:10'), category: 'posilek', feel: 'heavier' }, '08:10')
+    click(o, '08:30', { a: 'finish', block: 'a' })
+    expect(chosen(o, '08:31')).toEqual([['usual', 'default', 'jak zwykle (domyślnie)']])
+    // A rating taken off and asked again by „Zmień”: no rating of its own – the default again.
+    s.raw({ k: 'block.felt', at: s.at('08:34'), ids: ['a'], feel: null, src: 'panel' }, '08:34')
+    expect(chosen(s, '08:35', { felt: { again: `${DATE}:a` } })).toEqual([['lighter', 'default', 'lżej (domyślnie)']])
   })
 
   it('koniec sam (według planu, „Dalej”) też pyta; koniec następnego bloku zastępuje linię nim – nigdy dwie naraz', () => {
@@ -240,13 +280,13 @@ describe('blok przez 04:00 (T5067)', () => {
    * Yesterday `wy` begun 23:30 and ended at `end` (of yesterday's clock: '07:55+1' – today's 07:55; D930 – asked of 10 min after it); today `dz` ran
    * from 09:00 to `dzEnd` (or not).
    */
-  function twoDays(end: string, o: { dzEnd?: string; closeY?: boolean; frozenY?: boolean } = {}) {
+  function twoDays(end: string, o: { dzEnd?: string; closeY?: boolean; frozenY?: boolean; wake?: string } = {}) {
     const y = new Scenario({ date: Y, plan: [block({ id: 'wy', cat: 'inne', at: '23:00', min: 60 })] }).observe('07:00', null)
     y.ran('wy', '23:30', end)
     // Yesterday's ritual done this morning, after the block's end; yesterday frozen this morning (a day gone by).
     if (o.closeY) y.raw({ k: 'ritual.close', at: y.at('07:57+1'), how: 'ritual' }, '07:57+1')
     if (o.frozenY) y.raw({ k: 'day.freeze', at: y.at('07:58+1'), how: 'ready', know: {}, missing: [], grade: {} }, '07:58+1')
-    const t = new Scenario({ date: T, plan: [block({ id: 'dz', cat: 'posilek', at: '09:00', min: 60 })] }).observe('07:00', null)
+    const t = new Scenario({ date: T, plan: [block({ id: 'dz', cat: 'posilek', at: '09:00', min: 60 })], ...(o.wake ? { wake: o.wake } : {}) }).observe('07:00', null)
     if (o.dzEnd) t.ran('dz', '09:00', o.dzEnd)
     return { y, t }
   }
@@ -267,6 +307,9 @@ describe('blok przez 04:00 (T5067)', () => {
     const at = d.t.at('08:00')
     expect(feltAskFact(d.y.stateAt(at), d.t.stateAt(at).grid.start)).toBeNull()
     expect(feltAskFact(twoDays('04:40+1').y.stateAt(at), d.t.stateAt(at).grid.start)?.id).toBe('wy')
+    // Through the bar's view at 04:01 of a day woken at 04:00 (no night's quiet): ended at 03:55 – yesterday's bar asked of it, not today's (`from`).
+    expect(todayView(twoDays('03:55+1', { wake: '04:00' }), '04:01')).toEqual([])
+    expect(todayView(twoDays('04:00+1', { wake: '04:00' }), '04:01').map((l) => l.id)).toEqual([`felt:${Y}:wy`])
   })
 
   it('dzisiejszy blok skończony później zastępuje pytanie; wczorajszy dzień zamknięty albo zamrożony – nie pyta; pamięć paska po kluczu dnia bloku', () => {

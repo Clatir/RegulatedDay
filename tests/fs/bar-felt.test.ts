@@ -310,6 +310,18 @@ describe('D930 – linia „Jak poszło?” bez kliknięcia znika sama po 10 min
     expect(await t.felts()).toHaveLength(1)
   })
 
+  it('T5174: „Oceń jednak” po zniknięciu swojej linii (10 s) – nic: pytanie nie wraca', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|skip`, 'bar')
+    t.later(CLICK_UNDO_MS + 1)
+    await t.w.refresh()
+    expect(felt(t.w.current())).toEqual([])
+    // A late click (a window's view sent before): the line is gone – the question stays put away.
+    await t.w.act('line', `feltSkip:${DAY}:a|rate`, 'bar')
+    expect(felt(t.w.current())).toEqual([])
+  })
+
   it('„Oceń jednak” tuż po 10 min: pytanie wraca na 10 min od tego kliknięcia', async () => {
     const t = await make()
     await ended(t)

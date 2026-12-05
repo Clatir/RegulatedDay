@@ -26,10 +26,11 @@ export interface BarAction {
   /** Its name for a screen reader when its label is a sign („×” of „Jak poszło?” – „Pomiń”, D911); absent – the label. */
   aria?: string
   /**
-   * It looks chosen before any click (D928: „jak zwykle” of „Jak poszło?” – what the day's close writes without an answer): the pressed look and
-   * `aria-pressed`; a click answers as any other.
+   * It looks chosen (D928, T5173 – the answer of „Jak poszło?” that counts now): 'own' – the block's own rating („Zmień” asks again), 'default' – what
+   * counts without one. The chosen look and `data-chosen`, never `aria-pressed` – a click writes it (again), it takes nothing off; the reader hears it
+   * from `aria` („lżej (wybrane)”, „jak zwykle (domyślnie)”).
    */
-  pressed?: boolean
+  chosen?: 'own' | 'default'
 }
 
 export interface BarLine {
@@ -358,9 +359,12 @@ export interface FeltBack {
   key: string
   at: number
 }
-/** D928: the word of the default answer „jak zwykle” – on the bar only in its name for a screen reader (`FELT_USUAL_ARIA`; no room beside it). */
+/** D928: the word of the default answer – on the bar only in the name of its button for a screen reader (`feltChosenAria`; no room beside it). */
 export const FELT_DEFAULT_TEXT = 'domyślnie'
-export const FELT_USUAL_ARIA = `${FELT_TEXT.usual} (${FELT_DEFAULT_TEXT})`
+/** D928 (T5173): the word of the block's own rating asked again by „Zmień” – the name of its button for a screen reader. */
+export const FELT_CHOSEN_TEXT = 'wybrane'
+/** The name of the answer of „Jak poszło?” that looks chosen (`BarAction.chosen`): „jak zwykle (domyślnie)”, „lżej (wybrane)”. */
+export const feltChosenAria = (feel: FeltCost, byDefault: boolean): string => `${FELT_TEXT[feel]} (${byDefault ? FELT_DEFAULT_TEXT : FELT_CHOSEN_TEXT})`
 /** The bar's line after an answer, with „Zmień” (`FELT_CHANGE_LABEL`) for `CLICK_UNDO_MS`: „<nazwa>: lżej”. */
 export const feltSaidText = (name: string, feel: FeltCost): string => `${name}: ${FELT_TEXT[feel]}`
 export const FELT_CHANGE_LABEL = 'Zmień'
