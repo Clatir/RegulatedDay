@@ -400,7 +400,9 @@ test('Szukaj to pełny ekran z „Zamknij”, pomoc bez skrótów klawiszowych',
   await page.keyboard.press('Control+k')
   const search = page.getByTestId('search')
   await expect(search).toBeVisible()
-  expect(await search.evaluate((el) => [Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)])).toEqual([375, 667])
+  // Over the whole window above the menu (UX-TEL-8: the menu stays in front).
+  const navTop = Math.round((await page.getByTestId('phone-nav-panel').boundingBox())!.y)
+  expect(await search.evaluate((el) => [Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)])).toEqual([375, navTop])
   await page.getByTestId('search-input').fill('rapo')
   await expect(page.getByTestId('search-hit').first()).toBeVisible()
   await checkScreen(page, 'search', 375)

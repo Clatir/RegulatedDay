@@ -73,11 +73,11 @@ const logs = () =>
     .map((f) => srv.drive.read(`${FOLDER}/${f}`) ?? '')
     .join('\n')
 
-test('dolne menu: Dziś · Tydzień · + · Sprawy · Szukaj · Więcej (reszta ekranów i Telefon), pozycja aktywna podświetlona', async ({ page }) => {
+test('dolne menu: Dziś · Tydzień · Dodaj · Sprawy · Szukaj · Więcej (reszta ekranów i Telefon), pozycja aktywna podświetlona', async ({ page }) => {
   await prepare(page)
   await connect(page)
   const nav = page.getByTestId('phone-nav')
-  await expect(nav.getByRole('button')).toHaveText(['Dziś', 'Tydzień', '+', 'Sprawy', 'Szukaj', 'Więcej'])
+  await expect(nav.getByRole('button')).toHaveText(['Dziś', 'Tydzień', 'Dodaj', 'Sprawy', 'Szukaj', 'Więcej'])
   await expect(page.getByTestId('phone-nav-today')).toHaveAttribute('aria-current', 'page')
   // Every place of the menu is a finger's size (≥ 44 px), above the home indicator's area.
   for (const id of ['phone-nav-today', 'phone-nav-week', 'phone-nav-quick', 'phone-nav-requests', 'phone-nav-search', 'phone-nav-more']) {
@@ -164,9 +164,10 @@ test('„Szukaj” w dolnym menu (D823): otwiera paletę na pełnym ekranie, jes
   await search.click()
   const dialog = page.getByRole('dialog', { name: 'Szukaj' })
   await expect(dialog).toBeVisible()
-  // The palette covers the menu; its place there is the active one while the palette is open.
+  // The menu stays in front (UX-TEL-8) – its place of the search is the active one while the palette is open; the palette ends where the menu begins.
   await expect(search).toHaveAttribute('aria-current', 'page')
-  expect(await page.getByTestId('search').evaluate((el) => [Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)])).toEqual([375, 667])
+  const navTop = Math.round((await page.getByTestId('phone-nav-panel').boundingBox())!.y)
+  expect(await page.getByTestId('search').evaluate((el) => [Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)])).toEqual([375, navTop])
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(search).not.toHaveAttribute('aria-current', 'page')

@@ -97,7 +97,7 @@ paths:
   (`useEscapeLayer`; pole odpowiedzi: `onEnter` zapisuje, `onEscape` zamyka edytor). Natywny `<select>` (`Choice`) tylko w oknie głównym – pasek go nie ma (check-code).
 - Notatka bloku (D388, T660–T673) – `features/note/`: `NoteEditor` (TipTap w polu: zapis przy opuszczeniu / Ctrl S / `commitActiveField`
   – blur też contenteditable; `dirty` tylko po zmianie tekstu, `setEditable` i podobne ogłaszają `update` bez niej, więc samo otwarcie
-  niczego nie zapisuje; klik w pole wyboru – zapis od razu; „Powiększ” = ta sama klasa `fixed inset-0`, bez przenoszenia DOM;
+  niczego nie zapisuje; klik w pole wyboru – zapis od razu; „Powiększ” = ta sama klasa `fixed inset-x-0 top-0 bottom-[var(--kb-inset,0px)]` (telefon: nad klawiaturą), bez przenoszenia DOM;
   `onCommit` zwraca `SaveAnswer` (`store/data.ts`: `saveAnswer`, `storedAnswer`, `SendState` dla wyniku nieznanego po wysłaniu): `false` cofa pokazany tekst, `'asked' – pytanie po
   konflikcie – zostawia go; Esc wraca do najnowszej wartości z zewnątrz) i `noteMarkdown` (rozszerzenia: `\n` = twarde łamanie, puste
   linie = puste akapity, HTML/tabele/`PS.` jako tekst, własne ucieczki, `bareAddress` – jedna reguła adresu dla odczytu, ucieczki

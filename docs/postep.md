@@ -64,19 +64,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 16. **1.39.0 i 1.42.0** (30.11–1.12, PR #117, #119): wydane; wpisy – `docs/archiwum/postep-1.35-1.42.md`
 18. **1.43.0–1.47.0** (1–2.12, PR #120–#125): wydane; wpisy, uwagi na później i „Do potwierdzenia” – `docs/archiwum/postep-1.43-1.47.md`.
 
-22. **1.48.0 – RD na iPhone'a (ciąg telefonu, D800–D897, T4000–T4832): WYDANE** 4.12 (PR #127, `main` c011230f; źródło AltStore 1.48.0). Wpis i zamknięcie –
-    `docs/archiwum/postep-telefon.md`. **Do Ciebie:** odbiór TEL-x (`docs/odbior.md`, m.in. TEL-8.1–TEL-9.3), D826–D832 na iPhonie, potwierdzenie decyzji nocy 3→4.12
-    (raport: https://claude.ai/artifact/FAQumcUxUvTzJCDVSYrYYs). **Uwagi na później:** ASWebAuthenticationSession (A-8, D857); kopia, która przy starcie nigdy nie odpowiada –
-    droga wyjścia po kilku startach (T4821); menu przy krawędzi okna może na chwilę wystawać (ResizeObserver); `docs/decyzje-techniczne.md` ~186/200 KB i `telefon.md` 19,1/20 KB – podzielić;
-    `keydown` jako działanie (T4046); „Kopiuj tutaj” po upuszczeniu (TEL6); `tests/fs/attachments.test.ts`, `tests/mobile/host.test.ts` niestabilne pod obciążeniem.
-23. **Szybsze CI (T4833–T4840, PR #128, `main` 95188fef):** Windows budowany raz, testy równolegle, scenariusze instalacji na 4 maszynach, Windows i iOS bez czekania na Linux;
-    push na `main` z drzewem sprawdzonym w PR (`tested-tree-<drzewo>`) tylko buduje i publikuje. PR ok. 35 min (było 2 h 15). Przy wydaniu: od razu PR, bez osobnego ręcznego CI.
-    **Uwagi na później:** `tests/fs/horizon.test.ts` „tydzień i cele naraz: każdy dzień liczony raz” niestabilny (PR #129, Node 24: 9 zadań zamiast 8).
-24. **1.49.0 – odchudzony telefon (D898–D904, T4899–T4945): WYDANE** 4.12 (PR #130, `main` 7fb700da, run 47354418356; `.ipa` i źródło AltStore 1.49.0). Makiety: https://claude.ai/artifact/3kSkMRstDdWoHpzebjXTCD.
-    Odbiór TEL-10.1–10.4 w `docs/odbior.md`. Drzewa `w149a`, `w149b` usunięte. **Uwagi na później:** `phone-header` 41 px z linią (wiersz daty 40); `telefon-ekrany.md` 20,0/20 KB – podzielić; `folder.test.ts` T4753 i `attachments.test.ts` niestabilne pod obciążeniem; `package-lock.json` – wersja pakietu nieaktualna (T3552).
-    **1.50.0 (D901, D906, T4960–T4984): WYDANE** 4.12 (PR #131, `main` 8a4dd93d; `.ipa` i źródło AltStore 1.50.0). CI: dwa testy folderu na Windows przekroczyły 30 s (ponowione – zielone, jak T4753); test Agendy zakładał kolumnę 48 px (poprawiony). Drzewa `w150c`, `w150d` usunięte. **Uwagi na później (r2, nit):** reguła filtrów `/* 1.50-C */` obejmuje też Historię; `ThreeDaysBody` zmienia refy w renderze (T4973); `DayPeek` – długi zakres całodniowy poszerza kolumnę godzin; Sprawy – podpowiedź szacunku obniża „▸” i pole „zrobione”; „Tydzień” po zmianie gęstości nie przestawia osi (pre_existing). Podsumowanie graficzne: https://claude.ai/artifact/7STdd2NhGm4UcFk6c2qCQB.
-25. **1.51.0 – telefon sam pobiera część webową (D833, D905, T4500–T4547): WYDANE** 4.12 (PR #132; wydanie z `phone-web.json` i `Regulated-Day-web.zip`, źródło AltStore 1.51.0). Testy Swift i aktualizacja w symulatorze zielone za pierwszym razem. Przeglądy xhigh r1–r5, skrypt kluczy uproszczony (T4547).
-    Kopia klucza prywatnego w Pobranych\RD-klucze – użytkownik ma przenieść i usunąć. **Czeka na:** odbiór TEL-10, TEL-11, TEL-12 (12.2 po następnym wydaniu). Drzewa `w149`, `wupd` usunięte.
+22. **1.48.0–1.51.0** (4.12, PR #127–#132: RD na iPhone'a, szybsze CI, odchudzony telefon, telefon sam pobiera część webową): WYDANE; wpisy, odbiór TEL-x i uwagi na później – `docs/archiwum/postep-1.48-1.51.md`.
 
 26. **Zgłoszone 4.12 – do zrobienia (po pomysłach na lżejsze zamknięcie dnia):** (a) błąd: przy „Zamknij dzień” i innych
     działaniach czasem komunikat w rodzaju „tego bloku już nie ma” – kandydaci: `BLOCK_GONE` w `src/main/widget.ts`,
@@ -126,6 +114,19 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
 29. **Przegląd intuicyjności – komputer i telefon (5.12, T5231): RAPORT GOTOWY**, aplikacja bez zmian. Raport:
     `docs/przeglad-intuicyjnosci/raport.md` (figury w `img/`), dokument: https://claude.ai/artifact/BmKeicJKArdFPoStgGcLsv.
     Odpowiedzi (5.12) → D951–D961, paczki A–H w `docs/plan.md`. **Dalej:** A i B równolegle po „dalej”; **Do Ciebie:** zrzuty ręczne.
+30. **Paczki A i B przeglądu intuicyjności jednym ciągiem (D964–D972; 5.12) – W TOKU.** Przed etapem: pytania odpowiedziane – dwa wydania
+    (A → 1.54.0, B → 1.55.0, D964), blok obok jedzie z blokiem (D965), stopka panelu bloku (D966), menu bloku (D967); w trakcie D968
+    (ekran bez arkusza kończy się nad klawiaturą), D969–D972 (teksty menu, blok obok jak każdy blok grupy, pełna grupa, powód pod pozycją).
+    - **A – 1.54.0 (T5240–T5250):** `wykonawca-sonnet`, drzewo `w154a` (gałąź `claude/1.54-belka` → gałąź sesji). Belka sześciu równych
+      pozycji, `@capacitor/keyboard` 8.0.6 (`resize: none`, hak `useKeyboardInset`, `minNative` 1.54.0 – nowy plik z AltStore), belka pod
+      „Szukaj”. `/code-review` high r1 (6 znalezisk) → r2 (2 ważne, 5 nitów) – poprawione z testami; r3 pominięta (poprawki lokalne). Lokalnie:
+      typecheck, unit 9325 (1 pada tylko jako root – `config.test.ts` chmod), build+lint, E2E PC 196, E2E telefonu 139 (`smoke`/`phone.spec`
+      – 404 favicony w tej piaskownicy, padają też na `main`; `tel6` „przytrzymanie bez ruchu” chwiejny pod obciążeniem). Czas ok. 2 h 50.
+      **PR i CI:** w toku. Odbiór TEL-13.1–13.7. **Uwagi na później:** `przeglad-tel-makiety.spec.ts` ma stare selektory koła „+”;
+      dubel `keyboardDidHide`/`WillHide` (nieszkodliwy); WKWebView `visualViewport.scale` – sprawdzić na iPhonie.
+    - **B – 1.55.0 (T5280–T5319):** `wykonawca-opus`, drzewo `w155b` (lokalna `claude/1.55-os`, WIP 13e3b72b). `/code-review` xhigh r1 –
+      8 ważnych w silniku bloku obok (przeniesienie grupy, baza odstępu, grupa zaczęta, timer, kopie, prognoza, zgodność ze starszą wersją,
+      limit N) – poprawki w toku. Po scaleniu A: `main` do `claude/1.55-os`, potem gałąź sesji.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;

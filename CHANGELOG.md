@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.54.0
+Telefon: równa dolna belka i pola zawsze nad klawiaturą. **Wymaga aktualizacji w AltStore** (My Apps → Update) – nowa wtyczka klawiatury; ekrany nie pobiorą się same.
+
+- **Dolna belka:** sześć równych pozycji – Dziś · Tydzień · Dodaj · Sprawy · Szukaj · Więcej. „+” to zwykła pozycja „Dodaj” w kolorze akcentu, bez wystającego koła.
+- **Klawiatura:** gdy wysuwa się klawiatura, arkusz „Dodaj”, szkic „+ Blok”, notatka bloku i okienko nowego bloku w „Tygodniu” podnoszą się tuż nad nią – pole, w którym piszesz, zawsze widać, a oś i listy pod spodem stoją w miejscu. Na ekranach bez arkusza (np. „Sprawy”, Ustawienia) ekran kończy się nad klawiaturą. Działa też przy rozmiarze tekstu 115 % i 130 %.
+- **Szukaj:** dolna belka zostaje widoczna pod szukaniem („Szukaj” podświetlone); dotknięcie innej pozycji zamyka szukanie i przechodzi tam – otwarty dzień zostaje.
+
 ## 1.53.2
 - Rytuał na dniu zamkniętym bez oceny domyślnej (zamknięcie rano, bez modułu energii, dzień sprzed 1.53): gdy po zdjęciu ocen bloków nic nie zostaje wybrane, przycisk nazywa się „Zdejmij oceny”, a dymek mówi „N ocen zdjętych · Cofnij” – zamiast „Wszystkie domyślnie” i „wróciły do domyślnej oceny”, choć domyślnej tam nie ma.
 

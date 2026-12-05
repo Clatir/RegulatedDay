@@ -6,8 +6,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { cx } from './ui'
 
-/** The dark layer behind a sheet: the sheet at the bottom of it. */
-export const SHEET_BACKDROP = 'fixed inset-0 z-50 flex items-end justify-center bg-black/50'
+/** The dark layer behind a sheet: the sheet at the bottom of it; on the phone it ends over the keyboard (`--kb-inset`, D954 – on a computer the variable is none: the whole screen). */
+export const SHEET_BACKDROP = 'fixed inset-x-0 top-0 bottom-[var(--kb-inset,0px)] z-50 flex items-end justify-center bg-black/50'
 
 /** How far the sheet's top edge is dragged down (px) to close it, and how fast (px/ms) a flick counts. */
 const SHEET_CLOSE_PX = 90
