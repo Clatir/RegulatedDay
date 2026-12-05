@@ -125,13 +125,13 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
       **WYDANE** 5.12 16:21 (PR #147, `main` eb54cd36, `v1.54.0`); CI: dwa chwiejne testy (`tests/fs/ritual.test.ts` – wyścig w teście,
       poprawiony T5251; `tests/fs/horizon.test.ts` – ponowienie, zgłoszone osobne zadanie). Odbiór TEL-13.1–13.7. **Uwagi na później:** `przeglad-tel-makiety.spec.ts` ma stare selektory koła „+”;
       dubel `keyboardDidHide`/`WillHide` (nieszkodliwy); WKWebView `visualViewport.scale` – sprawdzić na iPhonie.
-    - **B – 1.55.0 (T5280–T5319):** `wykonawca-opus`, drzewo `w155b` (lokalna `claude/1.55-os`, WIP 13e3b72b). `/code-review` xhigh r1 –
-      8 ważnych w silniku bloku obok (przeniesienie grupy, baza odstępu, grupa zaczęta, timer, kopie, prognoza, zgodność ze starszą wersją,
-      limit N) – poprawione (WIP 1022c72a); r2 – 6 ważnych (okno bloku z odstępem w prognozie, dołączanie o swojej godzinie – D970,
-      pierwszy blok niezaczęty, koniec grupy przy szkicu, znacznik zgodności, kopie tygodnia) – poprawione (WIP c9b32b0d); tekst paska D970
-      „<nazwa> zaczęty o HH:MM (w grupie, o swojej godzinie)” zatwierdzony (5.12); r3 – 6 ważnych (lustro `putBlock`, `besideDue` w jednym przebiegu,
-      „Cofnij” wraca, blok bez grupy, zdjęty pierwszy, remis bazy) – poprawki w toku; potem r4 tylko na nich (T: r3 znalazła odtworzone błędy silnika).
-      CHANGELOG 1.55.0 i odbiór 1.55.0-OS.1–6, TEL-14.1–14.4 – gotowe na gałęzi sesji. Po scaleniu A: `main` do `claude/1.55-os`, potem gałąź sesji.
+    - **B – 1.55.0 (T5280–T5315):** `wykonawca-opus`, drzewo `w155b` (lokalna `claude/1.55-os`). `/code-review` xhigh: r1 – 8 ważnych,
+      r2 – 6, r3 – 6 (lustro `putBlock`, `besideDue` w jednym przebiegu, „Cofnij” wraca, blok bez grupy, zdjęty pierwszy, remis bazy) +
+      T5308 (głowa zaczęta sama = głowa grupy), r4 (wyjątek D551 – r3 znalazła odtworzone błędy silnika) – 4 ważne (start po końcu grupy,
+      „Odcinam się”, pełna grupa przy szybkich dotknięciach, wstrzymanie stopki per blok) + T5311–T5313; wszystko z testami czerwonymi
+      przed. Tekst paska D970 zatwierdzony (5.12). Lokalnie: unit 9420 (1 – root), build+lint. `RULES_VERSION` 29. **Uwagi na później:**
+      remis bazy przy dwóch kliknięciach w tej samej minucie (T5305); T5309 zachowawcze (start bloku obok do ~10 min później przy końcu
+      innego bloku grupy); wspólny `keyGuard` stopki (400 ms). Odbiór 1.55.0-OS.1–6, TEL-14.1–14.4.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
