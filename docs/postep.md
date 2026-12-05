@@ -132,7 +132,7 @@ archiwum ciągu, tu zostaje jedna linia w tabeli.
       przed. Tekst paska D970 zatwierdzony (5.12). Lokalnie: unit 9420 (1 – root), build+lint. `RULES_VERSION` 29. **Uwagi na później:**
       remis bazy przy dwóch kliknięciach w tej samej minucie (T5305); T5309 zachowawcze (start bloku obok do ~10 min później przy końcu
       innego bloku grupy); wspólny `keyGuard` stopki (400 ms). Odbiór 1.55.0-OS.1–6, TEL-14.1–14.4.
-    - **Dalej (D955):** paczka C, potem E (D956–D958, D973 – pytanie przy „Przed etapem”: kilka bloków w tle – paski obok siebie czy jeden z liczbą), D, F, G, H – po Twoim „dalej”.
+    - **Dalej (D974): ciąg autonomiczny C → E → D → F → G → H** – prompt `docs/raport-autonomiczny/prompt.md`, raport `docs/raport-autonomiczny.md`. Dawniej (D955): paczka C, potem E (D956–D958, D973 – pytanie przy „Przed etapem”: kilka bloków w tle – paski obok siebie czy jeden z liczbą), D, F, G, H – po Twoim „dalej”.
 
 ## Do odbioru na Windows
 - `docs/odbior.md`: na górze „Do odebrania” – krótka lista punktów w kolejności, która oszczędza czas, i „Tylko Ty”;
