@@ -1125,7 +1125,7 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   (z paska – z godziną paska), poza blokami ocenionymi albo zdjętymi od tej pory jeszcze raz; nieaktywny, gdy żaden blok nie ma własnej oceny (D931).
   Na dniu zamkniętym bez znacznika (T5166, T5175), gdy po zdjęciu nic nie zostaje wybrane (bez klikniętej odpowiedzi dnia i bez oceny kategorii
   sprzed 1.52 za zdejmowanym wierszem – wtedy wiersz wraca do niej z „domyślnie”) przycisk nazywa się „Zdejmij oceny”, a dymek
-  „2 oceny zdjęte · Cofnij” („1 ocena zdjęta”, „5 ocen zdjętych”) (D950, T5228).
+  „2 oceny zdjęte · Cofnij” („1 ocena zdjęta”, „5 ocen zdjętych”) (D950, T5230).
   Zdejmuje bloki pokazane w karcie z ocenami sprzed chwili (także daną z paska po ostatnim odświeżeniu karty), nigdy ocenę klikniętą przed
   chwilą, która jeszcze się zapisuje; gdy przez to nie ma czego zdjąć – szary dymek „Nic do zdjęcia – oceny jeszcze się zapisują.”; drugi
   klik w trakcie nic nie robi (T5155, T5156, T5161, T5162, T5165). Blok bez
