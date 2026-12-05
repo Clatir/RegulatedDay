@@ -265,9 +265,9 @@ test('Sprawy: listy, prośby, szybki wpis, rozwinięta sprawa', async ({ page })
   const ROWS = '[data-testid="case-row"]'
   await twoShots(page, '50-sprawy-listy', 'Sprawy (Listy)', 'Ekran „Sprawy”, widok „Listy”, po dotknięciu „Sprawy” w dolnym menu', ROWS)
   // sekcje list
-  await page.getByTestId('case-expand').first().click()
+  await page.getByTestId('case-title-text').first().click()
   await settle(page)
-  await S(page, '52-sprawy-rozwinieta', 'Sprawy (rozwinięta sprawa)', 'Dotknięcie ▸ (case-expand) przy pierwszej sprawie: rozwinięta sprawa', await layout(page, ROWS))
+  await S(page, '52-sprawy-rozwinieta', 'Sprawy (rozwinięta sprawa)', 'Dotknięcie tytułu (case-title-text) pierwszej sprawy: rozwinięta sprawa', await layout(page, ROWS))
   await page.getByTestId('case-menu').first().click()
   await settle(page)
   await S(page, '53-sprawy-menu-sprawy', 'Sprawy (menu „…” sprawy)', 'Dotknięcie „…” (case-menu) przy pierwszej sprawie', await layout(page, ROWS))

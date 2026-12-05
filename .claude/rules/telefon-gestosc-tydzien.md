@@ -5,6 +5,7 @@ paths:
   - "src/renderer/features/cases/CasesPage.tsx"
   - "src/renderer/features/cases/CasesPanel.tsx"
   - "tests/e2e-mobile/density-screens.spec.ts"
+  - "tests/e2e-mobile/sprawy-tydzien-miejsce.spec.ts"
 ---
 
 # iPhone: gęstość na Tygodniu, Kalendarzu i Sprawach (D901, ciąg 1.50-C; T4960–T4974)
@@ -23,7 +24,15 @@ nic nie znika – ubywa pustych pasów. Przyciski 28–32 px z polem dotyku ≥ 
 - Pułapka (T4967): klasy `min-h-*` / `h-*` na przycisku i polu przegrywają z `min-height` z `phone.css` (bez warstwy) – wysokość ustawia reguła `data-density`, nie klasa. Dlatego komórka miesiąca (`min-h-[56px]`) nigdy nie miała 56 px: ma wysokość treści
   (41 px „Gęsta”, 44 „Zwykła”; pole dotyku 44) i zostaje bez zmian.
 - Sprawy: przełącznik „Listy · Macierz” w wierszu „+ Zadanie / + Prośba”, liczniki pod nim (`Counters dense`), `GroupLine` za wierszem. T4968.
-- Wiersz sprawy (`CaseRow`): „▸” i pole „zrobione” (44 px, T4932) z lewej, obok kolumna dwóch linii – `case-line-title` (tytuł albo osoba + notatka, „…”) i `case-line-meta` (szacunek, termin, priorytet, stan, „Zaplanuj…”);
-  rozwinięta – listy „Lista” i „Priorytet” `w-auto` (obok „Kroki”). Podpowiedź „zwykle trwa…” (`case-estimate-hint`) w „Gęstej” stoi w tej kolumnie pod `case-line-meta` (jej lewa krawędź = pole szacunku), w „Zwykłej” pod wierszem z `pl-[30px]`. T4969, T4974.
+- Wiersz sprawy na telefonie (`CaseRow`, D956, D979, T5420–T5422; zastępuje układ T4969 z „▸” i polem szacunku – w „Gęstej” i „Zwykłej” ten sam, komputer bez zmian): `case-done-check` (44 px) · kolumna `case-line-body`: `case-line-title` (tytuł `case-title-text` do dwóch linii –
+  `line-clamp-2` na `span` w przycisku, bo `overflow` na przycisku ucina pole dotyku `::after` –) i `case-line-meta`: szara linia `case-meta-text` (`<button data-dense>`: klik nie zaznacza wiersza; tytuł `data-hit`, pole dotyku 5 px nad słowami i 8 px pod nimi w „Zwykłej” (w „Gęstej” bez dołu), linia 8 px niżej – pole „Zaplanuj” nie wchodzi na tytuł) „10 min · termin za 3 dni” (szacunek – prośba bez niego nic; termin małą literą, „po terminie” czerwone; priorytet; stan – `metaParts`;
+  dotknięcie jej też rozwija) i „Zaplanuj” (`case-plan-open`, na komputerze „Zaplanuj…”); „…” (`case-menu`) w osobnej kolumnie z prawej, w środku obu linii (nie nad „Zaplanuj” – dwa przyciski 30 px jeden nad drugim zabierałyby sobie pole dotyku 44 pt). Bez „▸”, bez pola szacunku w zamkniętym wierszu; rozwinięta: `case-meta-text` zastąpiona przez „▾” (`case-expand`, zwija), `request-estimate`, znaczki i „Zaplanuj”, podpowiedź „zwykle trwa…”
+  (`case-estimate-hint`) pod tą linią w kolumnie (zamknięty – bez). Wiersz 70 px (`py-1`), 7 całych wierszy w widoku listy (iPhone 13, „rich”). „osoba: ?: …” (prośba bez osoby) to paczka G (UX-TEL-18) – nietknięte.
+  Podpowiedź „!jutro … @pt” nie stoi nad listą: na telefonie to szara linia `case-add-hint` pod polem nowego zadania (`NewTask`, znika, gdy pole pokazuje `case-add-preview`); komputer – jak dotąd przy „+ Zadanie”.
+  Licznik próśb (`Counters`) na telefonie: schowany, gdy dziś i tydzień są zerowe (i przy liczeniu, `complete`); gdy liczy – „Prośby” przed „Dziś: …” (UX-WSP-4). T5420, T5421, T5422.
+- „3 dni” na telefonie (D980, D957, T5423, T5424): nagłówek dnia (`ColumnHeading short`, tylko `compact && mode === '3days'`; „Tydzień” 7 dni zostaje) – 12 px, linia 1 `week-line1-<data>`: „sb 05.12” (nie łamane) „dziś” i plakietka typu (spadają do drugiej linii, gdy się nie mieszczą),
+  linia 2 – jedna linia stanu `dayStateLine`: granica (w toku, ✓, ✗, brak danych, „nie da się teraz odczytać”); „wolne” tylko gdy typ dnia nie jest „Wolne”; regeneracja i „minimum …” nie stoją w nagłówku (są w `title` przycisku i w dniu). Nagłówek 61 px (był 107; ≤ 80).
+  Kafelek (`BlockBox`, `costAt`): na telefonie niski (< 30 px, `height`) nie ma napisu kosztu w wierszu nazwy – nazwa ma całą szerokość; od 30 px koszt w rogu pod nazwą (także w „Tydzień” 7 dni); obok innego (`hover`) bez zmian. Koszt zostaje w panelu bloku.
+- Testy: E2E `sprawy-tydzien-miejsce.spec.ts` (pomiary: ≥ 7 wierszy, nagłówek ≤ 80 px, nazwa na kafelku 30 min), `tests/web/phone-cases.test.ts`, `week-phone-heading.test.ts`, `week-text.test.ts`.
 - Wiersz panelu „Sprawy” (`CasesPanel`) `py-0.5`; w bloku `/* 1.50-C */` `phone.css` filtry list (`div[data-testid^='filters-']`) odstęp 8 px (chip 30 px, zasięg 7 px). T4970.
 - Testy: E2E `tests/e2e-mobile/density-screens.spec.ts` (każda zmiana: „Gęsta” i „Zwykła”; pola dotyku przez `touchHeight` i `elementFromPoint`).

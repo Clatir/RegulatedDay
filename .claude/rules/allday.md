@@ -63,3 +63,4 @@ regeneracji ani typu dnia (silnik go nie czyta – T725).
 - Ctrl K: rodzaj `allDay` (grupa „Wydarzenia”), `choose` → `openPick({ page: 'week' }, { kind: 'allDay', id })`. Plan poranny: `morningAllDayLine`, linia `morning-allday` pod nagłówkiem.
 - Wydarzenia (D405): `store/allDay.ts` (`saveAllDay(e, base)` – tylko pola zmienione na karcie, `removeAllDay` → rekord dla „Cofnij”,
   `restoreAllDay`), `allday/freeDays.ts` („Wolne”: `askFreeDays`, `setFreeDays` – jeden zapis; dziś po utworzeniu dnia → `duringDay`, `undoFreeDays`).
+- Telefon (D958, T5405): pusty wiersz „całodn.” w „Dziś” znika (`AllDayBar away`); „+ Wydarzenie całodniowe” w „⋯” dnia (`askAllDay`, `store/allDayAsk.ts`) otwiera to samo okienko nowego wydarzenia. Wraca z pierwszym wydarzeniem.

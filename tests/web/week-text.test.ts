@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import type { GoalsProgress } from '@shared/engine/goals'
 import { unknownDay, type HorizonDay } from '@shared/engine/week'
 import { suggestedGoals, suggestedGoalsOf } from '@renderer/features/today/goalsStepLogic'
-import { blockDashed, blockRinged, blockStateText, boundaryLine, columnLabel, dayHeading, goalRows, monthLabel, monthName, progressNotes, regenLine, weekTitle } from '@renderer/features/week/weekText'
+import { blockDashed, blockRinged, blockStateText, boundaryLine, columnLabel, dayHeading, dayStateLine, goalRows, monthLabel, monthName, progressNotes, regenLine, weekTitle } from '@renderer/features/week/weekText'
 
 const day = (o: Partial<HorizonDay>): HorizonDay => ({ ...unknownDay('2026-11-04', 'past'), read: 'full', dayType: 'zwykly', ...o })
 const regen = (towardMin: number, requiredMin: number, reached = towardMin >= requiredMin) => ({ towardMin, requiredMin, reached })
@@ -148,5 +148,26 @@ describe('krok „Cele na <miesiąc>”: liczby z poprzedniego miesiąca', () =>
     const src = readFileSync('src/renderer/features/today/GoalsStep.tsx', 'utf8')
     expect(src).not.toContain('useGoalsView')
     expect(src).not.toContain('window.rd.goals')
+  })
+})
+
+describe('jedna linia stanu w nagłówku dnia „3 dni” na telefonie (D980)', () => {
+  it('granica ma pierwszeństwo: w toku, dotrzymana, nie dotrzymana, brak danych, dzień nieczytelny', () => {
+    expect(dayStateLine(day({ when: 'today', boundary: 'open', regen: regen(30, 90) }))?.text).toBe('granica w toku')
+    expect(dayStateLine(day({ boundary: 'kept', regen: regen(95, 90) }))?.text).toBe('✓ granica')
+    expect(dayStateLine(day({ boundary: 'broken', extensionMin: 25 }))?.text).toBe('✗ granica +25 min')
+    expect(dayStateLine(day({ boundary: 'noData' }))?.text).toBe('granica: brak danych')
+    expect(dayStateLine(unknownDay('2026-11-04', 'past'))?.text).toBe('nie da się teraz odczytać')
+  })
+
+  it('regeneracja i „minimum 1 h 30 min” nie stoją w nagłówku – dzień przyszły (bez granicy) nie ma linii', () => {
+    expect(dayStateLine(day({ when: 'future', boundary: null, regen: regen(0, 90) }))).toBeNull()
+    expect(dayStateLine(day({ when: 'today', boundary: null, regen: regen(30, 90) }))).toBeNull()
+  })
+
+  it('„wolne”: plakietka typu „Wolne” już to mówi – bez linii; dzień zamknięty jako wolny albo uznany za wolny (typ inny niż „wolne”) – linia „wolne”', () => {
+    expect(dayStateLine(day({ dayType: 'wolne', boundary: 'free' }))).toBeNull()
+    expect(dayStateLine(day({ dayType: 'zwykly', boundary: 'free' }))).toMatchObject({ text: 'wolne', tone: 'muted' })
+    expect(dayStateLine(day({ dayType: 'weekend', boundary: 'free', regen: regen(30, 90) }))?.text).toBe('wolne')
   })
 })

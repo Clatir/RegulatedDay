@@ -80,7 +80,7 @@ import { Timeline, type BlockSpan, type DragEdge, type EdgeLimits, type Timeline
 import { changeTrial, type Trial } from '../plan/trialEnergy'
 import { aheadTrial, costTrial, resizeTrial } from '@shared/engine/trialEnergy'
 import { useAxisOpening, type PlacedDay } from './axisOpening'
-import { EnergyLegendHelp, useLaneDims } from '../plan/EnergyLanes'
+import { EnergyLegendHelp, EnergyLegendRow, useEnergyLegend, useLaneDims } from '../plan/EnergyLanes'
 import { hasEnergy } from '../plan/energyDraw'
 import { DAY_TYPE_COLORS } from '../calendar/dayTypes'
 import { blockFill } from '@shared/theme'
@@ -130,6 +130,7 @@ import { GameLine } from '../game/GameLine'
 import { PeersFreshness } from '../settings/ComputersSection'
 import { RitualPanel } from '../ritual/RitualPanel'
 import { AllDayBar } from '../allday/AllDayBar'
+import { askAllDay } from '../../store/allDayAsk'
 import { AllDayLines } from '../allday/AllDayLines'
 import { pushedText } from '@shared/engine/pushApart'
 import { hiddenBlocksAmong, useVisibleBlocks } from '../calendars/calendarFilter'
@@ -971,6 +972,10 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   // D883: the panels of the day put away – a computer's „Dzień” (a rail in its place), the phone's strip of the pools (a tab at the edge).
   const sideAway = useDayPanels((s) => !compact && s.hidden.includes('side'))
   const poolsAway = useDayPanels((s) => compact && s.hidden.includes('pools'))
+  // The letters that open the legend are over the lanes: with the lanes away the legend is closed, not only unseen (it would stay open when they return).
+  useEffect(() => {
+    if (poolsAway) useEnergyLegend.setState({ open: false })
+  }, [poolsAway])
   // The day's side panel: beside the axis on a computer; on the phone (TEL4, D813) the folded „Dzień” under the axis.
   const side = (
     <SidePanel
@@ -1018,6 +1023,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   const dayMenu = (
     <DayMenu
       items={[
+        // D958: the phone's day has no empty strip of all-day events – the new one is added here.
+        ...(compact ? [{ label: '+ Wydarzenie całodniowe', onPick: () => askAllDay(date), testId: 'day-allday-add' }] : []),
         { label: 'Skopiuj ten dzień do…', onPick: () => setDialog('copy'), testId: 'day-copy' },
         // N15 (D615): the whole plan of the day as a template's version from a date, or as a new routine.
         { label: 'Zapisz jako szablon…', onPick: () => setDialog({ save: { kind: 'template', date, ids: null } }), testId: 'day-save-template' },
@@ -1124,25 +1131,37 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
             {!model.data.complete && !model.data.unknown && <p className="text-[12px] text-rose">Nie wszystkie logi tego dnia dało się teraz odczytać – dzień może być niepełny.</p>}
             <CalendarChips hiddenCount={axisItems.hiddenCount + hiddenEvents} />
             {/* The phone (T4760): the budget's line on its own row, the whole width, the buttons under it at the right – beside them it was a narrow column. */}
-            {/* D898 („Gęsta”): the budget's words (two lines at most) and „Potwierdź (N)” with „?” in one row. */}
-            <div className={dense ? 'flex flex-wrap items-start justify-between gap-x-2 gap-y-1' : compact ? 'flex flex-col gap-2' : 'flex items-center justify-between gap-3'} data-testid="day-summary-row">
-              {dense ? (
-                <div className="min-w-0 flex-[1_1_9rem]">
+            {/* D898 („Gęsta”), D978: the budget's short words (`PhoneSummary` – a tap says the whole sentences; one line, two beside „Potwierdź (N)”) and „Potwierdź (N)” in one row;
+                the „?” of the legend is the letters G E B C over the lanes (`EnergyLanes legend`) – the legend itself a row under this one. */}
+            <div className={cx('relative', compact ? (dense ? 'flex flex-wrap items-start justify-between gap-x-2 gap-y-1' : 'flex flex-col gap-2') : 'flex items-center justify-between gap-3')} data-testid="day-summary-row">
+              {compact ? (
+                // `min-w-[12rem]`: narrower than that the line would take three lines – the button goes under it instead (a screen of 320 px, a text of 130 %).
+                <div className={cx('min-w-0 flex-1', dense && 'min-w-[12rem]')}>
                   <DaySummary model={model} />
                 </div>
               ) : (
                 <DaySummary model={model} />
               )}
-              {(confirmable.length > 0 || hasEnergy(axis.energy)) && (
-                // Shrinkable as the legend alone was (its open words wrap to the row – never wider than the page); the button keeps its words.
-                <div className={dense ? 'ml-auto flex min-w-0 items-start gap-2' : compact ? 'flex flex-wrap items-start justify-end gap-2 self-end' : 'flex items-start gap-2'}>
-                  {/* D655, D664: „Potwierdź minione wg planu (N)” beside the legend – only while today has blocks of the plan assumed before now. */}
-                  {confirmable.length > 0 && <ConfirmPast model={model} names={names} offered={confirmable} />}
-                  {/* D563 P10: the legend of the energy folded under „?”. */}
-                  {hasEnergy(axis.energy) && <EnergyLegendHelp reserve={axis.energy.reserve} />}
-                </div>
+              {compact ? (
+                // D655, D664: „Potwierdź minione wg planu (N)” – only while today has blocks of the plan assumed before now.
+                confirmable.length > 0 && (
+                  <div className={cx('flex shrink-0 items-start', dense ? 'ml-auto' : 'self-end')}>
+                    <ConfirmPast model={model} names={names} offered={confirmable} />
+                  </div>
+                )
+              ) : (
+                (confirmable.length > 0 || hasEnergy(axis.energy)) && (
+                  // Shrinkable as the legend alone was (its open words wrap to the row – never wider than the page); the button keeps its words.
+                  <div className="flex items-start gap-2">
+                    {confirmable.length > 0 && <ConfirmPast model={model} names={names} offered={confirmable} />}
+                    {/* D563 P10: the legend of the energy folded under „?”. */}
+                    {hasEnergy(axis.energy) && <EnergyLegendHelp reserve={axis.energy.reserve} />}
+                  </div>
+                )
               )}
             </div>
+            {/* The letters that open it are over the lanes – with the pools away they are gone, so is the legend. */}
+            {compact && !poolsAway && hasEnergy(axis.energy) && <EnergyLegendRow reserve={axis.energy.reserve} />}
             <GroupLine view="today" />
             {/* D708: „Nachodzi na „X” · Przesuń resztę o N min”, „Bufor po „X” · Wstaw” – only on a click. */}
             <RigidLines model={model} seen={raw} isToday={isToday} ahead={pushes} nameOf={(b) => blockName(b, names)} />
@@ -1306,6 +1325,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
               from={axis.from}
               to={axis.to}
               energyPanel={compact ? (lanes) => (poolsAway ? <PoolsGutter /> : <PoolsPanel>{lanes}</PoolsPanel>) : undefined}
+              // D973, D977, D978: the phone's tiles – the name first, the strips of the background, „teraz” in the hours' column.
+              phone={compact}
             />
             {compact && side}
           </div>

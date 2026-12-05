@@ -64,7 +64,7 @@ import { onTileName, renameInfo, TileNameField, useOpenWait, useTileRename, type
 import { afterMoveWeek, copyDayBlock, moveWeekBlock } from './weekMove'
 import { aheadDropOk } from '@shared/engine/moveAhead'
 import { showWeekLine, tellMoved } from './weekActions'
-import { blockDashed, blockRinged, blockStateText, boundaryLine, columnLabel, dayHeading, regenLine, WEEKDAY_FULL, type Tone } from './weekText'
+import { blockDashed, blockRinged, blockStateText, boundaryLine, columnLabel, dayHeading, dayStateLine, regenLine, WEEKDAY_FULL, type Tone } from './weekText'
 import { BEFORE_NOW_TEXT, COPY_ONLY_TEXT, DENIED_TEXT, dropOn, dropStart, dropStays, sameDrop, weekOnto, weekSwap, type BlockDrop, type WeekSwap } from './weekViews'
 import { grabHalf, inParallelZone, SWAP_CURSOR, tileAt } from '../plan/parallelDrag'
 import { swappedText, undoEditToast } from '../today/dayActions'
@@ -818,7 +818,7 @@ export function DayGrid({
         <div className="grid gap-x-1" style={cols}>
           <span className="phone:sticky phone:left-0 phone:z-[5] phone:bg-bg" />
           {days.map((d) => (
-            <ColumnHeading key={d.date} day={d} brightness={brightness} onContext={(at) => setDayMenu({ date: d.date, at })} />
+            <ColumnHeading key={d.date} day={d} brightness={brightness} short={compact && mode === '3days'} onContext={(at) => setDayMenu({ date: d.date, at })} />
           ))}
         </div>
         <div className="mt-1">
@@ -915,7 +915,7 @@ export function DayGrid({
   )
 }
 
-function ColumnHeading({ day, brightness, onContext }: { day: HorizonDay; brightness: number; onContext: (at: { x: number; y: number }) => void }) {
+function ColumnHeading({ day, brightness, short = false, onContext }: { day: HorizonDay; brightness: number; short?: boolean; onContext: (at: { x: number; y: number }) => void }) {
   const today = day.when === 'today'
   // The weekday of the date, not the place of the column: „3 dni” does not start on a Monday.
   const index = weekday(day.date) - 1
@@ -924,6 +924,41 @@ function ColumnHeading({ day, brightness, onContext }: { day: HorizonDay; bright
   const regen = regenLine(day)
   // D901 (T4963): the phone's „Gęsta” – the heading's lines closer (the day, its type, the boundary and the regeneration were five to six lines of a 96 px column).
   const dense = useDense()
+  if (short) {
+    // D980 (the phone's „3 dni”): two lines in a legible 12 px – the date with its type (the badge drops to the second line when it does not fit), then the one line of state; the rest (the regeneration, the
+    // minimum of a day to come, „wolne” of a day of the type „Wolne” – the badge says it) is in the day, one tap away (the tap opens it) – and in the button's hint.
+    const state = dayStateLine(day)
+    const more = regen ? ` · ${regen.title}` : ''
+    return (
+      <button
+        type="button"
+        onClick={() => openDay(day.date)}
+        {...menuBind(onContext)}
+        title={`${WEEKDAY_FULL[index]} – otwórz plan dnia${more}`}
+        data-testid={`week-day-${day.date}`}
+        data-paste-day={day.date}
+        data-when={day.when}
+        aria-current={today ? 'date' : undefined}
+        className={cx('flex min-w-0 flex-col items-stretch gap-0.5 rounded border px-1.5 py-1 text-left text-[12px] leading-tight [overflow-wrap:anywhere]', today ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel hover:bg-hover')}
+      >
+        <span className="flex flex-wrap items-center gap-x-1 gap-y-0.5" data-testid={`week-line1-${day.date}`}>
+          {/* The date is never broken inside („sb” / „05.12”): what does not fit – „dziś”, the type – goes to the next line whole. */}
+          <span className={cx('num whitespace-nowrap font-medium', today && 'text-lamp')}>{dayHeading(day.date, index)}</span>
+          {today && <span className="whitespace-nowrap text-lamp">dziś</span>}
+          {type && (
+            <span className="rounded-sm border px-1 text-fg" style={{ background: blockFill(DAY_TYPE_COLORS[type], brightness), borderColor: DAY_TYPE_COLORS[type] }} data-testid={`week-type-${day.date}`}>
+              {DAY_TYPE_NAMES[type]}
+            </span>
+          )}
+        </span>
+        {state && (
+          <span className={TONE_CLASS[state.tone]} title={state.title} data-testid={`week-boundary-${day.date}`}>
+            {state.text}
+          </span>
+        )}
+      </button>
+    )
+  }
   return (
     <button
       type="button"
@@ -1167,7 +1202,8 @@ export function BlockBox({ block: b, swaps = false, swapTarget = false, reserve,
   // D440: the counter of the steps „✓ 3/4” (none – nothing).
   const counter = stepsCounter(b.steps)
   // D501: the cost in the tile's bottom right; a low tile has it at the end of the name's row, one beside another shows it only while the pointer is over it.
-  const costAt = !b.cost ? null : lanes > 1 ? 'hover' : height >= 30 ? 'corner' : 'row'
+  // D957 (the phone): a low tile (under 30 px – the name's row is all it has) says its name, not the label of the cost – it stays on a taller tile (a corner under the name, in the seven columns too) and in the block's panel.
+  const costAt = !b.cost ? null : lanes > 1 ? 'hover' : height >= 30 ? 'corner' : compact ? null : 'row'
   // D526: a tile beside another has its label without spaces („1·1·1·1”) also in „3 dni”, so most of its top row still drags the block.
   // D713: „Regeneracja po bloku” in the window of the cost – a block of the plan, not a regeneration (its own, else its routine's, variant's, subcategory's).
   const rules = names.settings.categories[b.categoryId]

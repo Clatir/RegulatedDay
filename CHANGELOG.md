@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.57.0
+Na telefonie więcej miejsca na plan: oś „Dziś” pokazuje ok. 11 godzin, „Sprawy” mieszczą siedem spraw, a nagłówek „3 dni” jest niski i czytelny. Tylko telefon – komputer bez zmian (telefon pobierze nowe ekrany sam – bez AltStore).
+
+**„Dziś” na telefonie**
+- Kafelek pokazuje najpierw nazwę – godziny mówi oś obok; godziny „08:00–08:30” są tylko na wysokim kafelku. Nazwa ma całą szerokość i od ok. 45 min zawija się w dwie linie.
+- Niski kafelek nie ma liczb kosztu; wysoki zamiast liczb ma cztery małe słupki pul. Koszt dalej jest w panelu bloku.
+- Blok w tle grupy równoległej nie zabiera szerokości: to wąski kolorowy pasek przy lewej krawędzi osi, a blok z przodu ma linię „w tle: <nazwa> · do 10:30” (przy kilku: „w tle: 2 bloki · do …”). Dotknięcie paska otwiera blok w tle.
+- Przy przeciąganiu bloku nad nim stoi pigułka z nowymi godzinami.
+- Pusty wiersz „całodn.” jest schowany – wydarzenie całodniowe dodasz z „⋯” dnia; wiersz wraca, gdy dzień ma choć jedno.
+- Linia budżetu jest krótka („2 z 9 h · regen. 1 h 30 · proj. 4 h”), pełne zdanie po dotknięciu. Legendę energii otwiera dotknięcie liter „G E B C” nad pasami pul.
+- Zwinięta karta planu porannego jest niższa, a etykieta „teraz 10:42” stoi w kolumnie godzin, nie na kafelku.
+
+**„Sprawy” na telefonie**
+- Zwarty wiersz: pole wyboru, tytuł (do dwóch linii) i „…”, pod tytułem szara linia „10 min · termin za 3 dni”, po prawej „Zaplanuj”. Dotknięcie tytułu albo szarej linii rozwija sprawę; szacunek zmienisz w rozwiniętej sprawie.
+- Podpowiedź „!jutro … @pt” jest przy polu nowego zadania. Licznik próśb zniknął, gdy jest zero, a gdy coś liczy – ma słowo „Prośby”.
+
+**„Tydzień · 3 dni” na telefonie**
+- Nagłówek dnia w dwóch liniach drukiem 12 px: data z typem dnia i jedna linia stanu („granica w toku”, „wolne”). Reszta – po dotknięciu nagłówka, w dniu.
+- Na niskich i wąskich kafelkach nazwa zamiast liczb kosztu.
+
 ## 1.56.0
 Każda zmiana planu jednym ruchem kończy się dymkiem z „Cofnij”, dymki nie piętrzą się, a błąd w polu widać tylko przy polu. Na komputerze i na telefonie (telefon pobierze nowe ekrany sam – bez AltStore).
 

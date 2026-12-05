@@ -27,7 +27,7 @@ paths:
 - Ostrzeżenia dnia: jedna lista `dayWarningTexts(model)` (`DayWarnings.tsx`: `morningWarnings` z tekstami planu porannego – godzina maksimum, liczby budżetu, co zrobić – i `EnergyState.warnings`
   z wielką literą; na dniu minionym bez rady „co zrobić” – `past`; „minimum” ma dwa zdania według `hardEnd.unreachable`) w `DayWarnings` (`day-warnings`) – w panelu bocznym i w panelu bloku (`BlockEditor dayNotes`, pod nagłówkiem; szablony i serie go nie podają). Planu porannego już nie dotyczą. Po ostrzeżeniu energii – linia „Najtańsza zamiana” (`swap`, N22, reguły `interfejs.md`).
   Panel bloku (`BlockDayNotes` w `DayNotes.tsx`: ostrzeżenia, na dniu bieżącym `RoutinesWaiting`) mówi też „Rutyna „X” czeka na kroki” + „Pokaż kartę” = `closePanel` (`routine-waiting`) – także o rutynie otwartego bloku, bo panel nie ma „Zakończ rutynę” ani „✓ Wszystkie”; karty rutyn stoją w panelu bocznym.
-- Legenda energii (`EnergyLegendHelp`): przycisk „?” przy linii budżetu, zwinięta na starcie, stan tylko w oknie. Linia `energy-legend-cost` (`COST_SCALE_TEXT`
+- Legenda energii (`EnergyLegendHelp`): przycisk „?” przy linii budżetu (telefon: litery „G E B C” nad pasami pul – niżej), zwinięta na starcie, stan tylko w oknie. Linia `energy-legend-cost` (`COST_SCALE_TEXT`
   w `energyDraw.ts`) mówi o jednostce i zakresie kosztu; okienko kosztu na kafelku – nagłówek `cost-pop-head` (`COST_SCALE_TEXT`, zdanie zawija się do dwóch linii; okienko jest ustawiane od nowa po narysowaniu według mierzonej wysokości, `POP_H` to pierwszy szacunek).
 - Podpowiedzi liczb (`title`): `DAY_NUMBER_HINTS` („Dzień w liczbach”), `DAY_SUMMARY_HINTS` (linia nad osią, `daySummaryParts` – `daySummary` zostaje tekstem).
 - Plan poranny: `MorningHeader` (zwijanie i „Zatwierdź” to dwa osobne przyciski – przycisk w przycisku nie istnieje; jedno `busy` z `MorningPlan` dla niego i dla `Boundary`); „Zatwierdź” w nagłówku tylko, gdy
@@ -76,3 +76,13 @@ paths:
   `MorningHeader` – `flex-wrap justify-end`, przycisk zwijania `flex-auto [overflow-wrap:normal]` (T4814).
 - Testy: `tests/web/day-panels.test.ts`, `tests/mobile/day-panels-phone.test.ts`, E2E `tests/e2e/day-panels.spec.ts`, `tests/e2e-mobile/day-panels.spec.ts` (Chromium i WebKit, `RD_SHOTS`;
   zakładka pul przy osi i nagłówek planu porannego przy 100–130 %).
+
+## Telefon: miejsce na „Dziś” (D957, D958, D973, D977, D978, T5400–T5410)
+
+- `Timeline phone` (tylko `TodayPage` pod `compact`; szablony, kreator i „Tydzień” bez zmian): kafelek „nazwa najpierw” – bez godzin (godziny od 56 px), nazwa `line-clamp-2` na całej szerokości od 32 px, `PHONE_MIN_H` 16 px;
+  koszt = cztery słupki pul `TileCostBars` od 32 px (niżej bez kosztu, D957), liczby w panelu bloku. Przesuwany kafelek mówi godzinę w `drag-hours`.
+- Bloki w tle grupy (`plan/axisStrips.ts` `phoneLayout`): blok w tle nachodzący na blok z przodu to pasek `block-<id>-strip` (`data-strip="k/n"`) przy lewej krawędzi osi, strefa 26 px dzielona między paski,
+  dotknięcie = panel bloku; blok z przodu ma pełną szerokość i linię `block-<id>-back` „w tle: <nazwa> · do HH:MM” / „w tle: N bloki · …” (`behindText`). Gromada bez bloku z przodu i blok w tle bez nachodzenia na przód – zwykłe pasy / kafelek.
+- D958: pusty wiersz „całodn.” znika (`AllDayBar away`), „+ Wydarzenie całodniowe” w „⋯” dnia (`askAllDay`, `store/allDayAsk.ts`). D978: linia budżetu `daySummaryShort` (`PhoneSummary` – pełne zdania po dotknięciu),
+  litery „G E B C” (`energy-legend-toggle`, `EnergyLegendRow`) zamiast „?”, karta planu zwinięta ok. 36 px, „teraz HH:MM” w kolumnie godzin (`marker-now-label`).
+- Testy: `tests/e2e-mobile/dzis-miejsce.spec.ts` (pomiar: oś ≥ 11 h, nazwy bez wielokropka, pasek, „całodn.”), `tests/web/phone-axis-strips.test.ts`.

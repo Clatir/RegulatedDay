@@ -128,7 +128,9 @@ test('arkusz bloku (D966): stopka – „Start” i „Przenieś na dzień…”
   await expect(sheet.getByTestId('block-move')).toHaveCount(1)
   await expect(footer.getByTestId('block-remove')).toHaveCount(0)
   await expect(sheet.getByTestId('phone-block-panel').getByTestId('block-remove')).toHaveCount(1)
-  // The footer never covers the panel's content: the content ends above it (sub-pixel layout differs between runners – up to 2 px).
+  // The footer never covers the panel's content: the content ends above it (sub-pixel layout differs between runners – up to 2 px). Measured once the
+  // sheet stands (its slide-in moves the two boxes on different frames – measured in flight, CI saw 2.5 px).
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity))
   const panel = (await sheet.getByTestId('phone-block-panel').boundingBox())!
   const foot = (await footer.boundingBox())!
   expect(panel.y + panel.height).toBeLessThanOrEqual(foot.y + 2)

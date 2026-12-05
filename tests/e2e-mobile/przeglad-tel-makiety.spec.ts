@@ -248,13 +248,17 @@ async function m4Apply(page: Page): Promise<void> {
     const left = row.children[0] as HTMLElement
     left.style.flex = '1 1 0'
     left.style.minWidth = '0'
-    ;(document.querySelector('[data-testid="energy-legend-help"]') as HTMLElement).style.display = 'none'
+    // (od D978 „?” to litery pul – nie ma przycisku)
+    const help = document.querySelector('[data-testid="energy-legend-help"]') as HTMLElement | null
+    if (help) help.style.display = 'none'
     // (b) karta planu porannego 36 px
     const head = document.querySelector('[data-testid="morning-plan-head"]') as HTMLElement
     head.style.paddingTop = '2px'
     head.style.paddingBottom = '2px'
     // (c) pusty wiersz „całodn.” schowany
-    ;(document.querySelector('[data-testid="allday-today"]') as HTMLElement).style.display = 'none'
+    // (od D958 pusty wiersz jest schowany w aplikacji – brak elementu)
+    const allday = document.querySelector('[data-testid="allday-today"]') as HTMLElement | null
+    if (allday) allday.style.display = 'none'
     // (d) koszt na kafelkach jednowierszowych (< 35 px) schowany
     for (const t of document.querySelectorAll('[data-testid]')) {
       if (!/^block-[a-z]+\d+$/.test(t.getAttribute('data-testid')!)) continue

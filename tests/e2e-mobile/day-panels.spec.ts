@@ -443,8 +443,10 @@ test('wiersz „budżet pracy … · minimum regeneracji …” na telefonie (�
     })
     // Its own row: as wide as the page's column (the words wrap only where the screen ends), the buttons under it.
     expect(summary.width, `${label}: the line's width`).toBeGreaterThanOrEqual(row.width - 1)
-    const help = await boxOf(page, 'energy-legend-help')
-    expect(help.y, `${label}: „?” under the line`).toBeGreaterThanOrEqual(summary.y + summary.height - 0.5)
+    // D978: the „?” is gone from the phone – the letters over the pool lanes (G E B C) open the legend, under the line.
+    await expect(page.getByTestId('energy-legend-help')).toHaveCount(0)
+    const help = await boxOf(page, 'energy-legend-toggle')
+    expect(help.y, `${label}: the letters under the line`).toBeGreaterThanOrEqual(summary.y + summary.height - 0.5)
     if (await page.getByTestId('confirm-past').count()) expect((await boxOf(page, 'confirm-past')).y, `${label}: „Potwierdź” under the line`).toBeGreaterThanOrEqual(summary.y + summary.height - 0.5)
     await shotAt(page, label)
   }

@@ -19,6 +19,8 @@ export interface OpenOpts {
   /** Bezpieczne obszary jak iPhone 13 (top 47, bottom 34); null – bez nich. Domyślnie włączone. */
   insets?: { top: number; bottom: number } | null
   seed?: 'rich' | 'empty'
+  /** Dodatkowe dzisiejsze bloki (do danych „rich”), np. drugi blok w tle (D977). */
+  extraToday?: Record<string, unknown>[]
   /** Godzina „teraz” (0–23, może być ułamkowa, np. 10.5) w Europe/Warsaw na dzisiejszy dzień; pominięta – zegar prawdziwy. */
   hour?: number
 }
@@ -32,6 +34,9 @@ type Blk = Record<string, unknown>
 const blk = (id: string, categoryId: string, name: string | null, startMin: number, durationMin: number, fixed: boolean, note = ''): Blk => ({ id, categoryId, name, startMin, durationMin, fixed, origin: 'user', note })
 
 const h = (hh: number, mm = 0): number => hh * 60 + mm
+
+/** Blok w tle (D977) o zadanym starcie – do `OpenOpts.extraToday`; `h(hh, mm)` w minutach doby. */
+export const backgroundBlock = (id: string, name: string, hh: number, mm: number, durationMin: number, categoryId = 'rutyny'): Record<string, unknown> => ({ ...blk(id, categoryId, name, h(hh, mm), durationMin, true), background: true })
 
 /** Dzisiejsze bloki 'rich' (minuty dnia logicznego = godzina zegarowa × 60). */
 const TODAY: Blk[] = [
@@ -69,7 +74,7 @@ export async function openPhone(page: Page, opts: OpenOpts = {}): Promise<{ srv:
   const srv = await startPhoneServer()
   servers.push(srv)
   const rich = seed === 'rich'
-  const { today } = seedDrive(srv.drive, FOLDER, { today: rich ? TODAY : [], ...(rich ? { tomorrow: TOMORROW } : {}) }, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' })
+  const { today } = seedDrive(srv.drive, FOLDER, { today: rich ? [...TODAY, ...(opts.extraToday ?? [])] : [], ...(rich ? { tomorrow: TOMORROW } : {}) }, { id: 'pc-dom', name: 'PC-DOM', appVersion: '1.48.0' })
   const put = (rel: string, rec: unknown) => srv.drive.put(`${FOLDER}/${rel}`, JSON.stringify(rec, null, 2))
   if (rich) {
     const base = JSON.parse(srv.drive.read(`${FOLDER}/${paths.day(today)}`)!) as { dayType?: string }

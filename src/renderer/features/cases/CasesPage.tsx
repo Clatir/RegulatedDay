@@ -10,7 +10,7 @@
  * UX17 (D565 P25): the row of a sprawa is one line – title (a request: person and note), estimate, the badges of the due date and the priority, „Zaplanuj…”, „…”;
  * the rest under „▸” and in the menu „…” (`rowMenu.ts`); a click on a card of the matrix opens its row here (`openRow`).
  */
-import { useContext, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { Fragment, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import type { RequestCounters } from '@shared/api'
 import { paths } from '@shared/data/paths'
 import { dueBadge } from '@shared/engine/caseDates'
@@ -46,7 +46,7 @@ import { groupedCategoryOptions } from '../plan/blockView'
 import { DurationHintLine } from '../plan/DurationHint'
 import { useDurationHint } from '../../store/durationHistory'
 import { caseSamples } from '@shared/durationHint'
-import { caseTitle, DATE_PRESETS, afterRequestAdded, doDateNote, filterOf, PRIORITY_CHOICES, presetDate, sectionsOf, statusParts, type PriorityChoice } from './casesLogic'
+import { caseTitle, dueTone, DATE_PRESETS, afterRequestAdded, doDateNote, filterOf, PRIORITY_CHOICES, presetDate, sectionsOf, statusParts, type PriorityChoice } from './casesLogic'
 import { CasesMatrix } from './CasesMatrix'
 import { readCasesView, rememberCasesView, type CasesView } from './casesView'
 import { CaseMenuButton } from './CaseMenuButton'
@@ -69,6 +69,9 @@ import { PasteAnswer } from '../../widget/PasteAnswer'
 import { usePasteList } from '../../widget/usePasteList'
 import { addTaskList } from './taskList'
 import { stepsAnswer } from '../steps/stepsUi'
+
+/** What the words at the end of a title do (D409, D451) – a computer's line beside „+ Zadanie”, the phone's one under the field of a new task. */
+const TITLE_WORDS_HINT = '„!jutro” na końcu tytułu ustawia termin, „@pt” – datę wykonania'
 
 export function CasesPage() {
   const compact = useContext(CompactContext)
@@ -199,7 +202,8 @@ export function CasesPage() {
             + Prośba
           </button>
         )}
-        <span className={cx('text-muted', dense ? 'text-[11.5px]' : 'text-[12px]')}>{compact ? '' : 'Ctrl+N – nowe zadanie · '}„!jutro” na końcu tytułu ustawia termin, „@pt” – datę wykonania</span>
+        {/* D979: on the phone the hint is under the field of a new task (`NewTask`), where the words are typed – not a standing line over the list. */}
+        {!compact && <span className={cx('text-muted', dense ? 'text-[11.5px]' : 'text-[12px]')}>Ctrl+N – nowe zadanie · {TITLE_WORDS_HINT}</span>}
       </div>
       {dense && <GroupLine view="cases" />}
       {requestsOn && dense && <Counters dense />}
@@ -346,10 +350,15 @@ export function NewTask({ onClose }: { onClose: () => void }) {
       </div>
       {paste.question ? (
         <PasteAnswer paste={paste} testId="case-add-paste" />
+      ) : preview ? (
+        <span className="text-[12px] text-muted" data-testid="case-add-preview">
+          {preview}
+        </span>
       ) : (
-        preview && (
-          <span className="text-[12px] text-muted" data-testid="case-add-preview">
-            {preview}
+        // D979: the hint of the words at the end of a title stands here on the phone (a grey line under the open field), until the field says what its words set.
+        compact && (
+          <span className="text-[12px] text-muted" data-testid="case-add-hint">
+            {TITLE_WORDS_HINT}
           </span>
         )
       )}
@@ -451,8 +460,10 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   const titleField =
     compact && !expanded ? (
       // The phone (D877, FX-20, T4607): the words are no field here – a tap on them opens the sprawa (a field would open the keyboard); the title is edited in the opened one.
-      <button type="button" className="min-h-[24px] min-w-0 flex-1 break-words text-left text-[13px]" onClick={() => onExpand(true)} data-testid="case-title-text">
-        {caseTitle(r, rd)}
+      // D979: up to two lines, then „…” (the clamp is on the span – on the button it would cut the reach of its touch area).
+      // `data-hit`: its own touch area (`phone.css`: 5 px over the words – the row's padding –, 8 px under in „Zwykła”, none in „Gęsta”) – the box is the words' height, so „Zaplanuj” under it (its reach is 7 px over it) and the row above do not meet it. The name says it is closed.
+      <button type="button" className="min-w-0 flex-1 break-words py-0.5 text-left text-[13px] leading-snug" aria-expanded={false} aria-label={`${caseTitle(r, rd)} – rozwiń sprawę`} onClick={() => onExpand(true)} data-hit="" data-testid="case-title-text">
+        <span className="line-clamp-2">{caseTitle(r, rd)}</span>
       </button>
     ) : isTask ? (
       <TextField value={r.title} onCommit={(title) => set({ title })} required max={TITLE_MAX} placeholder="tytuł" aria-label="Tytuł" shellClassName="min-w-0 flex-1" errorPlacement="float" data-testid="case-title" />
@@ -480,48 +491,70 @@ function CaseRow({ x, today, marked, group, expanded, onExpand }: { x: CaseItem;
   )
   const planButton = !done && (
     <button type="button" className="btn h-[24px] shrink-0 px-2 text-[12px]" aria-pressed={planning} onClick={() => setPlanning(!planning)} data-testid="case-plan-open">
-      Zaplanuj…
+      {compact ? 'Zaplanuj' : 'Zaplanuj…'}
     </button>
   )
   const menuButton = <CaseMenuButton items={menu} />
-  // The hint under the estimate (N6, T4974): in „Gęsta” inside the column, under the line that has the estimate field (its left edge is the field's); elsewhere under the row, past „▸”.
-  const estimateHintLine = estimateHint && <DurationHintLine hint={estimateHint} onAccept={(estimateMin) => set({ estimateMin })} className={dense ? '' : 'pl-[30px]'} data-testid="case-estimate-hint" />
+  // D956, D979: the grey line of the phone's closed row – the estimate (a request that has none says nothing), the due date, the priority and where the sprawa stands (the words of the badges as in
+  // the computer's row, the due date with a small first letter: „termin za 3 dni”, „po terminie”), cut with „…” when they do not fit.
+  const metaParts: Array<{ key: string; node: ReactNode }> = []
+  if (isTask || r.estimateMin != null) metaParts.push({ key: 'estimate', node: <span data-testid="case-estimate-text">{durationLabel(x.estimateMin)}</span> })
+  if (badge) {
+    const tone = dueTone(badge)
+    metaParts.push({ key: 'due', node: <span className={tone === 'over' ? 'text-rose' : undefined} data-testid="case-due" data-tone={tone}>{badge.text.charAt(0).toLowerCase() + badge.text.slice(1)}</span> })
+  }
+  if (!done && r.priority) metaParts.push({ key: 'priority', node: <span title={PRIORITY_NAMES[r.priority].name} data-testid="case-priority-chip">{PRIORITY_NAMES[r.priority].short}</span> })
+  if (parts.length > 0) metaParts.push({ key: 'status', node: <span title={parts.join(' · ')} data-testid="case-status">{parts.join(' · ')}</span> })
+  // The hint under the estimate (N6, T4974): on the phone inside the column, under the line that has the estimate field (its left edge is the field's; only in the opened sprawa, D956); on a computer under the row, past „▸”.
+  const estimateHintLine = estimateHint && <DurationHintLine hint={estimateHint} onAccept={(estimateMin) => set({ estimateMin })} className={compact ? '' : 'pl-[30px]'} data-testid="case-estimate-hint" />
   return (
-    <div {...deleteMark('case', r.id)} {...group.rowProps(x)} className={cx('relative flex flex-col gap-1 rounded border px-3 py-1.5', DEL_RING, marked || selected ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')} data-testid="case-row" data-case={r.id} data-kind={r.kind} data-list={x.list}>
+    <div {...deleteMark('case', r.id)} {...group.rowProps(x)} className={cx('relative flex flex-col gap-1 rounded border px-3', compact ? 'py-1' : 'py-1.5', DEL_RING, marked || selected ? 'border-lamp bg-lamp-soft' : 'border-line bg-panel')} data-testid="case-row" data-case={r.id} data-kind={r.kind} data-list={x.list}>
       {!done && r.priority && <PriorityMark priority={r.priority} />}
-      {dense ? (
-        // D901 (T4969): the phone's „Gęsta” – the box „zrobione” (44 px, T4932) and „▸” stand at the left, the rest in a column of two lines: the title and „…”, then the estimate, the
-        // badges and „Zaplanuj…” – the row is as high as these two lines (30 + 34 px), not the box and a second line under it.
+      {compact ? (
+        // D956, D979 (the phone): the box „zrobione”, then a column – the title (up to two lines), under it one grey line „10 min · termin za 3 dni” and „Zaplanuj” at its right; „…” stands right of both lines. No „▸” (a tap
+        // on the words opens the sprawa, D877) and no estimate field in the row: it is in the opened sprawa, where the grey line is the field, the badges and „Zaplanuj” as before (and „▾” closes it).
         <div className="flex items-center gap-2" data-testid="case-line">
-          {expandButton}
           {doneBox}
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-1 flex-col" data-testid="case-line-body">
             <div className="flex items-center gap-2" data-testid="case-line-title">
               {titleField}
-              {menuButton}
             </div>
-            <div className="flex flex-wrap items-center gap-2" data-testid="case-line-meta">
-              {estimateField}
-              {badgeMarks}
+            <div className={cx('flex items-center gap-2', expanded ? 'flex-wrap' : 'mt-2')} data-testid="case-line-meta">
+              {expanded ? (
+                <>
+                  {expandButton}
+                  {estimateField}
+                  {badgeMarks}
+                </>
+              ) : (
+                // A button (not a span with a click): a click on a button is no click on the row (it would select it, `ownControl`), as a tap on the title. `data-dense`: no height or reach of its own – it looks as the line did.
+                <button type="button" className="min-w-0 flex-1 truncate text-left text-[12px] text-muted" aria-expanded={false} onClick={() => onExpand(true)} data-dense="" data-testid="case-meta-text">
+                  {metaParts.map((part, i) => (
+                    <Fragment key={part.key}>
+                      {i > 0 && ' · '}
+                      {part.node}
+                    </Fragment>
+                  ))}
+                </button>
+              )}
               {planButton}
             </div>
-            {estimateHintLine}
+            {expanded && estimateHintLine}
           </div>
+          {/* „…” in a column of its own at the right, the middle of both lines – not above „Zaplanuj”: two 30 px buttons one over the other would take each other's reach (44 pt) in half. */}
+          {menuButton}
         </div>
       ) : (
-        <div className={cx('flex items-center gap-2', compact && 'flex-wrap')} data-testid="case-line">
+        <div className="flex items-center gap-2" data-testid="case-line">
           {expandButton}
-          {doneBox}
           {titleField}
-          {/* The phone (TEL4): the title (or the person and the note) has the first line, the estimate and the rest the next. */}
-          {compact && <span className="h-0 basis-full" aria-hidden />}
           {estimateField}
           {badgeMarks}
           {planButton}
           {menuButton}
         </div>
       )}
-      {!dense && estimateHintLine}
+      {!compact && estimateHintLine}
       {expanded && (
         <div className="flex flex-col gap-1.5 border-t border-line pt-1.5" data-testid="case-more">
           {isTask && (
@@ -838,6 +871,8 @@ export function PersonChoice({ value, onChange, className }: { value: string | n
  * of the days' logs with their real minutes (T479, A6-03) – read again when the data change and every 30 s.
  */
 function Counters({ dense = false }: { dense?: boolean }) {
+  // D979 (UX-WSP-4): the phone says whose counts they are („Prośby”) and hides them while they are all zero – and while they are being counted (a line that comes and goes).
+  const compact = useContext(CompactContext)
   const rd = useData((s) => s.rd)
   const stamp = useData((s) => s.stamp)
   const tick = useNow(30_000)
@@ -855,8 +890,10 @@ function Counters({ dense = false }: { dense?: boolean }) {
   }, [stamp, tick])
   const sum = (x: { count: number; minutes: number }) => `${x.count} · ${durationLabel(x.minutes)}`
   const people = c ? Object.entries(c.byPerson).sort(([a], [b]) => (a === '?' ? 1 : b === '?' ? -1 : personName(rd, a).localeCompare(personName(rd, b), 'pl'))) : []
+  if (compact && ((!c && !failed) || (c && !failed && c.complete && c.today.count === 0 && c.week.count === 0 && people.every(([, x]) => x.count === 0)))) return null
   return (
     <div className={cx('flex flex-wrap rounded border border-line bg-panel px-3 text-[12.5px]', dense ? 'gap-x-3 gap-y-0.5 py-1.5' : 'gap-4 py-2')} data-testid="request-counters">
+      {compact && <span className="text-muted">Prośby</span>}
       {!c ? (
         <span className="text-muted">{failed ? 'Nie da się teraz policzyć próśb z logów dni.' : 'Liczę prośby…'}</span>
       ) : (
