@@ -797,18 +797,21 @@ export function groupCost(ctx: DayContext, state: DayState, lead: string, at: nu
 /**
  * D963, D970 (T5285): the minute of the grid the blocks of a parallel group (`ids` – its first block, then the others) with starts of their own count
  * their offsets from – where the group began: its first block's start; else the earliest start of a block of it less that block's own offset (it
- * stands for the first block, as the forecast has it – `putBeside`). Null – nothing of the group begun.
+ * stands for the first block, as the forecast has it – `putBeside`). T5305 (review r3): blocks begun at the same minute (one click) – the largest
+ * offset, the block clicked, as `leadBase` counted the click (the others joined it, none with more). Null – nothing of the group begun.
  */
 function groupBaseIdx(state: DayState, ids: readonly string[], byId: ReadonlyMap<string, BlockInfo>): number | null {
   // `startedAt` – a minute of the grid.
   const rootAt = state.facts.blocks.get(ids[0]!)?.startedAt
   if (rootAt != null) return rootAt
-  let first: { at: number; off: number } | null = null
+  let first: { at: number; base: number } | null = null
   for (const id of ids) {
     const s = state.facts.blocks.get(id)?.startedAt
-    if (s != null && (!first || s < first.at)) first = { at: s, off: byId.get(id)?.besideMin ?? 0 }
+    if (s == null) continue
+    const base = s - (byId.get(id)?.besideMin ?? 0)
+    if (!first || s < first.at || (s === first.at && base < first.base)) first = { at: s, base }
   }
-  return first ? first.at - first.off : null
+  return first ? first.base : null
 }
 
 /**
@@ -844,21 +847,39 @@ function mayJoin(state: DayState, info: BlockInfo, f: BlockFact | undefined, at:
   return true
 }
 
+/** A block beside a running group due to begin at its hour (`besideDue`): `ids` – the blocks of its group (its first block, then the others). */
+export interface BesideDue {
+  info: BlockInfo
+  at: number
+  group: string
+  ids: readonly string[]
+}
+
 /**
  * D970 (T5299): the blocks beside a running parallel group with a start of their own (D963) and their hour there – where the group began
  * (`groupBaseIdx`) and their offset, not before the group runs on since (the open runs of its blocks): each begins then behind, as a block of the
- * group (`group` – the running blocks' own). Also an hour to come (the leader's next deadline); only a block that may join then (`mayJoin`).
+ * group (`group` – the running blocks' own; T5303, review r3: a block begun alone, before a block was put beside it – the group of the plan, its
+ * first block). Also an hour to come (the leader's next deadline); only a block that may join then (`mayJoin`). T5302: `events` given (the day's
+ * log) – none whose own start you took back („Cofnij”, `userUndone`): its instant moves with the group's run (a pause), its id with it.
  */
-export function besideDue(state: DayState, t: TimerNow): Array<{ info: BlockInfo; at: number; group: string }> {
+export function besideDue(state: DayState, t: TimerNow, events?: DayContext['events']): BesideDue[] {
   const byId = new Map(state.blocks.map((b) => [b.id, b]))
-  const out: Array<{ info: BlockInfo; at: number; group: string }> = []
+  const out: BesideDue[] = []
   const seen = new Set<string>()
+  const taken = events ? userUndone(events, state.facts.undone) : null
+  const undone = new Set<string>()
+  if (taken?.size)
+    for (const e of events!) {
+      const x = e as { id: string; k: string; block?: unknown; autoRule?: unknown }
+      if (x.k === 'block.start' && x.autoRule === BESIDE_START_RULE && typeof x.block === 'string' && taken.has(x.id)) undone.add(x.block)
+    }
   for (const x of [...(t.fg ? [t.fg] : []), ...t.bg]) {
-    const group = x.fact.group
     const root = x.info.alongside ?? x.info.id
-    if (group == null || seen.has(root)) continue
+    if (seen.has(root)) continue
     seen.add(root)
     const ids = [root, ...state.blocks.filter((b) => b.alongside === root && b.id !== root).map((b) => b.id)]
+    if (ids.length < 2) continue
+    const group = x.fact.group ?? root
     const base = groupBaseIdx(state, ids, byId)
     if (base == null) continue
     let since = Number.POSITIVE_INFINITY
@@ -869,9 +890,9 @@ export function besideDue(state: DayState, t: TimerNow): Array<{ info: BlockInfo
     for (const id of ids) {
       const info = byId.get(id)
       const f = state.facts.blocks.get(id)
-      if (!info || !info.inPlan || (info.besideMin ?? 0) <= 0 || f?.startedAt != null) continue
+      if (!info || !info.inPlan || (info.besideMin ?? 0) <= 0 || f?.startedAt != null || undone.has(id)) continue
       const at = atOf(state.grid, Math.max(base + info.besideMin!, since))
-      if (mayJoin(state, info, f, at, byId, base)) out.push({ info, at, group })
+      if (mayJoin(state, info, f, at, byId, base)) out.push({ info, at, group, ids })
     }
   }
   return out

@@ -10,11 +10,11 @@ import { computeDay, shownForecaster } from '@shared/engine/day'
 import { logicalSpan } from '@shared/engine/grid'
 import { besideNew, groupRootOf, leaveGroup, parallelDrop, placePatch, plannedStart } from '@shared/engine/parallel'
 import { copiedDay, moveBetweenDays, stayRuleOf } from '@shared/engine/planEdit'
-import { movedDays, shiftPatches } from '@shared/engine/groupEdit'
+import { movedDays, patchedDay, shiftPatches } from '@shared/engine/groupEdit'
 import { copyHeads, draggedDays, judgeDrag } from '@shared/engine/groupDrag'
 import { groupStarts, timerAction, timerNow, type TimerAction } from '@shared/engine/timer'
 import { activityOf } from '@shared/engine/activity'
-import { autoActions, type AutoEvent } from '@shared/engine/auto'
+import { autoActions, nextDeadline, type AutoEvent } from '@shared/engine/auto'
 import { autoText } from '@shared/engineView'
 import { blockJson, dayBlocks, putBlock, takeBlock, type Raw } from '@shared/data/dayEdits'
 import { besideMinOf, dayFileFrom, planBlockFrom, templateFrom, type PlanBlock } from '@shared/model/plan'
@@ -466,5 +466,135 @@ describe('przegląd r1 – blok z odstępem nie trzyma łańcucha poza swoim cza
     const s = day(long())
     s.start('x', '09:00')
     expect(chainAt(s, '09:10')('c')).toEqual({ startMin: lm('11:30'), endMin: lm('13:30') })
+  })
+})
+
+describe('przegląd r3 – plik dnia: lustro i pierwszy blok, którego nie ma (T5300, T5304)', () => {
+  const pair = (id: string, at: string, min: number): Raw => ({ id, categoryId: 'inne', startMin: lm(at), durationMin: 30, alongside: 'x', besideOf: 'x', besideMin: min, besideStart: lm(at) })
+  const first: Raw = { id: 'x', categoryId: 'inne', startMin: lm('09:00'), durationMin: 60 }
+
+  it('T5300: pierwszy blok przesunięty później dokładnie o odstęp bloku obok (9:00 → 9:15) – „Y” jedzie z nim: 9:30, para zostaje', () => {
+    const file: Raw = { schema: 1, date: DATE, blocks: [first, pair('y', '09:15', 15)] }
+    const x = dayFileFrom(file, DATE).blocks[0]!
+    const r = putBlock(file, { ...x, startMin: lm('09:15') })
+    const y = dayBlocks(r)[1] as Raw
+    expect([y.startMin, y.besideStart]).toEqual([lm('09:30'), lm('09:30')])
+    expect(besideMinOf(dayFileFrom(r, DATE).blocks[1]!)).toBe(15)
+  })
+
+  it('T5304: pierwszy blok odwołany albo przeniesiony (w pliku) – „Przesuń o” całej grupy na 11:10: zastępca „Y” stoi o 11:10, „Z” 20 min po nim', () => {
+    for (const gone of [{ cancelled: { x: true } }, { movedTo: { x: '2026-10-29' } }]) {
+      const file: Raw = { schema: 1, date: DATE, blocks: [first, pair('y', '09:10', 10), pair('z', '09:30', 30)], ...gone }
+      // As `dayPlan` has the day: the block cancelled or moved away is no block of it.
+      const planOf = (r: Raw) => dayFileFrom(r, DATE).blocks.filter((b) => b.id !== 'x')
+      const plan = planOf(file)
+      const patches = shiftPatches(plan, ['y', 'z'], 120)
+      expect(patches).toEqual([{ id: 'y', patch: { startMin: lm('11:10') } }])
+      const after = planOf(patchedDay(file, DATE, plan, patches))
+      const map = new Map(after.map((b) => [b.id, b]))
+      expect([plannedStart(map.get('y')!, map), plannedStart(map.get('z')!, map)]).toEqual([lm('11:10'), lm('11:30')])
+    }
+  })
+
+  it('T5304: zastępca na starcie odwołanego pierwszego bloku z pliku – para się liczy (to nie lustro 1.54)', () => {
+    const file: Raw = { schema: 1, date: DATE, blocks: [first, pair('y', '09:00', 10), pair('z', '09:20', 30)], cancelled: { x: true } }
+    const plan = dayFileFrom(file, DATE).blocks.filter((b) => b.id !== 'x')
+    const map = new Map(plan.map((b) => [b.id, b]))
+    expect(besideMinOf(map.get('y')!)).toBe(10)
+    expect(plannedStart(map.get('z')!, map)).toBe(lm('09:20'))
+  })
+})
+
+describe('przegląd r3 – blok obok o swojej godzinie: przebieg prowadzącego (T5301–T5303, T5305)', () => {
+  function click(s: Scenario, time: string, act: TimerAction, plan?: PlanBlock[]) {
+    const t = s.at(time)
+    const extra = plan ? { plan } : {}
+    const r = timerAction(s.contextAt(t, extra), s.stateAt(t, extra), act, t)
+    if (r.ok) s.write(r.events, t)
+    return r
+  }
+  function leader(s: Scenario, time: string): AutoEvent[] {
+    const t = s.at(time)
+    const ctx = s.contextAt(t)
+    const state = s.stateAt(t)
+    const out = autoActions({ ctx, state, activity: activityOf(ctx.events, state.grid.start, t, 'pca'), now: t, gate: t })
+    s.write(out, t)
+    return out.filter((e) => e.autoRule !== 'boundary')
+  }
+  const starts = (out: AutoEvent[], id: string) => out.filter((e) => e.k === 'block.start' && e.block === id)
+
+  it('T5301 a: stały „X” 9:00–9:20, „Y” +30 – przebieg o 9:30 kończy „X” (o 9:20) i nie zaczyna „Y” po końcu grupy; następny też nie', () => {
+    const s = day([block({ id: 'x', cat: 'inne', at: '09:00', min: 20, fixed: true, origin: 'user' }), beside(flex('y', '09:30', 30), 'x', 30)])
+    click(s, '09:00', { a: 'start', block: 'x' })
+    const out = leader(s, '09:30')
+    expect(out.filter((e) => e.block === 'x' && e.k === 'block.end').map((e) => e.at)).toEqual([s.at('09:20')])
+    expect(starts(out, 'y')).toEqual([])
+    expect(starts(leader(s, '09:31'), 'y')).toEqual([])
+  })
+
+  it('T5301 b: stały „Y” (+15), „X” kliknięty 9:10, pierwszy przebieg o 9:30 – jeden start „Y” (`fixedStart`), nie dwa', () => {
+    const s = day([flex('x', '09:00', 60), beside(block({ id: 'y', cat: 'inne', at: '09:15', min: 30, fixed: true, origin: 'user' }), 'x', 15)])
+    click(s, '09:10', { a: 'start', block: 'x' })
+    const out = starts(leader(s, '09:30'), 'y')
+    expect(out.map((e) => e.autoRule)).toEqual(['fixedStart'])
+    expect(starts(leader(s, '09:31'), 'y')).toEqual([])
+  })
+
+  it('T5302: „Cofnij” startu „Y” – po pauzie i wznowieniu grupy (nowy bieg) „Y” nie zaczyna się znów sam', () => {
+    const s = day(xy())
+    click(s, '09:00', { a: 'start', block: 'x' })
+    const out = starts(leader(s, '09:15'), 'y')
+    expect(out).toHaveLength(1)
+    expect(click(s, '09:17', { a: 'undo', target: out[0]!.id }).ok).toBe(true)
+    s.pause('x', '09:30').resume('x', '09:40')
+    expect(starts(leader(s, '09:41'), 'y')).toEqual([])
+    expect(timerNow(s.state('09:42')).bg.map((b) => b.info.id)).toEqual([])
+  })
+
+  it('T5303: „X” biegnie sam od 9:00 (bez grupy przy starcie); „Y” dodany obok od 9:30 – o 9:30 zaczyna się sam w grupie „X”', () => {
+    const x = flex('x', '09:00', 60)
+    const s = day([x, beside(flex('y', '09:30', 30), 'x', 30)])
+    click(s, '09:00', { a: 'start', block: 'x' }, [x])
+    expect(s.state('09:01').facts.blocks.get('x')?.group).toBeNull()
+    expect(nextDeadline(s.state('09:10'), s.at('09:10'), s.events)).toBe(s.at('09:30'))
+    expect(starts(leader(s, '09:29'), 'y')).toEqual([])
+    expect(starts(leader(s, '09:30'), 'y')).toMatchObject([{ bg: true, how: 'auto', group: 'x', autoRule: 'besideStart', at: s.at('09:30') }])
+  })
+
+  it('T5305: pierwszy stały poza oknem, „Start” na „Z” (+30) o 9:00 z „W” (+0) przed nim w planie – baza 8:30 jak przy kliknięciu: „U” (+45) o 9:15', () => {
+    const plan = [block({ id: 'x', cat: 'inne', at: '11:00', min: 60, fixed: true, origin: 'user' }), beside(flex('w', '11:00', 60), 'x'), beside(flex('z', '11:30', 60), 'x', 30), beside(flex('u', '11:45', 30), 'x', 45)]
+    const s = day(plan)
+    const r = click(s, '09:00', { a: 'start', block: 'z' })
+    expect(r.ok && r.events.filter((e) => e.k === 'block.start').map((e) => e.block)).toEqual(['z', 'w'])
+    expect(starts(leader(s, '09:14'), 'u')).toEqual([])
+    expect(starts(leader(s, '09:15'), 'u')).toMatchObject([{ at: s.at('09:15'), autoRule: 'besideStart' }])
+  })
+})
+
+describe('przegląd r3 – testy reguły `besideStart` z r2 (D970, T5299)', () => {
+  const planned = (s: Scenario, id: string) => {
+    const p = s.opts.plan.find((b) => b.id === id)!
+    return { categoryId: p.categoryId, variantId: p.variantId, durationMin: p.durationMin, fixed: p.fixed, costs: p.costs, bgCostPct: p.bgCostPct }
+  }
+
+  it('granica: praca zaczęta przez `besideStart` przy posiłku nie zatwierdza granicy (jak start grupy, T1260); ta sama zaczęta kliknięciem – zatwierdza', () => {
+    const plan = [flex('p', '13:00', 30, 'posilek'), beside(flex('w', '13:10', 30), 'p', 10)]
+    const run = (how: 'auto' | 'click') => {
+      const s = day(plan)
+      s.start('p', '13:00')
+      const t = s.at('13:10')
+      s.write([{ k: 'block.start', block: 'w', at: t, bg: true, planned: planned(s, 'w'), confirmUntil: null, how, ...(how === 'auto' ? { group: 'p', autoRule: 'besideStart', id: 'auto-beside-w' } : {}) }], t)
+      return s.state('13:15').boundary.approvedAt
+    }
+    expect(run('auto')).toBeNull()
+    expect(run('click')).not.toBeNull()
+  })
+
+  it('`nextDeadline`: grupa biegnie od 9:00 – następny termin to godzina „Y” (9:15)', () => {
+    const s = day(xy())
+    const t = s.at('09:00')
+    const r = timerAction(s.contextAt(t), s.stateAt(t), { a: 'start', block: 'x' }, t)
+    if (r.ok) s.write(r.events, t)
+    expect(nextDeadline(s.state('09:05'), s.at('09:05'), s.events)).toBe(s.at('09:15'))
   })
 })

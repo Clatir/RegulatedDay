@@ -4,7 +4,7 @@
  * field (a block by its id, a cancel and a move by the block's id), so the queue sends field edits that merge with a
  * change of another field on another computer.
  */
-import { besideJson, besideMinOf, dayBlocksFrom, dayFileFrom, PLAN_MAX, planBlockFrom, type PlanBlock } from '../model/plan'
+import { besideJson, besideMinOf, dayBlocksFrom, dayFileFrom, dayGoneFrom, PLAN_MAX, planBlockFrom, type PlanBlock } from '../model/plan'
 import { besideOffset, groupRootOf } from '../engine/parallel'
 import { ROUTINE_STEPS, routineStepsEntries } from '../model/routineSteps'
 import { sameStepList, stepsFrom, stepsJson, withStepsJson, type Step } from '../model/steps'
@@ -71,17 +71,22 @@ export function blockJson(block: PlanBlock, before?: Raw): Raw {
  */
 export function putBlock(raw: Raw, b: PlanBlock): Raw {
   const blocks = dayBlocks(raw)
+  // T5304 (review r3): a block the file cancels or moves away is no first block of the day (`dayPlan` leaves it out – one beside it stands for it).
+  const gone = dayGoneFrom(raw)
   // T5296 (review r2): beside its first block of the file with a start of its own – at that block's start and the offset, never at its very start
   // (that is how a version without the pair writes a block of its group – `dayBlocksFrom` takes the pair for none then).
-  const root = b.alongside != null && besideMinOf(b) > 0 ? (blocks.find((x) => isPlain(x) && x.id === b.alongside && x.id !== b.id) as Raw | undefined) : undefined
+  const root =
+    b.alongside != null && besideMinOf(b) > 0 && !gone.has(b.alongside) ? (blocks.find((x) => isPlain(x) && x.id === b.alongside && x.id !== b.id) as Raw | undefined) : undefined
   const at = root && typeof root.startMin === 'number' && root.anchor == null ? Math.min(PLAN_MAX, root.startMin + besideMinOf(b)) : null
   const put = at != null ? { ...b, startMin: at } : b
   const before = blocks.find((x) => isPlain(x) && x.id === b.id) as Raw | undefined
   const out = putRawBlock(raw, before ? blockJson(put, before) : blockJson(put))
   if (put.startMin == null) return out
   // Never past the day's last start (a later one is no start of the file: the block would leave it). Its pair is written again at the new start
-  // (T5296: `besideStart`) – one that no longer counts goes. The pairs as the file reads them (`dayBlocksFrom`); a first block not in it – there.
-  const parsed = new Map(dayBlocksFrom(dayBlocks(out)).map((p) => [p.id, p]))
+  // (T5296: `besideStart`) – one that no longer counts goes. The pairs as the file read them before this write (`dayBlocksFrom` – T5300, review r3:
+  // read after it, a block beside it at its new start would lose its pair as 1.54's mirror; this block as written); a first block not in it – there.
+  const parsed = new Map(dayBlocksFrom(blocks, gone).map((p) => [p.id, p]))
+  parsed.set(put.id, put)
   const linked = new Map<string, Pick<PlanBlock, 'id' | 'alongside' | 'besideOf' | 'besideMin'>>(parsed)
   for (const p of parsed.values()) if (p.alongside != null && !linked.has(p.alongside)) linked.set(p.alongside, { id: p.alongside, alongside: null })
   const startOf = (id: string): number => Math.min(PLAN_MAX, put.startMin! + besideOffset(linked, id))

@@ -1081,9 +1081,17 @@ export function autoActions(inp: AutoInput): AutoEvent[] {
   }
 
   // D970 (T5299): a block beside a running group with a start of its own (D963) begins at its hour behind, as a block of the group – each on its own
-  // row with „Cofnij” (taken back – its id never comes back); work past the approved boundary nobody confirmed waits for its own „Zacznij” (T1205).
-  for (const d of besideDue(state, t)) {
+  // row with „Cofnij” (taken back – never again by itself, T5302); work past the approved boundary nobody confirmed waits for its own „Zacznij” (T1205).
+  for (const d of besideDue(state, t, ctx.events)) {
     if (!due(d.at) || startCost(state, d.info, d.at)) continue
+    // T5301 (review r3): `besideDue` counts the state before this pass – a start of the block written in it (`fixedStart`), or an end or a pause of a
+    // block of its group by its hour (`fixedNoReaction`, a close): the next pass judges it on the state with them.
+    const decided = out.some((e) => {
+      const block = typeof e.block === 'string' ? e.block : null
+      if (block == null) return false
+      return block === d.info.id ? e.k === 'block.start' : d.ids.includes(block) && (e.k === 'block.end' || e.k === 'block.pause') && e.at <= d.at
+    })
+    if (decided) continue
     take([auto(date, BESIDE_START_RULE, { k: 'block.start', block: d.info.id, at: d.at, bg: true, planned: startPlanned(d.info, ctx.plan), confirmUntil: null, how: 'auto', group: d.group })])
   }
 
@@ -1439,7 +1447,7 @@ export function nextDeadline(state: DayState, nowMs?: number, events?: DayContex
   // The instant the countdown in front reaches 0:00 (with its seconds): a chain at the computer is written then (T2499).
   if (t.fg) out.push(endsAtOf(state, t.fg, byId))
   // D970 (T5299): a block beside a running group begins at its hour.
-  for (const d of besideDue(state, t)) out.push(d.at)
+  for (const d of besideDue(state, t, events)) out.push(d.at)
   const regenAt = t.fg ? regenPending(state, t.fg, events, byId) : null
   if (regenAt != null) out.push(regenAt.zero + REGEN_WRITE_MS)
   const q = nextQuestions(state, t, events, now)

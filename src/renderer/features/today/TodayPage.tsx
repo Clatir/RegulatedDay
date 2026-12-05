@@ -428,7 +428,7 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   /** D966: the phone's sheet footer of a block of the plan – its main action (the bar's own „Cofnij” after it) and „Przenieś na dzień…”. */
   const sheetFooter =
     compact && block && !draft ? (
-      <SheetFooter main={mainAction} seen={[model.data]} onMain={() => (mainAction?.kind === 'finish' ? finishBlock(block.id) : startBlock(model, block))} onMove={() => setDialog({ move: block })} />
+      <SheetFooter block={block.id} main={mainAction} seen={[model.data]} onMain={() => (mainAction?.kind === 'finish' ? finishBlock(block.id) : startBlock(model, block))} onMove={() => setDialog({ move: block })} />
     ) : undefined
   // Stable while the day's model is: the menu opened counts its entries again when the day or its data change (T1720), not at every render.
   const stateOf = useCallback((id: string, tile: AxisTile): MenuState => {
@@ -762,6 +762,8 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
    * dropped onto it (D492): in its group, or right after a full one with the note. No place – the plain draft at `fallback` (the hour tapped), or nothing.
    */
   const besideNewDraft = async (target: string, offsetMin: number, fallback: number | null) => {
+    // T5306: the draft before (saved when left, not on the axis yet) – the one block whose end counts by the plan.
+    const fresh = draft?.id ?? null
     // T5297: counted once the draft before is left – on the day's plan of that moment (that draft saved stands in the group, its limit N counts it).
     if (!(await leaveDraft())) return
     const raw = (await dayFilesNow([date], () => model.data.dayFile))[date] ?? null
@@ -769,8 +771,9 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
     const max = rd.general.parallelMax
     // D970 (T5295): from the group's place on the axis (the forecast's), never before now – the draft stands where the block will.
     const at = { base: groupBase(plan, axisItems.items, target), nowMin: isToday ? logicalMinuteOf(date, Date.now()) : null }
-    // Review r2: the draft just saved is not on the axis yet – its end from the plan (a full group: the new draft after it, never on it).
-    const d = besideDraft(there, target, max, axisEndOf(there, (x) => forecastEndOf(axis.items, x)), offsetMin, at)
+    // Review r2, r3: the draft just saved is not on the axis yet – its end from the plan, where the axis has its group (a full group: the new draft after
+    // it, never on it); a block the axis does not draw (parked, cancelled) – no end.
+    const d = besideDraft(there, target, max, axisEndOf(there, (x) => forecastEndOf(axis.items, x), fresh, at), offsetMin, at)
     if (!d) return fallback == null ? undefined : void create(fallback, undefined, true, true)
     if (d.full) toast(parallelFullText(max), 'info')
     void create(d.startMin, undefined, true, true, d.patch)
@@ -1405,22 +1408,26 @@ function DayView({ model, today, placed }: { model: DayModel; today: string; pla
   )
 }
 
-/**
- * D966: the phone's sheet footer of a block of the plan – its main action (`main`: the menu's words and conditions, `blockMainAction`) and
- * „Przenieś na dzień…”. T5291: the main action one at a time – a second tap while the timer's click runs does nothing; done (`onMain` true) it
- * holds till the day is read again (`useHeldBusy(seen)` – `DayModel.data`, D949, T5224): the button stands on the day as it was until then.
- */
-export function SheetFooter({
-  main,
-  seen,
-  onMain,
-  onMove
-}: {
+interface SheetFooterProps {
+  /** The block of the sheet (its id): the hold of its main action is its own (T5307). */
+  block: string
   main: { kind: 'finish' | 'resume' | 'start'; label: string } | null
   seen: readonly unknown[]
   onMain: () => Promise<boolean>
   onMove: () => void
-}) {
+}
+
+/**
+ * D966: the phone's sheet footer of a block of the plan – its main action (`main`: the menu's words and conditions, `blockMainAction`) and
+ * „Przenieś na dzień…”. T5291: the main action one at a time – a second tap while the timer's click runs does nothing; done (`onMain` true) it
+ * holds till the day is read again (`useHeldBusy(seen)` – `DayModel.data`, D949, T5224): the button stands on the day as it was until then.
+ * T5307 (review r3): the hold is the block's – the sheet of another block (the same read of the day) has a footer of its own, nothing held.
+ */
+export function SheetFooter(props: SheetFooterProps) {
+  return <BlockSheetFooter key={props.block} {...props} />
+}
+
+function BlockSheetFooter({ main, seen, onMain, onMove }: SheetFooterProps) {
   const [busy, run] = useHeldBusy(seen)
   return (
     <>

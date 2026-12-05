@@ -55,7 +55,7 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
 - E2E: `screens.spec.ts` („bloki równoległe”, „zamiana przeciągnięciem (D720)”), `week.spec.ts` („Bloki równoległe w „Tygodniu””) – kafelek chwytany
   za lewą połowę (prawa to zamiana, D720), upuszczany na prawą część celu.
 
-## Blok obok z własnym startem (D963, D965, D970, T5280–T5286, T5293–T5299)
+## Blok obok z własnym startem (D963, D965, D970, T5280–T5286, T5293–T5307)
 - Para `besideOf` + `besideMin` liczy się tylko przy `besideOf === alongside` (`besideMinOf`; `besideAt(pierwszy, odstęp)` ustawia obie,
   `NOT_BESIDE` zdejmuje grupę z parą). Start = start pierwszego + odstęp wszędzie, gdzie liczy się start bloku obok: `plannedStart`,
   `blockInfos` (`BlockInfo.besideMin`), `plannedSpan`, `putBeside` w prognozie, `putBlock`. Nowe miejsce, które przepisuje `alongside`
@@ -63,19 +63,23 @@ przejęcie pierwszego planu, energia z pierwszego planu, pasek „+K w tle”) �
 - Znacznik `besideStart` (T5296): para liczy się tylko przy `besideStart === startMin` (pisze go `besideJson`); 1.54, która ruszyła blok albo pierwszy,
   zostawia inny start – odstęp nie wraca. Plik dnia (`dayBlocksFrom`, nie szablon): blok z parą dokładnie na starcie swojego pierwszego z pliku – bez
   pary (lustro 1.54 po ruchu pierwszego o sam odstęp); `putBlock` pisze bloku z parą start pierwszego z pliku + odstęp, lustro liczy odstępy tylko
-  w pliku (pierwszy spoza pliku nie jest usunięty – zastępcę rozstrzyga silnik). Odstęp to minuty zegara (`blockInfos` przez minuty logiczne,
+  w pliku, pary bierze z pliku sprzed zapisu (T5300; pierwszy spoza pliku nie jest usunięty – zastępcę rozstrzyga silnik); pierwszy odwołany albo
+  przeniesiony (`dayGoneFrom`) to pierwszy spoza dnia – w obu regułach (T5304). Odstęp to minuty zegara (`blockInfos` przez minuty logiczne,
   `BlockInfo.besideMin` – minuty siatki po pierwszym; doby 23/25 h, T5298).
 - Zastępca znikniętego pierwszego – najmniejszy odstęp; `regrouped` trzyma czas bloków przy nowym pierwszym. Zmiana miejsca bloku z
   odstępem wyjmuje go z grupy (`placePatch`, D970, T5283); ruch z grupą (`moveTarget`) trzyma odstęp (T5293); timer grupy nie startuje go
-  przed startem grupy + odstęp (`mayJoin`; baza – start pierwszego, bez niego najwcześniejszy zaczęty mniej jego odstępu, `groupBaseIdx`, T5285), a póki
-  grupa biegnie, zaczyna go o tej godzinie reguła `besideStart` (`besideDue`, `autoActions`, `RULES_VERSION` 29, T5299). Prognoza: blok z odstępem trzyma
+  przed startem grupy + odstęp (`mayJoin`; baza – start pierwszego, bez niego najwcześniejszy zaczęty mniej jego odstępu – remis: największy odstęp, jak
+  `leadBase`, T5305; `groupBaseIdx`, T5285), a póki grupa biegnie (grupa planu – także pierwszy zaczęty sam, `group` = pierwszy, T5303), zaczyna go o tej
+  godzinie reguła `besideStart` (`besideDue`, `autoActions`, `RULES_VERSION` 29, T5299): nie w przebiegu, który już zaczął ten blok albo skończył /
+  zapauzował blok grupy do tej godziny (T5301); cofnięty przez Ciebie nie wraca (`userUndone`, T5302). Prognoza: blok z odstępem trzyma
   kursor tylko w ciągłym zasięgu od przodu, po luce – tylko swoje okno (`lateFg`, łańcuch je przeskakuje; `heldTo`, T5294). Kopie grupy: głowa – najwcześniejszy
   start (`copyHeads`); `spansOf` liczy odstęp (bliźniak w `weekCopy` – każda kopia z odstępem od grupy celu, T5286).
 
 ## Nowy blok obok (D953, T5287–T5289)
 - `besideNew` (sonda `parallelDrop` z odstępem, `at { base, nowMin }` – start = baza + odstęp, nie przed teraz) → `besideDraft`
   (`today/besideDraft.ts`); `hourTarget` – blok pod minutą kolumny godzin i odstęp od `groupBase` (pierwszy, jak go rysuje oś; T5295; minuta przed
-  bazą – null, szkic bez pary); `besideNewDraft` – po `leaveDraft()` na planie czytanym od nowa, koniec grupy `axisEndOf` (T5297). „Dziś”: `Timeline offer` („+ Blok 9:15”, `axis-offer`) → `offerPick`; menu „Dodaj blok równolegle”
+  bazą – null, szkic bez pary); `besideNewDraft` – po `leaveDraft()` na planie czytanym od nowa, koniec grupy `axisEndOf` (T5297; z planu tylko szkic właśnie
+  zapisany – `fresh`, od miejsca grupy na osi; blok nierysowany – bez końca, T5306). „Dziś”: `Timeline offer` („+ Blok 9:15”, `axis-offer`) → `offerPick`; menu „Dodaj blok równolegle”
   (`BlockMenuOn.parallel`, `useAxisGroup({ parallel })`) → `besideNewDraft(id, 0)`; pełna grupa – szkic po niej i `parallelFullText` (D971).
   `offer.scope` (data) – przycisk nie przeżywa „Zaznacz” ani zmiany dnia.
   Szkic z parą zapisuje `add` → `addChange` (rozsuwa jak „Zaplanuj…” obok, D708 p. 4).

@@ -810,8 +810,7 @@ export function dayFileFrom(v: unknown, date: string): DayFile {
   const r = isPlain(v) ? v : {}
   const sessions: Record<string, 'yes' | 'no'> = {}
   if (isPlain(r.sessions)) for (const [k, x] of Object.entries(r.sessions)) if (x === 'yes' || x === 'no') sessions[k] = x
-  const movedTo: Record<string, string> = {}
-  if (isPlain(r.movedTo)) for (const [k, x] of Object.entries(r.movedTo)) if (isIsoDate(x)) movedTo[k] = x
+  const movedTo = movedToFrom(r)
   const asked: Record<string, string> = {}
   if (isPlain(r.asked)) for (const [k, x] of Object.entries(r.asked)) if (typeof x === 'string') asked[k] = x.slice(0, 40)
   const stepsDone: Record<string, string[]> = {}
@@ -821,21 +820,15 @@ export function dayFileFrom(v: unknown, date: string): DayFile {
       if (ids.length) stepsDone[k] = ids
     }
   const worse = worseDayMarkFrom(r[WORSE_DAY_KEY])
+  const cancelled = cancelledFrom(r)
   return {
     schema: 1,
     date,
     dayType: isDayType(r.dayType) ? r.dayType : null,
     wakeMin: intIn(r.wakeMin, 4 * 60, 12 * 60),
     sessions,
-    blocks: dayBlocksFrom(r.blocks),
-    // A list (E1), or a map id → true written by the app (cancels from two computers merge).
-    cancelled: Array.isArray(r.cancelled)
-      ? r.cancelled.filter((x): x is string => typeof x === 'string')
-      : isPlain(r.cancelled)
-        ? Object.entries(r.cancelled)
-            .filter(([, x]) => x === true)
-            .map(([k]) => k)
-        : [],
+    blocks: dayBlocksFrom(r.blocks, new Set([...cancelled, ...Object.keys(movedTo)])),
+    cancelled,
     movedTo,
     asked,
     stepsDone,
@@ -858,17 +851,41 @@ export function blocksFrom(v: unknown, origin: PlanBlock['origin'] = 'user'): Pl
   return out
 }
 
+/** The blocks a day's file cancels for the day: a list (E1), or a map id → true written by the app (cancels from two computers merge). */
+function cancelledFrom(r: Record<string, unknown>): string[] {
+  if (Array.isArray(r.cancelled)) return r.cancelled.filter((x): x is string => typeof x === 'string')
+  return isPlain(r.cancelled)
+    ? Object.entries(r.cancelled)
+        .filter(([, x]) => x === true)
+        .map(([k]) => k)
+    : []
+}
+
+/** The blocks a day's file moves to another day (id → its date). */
+function movedToFrom(r: Record<string, unknown>): Record<string, string> {
+  const movedTo: Record<string, string> = {}
+  if (isPlain(r.movedTo)) for (const [k, x] of Object.entries(r.movedTo)) if (isIsoDate(x)) movedTo[k] = x
+  return movedTo
+}
+
+/** T5304: the ids a day's file takes out of the day – cancelled for it or moved to another day (`dayPlan` leaves them out). */
+export function dayGoneFrom(v: unknown): Set<string> {
+  const r = isPlain(v) ? v : {}
+  return new Set([...cancelledFrom(r), ...Object.keys(movedToFrom(r))])
+}
+
 /**
  * The blocks of a day's file (`blocksFrom`). T5296 (review r2): a version without the pair writes a block of a group at its first block's start
  * whenever that block moves (`putBlock` – also by just the offset, or the block taken out of the group and back): a pair at the very start of its
  * first block of the same file is none – 1.55 writes such a block at the first block's start and its offset (`putBlock`). A template's version
- * has no such mirror (a group moved whole – its first block only): its pairs as written.
+ * has no such mirror (a group moved whole – its first block only): its pairs as written. T5304 (review r3): a first block the file cancels or moves
+ * away (`gone`, `dayGoneFrom`) is no block of the day – the block standing for it may stand at its start.
  */
-export function dayBlocksFrom(v: unknown): PlanBlock[] {
+export function dayBlocksFrom(v: unknown, gone: ReadonlySet<string> = new Set()): PlanBlock[] {
   const out = blocksFrom(v)
   const byId = new Map(out.map((p) => [p.id, p]))
   return out.map((p) => {
-    const r = p.alongside != null && besideMinOf(p) > 0 ? byId.get(p.alongside) : undefined
+    const r = p.alongside != null && besideMinOf(p) > 0 && !gone.has(p.alongside) ? byId.get(p.alongside) : undefined
     if (!r || r.anchor != null || r.startMin == null || r.startMin !== p.startMin) return p
     const { besideOf: _of, besideMin: _min, ...rest } = p
     return rest
