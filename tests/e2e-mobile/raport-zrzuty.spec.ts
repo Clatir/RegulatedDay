@@ -38,3 +38,24 @@ test('E: „Tydzień · 3 dni”', async ({ page }) => {
   await page.evaluate(() => document.fonts.ready)
   await snap(page, 'tel-3dni')
 })
+
+test('C: dwa usunięcia pod rząd – jeden dymek', async ({ page }) => {
+  await openPhone(page, { hour: 9.5 })
+  await foldMorning(page)
+  const settled = () => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity))
+  for (const id of ['r7', 'r8']) {
+    const t = page.getByTestId(`block-${id}`)
+    await t.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }))
+    const b = (await t.boundingBox())!
+    await page.touchscreen.tap(b.x + Math.min(80, b.width / 2), b.y + b.height / 2)
+    await expect(page.getByTestId('phone-block-panel')).toBeVisible()
+    await page.getByTestId('block-remove').tap()
+    if (await page.getByTestId('delete-ask-yes').count()) await page.getByTestId('delete-ask-yes').tap()
+    for (let i = 0; i < 3 && (await page.getByTestId('phone-sheet-close').count()); i++) await page.getByTestId('phone-sheet-close').first().tap()
+    await expect(page.getByTestId(`block-${id}`)).toHaveCount(0)
+    await settled()
+  }
+  await expect(page.locator('[data-toast] > div')).toHaveCount(1)
+  await page.evaluate(() => document.fonts.ready)
+  await snap(page, 'tel-dymek')
+})
