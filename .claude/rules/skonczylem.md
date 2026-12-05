@@ -69,4 +69,4 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   `blockFeltDefault` (`felt.ts`, jedna reguła z panelem bloku, T5152: `cost.felt` kategorii `feltCategoryOf` ?? `dayFelt` ?? `usual`) – `BarAction.chosen`
   `own`/`default` → `BarButton chosen` (`data-chosen`, `bg-raised` także pod kursorem – najechanie `hover:border-lamp/60`, T5153; BEZ `aria-pressed` – klik
   zapisuje), `aria` z `feltChosenAria` („(wybrane)” / „(domyślnie)”). „Oceń jednak” i „Zmień” – tylko przy stojącej linii (`feltLineStands`: ten blok,
-  `until > mono`, widok nie ukryty i nie w nocy; T5174, T5153).
+  `until > mono`, widok nie ukryty i nie w nocy, z `model`, dnia linii albo dnia po nim – jak `feltView`; T5174, T5153, T5157).

@@ -848,14 +848,16 @@ export class WidgetEngine {
   }
 
   /**
-   * The line `kind` of „Jak poszło?” of the block `id` (`<dzień>:<blok>`) stands now (T5174, T5153): this bar's line of that block, its 10 s not over
-   * (`until`, before a refresh took it away) and the view neither hidden („Odcinam się”) nor in the night – as `feltView` draws it.
+   * The line `kind` of „Jak poszło?” of the block `id` (`<dzień>:<blok>`) stands now (T5174, T5153, T5157): this bar's line of that block, its 10 s not
+   * over (`until`, before a refresh took it away), the view of a day counted (`model`) – the block's day or the day after it – and neither hidden
+   * („Odcinam się”) nor in the night – as `feltView` draws it.
    */
   private feltLineStands(kind: FeltLine['kind'], id: string): boolean {
     const at = feltLineOf(id)
     const f = this.feltLine
     const v = this.view
-    return !!at && !!f && f.kind === kind && f.day === at.day && f.block === at.block && f.until > this.mono && !!v && !v.hidden && !v.night
+    if (!at || !f || !v || !this.model || v.day == null || v.hidden || v.night) return false
+    return f.kind === kind && f.day === at.day && f.block === at.block && f.until > this.mono && (f.day === v.day || f.day === addDays(v.day, -1))
   }
 
   /** „Zmień” of the line after an answer (D911): the question of that block again on this bar – nothing written; only while that line stands (`feltLineStands`). */

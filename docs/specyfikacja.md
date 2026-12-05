@@ -1106,8 +1106,10 @@ Wersja 1.0 zawiera wszystko, co działa jako hamulec w czasie i energii, wraz z 
   klik w nią zapisuje ją jako Twoją odpowiedź (dopisek znika), klik w Twoją wybraną ją zdejmuje i wraca domyślna (D933). „Zamknij dzień”
   zapisuje domyślne „jak zwykle” za pytanie bez odpowiedzi (nieruszone albo zdjęte) – kalibracja bierze je jak potwierdzenie kosztów
   (D929); „Cofnij” zamknięcia zdejmuje je razem z nim; zamknięcia rano („Jak zapisano”, „Wolne”, „Nie pamiętam”) i dni zamknięte przed
-  1.53.0 – bez niego. Domyślna nigdy nie zastępuje Twojej odpowiedzi (także klikniętej w chwili zamykania albo na drugim komputerze), a
-  odpowiedź zdjęta po zamknięciu wraca do domyślnej, która się liczy – jak pokazuje karta (T5147). Odpowiedź trafia do
+  1.53.0 – bez niego. Domyślna nigdy nie zastępuje Twojej odpowiedzi (także klikniętej w chwili zamykania albo na drugim komputerze) i liczy się
+  tylko tam, gdzie ją zapisano: „Zamknij dzień” za pytanie bez odpowiedzi albo zdjęcie Twojej odpowiedzi na dniu już zamkniętym
+  rytuałem (razem ze zdjęciem karta zapisuje domyślne „jak zwykle” – tak liczy się to, co karta pokazuje, a 1.52 na drugim komputerze widzi
+  „jak zwykle”; T5147, T5154, T5159). Dzień zamknięty w 1.52 z odpowiedzią zdjętą nie liczy żadnej (D929). Odpowiedź trafia do
   kalibracji jako ocena bloków dnia bez własnej oceny – oceniony osobno blok (z paska, z panelu bloku albo z rozwinięcia) zostaje
   przy swojej (D909); notka mówi, ile bloków już ma ocenę („„jak zwykle” trafi do bloków bez własnej oceny · 2 z 6 ocenione”, bez
   Twojej odpowiedzi „2 z 6 bloków ocenione z biegu · reszta domyślnie”, bez żadnej oceny „6 bloków · domyślnie” – D937). „Rozwiń bloki ▸” pokazuje bloki i prośby dnia (godziny, nazwa,
@@ -1928,7 +1930,9 @@ Gra nagradza pięć zachowań, które realnie chronią przed przeciążeniem, i 
   Kategoria z odpowiedzią sprzed 1.52 bez bloków ją zachowuje, więc dawne dni znaczą to samo. Ta sama ocena liczy
   kategorie z „ciężej” w Statystykach. Dzień, w którym kategoria ma tylko domyślne „jak zwykle” zapisane przy „Zamknij dzień” (żaden
   jej blok nie dostał oceny kliknięciem – D929), waży w liczbach „odczuwany w rytuale” przy propozycji kosztu połowę („jak zwykle 2,5 …
-  (3 dni tylko domyślnie – liczone w połowie)”); Statystyki podają osobno odpowiedzi kliknięte i domyślne (D932, D934), a w „Udziale” ważą dzień tylko domyślny połową; kategoria
+  (3 dni tylko domyślnie – liczone w połowie)”); Statystyki podają osobno odpowiedzi kliknięte i domyślne (D932, D934), a w „Udziale” ważą dzień tylko domyślny połową
+  (nota pod tabelą: „„Domyślnie” – dzień, w którym kategoria miała tylko „jak zwykle” zapisane przy „Zamknij dzień” bez Twojej odpowiedzi
+  (żaden jej blok nie dostał oceny kliknięciem); domyślne liczone w połowie.”, T5158); kategoria
   wchodzi do rankingu od 3 odpowiedzi danych kliknięciem (D939).
 - Przegląd może też zmienić tolerancję trafności, minimum regeneracji i punktację. Zmiana reguł gry dostaje nowy numer wersji reguł.
 - Zmiany obowiązują od daty przeglądu i nie przeliczają dni przeszłych.

@@ -12,6 +12,7 @@ import { marketDay } from '@shared/calendar/holidays'
 import { paths } from '@shared/data/paths'
 import { ownFelts } from '@shared/engine/felt'
 import { placeLogical } from '@shared/time/day'
+import { addDays } from '@shared/time/zone'
 import { RULES_VERSION } from '@shared/model/events'
 import { CLICK_UNDO_MS, FELT_DAY_CLOSED_TEXT, FELT_DAY_FROZEN_TEXT, FELT_NO_ENERGY_TEXT, FELT_SKIPPED_TEXT, feltAskText, feltSaidText, type WidgetView } from '@shared/widget'
 import { DataHub } from '../../src/main/data/hub'
@@ -345,6 +346,65 @@ describe('D930 – linia „Jak poszło?” bez kliknięcia znika sama po 10 min
     t.later(1_000)
     await t.w.act('back', undefined, 'bar')
     expect(t.w.current().hidden).toBe(false)
+    expect(felt(t.w.current())).toEqual([`feltSkip:${DAY}:a`])
+  })
+
+  it('T5153: „Zmień” po 10 s swojej linii, zanim pasek się odświeżył – nic: pytanie nie wraca, ocena zostaje', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|heavier`, 'bar')
+    t.later(CLICK_UNDO_MS + 1)
+    // No refresh between: the line's 10 s are over though the bar has not drawn it away yet.
+    await t.w.act('line', `feltSaid:${DAY}:a|change`, 'bar')
+    expect(felt(t.w.current())).toEqual([])
+    expect(await t.felts()).toHaveLength(1)
+  })
+
+  it('T5153: „Zmień” przy pasku schowanym („Odcinam się”) – nic: po „Wracam” stoi dalej „<nazwa>: ciężej · Zmień”, pytanie nie wraca samo', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|heavier`, 'bar')
+    t.later(1_000)
+    await t.w.act('cutOff', undefined, 'bar')
+    expect(t.w.current().hidden).toBe(true)
+    t.later(1_000)
+    // A view sent before „Odcinam się” – its „Zmień” clicked late.
+    await t.w.act('line', `feltSaid:${DAY}:a|change`, 'bar')
+    t.later(1_000)
+    await t.w.act('back', undefined, 'bar')
+    expect(t.w.current().hidden).toBe(false)
+    expect(felt(t.w.current())).toEqual([`feltSaid:${DAY}:a`])
+  })
+
+  it('T5157: „Zmień” tylko przy linii, którą widok rysuje – widok dnia bloku albo dnia po nim, z policzonym dniem (jak feltView)', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|heavier`, 'bar')
+    // The engine's own state (no refresh gets there: it takes the line away first, and a view without a day takes no click) – a view of two days
+    // on, then a day not counted.
+    // (Clicks 0,6 s apart – two of one button closer are a double click, the second not sent.)
+    const inner = t.w as unknown as { view: WidgetView; model: unknown }
+    t.later(600)
+    inner.view = { ...inner.view, day: addDays(DAY, 2) }
+    await t.w.act('line', `feltSaid:${DAY}:a|change`, 'bar')
+    expect(felt(t.w.current())).toEqual([`feltSaid:${DAY}:a`])
+    t.later(600)
+    inner.model = null
+    await t.w.act('line', `feltSaid:${DAY}:a|change`, 'bar')
+    expect(felt(t.w.current())).toEqual([`feltSaid:${DAY}:a`])
+    t.later(600)
+    await t.w.act('line', `feltSaid:${DAY}:a|change`, 'bar')
+    expect(felt(t.w.current())).toEqual([`felt:${DAY}:a`])
+    expect(await t.felts()).toHaveLength(1)
+  })
+
+  it('T5157: „Oceń jednak” przy widoku innego dnia niż dzień bloku i dzień po nim – nic', async () => {
+    const t = await make()
+    await ended(t)
+    await t.w.act('line', `felt:${DAY}:a|skip`, 'bar')
+    const inner = t.w as unknown as { view: WidgetView }
+    inner.view = { ...inner.view, day: addDays(DAY, 2) }
+    await t.w.act('line', `feltSkip:${DAY}:a|rate`, 'bar')
     expect(felt(t.w.current())).toEqual([`feltSkip:${DAY}:a`])
   })
 

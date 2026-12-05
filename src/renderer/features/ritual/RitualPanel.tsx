@@ -32,7 +32,7 @@ import { PersonChoice } from '../cases/CasesPage'
 import { CasesRitualPart } from '../cases/CasesRitual'
 import { DayTime, typedOf, useTypedTime } from './dayTime'
 import { FeltCard } from './FeltCard'
-import { feltReset, feltResetText, feltRestoreEvents, pickedFeel, ritualKey, rowStep } from './ritualCard'
+import { dayFeltEvents, feltReset, feltResetText, feltRestoreEvents, pickedFeel, ritualKey, rowStep } from './ritualCard'
 import { offerUndo } from './UnclosedDays'
 import { useWrites } from './useWrites'
 
@@ -165,6 +165,9 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   // D912 (T5115, T5116): what the card wrote and has not read back yet – the ratings shown at once and read by the next key, a ✓ and the
   // close not sent twice.
   const felt = useWrites<FeltCost | null>(read, begun)
+  // The card's writes as of now – for what a press checks after waiting (a read, „Cofnij” later): `felt` of its render knows an older read.
+  const feltNow = useRef(felt)
+  feltNow.current = felt
   const acts = useWrites<true>(read, begun)
   const { rd } = useData()
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -176,8 +179,6 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const [confirm, setConfirm] = useState(false)
   const compact = useCompact()
   const card = useRef<HTMLElement>(null)
-  // D931: the rows as shown now – what „Wszystkie domyślnie” takes off (its „Cofnij” reads them afresh, T5149).
-  const shownItems = useRef<readonly FeltItem[]>([])
   // D912 (T5123): the keys go on without a click when the element with the focus goes away – the button of the close with its question
   // (the focus to the button now in its place), the ✓ of a row and its fields with the answer (`keep`: the row, the row in its place, the card).
   const keep = useRef<KeepFocus | null>(null)
@@ -287,7 +288,8 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     reload()
     return ok
   }
-  const rateDay = (feel: FeltCost | null) => void writeFelt(['day'], feel, [{ k: 'day.felt', day: date, at: Date.now(), feel }])
+  // Taken off on a day closed by the ritual – the default with it (T5159, `dayFeltEvents`).
+  const rateDay = (feel: FeltCost | null) => void writeFelt(['day'], feel, dayFeltEvents(date, feel, Date.now(), view.closed, rd.general.modules.energy))
   /** One rating of items: `block.felt` src ritual, in portions of `MAX_FELT_IDS`, at the instant `at`. */
   const itemEvents = (ids: readonly string[], feel: FeltCost | null, at = Date.now()): EventIn[] => {
     const events: EventIn[] = []
@@ -298,14 +300,27 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     if (ids.length) void writeFelt(ids.map((id) => `item:${id}`), feel, itemEvents(ids, feel))
   }
   /**
-   * „Wszystkie domyślnie” (D931, D937; T5143, T5149): every row's own rating taken off at once – all back to the default; the message „N bloków wróciło do
-   * domyślnej oceny · Cofnij” (also Ctrl+Z, the window's stack) gives the ratings back as they were (`feltRestoreEvents`) – read afresh when it is
-   * clicked (the card may be gone, or not have read a rating given since), only the rows still as the reset left them, never one only a write going
-   * showed (`feltReset`).
+   * „Wszystkie domyślnie” (D931, D937; T5143, T5149, T5155, T5156): every row's own rating taken off at once – all back to the default. What it takes
+   * off and keeps for „Cofnij” is read afresh just before the write (`feltReset`: a rating the bar gave since the card's last read is the one given
+   * back; a rating the card is still writing – just clicked – stays). The message „N bloków wróciło do domyślnej oceny · Cofnij” (also Ctrl+Z, the
+   * window's stack) gives the ratings back as they were (`feltRestoreEvents`) – read afresh again when it is clicked, only the rows still as the
+   * reset left them and not rated in the card since (its write still going).
    */
   const allDefault = async () => {
-    const { ids, before } = feltReset(shownItems.current, (id) => felt.live(`item:${id}`) != null)
-    if (!ids.length) return
+    const live = (id: string) => feltNow.current.live(`item:${id}`) != null
+    let fresh: readonly FeltItem[]
+    try {
+      fresh = (await window.rd.ritual(date)).feel.items
+    } catch (e) {
+      toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
+      return
+    }
+    const { ids, before } = feltReset(fresh, live)
+    if (!ids.length) {
+      // Nothing of its own any more (taken off elsewhere since the card's read): the card shows it.
+      reload()
+      return
+    }
     const at = Date.now()
     if (!(await writeFelt(ids.map((id) => `item:${id}`), null, itemEvents(ids, null, at)))) return
     undoToast(feltResetText(ids.length), async () => {
@@ -316,7 +331,7 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
         toast(`Nie zapisano: ${e instanceof Error ? e.message : String(e)}`, 'error')
         return
       }
-      const events = feltRestoreEvents(date, before, now, at)
+      const events = feltRestoreEvents(date, before.filter((b) => !live(b.id)), now, at)
       if (events.length && (await logEvents(events))) reload()
     })
   }
@@ -326,7 +341,6 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
     const w = felt.live(`item:${x.id}`)
     return w ? { ...x, own: { feel: w.value, at: x.own?.at ?? x.from, src: 'ritual' as const } } : x
   })
-  shownItems.current = feelItems
   // D907: the question with the energy module on and blocks of the day to rate (the felt cost is the energy's).
   const feelShown = rd.general.modules.energy && view.feel.items.length > 0
   /** „Zamknij dzień” (its button and Ctrl+Enter): with rows not chosen it asks first, then closes; a close going – nothing (T5117). */

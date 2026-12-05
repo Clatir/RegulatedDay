@@ -165,9 +165,9 @@ export const feltAnswersText = (r: Pick<FeltRow, 'answers' | 'clicked' | 'byDefa
 export const feltShareText = (r: Pick<FeltRow, 'reliable' | 'share' | 'byDefault'>): string =>
   r.reliable ? percentText(r.share) : `za mało odpowiedzi${r.byDefault > 0 ? ' klikiem' : ''} (od ${MIN_FELT_ANSWERS})`
 
-/** What „domyślnie” means under the table (D934) – only when some answer is one. */
+/** What „domyślnie” means under the table (D934, T5158: and its weight of a half in „Udział”) – only when some answer is one. */
 export const feltDefaultNote = (rows: ReadonlyArray<Pick<FeltRow, 'byDefault'>>): string | null =>
-  rows.some((r) => r.byDefault > 0) ? '„Domyślnie” – dzień, w którym kategoria miała tylko „jak zwykle” zapisane przy „Zamknij dzień” za nieruszone „Jak minął dzień?” (żaden jej blok nie dostał oceny kliknięciem).' : null
+  rows.some((r) => r.byDefault > 0) ? '„Domyślnie” – dzień, w którym kategoria miała tylko „jak zwykle” zapisane przy „Zamknij dzień” bez Twojej odpowiedzi (żaden jej blok nie dostał oceny kliknięciem); domyślne liczone w połowie.' : null
 
 /** The categories whose felt cost came out „ciężej”: the ones with enough answers, most often first; at most `limit`. */
 export function feltBars(rows: readonly FeltRow[], name: (id: string) => string, limit = 8): ChartBar[] {

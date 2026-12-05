@@ -12,7 +12,7 @@ import { blockFeltDefault, byDefaultOnly, categoryFelts, categoryFeltsOf, dayAns
 import { feltRated } from '@shared/engine/feltAsk'
 import { closeEvents, closeFeltDraft, closeUndoEvents, ritualView } from '@shared/engine/ritual'
 import { dayStats, statsOf, type DayStats } from '@shared/engine/stats'
-import { FELT_COSTS, parseEvent, type FeltCost } from '@shared/model/events'
+import { compareEvents, FELT_COSTS, parseEvent, type FeltCost } from '@shared/model/events'
 import { dayEnd } from '@shared/time/day'
 import { block, Scenario } from './dsl'
 
@@ -84,7 +84,25 @@ describe('odpowiedź dnia z logu (D909, D929)', () => {
     expect(categoryFeltsOf(of(s, '22:00').ctx, of(s, '22:00').state).minutes).toEqual({ analiza: { clicked: 60, byDefault: 0 } })
   })
 
-  it('po zamknięciu rytuałem zdjęta odpowiedź dnia – domyślne „jak zwykle” (jak pokazuje karta), także gdy zamknięcie nie zapisało domyślnej', () => {
+  it('po zamknięciu z domyślną (pytanie bez odpowiedzi) zdjęta później odpowiedź dnia – znowu domyślne „jak zwykle” (jak pokazuje karta)', () => {
+    const s = day()
+    s.ran('a', '08:00', '09:00')
+    const t = s.at('21:00')
+    s.write(closeEvents(of(s).state, 'ritual', t, of(s).ctx), t)
+    expect(dayAnswer(s.events)).toEqual({ feel: 'usual', byDefault: true })
+    rateDay(s, 'heavier', '21:05')
+    expect(dayAnswer(s.events)).toEqual({ feel: 'heavier', byDefault: false })
+    rateDay(s, null, '21:10')
+    expect(dayAnswer(s.events)).toEqual({ feel: 'usual', byDefault: true })
+    expect(dayFelt(s.events)).toBe('usual')
+    expect(ritualView(of(s).ctx, of(s).t).feel.day).toBeNull()
+    expect(categoryFeltsOf(of(s).ctx, of(s).state).minutes).toEqual({ analiza: { clicked: 0, byDefault: 60 } })
+    // Clicked again – that one.
+    rateDay(s, 'lighter', '21:20')
+    expect(dayAnswer(s.events)).toEqual({ feel: 'lighter', byDefault: false })
+  })
+
+  it('T5154: domyślna tylko zapisana – zamknięcie z klikniętą odpowiedzią nic nie dopisuje, a samo null zdjęcia (bez domyślnej z karty, T5159) nic nie liczy', () => {
     const s = day()
     s.ran('a', '08:00', '09:00')
     rateDay(s, 'heavier', '20:00')
@@ -95,13 +113,46 @@ describe('odpowiedź dnia z logu (D909, D929)', () => {
     s.write(written, t)
     expect(dayAnswer(s.events)).toEqual({ feel: 'heavier', byDefault: false })
     rateDay(s, null, '21:10')
+    expect(dayAnswer(s.events)).toBeNull()
+    expect(categoryFelts(of(s).ctx, of(s).state)).toEqual({})
+  })
+
+  it('T5159: zdjęcie odpowiedzi na dniu zamkniętym rytuałem (null i domyślna z karty, ta sama chwila) – liczy się domyślna; 1.52 czyta ostatnią linię – „jak zwykle”', () => {
+    const s = day()
+    s.ran('a', '08:00', '09:00')
+    rateDay(s, 'heavier', '20:00')
+    const t = s.at('21:00')
+    s.write(closeEvents(of(s).state, 'ritual', t, of(s).ctx), t)
+    // What the card writes (`dayFeltEvents`): the answer taken off, the default with it.
+    rateDay(s, null, '21:10')
+    s.raw({ k: 'day.felt', dom: 'energy', at: s.at('21:10'), feel: 'usual', byDefault: true }, '21:10')
     expect(dayAnswer(s.events)).toEqual({ feel: 'usual', byDefault: true })
-    expect(dayFelt(s.events)).toBe('usual')
     expect(ritualView(of(s).ctx, of(s).t).feel.day).toBeNull()
     expect(categoryFeltsOf(of(s).ctx, of(s).state).minutes).toEqual({ analiza: { clicked: 0, byDefault: 60 } })
-    // Clicked again – that one.
+    // 1.52: the last `day.felt` in the log's order is the day's answer (it does not know `byDefault`).
+    const last = s.events.filter((e) => e.k === 'day.felt').sort(compareEvents).at(-1)
+    expect(last).toMatchObject({ feel: 'usual' })
+    // Answered again – that one.
     rateDay(s, 'lighter', '21:20')
     expect(dayAnswer(s.events)).toEqual({ feel: 'lighter', byDefault: false })
+  })
+
+  it('T5154: dzień z 1.52 (odpowiedź zdjęta, potem „Zamknij dzień” bez domyślnej) i zamknięcie bez modułu energii – bez zmian, bez odpowiedzi', () => {
+    const v152 = day()
+    v152.ran('a', '08:00', '09:00')
+    rateDay(v152, 'heavier', '20:00')
+    rateDay(v152, null, '20:01')
+    close(v152, 'ritual')
+    expect(dayAnswer(v152.events)).toBeNull()
+    expect(categoryFelts(of(v152).ctx, of(v152).state)).toEqual({})
+    const off = day()
+    off.ran('a', '08:00', '09:00')
+    rateDay(off, 'lighter', '20:00')
+    rateDay(off, null, '20:01')
+    // The energy module off at the close: no events of the day's question (`closeEvents` without `felt`).
+    const t = off.at('21:00')
+    off.write(closeEvents(of(off).state, 'ritual', t), t)
+    expect(dayAnswer(off.events)).toBeNull()
   })
 
   it('dni bez pytania dnia w logu (sprzed 1.52), zamknięcia rano i dni niezamknięte – bez domyślnej (D929)', () => {

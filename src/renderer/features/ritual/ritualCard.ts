@@ -5,9 +5,9 @@
  * card is which action, and which of the card's writes still stand over the view read. 1.53.0 (D928, D931, D933, D937; T5143): „domyślnie”, the
  * message of „Wszystkie domyślnie” and the ratings its „Cofnij” gives back.
  */
-import type { FeltItem, OwnFelt } from '@shared/engine/felt'
+import { DEFAULT_FELT, type FeltItem, type OwnFelt } from '@shared/engine/felt'
 import { countLabel, plural } from '@shared/format'
-import { MAX_FELT_IDS, type FeltCost } from '@shared/model/events'
+import { MAX_FELT_IDS, type CloseHow, type FeltCost } from '@shared/model/events'
 import type { EventIn } from '@shared/api'
 import { FELT_DEFAULT_TEXT } from '@shared/widget'
 
@@ -65,13 +65,26 @@ export const ratedText = (items: readonly FeltItem[]): string => {
 export const feltResetText = (n: number): string => `${countLabel(n, 'blok', 'bloki', 'bloków')} ${plural(n, 'wrócił', 'wróciły', 'wróciło')} do domyślnej oceny`
 
 /**
- * What „Wszystkie domyślnie” takes off and what its „Cofnij” may give back (D931, D937; T5149): every item with a rating of its own (`ids`); `before` –
- * their ratings as the log has them, without the ones only a write still going shows (`live` – the card's write not read back yet: its instant is
- * not known, so „Cofnij” never writes it under a guessed one).
+ * What an answer to „Jak minął dzień?” writes (D909, D929; T5159): one `day.felt`; your answer taken off (null) on a day closed by the ritual
+ * („Zamknij dzień”, not undone – `closed`) with the energy module on – with it, at the same instant, the default „jak zwykle” `byDefault`: the
+ * close wrote none while you had answered, so the answer that counts (`dayAnswer`) is the default the card shows; 1.52 on another computer reads
+ * the last line – „jak zwykle”, not null.
+ */
+export function dayFeltEvents(date: string, feel: FeltCost | null, at: number, closed: { how: CloseHow } | null, energy: boolean): EventIn[] {
+  const answer: EventIn = { k: 'day.felt', day: date, at, feel }
+  if (feel != null || closed?.how !== 'ritual' || !energy) return [answer]
+  return [answer, { k: 'day.felt', day: date, at, feel: DEFAULT_FELT, byDefault: true }]
+}
+
+/**
+ * What „Wszystkie domyślnie” takes off and what its „Cofnij” may give back (D931, D937; T5149, T5155, T5156): every item of `items` (the ritual read
+ * afresh just before the reset is written – a rating of the bar given since the card's last read included) with a rating of its own (`ids`), with
+ * their ratings as the log has them (`before`) – never one with the card's write still going (`live` – a rating just clicked, not read back yet: it
+ * stays as clicked, and „Cofnij” never writes it under a guessed instant).
  */
 export function feltReset(items: readonly FeltItem[], live: (id: string) => boolean): { ids: string[]; before: Array<{ id: string; own: OwnFelt }> } {
-  const rated = items.filter((x) => x.own?.feel != null)
-  return { ids: rated.map((x) => x.id), before: rated.filter((x) => !live(x.id)).map((x) => ({ id: x.id, own: x.own! })) }
+  const before = items.filter((x) => x.own?.feel != null && !live(x.id)).map((x) => ({ id: x.id, own: x.own! }))
+  return { ids: before.map((x) => x.id), before }
 }
 
 /**
