@@ -74,6 +74,19 @@ async function make(start = placeLogical(DAY, 10 * 60)) {
 
 const line = (v: WidgetView, prefix: string) => v.lines.find((l) => l.id.startsWith(prefix)) ?? null
 
+const NEXT = '2026-10-22'
+/** `DAY`'s block `a` (its plan 10:00) begun 23:30 and ended at the next day's 04:40 – both written in `DAY`'s log (a block through 04:00). */
+function writeYesterday(): void {
+  mkdirSync(join(dataDir, paths.logDir(DAY)), { recursive: true })
+  const ev = (n: number, e: object, at: number) => JSON.stringify({ id: `pca-${n}`, c: 'pca', n, t: at, l: at, v: RULES_VERSION, day: DAY, dom: 'timer', ...e })
+  const from = placeLogical(DAY, 23 * 60 + 30)
+  const to = placeLogical(NEXT, 4 * 60 + 40)
+  const planned = { name: null, task: null, routine: null, requests: [], categoryId: 'inne', variantId: null, durationMin: 60, fixed: false, costs: null, routineCosts: null, bgCostPct: null }
+  writeFileSync(join(dataDir, paths.log(DAY, 'pca')), `${ev(0, { k: 'block.start', block: 'a', at: from, bg: false, planned, confirmUntil: null, how: 'click' }, from)}
+${ev(1, { k: 'block.end', block: 'a', at: to, done: true, rule: null }, to)}
+`)
+}
+
 /** „Start” of `a`, 20 min of it, „Skończyłem” of the bar – then 15 s (the click's own line still stands). */
 async function ended(t: Awaited<ReturnType<typeof make>>) {
   await t.w.refresh()
@@ -223,16 +236,21 @@ describe('poprawki po przeglądzie xhigh r1 (T5066, T5067, T5069, T5070)', () =>
     expect(line(t.w.current(), 'felt:')).toBeNull()
   })
 
-  it('folder.barFelt odmawia w dniu zamrożonym i przy wyłączonym module energii – słowami paska, nic nie zapisane', async () => {
+  it('folder.barFelt odmawia przy wyłączonym module energii – słowami paska, nic nie zapisane', async () => {
     const t = await make()
     await ended(t)
     const click = { day: DAY, block: 'a', feel: 'usual' as const, at: placeLogical(DAY, 10 * 60 + 21) }
     writeFileSync(join(dataDir, paths.settings), JSON.stringify({ general: { modules: { energy: false } } }))
     expect(await t.folder.barFelt(click)).toEqual({ ok: false, why: FELT_NO_ENERGY_TEXT })
-    rmSync(join(dataDir, paths.settings))
-    t.folder.append({ day: DAY, dom: 'timer', k: 'day.freeze', at: placeLogical(DAY, 10 * 60 + 21), how: 'ready', know: {}, missing: [], grade: {} })
-    expect(await t.folder.barFelt(click)).toEqual({ ok: false, why: FELT_DAY_FROZEN_TEXT })
     expect(await t.felts()).toHaveLength(0)
+  })
+
+  it('folder.barFelt odmawia w dniu zamrożonym: wczorajszy blok przez 04:00, wczoraj zamrożone dziś rano – nic nie zapisane', async () => {
+    writeYesterday()
+    const t = await make(placeLogical(NEXT, 9 * 60))
+    t.folder.append({ day: DAY, dom: 'timer', k: 'day.freeze', at: placeLogical(NEXT, 8 * 60), how: 'ready', know: {}, missing: [], grade: {} })
+    expect(await t.folder.barFelt({ day: DAY, block: 'a', feel: 'usual', at: placeLogical(NEXT, 9 * 60) })).toEqual({ ok: false, why: FELT_DAY_FROZEN_TEXT })
+    expect((await t.felts()).filter((e) => e.k === 'block.felt')).toHaveLength(0)
   })
 
   it('hub.barFelt: po udanym zapisie okna słyszą i sprawdzenie folderu rusza od razu (jak „Koszt ▸”); odmowa – nic', async () => {
@@ -251,17 +269,9 @@ describe('poprawki po przeglądzie xhigh r1 (T5066, T5067, T5069, T5070)', () =>
 
 describe('blok przez 04:00 na pasku dziś (T5067)', () => {
   const Y = DAY
-  const T = '2026-10-22'
+  const T = NEXT
   it('wczorajszy blok skończony po 04:00: pasek dziś pyta o niego, odpowiedź idzie do dnia bloku (wczoraj)', async () => {
-    // Yesterday's `a` (its plan 10:00) begun 23:30 and ended at today's 04:40 – both written in yesterday's log.
-    mkdirSync(join(dataDir, paths.logDir(Y)), { recursive: true })
-    const ev = (n: number, e: object, at: number) => JSON.stringify({ id: `pca-${n}`, c: 'pca', n, t: at, l: at, v: RULES_VERSION, day: Y, dom: 'timer', ...e })
-    const from = placeLogical(Y, 23 * 60 + 30)
-    const to = placeLogical(T, 4 * 60 + 40)
-    const planned = { name: null, task: null, routine: null, requests: [], categoryId: 'inne', variantId: null, durationMin: 60, fixed: false, costs: null, routineCosts: null, bgCostPct: null }
-    writeFileSync(join(dataDir, paths.log(Y, 'pca')), `${ev(0, { k: 'block.start', block: 'a', at: from, bg: false, planned, confirmUntil: null, how: 'click' }, from)}
-${ev(1, { k: 'block.end', block: 'a', at: to, done: true, rule: null }, to)}
-`)
+    writeYesterday()
     const t = await make(placeLogical(T, 9 * 60))
     await t.w.refresh()
     expect(t.w.current().day).toBe(T)

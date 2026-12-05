@@ -111,6 +111,21 @@ describe('ocena z biegu – linia paska (D911)', () => {
     expect(feltLines(s, '08:42').map((l) => l.id)).toEqual([`felt:${DATE}:d`])
   })
 
+  it('bloki zapisane przez aplikację po nieobecności (posiłek, regeneracja – `absenceMeal`, `absenceRegen`) nie pytają i nie zabierają pytania o blok sprzed odejścia; panel je oceni', () => {
+    const s = scenario()
+    click(s, '08:00', { a: 'start', block: 'a' })
+    click(s, '08:30', { a: 'finish', block: 'a' })
+    // The answers „regeneracja” and „posiłek” of two absences, as `auto.ts` writes them (`absenceWhat`).
+    s.raw({ k: 'block.start', block: 'absregen', at: s.at('08:35'), bg: false, planned: { categoryId: 'regeneracja', variantId: null, durationMin: 30, fixed: false }, confirmUntil: null, how: 'plan', autoRule: 'absenceRegen' }, '09:06')
+    s.raw({ k: 'block.end', block: 'absregen', at: s.at('09:05'), done: true, rule: 'absenceRegen', autoRule: 'absenceRegen' }, '09:06')
+    s.raw({ k: 'block.start', block: 'b', at: s.at('09:10'), bg: false, planned: { categoryId: 'posilek', variantId: null, durationMin: 30, fixed: false }, confirmUntil: null, how: 'plan', autoRule: 'absenceMeal' }, '09:41')
+    s.raw({ k: 'block.end', block: 'b', at: s.at('09:40'), done: true, rule: 'absenceMeal', autoRule: 'absenceMeal' }, '09:41')
+    const st = s.state('09:42')
+    expect([feltRated(st, 'absregen'), feltRated(st, 'b')]).toEqual([true, true])
+    expect(feltAskOf(st)).toBe('a')
+    expect(feltLines(s, '09:42').map((l) => l.id)).toEqual([`felt:${DATE}:a`])
+  })
+
   it('blok „odbył się” wg planu (potwierdzenie minionych, szablon) nie pyta i nie zabiera pytania o blok skończony „Skończyłem”; panel go oceni', () => {
     const s = scenario()
     click(s, '08:00', { a: 'start', block: 'a' })
@@ -141,14 +156,6 @@ describe('ocena z biegu – linia paska (D911)', () => {
     expect(feltLines(s, '21:01')).toEqual([])
   })
 
-  it('nie w dniu zamrożonym (T5069 – warunki jak panel i zapis)', () => {
-    const s = scenario()
-    click(s, '08:00', { a: 'start', block: 'a' })
-    click(s, '08:30', { a: 'finish', block: 'a' })
-    expect(feltLines(s, '08:31').map((l) => l.id)).toEqual([`felt:${DATE}:a`])
-    s.raw({ k: 'day.freeze', at: s.at('08:40'), how: 'ready', know: {}, missing: [], grade: {} }, '08:40')
-    expect(feltLines(s, '08:41')).toEqual([])
-  })
 
   it('ocena w logu zdejmuje pytanie – także zdjęta (null); „×” tego paska chowa je, „Zmień” pyta jeszcze raz mimo oceny', () => {
     const s = scenario()
@@ -184,10 +191,12 @@ describe('blok przez 04:00 (T5067)', () => {
   const Y = '2026-10-27'
   const T = '2026-10-28'
   /** Yesterday `wy` begun 23:30 and ended at `end` (of yesterday's clock: '04:40+1' – today's 04:40); today `dz` ran from 09:00 to `dzEnd` (or not). */
-  function twoDays(end: string, o: { dzEnd?: string; closeY?: boolean } = {}) {
+  function twoDays(end: string, o: { dzEnd?: string; closeY?: boolean; frozenY?: boolean } = {}) {
     const y = new Scenario({ date: Y, plan: [block({ id: 'wy', cat: 'inne', at: '23:00', min: 60 })] }).observe('07:00', null)
     y.ran('wy', '23:30', end)
-    if (o.closeY) y.raw({ k: 'ritual.close', at: y.at('03:00+1'), how: 'ritual' }, '03:00+1')
+    // Yesterday's ritual done this morning, after the block's end; yesterday frozen this morning (a day gone by).
+    if (o.closeY) y.raw({ k: 'ritual.close', at: y.at('05:00+1'), how: 'ritual' }, '05:00+1')
+    if (o.frozenY) y.raw({ k: 'day.freeze', at: y.at('07:30+1'), how: 'ready', know: {}, missing: [], grade: {} }, '07:30+1')
     const t = new Scenario({ date: T, plan: [block({ id: 'dz', cat: 'posilek', at: '09:00', min: 60 })] }).observe('07:00', null)
     if (o.dzEnd) t.ran('dz', '09:00', o.dzEnd)
     return { y, t }
@@ -206,9 +215,11 @@ describe('blok przez 04:00 (T5067)', () => {
     expect(todayView(twoDays('03:50+1'), '08:00')).toEqual([])
   })
 
-  it('dzisiejszy blok skończony później zastępuje pytanie; wczorajszy dzień zamknięty – nie pyta; pamięć paska po kluczu dnia bloku', () => {
+  it('dzisiejszy blok skończony później zastępuje pytanie; wczorajszy dzień zamknięty albo zamrożony – nie pyta; pamięć paska po kluczu dnia bloku', () => {
     expect(todayView(twoDays('04:40+1', { dzEnd: '09:30' }), '09:31').map((l) => l.id)).toEqual([`felt:${T}:dz`])
     expect(todayView(twoDays('04:40+1', { closeY: true }), '08:00')).toEqual([])
+    // T5069: the day before frozen – no question of its block either.
+    expect(todayView(twoDays('04:40+1', { frozenY: true }), '08:00')).toEqual([])
     expect(todayView(twoDays('04:40+1'), '08:00', { skipped: new Set([`${Y}:wy`]) })).toEqual([])
     expect(todayView(twoDays('04:40+1'), '08:00', { skipped: new Set([`${T}:wy`]) }).map((l) => l.id)).toEqual([`felt:${Y}:wy`])
   })

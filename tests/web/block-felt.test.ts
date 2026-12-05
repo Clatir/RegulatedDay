@@ -28,7 +28,8 @@ function model(now: string, o: { energy?: boolean; felt?: { feel: string | null;
   s.ran('a', '08:00', '08:40').start('b', '10:00')
   if (o.parked) s.raw({ k: 'block.end', block: 'b', at: s.at('10:30'), done: false, rule: 'park' }, '10:30')
   if (o.felt) s.raw({ k: 'block.felt', at: s.at(o.felt.at), ids: ['a'], feel: o.felt.feel, src: o.felt.src }, o.felt.at)
-  if (o.frozen) s.raw({ k: 'day.freeze', at: s.at('11:00'), how: 'ready', know: {}, missing: [], grade: {} }, '11:00')
+  // Frozen the next morning – a day gone by.
+  if (o.frozen) s.raw({ k: 'day.freeze', at: s.at('07:30+1'), how: 'ready', know: {}, missing: [], grade: {} }, '07:30+1')
   const ctx = s.contextAt(s.at(now))
   const state = computeDay(ctx)
   const energy = computeEnergy(ctx, state, { moduleOn: o.energy !== false })
@@ -68,7 +69,8 @@ describe('„Jak poszło?” w panelu bloku (D911)', () => {
     expect(blockFeltOf(model('10:20'), 'b')).toBeNull()
     expect(blockFeltOf(model('10:40', { parked: true }), 'b')).toBeNull()
     expect(blockFeltOf(model('10:20', { energy: false }), 'a')).toBeNull()
-    expect(blockFeltOf(model('11:10', { frozen: true }), 'a')).toBeNull()
+    expect(blockFeltOf(model('07:40+1'), 'a')).toEqual({ feel: null, bar: null })
+    expect(blockFeltOf(model('07:40+1', { frozen: true }), 'a')).toBeNull()
     // A rating of the bar carries its instant; of the panel – none; taken off – none.
     const m = model('10:20', { felt: { feel: 'heavier', src: 'bar', at: '08:41' } })
     expect(blockFeltOf(m, 'a')).toEqual({ feel: 'heavier', bar: (m.ctx.events.find((e) => e.k === 'block.felt') as { at: number }).at })

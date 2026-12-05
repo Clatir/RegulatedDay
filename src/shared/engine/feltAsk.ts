@@ -8,6 +8,9 @@ import { atOf } from './grid'
 
 type FeltDay = Pick<DayState, 'blocks' | 'facts' | 'now' | 'grid'>
 
+/** The ends of the blocks the app writes itself after an absence (`auto.ts` `absenceWhat`): a meal or a regeneration over it. */
+const ABSENCE_ENDS: ReadonlySet<string> = new Set(['absenceMeal', 'absenceRegen'])
+
 /**
  * A block rated on the run (T5060): begun and ended – „Skończyłem”, „Dalej”, an end by itself (the plan, an absence, …), never parked (`rule: 'park'`)
  * nor cancelled –, run for at least a minute, of a category; never a buffer of decompression begun by 1.42 (its start's `planned.decompress` – a buffer
@@ -28,14 +31,15 @@ function ratedFact(state: Pick<FeltDay, 'blocks' | 'now'>, f: BlockFact): boolea
 /**
  * The block the bar asks „Jak poszło?” of (D911): the day's block rated on the run (`feltRated`) that ended last – by the minute it stopped, then by
  * the order of the log; null – none. Never one „odbył się” wrote by its plan (`startHow: 'plan'` – „Potwierdź minione wg planu”, „Odbył się wg planu”,
- * a template's blocks gone by as done; T5065): it neither asks nor takes the question of a block you ended. `from` (an instant): only a block ended at
- * or after it – the day before's block ended after 04:00 on today's bar (T5067). The end of the next such block takes its place: never two questions
- * at once. A park, a block of less than a minute or a buffer takes nothing away.
+ * a template's blocks gone by as done; T5065) nor one the app wrote itself after an absence (its end `absenceMeal` / `absenceRegen` – the answer
+ * „posiłek” / „regeneracja”, T5071): it neither asks nor takes the question of a block you ended before you left. `from` (an instant): only a block
+ * ended at or after it – the day before's block ended after 04:00 on today's bar (T5067). The end of the next such block takes its place: never two
+ * questions at once. A park, a block of less than a minute or a buffer takes nothing away. The block's panel rates all of them (`feltRated`).
  */
 export function feltAskFact(state: FeltDay, from?: number): BlockFact | null {
   let last: BlockFact | null = null
   for (const f of state.facts.blocks.values()) {
-    if (!ratedFact(state, f) || f.startHow === 'plan') continue
+    if (!ratedFact(state, f) || f.startHow === 'plan' || ABSENCE_ENDS.has(f.endRule ?? '')) continue
     if (from != null && atOf(state.grid, f.endedAt!) < from) continue
     if (!last || f.endedAt! > last.endedAt! || (f.endedAt === last.endedAt && f.endOrder && last.endOrder && compareOrder(f.endOrder, last.endOrder) > 0)) last = f
   }

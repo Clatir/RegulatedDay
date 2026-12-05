@@ -55,8 +55,8 @@ zamknięcia” (potwierdzenie pominiętych), „Wiersz bloku pracy” (D673), �
   `inPlan`, albo w `DayContext.gone` (`cancelled`, `movedTo`; trzeci argument `ritualRows`); zaczęty spoza planu („Pracuję”, „Przerwa”) – z wierszem;
   nie w `CHECK`. Wynik `act` z okna: wyjątek po udanym zapisie timera nie zmienia `ok`, a pasek nie mówi wtedy „Nie zapisano”.
 
-## D911 – ocena z biegu „Jak poszło?” (1.52.0, T5060–T5070)
-- Reguła `feltRated` (panel, zapis) / `feltAskFact` (pasek: bez `startHow: 'plan'`, `from` – wczoraj po 04:00) w `engine/feltAsk.ts`; odpowiedzi –
+## D911 – ocena z biegu „Jak poszło?” (1.52.0, T5060–T5071)
+- Reguła `feltRated` (panel, zapis) / `feltAskFact` (pasek: bez `startHow: 'plan'` i końców `absenceMeal`/`absenceRegen`, `from` – wczoraj po 04:00) w `engine/feltAsk.ts`; odpowiedzi –
   `ownFelts` z `felt.ts`. Pasek: linia `felt:<dzień bloku>:<blok>` (`engineView` `feltLines`, `EngineInput.felt` – `skipped`, `passed`, `again` jako
   `<dzień>:<blok>`; `feltBefore` – wczoraj z `widgetModel`), akcje `lighter`/`usual`/`heavier`/`skip` (`aria` „Pomiń”); pamięć paska `main/feltMemory.ts`
   (`saw` – pytanie zastąpione nie wraca; `prune` – starsze niż wczoraj); `WidgetEngine.answerFelt` → `WidgetDeps.felt` (`hub.barFelt` + `tick`) →
