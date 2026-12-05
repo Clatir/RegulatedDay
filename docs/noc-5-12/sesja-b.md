@@ -1,6 +1,6 @@
 # Sesja B (noc 4→5.12.2026) – błąd „tego bloku już nie ma”
 
-Stan pliku: **5.12 05:10 – 1.52.1 wydane** (PR #136 scalony do `main` b3dcec0d, wydanie `v1.52.1` opublikowane 03:46); **paczka 1.52.2 w toku** (drugi audyt – niżej; gałąź `claude/trusting-hamilton-zx6a97`, potem PR).
+Stan pliku: **5.12 05:42 – 1.52.1 wydane** (PR #136, `main` b3dcec0d, wydanie `v1.52.1` 03:46); **1.52.2 scalone** (PR #138, `main` 66c88f7, 05:40 – drugi audyt, niżej), wydanie `v1.52.2` buduje zadanie Windows na `main`.
 Dalsze dopiski – na górze sekcji „Dziennik”.
 
 - Raport graficzny (makiety primary / secondary): https://claude.ai/artifact/39PE7FPBgF7nPh386tCPS5
@@ -154,6 +154,7 @@ nowa akcja wiersza rytuału – `guard.run(row.id, …)`; wyrażenia regularne b
   stronie bezpieczeństwa; ślad jest wtedy uboższy.
 
 ## Dziennik
+- 5.12 05:40 – CI PR #138 zielone (wszystkie zadania), PR scalony do `main` (66c88f7); czekam na wydanie `v1.52.2`.
 - 5.12 05:30 – PR #138 (1.52.2) otwarty, CI w toku; lokalne E2E na końcowym kodzie: 194 zaliczone, 1 niezaliczony – wyścig w teście „Ctrl+V na jutro” (`end-copy.spec.ts`), obecny też na `main` (3 z 30 powtórek); test poprawiony (T5228, 40 z 40), wejdzie z dokumentami po wydaniu.
 - 5.12 05:10 – PR #137 scalony (03:48 UTC); paczka 1.52.2: cztery miejsca odtworzone testami i poprawione, dwie rundy przeglądu high (bez błędów blokujących, uwagi w poprawce), E2E 194 zaliczone, 20 pominiętych.
 - 5.12 04:30 – drugi audyt: jedna nowa droga potwierdzona („Usuń” sprawy), dwie możliwe; PR #137 (dokumenty) – CI padło na teście telefonu zależnym od pory (blok o 05:00 jeszcze nie miniony tuż po 04:00), test poprawiony (T5222).
