@@ -76,6 +76,15 @@ const secondClickAt = (testId: string, x: number, y: number, detail = 2) =>
     target.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: x, clientY: y }))
     target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail, clientX: x, clientY: y }))
   })
+/** A click of the mouse on `target` at a point of the window (a button with no test id); `detail` – a click of a series. */
+const pressOn = (target: () => HTMLElement, x: number, y: number, detail?: number) =>
+  act(async () => {
+    target().dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: x, clientY: y }))
+    if (detail == null) target().click()
+    else target().dispatchEvent(new MouseEvent('click', { bubbles: true, detail, clientX: x, clientY: y }))
+  })
+/** The button „Zapisz” now in the window (the time's or the stretch's – one editor open at a time). */
+const saveButton = () => [...host!.querySelectorAll('button')].find((b) => b.textContent === 'Zapisz')!
 const toasts = () => useUi.getState().toasts.map((t) => ({ kind: t.kind, text: t.text }))
 
 function deferred<T>() {
@@ -435,14 +444,6 @@ describe('rytuał: szybkie odpowiedzi wiersz po wierszu (T5206)', () => {
 
 describe('godzina „Pracowałem do …”: „Zapisz” staje w miejscu otwieracza (D944, T5206)', () => {
   const work = { id: `ritual:${DAY}:workEnd`, kind: 'workEnd', end: 600, confirmed: false, explain: { from: 600, asProject: false }, afterClose: false } as unknown as RitualRow
-  /** A click of the mouse on `target` at a point of the window (a button with no test id). */
-  const pressOn = (target: () => HTMLElement, x: number, y: number, detail?: number) =>
-    act(async () => {
-      target().dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: x, clientY: y }))
-      if (detail == null) target().click()
-      else target().dispatchEvent(new MouseEvent('click', { bubbles: true, detail, clientX: x, clientY: y }))
-    })
-
   it('rytuał: „Zapisz” w 400 ms od otwarcia edytora i drugi klik wolnego dwukliku na otwieracz nic nie zapisują; zwykły klik po 400 ms – zapisuje', async () => {
     const rd = await panel([work])
     // The editor opens at 0; the second click of a double click lands on „Zapisz”, now where the opener was.
@@ -475,5 +476,24 @@ describe('godzina „Pracowałem do …”: „Zapisz” staje w miejscu otwiera
     await pressOn(save, 300, 400)
     await flush()
     expect(rd.ritualAnswer.mock.calls.map((c) => c.slice(0, 3))).toEqual([[DAY, work.id, 'workedUntil']])
+  })
+})
+
+describe('„Zaznacz odcinek” w wierszu odpoczynku: „Zapisz” może stanąć w miejscu otwieracza (T5226)', () => {
+  const rest = { id: `ritual:${DAY}:rest`, kind: 'rest', from: 1080, to: 1200, marked: [], answered: false, afterClose: false } as unknown as RitualRow
+
+  it('dwuklik na „Zaznacz odcinek” nie zapisuje całego odpoczynku jako „nie był odpoczynkiem” (także wolny dwuklik); klik po 400 ms – zapisuje', async () => {
+    const rd = await panel([rest])
+    // The editor opens at 0; the row wraps, and the second click of a double click lands on „Zapisz”, now where the opener was.
+    await pressAt('ritual-rest-mark', 300, 400)
+    await pressOn(saveButton, 300, 400)
+    expect(rd.ritualAnswer).not.toHaveBeenCalled()
+    // A slow double click: its second click at 450 – the press before it (0) was no later than the editor opened.
+    later(450)
+    await pressOn(saveButton, 300, 400, 2)
+    expect(rd.ritualAnswer).not.toHaveBeenCalled()
+    await pressOn(saveButton, 300, 400)
+    await flush()
+    expect(rd.ritualAnswer.mock.calls.map((c) => (c as unknown[]).slice(1, 3))).toEqual([[rest.id, 'notRest']])
   })
 })

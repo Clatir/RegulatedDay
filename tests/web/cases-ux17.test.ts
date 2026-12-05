@@ -17,7 +17,7 @@ import { addDays } from '@shared/time/zone'
 import { CasesPage } from '@renderer/features/cases/CasesPage'
 import { caseRowMenu, type RowMenuActs } from '@renderer/features/cases/rowMenu'
 import { installEscape } from '@renderer/lib/escape'
-import { useData } from '@renderer/store/data'
+import { useData, writesStarted } from '@renderer/store/data'
 import { closeToast, useUi } from '@renderer/store/ui'
 
 beforeAll(() => {
@@ -279,6 +279,27 @@ describe('menu „…” wiersza (P25)', () => {
     await settle()
     expect(s.sent.flat().some((e) => e.rel === rel('a') && e.remove === true)).toBe(true)
     expect(useUi.getState().toasts.some((t) => t.text === 'Zadanie usunięte')).toBe(true)
+  })
+
+  it('D948 (T5223): dwuklik „Usuń” (albo przytrzymany Enter) – jedna tura zapisu, jedno usunięcie, jeden dymek „Cofnij”, bez czerwonego „już nie ma”', async () => {
+    const s = stub([task('a', 1), task('b', 2)])
+    await render()
+    await click(q('case-expand', row('a'))!)
+    const btn = q('request-remove', row('a'))!
+    const turns = writesStarted()
+    // Both clicks before any render (a double click; a held Enter repeats the click the same way).
+    await act(async () => {
+      btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+      btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 }))
+    })
+    await settle()
+    // T5223: the row's own guard – the second click starts no turn of saving at all (not only one that finds nothing to write).
+    expect(writesStarted() - turns).toBe(1)
+    expect(s.sent.flat().filter((e) => e.rel === rel('a') && e.remove === true)).toHaveLength(1)
+    const toasts = useUi.getState().toasts
+    expect(toasts.filter((t) => t.kind === 'error').map((t) => t.text)).toEqual([])
+    expect(toasts.filter((t) => t.text === 'Zadanie usunięte')).toHaveLength(1)
+    expect(s.record('b')).toBeDefined()
   })
 
   it('czyste: sprawa zrobiona ma listę i „Usuń”, bez „Zrobione”, priorytetu i terminów', () => {

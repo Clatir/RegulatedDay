@@ -2,7 +2,8 @@
  * An action of a button that saves: one at a time – a second click while the first still saves is ignored, and the
  * button is disabled until it ends (A6-04: a double click added the exception twice, the requests to two blocks).
  */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { HOLD_MAX_MS, keyGuard, watchPresses } from './pressGuard'
 
 /** A runner of actions that runs one only when none runs; `onBusy` hears when one starts and ends. */
 export function oneAtATime(onBusy?: (busy: boolean) => void): <T>(fn: () => Promise<T>) => Promise<T | undefined> {
@@ -25,4 +26,88 @@ export function useBusy(): readonly [boolean, <T>(fn: () => Promise<T>) => Promi
   const [busy, setBusy] = useState(false)
   const [run] = useState(() => oneAtATime(setBusy))
   return [busy, run] as const
+}
+
+/**
+ * D949 (T5224): the longest a button holds after its action for the window to read what it changed (ms) – never off for good (D72). The same
+ * value as the ritual's wait for its list read again (`HOLD_MAX_MS`, T5207) and `ConfirmPast`'s (T5209).
+ */
+export const HELD_MAX_MS = HOLD_MAX_MS
+
+/** `keyGuard`'s one key here: one action of the card at a time. */
+const CARD = 'card'
+
+/**
+ * `useBusy` that holds past its action (D949, T5224): the window reads the view again after a write, the day only after it (`useRead` on the stamp),
+ * and meanwhile a card asking about it stands on the day as it was – a click in that gap would send the same again (a refusal: „already so”). An
+ * action that resolves `true` (done – its card goes once the day is read again) keeps `busy` until one of `seen` (the reads the card stands on –
+ * `DayModel.data`: a new read is a new object; the same read counted again is not) is other than when the action ended, or `HELD_MAX_MS`
+ * passed; `false` – free at once, as `useBusy`. A click while busy or held is skipped quietly, caught by a flag before any render. Unmounted before
+ * the action ends – nothing held, no timer, no state set (`close`; `open` again under `StrictMode`).
+ * T5227: free again with a new read, the card is read anew – the next card (yesterday's next block) may stand where the pressed one was, so the
+ * click is guarded as the ritual's rows are (`keyGuard`, T5206): none pressed in the same spot within `SETTLE_MS` after the read, nor a click of a
+ * series whose press before it came no later than that; a click elsewhere and the keyboard go at once. Free by `HELD_MAX_MS` – no such moment
+ * (the screen did not change).
+ */
+export function useHeldBusy(seen: readonly unknown[]): readonly [boolean, (fn: () => Promise<boolean>) => Promise<boolean | undefined>] {
+  const [busy, setBusy] = useState(false)
+  const latest = useRef(seen)
+  const [hold] = useState(() => {
+    watchPresses()
+    const guard = keyGuard()
+    let closed = false
+    let held: { seen: readonly unknown[]; timer: ReturnType<typeof setTimeout> } | null = null
+    const stop = () => {
+      if (held) clearTimeout(held.timer)
+      held = null
+    }
+    // Free. `fresh` – a new read came (the screen is new from now: its spot – the last press, `readEnded`); after `HELD_MAX_MS` without one the
+    // card is as it was – nothing new under the pointer, a click there goes at once.
+    const free = (fresh: boolean) => {
+      stop()
+      if (fresh) guard.readEnded()
+      setBusy(false)
+    }
+    const run = async (fn: () => Promise<boolean>): Promise<boolean | undefined> => {
+      if (held || closed) return undefined
+      let out: boolean | undefined
+      await guard.run(CARD, async () => {
+        setBusy(true)
+        let done = false
+        try {
+          done = await fn()
+          out = done
+        } finally {
+          if (!closed) {
+            if (done) held = { seen: latest.current, timer: setTimeout(() => free(false), HELD_MAX_MS) }
+            else setBusy(false)
+          }
+        }
+      })
+      return out
+    }
+    /** A render with `now`: a read other than the one the hold began on frees the button. */
+    const saw = (now: readonly unknown[]) => {
+      if (held && (now.length !== held.seen.length || now.some((v, i) => !Object.is(v, held!.seen[i])))) free(true)
+    }
+    return {
+      run,
+      saw,
+      open: () => void (closed = false),
+      close: () => {
+        closed = true
+        stop()
+      }
+    }
+  })
+  // After every render: what the screen shows now (the hold compares the reads with it).
+  useEffect(() => {
+    latest.current = seen
+    hold.saw(seen)
+  })
+  useEffect(() => {
+    hold.open()
+    return hold.close
+  }, [hold])
+  return [busy, hold.run] as const
 }

@@ -190,6 +190,9 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
   const question = useSettled()
   // The same for „Zapisz” of a time: it comes up in place of „Pracowałem do …” (Enter in the field writes at once).
   const opened = useSettled()
+  // T5226: and for „Zapisz” of a stretch – the row wraps by the card's width, so it can stand where „Zaznacz odcinek” was; a double click would write the
+  // whole rest as not rest (Enter in its fields writes at once).
+  const stretchOpened = useSettled()
   // D946 (T5202): one answer at a time for a row – and one close – held until the ritual is read again; a click meanwhile skipped quietly.
   const guard = useKeyGuard(waiters)
   const compact = useCompact()
@@ -549,13 +552,14 @@ export function RitualPanel({ model, names, onClosed }: { model: DayModel; names
                   <DayTime date={date} value={stretchFrom.shown} onTyped={stretchFrom.onTyped} onEnter={() => saveStretch(r)} onEscape={() => setStretch(null)} label="Od" />
                   –
                   <DayTime date={date} value={stretchTo.shown} onTyped={stretchTo.onTyped} onEnter={() => saveStretch(r)} onEscape={() => setStretch(null)} label="Do" />
-                  <Act onClick={() => saveStretch(r)}>
+                  <Act onClick={() => stretchOpened.ready() && saveStretch(r)}>
                     Zapisz
                   </Act>
                 </span>
               ) : (
                 <Act
                   onClick={() => {
+                    stretchOpened.shown()
                     stretchFrom.start(typedOf(date, instant(r.from)))
                     stretchTo.start(typedOf(date, instant(r.to)))
                     setStretch(r.id)

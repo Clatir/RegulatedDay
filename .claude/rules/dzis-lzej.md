@@ -37,6 +37,10 @@ paths:
   D715 (2): karta `BehindBefore` (`ask-behind-<id>`) – blok elastyczny w tle z wczoraj bez końca (`morning.ts` `behindQuestions` na `useDay(wczoraj)`,
   `behindText`; gdy dziś coś się zaczęło – też wczorajszy blok z przodu, bez „w tle”): „Skończyłem o planowanym końcu” – `endBlockAt(dzień bloku, id,
   planowany koniec)`; „Zostaw” – `asked[behindAskKey(dzień, id)] = 'keep'`.
+  D949: po zapisie przyciski kart trzymają do nowego odczytu albo 5 s (T5224; klik w luce pominięty po cichu) – „Skończyłem…” `useHeldBusy([before.data])` (wczoraj),
+  „Zostaw” osobny `useHeldBusy([model.data])` (dziś – `asked`), `disabled` = któryś trzyma; po nowym odczycie następna karta może stać pod kursorem – klik
+  w tym samym miejscu przez 0,4 s i reszta dwukliku pominięte (strażnik haka, T5227; zwolnienie po 5 s bez odczytu – bez tej chwili);
+  odmowa `alreadyOver` (`endBlockAt(…, { overDone: true })`, T5225) – `reloadData()`, szary `ALREADY_ENDED_TEXT` „Ten blok jest już zakończony.”, inne odmowy czerwone.
 - Karta rutyny: „Zakończ rutynę (N z M)” (`routine-card-save`, wyłączone przy N = 0), „✓ Wszystkie” bez zmian.
 - Szkic nowego bloku (`BlockEditor newBlock`): nagłówek „Nowy blok”, `block-draft-hint` (`newBlock.discards` = `escapeDraft`: po ruszeniu szkicu albo rozpoczętym zapisie bez „Esc – odrzuć”); okienko „Tygodnia” – `week-new-hint`; „Tydzień” i „3 dni” – `week-hint`
   nad siatką (bez „Agendy”); notatka – `note-esc-hint` „Esc – cofnij zmiany”, w „Powiększ” „Esc – pomniejsz” (Esc zachowuje się jak dotąd, P11).

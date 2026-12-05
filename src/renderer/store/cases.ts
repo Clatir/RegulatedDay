@@ -388,13 +388,15 @@ export function answerTask(id: string, answer: 'done' | 'back'): Promise<CaseRes
   return changeRecord(id, (raw, at) => ({ raw: taskAnswerRaw(raw, answer, at) }))
 }
 
-/** Removed (its „Cofnij” – `undoCase` brings the file back as it was). */
+/**
+ * Removed (its „Cofnij” – `undoCase` brings the file back as it was). D948 (T5223): a sprawa already gone in its turn (removed by the same action a moment
+ * before – a double click queued twice – or on another device) is no refusal: nothing written, no toast, `undo` empty (the caller says nothing either).
+ */
 export function removeCase(id: string): Promise<CaseResult> {
   return change((put) => {
     const rel = relOf(id)
     const before = rawRecord(rel)
-    if (!before) return 'Tej sprawy już nie ma.'
-    put(rel, before, null)
+    if (before) put(rel, before, null)
     return null
   })
 }

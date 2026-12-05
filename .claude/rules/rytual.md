@@ -10,6 +10,7 @@ paths:
   - "tests/fs/ritual.test.ts"
   - "src/renderer/features/ritual/*.ts*"
   - "tests/web/ritual-*.test.ts"
+  - "src/renderer/lib/pressGuard.ts"
 ---
 
 # Czas do wyjaśnienia, rytuał, ocena dnia (logika E6, część 1)
@@ -108,9 +109,9 @@ paths:
   `HOLD_MAX_MS` daje nową listę po zwolnieniu. Naciśnięcie sprzed chwili (puszczone po niej) jej nie podlega – tylko blokadzie swojego klucza.
   Kliknięcie serii (`detail` > 1, `Spot.seriesFrom` – chwila poprzedniego naciśnięcia, z `click` w capture; klik z `detail` ≤ 1 – bez niej:
   czytnik ekranu, `element.click()`) nic nie zaczyna, gdy poprzednie naciśnięcie było nie później niż taka chwila. Miejsce – ostatni
-  `pointerdown` okna (`watchPresses`, capture, raz), `keydown` i brak naciśnięcia = null (idzie); `keyGuard(onChange, now, where)`.
+  `pointerdown` okna (`watchPresses`, capture, raz), `keydown` i brak naciśnięcia = null (idzie); `keyGuard(onChange, now, where)`. Czyste klocki (stałe, `guardClock`, `guardPointer`, `watchPresses`, `keyGuard`) – `lib/pressGuard.ts` (T5227, też `useHeldBusy`), `answerGuard.ts` je przekazuje dalej.
   `useSettled` (`shown`, `ready`) – przycisk, który staje w miejscu klikniętego: pytanie „N wierszy bez wyboru” i „Zapisz” godziny w miejscu
-  „Pracowałem do …” / „Skończył się o …” (rytuał, niezamknięte dni; Enter w polu – od razu) nie przyjmują kliknięcia przez 400 ms od pokazania
+  „Pracowałem do …” / „Skończył się o …” (rytuał, niezamknięte dni) i „Zapisz” odcinka w miejscu „Zaznacz odcinek” wiersza odpoczynku (`stretchOpened`, T5226; Enter w polu – od razu) nie przyjmują kliknięcia przez 400 ms od pokazania
   ani kliknięcia serii, której poprzednie naciśnięcie było nie później niż pokazanie; zegar `guardClock`, miejsce `guardPointer` (testy – własne,
   `later()`, `pressAt`, `secondClickAt`).
   T5207: `ReadWaiters.wait` czeka najwyżej `HOLD_MAX_MS` (5 s) – odczyt, który nie odpowiada, nie trzyma wiersza na stałe (D72).
